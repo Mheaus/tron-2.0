@@ -58,7 +58,7 @@ VarTrack	g_vtMouseMaxInputRate;
 CProfileMgr* g_pProfileMgr = LTNULL;
 
 #ifdef _TRONBUILD
-// The retail Tron profile stores the message duration as "PickupMessage".
+// The retail Tron profile has no "MessageDur" key. This port assumes that "PickupMessage = 10" is the duration.
 static const char* const kMessageDurationKey = "PickupMessage";
 #else
 static const char* const kMessageDurationKey = "MessageDur";
