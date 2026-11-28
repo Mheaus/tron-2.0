@@ -61,6 +61,29 @@ void CTronTargetMgr::Update()
 		m_bFirstUpdate = false;
 	}
 
+	static const bool s_bDebugPosition = getenv("LT_DEBUG_TARGET") != nullptr;
+	static float s_fNextPositionTrace = 0.0f;
+	if (s_bDebugPosition && g_pLTClient->GetTime() >= s_fNextPositionTrace)
+	{
+		s_fNextPositionTrace = g_pLTClient->GetTime() + 1.0f;
+		LTVector vCamPos;
+		LTRotation rCamRot;
+		g_pLTClient->GetObjectPos(g_pPlayerMgr->GetCamera(), &vCamPos);
+		g_pLTClient->GetObjectRotation(g_pPlayerMgr->GetCamera(), &rCamRot);
+		LTVector vForward = rCamRot.Forward();
+		g_pLTClient->CPrint("LTPOS pos=(%.0f %.0f %.0f) forward=(%.2f %.2f %.2f)", VEC_EXPAND(vCamPos), VEC_EXPAND(vForward));
+		CSpecialFXList* pChars = g_pGameClientShell->GetSFXMgr()->GetFXList(SFX_CHARACTER_ID);
+		for (int i = 0; pChars && i < pChars->GetSize(); ++i)
+		{
+			CCharacterFX* pChar = (CCharacterFX*)(*pChars)[i];
+			if (!pChar || pChar->m_cs.bIsPlayer) continue;
+			LTVector vCharPos;
+			g_pLTClient->GetObjectPos(pChar->GetServerObj(), &vCharPos);
+			if ((vCharPos - vCamPos).Mag() < 1500.0f)
+				g_pLTClient->CPrint("LTCHAR pos=(%.0f %.0f %.0f) dead=%d", VEC_EXPAND(vCharPos), (int)pChar->IsPlayerDead());
+		}
+	}
+
 	if (m_hLockedTarget && m_hTarget == m_hLockedTarget)
 	{
 
