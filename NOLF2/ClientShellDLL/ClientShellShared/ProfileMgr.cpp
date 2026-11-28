@@ -16,6 +16,9 @@
 #include "InterfaceMgr.h"
 #include "WinUtil.h"
 #include "ClientResShared.h"
+#ifdef _TRONBUILD
+#include "ClientRes.h"
+#endif
 #include "GameClientShell.h"
 #include "GameSettings.h"
 #include "MenuMgr.h"
@@ -134,6 +137,13 @@ CommandData g_CommandArray[] =
 	{ IDS_CONTROL_SAY,				COMMAND_ID_MESSAGE,			IDS_ACTIONSTRING_SAY,				COM_MISC },
 	{ IDS_CONTROL_TEAM_SAY,			COMMAND_ID_TEAM_MESSAGE,	IDS_ACTIONSTRING_TEAM_SAY,			COM_MISC },
 
+#ifdef _TRONBUILD
+	{ IDS_CONTROL_DEFEND,			COMMAND_ID_DEFEND,			IDS_ACTIONSTRING_DEFEND,			COM_INV },
+	{ IDS_CONTROL_DEFEND_MODIFIER,	COMMAND_ID_DEFEND_MODIFIER,	IDS_ACTIONSTRING_DEFEND_MODIFIER,	COM_INV },
+	{ IDS_CONTROL_TOGGLE_PROGRESS,	COMMAND_ID_TOGGLE_PROGRESS,	IDS_ACTIONSTRING_TOGGLE_PROGRESS,	COM_MISC },
+	{ IDS_CONTROL_SUBROUTINES,		COMMAND_ID_SUBROUTINE_MENU,	IDS_ACTIONSTRING_SUBROUTINES,		COM_MISC },
+#endif
+
 	// This control must always remain as the last one in the array
 	{ IDS_CONTROL_UNASSIGNED,		COMMAND_ID_UNASSIGNED,		IDS_ACTIONSTRING_UNASSIGNED,		COM_MISC }
 };
@@ -240,6 +250,9 @@ CUserProfile::CUserProfile()
 	m_bAutoWeaponSwitch = LTFALSE;
 	m_bLoadScreenTips = LTFALSE;
 	m_bVehicleContour = LTFALSE;
+#ifdef _TRONBUILD
+	m_bObjMessages = LTTRUE;
+#endif
 
 	m_bCrosshair = LTTRUE;
 	m_CrosshairR = 0x1F;
@@ -615,6 +628,9 @@ void CUserProfile::LoadGameOptions()
 	m_bAutoWeaponSwitch = (LTBOOL)m_buteMgr.GetInt(s_aTagName,"AutoWeaponSwitch",1);
 	m_bLoadScreenTips = (LTBOOL)m_buteMgr.GetInt(s_aTagName,"LoadScreenTips",1);
 	m_bVehicleContour = (LTBOOL)m_buteMgr.GetInt(s_aTagName,"VehicleContour",1);
+#ifdef _TRONBUILD
+	m_bObjMessages = (LTBOOL)m_buteMgr.GetInt(s_aTagName,"ObjectiveMessages",1);
+#endif
 
 	m_bCrosshair = (LTBOOL)m_buteMgr.GetInt(s_aTagName,"UseCrosshair",1);
 	m_CrosshairR = (uint32)m_buteMgr.GetInt(s_aTagName,"CrosshairRed",0x1F);
@@ -788,6 +804,9 @@ void CUserProfile::SaveGameOptions()
 	m_buteMgr.SetInt(s_aTagName,"AutoWeaponSwitch",(int)m_bAutoWeaponSwitch);
 	m_buteMgr.SetInt(s_aTagName,"LoadScreenTips",(int)m_bLoadScreenTips);
 	m_buteMgr.SetInt(s_aTagName,"VehicleContour",(int)m_bVehicleContour);
+#ifdef _TRONBUILD
+	m_buteMgr.SetInt(s_aTagName,"ObjectiveMessages",(int)m_bObjMessages);
+#endif
 
 	
 	m_buteMgr.SetInt(s_aTagName,"UseCrosshair",m_bCrosshair);

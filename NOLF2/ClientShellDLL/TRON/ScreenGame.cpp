@@ -12,6 +12,7 @@
 #include "ScreenGame.h"
 #include "ScreenMgr.h"
 #include "ScreenCommands.h"
+#include "ClientRes.h"
 
 #include "GameClientShell.h"
 #include "GameSettings.h"
@@ -71,7 +72,7 @@ LTBOOL CScreenGame::Build()
 	pCycle->AddString(szTmp);
 
 	CUserProfile *pProfile = g_pProfileMgr->GetCurrentProfile();
-	if (pProfile && pProfile->m_bAllowGore)
+	if (pProfile && !g_pVersionMgr->IsLowViolence())
 	{
 		CLTGUIToggle *pGore = AddToggle(IDS_DISPLAY_GORE,IDS_HELP_GORE,kGap,&m_bGore);
 	}
@@ -163,7 +164,7 @@ void CScreenGame::OnFocus(LTBOOL bFocus)
 		m_nLayout = pProfile->m_nLayout;
 		m_nHeadBob = pProfile->m_nHeadBob;
 		m_nWeaponSway = pProfile->m_nWeaponSway;
-		m_nPickupMsgDur = pProfile->m_nPickupMsgDur;
+		m_nPickupMsgDur = pProfile->m_nMsgDur;
 		m_bObjMessages = pProfile->m_bObjMessages;
 
         UpdateData(LTFALSE);
@@ -179,7 +180,7 @@ void CScreenGame::OnFocus(LTBOOL bFocus)
 		pProfile->m_nLayout = m_nLayout;
 		pProfile->m_nHeadBob = m_nHeadBob;
 		pProfile->m_nWeaponSway = m_nWeaponSway;
-		pProfile->m_nPickupMsgDur = m_nPickupMsgDur;
+		pProfile->m_nMsgDur = m_nPickupMsgDur;
 		pProfile->m_bObjMessages = m_bObjMessages;
 
 		pProfile->ApplyGameOptions();

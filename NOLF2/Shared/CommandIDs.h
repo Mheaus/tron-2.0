@@ -100,6 +100,9 @@
 #define COMMAND_ID_CYCLE_UTILITY	157
 #define COMMAND_ID_TOGGLE_PROGRESS	158
 #define COMMAND_ID_SUBROUTINE_MENU	159
+// The retail autoexec.cfg binds "Defend" to 190 and "DiscAttackModifier" to 191.
+#define COMMAND_ID_DEFEND			190
+#define COMMAND_ID_DEFEND_MODIFIER	191
 
 // Special command ids...
 

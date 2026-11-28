@@ -244,6 +244,9 @@ public:
 	LTBOOL				m_bAutoWeaponSwitch;
 	LTBOOL				m_bLoadScreenTips;
 	LTBOOL				m_bVehicleContour;
+#ifdef _TRONBUILD
+	LTBOOL				m_bObjMessages;
+#endif
 
 	//crosshair
     LTBOOL				m_bCrosshair;
