@@ -11,6 +11,10 @@
 #include <iostream>
 #include <vector>
 #include <SDL_syswm.h>
+#include <csignal>
+#include <dlfcn.h>
+#include <execinfo.h>
+#include <ucontext.h>
 
 //holder for command line argument mgr interface.
 #include "icommandlineargs.h"
@@ -248,9 +252,37 @@ bool SetupArgs(int argc, char *argv[])
     return true;
 }
 
+// LT_DEBUG_CRASH=1 prints the faulting address and the stack of a fatal signal.
+static void PrintCrash(int sig, siginfo_t *info, void *context)
+{
+    void *pc = nullptr;
+#if defined(__x86_64__)
+    pc = reinterpret_cast<void *>(static_cast<ucontext_t *>(context)->uc_mcontext.gregs[REG_RIP]);
+#endif
+    Dl_info where = {};
+    dladdr(pc, &where);
+    fprintf(stderr, "LTCRASH signal=%d addr=%p pc=%s+%#lx\n", sig, info->si_addr,
+            where.dli_fname ? where.dli_fname : "?",
+            static_cast<unsigned long>(static_cast<char *>(pc) - static_cast<char *>(where.dli_fbase)));
+    void *frames[64];
+    backtrace_symbols_fd(frames, backtrace(frames, 64), 2);
+}
+
+static void InstallCrashHandler()
+{
+    if (!getenv("LT_DEBUG_CRASH"))
+        return;
+    struct sigaction action = {};
+    action.sa_sigaction = PrintCrash;
+    action.sa_flags = SA_SIGINFO | SA_RESETHAND;
+    for (int sig : {SIGSEGV, SIGBUS, SIGFPE, SIGILL, SIGABRT})
+        sigaction(sig, &action, nullptr);
+}
+
 int main(int p1, char *p2[])
 {
 	SDL_Init(SDL_INIT_EVERYTHING);
+    InstallCrashHandler();
     LTMemInit();
 
     g_EngineStartMS = timeGetTime();
