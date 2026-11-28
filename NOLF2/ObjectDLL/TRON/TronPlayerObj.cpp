@@ -1330,6 +1330,26 @@ bool CTronPlayerObj::AcquireProcedural(char const* pName)
 // --------------------------------------------------------------------------- //
 bool CTronPlayerObj::AcquirePrimitive(char const* pName)
 {
+	// The primitive is the base weapon of a family. Its weapon has IsPlayerPrimitive and the same PrimitiveType.
+	WEAPON const* pPrimitiveWeapon = LTNULL;
+	for (int i = 0; i < g_pWeaponMgr->GetNumWeapons(); ++i)
+	{
+		WEAPON const* pWeapon = g_pWeaponMgr->GetWeapon(i);
+		if (pWeapon && pWeapon->bIsPlayerPrimitive && pWeapon->szPrimitiveType && !stricmp(pWeapon->szPrimitiveType, pName))
+		{
+			pPrimitiveWeapon = pWeapon;
+			break;
+		}
+	}
+	if (pPrimitiveWeapon)
+	{
+		AcquireWeapon(pPrimitiveWeapon->szName);
+	}
+	else
+	{
+		g_pLTServer->CPrint("ACQUIREPRIM: no player primitive weapon has the type %s.", pName);
+	}
+
 	// Send a message to the client
 	CAutoMessage cMsg;
 	cMsg.Writeuint8(MID_PRIMITIVE_OBTAINED);

@@ -103,6 +103,7 @@ extern CGameClientShell* g_pGameClientShell;
 #define WMGR_WEAPON_FIREDELAY				"FireDelay"
 #define WMGR_WEAPON_HOLSTERATTACHMNET		"HolsterAttachment"
 #define WMGR_WEAPON_PRIMITIVE_TYPE			"PrimitiveType"
+#define WMGR_WEAPON_IS_PLAYER_PRIMITIVE		"IsPlayerPrimitive"
 #define WMGR_WEAPON_SUBROUTINE_NEEDED		"SubroutineNeeded"
 #define WMGR_WEAPON_USEUWMUZZLEFX			"UseUWMuzzleFX"
 #define WMGR_WEAPON_FIREANIMRATESCALE		"FireAnimRateScale"
@@ -1400,6 +1401,7 @@ WEAPON::WEAPON()
 	szHHMuzzleFxName	= LTNULL;
 	szHolsterAttachment	= LTNULL;
 	szPrimitiveType		= LTNULL;
+	bIsPlayerPrimitive	= false;
 	szSubroutineNeeded	= LTNULL;
 	szPowerupFX			= LTNULL;
 	szRespawnWaitFX		= LTNULL;
@@ -1581,6 +1583,7 @@ void WEAPON::InitMembers( CButeMgr &buteMgr, char *aTagName )
 	GetStringIfExist( buteMgr, aTagName, WMGR_WEAPON_HHMUZZLEFXNAME, &szHHMuzzleFxName, WMGR_MAX_NAME_LENGTH );
 	GetStringIfExist( buteMgr, aTagName, WMGR_WEAPON_HOLSTERATTACHMNET, &szHolsterAttachment, WMGR_MAX_NAME_LENGTH );
 	GetStringIfExist( buteMgr, aTagName, WMGR_WEAPON_PRIMITIVE_TYPE, &szPrimitiveType, WMGR_MAX_NAME_LENGTH );
+	bIsPlayerPrimitive	= buteMgr.GetBool( aTagName, WMGR_WEAPON_IS_PLAYER_PRIMITIVE, false );
 	GetStringIfExist( buteMgr, aTagName, WMGR_WEAPON_SUBROUTINE_NEEDED, &szSubroutineNeeded, WMGR_MAX_NAME_LENGTH );
 	GetStringIfExist( buteMgr, aTagName, WMGR_WEAPON_POWERUPFX, &szPowerupFX, WMGR_MAX_NAME_LENGTH );
 	GetStringIfExist( buteMgr, aTagName, WMGR_WEAPON_RESPAWNWAITFX, &szRespawnWaitFX, WMGR_MAX_NAME_LENGTH );
