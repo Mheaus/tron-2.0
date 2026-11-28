@@ -329,10 +329,11 @@ void CTronTargetMgr::HandleTargetPropertiesMessage(ILTMessage_Read *pMsg)
 	// if it is, then see what useful information we can grab from it
 	uint8 nProps = pMsg->Readuint8();
 
+	// The server writes all the properties in one sub-message, with one size before them.
+	pMsg->Readuint16();
+
 	for (int i = 0; i < nProps; i++)
 	{
-		uint16 iThrowaway = pMsg->Readuint16(); // length of submessage was passed.  Ignore.
-
 		uint8 iProp = pMsg->Readuint8();
 
 		switch(iProp)
