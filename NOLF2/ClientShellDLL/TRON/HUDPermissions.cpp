@@ -61,6 +61,17 @@ LTBOOL CHUDPermissions::Init()
 		sprintf(buf, "interface\\hud\\pset_red_%d.dtx",i+1);
 		m_hNeedTex[i] = g_pInterfaceResMgr->GetTexture(buf);
 	}
+
+	// Retail data has no pset_red_N.dtx. Render() skips each texture that did not load.
+	if (!m_hBaseTex)
+		g_pLTClient->CPrint("ERROR CHUDPermissions: cannot load interface\\hud\\pset_base.dtx");
+	for (int i = 0; i < 8; i++)
+	{
+		if (!m_hHaveTex[i])
+			g_pLTClient->CPrint("ERROR CHUDPermissions: cannot load interface\\hud\\pset_blue_%d.dtx", i+1);
+		if (!m_hNeedTex[i])
+			g_pLTClient->CPrint("ERROR CHUDPermissions: cannot load interface\\hud\\pset_red_%d.dtx", i+1);
+	}
 	return LTTRUE;
 }
 
@@ -97,7 +108,9 @@ void CHUDPermissions::Render()
 	if (!m_nPermissions && !m_nRequiredPermissions)
 		return;
 */
-	// Render the base
+	if (!m_hBaseTex)
+		return;
+
 	g_pDrawPrim->SetTexture(m_hBaseTex);
 	g_pDrawPrim->DrawPrim(m_Base);
 
@@ -105,14 +118,14 @@ void CHUDPermissions::Render()
 	for (int i = 0; i < 8; i++)
 	{
 		// Do we have it?
-		if (m_nPermissions & (1 << i))
+		if ((m_nPermissions & (1 << i)) && m_hHaveTex[i])
 		{
 			// Render the piece
 			g_pDrawPrim->SetTexture(m_hHaveTex[i]);
 			g_pDrawPrim->DrawPrim(&m_Have[i]);
 		}
 		 // Did we need it?
-		else if (m_nRequiredPermissions & (1 << i))
+		else if ((m_nRequiredPermissions & (1 << i)) && m_hNeedTex[i])
 		{
 			// Render the missing piece
 			g_pDrawPrim->SetTexture(m_hNeedTex[i]);
