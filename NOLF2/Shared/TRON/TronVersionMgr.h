@@ -26,6 +26,8 @@ class CTronVersionMgr : public CVersionMgr
 		virtual const char* GetBuild();
 		virtual const uint32 GetSaveVersion();
 		virtual const char* GetNetVersion();
+		virtual const char* GetNetGameName();
+		virtual LTGUID const* GetBuildGuid();
 };
 
 #endif // _TRONVERSIONMGR_H_

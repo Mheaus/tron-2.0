@@ -10,13 +10,34 @@
 //
 // ----------------------------------------------------------------------- //
 
-#include "stdafx.h"
+#include "StdAfx.h"
 #include "TronVersionMgr.h"
 
 static const char* s_szVersion		= "TRON Build 20 (05/09/02) DO NOT DISTRIBUTE";
 static const char* s_szBuild		= "Build 20 (05/09/02)";
 static const uint32 s_nSaveVersion  = 0;
 static const char* s_szNetVersion	= "1.0.0.0";
+// The retail game uses this name for the GameSpy server list.
+static const char* s_szNetGameName	= "tron20";
+
+// The retail Tron GUIDs are unknown. These values were generated for this port.
+LTGUID GAMEGUID =
+{ 0xacb3518e, 0x27e8, 0x4fec, { 0x97, 0x05, 0x4e, 0x22, 0xe5, 0xfa, 0x6b, 0x9a } };
+
+static const LTGUID s_BuildGuid =
+{ 0x7b0b6a70, 0x60ba, 0x40b3, { 0x98, 0xec, 0xdc, 0xb3, 0x8c, 0x5a, 0x59, 0x2f } };
+
+// The retail game keeps its registry keys and save files under this name.
+char const GAME_NAME[] = "Tron 2.0";
+
+int const GAME_HANDSHAKE_VER_MAJOR = 1;
+int const GAME_HANDSHAKE_VER_MINOR = 0;
+int const GAME_HANDSHAKE_VER = ((GAME_HANDSHAKE_VER_MAJOR << 8) + GAME_HANDSHAKE_VER_MINOR);
+
+const CVersionMgr::TSaveVersion CVersionMgr::kSaveVersion__1_1 = s_nSaveVersion;
+const CVersionMgr::TSaveVersion CVersionMgr::kSaveVersion__1_2 = s_nSaveVersion;
+const CVersionMgr::TSaveVersion CVersionMgr::kSaveVersion__1_3 = s_nSaveVersion;
+const CVersionMgr::TSaveVersion CVersionMgr::kSaveVersion__CurrentBuild = s_nSaveVersion;
 
 CVersionMgr* g_pVersionMgr = NULL;
 
@@ -85,3 +106,12 @@ const char* CTronVersionMgr::GetNetVersion()
 	return s_szNetVersion;
 }
 
+const char* CTronVersionMgr::GetNetGameName()
+{
+	return s_szNetGameName;
+}
+
+const LTGUID* CTronVersionMgr::GetBuildGuid()
+{
+	return &s_BuildGuid;
+}

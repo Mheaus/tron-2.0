@@ -63,7 +63,7 @@ LTRESULT CTronGameServerShell::OnServerInitialized()
 //	PURPOSE:	Create the player object, and associated it with the client.
 //
 // ----------------------------------------------------------------------- //
-CPlayerObj* CTronGameServerShell::CreatePlayer(HCLIENT hClient)
+CPlayerObj* CTronGameServerShell::CreatePlayer(HCLIENT hClient, ModelId ePlayerModelId)
 {
 	ObjectCreateStruct theStruct;
 	INIT_OBJECTCREATESTRUCT(theStruct);
@@ -83,6 +83,7 @@ CPlayerObj* CTronGameServerShell::CreatePlayer(HCLIENT hClient)
 	CTronPlayerObj* pPlayer = NULL;
 	if (hClass)
 	{
+		theStruct.m_UserData = ePlayerModelId;
         pPlayer = (CTronPlayerObj*) g_pLTServer->CreateObject(hClass, &theStruct);
 	}
 
