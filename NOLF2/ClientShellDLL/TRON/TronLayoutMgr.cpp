@@ -201,6 +201,39 @@ int CTronLayoutMgr::GetHealthEnergyFont(int nLayout)
 	return GetInt(s_aTagName, LO_HUD_HEALTH_ENERGY_FONT);
 }
 
+static bool SelectHUDTag(CButeMgr &buteMgr, int nLayout, const char *pAttribute, char *pTagName)
+{
+	sprintf(pTagName, "%s%d", LO_HUD_TAG, nLayout);
+	if (buteMgr.Exist(pTagName, pAttribute))
+		return true;
+	sprintf(pTagName, "%s0", LO_HUD_TAG);
+	if (buteMgr.Exist(pTagName, pAttribute))
+		return true;
+	g_pLTClient->CPrint("ERROR CTronLayoutMgr: %s has no attribute %s", pTagName, pAttribute);
+	return false;
+}
+
+LTRect CTronLayoutMgr::GetHUDRect(int nLayout, const char *pAttribute)
+{
+	if (!SelectHUDTag(m_buteMgr, nLayout, pAttribute, s_aTagName))
+		return LTRect(0, 0, 0, 0);
+	return GetRect(s_aTagName, pAttribute);
+}
+
+LTIntPt CTronLayoutMgr::GetHUDPoint(int nLayout, const char *pAttribute)
+{
+	if (!SelectHUDTag(m_buteMgr, nLayout, pAttribute, s_aTagName))
+		return LTIntPt(0, 0);
+	return GetPoint(s_aTagName, pAttribute);
+}
+
+int CTronLayoutMgr::GetHUDInt(int nLayout, const char *pAttribute)
+{
+	if (!SelectHUDTag(m_buteMgr, nLayout, pAttribute, s_aTagName))
+		return 0;
+	return GetInt(s_aTagName, pAttribute);
+}
+
 LTIntPt CTronLayoutMgr::GetInfoTextPos(int nLayout)
 {
 	sprintf(s_aTagName, "%s%d", LO_HUD_TAG, nLayout);

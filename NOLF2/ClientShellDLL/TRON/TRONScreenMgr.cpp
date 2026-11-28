@@ -39,6 +39,7 @@
 #include "ScreenPerformance.h"
 
 //under multi/host
+#include "ScreenHostMission.h"
 #include "ScreenHostLevels.h"
 
 //under options/game
@@ -163,6 +164,9 @@ void CTronScreenMgr::AddScreen(eScreenID screenID)
 		break;
 	case SCREEN_ID_HOST:
 		pScreen = debug_new(CScreenHost);
+		break;
+	case SCREEN_ID_HOST_MISSION:
+		pScreen = debug_new(CScreenHostMission);
 		break;
 	case SCREEN_ID_HOST_LEVELS:
 		pScreen = debug_new(CScreenHostLevels);

@@ -21,6 +21,7 @@
 #include "MissionMgr.h"
 #include "ClientMultiplayerMgr.h"
 #include "TRONScreenMgr.h"
+#include <algorithm>
 
 namespace
 {
@@ -94,7 +95,8 @@ LTBOOL CScreenMain::Build()
 	char *pStr = (char *)g_pVersionMgr->GetVersion();
 	pCtrl= AddTextItem(pStr,LTNULL,LTNULL,pos,LTTRUE,nFont);
 	pCtrl->SetFont(LTNULL,g_pLayoutMgr->GetHelpSize());
-	pos.x -= pCtrl->GetWidth();
+	// VersionPos is the right edge in 640x480 units. GetWidth() is in screen pixels.
+	pos.x = std::max(0, pos.x - (int)pCtrl->GetBaseWidth());
 	pCtrl->SetBasePos(pos);
 
 	// Make sure to call the base class
@@ -120,15 +122,15 @@ void CScreenMain::OnFocus(LTBOOL bFocus)
 			g_pLTClient->Disconnect();
 		}
 
+		// Always assume sp save/load when in the main screen.  This is so the 
+		// "continue game" assumes sp.
+		g_pClientSaveLoadMgr->SetUseMultiplayerFolders( false );
+
 		// Setup continue game selection.
 			m_pResume->SetHelpID(IDS_HELP_CONTINUE_GAME);
 			m_pResume->CLTGUICtrl::Create(CMD_CONTINUE_GAME,0,0);
 		m_pResume->Enable( g_pClientSaveLoadMgr->CanContinueGame() );
 		m_pResume->SetString( LoadTempString( IDS_CONTINUE_GAME ));
-
-		// Always assume sp save/load when in the main screen.  This is so the 
-		// "continue game" assumes sp.
-		g_pClientSaveLoadMgr->SetUseMultiplayerFolders( false );
 
 	}
 
@@ -214,6 +216,9 @@ uint32 CScreenMain::OnCommand(uint32 dwCommand, uintptr_t dwParam1, uint32 dwPar
 			g_pInterfaceMgr->ShowDemoScreens(LTTRUE);
 #else
             g_pLTClient->Shutdown();
+			SDL_Event evt;
+			evt.quit = {SDL_QUIT, SDL_GetTicks()};
+			SDL_PushEvent(&evt);
 #endif
 			break;
 		}

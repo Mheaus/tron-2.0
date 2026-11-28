@@ -63,6 +63,11 @@ public:
 
 	int			GetHealthEnergyFont(int nLayout);
 
+	// HUD attributes of [HUDLayout<nLayout>], with [HUDLayout0] as the base. A missing attribute is logged.
+	LTRect		GetHUDRect(int nLayout, const char *pAttribute);
+	LTIntPt		GetHUDPoint(int nLayout, const char *pAttribute);
+	int			GetHUDInt(int nLayout, const char *pAttribute);
+
 	LTIntPt		GetInfoTextPos(int nLayout);
 	uint8		GetInfoTextSize(int nLayout);
 	uint8		GetInfoTextJustify(int nLayout);

@@ -100,9 +100,13 @@ LTBOOL CScreenProfile::Build()
 	tmp.y += 24;
 
 	
-	// Make a list controller
+	CLTGUITextCtrl *pCancel = CreateTextItem(IDS_CANCEL, CMD_CANCEL, LTNULL);
+	pCancel->SetScale(1.0f);
+	LTIntPt cancelPos((kDlgWd - pCancel->GetWidth()) / 2, (kDlgHt - pCancel->GetHeight()) - 8);
+
+	// The list must end above Cancel. If they overlap, the list takes the clicks on Cancel.
 	m_pListCtrl = debug_new(CLTGUIListCtrl);
-    if (m_pListCtrl->Create(kDlgHt-64))
+    if (m_pListCtrl->Create(cancelPos.y - 8 - tmp.y))
 	{
 		HTEXTURE hUp = g_pInterfaceResMgr->GetTexture("interface\\menu\\sprtex\\arrowup.dtx");
 		HTEXTURE hUpH = g_pInterfaceResMgr->GetTexture("interface\\menu\\sprtex\\arrowup_h.dtx");
@@ -116,11 +120,7 @@ LTBOOL CScreenProfile::Build()
 
 	}
 
-	pCtrl = CreateTextItem(IDS_CANCEL, CMD_CANCEL, LTNULL);
-	pCtrl->SetScale(1.0f);
-	tmp.x = (kDlgWd - pCtrl->GetWidth()) / 2;
-	tmp.y = (kDlgHt - pCtrl->GetHeight()) - 8;
-	m_pDlg->AddControl(pCtrl, tmp);
+	m_pDlg->AddControl(pCancel, cancelPos);
 
 	pos.x = 320 - m_pDlg->GetWidth() / 2;
 	pos.x = 240 - m_pDlg->GetHeight() / 2;

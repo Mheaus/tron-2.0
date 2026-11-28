@@ -252,9 +252,29 @@ bool SetupArgs(int argc, char *argv[])
     return true;
 }
 
-// LT_DEBUG_CRASH=1 prints the faulting address and the stack of a fatal signal.
+// Raises sig with the default action. Under Rosetta the raised signal can get lost,
+// so abort() then writes the core.
+static void EndAfterCrash(int sig)
+{
+    sigset_t set;
+    sigemptyset(&set);
+    sigaddset(&set, sig);
+    sigaddset(&set, SIGABRT);
+    signal(sig, SIG_DFL);
+    signal(SIGABRT, SIG_DFL);
+    pthread_sigmask(SIG_UNBLOCK, &set, nullptr);
+    raise(sig);
+    abort();
+}
+
+// LT_DEBUG_CRASH=1 prints the faulting address and the stack of a fatal signal once.
 static void PrintCrash(int sig, siginfo_t *info, void *context)
 {
+    static volatile sig_atomic_t s_bCrashed = 0;
+    if (s_bCrashed)
+        _exit(128 + sig);
+    s_bCrashed = 1;
+
     void *pc = nullptr;
 #if defined(__x86_64__)
     pc = reinterpret_cast<void *>(static_cast<ucontext_t *>(context)->uc_mcontext.gregs[REG_RIP]);
@@ -266,6 +286,15 @@ static void PrintCrash(int sig, siginfo_t *info, void *context)
             static_cast<unsigned long>(static_cast<char *>(pc) - static_cast<char *>(where.dli_fbase)));
     void *frames[64];
     backtrace_symbols_fd(frames, backtrace(frames, 64), 2);
+
+    // After a real fault, return with the default action set. The instruction faults again,
+    // and the core then holds the faulting stack. A sent signal does not repeat, so raise it.
+    if (info->si_code > 0 && sig != SIGABRT)
+    {
+        signal(sig, SIG_DFL);
+        return;
+    }
+    EndAfterCrash(sig);
 }
 
 static void InstallCrashHandler()

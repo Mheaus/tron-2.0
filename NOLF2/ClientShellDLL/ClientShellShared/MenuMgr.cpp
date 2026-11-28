@@ -539,6 +539,17 @@ void CMenuMgr::AdjustControls()
 
 		offset.x += m_nBarSpacing + pCtrl->GetBaseWidth();
 	}
+
+#ifdef _TRONBUILD
+	// The TrueType fallback fonts make the tab labels wider than the Tron bar.
+	// CSubMenu::UpdateFrame draws 3/4 of the width, so the width must cover the labels at that ratio.
+	uint16 nNeeded = (uint16)(offset.x * 4 / 3 + 1);
+	if (nNeeded > m_MenuBar.GetBaseWidth())
+	{
+		m_MenuBar.SetSize(nNeeded, (uint16)m_nBarSize.y);
+		m_MenuBar.SetBasePos(m_MenuBar.GetBasePos());
+	}
+#endif
 }
 
 void CMenuMgr::ScreenDimsChanged()

@@ -246,6 +246,10 @@ public:
 	LTBOOL				m_bVehicleContour;
 #ifdef _TRONBUILD
 	LTBOOL				m_bObjMessages;
+
+	// [WeaponBindings] WeaponN: the command of the weapon in slot N of the weapon HUD.
+	enum { kNumWeaponSlots = 10 };
+	uint8				m_nWpnActions[kNumWeaponSlots];
 #endif
 
 	//crosshair
