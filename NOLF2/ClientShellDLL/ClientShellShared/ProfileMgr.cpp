@@ -57,6 +57,13 @@ VarTrack	g_vtMouseMaxInputRate;
 
 CProfileMgr* g_pProfileMgr = LTNULL;
 
+#ifdef _TRONBUILD
+// The retail Tron profile stores the message duration as "PickupMessage".
+static const char* const kMessageDurationKey = "PickupMessage";
+#else
+static const char* const kMessageDurationKey = "MessageDur";
+#endif
+
 namespace
 {
     uint32 devices[3] =
@@ -634,7 +641,7 @@ void CUserProfile::LoadGameOptions()
 	m_nLayout = m_buteMgr.GetInt(s_aTagName,"HUDLayout",0);
 	m_nHeadBob = m_buteMgr.GetInt(s_aTagName,"HeadBob",0);
 	m_nWeaponSway = m_buteMgr.GetInt(s_aTagName,"WeaponSway",0);
-	m_nMsgDur = m_buteMgr.GetInt(s_aTagName,"MessageDur",0);
+	m_nMsgDur = m_buteMgr.GetInt(s_aTagName,kMessageDurationKey,0);
 	m_bAutoWeaponSwitch = (LTBOOL)m_buteMgr.GetInt(s_aTagName,"AutoWeaponSwitch",1);
 	m_bLoadScreenTips = (LTBOOL)m_buteMgr.GetInt(s_aTagName,"LoadScreenTips",1);
 	m_bVehicleContour = (LTBOOL)m_buteMgr.GetInt(s_aTagName,"VehicleContour",1);
@@ -810,7 +817,7 @@ void CUserProfile::SaveGameOptions()
 	m_buteMgr.SetInt(s_aTagName,"HUDLayout",m_nLayout);
 	m_buteMgr.SetInt(s_aTagName,"HeadBob",m_nHeadBob);
 	m_buteMgr.SetInt(s_aTagName,"WeaponSway",m_nWeaponSway);
-	m_buteMgr.SetInt(s_aTagName,"MessageDur",m_nMsgDur);
+	m_buteMgr.SetInt(s_aTagName,kMessageDurationKey,m_nMsgDur);
 	m_buteMgr.SetInt(s_aTagName,"AutoWeaponSwitch",(int)m_bAutoWeaponSwitch);
 	m_buteMgr.SetInt(s_aTagName,"LoadScreenTips",(int)m_bLoadScreenTips);
 	m_buteMgr.SetInt(s_aTagName,"VehicleContour",(int)m_bVehicleContour);
