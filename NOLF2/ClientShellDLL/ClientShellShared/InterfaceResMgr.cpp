@@ -712,6 +712,15 @@ CUIFont* CInterfaceResMgr::CreateTronBitmapFont(char const* pszFontFile)
 	std::vector<uint8> map(256);
 	for (uint32 c = 0; c < 256; ++c)
 		map[c] = (uint8)c;
+	// The page has no glyphs for 0x80-0x9F. The retail strings use code page 1252
+	// punctuation there, so draw it with the nearest ASCII glyph.
+	static const struct { uint8 nCode; char cGlyph; } s_aSubstitutes[] =
+	{
+		{ 0x85, '.' }, { 0x91, '\'' }, { 0x92, '\'' }, { 0x93, '"' }, { 0x94, '"' },
+		{ 0x95, '-' }, { 0x96, '-' }, { 0x97, '-' },
+	};
+	for (const auto& sub : s_aSubstitutes)
+		map[sub.nCode] = (uint8)sub.cGlyph;
 	// A record width excludes the last column of the glyph.
 	for (uint32 i = 0; i < kNumAscii; ++i)
 	{
@@ -739,7 +748,7 @@ CUIFont* CInterfaceResMgr::CreateTronBitmapFont(char const* pszFontFile)
 	}
 	pFont->SetDefColor(argbBlack);
 	pFont->SetDefSpacingH(1);
-	g_pLTClient->CPrint("Created font <%s> from the bitmap %s (%ux%u, height %u).", pszFontFile, sTexture.c_str(), nTexW, nTexH, nCharH);
+	g_pLTClient->CPrint("Created font <%s> from the bitmap %s (%ux%u, height %u). Codes 0x20-0x7E and 0xA0-0xFF have glyphs; 0x85 and 0x91-0x97 use ASCII glyphs; other codes draw nothing.", pszFontFile, sTexture.c_str(), nTexW, nTexH, nCharH);
 	return pFont;
 }
 #endif
