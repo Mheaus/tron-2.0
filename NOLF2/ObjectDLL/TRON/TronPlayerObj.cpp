@@ -362,8 +362,6 @@ void CTronPlayerObj::GetExtraFireMessageInfo( uint8 nWeaponType,
 	// 
 	ASSERT( 0 != pInfo );
 
-	LTRESULT ltResult;
-
 	switch ( nWeaponType )
 	{
 		case MWEAPFIRE_VECTOR:
@@ -424,9 +422,7 @@ void CTronPlayerObj::GetExtraFireMessageInfo( uint8 nWeaponType,
 			};
 
 			// is there extra cluster information?
-			uint8 nIsCluster;
-			ltResult = pMsg->ReadByteFL( nIsCluster );
-			ASSERT( LT_OK == ltResult );
+			uint8 nIsCluster = pMsg->Readuint8();
 
 			if ( nIsCluster )
 			{
@@ -435,26 +431,19 @@ void CTronPlayerObj::GetExtraFireMessageInfo( uint8 nWeaponType,
 				//
 
 				// get the horizontal spread
-				uint16 nTmp;
-				ltResult = pMsg->ReadWordFL( nTmp );
-				ASSERT( LT_OK == ltResult );
+				uint16 nTmp = pMsg->Readuint16();
 				UncompressAngleFromShort( nTmp, &pInfo->fHorizontalSpread );
 
 				// get the horizontal perturb
-				uint8 nHorizontalPerturb;
-				ltResult = pMsg->ReadByteFL( nHorizontalPerturb );
-				ASSERT( LT_OK == ltResult );
+				uint8 nHorizontalPerturb = pMsg->Readuint8();
 				UncompressAngleFromByte( nHorizontalPerturb, &pInfo->fHorizontalPerturb );
 
 				// get the vertical spread
-				uint8 nVerticalSpread;
-				ltResult = pMsg->ReadByteFL( nVerticalSpread );
-				ASSERT( LT_OK == ltResult );
+				uint8 nVerticalSpread = pMsg->Readuint8();
 				UncompressAngleFromByte( nVerticalSpread, &pInfo->fVerticalSpread );
 
 				// get the number of shards
-				ltResult = pMsg->ReadByteFL( pInfo->nNumberOfShards );
-				ASSERT( LT_OK == ltResult );
+				pInfo->nNumberOfShards = pMsg->Readuint8();
 			}
 
 		}
@@ -1315,8 +1304,9 @@ bool CTronPlayerObj::AcquirePrimitive(char const* pName)
 {
 	// Send a message to the client
 	CAutoMessage cMsg;
+	cMsg.Writeuint8(MID_PRIMITIVE_OBTAINED);
 	cMsg.WriteString(pName);
-	g_pLTServer->SendToClient(cMsg, MID_PRIMITIVE_OBTAINED, GetClient(), MESSAGE_GUARANTEED);
+	g_pLTServer->SendToClient(cMsg.Read(), GetClient(), MESSAGE_GUARANTEED);
 	return true;
 }
 

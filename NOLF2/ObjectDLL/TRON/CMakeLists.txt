@@ -340,7 +340,6 @@ add_library(${PROJECT_NAME} SHARED
     DiscDeflector.cpp
     GlobalsInit.cpp
     LightCycleMgr.cpp
-    Obstacle.cpp
     PatchRoutine.cpp
     ProjectileClusterAutoBurstDisc.cpp
     ProjectileClusterDisc.cpp

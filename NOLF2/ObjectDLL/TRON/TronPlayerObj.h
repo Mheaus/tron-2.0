@@ -16,6 +16,7 @@
 
 #include "PlayerObj.h"
 #include "Ratings.h"
+#include "CharacterMgr.h"
 
 class CTronPlayerObj : public CPlayerObj
 {

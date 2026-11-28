@@ -405,7 +405,7 @@ LTBOOL CDisc::Setup( CWeapon const *pWeapon, WeaponFireInfo const &info )
 
 	ASSERT( m_eDiscBlockableStimID == kStimID_Unset );
 	m_eDiscBlockableStimID = g_pAIStimulusMgr->RegisterStimulus(kStim_ProjectileVisible,
-		m_hFiredFrom, m_hObject, CAIStimulusRecord::kDynamicPos_TrackTarget, LTVector(0,0,0) );
+		m_hFiredFrom, m_hObject, CAIStimulusRecord::kDynamicPos_TrackTarget, LTVector(0,0,0), 1.0f );
 
 	return bResult;
 }
@@ -928,7 +928,7 @@ void CDisc::HandleImpact( HOBJECT hObj )
 	// Handle impact damage...
 	if (hObj)
 	{
-		HOBJECT hDamager = m_hFiredFrom ? m_hFiredFrom : m_hObject;
+		HOBJECT hDamager = m_hFiredFrom ? (HOBJECT)m_hFiredFrom : m_hObject;
 		ImpactDamageObject(hDamager, hObj);
 	}
 
@@ -954,7 +954,7 @@ void CDisc::EnterReturnMode( bool bImpact )
 	if ( m_eDiscCatchableStimID == kStimID_Unset )
 	{
 		m_eDiscCatchableStimID = g_pAIStimulusMgr->RegisterStimulus(kStim_CatchableProjectileVisible,
-			m_hFiredFrom, m_hObject, CAIStimulusRecord::kDynamicPos_TrackTarget, LTVector(0,0,0) );
+			m_hFiredFrom, m_hObject, CAIStimulusRecord::kDynamicPos_TrackTarget, LTVector(0,0,0), 1.0f );
 	}
 
 	// Remove the discs blockability (it flies through walls and all.. 
