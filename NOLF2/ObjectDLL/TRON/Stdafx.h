@@ -16,9 +16,23 @@
 
 #define WIN32_LEAN_AND_MEAN
 
-#include <stdio.h>
+#ifndef __LINUX
 #include <windows.h>
+#else
+#define HMODULE void*
+#define UINT uintptr_t
+#ifndef MAX_PATH
+#define MAX_PATH 4096
+#endif
+#include <vector>
+#include <string>
+template<typename B>
+std::vector<std::basic_string<B>> split(const std::basic_string<B> &src, B sep);
+#endif // __LINUX
+
+#include <stdio.h>
 #include <limits.h>
+#include <memory>
 
 #include "mfcstub.h"
 
@@ -35,8 +49,7 @@
 #include "iltmath.h"
 #include "iltsoundmgr.h"
 #include "ltobjectcreate.h"
-
-#include "ltobjref.h"
+#include "ltbasetypes.h"
 
 #include "ltobjref.h"
 
@@ -64,5 +77,6 @@
 #include "BankedList.h"
 #include "Editable.h"
 #include "ServerUtilities.h"
+#include "AutoMessage.h"
 
 #endif // __STDAFX_H__

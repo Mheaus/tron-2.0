@@ -5247,5 +5247,6 @@
 #define IDS_INTEL_20549                 20549
 #define IDS_INTEL_20550                 20550
 
+#define IDS_TITLE_MAINMENU              501
 // Next default values for new objects
 // 

@@ -28,4 +28,4 @@ class CTronVersionMgr : public CVersionMgr
 		virtual const char* GetNetVersion();
 };
 
-#endif _TRONVERSIONMGR_H_
+#endif // _TRONVERSIONMGR_H_
