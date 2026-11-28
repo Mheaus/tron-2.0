@@ -7,6 +7,7 @@
 #   tron-session.sh hold <key> <seconds>  hold a key down
 #   tron-session.sh log [lines]           show the end of the game log
 #   tron-session.sh alive                 print whether the game process still runs
+#   tron-session.sh bt                    print the frames of the last crash from build-tron/rundir/core
 #   tron-session.sh stop                  stop the container
 set -euo pipefail
 
@@ -19,12 +20,13 @@ case "${1:-}" in
   start)
     docker rm -f "$name" >/dev/null 2>&1 || true
     docker run -d --name "$name" --platform linux/amd64 \
-      -e LT_CONSOLE_STDERR=1 -e LT_DEBUG_ERRORS=1 -e LT_DEBUG_INPUT="${LT_DEBUG_INPUT:-}" \
+      -e LT_CONSOLE_STDERR=1 -e LT_DEBUG_ERRORS=1 -e LT_DEBUG_CRASH=1 -e LT_DEBUG_INPUT="${LT_DEBUG_INPUT:-}" \
       -v "$repo":/src -v "$game_dir":/game:ro -w /src/build-tron/rundir \
       lithtech-tron-build sleep infinity >/dev/null
     run 'Xvfb :99 -screen 0 1024x768x24 >/dev/null 2>&1 &'
     sleep 2
     run 'export VK_ICD_FILENAMES=$(ls /usr/share/vulkan/icd.d/lvp_icd*.json | head -1) SDL_AUDIODRIVER=dummy ALSOFT_DRIVERS=null;
+         rm -f core; ulimit -c unlimited;
          nohup ./Lithtech -rez Gamep3.rez -rez Gamep4.rez -rez gamep5.rez -rez gamep6.rez > lithtech.log 2>&1 &'
     echo started
     ;;
@@ -47,7 +49,17 @@ case "${1:-}" in
     run "grep -a -v '^warn:' lithtech.log | tail -${2:-30}"
     ;;
   alive)
-    run 'pgrep -x Lithtech >/dev/null && echo alive || echo dead'
+    run 'ps -o stat= -C Lithtech | grep -qv Z && echo alive || echo dead'
+    ;;
+  bt)
+    python3 "$repo/docker/linux/rosetta-core-frames.py" "$repo/build-tron/rundir/core" "${2:-40}" |
+      while read -r file offset; do
+        case "$file" in
+          /*) printf '%s %s ' "${file##*/}" "$offset"
+              run "addr2line -f -C -e $file $offset | head -1" ;;
+          *) echo "$file $offset" ;;
+        esac
+      done
     ;;
   stop)
     docker rm -f "$name" >/dev/null && echo stopped
