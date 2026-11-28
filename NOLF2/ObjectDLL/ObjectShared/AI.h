@@ -669,6 +669,12 @@ class CAI : public CCharacter, public IAISensing
 		bool		m_bCanTalk;					// Are we allowed to be activated? If false, the AI can't be activated regardless of other settings
         LTBOOL      m_bActivated;               // Is our activation ON or OFF
 		LTBOOL		m_bAlwaysActivate;			// Do we always activate regardless of our state
+#ifdef _TRONBUILD
+		// Tron levels show an ask, listen or say icon on an AI that the player can talk to now.
+		enum { kTalkIcon_Ask = 1, kTalkIcon_Listen = 2, kTalkIcon_Say = 4 };
+		uint8		m_nTalkIcons;
+		bool		CanActivateNow();
+#endif
 		LTBOOL		m_bPreserveActiveCmds;		// Should we not delete our active cmd's when used?
 		bool		m_bUnconscious;
 
