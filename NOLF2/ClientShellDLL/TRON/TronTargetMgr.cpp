@@ -10,7 +10,7 @@
 // ----------------------------------------------------------------------- //
 
 #include "stdafx.h"
-#include "clientres.h"
+#include "ClientRes.h"
 #include "TronTargetMgr.h"
 #include "TronPlayerMgr.h"
 #include "GameClientShell.h"

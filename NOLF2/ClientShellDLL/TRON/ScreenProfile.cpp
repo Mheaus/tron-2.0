@@ -9,7 +9,7 @@
 #include "NetDefs.h"
 
 #include "GameClientShell.h"
-#include "profileMgr.h"
+#include "ProfileMgr.h"
 
 //////////////////////////////////////////////////////////////////////
 // Construction/Destruction

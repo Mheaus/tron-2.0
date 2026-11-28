@@ -7,7 +7,7 @@
 #include "ScreenCommands.h"
 #include "ClientRes.h"
 #include "NetDefs.h"
-#include "profileMgr.h"
+#include "ProfileMgr.h"
 #include "ClientMultiplayerMgr.h"
 #include "WinUtil.h"
 

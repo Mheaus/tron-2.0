@@ -20,7 +20,7 @@
 #include "ClientSaveLoadMgr.h"
 #include "MissionMgr.h"
 #include "ClientMultiplayerMgr.h"
-#include "TronScreenMgr.h"
+#include "TRONScreenMgr.h"
 
 namespace
 {

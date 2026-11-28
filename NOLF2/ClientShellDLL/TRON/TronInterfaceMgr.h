@@ -14,7 +14,7 @@
 #define __TRONINTERFACE_MGR_H__
 
 #include "InterfaceMgr.h"
-#include "TRONHUDMgr.h"
+#include "TronHUDMgr.h"
 #include "TRONScreenMgr.h"
 #include "TRONPlayerStats.h"
 #include "SubroutineMgr.h"

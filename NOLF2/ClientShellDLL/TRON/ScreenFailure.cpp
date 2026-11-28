@@ -12,7 +12,7 @@
 #include "ScreenFailure.h"
 #include "ScreenMgr.h"
 #include "ScreenCommands.h"
-#include "TRONInterfaceMgr.h"
+#include "TronInterfaceMgr.h"
 #include "SaveLoadMgr.h"
 #include "GameClientShell.h"
 #include "ClientSaveLoadMgr.h"

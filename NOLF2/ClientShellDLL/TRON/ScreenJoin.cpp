@@ -14,7 +14,7 @@
 #include "ScreenCommands.h"
 #include "ClientRes.h"
 #include "ClientMultiplayerMgr.h"
-#include "msgids.h"
+#include "MsgIDs.h"
 #include "MissionMgr.h"
 
 #include "IServerDir.h"

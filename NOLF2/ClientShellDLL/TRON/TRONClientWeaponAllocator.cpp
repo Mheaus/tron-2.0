@@ -2,7 +2,7 @@
 #include "stdafx.h"
 
 #include "StandardCreator.h"
-#include "TronClientWeaponAllocator.h"
+#include "TRONClientWeaponAllocator.h"
 #include "ClientWeaponBase.h"
 #include "ClientWeaponNone.h"
 #include "ClientWeaponDisc.h"

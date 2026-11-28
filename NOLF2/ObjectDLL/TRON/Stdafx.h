@@ -41,7 +41,7 @@ std::vector<std::basic_string<B>> split(const std::basic_string<B> &src, B sep);
 #include "iltclient.h"
 #include "iltserver.h"
 #include "iltmessage.h"
-#include "globals.h"
+#include "Globals.h"
 
 #include "iltmodel.h"
 #include "ilttransform.h"

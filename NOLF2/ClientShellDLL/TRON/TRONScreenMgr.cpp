@@ -10,7 +10,7 @@
 
 
 #include "stdafx.h"
-#include "TronScreenMgr.h"
+#include "TRONScreenMgr.h"
 
 //screens
 #include "BaseScreen.h"

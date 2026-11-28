@@ -10,7 +10,7 @@
 
 #include "stdafx.h"
 #include "TronPlayerMgr.h"
-#include "TronPlayerStats.h" // needed for energy transfer data
+#include "TRONPlayerStats.h" // needed for energy transfer data
 #include "HUDMgr.h"
 #include "SubroutineMgr.h"
 

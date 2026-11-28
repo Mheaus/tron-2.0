@@ -13,7 +13,7 @@
 #include "ClientRes.h"
 #include "TronHUDMgr.h"
 #include "HUDCrosshair.h"
-#include "TronPlayerStats.h"
+#include "TRONPlayerStats.h"
 #include "SurfaceFunctions.h"
 #include "CharacterFX.h"
 #include "BodyFX.h"

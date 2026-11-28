@@ -13,7 +13,7 @@
 #include "stdafx.h"
 #include "TronGameClientShell.h"
 
-#include "msgids.h"
+#include "MsgIDs.h"
 
 #include "ClientMultiplayerMgr.h"
 #include "IServerDir.h"

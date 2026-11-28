@@ -19,7 +19,7 @@
 #include "ScreenSubroutines.h"
 #include "ScreenRatings.h"
 #include "InterfaceMgr.h"
-#include "TronPlayerStats.h"
+#include "TRONPlayerStats.h"
 #include "TronMissionButeMgr.h"
 
 #define SUBROUTINE_TAG				"Subroutine"
