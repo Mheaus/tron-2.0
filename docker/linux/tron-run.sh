@@ -13,6 +13,7 @@ export VK_ICD_FILENAMES=$(ls /usr/share/vulkan/icd.d/lvp_icd*.json | head -1)
 export SDL_AUDIODRIVER=dummy
 export ALSOFT_DRIVERS=null
 export DXVK_LOG_LEVEL=${DXVK_LOG_LEVEL:-warn}
+if [ -n "${CRASHTRACE:-}" ]; then export LD_PRELOAD=$CRASHTRACE; fi
 
 Xvfb :99 -screen 0 1024x768x24 >/dev/null 2>&1 &
 xvfb=$!
