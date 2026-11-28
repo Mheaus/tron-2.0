@@ -546,7 +546,7 @@ void CMenuMgr::AdjustControls()
 	uint16 nNeeded = (uint16)(offset.x * 4 / 3 + 1);
 	if (nNeeded > m_MenuBar.GetBaseWidth())
 	{
-		m_MenuBar.SetSize(nNeeded, m_MenuBar.GetBaseHeight());
+		m_MenuBar.SetSize(nNeeded, (uint16)m_nBarSize.y);
 		m_MenuBar.SetBasePos(m_MenuBar.GetBasePos());
 	}
 #endif
