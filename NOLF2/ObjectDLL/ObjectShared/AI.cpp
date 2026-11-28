@@ -12,6 +12,7 @@
 
 #include "AIStimulusMgr.h"
 #include "AI.h"
+#include "VersionMgr.h"
 #include "ObjectMsgs.h"
 #include "ParsedMsg.h"
 #include "VolumeBrushTypes.h"
@@ -4926,7 +4927,10 @@ void CAI::Load(ILTMessage_Read *pMsg, uint32 dwLoadFlags)
 	LOAD_BOOL(m_bAlwaysActivate);
 	LOAD_bool(m_bCanTalk);
 #ifdef _TRONBUILD
-	LOAD_BYTE(m_nTalkIcons);
+	if( g_pVersionMgr->GetCurrentSaveVersion( ) >= CVersionMgr::kSaveVersion__TronTalkIcons )
+	{
+		LOAD_BYTE(m_nTalkIcons);
+	}
 #endif
 
 	LOAD_bool(m_bUnconscious);
