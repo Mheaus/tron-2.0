@@ -65,7 +65,12 @@ static char s_szBuffer[1024];
 	#define	MODELBMGR_MODEL_DEFAULT_MODELFILE					CString("chars\\models\\hero_action.ltb")
 	#define	MODELBMGR_MODEL_DEFAULT_HANDSSKIN					CString("guns\\skins_pv\\actionHands_pv.dtx")
 	#define	MODELBMGR_MODEL_DEFAULT_ANIMATION					CString("Attributes\\AnimationsHuman.txt")
+#ifdef _TRONBUILD
+	// Tron has no "Hero" template. Retail models without AIName are story characters.
+	#define	MODELBMGR_MODEL_DEFAULT_AINAME						CString("UnarmedPlayerAlly")
+#else
 	#define	MODELBMGR_MODEL_DEFAULT_AINAME						CString("Hero")
+#endif
 	#define	MODELBMGR_MODEL_DEFAULT_AIONLY						LTTRUE
 	#define MODELBMGR_MODEL_DEFAULT_CANBECARRIED				LTTRUE
 	#define MODELBMGR_MODEL_DEFAULT_AIIGNOREBODY				LTFALSE
