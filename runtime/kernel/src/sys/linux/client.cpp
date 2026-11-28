@@ -286,6 +286,14 @@ static void PrintCrash(int sig, siginfo_t *info, void *context)
             static_cast<unsigned long>(static_cast<char *>(pc) - static_cast<char *>(where.dli_fbase)));
     void *frames[64];
     backtrace_symbols_fd(frames, backtrace(frames, 64), 2);
+
+    // After a real fault, return with the default action set. The instruction faults again,
+    // and the core then holds the faulting stack. A sent signal does not repeat, so raise it.
+    if (info->si_code > 0 && sig != SIGABRT)
+    {
+        signal(sig, SIG_DFL);
+        return;
+    }
     EndAfterCrash(sig);
 }
 
