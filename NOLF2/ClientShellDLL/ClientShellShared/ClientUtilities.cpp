@@ -749,3 +749,65 @@ void GetContouringInfo( LTVector &vForward, LTVector &vNormal,
 
 	fOutAmount = MATH_HALFPI - (float)atan2( vNormal.y, fXZLen );
 }
+
+
+std::string StripTextColorTags(const char* pszText, TextColorRuns &runs)
+{
+	runs.clear();
+	std::string sPlain;
+	if (!pszText)
+		return sPlain;
+
+	static const char s_szTag[] = "<color";
+	const size_t nTagLen = sizeof(s_szTag) - 1;
+	const char* p = pszText;
+	while (*p)
+	{
+		unsigned int r, g, b;
+		int nUsed = 0;
+		if (strncmp(p, s_szTag, nTagLen) == 0 &&
+			sscanf(p + nTagLen, " %u %u %u>%n", &r, &g, &b, &nUsed) == 3 && nUsed > 0 &&
+			r < 256 && g < 256 && b < 256)
+		{
+			TextColorRun run = { (uint16)sPlain.size(), (r << 16) | (g << 8) | b };
+			if (!runs.empty() && runs.back().nStart == run.nStart)
+				runs.back() = run;
+			else
+				runs.push_back(run);
+			p += nTagLen + nUsed;
+			continue;
+		}
+		sPlain += *p++;
+	}
+	return sPlain;
+}
+
+void ApplyTextColorRuns(CUIPolyString* pText, const TextColorRuns &runs)
+{
+	if (!pText || runs.empty())
+		return;
+
+	LT_POLYGT4* pPolys = pText->GetPolys();
+	uint16 nLength = pText->GetLength();
+	if (!pPolys)
+		return;
+
+	for (size_t iRun = 0; iRun < runs.size(); ++iRun)
+	{
+		uint16 nEnd = (iRun + 1 < runs.size()) ? runs[iRun + 1].nStart : nLength;
+		if (nEnd > nLength)
+			nEnd = nLength;
+		uint8 r = (uint8)(runs[iRun].nRGB >> 16);
+		uint8 g = (uint8)(runs[iRun].nRGB >> 8);
+		uint8 b = (uint8)runs[iRun].nRGB;
+		for (uint16 i = runs[iRun].nStart; i < nEnd; ++i)
+		{
+			for (int v = 0; v < 4; ++v)
+			{
+				pPolys[i].verts[v].rgba.r = r;
+				pPolys[i].verts[v].rgba.g = g;
+				pPolys[i].verts[v].rgba.b = b;
+			}
+		}
+	}
+}
