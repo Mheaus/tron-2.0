@@ -69,23 +69,30 @@ LTBOOL CRatingMgr::Init(const char* szAttributeFile)
 
 	m_PlayerAddArray.clear();
 
-	// Check for legitimate additive file
-    if (!szAttributeFile) return LTFALSE;
-    if (!Parse(szAttributeFile))
-	{
-		// If you broke on this assert,
-		// you need to grab "attributes/additives.txt" out of SourceSafe
-		ASSERT(LTFALSE);
-		return LTFALSE;
-	}
-	
 	// TODO for now, setting all ratings to "50" eventually set these elsewhere
 	for (int i = 0; i < NUM_RATINGS; i++)
 	{
 		m_iBaseRating[i] = 50;
+		m_iAdjustedRating[i] = 50;
 	}
 
 	m_iRatingGoo = 0;
+
+    if (!szAttributeFile) return LTFALSE;
+
+	// The retail data has no additives file. Additives were cut from the game.
+	ILTStream* pStream = LTNULL;
+	if (g_pLTClient->OpenFile(szAttributeFile, &pStream) != LT_OK || !pStream)
+	{
+		g_pLTClient->CPrint("CRatingMgr: %s does not exist. The game has no additives.", szAttributeFile);
+		return LTTRUE;
+	}
+	pStream->Release();
+
+    if (!Parse(szAttributeFile))
+	{
+		return LTFALSE;
+	}
 
 	// Read in all of the additives
 	uint16 nNumAdditives = 0;
