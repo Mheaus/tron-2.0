@@ -136,7 +136,7 @@ void CScreenMain::OnFocus(LTBOOL bFocus)
 }
 
 
-uint32 CScreenMain::OnCommand(uint32 dwCommand, uint32 dwParam1, uint32 dwParam2)
+uint32 CScreenMain::OnCommand(uint32 dwCommand, uintptr_t dwParam1, uint32 dwParam2)
 {
 #ifdef _TRON_E3_DEMO
 	if (dwCommand >= CMD_CUSTOM)
