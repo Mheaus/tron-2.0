@@ -214,6 +214,9 @@ uint32 CScreenMain::OnCommand(uint32 dwCommand, uintptr_t dwParam1, uint32 dwPar
 			g_pInterfaceMgr->ShowDemoScreens(LTTRUE);
 #else
             g_pLTClient->Shutdown();
+			SDL_Event evt;
+			evt.quit = {SDL_QUIT, SDL_GetTicks()};
+			SDL_PushEvent(&evt);
 #endif
 			break;
 		}
