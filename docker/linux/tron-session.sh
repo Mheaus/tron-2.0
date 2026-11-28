@@ -11,7 +11,7 @@
 #   tron-session.sh stop                  stop the container
 set -euo pipefail
 
-name=tron-session
+name=${TRON_SESSION:-tron-session}
 repo=$(cd "$(dirname "$0")/../.." && pwd)
 game_dir=${TRON_GAME_DIR:-$HOME/games/tron2}
 run() { docker exec "$name" bash -c "export DISPLAY=:99; $1"; }
