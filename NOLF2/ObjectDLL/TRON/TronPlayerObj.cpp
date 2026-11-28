@@ -29,6 +29,7 @@ END_CLASS_DEFAULT_FLAGS(CTronPlayerObj, CPlayerObj, NULL, NULL, CF_HIDDEN)
 #define TRIGGER_ADD_BUILD_POINTS				"ADDBUILDPOINTS"
 #define TRIGGER_START_LIGHTCYCLE				"STARTLIGHTCYCLE"
 #define TRIGGER_END_LIGHTCYCLE					"ENDLIGHTCYCLE"
+#define TRIGGER_ACQUIRE_PSET					"ACQUIREPSET"
 
 CMDMGR_BEGIN_REGISTER_CLASS( CTronPlayerObj )
 	CMDMGR_ADD_MSG( ACQUIRESUB,		-1,		NULL,			"ACQUIRESUB <Subroutine Name> [state] [condition]")
@@ -37,6 +38,7 @@ CMDMGR_BEGIN_REGISTER_CLASS( CTronPlayerObj )
 	CMDMGR_ADD_MSG( ACQUIREPRIM,	-1,		NULL,			"ACQUIREPRIM <Primitive Name>")
 	CMDMGR_ADD_MSG( ACQUIREPRIM,	-1,		NULL,			"STARTLIGHTCYCLE")
 	CMDMGR_ADD_MSG( ACQUIREPRIM,	-1,		NULL,			"ENDLIGHTCYCLE")
+	CMDMGR_ADD_MSG( ACQUIREPSET,	2,		NULL,			"ACQUIREPSET <1-8>")
 CMDMGR_END_REGISTER_CLASS( CTronPlayerObj, CPlayerObj )
 
 // Subroutine states
@@ -1113,8 +1115,34 @@ bool CTronPlayerObj::OnTrigger(HOBJECT hSender, const CParsedMsg &cMsg)
 	static CParsedMsg::CToken s_cTok_Add_Build_Points(TRIGGER_ADD_BUILD_POINTS);
 	static CParsedMsg::CToken s_cTok_Start_LightCycle(TRIGGER_START_LIGHTCYCLE);
 	static CParsedMsg::CToken s_cTok_End_LightCycle(TRIGGER_END_LIGHTCYCLE);
+	static CParsedMsg::CToken s_cTok_Acquire_PSet(TRIGGER_ACQUIRE_PSET);
 
-	if(cMsg.GetArg(0) == s_cTok_Acquire_Subroutine)
+	// The retail levels send these player commands. This source has no code for them.
+	static const char* const s_aszMissingCommands[] =
+	{
+		"ACQUIRENOTE", "ACQUIREBUILDPOINTS", "ADDPING", "REMOVEPING", "IOCAM", "SETSUBHELP",
+	};
+	for (const char* pszCommand : s_aszMissingCommands)
+	{
+		if (stricmp(cMsg.GetArg(0), pszCommand) == 0)
+		{
+			g_pLTServer->CPrint("Player command %s is not implemented. It is ignored.", pszCommand);
+			return true;
+		}
+	}
+
+	if(cMsg.GetArg(0) == s_cTok_Acquire_PSet)
+	{
+		int nPSet = atoi(cMsg.GetArg(1));
+		if (nPSet < 1 || nPSet > 8)
+		{
+			g_pLTServer->CPrint("ACQUIREPSET: permission set %s is not in 1-8.", cMsg.GetArg(1).c_str());
+			return true;
+		}
+		AddPSets((uint8)(1 << (nPSet - 1)));
+		return true;
+	}
+	else if(cMsg.GetArg(0) == s_cTok_Acquire_Subroutine)
 	{
 		char const* pSub = cMsg.GetArg(1);
 		char const* pState = NULL;
