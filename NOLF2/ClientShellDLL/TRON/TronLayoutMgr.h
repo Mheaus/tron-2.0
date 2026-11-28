@@ -58,7 +58,7 @@ public:
 
     LTBOOL			Init(const char* szAttributeFile=LO_DEFAULT_FILE);
 
-	INT_MENUPIECE* CTronLayoutMgr::GetMenuPiece(char * szModelName);
+	INT_MENUPIECE* GetMenuPiece(char * szModelName);
 	INT_SUBMODEL	*GetSubModel(const char*szSubModel);
 
 	int			GetHealthEnergyFont(int nLayout);

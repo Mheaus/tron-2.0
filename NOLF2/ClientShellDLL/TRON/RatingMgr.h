@@ -78,7 +78,7 @@ public:
 
 	ADDITIVE*	GetAdditive(const char *pszName);
 
-	int			GetRatingGoo() { m_iRatingGoo; }
+	int			GetRatingGoo() { return m_iRatingGoo; }
 	void		SetRatingGoo(int iGoo) {m_iRatingGoo = iGoo; }
 	void		AddRatingGoo(int iGoo) {m_iRatingGoo += iGoo; }
 private:

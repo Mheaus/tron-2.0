@@ -226,7 +226,7 @@ ADDITIVE* CRatingMgr::GetAdditive(const char *pszName)
 
 void CRatingMgr::ComputeAdjustedRatings()
 {
-	for (int i = 0; i <= (int)NUM_RATINGS; i++)
+	for (int i = 0; i < (int)NUM_RATINGS; i++)
 		m_iAdjustedRating[i] = m_iBaseRating[i];
 
 	AdditiveArray::iterator iter = m_AddArray.begin();
@@ -235,8 +235,8 @@ void CRatingMgr::ComputeAdjustedRatings()
 	while (iter != m_AddArray.end())
 	{
 		ADDITIVE * pAdd = *iter;
-		for (int iter = 0; iter < NUM_RATINGS; iter++)
-			m_iAdjustedRating[i] += pAdd->Adjust[iter];
+		for (int i = 0; i < (int)NUM_RATINGS; i++)
+			m_iAdjustedRating[i] += pAdd->Adjust[i];
 
 		iter++;
 	}

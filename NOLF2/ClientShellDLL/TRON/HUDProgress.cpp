@@ -389,7 +389,7 @@ void CHUDProgress::Update()
 		// add required objectives
 		CUIFont * pFont = g_pInterfaceResMgr->GetFont(m_iObjectiveFont);
 		IDList* pObj = g_pPlayerStats->GetObjectives();
-		for (i = pObj->m_IDArray.size()-1; i >= 0; i--)
+		for (int i = pObj->m_IDArray.size()-1; i >= 0; i--)
 		{
 			if (m_nNumObjectives < 10)
 			{
@@ -403,7 +403,7 @@ void CHUDProgress::Update()
 		}
 		// completed objectives
 		pObj = g_pPlayerStats->GetCompletedObjectives();
-		for (i = pObj->m_IDArray.size()-1; i >= 0; i--)
+		for (int i = pObj->m_IDArray.size()-1; i >= 0; i--)
 		{
 			if (m_nNumCompletedObjectives < 10)
 			{
@@ -417,7 +417,7 @@ void CHUDProgress::Update()
 		}
 		// Secondary objectives
 		pObj = g_pPlayerStats->GetOptionalObjectives();
-		for (i = pObj->m_IDArray.size()-1; i >= 0; i--)
+		for (int i = pObj->m_IDArray.size()-1; i >= 0; i--)
 		{
 			if (m_nNumSecondaryObjectives < 10)
 			{

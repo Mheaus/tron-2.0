@@ -94,6 +94,7 @@ LTBOOL CClusterDisc::Setup( CWeapon const *pWeapon, WeaponFireInfo const &info )
 
 	// check the results
 	ClusterAngleList::const_iterator citer;
+	int i;
 	for( citer = m_lShardReleaseAngle.begin(), i = 0;
 	     citer != m_lShardReleaseAngle.end();
 	     ++citer, ++i )
