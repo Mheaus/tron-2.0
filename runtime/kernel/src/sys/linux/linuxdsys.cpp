@@ -2,6 +2,9 @@
 // This module implements all the dsi_interface functions.
 
 #include <cstdarg>
+#include <execinfo.h>
+#include <cstdio>
+#include <cstdlib>
 #include <iostream>
 
 #include "SDL_timer.h"
@@ -56,8 +59,11 @@ LTRESULT dsi_SetupMessage(char *pMsg, int maxMsgLen, LTRESULT dResult, va_list m
 {
     char msg[1000];
     vsnprintf(msg, 999, pMsg, marker);
-    if (strlen(msg) < 1) {
-        vsnprintf(msg, 999, "%s", marker);
+    if (getenv("LT_DEBUG_ERRORS"))
+    {
+        void *frames[48];
+        fprintf(stderr, "LTERROR code=0x%x\n", (unsigned)dResult);
+        backtrace_symbols_fd(frames, backtrace(frames, 48), 2);
     }
     auto &&o = (dResult == LT_OK) ? std::cout : std::cerr;;
     switch(dResult){
