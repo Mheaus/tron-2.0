@@ -58,8 +58,8 @@ protected:
 	CLTGUIFrame*		m_pTextureFrame;
 
 	CLTGUICycleCtrl*	m_pDetailLevel; 
-	CLTGUISlider*		m_pTexGroup[kNumDetailGroups];
-	int					m_nSliderVal[kNumDetailGroups];
+	CLTGUISlider*		m_pTexGroup[kNumTextureGroups];
+	int					m_nSliderVal[kNumTextureGroups];
 
 	sPerformCfg	m_sCfg;
 	uint8	m_nOverall;

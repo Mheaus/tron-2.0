@@ -495,10 +495,25 @@ END
 
 STRINGTABLE DISCARDABLE 
 BEGIN
-    IDS_SKILL_ENERGY        "Energy"
-    IDS_SKILL_ENERGY_DESC   "Increases the amount of energy you can store."
     IDS_SKILL_MAXENERGY     "Max Energy"
     IDS_SKILL_HELP_MAXENERGY "Multiplier for the size of the energy meter"
+    IDS_TEXTURE_REGULAR     "Small Textures"
+    IDS_TEXTURE_LARGE       "Large Textures"
+    IDS_TEXTURE_XLARGE      "Very Large Textures"
+    IDS_HELP_TEXTURE_REGULAR "Adjust the resolution of small textures"
+    IDS_HELP_TEXTURE_LARGE  "Adjust the resolution of large textures"
+    IDS_HELP_TEXTURE_XLARGE "Adjust the resolution of very large textures"
+    IDS_DIFFICULTY          "Difficulty"
+    IDS_OBJECTIVE_MSGS      "Objective Messages"
+    IDS_HELP_OBJECTIVE_MSGS "Show a message when your objectives change"
+    IDS_CONTROL_DEFEND      "Defend"
+    IDS_CONTROL_DEFEND_MODIFIER "Disc Attack Modifier"
+    IDS_CONTROL_TOGGLE_PROGRESS "Toggle Progress"
+    IDS_CONTROL_SUBROUTINES "Subroutines"
+    IDS_ACTIONSTRING_DEFEND "Defend"
+    IDS_ACTIONSTRING_DEFEND_MODIFIER "DiscAttackModifier"
+    IDS_ACTIONSTRING_TOGGLE_PROGRESS "ToggleProgress"
+    IDS_ACTIONSTRING_SUBROUTINES "Subroutines"
 END
 
 #endif    // English (U.S.) resources

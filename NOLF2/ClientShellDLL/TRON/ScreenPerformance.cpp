@@ -12,6 +12,7 @@
 #include "ScreenPerformance.h"
 #include "ScreenMgr.h"
 #include "ScreenCommands.h"
+#include "ClientRes.h"
 
 #include "GameClientShell.h"
 extern CGameClientShell* g_pGameClientShell;
@@ -22,7 +23,7 @@ namespace
 	int kWidth = 0;
 	int kNumCfg;
 
-	int nInitVal[6];
+	int nInitVal[kNumTextureGroups];
 	int nInitTB;
 	int nInitEBM;
 	int nInitEM;
@@ -241,26 +242,17 @@ LTBOOL CScreenPerformance::Build()
 		pCtrl->SetFont(NULL,nListFontSize);
 		m_pSFX->AddControl(pCtrl);
 
-		pCtrl = CreateCycle(IDS_MUZZLELIGHT, IDS_HELP_MUZZLELIGHT, listGap, &m_sCfg.nSettings[kPerform_MuzzleLight]);
-		pCtrl->AddString(szOff);
-		pCtrl->AddString(szOn);
-		pCtrl->SetFont(NULL,nListFontSize);
-		m_pSFX->AddControl(pCtrl);
-
-		pCtrl = CreateCycle(IDS_WEATHER, IDS_HELP_WEATHER, listGap, &m_sCfg.nSettings[kPerform_WeatherFX]);
-		pCtrl->AddString(szOff);
-		pCtrl->AddString(szOn);
-		pCtrl->SetFont(NULL,nListFontSize);
-		m_pSFX->AddControl(pCtrl);
-
-		pCtrl = CreateCycle(IDS_IMPACT,IDS_HELP_IMPACTS, listGap, &m_sCfg.nSettings[kPerform_ImpactFX]);
+		// The current performance settings have no muzzle light, weather,
+		// impact or debris options. These two settings replace them, as in TO2.
+		pCtrl = CreateCycle(IDS_ENV_DETAIL, IDS_HELP_ENV_DETAIL, listGap, &m_sCfg.nSettings[kPerform_EnvironmentalDetail]);
+		pCtrl->AddString(LoadTempString(IDS_OFF));
 		pCtrl->AddString(LoadTempString(IDS_LOW));
 		pCtrl->AddString(LoadTempString(IDS_MEDIUM));
 		pCtrl->AddString(LoadTempString(IDS_HIGH));
 		pCtrl->SetFont(NULL,nListFontSize);
 		m_pSFX->AddControl(pCtrl);
 
-		pCtrl = CreateCycle(IDS_DEBRIS,IDS_HELP_DEBRIS, listGap, &m_sCfg.nSettings[kPerform_DebrisFX]);
+		pCtrl = CreateCycle(IDS_FX_DETAIL, IDS_HELP_FX_DETAIL, listGap, &m_sCfg.nSettings[kPerform_FXDetail]);
 		pCtrl->AddString(LoadTempString(IDS_LOW));
 		pCtrl->AddString(LoadTempString(IDS_MEDIUM));
 		pCtrl->AddString(LoadTempString(IDS_HIGH));
@@ -306,14 +298,12 @@ LTBOOL CScreenPerformance::Build()
 		m_pDetailLevel->SetFont(NULL,nListFontSize);
 		m_pTexture->AddControl(m_pDetailLevel);
 
-		m_pTexGroup[0]=CreateSlider(IDS_TEXTURE_WORLD, IDS_HELP_TEXTURE_WORLD, listGap, sliderWidth, -1, &m_nSliderVal[0]);
-		m_pTexGroup[1]=CreateSlider(IDS_TEXTURE_WEAPONS, IDS_HELP_TEXTURE_WEAPONS, listGap, sliderWidth, -1, &m_nSliderVal[1]);
-		m_pTexGroup[2]=CreateSlider(IDS_TEXTURE_CHARS, IDS_HELP_TEXTURE_CHARS, listGap, sliderWidth, -1, &m_nSliderVal[2]);
-		m_pTexGroup[3]=CreateSlider(IDS_TEXTURE_PROPS, IDS_HELP_TEXTURE_PROPS, listGap, sliderWidth, -1, &m_nSliderVal[3]);
-		m_pTexGroup[4]=CreateSlider(IDS_TEXTURE_SFX, IDS_HELP_TEXTURE_SFX, listGap, sliderWidth, -1, &m_nSliderVal[4]);
-		m_pTexGroup[5]=CreateSlider(IDS_TEXTURE_SKY, IDS_HELP_TEXTURE_SKY, listGap, sliderWidth, -1, &m_nSliderVal[5]);
+		// The order must match sTextureGroups in PerformanceMgr.cpp.
+		m_pTexGroup[0]=CreateSlider(IDS_TEXTURE_REGULAR, IDS_HELP_TEXTURE_REGULAR, listGap, sliderWidth, -1, &m_nSliderVal[0]);
+		m_pTexGroup[1]=CreateSlider(IDS_TEXTURE_LARGE, IDS_HELP_TEXTURE_LARGE, listGap, sliderWidth, -1, &m_nSliderVal[1]);
+		m_pTexGroup[2]=CreateSlider(IDS_TEXTURE_XLARGE, IDS_HELP_TEXTURE_XLARGE, listGap, sliderWidth, -1, &m_nSliderVal[2]);
 
-		for (int i = 0; i < 6; i++)
+		for (int i = 0; i < kNumTextureGroups; i++)
 		{
 			m_pTexGroup[i]->SetSliderRange(0,5);
 			m_pTexGroup[i]->SetSliderIncrement(1);
@@ -412,12 +402,12 @@ void    CScreenPerformance::OnFocus(LTBOOL bFocus)
 	{
 		pProfile->SetPerformance();
 
-		m_nOverall = g_pPerformanceMgr->GetPerformanceCfg();
+		m_nOverall = g_pPerformanceMgr->GetPerformanceCfg(true);
 		g_bSettingOverall = LTTRUE;
 		m_sCfg = pProfile->m_sPerformance;
 
 		
-		for (int i = 0; i < kNumDetailLevels; i++)
+		for (int i = 0; i < kNumTextureGroups; i++)
 		{
 			nInitVal[i] = pProfile->m_sPerformance.nDetails[i];
 		}
@@ -445,7 +435,7 @@ void    CScreenPerformance::OnFocus(LTBOOL bFocus)
 		}
 		
 
-		for (int i = 0; i < kNumDetailLevels; i++)
+		for (int i = 0; i < kNumTextureGroups; i++)
 		{
 			if (nInitVal[i] != pProfile->m_sPerformance.nDetails[i])
 			{
@@ -475,7 +465,8 @@ void    CScreenPerformance::OnFocus(LTBOOL bFocus)
 		}
 
 
-		pProfile->ApplyPerformance();
+		// The code above restarts the renderer when it is necessary.
+		pProfile->ApplyPerformance(false);
 		pProfile->Save();
 
 		m_pDisplay->Show(LTFALSE);
@@ -525,19 +516,19 @@ LTBOOL CScreenPerformance::OnLeft()
 			--nDetail;
 			if (nDetail < 0)
 				nDetail = 2;
-			m_pPerformance->SetSelIndex(nDetail);
+			m_pDetailLevel->SetSelIndex(nDetail);
 			m_sCfg.nSettings[kPerform_DetailLevel] = nDetail;
 
-			int nDetails[6];
+			int nDetails[kNumTextureGroups];
 			g_pPerformanceMgr->SetDetailLevels(nDetail,nDetails);
-			for (int i = 0; i < 6; i++)
+			for (int i = 0; i < kNumTextureGroups; i++)
 			{
 				m_sCfg.nDetails[i] = nDetails[i];
 			}
 
 		}
 		g_pPerformanceMgr->SetPerformanceOptions(&m_sCfg);
-		m_nOverall = g_pPerformanceMgr->GetPerformanceCfg();
+		m_nOverall = g_pPerformanceMgr->GetPerformanceCfg(true);
 		UpdateData(LTFALSE);
         return LTTRUE;
 	}
@@ -547,7 +538,7 @@ LTBOOL CScreenPerformance::OnLeft()
 	{
 		UpdateData(LTTRUE);
 		g_pPerformanceMgr->SetPerformanceOptions(&m_sCfg);
-		m_nOverall = g_pPerformanceMgr->GetPerformanceCfg();
+		m_nOverall = g_pPerformanceMgr->GetPerformanceCfg(true);
 		UpdateData(LTFALSE);
 
 	}
@@ -581,19 +572,19 @@ LTBOOL CScreenPerformance::OnRight()
 			++nDetail;
 			if (nDetail > 2)
 				nDetail = 0;
-			m_pPerformance->SetSelIndex(nDetail);
+			m_pDetailLevel->SetSelIndex(nDetail);
 			m_sCfg.nSettings[kPerform_DetailLevel] = nDetail;
 
-			int nDetails[6];
+			int nDetails[kNumTextureGroups];
 			g_pPerformanceMgr->SetDetailLevels(nDetail,nDetails);
-			for (int i = 0; i < 6; i++)
+			for (int i = 0; i < kNumTextureGroups; i++)
 			{
 				m_sCfg.nDetails[i] = nDetails[i];
 			}
 
 		}
 		g_pPerformanceMgr->SetPerformanceOptions(&m_sCfg);
-		m_nOverall = g_pPerformanceMgr->GetPerformanceCfg();
+		m_nOverall = g_pPerformanceMgr->GetPerformanceCfg(true);
 		UpdateData(LTFALSE);
         return LTTRUE;
 	}
@@ -602,7 +593,7 @@ LTBOOL CScreenPerformance::OnRight()
 	{
 		UpdateData(LTTRUE);
 		g_pPerformanceMgr->SetPerformanceOptions(&m_sCfg);
-		m_nOverall = g_pPerformanceMgr->GetPerformanceCfg();
+		m_nOverall = g_pPerformanceMgr->GetPerformanceCfg(true);
 		UpdateData(LTFALSE);
 	}
 	return bHandled;
@@ -648,7 +639,7 @@ LTBOOL CScreenPerformance::OnLButtonUp(int x, int y)
 		{
 			UpdateData(LTTRUE);
 			g_pPerformanceMgr->SetPerformanceOptions(&m_sCfg);
-			m_nOverall = g_pPerformanceMgr->GetPerformanceCfg();
+			m_nOverall = g_pPerformanceMgr->GetPerformanceCfg(true);
 			UpdateData(LTFALSE);
 		}
 	}
@@ -697,7 +688,7 @@ LTBOOL CScreenPerformance::OnRButtonUp(int x, int y)
 		{
 			UpdateData(LTTRUE);
 			g_pPerformanceMgr->SetPerformanceOptions(&m_sCfg);
-			m_nOverall = g_pPerformanceMgr->GetPerformanceCfg();
+			m_nOverall = g_pPerformanceMgr->GetPerformanceCfg(true);
 			UpdateData(LTFALSE);
 		}
 
@@ -743,8 +734,8 @@ void CScreenPerformance::UpdateData(LTBOOL bSaveAndValidate)
 	if (bSaveAndValidate)
 	{
 		CBaseScreen::UpdateData(bSaveAndValidate);
-		int nDetails[6];
-		for (int i = 0; i < 6; i++)
+		int nDetails[kNumTextureGroups];
+		for (int i = 0; i < kNumTextureGroups; i++)
 		{
 			nDetails[i] = 3 - m_nSliderVal[i];
 			m_sCfg.nDetails[i] = nDetails[i];
@@ -753,7 +744,7 @@ void CScreenPerformance::UpdateData(LTBOOL bSaveAndValidate)
 	}
 	else
 	{
-		for (int i = 0; i < 6; i++)
+		for (int i = 0; i < kNumTextureGroups; i++)
 		{
 			m_nSliderVal[i] = 3 - m_sCfg.nDetails[i];
 		}

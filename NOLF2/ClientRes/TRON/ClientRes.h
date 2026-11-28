@@ -5251,10 +5251,25 @@
 
 // The Linux port adds these IDs. The retail Tron string table has no
 // equivalent that the code can name. Keep new IDs in the 30000 block.
-#define IDS_SKILL_ENERGY                30000
-#define IDS_SKILL_ENERGY_DESC           30001
 #define IDS_SKILL_MAXENERGY             30002
 #define IDS_SKILL_HELP_MAXENERGY        30003
+#define IDS_TEXTURE_REGULAR             30010
+#define IDS_TEXTURE_LARGE               30011
+#define IDS_TEXTURE_XLARGE              30012
+#define IDS_HELP_TEXTURE_REGULAR        30013
+#define IDS_HELP_TEXTURE_LARGE          30014
+#define IDS_HELP_TEXTURE_XLARGE         30015
+#define IDS_DIFFICULTY                  30020
+#define IDS_OBJECTIVE_MSGS              30021
+#define IDS_HELP_OBJECTIVE_MSGS         30022
+#define IDS_CONTROL_DEFEND              30030
+#define IDS_CONTROL_DEFEND_MODIFIER     30031
+#define IDS_CONTROL_TOGGLE_PROGRESS     30032
+#define IDS_CONTROL_SUBROUTINES         30033
+#define IDS_ACTIONSTRING_DEFEND         30040
+#define IDS_ACTIONSTRING_DEFEND_MODIFIER 30041
+#define IDS_ACTIONSTRING_TOGGLE_PROGRESS 30042
+#define IDS_ACTIONSTRING_SUBROUTINES    30043
 
 // Next default values for new objects
 // 
