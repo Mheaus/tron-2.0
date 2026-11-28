@@ -3146,33 +3146,73 @@ DISCCLASSDATA::~DISCCLASSDATA()
 //
 // ----------------------------------------------------------------------- //
 
+#ifdef _TRONBUILD
+#include <string>
+
+// Retail Tron data gives one value (for example "TurnRate") where this source reads
+// a Min/Max/Surge set (for example "TurnRateMin"). Use the one value for all three.
+static void ReadDiscRatingDegrees( CButeMgr &buteMgr, char const *aTagName, char const *szBase,
+								   LTFLOAT &fMin, LTFLOAT &fMax, LTFLOAT &fSurge )
+{
+	std::string sMin = std::string( szBase ) + "Min";
+	if ( buteMgr.Exist( aTagName, sMin.c_str() ) )
+	{
+		fMin   = DegreesToRadians( static_cast< LTFLOAT >( buteMgr.GetDouble( aTagName, sMin.c_str() ) ) );
+		fMax   = DegreesToRadians( static_cast< LTFLOAT >( buteMgr.GetDouble( aTagName, ( std::string( szBase ) + "Max" ).c_str() ) ) );
+		fSurge = DegreesToRadians( static_cast< LTFLOAT >( buteMgr.GetDouble( aTagName, ( std::string( szBase ) + "Surge" ).c_str() ) ) );
+		return;
+	}
+	if ( !buteMgr.Exist( aTagName, szBase ) )
+	{
+		g_pLTBase->CPrint( "FXButeMgr: %s has no %s or %sMin. The value is 0.", aTagName, szBase, szBase );
+	}
+	fMin = fMax = fSurge = DegreesToRadians( static_cast< LTFLOAT >( buteMgr.GetDouble( aTagName, szBase, 0.0 ) ) );
+}
+#endif
+
 LTBOOL DISCCLASSDATA::Init( CButeMgr &buteMgr, char *aTagName )
 {
 	if (!aTagName) return LTFALSE;
 	if (!PROJECTILECLASSDATA::Init(buteMgr, aTagName)) return LTFALSE;
 
+#ifdef _TRONBUILD
+	ReadDiscRatingDegrees( buteMgr, aTagName, "InitialAngle", fInitialAngleMin, fInitialAngleMax, fInitialAngleSurge );
+#else
 	fInitialAngleMin                      = DegreesToRadians( static_cast< LTFLOAT >( buteMgr.GetDouble( aTagName, FXBMGR_DISCCLASS_INITIALANGLEMIN ) ) );
 	fInitialAngleMax                      = DegreesToRadians( static_cast< LTFLOAT >( buteMgr.GetDouble( aTagName, FXBMGR_DISCCLASS_INITIALANGLEMAX ) ) );
 	fInitialAngleSurge                    = DegreesToRadians( static_cast< LTFLOAT >( buteMgr.GetDouble( aTagName, FXBMGR_DISCCLASS_INITIALANGLESURGE ) ) );
+#endif
 
 	fReturnVelocity                       = static_cast< LTFLOAT >( buteMgr.GetDouble( aTagName, FXBMGR_DISCCLASS_RETURNVELOCITY ) );
 	fReturnHeightOffset                   = static_cast< LTFLOAT >( buteMgr.GetDouble( aTagName, FXBMGR_DISCCLASS_RETURNHEIGHTOFFSET ) );
 	buteMgr.GetString( aTagName, FXBMGR_DISCCLASS_RETURNFXNAME, szReturnFXName, ARRAY_LEN( szReturnFXName ) );
 
 	// NOTE: the angles are specified in DEGREES/SEC, convert to RADIANS/SEC
+#ifdef _TRONBUILD
+	ReadDiscRatingDegrees( buteMgr, aTagName, "TurnRate", fTurnRateMin, fTurnRateMax, fTurnRateSurge );
+#else
 	fTurnRateMin                          = DegreesToRadians( static_cast< LTFLOAT >( buteMgr.GetDouble( aTagName, FXBMGR_DISCCLASS_TURNRATEMIN ) ) );
 	fTurnRateMax                          = DegreesToRadians( static_cast< LTFLOAT >( buteMgr.GetDouble( aTagName, FXBMGR_DISCCLASS_TURNRATEMAX ) ) );
 	fTurnRateSurge                        = DegreesToRadians( static_cast< LTFLOAT >( buteMgr.GetDouble( aTagName, FXBMGR_DISCCLASS_TURNRATESURGE ) ) );
+#endif
 
 	// NOTE: the angles are specified in DEGREES, convert to RADIANS
+#ifdef _TRONBUILD
+	ReadDiscRatingDegrees( buteMgr, aTagName, "IncidentAngleToControlLine", fIncidentAngleToControlLineMin, fIncidentAngleToControlLineMax, fIncidentAngleToControlLineSurge );
+#else
 	fIncidentAngleToControlLineMin        = DegreesToRadians( static_cast< LTFLOAT >( buteMgr.GetDouble( aTagName, FXBMGR_DISCCLASS_INCIDENTANGLETOCONTROLLINEMIN ) ) );
 	fIncidentAngleToControlLineMax        = DegreesToRadians( static_cast< LTFLOAT >( buteMgr.GetDouble( aTagName, FXBMGR_DISCCLASS_INCIDENTANGLETOCONTROLLINEMAX ) ) );
 	fIncidentAngleToControlLineSurge      = DegreesToRadians( static_cast< LTFLOAT >( buteMgr.GetDouble( aTagName, FXBMGR_DISCCLASS_INCIDENTANGLETOCONTROLLINESURGE ) ) );
+#endif
 
 	// NOTE: the angles are specified in DEGREES/SEC, convert to RADIANS/SEC
+#ifdef _TRONBUILD
+	ReadDiscRatingDegrees( buteMgr, aTagName, "IncidentAngleToControlLineDecay", fIncidentAngleToControlLineDecayMin, fIncidentAngleToControlLineDecayMax, fIncidentAngleToControlLineDecaySurge );
+#else
 	fIncidentAngleToControlLineDecayMin   = DegreesToRadians( static_cast< LTFLOAT >( buteMgr.GetDouble( aTagName, FXBMGR_DISCCLASS_INCIDENTANGLETOCONTROLLINEDECAYMIN ) ) );
 	fIncidentAngleToControlLineDecayMax   = DegreesToRadians( static_cast< LTFLOAT >( buteMgr.GetDouble( aTagName, FXBMGR_DISCCLASS_INCIDENTANGLETOCONTROLLINEDECAYMAX ) ) );
 	fIncidentAngleToControlLineDecaySurge = DegreesToRadians( static_cast< LTFLOAT >( buteMgr.GetDouble( aTagName, FXBMGR_DISCCLASS_INCIDENTANGLETOCONTROLLINEDECAYSURGE ) ) );
+#endif
 
 	buteMgr.GetString( aTagName, FXBMGR_DISCCLASS_SWATDEFENDPVFXNAME, szSwatDefendPVFXName, ARRAY_LEN( szSwatDefendPVFXName ) );
 	buteMgr.GetString( aTagName, FXBMGR_DISCCLASS_SWATCRITICALDEFENDPVFXNAME, szSwatCriticalDefendPVFXName, ARRAY_LEN( szSwatCriticalDefendPVFXName ) );

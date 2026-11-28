@@ -1147,8 +1147,16 @@ bool CDisc::UpdateStateFlying()
 							 m_vControlDirection,
 							 vDiscPos,
 							 &vVectorToControlLine );
-			vVectorToControlLineNormalized = vVectorToControlLine;
-			vVectorToControlLineNormalized.Normalize();
+			// On the control line the vector is zero, and Normalize would give NaN.
+			if ( vVectorToControlLine.MagSqr() > DISC_EPSILON )
+			{
+				vVectorToControlLineNormalized = vVectorToControlLine;
+				vVectorToControlLineNormalized.Normalize();
+			}
+			else
+			{
+				vVectorToControlLineNormalized = m_vControlDirection;
+			}
 
 			//
 			// determine the incident angle
