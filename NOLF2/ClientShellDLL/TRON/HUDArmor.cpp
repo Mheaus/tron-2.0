@@ -125,7 +125,8 @@ void CHUDArmor::UpdateLayout()
 {
 	int nCurrentLayout = GetConsoleInt("HUDLayout",0);
 
-	// ArmorOffset is in unscaled screen pixels from the bottom left corner.
+	// LAYOUT.TXT does not give the anchor of ArmorOffset. The bottom left corner is a guess
+	// that matches the original source of this item.
 	LTIntPt offset = ((CTronLayoutMgr *)g_pLayoutMgr)->GetHUDPoint(nCurrentLayout, "ArmorOffset");
 	float x = (float)offset.x;
 	float y = (480.0f * g_pInterfaceResMgr->GetYRatio()) - offset.y - kArmorHeight;
