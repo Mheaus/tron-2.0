@@ -273,7 +273,7 @@ void CTronTargetMgr::Update()
 		}
 
 		// is this a person we can talk to?
-		if (dwUserFlags & USRFLG_CAN_ACTIVATE)
+		if ((dwUserFlags & USRFLG_CAN_ACTIVATE) && fDistAway <= g_vtActivationDistance.GetFloat())
 		{
 			SetTargetStringID(IDS_TARGET_TALK);
 			return;
