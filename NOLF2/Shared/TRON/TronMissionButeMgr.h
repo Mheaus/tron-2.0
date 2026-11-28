@@ -20,7 +20,7 @@
 struct TRONMISSION : public MISSION
 {
 	TRONMISSION();
-	virtual LTBOOL   Init(CButeMgr & buteMgr, char* aTagName);
+	virtual LTBOOL   Init(CButeMgr & buteMgr, const char* aTagName);
 
 	char	szSystemMemory[MAX_SYSTEM_MEMORY_SLOTS+1];
 };

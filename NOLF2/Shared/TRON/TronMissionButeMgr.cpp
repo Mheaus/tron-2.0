@@ -38,7 +38,7 @@ TRONMISSION::TRONMISSION() : MISSION()
 //	PURPOSE:	Build the mission struct
 //
 // ----------------------------------------------------------------------- //
-LTBOOL TRONMISSION::Init(CButeMgr & buteMgr, char* aTagName)
+LTBOOL TRONMISSION::Init(CButeMgr & buteMgr, const char* aTagName)
 {
 	if(!MISSION::Init(buteMgr,aTagName))
 		return LTFALSE;

@@ -126,10 +126,8 @@ LTBOOL CTronPlayerMgr::OnCommandOff(int command)
 //
 // ----------------------------------------------------------------------- //
 
-LTBOOL CTronPlayerMgr::OnMessage(ILTMessage_Read *pMsg)
+LTBOOL CTronPlayerMgr::OnMessage(uint8 messageID, ILTMessage_Read *pMsg)
 {
-	pMsg->SeekTo(0);
-	uint8 messageID = pMsg->Readuint8();
 	switch(messageID)
 	{
 		case MID_START_ENERGY_TRANSFER:		HandleMsgStartEnergyTransfer	(pMsg);			break;

@@ -30,7 +30,7 @@ public:
 
 	virtual float GetJumpVelocity(float fJumpVel, float fSuperJumpVel);
 
-    LTBOOL	OnMessage(ILTMessage_Read *pMsg);
+    LTBOOL	OnMessage(uint8 messageID, ILTMessage_Read *pMsg);
 
 	LTBOOL	OnCommandOn(int command);
 	LTBOOL	OnCommandOff(int command);
