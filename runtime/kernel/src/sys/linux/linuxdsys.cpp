@@ -125,7 +125,7 @@ LTRESULT dsi_SetupMessage(char *pMsg, int maxMsgLen, LTRESULT dResult, va_list m
         backtrace_symbols_fd(frames, backtrace(frames, 48), 2);
     }
     std::cerr << "Error : " << pMsg << '\n';
-    return pFormat ? LT_OK : LT_ERROR;
+    return LT_OK;
 }
 
 
