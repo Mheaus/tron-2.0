@@ -122,15 +122,15 @@ void CScreenMain::OnFocus(LTBOOL bFocus)
 			g_pLTClient->Disconnect();
 		}
 
+		// Always assume sp save/load when in the main screen.  This is so the 
+		// "continue game" assumes sp.
+		g_pClientSaveLoadMgr->SetUseMultiplayerFolders( false );
+
 		// Setup continue game selection.
 			m_pResume->SetHelpID(IDS_HELP_CONTINUE_GAME);
 			m_pResume->CLTGUICtrl::Create(CMD_CONTINUE_GAME,0,0);
 		m_pResume->Enable( g_pClientSaveLoadMgr->CanContinueGame() );
 		m_pResume->SetString( LoadTempString( IDS_CONTINUE_GAME ));
-
-		// Always assume sp save/load when in the main screen.  This is so the 
-		// "continue game" assumes sp.
-		g_pClientSaveLoadMgr->SetUseMultiplayerFolders( false );
 
 	}
 
