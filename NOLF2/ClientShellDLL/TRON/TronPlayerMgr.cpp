@@ -8,7 +8,7 @@
 //
 // ----------------------------------------------------------------------- //
 
-#include "stdafx.h"
+#include "Stdafx.h"
 #include "TronPlayerMgr.h"
 #include "TRONPlayerStats.h" // needed for energy transfer data
 #include "HUDMgr.h"

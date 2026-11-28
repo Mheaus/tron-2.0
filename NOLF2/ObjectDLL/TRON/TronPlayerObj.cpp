@@ -10,7 +10,7 @@
 ;
 ****************************************************************************/
 
-#include "Stdafx.h"
+#include "StdAfx.h"
 #include "TronPlayerObj.h"
 #include "WeaponFireInfo.h"
 #include "Attachments.h"

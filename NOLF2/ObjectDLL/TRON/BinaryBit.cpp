@@ -11,7 +11,7 @@
 ****************************************************************************/
 
 
-#include "Stdafx.h"
+#include "StdAfx.h"
 #include "BinaryBit.h"
 #include "CommonUtilities.h"
 #include "ObjectMsgs.h"

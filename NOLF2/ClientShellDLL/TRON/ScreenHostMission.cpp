@@ -1,7 +1,7 @@
 // ScreenHostMission.cpp: implementation of the CScreenHostMission class.
 //
 //////////////////////////////////////////////////////////////////////
-#include "stdafx.h"
+#include "Stdafx.h"
 #include "ScreenHostMission.h"
 #include "ScreenMgr.h"
 #include "ScreenCommands.h"

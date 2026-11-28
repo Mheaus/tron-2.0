@@ -11,7 +11,7 @@
 // ----------------------------------------------------------------------- //
 
 
-#include "Stdafx.h"
+#include "StdAfx.h"
 #include "FXButeMgr.h"
 #include "ProjectileDisc.h"
 #include "ProjectileClusterDisc.h"

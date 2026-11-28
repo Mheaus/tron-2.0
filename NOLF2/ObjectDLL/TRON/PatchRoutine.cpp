@@ -10,7 +10,7 @@
 ;
 ****************************************************************************/
 
-#include "Stdafx.h"
+#include "StdAfx.h"
 #include "PatchRoutine.h"
 #include "TronPlayerObj.h"
 #include "ObjectMsgs.h"

@@ -9,7 +9,7 @@
 // ----------------------------------------------------------------------- //
 
 
-#include "stdafx.h"
+#include "Stdafx.h"
 #include "ScreenRatings.h"
 #include "ScreenSubroutines.h"
 #include "ScreenMgr.h"

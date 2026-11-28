@@ -9,7 +9,7 @@
 //
 // ----------------------------------------------------------------------- //
 
-#include "stdafx.h"
+#include "Stdafx.h"
 #include "TronLayoutMgr.h"
 
 #define LO_SUB_TAG					"Subroutine"

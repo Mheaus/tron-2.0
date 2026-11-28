@@ -10,7 +10,7 @@
 //
 // ----------------------------------------------------------------------- //
 
-#include "Stdafx.h"
+#include "StdAfx.h"
 #include "ProjectileDisc.h"
 #include "MsgIDs.h"
 #include "WeaponFireInfo.h"

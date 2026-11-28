@@ -8,7 +8,7 @@
 //
 // ----------------------------------------------------------------------- //
 
-#include "stdafx.h"
+#include "Stdafx.h"
 #include "TronHUDMgr.h"
 #include "HUDWeapons.h"
 #include "ProfileMgr.h"

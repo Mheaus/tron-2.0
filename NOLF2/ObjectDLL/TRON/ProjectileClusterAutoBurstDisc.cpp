@@ -22,7 +22,7 @@
 
 
 // Includes
-#include "Stdafx.h"
+#include "StdAfx.h"
 
 #include "ProjectileClusterAutoBurstDisc.h"		
 #include "FXButeMgr.h"

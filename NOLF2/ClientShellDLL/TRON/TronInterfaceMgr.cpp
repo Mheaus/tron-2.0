@@ -10,7 +10,7 @@
 //
 // ----------------------------------------------------------------------- //
 
-#include "stdafx.h"
+#include "Stdafx.h"
 #include "MsgIDs.h"
 #include "TronInterfaceMgr.h"
 #include "TronPlayerMgr.h"

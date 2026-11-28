@@ -9,7 +9,7 @@
 //
 // ----------------------------------------------------------------------- //
 
-#include "stdafx.h"
+#include "Stdafx.h"
 #include "ClientRes.h"
 #include "TronTargetMgr.h"
 #include "TronPlayerMgr.h"

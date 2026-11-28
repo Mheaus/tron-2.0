@@ -10,7 +10,7 @@
 ;
 ****************************************************************************/
 
-#include "Stdafx.h"
+#include "StdAfx.h"
 #include "LightCycleMgr.h"
 #include "MsgIDs.h"
 

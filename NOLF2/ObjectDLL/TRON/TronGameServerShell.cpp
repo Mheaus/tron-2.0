@@ -10,7 +10,7 @@
 //
 // ----------------------------------------------------------------------- //
 
-#include "Stdafx.h"
+#include "StdAfx.h"
 #include "TronGameServerShell.h"
 #include "GameStartPoint.h"
 #include "TronPlayerObj.h"

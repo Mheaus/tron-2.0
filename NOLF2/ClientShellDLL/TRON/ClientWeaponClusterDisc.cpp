@@ -10,7 +10,7 @@
 //
 // ----------------------------------------------------------------------- //
 
-#include "stdafx.h"
+#include "Stdafx.h"
 #include "ClientWeaponClusterDisc.h"
 #include "FXButeMgr.h"
 #include "RatingMgr.h"

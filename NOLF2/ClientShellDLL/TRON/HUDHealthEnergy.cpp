@@ -8,7 +8,7 @@
 //
 // ----------------------------------------------------------------------- //
 
-#include "stdafx.h"
+#include "Stdafx.h"
 #include "TronHUDMgr.h"
 #include "HUDHealthEnergy.h"
 #include "PlayerStats.h"

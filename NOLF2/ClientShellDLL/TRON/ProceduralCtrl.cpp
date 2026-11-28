@@ -12,7 +12,7 @@
 
 // write the renderFX function
 
-#include "stdafx.h"
+#include "Stdafx.h"
 #include "ProceduralCtrl.h"
 #include "InterfaceMgr.h"
 

@@ -16,7 +16,7 @@
 // remove combat, defense, utility specifics and replace with array[3]
 // change the Escape() in Compile() to change back to gameplay state
 
-#include "stdafx.h"
+#include "Stdafx.h"
 #include "ScreenSubroutines.h"
 #include "ScreenMgr.h"
 #include "LayoutMgr.h"

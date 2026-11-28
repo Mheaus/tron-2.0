@@ -11,7 +11,7 @@
 // ----------------------------------------------------------------------- //
 
 
-#include "stdafx.h"
+#include "Stdafx.h"
 #include "ClientWeaponDisc.h"
 #include "MsgIDs.h"
 #include "PlayerMgr.h"

@@ -4,7 +4,7 @@
 // Written 11/10/01 by A. Megowan
 //
 // Class to encapsulate management of the Performance Ratings
-#include "stdafx.h"
+#include "Stdafx.h"
 #include "RatingMgr.h"
 
 // TODO

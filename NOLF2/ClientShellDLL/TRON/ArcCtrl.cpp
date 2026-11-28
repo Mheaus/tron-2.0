@@ -10,7 +10,7 @@
 //
 //-------------------------------------------------------------------------
 
-#include "stdafx.h"
+#include "Stdafx.h"
 #include "ArcCtrl.h"
 #include "InterfaceResMgr.h"
 #include "InterfaceMgr.h"

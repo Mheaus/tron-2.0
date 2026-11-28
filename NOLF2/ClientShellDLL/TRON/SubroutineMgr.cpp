@@ -14,7 +14,7 @@
 // load and save code.
 
 
-#include "stdafx.h"
+#include "Stdafx.h"
 #include "SubroutineMgr.h"
 #include "ScreenSubroutines.h"
 #include "ScreenRatings.h"
