@@ -100,7 +100,11 @@ LTBOOL CTronInterfaceMgr::OnCommandOn(int command)
 	switch (command)
 	{
 		case COMMAND_ID_MESSAGE :
+		case COMMAND_ID_TEAM_MESSAGE :
 		{
+			if (!IsTeamGameType() && (command == COMMAND_ID_TEAM_MESSAGE))
+				break;
+
 			if (m_eGameState == GS_PLAYING && !g_pPlayerMgr->IsSpectatorMode())
 			{
 				if (m_AmmoChooser.IsOpen())
@@ -112,7 +116,7 @@ LTBOOL CTronInterfaceMgr::OnCommandOn(int command)
 					m_WeaponChooser.Close();
 				}
 
-                g_pChatInput->Show(true, false);
+                g_pChatInput->Show(true, (command == COMMAND_ID_TEAM_MESSAGE));
                 
 			}
 

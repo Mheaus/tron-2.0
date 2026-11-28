@@ -76,8 +76,14 @@
 #define COMMAND_ID_NEXT_VISMODE		90
 #define COMMAND_ID_PREV_VISMODE		91
 #define COMMAND_ID_DUCKLOCK			92
+#ifdef _TRONBUILD
+// The retail Tron autoexec.cfg declares "SendTeamMessage" as 93. Retail Tron has no last weapon action.
+#define COMMAND_ID_TEAM_MESSAGE		93
+#define COMMAND_ID_LASTWEAPON		94
+#else
 #define COMMAND_ID_LASTWEAPON		93
 #define COMMAND_ID_TEAM_MESSAGE		94
+#endif
 
 // TO2-specific commands should be moved to the 101-150 range of ID numbers
 #define FIRST_TO2_COMMAND			101
