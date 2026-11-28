@@ -21,6 +21,7 @@
 #include "MissionMgr.h"
 #include "ClientMultiplayerMgr.h"
 #include "TRONScreenMgr.h"
+#include <algorithm>
 
 namespace
 {
@@ -94,7 +95,8 @@ LTBOOL CScreenMain::Build()
 	char *pStr = (char *)g_pVersionMgr->GetVersion();
 	pCtrl= AddTextItem(pStr,LTNULL,LTNULL,pos,LTTRUE,nFont);
 	pCtrl->SetFont(LTNULL,g_pLayoutMgr->GetHelpSize());
-	pos.x -= pCtrl->GetWidth();
+	// VersionPos is the right edge in 640x480 units. GetWidth() is in screen pixels.
+	pos.x = std::max(0, pos.x - (int)pCtrl->GetBaseWidth());
 	pCtrl->SetBasePos(pos);
 
 	// Make sure to call the base class
