@@ -493,6 +493,14 @@ BEGIN
     IDS_AMMO_65             "<ammo type 65>"
 END
 
+STRINGTABLE DISCARDABLE 
+BEGIN
+    IDS_SKILL_ENERGY        "Energy"
+    IDS_SKILL_ENERGY_DESC   "Increases the amount of energy you can store."
+    IDS_SKILL_MAXENERGY     "Max Energy"
+    IDS_SKILL_HELP_MAXENERGY "Multiplier for the size of the energy meter"
+END
+
 #endif    // English (U.S.) resources
 /////////////////////////////////////////////////////////////////////////////
 

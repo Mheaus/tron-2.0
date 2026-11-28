@@ -5248,5 +5248,13 @@
 #define IDS_INTEL_20550                 20550
 
 #define IDS_TITLE_MAINMENU              501
+
+// The Linux port adds these IDs. The retail Tron string table has no
+// equivalent that the code can name. Keep new IDs in the 30000 block.
+#define IDS_SKILL_ENERGY                30000
+#define IDS_SKILL_ENERGY_DESC           30001
+#define IDS_SKILL_MAXENERGY             30002
+#define IDS_SKILL_HELP_MAXENERGY        30003
+
 // Next default values for new objects
 // 
