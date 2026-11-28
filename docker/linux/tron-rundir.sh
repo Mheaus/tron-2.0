@@ -26,7 +26,8 @@ ln -sf "$game/Engine.REZ" engine.rez
 ln -sf "$game/Game.rez" game.rez
 ln -sf "$game/Game2.rez" game2.rez
 ln -sf "$game/Sound.rez" sound.rez
-for patch in Gamep3.rez Gamep4.rez gamep5.rez gamep6.rez; do
+# GameDLL.rez holds the retail CRES.DLL. The client reads the dialogue text from its string table.
+for patch in GameDLL.rez Gamep3.rez Gamep4.rez gamep5.rez gamep6.rez; do
   ln -sf "$game/$patch" "$patch"
 done
 

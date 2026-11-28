@@ -22,7 +22,17 @@ typedef enum _CLIENT_WEAPON_TYPE
 	CLIENT_WEAPON_TYPE_VECTOR,
 	CLIENT_WEAPON_TYPE_PROJECTILE,
 	CLIENT_WEAPON_TYPE_DISC,
+	CLIENT_WEAPON_TYPE_SEQUENCERDISC,
 	CLIENT_WEAPON_TYPE_CLUSTERDISC,
+	CLIENT_WEAPON_TYPE_PROD,
+	CLIENT_WEAPON_TYPE_SUFFUSION,
+	CLIENT_WEAPON_TYPE_LOL,
+	CLIENT_WEAPON_TYPE_BALL,
+	CLIENT_WEAPON_TYPE_BALLLAUNCHER,
+	CLIENT_WEAPON_TYPE_DRUNKENDIMS,
+	CLIENT_WEAPON_TYPE_BLASTER,
+	CLIENT_WEAPON_TYPE_ENERGYCLAW,
+	CLIENT_WEAPON_TYPE_PRANKSTERBIT,
 
 	NUM_CLIENT_WEAPON_TYPES  // always last!
 } CLIENT_WEAPON_TYPE;
@@ -49,8 +59,20 @@ CCreator< IClientWeaponBase > *aWeaponClasses[] =
 	&ClientWeaponCreator,               // CLIENT_WEAPON_TYPE_VECTOR,
 	&ClientWeaponCreator,               // CLIENT_WEAPON_TYPE_PROJECTILE,
 	&ClientWeaponDiscCreator,           // CLIENT_WEAPON_TYPE_DISC,
+	&ClientWeaponDiscCreator,           // CLIENT_WEAPON_TYPE_SEQUENCERDISC,
 	&ClientWeaponClusterDiscCreator,    // CLIENT_WEAPON_TYPE_CLUSTERDISC,
+	// This source has no specific class for the types below. The generic weapon fires them.
+	&ClientWeaponCreator,               // CLIENT_WEAPON_TYPE_PROD,
+	&ClientWeaponCreator,               // CLIENT_WEAPON_TYPE_SUFFUSION,
+	&ClientWeaponCreator,               // CLIENT_WEAPON_TYPE_LOL,
+	&ClientWeaponCreator,               // CLIENT_WEAPON_TYPE_BALL,
+	&ClientWeaponCreator,               // CLIENT_WEAPON_TYPE_BALLLAUNCHER,
+	&ClientWeaponCreator,               // CLIENT_WEAPON_TYPE_DRUNKENDIMS,
+	&ClientWeaponCreator,               // CLIENT_WEAPON_TYPE_BLASTER,
+	&ClientWeaponCreator,               // CLIENT_WEAPON_TYPE_ENERGYCLAW,
+	&ClientWeaponCreator,               // CLIENT_WEAPON_TYPE_PRANKSTERBIT,
 };
+static_assert( sizeof( aWeaponClasses ) / sizeof( aWeaponClasses[0] ) == NUM_CLIENT_WEAPON_TYPES, "aWeaponClasses must match CLIENT_WEAPON_TYPE" );
 
 
 // ----------------------------------------------------------------------- //
@@ -70,10 +92,10 @@ IClientWeaponBase *CTronClientWeaponAllocator::New( int nClientWeaponType ) cons
 		return 0;
 	}
 
-	// The retail attributes use types up to 14, for weapon classes that this source does not have.
 	if ( NUM_CLIENT_WEAPON_TYPES <= nClientWeaponType )
 	{
-		return ClientWeaponCreator.New();
+		g_pLTClient->CPrint( "Unknown ClientWeaponType %d.", nClientWeaponType );
+		return 0;
 	}
 
 	// return a new instance of the requested type of client weapon 

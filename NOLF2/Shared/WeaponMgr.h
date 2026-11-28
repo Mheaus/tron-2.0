@@ -447,6 +447,7 @@ struct WEAPON
 	char	*szSelectSound;
 	char	*szDeselectSound;
 	char	*szPrimitiveType;
+	bool	bIsPlayerPrimitive;
 	char	*szSubroutineNeeded;
 	char	*szMiscSounds[WMGR_MAX_MISC_SNDS];
 

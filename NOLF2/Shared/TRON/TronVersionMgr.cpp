@@ -15,7 +15,7 @@
 
 static const char* s_szVersion		= "TRON Build 20 (05/09/02) DO NOT DISTRIBUTE";
 static const char* s_szBuild		= "Build 20 (05/09/02)";
-static const uint32 s_nSaveVersion  = 3;
+static const uint32 s_nSaveVersion  = 4;
 static const char* s_szNetVersion	= "1.0.0.0";
 // The retail game uses this name for the GameSpy server list.
 static const char* s_szNetGameName	= "tron20";
@@ -35,10 +35,11 @@ int const GAME_HANDSHAKE_VER_MINOR = 0;
 int const GAME_HANDSHAKE_VER = ((GAME_HANDSHAKE_VER_MAJOR << 8) + GAME_HANDSHAKE_VER_MINOR);
 
 // The shared load code reads newer fields only if the save version is above
-// the NOLF2 patch versions. Tron saves always use the newest layout.
+// the NOLF2 patch versions. Tron saves always use the newest NOLF2 layout.
 const CVersionMgr::TSaveVersion CVersionMgr::kSaveVersion__1_1 = 1;
 const CVersionMgr::TSaveVersion CVersionMgr::kSaveVersion__1_2 = 2;
-const CVersionMgr::TSaveVersion CVersionMgr::kSaveVersion__1_3 = s_nSaveVersion;
+const CVersionMgr::TSaveVersion CVersionMgr::kSaveVersion__1_3 = 3;
+const CVersionMgr::TSaveVersion CVersionMgr::kSaveVersion__TronTalkIcons = 4;
 const CVersionMgr::TSaveVersion CVersionMgr::kSaveVersion__CurrentBuild = s_nSaveVersion;
 
 CVersionMgr* g_pVersionMgr = NULL;

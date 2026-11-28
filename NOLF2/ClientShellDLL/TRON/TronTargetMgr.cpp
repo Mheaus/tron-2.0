@@ -55,6 +55,35 @@ CTronTargetMgr::~CTronTargetMgr()
 // ----------------------------------------------------------------------- //
 void CTronTargetMgr::Update()
 {
+	if (m_bFirstUpdate)
+	{
+		FirstUpdate();
+		m_bFirstUpdate = false;
+	}
+
+	static const bool s_bDebugPosition = getenv("LT_DEBUG_TARGET") != nullptr;
+	static float s_fNextPositionTrace = 0.0f;
+	if (s_bDebugPosition && g_pLTClient->GetTime() >= s_fNextPositionTrace)
+	{
+		s_fNextPositionTrace = g_pLTClient->GetTime() + 1.0f;
+		LTVector vCamPos;
+		LTRotation rCamRot;
+		g_pLTClient->GetObjectPos(g_pPlayerMgr->GetCamera(), &vCamPos);
+		g_pLTClient->GetObjectRotation(g_pPlayerMgr->GetCamera(), &rCamRot);
+		LTVector vForward = rCamRot.Forward();
+		g_pLTClient->CPrint("LTPOS pos=(%.0f %.0f %.0f) forward=(%.2f %.2f %.2f)", VEC_EXPAND(vCamPos), VEC_EXPAND(vForward));
+		CSpecialFXList* pChars = g_pGameClientShell->GetSFXMgr()->GetFXList(SFX_CHARACTER_ID);
+		for (int i = 0; pChars && i < pChars->GetSize(); ++i)
+		{
+			CCharacterFX* pChar = (CCharacterFX*)(*pChars)[i];
+			if (!pChar || pChar->m_cs.bIsPlayer) continue;
+			LTVector vCharPos;
+			g_pLTClient->GetObjectPos(pChar->GetServerObj(), &vCharPos);
+			if ((vCharPos - vCamPos).Mag() < 1500.0f)
+				g_pLTClient->CPrint("LTCHAR pos=(%.0f %.0f %.0f) dead=%d", VEC_EXPAND(vCharPos), (int)pChar->IsPlayerDead());
+		}
+	}
+
 	if (m_hLockedTarget && m_hTarget == m_hLockedTarget)
 	{
 
@@ -115,9 +144,28 @@ void CTronTargetMgr::Update()
 		if (!m_hTarget) return;
 	}
 
+	// The ray hits the hitbox of a character. The user flags are on the character.
+	CCharacterFX* pHitCharacter = g_pGameClientShell->GetSFXMgr()->GetCharacterFromHitBox(m_hTarget);
+	if (pHitCharacter)
+	{
+		m_hTarget = pHitCharacter->GetServerObj();
+		m_ActivationData.m_hTarget = m_hTarget;
+		if (!m_hTarget) return;
+	}
+
 
 	uint32 dwUserFlags = 0;
     g_pCommonLT->GetObjectFlags(m_hTarget, OFT_User, dwUserFlags);
+
+	static const bool s_bDebugTarget = getenv("LT_DEBUG_TARGET") != nullptr;
+	static HOBJECT s_hLastTarget = LTNULL;
+	if (s_bDebugTarget && m_hTarget != s_hLastTarget)
+	{
+		s_hLastTarget = m_hTarget;
+		uint32 nType = 0;
+		g_pCommonLT->GetObjectType(m_hTarget, &nType);
+		g_pLTClient->CPrint("LTTARGET obj=%p type=%u user=0x%08x dist=%.1f activate=%.1f", (void*)m_hTarget, nType, dwUserFlags, fDistAway, g_vtActivationDistance.GetFloat());
+	}
 
 	//special case handling for bodies
 	if (pBody)
@@ -323,10 +371,11 @@ void CTronTargetMgr::HandleTargetPropertiesMessage(ILTMessage_Read *pMsg)
 	// if it is, then see what useful information we can grab from it
 	uint8 nProps = pMsg->Readuint8();
 
+	// The server writes all the properties in one sub-message, with one size before them.
+	pMsg->Readuint16();
+
 	for (int i = 0; i < nProps; i++)
 	{
-		uint16 iThrowaway = pMsg->Readuint16(); // length of submessage was passed.  Ignore.
-
 		uint8 iProp = pMsg->Readuint8();
 
 		switch(iProp)

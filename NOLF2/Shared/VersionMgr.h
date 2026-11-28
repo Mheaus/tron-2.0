@@ -61,6 +61,10 @@ class CVersionMgr
 		static const TSaveVersion	kSaveVersion__1_1;
 		static const TSaveVersion	kSaveVersion__1_2;
 		static const TSaveVersion	kSaveVersion__1_3;
+#ifdef _TRONBUILD
+		// Tron port saves from this version on store the AI talk icons.
+		static const TSaveVersion	kSaveVersion__TronTalkIcons;
+#endif
 	private:
 		static const TSaveVersion	kSaveVersion__CurrentBuild;
 	public:

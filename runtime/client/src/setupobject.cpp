@@ -50,7 +50,8 @@ LTRESULT LoadSprite(FileRef *pFilename, Sprite **ppSprite)
     *ppSprite = LTNULL;
     
     pFilenameString = client_file_mgr->GetFilename(pFilename);
-    if (getenv("LT_DEBUG_ERRORS"))
+    static const bool s_bDebugSprites = getenv("LT_DEBUG_SPRITES") != nullptr;
+    if (s_bDebugSprites)
         fprintf(stderr, "LTSPRITE %s\n", pFilenameString);
     
 

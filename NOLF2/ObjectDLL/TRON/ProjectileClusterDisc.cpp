@@ -139,16 +139,22 @@ void CClusterDisc::HandleTouch( HOBJECT hObj )
 	//
 
 	// get the shard's weapon type
-	WEAPON const *pShardWeaponData = g_pWeaponMgr->GetWeapon( pClusterData->szShardWeaponName );
-	ASSERT( 0 != pShardWeaponData );
+	WEAPON const *pShardWeaponData = pClusterData ? g_pWeaponMgr->GetWeapon( pClusterData->szShardWeaponName ) : 0;
+	AMMO const *pShardAmmoData = pShardWeaponData ? g_pWeaponMgr->GetAmmo( pShardWeaponData->nDefaultAmmoId ) : 0;
+	PROJECTILEFX const *pShardProjectileFX = pShardAmmoData ? pShardAmmoData->pProjectileFX : 0;
 
-	// get the shard's weapon's ammo type
-	AMMO const *pShardAmmoData = g_pWeaponMgr->GetAmmo( pShardWeaponData->nDefaultAmmoId );
-	ASSERT( 0 != pShardAmmoData );
-
-	// get the shard's weapon's ammo's projectile type
-	PROJECTILEFX const *pShardProjectileFX = pShardAmmoData->pProjectileFX;
-	ASSERT( 0 != pShardProjectileFX );
+	// The retail cluster class data has no ShardProjectileName, so no shard class can touch this disc.
+	if ( !pShardProjectileFX )
+	{
+		static bool s_bLogged = false;
+		if ( !s_bLogged )
+		{
+			s_bLogged = true;
+			g_pLTServer->CPrint( "CClusterDisc: projectile %s has no shard weapon. The disc does not release shards.", pClusterProjectileFX->szName );
+		}
+		CDisc::HandleTouch( hObj );
+		return;
+	}
 
 	// get the shard's weapon's ammo's projectile class name
 	char const *szShardClassName = pShardProjectileFX->szClass;

@@ -514,6 +514,7 @@ BEGIN
     IDS_ACTIONSTRING_DEFEND_MODIFIER "DiscAttackModifier"
     IDS_ACTIONSTRING_TOGGLE_PROGRESS "ToggleProgress"
     IDS_ACTIONSTRING_SUBROUTINES "Subroutines"
+    IDS_ACTIONSTRING_SEND_TEAM_MESSAGE "SendTeamMessage"
 END
 
 #endif    // English (U.S.) resources

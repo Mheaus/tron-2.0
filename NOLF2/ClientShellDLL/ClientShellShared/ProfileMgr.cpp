@@ -60,6 +60,13 @@ VarTrack	g_vtMouseMaxInputRate;
 
 CProfileMgr* g_pProfileMgr = LTNULL;
 
+#ifdef _TRONBUILD
+// The retail Tron profile has no "MessageDur" key. This port assumes that "PickupMessage = 10" is the duration.
+static const char* const kMessageDurationKey = "PickupMessage";
+#else
+static const char* const kMessageDurationKey = "MessageDur";
+#endif
+
 namespace
 {
     uint32 devices[3] =
@@ -118,9 +125,11 @@ CommandData g_CommandArray[] =
 	{ IDS_CONTROL_NEXTWEAPON,		COMMAND_ID_NEXT_WEAPON,		IDS_ACTIONSTRING_NEXTWEAPON,		COM_INV },
 	{ IDS_CONTROL_PREVIOUSWEAPON,	COMMAND_ID_PREV_WEAPON,		IDS_ACTIONSTRING_PREVIOUSWEAPON,	COM_INV },
 	{ IDS_CONTROL_HOLSTERWEAPON,	COMMAND_ID_HOLSTER,			IDS_ACTIONSTRING_HOLSTERWEAPON,		COM_INV },
+#ifndef _TRONBUILD
 	{ IDS_CONTROL_LASTWEAPON,		COMMAND_ID_LASTWEAPON,		IDS_ACTIONSTRING_LASTWEAPON,		COM_INV },
 	{ IDS_CONTROL_MOVE_BODY,		COMMAND_ID_MOVE_BODY,		IDS_ACTIONSTRING_MOVE_BODY,			COM_INV },
 	{ IDS_CONTROL_FLASHLIGHT,		COMMAND_ID_FLASHLIGHT,		IDS_ACTIONSTRING_FLASHLIGHT,		COM_INV },
+#endif
 
 
 	{ IDS_CONTROL_LOOKUP,			COMMAND_ID_LOOKUP,			IDS_ACTIONSTRING_LOOKUP,			COM_VIEW },
@@ -130,15 +139,23 @@ CommandData g_CommandArray[] =
 
 	{ IDS_CONTROL_INVENTORY,		COMMAND_ID_INVENTORY,		IDS_ACTIONSTRING_INVENTORY,			COM_MISC },
 	{ IDS_CONTROL_KEYS,				COMMAND_ID_KEYS,			IDS_ACTIONSTRING_KEYS,				COM_MISC },
+#ifndef _TRONBUILD
 	{ IDS_CONTROL_INTEL,			COMMAND_ID_INTEL,			IDS_ACTIONSTRING_INTEL,				COM_MISC },
+#endif
 	{ IDS_CONTROL_STATUS,			COMMAND_ID_STATUS,			IDS_ACTIONSTRING_STATUS,			COM_MISC },
 	{ IDS_CONTROL_MISSION,			COMMAND_ID_MISSION,			IDS_ACTIONSTRING_MISSION,			COM_MISC },
 
 	{ IDS_CONTROL_COMPASS,			COMMAND_ID_COMPASS,			IDS_ACTIONSTRING_COMPASS,			COM_MISC },
+#ifndef _TRONBUILD
 	{ IDS_CONTROL_RADIO,			COMMAND_ID_RADIO,			IDS_ACTIONSTRING_RADIO,				COM_MISC },
+#endif
 
 	{ IDS_CONTROL_SAY,				COMMAND_ID_MESSAGE,			IDS_ACTIONSTRING_SAY,				COM_MISC },
+#ifdef _TRONBUILD
+	{ IDS_CONTROL_TEAM_SAY,			COMMAND_ID_TEAM_MESSAGE,	IDS_ACTIONSTRING_SEND_TEAM_MESSAGE,	COM_MISC },
+#else
 	{ IDS_CONTROL_TEAM_SAY,			COMMAND_ID_TEAM_MESSAGE,	IDS_ACTIONSTRING_TEAM_SAY,			COM_MISC },
+#endif
 
 #ifdef _TRONBUILD
 	{ IDS_CONTROL_DEFEND,			COMMAND_ID_DEFEND,			IDS_ACTIONSTRING_DEFEND,			COM_INV },
@@ -647,7 +664,7 @@ void CUserProfile::LoadGameOptions()
 	m_nLayout = m_buteMgr.GetInt(s_aTagName,"HUDLayout",0);
 	m_nHeadBob = m_buteMgr.GetInt(s_aTagName,"HeadBob",0);
 	m_nWeaponSway = m_buteMgr.GetInt(s_aTagName,"WeaponSway",0);
-	m_nMsgDur = m_buteMgr.GetInt(s_aTagName,"MessageDur",0);
+	m_nMsgDur = m_buteMgr.GetInt(s_aTagName,kMessageDurationKey,0);
 	m_bAutoWeaponSwitch = (LTBOOL)m_buteMgr.GetInt(s_aTagName,"AutoWeaponSwitch",1);
 	m_bLoadScreenTips = (LTBOOL)m_buteMgr.GetInt(s_aTagName,"LoadScreenTips",1);
 	m_bVehicleContour = (LTBOOL)m_buteMgr.GetInt(s_aTagName,"VehicleContour",1);
@@ -823,7 +840,7 @@ void CUserProfile::SaveGameOptions()
 	m_buteMgr.SetInt(s_aTagName,"HUDLayout",m_nLayout);
 	m_buteMgr.SetInt(s_aTagName,"HeadBob",m_nHeadBob);
 	m_buteMgr.SetInt(s_aTagName,"WeaponSway",m_nWeaponSway);
-	m_buteMgr.SetInt(s_aTagName,"MessageDur",m_nMsgDur);
+	m_buteMgr.SetInt(s_aTagName,kMessageDurationKey,m_nMsgDur);
 	m_buteMgr.SetInt(s_aTagName,"AutoWeaponSwitch",(int)m_bAutoWeaponSwitch);
 	m_buteMgr.SetInt(s_aTagName,"LoadScreenTips",(int)m_bLoadScreenTips);
 	m_buteMgr.SetInt(s_aTagName,"VehicleContour",(int)m_bVehicleContour);

@@ -1,6 +1,6 @@
 #!/bin/bash
 # Interactive headless session for play tests.
-#   tron-session.sh start                 start the container and the game
+#   tron-session.sh start                 start the container and the game (TRON_ARGS adds game arguments)
 #   tron-session.sh shot <name>           save a screenshot to build-tron/shots/<name>.png
 #   tron-session.sh click <x> <y>         left click at a point of the 1024x768 screen
 #   tron-session.sh key <keys...>         send keys (xdotool names: Return Escape Up w ...)
@@ -20,14 +20,14 @@ case "${1:-}" in
   start)
     docker rm -f "$name" >/dev/null 2>&1 || true
     docker run -d --name "$name" --platform linux/amd64 \
-      -e LT_CONSOLE_STDERR=1 -e LT_DEBUG_ERRORS=1 -e LT_DEBUG_CRASH=1 ${LT_DEBUG_INPUT:+-e LT_DEBUG_INPUT=$LT_DEBUG_INPUT} \
+      -e LT_CONSOLE_STDERR=1 -e LT_DEBUG_ERRORS=1 -e LT_DEBUG_CRASH=1 ${LT_DEBUG_INPUT:+-e LT_DEBUG_INPUT=$LT_DEBUG_INPUT} ${LT_DEBUG_SPRITES:+-e LT_DEBUG_SPRITES=$LT_DEBUG_SPRITES} ${LT_DEBUG_TARGET:+-e LT_DEBUG_TARGET=$LT_DEBUG_TARGET} \
       -v "$repo":/src -v "$game_dir":/game:ro -w /src/build-tron/rundir \
       lithtech-tron-build sleep infinity >/dev/null
     run 'Xvfb :99 -screen 0 1024x768x24 >/dev/null 2>&1 &'
     sleep 2
     run 'export VK_ICD_FILENAMES=$(ls /usr/share/vulkan/icd.d/lvp_icd*.json | head -1) SDL_AUDIODRIVER=dummy ALSOFT_DRIVERS=null;
          rm -f core; ulimit -c unlimited;
-         nohup ./Lithtech -rez Gamep3.rez -rez Gamep4.rez -rez gamep5.rez -rez gamep6.rez > lithtech.log 2>&1 &'
+         nohup ./Lithtech -rez GameDLL.rez -rez Gamep3.rez -rez Gamep4.rez -rez gamep5.rez -rez gamep6.rez '"${TRON_ARGS:-}"' > lithtech.log 2>&1 &'
     echo started
     ;;
   shot)

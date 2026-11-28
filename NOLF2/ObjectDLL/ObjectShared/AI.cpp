@@ -12,6 +12,7 @@
 
 #include "AIStimulusMgr.h"
 #include "AI.h"
+#include "VersionMgr.h"
 #include "ObjectMsgs.h"
 #include "ParsedMsg.h"
 #include "VolumeBrushTypes.h"
@@ -750,6 +751,9 @@ CAI::CAI() : CCharacter()
 
     m_bActivated = LTFALSE;
 	m_bAlwaysActivate = LTFALSE;
+#ifdef _TRONBUILD
+	m_nTalkIcons = 0;
+#endif
 	m_bCanTalk = true;
 
 	m_bUnconscious = false;
@@ -2016,7 +2020,11 @@ bool CAI::OnTrigger(HOBJECT hSender, const CParsedMsg &cMsg)
 
 void CAI::Activate()
 {
+#ifdef _TRONBUILD
+	if (m_bCanTalk && CanActivateNow())
+#else
 	if (m_bCanTalk &&  (m_bAlwaysActivate || (m_pState && m_pState->CanActivate())) )
+#endif
 	{
 		m_bActivated = !m_bActivated;
 
@@ -2104,11 +2112,22 @@ void CAI::HideCharacter(LTBOOL bHide)
 //
 // ----------------------------------------------------------------------- //
 
+#ifdef _TRONBUILD
+bool CAI::CanActivateNow()
+{
+	return m_nTalkIcons || m_bAlwaysActivate || (m_pState && m_pState->CanActivate());
+}
+#endif
+
 void CAI::UpdateUserFlagCanActivate()
 {
 	if (m_bCanTalk && !m_bUnconscious && (m_hstrCmdActivateOff || m_hstrCmdActivateOn ))
 	{
+#ifdef _TRONBUILD
+		if ( CanActivateNow() )
+#else
 		if ( m_bAlwaysActivate || (m_pState && m_pState->CanActivate()) )
+#endif
 		{
 			g_pCommonLT->SetObjectFlags(m_hObject, OFT_User, USRFLG_CAN_ACTIVATE, USRFLG_CAN_ACTIVATE);
 
@@ -2465,6 +2484,11 @@ bool CAI::HandleCommand(const CParsedMsg &cMsg)
 	static CParsedMsg::CToken s_cTok_Senses("SENSES");
 	static CParsedMsg::CToken s_cTok_AlwaysActivate("ALWAYSACTIVATE");
 	static CParsedMsg::CToken s_cTok_CanTalk("CANTALK");
+#ifdef _TRONBUILD
+	static CParsedMsg::CToken s_cTok_AskIcon("ASKICON");
+	static CParsedMsg::CToken s_cTok_ListenIcon("LISTENICON");
+	static CParsedMsg::CToken s_cTok_SayIcon("SAYICON");
+#endif
 	static CParsedMsg::CToken s_cTok_Debug("DEBUG");
 	static CParsedMsg::CToken s_cTok_Move("MOVE");
 	static CParsedMsg::CToken s_cTok_ShootThrough("SHOOTTHROUGH");
@@ -2540,6 +2564,24 @@ bool CAI::HandleCommand(const CParsedMsg &cMsg)
 		m_bAlwaysActivate = IsTrueChar(*cMsg.GetArg(1));
 		UpdateUserFlagCanActivate();
 	}
+#ifdef _TRONBUILD
+	{
+		uint8 nIcon = 0;
+		if ( cMsg.GetArg(0) == s_cTok_AskIcon ) nIcon = kTalkIcon_Ask;
+		else if ( cMsg.GetArg(0) == s_cTok_ListenIcon ) nIcon = kTalkIcon_Listen;
+		else if ( cMsg.GetArg(0) == s_cTok_SayIcon ) nIcon = kTalkIcon_Say;
+		if ( nIcon )
+		{
+			// The optional second argument is a string ID for the icon. This port does not draw the icons.
+			if ( cMsg.GetArgCount() > 1 && IsTrueChar(*cMsg.GetArg(1)) )
+				m_nTalkIcons |= nIcon;
+			else
+				m_nTalkIcons &= ~nIcon;
+			UpdateUserFlagCanActivate();
+			return true;
+		}
+	}
+#endif
 	if ( cMsg.GetArg(0) == s_cTok_CanTalk )
 	{
 		m_bCanTalk = !!IsTrueChar(*cMsg.GetArg(1));
@@ -4679,6 +4721,9 @@ void CAI::Save(ILTMessage_Write *pMsg, uint32 dwSaveFlags)
 	SAVE_BOOL(m_bActivated);
 	SAVE_BOOL(m_bAlwaysActivate);
 	SAVE_bool(m_bCanTalk);
+#ifdef _TRONBUILD
+	SAVE_BYTE(m_nTalkIcons);
+#endif
 
 	SAVE_bool(m_bUnconscious);
 
@@ -4881,6 +4926,12 @@ void CAI::Load(ILTMessage_Read *pMsg, uint32 dwLoadFlags)
 	LOAD_BOOL(m_bActivated);
 	LOAD_BOOL(m_bAlwaysActivate);
 	LOAD_bool(m_bCanTalk);
+#ifdef _TRONBUILD
+	if( g_pVersionMgr->GetCurrentSaveVersion( ) >= CVersionMgr::kSaveVersion__TronTalkIcons )
+	{
+		LOAD_BYTE(m_nTalkIcons);
+	}
+#endif
 
 	LOAD_bool(m_bUnconscious);
 
