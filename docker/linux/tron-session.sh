@@ -1,0 +1,59 @@
+#!/bin/bash
+# Interactive headless session for play tests.
+#   tron-session.sh start                 start the container and the game
+#   tron-session.sh shot <name>           save a screenshot to build-tron/shots/<name>.png
+#   tron-session.sh click <x> <y>         left click at a point of the 1024x768 screen
+#   tron-session.sh key <keys...>         send keys (xdotool names: Return Escape Up w ...)
+#   tron-session.sh hold <key> <seconds>  hold a key down
+#   tron-session.sh log [lines]           show the end of the game log
+#   tron-session.sh alive                 print whether the game process still runs
+#   tron-session.sh stop                  stop the container
+set -euo pipefail
+
+name=tron-session
+repo=$(cd "$(dirname "$0")/../.." && pwd)
+game_dir=${TRON_GAME_DIR:-$HOME/games/tron2}
+run() { docker exec "$name" bash -c "export DISPLAY=:99; $1"; }
+
+case "${1:-}" in
+  start)
+    docker rm -f "$name" >/dev/null 2>&1 || true
+    docker run -d --name "$name" --platform linux/amd64 \
+      -e LT_CONSOLE_STDERR=1 -e LT_DEBUG_ERRORS=1 -e LT_DEBUG_INPUT="${LT_DEBUG_INPUT:-}" \
+      -v "$repo":/src -v "$game_dir":/game:ro -w /src/build-tron/rundir \
+      lithtech-tron-build sleep infinity >/dev/null
+    run 'Xvfb :99 -screen 0 1024x768x24 >/dev/null 2>&1 &'
+    sleep 2
+    run 'export VK_ICD_FILENAMES=$(ls /usr/share/vulkan/icd.d/lvp_icd*.json | head -1) SDL_AUDIODRIVER=dummy ALSOFT_DRIVERS=null;
+         nohup ./Lithtech -rez Gamep3.rez -rez Gamep4.rez -rez gamep5.rez -rez gamep6.rez > lithtech.log 2>&1 &'
+    echo started
+    ;;
+  shot)
+    mkdir -p "$repo/build-tron/shots"
+    run "import -window root /src/build-tron/shots/$2.png"
+    echo "build-tron/shots/$2.png"
+    ;;
+  click)
+    run "xdotool mousemove $2 $3 && sleep 0.2 && xdotool mousedown 1 && sleep 0.1 && xdotool mouseup 1"
+    ;;
+  key)
+    shift
+    for k in "$@"; do run "xdotool keydown $k && sleep 0.12 && xdotool keyup $k"; sleep 0.3; done
+    ;;
+  hold)
+    run "xdotool keydown $2 && sleep $3 && xdotool keyup $2"
+    ;;
+  log)
+    run "grep -a -v '^warn:' lithtech.log | tail -${2:-30}"
+    ;;
+  alive)
+    run 'pgrep -x Lithtech >/dev/null && echo alive || echo dead'
+    ;;
+  stop)
+    docker rm -f "$name" >/dev/null && echo stopped
+    ;;
+  *)
+    sed -n 2,10p "$0"
+    exit 1
+    ;;
+esac

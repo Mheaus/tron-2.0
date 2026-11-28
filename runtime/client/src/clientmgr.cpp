@@ -812,6 +812,10 @@ void client_input(SDL_Event e)
 	uint32 vkey;
 	SDL_Scancode scancode;
 
+	static const bool s_bDebugInput = getenv("LT_DEBUG_INPUT") != nullptr;
+	if (s_bDebugInput && e.type != SDL_MOUSEMOTION)
+		fprintf(stderr, "LTINPUT type=0x%x key=%d button=%d\n", e.type, (int)e.key.keysym.sym, (int)e.button.button);
+
 	if( e.type == SDL_KEYDOWN )
 	{
 		vkey = sdl2_keycode_to_vkey(e.key.keysym.sym);
