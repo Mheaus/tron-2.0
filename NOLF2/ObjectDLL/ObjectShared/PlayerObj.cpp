@@ -4386,12 +4386,21 @@ void CPlayerObj::ChangeToWeapon(const char* pWeaponName)
 	if (!pWeaponName || !*pWeaponName) return;
 
 	WEAPON const *pWeaponData = g_pWeaponMgr->GetWeapon(pWeaponName);
-	if (!pWeaponData || !m_pPlayerAttachments) return;
+	if (!pWeaponData)
+	{
+		g_pLTServer->CPrint("CHANGEWEAPON: unknown weapon %s.", pWeaponName);
+		return;
+	}
+	if (!m_pPlayerAttachments) return;
 
 	CWeapon* pWeapon = m_pPlayerAttachments->GetWeapon(pWeaponData->nId);
 	if (pWeapon && pWeapon->Have())
 	{
 		ChangeWeapon(g_pWeaponMgr->GetCommandId(pWeaponData->nId));
+	}
+	else
+	{
+		g_pLTServer->CPrint("CHANGEWEAPON: the player does not have %s.", pWeaponName);
 	}
 }
 
