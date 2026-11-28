@@ -9,13 +9,16 @@ RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-ins
       xvfb xauth x11-utils imagemagick gdb xdotool ffmpeg \
     && rm -rf /var/lib/apt/lists/*
 
+COPY dxvk-native-*.patch /tmp/
+
 RUN git clone --depth 1 --branch ${DXVK_NATIVE_TAG} https://github.com/Joshua-Ashton/dxvk-native /tmp/dxvk-native \
     && cd /tmp/dxvk-native \
+    && git apply /tmp/dxvk-native-*.patch \
     && CXXFLAGS="-include cstdint" meson setup --buildtype release --prefix /usr/local -Dbuild_id=false build \
     && ninja -C build install \
     && mkdir -p /usr/local/include/dxvk-native \
     && cp -r include/* /usr/local/include/dxvk-native/ \
-    && rm -rf /tmp/dxvk-native \
+    && rm -rf /tmp/dxvk-native /tmp/dxvk-native-*.patch \
     && ldconfig
 
 # dxvk-native 1.9.2b installs no pkg-config file. The engine CMake needs one.
