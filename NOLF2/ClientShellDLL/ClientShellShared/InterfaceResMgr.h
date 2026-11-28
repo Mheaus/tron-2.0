@@ -135,6 +135,7 @@ protected:
     LTBOOL				m_bEnglish;             // True if the resource file has English as the specified language
 
 	TextureSet			m_TextureSet;			// list of used textures
+	std::set<std::string>	m_MissingTextures;
 
 	FontArray			m_FontArray;
 

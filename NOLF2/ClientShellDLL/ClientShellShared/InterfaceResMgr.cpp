@@ -606,6 +606,8 @@ HTEXTURE CInterfaceResMgr::GetTexture(const char *szTexName)
 		// Note valid textures which we will need to release during termination
 		if (hTex)
 			m_TextureSet.insert(hTex);
+		else if (szTexName && m_MissingTextures.insert(szTexName).second)
+			g_pLTClient->CPrint("ERROR CInterfaceResMgr::GetTexture: cannot load %s", szTexName);
 
 	}
 
