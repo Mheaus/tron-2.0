@@ -121,9 +121,28 @@ void CTronTargetMgr::Update()
 		if (!m_hTarget) return;
 	}
 
+	// The ray hits the hitbox of a character. The user flags are on the character.
+	CCharacterFX* pHitCharacter = g_pGameClientShell->GetSFXMgr()->GetCharacterFromHitBox(m_hTarget);
+	if (pHitCharacter)
+	{
+		m_hTarget = pHitCharacter->GetServerObj();
+		m_ActivationData.m_hTarget = m_hTarget;
+		if (!m_hTarget) return;
+	}
+
 
 	uint32 dwUserFlags = 0;
     g_pCommonLT->GetObjectFlags(m_hTarget, OFT_User, dwUserFlags);
+
+	static const bool s_bDebugTarget = getenv("LT_DEBUG_TARGET") != nullptr;
+	static HOBJECT s_hLastTarget = LTNULL;
+	if (s_bDebugTarget && m_hTarget != s_hLastTarget)
+	{
+		s_hLastTarget = m_hTarget;
+		uint32 nType = 0;
+		g_pCommonLT->GetObjectType(m_hTarget, &nType);
+		g_pLTClient->CPrint("LTTARGET obj=%p type=%u user=0x%08x dist=%.1f activate=%.1f", (void*)m_hTarget, nType, dwUserFlags, fDistAway, g_vtActivationDistance.GetFloat());
+	}
 
 	//special case handling for bodies
 	if (pBody)
