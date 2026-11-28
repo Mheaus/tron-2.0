@@ -125,11 +125,11 @@ namespace
 //----------------------------------------------------------------------------
 void CDisc::RemoveObject()
 {
-	if ( m_bSentReturnedMsg == LTFALSE )
+	// The engine removes a disc that leaves the world. Without this message
+	// the thrower never gets the disc back.
+	if ( m_bSentReturnedMsg == LTFALSE && m_hFiredFrom )
 	{
-		// TEMP!!!  Force the message being sent if it hasn't been already.
-		// This is a fix for the demo.
-		HandleImpact(NULL);
+		SendReturnedMessages();
 	}
 
 	CProjectile::RemoveObject();
@@ -587,79 +587,10 @@ void CDisc::HandleTouch( HOBJECT hObj )
 
 		case DISC_STATE_RETURNING:
 		{
-			LTRESULT ltResult;
-
 			// check if we have returned to the owner
 			if ( hObj == m_hFiredFrom )
 			{
-				// tell owner we don't need message updates anymore
-				RequestStopSendingMessages();
-
-				// send a message to the owner saying the disc returned
-				CAutoMessage cMsg;
-
-				cMsg.Writeuint32( MID_PROJECTILE );
-
-				// write the projectile message subtype
-				cMsg.Writeuint8( MPROJ_RETURNED );
-
-				// write the weapon id
-				cMsg.Writeuint8( m_nWeaponId );
-
-				// write the ammo id
-				cMsg.Writeuint8( m_nAmmoId );
-
-				// write the ammo amount
-				cMsg.Writeuint8( 1 );
-
-				// send the return message to the owner
-				ltResult = g_pLTServer->SendToObject( 
-						cMsg.Read(),
-						m_hObject,
-						m_hFiredFrom,
-						MESSAGE_GUARANTEED
-					);
-				ASSERT( LT_OK == ltResult );
-
-				// Recognize that the message was sent
-				m_bSentReturnedMsg = LTTRUE;
-
-				// Send the appropriate message to the client...
-				if ( IsPlayer( m_hFiredFrom ) )
-				{
-					// send the owner a "returned" message
-					CAutoMessage cMsg;
-
-					cMsg.Writeuint8( MID_PROJECTILE );
-
-					// write the projectile message subtype
-					cMsg.Writeuint8( MPROJ_RETURNED );
-
-					// write the weapon id
-					cMsg.Writeuint8( m_nWeaponId );
-
-					// write the ammo id
-					cMsg.Writeuint8( m_nAmmoId );
-
-					// write the ammo amount
-					cMsg.Writeuint8( 1 );
-
-					CPlayerObj* pPlayer = static_cast< CPlayerObj* >( 
-							g_pLTServer->HandleToObject( m_hFiredFrom ) );
-					if ( pPlayer )
-					{
-						HCLIENT hClient = pPlayer->GetClient();
-						if ( hClient )
-						{
-							ltResult = g_pLTServer->SendToClient( 
-									cMsg.Read(),
-									hClient,
-									MESSAGE_GUARANTEED
-								);
-							ASSERT( LT_OK == ltResult );
-						}
-					}
-				}
+				SendReturnedMessages();
 
 //				// play a sound saying that it was caught
 //				// ??? - no spiffy sounds :(
@@ -678,6 +609,89 @@ void CDisc::HandleTouch( HOBJECT hObj )
 		}
 		break;
 	};
+}
+
+
+// ----------------------------------------------------------------------- //
+//
+//	ROUTINE:	CDisc::SendReturnedMessages()
+//
+//	PURPOSE:	Tell the owner and its client that the disc is back
+//
+// ----------------------------------------------------------------------- //
+
+void CDisc::SendReturnedMessages()
+{
+	LTRESULT ltResult;
+
+	// tell owner we don't need message updates anymore
+	RequestStopSendingMessages();
+
+	// send a message to the owner saying the disc returned
+	CAutoMessage cMsg;
+
+	cMsg.Writeuint32( MID_PROJECTILE );
+
+	// write the projectile message subtype
+	cMsg.Writeuint8( MPROJ_RETURNED );
+
+	// write the weapon id
+	cMsg.Writeuint8( m_nWeaponId );
+
+	// write the ammo id
+	cMsg.Writeuint8( m_nAmmoId );
+
+	// write the ammo amount
+	cMsg.Writeuint8( 1 );
+
+	// send the return message to the owner
+	ltResult = g_pLTServer->SendToObject( 
+			cMsg.Read(),
+			m_hObject,
+			m_hFiredFrom,
+			MESSAGE_GUARANTEED
+		);
+	ASSERT( LT_OK == ltResult );
+
+	// Recognize that the message was sent
+	m_bSentReturnedMsg = LTTRUE;
+
+	// Send the appropriate message to the client...
+	if ( IsPlayer( m_hFiredFrom ) )
+	{
+		// send the owner a "returned" message
+		CAutoMessage cMsg;
+
+		cMsg.Writeuint8( MID_PROJECTILE );
+
+		// write the projectile message subtype
+		cMsg.Writeuint8( MPROJ_RETURNED );
+
+		// write the weapon id
+		cMsg.Writeuint8( m_nWeaponId );
+
+		// write the ammo id
+		cMsg.Writeuint8( m_nAmmoId );
+
+		// write the ammo amount
+		cMsg.Writeuint8( 1 );
+
+		CPlayerObj* pPlayer = static_cast< CPlayerObj* >( 
+				g_pLTServer->HandleToObject( m_hFiredFrom ) );
+		if ( pPlayer )
+		{
+			HCLIENT hClient = pPlayer->GetClient();
+			if ( hClient )
+			{
+				ltResult = g_pLTServer->SendToClient( 
+						cMsg.Read(),
+						hClient,
+						MESSAGE_GUARANTEED
+					);
+				ASSERT( LT_OK == ltResult );
+			}
+		}
+	}
 }
 
 
