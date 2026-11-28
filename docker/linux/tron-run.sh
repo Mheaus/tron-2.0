@@ -20,7 +20,7 @@ xvfb=$!
 sleep 2
 
 cd "$rundir"
-./Lithtech -rez Gamep3.rez -rez Gamep4.rez -rez gamep5.rez -rez gamep6.rez "$@" > lithtech.log 2>&1 &
+./Lithtech -rez GameDLL.rez -rez Gamep3.rez -rez Gamep4.rez -rez gamep5.rez -rez gamep6.rez "$@" > lithtech.log 2>&1 &
 game=$!
 
 for _ in $(seq "$seconds"); do

@@ -19,6 +19,9 @@
 #include "WeaponMgr.h"
 #include "ClientServerShared.h"
 #include "ClientMultiplayerMgr.h"
+#ifdef _TRONBUILD
+#include "../TRON/RetailStrings.h"
+#endif
 
 //-------------------------------------------------------------------------------------------
 // CropSurface
@@ -466,6 +469,19 @@ static void FormatMessage(int flags, char* source, int message_id, int language_
 
 #endif
 
+// Reads a string from the client resource module.
+static uint32 LoadResString(HMODULE hModule, int messageCode, char* pBuf, int nBufLen)
+{
+	uint32 nBytes = LoadString(hModule, messageCode, pBuf, nBufLen);
+#ifdef _TRONBUILD
+	if (!nBytes)
+	{
+		nBytes = LoadRetailString(messageCode, pBuf, nBufLen);
+	}
+#endif
+	return nBytes;
+}
+
 void FormatString(int messageCode, char *outBuf, int outBufLen,  ...)
 {
     va_list marker;
@@ -481,7 +497,7 @@ void FormatString(int messageCode, char *outBuf, int outBufLen,  ...)
         va_start(marker, outBufLen);
 
 		char tmpBuffer[kMaxStringBuffer];
-		uint32 nBytes = LoadString(hModule, messageCode, (char*)tmpBuffer, sizeof(tmpBuffer));
+		uint32 nBytes = LoadResString(hModule, messageCode, (char*)tmpBuffer, sizeof(tmpBuffer));
 		if (nBytes)
 		{
 			FormatMessage(FORMAT_MESSAGE_FROM_STRING,tmpBuffer,0,0,outBuf,outBufLen,&marker);
@@ -504,7 +520,7 @@ void LoadString(int messageCode, char *outBuf, int outBufLen)
 
     if (hModule)
     {
-		uint32 nBytes = LoadString(hModule, messageCode, (char*)outBuf, outBufLen);
+		uint32 nBytes = LoadResString(hModule, messageCode, (char*)outBuf, outBufLen);
     }
 }
 
@@ -524,7 +540,7 @@ char* FormatTempString(int messageCode, ...)
         va_start(marker, messageCode);
 
 		char tmpBuffer[kMaxStringBuffer];
-		uint32 nBytes = LoadString(hModule, messageCode, tmpBuffer, sizeof(tmpBuffer));
+		uint32 nBytes = LoadResString(hModule, messageCode, tmpBuffer, sizeof(tmpBuffer));
 		if (nBytes)
 		{
 			FormatMessage(FORMAT_MESSAGE_FROM_STRING,tmpBuffer,0,0,s_szStringBuffer,sizeof(s_szStringBuffer),&marker);
@@ -548,7 +564,7 @@ char* LoadTempString(int messageCode)
 
     if (hModule)
     {
-		uint32 nBytes = LoadString(hModule, messageCode, s_szStringBuffer, sizeof(s_szStringBuffer));
+		uint32 nBytes = LoadResString(hModule, messageCode, s_szStringBuffer, sizeof(s_szStringBuffer));
     }
 
 	return s_szStringBuffer;

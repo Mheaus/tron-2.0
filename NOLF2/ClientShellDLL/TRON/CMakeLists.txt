@@ -11,6 +11,7 @@ add_library(${PROJECT_NAME} SHARED
     ../../Shared/TRON/TronVersionMgr.cpp
     ../../Shared/TRON/TronMissionButeMgr.cpp
     TronPlayerMgr.cpp
+    RetailStrings.cpp
     ../ClientShellShared/ActivateObjectFX.cpp
     ../../Shared/ActivateTypeMgr.cpp
     ../../Shared/Animator.cpp

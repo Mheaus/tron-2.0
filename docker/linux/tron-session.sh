@@ -27,7 +27,7 @@ case "${1:-}" in
     sleep 2
     run 'export VK_ICD_FILENAMES=$(ls /usr/share/vulkan/icd.d/lvp_icd*.json | head -1) SDL_AUDIODRIVER=dummy ALSOFT_DRIVERS=null;
          rm -f core; ulimit -c unlimited;
-         nohup ./Lithtech -rez Gamep3.rez -rez Gamep4.rez -rez gamep5.rez -rez gamep6.rez > lithtech.log 2>&1 &'
+         nohup ./Lithtech -rez GameDLL.rez -rez Gamep3.rez -rez Gamep4.rez -rez gamep5.rez -rez gamep6.rez > lithtech.log 2>&1 &'
     echo started
     ;;
   shot)
