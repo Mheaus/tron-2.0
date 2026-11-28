@@ -115,11 +115,11 @@ void CHUDWpnChooser::Render()
 
 	for (uint8 n = 0; n < kMaxClasses; n++)
 	{
-//		if (n != m_nClass)
-//		{
-			g_pDrawPrim->SetTexture( m_hClassIcon[n] );
-			g_pDrawPrim->DrawPrim( &m_ClassPoly[n], 1 );
-//		}
+		// Retail data has no WpnClass textures. Without a texture, the prim draws as a white box.
+		if (!m_hClassIcon[n])
+			continue;
+		g_pDrawPrim->SetTexture( m_hClassIcon[n] );
+		g_pDrawPrim->DrawPrim( &m_ClassPoly[n], 1 );
 	}
 
 	for (uint8 n = 0; n < kMaxItemsPerClass && m_hItemIcon[n]; n++)
@@ -183,10 +183,10 @@ void CHUDWpnChooser::Update()
 	sprintf(szTmp,"interface\\hud\\WpnClass%d.dtx",(m_nClass+1));
 	m_hClassIcon[m_nClass] = g_pInterfaceResMgr->GetTexture( szTmp );
 
-	uint32 tw,th;
-	g_pTexInterface->GetTextureDims(m_hClassIcon[m_nClass],tw,th);
-
-	float fBaseWidth = (float)tw * ( fHeight / (float)th );
+	uint32 tw = 0, th = 0;
+	float fBaseWidth = fHeight;
+	if (g_pTexInterface->GetTextureDims(m_hClassIcon[m_nClass],tw,th) == LT_OK && th)
+		fBaseWidth = (float)tw * ( fHeight / (float)th );
 	float fBaseX = (float)m_fColumnXPos[m_nClass] - (fBaseWidth / 2.0f);
 
 	g_pDrawPrim->SetXYWH( &m_ClassPoly[m_nClass], fBaseX, 0.0f, fBaseWidth, fHeight );
@@ -256,11 +256,13 @@ void CHUDWpnChooser::Update()
 					icon = pWeapon->GetUnselectedIcon();
 				}
 				m_hItemIcon[nSlot] = g_pInterfaceResMgr->GetTexture( icon.c_str() );
+				if (!m_hItemIcon[nSlot])
+					continue;
 
-				uint32 tw,th;
-				g_pTexInterface->GetTextureDims(m_hItemIcon[nSlot],tw,th);
-
-				float fWidth = (float)tw * ( fHeight / (float)th );
+				uint32 tw = 0, th = 0;
+				float fWidth = fHeight;
+				if (g_pTexInterface->GetTextureDims(m_hItemIcon[nSlot],tw,th) == LT_OK && th)
+					fWidth = (float)tw * ( fHeight / (float)th );
 				float x = (float)m_fColumnXPos[m_nClass] - (fWidth / 2.0f);
 
 				g_pDrawPrim->SetXYWH( &m_ItemPoly[nSlot], x, y, fWidth, fHeight );

@@ -1048,6 +1048,14 @@ void CLayoutMgr::GetFontName(int nFont, char* pszFontFile, int nFontFileBufLen,
 }
 
 #ifdef _TRONBUILD
+void CLayoutMgr::GetTronFontFile(int nFont, char* pszFontFile, int nFontFileBufLen)
+{
+	sprintf(s_aAttName, "Font%d", nFont);
+	pszFontFile[0] = '\0';
+	if (m_buteMgr.Exist("Fonts", s_aAttName))
+		GetString("Fonts", s_aAttName, pszFontFile, nFontFileBufLen);
+}
+
 // Tron 2.0 names Triton bitmap fonts (.ffb) in "FontN". This engine cannot read .ffb files,
 // so this function gives the TrueType font of the same family from the game archives.
 void CLayoutMgr::GetTronFontName(int nFont, char* pszFontFile, int nFontFileBufLen,

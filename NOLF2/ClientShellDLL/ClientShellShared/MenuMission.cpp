@@ -43,13 +43,13 @@ LTBOOL CMenuMission::Init()
 
 	uint16 nWidth = s_Size.x - 2*m_Indent.x;
 
-	uint8 nMissSize = (uint8)g_pLayoutMgr->GetMenuCustomInt(m_MenuID,"MissionFontSize");
+	uint8 nMissSize = GetFontSize("MissionFontSize");
 	uint16 ndx = AddControl("<mission name>",0,LTTRUE);
 	m_pNameCtrl = (CLTGUITextCtrl *)m_List.GetControl(ndx);
 	m_pNameCtrl->SetFont(NULL,nMissSize);
 	m_pNameCtrl->SetFixedWidth(nWidth);
 
-	uint8 nLevSize = (uint8)g_pLayoutMgr->GetMenuCustomInt(m_MenuID,"LevelFontSize");
+	uint8 nLevSize = GetFontSize("LevelFontSize");
 	nWidth -= nLevSize;
 	ndx = AddControl("<level name>",0,LTTRUE);
 	m_pLevelCtrl = (CLTGUITextCtrl *)m_List.GetControl(ndx);
@@ -59,7 +59,7 @@ LTBOOL CMenuMission::Init()
 
 	AddControl(" ",0,LTTRUE);
 
-	nObjSize = (uint8)g_pLayoutMgr->GetMenuCustomInt(m_MenuID,"ObjectiveFontSize");
+	nObjSize = GetFontSize("ObjectiveFontSize");
 
 	m_nFirstObj = m_List.GetNumControls();
 
@@ -113,6 +113,20 @@ void CMenuMission::Term()
 	}
 
 	CBaseMenu::Term();
+}
+
+// Retail Tron data has no [MenuMission] section. A missing size gives text of height 0.
+uint8 CMenuMission::GetFontSize(const char* pszAttribute)
+{
+#ifdef _TRONBUILD
+	const char* pszTag = g_pInterfaceMgr->GetMenuMgr()->GetMenuName(m_MenuID);
+	if (!g_pLayoutMgr->HasValue(pszTag, pszAttribute))
+	{
+		g_pLTClient->CPrint("CMenuMission: [%s] has no %s, using the menu font size %d", pszTag, pszAttribute, m_FontSize);
+		return m_FontSize;
+	}
+#endif
+	return (uint8)g_pLayoutMgr->GetMenuCustomInt(m_MenuID, pszAttribute);
 }
 
 uint32 CMenuMission::OnCommand(uint32 nCommand, uintptr_t nParam1, uint32 nParam2)

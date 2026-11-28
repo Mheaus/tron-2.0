@@ -80,6 +80,31 @@ LTBOOL CMenuPlayer::Init()
 
 	int nNameWidth = g_pLayoutMgr->GetMenuCustomInt(m_MenuID,"NameWidth");
 	int nLevelWidth = g_pLayoutMgr->GetMenuCustomInt(m_MenuID,"LevelWidth");
+#ifdef _TRONBUILD
+	{
+		// Retail Tron has no text for these labels, so the retail NameWidth does not fit them.
+		// AddColumn takes half the font size from each column width.
+		int nLabelWidth = 0;
+		const int aLabels[] = { IDS_RANK, IDS_SCORE, IDS_SKILL_PTS };
+		CUIFont* pFont = g_pInterfaceResMgr->GetFont(m_FontFace);
+		CUIFormattedPolyString* pStr = pFont ? g_pFontManager->CreateFormattedPolyString(pFont, " ", 0.0f, 0.0f) : LTNULL;
+		if (pStr)
+		{
+			pStr->SetCharScreenHeight(m_FontSize);
+			for (int nLabel : aLabels)
+			{
+				pStr->SetText(LoadTempString(nLabel));
+				nLabelWidth = std::max(nLabelWidth, (int)pStr->GetWidth() + m_FontSize / 2 + 2);
+			}
+			g_pFontManager->DestroyPolyString(pStr);
+		}
+		if (nLabelWidth > nNameWidth)
+		{
+			g_pLTClient->CPrint("CMenuPlayer: NameWidth %d is too narrow for the labels, using %d", nNameWidth, nLabelWidth);
+			nNameWidth = nLabelWidth;
+		}
+	}
+#endif
 	int nUpgradeWidth = s_Size.x - ( (m_Indent.x * 2) + nNameWidth + nLevelWidth);
 
 

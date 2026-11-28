@@ -163,6 +163,7 @@ public:
 						char* pszFontFace, int nFontFaceBufLen );
 #ifdef _TRONBUILD
 	void		GetTronFontName(int nFont, char* pszFontFile, int nFontFileBufLen, char* pszFontFace, int nFontFaceBufLen);
+	void		GetTronFontFile(int nFont, char* pszFontFile, int nFontFileBufLen);
 #endif
 	uint8		GetFontSize(int nFont);
 
