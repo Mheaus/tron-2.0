@@ -20,7 +20,7 @@ case "${1:-}" in
   start)
     docker rm -f "$name" >/dev/null 2>&1 || true
     docker run -d --name "$name" --platform linux/amd64 \
-      -e LT_CONSOLE_STDERR=1 -e LT_DEBUG_ERRORS=1 -e LT_DEBUG_CRASH=1 ${LT_DEBUG_INPUT:+-e LT_DEBUG_INPUT=$LT_DEBUG_INPUT} \
+      -e LT_CONSOLE_STDERR=1 -e LT_DEBUG_ERRORS=1 -e LT_DEBUG_CRASH=1 ${LT_DEBUG_INPUT:+-e LT_DEBUG_INPUT=$LT_DEBUG_INPUT} ${LT_DEBUG_SPRITES:+-e LT_DEBUG_SPRITES=$LT_DEBUG_SPRITES} \
       -v "$repo":/src -v "$game_dir":/game:ro -w /src/build-tron/rundir \
       lithtech-tron-build sleep infinity >/dev/null
     run 'Xvfb :99 -screen 0 1024x768x24 >/dev/null 2>&1 &'

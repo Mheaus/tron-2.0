@@ -813,8 +813,15 @@ void client_input(SDL_Event e)
 	SDL_Scancode scancode;
 
 	static const bool s_bDebugInput = getenv("LT_DEBUG_INPUT") != nullptr;
-	if (s_bDebugInput && e.type != SDL_MOUSEMOTION)
-		fprintf(stderr, "LTINPUT type=0x%x key=%d button=%d\n", e.type, (int)e.key.keysym.sym, (int)e.button.button);
+	if (s_bDebugInput)
+	{
+		if (e.type == SDL_KEYDOWN || e.type == SDL_KEYUP)
+			fprintf(stderr, "LTINPUT type=0x%x key=%d\n", e.type, (int)e.key.keysym.sym);
+		else if (e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEBUTTONUP)
+			fprintf(stderr, "LTINPUT type=0x%x button=%d\n", e.type, (int)e.button.button);
+		else if (e.type != SDL_MOUSEMOTION)
+			fprintf(stderr, "LTINPUT type=0x%x\n", e.type);
+	}
 
 	if( e.type == SDL_KEYDOWN )
 	{
