@@ -161,6 +161,9 @@ public:
 	int			GetNumFonts()			{return m_nNumFonts;}
 	void		GetFontName(int nFont, char* pszFontFile, int nFontFileBufLen, 
 						char* pszFontFace, int nFontFaceBufLen );
+#ifdef _TRONBUILD
+	void		GetTronFontName(int nFont, char* pszFontFile, int nFontFileBufLen, char* pszFontFace, int nFontFaceBufLen);
+#endif
 	uint8		GetFontSize(int nFont);
 
 

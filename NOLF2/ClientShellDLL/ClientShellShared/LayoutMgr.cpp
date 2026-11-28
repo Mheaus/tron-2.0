@@ -508,6 +508,18 @@ LTBOOL CLayoutMgr::Init(const char* szAttributeFile)
 		sprintf(s_aAttName, "FontFace%d", m_nNumFonts);
 	}
 
+#ifdef _TRONBUILD
+	if (m_nNumFonts == 0)
+	{
+		sprintf(s_aAttName, "Font0");
+		while (m_buteMgr.Exist(s_aTagName,s_aAttName))
+		{
+			m_nNumFonts++;
+			sprintf(s_aAttName, "Font%d", m_nNumFonts);
+		}
+	}
+#endif
+
 	return LTTRUE;
 }
 
@@ -1021,11 +1033,51 @@ INT_CHAINFX* CLayoutMgr::GetChainFX(unsigned int iChainNum)
 void CLayoutMgr::GetFontName(int nFont, char* pszFontFile, int nFontFileBufLen, 
 						char* pszFontFace, int nFontFaceBufLen )
 {
+#ifdef _TRONBUILD
+	sprintf(s_aAttName, "FontFace%d", nFont);
+	if (!m_buteMgr.Exist("Fonts", s_aAttName))
+	{
+		GetTronFontName(nFont, pszFontFile, nFontFileBufLen, pszFontFace, nFontFaceBufLen);
+		return;
+	}
+#endif
 	sprintf(s_aAttName, "FontFile%d", nFont);
 	GetString("Fonts", s_aAttName, pszFontFile, nFontFileBufLen);
 	sprintf(s_aAttName, "FontFace%d", nFont);
 	GetString("Fonts", s_aAttName, pszFontFace, nFontFaceBufLen);
 }
+
+#ifdef _TRONBUILD
+// Tron 2.0 names Triton bitmap fonts (.ffb) in "FontN". This engine cannot read .ffb files,
+// so this function gives the TrueType font of the same family from the game archives.
+void CLayoutMgr::GetTronFontName(int nFont, char* pszFontFile, int nFontFileBufLen,
+								 char* pszFontFace, int nFontFaceBufLen)
+{
+	struct TronFont { const char* pszPrefix; const char* pszFile; const char* pszFace; };
+	static const TronFont s_aFonts[] =
+	{
+		{ "ethnocentric", "Interface\\Fonts\\ETHNOCEN.TTF", "Ethnocentric" },
+		{ "", "Interface\\Fonts\\TWCENMT_.TTF", "Tw Cen MT" },
+	};
+
+	char szFont[_MAX_PATH] = "";
+	sprintf(s_aAttName, "Font%d", nFont);
+	GetString("Fonts", s_aAttName, szFont, sizeof(szFont));
+
+	const char* pszName = strrchr(szFont, '\\');
+	pszName = pszName ? pszName + 1 : szFont;
+
+	for (const TronFont& font : s_aFonts)
+	{
+		if (strncasecmp(pszName, font.pszPrefix, strlen(font.pszPrefix)) == 0)
+		{
+			LTStrCpy(pszFontFace, font.pszFace, nFontFaceBufLen);
+			LTStrCpy(pszFontFile, font.pszFile, nFontFileBufLen);
+			return;
+		}
+	}
+}
+#endif
 
 uint8 CLayoutMgr::GetFontSize(int nFont)
 {
