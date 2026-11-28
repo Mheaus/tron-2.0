@@ -63,16 +63,17 @@ CCreator< IClientWeaponBase > *aWeaponClasses[] =
 
 IClientWeaponBase *CTronClientWeaponAllocator::New( int nClientWeaponType ) const
 {
-	// check the specified client weapon type (do NOT include type NONE)
-	ASSERT( ( CLIENT_WEAPON_TYPE_NONE <= nClientWeaponType ) &&
-	        ( NUM_CLIENT_WEAPON_TYPES > nClientWeaponType ) );
-
 	// return 0 if the client weapon type is invalid
-	if ( !( ( CLIENT_WEAPON_TYPE_NONE <= nClientWeaponType ) &&
-	        ( NUM_CLIENT_WEAPON_TYPES > nClientWeaponType ) ) )
+	if ( CLIENT_WEAPON_TYPE_NONE > nClientWeaponType )
 	{
 		// specified an invalid client weapon type
 		return 0;
+	}
+
+	// The retail attributes use types up to 14, for weapon classes that this source does not have.
+	if ( NUM_CLIENT_WEAPON_TYPES <= nClientWeaponType )
+	{
+		return ClientWeaponCreator.New();
 	}
 
 	// return a new instance of the requested type of client weapon 
