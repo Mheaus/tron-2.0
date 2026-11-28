@@ -225,6 +225,11 @@ CUserProfile::CUserProfile()
 	m_bInitted		= LTFALSE;
 	m_pCryptKey		= LTNULL;
 
+#ifdef _TRONBUILD
+	for (int i = 0; i < kNumWeaponSlots; ++i)
+		m_nWpnActions[i] = (uint8)(COMMAND_ID_WEAPON_BASE + i);
+#endif
+
 	//controls
     m_bInvertY = LTFALSE;
     m_bMouseLook = LTFALSE;
@@ -435,6 +440,21 @@ void CUserProfile::Load()
 	LoadMultiplayer();
 	LoadGameOptions();
 	LoadSound(true);
+
+#ifdef _TRONBUILD
+	for (int i = 0; i < kNumWeaponSlots; ++i)
+	{
+		char szAttribute[16];
+		snprintf(szAttribute, sizeof(szAttribute), "Weapon%d", i);
+		if (m_buteMgr.Exist("WeaponBindings", szAttribute))
+			m_nWpnActions[i] = (uint8)m_buteMgr.GetInt("WeaponBindings", szAttribute, COMMAND_ID_WEAPON_BASE + i);
+		else
+		{
+			m_nWpnActions[i] = (uint8)(COMMAND_ID_WEAPON_BASE + i);
+			g_pLTClient->CPrint("ERROR CUserProfile: [WeaponBindings] has no %s, slot %d uses command %d", szAttribute, i, m_nWpnActions[i]);
+		}
+	}
+#endif
 }
 
 void CUserProfile::LoadControls()
