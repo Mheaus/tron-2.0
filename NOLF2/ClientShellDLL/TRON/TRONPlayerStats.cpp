@@ -12,7 +12,7 @@
 
 #include "stdafx.h"
 #include <stdio.h>
-#include "TronPlayerStats.h"
+#include "TRONPlayerStats.h"
 #include "GameClientShell.h"
 #include "MsgIDs.h"
 #include "TronHUDMgr.h"
@@ -58,6 +58,8 @@ CTronPlayerStats::CTronPlayerStats()
 
 	m_bHiding			= LTFALSE;
 	m_bHidden			= LTFALSE;
+	m_bCantHide			= LTFALSE;
+	m_fHideDuration		= 0.0f;
 
 	m_fAirPercent = 1.0f;
 
@@ -878,7 +880,7 @@ void CTronPlayerStats::UpdateIntel(uint32 nTextId, uint8 nPopupId, LTBOOL bIsInt
 //
 // ----------------------------------------------------------------------- //
 
-void CTronPlayerStats::UpdateHiding(LTBOOL bIsHiding,LTBOOL bIsHidden)
+void CTronPlayerStats::UpdateHiding(LTBOOL bIsHiding,LTBOOL bIsHidden, LTBOOL bCantHide, float fHideDuration)
 {
 /*
 	if (bIsHiding && !m_bHiding)
@@ -891,6 +893,8 @@ void CTronPlayerStats::UpdateHiding(LTBOOL bIsHiding,LTBOOL bIsHidden)
 
 	m_bHiding = bIsHiding;
 	m_bHidden = bIsHidden;
+	m_bCantHide = bCantHide;
+	m_fHideDuration = fHideDuration;
 //	g_pHUDMgr->QueueUpdate(kHUDHiding);
 }
 
@@ -912,8 +916,16 @@ void CTronPlayerStats::UpdateMissionStats(ILTMessage_Read *pMsg)
 	m_MissionStats.ReadData(pMsg);
 }
 
-void CTronPlayerStats::GainSkills(uint8 nRewardId)
+void CTronPlayerStats::GainSkills(uint8 nRewardId, uint8 nBonusId, uint16 nAmount)
 {
+	if (nBonusId && nAmount)
+	{
+		m_nTotalSkillPoints += nAmount;
+		m_nAvailSkillPoints += nAmount;
+		g_pClientSoundMgr->PlayInterfaceSound("Interface\\Snd\\reward.wav");
+		return;
+	}
+
 	int nCurrentMission = g_pMissionMgr->GetCurrentMission();
 
 	if (nCurrentMission < 0 || nCurrentMission >= g_pMissionButeMgr->GetNumMissions()) 
@@ -948,12 +960,12 @@ void CTronPlayerStats::GainSkills(uint8 nRewardId)
 
 // ----------------------------------------------------------------------- //
 //
-//	ROUTINE:	CTronPlayerStats::SetMultiplayerObjectives()
+//	ROUTINE:	CTronPlayerStats::OnObjectivesDataMessage()
 //
 //	PURPOSE:	Override current objectives with new list from server
 //
 // ----------------------------------------------------------------------- //
-void CTronPlayerStats::SetMultiplayerObjectives(ILTMessage_Read *pMsg)
+void CTronPlayerStats::OnObjectivesDataMessage(ILTMessage_Read *pMsg)
 {
 	if (!pMsg) return;
 
@@ -976,7 +988,7 @@ void CTronPlayerStats::SetMultiplayerObjectives(ILTMessage_Read *pMsg)
     uint8 nNumOptObj = pMsg->Readuint8();
 
 	//read list of optional objectives
-	for (i = 0; i < nNumOptObj; i++)
+	for (uint8 i = 0; i < nNumOptObj; i++)
 	{
         uint32 dwId = pMsg->Readuint32();
 		m_OptionalObjectives.Add(dwId);
@@ -986,7 +998,7 @@ void CTronPlayerStats::SetMultiplayerObjectives(ILTMessage_Read *pMsg)
     uint8 nNumCompObj = pMsg->Readuint8();
 
 	//read list of completed objectives
-	for (i = 0; i < nNumCompObj; i++)
+	for (uint8 i = 0; i < nNumCompObj; i++)
 	{
         uint32 dwId = pMsg->Readuint32();
 		m_CompletedObjectives.Add(dwId);
@@ -996,7 +1008,7 @@ void CTronPlayerStats::SetMultiplayerObjectives(ILTMessage_Read *pMsg)
     uint8 nNumParam = pMsg->Readuint8();
 
 	//read list of parameters
-    for (i = 0; i < nNumParam; i++)
+    for (uint8 i = 0; i < nNumParam; i++)
 	{
         uint32 dwId = pMsg->Readuint32();
 		m_Parameters.Add(dwId);
@@ -1508,6 +1520,33 @@ void CTronPlayerStats::ResetMissionStats()
 {
 	// Clear our data...
 	m_MissionStats.Init();
+}
+
+void CTronPlayerStats::ResetObjectives()
+{
+	m_Objectives.Clear();
+	m_OptionalObjectives.Clear();
+	m_CompletedObjectives.Clear();
+	m_Parameters.Clear();
+
+	if (g_pHUDMgr)
+	{
+		g_pHUDMgr->QueueUpdate(kHUDObjectives);
+	}
+}
+
+void CTronPlayerStats::ClearMissionInfo()
+{
+	ResetMissionStats();
+	ResetObjectives();
+	m_nDamage = 0;
+	m_Keys.Clear();
+	m_IntelList.Clear();
+}
+
+float CTronPlayerStats::GetSkillModifier(eSkill skl, uint8 nMod)
+{
+	return g_pSkillsButeMgr->GetModifier(skl, (eSkillLevel)m_nSkills[skl], nMod);
 }
 
 

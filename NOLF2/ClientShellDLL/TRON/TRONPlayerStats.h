@@ -14,8 +14,8 @@
 #define __TRONPLAYERSTATS_H
 
 #include "ltbasedefs.h"
-#include "weaponmgr.h"
-#include "overlays.h"
+#include "WeaponMgr.h"
+#include "Overlays.h"
 #include "IDList.h"
 #include "IntelItemList.h"
 #include "SkillsButeMgr.h"
@@ -59,22 +59,24 @@ public:
     void        UpdateObjectives(uint8 nThing, uint8 nType, uint32 dwId);
     void        UpdateKeys(uint8 nType, uint16 dwId);
 	void        UpdateIntel(uint32 nTextId, uint8 nPopupId, LTBOOL bIsIntel);
-    void        UpdateHiding(LTBOOL bIsHiding,LTBOOL bIsHidden);
+    void        UpdateHiding(LTBOOL bIsHiding,LTBOOL bIsHidden, LTBOOL bCantHide, float fHideDuration);
 	void		UpdateSkills(ILTMessage_Read *pMsg);
-	void		GainSkills(uint8 nRewardId);
+	void		GainSkills(uint8 nRewardId, uint8 nBonusId, uint16 nAmount);
 	void		UpdateMissionStats(ILTMessage_Read *pMsg);
 	void		UpdateProgress(uint32 nProgress) {}
 	void		UpdateMaxProgress(uint32 nMaxProgress) {}
 
 	void		ResetSkills();						 //clears all skill data
+	void		ResetObjectives();
 	void		ResetMissionStats();
 
 	void		ResetInventory();						 //clears all inventory data
 	void		DropInventory(LTBOOL bResetGear=LTTRUE); //drops are currently carried weapons and ammo
 														 // also drops gear and mods if bResetGear is set
 
-	void		SetMultiplayerObjectives(ILTMessage_Read *pMsg);
+	void		OnObjectivesDataMessage(ILTMessage_Read *pMsg);
 
+	void		ClearMissionInfo();
 	void		ClearMissionDamage()	{m_nDamage = 0;}
 	int			GetMissionDamage()		{return m_nDamage;}
 
@@ -129,6 +131,8 @@ public:
 
 	LTBOOL		IsHiding()	{return m_bHiding;}
 	LTBOOL		IsHidden()	{return m_bHidden;}
+	LTBOOL		CanHide()	{return !m_bCantHide; }
+	float		GetHideDuration() { return m_fHideDuration;	}
 
 	uint32		GetTotalSkillPoints() {return m_nTotalSkillPoints;}
 	uint32		GetAvailSkillPoints() {return m_nAvailSkillPoints;}
@@ -136,6 +140,7 @@ public:
 
 	const RANK*	GetRank();
 	uint32		GetCostToUpgrade(eSkill skill);
+	float		GetSkillModifier(eSkill skl, uint8 nMod);
 	const StealthModifiers* GetStealthModifiers() 
 		{return g_pSkillsButeMgr->GetStealth((eSkillLevel)m_nSkills[SKL_STEALTH]);}
 
@@ -232,6 +237,8 @@ protected:
 
 	LTBOOL		m_bHidden;			//player is hidden
 	LTBOOL		m_bHiding;			//player is trying to hide
+	LTBOOL		m_bCantHide;		//player is unable to hide
+	float		m_fHideDuration;	// how long it takes player to become hidden
 
 	IDList	m_Objectives;
 	IDList	m_OptionalObjectives;
