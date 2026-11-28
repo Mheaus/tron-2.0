@@ -18,6 +18,8 @@
 #include "Weapon.h"
 #include "FXButeMgr.h"
 #include "LightCycleMgr.h"
+#include <string>
+#include <vector>
 
 BEGIN_CLASS(CTronPlayerObj)
 END_CLASS_DEFAULT_FLAGS(CTronPlayerObj, CPlayerObj, NULL, NULL, CF_HIDDEN)
@@ -30,6 +32,64 @@ END_CLASS_DEFAULT_FLAGS(CTronPlayerObj, CPlayerObj, NULL, NULL, CF_HIDDEN)
 #define TRIGGER_START_LIGHTCYCLE				"STARTLIGHTCYCLE"
 #define TRIGGER_END_LIGHTCYCLE					"ENDLIGHTCYCLE"
 #define TRIGGER_ACQUIRE_PSET					"ACQUIREPSET"
+#define TRIGGER_ACQUIRE_BUILD_POINTS			"ACQUIREBUILDPOINTS"
+#define TRIGGER_ACQUIRE_NOTE					"ACQUIRENOTE"
+
+namespace
+{
+	// The retail Attributes\Inventory.txt lists the notes that "acquirenote" names.
+	// Type 0 is an email, type 1 is a build note and 2 or more is a help file.
+	// A build note gives its Points to the player.
+	class CTronNoteTable : public CGameButeMgr
+	{
+	public:
+		struct Note { int nType; int nPoints; };
+
+		Note const* Find(char const* pszName)
+		{
+			if (!m_bLoaded)
+			{
+				m_bLoaded = true;
+				Init("Attributes\\Inventory.txt");
+			}
+			for (size_t i = 0; i < m_aNames.size(); ++i)
+			{
+				if (stricmp(m_aNames[i].c_str(), pszName) == 0)
+					return &m_aNotes[i];
+			}
+			return LTNULL;
+		}
+
+		LTBOOL Init(const char* szAttributeFile) override
+		{
+			if (!Parse(szAttributeFile))
+			{
+				g_pLTServer->CPrint("ACQUIRENOTE: cannot read %s. Notes are ignored.", szAttributeFile);
+				return LTFALSE;
+			}
+			char szTag[32];
+			char szName[128];
+			for (int i = 0; ; ++i)
+			{
+				sprintf(szTag, "Note%d", i);
+				if (!m_buteMgr.Exist(szTag)) break;
+				szName[0] = '\0';
+				m_buteMgr.GetString(szTag, "Name", "", szName, sizeof(szName));
+				m_aNames.push_back(szName);
+				m_aNotes.push_back(Note{ m_buteMgr.GetInt(szTag, "Type", 2), m_buteMgr.GetInt(szTag, "Points", 0) });
+			}
+			m_buteMgr.Term();
+			return LTTRUE;
+		}
+
+	private:
+		bool m_bLoaded = false;
+		std::vector<std::string> m_aNames;
+		std::vector<Note> m_aNotes;
+	};
+
+	CTronNoteTable s_NoteTable;
+}
 
 CMDMGR_BEGIN_REGISTER_CLASS( CTronPlayerObj )
 	CMDMGR_ADD_MSG( ACQUIRESUB,		-1,		NULL,			"ACQUIRESUB <Subroutine Name> [state] [condition]")
@@ -1118,9 +1178,11 @@ bool CTronPlayerObj::OnTrigger(HOBJECT hSender, const CParsedMsg &cMsg)
 	static CParsedMsg::CToken s_cTok_Acquire_PSet(TRIGGER_ACQUIRE_PSET);
 
 	// The retail levels send these player commands. This source has no code for them.
+	static CParsedMsg::CToken s_cTok_Acquire_Build_Points(TRIGGER_ACQUIRE_BUILD_POINTS);
+	static CParsedMsg::CToken s_cTok_Acquire_Note(TRIGGER_ACQUIRE_NOTE);
 	static const char* const s_aszMissingCommands[] =
 	{
-		"ACQUIRENOTE", "ACQUIREBUILDPOINTS", "ADDPING", "REMOVEPING", "IOCAM", "SETSUBHELP",
+		"ADDPING", "REMOVEPING", "IOCAM", "SETSUBHELP",
 	};
 	for (const char* pszCommand : s_aszMissingCommands)
 	{
@@ -1131,7 +1193,35 @@ bool CTronPlayerObj::OnTrigger(HOBJECT hSender, const CParsedMsg &cMsg)
 		}
 	}
 
-	if(cMsg.GetArg(0) == s_cTok_Acquire_PSet)
+	if(cMsg.GetArg(0) == s_cTok_Acquire_Note)
+	{
+		if (cMsg.GetArgCount() < 2)
+		{
+			g_pLTServer->CPrint("ACQUIRENOTE: no note name.");
+			return true;
+		}
+		CTronNoteTable::Note const* pNote = s_NoteTable.Find(cMsg.GetArg(1));
+		if (!pNote)
+		{
+			g_pLTServer->CPrint("ACQUIRENOTE: unknown note %s.", cMsg.GetArg(1).c_str());
+			return true;
+		}
+		// This port has no note screen yet. Only the build points of a build note have an effect.
+		if (pNote->nType == 1 && pNote->nPoints > 0)
+			m_nBuildPoints += pNote->nPoints;
+		g_pLTServer->CPrint("Player acquired note %s (type %d). Build points: %d.", cMsg.GetArg(1).c_str(), pNote->nType, m_nBuildPoints);
+		return true;
+	}
+	else if(cMsg.GetArg(0) == s_cTok_Acquire_Build_Points)
+	{
+		if (cMsg.GetArgCount() > 1)
+		{
+			m_nBuildPoints += atoi(cMsg.GetArg(1));
+			g_pLTServer->CPrint("Player acquired %s build points. Total is %d.", cMsg.GetArg(1).c_str(), m_nBuildPoints);
+		}
+		return true;
+	}
+	else if(cMsg.GetArg(0) == s_cTok_Acquire_PSet)
 	{
 		int nPSet = atoi(cMsg.GetArg(1));
 		if (nPSet < 1 || nPSet > 8)

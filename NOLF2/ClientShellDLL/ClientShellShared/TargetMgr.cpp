@@ -647,6 +647,15 @@ void CTargetMgr::CheckForIntersect(float &fDistAway)
 		{
 			bCanUseFallback = true;
 		}
+#ifdef _TRONBUILD
+		// A switch behind a large character hitbox, for example the m01-01 disc pickup, must win.
+		if (OT_WORLDMODEL == GetObjectType(m_ActivationData.m_hTarget) &&
+			IsUserFlagSet(m_ActivationData.m_hTarget, USRFLG_CAN_ACTIVATE) &&
+			fDistAway <= g_vtActivationDistance.GetFloat())
+		{
+			bCanUseFallback = false;
+		}
+#endif
 	}
 
 	if ( bCanUseFallback && g_adFallbackActivationObject.m_hTarget )
@@ -786,6 +795,19 @@ static bool ActivateFilterFn(HOBJECT hTest, void *pUserData)
 	pCharacter = g_pGameClientShell->GetSFXMgr()->GetCharacterFromHitBox(hTest);
 	if (pCharacter)
 	{
+#ifdef _TRONBUILD
+		// Tron hitboxes can be much larger than the model. For example, the box of Byte
+		// covers the disc pedestal in m01-01. Within activation range an object behind the
+		// box must win, so the character is only a fallback there.
+		LTVector vHitBoxPos;
+		g_pLTClient->GetObjectPos(hTest, &vHitBoxPos);
+		IntersectQuery* pQuery = (IntersectQuery*)pUserData;
+		if (pQuery && (pQuery->m_From - vHitBoxPos).Mag() - 35.0f <= g_vtActivationDistance.GetFloat())
+		{
+			SetFallbackActivationObject(hTest, pQuery);
+			return false;
+		}
+#endif
 		if (pCharacter->IsUnconscious())
 		{
 			// Save character for later since it may overlap a higher priority object

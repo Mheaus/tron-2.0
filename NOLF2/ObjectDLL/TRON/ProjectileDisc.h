@@ -69,6 +69,8 @@ protected:
 	void                RequestStartSendingMessages();
 	void                RequestStopSendingMessages();
 
+	void                SendReturnedMessages();
+
 	// current state...what is the disc doing?
 	// NOTE: these are enumerated states, the enumerations
 	// defined in the .cpp file

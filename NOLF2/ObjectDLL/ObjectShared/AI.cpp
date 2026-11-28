@@ -2488,6 +2488,7 @@ bool CAI::HandleCommand(const CParsedMsg &cMsg)
 	static CParsedMsg::CToken s_cTok_AskIcon("ASKICON");
 	static CParsedMsg::CToken s_cTok_ListenIcon("LISTENICON");
 	static CParsedMsg::CToken s_cTok_SayIcon("SAYICON");
+	static CParsedMsg::CToken s_cTok_TalkLock("TALKLOCK");
 #endif
 	static CParsedMsg::CToken s_cTok_Debug("DEBUG");
 	static CParsedMsg::CToken s_cTok_Move("MOVE");
@@ -2580,6 +2581,15 @@ bool CAI::HandleCommand(const CParsedMsg &cMsg)
 			UpdateUserFlagCanActivate();
 			return true;
 		}
+	}
+#endif
+#ifdef _TRONBUILD
+	// Tron dialogues send "TalkLock 1" when they start and "TalkLock 0" when they end.
+	if ( cMsg.GetArg(0) == s_cTok_TalkLock )
+	{
+		m_bCanTalk = !( cMsg.GetArgCount() > 1 && IsTrueChar(*cMsg.GetArg(1)) );
+		UpdateUserFlagCanActivate();
+		return true;
 	}
 #endif
 	if ( cMsg.GetArg(0) == s_cTok_CanTalk )

@@ -2478,7 +2478,14 @@ void CPlayerMgr::ChangeWeapon(ILTMessage_Read *pMsg)
 	if (!pWeapon) return;
 
 
+#ifdef _TRONBUILD
+	// The server sends bAuto false for a forced change, for example the level command
+	// "changeweapon disc" after the m01-01 disc pickup. Only an automatic change depends on
+	// AutoWeaponSwitch.
+	LTBOOL bChange = (!bAuto || GetConsoleBool("AutoWeaponSwitch",LTTRUE));
+#else
     LTBOOL bChange = (bAuto && GetConsoleBool("AutoWeaponSwitch",LTTRUE));
+#endif
 
 	// See what ammo the weapon should start with...
 
