@@ -55,6 +55,12 @@ CTronTargetMgr::~CTronTargetMgr()
 // ----------------------------------------------------------------------- //
 void CTronTargetMgr::Update()
 {
+	if (m_bFirstUpdate)
+	{
+		FirstUpdate();
+		m_bFirstUpdate = false;
+	}
+
 	if (m_hLockedTarget && m_hTarget == m_hLockedTarget)
 	{
 
