@@ -159,9 +159,7 @@ LTBOOL CScreenRatings::OnMouseMove(int x, int y)
 	m_SystemMemoryCtrl.OnMouseMove(x, y);
 	m_AdditiveCtrl.OnMouseMove(x, y);
 
-	m_pHotAdd = (ADDITIVE *)m_SystemMemoryCtrl.GetHotObject();
-	if (!m_pHotAdd)
-		m_pHotAdd = (ADDITIVE *)m_AdditiveCtrl.GetHotObject();
+	// CArcCtrl only reports subroutines, so no additive can be hot yet.
 
 	if (m_pHotAdd != pOldAdd)
 	{

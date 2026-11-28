@@ -366,7 +366,7 @@ void CScreenProfile::HandleDlgCommand(uint32 dwCommand, uint16 nIndex)
 						MBCreate mb;
 						mb.eType = LTMB_YESNO;
 						mb.pFn = LoadCallBack,
-						mb.pData = (void *)nIndex;
+						mb.pData = (void *)(uintptr_t)nIndex;
 						g_pInterfaceMgr->ShowMessageBox(IDS_CONFIRM_NEWPROFILE,&mb);
 					}
 					else
@@ -381,7 +381,7 @@ void CScreenProfile::HandleDlgCommand(uint32 dwCommand, uint16 nIndex)
 			MBCreate mb;
 			mb.eType = LTMB_YESNO;
 			mb.pFn = DeleteCallBack,
-			mb.pData = (void *)nIndex;
+			mb.pData = (void *)(uintptr_t)nIndex;
 			g_pInterfaceMgr->ShowMessageBox(IDS_CONFIRM_DELETE,&mb);
 		}
 		break;

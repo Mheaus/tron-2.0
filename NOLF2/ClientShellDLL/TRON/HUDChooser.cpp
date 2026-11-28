@@ -226,7 +226,7 @@ void CHUDWpnChooser::Update()
 
 	WEAPON const *pWeapon = g_pWeaponMgr->GetWeapon( nWpn );
 	if (pWeapon)
-		m_pStr->SetText(LoadTempString(pWeapon->nNameId));
+		m_pStr->SetText(pWeapon->szShortName);
 	else
 		m_pStr->SetText("");
 	
@@ -448,7 +448,7 @@ void CHUDAmmoChooser::Update()
 	float y = fHeight;
 	
 
-	m_pWpnStr->SetText(LoadTempString(pWeapon->nNameId));
+	m_pWpnStr->SetText(pWeapon->szShortName);
 	m_pWpnStr->SetPosition(x+2.0f,2.0f);
 
 	for (uint8 n = 0; n < pWeapon->nNumAmmoIds && n < kMaxAmmoTypes; n++)
@@ -482,9 +482,9 @@ void CHUDAmmoChooser::Update()
 		char szTmp[256] = "";
 
 		if (pWeapon->bInfiniteAmmo)
-			LoadString(pAmmo->nNameId,szTmp,sizeof(szTmp));
+			LTStrCpy(szTmp,pAmmo->szShortName,sizeof(szTmp));
 		else
-			sprintf(szTmp,"(%d/%d) %s",g_pPlayerStats->GetAmmoCount(nAmmoID), pAmmo->GetMaxAmount(LTNULL), LoadTempString(pAmmo->nNameId) );
+			sprintf(szTmp,"(%d/%d) %s",g_pPlayerStats->GetAmmoCount(nAmmoID), pAmmo->GetMaxAmount(LTNULL), pAmmo->szShortName );
 		if (nAmmoID == nCurrAmmo)
 		{
 			m_pStr->SetText( szTmp);

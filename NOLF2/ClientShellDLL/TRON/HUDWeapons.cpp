@@ -97,8 +97,6 @@ void CHUDWeapons::Update()
 	UpdateStyle();
 	if (!m_bDraw) return;
 
-	CUserProfile *pProfile = g_pProfileMgr->GetCurrentProfile();
-
 	float sz = (float)m_nIconSize;
 	float ix = 640.0f * g_pInterfaceResMgr->GetXRatio() - sz;
 	float ox = 640.0f * g_pInterfaceResMgr->GetXRatio() + sz;
@@ -106,7 +104,7 @@ void CHUDWeapons::Update()
 	for( int i = 0; i < 10; ++i )
 	{
 		// Get the weapon id
-		uint8 nWeaponId =  g_pWeaponMgr->GetWeaponId(pProfile->m_nWpnActions[i]);
+		uint8 nWeaponId =  g_pWeaponMgr->GetWeaponId(COMMAND_ID_WEAPON_BASE + i);
 		if ( WMGR_INVALID_ID != nWeaponId  )
 		{
 			// Get the weapon structure

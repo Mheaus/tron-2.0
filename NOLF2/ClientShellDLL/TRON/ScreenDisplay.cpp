@@ -134,7 +134,6 @@ int ScreenDisplayCompare( const void *arg1, const void *arg2 )
 CScreenDisplay::CScreenDisplay()
 {
 
-    m_bTexture32    =   LTFALSE;
 	m_bEscape		=	LTFALSE;
 
     m_pResolutionCtrl   = LTNULL;
@@ -279,7 +278,7 @@ void CScreenDisplay::GetRendererData()
 			// Check to see if we need to add this renderer
 			if (!m_rendererData.m_description[0])
 			{
-				m_rendererData.m_bHardware=pCurrentMode->m_bHardware;
+				m_rendererData.m_bHWTnL=pCurrentMode->m_bHWTnL;
 				SAFE_STRCPY(m_rendererData.m_description, pCurrentMode->m_Description);
 				SAFE_STRCPY(m_rendererData.m_internalName, pCurrentMode->m_InternalName);
 
@@ -352,7 +351,7 @@ RMode CScreenDisplay::GetRendererModeStruct(int nResolutionIndex)
 {
 	// Copy the renderer information from the renderer structure to the temporary RMode structure
 	RMode mode;
-	mode.m_bHardware=m_rendererData.m_bHardware;
+	mode.m_bHWTnL=m_rendererData.m_bHWTnL;
 
 	SAFE_STRCPY(mode.m_InternalName, m_rendererData.m_internalName);
 	SAFE_STRCPY(mode.m_Description, m_rendererData.m_description);
@@ -381,7 +380,6 @@ void CScreenDisplay::OnFocus(LTBOOL bFocus)
 		pProfile->SetDisplay();
 
 		m_bHardwareCursor = pProfile->m_bHardwareCursor;
-		m_bTexture32 = pProfile->m_bTexture32;
 
 
 		float gamma = pProfile->m_fGamma;
@@ -424,7 +422,6 @@ void CScreenDisplay::OnFocus(LTBOOL bFocus)
 		if (m_bEscape)
 		{
 
-			pProfile->m_bTexture32 = m_bTexture32;
 			pProfile->m_bHardwareCursor = m_bHardwareCursor;
 			pProfile->m_fGamma = ConvertToGamma(m_nGamma);
 			// Set the render mode if we are losing focus

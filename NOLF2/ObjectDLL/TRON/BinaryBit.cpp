@@ -279,9 +279,9 @@ LTBOOL BinaryBit::ReadProp(ObjectCreateStruct *pData)
 
 	// Model/skin/renderstyle
 	SAFE_STRCPY(pData->m_Filename, BB_MODEL);
-	strncpy(pData->m_RenderStyleNames[0], BB_RS_IDLE, 256);
-	strncpy(pData->m_RenderStyleNames[1], BB_RS_YES, 256);
-	strncpy(pData->m_RenderStyleNames[2], BB_RS_NO, 256);
+	LTStrCpy(pData->m_RenderStyleNames[0], BB_RS_IDLE, sizeof(pData->m_RenderStyleNames[0]));
+	LTStrCpy(pData->m_RenderStyleNames[1], BB_RS_YES, sizeof(pData->m_RenderStyleNames[1]));
+	LTStrCpy(pData->m_RenderStyleNames[2], BB_RS_NO, sizeof(pData->m_RenderStyleNames[2]));
 
 	if(g_pLTServer->GetPropGeneric("PowerUpCommand", &genProp) == LT_OK)
 	{

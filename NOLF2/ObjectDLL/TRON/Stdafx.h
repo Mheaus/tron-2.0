@@ -55,6 +55,8 @@ std::vector<std::basic_string<B>> split(const std::basic_string<B> &src, B sep);
 
 #include "Factory.h"
 
+#include "iclientshell.h"
+
 #include "ServerUtilities.h"
 #include "GameServerShell.h"
 #include "CommonUtilities.h"

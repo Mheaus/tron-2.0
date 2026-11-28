@@ -112,7 +112,7 @@ LTBOOL CTronInterfaceMgr::OnCommandOn(int command)
 					m_WeaponChooser.Close();
 				}
 
-                g_pChatInput->Show(LTTRUE);
+                g_pChatInput->Show(true, false);
                 
 			}
 
