@@ -6,7 +6,7 @@ RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-ins
       build-essential cmake ninja-build meson pkg-config git ca-certificates python3 \
       glslang-tools libvulkan-dev mesa-vulkan-drivers vulkan-tools \
       libsdl2-dev libsdl2-image-dev libsdl2-mixer-dev libopenal-dev libmpg123-dev libfreetype-dev \
-      xvfb xauth x11-utils imagemagick gdb \
+      xvfb xauth x11-utils imagemagick gdb xdotool ffmpeg \
     && rm -rf /var/lib/apt/lists/*
 
 RUN git clone --depth 1 --branch ${DXVK_NATIVE_TAG} https://github.com/Joshua-Ashton/dxvk-native /tmp/dxvk-native \
