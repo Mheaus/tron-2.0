@@ -248,10 +248,10 @@ void CHUDCrosshair::Update()
 		m_pInfoStr->SetCharScreenHeight(nTextSize);
 	}
 
-	if (g_pPlayerMgr->IsCarryingBody())
+	if (g_pPlayerMgr->GetCarryingObject() != CFX_CARRY_NONE)
 	{
 		m_nString = 0;
-		if (g_pPlayerMgr->CanDropBody())
+		if (g_pPlayerMgr->CanDropCarriedObject())
 			m_pStr->SetText(LoadTempString(IDS_TARGET_DROP));
 		else
 			m_pStr->SetText("");

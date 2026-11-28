@@ -244,6 +244,7 @@ LTBOOL CTronInterfaceMgr::OnMessage(uint8 messageID, ILTMessage_Read *pMsg)
 		case MID_QUERY_TARGET_PROPERTIES:
 		{
 			g_pTronPlayerMgr->GetTronTargetMgr()->HandleTargetPropertiesMessage(pMsg);
+			return LTTRUE;
 		}
 
 		default:

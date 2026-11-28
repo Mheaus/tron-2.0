@@ -573,16 +573,16 @@ void CSubroutineMgr::GivePlayerSubroutine(char * name, char * state, char * cond
 	// Set the state based on parameters passed to this function
 	pPlayerSub->eVersion			= VERSION_ALPHA;
 
-	if (!strcmpi(state,"beta"))
+	if (!stricmp(state,"beta"))
 		pPlayerSub->eVersion = VERSION_BETA;
-	else if (!strcmpi(state, "gold"))
+	else if (!stricmp(state, "gold"))
 		pPlayerSub->eVersion = VERSION_GOLD;
 
 	pPlayerSub->eState				= SUBSTATE_OKAY;
 
-	if (!strcmpi(condition,"infected"))
+	if (!stricmp(condition,"infected"))
 		pPlayerSub->eState = SUBSTATE_CORRUPT;
-	else if (!strcmpi(condition,"noncompatible"))
+	else if (!stricmp(condition,"noncompatible"))
 		pPlayerSub->eState = SUBSTATE_FOREIGN;
 
 	pPlayerSub->nSlot				= -1;
@@ -636,7 +636,7 @@ bool CSubroutineMgr::IsUtilitySubroutineActive(char * name)
 		if (pSub->nSlot >= 0 && pSub->nSlot < 100)
 		{
 			// look for a name match.  Should only be one.
-			if (!strcmpi(name, pSub->pTronSubroutine->szName))
+			if (!stricmp(name, pSub->pTronSubroutine->szName))
 			{
 				if (pSub->bActive)
 					return true;
@@ -657,7 +657,7 @@ SubVersion CSubroutineMgr::GetActiveSubroutineVersion(char * name)
 		if (pSub->nSlot >= 0 && pSub->nSlot < 100)
 		{
 			// look for a name match.  Should only be one.
-			if (!strcmpi(name, pSub->pTronSubroutine->szName))
+			if (!stricmp(name, pSub->pTronSubroutine->szName))
 			{
 				if (pSub->bActive)
 				{
@@ -680,7 +680,7 @@ float CSubroutineMgr::GetActiveSubroutineCorruption(char * name)
 		if (pSub->nSlot >= 0 && pSub->nSlot < 100)
 		{
 			// look for a name match.  Should only be one.
-			if (!strcmpi(name, pSub->pTronSubroutine->szName))
+			if (!stricmp(name, pSub->pTronSubroutine->szName))
 			{
 				if (pSub->bActive)
 				{
@@ -853,7 +853,7 @@ void CSubroutineMgr::GivePlayerPrimitive(char * name)
 	PrimitiveArray::iterator iter = m_PrimitiveArray.begin();
 	while (iter != m_PrimitiveArray.end())
 	{
-		if (!strcmpi((*iter)->szName, name))
+		if (!stricmp((*iter)->szName, name))
 		{
 			if ((*iter)->bPlayerHasThis)
 			{
@@ -875,7 +875,7 @@ bool CSubroutineMgr::DoesPlayerHavePrimitive(char * name)
 	PrimitiveArray::iterator iter = m_PrimitiveArray.begin();
 	while (iter != m_PrimitiveArray.end())
 	{
-		if (!strcmpi((*iter)->szName, name))
+		if (!stricmp((*iter)->szName, name))
 		{
 			return true;
 		}

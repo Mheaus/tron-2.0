@@ -48,7 +48,7 @@ CScreenFailure::~CScreenFailure()
 // Build the screen
 LTBOOL CScreenFailure::Build()
 {
-	CreateTitle(NULL);
+	CreateTitle(nullptr);
 
 	if (g_pLayoutMgr->HasCustomValue(SCREEN_ID_FAILURE,"FailStringRect"))
 	{
@@ -71,7 +71,7 @@ LTBOOL CScreenFailure::Build()
 	LTIntPt stringPos;
 	stringPos.x = (stringRect.left + stringRect.right) / 2;
 	stringPos.y = stringRect.top;
-	m_pString = AddTextItem("failed",NULL,NULL,stringPos,LTTRUE);
+	m_pString = AddTextItem("failed",0,0,stringPos,LTTRUE);
 	if (m_pString)
 	{
 		m_pString->SetFont(NULL,stringSize);
@@ -88,7 +88,7 @@ LTBOOL CScreenFailure::Build()
 		g_fDelay = g_pLayoutMgr->GetScreenCustomFloat(SCREEN_ID_FAILURE,"Delay");
 	}
 
-	CLTGUITextCtrl *pString = AddTextItem(IDS_HELP_FAILURE,NULL,NULL,helpPos,LTTRUE);
+	CLTGUITextCtrl *pString = AddTextItem(IDS_HELP_FAILURE,0,0,helpPos,LTTRUE);
 	if (pString)
 	{
 		pString->SetFont(NULL,helpSize);
@@ -145,7 +145,7 @@ void CScreenFailure::Escape()
 
 LTBOOL CScreenFailure::HandleKeyDown(int key, int rep)
 {
-	if (key == VK_F9)
+	if (key == SDLK_F9)
 	{
 		g_pMissionMgr->StartGameFromQuickSave();
 		return LTTRUE;

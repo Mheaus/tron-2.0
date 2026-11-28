@@ -39,7 +39,7 @@ namespace
 	{
 		CScreenSave *pThisScreen = (CScreenSave *)g_pInterfaceMgr->GetScreenMgr()->GetScreenFromID(SCREEN_ID_SAVE);
 		if (bReturn && pThisScreen)
-			pThisScreen->SendCommand(CMD_EDIT_NAME,(uint32)pData,0);
+			pThisScreen->SendCommand(CMD_EDIT_NAME,(uintptr_t)pData,0);
 	};
 
 
@@ -97,7 +97,7 @@ void CScreenSave::OnFocus(LTBOOL bFocus)
 	CBaseScreen::OnFocus(bFocus);
 }
 
-uint32 CScreenSave::OnCommand(uint32 dwCommand, uint32 dwParam1, uint32 dwParam2)
+uint32 CScreenSave::OnCommand(uint32 dwCommand, uintptr_t dwParam1, uint32 dwParam2)
 {
 	if (dwCommand >= CMD_CUSTOM && dwCommand <= CMD_CUSTOM+kMaxSave)
 	{
@@ -287,7 +287,7 @@ LTBOOL CScreenSave::SaveGame(uint32 slot)
 LTBOOL CScreenSave::HandleKeyDown(int key, int rep)
 {
 
-	if (key == VK_F6)
+	if (key == SDLK_F6)
 	{
 		SendCommand(CMD_CUSTOM,0,0);
         return LTTRUE;

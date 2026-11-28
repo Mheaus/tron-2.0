@@ -18,6 +18,9 @@
 #include "BodyFX.h"
 #include "PickupItemFX.h"
 #include "PlayerMgr.h"
+#include "VarTrack.h"
+
+extern VarTrack g_vtActivationDistance;
 
 // ----------------------------------------------------------------------- //
 //
@@ -139,7 +142,7 @@ void CTronTargetMgr::Update()
 		LTFLOAT	fCamAngle = vDir.Dot( vCamR );
 
 		bool bCanSearch = !!(dwUserFlags & USRFLG_CAN_SEARCH);
-		bool bCanMove = (pBody->CanBeCarried() && g_pPlayerMgr->CanDropBody());
+		bool bCanMove = (pBody->CanBeCarried() && g_pPlayerMgr->CanDropCarriedObject());
 		bool bCanRevive = pBody->CanBeRevived();
 
 		if (bCanSearch && bCanMove)
@@ -147,7 +150,7 @@ void CTronTargetMgr::Update()
 			if (fCamAngle > 0)
 			{
 				// we can search this body
-				if (fDistAway <= kActivationDist)
+				if (fDistAway <= g_vtActivationDistance.GetFloat())
 				{
 					m_bSearchTarget = true;
 					m_ActivationData.m_nType = MID_ACTIVATE_SEARCH;
@@ -158,7 +161,7 @@ void CTronTargetMgr::Update()
 			else
 			{
 				// we can move this body
-				if (fDistAway <= kActivationDist)
+				if (fDistAway <= g_vtActivationDistance.GetFloat())
 				{
 					m_bMoveTarget = true;
 					m_ActivationData.m_nType = MID_ACTIVATE_MOVE;
@@ -167,7 +170,7 @@ void CTronTargetMgr::Update()
 				}
 			}
 		}
-		else if (bCanSearch && fDistAway <= kActivationDist)
+		else if (bCanSearch && fDistAway <= g_vtActivationDistance.GetFloat())
 		{
 			// we can search this body
 			m_bSearchTarget = true;
@@ -175,7 +178,7 @@ void CTronTargetMgr::Update()
 			SetTargetStringID(IDS_TARGET_SEARCH);
 			return;
 		}
-		else if (bCanMove && fDistAway <= kActivationDist)
+		else if (bCanMove && fDistAway <= g_vtActivationDistance.GetFloat())
 		{
 			// we can move this body
 			m_bMoveTarget = true;
@@ -183,7 +186,7 @@ void CTronTargetMgr::Update()
 			SetTargetStringID(IDS_TARGET_MOVE);
 			return;
 		}
-		else if( bCanRevive && fDistAway <= kActivationDist )
+		else if( bCanRevive && fDistAway <= g_vtActivationDistance.GetFloat() )
 		{
 			// we can revive this body
 			m_ActivationData.m_nType = MID_ACTIVATE_REVIVE;
@@ -192,14 +195,14 @@ void CTronTargetMgr::Update()
 		}
 		else
 		{
-			SetTargetStringID(NULL);
+			SetTargetStringID(0);
 			return;
 		}
 
 	}
 
 	// is this a gadget target
-	if (IsGadgetActivatable(m_hTarget) && (fDistAway <= kActivationDist))
+	if (IsGadgetActivatable(m_hTarget) && (fDistAway <= g_vtActivationDistance.GetFloat()))
 	{
 		// looks like we can use a gadget on it...
 		SetGadgetTarget(false);
@@ -218,7 +221,7 @@ void CTronTargetMgr::Update()
 		}
 		else
 		{
-			m_szDebugString[0] = NULL;
+			m_szDebugString[0] = '\0';
 		}
 
 		// is this a person we can talk to?
@@ -247,7 +250,7 @@ void CTronTargetMgr::Update()
 	}
 /*	Don't allow SEARCHING in Tron
 	//is this a searchable object?
-	if (dwUserFlags & USRFLG_CAN_SEARCH && (fDistAway <= kActivationDist))
+	if (dwUserFlags & USRFLG_CAN_SEARCH && (fDistAway <= g_vtActivationDistance.GetFloat()))
 	{
 		m_bSearchTarget = true;
 		m_ActivationData.m_nType = MID_ACTIVATE_SEARCH;
@@ -257,7 +260,7 @@ void CTronTargetMgr::Update()
 	}
 */
 	//can we pick up or activate it?
-	if (dwUserFlags & USRFLG_CAN_ACTIVATE && (fDistAway <= kActivationDist))
+	if (dwUserFlags & USRFLG_CAN_ACTIVATE && (fDistAway <= g_vtActivationDistance.GetFloat()))
 	{
 
 		CPickupItemFX* const pFX = (CPickupItemFX*)g_pGameClientShell->GetSFXMgr()->FindSpecialFX(SFX_PICKUPITEM_ID, m_hTarget);
@@ -287,7 +290,7 @@ void CTronTargetMgr::Update()
 
 
 	//we can't do anything with out target
-	SetTargetStringID(NULL);
+	SetTargetStringID(0);
 	return;
 
 }

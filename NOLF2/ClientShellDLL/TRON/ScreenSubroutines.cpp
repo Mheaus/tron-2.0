@@ -257,7 +257,7 @@ void CScreenSubroutines::BuildMenuPieces()
 //
 // ----------------------------------------------------------------------- //
 
-uint32 CScreenSubroutines::OnCommand(uint32 dwCommand, uint32 dwParam1, uint32 dwParam2)
+uint32 CScreenSubroutines::OnCommand(uint32 dwCommand, uintptr_t dwParam1, uint32 dwParam2)
 {
 	switch(dwCommand)
 	{
@@ -928,7 +928,7 @@ void CScreenSubroutines::OnSubroutineClick(int x, int y)
 	}
 
 	//  on the optimizer
-	//    ????????????????????/
+	//    ????????????????????
 	// PutSubroutineBack()?
 	//    Drop the subroutine back where it was, with the optimizer pointing to it...
 
@@ -1786,25 +1786,25 @@ void CScreenSubroutines::CreateMenuPiece(INT_MENUPIECE * pSubModel)
 			// Note the extra functionality of this piece, if any, and assign it to a library
 			if (pSubModel->szFunction[0])
 			{
-				if (!strcmpi(pSubModel->szFunction, "hub"))
+				if (!stricmp(pSubModel->szFunction, "hub"))
 				{
 					m_SystemMemoryCtrl.AssociateHObject(hObj, "skt_hub");
 					g_pInterfaceMgr->AddInterfaceSFX(pPiece, IFX_WORLD);
 					g_pLTClient->SetModelAnimation(hObj, g_pLTClient->GetAnimIndex(hObj, "intro"));
 				}
-				else if (!strcmpi(pSubModel->szFunction, "browser_top"))
+				else if (!stricmp(pSubModel->szFunction, "browser_top"))
 				{
 					m_CombatCtrl.AssociateHObject(hObj, LTNULL);
 				}
-				else if (!strcmpi(pSubModel->szFunction, "browser_left"))
+				else if (!stricmp(pSubModel->szFunction, "browser_left"))
 				{
 					m_DefenseCtrl.AssociateHObject(hObj, LTNULL);
 				}
-				else if (!strcmpi(pSubModel->szFunction, "browser_right"))
+				else if (!stricmp(pSubModel->szFunction, "browser_right"))
 				{
 					m_UtilityCtrl.AssociateHObject(hObj, LTNULL);
 				}
-				else if (!strcmpi(pSubModel->szFunction, "proc_dock"))
+				else if (!stricmp(pSubModel->szFunction, "proc_dock"))
 				{
 					for (int i = 0; i < 5; i++)
 					{
