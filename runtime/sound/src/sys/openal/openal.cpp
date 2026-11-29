@@ -353,6 +353,7 @@ public:
 	int32					m_nLastPlayPos;
 	bool					m_bLooping;
 	float					m_fVolume;
+	bool					m_bFilled;
 
 	static 	LTLink			m_lstSampleLoopHead;
 };
@@ -379,6 +380,7 @@ void CSample::Reset( )
 	m_dwPlayFlags = 0;
 	m_nLastPlayPos = 0;
 	m_bLooping = false;
+	m_bFilled = false;
 	source = 0;
 	buffer = 0;
 	error = 0;
@@ -410,8 +412,10 @@ void CSample::DisplayError()
 
 void CSample::Term( )
 {
-	alDeleteSources(1, &source);
-	alDeleteBuffers(1, &buffer);
+	if( source != 0 )
+		alDeleteSources(1, &source);
+	if( buffer != 0 )
+		alDeleteBuffers(1, &buffer);
 
 	if( m_bAllocatedSoundData && m_pSoundData != NULL )
 		delete[] m_pSoundData;
@@ -477,7 +481,8 @@ void CSample::SetLooping( COpenALSoundSys* pSoundSys, bool bLoop )
 	}
 
 	m_bLooping = bLoop;
-	alSourcei(source, AL_LOOPING, m_bLooping ? AL_TRUE : AL_FALSE);
+	if( source != 0 )
+		alSourcei(source, AL_LOOPING, m_bLooping ? AL_TRUE : AL_FALSE);
 }
 
 bool CSample::GetCurrentPosition( unsigned int* pdwPlayPos, unsigned int* pdwWritePos )
@@ -508,9 +513,14 @@ bool CSample::Play( )
 	if( buffer == 0 )
 		return false;
 
+	error = alGetError();
+	if (error != AL_NO_ERROR) {
+		std::cout << "CSample::Play: error left by an earlier OpenAL call: ";
+		DisplayError();
+	}
+
 	if (source == 0)
 	{
-		alGetError(); // clear errors, prior to create a new source
 		alGenSources(1, &source);
 		error = alGetError();
 		if (error != AL_NO_ERROR) {
@@ -520,7 +530,13 @@ bool CSample::Play( )
 		}
 	}
 
-	alSourcei(source, AL_BUFFER, buffer);
+	// OpenAL refuses a new buffer on a playing or paused source.
+	if (IsPlaying( ))
+		alSourceStop(source);
+	ALint attached = 0;
+	alGetSourcei(source, AL_BUFFER, &attached);
+	if ((ALuint)attached != buffer)
+		alSourcei(source, AL_BUFFER, buffer);
 	alSourcei(source, AL_BYTE_OFFSET, m_nLastPlayPos);
 	alSource3i(source, AL_POSITION, 0, 0, 0);
 	alSourcei(source, AL_LOOPING, m_bLooping ? AL_TRUE : AL_FALSE);
@@ -557,7 +573,8 @@ bool CSample::Stop( bool bReset )
 
 void CSample::Restore( )
 {
-	if( buffer == 0 )
+	// OpenAL buffers are never lost, unlike DirectSound buffers.
+	if( buffer == 0 || m_bFilled )
 		return;
 
 	Fill( );
@@ -610,7 +627,22 @@ bool CSample::Fill( )
 		return false;
 	}
 
+	// OpenAL refuses new data in a buffer that a source holds, even a stopped source.
+	if( source != 0 )
+	{
+		alSourceStop(source);
+		alSourcei(source, AL_BUFFER, 0);
+	}
+
+	alGetError();
 	alBufferData(buffer, fmt, m_pSoundData, m_uiSoundDataLen, m_waveFormat.nSamplesPerSec);
+	error = alGetError();
+	if (error != AL_NO_ERROR) {
+		std::cout << "CSample::Fill: ";
+		DisplayError();
+		return false;
+	}
+	m_bFilled = true;
 
 	return true;
 }
@@ -707,8 +739,12 @@ public:
 	float					m_outerRadius;
 	float					m_innerRadiusSquared;
 	float					m_DSMinDist;
+	float					m_fMaxDist;
 	U32						m_status;
 	CSample					m_sample;
+
+	void Play( );
+	void ApplySourceState( );
 };
 
 C3DSample::C3DSample( )
@@ -726,6 +762,26 @@ void C3DSample::Reset( )
 	I3DObject::Reset( );
 	m_sample.Reset( );
 	m_status = LS_DONE;
+	m_fMaxDist = 0.0f;
+}
+
+// CSample::Play makes a new source at the listener, so give it the 3D state again.
+void C3DSample::Play( )
+{
+	m_sample.Play( );
+	ApplySourceState( );
+}
+
+void C3DSample::ApplySourceState( )
+{
+	if( m_sample.source == 0 )
+		return;
+
+	alSource3f(m_sample.source, AL_POSITION, -m_position.x, m_position.y, m_position.z);
+	alSource3f(m_sample.source, AL_VELOCITY, m_velocity.x, m_velocity.y, m_velocity.z);
+	alSourcef(m_sample.source, AL_REFERENCE_DISTANCE, C3D_REFERENCE_DISTANCE);
+	if( m_fMaxDist > 0.0f )
+		alSourcef(m_sample.source, AL_MAX_DISTANCE, m_fMaxDist);
 }
 
 bool C3DSample::Init( int& hResult, void* pDS, uint32 uiNumSamples, WAVEFORMATEX* pWaveFormat, LTSOUNDFILTERDATA* pFilterData )
@@ -1633,8 +1689,8 @@ void COpenALSoundSys::Start3DSample( LH3DSAMPLE hS )
 		return;
 
 	C3DSample* p3DSample = ( C3DSample* )hS;
-	CSample* pSample = &p3DSample->m_sample;
-	ResumeSample(pSample);
+	p3DSample->m_sample.Restore( );
+	p3DSample->Play( );
 }
 
 void COpenALSoundSys::Resume3DSample( LH3DSAMPLE hS )
@@ -1645,7 +1701,7 @@ void COpenALSoundSys::Resume3DSample( LH3DSAMPLE hS )
 	C3DSample* p3DSample = ( C3DSample* )hS;
 	p3DSample->m_sample.Restore( );
 
-	p3DSample->m_sample.Play( );
+	p3DSample->Play( );
 	p3DSample->m_status = LS_PLAYING;
 	char* m_pcLastError = LastError( );
 }
@@ -1958,7 +2014,9 @@ void COpenALSoundSys::Set3DSampleDistances( LH3DSAMPLE hS, float fMax_dist, floa
 {
 	if ( !hS ) return;
 	C3DSample *sample = (C3DSample*)hS;
-	alSourcef(sample->m_sample.source, AL_MAX_DISTANCE, fMax_dist);
+	sample->m_fMaxDist = fMax_dist;
+	if( sample->m_sample.source != 0 )
+		alSourcef(sample->m_sample.source, AL_MAX_DISTANCE, fMax_dist);
 
 }
 
