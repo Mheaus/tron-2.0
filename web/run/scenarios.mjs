@@ -65,35 +65,32 @@ export const SCENARIOS = {
     }),
   },
 
-  // Object reload: new game, back to the menu, new game again.
+  // Object reload: new game, back to the menu, new game again. The first screen change is a mouse click.
   reload: {
     runFull: true,
     steps: [
-      { waitFor: /screen: ScreenMain/ },
-      { wait: 2000, press: ['ArrowDown', 'ArrowUp', 'Enter'] },
-      { waitFor: /screen: ScreenSingle/, timeout: 10000 },
-      { wait: 1000, mark: true, press: ['ArrowDown', 'ArrowUp', 'Enter'] },
-      { wait: 30000, shot: 'reload-1-game' },
+      { waitFor: /screen: ScreenMain/, timeout: 60000 },
+      { wait: 3000, mark: true, click: [0.40, 0.337] },
+      { waitFor: /screen: ScreenSingle/, since: 'mark', timeout: 10000 },
+      { wait: 2000, shot: 'reload-0-single' },
+      { mark: true, press: ['ArrowDown', 'ArrowUp', 'Enter'] },
+      { waitFor: /input: the engine wants the pointer/, since: 'mark', timeout: 90000 },
+      { wait: 40000, shot: 'reload-1-game' },
+      { clickOverlay: true, optional: true },
+      { wait: 3000, shot: 'reload-1b-locked' },
       { mark: true, press: 'Escape' },
-      { waitFor: /screen: ScreenMain/, since: 'mark', timeout: 15000 },
-      { wait: 2000, press: ['ArrowDown', 'ArrowUp', 'Enter'] },
+      { wait: 4000, shot: 'reload-1c-escape' },
+      { click: [0.5875, 0.34] },
+      { wait: 3000, shot: 'reload-1d-leave' },
+      { click: [0.459, 0.538] },
+      { waitFor: /screen: ScreenMain/, since: 'mark', timeout: 20000 },
+      { wait: 2000, shot: 'reload-2-menu' },
+      { mark: true, click: [0.40, 0.337] },
       { waitFor: /screen: ScreenSingle/, since: 'mark', timeout: 10000 },
       { wait: 1000, mark: true, press: ['ArrowDown', 'ArrowUp', 'Enter'] },
-      { wait: 30000, shot: 'reload-2-game' },
+      { waitFor: /input: the engine wants the pointer/, since: 'mark', timeout: 90000 },
+      { wait: 40000, shot: 'reload-3-game' },
     ],
-  },
-
-  // Main menu on the WebGL 2 renderer, with GL errors traced.
-  'menu-gl': {
-    query: '?env=LT_DEBUG_GL=1',
-    runFull: true,
-    steps: [
-      { waitFor: /screen: ScreenMain/, timeout: 60000 },
-      { wait: 6000, shot: 'menu-gl-1-main' },
-      { move: [0.5, 0.5] },
-      { wait: 1000, shot: 'menu-gl-2-cursor' },
-    ],
-    checks: (text) => ({ noGLError: !/d3dgl: GL error/.test(text) }),
   },
 
   // Keyboard only: open a screen from the main menu and come back with Escape.

@@ -62,6 +62,7 @@ for (const step of scenario.steps) {
     if (step.mark) mark = lines.length;
     if (step.waitFor) await waitFor(step.waitFor, step.timeout ?? 60000, step.since === 'mark' ? mark : 0);
     if (step.wait) await page.waitForTimeout(step.wait);
+    if (lines.includes('page crashed')) throw new Error('page crashed');
     if (step.press) for (const key of [].concat(step.press)) { await page.keyboard.press(key); await page.waitForTimeout(step.gap ?? 150); }
     if (step.type) await page.keyboard.type(step.type, { delay: 80 });
     if (step.down) await page.keyboard.down(step.down);
@@ -90,7 +91,7 @@ for (const step of scenario.steps) {
   }
 }
 const remaining = Number(seconds) * 1000 - (Date.now() - t0);
-if (remaining > 0 && scenario.runFull) await page.waitForTimeout(remaining);
+if (remaining > 0 && scenario.runFull) await page.waitForTimeout(remaining).catch((e) => record(`harness: ${e.message}`));
 
 fs.writeFileSync(logFile, `${lines.join('\n')}\n`);
 await context.close();

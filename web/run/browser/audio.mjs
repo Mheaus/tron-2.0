@@ -8,6 +8,8 @@ export const OP = {
 };
 const MAX_SOURCES = 1024;
 const CMD_SIZE = 8;
+// More commands than this in one frame means a loop in the engine; log where it comes from.
+const MAX_FRAME_CMDS = 100000;
 
 export function createAudioStateBuffer() {
   return new SharedArrayBuffer(MAX_SOURCES * 4);
@@ -19,8 +21,13 @@ export function makeAudioBridge(stateBuffer, post) {
   let cmds = [];
   let buffers = [];
   let transfer = [];
+  let dropped = 0;
   return {
     cmd(op, id, a, b, c, d, e, f) {
+      if (cmds.length >= MAX_FRAME_CMDS * CMD_SIZE) {
+        if (dropped++ === 0) post(`audio: more than ${MAX_FRAME_CMDS} commands in one frame (op ${op}), dropping the rest. Stack: ${new Error().stack}`);
+        return;
+      }
       cmds.push(op, id, a, b, c, d, e, f);
     },
     buffer(id, channels, rate) {
@@ -34,6 +41,8 @@ export function makeAudioBridge(stateBuffer, post) {
     flush() {
       if (!cmds.length && !buffers.length) return;
       post({ type: 'audio', t: performance.timeOrigin + performance.now(), cmds: new Float64Array(cmds), buffers }, transfer);
+      if (dropped) post(`audio: ${dropped} commands dropped in one frame`);
+      dropped = 0;
       cmds = [];
       buffers = [];
       transfer = [];

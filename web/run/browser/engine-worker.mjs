@@ -24,6 +24,8 @@ async function start({ files, paths, inputBuffer, audioState, args = [], env = {
     ? files.map((file, i) => ({ name: paths[i], file })).filter((e) => wanted(e.name))
     : null;
   const blobs = await prepareArchives(entries, post);
+  // The engine writes the wasm heap size every 10 s with its frame report; this also covers long frames.
+  setInterval(() => post(`worker: JS heap ${performance.memory ? (performance.memory.usedJSHeapSize / 1e6).toFixed(0) : '?'} MB`), 10000);
   post(`worker: ${blobs.length} retail files, side modules ${Object.values(modules).map((m) => m.length).join(' ')} bytes`);
   const cachedRead = makeCachedRead();
   await createLithtech({

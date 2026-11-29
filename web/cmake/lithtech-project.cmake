@@ -8,8 +8,8 @@ set(CMAKE_SHARED_LIBRARY_SUFFIX ".so")
 # Emscripten links side modules with --whole-archive. A static library that appears twice in a
 # link line (once directly, once as a dependency of another library) then defines its members
 # twice. The two copies are the same object file.
-set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -fwasm-exceptions -sSIDE_MODULE=1 -Wl,-Bsymbolic -Wl,--allow-multiple-definition --profiling-funcs")
-set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -fwasm-exceptions -sMAIN_MODULE=2 -sALLOW_MEMORY_GROWTH=1 -sMAXIMUM_MEMORY=4GB \
+set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -sSIDE_MODULE=1 -Wl,-Bsymbolic -Wl,--allow-multiple-definition --profiling-funcs")
+set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -sMAIN_MODULE=2 -sALLOW_MEMORY_GROWTH=1 -sMAXIMUM_MEMORY=4GB \
   -sSTACK_SIZE=8MB -sENVIRONMENT=web,worker,node -sFORCE_FILESYSTEM=1 -lnodefs.js -lworkerfs.js -lidbfs.js -lGL -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2 \
   -sASSERTIONS=2 -sSTACK_OVERFLOW_CHECK=2 --profiling-funcs \
   -sMODULARIZE=1 -sEXPORT_ES6=1 -sEXPORT_NAME=createLithtech -sEXPORTED_RUNTIME_METHODS=FS,NODEFS,WORKERFS,IDBFS,callMain,ENV,addRunDependency,removeRunDependency,specialHTMLTargets")
@@ -24,9 +24,15 @@ if(WEB_LINE_TABLES)
   set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -gline-tables-only")
   set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -gline-tables-only")
 endif()
+add_compile_options(-fPIC -sUSE_SDL=2)
 # Wasm exceptions in all modules: a throw must reach the catch sites in RegMgr (base64 of a
 # registry value) instead of aborting. All modules must use the same exception model.
-add_compile_options(-fPIC -sUSE_SDL=2 -fwasm-exceptions)
+option(WEB_WASM_EXCEPTIONS "Compile and link all modules with -fwasm-exceptions" ON)
+if(WEB_WASM_EXCEPTIONS)
+  add_compile_options(-fwasm-exceptions)
+  set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -fwasm-exceptions")
+  set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -fwasm-exceptions")
+endif()
 # The mpg123 build is outside the Emscripten sysroot.
 set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY BOTH)
 cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL include "${LITHTECH_WEB_DIR}/main-module.cmake")
