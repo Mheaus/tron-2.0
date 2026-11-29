@@ -15,7 +15,7 @@
 
 static const char* s_szVersion		= "TRON Build 20 (05/09/02) DO NOT DISTRIBUTE";
 static const char* s_szBuild		= "Build 20 (05/09/02)";
-static const uint32 s_nSaveVersion  = 5;
+static const uint32 s_nSaveVersion  = 6;
 static const char* s_szNetVersion	= "1.0.0.0";
 // The retail game uses this name for the GameSpy server list.
 static const char* s_szNetGameName	= "tron20";
@@ -41,6 +41,7 @@ const CVersionMgr::TSaveVersion CVersionMgr::kSaveVersion__1_2 = 2;
 const CVersionMgr::TSaveVersion CVersionMgr::kSaveVersion__1_3 = 3;
 const CVersionMgr::TSaveVersion CVersionMgr::kSaveVersion__TronTalkIcons = 4;
 const CVersionMgr::TSaveVersion CVersionMgr::kSaveVersion__TronAnimDirection = 5;
+const CVersionMgr::TSaveVersion CVersionMgr::kSaveVersion__TronPatchRoutine = 6;
 const CVersionMgr::TSaveVersion CVersionMgr::kSaveVersion__CurrentBuild = s_nSaveVersion;
 
 CVersionMgr* g_pVersionMgr = NULL;
