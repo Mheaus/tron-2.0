@@ -386,6 +386,10 @@ add_executable(${PROJECT_NAME} ${exec_src})
 set_target_properties(${PROJECT_NAME}
 	PROPERTIES OUTPUT_NAME Lithtech)
 target_link_libraries(${PROJECT_NAME} ${libs})
+if(APPLE)
+	# libEGL.dylib and libGLESv2.dylib (ANGLE) sit next to the executable.
+	set_target_properties(${PROJECT_NAME} PROPERTIES BUILD_RPATH "@executable_path")
+endif()
 
 if(LINUX)
     set_target_properties(${PROJECT_NAME} PROPERTIES COMPILE_FLAGS "-g -fpermissive")

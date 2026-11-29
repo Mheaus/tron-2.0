@@ -72,3 +72,22 @@ file(SHA256 "${ANGLE_DIR}/libGLESv2.dylib" _h)
 if(NOT _h STREQUAL "697218765397c364839e915666166c3945a2e00e6eb4e6b8295b4fd94531635f")
   message(FATAL_ERROR "Unexpected libGLESv2.dylib checksum ${_h}")
 endif()
+
+# The Electron dylibs have the install name ./libX.dylib, which dyld resolves from the current
+# folder. Copy them next to the executable with an @rpath install name, then sign them again:
+# arm64 macOS refuses a library whose signature does not match.
+set(_angle_out "${CMAKE_BINARY_DIR}/OUT")
+foreach(_f libEGL.dylib libGLESv2.dylib)
+  if(NOT EXISTS "${_angle_out}/${_f}" OR "${ANGLE_DIR}/${_f}" IS_NEWER_THAN "${_angle_out}/${_f}")
+    file(COPY "${ANGLE_DIR}/${_f}" DESTINATION "${_angle_out}")
+    execute_process(COMMAND install_name_tool -id "@rpath/${_f}" "${_angle_out}/${_f}" RESULT_VARIABLE _r ERROR_QUIET)
+    if(NOT _r EQUAL 0)
+      message(FATAL_ERROR "install_name_tool failed on ${_f}")
+    endif()
+    execute_process(COMMAND codesign --force --sign - "${_angle_out}/${_f}" RESULT_VARIABLE _r ERROR_QUIET)
+    if(NOT _r EQUAL 0)
+      message(FATAL_ERROR "codesign failed on ${_f}")
+    endif()
+  endif()
+endforeach()
+set(ANGLE_GLESV2_LIBRARY "${_angle_out}/libGLESv2.dylib")
