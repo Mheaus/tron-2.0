@@ -39,6 +39,20 @@ namespace
 
 	const float LIBRARY_INNER_RADIUS = 178;
 	const float LIBRARY_OUTER_RADIUS = 226;
+	const int	LIBRARY_SEGMENTS = 6;
+
+	// Angle of the rotation arrow zone at each end of a library arc.
+	const float LIBRARY_ARROW_DEGREES = 10.0f;
+
+	// nTempSlot of a library subroutine is LibraryBase() plus its place in the library.
+	int LibraryBase(SubFunction eLib)
+	{
+		return 100 * ((int)eLib + 1);
+	}
+
+	// Retail string ids of the library rotation tooltips.
+	const int IDS_LIBRARY_ROTATE_CCW = 2555;
+	const int IDS_LIBRARY_ROTATE_CW = 2556;
 
     LTVector g_vPos, g_vU, g_vR, g_vF;
 
@@ -104,6 +118,8 @@ CScreenSubroutines::CScreenSubroutines()
 	m_nSavedScreenGlow = 0;
 	m_bCloseKeyDown = false;
 	m_bOpenKeyHeld = false;
+	m_eHotArrow = ARC_END_NONE;
+	m_eHotArrowLib = FUNCTION_COMBAT;
 }
 
 CScreenSubroutines::~CScreenSubroutines()
@@ -190,6 +206,8 @@ void CScreenSubroutines::OnFocus(LTBOOL bFocus)
 		m_pHotStr	= LTNULL;
 		m_pHotArc	= LTNULL;
 		m_pCursorSub = LTNULL;
+		m_eHotArrow = ARC_END_NONE;
+		m_eHotArrowLib = FUNCTION_COMBAT;
 		BuildMenuPieces();
 
 		m_nSavedScreenGlow = GetConsoleInt("ScreenGlowEnable", 0);
@@ -573,6 +591,32 @@ LTBOOL CScreenSubroutines::OnMouseMove(int x, int y)
 		m_pHotSub = m_pHotArc->GetHotSub();
 	}
 
+	// The rotation arrows sit at the ends of an open library. The library stays open
+	// while the mouse is on one of its arrows.
+	ArcEnd eOldArrow = m_eHotArrow;
+	SubFunction eOldArrowLib = m_eHotArrowLib;
+	m_eHotArrow = ARC_END_NONE;
+	if (!m_pHotArc)
+	{
+		for (int iLib = FUNCTION_COMBAT; iLib <= FUNCTION_UTILITY; iLib++)
+		{
+			CArcCtrl * pLib = GetLibraryCtrl((SubFunction)iLib);
+			if (pLib->GetLibraryState() != LIB_STATE_OPEN)
+				continue;
+
+			ArcEnd eEnd = pLib->HitArcEnd(x, y, LIBRARY_ARROW_DEGREES);
+			if (eEnd != ARC_END_NONE)
+			{
+				m_eHotArrow = eEnd;
+				m_eHotArrowLib = (SubFunction)iLib;
+				m_pHotArc = pLib;
+				break;
+			}
+		}
+	}
+	bool bArrowChanged = (m_eHotArrow != eOldArrow) ||
+		(m_eHotArrow != ARC_END_NONE && m_eHotArrowLib != eOldArrowLib);
+
 	// 3. Update the browser libraries.  If one was open and needs to be closed
 	//    then close it.  If a new one needs to be opened, then open it.
 
@@ -600,12 +644,16 @@ LTBOOL CScreenSubroutines::OnMouseMove(int x, int y)
 		}
 	}
 
-	if (m_pHotSub != pOldSub || m_pHotProc != pOldProc)
+	if (m_pHotSub != pOldSub || m_pHotProc != pOldProc || bArrowChanged)
 	{
 		KillHotInfo();
 
 		// The heat has changed.
-		if (m_pHotSub && !m_pCursorSub)
+		if (m_eHotArrow != ARC_END_NONE)
+		{
+			BuildHotArrowInfo();
+		}
+		else if (m_pHotSub && !m_pCursorSub)
 		{
 			// rebuild the "hot" window
 			BuildHotSubInfo();
@@ -851,20 +899,9 @@ void CScreenSubroutines::PickupSubroutine(PlayerSubroutine * pSub)
 	}
 
 	// Pickup was from a library.  No change to open/close states
-	// Pickup from combatlib?
-	else if (pSub->nTempSlot >= 100 && pSub->nTempSlot < 200)
+	else if (pSub->nTempSlot >= 100 && pSub->nTempSlot < 400)
 	{
-		m_CombatCtrl.ClearSegment(pSub->nTempSlot - 100);
-	}
-	// Pickup from defenselib?
-	else if (pSub->nTempSlot >= 200 && pSub->nTempSlot < 300)
-	{
-		m_DefenseCtrl.ClearSegment(pSub->nTempSlot - 200);
-	}
-	// Pickup from utilitylib?
-	else if (pSub->nTempSlot >= 300 && pSub->nTempSlot < 400)
-	{
-		m_UtilityCtrl.ClearSegment(pSub->nTempSlot - 300);
+		RefreshLibrary(pSub->pTronSubroutine->eFunction, LTNULL, pSub);
 	}
 
 	// Set the drop cursor size, and change state
@@ -1061,7 +1098,7 @@ void CScreenSubroutines::OnSubroutineClick(int x, int y)
 			m_CombatCtrl.ClearSegment(iSlot);
 		}
 		// drop the subroutine in this slot
-		m_pCursorSub->nTempSlot = 100 + iSlot;
+		m_pCursorSub->nTempSlot = 100 + m_nCombatLibIndex + iSlot;
 
 		m_CombatCtrl.OccupySegment(iSlot, m_pCursorSub);
 		SetCursorMode(CursorPickup);
@@ -1086,7 +1123,7 @@ void CScreenSubroutines::OnSubroutineClick(int x, int y)
 			m_DefenseCtrl.ClearSegment(iSlot);
 		}
 		// drop the subroutine in this slot
-		m_pCursorSub->nTempSlot = 200 + iSlot;
+		m_pCursorSub->nTempSlot = 200 + m_nDefenseLibIndex + iSlot;
 
 		m_DefenseCtrl.OccupySegment(iSlot, m_pCursorSub);
 		SetCursorMode(CursorPickup);
@@ -1111,7 +1148,7 @@ void CScreenSubroutines::OnSubroutineClick(int x, int y)
 			m_UtilityCtrl.ClearSegment(iSlot);
 		}
 		// drop the subroutine in this slot
-		m_pCursorSub->nTempSlot = 300 + iSlot;
+		m_pCursorSub->nTempSlot = 300 + m_nUtilityLibIndex + iSlot;
 
 		m_UtilityCtrl.OccupySegment(iSlot, m_pCursorSub);
 		SetCursorMode(CursorPickup);
@@ -1218,14 +1255,8 @@ bool CScreenSubroutines::InstallInFreeMemory(PlayerSubroutine * pSub)
 		if (!bFree)
 			continue;
 
-		if (pSub->nTempSlot >= 100 && pSub->nTempSlot < 200)
-			m_CombatCtrl.ClearSegment(pSub->nTempSlot - 100);
-		else if (pSub->nTempSlot >= 200 && pSub->nTempSlot < 300)
-			m_DefenseCtrl.ClearSegment(pSub->nTempSlot - 200);
-		else if (pSub->nTempSlot >= 300 && pSub->nTempSlot < 400)
-			m_UtilityCtrl.ClearSegment(pSub->nTempSlot - 300);
-
 		pSub->nTempSlot = nStart;
+		RefreshLibrary(pSub->pTronSubroutine->eFunction);
 		m_SystemMemoryCtrl.SetNumHighlightSegments(nSize);
 		m_SystemMemoryCtrl.OccupySegment(nStart, pSub);
 		m_SystemMemoryCtrl.SetNumHighlightSegments(-1);
@@ -1282,6 +1313,12 @@ void CScreenSubroutines::OnSubroutineRClick(int x, int y)
 LTBOOL CScreenSubroutines::OnLButtonDown(int x, int y)
 {
 	// Precedence goes to the library rotation buttons
+	if (m_eHotArrow != ARC_END_NONE)
+	{
+		RotateLibrary(m_eHotArrowLib, m_eHotArrow == ARC_END_START);
+		return LTTRUE;
+	}
+
 	switch (m_eCursorMode)
 	{
 	case CursorPickup:
@@ -1421,46 +1458,9 @@ void CScreenSubroutines::PutSubroutineBack(bool bKeepIcon)
 		if (!bFilled[i])
 		{
 			m_pCursorSub->nTempSlot = i+iOffset;
-			// We found a spot.  Add the subroutine to the correct library
-			switch(m_pCursorSub->pTronSubroutine->eFunction)
-			{
-			case FUNCTION_COMBAT:
-				{
-					m_CombatCtrl.OccupySegment(i, m_pCursorSub);
-					if (bKeepIcon == false)
-					{
-						m_CombatCtrl.ShowIcon(i, false);
-					}
-				}
-				break;
-
-			case FUNCTION_DEFENSE:
-				{
-					m_DefenseCtrl.OccupySegment(i, m_pCursorSub);
-					if (bKeepIcon == false)
-					{
-						m_DefenseCtrl.ShowIcon(i, false);
-					}
-				}
-				break;
-
-			case FUNCTION_UTILITY:
-				{
-					m_UtilityCtrl.OccupySegment(i, m_pCursorSub);
-					if (bKeepIcon == false)
-					{
-						m_UtilityCtrl.ShowIcon(i, false);
-					}
-				}
-				break;
-
-			default:
-				{
-					// Impossible case.
-					ASSERT(0);
-				}
-				break;
-			}
+			SubFunction eLib = m_pCursorSub->pTronSubroutine->eFunction;
+			ScrollLibraryTo(eLib, i);
+			RefreshLibrary(eLib, bKeepIcon ? LTNULL : m_pCursorSub);
 			return;
 		}
 		i++;
@@ -1577,21 +1577,110 @@ void CScreenSubroutines::SetCursorMode(SubCursorMode mode)
 
 void CScreenSubroutines::RotateLibrary(SubFunction lib, bool bClockwise)
 {
-	CArcCtrl * pCtrl;
-
-	// Which library?
-	if (lib == FUNCTION_COMBAT)
-		pCtrl = &m_CombatCtrl;
-	else if (lib == FUNCTION_DEFENSE)
-		pCtrl = &m_DefenseCtrl;
-	else if (lib == FUNCTION_UTILITY)
-		pCtrl = &m_UtilityCtrl;
-	else
+	int * pOffset = GetLibraryOffset(lib);
+	if (!pOffset)
 	{
-		ASSERT(0); // impossible situation
+		g_pLTClient->CPrint("ScreenSubroutines: no library for function %d.", (int)lib);
 		return;
 	}
-	// TODO code the animation or non-animation of rotating the appropriate library
+
+	// The first library slot is at the clockwise end of the arc.
+	int nMaxOffset = LTMAX(0, GetLibrarySize(lib) - LIBRARY_SEGMENTS);
+	int nOffset = *pOffset + (bClockwise ? 1 : -1);
+	nOffset = LTCLAMP(nOffset, 0, nMaxOffset);
+	if (nOffset == *pOffset)
+		return;
+
+	*pOffset = nOffset;
+	RefreshLibrary(lib, LTNULL, (m_eCursorMode == CursorSubroutineDrop) ? m_pCursorSub : LTNULL);
+}
+
+CArcCtrl * CScreenSubroutines::GetLibraryCtrl(SubFunction eLib)
+{
+	switch (eLib)
+	{
+	case FUNCTION_COMBAT:	return &m_CombatCtrl;
+	case FUNCTION_DEFENSE:	return &m_DefenseCtrl;
+	case FUNCTION_UTILITY:	return &m_UtilityCtrl;
+	default:				return LTNULL;
+	}
+}
+
+int * CScreenSubroutines::GetLibraryOffset(SubFunction eLib)
+{
+	switch (eLib)
+	{
+	case FUNCTION_COMBAT:	return &m_nCombatLibIndex;
+	case FUNCTION_DEFENSE:	return &m_nDefenseLibIndex;
+	case FUNCTION_UTILITY:	return &m_nUtilityLibIndex;
+	default:				return LTNULL;
+	}
+}
+
+// The number of library slots: one for each subroutine of the function,
+// also the installed ones, which keep an empty slot.
+int CScreenSubroutines::GetLibrarySize(SubFunction eLib)
+{
+	int nBase = LibraryBase(eLib);
+	int nSize = 0;
+	PlayerSubroutineArray::iterator iter = m_SubArray.begin();
+	for (; iter != m_SubArray.end(); ++iter)
+	{
+		PlayerSubroutine * pSub = *iter;
+		if (pSub->pTronSubroutine->eFunction != eLib || pSub->nTempSlot == 400)
+			continue;
+		nSize++;
+		if (pSub->nTempSlot >= nBase && pSub->nTempSlot < nBase + 100)
+			nSize = LTMAX(nSize, pSub->nTempSlot - nBase + 1);
+	}
+	return nSize;
+}
+
+// Show the library subroutines that are in the visible part of the library.
+// pHiddenIcon shows without its icon. pSkip does not show.
+void CScreenSubroutines::RefreshLibrary(SubFunction eLib, PlayerSubroutine * pHiddenIcon,
+										PlayerSubroutine * pSkip)
+{
+	CArcCtrl * pCtrl = GetLibraryCtrl(eLib);
+	int * pOffset = GetLibraryOffset(eLib);
+	if (!pCtrl || !pOffset)
+		return;
+
+	for (int i = 0; i < LIBRARY_SEGMENTS; i++)
+		pCtrl->ClearSegment(i);
+
+	int nBase = LibraryBase(eLib);
+	PlayerSubroutineArray::iterator iter = m_SubArray.begin();
+	for (; iter != m_SubArray.end(); ++iter)
+	{
+		PlayerSubroutine * pSub = *iter;
+		if (pSub->pTronSubroutine->eFunction != eLib)
+			continue;
+		if (pSub->nTempSlot < nBase || pSub->nTempSlot >= nBase + 100)
+			continue;
+		if (pSub == pSkip)
+			continue;
+
+		int nSegment = pSub->nTempSlot - nBase - *pOffset;
+		if (nSegment < 0 || nSegment >= LIBRARY_SEGMENTS)
+			continue;
+
+		pCtrl->OccupySegment(nSegment, pSub);
+		if (pSub == pHiddenIcon)
+			pCtrl->ShowIcon(nSegment, false);
+	}
+}
+
+void CScreenSubroutines::ScrollLibraryTo(SubFunction eLib, int nLibrarySlot)
+{
+	int * pOffset = GetLibraryOffset(eLib);
+	if (!pOffset)
+		return;
+
+	if (nLibrarySlot < *pOffset)
+		*pOffset = nLibrarySlot;
+	else if (nLibrarySlot >= *pOffset + LIBRARY_SEGMENTS)
+		*pOffset = nLibrarySlot - LIBRARY_SEGMENTS + 1;
 }
 
 void CScreenSubroutines::UpdateLibraries()
@@ -1733,6 +1822,24 @@ void CScreenSubroutines::BuildHotSubInfo()
 
 	y-= (fHeight * 0.5f);
 
+	m_pHotStr->SetPosition(x, y);
+}
+
+void CScreenSubroutines::BuildHotArrowInfo()
+{
+	char szText[256];
+	LoadSubroutineString(m_eHotArrow == ARC_END_START ? IDS_LIBRARY_ROTATE_CW : IDS_LIBRARY_ROTATE_CCW,
+		szText, sizeof(szText));
+
+	m_pHotStr = g_pLTClient->GetFontManager()->CreateFormattedPolyString(g_pInterfaceResMgr->GetFont(1), szText);
+	m_pHotStr->SetColor(0xFFFFFFFF);
+	m_pHotStr->SetAlignmentH(CUI_HALIGN_CENTER);
+	m_pHotStr->SetWrapWidth(250);
+
+	float fWidth, fHeight;
+	m_pHotStr->GetDims(&fWidth, &fHeight);
+	float x = (float)g_pInterfaceResMgr->GetScreenWidth() * 0.5f;
+	float y = (float)g_pInterfaceResMgr->GetScreenHeight() * 0.5f - fHeight * 0.5f;
 	m_pHotStr->SetPosition(x, y);
 }
 

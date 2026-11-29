@@ -93,6 +93,17 @@ protected:
 	void		CloseLibrary(CArcCtrl * pCtrl);
 
 	void		RotateLibrary(SubFunction lib, bool bClockwise);
+	CArcCtrl *	GetLibraryCtrl(SubFunction eLib);
+	int *		GetLibraryOffset(SubFunction eLib);
+	int			GetLibrarySize(SubFunction eLib);
+	void		RefreshLibrary(SubFunction eLib, PlayerSubroutine * pHiddenIcon = LTNULL,
+								PlayerSubroutine * pSkip = LTNULL);
+	void		ScrollLibraryTo(SubFunction eLib, int nLibrarySlot);
+	void		BuildHotArrowInfo();
+
+	// The library rotation arrow under the mouse.
+	SubFunction	m_eHotArrowLib;
+	ArcEnd		m_eHotArrow;
 
 	void		BuildHotSubInfo();
 	void		BuildHotProcInfo();
