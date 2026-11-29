@@ -12,6 +12,7 @@ define_holder(IClientShell, i_client_shell);
 #include "d3d_renderstatemgr.h"
 #include "iltdrawprim.h"
 #include "d3d_texture.h"
+#include "renderstruct.h"
 #include "rendermodelpiecelist.h"
 #include "devicelightlist.h"
 #include "renderstylemap.h"
@@ -352,6 +353,17 @@ void CRenderModelPieceList::QueuePiece(ModelInstance* pInstance, ModelPiece* pPi
 			else 
 			{ 
 				Info.m_TextureList[nCurrTexture] = NULL; 
+				static const bool s_bDebugSkins = getenv("LT_DEBUG_SKINS") != nullptr;
+				static uint32 s_nLogged = 0;
+				if (s_bDebugSkins && s_nLogged < 200)
+				{
+					++s_nLogged;
+					SharedTexture* pSkin = pInstance->m_pSkins[pPiece->m_iTextures[nCurrTexture]];
+					dsi_ConsolePrint("LTSKIN no texture: model %s piece %s skin %d %s %s",
+						pInstance->GetModelDB() ? pInstance->GetModelDB()->GetFilename() : "?",
+						pPiece->GetName(), (int)pPiece->m_iTextures[nCurrTexture],
+						pSkin ? g_pStruct->GetTextureName(pSkin) : "-", pSkin ? "no render data" : "no skin");
+				}
 			}
 		}
 	}

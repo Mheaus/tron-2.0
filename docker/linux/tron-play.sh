@@ -3,6 +3,7 @@
 #   tron-play.sh start   start the game and open http://localhost:6080/vnc.html
 #   tron-play.sh stop    stop the game
 # The ports listen on 127.0.0.1 only. Sound streams as MP3 on a second port, about 1-2 s behind the picture.
+# Mouse look stops when the browser pointer reaches the edge of the page; move it back to keep turning.
 set -euo pipefail
 
 name=${TRON_PLAY_NAME:-tron-play}
@@ -37,7 +38,8 @@ case "${1:-}" in
 <script>const a=document.getElementById("a");a.src="http://"+location.hostname+":'"$audio_port"'/sound.mp3";a.onerror=()=>setTimeout(()=>{a.src=a.src.split("?")[0]+"?"+Date.now();a.play()},1500);</script>
 </body>
 EOF'
-    run 'export VK_ICD_FILENAMES=$(ls /usr/share/vulkan/icd.d/lvp_icd*.json | head -1) SDL_AUDIODRIVER=pulseaudio ALSOFT_DRIVERS=pulse;
+    # VNC sends absolute pointer positions: see LT_MOUSE_ABSOLUTE in runtime/kernel/src/sys/linux/client.cpp.
+    run 'export VK_ICD_FILENAMES=$(ls /usr/share/vulkan/icd.d/lvp_icd*.json | head -1) SDL_AUDIODRIVER=pulseaudio ALSOFT_DRIVERS=pulse LT_MOUSE_ABSOLUTE=1;
          nohup ./Lithtech -rez GameDLL.rez -rez Gamep3.rez -rez Gamep4.rez -rez gamep5.rez -rez gamep6.rez +ScreenGlowEnable 1 > lithtech.log 2>&1 &'
     url="http://localhost:$port/vnc.html?autoconnect=1&resize=scale"
     sound="http://localhost:$port/sound.html"
