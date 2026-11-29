@@ -1,6 +1,6 @@
 # Runs at the end of the top-level CMakeLists.txt, when all targets exist.
 # The engine is a MAIN_MODULE=2: it exports only the symbols that the side modules import.
-set(WEB_SIDE_MODULES TRON_ClientShellDLL TRON_ObjectDLL NOLF2_ClientFXDLL TRON_ClientRes)
+set(WEB_SIDE_MODULES TRON_ClientShellDLL TRON_ObjectDLL NOLF2_ClientFXDLL)
 set(WEB_MAIN_EXPORTS "${CMAKE_BINARY_DIR}/web/main-exports.json")
 set(_side_files)
 foreach(_t IN LISTS WEB_SIDE_MODULES)
@@ -16,3 +16,7 @@ set_property(TARGET EXE_Lithtech APPEND PROPERTY LINK_DEPENDS "${WEB_MAIN_EXPORT
 target_link_options(EXE_Lithtech PRIVATE "SHELL:-sEXPORTED_FUNCTIONS=@${WEB_MAIN_EXPORTS}")
 # An ES module, so that Node and a module Worker can import it.
 set_target_properties(EXE_Lithtech PROPERTIES SUFFIX ".mjs")
+
+# CRes is compiled into the engine. Its static constructor fills the string table, so link the whole
+# archive. CShell gets the strings with dlsym(<engine handle>, "LoadString").
+target_link_libraries(EXE_Lithtech "$<LINK_LIBRARY:WHOLE_ARCHIVE,TRON_ClientRes>")

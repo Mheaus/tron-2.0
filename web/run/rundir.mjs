@@ -19,7 +19,6 @@ const REZ_LINKS = {
 // Run dir path -> key of the modules object.
 const MODULE_FILES = {
   'libCShell.so': 'cshell',
-  'libCRes.so': 'cres',
   'Game/libObject.lto': 'object',
   'Game/libClientFx.fxd': 'clientfx',
   'libObject.lto': 'object',
@@ -38,7 +37,7 @@ function copyTree(FS, from, to) {
 }
 
 // FS: the Emscripten FS object. dataDir: where the retail files are mounted.
-// modules: { cshell, cres, object, clientfx } as Uint8Array.
+// modules: { cshell, object, clientfx } as Uint8Array.
 export function makeRunDir(FS, dataDir, modules, log) {
   FS.mkdir('/run');
   FS.mkdir('/run/Game');

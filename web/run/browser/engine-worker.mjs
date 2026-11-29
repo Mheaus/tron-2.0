@@ -4,7 +4,6 @@ import { makeRunDir, REZ_ARGS } from '/run/rundir.mjs';
 
 const MODULES = {
   cshell: '/build/NOLF2/ClientShellDLL/TRON/libCShell.so',
-  cres: '/build/NOLF2/ClientRes/TRON/libCRes.so',
   object: '/build/NOLF2/ObjectDLL/TRON/libObject.lto',
   clientfx: '/build/NOLF2/ClientFxDLL/libClientFx.fxd',
 };

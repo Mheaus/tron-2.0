@@ -3,6 +3,7 @@
 
 #include <cstdarg>
 #ifdef __EMSCRIPTEN__
+#include <dlfcn.h>
 #include <emscripten.h>
 #else
 #include <execinfo.h>
@@ -385,6 +386,15 @@ LTRESULT dsi_InitClientShellDE()
         g_pClientMgr->SetupError(LT_INVALIDSHELLDLL, clientlib);
         RETURN_ERROR_PARAM(1, InitClientShellDE, LT_INVALIDSHELLDLL, clientlib);
 	}
+
+#ifdef __EMSCRIPTEN__
+    // The browser build links CRes into the engine. dlsym on the engine handle finds LoadString.
+    g_pClientMgr->m_hClientResourceModule = bm_CreateHandleBinding("", dlopen(nullptr, RTLD_NOW));
+    if (instance_handle_client != nullptr) {
+        instance_handle_client->SetInstanceHandle(g_pClientMgr->m_hShellModule);
+    }
+    return LT_OK;
+#endif
 
     copied = false;
     memset(filename, 0, MAX_PATH);
