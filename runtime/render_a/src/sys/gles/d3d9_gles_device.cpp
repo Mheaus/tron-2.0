@@ -478,11 +478,42 @@ static void DumpBackBuffer(uint64_t frame, GLint w, GLint h)
     rename(tmp.c_str(), s_pPath);
 }
 
+// SDL reports an EGL window in points. On a Retina display, ANGLE makes
+// the surface in pixels, so the EGL surface gives the real size.
+static void GetDrawableSize(SDL_Window *pWindow, int *pW, int *pH)
+{
+    SDL_GL_GetDrawableSize(pWindow, pW, pH);
+#ifdef __APPLE__
+    typedef void *(*GetCurrentDisplayFn)();
+    typedef void *(*GetCurrentSurfaceFn)(int32_t);
+    typedef unsigned (*QuerySurfaceFn)(void *, void *, int32_t, int32_t *);
+    static auto pGetDisplay = (GetCurrentDisplayFn)SDL_GL_GetProcAddress("eglGetCurrentDisplay");
+    static auto pGetSurface = (GetCurrentSurfaceFn)SDL_GL_GetProcAddress("eglGetCurrentSurface");
+    static auto pQuery = (QuerySurfaceFn)SDL_GL_GetProcAddress("eglQuerySurface");
+    if (!pGetDisplay || !pGetSurface || !pQuery)
+    {
+        LogOnce("eglsize", "EGL surface query not found: the shim uses the SDL drawable size");
+        return;
+    }
+    const int32_t kEglHeight = 0x3056, kEglWidth = 0x3057, kEglDraw = 0x3059;
+    void *pDisplay = pGetDisplay();
+    void *pSurface = pGetSurface(kEglDraw);
+    int32_t w = 0, h = 0;
+    if (pDisplay && pSurface && pQuery(pDisplay, pSurface, kEglWidth, &w) && pQuery(pDisplay, pSurface, kEglHeight, &h) && w > 0 && h > 0)
+    {
+        if (w != *pW || h != *pH)
+            LogOnce("eglscale", "EGL surface is larger than the SDL drawable (Retina): the shim presents to the full surface");
+        *pW = w;
+        *pH = h;
+    }
+#endif
+}
+
 HRESULT STDMETHODCALLTYPE Device::Present(const RECT *, const RECT *, HWND, const RGNDATA *)
 {
     MakeCurrent();
     int dw = 0, dh = 0;
-    SDL_GL_GetDrawableSize(m_pWindow, &dw, &dh);
+    GetDrawableSize(m_pWindow, &dw, &dh);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, FramebufferFor(m_pBackBuffer, nullptr));
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
     glDisable(GL_SCISSOR_TEST);
