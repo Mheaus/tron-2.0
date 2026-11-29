@@ -2393,11 +2393,14 @@ void KeyFramer::Load(ILTMessage_Read *pMsg, uint32 dwLoadFlags)
 
 	// Build the m_pKeys data member...
 
-	uint8* blindData;
-	uint32 blindDataSize;
+	uint8* blindData = LTNULL;
+	uint32 blindDataSize = 0;
 	if( g_pLTServer->GetBlindObjectData( m_nKeyDataIndex, KEYFRAMER_BLINDOBJECTID, blindData, blindDataSize ) != LT_OK )
 	{
 		ASSERT(0);			// for some reason the blind data isn't there
+		g_pLTServer->CPrint( "KeyFramer %s: no key data %u after the load, the object list does not move",
+			GetObjectName( m_hObject ), m_nKeyDataIndex );
+		blindData = LTNULL;
 		m_nNumKeys = 0;
 	}
 
