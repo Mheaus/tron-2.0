@@ -2531,7 +2531,7 @@ uint32 CLayoutMgr::GetMenuSelectedColor(eMenuID menuId)
 		vColor = m_buteMgr.GetVector(pTag, LO_SELECTED_COLOR);
 	}
 	else
-		vColor = m_buteMgr.GetVector(LO_DEFAULT_MENU_TAG, LO_SELECTED_COLOR);
+		vColor = GetMenuDefaultColor(LO_SELECTED_COLOR);
 
 	uint8 nA = 255;
 	uint8 nR = (uint8)vColor.x;
@@ -2551,7 +2551,7 @@ uint32 CLayoutMgr::GetMenuNonSelectedColor(eMenuID menuId)
 		vColor = m_buteMgr.GetVector(pTag, LO_NONSELECTED_COLOR);
 	}
 	else
-		vColor = m_buteMgr.GetVector(LO_DEFAULT_MENU_TAG, LO_NONSELECTED_COLOR);
+		vColor = GetMenuDefaultColor(LO_NONSELECTED_COLOR);
 
 	uint8 nA = 255;
 	uint8 nR = (uint8)vColor.x;
@@ -2571,7 +2571,7 @@ uint32 CLayoutMgr::GetMenuDisabledColor(eMenuID menuId)
 		vColor = m_buteMgr.GetVector(pTag, LO_DISABLED_COLOR);
 	}
 	else
-		vColor = m_buteMgr.GetVector(LO_DEFAULT_MENU_TAG, LO_DISABLED_COLOR);
+		vColor = GetMenuDefaultColor(LO_DISABLED_COLOR);
 
 	uint8 nA = 255;
 	uint8 nR = (uint8)vColor.x;
@@ -2580,6 +2580,25 @@ uint32 CLayoutMgr::GetMenuDisabledColor(eMenuID menuId)
 
 	return SET_ARGB(nA,nR,nG,nB);
 
+}
+
+// Retail Tron [GenericMenu] asks for black items on the blue menu frame, which
+// is hard to read. Tron uses the colours of the retail [Menu] section instead.
+LTVector CLayoutMgr::GetMenuDefaultColor(const char *pAttribute)
+{
+#ifdef _TRONBUILD
+	if (m_buteMgr.Exist(LO_MENU_TAG, pAttribute))
+	{
+		static bool s_bLogged = false;
+		if (!s_bLogged)
+		{
+			g_pLTClient->CPrint("CLayoutMgr: menu items use the [%s] colours, not the [%s] colours", LO_MENU_TAG, LO_DEFAULT_MENU_TAG);
+			s_bLogged = true;
+		}
+		return m_buteMgr.GetVector(LO_MENU_TAG, pAttribute);
+	}
+#endif
+	return m_buteMgr.GetVector(LO_DEFAULT_MENU_TAG, pAttribute);
 }
 
 // Custom Menu values
