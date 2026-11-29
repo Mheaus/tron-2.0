@@ -3045,3 +3045,14 @@ LTRESULT CSoundMgr::EnableSoundFilter(bool bEnable)
 }
    
 #endif
+
+// The OpenAL error log uses this function to name the sound of a sample.
+const char* SoundSampleFileName( const uintptr_t* pUserData )
+{
+	const CSoundBuffer* pBuffer = ( const CSoundBuffer* )pUserData[ SAMPLE_BUFFER ];
+	if( !pBuffer && pUserData[ SAMPLE_INSTANCE ] )
+		pBuffer = (( const CSoundInstance* )pUserData[ SAMPLE_INSTANCE ] )->GetSoundBuffer( );
+	if( !pBuffer || !pBuffer->GetFileIdent( ))
+		return "(unknown)";
+	return pBuffer->GetFileIdent( )->m_Filename;
+}
