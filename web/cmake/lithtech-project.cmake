@@ -10,9 +10,9 @@ set(CMAKE_SHARED_LIBRARY_SUFFIX ".so")
 # twice. The two copies are the same object file.
 set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -fwasm-exceptions -sSIDE_MODULE=1 -Wl,-Bsymbolic -Wl,--allow-multiple-definition --profiling-funcs")
 set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -fwasm-exceptions -sMAIN_MODULE=2 -sALLOW_MEMORY_GROWTH=1 -sMAXIMUM_MEMORY=4GB \
-  -sSTACK_SIZE=8MB -sENVIRONMENT=web,worker,node -sFORCE_FILESYSTEM=1 -lnodefs.js -lworkerfs.js -lidbfs.js \
+  -sSTACK_SIZE=8MB -sENVIRONMENT=web,worker,node -sFORCE_FILESYSTEM=1 -lnodefs.js -lworkerfs.js -lidbfs.js -lGL -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2 \
   -sASSERTIONS=2 -sSTACK_OVERFLOW_CHECK=2 --profiling-funcs \
-  -sMODULARIZE=1 -sEXPORT_ES6=1 -sEXPORT_NAME=createLithtech -sEXPORTED_RUNTIME_METHODS=FS,NODEFS,WORKERFS,IDBFS,callMain,ENV,addRunDependency,removeRunDependency")
+  -sMODULARIZE=1 -sEXPORT_ES6=1 -sEXPORT_NAME=createLithtech -sEXPORTED_RUNTIME_METHODS=FS,NODEFS,WORKERFS,IDBFS,callMain,ENV,addRunDependency,removeRunDependency,specialHTMLTargets")
 option(WEB_SAFE_HEAP "Check every memory access (slow, for debugging)" OFF)
 if(WEB_SAFE_HEAP)
   set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -sSAFE_HEAP=2")

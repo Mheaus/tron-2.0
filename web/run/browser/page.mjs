@@ -39,8 +39,13 @@ function start(files, paths) {
     else if (data.type === 'pointerLock') inputControl.wantPointerLock(data.want);
   };
   worker.onerror = (e) => log(`worker error: ${e.message}`);
-  const args = new URLSearchParams(location.search).getAll('arg');
-  worker.postMessage({ files, paths, inputBuffer, audioState, args });
+  const query = new URLSearchParams(location.search);
+  const args = query.getAll('arg');
+  // env=NAME=value sets an engine environment variable, for example env=LT_DEBUG_GL=1.
+  const env = Object.fromEntries(query.getAll('env').map((e) => [e.slice(0, e.indexOf('=')), e.slice(e.indexOf('=') + 1)]));
+  // The engine draws with WebGL 2 in the Worker. The page keeps the element for input and layout.
+  const offscreen = canvas.transferControlToOffscreen();
+  worker.postMessage({ files, paths, inputBuffer, audioState, args, env, canvas: offscreen }, [offscreen]);
   inputControl.start();
 }
 

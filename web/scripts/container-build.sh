@@ -34,5 +34,6 @@ if [ ! -f $BUILD/CMakeCache.txt ]; then
     -C "$ROOT/web/cmake/web-cache.cmake" -DMPG123_PREFIX=/deps/mpg123 -DDXVK_NATIVE_PREFIX=/deps/dxvk-native \
     -DCMAKE_BUILD_TYPE=Release -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
 fi
-cmake -DWEB_SAFE_HEAP=${WEB_SAFE_HEAP:-OFF} -DWEB_LINE_TABLES=${WEB_LINE_TABLES:-OFF} $BUILD >/dev/null
+cmake -DWEB_SAFE_HEAP=${WEB_SAFE_HEAP:-OFF} -DWEB_LINE_TABLES=${WEB_LINE_TABLES:-OFF} \
+  -DENABLE_NULL_RENDER=${WEB_NULL_RENDER:-OFF} $BUILD >/dev/null
 emmake make -C $BUILD -j"$JOBS" "$@"

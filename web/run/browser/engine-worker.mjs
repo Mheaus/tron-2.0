@@ -15,7 +15,7 @@ const MODULES = {
 const post = (s) => self.postMessage(s);
 let persist = null;
 
-async function start({ files, paths, inputBuffer, audioState, args = [] }) {
+async function start({ files, paths, inputBuffer, audioState, args = [], env = {}, canvas }) {
   const modules = {};
   for (const [key, url] of Object.entries(MODULES)) {
     modules[key] = new Uint8Array(await (await fetch(url)).arrayBuffer());
@@ -32,10 +32,15 @@ async function start({ files, paths, inputBuffer, audioState, args = [] }) {
       wantPointerLock: (want) => self.postMessage({ type: 'pointerLock', want }),
     },
     webAudio: makeAudioBridge(audioState, (msg, transfer) => self.postMessage(msg, transfer)),
+    canvas,
     arguments: [...REZ_ARGS, ...args],
     print: post,
     printErr: post,
     preRun: [(Module) => {
+      Object.assign(Module.ENV, env);
+      // A Worker has no document: the WebGL context finds the OffscreenCanvas by this name.
+      Module.specialHTMLTargets['#canvas'] = canvas;
+      if (Object.keys(env).length) post(`worker: engine environment ${JSON.stringify(env)}`);
       Module.FS.mkdir('/data');
       Module.WORKERFS.stream_ops.read = cachedRead.read;
       Module.FS.mount(Module.WORKERFS, { blobs }, '/data');

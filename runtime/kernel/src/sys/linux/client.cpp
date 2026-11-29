@@ -383,7 +383,7 @@ static void InstallCrashHandler()
 #endif
 }
 
-#ifdef LT_D3D9_GLES
+#if defined(LT_D3D9_GLES) && !defined(__EMSCRIPTEN__)
 extern "C" void d3dgl_ConfigureSDL();
 #endif
 
@@ -395,9 +395,9 @@ int main(int p1, char *p2[])
     web_input_init();
 #else
 	SDL_Init(SDL_INIT_EVERYTHING);
-#endif
 #ifdef LT_D3D9_GLES
 	d3dgl_ConfigureSDL();
+#endif
 #endif
     InstallCrashHandler();
     LTMemInit();
