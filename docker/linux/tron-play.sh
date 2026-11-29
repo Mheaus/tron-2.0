@@ -38,7 +38,7 @@ case "${1:-}" in
 </body>
 EOF'
     run 'export VK_ICD_FILENAMES=$(ls /usr/share/vulkan/icd.d/lvp_icd*.json | head -1) SDL_AUDIODRIVER=pulseaudio ALSOFT_DRIVERS=pulse;
-         nohup ./Lithtech -rez GameDLL.rez -rez Gamep3.rez -rez Gamep4.rez -rez gamep5.rez -rez gamep6.rez > lithtech.log 2>&1 &'
+         nohup ./Lithtech -rez GameDLL.rez -rez Gamep3.rez -rez Gamep4.rez -rez gamep5.rez -rez gamep6.rez +ScreenGlowEnable 1 > lithtech.log 2>&1 &'
     url="http://localhost:$port/vnc.html?autoconnect=1&resize=scale"
     sound="http://localhost:$port/sound.html"
     echo "Game starting. Picture: $url"
