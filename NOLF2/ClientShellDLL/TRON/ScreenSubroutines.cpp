@@ -32,7 +32,6 @@ extern CGameClientShell* g_pGameClientShell;
 
 namespace
 {
-	const int CMD_COMPILE = CMD_CUSTOM + 1;
 
 	const float MEMORY_INNER_RADIUS = 118;
 	const float MEMORY_OUTER_RADIUS = 166;
@@ -41,8 +40,6 @@ namespace
 	const float LIBRARY_OUTER_RADIUS = 226;
 
     LTVector g_vPos, g_vU, g_vR, g_vF;
-
-	LTIntPt CompilePos;
 
 	typedef enum {
 		LIB_STATE_NONE = 0,
@@ -78,11 +75,8 @@ CScreenSubroutines::~CScreenSubroutines()
 
 LTBOOL CScreenSubroutines::Build()
 {
-	CreateTitle(IDS_TITLE_SUBROUTINES);
-
-	// Add a "Compile" button
-	CompilePos = g_pLayoutMgr->GetScreenCustomPoint(SCREEN_ID_SUBROUTINES,"CompilePos");
-	AddTextItem(IDS_COMPILE, CMD_COMPILE, IDS_HELP_COMPILE, CompilePos);
+	// The retail screen has no title and no Compile button: the retail string
+	// table has no text for them, and the screen compiles when it closes.
 
 	// Make sure to call the base class
 	if (!CBaseScreen::Build()) return LTFALSE;
@@ -158,6 +152,8 @@ void CScreenSubroutines::OnFocus(LTBOOL bFocus)
 	}
 	else
 	{
+		Compile();
+
 		DestroyMenuPieces();
 		m_pScreenMgr->GetTransitionFXMgr()->SetLooping(true);
 
@@ -259,20 +255,7 @@ void CScreenSubroutines::BuildMenuPieces()
 
 uint32 CScreenSubroutines::OnCommand(uint32 dwCommand, uintptr_t dwParam1, uint32 dwParam2)
 {
-	switch(dwCommand)
-	{
-
-	case CMD_COMPILE:
-		{
-			Compile();
-			Escape();
-			break;
-		}
-
-	default:
-		return CBaseScreen::OnCommand(dwCommand,dwParam1,dwParam2);
-	}
-	return 1;
+	return CBaseScreen::OnCommand(dwCommand,dwParam1,dwParam2);
 };
 
 
