@@ -1,6 +1,7 @@
 // Runs the engine. The retail files are mounted read-only with WORKERFS (File objects, no copy).
 import createLithtech from '/build/OUT/Lithtech.mjs';
 import { makeRunDir, REZ_ARGS } from '/run/rundir.mjs';
+import { makeInputReader } from './input.mjs';
 
 const MODULES = {
   cshell: '/build/NOLF2/ClientShellDLL/TRON/libCShell.so',
@@ -60,7 +61,7 @@ function cachedRead(stream, buffer, offset, length, position) {
 // Only the top folder and Profiles are needed to boot.
 const wanted = (p) => !p.includes('/') || p.startsWith('Profiles/');
 
-self.onmessage = async ({ data: { files, paths } }) => {
+self.onmessage = async ({ data: { files, paths, inputBuffer } }) => {
   const post = (s) => self.postMessage(s);
   const modules = {};
   for (const [key, url] of Object.entries(MODULES)) {
@@ -70,6 +71,10 @@ self.onmessage = async ({ data: { files, paths } }) => {
   post(`worker: ${blobs.length} retail files, side modules ${Object.values(modules).map((m) => m.length).join(' ')} bytes`);
   try {
     await createLithtech({
+      webInput: {
+        take: makeInputReader(inputBuffer),
+        wantPointerLock: (want) => self.postMessage({ type: 'pointerLock', want }),
+      },
       arguments: REZ_ARGS,
       print: post,
       printErr: post,

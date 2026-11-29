@@ -1,7 +1,20 @@
 <!doctype html>
 <meta charset="utf-8">
-<title>LithTech in a Worker (null renderer)</title>
-<p>Pick the Tron 2.0 install folder. The engine runs in a Worker with the null renderer; its log is below.</p>
+<title>LithTech in a Worker</title>
+<style>
+  body { font: 13px system-ui, sans-serif; margin: 12px; }
+  #stage { position: relative; width: 800px; height: 600px; background: #000; }
+  #screen { width: 800px; height: 600px; display: block; outline: none; }
+  #overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: rgba(0, 0, 0, 0.6); color: #fff; font-size: 24px; cursor: pointer; }
+  #overlay[hidden] { display: none; }
+  #log { max-height: 30em; overflow: auto; }
+</style>
+<p>Pick the Tron 2.0 install folder. The engine runs in a Worker; its log is below.</p>
 <input id="dir" type="file" webkitdirectory multiple>
+<div id="stage">
+  <canvas id="screen" width="1024" height="768"></canvas>
+  <div id="overlay" hidden>Click to resume</div>
+</div>
 <pre id="log"></pre>
 <script type="module" src="page.mjs"></script>

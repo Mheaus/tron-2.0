@@ -20,3 +20,7 @@ set_target_properties(EXE_Lithtech PROPERTIES SUFFIX ".mjs")
 # CRes is compiled into the engine. Its static constructor fills the string table, so link the whole
 # archive. CShell gets the strings with dlsym(<engine handle>, "LoadString").
 target_link_libraries(EXE_Lithtech "$<LINK_LIBRARY:WHOLE_ARCHIVE,TRON_ClientRes>")
+
+# Web-only engine code: input from the page.
+target_sources(EXE_Lithtech PRIVATE "${LITHTECH_WEB_DIR}/../engine/web_input.cpp")
+target_include_directories(EXE_Lithtech PRIVATE "${LITHTECH_WEB_DIR}/../engine")

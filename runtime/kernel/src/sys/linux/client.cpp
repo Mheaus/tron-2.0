@@ -15,6 +15,7 @@
 #include <dlfcn.h>
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
+#include "web_input.h"
 #endif
 #ifndef __EMSCRIPTEN__
 #include <execinfo.h>
@@ -197,6 +198,7 @@ static void WebFrame()
     static uint32 s_nFramesAtReport = 0;
     static uint32 s_ReportMS = timeGetTime();
 
+    web_input_pump(g_Render.m_Width, g_Render.m_Height, g_CV_CursorCenter && !g_ClientGlob.m_bLostFocus);
     if (RunFrame(&g_ClientGlob, s_bPrevHighPriority))
     {
         ++s_nFrames;
@@ -387,6 +389,7 @@ int main(int p1, char *p2[])
 #ifdef __EMSCRIPTEN__
     // The engine runs in Node or in a Worker, without a DOM. SDL video, audio and joystick need one.
     SDL_Init(SDL_INIT_TIMER | SDL_INIT_EVENTS);
+    web_input_init();
 #else
 	SDL_Init(SDL_INIT_EVERYTHING);
 #endif
