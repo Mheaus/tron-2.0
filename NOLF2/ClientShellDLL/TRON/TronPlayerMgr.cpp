@@ -111,7 +111,7 @@ LTBOOL CTronPlayerMgr::OnCommandOff(int command)
 
 			// A patch downloads while F is held.
 			HOBJECT hPatch = GetTronTargetMgr()->GetDownloadTarget();
-			if (hPatch)
+			if (hPatch && hPatch == m_pTargetMgr->GetTargetObject())
 			{
 				CAutoMessage cMsg;
 				cMsg.Writeuint8(MID_OBJECT_MESSAGE);

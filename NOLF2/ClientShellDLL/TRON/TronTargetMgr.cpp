@@ -138,7 +138,11 @@ void CTronTargetMgr::Update()
 	float fDistAway = 10000.0f;
 	CheckForIntersect(fDistAway);
 	if (!m_hTarget) //nothing to see here
+	{
+		m_hQueriedTarget = LTNULL;
+		m_hDownloadTarget = LTNULL;
 		return;
+	}
 	m_fTargetRange = fDistAway;
 
 
@@ -432,9 +436,11 @@ let the crosshair know when a a transfer starts
 // The first time the crosshair meets a target, asks the server whether the target is a patch.
 bool CTronTargetMgr::SetDownloadTarget()
 {
+	// Forget the old target: the server can remove a patch, and its handle then goes stale.
 	if (m_hTarget != m_hQueriedTarget)
 	{
 		m_hQueriedTarget = m_hTarget;
+		m_hDownloadTarget = LTNULL;
 		CAutoMessage cMsg;
 		cMsg.Writeuint8(MID_OBJECT_MESSAGE);
 		cMsg.WriteObject(m_hTarget);
