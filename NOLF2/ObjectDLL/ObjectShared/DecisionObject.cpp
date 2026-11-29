@@ -419,6 +419,9 @@ void DecisionObject::Show(bool bShow, bool bForceShow)
 	{
 		cMsg.Writeuint8(LTTRUE);
 		cMsg.Writeuint8( (bForceShow ? LTTRUE : LTFALSE) );
+#ifdef _TRONBUILD
+		cMsg.Writeuint8(kDecisionWindow_Dialogue);
+#endif
 		for (int i=0; i < MAX_DECISION_CHOICES; i++)
 		{
 			cMsg.Writeuint32(m_ChoiceData[i].nStringID);

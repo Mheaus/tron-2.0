@@ -9,6 +9,9 @@
 // The retail ActivateTypes.txt has the HUD text.
 #define ARCHIVEBIN_ACTIVATE_TYPE "Open Archivebin"
 
+// Retail CRES string: "You do not have enough energy to complete this transfer."
+#define ARCHIVEBIN_INSUFFICIENT_ENERGY_STRING 3803
+
 #define ADD_ARCHIVEBIN_ITEM_PROPS(n) \
 	ADD_STRINGPROP(Type##n, "<none>") \
 	ADD_STRINGPROP(SubroutineName##n, "<none>") \
@@ -40,6 +43,12 @@ END_CLASS_DEFAULT(ArchiveBin, Prop, NULL, NULL)
 CMDMGR_BEGIN_REGISTER_CLASS(ArchiveBin)
 CMDMGR_END_REGISTER_CLASS(ArchiveBin, Prop)
 
+BEGIN_CLASS(Berry)
+END_CLASS_DEFAULT_FLAGS(Berry, GameBase, NULL, NULL, CF_HIDDEN)
+
+CMDMGR_BEGIN_REGISTER_CLASS(Berry)
+CMDMGR_END_REGISTER_CLASS(Berry, GameBase)
+
 namespace
 {
 	std::string ReadStringProp(const char* pszName, int nItem)
@@ -70,6 +79,8 @@ namespace
 ArchiveBin::ArchiveBin() : Prop()
 {
 	m_byPSets = 0;
+	m_fRadius = 300.0f;
+	m_nRows = 0;
 	for (Item &item : m_aItems)
 	{
 		item.nPSet = 0;
@@ -137,6 +148,9 @@ void ArchiveBin::ReadArchiveBinProps(ObjectCreateStruct *pStruct)
 	if (g_pLTServer->GetPropGeneric("OnUseCmd", &genProp) == LT_OK)
 		m_sOnUseCmd = genProp.m_String;
 
+	if (g_pLTServer->GetPropGeneric("Radius", &genProp) == LT_OK)
+		m_fRadius = genProp.m_Float;
+
 	HANDLE_READ_PSETS_PROPS(m_byPSets);
 
 	for (int i = 0; i < ARCHIVEBIN_MAX_ITEMS; ++i)
@@ -175,7 +189,105 @@ bool ArchiveBin::Setup()
 	m_dwFlags |= FLAG_VISIBLE | FLAG_SOLID | FLAG_RAYHIT;
 	m_dwUsrFlgs |= USRFLG_CAN_ACTIVATE;
 	m_ActivateTypeHandler.SetActivateType(ARCHIVEBIN_ACTIVATE_TYPE);
-	return Prop::Setup();
+	if (!Prop::Setup())
+		return false;
+
+	CreateContentModels();
+	return true;
+}
+
+// The retail bin shows its frame and one berry for each item, in the sockets of its model.
+void ArchiveBin::CreateContentModels()
+{
+	char szName[128];
+	sprintf(szName, "%s_Frame", GetObjectName(m_hObject));
+	CreateAttachedModel("ArchiveBin_Frame", "Frame", szName);
+
+	for (int i = 0; i < ARCHIVEBIN_MAX_ITEMS; ++i)
+	{
+		const Item &item = m_aItems[i];
+		if (item.sType.empty() || item.bWithdrawn)
+			continue;
+
+		const char* pszTemplate = "Berry";
+		if (stricmp(item.sType.c_str(), "Subroutine") == 0)
+			pszTemplate = "SubroutineBerry";
+		else if (stricmp(item.sType.c_str(), "Permission Set") == 0)
+			pszTemplate = "PSetBerry";
+		else if (stricmp(item.sType.c_str(), "Email") == 0)
+			pszTemplate = "DocumentBerry";
+
+		char szSocket[16];
+		sprintf(szSocket, "Socket%d", i + 1);
+		GetBerryName(i, szName, sizeof(szName));
+		CreateAttachedModel(pszTemplate, szSocket, szName);
+	}
+}
+
+HOBJECT ArchiveBin::CreateAttachedModel(const char* pszTemplate, const char* pszSocket, const char* pszName)
+{
+	ModelId eModel = g_pModelButeMgr->GetModelId(pszTemplate);
+	if (eModel == eModelIdInvalid)
+	{
+		g_pLTServer->CPrint("ArchiveBin %s: unknown model template %s. The bin shows no %s.",
+			GetObjectName(m_hObject), pszTemplate, pszTemplate);
+		return LTNULL;
+	}
+
+	ObjectCreateStruct theStruct;
+	INIT_OBJECTCREATESTRUCT(theStruct);
+	theStruct.m_ObjectType = OT_MODEL;
+	theStruct.m_Flags = FLAG_VISIBLE | FLAG_GOTHRUWORLD;
+	theStruct.m_Flags2 = FLAG2_DYNAMICDIRLIGHT;
+	g_pLTServer->GetObjectPos(m_hObject, &theStruct.m_Pos);
+	g_pLTServer->GetObjectRotation(m_hObject, &theStruct.m_Rotation);
+	SAFE_STRCPY(theStruct.m_Name, pszName);
+	SAFE_STRCPY(theStruct.m_Filename, g_pModelButeMgr->GetModelFilename(eModel));
+	g_pModelButeMgr->CopySkinFilenames(eModel, 0, (char*)theStruct.m_SkinNames, MAX_CS_FILENAME_LEN + 1);
+	g_pModelButeMgr->CopyRenderStyleFilenames(eModel, &theStruct);
+
+	HCLASS hClass = g_pLTServer->GetClass("Berry");
+	LPBASECLASS pModel = g_pLTServer->CreateObject(hClass, &theStruct);
+	if (!pModel)
+	{
+		g_pLTServer->CPrint("ArchiveBin %s: cannot create the %s model.", GetObjectName(m_hObject), pszTemplate);
+		return LTNULL;
+	}
+
+	LTVector vOffset(0.0f, 0.0f, 0.0f);
+	LTRotation rOffset;
+	HATTACHMENT hAttachment;
+	if (g_pLTServer->CreateAttachment(m_hObject, pModel->m_hObject, pszSocket, &vOffset, &rOffset, &hAttachment) != LT_OK)
+	{
+		g_pLTServer->CPrint("ArchiveBin %s: the model has no socket %s. The %s model is removed.",
+			GetObjectName(m_hObject), pszSocket, pszTemplate);
+		g_pLTServer->RemoveObject(pModel->m_hObject);
+		return LTNULL;
+	}
+
+	return pModel->m_hObject;
+}
+
+void ArchiveBin::GetBerryName(int nItem, char* pBuf, size_t nBufLen)
+{
+	snprintf(pBuf, nBufLen, "%s_Berry%d", GetObjectName(m_hObject), nItem + 1);
+}
+
+void ArchiveBin::RemoveBerry(int nItem)
+{
+	char szName[128];
+	GetBerryName(nItem, szName, sizeof(szName));
+
+	ObjArray<HOBJECT, 1> objArray;
+	g_pLTServer->FindNamedObjects(szName, objArray);
+	if (objArray.NumObjects() == 0)
+		return;
+
+	HOBJECT hBerry = objArray.GetObject(0);
+	HATTACHMENT hAttachment;
+	if (g_pLTServer->FindAttachment(m_hObject, hBerry, &hAttachment) == LT_OK)
+		g_pLTServer->RemoveAttachment(hAttachment);
+	g_pLTServer->RemoveObject(hBerry);
 }
 
 bool ArchiveBin::OnTrigger(HOBJECT hSender, const CParsedMsg &cMsg)
@@ -207,36 +319,111 @@ void ArchiveBin::HandleActivate(HOBJECT hSender)
 	if (!m_sOnUseCmd.empty() && g_pCmdMgr->IsValidCmd(m_sOnUseCmd.c_str()))
 		g_pCmdMgr->Process(m_sOnUseCmd.c_str(), m_hObject, hSender);
 
-	// The retail bin opens a menu to choose the items. This port has no such menu yet,
-	// so one use downloads each item that the player has the energy for.
-	g_pLTServer->CPrint("ArchiveBin %s: no download menu in this port. The bin gives each item that the player can pay for.",
-		GetObjectName(m_hObject));
+	ShowWindow(true);
+}
 
-	for (int i = 0; i < ARCHIVEBIN_MAX_ITEMS; ++i)
+// Sends the download window ([DecisionWindow2]) with one row for each item that is still in the bin.
+void ArchiveBin::ShowWindow(bool bShow)
+{
+	m_nRows = 0;
+	if (bShow)
 	{
-		Item &item = m_aItems[i];
-		if (item.sType.empty() || item.bWithdrawn)
-			continue;
-
-		CDestructible* pDamage = pPlayer->GetDestructible();
-		if (pDamage->GetEnergy() < item.fCost)
+		for (int i = 0; i < ARCHIVEBIN_MAX_ITEMS && m_nRows < MAX_DECISION_CHOICES; ++i)
 		{
-			g_pLTServer->CPrint("ArchiveBin %s: item %d (%s) costs %.0f energy, the player has %.0f.",
-				GetObjectName(m_hObject), i + 1, item.sType.c_str(), item.fCost, pDamage->GetEnergy());
-			continue;
+			if (!m_aItems[i].sType.empty() && !m_aItems[i].bWithdrawn)
+				m_aRowItem[m_nRows++] = i;
 		}
-
-		if (!GiveItem(item, pPlayer->m_hObject))
-			continue;
-
-		pDamage->SetEnergy(pDamage->GetEnergy() - item.fCost);
-		item.bWithdrawn = true;
-		g_pLTServer->CPrint("ArchiveBin %s: gave item %d (%s %s) for %.0f energy.",
-			GetObjectName(m_hObject), i + 1, item.sType.c_str(), item.sName.c_str(), item.fCost);
-
-		if (!item.sOnWithdraw.empty() && g_pCmdMgr->IsValidCmd(item.sOnWithdraw.c_str()))
-			g_pCmdMgr->Process(item.sOnWithdraw.c_str(), m_hObject, hSender);
+		if (m_nRows == 0)
+		{
+			g_pLTServer->CPrint("ArchiveBin %s: the bin is empty. No download window.", GetObjectName(m_hObject));
+			bShow = false;
+		}
 	}
+
+	CAutoMessage cMsg;
+	cMsg.Writeuint8(MID_DECISION);
+	cMsg.Writeuint8(bShow ? LTTRUE : LTFALSE);
+	if (bShow)
+	{
+		cMsg.Writeuint8(LTFALSE);
+		cMsg.Writeuint8(kDecisionWindow_ArchiveBin);
+		cMsg.Writeuint8((uint8)m_nRows);
+		for (int nRow = 0; nRow < m_nRows; ++nRow)
+		{
+			const Item &item = m_aItems[m_aRowItem[nRow]];
+			cMsg.WriteString(item.sType.c_str());
+			if (stricmp(item.sType.c_str(), "Permission Set") == 0)
+			{
+				char szPSet[16];
+				sprintf(szPSet, "%d", item.nPSet);
+				cMsg.WriteString(szPSet);
+			}
+			else
+			{
+				cMsg.WriteString(item.sName.c_str());
+			}
+			cMsg.WriteString(item.sBuild.c_str());
+			cMsg.WriteString(item.sCondition.c_str());
+			cMsg.Writeuint32((uint32)item.fCost);
+		}
+		cMsg.WriteObject(m_hObject);
+		cMsg.Writefloat(m_fRadius);
+	}
+	else
+	{
+		cMsg.WriteObject(m_hObject);
+	}
+	g_pLTServer->SendToClient(cMsg.Read(), LTNULL, MESSAGE_GUARANTEED);
+}
+
+void ArchiveBin::HandleChoose(uint8 nChoice)
+{
+	if (nChoice >= m_nRows)
+	{
+		// 0xff: the client closed the window. MAX_DECISION_CHOICES: the player cancelled it.
+		m_nRows = 0;
+		return;
+	}
+
+	CTronPlayerObj* pPlayer = static_cast<CTronPlayerObj*>(g_pCharacterMgr->FindPlayer());
+	if (!pPlayer)
+		return;
+
+	Withdraw(m_aRowItem[nChoice], pPlayer);
+	ShowWindow(true);
+}
+
+// The retail bin downloads an item over time (subroutine "transfer rate").
+// This port gives the item at once.
+void ArchiveBin::Withdraw(int nItem, CTronPlayerObj* pPlayer)
+{
+	Item &item = m_aItems[nItem];
+	if (item.bWithdrawn)
+		return;
+
+	CDestructible* pDamage = pPlayer->GetDestructible();
+	if (pDamage->GetEnergy() < item.fCost)
+	{
+		g_pLTServer->CPrint("ArchiveBin %s: item %d (%s) costs %.0f energy, the player has %.0f.",
+			GetObjectName(m_hObject), nItem + 1, item.sType.c_str(), item.fCost, pDamage->GetEnergy());
+
+		char szMsg[32];
+		sprintf(szMsg, "TRANSMISSION %d", ARCHIVEBIN_INSUFFICIENT_ENERGY_STRING);
+		SendTriggerMsgToObject(this, pPlayer->m_hObject, LTFALSE, szMsg);
+		return;
+	}
+
+	if (!GiveItem(item, pPlayer->m_hObject))
+		return;
+
+	pDamage->SetEnergy(pDamage->GetEnergy() - item.fCost);
+	item.bWithdrawn = true;
+	RemoveBerry(nItem);
+	g_pLTServer->CPrint("ArchiveBin %s: downloaded item %d (%s %s) for %.0f energy, at once (the retail download takes time).",
+		GetObjectName(m_hObject), nItem + 1, item.sType.c_str(), item.sName.c_str(), item.fCost);
+
+	if (!item.sOnWithdraw.empty() && g_pCmdMgr->IsValidCmd(item.sOnWithdraw.c_str()))
+		g_pCmdMgr->Process(item.sOnWithdraw.c_str(), m_hObject, pPlayer->m_hObject);
 }
 
 bool ArchiveBin::GiveItem(Item &item, HOBJECT hPlayer)

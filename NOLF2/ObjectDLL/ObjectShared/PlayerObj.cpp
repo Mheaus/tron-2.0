@@ -4146,7 +4146,13 @@ void CPlayerObj::HandleTeleport(TeleportPoint* pTeleportPoint)
 
 void CPlayerObj::HandleTeleport(const LTVector& vPos)
 {
-	CCharacter::HandleTeleport( vPos );
+	// A TELEPORT to a vector keeps the yaw of the player.
+	LTRotation rRot;
+	g_pLTServer->GetObjectRotation(m_hObject, &rRot);
+	LTVector vForward = rRot.Forward();
+	LTVector vPitchYawRoll(0.0f, (LTFLOAT)atan2(vForward.x, vForward.z), 0.0f);
+
+	Teleport(vPos, vPitchYawRoll);
 }
 
 // ----------------------------------------------------------------------- //

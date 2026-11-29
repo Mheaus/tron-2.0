@@ -302,6 +302,16 @@ enum DDPieceType
 
 #define MAX_DECISION_CHOICES		6
 
+#ifdef _TRONBUILD
+// Tron MID_DECISION show messages name the retail decision window ([DecisionWindowN] in LAYOUT.TXT).
+// The archive bin window has text rows in place of string IDs.
+enum DecisionWindowType
+{
+	kDecisionWindow_Dialogue	= 0,
+	kDecisionWindow_ArchiveBin	= 2,
+};
+#endif
+
 typedef std::vector<HSTRING> HStringArray;
 
 typedef std::list< LTObjRef	> ObjRefList;
