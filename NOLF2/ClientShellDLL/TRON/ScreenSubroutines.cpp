@@ -76,8 +76,8 @@ CScreenSubroutines::~CScreenSubroutines()
 
 LTBOOL CScreenSubroutines::Build()
 {
-	// The retail screen has no title and no Compile button: the retail string
-	// table has no text for them, and the screen compiles when it closes.
+	// The retail screen has no title and no Compile button, and the retail string
+	// table has no text for them. This screen compiles when it closes.
 
 	// Make sure to call the base class
 	if (!CBaseScreen::Build()) return LTFALSE;
