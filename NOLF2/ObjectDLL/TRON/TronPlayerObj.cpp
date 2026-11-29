@@ -591,10 +591,12 @@ LTBOOL CTronPlayerObj::Update()
 // ----------------------------------------------------------------------- //
 void CTronPlayerObj::HandleCompile(ILTMessage_Read *pMsg)
 {
-	// First read in the armor percentage
-	m_nArmorPercentage = pMsg->Readuint8();
+	// The client sends the armor, virus and energy scalar fractions (CTronPlayerStats::Compile).
+	float fArmor = LTCLAMP(pMsg->Readfloat(), 0.0f, 1.0f);
+	pMsg->Readfloat();
+	pMsg->Readfloat();
+	m_nArmorPercentage = (uint8)(fArmor * 100.0f + 0.5f);
 
-	// Read in the performance ratings
 	for (int i = 0; i < NUM_RATINGS; i++)
 	{
 		m_iPerformanceRatings[i] = pMsg->Readuint8();
@@ -1103,17 +1105,34 @@ float CTronPlayerObj::GetDefensePercentage( LTVector const *pIncomingProjectileP
 //
 // ----------------------------------------------------------------------- //
 
+// Retail damage type numbers (DAMAGETYPES.TXT) that a disc block can reduce:
+// Disc, Sequencer, Cluster, EnemyDisc and ClusterAutoBurst.
+static bool IsBlockableDamage( DamageType eType )
+{
+	switch ( (int)eType )
+	{
+		case 37: case 38: case 39: case 48: case 50:
+			return true;
+		default:
+			return false;
+	}
+}
+
 bool CTronPlayerObj::FilterDamage( DamageStruct *pDamageStruct )
 {
-	// DANO: for testing
-	float fOrigDamage = pDamageStruct->fDamage;
-
-	if ( IsDefending() )
+	if ( IsDefending() && IsBlockableDamage( pDamageStruct->eType ) )
 	{
 		// player is defending, attenuate the damage to take
 		float fDefenseModifier = GetDefensePercentage( &pDamageStruct->vDir );
 
 		pDamageStruct->fDamage *= ( 1.0f - fDefenseModifier );
+	}
+
+	// Retail: the armor subroutines reduce all damage, except a crush that the player causes.
+	bool bSelfCrush = ( pDamageStruct->eType == DT_CRUSH && pDamageStruct->hDamager == m_hObject );
+	if ( !bSelfCrush )
+	{
+		pDamageStruct->fDamage -= pDamageStruct->fDamage * ( m_nArmorPercentage / 100.0f );
 	}
 
 	// pass the filter up the hierarchy
