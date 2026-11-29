@@ -180,7 +180,14 @@ int RunClientApp()
 	bool bOutOfMemory = false;
     bool bPrevHighPriority = false;
     SDL_Rect wndRect;
+    // A VNC client sends absolute positions. A warp to the window center
+    // makes each move count from the center, and XInput2 relative mode
+    // gets no motion from XTEST. So use the plain motion deltas.
+    const bool bAbsoluteMouse = getenv("LT_MOUSE_ABSOLUTE") != nullptr;
     if(StartClient(pGlob)) {
+        if (bAbsoluteMouse) {
+            dsi_PrintToConsole("LT_MOUSE_ABSOLUTE: no relative mouse mode and no cursor warp");
+        }
         pGlob->m_bProcessWindowMessages = true;
         // MainLoop
         LTRESULT dResult = LT_OK;
@@ -206,7 +213,7 @@ int RunClientApp()
                 dsi_PrintToConsole("Running for %.1f seconds", (float)(SDL_GetTicks() - g_EngineStartMS) / 1000.0f);
             }
 
-            if (g_CV_CursorCenter && !g_ClientGlob.m_bLostFocus) {
+            if (g_CV_CursorCenter && !g_ClientGlob.m_bLostFocus && !bAbsoluteMouse) {
                 SDL_GetWindowSize(pGlob->m_window, &wndRect.w,&wndRect.h);
                 SDL_GetWindowPosition(pGlob->m_window, &wndRect.x,&wndRect.y);
 #if 0

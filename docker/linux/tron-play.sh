@@ -3,6 +3,7 @@
 #   tron-play.sh start   start the game and open http://localhost:6080/vnc.html
 #   tron-play.sh stop    stop the game
 # The port listens on 127.0.0.1 only. The game has no sound here (dummy audio driver).
+# Mouse look stops when the browser pointer reaches the edge of the page; move it back to keep turning.
 set -euo pipefail
 
 name=tron-play
@@ -22,7 +23,8 @@ case "${1:-}" in
     sleep 2
     run 'x11vnc -display :99 -forever -shared -nopw -localhost -quiet >/tmp/x11vnc.log 2>&1 &'
     run 'websockify --web /usr/share/novnc 6080 localhost:5900 >/tmp/websockify.log 2>&1 &'
-    run 'export VK_ICD_FILENAMES=$(ls /usr/share/vulkan/icd.d/lvp_icd*.json | head -1) SDL_AUDIODRIVER=dummy ALSOFT_DRIVERS=null;
+    # VNC sends absolute pointer positions: see LT_MOUSE_ABSOLUTE in runtime/kernel/src/sys/linux/client.cpp.
+    run 'export VK_ICD_FILENAMES=$(ls /usr/share/vulkan/icd.d/lvp_icd*.json | head -1) SDL_AUDIODRIVER=dummy ALSOFT_DRIVERS=null LT_MOUSE_ABSOLUTE=1;
          nohup ./Lithtech -rez GameDLL.rez -rez Gamep3.rez -rez Gamep4.rez -rez gamep5.rez -rez gamep6.rez > lithtech.log 2>&1 &'
     url="http://localhost:$port/vnc.html?autoconnect=1&resize=scale"
     echo "Game starting. Open: $url"
