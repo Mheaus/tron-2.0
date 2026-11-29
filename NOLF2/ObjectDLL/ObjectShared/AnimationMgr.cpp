@@ -9,6 +9,8 @@
 #include "BankedList.h"
 #include "AIAssert.h"
 #include "VersionMgr.h"
+#include <set>
+#include <string>
 
 
 //----------------------------------------------------------------------------
@@ -646,11 +648,15 @@ void CAnimationContext::Update()
 							AIASSERT(g_pLTServer->GetModelAnimation(m_hObject) == AnimationInstance.GetAni(), m_hObject, szBuffer);
 
 							// Play ExplosionDeath when animation not found, to make problem very obvious.
-							char szModelName[128] = { '\0' };
-							g_pModelLT->GetModelDBFilename(m_hObject, szModelName, sizeof(szModelName) - 1);
-							g_pLTServer->CPrint("CAnimationContext: %s (%s) has no animation %s. It plays DXBLoop.",
-								GetObjectName(m_hObject), szModelName,
-								m_pAnimationMgr->GetAnimation(AnimationInstance.GetIndex(), m_hObject).GetName());
+							const char* szAnimName = m_pAnimationMgr->GetAnimation(AnimationInstance.GetIndex(), m_hObject).GetName();
+							static std::set<std::string> s_setLogged;
+							if( s_setLogged.insert(std::string(GetObjectName(m_hObject)) + "|" + szAnimName).second )
+							{
+								char szModelName[128] = { '\0' };
+								g_pModelLT->GetModelDBFilename(m_hObject, szModelName, sizeof(szModelName) - 1);
+								g_pLTServer->CPrint("CAnimationContext: %s (%s) has no animation %s. It plays DXBLoop.",
+									GetObjectName(m_hObject), szModelName, szAnimName);
+							}
 							HMODELANIM hAni = g_pLTServer->GetAnimIndex(m_hObject, "DXBLoop");
 							g_pLTServer->SetModelAnimation(m_hObject, hAni);
 						}
