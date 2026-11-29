@@ -440,30 +440,49 @@ void make_keyboard_binding(DeviceBinding* pBinding, ISBinding *bind)
 	LTStrCpy( pBinding->strDeviceName, "Keyboard", sizeof(pBinding->strDeviceName) );
 	LTStrCpy( pBinding->strTriggerName, bind->m_pKey->m_pName, sizeof(pBinding->strTriggerName) );
 	pBinding->m_nObjectId = (uint32)bind->m_pKey->key;
+
+	// The game saves strRealName in the profile and gives it back to AddBinding.
+	// It must use the "##<DirectInput key number>" form that input_sdl2_FindKey reads.
+	int dik = SDLScanCodeToKeyNum(SDL_GetScancodeFromKey(bind->m_pKey->key));
+	snprintf(pBinding->strRealName, sizeof(pBinding->strRealName), "##%d", dik);
 }
 
 void make_mouse_binding(DeviceBinding* pBinding, ISBinding *bind)
 {
 	LTStrCpy( pBinding->strDeviceName, "Mouse", sizeof(pBinding->strDeviceName) );
 	LTStrCpy( pBinding->strTriggerName, bind->m_pKey->m_pName, sizeof(pBinding->strTriggerName) );
+
+	// The real names are the forms that input_sdl2_FindKey reads back for "##mouse".
+	const char* pRealName = "";
 	switch (bind->m_pKey->key) {
+	case SPECIAL_MOUSEX:
+		pRealName = "##x-axis";
+		break;
+	case SPECIAL_MOUSEY:
+		pRealName = "##y-axis";
+		break;
 	case SPECIAL_MOUSECLICK_LEFT:
 		pBinding->m_nObjectId = 1;
+		pRealName = "##3";
 		break;
 	case SPECIAL_MOUSECLICK_RIGHT:
 		pBinding->m_nObjectId = 2;
+		pRealName = "##4";
 		break;
 	case SPECIAL_MOUSEWHEEL_UP:
 		pBinding->m_nObjectId = 3;
 		pBinding->pActionHead->nRangeLow = bind->m_ranges[0];
 		pBinding->pActionHead->nRangeHigh = bind->m_ranges[1];
+		pRealName = "##z-axis";
 		break;
 	case SPECIAL_MOUSEWHEEL_DOWN:
 		pBinding->m_nObjectId = 4;
 		pBinding->pActionHead->nRangeLow = bind->m_ranges[0];
 		pBinding->pActionHead->nRangeHigh = bind->m_ranges[1];
+		pRealName = "##z-axis";
 		break;
 	}
+	LTStrCpy( pBinding->strRealName, pRealName, sizeof(pBinding->strRealName) );
 }
 
 DeviceBinding* input_sdl2_GetDeviceBindings ( uint32 nDevice )
