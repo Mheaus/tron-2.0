@@ -98,4 +98,5 @@ ADD_GOAL_TYPE(Work)						// kGoal_Work
 #ifdef _TRONBUILD
 // Tron goals. They stay after the NOLF2 goals so that the saved values do not change.
 ADD_GOAL_TYPE(RezIn)					// kGoal_RezIn
+ADD_GOAL_TYPE(ExitLevelByRezOut)		// kGoal_ExitLevelByRezOut
 #endif
