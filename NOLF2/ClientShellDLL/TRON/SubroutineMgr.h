@@ -206,8 +206,16 @@ public:
 	void				AddBadBlock(int iSectorNumber);	// create a subroutine that's unusable
 	void				AddBaseCodeBlock(int iSectorNumber, bool bPrev, bool bNext); // create a subroutine that's unusable
 
+	// Inventory of the player: subroutines, procedurals and primitives.
+	void				ResetPlayerInventory();
+	void				SaveInventory(ILTMessage_Write *pMsg);
+	void				LoadInventory(ILTMessage_Read *pMsg);
+
 protected:
 	void				CleanArrays();
+	void				RemoveSystemBlocks();
+	void				RemoveUserSubroutines();
+	static bool			IsSystemBlock(const PlayerSubroutine *pSub);
 
 	void				ProceduralFinished(Procedural * pProc); // clean up a procedural operation
 

@@ -80,6 +80,10 @@ protected:
 	void		OnAdditiveRClick(int x, int y);
 
 	void		UpdateLibraries();
+	void		UpdateLibrary(CArcCtrl &libraryCtrl);
+	bool		IsLibrary(CArcCtrl * pCtrl);
+	bool		InstallInFreeMemory(PlayerSubroutine * pSub);
+	void		UninstallToLibrary(PlayerSubroutine * pSub);
 	void		OpenLibrary(CArcCtrl * pCtrl);
 	void		CloseLibrary(CArcCtrl * pCtrl);
 
@@ -94,7 +98,8 @@ protected:
 	void		DestroyMenuPieces();
 
 	void		UpdateMenuPieces();
-	void		CreateMenuPiece(INT_MENUPIECE * pSubModel);
+	HOBJECT		CreateMenuPiece(INT_MENUPIECE * pSubModel);
+	void		CreateBrowser(const char* szPieceName, CArcCtrl &libraryCtrl);
 
 	int			m_nCombatLibSize;
 	int			m_nDefenseLibSize;
@@ -132,6 +137,13 @@ protected:
 
 	typedef std::vector<CBaseScaleFX *> ModelPieceArray;
 	ModelPieceArray m_ModelPieceArray;
+
+	// Layout entry of each piece in m_ModelPieceArray, and whether its intro still plays.
+	std::vector<INT_MENUPIECE *> m_ModelPieceInfo;
+	std::vector<bool> m_ModelPieceInIntro;
+
+	void		UpdatePieceAnimsAndParents();
+	HOBJECT		FindPieceObject(const char* szName);
 };
 
 #endif // _SCREEN_SUBROUTINES_H_
