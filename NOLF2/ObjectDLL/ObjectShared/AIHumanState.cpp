@@ -2137,6 +2137,15 @@ void CAIHumanStateUseObject::Update()
 {
 	super::Update();
 
+#ifdef _TRONBUILD
+	if( m_bReapplyChildModels && m_pUseNode )
+	{
+		m_bReapplyChildModels = false;
+		m_pUseNode->ApplyChildModels( GetAI()->m_hObject );
+		GetAI()->GetAnimationContext()->Reset( GetAI()->m_hObject );
+	}
+#endif
+
 	if( m_eStateStatus == kSStat_Paused )
 	{
 		return;
@@ -2868,6 +2877,9 @@ void CAIHumanStateUseObject::Load(ILTMessage_Read *pMsg)
 	LOAD_BOOL(m_bVulnerable);
 	LOAD_BOOL(m_bPlayedFirstSound);
 	LOAD_BOOL(m_bAlertFirst);
+#ifdef _TRONBUILD
+	m_bReapplyChildModels = true;
+#endif
 }
 
 // ----------------------------------------------------------------------- //

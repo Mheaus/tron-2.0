@@ -64,6 +64,8 @@ class CVersionMgr
 #ifdef _TRONBUILD
 		// Tron port saves from this version on store the AI talk icons.
 		static const TSaveVersion	kSaveVersion__TronTalkIcons;
+		// Tron port saves from this version on store the Direction animation prop group.
+		static const TSaveVersion	kSaveVersion__TronAnimDirection;
 #endif
 	private:
 		static const TSaveVersion	kSaveVersion__CurrentBuild;
