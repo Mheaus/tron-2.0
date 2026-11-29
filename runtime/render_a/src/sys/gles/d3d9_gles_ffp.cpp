@@ -1,6 +1,7 @@
 // Generates GLSL ES 3.00 programs that do the Direct3D 9 fixed-function pipeline for one FFPKey.
 #include "d3d9_gles.h"
 
+#include <cstdlib>
 #include <cstring>
 #include <string>
 
@@ -357,6 +358,8 @@ std::string GenFragmentShader(const FFPKey &k)
             s += "  float f = vFog;\n";
         s += "  color.rgb = mix(uFogColor.rgb, color.rgb, clamp(f, 0.0, 1.0));\n";
     }
+    if (getenv("LT_DEBUG_GL_SOLID") && !k.bRHW)
+        s += "  color = vec4(1.0, 0.0, 1.0, 1.0);\n";
     s += "  fragColor = color;\n}\n";
     return s;
 }

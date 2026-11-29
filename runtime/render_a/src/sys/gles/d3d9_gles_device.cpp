@@ -190,7 +190,8 @@ bool Device::Init()
     glGenBuffers(1, &m_upIBO);
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_upIBO);
     glGenSamplers(8, m_samplers);
-    glFrontFace(GL_CW);
+    // Direct3D front faces are clockwise with y up. The shim negates y, so GL sees them counter-clockwise.
+    glFrontFace(GL_CCW);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
     glPixelStorei(GL_PACK_ALIGNMENT, 1);
     HasS3TC();
@@ -1251,7 +1252,6 @@ void Device::ApplyFixedState()
     switch (rs[D3DRS_CULLMODE])
     {
     case D3DCULL_NONE: glDisable(GL_CULL_FACE); break;
-    // Direct3D front faces are clockwise. The shim keeps that with glFrontFace(GL_CW).
     case D3DCULL_CW: glEnable(GL_CULL_FACE); glCullFace(GL_FRONT); break;
     default: glEnable(GL_CULL_FACE); glCullFace(GL_BACK); break;
     }
@@ -1479,12 +1479,35 @@ void Device::SetUniforms(FFPProgram *p, const FFPKey &k)
     }
 }
 
+// With LT_DEBUG_GL_FRAME=<n>, logs each draw of frame n.
+static bool TraceThisFrame(uint64_t frame)
+{
+    static const long long s_nFrame = getenv("LT_DEBUG_GL_FRAME") ? atoll(getenv("LT_DEBUG_GL_FRAME")) : -1;
+    return (long long)frame == s_nFrame;
+}
+
 bool Device::PrepareDraw(const VertexLayout &l, GLuint vbo, size_t base)
 {
     MakeCurrent();
     ApplyFixedState();
     FFPKey key;
     BuildKey(l, key);
+    if (TraceThisFrame(m_nFrame))
+    {
+        std::string st;
+        for (int i = 0; i < key.numStages; ++i)
+            st += " [" + std::to_string(key.colorOp[i]) + ":" + std::to_string(key.colorArg1[i]) + "," + std::to_string(key.colorArg2[i]) +
+                  " a" + std::to_string(key.alphaOp[i]) + ":" + std::to_string(key.alphaArg1[i]) + "," + std::to_string(key.alphaArg2[i]) +
+                  " tex" + std::to_string(key.texType[i]) + " tci" + std::to_string(key.texGen[i]) + "/" + std::to_string(key.texCoordIndex[i]) +
+                  " ttf" + std::to_string(key.texTransform[i]) + "]";
+        Log("draw fvf=0x%x stride=%u rt=%ux%u vp=%u,%u,%ux%u z=%u/%u/%u blend=%u %u>%u cull=%u light=%u lights=%d fog=%u atest=%u ref=%u tf=%08x%s",
+            (unsigned)l.fvf, l.stride, m_pRenderTarget->m_nWidth, m_pRenderTarget->m_nHeight, (unsigned)m_viewport.X,
+            (unsigned)m_viewport.Y, (unsigned)m_viewport.Width, (unsigned)m_viewport.Height, (unsigned)m_rs[D3DRS_ZENABLE],
+            (unsigned)m_rs[D3DRS_ZWRITEENABLE], (unsigned)m_rs[D3DRS_ZFUNC], (unsigned)m_rs[D3DRS_ALPHABLENDENABLE],
+            (unsigned)m_rs[D3DRS_SRCBLEND], (unsigned)m_rs[D3DRS_DESTBLEND], (unsigned)m_rs[D3DRS_CULLMODE], key.bLighting,
+            (int)std::count(m_lightOn.begin(), m_lightOn.end(), true), key.fogMode, key.alphaFunc, (unsigned)m_rs[D3DRS_ALPHAREF],
+            (unsigned)m_rs[D3DRS_TEXTUREFACTOR], st.c_str());
+    }
     FFPProgram *p = m_ffp.Get(key);
     if (!p)
         return false;
@@ -1541,6 +1564,18 @@ HRESULT STDMETHODCALLTYPE Device::DrawIndexedPrimitive(D3DPRIMITIVETYPE Primitiv
     if (!PrepareDraw(l, m_pStream->m_glBuffer, m_streamOffset + (size_t)(ptrdiff_t)BaseVertexIndex * stride))
         return D3DERR_INVALIDCALL;
     bool b32 = m_pIndices->m_format == D3DFMT_INDEX32;
+    if (TraceThisFrame(m_nFrame) && !l.bRHW)
+    {
+        const uint8_t *ib = m_pIndices->m_data.data();
+        uint32_t idx = b32 ? ((const uint32_t *)ib)[startIndex] : ((const uint16_t *)ib)[startIndex];
+        const float *v = (const float *)(m_pStream->m_data.data() + m_streamOffset + (size_t)(BaseVertexIndex + (INT)idx) * stride);
+        D3DMATRIX wvp = Mul(Mul(m_world[0], m_view), m_proj);
+        float c[4];
+        for (int j = 0; j < 4; ++j)
+            c[j] = v[0] * wvp.m[0][j] + v[1] * wvp.m[1][j] + v[2] * wvp.m[2][j] + wvp.m[3][j];
+        Log("  idx=%u base=%d start=%u count=%d pos=%g,%g,%g clip=%g,%g,%g,%g vb=%zu ib=%zu", idx, BaseVertexIndex, startIndex, count,
+            v[0], v[1], v[2], c[0], c[1], c[2], c[3], m_pStream->m_data.size(), m_pIndices->m_data.size());
+    }
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_pIndices->m_glBuffer);
     glDrawElements(mode, count, b32 ? GL_UNSIGNED_INT : GL_UNSIGNED_SHORT, (const void *)(size_t)(startIndex * (b32 ? 4 : 2)));
     CheckGL("DrawIndexedPrimitive");
