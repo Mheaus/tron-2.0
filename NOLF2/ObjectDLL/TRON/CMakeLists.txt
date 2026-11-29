@@ -337,6 +337,8 @@ add_library(${PROJECT_NAME} SHARED
     ../ObjectShared/WorldProperties.cpp
     BinaryBit.cpp
     CoreDump.cpp
+    IONode.cpp
+    ArchiveBin.cpp
     DiscDeflector.cpp
     GlobalsInit.cpp
     LightCycleMgr.cpp

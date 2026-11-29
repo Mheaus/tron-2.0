@@ -363,6 +363,9 @@ void BinaryBit::Load(ILTMessage_Read *pMsg, uint32 dwLoadFlags)
     LOAD_BYTE(m_byPSets);
 
 	LOAD_HOBJECT(m_hFX);
+#ifdef _TRONBUILD
+	g_pCommonLT->SetObjectFlags(m_hObject, OFT_Flags, FLAG_RAYHIT, FLAG_RAYHIT);
+#endif
 }
 
 // ----------------------------------------------------------------------- //
@@ -500,7 +503,12 @@ LTBOOL BinaryBit::InitialUpdate()
 {
 	// Make sure we can activate the object
 	g_pCommonLT->SetObjectFlags(m_hObject, OFT_User, USRFLG_CAN_ACTIVATE | USRFLG_REQUIRES_ENERGY, USRFLG_CAN_ACTIVATE | USRFLG_REQUIRES_ENERGY);
+#ifdef _TRONBUILD
+	// The client target ray only hits models that have FLAG_RAYHIT.
+	g_pCommonLT->SetObjectFlags(m_hObject, OFT_Flags, FLAG_VISIBLE | FLAG_RAYHIT, FLAG_VISIBLE | FLAG_RAYHIT);
+#else
 	g_pCommonLT->SetObjectFlags(m_hObject, OFT_Flags, FLAG_VISIBLE, FLAG_VISIBLE);
+#endif
 
 	// Set the permission sets
 	SET_OBJECT_PSETS_USER_FLAGS(m_hObject,m_byPSets)

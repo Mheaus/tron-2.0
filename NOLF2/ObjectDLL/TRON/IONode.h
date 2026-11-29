@@ -1,0 +1,40 @@
+// IONode: a Tron I/O node. A ping makes the node usable. Use sends the node command.
+
+#ifndef __IONODE_H__
+#define __IONODE_H__
+
+#include "PropType.h"
+#include <string>
+
+class IONode : public PropType
+{
+	public :
+
+		IONode();
+		virtual ~IONode();
+
+		// Turns the ping on or off for each node that has this ping name.
+		// Returns the number of nodes that have the ping name.
+		static int SetPing(const char* pszPingName, bool bOn);
+
+	protected :
+
+		uint32	EngineMessageFn(uint32 messageID, void *pData, LTFLOAT fData);
+		bool	OnTrigger(HOBJECT hSender, const CParsedMsg &cMsg);
+		bool	Setup();
+
+	private :
+
+		void	ReadIONodeProps();
+		void	HandleActivate(HOBJECT hSender);
+		void	UpdateCanActivate();
+		void	Save(ILTMessage_Write *pMsg);
+		void	Load(ILTMessage_Read *pMsg);
+
+		std::string	m_sPingName;
+		std::string	m_sTriggerCommand;
+		uint8		m_byPSets;
+		bool		m_bPinged;
+};
+
+#endif // __IONODE_H__
