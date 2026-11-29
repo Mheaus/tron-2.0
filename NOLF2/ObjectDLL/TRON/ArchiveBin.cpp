@@ -43,6 +43,12 @@ END_CLASS_DEFAULT(ArchiveBin, Prop, NULL, NULL)
 CMDMGR_BEGIN_REGISTER_CLASS(ArchiveBin)
 CMDMGR_END_REGISTER_CLASS(ArchiveBin, Prop)
 
+BEGIN_CLASS(Berry)
+END_CLASS_DEFAULT_FLAGS(Berry, GameBase, NULL, NULL, CF_HIDDEN)
+
+CMDMGR_BEGIN_REGISTER_CLASS(Berry)
+CMDMGR_END_REGISTER_CLASS(Berry, GameBase)
+
 namespace
 {
 	std::string ReadStringProp(const char* pszName, int nItem)
@@ -183,7 +189,105 @@ bool ArchiveBin::Setup()
 	m_dwFlags |= FLAG_VISIBLE | FLAG_SOLID | FLAG_RAYHIT;
 	m_dwUsrFlgs |= USRFLG_CAN_ACTIVATE;
 	m_ActivateTypeHandler.SetActivateType(ARCHIVEBIN_ACTIVATE_TYPE);
-	return Prop::Setup();
+	if (!Prop::Setup())
+		return false;
+
+	CreateContentModels();
+	return true;
+}
+
+// The retail bin shows its frame and one berry for each item, in the sockets of its model.
+void ArchiveBin::CreateContentModels()
+{
+	char szName[128];
+	sprintf(szName, "%s_Frame", GetObjectName(m_hObject));
+	CreateAttachedModel("ArchiveBin_Frame", "Frame", szName);
+
+	for (int i = 0; i < ARCHIVEBIN_MAX_ITEMS; ++i)
+	{
+		const Item &item = m_aItems[i];
+		if (item.sType.empty() || item.bWithdrawn)
+			continue;
+
+		const char* pszTemplate = "Berry";
+		if (stricmp(item.sType.c_str(), "Subroutine") == 0)
+			pszTemplate = "SubroutineBerry";
+		else if (stricmp(item.sType.c_str(), "Permission Set") == 0)
+			pszTemplate = "PSetBerry";
+		else if (stricmp(item.sType.c_str(), "Email") == 0)
+			pszTemplate = "DocumentBerry";
+
+		char szSocket[16];
+		sprintf(szSocket, "Socket%d", i + 1);
+		GetBerryName(i, szName, sizeof(szName));
+		CreateAttachedModel(pszTemplate, szSocket, szName);
+	}
+}
+
+HOBJECT ArchiveBin::CreateAttachedModel(const char* pszTemplate, const char* pszSocket, const char* pszName)
+{
+	ModelId eModel = g_pModelButeMgr->GetModelId(pszTemplate);
+	if (eModel == eModelIdInvalid)
+	{
+		g_pLTServer->CPrint("ArchiveBin %s: unknown model template %s. The bin shows no %s.",
+			GetObjectName(m_hObject), pszTemplate, pszTemplate);
+		return LTNULL;
+	}
+
+	ObjectCreateStruct theStruct;
+	INIT_OBJECTCREATESTRUCT(theStruct);
+	theStruct.m_ObjectType = OT_MODEL;
+	theStruct.m_Flags = FLAG_VISIBLE | FLAG_GOTHRUWORLD;
+	theStruct.m_Flags2 = FLAG2_DYNAMICDIRLIGHT;
+	g_pLTServer->GetObjectPos(m_hObject, &theStruct.m_Pos);
+	g_pLTServer->GetObjectRotation(m_hObject, &theStruct.m_Rotation);
+	SAFE_STRCPY(theStruct.m_Name, pszName);
+	SAFE_STRCPY(theStruct.m_Filename, g_pModelButeMgr->GetModelFilename(eModel));
+	g_pModelButeMgr->CopySkinFilenames(eModel, 0, (char*)theStruct.m_SkinNames, MAX_CS_FILENAME_LEN + 1);
+	g_pModelButeMgr->CopyRenderStyleFilenames(eModel, &theStruct);
+
+	HCLASS hClass = g_pLTServer->GetClass("Berry");
+	LPBASECLASS pModel = g_pLTServer->CreateObject(hClass, &theStruct);
+	if (!pModel)
+	{
+		g_pLTServer->CPrint("ArchiveBin %s: cannot create the %s model.", GetObjectName(m_hObject), pszTemplate);
+		return LTNULL;
+	}
+
+	LTVector vOffset(0.0f, 0.0f, 0.0f);
+	LTRotation rOffset;
+	HATTACHMENT hAttachment;
+	if (g_pLTServer->CreateAttachment(m_hObject, pModel->m_hObject, pszSocket, &vOffset, &rOffset, &hAttachment) != LT_OK)
+	{
+		g_pLTServer->CPrint("ArchiveBin %s: the model has no socket %s. The %s model is removed.",
+			GetObjectName(m_hObject), pszSocket, pszTemplate);
+		g_pLTServer->RemoveObject(pModel->m_hObject);
+		return LTNULL;
+	}
+
+	return pModel->m_hObject;
+}
+
+void ArchiveBin::GetBerryName(int nItem, char* pBuf, size_t nBufLen)
+{
+	snprintf(pBuf, nBufLen, "%s_Berry%d", GetObjectName(m_hObject), nItem + 1);
+}
+
+void ArchiveBin::RemoveBerry(int nItem)
+{
+	char szName[128];
+	GetBerryName(nItem, szName, sizeof(szName));
+
+	ObjArray<HOBJECT, 1> objArray;
+	g_pLTServer->FindNamedObjects(szName, objArray);
+	if (objArray.NumObjects() == 0)
+		return;
+
+	HOBJECT hBerry = objArray.GetObject(0);
+	HATTACHMENT hAttachment;
+	if (g_pLTServer->FindAttachment(m_hObject, hBerry, &hAttachment) == LT_OK)
+		g_pLTServer->RemoveAttachment(hAttachment);
+	g_pLTServer->RemoveObject(hBerry);
 }
 
 bool ArchiveBin::OnTrigger(HOBJECT hSender, const CParsedMsg &cMsg)
@@ -314,6 +418,7 @@ void ArchiveBin::Withdraw(int nItem, CTronPlayerObj* pPlayer)
 
 	pDamage->SetEnergy(pDamage->GetEnergy() - item.fCost);
 	item.bWithdrawn = true;
+	RemoveBerry(nItem);
 	g_pLTServer->CPrint("ArchiveBin %s: downloaded item %d (%s %s) for %.0f energy, at once (the retail download takes time).",
 		GetObjectName(m_hObject), nItem + 1, item.sType.c_str(), item.sName.c_str(), item.fCost);
 

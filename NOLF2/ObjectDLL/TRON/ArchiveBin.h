@@ -46,6 +46,10 @@ class ArchiveBin : public Prop
 		void	ShowWindow(bool bShow);
 		void	Withdraw(int nItem, CTronPlayerObj* pPlayer);
 		bool	GiveItem(Item &item, HOBJECT hPlayer);
+		void	CreateContentModels();
+		HOBJECT	CreateAttachedModel(const char* pszTemplate, const char* pszSocket, const char* pszName);
+		void	RemoveBerry(int nItem);
+		void	GetBerryName(int nItem, char* pBuf, size_t nBufLen);
 		void	Save(ILTMessage_Write *pMsg);
 		void	Load(ILTMessage_Read *pMsg);
 
@@ -57,6 +61,15 @@ class ArchiveBin : public Prop
 		int			m_aRowItem[MAX_DECISION_CHOICES];
 		int			m_nRows;
 		Item		m_aItems[ARCHIVEBIN_MAX_ITEMS];
+};
+
+// A model inside an archive bin: one berry for each item, and the frame.
+// The bin attaches it to a socket. The engine saves it with its attachment.
+class Berry : public GameBase
+{
+	public :
+
+		Berry() : GameBase(OT_MODEL) {}
 };
 
 #endif // __ARCHIVEBIN_H__
