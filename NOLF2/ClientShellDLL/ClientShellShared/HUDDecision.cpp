@@ -261,6 +261,13 @@ void CHUDDecision::UpdateLayout()
 {
 
 	const char *pTag = "DecisionWindow";
+#ifdef _TRONBUILD
+	// Tron levels use window style 0 for dialogue choices, laid out by [DecisionWindow0].
+	if (g_pLayoutMgr->Exist("DecisionWindow0"))
+		pTag = "DecisionWindow0";
+	else
+		g_pLTClient->CPrint("CHUDDecision: the layout has no [DecisionWindow0]. Dialogue choices use [DecisionWindow].");
+#endif
 	m_BasePos = g_pLayoutMgr->GetPoint(pTag,"Pos");
 
 	uint8 nFont = (uint8)g_pLayoutMgr->GetInt(pTag,"Font");
