@@ -6,6 +6,6 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 git -C "$ROOT" submodule update --init json cppcodec >/dev/null
-docker run --rm --name "web-engine-build-$$" -v "$ROOT":/src \
+docker run --rm --name "web-engine-build-$$" -e WEB_SAFE_HEAP -e WEB_LINE_TABLES -e JOBS -v "$ROOT":/src \
   -v web-engine-emcache:/emsdk/upstream/emscripten/cache -v web-engine-deps:/deps -v web-engine-build:/build \
   -w /src emscripten/emsdk:7.0.1-arm64 web/scripts/container-build.sh "$@"

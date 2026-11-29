@@ -12,7 +12,18 @@ set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -sSIDE_MODULE=1 -Wl,
 set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -sMAIN_MODULE=2 -sALLOW_MEMORY_GROWTH=1 -sMAXIMUM_MEMORY=4GB \
   -sSTACK_SIZE=8MB -sENVIRONMENT=web,worker,node -sFORCE_FILESYSTEM=1 -lnodefs.js -lworkerfs.js \
   -sASSERTIONS=2 -sSTACK_OVERFLOW_CHECK=2 --profiling-funcs \
-  -sEXPORTED_RUNTIME_METHODS=FS,NODEFS,WORKERFS,callMain,ENV")
+  -sMODULARIZE=1 -sEXPORT_NAME=createLithtech -sEXPORTED_RUNTIME_METHODS=FS,NODEFS,WORKERFS,callMain,ENV")
+option(WEB_SAFE_HEAP "Check every memory access (slow, for debugging)" OFF)
+if(WEB_SAFE_HEAP)
+  set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -sSAFE_HEAP=2")
+  set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -sSAFE_HEAP=2")
+endif()
+option(WEB_LINE_TABLES "Keep DWARF line tables, for emsymbolizer" OFF)
+if(WEB_LINE_TABLES)
+  add_compile_options(-gline-tables-only)
+  set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -gline-tables-only")
+  set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -gline-tables-only")
+endif()
 add_compile_options(-fPIC -sUSE_SDL=2)
 # The mpg123 build is outside the Emscripten sysroot.
 set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY BOTH)
