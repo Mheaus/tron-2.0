@@ -95,6 +95,10 @@ uint32 PatchRoutine::EngineMessageFn(uint32 messageID, void *pData, LTFLOAT fDat
 		case MID_INITIALUPDATE:
 		{
 			LTRESULT ret = GameBase::EngineMessageFn(messageID, pData, fData);
+			// The engine does not save the dims. The activation ray needs them.
+			LTVector vDims(PATCH_ROUTINE_DIMS, PATCH_ROUTINE_DIMS, PATCH_ROUTINE_DIMS);
+			g_pPhysicsLT->SetObjectDims(m_hObject, &vDims, 0);
+
 			// On a save load this message comes before Load.
 			if(fData != INITIALUPDATE_SAVEGAME)
 			{
@@ -268,9 +272,6 @@ void PatchRoutine::MoveAboveFloor()
 
 void PatchRoutine::StartIdle()
 {
-	LTVector vDims(PATCH_ROUTINE_DIMS, PATCH_ROUTINE_DIMS, PATCH_ROUTINE_DIMS);
-	g_pPhysicsLT->SetObjectDims(m_hObject, &vDims, 0);
-
 	if(!m_nCurrentHealth && !m_nCurrentEnergy)
 	{
 		return;
