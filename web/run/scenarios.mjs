@@ -93,6 +93,22 @@ export const SCENARIOS = {
     ],
   },
 
+  // A level loaded from the command line, with GL errors traced.
+  m0101: {
+    query: '?arg=%2Brunworld&arg=worlds/retailsingleplayer/m01-01&env=LT_DEBUG_GL=1',
+    runFull: true,
+    steps: [
+      { waitFor: /input: the engine wants the pointer/, timeout: 120000 },
+      { wait: 20000, shot: 'm0101-1' },
+      { clickOverlay: true, optional: true },
+      { eval: () => self.lithtechInput.move(300, 0) },
+      { down: 'KeyW' },
+      { wait: 4000 },
+      { up: 'KeyW', shot: 'm0101-2-moved' },
+    ],
+    checks: (text) => ({ noGLError: !/d3dgl: GL error/.test(text) }),
+  },
+
   // Keyboard only: open a screen from the main menu and come back with Escape.
   'menu-keys': {
     steps: [
