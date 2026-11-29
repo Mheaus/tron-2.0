@@ -70,7 +70,6 @@ bool CRegMgr::Init(const char* sCompany, const char* sApp, const char* sVersion,
 {
     const char *pSubKey = (sRoot2 != nullptr) ? sRoot2 : "software";
     std::string base{"{\"HKEY_LOCAL_MACHINE\":{\"software\":{}},\"HKEY_CURRENT_USER\":{\"software\":{}}}\n"};
-    auto a = split(base, ',');
     std::ifstream json_file{"LithTech.reg.json"};
     if (json_file.is_open()) {
         m_jDoc = json::parse(json_file);
@@ -192,6 +191,9 @@ std::vector<std::basic_string<B>> split(const std::basic_string<B> &src, B sep)
     
     return vec;        
 }
+
+// The game modules call split<char>. They only see the declaration in their headers.
+template std::vector<std::string> split<char>(const std::string &src, char sep);
 
 #include "cppcodec/base64_rfc4648.hpp"
 
