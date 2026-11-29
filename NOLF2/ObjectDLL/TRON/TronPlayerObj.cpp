@@ -12,6 +12,7 @@
 
 #include "StdAfx.h"
 #include "TronPlayerObj.h"
+#include "IONode.h"
 #include "WeaponFireInfo.h"
 #include "Attachments.h"
 #include "ParsedMsg.h"
@@ -1182,8 +1183,23 @@ bool CTronPlayerObj::OnTrigger(HOBJECT hSender, const CParsedMsg &cMsg)
 	static CParsedMsg::CToken s_cTok_Acquire_Note(TRIGGER_ACQUIRE_NOTE);
 	static const char* const s_aszMissingCommands[] =
 	{
-		"ADDPING", "REMOVEPING", "IOCAM", "SETSUBHELP",
+		"IOCAM", "SETSUBHELP",
 	};
+	static CParsedMsg::CToken s_cTok_Add_Ping("ADDPING");
+	static CParsedMsg::CToken s_cTok_Remove_Ping("REMOVEPING");
+	if (cMsg.GetArg(0) == s_cTok_Add_Ping || cMsg.GetArg(0) == s_cTok_Remove_Ping)
+	{
+		if (cMsg.GetArgCount() < 2)
+		{
+			g_pLTServer->CPrint("%s: no ping name.", cMsg.GetArg(0).c_str());
+			return true;
+		}
+		bool bOn = (cMsg.GetArg(0) == s_cTok_Add_Ping);
+		int nNodes = IONode::SetPing(cMsg.GetArg(1), bOn);
+		// The ping icon of the retail HUD is not drawn in this port.
+		g_pLTServer->CPrint("Ping %s is %s on %d I/O node(s). No HUD ping icon is drawn.", cMsg.GetArg(1).c_str(), bOn ? "on" : "off", nNodes);
+		return true;
+	}
 	for (const char* pszCommand : s_aszMissingCommands)
 	{
 		if (stricmp(cMsg.GetArg(0), pszCommand) == 0)
