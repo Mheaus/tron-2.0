@@ -811,6 +811,53 @@ uint32 sdl2_keycode_to_vkey(SDL_Keycode key)
 	return 0;
 }
 
+// A key or button that goes down and up between two input reads must stay down
+// for one read. If not, a fast tap (for example from a VNC client) is lost.
+static bool s_bKeyDownSinceRead[SDL_NUM_SCANCODES];
+static bool s_bKeyReleaseAfterRead[SDL_NUM_SCANCODES];
+static bool s_bMouseDownSinceRead[2];
+static bool s_bMouseReleaseAfterRead[2];
+
+static void SetMouseButton(int iButton, bool bDown)
+{
+	if (bDown)
+	{
+		g_ClientGlob.m_mousedown[iButton] = 1;
+		s_bMouseDownSinceRead[iButton] = true;
+		s_bMouseReleaseAfterRead[iButton] = false;
+	}
+	else if (s_bMouseDownSinceRead[iButton])
+	{
+		s_bMouseReleaseAfterRead[iButton] = true;
+	}
+	else
+	{
+		g_ClientGlob.m_mousedown[iButton] = 0;
+	}
+}
+
+static void ApplyReleasesAfterRead()
+{
+	for (int i = 0; i < SDL_NUM_SCANCODES; ++i)
+	{
+		s_bKeyDownSinceRead[i] = false;
+		if (s_bKeyReleaseAfterRead[i])
+		{
+			s_bKeyReleaseAfterRead[i] = false;
+			g_ClientGlob.m_SDLInputs[i] = 0;
+		}
+	}
+	for (int i = 0; i < 2; ++i)
+	{
+		s_bMouseDownSinceRead[i] = false;
+		if (s_bMouseReleaseAfterRead[i])
+		{
+			s_bMouseReleaseAfterRead[i] = false;
+			g_ClientGlob.m_mousedown[i] = 0;
+		}
+	}
+}
+
 void client_input(SDL_Event e)
 {
 	uint32 vkey;
@@ -823,7 +870,11 @@ void client_input(SDL_Event e)
 			fprintf(stderr, "LTINPUT type=0x%x key=%d\n", e.type, (int)e.key.keysym.sym);
 		else if (e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEBUTTONUP)
 			fprintf(stderr, "LTINPUT type=0x%x button=%d\n", e.type, (int)e.button.button);
-		else if (e.type != SDL_MOUSEMOTION)
+		else if (e.type == SDL_MOUSEMOTION)
+			fprintf(stderr, "LTINPUT motion x=%d y=%d rel=%d,%d\n", e.motion.x, e.motion.y, e.motion.xrel, e.motion.yrel);
+		else if (e.type == SDL_WINDOWEVENT)
+			fprintf(stderr, "LTINPUT window event=%d\n", (int)e.window.event);
+		else
 			fprintf(stderr, "LTINPUT type=0x%x\n", e.type);
 	}
 
@@ -833,6 +884,8 @@ void client_input(SDL_Event e)
 		scancode = SDL_GetScancodeFromKey(e.key.keysym.sym);
 		g_ClientGlob.m_SDLDowns[scancode] = 1;
 		g_ClientGlob.m_SDLInputs[scancode] = 1;
+		s_bKeyDownSinceRead[scancode] = true;
+		s_bKeyReleaseAfterRead[scancode] = false;
 
 		if (g_ClientGlob.m_nKeyDowns < MAX_KEYBUFFER)
 		{
@@ -845,7 +898,10 @@ void client_input(SDL_Event e)
 	{
 		scancode = SDL_GetScancodeFromKey(e.key.keysym.sym);
 		g_ClientGlob.m_SDLUps[scancode] = 1;
-		g_ClientGlob.m_SDLInputs[scancode] = 0;
+		if (s_bKeyDownSinceRead[scancode])
+			s_bKeyReleaseAfterRead[scancode] = true;
+		else
+			g_ClientGlob.m_SDLInputs[scancode] = 0;
 
 		if (g_ClientGlob.m_nKeyUps < MAX_KEYBUFFER)
 		{
@@ -856,29 +912,19 @@ void client_input(SDL_Event e)
 	}
 	else if( e.type == SDL_MOUSEMOTION )
 	{
-		g_ClientGlob.m_mouserel[0] = e.motion.xrel;
-		g_ClientGlob.m_mouserel[1] = e.motion.yrel;
+		g_ClientGlob.m_mouserel[0] += e.motion.xrel;
+		g_ClientGlob.m_mouserel[1] += e.motion.yrel;
 	}
-	else if( e.type == SDL_MOUSEBUTTONDOWN)
+	else if( e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEBUTTONUP )
 	{
+		bool bDown = (e.type == SDL_MOUSEBUTTONDOWN);
 		if (e.button.button == SDL_BUTTON_LEFT)
 		{
-			g_ClientGlob.m_mousedown[0] = 1;
+			SetMouseButton(0, bDown);
 		}
 		if (e.button.button == SDL_BUTTON_RIGHT)
 		{
-			g_ClientGlob.m_mousedown[1] = 1;
-		}
-	}
-	else if( e.type == SDL_MOUSEBUTTONUP)
-	{
-		if (e.button.button == SDL_BUTTON_LEFT)
-		{
-			g_ClientGlob.m_mousedown[0] = 0;
-		}
-		if (e.button.button == SDL_BUTTON_RIGHT)
-		{
-			g_ClientGlob.m_mousedown[1] = 0;
+			SetMouseButton(1, bDown);
 		}
 	}
 	else if (e.type == SDL_MOUSEWHEEL)
@@ -898,6 +944,7 @@ LTRESULT CClientMgr::Update()
 	g_ClientGlob.m_mouserel[0] = 0;
 	g_ClientGlob.m_mouserel[1] = 0;
 	g_ClientGlob.m_mousewheel = 0;
+	ApplyReleasesAfterRead();
 	while( SDL_PollEvent( &e ) != 0 )
 	{
 		if( e.type == SDL_QUIT )
@@ -1113,6 +1160,7 @@ void CClientMgr::ProcessAllInput(bool bForceClear) {
 
 	memset((void*)pCurSlot, 0, MAX_CLIENT_COMMANDS);
 	m_InputMgr->ReadInput(m_InputMgr, pCurSlot, m_AxisOffsets, (void*)g_ClientGlob.m_SDLInputs, g_ClientGlob.m_mousedown, g_ClientGlob.m_mouserel, g_ClientGlob.m_mousewheel);
+	ApplyReleasesAfterRead();
 
     if (!m_bInputState || (bForceClear || dsi_IsConsoleUp()))
     {
@@ -2374,6 +2422,13 @@ static void ClientStringKeyCallback(LTAnimTracker *pTracker, AnimKeyFrame *pFram
     pInst = pTracker->GetModelInstance();
     if (!pInst)
         return;
+
+    static const bool s_bDebugModelKeys = getenv("LT_DEBUG_MODELKEYS") != nullptr;
+    if (s_bDebugModelKeys)
+    {
+        dsi_ConsolePrint("LT_DEBUG_MODELKEYS %s: '%s' notify=%d", pInst->GetModelDB() ? pInst->GetModelDB()->GetFilename() : "?",
+            pFrame->m_pString, (pInst->cd.m_ClientFlags & CF_NOTIFYMODELKEYS) ? 1 : 0);
+    }
 
     if (!(pInst->cd.m_ClientFlags & CF_NOTIFYMODELKEYS))
         return;

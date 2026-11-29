@@ -18,7 +18,11 @@
 #endif
 #ifndef __EMSCRIPTEN__
 #include <execinfo.h>
+#ifdef __APPLE__
+#include <sys/ucontext.h>
+#else
 #include <ucontext.h>
+#endif
 #endif
 
 //holder for command line argument mgr interface.
@@ -143,8 +147,12 @@ static bool RunFrame(ClientGlob *pGlob, bool &bPrevHighPriority)
     }
 
 #ifndef __EMSCRIPTEN__
+    // A VNC client sends absolute positions. A warp to the window center
+    // makes each move count from the center, and XInput2 relative mode
+    // gets no motion from XTEST. So use the plain motion deltas.
+    static const bool bAbsoluteMouse = getenv("LT_MOUSE_ABSOLUTE") != nullptr;
     SDL_Rect wndRect;
-    if (g_CV_CursorCenter && !g_ClientGlob.m_bLostFocus) {
+    if (g_CV_CursorCenter && !g_ClientGlob.m_bLostFocus && !bAbsoluteMouse) {
         SDL_GetWindowSize(pGlob->m_window, &wndRect.w,&wndRect.h);
         SDL_GetWindowPosition(pGlob->m_window, &wndRect.x,&wndRect.y);
         SDL_WarpMouseInWindow(pGlob->m_window, wndRect.w/2, wndRect.h/2);
@@ -279,6 +287,9 @@ int RunClientApp()
 #endif
 
     if(StartClient(pGlob)) {
+        if (getenv("LT_MOUSE_ABSOLUTE")) {
+            dsi_PrintToConsole("LT_MOUSE_ABSOLUTE: no relative mouse mode and no cursor warp");
+        }
         pGlob->m_bProcessWindowMessages = true;
 #ifdef __EMSCRIPTEN__
         // The browser presents a frame only when control returns to the event loop.
@@ -327,8 +338,12 @@ static void PrintCrash(int sig, siginfo_t *info, void *context)
     s_bCrashed = 1;
 
     void *pc = nullptr;
-#if defined(__x86_64__)
+#if defined(__APPLE__) && defined(__aarch64__)
+    pc = reinterpret_cast<void *>(static_cast<ucontext_t *>(context)->uc_mcontext->__ss.__pc);
+#elif defined(__x86_64__)
     pc = reinterpret_cast<void *>(static_cast<ucontext_t *>(context)->uc_mcontext.gregs[REG_RIP]);
+#elif defined(__aarch64__)
+    pc = reinterpret_cast<void *>(static_cast<ucontext_t *>(context)->uc_mcontext.pc);
 #endif
     Dl_info where = {};
     dladdr(pc, &where);
@@ -363,6 +378,10 @@ static void InstallCrashHandler()
 #endif
 }
 
+#ifdef LT_D3D9_GLES
+extern "C" void d3dgl_ConfigureSDL();
+#endif
+
 int main(int p1, char *p2[])
 {
 #ifdef __EMSCRIPTEN__
@@ -370,6 +389,9 @@ int main(int p1, char *p2[])
     SDL_Init(SDL_INIT_TIMER | SDL_INIT_EVENTS);
 #else
 	SDL_Init(SDL_INIT_EVERYTHING);
+#endif
+#ifdef LT_D3D9_GLES
+	d3dgl_ConfigureSDL();
 #endif
     InstallCrashHandler();
     LTMemInit();

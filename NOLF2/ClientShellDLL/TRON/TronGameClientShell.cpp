@@ -57,6 +57,12 @@ CTronGameClientShell::~CTronGameClientShell()
 uint32 CTronGameClientShell::OnEngineInitialized(RMode *pMode, LTGUID *pAppGuid)
 {
 	uint32 nResult = CGameClientShell::OnEngineInitialized(pMode, pAppGuid);
+
+	// Tron levels light characters with narrow DirLights that only the
+	// renderer of that time applied to models without the spot cone.
+	g_pLTClient->RunConsoleString("ModelLightIgnoreSpotFOV 1");
+	g_pLTClient->CPrint("Tron: ModelLightIgnoreSpotFOV 1, static spot lights light models as point lights");
+
 	return nResult;
 }
 

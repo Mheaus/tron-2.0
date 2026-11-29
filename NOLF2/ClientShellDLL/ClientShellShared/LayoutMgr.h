@@ -338,6 +338,7 @@ public:
 	uint32		GetMenuSelectedColor(eMenuID menuId);
 	uint32		GetMenuNonSelectedColor(eMenuID menuId);
 	uint32		GetMenuDisabledColor(eMenuID menuId);
+	LTVector	GetMenuDefaultColor(const char *pAttribute);
 
     LTBOOL      MenuHasCustomValue(eMenuID menuId, const char *pAttribute);
     LTIntPt     GetMenuCustomPoint(eMenuID menuId, const char *pAttribute);

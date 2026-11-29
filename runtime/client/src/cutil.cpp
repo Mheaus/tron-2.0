@@ -187,10 +187,38 @@ void CClientMgr::ForwardCommandChanges(int32 *pChanges, int32 nChanges)
 }
 
 
+// LT_DEBUG_FPS=<seconds> prints the frame rate and the slowest frame of each period to stderr.
+static void TraceFrameRate(uint32 nNowMS, uint32 nFrameMS)
+{
+    static const char *s_pPeriod = getenv("LT_DEBUG_FPS");
+    if (!s_pPeriod)
+        return;
+
+    static const uint32 s_nPeriodMS = atoi(s_pPeriod) > 0 ? atoi(s_pPeriod) * 1000 : 5000;
+    static uint32 s_nStartMS = nNowMS;
+    static uint32 s_nFrames = 0;
+    static uint32 s_nWorstMS = 0;
+
+    ++s_nFrames;
+    if (nFrameMS > s_nWorstMS)
+        s_nWorstMS = nFrameMS;
+
+    uint32 nElapsedMS = nNowMS - s_nStartMS;
+    if (nElapsedMS < s_nPeriodMS)
+        return;
+
+    fprintf(stderr, "LTFPS fps=%.1f frames=%u avg_ms=%.1f worst_ms=%u\n",
+        s_nFrames * 1000.0f / nElapsedMS, s_nFrames, (float)nElapsedMS / s_nFrames, s_nWorstMS);
+    s_nStartMS = nNowMS;
+    s_nFrames = 0;
+    s_nWorstMS = 0;
+}
+
 void CClientMgr::UpdateFrameRate()
 {
     m_FramerateTracker.Add(1.0f);
     m_FramerateTracker.Update(m_FrameTime);
+    TraceFrameRate(m_nCurUpdateTimeMS, m_nFrameTimeMS);
 }
 
 

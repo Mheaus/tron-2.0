@@ -619,7 +619,11 @@ LTRESULT r_InitRender(RMode *pMode, const char* window_name)
 	r_TermRender(0, false);
 #ifdef USE_DXVK
 	window = g_ClientGlob.m_window;
+#ifdef LT_D3D9_GLES
+	flags = SDL_WINDOW_OPENGL;
+#else
 	flags = SDL_WINDOW_VULKAN;
+#endif
 #else
 	window = (SDL_Window*)dsi_GetSDL2Window();
 #endif

@@ -27,6 +27,7 @@ namespace
 {
 	bool bHK = false;
 	uint32 g_nSelectColor = argbWhite;
+	uint32 g_nBarNonSelectColor = argbBlack;
 }
 
 //////////////////////////////////////////////////////////////////////
@@ -104,6 +105,14 @@ LTBOOL CMenuMgr::Init()
 	uint8 nG = (uint8)vCol.y;
 	uint8 nB = (uint8)vCol.z;
 	g_nSelectColor = SET_ARGB(0xFF,nR,nG,nB);
+#ifdef _TRONBUILD
+	// Retail Tron draws black tabs on the blue bar. Use the [Menu] colour to make them readable.
+	if (g_pLayoutMgr->HasValue(pTag,"NonSelectedColor"))
+	{
+		vCol = g_pLayoutMgr->GetVector(pTag,"NonSelectedColor");
+		g_nBarNonSelectColor = SET_ARGB(0xFF,(uint8)vCol.x,(uint8)vCol.y,(uint8)vCol.z);
+	}
+#endif
 
 	m_nBarSize = size;
 
@@ -119,7 +128,7 @@ LTBOOL CMenuMgr::Init()
 	{
 		CLTGUITextCtrl *pCtrl = debug_new(CLTGUITextCtrl);
 		pCtrl->Create(pMenu->GetTitle(),i++,0,pFont, m_nFontSize,&m_MenuBar);
-		pCtrl->SetColors(g_nSelectColor,argbBlack,argbWhite);
+		pCtrl->SetColors(g_nSelectColor,g_nBarNonSelectColor,argbWhite);
 		pCtrl->SetParam1(pMenu->GetMenuID());
 		m_MenuBar.AddControl(pCtrl,0);
 	}
@@ -541,7 +550,7 @@ void CMenuMgr::AdjustControls()
 	}
 
 #ifdef _TRONBUILD
-	// The TrueType fallback fonts make the tab labels wider than the Tron bar.
+	// The six tab labels are wider than the retail bar, which was made for four menus.
 	// CSubMenu::UpdateFrame draws 3/4 of the width, so the width must cover the labels at that ratio.
 	uint16 nNeeded = (uint16)(offset.x * 4 / 3 + 1);
 	if (nNeeded > m_MenuBar.GetBaseWidth())
@@ -958,13 +967,13 @@ void CMenuMgr::EnableMenuBar(bool bEnable/*=true*/, uint32 nMenuFlags/*=MB_ALL*/
 
 			if (pCtrl->IsDisabled())
 			{
-				pCtrl->SetColors(g_nSelectColor,argbBlack,argbGray);
+				pCtrl->SetColors(g_nSelectColor,g_nBarNonSelectColor,argbGray);
 			}
 			else
 			{
 				// Control is enabled, so we'll set it's "disabled" color to white...
 
-				pCtrl->SetColors(g_nSelectColor,argbBlack,argbWhite);
+				pCtrl->SetColors(g_nSelectColor,g_nBarNonSelectColor,argbWhite);
 
 				// We need to disable the current menu control here using the new
 				// color (i.e., it will appear white signifying it is actually

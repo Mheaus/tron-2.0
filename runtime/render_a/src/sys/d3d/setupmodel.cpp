@@ -20,6 +20,8 @@
 #include "rendermodelinfolist.h"
 
 #include "modeldebug.h"
+#include "rendererconsolevars.h"
+#include <set>
 
 //------------------------------------------------------------------
 //------------------------------------------------------------------
@@ -149,7 +151,7 @@ void ModelDraw::StaticLightCB(WorldTreeObj *pObj, void *pUser)
 
 	CRenderLight RenderLight;
 
-	if(pStaticLight->m_FOV > -0.99f)
+	if((pStaticLight->m_FOV > -0.99f) && !g_CV_ModelLightIgnoreSpotFOV.m_Val)
 	{
 		RenderLight.SetupSpotLight(	vPos, vDir, vColor,
 									pStaticLight->m_AttCoefs, 
@@ -332,6 +334,7 @@ void ModelDraw::SetupModelLight(ModelInstance* pInstance, const ModelHookData& H
 
 	// Global directional light dir.
 	float fDirLightAmount = 0.0f;
+	LTVector vDebugAmbient(-1.0f, -1.0f, -1.0f);
 
 	if (g_have_world && g_CV_ModelApplySun.m_Val && 
 		(g_pStruct->m_GlobalLightColor.x || g_pStruct->m_GlobalLightColor.y || g_pStruct->m_GlobalLightColor.z))
@@ -382,6 +385,7 @@ void ModelDraw::SetupModelLight(ModelInstance* pInstance, const ModelHookData& H
 		vAmbientLight.z = ambientColor.rgb.b;
 
 		LightList.AddAmbient(vAmbientLight);
+		vDebugAmbient = vAmbientLight;
 	}
 
 
@@ -428,6 +432,27 @@ void ModelDraw::SetupModelLight(ModelInstance* pInstance, const ModelHookData& H
 		foInfo.m_pCBUser = &CallbackData;
 
 		world_bsp_client->ClientTree()->FindObjectsInBox2(&foInfo);
+	}
+
+	static const bool s_bDebugModelLight = getenv("LT_DEBUG_MODELLIGHT") != nullptr;
+	static std::set<ModelInstance*> s_LoggedInstances;
+	if (s_bDebugModelLight && s_LoggedInstances.insert(pInstance).second)
+	{
+		dsi_ConsolePrint("LTMLIGHT %s pos %.0f %.0f %.0f ambient %.0f %.0f %.0f sun %.2f x (%.0f %.0f %.0f) toamb %.2f lights %u dyn %u",
+			pInstance->GetModelDB()->GetFilename(), vInstancePosition.x, vInstancePosition.y, vInstancePosition.z,
+			vDebugAmbient.x, vDebugAmbient.y, vDebugAmbient.z, fDirLightAmount,
+			g_pStruct->m_GlobalLightColor.x, g_pStruct->m_GlobalLightColor.y, g_pStruct->m_GlobalLightColor.z,
+			g_pStruct->m_GlobalLightConvertToAmbient, LightList.GetNumLights(), g_nNumObjectDynamicLights);
+		for (uint32 nLight = 0; nLight < LightList.GetNumLights(); ++nLight)
+		{
+			const CRenderLight& Light = LightList.GetLight(nLight);
+			const LTVector& vSample = LightList.GetLightSample(nLight);
+			dsi_ConsolePrint("LTMLIGHT   light type %d att %d pos %.0f %.0f %.0f color %.0f %.0f %.0f radius %.0f coef %.3g %.3g %.3g sample %.1f %.1f %.1f",
+				(int)Light.GetType(), (int)Light.GetAttType(),
+				Light.GetPos().x, Light.GetPos().y, Light.GetPos().z,
+				Light.GetColor().x, Light.GetColor().y, Light.GetColor().z, Light.GetRadius(),
+				Light.GetAttCoeff().x, Light.GetAttCoeff().y, Light.GetAttCoeff().z, vSample.x, vSample.y, vSample.z);
+		}
 	}
 }
 

@@ -300,8 +300,25 @@ static LTRESULT ModelExtraInit(	LTObject			*pObject,
 	}
 
 	g_pClientMgr->UpdateModelDims(pModelInstance);
-  
-   
+
+	static const bool s_bDebugSkins = getenv("LT_DEBUG_SKINS") != nullptr;
+	if (s_bDebugSkins)
+	{
+		dsi_ConsolePrint("LTSKIN model %s", pModel ? pModel->GetFilename() : "?");
+		for (i = 0; i < MAX_MODEL_TEXTURES; i++)
+		{
+			if (IsFileValid(pSetup->m_SkinNames[i]))
+				dsi_ConsolePrint("LTSKIN   skin %d %s -> %s", i, client_file_mgr->GetFilename(&pSetup->m_SkinNames[i]),
+					pModelInstance->m_pSkins[i] ? "ok" : "NULL");
+		}
+		for (i = 0; i < MAX_MODEL_RENDERSTYLES; i++)
+		{
+			if (IsFileValid(pSetup->m_RenderStyleNames[i]))
+				dsi_ConsolePrint("LTSKIN   rs %d %s -> %s", i, client_file_mgr->GetFilename(&pSetup->m_RenderStyleNames[i]),
+					pModelInstance->m_pRenderStyles[i] ? "ok" : "NULL");
+		}
+	}
+
     return LT_OK;
 }
 
