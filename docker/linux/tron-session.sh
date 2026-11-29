@@ -1,28 +1,30 @@
 #!/bin/bash
 # Interactive headless session for play tests.
 #   tron-session.sh start                 start the container and the game (TRON_ARGS adds game arguments)
-#   tron-session.sh shot <name>           save a screenshot to build-tron/shots/<name>.png
+#   tron-session.sh shot <name>           save a screenshot to <build dir>/shots/<name>.png
 #   tron-session.sh click <x> <y>         left click at a point of the 1024x768 screen
 #   tron-session.sh key <keys...>         send keys (xdotool names: Return Escape Up w ...)
 #   tron-session.sh hold <key> <seconds>  hold a key down
 #   tron-session.sh log [lines]           show the end of the game log
 #   tron-session.sh alive                 print whether the game process still runs
-#   tron-session.sh bt                    print the frames of the last crash from build-tron/rundir/core
+#   tron-session.sh bt                    print the frames of the last crash from <build dir>/rundir/core
 #   tron-session.sh stop                  stop the container
+# TRON_ARCH=arm64|amd64 picks the build (default: this machine): build-tron-arm64 or build-tron.
 set -euo pipefail
 
 name=${TRON_SESSION:-tron-session}
 repo=$(cd "$(dirname "$0")/../.." && pwd)
 game_dir=${TRON_GAME_DIR:-$HOME/games/tron2}
+. "$repo/docker/linux/tron-arch.sh"
 run() { docker exec "$name" bash -c "export DISPLAY=:99; $1"; }
 
 case "${1:-}" in
   start)
     docker rm -f "$name" >/dev/null 2>&1 || true
-    docker run -d --name "$name" --platform linux/amd64 \
-      -e LT_CONSOLE_STDERR=1 -e LT_DEBUG_ERRORS=1 -e LT_DEBUG_CRASH=1 ${LT_DEBUG_INPUT:+-e LT_DEBUG_INPUT=$LT_DEBUG_INPUT} ${LT_DEBUG_SPRITES:+-e LT_DEBUG_SPRITES=$LT_DEBUG_SPRITES} ${LT_DEBUG_TARGET:+-e LT_DEBUG_TARGET=$LT_DEBUG_TARGET} ${LT_DEBUG_DIALOGUE:+-e LT_DEBUG_DIALOGUE=$LT_DEBUG_DIALOGUE} ${LT_DEBUG_COMMANDS:+-e LT_DEBUG_COMMANDS=$LT_DEBUG_COMMANDS} \
-      -v "$repo":/src -v "$game_dir":/game:ro -w /src/build-tron/rundir \
-      lithtech-tron-build sleep infinity >/dev/null
+    docker run -d --name "$name" --platform "linux/$tron_arch" \
+      -e LT_CONSOLE_STDERR=1 -e LT_DEBUG_ERRORS=1 -e LT_DEBUG_CRASH=1 ${LT_DEBUG_INPUT:+-e LT_DEBUG_INPUT=$LT_DEBUG_INPUT} ${LT_DEBUG_SPRITES:+-e LT_DEBUG_SPRITES=$LT_DEBUG_SPRITES} ${LT_DEBUG_TARGET:+-e LT_DEBUG_TARGET=$LT_DEBUG_TARGET} ${LT_DEBUG_DIALOGUE:+-e LT_DEBUG_DIALOGUE=$LT_DEBUG_DIALOGUE} ${LT_DEBUG_COMMANDS:+-e LT_DEBUG_COMMANDS=$LT_DEBUG_COMMANDS} ${LT_DEBUG_FPS:+-e LT_DEBUG_FPS=$LT_DEBUG_FPS} \
+      -v "$repo":/src -v "$game_dir":/game:ro -w "/src/$tron_build/rundir" \
+      "$tron_image" sleep infinity >/dev/null
     run 'Xvfb :99 -screen 0 1024x768x24 >/dev/null 2>&1 &'
     sleep 2
     run 'export VK_ICD_FILENAMES=$(ls /usr/share/vulkan/icd.d/lvp_icd*.json | head -1) SDL_AUDIODRIVER=dummy ALSOFT_DRIVERS=null;
@@ -31,9 +33,9 @@ case "${1:-}" in
     echo started
     ;;
   shot)
-    mkdir -p "$repo/build-tron/shots"
-    run "import -window root /src/build-tron/shots/$2.png"
-    echo "build-tron/shots/$2.png"
+    mkdir -p "$repo/$tron_build/shots"
+    run "import -window root /src/$tron_build/shots/$2.png"
+    echo "$tron_build/shots/$2.png"
     ;;
   click)
     run "xdotool mousemove $2 $3 && sleep 0.2 && xdotool mousedown 1 && sleep 0.1 && xdotool mouseup 1"
@@ -52,7 +54,11 @@ case "${1:-}" in
     run 'ps -o stat= -C Lithtech | grep -qv Z && echo alive || echo dead'
     ;;
   bt)
-    python3 "$repo/docker/linux/rosetta-core-frames.py" "$repo/build-tron/rundir/core" "${2:-40}" |
+    if [ "$tron_arch" = arm64 ]; then
+      run "gdb -batch -q -ex 'bt ${2:-40}' ./Lithtech core 2>&1 | grep '^#'"
+      exit
+    fi
+    python3 "$repo/docker/linux/rosetta-core-frames.py" "$repo/$tron_build/rundir/core" "${2:-40}" |
       while read -r file offset; do
         case "$file" in
           /*) printf '%s %s ' "${file##*/}" "$offset"
