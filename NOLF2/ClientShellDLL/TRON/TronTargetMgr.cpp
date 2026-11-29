@@ -19,6 +19,7 @@
 #include "PickupItemFX.h"
 #include "PlayerMgr.h"
 #include "VarTrack.h"
+#include "ActivateObjectFX.h"
 
 extern VarTrack g_vtActivationDistance;
 
@@ -328,7 +329,7 @@ void CTronTargetMgr::Update()
 				g_pLTClient->SendToServer(cMsg.Read(), MESSAGE_GUARANTEED);
 				SetTargetStringID(IDS_TRANSFER_ENERGY);
 			}
-			else
+			else if (!SetActivateTypeTarget())
 			{
 				SetTargetStringID(IDS_TARGET_USE);
 			}
@@ -411,3 +412,29 @@ let the crosshair know when a a transfer starts
 	IDS_TRANSFER_ENERGY_SUCCESS		"Energy transfer successful."
 
 */
+
+// Shows the string of the retail activate type of the target (ActivateTypes.txt), as CTargetMgr does.
+// Returns false if the target has no activate type with a string for its state.
+bool CTronTargetMgr::SetActivateTypeTarget()
+{
+	CActivateObjectHandler::ActivateObjList::const_iterator iter = CActivateObjectHandler::GetActivateObjectList().begin();
+	for (; iter != CActivateObjectHandler::GetActivateObjectList().end(); ++iter)
+	{
+		CActivateObjectHandler *pActivateObj = *iter;
+		if (pActivateObj->GetHOBJECT() != m_hTarget)
+			continue;
+
+		ACTIVATETYPE *pType = g_pActivateTypeMgr->GetActivateType(pActivateObj->m_nId);
+		if (!pType)
+			return false;
+
+		uint32 dwStringID = pType->dwStateID[pActivateObj->m_eState];
+		if (dwStringID == (uint32)-1)
+			return false;
+
+		m_bCanActivate = !pActivateObj->m_bDisabled;
+		SetTargetStringID((uint16)dwStringID);
+		return true;
+	}
+	return false;
+}

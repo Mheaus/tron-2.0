@@ -26,6 +26,8 @@ public:
 	bool IsEnergyRequired() {return m_bEnergyRequired;}
 	int		GetEnergyRequired() {return m_nEnergyRequired;}
 private:
+	bool		SetActivateTypeTarget();
+
 	bool		m_bEnergyRequired;
 	int			m_nEnergyRequired;
 };
