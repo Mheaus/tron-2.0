@@ -215,6 +215,9 @@ void CScreenRatings::SetCursorMode(SubCursorMode eMode)
 
 	case CursorAdditiveDrop:
 		break;
+
+	default:
+		break;
 	}
 
 	m_eCursorMode = eMode;
@@ -225,6 +228,9 @@ void CScreenRatings::SetCursorMode(SubCursorMode eMode)
 		break;
 
 	case CursorAdditiveDrop:
+		break;
+
+	default:
 		break;
 	}
 }
