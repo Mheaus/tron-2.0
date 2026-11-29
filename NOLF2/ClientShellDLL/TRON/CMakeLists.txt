@@ -314,8 +314,8 @@ include_directories(../ClientShellShared
 
 target_link_libraries(${PROJECT_NAME}
     LIB_MFCStub
-    LIB_StdLith
     LIB_ButeMgr
+    LIB_StdLith
     LIB_CryptMgr
     LIB_Lith
     LIB_RegMgr
