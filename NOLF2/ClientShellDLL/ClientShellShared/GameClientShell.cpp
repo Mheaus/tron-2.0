@@ -2129,6 +2129,8 @@ void CGameClientShell::OnKeyDown(int key, int rep)
 		return;
 	}
 
+	// Tron binds F1 to the subroutines screen, and that screen closes on F1.
+#ifndef _TRONBUILD
 	if (key == VK_TOGGLE_GHOST_MODE)
 	{
 #ifndef _FINAL
@@ -2137,6 +2139,7 @@ void CGameClientShell::OnKeyDown(int key, int rep)
 #endif
 		return;
 	}
+#endif
 
 #ifndef _DEMO
 #ifndef _TRON_E3_DEMO

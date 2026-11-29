@@ -102,6 +102,7 @@ namespace
 CScreenSubroutines::CScreenSubroutines()
 {
 	m_nSavedScreenGlow = 0;
+	m_bCloseKeyDown = false;
 }
 
 CScreenSubroutines::~CScreenSubroutines()
@@ -177,6 +178,7 @@ void CScreenSubroutines::OnFocus(LTBOOL bFocus)
 	if (bFocus)
 	{
 		m_bDoneIntro = false;
+		m_bCloseKeyDown = false;
 
 		// Set the cursor mode to "pickup"
 		m_eCursorMode = CursorPickup;
@@ -199,7 +201,8 @@ void CScreenSubroutines::OnFocus(LTBOOL bFocus)
 	}
 	else
 	{
-		Compile();
+		// Only Escape compiles. Any other close cancels: the next open puts each
+		// subroutine back in its compiled slot, as retail does.
 		WriteConsoleInt("ScreenGlowEnable", m_nSavedScreenGlow);
 
 		DestroyMenuPieces();
@@ -326,6 +329,45 @@ void CScreenSubroutines::CreateBrowser(const char* szPieceName, CArcCtrl &librar
 
 	libraryCtrl.AssociateHObject(hObj, LTNULL);
 	SetPieceAnim(hObj, ANIM_HIDDEN);
+}
+
+// ----------------------------------------------------------------------- //
+//
+//	ROUTINE:	CScreenSubroutines::Escape
+//
+//	PURPOSE:	Escape, F1 and Back apply the new configuration, then close
+//
+// ----------------------------------------------------------------------- //
+
+void CScreenSubroutines::Escape()
+{
+	g_pClientSoundMgr->PlaySoundLocal("compile");
+	Compile();
+	CBaseScreen::Escape();
+}
+
+// The engine stops command input while a screen is open, so F1 comes here as a key.
+// The screen closes on the key up: if it closed on the key down, the F1 binding
+// would see the held key when command input starts again, and open the screen again.
+LTBOOL CScreenSubroutines::HandleKeyDown(int key, int rep)
+{
+	if (key == SDLK_F1)
+	{
+		m_bCloseKeyDown = true;
+		return LTTRUE;
+	}
+	return CBaseScreen::HandleKeyDown(key, rep);
+}
+
+LTBOOL CScreenSubroutines::HandleKeyUp(int key)
+{
+	if (key == SDLK_F1 && m_bCloseKeyDown)
+	{
+		m_bCloseKeyDown = false;
+		Escape();
+		return LTTRUE;
+	}
+	return CBaseScreen::HandleKeyUp(key);
 }
 
 // ----------------------------------------------------------------------- //

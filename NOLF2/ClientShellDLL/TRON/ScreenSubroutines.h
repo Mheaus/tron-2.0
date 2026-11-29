@@ -50,6 +50,9 @@ public:
 	LTBOOL		OnMouseMove(int x, int y);
 	LTBOOL		OnLButtonDown(int x, int y);
 	LTBOOL		OnRButtonDown(int x, int y);
+	LTBOOL		HandleKeyDown(int key, int rep);
+	LTBOOL		HandleKeyUp(int key);
+	void		Escape();
 
 	// Used by the SubroutineMgr
 	void		ClearScreen();
@@ -61,6 +64,7 @@ public:
 protected:
 	// The retail screen turns the screen glow off while it is open.
 	int			m_nSavedScreenGlow;
+	bool		m_bCloseKeyDown;
 
     uint32		OnCommand(uint32 dwCommand, uintptr_t dwParam1, uint32 dwParam2);
     LTBOOL		Render(HSURFACE hDestSurf);
