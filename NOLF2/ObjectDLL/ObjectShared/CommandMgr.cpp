@@ -14,6 +14,7 @@
 #include "CommandMgr.h"
 #include "ServerUtilities.h"
 #include "GameBaseLite.h"
+#include <stdlib.h>
 
 CCommandMgr* g_pCmdMgr = LTNULL;
 
@@ -858,6 +859,12 @@ LTBOOL CCommandMgr::ProcessMsg(ConParse & parse, int nCmdIndex, bool bObjVar)
 	const char* pMsg			= parse.m_Args[2];
 
     if (!pObjectNames || !pMsg) return LTFALSE;
+
+	static const bool s_bDebugCommands = getenv("LT_DEBUG_COMMANDS") != nullptr;
+	if (s_bDebugCommands)
+	{
+		g_pLTServer->CPrint("LTMSG %s %s", pObjectNames, pMsg);
+	}
 
 	ConParse parse2;
 	parse2.Init(pObjectNames);
