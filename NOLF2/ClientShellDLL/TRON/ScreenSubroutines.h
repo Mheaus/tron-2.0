@@ -137,6 +137,13 @@ protected:
 
 	typedef std::vector<CBaseScaleFX *> ModelPieceArray;
 	ModelPieceArray m_ModelPieceArray;
+
+	// Layout entry of each piece in m_ModelPieceArray, and whether its intro still plays.
+	std::vector<INT_MENUPIECE *> m_ModelPieceInfo;
+	std::vector<bool> m_ModelPieceInIntro;
+
+	void		UpdatePieceAnimsAndParents();
+	HOBJECT		FindPieceObject(const char* szName);
 };
 
 #endif // _SCREEN_SUBROUTINES_H_

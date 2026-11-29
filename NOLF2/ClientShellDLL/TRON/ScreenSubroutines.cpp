@@ -235,6 +235,8 @@ void CScreenSubroutines::DestroyMenuPieces()
 		iter++;
 	}
 	m_ModelPieceArray.clear();
+	m_ModelPieceInfo.clear();
+	m_ModelPieceInIntro.clear();
 }
 
 // ----------------------------------------------------------------------- //
@@ -413,6 +415,8 @@ void CScreenSubroutines::UpdateMenuPieces()
 
 LTBOOL CScreenSubroutines::Render(HSURFACE hDestSurf)
 {
+	UpdatePieceAnimsAndParents();
+
 	m_SystemMemoryCtrl.Render();
 
 	// render procedural controls
@@ -1818,22 +1822,27 @@ HOBJECT CScreenSubroutines::CreateMenuPiece(INT_MENUPIECE * pSubModel)
 		HOBJECT hObj = pPiece->GetObject();
 		if (hObj)
 		{
-			if (pSubModel->szLoopAnim[0])
+			bool bInIntro = pSubModel->szIntroAnim[0] && SetPieceAnim(hObj, pSubModel->szIntroAnim);
+			if (!bInIntro)
 			{
-				g_pLTClient->SetModelAnimation(hObj, g_pLTClient->GetAnimIndex(hObj, pSubModel->szLoopAnim));
-			}
-			else
-			{
-				g_pLTClient->SetModelAnimation(hObj, g_pLTClient->GetAnimIndex(hObj, "loop"));
+				if (pSubModel->szLoopAnim[0])
+				{
+					g_pLTClient->SetModelAnimation(hObj, g_pLTClient->GetAnimIndex(hObj, pSubModel->szLoopAnim));
+				}
+				else
+				{
+					g_pLTClient->SetModelAnimation(hObj, g_pLTClient->GetAnimIndex(hObj, "loop"));
+				}
 			}
 			m_ModelPieceArray.push_back(pPiece);
+			m_ModelPieceInfo.push_back(pSubModel);
+			m_ModelPieceInIntro.push_back(bInIntro);
 
 			// The retail layout has no Function key: the retail code finds the hub by its name.
 			if (!stricmp(pSubModel->szName, "sub_hub") || !stricmp(pSubModel->szFunction, "hub"))
 			{
 				m_SystemMemoryCtrl.AssociateHObject(hObj, "skt_hub");
 				g_pInterfaceMgr->AddInterfaceSFX(pPiece, IFX_WORLD);
-				SetPieceAnim(hObj, ANIM_SHOW);
 			}
 			// Note the extra functionality of this piece, if any, and assign it to a library
 			else if (pSubModel->szFunction[0])
@@ -1867,5 +1876,65 @@ HOBJECT CScreenSubroutines::CreateMenuPiece(INT_MENUPIECE * pSubModel)
 	}
 	// Fail case.  Should only be reached if no object was created
 	debug_delete(pPiece);
+	return LTNULL;
+}
+
+// ----------------------------------------------------------------------- //
+//
+//	ROUTINE:	CScreenSubroutines::UpdatePieceAnimsAndParents
+//
+//	PURPOSE:	Start the loop animation of a piece after its intro, and keep
+//				each piece on the socket of its parent piece
+//
+// ----------------------------------------------------------------------- //
+
+void CScreenSubroutines::UpdatePieceAnimsAndParents()
+{
+	for (uint32 i = 0; i < m_ModelPieceArray.size(); ++i)
+	{
+		HOBJECT hObj = m_ModelPieceArray[i]->GetObject();
+		INT_MENUPIECE * pInfo = m_ModelPieceInfo[i];
+		if (!hObj || !pInfo)
+			continue;
+
+		if (m_ModelPieceInIntro[i] && IsPieceAnimDone(hObj))
+		{
+			m_ModelPieceInIntro[i] = false;
+			if (pInfo->szLoopAnim[0])
+				SetPieceAnim(hObj, pInfo->szLoopAnim);
+		}
+
+		if (!pInfo->szParentPiece[0] || !pInfo->szParentSocket[0])
+			continue;
+
+		HOBJECT hParent = FindPieceObject(pInfo->szParentPiece);
+		if (!hParent || hParent == hObj)
+			continue;
+
+		HMODELSOCKET hSocket;
+		LTransform transform;
+		if (g_pModelLT->GetSocket(hParent, pInfo->szParentSocket, hSocket) != LT_OK ||
+			g_pModelLT->GetSocketTransform(hParent, hSocket, transform, LTTRUE) != LT_OK)
+		{
+			static bool s_bLogged = false;
+			if (!s_bLogged)
+			{
+				g_pLTClient->CPrint("ScreenSubroutines: piece %s has no socket %s for %s. It stays where it is.",
+					pInfo->szParentPiece, pInfo->szParentSocket, pInfo->szName);
+				s_bLogged = true;
+			}
+			continue;
+		}
+		g_pLTClient->SetObjectPosAndRotation(hObj, &transform.m_Pos, &transform.m_Rot);
+	}
+}
+
+HOBJECT CScreenSubroutines::FindPieceObject(const char* szName)
+{
+	for (uint32 i = 0; i < m_ModelPieceArray.size(); ++i)
+	{
+		if (m_ModelPieceInfo[i] && !stricmp(m_ModelPieceInfo[i]->szName, szName))
+			return m_ModelPieceArray[i]->GetObject();
+	}
 	return LTNULL;
 }

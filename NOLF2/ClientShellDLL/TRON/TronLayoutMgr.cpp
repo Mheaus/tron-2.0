@@ -29,6 +29,9 @@
 #define LO_MENUPIECE_LOOPANIM		"LoopAnim"
 #define LO_MENUPIECE_FUNCTION		"Function"
 #define LO_MENUPIECE_LAYER			"Layer"
+#define LO_MENUPIECE_INTROANIM		"IntroAnim"
+#define LO_MENUPIECE_PARENTPIECE	"ParentPiece"
+#define LO_MENUPIECE_PARENTSOCKET	"ParentSocket"
 
 #define LO_HUD_TAG					"HUDLayout"
 #define LO_HUD_HEALTH_ENERGY_FONT	"HealthEnergyFont"
@@ -108,6 +111,10 @@ LTBOOL INT_MENUPIECE::Init(CButeMgr & buteMgr, char* aTagName)
 
 	int nLayerValue = buteMgr.GetInt(aTagName, LO_MENUPIECE_LAYER, 0);
 	nLayer = (uint8)LTCLAMP(nLayerValue, 0, 255);
+
+	buteMgr.GetString(aTagName, LO_MENUPIECE_INTROANIM, "", szIntroAnim, sizeof(szIntroAnim));
+	buteMgr.GetString(aTagName, LO_MENUPIECE_PARENTPIECE, "", szParentPiece, sizeof(szParentPiece));
+	buteMgr.GetString(aTagName, LO_MENUPIECE_PARENTSOCKET, "", szParentSocket, sizeof(szParentSocket));
 
 	return LTTRUE;
 }
