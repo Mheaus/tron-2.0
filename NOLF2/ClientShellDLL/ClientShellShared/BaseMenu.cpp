@@ -201,6 +201,7 @@ LTBOOL CBaseMenu::Init()
 	if (!pFont) return LTFALSE;
 
 	m_Resume.Create(LoadTempString(IDS_RESUME),MC_CLOSE,0,pFont,m_TitleFontSize,this);
+	m_Resume.SetColors(m_SelectedColor,m_NonSelectedColor,m_DisabledColor);
 	int nResumeY = 12;
 #ifdef _TRONBUILD
 	// The TrueType fallback fonts are wider than the Tron bitmap fonts.

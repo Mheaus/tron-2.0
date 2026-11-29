@@ -221,6 +221,7 @@ LTBOOL CMenuPlayer::Init()
 		{
 			m_pSkills[i] = debug_new(CSkillCtrl);
 			m_pSkills[i]->Create(skl,(MC_CUSTOM+i),pFont,m_FontSize,this,nNameWidth);
+			m_pSkills[i]->SetColors(m_SelectedColor,m_NonSelectedColor,m_DisabledColor);
 			m_List.AddControl(m_pSkills[i]);
 		}
 
