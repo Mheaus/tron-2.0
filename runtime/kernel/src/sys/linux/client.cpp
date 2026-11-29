@@ -323,9 +323,16 @@ static void InstallCrashHandler()
         sigaction(sig, &action, nullptr);
 }
 
+#ifdef LT_D3D9_GLES
+extern "C" void d3dgl_ConfigureSDL();
+#endif
+
 int main(int p1, char *p2[])
 {
 	SDL_Init(SDL_INIT_EVERYTHING);
+#ifdef LT_D3D9_GLES
+	d3dgl_ConfigureSDL();
+#endif
     InstallCrashHandler();
     LTMemInit();
 
