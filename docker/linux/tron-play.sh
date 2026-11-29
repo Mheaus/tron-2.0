@@ -39,7 +39,7 @@ case "${1:-}" in
 </body>
 EOF'
     # VNC sends absolute pointer positions: see LT_MOUSE_ABSOLUTE in runtime/kernel/src/sys/linux/client.cpp.
-    run 'export VK_ICD_FILENAMES=$(ls /usr/share/vulkan/icd.d/lvp_icd*.json | head -1) SDL_AUDIODRIVER=pulseaudio ALSOFT_DRIVERS=pulse LT_MOUSE_ABSOLUTE=1;
+    run 'export VK_ICD_FILENAMES=$(ls /usr/share/vulkan/icd.d/lvp_icd*.json | head -1) SDL_AUDIODRIVER=pulseaudio ALSOFT_DRIVERS=pulse LT_MOUSE_ABSOLUTE=1 LT_CONSOLE_STDERR=1 LT_DEBUG_ERRORS=1;
          nohup ./Lithtech -rez GameDLL.rez -rez Gamep3.rez -rez Gamep4.rez -rez gamep5.rez -rez gamep6.rez +ScreenGlowEnable 1 > lithtech.log 2>&1 &'
     url="http://localhost:$port/vnc.html?autoconnect=1&resize=scale"
     sound="http://localhost:$port/sound.html"
