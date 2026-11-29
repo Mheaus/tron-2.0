@@ -214,6 +214,28 @@ extern CGameClientShell* g_pGameClientShell;
 #define FXBMGR_CLUSTERDISCCLASS_SHARDSTOTALPERTURBMAX			"ShardsTotalPerturbMax"
 #define FXBMGR_CLUSTERDISCCLASS_SHARDSTOTALPERTURBSURGE			"ShardsTotalPerturbSurge"
 
+#ifdef _TRONBUILD
+template< class T >
+static bool ReadTronClassData( CButeMgr &buteMgr, char const* szTag, ProjClassDataList &list )
+{
+	char szTagName[64];
+	for( int nNum = 0; ; ++nNum )
+	{
+		sprintf( szTagName, "%s%d", szTag, nNum );
+		if( !buteMgr.Exist( szTagName ))
+			return true;
+
+		PROJECTILECLASSDATA *pPCD = debug_new( T );
+		if( !pPCD || !pPCD->Init( buteMgr, szTagName ))
+		{
+			debug_delete( pPCD );
+			return false;
+		}
+		list.AddTail( pPCD );
+	}
+}
+#endif
+
 const char FXBMGR_CLUSTERAUTOBURSTDISCCLASS_TAG[] = 			"ClusterAutoBurstDiscClassData";
 const char FXBMGR_CLUSTERAUTOBURSTCLASS_MINBURSTDIST[] =		"AutoBurstMinDist";
 const char FXBMGR_CLUSTERAUTOBURSTCLASS_MAXBURSTDIST[] =		"AutoBurstMaxDist";
@@ -628,6 +650,14 @@ LTBOOL CFXButeMgr::Init(const char* szAttributeFile)
 		++nNum;
 		sprintf( s_aTagName, "%s%d", FXBMGR_CLUSTERAUTOBURSTDISCCLASS_TAG, nNum );
 	}	
+
+#ifdef _TRONBUILD
+	if( !ReadTronClassData< BALLCLASSDATA >( m_buteMgr, "BALLCLASSDATA", m_ProjClassDataList ) ||
+		!ReadTronClassData< CORRUPTICDIMSCLASSDATA >( m_buteMgr, "CorrupticDimsClassData", m_ProjClassDataList ))
+	{
+		return LTFALSE;
+	}
+#endif
 
 	// Read in the properties for each projectile fx type...
 
@@ -3167,6 +3197,62 @@ static void ReadDiscRatingDegrees( CButeMgr &buteMgr, char const *aTagName, char
 		g_pLTBase->CPrint( "FXButeMgr: %s has no %s or %sMin. The value is 0.", aTagName, szBase, szBase );
 	}
 	fMin = fMax = fSurge = DegreesToRadians( static_cast< LTFLOAT >( buteMgr.GetDouble( aTagName, szBase, 0.0 ) ) );
+}
+#endif
+
+#ifdef _TRONBUILD
+BALLCLASSDATA::BALLCLASSDATA()
+:	fMinThrowTime( 0.0f ),
+	fMaxThrowTime( 0.0f ),
+	fMinThrowVelocity( 0.0f ),
+	fMaxThrowVelocity( 0.0f ),
+	fProximityThreshold( 0.0f ),
+	fProximitySecondsToArm( 0.0f ),
+	fProximityDistance( 0.0f ),
+	fRandomAngleAdjust( 0.0f )
+{
+	szProximityBombEffectName[0] = '\0';
+}
+
+LTBOOL BALLCLASSDATA::Init( CButeMgr &buteMgr, char *aTagName )
+{
+	if( !PROJECTILECLASSDATA::Init( buteMgr, aTagName )) return LTFALSE;
+
+	fMinThrowTime          = static_cast< LTFLOAT >( buteMgr.GetDouble( aTagName, "MinThrowTime", 0.0 ));
+	fMaxThrowTime          = static_cast< LTFLOAT >( buteMgr.GetDouble( aTagName, "MaxThrowTime", 0.0 ));
+	fMinThrowVelocity      = static_cast< LTFLOAT >( buteMgr.GetDouble( aTagName, "MinThrowVelocity", 0.0 ));
+	fMaxThrowVelocity      = static_cast< LTFLOAT >( buteMgr.GetDouble( aTagName, "MaxThrowVelocity", 0.0 ));
+	fProximityThreshold    = static_cast< LTFLOAT >( buteMgr.GetDouble( aTagName, "ProximityThreshold", 0.0 ));
+	fProximitySecondsToArm = static_cast< LTFLOAT >( buteMgr.GetDouble( aTagName, "ProximitySecondsToArm", 0.0 ));
+	fProximityDistance     = static_cast< LTFLOAT >( buteMgr.GetDouble( aTagName, "ProximityDistance", 0.0 ));
+	fRandomAngleAdjust     = static_cast< LTFLOAT >( buteMgr.GetDouble( aTagName, "RandomAngleAdjust", 0.0 ));
+	buteMgr.GetString( aTagName, "ProximityBombEffectName", "", szProximityBombEffectName, ARRAY_LEN( szProximityBombEffectName ));
+
+	return LTTRUE;
+}
+
+CORRUPTICDIMSCLASSDATA::CORRUPTICDIMSCLASSDATA()
+:	fRandomness( 0.0f ),
+	fRandomnessRampUpTime( 0.0f ),
+	fHorizontalFactor( 0.0f ),
+	fVerticalFactor( 0.0f ),
+	bHoming( false ),
+	fTurnRate( 0.0f )
+{
+}
+
+LTBOOL CORRUPTICDIMSCLASSDATA::Init( CButeMgr &buteMgr, char *aTagName )
+{
+	if( !PROJECTILECLASSDATA::Init( buteMgr, aTagName )) return LTFALSE;
+
+	fRandomness           = static_cast< LTFLOAT >( buteMgr.GetDouble( aTagName, "Randomness", 0.0 ));
+	fRandomnessRampUpTime = static_cast< LTFLOAT >( buteMgr.GetDouble( aTagName, "RandomnessRampUpTime", 0.0 ));
+	fHorizontalFactor     = static_cast< LTFLOAT >( buteMgr.GetDouble( aTagName, "HorizontalFactor", 0.0 ));
+	fVerticalFactor       = static_cast< LTFLOAT >( buteMgr.GetDouble( aTagName, "VerticalFactor", 0.0 ));
+	bHoming               = ( buteMgr.GetInt( aTagName, "Homing", 0 ) != 0 );
+	fTurnRate             = DegreesToRadians( static_cast< LTFLOAT >( buteMgr.GetDouble( aTagName, "TurnRate", 0.0 )));
+
+	return LTTRUE;
 }
 #endif
 

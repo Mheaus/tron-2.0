@@ -289,6 +289,44 @@ struct CLUSTERAUTOBURSTDISCCLASSDATA : public CLUSTERDISCCLASSDATA
 	float			fMaxBurstDistance;
 };
 
+#ifdef _TRONBUILD
+// Retail [BALLCLASSDATA<n>] records: the ball grenade of the Z-Lots and of the player.
+struct BALLCLASSDATA : public PROJECTILECLASSDATA
+{
+	BALLCLASSDATA();
+	virtual ~BALLCLASSDATA() {}
+
+	LTBOOL	Init( CButeMgr &buteMgr, char *aTagName );
+
+	LTFLOAT	fMinThrowTime;
+	LTFLOAT	fMaxThrowTime;
+	LTFLOAT	fMinThrowVelocity;
+	LTFLOAT	fMaxThrowVelocity;
+	LTFLOAT	fProximityThreshold;
+	LTFLOAT	fProximitySecondsToArm;
+	LTFLOAT	fProximityDistance;
+	char	szProximityBombEffectName[ FXBMGR_MAX_NAME_LENGTH ];
+	LTFLOAT	fRandomAngleAdjust;
+};
+
+// Retail [CorrupticDimsClassData<n>] records: the wobbly projectiles of the ball launcher,
+// the drunken dims and the corruptic dims.
+struct CORRUPTICDIMSCLASSDATA : public PROJECTILECLASSDATA
+{
+	CORRUPTICDIMSCLASSDATA();
+	virtual ~CORRUPTICDIMSCLASSDATA() {}
+
+	LTBOOL	Init( CButeMgr &buteMgr, char *aTagName );
+
+	LTFLOAT	fRandomness;
+	LTFLOAT	fRandomnessRampUpTime;
+	LTFLOAT	fHorizontalFactor;
+	LTFLOAT	fVerticalFactor;
+	bool	bHoming;
+	LTFLOAT	fTurnRate;
+};
+#endif
+
 struct PROJECTILEFX
 {
 	PROJECTILEFX();
