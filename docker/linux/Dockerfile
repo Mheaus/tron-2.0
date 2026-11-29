@@ -39,3 +39,8 @@ ENV PKG_CONFIG_PATH=/usr/local/lib/pkgconfig:/usr/local/lib/x86_64-linux-gnu/pkg
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
       x11vnc novnc websockify \
     && rm -rf /var/lib/apt/lists/*
+
+# Remote play sound: the game plays into a PulseAudio null sink, and ffmpeg streams its monitor over HTTP.
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      pulseaudio pulseaudio-utils \
+    && rm -rf /var/lib/apt/lists/*
