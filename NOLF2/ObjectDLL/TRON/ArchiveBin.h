@@ -6,6 +6,8 @@
 #include "Prop.h"
 #include <string>
 
+class CTronPlayerObj;
+
 #define ARCHIVEBIN_MAX_ITEMS 6
 
 class ArchiveBin : public Prop
@@ -14,6 +16,9 @@ class ArchiveBin : public Prop
 
 		ArchiveBin();
 		virtual ~ArchiveBin();
+
+		// Handles the choice of the player in the download window (MID_DECISION).
+		void	HandleChoose(uint8 nChoice);
 
 	protected :
 
@@ -38,12 +43,19 @@ class ArchiveBin : public Prop
 
 		void	ReadArchiveBinProps(ObjectCreateStruct *pStruct);
 		void	HandleActivate(HOBJECT hSender);
+		void	ShowWindow(bool bShow);
+		void	Withdraw(int nItem, CTronPlayerObj* pPlayer);
 		bool	GiveItem(Item &item, HOBJECT hPlayer);
 		void	Save(ILTMessage_Write *pMsg);
 		void	Load(ILTMessage_Read *pMsg);
 
 		std::string	m_sOnUseCmd;
 		uint8		m_byPSets;
+		float		m_fRadius;
+
+		// The item index of each row of the open download window. Not saved: a load closes the window.
+		int			m_aRowItem[MAX_DECISION_CHOICES];
+		int			m_nRows;
 		Item		m_aItems[ARCHIVEBIN_MAX_ITEMS];
 };
 

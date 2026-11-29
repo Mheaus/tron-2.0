@@ -68,6 +68,19 @@ protected:
 	CLTGUIWindow	    m_Dlg;
 	CLTGUIColumnCtrl*	m_pText[MAX_DECISION_CHOICES];
 
+#ifdef _TRONBUILD
+	// The archive bin download window: retail [DecisionWindow2], one row per item,
+	// with the columns number, name, build, condition and cost.
+	void	UpdateArchiveBinLayout();
+	void	FillArchiveBinWindow(ILTMessage_Read *pMsg);
+
+	bool				m_bArchiveBin;
+	uint16				m_nBinWidth;
+	LTIntPt				m_BinOffset;
+	CLTGUIWindow		m_BinDlg;
+	CLTGUIColumnCtrl*	m_pBinRow[MAX_DECISION_CHOICES];
+#endif
+
 };
 
 

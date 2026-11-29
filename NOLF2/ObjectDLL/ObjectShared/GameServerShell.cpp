@@ -32,6 +32,9 @@
 #include "AIGoalAbstract.h"
 #include "GadgetTarget.h"
 #include "DecisionObject.h"
+#ifdef _TRONBUILD
+#include "ArchiveBin.h"
+#endif
 #include "DebugLineSystem.h"
 #include "AIVolumeMgr.h"
 #include "AIInformationVolumeMgr.h"
@@ -2404,6 +2407,22 @@ void CGameServerShell::HandleDecision(HCLIENT hSender, ILTMessage_Read *pMsg)
 {
 	HOBJECT hObj = pMsg->ReadObject();
 	uint8 nChoice = pMsg->Readuint8();
+
+#ifdef _TRONBUILD
+	if( hObj && IsKindOf( hObj, "ArchiveBin" ))
+	{
+		ArchiveBin *pBin = (ArchiveBin*)g_pLTServer->HandleToObject( hObj );
+		if( pBin )
+			pBin->HandleChoose( nChoice );
+		return;
+	}
+#endif
+
+	if( !hObj || !IsKindOf( hObj, "DecisionObject" ))
+	{
+		g_pLTServer->CPrint( "HandleDecision: the object is not a DecisionObject. The choice is ignored." );
+		return;
+	}
 
 	DecisionObject *pDecisionObject = (DecisionObject*)g_pLTServer->HandleToObject( hObj );
 	if( pDecisionObject )
