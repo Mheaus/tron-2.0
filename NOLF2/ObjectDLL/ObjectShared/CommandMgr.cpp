@@ -660,7 +660,45 @@ CCommandMgr::~CCommandMgr()
 //
 // ----------------------------------------------------------------------- //
 
+// Prints the class, name, position and flags of each object near a point.
+static void DumpObjectsNear(const char* szArgs)
+{
+	LTVector vPos;
+	float fRadius = 0.0f;
+	if (sscanf(szArgs, "%f %f %f %f", &vPos.x, &vPos.y, &vPos.z, &fRadius) != 4)
+	{
+		g_pLTServer->CPrint("LTDUMP usage: dumpobjects <x> <y> <z> <radius>");
+		return;
+	}
+
+	for (int nList = 0; nList < 2; ++nList)
+	{
+		HOBJECT hObj = LTNULL;
+		while ((hObj = (nList == 0 ? g_pLTServer->GetNextObject(hObj) : g_pLTServer->GetNextInactiveObject(hObj))) != LTNULL)
+		{
+			LTVector vObj;
+			g_pLTServer->GetObjectPos(hObj, &vObj);
+			if (vObj.Dist(vPos) > fRadius)
+			{
+				continue;
+			}
+			char szClass[64], szName[64];
+			g_pLTServer->GetClassName(g_pLTServer->GetObjectClass(hObj), szClass, sizeof(szClass));
+			if (g_pLTServer->GetObjectName(hObj, szName, sizeof(szName)) != LT_OK)
+			{
+				szName[0] = '\0';
+			}
+			uint32 dwFlags = 0, dwType = 0;
+			g_pCommonLT->GetObjectFlags(hObj, OFT_Flags, dwFlags);
+			g_pCommonLT->GetObjectType(hObj, &dwType);
+			g_pLTServer->CPrint("LTDUMP %s %s %s pos=(%.0f %.0f %.0f) flags=0x%08x type=%d", nList == 0 ? "active" : "inactive",
+				szClass, szName, VEC_EXPAND(vObj), dwFlags, (int)dwType);
+		}
+	}
+}
+
 // Test hook: LT_DEBUG_CMDFILE names a file. Each line of it runs as a level command, then the file is deleted.
+// The line "dumpobjects <x> <y> <z> <radius>" prints the objects near a point.
 static void ProcessDebugCommandFile(CCommandMgr* pCmdMgr)
 {
 	static const char* s_pszFile = getenv("LT_DEBUG_CMDFILE");
@@ -699,6 +737,11 @@ static void ProcessDebugCommandFile(CCommandMgr* pCmdMgr)
 			continue;
 		}
 		g_pLTServer->CPrint("LTCMDFILE %s", sCmd.c_str());
+		if (sCmd.compare(0, 12, "dumpobjects ") == 0)
+		{
+			DumpObjectsNear(sCmd.c_str() + 12);
+			continue;
+		}
 		pCmdMgr->Process(sCmd.c_str(), (ILTBaseClass*)LTNULL, (ILTBaseClass*)LTNULL);
 	}
 }
