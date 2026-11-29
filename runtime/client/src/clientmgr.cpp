@@ -2419,6 +2419,13 @@ static void ClientStringKeyCallback(LTAnimTracker *pTracker, AnimKeyFrame *pFram
     if (!pInst)
         return;
 
+    static const bool s_bDebugModelKeys = getenv("LT_DEBUG_MODELKEYS") != nullptr;
+    if (s_bDebugModelKeys)
+    {
+        dsi_ConsolePrint("LT_DEBUG_MODELKEYS %s: '%s' notify=%d", pInst->GetModelDB() ? pInst->GetModelDB()->GetFilename() : "?",
+            pFrame->m_pString, (pInst->cd.m_ClientFlags & CF_NOTIFYMODELKEYS) ? 1 : 0);
+    }
+
     if (!(pInst->cd.m_ClientFlags & CF_NOTIFYMODELKEYS))
         return;
 

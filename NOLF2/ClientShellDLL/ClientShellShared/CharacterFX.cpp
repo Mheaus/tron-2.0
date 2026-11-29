@@ -1409,6 +1409,10 @@ void CCharacterFX::OnModelKey(HLOCALOBJ hObj, ArgList *pArgs)
 	}
 	else if( stricmp( pKey, KEY_SHOW_ATTACHFX ) == 0 )
 	{
+		if( getenv("LT_DEBUG_ATTACHFX") )
+		{
+			g_pLTClient->CPrint("LT_DEBUG_ATTACHFX show %s", pArgs->argc > 1 ? pArgs->argv[1] : "all");
+		}
 		if( pArgs->argc > 1 )
 		{
 			uint32 i = atoi( pArgs->argv[1] );
@@ -2794,6 +2798,16 @@ void CCharacterFX::CreateAttachClientFX()
 			if(pNewNode)
 			{
 				g_pClientFXMgr->CreateClientFX( &pNewNode->m_Link, fxInit, true );
+				static const bool s_bDebugAttachFX = getenv("LT_DEBUG_ATTACHFX") != nullptr;
+				if( s_bDebugAttachFX )
+				{
+					g_pLTClient->CPrint("LT_DEBUG_ATTACHFX create %s for model %d: %s", pClientFXName, (int)mModelId,
+						pNewNode->m_Link.IsValid() ? "ok" : "failed");
+				}
+				if( !pNewNode->m_Link.IsValid() )
+				{
+					g_pLTClient->CPrint("CCharacterFX: cannot create the attached ClientFX %s.", pClientFXName);
+				}
 				if ( pNewNode->m_Link.IsValid() ) 
 				{
 					// start out hidden
