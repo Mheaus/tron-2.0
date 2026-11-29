@@ -819,7 +819,11 @@ void client_input(SDL_Event e)
 			fprintf(stderr, "LTINPUT type=0x%x key=%d\n", e.type, (int)e.key.keysym.sym);
 		else if (e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEBUTTONUP)
 			fprintf(stderr, "LTINPUT type=0x%x button=%d\n", e.type, (int)e.button.button);
-		else if (e.type != SDL_MOUSEMOTION)
+		else if (e.type == SDL_MOUSEMOTION)
+			fprintf(stderr, "LTINPUT motion x=%d y=%d rel=%d,%d\n", e.motion.x, e.motion.y, e.motion.xrel, e.motion.yrel);
+		else if (e.type == SDL_WINDOWEVENT)
+			fprintf(stderr, "LTINPUT window event=%d\n", (int)e.window.event);
+		else
 			fprintf(stderr, "LTINPUT type=0x%x\n", e.type);
 	}
 
@@ -852,8 +856,8 @@ void client_input(SDL_Event e)
 	}
 	else if( e.type == SDL_MOUSEMOTION )
 	{
-		g_ClientGlob.m_mouserel[0] = e.motion.xrel;
-		g_ClientGlob.m_mouserel[1] = e.motion.yrel;
+		g_ClientGlob.m_mouserel[0] += e.motion.xrel;
+		g_ClientGlob.m_mouserel[1] += e.motion.yrel;
 	}
 	else if( e.type == SDL_MOUSEBUTTONDOWN)
 	{
