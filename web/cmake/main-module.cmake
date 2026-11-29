@@ -1,0 +1,16 @@
+# Runs at the end of the top-level CMakeLists.txt, when all targets exist.
+# The engine is a MAIN_MODULE=2: it exports only the symbols that the side modules import.
+set(WEB_SIDE_MODULES TRON_ClientShellDLL TRON_ObjectDLL NOLF2_ClientFXDLL)
+set(WEB_MAIN_EXPORTS "${CMAKE_BINARY_DIR}/web/main-exports.json")
+set(_side_files)
+foreach(_t IN LISTS WEB_SIDE_MODULES)
+  list(APPEND _side_files "$<TARGET_FILE:${_t}>")
+endforeach()
+add_custom_command(OUTPUT "${WEB_MAIN_EXPORTS}"
+  COMMAND python3 "${LITHTECH_WEB_DIR}/../scripts/side_imports.py" --exports "${WEB_MAIN_EXPORTS}" ${_side_files}
+  DEPENDS ${WEB_SIDE_MODULES} "${LITHTECH_WEB_DIR}/../scripts/side_imports.py"
+  COMMENT "Listing the symbols that the side modules import")
+add_custom_target(web_main_exports DEPENDS "${WEB_MAIN_EXPORTS}")
+add_dependencies(EXE_Lithtech web_main_exports)
+set_property(TARGET EXE_Lithtech APPEND PROPERTY LINK_DEPENDS "${WEB_MAIN_EXPORTS}")
+target_link_options(EXE_Lithtech PRIVATE "SHELL:-sEXPORTED_FUNCTIONS=@${WEB_MAIN_EXPORTS}")

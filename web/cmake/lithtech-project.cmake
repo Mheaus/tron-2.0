@@ -5,9 +5,18 @@
 set_property(GLOBAL PROPERTY TARGET_SUPPORTS_SHARED_LIBS TRUE)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 set(CMAKE_SHARED_LIBRARY_SUFFIX ".so")
-set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -sSIDE_MODULE=1 -Wl,-Bsymbolic")
-set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -sMAIN_MODULE=1 -sALLOW_MEMORY_GROWTH=1 -sMAXIMUM_MEMORY=4GB")
+# Emscripten links side modules with --whole-archive. A static library that appears twice in a
+# link line (once directly, once as a dependency of another library) then defines its members
+# twice. The two copies are the same object file.
+set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -sSIDE_MODULE=1 -Wl,-Bsymbolic -Wl,--allow-multiple-definition --profiling-funcs")
+set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -sMAIN_MODULE=2 -sALLOW_MEMORY_GROWTH=1 -sMAXIMUM_MEMORY=4GB \
+  -sSTACK_SIZE=8MB -sENVIRONMENT=web,worker,node -sFORCE_FILESYSTEM=1 -lnodefs.js -lworkerfs.js \
+  -sASSERTIONS=2 -sSTACK_OVERFLOW_CHECK=2 --profiling-funcs \
+  -sEXPORTED_RUNTIME_METHODS=FS,NODEFS,WORKERFS,callMain,ENV")
 add_compile_options(-fPIC -sUSE_SDL=2)
+# The mpg123 build is outside the Emscripten sysroot.
+set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY BOTH)
+cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL include "${LITHTECH_WEB_DIR}/main-module.cmake")
 
 # pkg-config files for OpenAL (Emscripten's -lopenal) and the wasm build of mpg123.
 if(NOT MPG123_PREFIX)
