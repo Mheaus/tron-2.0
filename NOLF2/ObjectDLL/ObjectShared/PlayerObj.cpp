@@ -4146,7 +4146,13 @@ void CPlayerObj::HandleTeleport(TeleportPoint* pTeleportPoint)
 
 void CPlayerObj::HandleTeleport(const LTVector& vPos)
 {
-	CCharacter::HandleTeleport( vPos );
+	LTVector vNewPos = vPos;
+	g_pLTServer->SetObjectPos(m_hObject, &vNewPos);
+	MoveObjectToFloor(m_hObject);
+
+	// The client owns the player position, so it must get the new one.
+	UpdateClientPhysics();
+	TeleportClientToServerPos();
 }
 
 // ----------------------------------------------------------------------- //
