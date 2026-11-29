@@ -20,6 +20,7 @@
 #include "ArcCtrl.h"
 #include "ProceduralCtrl.h"
 #include "SubroutineMgr.h"
+#include "ClientUtilities.h"
 
 const int NUM_SECTORS = 24;
 const int PRIMS_PER_SECTOR = 3;
@@ -50,6 +51,9 @@ public:
 	LTBOOL		OnMouseMove(int x, int y);
 	LTBOOL		OnLButtonDown(int x, int y);
 	LTBOOL		OnRButtonDown(int x, int y);
+	LTBOOL		HandleKeyDown(int key, int rep);
+	LTBOOL		HandleKeyUp(int key);
+	void		Escape();
 
 	// Used by the SubroutineMgr
 	void		ClearScreen();
@@ -61,6 +65,8 @@ public:
 protected:
 	// The retail screen turns the screen glow off while it is open.
 	int			m_nSavedScreenGlow;
+	bool		m_bCloseKeyDown;
+	bool		m_bOpenKeyHeld;
 
     uint32		OnCommand(uint32 dwCommand, uintptr_t dwParam1, uint32 dwParam2);
     LTBOOL		Render(HSURFACE hDestSurf);
@@ -80,10 +86,46 @@ protected:
 	void		OnAdditiveRClick(int x, int y);
 
 	void		UpdateLibraries();
+	void		UpdateLibrary(CArcCtrl &libraryCtrl);
+	bool		IsLibrary(CArcCtrl * pCtrl);
+	bool		InstallInFreeMemory(PlayerSubroutine * pSub);
+	void		UninstallToLibrary(PlayerSubroutine * pSub);
 	void		OpenLibrary(CArcCtrl * pCtrl);
 	void		CloseLibrary(CArcCtrl * pCtrl);
 
 	void		RotateLibrary(SubFunction lib, bool bClockwise);
+	CArcCtrl *	GetLibraryCtrl(SubFunction eLib);
+	int *		GetLibraryOffset(SubFunction eLib);
+	int			GetLibrarySize(SubFunction eLib);
+	void		RefreshLibrary(SubFunction eLib, PlayerSubroutine * pHiddenIcon = LTNULL,
+								PlayerSubroutine * pSkip = LTNULL);
+	void		ScrollLibraryTo(SubFunction eLib, int nLibrarySlot);
+	void		BuildHotArrowInfo();
+
+	// The library rotation arrow under the mouse.
+	SubFunction	m_eHotArrowLib;
+	ArcEnd		m_eHotArrow;
+
+	// Retail controls on the hub pieces
+	CLTGUITextCtrl *	m_pSysNameCtrl;
+	CLTGUIToggle *		m_pToolTipToggle;
+	LTBOOL				m_bAlwaysShowToolTip;
+	bool				m_bToolTipKeyDown;
+	void		ClearMemory();
+	void		UpdateSysName();
+
+	// Retail tooltip: a framed box next to the mouse
+	uint32		m_nToolTipColor;
+	uint32		m_nToolTipFrameColor;
+	float		m_fToolTipWidth;
+	uint8		m_nToolTipFontSize;
+	int			m_nMouseX;
+	int			m_nMouseY;
+	LT_POLYG4	m_ToolTipFrame[5];
+	TextColorRuns m_HotColorRuns;
+	void		CreateHotStr(const char* szText);
+	void		PlaceHotInfo();
+	bool		IsToolTipVisible();
 
 	void		BuildHotSubInfo();
 	void		BuildHotProcInfo();
@@ -94,7 +136,8 @@ protected:
 	void		DestroyMenuPieces();
 
 	void		UpdateMenuPieces();
-	void		CreateMenuPiece(INT_MENUPIECE * pSubModel);
+	HOBJECT		CreateMenuPiece(INT_MENUPIECE * pSubModel);
+	void		CreateBrowser(const char* szPieceName, CArcCtrl &libraryCtrl);
 
 	int			m_nCombatLibSize;
 	int			m_nDefenseLibSize;
@@ -132,6 +175,13 @@ protected:
 
 	typedef std::vector<CBaseScaleFX *> ModelPieceArray;
 	ModelPieceArray m_ModelPieceArray;
+
+	// Layout entry of each piece in m_ModelPieceArray, and whether its intro still plays.
+	std::vector<INT_MENUPIECE *> m_ModelPieceInfo;
+	std::vector<bool> m_ModelPieceInIntro;
+
+	void		UpdatePieceAnimsAndParents();
+	HOBJECT		FindPieceObject(const char* szName);
 };
 
 #endif // _SCREEN_SUBROUTINES_H_

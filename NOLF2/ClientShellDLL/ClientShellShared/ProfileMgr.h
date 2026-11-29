@@ -236,6 +236,9 @@ public:
     bool				m_bGore;
 	uint8				m_nDifficulty;
 	LTBOOL				m_bAlwaysRun;
+#ifdef _TRONBUILD
+	LTBOOL				m_bAlwaysShowToolTip;	// subroutines screen: tooltips always, or only with TAB
+#endif
 	uint8				m_nLayout;
 	int					m_nHeadBob;
 	int					m_nWeaponSway;

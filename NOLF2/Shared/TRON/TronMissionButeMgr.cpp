@@ -17,6 +17,7 @@ CMissionButeMgr* g_pMissionButeMgr = NULL;
 CTronMissionButeMgr* g_pTronMissionButeMgr = NULL;
 
 #define MMGR_MISSION_SYSTEM_MEMORY "SystemMemory"
+#define MMGR_MISSION_SYSTEM_NAME_ID "SystemNameId"
 
 // ----------------------------------------------------------------------- //
 //
@@ -29,6 +30,7 @@ TRONMISSION::TRONMISSION() : MISSION()
 {
 	// Clear our our system memory
 	memset(szSystemMemory,0,(MAX_SYSTEM_MEMORY_SLOTS+1)*sizeof(char));
+	nSystemNameId = 0;
 }
 
 // ----------------------------------------------------------------------- //
@@ -46,6 +48,7 @@ LTBOOL TRONMISSION::Init(CButeMgr & buteMgr, const char* aTagName)
 	szSystemMemory[0] = 0;
 
 	buteMgr.GetString(aTagName, MMGR_MISSION_SYSTEM_MEMORY, szSystemMemory, MAX_SYSTEM_MEMORY_SLOTS);
+	nSystemNameId = buteMgr.GetInt(aTagName, MMGR_MISSION_SYSTEM_NAME_ID, 0);
 	
 	// Validation
 	if(!szSystemMemory[0] || (strlen(szSystemMemory) < MAX_SYSTEM_MEMORY_SLOTS))

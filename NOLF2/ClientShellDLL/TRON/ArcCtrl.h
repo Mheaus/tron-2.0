@@ -67,6 +67,13 @@ typedef enum
 
 typedef enum
 {
+	ARC_END_NONE = 0,
+	ARC_END_START,		// before the first segment, clockwise from the arc
+	ARC_END_END,		// after the last segment, counter clockwise from the arc
+} ArcEnd;
+
+typedef enum
+{
 	ARC_TYPE_UNDEFINED = 0,
 	ARC_TYPE_SYSTEM_MEMORY,
 	ARC_TYPE_LIBRARY,
@@ -127,6 +134,11 @@ private:
 	// The scaleFX
 	CBaseScaleFX *	m_pSubTypeFX;
 	HMODELSOCKET	m_Socket;
+
+	// Sockets of the retail hub and browser models: one for a single block,
+	// one for the subroutine that starts on this block.
+	char			m_szBlockSocket[16];
+	char			m_szSubSocket[16];
 	CBaseScaleFX *	m_pHotFX;
 	typedef std::vector<CBaseScaleFX *> FXArray;
 	FXArray			m_ConditionFXArray;
@@ -200,6 +212,7 @@ public:
 	void		AddHighlighting();
 
 	LTBOOL		IsOnMe(int mx, int my);
+	ArcEnd		HitArcEnd(int mx, int my, float fWidthDegrees);
 	bool		IsHot() {return m_bIsHot;}
 
 	void		Build();					// given the current parameters, rebuild the control

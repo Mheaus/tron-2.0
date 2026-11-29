@@ -817,7 +817,8 @@ void CSubroutineMgr::ComputeArmorCoverage()
 		}
 		iter++;
 	}
-	fArmorScalar /= fArmorCoverage;
+	if (fArmorCoverage > 0.0f)
+		fArmorScalar /= fArmorCoverage;
 
 	g_pTronPlayerStats->UpdateSubroutineArmor(fArmorCoverage, fVirusCoverage, fArmorScalar);
 }
@@ -910,7 +911,10 @@ void CSubroutineMgr::Compile()
 bool CSubroutineMgr::SetSystemMemoryConfiguration(const char* pSystemMemoryConfig)
 {
 	if (m_SystemMemoryArray)
-		debug_delete(m_SystemMemoryArray);
+		free(m_SystemMemoryArray);
+
+	// Each world entry calls this function, so remove the blocks of the previous world first.
+	RemoveSystemBlocks();
 
 	int iLen = 0;
 
@@ -1012,4 +1016,218 @@ void CSubroutineMgr::AddBaseCodeBlock(int iSectorNumber, bool bPrev, bool bNext)
 
 	// send a message that this subroutine has been successfully acquired
 //	g_pLTClient->CPrint("Acquired base code on sector (%d)", iSectorNumber);
+}
+
+// ----------------------------------------------------------------------- //
+//
+//	ROUTINE:	CSubroutineMgr::IsSystemBlock
+//
+//	PURPOSE:	Bad blocks and base code come from the mission, not from the player
+//
+// ----------------------------------------------------------------------- //
+
+bool CSubroutineMgr::IsSystemBlock(const PlayerSubroutine *pSub)
+{
+	SubFunction eFunction = pSub->pTronSubroutine->eFunction;
+	return (eFunction == FUNCTION_BADBLOCK || eFunction == FUNCTION_BASECODE);
+}
+
+void CSubroutineMgr::RemoveSystemBlocks()
+{
+	PlayerSubroutineArray::iterator iter = m_PlayerSubroutineArray.begin();
+	while (iter != m_PlayerSubroutineArray.end())
+	{
+		if (IsSystemBlock(*iter))
+		{
+			debug_delete(*iter);
+			iter = m_PlayerSubroutineArray.erase(iter);
+		}
+		else
+		{
+			++iter;
+		}
+	}
+}
+
+void CSubroutineMgr::RemoveUserSubroutines()
+{
+	ProceduralArray::iterator procIter = m_ProceduralArray.begin();
+	while (procIter != m_ProceduralArray.end())
+	{
+		(*procIter)->pSub = LTNULL;
+		++procIter;
+	}
+
+	PlayerSubroutineArray::iterator iter = m_PlayerSubroutineArray.begin();
+	while (iter != m_PlayerSubroutineArray.end())
+	{
+		if (!IsSystemBlock(*iter))
+		{
+			debug_delete(*iter);
+			iter = m_PlayerSubroutineArray.erase(iter);
+		}
+		else
+		{
+			++iter;
+		}
+	}
+}
+
+// ----------------------------------------------------------------------- //
+//
+//	ROUTINE:	CSubroutineMgr::ResetPlayerInventory
+//
+//	PURPOSE:	A new game or a load starts with no subroutines, procedurals
+//				or primitives
+//
+// ----------------------------------------------------------------------- //
+
+void CSubroutineMgr::ResetPlayerInventory()
+{
+	RemoveUserSubroutines();
+
+	ProceduralArray::iterator procIter = m_ProceduralArray.begin();
+	while (procIter != m_ProceduralArray.end())
+	{
+		(*procIter)->bPlayerHasThis = false;
+		++procIter;
+	}
+
+	PrimitiveArray::iterator primIter = m_PrimitiveArray.begin();
+	while (primIter != m_PrimitiveArray.end())
+	{
+		(*primIter)->bPlayerHasThis = false;
+		++primIter;
+	}
+}
+
+// ----------------------------------------------------------------------- //
+//
+//	ROUTINE:	CSubroutineMgr::SaveInventory / LoadInventory
+//
+//	PURPOSE:	The client keeps the inventory, so the client save data
+//				must hold it. The mission adds the system blocks again
+//				when the world loads, so they are not saved.
+//
+// ----------------------------------------------------------------------- //
+
+void CSubroutineMgr::SaveInventory(ILTMessage_Write *pMsg)
+{
+	PlayerSubroutineArray userSubs;
+	PlayerSubroutineArray::iterator iter = m_PlayerSubroutineArray.begin();
+	while (iter != m_PlayerSubroutineArray.end())
+	{
+		if (!IsSystemBlock(*iter))
+			userSubs.push_back(*iter);
+		++iter;
+	}
+
+	pMsg->Writeuint16((uint16)userSubs.size());
+	for (iter = userSubs.begin(); iter != userSubs.end(); ++iter)
+	{
+		PlayerSubroutine *pSub = *iter;
+		pMsg->WriteString(pSub->pTronSubroutine->szName);
+		pMsg->Writeuint8((uint8)pSub->eVersion);
+		pMsg->Writeuint8((uint8)pSub->eState);
+		pMsg->Writeint16((int16)pSub->nSlot);
+		pMsg->Writefloat(pSub->fPercentCorrupt);
+		pMsg->Writefloat(pSub->fPercentDone);
+		pMsg->Writebool(pSub->bActive);
+	}
+
+	pMsg->Writeuint16((uint16)m_ProceduralArray.size());
+	ProceduralArray::iterator procIter = m_ProceduralArray.begin();
+	while (procIter != m_ProceduralArray.end())
+	{
+		Procedural *pProc = *procIter;
+		pMsg->Writebool(pProc->bPlayerHasThis);
+
+		int16 nHooked = -1;
+		for (uint16 i = 0; i < userSubs.size(); ++i)
+		{
+			if (userSubs[i] == pProc->pSub)
+				nHooked = (int16)i;
+		}
+		pMsg->Writeint16(nHooked);
+		++procIter;
+	}
+
+	pMsg->Writeuint16((uint16)m_PrimitiveArray.size());
+	PrimitiveArray::iterator primIter = m_PrimitiveArray.begin();
+	while (primIter != m_PrimitiveArray.end())
+	{
+		pMsg->Writebool((*primIter)->bPlayerHasThis);
+		++primIter;
+	}
+}
+
+void CSubroutineMgr::LoadInventory(ILTMessage_Read *pMsg)
+{
+	ResetPlayerInventory();
+
+	PlayerSubroutineArray userSubs;
+	uint16 nSubs = pMsg->Readuint16();
+	for (uint16 i = 0; i < nSubs; ++i)
+	{
+		char szName[SUBROUTINE_MAX_NAME];
+		pMsg->ReadString(szName, sizeof(szName));
+
+		PlayerSubroutine *pSub = debug_new(PlayerSubroutine);
+		pSub->eVersion			= (SubVersion)pMsg->Readuint8();
+		pSub->eState			= (SubState)pMsg->Readuint8();
+		pSub->nSlot				= pMsg->Readint16();
+		pSub->fPercentCorrupt	= pMsg->Readfloat();
+		pSub->fPercentDone		= pMsg->Readfloat();
+		pSub->bActive			= pMsg->Readbool();
+		pSub->pTronSubroutine	= GetSubroutine(szName);
+
+		if (!pSub->pTronSubroutine || pSub->eVersion >= LAST_VERSION || pSub->eState >= SUBSTATE_LAST)
+		{
+			g_pLTClient->CPrint("ERROR CSubroutineMgr::LoadInventory: saved subroutine '%s' (version %d, state %d) is not valid. It is dropped.",
+				szName, (int)pSub->eVersion, (int)pSub->eState);
+			debug_delete(pSub);
+			userSubs.push_back(LTNULL);
+			continue;
+		}
+
+		m_PlayerSubroutineArray.push_back(pSub);
+		userSubs.push_back(pSub);
+	}
+
+	uint16 nProcs = pMsg->Readuint16();
+	for (uint16 i = 0; i < nProcs; ++i)
+	{
+		bool bHas = pMsg->Readbool();
+		int16 nHooked = pMsg->Readint16();
+		if (i >= m_ProceduralArray.size())
+			continue;
+
+		Procedural *pProc = m_ProceduralArray[i];
+		pProc->bPlayerHasThis = bHas;
+		if (nHooked >= 0 && nHooked < (int16)userSubs.size() && userSubs[nHooked])
+		{
+			pProc->pSub = userSubs[nHooked];
+			pProc->pSub->bWorking = true;
+		}
+	}
+	if (nProcs != m_ProceduralArray.size())
+	{
+		g_pLTClient->CPrint("ERROR CSubroutineMgr::LoadInventory: the save has %d procedurals, the attributes have %d.",
+			(int)nProcs, (int)m_ProceduralArray.size());
+	}
+
+	uint16 nPrims = pMsg->Readuint16();
+	for (uint16 i = 0; i < nPrims; ++i)
+	{
+		bool bHas = pMsg->Readbool();
+		if (i < m_PrimitiveArray.size())
+			m_PrimitiveArray[i]->bPlayerHasThis = bHas;
+	}
+	if (nPrims != m_PrimitiveArray.size())
+	{
+		g_pLTClient->CPrint("ERROR CSubroutineMgr::LoadInventory: the save has %d primitives, the attributes have %d.",
+			(int)nPrims, (int)m_PrimitiveArray.size());
+	}
+
+	ComputeArmorCoverage();
 }

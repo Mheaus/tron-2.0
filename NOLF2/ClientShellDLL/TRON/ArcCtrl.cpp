@@ -73,6 +73,49 @@ namespace
 		"corrupt_gold_1l",
 		"corrupt_gold_1r",
 	};
+
+	// The retail hub has 48 sockets, one for each half block of system memory.
+	// A subroutine of iSize blocks goes on the socket at its middle. The retail
+	// code numbers the blocks the other way round from ours: our block s is at
+	// socket (36 + 2 * s) % 48 + 1.
+	void SystemSocketName(char* szSocket, int iFirst, int iSize)
+	{
+		sprintf(szSocket, "skt_sys_%d", (36 + 2 * iFirst + (iSize - 1)) % 48 + 1);
+	}
+
+	// The retail segment models have one "loop" animation. Older models have one
+	// animation for each block position.
+	bool PlayLoopAnim(HOBJECT hObj)
+	{
+		HMODELANIM hAnim = g_pLTClient->GetAnimIndex(hObj, "loop");
+		if (hAnim == INVALID_MODEL_ANIM)
+			return false;
+		g_pLTClient->SetModelAnimation(hObj, hAnim);
+		return true;
+	}
+
+	void PlaceAtSocket(HOBJECT hParent, const char* szSocket, CBaseScaleFX* pFX)
+	{
+		if (!pFX || !pFX->GetObject())
+			return;
+
+		HMODELSOCKET hSocket;
+		LTransform transform;
+		if (g_pModelLT->GetSocket(hParent, szSocket, hSocket) != LT_OK)
+		{
+			static bool s_bLogged = false;
+			if (!s_bLogged)
+			{
+				g_pLTClient->CPrint("ArcCtrl: the parent model has no socket %s. Its pieces stay where they are.", szSocket);
+				s_bLogged = true;
+			}
+			return;
+		}
+		if (g_pModelLT->GetSocketTransform(hParent, hSocket, transform, LTTRUE) != LT_OK)
+			return;
+
+		g_pLTClient->SetObjectPosAndRotation(pFX->GetObject(), &transform.m_Pos, &transform.m_Rot);
+	}
 }
 
 // ----------------------------------------------------------------------- //
@@ -144,6 +187,9 @@ CArcSector::CArcSector()
 
 	m_bShowSprites		= false;
 	m_bShowIcon			= true;
+
+	m_szBlockSocket[0]	= 0;
+	m_szSubSocket[0]	= 0;
 }
 
 CArcSector::~CArcSector()
@@ -171,6 +217,13 @@ void CArcSector::Build(int iNum, LTIntPt pt, float r1, float r2, float fTheta1, 
 	int iSector = iTheta / 15;
 	
 	m_iAnimNumber = ((29 - iSector) % 24) + 1;
+
+	if (m_eArcType == ARC_TYPE_SYSTEM_MEMORY)
+		SystemSocketName(m_szBlockSocket, iNum, 1);
+	else if (m_eArcType == ARC_TYPE_LIBRARY)
+		sprintf(m_szBlockSocket, "skt_lib_%d", 6 - iNum);
+	else
+		m_szBlockSocket[0] = 0;
 }
 
 void CArcSector::Term()
@@ -211,6 +264,19 @@ void CArcSector::Render(HOBJECT hObj, char * szSocket)
 
 	if (!hObj)
 		return;
+
+	if (m_szBlockSocket[0])
+	{
+		PlaceAtSocket(hObj, m_szSubSocket[0] ? m_szSubSocket : m_szBlockSocket, m_pSubTypeFX);
+		PlaceAtSocket(hObj, m_szBlockSocket, m_pHotFX);
+		FXArray::iterator iter = m_ConditionFXArray.begin();
+		while (iter != m_ConditionFXArray.end())
+		{
+			PlaceAtSocket(hObj, m_szSubSocket[0] ? m_szSubSocket : m_szBlockSocket, *iter);
+			iter++;
+		}
+		return;
+	}
 
 //	if (m_eArcType != ARC_TYPE_SYSTEM_MEMORY)
 //		return;
@@ -379,15 +445,19 @@ void CArcSector::Occupy(int iFirst, int iLast, PlayerSubroutine * pSubPtr)
 
 	if (m_eArcType == ARC_TYPE_SYSTEM_MEMORY)
 	{
+		SystemSocketName(m_szSubSocket, iFirst, iSize);
 		m_pSubTypeFX = CreateModel(eType);
 		if (m_pSubTypeFX)
 		{
 			HOBJECT hObj = m_pSubTypeFX->GetObject();
 			if (hObj)
 			{
-				int iAdjustedAnimNumber = m_iAnimNumber - (iSize - 1);
-				if (iAdjustedAnimNumber < 1) iAdjustedAnimNumber += 24;
-				g_pLTClient->SetModelAnimation(hObj, iAdjustedAnimNumber);
+				if (!PlayLoopAnim(hObj))
+				{
+					int iAdjustedAnimNumber = m_iAnimNumber - (iSize - 1);
+					if (iAdjustedAnimNumber < 1) iAdjustedAnimNumber += 24;
+					g_pLTClient->SetModelAnimation(hObj, iAdjustedAnimNumber);
+				}
 			}
 		}
 	}
@@ -444,6 +514,7 @@ void CArcSector::ClearFX()
 	m_pSubPtr = LTNULL;
 	m_iFirst = -1;
 	m_iLast = -1;
+	m_szSubSocket[0] = 0;
 }
 
 
@@ -456,7 +527,7 @@ void CArcSector::AddHighlighting(SegmentType eSegType)
 	if (m_pHotFX)
 	{
 		HOBJECT hObj = m_pHotFX->GetObject();
-		if (hObj)
+		if (hObj && !PlayLoopAnim(hObj))
 		{
 			g_pLTClient->SetModelAnimation(hObj, m_iAnimNumber);
 		}
@@ -559,6 +630,7 @@ CBaseScaleFX * CArcSector::CreateModel(SegmentType eSegType)
 	if (pPiece->Init(&bcs))
 	{
 		pPiece->CreateObject(g_pLTClient);
+		pPiece->SetMenuLayer(pInfo->nLayer);
 		HOBJECT hObj = pPiece->GetObject();
 		if (hObj)
 		{
@@ -1515,6 +1587,46 @@ void CArcCtrl::Build()
 //				Return the corresponding angle in radians
 //
 // ----------------------------------------------------------------------- //
+
+// ----------------------------------------------------------------------- //
+//
+//	ROUTINE:	CArcCtrl::HitArcEnd
+//
+//	PURPOSE:	Tell if the mouse is in the ring band just outside one end of
+//				a partial arc. The library rotation arrows are there.
+//
+// ----------------------------------------------------------------------- //
+
+ArcEnd CArcCtrl::HitArcEnd(int mx, int my, float fWidthDegrees)
+{
+	if (m_fArcStart == m_fArcEnd || m_fArcEnd - m_fArcStart >= 2.0f * MATH_PI)
+		return ARC_END_NONE;
+
+	float fInner = m_fInnerRadius - m_fThreshold;
+	float fOuter = m_fOuterRadius + m_fThreshold;
+	int dx = mx - m_Position.x;
+	int dy = my - m_Position.y;
+	float fDistSquared = (float)((dx * dx) + (dy * dy));
+	if (fDistSquared > fOuter * fOuter || fDistSquared < fInner * fInner)
+		return ARC_END_NONE;
+
+	float fAngle = VectorToAngle((float)dx, (float)-dy);
+	float fWidth = fWidthDegrees * DEG_TO_RAD;
+
+	float fBeforeStart = m_fArcStart - fAngle;
+	if (fBeforeStart < 0.0f)
+		fBeforeStart += 2.0f * MATH_PI;
+	if (fBeforeStart > 0.0f && fBeforeStart <= fWidth)
+		return ARC_END_START;
+
+	float fAfterEnd = fAngle - m_fArcEnd;
+	if (fAfterEnd < 0.0f)
+		fAfterEnd += 2.0f * MATH_PI;
+	if (fAfterEnd > 0.0f && fAfterEnd <= fWidth)
+		return ARC_END_END;
+
+	return ARC_END_NONE;
+}
 
 float CArcCtrl::VectorToAngle( float x, float y )
 {
