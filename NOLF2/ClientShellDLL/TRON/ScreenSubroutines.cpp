@@ -1773,7 +1773,7 @@ void CScreenSubroutines::CreateMenuPiece(INT_MENUPIECE * pSubModel)
 		HOBJECT hObj = pPiece->GetObject();
 		if (hObj)
 		{
-			if (pSubModel->szLoopAnim)
+			if (pSubModel->szLoopAnim[0])
 			{
 				g_pLTClient->SetModelAnimation(hObj, g_pLTClient->GetAnimIndex(hObj, pSubModel->szLoopAnim));
 			}
