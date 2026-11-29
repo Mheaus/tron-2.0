@@ -1392,8 +1392,21 @@ const CAnimation& CAnimationMgr::FindAnimation(const CAnimationProps& Props,
 	if( ( *piCachedAnimation != INVALID_MODEL_ANIM ) &&
 		( m_aAnimations[*piCachedAnimation].m_Props == Props ) )
 	{
-		return m_aAnimations[*piCachedAnimation]; 
+		return m_aAnimations[*piCachedAnimation];
 	}
+
+#ifdef _TRONBUILD
+	if( ( *piCachedAnimation != INVALID_MODEL_ANIM ) && ( Props.Get(kAPG_Direction) == kAP_None ) )
+	{
+		CAnimationProps propsAnyDirection = Props;
+		propsAnyDirection.Set(kAPG_Direction, kAP_Any);
+		if( ( m_aAnimations[*piCachedAnimation].m_Props == propsAnyDirection ) &&
+			( m_mapAnimationProps.count(Props) == 0 ) )
+		{
+			return m_aAnimations[*piCachedAnimation];
+		}
+	}
+#endif
 
 	CAnimationProps props = Props;
 
@@ -1424,6 +1437,37 @@ const CAnimation& CAnimationMgr::FindAnimation(const CAnimationProps& Props,
 			cAnims = (uint32)(m_mapAnimationProps.count(props));
 		}
 	}
+
+#ifdef _TRONBUILD
+	// The AI code does not set the Direction prop. Some retail animations exist only
+	// for a direction, so a request with no direction takes a random direction.
+	if( (cAnims == 0) && (props.Get(kAPG_Direction) == kAP_None) )
+	{
+		CAnimationProps propsAnyDirection = props;
+		propsAnyDirection.Set(kAPG_Direction, kAP_Any);
+
+		std::vector<uint32> aMatches;
+		for( uint32 iAnimation = 0; iAnimation < m_cAnimations; ++iAnimation )
+		{
+			if( m_aAnimations[iAnimation].GetProps() == propsAnyDirection )
+			{
+				aMatches.push_back(iAnimation);
+			}
+		}
+
+		if( !aMatches.empty() )
+		{
+			static bool s_bLogged = false;
+			if( !s_bLogged )
+			{
+				s_bLogged = true;
+				g_pLTServer->CPrint("CAnimationMgr: the AI sets no Direction prop. A random direction is used when only directional animations match.");
+			}
+			props = m_aAnimations[aMatches[GetRandom(0, (int)aMatches.size() - 1)]].GetProps();
+			cAnims = (uint32)(m_mapAnimationProps.count(props));
+		}
+	}
+#endif
 
 	ANIM_PROP_MAP::iterator it;
 
