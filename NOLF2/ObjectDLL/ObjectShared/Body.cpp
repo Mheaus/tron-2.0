@@ -172,7 +172,12 @@ Body::Body() : Prop()
 
 Body::~Body()
 {
+#ifdef _TRONBUILD
+	// Tron bodies derez with their weapons. A released weapon item stays in the world with no owner.
+	RemovePowerupObjects();
+#else
 	ReleasePowerups();
+#endif
 
 	if (m_pAttachments)
 	{
