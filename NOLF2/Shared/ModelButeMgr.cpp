@@ -88,10 +88,18 @@ static char s_szBuffer[1024];
 
 #define MODELBMGR_SKELETON				"Skeleton"
 
+#ifdef _TRONBUILD
+	// The Tron skeletons number their death and recoil animations. The retail data only has number 0.
+	#define MODELBMGR_SKELETON_DEFAULT_FRONT_DEATH_ANI			"DefaultFrontDeathAni0"
+	#define MODELBMGR_SKELETON_DEFAULT_BACK_DEATH_ANI			"DefaultBackDeathAni0"
+	#define MODELBMGR_SKELETON_DEFAULT_FRONT_SHORTRECOIL_ANI	"DefaultFrontShortRecoilAni0"
+	#define MODELBMGR_SKELETON_DEFAULT_BACK_SHORTRECOIL_ANI		"DefaultBackShortRecoilAni0"
+#else
 	#define MODELBMGR_SKELETON_DEFAULT_FRONT_DEATH_ANI			"DefaultFrontDeathAni"
 	#define MODELBMGR_SKELETON_DEFAULT_BACK_DEATH_ANI			"DefaultBackDeathAni"
 	#define MODELBMGR_SKELETON_DEFAULT_FRONT_SHORTRECOIL_ANI	"DefaultFrontShortRecoilAni"
 	#define MODELBMGR_SKELETON_DEFAULT_BACK_SHORTRECOIL_ANI		"DefaultBackShortRecoilAni"
+#endif
 	#define MODELBMGR_SKELETON_DEFAULT_HIT_NODE					"DefaultHitNode"
 
 	#define MODELBMGR_SKELETON_TRACKING_NODES_LOOK_AT			"LookAtTrackingNodes"
@@ -99,10 +107,17 @@ static char s_szBuffer[1024];
 
 	#define MODELBMGR_SKELETON_NODE_NAME						"Node%dName"
 	#define MODELBMGR_SKELETON_NODE_FLAGS						"Node%dFlags"
+#ifdef _TRONBUILD
+	#define MODELBMGR_SKELETON_NODE_FRONT_DEATH_ANI				"Node%dFrontDeathAni0"
+	#define MODELBMGR_SKELETON_NODE_BACK_DEATH_ANI				"Node%dBackDeathAni0"
+	#define MODELBMGR_SKELETON_NODE_FRONT_SHORTRECOIL_ANI		"Node%dFrontShortRecoilAni0"
+	#define MODELBMGR_SKELETON_NODE_BACK_SHORTRECOIL_ANI		"Node%dBackShortRecoilAni0"
+#else
 	#define MODELBMGR_SKELETON_NODE_FRONT_DEATH_ANI				"Node%dFrontDeathAni"
 	#define MODELBMGR_SKELETON_NODE_BACK_DEATH_ANI				"Node%dBackDeathAni"
 	#define MODELBMGR_SKELETON_NODE_FRONT_SHORTRECOIL_ANI		"Node%dFrontShortRecoilAni"
 	#define MODELBMGR_SKELETON_NODE_BACK_SHORTRECOIL_ANI		"Node%dBackShortRecoilAni"
+#endif
 	#define MODELBMGR_SKELETON_NODE_DAMAGE_FACTOR				"Node%dDamageFactor"
 	#define MODELBMGR_SKELETON_NODE_PARENT						"Node%dParent"
 	#define MODELBMGR_SKELETON_NODE_LOCATION					"Node%dLocation"
