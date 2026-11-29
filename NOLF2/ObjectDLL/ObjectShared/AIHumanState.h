@@ -973,6 +973,10 @@ class CAIHumanStateUseObject : public CAIHumanState
 		LTBOOL				m_bVulnerable;
 		LTBOOL				m_bPlayedFirstSound;
 		LTBOOL				m_bAlertFirst;
+#ifdef _TRONBUILD
+		// The engine does not save the animation files that a node adds to a model.
+		bool				m_bReapplyChildModels = false;
+#endif
 		EnumTrackedNodeGroup m_eTrackingGroup;
 };
 
