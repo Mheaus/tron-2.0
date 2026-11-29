@@ -58,6 +58,7 @@ namespace
 
 CScreenSubroutines::CScreenSubroutines()
 {
+	m_nSavedScreenGlow = 0;
 }
 
 CScreenSubroutines::~CScreenSubroutines()
@@ -143,6 +144,9 @@ void CScreenSubroutines::OnFocus(LTBOOL bFocus)
 		m_pHotArc	= LTNULL;
 		m_pCursorSub = LTNULL;
 		BuildMenuPieces();
+
+		m_nSavedScreenGlow = GetConsoleInt("ScreenGlowEnable", 0);
+		WriteConsoleInt("ScreenGlowEnable", 0);
 		m_pScreenMgr->GetTransitionFXMgr()->ClearScreenHistory();
 		m_pScreenMgr->GetTransitionFXMgr()->SetLooping(false);
 
@@ -153,6 +157,7 @@ void CScreenSubroutines::OnFocus(LTBOOL bFocus)
 	else
 	{
 		Compile();
+		WriteConsoleInt("ScreenGlowEnable", m_nSavedScreenGlow);
 
 		DestroyMenuPieces();
 		m_pScreenMgr->GetTransitionFXMgr()->SetLooping(true);

@@ -59,6 +59,8 @@ public:
 	void		Compile();
 
 protected:
+	// The retail screen turns the screen glow off while it is open.
+	int			m_nSavedScreenGlow;
 
     uint32		OnCommand(uint32 dwCommand, uintptr_t dwParam1, uint32 dwParam2);
     LTBOOL		Render(HSURFACE hDestSurf);
