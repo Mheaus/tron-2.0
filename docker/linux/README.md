@@ -80,6 +80,7 @@ These environment variables go to the game in `tron-play.sh` and `tron-session.s
 - `LT_DEBUG_CMDFILE=<file>` (`tron-session.sh` only) runs each line of `<file>` as a level command,
   then deletes the file. The path is relative to the run dir. Example:
   `echo 'msg TrainingSpawner SPAWN' > build-tron-arm64/rundir/cmd.txt` with `LT_DEBUG_CMDFILE=cmd.txt`.
+  `msg player (TELEPORT x,y,z)` moves the player.
 
 On arm64, `tron-session.sh bt` reads the core file with gdb. On amd64 under Rosetta, gdb cannot
 read the core, and `rosetta-core-frames.py` reads it instead.
