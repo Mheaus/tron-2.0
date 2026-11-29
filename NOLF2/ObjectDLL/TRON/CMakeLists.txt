@@ -338,6 +338,7 @@ add_library(${PROJECT_NAME} SHARED
     BinaryBit.cpp
     CoreDump.cpp
     IONode.cpp
+    ArchiveBin.cpp
     DiscDeflector.cpp
     GlobalsInit.cpp
     LightCycleMgr.cpp
