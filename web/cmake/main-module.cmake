@@ -14,3 +14,5 @@ add_custom_target(web_main_exports DEPENDS "${WEB_MAIN_EXPORTS}")
 add_dependencies(EXE_Lithtech web_main_exports)
 set_property(TARGET EXE_Lithtech APPEND PROPERTY LINK_DEPENDS "${WEB_MAIN_EXPORTS}")
 target_link_options(EXE_Lithtech PRIVATE "SHELL:-sEXPORTED_FUNCTIONS=@${WEB_MAIN_EXPORTS}")
+# An ES module, so that Node and a module Worker can import it.
+set_target_properties(EXE_Lithtech PROPERTIES SUFFIX ".mjs")

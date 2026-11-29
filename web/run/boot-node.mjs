@@ -1,6 +1,6 @@
 // Boots the engine in Node with the retail files on NODEFS (read-only).
 //   node boot-node.mjs <build dir> <retail dir> [extra engine arguments...]
-import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
 import { readFileSync } from 'node:fs';
 import { makeRunDir, REZ_ARGS } from './rundir.mjs';
 
@@ -33,5 +33,5 @@ const moduleArg = {
   onAbort: (what) => log(`engine aborted: ${what}`),
 };
 
-const createLithtech = createRequire(import.meta.url)(`${buildDir}/OUT/Lithtech.js`);
+const { default: createLithtech } = await import(pathToFileURL(`${buildDir}/OUT/Lithtech.mjs`).href);
 await createLithtech(moduleArg);
