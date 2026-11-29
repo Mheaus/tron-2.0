@@ -80,10 +80,11 @@ EM_JS(int, web_al_available, (), {
 });
 
 EM_JS(void, web_al_cmd, (int op, int id, double a, double b, double c, double d, double e, double f), {
-	Module.webAudio.cmd(op, id, a, b, c, d, e, f);
+	if (Module.webAudio) Module.webAudio.cmd(op, id, a, b, c, d, e, f);
 });
 
 EM_JS(void, web_al_buffer, (int id, const void *data, int size, int channels, int bits, int frequency), {
+	if (!Module.webAudio) return;
 	const frames = Math.floor(size / (channels * bits / 8));
 	const out = [];
 	for (let c = 0; c < channels; c++) out.push(new Float32Array(frames));
@@ -100,7 +101,7 @@ EM_JS(void, web_al_buffer, (int id, const void *data, int size, int channels, in
 });
 
 EM_JS(int, web_al_ended, (int id), {
-	return Module.webAudio.ended(id);
+	return Module.webAudio ? Module.webAudio.ended(id) : 0;
 });
 
 EM_JS(void, web_al_flush_js, (), {
