@@ -74,12 +74,13 @@ namespace
 		"corrupt_gold_1r",
 	};
 
-	// The retail hub has 48 sockets, two for each block of system memory.
-	// The retail code puts a subroutine of iSize blocks that starts on block
-	// iFirst at socket ((iSize - 1) + 2 * (24 - iFirst)) % 48 + 1.
+	// The retail hub has 48 sockets, one for each half block of system memory.
+	// A subroutine of iSize blocks goes on the socket at its middle. The retail
+	// code numbers the blocks the other way round from ours: our block s is at
+	// socket (36 + 2 * s) % 48 + 1.
 	void SystemSocketName(char* szSocket, int iFirst, int iSize)
 	{
-		sprintf(szSocket, "skt_sys_%d", ((iSize - 1) + 2 * (24 - iFirst)) % 48 + 1);
+		sprintf(szSocket, "skt_sys_%d", (36 + 2 * iFirst + (iSize - 1)) % 48 + 1);
 	}
 
 	// The retail segment models have one "loop" animation. Older models have one
@@ -629,6 +630,7 @@ CBaseScaleFX * CArcSector::CreateModel(SegmentType eSegType)
 	if (pPiece->Init(&bcs))
 	{
 		pPiece->CreateObject(g_pLTClient);
+		pPiece->SetMenuLayer(pInfo->nLayer);
 		HOBJECT hObj = pPiece->GetObject();
 		if (hObj)
 		{

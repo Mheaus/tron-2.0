@@ -1814,6 +1814,7 @@ HOBJECT CScreenSubroutines::CreateMenuPiece(INT_MENUPIECE * pSubModel)
 	if (pPiece->Init(&bcs))
 	{
 		pPiece->CreateObject(g_pLTClient);
+		pPiece->SetMenuLayer(pSubModel->nLayer);
 		HOBJECT hObj = pPiece->GetObject();
 		if (hObj)
 		{

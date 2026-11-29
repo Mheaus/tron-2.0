@@ -36,7 +36,7 @@ struct INT_SUBMODEL
 
 struct INT_MENUPIECE // it's basically INT_CHAR
 {
-	INT_MENUPIECE()	{szName[0] = szModel[0] = 0; vPos.Init(); }
+	INT_MENUPIECE()	{szName[0] = szModel[0] = 0; vPos.Init(); nLayer = 0; }
 
     LTBOOL   Init(CButeMgr & buteMgr, char* aTagName);
 
@@ -49,6 +49,7 @@ struct INT_MENUPIECE // it's basically INT_CHAR
 	CButeListReader blrRenderStyles;
 
     LTVector vPos;
+	uint8	nLayer;		// Draw order of the retail menu pieces: the lowest layer first.
 };
 
 class CTronLayoutMgr : public CLayoutMgr

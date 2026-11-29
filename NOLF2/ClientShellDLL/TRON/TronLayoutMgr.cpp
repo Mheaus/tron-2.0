@@ -28,6 +28,7 @@
 #define	LO_MENUPIECE_POS			"Pos"
 #define LO_MENUPIECE_LOOPANIM		"LoopAnim"
 #define LO_MENUPIECE_FUNCTION		"Function"
+#define LO_MENUPIECE_LAYER			"Layer"
 
 #define LO_HUD_TAG					"HUDLayout"
 #define LO_HUD_HEALTH_ENERGY_FONT	"HealthEnergyFont"
@@ -104,6 +105,9 @@ LTBOOL INT_MENUPIECE::Init(CButeMgr & buteMgr, char* aTagName)
 
     CAVector zero(0.0, 0.0, 0.0);
     vPos = buteMgr.GetVector(aTagName, LO_MENUPIECE_POS, zero);
+
+	int nLayerValue = buteMgr.GetInt(aTagName, LO_MENUPIECE_LAYER, 0);
+	nLayer = (uint8)LTCLAMP(nLayerValue, 0, 255);
 
 	return LTTRUE;
 }
