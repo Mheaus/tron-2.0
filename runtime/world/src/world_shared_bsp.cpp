@@ -637,6 +637,11 @@ void CWorldSharedBSP::AddStaticLights(ILTStream *pStream) {
 
             }
 
+            if (getenv("LT_DEBUG_MODELLIGHT"))
+                dsi_ConsolePrint("LTMLIGHT load %s objects %d fast %d radius %.0f color %.0f %.0f %.0f pos %.0f %.0f %.0f",
+                    object_type, (int)do_light_objects, (int)do_fast_light_objects, light_radius,
+                    light_color.x, light_color.y, light_color.z, light_position.x, light_position.y, light_position.z);
+
             // Light the sample points up.
             if (do_light_objects) 
 			{

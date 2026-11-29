@@ -101,6 +101,19 @@ bool CLightTable::Load(ILTStream* pStream)
 	if (!Load_RLE_DeCompress(pStream,m_pLightData,iSize))
 		return false;
 
+	if (getenv("LT_DEBUG_MODELLIGHT"))
+	{
+		uint32 nNonZero = 0, nMax = 0;
+		for (uint32 i = 0; i < iSize; ++i)
+		{
+			if (m_pLightData[i]) ++nNonZero;
+			if (m_pLightData[i] > nMax) nMax = m_pLightData[i];
+		}
+		dsi_ConsolePrint("LTMLIGHT light table base %.0f %.0f %.0f grid %.0f %.0f %.0f dims %d %d %d compressed %u nonzero %u/%u max %u",
+			m_vWorldBasePos.x, m_vWorldBasePos.y, m_vWorldBasePos.z, vGridSize.x, vGridSize.y, vGridSize.z,
+			m_DataDims.x, m_DataDims.y, m_DataDims.z, iSizeCompressed, nNonZero, iSize, nMax);
+	}
+
 	return true;
 }
 
