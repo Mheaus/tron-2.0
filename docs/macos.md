@@ -1,0 +1,94 @@
+# Native macOS build of Tron 2.0 (Apple Silicon)
+
+The macOS build runs the engine, the Tron client and the server modules as native arm64 code.
+SDL2 gives the window, the input and the OpenGL ES context. OpenAL gives the sound.
+The Direct3D 9 renderer draws through an in-tree Direct3D 9 subset on OpenGL ES 3.0
+(`runtime/render_a/src/sys/gles`). ANGLE translates GL ES to Metal.
+The same subset is meant to run on WebGL 2 later, so it uses the WebGL 2 subset of GL ES 3.0 only.
+
+## Requirements
+
+- Xcode command line tools (clang and the macOS SDK).
+- CMake, Ninja, pkg-config, SDL2, OpenAL Soft and mpg123, for example with nanobrew:
+
+  ```sh
+  nb install cmake ninja pkg-config sdl2 openal-soft mpg123
+  ```
+
+- Python 3: the build generates the Direct3D 9 base classes of the subset from `d3d9.h`.
+- The retail Tron 2.0 data, for example in `~/games/tron2`. The build never copies it.
+
+The first CMake run downloads pinned files and checks their SHA-256 (`cmake/macos-deps.cmake`):
+
+- the Direct3D 9 headers of dxvk-native `native-1.9.2b` (headers only);
+- the Khronos GL ES 3 and KHR headers, at fixed commits;
+- ANGLE (`libEGL.dylib`, `libGLESv2.dylib`) from the Electron v43.8.12 darwin-arm64 release.
+  CMake copies both files to `build-macos/OUT`, next to `Lithtech`.
+
+## Build
+
+From the repository root:
+
+```sh
+cmake -S . -B build-macos -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TRON=ON -DBUILD_NOLF2=OFF
+ninja -C build-macos
+```
+
+## Run
+
+Link the build and the retail data into a run dir. The script makes links and copies the
+configuration files only:
+
+```sh
+tools/macos/tron-rundir.sh build-macos ~/games/tron2 build-macos/rundir
+cd build-macos/rundir
+./Lithtech -rez GameDLL.rez -rez Gamep3.rez -rez Gamep4.rez -rez gamep5.rez -rez gamep6.rez
+```
+
+To start a level directly, add `+runworld worlds/retailsingleplayer/m01-01`.
+
+If you start the game from a terminal, the window can open behind the terminal.
+Click in the window before you use the keyboard.
+
+## Debug traces
+
+| Variable | Effect |
+|---|---|
+| `LT_DEBUG_GL=1` | Logs each GL error with the name of the operation, and each new generated program. |
+| `LT_DEBUG_GL_FRAME=<n>` | Logs each draw of frame `n`: vertex format, states, texture stages. |
+| `LT_DEBUG_GL_TRIGGER=<file>` | Logs each draw of the next frame after you create the file (`touch <file>`). The game deletes the file. |
+| `LT_DEBUG_GL_SOLID=1` | Draws all transformed geometry in magenta, to separate geometry problems from texture problems. |
+| `LT_GL_DUMP=<file.ppm>` | Writes the back buffer to the file every `LT_GL_DUMP_EVERY` frames (default 60). |
+| `LT_DEBUG_FPS=<seconds>` | Logs the frame rate (engine trace, as on Linux). |
+| `LT_GL_SWAP_INTERVAL=<n>` | Overrides the swap interval of the presentation parameters. ANGLE on Metal still syncs to the display with 0. |
+| `ANGLE_DEFAULT_PLATFORM` | The game sets `metal` if the variable is empty. Set `gl` to try the ANGLE OpenGL back end. |
+
+The subset always logs, once each, the Direct3D methods, states and formats that it does not
+support (lines that start with `d3dgl: unsupported`). It does not hide a missing feature.
+
+## What the Direct3D 9 subset supports
+
+- Device: creation on the SDL window, `Reset`, `Clear`, `Present`, viewport, scissor, all render
+  states stored and read back, Direct3D default states.
+- Render targets: an off-screen back buffer in Direct3D row order (flipped once in `Present`),
+  render target textures, depth-stencil surfaces, `StretchRect`, `ColorFill`, read back with `LockRect`.
+- Textures: 2D and cube, all mip levels, DXT1/3/5 through the S3TC extensions,
+  A8R8G8B8, X8R8G8B8, R5G6B5, A1R5G5B5, X1R5G5B5, A4R4G4B4, A8, L8, A8L8 (converted on the CPU).
+- Buffers: vertex and index buffers with a CPU copy, uploaded on `Unlock`; 16-bit and 32-bit indices.
+- Draws: `DrawPrimitive`, `DrawIndexedPrimitive` (the base vertex moves the attribute offsets),
+  `DrawPrimitiveUP`, `DrawIndexedPrimitiveUP`, all six primitive types.
+- Fixed-function pipeline, generated as GLSL from a hashed state key:
+  `XYZRHW` and transformed vertices, the Direct3D half-pixel offset, vertex blending with up to
+  4 matrices, lighting (directional, point, spot, material sources), texture coordinate
+  generation (camera-space normal, position, reflection vector), texture transforms and projection,
+  8 texture stages with all texture ops except the bump-map ops and `PREMODULATE`, `TEMP` result,
+  mip LOD bias, alpha test, vertex and table fog, specular add.
+  The shader always normalizes normals, so `D3DRS_NORMALIZENORMALS` has no effect.
+
+Not supported (logged): vertex and pixel shaders, vertex declarations, streams other than 0,
+bump-map texture ops, sphere-map texture coordinates, user clip planes, point sprites, indexed vertex
+blending, wireframe, anisotropic filtering, two-sided stencil, border and mirror-once addressing,
+automatic mipmaps, gamma ramps, sRGB, multisampling, queries other than events.
+The device caps report these features as missing, so the engine takes its own fallbacks.
+For example, the screen glow uses its fixed-function blur. The retail profile turns the glow off:
+set `ScreenGlowEnable = 1` in `Profiles/Player.txt` of the run dir, or use the performance menu.

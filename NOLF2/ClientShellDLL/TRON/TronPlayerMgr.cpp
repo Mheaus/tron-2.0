@@ -292,7 +292,8 @@ float CTronPlayerMgr::GetJumpVelocity(float fJumpVel, float fSuperJumpVel)
 			{
 				return(fSuperJumpVel);
 			}
-			break;
+			default:
+				break;
 		}
 	}
 

@@ -1,9 +1,15 @@
 #!/bin/bash
-# Usage: tron-rundir.sh <build dir> <Tron 2.0 install dir> <run dir>
+# Usage: tron-rundir.sh [<build dir> <Tron 2.0 install dir> <run dir>]
 # Links the Linux build and the retail Tron 2.0 data into one run dir.
 # The retail data stays in place. The run dir only holds links and copies of the config files.
+# Without arguments, it uses the build for TRON_ARCH (default: this machine), /game and <build dir>/rundir.
 set -euo pipefail
 
+if [ $# -eq 0 ]; then
+  . "$(dirname "$0")/tron-arch.sh"
+  build=$(cd "$(dirname "$0")/../.." && pwd)/$tron_build
+  set -- "$build" /game "$build/rundir"
+fi
 build=$(realpath "$1")
 game=$(realpath "$2")
 dest=$3

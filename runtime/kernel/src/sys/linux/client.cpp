@@ -14,7 +14,11 @@
 #include <csignal>
 #include <dlfcn.h>
 #include <execinfo.h>
+#ifdef __APPLE__
+#include <sys/ucontext.h>
+#else
 #include <ucontext.h>
+#endif
 
 //holder for command line argument mgr interface.
 #include "icommandlineargs.h"
@@ -283,8 +287,12 @@ static void PrintCrash(int sig, siginfo_t *info, void *context)
     s_bCrashed = 1;
 
     void *pc = nullptr;
-#if defined(__x86_64__)
+#if defined(__APPLE__) && defined(__aarch64__)
+    pc = reinterpret_cast<void *>(static_cast<ucontext_t *>(context)->uc_mcontext->__ss.__pc);
+#elif defined(__x86_64__)
     pc = reinterpret_cast<void *>(static_cast<ucontext_t *>(context)->uc_mcontext.gregs[REG_RIP]);
+#elif defined(__aarch64__)
+    pc = reinterpret_cast<void *>(static_cast<ucontext_t *>(context)->uc_mcontext.pc);
 #endif
     Dl_info where = {};
     dladdr(pc, &where);
@@ -315,9 +323,16 @@ static void InstallCrashHandler()
         sigaction(sig, &action, nullptr);
 }
 
+#ifdef LT_D3D9_GLES
+extern "C" void d3dgl_ConfigureSDL();
+#endif
+
 int main(int p1, char *p2[])
 {
 	SDL_Init(SDL_INIT_EVERYTHING);
+#ifdef LT_D3D9_GLES
+	d3dgl_ConfigureSDL();
+#endif
     InstallCrashHandler();
     LTMemInit();
 
