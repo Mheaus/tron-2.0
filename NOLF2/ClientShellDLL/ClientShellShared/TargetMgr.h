@@ -69,6 +69,9 @@ protected:
 	
 	HOBJECT		m_hLockedTarget;
 	float		m_fTargetRange;
+#ifdef _TRONBUILD
+	float		m_fActivationRange;
+#endif
 
 	uint8		m_nTargetTeam;
 

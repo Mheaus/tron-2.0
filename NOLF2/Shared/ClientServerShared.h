@@ -170,6 +170,11 @@ enum DDPieceType
 #define USRFLG_ATTACH_HIDE1				(1<<3)
 #define USRFLG_ATTACH_HIDE1SHOW3		(1<<4)
 
+#ifdef _TRONBUILD
+// Retail Tron: with USRFLG_CAN_ACTIVATE, this bit gives the target the ActivationDistanceLong range.
+#define USRFLG_LONG_ACTIVATION			USRFLG_ATTACH_HIDE1SHOW3
+#endif
+
 // Used with player attachments (specifically spears) to indicate that this attachment
 // should not be shown on low-violence clients
 #define USRFLG_ATTACH_HIDEGORE			(1<<19)

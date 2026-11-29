@@ -23,6 +23,8 @@
 
 extern VarTrack g_vtActivationDistance;
 
+static VarTrack s_vtActivationDistanceLong;
+
 // ----------------------------------------------------------------------- //
 //
 //	ROUTINE:	CTronTargetMgr::CTronTargetMgr
@@ -115,6 +117,7 @@ void CTronTargetMgr::Update()
 	//clear our targeting info
 	m_hTarget = NULL;
 	m_fTargetRange = 10000.0f;
+	m_fActivationRange = g_vtActivationDistance.GetFloat();
 	m_szString[0] = 0;
 	m_szDebugString[0] = 0;
 	m_nString = 0;
@@ -158,6 +161,11 @@ void CTronTargetMgr::Update()
 	uint32 dwUserFlags = 0;
     g_pCommonLT->GetObjectFlags(m_hTarget, OFT_User, dwUserFlags);
 
+	if (!s_vtActivationDistanceLong.IsInitted())
+		s_vtActivationDistanceLong.Init(g_pLTClient, "ActivationDistanceLong", LTNULL, 200.0f);
+	if ((dwUserFlags & USRFLG_CAN_ACTIVATE) && (dwUserFlags & USRFLG_LONG_ACTIVATION))
+		m_fActivationRange = s_vtActivationDistanceLong.GetFloat();
+
 	static const bool s_bDebugTarget = getenv("LT_DEBUG_TARGET") != nullptr;
 	static HOBJECT s_hLastTarget = LTNULL;
 	if (s_bDebugTarget && m_hTarget != s_hLastTarget)
@@ -165,7 +173,7 @@ void CTronTargetMgr::Update()
 		s_hLastTarget = m_hTarget;
 		uint32 nType = 0;
 		g_pCommonLT->GetObjectType(m_hTarget, &nType);
-		g_pLTClient->CPrint("LTTARGET obj=%p type=%u user=0x%08x dist=%.1f activate=%.1f", (void*)m_hTarget, nType, dwUserFlags, fDistAway, g_vtActivationDistance.GetFloat());
+		g_pLTClient->CPrint("LTTARGET obj=%p type=%u user=0x%08x dist=%.1f activate=%.1f", (void*)m_hTarget, nType, dwUserFlags, fDistAway, m_fActivationRange);
 	}
 
 	//special case handling for bodies
@@ -199,7 +207,7 @@ void CTronTargetMgr::Update()
 			if (fCamAngle > 0)
 			{
 				// we can search this body
-				if (fDistAway <= g_vtActivationDistance.GetFloat())
+				if (fDistAway <= m_fActivationRange)
 				{
 					m_bSearchTarget = true;
 					m_ActivationData.m_nType = MID_ACTIVATE_SEARCH;
@@ -210,7 +218,7 @@ void CTronTargetMgr::Update()
 			else
 			{
 				// we can move this body
-				if (fDistAway <= g_vtActivationDistance.GetFloat())
+				if (fDistAway <= m_fActivationRange)
 				{
 					m_bMoveTarget = true;
 					m_ActivationData.m_nType = MID_ACTIVATE_MOVE;
@@ -219,7 +227,7 @@ void CTronTargetMgr::Update()
 				}
 			}
 		}
-		else if (bCanSearch && fDistAway <= g_vtActivationDistance.GetFloat())
+		else if (bCanSearch && fDistAway <= m_fActivationRange)
 		{
 			// we can search this body
 			m_bSearchTarget = true;
@@ -227,7 +235,7 @@ void CTronTargetMgr::Update()
 			SetTargetStringID(IDS_TARGET_SEARCH);
 			return;
 		}
-		else if (bCanMove && fDistAway <= g_vtActivationDistance.GetFloat())
+		else if (bCanMove && fDistAway <= m_fActivationRange)
 		{
 			// we can move this body
 			m_bMoveTarget = true;
@@ -235,7 +243,7 @@ void CTronTargetMgr::Update()
 			SetTargetStringID(IDS_TARGET_MOVE);
 			return;
 		}
-		else if( bCanRevive && fDistAway <= g_vtActivationDistance.GetFloat() )
+		else if( bCanRevive && fDistAway <= m_fActivationRange )
 		{
 			// we can revive this body
 			m_ActivationData.m_nType = MID_ACTIVATE_REVIVE;
@@ -251,7 +259,7 @@ void CTronTargetMgr::Update()
 	}
 
 	// is this a gadget target
-	if (IsGadgetActivatable(m_hTarget) && (fDistAway <= g_vtActivationDistance.GetFloat()))
+	if (IsGadgetActivatable(m_hTarget) && (fDistAway <= m_fActivationRange))
 	{
 		// looks like we can use a gadget on it...
 		SetGadgetTarget(false);
@@ -274,7 +282,7 @@ void CTronTargetMgr::Update()
 		}
 
 		// is this a person we can talk to?
-		if ((dwUserFlags & USRFLG_CAN_ACTIVATE) && fDistAway <= g_vtActivationDistance.GetFloat())
+		if ((dwUserFlags & USRFLG_CAN_ACTIVATE) && fDistAway <= m_fActivationRange)
 		{
 			SetTargetStringID(IDS_TARGET_TALK);
 			return;
@@ -299,7 +307,7 @@ void CTronTargetMgr::Update()
 	}
 /*	Don't allow SEARCHING in Tron
 	//is this a searchable object?
-	if (dwUserFlags & USRFLG_CAN_SEARCH && (fDistAway <= g_vtActivationDistance.GetFloat()))
+	if (dwUserFlags & USRFLG_CAN_SEARCH && (fDistAway <= m_fActivationRange))
 	{
 		m_bSearchTarget = true;
 		m_ActivationData.m_nType = MID_ACTIVATE_SEARCH;
@@ -309,7 +317,7 @@ void CTronTargetMgr::Update()
 	}
 */
 	//can we pick up or activate it?
-	if (dwUserFlags & USRFLG_CAN_ACTIVATE && (fDistAway <= g_vtActivationDistance.GetFloat()))
+	if (dwUserFlags & USRFLG_CAN_ACTIVATE && (fDistAway <= m_fActivationRange))
 	{
 
 		CPickupItemFX* const pFX = (CPickupItemFX*)g_pGameClientShell->GetSFXMgr()->FindSpecialFX(SFX_PICKUPITEM_ID, m_hTarget);
