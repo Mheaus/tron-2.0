@@ -34,3 +34,8 @@ RUN mkdir -p /usr/local/lib/pkgconfig && printf '%s\n' \
       > /usr/local/lib/pkgconfig/dxvk-d3d9.pc
 
 ENV PKG_CONFIG_PATH=/usr/local/lib/pkgconfig:/usr/local/lib/x86_64-linux-gnu/pkgconfig:/usr/local/share/pkgconfig:/usr/share/pkgconfig
+
+# Remote play from a browser: x11vnc shares the Xvfb display, noVNC serves it over HTTP.
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      x11vnc novnc websockify \
+    && rm -rf /var/lib/apt/lists/*
