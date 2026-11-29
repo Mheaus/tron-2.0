@@ -10,6 +10,8 @@
 #include <cstdio>
 #include <cstring>
 
+IDirect3DDevice9 *NullRender_GetDevice();
+
 namespace
 {
 
@@ -64,7 +66,7 @@ void nr_Term(bool)
 
 IDirect3DDevice9 *nr_GetD3DDevice()
 {
-	return NULL;
+	return NullRender_GetDevice();
 }
 
 void nr_BindTexture(SharedTexture *, bool) {}
