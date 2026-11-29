@@ -13,8 +13,10 @@
 #include <SDL_syswm.h>
 #include <csignal>
 #include <dlfcn.h>
+#ifndef __EMSCRIPTEN__
 #include <execinfo.h>
 #include <ucontext.h>
+#endif
 
 //holder for command line argument mgr interface.
 #include "icommandlineargs.h"
@@ -252,6 +254,7 @@ bool SetupArgs(int argc, char *argv[])
     return true;
 }
 
+#ifndef __EMSCRIPTEN__
 // Raises sig with the default action. Under Rosetta the raised signal can get lost,
 // so abort() then writes the core.
 static void EndAfterCrash(int sig)
@@ -297,8 +300,11 @@ static void PrintCrash(int sig, siginfo_t *info, void *context)
     EndAfterCrash(sig);
 }
 
+#endif
+
 static void InstallCrashHandler()
 {
+#ifndef __EMSCRIPTEN__
     if (!getenv("LT_DEBUG_CRASH"))
         return;
     struct sigaction action = {};
@@ -306,6 +312,7 @@ static void InstallCrashHandler()
     action.sa_flags = SA_SIGINFO | SA_RESETHAND;
     for (int sig : {SIGSEGV, SIGBUS, SIGFPE, SIGILL, SIGABRT})
         sigaction(sig, &action, nullptr);
+#endif
 }
 
 int main(int p1, char *p2[])

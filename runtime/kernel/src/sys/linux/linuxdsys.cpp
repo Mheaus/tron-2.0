@@ -2,7 +2,11 @@
 // This module implements all the dsi_interface functions.
 
 #include <cstdarg>
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#else
 #include <execinfo.h>
+#endif
 #include <cstdio>
 #include <cstdlib>
 #include <iostream>
@@ -120,9 +124,13 @@ LTRESULT dsi_SetupMessage(char *pMsg, int maxMsgLen, LTRESULT dResult, va_list m
 
     if (getenv("LT_DEBUG_ERRORS"))
     {
+#ifdef __EMSCRIPTEN__
+        emscripten_log(EM_LOG_ERROR | EM_LOG_C_STACK, "LTERROR code=0x%x", (unsigned)dResult);
+#else
         void *frames[48];
         fprintf(stderr, "LTERROR code=0x%x\n", (unsigned)dResult);
         backtrace_symbols_fd(frames, backtrace(frames, 48), 2);
+#endif
     }
     std::cerr << "Error : " << pMsg << '\n';
     return LT_OK;
