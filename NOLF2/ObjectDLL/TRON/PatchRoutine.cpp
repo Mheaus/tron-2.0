@@ -42,6 +42,7 @@ PatchRoutine::PatchRoutine() : GameBase()
 	m_nCurrentEnergy = 0;
 	m_bInfinite = false;
 	m_bFromWorldFile = false;
+	m_bNeedIdle = false;
 	m_fDistAboveFloor = 60.0f;
 	m_fDrainCarry = 0.0f;
 	m_bActive = false;
@@ -77,7 +78,12 @@ uint32 PatchRoutine::EngineMessageFn(uint32 messageID, void *pData, LTFLOAT fDat
 		case MID_LOADOBJECT:
 		{
             Load((ILTMessage_Read*)pData, (uint32)fData);
-			return GameBase::EngineMessageFn(messageID, pData, fData);
+			LTRESULT ret = GameBase::EngineMessageFn(messageID, pData, fData);
+			if(m_bNeedIdle)
+			{
+				SetNextUpdate(UPDATE_NEXT_FRAME);
+			}
+			return ret;
 		}
 
 		case MID_UPDATE:
@@ -89,12 +95,12 @@ uint32 PatchRoutine::EngineMessageFn(uint32 messageID, void *pData, LTFLOAT fDat
 		case MID_INITIALUPDATE:
 		{
 			LTRESULT ret = GameBase::EngineMessageFn(messageID, pData, fData);
-			// A save from before kSaveVersion__TronPatchRoutine has no effect object.
-			if(fData != INITIALUPDATE_SAVEGAME || !m_hIdleFX)
+			// On a save load this message comes before Load.
+			if(fData != INITIALUPDATE_SAVEGAME)
 			{
 				StartIdle();
+				SetNextUpdate(UPDATE_NEVER);
 			}
-			SetNextUpdate(UPDATE_NEVER);
 			return ret;
 		}
 
@@ -181,9 +187,11 @@ void PatchRoutine::Load(ILTMessage_Read *pMsg, uint32 dwLoadFlags)
 	}
 	else
 	{
+		// An older save has no effect object. The next update creates it.
 		// Every PatchRoutine of an older save comes from the level file.
 		m_bFromWorldFile = true;
 		m_hIdleFX = LTNULL;
+		m_bNeedIdle = true;
 	}
 
 	m_bActive = false;
@@ -400,6 +408,17 @@ void PatchRoutine::HandleStopActivate()
 
 void PatchRoutine::Update()
 {
+	if(m_bNeedIdle)
+	{
+		m_bNeedIdle = false;
+		StartIdle();
+		if(!m_bActive)
+		{
+			SetNextUpdate(UPDATE_NEVER);
+			return;
+		}
+	}
+
 	CTronPlayerObj* pPlayer = (CTronPlayerObj*) g_pLTServer->HandleToObject(m_hPlayer);
 	if(!m_bActive || !pPlayer)
 	{

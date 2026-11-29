@@ -58,6 +58,7 @@ class PatchRoutine : public GameBase
 		// Health or Energy -1 in the level gives a patch that never runs out.
 		bool m_bInfinite;
 		bool m_bFromWorldFile;
+		bool m_bNeedIdle;
 		float m_fDistAboveFloor;
 		float m_fDrainCarry;
 
