@@ -1,11 +1,3 @@
-// ----------------------------------------------------------------------- //
-//
-// MODULE  : ProjectileBall.cpp
-//
-// PURPOSE : Tron ball weapon projectiles - implementation
-//
-// ----------------------------------------------------------------------- //
-
 #include "StdAfx.h"
 #include "ProjectileBall.h"
 #include "FXButeMgr.h"

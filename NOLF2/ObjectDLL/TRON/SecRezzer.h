@@ -1,13 +1,3 @@
-// ----------------------------------------------------------------------- //
-//
-// MODULE  : SecRezzer.h
-//
-// PURPOSE : Tron SecRezzer (alarm console that rezzes reinforcements) and
-//           SecRezzerPoint (a place where it rezzes them), rebuilt from the
-//           retail object.lto.
-//
-// ----------------------------------------------------------------------- //
-
 #ifndef __SECREZZER_H__
 #define __SECREZZER_H__
 
@@ -58,6 +48,7 @@ class SecRezzer : public GameBase
 
 		void ReadProp(ObjectCreateStruct *pStruct);
 		void InitialUpdate();
+		void SetDimsFromAnim();
 		void Update();
 		void HandleModelString(ArgList* pArgList);
 		void HandleActivate(HOBJECT hSender);

@@ -1,11 +1,3 @@
-// ----------------------------------------------------------------------- //
-//
-// MODULE  : SecRezzer.cpp
-//
-// PURPOSE : Tron SecRezzer and SecRezzerPoint - implementation
-//
-// ----------------------------------------------------------------------- //
-
 #include "StdAfx.h"
 #include "SecRezzer.h"
 #include "ModelButeMgr.h"
@@ -90,6 +82,7 @@ uint32 SecRezzer::EngineMessageFn(uint32 messageID, void *pData, LTFLOAT fData)
 		case MID_INITIALUPDATE:
 		{
 			uint32 dwRet = GameBase::EngineMessageFn(messageID, pData, fData);
+			SetDimsFromAnim();
 			if( fData != INITIALUPDATE_SAVEGAME )
 			{
 				InitialUpdate();
@@ -158,16 +151,20 @@ void SecRezzer::ReadProp(ObjectCreateStruct *pStruct)
 	pStruct->m_Flags |= FLAG_VISIBLE | FLAG_SOLID | FLAG_RAYHIT | FLAG_MODELKEYS;
 }
 
-void SecRezzer::InitialUpdate()
+// The engine does not save the dims.
+void SecRezzer::SetDimsFromAnim()
 {
-	m_damage.SetCanDamage(LTFALSE);
-
 	LTVector vDims;
 	HMODELANIM hAnim = g_pLTServer->GetModelAnimation(m_hObject);
 	if( hAnim != INVALID_ANI && g_pCommonLT->GetModelAnimUserDims(m_hObject, &vDims, hAnim) == LT_OK )
 	{
 		g_pPhysicsLT->SetObjectDims(m_hObject, &vDims, 0);
 	}
+}
+
+void SecRezzer::InitialUpdate()
+{
+	m_damage.SetCanDamage(LTFALSE);
 
 	SET_OBJECT_PSETS_USER_FLAGS(m_hObject, m_byPSets);
 	g_pCommonLT->SetObjectFlags(m_hObject, OFT_User, USRFLG_IGNORE_PROJECTILES, USRFLG_IGNORE_PROJECTILES);
@@ -593,8 +590,6 @@ void SecRezzer::Load(ILTMessage_Read *pMsg)
 	}
 	m_ActivateTypeHandler.Load(pMsg);
 }
-
-// ----------------------------------------------------------------------- //
 
 BEGIN_CLASS(SecRezzerPoint)
 	ADD_STRINGPROP_FLAG(SecRezzer, "", PF_OBJECTLINK)

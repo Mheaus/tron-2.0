@@ -1,12 +1,3 @@
-// ----------------------------------------------------------------------- //
-//
-// MODULE  : ProjectileBall.h
-//
-// PURPOSE : Tron ball weapon projectiles: the ball grenade and the
-//           corruptic dims of the ball launcher and the drunken dims.
-//
-// ----------------------------------------------------------------------- //
-
 #ifndef __PROJECTILE_BALL_H__
 #define __PROJECTILE_BALL_H__
 

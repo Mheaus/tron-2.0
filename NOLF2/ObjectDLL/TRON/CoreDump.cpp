@@ -102,6 +102,9 @@ uint32 CoreDump::EngineMessageFn(uint32 messageID, void *pData, LTFLOAT fData)
 		case MID_INITIALUPDATE:
 		{
 			uint32 dwRet = GameBase::EngineMessageFn(messageID, pData, fData);
+			// The engine does not save the dims.
+			LTVector vDims(10.0f, 10.0f, 10.0f);
+			g_pPhysicsLT->SetObjectDims(m_hObject, &vDims, 0);
 			if( (int)fData != INITIALUPDATE_SAVEGAME )
 			{
 				InitialUpdate();
@@ -117,9 +120,6 @@ uint32 CoreDump::EngineMessageFn(uint32 messageID, void *pData, LTFLOAT fData)
 
 void CoreDump::InitialUpdate()
 {
-	LTVector vDims(10.0f, 10.0f, 10.0f);
-	g_pPhysicsLT->SetObjectDims(m_hObject, &vDims, 0);
-
 	m_ActivateTypeHandler.SetActivateType( "Open Coredump" );
 	m_ActivateTypeHandler.SetState( ACTIVATETYPE::eOn, false );
 	m_ActivateTypeHandler.CreateActivateTypeMsg();
