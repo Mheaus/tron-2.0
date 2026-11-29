@@ -6,6 +6,7 @@
 #include "renderstruct.h"
 #include "pixelformat.h"
 #include "renderinfostruct.h"
+#include "model.h"
 
 #include <cstdio>
 #include <cstring>
@@ -292,14 +293,29 @@ void nr_GetRenderInfo(RenderInfoStruct *pInfo)
 		memset(pInfo, 0, sizeof(*pInfo));
 }
 
-CRenderObject *nr_CreateRenderObject(CRenderObject::RENDER_OBJECT_TYPES)
+CRenderObject *nr_CreateRenderObject(CRenderObject::RENDER_OBJECT_TYPES ObjectType)
 {
-	NULL_RENDER_IGNORED();
-	return NULL;
+	switch (ObjectType)
+	{
+	case CRenderObject::eRigidMesh:
+	case CRenderObject::eSkelMesh:
+	case CRenderObject::eVAMesh:
+	case CRenderObject::eNullMesh:
+	{
+		// The base drawable skips the mesh data when the model loads.
+		CRenderObject *pObject;
+		LT_MEM_TRACK_ALLOC(pObject = new CDIModelDrawable, LT_MEM_TYPE_RENDERER);
+		return pObject;
+	}
+	default:
+		NULL_RENDER_IGNORED();
+		return NULL;
+	}
 }
 
-bool nr_DestroyRenderObject(CRenderObject *)
+bool nr_DestroyRenderObject(CRenderObject *pObject)
 {
+	delete pObject;
 	return true;
 }
 
