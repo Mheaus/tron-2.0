@@ -23,6 +23,7 @@ struct TRONMISSION : public MISSION
 	virtual LTBOOL   Init(CButeMgr & buteMgr, const char* aTagName);
 
 	char	szSystemMemory[MAX_SYSTEM_MEMORY_SLOTS+1];
+	int		nSystemNameId;		// string id of the system name on the subroutines screen
 };
 
 class CTronMissionButeMgr : public CMissionButeMgr

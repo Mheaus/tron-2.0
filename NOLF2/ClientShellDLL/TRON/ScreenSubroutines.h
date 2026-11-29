@@ -20,6 +20,7 @@
 #include "ArcCtrl.h"
 #include "ProceduralCtrl.h"
 #include "SubroutineMgr.h"
+#include "ClientUtilities.h"
 
 const int NUM_SECTORS = 24;
 const int PRIMS_PER_SECTOR = 3;
@@ -104,6 +105,27 @@ protected:
 	// The library rotation arrow under the mouse.
 	SubFunction	m_eHotArrowLib;
 	ArcEnd		m_eHotArrow;
+
+	// Retail controls on the hub pieces
+	CLTGUITextCtrl *	m_pSysNameCtrl;
+	CLTGUIToggle *		m_pToolTipToggle;
+	LTBOOL				m_bAlwaysShowToolTip;
+	bool				m_bToolTipKeyDown;
+	void		ClearMemory();
+	void		UpdateSysName();
+
+	// Retail tooltip: a framed box next to the mouse
+	uint32		m_nToolTipColor;
+	uint32		m_nToolTipFrameColor;
+	float		m_fToolTipWidth;
+	uint8		m_nToolTipFontSize;
+	int			m_nMouseX;
+	int			m_nMouseY;
+	LT_POLYG4	m_ToolTipFrame[5];
+	TextColorRuns m_HotColorRuns;
+	void		CreateHotStr(const char* szText);
+	void		PlaceHotInfo();
+	bool		IsToolTipVisible();
 
 	void		BuildHotSubInfo();
 	void		BuildHotProcInfo();
