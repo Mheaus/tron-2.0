@@ -81,6 +81,7 @@ ArchiveBin::ArchiveBin() : Prop()
 	m_byPSets = 0;
 	m_fRadius = 300.0f;
 	m_nRows = 0;
+	m_bCheckContentModels = false;
 	for (Item &item : m_aItems)
 	{
 		item.nPSet = 0;
@@ -116,7 +117,29 @@ uint32 ArchiveBin::EngineMessageFn(uint32 messageID, void *pData, LTFLOAT fData)
 		{
 			uint32 dwRet = Prop::EngineMessageFn(messageID, pData, fData);
 			Load((ILTMessage_Read*)pData);
+			m_bCheckContentModels = true;
+			SetNextUpdate(UPDATE_NEXT_FRAME);
 			return dwRet;
+		}
+
+		case MID_UPDATE:
+		{
+			// The restored attachments exist only after all objects are loaded, so check here and not in Load.
+			if (m_bCheckContentModels)
+			{
+				m_bCheckContentModels = false;
+				char szName[128];
+				sprintf(szName, "%s_Frame", GetObjectName(m_hObject));
+				ObjArray<HOBJECT, 1> objArray;
+				g_pLTServer->FindNamedObjects(szName, objArray);
+				if (objArray.NumObjects() == 0)
+				{
+					g_pLTServer->CPrint("ArchiveBin %s: the save has no frame and berries (older save). They are created now.",
+						GetObjectName(m_hObject));
+					CreateContentModels();
+				}
+			}
+			break;
 		}
 
 		default: break;

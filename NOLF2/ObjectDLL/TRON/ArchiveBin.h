@@ -60,6 +60,9 @@ class ArchiveBin : public Prop
 		// The item index of each row of the open download window. Not saved: a load closes the window.
 		int			m_aRowItem[MAX_DECISION_CHOICES];
 		int			m_nRows;
+
+		// Set by a load. The next update creates the content models if the save has none.
+		bool		m_bCheckContentModels;
 		Item		m_aItems[ARCHIVEBIN_MAX_ITEMS];
 };
 
