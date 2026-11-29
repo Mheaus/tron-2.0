@@ -19,7 +19,7 @@
 
 extern CGameClientShell* g_pGameClientShell;
 
-inline void CHUDItem::SetRenderState()
+void CHUDItem::SetRenderState()
 {
 	g_pDrawPrim->SetTransformType(DRAWPRIM_TRANSFORM_SCREEN);
 	g_pDrawPrim->SetZBufferMode(DRAWPRIM_NOZ); 
