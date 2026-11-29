@@ -129,6 +129,7 @@ uint32 ArchiveBin::EngineMessageFn(uint32 messageID, void *pData, LTFLOAT fData)
 			if (m_bCheckContentModels)
 			{
 				m_bCheckContentModels = false;
+				g_pCommonLT->SetObjectFlags(m_hObject, OFT_User, USRFLG_LONG_ACTIVATION, USRFLG_LONG_ACTIVATION);
 				char szName[128];
 				sprintf(szName, "%s_Frame", GetObjectName(m_hObject));
 				ObjArray<HOBJECT, 1> objArray;
@@ -211,7 +212,7 @@ void ArchiveBin::ReadArchiveBinProps(ObjectCreateStruct *pStruct)
 bool ArchiveBin::Setup()
 {
 	m_dwFlags |= FLAG_VISIBLE | FLAG_SOLID | FLAG_RAYHIT;
-	m_dwUsrFlgs |= USRFLG_CAN_ACTIVATE;
+	m_dwUsrFlgs |= USRFLG_CAN_ACTIVATE | USRFLG_LONG_ACTIVATION;
 	m_ActivateTypeHandler.SetActivateType(ARCHIVEBIN_ACTIVATE_TYPE);
 	if (!Prop::Setup())
 		return false;

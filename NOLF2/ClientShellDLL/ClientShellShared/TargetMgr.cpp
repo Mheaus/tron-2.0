@@ -113,6 +113,9 @@ CTargetMgr::CTargetMgr()
 	m_hTarget = NULL;
 	m_hLockedTarget = NULL;
 	m_fTargetRange = 10000.0f;
+#ifdef _TRONBUILD
+	m_fActivationRange = 100.0f;
+#endif
 	m_nTargetTeam = INVALID_TEAM;
 	m_szString[0] = 0;
 	m_szDebugString[0] = 0;
@@ -1127,7 +1130,11 @@ bool CTargetMgr::IsTargetInRange()
 		return (m_fTargetRange <= g_vtCamZoom1MaxDist.GetFloat());
 	}
 
+#ifdef _TRONBUILD
+	return (m_fTargetRange <= m_fActivationRange);
+#else
 	return (m_fTargetRange <= g_vtActivationDistance.GetFloat());
+#endif
 }
 
 

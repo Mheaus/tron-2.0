@@ -151,6 +151,11 @@ enum SwitchingWorldsState
 // Target Property ID's:
 	#define TARGET_PROP_ENERGY_REQUIRED			1
 	#define TARGET_PROP_HEALTH					2
+#ifdef _TRONBUILD
+	// Retail CSHELL.DLL ids: the prompt is "Download Energy" (2) or "Download Health" (3).
+	#define TARGET_PROP_DOWNLOAD_ENERGY			2
+	#define TARGET_PROP_DOWNLOAD_HEALTH			3
+#endif
 
 #define MID_OBJECT_MESSAGE						159 // Client -> Server
 	

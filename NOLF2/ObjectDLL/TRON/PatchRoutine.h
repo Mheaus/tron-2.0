@@ -29,6 +29,7 @@ class PatchRoutine : public GameBase
 	protected :
 
         virtual uint32 EngineMessageFn(uint32 messageID, void *pData, LTFLOAT fData);
+        virtual uint32 ObjectMessageFn(HOBJECT hSender, ILTMessage_Read *pMsg);
 		virtual bool OnTrigger(HOBJECT hSender, const CParsedMsg &cMsg);
 		void Reset() { m_nCurrentHealth = m_nTotalHealth; m_nCurrentEnergy = m_nTotalEnergy; }
 
