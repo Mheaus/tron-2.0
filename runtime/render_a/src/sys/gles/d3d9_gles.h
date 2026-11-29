@@ -14,8 +14,6 @@
 #include <vector>
 #include "d3d9_unsupported.h"
 
-struct SDL_Window;
-
 namespace d3dgl
 {
 bool TraceEnabled();
@@ -317,7 +315,7 @@ namespace d3dgl
 class Device final : public D3D9UnsupportedDirect3DDevice9
 {
 public:
-    Device(Direct3D9 *pD3D, SDL_Window *pWindow, const D3DPRESENT_PARAMETERS &pp, DWORD behavior);
+    Device(Direct3D9 *pD3D, void *pWindow, const D3DPRESENT_PARAMETERS &pp, DWORD behavior);
     ~Device() override;
     bool Init();
 
@@ -425,7 +423,7 @@ private:
     void LogUnsupportedState(D3DRENDERSTATETYPE State, DWORD Value);
 
     Direct3D9 *m_pD3D;
-    SDL_Window *m_pWindow;
+    void *m_pWindow;
     void *m_glContext = nullptr;
     D3DPRESENT_PARAMETERS m_pp;
     DWORD m_behavior;

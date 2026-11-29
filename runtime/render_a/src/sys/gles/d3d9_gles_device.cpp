@@ -1,6 +1,6 @@
 #include "d3d9_gles.h"
 
-#include <SDL.h>
+#include "d3d9_gles_platform.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -133,7 +133,7 @@ bool PrimitiveInfo(D3DPRIMITIVETYPE type, UINT count, GLenum &mode, GLsizei &ver
 }
 } // namespace
 
-Device::Device(Direct3D9 *pD3D, SDL_Window *pWindow, const D3DPRESENT_PARAMETERS &pp, DWORD behavior)
+Device::Device(Direct3D9 *pD3D, void *pWindow, const D3DPRESENT_PARAMETERS &pp, DWORD behavior)
     : m_pD3D(pD3D), m_pWindow(pWindow), m_pp(pp), m_behavior(behavior)
 {
     m_pD3D->AddRef();
@@ -141,6 +141,11 @@ Device::Device(Direct3D9 *pD3D, SDL_Window *pWindow, const D3DPRESENT_PARAMETERS
 
 Device::~Device()
 {
+    if (!m_glContext)
+    {
+        m_pD3D->Release();
+        return;
+    }
     MakeCurrent();
     for (int i = 0; i < 8; ++i)
         if (m_tex[i])
@@ -159,25 +164,22 @@ Device::~Device()
     glDeleteBuffers(1, &m_upIBO);
     glDeleteVertexArrays(1, &m_vao);
     if (m_glContext)
-    {
-        SDL_GL_MakeCurrent(m_pWindow, nullptr);
-        SDL_GL_DeleteContext((SDL_GLContext)m_glContext);
-    }
+        platform::DeleteContext(m_pWindow, m_glContext);
     m_pD3D->Release();
 }
 
 void Device::MakeCurrent()
 {
-    if (m_glContext && SDL_GL_GetCurrentContext() != m_glContext)
-        SDL_GL_MakeCurrent(m_pWindow, (SDL_GLContext)m_glContext);
+    if (m_glContext)
+        platform::MakeCurrent(m_pWindow, m_glContext);
 }
 
 bool Device::Init()
 {
-    m_glContext = SDL_GL_CreateContext(m_pWindow);
+    m_glContext = platform::CreateContext(m_pWindow);
     if (!m_glContext)
     {
-        Log("SDL_GL_CreateContext failed: %s", SDL_GetError());
+        Log("no GL context");
         return false;
     }
     MakeCurrent();
@@ -208,7 +210,7 @@ void Device::ApplySwapInterval()
 {
     const char *p = getenv("LT_GL_SWAP_INTERVAL");
     int interval = p ? atoi(p) : (m_pp.PresentationInterval == D3DPRESENT_INTERVAL_IMMEDIATE ? 0 : 1);
-    SDL_GL_SetSwapInterval(interval);
+    platform::SetSwapInterval(interval);
 }
 
 bool Device::CreateBackBuffer()
@@ -216,7 +218,7 @@ bool Device::CreateBackBuffer()
     if (!m_pp.BackBufferWidth || !m_pp.BackBufferHeight)
     {
         int w, h;
-        SDL_GetWindowSize(m_pWindow, &w, &h);
+        platform::GetWindowSize(m_pWindow, w, h);
         m_pp.BackBufferWidth = w;
         m_pp.BackBufferHeight = h;
     }
@@ -448,7 +450,7 @@ HRESULT STDMETHODCALLTYPE Device::Reset(D3DPRESENT_PARAMETERS *pPP)
     m_pRenderTarget = m_pDepthStencil = nullptr;
     DestroyBackBuffer();
     m_pp = *pPP;
-    SDL_SetWindowSize(m_pWindow, m_pp.BackBufferWidth, m_pp.BackBufferHeight);
+    platform::SetWindowSize(m_pWindow, m_pp.BackBufferWidth, m_pp.BackBufferHeight);
     ApplySwapInterval();
     if (!CreateBackBuffer())
         return D3DERR_INVALIDCALL;
@@ -482,7 +484,7 @@ HRESULT STDMETHODCALLTYPE Device::Present(const RECT *, const RECT *, HWND, cons
 {
     MakeCurrent();
     int dw = 0, dh = 0;
-    SDL_GL_GetDrawableSize(m_pWindow, &dw, &dh);
+    platform::GetDrawableSize(m_pWindow, dw, dh);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, FramebufferFor(m_pBackBuffer, nullptr));
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
     glDisable(GL_SCISSOR_TEST);
@@ -491,7 +493,7 @@ HRESULT STDMETHODCALLTYPE Device::Present(const RECT *, const RECT *, HWND, cons
     // The back buffer holds rows top to bottom. The window holds them bottom to top.
     glBlitFramebuffer(0, 0, w, h, 0, dh, dw, 0, GL_COLOR_BUFFER_BIT, (w == dw && h == dh) ? GL_NEAREST : GL_LINEAR);
     CheckGL("Present");
-    SDL_GL_SwapWindow(m_pWindow);
+    platform::Swap(m_pWindow);
     ++m_nFrame;
     CheckTraceTrigger(m_nFrame);
     ApplyRenderTarget();
