@@ -109,6 +109,19 @@ export const SCENARIOS = {
     checks: (text) => ({ noGLError: !/d3dgl: GL error/.test(text) }),
   },
 
+  // Main menu on the WebGL 2 renderer, with GL errors traced.
+  'menu-gl': {
+    query: '?env=LT_DEBUG_GL=1',
+    runFull: true,
+    steps: [
+      { waitFor: /screen: ScreenMain/, timeout: 60000 },
+      { wait: 6000, shot: 'menu-gl-1-main' },
+      { move: [0.5, 0.5] },
+      { wait: 1000, shot: 'menu-gl-2-cursor' },
+    ],
+    checks: (text) => ({ noGLError: !/d3dgl: GL error/.test(text) }),
+  },
+
   // Keyboard only: open a screen from the main menu and come back with Escape.
   'menu-keys': {
     steps: [
