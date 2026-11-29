@@ -61,7 +61,12 @@ struct PROJECTILECLASSDATA
     virtual LTBOOL   Init(CButeMgr & buteMgr, char* aTagName);
 	virtual void	Cache(CFXButeMgr* pFXButeMgr) {}
 
+#ifdef _TRONBUILD
+	// Retail Tron names are longer, for example "PlayerBallLauncherCorrupticDimsClassData".
+	char	szName[64];
+#else
 	char	szName[FXBMGR_MAX_NAME_LENGTH];
+#endif
 };
 
 typedef CTList<PROJECTILECLASSDATA*> ProjClassDataList;

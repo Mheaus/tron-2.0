@@ -2511,6 +2511,10 @@ LTBOOL PROJECTILEFX::Init(CButeMgr & buteMgr, char* aTagName)
 	if (strlen(szStr))
 	{
 		pClassData = g_pFXButeMgr->GetProjectileClassData(szStr);
+		if (!pClassData)
+		{
+			g_pLTBase->CPrint("FXButeMgr: %s names the class data %s, which does not exist", aTagName, szStr);
+		}
 	}
 
 	buteMgr.GetString(aTagName, FXBMGR_PROJECTILEFX_MODEL, szModel, ARRAY_LEN(szModel));
