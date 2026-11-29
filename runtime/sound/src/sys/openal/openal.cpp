@@ -342,7 +342,6 @@ public:
 		void** ppChunk2, unsigned int* pdwChunkSize2, unsigned int dwFlags );
 	void Unlock( void* pChunk1, unsigned int dwChunkSize1, void* pChunk2, unsigned int dwChunkSize2 );
 	void HandleLoop( COpenALSoundSys* pSoundSys );
-	void DisplayError();
 	void CheckAL( const char* pszCall );
 
 
@@ -403,28 +402,6 @@ void CSample::Reset( )
 	alGetError();
 }
 
-void CSample::DisplayError()
-{
-	switch (error) {
-	case AL_NO_ERROR: break;
-	case AL_INVALID_NAME:
-		std::cout << "OpenAL invalid name\n";
-		break;
-	case AL_INVALID_ENUM:
-		std::cout << "OpenAL invalid Enum\n";
-		break;
-	case AL_INVALID_VALUE:
-		std::cout << "OpenAL invalid Value\n";
-		break;
-	case AL_INVALID_OPERATION:
-		std::cout << "OpenAL invalid Operation\n";
-		break;
-	case AL_OUT_OF_MEMORY:
-		std::cout << "OpenAL Out of Memory\n";
-		break;
-	}
-}
-
 void CSample::CheckAL( const char* pszCall )
 {
 	error = alGetError( );
@@ -475,8 +452,6 @@ bool CSample::Init( int& hResult, void* pDS, uint32 uiNumSamples,
 		alGenBuffers(1, &buffer);
 		CheckAL( "alGenBuffers" );
 		if (error != AL_NO_ERROR) {
-			std::cout << "genBuffers ";
-			DisplayError();
 			Term();
 			return false;
 		}
@@ -553,12 +528,9 @@ bool CSample::Play( )
 	if (source == 0)
 	{
 		alGenSources(1, &source);
-		error = alGetError();
-		if (error != AL_NO_ERROR) {
-			std::cout << "CSample::Play genSources: ";
-			DisplayError();
+		CheckAL( "alGenSources" );
+		if (error != AL_NO_ERROR)
 			return false;
-		}
 	}
 
 	// OpenAL refuses a new buffer on a playing or paused source.
@@ -643,12 +615,7 @@ bool CSample::Fill( )
 	// Make sure we're stopped.  Shouldn't get here, since buffer's are stopped
 	// when the sound ends.
 	if( IsPlaying( ))
-	{
-		error = alGetError();
-		DisplayError();
-		if (error != AL_NO_ERROR)
-			ASSERT( !"CSample::Fill:  Buffer should have been stopped before reaching fill." );
-	}
+		fprintf( stderr, "CSample::Fill: source %u still plays, sound %s\n", source, SoundSampleFileName( m_pNameData ));
 
 	if (m_waveFormat.nChannels != 1 && m_waveFormat.nChannels != 2)
 	{
@@ -677,14 +644,10 @@ bool CSample::Fill( )
 		CheckAL( "alSourcei" );
 	}
 
-	alGetError();
 	alBufferData(buffer, fmt, m_pSoundData, m_uiSoundDataLen, m_waveFormat.nSamplesPerSec);
-	error = alGetError();
-	if (error != AL_NO_ERROR) {
-		std::cout << "CSample::Fill: ";
-		DisplayError();
+	CheckAL( "alBufferData" );
+	if (error != AL_NO_ERROR)
 		return false;
-	}
 	m_bFilled = true;
 
 	return true;
