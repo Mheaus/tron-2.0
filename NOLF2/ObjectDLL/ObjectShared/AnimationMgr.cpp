@@ -526,6 +526,15 @@ void CAnimationContext::Update()
 			{
 				m_eState = eStateNormal;
 
+				static const bool s_bDebugAnim = getenv("LT_DEBUG_ANIM") != nullptr;
+				if( s_bDebugAnim && (AnimationInstance.GetIndex() != m_iAnimation) )
+				{
+					char szProps[256];
+					m_Props.GetString(szProps, sizeof(szProps));
+					g_pLTServer->CPrint("LT_DEBUG_ANIM %s: %s for props %s", GetObjectName(m_hObject),
+						m_pAnimationMgr->GetAnimation(iAnimation, m_hObject).GetName(), szProps);
+				}
+
 				if ( m_bLocked )
 				{
 					AITRACE(AIShowAnimation, ( m_hObject, "Playing locked anim %s\n", 
@@ -629,6 +638,11 @@ void CAnimationContext::Update()
 							AIASSERT(g_pLTServer->GetModelAnimation(m_hObject) == AnimationInstance.GetAni(), m_hObject, szBuffer);
 
 							// Play ExplosionDeath when animation not found, to make problem very obvious.
+							char szModelName[128] = { '\0' };
+							g_pModelLT->GetModelDBFilename(m_hObject, szModelName, sizeof(szModelName) - 1);
+							g_pLTServer->CPrint("CAnimationContext: %s (%s) has no animation %s. It plays DXBLoop.",
+								GetObjectName(m_hObject), szModelName,
+								m_pAnimationMgr->GetAnimation(AnimationInstance.GetIndex(), m_hObject).GetName());
 							HMODELANIM hAni = g_pLTServer->GetAnimIndex(m_hObject, "DXBLoop");
 							g_pLTServer->SetModelAnimation(m_hObject, hAni);
 						}
@@ -1108,6 +1122,7 @@ LTBOOL CAnimationMgr::Init(const char* szFilename)
 	Animation::CAnimationParser AnimationParser;
 	if ( !AnimationParser.Parse(szFilename, this) )
 	{
+		g_pLTServer->CPrint("CAnimationMgr: cannot parse %s. Its AIs have no animations.", szFilename);
 		return LTFALSE;
 	}
 
