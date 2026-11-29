@@ -22,5 +22,11 @@ set_target_properties(EXE_Lithtech PROPERTIES SUFFIX ".mjs")
 target_link_libraries(EXE_Lithtech "$<LINK_LIBRARY:WHOLE_ARCHIVE,TRON_ClientRes>")
 
 # Web-only engine code: input from the page, and the OpenAL subset that plays on the page.
-target_sources(EXE_Lithtech PRIVATE "${LITHTECH_WEB_DIR}/../engine/web_input.cpp" "${LITHTECH_WEB_DIR}/../engine/web_al.cpp")
+target_sources(EXE_Lithtech PRIVATE "${LITHTECH_WEB_DIR}/../engine/web_input.cpp" "${LITHTECH_WEB_DIR}/../engine/web_al.cpp"
+  "${LITHTECH_WEB_DIR}/../engine/web_reload.cpp")
+# Side module reset after the engine closes a module (dlclose does nothing in Emscripten).
+# DLL_Server also compiles the library loader, but only the engine links the reset.
+target_compile_definitions(EXE_Lithtech PRIVATE LT_WEB_MODULE_RESET)
+target_link_options(EXE_Lithtech PRIVATE "--js-library=${LITHTECH_WEB_DIR}/../engine/web_reload.js")
+set_property(TARGET EXE_Lithtech APPEND PROPERTY LINK_DEPENDS "${LITHTECH_WEB_DIR}/../engine/web_reload.js")
 target_include_directories(EXE_Lithtech PRIVATE "${LITHTECH_WEB_DIR}/../engine")
