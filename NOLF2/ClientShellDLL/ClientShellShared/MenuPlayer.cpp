@@ -196,9 +196,16 @@ LTBOOL CMenuPlayer::Init()
 	g_pInterfaceMgr->GetMenuMgr()->RegisterCommand(COMMAND_ID_STATUS,MENU_ID_PLAYER);
 
 	//Rank control
+#ifdef _TRONBUILD
+	// Retail SKILLS.TXT names rank strings 2800-2802, but the retail CRES.DLL
+	// has no strings with these IDs. Hide the row.
+	m_pRank = LTNULL;
+	g_pLTClient->CPrint("CMenuPlayer: the retail data has no rank strings, the Rank row is hidden");
+#else
 	m_pRank = AddColumnCtrl();
 	m_pRank->AddColumn(LoadTempString(IDS_RANK),nNameWidth);
 	m_pRank->AddColumn("Novice",nNameWidth);
+#endif
 
 	//Total points control
 	m_pTotal = AddColumnCtrl();
@@ -303,11 +310,14 @@ void CMenuPlayer::OnFocus(LTBOOL bFocus)
 
 void CMenuPlayer::UpdateControls()
 {
-	const RANK* pRank = g_pPlayerStats->GetRank();
-	if (pRank)
-		m_pRank->GetColumn(1)->SetString(LoadTempString(pRank->nNameId));
-	else
-		m_pRank->GetColumn(1)->SetString("<error>");
+	if (m_pRank)
+	{
+		const RANK* pRank = g_pPlayerStats->GetRank();
+		if (pRank)
+			m_pRank->GetColumn(1)->SetString(LoadTempString(pRank->nNameId));
+		else
+			m_pRank->GetColumn(1)->SetString("<error>");
+	}
 
 	char szTmp[32];
 	sprintf(szTmp,"%d",g_pPlayerStats->GetTotalSkillPoints());
