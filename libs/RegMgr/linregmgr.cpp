@@ -6,6 +6,7 @@
 */
 #include "linregmgr.h"
 
+#include <cstdio>
 #include <fstream>
 #include <vector>
 #include "base_string_manip.h"
@@ -72,7 +73,11 @@ bool CRegMgr::Init(const char* sCompany, const char* sApp, const char* sVersion,
     std::string base{"{\"HKEY_LOCAL_MACHINE\":{\"software\":{}},\"HKEY_CURRENT_USER\":{\"software\":{}}}\n"};
     std::ifstream json_file{"LithTech.reg.json"};
     if (json_file.is_open()) {
-        m_jDoc = json::parse(json_file);
+        m_jDoc = json::parse(json_file, nullptr, false);
+        if (m_jDoc.is_discarded()) {
+            fprintf(stderr, "RegMgr: LithTech.reg.json is not valid JSON, starting from an empty registry\n");
+            m_jDoc = nullptr;
+        }
     } 
     if (m_jDoc.is_null()) {
         m_jDoc = json::parse(base);
