@@ -780,12 +780,9 @@ uint32 CScreenConfigure::GetControlType(uint32 deviceType, char *controlName)
 	bool bFound = false;
 	while (pObj != NULL && !bFound)
 	{
-		if (pObj->m_ObjectName != NULL)
-		{
-			bFound = (strcmp (controlName, pObj->m_ObjectName) == 0);
-			if (bFound)
-				type = pObj->m_ObjectType;
-		}
+		bFound = (strcmp (controlName, pObj->m_ObjectName) == 0);
+		if (bFound)
+			type = pObj->m_ObjectType;
 		pObj = pObj->m_pNext;
 	}
 	return type;

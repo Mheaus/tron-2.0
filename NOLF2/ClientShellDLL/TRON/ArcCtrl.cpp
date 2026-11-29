@@ -341,6 +341,8 @@ void CArcSector::Occupy(int iFirst, int iLast, PlayerSubroutine * pSubPtr)
 			break;
 		case SUBSTATE_FOREIGN:
 			break;
+		default:
+			break;
 		}
 	}
 

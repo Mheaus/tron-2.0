@@ -919,7 +919,7 @@ bool CClientWeaponDisc::PlayFireAnimation( bool bResetAni )
 	}
 	else
 	{
-		if ( ( dwPreFireAni == dwAni ) )
+		if ( dwPreFireAni == dwAni )
 		{
 			// Since the disc firing sequence and the related variables
 			// to esure we have a boomerang style weapon are pretty
