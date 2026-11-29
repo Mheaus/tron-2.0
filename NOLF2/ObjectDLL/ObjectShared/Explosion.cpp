@@ -21,6 +21,9 @@
 #include "SharedFXStructs.h"
 #include "SFXMsgIds.h"
 #include "Character.h"
+#ifdef _TRONBUILD
+#include "CharacterHitBox.h"
+#endif
 
 #define MIN_RADIUS_PERCENT				0.25f
 
@@ -90,6 +93,9 @@ Explosion::Explosion() : GameBase()
 	m_vPos.Init();
 
 	m_nImpactFXId			= FXBMGR_INVALID_ID;
+#ifdef _TRONBUILD
+	m_bIgnoreOwner			= false;
+#endif
 }
 
 // ----------------------------------------------------------------------- //
@@ -118,6 +124,9 @@ void Explosion::Setup(HOBJECT hFiredFrom, uint8 nAmmoId)
 	m_fProgDamage			= pAmmo->fProgDamage;
 	m_fProgDamageDuration	= pAmmo->fProgDamageDuration;
 	m_eProgDamageType		= pAmmo->eProgDamageType;
+#ifdef _TRONBUILD
+	m_bIgnoreOwner			= pAmmo->bAreaDamageIgnoreOwner;
+#endif
 
 	Start(hFiredFrom);
 }
@@ -349,11 +358,24 @@ void Explosion::AreaDamageObject(HOBJECT hObj)
 
 	HOBJECT hDamager = m_hFiredFrom ? (HOBJECT)m_hFiredFrom : m_hObject;
 
+#ifdef _TRONBUILD
+	if (m_bIgnoreOwner && IsOwnerOrOwnerHitBox(hObj)) return;
+#endif
+
     LTVector vObjPos;
 	g_pLTServer->GetObjectPos(hObj, &vObjPos);
 
     LTVector vDir = vObjPos - m_vPos;
     LTFLOAT fDist = vDir.Mag();
+
+#ifdef _TRONBUILD
+	// Retail measures the distance to the edge of the object box, not to its centre.
+	{
+		LTVector vDims;
+		g_pPhysicsLT->GetObjectDims(hObj, &vDims);
+		fDist = LTMAX(1.0f, fDist - LTMAX(vDims.x, LTMAX(vDims.y, vDims.z)));
+	}
+#endif
 
 	if (fDist <= m_fDamageRadius)
 	{
@@ -433,6 +455,10 @@ void Explosion::ProgDamageObject(HOBJECT hObj)
 
 	HOBJECT hDamager = m_hFiredFrom ? (HOBJECT)m_hFiredFrom : m_hObject;
 
+#ifdef _TRONBUILD
+	if (m_bIgnoreOwner && IsOwnerOrOwnerHitBox(hObj)) return;
+#endif
+
     LTVector vObjPos;
 	g_pLTServer->GetObjectPos(hObj, &vObjPos);
 
@@ -510,6 +536,17 @@ void Explosion::ProgDamageObjectsInSphere()
 
     g_pLTServer->RelinquishList(pList);
 }
+
+#ifdef _TRONBUILD
+bool Explosion::IsOwnerOrOwnerHitBox(HOBJECT hObj) const
+{
+	if (!m_hFiredFrom) return false;
+	if (hObj == m_hFiredFrom) return true;
+	if (!IsCharacterHitBox(hObj)) return false;
+	CCharacterHitBox* pHitBox = static_cast<CCharacterHitBox*>(g_pLTServer->HandleToObject(hObj));
+	return pHitBox && pHitBox->GetModelObject() == m_hFiredFrom;
+}
+#endif
 
 // ----------------------------------------------------------------------- //
 //
