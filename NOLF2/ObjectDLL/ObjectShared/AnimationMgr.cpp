@@ -8,6 +8,7 @@
 #include "AIUtils.h"
 #include "BankedList.h"
 #include "AIAssert.h"
+#include "VersionMgr.h"
 
 
 //----------------------------------------------------------------------------
@@ -116,7 +117,14 @@ void CAnimationProps::Save(ILTMessage_Write *pMsg)
 
 void CAnimationProps::Load(ILTMessage_Read *pMsg)
 {
-	for ( uint32 iProp = 0 ; iProp < kAPG_Count ; iProp++ )
+	uint32 cGroups = kAPG_Count;
+#ifdef _TRONBUILD
+	if( g_pVersionMgr->GetCurrentSaveVersion( ) < CVersionMgr::kSaveVersion__TronAnimDirection )
+	{
+		cGroups = kAPG_Direction;
+	}
+#endif
+	for ( uint32 iProp = 0 ; iProp < cGroups ; iProp++ )
 	{
 		m_aProps[iProp].Load(pMsg);
 	}
