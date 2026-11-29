@@ -759,6 +759,10 @@ void cm_HandleMaxFPS(uint32 frameTicks)
     float frameSeconds, wantedSeconds, startTime, curTime;
     uint32 i;
 
+#ifdef __EMSCRIPTEN__
+    // requestAnimationFrame paces the frames. A sleep here blocks the browser thread.
+    return;
+#endif
     if (g_CV_MaxFPS == 0.0f)
         return;
 

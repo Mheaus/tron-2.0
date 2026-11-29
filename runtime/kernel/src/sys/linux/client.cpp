@@ -13,6 +13,9 @@
 #include <SDL_syswm.h>
 #include <csignal>
 #include <dlfcn.h>
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
 #ifndef __EMSCRIPTEN__
 #include <execinfo.h>
 #include <ucontext.h>
@@ -117,6 +120,97 @@ static bool StartClient(ClientGlob *pGlob)
     return true;
 }
 
+// Runs one iteration of the main loop. Returns false when the client must stop.
+static bool RunFrame(ClientGlob *pGlob, bool &bPrevHighPriority)
+{
+    if (g_pClientMgr->Update() != LT_OK)
+        return false;
+
+    // Give our process high priority?
+    if (g_CV_HighPriority != bPrevHighPriority) {
+        if (g_CV_HighPriority) {
+            dsi_PrintToConsole("Setting process to high priority");
+            setpriority(PRIO_PROCESS, 0, -10);
+        }
+        else {
+            dsi_PrintToConsole("Setting process to normal priority");
+            setpriority(PRIO_PROCESS, 0, 0);
+        }
+    }
+
+    if (g_bShowRunningTime) {
+        dsi_PrintToConsole("Running for %.1f seconds", (float)(SDL_GetTicks() - g_EngineStartMS) / 1000.0f);
+    }
+
+#ifndef __EMSCRIPTEN__
+    SDL_Rect wndRect;
+    if (g_CV_CursorCenter && !g_ClientGlob.m_bLostFocus) {
+        SDL_GetWindowSize(pGlob->m_window, &wndRect.w,&wndRect.h);
+        SDL_GetWindowPosition(pGlob->m_window, &wndRect.x,&wndRect.y);
+        SDL_WarpMouseInWindow(pGlob->m_window, wndRect.w/2, wndRect.h/2);
+        SDL_SetRelativeMouseMode(SDL_TRUE);
+    }
+    else
+    {
+        SDL_SetRelativeMouseMode(SDL_FALSE);
+    }
+#endif
+    return true;
+}
+
+static int EndClientApp(ClientGlob *pGlob, bool bOutOfMemory)
+{
+    if (pGlob->m_ExitMessage[0]) {
+        r_TermRender(2, true);
+        std::cout << pGlob->m_ExitMessage << '\n';
+    }
+    pGlob->m_bProcessWindowMessages = LTFALSE;
+
+    g_pClientMgr->Term();
+    delete g_pClientMgr;
+    g_pClientMgr = nullptr;
+
+    if(pGlob->m_window) {
+        SDL_DestroyWindow(pGlob->m_window);
+    }
+
+    if (bOutOfMemory) {
+        std::cout << "Error: Out Of Memory\n";
+    }
+
+    return 0;
+}
+
+#ifdef __EMSCRIPTEN__
+static void WebFrame()
+{
+    static bool s_bPrevHighPriority = false;
+    static uint32 s_nFrames = 0;
+    static uint32 s_nFramesAtReport = 0;
+    static uint32 s_ReportMS = timeGetTime();
+
+    if (RunFrame(&g_ClientGlob, s_bPrevHighPriority))
+    {
+        ++s_nFrames;
+        uint32 nowMS = timeGetTime();
+        if (nowMS - s_ReportMS >= 10000)
+        {
+            printf("frame loop: %u frames, %.1f fps over the last %.1f s, %.1f s since start\n", s_nFrames,
+                (s_nFrames - s_nFramesAtReport) * 1000.0f / (nowMS - s_ReportMS), (nowMS - s_ReportMS) / 1000.0f,
+                (nowMS - g_EngineStartMS) / 1000.0f);
+            s_nFramesAtReport = s_nFrames;
+            s_ReportMS = nowMS;
+        }
+        return;
+    }
+
+    emscripten_cancel_main_loop();
+    EndClientApp(&g_ClientGlob, false);
+    SDL_Quit();
+    emscripten_force_exit(0);
+}
+#endif
+
 int RunClientApp()
 {
     //should set AllocHook here, maybe?
@@ -160,6 +254,10 @@ int RunClientApp()
 
     pGlob->m_bBreakOnError = command_line_args->FindArgDash("breakonerror") != NULL;
 
+#ifdef __EMSCRIPTEN__
+    // No SDL window in the browser build: the renderer gets its surface from the page.
+    pGlob->m_window = nullptr;
+#else
     SDL_Rect screenRect;
     SDL_GetDisplayBounds(0, &screenRect);
 
@@ -178,73 +276,23 @@ int RunClientApp()
 	SDL_SysWMinfo info;
 	SDL_VERSION(&info.version);
 	SDL_GetWindowWMInfo(pGlob->m_window, &info);
+#endif
 
-	bool bOutOfMemory = false;
-    bool bPrevHighPriority = false;
-    SDL_Rect wndRect;
     if(StartClient(pGlob)) {
         pGlob->m_bProcessWindowMessages = true;
-        // MainLoop
-        LTRESULT dResult = LT_OK;
-        for(;;)
-        {
-            dResult = g_pClientMgr->Update();
-            if(dResult != LT_OK)
-                break;
-
-            // Give our process high priority?
-            if (g_CV_HighPriority != bPrevHighPriority) {
-                if (g_CV_HighPriority) {
-                    dsi_PrintToConsole("Setting process to high priority");
-                    setpriority(PRIO_PROCESS, 0, -10);
-                }
-                else {
-                    dsi_PrintToConsole("Setting process to normal priority");
-                    setpriority(PRIO_PROCESS, 0, 0);
-                }
-            }
-
-            if (g_bShowRunningTime) {
-                dsi_PrintToConsole("Running for %.1f seconds", (float)(SDL_GetTicks() - g_EngineStartMS) / 1000.0f);
-            }
-
-            if (g_CV_CursorCenter && !g_ClientGlob.m_bLostFocus) {
-                SDL_GetWindowSize(pGlob->m_window, &wndRect.w,&wndRect.h);
-                SDL_GetWindowPosition(pGlob->m_window, &wndRect.x,&wndRect.y);
-#if 0
-                SDL_WarpMouseGlobal((screenRect.x - screenRect.w) / 2, (screenRect.h - screenRect.y) / 2);
+#ifdef __EMSCRIPTEN__
+        // The browser presents a frame only when control returns to the event loop.
+        // simulate_infinite_loop unwinds the stack here: RunClientApp does not return.
+        emscripten_set_main_loop(WebFrame, 0, true);
 #else
-                SDL_WarpMouseInWindow(pGlob->m_window, wndRect.w/2, wndRect.h/2);
-#endif
-                SDL_SetRelativeMouseMode(SDL_TRUE);
-            }
-			else
-			{
-				SDL_SetRelativeMouseMode(SDL_FALSE);
-			}
-
+        bool bPrevHighPriority = false;
+        while (RunFrame(pGlob, bPrevHighPriority))
+        {
         }
+#endif
     }
 
-    if (pGlob->m_ExitMessage[0]) {
-        r_TermRender(2, true);
-        std::cout << pGlob->m_ExitMessage << '\n';
-    }
-    pGlob->m_bProcessWindowMessages = LTFALSE;
-
-    g_pClientMgr->Term();
-    delete g_pClientMgr;
-    g_pClientMgr = nullptr;
-
-    if(pGlob->m_window) {
-        SDL_DestroyWindow(pGlob->m_window);
-    }
-
-    if (bOutOfMemory) {
-        std::cout << "Error: Out Of Memory\n";
-    }
-
-    return 0;
+    return EndClientApp(pGlob, false);
 }
 
 bool SetupArgs(int argc, char *argv[])
@@ -317,7 +365,12 @@ static void InstallCrashHandler()
 
 int main(int p1, char *p2[])
 {
+#ifdef __EMSCRIPTEN__
+    // The engine runs in Node or in a Worker, without a DOM. SDL video, audio and joystick need one.
+    SDL_Init(SDL_INIT_TIMER | SDL_INIT_EVENTS);
+#else
 	SDL_Init(SDL_INIT_EVERYTHING);
+#endif
     InstallCrashHandler();
     LTMemInit();
 
