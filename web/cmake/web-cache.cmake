@@ -1,0 +1,8 @@
+# Initial cache for the browser build (cmake -C).
+set(BUILD_NOLF2 OFF CACHE BOOL "")
+set(BUILD_TRON ON CACHE BOOL "")
+set(ENABLE_OPENGL OFF CACHE BOOL "")
+set(ENABLE_DXVK OFF CACHE BOOL "")
+set(ENABLE_VULKAN OFF CACHE BOOL "")
+set(ENABLE_OPENAL ON CACHE BOOL "")
+set(JSON_BuildTests OFF CACHE BOOL "")
