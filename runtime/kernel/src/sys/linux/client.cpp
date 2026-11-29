@@ -285,6 +285,8 @@ static void PrintCrash(int sig, siginfo_t *info, void *context)
     void *pc = nullptr;
 #if defined(__x86_64__)
     pc = reinterpret_cast<void *>(static_cast<ucontext_t *>(context)->uc_mcontext.gregs[REG_RIP]);
+#elif defined(__aarch64__)
+    pc = reinterpret_cast<void *>(static_cast<ucontext_t *>(context)->uc_mcontext.pc);
 #endif
     Dl_info where = {};
     dladdr(pc, &where);

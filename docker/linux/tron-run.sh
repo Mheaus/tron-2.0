@@ -1,12 +1,19 @@
 #!/bin/bash
-# Usage: tron-run.sh <run dir> <seconds> [Lithtech arguments...]
+# Usage: tron-run.sh [<run dir>] <seconds> [Lithtech arguments...]
 # Starts Tron 2.0 on a virtual X display with Mesa software Vulkan (lavapipe),
 # takes a screenshot after <seconds>, then stops the game.
+# Without <run dir>, it uses the run dir of the build for TRON_ARCH (default: this machine).
 set -uo pipefail
 
-rundir=$1
-seconds=$2
-shift 2
+if [[ $1 =~ ^[0-9]+$ ]]; then
+  . "$(dirname "$0")/tron-arch.sh"
+  rundir=$(cd "$(dirname "$0")/../.." && pwd)/$tron_build/rundir
+else
+  rundir=$1
+  shift
+fi
+seconds=$1
+shift
 
 export DISPLAY=:99
 export VK_ICD_FILENAMES=$(ls /usr/share/vulkan/icd.d/lvp_icd*.json | head -1)

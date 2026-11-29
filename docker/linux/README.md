@@ -1,0 +1,91 @@
+# Linux build of Tron 2.0 in Docker
+
+The toolchain and the game run in the `lithtech-tron-build` image (Debian trixie, dxvk-native
+`native-1.9.2b`, Mesa lavapipe software Vulkan, Xvfb, PulseAudio, x11vnc and noVNC).
+The image builds for `linux/amd64` and `linux/arm64` from the same `Dockerfile`.
+
+On an Apple Silicon Mac, use the arm64 image and build: the game then runs natively, without Rosetta.
+
+The retail game data stays outside the repository and the images. The scripts mount it read-only
+from `~/games/tron2` (set `TRON_GAME_DIR` to change it).
+
+## Architectures
+
+| `TRON_ARCH` | Image                       | Build dir          |
+|-------------|-----------------------------|--------------------|
+| `arm64`     | `lithtech-tron-build:arm64` | `build-tron-arm64` |
+| `amd64`     | `lithtech-tron-build`       | `build-tron`       |
+
+The scripts `tron-play.sh`, `tron-session.sh`, `tron-run.sh` and `tron-rundir.sh` use the CPU of the
+machine when `TRON_ARCH` is not set: arm64 on an Apple Silicon Mac. `TRON_IMAGE` overrides the image.
+
+## Play natively on an Apple Silicon Mac
+
+Run these commands from the repository root.
+
+1. Build the arm64 image:
+
+   ```sh
+   docker build --platform linux/arm64 -t lithtech-tron-build:arm64 docker/linux
+   ```
+
+2. Build the engine and Tron:
+
+   ```sh
+   docker run --rm --platform linux/arm64 -v "$PWD":/src -w /src lithtech-tron-build:arm64 bash -c '
+     cmake -S . -B build-tron-arm64 -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TRON=ON -DBUILD_NOLF2=OFF &&
+     ninja -C build-tron-arm64'
+   ```
+
+3. Link the build and the retail data into a run dir (`build-tron-arm64/rundir`):
+
+   ```sh
+   docker run --rm --platform linux/arm64 -v "$PWD":/src -v "$HOME/games/tron2":/game:ro \
+     lithtech-tron-build:arm64 /src/docker/linux/tron-rundir.sh
+   ```
+
+4. Play in the browser:
+
+   ```sh
+   docker/linux/tron-play.sh start
+   ```
+
+   The script opens the picture at <http://localhost:6080/vnc.html> and the sound at
+   <http://localhost:6080/sound.html>. The sound is about 1-2 s behind the picture.
+   Stop the game with `docker/linux/tron-play.sh stop`.
+
+To start a level directly, add game arguments with `TRON_ARGS`:
+
+```sh
+TRON_ARGS="+runworld worlds/retailsingleplayer/m01-01" docker/linux/tron-play.sh start
+```
+
+## The amd64 build
+
+The amd64 build stays available, for example under Rosetta on a Mac or on an x86 Linux machine:
+
+```sh
+docker build --platform linux/amd64 -t lithtech-tron-build docker/linux
+TRON_ARCH=amd64 docker/linux/tron-play.sh start
+```
+
+## Debug traces
+
+These environment variables go to the game in `tron-play.sh` and `tron-session.sh`:
+
+- `LT_DEBUG_FPS=<seconds>` prints the frame rate and the slowest frame of each period to the log:
+  `LTFPS fps=17.1 frames=86 avg_ms=58.5 worst_ms=85`.
+- `LT_DEBUG_ERRORS`, `LT_DEBUG_CRASH`, `LT_DEBUG_INPUT` and the other `LT_DEBUG_*` variables:
+  see `tron-session.sh`.
+
+On arm64, `tron-session.sh bt` reads the core file with gdb. On amd64 under Rosetta, gdb cannot
+read the core, and `rosetta-core-frames.py` reads it instead.
+
+## dxvk-native patches
+
+The `Dockerfile` applies every `dxvk-native-*.patch` to dxvk-native:
+
+- `dxvk-native-aarch64.patch`: portable code instead of the x86 SSE intrinsics and the x86 `asm`.
+  The x86 code stays the same.
+- `dxvk-native-descriptor-pool-limit.patch` and `dxvk-native-lavapipe-vertex-buffer-leak.patch`:
+  stop the memory leaks with lavapipe.
