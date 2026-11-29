@@ -25,7 +25,7 @@ RUN git clone --depth 1 --branch ${DXVK_NATIVE_TAG} https://github.com/Joshua-As
 RUN mkdir -p /usr/local/lib/pkgconfig && printf '%s\n' \
       'prefix=/usr/local' \
       'includedir=${prefix}/include/dxvk-native' \
-      'libdir=${prefix}/lib/x86_64-linux-gnu' \
+      "libdir=\${prefix}/lib/$(gcc -print-multiarch)" \
       'Name: dxvk-d3d9' \
       'Description: DXVK native Direct3D 9' \
       'Version: 1.9.2' \
@@ -33,7 +33,7 @@ RUN mkdir -p /usr/local/lib/pkgconfig && printf '%s\n' \
       'Libs: -L${libdir} -ldxvk_d3d9' \
       > /usr/local/lib/pkgconfig/dxvk-d3d9.pc
 
-ENV PKG_CONFIG_PATH=/usr/local/lib/pkgconfig:/usr/local/lib/x86_64-linux-gnu/pkgconfig:/usr/local/share/pkgconfig:/usr/share/pkgconfig
+ENV PKG_CONFIG_PATH=/usr/local/lib/pkgconfig:/usr/local/lib/x86_64-linux-gnu/pkgconfig:/usr/local/lib/aarch64-linux-gnu/pkgconfig:/usr/local/share/pkgconfig:/usr/share/pkgconfig
 
 # Remote play from a browser: x11vnc shares the Xvfb display, noVNC serves it over HTTP.
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
