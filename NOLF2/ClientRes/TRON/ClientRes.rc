@@ -503,7 +503,7 @@ BEGIN
     IDS_HELP_TEXTURE_REGULAR "Adjust the resolution of small textures"
     IDS_HELP_TEXTURE_LARGE  "Adjust the resolution of large textures"
     IDS_HELP_TEXTURE_XLARGE "Adjust the resolution of very large textures"
-    IDS_DIFFICULTY          "Difficulty"
+    IDS_TRON_DIFFICULTY     "Difficulty"
     IDS_OBJECTIVE_MSGS      "Objective Messages"
     IDS_HELP_OBJECTIVE_MSGS "Show a message when your objectives change"
     IDS_CONTROL_DEFEND      "Defend"

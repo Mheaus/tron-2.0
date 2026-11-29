@@ -57,7 +57,10 @@ LTBOOL CMenuMission::Init()
 	m_pLevelCtrl->SetIndent(nLevSize);
 	m_pLevelCtrl->SetFixedWidth(nWidth);
 
+	// The retail Tron menu is 240 units high. Tron drops this blank line, so that a long first objective fits on page 1.
+#ifndef _TRONBUILD
 	AddControl(" ",0,LTTRUE);
+#endif
 
 	nObjSize = GetFontSize("ObjectiveFontSize");
 
@@ -122,6 +125,13 @@ uint8 CMenuMission::GetFontSize(const char* pszAttribute)
 	const char* pszTag = g_pInterfaceMgr->GetMenuMgr()->GetMenuName(m_MenuID);
 	if (!g_pLayoutMgr->HasValue(pszTag, pszAttribute))
 	{
+		// Retail Tron shows objectives in the progress box. Its objective size keeps a long objective on page 1.
+		if (!strcmp(pszAttribute, "ObjectiveFontSize") && g_pLayoutMgr->HasValue("ProgressBox", pszAttribute))
+		{
+			uint8 nSize = (uint8)g_pLayoutMgr->GetInt("ProgressBox", pszAttribute);
+			g_pLTClient->CPrint("CMenuMission: [%s] has no %s, using the [ProgressBox] size %d", pszTag, pszAttribute, nSize);
+			return nSize;
+		}
 		g_pLTClient->CPrint("CMenuMission: [%s] has no %s, using the menu font size %d", pszTag, pszAttribute, m_FontSize);
 		return m_FontSize;
 	}

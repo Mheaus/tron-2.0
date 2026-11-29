@@ -2113,9 +2113,11 @@ void CAI::HideCharacter(LTBOOL bHide)
 // ----------------------------------------------------------------------- //
 
 #ifdef _TRONBUILD
+// The Tron levels turn on a talk icon when a line is ready, and the line turns it off.
+// The AI state does not count: without an icon, the activate command only reaches locked triggers.
 bool CAI::CanActivateNow()
 {
-	return m_nTalkIcons || m_bAlwaysActivate || (m_pState && m_pState->CanActivate());
+	return m_nTalkIcons || m_bAlwaysActivate;
 }
 #endif
 
