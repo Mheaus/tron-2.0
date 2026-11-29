@@ -5,6 +5,7 @@
 #include "CommandMgr.h"
 #include "ParsedMsg.h"
 #include "ModelButeMgr.h"
+#include "VersionMgr.h"
 
 // The retail ActivateTypes.txt has the HUD text.
 #define ARCHIVEBIN_ACTIVATE_TYPE "Open Archivebin"
@@ -304,5 +305,17 @@ void ArchiveBin::Load(ILTMessage_Read *pMsg)
 		item.nPSet = pMsg->Readint32();
 		item.fCost = pMsg->Readfloat();
 		item.bWithdrawn = pMsg->Readbool();
+
+		// Older saves have no subroutine inventory in the client data, so the player lost
+		// these subroutines. The bin offers them again.
+		if (item.bWithdrawn && stricmp(item.sType.c_str(), "Subroutine") == 0 &&
+			g_pVersionMgr->GetCurrentSaveVersion() < CVersionMgr::kSaveVersion__TronSubroutines)
+		{
+			// The player paid for it once, so the second download is free.
+			item.bWithdrawn = false;
+			item.fCost = 0.0f;
+			g_pLTServer->CPrint("ArchiveBin %s: the save is older than the subroutine inventory. The bin offers %s again, at no cost.",
+				GetObjectName(m_hObject), item.sName.c_str());
+		}
 	}
 }
