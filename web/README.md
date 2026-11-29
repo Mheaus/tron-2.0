@@ -98,14 +98,16 @@ Each one logs once:
 - `nullrender: IDirect3DDevice9::<method> does nothing`;
 - `web stub: Factory_Create_IServerDirectory_Titan returns NULL`.
 
-Sound uses Emscripten's OpenAL, which has no `AudioContext` in Node or in a Worker, so the sound
-manager creates no buffers and the music segments are skipped.
+Sound uses Emscripten's OpenAL. In Node and in a Worker, it gives no audio context, so
+`Open3DListener` returns NULL and the sound manager stops. The log says
+`sound: the 3D listener did not open, no sound`, then
+`sound: no sound buffer, the sound manager is not initialized`. The music segments are skipped.
 
 ## Known limits
 
 - The `.rez` reads go through `FileReaderSync`. The boot does about 425,000 reads, so
   `engine-worker.mjs` puts a 64 MB block cache (256 KB blocks) in front of WORKERFS. Without it,
-  Chromium needs minutes to reach the menu.
+  Chromium had not reached the menu after 88 s.
 - C++ exceptions are off (Emscripten default). A `throw` aborts. The only `catch` sites are in
   `libs/RegMgr/linregmgr.cpp` (JSON) and `libs/stdlith/lithexception.h`.
 - `dlclose` does nothing in Emscripten, so the per-session reload of Object does not reset it yet.
