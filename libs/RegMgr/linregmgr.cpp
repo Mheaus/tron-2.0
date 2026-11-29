@@ -87,15 +87,20 @@ bool CRegMgr::Init(const char* sCompany, const char* sApp, const char* sVersion,
     m_jCurKey = &(m_jDoc[hRootKey->key][pSubKey][sCompany][sApp]);
 
     m_bInitialized = true;
+    Changed();
     return m_bInitialized;
 }
 
-void CRegMgr::Term()
+void CRegMgr::Save()
 {
     std::ofstream json_file{"LithTech.reg.json"};
     if(json_file.is_open())
         json_file << m_jDoc << '\n';
+}
 
+void CRegMgr::Term()
+{
+    Save();
     m_bInitialized = false;
 }
 
@@ -113,6 +118,7 @@ bool CRegMgr::Set(const char* sKey, const char* sValue){
         key[sKey] = sValue;
     else
         return false;
+    Changed();
     return true;
 }
 
@@ -120,6 +126,7 @@ bool CRegMgr::Set(const char* sKey, void* pValue, int nLen){
     json &key = *m_jCurKey;
     if (key[sKey].is_null() || key[sKey].find("base64") != key[sKey].end()) {
         key[sKey]["base64"] = b64enc(pValue, nLen);
+        Changed();
         return true;
     }
     return false;
@@ -131,6 +138,7 @@ bool CRegMgr::Set(const char* sKey, DWORD nValue){
         key[sKey] = nValue;
     else if(!key.is_null())
         return false;
+    Changed();
     return true;
 }
 
