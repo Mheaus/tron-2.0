@@ -88,7 +88,7 @@ LTBOOL CScreenGame::Build()
 	pToggle->SetOffString(szNo);
 
 	// Add the Difficulty option
-	m_pDifficultyCtrl = AddCycle(IDS_DIFFICULTY,IDS_HELP_DIFFICULTY,kGap,&m_nDifficulty);
+	m_pDifficultyCtrl = AddCycle(IDS_TRON_DIFFICULTY,IDS_HELP_DIFFICULTY,kGap,&m_nDifficulty);
 
     FormatString(IDS_NEW_EASY,szTmp,sizeof(szTmp));
 	m_pDifficultyCtrl->AddString(szTmp);
@@ -102,12 +102,21 @@ LTBOOL CScreenGame::Build()
 	FormatString(IDS_NEW_INSANE,szTmp,sizeof(szTmp));
 	m_pDifficultyCtrl->AddString(szTmp);
 
-	pCycle = AddCycle(IDS_HUDLAYOUT,IDS_HELP_HUDLAYOUT,kGap,&m_nLayout);
-	for (int hl = 0; hl < g_pLayoutMgr->GetNumHUDLayouts(); hl++)
+	// Retail Tron has one HUD layout, and its LayoutName (385) is the string "Server name".
+	// A cycle with one wrong choice tells the player nothing, so show the row only for more layouts.
+	if (g_pLayoutMgr->GetNumHUDLayouts() > 1)
 	{
-		char szTmpBuffer[128];
-		FormatString(g_pLayoutMgr->GetLayoutName(hl),szTmpBuffer,sizeof(szTmpBuffer));
-		pCycle->AddString(szTmpBuffer);
+		pCycle = AddCycle(IDS_HUDLAYOUT,IDS_HELP_HUDLAYOUT,kGap,&m_nLayout);
+		for (int hl = 0; hl < g_pLayoutMgr->GetNumHUDLayouts(); hl++)
+		{
+			char szTmpBuffer[128];
+			FormatString(g_pLayoutMgr->GetLayoutName(hl),szTmpBuffer,sizeof(szTmpBuffer));
+			pCycle->AddString(szTmpBuffer);
+		}
+	}
+	else
+	{
+		g_pLTClient->CPrint("CScreenGame: the layout has %d HUD layout, so the Heads-up display row is hidden.", g_pLayoutMgr->GetNumHUDLayouts());
 	}
 
 

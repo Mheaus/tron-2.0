@@ -5259,7 +5259,7 @@
 #define IDS_HELP_TEXTURE_REGULAR        30013
 #define IDS_HELP_TEXTURE_LARGE          30014
 #define IDS_HELP_TEXTURE_XLARGE         30015
-#define IDS_DIFFICULTY                  30020
+#define IDS_TRON_DIFFICULTY             30020
 #define IDS_OBJECTIVE_MSGS              30021
 #define IDS_HELP_OBJECTIVE_MSGS         30022
 #define IDS_CONTROL_DEFEND              30030
