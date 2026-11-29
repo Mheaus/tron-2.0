@@ -15,6 +15,8 @@
 #include "ServerUtilities.h"
 #include "GameBaseLite.h"
 #include <stdlib.h>
+#include <stdio.h>
+#include <string>
 
 CCommandMgr* g_pCmdMgr = LTNULL;
 
@@ -658,8 +660,53 @@ CCommandMgr::~CCommandMgr()
 //
 // ----------------------------------------------------------------------- //
 
+// Test hook: LT_DEBUG_CMDFILE names a file. Each line of it runs as a level command, then the file is deleted.
+static void ProcessDebugCommandFile(CCommandMgr* pCmdMgr)
+{
+	static const char* s_pszFile = getenv("LT_DEBUG_CMDFILE");
+	if (!s_pszFile || !s_pszFile[0])
+	{
+		return;
+	}
+
+	FILE* pFile = fopen(s_pszFile, "r");
+	if (!pFile)
+	{
+		return;
+	}
+
+	std::string sCmds;
+	char szLine[1024];
+	while (fgets(szLine, sizeof(szLine), pFile))
+	{
+		sCmds += szLine;
+	}
+	fclose(pFile);
+	remove(s_pszFile);
+
+	size_t nStart = 0;
+	while (nStart < sCmds.size())
+	{
+		size_t nEnd = sCmds.find('\n', nStart);
+		if (nEnd == std::string::npos)
+		{
+			nEnd = sCmds.size();
+		}
+		std::string sCmd = sCmds.substr(nStart, nEnd - nStart);
+		nStart = nEnd + 1;
+		if (sCmd.empty())
+		{
+			continue;
+		}
+		g_pLTServer->CPrint("LTCMDFILE %s", sCmd.c_str());
+		pCmdMgr->Process(sCmd.c_str(), (ILTBaseClass*)LTNULL, (ILTBaseClass*)LTNULL);
+	}
+}
+
 LTBOOL CCommandMgr::Update()
 {
+	ProcessDebugCommandFile(this);
+
     LTFLOAT fTimeDelta = g_pLTServer->GetFrameTime();
 
 	for (int i=0; i < CMDMGR_MAX_PENDING_COMMANDS; i++)
