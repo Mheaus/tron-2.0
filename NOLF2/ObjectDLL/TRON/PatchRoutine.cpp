@@ -114,6 +114,43 @@ uint32 PatchRoutine::EngineMessageFn(uint32 messageID, void *pData, LTFLOAT fDat
 	return GameBase::EngineMessageFn(messageID, pData, fData);
 }
 
+// The client asks what the patch gives, to show the retail prompt, and stops the download when F is released.
+uint32 PatchRoutine::ObjectMessageFn(HOBJECT hSender, ILTMessage_Read *pMsg)
+{
+	pMsg->SeekTo(0);
+	uint32 messageID = pMsg->Readuint32();
+	switch(messageID)
+	{
+		case MID_QUERY_TARGET_PROPERTIES:
+		{
+			CPlayerObj* pPlayer = IsPlayer(hSender) ? (CPlayerObj*)g_pLTServer->HandleToObject(hSender) : LTNULL;
+			if(!pPlayer || (!m_nCurrentHealth && !m_nCurrentEnergy))
+				return LT_OK;
+
+			CAutoMessage cProps;
+			cProps.Writeuint8(m_nCurrentHealth ? TARGET_PROP_DOWNLOAD_HEALTH : TARGET_PROP_DOWNLOAD_ENERGY);
+			cProps.Writeuint32(m_nCurrentHealth ? m_nCurrentHealth : m_nCurrentEnergy);
+
+			CAutoMessage cMsg;
+			cMsg.Writeuint8(MID_QUERY_TARGET_PROPERTIES);
+			cMsg.WriteObject(m_hObject);
+			cMsg.Writeuint8(1);
+			cMsg.WriteMessage(cProps.Read());
+			g_pLTServer->SendToClient(cMsg.Read(), pPlayer->GetClient(), MESSAGE_GUARANTEED);
+			return LT_OK;
+		}
+
+		case MID_STOP_ENERGY_TRANSFER:
+		{
+			if(m_bActive && hSender == m_hPlayer)
+				HandleStopActivate();
+			return LT_OK;
+		}
+	}
+
+	return GameBase::ObjectMessageFn(hSender, pMsg);
+}
+
 LTBOOL PatchRoutine::ReadProp(ObjectCreateStruct *pData)
 {
     if (!pData) return LTFALSE;
@@ -427,7 +464,7 @@ void PatchRoutine::Update()
 		return;
 	}
 
-	// No client message stops the drain. It stops when the player walks away.
+	// The drain also stops when the player walks away.
 	LTVector vPatchPos, vPlayerPos;
 	g_pLTServer->GetObjectPos(m_hObject, &vPatchPos);
 	g_pLTServer->GetObjectPos(m_hPlayer, &vPlayerPos);

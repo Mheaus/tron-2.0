@@ -108,6 +108,17 @@ LTBOOL CTronPlayerMgr::OnCommandOff(int command)
 				// TODO put a message on the HUD
 				return LTTRUE;
 			}
+
+			// A patch downloads while F is held.
+			HOBJECT hPatch = GetTronTargetMgr()->GetDownloadTarget();
+			if (hPatch)
+			{
+				CAutoMessage cMsg;
+				cMsg.Writeuint8(MID_OBJECT_MESSAGE);
+				cMsg.WriteObject(hPatch);
+				cMsg.Writeuint32(MID_STOP_ENERGY_TRANSFER);
+				g_pLTClient->SendToServer(cMsg.Read(), MESSAGE_GUARANTEED);
+			}
 		}
 		break;
 

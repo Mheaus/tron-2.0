@@ -35,6 +35,9 @@ static VarTrack s_vtActivationDistanceLong;
 
 CTronTargetMgr::CTronTargetMgr() : CTargetMgr()
 {
+	m_hQueriedTarget = LTNULL;
+	m_hDownloadTarget = LTNULL;
+	m_nDownloadProp = 0;
 }
 
 // ----------------------------------------------------------------------- //
@@ -337,7 +340,7 @@ void CTronTargetMgr::Update()
 				g_pLTClient->SendToServer(cMsg.Read(), MESSAGE_GUARANTEED);
 				SetTargetStringID(IDS_TRANSFER_ENERGY);
 			}
-			else if (!SetActivateTypeTarget())
+			else if (!SetDownloadTarget() && !SetActivateTypeTarget())
 			{
 				SetTargetStringID(IDS_TARGET_USE);
 			}
@@ -398,8 +401,12 @@ void CTronTargetMgr::HandleTargetPropertiesMessage(ILTMessage_Read *pMsg)
 				break;
 			}
 
-		case TARGET_PROP_HEALTH:
+		case TARGET_PROP_DOWNLOAD_ENERGY:
+		case TARGET_PROP_DOWNLOAD_HEALTH:
 			{
+				m_hDownloadTarget = hObj;
+				m_nDownloadProp = iProp;
+				pMsg->Readuint32();
 				break;
 			}
 
@@ -420,6 +427,32 @@ let the crosshair know when a a transfer starts
 	IDS_TRANSFER_ENERGY_SUCCESS		"Energy transfer successful."
 
 */
+
+// Shows the retail patch prompt: "Download Energy", or "Downloading Energy" while F is held.
+// The first time the crosshair meets a target, asks the server whether the target is a patch.
+bool CTronTargetMgr::SetDownloadTarget()
+{
+	if (m_hTarget != m_hQueriedTarget)
+	{
+		m_hQueriedTarget = m_hTarget;
+		CAutoMessage cMsg;
+		cMsg.Writeuint8(MID_OBJECT_MESSAGE);
+		cMsg.WriteObject(m_hTarget);
+		cMsg.Writeuint32(MID_QUERY_TARGET_PROPERTIES);
+		cMsg.Writeuint8(0);
+		g_pLTClient->SendToServer(cMsg.Read(), MESSAGE_GUARANTEED);
+	}
+
+	if (!m_hDownloadTarget || m_hTarget != m_hDownloadTarget)
+		return false;
+
+	const bool bHeld = !!g_pLTClient->IsCommandOn(COMMAND_ID_ACTIVATE);
+	if (m_nDownloadProp == TARGET_PROP_DOWNLOAD_HEALTH)
+		SetTargetStringID(bHeld ? IDS_DOWNLOADING_HEALTH : IDS_DOWNLOAD_HEALTH);
+	else
+		SetTargetStringID(bHeld ? IDS_DOWNLOADING_ENERGY : IDS_DOWNLOAD_ENERGY);
+	return true;
+}
 
 // Shows the string of the retail activate type of the target (ActivateTypes.txt), as CTargetMgr does.
 // Returns false if the target has no activate type with a string for its state.
