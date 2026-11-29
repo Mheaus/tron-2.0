@@ -103,6 +103,7 @@ CScreenSubroutines::CScreenSubroutines()
 {
 	m_nSavedScreenGlow = 0;
 	m_bCloseKeyDown = false;
+	m_bOpenKeyHeld = false;
 }
 
 CScreenSubroutines::~CScreenSubroutines()
@@ -179,6 +180,7 @@ void CScreenSubroutines::OnFocus(LTBOOL bFocus)
 	{
 		m_bDoneIntro = false;
 		m_bCloseKeyDown = false;
+		m_bOpenKeyHeld = g_pLTClient->IsCommandOn(COMMAND_ID_SUBROUTINE_MENU) != LTFALSE;
 
 		// Set the cursor mode to "pickup"
 		m_eCursorMode = CursorPickup;
@@ -349,11 +351,13 @@ void CScreenSubroutines::Escape()
 // The engine stops command input while a screen is open, so F1 comes here as a key.
 // The screen closes on the key up: if it closed on the key down, the F1 binding
 // would see the held key when command input starts again, and open the screen again.
+// The key repeat of the F1 press that opens the screen must not close it.
 LTBOOL CScreenSubroutines::HandleKeyDown(int key, int rep)
 {
 	if (key == SDLK_F1)
 	{
-		m_bCloseKeyDown = true;
+		if (!m_bOpenKeyHeld)
+			m_bCloseKeyDown = true;
 		return LTTRUE;
 	}
 	return CBaseScreen::HandleKeyDown(key, rep);
@@ -361,10 +365,14 @@ LTBOOL CScreenSubroutines::HandleKeyDown(int key, int rep)
 
 LTBOOL CScreenSubroutines::HandleKeyUp(int key)
 {
-	if (key == SDLK_F1 && m_bCloseKeyDown)
+	if (key == SDLK_F1)
 	{
-		m_bCloseKeyDown = false;
-		Escape();
+		if (m_bCloseKeyDown)
+		{
+			m_bCloseKeyDown = false;
+			Escape();
+		}
+		m_bOpenKeyHeld = false;
 		return LTTRUE;
 	}
 	return CBaseScreen::HandleKeyUp(key);
