@@ -144,6 +144,15 @@ LTBOOL CScreenPerformance::Build()
 		pCtrl->SetFont(NULL,nListFontSize);
 		m_pDisplay->AddControl(pCtrl);
 
+		// The retail CRES.DLL has the screen glow strings with these IDs.
+		const int kRetailScreenGlowString = 3265;
+		const int kRetailScreenGlowHelp = 3266;
+		pCtrl = CreateCycle(kRetailScreenGlowString, kRetailScreenGlowHelp, listGap, &m_sCfg.nSettings[kPerform_ScreenGlowEnable]);
+		pCtrl->AddString(szOff);
+		pCtrl->AddString(szOn);
+		pCtrl->SetFont(NULL,nListFontSize);
+		m_pDisplay->AddControl(pCtrl);
+
 		pCtrl = CreateCycle(IDS_POLYGRIDBUMP, IDS_HELP_POLYGRIDBUMP,listGap,&m_sCfg.nSettings[kPerform_PolyGridBumpmap]);
 		pCtrl->AddString(szOff);
 		pCtrl->AddString(szOn);
