@@ -550,7 +550,7 @@ void CMenuMgr::AdjustControls()
 	}
 
 #ifdef _TRONBUILD
-	// The TrueType fallback fonts make the tab labels wider than the Tron bar.
+	// The six tab labels are wider than the retail bar, which was made for four menus.
 	// CSubMenu::UpdateFrame draws 3/4 of the width, so the width must cover the labels at that ratio.
 	uint16 nNeeded = (uint16)(offset.x * 4 / 3 + 1);
 	if (nNeeded > m_MenuBar.GetBaseWidth())
