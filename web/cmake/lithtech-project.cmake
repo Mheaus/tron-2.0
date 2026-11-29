@@ -10,8 +10,17 @@ set(CMAKE_SHARED_LIBRARY_SUFFIX ".so")
 set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -sSIDE_MODULE=1 -Wl,-Bsymbolic --profiling-funcs")
 set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -sMAIN_MODULE=2 -sALLOW_MEMORY_GROWTH=1 -sMAXIMUM_MEMORY=4GB \
   -sSTACK_SIZE=8MB -sENVIRONMENT=web,worker,node -sFORCE_FILESYSTEM=1 -lnodefs.js -lworkerfs.js -lidbfs.js -lGL -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2 \
-  -sASSERTIONS=2 -sSTACK_OVERFLOW_CHECK=2 --profiling-funcs \
+  --profiling-funcs \
   -sMODULARIZE=1 -sEXPORT_ES6=1 -sEXPORT_NAME=createLithtech -sEXPORTED_RUNTIME_METHODS=FS,NODEFS,WORKERFS,IDBFS,callMain,ENV,addRunDependency,removeRunDependency,specialHTMLTargets")
+option(WEB_DEBUG "Link with Emscripten's runtime assertions and stack overflow checks" OFF)
+if(WEB_DEBUG)
+  set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -sASSERTIONS=2 -sSTACK_OVERFLOW_CHECK=2")
+endif()
+# Optimisation level of the release build: O3 (speed) or Os (size).
+set(WEB_OPT "O3" CACHE STRING "Optimisation level of the web release build")
+foreach(_lang C CXX)
+  set(CMAKE_${_lang}_FLAGS_RELEASE "-${WEB_OPT} -DNDEBUG" CACHE STRING "" FORCE)
+endforeach()
 option(WEB_SAFE_HEAP "Check every memory access (slow, for debugging)" OFF)
 if(WEB_SAFE_HEAP)
   set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -sSAFE_HEAP=2")
