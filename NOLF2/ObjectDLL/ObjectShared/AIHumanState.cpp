@@ -2787,6 +2787,13 @@ void CAIHumanStateUseObject::HandleModelString(ArgList* pArgList)
 			m_pStrategyShoot->ForceFire( m_hObject );
 		}
 	}
+#ifdef _TRONBUILD
+	// The IC_SecRezzer alarm animation turns on the SecRezzer of the node.
+	else if ( !stricmp(szKey, c_szKeyTurnOn) && m_hObject )
+	{
+		SendTriggerMsgToObject(GetAI(), m_hObject, LTFALSE, "ON");
+	}
+#endif
 }
 
 // ----------------------------------------------------------------------- //
