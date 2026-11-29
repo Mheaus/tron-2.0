@@ -268,6 +268,9 @@ CUserProfile::CUserProfile()
     m_nSubtitles  = 0;
     m_bGore = LTFALSE;
 	m_bAlwaysRun = LTTRUE;
+#ifdef _TRONBUILD
+	m_bAlwaysShowToolTip = LTTRUE;
+#endif
 	m_nLayout = 0;
 	m_nHeadBob = 0;
 	m_nWeaponSway = 0;
@@ -661,6 +664,9 @@ void CUserProfile::LoadGameOptions()
     m_nSubtitles  = (uint8)m_buteMgr.GetInt(s_aTagName,"Subtitles",0);
     m_bGore = (!g_pVersionMgr->IsLowViolence() && (m_buteMgr.GetInt(s_aTagName,"Gore",0) > 0));
 	m_bAlwaysRun = (LTBOOL)m_buteMgr.GetInt(s_aTagName,"AlwaysRun",1);
+#ifdef _TRONBUILD
+	m_bAlwaysShowToolTip = (LTBOOL)m_buteMgr.GetInt(s_aTagName,"AlwaysShowToolTip",1);
+#endif
 	m_nLayout = m_buteMgr.GetInt(s_aTagName,"HUDLayout",0);
 	m_nHeadBob = m_buteMgr.GetInt(s_aTagName,"HeadBob",0);
 	m_nWeaponSway = m_buteMgr.GetInt(s_aTagName,"WeaponSway",0);
@@ -837,6 +843,9 @@ void CUserProfile::SaveGameOptions()
     m_buteMgr.SetInt(s_aTagName,"Subtitles",m_nSubtitles);
     m_buteMgr.SetInt(s_aTagName,"Gore",(int)(!g_pVersionMgr->IsLowViolence() && m_bGore));
 	m_buteMgr.SetInt(s_aTagName,"AlwaysRun",(int)m_bAlwaysRun);
+#ifdef _TRONBUILD
+	m_buteMgr.SetInt(s_aTagName,"AlwaysShowToolTip",(int)m_bAlwaysShowToolTip);
+#endif
 	m_buteMgr.SetInt(s_aTagName,"HUDLayout",m_nLayout);
 	m_buteMgr.SetInt(s_aTagName,"HeadBob",m_nHeadBob);
 	m_buteMgr.SetInt(s_aTagName,"WeaponSway",m_nWeaponSway);

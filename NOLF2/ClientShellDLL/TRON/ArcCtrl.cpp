@@ -1588,6 +1588,46 @@ void CArcCtrl::Build()
 //
 // ----------------------------------------------------------------------- //
 
+// ----------------------------------------------------------------------- //
+//
+//	ROUTINE:	CArcCtrl::HitArcEnd
+//
+//	PURPOSE:	Tell if the mouse is in the ring band just outside one end of
+//				a partial arc. The library rotation arrows are there.
+//
+// ----------------------------------------------------------------------- //
+
+ArcEnd CArcCtrl::HitArcEnd(int mx, int my, float fWidthDegrees)
+{
+	if (m_fArcStart == m_fArcEnd || m_fArcEnd - m_fArcStart >= 2.0f * MATH_PI)
+		return ARC_END_NONE;
+
+	float fInner = m_fInnerRadius - m_fThreshold;
+	float fOuter = m_fOuterRadius + m_fThreshold;
+	int dx = mx - m_Position.x;
+	int dy = my - m_Position.y;
+	float fDistSquared = (float)((dx * dx) + (dy * dy));
+	if (fDistSquared > fOuter * fOuter || fDistSquared < fInner * fInner)
+		return ARC_END_NONE;
+
+	float fAngle = VectorToAngle((float)dx, (float)-dy);
+	float fWidth = fWidthDegrees * DEG_TO_RAD;
+
+	float fBeforeStart = m_fArcStart - fAngle;
+	if (fBeforeStart < 0.0f)
+		fBeforeStart += 2.0f * MATH_PI;
+	if (fBeforeStart > 0.0f && fBeforeStart <= fWidth)
+		return ARC_END_START;
+
+	float fAfterEnd = fAngle - m_fArcEnd;
+	if (fAfterEnd < 0.0f)
+		fAfterEnd += 2.0f * MATH_PI;
+	if (fAfterEnd > 0.0f && fAfterEnd <= fWidth)
+		return ARC_END_END;
+
+	return ARC_END_NONE;
+}
+
 float CArcCtrl::VectorToAngle( float x, float y )
 {
 	// easy case, vector is too small
