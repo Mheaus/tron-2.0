@@ -2241,6 +2241,21 @@ void CCharacter::HandleShortRecoil()
 //
 // ----------------------------------------------------------------------- //
 
+#ifdef _TRONBUILD
+void CCharacter::PlayRezInFX()
+{
+	const char* szFX = g_pModelButeMgr->GetModelRezInFX( m_eModelId );
+	if( !szFX || !szFX[0] )
+	{
+		return;
+	}
+
+	char szFXName[MAX_MODELBMGR_NAME_LEN];
+	LTStrCpy( szFXName, szFX, sizeof(szFXName) );
+	PlayClientFX( szFXName, m_hObject );
+}
+#endif
+
 void CCharacter::HandleModelString(ArgList* pArgList)
 {
 	static CParsedMsg::CToken s_cTok_KEY_FOOTSTEP_SOUND( KEY_FOOTSTEP_SOUND );
@@ -2264,6 +2279,14 @@ void CCharacter::HandleModelString(ArgList* pArgList)
 	if (!pKey) return;
 
 	CParsedMsg::CToken tok( pKey );
+
+#ifdef _TRONBUILD
+	if( !stricmp( pKey, "REZINFX" ) )
+	{
+		PlayRezInFX();
+		return;
+	}
+#endif
 
 	// Only update the footstep info if we are on the ground...(NOTE:  The
 	// character footstep sounds are now played on the client. see CCharacterFX
