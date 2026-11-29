@@ -34,6 +34,7 @@ option(ENABLE_DXVK "Enable DXVK" ${VK})
 option(ENABLE_OPENAL "Use OpenAL as audio backend" ON)
 option(ENABLE_DIRECTMUSIC OFF)
 endif(WIN32)
+option(ENABLE_NULL_RENDER "Link the null renderer instead of the Direct3D renderer" OFF)
 option(USE_INTERNAL_ZLIB "Use bundled zlib" ON)			# eventually want default to be OFF
 option(USE_INTERNAL_FREETYPE "Use bundled freetype" ON)	# eventually want default to be OFF
 
@@ -109,9 +110,9 @@ if(BUILD_ENGINE)
     add_subdirectory(runtime/server)					# DLL_Server
     add_subdirectory(runtime/client)					# EXE_Lithtech
 
-	if(ENABLE_D3D)
+	if(ENABLE_D3D AND NOT ENABLE_NULL_RENDER)
 		add_subdirectory(runtime/render_a/src/sys/d3d)	# LIB_D3DRender
-	endif(ENABLE_D3D)
+	endif()
 	 if(WIN32)
         if(NOT ENABLE_OPENAL)
             add_subdirectory(runtime/sound/src/sys/s_dx8)	# DLL_SndDrvDX8
