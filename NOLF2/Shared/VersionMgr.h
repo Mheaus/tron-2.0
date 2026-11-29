@@ -68,6 +68,8 @@ class CVersionMgr
 		static const TSaveVersion	kSaveVersion__TronAnimDirection;
 		// Tron port saves from this version on store the PatchRoutine floor offset and effects.
 		static const TSaveVersion	kSaveVersion__TronPatchRoutine;
+		// Tron port saves from this version on store the subroutine inventory in the client data.
+		static const TSaveVersion	kSaveVersion__TronSubroutines;
 #endif
 	private:
 		static const TSaveVersion	kSaveVersion__CurrentBuild;
