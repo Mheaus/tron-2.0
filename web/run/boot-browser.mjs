@@ -13,7 +13,7 @@ const here = path.dirname(new URL(import.meta.url).pathname);
 const scenario = SCENARIOS[scenarioName];
 if (!scenario) throw new Error(`unknown scenario ${scenarioName}: ${Object.keys(SCENARIOS).join(', ')}`);
 
-const { server, origin } = await serve({ '/build/': buildDir, '/run/': here, '/': path.join(here, 'browser') });
+const { server, origin } = await serve({ '/build/': buildDir, '/run/': here, '/': path.join(here, 'browser') }, Number(process.env.PAGE_PORT || 0));
 const userDataDir = process.env.BROWSER_PROFILE || '';
 const launchArgs = ['--autoplay-policy=no-user-gesture-required', ...(process.env.CHROMIUM_ARGS || '').split(' ').filter(Boolean)];
 const context = userDataDir

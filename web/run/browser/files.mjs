@@ -1,0 +1,218 @@
+// Files for the engine Worker.
+// - Archives: copied once from the picked folder into the origin private file system (OPFS), then read
+//   with one sync access handle per file. The client and the server open the same path, so they share
+//   the handle. If OPFS fails, the File objects are read with FileReaderSync (slower), and this is logged.
+// - A block cache sits in front of both, because the engine does about 425,000 small reads to boot.
+// - Player data: IDBFS at /persist with autoPersist (one sync after the writes of each frame).
+
+const MANIFEST = 'manifest.json';
+const COPY_CHUNK = 8 * 1024 * 1024;
+
+// Only the top folder and Profiles are needed to run.
+export const wanted = (p) => !p.includes('/') || p.startsWith('Profiles/');
+
+async function opfsDir() {
+  const root = await navigator.storage.getDirectory();
+  return root.getDirectoryHandle('tron2', { create: true });
+}
+
+async function readManifest(dir) {
+  try {
+    const file = await (await dir.getFileHandle(MANIFEST)).getFile();
+    return JSON.parse(await file.text());
+  } catch {
+    return null;
+  }
+}
+
+async function writeManifest(dir, manifest) {
+  const h = await (await dir.getFileHandle(MANIFEST, { create: true })).createSyncAccessHandle();
+  const bytes = new TextEncoder().encode(JSON.stringify(manifest));
+  h.truncate(0);
+  h.write(bytes, { at: 0 });
+  h.flush();
+  h.close();
+}
+
+// OPFS has no folders here: "Profiles/Player.txt" is stored as "Profiles%2FPlayer.txt".
+const opfsName = (path) => encodeURIComponent(path);
+
+async function copyIntoOpfs(dir, entries, log) {
+  const reader = new FileReaderSync();
+  const total = entries.reduce((n, e) => n + e.file.size, 0);
+  let done = 0;
+  let nextReport = 0.1;
+  const t0 = performance.now();
+  for (const { name, file } of entries) {
+    const h = await (await dir.getFileHandle(opfsName(name), { create: true })).createSyncAccessHandle();
+    try {
+      h.truncate(0);
+      for (let at = 0; at < file.size; at += COPY_CHUNK) {
+        const chunk = new Uint8Array(reader.readAsArrayBuffer(file.slice(at, at + COPY_CHUNK)));
+        h.write(chunk, { at });
+        done += chunk.length;
+        if (done / total >= nextReport) {
+          log(`opfs: copied ${(done / 1e6).toFixed(0)} of ${(total / 1e6).toFixed(0)} MB`);
+          nextReport += 0.1;
+        }
+      }
+      h.flush();
+    } finally {
+      h.close();
+    }
+  }
+  const s = (performance.now() - t0) / 1000;
+  log(`opfs: copy done, ${(total / 1e6).toFixed(0)} MB in ${s.toFixed(1)} s (${(total / 1e6 / s).toFixed(0)} MB/s)`);
+}
+
+const describe = (entries) => Object.fromEntries(entries.map(({ name, file }) => [name, { size: file.size, lastModified: file.lastModified }]));
+
+// entries: [{ name, file }] from the folder pick, or null to use the copy from an earlier visit.
+// Returns the list for the WORKERFS mount: [{ name, data }], where data is a File or { size, handle }.
+export async function prepareArchives(entries, log) {
+  let dir;
+  try {
+    dir = await opfsDir();
+  } catch (e) {
+    if (!entries) throw new Error(`no OPFS (${e.name}) and no picked folder`);
+    log(`opfs: not available (${e.name}: ${e.message}), reading the picked files with FileReaderSync`);
+    return entries.map(({ name, file }) => ({ name, data: file }));
+  }
+
+  const manifest = await readManifest(dir);
+  if (entries) {
+    const wantedManifest = describe(entries);
+    if (JSON.stringify(manifest) !== JSON.stringify(wantedManifest)) {
+      log(manifest ? 'opfs: the copy differs from the picked folder, copying again' : 'opfs: no copy yet, copying the picked folder');
+      try {
+        if (manifest) await dir.removeEntry(MANIFEST);
+        await copyIntoOpfs(dir, entries, log);
+        await writeManifest(dir, wantedManifest);
+      } catch (e) {
+        log(`opfs: copy failed (${e.name}: ${e.message}), reading the picked files with FileReaderSync`);
+        return entries.map(({ name, file }) => ({ name, data: file }));
+      }
+    } else {
+      log('opfs: the copy matches the picked folder');
+    }
+  } else if (!manifest) {
+    throw new Error('no copy in OPFS: pick the install folder');
+  }
+
+  const names = Object.keys(entries ? describe(entries) : manifest);
+  const blobs = [];
+  for (const name of names) {
+    const handle = await (await dir.getFileHandle(opfsName(name))).createSyncAccessHandle();
+    blobs.push({ name, data: { size: handle.getSize(), handle } });
+  }
+  log(`opfs: ${blobs.length} sync access handles open`);
+  return blobs;
+}
+
+// Replaces WORKERFS reads with block reads through a cache.
+export function makeCachedRead({ blockSize = 256 * 1024, cacheBlocks = 256 } = {}) {
+  const cache = new Map();
+  let fileReader = null;
+  const stats = { reads: 0, blockReads: 0, opens: new Map() };
+
+  function load(contents, index) {
+    const start = index * blockSize;
+    const end = Math.min(contents.size, start + blockSize);
+    if (contents.handle) {
+      const data = new Uint8Array(end - start);
+      contents.handle.read(data, { at: start });
+      return data;
+    }
+    fileReader ??= new FileReaderSync();
+    return new Uint8Array(fileReader.readAsArrayBuffer(contents.slice(start, end)));
+  }
+
+  function block(contents, index) {
+    let blocks = cache.get(contents);
+    if (!blocks) cache.set(contents, (blocks = new Map()));
+    let data = blocks.get(index);
+    if (data) {
+      blocks.delete(index);
+      blocks.set(index, data);
+      return data;
+    }
+    data = load(contents, index);
+    stats.blockReads++;
+    blocks.set(index, data);
+    let total = 0;
+    for (const b of cache.values()) total += b.size;
+    if (total > cacheBlocks) {
+      for (const b of cache.values()) {
+        if (b.size > 0) { b.delete(b.keys().next().value); break; }
+      }
+    }
+    return data;
+  }
+
+  function read(stream, buffer, offset, length, position) {
+    const contents = stream.node.contents;
+    if (position >= contents.size) return 0;
+    const end = Math.min(contents.size, position + length);
+    stats.reads++;
+    let done = 0;
+    for (let pos = position; pos < end;) {
+      const index = Math.floor(pos / blockSize);
+      const data = block(contents, index);
+      const from = pos - index * blockSize;
+      const n = Math.min(end - pos, data.length - from);
+      buffer.set(data.subarray(from, from + n), offset + done);
+      done += n;
+      pos += n;
+    }
+    return done;
+  }
+
+  return { read, stats };
+}
+
+// Player data. The run dir links Profiles and Save to /persist, and copies the files below there after
+// each write, because a file that does not exist yet cannot be a link.
+export const PERSISTENT_FILES = ['LithTech.reg.json', 'autoexec.cfg', 'display.cfg'];
+export const PERSISTENT_DIRS = ['Profiles', 'Save'];
+
+export function mountPersistent(Module, log, onLoaded) {
+  const { FS, IDBFS } = Module;
+  FS.mkdir('/persist');
+  const mount = FS.mount(IDBFS, { autoPersist: true }, '/persist');
+  let syncs = 0;
+  let t0 = 0;
+  IDBFS.onAutoPersistStateChanged = (busy) => {
+    if (busy) t0 = performance.now();
+    else log(`persist: sync ${++syncs} done in ${(performance.now() - t0).toFixed(1)} ms`);
+  };
+  Module.addRunDependency('persist');
+  FS.syncfs(true, (err) => {
+    if (err) log(`persist: load failed (${err}), the player data starts empty`);
+    else log(`persist: loaded ${FS.readdir('/persist').filter((n) => n[0] !== '.').join(' ') || '(empty)'}`);
+    try {
+      onLoaded();
+    } finally {
+      Module.removeRunDependency('persist');
+    }
+  });
+  return {
+    sync(reason) {
+      log(`persist: sync requested (${reason})`);
+      IDBFS.queuePersist(mount.mount);
+    },
+  };
+}
+
+// Copies the persistent files of the run dir to /persist when a write closes them.
+export function copyThroughOnClose(FS, runDir) {
+  const tracked = new Set(PERSISTENT_FILES.map((n) => `${runDir}/${n}`));
+  const close = FS.close;
+  FS.close = (stream) => {
+    const path = stream.path;
+    const written = (stream.flags & 3) !== 0;
+    close(stream);
+    if (written && tracked.has(path)) {
+      FS.writeFile(`/persist/${path.slice(runDir.length + 1)}`, FS.readFile(path));
+    }
+  };
+}

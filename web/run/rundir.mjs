@@ -36,15 +36,40 @@ function copyTree(FS, from, to) {
   }
 }
 
+const exists = (FS, path) => {
+  try {
+    FS.lookupPath(path);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
 // FS: the Emscripten FS object. dataDir: where the retail files are mounted.
 // modules: { cshell, object, clientfx } as Uint8Array.
-export function makeRunDir(FS, dataDir, modules, log) {
+// persistDir: a persistent mount for the player data, or null to keep it in memory. The retail
+// Profiles and autoexec.cfg seed it once; later boots keep what the player changed.
+export function makeRunDir(FS, dataDir, modules, log, { persistDir = null, persistentFiles = [] } = {}) {
   FS.mkdir('/run');
   FS.mkdir('/run/Game');
   for (const [link, target] of Object.entries(REZ_LINKS)) FS.symlink(`${dataDir}/${target}`, `/run/${link}`);
   for (const [path, key] of Object.entries(MODULE_FILES)) FS.writeFile(`/run/${path}`, modules[key]);
-  FS.writeFile('/run/autoexec.cfg', FS.readFile(`${dataDir}/autoexec.cfg`));
-  copyTree(FS, `${dataDir}/Profiles`, '/run/Profiles');
+  if (persistDir) {
+    if (!exists(FS, `${persistDir}/Profiles`)) {
+      copyTree(FS, `${dataDir}/Profiles`, `${persistDir}/Profiles`);
+      log(`run dir: seeded ${persistDir}/Profiles from the retail files`);
+    }
+    if (!exists(FS, `${persistDir}/Save`)) FS.mkdir(`${persistDir}/Save`);
+    if (!exists(FS, `${persistDir}/autoexec.cfg`)) FS.writeFile(`${persistDir}/autoexec.cfg`, FS.readFile(`${dataDir}/autoexec.cfg`));
+    FS.symlink(`${persistDir}/Profiles`, '/run/Profiles');
+    FS.symlink(`${persistDir}/Save`, '/run/Save');
+    for (const name of persistentFiles) {
+      if (exists(FS, `${persistDir}/${name}`)) FS.writeFile(`/run/${name}`, FS.readFile(`${persistDir}/${name}`));
+    }
+  } else {
+    FS.writeFile('/run/autoexec.cfg', FS.readFile(`${dataDir}/autoexec.cfg`));
+    copyTree(FS, `${dataDir}/Profiles`, '/run/Profiles');
+  }
   FS.chdir('/run');
   log(`run dir ready: ${FS.readdir('/run').filter((n) => n[0] !== '.').join(' ')}`);
 }

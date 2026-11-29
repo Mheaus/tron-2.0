@@ -11,7 +11,7 @@ GAME_DIR=${TRON_GAME_DIR:-$HOME/games/tron2}
 IMAGE=web-browser-spikes:1.65.1-2
 docker image inspect "$IMAGE" >/dev/null 2>&1 || docker build -t "$IMAGE" "$ROOT/web/spikes/common"
 mkdir -p "$ROOT/web/run/out/$SCENARIO"
-docker run --rm --init --name "web-engine-browser-$$" --shm-size=2g -e CHROMIUM_ARGS -e BROWSER_PROFILE \
+docker run --rm --init --name "web-engine-browser-$$" --shm-size=2g -e CHROMIUM_ARGS -e BROWSER_PROFILE -e PAGE_PORT \
   -v "$ROOT/web/run":/src/web/run -v web-engine-build:/build:ro -v "$GAME_DIR":/game:ro \
   ${WEB_PROFILE_VOLUME:+-v "$WEB_PROFILE_VOLUME":/profile} \
   -w /src/web/run "$IMAGE" node boot-browser.mjs /build /game "$SECONDS_TO_RUN" \

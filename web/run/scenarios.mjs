@@ -31,6 +31,40 @@ export const SCENARIOS = {
     }),
   },
 
+  // Persistence, run 1: pick the folder (copy into OPFS), quit from the main menu so that the engine
+  // writes its config and registry, then let IDBFS sync.
+  'persist-1': {
+    steps: [
+      { waitFor: /screen: ScreenMain/, timeout: 180000 },
+      { wait: 2000 },
+      { press: ['ArrowUp', 'Enter'], gap: 400 },
+      { wait: 1000, press: ['Enter'] },
+      { waitFor: /engine exited/, timeout: 15000 },
+      { wait: 3000 },
+    ],
+    checks: (text) => ({
+      opfsCopy: /opfs: copy done|opfs: the copy matches/.test(text),
+      handles: /opfs: \d+ sync access handles open/.test(text),
+      synced: /persist: sync \d+ done/.test(text),
+    }),
+  },
+
+  // Persistence, run 2, same browser profile: start without a pick, from OPFS and IDBFS.
+  'persist-2': {
+    noPick: true,
+    steps: [
+      { waitFor: /an OPFS copy of the game files exists/, timeout: 10000 },
+      { eval: () => document.getElementById('resume').click() },
+      { waitFor: /screen: ScreenMain/, timeout: 60000 },
+      { wait: 12000 },
+    ],
+    checks: (text) => ({
+      fromOpfs: /opfs: \d+ sync access handles open/.test(text) && !/FileReaderSync/.test(text),
+      persisted: /persist: loaded .*LithTech\.reg\.json/.test(text),
+      notSeededAgain: !/run dir: seeded/.test(text),
+    }),
+  },
+
   // Keyboard only: open a screen from the main menu and come back with Escape.
   'menu-keys': {
     steps: [
