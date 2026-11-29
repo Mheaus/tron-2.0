@@ -7,7 +7,7 @@
 //
 // ----------------------------------------------------------------------- //
 
-#include "Stdafx.h"
+#include "StdAfx.h"
 #include "AIGoalExitLevelByRezOut.h"
 #include "AIGoalButeMgr.h"
 #include "AIGoalMgr.h"

@@ -6,7 +6,7 @@
 //
 // ----------------------------------------------------------------------- //
 
-#include "Stdafx.h"
+#include "StdAfx.h"
 #include "AIGoalRezIn.h"
 #include "AIHumanState.h"
 #include "AIGoalMgr.h"
