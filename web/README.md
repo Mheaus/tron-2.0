@@ -1,8 +1,13 @@
-# Browser build of the engine (phase 1: null renderer)
+# Browser build of the engine
 
-The engine and the Tron 2.0 game code build with Emscripten. The engine boots in Node and in a
-Chromium Worker, with the retail files read-only, and shows the main menu with the null renderer.
-Nothing is drawn yet, and there is no sound or input.
+The engine and the Tron 2.0 game code build with Emscripten. In Chromium, the engine runs in a
+module Worker:
+- it draws with WebGL 2 on a transferred `OffscreenCanvas`;
+- it reads the player's own retail files from OPFS;
+- it plays sound with Web Audio on the page;
+- it takes keyboard and mouse input through a SharedArrayBuffer.
+
+The main menu, a new game (`intro`) and `m01-01` run. The page needs `crossOriginIsolated`.
 
 Everything runs in Docker. Nothing is installed on the host.
 
@@ -13,102 +18,106 @@ web/build.sh            # configure on the first run, then build
 web/build.sh clean      # empty the build tree first
 ```
 
-- Image: `emscripten/emsdk:7.0.1-arm64`. The build tree is in the Docker volume `web-engine-build`
-  (`/build`), the Emscripten cache in `web-engine-emcache`, the dependencies in `web-engine-deps`.
-- `web/scripts/container-build.sh` builds the dependencies once:
+- **Image and volumes:** `emscripten/emsdk:7.0.1-arm64`.
+  - The build tree is in the Docker volume `web-engine-build` (`/build`), or in `WEB_BUILD_VOLUME`.
+  - The Emscripten cache is in `web-engine-emcache`, the dependencies in `web-engine-deps`.
+- **Dependencies:** `web/scripts/container-build.sh` builds them once:
   - mpg123 1.33.7 for wasm (see `web/spikes/mp3-decode`);
   - the Direct3D 9 headers of dxvk-native `native-1.9.2b` (headers only, sha256 checked).
-- Debug options (environment variables of `web/build.sh`):
-  - `WEB_SAFE_HEAP=ON` links with `-sSAFE_HEAP=2`. It stops on null and out-of-bounds accesses.
-  - `WEB_LINE_TABLES=ON` keeps DWARF line tables for `emsymbolizer`.
-- Native check: `web/scripts/linux-check.sh` builds the Linux version (DXVK) in the
+- **Options** (environment variables of `web/build.sh`):
+
+  | Variable | Default | Effect |
+  |---|---|---|
+  | `WEB_OPT` | `O3` | Optimisation level of the release build (`Os` is about 5% smaller and slower) |
+  | `WEB_DEBUG` | `OFF` | `-sASSERTIONS=2 -sSTACK_OVERFLOW_CHECK=2` |
+  | `WEB_NULL_RENDER` | `OFF` | Null renderer instead of WebGL 2 (Node boots); use its own `WEB_BUILD_VOLUME` |
+  | `WEB_WASM_EXCEPTIONS` | `ON` | `-fwasm-exceptions` in all modules |
+  | `WEB_SAFE_HEAP` | `OFF` | `-sSAFE_HEAP=2`: stops on null and out-of-bounds accesses |
+  | `WEB_LINE_TABLES` | `OFF` | DWARF line tables for `emsymbolizer` |
+
+- **Native check:** `web/scripts/linux-check.sh` builds the Linux version (DXVK) in the
   `lithtech-tron-build` image, in the volume `web-engine-linux-build`.
 
-Outputs in `/build`:
+Outputs in `/build` (release `-O3`):
 
-| File | Role | Size | gzip -9 |
-|---|---|---|---|
-| `OUT/Lithtech.wasm` | engine, `MAIN_MODULE=2`, CRes compiled in | 2.11 MB | 711 KB |
-| `OUT/Lithtech.mjs` | ES module, factory `createLithtech()` | 450 KB | 96 KB |
-| `NOLF2/ClientShellDLL/TRON/libCShell.so` | side module | 3.05 MB | 897 KB |
-| `NOLF2/ObjectDLL/TRON/libObject.lto` | side module | 4.23 MB | 1.18 MB |
-| `NOLF2/ClientFxDLL/libClientFx.fxd` | side module | 252 KB | 69 KB |
-
-The sizes are for the default build (`-O3`, `-sASSERTIONS=2`, function names kept).
+| File | Role | Size | gzip -9 | brotli 11 |
+|---|---|---|---|---|
+| `OUT/Lithtech.wasm` | engine, `MAIN_MODULE=2`, with CRes, `LIB_D3DRender` and the GL ES shim | 3.01 MB | 992 KB | 744 KB |
+| `OUT/Lithtech.mjs` | ES module, factory `createLithtech()` | 357 KB | 78 KB | 66 KB |
+| `NOLF2/ClientShellDLL/TRON/libCShell.so` | side module | 3.16 MB | 919 KB | 673 KB |
+| `NOLF2/ObjectDLL/TRON/libObject.lto` | side module | 4.39 MB | 1.22 MB | 870 KB |
+| `NOLF2/ClientFxDLL/libClientFx.fxd` | side module | 255 KB | 70 KB | 54 KB |
 
 ## Run
 
 ```sh
-web/run/boot-node.sh 75        # Node, retail files on NODEFS
-web/run/boot-browser.sh 75     # headless Chromium, engine in a module Worker, files on WORKERFS
+web/run/boot-browser.sh 75 [scenario]   # headless Chromium, engine in a module Worker
+# Node has no WebGL: build the null renderer in its own volume, then boot it.
+WEB_NULL_RENDER=ON WEB_BUILD_VOLUME=web-engine-build-null web/build.sh
+WEB_BUILD_VOLUME=web-engine-build-null web/run/boot-node.sh 75
 ```
 
 - The retail install is `~/games/tron2` (set `TRON_GAME_DIR` to change it). It is mounted
-  read-only and never copied.
-- `web/run/rundir.mjs` builds the working directory `/run` in MEMFS, like
-  `docker/linux/tron-rundir.sh`: links to the archives under the names that the client opens, the
-  side modules, and writable copies of `autoexec.cfg` and `Profiles`.
-- The browser run uses the phase 0 image `web-browser-spikes:1.65.1-2`
-  (`web/spikes/common/Dockerfile`). `serve.mjs` serves the pages on 127.0.0.1 inside the container,
-  with `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`.
-  No port is published.
-- Playwright gives the page the install folder with `setInputFiles` on an
-  `<input webkitdirectory>`. The page sends the `File` objects to the Worker.
-- `boot-browser.mjs` writes `web/run/out/browser.log` and checks that:
-  - the page is cross-origin isolated;
-  - the archives are mounted;
-  - the game initialized and the main menu screen is up;
-  - the frame loop ran for at least 60 s;
-  - nothing aborted.
+  read-only. The page server listens on 127.0.0.1 inside the container; no port is published.
+- `boot-browser.mjs` runs a scenario from `web/run/scenarios.mjs`. A step waits for a log line, presses keys, clicks a point of the canvas or the overlay, or takes a screenshot.
+- The log and the screenshots go to `web/run/out/<scenario>/`.
 
-## How the build is put together
+| Scenario | What it shows |
+|---|---|
+| `boot` | main menu, frame loop for 60 s |
+| `menu-keys` | the keyboard opens `ScreenSingle` and Escape goes back |
+| `menu-sound` | music and menu sounds reach the page output (RMS on the master bus) |
+| `menu-gl` | the menu on WebGL 2 with `LT_DEBUG_GL=1`; the cursor follows the mouse |
+| `reload` | click, new game, leave, new game again (Object module reset) |
+| `m0101` | `+runworld worlds/retailsingleplayer/m01-01`, then play input under pointer lock |
+| `persist-1`, `persist-2` | OPFS copy and player data across two browser sessions |
 
-- **Toolchain:** `web/cmake/emscripten-toolchain.cmake` chains Emscripten's toolchain file and
-  hooks `lithtech-project.cmake` (flags, pkg-config files) and `main-module.cmake` (export list,
-  CRes) into the engine's own CMake files.
-- **Render path:** the build uses the D3D9 code path of the engine (`ENABLE_DXVK`, `USE_DXVK`),
-  which is the path that runs Tron on Linux. It compiles against the dxvk-native headers and links
-  no DXVK library. `ENABLE_NULL_RENDER` links `runtime/render_a/src/sys/nulldib` in place of
-  `LIB_D3DRender`:
-  - `nullrender.cpp` fills the `RenderStruct`. Surfaces are 32-bit, in memory.
-  - `null_d3dlinks.cpp` defines the symbols of `LIB_D3DRender` that the engine uses directly
-    (`g_Device`, the shader managers, the render styles, `g_ViewParams` and others).
-  - The device is a `NullD3DDevice9` behind the existing `CDirect3DDevice9Wrapper`.
-    `gen_null_d3d9.py` generates it from `d3d9.h` at build time. Every method logs once and fails.
-    The phase 2 shim replaces this device.
-- **Modules:** CShell, Object and ClientFx are side modules, linked with `-Wl,-Bsymbolic`. The
-  engine is a `MAIN_MODULE=2`. Its export list (`/build/web/main-exports.json`) holds the symbols that
-  the side modules import (`web/scripts/side_imports.py`). Emscripten links side modules with
-  `--whole-archive`, so they also get `--allow-multiple-definition`: a static library on the link
-  line twice gives two copies of the same member.
-- **CRes** is a static library linked whole into the engine. The engine hands CShell its own handle
-  (`dlopen(NULL)`), and `dlsym(handle, "LoadString")` finds the string table.
-- **Main loop:** `RunFrame()` in `runtime/kernel/src/sys/linux/client.cpp` is one loop iteration. In the
-  browser build, `emscripten_set_main_loop` calls it once per animation frame, and the engine frame
-  limiter is off.
-- **No SDL video:** the engine starts SDL with the timer and events only, and creates no window.
-- **Not built for the web:** WONAPI and ServerDir (a stub factory returns NULL and logs once), and
-  the tests.
+- The persistence scenarios need a persistent browser profile and a fixed origin:
+  `WEB_PROFILE_VOLUME=web-engine-profile BROWSER_PROFILE=/profile/chromium PAGE_PORT=38777`.
+- Without a persistent profile, Chromium gives the context too little quota. The OPFS copy then fails with `QuotaExceededError` and the Worker reads the picked files with `FileReaderSync`, as logged.
+- Page query parameters:
+  - `arg=<engine argument>` (repeat it);
+  - `env=NAME=value` for engine environment variables, for example `env=LT_DEBUG_GL=1`;
+  - `audiotrace` to log each long sound.
 
-## Stubs
+## How it works
 
-Each one logs once:
+**Page and Worker** (`web/run/browser/`):
+- **Start:** `page.mjs` transfers the canvas to `engine-worker.mjs` and starts the Worker. It starts from the folder pick, or from the "Start with the files copied on an earlier visit" button.
+- **Input** (`input.mjs`, `web/engine/web_input.cpp`):
+  - A ring carries keys (SDL scancodes), text, buttons with their position, and "release all". Mouse motion and the wheel are summed in accumulators.
+  - The engine drains it once per frame into SDL's event queue (`SDL_SendKeyboardKey`, `SDL_PushEvent`).
+  - The engine asks for pointer lock when `CursorCenter` is 1 (play) and frees it in menus. A "Click to resume" overlay shows while the lock is wanted and missing.
+  - The page prevents the browser keys while the game has focus. Ctrl+W can only be asked about (`beforeunload`).
+- **Sound** (`audio.mjs`, `web/engine/web_al.cpp`):
+  - The 21 OpenAL functions that the engine uses are implemented in the Worker. Each frame, their commands go to the page in one message.
+  - The page plays them with Web Audio. It reports ended sounds through a SharedArrayBuffer.
+  - Without the page bridge (Node), there is no sound device.
+- **Files** (`files.mjs`):
+  - **Archives:** copied once into OPFS (`tron2/`, with a `manifest.json` written last), then opened with one sync access handle each, behind WORKERFS. A 64 MB block cache sits in front.
+  - **Player data:** `Profiles`, `Save`, `LithTech.reg.json`, `autoexec.cfg` and `display.cfg` live on IDBFS (`/persist`, `autoPersist`). The page also asks for a sync on `visibilitychange` and `pagehide`.
+  - **Registry:** in the browser build it is written after each change, because the static destructors never run.
 
-- `nullrender: <function> does nothing in the null renderer`;
-- `nullrender: IDirect3DDevice9::<method> does nothing`;
-- `web stub: Factory_Create_IServerDirectory_Titan returns NULL`.
+**Engine:**
+- **Render path:** the D3D9 code path (`USE_DXVK`), compiled against the dxvk-native headers. `LIB_D3DRender` runs on the GL ES 3 shim of `runtime/render_a/src/sys/gles` (the macOS renderer). Its platform seam has a WebGL 2 version, `d3d9_gles_platform_web.cpp`.
+  - The Worker maps `#canvas` to the `OffscreenCanvas` with `specialHTMLTargets`.
+  - The browser shows a frame when the Worker returns from `emscripten_set_main_loop`.
+- **Modules:**
+  - CShell, Object and ClientFx are side modules, linked with `-Wl,-Bsymbolic`. Each library appears once on a side module's link line, because Emscripten links them with `--whole-archive`.
+  - The engine is a `MAIN_MODULE=2`. Its export list (`/build/web/main-exports.json`, from `web/scripts/side_imports.py`) holds what the side modules import, plus `__stack_pointer`. Without it, `wasm-metadce` drops that export in a release link.
+- **Module reset** (`web/engine/web_reload.*`, `linux/ltlibraryloader.cpp`): `dlclose` does nothing in Emscripten, so at the last close of a side module the loader does what a native `dlclose`/`dlopen` does:
+  1. it runs the module's static destructors (`__cxa_atexit` entries recorded per `__dso_handle`);
+  2. it restores the module's data segments and zeroes its bss;
+  3. at the next open, it applies the data relocations and runs the constructors again.
 
-Sound uses Emscripten's OpenAL. In Node and in a Worker, it gives no audio context, so
-`Open3DListener` returns NULL and the sound manager stops. The log says
-`sound: the 3D listener did not open, no sound`, then
-`sound: no sound buffer, the sound manager is not initialized`. The music segments are skipped.
+  The Object module goes through this after each game session.
+- **CRes** is compiled into the engine. CShell finds `LoadString` with `dlsym(dlopen(NULL))`.
+- **Main loop:** `RunFrame()` runs once per animation frame with `emscripten_set_main_loop`. The input is drained before the frame and the sound commands are sent after it.
+- **Not built for the web:** WONAPI and ServerDir (a stub factory returns NULL and logs once), and the tests.
 
 ## Known limits
 
-- The `.rez` reads go through `FileReaderSync`. The boot does about 425,000 reads, so
-  `engine-worker.mjs` puts a 64 MB block cache (256 KB blocks) in front of WORKERFS. Without it,
-  Chromium had not reached the menu after 88 s.
-- C++ exceptions are off (Emscripten default). A `throw` aborts. The only `catch` sites are in
-  `libs/RegMgr/linregmgr.cpp` (JSON) and `libs/stdlith/lithexception.h`.
-- `dlclose` does nothing in Emscripten, so the per-session reload of Object does not reset it yet.
-  Phase 1 does not start a game session.
+- **Measured on SwiftShader only:** the frame rate was only measured in headless Chromium with SwiftShader (CPU WebGL): about 30 fps in the menu, 10–20 fps in `intro`, 2–3 fps in `m01-01`.
+- **Not tested:** Firefox and Safari.
+- **Sound:** no Doppler effect. The panner uses `equalpower`. Beyond `AL_MAX_DISTANCE` the gain does not clamp as in OpenAL.
+- **Gamma:** `SetGammaRamp` is not supported (the brightness slider does nothing).
