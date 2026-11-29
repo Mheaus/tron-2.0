@@ -314,7 +314,7 @@ if (ENABLE_OPENAL)
 		${MPG123_INCLUDEDIR})
 	set(libs ${libs}
 		${OPENAL_LIBRARIES}
-		${MPG123_LIBRARIES})
+		${MPG123_LINK_LIBRARIES})
 endif (ENABLE_OPENAL)
 
 if(ENABLE_DIRECTX)	# FIXME: set to find DirectX path
