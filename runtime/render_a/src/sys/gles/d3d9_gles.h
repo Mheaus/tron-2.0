@@ -8,6 +8,7 @@
 #include <GLES3/gl3.h>
 #include <GLES2/gl2ext.h>
 #include <cstdint>
+#include <map>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -275,6 +276,7 @@ struct FFPProgram
     GLint uGlobalAmbient, uMatDiffuse, uMatAmbient, uMatSpecular, uMatEmissive, uMatPower;
     GLint uLightDiffuse[8], uLightSpecular[8], uLightAmbient[8], uLightPos[8], uLightDir[8], uLightAtt[8], uLightSpot[8];
     GLint uBumpEnv[8];
+    GLint uLodBias[8];
     GLint uInvViewport;
 };
 
@@ -403,6 +405,8 @@ public:
     void MakeCurrent();
     GLuint FramebufferFor(Surface *pColor, Surface *pDepth);
     void BindFramebufferFor(Surface *pColor);
+    // Binds the current render target again after a read or a copy.
+    void RestoreRenderTarget() { if (m_pRenderTarget) ApplyRenderTarget(); m_bFixedStateDirty = true; }
     void ForgetSurface(Surface *pSurface);
     void ForgetTexture(GLTextureObject *pTexture);
     void UnbindBuffer(VertexBuffer *pVB, IndexBuffer *pIB);
@@ -413,6 +417,7 @@ private:
     void DestroyBackBuffer();
     void ApplyRenderTarget();
     void ApplyFixedState();
+    void ApplySwapInterval();
     void ApplySamplers(const FFPKey &key);
     bool BuildKey(const VertexLayout &layout, FFPKey &key);
     void SetUniforms(FFPProgram *pProg, const FFPKey &key);
@@ -447,7 +452,7 @@ private:
     Surface *m_pAutoDepth = nullptr;
     Surface *m_pRenderTarget = nullptr;
     Surface *m_pDepthStencil = nullptr;
-    std::unordered_map<uint64_t, GLuint> m_fbos;
+    std::map<std::pair<Surface *, Surface *>, GLuint> m_fbos;
     bool m_bFixedStateDirty = true;
 
     GLuint m_vao = 0;

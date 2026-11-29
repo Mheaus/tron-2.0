@@ -180,6 +180,7 @@ void Surface::ReadBack()
     glPixelStorei(GL_PACK_ALIGNMENT, 1);
     glReadPixels(0, 0, m_nWidth, m_nHeight, GL_RGBA, GL_UNSIGNED_BYTE, rgba.data());
     CheckGL("Surface::ReadBack");
+    m_pDevice->RestoreRenderTarget();
     if (m_data.empty())
         m_data.resize((size_t)m_nPitch * m_nHeight);
     ConvertFromRGBA(m_format, rgba.data(), m_data.data(), m_nPitch, m_nWidth, m_nHeight);

@@ -182,7 +182,7 @@ bool Device::Init()
     }
     MakeCurrent();
     Log("%s | %s", (const char *)glGetString(GL_VERSION), (const char *)glGetString(GL_RENDERER));
-    SDL_GL_SetSwapInterval(m_pp.PresentationInterval == D3DPRESENT_INTERVAL_IMMEDIATE ? 0 : 1);
+    ApplySwapInterval();
 
     glGenVertexArrays(1, &m_vao);
     glBindVertexArray(m_vao);
@@ -201,6 +201,14 @@ bool Device::Init()
     SetDefaultStates();
     CheckGL("Device::Init");
     return true;
+}
+
+// LT_GL_SWAP_INTERVAL=0 turns vsync off, for example to measure the frame rate.
+void Device::ApplySwapInterval()
+{
+    const char *p = getenv("LT_GL_SWAP_INTERVAL");
+    int interval = p ? atoi(p) : (m_pp.PresentationInterval == D3DPRESENT_INTERVAL_IMMEDIATE ? 0 : 1);
+    SDL_GL_SetSwapInterval(interval);
 }
 
 bool Device::CreateBackBuffer()
@@ -330,7 +338,7 @@ void Device::SetDefaultStates()
 
 GLuint Device::FramebufferFor(Surface *pColor, Surface *pDepth)
 {
-    uint64_t key = ((uint64_t)(uintptr_t)pColor << 1) ^ ((uint64_t)(uintptr_t)pDepth * 2654435761u);
+    std::pair<Surface *, Surface *> key(pColor, pDepth);
     auto it = m_fbos.find(key);
     if (it != m_fbos.end())
         return it->second;
@@ -368,19 +376,24 @@ void Device::ApplyRenderTarget()
 
 void Device::ForgetSurface(Surface *pSurface)
 {
-    // The framebuffer key mixes two surface pointers. Delete all framebuffers when a render surface goes away.
-    if (pSurface->IsRenderable() || pSurface->m_kind == Surface::kDepthStencil)
+    bool bFound = false;
+    for (auto it = m_fbos.begin(); it != m_fbos.end();)
     {
-        if (m_glContext)
+        if (it->first.first == pSurface || it->first.second == pSurface)
         {
-            MakeCurrent();
-            for (auto &it : m_fbos)
-                glDeleteFramebuffers(1, &it.second);
+            if (m_glContext)
+            {
+                MakeCurrent();
+                glDeleteFramebuffers(1, &it->second);
+            }
+            it = m_fbos.erase(it);
+            bFound = true;
         }
-        m_fbos.clear();
-        if (m_glContext && m_pRenderTarget && m_pRenderTarget != pSurface)
-            ApplyRenderTarget();
+        else
+            ++it;
     }
+    if (bFound && m_glContext && m_pRenderTarget && m_pRenderTarget != pSurface)
+        ApplyRenderTarget();
 }
 
 void Device::ForgetTexture(GLTextureObject *pTexture)
@@ -436,12 +449,14 @@ HRESULT STDMETHODCALLTYPE Device::Reset(D3DPRESENT_PARAMETERS *pPP)
     DestroyBackBuffer();
     m_pp = *pPP;
     SDL_SetWindowSize(m_pWindow, m_pp.BackBufferWidth, m_pp.BackBufferHeight);
-    SDL_GL_SetSwapInterval(m_pp.PresentationInterval == D3DPRESENT_INTERVAL_IMMEDIATE ? 0 : 1);
+    ApplySwapInterval();
     if (!CreateBackBuffer())
         return D3DERR_INVALIDCALL;
     SetDefaultStates();
     return D3D_OK;
 }
+
+static void CheckTraceTrigger(uint64_t nextFrame);
 
 // With LT_GL_DUMP=<file.ppm>, writes the back buffer to the file every LT_GL_DUMP_EVERY frames (default 60).
 static void DumpBackBuffer(uint64_t frame, GLint w, GLint h)
@@ -478,6 +493,7 @@ HRESULT STDMETHODCALLTYPE Device::Present(const RECT *, const RECT *, HWND, cons
     CheckGL("Present");
     SDL_GL_SwapWindow(m_pWindow);
     ++m_nFrame;
+    CheckTraceTrigger(m_nFrame);
     ApplyRenderTarget();
     m_bFixedStateDirty = true;
     return D3D_OK;
@@ -1077,8 +1093,6 @@ HRESULT STDMETHODCALLTYPE Device::SetSamplerState(DWORD Sampler, D3DSAMPLERSTATE
     if (Sampler >= 16 || (unsigned)Type >= 14)
         return D3DERR_INVALIDCALL;
     m_samp[Sampler][Type] = Value;
-    if (Type == D3DSAMP_MIPMAPLODBIAS && Value)
-        LogOnce("lodbias", "unsupported D3DSAMP_MIPMAPLODBIAS: GL ES has no sampler LOD bias");
     if (Type == D3DSAMP_SRGBTEXTURE && Value)
         LogOnce("srgbtex", "unsupported D3DSAMP_SRGBTEXTURE");
     return D3D_OK;
@@ -1381,6 +1395,8 @@ void Device::ApplySamplers(const FFPKey &k)
         glBindTexture(tex->m_glTarget, tex->m_glTex);
         const DWORD *s = m_samp[i];
         GLuint smp = m_samplers[i];
+        if (s[D3DSAMP_MINFILTER] > D3DTEXF_LINEAR || s[D3DSAMP_MAGFILTER] > D3DTEXF_LINEAR)
+            LogOnce("filter", "unsupported anisotropic or other filter: the shim filters linear");
         bool linMin = s[D3DSAMP_MINFILTER] >= D3DTEXF_LINEAR, linMag = s[D3DSAMP_MAGFILTER] >= D3DTEXF_LINEAR;
         GLenum minf;
         if (tex->m_nLevels <= 1 || s[D3DSAMP_MIPFILTER] == D3DTEXF_NONE)
@@ -1436,6 +1452,8 @@ void Device::SetUniforms(FFPProgram *p, const FFPKey &k)
     {
         if (p->uTexMatrix[i] >= 0)
             glUniformMatrix4fv(p->uTexMatrix[i], 1, GL_FALSE, &m_texMat[i].m[0][0]);
+        if (p->uLodBias[i] >= 0)
+            glUniform1f(p->uLodBias[i], DW2F(m_samp[i][D3DSAMP_MIPMAPLODBIAS]));
         if (p->uTexStageConst[i] >= 0)
         {
             ColorToVec(m_tss[i][D3DTSS_CONSTANT], v);
@@ -1480,10 +1498,24 @@ void Device::SetUniforms(FFPProgram *p, const FFPKey &k)
 }
 
 // With LT_DEBUG_GL_FRAME=<n>, logs each draw of frame n.
+// With LT_DEBUG_GL_TRIGGER=<file>, logs each draw of the frame after the file appears, then deletes the file.
+static long long s_nTraceFrame = -2;
 static bool TraceThisFrame(uint64_t frame)
 {
-    static const long long s_nFrame = getenv("LT_DEBUG_GL_FRAME") ? atoll(getenv("LT_DEBUG_GL_FRAME")) : -1;
-    return (long long)frame == s_nFrame;
+    if (s_nTraceFrame == -2)
+        s_nTraceFrame = getenv("LT_DEBUG_GL_FRAME") ? atoll(getenv("LT_DEBUG_GL_FRAME")) : -1;
+    return (long long)frame == s_nTraceFrame;
+}
+
+static void CheckTraceTrigger(uint64_t nextFrame)
+{
+    static const char *s_pTrigger = getenv("LT_DEBUG_GL_TRIGGER");
+    if (s_pTrigger && remove(s_pTrigger) == 0)
+    {
+        TraceThisFrame(0);
+        s_nTraceFrame = (long long)nextFrame;
+        Log("trace of frame %llu", (unsigned long long)nextFrame);
+    }
 }
 
 bool Device::PrepareDraw(const VertexLayout &l, GLuint vbo, size_t base)

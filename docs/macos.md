@@ -56,9 +56,11 @@ Click in the window before you use the keyboard.
 |---|---|
 | `LT_DEBUG_GL=1` | Logs each GL error with the name of the operation, and each new generated program. |
 | `LT_DEBUG_GL_FRAME=<n>` | Logs each draw of frame `n`: vertex format, states, texture stages. |
+| `LT_DEBUG_GL_TRIGGER=<file>` | Logs each draw of the next frame after you create the file (`touch <file>`). The game deletes the file. |
 | `LT_DEBUG_GL_SOLID=1` | Draws all transformed geometry in magenta, to separate geometry problems from texture problems. |
 | `LT_GL_DUMP=<file.ppm>` | Writes the back buffer to the file every `LT_GL_DUMP_EVERY` frames (default 60). |
 | `LT_DEBUG_FPS=<seconds>` | Logs the frame rate (engine trace, as on Linux). |
+| `LT_GL_SWAP_INTERVAL=<n>` | Overrides the swap interval of the presentation parameters. ANGLE on Metal still syncs to the display with 0. |
 | `ANGLE_DEFAULT_PLATFORM` | The game sets `metal` if the variable is empty. Set `gl` to try the ANGLE OpenGL back end. |
 
 The subset always logs, once each, the Direct3D methods, states and formats that it does not
@@ -80,11 +82,13 @@ support (lines that start with `d3dgl: unsupported`). It does not hide a missing
   4 matrices, lighting (directional, point, spot, material sources), texture coordinate
   generation (camera-space normal, position, reflection vector), texture transforms and projection,
   8 texture stages with all texture ops except the bump-map ops and `PREMODULATE`, `TEMP` result,
-  alpha test, vertex and table fog, specular add.
+  mip LOD bias, alpha test, vertex and table fog, specular add.
+  The shader always normalizes normals, so `D3DRS_NORMALIZENORMALS` has no effect.
 
 Not supported (logged): vertex and pixel shaders, vertex declarations, streams other than 0,
-bump-map texture ops, user clip planes, point sprites, indexed vertex blending, wireframe,
-`D3DSAMP_MIPMAPLODBIAS`, gamma ramps, sRGB, multisampling, queries other than events.
+bump-map texture ops, sphere-map texture coordinates, user clip planes, point sprites, indexed vertex
+blending, wireframe, anisotropic filtering, two-sided stencil, border and mirror-once addressing,
+automatic mipmaps, gamma ramps, sRGB, multisampling, queries other than events.
 The device caps report these features as missing, so the engine takes its own fallbacks.
 For example, the screen glow uses its fixed-function blur. The retail profile turns the glow off:
 set `ScreenGlowEnable = 1` in `Profiles/Player.txt` of the run dir, or use the performance menu.

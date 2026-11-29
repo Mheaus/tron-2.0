@@ -189,7 +189,8 @@ std::string GenVertexShader(const FFPKey &k)
             tc = "vec4(reflect(normalize(P), N), 1.0)";
             break;
         default:
-            tc = "vec4(N.xy * 0.5 + 0.5, 1.0, 0.0)";
+            LogOnce("texgen" + S(k.texGen[i]), "unsupported texture coordinate generation %d: the stage uses the camera-space normal", k.texGen[i]);
+            tc = "vec4(N, 1.0)";
             break;
         }
         s += "  vTex" + S(i) + " = " + tc + ";\n";
@@ -292,6 +293,7 @@ std::string GenFragmentShader(const FFPKey &k)
         {
             s += "in vec4 vTex" + S(i) + ";\n";
             s += std::string("uniform ") + (k.texType[i] == 2 ? "samplerCube" : "sampler2D") + " uSampler" + S(i) + ";\n";
+            s += "uniform float uLodBias" + S(i) + ";\n";
         }
     }
     s += "out vec4 fragColor;\n";
@@ -303,14 +305,14 @@ std::string GenFragmentShader(const FFPKey &k)
         if (StageUsesTexture(k, i))
         {
             if (k.texType[i] == 2)
-                s += "  vec4 tex" + n + " = texture(uSampler" + n + ", vTex" + n + ".xyz);\n";
+                s += "  vec4 tex" + n + " = texture(uSampler" + n + ", vTex" + n + ".xyz, uLodBias" + n + ");\n";
             else if (k.texType[i] == 1)
             {
                 int count = k.texTransform[i] & 0xFF;
                 if ((k.texTransform[i] & D3DTTFF_PROJECTED) && count >= 2)
-                    s += "  vec4 tex" + n + " = texture(uSampler" + n + ", vTex" + n + ".xy / vTex" + n + "[" + S(count - 1) + "]);\n";
+                    s += "  vec4 tex" + n + " = texture(uSampler" + n + ", vTex" + n + ".xy / vTex" + n + "[" + S(count - 1) + "], uLodBias" + n + ");\n";
                 else
-                    s += "  vec4 tex" + n + " = texture(uSampler" + n + ", vTex" + n + ".xy);\n";
+                    s += "  vec4 tex" + n + " = texture(uSampler" + n + ", vTex" + n + ".xy, uLodBias" + n + ");\n";
             }
             else
                 // Direct3D reads (0, 0, 0, 1) from a stage without a texture.
@@ -449,6 +451,7 @@ FFPProgram *FFPCache::Get(const FFPKey &key)
         p->uTexMatrix[i] = loc("uTexMatrix" + n);
         p->uSampler[i] = loc("uSampler" + n);
         p->uTexStageConst[i] = loc("uConst" + n);
+        p->uLodBias[i] = loc("uLodBias" + n);
         p->uLightDiffuse[i] = loc("uLightDiffuse" + n);
         p->uLightSpecular[i] = loc("uLightSpecular" + n);
         p->uLightAmbient[i] = loc("uLightAmbient" + n);
