@@ -7,7 +7,7 @@
 
 namespace
 {
-	// An email string starts with its subject, then '@', then the body. The subject ends with an icon number.
+	// An email string starts with its subject, then '@', then the body.
 	std::string EmailSubject(int nStringId)
 	{
 		char szText[2048] = "";
@@ -25,8 +25,9 @@ namespace
 				sSubject += *p;
 		}
 
-		size_t nEnd = sSubject.find_last_not_of(" 0123456789");
-		sSubject = (nEnd == std::string::npos) ? std::string() : sSubject.substr(0, nEnd + 1);
+		size_t nStart = sSubject.find_first_not_of(' ');
+		size_t nEnd = sSubject.find_last_not_of(' ');
+		sSubject = (nStart == std::string::npos) ? std::string() : sSubject.substr(nStart, nEnd - nStart + 1);
 		return sSubject;
 	}
 }
