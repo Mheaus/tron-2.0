@@ -1055,6 +1055,12 @@ uint32 CAI::EngineMessageFn(uint32 messageID, void *pData, LTFLOAT fData)
             uint32 dwRet = CCharacter::EngineMessageFn(messageID, pData, fData);
 			m_pAnimationMgr = g_pAnimationMgrList->GetAnimationMgr( g_pModelButeMgr->GetModelAnimationMgr(m_eModelId) );
 
+			// The template is read with the world properties only, and the save does not hold it.
+			if( !m_pAITemplate )
+			{
+				SetAITemplate( g_pModelButeMgr->GetModelAIName(m_eModelId) );
+			}
+
             Load((ILTMessage_Read*)pData, (uint32)fData);
 			return dwRet;
 		}

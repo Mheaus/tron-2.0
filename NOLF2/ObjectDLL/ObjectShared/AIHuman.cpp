@@ -1755,6 +1755,13 @@ void CAIHuman::Load(ILTMessage_Read *pMsg, uint32 dwLoadFlags)
 
 	CAI::Load(pMsg, dwLoadFlags);
 
+	// The human type and its movement modifier come from the template, and the save does not hold them.
+	// Without them, a hovering AI (Byte) walks on the floor after a load and leaves its key-framer route.
+	if( m_eHumanType == eHT_Invalid && GetAITemplate() )
+	{
+		SetAIType( GetAITemplate()->szHumanType );
+	}
+
 	// Load state...
 
 	uint32 dwState;
