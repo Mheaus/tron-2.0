@@ -346,6 +346,7 @@ add_library(${PROJECT_NAME} SHARED
     LightCycleMgr.cpp
     PatchRoutine.cpp
     ProjectileBall.cpp
+    SecRezzer.cpp
     ProjectileClusterAutoBurstDisc.cpp
     ProjectileClusterDisc.cpp
     ProjectileDisc.cpp
