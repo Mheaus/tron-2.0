@@ -27,11 +27,20 @@ case "${1:-}" in
     # listener per run, so the loop restarts it when the browser tab reconnects.
     run 'pulseaudio --start --exit-idle-time=-1 --disallow-exit >/tmp/pulse.log 2>&1;
          pactl load-module module-null-sink sink_name=game >/dev/null; pactl set-default-sink game'
-    run 'nohup bash -c "while true; do ffmpeg -hide_banner -loglevel error -f pulse -i game.monitor -ac 2 -c:a libmp3lame -b:a 160k -f mp3 -listen 1 http://0.0.0.0:6081/sound.mp3; sleep 1; done" >/tmp/ffmpeg.log 2>&1 &'
+    run 'nohup bash -c "while true; do ffmpeg -hide_banner -loglevel error -f pulse -i game.monitor -ac 2 -c:a libmp3lame -b:a 160k -f mp3 -content_type audio/mpeg -listen 1 http://0.0.0.0:6081/sound.mp3; sleep 1; done" >/tmp/ffmpeg.log 2>&1 &'
+    # A small player page, served by websockify next to noVNC. It reconnects when the stream restarts.
+    run 'cat > /usr/share/novnc/sound.html <<EOF
+<!doctype html><meta charset="utf-8"><title>Tron 2.0 sound</title>
+<body style="background:#111;color:#ddd;font:16px sans-serif;padding:24px">
+<p>Sound of the game (1-2 s behind the picture). Press play if it does not start.</p>
+<audio id="a" controls autoplay preload="none"></audio>
+<script>const a=document.getElementById("a");a.src="http://"+location.hostname+":'"$audio_port"'/sound.mp3";a.onerror=()=>setTimeout(()=>{a.src=a.src.split("?")[0]+"?"+Date.now();a.play()},1500);</script>
+</body>
+EOF'
     run 'export VK_ICD_FILENAMES=$(ls /usr/share/vulkan/icd.d/lvp_icd*.json | head -1) SDL_AUDIODRIVER=pulseaudio ALSOFT_DRIVERS=pulse;
          nohup ./Lithtech -rez GameDLL.rez -rez Gamep3.rez -rez Gamep4.rez -rez gamep5.rez -rez gamep6.rez > lithtech.log 2>&1 &'
     url="http://localhost:$port/vnc.html?autoconnect=1&resize=scale"
-    sound="http://localhost:$audio_port/sound.mp3"
+    sound="http://localhost:$port/sound.html"
     echo "Game starting. Picture: $url"
     echo "Sound (open in a second tab, about 1-2 s behind the picture): $sound"
     if [ "${TRON_PLAY_OPEN:-1}" = 1 ] && command -v open >/dev/null; then open "$url"; open "$sound"; fi
