@@ -2,6 +2,7 @@
 import createLithtech from '/build/OUT/Lithtech.mjs';
 import { makeRunDir, REZ_ARGS } from '/run/rundir.mjs';
 import { makeInputReader } from './input.mjs';
+import { makeAudioBridge } from './audio.mjs';
 
 const MODULES = {
   cshell: '/build/NOLF2/ClientShellDLL/TRON/libCShell.so',
@@ -61,7 +62,7 @@ function cachedRead(stream, buffer, offset, length, position) {
 // Only the top folder and Profiles are needed to boot.
 const wanted = (p) => !p.includes('/') || p.startsWith('Profiles/');
 
-self.onmessage = async ({ data: { files, paths, inputBuffer } }) => {
+self.onmessage = async ({ data: { files, paths, inputBuffer, audioState } }) => {
   const post = (s) => self.postMessage(s);
   const modules = {};
   for (const [key, url] of Object.entries(MODULES)) {
@@ -75,6 +76,7 @@ self.onmessage = async ({ data: { files, paths, inputBuffer } }) => {
         take: makeInputReader(inputBuffer),
         wantPointerLock: (want) => self.postMessage({ type: 'pointerLock', want }),
       },
+      webAudio: makeAudioBridge(audioState, (msg, transfer) => self.postMessage(msg, transfer)),
       arguments: REZ_ARGS,
       print: post,
       printErr: post,

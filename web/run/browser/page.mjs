@@ -1,5 +1,6 @@
 // Starts the engine Worker with the folder that the user picked, and shows its log.
 import { createInputBuffer, InputWriter, attachInput } from './input.mjs';
+import { createAudioStateBuffer, AudioPlayer } from './audio.mjs';
 
 const input = document.getElementById('dir');
 const canvas = document.getElementById('screen');
@@ -26,12 +27,18 @@ input.addEventListener('change', () => {
   const files = [...input.files];
   const paths = files.map((f) => f.webkitRelativePath.split('/').slice(1).join('/'));
   log(`picked ${files.length} files`);
+  // The folder pick is a user gesture, so the AudioContext can start here.
+  const audioState = createAudioStateBuffer();
+  const audio = new AudioPlayer(audioState, log);
+  audio.resume();
+  canvas.addEventListener('mousedown', () => audio.resume());
   const worker = new Worker(new URL('engine-worker.mjs', import.meta.url), { type: 'module' });
   worker.onmessage = ({ data }) => {
     if (typeof data === 'string') log(data);
+    else if (data.type === 'audio') audio.handle(data);
     else if (data.type === 'pointerLock') inputControl.wantPointerLock(data.want);
   };
   worker.onerror = (e) => log(`worker error: ${e.message}`);
-  worker.postMessage({ files, paths, inputBuffer });
+  worker.postMessage({ files, paths, inputBuffer, audioState });
   inputControl.start();
 });

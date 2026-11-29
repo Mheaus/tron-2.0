@@ -15,6 +15,7 @@
 #include <dlfcn.h>
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
+#include "web_al.h"
 #include "web_input.h"
 #endif
 #ifndef __EMSCRIPTEN__
@@ -199,7 +200,9 @@ static void WebFrame()
     static uint32 s_ReportMS = timeGetTime();
 
     web_input_pump(g_Render.m_Width, g_Render.m_Height, g_CV_CursorCenter && !g_ClientGlob.m_bLostFocus);
-    if (RunFrame(&g_ClientGlob, s_bPrevHighPriority))
+    const bool bRunning = RunFrame(&g_ClientGlob, s_bPrevHighPriority);
+    web_al_flush();
+    if (bRunning)
     {
         ++s_nFrames;
         uint32 nowMS = timeGetTime();

@@ -16,6 +16,21 @@ export const SCENARIOS = {
     checks: bootChecks,
   },
 
+  // Sound in the main menu: music and the menu sounds must reach the output.
+  'menu-sound': {
+    query: '?audiotrace',
+    runFull: true,
+    steps: [
+      { waitFor: /screen: ScreenMain/ },
+      { waitFor: /audio: .*output rms max 0\.0*[1-9]/, timeout: 30000 },
+      { mark: true, press: ['ArrowDown', 'ArrowDown', 'ArrowUp'] },
+      { waitFor: /audio: /, since: 'mark', timeout: 15000 },
+    ],
+    checks: (text) => ({
+      noSoundStop: !/sound: the 3D listener did not open|no sound buffer, the sound manager is not initialized/.test(text),
+    }),
+  },
+
   // Keyboard only: open a screen from the main menu and come back with Escape.
   'menu-keys': {
     steps: [

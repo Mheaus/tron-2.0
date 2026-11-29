@@ -46,7 +46,7 @@ function waitFor(re, timeoutMs, from = 0) {
 }
 
 record(`chromium ${context.browser()?.version() ?? 'persistent'}, ${origin}, scenario ${scenarioName}`);
-await page.goto(`${origin}/index.html`);
+await page.goto(`${origin}/index.html${scenario.query ?? ''}`);
 if (!scenario.noPick) await page.setInputFiles('#dir', gameDir);
 
 const results = [];

@@ -31,7 +31,7 @@ add_compile_options(-fPIC -sUSE_SDL=2 -fwasm-exceptions)
 set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY BOTH)
 cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL include "${LITHTECH_WEB_DIR}/main-module.cmake")
 
-# pkg-config files for OpenAL (Emscripten's -lopenal) and the wasm build of mpg123.
+# pkg-config files for the OpenAL headers (web/engine/web_al.cpp implements the functions) and the wasm build of mpg123.
 if(NOT MPG123_PREFIX)
   message(FATAL_ERROR "Set MPG123_PREFIX to a wasm build of mpg123 (see web/spikes/mp3-decode).")
 endif()
