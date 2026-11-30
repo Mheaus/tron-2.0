@@ -271,6 +271,47 @@ export const SCENARIOS = {
     }),
   },
 
+  // Three new games, each left with the mouse, to tell a reload problem from a quick-load problem.
+  'reload-mouse': {
+    steps: [1, 2].flatMap((n) => [
+      { waitFor: /screen: ScreenMain/, timeout: 60000, since: 'mark' },
+      { wait: 3000, mark: true, click: [0.40, 0.337], hold: 400 },
+      { waitFor: /screen: ScreenSingle/, since: 'mark', timeout: 10000 },
+      { mark: true, press: ['ArrowDown', 'ArrowUp', 'Enter'] },
+      { waitFor: /input: the engine wants the pointer/, since: 'mark', timeout: 90000 },
+      { wait: 20000, clickOverlay: true, optional: true },
+      { wait: 2000, mark: true, press: 'Escape' },
+      { wait: 4000, move: [0.5875, 0.34] },
+      { wait: 1000, click: [0.5875, 0.34], hold: 400 },
+      { wait: 3000, move: [0.459, 0.538] },
+      { wait: 1000, click: [0.459, 0.538], hold: 400 },
+      { wait: 3000, shot: `rm-${n}-after-yes` },
+    ]).concat([
+      { waitFor: /screen: ScreenMain/, since: 'mark', timeout: 30000 },
+      { wait: 3000, mark: true, click: [0.40, 0.337], hold: 400 },
+      { waitFor: /screen: ScreenSingle/, since: 'mark', timeout: 10000 },
+      { mark: true, press: ['ArrowDown', 'ArrowUp', 'Enter'] },
+      { waitFor: /input: the engine wants the pointer/, since: 'mark', timeout: 90000 },
+    ]),
+    checks: (text) => ({ resets: (text.match(/static destructors run/g) ?? []).length >= 2 }),
+  },
+
+  // Host only, needs the screen for about 25 s: a real Escape in windowed play, under pointer lock.
+  // The browser takes that Escape to leave pointer lock; the engine must still open its system menu.
+  'escape-windowed': {
+    query: '?arg=%2Brunworld&arg=worlds/retailsingleplayer/m01-01&mouse=adjusted',
+    steps: [
+      { waitFor: /input: the engine wants the pointer/, timeout: 120000 },
+      { wait: 6000, front: true },
+      { wait: 1000, mark: true, clickOverlay: true },
+      { waitFor: /input: pointer locked/, since: 'mark', timeout: 5000 },
+      { wait: 2000, mark: true, exec: ['osascript', '-e', 'tell application "System Events" to key code 53'] },
+      { wait: 3000, shot: 'esc-1-after-escape', eval: () => ({ locked: !!document.pointerLockElement, overlay: !document.getElementById('overlay').hidden }) },
+      { waitFor: /input: the engine frees the pointer/, since: 'mark', timeout: 3000 },
+      { exec: ['osascript', '-e', 'tell application "iTerm2" to activate'] },
+    ],
+  },
+
   // Keyboard only: open a screen from the main menu and come back with Escape.
   'menu-keys': {
     steps: [
