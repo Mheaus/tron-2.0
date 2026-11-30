@@ -33,6 +33,7 @@
 #include "HUDProgress.h"
 #include "HUDChooser.h"
 #include "HUDWeapon.h"
+#include "HUDLightCycle.h"
 
 //******************************************************************************************
 //** Tron HUD Manager
@@ -62,6 +63,7 @@ protected:
 	CHUDProgress		m_Progress;
 	CHUDWpnChooser		m_WpnChooser;
 	CHUDAmmoChooser		m_AmmoChooser;
+	CHUDLightCycle		m_LightCycle;
 	CHUDWeapon			m_Weapon;
 };
 extern CHUDCrosshair*		g_pCrosshair;
