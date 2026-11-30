@@ -872,8 +872,13 @@ bool CTronPlayerObj::OnTrigger(HOBJECT hSender, const CParsedMsg &cMsg)
 	static CParsedMsg::CToken s_cTok_Acquire_Note(TRIGGER_ACQUIRE_NOTE);
 	static const char* const s_aszMissingCommands[] =
 	{
-		"IOCAM", "SETSUBHELP",
+		"SETSUBHELP",
 	};
+	if (stricmp(cMsg.GetArg(0), "IOCAM") == 0)
+	{
+		IONode::SendIOCamera(GetClient(), cMsg);
+		return true;
+	}
 	static CParsedMsg::CToken s_cTok_Add_Ping("ADDPING");
 	static CParsedMsg::CToken s_cTok_Remove_Ping("REMOVEPING");
 	if (cMsg.GetArg(0) == s_cTok_Add_Ping || cMsg.GetArg(0) == s_cTok_Remove_Ping)

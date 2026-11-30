@@ -17,6 +17,10 @@ class IONode : public PropType
 		// Returns the number of nodes that have the ping name.
 		static int SetPing(const char* pszPingName, bool bOn);
 
+		// The player command "IOCAM <on/off> [Location] [Target]".
+		// With a location, the client shows the view from that object in the I/O node HUD.
+		static void SendIOCamera(HCLIENT hClient, const CParsedMsg &cMsg);
+
 	protected :
 
 		uint32	EngineMessageFn(uint32 messageID, void *pData, LTFLOAT fData);

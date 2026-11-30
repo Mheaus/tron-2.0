@@ -16,6 +16,7 @@
 #include "GameBaseLite.h"
 #include "PlayerObj.h"
 #include "MsgIDs.h"
+#include "GameServerShell.h"
 #include <math.h>
 #include <stdlib.h>
 #include <stdio.h>
@@ -663,7 +664,7 @@ CCommandMgr::~CCommandMgr()
 //
 // ----------------------------------------------------------------------- //
 
-// Prints the class, name, position and flags of each object near a point.
+// Prints the class, name, position, half dims and flags of each object near a point.
 static void DumpObjectsNear(const char* szArgs)
 {
 	LTVector vPos;
@@ -694,8 +695,10 @@ static void DumpObjectsNear(const char* szArgs)
 			uint32 dwFlags = 0, dwType = 0;
 			g_pCommonLT->GetObjectFlags(hObj, OFT_Flags, dwFlags);
 			g_pCommonLT->GetObjectType(hObj, &dwType);
-			g_pLTServer->CPrint("LTDUMP %s %s %s pos=(%.0f %.0f %.0f) flags=0x%08x type=%d", nList == 0 ? "active" : "inactive",
-				szClass, szName, VEC_EXPAND(vObj), dwFlags, (int)dwType);
+			LTVector vDims(0.0f, 0.0f, 0.0f);
+			g_pPhysicsLT->GetObjectDims(hObj, &vDims);
+			g_pLTServer->CPrint("LTDUMP %s %s %s pos=(%.0f %.0f %.0f) dims=(%.0f %.0f %.0f) flags=0x%08x type=%d", nList == 0 ? "active" : "inactive",
+				szClass, szName, VEC_EXPAND(vObj), VEC_EXPAND(vDims), dwFlags, (int)dwType);
 		}
 	}
 }
@@ -727,6 +730,7 @@ static void FacePoint(CPlayerObj* pPlayer, const char* pszArgs)
 // Test hook: LT_DEBUG_CMDFILE names a file. Each line of it runs as a level command, then the file is deleted.
 // The line "dumpobjects <x> <y> <z> <radius>" prints the objects near a point.
 // The line "face <x> <y> <z>" turns the player camera to a point, "faceobj <name>" to an object.
+// The line "playerstate" prints the permission sets of the player and the objective ids.
 // The line "asplayer <command>" runs a command with the player as sender, for example "asplayer msg Bit ACTIVATE".
 static void ProcessDebugCommandFile(CCommandMgr* pCmdMgr)
 {
@@ -791,6 +795,23 @@ static void ProcessDebugCommandFile(CCommandMgr* pCmdMgr)
 			{
 				g_pLTServer->CPrint("LTCMDFILE faceobj: no object '%s'", sCmd.c_str() + 8);
 			}
+			continue;
+		}
+		if (sCmd == "playerstate")
+		{
+			std::string sOut;
+			char szId[16];
+			IDList* aLists[3] = { g_pGameServerShell->GetObjectives(), g_pGameServerShell->GetOptionalObjectives(), g_pGameServerShell->GetCompletedObjectives() };
+			for (int i = 0; i < 3; ++i)
+			{
+				sOut += i == 0 ? " obj=" : (i == 1 ? " opt=" : " done=");
+				for (size_t n = 0; n < aLists[i]->m_IDArray.size(); ++n)
+				{
+					LTSNPrintF(szId, sizeof(szId), "%u,", (unsigned)aLists[i]->m_IDArray[n]);
+					sOut += szId;
+				}
+			}
+			g_pLTServer->CPrint("LTSTATE psets=0x%02x%s", pPlayer ? (unsigned)pPlayer->GetPermissionSet() : 0u, sOut.c_str());
 			continue;
 		}
 		if (sCmd.compare(0, 9, "asplayer ") == 0)

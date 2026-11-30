@@ -59,12 +59,14 @@ LTBOOL CTronInterfaceMgr::Init()
 {
 	m_SubroutineMgr.Init("attributes\\subroutines.txt");
 	m_bDisplayProgress = false;
+	m_IOCamera.Init();
 
 	return CInterfaceMgr::Init();
 }
 
 void CTronInterfaceMgr::Term()
 {
+	m_IOCamera.Term();
 	CInterfaceMgr::Term();
 }
 // ----------------------------------------------------------------------- //
@@ -79,6 +81,7 @@ void CTronInterfaceMgr::OnExitWorld()
 {
 	m_hOptimizer = LTNULL;
 	m_bOptimizerUsed = false;
+	m_IOCamera.OnExitWorld();
 	g_pMissionText->Clear();
 	g_pChatInput->OnExitWorld();
 	g_pSubtitles->Clear();
@@ -274,6 +277,12 @@ LTBOOL CTronInterfaceMgr::OnMessage(uint8 messageID, ILTMessage_Read *pMsg)
 		case MID_OPTIMIZER:
 		{
 			OpenOptimizer(pMsg->ReadObject());
+			return LTTRUE;
+		}
+
+		case MID_IOCAM:
+		{
+			m_IOCamera.HandleMessage(pMsg);
 			return LTTRUE;
 		}
 
