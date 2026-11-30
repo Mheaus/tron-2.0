@@ -2047,12 +2047,9 @@ void CScreenSubroutines::BuildHotSubInfo()
 	{
 		char szProcName[128];
 		LoadSubroutineString(pProc->nNameId, szProcName, sizeof(szProcName));
-		LoadSubroutineString(IDS_SUB_WORKED_ON_BY, szText, sizeof(szText));
-		std::string sLine = szText;
-		std::string::size_type nInsert = sLine.find("%1!s!");
-		if (nInsert != std::string::npos)
-			sLine.replace(nInsert, 5, szProcName);
-		sTip += sLine;
+		if (!FormatRetailText(IDS_SUB_WORKED_ON_BY, szText, sizeof(szText), szProcName))
+			g_pLTClient->CPrint("ScreenSubroutines: retail string %d is missing.", IDS_SUB_WORKED_ON_BY);
+		sTip += szText;
 		// Retail adds the string 3431 with the progress here. CRES has no string 3431.
 		sTip += "\n";
 	}
