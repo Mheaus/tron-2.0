@@ -929,6 +929,76 @@ void client_input(SDL_Event e)
 	}
 }
 
+// Test hook: LT_DEBUG_INPUTFILE names a file. Each line of it becomes an input event, then the file
+// is deleted. Lines: "keydown <SDL key name>", "keyup <name>", "mousedown 1|3", "mouseup 1|3",
+// "motion <dx> <dy>", "moveto <x> <y>" (window position, also used by the next button events).
+// Tests use it to play a window that does not have the focus.
+static void PushDebugInputFile()
+{
+	static const char* s_pszFile = getenv("LT_DEBUG_INPUTFILE");
+	if (!s_pszFile)
+		return;
+	// Rename the file before the read: a test that writes during the read makes a new file.
+	std::string sReading = std::string(s_pszFile) + ".reading";
+	if (rename(s_pszFile, sReading.c_str()) != 0)
+		return;
+	FILE* pFile = fopen(sReading.c_str(), "r");
+	if (!pFile)
+		return;
+	static int s_nCursorX = 0;
+	static int s_nCursorY = 0;
+	char szLine[128];
+	while (fgets(szLine, sizeof(szLine), pFile))
+	{
+		char szVerb[32] = {0};
+		char szArg[64] = {0};
+		int nDy = 0;
+		if (sscanf(szLine, "%31s %63s %d", szVerb, szArg, &nDy) < 2)
+			continue;
+		SDL_Event e;
+		memset(&e, 0, sizeof(e));
+		if (!strcmp(szVerb, "keydown") || !strcmp(szVerb, "keyup"))
+		{
+			e.type = strcmp(szVerb, "keydown") ? SDL_KEYUP : SDL_KEYDOWN;
+			e.key.keysym.sym = SDL_GetKeyFromName(szArg);
+			e.key.keysym.scancode = SDL_GetScancodeFromKey(e.key.keysym.sym);
+		}
+		else if (!strcmp(szVerb, "mousedown") || !strcmp(szVerb, "mouseup"))
+		{
+			e.type = strcmp(szVerb, "mousedown") ? SDL_MOUSEBUTTONUP : SDL_MOUSEBUTTONDOWN;
+			e.button.button = (uint8)atoi(szArg);
+			e.button.x = s_nCursorX;
+			e.button.y = s_nCursorY;
+		}
+		else if (!strcmp(szVerb, "motion"))
+		{
+			e.type = SDL_MOUSEMOTION;
+			e.motion.xrel = atoi(szArg);
+			e.motion.yrel = nDy;
+			e.motion.x = s_nCursorX;
+			e.motion.y = s_nCursorY;
+		}
+		else if (!strcmp(szVerb, "moveto"))
+		{
+			e.type = SDL_MOUSEMOTION;
+			e.motion.xrel = atoi(szArg) - s_nCursorX;
+			e.motion.yrel = nDy - s_nCursorY;
+			s_nCursorX = atoi(szArg);
+			s_nCursorY = nDy;
+			e.motion.x = s_nCursorX;
+			e.motion.y = s_nCursorY;
+		}
+		else
+		{
+			fprintf(stderr, "LT_DEBUG_INPUTFILE: unknown line %s", szLine);
+			continue;
+		}
+		SDL_PushEvent(&e);
+	}
+	fclose(pFile);
+	remove(sReading.c_str());
+}
+
 LTRESULT CClientMgr::Update()
 {
 	uint16 i;
@@ -941,6 +1011,7 @@ LTRESULT CClientMgr::Update()
 	g_ClientGlob.m_mouserel[1] = 0;
 	g_ClientGlob.m_mousewheel = 0;
 	ApplyReleasesAfterRead();
+	PushDebugInputFile();
 	while( SDL_PollEvent( &e ) != 0 )
 	{
 		if( e.type == SDL_QUIT )

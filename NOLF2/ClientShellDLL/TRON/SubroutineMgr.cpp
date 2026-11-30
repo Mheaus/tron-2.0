@@ -91,8 +91,8 @@ TronSubroutine::TronSubroutine()
 	eFunction		= FUNCTION_COMBAT;
 
 	// Defensive-only fields
-	nDeflection		= 0;
-	nAntivirus		= 0;
+	memset(nDeflection, 0, sizeof(nDeflection));
+	memset(nAntivirus, 0, sizeof(nAntivirus));
 	nArmorPiece		= -1;
 
 	// Utility-only fields
@@ -177,6 +177,24 @@ CSubroutineMgr::~CSubroutineMgr()
 //
 // ----------------------------------------------------------------------- //
 
+// The retail data gives a percent for each version: <alpha, beta, gold>.
+static void ReadVersionPercents(CButeMgr& bute, const char* szTag, const char* szAtt, uint8 aPercents[3])
+{
+	CAVector vDefault(0.0f, 0.0f, 0.0f);
+	CAVector vValues = bute.GetVector(szTag, szAtt, vDefault);
+	const float afValues[3] = { (float)vValues.Geti(), (float)vValues.Getj(), (float)vValues.Getk() };
+	for (int i = 0; i < 3; i++)
+	{
+		if (afValues[i] < 0.0f || afValues[i] > 100.0f)
+		{
+			g_pLTClient->CPrint("SubroutineMgr: %s %s value %.1f is out of 0..100, 0 is used.", szTag, szAtt, afValues[i]);
+			aPercents[i] = 0;
+			continue;
+		}
+		aPercents[i] = (uint8)(afValues[i] + 0.5f);
+	}
+}
+
 LTBOOL CSubroutineMgr::Init(const char* szAttributeFile)
 {
 	int iTemp;
@@ -228,13 +246,8 @@ LTBOOL CSubroutineMgr::Init(const char* szAttributeFile)
 			// Defense-specific fields
 			if (pNew->eFunction == FUNCTION_DEFENSE)
 			{
-				iTemp = m_buteMgr.GetInt(s_aTagName, SUBROUTINE_DEFLECTION, 0);
-				if (iTemp >= 0 && iTemp <= 100)
-					pNew->nDeflection = (uint8)iTemp;
-
-				iTemp = m_buteMgr.GetInt(s_aTagName, SUBROUTINE_ANTIVIRUS, 0);
-				if (iTemp >= 0 && iTemp <= 100)
-					pNew->nAntivirus = (uint8)iTemp;
+				ReadVersionPercents(m_buteMgr, s_aTagName, SUBROUTINE_DEFLECTION, pNew->nDeflection);
+				ReadVersionPercents(m_buteMgr, s_aTagName, SUBROUTINE_ANTIVIRUS, pNew->nAntivirus);
 
 				iTemp = m_buteMgr.GetInt(s_aTagName, SUBROUTINE_ARMORPIECE, 0);
 				if (iTemp >= 0 && iTemp <= 100)
@@ -827,7 +840,8 @@ void CSubroutineMgr::ComputeArmorCoverage()
 			{
 //---------------------------------
 				float fWeight = 0.0f;
-				float fDeflect = (float)pTronSub->nDeflection / 100.0f;
+				int nVersion = LTCLAMP((int)(*iter)->eVersion, (int)VERSION_ALPHA, (int)VERSION_GOLD);
+				float fDeflect = (float)pTronSub->nDeflection[nVersion] / 100.0f;
 
 				// Percentage of damage converted to energy drain
 				fArmorCoverage += fDeflect;
@@ -843,7 +857,7 @@ void CSubroutineMgr::ComputeArmorCoverage()
 				fArmorScalar += fDeflect * fWeight;
 
 				// Virus coverage
-				fVirusCoverage += (float)pTronSub->nAntivirus / 100.0f;
+				fVirusCoverage += (float)pTronSub->nAntivirus[nVersion] / 100.0f;
 //---------------------------------
 			}
 		}

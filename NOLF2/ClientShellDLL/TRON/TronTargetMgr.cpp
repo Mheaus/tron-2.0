@@ -20,6 +20,7 @@
 #include "PlayerMgr.h"
 #include "VarTrack.h"
 #include "ActivateObjectFX.h"
+#include "ModelButeMgr.h"
 
 extern VarTrack g_vtActivationDistance;
 
@@ -86,7 +87,7 @@ void CTronTargetMgr::Update()
 			LTVector vCharPos;
 			g_pLTClient->GetObjectPos(pChar->GetServerObj(), &vCharPos);
 			if ((vCharPos - vCamPos).Mag() < 1500.0f)
-				g_pLTClient->CPrint("LTCHAR pos=(%.0f %.0f %.0f) dead=%d", VEC_EXPAND(vCharPos), (int)pChar->IsPlayerDead());
+				g_pLTClient->CPrint("LTCHAR pos=(%.0f %.0f %.0f) dead=%d model=%s", VEC_EXPAND(vCharPos), (int)pChar->IsPlayerDead(), g_pModelButeMgr->GetModelName(pChar->GetModelId()));
 		}
 	}
 

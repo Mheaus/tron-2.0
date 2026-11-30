@@ -1756,6 +1756,12 @@ void Body::Save(ILTMessage_Write *pMsg, uint32 dwSaveFlags)
 
 #ifdef _TRONBUILD
 	SaveTronItems(pMsg, m_aTronItems);
+	SAVE_DWORD((uint32)m_lstInventory.size());
+	for( GEN_INVENTORY_LIST::const_iterator iter = m_lstInventory.begin(); iter != m_lstInventory.end(); ++iter )
+	{
+		SAVE_BYTE(iter->nItemID);
+		SAVE_BYTE(iter->nCount);
+	}
 #endif
 }
 
@@ -1864,6 +1870,19 @@ void Body::Load(ILTMessage_Read *pMsg, uint32 dwLoadFlags)
 #ifdef _TRONBUILD
 	if( g_pVersionMgr->GetCurrentSaveVersion( ) >= CVersionMgr::kSaveVersion__TronCharacterItems )
 		LoadTronItems(pMsg, m_aTronItems);
+	m_lstInventory.clear();
+	if( g_pVersionMgr->GetCurrentSaveVersion( ) >= CVersionMgr::kSaveVersion__TronBodyInventory )
+	{
+		uint32 nItems;
+		LOAD_DWORD(nItems);
+		for( uint32 i = 0; i < nItems; ++i )
+		{
+			GEN_INVENTORY_ITEM item;
+			LOAD_BYTE(item.nItemID);
+			LOAD_BYTE(item.nCount);
+			m_lstInventory.push_back(item);
+		}
+	}
 #endif
 
 	g_pCharacterMgr->AddDeathScene(&m_DeathScene);
