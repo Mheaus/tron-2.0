@@ -291,7 +291,8 @@ add_library(${PROJECT_NAME} SHARED
     TronTargetMgr.cpp
     ../../Shared/TRON/LightCycleButeMgr.cpp
     ../../Shared/TRON/LightCycleTrail.cpp
-    LightCycleClientMgr.cpp)
+    LightCycleClientMgr.cpp
+    ../../Shared/TRON/LightCycleSpeed.cpp)
 
 set_target_properties(${PROJECT_NAME}
     PROPERTIES OUTPUT_NAME CShell)
