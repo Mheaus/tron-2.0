@@ -28,6 +28,8 @@
 #include "VersionMgr.h"
 #include "GameClientShell.h"
 #include "HUDMgr.h"
+#include "ClientSoundMgr.h"
+#include "RetailStrings.h"
 #include "ClientUtilities.h"
 
 #define SUBROUTINE_TAG				"Subroutine"
@@ -645,6 +647,47 @@ void CSubroutineMgr::ProceduralFinished(Procedural * pProc)
 	default:
 		break;
 	}
+
+	ShowProceduralNotice(pProc, pSub);
+}
+
+// Retail 10092c40: after a disinfect, the HUD of the subroutine function updates. After each
+// procedural, the completion string goes to the message list and actioncomplete.wav plays.
+void CSubroutineMgr::ShowProceduralNotice(const Procedural * pProc, const PlayerSubroutine * pSub)
+{
+	g_pHUDMgr->QueueUpdate(kHUDProcedurals);
+
+	const TronSubroutine * pTron = pSub ? pSub->pTronSubroutine : LTNULL;
+	if (pProc->eAffectState == SUBSTATE_CORRUPT && pTron)
+	{
+		// The retail utility flag 0x80000 has no port HUD item, so the chooser updates.
+		if (pTron->eFunction == FUNCTION_COMBAT)
+			g_pHUDMgr->QueueUpdate(kHUDWeapons | kHUDChooser);
+		else if (pTron->eFunction == FUNCTION_DEFENSE)
+			g_pHUDMgr->QueueUpdate(kHUDArmor);
+		else if (pTron->eFunction == FUNCTION_UTILITY)
+			g_pHUDMgr->QueueUpdate(kHUDChooser);
+	}
+
+	char szMsg[512] = "";
+	if (pProc->nCompletionId)
+	{
+		char szName[128] = "";
+		if (pTron && !LoadRetailString(pTron->nNameId, szName, sizeof(szName)))
+			LoadString(pTron->nNameId, szName, sizeof(szName));
+		// The port CRes has 2002 texts with %s for these ids. Retail uses its own CRES.
+		FormatRetailText(pProc->nCompletionId, szMsg, sizeof(szMsg), szName);
+	}
+	if (szMsg[0])
+	{
+		// The port message list draws one colour, so the colour tags go.
+		TextColorRuns runs;
+		g_pChatMsgs->AddMessage(StripTextColorTags(szMsg, runs).c_str());
+	}
+	else
+		g_pLTClient->CPrint("CSubroutineMgr: procedural %s has no completion string %u.", pProc->szName, pProc->nCompletionId);
+
+	g_pClientSoundMgr->PlayInterfaceSound("interface\\snd\\actioncomplete.wav");
 }
 
 void CSubroutineMgr::CleanArrays()

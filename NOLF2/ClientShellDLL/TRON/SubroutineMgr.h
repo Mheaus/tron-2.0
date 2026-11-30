@@ -253,6 +253,7 @@ protected:
 	static bool			IsSystemBlock(const PlayerSubroutine *pSub);
 
 	void				ProceduralFinished(Procedural * pProc); // clean up a procedural operation
+	void				ShowProceduralNotice(const Procedural * pProc, const PlayerSubroutine * pSub);
 
 	// Retail corruption spread (100928a0, 10092ec0, 10093160, 10094780, 10094fd0).
 	enum { kMemorySlots = 24 };
