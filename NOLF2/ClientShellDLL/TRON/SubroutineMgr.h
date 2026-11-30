@@ -139,8 +139,12 @@ struct Procedural
 	char				szIndicatorIcon[SUBROUTINE_MAX_FILE_PATH];	// icon of the procedural HUD
 	int					iProcSlot;	// 1-5 (6?)
 	bool				bPlayerHasThis;
-	float				fTimeRequired;	// time (in seconds) to perform a complete operation
-	float				fAdditionalTime;	// retail AdditionalTimeRequired, times the corruption factor
+	// Retail Time and AdditionalTimeRequired: <lowest rating, highest rating, surge> in seconds.
+	// Retail 100928a0 picks the time by the processor rating.
+	LTVector			vTime;
+	LTVector			vAdditionalTime;	// times the corruption factor
+	float				GetTimeRequired() const;
+	float				GetAdditionalTime() const;
 
 	LTIntPt				CenterPos;		// centerpoint of procedural
 	int					iRadius;		// size (radius) of control on screen

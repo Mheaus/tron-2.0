@@ -191,11 +191,13 @@ public:
 	void SetJetVersion(uint16 iVersion);
 	void GetJetVersion(uint16 &iVersion);
 	void IncrementJetVersion(uint8 iVersionPoints);
+	void OnBuildPointsChanged(int nOldVersion, int nNewVersion);
 
 	// Performance Ratings
 	int8	GetRating(PerformanceRating p) {return m_RatingMgr.GetRating(p);}
 	void	SetPerformanceRating(PerformanceRating p, int i) {m_RatingMgr.SetPerformanceRating(p,i);}
 	void	GivePlayerAdditive(char * pName) {m_RatingMgr.GivePlayerAdditive(pName);}
+	CRatingMgr& GetRatingMgr() {return m_RatingMgr;}
 
 	// Subroutine Armor
     void    UpdateSubroutineArmor(float fArmor, float fVirus, float fScalar);
@@ -259,6 +261,7 @@ protected:
 
 	// ABM new stuff
 	uint16			m_nVersion;			// Jet's version number (major, minor, sub)
+	bool			m_bVersionFromSave;	// the next version from the server gives no level points
 
 	uint32			m_nEnergy;			// energy for shields, ammo, subroutines
 	uint32			m_nMaxEnergy;

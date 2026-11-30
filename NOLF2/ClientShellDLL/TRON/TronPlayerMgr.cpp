@@ -247,8 +247,7 @@ void CTronPlayerMgr::Update()
 		m_fLastUpdateTime = fNow;
 
 		// Retail rate: 5 to 20 energy per second by the transfer rating, 50 at a surge.
-		// The retail transfer rating is rating 3, which the early enum calls Rating_Stealth.
-		float fEnergyPerSecond = InterpolateRating<float>((PerformanceRating)3, 5.0f, 20.0f, 50.0f);
+		float fEnergyPerSecond = InterpolateRating<float>(Rating_TransferRate, 5.0f, 20.0f, 50.0f);
 
 		m_fEnergyTransferred += fEnergyPerSecond * fDeltaTime;
 		g_pHUDMgr->QueueUpdate(kHUDEnergyTrans);

@@ -10,6 +10,7 @@
 #include "PlayerMgr.h"
 #include "PlayerStats.h"
 #include "SubroutineMgr.h"
+#include "RatingMgr.h"
 #include "ClientSoundMgr.h"
 #include "GameClientShell.h"
 #include "TronInterfaceMgr.h"
@@ -44,8 +45,6 @@ namespace
 	const float kIconSize = 32.0f;
 	const uint8 kNameHeight = 20;
 	const uint8 kInfoHeight = 16;
-	// Retail Transfer_Rate has the range 0 to MaxValue (20).
-	const float kRatingMax = 20.0f;
 
 	// Reads [Ratings] of Attributes\Ratings.txt and the item icons of Attributes\Subroutines.txt.
 	class CArchiveBinButes : public CGameButeMgr
@@ -459,18 +458,13 @@ float CHUDArchiveBin::TransferTime(const char* pszType, uint8 nBuild)
 	else
 		g_pLTClient->CPrint("ERROR CHUDArchiveBin: Attributes\\Ratings.txt has no [Ratings] %s. The download takes 8 seconds.", pszKey);
 
-	// The port has no retail Transfer_Rate rating: the server never sends the ratings, and CRatingMgr
-	// keeps the older 0 to 100 scale. So the bin uses the retail initial value.
-	float fRating = (float)Ratings().Mgr().GetInt("Ratings", "InitialValue", 0);
-	static bool s_bLogged = false;
-	if (!s_bLogged)
+	// Retail 100517e0: the time by the transfer rating.
+	if (!g_pRatingMgr)
 	{
-		s_bLogged = true;
-		g_pLTClient->CPrint("CHUDArchiveBin: no Transfer_Rate rating in this port. The downloads use the retail InitialValue %.0f.", fRating);
+		g_pLTClient->CPrint("ERROR CHUDArchiveBin: no rating manager. The download takes the time of the lowest rating.");
+		return (float)v.Geti();
 	}
-	if (fRating >= kRatingMax)
-		return (float)v.Getk();
-	return (float)(v.Geti() + (v.Getj() - v.Geti()) * fRating / kRatingMax);
+	return InterpolateRating<float>(Rating_TransferRate, (float)v.Geti(), (float)v.Getj(), (float)v.Getk());
 }
 
 void CHUDArchiveBin::Choose(uint8 nSlot)
