@@ -305,6 +305,13 @@ bool AILightCycle::OnTrigger(HOBJECT hSender, const CParsedMsg &cMsg)
 		m_bPaused = false;
 		return true;
 	}
+	// Test hook: "LCCRASH" crashes the cycle as a wall would, with LT_DEBUG_LIGHTCYCLE only.
+	static CParsedMsg::CToken s_cTok_Crash("LCCRASH");
+	if (cMsg.GetArg(0) == s_cTok_Crash && s_bDebug && m_bRunning && !m_bCrashed)
+	{
+		g_pLightCycleMgr->Crash(m_hObject, CLightCycleMgr::GetFloorPoint(m_hObject));
+		return true;
+	}
 	if (cMsg.GetArg(0) == s_cTok_Remove && !m_sRemoveCmd.empty())
 	{
 		g_pCmdMgr->Process(m_sRemoveCmd.c_str(), m_hObject, m_hObject);
