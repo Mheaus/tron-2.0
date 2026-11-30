@@ -667,6 +667,17 @@ const PlayerSubroutine* CSubroutineMgr::FindOwnedSubroutine(const char *pszName)
 	return LTNULL;
 }
 
+const PlayerSubroutine* CSubroutineMgr::FindInstalledSubroutine(const char *pszName) const
+{
+	for (const PlayerSubroutine *pSub : m_PlayerSubroutineArray)
+	{
+		if (pSub->pTronSubroutine && pSub->nSlot >= 0 && pSub->nSlot < 100 &&
+			!stricmp(pszName, pSub->pTronSubroutine->szName))
+			return pSub;
+	}
+	return LTNULL;
+}
+
 SubVersion CSubroutineMgr::GetActiveSubroutineVersion(char * name)
 {
 	PlayerSubroutineArray::iterator iter = m_PlayerSubroutineArray.begin();
