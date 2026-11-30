@@ -130,6 +130,7 @@ Procedural::Procedural()
 	bPlayerHasThis	= false;
 	fTimeRequired	= 1.0f;
 	szIntroFX[0]	= 0;
+	szWorkSound[0]	= 0;
 
 	CenterPos.x		= 320;
 	CenterPos.y		= 240;
@@ -266,6 +267,7 @@ LTBOOL CSubroutineMgr::Init(const char* szAttributeFile)
 		pNew->nDescriptionId = (uint16)m_buteMgr.GetInt(s_aTagName, PROCEDURAL_DESC, 0);
 		pNew->nCompletionId = (uint16)m_buteMgr.GetInt(s_aTagName, PROCEDURAL_COMPLETION, 0);
 		m_buteMgr.GetString(s_aTagName, PROCEDURAL_INTROFX, "", pNew->szIntroFX, sizeof(pNew->szIntroFX));
+		m_buteMgr.GetString(s_aTagName, "WorkSound", "", pNew->szWorkSound, sizeof(pNew->szWorkSound));
 
 		CPoint pos = m_buteMgr.GetPoint(s_aTagName, PROCEDURAL_CENTERPOS);
 		pNew->CenterPos.x = pos.x;
@@ -283,10 +285,14 @@ LTBOOL CSubroutineMgr::Init(const char* szAttributeFile)
 		if (iTemp >= (int)SUBSTATE_OKAY && iTemp < (int)SUBSTATE_LAST)
 			pNew->eAffectState = (SubState)iTemp;
 
-		// Time required
-		fTemp = m_buteMgr.GetFloat(s_aTagName, PROCEDURAL_TIME, 1.0f);
+		// Retail Time is <min rating, max rating, surged>. The port has no performance
+		// rating yet, so the procedural takes the time of the lowest rating.
+		CAVector vTime = m_buteMgr.GetVector(s_aTagName, PROCEDURAL_TIME, CAVector(1.0f, 1.0f, 1.0f));
+		fTemp = (float)vTime.Geti();
 		if (fTemp >= 1.0f && fTemp < 10000.0f)
 			pNew->fTimeRequired = fTemp;
+		else
+			g_pLTClient->CPrint("CSubroutineMgr: procedural %s has no valid Time. It takes %.0f s.", pNew->szName, pNew->fTimeRequired);
 
 		// Slot on the sub screen
 		iTemp = m_buteMgr.GetInt(s_aTagName, PROCEDURAL_SLOT, 1);
@@ -423,6 +429,8 @@ void CSubroutineMgr::Update()
 void CSubroutineMgr::ProceduralFinished(Procedural * pProc)
 {
 	PlayerSubroutine * pSub = pProc->pSub;
+	g_pLTClient->CPrint("Procedural '%s' finished on subroutine '%s'", pProc->szName,
+		pSub->pTronSubroutine ? pSub->pTronSubroutine->szName : "?");
 	pSub->bWorking = false;
 
 	// Detach the subroutine from this procedural
@@ -751,7 +759,10 @@ void CSubroutineMgr::GivePlayerProcedural(char * name)
 	// Get a pointer to the procedural, if any
 	Procedural * pProc = GetProcedural(name);
 	if (pProc == LTNULL)
+	{
+		g_pLTClient->CPrint("CSubroutineMgr: unknown procedural %s.", name);
 		return;
+	}
 	// see if we have this proc already
 	if (pProc->bPlayerHasThis)
 	{
@@ -760,6 +771,7 @@ void CSubroutineMgr::GivePlayerProcedural(char * name)
 	}
 
 	pProc->bPlayerHasThis = true;
+	g_pLTClient->CPrint("Acquired procedural '%s'", name);
 	// Put up a message that the player has acquired the procedural
 }
 

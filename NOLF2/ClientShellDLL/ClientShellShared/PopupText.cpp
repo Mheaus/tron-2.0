@@ -8,6 +8,7 @@
 #include "GameClientShell.h"
 #include "ClientWeaponMgr.h"
 #include "PopupMgr.h"
+#include "ClientSoundMgr.h"
 
 
 namespace
@@ -63,6 +64,10 @@ void CPopupText::Term()
 
 void CPopupText::Close()
 {
+#ifdef _TRONBUILD
+	if (m_bVisible)
+		g_pClientSoundMgr->PlayInterfaceSound("interface\\snd\\hidepopup.wav");
+#endif
 
 	m_bVisible = LTFALSE;
 
@@ -197,6 +202,9 @@ void CPopupText::DisplayPopup(uint8 nPopupId, char *pText, uint32 nTextId)
 	{
 		g_pInterfaceMgr->ChangeState(GS_POPUP);
 	}
+#ifdef _TRONBUILD
+	g_pClientSoundMgr->PlayInterfaceSound("interface\\snd\\showpopup.wav");
+#endif
 }
 
 

@@ -1171,7 +1171,7 @@ void CTronPlayerStats::Load(ILTMessage_Read *pMsg)
 
 	if (g_pVersionMgr->GetCurrentSaveVersion() >= CVersionMgr::kSaveVersion__TronNotes)
 	{
-		m_NoteList.Load(pMsg);
+		m_NoteList.Load(pMsg, g_pVersionMgr->GetCurrentSaveVersion() >= CVersionMgr::kSaveVersion__TronNoteWhere);
 	}
 	else
 	{

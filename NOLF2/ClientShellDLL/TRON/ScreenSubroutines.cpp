@@ -31,6 +31,7 @@
 #include "ProfileMgr.h"
 #include "MissionMgr.h"
 #include "TronMissionButeMgr.h"
+#include "ClientSoundMgr.h"
 
 extern CGameClientShell* g_pGameClientShell;
 
@@ -144,6 +145,9 @@ namespace
 CScreenSubroutines::CScreenSubroutines()
 {
 	m_nSavedScreenGlow = 0;
+	m_pBuildNoteStr = LTNULL;
+	m_hBuildNoteIcon = LTNULL;
+	m_bPiecesBuilt = false;
 	m_bCloseKeyDown = false;
 	m_bOpenKeyHeld = false;
 	m_eHotArrow = ARC_END_NONE;
@@ -283,6 +287,7 @@ void CScreenSubroutines::OnFocus(LTBOOL bFocus)
 		m_bAlwaysShowToolTip = g_pProfileMgr->GetCurrentProfile()->m_bAlwaysShowToolTip;
 		UpdateData(LTFALSE);
 		UpdateSysName();
+		CreateBuildNoteCount();
 		BuildMenuPieces();
 
 		m_nSavedScreenGlow = GetConsoleInt("ScreenGlowEnable", 0);
@@ -310,6 +315,7 @@ void CScreenSubroutines::OnFocus(LTBOOL bFocus)
 		KillHotInfo();
 
 		DestroyMenuPieces();
+		DestroyBuildNoteCount();
 		m_pScreenMgr->GetTransitionFXMgr()->SetLooping(true);
 
 		// Force arcs to wipe all their contents
@@ -333,6 +339,10 @@ void CScreenSubroutines::OnFocus(LTBOOL bFocus)
 
 void CScreenSubroutines::DestroyMenuPieces()
 {
+	m_bPiecesBuilt = false;
+	for (int i = 0; i < 5; i++)
+		m_ProcCtrl[i].Term();
+
 	// iterate through m_ModelPieceArray and remove them, reset them and term them
 	ModelPieceArray::iterator iter = m_ModelPieceArray.begin();
 	while (iter != m_ModelPieceArray.end())
@@ -407,6 +417,36 @@ void CScreenSubroutines::BuildMenuPieces()
 	CreateBrowser("browser_top", m_CombatCtrl);
 	CreateBrowser("browser_left", m_DefenseCtrl);
 	CreateBrowser("browser_right", m_UtilityCtrl);
+
+	m_bPiecesBuilt = true;
+	CreateProceduralDocks();
+}
+
+// The screen can get its procedurals before or after it builds the hub.
+void CScreenSubroutines::CreateProceduralDocks()
+{
+	for (int i = 0; i < 3; i++)
+		CreateProceduralDock(i);
+}
+
+// Retail CSHELL.DLL 1004f040: the Slot of a procedural picks its base piece, on the
+// hub socket skt_add_<n>, and the socket of the base that holds the other pieces.
+void CScreenSubroutines::CreateProceduralDock(int iSlot)
+{
+	static const char * const s_aBasePiece[] = { "proc_left_base", "proc_right_base", "proc_bottom_base" };
+	static const char * const s_aBaseSocket[] = { "skt_left", "skt_right", "skt_bottom" };
+
+	if (!m_bPiecesBuilt || iSlot < 0 || iSlot > 2 || !m_ProcCtrl[iSlot].GetProc() || m_ProcCtrl[iSlot].HasObject())
+		return;
+
+	INT_MENUPIECE * pPiece = ((CTronLayoutMgr *)(g_pLayoutMgr))->GetMenuPiece(const_cast<char *>(s_aBasePiece[iSlot]));
+	HOBJECT hObj = pPiece ? CreateMenuPiece(pPiece) : LTNULL;
+	if (!hObj)
+	{
+		g_pLTClient->CPrint("CScreenSubroutines: cannot create the procedural dock %s.", s_aBasePiece[iSlot]);
+		return;
+	}
+	m_ProcCtrl[iSlot].AssociateHObject(hObj, s_aBaseSocket[iSlot]);
 }
 
 // ----------------------------------------------------------------------- //
@@ -607,6 +647,7 @@ LTBOOL CScreenSubroutines::Render(HSURFACE hDestSurf)
 	m_CombatCtrl.Render();
 	m_DefenseCtrl.Render();
 	m_UtilityCtrl.Render();
+	RenderBuildNoteCount();
 
 	// TODO render additive libraries
 
@@ -758,6 +799,8 @@ LTBOOL CScreenSubroutines::OnMouseMove(int x, int y)
 		}
 		else if (m_pHotSub && !m_pCursorSub)
 		{
+			if (m_pHotSub != pOldSub)
+				PlaySubroutineSound("mouseover", "mouseover", m_pHotSub);
 			// rebuild the "hot" window
 			BuildHotSubInfo();
 		}
@@ -800,6 +843,8 @@ void CScreenSubroutines::ClearScreen()
 
 	m_SubArray.clear();
 	m_ProcArray.clear();
+	for (int i = 0; i < 5; i++)
+		m_ProcCtrl[i].Term();
 }
 
 
@@ -911,6 +956,7 @@ void CScreenSubroutines::AddProcedural(Procedural * pProcedural)
 	// NOTE that we want to hook the procedural to the control only if the player has it.
 	// If the player does not, then we initialize with LTNULL, which attaches the empty model/skin
 	m_ProcCtrl[iSlot].Init(pProcedural);
+	CreateProceduralDock(iSlot);
 
 }
 
@@ -962,6 +1008,7 @@ void CScreenSubroutines::PickupSubroutine(PlayerSubroutine * pSub)
 		return;
 
 	m_pCursorSub = pSub;
+	PlaySubroutineSound("pickup_subroutine", "pickup", pSub);
 	SetCursorMode(CursorSubroutineDrop);
 
 	// Pickup from sysmem?
@@ -1081,7 +1128,10 @@ void CScreenSubroutines::OnSubroutineClick(int x, int y)
 	{
 		// Dismiss if this procedural won't work on the current cursor/subroutine
 		if (!g_pSubroutineMgr->CanProcHookSub(m_pHotProc, m_pCursorSub))
+		{
+			g_pClientSoundMgr->PlaySoundLocal("cantdrop");
 			return;
+		}
 
 		for (int i = 0; i < 5; i++)
 		{
@@ -1092,6 +1142,7 @@ void CScreenSubroutines::OnSubroutineClick(int x, int y)
 		}
 
 		g_pSubroutineMgr->HookProcToSub(m_pHotProc, m_pCursorSub);
+		g_pClientSoundMgr->PlaySoundLocal("dropintoprocedural");
 
 		// drop the subroutine back where it came from, unless it was a bad block.
 		// If it was a bad block, then we technically never picked it up.
@@ -1121,6 +1172,8 @@ void CScreenSubroutines::OnSubroutineClick(int x, int y)
 				PutSubroutineBack();
 				SetCursorMode(CursorPickup);
 			}
+			else
+				g_pClientSoundMgr->PlaySoundLocal("cantdrop");
 			return;
 		}
 
@@ -1134,7 +1187,7 @@ void CScreenSubroutines::OnSubroutineClick(int x, int y)
 			{
 				if (pObj->eState == SUBSTATE_UNUSABLE)
 				{
-					// instant exit case.  Play an error sound
+					g_pClientSoundMgr->PlaySoundLocal("cantdrop");
 					return;
 				}
 				if (pObj != pOccupied)
@@ -1145,7 +1198,7 @@ void CScreenSubroutines::OnSubroutineClick(int x, int y)
 					}
 					else
 					{
-						// exit case.  Play an error sound
+						g_pClientSoundMgr->PlaySoundLocal("cantdrop");
 						return;
 					}
 				}
@@ -1163,6 +1216,7 @@ void CScreenSubroutines::OnSubroutineClick(int x, int y)
 		}
 
 		m_SystemMemoryCtrl.OccupySegment(m_pCursorSub->nTempSlot, m_pCursorSub);
+		g_pClientSoundMgr->PlaySoundLocal("dropinto");
 		SetCursorMode(CursorPickup);
 		CloseLibrary(&m_CombatCtrl);
 		CloseLibrary(&m_DefenseCtrl);
@@ -1205,6 +1259,7 @@ void CScreenSubroutines::OnSubroutineClick(int x, int y)
 		m_pCursorSub->nTempSlot = 100 + m_nCombatLibIndex + iSlot;
 
 		m_CombatCtrl.OccupySegment(iSlot, m_pCursorSub);
+		g_pClientSoundMgr->PlaySoundLocal("dropintolibrary");
 		SetCursorMode(CursorPickup);
 		if (pSub)
 		{
@@ -1230,6 +1285,7 @@ void CScreenSubroutines::OnSubroutineClick(int x, int y)
 		m_pCursorSub->nTempSlot = 200 + m_nDefenseLibIndex + iSlot;
 
 		m_DefenseCtrl.OccupySegment(iSlot, m_pCursorSub);
+		g_pClientSoundMgr->PlaySoundLocal("dropintolibrary");
 		SetCursorMode(CursorPickup);
 		if (pSub)
 		{
@@ -1255,6 +1311,7 @@ void CScreenSubroutines::OnSubroutineClick(int x, int y)
 		m_pCursorSub->nTempSlot = 300 + m_nUtilityLibIndex + iSlot;
 
 		m_UtilityCtrl.OccupySegment(iSlot, m_pCursorSub);
+		g_pClientSoundMgr->PlaySoundLocal("dropintolibrary");
 		SetCursorMode(CursorPickup);
 		if (pSub)
 		{
@@ -1846,6 +1903,7 @@ void CScreenSubroutines::OpenLibrary(CArcCtrl * pCtrl)
 		return;
 	}
 	pCtrl->SetLibraryState(LIB_STATE_OPENING);
+	g_pClientSoundMgr->PlayInterfaceSound("interface\\subroutines\\snd\\slideout.wav");
 }
 
 
@@ -2281,4 +2339,111 @@ HOBJECT CScreenSubroutines::FindPieceObject(const char* szName)
 			return m_ModelPieceArray[i]->GetObject();
 	}
 	return LTNULL;
+}
+
+// Retail counts every build note of the player against the BuildNotes<level> of all missions.
+void CScreenSubroutines::CreateBuildNoteCount()
+{
+	DestroyBuildNoteCount();
+
+	eScreenID eScreen = (eScreenID)m_nScreenID;
+	int nAll = 0;
+	for (int nMission = 0; nMission < g_pTronMissionButeMgr->GetNumMissions(); ++nMission)
+	{
+		TRONMISSION* pMission = (TRONMISSION*)g_pTronMissionButeMgr->GetMission(nMission);
+		for (int nLevel = 0; pMission && nLevel < pMission->nNumLevels && nLevel < MMGR_MAX_MISSION_LEVELS; ++nLevel)
+			nAll += pMission->aBuildNotes[nLevel];
+	}
+	uint32 nGot = g_pTronPlayerStats->GetNoteList()->CountType(CTronNoteList::kTypeBuildNote);
+
+	int nStringId = g_pLayoutMgr->GetScreenCustomInt(eScreen, "BuildNoteCountStringId");
+	char szText[128];
+	if (!FormatRetailString(nStringId, szText, sizeof(szText), (int)nGot, nAll))
+	{
+		g_pLTClient->CPrint("CScreenSubroutines: no retail string %d. The build note count shows without it.", nStringId);
+		sprintf(szText, "%u / %d", nGot, nAll);
+	}
+
+	float fScale = g_pInterfaceResMgr->GetYRatio();
+	m_pBuildNoteStr = g_pFontManager->CreatePolyString(g_pInterfaceResMgr->GetFont(0), szText, 0.0f, 0.0f);
+	if (!m_pBuildNoteStr)
+		return;
+	m_pBuildNoteStr->SetCharScreenHeight((uint8)(g_pLayoutMgr->GetScreenCustomInt(eScreen, "BuildNoteCountSize") * fScale));
+	m_pBuildNoteStr->SetColor(LayoutColor(eScreen, "BuildNoteCountColor", argbWhite));
+
+	char szIcon[128] = "";
+	g_pLayoutMgr->GetScreenCustomString(eScreen, "BuildNoteIconTexture", szIcon, sizeof(szIcon));
+	m_hBuildNoteIcon = szIcon[0] ? g_pInterfaceResMgr->GetTexture(szIcon) : LTNULL;
+	uint32 nIconW = 0, nIconH = 0;
+	if (!m_hBuildNoteIcon || g_pTexInterface->GetTextureDims(m_hBuildNoteIcon, nIconW, nIconH) != LT_OK)
+	{
+		g_pLTClient->CPrint("CScreenSubroutines: cannot load the build note icon %s. The count shows without it.", szIcon);
+		m_hBuildNoteIcon = LTNULL;
+		nIconW = nIconH = 0;
+	}
+	float fIconScalar = g_pLayoutMgr->GetScreenCustomFloat(eScreen, "BuildNoteIconScalar");
+	float fIconW = (float)nIconW * fIconScalar * fScale;
+	float fIconH = (float)nIconH * fIconScalar * fScale;
+	float fSpacer = (float)g_pLayoutMgr->GetScreenCustomInt(eScreen, "BuildNoteIconSpacer") * fScale;
+
+	// Retail centres the icon, the spacer and the text on the layout point.
+	float fTextW = 0.0f, fTextH = 0.0f;
+	m_pBuildNoteStr->GetDims(&fTextW, &fTextH);
+	float fHeight = LTMAX(fIconH, fTextH);
+	LTIntPt pos = g_pLayoutMgr->GetScreenCustomPoint(eScreen, "BuildNoteCountPos");
+	float x = (float)g_pInterfaceResMgr->Get4x3Offset() + (float)pos.x * fScale - (fIconW + fSpacer + fTextW) * 0.5f;
+	float y = (float)pos.y * fScale;
+
+	g_pDrawPrim->SetRGBA(&m_BuildNoteIconPoly, argbWhite);
+	g_pDrawPrim->SetXYWH(&m_BuildNoteIconPoly, x, y + (fHeight - fIconH) * 0.5f, fIconW, fIconH);
+	g_pDrawPrim->SetUVWH(&m_BuildNoteIconPoly, 0.0f, 0.0f, 1.0f, 1.0f);
+	m_pBuildNoteStr->SetPosition(x + fIconW + fSpacer, y + (fHeight - fTextH) * 0.5f);
+}
+
+void CScreenSubroutines::DestroyBuildNoteCount()
+{
+	if (m_pBuildNoteStr)
+		g_pFontManager->DestroyPolyString(m_pBuildNoteStr);
+	m_pBuildNoteStr = LTNULL;
+	m_hBuildNoteIcon = LTNULL;
+}
+
+void CScreenSubroutines::RenderBuildNoteCount()
+{
+	if (!m_pBuildNoteStr)
+		return;
+	if (m_hBuildNoteIcon)
+	{
+		g_pDrawPrim->SetTransformType(DRAWPRIM_TRANSFORM_SCREEN);
+		g_pDrawPrim->SetZBufferMode(DRAWPRIM_NOZ);
+		g_pDrawPrim->SetClipMode(DRAWPRIM_NOCLIP);
+		g_pDrawPrim->SetFillMode(DRAWPRIM_FILL);
+		g_pDrawPrim->SetColorOp(DRAWPRIM_MODULATE);
+		g_pDrawPrim->SetAlphaTestMode(DRAWPRIM_NOALPHATEST);
+		g_pDrawPrim->SetAlphaBlendMode(DRAWPRIM_BLEND_MOD_SRCALPHA);
+		g_pDrawPrim->SetTexture(m_hBuildNoteIcon);
+		g_pDrawPrim->DrawPrim(&m_BuildNoteIconPoly);
+	}
+	m_pBuildNoteStr->Render();
+}
+
+// Retail picks the sound record by the state of the subroutine: <prefix>_corrupt,
+// <prefix>_foreign, <prefix>_badblock, none for base code, else the plain record.
+void CScreenSubroutines::PlaySubroutineSound(const char* pszPlain, const char* pszPrefix, PlayerSubroutine * pSub)
+{
+	if (!pSub || !pSub->pTronSubroutine)
+		return;
+
+	char szRecord[64];
+	if (pSub->eState == SUBSTATE_CORRUPT)
+		LTSNPrintF(szRecord, sizeof(szRecord), "%s_corrupt", pszPrefix);
+	else if (pSub->eState == SUBSTATE_FOREIGN)
+		LTSNPrintF(szRecord, sizeof(szRecord), "%s_foreign", pszPrefix);
+	else if (pSub->pTronSubroutine->eFunction == FUNCTION_BADBLOCK)
+		LTSNPrintF(szRecord, sizeof(szRecord), "%s_badblock", pszPrefix);
+	else if (pSub->pTronSubroutine->eFunction == FUNCTION_BASECODE)
+		return;
+	else
+		LTStrCpy(szRecord, pszPlain, sizeof(szRecord));
+	g_pClientSoundMgr->PlaySoundLocal(szRecord);
 }
