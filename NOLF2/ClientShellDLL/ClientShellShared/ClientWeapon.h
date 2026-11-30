@@ -192,7 +192,7 @@ protected:
 	virtual bool  UsesEnergyPerShot() const { return true; }
 
 	// True if the fire key must be ignored because the energy is too low.
-	bool          IsFireBlockedByEnergy() const;
+	virtual bool  IsFireBlockedByEnergy() const;
 
 	// Ask the server to take energy from the player. A negative amount gives energy.
 	static void   UseEnergy( float fAmount );

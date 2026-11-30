@@ -8,6 +8,7 @@
 #include "ClientWeaponDisc.h"
 #include "ClientWeaponClusterDisc.h"
 #include "ClientWeaponContinuousFire.h"
+#include "ClientWeaponPrankster.h"
 
 //
 // Typedefs
@@ -48,6 +49,7 @@ CStandardCreator< IClientWeaponBase, CClientWeaponDisc > ClientWeaponDiscCreator
 CStandardCreator< IClientWeaponBase, CClientWeaponClusterDisc > ClientWeaponClusterDiscCreator;
 CStandardCreator< IClientWeaponBase, CClientWeaponPRod > ClientWeaponPRodCreator;
 CStandardCreator< IClientWeaponBase, CClientWeaponEnergyClaw > ClientWeaponEnergyClawCreator;
+CStandardCreator< IClientWeaponBase, CClientWeaponPrankster > ClientWeaponPranksterCreator;
 
 
 // This table matches the enumeration from above to a
@@ -73,7 +75,7 @@ CCreator< IClientWeaponBase > *aWeaponClasses[] =
 	&ClientWeaponCreator,               // CLIENT_WEAPON_TYPE_DRUNKENDIMS,
 	&ClientWeaponCreator,               // CLIENT_WEAPON_TYPE_BLASTER,
 	&ClientWeaponEnergyClawCreator,     // CLIENT_WEAPON_TYPE_ENERGYCLAW,
-	&ClientWeaponCreator,               // CLIENT_WEAPON_TYPE_PRANKSTERBIT,
+	&ClientWeaponPranksterCreator,      // CLIENT_WEAPON_TYPE_PRANKSTERBIT,
 };
 static_assert( sizeof( aWeaponClasses ) / sizeof( aWeaponClasses[0] ) == NUM_CLIENT_WEAPON_TYPES, "aWeaponClasses must match CLIENT_WEAPON_TYPE" );
 
