@@ -2426,7 +2426,12 @@ void CGameServerShell::HandleDecision(HCLIENT hSender, ILTMessage_Read *pMsg)
 	}
 #endif
 
-	if( !hObj || !IsKindOf( hObj, "DecisionObject" ))
+	if( !hObj )
+	{
+		g_pLTServer->CPrint( "HandleDecision: the object of the window is removed. The choice is ignored." );
+		return;
+	}
+	if( !IsKindOf( hObj, "DecisionObject" ))
 	{
 		g_pLTServer->CPrint( "HandleDecision: the object is not a DecisionObject. The choice is ignored." );
 		return;
