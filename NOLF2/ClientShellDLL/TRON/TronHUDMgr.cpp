@@ -86,6 +86,8 @@ LTBOOL CTronHUDMgr::Init()
 	m_itemArray.push_back(&m_Weapon);
 	m_itemArray.push_back(&m_WpnChooser);
 	m_itemArray.push_back(&m_AmmoChooser);
+	m_itemArray.push_back(&m_LightCycle);
+	m_itemArray.push_back(&m_Pings);
 
 	g_pCrosshair = &m_Crosshair;
 

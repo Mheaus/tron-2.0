@@ -393,10 +393,6 @@ void CSubroutineMgr::Update()
 
 	float fNow = g_pLTClient->GetTime();
 
-	unsigned short iVersion;
-	g_pTronPlayerStats->GetJetVersion(iVersion);
-	float fPlayerLevel = (float)(iVersion - (iVersion % 100)) / 100.0f;
-
 	// advance any timers.
 	float fDeltaTime = fNow - m_fLastUpdateTime;
 	m_fLastUpdateTime = fNow;
@@ -411,13 +407,8 @@ void CSubroutineMgr::Update()
 			if (pSub)
 			{
 				m_bProceduralActive = true;
-				// advance the progress based upon how much the local timer has advanced
-				// compute the advancement rate.  Start with the base procedural speed.
-				// then reduce by 10% for each level that the player has advanced?
-				float fAdjustedTime = pProc->fTimeRequired * (1.0f - (0.1f * fPlayerLevel));
-				float fAdvancementPerSecond = 1.0f / fAdjustedTime;
-
-				pSub->fPercentDone += (fAdvancementPerSecond * fDeltaTime);
+				// Retail (100928a0) does not scale the time by the Jet version.
+				pSub->fPercentDone += fDeltaTime / pProc->fTimeRequired;
 
 				if (pSub->fPercentDone >= 1.0f)
 				{

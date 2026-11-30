@@ -7,10 +7,14 @@
 #include "SubroutineMgr.h"
 #include "ClientFXMgr.h"
 
+class CArcSector;
+class CBaseScaleFX;
+
 class COptimizerCtrl
 {
 public:
 	COptimizerCtrl();
+	~COptimizerCtrl();
 
 	// The pieces are the menu pieces optimizer, dead_optimizer and optimizer_bg of the screen.
 	void		Init(HOBJECT hLive, HOBJECT hDead, HOBJECT hBack);
@@ -26,6 +30,9 @@ public:
 	void		Update();
 
 private:
+	void			DestroySubPiece();
+	void			PlaceSubPiece();
+
 	bool			m_bInit;
 	bool			m_bHasSub;		// the optimize animation runs
 	bool			m_bUsed;
@@ -36,6 +43,8 @@ private:
 	HOBJECT			m_hDead;
 	HOBJECT			m_hBack;
 	CLIENTFX_LINK	m_FX;
+	CArcSector *	m_pPieceMaker;	// builds the icon model of the dropped subroutine
+	CBaseScaleFX *	m_pSubFX;		// the dropped subroutine on the socket TopSckt
 };
 
 #endif

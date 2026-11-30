@@ -5243,7 +5243,7 @@ void CPlayerMgr::UpdatePlayer()
 
     uint32 dwPlayerFlags;
 	g_pCommonLT->GetObjectFlags(hPlayerObj, OFT_Flags, dwPlayerFlags);
-	if (m_pPlayerCamera->IsFirstPerson())
+	if (IsPlayerModelHidden())
 	{
 		if (dwPlayerFlags & FLAG_VISIBLE)
 		{
@@ -5273,6 +5273,18 @@ void CPlayerMgr::UpdatePlayer()
 //
 // ----------------------------------------------------------------------- //
 
+bool CPlayerMgr::IsPlayerModelHidden()
+{
+#ifdef _TRONBUILD
+	// The chase camera of the light cycle shows the cycle model. The rider is inside it.
+	if (m_pMoveMgr->GetVehicleMgr()->GetPhysicsModel() == PPM_LIGHTCYCLE)
+	{
+		return true;
+	}
+#endif
+	return m_pPlayerCamera->IsFirstPerson() != LTFALSE;
+}
+
 void CPlayerMgr::HideShowAttachments(HOBJECT hObj)
 {
 	if (!hObj) return;
@@ -5291,7 +5303,7 @@ void CPlayerMgr::HideShowAttachments(HOBJECT hObj)
 
         if (dwUsrFlags & USRFLG_ATTACH_HIDE1SHOW3)
 		{
-			if (m_pPlayerCamera->IsFirstPerson())
+			if (IsPlayerModelHidden())
 			{
 				g_pCommonLT->SetObjectFlags(attachList[i], OFT_Flags, 0, FLAG_VISIBLE);
 			}
