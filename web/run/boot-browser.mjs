@@ -75,6 +75,7 @@ function waitFor(re, timeoutMs, from = 0) {
 
 record(`chromium ${context.browser()?.version() ?? 'persistent'}, ${origin}, scenario ${scenarioName}`);
 await page.goto(`${origin}/index.html${scenario.query ?? ''}`);
+if (scenario.before) for (const step of scenario.before) await page.waitForTimeout(step.wait ?? 0).then(() => step.pageShot && page.screenshot({ path: path.join(shotsDir, `${step.pageShot}.png`) }));
 if (!scenario.noPick) await page.setInputFiles('#dir', gameDir);
 
 const results = [];
@@ -105,7 +106,15 @@ for (const step of scenario.steps) {
       await page.mouse.up();
     }
     if (step.clickOverlay) await page.click('#overlay');
+    if (step.clickSelector) await page.click(step.clickSelector);
+    if (step.reload) await page.reload();
+    if (step.pick) await page.setInputFiles('#dir', gameDir);
     if (step.eval) await page.evaluate(step.eval);
+    if (step.pageShot) {
+      fs.mkdirSync(shotsDir, { recursive: true });
+      await page.screenshot({ path: path.join(shotsDir, `${step.pageShot}.png`) });
+      record(`harness: screenshot ${step.pageShot}.png`);
+    }
     if (step.shot) {
       fs.mkdirSync(shotsDir, { recursive: true });
       await page.locator('#stage').screenshot({ path: path.join(shotsDir, `${step.shot}.png`) });

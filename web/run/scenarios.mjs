@@ -122,6 +122,48 @@ export const SCENARIOS = {
     checks: (text) => ({ noGLError: !/d3dgl: GL error/.test(text) }),
   },
 
+  // The start screen: the first visit (or a copy that matches), the copy, the loading steps, the game.
+  'start-ui': {
+    before: [{ wait: 1500, pageShot: 'start-0-setup' }],
+    steps: [
+      { waitFor: /page: phase (copy|open)/, timeout: 20000 },
+      { wait: 1500, pageShot: 'start-1-copy' },
+      { waitFor: /page: phase world/, timeout: 180000 },
+      { wait: 200, pageShot: 'start-2-world' },
+      { waitFor: /screen: ScreenMain/, timeout: 60000 },
+      { wait: 3000, pageShot: 'start-3-menu' },
+    ],
+  },
+
+  // A second visit: the Play button starts from the OPFS copy, with no folder pick.
+  'start-resume': {
+    noPick: true,
+    before: [{ wait: 1500, pageShot: 'resume-0-setup' }],
+    steps: [
+      { waitFor: /an OPFS copy of the game files exists/, timeout: 10000 },
+      { clickSelector: '#resume' },
+      { waitFor: /screen: ScreenMain/, timeout: 60000 },
+      { wait: 3000, pageShot: 'resume-1-menu' },
+    ],
+    checks: (text) => ({ fromOpfs: /opfs: \d+ sync access handles open/.test(text) }),
+  },
+
+  // Eviction: the browser removed one archive of the copy. The page must see it and ask for the folder.
+  'evict-check': {
+    noPick: true,
+    steps: [
+      { waitFor: /an OPFS copy of the game files exists/, timeout: 10000 },
+      { eval: async () => (await (await navigator.storage.getDirectory()).getDirectoryHandle('tron2')).removeEntry('Sound.rez') },
+      { mark: true, reload: true },
+      { waitFor: /the OPFS copy is incomplete/, since: 'mark', timeout: 10000 },
+      { wait: 500, pageShot: 'evict-1-damaged' },
+      { mark: true, pick: true },
+      { waitFor: /opfs: 1 files of the copy are missing or cut, copying them again: Sound\.rez/, since: 'mark', timeout: 10000 },
+      { waitFor: /screen: ScreenMain/, since: 'mark', timeout: 120000 },
+    ],
+    checks: (text) => ({ copiedAgain: /opfs: copy done/.test(text) }),
+  },
+
   // Keyboard only: open a screen from the main menu and come back with Escape.
   'menu-keys': {
     steps: [
