@@ -82,6 +82,7 @@ drawable, so the picture fills the window but is not sharp to the pixel.
 | `LT_GL_DUMP=<file.ppm>` | Writes the back buffer to the file every `LT_GL_DUMP_EVERY` frames (default 60). |
 | `LT_DEBUG_FPS=<seconds>` | Logs the frame rate (engine trace, as on Linux). |
 | `LT_GL_SWAP_INTERVAL=<n>` | Overrides the swap interval of the presentation parameters. ANGLE on Metal still syncs to the display with 0. |
+| `LT_GL_NO_PRESENT=1` | Benchmark: `Present` waits for the GPU with `glFinish` and does not swap, so the display sync does not cap the frame rate. The window shows nothing new. |
 | `ANGLE_DEFAULT_PLATFORM` | The game sets `metal` if the variable is empty. Set `gl` to try the ANGLE OpenGL back end. |
 
 The subset always logs, once each, the Direct3D methods, states and formats that it does not

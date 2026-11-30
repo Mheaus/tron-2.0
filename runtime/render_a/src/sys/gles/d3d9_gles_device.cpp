@@ -529,7 +529,15 @@ HRESULT STDMETHODCALLTYPE Device::Present(const RECT *, const RECT *, HWND, cons
     else // The back buffer holds rows top to bottom. The window holds them bottom to top.
         glBlitFramebuffer(0, 0, w, h, 0, dh, dw, 0, GL_COLOR_BUFFER_BIT, (w == dw && h == dh) ? GL_NEAREST : GL_LINEAR);
     CheckGL("Present");
-    SDL_GL_SwapWindow(m_pWindow);
+    // Benchmark switch: the display sync caps the frame rate, so wait for the GPU and show nothing.
+    static const bool s_bNoPresent = getenv("LT_GL_NO_PRESENT") != nullptr;
+    if (s_bNoPresent)
+    {
+        LogOnce("nopresent", "LT_GL_NO_PRESENT: Present waits for the GPU with glFinish and does not swap");
+        glFinish();
+    }
+    else
+        SDL_GL_SwapWindow(m_pWindow);
     ++m_nFrame;
     CheckTraceTrigger(m_nFrame);
     ApplyRenderTarget();
