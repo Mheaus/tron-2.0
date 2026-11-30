@@ -393,6 +393,9 @@ void CTronInterfaceMgr::OnNoteObtained(const char* pszName)
 		m_HUD.QueueUpdate(kHUDBuildNoteCount);
 	if (pNote && bNew && pNote->nType == CTronNoteList::kTypeEmail)
 		m_aPendingEmails.push_back(*pNote);
+	// Retail 100aa150 pings "helpfile" for each new help file.
+	if (pNote && bNew && pNote->nType >= CTronNoteList::kTypeFirstHelp)
+		m_HUD.GetPings()->AddPing("helpfile");
 }
 
 void CTronInterfaceMgr::ShowNextEmail()
