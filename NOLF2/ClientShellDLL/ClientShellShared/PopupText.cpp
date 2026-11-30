@@ -46,7 +46,10 @@ void CPopupText::Init(bool bUsePopupState/*=true*/)
 	m_Text.Create(" ",0,0,g_pInterfaceResMgr->GetFont(0),8,LTNULL);
 	m_Frame.Create(g_pInterfaceResMgr->GetTexture("interface\\menu\\sprtex\\frame.dtx"),200,320,LTTRUE);
 #ifdef _TRONBUILD
-	m_Image.Create(LTNULL,1,1,LTTRUE);
+	// Retail 1014dc6b creates the image as the frame. A NULL texture makes Create fail, and the
+	// image then draws as a 9-part frame with corners that do not scale.
+	if (!m_Image.Create(g_pInterfaceResMgr->GetTexture("interface\\menu\\sprtex\\frame.dtx"),200,320,LTTRUE))
+		g_pLTClient->CPrint("CPopupText: cannot create the image control. The note images draw as 9-part frames.");
 	m_bShowImage = false;
 #endif
 
@@ -102,7 +105,7 @@ void CPopupText::Show(uint32 nTextId, uint8 nPopupId, const char* pszImage)
 	DisplayPopup(nPopupId, LTNULL, nTextId);
 
 	POPUP* pPopup = g_pPopupMgr->GetPopup(nPopupId);
-	if (!pPopup || !pszImage || !pszImage[0] || pPopup->sImageSize.x <= 0)
+	if (!pPopup || !pszImage || !pszImage[0])
 		return;
 
 	HTEXTURE hImage = g_pInterfaceResMgr->GetTexture(pszImage);
@@ -114,7 +117,12 @@ void CPopupText::Show(uint32 nTextId, uint8 nPopupId, const char* pszImage)
 
 	LTIntPt pos((640 - pPopup->sSize.x) / 2 + pPopup->sImageOffset.x, (480 - pPopup->sSize.y) / 2 + pPopup->sImageOffset.y);
 	m_Image.SetFrame(hImage);
-	m_Image.SetSize(pPopup->sImageSize.x, pPopup->sImageSize.y);
+	// Retail 1014df9b: without ImageSize, the image has the size of its texture.
+	uint32 nWidth = (uint32)pPopup->sImageSize.x;
+	uint32 nHeight = (uint32)pPopup->sImageSize.y;
+	if (pPopup->sImageSize.x <= 0 || pPopup->sImageSize.y <= 0)
+		g_pTexInterface->GetTextureDims(hImage, nWidth, nHeight);
+	m_Image.SetSize((uint16)nWidth, (uint16)nHeight);
 	m_Image.SetBasePos(pos);
 	m_Image.ApplyPosition(g_pInterfaceResMgr->GetYRatio(), g_pInterfaceResMgr->Get4x3Offset());
 	m_bShowImage = true;

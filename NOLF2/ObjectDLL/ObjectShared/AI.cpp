@@ -771,6 +771,7 @@ CAI::CAI() : CCharacter()
 	m_bAlwaysActivate = LTFALSE;
 #ifdef _TRONBUILD
 	m_nTalkIcons = 0;
+	m_nTalkIconStringId = 0;
 #endif
 	m_bCanTalk = true;
 
@@ -1174,6 +1175,13 @@ uint32 CAI::ObjectMessageFn(HOBJECT hSender, ILTMessage_Read *pMsg)
 
 	switch(messageID)
 	{
+#ifdef _TRONBUILD
+		case MID_QUERY_TARGET_PROPERTIES:
+		{
+			SendTalkIconProperty(hSender, pMsg);
+		}
+		break;
+#endif
 		case MID_DAMAGE:
 		{
 			if ( !Camera::IsActive() )
@@ -2137,6 +2145,71 @@ void CAI::HideCharacter(LTBOOL bHide)
 // ----------------------------------------------------------------------- //
 
 #ifdef _TRONBUILD
+void CAI::TalkIconOn(uint8 nIcon, uint32 nStringId)
+{
+	m_nTalkIcons = nIcon;
+	m_nTalkIconStringId = nStringId;
+
+	CAutoMessage cMsg;
+	cMsg.Writeuint8(MID_SFX_MESSAGE);
+	cMsg.Writeuint8(SFX_CHARACTER_ID);
+	cMsg.WriteObject(m_hObject);
+	cMsg.Writeuint8(CFX_TALKICON_ON);
+	g_pLTServer->SendToClient(cMsg.Read(), LTNULL, MESSAGE_GUARANTEED);
+
+	m_byFXFlags |= CHARCREATESTRUCT::eTalkIcon;
+	CreateSpecialFX();
+}
+
+void CAI::TalkIconOff()
+{
+	m_nTalkIcons = kTalkIcon_None;
+	m_nTalkIconStringId = 0;
+	if ( !(m_byFXFlags & CHARCREATESTRUCT::eTalkIcon) )
+		return;
+
+	CAutoMessage cMsg;
+	cMsg.Writeuint8(MID_SFX_MESSAGE);
+	cMsg.Writeuint8(SFX_CHARACTER_ID);
+	cMsg.WriteObject(m_hObject);
+	cMsg.Writeuint8(CFX_TALKICON_OFF);
+	g_pLTServer->SendToClient(cMsg.Read(), LTNULL, MESSAGE_GUARANTEED);
+
+	m_byFXFlags &= ~CHARCREATESTRUCT::eTalkIcon;
+	CreateSpecialFX();
+}
+
+// The client asks for the icon when the crosshair is on a talkable AI. Retail sends the string id for icon types 1 to 3.
+void CAI::SendTalkIconProperty(HOBJECT hSender, ILTMessage_Read *pMsg)
+{
+	CPlayerObj* pPlayer = IsPlayer(hSender) ? (CPlayerObj*)g_pLTServer->HandleToObject(hSender) : LTNULL;
+	if ( !pPlayer )
+		return;
+
+	bool bWanted = false;
+	uint8 nProps = pMsg->Readuint8();
+	for ( uint8 i = 0; i < nProps; ++i )
+	{
+		if ( pMsg->Readuint8() == TARGET_PROP_TALK_ICON )
+			bWanted = true;
+	}
+	if ( !bWanted )
+		return;
+
+	CAutoMessage cProps;
+	cProps.Writeuint8(TARGET_PROP_TALK_ICON);
+	cProps.Writeuint8(m_nTalkIcons);
+	if ( m_nTalkIcons )
+		cProps.Writeuint32(m_nTalkIconStringId);
+
+	CAutoMessage cMsg;
+	cMsg.Writeuint8(MID_QUERY_TARGET_PROPERTIES);
+	cMsg.WriteObject(m_hObject);
+	cMsg.Writeuint8(1);
+	cMsg.WriteMessage(cProps.Read());
+	g_pLTServer->SendToClient(cMsg.Read(), pPlayer->GetClient(), MESSAGE_GUARANTEED);
+}
+
 // The Tron levels turn on a talk icon when a line is ready, and the line turns it off.
 // The AI state does not count: without an icon, the activate command only reaches locked triggers.
 bool CAI::CanActivateNow()
@@ -2599,11 +2672,16 @@ bool CAI::HandleCommand(const CParsedMsg &cMsg)
 		else if ( cMsg.GetArg(0) == s_cTok_SayIcon ) nIcon = kTalkIcon_Say;
 		if ( nIcon )
 		{
-			// The optional second argument is a string ID for the icon. This port does not draw the icons.
+			// "1" shows the icon only if no icon shows. "0" removes any icon, as retail.
 			if ( cMsg.GetArgCount() > 1 && IsTrueChar(*cMsg.GetArg(1)) )
-				m_nTalkIcons |= nIcon;
+			{
+				if ( !m_nTalkIcons )
+					TalkIconOn( nIcon, cMsg.GetArgCount() > 2 ? (uint32)atoi( cMsg.GetArg(2) ) : 0 );
+			}
 			else
-				m_nTalkIcons &= ~nIcon;
+			{
+				TalkIconOff();
+			}
 			UpdateUserFlagCanActivate();
 			return true;
 		}
@@ -4759,6 +4837,7 @@ void CAI::Save(ILTMessage_Write *pMsg, uint32 dwSaveFlags)
 	SAVE_bool(m_bCanTalk);
 #ifdef _TRONBUILD
 	SAVE_BYTE(m_nTalkIcons);
+	SAVE_DWORD(m_nTalkIconStringId);
 #endif
 
 	SAVE_bool(m_bUnconscious);
@@ -4966,6 +5045,13 @@ void CAI::Load(ILTMessage_Read *pMsg, uint32 dwLoadFlags)
 	if( g_pVersionMgr->GetCurrentSaveVersion( ) >= CVersionMgr::kSaveVersion__TronTalkIcons )
 	{
 		LOAD_BYTE(m_nTalkIcons);
+		// Saves made before the client drew the icons have no icon bit in m_byFXFlags.
+		if ( m_nTalkIcons )
+			m_byFXFlags |= CHARCREATESTRUCT::eTalkIcon;
+	}
+	if( g_pVersionMgr->GetCurrentSaveVersion( ) >= CVersionMgr::kSaveVersion__TronTalkIconString )
+	{
+		LOAD_DWORD(m_nTalkIconStringId);
 	}
 #endif
 

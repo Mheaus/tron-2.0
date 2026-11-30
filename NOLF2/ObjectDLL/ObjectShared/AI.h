@@ -671,9 +671,14 @@ class CAI : public CCharacter, public IAISensing
 		LTBOOL		m_bAlwaysActivate;			// Do we always activate regardless of our state
 #ifdef _TRONBUILD
 		// Tron levels show an ask, listen or say icon on an AI that the player can talk to now.
-		enum { kTalkIcon_Ask = 1, kTalkIcon_Listen = 2, kTalkIcon_Say = 4 };
+		// One icon at a time, as retail. The values are the retail icon types.
+		enum { kTalkIcon_None = 0, kTalkIcon_Ask = 1, kTalkIcon_Say = 2, kTalkIcon_Listen = 3 };
 		uint8		m_nTalkIcons;
+		uint32		m_nTalkIconStringId;
 		bool		CanActivateNow();
+		void		TalkIconOn(uint8 nIcon, uint32 nStringId);
+		void		SendTalkIconProperty(HOBJECT hSender, ILTMessage_Read *pMsg);
+		void		TalkIconOff();
 #endif
 		LTBOOL		m_bPreserveActiveCmds;		// Should we not delete our active cmd's when used?
 		bool		m_bUnconscious;

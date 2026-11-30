@@ -113,6 +113,11 @@ struct PlayerSubroutine
 	SubState	eState;				// okay, foreign, corrupt, unusable, deleted
 	bool		bWorking;			// is a procedural working on this subroutine?
 
+	// Retail corruption cells (+0x1c), cell timer (+0x20) and spread direction (+0x24).
+	int			nCorruptCells;
+	float		fCellTimer;
+	int			nSpreadDir;
+
 	// HACK for Base code so that we know which model to use.
 	bool		bPrevious;
 	bool		bNext;
@@ -132,6 +137,7 @@ struct Procedural
 	int					iProcSlot;	// 1-5 (6?)
 	bool				bPlayerHasThis;
 	float				fTimeRequired;	// time (in seconds) to perform a complete operation
+	float				fAdditionalTime;	// retail AdditionalTimeRequired, times the corruption factor
 
 	LTIntPt				CenterPos;		// centerpoint of procedural
 	int					iRadius;		// size (radius) of control on screen
@@ -243,6 +249,19 @@ protected:
 	static bool			IsSystemBlock(const PlayerSubroutine *pSub);
 
 	void				ProceduralFinished(Procedural * pProc); // clean up a procedural operation
+
+	// Retail corruption spread (100928a0, 10092ec0, 10093160, 10094780, 10094fd0).
+	enum { kMemorySlots = 24 };
+	static int			GetSlotCount(SubVersion eVersion) { return 3 - (int)eVersion; }
+	static int			GetMaxCells(SubVersion eVersion) { return 3 * GetSlotCount(eVersion); }
+	float				GetCellTime() const;
+	float				GetCorruptionFactor(const PlayerSubroutine *pSub) const;
+	PlayerSubroutine*	FindSubroutineAtSlot(int nSlot) const;
+	void				UpdateCorruption(float fDeltaTime);
+	void				InfectSlot(int nSlot, int nDir, const PlayerSubroutine *pSource);
+
+	float				m_afSpreadTime[4];	// [Corruption] SpreadTime, seconds per cell by difficulty
+	bool				m_abSlotDone[kMemorySlots];
 
 	char				* m_SystemMemoryArray;
 

@@ -37,9 +37,10 @@ namespace
 #ifdef _TRONBUILD
 // Retail CSHELL.DLL titles: 20 "HELP FILES" and 109 "EMAILS". Help files are the notes of type 2 and up.
 CMenuMgr::CMenuMgr() :
-	m_MenuHelp(MENU_ID_HELP, 20, COMMAND_ID_VIEW_HELP, CTronNoteList::kTypeFirstHelp, 255),
-	m_MenuEmails(MENU_ID_EMAILS, 109, COMMAND_ID_VIEW_EMAIL, CTronNoteList::kTypeEmail, CTronNoteList::kTypeEmail)
+	m_MenuHelp(MENU_ID_HELP, 20, COMMAND_ID_VIEW_HELP, CTronNoteList::kTypeFirstHelp, 255, true),
+	m_MenuEmails(MENU_ID_EMAILS, 109, COMMAND_ID_VIEW_EMAIL, CTronNoteList::kTypeEmail, CTronNoteList::kTypeEmail, false)
 {
+	m_bOpenedByHotKey = false;
 #else
 CMenuMgr::CMenuMgr()
 {
@@ -199,6 +200,9 @@ LTBOOL CMenuMgr::HandleKeyDown (int vkey, int rep)
 		}
 		if (found && (!m_pCurrentMenu || (*iter)->m_id != m_pCurrentMenu->GetMenuID()) )
 		{
+#ifdef _TRONBUILD
+			m_bOpenedByHotKey = true;
+#endif
 			g_pInterfaceMgr->SwitchToMenu((*iter)->m_id);
 			bHK = true;
 			return LTTRUE;
@@ -812,6 +816,9 @@ LTBOOL CMenuMgr::OnCommandOn(int command)
 
 	if (found)
 	{
+#ifdef _TRONBUILD
+		m_bOpenedByHotKey = true;
+#endif
 		if (g_pInterfaceMgr->SwitchToMenu((*iter)->m_id))
 		{
 			bHK = true;

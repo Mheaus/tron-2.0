@@ -755,6 +755,9 @@ void CTronPlayerStats::UpdateObjectives(uint8 nThing, uint8 nType, uint32 dwId)
 				g_pLTClient->CPrint("mission parameter %d added", dwId);
                 m_bObjAdded = LTTRUE;
 			}
+				// Retail 100a9bfc pings "objectives" after each add, but not while the objectives key is down.
+				if (!g_pLTClient->IsCommandOn(COMMAND_ID_TOGGLE_PROGRESS))
+					((CTronHUDMgr*)g_pHUDMgr)->GetPings()->AddPing("objectives");
 		}
 		}
 		break;
@@ -1171,7 +1174,8 @@ void CTronPlayerStats::Load(ILTMessage_Read *pMsg)
 
 	if (g_pVersionMgr->GetCurrentSaveVersion() >= CVersionMgr::kSaveVersion__TronNotes)
 	{
-		m_NoteList.Load(pMsg, g_pVersionMgr->GetCurrentSaveVersion() >= CVersionMgr::kSaveVersion__TronNoteWhere);
+		m_NoteList.Load(pMsg, g_pVersionMgr->GetCurrentSaveVersion() >= CVersionMgr::kSaveVersion__TronNoteWhere,
+			g_pVersionMgr->GetCurrentSaveVersion() >= CVersionMgr::kSaveVersion__TronNoteRead);
 	}
 	else
 	{

@@ -135,6 +135,11 @@ public:
 	void	SlideOut();
 	void	AdjustControls();
 
+#ifdef _TRONBUILD
+	// Retail menu manager +0x5ce4: true after a key or a command opens a menu. Retail never clears it.
+	bool	WasOpenedByHotKey() const { return m_bOpenedByHotKey; }
+#endif
+
 private:
 
 	void	SwitchToMenu(CBaseMenu *pNewMenu);
@@ -143,6 +148,9 @@ private:
 	CBaseMenu*		m_pCurrentMenu;		// The current Menu
 	CBaseMenu*		m_pLastMenu;		// The last menu displayed
 	CSubMenu*		m_pSubMenu;		// The current sub Menu
+#ifdef _TRONBUILD
+	bool			m_bOpenedByHotKey;
+#endif
 
 	CMenuBar		m_MenuBar;
 

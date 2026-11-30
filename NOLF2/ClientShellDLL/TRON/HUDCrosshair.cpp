@@ -198,26 +198,16 @@ void CHUDCrosshair::Render()
 		RenderUnarmed();
 	RenderPSets();
 
+	// Retail draws the three texts with no shadow, and the prompt always in ActivationTextColor.
 	if( m_pStr )
 	{
-		m_pStr->SetPosition(m_x+2.0f,m_y+2.0f);
-		m_pStr->SetColor(argbBlack);
-		m_pStr->Render();
-
 		m_pStr->SetPosition(m_x,m_y);
-		if (g_pPlayerMgr->GetTargetMgr()->CanActivateTarget())
-			m_pStr->SetColor(m_StrColor);
-		else
-			m_pStr->SetColor(m_StrDisColor);
+		m_pStr->SetColor(m_StrColor);
 		m_pStr->Render();
 	}
 
 	if( m_pDbgStr )
 	{
-		m_pDbgStr->SetPosition(m_dbgx+1.0f,m_dbgy+1.0f);
-		m_pDbgStr->SetColor(argbBlack);
-		m_pDbgStr->Render();
-
 		m_pDbgStr->SetColor(m_DbgColor);
 		m_pDbgStr->SetPosition(m_dbgx,m_dbgy);
 		m_pDbgStr->Render();
@@ -225,10 +215,6 @@ void CHUDCrosshair::Render()
 
 	if (m_pInfoStr)
 	{
-		m_pInfoStr->SetPosition(m_infox+1.0f,m_infoy+1.0f);
-		m_pInfoStr->SetColor(argbBlack);
-		m_pInfoStr->Render();
-
 		m_pInfoStr->SetColor(m_InfoColor);
 		m_pInfoStr->SetPosition(m_infox,m_infoy);
 		m_pInfoStr->Render();
@@ -292,7 +278,8 @@ void CHUDCrosshair::Update()
 	if (strcmp(g_pPlayerMgr->GetTargetMgr()->GetDebugString(),m_pDbgStr->GetText()))
 		m_pDbgStr->SetText(g_pPlayerMgr->GetTargetMgr()->GetDebugString());
 
-	if (hObj == m_hObj && nID == m_nString)
+	// A prompt built from a server reply has no string id, so compare the text too.
+	if (hObj == m_hObj && nID == m_nString && !strcmp(g_pPlayerMgr->GetTargetMgr()->GetTargetString(), m_pStr->GetText()))
 		return;
 
 	m_hObj = hObj;

@@ -18,7 +18,9 @@
 class CMenuNotes : public CBaseMenu
 {
 public:
-	CMenuNotes(eMenuID eId, int nTitleId, int nCommand, int nMinType, int nMaxType);
+	// bOpenUnread: as the retail Help Files menu, show the unread notes in another colour, and open
+	// the newest note at once if it is unread.
+	CMenuNotes(eMenuID eId, int nTitleId, int nCommand, int nMinType, int nMaxType, bool bOpenUnread);
 
 	virtual LTBOOL	Init();
 	virtual void	Term();
@@ -43,12 +45,15 @@ private:
 	bool	IsListed(int nType) const { return nType >= m_nMinType && nType <= m_nMaxType; }
 	void	GetNoteName(int nTextId, char *pBuf, int nBufSize);
 	bool	ClosePopupIfVisible();
+	void	OpenNote(uint32 nIndex, CLTGUITextCtrl* pCtrl);
+	void	SetNoteColors(uint32 nIndex, CLTGUITextCtrl* pCtrl);
 
 	eMenuID			m_eId;
 	int				m_nTitleId;		// retail CRES string
 	int				m_nCommand;		// retail action that opens the menu
 	int				m_nMinType;
 	int				m_nMaxType;
+	bool			m_bOpenUnread;
 	CPopupText		m_PopupText;
 };
 

@@ -52,9 +52,14 @@ public:
 	uint32		GetCount() const { return (uint32)m_aAcquired.size(); }
 	const Note*	Get(uint32 nIndex) const;
 
+	// Retail note byte +7: the player opened the note in the Help Files menu.
+	bool		IsRead(uint32 nIndex) const;
+	void		SetRead(uint32 nIndex);
+
 	void		Save(ILTMessage_Write *pMsg);
 	// bHasPlace: the save stores the mission and level of each note (save version 12 and later).
-	void		Load(ILTMessage_Read *pMsg, bool bHasPlace);
+	// bHasRead: the save stores the read flag of each note (save version 16 and later).
+	void		Load(ILTMessage_Read *pMsg, bool bHasPlace, bool bHasRead);
 
 private:
 	int			Find(const char* pszName) const;
@@ -65,6 +70,7 @@ private:
 		int		nIndex;		// into m_aNotes
 		uint8	nMission;
 		uint8	nLevel;
+		bool	bRead;
 	};
 	std::vector<Acquired>	m_aAcquired;	// in the order the player got them
 };

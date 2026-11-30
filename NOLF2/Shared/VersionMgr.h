@@ -89,6 +89,12 @@ class CVersionMgr
 		static const TSaveVersion	kSaveVersion__TronLightCycle;
 		// Tron port saves from this version on store the console variable ramps of the client.
 		static const TSaveVersion	kSaveVersion__TronConsoleVarRamps;
+		// Tron port saves from this version on store the string id of the talk icon of an AI.
+		static const TSaveVersion	kSaveVersion__TronTalkIconString;
+		// Tron port saves from this version on store the read flag of each note.
+		static const TSaveVersion	kSaveVersion__TronNoteRead;
+		// Tron port saves from this version on store the corruption cells of each subroutine.
+		static const TSaveVersion	kSaveVersion__TronCorruptCells;
 #endif
 	private:
 		static const TSaveVersion	kSaveVersion__CurrentBuild;

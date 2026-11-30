@@ -20,14 +20,18 @@ namespace
 		MC_NOTE = MC_CUSTOM,
 	};
 
+	// Retail 101c2610: the colour of an unread help file that is not selected.
+	const uint32 kUnreadColor = 0xFFFFCB00;
+
 	CTronNoteList* GetNoteList()
 	{
 		return ((CTronPlayerStats*)g_pPlayerStats)->GetNoteList();
 	}
 }
 
-CMenuNotes::CMenuNotes(eMenuID eId, int nTitleId, int nCommand, int nMinType, int nMaxType)
+CMenuNotes::CMenuNotes(eMenuID eId, int nTitleId, int nCommand, int nMinType, int nMaxType, bool bOpenUnread)
 {
+	m_bOpenUnread = bOpenUnread;
 	m_eId = eId;
 	m_nTitleId = nTitleId;
 	m_nCommand = nCommand;
@@ -65,12 +69,7 @@ uint32 CMenuNotes::OnCommand(uint32 nCommand, uintptr_t nParam1, uint32 nParam2)
 
 	if (nCommand == MC_NOTE)
 	{
-		const CTronNoteList::Note* pNote = GetNoteList()->Get((uint32)nParam1);
-		if (pNote)
-		{
-			m_PopupText.Show((uint32)pNote->nTextId, (uint8)pNote->nType, pNote->sImage.c_str());
-			g_pInterfaceMgr->GetMenuMgr()->EnableMenuBar(false);
-		}
+		OpenNote((uint32)nParam1, (CLTGUITextCtrl*)m_List.GetSelectedControl());
 		return 1;
 	}
 	return CBaseMenu::OnCommand(nCommand, nParam1, nParam2);
@@ -88,6 +87,8 @@ void CMenuNotes::OnFocus(LTBOOL bFocus)
 	{
 		CTronNoteList* pList = GetNoteList();
 		uint16 nextItem = 0;
+		int nNewest = -1;
+		CLTGUITextCtrl* pNewestCtrl = LTNULL;
 		char szTemp[512];
 		for (uint32 i = 0; i < pList->GetCount(); i++)
 		{
@@ -114,10 +115,15 @@ void CMenuNotes::OnFocus(LTBOOL bFocus)
 				pCtrl = (CLTGUITextCtrl*)m_List.GetControl(ndx);
 			}
 			nextItem++;
+			if (nNewest < 0)
+			{
+				nNewest = (int)nIndex;
+				pNewestCtrl = pCtrl;
+			}
 			if (pCtrl)
 			{
 				pCtrl->SetParam1(nIndex);
-				pCtrl->SetColors(m_SelectedColor, m_NonSelectedColor, m_DisabledColor);
+				SetNoteColors(nIndex, pCtrl);
 			}
 		}
 
@@ -133,7 +139,39 @@ void CMenuNotes::OnFocus(LTBOOL bFocus)
 			ApplyPosition(g_pInterfaceResMgr->GetYRatio(), g_pInterfaceResMgr->Get4x3Offset());
 		}
 		SetSelection(GetIndex(&m_List));
+
+		// Retail 101c26c3: after a hot key opened a menu once, the newest listed note opens.
+		// Retail tests the read flag of the newest note of any type, not of the listed note.
+		// Only this menu sets the flag, so after a new email or build note the newest help
+		// file opens each time.
+		bool bNewestUnread = pList->GetCount() > 0 && !pList->IsRead(pList->GetCount() - 1);
+		if (m_bOpenUnread && nNewest >= 0 && g_pInterfaceMgr->GetMenuMgr()->WasOpenedByHotKey() && bNewestUnread)
+			OpenNote((uint32)nNewest, pNewestCtrl);
 	}
+}
+
+void CMenuNotes::SetNoteColors(uint32 nIndex, CLTGUITextCtrl* pCtrl)
+{
+	bool bUnread = m_bOpenUnread && !GetNoteList()->IsRead(nIndex);
+	pCtrl->SetColors(m_SelectedColor, bUnread ? kUnreadColor : m_NonSelectedColor, m_DisabledColor);
+}
+
+// Retail 101c2770.
+void CMenuNotes::OpenNote(uint32 nIndex, CLTGUITextCtrl* pCtrl)
+{
+	CTronNoteList* pList = GetNoteList();
+	const CTronNoteList::Note* pNote = pList->Get(nIndex);
+	if (!pNote)
+		return;
+
+	if (m_bOpenUnread && !pList->IsRead(nIndex))
+	{
+		pList->SetRead(nIndex);
+		if (pCtrl)
+			SetNoteColors(nIndex, pCtrl);
+	}
+	m_PopupText.Show((uint32)pNote->nTextId, (uint8)pNote->nType, pNote->sImage.c_str());
+	g_pInterfaceMgr->GetMenuMgr()->EnableMenuBar(false);
 }
 
 // Retail CSHELL.DLL 101c2030: the text before '@', or the first line cut at
