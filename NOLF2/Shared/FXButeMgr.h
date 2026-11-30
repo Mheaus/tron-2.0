@@ -245,6 +245,15 @@ struct DISCCLASSDATA : public PROJECTILECLASSDATA
 	// so that the code doesn't have to special case specific
 	// weapons.  Luckily, this is set automatically.
 	bool			bClusterDiscInfo;
+
+#ifdef _TRONBUILD
+	// Retail disc deflection after a blocked hit.
+	char			szDeflectAttachedFXName[ FXBMGR_MAX_NAME_LENGTH ];
+	char			szDeadlyDeflectAttachedFXName[ FXBMGR_MAX_NAME_LENGTH ];
+	char			szDeadlyDeflectSmiteFXName[ FXBMGR_MAX_NAME_LENGTH ];
+	float			fDeflectTotalTime;
+	float			fMPDeflectTotalTime;
+#endif
 };
 
 struct CLUSTERDISCCLASSDATA : public DISCCLASSDATA
