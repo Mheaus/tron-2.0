@@ -97,6 +97,9 @@ class CVersionMgr
 		static const TSaveVersion	kSaveVersion__TronCorruptCells;
 		// Tron port saves from this version on store the Escapable flag and the window style of a DecisionObject.
 		static const TSaveVersion	kSaveVersion__TronDecisionEscapable;
+		// Tron port saves from this version on store the performance ratings and the Jet version of the client,
+		// and the rating maxima of the server player.
+		static const TSaveVersion	kSaveVersion__TronRatings;
 #endif
 	private:
 		static const TSaveVersion	kSaveVersion__CurrentBuild;
