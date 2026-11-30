@@ -313,6 +313,16 @@ export const SCENARIOS = {
     ],
   },
 
+  // The folder button: persist() runs in its click, then the pick starts the game.
+  'choose-click': {
+    noPick: true,
+    steps: [
+      { wait: 1000, chooseFolder: true },
+      { waitFor: /storage: persist\(\) from the folder button/, timeout: 10000 },
+      { waitFor: /screen: ScreenMain/, timeout: 120000 },
+    ],
+  },
+
   // Keyboard only: open a screen from the main menu and come back with Escape.
   'menu-keys': {
     steps: [

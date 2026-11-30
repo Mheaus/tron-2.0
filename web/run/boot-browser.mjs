@@ -171,6 +171,11 @@ for (const step of scenario.steps) {
     if (step.clickSelector) await page.click(step.clickSelector);
     if (step.reload) await page.reload();
     if (step.pick) await pickGameFiles();
+    if (step.chooseFolder) {
+      // A trusted click on the folder button, as a player does; Playwright answers the file chooser.
+      const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.click('#choose')]);
+      await chooser.setFiles(gameDir);
+    }
     if (step.front) await page.bringToFront();
     if (step.profile) {
       const profile = await profileWorker(step.profile);
