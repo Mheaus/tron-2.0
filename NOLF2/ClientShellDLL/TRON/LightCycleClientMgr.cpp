@@ -1,11 +1,3 @@
-// ----------------------------------------------------------------------- //
-//
-// MODULE  : LightCycleClientMgr.cpp
-//
-// PURPOSE : Client light cycle manager
-//
-// ----------------------------------------------------------------------- //
-
 #include "Stdafx.h"
 #include "LightCycleClientMgr.h"
 #include "LightCycleShared.h"
@@ -100,20 +92,39 @@ CLightCycleClientMgr::Cyclist* CLightCycleClientMgr::FindCyclist(HOBJECT hObj)
 	return NULL;
 }
 
-void CLightCycleClientMgr::RemoveCyclist(HOBJECT hObj)
+CLightCycleClientMgr::Cyclist* CLightCycleClientMgr::FindCyclistById(uint16 nId)
 {
 	for (uint32 i = 0; i < m_Cyclists.size(); i++)
 	{
-		if (m_Cyclists[i]->hObject == hObj)
+		if (m_Cyclists[i]->nId == nId) return m_Cyclists[i];
+	}
+	return NULL;
+}
+
+void CLightCycleClientMgr::RemoveCyclist(uint16 nId)
+{
+	for (uint32 i = 0; i < m_Cyclists.size(); i++)
+	{
+		if (m_Cyclists[i]->nId == nId)
 		{
 			if (m_Cyclists[i]->bLocal)
 			{
 				m_bLocalTrailStarted = false;
+				RemoveLocalModel();
+				m_fRetryTime = -1.0f;
+			}
+			if (m_bDebug)
+			{
+				g_pLTClient->CPrint("LTCYCLE client remove id=%d local=%d", (int)nId, (int)m_Cyclists[i]->bLocal);
 			}
 			debug_delete(m_Cyclists[i]);
 			m_Cyclists.erase(m_Cyclists.begin() + i);
 			return;
 		}
+	}
+	if (m_bDebug)
+	{
+		g_pLTClient->CPrint("LTCYCLE client remove id=%d: no such cyclist", (int)nId);
 	}
 }
 
@@ -173,16 +184,8 @@ void CLightCycleClientMgr::OnMessage(ILTMessage_Read* pMsg)
 		case LCI_DEREZ_CYCLIST:		HandleDerez(pMsg);	break;
 
 		case LCI_REMOVE_CYCLIST:
-		{
-			HOBJECT hObj = pMsg->ReadObject();
-			if (hObj && hObj == g_pLTClient->GetClientObject())
-			{
-				RemoveLocalModel();
-				m_fRetryTime = -1.0f;
-			}
-			RemoveCyclist(hObj);
-		}
-		break;
+			RemoveCyclist(pMsg->Readuint16());
+			break;
 
 		case LCI_RACE_SKIP:
 			m_bRaceSkip = pMsg->Readbool();
@@ -199,6 +202,7 @@ void CLightCycleClientMgr::OnMessage(ILTMessage_Read* pMsg)
 
 void CLightCycleClientMgr::HandleAdd(ILTMessage_Read* pMsg)
 {
+	uint16 nId = pMsg->Readuint16();
 	HOBJECT hObj = pMsg->ReadObject();
 	uint8 nColorId = pMsg->Readuint8();
 	bool bCrashed = pMsg->Readbool();
@@ -210,7 +214,7 @@ void CLightCycleClientMgr::HandleAdd(ILTMessage_Read* pMsg)
 		return;
 	}
 
-	Cyclist* pCyclist = FindCyclist(hObj);
+	Cyclist* pCyclist = FindCyclistById(nId);
 	if (pCyclist && pCyclist->bLocal && m_bLocalTrailStarted)
 	{
 		// The server answers the start of the local trail. The local trail stays as it is.
@@ -220,9 +224,10 @@ void CLightCycleClientMgr::HandleAdd(ILTMessage_Read* pMsg)
 	if (!pCyclist)
 	{
 		pCyclist = debug_new(Cyclist);
-		pCyclist->hObject = hObj;
+		pCyclist->nId = nId;
 		m_Cyclists.push_back(pCyclist);
 	}
+	pCyclist->hObject = hObj;
 	pCyclist->nColorId = nColorId;
 	pCyclist->bCrashed = bCrashed;
 	pCyclist->bLocal = (hObj == g_pLTClient->GetClientObject());
@@ -265,9 +270,9 @@ void CLightCycleClientMgr::HandleAdd(ILTMessage_Read* pMsg)
 
 void CLightCycleClientMgr::HandleCorner(ILTMessage_Read* pMsg)
 {
-	HOBJECT hObj = pMsg->ReadObject();
+	uint16 nId = pMsg->Readuint16();
 	LTVector vPoint = pMsg->ReadLTVector();
-	Cyclist* pCyclist = FindCyclist(hObj);
+	Cyclist* pCyclist = FindCyclistById(nId);
 	if (pCyclist && !pCyclist->bLocal)
 	{
 		pCyclist->Trail.AddCorner(vPoint);
@@ -276,10 +281,11 @@ void CLightCycleClientMgr::HandleCorner(ILTMessage_Read* pMsg)
 
 void CLightCycleClientMgr::HandleDerez(ILTMessage_Read* pMsg)
 {
-	HOBJECT hObj = pMsg->ReadObject();
+	uint16 nId = pMsg->Readuint16();
 	LTVector vPoint = pMsg->ReadLTVector();
-	Cyclist* pCyclist = FindCyclist(hObj);
+	Cyclist* pCyclist = FindCyclistById(nId);
 	if (!pCyclist) return;
+	HOBJECT hObj = pCyclist->hObject;
 
 	pCyclist->bCrashed = true;
 	pCyclist->Trail.SetHead(vPoint);

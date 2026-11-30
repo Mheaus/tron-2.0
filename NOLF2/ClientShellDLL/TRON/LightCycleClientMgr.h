@@ -1,13 +1,3 @@
-// ----------------------------------------------------------------------- //
-//
-// MODULE  : LightCycleClientMgr.h
-//
-// PURPOSE : Client light cycle manager: the trail walls of all the
-//           cyclists, and the cycle of the local player (model, speed,
-//           turns, crashes and the retry question)
-//
-// ----------------------------------------------------------------------- //
-
 #ifndef __LIGHT_CYCLE_CLIENT_MGR_H__
 #define __LIGHT_CYCLE_CLIENT_MGR_H__
 
@@ -64,6 +54,7 @@ class CLightCycleClientMgr
 
 		struct Cyclist
 		{
+			uint16				nId;
 			HOBJECT				hObject;
 			uint8				nColorId;
 			CLightCycleTrail	Trail;
@@ -72,7 +63,8 @@ class CLightCycleClientMgr
 		};
 
 		Cyclist*	FindCyclist(HOBJECT hObj);
-		void		RemoveCyclist(HOBJECT hObj);
+		Cyclist*	FindCyclistById(uint16 nId);
+		void		RemoveCyclist(uint16 nId);
 		void		ClearCyclists();
 
 		void		HandleAdd(ILTMessage_Read* pMsg);

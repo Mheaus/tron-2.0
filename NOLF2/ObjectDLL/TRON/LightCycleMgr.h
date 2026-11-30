@@ -1,12 +1,3 @@
-// ----------------------------------------------------------------------- //
-//
-// MODULE  : LightCycleMgr.h
-//
-// PURPOSE : Server light cycle manager: the cyclists, their trails and
-//           the crashes into the trails
-//
-// ----------------------------------------------------------------------- //
-
 #ifndef _LIGHTCYCLEMGR_H_
 #define _LIGHTCYCLEMGR_H_
 
@@ -72,6 +63,8 @@ class CLightCycleMgr
 		struct Cyclist
 		{
 			LTObjRef			hObject;
+			// The messages name the cyclist by this id: the object can be gone on the client.
+			uint16				nId;
 			ILightCycleRider*	pRider;
 			uint8				nColorId;
 			CLightCycleTrail	Trail;
@@ -89,6 +82,7 @@ class CLightCycleMgr
 		void			DeleteCyclist(uint32 i);
 
 		std::vector<Cyclist*>	m_Cyclists;
+		uint16					m_nNextId;
 		bool					m_bDebug;
 };
 

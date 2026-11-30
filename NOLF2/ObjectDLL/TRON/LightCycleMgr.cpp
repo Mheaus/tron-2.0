@@ -1,11 +1,3 @@
-// ----------------------------------------------------------------------- //
-//
-// MODULE  : LightCycleMgr.cpp
-//
-// PURPOSE : Server light cycle manager
-//
-// ----------------------------------------------------------------------- //
-
 #include "StdAfx.h"
 #include "LightCycleMgr.h"
 #include "LightCycleShared.h"
@@ -30,6 +22,7 @@ namespace
 CLightCycleMgr::CLightCycleMgr()
 {
 	m_bDebug = false;
+	m_nNextId = 0;
 }
 
 bool CLightCycleMgr::Init()
@@ -81,6 +74,7 @@ void CLightCycleMgr::SendAdd(const Cyclist* pCyclist, HCLIENT hClient)
 	CAutoMessage cMsg;
 	cMsg.Writeuint8(MID_LIGHT_CYCLE_INFO);
 	cMsg.Writeuint8(LCI_ADD_CYCLIST);
+	cMsg.Writeuint16(pCyclist->nId);
 	cMsg.WriteObject(pCyclist->hObject);
 	cMsg.Writeuint8(pCyclist->nColorId);
 	cMsg.Writebool(pCyclist->bCrashed);
@@ -97,12 +91,11 @@ void CLightCycleMgr::SendPoint(uint8 nSubMsg, const Cyclist* pCyclist, const LTV
 {
 	// Before the add message, the add message carries the points and the crash.
 	if (!pCyclist->bSent) return;
-	HOBJECT hObj = pCyclist->hObject;
 
 	CAutoMessage cMsg;
 	cMsg.Writeuint8(MID_LIGHT_CYCLE_INFO);
 	cMsg.Writeuint8(nSubMsg);
-	cMsg.WriteObject(hObj);
+	cMsg.Writeuint16(pCyclist->nId);
 	cMsg.WriteLTVector(vPoint);
 	g_pLTServer->SendToClient(cMsg.Read(), LTNULL, MESSAGE_GUARANTEED);
 }
@@ -118,6 +111,7 @@ bool CLightCycleMgr::AddCyclist(HOBJECT hObj, ILightCycleRider* pRider, uint8 nC
 
 	Cyclist* pCyclist = debug_new(Cyclist);
 	pCyclist->hObject = hObj;
+	pCyclist->nId = m_nNextId++;
 	pCyclist->pRider = pRider;
 	pCyclist->nColorId = nColorId;
 	pCyclist->bTestCrashes = bTestCrashes;
@@ -146,7 +140,7 @@ void CLightCycleMgr::DeleteCyclist(uint32 i)
 	CAutoMessage cMsg;
 	cMsg.Writeuint8(MID_LIGHT_CYCLE_INFO);
 	cMsg.Writeuint8(LCI_REMOVE_CYCLIST);
-	cMsg.WriteObject(pCyclist->hObject);
+	cMsg.Writeuint16(pCyclist->nId);
 	g_pLTServer->SendToClient(cMsg.Read(), LTNULL, MESSAGE_GUARANTEED);
 
 	debug_delete(pCyclist);

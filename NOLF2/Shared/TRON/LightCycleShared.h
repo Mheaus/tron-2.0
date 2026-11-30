@@ -1,11 +1,3 @@
-// ----------------------------------------------------------------------- //
-//
-// MODULE  : LightCycleShared.h
-//
-// PURPOSE : Light cycle values that the client and the server share
-//
-// ----------------------------------------------------------------------- //
-
 #ifndef __LIGHT_CYCLE_SHARED_H__
 #define __LIGHT_CYCLE_SHARED_H__
 
@@ -13,10 +5,10 @@
 #include "ContainerCodes.h"
 
 // Sub-messages of MID_LIGHT_CYCLE_INFO. MsgIDs.h defines 1 to 3:
-//   LCI_ADD_CYCLIST     S->C  object, color id, start point
-//   LCI_REMOVE_CYCLIST  S->C  object
-//   LCI_DEREZ_CYCLIST   S->C  object, crash point
-#define LCI_TRAIL_CORNER			4	// S->C object, point. C->S point of a player turn.
+//   LCI_ADD_CYCLIST     S->C  cyclist id, object, color id, crashed, trail points
+//   LCI_REMOVE_CYCLIST  S->C  cyclist id
+//   LCI_DEREZ_CYCLIST   S->C  cyclist id, crash point
+#define LCI_TRAIL_CORNER			4	// S->C cyclist id, point. C->S point of a player turn.
 #define LCI_TRAIL_START				5	// C->S first point of the player trail
 #define LCI_CRASH					6	// C->S the player cycle hit a wall at a point
 #define LCI_RACE_REPLY				7	// C->S bool: true retries the race, false skips it
