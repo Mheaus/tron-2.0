@@ -611,6 +611,31 @@ void CAIButeMgr::SetSenseMask(int iSenseMask)
 //
 // ----------------------------------------------------------------------- //
 
+#ifdef _TRONBUILD
+// Retail Tron damage mask names (AIBUTES.TXT) of the types that DamageTypesEnum.h
+// does not have. The index is the retail damage type number.
+static int TronDamageTypeFromMaskName( const char* szName )
+{
+	static const char* const s_aszTronNames[] =
+	{
+		"PROD", "CORRODE", "ENERGY CLAW", "KNUCKLESANDWICH", "DISC", "SEQUENCER",
+		"CLUSTER", "SUFFUSION", "LOL", "BALL", "BALLLAUNCHER", "DRUNKENDIMS", "BLASTER",
+		"PRANKSTERBIT", "CLUSTERSHARDAMMO", "ENEMYDISC", "CORRUPTICDIMS", "CLUSTERAUTOBURST",
+		"RIOTSHIELDAMMO", "OPTIMIZEREXPLOSION", "SWATBLOCKMELEEATTACK", "FINDERWEAPON",
+		"PRANKSTERBITIMPLODE", "POWERBLOCK", "BALLRADIUS", "BALLLAUNCHERRADIUS", "DRUNKENDIMSRADIUS",
+	};
+	const int kFirstType = 33;
+	for( int i = 0; i < (int)( sizeof( s_aszTronNames ) / sizeof( s_aszTronNames[0] )); ++i )
+	{
+		if( stricmp( szName, s_aszTronNames[i] ) == 0 )
+		{
+			return kFirstType + i;
+		}
+	}
+	return -1;
+}
+#endif
+
 void CAIButeMgr::SetDamageMask(int iDamageMask)
 {
 	sprintf(s_aTagName, "DamageMask%d", iDamageMask);
@@ -638,6 +663,20 @@ void CAIButeMgr::SetDamageMask(int iDamageMask)
 				break;
 			}
 		}
+#ifdef _TRONBUILD
+		if( iDT == kNumDamageTypes )
+		{
+			int nTronType = TronDamageTypeFromMaskName( szTemp );
+			if( nTronType >= 0 )
+			{
+				m_aDamageMasks[iDamageMask].dfDamageTypes |= DamageTypeToFlag( (DamageType)nTronType );
+			}
+			else
+			{
+				g_pLTServer->CPrint( "AIButeMgr: %s %s names the unknown damage type \"%s\"", s_aTagName, s_aAttName, szTemp );
+			}
+		}
+#endif
 
 		++iDamage;
 	}

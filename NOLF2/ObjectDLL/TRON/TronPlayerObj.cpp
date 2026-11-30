@@ -125,7 +125,6 @@ int g_nNumSubConditions = (sizeof(g_SubConditions) / sizeof(char *));
 namespace
 {
 	int8 const TRONPLAYEROBJ_NO_DEFEND = -1;
-	float const TRONPLAYEROBJ_CLIENT_CAMERA_TIME_OLD_THRESHOLD = 1.0f;
 }
 
 
@@ -144,6 +143,7 @@ CTronPlayerObj::CTronPlayerObj()
 	, m_nDefendDuration( 0 )
 	, m_cDefendType( TRONPLAYEROBJ_NO_DEFEND )
 	, m_cDefendAmmoId( WMGR_INVALID_ID )
+	, m_cDefendWeaponId( WMGR_INVALID_ID )
 {
 	// Default sheeyot
 	memset(m_iPerformanceRatings,0,NUM_RATINGS*sizeof(uint8));
@@ -223,131 +223,54 @@ bool CTronPlayerObj::HandleMessageProjectile( HOBJECT hSender,
 
 
 		case MPROJ_START_SWAT_BLOCK:
-		case MPROJ_START_HOLD_BLOCK:
-		case MPROJ_START_ARM_BLOCK:
 		{
-			// get the rest of the info
+			// Retail: the swat block gives no defence (only the hold block does).
+			return true;
+		}
 
-			// get the weapon id
+		case MPROJ_START_HOLD_BLOCK:
+		case MPROJ_END_HOLD_BLOCK:
+		{
+			// The client writes the ammo id, then its time and the animation length in ms.
 			uint8 cAmmoId = pMsg->Readuint8();
+			int32 nClientTime = static_cast< int32 >( pMsg->Readuint32() );
+			int32 nDuration = static_cast< int32 >( pMsg->Readuint32() );
 
-			// get the timestamp
-			uint32 nDefendTimestamp = pMsg->Readuint8();
-
-			// get the animation length
-			uint32 nDefendDuration = pMsg->Readuint8();
-
-			// make sure the current weapon is the weapon
-			// being blocked with
-			CWeapon* pWeapon = m_pPlayerAttachments->GetWeapon();
-			if ( pWeapon->GetAmmoId() != cAmmoId )
+			CWeapon* pWeapon = m_pPlayerAttachments ? m_pPlayerAttachments->GetWeapon() : NULL;
+			if ( !pWeapon || pWeapon->GetAmmoId() != cAmmoId )
 			{
-				// Tut tut, no cheating!
-				//
-				// The weapon the user is trying to block with is
-				// different from the current weapon.
-				ASSERT( 0 );
-
+				g_pLTServer->CPrint( "TronPlayerObj: block message %d refused, ammo %d is not the current ammo", (int)nProjectileMessageSubType, (int)cAmmoId );
 				return true;
 			}
 
-			if ( TRONPLAYEROBJ_NO_DEFEND != m_cDefendType )
+			if ( MPROJ_START_HOLD_BLOCK == nProjectileMessageSubType )
 			{
-				// we are already handling a block, check
-				// if the new one is valid
-				if ( ( m_nDefendClientTimeStarted + m_nDefendDuration ) >
-					 static_cast< int >( nDefendTimestamp ) )
+				if ( ( TRONPLAYEROBJ_NO_DEFEND != m_cDefendType ) &&
+				     ( ( m_nDefendClientTimeStarted + m_nDefendDuration ) > nClientTime ) )
 				{
-					// Tut, tut, no cheating!
-					//
-					// The timestamp passed by the client is faster
-					// than is allowed.  If this assert is hit check,
-					// to make sure a defensive animation isn't getting
-					// nixed prematurely.
-					ASSERT( 0 );
-
+					g_pLTServer->CPrint( "TronPlayerObj: hold block refused, it starts before the end of the previous block animation" );
 					return true;
 				}
 			}
+			else if ( MPROJ_START_HOLD_BLOCK != m_cDefendType )
+			{
+				g_pLTServer->CPrint( "TronPlayerObj: end of hold block refused, no hold block started" );
+				return true;
+			}
 
-			// we're ok with the new block, setup the info
 			m_cDefendType = nProjectileMessageSubType;
-			m_nDefendClientTimeStarted = nDefendTimestamp;
-			m_nDefendServerTimeStarted =
-				static_cast< int >(
-					g_pLTServer->GetTime() * 1000.0f
-				);
-			m_nDefendDuration = nDefendDuration;
+			m_nDefendClientTimeStarted = nClientTime;
+			m_nDefendServerTimeStarted = static_cast< int >( g_pLTServer->GetTime() * 1000.0f );
+			m_nDefendDuration = nDuration;
 			m_cDefendAmmoId = cAmmoId;
+			m_cDefendWeaponId = static_cast< uint8 >( pWeapon->GetId() );
 
+			if ( getenv( "LT_DEBUG_DAMAGE" ) )
+			{
+				g_pLTServer->CPrint( "LTBLOCK %s weapon=%d duration=%dms", ( MPROJ_START_HOLD_BLOCK == m_cDefendType ) ? "start" : "end", (int)m_cDefendWeaponId, (int)nDuration );
+			}
 			return true;
 		}
-		break;
-
-		case MPROJ_END_HOLD_BLOCK:
-		{
-			// get the rest of the info
-
-			// get the weapon id
-			uint8 cAmmoId = pMsg->Readuint8();
-
-			// get the timestamp
-			uint32 nDefendTimestamp = pMsg->Readuint8();
-
-			// get the animation length
-			uint32 nDefendDuration = pMsg->Readuint8();
-
-			// make sure the current weapon is the weapon
-			// being blocked with
-			CWeapon* pWeapon = m_pPlayerAttachments->GetWeapon();
-			if ( pWeapon->GetAmmoId() != cAmmoId )
-			{
-				// Tut tut, no cheating!
-				//
-				// The weapon the user is trying to block with is
-				// different from the current weapon.
-				ASSERT( 0 );
-
-				return true;
-			}
-
-			if ( MPROJ_START_HOLD_BLOCK != m_cDefendType )
-			{
-				// Woa!  We can't end the hold block until
-				// after it starts!  Something is out of
-				// order, or there's some cheating going on!
-				ASSERT( 0 );
-
-				return true;
-			}
-
-			if ( ( m_nDefendClientTimeStarted + m_nDefendDuration ) >
-				 static_cast< int >( nDefendTimestamp ) )
-			{
-				// Tut, tut, no cheating!
-				//
-				// The timestamp passed by the client is faster
-				// than is allowed.  If this assert is hit check,
-				// to make sure a defensive animation isn't getting
-				// nixed prematurely.
-				ASSERT( 0 );
-
-				return true;
-			}
-
-			// we're ok with the new block, setup the info
-			m_cDefendType = nProjectileMessageSubType;
-			m_nDefendClientTimeStarted = nDefendTimestamp;
-			m_nDefendServerTimeStarted =
-				static_cast< int >(
-					g_pLTServer->GetTime() * 1000.0f
-				);
-			m_nDefendDuration = nDefendDuration;
-			m_cDefendAmmoId = cAmmoId;
-
-			return true;
-		}
-		break;
 
 		default:
 		{
@@ -627,486 +550,122 @@ bool CTronPlayerObj::IsDefending() const
 {
 	switch ( m_cDefendType )
 	{
-		case MPROJ_START_SWAT_BLOCK:
-		{
-			int32 nCurrentTime =
-				static_cast< int >(
-					g_pLTServer->GetTime() * 1000.0f
-				);
-
-			if ( ( m_nDefendServerTimeStarted + m_nDefendDuration ) > nCurrentTime )
-			{
-				return true;
-			}
-			else
-			{
-				return false;
-			}
-		}
-		break;
-
 		case MPROJ_START_HOLD_BLOCK:
-		{
 			return true;
-		}
-		break;
 
 		case MPROJ_END_HOLD_BLOCK:
 		{
-			int32 nCurrentTime =
-				static_cast< int >(
-					g_pLTServer->GetTime() * 1000.0f
-				);
-
-			if ( ( m_nDefendServerTimeStarted + m_nDefendDuration ) > nCurrentTime )
-			{
-				return true;
-			}
-			else
-			{
-				return false;
-			}
+			int32 nCurrentTime = static_cast< int >( g_pLTServer->GetTime() * 1000.0f );
+			return ( ( m_nDefendServerTimeStarted + m_nDefendDuration ) > nCurrentTime );
 		}
-		break;
-
-		case MPROJ_START_ARM_BLOCK:
-		{
-			int32 nCurrentTime =
-				static_cast< int >(
-					g_pLTServer->GetTime() * 1000.0f
-				);
-
-			if ( ( m_nDefendServerTimeStarted + m_nDefendDuration ) > nCurrentTime )
-			{
-				return true;
-			}
-			else
-			{
-				return false;
-			}
-		}
-		break;
 
 		default:
-		{
-			// not blocking
 			return false;
-		}
-		break;
-	};
+	}
 }
 
 // ----------------------------------------------------------------------- //
 //
 //	ROUTINE:	CTronPlayerObj::GetDefensePercentage()
 //
-//	PURPOSE:	How much of the attack damage has our defenese prevented
-//
-//	NOTES:		There are actually 2 defense percentages.  One is based
-//				on timing, i.e. player's reation speed, animation speed,
-//				etc.  The other is based on the player's orientation to
-//				the incoming projectile.  If the vector parameter is
-//				specified, BOTH percentages will be computed and the
-//				combined result will be returned.  If the vector is NOT
-//				specified, only the timing will be computed.
+//	PURPOSE:	Return the part of the damage that the hold block stops, as
+//				retail (0x10063f00): a timing part plus an orientation part,
+//				from the DefenseClassData of the block weapon.
+//				pDamageDir is the travel direction of the damage. If it is
+//				NULL, only the timing part is returned.
 //
 // ----------------------------------------------------------------------- //
-float CTronPlayerObj::GetDefensePercentage( LTVector const *pIncomingProjectilePosition /*=0*/) const
+float CTronPlayerObj::GetDefensePercentage( LTVector const *pDamageDir /*=0*/) const
 {
 	if ( TRONPLAYEROBJ_NO_DEFEND == m_cDefendType )
 	{
-		// not blocking
 		return 0.0f;
 	}
 
-	//
-	// Do this in 2 passes.  The first pass willl determine
-	// the contribution to the defense percentage due to the
-	// timing of the player/animations.  The second pass
-	// will add the contribution of the player's orientation.
-	//
-	float fDefenseTimingPercentage;
-	float fDefenseOrientationPercentage;
+	WEAPON const *pWeaponData = g_pWeaponMgr->GetWeapon( m_cDefendWeaponId );
+	if ( !pWeaponData || !pWeaponData->Defense.bValid )
+	{
+		return 0.0f;
+	}
+	DEFENSECLASSDATA const &defense = pWeaponData->Defense;
 
-	// get the weapon
-	AMMO const *pAmmoData = g_pWeaponMgr->GetAmmo( m_cDefendAmmoId );
-	ASSERT( 0 != pAmmoData );
-	ASSERT( 0 != pAmmoData->pProjectileFX );
-
-	// get the ammo specific data
-	DISCCLASSDATA *pDiscData =
-		dynamic_cast< DISCCLASSDATA* >(
-			pAmmoData->pProjectileFX->pClassData
-		);
-	ASSERT( 0 != pDiscData );
-
-
-	//
-	// Determine Timing Percentage
-	//
+	float fElapsed = g_pLTServer->GetTime() * 1000.0f - static_cast< float >( m_nDefendServerTimeStarted );
+	float fDuration = static_cast< float >( m_nDefendDuration );
+	float fTiming;
 
 	switch ( m_cDefendType )
 	{
-		case MPROJ_START_SWAT_BLOCK:
-		case MPROJ_START_ARM_BLOCK:
-		{
-			// get the current server time
-			float fCurrentServerTime = g_pLTServer->GetTime() * 1000.0f;
-
-			// make sure we're within the range of the block
-			if ( ( static_cast< int >( fCurrentServerTime ) -
-			       m_nDefendServerTimeStarted ) > m_nDefendDuration )
-			{
-				// nope, the block is over
-				return 0.0f;
-			}
-
-			// Swat and Arm defenses are similar, so fill out these
-			// variables uniquely (depending on which case we are
-			// handling), then use the common generic math to figure
-			// out the answer.
-			float fMidpointTime;
-			float fMaxStartTime;
-			float fMaxEndTime;
-			float fStartDefendPercentage;
-			float fMaxDefendPercentage;
-			float fEndDefendPercentage;
-
-			if ( MPROJ_START_SWAT_BLOCK == m_cDefendType )
-			{
-				// determine at exactly what time the midpoint takes place
-				// NOTE: this is relative time, not absolute
-				fMidpointTime = 
-					( pDiscData->fSwatDefendMidpoint * m_nDefendDuration );
-
-				// determine at exactly what time the max starts
-				// NOTE: this is relative time, not absolute
-				fMaxStartTime =
-					fMidpointTime - 
-					fMidpointTime * pDiscData->fSwatDefendStartMaxDefendPercentage;
-
-				// determine at exactly what time the max ends
-				// NOTE: this is relative time, not absolute
-				fMaxEndTime =
-					fMidpointTime +
-					(
-						( m_nDefendDuration - fMidpointTime ) *
-						pDiscData->fSwatDefendEndMaxDefendPercentage
-					);
-
-				// determine the starting defend percentage
-				fStartDefendPercentage = pDiscData->fSwatDefendStartDefendPercentage;
-
-				// detecmine the max defend percentage					
-				fMaxDefendPercentage = pDiscData->fSwatDefendMaxDefendPercentage;
-
-				// determine the ending defend percentage
-				fEndDefendPercentage = pDiscData->fSwatDefendEndDefendPercentage;
-			}
-			else if ( MPROJ_START_ARM_BLOCK == m_cDefendType )
-			{
-				// Not implemented yet.  The main question I haven't figured
-				// out yet is where does the information come from?
-				fMidpointTime = 0.0f;
-				fMaxStartTime = 0.0f;
-				fMaxEndTime = 0.0f;
-				fStartDefendPercentage = 0.0f;
-				fMaxDefendPercentage = 0.0f;
-				fEndDefendPercentage = 0.0f;
-			}
-
-			// determine at exactly how much time we've been in the block
-			// NOTE: this is relative time, not absolute
-			float fBlockTime = 
-				fCurrentServerTime - m_nDefendServerTimeStarted;
-
-			if ( ( -MATH_EPSILON <= fBlockTime ) && 
-			     ( fBlockTime <= fMaxStartTime ) )
-			{
-				// somewhere on the uprise
-				fDefenseTimingPercentage =
-					fStartDefendPercentage + 
-						(
-							(
-								( 
-									fMaxDefendPercentage -
-									fStartDefendPercentage
-								) /
-								fMaxStartTime 
-							) * 
-							fBlockTime
-						);
-			}
-			else if ( ( fMaxStartTime < fBlockTime ) &&
-			          ( fBlockTime <= fMaxEndTime ) )
-			{
-				// within the max range
-				fDefenseTimingPercentage = fMaxDefendPercentage;
-			}
-			else if ( ( fMaxEndTime < fBlockTime ) &&
-			          ( fBlockTime <= m_nDefendDuration ) )
-			{
-				// somewhere on the downfall
-				fDefenseTimingPercentage =
-					fMaxDefendPercentage - 
-						(
-							(
-								( 
-									fMaxDefendPercentage -
-									fEndDefendPercentage
-								) /
-								( m_nDefendDuration - fMaxEndTime )
-							) * 
-							( fBlockTime - fMaxEndTime )
-						);
-			}
-			else
-			{
-				// math problem, we should be here if we are outside
-				// the bounds of the defense
-				ASSERT( 0 );
-				fDefenseTimingPercentage = 0.0f;
-			}
-		}
-		break;
-
-
 		case MPROJ_START_HOLD_BLOCK:
 		{
-			// get the current server time
-			float fCurrentServerTime = g_pLTServer->GetTime() * 1000.0f;
-
-			// determine the starting defend percentage
-			float fStartDefendPercentage = pDiscData->fHoldDefendStartDefendPercentage;
-
-			// determine the max defend percentage					
-			float fMaxDefendPercentage = pDiscData->fHoldDefendMaxDefendPercentage;
-
-			// determine at exactly how much time we've been in the block
-			// NOTE: this is relative time, not absolute
-			float fBlockTime = 
-				fCurrentServerTime - m_nDefendServerTimeStarted;
-
-			if ( ( -MATH_EPSILON <= fBlockTime ) && 
-			     ( fBlockTime <= m_nDefendDuration ) )
+			if ( fElapsed < -MATH_EPSILON )
 			{
-				// somewhere on the uprise
-				fDefenseTimingPercentage =
-					fStartDefendPercentage + 
-						(
-							(
-								( 
-									fMaxDefendPercentage -
-									fStartDefendPercentage
-								) /
-								static_cast< float >( m_nDefendDuration )
-							) * 
-							fBlockTime
-						);
+				fTiming = 0.0f;
 			}
-			else if ( m_nDefendDuration < fBlockTime )
+			else if ( fElapsed <= fDuration && fDuration > 0.0f )
 			{
-				// within the max range
-				fDefenseTimingPercentage = fMaxDefendPercentage;
+				fTiming = defense.fStartDefendPercentage +
+					( defense.fMaxDefendPercentage - defense.fStartDefendPercentage ) / fDuration * fElapsed;
 			}
 			else
 			{
-				// math problem, we should be here if we are outside
-				// the bounds of the defense
-				ASSERT( 0 );
-				fDefenseTimingPercentage = 0.0f;
+				fTiming = defense.fMaxDefendPercentage;
 			}
 		}
 		break;
 
 		case MPROJ_END_HOLD_BLOCK:
 		{
-			// get the current server time
-			float fCurrentServerTime = g_pLTServer->GetTime() * 1000.0f;
-
-			// make sure we're within the range of the block
-			if ( ( static_cast< int >( fCurrentServerTime ) -
-			       m_nDefendServerTimeStarted ) > m_nDefendDuration )
+			if ( fElapsed > fDuration || fDuration <= 0.0f )
 			{
-				// nope, the block is over
 				return 0.0f;
 			}
-
-			// detecmine the max defend percentage					
-			float fMaxDefendPercentage = pDiscData->fHoldDefendMaxDefendPercentage;
-
-			// determine the ending defend percentage
-			float fEndDefendPercentage = pDiscData->fHoldDefendEndDefendPercentage;
-
-			// determine at exactly how much time we've been in the block
-			// NOTE: this is relative time, not absolute
-			float fBlockTime = 
-				fCurrentServerTime - m_nDefendServerTimeStarted;
-
-			// somewhere on the downfall
-			fDefenseTimingPercentage =
-				fMaxDefendPercentage - 
-					(
-						(
-							( 
-								fMaxDefendPercentage -
-								fEndDefendPercentage
-							) /
-							( m_nDefendDuration )
-						) * 
-						( fBlockTime )
-					);
+			fTiming = defense.fMaxDefendPercentage -
+				( defense.fMaxDefendPercentage - defense.fEndDefendPercentage ) / fDuration * fElapsed;
 		}
 		break;
 
 		default:
-		{
-			// There is some type of block defined that we
-			// are not handling, and we SHOULD be handling it.
-			ASSERT( 0 );
-
 			return 0.0f;
-		}
-		break;
-	};
-
-
-	//TODO: skip this section of the camera position is too old?
-
-	// check if the oriention percentage should be computed
-	if ( 0 == pIncomingProjectilePosition )
-	{
-		// No vector specifed, there is no way
-		// to compute orientation defense.
-		return fDefenseTimingPercentage;
 	}
 
-	//
-	// Determine Orientation percentage
-	//
-
-	// The 3 cases are the same, but they could have different
-	// control values.  Figure out what the specific variables
-	// are (depending on the specific type of block), then apply
-	// the generic equations.
-
-	float fOrientationMinDefendPercentage;
-	float fOrientationMaxDefendPercentage;
-	float fOrientationDeadZone;
-	float fOrientationMaxZone;
-
-	switch ( m_cDefendType )
+	if ( !pDamageDir )
 	{
-		case MPROJ_START_SWAT_BLOCK:
+		return fTiming;
+	}
+
+	// Retail uses the reverse of the damage direction, in the horizontal plane.
+	LTVector vToSource( -pDamageDir->x, 0.0f, -pDamageDir->z );
+	LTRotation rRot;
+	g_pLTServer->GetObjectRotation( m_hObject, &rRot );
+	LTVector vForward = rRot.Forward();
+	vForward.y = 0.0f;
+
+	float fOrientation = defense.fOrientationMaxDefense;
+	if ( vToSource.MagSqr() > MATH_EPSILON && vForward.MagSqr() > MATH_EPSILON )
+	{
+		vToSource.Normalize();
+		vForward.Normalize();
+		float fAngle = ltacosf( LTCLAMP( vForward.Dot( vToSource ), -1.0f, 1.0f ) );
+		float fDeadZoneStart = MATH_PI - defense.fOrientationDeadZone;
+
+		if ( fAngle <= defense.fOrientationMaxZone )
 		{
-			fOrientationMinDefendPercentage  = pDiscData->fSwatDefendOrientationMinDefendPercentage;
-			fOrientationMaxDefendPercentage  = pDiscData->fSwatDefendOrientationMaxDefendPercentage;
-			fOrientationDeadZone             = MATH_PI - pDiscData->fSwatDefendOrientationDeadZone;
-			fOrientationMaxZone              = pDiscData->fSwatDefendOrientationMaxZone;
+			fOrientation = defense.fOrientationMaxDefense;
 		}
-		break;
-
-		case MPROJ_START_HOLD_BLOCK:
-		case MPROJ_END_HOLD_BLOCK:
+		else if ( fAngle <= fDeadZoneStart )
 		{
-			fOrientationMinDefendPercentage  = pDiscData->fHoldDefendOrientationMinDefendPercentage;
-			fOrientationMaxDefendPercentage  = pDiscData->fHoldDefendOrientationMaxDefendPercentage;
-			fOrientationDeadZone             = MATH_PI - pDiscData->fHoldDefendOrientationDeadZone;
-			fOrientationMaxZone              = pDiscData->fHoldDefendOrientationMaxZone;
+			fOrientation = defense.fOrientationMaxDefense +
+				( fAngle - defense.fOrientationMaxZone ) *
+				( defense.fOrientationMinDefense - defense.fOrientationMaxDefense ) /
+				( fDeadZoneStart - defense.fOrientationMaxZone );
 		}
-		break;
-
-		case MPROJ_START_ARM_BLOCK:
+		else
 		{
-			// Not implemented yet.  The main question I haven't figured
-			// out yet is where does the information come from?
-			fOrientationMinDefendPercentage  = 0.0f;
-			fOrientationMaxDefendPercentage  = 0.0f;
-			fOrientationDeadZone             = 0.0f;
-			fOrientationMaxZone              = 0.0f;
+			fOrientation = 0.0f;
 		}
-		break;
-
-		default:
-		{
-			// There is some type of block defined that we
-			// are not handling, and we SHOULD be handling it.
-			ASSERT( 0 );
-
-			return 0.0f;
-		}
-		break;
-	};
-
-	LTRESULT ltResult;
-	LTVector vDefendPos;
-	LTVector vDefendPosToProjectile;
-
-	// get the player's position
-	ltResult = g_pLTServer->GetObjectPos( m_hObject, &vDefendPos );
-	ASSERT( LT_OK == ltResult );
-
-	// REMOVE THIS CODE FOR FINAL RELEASE, BUT LEAVE FOR TESTING MULTIPLAYER
-	// print a warning if the time is new enough
-	if ( TRONPLAYEROBJ_CLIENT_CAMERA_TIME_OLD_THRESHOLD < ( g_pLTServer->GetTime() - m_nClientCameraOffsetTimeReceivedMS ) )
-	{
-		g_pLTServer->CPrint( "Client Camera Offset time is low, possible lag\n" );
-		g_pLTServer->CPrint( "   condition that will affect defensive accuracy.\n" );
-		g_pLTServer->CPrint( "   Currnt value is %5.3f units old.\n", ( g_pLTServer->GetTime() - m_nClientCameraOffsetTimeReceivedMS ) );
-
-	}
-	
-	// add the camera offset vDefendPos += m_vClientCameraOffset;
-
-	// find a unit vector from us to the projectile
-	vDefendPosToProjectile  = *pIncomingProjectilePosition -
-	                         ( m_vClientCameraOffset +
-	                           vDefendPos );
-	vDefendPosToProjectile.y = 0;
-	vDefendPosToProjectile.Normalize();
-
-	// determine a forward vector reprensenting the direction the
-	// player is facing
-	LTRotation vPlayerViewOrientation;
-	ltResult = g_pLTServer->GetObjectRotation( m_hObject, &vPlayerViewOrientation );
-	ASSERT( LT_OK == ltResult );
-
-	LTVector vPlayerViewForward = vPlayerViewOrientation.Forward();
-	vPlayerViewForward.y = 0;
-	vPlayerViewForward.Normalize();
-
-	float fDotProd = vPlayerViewForward.Dot( vDefendPosToProjectile );
-
-	// find the angle between the two vectors
-	float fDefenseAngle = ltacosf( vPlayerViewForward.Dot( vDefendPosToProjectile ) );
-
-	if ( ( MATH_EPSILON <= fDefenseAngle) && ( fDefenseAngle <= fOrientationMaxZone ) )
-	{
-		// it's within the max zone
-		fDefenseOrientationPercentage = fOrientationMaxDefendPercentage;
-	}
-	else if ( ( fOrientationMaxZone < fDefenseAngle) && ( fDefenseAngle <= fOrientationDeadZone ) )
-	{
-		// it's within the dropoff range
-		fDefenseOrientationPercentage = 
-			fOrientationMaxDefendPercentage +
-			( fDefenseAngle - fOrientationMaxZone ) *
-				( fOrientationMinDefendPercentage - fOrientationMaxDefendPercentage ) /
-				( fOrientationDeadZone - fOrientationMaxZone );
-	}
-	else if ( fOrientationDeadZone <= fDefenseAngle)
-	{
-		// it's within the dead zone
-		fDefenseOrientationPercentage = 0.0f;
 	}
 
-	//
-	// Final Defense Result
-	//
-
-	float fFinalDefensePercentage = fDefenseTimingPercentage -
-	                                fDefenseOrientationPercentage;
-	return fFinalDefensePercentage;
+	return fTiming + fOrientation;
 }
 
 
@@ -1131,14 +690,39 @@ static bool IsBlockableDamage( DamageType eType )
 	}
 }
 
+void CTronPlayerObj::SendBlockedMessage( float fDefense ) const
+{
+	CAutoMessage cMsg;
+	cMsg.Writeuint8( MID_PROJECTILE );
+	cMsg.Writeuint8( MPROJ_BLOCKED );
+	cMsg.Writeuint8( m_cDefendType );
+	cMsg.Writefloat( fDefense );
+	g_pLTServer->SendToClient( cMsg.Read(), m_hClient, MESSAGE_GUARANTEED );
+}
+
 bool CTronPlayerObj::FilterDamage( DamageStruct *pDamageStruct )
 {
 	if ( IsDefending() && IsBlockableDamage( pDamageStruct->eType ) )
 	{
-		// player is defending, attenuate the damage to take
-		float fDefenseModifier = GetDefensePercentage( &pDamageStruct->vDir );
+		float fDefense = GetDefensePercentage( &pDamageStruct->vDir );
+		float fBefore = pDamageStruct->fDamage;
+		pDamageStruct->fDamage *= ( 1.0f - fDefense );
 
-		pDamageStruct->fDamage *= ( 1.0f - fDefenseModifier );
+		if ( getenv( "LT_DEBUG_DAMAGE" ) )
+		{
+			g_pLTServer->CPrint( "LTBLOCK type=%d defense=%.2f damage %.1f -> %.1f", (int)pDamageStruct->eType, fDefense, fBefore, LTMAX( pDamageStruct->fDamage, 0.0f ) );
+		}
+
+		if ( fDefense > 0.0f && WMGR_INVALID_ID != pDamageStruct->nAmmoId )
+		{
+			SendBlockedMessage( fDefense );
+		}
+
+		// Retail: a block that stops all the damage cancels the hit.
+		if ( pDamageStruct->fDamage <= 1.0e-11f )
+		{
+			return false;
+		}
 	}
 
 	// Retail: the armor subroutines reduce all damage, except a crush that the player causes.
@@ -1163,31 +747,6 @@ bool CTronPlayerObj::FilterDamage( DamageStruct *pDamageStruct )
 
 void CTronPlayerObj::HandleDamage(const DamageStruct& damage)
 {
-	if ( WMGR_INVALID_ID != damage.nAmmoId )
-	{
-		// hit by a weapon of some sort
-		if ( IsDefending() )
-		{
-			// send a message to the player detailing a successful block
-			CAutoMessage cMsg;
-			LTRESULT ltResult;
-
-			cMsg.Writeuint8( MID_PROJECTILE );
-
-			// write the projectile message subtype
-			cMsg.Writeuint8( MPROJ_BLOCKED );
-
-			// write the defense type
-			cMsg.Writeuint8( m_cDefendType );
-
-			// write the defense percentage
-			cMsg.Writefloat( GetDefensePercentage( &damage.vDir ) );
-
-			ltResult = g_pLTServer->SendToClient( cMsg.Read(), m_hClient, MESSAGE_GUARANTEED );
-			ASSERT( LT_OK == ltResult );
-		}
-	}
-
 	CPlayerObj::HandleDamage( damage );
 }
 
@@ -1557,6 +1116,7 @@ void CTronPlayerObj::ResetDefend()
 	m_nDefendDuration = 0;
 	m_cDefendType = TRONPLAYEROBJ_NO_DEFEND;
 	m_cDefendAmmoId = 0;
+	m_cDefendWeaponId = WMGR_INVALID_ID;
 
 }
 
