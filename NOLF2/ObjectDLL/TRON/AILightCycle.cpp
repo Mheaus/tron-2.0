@@ -111,6 +111,18 @@ uint32 AILightCycle::EngineMessageFn(uint32 messageID, void *pData, LTFLOAT fDat
 			break;
 		}
 
+		case MID_SAVEOBJECT:
+		{
+			Save((ILTMessage_Write*)pData);
+			break;
+		}
+
+		case MID_LOADOBJECT:
+		{
+			Load((ILTMessage_Read*)pData);
+			break;
+		}
+
 		default: break;
 	}
 
@@ -492,5 +504,58 @@ void AILightCycle::DoCrash(const LTVector& vPoint)
 	if (!m_sCrashCmd.empty())
 	{
 		g_pCmdMgr->Process(m_sCrashCmd.c_str(), m_hObject, m_hObject);
+	}
+}
+
+void AILightCycle::Save(ILTMessage_Write *pMsg)
+{
+	pMsg->Writebool(m_bColorValid);
+	pMsg->Writeuint8(m_nColorId);
+	pMsg->Writeuint8((uint8)m_eBehavior);
+	pMsg->WriteString(m_sCrashCmd.c_str());
+	pMsg->WriteString(m_sRemoveCmd.c_str());
+	pMsg->WriteString(m_sRezInFXDoneCmd.c_str());
+	pMsg->Writebool(m_bRunning);
+	pMsg->Writebool(m_bPaused);
+	pMsg->Writebool(m_bCrashed);
+	pMsg->Writeuint8((uint8)m_nHeading);
+}
+
+void AILightCycle::Load(ILTMessage_Read *pMsg)
+{
+	char szCmd[1024];
+	m_bColorValid = pMsg->Readbool();
+	m_nColorId = pMsg->Readuint8();
+	m_eBehavior = (Behavior)pMsg->Readuint8();
+	pMsg->ReadString(szCmd, sizeof(szCmd));
+	m_sCrashCmd = szCmd;
+	pMsg->ReadString(szCmd, sizeof(szCmd));
+	m_sRemoveCmd = szCmd;
+	pMsg->ReadString(szCmd, sizeof(szCmd));
+	m_sRezInFXDoneCmd = szCmd;
+	bool bRunning = pMsg->Readbool();
+	m_bPaused = pMsg->Readbool();
+	m_bCrashed = pMsg->Readbool();
+	m_nHeading = pMsg->Readuint8() & 3;
+
+	const LIGHTCYCLE_COLOR* pColor = CLightCycleButeMgr::Instance()->GetColor(m_nColorId);
+	if (!m_bColorValid || !pColor || !CLightCycleButeMgr::Instance()->GetSpeeds(pColor, m_Speeds))
+	{
+		m_bColorValid = false;
+		return;
+	}
+	m_pType = CLightCycleButeMgr::Instance()->GetType(pColor->nCycleType);
+	m_fSpeed = GetBaseSpeed();
+
+	SetNextUpdate(UPDATE_NEXT_FRAME);
+
+	// The trails are not saved: a riding cycle starts a new trail where it is.
+	if (m_bCrashed)
+	{
+		g_pLTServer->RemoveObject(m_hObject);
+	}
+	else if (bRunning)
+	{
+		Start();
 	}
 }

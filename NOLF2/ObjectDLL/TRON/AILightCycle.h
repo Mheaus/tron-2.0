@@ -47,6 +47,8 @@ class AILightCycle : public GameBase, public ILightCycleRider
 		bool		ChooseTurn(float fNow, float fLookAhead, int& nNewHeading);
 		HOBJECT		FindPlayerCycle(LTVector& vPlayerPos, LTVector& vPlayerDir) const;
 		void		DoCrash(const LTVector& vPoint);
+		void		Save(ILTMessage_Write *pMsg);
+		void		Load(ILTMessage_Read *pMsg);
 
 		uint8				m_nColorId;
 		bool				m_bColorValid;
