@@ -36,6 +36,7 @@
 #include "HUDIONodeCam.h"
 #include "HUDLightCycle.h"
 #include "HUDPings.h"
+#include "HUDProcedurals.h"
 #include "HUDCamFX.h"
 
 //******************************************************************************************
@@ -71,6 +72,7 @@ protected:
 	CHUDWeapon			m_Weapon;
 	CHUDIONodeCam		m_IONodeCam;
 	CHUDPings			m_Pings;
+	CHUDProcedurals		m_Procedurals;
 	CHUDCamFX			m_CamFX;
 };
 extern CHUDCrosshair*		g_pCrosshair;

@@ -140,6 +140,8 @@ Procedural::Procedural()
 	nNameId			= 0;
 	nDescriptionId	= 0;
 	nCompletionId	= 0;
+	nVerbId			= 0;
+	szIndicatorIcon[0] = 0;
 	iProcSlot		= 0;
 	bPlayerHasThis	= false;
 	fTimeRequired	= 1.0f;
@@ -301,6 +303,8 @@ LTBOOL CSubroutineMgr::Init(const char* szAttributeFile)
 		pNew->nNameId = (uint16)m_buteMgr.GetInt(s_aTagName, PROCEDURAL_NAME_ID, 0);
 		pNew->nDescriptionId = (uint16)m_buteMgr.GetInt(s_aTagName, PROCEDURAL_DESC, 0);
 		pNew->nCompletionId = (uint16)m_buteMgr.GetInt(s_aTagName, PROCEDURAL_COMPLETION, 0);
+		pNew->nVerbId = (uint16)m_buteMgr.GetInt(s_aTagName, "VerbId", 0);
+		m_buteMgr.GetString(s_aTagName, "IndicatorIcon", "", pNew->szIndicatorIcon, sizeof(pNew->szIndicatorIcon));
 		m_buteMgr.GetString(s_aTagName, PROCEDURAL_INTROFX, "", pNew->szIntroFX, sizeof(pNew->szIntroFX));
 		m_buteMgr.GetString(s_aTagName, "WorkSound", "", pNew->szWorkSound, sizeof(pNew->szWorkSound));
 

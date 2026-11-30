@@ -135,6 +135,8 @@ struct Procedural
 	uint16				nNameId;
 	uint16				nDescriptionId;
 	uint16				nCompletionId;	// string to display when a procedural finishes
+	uint16				nVerbId;		// text of the procedural HUD, for example "Port Progress"
+	char				szIndicatorIcon[SUBROUTINE_MAX_FILE_PATH];	// icon of the procedural HUD
 	int					iProcSlot;	// 1-5 (6?)
 	bool				bPlayerHasThis;
 	float				fTimeRequired;	// time (in seconds) to perform a complete operation
