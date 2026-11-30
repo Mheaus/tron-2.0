@@ -61,6 +61,9 @@ class CTronPlayerObj : public CPlayerObj
 		void HandleCompile(ILTMessage_Read *pMsg);
 		void HandleSwatMeleeAttack(ILTMessage_Read *pMsg);
 
+		// A weapon of the client uses energy (retail message 162).
+		void UseEnergy(float fAmount);
+
 		// Defense
 		virtual bool	IsDefending() const;
 		virtual float	GetDefensePercentage( LTVector const *pDamageDir = 0 ) const;

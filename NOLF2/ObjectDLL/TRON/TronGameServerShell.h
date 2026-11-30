@@ -38,6 +38,7 @@ class CTronGameServerShell : public CGameServerShell
 		// Tron specific MID_ messages
 		void HandlePlayerCompile(HCLIENT hSender, ILTMessage_Read *pMsg);
 		void HandleSwatMeleeAttack(HCLIENT hSender, ILTMessage_Read *pMsg);
+		void HandleUseEnergy(HCLIENT hSender, ILTMessage_Read *pMsg);
 
 	private:
 

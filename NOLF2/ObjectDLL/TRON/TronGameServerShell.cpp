@@ -106,6 +106,7 @@ void CTronGameServerShell::OnMessage(HCLIENT hSender, ILTMessage_Read *pMsg)
 	{
 		case MID_COMPILE:	HandlePlayerCompile	(hSender, pMsg);	break;
 		case MID_SWAT_MELEE_ATTACK:	HandleSwatMeleeAttack	(hSender, pMsg);	break;
+		case MID_PLAYER_USE_ENERGY:	HandleUseEnergy	(hSender, pMsg);	break;
 		default: CGameServerShell::OnMessage(hSender,pMsg);
 	}
 }
@@ -151,6 +152,23 @@ void CTronGameServerShell::HandleSwatMeleeAttack(HCLIENT hSender, ILTMessage_Rea
 	if (pPlayer)
 	{
 		pPlayer->HandleSwatMeleeAttack(pMsg);
+	}
+}
+
+// ----------------------------------------------------------------------- //
+//
+//	ROUTINE:	CTronGameServerShell::HandleUseEnergy
+//
+//	PURPOSE:	A weapon of the client uses energy
+//
+// ----------------------------------------------------------------------- //
+void CTronGameServerShell::HandleUseEnergy(HCLIENT hSender, ILTMessage_Read *pMsg)
+{
+	CTronPlayerObj* pPlayer = (CTronPlayerObj*)g_pLTServer->GetClientUserData(hSender);
+
+	if (pPlayer)
+	{
+		pPlayer->UseEnergy(pMsg->Readfloat());
 	}
 }
 

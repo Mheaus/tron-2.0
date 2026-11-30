@@ -32,6 +32,9 @@
 #include "ClientResShared.h"
 #include "PlayerViewAttachmentMgr.h"
 #include "GadgetTargetFX.h"
+#ifdef _TRONBUILD
+#include "../TRON/RatingMgr.h"
+#endif
 
 //
 // Externs
@@ -1030,6 +1033,13 @@ WeaponState CClientWeapon::Update( bool bFire, FireType eFireType /*=FT_NORMAL_F
 	{
 		return W_IDLE;
 	}
+
+#ifdef _TRONBUILD
+	if ( bFire && IsFireBlockedByEnergy() )
+	{
+		bFire = false;
+	}
+#endif
 
 	// If the player is trying to fire and
 	// we are allowed to set the last fire
@@ -4682,7 +4692,87 @@ void CClientWeapon::Fire( bool bFire )
 
 	// send a fire message to the server
 	SendFireMessage( bFire, fPerturb, vFirePos, vF, vObjectImpactPos, hObjectImpact );
+
+#ifdef _TRONBUILD
+	if ( UsesEnergyPerShot() )
+	{
+		UseEnergy( GetEnergyCost() );
+	}
+#endif
 }
+
+#ifdef _TRONBUILD
+// ----------------------------------------------------------------------- //
+//
+//	ROUTINE:	CClientWeapon::GetEnergyCost()
+//
+//	PURPOSE:	Retail 0x10098430: the cost goes from EnergyRequiredMin at
+//				weapon efficiency 0 to EnergyRequiredMax at 100, and is
+//				EnergyRequiredSurge in surge mode.
+//
+// ----------------------------------------------------------------------- //
+
+float CClientWeapon::GetEnergyCost() const
+{
+	if ( !m_pAmmo || !g_pRatingMgr )
+	{
+		return 0.0f;
+	}
+
+	// Rating_Accuracy is the "weapon efficiency" rating of the retail interface.
+	return InterpolateRating< float >( Rating_Accuracy,
+		m_pAmmo->fEnergyRequiredMin,
+		m_pAmmo->fEnergyRequiredMax,
+		m_pAmmo->fEnergyRequiredSurge );
+}
+
+bool CClientWeapon::HasEnoughEnergy() const
+{
+	return GetEnergyCost() <= (float)g_pPlayerStats->GetEnergy();
+}
+
+// ----------------------------------------------------------------------- //
+//
+//	ROUTINE:	CClientWeapon::IsFireBlockedByEnergy()
+//
+//	PURPOSE:	Retail 0x100984b0: without enough energy, a new shot cannot
+//				start. A shot that already started ends.
+//
+// ----------------------------------------------------------------------- //
+
+bool CClientWeapon::IsFireBlockedByEnergy() const
+{
+	if ( HasEnoughEnergy() )
+	{
+		return false;
+	}
+
+	switch ( GetState() )
+	{
+		case W_BEGIN_FIRING:
+		case W_FIRED:
+		case W_SWAT_DEFENSE:
+		case W_RELOADING:
+		case W_FIRING_NOAMMO:
+			return false;
+		default:
+			return true;
+	}
+}
+
+void CClientWeapon::UseEnergy( float fAmount )
+{
+	if ( fAmount <= 0.0f )
+	{
+		return;
+	}
+
+	CAutoMessage cMsg;
+	cMsg.Writeuint8( MID_PLAYER_USE_ENERGY );
+	cMsg.Writefloat( fAmount );
+	g_pLTClient->SendToServer( cMsg.Read(), MESSAGE_GUARANTEED );
+}
+#endif
 
 
 // ----------------------------------------------------------------------- //

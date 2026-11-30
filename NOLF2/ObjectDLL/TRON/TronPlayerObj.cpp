@@ -570,6 +570,30 @@ void CTronPlayerObj::HandleCompile(ILTMessage_Read *pMsg)
 
 // ----------------------------------------------------------------------- //
 //
+//	ROUTINE:	CTronPlayerObj::UseEnergy
+//
+//	PURPOSE:	Take the energy of a weapon shot from the player
+//
+// ----------------------------------------------------------------------- //
+
+void CTronPlayerObj::UseEnergy(float fAmount)
+{
+	if ( !(fAmount > 0.0f) )
+	{
+		return;
+	}
+
+	const float fBefore = m_damage.GetEnergy();
+	m_damage.SetEnergy( LTMAX( 0.0f, fBefore - fAmount ) );
+
+	if( getenv("LT_DEBUG_DAMAGE") )
+	{
+		g_pLTServer->CPrint("LTENERGY use=%.2f before=%.2f after=%.2f", fAmount, fBefore, m_damage.GetEnergy());
+	}
+}
+
+// ----------------------------------------------------------------------- //
+//
 //	ROUTINE:	CTronPlayerObj::GetSwatWeapon
 //
 //	PURPOSE:	Get the fake melee weapon of the swat block (retail 0x10068180)
