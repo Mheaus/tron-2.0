@@ -788,9 +788,15 @@ LTBOOL CCharacterHitBox::GetNodeTransform( const char* const pszNodeName, LTrans
 			return LTFALSE;
 		}
 
+#ifdef _TRONBUILD
+		// Retail Tron (0x10137bf0) takes the node of the attached model, not a socket of the parent.
+		HMODELNODE hSocket;
+		ltResult = g_pModelLT->GetNode(hChild, const_cast<char*>(pszNodeName), hSocket);
+#else
 		// Get the Parents socket where this attachment is attached.
 		HMODELSOCKET hSocket;
 		ltResult = g_pModelLT->GetSocket(hParent, const_cast<char*>(pszNodeName), hSocket);
+#endif
 //		UBER_ASSERT1( ltResult == LT_OK, "Unable to find Socket %s", pszNodeName );
 		if ( ltResult != LT_OK )
 		{
