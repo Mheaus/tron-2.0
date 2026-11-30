@@ -22,6 +22,7 @@
 #include "FXButeMgr.h"
 #include "LightCycleMgr.h"
 #include "VersionMgr.h"
+#include "GameServerShell.h"
 #include <string>
 #include <vector>
 
@@ -158,6 +159,9 @@ CTronPlayerObj::CTronPlayerObj()
 	m_nArmorPercentage = 0;
 	m_nBuildPoints = 100; // Start the player off with 100 of these, so sayeth Andy.
 	m_nOldBuildPoints = 100;
+	m_bShieldPrismActive = false;
+	m_nShieldPrismVersion = 0;
+	m_bShieldPrismCorrupt = false;
 }
 
 
@@ -269,6 +273,13 @@ bool CTronPlayerObj::HandleMessageProjectile( HOBJECT hSender,
 				return true;
 			}
 
+			if ( MPROJ_START_HOLD_BLOCK == nProjectileMessageSubType )
+			{
+				m_bShieldPrismActive = ( pMsg->Readuint8() != 0 );
+				m_nShieldPrismVersion = pMsg->Readuint8();
+				m_bShieldPrismCorrupt = ( pMsg->Readuint8() != 0 );
+			}
+
 			m_cDefendType = nProjectileMessageSubType;
 			m_nDefendClientTimeStarted = nClientTime;
 			m_nDefendServerTimeStarted = static_cast< int >( g_pLTServer->GetTime() * 1000.0f );
@@ -278,7 +289,8 @@ bool CTronPlayerObj::HandleMessageProjectile( HOBJECT hSender,
 
 			if ( getenv( "LT_DEBUG_DAMAGE" ) )
 			{
-				g_pLTServer->CPrint( "LTBLOCK %s weapon=%d duration=%dms", ( MPROJ_START_HOLD_BLOCK == m_cDefendType ) ? "start" : "end", (int)m_cDefendWeaponId, (int)nDuration );
+				g_pLTServer->CPrint( "LTBLOCK %s weapon=%d duration=%dms prism=%d version=%d corrupt=%d", ( MPROJ_START_HOLD_BLOCK == m_cDefendType ) ? "start" : "end", (int)m_cDefendWeaponId, (int)nDuration,
+					(int)m_bShieldPrismActive, (int)m_nShieldPrismVersion, (int)m_bShieldPrismCorrupt );
 			}
 			return true;
 		}
@@ -831,6 +843,106 @@ bool CTronPlayerObj::FilterDamage( DamageStruct *pDamageStruct )
 
 	// pass the filter up the hierarchy
 	return CPlayerObj::FilterDamage( pDamageStruct );
+}
+
+
+namespace
+{
+	// The retail server reads the Shield_prism values from the subroutine attributes.
+	class CShieldPrismButes : public CGameButeMgr
+	{
+	public:
+		virtual LTBOOL Init( const char* szAttributeFile = "" )
+		{
+			if ( !Parse( szAttributeFile ) )
+			{
+				g_pLTServer->CPrint( "TronPlayerObj: cannot read %s, the Shield_prism deadly block is off", szAttributeFile );
+				return LTFALSE;
+			}
+			char szTag[32];
+			for ( int i = 0; ; ++i )
+			{
+				LTSNPrintF( szTag, sizeof( szTag ), "Subroutine%d", i );
+				if ( !m_buteMgr.Exist( szTag ) )
+				{
+					break;
+				}
+				char szName[64];
+				m_buteMgr.GetString( szTag, "Name", "", szName, sizeof( szName ) );
+				if ( !stricmp( szName, "Shield_prism" ) )
+				{
+					m_strTag = szTag;
+					return LTTRUE;
+				}
+			}
+			g_pLTServer->CPrint( "TronPlayerObj: no Shield_prism record in %s, the deadly block is off", szAttributeFile );
+			return LTFALSE;
+		}
+
+		float GetValue( const char *pszKey, bool bCorrupt, uint8 nVersion )
+		{
+			static const char *s_aDifficulty[] = { "Easy", "Normal", "Hard", "VeryHard" };
+			int nDifficulty = g_pGameServerShell ? (int)g_pGameServerShell->GetDifficulty() : (int)GD_NORMAL;
+			nDifficulty = LTCLAMP( nDifficulty, 0, 3 );
+			char szKey[64];
+			LTSNPrintF( szKey, sizeof( szKey ), "%s%s%s", pszKey, bCorrupt ? "Corrupt" : "", s_aDifficulty[nDifficulty] );
+			CAVector vValue = m_buteMgr.GetVector( m_strTag.c_str(), szKey, CAVector( 0.0, 0.0, 0.0 ) );
+			switch ( nVersion )
+			{
+				case 0: return (float)vValue.Geti();
+				case 1: return (float)vValue.Getj();
+				default: return (float)vValue.Getk();
+			}
+		}
+
+		bool IsValid() const { return !m_strTag.empty(); }
+
+	private:
+		std::string m_strTag;
+	};
+}
+
+// ----------------------------------------------------------------------- //
+//
+//	ROUTINE:	CTronPlayerObj::GetShieldPrism()
+//
+//	PURPOSE:	Values of the retail deadly block (Shield_prism subroutine):
+//				a random damage between DamageMin and DamageMax, and the
+//				velocity of the deflected disc.
+//
+// ----------------------------------------------------------------------- //
+
+bool CTronPlayerObj::GetShieldPrism( float &fDamage, float &fVelocity, LTVector &vDir ) const
+{
+	if ( !m_bShieldPrismActive || MPROJ_START_HOLD_BLOCK != m_cDefendType )
+	{
+		return false;
+	}
+
+	static CShieldPrismButes s_Butes;
+	static bool s_bLoaded = false;
+	if ( !s_bLoaded )
+	{
+		s_bLoaded = true;
+		s_Butes.Init( "Attributes\\Subroutines.txt" );
+	}
+	if ( !s_Butes.IsValid() )
+	{
+		return false;
+	}
+
+	float fMin = s_Butes.GetValue( "DamageMin", m_bShieldPrismCorrupt, m_nShieldPrismVersion );
+	float fMax = s_Butes.GetValue( "DamageMax", m_bShieldPrismCorrupt, m_nShieldPrismVersion );
+	fDamage = GetRandom( fMin, fMax );
+	fVelocity = s_Butes.GetValue( "Velocity", m_bShieldPrismCorrupt, m_nShieldPrismVersion );
+	// The full rotation is identity when the client sends only the yaw.
+	LTRotation rRot = m_rFullPlayerRot;
+	if ( rRot.IsIdentity() )
+	{
+		g_pLTServer->GetObjectRotation( m_hObject, &rRot );
+	}
+	vDir = rRot.Forward();
+	return true;
 }
 
 

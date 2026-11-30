@@ -65,6 +65,10 @@ class CTronPlayerObj : public CPlayerObj
 		virtual bool	IsDefending() const;
 		virtual float	GetDefensePercentage( LTVector const *pDamageDir = 0 ) const;
 
+		// Retail Shield_prism: values of the deadly block for the current hold block,
+		// and the view direction of the player. It returns false if the subroutine is not active.
+		bool	GetShieldPrism( float &fDamage, float &fVelocity, LTVector &vDir ) const;
+
 		// damage filtering
 		virtual bool	FilterDamage( DamageStruct *pDamageStruct );
 
@@ -140,6 +144,11 @@ class CTronPlayerObj : public CPlayerObj
 		// It is not saved: GetSwatWeapon() makes it again after a load.
 		CWeapons*	m_pSwatWeapons;
 		bool		m_bSwatWeaponMissing;
+
+		// Shield_prism state that the client sends with the hold block. It is not saved: a block does not survive a load.
+		bool		m_bShieldPrismActive;
+		uint8		m_nShieldPrismVersion;
+		bool		m_bShieldPrismCorrupt;
 };
 
 

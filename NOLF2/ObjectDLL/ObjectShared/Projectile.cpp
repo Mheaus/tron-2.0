@@ -898,6 +898,11 @@ void CProjectile::HandleTouch(HOBJECT hObj)
 				// normalize and scale to velocity
 				LTVector vNewVel = vReflectedDir;
 				vNewVel *= static_cast< LTFLOAT >( m_pAmmoData->pProjectileFX->nVelocity );
+#ifdef _TRONBUILD
+				// After the touch notify, the engine adds the stop velocity. Retail removes it
+				// here (0x1011fd8a), or each ricochet makes the disc faster and steeper.
+				vNewVel -= colInfo.m_vStopVel;
+#endif
 
 				// keep track of the update num to prevent multiple ricochets in the same frame
 				m_nLastRicochetUpdateNum = m_nUpdateNum;

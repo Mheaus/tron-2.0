@@ -3150,8 +3150,17 @@ DISCCLASSDATA::DISCCLASSDATA( )
 	fHoldDefendOrientationDeadZone( 0.0f ),
 	fHoldDefendOrientationMaxZone( 0.0f ),
 	bClusterDiscInfo( false )
+#ifdef _TRONBUILD
+	, fDeflectTotalTime( 0.0f )
+	, fMPDeflectTotalTime( 0.0f )
+#endif
 {
 	szReturnFXName[ 0 ] = '\0';
+#ifdef _TRONBUILD
+	szDeflectAttachedFXName[ 0 ] = '\0';
+	szDeadlyDeflectAttachedFXName[ 0 ] = '\0';
+	szDeadlyDeflectSmiteFXName[ 0 ] = '\0';
+#endif
 	szSwatDefendPVFXName[ 0 ] = '\0';
 	szSwatCriticalDefendPVFXName[ 0 ] = '\0';
 	szHoldDefendPVFXName[ 0 ] = '\0';
@@ -3311,6 +3320,12 @@ LTBOOL DISCCLASSDATA::Init( CButeMgr &buteMgr, char *aTagName )
 #ifdef _TRONBUILD
 	// Retail Tron names the first person effect of a block BlockedPVFXName.
 	buteMgr.GetString( aTagName, "BlockedPVFXName", "", szHoldDefendPVFXName, ARRAY_LEN( szHoldDefendPVFXName ) );
+
+	buteMgr.GetString( aTagName, "DeflectAttachedFXName", "", szDeflectAttachedFXName, ARRAY_LEN( szDeflectAttachedFXName ) );
+	buteMgr.GetString( aTagName, "DeadlyDeflectAttachedFXName", "", szDeadlyDeflectAttachedFXName, ARRAY_LEN( szDeadlyDeflectAttachedFXName ) );
+	buteMgr.GetString( aTagName, "DeadlyDeflectSmiteFXName", "", szDeadlyDeflectSmiteFXName, ARRAY_LEN( szDeadlyDeflectSmiteFXName ) );
+	fDeflectTotalTime   = static_cast< float >( buteMgr.GetDouble( aTagName, "DeflectTotalTime", 0.0 ) );
+	fMPDeflectTotalTime = static_cast< float >( buteMgr.GetDouble( aTagName, "MPDeflectTotalTime", fDeflectTotalTime ) );
 #else
 	buteMgr.GetString( aTagName, FXBMGR_DISCCLASS_HOLDDEFENDPVFXNAME, szHoldDefendPVFXName, ARRAY_LEN( szHoldDefendPVFXName ) );
 #endif
