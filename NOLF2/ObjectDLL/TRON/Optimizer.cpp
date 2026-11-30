@@ -484,4 +484,5 @@ void Optimizer::Load(ILTMessage_Read *pMsg)
 	CreateSFXMsg();
 	m_hLoopSound = LTNULL;
 	StartLoopingSound();
+	SetNextUpdate(kUpdateDelta);
 }
