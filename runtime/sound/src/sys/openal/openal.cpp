@@ -2341,7 +2341,19 @@ LHSTREAM COpenALSoundSys::OpenStream( char* sFilename, uint32 nOffset, LHDIGDRIV
 			}
 			else if( pWaveFormatEx->wFormatTag == WAVE_FORMAT_PCM )
 			{
-				printf("error in OpenStream for %s - PCM not handled yet!\n", sFilename);
+				if( pSampleData == NULL || uiSampleDataSize == 0 )
+				{
+					printf("error in OpenStream for %s - PCM file has no data\n", sFilename);
+				}
+				else
+				{
+					PCM = new char[uiSampleDataSize];
+					memcpy( PCM, pSampleData, uiSampleDataSize );
+					uncompressedSize = uiSampleDataSize;
+					WAVEFORMATEX& wfmt = m_WaveStream[i].m_wfmt;
+					memset( &wfmt, 0, sizeof( wfmt ));
+					memcpy( &wfmt, pWaveFormat, uiWaveFormatSize < sizeof( wfmt ) ? uiWaveFormatSize : sizeof( wfmt ));
+				}
 			}
 			else if (pWaveFormatEx->wFormatTag == WAVE_FORMAT_IMA_ADPCM)
 			{
@@ -2376,6 +2388,7 @@ LHSTREAM COpenALSoundSys::OpenStream( char* sFilename, uint32 nOffset, LHDIGDRIV
 
 	pStream->Init( m_hResult, NULL, uncompressedSize, false, NULL );
 	pStream->m_pSoundData = PCM;
+	pStream->m_bAllocatedSoundData = true;
 	pStream->m_uiSoundDataLen = uncompressedSize;
 	pStream->m_pWaveFile = pWaveFile;
 	pStream->m_uiNextWriteOffset = 0;
