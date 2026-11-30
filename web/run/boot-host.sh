@@ -1,6 +1,7 @@
 #!/bin/bash
 # Boots the web build in the installed Google Chrome on this Mac: headed, on the real GPU.
 #   web/run/boot-host.sh [seconds] [scenario]
+# HOST_BROWSER=firefox uses the installed Firefox over WebDriver BiDi instead; it takes the focus.
 # Chrome starts in the background (`open -g`) with its own profile, so it does not take the focus and
 # does not touch the owner's profile. The page server listens on 127.0.0.1 only.
 # Needs Playwright on the host: PLAYWRIGHT_DIR is the folder above node_modules/playwright.
@@ -21,6 +22,11 @@ docker run --rm --name "web-engine-export-$$" -v "${WEB_BUILD_VOLUME:-web-engine
 
 mkdir -p "$ROOT/web/run/out/$SCENARIO"
 cd "$ROOT/web/run"
-BROWSER_CDP="$CHROME" BROWSER_PROFILE=${BROWSER_PROFILE:-/tmp/web-engine-chrome-profile} PAGE_PORT=${PAGE_PORT:-38778} \
+if [ "${HOST_BROWSER:-chrome}" = firefox ]; then
+  export BROWSER_FIREFOX=1 BROWSER_PROFILE=${BROWSER_PROFILE:-/tmp/web-engine-firefox-profile}
+else
+  export BROWSER_CDP="$CHROME" BROWSER_PROFILE=${BROWSER_PROFILE:-/tmp/web-engine-chrome-profile}
+fi
+PAGE_PORT=${PAGE_PORT:-38778} \
   PLAYWRIGHT_DIR="$PLAYWRIGHT_DIR" node boot-browser.mjs "$EXPORT" "$GAME_DIR" "$SECONDS_TO_RUN" \
   "$ROOT/web/run/out/$SCENARIO/browser.log" "$SCENARIO" "$ROOT/web/run/out/$SCENARIO"

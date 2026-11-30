@@ -5,6 +5,8 @@
 //   PLAYWRIGHT_DIR   folder that holds node_modules/playwright (default /opt/pw/, the Docker image)
 //   BROWSER_CDP      path of a Chrome binary: start it headed in the background (macOS `open -g`, so it
 //                    does not take the focus) with BROWSER_PROFILE, and connect over CDP
+//   BROWSER_FIREFOX  1: the installed Firefox over WebDriver BiDi (Playwright channel moz-firefox), with
+//                    BROWSER_PROFILE; HEADLESS=1 hides its window
 import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -12,7 +14,7 @@ import path from 'node:path';
 import { serve } from './serve.mjs';
 import { SCENARIOS } from './scenarios.mjs';
 
-const { chromium } = createRequire(process.env.PLAYWRIGHT_DIR || '/opt/pw/')('playwright');
+const { chromium, firefox } = createRequire(process.env.PLAYWRIGHT_DIR || '/opt/pw/')('playwright');
 const [buildDir, gameDir, seconds, logFile, scenarioName = 'boot', shotsDir = path.dirname(logFile)] = process.argv.slice(2);
 const here = path.dirname(new URL(import.meta.url).pathname);
 const scenario = SCENARIOS[scenarioName];
@@ -44,7 +46,12 @@ async function connectBackgroundChrome(binary) {
 }
 
 let context;
-if (process.env.BROWSER_CDP) context = await connectBackgroundChrome(process.env.BROWSER_CDP);
+if (process.env.BROWSER_FIREFOX) {
+  context = await firefox.launchPersistentContext(userDataDir, {
+    channel: 'moz-firefox', headless: process.env.HEADLESS === '1', viewport: { width: 1100, height: 900 },
+    firefoxUserPrefs: { 'media.autoplay.default': 0 },
+  });
+} else if (process.env.BROWSER_CDP) context = await connectBackgroundChrome(process.env.BROWSER_CDP);
 else if (userDataDir) context = await chromium.launchPersistentContext(userDataDir, { headless: true, args: launchArgs, viewport: { width: 1100, height: 900 } });
 else context = await (await chromium.launch({ headless: true, args: launchArgs })).newContext({ viewport: { width: 1100, height: 900 } });
 const page = context.pages()[0] ?? await context.newPage();
@@ -76,10 +83,18 @@ function waitFor(re, timeoutMs, from = 0) {
   });
 }
 
-record(`chromium ${context.browser()?.version() ?? 'persistent'}, ${origin}, scenario ${scenarioName}`);
+record(`browser ${await page.evaluate(() => navigator.userAgent)}, ${origin}, scenario ${scenarioName}`);
 await page.goto(`${origin}/index.html${scenario.query ?? ''}`);
 if (scenario.before) for (const step of scenario.before) await page.waitForTimeout(step.wait ?? 0).then(() => step.pageShot && page.screenshot({ path: path.join(shotsDir, `${step.pageShot}.png`) }));
-if (!scenario.noPick) await page.setInputFiles('#dir', gameDir);
+// WebDriver BiDi has no folder upload: pick the top-level files on a plain file input instead.
+async function pickGameFiles() {
+  if (!process.env.BROWSER_FIREFOX) return page.setInputFiles('#dir', gameDir);
+  await page.evaluate(() => document.getElementById('dir').removeAttribute('webkitdirectory'));
+  const files = fs.readdirSync(gameDir).map((n) => path.join(gameDir, n)).filter((f) => fs.statSync(f).isFile());
+  files.push(path.join(gameDir, 'Profiles', 'Default.prf'));
+  return page.setInputFiles('#dir', files);
+}
+if (!scenario.noPick) await pickGameFiles();
 
 const results = [];
 const t0 = Date.now();
@@ -111,7 +126,7 @@ for (const step of scenario.steps) {
     if (step.clickOverlay) await page.click('#overlay');
     if (step.clickSelector) await page.click(step.clickSelector);
     if (step.reload) await page.reload();
-    if (step.pick) await page.setInputFiles('#dir', gameDir);
+    if (step.pick) await pickGameFiles();
     if (step.front) await page.bringToFront();
     if (step.exec) record(`harness: exec ${step.exec.join(' ')}: ${execFileSync(step.exec[0], step.exec.slice(1)).toString().trim()}`);
     if (step.eval) {
