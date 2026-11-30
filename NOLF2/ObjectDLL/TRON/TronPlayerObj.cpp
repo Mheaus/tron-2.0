@@ -17,6 +17,8 @@
 #include "Attachments.h"
 #include "ParsedMsg.h"
 #include "Weapon.h"
+#include "Weapons.h"
+#include "ServerButeMgr.h"
 #include "FXButeMgr.h"
 #include "LightCycleMgr.h"
 #include "VersionMgr.h"
@@ -33,6 +35,7 @@ END_CLASS_DEFAULT_FLAGS(CTronPlayerObj, CPlayerObj, NULL, NULL, CF_HIDDEN)
 #define TRIGGER_ADD_BUILD_POINTS				"ADDBUILDPOINTS"
 #define TRIGGER_START_LIGHTCYCLE				"STARTLIGHTCYCLE"
 #define TRIGGER_END_LIGHTCYCLE					"ENDLIGHTCYCLE"
+#define TRIGGER_START_SUPERCYCLE				"STARTSUPERCYCLE"
 #define TRIGGER_ACQUIRE_PSET					"ACQUIREPSET"
 #define TRIGGER_ACQUIRE_BUILD_POINTS			"ACQUIREBUILDPOINTS"
 #define TRIGGER_ACQUIRE_NOTE					"ACQUIRENOTE"
@@ -100,6 +103,7 @@ CMDMGR_BEGIN_REGISTER_CLASS( CTronPlayerObj )
 	CMDMGR_ADD_MSG( ACQUIREPRIM,	-1,		NULL,			"ACQUIREPRIM <Primitive Name>")
 	CMDMGR_ADD_MSG( ACQUIREPRIM,	-1,		NULL,			"STARTLIGHTCYCLE")
 	CMDMGR_ADD_MSG( ACQUIREPRIM,	-1,		NULL,			"ENDLIGHTCYCLE")
+	CMDMGR_ADD_MSG( ACQUIREPRIM,	-1,		NULL,			"STARTSUPERCYCLE")
 	CMDMGR_ADD_MSG( ACQUIREPSET,	2,		NULL,			"ACQUIREPSET <1-8>")
 CMDMGR_END_REGISTER_CLASS( CTronPlayerObj, CPlayerObj )
 
@@ -144,6 +148,8 @@ CTronPlayerObj::CTronPlayerObj()
 	, m_cDefendType( TRONPLAYEROBJ_NO_DEFEND )
 	, m_cDefendAmmoId( WMGR_INVALID_ID )
 	, m_cDefendWeaponId( WMGR_INVALID_ID )
+	, m_pSwatWeapons( LTNULL )
+	, m_bSwatWeaponMissing( false )
 {
 	// Default sheeyot
 	memset(m_iPerformanceRatings,0,NUM_RATINGS*sizeof(uint8));
@@ -165,6 +171,11 @@ CTronPlayerObj::CTronPlayerObj()
 
 CTronPlayerObj::~CTronPlayerObj()
 {
+	if ( m_pSwatWeapons )
+	{
+		debug_delete( m_pSwatWeapons );
+		m_pSwatWeapons = LTNULL;
+	}
 }
 
 // ----------------------------------------------------------------------- //
@@ -547,6 +558,81 @@ void CTronPlayerObj::HandleCompile(ILTMessage_Read *pMsg)
 
 // ----------------------------------------------------------------------- //
 //
+//	ROUTINE:	CTronPlayerObj::GetSwatWeapon
+//
+//	PURPOSE:	Get the fake melee weapon of the swat block (retail 0x10068180)
+//
+// ----------------------------------------------------------------------- //
+
+CWeapon* CTronPlayerObj::GetSwatWeapon()
+{
+	if ( m_pSwatWeapons )
+	{
+		return m_pSwatWeapons->GetCurWeapon();
+	}
+	if ( m_bSwatWeaponMissing )
+	{
+		return LTNULL;
+	}
+
+	char szName[64] = "";
+	g_pServerButeMgr->GetPlayerAttributeString( "SwatWeapon", szName, sizeof( szName ) );
+	WEAPON const *pWeaponData = szName[0] ? g_pWeaponMgr->GetWeapon( szName ) : LTNULL;
+	if ( !pWeaponData )
+	{
+		g_pLTServer->CPrint( "CTronPlayerObj: the SwatWeapon \"%s\" of SERVERBUTES.TXT is not a weapon. The swat block does no damage.", szName );
+		m_bSwatWeaponMissing = true;
+		return LTNULL;
+	}
+
+	m_pSwatWeapons = debug_new( CWeapons );
+	m_pSwatWeapons->Init( m_hObject );
+	m_pSwatWeapons->ObtainWeapon( pWeaponData->nId );
+	m_pSwatWeapons->ChangeWeapon( pWeaponData->nId );
+	return m_pSwatWeapons->GetCurWeapon();
+}
+
+
+// ----------------------------------------------------------------------- //
+//
+//	ROUTINE:	CTronPlayerObj::HandleSwatMeleeAttack
+//
+//	PURPOSE:	Fire the swat weapon from the fire position and path of the client (retail 0x10063d60)
+//
+// ----------------------------------------------------------------------- //
+
+void CTronPlayerObj::HandleSwatMeleeAttack(ILTMessage_Read *pMsg)
+{
+	LTVector vFirePos = pMsg->ReadLTVector();
+	LTVector vPath = pMsg->ReadLTVector();
+
+	CWeapon *pWeapon = GetSwatWeapon();
+	if ( !pWeapon )
+	{
+		return;
+	}
+	if ( vPath.MagSqr() <= 0.0f )
+	{
+		g_pLTServer->CPrint( "CTronPlayerObj: the swat attack has no direction. It is ignored." );
+		return;
+	}
+	vPath.Normalize();
+
+	WeaponFireInfo weaponFireInfo;
+	weaponFireInfo.hFiredFrom = m_hObject;
+	weaponFireInfo.vFirePos = vFirePos;
+	weaponFireInfo.vFlashPos = vFirePos;
+	weaponFireInfo.vPath = vPath;
+	WeaponState eState = pWeapon->Fire( weaponFireInfo );
+	if ( getenv( "LT_DEBUG_DAMAGE" ) )
+	{
+		g_pLTServer->CPrint( "LTSWAT fire from (%.0f %.0f %.0f) dir (%.2f %.2f %.2f) range=%d state=%d", VEC_EXPAND( vFirePos ), VEC_EXPAND( vPath ), pWeapon->GetWeaponData()->nRange, (int)eState );
+	}
+}
+
+
+// ----------------------------------------------------------------------- //
+//
 //	ROUTINE:	CTronPlayerObj::IsDefending()
 //
 //	PURPOSE:	Return if the player is attempting to defend.
@@ -778,6 +864,7 @@ bool CTronPlayerObj::OnTrigger(HOBJECT hSender, const CParsedMsg &cMsg)
 	static CParsedMsg::CToken s_cTok_Add_Build_Points(TRIGGER_ADD_BUILD_POINTS);
 	static CParsedMsg::CToken s_cTok_Start_LightCycle(TRIGGER_START_LIGHTCYCLE);
 	static CParsedMsg::CToken s_cTok_End_LightCycle(TRIGGER_END_LIGHTCYCLE);
+	static CParsedMsg::CToken s_cTok_Start_SuperCycle(TRIGGER_START_SUPERCYCLE);
 	static CParsedMsg::CToken s_cTok_Acquire_PSet(TRIGGER_ACQUIRE_PSET);
 
 	// The retail levels send these player commands. This source has no code for them.
@@ -929,6 +1016,11 @@ bool CTronPlayerObj::OnTrigger(HOBJECT hSender, const CParsedMsg &cMsg)
 	}
 	else if(cMsg.GetArg(0) == s_cTok_Start_LightCycle)
 	{
+		StartLightCycle();
+	}
+	else if(cMsg.GetArg(0) == s_cTok_Start_SuperCycle)
+	{
+		g_pLTServer->CPrint( "CTronPlayerObj: the super cycle is not implemented. STARTSUPERCYCLE starts a normal light cycle." );
 		StartLightCycle();
 	}
 	else if(cMsg.GetArg(0) == s_cTok_End_LightCycle)
@@ -1141,8 +1233,7 @@ void CTronPlayerObj::ResetDefend()
 // ----------------------------------------------------------------------- //
 bool CTronPlayerObj::StartLightCycle()
 {
-	// Temporarily disabled
-	//SetPhysicsModel(PPM_LIGHTCYCLE);
+	SetPhysicsModel(PPM_LIGHTCYCLE);
 	return true;
 }
 
@@ -1155,7 +1246,6 @@ bool CTronPlayerObj::StartLightCycle()
 // ----------------------------------------------------------------------- //
 bool CTronPlayerObj::EndLightCycle()
 {
-	// Go to normal physics model.
 	SetPhysicsModel(PPM_NORMAL);
 	return true;
 }
@@ -1166,6 +1256,9 @@ void CTronPlayerObj::SetVehiclePhysicsModel(PlayerPhysicsModel eModel)
 	{
 		// Add ourselves to the light cycle manager and start it up
 		g_pLightCycleMgr->AddCyclist(m_hObject);
+
+		// Retail has its own cycle object. The PlayerVehicle of the base class is the snowmobile.
+		return;
 	}
 
 	CPlayerObj::SetVehiclePhysicsModel(eModel);

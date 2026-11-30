@@ -64,6 +64,8 @@ CClientWeaponDisc::CClientWeaponDisc() :
 	, m_bDiscNeedsUpdates( false )
 	, m_bIgnoreFireKeyframe( false )
 	, m_fTimeDiscActive( -1.0f )
+	, m_bSwatFireKey( false )
+	, m_bDefendKeyDownLastUpdate( false )
 {
 	// base class redefines
 	m_bAutoSwitchEnabled = false;
@@ -133,23 +135,29 @@ WeaponState CClientWeaponDisc::UpdateModelState( bool bFire )
 	// Determine what we should be doing...
 	// (mostly updates animations, also
 	// updates a couple supporting variables)
-	if ( bFire )
-	{
-		UpdateFiring();
-	}
-	else if ( g_pLTClient->IsCommandOn( COMMAND_ID_DEFEND ) &&
-	          g_pLTClient->IsCommandOn( COMMAND_ID_DEFEND_MODIFIER ) )
+	// Retail: fire with the DiscAttackModifier key is the swat (melee) attack,
+	// and the defend key alone is the hold block.
+	if ( bFire && g_pLTClient->IsCommandOn( COMMAND_ID_DEFEND_MODIFIER ) )
 	{
 		UpdateSwatDefense();
 	}
-	else if ( g_pLTClient->IsCommandOn( COMMAND_ID_DEFEND ) &&
-	          !g_pLTClient->IsCommandOn( COMMAND_ID_DEFEND_MODIFIER ) )
+	else if ( bFire )
+	{
+		UpdateFiring();
+	}
+	else if ( g_pLTClient->IsCommandOn( COMMAND_ID_DEFEND ) )
 	{
 		UpdateHoldDefense();
 	}
 	else
 	{
 		UpdateIdle();
+	}
+
+	if ( m_bSwatFireKey )
+	{
+		m_bSwatFireKey = false;
+		SendSwatMeleeAttack();
 	}
 
 	// this is reset here just in case it was set while the hold
@@ -651,6 +659,7 @@ bool CClientWeaponDisc::HandleMessageProjectile( uint8 messageID,
 
 			// disc is no longer flying
 			m_bIsDiscActive = false;
+			TraceDisc( "returned" );
 
 			// stop sending updates to the disc
 			m_bDiscNeedsUpdates = false;
@@ -771,6 +780,7 @@ bool CClientWeaponDisc::OnModelKey( HLOCALOBJ hObj, ArgList* pArgs )
 			{
 				// we've received a fire key, setup for throwing the disc
 				m_bFire = true;
+				TraceDisc( "thrown" );
 
 				// clear the fire message sent flag
 				m_bFireMessageSent = false;
@@ -783,6 +793,12 @@ bool CClientWeaponDisc::OnModelKey( HLOCALOBJ hObj, ArgList* pArgs )
 		// reset the ignore fire keyframe flag
 		m_bIgnoreFireKeyframe = false;
 
+		return true;
+	}
+
+	if ( 0 == stricmp( pKey, "SWAT_BLOCK_FIRE_KEY" ) )
+	{
+		m_bSwatFireKey = true;
 		return true;
 	}
 
@@ -843,6 +859,15 @@ WeaponState CClientWeaponDisc::Update( bool bFire,
 	{
 		return W_IDLE;
 	}
+
+	// Retail recalls the disc when the defend key goes down.
+	bool bDefend = !!g_pLTClient->IsCommandOn( COMMAND_ID_DEFEND );
+	if ( bDefend && !m_bDefendKeyDownLastUpdate && m_bIsDiscActive )
+	{
+		m_bDiscNeedsUpdates = false;
+		SendReturnMessage();
+	}
+	m_bDefendKeyDownLastUpdate = bDefend;
 
 	if ( m_bDiscNeedsUpdates )
 	{
@@ -1031,7 +1056,7 @@ bool CClientWeaponDisc::PlaySwatDefenseAnimation( bool bResetAni )
 		// start the defense animation
 		PlayAnimation( GetSwatDefenseAni(), false );
 
-		// let the server know
+		// let the server know: our server blocks a disc only after this message
 		SendDefendMessage( MPROJ_START_SWAT_BLOCK , GetSwatDefenseAni() );
 
 		// turn on accurate rotations on the server
@@ -1054,7 +1079,7 @@ bool CClientWeaponDisc::PlaySwatDefenseAnimation( bool bResetAni )
 				// start the defense animation
 				PlayAnimation( GetSwatDefenseAni(), false );
 
-				// let the server know
+				// let the server know: our server blocks a disc only after this message
 				SendDefendMessage( MPROJ_START_SWAT_BLOCK , GetSwatDefenseAni() );
 
 				// turn on accurate rotations on the server
@@ -1527,39 +1552,82 @@ void CClientWeaponDisc::HandleFireKeyDownTransition()
 
 void CClientWeaponDisc::HandleFireKeyUpTransition()
 {
-	//
-	// There are 2 ways to fire a disc.  Either click-to-fire
-	// click-to-return, or hold-to-fire-release-to-return.
-	// The logic here supports both versions.  If the user
-	// is pressing the fire button when the fire key is
-	// received, we are considering that hold-to-fire.  If
-	// not, it is considered click-to-fire.
-	//
-
+	// Retail: while the fire key stays down, the thrown disc follows the
+	// control line. When the key goes up, the disc flies straight. The
+	// defend key brings it back.
 	if ( m_bDiscNeedsUpdates )
 	{
-		//
-		// tell the disc to return
-		//
-
-		// reset the fire message sent flag
 		m_bFireMessageSent = false;
-
-		// stop sending updates
 		m_bDiscNeedsUpdates = false;
 
 		CAutoMessage cMsg;
-		LTRESULT ltResult;
-
 		cMsg.Writeuint8( MID_PROJECTILE );
-
-		// tell the disc to return 
-		cMsg.Writeuint8( MPROJ_RETURN );
-
-		// send the message
-		ltResult = g_pLTClient->SendToServer( cMsg.Read(), MESSAGE_GUARANTEED );
+		cMsg.Writeuint8( MPROJ_STOP_CONTROL );
+		LTRESULT ltResult = g_pLTClient->SendToServer( cMsg.Read(), MESSAGE_GUARANTEED );
 		ASSERT( LT_OK == ltResult );
 	}
+}
+
+
+// ----------------------------------------------------------------------- //
+//
+//	ROUTINE:	CClientWeaponDisc::TraceDisc()
+//
+//	PURPOSE:	Log a disc event with the game time if LT_DEBUG_DISC is set
+//
+// ----------------------------------------------------------------------- //
+
+void CClientWeaponDisc::TraceDisc( char const *pszEvent ) const
+{
+	static bool const s_bTrace = ( getenv( "LT_DEBUG_DISC" ) != LTNULL );
+	if ( s_bTrace )
+	{
+		g_pLTClient->CPrint( "LTDISC %s t=%.2f", pszEvent, g_pLTClient->GetTime() );
+	}
+}
+
+
+// ----------------------------------------------------------------------- //
+//
+//	ROUTINE:	CClientWeaponDisc::SendReturnMessage()
+//
+//	PURPOSE:	Ask the server to bring the thrown disc back
+//
+// ----------------------------------------------------------------------- //
+
+void CClientWeaponDisc::SendReturnMessage()
+{
+	TraceDisc( "recall sent" );
+	CAutoMessage cMsg;
+	cMsg.Writeuint8( MID_PROJECTILE );
+	cMsg.Writeuint8( MPROJ_RETURN );
+	LTRESULT ltResult = g_pLTClient->SendToServer( cMsg.Read(), MESSAGE_GUARANTEED );
+	ASSERT( LT_OK == ltResult );
+}
+
+
+// ----------------------------------------------------------------------- //
+//
+//	ROUTINE:	CClientWeaponDisc::SendSwatMeleeAttack()
+//
+//	PURPOSE:	Send the fire position and path of the swat attack (retail 0x10019eb0)
+//
+// ----------------------------------------------------------------------- //
+
+void CClientWeaponDisc::SendSwatMeleeAttack()
+{
+	LTVector vU, vR, vF, vFirePos;
+	if ( !GetFireVectors( &vU, &vR, &vF, &vFirePos ) )
+	{
+		return;
+	}
+
+	CAutoMessage cMsg;
+	cMsg.Writeuint8( MID_SWAT_MELEE_ATTACK );
+	cMsg.WriteLTVector( vFirePos );
+	cMsg.WriteLTVector( vF );
+	LTRESULT ltResult = g_pLTClient->SendToServer( cMsg.Read(), MESSAGE_GUARANTEED );
+	ASSERT( LT_OK == ltResult );
 }
 
 

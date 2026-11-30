@@ -4178,6 +4178,13 @@ void CVehicleMgr::UpdateLightCycleMotion()
 void CVehicleMgr::CalculateLightCycleRotation(LTVector & vPlayerPYR,
 										   LTVector & vPYR )
 {
+#ifdef _TRONBUILD
+	// The camera looks where the cycle goes. Only OnCommandOn turns the cycle.
+	vPlayerPYR.x = 0.0f;
+	vPlayerPYR.z = 0.0f;
+	vPYR.y = vPlayerPYR.y;
+	vPYR.z = 0.0f;
+#endif
 }
 
 LTBOOL CVehicleMgr::OnCommandOn(int command)

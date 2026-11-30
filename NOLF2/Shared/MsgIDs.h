@@ -105,6 +105,9 @@
 	#define MPROJ_START_HOLD_BLOCK               11
 	#define MPROJ_END_HOLD_BLOCK                 12
 	#define MPROJ_START_ARM_BLOCK                13
+#ifdef _TRONBUILD
+	#define MPROJ_STOP_CONTROL                   14 // Client to Server- the fire key is up, the disc stops following the control line (retail)
+#endif
 	// types of Disc tracking
 	#define MPROJ_DISC_TRACKING_HOMING          100
 	#define MPROJ_DISC_TRACKING_STEADY          101
@@ -123,6 +126,12 @@ enum SwitchingWorldsState
 };
 
 #define MID_CLIENT_READY_FOR_AUTOLOAD			141	// Client to Server- Lets server know the client is ready to begin an automatic load.
+
+#ifdef _TRONBUILD
+// Client to Server: the swat block hits with the SwatWeapon of SERVERBUTES.TXT.
+// Retail uses 142, which is MID_DOOMSDAY_MESSAGE here.
+#define MID_SWAT_MELEE_ATTACK					143
+#endif
 
 // Info on doomsday objects...
 #define MID_DOOMSDAY_MESSAGE					142 // Server -> Client

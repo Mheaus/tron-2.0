@@ -539,10 +539,23 @@ uint32 CDisc::ObjectMessageFn( HOBJECT hSender, ILTMessage_Read *pMsg )
 		}
 		break;
 
+		case MPROJ_STOP_CONTROL:
+		{
+			// Retail: the disc stops following the control line and flies straight.
+			if ( DISC_STATE_RETURNING != m_eDiscState )
+			{
+				m_eTrackingMode = DISC_TRACKING_MODE_STEADY;
+				m_eTrackingStyle = DISC_TRACKING_STYLE_STRAIGHT;
+			}
+		}
+		break;
+
 		case MPROJ_RETURN:
 		{
-			EnterReturnMode( false );
-			g_pLTServer->CPrint( "----------------------------------------\n" );
+			if ( DISC_STATE_RETURNING != m_eDiscState )
+			{
+				EnterReturnMode( false );
+			}
 		}
 		break;
 

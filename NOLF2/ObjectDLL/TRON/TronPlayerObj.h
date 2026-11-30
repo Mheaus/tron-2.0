@@ -18,6 +18,9 @@
 #include "Ratings.h"
 #include "CharacterMgr.h"
 
+class CWeapon;
+class CWeapons;
+
 class CTronPlayerObj : public CPlayerObj
 {
 	public :
@@ -56,6 +59,7 @@ class CTronPlayerObj : public CPlayerObj
 
 		// Specific messages from the client
 		void HandleCompile(ILTMessage_Read *pMsg);
+		void HandleSwatMeleeAttack(ILTMessage_Read *pMsg);
 
 		// Defense
 		virtual bool	IsDefending() const;
@@ -115,6 +119,8 @@ class CTronPlayerObj : public CPlayerObj
 		// invalidates the vars that keep of the block
 		void ResetDefend();
 
+		CWeapon* GetSwatWeapon();
+
 		// Member vars
 		uint8	m_byOldPSets;
 		uint8	m_nArmorPercentage;
@@ -129,6 +135,11 @@ class CTronPlayerObj : public CPlayerObj
 		int8		m_cDefendType;
 		uint8		m_cDefendAmmoId;
 		uint8		m_cDefendWeaponId;
+
+		// Retail keeps the swat weapon in its own container, out of the player's weapons.
+		// It is not saved: GetSwatWeapon() makes it again after a load.
+		CWeapons*	m_pSwatWeapons;
+		bool		m_bSwatWeaponMissing;
 };
 
 
