@@ -35,6 +35,7 @@ CTronPlayerMgr::CTronPlayerMgr() : CPlayerMgr()
 	m_fEnergyRequired = 0.0f;
 	m_hTransferReplyTo = LTNULL;
 	m_hTransferSound = LTNULL;
+	m_bCamFX = false;
 }
 
 
@@ -141,6 +142,7 @@ LTBOOL CTronPlayerMgr::OnMessage(uint8 messageID, ILTMessage_Read *pMsg)
 	{
 		case MID_START_ENERGY_TRANSFER:		HandleMsgStartEnergyTransfer	(pMsg);			break;
 		case MID_CONSOLEVAR_RAMP:			m_ConsoleVarRamps.HandleMsg		(pMsg);			break;
+		case MID_CAMFX:						m_bCamFX = (pMsg->Readuint8() != 0);			break;
 		default:							return CPlayerMgr::OnMessage(messageID, pMsg);	break;
 	}
 	
@@ -154,6 +156,12 @@ LTBOOL CTronPlayerMgr::OnMessage(uint8 messageID, ILTMessage_Read *pMsg)
 //	PURPOSE:	Note the pausing and unpausing of the game.
 //
 // ----------------------------------------------------------------------- //
+
+void CTronPlayerMgr::OnEnterWorld()
+{
+	CPlayerMgr::OnEnterWorld();
+	m_bCamFX = false;
+}
 
 void CTronPlayerMgr::Pause(LTBOOL bPause)
 {

@@ -38,6 +38,9 @@ public:
 
 	void	Pause(LTBOOL bPause);
 	void	Update();
+	void	OnEnterWorld();
+
+	bool	IsCamFXOn() const { return m_bCamFX; }
 
 	virtual void DoActivate();
 
@@ -69,6 +72,7 @@ private:
 	float				m_fLastUpdateTime;
 
 	CConsoleVarRampMgr	m_ConsoleVarRamps;
+	bool				m_bCamFX;
 };
 
 #endif
