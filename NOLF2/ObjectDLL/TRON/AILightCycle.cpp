@@ -55,6 +55,7 @@ AILightCycle::AILightCycle() : GameBase(OT_MODEL)
 	memset(&m_Speeds, 0, sizeof(m_Speeds));
 	m_pType = NULL;
 	m_eBehavior = kBehavior_Wander;
+	m_bGoForward = false;
 	m_bStartPaused = false;
 	m_bRunning = false;
 	m_bPaused = false;
@@ -133,6 +134,7 @@ void AILightCycle::ReadProp(ObjectCreateStruct *pStruct)
 	if (g_pLTServer->GetPropGeneric("RemoveCmd", &genProp) == LT_OK) m_sRemoveCmd = genProp.m_String;
 	if (g_pLTServer->GetPropGeneric("RezInFXDoneCommand", &genProp) == LT_OK) m_sRezInFXDoneCmd = genProp.m_String;
 	if (g_pLTServer->GetPropGeneric("StartPaused", &genProp) == LT_OK) m_bStartPaused = genProp.m_Bool != LTFALSE;
+	if (g_pLTServer->GetPropGeneric("GoForward", &genProp) == LT_OK) m_bGoForward = genProp.m_Bool != LTFALSE;
 	if (g_pLTServer->GetPropGeneric("Behavior", &genProp) == LT_OK)
 	{
 		if (stricmp(genProp.m_String, "aggressive") == 0) m_eBehavior = kBehavior_Aggressive;
@@ -274,8 +276,8 @@ void AILightCycle::Start()
 
 	if (s_bDebug)
 	{
-		g_pLTServer->CPrint("LTCYCLE ai %s start color=%s behavior=%d speed=%.0f heading=%d", GetObjectName(m_hObject),
-			pColor ? pColor->szName : "?", (int)m_eBehavior, m_Speed.GetValues().fBaseSpeed, m_nHeading);
+		g_pLTServer->CPrint("LTCYCLE ai %s start color=%s behavior=%d goforward=%d speed=%.0f heading=%d", GetObjectName(m_hObject),
+			pColor ? pColor->szName : "?", (int)m_eBehavior, (int)m_bGoForward, m_Speed.GetValues().fBaseSpeed, m_nHeading);
 	}
 }
 
@@ -452,8 +454,9 @@ void AILightCycle::Update()
 	float fSpeed = m_Speed.Update(fFrameTime, false, false, bNearWall, GetLightCycleZone(g_pLTServer, vCurPos + LTVector(0.0f, kSensorHeight, 0.0f)));
 	float fLookAhead = LTMAX(m_pType ? m_pType->fFrontSensorDist : 160.0f, fSpeed * 0.2f);
 
+	// Retail GoForward (OBJECT.LTO 0x100046b0) only rides ahead: the cycle never turns.
 	int nNewHeading;
-	if (ChooseTurn(fNow, fLookAhead, nNewHeading))
+	if (!m_bGoForward && ChooseTurn(fNow, fLookAhead, nNewHeading))
 	{
 		g_pLightCycleMgr->AddCorner(m_hObject, CLightCycleMgr::GetFloorPoint(m_hObject));
 		if (m_bCrashed) return;
@@ -555,7 +558,8 @@ void AILightCycle::Save(ILTMessage_Write *pMsg)
 {
 	pMsg->Writebool(m_bColorValid);
 	pMsg->Writeuint8(m_nColorId);
-	pMsg->Writeuint8((uint8)m_eBehavior);
+	// Bit 7 holds GoForward, so the saves of version 15 stay readable.
+	pMsg->Writeuint8((uint8)m_eBehavior | (m_bGoForward ? 0x80 : 0));
 	pMsg->WriteString(m_sCrashCmd.c_str());
 	pMsg->WriteString(m_sRemoveCmd.c_str());
 	pMsg->WriteString(m_sRezInFXDoneCmd.c_str());
@@ -570,7 +574,9 @@ void AILightCycle::Load(ILTMessage_Read *pMsg)
 	char szCmd[1024];
 	m_bColorValid = pMsg->Readbool();
 	m_nColorId = pMsg->Readuint8();
-	m_eBehavior = (Behavior)pMsg->Readuint8();
+	uint8 nBehavior = pMsg->Readuint8();
+	m_eBehavior = (Behavior)(nBehavior & 0x7f);
+	m_bGoForward = (nBehavior & 0x80) != 0;
 	pMsg->ReadString(szCmd, sizeof(szCmd));
 	m_sCrashCmd = szCmd;
 	pMsg->ReadString(szCmd, sizeof(szCmd));

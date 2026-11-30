@@ -51,6 +51,7 @@ class AILightCycle : public GameBase, public ILightCycleRider
 		LIGHTCYCLE_SPEEDS	m_Speeds;
 		const LIGHTCYCLE_TYPE*	m_pType;
 		Behavior			m_eBehavior;
+		bool				m_bGoForward;
 		std::string			m_sCrashCmd;
 		std::string			m_sRemoveCmd;
 		std::string			m_sRezInFXDoneCmd;
