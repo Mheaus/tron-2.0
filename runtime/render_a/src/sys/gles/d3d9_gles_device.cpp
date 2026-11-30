@@ -685,7 +685,8 @@ void STDMETHODCALLTYPE Device::SetGammaRamp(UINT, DWORD, const D3DGAMMARAMP *pRa
         const WORD rgb[3] = {m_gammaRamp.red[i], m_gammaRamp.green[i], m_gammaRamp.blue[i]};
         for (int c = 0; c < 3; ++c)
         {
-            lut[i * 4 + c] = (uint8_t)(rgb[c] >> 8);
+            // Rounded: the engine truncates 65535 * i / 255, so a shift would give i - 1 for the identity.
+            lut[i * 4 + c] = (uint8_t)(((uint32_t)rgb[c] * 255 + 32767) / 65535);
             if (lut[i * 4 + c] != i)
                 m_bGammaIdentity = false;
         }
