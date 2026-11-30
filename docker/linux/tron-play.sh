@@ -20,7 +20,7 @@ case "${1:-}" in
     docker rm -f "$name" >/dev/null 2>&1 || true
     docker run -d --name "$name" --platform "linux/$tron_arch" \
       -p "127.0.0.1:$port:6080" -p "127.0.0.1:$audio_port:6081" \
-      ${LT_DEBUG_FPS:+-e LT_DEBUG_FPS=$LT_DEBUG_FPS} \
+      ${LT_DEBUG_FPS:+-e LT_DEBUG_FPS=$LT_DEBUG_FPS} ${LT_TIMESCALE:+-e LT_TIMESCALE=$LT_TIMESCALE} \
       -v "$repo":/src -v "$game_dir":/game:ro -w "/src/$tron_build/rundir" \
       "$tron_image" sleep infinity >/dev/null
     run 'Xvfb :99 -screen 0 1024x768x24 >/dev/null 2>&1 &'
