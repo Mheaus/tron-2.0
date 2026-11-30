@@ -15,6 +15,7 @@
 #include "GameServerShell.h"
 #include "PlayerObj.h"
 #include "CharacterMgr.h"
+#include "ServerSoundMgr.h"
 #include <stdlib.h>
 
 BEGIN_CLASS(AILightCycle)
@@ -274,6 +275,10 @@ void AILightCycle::Start()
 		PlayClientFX(const_cast<char*>(pColor->szRiderFX), m_hObject, LTNULL, LTNULL, FXFLAG_LOOP);
 	}
 	m_fRezInDoneTime = fNow + kRezInDuration;
+	if (m_pType && m_pType->szIntroSound[0])
+	{
+		g_pServerSoundMgr->PlaySoundFromObject(m_hObject, m_pType->szIntroSound);
+	}
 
 	if (s_bDebug)
 	{
@@ -468,6 +473,10 @@ void AILightCycle::Update()
 		SetHeading(nNewHeading);
 		m_fLastTurnTime = fNow;
 		m_Speed.OnTurn();
+		if (m_pType && m_pType->szTurnSound[0])
+		{
+			g_pServerSoundMgr->PlaySoundFromObject(m_hObject, m_pType->szTurnSound);
+		}
 	}
 
 	LTVector vPos;

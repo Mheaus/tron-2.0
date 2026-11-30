@@ -18,6 +18,7 @@
 #include "MsgIDs.h"
 #include "RetailStrings.h"
 #include "ClientUtilities.h"
+#include "ClientSoundMgr.h"
 #include <stdlib.h>
 
 namespace
@@ -336,6 +337,13 @@ void CLightCycleClientMgr::StartLocalTrail()
 	m_bLocalTrailStarted = true;
 	SendPoint(LCI_TRAIL_START, vStart);
 
+	const LIGHTCYCLE_COLOR* pColor = CLightCycleButeMgr::Instance()->GetColor(m_nLocalColorId);
+	const LIGHTCYCLE_TYPE* pType = pColor ? CLightCycleButeMgr::Instance()->GetType(pColor->nCycleType) : NULL;
+	if (pType && pType->szIntroSound[0])
+	{
+		g_pClientSoundMgr->PlaySoundLocal(pType->szIntroSound);
+	}
+
 	if (m_bDebug)
 	{
 		g_pLTClient->CPrint("LTCYCLE local trail start (%.0f %.0f %.0f) speed=%.0f", vStart.x, vStart.y, vStart.z, m_Speed.GetSpeed());
@@ -411,6 +419,13 @@ void CLightCycleClientMgr::OnLocalTurn(const LTVector& vFloorPoint)
 
 	pCyclist->Trail.AddCorner(vFloorPoint);
 	SendPoint(LCI_TRAIL_CORNER, vFloorPoint);
+
+	const LIGHTCYCLE_COLOR* pColor = CLightCycleButeMgr::Instance()->GetColor(m_nLocalColorId);
+	const LIGHTCYCLE_TYPE* pType = pColor ? CLightCycleButeMgr::Instance()->GetType(pColor->nCycleType) : NULL;
+	if (pType && pType->szTurnSound[0])
+	{
+		g_pClientSoundMgr->PlaySoundLocal(pType->szTurnSound);
+	}
 
 	m_Speed.OnTurn();
 }
