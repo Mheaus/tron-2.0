@@ -25,7 +25,7 @@ const progress = (done, total) => {
 const storageError = (info) => self.postMessage({ type: 'storageError', ...info });
 let persist = null;
 
-async function start({ files, paths, inputBuffer, audioState, args = [], env = {}, canvas }) {
+async function start({ files, paths, inputBuffer, audioState, args = [], env = {}, canvas, workerSync = true }) {
   // Safari and older browsers have an OffscreenCanvas without WebGL 2 in a Worker.
   if (!new OffscreenCanvas(1, 1).getContext('webgl2')) {
     self.postMessage({ type: 'fatal', reason: 'webgl2-worker' });
@@ -68,9 +68,11 @@ async function start({ files, paths, inputBuffer, audioState, args = [], env = {
       Module.FS.mount(Module.WORKERFS, { blobs }, '/data');
       setInterval(() => post(`file reads: ${cachedRead.stats.reads}, block reads: ${cachedRead.stats.blockReads}`), 10000);
       persist = mountPersistent(Module, post, () => {
+        // Before the run dir, so the page also mirrors the first seed of the player data.
+        copyThroughOnClose(Module.FS, '/run', (entries, removed) => self.postMessage({ type: 'persistEntries', entries, removed },
+          entries.filter((e) => e.entry.contents).map((e) => e.entry.contents.buffer)));
         makeRunDir(Module.FS, '/data', modules, post, { persistDir: '/persist', persistentFiles: PERSISTENT_FILES });
-        copyThroughOnClose(Module.FS, '/run');
-      });
+      }, workerSync);
     }],
     onExit: (code) => post(`engine exited with code ${code}`),
     onAbort: (what) => post(`engine aborted: ${what}`),

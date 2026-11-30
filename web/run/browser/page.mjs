@@ -2,7 +2,7 @@
 // OPFS. The next visits start from that copy. The engine log goes to the console and to the page.
 import { createInputBuffer, InputWriter, attachInput } from './input.mjs';
 import { createAudioStateBuffer, AudioPlayer } from './audio.mjs';
-import { checkCopy, removeCopy } from './files.mjs';
+import { checkCopy, removeCopy, writePersistEntries } from './files.mjs';
 import { RETAIL_REZ } from '/run/rundir.mjs';
 
 const $ = (id) => document.getElementById(id);
@@ -112,6 +112,7 @@ function handleWorkerMessage(data, audio) {
   } else if (data.type === 'audio') audio.handle(data);
   else if (data.type === 'pointerLock') inputControl.wantPointerLock(data.want);
   else if (data.type === 'phase') setPhase(data.name);
+  else if (data.type === 'persistEntries') writePersistEntries(data.entries, data.removed, log);
   else if (data.type === 'progress') {
     $('bar').max = data.total;
     $('bar').value = data.done;
@@ -153,7 +154,7 @@ function start(files, paths) {
   const env = Object.fromEntries(query.getAll('env').map((e) => [e.slice(0, e.indexOf('=')), e.slice(e.indexOf('=') + 1)]));
   // The engine draws with WebGL 2 in the Worker. The page keeps the element for input and layout.
   const offscreen = canvas.transferControlToOffscreen();
-  worker.postMessage({ files, paths, inputBuffer, audioState, args, env, canvas: offscreen }, [offscreen]);
+  worker.postMessage({ files, paths, inputBuffer, audioState, args, env, canvas: offscreen, workerSync: !query.has('noworkersync') }, [offscreen]);
   inputControl.start();
 }
 

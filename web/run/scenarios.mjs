@@ -271,6 +271,32 @@ export const SCENARIOS = {
     }),
   },
 
+  // Save sync on a tab close, run 1: quick save in m01-01, then close the tab as soon as the page has
+  // written the save to IndexedDB. noworkersync turns off the Worker's own sync, so only the page mirror
+  // can keep the save. Run 2 (same profile) loads that save with F9.
+  'close-save-1': {
+    query: '?arg=%2Brunworld&arg=worlds/retailsingleplayer/m01-01&noworkersync',
+    steps: [
+      { waitFor: /input: the engine wants the pointer/, timeout: 180000 },
+      { wait: 12000, clickOverlay: true, optional: true },
+      { wait: 2000, mark: true, press: 'F6' },
+      { waitFor: /persist: page wrote \/persist\/Save\//, since: 'mark', timeout: 20000, closePage: true },
+    ],
+  },
+  'close-save-2': {
+    query: '?env=LT_CONSOLE_STDERR=1',
+    noPick: true,
+    steps: [
+      { waitFor: /an OPFS copy of the game files exists/, timeout: 10000 },
+      { eval: () => document.getElementById('resume').click() },
+      { waitFor: /screen: ScreenMain/, timeout: 60000 },
+      { wait: 3000, mark: true, press: 'F9' },
+      { waitFor: /input: the engine wants the pointer/, since: 'mark', timeout: 120000 },
+      { wait: 10000, shot: 'close-save-2-loaded' },
+    ],
+    checks: (text) => ({ quickLoad: !/FinishStartGameFromQuickSave: .* failed|LoadSaveFile: /.test(text) }),
+  },
+
   // Three new games, each left with the mouse, to tell a reload problem from a quick-load problem.
   'reload-mouse': {
     query: '?env=LT_DEBUG_GUI=1',

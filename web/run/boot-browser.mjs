@@ -170,6 +170,8 @@ for (const step of scenario.steps) {
     if (step.clickOverlay) await page.click('#overlay');
     if (step.clickSelector) await page.click(step.clickSelector);
     if (step.reload) await page.reload();
+    // Closes the tab as the browser does after the player confirms: no prompt, the Worker dies with it.
+    if (step.closePage) { record(`harness: closing the page, ${lines.filter((l) => /persist: sync \d+ done/.test(l)).length} Worker syncs done`); await page.close({ runBeforeUnload: false }); }
     if (step.pick) await pickGameFiles();
     if (step.chooseFolder) {
       // A trusted click on the folder button, as a player does; Playwright answers the file chooser.

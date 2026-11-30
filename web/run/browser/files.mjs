@@ -221,10 +221,12 @@ export function makeCachedRead({ blockSize = 256 * 1024, cacheBlocks = 256 } = {
 export const PERSISTENT_FILES = ['LithTech.reg.json', 'autoexec.cfg', 'display.cfg'];
 export const PERSISTENT_DIRS = ['Profiles', 'Save'];
 
-export function mountPersistent(Module, log, onLoaded) {
+// workerSync false (test hook): only the page mirror writes to IndexedDB.
+export function mountPersistent(Module, log, onLoaded, workerSync = true) {
   const { FS, IDBFS } = Module;
   FS.mkdir('/persist');
-  const mount = FS.mount(IDBFS, { autoPersist: true }, '/persist');
+  if (!workerSync) log('persist: test hook, the Worker does not sync the player data; only the page mirror writes it');
+  const mount = FS.mount(IDBFS, { autoPersist: workerSync }, '/persist');
   let syncs = 0;
   let t0 = 0;
   IDBFS.onAutoPersistStateChanged = (busy) => {
@@ -243,22 +245,107 @@ export function mountPersistent(Module, log, onLoaded) {
   });
   return {
     sync(reason) {
+      if (!workerSync) return;
       log(`persist: sync requested (${reason})`);
       IDBFS.queuePersist(mount.mount);
     },
   };
 }
 
-// Copies the persistent files of the run dir to /persist when a write closes them.
-export function copyThroughOnClose(FS, runDir) {
+// Copies the persistent files of the run dir to /persist when a write closes them. Each file that a
+// write closes under /persist also goes to mirror(), with its parent folders: the page writes it to
+// IndexedDB at once, because a level load can block the Worker's own sync for many seconds.
+export function copyThroughOnClose(FS, runDir, mirror) {
   const tracked = new Set(PERSISTENT_FILES.map((n) => `${runDir}/${n}`));
   const close = FS.close;
   FS.close = (stream) => {
     const path = stream.path;
     const written = (stream.flags & 3) !== 0;
     close(stream);
-    if (written && tracked.has(path)) {
+    if (!written) return;
+    if (tracked.has(path)) {
       FS.writeFile(`/persist/${path.slice(runDir.length + 1)}`, FS.readFile(path));
+      return;
     }
+    const real = FS.getPath(stream.node);
+    if (mirror && real.startsWith('/persist/')) mirror(persistEntries(FS, real), []);
   };
+  if (!mirror) return;
+  // The page also removes what the engine removes, so a stale save file cannot come back after a close.
+  const realPath = (path) => `${FS.getPath(FS.lookupPath(path, { parent: true }).node)}/${path.slice(path.lastIndexOf('/') + 1)}`;
+  for (const name of ['unlink', 'rmdir']) {
+    const original = FS[name];
+    FS[name] = (path) => {
+      const real = realPath(path);
+      original(path);
+      if (real.startsWith('/persist/')) mirror([], [real]);
+    };
+  }
+  // An empty folder counts too: the engine refuses to load a save whose Working folder is missing.
+  const mkdir = FS.mkdir;
+  FS.mkdir = (path, mode) => {
+    const node = mkdir(path, mode);
+    const real = FS.getPath(node);
+    if (real.startsWith('/persist/')) mirror(folderEntries(FS, `${real}/`), []);
+    return node;
+  };
+  const rename = FS.rename;
+  FS.rename = (from, to) => {
+    const realFrom = realPath(from);
+    rename(from, to);
+    const realTo = FS.getPath(FS.lookupPath(to).node);
+    if (!realFrom.startsWith('/persist/') && !realTo.startsWith('/persist/')) return;
+    const isFile = FS.isFile(FS.stat(realTo).mode);
+    mirror(realTo.startsWith('/persist/') && isFile ? persistEntries(FS, realTo) : [], realFrom.startsWith('/persist/') ? [realFrom] : []);
+  };
+}
+
+// The entries of the folders of a path below /persist, in the format of Emscripten's IDBFS.
+function folderEntries(FS, path) {
+  const entries = [];
+  for (let dir = path.slice(0, path.lastIndexOf('/')); dir !== '/persist'; dir = dir.slice(0, dir.lastIndexOf('/'))) {
+    const stat = FS.stat(dir);
+    entries.unshift({ path: dir, entry: { timestamp: stat.mtime, mode: stat.mode } });
+  }
+  return entries;
+}
+
+// The entries of a file and of its folders.
+function persistEntries(FS, path) {
+  const entries = folderEntries(FS, path);
+  const stat = FS.stat(path);
+  entries.push({ path, entry: { timestamp: stat.mtime, mode: stat.mode, contents: FS.readFile(path) } });
+  return entries;
+}
+
+// Page side of the mirror: writes IDBFS entries into the database of the /persist mount. The page is
+// not blocked by the engine, so the write ends in milliseconds; a tab closed after it loses nothing.
+let persistDb = null;
+export function writePersistEntries(entries, removed, log) {
+  const t0 = performance.now();
+  persistDb ??= new Promise((resolve, reject) => {
+    const req = indexedDB.open('/persist', 21);
+    req.onupgradeneeded = () => {
+      const store = req.result.objectStoreNames.contains('FILE_DATA')
+        ? req.transaction.objectStore('FILE_DATA')
+        : req.result.createObjectStore('FILE_DATA');
+      if (!store.indexNames.contains('timestamp')) store.createIndex('timestamp', 'timestamp', { unique: false });
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+  const last = entries[entries.length - 1];
+  const what = !last ? `removed ${removed.join(' ')}`
+    : last.entry.contents ? `wrote ${last.path} (${last.entry.contents.length} bytes)` : `made the folder ${last.path}`;
+  return persistDb.then((db) => new Promise((resolve, reject) => {
+    const tx = db.transaction(['FILE_DATA'], 'readwrite');
+    const store = tx.objectStore('FILE_DATA');
+    for (const path of removed) store.delete(path);
+    for (const { path, entry } of entries) store.put(entry, path);
+    tx.oncomplete = () => {
+      log(`persist: page ${what} in ${(performance.now() - t0).toFixed(1)} ms`);
+      resolve();
+    };
+    tx.onerror = tx.onabort = () => reject(tx.error);
+  })).catch((e) => log(`persist: the page could not do "${what}" (${e}); the Worker sync still runs`));
 }
