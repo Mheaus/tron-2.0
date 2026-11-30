@@ -182,7 +182,7 @@ public:
 #ifdef _TRONBUILD
 	// Energy of one shot, or energy per second for a continuous weapon (retail CTronClientWeapon).
 	virtual float GetEnergyCost() const;
-	bool          HasEnoughEnergy() const;
+	virtual bool  HasEnoughEnergy() const;
 #endif
 
 
@@ -194,7 +194,7 @@ protected:
 	// True if the fire key must be ignored because the energy is too low.
 	bool          IsFireBlockedByEnergy() const;
 
-	// Ask the server to take energy from the player.
+	// Ask the server to take energy from the player. A negative amount gives energy.
 	static void   UseEnergy( float fAmount );
 #endif
 

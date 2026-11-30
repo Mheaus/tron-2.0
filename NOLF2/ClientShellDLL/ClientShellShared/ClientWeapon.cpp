@@ -4762,7 +4762,7 @@ bool CClientWeapon::IsFireBlockedByEnergy() const
 
 void CClientWeapon::UseEnergy( float fAmount )
 {
-	if ( fAmount <= 0.0f )
+	if ( fAmount == 0.0f )
 	{
 		return;
 	}

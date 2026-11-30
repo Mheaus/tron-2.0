@@ -646,13 +646,14 @@ bool CTronPlayerObj::HandleEnergyAndWeaponCommand(const CParsedMsg &cMsg)
 
 void CTronPlayerObj::UseEnergy(float fAmount)
 {
-	if ( !(fAmount > 0.0f) )
+	// A negative amount gives energy: the Energy Claw takes it from its target.
+	if ( fAmount == 0.0f || fAmount != fAmount )
 	{
 		return;
 	}
 
 	const float fBefore = m_damage.GetEnergy();
-	m_damage.SetEnergy( LTMAX( 0.0f, fBefore - fAmount ) );
+	m_damage.SetEnergy( LTCLAMP( fBefore - fAmount, 0.0f, LTMAX( fBefore, m_damage.GetMaxEnergy() ) ) );
 
 	if( getenv("LT_DEBUG_DAMAGE") )
 	{
