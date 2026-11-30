@@ -730,6 +730,8 @@ static void FacePoint(CPlayerObj* pPlayer, const char* pszArgs)
 // Test hook: LT_DEBUG_CMDFILE names a file. Each line of it runs as a level command, then the file is deleted.
 // The line "dumpobjects <x> <y> <z> <radius>" prints the objects near a point.
 // The line "face <x> <y> <z>" turns the player camera to a point, "faceobj <name>" to an object.
+// The line "setpos <x> <y> <z>" moves the player to a point.
+// The line "damageobj <name> <amount>" damages an object, with the player as damager.
 // The line "playerstate" prints the permission sets of the player and the objective ids.
 // The line "asplayer <command>" runs a command with the player as sender, for example "asplayer msg Bit ACTIVATE".
 static void ProcessDebugCommandFile(CCommandMgr* pCmdMgr)
@@ -795,6 +797,45 @@ static void ProcessDebugCommandFile(CCommandMgr* pCmdMgr)
 			{
 				g_pLTServer->CPrint("LTCMDFILE faceobj: no object '%s'", sCmd.c_str() + 8);
 			}
+			continue;
+		}
+		if (sCmd.compare(0, 10, "damageobj ") == 0)
+		{
+			char szName[128];
+			float fAmount = 0.0f;
+			HOBJECT hObj = LTNULL;
+			if (sscanf(sCmd.c_str() + 10, "%127s %f", szName, &fAmount) != 2 || FindNamedObject(szName, hObj) != LT_OK || !hObj)
+			{
+				g_pLTServer->CPrint("LTCMDFILE damageobj: needs '<object> <amount>' of an object that exists");
+				continue;
+			}
+			DamageStruct damage;
+			damage.eType = DT_UNSPECIFIED;
+			damage.fDamage = fAmount;
+			damage.hDamager = pPlayer ? pPlayer->m_hObject : hObj;
+			damage.DoDamage(pPlayer, hObj);
+			continue;
+		}
+		if (sCmd.compare(0, 7, "setpos ") == 0)
+		{
+			ObjectCreateStruct theStruct;
+			INIT_OBJECTCREATESTRUCT(theStruct);
+			HCLASS hClass = g_pLTServer->GetClass("TeleportPoint");
+			if (!hClass || sscanf(sCmd.c_str() + 7, "%f %f %f", &theStruct.m_Pos.x, &theStruct.m_Pos.y, &theStruct.m_Pos.z) != 3)
+			{
+				g_pLTServer->CPrint("LTCMDFILE setpos: needs '<x> <y> <z>'");
+				continue;
+			}
+			static int s_nPoint = 0;
+			LTSNPrintF(theStruct.m_Name, sizeof(theStruct.m_Name), "LTCmdFileTP%d", s_nPoint++);
+			if (!g_pLTServer->CreateObject(hClass, &theStruct))
+			{
+				g_pLTServer->CPrint("LTCMDFILE setpos: cannot create a TeleportPoint");
+				continue;
+			}
+			char szTeleport[128];
+			LTSNPrintF(szTeleport, sizeof(szTeleport), "msg player (teleport %s)", theStruct.m_Name);
+			pCmdMgr->Process(szTeleport, (HOBJECT)LTNULL, (HOBJECT)LTNULL);
 			continue;
 		}
 		if (sCmd == "playerstate")

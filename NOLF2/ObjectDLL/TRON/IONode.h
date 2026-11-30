@@ -31,6 +31,9 @@ class IONode : public PropType
 
 		void	ReadIONodeProps();
 		void	HandleActivate(HOBJECT hSender);
+		void	Engage(HOBJECT hEngager);
+		void	Close();
+		void	Update();
 		void	UpdateCanActivate();
 		void	Save(ILTMessage_Write *pMsg);
 		void	Load(ILTMessage_Read *pMsg);
@@ -39,6 +42,12 @@ class IONode : public PropType
 		std::string	m_sTriggerCommand;
 		uint8		m_byPSets;
 		bool		m_bPinged;
+
+		// Not saved: a load during the node dialogue leaves the node closed.
+		bool		m_bEngaged;
+		LTObjRef	m_hEngager;
+		LTVector	m_vEngagerPos;
+		float		m_fWatchTime;
 };
 
 #endif // __IONODE_H__
