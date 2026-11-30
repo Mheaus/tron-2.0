@@ -183,7 +183,6 @@ void CTexturedFrame::Draw(float l, float t, float r, float b)
 	const float xs[4] = {l, l + wl, r - wr, r};
 	const float ys[4] = {t, t + ht, b - hb, b};
 
-	g_pDrawPrim->SetTexture(m_hTex);
 	for (int p = 0; p < kPieces; ++p)
 	{
 		if (p == kCenter && m_bHollow)
@@ -196,6 +195,8 @@ void CTexturedFrame::Draw(float l, float t, float r, float b)
 		g_pDrawPrim->SetRGBA(&poly, argbWhite);
 		SetLTPolyXYWH(poly, xs[col], ys[row], xs[col + 1] - xs[col], ys[row + 1] - ys[row]);
 		g_pDrawPrim->SetUVWH(&poly, uv.left / m_fTexW, uv.top / m_fTexH, (uv.right - uv.left) / m_fTexW, (uv.bottom - uv.top) / m_fTexH);
+		// Outside a BeginDrawPrim block, each DrawPrim clears the texture.
+		g_pDrawPrim->SetTexture(m_hTex);
 		g_pDrawPrim->DrawPrim(&poly);
 	}
 }
