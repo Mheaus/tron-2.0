@@ -80,6 +80,39 @@ pixel size of the window, and it scales the viewport, the scissor, `Clear`, `Col
   locked rect, so the rest of the picture stays sharp.
 - `LT_GL_NO_HIDPI=1` keeps the back buffer at the size in points.
 
+## Speed up the game for play tests
+
+`TimeScale` runs the whole game faster. It is off (1) by default, and the game does not save it.
+
+```sh
+./Lithtech -rez GameDLL.rez ... +TimeScale 4 +runworld worlds/retailsingleplayer/m01-01
+LT_TIMESCALE=2 ./Lithtech -rez GameDLL.rez ...
+```
+
+`LT_TIMESCALE` sets the start value. `+TimeScale` on the command line comes after it and wins. The engine
+limits the scale to 16.
+
+The scale applies to:
+
+- the server: AI, scripts and their delays, physics, projectiles, keyframers, the game time;
+- the client: model and sprite animations, particles, ClientFX, the player movement and its
+  prediction, the camera, the HUD timers and the subtitles, the head and aim tracking;
+- the sounds: they play at a pitch equal to the scale and end in game time, so that a cutscene that
+  waits for a voice line also runs faster. The voices sound high.
+
+Above 1, the server splits each frame into several steps. Each step is not longer than a step at
+scale 1 with the same frame rate (or 60 Hz, if the frame is shorter). The 0.2 s limit on the real
+frame time stays. The client takes one step per frame. The game limits the player step to 0.1 s, so
+the player movement keeps the scale only if a frame takes less than 0.1 s divided by the scale
+(25 ms at x4).
+
+With a scale other than 1, `LT_DEBUG_FPS` also prints the game time that the client and the server
+counted per second of real time: `timescale=4.00 client_x=4.00 server_x=3.97`. `server_x` changes from
+one line to the next, but its mean stays at the scale.
+
+A save made at x4 loads at x1. The menus, the loading screen and the interface ClientFX use the real
+time. The network timeouts too.
+
 ## Debug traces
 
 | Variable | Effect |
@@ -91,7 +124,8 @@ pixel size of the window, and it scales the viewport, the scissor, `Clear`, `Col
 | `LT_GL_DUMP=<file.ppm>` | Writes the back buffer to the file every `LT_GL_DUMP_EVERY` frames (default 60). |
 | `LT_DEBUG_GL_HITCH=<ms>` | Logs each frame longer than `ms`, with the programs built and the texture uploads of that frame, and their time. |
 | `LT_GL_PROGRAM_LIST=<file>` | Sets the program list file (see below). `0` turns the list off. |
-| `LT_DEBUG_FPS=<seconds>` | Logs the frame rate (engine trace, as on Linux). |
+| `LT_DEBUG_FPS=<seconds>` | Logs the frame rate (engine trace, as on Linux). With `TimeScale`, also the game time per real second. |
+| `LT_TIMESCALE=<n>` | Runs the game `n` times faster (see above). |
 | `LT_GL_SWAP_INTERVAL=<n>` | Overrides the swap interval of the presentation parameters. ANGLE on Metal still syncs to the display with 0. |
 | `LT_GL_NO_PRESENT=1` | Benchmark: `Present` waits for the GPU with `glFinish` and does not swap, so the display sync does not cap the frame rate. The window shows nothing new. |
 | `LT_DEBUG_INPUTFILE=<file>` | Reads each line of the file as an input event, then deletes the file: `keydown <SDL key name>` (`_` for a space, for example `Left_Ctrl`), `keyup <name>`, `mousedown 1\|3`, `mouseup 1\|3`, `motion <dx> <dy>`, `moveto <x> <y>` (window position, also used by the next button events). Tests use it to play a game window that does not have the focus. The game renames the file before it reads it, so a line written during the read stays for the next frame. A key name gives the key of the current keyboard layout: on AZERTY, `q` presses the key in the A position. |
