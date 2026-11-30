@@ -471,6 +471,29 @@ HRESULT STDMETHODCALLTYPE Device::Reset(D3DPRESENT_PARAMETERS *pPP)
 
 static void CheckTraceTrigger(uint64_t nextFrame);
 
+// With LT_GL_DUMP_WINDOW=<file.ppm>, writes the presented window picture (bars included) every LT_GL_DUMP_EVERY frames.
+static void DumpWindow(uint64_t frame, GLint w, GLint h)
+{
+    static const char *s_pPath = getenv("LT_GL_DUMP_WINDOW");
+    static const int s_nEvery = getenv("LT_GL_DUMP_EVERY") ? std::max(1, atoi(getenv("LT_GL_DUMP_EVERY"))) : 60;
+    if (!s_pPath || frame % s_nEvery || w <= 0 || h <= 0)
+        return;
+    std::vector<uint8_t> rgba((size_t)w * h * 4);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+    glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, rgba.data());
+    std::string tmp = std::string(s_pPath) + ".tmp";
+    FILE *f = fopen(tmp.c_str(), "wb");
+    if (!f)
+        return;
+    fprintf(f, "P6\n%d %d\n255\n", w, h);
+    // The window holds its rows bottom to top.
+    for (GLint y = h - 1; y >= 0; --y)
+        for (GLint x = 0; x < w; ++x)
+            fwrite(&rgba[((size_t)y * w + x) * 4], 1, 3, f);
+    fclose(f);
+    rename(tmp.c_str(), s_pPath);
+}
+
 // With LT_GL_DUMP=<file.ppm>, writes the back buffer to the file every LT_GL_DUMP_EVERY frames (default 60).
 static void DumpBackBuffer(uint64_t frame, GLint w, GLint h)
 {
@@ -590,21 +613,44 @@ void Device::UploadScaled(Surface *pSurface, const uint8_t *pRGBA, const RECT &r
     CheckGL("UploadScaled");
 }
 
-HRESULT STDMETHODCALLTYPE Device::Present(const RECT *, const RECT *, HWND, const RGNDATA *)
+HRESULT STDMETHODCALLTYPE Device::Present(const RECT *, const RECT *pDestRect, HWND, const RGNDATA *)
 {
     const double fPresentStart = NowMs();
     MakeCurrent();
     int dw = 0, dh = 0;
     GetDrawableSize(m_pWindow, &dw, &dh);
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, FramebufferFor(m_pBackBuffer, nullptr));
+    // The destination rect is in window points, with the origin at the top left.
+    int dx0 = 0, dy0 = 0, dx1 = dw, dy1 = dh;
+    if (pDestRect)
+    {
+        int ww = 0, wh = 0;
+        SDL_GetWindowSize(m_pWindow, &ww, &wh);
+        if (ww > 0 && wh > 0)
+        {
+            dx0 = (int)((int64_t)pDestRect->left * dw / ww);
+            dx1 = (int)((int64_t)pDestRect->right * dw / ww);
+            dy0 = dh - (int)((int64_t)pDestRect->bottom * dh / wh);
+            dy1 = dh - (int)((int64_t)pDestRect->top * dh / wh);
+        }
+    }
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
     glDisable(GL_SCISSOR_TEST);
+    if (dx0 > 0 || dy0 > 0 || dx1 < dw || dy1 < dh)
+    {
+        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+        glClearColor(0, 0, 0, 1);
+        glClear(GL_COLOR_BUFFER_BIT);
+        m_bFixedStateDirty = true;
+    }
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, FramebufferFor(m_pBackBuffer, nullptr));
     GLint w = m_pBackBuffer->PixelWidth(), h = m_pBackBuffer->PixelHeight();
     DumpBackBuffer(m_nFrame, w, h);
+    const int rw = dx1 - dx0, rh = dy1 - dy0;
     if (!m_bGammaIdentity && CreateGammaPass())
-        PresentWithGamma(dw, dh);
+        PresentWithGamma(dx0, dy0, rw, rh);
     else // The back buffer holds rows top to bottom. The window holds them bottom to top.
-        glBlitFramebuffer(0, 0, w, h, 0, dh, dw, 0, GL_COLOR_BUFFER_BIT, (w == dw && h == dh) ? GL_NEAREST : GL_LINEAR);
+        glBlitFramebuffer(0, 0, w, h, dx0, dy1, dx1, dy0, GL_COLOR_BUFFER_BIT, (w == rw && h == rh) ? GL_NEAREST : GL_LINEAR);
+    DumpWindow(m_nFrame, dw, dh);
     CheckGL("Present");
     // Benchmark switch: the display sync caps the frame rate, so wait for the GPU and show nothing.
     static const bool s_bNoPresent = getenv("LT_GL_NO_PRESENT") != nullptr;
@@ -745,9 +791,9 @@ bool Device::CreateGammaPass()
 }
 
 // The caller binds the default framebuffer. The draws after Present set their own program, textures, samplers and VAO.
-void Device::PresentWithGamma(int dw, int dh)
+void Device::PresentWithGamma(int x, int y, int dw, int dh)
 {
-    glViewport(0, 0, dw, dh);
+    glViewport(x, y, dw, dh);
     glDisable(GL_DEPTH_TEST);
     glDisable(GL_STENCIL_TEST);
     glDisable(GL_BLEND);

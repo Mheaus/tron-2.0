@@ -95,6 +95,8 @@ class CVersionMgr
 		static const TSaveVersion	kSaveVersion__TronNoteRead;
 		// Tron port saves from this version on store the corruption cells of each subroutine.
 		static const TSaveVersion	kSaveVersion__TronCorruptCells;
+		// Tron port saves from this version on store the Escapable flag and the window style of a DecisionObject.
+		static const TSaveVersion	kSaveVersion__TronDecisionEscapable;
 #endif
 	private:
 		static const TSaveVersion	kSaveVersion__CurrentBuild;

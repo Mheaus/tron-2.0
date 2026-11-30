@@ -2965,6 +2965,10 @@ LTBOOL CInterfaceMgr::OnKeyDown(int key, int rep)
 
 					if (g_pDecision->IsVisible())
 					{
+#ifdef _TRONBUILD
+						// Retail keeps a window that is not Escapable open, and still uses the key.
+						if (g_pDecision->IsEscapable())
+#endif
 						g_pDecision->Choose(MAX_DECISION_CHOICES);
 						bHandled = true;
 					}
