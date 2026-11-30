@@ -366,14 +366,15 @@ void Explosion::AreaDamageObject(HOBJECT hObj)
 	g_pLTServer->GetObjectPos(hObj, &vObjPos);
 
     LTVector vDir = vObjPos - m_vPos;
-    LTFLOAT fDist = vDir.Mag();
+    LTFLOAT fCentreDist = vDir.Mag();
+    LTFLOAT fDist = fCentreDist;
 
 #ifdef _TRONBUILD
-	// Retail measures the distance to the edge of the object box, not to its centre.
+	// Retail measures the falloff distance to the edge of the object box, not to its centre.
 	{
 		LTVector vDims;
 		g_pPhysicsLT->GetObjectDims(hObj, &vDims);
-		fDist = LTMAX(1.0f, fDist - LTMAX(vDims.x, LTMAX(vDims.y, vDims.z)));
+		fDist = LTMAX(1.0f, fCentreDist - LTMAX(vDims.x, LTMAX(vDims.y, vDims.z)));
 	}
 #endif
 
@@ -398,13 +399,13 @@ void Explosion::AreaDamageObject(HOBJECT hObj)
 			qInfo.m_Flags	  = INTERSECT_HPOLY | INTERSECT_OBJECTS | IGNORE_NONSOLID;
 			qInfo.m_FilterFn  = ExplosionFilterFn;
 
-			qInfo.m_From = m_vPos + vDir/fDist;
+			qInfo.m_From = m_vPos + vDir/fCentreDist;
 			qInfo.m_To   = vObjPos;
 			
 			bIntersect1 = g_pLTServer->IntersectSegment(&qInfo, &iInfo);
 
 			qInfo.m_From = vObjPos;
-			qInfo.m_To   = m_vPos + vDir/fDist;
+			qInfo.m_To   = m_vPos + vDir/fCentreDist;
 
 			bIntersect2 = g_pLTServer->IntersectSegment(&qInfo, &iInfo);
 		}
