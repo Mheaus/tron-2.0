@@ -58,6 +58,7 @@ class Explosion : public GameBase
 		// The save does not hold this flag: after a load, the progressive damage can hit the owner.
 		bool			m_bIgnoreOwner;
 		bool			IsOwnerOrOwnerHitBox( HOBJECT hObj ) const;
+		friend class AttachedExplosion;
 #endif
 
 	private :
