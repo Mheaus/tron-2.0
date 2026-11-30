@@ -707,6 +707,11 @@ namespace
 
 void CSubroutineMgr::ReadWeaponValues(const char *pszTag, const char *pszName)
 {
+	if (m_buteMgr.Exist(pszTag, "Distance"))
+	{
+		CAVector v = m_buteMgr.GetVector(pszTag, "Distance");
+		m_WeaponValues[WeaponValueId(pszName, "Distance")] = LTVector((float)v.Geti(), (float)v.Getj(), (float)v.Getk());
+	}
 	for (const char *pszKey : s_aWeaponValueKeys)
 	{
 		for (int bCorrupt = 0; bCorrupt < 2; ++bCorrupt)
@@ -753,6 +758,15 @@ float CSubroutineMgr::GetInstalledSubroutineValue(const char *pszName, const cha
 		case VERSION_BETA: return it->second.y;
 		default: return it->second.z;
 	}
+}
+
+bool CSubroutineMgr::GetVersionValue(const char *pszName, const char *pszKey, SubVersion eVersion, float &fValue) const
+{
+	std::map<std::string, LTVector>::const_iterator it = m_WeaponValues.find(WeaponValueId(pszName, pszKey));
+	if (it == m_WeaponValues.end())
+		return false;
+	fValue = (eVersion == VERSION_ALPHA) ? it->second.x : (eVersion == VERSION_BETA) ? it->second.y : it->second.z;
+	return true;
 }
 
 const PlayerSubroutine* CSubroutineMgr::FindInstalledSubroutine(const char *pszName) const

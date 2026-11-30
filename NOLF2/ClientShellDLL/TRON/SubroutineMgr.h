@@ -202,6 +202,10 @@ public:
 	// subroutine, the alpha value that is not corrupt.
 	float				GetInstalledSubroutineValue(const char *pszName, const char *pszKey, float fDefault);
 
+	// A value <Key> of the record pszName that has no difficulty and no corrupt
+	// suffix (the Distance of Profiler), for a version. False if the record has no such key.
+	bool				GetVersionValue(const char *pszName, const char *pszKey, SubVersion eVersion, float &fValue) const;
+
 private:
 	void				ReadWeaponValues(const char *pszTag, const char *pszName);
 
