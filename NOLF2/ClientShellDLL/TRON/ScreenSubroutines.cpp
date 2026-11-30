@@ -703,6 +703,16 @@ LTBOOL CScreenSubroutines::OnMouseMove(int x, int y)
 {
 	m_nMouseX = x;
 	m_nMouseY = y;
+
+	// Retail 1007f050: nothing is hot during the intro.
+	if (!m_bDoneIntro)
+	{
+		m_pHotArc = LTNULL;
+		m_pHotSub = LTNULL;
+		m_pHotProc = LTNULL;
+		m_eHotArrow = ARC_END_NONE;
+		return LTTRUE;
+	}
 	bool bOldOptimizerHot = IsOptimizerHot();
 	m_OptimizerCtrl.OnMouseMove(x, y, m_pCursorSub);
 	bool bOptimizerHot = IsOptimizerHot();
@@ -1509,6 +1519,9 @@ void CScreenSubroutines::OnSubroutineRClick(int x, int y)
 
 LTBOOL CScreenSubroutines::OnLButtonDown(int x, int y)
 {
+	if (!m_bDoneIntro)
+		return LTTRUE;
+
 	// Precedence goes to the library rotation buttons
 	if (m_eHotArrow != ARC_END_NONE)
 	{
@@ -1554,6 +1567,9 @@ LTBOOL CScreenSubroutines::OnLButtonDown(int x, int y)
 
 LTBOOL CScreenSubroutines::OnRButtonDown(int x, int y)
 {
+	if (!m_bDoneIntro)
+		return LTTRUE;
+
 	switch (m_eCursorMode)
 	{
 	case CursorPickup:
