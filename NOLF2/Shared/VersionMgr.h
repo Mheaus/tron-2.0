@@ -76,6 +76,8 @@ class CVersionMgr
 		static const TSaveVersion	kSaveVersion__TronOnlyDamagedByPlayer;
 		// Tron port saves from this version on store the build notes.
 		static const TSaveVersion	kSaveVersion__TronNotes;
+		// Tron port saves from this version on store the InvalidPSetCommand of an archive bin.
+		static const TSaveVersion	kSaveVersion__TronArchiveBinPSetCmd;
 #endif
 	private:
 		static const TSaveVersion	kSaveVersion__CurrentBuild;

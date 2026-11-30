@@ -518,6 +518,7 @@ void ArchiveBin::Save(ILTMessage_Write *pMsg)
 		pMsg->Writefloat(item.fCost);
 		pMsg->Writebool(item.bWithdrawn);
 	}
+	WriteItemString(pMsg, m_sInvalidPSetCmd);
 }
 
 void ArchiveBin::Load(ILTMessage_Read *pMsg)
@@ -548,4 +549,10 @@ void ArchiveBin::Load(ILTMessage_Read *pMsg)
 				GetObjectName(m_hObject), item.sName.c_str());
 		}
 	}
+
+	if (g_pVersionMgr->GetCurrentSaveVersion() >= CVersionMgr::kSaveVersion__TronArchiveBinPSetCmd)
+		m_sInvalidPSetCmd = ReadItemString(pMsg);
+	else
+		g_pLTServer->CPrint("ArchiveBin %s: the save is older than the InvalidPSetCommand. The bin has no such command until a new level start.",
+			GetObjectName(m_hObject));
 }

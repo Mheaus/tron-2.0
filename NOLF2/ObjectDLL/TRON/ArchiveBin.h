@@ -56,7 +56,6 @@ class ArchiveBin : public Prop
 		void	Load(ILTMessage_Read *pMsg);
 
 		std::string	m_sOnUseCmd;
-		// Not saved, so the save layout of the bin stays the same. Missing after a load.
 		std::string	m_sInvalidPSetCmd;
 		uint8		m_byPSets;
 		float		m_fRadius;
