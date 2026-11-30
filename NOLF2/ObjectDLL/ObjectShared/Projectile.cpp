@@ -96,6 +96,9 @@ CProjectile::CProjectile()
 	, m_nTotalRicochets( 0 )
 	, m_nUpdateNum( 0 )
 	, m_nLastRicochetUpdateNum( -1 )
+#ifdef _TRONBUILD
+	, m_fExplosionDamageMultiplier( 1.0f )
+#endif
 {
 	AddAggregate(&m_damage);
 	MakeTransitionable();
@@ -1337,6 +1340,9 @@ void CProjectile::AddExplosion(const LTVector &vPos, const LTVector &vNormal)
 	if (pExplosion)
 	{
 		// setup the explosion
+#ifdef _TRONBUILD
+		pExplosion->SetDamageMultiplier( m_fExplosionDamageMultiplier );
+#endif
 		pExplosion->Setup(m_hFiredFrom, m_nAmmoId);
 	}
 }

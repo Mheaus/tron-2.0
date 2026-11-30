@@ -95,6 +95,7 @@ Explosion::Explosion() : GameBase()
 	m_nImpactFXId			= FXBMGR_INVALID_ID;
 #ifdef _TRONBUILD
 	m_bIgnoreOwner			= false;
+	m_fDamageMultiplier		= 1.0f;
 #endif
 }
 
@@ -126,6 +127,8 @@ void Explosion::Setup(HOBJECT hFiredFrom, uint8 nAmmoId)
 	m_eProgDamageType		= pAmmo->eProgDamageType;
 #ifdef _TRONBUILD
 	m_bIgnoreOwner			= pAmmo->bAreaDamageIgnoreOwner;
+	m_fMaxDamage			*= m_fDamageMultiplier;
+	m_fProgDamage			*= m_fDamageMultiplier;
 #endif
 
 	Start(hFiredFrom);

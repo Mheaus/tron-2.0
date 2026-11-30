@@ -123,6 +123,11 @@ class CProjectile : public GameBase
 		LTFLOAT         m_fRange;               // Vector weapon range
 
 		LTObjRef		m_hFiredFrom;			// Who fired us
+#ifdef _TRONBUILD
+		// ExplosionDamageMultiplier of the subroutine of the shot (retail Explosion message 0x3f3).
+		// Not saved: a loaded projectile explodes with the ammo damage.
+		LTFLOAT			m_fExplosionDamageMultiplier;
+#endif
 
 		uint8			m_nTeamId;				// The team the projectile is associated with.
 
