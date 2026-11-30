@@ -4,6 +4,7 @@
 #include "InterfaceResMgr.h"
 #include "LayoutMgr.h"
 #include "ClientSoundMgr.h"
+#include "ArcCtrl.h"
 
 namespace
 {
@@ -41,6 +42,42 @@ COptimizerCtrl::COptimizerCtrl()
 {
 	m_bInit = m_bHasSub = m_bUsed = m_bHover = m_bExcited = false;
 	m_hLive = m_hDead = m_hBack = LTNULL;
+	m_pPieceMaker = LTNULL;
+	m_pSubFX = LTNULL;
+}
+
+COptimizerCtrl::~COptimizerCtrl()
+{
+	Term();
+}
+
+void COptimizerCtrl::DestroySubPiece()
+{
+	if (m_pSubFX)
+	{
+		g_pInterfaceMgr->RemoveInterfaceSFX(m_pSubFX);
+		m_pSubFX->Reset();
+		m_pSubFX->Term();
+		debug_delete(m_pSubFX);
+		m_pSubFX = LTNULL;
+	}
+	if (m_pPieceMaker)
+	{
+		debug_delete(m_pPieceMaker);
+		m_pPieceMaker = LTNULL;
+	}
+}
+
+void COptimizerCtrl::PlaceSubPiece()
+{
+	if (!m_pSubFX || !m_pSubFX->GetObject() || !m_hLive)
+		return;
+	HMODELSOCKET hSocket;
+	LTransform transform;
+	if (g_pModelLT->GetSocket(m_hLive, "TopSckt", hSocket) != LT_OK ||
+		g_pModelLT->GetSocketTransform(m_hLive, hSocket, transform, LTTRUE) != LT_OK)
+		return;
+	g_pLTClient->SetObjectPosAndRotation(m_pSubFX->GetObject(), &transform.m_Pos, &transform.m_Rot);
 }
 
 void COptimizerCtrl::Init(HOBJECT hLive, HOBJECT hDead, HOBJECT hBack)
@@ -74,6 +111,7 @@ void COptimizerCtrl::Term()
 {
 	if (m_FX.IsValid())
 		g_pInterfaceMgr->RemoveInterfaceFX(&m_FX);
+	DestroySubPiece();
 	m_bInit = m_bHasSub = m_bUsed = m_bHover = m_bExcited = false;
 	m_hLive = m_hDead = m_hBack = LTNULL;
 }
@@ -127,17 +165,33 @@ void COptimizerCtrl::Optimize(PlayerSubroutine * pSub)
 	else
 		g_pLTClient->CPrint("COptimizerCtrl: no layout FX SUBS_optimize.");
 
+	// Retail shows the subroutine on the socket TopSckt of the optimizer while it works.
+	m_pPieceMaker = debug_new(CArcSector);
+	m_pSubFX = m_pPieceMaker->CreateIconModel(pSub);
+	if (m_pSubFX)
+	{
+		PlayAnim(m_pSubFX->GetObject(), "loop", true);
+		g_pInterfaceMgr->AddInterfaceSFX(m_pSubFX, IFX_MENU_ATTACH);
+		PlaceSubPiece();
+	}
+	else
+		g_pLTClient->CPrint("COptimizerCtrl: cannot create the model of the dropped subroutine.");
+
 	m_bHasSub = true;
 }
 
 // After the optimize animation the optimizer is dead.
 void COptimizerCtrl::Update()
 {
-	if (!m_bInit || m_bUsed || !m_bHasSub || !IsAnimDone(m_hLive))
+	if (!m_bInit || m_bUsed || !m_bHasSub)
+		return;
+	PlaceSubPiece();
+	if (!IsAnimDone(m_hLive))
 		return;
 
 	if (m_FX.IsValid())
 		g_pInterfaceMgr->RemoveInterfaceFX(&m_FX);
+	DestroySubPiece();
 	m_bUsed = true;
 	m_bHasSub = false;
 	ShowObject(m_hLive, false);
