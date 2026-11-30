@@ -489,10 +489,22 @@ struct DeleteExpiredNodes  // :
 HOBJECT s_hFilterAI = LTNULL;
 
 
+#ifdef _TRONBUILD
+// As retail: the invisible InfoString boxes do not block AI rays.
+static bool IsInfoString(HOBJECT hObj)
+{
+	static HCLASS hInfoString = g_pLTServer->GetClass("InfoString");
+	return hInfoString && g_pLTServer->IsKindOf(g_pLTServer->GetObjectClass(hObj), hInfoString);
+}
+#endif
+
 bool CAI::DefaultFilterFn(HOBJECT hObj, void *pUserData)
 {
     if ( !hObj ) return false;
     if ( hObj == s_hFilterAI ) return false;
+#ifdef _TRONBUILD
+	if ( IsInfoString(hObj) ) return false;
+#endif
 
     static HCLASS hBody = g_pLTServer->GetClass("Body");
 
@@ -530,6 +542,9 @@ bool CAI::ShootThroughFilterFn(HOBJECT hObj, void *pUserData)
 {
     if ( !hObj ) return false;
     if ( hObj == s_hFilterAI ) return false;
+#ifdef _TRONBUILD
+	if ( IsInfoString(hObj) ) return false;
+#endif
 
 	if ( IsMainWorld(hObj) )
 	{
@@ -576,6 +591,9 @@ bool CAI::SeeThroughFilterFn(HOBJECT hObj, void *pUserData)
 {
     if ( !hObj ) return false;
     if ( hObj == s_hFilterAI ) return false;
+#ifdef _TRONBUILD
+	if ( IsInfoString(hObj) ) return false;
+#endif
 
 	if ( IsMainWorld(hObj) )
 	{
