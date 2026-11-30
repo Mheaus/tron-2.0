@@ -175,6 +175,8 @@ void CTronPlayerMgr::Pause(LTBOOL bPause)
 
 // Retail CRES string: "You do not have the required permissions."
 #define IDS_REQUIRED_PERMISSIONS	3430
+// Retail CRES string: "You do not have enough energy to complete this transfer."
+#define IDS_INSUFFICIENT_ENERGY		3803
 
 // As retail, the player hears of missing permission sets here. The activation still goes to the
 // server, which refuses it and runs the InvalidPSetCommand of the object.
@@ -187,6 +189,18 @@ void CTronPlayerMgr::DoActivate()
 		g_pTronPlayerStats->GetPermissions(nHave, nRequired);
 		if (pTargetMgr->GetTargetPSets() & ~nHave)
 			g_pPickupMsgs->AddMessage(IDS_REQUIRED_PERMISSIONS, "");
+	}
+
+	// As retail, a target that needs more energy than the player has gets no activation.
+	if (pTargetMgr && pTargetMgr->IsEnergyRequired())
+	{
+		float fAvailable = (float)g_pTronPlayerStats->GetEnergy() - m_fEnergyTransferred;
+		if (fAvailable < (float)pTargetMgr->GetEnergyRequired())
+		{
+			g_pPickupMsgs->AddMessage(IDS_INSUFFICIENT_ENERGY, "");
+			g_pClientSoundMgr->PlaySoundLocal("insufficient_energy");
+			return;
+		}
 	}
 
 	CPlayerMgr::DoActivate();
