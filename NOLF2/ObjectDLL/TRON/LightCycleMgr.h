@@ -2,6 +2,7 @@
 #define _LIGHTCYCLEMGR_H_
 
 #include "LightCycleTrail.h"
+#include "LightCycleLooseWalls.h"
 #include <vector>
 
 class ILightCycleRider
@@ -51,6 +52,10 @@ class CLightCycleMgr
 		// Distance to the nearest trail, or a negative value if there is none.
 		float	GetWallDistance(HOBJECT hObj, const LTVector& vPoint) const;
 
+		// Powerups. vFloorPoint is the floor point of the cycle, vDir its heading.
+		void	FireMissile(HOBJECT hOwner, const LTVector& vFloorPoint, const LTVector& vDir);
+		void	UseTrailSpike(HOBJECT hOwner, const LTVector& vFloorPoint, const LTVector& vDir);
+
 		void	HandleClientMessage(HCLIENT hSender, ILTMessage_Read* pMsg);
 
 		// Sends all the cyclists and trails to a client that comes in late, for example after a load.
@@ -81,7 +86,23 @@ class CLightCycleMgr
 		void			SendPoint(uint8 nSubMsg, const Cyclist* pCyclist, const LTVector& vPoint);
 		void			DeleteCyclist(uint32 i);
 
+		struct Missile
+		{
+			uint16		nId;
+			LTObjRef	hOwner;
+			LTVector	vPos;
+			LTVector	vDir;
+			float		fEndTime;
+		};
+
+		void			UpdateMissiles(float fNow, float fFrameTime);
+		void			SeverTrail(Cyclist* pCyclist, const LTVector& vPoint);
+		void			EndMissile(uint32 i, const LTVector& vPoint);
+
 		std::vector<Cyclist*>	m_Cyclists;
+		std::vector<Missile>	m_Missiles;
+		uint16					m_nNextMissileId;
+		CLightCycleLooseWalls	m_LooseWalls;
 		uint16					m_nNextId;
 		bool					m_bDebug;
 		mutable HOBJECT			m_hLastHitOwner;

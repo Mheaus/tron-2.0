@@ -502,7 +502,7 @@ void AILightCycle::Update()
 
 void AILightCycle::GivePowerup(uint8 nType)
 {
-	// The AI uses a turbo at once and keeps a shield for the next trail.
+	// The AI uses a turbo, a missile or a spike at once and keeps a shield for the next trail.
 	if (nType == kLCPowerup_Turbo)
 	{
 		m_Speed.StartTurbo(CLightCycleButeMgr::Instance()->GetGlobals().fTurboTime);
@@ -514,6 +514,14 @@ void AILightCycle::GivePowerup(uint8 nType)
 	else if (nType == kLCPowerup_TrailReset)
 	{
 		g_pLightCycleMgr->RestartTrail(m_hObject, CLightCycleMgr::GetFloorPoint(m_hObject));
+	}
+	else if (nType == kLCPowerup_Missile)
+	{
+		g_pLightCycleMgr->FireMissile(m_hObject, CLightCycleMgr::GetFloorPoint(m_hObject), GetDir(m_nHeading));
+	}
+	else if (nType == kLCPowerup_TrailSpike)
+	{
+		g_pLightCycleMgr->UseTrailSpike(m_hObject, CLightCycleMgr::GetFloorPoint(m_hObject), GetDir(m_nHeading));
 	}
 	else if (s_bDebug)
 	{

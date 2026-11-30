@@ -31,6 +31,12 @@ namespace
 
 	const float kTopEdgeHeight = 4.0f;
 
+	// Retail names (Game.rez): the FX of a missile in flight, its impact FX and the sound of the shot.
+	const char* const kMissileFX = "WORLDS_LCPowerup_Missile_Active";
+	const char* const kMissileImpactFX = "MISSILE_IMPACT";
+	const char* const kMissileFireSound = "LCMissileFire";
+	const float kMissileHeight = 24.0f;
+
 	// Retail strings (CRES.DLL, [TextIds] of LightCycles.txt) for the pickup and the use of each powerup.
 	const int kAcquireStringIds[kLCPowerup_Count] = { 20867, 20865, 20864, 20861, 20866, 20860, 20863, 20862, 0, 0 };
 	const int kActivateStringIds[kLCPowerup_Count] = { 20843, 20841, 20840, 20837, 20842, 8704, 8701, 8703, 8702, 0 };
@@ -170,6 +176,8 @@ void CLightCycleClientMgr::ClearPowerupFX()
 void CLightCycleClientMgr::OnEnterWorld()
 {
 	ClearCyclists();
+	m_LooseWalls.Clear();
+	m_Missiles.clear();
 	ClearPowerupFX();
 	m_nLocalPowerup = kLCPowerup_None;
 	m_bLocalShield = false;
@@ -183,6 +191,8 @@ void CLightCycleClientMgr::OnEnterWorld()
 void CLightCycleClientMgr::OnExitWorld()
 {
 	ClearCyclists();
+	m_LooseWalls.Clear();
+	ClearMissiles();
 	ClearPowerupFX();
 	if (m_hCanvas)
 	{
@@ -212,6 +222,18 @@ void CLightCycleClientMgr::OnMessage(ILTMessage_Read* pMsg)
 
 		case LCI_POWERUP_SHOW:		HandlePowerupShow(pMsg);	break;
 		case LCI_POWERUP_GIVE:		HandlePowerupGive(pMsg);	break;
+		case LCI_MISSILE_FIRE:		HandleMissileFire(pMsg);	break;
+		case LCI_MISSILE_END:		HandleMissileEnd(pMsg);	break;
+		case LCI_TRAIL_SEVER:		HandleSever(pMsg);	break;
+
+		case LCI_WALL_SPIKE:
+		{
+			uint8 nColorId = pMsg->Readuint8();
+			LTVector vFrom = pMsg->ReadLTVector();
+			LTVector vTo = pMsg->ReadLTVector();
+			m_LooseWalls.AddSpike(nColorId, vFrom, vTo);
+		}
+		break;
 
 		default:
 			g_pLTClient->CPrint("LightCycleClientMgr: unknown message %d", nSubMsg);
@@ -409,6 +431,8 @@ void CLightCycleClientMgr::UpdateLocalSpeed(float fFrameTime, bool bAccel, bool 
 		float fDist = pOther->Trail.Distance(vPoint, pOther->bLocal);
 		bNearWall = (fDist >= 0.0f && fDist <= m_Speed.GetValues().fMaxWallDist);
 	}
+	float fLoose = m_LooseWalls.Distance(vPoint);
+	bNearWall = bNearWall || (fLoose >= 0.0f && fLoose <= m_Speed.GetValues().fMaxWallDist);
 
 	LTVector vPos;
 	g_pLTClient->GetObjectPos(g_pPlayerMgr->GetMoveMgr()->GetObject(), &vPos);
@@ -468,6 +492,13 @@ bool CLightCycleClientMgr::OnLocalMove(const LTVector& vFrom, const LTVector& vT
 				vHit = vTrailHit;
 			}
 		}
+	}
+
+	LTVector vLooseHit;
+	if (m_LooseWalls.Sweep(vFloorFrom, vFloorTo, &vLooseHit) && (!bHit || vFloorFrom.DistSqr(vLooseHit) < fBest))
+	{
+		bHit = true;
+		vHit = vLooseHit;
 	}
 
 	if (bHit && m_bLocalShield)
@@ -587,6 +618,21 @@ void CLightCycleClientMgr::ActivatePowerup()
 			// The own trail starts again under the cycle.
 			StartLocalTrail();
 			break;
+
+		case kLCPowerup_Missile:
+		case kLCPowerup_TrailSpike:
+		{
+			// The server fires the missile and grows the spike: they touch the AI trails.
+			float fYaw = g_pPlayerMgr->GetPlayerYaw();
+			CAutoMessage cMsg;
+			cMsg.Writeuint8(MID_LIGHT_CYCLE_INFO);
+			cMsg.Writeuint8(LCI_POWERUP_USE);
+			cMsg.Writeuint8(nType);
+			cMsg.WriteLTVector(GetLocalFloorPoint());
+			cMsg.WriteLTVector(LTVector(sinf(fYaw), 0.0f, cosf(fYaw)));
+			g_pLTClient->SendToServer(cMsg.Read(), MESSAGE_GUARANTEED);
+		}
+		break;
 
 		default:
 			g_pLTClient->CPrint("LightCycleClientMgr: the powerup %s is not implemented. It is used without effect.", g_aszLCPowerupNames[nType]);
@@ -732,6 +778,9 @@ void CLightCycleClientMgr::Update()
 			pCyclist->Trail.SetHead(vPos);
 		}
 	}
+
+	m_LooseWalls.Update(fNow, g_pGameClientShell->GetFrameTime());
+	UpdateMissiles(g_pGameClientShell->GetFrameTime());
 
 	if (m_fRetryTime >= 0.0f && fNow >= m_fRetryTime)
 	{
@@ -923,37 +972,123 @@ void CLightCycleClientMgr::Draw(ILTDrawPrim* pDraw)
 	float fNow = g_pLTClient->GetTime();
 	for (uint32 c = 0; c < m_Cyclists.size(); c++)
 	{
-		const Cyclist* pCyclist = m_Cyclists[c];
-		const CLightCycleTrail& trail = pCyclist->Trail;
-		if (trail.IsEmpty() || trail.IsGone(fNow)) continue;
+		DrawTrail(pDraw, m_Cyclists[c]->Trail, m_Cyclists[c]->nColorId, fNow);
+	}
+	for (uint32 w = 0; w < m_LooseWalls.GetNumWalls(); w++)
+	{
+		DrawTrail(pDraw, m_LooseWalls.GetWall(w).Trail, m_LooseWalls.GetWall(w).nColorId, fNow);
+	}
+}
 
-		const LIGHTCYCLE_COLOR* pColor = CLightCycleButeMgr::Instance()->GetColor(pCyclist->nColorId);
-		uint8 r = pColor ? pColor->nRed : 255, g = pColor ? pColor->nGreen : 255, b = pColor ? pColor->nBlue : 255;
-		float fHeight = LIGHTCYCLE_WALL_HEIGHT * trail.GetHeightScale(fNow);
-		LTVector vUp(0.0f, fHeight, 0.0f);
-		LTVector vEdge(0.0f, LTMIN(kTopEdgeHeight, fHeight), 0.0f);
+void CLightCycleClientMgr::DrawTrail(ILTDrawPrim* pDraw, const CLightCycleTrail& trail, uint8 nColorId, float fNow)
+{
+	if (trail.IsEmpty() || trail.IsGone(fNow)) return;
 
-		uint32 nPoints = trail.GetNumPoints();
-		for (uint32 i = 0; i < nPoints; i++)
-		{
-			const LTVector& vA = trail.GetPoint(i);
-			const LTVector& vB = (i + 1 < nPoints) ? trail.GetPoint(i + 1) : trail.GetHead();
-			if (i + 1 >= nPoints && !trail.HasHead()) break;
+	const LIGHTCYCLE_COLOR* pColor = CLightCycleButeMgr::Instance()->GetColor(nColorId);
+	uint8 r = pColor ? pColor->nRed : 255, g = pColor ? pColor->nGreen : 255, b = pColor ? pColor->nBlue : 255;
+	float fHeight = LIGHTCYCLE_WALL_HEIGHT * trail.GetHeightScale(fNow);
+	LTVector vUp(0.0f, fHeight, 0.0f);
+	LTVector vEdge(0.0f, LTMIN(kTopEdgeHeight, fHeight), 0.0f);
 
-			LT_POLYG4 wall;
-			SetVert(wall.verts[0], vA, r, g, b, 200);
-			SetVert(wall.verts[1], vB, r, g, b, 200);
-			SetVert(wall.verts[2], vB + vUp, r, g, b, 110);
-			SetVert(wall.verts[3], vA + vUp, r, g, b, 110);
-			pDraw->DrawPrim(&wall, 1);
+	uint32 nPoints = trail.GetNumPoints();
+	for (uint32 i = 0; i < nPoints; i++)
+	{
+		const LTVector& vA = trail.GetPoint(i);
+		const LTVector& vB = (i + 1 < nPoints) ? trail.GetPoint(i + 1) : trail.GetHead();
+		if (i + 1 >= nPoints && !trail.HasHead()) break;
 
-			LT_POLYG4 edge;
-			uint8 er = (uint8)LTMIN(255, r + 100), eg = (uint8)LTMIN(255, g + 100), eb = (uint8)LTMIN(255, b + 100);
-			SetVert(edge.verts[0], vA + vUp - vEdge, er, eg, eb, 255);
-			SetVert(edge.verts[1], vB + vUp - vEdge, er, eg, eb, 255);
-			SetVert(edge.verts[2], vB + vUp, er, eg, eb, 255);
-			SetVert(edge.verts[3], vA + vUp, er, eg, eb, 255);
-			pDraw->DrawPrim(&edge, 1);
-		}
+		LT_POLYG4 wall;
+		SetVert(wall.verts[0], vA, r, g, b, 200);
+		SetVert(wall.verts[1], vB, r, g, b, 200);
+		SetVert(wall.verts[2], vB + vUp, r, g, b, 110);
+		SetVert(wall.verts[3], vA + vUp, r, g, b, 110);
+		pDraw->DrawPrim(&wall, 1);
+
+		LT_POLYG4 edge;
+		uint8 er = (uint8)LTMIN(255, r + 100), eg = (uint8)LTMIN(255, g + 100), eb = (uint8)LTMIN(255, b + 100);
+		SetVert(edge.verts[0], vA + vUp - vEdge, er, eg, eb, 255);
+		SetVert(edge.verts[1], vB + vUp - vEdge, er, eg, eb, 255);
+		SetVert(edge.verts[2], vB + vUp, er, eg, eb, 255);
+		SetVert(edge.verts[3], vA + vUp, er, eg, eb, 255);
+		pDraw->DrawPrim(&edge, 1);
+	}
+}
+
+void CLightCycleClientMgr::HandleMissileFire(ILTMessage_Read* pMsg)
+{
+	ClientMissile* pMissile = debug_new(ClientMissile);
+	pMissile->nId = pMsg->Readuint16();
+	pMissile->vPos = pMsg->ReadLTVector() + LTVector(0.0f, kMissileHeight, 0.0f);
+	pMissile->vDir = pMsg->ReadLTVector();
+
+	ObjectCreateStruct createStruct;
+	INIT_OBJECTCREATESTRUCT(createStruct);
+	createStruct.m_ObjectType = OT_NORMAL;
+	createStruct.m_Pos = pMissile->vPos;
+	createStruct.m_Rotation = LTRotation(pMissile->vDir, LTVector(0.0f, 1.0f, 0.0f));
+	pMissile->hObject = g_pLTClient->CreateObject(&createStruct);
+	if (pMissile->hObject)
+	{
+		CLIENTFX_CREATESTRUCT fxInit(kMissileFX, FXFLAG_LOOP, pMissile->hObject);
+		g_pClientFXMgr->CreateClientFX(&pMissile->FX, fxInit, LTTRUE);
+	}
+	g_pClientSoundMgr->PlaySoundFromPos(pMissile->vPos, kMissileFireSound);
+	m_Missiles.push_back(pMissile);
+}
+
+void CLightCycleClientMgr::RemoveMissile(uint32 i)
+{
+	ClientMissile* pMissile = m_Missiles[i];
+	if (pMissile->FX.IsValid()) g_pClientFXMgr->ShutdownClientFX(&pMissile->FX);
+	if (pMissile->hObject) g_pLTClient->RemoveObject(pMissile->hObject);
+	debug_delete(pMissile);
+	m_Missiles.erase(m_Missiles.begin() + i);
+}
+
+void CLightCycleClientMgr::ClearMissiles()
+{
+	while (!m_Missiles.empty())
+	{
+		RemoveMissile((uint32)m_Missiles.size() - 1);
+	}
+}
+
+void CLightCycleClientMgr::HandleMissileEnd(ILTMessage_Read* pMsg)
+{
+	uint16 nId = pMsg->Readuint16();
+	LTVector vPoint = pMsg->ReadLTVector() + LTVector(0.0f, kMissileHeight, 0.0f);
+	for (uint32 i = 0; i < m_Missiles.size(); i++)
+	{
+		if (m_Missiles[i]->nId != nId) continue;
+		LTRotation rRot(m_Missiles[i]->vDir, LTVector(0.0f, 1.0f, 0.0f));
+		CLIENTFX_CREATESTRUCT fxInit(kMissileImpactFX, 0, vPoint, rRot);
+		g_pClientFXMgr->CreateClientFX(LTNULL, fxInit, LTTRUE);
+		RemoveMissile(i);
+		return;
+	}
+}
+
+void CLightCycleClientMgr::HandleSever(ILTMessage_Read* pMsg)
+{
+	uint16 nId = pMsg->Readuint16();
+	LTVector vPoint = pMsg->ReadLTVector();
+	Cyclist* pCyclist = FindCyclistById(nId);
+	if (!pCyclist) return;
+
+	std::vector<LTVector> cut;
+	if (pCyclist->Trail.SeverAt(vPoint, cut))
+	{
+		m_LooseWalls.AddSevered(pCyclist->nColorId, cut, g_pLTClient->GetTime());
+	}
+}
+
+void CLightCycleClientMgr::UpdateMissiles(float fFrameTime)
+{
+	float fSpeed = CLightCycleButeMgr::Instance()->GetGlobals().fMissileSpeed;
+	for (uint32 i = 0; i < m_Missiles.size(); i++)
+	{
+		ClientMissile* pMissile = m_Missiles[i];
+		pMissile->vPos += pMissile->vDir * (fSpeed * fFrameTime);
+		if (pMissile->hObject) g_pLTClient->SetObjectPos(pMissile->hObject, &pMissile->vPos);
 	}
 }

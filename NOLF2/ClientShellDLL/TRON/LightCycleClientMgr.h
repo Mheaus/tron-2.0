@@ -2,6 +2,7 @@
 #define __LIGHT_CYCLE_CLIENT_MGR_H__
 
 #include "LightCycleTrail.h"
+#include "LightCycleLooseWalls.h"
 #include "LightCycleButeMgr.h"
 #include "LightCycleSpeed.h"
 #include "iltclient.h"
@@ -87,8 +88,16 @@ class CLightCycleClientMgr
 		void		ShowRetryQuestion();
 		void		SendPoint(uint8 nSubMsg, const LTVector& vPoint);
 
+		void		HandleMissileFire(ILTMessage_Read* pMsg);
+		void		HandleMissileEnd(ILTMessage_Read* pMsg);
+		void		HandleSever(ILTMessage_Read* pMsg);
+		void		UpdateMissiles(float fFrameTime);
+		void		RemoveMissile(uint32 i);
+		void		ClearMissiles();
+
 		void		CreateCanvas();
 		void		Draw(ILTDrawPrim* pDraw);
+		void		DrawTrail(ILTDrawPrim* pDraw, const CLightCycleTrail& trail, uint8 nColorId, float fNow);
 		static void	DrawCanvas(HLOCALOBJ hObj, void* pUser);
 		static void	OnRetryAnswer(LTBOOL bReturn, void* pData);
 		static void	OnEndOfLine(LTBOOL bReturn, void* pData);
@@ -121,6 +130,18 @@ class CLightCycleClientMgr
 		uint8					m_nLocalPowerup;
 		bool					m_bLocalShield;
 		CLIENTFX_LINK			m_ActiveFX;
+
+		// Missiles in flight: the server decides the hits, the client moves the FX.
+		struct ClientMissile
+		{
+			uint16			nId;
+			HOBJECT			hObject;
+			CLIENTFX_LINK	FX;
+			LTVector		vPos;
+			LTVector		vDir;
+		};
+		std::vector<ClientMissile*>	m_Missiles;
+		CLightCycleLooseWalls		m_LooseWalls;
 		bool					m_bDebug;
 };
 

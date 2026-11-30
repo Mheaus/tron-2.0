@@ -15,6 +15,11 @@
 #define LCI_RACE_SKIP				8	// S->C bool: a RACETRIGGERNO target exists
 #define LCI_POWERUP_SHOW			9	// S->C object, powerup type, bool shown
 #define LCI_POWERUP_GIVE			10	// S->C powerup type: the player cycle picks it up
+#define LCI_POWERUP_USE				11	// C->S powerup type, floor point, direction: the player uses a missile or a spike
+#define LCI_MISSILE_FIRE			12	// S->C missile id, point, direction
+#define LCI_MISSILE_END				13	// S->C missile id, point
+#define LCI_TRAIL_SEVER				14	// S->C cyclist id, point: the cut part of the trail becomes a loose wall
+#define LCI_WALL_SPIKE				15	// S->C color id, from, to: a spike wall grows
 
 // Powerup types in the order of the [Powerup<n>] sections of LightCycles.txt.
 enum LightCyclePowerupType
