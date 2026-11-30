@@ -154,6 +154,9 @@ namespace
 
 CScreenSubroutines::CScreenSubroutines()
 {
+	m_bRatingsCreated = false;
+	m_pHotRating = LTNULL;
+	m_bPointsBarHot = false;
 	m_nPendingHelpId = 0;
 	m_nPendingHelpPopup = 0;
 	m_nSavedScreenGlow = 0;
@@ -381,6 +384,7 @@ void CScreenSubroutines::OnFocus(LTBOOL bFocus)
 void CScreenSubroutines::DestroyMenuPieces()
 {
 	m_bPiecesBuilt = false;
+	DestroyRatings();
 	m_OptimizerCtrl.Term();
 	for (int i = 0; i < 5; i++)
 		m_ProcCtrl[i].Term();
@@ -463,6 +467,7 @@ void CScreenSubroutines::BuildMenuPieces()
 	m_bPiecesBuilt = true;
 	CreateProceduralDocks();
 	CreateOptimizer();
+	CreateRatings();
 }
 
 // Retail creates the optimizer pieces by name when an optimizer opened the screen.
@@ -635,6 +640,12 @@ void CScreenSubroutines::UpdateMenuPieces()
 
 	m_bDoneIntro = true;
 	ShowIntroControls(true);
+	// Retail 1007ea54: the rating names show at the end of the intro.
+	if (AreRatingsActive())
+	{
+		for (int i = 0; i < NUM_RATINGS; i++)
+			m_RatingCtrl[i].ShowText();
+	}
 	if (m_nPendingHelpId)
 	{
 		m_HelpPopup.Show(m_nPendingHelpId, m_nPendingHelpPopup, m_sPendingHelpImage.c_str());
@@ -695,6 +706,7 @@ LTBOOL CScreenSubroutines::Render(HSURFACE hDestSurf)
 
 	m_SystemMemoryCtrl.Render();
 	m_OptimizerCtrl.Update();
+	UpdateRatings();
 	PlayToolTipToggleSound();
 	if (IsOptimizerHot() && m_OptimizerCtrl.IsUsed() != m_bOptimizerTipUsed)
 	{
@@ -722,8 +734,11 @@ LTBOOL CScreenSubroutines::Render(HSURFACE hDestSurf)
 	m_DefenseCtrl.Render();
 	m_UtilityCtrl.Render();
 	RenderBuildNoteCount();
-
-	// TODO render additive libraries
+	if (m_bRatingsCreated)
+	{
+		for (int i = 0; i < NUM_RATINGS; i++)
+			m_RatingCtrl[i].Render();
+	}
 
 	ShowHotInfo();
 
@@ -883,7 +898,8 @@ LTBOOL CScreenSubroutines::OnMouseMove(int x, int y)
 		}
 	}
 
-	if (m_pHotSub != pOldSub || m_pHotProc != pOldProc || bArrowChanged || bOptimizerChanged)
+	bool bRatingChanged = OnRatingsMouseMove(x, y);
+	if (m_pHotSub != pOldSub || m_pHotProc != pOldProc || bArrowChanged || bOptimizerChanged || bRatingChanged)
 	{
 		KillHotInfo();
 
@@ -906,6 +922,10 @@ LTBOOL CScreenSubroutines::OnMouseMove(int x, int y)
 		else if (m_pHotProc && !pOldProc)
 		{
 			BuildHotProcInfo();
+		}
+		else if (m_pHotRating || m_bPointsBarHot)
+		{
+			BuildHotRatingInfo();
 		}
 	}
 	PlaceHotInfo();
@@ -1090,7 +1110,16 @@ void CScreenSubroutines::Compile()
 		iter++;
 	}
 
-	// TODO tell g_pSubroutineMgr about the ratings and additives, too
+	// Retail 1007fc49: the screen gives the points and the ratings back before the compile.
+	if (m_bRatingsCreated && g_pRatingMgr)
+	{
+		g_pRatingMgr->SetPoints(m_PointsBar.GetPoints());
+		for (int i = 0; i < NUM_RATINGS; i++)
+			g_pRatingMgr->SetPerformanceRating(m_RatingCtrl[i].GetRating(), m_RatingCtrl[i].GetValue());
+		if (getenv("LT_DEBUG_RATINGS"))
+			g_pLTClient->CPrint("LTRATINGS compile %d %d %d %d %d points %d", m_RatingCtrl[0].GetValue(), m_RatingCtrl[1].GetValue(),
+				m_RatingCtrl[2].GetValue(), m_RatingCtrl[3].GetValue(), m_RatingCtrl[4].GetValue(), m_PointsBar.GetPoints());
+	}
 	g_pSubroutineMgr->Compile();
 }
 
@@ -1566,6 +1595,16 @@ LTBOOL CScreenSubroutines::OnLButtonDown(int x, int y)
 {
 	if (!m_bDoneIntro || ClosePendingHelp())
 		return LTTRUE;
+
+	// Retail 10080bf0: a click on a rating row goes to the row first.
+	if (m_pHotRating)
+	{
+		m_pHotRating->OnClick(x, y);
+		KillHotInfo();
+		BuildHotRatingInfo();
+		PlaceHotInfo();
+		return LTTRUE;
+	}
 
 	// Precedence goes to the library rotation buttons
 	if (m_eHotArrow != ARC_END_NONE)
@@ -2669,4 +2708,131 @@ void CScreenSubroutines::PlaySubroutineSound(const char* pszPlain, const char* p
 	else
 		LTStrCpy(szRecord, pszPlain, sizeof(szRecord));
 	g_pClientSoundMgr->PlaySoundLocal(szRecord);
+}
+
+// Retail creates the bar and the rating rows by name (1004fcb5, 10050a3d) with the rating values
+// of the player (100517a0).
+CBaseScaleFX * CScreenSubroutines::CreateLoosePiece(const char* szName)
+{
+	INT_MENUPIECE * pPiece = ((CTronLayoutMgr *)(g_pLayoutMgr))->GetMenuPiece(const_cast<char *>(szName));
+	if (!pPiece || !CreateMenuPiece(pPiece, false))
+	{
+		g_pLTClient->CPrint("CScreenSubroutines: cannot create the menu piece %s.", szName);
+		return LTNULL;
+	}
+	return m_ModelPieceArray.back();
+}
+
+void CScreenSubroutines::CreateRatings()
+{
+	DestroyRatings();
+	if (!g_pRatingMgr)
+	{
+		g_pLTClient->CPrint("ERROR CScreenSubroutines: no rating manager. The screen shows no performance ratings.");
+		return;
+	}
+
+	m_PointsBar.Create(CreateLoosePiece("buildpoints_bar"), g_pRatingMgr->GetPoints(), g_pRatingMgr->GetPointsPerLevel());
+
+	eScreenID eScreen = (eScreenID)m_nScreenID;
+	float fScale = g_pInterfaceResMgr->GetYRatio();
+	int nOffset = g_pInterfaceResMgr->Get4x3Offset();
+	for (int i = 0; i < NUM_RATINGS; i++)
+	{
+		char szKey[32], szName[32];
+		LTRect rc[2];
+		for (int nSide = 0; nSide < 2; nSide++)
+		{
+			sprintf(szKey, nSide ? "ArrowRightRect%d" : "ArrowLeftRect%d", i);
+			LTRect rcLayout = g_pLayoutMgr->GetScreenCustomRect(eScreen, szKey);
+			rc[nSide].left = nOffset + (int)((float)rcLayout.left * fScale);
+			rc[nSide].right = nOffset + (int)((float)rcLayout.right * fScale);
+			rc[nSide].top = (int)((float)rcLayout.top * fScale);
+			rc[nSide].bottom = (int)((float)rcLayout.bottom * fScale);
+		}
+
+		CRatingCtrl::Pieces pieces;
+		sprintf(szName, "rating%d_fixedbar", i + 1);
+		pieces.pFixedBar = CreateLoosePiece(szName);
+		sprintf(szName, "rating%d_bar", i + 1);
+		pieces.pBar = CreateLoosePiece(szName);
+		sprintf(szName, "rating%d_button_left", i + 1);
+		pieces.pLeft = CreateLoosePiece(szName);
+		sprintf(szName, "rating%d_button_right", i + 1);
+		pieces.pRight = CreateLoosePiece(szName);
+		pieces.pSurge = CreateLoosePiece("ratings_bar_surge");
+
+		m_RatingCtrl[i].Create((PerformanceRating)i, pieces, &m_PointsBar, rc[0], rc[1]);
+		// Retail 1007f977: an optimizer takes the hub centre.
+		if (HasOptimizer())
+			m_RatingCtrl[i].Show(false);
+	}
+	m_bRatingsCreated = true;
+	if (getenv("LT_DEBUG_RATINGS"))
+		g_pLTClient->CPrint("LTRATINGS open %d %d %d %d %d points %d", g_pRatingMgr->GetRating(Rating_Health),
+			g_pRatingMgr->GetRating(Rating_Energy), g_pRatingMgr->GetRating(Rating_WeaponEfficiency),
+			g_pRatingMgr->GetRating(Rating_TransferRate), g_pRatingMgr->GetRating(Rating_Processor), g_pRatingMgr->GetPoints());
+}
+
+void CScreenSubroutines::DestroyRatings()
+{
+	for (int i = 0; i < NUM_RATINGS; i++)
+		m_RatingCtrl[i].Term();
+	m_PointsBar.Term();
+	m_bRatingsCreated = false;
+	m_pHotRating = LTNULL;
+	m_bPointsBarHot = false;
+}
+
+// Retail 1007ea54 and 1007edfb: no rating work in multiplayer or with an optimizer.
+bool CScreenSubroutines::AreRatingsActive() const
+{
+	return m_bRatingsCreated && !HasOptimizer() && !IsMultiplayerGame();
+}
+
+void CScreenSubroutines::UpdateRatings()
+{
+	if (!AreRatingsActive())
+		return;
+	m_PointsBar.Update();
+	HOBJECT hHub = FindPieceObject("sub_hub");
+	for (int i = 0; i < NUM_RATINGS; i++)
+		m_RatingCtrl[i].Update(hHub);
+}
+
+// Retail 1007f1fb. Returns true if the tooltip must change.
+bool CScreenSubroutines::OnRatingsMouseMove(int x, int y)
+{
+	CRatingCtrl * pOldHot = m_pHotRating;
+	bool bOldLeft = pOldHot && pOldHot->IsLeftHot();
+	bool bOldRight = pOldHot && pOldHot->IsRightHot();
+	bool bOldBar = m_bPointsBarHot;
+	m_pHotRating = LTNULL;
+	m_bPointsBarHot = false;
+	if (!AreRatingsActive())
+		return pOldHot || bOldBar;
+
+	for (int i = 0; i < NUM_RATINGS; i++)
+	{
+		m_RatingCtrl[i].OnMouseMove(x, y);
+		if (m_RatingCtrl[i].IsHot())
+			m_pHotRating = &m_RatingCtrl[i];
+	}
+	m_PointsBar.OnMouseMove(x, y);
+	m_bPointsBarHot = m_PointsBar.IsHot();
+
+	return m_pHotRating != pOldHot || m_bPointsBarHot != bOldBar ||
+		(m_pHotRating && (m_pHotRating->IsLeftHot() != bOldLeft || m_pHotRating->IsRightHot() != bOldRight));
+}
+
+// Retail 10050700 (a rating row) and 1004fdb0 (the bar, string 3862).
+void CScreenSubroutines::BuildHotRatingInfo()
+{
+	char szText[1024] = "";
+	if (m_pHotRating)
+		m_pHotRating->GetToolTip(szText, sizeof(szText));
+	else if (m_bPointsBarHot)
+		LoadSubroutineString(3862, szText, sizeof(szText));
+	if (szText[0])
+		CreateHotStr(szText);
 }

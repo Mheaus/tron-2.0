@@ -257,6 +257,7 @@ add_library(${PROJECT_NAME} SHARED
     HUDCamFX.cpp
     ProceduralCtrl.cpp
     OptimizerCtrl.cpp
+    RatingCtrl.cpp
     RatingMgr.cpp
     ScreenAudio.cpp
     ScreenConfigure.cpp
