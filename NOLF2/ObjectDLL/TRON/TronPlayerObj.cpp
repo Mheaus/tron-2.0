@@ -731,7 +731,12 @@ bool CTronPlayerObj::FilterDamage( DamageStruct *pDamageStruct )
 	bool bSelfCrush = ( pDamageStruct->eType == DT_CRUSH && pDamageStruct->hDamager == m_hObject );
 	if ( !bSelfCrush )
 	{
+		float fBefore = pDamageStruct->fDamage;
 		pDamageStruct->fDamage -= pDamageStruct->fDamage * ( LTMIN( m_nArmorPercentage, 100 ) / 100.0f );
+		if ( m_nArmorPercentage && getenv( "LT_DEBUG_DAMAGE" ) )
+		{
+			g_pLTServer->CPrint( "LTARMOR type=%d armor=%d damage %.1f -> %.1f", (int)pDamageStruct->eType, (int)m_nArmorPercentage, fBefore, pDamageStruct->fDamage );
+		}
 	}
 
 	// pass the filter up the hierarchy
