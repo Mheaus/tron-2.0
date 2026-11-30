@@ -106,7 +106,13 @@ void IONode::UpdateCanActivate()
 {
 	if (!m_hObject)
 		return;
-	g_pCommonLT->SetObjectFlags(m_hObject, OFT_User, m_bPinged ? USRFLG_CAN_ACTIVATE : 0, USRFLG_CAN_ACTIVATE);
+	// As retail, the user flags also carry the permission sets of the node and the ring flag,
+	// so the reticle shows the permission ring on the node.
+	const uint32 dwMask = USRFLG_CAN_ACTIVATE | (0xffu << 13) | USRFLG_PSET_RING;
+	uint32 dwFlags = ((uint32)m_byPSets << 13) | USRFLG_PSET_RING;
+	if (m_bPinged)
+		dwFlags |= USRFLG_CAN_ACTIVATE;
+	g_pCommonLT->SetObjectFlags(m_hObject, OFT_User, dwFlags, dwMask);
 }
 
 bool IONode::OnTrigger(HOBJECT hSender, const CParsedMsg &cMsg)
@@ -163,4 +169,5 @@ void IONode::Load(ILTMessage_Read *pMsg)
 	m_sTriggerCommand = szBuf;
 	m_byPSets = pMsg->Readuint8();
 	m_bPinged = pMsg->Readbool();
+	UpdateCanActivate();
 }
