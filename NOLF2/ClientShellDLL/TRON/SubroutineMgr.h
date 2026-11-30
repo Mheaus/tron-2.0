@@ -134,6 +134,7 @@ struct Procedural
 	int					iRadius;		// size (radius) of control on screen
 
 	char				szIntroFX[SUBROUTINE_MAX_NAME];
+	char				szWorkSound[SUBROUTINE_MAX_NAME];	// sound record that loops while the procedural works
 
 	// Various skins needed for visual representation
 	char				szIdleSkin[SUBROUTINE_MAX_FILE_PATH];	// skin to use for idle anim
@@ -175,6 +176,7 @@ public:
 	TronSubroutine*		GetSubroutine(const char *pszName);
 	Procedural *		GetProcedural(const char * name);
 	Procedural *		GetProcedural(int iProcNum) {return m_ProceduralArray[iProcNum];}
+	int					GetNumProcedurals() const {return (int)m_ProceduralArray.size();}
 	
 	// Subroutine functions
 	void				ClearPlayerSubroutines();

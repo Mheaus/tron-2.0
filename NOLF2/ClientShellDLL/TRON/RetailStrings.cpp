@@ -334,3 +334,34 @@ const char* LoadRetailText(const char* sName)
 	}
 	return s_Texts.emplace(sName, std::move(text)).first->second.c_str();
 }
+
+uint32 FormatRetailString(int nId, char* pBuf, uint32 nBufLen, int nArg1, int nArg2)
+{
+	if (!pBuf || !nBufLen) return 0;
+	char szFormat[256];
+	if (!LoadRetailString(nId, szFormat, sizeof(szFormat)))
+	{
+		pBuf[0] = 0;
+		return 0;
+	}
+
+	std::string sOut;
+	for (const char* p = szFormat; *p; ++p)
+	{
+		// An insert is %<n>!<printf format>!. These strings use d only.
+		if (p[0] == '%' && (p[1] == '1' || p[1] == '2') && p[2] == '!')
+		{
+			const char* pEnd = strchr(p + 3, '!');
+			if (pEnd)
+			{
+				sOut += std::to_string(p[1] == '1' ? nArg1 : nArg2);
+				p = pEnd;
+				continue;
+			}
+		}
+		sOut += *p;
+	}
+	strncpy(pBuf, sOut.c_str(), nBufLen - 1);
+	pBuf[nBufLen - 1] = 0;
+	return (uint32)strlen(pBuf);
+}

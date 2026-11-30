@@ -153,6 +153,14 @@ class CInterfaceMgr
 			m_bHideHUDInPopup = bHideHUD;
 			m_PopupText.Show(pText, nPopupId);
 		}
+#ifdef _TRONBUILD
+		void	ShowPopup(uint32 nTextId, uint8 nPopupId, const char* pszImage, bool bHideHUD)
+		{
+			m_bHideHUDInPopup = bHideHUD;
+			m_PopupText.Show(nTextId, nPopupId, pszImage);
+		}
+		bool	IsPopupVisible() { return m_PopupText.IsVisible(); }
+#endif
 		void	ClosePopup() { m_PopupText.Close(); }
 
 		// Check if we're in one of the "in game" states.

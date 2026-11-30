@@ -63,7 +63,8 @@ class Surface final : public D3D9UnsupportedDirect3DSurface9
 public:
     enum Kind { kTextureLevel, kCubeFace, kRenderTarget, kDepthStencil, kOffscreen, kBackBuffer };
 
-    Surface(Device *pDevice, Kind kind, UINT w, UINT h, D3DFORMAT fmt, D3DPOOL pool, DWORD usage);
+    // nScale > 1 makes the GL storage nScale times larger than the size that the engine sees (HiDPI back buffer).
+    Surface(Device *pDevice, Kind kind, UINT w, UINT h, D3DFORMAT fmt, D3DPOOL pool, DWORD usage, UINT nScale = 1);
     ~Surface() override;
 
     ULONG STDMETHODCALLTYPE AddRef() override;
@@ -78,7 +79,8 @@ public:
     DWORD STDMETHODCALLTYPE GetPriority() override { return 0; }
     void STDMETHODCALLTYPE PreLoad() override {}
 
-    void Upload();
+    // On a scaled surface, pRect limits the area that the upload changes.
+    void Upload(const RECT *pRect = nullptr);
     // Reads the GL pixels of a render target or the back buffer into the CPU copy.
     void ReadBack();
     bool IsRenderable() const { return m_kind == kRenderTarget || m_kind == kBackBuffer || m_bRenderTarget; }
@@ -86,6 +88,9 @@ public:
     Device *m_pDevice;
     Kind m_kind;
     UINT m_nWidth, m_nHeight;
+    UINT m_nScale = 1;
+    GLsizei PixelWidth() const { return (GLsizei)(m_nWidth * m_nScale); }
+    GLsizei PixelHeight() const { return (GLsizei)(m_nHeight * m_nScale); }
     D3DFORMAT m_format;
     D3DPOOL m_pool;
     DWORD m_usage;
@@ -93,6 +98,7 @@ public:
     uint32_t m_nPitch;
     bool m_bLocked = false;
     bool m_bLockReadOnly = false;
+    RECT m_lockRect = {};
 
     // The GL texture and level that this surface uploads to, or a render buffer.
     IUnknown *m_pContainer = nullptr;
@@ -412,6 +418,11 @@ public:
     void BindFramebufferFor(Surface *pColor);
     // Binds the current render target again after a read or a copy.
     void RestoreRenderTarget() { if (m_pRenderTarget) ApplyRenderTarget(); m_bFixedStateDirty = true; }
+    // Copies a scaled surface down to its engine size and binds that copy to GL_FRAMEBUFFER.
+    void BindScaledCopyFor(Surface *pSurface);
+    // Uploads engine-size RGBA pixels into the rect of a scaled surface. The rest keeps its pixels.
+    void UploadScaled(Surface *pSurface, const uint8_t *pRGBA, const RECT &rect);
+    GLint ToPixels(LONG v) const { return (GLint)v * (GLint)(m_pRenderTarget ? m_pRenderTarget->m_nScale : 1); }
     void ForgetSurface(Surface *pSurface);
     void ForgetTexture(GLTextureObject *pTexture);
     void UnbindBuffer(VertexBuffer *pVB, IndexBuffer *pIB);
@@ -478,6 +489,10 @@ private:
     bool m_bGammaIdentity = true;
     bool m_bGammaPassFailed = false;
     GLuint m_gammaProg = 0, m_gammaVAO = 0, m_gammaLUT = 0;
+    UINT m_nHiDPIScale = 0;  // 0 until the first back buffer measures it
+    GLuint m_scaledCopyTex = 0, m_scaledCopyFBO = 0;
+    UINT m_scaledCopyW = 0, m_scaledCopyH = 0;
+    void ScaledCopyTarget(UINT w, UINT h);
 };
 
 GLTextureObject *AsGLTexture(IDirect3DBaseTexture9 *pTexture);
