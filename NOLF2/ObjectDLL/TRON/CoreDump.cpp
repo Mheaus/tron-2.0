@@ -441,6 +441,9 @@ void CoreDump::HandleChoose(uint8 nCode)
 {
 	if( !m_bWindowOpen )
 	{
+		// After the last item, the client still sends its "each download is done" close.
+		if( nCode == kArchiveBinCloseDone )
+			return;
 		g_pLTServer->CPrint("CoreDump %s: reply %d with no open item window. It is ignored.", GetObjectName(m_hObject), nCode);
 		return;
 	}
