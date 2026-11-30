@@ -80,6 +80,34 @@ pixel size of the window, and it scales the viewport, the scissor, `Clear`, `Col
   locked rect, so the rest of the picture stays sharp.
 - `LT_GL_NO_HIDPI=1` keeps the back buffer at the size in points.
 
+## Window and fullscreen
+
+The retail display menu has a resolution list and no window option. Retail reads the engine console
+variable `Windowed`. The port uses this variable and one more:
+
+| Variable | Values | Default |
+|---|---|---|
+| `Windowed` | 1 = a window of the resolution size, 0 = fullscreen | 1 |
+| `BorderlessFullscreen` | 1 = fullscreen at the desktop resolution, 0 = fullscreen with a change of the display mode | 1 |
+
+- **Command line:** `+windowed 0` starts in fullscreen, `+windowed 1` in a window. `+BorderlessFullscreen 0`
+  picks the display mode change. The command line wins over `display.cfg`, and the game saves the value.
+- **At run time:** Alt+Enter, or Command+Enter, switches between the window and fullscreen. The game
+  saves the choice in `display.cfg`, as it saves the resolution of the display menu.
+- **Resolution:** the display menu works in each mode. In fullscreen, the shim draws the picture at
+  the resolution of the menu, scales it with its aspect to the screen, and draws black bars at the sides.
+  The mouse positions go through the same scale, so the menus react under the cursor.
+- **Borderless fullscreen** covers the screen in the current Space, below the notch, with no
+  animation. `SDL_VIDEO_MAC_FULLSCREEN_SPACES=1` gives the macOS fullscreen Space.
+- **Display mode change** (`BorderlessFullscreen 0`) uses the display mode nearest to the resolution
+  and logs it, for example "the display has no 1024x768 mode. It uses 1280x800". The bars stay.
+- **Retina:** the shim measures the scale on the window, before the fullscreen change, because macOS
+  changes the window size later. The picture stays sharp in each mode.
+- If macOS refuses the fullscreen change, the game logs it, stays in a window and tries again for
+  about 2 seconds.
+- The mouse is captured in play (relative mode) in each mode. In the menus, the cursor is free.
+- `LT_GL_DUMP_WINDOW=<file.ppm>` writes the picture that the window shows, bars included.
+
 ## Speed up the game for play tests
 
 `TimeScale` runs the whole game faster. It is off (1) by default, and the game does not save it.
@@ -122,13 +150,14 @@ time. The network timeouts too.
 | `LT_DEBUG_GL_TRIGGER=<file>` | Logs each draw of the next frame after you create the file (`touch <file>`). The game deletes the file. |
 | `LT_DEBUG_GL_SOLID=1` | Draws all transformed geometry in magenta, to separate geometry problems from texture problems. |
 | `LT_GL_DUMP=<file.ppm>` | Writes the back buffer to the file every `LT_GL_DUMP_EVERY` frames (default 60). |
+| `LT_GL_DUMP_WINDOW=<file.ppm>` | Writes the picture of the window (bars included) to the file every `LT_GL_DUMP_EVERY` frames. |
 | `LT_DEBUG_GL_HITCH=<ms>` | Logs each frame longer than `ms`, with the programs built and the texture uploads of that frame, and their time. |
 | `LT_GL_PROGRAM_LIST=<file>` | Sets the program list file (see below). `0` turns the list off. |
 | `LT_DEBUG_FPS=<seconds>` | Logs the frame rate (engine trace, as on Linux). With `TimeScale`, also the game time per real second. |
 | `LT_TIMESCALE=<n>` | Runs the game `n` times faster (see above). |
 | `LT_GL_SWAP_INTERVAL=<n>` | Overrides the swap interval of the presentation parameters. ANGLE on Metal still syncs to the display with 0. |
 | `LT_GL_NO_PRESENT=1` | Benchmark: `Present` waits for the GPU with `glFinish` and does not swap, so the display sync does not cap the frame rate. The window shows nothing new. |
-| `LT_DEBUG_INPUTFILE=<file>` | Reads each line of the file as an input event, then deletes the file: `keydown <SDL key name>` (`_` for a space, for example `Left_Ctrl`), `keyup <name>`, `mousedown 1\|3`, `mouseup 1\|3`, `motion <dx> <dy>`, `moveto <x> <y>` (window position, also used by the next button events). Tests use it to play a game window that does not have the focus. The game renames the file before it reads it, so a line written during the read stays for the next frame. A key name gives the key of the current keyboard layout: on AZERTY, `q` presses the key in the A position. |
+| `LT_DEBUG_INPUTFILE=<file>` | Reads each line of the file as an input event, then deletes the file: `keydown <SDL key name>` (`_` for a space, for example `Left_Ctrl`), `keyup <name>`, `mousedown 1\|3`, `mouseup 1\|3`, `motion <dx> <dy>`, `moveto <x> <y>` (window position, also used by the next button events), `console <command>` (an engine console command, for example `console ResizeScreen 1280 800`). A key line keeps the modifier keys of the file, so `keydown Left_Option` then `keydown Return` is Alt+Enter. On macOS, SDL names Alt `Left Option`. Tests use it to play a game window that does not have the focus. The game renames the file before it reads it, so a line written during the read stays for the next frame. A key name gives the key of the current keyboard layout: on AZERTY, `q` presses the key in the A position. |
 | `LT_DEBUG_DISC=1` | Logs `LTDISC thrown`, `recall sent` and `returned` with the game time. |
 | `ANGLE_DEFAULT_PLATFORM` | The game sets `metal` if the variable is empty. Set `gl` to try the ANGLE OpenGL back end. |
 

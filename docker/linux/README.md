@@ -76,6 +76,28 @@ player step to 0.1 s and the server to 0.2 s of real time per frame, so at x4 th
 run slower than x4 when the machine is slow. `LT_DEBUG_FPS` shows the real factor of the client and the
 server (`client_x`, `server_x`).
 
+## Window and fullscreen
+
+The game uses the retail console variable `Windowed` (1 = window, the default; 0 = fullscreen) and
+`BorderlessFullscreen` (1 = fullscreen at the desktop resolution, the default; 0 = change of the
+display mode). Details are in `docs/macos.md`.
+
+```sh
+TRON_ARGS="+windowed 0" docker/linux/tron-play.sh start
+TRON_ARGS="+windowed 0 +BorderlessFullscreen 0" docker/linux/tron-play.sh start
+```
+
+- Alt+Enter switches between the window and fullscreen at run time. The game saves the choice in
+  `display.cfg`, with the resolution of the display menu.
+- dxvk-native 1.9.2 does not scale the picture to a larger window. In borderless fullscreen, a
+  resolution smaller than the screen shows in the middle with black bars, at its own size, and the
+  game logs it. Pick the screen resolution in the display menu, or use `BorderlessFullscreen 0`.
+  The mouse positions follow the centered picture.
+- dxvk lists only the display modes. The renderer adds the common window sizes up to the largest
+  display mode, so a screen with few modes (Xvfb) still accepts the 1024x768 default.
+- The Xvfb screen of `tron-play.sh` and `tron-session.sh` is 1024x768 with one mode, so a display
+  mode change cannot happen there.
+
 ## The amd64 build
 
 The amd64 build stays available, for example under Rosetta on a Mac or on an x86 Linux machine:
