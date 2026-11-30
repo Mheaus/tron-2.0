@@ -129,5 +129,5 @@ void CTronNoteList::Load(ILTMessage_Read *pMsg, bool bHasPlace)
 		Add(szName, nMission, nLevel);
 	}
 	if (!bHasPlace && nCount)
-		g_pLTClient->CPrint("CTronNoteList: the save is older than save version 11. The HUD build note count of the level omits the %d notes of this save.", (int)nCount);
+		g_pLTClient->CPrint("CTronNoteList: the save is older than save version 12. The HUD build note count of the level omits the %d notes of this save.", (int)nCount);
 }

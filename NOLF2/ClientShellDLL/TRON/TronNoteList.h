@@ -53,7 +53,7 @@ public:
 	const Note*	Get(uint32 nIndex) const;
 
 	void		Save(ILTMessage_Write *pMsg);
-	// bHasPlace: the save stores the mission and level of each note (save version 11 and later).
+	// bHasPlace: the save stores the mission and level of each note (save version 12 and later).
 	void		Load(ILTMessage_Read *pMsg, bool bHasPlace);
 
 private:
