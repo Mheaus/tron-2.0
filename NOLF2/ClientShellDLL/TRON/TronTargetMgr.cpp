@@ -398,6 +398,10 @@ bool CTronTargetMgr::SetActivateTypeTarget()
 		if (!pType)
 			return false;
 
+		// Retail objects send the state eMaxStates for "no text yet", for example a binary bit without power.
+		if (pActivateObj->m_eState >= ACTIVATETYPE::eMaxStates)
+			return false;
+
 		uint32 dwStringID = pType->dwStateID[pActivateObj->m_eState];
 		if (dwStringID == (uint32)-1)
 			return false;

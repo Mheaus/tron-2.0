@@ -13,6 +13,10 @@
 #include "TRONPlayerStats.h" // needed for energy transfer data
 #include "HUDMgr.h"
 #include "SubroutineMgr.h"
+#include "RatingMgr.h"
+#include "ClientSoundMgr.h"
+#include "HUDMessageQueue.h"
+#include "ClientRes.h"
 
 CTronPlayerMgr* g_pTronPlayerMgr = NULL;
 
@@ -27,6 +31,10 @@ CTronPlayerMgr* g_pTronPlayerMgr = NULL;
 CTronPlayerMgr::CTronPlayerMgr() : CPlayerMgr()
 {
 	m_bTransferringEnergy = false;
+	m_fEnergyTransferred = 0.0f;
+	m_fEnergyRequired = 0.0f;
+	m_hTransferReplyTo = LTNULL;
+	m_hTransferSound = LTNULL;
 }
 
 
@@ -55,7 +63,7 @@ LTBOOL CTronPlayerMgr::Init()
 
 void CTronPlayerMgr::Term()
 {
-	m_bTransferringEnergy = false;
+	StopEnergyTransfer();
 	g_pTronPlayerMgr = NULL;
 
 	CPlayerMgr::Term();
@@ -91,21 +99,11 @@ LTBOOL CTronPlayerMgr::OnCommandOff(int command)
 		{
             if (m_bTransferringEnergy)
 			{
-				// Clear the transfer flag
-				m_bTransferringEnergy = false;
-
-				HOBJECT hObj = m_pTargetMgr->GetLockedTarget();
-
-				// release the lock on the target
-				m_pTargetMgr->LockTarget(NULL);
-
-				// Insufficient transfer.  Abort
-				CAutoMessage cMsg;
-				cMsg.Writeuint8(MID_OBJECT_MESSAGE);
-				cMsg.WriteObject(hObj);
-				cMsg.Writeuint32(MID_STOP_ENERGY_TRANSFER);
-				g_pLTClient->SendToServer(cMsg.Read(), MESSAGE_GUARANTEED);
-				// TODO put a message on the HUD
+				// The player released F before the end: the transfer stops and takes no energy.
+				HOBJECT hReplyTo = m_hTransferReplyTo;
+				StopEnergyTransfer();
+				g_pClientSoundMgr->PlaySoundLocal("get_done");
+				SendEnergyTransferResult(hReplyTo, MID_STOP_ENERGY_TRANSFER);
 				return LTTRUE;
 			}
 
@@ -182,41 +180,23 @@ void CTronPlayerMgr::Update()
 
 	if (m_bTransferringEnergy)
 	{
-		// advance any timers.
 		float fNow = g_pLTClient->GetTime();
 		float fDeltaTime = fNow - m_fLastUpdateTime;
 		m_fLastUpdateTime = fNow;
 
-		// Increment the amount of energy transferred based upon some fixed rate
-		float fEnergyPerSecond = 5.0f;
+		// Retail rate: 5 to 20 energy per second by the transfer rating, 50 at a surge.
+		// The retail transfer rating is rating 3, which the early enum calls Rating_Stealth.
+		float fEnergyPerSecond = InterpolateRating<float>((PerformanceRating)3, 5.0f, 20.0f, 50.0f);
 
-		float fEnergy = fEnergyPerSecond * fDeltaTime;
-
-		m_fEnergyTransferred += fEnergy;
+		m_fEnergyTransferred += fEnergyPerSecond * fDeltaTime;
 		g_pHUDMgr->QueueUpdate(kHUDEnergyTrans);
 		g_pHUDMgr->QueueUpdate(kHUDEnergy);
 		if (m_fEnergyTransferred > m_fEnergyRequired)
 		{
-			// TRANSFER COMPLETE
-			m_fEnergyTransferred = 0;
-			m_bTransferringEnergy = false;
-			HOBJECT hObj = m_pTargetMgr->GetLockedTarget();
-			m_pTargetMgr->LockTarget(NULL);
-			int iEnergy = g_pTronPlayerStats->GetEnergy() - (int)m_fEnergyRequired;
-
-			if (iEnergy < 0)
-				iEnergy = 0;
-
-			// Tell the playerstatsmgr about the new energy balance
-			g_pTronPlayerStats->UpdateEnergy(iEnergy);
-
-			// Notify the binary bit that the energy transfer is complete
-			CAutoMessage cMsg;
-			cMsg.Writeuint8(MID_OBJECT_MESSAGE);
-			cMsg.WriteObject(hObj);
-			cMsg.Writeuint32(MID_ENERGY_TRANSFER_COMPLETE);
-			g_pLTClient->SendToServer(cMsg.Read(), MESSAGE_GUARANTEED);
-			// TODO send a message to the HUD
+			// The server takes the energy from the player when it gets the complete message.
+			HOBJECT hReplyTo = m_hTransferReplyTo;
+			StopEnergyTransfer();
+			SendEnergyTransferResult(hReplyTo, MID_ENERGY_TRANSFER_COMPLETE);
 		}
 	}
 }
@@ -227,39 +207,67 @@ void CTronPlayerMgr::InitTargetMgr()
 	ASSERT( 0 != m_pTargetMgr );
 }
 
+// Retail layout: uint8 type (0 = binary bit), the object that gets the result, the object to lock, uint32 energy.
 void CTronPlayerMgr::HandleMsgStartEnergyTransfer(ILTMessage_Read * pMsg)
 {
-	int iEnergyRequired = pMsg->Readuint32();
-	int iEnergyAvailable = g_pTronPlayerStats->GetEnergy();
-
-	HOBJECT hObj = m_pTargetMgr->GetTargetObject();
-
-	if (!hObj) // this should be impossible
-		return;
-
-	// Exit out with a message to the screen that you don't have enough energy
-	// On the exit, send back the FAILED message to the BinaryBit.
-	if (iEnergyRequired > iEnergyAvailable)
+	uint8 nType = pMsg->Readuint8();
+	HOBJECT hReplyTo = pMsg->ReadObject();
+	HOBJECT hLockTarget = pMsg->ReadObject();
+	int iEnergyRequired = (int)pMsg->Readuint32();
+	if (!hReplyTo || !hLockTarget)
 	{
-		CAutoMessage cMsg;
-		cMsg.Writeuint8(MID_OBJECT_MESSAGE);
-		cMsg.WriteObject(hObj);
-		cMsg.Writeuint32(MID_STOP_ENERGY_TRANSFER);
-		g_pLTClient->SendToServer(cMsg.Read(), MESSAGE_GUARANTEED);
-		// TODO put a message on the HUD about insufficient energy
+		g_pLTClient->CPrint("CTronPlayerMgr: energy transfer start without its objects, ignored.");
+		return;
+	}
+	if (nType != kEnergyTransfer_BinaryBit)
+	{
+		g_pLTClient->CPrint("CTronPlayerMgr: energy transfer type %d is not supported, ignored.", nType);
+		SendEnergyTransferResult(hReplyTo, MID_STOP_ENERGY_TRANSFER);
 		return;
 	}
 
-	// Set the transfer flag
-	m_bTransferringEnergy = true;
+	if (iEnergyRequired > (int)g_pTronPlayerStats->GetEnergy())
+	{
+		SendEnergyTransferResult(hReplyTo, MID_STOP_ENERGY_TRANSFER);
+		g_pPickupMsgs->AddMessage(LoadTempString(IDS_INSUFFICIENT_ENERGY), "");
+		g_pClientSoundMgr->PlaySoundLocal("insufficient_energy");
+		return;
+	}
 
+	StopEnergyTransfer();
+	m_bTransferringEnergy = true;
 	m_fEnergyTransferred = 0.0f;
 	m_fEnergyRequired = (float)iEnergyRequired;
+	m_hTransferReplyTo = hReplyTo;
+	m_hTransferSound = g_pClientSoundMgr->PlaySoundLocal("bitpanel_dl", SOUNDPRIORITY_MISC_LOW, PLAYSOUND_GETHANDLE | PLAYSOUND_LOOP);
 
-	// lock targetmgr on this object until the player releases the activate key.
-	m_pTargetMgr->LockTarget(hObj);
+	// The target stays locked until the player releases the activate key.
+	m_pTargetMgr->LockTarget(hLockTarget);
 
 	m_fLastUpdateTime = g_pLTClient->GetTime();
+}
+
+void CTronPlayerMgr::StopEnergyTransfer()
+{
+	if (m_hTransferSound)
+		g_pLTClient->SoundMgr()->KillSound(m_hTransferSound);
+	m_hTransferSound = LTNULL;
+	if (m_bTransferringEnergy && m_pTargetMgr)
+		m_pTargetMgr->LockTarget(LTNULL);
+	m_bTransferringEnergy = false;
+	m_fEnergyTransferred = 0.0f;
+	m_hTransferReplyTo = LTNULL;
+}
+
+void CTronPlayerMgr::SendEnergyTransferResult(HOBJECT hReplyTo, uint32 nResult)
+{
+	if (!hReplyTo)
+		return;
+	CAutoMessage cMsg;
+	cMsg.Writeuint8(MID_OBJECT_MESSAGE);
+	cMsg.WriteObject(hReplyTo);
+	cMsg.Writeuint32(nResult);
+	g_pLTClient->SendToServer(cMsg.Read(), MESSAGE_GUARANTEED);
 }
 
 float CTronPlayerMgr::GetPercentEnergyTransferred()
