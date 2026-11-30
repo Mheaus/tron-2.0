@@ -11,6 +11,9 @@
 #include "sysconsole_impl.h"
 #include "dtxmgr.h"
 #include <SDL.h>
+#ifdef USE_DXVK
+#include "windowmode.h"
+#endif
 
 //------------------------------------------------------------------
 //------------------------------------------------------------------
@@ -600,6 +603,56 @@ void r_InitRenderStruct(bool bFullClear)
     g_Render.m_GlobalLightDir.Norm();
 }
 
+#ifdef USE_DXVK
+void lt_ApplyWindowMode(SDL_Window* pWindow)
+{
+	if (!pWindow)
+		return;
+	Uint32 nFlags = 0;
+	if (!g_CV_Windowed)
+	{
+		nFlags = g_CV_BorderlessFullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : SDL_WINDOW_FULLSCREEN;
+	}
+	if ((SDL_GetWindowFlags(pWindow) & SDL_WINDOW_FULLSCREEN_DESKTOP) == nFlags)
+		return;
+	if (nFlags == SDL_WINDOW_FULLSCREEN)
+	{
+		// The display takes the mode nearest to the render mode.
+		int w = 0, h = 0;
+		SDL_GetWindowSize(pWindow, &w, &h);
+		SDL_DisplayMode wanted = {0, w, h, 0, nullptr};
+		SDL_DisplayMode closest;
+		int nDisplay = SDL_GetWindowDisplayIndex(pWindow);
+		if (SDL_GetClosestDisplayMode(nDisplay < 0 ? 0 : nDisplay, &wanted, &closest))
+		{
+			SDL_SetWindowDisplayMode(pWindow, &closest);
+			if (closest.w != w || closest.h != h)
+				dsi_PrintToConsole("Fullscreen: the display has no %dx%d mode. It uses %dx%d.", w, h, closest.w, closest.h);
+		}
+		else
+		{
+			dsi_PrintToConsole("Fullscreen: no display mode near %dx%d (%s).", w, h, SDL_GetError());
+		}
+	}
+	if (SDL_SetWindowFullscreen(pWindow, nFlags) != 0)
+	{
+		dsi_PrintToConsole("Fullscreen failed (%s). The game stays in a window.", SDL_GetError());
+		SDL_SetWindowFullscreen(pWindow, 0);
+		return;
+	}
+	dsi_PrintToConsole("Window mode: %s", nFlags == 0 ? "window" : (nFlags == SDL_WINDOW_FULLSCREEN ? "fullscreen" : "borderless fullscreen"));
+}
+
+bool lt_GetWindowLetterbox(SDL_Window* pWindow, int bufW, int bufH, LTLetterbox* pBox)
+{
+	if (!pWindow)
+		return false;
+	int w = 0, h = 0;
+	SDL_GetWindowSize(pWindow, &w, &h);
+	return lt_GetLetterbox(w, h, bufW, bufH, pBox);
+}
+#endif
+
 bool g_bFirstTimeInit = true;
 LTRESULT r_InitRender(RMode *pMode, const char* window_name)
 {
@@ -628,6 +681,11 @@ LTRESULT r_InitRender(RMode *pMode, const char* window_name)
 	window = (SDL_Window*)dsi_GetSDL2Window();
 #endif
 	SDL_DestroyWindow(window);
+#if defined(USE_DXVK) && defined(__APPLE__)
+	// Borderless fullscreen covers the screen in the current Space, as on other systems.
+	// The SDL_VIDEO_MAC_FULLSCREEN_SPACES environment variable can change this.
+	SDL_SetHint(SDL_HINT_VIDEO_MAC_FULLSCREEN_SPACES, "0");
+#endif
 	window = SDL_CreateWindow(window_name, SDL_WINDOWPOS_UNDEFINED,
 		SDL_WINDOWPOS_UNDEFINED, pMode->m_Width, pMode->m_Height, flags);
 #ifdef USE_DXVK
@@ -661,6 +719,11 @@ LTRESULT r_InitRender(RMode *pMode, const char* window_name)
 		g_pClientMgr->SetupError(LT_ERRORLOADINGRENDERDLL, "Init Failed");
 		RETURN_ERROR_PARAM(1, r_InitRender, LT_ERRORLOADINGRENDERDLL, "Init Failed");
 	}
+
+#ifdef USE_DXVK
+	// After the device: on macOS the fullscreen change is not immediate, and the device measures the Retina scale on the window.
+	lt_ApplyWindowMode(window);
+#endif
 
 	// Init the console.
 	g_pClientMgr->InitConsole();

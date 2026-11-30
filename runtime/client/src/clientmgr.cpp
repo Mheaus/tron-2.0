@@ -53,6 +53,9 @@
 #include "client_ticks.h"
 #include "iltdrawprim.h"
 #include "timescale.h"
+#ifdef USE_DXVK
+#include "windowmode.h"
+#endif
 
 #include "dtxmgr.h"
 
@@ -934,7 +937,8 @@ void client_input(SDL_Event e)
 
 // Test hook: LT_DEBUG_INPUTFILE names a file. Each line of it becomes an input event, then the file
 // is deleted. Lines: "keydown <SDL key name>" ('_' for a space: "Left_Ctrl"), "keyup <name>", "mousedown 1|3", "mouseup 1|3",
-// "motion <dx> <dy>", "moveto <x> <y>" (window position, also used by the next button events).
+// "motion <dx> <dy>", "moveto <x> <y>" (window position, also used by the next button events),
+// "console <command>" (runs an engine console command).
 // Tests use it to play a window that does not have the focus.
 static void PushDebugInputFile()
 {
@@ -958,6 +962,13 @@ static void PushDebugInputFile()
 		int nDy = 0;
 		if (sscanf(szLine, "%31s %63s %d", szVerb, szArg, &nDy) < 2)
 			continue;
+		if (!strcmp(szVerb, "console"))
+		{
+			char* pCmd = szLine + strlen("console");
+			pCmd[strcspn(pCmd, "\r\n")] = 0;
+			c_CommandHandler(pCmd);
+			continue;
+		}
 		SDL_Event e;
 		memset(&e, 0, sizeof(e));
 		if (!strcmp(szVerb, "keydown") || !strcmp(szVerb, "keyup"))
@@ -970,6 +981,20 @@ static void PushDebugInputFile()
 			}
 			e.key.keysym.sym = SDL_GetKeyFromName(szArg);
 			e.key.keysym.scancode = SDL_GetScancodeFromKey(e.key.keysym.sym);
+			// Keep the modifier keys of the file, so that a line can send Alt+Enter.
+			static Uint16 s_nMod = 0;
+			Uint16 nKeyMod = 0;
+			switch (e.key.keysym.sym)
+			{
+				case SDLK_LALT: nKeyMod = KMOD_LALT; break;
+				case SDLK_RALT: nKeyMod = KMOD_RALT; break;
+				case SDLK_LGUI: nKeyMod = KMOD_LGUI; break;
+				case SDLK_LCTRL: nKeyMod = KMOD_LCTRL; break;
+				case SDLK_LSHIFT: nKeyMod = KMOD_LSHIFT; break;
+				default: break;
+			}
+			s_nMod = (e.type == SDL_KEYDOWN) ? (s_nMod | nKeyMod) : (s_nMod & ~nKeyMod);
+			e.key.keysym.mod = s_nMod;
 		}
 		else if (!strcmp(szVerb, "mousedown") || !strcmp(szVerb, "mouseup"))
 		{
@@ -1007,6 +1032,26 @@ static void PushDebugInputFile()
 	remove(sReading.c_str());
 }
 
+#ifdef USE_DXVK
+// In a fullscreen window larger than the render mode, the picture is centered with bars.
+// The game expects mouse positions in render mode pixels.
+static void MapMouseToRenderMode(SDL_Event& e)
+{
+	if (e.type != SDL_MOUSEMOTION && e.type != SDL_MOUSEBUTTONDOWN && e.type != SDL_MOUSEBUTTONUP)
+		return;
+	LTLetterbox box;
+	const int bufW = (int)g_Render.m_Width, bufH = (int)g_Render.m_Height;
+	if (!lt_GetWindowLetterbox(g_ClientGlob.m_window, bufW, bufH, &box))
+		return;
+	int* pX = (e.type == SDL_MOUSEMOTION) ? &e.motion.x : &e.button.x;
+	int* pY = (e.type == SDL_MOUSEMOTION) ? &e.motion.y : &e.button.y;
+	int x = (int)((long long)(*pX - box.x) * bufW / box.w);
+	int y = (int)((long long)(*pY - box.y) * bufH / box.h);
+	*pX = x < 0 ? 0 : (x >= bufW ? bufW - 1 : x);
+	*pY = y < 0 ? 0 : (y >= bufH ? bufH - 1 : y);
+}
+#endif
+
 LTRESULT CClientMgr::Update()
 {
 	uint16 i;
@@ -1026,6 +1071,9 @@ LTRESULT CClientMgr::Update()
 		{
 			return LT_FINISHED;
 		}
+#ifdef USE_DXVK
+		MapMouseToRenderMode(e);
+#endif
 		client_input(e);
 		i_client_shell->HandleEvent(e);
 	}
