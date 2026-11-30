@@ -64,6 +64,46 @@ static HOBJECT GetUserFlagObject(HOBJECT hObj)
 	return hObj;
 }
 
+#ifdef _TRONBUILD
+// Distance from vFrom to the point where the segment enters the box of hObj.
+static bool GetRayBoxEntry(const LTVector& vFrom, const LTVector& vTo, HOBJECT hObj, float& fDist)
+{
+	LTVector vPos, vDims;
+	g_pLTClient->GetObjectPos(hObj, &vPos);
+	g_pPhysicsLT->GetObjectDims(hObj, &vDims);
+
+	LTVector vDir = vTo - vFrom;
+	const float fLength = vDir.Mag();
+	if (fLength <= 0.0f)
+		return false;
+	vDir /= fLength;
+
+	float fNear = 0.0f;
+	float fFar = fLength;
+	for (int i = 0; i < 3; ++i)
+	{
+		const float fMin = vPos[i] - vDims[i];
+		const float fMax = vPos[i] + vDims[i];
+		if (fabsf(vDir[i]) < 1.0e-6f)
+		{
+			if (vFrom[i] < fMin || vFrom[i] > fMax)
+				return false;
+			continue;
+		}
+		float t0 = (fMin - vFrom[i]) / vDir[i];
+		float t1 = (fMax - vFrom[i]) / vDir[i];
+		if (t0 > t1)
+			std::swap(t0, t1);
+		fNear = LTMAX(fNear, t0);
+		fFar = LTMIN(fFar, t1);
+		if (fNear > fFar)
+			return false;
+	}
+	fDist = fNear;
+	return true;
+}
+#endif
+
 static void SetFallbackActivationObject(HOBJECT hObj, IntersectQuery* pQuery)
 {
 	if (!pQuery) 
@@ -695,6 +735,20 @@ void CTargetMgr::CheckForIntersect(float &fDistAway)
 			m_hTarget = g_adFallbackActivationObject.m_hTarget;
 			m_ActivationData.m_hTarget = m_hTarget;
 		}
+
+#ifdef _TRONBUILD
+		// The filter takes a hitbox as a fallback when its center is within the activation
+		// range plus 35. Measure to the point where the ray enters the box, as for a direct hit.
+		// With the center, an AI behind a counter (MP01 in m02-01) is never in range.
+		float fBoxDist;
+		if (g_pGameClientShell->GetSFXMgr()->GetCharacterFromHitBox(g_adFallbackActivationObject.m_hTarget) &&
+			GetRayBoxEntry(IQuery.m_From, IQuery.m_To, g_adFallbackActivationObject.m_hTarget, fBoxDist))
+		{
+			LTVector vDir = IQuery.m_To - IQuery.m_From;
+			vDir.Normalize();
+			m_ActivationData.m_vIntersect = IQuery.m_From + vDir * fBoxDist;
+		}
+#endif
 
 		// Calculate how far away the object is...
 
