@@ -1056,6 +1056,9 @@ bool CClientWeaponDisc::PlaySwatDefenseAnimation( bool bResetAni )
 		// start the defense animation
 		PlayAnimation( GetSwatDefenseAni(), false );
 
+		// let the server know: our server blocks a disc only after this message
+		SendDefendMessage( MPROJ_START_SWAT_BLOCK , GetSwatDefenseAni() );
+
 		// turn on accurate rotations on the server
 		g_pPlayerMgr->StartServerAccurateRotation();
 
@@ -1075,6 +1078,9 @@ bool CClientWeaponDisc::PlaySwatDefenseAnimation( bool bResetAni )
 
 				// start the defense animation
 				PlayAnimation( GetSwatDefenseAni(), false );
+
+				// let the server know: our server blocks a disc only after this message
+				SendDefendMessage( MPROJ_START_SWAT_BLOCK , GetSwatDefenseAni() );
 
 				// turn on accurate rotations on the server
 				g_pPlayerMgr->StartServerAccurateRotation();
