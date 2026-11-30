@@ -1241,6 +1241,13 @@ void CDisc::SmiteObject( HOBJECT hObj )
 void CDisc::EnterReturnMode( bool bImpact )
 {
 	UBER_ASSERT( m_eDiscState!=DISC_STATE_RETURNING, "Disc already entered return mode." );
+#ifdef _TRONBUILD
+	if ( getenv( "LT_DEBUG_DISC" ) )
+	{
+		g_pLTServer->CPrint( "LTDISC return impact=%d ricochets=%d flight=%.2f t=%.2f", bImpact ? 1 : 0,
+			m_nTotalRicochets, g_pLTServer->GetTime() - m_fStartTime, g_pLTServer->GetTime() );
+	}
+#endif
 
 	// Add the catchable stimulus so that if thrown by an AI, it will attempt 
 	// to catch it.

@@ -1574,6 +1574,7 @@ void CClientWeaponDisc::HandleFireKeyUpTransition()
 	{
 		m_bFireMessageSent = false;
 		m_bDiscNeedsUpdates = false;
+		TraceDisc( "stop control sent" );
 
 		CAutoMessage cMsg;
 		cMsg.Writeuint8( MID_PROJECTILE );
