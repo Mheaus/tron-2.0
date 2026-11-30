@@ -88,9 +88,12 @@ void CHUDProcedurals::Term()
 
 // Retail 10031cd0: the frame, the icon and the bar of each working procedural. The text
 // shows only while the progress key (command 158) is down.
+// Retail 10031cd0 draws nothing in a multiplayer game, and nothing while the weapon chooser is
+// open: CTronWeaponChooser 100af490 clears the flag +0x14 when it opens, and 100af440 sets it
+// again when it closes.
 void CHUDProcedurals::Render()
 {
-	if (!m_nActive)
+	if (!m_nActive || IsMultiplayerGame() || g_pInterfaceMgr->IsChoosingWeapon())
 		return;
 
 	bool bShowText = g_pLTClient->IsCommandOn(COMMAND_ID_TOGGLE_PROGRESS) != LTFALSE;
