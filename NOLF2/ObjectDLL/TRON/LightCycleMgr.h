@@ -64,6 +64,9 @@ class CLightCycleMgr
 
 		static LTVector GetFloorPoint(HOBJECT hObj);
 
+		// The owner of the trail that the last TestMove hit, or NULL for a loose wall.
+		HOBJECT	GetLastHitOwner() const { return m_hLastHitOwner; }
+
 	private :
 
 		struct Cyclist
