@@ -19,6 +19,7 @@
 #include "BaseScaleFX.h"
 #include "ArcCtrl.h"
 #include "ProceduralCtrl.h"
+#include "OptimizerCtrl.h"
 #include "SubroutineMgr.h"
 #include "ClientUtilities.h"
 
@@ -76,6 +77,7 @@ protected:
 
 	void		PickupSubroutine(PlayerSubroutine * pSub);
 	void		PutSubroutineBack(bool bKeepIcon = true);
+	void		CreateOptimizer();
 
 	// mouse button handlers
 	void		OnPickupClick(int x, int y);
@@ -180,6 +182,7 @@ protected:
 
 	PlayerSubroutine * m_pHotSub;
 	PlayerSubroutine * m_pCursorSub;
+	COptimizerCtrl		m_OptimizerCtrl;	// the optimizer that opened the screen, if any
 
 	Procedural * m_pHotProc;
 

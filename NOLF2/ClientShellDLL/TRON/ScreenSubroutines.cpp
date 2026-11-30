@@ -32,6 +32,7 @@
 #include "MissionMgr.h"
 #include "TronMissionButeMgr.h"
 #include "ClientSoundMgr.h"
+#include "TronInterfaceMgr.h"
 
 extern CGameClientShell* g_pGameClientShell;
 
@@ -340,6 +341,7 @@ void CScreenSubroutines::OnFocus(LTBOOL bFocus)
 void CScreenSubroutines::DestroyMenuPieces()
 {
 	m_bPiecesBuilt = false;
+	m_OptimizerCtrl.Term();
 	for (int i = 0; i < 5; i++)
 		m_ProcCtrl[i].Term();
 
@@ -420,6 +422,20 @@ void CScreenSubroutines::BuildMenuPieces()
 
 	m_bPiecesBuilt = true;
 	CreateProceduralDocks();
+	CreateOptimizer();
+}
+
+// Retail creates the optimizer pieces by name when an optimizer opened the screen.
+void CScreenSubroutines::CreateOptimizer()
+{
+	if (!((CTronInterfaceMgr*)g_pInterfaceMgr)->GetOptimizer())
+		return;
+	CTronLayoutMgr* pLayout = (CTronLayoutMgr*)g_pLayoutMgr;
+	char szLive[] = "optimizer", szDead[] = "dead_optimizer", szBack[] = "optimizer_bg";
+	HOBJECT hBack = CreateMenuPiece(pLayout->GetMenuPiece(szBack));
+	HOBJECT hLive = CreateMenuPiece(pLayout->GetMenuPiece(szLive));
+	HOBJECT hDead = CreateMenuPiece(pLayout->GetMenuPiece(szDead));
+	m_OptimizerCtrl.Init(hLive, hDead, hBack);
 }
 
 // The screen can get its procedurals before or after it builds the hub.
@@ -627,6 +643,7 @@ LTBOOL CScreenSubroutines::Render(HSURFACE hDestSurf)
 	UpdatePieceAnimsAndParents();
 
 	m_SystemMemoryCtrl.Render();
+	m_OptimizerCtrl.Update();
 
 	// render procedural controls
 	for (int i = 0; i < 5; i++)
@@ -668,6 +685,7 @@ LTBOOL CScreenSubroutines::OnMouseMove(int x, int y)
 {
 	m_nMouseX = x;
 	m_nMouseY = y;
+	m_OptimizerCtrl.OnMouseMove(x, y, m_pCursorSub);
 	PlayerSubroutine * pOldSub	= m_pHotSub;
 	CArcCtrl * pOldArc			= m_pHotArc;
 	Procedural * pOldProc		= m_pHotProc;
@@ -1123,6 +1141,19 @@ void CScreenSubroutines::OnAdditiveClick(int x, int y)
 // left click in subroutine dragging mode
 void CScreenSubroutines::OnSubroutineClick(int x, int y)
 {
+	// Dropping on the optimizer: the subroutine goes up one build and back to its slot.
+	if (m_OptimizerCtrl.IsActive() && m_OptimizerCtrl.IsHot())
+	{
+		if (!m_OptimizerCtrl.CanAccept(m_pCursorSub))
+			return;
+		g_pClientSoundMgr->PlaySoundLocal("dropinto");
+		m_OptimizerCtrl.Optimize(m_pCursorSub);
+		((CTronInterfaceMgr*)g_pInterfaceMgr)->SetOptimizerUsed();
+		PutSubroutineBack(true);
+		SetCursorMode(CursorPickup);
+		return;
+	}
+
 	// Dropping on a procedural?
 	if (m_pHotProc)
 	{
