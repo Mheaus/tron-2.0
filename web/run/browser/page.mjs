@@ -62,7 +62,11 @@ const PHASES = {
 
 function setPhase(name, detail = '') {
   $('loading').hidden = false;
-  if (name === 'engine') stage.hidden = false;
+  if (name === 'engine') {
+    stage.hidden = false;
+    // A hidden element cannot take the focus, so the keyboard reaches the game only from here.
+    canvas.focus();
+  }
   $('phase').textContent = PHASES[name] ?? name;
   $('detail').textContent = detail;
   $('bar').removeAttribute('value');
