@@ -14,6 +14,9 @@
 #include "CommandMgr.h"
 #include "ServerUtilities.h"
 #include "GameBaseLite.h"
+#include "PlayerObj.h"
+#include "MsgIDs.h"
+#include <math.h>
 #include <stdlib.h>
 #include <stdio.h>
 #include <string>
@@ -697,8 +700,34 @@ static void DumpObjectsNear(const char* szArgs)
 	}
 }
 
+static void FacePoint(CPlayerObj* pPlayer, const char* pszArgs)
+{
+	LTVector vTarget;
+	if (!pPlayer || sscanf(pszArgs, "%f %f %f", &vTarget.x, &vTarget.y, &vTarget.z) != 3)
+	{
+		g_pLTServer->CPrint("LTCMDFILE face: no player or bad point '%s'", pszArgs);
+		return;
+	}
+	LTVector vPos;
+	g_pLTServer->GetObjectPos(pPlayer->m_hObject, &vPos);
+	LTVector vDims;
+	g_pPhysicsLT->GetObjectDims(pPlayer->m_hObject, &vDims);
+	vPos.y += vDims.y * 0.75f;
+	LTVector vDir = vTarget - vPos;
+	float fFlat = (float)sqrt(vDir.x * vDir.x + vDir.z * vDir.z);
+	LTVector vPitchYawRoll((float)-atan2(vDir.y, fFlat), (float)atan2(vDir.x, vDir.z), 0.0f);
+
+	CAutoMessage cMsg;
+	cMsg.Writeuint8(MID_PLAYER_ORIENTATION);
+	cMsg.Writeuint8(MID_ORIENTATION_ALL);
+	cMsg.WriteLTVector(vPitchYawRoll);
+	g_pLTServer->SendToClient(cMsg.Read(), pPlayer->GetClient(), MESSAGE_GUARANTEED);
+}
+
 // Test hook: LT_DEBUG_CMDFILE names a file. Each line of it runs as a level command, then the file is deleted.
 // The line "dumpobjects <x> <y> <z> <radius>" prints the objects near a point.
+// The line "face <x> <y> <z>" turns the player camera to a point.
+// The line "asplayer <command>" runs a command with the player as sender, for example "asplayer msg Bit ACTIVATE".
 static void ProcessDebugCommandFile(CCommandMgr* pCmdMgr)
 {
 	static const char* s_pszFile = getenv("LT_DEBUG_CMDFILE");
@@ -740,6 +769,17 @@ static void ProcessDebugCommandFile(CCommandMgr* pCmdMgr)
 		if (sCmd.compare(0, 12, "dumpobjects ") == 0)
 		{
 			DumpObjectsNear(sCmd.c_str() + 12);
+			continue;
+		}
+		CPlayerObj* pPlayer = CPlayerObj::GetPlayerObjList().empty() ? LTNULL : CPlayerObj::GetPlayerObjList().front();
+		if (sCmd.compare(0, 5, "face ") == 0)
+		{
+			FacePoint(pPlayer, sCmd.c_str() + 5);
+			continue;
+		}
+		if (sCmd.compare(0, 9, "asplayer ") == 0)
+		{
+			pCmdMgr->Process(sCmd.c_str() + 9, (ILTBaseClass*)pPlayer, (ILTBaseClass*)LTNULL);
 			continue;
 		}
 		pCmdMgr->Process(sCmd.c_str(), (ILTBaseClass*)LTNULL, (ILTBaseClass*)LTNULL);
