@@ -26,6 +26,8 @@ namespace
 	}
 }
 
+CHUDWeapon* g_pHUDWeapon = LTNULL;
+
 CHUDWeapon::CHUDWeapon()
 {
 	m_UpdateFlags = kHUDWeapons;
@@ -42,6 +44,7 @@ CHUDWeapon::CHUDWeapon()
 
 LTBOOL CHUDWeapon::Init()
 {
+	g_pHUDWeapon = this;
 	g_pDrawPrim->SetRGBA(&m_BasePrim, argbWhite);
 	g_pDrawPrim->SetRGBA(&m_WeaponPrim, argbWhite);
 	g_pDrawPrim->SetUVWH(&m_WeaponPrim, 0.0f, 0.0f, 1.0f, 1.0f);
@@ -59,6 +62,8 @@ LTBOOL CHUDWeapon::Init()
 
 void CHUDWeapon::Term()
 {
+	if (g_pHUDWeapon == this)
+		g_pHUDWeapon = LTNULL;
 }
 
 // Retail CSHELL.DLL 1003eba0: the box hides while the weapon chooser is open.
@@ -105,6 +110,13 @@ void CHUDWeapon::UpdateState()
 		}
 		break;
 	}
+}
+
+bool CHUDWeapon::GetIconPos(float& x, float& y) const
+{
+	x = m_WeaponPrim.verts[0].x;
+	y = m_WeaponPrim.verts[0].y;
+	return true;
 }
 
 bool CHUDWeapon::IsWeaponCorrupt() const
