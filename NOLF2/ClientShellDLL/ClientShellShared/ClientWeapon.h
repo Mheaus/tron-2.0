@@ -199,6 +199,7 @@ protected:
 
 	float         GetWeaponSubroutineValue( const char *pszKey, float fDefault ) const;
 	int           GetVectorsPerRound() const;
+	float         GetVectorRange() const;
 #endif
 
 	//

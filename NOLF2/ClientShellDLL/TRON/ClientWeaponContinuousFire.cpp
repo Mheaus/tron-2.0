@@ -192,7 +192,7 @@ void CClientWeaponContinuousFireBase::FireContinuousShot()
 	const float fTime = g_pLTClient->GetTime();
 	if ( INVALID_HOBJECT == hObjectImpact )
 	{
-		hObjectImpact = FindCharacterOnPath( vFirePos, vF, (float)m_pWeapon->nRange );
+		hObjectImpact = FindCharacterOnPath( vFirePos, vF, GetVectorRange() );
 	}
 	const bool bHitCharacter = ( INVALID_HOBJECT != hObjectImpact ) &&
 		g_pGameClientShell->GetSFXMgr()->GetCharacterFX( hObjectImpact );

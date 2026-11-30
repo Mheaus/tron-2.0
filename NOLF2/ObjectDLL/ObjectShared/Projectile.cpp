@@ -385,6 +385,12 @@ LTBOOL CProjectile::Setup(CWeapon const* pWeapon, WeaponFireInfo const & info)
 
 	// determine the projectile's range
 	m_fRange            = (LTFLOAT) m_pWeaponData->nRange;
+#ifdef _TRONBUILD
+	if ( info.fRange > 0.0f )
+	{
+		m_fRange = info.fRange;
+	}
+#endif
 
 	// get the special case stuff
 	m_bSilenced         = !!(pWeapon->GetSilencer());

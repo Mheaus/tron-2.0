@@ -392,6 +392,7 @@ void CTronPlayerObj::GetExtraFireMessageInfo( uint8 nWeaponType,
 	pInfo->nVectorsPerRound = pMsg->Readuint8();
 	pInfo->nSubroutineVersion = pMsg->Readuint8();
 	pInfo->bSubroutineCorrupt = pMsg->Readbool();
+	pInfo->fRange = pMsg->Readfloat();
 	if ( !( pInfo->fDamageMultiplier >= 0.0f ) )
 	{
 		pInfo->fDamageMultiplier = 1.0f;

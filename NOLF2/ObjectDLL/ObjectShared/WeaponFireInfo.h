@@ -38,6 +38,7 @@ struct WeaponFireInfo
 		, nVectorsPerRound( 0 )
 		, nSubroutineVersion( 0xff )
 		, bSubroutineCorrupt( false )
+		, fRange( 0.0f )
 #endif
 	{
 	}
@@ -112,6 +113,9 @@ struct WeaponFireInfo
 	// The installed version of the subroutine of the weapon (0-2), 0xff without one.
 	uint8 nSubroutineVersion;
 	bool  bSubroutineCorrupt;
+
+	// The vector range of the subroutine (Energy_claw), 0 for the range of the weapon.
+	float fRange;
 #endif
 };
 

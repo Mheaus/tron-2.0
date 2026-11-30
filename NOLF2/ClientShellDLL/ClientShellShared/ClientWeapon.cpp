@@ -4761,6 +4761,15 @@ float CClientWeapon::GetWeaponSubroutineValue( const char *pszKey, float fDefaul
 	return g_pSubroutineMgr->GetInstalledSubroutineValue( m_pWeapon->szSubroutineNeeded, pszKey, fDefault );
 }
 
+float CClientWeapon::GetVectorRange() const
+{
+	if ( !m_pWeapon )
+	{
+		return 0.0f;
+	}
+	return GetWeaponSubroutineValue( "Range", (float)m_pWeapon->nRange );
+}
+
 int CClientWeapon::GetVectorsPerRound() const
 {
 	if ( !m_pWeapon )
@@ -4897,6 +4906,7 @@ void CClientWeapon::SendFireMessage( bool bFire,
 		cMsg.Writeuint8( bHasSubroutine ? (uint8)( pSub ? pSub->eVersion : VERSION_ALPHA ) : 0xff );
 		cMsg.Writebool( pSub && pSub->eState == SUBSTATE_CORRUPT );
 	}
+	cMsg.Writefloat( GetVectorRange() );
 #endif
 
 	// add any extra info needed for the fire message
@@ -5277,7 +5287,11 @@ void CClientWeapon::DoVector( LTVector const &vPath, LTVector const &vFirePos, L
 
 	// compute the vector end points
 	LTVector vTemp;
+	#ifdef _TRONBUILD
+	VEC_MULSCALAR( vTemp, vPath, GetVectorRange() );
+#else
 	VEC_MULSCALAR( vTemp, vPath, m_pWeapon->nRange );
+#endif
 	VEC_ADD( vEndPos, vFirePos, vTemp );
 
 	// filter information
