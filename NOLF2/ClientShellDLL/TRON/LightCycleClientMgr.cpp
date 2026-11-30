@@ -1,5 +1,6 @@
 #include "Stdafx.h"
 #include "LightCycleClientMgr.h"
+#include "CommandIDs.h"
 #include "LightCycleShared.h"
 #include "GameClientShell.h"
 #include "InterfaceMgr.h"
@@ -52,6 +53,13 @@ namespace
 
 	// Retail clamps a bad profile value back to these.
 	const float kCamPitchReset		= 45.0f;
+	// Retail CSHELL 0x10120aa0 and 0x101283d6: the manual camera and the camera lag.
+	const float kCamManualPitchRange	= 39.27f;	// degrees around LCCamPitch
+	const float kCamZoomSpeed		= 1000.0f;	// LCCZoomSpeed
+	const float kCamMinZoom			= 160.0f;	// LCCMinZoom
+	const float kCamMaxZoom			= 5000.0f;	// LCCMaxZoom
+	const float kCamLagNever		= 11.0f;	// LCCamLag 11: the camera does not come back behind the cycle
+	const float kFirstPersonHeight	= 41.0f;	// first person cycle view: 41 units above the player object
 	const float kCamYawReset		= 94.0f;
 
 	bool CameraClipFilter(HOBJECT hObj, void* pUserData)
@@ -97,6 +105,9 @@ CLightCycleClientMgr::CLightCycleClientMgr()
 	m_fCamYaw = 0.0f;
 	m_fCamGlideStart = -1.0f;
 	m_vCamPos.Init();
+	m_bCamThirdPerson = true;
+	m_fCamLookTime = 0.0f;
+	m_fCamPitchOffset = 0.0f;
 }
 
 CLightCycleClientMgr::~CLightCycleClientMgr()
@@ -841,20 +852,60 @@ void CLightCycleClientMgr::UpdateCamera(HOBJECT hCamera)
 	if (!hMoveObj) return;
 
 	float fFrameTime = g_pGameClientShell->GetFrameTime();
+	float fNow = g_pLTClient->GetTime();
 	float fHeading = g_pPlayerMgr->GetPlayerYaw();
+	bool bManual = GetConsoleFloat("LCManualCam", 0.0f) != 0.0f;
+	float fLag = GetConsoleFloat("LCCamLag", 0.0f);
+	bool bThirdPerson = GetConsoleFloat("LCThirdPersonCam", 1.0f) != 0.0f;
 
-	// The camera turns to the heading at a constant rate, by the shortest way.
-	float fDiff = fHeading - m_fCamYaw;
-	while (fDiff > MATH_PI) fDiff -= MATH_CIRCLE;
-	while (fDiff < -MATH_PI) fDiff += MATH_CIRCLE;
-	float fStep = fFrameTime * GetConsoleFloat("LCCamSpeed", kCamSpeedDefault) * kCamSpeedScale;
-	if (fabsf(fDiff) <= fStep)
+	if (bThirdPerson != m_bCamThirdPerson)
+	{
+		// Retail glides LCCSpeed seconds to the other view.
+		m_bCamThirdPerson = bThirdPerson;
+		m_fCamGlideStart = fNow;
+	}
+
+	// The mouse turns the camera when the camera is manual or has a lag (retail 0x101283d6).
+	float aOffsets[3];
+	g_pLTClient->GetAxisOffsets(aOffsets);
+	if (bThirdPerson && (bManual || fLag > 0.0f) && aOffsets[0] != 0.0f)
+	{
+		m_fCamYaw += aOffsets[0];
+		m_fCamLookTime = fNow;
+	}
+	if (bThirdPerson && bManual)
+	{
+		m_fCamPitchOffset = LTCLAMP(m_fCamPitchOffset + RAD2DEG(aOffsets[1]), -kCamManualPitchRange, kCamManualPitchRange);
+		float fZoomDir = (g_pLTClient->IsCommandOn(COMMAND_ID_ZOOM_IN) ? -1.0f : 0.0f) + (g_pLTClient->IsCommandOn(COMMAND_ID_ZOOM_OUT) ? 1.0f : 0.0f);
+		if (fZoomDir != 0.0f)
+		{
+			float fZoom = LTCLAMP(GetConsoleFloat("LCCamZoom", kCamZoomDefault) + fZoomDir * kCamZoomSpeed * fFrameTime, kCamMinZoom, kCamMaxZoom);
+			WriteConsoleFloat("LCCamZoom", fZoom);
+		}
+	}
+
+	// The camera comes back behind the cycle at a constant rate, by the shortest way. A manual camera stays.
+	// With a lag of 1 to 10, it comes back 1 + (lag - 1) / 9 seconds after the last mouse move; with 11, never.
+	bool bFollow = !bThirdPerson || (!bManual && (fLag <= 0.0f ||
+		(fLag < kCamLagNever && fNow - m_fCamLookTime >= 1.0f + (fLag - 1.0f) / 9.0f)));
+	if (!bThirdPerson)
 	{
 		m_fCamYaw = fHeading;
 	}
-	else
+	else if (bFollow)
 	{
-		m_fCamYaw += (fDiff > 0.0f) ? fStep : -fStep;
+		float fDiff = fHeading - m_fCamYaw;
+		while (fDiff > MATH_PI) fDiff -= MATH_CIRCLE;
+		while (fDiff < -MATH_PI) fDiff += MATH_CIRCLE;
+		float fStep = fFrameTime * GetConsoleFloat("LCCamSpeed", kCamSpeedDefault) * kCamSpeedScale;
+		if (fabsf(fDiff) <= fStep)
+		{
+			m_fCamYaw = fHeading;
+		}
+		else
+		{
+			m_fCamYaw += (fDiff > 0.0f) ? fStep : -fStep;
+		}
 	}
 
 	float fZoom = GetConsoleFloat("LCCamZoom", kCamZoomDefault);
@@ -862,6 +913,7 @@ void CLightCycleClientMgr::UpdateCamera(HOBJECT hCamera)
 	float fYaw = GetConsoleFloat("LCCamYaw", kCamYawDefault);
 	if (fPitch < 0.0f || fPitch > 90.0f) fPitch = kCamPitchReset;
 	if (fYaw < 0.0f || fYaw > 360.0f) fYaw = kCamYawReset;
+	fPitch = LTCLAMP(fPitch + (bManual ? m_fCamPitchOffset : 0.0f), 1.0f, 179.0f);
 
 	float fPhi = DEG2RAD(fPitch);
 	float fTheta = 3.0f * MATH_PI - m_fCamYaw + DEG2RAD(fYaw);
@@ -871,6 +923,10 @@ void CLightCycleClientMgr::UpdateCamera(HOBJECT hCamera)
 	LTVector vWanted(vTarget.x + cosf(fTheta) * sinf(fPhi) * fZoom,
 					 vTarget.y + cosf(fPhi) * fZoom,
 					 vTarget.z + sinf(fTheta) * sinf(fPhi) * fZoom);
+	if (!bThirdPerson)
+	{
+		vWanted = vTarget + LTVector(0.0f, kFirstPersonHeight, 0.0f);
+	}
 
 	ClientIntersectQuery iQuery;
 	ClientIntersectInfo iInfo;
@@ -904,9 +960,13 @@ void CLightCycleClientMgr::UpdateCamera(HOBJECT hCamera)
 		g_pLTClient->CPrint("LTCYCLE camera glide dist=%.0f", vPos.Dist(vTarget));
 	}
 
-	LTVector vDir = vTarget - vPos;
-	float fHoriz = sqrtf(vDir.x * vDir.x + vDir.z * vDir.z);
-	LTRotation rRot(atan2f(-vDir.y, fHoriz), atan2f(vDir.x, vDir.z), 0.0f);
+	LTRotation rRot(0.0f, m_fCamYaw, 0.0f);
+	if (bThirdPerson)
+	{
+		LTVector vDir = vTarget - vPos;
+		float fHoriz = sqrtf(vDir.x * vDir.x + vDir.z * vDir.z);
+		rRot = LTRotation(atan2f(-vDir.y, fHoriz), atan2f(vDir.x, vDir.z), 0.0f);
+	}
 
 	g_pLTClient->SetObjectPosAndRotation(hCamera, &vPos, &rRot);
 	if (m_hCanvas)
@@ -1123,4 +1183,19 @@ void CLightCycleClientMgr::UpdateMissiles(float fFrameTime)
 		pMissile->vPos += pMissile->vDir * (fSpeed * fFrameTime);
 		if (pMissile->hObject) g_pLTClient->SetObjectPos(pMissile->hObject, &pMissile->vPos);
 	}
+}
+
+void CLightCycleClientMgr::ToggleManualCamera()
+{
+	bool bManual = GetConsoleFloat("LCManualCam", 0.0f) == 0.0f;
+	WriteConsoleFloat("LCManualCam", bManual ? 1.0f : 0.0f);
+	m_fCamPitchOffset = 0.0f;
+	if (m_bDebug) g_pLTClient->CPrint("LTCYCLE camera manual %d", (int)bManual);
+}
+
+void CLightCycleClientMgr::ToggleCameraView()
+{
+	bool bThirdPerson = GetConsoleFloat("LCThirdPersonCam", 1.0f) == 0.0f;
+	WriteConsoleFloat("LCThirdPersonCam", bThirdPerson ? 1.0f : 0.0f);
+	if (m_bDebug) g_pLTClient->CPrint("LTCYCLE camera third person %d", (int)bThirdPerson);
 }
