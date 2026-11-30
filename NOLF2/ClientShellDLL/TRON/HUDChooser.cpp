@@ -288,7 +288,7 @@ void CHUDWpnChooser::Render()
 
 			float fIconX = x + (float)m_IconOffset.x;
 			float fIconY = fRowY + (float)m_IconOffset.y;
-			bool bFlying = (nWpn == m_nFlyingWeapon && m_eState != kShown) ||
+			bool bFlying = (nWpn == m_nFlyingWeapon && m_eState == kIntro) ||
 				(nWpn == m_nSelected && m_eState == kOutro);
 			if (bFlying)
 			{
