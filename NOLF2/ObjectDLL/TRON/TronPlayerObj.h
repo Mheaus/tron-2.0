@@ -44,10 +44,12 @@ class CTronPlayerObj : public CPlayerObj
 		//                                 T tSurgeValue )
 
 		// Permission sets
-		uint8	GetPSets() { return m_byPSets; }
-		void	SetPSets(uint8 byPSets) { m_byPSets = byPSets; }
-		void	AddPSets(uint8 byPSets) { m_byPSets |= byPSets; }
-		void	RemovePSets(uint8 byPSets) { m_byPSets &= ~byPSets; }
+		// As retail, the permission sets live in CCharacter::m_iPermissionSet, so that
+		// CPlayerObj::Respawn clears them at the start of each new level.
+		uint8	GetPSets() { return m_iPermissionSet; }
+		void	SetPSets(uint8 byPSets) { m_iPermissionSet = byPSets; }
+		void	AddPSets(uint8 byPSets) { m_iPermissionSet |= byPSets; }
+		void	RemovePSets(uint8 byPSets) { m_iPermissionSet &= ~byPSets; }
 
 		// Armor
 		void	SetArmorPercentage(int nArmor) { m_nArmorPercentage = nArmor; }
@@ -114,7 +116,6 @@ class CTronPlayerObj : public CPlayerObj
 		void ResetDefend();
 
 		// Member vars
-		uint8	m_byPSets;
 		uint8	m_byOldPSets;
 		uint8	m_nArmorPercentage;
 		uint8	m_iPerformanceRatings[NUM_RATINGS];

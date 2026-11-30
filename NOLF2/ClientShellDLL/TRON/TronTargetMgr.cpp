@@ -123,6 +123,12 @@ void CTronTargetMgr::Update()
 		}
 	}
 
+	// The server answers the energy query of a target some frames later. Keep the last
+	// answer for that target, or DoActivate never sees the energy that the target needs.
+	HOBJECT hPrevTarget = m_hTarget;
+	bool bPrevEnergyRequired = m_bEnergyRequired;
+	int nPrevEnergyRequired = m_nEnergyRequired;
+
 	//clear our targeting info
 	m_hTarget = NULL;
 	m_fTargetRange = 10000.0f;
@@ -283,6 +289,11 @@ void CTronTargetMgr::Update()
 				cMsg.Writeuint8(TARGET_PROP_ENERGY_REQUIRED);
 				g_pLTClient->SendToServer(cMsg.Read(), MESSAGE_GUARANTEED);
 				SetTargetStringID(IDS_TRANSFER_ENERGY);
+				if (m_hTarget == hPrevTarget)
+				{
+					m_bEnergyRequired = bPrevEnergyRequired;
+					m_nEnergyRequired = nPrevEnergyRequired;
+				}
 			}
 			else if (!SetDownloadTarget() && !SetActivateTypeTarget())
 			{
