@@ -294,9 +294,10 @@ void CTronTargetMgr::Update()
 	if (dwUserFlags & USRFLG_CAN_ACTIVATE && (fDistAway <= m_fActivationRange))
 	{
 
+		// Retail CRES has no "use" or "pick up" string (NOLF2 ids 948 and 949), so those targets show no text.
 		CPickupItemFX* const pFX = (CPickupItemFX*)g_pGameClientShell->GetSFXMgr()->FindSpecialFX(SFX_PICKUPITEM_ID, m_hTarget);
 		if (pFX)
-			SetTargetStringID(IDS_TARGET_TAKE);
+			SetTargetStringID(0);
 		else
 		{
 			if (dwUserFlags & USRFLG_REQUIRES_ENERGY)
@@ -318,7 +319,7 @@ void CTronTargetMgr::Update()
 			}
 			else if (!SetDownloadTarget() && !SetActivateTypeTarget())
 			{
-				SetTargetStringID(IDS_TARGET_USE);
+				SetTargetStringID(0);
 			}
 		}
 		// A level string replaces the prompt of an activatable object, for example a binary bit.
