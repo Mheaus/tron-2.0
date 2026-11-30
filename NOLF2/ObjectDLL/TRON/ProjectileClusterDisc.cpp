@@ -76,6 +76,8 @@ LTBOOL CClusterDisc::Setup( CWeapon const *pWeapon, WeaponFireInfo const &info )
 		const std::string strAmmo = GetSubroutineVersionString( pWeapon->GetWeaponData()->szSubroutineNeeded,
 			"BurstExplosionAmmoName", info.nSubroutineVersion, info.bSubroutineCorrupt );
 		AMMO const *pBurstAmmo = strAmmo.empty() ? LTNULL : g_pWeaponMgr->GetAmmo( strAmmo.c_str() );
+		GetSubroutineVersionFloat( pWeapon->GetWeaponData()->szSubroutineNeeded, "ExplosionDamageMultiplier",
+			info.nSubroutineVersion, info.bSubroutineCorrupt, m_fExplosionDamageMultiplier );
 		if ( pBurstAmmo )
 		{
 			m_nBurstExplosionAmmoId = (uint8)pBurstAmmo->nId;
@@ -303,6 +305,7 @@ void CClusterDisc::CreateBurstExplosion()
 	Explosion *pExplosion = (Explosion*)g_pLTServer->CreateObject( hClass, &theStruct );
 	if ( pExplosion )
 	{
+		pExplosion->SetDamageMultiplier( m_fExplosionDamageMultiplier );
 		pExplosion->Setup( GetFiredFrom(), m_nBurstExplosionAmmoId );
 	}
 }
