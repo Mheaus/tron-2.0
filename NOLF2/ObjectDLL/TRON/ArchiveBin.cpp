@@ -1,6 +1,5 @@
 #include "StdAfx.h"
 #include "ArchiveBin.h"
-#include "TronItem.h"
 #include "PSets.h"
 #include "TronPlayerObj.h"
 #include "CommandMgr.h"
@@ -454,14 +453,34 @@ void ArchiveBin::Withdraw(int nItem, CTronPlayerObj* pPlayer)
 
 bool ArchiveBin::GiveItem(Item &item, HOBJECT hPlayer)
 {
-	TronItem tronItem;
-	tronItem.sType = item.sType;
-	tronItem.sName = item.sName;
-	tronItem.sBuild = item.sBuild;
-	tronItem.sCondition = item.sCondition;
-	tronItem.sCustomCmd = item.sCustomCmd;
-	tronItem.nPSet = item.nPSet;
-	return GiveTronItem(this, tronItem, hPlayer);
+	char szMsg[256];
+	const char* pszType = item.sType.c_str();
+
+	if (stricmp(pszType, "Permission Set") == 0)
+		sprintf(szMsg, "ACQUIREPSET %d", item.nPSet);
+	else if (stricmp(pszType, "Subroutine") == 0)
+		sprintf(szMsg, "ACQUIRESUB %s %s %s", item.sName.c_str(), item.sBuild.c_str(), item.sCondition.c_str());
+	else if (stricmp(pszType, "Procedural") == 0)
+		sprintf(szMsg, "ACQUIREPROC %s", item.sName.c_str());
+	else if (stricmp(pszType, "Primitive") == 0)
+		sprintf(szMsg, "ACQUIREPRIM %s", item.sName.c_str());
+	else if (stricmp(pszType, "Email") == 0)
+		sprintf(szMsg, "ACQUIRENOTE %s", item.sName.c_str());
+	else if (stricmp(pszType, "Custom") == 0)
+	{
+		if (!item.sCustomCmd.empty() && g_pCmdMgr->IsValidCmd(item.sCustomCmd.c_str()))
+			g_pCmdMgr->Process(item.sCustomCmd.c_str(), m_hObject, hPlayer);
+		return true;
+	}
+	else
+	{
+		g_pLTServer->CPrint("ArchiveBin %s: item type %s is not supported. The item stays in the bin.",
+			GetObjectName(m_hObject), pszType);
+		return false;
+	}
+
+	SendTriggerMsgToObject(this, hPlayer, LTFALSE, szMsg);
+	return true;
 }
 
 void ArchiveBin::Save(ILTMessage_Write *pMsg)
