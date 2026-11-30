@@ -40,6 +40,9 @@ public:
 	void	Update();
 	void	OnEnterWorld();
 
+	virtual void	Save(ILTMessage_Write *pMsg, SaveDataState eSaveDataState);
+	virtual void	Load(ILTMessage_Read *pMsg, SaveDataState eLoadDataState);
+
 	bool	IsCamFXOn() const { return m_bCamFX; }
 
 	virtual void DoActivate();

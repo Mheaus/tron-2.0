@@ -17,6 +17,7 @@
 #include "ClientSoundMgr.h"
 #include "HUDMessageQueue.h"
 #include "ClientRes.h"
+#include "VersionMgr.h"
 
 CTronPlayerMgr* g_pTronPlayerMgr = NULL;
 
@@ -161,6 +162,21 @@ void CTronPlayerMgr::OnEnterWorld()
 {
 	CPlayerMgr::OnEnterWorld();
 	m_bCamFX = false;
+}
+
+void CTronPlayerMgr::Save(ILTMessage_Write *pMsg, SaveDataState eSaveDataState)
+{
+	CPlayerMgr::Save(pMsg, eSaveDataState);
+	m_ConsoleVarRamps.Save(pMsg, eSaveDataState);
+}
+
+void CTronPlayerMgr::Load(ILTMessage_Read *pMsg, SaveDataState eLoadDataState)
+{
+	CPlayerMgr::Load(pMsg, eLoadDataState);
+	if (g_pVersionMgr->GetCurrentSaveVersion() >= CVersionMgr::kSaveVersion__TronConsoleVarRamps)
+		m_ConsoleVarRamps.Load(pMsg);
+	else
+		m_ConsoleVarRamps.Clear();
 }
 
 void CTronPlayerMgr::Pause(LTBOOL bPause)
