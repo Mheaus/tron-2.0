@@ -930,7 +930,7 @@ void client_input(SDL_Event e)
 }
 
 // Test hook: LT_DEBUG_INPUTFILE names a file. Each line of it becomes an input event, then the file
-// is deleted. Lines: "keydown <SDL key name>", "keyup <name>", "mousedown 1|3", "mouseup 1|3",
+// is deleted. Lines: "keydown <SDL key name>" ('_' for a space: "Left_Ctrl"), "keyup <name>", "mousedown 1|3", "mouseup 1|3",
 // "motion <dx> <dy>", "moveto <x> <y>" (window position, also used by the next button events).
 // Tests use it to play a window that does not have the focus.
 static void PushDebugInputFile()
@@ -956,6 +956,11 @@ static void PushDebugInputFile()
 		if (!strcmp(szVerb, "keydown") || !strcmp(szVerb, "keyup"))
 		{
 			e.type = strcmp(szVerb, "keydown") ? SDL_KEYUP : SDL_KEYDOWN;
+			for (char* p = szArg; *p; ++p)
+			{
+				if (*p == '_')
+					*p = ' ';
+			}
 			e.key.keysym.sym = SDL_GetKeyFromName(szArg);
 			e.key.keysym.scancode = SDL_GetScancodeFromKey(e.key.keysym.sym);
 		}
