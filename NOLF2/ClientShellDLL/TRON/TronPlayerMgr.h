@@ -14,6 +14,7 @@
 
 #include "PlayerMgr.h"
 #include "TronTargetMgr.h"
+#include "ConsoleVarRampMgr.h"
 
 class CTronPlayerMgr;
 extern CTronPlayerMgr* g_pTronPlayerMgr;
@@ -39,6 +40,10 @@ public:
 	void	Update();
 	virtual void	OnEnterWorld();
 	virtual void	OnExitWorld();
+	virtual void	Save(ILTMessage_Write *pMsg, SaveDataState eSaveDataState);
+	virtual void	Load(ILTMessage_Read *pMsg, SaveDataState eLoadDataState);
+
+	bool	IsCamFXOn() const { return m_bCamFX; }
 
 	virtual void DoActivate();
 
@@ -68,6 +73,9 @@ private:
 
 	LTBOOL				m_bPause;
 	float				m_fLastUpdateTime;
+
+	CConsoleVarRampMgr	m_ConsoleVarRamps;
+	bool				m_bCamFX;
 };
 
 #endif

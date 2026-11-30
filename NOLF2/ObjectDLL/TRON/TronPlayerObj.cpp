@@ -13,6 +13,8 @@
 #include "StdAfx.h"
 #include "TronPlayerObj.h"
 #include "IONode.h"
+#include "ConsoleVarRamp.h"
+#include "CamFX.h"
 #include "WeaponFireInfo.h"
 #include "Attachments.h"
 #include "ParsedMsg.h"
@@ -991,6 +993,10 @@ bool CTronPlayerObj::OnTrigger(HOBJECT hSender, const CParsedMsg &cMsg)
 	{
 		"SETSUBHELP",
 	};
+	if (HandleConsoleVarRampCommand(GetClient(), cMsg))
+		return true;
+	if (HandleCamFXCommand(GetClient(), cMsg))
+		return true;
 	if (stricmp(cMsg.GetArg(0), "IOCAM") == 0)
 	{
 		IONode::SendIOCamera(GetClient(), cMsg);

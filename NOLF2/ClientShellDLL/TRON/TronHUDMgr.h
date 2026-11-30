@@ -36,6 +36,7 @@
 #include "HUDIONodeCam.h"
 #include "HUDLightCycle.h"
 #include "HUDPings.h"
+#include "HUDCamFX.h"
 
 //******************************************************************************************
 //** Tron HUD Manager
@@ -70,6 +71,7 @@ protected:
 	CHUDWeapon			m_Weapon;
 	CHUDIONodeCam		m_IONodeCam;
 	CHUDPings			m_Pings;
+	CHUDCamFX			m_CamFX;
 };
 extern CHUDCrosshair*		g_pCrosshair;
 

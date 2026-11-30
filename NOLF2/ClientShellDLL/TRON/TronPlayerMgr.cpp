@@ -18,6 +18,7 @@
 #include "HUDMessageQueue.h"
 #include "ClientRes.h"
 #include "LightCycleClientMgr.h"
+#include "VersionMgr.h"
 
 CTronPlayerMgr* g_pTronPlayerMgr = NULL;
 
@@ -36,6 +37,7 @@ CTronPlayerMgr::CTronPlayerMgr() : CPlayerMgr()
 	m_fEnergyRequired = 0.0f;
 	m_hTransferReplyTo = LTNULL;
 	m_hTransferSound = LTNULL;
+	m_bCamFX = false;
 }
 
 
@@ -142,6 +144,8 @@ LTBOOL CTronPlayerMgr::OnMessage(uint8 messageID, ILTMessage_Read *pMsg)
 	{
 		case MID_START_ENERGY_TRANSFER:		HandleMsgStartEnergyTransfer	(pMsg);			break;
 		case MID_LIGHT_CYCLE_INFO:			CLightCycleClientMgr::Instance().OnMessage(pMsg);	break;
+		case MID_CONSOLEVAR_RAMP:			m_ConsoleVarRamps.HandleMsg		(pMsg);			break;
+		case MID_CAMFX:						m_bCamFX = (pMsg->Readuint8() != 0);			break;
 		default:							return CPlayerMgr::OnMessage(messageID, pMsg);	break;
 	}
 	
@@ -155,6 +159,21 @@ LTBOOL CTronPlayerMgr::OnMessage(uint8 messageID, ILTMessage_Read *pMsg)
 //	PURPOSE:	Note the pausing and unpausing of the game.
 //
 // ----------------------------------------------------------------------- //
+
+void CTronPlayerMgr::Save(ILTMessage_Write *pMsg, SaveDataState eSaveDataState)
+{
+	CPlayerMgr::Save(pMsg, eSaveDataState);
+	m_ConsoleVarRamps.Save(pMsg, eSaveDataState);
+}
+
+void CTronPlayerMgr::Load(ILTMessage_Read *pMsg, SaveDataState eLoadDataState)
+{
+	CPlayerMgr::Load(pMsg, eLoadDataState);
+	if (g_pVersionMgr->GetCurrentSaveVersion() >= CVersionMgr::kSaveVersion__TronConsoleVarRamps)
+		m_ConsoleVarRamps.Load(pMsg);
+	else
+		m_ConsoleVarRamps.Clear();
+}
 
 void CTronPlayerMgr::Pause(LTBOOL bPause)
 {
@@ -214,6 +233,7 @@ void CTronPlayerMgr::Update()
 		return;
 
 	CLightCycleClientMgr::Instance().Update();
+	m_ConsoleVarRamps.Update();
 
 	if (m_bTransferringEnergy)
 	{
@@ -359,6 +379,7 @@ float CTronPlayerMgr::GetJumpVelocity(float fJumpVel, float fSuperJumpVel)
 void CTronPlayerMgr::OnEnterWorld()
 {
 	CPlayerMgr::OnEnterWorld();
+	m_bCamFX = false;
 	CLightCycleClientMgr::Instance().OnEnterWorld();
 }
 

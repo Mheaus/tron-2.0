@@ -340,6 +340,8 @@ add_library(${PROJECT_NAME} SHARED
     BinaryBit.cpp
     CoreDump.cpp
     IONode.cpp
+    ConsoleVarRamp.cpp
+    CamFX.cpp
     ArchiveBin.cpp
     BuildNote.cpp
     TronItem.cpp
