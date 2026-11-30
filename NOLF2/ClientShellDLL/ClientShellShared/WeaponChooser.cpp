@@ -26,7 +26,12 @@ namespace
 	const int kLastAmmo = 1;
 	const int kCurrWeapon = 1;
 	const int kCurrAmmo = 0;
+#ifdef _TRONBUILD
+	// Retail Tron CSHELL.DLL 100af829: the weapon chooser stays open 333 s.
+	const float kfDelayTime	= 333.0f;
+#else
 	const float kfDelayTime	= 15.0f;
+#endif
 	VarTrack	g_vtChooserAutoSwitchTime;
 	VarTrack	g_vtChooserAutoSwitchFreq;
 }
