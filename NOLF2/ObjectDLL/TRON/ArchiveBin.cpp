@@ -33,6 +33,7 @@ BEGIN_CLASS(ArchiveBin)
 	ADD_REALPROP(Radius, 300.0f)
 	ADD_BOOLPROP(StartCompressed, LTTRUE)
 	ADD_STRINGPROP(OnUseCmd, "")
+	ADD_STRINGPROP(InvalidPSetCommand, "")
 	ADD_PSETS_PROP(PF_GROUP(2))
 	ADD_ARCHIVEBIN_ITEM_PROPS(1)
 	ADD_ARCHIVEBIN_ITEM_PROPS(2)
@@ -175,6 +176,8 @@ void ArchiveBin::ReadArchiveBinProps(ObjectCreateStruct *pStruct)
 
 	if (g_pLTServer->GetPropGeneric("OnUseCmd", &genProp) == LT_OK)
 		m_sOnUseCmd = genProp.m_String;
+	if (g_pLTServer->GetPropGeneric("InvalidPSetCommand", &genProp) == LT_OK)
+		m_sInvalidPSetCmd = genProp.m_String;
 
 	if (g_pLTServer->GetPropGeneric("Radius", &genProp) == LT_OK)
 		m_fRadius = genProp.m_Float;
@@ -344,6 +347,9 @@ void ArchiveBin::HandleActivate(HOBJECT hSender)
 	{
 		g_pLTServer->CPrint("ArchiveBin %s: the player has permission sets 0x%02x, the bin needs 0x%02x. Use is refused.",
 			GetObjectName(m_hObject), pPlayer->GetPSets(), m_byPSets);
+		if (!m_sInvalidPSetCmd.empty() && g_pCmdMgr->IsValidCmd(m_sInvalidPSetCmd.c_str()))
+			g_pCmdMgr->Process(m_sInvalidPSetCmd.c_str(), m_hObject, hSender);
+		g_pServerSoundMgr->PlaySoundFromObject(m_hObject, "ArchiveBinInvalidPSet");
 		return;
 	}
 
