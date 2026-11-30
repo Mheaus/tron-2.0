@@ -5,6 +5,7 @@
 #include "TronPlayerObj.h"
 #include "ServerUtilities.h"
 #include "MsgIDs.h"
+#include <stdlib.h>
 
 namespace
 {
@@ -60,6 +61,22 @@ bool CLightCyclePlayer::OnTrigger(const CParsedMsg& cMsg)
 		if (cMsg.GetArgCount() > 1)
 		{
 			m_sRaceTrigger = cMsg.GetArg(1).c_str();
+		}
+		return true;
+	}
+
+	// Test hook: "LCGIVEPOWERUP <type>" gives a powerup to the riding player, with LT_DEBUG_LIGHTCYCLE only.
+	static CParsedMsg::CToken s_cTok_GivePowerup("LCGIVEPOWERUP");
+	if (cCommand == s_cTok_GivePowerup && getenv("LT_DEBUG_LIGHTCYCLE") && m_pPlayer && cMsg.GetArgCount() > 1)
+	{
+		for (uint8 nType = 0; nType < kLCPowerup_Count; nType++)
+		{
+			if (stricmp(cMsg.GetArg(1).c_str(), g_aszLCPowerupNames[nType]) != 0) continue;
+			CAutoMessage cGive;
+			cGive.Writeuint8(MID_LIGHT_CYCLE_INFO);
+			cGive.Writeuint8(LCI_POWERUP_GIVE);
+			cGive.Writeuint8(nType);
+			g_pLTServer->SendToClient(cGive.Read(), m_pPlayer->GetClient(), MESSAGE_GUARANTEED);
 		}
 		return true;
 	}
