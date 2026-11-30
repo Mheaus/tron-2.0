@@ -18,6 +18,7 @@
 #include "GameClientShell.h"
 #include "TronMissionButeMgr.h"
 #include "MissionMgr.h"
+#include "ClientSoundMgr.h"
 
 // ----------------------------------------------------------------------- //
 //
@@ -79,6 +80,12 @@ void CTronInterfaceMgr::OnExitWorld()
 	g_pSubtitles->Clear();
 
 	m_bDisplayProgress = false;
+
+	if (!m_aPendingEmails.empty())
+	{
+		g_pLTClient->CPrint("CTronInterfaceMgr: the world ends before %d new emails show. They stay in the Emails menu.", (int)m_aPendingEmails.size());
+		m_aPendingEmails.clear();
+	}
 
 	// Now handle the base class
 	CInterfaceMgr::OnExitWorld();
@@ -249,7 +256,7 @@ LTBOOL CTronInterfaceMgr::OnMessage(uint8 messageID, ILTMessage_Read *pMsg)
 		{
 			char szName[128];
 			pMsg->ReadString(szName, sizeof(szName));
-			m_stats.GetNoteList()->Add(szName);
+			OnNoteObtained(szName);
 			return LTTRUE;
 		}
 
@@ -312,4 +319,28 @@ void CTronInterfaceMgr::UpdatePlayingState()
 {
 	g_pSubroutineMgr->Update();
 	CInterfaceMgr::UpdatePlayingState();
+	ShowNextEmail();
+}
+
+void CTronInterfaceMgr::OnNoteObtained(const char* pszName)
+{
+	// Retail plays the build note sound also for a build note that the player has.
+	CTronNoteList::Note const* pNote = m_stats.GetNoteList()->FindNote(pszName);
+	if (pNote && pNote->nType == CTronNoteList::kTypeBuildNote)
+		g_pClientSoundMgr->PlayInterfaceSound("snd\\event\\buildnote_pu.WAV");
+
+	bool bNew = false;
+	pNote = m_stats.GetNoteList()->Add(pszName, &bNew);
+	if (pNote && bNew && pNote->nType == CTronNoteList::kTypeEmail)
+		m_aPendingEmails.push_back(*pNote);
+}
+
+void CTronInterfaceMgr::ShowNextEmail()
+{
+	if (m_aPendingEmails.empty() || IsPopupVisible())
+		return;
+
+	CTronNoteList::Note note = m_aPendingEmails.back();
+	m_aPendingEmails.pop_back();
+	ShowPopup((uint32)note.nTextId, (uint8)note.nType, note.sImage.c_str(), true);
 }

@@ -36,9 +36,13 @@ public:
 
 	LTBOOL		Init(const char* szAttributeFile = "Attributes\\Inventory.txt") override;
 
-	// Adds a note by its name, once. Returns false for an unknown name.
-	bool		Add(const char* pszName);
+	// Adds a note by its name, once. Returns NULL for an unknown name.
+	// pbNew gets false if the player already has the note.
+	const Note*	Add(const char* pszName, bool* pbNew = LTNULL);
 	void		Clear() { m_aAcquired.clear(); }
+
+	// A note of the table, acquired or not. NULL for an unknown name.
+	const Note*	FindNote(const char* pszName) const;
 
 	uint32		GetCount() const { return (uint32)m_aAcquired.size(); }
 	const Note*	Get(uint32 nIndex) const;

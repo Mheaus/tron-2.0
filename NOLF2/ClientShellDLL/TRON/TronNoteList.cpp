@@ -52,21 +52,31 @@ int CTronNoteList::Find(const char* pszName) const
 	return -1;
 }
 
-bool CTronNoteList::Add(const char* pszName)
+const CTronNoteList::Note* CTronNoteList::FindNote(const char* pszName) const
 {
+	int nIndex = Find(pszName);
+	return nIndex < 0 ? LTNULL : &m_aNotes[nIndex];
+}
+
+const CTronNoteList::Note* CTronNoteList::Add(const char* pszName, bool* pbNew)
+{
+	if (pbNew)
+		*pbNew = false;
 	int nIndex = Find(pszName);
 	if (nIndex < 0)
 	{
 		g_pLTClient->CPrint("CTronNoteList: unknown note %s.", pszName);
-		return false;
+		return LTNULL;
 	}
 	for (int nHave : m_aAcquired)
 	{
 		if (nHave == nIndex)
-			return true;
+			return &m_aNotes[nIndex];
 	}
 	m_aAcquired.push_back(nIndex);
-	return true;
+	if (pbNew)
+		*pbNew = true;
+	return &m_aNotes[nIndex];
 }
 
 const CTronNoteList::Note* CTronNoteList::Get(uint32 nIndex) const
