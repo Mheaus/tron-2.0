@@ -249,6 +249,7 @@ add_library(${PROJECT_NAME} SHARED
     HUDWeapon.cpp
     HUDWeapons.cpp
     ProceduralCtrl.cpp
+    OptimizerCtrl.cpp
     RatingMgr.cpp
     ScreenAudio.cpp
     ScreenConfigure.cpp
