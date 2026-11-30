@@ -1827,6 +1827,12 @@ void CPlayerMgr::UpdateCameraSway()
     float swayAmount = g_pGameClientShell->GetFrameTime() / 1000.0f;
 
     float tm  = g_pLTClient->GetTime()/10.0f;
+#ifdef _TRONBUILD
+	float fSwayAmount = 1.0f, fSwaySpeed = 1.0f;
+	GetCameraSwayScales(fSwayAmount, fSwaySpeed);
+	swayAmount *= fSwayAmount;
+	tm *= fSwaySpeed;
+#endif
 
 	// Adjust if ducking...
 	float fMult = (m_dwPlayerFlags & BC_CFLG_DUCK) ? g_vtCameraSwayDuckMult.GetFloat() : 1.0f;
