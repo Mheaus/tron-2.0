@@ -1835,19 +1835,17 @@ void CDestructible::HandleTrigger(LPBASECLASS pObject, HOBJECT hSender, ILTMessa
 	parse.Init(szMsg);
 	if (g_pCommonLT->Parse(&parse) == LT_OK && parse.m_nArgs > 0)
 	{
-		const bool bScalar = (stricmp(parse.m_Args[0], "DAMAGESCALAR") == 0);
-		const bool bMinHitPoints = (stricmp(parse.m_Args[0], "MINHITPOINTS") == 0);
-		if ((bScalar || bMinHitPoints) && parse.m_nArgs < 2)
+		if (stricmp(parse.m_Args[0], "DAMAGESCALAR") == 0)
 		{
-			g_pLTServer->CPrint("CDestructible: %s needs a value: %s <float>", parse.m_Args[0], parse.m_Args[0]);
+			if (parse.m_nArgs < 2)
+				g_pLTServer->CPrint("DamageScalar: DamageScalar <float>");
+			else
+				m_fDamageScalar = (LTFLOAT)atof(parse.m_Args[1]);
 		}
-		else if (bScalar)
+		else if (stricmp(parse.m_Args[0], "MINHITPOINTS") == 0)
 		{
-			m_fDamageScalar = (LTFLOAT)atof(parse.m_Args[1]);
-		}
-		else if (bMinHitPoints)
-		{
-			m_fMinHitPoints = LTMAX(0.0f, (LTFLOAT)atof(parse.m_Args[1]));
+			// Retail reads a missing value as 0, which turns the minimum off.
+			m_fMinHitPoints = (parse.m_nArgs < 2) ? 0.0f : LTMAX(0.0f, (LTFLOAT)atof(parse.m_Args[1]));
 		}
 	}
 #endif
