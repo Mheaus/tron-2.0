@@ -2319,7 +2319,12 @@ void AMMO::InitMembers( CButeMgr &buteMgr, char *aTagName )
 	nMaxAmount            = buteMgr.GetInt( aTagName, WMGR_AMMO_MAXAMOUNT, nMaxAmount );
 	nSpawnedAmount        = buteMgr.GetInt( aTagName, WMGR_AMMO_SPAWNEDAMOUNT, nSpawnedAmount );
 	nSelectionAmount      = buteMgr.GetInt( aTagName, WMGR_AMMO_SELECTIONAMOUNT, nSelectionAmount );
+#ifdef _TRONBUILD
+	// The retail Finder ammo writes InstDamage as a decimal (7.5). GetInt returns 0 for a decimal.
+	nInstDamage           = (int)( buteMgr.GetDouble( aTagName, WMGR_AMMO_INSTDAMAGE, nInstDamage ) + 0.5 );
+#else
 	nInstDamage           = buteMgr.GetInt( aTagName, WMGR_AMMO_INSTDAMAGE, nInstDamage );
+#endif
 	pszValue = buteMgr.GetString( aTagName, WMGR_AMMO_INSTDAMAGETYPE, "" );
 	if (pszValue[0])
 	{
