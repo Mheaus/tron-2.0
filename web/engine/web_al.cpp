@@ -399,6 +399,9 @@ void alGetSourcei(ALuint source, ALenum param, ALint *value)
 	case AL_BYTE_OFFSET:
 		*value = CurrentOffset(source, *s);
 		break;
+	case AL_BUFFER:
+		*value = static_cast<ALint>(s->buffer);
+		break;
 	default:
 		LogEnumOnce("alGetSourcei", param);
 		SetError(AL_INVALID_ENUM);
