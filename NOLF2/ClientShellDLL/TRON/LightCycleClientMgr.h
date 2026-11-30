@@ -53,6 +53,9 @@ class CLightCycleClientMgr
 		// Puts the cycle model and the trail head on the player after the move of this frame.
 		void	OnLocalMoved();
 
+		// The fire key uses the powerup of the local cycle.
+		void	ActivatePowerup();
+
 	private :
 
 		CLightCycleClientMgr();
@@ -74,6 +77,10 @@ class CLightCycleClientMgr
 		void		HandleAdd(ILTMessage_Read* pMsg);
 		void		HandleCorner(ILTMessage_Read* pMsg);
 		void		HandleDerez(ILTMessage_Read* pMsg);
+		void		HandlePowerupShow(ILTMessage_Read* pMsg);
+		void		HandlePowerupGive(ILTMessage_Read* pMsg);
+		void		ClearPowerupFX();
+		void		ShowRetailText(int nStringId);
 
 		LTVector	GetLocalFloorPoint() const;
 		void		StartLocalTrail();
@@ -104,6 +111,17 @@ class CLightCycleClientMgr
 		CLIENTFX_LINK			m_RiderFX;
 		float					m_fRetryTime;
 		bool					m_bRaceSkip;
+
+		// Powerups: the pickup FX of each powerup object, and the powerup of the local cycle.
+		struct PowerupFX
+		{
+			HOBJECT			hObject;
+			CLIENTFX_LINK	Link;
+		};
+		std::vector<PowerupFX*>	m_PowerupFX;
+		uint8					m_nLocalPowerup;
+		bool					m_bLocalShield;
+		CLIENTFX_LINK			m_ActiveFX;
 		bool					m_bDebug;
 };
 

@@ -37,6 +37,10 @@ namespace
 
 	const float kTopEdgeHeight = 4.0f;
 
+	// Retail strings (CRES.DLL, [TextIds] of LightCycles.txt) for the pickup and the use of each powerup.
+	const int kAcquireStringIds[kLCPowerup_Count] = { 20867, 20865, 20864, 20861, 20866, 20860, 20863, 20862, 0, 0 };
+	const int kActivateStringIds[kLCPowerup_Count] = { 20843, 20841, 20840, 20837, 20842, 8704, 8701, 8703, 8702, 0 };
+
 	// Chase camera on the cycle. These values are not taken from retail.
 	const char* const kChaseVars[3] = { "ChaseCamDistBack", "ChaseCamDistUp", "ChaseCamOffset" };
 	const float kChaseValues[3] = { 260.0f, 60.0f, 30.0f };
@@ -73,6 +77,8 @@ CLightCycleClientMgr::CLightCycleClientMgr()
 	m_fRetryTime = -1.0f;
 	m_bRaceSkip = false;
 	m_bDebug = getenv("LT_DEBUG_LIGHTCYCLE") != NULL;
+	m_nLocalPowerup = kLCPowerup_None;
+	m_bLocalShield = false;
 }
 
 CLightCycleClientMgr::~CLightCycleClientMgr()
@@ -120,9 +126,22 @@ void CLightCycleClientMgr::ClearCyclists()
 	m_bLocalTrailStarted = false;
 }
 
+void CLightCycleClientMgr::ClearPowerupFX()
+{
+	for (uint32 i = 0; i < m_PowerupFX.size(); i++)
+	{
+		if (m_PowerupFX[i]->Link.IsValid()) g_pClientFXMgr->ShutdownClientFX(&m_PowerupFX[i]->Link);
+		debug_delete(m_PowerupFX[i]);
+	}
+	m_PowerupFX.clear();
+}
+
 void CLightCycleClientMgr::OnEnterWorld()
 {
 	ClearCyclists();
+	ClearPowerupFX();
+	m_nLocalPowerup = kLCPowerup_None;
+	m_bLocalShield = false;
 	m_bLocalOn = false;
 	m_bLocalCrashed = false;
 	m_hCanvas = LTNULL;
@@ -133,6 +152,7 @@ void CLightCycleClientMgr::OnEnterWorld()
 void CLightCycleClientMgr::OnExitWorld()
 {
 	ClearCyclists();
+	ClearPowerupFX();
 	if (m_hCanvas)
 	{
 		g_pLTClient->RemoveObject(m_hCanvas);
@@ -166,6 +186,9 @@ void CLightCycleClientMgr::OnMessage(ILTMessage_Read* pMsg)
 		case LCI_RACE_SKIP:
 			m_bRaceSkip = pMsg->Readbool();
 			break;
+
+		case LCI_POWERUP_SHOW:		HandlePowerupShow(pMsg);	break;
+		case LCI_POWERUP_GIVE:		HandlePowerupGive(pMsg);	break;
 
 		default:
 			g_pLTClient->CPrint("LightCycleClientMgr: unknown message %d", nSubMsg);
@@ -227,6 +250,8 @@ void CLightCycleClientMgr::HandleAdd(ILTMessage_Read* pMsg)
 			CLightCycleButeMgr::Instance()->GetSpeeds(pColor, speeds);
 		}
 		m_Speed.Init(speeds);
+		m_nLocalPowerup = kLCPowerup_None;
+		m_bLocalShield = false;
 		CreateLocalModel(pColor);
 	}
 
@@ -419,6 +444,16 @@ bool CLightCycleClientMgr::OnLocalMove(const LTVector& vFrom, const LTVector& vT
 		}
 	}
 
+	if (bHit && m_bLocalShield)
+	{
+		// The shield takes one hit into a trail.
+		m_bLocalShield = false;
+		if (m_ActiveFX.IsValid()) g_pClientFXMgr->ShutdownClientFX(&m_ActiveFX);
+		if (m_bDebug) g_pLTClient->CPrint("LTCYCLE local shield takes a trail hit at (%.0f %.0f)", vHit.x, vHit.z);
+		m_vLastFloorPoint = vFloorTo;
+		return false;
+	}
+
 	if (!bHit)
 	{
 		float fWanted = sqrtf((vWanted.x - vFrom.x) * (vWanted.x - vFrom.x) + (vWanted.z - vFrom.z) * (vWanted.z - vFrom.z));
@@ -448,6 +483,101 @@ void CLightCycleClientMgr::OnLocalMoved()
 		pCyclist->Trail.SetHead(GetLocalFloorPoint());
 	}
 	UpdateLocalModel();
+}
+
+void CLightCycleClientMgr::ShowRetailText(int nStringId)
+{
+	char szText[256];
+	if (nStringId && LoadRetailString(nStringId, szText, sizeof(szText)))
+	{
+		g_pGameClientShell->CSPrint(szText);
+	}
+}
+
+void CLightCycleClientMgr::HandlePowerupShow(ILTMessage_Read* pMsg)
+{
+	HOBJECT hObj = pMsg->ReadObject();
+	uint8 nType = pMsg->Readuint8();
+	bool bShown = pMsg->Readbool();
+	if (!hObj || nType >= kLCPowerup_Count) return;
+
+	PowerupFX* pFX = NULL;
+	for (uint32 i = 0; i < m_PowerupFX.size(); i++)
+	{
+		if (m_PowerupFX[i]->hObject == hObj) pFX = m_PowerupFX[i];
+	}
+	if (!pFX)
+	{
+		pFX = debug_new(PowerupFX);
+		pFX->hObject = hObj;
+		m_PowerupFX.push_back(pFX);
+	}
+
+	if (pFX->Link.IsValid()) g_pClientFXMgr->ShutdownClientFX(&pFX->Link);
+	if (bShown)
+	{
+		char szFX[64];
+		LTSNPrintF(szFX, sizeof(szFX), "WORLDS_LCPowerup_%s_pickup", g_aszLCPowerupNames[nType]);
+		LTVector vPos;
+		g_pLTClient->GetObjectPos(hObj, &vPos);
+		CLIENTFX_CREATESTRUCT fxInit(szFX, FXFLAG_LOOP, vPos);
+		g_pClientFXMgr->CreateClientFX(&pFX->Link, fxInit, LTTRUE);
+		if (!pFX->Link.IsValid())
+		{
+			g_pLTClient->CPrint("LightCycleClientMgr: cannot create the powerup FX %s", szFX);
+		}
+	}
+}
+
+void CLightCycleClientMgr::HandlePowerupGive(ILTMessage_Read* pMsg)
+{
+	uint8 nType = pMsg->Readuint8();
+	if (nType >= kLCPowerup_Count) return;
+
+	m_nLocalPowerup = nType;
+	ShowRetailText(kAcquireStringIds[nType]);
+	if (m_bDebug)
+	{
+		g_pLTClient->CPrint("LTCYCLE local powerup %s", g_aszLCPowerupNames[nType]);
+	}
+}
+
+void CLightCycleClientMgr::ActivatePowerup()
+{
+	if (!m_bLocalOn || m_bLocalCrashed || m_nLocalPowerup == kLCPowerup_None) return;
+
+	uint8 nType = m_nLocalPowerup;
+	switch (nType)
+	{
+		case kLCPowerup_Turbo:
+			m_Speed.StartTurbo(CLightCycleButeMgr::Instance()->GetGlobals().fTurboTime);
+			break;
+
+		case kLCPowerup_Shield:
+			m_bLocalShield = true;
+			break;
+
+		default:
+			g_pLTClient->CPrint("LightCycleClientMgr: the powerup %s is not implemented. It is used without effect.", g_aszLCPowerupNames[nType]);
+			break;
+	}
+
+	m_nLocalPowerup = kLCPowerup_None;
+	ShowRetailText(kActivateStringIds[nType]);
+
+	if (m_hLocalModel)
+	{
+		if (m_ActiveFX.IsValid()) g_pClientFXMgr->ShutdownClientFX(&m_ActiveFX);
+		char szFX[64];
+		LTSNPrintF(szFX, sizeof(szFX), "WORLDS_LCPowerup_%s_active", g_aszLCPowerupNames[nType]);
+		CLIENTFX_CREATESTRUCT fxInit(szFX, nType == kLCPowerup_Shield ? FXFLAG_LOOP : 0, m_hLocalModel);
+		g_pClientFXMgr->CreateClientFX(&m_ActiveFX, fxInit, LTTRUE);
+	}
+
+	if (m_bDebug)
+	{
+		g_pLTClient->CPrint("LTCYCLE local uses %s", g_aszLCPowerupNames[nType]);
+	}
 }
 
 void CLightCycleClientMgr::LocalCrash(const LTVector& vPoint)
@@ -504,6 +634,10 @@ void CLightCycleClientMgr::CreateLocalModel(const LIGHTCYCLE_COLOR* pColor)
 
 void CLightCycleClientMgr::RemoveLocalModel()
 {
+	if (m_ActiveFX.IsValid())
+	{
+		g_pClientFXMgr->ShutdownClientFX(&m_ActiveFX);
+	}
 	if (m_RiderFX.IsValid())
 	{
 		g_pClientFXMgr->ShutdownClientFX(&m_RiderFX);

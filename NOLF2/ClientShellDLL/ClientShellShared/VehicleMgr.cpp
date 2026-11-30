@@ -4219,6 +4219,10 @@ LTBOOL CVehicleMgr::OnCommandOn(int command)
 			bool bLeft = (command == COMMAND_ID_STRAFE_LEFT || command == COMMAND_ID_LEFT);
 			bool bRight = (command == COMMAND_ID_STRAFE_RIGHT || command == COMMAND_ID_RIGHT);
 			CLightCycleClientMgr& cycleMgr = CLightCycleClientMgr::Instance();
+			if (command == COMMAND_ID_FIRING)
+			{
+				cycleMgr.ActivatePowerup();
+			}
 			if ((bLeft || bRight) && !cycleMgr.IsLocalCrashed())
 			{
 				LTVector vPos, vDims;
