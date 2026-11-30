@@ -245,6 +245,14 @@ LTBOOL CTronInterfaceMgr::OnMessage(uint8 messageID, ILTMessage_Read *pMsg)
 			return LTTRUE;
 		}
 
+		case MID_NOTE_OBTAINED:
+		{
+			char szName[128];
+			pMsg->ReadString(szName, sizeof(szName));
+			m_stats.GetNoteList()->Add(szName);
+			return LTTRUE;
+		}
+
 		case MID_QUERY_TARGET_PROPERTIES:
 		{
 			g_pTronPlayerMgr->GetTronTargetMgr()->HandleTargetPropertiesMessage(pMsg);

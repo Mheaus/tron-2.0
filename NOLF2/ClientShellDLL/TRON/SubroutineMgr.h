@@ -83,6 +83,9 @@ struct TronSubroutine
 	uint16		nDescriptionId;
 	SubFunction	eFunction;			// combat, defense, utility, Bad sector, base code
 	char		szSprite[SUBROUTINE_MAX_FILE_PATH];
+	char		szIconModel[SUBROUTINE_MAX_FILE_PATH];	// model of the subroutines screen
+	char		szIconSkin[SUBROUTINE_MAX_FILE_PATH];
+	char		szCursorFX[SUBROUTINE_MAX_NAME];		// ClientFX on the cursor while the player carries it
 
 	// defense-specific fields
 	uint8		nDeflection;

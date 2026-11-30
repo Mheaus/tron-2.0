@@ -34,8 +34,16 @@ namespace
 // Construction/Destruction
 //////////////////////////////////////////////////////////////////////
 
+#ifdef _TRONBUILD
+// Retail CSHELL.DLL titles: 20 "HELP FILES" and 109 "EMAILS". Help files are the notes of type 2 and up.
+CMenuMgr::CMenuMgr() :
+	m_MenuHelp(MENU_ID_HELP, 20, COMMAND_ID_VIEW_HELP, CTronNoteList::kTypeFirstHelp, 255),
+	m_MenuEmails(MENU_ID_EMAILS, 109, COMMAND_ID_VIEW_EMAIL, CTronNoteList::kTypeEmail, CTronNoteList::kTypeEmail)
+{
+#else
 CMenuMgr::CMenuMgr()
 {
+#endif
 	m_nMenuIndex = 0xFF;
 	m_pLastMenu = LTNULL;
 	m_pCurrentMenu = LTNULL;
@@ -61,12 +69,19 @@ LTBOOL CMenuMgr::Init()
 	m_MenuArray.reserve(MENU_ID_UNASSIGNED);
 
 	//add menus here
+#ifdef _TRONBUILD
+	// Retail CSHELL.DLL 1016f960: System, Help Files and Emails.
+	m_MenuArray.push_back(&m_MenuSystem);
+	m_MenuArray.push_back(&m_MenuHelp);
+	m_MenuArray.push_back(&m_MenuEmails);
+#else
 	m_MenuArray.push_back(&m_MenuSystem);
 	m_MenuArray.push_back(&m_MenuMission);
 	m_MenuArray.push_back(&m_MenuInventory);
 	m_MenuArray.push_back(&m_MenuKeys);
 	m_MenuArray.push_back(&m_MenuIntel);
 	m_MenuArray.push_back(&m_MenuPlayer);
+#endif
 
 	//init menus
 	for (auto &&menu : m_MenuArray)
@@ -550,7 +565,7 @@ void CMenuMgr::AdjustControls()
 	}
 
 #ifdef _TRONBUILD
-	// The six tab labels are wider than the retail bar, which was made for four menus.
+	// With our fonts, the tab labels can be wider than the retail bar.
 	// CSubMenu::UpdateFrame draws 3/4 of the width, so the width must cover the labels at that ratio.
 	uint16 nNeeded = (uint16)(offset.x * 4 / 3 + 1);
 	if (nNeeded > m_MenuBar.GetBaseWidth())

@@ -169,6 +169,7 @@ enum SwitchingWorldsState
 #define MID_ADDITIVE_OBTAINED					173
 #define MID_PROCEDURAL_OBTAINED					174
 #define MID_PRIMITIVE_OBTAINED					175
+#define MID_NOTE_OBTAINED						176	// Tron: an email, a build note or a help file (Attributes\Inventory.txt)
 
 #define MID_SAVE_GAME                           181
 

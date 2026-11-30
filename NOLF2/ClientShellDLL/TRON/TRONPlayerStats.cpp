@@ -106,6 +106,8 @@ LTBOOL CTronPlayerStats::Init()
 {
     if (!g_pLTClient) return LTFALSE;
 
+	m_NoteList.Init();
+
 	if (m_pnAmmo)
 	{
 		debug_deletea(m_pnAmmo);
@@ -1086,7 +1088,7 @@ void CTronPlayerStats::Save(ILTMessage_Write *pMsg)
     pMsg->Writebool(m_bHidden != LTFALSE);
 
 	g_pSubroutineMgr->SaveInventory(pMsg);
-
+	m_NoteList.Save(pMsg);
 
 }
 
@@ -1165,6 +1167,17 @@ void CTronPlayerStats::Load(ILTMessage_Read *pMsg)
 		g_pSubroutineMgr->ResetPlayerInventory();
 		g_pLTClient->CPrint("CTronPlayerStats::Load: this save is older than save version %d and has no subroutine inventory. The archive bins of the level give their subroutines again.",
 			(int)CVersionMgr::kSaveVersion__TronSubroutines);
+	}
+
+	if (g_pVersionMgr->GetCurrentSaveVersion() >= CVersionMgr::kSaveVersion__TronNotes)
+	{
+		m_NoteList.Load(pMsg);
+	}
+	else
+	{
+		m_NoteList.Clear();
+		g_pLTClient->CPrint("CTronPlayerStats::Load: this save is older than save version %d and has no emails or help files.",
+			(int)CVersionMgr::kSaveVersion__TronNotes);
 	}
 
     UpdatePlayerWeapon(m_nCurrentWeapon, m_nCurrentAmmo, LTTRUE);
@@ -1553,6 +1566,7 @@ void CTronPlayerStats::ResetObjectives()
 void CTronPlayerStats::ClearMissionInfo()
 {
 	g_pSubroutineMgr->ResetPlayerInventory();
+	m_NoteList.Clear();
 	ResetMissionStats();
 	ResetObjectives();
 	m_nDamage = 0;

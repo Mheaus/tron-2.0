@@ -22,6 +22,7 @@
 #include "PlayerStats.h"
 #include "RatingMgr.h"
 #include "SharedMission.h"
+#include "TronNoteList.h"
 
 class CTronPlayerStats : public CPlayerStats
 {
@@ -37,6 +38,7 @@ public:
 	IDList*		GetKeys()					{ return &m_Keys; }
 	
 	CIntelItemList* GetIntelList()			{ return &m_IntelList; }
+	CTronNoteList*	GetNoteList()			{ return &m_NoteList; }
 
     LTBOOL      Init();
 	void		Term();
@@ -210,6 +212,8 @@ protected:
 
 
 protected:
+
+	CTronNoteList	m_NoteList;
 
 	uint32		m_nHealth;			// current health
 	uint32		m_nArmor;			// current armor
