@@ -61,6 +61,7 @@ private:
 		bool			bDownloading;
 		bool			bDone;
 		bool			bHave;
+		bool			bWarn;		// infected, and a Beta or Gold virus scan sees it
 		float			fTime;
 		float			fElapsed;
 		float			fPulse;
@@ -97,6 +98,12 @@ private:
 	CUIPolyString*	m_pHeader;
 	CTexturedFrame	m_OuterFrame;
 	CTexturedFrame	m_RowFrame;
+	CTexturedFrame	m_RowWarnFrame;
+	CTexturedFrame	m_WarnFrame;
+	CUIPolyString*	m_pWarn;
+	// The build of the installed virus scan, or -1. With a scan, an infected subroutine shows the banner.
+	int				m_nScanBuild;
+	bool			m_bCorruption;
 	HTEXTURE		m_hBadgeTex;
 	HTEXTURE		m_hProgressTex;
 };

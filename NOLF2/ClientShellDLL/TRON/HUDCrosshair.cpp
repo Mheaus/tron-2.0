@@ -104,6 +104,20 @@ LTBOOL CHUDCrosshair::Init()
 	g_pDrawPrim->SetRGBA(&m_ReticlePrim, argbWhite);
 	g_pDrawPrim->SetUVWH(&m_ReticlePrim, 0.0f, 0.0f, 1.0f, 1.0f);
 
+	for (int i = 0; i < 8; i++)
+	{
+		HTEXTURE* aTex[3] = { &m_hPSetEmptyTex[i], &m_hPSetNeedTex[i], &m_hPSetFullTex[i] };
+		const char* aName[3] = { "empty", "need", "full" };
+		for (int j = 0; j < 3; j++)
+		{
+			char szTex[64];
+			sprintf(szTex, "Interface\\HUD\\reticle_psets_%s_%d.dtx", aName[j], i + 1);
+			*aTex[j] = g_pInterfaceResMgr->GetTexture(szTex);
+			if (!*aTex[j])
+				g_pLTClient->CPrint("ERROR CHUDCrosshair: cannot load %s. The permission ring has no such segment.", szTex);
+		}
+	}
+
 	uint8 nFont = g_pLayoutMgr->GetHUDFont();
 	CUIFont* pFont = g_pInterfaceResMgr->GetFont(nFont);
 
@@ -182,6 +196,7 @@ void CHUDCrosshair::Render()
 		RenderArmed();
 	else
 		RenderUnarmed();
+	RenderPSets();
 
 	if( m_pStr )
 	{
@@ -551,6 +566,34 @@ void CHUDCrosshair::RenderArmed(LTBOOL bMenu, LTIntPt pos)
 		g_pDrawPrim->DrawPrim(&m_Poly,1);
 	}
 */
+}
+
+// Retail: the ring around the reticle shows the permission sets of the target.
+void CHUDCrosshair::RenderPSets()
+{
+	CTronTargetMgr* pTargetMgr = g_pTronPlayerMgr->GetTronTargetMgr();
+	if (!pTargetMgr || !pTargetMgr->IsShowingPSets())
+		return;
+
+	uint8 nHave = 0, nRequired = 0;
+	g_pTronPlayerStats->GetPermissions(nHave, nRequired);
+	const uint8 nTarget = pTargetMgr->GetTargetPSets();
+
+	const float cx = (float)(g_pInterfaceResMgr->GetScreenWidth() / 2);
+	const float cy = (float)(g_pInterfaceResMgr->GetScreenHeight() / 2);
+	LT_POLYFT4 poly = m_ReticlePrim;
+	g_pDrawPrim->SetXYWH(&poly, cx - 32.0f, cy - 32.0f, 64.0f, 64.0f);
+	for (int i = 0; i < 8; i++)
+	{
+		const uint8 nBit = (uint8)(1 << i);
+		HTEXTURE hTex = m_hPSetEmptyTex[i];
+		if (nTarget & nBit)
+			hTex = (nHave & nBit) ? m_hPSetFullTex[i] : m_hPSetNeedTex[i];
+		if (!hTex)
+			continue;
+		g_pDrawPrim->SetTexture(hTex);
+		g_pDrawPrim->DrawPrim(&poly);
+	}
 }
 
 void CHUDCrosshair::RenderUnarmed()

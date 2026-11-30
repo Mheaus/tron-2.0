@@ -38,6 +38,8 @@ public:
 	void	Pause(LTBOOL bPause);
 	void	Update();
 
+	virtual void DoActivate();
+
 	void	HandleMsgStartEnergyTransfer(ILTMessage_Read * pMsg);
 
 	CTronTargetMgr * GetTronTargetMgr() {return (CTronTargetMgr*)m_pTargetMgr;}

@@ -478,7 +478,12 @@ void CHUDPickupMsgQueue::AddMessage(const char *pszString,const char *pszImage)
 {
 	MsgCreate fmt = m_MsgFormat;
 	fmt.sString = pszString;
+#ifdef _TRONBUILD
+	// Retail Tron messages often have no image. An empty name is not a texture to load.
+	fmt.hImage = (pszImage && pszImage[0]) ? g_pInterfaceResMgr->GetTexture(pszImage) : LTNULL;
+#else
 	fmt.hImage = g_pInterfaceResMgr->GetTexture(pszImage);
+#endif
 	CHUDMessageQueue::AddMessage(fmt);
 
 }

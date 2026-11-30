@@ -178,7 +178,8 @@ void CTronInterfaceMgr::UpdatePlayerStats(uint8 nThing, uint8 nType1, uint8 nTyp
 
 		case IC_PSETS_ID : // Permissions from the server
 		{
-			m_stats.SetPermissions(nType1);
+			// CTronPlayerObj::UpdateInterface writes the permission sets in the amount.
+			m_stats.SetPermissions((uint8)fAmount);
 		}
 		break;
 

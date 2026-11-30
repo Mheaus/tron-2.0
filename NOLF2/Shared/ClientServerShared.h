@@ -173,6 +173,8 @@ enum DDPieceType
 #ifdef _TRONBUILD
 // Retail Tron: with USRFLG_CAN_ACTIVATE, this bit gives the target the ActivationDistanceLong range.
 #define USRFLG_LONG_ACTIVATION			USRFLG_ATTACH_HIDE1SHOW3
+// Retail Tron: the target shows the permission ring around the reticle, also if it needs no permission set.
+#define USRFLG_PSET_RING				(1<<1)
 #endif
 
 // Used with player attachments (specifically spears) to indicate that this attachment
