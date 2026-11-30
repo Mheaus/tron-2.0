@@ -33,6 +33,7 @@
 #define IDS_BIN_PERMISSION_N		3953
 #define IDS_BIN_CANNOT_AFFORD		3823
 #define IDS_BIN_YOU_HAVE			3952
+#define IDS_BIN_CORRUPTION			3237
 
 namespace
 {
@@ -212,7 +213,8 @@ void CTexturedFrame::Draw(float l, float t, float r, float b)
 // ----------------------------------------------------------------------- //
 
 CHUDArchiveBin::CHUDArchiveBin() : m_bInit(false), m_hObject(LTNULL), m_fRadius(0.0f), m_fTop(0.0f), m_bWasDownloading(false),
-	m_hLoopSound(LTNULL), m_pHeader(LTNULL), m_hBadgeTex(LTNULL), m_hProgressTex(LTNULL)
+	m_hLoopSound(LTNULL), m_pHeader(LTNULL), m_pWarn(LTNULL), m_nScanBuild(-1), m_bCorruption(false),
+	m_hBadgeTex(LTNULL), m_hProgressTex(LTNULL)
 {
 	for (Row &row : m_Rows)
 	{
@@ -232,6 +234,7 @@ CHUDArchiveBin::~CHUDArchiveBin()
 		FreeString(row.pHave);
 	}
 	FreeString(m_pHeader);
+	FreeString(m_pWarn);
 }
 
 void CHUDArchiveBin::Init()
@@ -241,9 +244,13 @@ void CHUDArchiveBin::Init()
 	m_bInit = true;
 	m_OuterFrame.Load("chooserframe");
 	m_RowFrame.Load("chooserbox");
+	m_RowWarnFrame.Load("chooserboxwarn");
+	m_WarnFrame.Load("chooserwarn");
 	m_hBadgeTex = g_pInterfaceResMgr->GetTexture("interface\\hud\\chooser_insert_number_on.dtx");
 	m_hProgressTex = g_pInterfaceResMgr->GetTexture("interface\\hud\\progressbar_alpha.dtx");
 	m_pHeader = MakeString(0, kNameHeight);
+	m_pWarn = MakeString(0, kNameHeight);
+	m_pWarn->SetText(LoadTempString(IDS_BIN_CORRUPTION));
 	for (Row &row : m_Rows)
 	{
 		row.pNumber = MakeString(1, kNameHeight);
@@ -264,12 +271,16 @@ void CHUDArchiveBin::ClearRow(Row &row)
 	row.TypeRuns.clear();
 	row.HaveRuns.clear();
 	row.bHave = false;
+	row.bWarn = false;
 	row.fY = row.fHeight = 0.0f;
 }
 
 void CHUDArchiveBin::Read(ILTMessage_Read *pMsg)
 {
 	Init();
+	const PlayerSubroutine* pScan = g_pSubroutineMgr ? g_pSubroutineMgr->FindInstalledSubroutine("virus_scan") : LTNULL;
+	m_nScanBuild = pScan ? (int)pScan->eVersion : -1;
+	m_bCorruption = false;
 	for (int i = 0; i < ARCHIVEBIN_SLOTS; ++i)
 	{
 		ClearRow(m_Rows[i]);
@@ -304,6 +315,17 @@ void CHUDArchiveBin::SetRow(int nSlot, const char* pszType, const char* pszName,
 
 	char szName[256] = "", szType[256] = "", szIcon[128] = "";
 	const bool bForeign = (nCondition == 2);
+	if (stricmp(pszType, "Subroutine") == 0 && nCondition == 1 && m_nScanBuild >= 0)
+	{
+		static bool s_bLogged = false;
+		if (!s_bLogged)
+		{
+			s_bLogged = true;
+			g_pLTClient->CPrint("CHUDArchiveBin: the server has no retail virus scan roll in this port, so an installed virus scan always sees an infection.");
+		}
+		m_bCorruption = true;
+		row.bWarn = (m_nScanBuild == VERSION_BETA || m_nScanBuild == VERSION_GOLD);
+	}
 	if (stricmp(pszType, "Subroutine") == 0)
 	{
 		char szBuild[64];
@@ -604,6 +626,15 @@ void CHUDArchiveBin::Render()
 	m_pHeader->SetColor(argbWhite);
 	m_pHeader->Render();
 
+	if (m_bCorruption)
+	{
+		const float fWarnX = kRowX - 4.0f, fWarnY = m_fTop - 26.0f - 36.0f;
+		m_WarnFrame.Draw(fWarnX, fWarnY, fWarnX + kRowWidth + 4.0f, fWarnY + 26.0f);
+		m_pWarn->SetPosition(fWarnX + 20.0f, fWarnY + 6.0f);
+		m_pWarn->SetColor(argbWhite);
+		m_pWarn->Render();
+	}
+
 	for (Row &row : m_Rows)
 	{
 		if (!row.bValid)
@@ -612,7 +643,7 @@ void CHUDArchiveBin::Render()
 		uint8 nAlpha = (uint8)(255.0f * (row.fPulse > 0.5f ? row.fPulse : 1.0f - row.fPulse));
 		uint32 pulse = ((uint32)nAlpha << 24) | 0xFFFFFF;
 
-		m_RowFrame.Draw(x, y, x + kRowWidth, y + row.fHeight);
+		(row.bWarn ? m_RowWarnFrame : m_RowFrame).Draw(x, y, x + kRowWidth, y + row.fHeight);
 		if (row.bDownloading && row.fTime > 0.0f)
 		{
 			// Retail adds the bar to the row. The texture alpha is only 25 %, so a blend by alpha hides it.
