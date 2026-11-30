@@ -142,7 +142,9 @@ void CBodyStateNormal::Update()
 		// m_pBody->ReleasePowerups() handles dropping weapons & spears, etc...
 		// Since we don't want that, we use DropInventoryObject() for general inventory.
 		// If you're not using the general inventory, then just ignore this.
+#ifndef _TRONBUILD
 		m_pBody->DropInventoryObject();
+#endif
 		g_pLTServer->RemoveObject( m_pBody->m_hObject );
 		m_pBody = NULL;
 		return;

@@ -1085,6 +1085,14 @@ void Body::Init(const BODYINITSTRUCT& bi)
 
 	CreateSpecialFX( );
 
+#ifdef _TRONBUILD
+	// Retail drops the core dump when the character dies (HandleDead), not when the body derezzes.
+	if( !IsPlayer( m_hCharacter ))
+	{
+		DropInventoryObject();
+	}
+#endif
+
 	// Keep the number of bodies low in a given area.
 	if( g_pGameServerShell->IsCapNumberOfBodies( ))
 		CapNumberOfBodies( );
