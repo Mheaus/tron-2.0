@@ -49,6 +49,7 @@ class SecRezzer : public GameBase
 		void ReadProp(ObjectCreateStruct *pStruct);
 		void InitialUpdate();
 		void SetDimsFromAnim();
+		void CreateSFXMsg();
 		void Update();
 		void HandleModelString(ArgList* pArgList);
 		void HandleActivate(HOBJECT hSender);
