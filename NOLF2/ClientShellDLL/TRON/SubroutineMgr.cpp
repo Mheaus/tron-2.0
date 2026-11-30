@@ -688,6 +688,49 @@ const PlayerSubroutine* CSubroutineMgr::FindOwnedSubroutine(const char *pszName)
 	return LTNULL;
 }
 
+float CSubroutineMgr::GetInstalledSubroutineValue(const char *pszName, const char *pszKey, float fDefault)
+{
+	static const char *s_aDifficulty[] = { "Easy", "Normal", "Hard", "VeryHard" };
+
+	char szTag[32] = "";
+	for (int i = 0; i < 100; ++i)
+	{
+		char szName[SUBROUTINE_MAX_NAME];
+		LTSNPrintF(szTag, sizeof(szTag), "%s%d", SUBROUTINE_TAG, i);
+		if (!m_buteMgr.Exist(szTag))
+			continue;
+		m_buteMgr.GetString(szTag, SUBROUTINE_NAME, "", szName, sizeof(szName));
+		if (!stricmp(szName, pszName))
+			break;
+		szTag[0] = 0;
+	}
+	if (!szTag[0])
+	{
+		g_pLTClient->CPrint("CSubroutineMgr: no subroutine %s for %s, the value is %.2f", pszName, pszKey, fDefault);
+		return fDefault;
+	}
+
+	const PlayerSubroutine *pSub = FindInstalledSubroutine(pszName);
+	SubVersion eVersion = pSub ? pSub->eVersion : VERSION_ALPHA;
+	bool bCorrupt = pSub && (pSub->eState == SUBSTATE_CORRUPT);
+
+	int nDifficulty = LTCLAMP((int)g_pGameClientShell->GetDifficulty(), 0, 3);
+	char szKey[64];
+	LTSNPrintF(szKey, sizeof(szKey), "%s%s%s", pszKey, bCorrupt ? "Corrupt" : "", s_aDifficulty[nDifficulty]);
+	if (!m_buteMgr.Exist(szTag, szKey))
+	{
+		g_pLTClient->CPrint("CSubroutineMgr: no %s in %s, the value is %.2f", szKey, pszName, fDefault);
+		return fDefault;
+	}
+	CAVector vValue = m_buteMgr.GetVector(szTag, szKey, CAVector(fDefault, fDefault, fDefault));
+	switch (eVersion)
+	{
+		case VERSION_ALPHA: return (float)vValue.Geti();
+		case VERSION_BETA: return (float)vValue.Getj();
+		default: return (float)vValue.Getk();
+	}
+}
+
 const PlayerSubroutine* CSubroutineMgr::FindInstalledSubroutine(const char *pszName) const
 {
 	for (const PlayerSubroutine *pSub : m_PlayerSubroutineArray)

@@ -194,6 +194,11 @@ public:
 	// The installed subroutine with that name (slot 0 to 99), or LTNULL.
 	const PlayerSubroutine*	FindInstalledSubroutine(const char *pszName) const;
 
+	// A weapon value of the record pszName: <Key>[Corrupt]<Difficulty>, the x, y
+	// or z of the vector for the installed version. Without the installed
+	// subroutine, the alpha value that is not corrupt.
+	float				GetInstalledSubroutineValue(const char *pszName, const char *pszKey, float fDefault);
+
 	// Procedural functions
 	void				GivePlayerProcedural(char * name);
 	bool				CanProcHookSub(Procedural *pProc, PlayerSubroutine *pSub);
