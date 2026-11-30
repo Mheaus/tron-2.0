@@ -137,6 +137,8 @@ Device::Device(Direct3D9 *pD3D, SDL_Window *pWindow, const D3DPRESENT_PARAMETERS
     : m_pD3D(pD3D), m_pWindow(pWindow), m_pp(pp), m_behavior(behavior)
 {
     m_pD3D->AddRef();
+    for (int i = 0; i < 256; ++i)
+        m_gammaRamp.red[i] = m_gammaRamp.green[i] = m_gammaRamp.blue[i] = (WORD)(i * 257);
 }
 
 Device::~Device()
@@ -158,6 +160,9 @@ Device::~Device()
     glDeleteBuffers(1, &m_upVBO);
     glDeleteBuffers(1, &m_upIBO);
     glDeleteVertexArrays(1, &m_vao);
+    if (m_gammaProg) glDeleteProgram(m_gammaProg);
+    if (m_gammaVAO) glDeleteVertexArrays(1, &m_gammaVAO);
+    if (m_gammaLUT) glDeleteTextures(1, &m_gammaLUT);
     if (m_glContext)
     {
         SDL_GL_MakeCurrent(m_pWindow, nullptr);
@@ -519,8 +524,10 @@ HRESULT STDMETHODCALLTYPE Device::Present(const RECT *, const RECT *, HWND, cons
     glDisable(GL_SCISSOR_TEST);
     GLint w = m_pBackBuffer->m_nWidth, h = m_pBackBuffer->m_nHeight;
     DumpBackBuffer(m_nFrame, w, h);
-    // The back buffer holds rows top to bottom. The window holds them bottom to top.
-    glBlitFramebuffer(0, 0, w, h, 0, dh, dw, 0, GL_COLOR_BUFFER_BIT, (w == dw && h == dh) ? GL_NEAREST : GL_LINEAR);
+    if (!m_bGammaIdentity && CreateGammaPass())
+        PresentWithGamma(dw, dh);
+    else // The back buffer holds rows top to bottom. The window holds them bottom to top.
+        glBlitFramebuffer(0, 0, w, h, 0, dh, dw, 0, GL_COLOR_BUFFER_BIT, (w == dw && h == dh) ? GL_NEAREST : GL_LINEAR);
     CheckGL("Present");
     SDL_GL_SwapWindow(m_pWindow);
     ++m_nFrame;
@@ -544,15 +551,149 @@ HRESULT STDMETHODCALLTYPE Device::GetRasterStatus(UINT, D3DRASTER_STATUS *pRaste
     return D3D_OK;
 }
 
-void STDMETHODCALLTYPE Device::SetGammaRamp(UINT, DWORD, const D3DGAMMARAMP *)
+static GLuint CompileGammaShader(GLenum type, const char *pSrc)
 {
-    LogOnce("gamma", "unsupported SetGammaRamp: the shim ignores gamma");
+    GLuint sh = glCreateShader(type);
+    glShaderSource(sh, 1, &pSrc, nullptr);
+    glCompileShader(sh);
+    GLint ok = 0;
+    glGetShaderiv(sh, GL_COMPILE_STATUS, &ok);
+    if (!ok)
+    {
+        char log[2048];
+        glGetShaderInfoLog(sh, sizeof(log), nullptr, log);
+        Log("gamma shader compile failed: %s", log);
+        glDeleteShader(sh);
+        return 0;
+    }
+    return sh;
+}
+
+bool Device::CreateGammaPass()
+{
+    if (m_gammaProg)
+        return true;
+    if (m_bGammaPassFailed)
+        return false;
+    // A full-screen triangle from gl_VertexID, with no vertex attributes. The texture rows go top to bottom.
+    static const char *kVS =
+        "#version 300 es\n"
+        "out highp vec2 vUV;\n"
+        "void main() {\n"
+        "  vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));\n"
+        "  vUV = vec2(p.x, 1.0 - p.y);\n"
+        "  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);\n"
+        "}\n";
+    // The lookup texture has 256 texels: a value v in 0..1 maps to the centre of texel round(v * 255).
+    static const char *kFS =
+        "#version 300 es\n"
+        "precision highp float;\n"
+        "uniform sampler2D uSrc;\n"
+        "uniform sampler2D uLut;\n"
+        "in highp vec2 vUV;\n"
+        "out vec4 fragColor;\n"
+        "void main() {\n"
+        "  vec3 c = texture(uSrc, vUV).rgb * (255.0 / 256.0) + 0.5 / 256.0;\n"
+        "  fragColor = vec4(texture(uLut, vec2(c.r, 0.5)).r, texture(uLut, vec2(c.g, 0.5)).g,\n"
+        "                   texture(uLut, vec2(c.b, 0.5)).b, 1.0);\n"
+        "}\n";
+    GLuint v = CompileGammaShader(GL_VERTEX_SHADER, kVS), f = CompileGammaShader(GL_FRAGMENT_SHADER, kFS);
+    GLuint prog = (v && f) ? glCreateProgram() : 0;
+    if (prog)
+    {
+        glAttachShader(prog, v);
+        glAttachShader(prog, f);
+        glLinkProgram(prog);
+        GLint ok = 0;
+        glGetProgramiv(prog, GL_LINK_STATUS, &ok);
+        if (!ok)
+        {
+            char log[2048];
+            glGetProgramInfoLog(prog, sizeof(log), nullptr, log);
+            Log("gamma program link failed: %s", log);
+            glDeleteProgram(prog);
+            prog = 0;
+        }
+    }
+    if (v) glDeleteShader(v);
+    if (f) glDeleteShader(f);
+    if (!prog)
+    {
+        m_bGammaPassFailed = true;
+        Log("the gamma pass is not available: Present ignores the gamma ramp");
+        return false;
+    }
+    m_gammaProg = prog;
+    glUseProgram(prog);
+    glUniform1i(glGetUniformLocation(prog, "uSrc"), 0);
+    glUniform1i(glGetUniformLocation(prog, "uLut"), 1);
+    glGenVertexArrays(1, &m_gammaVAO);
+    glGenTextures(1, &m_gammaLUT);
+    glBindTexture(GL_TEXTURE_2D, m_gammaLUT);
+    glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA8, 256, 1);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    CheckGL("CreateGammaPass");
+    SetGammaRamp(0, 0, &m_gammaRamp);
+    return true;
+}
+
+// The caller binds the default framebuffer. The draws after Present set their own program, textures, samplers and VAO.
+void Device::PresentWithGamma(int dw, int dh)
+{
+    glViewport(0, 0, dw, dh);
+    glDisable(GL_DEPTH_TEST);
+    glDisable(GL_STENCIL_TEST);
+    glDisable(GL_BLEND);
+    glDisable(GL_CULL_FACE);
+    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    glUseProgram(m_gammaProg);
+    glActiveTexture(GL_TEXTURE1);
+    glBindTexture(GL_TEXTURE_2D, m_gammaLUT);
+    glBindSampler(1, 0);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, m_pBackBuffer->m_glRenderTex);
+    glBindSampler(0, 0);
+    bool bScaled = dw != (int)m_pBackBuffer->m_nWidth || dh != (int)m_pBackBuffer->m_nHeight;
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, bScaled ? GL_LINEAR : GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, bScaled ? GL_LINEAR : GL_NEAREST);
+    glBindVertexArray(m_gammaVAO);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    glBindVertexArray(m_vao);
+    glViewport(m_viewport.X, m_viewport.Y, m_viewport.Width, m_viewport.Height);
+    CheckGL("PresentWithGamma");
+}
+
+void STDMETHODCALLTYPE Device::SetGammaRamp(UINT, DWORD, const D3DGAMMARAMP *pRamp)
+{
+    if (pRamp != &m_gammaRamp)
+        m_gammaRamp = *pRamp;
+    m_bGammaIdentity = true;
+    uint8_t lut[256 * 4];
+    for (int i = 0; i < 256; ++i)
+    {
+        const WORD rgb[3] = {m_gammaRamp.red[i], m_gammaRamp.green[i], m_gammaRamp.blue[i]};
+        for (int c = 0; c < 3; ++c)
+        {
+            lut[i * 4 + c] = (uint8_t)(rgb[c] >> 8);
+            if (lut[i * 4 + c] != i)
+                m_bGammaIdentity = false;
+        }
+        lut[i * 4 + 3] = 255;
+    }
+    if (!m_gammaLUT)
+        return;
+    MakeCurrent();
+    glBindTexture(GL_TEXTURE_2D, m_gammaLUT);
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 256, 1, GL_RGBA, GL_UNSIGNED_BYTE, lut);
+    CheckGL("SetGammaRamp");
 }
 
 void STDMETHODCALLTYPE Device::GetGammaRamp(UINT, D3DGAMMARAMP *pRamp)
 {
-    for (int i = 0; i < 256; ++i)
-        pRamp->red[i] = pRamp->green[i] = pRamp->blue[i] = (WORD)(i * 257);
+    *pRamp = m_gammaRamp;
 }
 
 HRESULT STDMETHODCALLTYPE Device::CreateTexture(UINT Width, UINT Height, UINT Levels, DWORD Usage, D3DFORMAT Format,

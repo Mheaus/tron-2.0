@@ -418,6 +418,8 @@ private:
     void ApplyRenderTarget();
     void ApplyFixedState();
     void ApplySwapInterval();
+    bool CreateGammaPass();
+    void PresentWithGamma(int dw, int dh);
     void ApplySamplers(const FFPKey &key);
     bool BuildKey(const VertexLayout &layout, FFPKey &key);
     void SetUniforms(FFPProgram *pProg, const FFPKey &key);
@@ -460,6 +462,12 @@ private:
     GLuint m_samplers[8] = {};
     FFPCache m_ffp;
     uint64_t m_nFrame = 0;
+
+    // Gamma ramp: Present draws the back buffer through a 256x1 lookup texture if the ramp is not the identity.
+    D3DGAMMARAMP m_gammaRamp;
+    bool m_bGammaIdentity = true;
+    bool m_bGammaPassFailed = false;
+    GLuint m_gammaProg = 0, m_gammaVAO = 0, m_gammaLUT = 0;
 };
 
 GLTextureObject *AsGLTexture(IDirect3DBaseTexture9 *pTexture);

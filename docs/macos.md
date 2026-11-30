@@ -83,12 +83,14 @@ support (lines that start with `d3dgl: unsupported`). It does not hide a missing
   generation (camera-space normal, position, reflection vector), texture transforms and projection,
   8 texture stages with all texture ops except the bump-map ops and `PREMODULATE`, `TEMP` result,
   mip LOD bias, alpha test, vertex and table fog, specular add.
+- Gamma ramp (the brightness slider): `Present` draws the back buffer through a 256-entry lookup
+  texture. With the identity ramp (gamma 1.0), `Present` does a plain blit and the pass costs nothing.
   The shader always normalizes normals, so `D3DRS_NORMALIZENORMALS` has no effect.
 
 Not supported (logged): vertex and pixel shaders, vertex declarations, streams other than 0,
 bump-map texture ops, sphere-map texture coordinates, user clip planes, point sprites, indexed vertex
 blending, wireframe, anisotropic filtering, two-sided stencil, border and mirror-once addressing,
-automatic mipmaps, gamma ramps, sRGB, multisampling, queries other than events.
+automatic mipmaps, sRGB, multisampling, queries other than events.
 The device caps report these features as missing, so the engine takes its own fallbacks.
 For example, the screen glow uses its fixed-function blur. The retail profile turns the glow off:
 set `ScreenGlowEnable = 1` in `Profiles/Player.txt` of the run dir, or use the performance menu.
