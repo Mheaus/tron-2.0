@@ -34,6 +34,16 @@ namespace UtilitySubroutines
 	// player object.
 	void	MarkDirty();
 	void	Update();
+
+	// Retail Profiler (CTronTargetMgr 0x100adfd0, 0x100ae3e6): while the player
+	// aims at a character in the Distance of the installed version, the client
+	// asks the character for TARGET_PROP_PROFILE.
+	void	UpdateProfiler( HOBJECT hTarget, uint32 dwUserFlags, float fDistance );
+	// Retail 0x100ae9c2: builds the profile text from the answer of the server.
+	void	ReadProfile( HOBJECT hTarget, ILTMessage_Read *pMsg );
+	// The text that CHUDProfiler draws, empty when there is no profile.
+	const char*	GetProfileText();
+	bool	IsProfilerCorrupt();
 }
 
 #endif // __UTILITY_SUBROUTINES_H__
