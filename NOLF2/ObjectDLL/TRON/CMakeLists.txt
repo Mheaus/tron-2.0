@@ -31,6 +31,7 @@ add_library(${PROJECT_NAME} SHARED
     AIGoalSeekerHitchDown.cpp
     AIHumanStateSeekerHitchDown.cpp
     AttachedExplosion.cpp
+    AIGoalFConMonster.cpp
     ../ObjectShared/AIGoalApprehend.cpp
     ../ObjectShared/AIGoalAssassinate.cpp
     ../ObjectShared/AIGoalAttack.cpp
