@@ -10,6 +10,7 @@
 #define __LIGHT_CYCLE_SHARED_H__
 
 #include "MsgIDs.h"
+#include "ContainerCodes.h"
 
 // Sub-messages of MID_LIGHT_CYCLE_INFO. MsgIDs.h defines 1 to 3:
 //   LCI_ADD_CYCLIST     S->C  object, color id, start point
@@ -26,6 +27,10 @@
 
 // Two walls on different floors do not touch if their heights differ by more than this.
 #define LIGHTCYCLE_WALL_LEVEL_DIFF	LIGHTCYCLE_WALL_HEIGHT
+
+// Container codes of LightCycleSpeedZone and LightCycleSlowZone, above the codes of ContainerCodes.h.
+const ContainerCode CC_LIGHTCYCLE_SPEEDZONE	= (ContainerCode)100;
+const ContainerCode CC_LIGHTCYCLE_SLOWZONE	= (ContainerCode)101;
 
 #define LIGHTCYCLE_PLAYER_COLOR			"LightCycleBlue"
 #define LIGHTCYCLE_PLAYER_SUPER_COLOR	"LightCycleBlueSuper"
