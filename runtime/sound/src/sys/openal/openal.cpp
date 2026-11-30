@@ -12,6 +12,8 @@
 #include <mpg123.h>
 #include <vector>
 
+#include "timescale.h"
+
 typedef sint16	S16;
 typedef uint16	U16;
 typedef sint32	S32;
@@ -554,6 +556,8 @@ bool CSample::Play( )
 	alSourcei(source, AL_LOOPING, m_bLooping ? AL_TRUE : AL_FALSE);
 	CheckAL( "alSourcei" );
 	alSourcef(source, AL_GAIN, m_fVolume);
+	CheckAL( "alSourcef" );
+	alSourcef(source, AL_PITCH, ts_GetSoundPitch());
 	CheckAL( "alSourcef" );
 	alSourcePlay(source);
 	CheckAL( "alSourcePlay" );

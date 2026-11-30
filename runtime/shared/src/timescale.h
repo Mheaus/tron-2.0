@@ -16,6 +16,13 @@ inline float ts_GetTimeScale()
     return g_ServerTimeScale < k_fMaxTimeScale ? g_ServerTimeScale : k_fMaxTimeScale;
 }
 
+// Sounds play faster by the same factor, so that a voice line ends in game time.
+inline float ts_GetSoundPitch()
+{
+    float fScale = ts_GetTimeScale();
+    return fScale > 0.0f ? fScale : 1.0f;
+}
+
 // LT_TIMESCALE=<n> sets the start value of TimeScale. "+TimeScale <n>" on the
 // command line comes after and wins.
 inline void ts_InitFromEnvironment()

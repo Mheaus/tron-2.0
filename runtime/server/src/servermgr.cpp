@@ -1180,7 +1180,7 @@ bool CServerMgr::Update(int32 updateFlags, uint32 nCurTimeMS)
 			// Update the sounds the server controls...
 			// MAG - 2/14/02 - use true frame time
 			// to keep client and server sound calcs in sync
-			UpdateSounds(m_nTrueFrameTimeMS / 1000.0f);
+			UpdateSounds(m_nTrueFrameTimeMS / 1000.0f * ts_GetSoundPitch());
 
 			for (uint32 nStep = 0; nStep < nSteps; ++nStep)
 			{
