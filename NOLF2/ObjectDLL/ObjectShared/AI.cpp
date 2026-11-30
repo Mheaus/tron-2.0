@@ -5003,6 +5003,9 @@ void CAI::Load(ILTMessage_Read *pMsg, uint32 dwLoadFlags)
 	if( g_pVersionMgr->GetCurrentSaveVersion( ) >= CVersionMgr::kSaveVersion__TronTalkIcons )
 	{
 		LOAD_BYTE(m_nTalkIcons);
+		// Saves made before the client drew the icons have no icon bit in m_byFXFlags.
+		if ( m_nTalkIcons )
+			m_byFXFlags |= CHARCREATESTRUCT::eTalkIcon;
 	}
 #endif
 
