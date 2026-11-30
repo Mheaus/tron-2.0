@@ -151,12 +151,14 @@ export function attachInput({ canvas, overlay, writer, log, rawMouse = true }) {
 
   // Keys reach the game while the canvas has focus or the pointer is locked.
   const active = () => started && (locked() || document.activeElement === canvas);
+  let lastEscapeMs = -Infinity;
 
   window.addEventListener('keydown', (e) => {
     if (!active()) return;
     // Stops F5, Tab, Backspace, Space and the function keys. Ctrl+W, Ctrl+T and Ctrl+N stay with the
     // browser unless the page is in fullscreen with a keyboard lock; beforeunload asks before closing.
     e.preventDefault();
+    if (e.code === 'Escape') lastEscapeMs = performance.now();
     writer.key(e.code, true);
     if (e.key.length === 1 && !e.ctrlKey && !e.metaKey) writer.text(e.key.codePointAt(0));
   });
@@ -197,9 +199,24 @@ export function attachInput({ canvas, overlay, writer, log, rawMouse = true }) {
     requestLock();
   });
 
+  // Without Keyboard Lock, the browser takes the Escape that ends pointer lock, and the page never sees
+  // that key. If the engine still wants the pointer, send it an Escape, so the game opens its menu.
+  const sendEscape = () => {
+    writer.key('Escape', true);
+    setTimeout(() => writer.key('Escape', false), 100);
+  };
+  let hadLock = false;
   document.addEventListener('pointerlockchange', () => {
     log(`input: pointer ${locked() ? 'locked' : 'free'}`);
-    if (!locked()) writer.releaseAll();
+    if (!locked()) {
+      writer.releaseAll();
+      // Some browsers also deliver that Escape to the page; then the game has it already.
+      if (hadLock && wantsLock && performance.now() - lastEscapeMs > 500) {
+        log('input: pointer lock lost in play, sending Escape to the game');
+        sendEscape();
+      }
+    }
+    hadLock = locked();
     update();
   });
   document.addEventListener('pointerlockerror', () => log('input: pointer lock error'));
