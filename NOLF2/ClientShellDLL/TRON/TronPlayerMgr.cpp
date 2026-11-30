@@ -140,6 +140,7 @@ LTBOOL CTronPlayerMgr::OnMessage(uint8 messageID, ILTMessage_Read *pMsg)
 	switch(messageID)
 	{
 		case MID_START_ENERGY_TRANSFER:		HandleMsgStartEnergyTransfer	(pMsg);			break;
+		case MID_CONSOLEVAR_RAMP:			m_ConsoleVarRamps.HandleMsg		(pMsg);			break;
 		default:							return CPlayerMgr::OnMessage(messageID, pMsg);	break;
 	}
 	
@@ -210,6 +211,8 @@ void CTronPlayerMgr::Update()
 
 	if (m_bPause)	// if paused, that's all we do.
 		return;
+
+	m_ConsoleVarRamps.Update();
 
 	if (m_bTransferringEnergy)
 	{

@@ -14,6 +14,7 @@
 
 #include "PlayerMgr.h"
 #include "TronTargetMgr.h"
+#include "ConsoleVarRampMgr.h"
 
 class CTronPlayerMgr;
 extern CTronPlayerMgr* g_pTronPlayerMgr;
@@ -66,6 +67,8 @@ private:
 
 	LTBOOL				m_bPause;
 	float				m_fLastUpdateTime;
+
+	CConsoleVarRampMgr	m_ConsoleVarRamps;
 };
 
 #endif
