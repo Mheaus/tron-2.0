@@ -23,6 +23,9 @@ class AILightCycle : public GameBase, public ILightCycleRider
 		virtual ~AILightCycle();
 
 		virtual void OnLightCycleCrash(const LTVector& vPoint);
+		virtual bool AbsorbTrailHit();
+
+		void	GivePowerup(uint8 nType);
 
 	protected :
 
@@ -69,6 +72,7 @@ class AILightCycle : public GameBase, public ILightCycleRider
 		float				m_fNextWanderTurn;
 		float				m_fRemoveTime;
 		float				m_fRezInDoneTime;
+		bool				m_bShield;
 };
 
 #endif // __AI_LIGHT_CYCLE_H__

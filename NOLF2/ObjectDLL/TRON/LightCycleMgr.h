@@ -24,6 +24,9 @@ class ILightCycleRider
 
 		// The client of the player answers the retry question after a crash.
 		virtual void OnLightCycleRaceReply(bool /*bRetry*/) {}
+
+		// Returns true if a shield takes the hit into a trail. The cycle does not crash.
+		virtual bool AbsorbTrailHit() { return false; }
 };
 
 class CLightCycleMgr
@@ -41,6 +44,9 @@ class CLightCycleMgr
 		bool	AddCyclist(HOBJECT hObj, ILightCycleRider* pRider, uint8 nColorId, const LTVector& vStart, bool bTestCrashes);
 		bool	RemoveCyclist(HOBJECT hObj);
 		bool	IsCyclist(HOBJECT hObj) const { return FindCyclist(hObj) != NULL; }
+
+		// The objects of the cyclists that ride and have not crashed.
+		void	GetRidingObjects(std::vector<HOBJECT>& objects) const;
 
 		// The trail of the cyclist restarts at vStart.
 		void	RestartTrail(HOBJECT hObj, const LTVector& vStart);

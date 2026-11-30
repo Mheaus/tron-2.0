@@ -1,0 +1,277 @@
+// ----------------------------------------------------------------------- //
+//
+// MODULE  : LightCyclePowerup.cpp
+//
+// PURPOSE : Retail LightCyclePowerup
+//
+// ----------------------------------------------------------------------- //
+
+#include "StdAfx.h"
+#include "LightCyclePowerup.h"
+#include "LightCycleShared.h"
+#include "LightCycleMgr.h"
+#include "AILightCycle.h"
+#include "PlayerObj.h"
+#include "CharacterMgr.h"
+#include "ParsedMsg.h"
+#include "ServerUtilities.h"
+#include <stdio.h>
+#include <string>
+
+BEGIN_CLASS(LightCyclePowerup)
+	ADD_STRINGPROP(Type, "Shield")
+	ADD_REALPROP(RespawnTime, 15.0f)
+	ADD_BOOLPROP(AllowInCustom, LTTRUE)
+	ADD_VECTORPROP_VAL(Dims, 47.0f, 47.0f, 47.0f)
+END_CLASS_DEFAULT_FLAGS(LightCyclePowerup, GameBase, NULL, NULL, 0)
+
+CMDMGR_BEGIN_REGISTER_CLASS( LightCyclePowerup )
+	CMDMGR_ADD_MSG( ON,		1,	NULL,	"ON" )
+	CMDMGR_ADD_MSG( OFF,	1,	NULL,	"OFF" )
+CMDMGR_END_REGISTER_CLASS( LightCyclePowerup, GameBase )
+
+namespace
+{
+	// A new object reaches the clients after this frame.
+	const float kSendDelay = 0.2f;
+}
+
+LightCyclePowerup::LightCyclePowerup() : GameBase(OT_NORMAL)
+{
+	m_nType = kLCPowerup_Shield;
+	m_fRespawnTime = 15.0f;
+	m_vDims.Init(47.0f, 47.0f, 47.0f);
+	m_bOn = true;
+	m_bTaken = false;
+	m_bShown = false;
+	m_bSent = false;
+	m_fSendTime = 0.0f;
+	m_fRespawnAt = -1.0f;
+}
+
+LightCyclePowerup::~LightCyclePowerup()
+{
+}
+
+uint32 LightCyclePowerup::EngineMessageFn(uint32 messageID, void *pData, LTFLOAT fData)
+{
+	switch (messageID)
+	{
+		case MID_PRECREATE:
+		{
+			if (fData == PRECREATE_WORLDFILE || fData == PRECREATE_STRINGPROP)
+			{
+				ReadProp();
+			}
+			break;
+		}
+
+		case MID_INITIALUPDATE:
+		{
+			uint32 dwRet = GameBase::EngineMessageFn(messageID, pData, fData);
+			m_fSendTime = g_pLTServer->GetTime() + kSendDelay;
+			SetNextUpdate(UPDATE_NEXT_FRAME);
+			return dwRet;
+		}
+
+		case MID_UPDATE:
+		{
+			Update();
+			break;
+		}
+
+		case MID_SAVEOBJECT:
+		{
+			Save((ILTMessage_Write*)pData);
+			break;
+		}
+
+		case MID_LOADOBJECT:
+		{
+			Load((ILTMessage_Read*)pData);
+			break;
+		}
+
+		default: break;
+	}
+
+	return GameBase::EngineMessageFn(messageID, pData, fData);
+}
+
+void LightCyclePowerup::ReadProp()
+{
+	GenericProp genProp;
+	if (g_pLTServer->GetPropGeneric("Type", &genProp) == LT_OK)
+	{
+		m_nType = kLCPowerup_None;
+		for (uint8 i = 0; i < kLCPowerup_Count; i++)
+		{
+			if (stricmp(genProp.m_String, g_aszLCPowerupNames[i]) == 0) m_nType = i;
+		}
+		if (m_nType == kLCPowerup_None)
+		{
+			g_pLTServer->CPrint("LightCyclePowerup: unknown Type %s. The powerup is a Shield.", genProp.m_String);
+			m_nType = kLCPowerup_Shield;
+		}
+	}
+	if (g_pLTServer->GetPropGeneric("RespawnTime", &genProp) == LT_OK) m_fRespawnTime = genProp.m_Float;
+	if (g_pLTServer->GetPropGeneric("Dims", &genProp) == LT_OK) m_vDims = genProp.m_Vec;
+}
+
+bool LightCyclePowerup::OnTrigger(HOBJECT hSender, const CParsedMsg &cMsg)
+{
+	static CParsedMsg::CToken s_cTok_On("ON");
+	static CParsedMsg::CToken s_cTok_Off("OFF");
+
+	if (cMsg.GetArg(0) == s_cTok_On)
+	{
+		m_bOn = true;
+		m_bTaken = false;
+		m_fRespawnAt = -1.0f;
+		return true;
+	}
+	if (cMsg.GetArg(0) == s_cTok_Off)
+	{
+		m_bOn = false;
+		return true;
+	}
+	return GameBase::OnTrigger(hSender, cMsg);
+}
+
+void LightCyclePowerup::SendShown(HCLIENT hClient)
+{
+	CAutoMessage cMsg;
+	cMsg.Writeuint8(MID_LIGHT_CYCLE_INFO);
+	cMsg.Writeuint8(LCI_POWERUP_SHOW);
+	cMsg.WriteObject(m_hObject);
+	cMsg.Writeuint8(m_nType);
+	cMsg.Writebool(m_bShown);
+	g_pLTServer->SendToClient(cMsg.Read(), hClient, MESSAGE_GUARANTEED);
+}
+
+void LightCyclePowerup::SetShown(bool bShown)
+{
+	if (m_bShown == bShown && m_bSent) return;
+	m_bShown = bShown;
+	if (m_bSent)
+	{
+		SendShown(LTNULL);
+	}
+}
+
+HOBJECT LightCyclePowerup::FindRider() const
+{
+	if (!g_pLightCycleMgr) return LTNULL;
+
+	LTVector vPos;
+	g_pLTServer->GetObjectPos(m_hObject, &vPos);
+
+	std::vector<HOBJECT> candidates;
+	g_pLightCycleMgr->GetRidingObjects(candidates);
+	uint32 nCandidates = (uint32)candidates.size();
+	HOBJECT* ahCandidates = nCandidates ? &candidates[0] : NULL;
+
+	for (uint32 i = 0; i < nCandidates; i++)
+	{
+		LTVector vOther, vOtherDims;
+		g_pLTServer->GetObjectPos(ahCandidates[i], &vOther);
+		g_pPhysicsLT->GetObjectDims(ahCandidates[i], &vOtherDims);
+		if (fabsf(vOther.x - vPos.x) <= m_vDims.x + vOtherDims.x &&
+			fabsf(vOther.y - vPos.y) <= m_vDims.y + vOtherDims.y &&
+			fabsf(vOther.z - vPos.z) <= m_vDims.z + vOtherDims.z)
+		{
+			return ahCandidates[i];
+		}
+	}
+	return LTNULL;
+}
+
+void LightCyclePowerup::Give(HOBJECT hRider)
+{
+	m_bTaken = true;
+	m_fRespawnAt = (m_fRespawnTime >= 0.0f) ? g_pLTServer->GetTime() + m_fRespawnTime : -1.0f;
+
+	char szFX[64];
+	LTSNPrintF(szFX, sizeof(szFX), "WORLDS_LCPowerup_%s_touch", g_aszLCPowerupNames[m_nType]);
+	LTVector vPos;
+	g_pLTServer->GetObjectPos(m_hObject, &vPos);
+	PlayClientFX(szFX, LTNULL, &vPos);
+
+	CPlayerObj* pPlayer = g_pCharacterMgr ? g_pCharacterMgr->FindPlayer() : NULL;
+	if (pPlayer && pPlayer->m_hObject == hRider)
+	{
+		CAutoMessage cMsg;
+		cMsg.Writeuint8(MID_LIGHT_CYCLE_INFO);
+		cMsg.Writeuint8(LCI_POWERUP_GIVE);
+		cMsg.Writeuint8(m_nType);
+		g_pLTServer->SendToClient(cMsg.Read(), pPlayer->GetClient(), MESSAGE_GUARANTEED);
+	}
+	else
+	{
+		AILightCycle* pAI = dynamic_cast<AILightCycle*>(g_pLTServer->HandleToObject(hRider));
+		if (pAI)
+		{
+			pAI->GivePowerup(m_nType);
+		}
+	}
+
+	if (getenv("LT_DEBUG_LIGHTCYCLE"))
+	{
+		std::string sName = GetObjectName(m_hObject);
+		g_pLTServer->CPrint("LTCYCLE powerup %s %s taken by %s", sName.c_str(), g_aszLCPowerupNames[m_nType], GetObjectName(hRider));
+	}
+}
+
+void LightCyclePowerup::Update()
+{
+	SetNextUpdate(UPDATE_NEXT_FRAME);
+	float fNow = g_pLTServer->GetTime();
+
+	if (!m_bSent && fNow >= m_fSendTime)
+	{
+		m_bSent = true;
+		SendShown(LTNULL);
+	}
+
+	if (m_bTaken && m_fRespawnAt >= 0.0f && fNow >= m_fRespawnAt)
+	{
+		m_bTaken = false;
+		m_fRespawnAt = -1.0f;
+	}
+
+	bool bActive = m_bOn && !m_bTaken;
+	SetShown(bActive);
+	if (!bActive) return;
+
+	HOBJECT hRider = FindRider();
+	if (hRider)
+	{
+		Give(hRider);
+		SetShown(false);
+	}
+}
+
+void LightCyclePowerup::Save(ILTMessage_Write *pMsg)
+{
+	pMsg->Writeuint8(m_nType);
+	pMsg->Writefloat(m_fRespawnTime);
+	pMsg->WriteLTVector(m_vDims);
+	pMsg->Writebool(m_bOn);
+	pMsg->Writebool(m_bTaken);
+	pMsg->Writefloat(m_fRespawnAt >= 0.0f ? m_fRespawnAt - g_pLTServer->GetTime() : -1.0f);
+}
+
+void LightCyclePowerup::Load(ILTMessage_Read *pMsg)
+{
+	m_nType = pMsg->Readuint8();
+	m_fRespawnTime = pMsg->Readfloat();
+	m_vDims = pMsg->ReadLTVector();
+	m_bOn = pMsg->Readbool();
+	m_bTaken = pMsg->Readbool();
+	float fLeft = pMsg->Readfloat();
+	m_fRespawnAt = (fLeft >= 0.0f) ? g_pLTServer->GetTime() + fLeft : -1.0f;
+	m_bShown = false;
+	m_bSent = false;
+	m_fSendTime = g_pLTServer->GetTime() + kSendDelay;
+	SetNextUpdate(UPDATE_NEXT_FRAME);
+}

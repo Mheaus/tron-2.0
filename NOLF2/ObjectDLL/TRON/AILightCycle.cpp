@@ -71,6 +71,7 @@ AILightCycle::AILightCycle() : GameBase(OT_MODEL)
 	m_fNextWanderTurn = 0.0f;
 	m_fRemoveTime = -1.0f;
 	m_fRezInDoneTime = -1.0f;
+	m_bShield = false;
 }
 
 AILightCycle::~AILightCycle()
@@ -486,6 +487,31 @@ void AILightCycle::Update()
 	}
 
 	g_pLTServer->SetObjectPos(m_hObject, &vNewPos);
+}
+
+void AILightCycle::GivePowerup(uint8 nType)
+{
+	// The AI uses a turbo at once and keeps a shield for the next trail.
+	if (nType == kLCPowerup_Turbo)
+	{
+		m_Speed.StartTurbo(CLightCycleButeMgr::Instance()->GetGlobals().fTurboTime);
+	}
+	else if (nType == kLCPowerup_Shield)
+	{
+		m_bShield = true;
+	}
+	else if (s_bDebug)
+	{
+		g_pLTServer->CPrint("LTCYCLE ai %s: the powerup %s is not implemented for AI", GetObjectName(m_hObject),
+			nType < kLCPowerup_Count ? g_aszLCPowerupNames[nType] : "?");
+	}
+}
+
+bool AILightCycle::AbsorbTrailHit()
+{
+	if (!m_bShield) return false;
+	m_bShield = false;
+	return true;
 }
 
 void AILightCycle::OnLightCycleCrash(const LTVector& vPoint)

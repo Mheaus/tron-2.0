@@ -298,15 +298,29 @@ void CLightCycleMgr::Update()
 				LTVector vHit;
 				if (TestMove(pCyclist->hObject, pCyclist->vLastPoint, vPoint, &vHit))
 				{
-					Crash(pCyclist->hObject, vHit);
-					i++;
-					continue;
+					if (!pCyclist->pRider || !pCyclist->pRider->AbsorbTrailHit())
+					{
+						Crash(pCyclist->hObject, vHit);
+						i++;
+						continue;
+					}
 				}
 			}
 			pCyclist->Trail.SetHead(vPoint);
 			pCyclist->vLastPoint = vPoint;
 		}
 		i++;
+	}
+}
+
+void CLightCycleMgr::GetRidingObjects(std::vector<HOBJECT>& objects) const
+{
+	for (uint32 i = 0; i < m_Cyclists.size(); i++)
+	{
+		if (m_Cyclists[i]->hObject && !m_Cyclists[i]->bCrashed)
+		{
+			objects.push_back(m_Cyclists[i]->hObject);
+		}
 	}
 }
 
