@@ -22,6 +22,7 @@
 #include "ActivateObjectFX.h"
 
 extern VarTrack g_vtActivationDistance;
+extern VarTrack g_vtTargetDistance;
 
 static VarTrack s_vtActivationDistanceLong;
 
@@ -38,6 +39,9 @@ CTronTargetMgr::CTronTargetMgr() : CTargetMgr()
 	m_hQueriedTarget = LTNULL;
 	m_hDownloadTarget = LTNULL;
 	m_nDownloadProp = 0;
+	m_hInfoQueried = LTNULL;
+	m_hInfoTarget = LTNULL;
+	m_nInfoStringID = 0;
 }
 
 // ----------------------------------------------------------------------- //
@@ -141,6 +145,7 @@ void CTronTargetMgr::Update()
 	{
 		m_hQueriedTarget = LTNULL;
 		m_hDownloadTarget = LTNULL;
+		m_hInfoQueried = LTNULL;
 		return;
 	}
 	m_fTargetRange = fDistAway;
@@ -181,6 +186,16 @@ void CTronTargetMgr::Update()
 		uint32 nType = 0;
 		g_pCommonLT->GetObjectType(m_hTarget, &nType);
 		g_pLTClient->CPrint("LTTARGET obj=%p type=%u user=0x%08x dist=%.1f activate=%.1f", (void*)m_hTarget, nType, dwUserFlags, fDistAway, m_fActivationRange);
+	}
+
+	// An InfoString box: its string is the whole prompt.
+	if ((dwUserFlags & USRFLG_INFO_STRING) && !(dwUserFlags & (USRFLG_CHARACTER | USRFLG_CAN_ACTIVATE)))
+	{
+		if (fDistAway <= g_vtTargetDistance.GetFloat())
+			SetInfoStringTarget();
+		else
+			SetTargetStringID(0);
+		return;
 	}
 
 	// Retail Tron offers no action on a body: no carry and no search.
@@ -272,6 +287,9 @@ void CTronTargetMgr::Update()
 				SetTargetStringID(IDS_TARGET_USE);
 			}
 		}
+		// A level string replaces the prompt of an activatable object, for example a binary bit.
+		if (dwUserFlags & USRFLG_INFO_STRING)
+			SetInfoStringTarget();
 		return;
 	}
 
@@ -328,6 +346,13 @@ void CTronTargetMgr::HandleTargetPropertiesMessage(ILTMessage_Read *pMsg)
 				break;
 			}
 
+		case TARGET_PROP_STRING_OVERRIDE:
+			{
+				m_hInfoTarget = hObj;
+				m_nInfoStringID = pMsg->Readuint32();
+				break;
+			}
+
 		case TARGET_PROP_DOWNLOAD_ENERGY:
 		case TARGET_PROP_DOWNLOAD_HEALTH:
 			{
@@ -380,6 +405,29 @@ bool CTronTargetMgr::SetDownloadTarget()
 		SetTargetStringID(bHeld ? IDS_DOWNLOADING_HEALTH : IDS_DOWNLOAD_HEALTH);
 	else
 		SetTargetStringID(bHeld ? IDS_DOWNLOADING_ENERGY : IDS_DOWNLOAD_ENERGY);
+	return true;
+}
+
+// Shows the level string of the target. Retail asks the server each frame; this asks once per target.
+bool CTronTargetMgr::SetInfoStringTarget()
+{
+	if (m_hTarget != m_hInfoQueried)
+	{
+		m_hInfoQueried = m_hTarget;
+		m_hInfoTarget = LTNULL;
+		CAutoMessage cMsg;
+		cMsg.Writeuint8(MID_OBJECT_MESSAGE);
+		cMsg.WriteObject(m_hTarget);
+		cMsg.Writeuint32(MID_QUERY_TARGET_PROPERTIES);
+		cMsg.Writeuint8(1);
+		cMsg.Writeuint8(TARGET_PROP_STRING_OVERRIDE);
+		g_pLTClient->SendToServer(cMsg.Read(), MESSAGE_GUARANTEED);
+	}
+
+	if (m_hInfoTarget != m_hTarget || !m_nInfoStringID)
+		return false;
+
+	SetTargetStringID((uint16)m_nInfoStringID);
 	return true;
 }
 

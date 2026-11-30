@@ -29,6 +29,10 @@ public:
 private:
 	bool		SetActivateTypeTarget();
 	bool		SetDownloadTarget();
+	bool		SetInfoStringTarget();
+	HOBJECT		m_hInfoQueried;
+	HOBJECT		m_hInfoTarget;
+	uint32		m_nInfoStringID;
 	HOBJECT		m_hQueriedTarget;
 	HOBJECT		m_hDownloadTarget;
 	uint8		m_nDownloadProp;
