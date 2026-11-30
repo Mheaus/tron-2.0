@@ -141,6 +141,19 @@ export const SCENARIOS = {
     checks: (text) => ({ gammaPass: /draws through the gamma lookup texture/.test(text) }),
   },
 
+  // New game from the main menu: the intro scene, on the host GPU. The frame lines give its frame rate.
+  'intro-gpu': {
+    runFull: true,
+    steps: [
+      { waitFor: /screen: ScreenMain/, timeout: 60000 },
+      { wait: 2000, mark: true, click: [0.40, 0.337], hold: 200 },
+      { waitFor: /screen: ScreenSingle/, since: 'mark', timeout: 10000 },
+      { wait: 1000, mark: true, press: ['ArrowDown', 'ArrowUp', 'Enter'] },
+      { waitFor: /input: the engine wants the pointer/, since: 'mark', timeout: 90000 },
+      { wait: 15000, shot: 'intro-gpu' },
+    ],
+  },
+
   // The side modules compiled on the engine thread (test hook), to measure what the streaming compile saves.
   'boot-syncmodules': {
     query: '?syncmodules',
