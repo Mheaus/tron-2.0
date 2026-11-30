@@ -26,6 +26,7 @@ private:
 	struct Slot
 	{
 		bool			bActive;
+		bool			bLogged;	// a missing icon or text of this slot is in the console once
 		HTEXTURE		hIcon;
 		CUIPolyString*	pText;
 		LT_POLYFT4		IconPoly;

@@ -62,6 +62,7 @@ CHUDProcedurals::CHUDProcedurals()
 	for (Slot & slot : m_Slots)
 	{
 		slot.bActive = false;
+		slot.bLogged = false;
 		slot.hIcon = LTNULL;
 		slot.pText = LTNULL;
 	}
@@ -135,12 +136,14 @@ void CHUDProcedurals::Update()
 
 		float fProgress = LTCLAMP(pProc->pSub->fPercentDone, 0.0f, 1.0f);
 		slot.hIcon = pProc->szIndicatorIcon[0] ? g_pInterfaceResMgr->GetTexture(pProc->szIndicatorIcon) : LTNULL;
-		if (!slot.hIcon)
-			g_pLTClient->CPrint("CHUDProcedurals: procedural %s has no IndicatorIcon %s.", pProc->szName, pProc->szIndicatorIcon);
-
 		char szText[256] = "";
-		if (pProc->nVerbId && !LoadRetailString(pProc->nVerbId, szText, sizeof(szText)))
-			g_pLTClient->CPrint("CHUDProcedurals: retail string %u of procedural %s is missing.", pProc->nVerbId, pProc->szName);
+		bool bText = pProc->nVerbId && LoadRetailString(pProc->nVerbId, szText, sizeof(szText));
+		if ((!slot.hIcon || !bText) && !slot.bLogged)
+		{
+			slot.bLogged = true;
+			g_pLTClient->CPrint("CHUDProcedurals: procedural %s: IndicatorIcon %s %s, VerbId %u %s.", pProc->szName,
+				pProc->szIndicatorIcon, slot.hIcon ? "loaded" : "missing", pProc->nVerbId, bText ? "loaded" : "missing");
+		}
 		if (!slot.pText)
 			slot.pText = g_pFontManager->CreatePolyString(g_pInterfaceResMgr->GetFont(m_nFont), " ", 0.0f, 0.0f);
 		if (slot.pText)
