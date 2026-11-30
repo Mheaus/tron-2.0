@@ -35,6 +35,12 @@ private:
 	bool		SetActivateTypeTarget();
 	bool		SetDownloadTarget();
 	bool		SetInfoStringTarget();
+	void		SetTalkIconTarget();
+	HOBJECT		m_hTalkQueried;
+	HOBJECT		m_hTalkTarget;
+	float		m_fTalkQueryTime;
+	uint8		m_nTalkIcon;
+	uint32		m_nTalkStringID;
 	HOBJECT		m_hInfoQueried;
 	HOBJECT		m_hInfoTarget;
 	uint32		m_nInfoStringID;

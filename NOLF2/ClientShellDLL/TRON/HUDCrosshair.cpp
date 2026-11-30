@@ -278,7 +278,8 @@ void CHUDCrosshair::Update()
 	if (strcmp(g_pPlayerMgr->GetTargetMgr()->GetDebugString(),m_pDbgStr->GetText()))
 		m_pDbgStr->SetText(g_pPlayerMgr->GetTargetMgr()->GetDebugString());
 
-	if (hObj == m_hObj && nID == m_nString)
+	// A prompt built from a server reply has no string id, so compare the text too.
+	if (hObj == m_hObj && nID == m_nString && !strcmp(g_pPlayerMgr->GetTargetMgr()->GetTargetString(), m_pStr->GetText()))
 		return;
 
 	m_hObj = hObj;

@@ -45,6 +45,11 @@ CTronTargetMgr::CTronTargetMgr() : CTargetMgr()
 	m_hInfoQueried = LTNULL;
 	m_hInfoTarget = LTNULL;
 	m_nInfoStringID = 0;
+	m_hTalkQueried = LTNULL;
+	m_hTalkTarget = LTNULL;
+	m_fTalkQueryTime = 0.0f;
+	m_nTalkIcon = 0;
+	m_nTalkStringID = 0;
 }
 
 // ----------------------------------------------------------------------- //
@@ -158,6 +163,7 @@ void CTronTargetMgr::Update()
 		m_hQueriedTarget = LTNULL;
 		m_hDownloadTarget = LTNULL;
 		m_hInfoQueried = LTNULL;
+		m_hTalkQueried = LTNULL;
 		return;
 	}
 	m_fTargetRange = fDistAway;
@@ -252,7 +258,7 @@ void CTronTargetMgr::Update()
 		// is this a person we can talk to?
 		if ((dwUserFlags & USRFLG_CAN_ACTIVATE) && fDistAway <= m_fActivationRange)
 		{
-			SetTargetStringID(IDS_TARGET_TALK);
+			SetTalkIconTarget();
 			return;
 		}
 
@@ -374,6 +380,14 @@ void CTronTargetMgr::HandleTargetPropertiesMessage(ILTMessage_Read *pMsg)
 				break;
 			}
 
+		case TARGET_PROP_TALK_ICON:
+			{
+				m_hTalkTarget = hObj;
+				m_nTalkIcon = pMsg->Readuint8();
+				m_nTalkStringID = m_nTalkIcon ? pMsg->Readuint32() : 0;
+				break;
+			}
+
 		case TARGET_PROP_STRING_OVERRIDE:
 			{
 				m_hInfoTarget = hObj;
@@ -457,6 +471,43 @@ bool CTronTargetMgr::SetInfoStringTarget()
 
 	SetTargetStringID((uint16)m_nInfoStringID);
 	return true;
+}
+
+// Shows the retail prompt of a talkable AI: "Ask: ", "Say: " or "Listen", then the string of its talk icon.
+// Retail asks the server each frame; this asks when the target changes and four times a second.
+void CTronTargetMgr::SetTalkIconTarget()
+{
+	const float fTime = g_pLTClient->GetTime();
+	if (m_hTarget != m_hTalkQueried || fTime - m_fTalkQueryTime >= 0.25f)
+	{
+		if (m_hTarget != m_hTalkQueried)
+			m_hTalkTarget = LTNULL;
+		m_hTalkQueried = m_hTarget;
+		m_fTalkQueryTime = fTime;
+		CAutoMessage cMsg;
+		cMsg.Writeuint8(MID_OBJECT_MESSAGE);
+		cMsg.WriteObject(m_hTarget);
+		cMsg.Writeuint32(MID_QUERY_TARGET_PROPERTIES);
+		cMsg.Writeuint8(1);
+		cMsg.Writeuint8(TARGET_PROP_TALK_ICON);
+		g_pLTClient->SendToServer(cMsg.Read(), MESSAGE_GUARANTEED);
+	}
+
+	m_nString = 0;
+	m_szString[0] = '\0';
+	if (m_hTalkTarget != m_hTarget)
+		return;
+
+	static const uint16 s_aPrefixIds[] = { IDS_TALKICON_ASK, IDS_TALKICON_SAY, IDS_TALKICON_LISTEN };
+	if (m_nTalkIcon < 1 || m_nTalkIcon > 3)
+		return;
+
+	LoadString(s_aPrefixIds[m_nTalkIcon - 1], m_szString, sizeof(m_szString));
+	if (m_nTalkStringID)
+	{
+		const size_t nLen = strlen(m_szString);
+		LoadString((uint16)m_nTalkStringID, m_szString + nLen, sizeof(m_szString) - nLen);
+	}
 }
 
 // Shows the string of the retail activate type of the target (ActivateTypes.txt), as CTargetMgr does.
