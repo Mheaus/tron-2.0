@@ -1,10 +1,4 @@
-// ----------------------------------------------------------------------- //
-//
-// MODULE  : HUDBuildNoteCount.h
-//
-// PURPOSE : HUD item that shows the build notes of the level: the icon and "<got>/<all>"
-//
-// ----------------------------------------------------------------------- //
+// HUD item that shows the build notes of the level: the icon and "<got>/<all>".
 
 #ifndef __HUD_BUILD_NOTE_COUNT_H
 #define __HUD_BUILD_NOTE_COUNT_H

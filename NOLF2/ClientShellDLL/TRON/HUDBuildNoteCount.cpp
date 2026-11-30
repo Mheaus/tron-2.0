@@ -1,10 +1,4 @@
-// ----------------------------------------------------------------------- //
-//
-// MODULE  : HUDBuildNoteCount.cpp
-//
-// PURPOSE : HUD item that shows the build notes of the level (retail CHUDBuildNoteCount)
-//
-// ----------------------------------------------------------------------- //
+// HUD item that shows the build notes of the level (retail CHUDBuildNoteCount).
 
 #include "Stdafx.h"
 #include "TronHUDMgr.h"
