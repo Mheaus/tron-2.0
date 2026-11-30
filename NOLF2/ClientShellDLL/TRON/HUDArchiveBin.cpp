@@ -12,6 +12,7 @@
 #include "SubroutineMgr.h"
 #include "ClientSoundMgr.h"
 #include "GameClientShell.h"
+#include "TronInterfaceMgr.h"
 #include <ctype.h>
 #include <string>
 
@@ -97,6 +98,12 @@ namespace
 			}
 		}
 		return "";
+	}
+
+	// Retail hides the window while the objectives show. The download timers stop then.
+	bool IsHiddenByObjectives()
+	{
+		return static_cast<CTronInterfaceMgr*>(g_pInterfaceMgr)->IsDisplayingProgress();
 	}
 
 	CUIPolyString* MakeString(uint8 nFont, uint8 nHeight)
@@ -493,7 +500,7 @@ void CHUDArchiveBin::UpdateLoopSound()
 
 bool CHUDArchiveBin::Tick()
 {
-	if (!m_hObject)
+	if (!m_hObject || IsHiddenByObjectives())
 		return true;
 	float fFrameTime = g_pGameClientShell->IsGamePaused() ? 0.0f : g_pGameClientShell->GetFrameTime();
 	bool bAllDone = true;
@@ -581,7 +588,7 @@ void CHUDArchiveBin::DrawQuad(HTEXTURE hTex, float x, float y, float w, float h,
 
 void CHUDArchiveBin::Render()
 {
-	if (!m_hObject)
+	if (!m_hObject || IsHiddenByObjectives())
 		return;
 
 	float fContentH = 0.0f;
