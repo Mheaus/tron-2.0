@@ -1073,10 +1073,19 @@ LTRESULT CClientMgr::Update()
 		}
 #ifdef USE_DXVK
 		MapMouseToRenderMode(e);
+		// The client shell switches the window mode on this key. The menus must not see an Enter.
+		if (lt_IsWindowModeKey(e))
+		{
+			i_client_shell->HandleEvent(e);
+			continue;
+		}
 #endif
 		client_input(e);
 		i_client_shell->HandleEvent(e);
 	}
+#ifdef USE_DXVK
+	lt_RetryWindowMode(g_ClientGlob.m_window);
+#endif
 
 #ifndef _FINAL
 	uint32 frameTicks;

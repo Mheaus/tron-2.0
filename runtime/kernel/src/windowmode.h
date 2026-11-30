@@ -1,14 +1,15 @@
 #ifndef __WINDOWMODE_H__
 #define __WINDOWMODE_H__
 
-struct SDL_Window;
+#include <SDL.h>
 
 // The console variables Windowed (retail name, 1 = window) and BorderlessFullscreen
 // (1 = fullscreen on the desktop resolution, 0 = fullscreen with a display mode change).
 extern int32 g_CV_Windowed;
 extern int32 g_CV_BorderlessFullscreen;
 
-// Gives the game window the mode of the console variables. If the fullscreen fails, the window stays a window.
+// Gives the game window the mode of the console variables. If the fullscreen fails, the window stays a window,
+// and lt_RetryWindowMode tries again.
 void lt_ApplyWindowMode(SDL_Window* pWindow);
 
 struct LTLetterbox
@@ -38,7 +39,17 @@ inline bool lt_GetLetterbox(int winW, int winH, int bufW, int bufH, LTLetterbox*
 	return true;
 }
 
+// After a refused fullscreen change, tries the change again every 30 frames, for 120 frames. Call it once per frame.
+void lt_RetryWindowMode(SDL_Window* pWindow);
+
 // Same, for the game window and its render mode.
 bool lt_GetWindowLetterbox(SDL_Window* pWindow, int bufW, int bufH, LTLetterbox* pBox);
+
+// True for Alt+Enter, or Command+Enter: the key that switches the window mode. The game input does not get it.
+inline bool lt_IsWindowModeKey(const SDL_Event& e)
+{
+	return (e.type == SDL_KEYDOWN || e.type == SDL_KEYUP) &&
+		(e.key.keysym.sym == SDLK_RETURN || e.key.keysym.sym == SDLK_KP_ENTER) && (e.key.keysym.mod & (KMOD_ALT | KMOD_GUI));
+}
 
 #endif

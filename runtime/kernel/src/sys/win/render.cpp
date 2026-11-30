@@ -604,10 +604,13 @@ void r_InitRenderStruct(bool bFullClear)
 }
 
 #ifdef USE_DXVK
+int g_nWindowModeRetries = 0;
+
 void lt_ApplyWindowMode(SDL_Window* pWindow)
 {
 	if (!pWindow)
 		return;
+	g_nWindowModeRetries = 0;
 	Uint32 nFlags = 0;
 	if (!g_CV_Windowed)
 	{
@@ -634,13 +637,32 @@ void lt_ApplyWindowMode(SDL_Window* pWindow)
 			dsi_PrintToConsole("Fullscreen: no display mode near %dx%d (%s).", w, h, SDL_GetError());
 		}
 	}
+	SDL_ClearError();
 	if (SDL_SetWindowFullscreen(pWindow, nFlags) != 0)
 	{
-		dsi_PrintToConsole("Fullscreen failed (%s). The game stays in a window.", SDL_GetError());
+		// macOS refuses a change during a window transition. CClientMgr::Update tries again.
+		static const int kRetryFrames = 120;
+		dsi_PrintToConsole("Fullscreen failed (%s). The game stays in a window and tries again.", SDL_GetError());
 		SDL_SetWindowFullscreen(pWindow, 0);
+		g_nWindowModeRetries = kRetryFrames;
 		return;
 	}
 	dsi_PrintToConsole("Window mode: %s", nFlags == 0 ? "window" : (nFlags == SDL_WINDOW_FULLSCREEN ? "fullscreen" : "borderless fullscreen"));
+}
+
+void lt_RetryWindowMode(SDL_Window* pWindow)
+{
+	if (g_nWindowModeRetries <= 0)
+		return;
+	const int nLeft = --g_nWindowModeRetries;
+	if (nLeft % 30 != 0)
+		return;
+	lt_ApplyWindowMode(pWindow);
+	if (g_nWindowModeRetries > 0)
+		g_nWindowModeRetries = nLeft;
+	if (nLeft == 0 && g_nWindowModeRetries == 0 && !g_CV_Windowed &&
+		!(SDL_GetWindowFlags(pWindow) & SDL_WINDOW_FULLSCREEN_DESKTOP))
+		dsi_PrintToConsole("Fullscreen failed again. The game stays in a window. Use Alt+Enter to try again.");
 }
 
 bool lt_GetWindowLetterbox(SDL_Window* pWindow, int bufW, int bufH, LTLetterbox* pBox)
