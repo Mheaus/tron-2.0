@@ -253,8 +253,6 @@ export const SCENARIOS = {
       { wait: 3000, shot: 'rs-3b-after-leave', move: [0.459, 0.538] },
       { wait: 1000, click: [0.459, 0.538], hold: 400 },
       { wait: 3000, shot: 'rs-3c-after-yes' },
-      { press: 'Enter' },
-      { wait: 3000, shot: 'rs-3d-after-enter' },
       { waitFor: /screen: ScreenMain/, since: 'mark', timeout: 30000 },
       { waitFor: /web reload: .*libObject.lto: \d+ static destructors run/, since: 'mark', timeout: 10000 },
 
