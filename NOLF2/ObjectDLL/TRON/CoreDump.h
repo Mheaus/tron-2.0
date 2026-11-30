@@ -35,6 +35,7 @@ class CoreDump : public GameBase
 
 		void SetInventory(GEN_INVENTORY_LIST& lst) { m_lstInventory = lst; }
 		void SetTronItems(const TronItemArray& aItems) { m_aTronItems = aItems; }
+		// Call it after SetInventory and SetTronItems: it shows the core dump with one tetra for each item.
 		void Init(float fEnergy, float fHitPoints);
 
 		// The client sends the row of the item window that the player picks, or a row
@@ -65,6 +66,7 @@ class CoreDump : public GameBase
 		int  GetNumItems() const;
 		int  GetNumTronItems() const;
 		void ShowWindow(bool bShow);
+		void HideTetraPiecesAfterItemCount();
 		void HideTetraPiece(int nPiece);
 
 		float m_fTotalEnergy;
