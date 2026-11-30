@@ -2331,6 +2331,9 @@ void CCharacter::HandleModelString(ArgList* pArgList)
 			// Adjust the footstep volume by our stealth modifier...
 
 			fVolume *= m_damage.GetStealthModifier();
+#ifdef _TRONBUILD
+			fVolume *= GetFootstepStimulusScale();
+#endif
 
 			SURFACE* pSurf = g_pSurfaceMgr->GetSurface(m_eStandingOnSurface);
 			_ASSERT(pSurf);
