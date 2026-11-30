@@ -2525,7 +2525,8 @@ void CScreenSubroutines::DestroyBuildNoteCount()
 
 void CScreenSubroutines::RenderBuildNoteCount()
 {
-	if (!m_pBuildNoteStr)
+	// Retail hides the count while the optimizer takes the hub centre.
+	if (!m_pBuildNoteStr || HasOptimizer())
 		return;
 	if (m_hBuildNoteIcon)
 	{
