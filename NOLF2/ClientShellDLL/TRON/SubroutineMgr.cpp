@@ -567,7 +567,11 @@ void CSubroutineMgr::InfectSlot(int nSlot, int nDir, const PlayerSubroutine *pSo
 		else if (pTron->eFunction == FUNCTION_DEFENSE)
 			g_pHUDMgr->QueueUpdate(kHUDArmor);
 		else if (pTron->eFunction == FUNCTION_UTILITY)
+		{
 			g_pHUDMgr->QueueUpdate(kHUDChooser);
+			// Retail 100a6e30: the server gets the utility state again, now without corruption.
+			UtilitySubroutines::MarkDirty();
+		}
 	}
 
 	char szTarget[128] = "";
@@ -671,7 +675,11 @@ void CSubroutineMgr::ShowProceduralNotice(const Procedural * pProc, const Player
 		else if (pTron->eFunction == FUNCTION_DEFENSE)
 			g_pHUDMgr->QueueUpdate(kHUDArmor);
 		else if (pTron->eFunction == FUNCTION_UTILITY)
+		{
 			g_pHUDMgr->QueueUpdate(kHUDChooser);
+			// Retail 100a6e30: the server gets the utility state again, now without corruption.
+			UtilitySubroutines::MarkDirty();
+		}
 	}
 
 	char szMsg[512] = "";
