@@ -53,6 +53,21 @@
 #include "AICentralKnowledgeMgr.h"
 #include "Searchable.h"
 #include "AIGoalSpecialDamage.h"
+#ifdef _TRONBUILD
+#include "AIGoalFConMonster.h"
+
+// As retail: the FCon boss does not use the weapon of a destroyed arm.
+static bool IsDestroyedFConArmWeapon(CAIGoalMgr* pGoalMgr, CAttachmentPosition* pPosition)
+{
+	if( !pGoalMgr || !pPosition )
+	{
+		return false;
+	}
+
+	const CAIGoalFConMonster* pFConGoal = (const CAIGoalFConMonster*)pGoalMgr->FindGoalByType( kGoal_FConMonster );
+	return pFConGoal && pFConGoal->IsWeaponPositionDisabled( pPosition->GetName() );
+}
+#endif
 #include "SharedFXStructs.h"
 
 #include <algorithm>
@@ -3141,6 +3156,12 @@ LTBOOL CAI::HasWeapon(EnumAIWeaponType eWeaponType)
 	WEAPON const *pWeaponData;
 	for( int32 iWeapon=0; iWeapon < m_cWeapons; ++iWeapon )
 	{
+#ifdef _TRONBUILD
+		if( IsDestroyedFConArmWeapon( m_pGoalMgr, m_apWeaponPositions[iWeapon] ) )
+		{
+			continue;
+		}
+#endif
 		pWeaponData = g_pWeaponMgr->GetWeapon( m_apWeapons[iWeapon]->GetId() );
 		if (pWeaponData && ( pWeaponData->nAIWeaponType == eWeaponType ) )
 		{
@@ -3217,6 +3238,12 @@ CWeapon* CAI::GetWeapon(EnumAIWeaponType eWeaponType)
 	WEAPON const *pWeaponData;
 	for( int32 iWeapon=0; iWeapon < m_cWeapons; ++iWeapon )
 	{
+#ifdef _TRONBUILD
+		if( IsDestroyedFConArmWeapon( m_pGoalMgr, m_apWeaponPositions[iWeapon] ) )
+		{
+			continue;
+		}
+#endif
 		pWeaponData = g_pWeaponMgr->GetWeapon( m_apWeapons[iWeapon]->GetId() );
 		if (pWeaponData && ( pWeaponData->nAIWeaponType == eWeaponType ) )
 		{
@@ -3259,6 +3286,12 @@ LTBOOL CAI::SetCurrentWeapon( EnumAIWeaponType eWeaponType )
 	WEAPON const *pWeaponData;
 	for( int32 iWeapon=0; iWeapon < m_cWeapons; ++iWeapon )
 	{
+#ifdef _TRONBUILD
+		if( IsDestroyedFConArmWeapon( m_pGoalMgr, m_apWeaponPositions[iWeapon] ) )
+		{
+			continue;
+		}
+#endif
 		pWeaponData = g_pWeaponMgr->GetWeapon( m_apWeapons[iWeapon]->GetId() );
 		if (pWeaponData && ( pWeaponData->nAIWeaponType == eWeaponType ) )
 		{
