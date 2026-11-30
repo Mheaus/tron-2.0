@@ -1,13 +1,18 @@
-// Boots the engine in headless Chromium, in a Worker, runs a scenario and checks the log.
+// Boots the engine in Chromium, in a Worker, runs a scenario and checks the log.
 //   node boot-browser.mjs <build dir> <retail dir> <seconds> <log file> [scenario] [shots dir]
 // A scenario (scenarios.mjs) is a list of steps: wait for a log line, press keys, click, take a screenshot.
+// Environment:
+//   PLAYWRIGHT_DIR   folder that holds node_modules/playwright (default /opt/pw/, the Docker image)
+//   BROWSER_CDP      path of a Chrome binary: start it headed in the background (macOS `open -g`, so it
+//                    does not take the focus) with BROWSER_PROFILE, and connect over CDP
 import { createRequire } from 'node:module';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { serve } from './serve.mjs';
 import { SCENARIOS } from './scenarios.mjs';
 
-const { chromium } = createRequire('/opt/pw/')('playwright');
+const { chromium } = createRequire(process.env.PLAYWRIGHT_DIR || '/opt/pw/')('playwright');
 const [buildDir, gameDir, seconds, logFile, scenarioName = 'boot', shotsDir = path.dirname(logFile)] = process.argv.slice(2);
 const here = path.dirname(new URL(import.meta.url).pathname);
 const scenario = SCENARIOS[scenarioName];
@@ -16,9 +21,32 @@ if (!scenario) throw new Error(`unknown scenario ${scenarioName}: ${Object.keys(
 const { server, origin } = await serve({ '/build/': buildDir, '/run/': here, '/': path.join(here, 'browser') }, Number(process.env.PAGE_PORT || 0));
 const userDataDir = process.env.BROWSER_PROFILE || '';
 const launchArgs = ['--autoplay-policy=no-user-gesture-required', ...(process.env.CHROMIUM_ARGS || '').split(' ').filter(Boolean)];
-const context = userDataDir
-  ? await chromium.launchPersistentContext(userDataDir, { headless: true, args: launchArgs, viewport: { width: 1100, height: 900 } })
-  : await (await chromium.launch({ headless: true, args: launchArgs })).newContext({ viewport: { width: 1100, height: 900 } });
+
+// A background window is occluded, and Chrome then slows its frames. These flags keep the frame rate real.
+const HEADED_ARGS = ['--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding',
+  '--disable-background-timer-throttling', '--no-first-run', '--no-default-browser-check'];
+
+async function connectBackgroundChrome(binary) {
+  if (!userDataDir) throw new Error('BROWSER_CDP needs BROWSER_PROFILE');
+  const port = Number(process.env.CDP_PORT || 39222);
+  const app = binary.replace(/\/Contents\/MacOS\/.*$/, '');
+  execFileSync('open', ['-g', '-n', '-a', app, '--args', `--remote-debugging-port=${port}`, `--user-data-dir=${userDataDir}`,
+    '--window-size=1100,900', ...HEADED_ARGS, ...launchArgs, 'about:blank']);
+  for (let i = 0; i < 100; i++) {
+    try {
+      const browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`);
+      return browser.contexts()[0];
+    } catch {
+      await new Promise((r) => setTimeout(r, 200));
+    }
+  }
+  throw new Error(`no CDP answer on port ${port}`);
+}
+
+let context;
+if (process.env.BROWSER_CDP) context = await connectBackgroundChrome(process.env.BROWSER_CDP);
+else if (userDataDir) context = await chromium.launchPersistentContext(userDataDir, { headless: true, args: launchArgs, viewport: { width: 1100, height: 900 } });
+else context = await (await chromium.launch({ headless: true, args: launchArgs })).newContext({ viewport: { width: 1100, height: 900 } });
 const page = context.pages()[0] ?? await context.newPage();
 const lines = [];
 const waiters = [];
@@ -94,7 +122,12 @@ const remaining = Number(seconds) * 1000 - (Date.now() - t0);
 if (remaining > 0 && scenario.runFull) await page.waitForTimeout(remaining).catch((e) => record(`harness: ${e.message}`));
 
 fs.writeFileSync(logFile, `${lines.join('\n')}\n`);
-await context.close();
+if (process.env.BROWSER_CDP) {
+  // close() only disconnects from a browser that connectOverCDP found, so ask Chrome to quit.
+  const cdp = await context.browser().newBrowserCDPSession();
+  await cdp.send('Browser.close').catch(() => {});
+}
+else await context.close();
 server.close();
 
 const text = lines.join('\n');
