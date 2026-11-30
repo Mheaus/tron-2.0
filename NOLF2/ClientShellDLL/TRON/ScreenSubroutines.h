@@ -146,6 +146,9 @@ protected:
 	void		BuildHotOptimizerInfo();
 	bool		HasOptimizer() const;
 	bool		IsOptimizerHot() const;
+	bool		CanDropInMemory(int iSegment, PlayerSubroutine *& pOccupied);
+	void		PlayMemoryHoverSound();
+	void		PlayToolTipToggleSound();
 	void		ShowHotInfo();
 	void		KillHotInfo();
 
@@ -185,6 +188,8 @@ protected:
 
 	PlayerSubroutine * m_pHotSub;
 	PlayerSubroutine * m_pCursorSub;
+	bool				m_bToolTipToggleWasOn;
+	int					m_nLastDropSegment;		// memory segment of the last hover sound, or -1
 	bool				m_bOptimizerTipUsed;	// the optimizer tooltip shows the used text
 	COptimizerCtrl		m_OptimizerCtrl;	// the optimizer that opened the screen, if any
 

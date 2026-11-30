@@ -84,6 +84,7 @@ CProceduralCtrl::CProceduralCtrl()
 	m_hObj			= LTNULL;
 	m_szSocketName[0] = 0;
 	m_bHot			= false;
+	m_bOver			= false;
 	m_CenterPos.x	= 0;
 	m_CenterPos.y	= 0;
 	m_iRadius		= 0;
@@ -138,6 +139,7 @@ void CProceduralCtrl::Term()
 	m_hObj = LTNULL;
 	m_szSocketName[0] = 0;
 	m_bHot = false;
+	m_bOver = false;
 }
 
 void CProceduralCtrl::CreateSubPieces()
@@ -250,13 +252,15 @@ LTBOOL CProceduralCtrl::OnMouseMove(int mx, int my, PlayerSubroutine * pCursorSu
 		return LTTRUE;
 
 	bool bWasHot = m_bHot;
-	m_bHot = true;
-	if (pCursorSub && pCursorSub->eState != m_pProc->eAffectState)
-		m_bHot = false;
-	if (mx < m_CenterPos.x - m_iRadius || mx > m_CenterPos.x + m_iRadius)
-		m_bHot = false;
-	if (my < m_CenterPos.y - m_iRadius || my > m_CenterPos.y + m_iRadius)
-		m_bHot = false;
+	bool bWasOver = m_bOver;
+	m_bOver = mx >= m_CenterPos.x - m_iRadius && mx <= m_CenterPos.x + m_iRadius &&
+		my >= m_CenterPos.y - m_iRadius && my <= m_CenterPos.y + m_iRadius;
+	bool bAccepts = !pCursorSub || pCursorSub->eState == m_pProc->eAffectState;
+	m_bHot = m_bOver && bAccepts;
+
+	// Retail CSHELL.DLL 1004f549: a carried subroutine that enters the dock plays a yes or no sound.
+	if (pCursorSub && m_bOver && !bWasOver)
+		g_pClientSoundMgr->PlaySoundLocal(bAccepts ? "mouseover_procedural_yes" : "mouseover_procedural_no");
 
 	// The base model has a highlight loop.
 	if (m_bHot != bWasHot && m_hObj)

@@ -158,6 +158,8 @@ CScreenSubroutines::CScreenSubroutines()
 	m_pSysNameCtrl = LTNULL;
 	m_pToolTipToggle = LTNULL;
 	m_bOptimizerTipUsed = false;
+	m_bToolTipToggleWasOn = false;
+	m_nLastDropSegment = -1;
 	m_bAlwaysShowToolTip = LTTRUE;
 	m_bToolTipKeyDown = false;
 	m_pHotStr = LTNULL;
@@ -290,6 +292,8 @@ void CScreenSubroutines::OnFocus(LTBOOL bFocus)
 		m_bToolTipKeyDown = false;
 		m_bAlwaysShowToolTip = g_pProfileMgr->GetCurrentProfile()->m_bAlwaysShowToolTip;
 		UpdateData(LTFALSE);
+		m_bToolTipToggleWasOn = m_pToolTipToggle && m_pToolTipToggle->IsOn();
+		m_nLastDropSegment = -1;
 		UpdateSysName();
 		CreateBuildNoteCount();
 		BuildMenuPieces();
@@ -647,6 +651,7 @@ LTBOOL CScreenSubroutines::Render(HSURFACE hDestSurf)
 
 	m_SystemMemoryCtrl.Render();
 	m_OptimizerCtrl.Update();
+	PlayToolTipToggleSound();
 	if (IsOptimizerHot() && m_OptimizerCtrl.IsUsed() != m_bOptimizerTipUsed)
 	{
 		KillHotInfo();
@@ -725,6 +730,7 @@ LTBOOL CScreenSubroutines::OnMouseMove(int x, int y)
 	{
 		m_pHotArc = &m_SystemMemoryCtrl;
 	}
+	PlayMemoryHoverSound();
 
 	// Optional update to CombatCtrl
 	if (m_CombatCtrl.GetLibraryState() == LIB_STATE_OPEN || m_eCursorMode == CursorPickup)
@@ -1224,32 +1230,11 @@ void CScreenSubroutines::OnSubroutineClick(int x, int y)
 		}
 
 		PlayerSubroutine * pOccupied = LTNULL;
-		int numSegs = 3 - int(m_pCursorSub->eVersion);
-		for (int i = 0; i < numSegs; i++)
+		if (!CanDropInMemory(m_SystemMemoryCtrl.GetActiveSegment(), pOccupied))
 		{
-			int curSeg = (m_SystemMemoryCtrl.GetActiveSegment() + i) % 24;
-			PlayerSubroutine * pObj = (PlayerSubroutine *)m_SystemMemoryCtrl.GetSegmentObject(curSeg);
-			if (pObj)
-			{
-				if (pObj->eState == SUBSTATE_UNUSABLE)
-				{
-					g_pClientSoundMgr->PlaySoundLocal("cantdrop");
-					return;
-				}
-				if (pObj != pOccupied)
-				{
-					if (!pOccupied)
-					{
-						pOccupied = pObj;
-					}
-					else
-					{
-						g_pClientSoundMgr->PlaySoundLocal("cantdrop");
-						return;
-					}
-				}
-			} // if pObj
-		} // for
+			g_pClientSoundMgr->PlaySoundLocal("cantdrop");
+			return;
+		}
 
 		// Note where the new sub should drop.  Do this here because clearing a segment
 		// will also set ActiveSegment to -1
@@ -2075,6 +2060,65 @@ void CScreenSubroutines::BuildHotOptimizerInfo()
 bool CScreenSubroutines::HasOptimizer() const
 {
 	return m_OptimizerCtrl.IsActive();
+}
+
+// The carried subroutine covers 3 - build segments from iSegment. It can swap with one
+// subroutine, but not with a bad block. pOccupied gets the subroutine to swap.
+bool CScreenSubroutines::CanDropInMemory(int iSegment, PlayerSubroutine *& pOccupied)
+{
+	pOccupied = LTNULL;
+	if (!m_pCursorSub || iSegment < 0)
+		return false;
+	if (m_pCursorSub->eState == SUBSTATE_UNUSABLE)
+		return iSegment == m_pCursorSub->nTempSlot;
+
+	int numSegs = 3 - int(m_pCursorSub->eVersion);
+	for (int i = 0; i < numSegs; i++)
+	{
+		int curSeg = (iSegment + i) % 24;
+		PlayerSubroutine * pObj = (PlayerSubroutine *)m_SystemMemoryCtrl.GetSegmentObject(curSeg);
+		if (!pObj)
+			continue;
+		if (pObj->eState == SUBSTATE_UNUSABLE)
+			return false;
+		if (pObj != pOccupied)
+		{
+			if (pOccupied)
+				return false;
+			pOccupied = pObj;
+		}
+	}
+	return true;
+}
+
+// Retail CSHELL.DLL 1007f387: a carried subroutine on a new memory segment plays a yes or no sound.
+void CScreenSubroutines::PlayMemoryHoverSound()
+{
+	if (!m_pCursorSub || m_eCursorMode == CursorPickup || !m_SystemMemoryCtrl.IsHot())
+	{
+		m_nLastDropSegment = -1;
+		return;
+	}
+	int iSegment = m_SystemMemoryCtrl.GetActiveSegment();
+	if (iSegment == m_nLastDropSegment)
+		return;
+	m_nLastDropSegment = iSegment;
+	PlayerSubroutine * pOccupied = LTNULL;
+	g_pClientSoundMgr->PlaySoundLocal(CanDropInMemory(iSegment, pOccupied) ?
+		"mouseover_activememory_yes" : "mouseover_activememory_no");
+}
+
+// Retail CSHELL.DLL 1007e88c plays toggletooltips on the command of the toggle.
+// The port toggle sends no command, so the screen looks for a change of its state.
+void CScreenSubroutines::PlayToolTipToggleSound()
+{
+	if (!m_pToolTipToggle)
+		return;
+	bool bOn = m_pToolTipToggle->IsOn() != LTFALSE;
+	if (bOn == m_bToolTipToggleWasOn)
+		return;
+	m_bToolTipToggleWasOn = bOn;
+	g_pClientSoundMgr->PlaySoundLocal("toggletooltips");
 }
 
 bool CScreenSubroutines::IsOptimizerHot() const
