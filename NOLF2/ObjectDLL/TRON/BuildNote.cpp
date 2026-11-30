@@ -18,6 +18,12 @@ namespace
 {
 	// Retail dims. The activation ray must hit them.
 	const LTVector kvBuildNoteDims(10.0f, 40.0f, 10.0f);
+
+	// A level can put a note on a platform, a bridge or an archive bin. Those floors are objects.
+	bool FloorFilterFn(HOBJECT hObj, void *pUserData)
+	{
+		return hObj != (HOBJECT)pUserData && !IsCharacter(hObj);
+	}
 }
 
 BuildNote::BuildNote() : GameBase()
@@ -99,8 +105,9 @@ void BuildNote::MoveToFloor()
 	IntersectInfo IInfo;
 	IQuery.m_From = vPos;
 	IQuery.m_To = vPos - LTVector(0.0f, 10000.0f, 0.0f);
-	IQuery.m_Flags = INTERSECT_HPOLY | IGNORE_NONSOLID;
-	IQuery.m_FilterFn = LTNULL;
+	IQuery.m_Flags = INTERSECT_HPOLY | INTERSECT_OBJECTS | IGNORE_NONSOLID;
+	IQuery.m_FilterFn = FloorFilterFn;
+	IQuery.m_pUserData = m_hObject;
 
 	if (!g_pLTServer->IntersectSegment(&IQuery, &IInfo))
 	{
