@@ -460,10 +460,14 @@ FFPProgram *FFPCache::Get(const FFPKey &key)
         p->uLightAtt[i] = loc("uLightAtt" + n);
         p->uLightSpot[i] = loc("uLightSpot" + n);
     }
+    // The caller compares this program with the current one, so restore the current program after the sampler setup.
+    GLint current = 0;
+    glGetIntegerv(GL_CURRENT_PROGRAM, &current);
     glUseProgram(prog);
     for (int i = 0; i < 8; ++i)
         if (p->uSampler[i] >= 0)
             glUniform1i(p->uSampler[i], i);
+    glUseProgram((GLuint)current);
     CheckGL("FFPCache::Get");
     if (TraceEnabled())
         Log("program %zu: %d stages, fvf rhw=%d tex=%d lighting=%d fog=%d", m_programs.size(), key.numStages, key.bRHW,
