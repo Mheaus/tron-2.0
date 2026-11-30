@@ -656,7 +656,7 @@ void CSubroutineMgr::ProceduralFinished(Procedural * pProc)
 }
 
 // Retail 10092c40: after a disinfect, the HUD of the subroutine function updates. After each
-// procedural, the completion string goes to the message list and actioncomplete.wav plays.
+// procedural, the completion string goes to the pickup messages and actioncomplete.wav plays.
 void CSubroutineMgr::ShowProceduralNotice(const Procedural * pProc, const PlayerSubroutine * pSub)
 {
 	g_pHUDMgr->QueueUpdate(kHUDProcedurals);
@@ -684,9 +684,10 @@ void CSubroutineMgr::ShowProceduralNotice(const Procedural * pProc, const Player
 	}
 	if (szMsg[0])
 	{
-		// The port message list draws one colour, so the colour tags go.
+		// Retail 0x1026b72c is the pickup message queue (HUD manager +0x40, 100f2934).
+		// The port queue draws one colour, so the colour tags go.
 		TextColorRuns runs;
-		g_pChatMsgs->AddMessage(StripTextColorTags(szMsg, runs).c_str());
+		g_pPickupMsgs->AddMessage(StripTextColorTags(szMsg, runs).c_str(), "");
 	}
 	else
 		g_pLTClient->CPrint("CSubroutineMgr: procedural %s has no completion string %u.", pProc->szName, pProc->nCompletionId);
