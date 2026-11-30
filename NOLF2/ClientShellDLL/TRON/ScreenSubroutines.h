@@ -114,6 +114,14 @@ protected:
 	void		ClearMemory();
 	void		UpdateSysName();
 
+	// Retail build note count: the icon and "<got> / <all> Total" of the game
+	CUIPolyString*	m_pBuildNoteStr;
+	HTEXTURE		m_hBuildNoteIcon;
+	LT_POLYFT4		m_BuildNoteIconPoly;
+	void		CreateBuildNoteCount();
+	void		DestroyBuildNoteCount();
+	void		RenderBuildNoteCount();
+
 	// Retail tooltip: a framed box next to the mouse
 	uint32		m_nToolTipColor;
 	uint32		m_nToolTipFrameColor;

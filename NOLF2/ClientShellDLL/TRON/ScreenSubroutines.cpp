@@ -144,6 +144,8 @@ namespace
 CScreenSubroutines::CScreenSubroutines()
 {
 	m_nSavedScreenGlow = 0;
+	m_pBuildNoteStr = LTNULL;
+	m_hBuildNoteIcon = LTNULL;
 	m_bCloseKeyDown = false;
 	m_bOpenKeyHeld = false;
 	m_eHotArrow = ARC_END_NONE;
@@ -283,6 +285,7 @@ void CScreenSubroutines::OnFocus(LTBOOL bFocus)
 		m_bAlwaysShowToolTip = g_pProfileMgr->GetCurrentProfile()->m_bAlwaysShowToolTip;
 		UpdateData(LTFALSE);
 		UpdateSysName();
+		CreateBuildNoteCount();
 		BuildMenuPieces();
 
 		m_nSavedScreenGlow = GetConsoleInt("ScreenGlowEnable", 0);
@@ -310,6 +313,7 @@ void CScreenSubroutines::OnFocus(LTBOOL bFocus)
 		KillHotInfo();
 
 		DestroyMenuPieces();
+		DestroyBuildNoteCount();
 		m_pScreenMgr->GetTransitionFXMgr()->SetLooping(true);
 
 		// Force arcs to wipe all their contents
@@ -607,6 +611,7 @@ LTBOOL CScreenSubroutines::Render(HSURFACE hDestSurf)
 	m_CombatCtrl.Render();
 	m_DefenseCtrl.Render();
 	m_UtilityCtrl.Render();
+	RenderBuildNoteCount();
 
 	// TODO render additive libraries
 
@@ -2281,4 +2286,90 @@ HOBJECT CScreenSubroutines::FindPieceObject(const char* szName)
 			return m_ModelPieceArray[i]->GetObject();
 	}
 	return LTNULL;
+}
+
+// Retail counts every build note of the player against the BuildNotes<level> of all missions.
+void CScreenSubroutines::CreateBuildNoteCount()
+{
+	DestroyBuildNoteCount();
+
+	eScreenID eScreen = (eScreenID)m_nScreenID;
+	int nAll = 0;
+	for (int nMission = 0; nMission < g_pTronMissionButeMgr->GetNumMissions(); ++nMission)
+	{
+		TRONMISSION* pMission = (TRONMISSION*)g_pTronMissionButeMgr->GetMission(nMission);
+		for (int nLevel = 0; pMission && nLevel < pMission->nNumLevels && nLevel < MMGR_MAX_MISSION_LEVELS; ++nLevel)
+			nAll += pMission->aBuildNotes[nLevel];
+	}
+	uint32 nGot = g_pTronPlayerStats->GetNoteList()->CountType(CTronNoteList::kTypeBuildNote);
+
+	int nStringId = g_pLayoutMgr->GetScreenCustomInt(eScreen, "BuildNoteCountStringId");
+	char szText[128];
+	if (!FormatRetailString(nStringId, szText, sizeof(szText), (int)nGot, nAll))
+	{
+		g_pLTClient->CPrint("CScreenSubroutines: no retail string %d. The build note count shows without it.", nStringId);
+		sprintf(szText, "%u / %d", nGot, nAll);
+	}
+
+	float fScale = g_pInterfaceResMgr->GetYRatio();
+	m_pBuildNoteStr = g_pFontManager->CreatePolyString(g_pInterfaceResMgr->GetFont(0), szText, 0.0f, 0.0f);
+	if (!m_pBuildNoteStr)
+		return;
+	m_pBuildNoteStr->SetCharScreenHeight((uint8)(g_pLayoutMgr->GetScreenCustomInt(eScreen, "BuildNoteCountSize") * fScale));
+	m_pBuildNoteStr->SetColor(LayoutColor(eScreen, "BuildNoteCountColor", argbWhite));
+
+	char szIcon[128] = "";
+	g_pLayoutMgr->GetScreenCustomString(eScreen, "BuildNoteIconTexture", szIcon, sizeof(szIcon));
+	m_hBuildNoteIcon = szIcon[0] ? g_pInterfaceResMgr->GetTexture(szIcon) : LTNULL;
+	uint32 nIconW = 0, nIconH = 0;
+	if (!m_hBuildNoteIcon || g_pTexInterface->GetTextureDims(m_hBuildNoteIcon, nIconW, nIconH) != LT_OK)
+	{
+		g_pLTClient->CPrint("CScreenSubroutines: cannot load the build note icon %s. The count shows without it.", szIcon);
+		m_hBuildNoteIcon = LTNULL;
+		nIconW = nIconH = 0;
+	}
+	float fIconScalar = g_pLayoutMgr->GetScreenCustomFloat(eScreen, "BuildNoteIconScalar");
+	float fIconW = (float)nIconW * fIconScalar * fScale;
+	float fIconH = (float)nIconH * fIconScalar * fScale;
+	float fSpacer = (float)g_pLayoutMgr->GetScreenCustomInt(eScreen, "BuildNoteIconSpacer") * fScale;
+
+	// Retail centres the icon, the spacer and the text on the layout point.
+	float fTextW = 0.0f, fTextH = 0.0f;
+	m_pBuildNoteStr->GetDims(&fTextW, &fTextH);
+	float fHeight = LTMAX(fIconH, fTextH);
+	LTIntPt pos = g_pLayoutMgr->GetScreenCustomPoint(eScreen, "BuildNoteCountPos");
+	float x = (float)g_pInterfaceResMgr->Get4x3Offset() + (float)pos.x * fScale - (fIconW + fSpacer + fTextW) * 0.5f;
+	float y = (float)pos.y * fScale;
+
+	g_pDrawPrim->SetRGBA(&m_BuildNoteIconPoly, argbWhite);
+	g_pDrawPrim->SetXYWH(&m_BuildNoteIconPoly, x, y + (fHeight - fIconH) * 0.5f, fIconW, fIconH);
+	g_pDrawPrim->SetUVWH(&m_BuildNoteIconPoly, 0.0f, 0.0f, 1.0f, 1.0f);
+	m_pBuildNoteStr->SetPosition(x + fIconW + fSpacer, y + (fHeight - fTextH) * 0.5f);
+}
+
+void CScreenSubroutines::DestroyBuildNoteCount()
+{
+	if (m_pBuildNoteStr)
+		g_pFontManager->DestroyPolyString(m_pBuildNoteStr);
+	m_pBuildNoteStr = LTNULL;
+	m_hBuildNoteIcon = LTNULL;
+}
+
+void CScreenSubroutines::RenderBuildNoteCount()
+{
+	if (!m_pBuildNoteStr)
+		return;
+	if (m_hBuildNoteIcon)
+	{
+		g_pDrawPrim->SetTransformType(DRAWPRIM_TRANSFORM_SCREEN);
+		g_pDrawPrim->SetZBufferMode(DRAWPRIM_NOZ);
+		g_pDrawPrim->SetClipMode(DRAWPRIM_NOCLIP);
+		g_pDrawPrim->SetFillMode(DRAWPRIM_FILL);
+		g_pDrawPrim->SetColorOp(DRAWPRIM_MODULATE);
+		g_pDrawPrim->SetAlphaTestMode(DRAWPRIM_NOALPHATEST);
+		g_pDrawPrim->SetAlphaBlendMode(DRAWPRIM_BLEND_MOD_SRCALPHA);
+		g_pDrawPrim->SetTexture(m_hBuildNoteIcon);
+		g_pDrawPrim->DrawPrim(&m_BuildNoteIconPoly);
+	}
+	m_pBuildNoteStr->Render();
 }
