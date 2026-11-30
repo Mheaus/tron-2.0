@@ -157,7 +157,7 @@ node web/run/probe-host.mjs Safari 2600               # what a browser offers, n
 
 - **Frame rate** (Apple M5 Pro, 120 Hz display, 1024×768): the menu and `m01-01` run at 120 fps in
   Chrome 158 (Worker work 0.45 ms and 2.1 ms per frame) and Firefox 158 (3.1 ms in `m01-01`).
-  Safari 27.2 runs `m01-01` at 64 fps, measured only with the GL error trace on.
+  Safari 27.2 runs `m01-01` at 60 fps (work 2.7 ms) in a background window.
   SwiftShader in Docker gives 2–30 fps.
 - **Safari:** no Keyboard Lock, so Escape always ends fullscreen and pointer lock. The page then sends
   Escape to the game, which opens its menu. Sound, input and the player data were not tested in Safari.
