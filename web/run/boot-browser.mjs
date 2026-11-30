@@ -58,6 +58,9 @@ const record = (s) => {
 page.on('console', (m) => record(m.text()));
 page.on('pageerror', (e) => record(`pageerror: ${e.message}`));
 page.on('crash', () => record('page crashed'));
+page.on('close', () => record('harness: page closed'));
+// A beforeunload prompt: log it and stay on the page.
+page.on('dialog', (d) => { record(`harness: dialog ${d.type()} shown`); d.dismiss().catch(() => {}); });
 
 // Resolves with the first log line (already seen after `from`, or future) that matches re.
 function waitFor(re, timeoutMs, from = 0) {
@@ -109,7 +112,12 @@ for (const step of scenario.steps) {
     if (step.clickSelector) await page.click(step.clickSelector);
     if (step.reload) await page.reload();
     if (step.pick) await page.setInputFiles('#dir', gameDir);
-    if (step.eval) await page.evaluate(step.eval);
+    if (step.front) await page.bringToFront();
+    if (step.exec) record(`harness: exec ${step.exec.join(' ')}: ${execFileSync(step.exec[0], step.exec.slice(1)).toString().trim()}`);
+    if (step.eval) {
+      const value = await page.evaluate(step.eval);
+      if (value !== undefined) record(`harness: eval ${JSON.stringify(value)}`);
+    }
     if (step.pageShot) {
       fs.mkdirSync(shotsDir, { recursive: true });
       await page.screenshot({ path: path.join(shotsDir, `${step.pageShot}.png`) });

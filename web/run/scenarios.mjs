@@ -164,6 +164,46 @@ export const SCENARIOS = {
     checks: (text) => ({ copiedAgain: /opfs: copy done/.test(text) }),
   },
 
+  // Host only (boot-host.sh), and it needs the screen for about a minute: real OS input in m01-01.
+  // - pointer lock with mouse deltas from web/run/mac/mouse-delta (built to /tmp/web-engine-mouse-delta);
+  // - Cmd+W must show the beforeunload prompt;
+  // - fullscreen: a control without Keyboard Lock (Escape must leave), then the page button
+  //   (Escape must stay with the game).
+  'screen-session': {
+    query: '?arg=%2Brunworld&arg=worlds/retailsingleplayer/m01-01&mouse=adjusted',
+    steps: [
+      { waitFor: /input: the engine wants the pointer/, timeout: 120000 },
+      { wait: 8000, front: true },
+      { wait: 1000, mark: true, clickOverlay: true },
+      { waitFor: /input: pointer locked/, since: 'mark', timeout: 5000 },
+      { eval: () => { self.motion = { x: 0, y: 0, n: 0 }; addEventListener('pointermove', (e) => { self.motion.x += e.movementX; self.motion.y += e.movementY; self.motion.n++; }); } },
+      { wait: 1000, shot: 'screen-1-before-look' },
+      { exec: ['/tmp/web-engine-mouse-delta', '8', '0', '60'] },
+      { wait: 1000, shot: 'screen-2-after-look', eval: () => self.motion },
+      { eval: () => document.exitPointerLock() },
+      { wait: 500, eval: () => { const b = document.createElement('button'); b.id = 'fs-control'; b.textContent = 'control'; b.onclick = () => document.getElementById('stage').requestFullscreen().catch((e) => console.log(`control: fullscreen refused (${e.name}: ${e.message})`)); document.getElementById('toolbar').append(b); } },
+      { clickSelector: '#fs-control' },
+      { wait: 1500, eval: () => ({ control: 'fullscreen without lock', fullscreen: !!document.fullscreenElement }) },
+      { exec: ['osascript', '-e', 'tell application "System Events" to key code 53'] },
+      { wait: 1500, eval: () => ({ control: 'after Escape', fullscreen: !!document.fullscreenElement }) },
+      { mark: true, exec: ['osascript', '-e', 'tell application "System Events" to keystroke "w" using command down'] },
+      { wait: 1500, optional: true, waitFor: /harness: dialog beforeunload shown/, since: 'mark', timeout: 3000 },
+      { eval: () => ({ stillOpen: true, locked: !!document.pointerLockElement }) },
+      { clickSelector: '#fullscreen' },
+      { wait: 1500, eval: () => ({ test: 'fullscreen with Keyboard Lock', fullscreen: !!document.fullscreenElement }) },
+      { mark: true, exec: ['osascript', '-e', 'tell application "System Events" to key code 53'] },
+      { wait: 1500, eval: () => ({ test: 'after Escape', fullscreen: !!document.fullscreenElement }), shot: 'screen-3-escape-in-fullscreen' },
+      { eval: () => document.exitFullscreen().then(() => 'left fullscreen') },
+      { wait: 1500, exec: ['osascript', '-e', 'tell application "iTerm2" to activate'] },
+    ],
+    checks: (text) => ({
+      locked: /input: pointer locked/.test(text),
+      beforeunload: /harness: dialog beforeunload shown/.test(text),
+      controlLeft: /"control":"after Escape","fullscreen":false/.test(text),
+      lockKept: /"test":"after Escape","fullscreen":true/.test(text),
+    }),
+  },
+
   // Keyboard only: open a screen from the main menu and come back with Escape.
   'menu-keys': {
     steps: [
