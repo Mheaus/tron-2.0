@@ -552,14 +552,18 @@ void FFPCache::OpenKeyList(std::vector<FFPKey> &keys)
     if (FILE *pIn = fopen(path.c_str(), "rb"))
     {
         KeyListHeader header;
-        if (fread(&header, sizeof(header), 1, pIn) == 1 && memcmp(&header, &kKeyListHeader, sizeof(header)) == 0)
+        fseek(pIn, 0, SEEK_END);
+        const long nSize = ftell(pIn);
+        fseek(pIn, 0, SEEK_SET);
+        const bool bWholeKeys = nSize >= (long)sizeof(header) && (nSize - (long)sizeof(header)) % (long)sizeof(FFPKey) == 0;
+        if (bWholeKeys && fread(&header, sizeof(header), 1, pIn) == 1 && memcmp(&header, &kKeyListHeader, sizeof(header)) == 0)
         {
             FFPKey key;
             while (fread(&key, sizeof(key), 1, pIn) == 1)
                 keys.push_back(key);
         }
         else
-            Log("program list %s has another format: the shim starts a new list", path.c_str());
+            Log("program list %s has another format or a cut key: the shim starts a new list", path.c_str());
         fclose(pIn);
     }
     if (keys.empty())
