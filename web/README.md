@@ -89,7 +89,7 @@ WEB_BUILD_VOLUME=web-engine-build-null web/run/boot-node.sh 75
 ### On the Mac GPU (host browsers)
 
 ```sh
-export PLAYWRIGHT_DIR=<folder above node_modules/playwright>   # Playwright 1.63.0
+export PLAYWRIGHT_DIR=<folder above node_modules/playwright>/   # Playwright 1.63.0; keep the last slash
 web/run/boot-host.sh 60 m0101-perf                    # installed Chrome, headed, in the background
 HOST_BROWSER=firefox web/run/boot-host.sh 60 menu-gl  # installed Firefox over WebDriver BiDi
 node web/run/safari-host.mjs /tmp/web-engine-host-build ~/games/tron2 75 /tmp/safari.log
@@ -116,7 +116,16 @@ node web/run/probe-host.mjs Safari 2600               # what a browser offers, n
 | `screen-session` | needs the screen: pointer lock and mouse look, Cmd+W prompt, fullscreen Escape with and without Keyboard Lock |
 | `escape-windowed` | needs the screen: Escape in windowed play opens the game menu |
 | `reload-save` | Docker: three sessions, a quick save loaded in session 2 |
-| `reload-mouse` | Docker: three new games, each left with the mouse (fails in session 2, see Known limits) |
+| `reload-mouse` | Docker: three new games, each left with the mouse |
+| `close-save-1`, `close-save-2` | Docker, one profile volume: quick save and close the tab with the Worker sync off (`?noworkersync`), then F9 on the next visit |
+| `intro-gpu` | New game from the main menu: the `intro` scene and its frame rate |
+| `menu-shot`, `gamma-menu`, `gamma-m0101`, `gamma-perf` | the gamma pass: the same menu at gamma 1.0 and 1.6, its pixels (`LT_DEBUG_GAMMA=1`) and its cost |
+| `boot-syncmodules` | the side modules compiled on the engine thread (`?syncmodules`), to measure the streaming compile |
+
+Test hooks, each logged: `?noworkersync` (only the page writes the player data), `?syncmodules`,
+`?env=LT_CONSOLE_STDERR=1` (engine console lines in the log). `FIREFOX_PREFS='{"name":value}'` passes more
+Firefox prefs, for example `dom.storageManager.prompt.testing` and `.allow` to answer the storage prompt.
+The build writes a brotli copy (`.br`) of each page file; `serve.mjs` sends it when the browser accepts `br`.
 
 ## How it works
 

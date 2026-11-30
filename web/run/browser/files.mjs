@@ -3,7 +3,9 @@
 //   with one sync access handle per file. The client and the server open the same path, so they share
 //   the handle. If OPFS fails, the File objects are read with FileReaderSync (slower), and this is logged.
 // - A block cache sits in front of both, because the engine does about 425,000 small reads to boot.
-// - Player data: IDBFS at /persist with autoPersist (one sync after the writes of each frame).
+// - Player data: IDBFS at /persist with autoPersist (one sync after the writes of each frame). The page
+//   also writes each change to IndexedDB at once (copyThroughOnClose and writePersistEntries), because a
+//   level load blocks the Worker sync.
 
 const MANIFEST = 'manifest.json';
 const COPY_CHUNK = 8 * 1024 * 1024;
