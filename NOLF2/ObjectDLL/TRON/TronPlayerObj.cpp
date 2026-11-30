@@ -147,7 +147,7 @@ CTronPlayerObj::CTronPlayerObj()
 {
 	// Default sheeyot
 	memset(m_iPerformanceRatings,0,NUM_RATINGS*sizeof(uint8));
-	m_byPSets = 0;
+	m_iPermissionSet = 0;
 	m_byOldPSets = 0;
 	m_nArmorPercentage = 0;
 	m_nBuildPoints = 100; // Start the player off with 100 of these, so sayeth Andy.
@@ -303,7 +303,7 @@ void CTronPlayerObj::Save(ILTMessage_Write *pMsg, uint32 dwSaveFlags)
 	{
 		SAVE_BYTE(m_iPerformanceRatings[i]);
 	}
-	SAVE_BYTE(m_byPSets);
+	SAVE_BYTE(m_iPermissionSet);
 	SAVE_BYTE(m_byOldPSets);
 	SAVE_BYTE(m_nArmorPercentage);
 	SAVE_WORD(m_nBuildPoints);
@@ -325,10 +325,10 @@ void CTronPlayerObj::Load(ILTMessage_Read *pMsg, uint32 dwLoadFlags)
 	{
 		LOAD_BYTE(m_iPerformanceRatings[i]);
 	}
-	LOAD_BYTE(m_byPSets);
+	LOAD_BYTE(m_iPermissionSet);
 	LOAD_BYTE(m_byOldPSets);
 	// The client starts a loaded game with no permission sets. Send them again.
-	m_byOldPSets = (uint8)~m_byPSets;
+	m_byOldPSets = (uint8)~m_iPermissionSet;
 	LOAD_BYTE(m_nArmorPercentage);
 	// Before save version 8 this byte held a part of a float, not a percentage.
 	if( g_pVersionMgr->GetCurrentSaveVersion( ) < CVersionMgr::kSaveVersion__TronCharacterItems )
@@ -472,18 +472,18 @@ void CTronPlayerObj::UpdateInterface( bool bForceUpdate )
 	if (!m_hClient || !g_pWeaponMgr) return;
 
 	// See if the psets have changed...
-	if(m_byPSets != m_byOldPSets)
+	if(m_iPermissionSet != m_byOldPSets)
 	{
-		m_byOldPSets = m_byPSets;
+		m_byOldPSets = m_iPermissionSet;
 
 		CAutoMessage cMsg;
 		cMsg.Writeuint8(MID_PLAYER_INFOCHANGE);
 		cMsg.Writeuint8(IC_PSETS_ID);
 		// Retail clients read the sets from the first byte. The native-macos
 		// client reads them from the amount, so write them in both.
-		cMsg.Writeuint8(m_byPSets);
+		cMsg.Writeuint8(m_iPermissionSet);
 		cMsg.Writeuint8(0);
-		cMsg.Writefloat((LTFLOAT)m_byPSets);
+		cMsg.Writefloat((LTFLOAT)m_iPermissionSet);
 		g_pLTServer->SendToClient(cMsg.Read(), m_hClient, MESSAGE_GUARANTEED);
 	}
 
