@@ -1380,6 +1380,24 @@ void CPlayerMgr::HandleMsgPlayerDamage (ILTMessage_Read *pMsg)
 	// Do some camera FX for taking armor and taking health...
 	// Tie this into the DamageSector at some point??
 
+#ifdef _TRONBUILD
+	// Retail starts the DamageFX of an instant damage from the instant damage flags of the character.
+	// The server makes no flag for the Tron damage types, because they are not in DTInfoArray,
+	// so the client starts the DamageFX of the damage type here.
+	if( eType >= 0 && eType < 64 )
+	{
+		const DamageFlags nTypeFlag = (DamageFlags)1 << eType;
+		DAMAGEFX *pDamageFX = g_pDamageFXMgr->GetFirstDamageFX();
+		while( pDamageFX )
+		{
+			if( pDamageFX->m_nDamageFlag & nTypeFlag )
+				pDamageFX->Start();
+
+			pDamageFX = g_pDamageFXMgr->GetNextDamageFX();
+		}
+	}
+#else
+	// The taking health and taking armor FX are TO2 only: the Tron DamageFX.txt says so, and retail Tron does not read them.
 	DamageFlags dmgFlag = DamageTypeToFlag( eType );
 
 	if( bTookHealth )
@@ -1418,6 +1436,7 @@ void CPlayerMgr::HandleMsgPlayerDamage (ILTMessage_Read *pMsg)
 			pDamageFX = g_pDamageFXMgr->GetNextDamageFX();
 		}
 	}
+#endif
 
 	// Tilt the camera based on the direction the damage came from...
 
