@@ -83,6 +83,9 @@ void CTronPlayerMgr::Term()
 
 LTBOOL CTronPlayerMgr::OnCommandOn(int command)
 {
+	if ((command == COMMAND_ID_ZOOM_IN || command == COMMAND_ID_ZOOM_OUT) && HandleTriangulateZoom(command))
+		return LTTRUE;
+
 	return CPlayerMgr::OnCommandOn(command);
 }
 

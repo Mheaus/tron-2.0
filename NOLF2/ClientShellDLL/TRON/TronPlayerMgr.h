@@ -45,6 +45,10 @@ public:
 
 	bool	IsCamFXOn() const { return m_bCamFX; }
 
+	// Retail Triangulate (0x100a3d30, 0x100a4a4f): zoom levels by version and the sway scales.
+	bool	HandleTriangulateZoom(int command);
+	virtual void	GetCameraSwayScales(float &fAmount, float &fSpeed);
+
 	virtual void DoActivate();
 
 	void	HandleMsgStartEnergyTransfer(ILTMessage_Read * pMsg);
