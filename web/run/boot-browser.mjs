@@ -93,7 +93,8 @@ let context;
 if (process.env.BROWSER_FIREFOX) {
   context = await firefox.launchPersistentContext(userDataDir, {
     channel: 'moz-firefox', headless: process.env.HEADLESS === '1', viewport: { width: 1100, height: 900 },
-    firefoxUserPrefs: { 'media.autoplay.default': 0 },
+    // FIREFOX_PREFS: more prefs as JSON, for example the test answer of the storage prompt.
+    firefoxUserPrefs: { 'media.autoplay.default': 0, ...JSON.parse(process.env.FIREFOX_PREFS ?? '{}') },
   });
 } else if (process.env.BROWSER_CDP) context = await connectBackgroundChrome(process.env.BROWSER_CDP);
 else if (userDataDir) context = await chromium.launchPersistentContext(userDataDir, { headless: true, args: launchArgs, viewport: { width: 1100, height: 900 } });
