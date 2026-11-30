@@ -62,6 +62,10 @@ class CCharacterHitBox : public GameBase
         LTBOOL DidProjectileImpact(CProjectile* pProjectile);
 
 		HOBJECT	GetModelObject() const { return m_hModel; }
+#ifdef _TRONBUILD
+		// The object that the last projectile impact found: the model or one of its occluders.
+		HOBJECT	GetImpactObject() const { return m_hImpactObject; }
+#endif
 
 		LTBOOL CanActivate() const { return m_bCanActivate; }
 		void SetCanActivate(LTBOOL b) { m_bCanActivate = b; }
@@ -88,6 +92,10 @@ class CCharacterHitBox : public GameBase
         virtual	LTVector GetBoundingBoxColor();
 
 		ModelNode FindHitNode( LTVector const& vDir, LTVector const& vFrom );
+#ifdef _TRONBUILD
+		ModelNode FindNearestNode( LTVector const& vDir, LTVector const& vFrom, LTFLOAT& fEntry );
+		ModelNode FindOccludedHitNode( LTVector const& vDir, LTVector const& vFrom );
+#endif
 
         LTBOOL  HandleVectorImpact(CProjectile* pProj, IntersectInfo& iInfo, LTVector& vDir,
             LTVector& vFrom, ModelNode& eModelNode);
@@ -102,6 +110,11 @@ class CCharacterHitBox : public GameBase
 		bool		m_bAnimControlsOffset;
 
 		HMODELANIM	m_hControllingAnim;
+
+#ifdef _TRONBUILD
+		LTObjRef		m_hImpactObject;
+		IHitBoxUser*	m_pImpactUser;
+#endif
 
 	private :
 

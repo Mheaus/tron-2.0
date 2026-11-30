@@ -126,6 +126,9 @@ class ShellArmor : public Prop, public IHitBoxUser
 		virtual LTFLOAT ComputeDamageModifier(ModelNode eModelNode);
 		virtual float GetNodeRadius( ModelSkeleton eModelSkeleton, ModelNode eModelNode );
 		virtual void UpdateClientHitBox() {};
+#ifdef _TRONBUILD
+		virtual HOBJECT GetHitBoxObject() const { return m_hHitBox; }
+#endif
 
 	protected:
 		enum eShieldState
@@ -146,6 +149,10 @@ class ShellArmor : public Prop, public IHitBoxUser
 		void	SetAnimation(const char* const szAnimationName);
 
 		LTBOOL	CanDamage() const;
+
+#ifdef _TRONBUILD
+		HOBJECT	GetParentObject() const { return m_hParentObject; }
+#endif
 
 	private:
 		// Private members
