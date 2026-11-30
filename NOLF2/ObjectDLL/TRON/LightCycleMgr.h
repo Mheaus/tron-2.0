@@ -72,11 +72,14 @@ class CLightCycleMgr
 			LTVector			vLastPoint;
 			bool				bTestCrashes;
 			bool				bCrashed;
+			// A new object reaches the clients after this frame: the add message waits.
+			float				fSendTime;
+			bool				bSent;
 		};
 
 		Cyclist*		FindCyclist(HOBJECT hObj) const;
 		void			SendAdd(const Cyclist* pCyclist, HCLIENT hClient);
-		void			SendPoint(uint8 nSubMsg, HOBJECT hObj, const LTVector& vPoint);
+		void			SendPoint(uint8 nSubMsg, const Cyclist* pCyclist, const LTVector& vPoint);
 		void			DeleteCyclist(uint32 i);
 
 		std::vector<Cyclist*>	m_Cyclists;

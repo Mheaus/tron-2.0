@@ -18,6 +18,8 @@ CLightCycleMgr* g_pLightCycleMgr = NULL;
 
 namespace
 {
+	const float kAddDelay = 0.2f;
+
 	struct ObjName
 	{
 		explicit ObjName(HOBJECT hObj) { szName[0] = '\0'; if (hObj) g_pLTServer->GetObjectName(hObj, szName, sizeof(szName)); }
@@ -91,8 +93,12 @@ void CLightCycleMgr::SendAdd(const Cyclist* pCyclist, HCLIENT hClient)
 	g_pLTServer->SendToClient(cMsg.Read(), hClient, MESSAGE_GUARANTEED);
 }
 
-void CLightCycleMgr::SendPoint(uint8 nSubMsg, HOBJECT hObj, const LTVector& vPoint)
+void CLightCycleMgr::SendPoint(uint8 nSubMsg, const Cyclist* pCyclist, const LTVector& vPoint)
 {
+	// Before the add message, the add message carries the points and the crash.
+	if (!pCyclist->bSent) return;
+	HOBJECT hObj = pCyclist->hObject;
+
 	CAutoMessage cMsg;
 	cMsg.Writeuint8(MID_LIGHT_CYCLE_INFO);
 	cMsg.Writeuint8(nSubMsg);
@@ -119,6 +125,8 @@ bool CLightCycleMgr::AddCyclist(HOBJECT hObj, ILightCycleRider* pRider, uint8 nC
 	pCyclist->vLastPoint = vStart;
 	pCyclist->Trail.SetMaxLength(pType ? pType->fMaxTrailLength : 0.0f);
 	pCyclist->Trail.Start(vStart);
+	pCyclist->fSendTime = g_pLTServer->GetTime() + kAddDelay;
+	pCyclist->bSent = false;
 	m_Cyclists.push_back(pCyclist);
 
 	if (m_bDebug)
@@ -127,7 +135,6 @@ bool CLightCycleMgr::AddCyclist(HOBJECT hObj, ILightCycleRider* pRider, uint8 nC
 			pColor ? pColor->szName : "?", vStart.x, vStart.y, vStart.z);
 	}
 
-	SendAdd(pCyclist, LTNULL);
 	return true;
 }
 
@@ -169,7 +176,10 @@ void CLightCycleMgr::RestartTrail(HOBJECT hObj, const LTVector& vStart)
 
 	pCyclist->Trail.Start(vStart);
 	pCyclist->vLastPoint = vStart;
-	SendAdd(pCyclist, LTNULL);
+	if (pCyclist->bSent)
+	{
+		SendAdd(pCyclist, LTNULL);
+	}
 }
 
 void CLightCycleMgr::AddCorner(HOBJECT hObj, const LTVector& vPoint)
@@ -189,7 +199,7 @@ void CLightCycleMgr::AddCorner(HOBJECT hObj, const LTVector& vPoint)
 
 	pCyclist->Trail.AddCorner(vPoint);
 	pCyclist->vLastPoint = vPoint;
-	SendPoint(LCI_TRAIL_CORNER, hObj, vPoint);
+	SendPoint(LCI_TRAIL_CORNER, pCyclist, vPoint);
 }
 
 void CLightCycleMgr::Crash(HOBJECT hObj, const LTVector& vPoint)
@@ -210,7 +220,7 @@ void CLightCycleMgr::Crash(HOBJECT hObj, const LTVector& vPoint)
 			vPoint.x, vPoint.y, vPoint.z, g_pLTServer->GetTime());
 	}
 
-	SendPoint(LCI_DEREZ_CYCLIST, hObj, vPoint);
+	SendPoint(LCI_DEREZ_CYCLIST, pCyclist, vPoint);
 
 	if (pCyclist->pRider)
 	{
@@ -274,6 +284,12 @@ void CLightCycleMgr::Update()
 			continue;
 		}
 
+		if (!pCyclist->bSent && g_pLTServer->GetTime() >= pCyclist->fSendTime)
+		{
+			pCyclist->bSent = true;
+			SendAdd(pCyclist, LTNULL);
+		}
+
 		if (!pCyclist->bCrashed)
 		{
 			LTVector vPoint = GetFloorPoint(pCyclist->hObject);
@@ -298,7 +314,10 @@ void CLightCycleMgr::SendAll(HCLIENT hClient)
 {
 	for (uint32 i = 0; i < m_Cyclists.size(); i++)
 	{
-		SendAdd(m_Cyclists[i], hClient);
+		if (m_Cyclists[i]->bSent)
+		{
+			SendAdd(m_Cyclists[i], hClient);
+		}
 	}
 }
 
