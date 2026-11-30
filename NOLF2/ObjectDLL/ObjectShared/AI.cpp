@@ -2137,6 +2137,38 @@ void CAI::HideCharacter(LTBOOL bHide)
 // ----------------------------------------------------------------------- //
 
 #ifdef _TRONBUILD
+void CAI::TalkIconOn(uint8 nIcon)
+{
+	m_nTalkIcons = nIcon;
+
+	CAutoMessage cMsg;
+	cMsg.Writeuint8(MID_SFX_MESSAGE);
+	cMsg.Writeuint8(SFX_CHARACTER_ID);
+	cMsg.WriteObject(m_hObject);
+	cMsg.Writeuint8(CFX_TALKICON_ON);
+	g_pLTServer->SendToClient(cMsg.Read(), LTNULL, MESSAGE_GUARANTEED);
+
+	m_byFXFlags |= CHARCREATESTRUCT::eTalkIcon;
+	CreateSpecialFX();
+}
+
+void CAI::TalkIconOff()
+{
+	m_nTalkIcons = kTalkIcon_None;
+	if ( !(m_byFXFlags & CHARCREATESTRUCT::eTalkIcon) )
+		return;
+
+	CAutoMessage cMsg;
+	cMsg.Writeuint8(MID_SFX_MESSAGE);
+	cMsg.Writeuint8(SFX_CHARACTER_ID);
+	cMsg.WriteObject(m_hObject);
+	cMsg.Writeuint8(CFX_TALKICON_OFF);
+	g_pLTServer->SendToClient(cMsg.Read(), LTNULL, MESSAGE_GUARANTEED);
+
+	m_byFXFlags &= ~CHARCREATESTRUCT::eTalkIcon;
+	CreateSpecialFX();
+}
+
 // The Tron levels turn on a talk icon when a line is ready, and the line turns it off.
 // The AI state does not count: without an icon, the activate command only reaches locked triggers.
 bool CAI::CanActivateNow()
@@ -2599,11 +2631,16 @@ bool CAI::HandleCommand(const CParsedMsg &cMsg)
 		else if ( cMsg.GetArg(0) == s_cTok_SayIcon ) nIcon = kTalkIcon_Say;
 		if ( nIcon )
 		{
-			// The optional second argument is a string ID for the icon. This port does not draw the icons.
+			// "1" shows the icon only if no icon shows. "0" removes any icon, as retail.
 			if ( cMsg.GetArgCount() > 1 && IsTrueChar(*cMsg.GetArg(1)) )
-				m_nTalkIcons |= nIcon;
+			{
+				if ( !m_nTalkIcons )
+					TalkIconOn( nIcon );
+			}
 			else
-				m_nTalkIcons &= ~nIcon;
+			{
+				TalkIconOff();
+			}
 			UpdateUserFlagCanActivate();
 			return true;
 		}

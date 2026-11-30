@@ -131,6 +131,11 @@
 #define CFX_CAN_WAKE					35
 #define CFX_CHARACTER_RADAR				36
 #define CFX_CARRY						37
+#ifdef _TRONBUILD
+// Retail Tron uses 33 and 34 for these two messages. The port already uses those ids.
+#define CFX_TALKICON_ON					38
+#define CFX_TALKICON_OFF				39
+#endif
 //sub-messages for CFX_CARRY
 	#define	CFX_CARRY_NONE					0
 	#define	CFX_CARRY_BODY					1
