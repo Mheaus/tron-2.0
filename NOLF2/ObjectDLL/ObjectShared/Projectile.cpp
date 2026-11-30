@@ -1279,8 +1279,12 @@ void CProjectile::AddImpact( HOBJECT hObj,
 			// [JO] 8/14/02 - added skipping Unspecified, so neutral AI do not freak out when a coin comes near them.
 			// [JO] 9/07/02 - added skipping camera disabler.
 
-			if( (pAmmo->eInstDamageType != DT_GADGET_TRACKER) && 
+			// Tron has no tracker: its damage type 33 is the PRod.
+			if( 
+#ifndef _TRONBUILD
+				(pAmmo->eInstDamageType != DT_GADGET_TRACKER) && 
 				(pAmmo->eProgDamageType != DT_GADGET_TRACKER) && 
+#endif
 				(pAmmo->eInstDamageType != DT_CAMERA_DISABLER) && 
 				(pAmmo->eProgDamageType != DT_CAMERA_DISABLER) && 
 				( ( pAmmo->eInstDamageType != DT_UNSPECIFIED ) || ( pAmmo->eProgDamageType != DT_UNSPECIFIED ) ) )
