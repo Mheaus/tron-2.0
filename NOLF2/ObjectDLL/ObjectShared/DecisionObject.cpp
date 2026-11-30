@@ -113,6 +113,7 @@ DecisionObject::DecisionObject() : GameBase(OT_NORMAL)
 #ifdef _TRONBUILD
 	m_bEscapable = true;
 	m_nWindowStyle = kDecisionWindow_Dialogue;
+	m_bShowAfterLoad = false;
 #endif
 }
 
@@ -335,6 +336,13 @@ void DecisionObject::InitialUpdate()
 
 void DecisionObject::Update()
 {
+#ifdef _TRONBUILD
+	if (m_bShowAfterLoad)
+	{
+		m_bShowAfterLoad = false;
+		Show(true, true);
+	}
+#endif
     SetNextUpdate(UPDATE_NEVER);
 }
 
@@ -548,6 +556,15 @@ void DecisionObject::Load(ILTMessage_Read *pMsg)
 #endif
 
 	if (bVisible)
+	{
+#ifdef _TRONBUILD
+		// The client does not have this object yet during the load. It would get a null object and close the window.
+		m_bVisible = true;
+		m_bShowAfterLoad = true;
+		SetNextUpdate(UPDATE_NEXT_FRAME);
+#else
 		Show(true,true);
+#endif
+	}
 
 }

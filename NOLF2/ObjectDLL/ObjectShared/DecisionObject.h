@@ -79,6 +79,7 @@ class DecisionObject : public GameBase
 #ifdef _TRONBUILD
 		bool		m_bEscapable;
 		uint8		m_nWindowStyle;
+		bool		m_bShowAfterLoad;
 #endif
 
 		void	ReadProp(ObjectCreateStruct *pData);
