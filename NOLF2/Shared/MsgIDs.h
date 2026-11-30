@@ -172,6 +172,10 @@ enum SwitchingWorldsState
 #define MID_PROCEDURAL_OBTAINED					174
 #define MID_PRIMITIVE_OBTAINED					175
 #define MID_NOTE_OBTAINED						176	// Tron: an email, a build note or a help file (Attributes\Inventory.txt)
+#ifdef _TRONBUILD
+#define MID_OPTIMIZER							177	// Server to client: open the subroutines screen for an optimizer (HOBJECT)
+#define MID_OPTIMIZE							178	// Object message to the optimizer when the screen closes (1 bit: used)
+#endif
 
 #define MID_SAVE_GAME                           181
 
