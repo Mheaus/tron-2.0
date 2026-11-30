@@ -11,6 +11,7 @@
 
 #include "Stdafx.h"
 #include "ClientRes.h"
+#include "UtilitySubroutines.h"
 #include "TronTargetMgr.h"
 #include "TronPlayerMgr.h"
 #include "GameClientShell.h"
@@ -155,6 +156,7 @@ void CTronTargetMgr::Update()
 	CheckForIntersect(fDistAway);
 	if (!m_hTarget) //nothing to see here
 	{
+		UtilitySubroutines::UpdateProfiler(LTNULL, 0, 0.0f);
 		m_hQueriedTarget = LTNULL;
 		m_hDownloadTarget = LTNULL;
 		m_hInfoQueried = LTNULL;
@@ -184,6 +186,7 @@ void CTronTargetMgr::Update()
 
 	uint32 dwUserFlags = 0;
     g_pCommonLT->GetObjectFlags(m_hTarget, OFT_User, dwUserFlags);
+	UtilitySubroutines::UpdateProfiler(m_hTarget, dwUserFlags, fDistAway);
 
 	if (!s_vtActivationDistanceLong.IsInitted())
 		s_vtActivationDistanceLong.Init(g_pLTClient, "ActivationDistanceLong", LTNULL, 200.0f);
@@ -378,6 +381,12 @@ void CTronTargetMgr::HandleTargetPropertiesMessage(ILTMessage_Read *pMsg)
 			{
 				m_hInfoTarget = hObj;
 				m_nInfoStringID = pMsg->Readuint32();
+				break;
+			}
+
+		case TARGET_PROP_PROFILE:
+			{
+				UtilitySubroutines::ReadProfile(hObj, pMsg);
 				break;
 			}
 
