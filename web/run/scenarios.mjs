@@ -141,6 +141,12 @@ export const SCENARIOS = {
     checks: (text) => ({ gammaPass: /draws through the gamma lookup texture/.test(text) }),
   },
 
+  // The side modules compiled on the engine thread (test hook), to measure what the streaming compile saves.
+  'boot-syncmodules': {
+    query: '?syncmodules',
+    steps: [{ waitFor: /screen: ScreenMain/ }],
+  },
+
   // Main menu on the WebGL 2 renderer, with GL errors traced.
   'menu-gl': {
     query: '?env=LT_DEBUG_GL=1',

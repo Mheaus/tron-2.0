@@ -154,7 +154,7 @@ function start(files, paths) {
   const env = Object.fromEntries(query.getAll('env').map((e) => [e.slice(0, e.indexOf('=')), e.slice(e.indexOf('=') + 1)]));
   // The engine draws with WebGL 2 in the Worker. The page keeps the element for input and layout.
   const offscreen = canvas.transferControlToOffscreen();
-  worker.postMessage({ files, paths, inputBuffer, audioState, args, env, canvas: offscreen, workerSync: !query.has('noworkersync') }, [offscreen]);
+  worker.postMessage({ files, paths, inputBuffer, audioState, args, env, canvas: offscreen, workerSync: !query.has('noworkersync'), streamCompile: !query.has('syncmodules') }, [offscreen]);
   inputControl.start();
 }
 
