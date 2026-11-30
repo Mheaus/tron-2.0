@@ -362,7 +362,12 @@ class CInterfaceMgr
 
 		void	UpdateClientList();
 
+#ifdef _TRONBUILD
+		// With bAlwaysShown, the FX stays on the cursor also while the mouse is still, as retail CSHELL.DLL.
+		void	SetMouseFX(char* pFXName, bool bAlwaysShown = false);
+#else
 		void	SetMouseFX(char* pFXName);
+#endif
 		void	SetSelectFX(char* pFXName);
 		void	ShowMouseFX();
 		void	ShowSelectFX(const LTIntPt &pos);
@@ -481,6 +486,9 @@ class CInterfaceMgr
 		CLIENTFX_LINK		m_MouseFX;
 		CLIENTFX_LINK		m_SelectFX;
 		char				m_szMouseFXName[128];
+#ifdef _TRONBUILD
+		bool				m_bMouseFXAlwaysShown;
+#endif
 		char				m_szSelectFXName[128];
 		CClientFXMgr		m_InterfaceFXMgr;
 

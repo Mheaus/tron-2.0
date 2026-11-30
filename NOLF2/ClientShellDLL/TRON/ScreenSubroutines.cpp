@@ -314,6 +314,8 @@ void CScreenSubroutines::OnFocus(LTBOOL bFocus)
 
 		// Force arcs to wipe all their contents
 		ClearScreen();
+		char szNoFX[1] = "";
+		g_pInterfaceMgr->SetMouseFX(szNoFX);
 		g_pCursorMgr->UseSprite((CScreenSprite *)LTNULL);
 		g_pCursorMgr->SetCenter(16,16);
 	}
@@ -1602,10 +1604,13 @@ void CScreenSubroutines::SetCursorMode(SubCursorMode mode)
 
 	case CursorSubroutineDrop:
 		{
-			// restore the cursor
+			// restore the cursor and the mouse FX of the screen
 			g_pCursorMgr->UseSprite("Interface\\cursor.dtx");
 			g_pCursorMgr->UseGlowSprite("Interface\\cursor_glow.dtx");
 			g_pCursorMgr->SetCenter(32,32);
+			char szMouseFX[128] = "";
+			g_pLayoutMgr->GetScreenMouseFX((eScreenID)m_nScreenID, szMouseFX, sizeof(szMouseFX));
+			g_pInterfaceMgr->SetMouseFX(szMouseFX);
 
 			// reactivate all procedurals
 			// open all the libraries
@@ -1646,17 +1651,21 @@ void CScreenSubroutines::SetCursorMode(SubCursorMode mode)
 
 	case CursorSubroutineDrop:
 		{
-			if (m_pCursorSub->eState != SUBSTATE_UNUSABLE) // no halo for bad blocks
+			// Retail CSHELL.DLL 10080ea0: the carried subroutine is its CursorFX on the
+			// cursor, and the cursor sprite goes away.
+			char szCursorFX[SUBROUTINE_MAX_NAME];
+			if (m_pCursorSub->eState == SUBSTATE_FOREIGN)
 			{
-				g_pCursorMgr->UseSprite(szRingTex[m_pCursorSub->eVersion]);
-				g_pCursorMgr->UseBackgroundSprite(m_pCursorSub->pTronSubroutine->szSprite);
+				SAFE_STRCPY(szCursorFX, "SUBICON_foreign");
 			}
-			else // bad block
+			else
 			{
-				g_pCursorMgr->UseSprite(m_pCursorSub->pTronSubroutine->szSprite);
+				SAFE_STRCPY(szCursorFX, m_pCursorSub->pTronSubroutine->szCursorFX);
 			}
-			g_pCursorMgr->UseGlowSprite("Interface\\cursor_subglow.dtx");
-			// TODO close the irrelevant libraries
+			if (!szCursorFX[0])
+				g_pLTClient->CPrint("ScreenSubroutines: the subroutine %s has no CursorFX.", m_pCursorSub->pTronSubroutine->szName);
+			g_pCursorMgr->UseSprite((CScreenSprite *)LTNULL);
+			g_pInterfaceMgr->SetMouseFX(szCursorFX, true);
 		}
 		break;
 
