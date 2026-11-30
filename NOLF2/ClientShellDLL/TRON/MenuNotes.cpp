@@ -140,8 +140,12 @@ void CMenuNotes::OnFocus(LTBOOL bFocus)
 		}
 		SetSelection(GetIndex(&m_List));
 
-		// Retail 101c26c3: after a hot key opened a menu once, the newest note opens if it is unread.
-		if (m_bOpenUnread && nNewest >= 0 && g_pInterfaceMgr->GetMenuMgr()->WasOpenedByHotKey() && !pList->IsRead((uint32)nNewest))
+		// Retail 101c26c3: after a hot key opened a menu once, the newest listed note opens.
+		// Retail tests the read flag of the newest note of any type, not of the listed note.
+		// Only this menu sets the flag, so after a new email or build note the newest help
+		// file opens each time.
+		bool bNewestUnread = pList->GetCount() > 0 && !pList->IsRead(pList->GetCount() - 1);
+		if (m_bOpenUnread && nNewest >= 0 && g_pInterfaceMgr->GetMenuMgr()->WasOpenedByHotKey() && bNewestUnread)
 			OpenNote((uint32)nNewest, pNewestCtrl);
 	}
 }
