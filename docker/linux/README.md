@@ -124,6 +124,8 @@ These environment variables go to the game in `tron-play.sh` and `tron-session.s
 - `LT_DEBUG_AI=<names>` (`tron-session.sh` only) turns on AI traces by name, separated by commas,
   for example `AIShowGoals,AIShowStates,AIShowAnimation`. The names are the `AITRACE` console variables.
 - `LT_DEBUG_CLIENTFX=1` (`tron-session.sh` only) logs the start and the end of each ClientFX instance.
+- `LT_DEBUG_UTILITY=1` (`tron-session.sh` only) logs the utility subroutines: the installed state on the client and
+  the server, the footstep scale of Fuzzy_signature, the Profiler text and the Triangulate zoom levels.
 - In the `LT_DEBUG_CMDFILE` file, the line `dumpobjects <x> <y> <z> <radius>` logs the class, name, position,
   half dims and flags of each server object near the point (`LTDUMP` lines), active and inactive.
   The line `playerstate` logs the permission sets of the player and the objective ids (`LTSTATE` line).

@@ -35,6 +35,7 @@
 #ifdef _TRONBUILD
 #include "../TRON/RatingMgr.h"
 #include "../TRON/SubroutineMgr.h"
+#include "../TRON/UtilitySubroutines.h"
 #endif
 
 //
@@ -4740,7 +4741,8 @@ float CClientWeapon::GetEnergyCost() const
 		m_pAmmo->fEnergyRequiredSurge );
 
 	// Retail 0x10096a30 and the leaf classes: the subroutine of the weapon adds a part of the cost.
-	return fCost * ( 1.0f + GetWeaponSubroutineValue( "EnergyUseMultiplier", 0.0f ) );
+	const float fUtilityUse = UtilitySubroutines::GetWeaponEnergyUseMultiplier( m_pWeapon && m_pWeapon->bIsPlayerPrimitive );
+	return fCost * ( 1.0f + GetWeaponSubroutineValue( "EnergyUseMultiplier", 0.0f ) + fUtilityUse );
 }
 
 // ----------------------------------------------------------------------- //

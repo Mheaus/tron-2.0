@@ -19,6 +19,7 @@
 #include "ClientRes.h"
 #include "LightCycleClientMgr.h"
 #include "VersionMgr.h"
+#include "UtilitySubroutines.h"
 
 CTronPlayerMgr* g_pTronPlayerMgr = NULL;
 
@@ -82,6 +83,9 @@ void CTronPlayerMgr::Term()
 
 LTBOOL CTronPlayerMgr::OnCommandOn(int command)
 {
+	if ((command == COMMAND_ID_ZOOM_IN || command == COMMAND_ID_ZOOM_OUT) && HandleTriangulateZoom(command))
+		return LTTRUE;
+
 	return CPlayerMgr::OnCommandOn(command);
 }
 
@@ -234,6 +238,7 @@ void CTronPlayerMgr::Update()
 
 	CLightCycleClientMgr::Instance().Update();
 	m_ConsoleVarRamps.Update();
+	UtilitySubroutines::Update();
 
 	if (m_bTransferringEnergy)
 	{
@@ -381,6 +386,7 @@ void CTronPlayerMgr::OnEnterWorld()
 	CPlayerMgr::OnEnterWorld();
 	m_bCamFX = false;
 	CLightCycleClientMgr::Instance().OnEnterWorld();
+	UtilitySubroutines::MarkDirty();
 }
 
 void CTronPlayerMgr::OnExitWorld()

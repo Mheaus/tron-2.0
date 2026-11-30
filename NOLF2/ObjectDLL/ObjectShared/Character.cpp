@@ -54,6 +54,9 @@
 #include "ServerMissionMgr.h"
 #include "ActiveWorldModel.h"
 #include "VersionMgr.h"
+#ifdef _TRONBUILD
+#include "CharacterProfile.h"
+#endif
 
 LINKFROM_MODULE( Character );
 
@@ -715,6 +718,17 @@ uint32 CCharacter::ObjectMessageFn(HOBJECT hSender, ILTMessage_Read *pMsg)
 			HandleSfxMessage( hSender, pMsg );
 		}
 		break;
+
+#ifdef _TRONBUILD
+		case MID_QUERY_TARGET_PROPERTIES:
+		{
+			if ( HandleProfileQuery( this, hSender, pMsg ) )
+			{
+				return 1;
+			}
+		}
+		break;
+#endif
 	}
 
 	return GameBase::ObjectMessageFn(hSender, pMsg);
@@ -2331,6 +2345,9 @@ void CCharacter::HandleModelString(ArgList* pArgList)
 			// Adjust the footstep volume by our stealth modifier...
 
 			fVolume *= m_damage.GetStealthModifier();
+#ifdef _TRONBUILD
+			fVolume *= GetFootstepStimulusScale();
+#endif
 
 			SURFACE* pSurf = g_pSurfaceMgr->GetSurface(m_eStandingOnSurface);
 			_ASSERT(pSurf);

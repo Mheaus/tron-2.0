@@ -24,6 +24,7 @@
 #include "ScreenRatings.h"
 #include "InterfaceMgr.h"
 #include "TRONPlayerStats.h"
+#include "UtilitySubroutines.h"
 #include "TronMissionButeMgr.h"
 #include "VersionMgr.h"
 #include "GameClientShell.h"
@@ -846,6 +847,7 @@ namespace
 		"VectorsPerRound", "PerturbMultiplier", "DamageMultiplier", "EnergyUseMultiplier",
 		"FireAnimationRateMultiplier", "RandomnessMultiplier", "ExplosionDamageMultiplier",
 		"Range", "RechargeRate", "MaxAmmoOverride", "DiscResponsivenessMultiplier", "Lifetime",
+		"AISoundVolumeScalar", "SwayAmountMultiplier", "SwaySpeedMultiplier",
 	};
 	const char* const s_aDifficultyNames[] = { "Easy", "Normal", "Hard", "VeryHard" };
 
@@ -859,6 +861,11 @@ namespace
 
 void CSubroutineMgr::ReadWeaponValues(const char *pszTag, const char *pszName)
 {
+	if (m_buteMgr.Exist(pszTag, "Distance"))
+	{
+		CAVector v = m_buteMgr.GetVector(pszTag, "Distance");
+		m_WeaponValues[WeaponValueId(pszName, "Distance")] = LTVector((float)v.Geti(), (float)v.Getj(), (float)v.Getk());
+	}
 	for (const char *pszKey : s_aWeaponValueKeys)
 	{
 		for (int bCorrupt = 0; bCorrupt < 2; ++bCorrupt)
@@ -905,6 +912,15 @@ float CSubroutineMgr::GetInstalledSubroutineValue(const char *pszName, const cha
 		case VERSION_BETA: return it->second.y;
 		default: return it->second.z;
 	}
+}
+
+bool CSubroutineMgr::GetVersionValue(const char *pszName, const char *pszKey, SubVersion eVersion, float &fValue) const
+{
+	std::map<std::string, LTVector>::const_iterator it = m_WeaponValues.find(WeaponValueId(pszName, pszKey));
+	if (it == m_WeaponValues.end())
+		return false;
+	fValue = (eVersion == VERSION_ALPHA) ? it->second.x : (eVersion == VERSION_BETA) ? it->second.y : it->second.z;
+	return true;
 }
 
 const PlayerSubroutine* CSubroutineMgr::FindInstalledSubroutine(const char *pszName) const
@@ -1166,7 +1182,7 @@ void CSubroutineMgr::Compile()
 	// Compute armor, armor efficiency and sent to PlayerStats
 	ComputeArmorCoverage();
 
-	// TODO add any other Compile-related tasks here
+	UtilitySubroutines::MarkDirty();
 
 	g_pTronPlayerStats->Compile();
 }
@@ -1524,4 +1540,5 @@ void CSubroutineMgr::LoadInventory(ILTMessage_Read *pMsg)
 		g_pLTClient->CPrint("CSubroutineMgr::LoadInventory: the save is older than save version 16 and has no corruption cells. Its corrupt subroutines are fully corrupt.");
 
 	ComputeArmorCoverage();
+	UtilitySubroutines::MarkDirty();
 }

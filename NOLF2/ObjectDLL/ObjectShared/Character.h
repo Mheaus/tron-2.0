@@ -221,6 +221,9 @@ class CCharacter : public GameBase, public IHitBoxUser, public IPlayerTrackerRec
 #ifdef _TRONBUILD
 		// Plays the RezInFX of the model template. The REZINFX model key and the RezIn AI goal call it.
 		void			PlayRezInFX();
+
+		// Retail 0x1008f8c0: a scale of the footstep stimulus volume (the Fuzzy_signature subroutine of the player).
+		virtual float	GetFootstepStimulusScale() const { return 1.0f; }
 #endif
 
 		void			SetModelNodeLastHit(ModelNode eModelNodeLastHit)	{ m_eModelNodeLastHit = eModelNodeLastHit; }

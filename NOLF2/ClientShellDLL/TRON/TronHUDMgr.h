@@ -37,6 +37,7 @@
 #include "HUDLightCycle.h"
 #include "HUDPings.h"
 #include "HUDCamFX.h"
+#include "HUDProfiler.h"
 
 //******************************************************************************************
 //** Tron HUD Manager
@@ -72,6 +73,7 @@ protected:
 	CHUDIONodeCam		m_IONodeCam;
 	CHUDPings			m_Pings;
 	CHUDCamFX			m_CamFX;
+	CHUDProfiler		m_Profiler;
 };
 extern CHUDCrosshair*		g_pCrosshair;
 

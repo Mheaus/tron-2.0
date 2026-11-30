@@ -180,6 +180,7 @@ public:
 	void		Update();	// advance all timers
 
 	uint16		GetNumSubroutines() {return m_SubroutineArray.size();}
+	const TronSubroutine*	GetSubroutineByIndex(uint16 i) const {return i < m_SubroutineArray.size() ? m_SubroutineArray[i] : LTNULL;}
 
 	// Search functions
 	TronSubroutine*		GetSubroutine(const char *pszName);
@@ -206,6 +207,10 @@ public:
 	// or z of the vector for the installed version. Without the installed
 	// subroutine, the alpha value that is not corrupt.
 	float				GetInstalledSubroutineValue(const char *pszName, const char *pszKey, float fDefault);
+
+	// A value <Key> of the record pszName that has no difficulty and no corrupt
+	// suffix (the Distance of Profiler), for a version. False if the record has no such key.
+	bool				GetVersionValue(const char *pszName, const char *pszKey, SubVersion eVersion, float &fValue) const;
 
 private:
 	void				ReadWeaponValues(const char *pszTag, const char *pszName);

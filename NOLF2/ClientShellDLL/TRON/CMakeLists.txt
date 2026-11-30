@@ -295,6 +295,9 @@ add_library(${PROJECT_NAME} SHARED
     TRONPlayerStats.cpp
     TRONScreenMgr.cpp
     TronTargetMgr.cpp
+    UtilitySubroutines.cpp
+    HUDProfiler.cpp
+    TriangulateZoom.cpp
     ../../Shared/TRON/LightCycleButeMgr.cpp
     ../../Shared/TRON/LightCycleTrail.cpp
     LightCycleClientMgr.cpp

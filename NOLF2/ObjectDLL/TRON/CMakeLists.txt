@@ -366,6 +366,8 @@ add_library(${PROJECT_NAME} SHARED
     Stdafx.cpp
     TronGameServerShell.cpp
     TronPlayerObj.cpp
+    UtilitySubroutineState.cpp
+    CharacterProfile.cpp
     ../../Shared/TRON/LightCycleButeMgr.cpp
     ../../Shared/TRON/LightCycleTrail.cpp
     LightCyclePlayer.cpp

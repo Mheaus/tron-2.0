@@ -168,6 +168,8 @@ enum SwitchingWorldsState
 	#define TARGET_PROP_TALK_ICON				7
 	// The reply holds a string id that replaces the target prompt (InfoString, BinaryBit StringOverrideID).
 	#define TARGET_PROP_STRING_OVERRIDE			8
+	// The Profiler subroutine asks a character for its name, health, armor, weapon and items.
+	#define TARGET_PROP_PROFILE					9
 #endif
 
 #define MID_OBJECT_MESSAGE						159 // Client -> Server
@@ -198,6 +200,7 @@ enum SwitchingWorldsState
 #define MID_CAMFX								169	// Server to client: CAMFX (retail id 188). uint8 on
 #define MID_PLAYER_USE_ENERGY					162	// Client to server: a weapon uses energy (float amount). Retail id 162.
 #define MID_WEAPON_LOCK							163	// Server to client: uint8 1 locks the weapon change, 0 unlocks it. Retail id 152.
+#define MID_UTILITY_SUBROUTINE					166	// Client to player object (object message): string name, bool installed, bool corrupt, uint8 version. Retail id 137.
 #endif
 
 #define MID_SAVE_GAME                           181

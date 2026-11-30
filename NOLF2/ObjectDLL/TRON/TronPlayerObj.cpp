@@ -205,6 +205,12 @@ uint32 CTronPlayerObj::ObjectMessageFn( HOBJECT hSender,
 
 	switch ( messageID )
 	{
+		case MID_UTILITY_SUBROUTINE:
+		{
+			m_UtilitySubroutines.Read( pMsg );
+			return 1;
+		}
+
 		case MID_PROJECTILE:
 		{
 			bool bMessageHandled;
@@ -1059,6 +1065,29 @@ bool CTronPlayerObj::GetShieldPrism( float &fDamage, float &fVelocity, LTVector 
 	return true;
 }
 
+
+// ----------------------------------------------------------------------- //
+//
+//	ROUTINE:	CTronPlayerObj::GetFootstepStimulusScale
+//
+//	PURPOSE:	Retail 0x1008f8c0: Fuzzy_signature scales the footstep
+//				stimulus of the player by AISoundVolumeScalar.
+//
+// ----------------------------------------------------------------------- //
+
+float CTronPlayerObj::GetFootstepStimulusScale() const
+{
+	float fScale = 1.0f;
+	if ( !m_UtilitySubroutines.GetValue( "Fuzzy_signature", "AISoundVolumeScalar", fScale ) )
+	{
+		return 1.0f;
+	}
+	if ( getenv( "LT_DEBUG_UTILITY" ) )
+	{
+		g_pLTServer->CPrint( "LTUTIL footstep stimulus scale %.3f", fScale );
+	}
+	return fScale;
+}
 
 // ----------------------------------------------------------------------- //
 //

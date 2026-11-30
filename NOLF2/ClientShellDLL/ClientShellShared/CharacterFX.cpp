@@ -31,6 +31,9 @@
 #include "PlayerCamera.h"
 #include "ClientWeaponBase.h"
 #include "ClientWeaponMgr.h"
+#ifdef _TRONBUILD
+#include "../TRON/UtilitySubroutines.h"
+#endif
 
 
 extern CGameClientShell* g_pGameClientShell;
@@ -1774,6 +1777,13 @@ void CCharacterFX::PlayMovementSound(LTVector vPos, SurfaceType eSurface,
 		{
 			nVolume = ( int )((( float )nVolume * g_vtQuietMovementVolumeFactor.GetFloat( )) + 0.5f );
 		}
+
+#ifdef _TRONBUILD
+		if ( bIsLocalClient )
+		{
+			nVolume = UtilitySubroutines::ScaleFootstepVolume( nVolume );
+		}
+#endif
 
 		g_pClientSoundMgr->PlaySoundFromPos(vPos, pSound, FOOTSTEP_SOUND_RADIUS, ePriority, dwFlags, nVolume);
 	}
