@@ -31,6 +31,7 @@
 #define IDS_BIN_HELPFILE			3434
 #define IDS_BIN_PERMISSION_N		3953
 #define IDS_BIN_CANNOT_AFFORD		3823
+#define IDS_BIN_YOU_HAVE			3952
 
 namespace
 {
@@ -208,7 +209,7 @@ CHUDArchiveBin::CHUDArchiveBin() : m_bInit(false), m_hObject(LTNULL), m_fRadius(
 {
 	for (Row &row : m_Rows)
 	{
-		row.pNumber = row.pName = row.pType = row.pCost = LTNULL;
+		row.pNumber = row.pName = row.pType = row.pCost = row.pHave = LTNULL;
 		ClearRow(row);
 	}
 }
@@ -221,6 +222,7 @@ CHUDArchiveBin::~CHUDArchiveBin()
 		FreeString(row.pName);
 		FreeString(row.pType);
 		FreeString(row.pCost);
+		FreeString(row.pHave);
 	}
 	FreeString(m_pHeader);
 }
@@ -241,6 +243,7 @@ void CHUDArchiveBin::Init()
 		row.pName = MakeString(1, kNameHeight);
 		row.pType = MakeString(1, kInfoHeight);
 		row.pCost = MakeString(1, kInfoHeight);
+		row.pHave = MakeString(1, kInfoHeight);
 	}
 }
 
@@ -252,6 +255,8 @@ void CHUDArchiveBin::ClearRow(Row &row)
 	row.fCost = 0.0f;
 	row.hIcon = LTNULL;
 	row.TypeRuns.clear();
+	row.HaveRuns.clear();
+	row.bHave = false;
 	row.fY = row.fHeight = 0.0f;
 }
 
@@ -308,6 +313,15 @@ void CHUDArchiveBin::SetRow(int nSlot, const char* pszType, const char* pszName,
 			TronSubroutine* pSub = g_pSubroutineMgr ? g_pSubroutineMgr->GetSubroutine(pszName) : LTNULL;
 			if (pSub)
 				SAFE_STRCPY(szIcon, pSub->szSprite);
+			const PlayerSubroutine* pOwned = g_pSubroutineMgr ? g_pSubroutineMgr->FindOwnedSubroutine(pszName) : LTNULL;
+			if (pOwned)
+			{
+				char szOwnedBuild[64], szHave[128];
+				LoadString(IDS_BIN_ALPHA + (pOwned->eVersion < LAST_VERSION ? pOwned->eVersion : 0), szOwnedBuild, sizeof(szOwnedBuild));
+				FormatString(IDS_BIN_YOU_HAVE, szHave, sizeof(szHave), szOwnedBuild);
+				row.pHave->SetText(StripTextColorTags(szHave, row.HaveRuns).c_str());
+				row.bHave = true;
+			}
 		}
 	}
 	else if (stricmp(pszType, "Procedural") == 0)
@@ -610,6 +624,16 @@ void CHUDArchiveBin::Render()
 		row.pType->SetColor(argbWhite);
 		ApplyTextColorRuns(row.pType, row.TypeRuns);
 		row.pType->Render();
+
+		if (row.bHave)
+		{
+			float typeW = 0.0f, typeH = 0.0f;
+			row.pType->GetDims(&typeW, &typeH);
+			row.pHave->SetPosition(x + 38.0f, y + 6.0f + nameH + typeH);
+			row.pHave->SetColor(pulse);
+			ApplyTextColorRuns(row.pHave, row.HaveRuns);
+			row.pHave->Render();
+		}
 
 		float costW = 0.0f, costH = 0.0f;
 		row.pCost->GetDims(&costW, &costH);

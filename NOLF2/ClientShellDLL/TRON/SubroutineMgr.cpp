@@ -656,6 +656,17 @@ bool CSubroutineMgr::IsUtilitySubroutineActive(char * name)
 	return false;
 }
 
+const PlayerSubroutine* CSubroutineMgr::FindOwnedSubroutine(const char *pszName) const
+{
+	for (const PlayerSubroutine *pSub : m_PlayerSubroutineArray)
+	{
+		if (pSub->pTronSubroutine && pSub->eState != SUBSTATE_FOREIGN && pSub->eState != SUBSTATE_DELETED &&
+			!stricmp(pszName, pSub->pTronSubroutine->szName))
+			return pSub;
+	}
+	return LTNULL;
+}
+
 SubVersion CSubroutineMgr::GetActiveSubroutineVersion(char * name)
 {
 	PlayerSubroutineArray::iterator iter = m_PlayerSubroutineArray.begin();

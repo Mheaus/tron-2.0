@@ -60,6 +60,7 @@ private:
 		bool			bValid;
 		bool			bDownloading;
 		bool			bDone;
+		bool			bHave;
 		float			fTime;
 		float			fElapsed;
 		float			fPulse;
@@ -69,7 +70,9 @@ private:
 		CUIPolyString*	pName;
 		CUIPolyString*	pType;
 		CUIPolyString*	pCost;
+		CUIPolyString*	pHave;
 		TextColorRuns	TypeRuns;
+		TextColorRuns	HaveRuns;
 		float			fY;
 		float			fHeight;
 	};
