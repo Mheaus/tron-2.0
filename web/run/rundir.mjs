@@ -57,10 +57,14 @@ export function makeRunDir(FS, dataDir, modules, log, { persistDir = null, persi
   FS.mkdir('/run/Game');
   for (const [link, target] of Object.entries(REZ_LINKS)) FS.symlink(`${dataDir}/${target}`, `/run/${link}`);
   for (const [path, key] of Object.entries(MODULE_FILES)) FS.writeFile(`/run/${path}`, modules[key]);
+  const retailProfiles = exists(FS, `${dataDir}/Profiles`);
+  if (!retailProfiles) log('run dir: the retail files have no Profiles/Default.prf, so the game cannot make its first profile');
   if (persistDir) {
-    if (!exists(FS, `${persistDir}/Profiles`)) {
+    if (!exists(FS, `${persistDir}/Profiles`) && retailProfiles) {
       copyTree(FS, `${dataDir}/Profiles`, `${persistDir}/Profiles`);
       log(`run dir: seeded ${persistDir}/Profiles from the retail files`);
+    } else if (!exists(FS, `${persistDir}/Profiles`)) {
+      FS.mkdir(`${persistDir}/Profiles`);
     }
     if (!exists(FS, `${persistDir}/Save`)) FS.mkdir(`${persistDir}/Save`);
     if (!exists(FS, `${persistDir}/autoexec.cfg`)) FS.writeFile(`${persistDir}/autoexec.cfg`, FS.readFile(`${dataDir}/autoexec.cfg`));
@@ -71,7 +75,8 @@ export function makeRunDir(FS, dataDir, modules, log, { persistDir = null, persi
     }
   } else {
     FS.writeFile('/run/autoexec.cfg', FS.readFile(`${dataDir}/autoexec.cfg`));
-    copyTree(FS, `${dataDir}/Profiles`, '/run/Profiles');
+    if (retailProfiles) copyTree(FS, `${dataDir}/Profiles`, '/run/Profiles');
+    else FS.mkdir('/run/Profiles');
   }
   FS.chdir('/run');
   log(`run dir ready: ${FS.readdir('/run').filter((n) => n[0] !== '.').join(' ')}`);

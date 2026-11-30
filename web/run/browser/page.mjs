@@ -161,9 +161,11 @@ async function showStorage() {
 }
 
 // Drops the top folder from each path. WebKit clears webkitRelativePath in a Worker, so send it.
+// Files picked one by one have no relative path: they keep their own name, and a profile goes to Profiles.
 function pickedFiles() {
   const files = [...input.files];
-  const paths = files.map((f) => f.webkitRelativePath.split('/').slice(1).join('/'));
+  const loosePath = (name) => (/\.prf$/i.test(name) ? `Profiles/${name}` : name);
+  const paths = files.map((f) => (f.webkitRelativePath ? f.webkitRelativePath.split('/').slice(1).join('/') : loosePath(f.name)));
   return { files, paths };
 }
 
