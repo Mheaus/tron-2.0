@@ -72,6 +72,7 @@ LTBOOL CTronHUDMgr::Init()
 
 	m_itemArray.push_back(&m_Weapons);
 	m_itemArray.push_back(&m_Version);
+	m_itemArray.push_back(&m_BuildNoteCount);
 
 	// Tron-specific items
 	m_itemArray.push_back(&m_Permissions);

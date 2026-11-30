@@ -78,6 +78,8 @@ class CVersionMgr
 		static const TSaveVersion	kSaveVersion__TronNotes;
 		// Tron port saves from this version on store the InvalidPSetCommand of an archive bin.
 		static const TSaveVersion	kSaveVersion__TronArchiveBinPSetCmd;
+		// Tron port saves from this version on store the mission and level where the player got each note.
+		static const TSaveVersion	kSaveVersion__TronNoteWhere;
 #endif
 	private:
 		static const TSaveVersion	kSaveVersion__CurrentBuild;

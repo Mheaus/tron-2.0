@@ -336,6 +336,8 @@ void CTronPlayerObj::Load(ILTMessage_Read *pMsg, uint32 dwLoadFlags)
 	}
 	LOAD_WORD(m_nBuildPoints);
 	LOAD_WORD(m_nOldBuildPoints);
+	// The client starts a loaded game at version 1.0.0. Send the build points again.
+	m_nOldBuildPoints = (uint16)~m_nBuildPoints;
 
 	CPlayerObj::Load(pMsg, dwLoadFlags);
 }

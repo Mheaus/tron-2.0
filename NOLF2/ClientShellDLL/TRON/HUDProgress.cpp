@@ -382,7 +382,9 @@ void CHUDProgress::Update()
 //			int iTextX = m_rcProgress.left + GetPieceWidth(FRAME_LEFT) + GetPieceWidth(BOX_LEFT) + 5;
 
 			m_nNumProcs = 0;
-			for (int i = 0; i < 5; i++)
+			// The HUD has 5 rows. The retail data has 3 procedurals.
+			int nProcs = LTMIN(5, g_pSubroutineMgr->GetNumProcedurals());
+			for (int i = 0; i < nProcs; i++)
 			{
 				Procedural * pProc = g_pSubroutineMgr->GetProcedural(i);
 				if (pProc->pSub)

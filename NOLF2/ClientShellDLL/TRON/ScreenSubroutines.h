@@ -113,6 +113,18 @@ protected:
 	bool				m_bToolTipKeyDown;
 	void		ClearMemory();
 	void		UpdateSysName();
+	void		CreateProceduralDocks();
+	void		CreateProceduralDock(int iSlot);
+	bool		m_bPiecesBuilt;		// the hub exists, so a dock can attach to it
+	void		PlaySubroutineSound(const char* pszPlain, const char* pszPrefix, PlayerSubroutine * pSub);
+
+	// Retail build note count: the icon and "<got> / <all> Total" of the game
+	CUIPolyString*	m_pBuildNoteStr;
+	HTEXTURE		m_hBuildNoteIcon;
+	LT_POLYFT4		m_BuildNoteIconPoly;
+	void		CreateBuildNoteCount();
+	void		DestroyBuildNoteCount();
+	void		RenderBuildNoteCount();
 
 	// Retail tooltip: a framed box next to the mouse
 	uint32		m_nToolTipColor;

@@ -341,6 +341,7 @@ add_library(${PROJECT_NAME} SHARED
     CoreDump.cpp
     IONode.cpp
     ArchiveBin.cpp
+    BuildNote.cpp
     TronItem.cpp
     DiscDeflector.cpp
     GlobalsInit.cpp

@@ -48,6 +48,9 @@ protected:
 	// Message function
 	virtual LTBOOL OnMessage(uint8 messageID, ILTMessage_Read *pMsg);
 
+	void			OnNoteObtained(const char* pszName);
+	void			ShowNextEmail();
+
 private:
 	CTronHUDMgr			m_HUD;					// Heads-Up Display
 	CTronScreenMgr		m_ScreenMgr;
@@ -55,5 +58,8 @@ private:
 	CSubroutineMgr		m_SubroutineMgr;
 	CTronLayoutMgr		m_TronLayoutMgr;		// same as g_pLayoutMgr
 	bool				m_bDisplayProgress;		// flag for displaying objectives and procedurals
+
+	// Retail opens each new email in the popup, the last one first, when no popup shows.
+	std::vector<CTronNoteList::Note>	m_aPendingEmails;
 };
 #endif // __TRONINTERFACE_MGR_H__
