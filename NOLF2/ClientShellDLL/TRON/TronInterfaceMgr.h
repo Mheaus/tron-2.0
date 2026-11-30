@@ -19,6 +19,7 @@
 #include "TRONPlayerStats.h"
 #include "SubroutineMgr.h"
 #include "TronLayoutMgr.h"
+#include "IOCamera.h"
 
 class CTronInterfaceMgr : public CInterfaceMgr
 {
@@ -49,6 +50,8 @@ public:
 	HOBJECT			GetOptimizer() const { return m_hOptimizer; }
 	void			SetOptimizerUsed() { m_bOptimizerUsed = true; }
 
+	CIOCamera*		GetIOCamera() { return &m_IOCamera; }
+
 protected:
 	// Message function
 	virtual LTBOOL OnMessage(uint8 messageID, ILTMessage_Read *pMsg);
@@ -71,5 +74,7 @@ private:
 
 	HOBJECT				m_hOptimizer;
 	bool				m_bOptimizerUsed;
+
+	CIOCamera			m_IOCamera;
 };
 #endif // __TRONINTERFACE_MGR_H__
