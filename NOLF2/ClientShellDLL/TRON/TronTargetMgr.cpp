@@ -183,86 +183,12 @@ void CTronTargetMgr::Update()
 		g_pLTClient->CPrint("LTTARGET obj=%p type=%u user=0x%08x dist=%.1f activate=%.1f", (void*)m_hTarget, nType, dwUserFlags, fDistAway, m_fActivationRange);
 	}
 
-	//special case handling for bodies
+	// Retail Tron offers no action on a body: no carry and no search.
+	// The body derezzes into a core dump, and the player searches the core dump.
 	if (pBody)
 	{
-		LTRotation	rCamRot;
-		LTVector	vTargetPos, vCamPos, vDir, vCamR;
-
-		HLOCALOBJ	hCamera = g_pPlayerMgr->GetCamera();
-
-		g_pLTClient->GetObjectRotation( hCamera, &rCamRot );
-		vCamR = rCamRot.Right();
-
-		g_pLTClient->GetObjectPos( hCamera, &vCamPos );
-		g_pLTClient->GetObjectPos( m_hTarget, &vTargetPos );
-		
-
-		vDir = vTargetPos - vCamPos;
-
-		// See if we are looking at the target...
-
-		vDir.Normalize();
-		LTFLOAT	fCamAngle = vDir.Dot( vCamR );
-
-		bool bCanSearch = !!(dwUserFlags & USRFLG_CAN_SEARCH);
-		bool bCanMove = (pBody->CanBeCarried() && g_pPlayerMgr->CanDropCarriedObject());
-		bool bCanRevive = pBody->CanBeRevived();
-
-		if (bCanSearch && bCanMove)
-		{
-			if (fCamAngle > 0)
-			{
-				// we can search this body
-				if (fDistAway <= m_fActivationRange)
-				{
-					m_bSearchTarget = true;
-					m_ActivationData.m_nType = MID_ACTIVATE_SEARCH;
-					SetTargetStringID(IDS_TARGET_SEARCH);
-					return;
-				}
-			}
-			else
-			{
-				// we can move this body
-				if (fDistAway <= m_fActivationRange)
-				{
-					m_bMoveTarget = true;
-					m_ActivationData.m_nType = MID_ACTIVATE_MOVE;
-					SetTargetStringID(IDS_TARGET_MOVE);
-					return;
-				}
-			}
-		}
-		else if (bCanSearch && fDistAway <= m_fActivationRange)
-		{
-			// we can search this body
-			m_bSearchTarget = true;
-			m_ActivationData.m_nType = MID_ACTIVATE_SEARCH;
-			SetTargetStringID(IDS_TARGET_SEARCH);
-			return;
-		}
-		else if (bCanMove && fDistAway <= m_fActivationRange)
-		{
-			// we can move this body
-			m_bMoveTarget = true;
-			m_ActivationData.m_nType = MID_ACTIVATE_MOVE;
-			SetTargetStringID(IDS_TARGET_MOVE);
-			return;
-		}
-		else if( bCanRevive && fDistAway <= m_fActivationRange )
-		{
-			// we can revive this body
-			m_ActivationData.m_nType = MID_ACTIVATE_REVIVE;
-			SetTargetStringID(IDS_TARGET_REVIVE);
-			return;
-		}
-		else
-		{
-			SetTargetStringID(0);
-			return;
-		}
-
+		SetTargetStringID(0);
+		return;
 	}
 
 	// is this a gadget target
