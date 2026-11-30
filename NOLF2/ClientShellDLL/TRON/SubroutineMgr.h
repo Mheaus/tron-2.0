@@ -83,6 +83,7 @@ struct TronSubroutine
 	char		szName[SUBROUTINE_MAX_NAME];
 	uint16		nNameId;
 	uint16		nDescriptionId;
+	uint16		nBuildDescriptionId[3];		// DescriptionAlpha, DescriptionBeta, DescriptionGold
 	SubFunction	eFunction;			// combat, defense, utility, Bad sector, base code
 	char		szSprite[SUBROUTINE_MAX_FILE_PATH];
 	char		szIconModel[SUBROUTINE_MAX_FILE_PATH];	// model of the subroutines screen
@@ -242,6 +243,9 @@ public:
 	void				SaveInventory(ILTMessage_Write *pMsg);
 	void				LoadInventory(ILTMessage_Read *pMsg);
 
+	// Retail 10094780: the filled part of the corruption cells, 0 to 1.
+	float				GetCorruptionFactor(const PlayerSubroutine *pSub) const;
+
 protected:
 	void				CleanArrays();
 	void				RemoveSystemBlocks();
@@ -255,7 +259,6 @@ protected:
 	static int			GetSlotCount(SubVersion eVersion) { return 3 - (int)eVersion; }
 	static int			GetMaxCells(SubVersion eVersion) { return 3 * GetSlotCount(eVersion); }
 	float				GetCellTime() const;
-	float				GetCorruptionFactor(const PlayerSubroutine *pSub) const;
 	PlayerSubroutine*	FindSubroutineAtSlot(int nSlot) const;
 	void				UpdateCorruption(float fDeltaTime);
 	void				InfectSlot(int nSlot, int nDir, const PlayerSubroutine *pSource);

@@ -91,6 +91,7 @@ TronSubroutine::TronSubroutine()
 	szName[0]		= 0;
 	nNameId			= 0;
 	nDescriptionId	= 0;
+	nBuildDescriptionId[0] = nBuildDescriptionId[1] = nBuildDescriptionId[2] = 0;
 	szSprite[0]		= 0;
 	szIconModel[0]	= 0;
 	szIconSkin[0]	= 0;
@@ -249,6 +250,9 @@ LTBOOL CSubroutineMgr::Init(const char* szAttributeFile)
 			ReadWeaponValues(s_aTagName, pNew->szName);
 			pNew->nNameId = (uint16)m_buteMgr.GetInt(s_aTagName, SUBROUTINE_NAME_ID, 0);
 			pNew->nDescriptionId = (uint16)m_buteMgr.GetInt(s_aTagName, SUBROUTINE_DESC, 0);
+			pNew->nBuildDescriptionId[VERSION_ALPHA] = (uint16)m_buteMgr.GetInt(s_aTagName, "DescriptionAlpha", 0);
+			pNew->nBuildDescriptionId[VERSION_BETA] = (uint16)m_buteMgr.GetInt(s_aTagName, "DescriptionBeta", 0);
+			pNew->nBuildDescriptionId[VERSION_GOLD] = (uint16)m_buteMgr.GetInt(s_aTagName, "DescriptionGold", 0);
 			m_buteMgr.GetString(s_aTagName, SUBROUTINE_SPRITE, "", pNew->szSprite, sizeof(pNew->szSprite));
 			m_buteMgr.GetString(s_aTagName, SUBROUTINE_ICON_MODEL, "", pNew->szIconModel, sizeof(pNew->szIconModel));
 			m_buteMgr.GetString(s_aTagName, SUBROUTINE_ICON_SKIN, "", pNew->szIconSkin, sizeof(pNew->szIconSkin));

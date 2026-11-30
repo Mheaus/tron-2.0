@@ -64,6 +64,13 @@ namespace
 	const int IDS_TOOLTIPS_ALWAYS = 3231;
 	const int IDS_TOOLTIPS_WITH_TAB = 3232;
 	const int IDS_CLEAR_MEMORY = 3250;
+	const int IDS_SUB_WORKED_ON_BY = 3404;
+	const int IDS_SUB_MUST_PORT = 3407;
+	const int IDS_SUB_BUILD_ALPHA = 3412;
+	const int IDS_SUB_BUILD_STATE = 3415;
+	const int IDS_SUB_PERCENT_CORRUPT = 3416;
+	const int IDS_SUB_UNKNOWN = 3417;
+	const int IDS_SUB_STATE_FOREIGN = 3422;
 	const int IDS_HELP_CLEAR_MEMORY = 3251;
 	const int IDS_OPTIMIZER_UNUSED = 3252;
 	const int IDS_OPTIMIZER_USED = 3287;
@@ -1987,47 +1994,93 @@ void CScreenSubroutines::CloseLibrary(CArcCtrl * pCtrl)
 
 void CScreenSubroutines::BuildHotSubInfo()
 {
-	if (!m_pHotSub)
+	if (!m_pHotSub || !m_pHotSub->pTronSubroutine)
 		return;
 
-	if (!m_pHotSub->pTronSubroutine)
-		return;
-
-	char buf[1024];
-
-	TronSubroutine * pSub = m_pHotSub->pTronSubroutine;
+	const TronSubroutine * pSub = m_pHotSub->pTronSubroutine;
+	const bool bForeign = (m_pHotSub->eState == SUBSTATE_FOREIGN);
+	const int nVersion = LTCLAMP((int)m_pHotSub->eVersion, (int)VERSION_ALPHA, (int)VERSION_GOLD);
 
 	Procedural * pProc = LTNULL;
 	for (int i = 0; i < 5; i++)
 	{
-		if (m_ProcCtrl[i].GetProc())
-		{
-			if (m_ProcCtrl[i].GetProc()->pSub == m_pHotSub)
-			{
-				pProc = m_ProcCtrl[i].GetProc();
-			}
-		}
+		if (m_ProcCtrl[i].GetProc() && m_ProcCtrl[i].GetProc()->pSub == m_pHotSub)
+			pProc = m_ProcCtrl[i].GetProc();
 	}
 
-	char szName[128];
-	char szDescription[512];
-	LoadSubroutineString(pSub->nNameId, szName, sizeof(szName));
-	LoadSubroutineString(pSub->nDescriptionId, szDescription, sizeof(szDescription));
+	char szText[512];
+	std::string sTip = "<color 165 233 255>";
+	LoadSubroutineString(bForeign ? IDS_SUB_UNKNOWN : pSub->nNameId, szText, sizeof(szText));
+	sTip += szText;
+	sTip += "\n";
+
+	if (m_pHotSub->eState != SUBSTATE_UNUSABLE)
+	{
+		if (bForeign)
+		{
+			LoadSubroutineString(IDS_SUB_STATE_FOREIGN, szText, sizeof(szText));
+			sTip += "<color 255 0 0>";
+			sTip += szText;
+			sTip += "\n";
+		}
+		else
+		{
+			if (m_pHotSub->eState == SUBSTATE_CORRUPT)
+			{
+				int nPercent = (int)(g_pSubroutineMgr->GetCorruptionFactor(m_pHotSub) * 100.0f);
+				FormatRetailString(IDS_SUB_PERCENT_CORRUPT, szText, sizeof(szText), nPercent, 0);
+				sTip += "<color 191 255 0>";
+				sTip += szText;
+				sTip += "\n";
+			}
+			LoadSubroutineString(IDS_SUB_BUILD_STATE, szText, sizeof(szText));
+			sTip += szText;
+			LoadSubroutineString(IDS_SUB_BUILD_ALPHA + nVersion, szText, sizeof(szText));
+			sTip += szText;
+			// Retail adds the string 3435 here when the build drains energy. CRES has no
+			// string 3435, so retail adds nothing.
+			sTip += "\n";
+		}
+	}
 
 	if (pProc)
 	{
 		char szProcName[128];
 		LoadSubroutineString(pProc->nNameId, szProcName, sizeof(szProcName));
-		snprintf(buf, sizeof(buf), "%s\n\n%s\n\nWorked on by %s (%d%%)",
-					szName, szDescription, szProcName,
-					(int)(m_pHotSub->fPercentDone * 100.0f));
+		LoadSubroutineString(IDS_SUB_WORKED_ON_BY, szText, sizeof(szText));
+		std::string sLine = szText;
+		std::string::size_type nInsert = sLine.find("%1!s!");
+		if (nInsert != std::string::npos)
+			sLine.replace(nInsert, 5, szProcName);
+		sTip += sLine;
+		// Retail adds the string 3431 with the progress here. CRES has no string 3431.
+		sTip += "\n";
 	}
 	else
 	{
-		snprintf(buf, sizeof(buf), "%s\n\n%s", szName, szDescription);
+		sTip += "<color 255 255 255>";
+		if (bForeign)
+		{
+			LoadSubroutineString(IDS_SUB_MUST_PORT, szText, sizeof(szText));
+			sTip += szText;
+		}
+		else
+		{
+			LoadSubroutineString(pSub->nDescriptionId, szText, sizeof(szText));
+			sTip += szText;
+			// The text of this build and of the better builds.
+			for (int nBuild = nVersion; nBuild <= VERSION_GOLD; nBuild++)
+			{
+				if (!pSub->nBuildDescriptionId[nBuild])
+					continue;
+				LoadSubroutineString(pSub->nBuildDescriptionId[nBuild], szText, sizeof(szText));
+				sTip += "\n";
+				sTip += szText;
+			}
+		}
 	}
 
-	CreateHotStr(buf);
+	CreateHotStr(sTip.c_str());
 }
 
 void CScreenSubroutines::BuildHotArrowInfo()
