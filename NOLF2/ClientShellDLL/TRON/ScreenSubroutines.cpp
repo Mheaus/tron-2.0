@@ -154,6 +154,8 @@ namespace
 
 CScreenSubroutines::CScreenSubroutines()
 {
+	m_nPendingHelpId = 0;
+	m_nPendingHelpPopup = 0;
 	m_nSavedScreenGlow = 0;
 	m_pBuildNoteStr = LTNULL;
 	m_hBuildNoteIcon = LTNULL;
@@ -176,6 +178,23 @@ CScreenSubroutines::CScreenSubroutines()
 
 CScreenSubroutines::~CScreenSubroutines()
 {
+	m_HelpPopup.Term();
+}
+
+void CScreenSubroutines::SetPendingHelp(uint32 nTextId, uint8 nPopupId, const char* pszImage)
+{
+	m_nPendingHelpId = nTextId;
+	m_nPendingHelpPopup = nPopupId;
+	m_sPendingHelpImage = pszImage ? pszImage : "";
+}
+
+bool CScreenSubroutines::ClosePendingHelp()
+{
+	if (!m_HelpPopup.IsVisible())
+		return false;
+	m_HelpPopup.Close();
+	g_pLTClient->ClearInput();
+	return true;
 }
 
 
@@ -189,6 +208,8 @@ CScreenSubroutines::~CScreenSubroutines()
 
 LTBOOL CScreenSubroutines::Build()
 {
+	m_HelpPopup.Init(false);
+
 	// The retail screen has no title and no Compile button, and the retail string
 	// table has no text for them. This screen compiles when it closes.
 
@@ -282,6 +303,8 @@ LTBOOL CScreenSubroutines::Build()
 
 void CScreenSubroutines::OnFocus(LTBOOL bFocus)
 {
+	if (!bFocus && m_HelpPopup.IsVisible())
+		m_HelpPopup.Close();
 	if (bFocus)
 	{
 		m_bDoneIntro = false;
@@ -520,6 +543,8 @@ void CScreenSubroutines::CreateBrowser(const char* szPieceName, CArcCtrl &librar
 
 void CScreenSubroutines::Escape()
 {
+	if (ClosePendingHelp())
+		return;
 	g_pClientSoundMgr->PlaySoundLocal("compile");
 	Compile();
 	CBaseScreen::Escape();
@@ -531,6 +556,8 @@ void CScreenSubroutines::Escape()
 // The key repeat of the F1 press that opens the screen must not close it.
 LTBOOL CScreenSubroutines::HandleKeyDown(int key, int rep)
 {
+	if (ClosePendingHelp())
+		return LTTRUE;
 	if (key == SDLK_TAB)
 	{
 		m_bToolTipKeyDown = true;
@@ -608,6 +635,11 @@ void CScreenSubroutines::UpdateMenuPieces()
 
 	m_bDoneIntro = true;
 	ShowIntroControls(true);
+	if (m_nPendingHelpId)
+	{
+		m_HelpPopup.Show(m_nPendingHelpId, m_nPendingHelpPopup, m_sPendingHelpImage.c_str());
+		m_nPendingHelpId = 0;
+	}
 	if (hHub)
 		SetPieceAnim(hHub, ANIM_SHOWN);
 
@@ -694,6 +726,12 @@ LTBOOL CScreenSubroutines::Render(HSURFACE hDestSurf)
 	// TODO render additive libraries
 
 	ShowHotInfo();
+
+	if (m_HelpPopup.IsVisible())
+	{
+		m_HelpPopup.Update();
+		m_HelpPopup.Draw();
+	}
 
     return lResult;
 }
@@ -1526,7 +1564,7 @@ void CScreenSubroutines::OnSubroutineRClick(int x, int y)
 
 LTBOOL CScreenSubroutines::OnLButtonDown(int x, int y)
 {
-	if (!m_bDoneIntro)
+	if (!m_bDoneIntro || ClosePendingHelp())
 		return LTTRUE;
 
 	// Precedence goes to the library rotation buttons
@@ -1574,7 +1612,7 @@ LTBOOL CScreenSubroutines::OnLButtonDown(int x, int y)
 
 LTBOOL CScreenSubroutines::OnRButtonDown(int x, int y)
 {
-	if (!m_bDoneIntro)
+	if (!m_bDoneIntro || ClosePendingHelp())
 		return LTTRUE;
 
 	switch (m_eCursorMode)

@@ -56,7 +56,7 @@ protected:
 	// Message function
 	virtual LTBOOL OnMessage(uint8 messageID, ILTMessage_Read *pMsg);
 
-	void			OnNoteObtained(const char* pszName);
+	void		OnNoteObtained(const char* pszName, bool bHelpPing = true);
 	void			ShowNextEmail();
 	void			OpenOptimizer(HOBJECT hOptimizer);
 	void			SendOptimizerReply();
