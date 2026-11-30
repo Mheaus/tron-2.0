@@ -648,12 +648,24 @@ void Device::PresentWithGamma(int dw, int dh)
     m_curProgram = m_gammaProg;
     m_boundSampler[0] = m_boundSampler[1] = 0;
     CheckGL("PresentWithGamma");
+    // LT_DEBUG_GAMMA: compare the centre pixel before and after the gamma pass, once after 300 frames.
+    static const bool s_bDebugGamma = getenv("LT_DEBUG_GAMMA") != nullptr;
+    if (s_bDebugGamma && m_nFrame == 300)
+    {
+        uint8_t src[4] = {}, dst[4] = {};
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+        glReadPixels(dw / 2, dh / 2, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, dst);
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, FramebufferFor(m_pBackBuffer, nullptr));
+        glReadPixels(m_pBackBuffer->m_nWidth / 2, m_pBackBuffer->m_nHeight / 2, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, src);
+        Log("gamma pass: centre pixel %d %d %d in the back buffer, %d %d %d on the window", src[0], src[1], src[2], dst[0], dst[1], dst[2]);
+    }
 }
 
 void STDMETHODCALLTYPE Device::SetGammaRamp(UINT, DWORD, const D3DGAMMARAMP *pRamp)
 {
     if (pRamp != &m_gammaRamp)
         m_gammaRamp = *pRamp;
+    const bool bWasIdentity = m_bGammaIdentity;
     m_bGammaIdentity = true;
     uint8_t lut[256 * 4];
     for (int i = 0; i < 256; ++i)
@@ -668,6 +680,9 @@ void STDMETHODCALLTYPE Device::SetGammaRamp(UINT, DWORD, const D3DGAMMARAMP *pRa
         }
         lut[i * 4 + 3] = 255;
     }
+    if (bWasIdentity != m_bGammaIdentity)
+        Log("gamma ramp: %s (entry 128 maps to %d %d %d)", m_bGammaIdentity ? "identity, Present skips the gamma pass" : "not the identity",
+            lut[128 * 4], lut[128 * 4 + 1], lut[128 * 4 + 2]);
     if (!m_gammaLUT)
         return;
     MakeCurrent();

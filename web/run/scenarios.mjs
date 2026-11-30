@@ -109,6 +109,38 @@ export const SCENARIOS = {
     checks: (text) => ({ noGLError: !/d3dgl: GL error/.test(text) }),
   },
 
+  // The gamma ramp: m01-01 with a gamma of 1.6, GL errors traced. Compare the shot with m0101-1.
+  'gamma-m0101': {
+    query: '?arg=%2Brunworld&arg=worlds/retailsingleplayer/m01-01&arg=%2BGammaR&arg=1.6&arg=%2BGammaG&arg=1.6&arg=%2BGammaB&arg=1.6&env=LT_DEBUG_GL=1',
+    runFull: true,
+    steps: [
+      { waitFor: /input: the engine wants the pointer/, timeout: 120000 },
+      { wait: 20000, shot: 'gamma-m0101-1' },
+    ],
+    checks: (text) => ({
+      gammaPass: /draws through the gamma lookup texture/.test(text) && !/gamma pass is not available/.test(text),
+      noGLError: !/d3dgl: GL error/.test(text),
+    }),
+  },
+  // The same main menu shot with the identity ramp and with a gamma of 1.6. The profile saves the gamma,
+  // so both set it.
+  'menu-shot': {
+    query: '?arg=%2BGammaR&arg=1&arg=%2BGammaG&arg=1&arg=%2BGammaB&arg=1',
+    steps: [{ waitFor: /screen: ScreenMain/, timeout: 60000 }, { wait: 6000, shot: 'menu-shot' }],
+  },
+  'gamma-menu': {
+    query: '?arg=%2BGammaR&arg=1.6&arg=%2BGammaG&arg=1.6&arg=%2BGammaB&arg=1.6&env=LT_DEBUG_GL=1&env=LT_DEBUG_GAMMA=1',
+    steps: [{ waitFor: /screen: ScreenMain/, timeout: 60000 }, { wait: 6000, shot: 'gamma-menu' }],
+    checks: (text) => ({ gammaPass: /draws through the gamma lookup texture/.test(text), noGLError: !/d3dgl: GL error/.test(text) }),
+  },
+  // The cost of the gamma pass, without the GL error trace. Compare with m0101-perf.
+  'gamma-perf': {
+    query: '?arg=%2Brunworld&arg=worlds/retailsingleplayer/m01-01&arg=%2BGammaR&arg=1.6&arg=%2BGammaG&arg=1.6&arg=%2BGammaB&arg=1.6',
+    runFull: true,
+    steps: [{ waitFor: /input: the engine wants the pointer/, timeout: 120000 }],
+    checks: (text) => ({ gammaPass: /draws through the gamma lookup texture/.test(text) }),
+  },
+
   // Main menu on the WebGL 2 renderer, with GL errors traced.
   'menu-gl': {
     query: '?env=LT_DEBUG_GL=1',

@@ -164,5 +164,6 @@ node web/run/probe-host.mjs Safari 2600               # what a browser offers, n
 - **Second game session:** after a module reset, a mouse click on "Yes" in the "abort the game?"
   dialog finds no control (`LT_DEBUG_GUI=1` shows `control -1`). Enter works.
 - **Sound:** no Doppler effect. The panner uses `equalpower`. Beyond `AL_MAX_DISTANCE` the gain does not clamp as in OpenAL.
-- **Gamma:** `SetGammaRamp` is not supported (the brightness slider does nothing). The macOS work on
-  `native-macos` adds it to the shim; it is not merged yet.
+- **Gamma:** `Present` draws through a 256×1 lookup texture when the ramp is not the identity (shared with
+  the macOS build). The player profile saves the gamma, so a test that sets `+GammaR` changes later runs of the
+  same browser profile. `LT_DEBUG_GAMMA=1` logs one pixel before and after the pass.
