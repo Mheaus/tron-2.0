@@ -193,6 +193,7 @@ enum SwitchingWorldsState
 	#define kConsoleVarRamp_Sin					1
 	#define kConsoleVarRamp_Stop				2
 	#define kConsoleVarRamp_Revert				3
+#define MID_CAMFX								169	// Server to client: CAMFX (retail id 188). uint8 on
 #endif
 
 #define MID_SAVE_GAME                           181
