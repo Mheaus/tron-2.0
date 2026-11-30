@@ -348,6 +348,12 @@ uint32 FormatRetailString(int nId, char* pBuf, uint32 nBufLen, int nArg1, int nA
 	std::string sOut;
 	for (const char* p = szFormat; *p; ++p)
 	{
+		if (p[0] == '%' && p[1] == '%')
+		{
+			sOut += '%';
+			++p;
+			continue;
+		}
 		// An insert is %<n>!<printf format>!. These strings use d only.
 		if (p[0] == '%' && (p[1] == '1' || p[1] == '2') && p[2] == '!')
 		{
