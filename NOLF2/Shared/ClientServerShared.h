@@ -316,6 +316,14 @@ enum DecisionWindowType
 	kDecisionWindow_ArchiveBin	= 2,
 	kDecisionWindow_CoreDump	= 4,
 };
+
+// Archive bin window replies other than a finished slot (0 to 5), as retail.
+enum ArchiveBinCloseCode
+{
+	kArchiveBinCloseDone		= 0xfc,	// each download is done
+	kArchiveBinCloseOutOfRange	= 0xfe,
+	kArchiveBinClose			= 0xff,
+};
 #endif
 
 typedef std::vector<HSTRING> HStringArray;

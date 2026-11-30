@@ -137,6 +137,8 @@ Device::Device(Direct3D9 *pD3D, SDL_Window *pWindow, const D3DPRESENT_PARAMETERS
     : m_pD3D(pD3D), m_pWindow(pWindow), m_pp(pp), m_behavior(behavior)
 {
     m_pD3D->AddRef();
+    for (int i = 0; i < 256; ++i)
+        m_gammaRamp.red[i] = m_gammaRamp.green[i] = m_gammaRamp.blue[i] = (WORD)(i * 257);
 }
 
 Device::~Device()
@@ -152,12 +154,16 @@ Device::~Device()
     m_pRenderTarget = m_pDepthStencil = nullptr;
     DestroyBackBuffer();
     m_ffp.Clear();
+    m_curProgram = 0;
     for (auto &it : m_fbos)
         glDeleteFramebuffers(1, &it.second);
     glDeleteSamplers(8, m_samplers);
     glDeleteBuffers(1, &m_upVBO);
     glDeleteBuffers(1, &m_upIBO);
     glDeleteVertexArrays(1, &m_vao);
+    if (m_gammaProg) glDeleteProgram(m_gammaProg);
+    if (m_gammaVAO) glDeleteVertexArrays(1, &m_gammaVAO);
+    if (m_gammaLUT) glDeleteTextures(1, &m_gammaLUT);
     if (m_glContext)
     {
         SDL_GL_MakeCurrent(m_pWindow, nullptr);
@@ -519,10 +525,20 @@ HRESULT STDMETHODCALLTYPE Device::Present(const RECT *, const RECT *, HWND, cons
     glDisable(GL_SCISSOR_TEST);
     GLint w = m_pBackBuffer->m_nWidth, h = m_pBackBuffer->m_nHeight;
     DumpBackBuffer(m_nFrame, w, h);
-    // The back buffer holds rows top to bottom. The window holds them bottom to top.
-    glBlitFramebuffer(0, 0, w, h, 0, dh, dw, 0, GL_COLOR_BUFFER_BIT, (w == dw && h == dh) ? GL_NEAREST : GL_LINEAR);
+    if (!m_bGammaIdentity && CreateGammaPass())
+        PresentWithGamma(dw, dh);
+    else // The back buffer holds rows top to bottom. The window holds them bottom to top.
+        glBlitFramebuffer(0, 0, w, h, 0, dh, dw, 0, GL_COLOR_BUFFER_BIT, (w == dw && h == dh) ? GL_NEAREST : GL_LINEAR);
     CheckGL("Present");
-    SDL_GL_SwapWindow(m_pWindow);
+    // Benchmark switch: the display sync caps the frame rate, so wait for the GPU and show nothing.
+    static const bool s_bNoPresent = getenv("LT_GL_NO_PRESENT") != nullptr;
+    if (s_bNoPresent)
+    {
+        LogOnce("nopresent", "LT_GL_NO_PRESENT: Present waits for the GPU with glFinish and does not swap");
+        glFinish();
+    }
+    else
+        SDL_GL_SwapWindow(m_pWindow);
     ++m_nFrame;
     CheckTraceTrigger(m_nFrame);
     ApplyRenderTarget();
@@ -544,15 +560,153 @@ HRESULT STDMETHODCALLTYPE Device::GetRasterStatus(UINT, D3DRASTER_STATUS *pRaste
     return D3D_OK;
 }
 
-void STDMETHODCALLTYPE Device::SetGammaRamp(UINT, DWORD, const D3DGAMMARAMP *)
+static GLuint CompileGammaShader(GLenum type, const char *pSrc)
 {
-    LogOnce("gamma", "unsupported SetGammaRamp: the shim ignores gamma");
+    GLuint sh = glCreateShader(type);
+    glShaderSource(sh, 1, &pSrc, nullptr);
+    glCompileShader(sh);
+    GLint ok = 0;
+    glGetShaderiv(sh, GL_COMPILE_STATUS, &ok);
+    if (!ok)
+    {
+        char log[2048];
+        glGetShaderInfoLog(sh, sizeof(log), nullptr, log);
+        Log("gamma shader compile failed: %s", log);
+        glDeleteShader(sh);
+        return 0;
+    }
+    return sh;
+}
+
+bool Device::CreateGammaPass()
+{
+    if (m_gammaProg)
+        return true;
+    if (m_bGammaPassFailed)
+        return false;
+    // A full-screen triangle from gl_VertexID, with no vertex attributes. The texture rows go top to bottom.
+    static const char *kVS =
+        "#version 300 es\n"
+        "out highp vec2 vUV;\n"
+        "void main() {\n"
+        "  vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));\n"
+        "  vUV = vec2(p.x, 1.0 - p.y);\n"
+        "  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);\n"
+        "}\n";
+    // The lookup texture has 256 texels: a value v in 0..1 maps to the centre of texel round(v * 255).
+    static const char *kFS =
+        "#version 300 es\n"
+        "precision highp float;\n"
+        "uniform sampler2D uSrc;\n"
+        "uniform sampler2D uLut;\n"
+        "in highp vec2 vUV;\n"
+        "out vec4 fragColor;\n"
+        "void main() {\n"
+        "  vec3 c = texture(uSrc, vUV).rgb * (255.0 / 256.0) + 0.5 / 256.0;\n"
+        "  fragColor = vec4(texture(uLut, vec2(c.r, 0.5)).r, texture(uLut, vec2(c.g, 0.5)).g,\n"
+        "                   texture(uLut, vec2(c.b, 0.5)).b, 1.0);\n"
+        "}\n";
+    GLuint v = CompileGammaShader(GL_VERTEX_SHADER, kVS), f = CompileGammaShader(GL_FRAGMENT_SHADER, kFS);
+    GLuint prog = (v && f) ? glCreateProgram() : 0;
+    if (prog)
+    {
+        glAttachShader(prog, v);
+        glAttachShader(prog, f);
+        glLinkProgram(prog);
+        GLint ok = 0;
+        glGetProgramiv(prog, GL_LINK_STATUS, &ok);
+        if (!ok)
+        {
+            char log[2048];
+            glGetProgramInfoLog(prog, sizeof(log), nullptr, log);
+            Log("gamma program link failed: %s", log);
+            glDeleteProgram(prog);
+            prog = 0;
+        }
+    }
+    if (v) glDeleteShader(v);
+    if (f) glDeleteShader(f);
+    if (!prog)
+    {
+        m_bGammaPassFailed = true;
+        Log("the gamma pass is not available: Present ignores the gamma ramp");
+        return false;
+    }
+    m_gammaProg = prog;
+    glUseProgram(prog);
+    m_curProgram = prog;
+    glUniform1i(glGetUniformLocation(prog, "uSrc"), 0);
+    glUniform1i(glGetUniformLocation(prog, "uLut"), 1);
+    glGenVertexArrays(1, &m_gammaVAO);
+    glGenTextures(1, &m_gammaLUT);
+    glBindTexture(GL_TEXTURE_2D, m_gammaLUT);
+    glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA8, 256, 1);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    CheckGL("CreateGammaPass");
+    SetGammaRamp(0, 0, &m_gammaRamp);
+    return true;
+}
+
+// The caller binds the default framebuffer. The draws after Present set their own program, textures, samplers and VAO.
+void Device::PresentWithGamma(int dw, int dh)
+{
+    glViewport(0, 0, dw, dh);
+    glDisable(GL_DEPTH_TEST);
+    glDisable(GL_STENCIL_TEST);
+    glDisable(GL_BLEND);
+    glDisable(GL_CULL_FACE);
+    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    glUseProgram(m_gammaProg);
+    glActiveTexture(GL_TEXTURE1);
+    glBindTexture(GL_TEXTURE_2D, m_gammaLUT);
+    glBindSampler(1, 0);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, m_pBackBuffer->m_glRenderTex);
+    glBindSampler(0, 0);
+    bool bScaled = dw != (int)m_pBackBuffer->m_nWidth || dh != (int)m_pBackBuffer->m_nHeight;
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, bScaled ? GL_LINEAR : GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, bScaled ? GL_LINEAR : GL_NEAREST);
+    glBindVertexArray(m_gammaVAO);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    glBindVertexArray(m_vao);
+    glViewport(m_viewport.X, m_viewport.Y, m_viewport.Width, m_viewport.Height);
+    m_curProgram = m_gammaProg;
+    m_boundSampler[0] = m_boundSampler[1] = 0;
+    CheckGL("PresentWithGamma");
+}
+
+void STDMETHODCALLTYPE Device::SetGammaRamp(UINT, DWORD, const D3DGAMMARAMP *pRamp)
+{
+    if (pRamp != &m_gammaRamp)
+        m_gammaRamp = *pRamp;
+    m_bGammaIdentity = true;
+    uint8_t lut[256 * 4];
+    for (int i = 0; i < 256; ++i)
+    {
+        const WORD rgb[3] = {m_gammaRamp.red[i], m_gammaRamp.green[i], m_gammaRamp.blue[i]};
+        for (int c = 0; c < 3; ++c)
+        {
+            // Rounded: the engine truncates 65535 * i / 255, so a shift would give i - 1 for the identity.
+            lut[i * 4 + c] = (uint8_t)(((uint32_t)rgb[c] * 255 + 32767) / 65535);
+            if (lut[i * 4 + c] != i)
+                m_bGammaIdentity = false;
+        }
+        lut[i * 4 + 3] = 255;
+    }
+    if (!m_gammaLUT)
+        return;
+    MakeCurrent();
+    glBindTexture(GL_TEXTURE_2D, m_gammaLUT);
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 256, 1, GL_RGBA, GL_UNSIGNED_BYTE, lut);
+    CheckGL("SetGammaRamp");
 }
 
 void STDMETHODCALLTYPE Device::GetGammaRamp(UINT, D3DGAMMARAMP *pRamp)
 {
-    for (int i = 0; i < 256; ++i)
-        pRamp->red[i] = pRamp->green[i] = pRamp->blue[i] = (WORD)(i * 257);
+    *pRamp = m_gammaRamp;
 }
 
 HRESULT STDMETHODCALLTYPE Device::CreateTexture(UINT Width, UINT Height, UINT Levels, DWORD Usage, D3DFORMAT Format,
@@ -1436,25 +1590,78 @@ void Device::ApplySamplers(const FFPKey &k)
             minf = linMin ? GL_LINEAR_MIPMAP_NEAREST : GL_NEAREST_MIPMAP_NEAREST;
         else
             minf = linMin ? GL_LINEAR_MIPMAP_LINEAR : GL_NEAREST_MIPMAP_LINEAR;
-        glSamplerParameteri(smp, GL_TEXTURE_MIN_FILTER, minf);
-        glSamplerParameteri(smp, GL_TEXTURE_MAG_FILTER, linMag ? GL_LINEAR : GL_NEAREST);
-        glSamplerParameteri(smp, GL_TEXTURE_WRAP_S, AddressMode(s[D3DSAMP_ADDRESSU]));
-        glSamplerParameteri(smp, GL_TEXTURE_WRAP_T, AddressMode(s[D3DSAMP_ADDRESSV]));
-        glSamplerParameteri(smp, GL_TEXTURE_WRAP_R, AddressMode(s[D3DSAMP_ADDRESSW]));
-        if (s[D3DSAMP_MAXMIPLEVEL])
-            glSamplerParameterf(smp, GL_TEXTURE_MIN_LOD, (float)s[D3DSAMP_MAXMIPLEVEL]);
-        else
-            glSamplerParameterf(smp, GL_TEXTURE_MIN_LOD, -1000.0f);
-        glBindSampler(i, smp);
+        SamplerState &st = m_samplerState[i];
+        auto setParam = [&](GLenum &cached, GLenum pname, GLenum value) {
+            if (cached != value)
+            {
+                glSamplerParameteri(smp, pname, value);
+                cached = value;
+            }
+        };
+        setParam(st.minf, GL_TEXTURE_MIN_FILTER, minf);
+        setParam(st.magf, GL_TEXTURE_MAG_FILTER, linMag ? GL_LINEAR : GL_NEAREST);
+        setParam(st.wrapS, GL_TEXTURE_WRAP_S, AddressMode(s[D3DSAMP_ADDRESSU]));
+        setParam(st.wrapT, GL_TEXTURE_WRAP_T, AddressMode(s[D3DSAMP_ADDRESSV]));
+        setParam(st.wrapR, GL_TEXTURE_WRAP_R, AddressMode(s[D3DSAMP_ADDRESSW]));
+        float minLod = s[D3DSAMP_MAXMIPLEVEL] ? (float)s[D3DSAMP_MAXMIPLEVEL] : -1000.0f;
+        if (st.minLod != minLod)
+        {
+            glSamplerParameterf(smp, GL_TEXTURE_MIN_LOD, minLod);
+            st.minLod = minLod;
+        }
+        if (m_boundSampler[i] != smp)
+        {
+            glBindSampler(i, smp);
+            m_boundSampler[i] = smp;
+        }
     }
     glActiveTexture(GL_TEXTURE0);
+}
+
+bool FFPProgram::Unchanged(GLint loc, const float *v, int n)
+{
+    size_t base = (size_t)loc * 16;
+    if (cache.size() < base + 16)
+    {
+        cache.resize(base + 16);
+        cacheCount.resize((size_t)loc + 1);
+    }
+    if (cacheCount[loc] == n && memcmp(&cache[base], v, n * sizeof(float)) == 0)
+        return true;
+    memcpy(&cache[base], v, n * sizeof(float));
+    cacheCount[loc] = (uint8_t)n;
+    return false;
+}
+
+static void SetVec(FFPProgram *p, GLint loc, int n, const float *v)
+{
+    if (loc < 0 || p->Unchanged(loc, v, n))
+        return;
+    switch (n)
+    {
+    case 1: glUniform1fv(loc, 1, v); break;
+    case 2: glUniform2fv(loc, 1, v); break;
+    default: glUniform4fv(loc, 1, v); break;
+    }
+}
+
+static void SetVec4(FFPProgram *p, GLint loc, float x, float y, float z, float w)
+{
+    const float v[4] = {x, y, z, w};
+    SetVec(p, loc, 4, v);
+}
+
+static void SetMat(FFPProgram *p, GLint loc, const D3DMATRIX &m)
+{
+    if (loc >= 0 && !p->Unchanged(loc, &m.m[0][0], 16))
+        glUniformMatrix4fv(loc, 1, GL_FALSE, &m.m[0][0]);
 }
 
 void Device::SetUniforms(FFPProgram *p, const FFPKey &k)
 {
     if (k.bRHW)
     {
-        glUniform4f(p->uViewport, (float)m_viewport.X, (float)m_viewport.Y, (float)m_viewport.Width, (float)m_viewport.Height);
+        SetVec4(p, p->uViewport, (float)m_viewport.X, (float)m_viewport.Y, (float)m_viewport.Width, (float)m_viewport.Height);
     }
     else
     {
@@ -1462,44 +1669,45 @@ void Device::SetUniforms(FFPProgram *p, const FFPKey &k)
         for (int i = 0; i < n; ++i)
         {
             D3DMATRIX wv = Mul(m_world[i], m_view);
-            glUniformMatrix4fv(p->uWorldView[i], 1, GL_FALSE, &wv.m[0][0]);
+            SetMat(p, p->uWorldView[i], wv);
         }
-        glUniformMatrix4fv(p->uProj, 1, GL_FALSE, &m_proj.m[0][0]);
+        SetMat(p, p->uProj, m_proj);
     }
     // Direct3D 9 puts pixel centers on integer coordinates. GL puts them at +0.5.
-    glUniform2f(p->uHalfPixel, 1.0f / m_viewport.Width, -1.0f / m_viewport.Height);
+    const float half[2] = {1.0f / m_viewport.Width, -1.0f / m_viewport.Height};
+    SetVec(p, p->uHalfPixel, 2, half);
     float v[4];
     ColorToVec(m_rs[D3DRS_TEXTUREFACTOR], v);
-    glUniform4fv(p->uTFactor, 1, v);
-    if (p->uAlphaRef >= 0)
-        glUniform1f(p->uAlphaRef, (float)(m_rs[D3DRS_ALPHAREF] & 0xFF));
+    SetVec(p, p->uTFactor, 4, v);
+    const float alphaRef = (float)(m_rs[D3DRS_ALPHAREF] & 0xFF);
+    SetVec(p, p->uAlphaRef, 1, &alphaRef);
     if (k.fogMode)
     {
         ColorToVec(m_rs[D3DRS_FOGCOLOR], v);
-        glUniform4fv(p->uFogColor, 1, v);
-        glUniform4f(p->uFogParams, DW2F(m_rs[D3DRS_FOGSTART]), DW2F(m_rs[D3DRS_FOGEND]), DW2F(m_rs[D3DRS_FOGDENSITY]), 0.0f);
+        SetVec(p, p->uFogColor, 4, v);
+        SetVec4(p, p->uFogParams, DW2F(m_rs[D3DRS_FOGSTART]), DW2F(m_rs[D3DRS_FOGEND]), DW2F(m_rs[D3DRS_FOGDENSITY]), 0.0f);
     }
     for (int i = 0; i < k.numStages; ++i)
     {
-        if (p->uTexMatrix[i] >= 0)
-            glUniformMatrix4fv(p->uTexMatrix[i], 1, GL_FALSE, &m_texMat[i].m[0][0]);
-        if (p->uLodBias[i] >= 0)
-            glUniform1f(p->uLodBias[i], DW2F(m_samp[i][D3DSAMP_MIPMAPLODBIAS]));
+        SetMat(p, p->uTexMatrix[i], m_texMat[i]);
+        const float lodBias = DW2F(m_samp[i][D3DSAMP_MIPMAPLODBIAS]);
+        SetVec(p, p->uLodBias[i], 1, &lodBias);
         if (p->uTexStageConst[i] >= 0)
         {
             ColorToVec(m_tss[i][D3DTSS_CONSTANT], v);
-            glUniform4fv(p->uTexStageConst[i], 1, v);
+            SetVec(p, p->uTexStageConst[i], 4, v);
         }
     }
     if (k.bLighting)
     {
         ColorToVec(m_rs[D3DRS_AMBIENT], v);
-        glUniform4fv(p->uGlobalAmbient, 1, v);
-        glUniform4fv(p->uMatDiffuse, 1, &m_material.Diffuse.r);
-        glUniform4fv(p->uMatAmbient, 1, &m_material.Ambient.r);
-        glUniform4fv(p->uMatSpecular, 1, &m_material.Specular.r);
-        glUniform4fv(p->uMatEmissive, 1, &m_material.Emissive.r);
-        glUniform1f(p->uMatPower, std::max(m_material.Power, 0.0001f));
+        SetVec(p, p->uGlobalAmbient, 4, v);
+        SetVec(p, p->uMatDiffuse, 4, &m_material.Diffuse.r);
+        SetVec(p, p->uMatAmbient, 4, &m_material.Ambient.r);
+        SetVec(p, p->uMatSpecular, 4, &m_material.Specular.r);
+        SetVec(p, p->uMatEmissive, 4, &m_material.Emissive.r);
+        const float power = std::max(m_material.Power, 0.0001f);
+        SetVec(p, p->uMatPower, 1, &power);
         int n = 0;
         const D3DMATRIX &V = m_view;
         for (size_t i = 0; i < m_lights.size() && n < 8; ++i)
@@ -1516,13 +1724,13 @@ void Device::SetUniforms(FFPProgram *p, const FFPKey &k)
             float len = std::sqrt(dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]);
             if (len > 0.0f)
                 dir[0] /= len, dir[1] /= len, dir[2] /= len;
-            glUniform4fv(p->uLightDiffuse[n], 1, &L.Diffuse.r);
-            glUniform4fv(p->uLightSpecular[n], 1, &L.Specular.r);
-            glUniform4fv(p->uLightAmbient[n], 1, &L.Ambient.r);
-            glUniform4fv(p->uLightPos[n], 1, pos);
-            glUniform4fv(p->uLightDir[n], 1, dir);
-            glUniform4f(p->uLightAtt[n], L.Range > 0.0f ? L.Range : 1e30f, L.Attenuation0, L.Attenuation1, L.Attenuation2);
-            glUniform4f(p->uLightSpot[n], std::cos(L.Theta * 0.5f), std::cos(L.Phi * 0.5f), L.Falloff, 0.0f);
+            SetVec(p, p->uLightDiffuse[n], 4, &L.Diffuse.r);
+            SetVec(p, p->uLightSpecular[n], 4, &L.Specular.r);
+            SetVec(p, p->uLightAmbient[n], 4, &L.Ambient.r);
+            SetVec(p, p->uLightPos[n], 4, pos);
+            SetVec(p, p->uLightDir[n], 4, dir);
+            SetVec4(p, p->uLightAtt[n], L.Range > 0.0f ? L.Range : 1e30f, L.Attenuation0, L.Attenuation1, L.Attenuation2);
+            SetVec4(p, p->uLightSpot[n], std::cos(L.Theta * 0.5f), std::cos(L.Phi * 0.5f), L.Falloff, 0.0f);
             ++n;
         }
     }
@@ -1574,16 +1782,19 @@ bool Device::PrepareDraw(const VertexLayout &l, GLuint vbo, size_t base)
     FFPProgram *p = m_ffp.Get(key);
     if (!p)
         return false;
-    glUseProgram(p->program);
+    if (p->program != m_curProgram)
+    {
+        glUseProgram(p->program);
+        m_curProgram = p->program;
+    }
     SetUniforms(p, key);
     ApplySamplers(key);
 
     glBindVertexArray(m_vao);
     glBindBuffer(GL_ARRAY_BUFFER, vbo);
-    for (int i = 0; i < 14; ++i)
-        glDisableVertexAttribArray(i);
+    uint32_t mask = 0;
     auto attr = [&](int loc, int size, GLenum type, GLboolean norm, int off) {
-        glEnableVertexAttribArray(loc);
+        mask |= 1u << loc;
         glVertexAttribPointer(loc, size, type, norm, l.stride, (const void *)(base + off));
     };
     attr(kAttrPos, l.posComponents, GL_FLOAT, GL_FALSE, 0);
@@ -1594,6 +1805,15 @@ bool Device::PrepareDraw(const VertexLayout &l, GLuint vbo, size_t base)
     if (l.offSpecular >= 0) attr(kAttrSpecular, 4, GL_UNSIGNED_BYTE, GL_TRUE, l.offSpecular);
     for (int i = 0; i < l.numTex; ++i)
         attr(kAttrTex0 + i, l.texSize[i], GL_FLOAT, GL_FALSE, l.offTex[i]);
+    for (uint32_t changed = mask ^ m_attribMask; changed; changed &= changed - 1)
+    {
+        int loc = __builtin_ctz(changed);
+        if (mask & (1u << loc))
+            glEnableVertexAttribArray(loc);
+        else
+            glDisableVertexAttribArray(loc);
+    }
+    m_attribMask = mask;
     return true;
 }
 

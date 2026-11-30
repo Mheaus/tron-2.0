@@ -47,8 +47,29 @@ cd build-macos/rundir
 
 To start a level directly, add `+runworld worlds/retailsingleplayer/m01-01`.
 
-If you start the game from a terminal, the window can open behind the terminal.
-Click in the window before you use the keyboard.
+At start, the game window comes to the front. Set `LT_NO_RAISE=1` to keep it behind the other
+windows, for example in test runs that must not take the focus.
+
+### Application bundle
+
+To start the game from the Finder or the Dock, make a `Tron.app` after the run dir:
+
+```sh
+tools/macos/tron-app.sh build-macos ~/games/tron2 build-macos/rundir
+open build-macos/Tron.app
+```
+
+The bundle holds links to the build, a launcher that starts the game in the run dir, and an icon
+that the script makes from the 32x32 icon of the retail `Tron.exe` (with `sips` and `iconutil`).
+Nothing of the retail data goes into the repository. Make the bundle again if you move the run dir.
+Arguments after `open build-macos/Tron.app --args` go to the game.
+
+### Retina displays
+
+The bundle is `NSHighResolutionCapable`. ANGLE makes the drawable in pixels, so on a Retina display
+it is twice the window size. The window size in points is the resolution of the display menu, and
+the engine draws the back buffer at that resolution. `Present` scales the back buffer to the full
+drawable, so the picture fills the window but is not sharp to the pixel.
 
 ## Debug traces
 
@@ -61,6 +82,7 @@ Click in the window before you use the keyboard.
 | `LT_GL_DUMP=<file.ppm>` | Writes the back buffer to the file every `LT_GL_DUMP_EVERY` frames (default 60). |
 | `LT_DEBUG_FPS=<seconds>` | Logs the frame rate (engine trace, as on Linux). |
 | `LT_GL_SWAP_INTERVAL=<n>` | Overrides the swap interval of the presentation parameters. ANGLE on Metal still syncs to the display with 0. |
+| `LT_GL_NO_PRESENT=1` | Benchmark: `Present` waits for the GPU with `glFinish` and does not swap, so the display sync does not cap the frame rate. The window shows nothing new. |
 | `ANGLE_DEFAULT_PLATFORM` | The game sets `metal` if the variable is empty. Set `gl` to try the ANGLE OpenGL back end. |
 
 The subset always logs, once each, the Direct3D methods, states and formats that it does not
@@ -83,12 +105,14 @@ support (lines that start with `d3dgl: unsupported`). It does not hide a missing
   generation (camera-space normal, position, reflection vector), texture transforms and projection,
   8 texture stages with all texture ops except the bump-map ops and `PREMODULATE`, `TEMP` result,
   mip LOD bias, alpha test, vertex and table fog, specular add.
+- Gamma ramp (the brightness slider): `Present` draws the back buffer through a 256-entry lookup
+  texture. With the identity ramp (gamma 1.0), `Present` does a plain blit and the pass costs nothing.
   The shader always normalizes normals, so `D3DRS_NORMALIZENORMALS` has no effect.
 
 Not supported (logged): vertex and pixel shaders, vertex declarations, streams other than 0,
 bump-map texture ops, sphere-map texture coordinates, user clip planes, point sprites, indexed vertex
 blending, wireframe, anisotropic filtering, two-sided stencil, border and mirror-once addressing,
-automatic mipmaps, gamma ramps, sRGB, multisampling, queries other than events.
+automatic mipmaps, sRGB, multisampling, queries other than events.
 The device caps report these features as missing, so the engine takes its own fallbacks.
 For example, the screen glow uses its fixed-function blur. The retail profile turns the glow off:
 set `ScreenGlowEnable = 1` in `Profiles/Player.txt` of the run dir, or use the performance menu.

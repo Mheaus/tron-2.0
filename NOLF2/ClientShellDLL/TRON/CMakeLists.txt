@@ -13,6 +13,7 @@ add_library(${PROJECT_NAME} SHARED
     TronPlayerMgr.cpp
     RetailStrings.cpp
     ArchiveBinItemText.cpp
+    HUDArchiveBin.cpp
     ../ClientShellShared/ActivateObjectFX.cpp
     ../../Shared/ActivateTypeMgr.cpp
     ../../Shared/Animator.cpp

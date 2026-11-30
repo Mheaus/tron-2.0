@@ -2955,6 +2955,10 @@ LTBOOL CPlayerMgr::OnCommandOn(int command)
 						//jrg 1/23/03 - if you're not allowed weapons, you can't activate stuff either
 						if (g_pDamageFXMgr->AllowWeapons( ))
 							DoActivate();
+#ifdef _TRONBUILD
+						else
+							g_pLTClient->CPrint("Activate refused: a damage effect does not allow weapons now.");
+#endif
 					}
 				}
 				else 

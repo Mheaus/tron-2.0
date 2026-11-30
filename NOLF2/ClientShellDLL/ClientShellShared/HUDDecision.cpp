@@ -17,7 +17,6 @@
 #include "ClientUtilities.h"
 #include "CMoveMgr.h"
 #ifdef _TRONBUILD
-#include "../TRON/ArchiveBinItemText.h"
 #endif
 
 
@@ -36,11 +35,6 @@ CHUDDecision::CHUDDecision()
 	m_fRadius = 0.0f;
 #ifdef _TRONBUILD
 	m_bArchiveBin = false;
-	m_nBinWidth = 0;
-	for (int i = 0; i < MAX_DECISION_CHOICES; i++)
-	{
-		m_pBinRow[i] = LTNULL;
-	}
 #endif
 }
 	
@@ -55,9 +49,6 @@ LTBOOL CHUDDecision::Init()
 void CHUDDecision::Term()
 {
 	m_Dlg.Destroy();
-#ifdef _TRONBUILD
-	m_BinDlg.Destroy();
-#endif
 }
 
 void CHUDDecision::Render()
@@ -66,7 +57,9 @@ void CHUDDecision::Render()
 #ifdef _TRONBUILD
 	if (m_bArchiveBin)
 	{
-		m_BinDlg.Render();
+		SetRenderState();
+		g_pDrawPrim->SetAlphaBlendMode(DRAWPRIM_BLEND_MOD_SRCALPHA);
+		m_ArchiveBin.Render();
 		return;
 	}
 #endif
@@ -87,13 +80,30 @@ void CHUDDecision::Update()
 	if (m_fRadius > 0.0f && fDist > m_fRadius)
 	{
 		Hide();
+		return;
 	}
+#ifdef _TRONBUILD
+	if (m_bArchiveBin && !m_ArchiveBin.Tick())
+	{
+		m_hObject = LTNULL;
+		m_bVisible = LTFALSE;
+	}
+#endif
 
 
 }
 
 void CHUDDecision::Hide()
 {
+#ifdef _TRONBUILD
+	if (m_bArchiveBin)
+	{
+		m_ArchiveBin.OnClose(kArchiveBinCloseOutOfRange);
+		m_hObject = LTNULL;
+		m_bVisible = LTFALSE;
+		return;
+	}
+#endif
 	CAutoMessage cMsg;
 	cMsg.Writeuint8(MID_DECISION);
 	cMsg.WriteObject(m_hObject);
@@ -125,21 +135,32 @@ void CHUDDecision::Show(ILTMessage_Read *pMsg)
 
 #ifdef _TRONBUILD
 		uint8 nWindow = pMsg->Readuint8();
+		// Retail shows the core dump items in the archive bin window, with no cost.
 		bool bArchiveBin = (nWindow == kDecisionWindow_ArchiveBin || nWindow == kDecisionWindow_CoreDump);
+		// Retail closes an open bin window first, also for the same bin.
+		if (m_bVisible && m_hObject && m_bArchiveBin)
+		{
+			m_ArchiveBin.OnClose(kArchiveBinClose);
+			m_hObject = LTNULL;
+			m_bVisible = LTFALSE;
+		}
 		if (bArchiveBin)
 		{
-			FillArchiveBinWindow(pMsg);
+			m_ArchiveBin.Read(pMsg);
+			hObj = m_ArchiveBin.GetObject();
+			fRad = m_ArchiveBin.GetRadius();
 		}
 		else
 #endif
-		//read in the message
-		for (int i=0; i < MAX_DECISION_CHOICES; i++)
 		{
-			nID[i] = pMsg->Readuint32();
-		}
+			for (int i=0; i < MAX_DECISION_CHOICES; i++)
+			{
+				nID[i] = pMsg->Readuint32();
+			}
 
-		hObj = pMsg->ReadObject();
-		fRad = pMsg->Readfloat();
+			hObj = pMsg->ReadObject();
+			fRad = pMsg->Readfloat();
+		}
 
 		//if a decision window is open and we get a new one, hide (and abort) the old one.
 		//An object that sends its window again only replaces it.
@@ -158,6 +179,10 @@ void CHUDDecision::Show(ILTMessage_Read *pMsg)
 		m_hObject = hObj;
 		m_fRadius = fRad;
 
+#ifdef _TRONBUILD
+		// Set before the range check, so Hide closes the right window type.
+		m_bArchiveBin = bArchiveBin;
+#endif
 		//if we're out of range, bail right away
 		if (!bForce && fRad > 0.0f && fDist > fRad)
 		{
@@ -167,11 +192,9 @@ void CHUDDecision::Show(ILTMessage_Read *pMsg)
 		}
 
 #ifdef _TRONBUILD
-		m_bArchiveBin = bArchiveBin;
 		if (bArchiveBin)
 		{
-			if (!m_bVisible)
-				g_pClientSoundMgr->PlayInterfaceSound(szOpenSound);
+			// The server plays the retail bin sound.
 			m_bVisible = LTTRUE;
 			return;
 		}
@@ -233,6 +256,21 @@ void CHUDDecision::Show(ILTMessage_Read *pMsg)
 
 void CHUDDecision::Choose(uint8 nChoice)
 {
+#ifdef _TRONBUILD
+	if (m_bArchiveBin && m_bVisible)
+	{
+		// Keys 1 to 6 start the download of a slot. MAX_DECISION_CHOICES (Escape) closes the window.
+		if (nChoice < MAX_DECISION_CHOICES)
+		{
+			m_ArchiveBin.Choose(nChoice);
+			return;
+		}
+		m_ArchiveBin.OnClose(kArchiveBinClose);
+		m_hObject = LTNULL;
+		m_bVisible = LTFALSE;
+		return;
+	}
+#endif
 	m_bVisible = LTFALSE;
 	if (!m_hObject) return;
 
@@ -252,9 +290,6 @@ void CHUDDecision::Choose(uint8 nChoice)
  void CHUDDecision::ApplyPosition(float fScale, int nOffset)
 {
 	m_Dlg.ApplyPosition(fScale, nOffset);
-#ifdef _TRONBUILD
-	m_BinDlg.ApplyPosition(fScale, nOffset);
-#endif
 	m_fScale = fScale;
 }
 
@@ -328,9 +363,6 @@ void CHUDDecision::UpdateLayout()
 
 	m_Dlg.ApplyPosition(g_pInterfaceResMgr->GetYRatio(), g_pInterfaceResMgr->Get4x3Offset());
 
-#ifdef _TRONBUILD
-	UpdateArchiveBinLayout();
-#endif
 }
 
 
@@ -339,123 +371,16 @@ void CHUDDecision::OnObjectRemove(HLOCALOBJ hObj)
 {
 	if (!hObj || m_hObject != hObj) return;
 
+#ifdef _TRONBUILD
+	if (m_bArchiveBin)
+	{
+		g_pLTClient->CPrint("CHUDDecision: the archive bin of the open window is removed. The window closes.");
+		m_ArchiveBin.Reset();
+	}
+#endif
 	m_hObject = LTNULL;
 	m_bVisible = LTFALSE;
 
 }
 
-#ifdef _TRONBUILD
 
-// Retail strings of CRES: "%1!d! Energy".
-#define IDS_ARCHIVEBIN_ENERGY		3248
-
-void CHUDDecision::UpdateArchiveBinLayout()
-{
-	const char *pTag = "DecisionWindow2";
-	if (!g_pLayoutMgr->Exist(pTag))
-	{
-		g_pLTClient->CPrint("CHUDDecision: the layout has no [%s]. The archive bin window uses [DecisionWindow].", pTag);
-		pTag = "DecisionWindow";
-	}
-
-	LTIntPt basePos = g_pLayoutMgr->GetPoint(pTag,"Pos");
-	CUIFont* pFont = g_pInterfaceResMgr->GetFont((uint8)g_pLayoutMgr->GetInt(pTag,"Font"));
-	uint8 nFontSize = (uint8)g_pLayoutMgr->GetInt(pTag,"FontSize");
-	m_nBinWidth = (uint16)g_pLayoutMgr->GetInt(pTag,"Width");
-	m_BinOffset = g_pLayoutMgr->GetPoint(pTag,"TextOffset");
-
-	LTVector vCol = g_pLayoutMgr->GetVector(pTag,"TextColor");
-	uint32 color = SET_ARGB(0xFF,(uint8)vCol.x,(uint8)vCol.y,(uint8)vCol.z);
-
-	char szFrame[128] = "";
-	g_pLayoutMgr->GetString(pTag,"Frame",szFrame,sizeof(szFrame));
-	m_BinDlg.Create(g_pInterfaceResMgr->GetTexture(szFrame),m_nBinWidth,m_nBinWidth);
-	m_BinDlg.Show(LTTRUE);
-	m_BinDlg.SetScale(1.0f);
-
-	// Columns: number, name, build, condition, cost.
-	uint16 nTextWidth = m_nBinWidth - 2 * m_BinOffset.x;
-	uint16 nNumberWidth = 2 * nFontSize;
-	uint16 nBuildWidth = nTextWidth / 7;
-	uint16 nConditionWidth = nTextWidth / 6;
-	uint16 nCostWidth = nTextWidth / 5;
-	uint16 nNameWidth = nTextWidth - nNumberWidth - nBuildWidth - nConditionWidth - nCostWidth;
-
-	LTIntPt offset = m_BinOffset;
-	for (int i = 0; i < MAX_DECISION_CHOICES; i++)
-	{
-		if (!m_pBinRow[i])
-		{
-			char szNumber[4];
-			sprintf(szNumber, "%d.", i + 1);
-			m_pBinRow[i] = debug_new(CLTGUIColumnCtrl);
-			m_pBinRow[i]->Create(LTNULL,LTNULL,pFont,nFontSize,LTNULL);
-			m_pBinRow[i]->AddColumn(szNumber,nNumberWidth);
-			m_pBinRow[i]->AddColumn(" ",nNameWidth,LTTRUE);
-			m_pBinRow[i]->AddColumn(" ",nBuildWidth,LTTRUE);
-			m_pBinRow[i]->AddColumn(" ",nConditionWidth,LTTRUE);
-			m_pBinRow[i]->AddColumn(" ",nCostWidth,LTTRUE);
-			m_BinDlg.AddControl(m_pBinRow[i],offset);
-		}
-		else
-		{
-			m_BinDlg.SetControlOffset(m_pBinRow[i],offset);
-			m_pBinRow[i]->SetFont(pFont,nFontSize);
-		}
-		m_pBinRow[i]->SetColors(color,color,color);
-		offset.y += m_pBinRow[i]->GetBaseHeight() + 4;
-	}
-
-	m_BinDlg.SetBasePos(basePos);
-	m_BinDlg.SetSize(m_nBinWidth,(offset.y+m_BinOffset.y));
-	m_BinDlg.ApplyPosition(g_pInterfaceResMgr->GetYRatio(), g_pInterfaceResMgr->Get4x3Offset());
-}
-
-// Reads the rows of an archive bin window: for each item, its type, name, build, condition and cost.
-void CHUDDecision::FillArchiveBinWindow(ILTMessage_Read *pMsg)
-{
-	uint8 nRows = pMsg->Readuint8();
-
-	m_BinDlg.SetScale(1.0f);
-	LTIntPt offset = m_BinOffset;
-	for (int i = 0; i < nRows || i < MAX_DECISION_CHOICES; i++)
-	{
-		if (i >= nRows)
-		{
-			if (i < MAX_DECISION_CHOICES && m_pBinRow[i])
-				m_pBinRow[i]->Show(LTFALSE);
-			continue;
-		}
-
-		char szType[64], szName[128], szBuild[64], szCondition[64];
-		pMsg->ReadString(szType, sizeof(szType));
-		pMsg->ReadString(szName, sizeof(szName));
-		pMsg->ReadString(szBuild, sizeof(szBuild));
-		pMsg->ReadString(szCondition, sizeof(szCondition));
-		uint32 nCost = pMsg->Readuint32();
-
-		if (i >= MAX_DECISION_CHOICES || !m_pBinRow[i])
-			continue;
-
-		char szText[256];
-		FormatArchiveBinItemName(szType, szName, szText, sizeof(szText));
-		m_pBinRow[i]->GetColumn(1)->SetString(szText);
-		m_pBinRow[i]->GetColumn(2)->SetString(szBuild[0] ? szBuild : " ");
-		m_pBinRow[i]->GetColumn(3)->SetString(szCondition[0] ? szCondition : " ");
-		// Retail shows the cost only when it is not 0, so core dump rows have no cost.
-		if (nCost > 0)
-			FormatString(IDS_ARCHIVEBIN_ENERGY, szText, sizeof(szText), nCost);
-		else
-			strcpy(szText, " ");
-		m_pBinRow[i]->GetColumn(4)->SetString(szText);
-
-		m_pBinRow[i]->Show(LTTRUE);
-		m_BinDlg.SetControlOffset(m_pBinRow[i],offset);
-		offset.y += m_pBinRow[i]->GetHeight() + 4;
-	}
-
-	m_BinDlg.SetSize(m_nBinWidth,(offset.y+m_BinOffset.y));
-	m_BinDlg.ApplyPosition(m_fScale, g_pInterfaceResMgr->Get4x3Offset());
-}
-
-#endif

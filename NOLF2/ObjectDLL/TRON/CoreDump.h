@@ -39,7 +39,8 @@ class CoreDump : public GameBase
 
 		// The client sends the row of the item window that the player picks, or a row
 		// past the end when the player closes the window.
-		void HandleChoose(uint8 nChoice);
+		// Handles a reply of the item window (MID_DECISION): a finished slot, or a close code.
+		void HandleChoose(uint8 nCode);
 
 	protected :
 
@@ -62,6 +63,7 @@ class CoreDump : public GameBase
 		void UpdateTetraColor(float fTime);
 		void Destroy();
 		int  GetNumItems() const;
+		int  GetNumTronItems() const;
 		void ShowWindow(bool bShow);
 		void HideTetraPiece(int nPiece);
 

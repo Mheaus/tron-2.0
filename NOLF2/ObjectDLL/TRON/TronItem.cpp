@@ -17,6 +17,16 @@ namespace
 		return genProp.m_String;
 	}
 
+	uint8 IndexOf(const std::string& s, const char* const* ppNames, int nNames)
+	{
+		for (int i = 0; i < nNames; ++i)
+		{
+			if (stricmp(s.c_str(), ppNames[i]) == 0)
+				return (uint8)i;
+		}
+		return 0;
+	}
+
 	bool IsType(const TronItem& item, const char* pszType)
 	{
 		return stricmp(item.sType.c_str(), pszType) == 0;
@@ -85,6 +95,18 @@ bool GiveTronItem(GameBase* pSender, const TronItem& item, HOBJECT hPlayer)
 
 	SendTriggerMsgToObject(pSender, hPlayer, LTFALSE, szMsg);
 	return true;
+}
+
+uint8 TronItemBuildIndex(const std::string& sBuild)
+{
+	static const char* const kBuilds[] = {"Alpha", "Beta", "Gold"};
+	return IndexOf(sBuild, kBuilds, 3);
+}
+
+uint8 TronItemConditionIndex(const std::string& sCondition)
+{
+	static const char* const kConditions[] = {"Normal", "Infected", "Foreign"};
+	return IndexOf(sCondition, kConditions, 3);
 }
 
 void SaveTronItems(ILTMessage_Write* pMsg, const TronItemArray& aItems)

@@ -162,8 +162,20 @@ int CoreDump::GetNumItems() const
 	{
 		nItems += iter->nCount;
 	}
-	nItems += (int)m_aTronItems.size();
+	nItems += GetNumTronItems();
 	return LTMIN( nItems, kMaxTetras );
+}
+
+// A taken item leaves an empty slot, so the slot numbers of the open window stay the same.
+int CoreDump::GetNumTronItems() const
+{
+	int nItems = 0;
+	for( const TronItem& item : m_aTronItems )
+	{
+		if( !item.IsEmpty() )
+			++nItems;
+	}
+	return nItems;
 }
 
 void CoreDump::CreateRibbons()
@@ -368,7 +380,7 @@ void CoreDump::HandleActivate(HOBJECT hSender)
 		m_lstInventory.clear();
 	}
 
-	if( m_aTronItems.empty() )
+	if( GetNumTronItems() == 0 )
 	{
 		Destroy();
 		return;
@@ -376,45 +388,43 @@ void CoreDump::HandleActivate(HOBJECT hSender)
 	ShowWindow(true);
 }
 
-// Sends the item window ([DecisionWindow4]): one row for each item, with no cost.
+// Sends the item window ([DecisionWindow4]) in the archive bin window format: one entry for each
+// of the six slots, with no cost. As for a bin, the client times the download of each item
+// and reports each finished slot.
 // The server does not know the installed subroutines, so it cannot run the retail virus scan.
 // An infected subroutine shows as Normal, as retail does after a failed scan.
 void CoreDump::ShowWindow(bool bShow)
 {
-	m_bWindowOpen = bShow && !m_aTronItems.empty();
+	m_bWindowOpen = bShow && GetNumTronItems() > 0;
 
 	CAutoMessage cMsg;
 	cMsg.Writeuint8(MID_DECISION);
 	cMsg.Writeuint8(m_bWindowOpen ? LTTRUE : LTFALSE);
 	if( m_bWindowOpen )
 	{
-		const int nRows = LTMIN((int)m_aTronItems.size(), MAX_DECISION_CHOICES);
 		cMsg.Writeuint8(LTFALSE);
 		cMsg.Writeuint8(kDecisionWindow_CoreDump);
-		cMsg.Writeuint8((uint8)nRows);
-		for( int nRow = 0; nRow < nRows; ++nRow )
+		for( int nSlot = 0; nSlot < MAX_DECISION_CHOICES; ++nSlot )
 		{
-			const TronItem& item = m_aTronItems[nRow];
-			cMsg.WriteString(item.sType.c_str());
-			if( stricmp(item.sType.c_str(), "Permission Set") == 0 )
-			{
-				char szPSet[16];
-				sprintf(szPSet, "%d", item.nPSet);
-				cMsg.WriteString(szPSet);
-			}
-			else
-			{
-				cMsg.WriteString(item.sName.c_str());
-			}
-			cMsg.WriteString(item.sBuild.c_str());
-			const bool bInfected = (stricmp(item.sCondition.c_str(), "Infected") == 0);
-			if( bInfected )
+			const bool bPresent = nSlot < (int)m_aTronItems.size() && !m_aTronItems[nSlot].IsEmpty();
+			cMsg.Writeuint8(bPresent ? 1 : 0);
+			if( !bPresent )
+				continue;
+
+			const TronItem& item = m_aTronItems[nSlot];
+			uint8 nCondition = TronItemConditionIndex(item.sCondition);
+			if( stricmp(item.sCondition.c_str(), "Infected") == 0 )
 			{
 				g_pLTServer->CPrint("CoreDump %s: item %d is Infected and shows as Normal (no virus scan in the port).",
-					GetObjectName(m_hObject), nRow + 1);
+					GetObjectName(m_hObject), nSlot + 1);
+				nCondition = 0;
 			}
-			cMsg.WriteString(bInfected ? "Normal" : item.sCondition.c_str());
-			cMsg.Writeuint32(0);
+			cMsg.WriteString(item.sType.c_str());
+			cMsg.WriteString(item.sName.c_str());
+			cMsg.Writeuint8(TronItemBuildIndex(item.sBuild));
+			cMsg.Writeuint8(nCondition);
+			cMsg.Writeuint8((uint8)item.nPSet);
+			cMsg.Writefloat(0.0f);
 		}
 		cMsg.WriteObject(m_hObject);
 		cMsg.Writefloat(kWindowRadius);
@@ -426,15 +436,28 @@ void CoreDump::ShowWindow(bool bShow)
 	g_pLTServer->SendToClient(cMsg.Read(), LTNULL, MESSAGE_GUARANTEED);
 }
 
-void CoreDump::HandleChoose(uint8 nChoice)
+// nCode 0 to 5: the client finished the download of that slot. kArchiveBinClose*: the window closed.
+void CoreDump::HandleChoose(uint8 nCode)
 {
 	if( !m_bWindowOpen )
-		return;
-
-	if( nChoice >= m_aTronItems.size() || nChoice >= MAX_DECISION_CHOICES )
 	{
-		// The player closed the window or walked away. The core dump stays.
+		// After the last item, the client still sends its "each download is done" close.
+		if( nCode == kArchiveBinCloseDone )
+			return;
+		g_pLTServer->CPrint("CoreDump %s: reply %d with no open item window. It is ignored.", GetObjectName(m_hObject), nCode);
+		return;
+	}
+
+	if( nCode >= MAX_DECISION_CHOICES )
+	{
+		// The player closed the window or walked away, or each download is done. The core dump stays.
 		m_bWindowOpen = false;
+		return;
+	}
+
+	if( nCode >= m_aTronItems.size() || m_aTronItems[nCode].IsEmpty() )
+	{
+		g_pLTServer->CPrint("CoreDump %s: the client finished slot %d, but the slot is empty.", GetObjectName(m_hObject), nCode + 1);
 		return;
 	}
 
@@ -443,21 +466,20 @@ void CoreDump::HandleChoose(uint8 nChoice)
 		return;
 
 	const int nVisiblePieces = GetNumItems();
-	const TronItem item = m_aTronItems[nChoice];
+	TronItem& item = m_aTronItems[nCode];
 	if( !GiveTronItem(this, item, pPlayer->m_hObject) )
 		return;
 
-	g_pLTServer->CPrint("CoreDump %s: the player takes item %d (%s %s).", GetObjectName(m_hObject), nChoice + 1, item.sType.c_str(), item.sName.c_str());
-	m_aTronItems.erase(m_aTronItems.begin() + nChoice);
+	g_pLTServer->CPrint("CoreDump %s: the player takes item %d (%s %s).", GetObjectName(m_hObject), nCode + 1, item.sType.c_str(), item.sName.c_str());
+	item = TronItem();
 	HideTetraPiece(nVisiblePieces);
 
-	if( m_aTronItems.empty() )
+	// Retail removes the core dump after its last item. The client closes its window by itself.
+	if( GetNumTronItems() == 0 )
 	{
-		ShowWindow(false);
+		m_bWindowOpen = false;
 		Destroy();
-		return;
 	}
-	ShowWindow(true);
 }
 
 void CoreDump::Destroy()

@@ -36,6 +36,11 @@ TronItem ReadTronItemProps(int nItem, bool bReadCustom);
 // for an item type that the port does not support.
 bool GiveTronItem(GameBase* pSender, const TronItem& item, HOBJECT hPlayer);
 
+// The index of a build (Alpha, Beta, Gold) and of a condition (Normal, Infected, Foreign) in the
+// item window message. An unknown name gives 0.
+uint8 TronItemBuildIndex(const std::string& sBuild);
+uint8 TronItemConditionIndex(const std::string& sCondition);
+
 void SaveTronItems(ILTMessage_Write* pMsg, const TronItemArray& aItems);
 void LoadTronItems(ILTMessage_Read* pMsg, TronItemArray& aItems);
 
