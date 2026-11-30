@@ -124,3 +124,7 @@ ADD_STATE_SMARTOBJ(Begin)			// kState_SmartObjectBegin
 ADD_STATE_SMARTOBJ(Default)			// kState_SmartObjectDefault
 ADD_STATE_SMARTOBJ(Disturbed)		// kState_SmartObjectDisturbed
 ADD_STATE_SMARTOBJ(End)				// kState_SmartObjectEnd
+#ifdef _TRONBUILD
+// Tron states. They stay after the NOLF2 states so that the saved values do not change.
+ADD_STATE_BODY(PranksterImplode)	// kState_BodyPranksterImplode
+#endif
