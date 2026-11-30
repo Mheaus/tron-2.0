@@ -28,6 +28,7 @@
 #define IDS_BIN_PERMISSION			3426
 #define IDS_BIN_EMAIL				3427
 #define IDS_BIN_CUSTOM				3428
+#define IDS_BIN_HELPFILE			3434
 #define IDS_BIN_PERMISSION_N		3953
 #define IDS_BIN_CANNOT_AFFORD		3823
 
@@ -332,6 +333,12 @@ void CHUDArchiveBin::SetRow(int nSlot, const char* pszType, const char* pszName,
 		LoadString(IDS_BIN_EMAIL, szType, sizeof(szType));
 		SAFE_STRCPY(szIcon, "interface\\hud\\email_icon.dtx");
 	}
+	else if (stricmp(pszType, "HelpFile") == 0)
+	{
+		LoadString(IDS_BIN_HELPFILE, szName, sizeof(szName));
+		LoadString(IDS_BIN_HELPFILE, szType, sizeof(szType));
+		SAFE_STRCPY(szIcon, "interface\\hud\\helpfile_icon.dtx");
+	}
 	else
 	{
 		if (isdigit((unsigned char)pszName[0]))
@@ -399,6 +406,8 @@ float CHUDArchiveBin::TransferTime(const char* pszType, uint8 nBuild)
 		pszKey = "PsetTransfer";
 	else if (stricmp(pszType, "Email") == 0)
 		pszKey = "EmailTransfer";
+	else if (stricmp(pszType, "HelpFile") == 0)
+		pszKey = "HelpFileTransfer";
 
 	CAVector v(8.0, 8.0, 8.0);
 	if (Ratings().Mgr().Exist("Ratings", pszKey))
