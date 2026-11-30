@@ -1,127 +1,89 @@
-/****************************************************************************
-;
-;	MODULE:			LightCycleMgr.h
-;
-;	PURPOSE:		Light Cycle Manager (SERVER) for TRON
-;
-;	HISTORY:		4/19/2002 [kml] This file was created
-;
-;	COMMENT:		Copyright (c) 2002, Monolith Productions, Inc.
-;
-****************************************************************************/
-
 #ifndef _LIGHTCYCLEMGR_H_
 #define _LIGHTCYCLEMGR_H_
 
-// stl vector
+#include "LightCycleTrail.h"
 #include <vector>
 
-// Defines
-#define CURRENT_TRAIL_ID -1
-
-struct LIGHT_CYCLE_TRAIL_POINT
+class ILightCycleRider
 {
-	LTVector vPoint;
+	public :
 
-	// We're defining accessors for this just in case the underlying datatype
-	// or architecture changes... That way, the calling code won't have to change
-	float GetX() { return vPoint.x; }
-	float GetY() { return vPoint.y; }
-	float GetZ() { return vPoint.z; }
-	void SetX(float x) { vPoint.x = x; }
-	void SetY(float y) { vPoint.y = y; }
-	void SetZ(float z) { vPoint.z = z; }
-};
+		virtual ~ILightCycleRider() {}
 
-struct LIGHT_CYCLE_TRAIL
-{
-	// Collection of wall points
-	std::vector<LIGHT_CYCLE_TRAIL_POINT> collTrailPoints;
-	
-	// Unique ID
-	uint16 wID;
-};
+		// The cycle hits a wall at vPoint. The manager has started the derez of the trail.
+		virtual void OnLightCycleCrash(const LTVector& vPoint) = 0;
 
-struct LIGHT_CYCLIST
-{
-	LIGHT_CYCLIST()
-	{
-		fStartDerezTime = 0.0f;
-		bUpdating = true;
-		pCurTrail = NULL; 
-		wNextTrailID = 0;
-		hObject = NULL;
-		vForward.Init(0,0,0);
-	}
-	~LIGHT_CYCLIST();
+		// The client of the player answers the retry question after a crash.
+		virtual void OnLightCycleRaceReply(bool /*bRetry*/) {}
 
-	LIGHT_CYCLE_TRAIL* FindTrail(uint16 wTrailID);
-
-	// Collection of trails (normally just 1 except in special cases)
-	std::vector<LIGHT_CYCLE_TRAIL*> collTrails;
-
-	// If we die, here's the time we start
-	float fStartDerezTime;
-
-	// Are we updating this cyclist?
-	bool bUpdating;
-
-	// Which trail we're currently "making"
-	LIGHT_CYCLE_TRAIL* pCurTrail;
-
-	// Next trail ID
-	uint16 wNextTrailID;
-
-	// The cycle's current forward vector
-	LTVector vForward;
-
-	// Object associated with this cyclist
-	LTObjRef hObject;
-};
-
-struct LightCycleCollisionInfo
-{
-	LIGHT_CYCLIST* pCyclist;
-	LTVector vCollisionPoint;
+		// Returns true if a shield takes the hit into a trail. The cycle does not crash.
+		virtual bool AbsorbTrailHit() { return false; }
 };
 
 class CLightCycleMgr
 {
-	public:
+	public :
 
 		CLightCycleMgr();
 		~CLightCycleMgr() { Term(); }
 
-		bool Init();
-		void Term();
+		bool	Init();
+		void	Term();
+		void	Update();
 
-		bool AddCyclist(HOBJECT hObj, bool bUpdate = true);
-		bool DerezCyclist(HOBJECT hObj);
-		bool RemoveCyclist(HOBJECT hObj);
-		void Update();
-		bool BeginLightCycleTrail(LIGHT_CYCLIST* pCyclist, LTVector& vPos);
-		bool UpdateLightCycleTrail(LIGHT_CYCLIST* pCyclist, LTVector& vPos, int nTrailID = CURRENT_TRAIL_ID);
-		uint32 AddLightCycleTrailPoint(LIGHT_CYCLIST* pCyclist, LIGHT_CYCLE_TRAIL* pTrail, LTVector& vPos);
+		// hObj is the object that rides the cycle. vStart is a floor point (see GetFloorPoint).
+		bool	AddCyclist(HOBJECT hObj, ILightCycleRider* pRider, uint8 nColorId, const LTVector& vStart, bool bTestCrashes);
+		bool	RemoveCyclist(HOBJECT hObj);
+		bool	IsCyclist(HOBJECT hObj) const { return FindCyclist(hObj) != NULL; }
 
-		void SetUpdating(bool bUpdating) { m_bUpdating = bUpdating; }
-	
-	private:
+		// The objects of the cyclists that ride and have not crashed.
+		void	GetRidingObjects(std::vector<HOBJECT>& objects) const;
 
-		LIGHT_CYCLIST* FindCyclist(HOBJECT hObj);
+		// The trail of the cyclist restarts at vStart.
+		void	RestartTrail(HOBJECT hObj, const LTVector& vStart);
+		void	AddCorner(HOBJECT hObj, const LTVector& vPoint);
 
-		void CreateTrailPointFromVector(LIGHT_CYCLE_TRAIL_POINT &pt, LTVector& vPos);
+		// Derezzes the cycle and its trail, then calls the rider.
+		void	Crash(HOBJECT hObj, const LTVector& vPoint);
 
-		// Collision check
-		bool CheckForCollision(LIGHT_CYCLIST* pCyclist, LightCycleCollisionInfo &info);
+		// Tests a move of the cycle of hObj against all the trails.
+		bool	TestMove(HOBJECT hObj, const LTVector& vFrom, const LTVector& vTo, LTVector* pvHit) const;
+		// Distance to the nearest trail, or a negative value if there is none.
+		float	GetWallDistance(HOBJECT hObj, const LTVector& vPoint) const;
 
-		// Collision handler
-		void HandleCollision(LIGHT_CYCLIST* pCyclist, LightCycleCollisionInfo &info);
+		void	HandleClientMessage(HCLIENT hSender, ILTMessage_Read* pMsg);
 
-		// Collection of light cyclist data
-		std::vector<LIGHT_CYCLIST*> m_collCyclists;
+		// Sends all the cyclists and trails to a client that comes in late, for example after a load.
+		void	SendAll(HCLIENT hClient);
 
-		// Are we updating or not
-		bool m_bUpdating;
+		static LTVector GetFloorPoint(HOBJECT hObj);
+
+	private :
+
+		struct Cyclist
+		{
+			LTObjRef			hObject;
+			// The messages name the cyclist by this id: the object can be gone on the client.
+			uint16				nId;
+			ILightCycleRider*	pRider;
+			uint8				nColorId;
+			CLightCycleTrail	Trail;
+			LTVector			vLastPoint;
+			bool				bTestCrashes;
+			bool				bCrashed;
+			// A new object reaches the clients after this frame: the add message waits.
+			float				fSendTime;
+			bool				bSent;
+		};
+
+		Cyclist*		FindCyclist(HOBJECT hObj) const;
+		void			SendAdd(const Cyclist* pCyclist, HCLIENT hClient);
+		void			SendPoint(uint8 nSubMsg, const Cyclist* pCyclist, const LTVector& vPoint);
+		void			DeleteCyclist(uint32 i);
+
+		std::vector<Cyclist*>	m_Cyclists;
+		uint16					m_nNextId;
+		bool					m_bDebug;
 };
 
 extern CLightCycleMgr* g_pLightCycleMgr;

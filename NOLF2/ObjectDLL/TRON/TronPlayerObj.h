@@ -17,6 +17,7 @@
 #include "PlayerObj.h"
 #include "Ratings.h"
 #include "CharacterMgr.h"
+#include "LightCyclePlayer.h"
 
 class CWeapon;
 class CWeapons;
@@ -115,8 +116,9 @@ class CTronPlayerObj : public CPlayerObj
 		bool AcquirePrimitive(char const* pName);
 
 		// Light cycle functions
-		bool StartLightCycle();
-		bool EndLightCycle();
+	public:
+		void SetLightCyclePhysics(bool bOn) { SetPhysicsModel(bOn ? PPM_LIGHTCYCLE : PPM_NORMAL); }
+	protected:
 		void SetVehiclePhysicsModel(PlayerPhysicsModel eModel);
 		void SetNormalPhysicsModel();
 
@@ -149,6 +151,7 @@ class CTronPlayerObj : public CPlayerObj
 		bool		m_bShieldPrismActive;
 		uint8		m_nShieldPrismVersion;
 		bool		m_bShieldPrismCorrupt;
+		CLightCyclePlayer	m_LightCyclePlayer;
 };
 
 

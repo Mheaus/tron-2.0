@@ -106,6 +106,7 @@ void CTronGameServerShell::OnMessage(HCLIENT hSender, ILTMessage_Read *pMsg)
 	{
 		case MID_COMPILE:	HandlePlayerCompile	(hSender, pMsg);	break;
 		case MID_SWAT_MELEE_ATTACK:	HandleSwatMeleeAttack	(hSender, pMsg);	break;
+		case MID_LIGHT_CYCLE_INFO:	m_LightCycleMgr.HandleClientMessage(hSender, pMsg);	break;
 		default: CGameServerShell::OnMessage(hSender,pMsg);
 	}
 }

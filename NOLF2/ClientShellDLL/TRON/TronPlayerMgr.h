@@ -37,6 +37,8 @@ public:
 
 	void	Pause(LTBOOL bPause);
 	void	Update();
+	virtual void	OnEnterWorld();
+	virtual void	OnExitWorld();
 
 	virtual void DoActivate();
 

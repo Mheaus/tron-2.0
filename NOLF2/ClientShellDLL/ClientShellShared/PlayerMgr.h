@@ -257,6 +257,7 @@ public:
 protected:
 
     void	ShowPlayer(LTBOOL bShow=LTTRUE);
+	bool	IsPlayerModelHidden();
 	void	UpdateServerPlayerModel();
 
 	//		Handle OnMessage Type			(message)

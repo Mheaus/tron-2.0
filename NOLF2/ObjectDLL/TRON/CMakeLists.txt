@@ -357,7 +357,14 @@ add_library(${PROJECT_NAME} SHARED
     SkeletonObject.cpp
     Stdafx.cpp
     TronGameServerShell.cpp
-    TronPlayerObj.cpp)
+    TronPlayerObj.cpp
+    ../../Shared/TRON/LightCycleButeMgr.cpp
+    ../../Shared/TRON/LightCycleTrail.cpp
+    LightCyclePlayer.cpp
+    AILightCycle.cpp
+    LightCycleZone.cpp
+    LightCyclePowerup.cpp
+    ../../Shared/TRON/LightCycleSpeed.cpp)
 
 set_target_properties(${PROJECT_NAME}
     PROPERTIES OUTPUT_NAME Object
