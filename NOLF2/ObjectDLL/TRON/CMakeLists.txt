@@ -360,7 +360,8 @@ add_library(${PROJECT_NAME} SHARED
     TronPlayerObj.cpp
     ../../Shared/TRON/LightCycleButeMgr.cpp
     ../../Shared/TRON/LightCycleTrail.cpp
-    LightCyclePlayer.cpp)
+    LightCyclePlayer.cpp
+    AILightCycle.cpp)
 
 set_target_properties(${PROJECT_NAME}
     PROPERTIES OUTPUT_NAME Object
