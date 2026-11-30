@@ -70,6 +70,7 @@ class CVersionMgr
 		static const TSaveVersion	kSaveVersion__TronPatchRoutine;
 		// Tron port saves from this version on store the subroutine inventory in the client data.
 		static const TSaveVersion	kSaveVersion__TronSubroutines;
+		static const TSaveVersion	kSaveVersion__TronNotes;
 #endif
 	private:
 		static const TSaveVersion	kSaveVersion__CurrentBuild;

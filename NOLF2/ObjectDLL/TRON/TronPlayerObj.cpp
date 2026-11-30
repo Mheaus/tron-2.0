@@ -1222,10 +1222,15 @@ bool CTronPlayerObj::OnTrigger(HOBJECT hSender, const CParsedMsg &cMsg)
 			g_pLTServer->CPrint("ACQUIRENOTE: unknown note %s.", cMsg.GetArg(1).c_str());
 			return true;
 		}
-		// This port has no note screen yet. Only the build points of a build note have an effect.
 		if (pNote->nType == 1 && pNote->nPoints > 0)
 			m_nBuildPoints += pNote->nPoints;
 		g_pLTServer->CPrint("Player acquired note %s (type %d). Build points: %d.", cMsg.GetArg(1).c_str(), pNote->nType, m_nBuildPoints);
+
+		// The client lists the note in the Help Files or Emails menu.
+		CAutoMessage cNoteMsg;
+		cNoteMsg.Writeuint8(MID_NOTE_OBTAINED);
+		cNoteMsg.WriteString(cMsg.GetArg(1));
+		g_pLTServer->SendToClient(cNoteMsg.Read(), GetClient(), MESSAGE_GUARANTEED);
 		return true;
 	}
 	else if(cMsg.GetArg(0) == s_cTok_Acquire_Build_Points)
