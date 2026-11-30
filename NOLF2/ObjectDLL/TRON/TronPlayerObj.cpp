@@ -327,6 +327,8 @@ void CTronPlayerObj::Load(ILTMessage_Read *pMsg, uint32 dwLoadFlags)
 	}
 	LOAD_BYTE(m_byPSets);
 	LOAD_BYTE(m_byOldPSets);
+	// The client starts a loaded game with no permission sets. Send them again.
+	m_byOldPSets = (uint8)~m_byPSets;
 	LOAD_BYTE(m_nArmorPercentage);
 	// Before save version 8 this byte held a part of a float, not a percentage.
 	if( g_pVersionMgr->GetCurrentSaveVersion( ) < CVersionMgr::kSaveVersion__TronCharacterItems )
@@ -477,9 +479,11 @@ void CTronPlayerObj::UpdateInterface( bool bForceUpdate )
 		CAutoMessage cMsg;
 		cMsg.Writeuint8(MID_PLAYER_INFOCHANGE);
 		cMsg.Writeuint8(IC_PSETS_ID);
+		// Retail clients read the sets from the first byte. The native-macos
+		// client reads them from the amount, so write them in both.
+		cMsg.Writeuint8(m_byPSets);
 		cMsg.Writeuint8(0);
-		cMsg.Writeuint8(0);
-		cMsg.Writefloat(m_byPSets);
+		cMsg.Writefloat((LTFLOAT)m_byPSets);
 		g_pLTServer->SendToClient(cMsg.Read(), m_hClient, MESSAGE_GUARANTEED);
 	}
 
