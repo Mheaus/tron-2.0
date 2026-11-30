@@ -88,8 +88,9 @@ struct TronSubroutine
 	char		szCursorFX[SUBROUTINE_MAX_NAME];		// ClientFX on the cursor while the player carries it
 
 	// defense-specific fields
-	uint8		nDeflection;
-	uint8		nAntivirus;
+	// One value for each version (alpha, beta, gold), as the retail data gives them.
+	uint8		nDeflection[3];
+	uint8		nAntivirus[3];
 	uint8		nArmorPiece;
 
 	// utility-specific fields
