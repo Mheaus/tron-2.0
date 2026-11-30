@@ -19,6 +19,9 @@
 #include "PlayerStats.h"
 #include "RatingMgr.h"
 #include "FXButeMgr.h"
+#ifdef _TRONBUILD
+#include "SubroutineMgr.h"
+#endif
 
 
 //
@@ -1362,6 +1365,18 @@ void CClientWeaponDisc::SendDefendMessage( uint8 cBlockMsgType, uint32 nAni ) co
 	// write the length
 	cMsg.Writeuint32( nLength );
 
+#ifdef _TRONBUILD
+	// Retail: a hold block with the Shield_prism subroutine active sends a blocked disc back.
+	if ( MPROJ_START_HOLD_BLOCK == cBlockMsgType )
+	{
+		const PlayerSubroutine *pPrism = g_pSubroutineMgr ? g_pSubroutineMgr->FindInstalledSubroutine( "Shield_prism" ) : LTNULL;
+		bool bActive = pPrism && pPrism->bActive;
+		cMsg.Writeuint8( bActive ? 1 : 0 );
+		cMsg.Writeuint8( bActive ? static_cast< uint8 >( pPrism->eVersion ) : 0 );
+		cMsg.Writeuint8( ( bActive && SUBSTATE_CORRUPT == pPrism->eState ) ? 1 : 0 );
+	}
+#endif
+
 	// send the message
 	ltResult =
 		g_pLTClient->SendToServer(
@@ -1559,6 +1574,7 @@ void CClientWeaponDisc::HandleFireKeyUpTransition()
 	{
 		m_bFireMessageSent = false;
 		m_bDiscNeedsUpdates = false;
+		TraceDisc( "stop control sent" );
 
 		CAutoMessage cMsg;
 		cMsg.Writeuint8( MID_PROJECTILE );

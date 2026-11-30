@@ -60,6 +60,22 @@ To start a level directly, add game arguments with `TRON_ARGS`:
 TRON_ARGS="+runworld worlds/retailsingleplayer/m01-01" docker/linux/tron-play.sh start
 ```
 
+## Speed up the game for play tests
+
+`TimeScale` runs the whole game 2 or 4 times faster: server, client, animations, FX, player movement,
+HUD timers and sounds (higher pitch). It is off by default. Give it on the command line or with
+`LT_TIMESCALE`, which `tron-play.sh` and `tron-session.sh` pass to the game:
+
+```sh
+TRON_ARGS="+TimeScale 4 +runworld worlds/retailsingleplayer/m01-01" docker/linux/tron-play.sh start
+LT_TIMESCALE=2 docker/linux/tron-session.sh start
+```
+
+The details are in `docs/macos.md`. With lavapipe, the frame takes about 60 ms: the game limits the
+player step to 0.1 s and the server to 0.2 s of real time per frame, so at x4 the player and the world
+run slower than x4 when the machine is slow. `LT_DEBUG_FPS` shows the real factor of the client and the
+server (`client_x`, `server_x`).
+
 ## The amd64 build
 
 The amd64 build stays available, for example under Rosetta on a Mac or on an x86 Linux machine:

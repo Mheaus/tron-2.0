@@ -22,6 +22,7 @@
 
 // forward define to reduce header dependancies
 struct WeaponFireInfo;
+struct DISCCLASSDATA;
 
 
 ///
@@ -138,6 +139,29 @@ protected:
 
 	// time at which the deflection started
 	int                 m_nDeflectServerTimeStart;
+
+#ifdef _TRONBUILD
+	// Retail deflection after a blocked hit (a normal block, or a deadly block with Shield_prism).
+	enum EDiscBlock
+	{
+		kDiscBlock_None,
+		kDiscBlock_Blocked,
+		kDiscBlock_Deadly,
+	};
+
+	EDiscBlock          GetBlockType( HOBJECT hObj, float &fDamage, float &fVelocity, LTVector &vDir ) const;
+	DISCCLASSDATA*      GetDiscClassData() const;
+	void                EnterDeflectMode( HOBJECT hBlocker );
+	void                EnterDeadlyDeflectMode( HOBJECT hBlocker, float fDamage, float fVelocity, LTVector const &vDir );
+	void                SmiteObject( HOBJECT hObj );
+
+	float               m_fDeflectStartTime;
+	float               m_fDeflectTotalTime;
+	LTObjRef            m_hDeflector;
+	float               m_fDeadlyDamage;
+	bool                m_bDeadlyDeflect;
+	int                 m_nDeflectUpdateNum;
+#endif
 };
 
 

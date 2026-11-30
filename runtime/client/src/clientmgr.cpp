@@ -52,6 +52,7 @@
 #include "particlesystem.h"
 #include "client_ticks.h"
 #include "iltdrawprim.h"
+#include "timescale.h"
 
 #include "dtxmgr.h"
 
@@ -310,6 +311,8 @@ LTRESULT CClientMgr::Init(const char **resTrees, uint32 nResTrees, uint32 nNumCo
         }
     }
 
+
+    ts_InitFromEnvironment();
 
     //run all of the configuration files
 	uint32 nCurrConfig;
@@ -1051,16 +1054,19 @@ LTRESULT CClientMgr::Update()
     if (dsi_IsClientActive())
 	{
 		m_nCurUpdateTimeMS	= time_GetMSTime();
-		m_nFrameTimeMS		= m_nCurUpdateTimeMS - m_nLastUpdateTimeMS;
+		m_nRealFrameTimeMS	= m_nCurUpdateTimeMS - m_nLastUpdateTimeMS;
 		m_nLastUpdateTimeMS	= m_nCurUpdateTimeMS;
 
+		m_nFrameTimeMS		= ScaleFrameTime(m_nRealFrameTimeMS);
+		m_nScaledTimeMS		+= m_nFrameTimeMS;
+
         m_FrameTime			= m_nFrameTimeMS / 1000.0f;
-		m_CurTime			= m_nCurUpdateTimeMS / 1000.0f;
+		m_CurTime			= m_nScaledTimeMS / 1000.0f;
 
         UpdateFrameRate();
     }
 
-    ilt_directmusicmgr->Update(m_nFrameTimeMS);
+    ilt_directmusicmgr->Update(m_nRealFrameTimeMS);
 
     // Sleep in between frames.. helpful for debugging so it doesn't hog
     // all the processor time.
@@ -1181,7 +1187,7 @@ LTRESULT CClientMgr::Update()
     {
         DGParams foo ("Framerate (0 - 60)", 0.0f, 60.0f, GetDGColorsRYG());
         graph_mgr->Mgr()->UpdateGraph(&g_CV_ShowFrameRate,
-            1.0f / m_FrameTime, foo);
+            1000.0f / m_nRealFrameTimeMS, foo);
     }
 
     // Memory stats.
@@ -1474,6 +1480,9 @@ void cm_Init()
 	g_pClientMgr->m_nLastUpdateTimeMS = time_GetMSTime();
 	g_pClientMgr->m_nCurUpdateTimeMS = 0;
 	g_pClientMgr->m_nFrameTimeMS = 0;
+	g_pClientMgr->m_nRealFrameTimeMS = 0;
+	g_pClientMgr->m_nScaledTimeMS = g_pClientMgr->m_nLastUpdateTimeMS;
+	g_pClientMgr->m_fScaledTimeRemainderMS = 0.0f;
 
 	g_pClientMgr->m_FrameTime = 0.0f;
 	g_pClientMgr->m_CurTime = 0.0f;
@@ -1904,6 +1913,21 @@ void CClientMgr::OnExitServer(CClientShell *pShell) {
 
     // Shutdown the server mirror console state.
     cc_TermState(&m_ServerConsoleMirror);
+}
+
+uint32 CClientMgr::ScaleFrameTime(uint32 nRealFrameTimeMS)
+{
+	float fScale = ts_GetTimeScale();
+	if (fScale == 1.0f)
+	{
+		m_fScaledTimeRemainderMS = 0.0f;
+		return nRealFrameTimeMS;
+	}
+
+	float fScaledMS = nRealFrameTimeMS * fScale + m_fScaledTimeRemainderMS;
+	uint32 nScaledMS = (uint32)fScaledMS;
+	m_fScaledTimeRemainderMS = fScaledMS - nScaledMS;
+	return nScaledMS;
 }
 
 void CClientMgr::RunCommandLine(uint32 flags)
