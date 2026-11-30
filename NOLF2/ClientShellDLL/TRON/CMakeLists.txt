@@ -83,6 +83,7 @@ add_library(${PROJECT_NAME} SHARED
     ../ClientShellShared/HUDBar.cpp
     ../ClientShellShared/HUDChatInput.cpp
     ../ClientShellShared/HUDDamage.cpp
+    ../ClientShellShared/HUDDamageDir.cpp
     ../ClientShellShared/HUDDecision.cpp
     ../ClientShellShared/HUDDisplayMeter.cpp
     ../ClientShellShared/HUDDistance.cpp
