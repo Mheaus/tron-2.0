@@ -266,12 +266,9 @@ void CTronTargetMgr::Update()
 	}
 
 	// is this a gadget target
-	if (IsGadgetActivatable(m_hTarget) && (fDistAway <= m_fActivationRange))
-	{
-		// looks like we can use a gadget on it...
-		SetGadgetTarget(false);
-		return;
-	}
+	// Tron has no gadgets. The Tron PSet user flags use the bits of the NOLF2 gadget flags,
+	// so a gadget test here hid the prompt of a target that asks for PSets (the SecRezzer).
+
 
 	//are we aiming at a person?
 	if (dwUserFlags & USRFLG_CHARACTER)
