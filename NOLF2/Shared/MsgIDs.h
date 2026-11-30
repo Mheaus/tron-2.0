@@ -155,6 +155,8 @@ enum SwitchingWorldsState
 	// Retail CSHELL.DLL ids: the prompt is "Download Energy" (2) or "Download Health" (3).
 	#define TARGET_PROP_DOWNLOAD_ENERGY			2
 	#define TARGET_PROP_DOWNLOAD_HEALTH			3
+	// The reply holds a string id that replaces the target prompt (InfoString, BinaryBit StringOverrideID).
+	#define TARGET_PROP_STRING_OVERRIDE			8
 #endif
 
 #define MID_OBJECT_MESSAGE						159 // Client -> Server
