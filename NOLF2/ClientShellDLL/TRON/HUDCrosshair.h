@@ -17,7 +17,6 @@ typedef enum
 {
 	RETICLE_NORMAL = 0,
 	RETICLE_INNOCENT,
-	RETICLE_ENEMY,
 	RETICLE_ACTIVATE,
 	NUM_RETICLES
 } eReticleType;
@@ -39,14 +38,13 @@ public:
 
 	void	UpdateLayout();
 
-	void	RenderUnarmed();
-
-	void	RenderArmed();
 	void	RenderArmed(LTBOOL bMenu, LTIntPt pos);
 
 	void	RenderScope();
 
 	void	RenderPSets();
+
+	float	GetReticleSize() const;
 
 	void	Toggle() {m_bEnabled = !m_bEnabled;}
 
@@ -91,7 +89,6 @@ protected:
 	uint16		m_nString;
 
 	bool		m_bEnabled;
-	bool		m_bArmed;
 
 	LTFLOAT		m_fCrosshairGapMin;
 	LTFLOAT		m_fCrosshairGapRange;
