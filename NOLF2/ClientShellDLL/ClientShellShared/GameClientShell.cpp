@@ -4142,6 +4142,13 @@ void CGameClientShell::ResetDynamicWorldProperties(LTBOOL bUseWorldFog)
 		MirrorSConVar("SC_VFogMinYVal", "VFogMinYVal");
 	}
 
+#ifdef _TRONBUILD
+	// As retail, outside the world fog test: the screen glow fog is not world fog.
+	MirrorSConVar("ScreenGlowFogEnable", "ScreenGlowFogEnable");
+	MirrorSConVar("ScreenGlowFogNearZ", "ScreenGlowFogNearZ");
+	MirrorSConVar("ScreenGlowFogFarZ", "ScreenGlowFogFarZ");
+#endif
+
 	//update the shadow information
 	MirrorSConVar("ModelShadow_Proj_Alpha", "ModelShadow_Proj_Alpha");
 	MirrorSConVar("ModelShadow_Proj_MinColorComponent", "ModelShadow_Proj_MinColorComponent");
