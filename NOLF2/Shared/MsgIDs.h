@@ -166,6 +166,8 @@ enum SwitchingWorldsState
 	#define TARGET_PROP_DOWNLOAD_HEALTH			3
 	// The reply holds a string id that replaces the target prompt (InfoString, BinaryBit StringOverrideID).
 	#define TARGET_PROP_STRING_OVERRIDE			8
+	// The Profiler subroutine asks a character for its name, health, armor, weapon and items.
+	#define TARGET_PROP_PROFILE					9
 #endif
 
 #define MID_OBJECT_MESSAGE						159 // Client -> Server
