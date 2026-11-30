@@ -186,6 +186,7 @@ enum SwitchingWorldsState
 #define MID_OPTIMIZE							178	// Object message to the optimizer when the screen closes (1 bit: used)
 #define MID_IOCAM								179	// Server to client: the I/O node camera (uint8 on; if on: position, rotation, target HOBJECT)
 #define MID_IONODE_PING							180	// Server to client: an I/O node ping (uint8 on, uint8 play the sound)
+#define MID_PLAYER_USE_ENERGY					162	// Client to server: a weapon uses energy (float amount). Retail id 162.
 #endif
 
 #define MID_SAVE_GAME                           181
