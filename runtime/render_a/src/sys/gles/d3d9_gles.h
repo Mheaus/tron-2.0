@@ -470,7 +470,7 @@ private:
     void ApplyFixedState();
     void ApplySwapInterval();
     bool CreateGammaPass();
-    void PresentWithGamma(int dw, int dh);
+    void PresentWithGamma(int x, int y, int dw, int dh);
     void ApplySamplers(const FFPKey &key);
     bool BuildKey(const VertexLayout &layout, FFPKey &key);
     void SetUniforms(FFPProgram *pProg, const FFPKey &key);
