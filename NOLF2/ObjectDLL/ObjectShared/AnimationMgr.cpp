@@ -12,6 +12,23 @@
 #include <set>
 #include <string>
 
+static const char* const s_szSpecialFallback = "DXBLoop";
+
+// Logs once for each object and animation. The AIASSERTs are empty in the _FINAL build.
+void LogMissingAnimation( HOBJECT hObject, const char* szAnimation, const char* szFallback )
+{
+	static std::set<std::string> s_setLogged;
+	if( !s_setLogged.insert(std::string(GetObjectName(hObject)) + "|" + szAnimation).second )
+	{
+		return;
+	}
+
+	char szModelName[128] = { '\0' };
+	g_pModelLT->GetModelDBFilename(hObject, szModelName, sizeof(szModelName) - 1);
+	g_pLTServer->CPrint("CAnimationContext: %s (%s) has no animation %s. It plays %s.",
+		GetObjectName(hObject), szModelName, szAnimation, szFallback);
+}
+
 
 //----------------------------------------------------------------------------
 //
@@ -648,15 +665,7 @@ void CAnimationContext::Update()
 							AIASSERT(g_pLTServer->GetModelAnimation(m_hObject) == AnimationInstance.GetAni(), m_hObject, szBuffer);
 
 							// Play ExplosionDeath when animation not found, to make problem very obvious.
-							const char* szAnimName = m_pAnimationMgr->GetAnimation(AnimationInstance.GetIndex(), m_hObject).GetName();
-							static std::set<std::string> s_setLogged;
-							if( s_setLogged.insert(std::string(GetObjectName(m_hObject)) + "|" + szAnimName).second )
-							{
-								char szModelName[128] = { '\0' };
-								g_pModelLT->GetModelDBFilename(m_hObject, szModelName, sizeof(szModelName) - 1);
-								g_pLTServer->CPrint("CAnimationContext: %s (%s) has no animation %s. It plays DXBLoop.",
-									GetObjectName(m_hObject), szModelName, szAnimName);
-							}
+							LogMissingAnimation( m_hObject, m_pAnimationMgr->GetAnimation(AnimationInstance.GetIndex(), m_hObject).GetName(), "DXBLoop" );
 							HMODELANIM hAni = g_pLTServer->GetAnimIndex(m_hObject, "DXBLoop");
 							g_pLTServer->SetModelAnimation(m_hObject, hAni);
 						}
@@ -811,10 +820,16 @@ void CAnimationContext::Update()
 
 void CAnimationContext::SetSpecial(const char* szName)
 {
+	if( getenv("LT_DEBUG_ANIM") )
+	{
+		g_pLTServer->CPrint("LT_DEBUG_ANIM %s: special %s", GetObjectName(m_hObject), szName);
+	}
+
     m_haniSpecial = g_pLTServer->GetAnimIndex(m_hObject, (char*)szName);
 	if ( INVALID_MODEL_ANIM == m_haniSpecial )
 	{
         AIASSERT1( 0, m_hObject, "Could not find scripted animation: %s", szName);
+		LogMissingAnimation( m_hObject, szName, s_szSpecialFallback );
 	}
 
 	// Clear the animation index by setting it to Base.
@@ -837,6 +852,13 @@ void CAnimationContext::SetSpecial(const CAnimationProps& Props)
 
 	AITRACE(AIShowAnimation, ( m_hObject, "Setting special anim %s\n", Animation.GetName() ) );
 
+	if( getenv("LT_DEBUG_ANIM") )
+	{
+		char szProps[256];
+		((CAnimationProps&)Props).GetString(szProps, sizeof(szProps));
+		g_pLTServer->CPrint("LT_DEBUG_ANIM %s: special %s for props %s", GetObjectName(m_hObject), Animation.GetName(), szProps);
+	}
+
 	// Clear the animation index by setting it to Base.
 	// If we do not clear the index, the following animation
 	// may play an undesirable transition.
@@ -855,6 +877,10 @@ void CAnimationContext::SetSpecial(const CAnimationProps& Props)
 	if ( INVALID_MODEL_ANIM == m_haniSpecial )
 	{
         AIASSERT1( 0, m_hObject, "Could not find scripted animation: %s", Animation.GetName());
+		char szAnimation[256];
+		int nLength = snprintf(szAnimation, sizeof(szAnimation), "%s for props ", Animation.GetName());
+		((CAnimationProps&)Props).GetString(szAnimation + nLength, sizeof(szAnimation) - nLength);
+		LogMissingAnimation( m_hObject, szAnimation, s_szSpecialFallback );
 	}
 }
 
@@ -1508,6 +1534,13 @@ const CAnimation& CAnimationMgr::FindAnimation(const CAnimationProps& Props,
 	  sprintf(szBuffer, "Could not find anim with props:\n");
 	  props.GetString(szBuffer + strlen(szBuffer), 256 - (uint)strlen(szBuffer));				
 	  AIASSERT(0, hObject, szBuffer);
+
+	  if( hObject )
+	  {
+		  char szProps[256] = "props ";
+		  props.GetString(szProps + 6, sizeof(szProps) - 6);
+		  LogMissingAnimation( hObject, szProps, "Base" );
+	  }
 	}
 
 	it = m_mapAnimationProps.find(AnimationNull.GetProps());
