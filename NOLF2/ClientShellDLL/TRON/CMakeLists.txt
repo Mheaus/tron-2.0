@@ -235,6 +235,7 @@ add_library(${PROJECT_NAME} SHARED
     ArcCtrl.cpp
     ClientFXAndActivateTypeFX.cpp
     ClientWeaponClusterDisc.cpp
+    ClientWeaponContinuousFire.cpp
     ClientWeaponDisc.cpp
     GlobalsInit.cpp
     HUDArmor.cpp
