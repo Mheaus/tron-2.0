@@ -23,6 +23,8 @@
 #endif // _MSC_VER > 1000
 
 #include "GameButeMgr.h"
+#include <map>
+#include <string>
 #include "ltbasetypes.h"
 #include "ScreenSpriteMgr.h"
 
@@ -198,6 +200,14 @@ public:
 	// or z of the vector for the installed version. Without the installed
 	// subroutine, the alpha value that is not corrupt.
 	float				GetInstalledSubroutineValue(const char *pszName, const char *pszKey, float fDefault);
+
+private:
+	void				ReadWeaponValues(const char *pszTag, const char *pszName);
+
+	// <name>.<key><Corrupt><Difficulty> in lower case: alpha, beta and gold values.
+	std::map<std::string, LTVector>	m_WeaponValues;
+
+public:
 
 	// Procedural functions
 	void				GivePlayerProcedural(char * name);
