@@ -1063,6 +1063,9 @@ void Body::Init(const BODYINITSTRUCT& bi)
 
 	// General inventory
 	m_lstInventory = bi.pCharacter->GetInventory();
+#ifdef _TRONBUILD
+	m_aTronItems = bi.pCharacter->GetTronItems();
+#endif
 
 	// Set our state
 	SetState(bi.eBodyState);
@@ -1753,6 +1756,9 @@ void Body::Save(ILTMessage_Write *pMsg, uint32 dwSaveFlags)
 
 	SAVE_bool( m_bCanRevive );
 
+#ifdef _TRONBUILD
+	SaveTronItems(pMsg, m_aTronItems);
+#endif
 }
 
 // ----------------------------------------------------------------------- //
@@ -1856,6 +1862,11 @@ void Body::Load(ILTMessage_Read *pMsg, uint32 dwLoadFlags)
 	{
 		LOAD_bool( m_bCanRevive );
 	}
+
+#ifdef _TRONBUILD
+	if( g_pVersionMgr->GetCurrentSaveVersion( ) >= CVersionMgr::kSaveVersion__TronCharacterItems )
+		LoadTronItems(pMsg, m_aTronItems);
+#endif
 
 	g_pCharacterMgr->AddDeathScene(&m_DeathScene);
 

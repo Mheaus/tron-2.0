@@ -17,6 +17,8 @@
 #include "ParsedMsg.h"
 #include "InventoryButeMgr.h"
 #include "ModelButeMgr.h"
+#include "CharacterMgr.h"
+#include "MsgIDs.h"
 
 BEGIN_CLASS(CoreDump)
 END_CLASS_DEFAULT_FLAGS(CoreDump, GameBase, NULL, NULL, CF_HIDDEN)
@@ -32,6 +34,11 @@ namespace
 	// The first saved value of the current format. An energy is never this NaN, so an older save
 	// (which starts with the energy) is told apart from it.
 	const uint32 kSaveFormatMarker = 0x7fc0dd01;
+	// The format with the Tron items.
+	const uint32 kSaveFormatMarkerItems = 0x7fc0dd02;
+
+	// Retail sends this radius with the item window.
+	const float kWindowRadius = 300.0f;
 
 	// The tetra colour goes through these colours in three equal steps of the lifetime.
 	const LTVector kTetraColors[] =
@@ -52,6 +59,7 @@ CoreDump::CoreDump() : GameBase(OT_NORMAL)
 	m_fRibbonsEndTime = 0.0f;
 	m_fTetrasEndTime = 0.0f;
 	m_fShowTime = 0.0f;
+	m_bWindowOpen = false;
 	m_ActivateTypeHandler.Init( this );
 }
 
@@ -154,6 +162,7 @@ int CoreDump::GetNumItems() const
 	{
 		nItems += iter->nCount;
 	}
+	nItems += (int)m_aTronItems.size();
 	return LTMIN( nItems, kMaxTetras );
 }
 
@@ -207,18 +216,26 @@ void CoreDump::CreateTetras()
 	m_hTetras = pObj->m_hObject;
 
 	// One piece for each item: hide the pieces after the item count.
-	char szPiece[16];
 	for( int nPiece = GetNumItems() + 1; nPiece <= kMaxTetras; ++nPiece )
 	{
-		sprintf(szPiece, "tetra%d", nPiece);
-		HMODELPIECE hPiece = INVALID_MODEL_PIECE;
-		if( g_pModelLT->GetPiece(m_hTetras, szPiece, hPiece) != LT_OK ||
-			g_pModelLT->SetPieceHideStatus(m_hTetras, hPiece, LTTRUE) != LT_OK )
-		{
-			g_pLTServer->CPrint("CoreDump: cannot hide the piece %s of %s", szPiece, pFilename);
-		}
+		HideTetraPiece(nPiece);
 	}
 	UpdateTetraColor(g_pLTServer->GetTime());
+}
+
+void CoreDump::HideTetraPiece(int nPiece)
+{
+	if( !m_hTetras )
+		return;
+
+	char szPiece[16];
+	sprintf(szPiece, "tetra%d", nPiece);
+	HMODELPIECE hPiece = INVALID_MODEL_PIECE;
+	if( g_pModelLT->GetPiece(m_hTetras, szPiece, hPiece) != LT_OK ||
+		g_pModelLT->SetPieceHideStatus(m_hTetras, hPiece, LTTRUE) != LT_OK )
+	{
+		g_pLTServer->CPrint("CoreDump: cannot hide the tetra piece %s", szPiece);
+	}
 }
 
 void CoreDump::RemoveRibbons()
@@ -255,6 +272,17 @@ void CoreDump::Update()
 	if( m_fTotalEnergy <= 0.0f )
 	{
 		SetNextUpdate(UPDATE_NEVER);
+		return;
+	}
+
+	// Retail stops the timers while the item window is open.
+	if( m_bWindowOpen )
+	{
+		const float fFrameTime = g_pLTServer->GetFrameTime();
+		m_fRibbonsEndTime += fFrameTime;
+		m_fTetrasEndTime += fFrameTime;
+		m_fShowTime += fFrameTime;
+		SetNextUpdate(UPDATE_NEXT_FRAME);
 		return;
 	}
 
@@ -298,6 +326,12 @@ void CoreDump::HandleActivate(HOBJECT hSender)
 		return;
 	}
 
+	if( m_bWindowOpen )
+	{
+		g_pLTServer->CPrint("CoreDump %s: the item window is already open.", GetObjectName(m_hObject));
+		return;
+	}
+
 	CTronPlayerObj* pPlayer = (CTronPlayerObj*) g_pLTServer->HandleToObject(hSender);
 	CDestructible* pDest = pPlayer ? pPlayer->GetDestructible() : LTNULL;
 	if( !pDest )
@@ -316,8 +350,7 @@ void CoreDump::HandleActivate(HOBJECT hSender)
 		m_fCurrentHitPoints = 0.0f;
 	}
 
-	// The retail core dump then opens a window (DecisionWindow4) to pick its items one by one.
-	// That window is not done: run the command of each general inventory item instead.
+	// Retail core dumps have no general inventory (NOLF2 Item<n> properties). Give it at once.
 	for( GEN_INVENTORY_LIST::iterator iter = m_lstInventory.begin(); iter != m_lstInventory.end(); ++iter )
 	{
 		char* szCmd = g_pInventoryButeMgr->GetItemCommand(iter->nItemID);
@@ -331,10 +364,95 @@ void CoreDump::HandleActivate(HOBJECT hSender)
 	}
 	if( !m_lstInventory.empty() )
 	{
-		g_pLTServer->CPrint("CoreDump: the item window is not done, %d item(s) given at once", GetNumItems());
+		g_pLTServer->CPrint("CoreDump %s: %d general inventory item(s) given at once.", GetObjectName(m_hObject), (int)m_lstInventory.size());
+		m_lstInventory.clear();
 	}
 
-	Destroy();
+	if( m_aTronItems.empty() )
+	{
+		Destroy();
+		return;
+	}
+	ShowWindow(true);
+}
+
+// Sends the item window ([DecisionWindow4]): one row for each item, with no cost.
+// The player cannot run a virus scan here (the server does not know the installed
+// subroutines), so an infected subroutine shows as Normal, as retail with a failed scan.
+void CoreDump::ShowWindow(bool bShow)
+{
+	m_bWindowOpen = bShow && !m_aTronItems.empty();
+
+	CAutoMessage cMsg;
+	cMsg.Writeuint8(MID_DECISION);
+	cMsg.Writeuint8(m_bWindowOpen ? LTTRUE : LTFALSE);
+	if( m_bWindowOpen )
+	{
+		const int nRows = LTMIN((int)m_aTronItems.size(), MAX_DECISION_CHOICES);
+		cMsg.Writeuint8(LTFALSE);
+		cMsg.Writeuint8(kDecisionWindow_CoreDump);
+		cMsg.Writeuint8((uint8)nRows);
+		for( int nRow = 0; nRow < nRows; ++nRow )
+		{
+			const TronItem& item = m_aTronItems[nRow];
+			cMsg.WriteString(item.sType.c_str());
+			if( stricmp(item.sType.c_str(), "Permission Set") == 0 )
+			{
+				char szPSet[16];
+				sprintf(szPSet, "%d", item.nPSet);
+				cMsg.WriteString(szPSet);
+			}
+			else
+			{
+				cMsg.WriteString(item.sName.c_str());
+			}
+			cMsg.WriteString(item.sBuild.c_str());
+			const bool bInfected = (stricmp(item.sCondition.c_str(), "Infected") == 0);
+			cMsg.WriteString(bInfected ? "Normal" : item.sCondition.c_str());
+			cMsg.Writeuint32(0);
+		}
+		cMsg.WriteObject(m_hObject);
+		cMsg.Writefloat(kWindowRadius);
+	}
+	else
+	{
+		cMsg.WriteObject(m_hObject);
+	}
+	g_pLTServer->SendToClient(cMsg.Read(), LTNULL, MESSAGE_GUARANTEED);
+}
+
+void CoreDump::HandleChoose(uint8 nChoice)
+{
+	if( !m_bWindowOpen )
+		return;
+
+	if( nChoice >= m_aTronItems.size() || nChoice >= MAX_DECISION_CHOICES )
+	{
+		// The player closed the window or walked away. The core dump stays.
+		m_bWindowOpen = false;
+		return;
+	}
+
+	CPlayerObj* pPlayer = g_pCharacterMgr->FindPlayer();
+	if( !pPlayer )
+		return;
+
+	const int nVisiblePieces = GetNumItems();
+	const TronItem item = m_aTronItems[nChoice];
+	if( !GiveTronItem(this, item, pPlayer->m_hObject) )
+		return;
+
+	g_pLTServer->CPrint("CoreDump %s: the player takes item %d (%s %s).", GetObjectName(m_hObject), nChoice + 1, item.sType.c_str(), item.sName.c_str());
+	m_aTronItems.erase(m_aTronItems.begin() + nChoice);
+	HideTetraPiece(nVisiblePieces);
+
+	if( m_aTronItems.empty() )
+	{
+		ShowWindow(false);
+		Destroy();
+		return;
+	}
+	ShowWindow(true);
 }
 
 void CoreDump::Destroy()
@@ -353,7 +471,7 @@ void CoreDump::Save(ILTMessage_Write *pMsg, uint32 dwSaveFlags)
 {
 	if (!pMsg) return;
 
-	SAVE_DWORD(kSaveFormatMarker);
+	SAVE_DWORD(kSaveFormatMarkerItems);
 	SAVE_FLOAT(m_fTotalEnergy);
 	SAVE_FLOAT(m_fCurrentEnergy);
 	SAVE_FLOAT(m_fTotalHitPoints);
@@ -370,6 +488,7 @@ void CoreDump::Save(ILTMessage_Write *pMsg, uint32 dwSaveFlags)
 		SAVE_INT(iter->nItemID);
 		SAVE_BYTE(iter->nCount);
 	}
+	SaveTronItems(pMsg, m_aTronItems);
 
 	m_ActivateTypeHandler.Save(pMsg);
 }
@@ -380,7 +499,7 @@ void CoreDump::Load(ILTMessage_Read *pMsg, uint32 dwLoadFlags)
 
 	uint32 dwFirst;
 	LOAD_DWORD(dwFirst);
-	if( dwFirst != kSaveFormatMarker )
+	if( dwFirst != kSaveFormatMarker && dwFirst != kSaveFormatMarkerItems )
 	{
 		float fTotalEnergy;
 		memcpy(&fTotalEnergy, &dwFirst, sizeof(fTotalEnergy));
@@ -407,6 +526,10 @@ void CoreDump::Load(ILTMessage_Read *pMsg, uint32 dwLoadFlags)
 		LOAD_INT(item.nItemID);
 		LOAD_BYTE(item.nCount);
 		m_lstInventory.push_back(item);
+	}
+	if( dwFirst == kSaveFormatMarkerItems )
+	{
+		LoadTronItems(pMsg, m_aTronItems);
 	}
 
 	m_ActivateTypeHandler.Load(pMsg);

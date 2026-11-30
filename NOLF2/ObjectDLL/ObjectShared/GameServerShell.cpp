@@ -34,6 +34,7 @@
 #include "DecisionObject.h"
 #ifdef _TRONBUILD
 #include "ArchiveBin.h"
+#include "CoreDump.h"
 #endif
 #include "DebugLineSystem.h"
 #include "AIVolumeMgr.h"
@@ -2414,6 +2415,13 @@ void CGameServerShell::HandleDecision(HCLIENT hSender, ILTMessage_Read *pMsg)
 		ArchiveBin *pBin = (ArchiveBin*)g_pLTServer->HandleToObject( hObj );
 		if( pBin )
 			pBin->HandleChoose( nChoice );
+		return;
+	}
+	if( hObj && IsKindOf( hObj, "CoreDump" ))
+	{
+		CoreDump *pCoreDump = (CoreDump*)g_pLTServer->HandleToObject( hObj );
+		if( pCoreDump )
+			pCoreDump->HandleChoose( nChoice );
 		return;
 	}
 #endif

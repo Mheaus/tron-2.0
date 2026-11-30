@@ -17,12 +17,14 @@
 #include "GameBase.h"
 #include "GeneralInventory.h"
 #include "ActivateTypeMgr.h"
+#include "TronItem.h"
 
 // The core dump that a dead program leaves, as the retail object.lto does it:
 // - a looping ribbon effect that fades and goes away after 29.9 seconds,
 // - a tetra model with one visible piece for each item (up to 3),
 // - the whole object goes away after 50 seconds,
-// - the player activates it to get its energy and hit points.
+// - the player activates it to get its energy and hit points, then takes its items one by one
+//   in the item window ([DecisionWindow4]). The timers stop while the window is open.
 // The energy decays by 1 unit each second, and the hit points decay with it.
 class CoreDump : public GameBase
 {
@@ -32,7 +34,12 @@ class CoreDump : public GameBase
 		~CoreDump();
 
 		void SetInventory(GEN_INVENTORY_LIST& lst) { m_lstInventory = lst; }
+		void SetTronItems(const TronItemArray& aItems) { m_aTronItems = aItems; }
 		void Init(float fEnergy, float fHitPoints);
+
+		// The client sends the row of the item window that the player picks, or a row
+		// past the end when the player closes the window.
+		void HandleChoose(uint8 nChoice);
 
 	protected :
 
@@ -55,6 +62,8 @@ class CoreDump : public GameBase
 		void UpdateTetraColor(float fTime);
 		void Destroy();
 		int  GetNumItems() const;
+		void ShowWindow(bool bShow);
+		void HideTetraPiece(int nPiece);
 
 		float m_fTotalEnergy;
 		float m_fCurrentEnergy;
@@ -69,6 +78,8 @@ class CoreDump : public GameBase
 		LTObjRef m_hTetras;
 
 		GEN_INVENTORY_LIST		m_lstInventory;	// General inventory items (see GeneralInventory.h)
+		TronItemArray			m_aTronItems;
+		bool					m_bWindowOpen;
 		CActivateTypeHandler	m_ActivateTypeHandler;
 };
 

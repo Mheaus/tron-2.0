@@ -124,7 +124,8 @@ void CHUDDecision::Show(ILTMessage_Read *pMsg)
 		g_pLTClient->CPrint("CHUDDecision::Show() : show");
 
 #ifdef _TRONBUILD
-		bool bArchiveBin = (pMsg->Readuint8() == kDecisionWindow_ArchiveBin);
+		uint8 nWindow = pMsg->Readuint8();
+		bool bArchiveBin = (nWindow == kDecisionWindow_ArchiveBin || nWindow == kDecisionWindow_CoreDump);
 		if (bArchiveBin)
 		{
 			FillArchiveBinWindow(pMsg);
@@ -441,7 +442,11 @@ void CHUDDecision::FillArchiveBinWindow(ILTMessage_Read *pMsg)
 		m_pBinRow[i]->GetColumn(1)->SetString(szText);
 		m_pBinRow[i]->GetColumn(2)->SetString(szBuild[0] ? szBuild : " ");
 		m_pBinRow[i]->GetColumn(3)->SetString(szCondition[0] ? szCondition : " ");
-		FormatString(IDS_ARCHIVEBIN_ENERGY, szText, sizeof(szText), nCost);
+		// Retail shows the cost only when it is not 0, so core dump rows have no cost.
+		if (nCost > 0)
+			FormatString(IDS_ARCHIVEBIN_ENERGY, szText, sizeof(szText), nCost);
+		else
+			strcpy(szText, " ");
 		m_pBinRow[i]->GetColumn(4)->SetString(szText);
 
 		m_pBinRow[i]->Show(LTTRUE);

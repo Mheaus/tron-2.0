@@ -882,6 +882,16 @@ LTBOOL CCharacter::ReadProp(ObjectCreateStruct *pStruct)
 		}
 	}
 
+#ifdef _TRONBUILD
+	m_aTronItems.clear();
+	for (int nItem = 1; nItem <= kMaxCharacterTronItems; ++nItem)
+	{
+		TronItem tronItem = ReadTronItemProps(nItem, false);
+		if (!tronItem.IsEmpty())
+			m_aTronItems.push_back(tronItem);
+	}
+#endif
+
     return LTTRUE;
 }
 
@@ -3907,6 +3917,10 @@ void CCharacter::Save(ILTMessage_Write *pMsg)
 	
 	m_Keys.Save(pMsg);
 
+#ifdef _TRONBUILD
+	SaveTronItems(pMsg, m_aTronItems);
+#endif
+
 	SAVE_bool(m_bMakeBody);
 	SAVE_bool(m_bPermanentBody);
 	SAVE_BYTE(m_iPermissionSet);
@@ -4041,6 +4055,11 @@ void CCharacter::Load(ILTMessage_Read *pMsg)
 	}
 
 	m_Keys.Load( pMsg );
+
+#ifdef _TRONBUILD
+	if( g_pVersionMgr->GetCurrentSaveVersion( ) >= CVersionMgr::kSaveVersion__TronCharacterItems )
+		LoadTronItems(pMsg, m_aTronItems);
+#endif
 
 	LOAD_bool(m_bMakeBody);
 	LOAD_bool(m_bPermanentBody);
