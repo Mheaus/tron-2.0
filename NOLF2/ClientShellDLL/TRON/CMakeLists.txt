@@ -251,6 +251,7 @@ add_library(${PROJECT_NAME} SHARED
     HUDIONodeCam.cpp
     IOCamera.cpp
     ConsoleVarRampMgr.cpp
+    HUDCamFX.cpp
     ProceduralCtrl.cpp
     OptimizerCtrl.cpp
     RatingMgr.cpp
