@@ -19,6 +19,7 @@
 #include "ClientRes.h"
 #include "LightCycleClientMgr.h"
 #include "VersionMgr.h"
+#include "UtilitySubroutines.h"
 
 CTronPlayerMgr* g_pTronPlayerMgr = NULL;
 
@@ -234,6 +235,7 @@ void CTronPlayerMgr::Update()
 
 	CLightCycleClientMgr::Instance().Update();
 	m_ConsoleVarRamps.Update();
+	UtilitySubroutines::Update();
 
 	if (m_bTransferringEnergy)
 	{
@@ -381,6 +383,7 @@ void CTronPlayerMgr::OnEnterWorld()
 	CPlayerMgr::OnEnterWorld();
 	m_bCamFX = false;
 	CLightCycleClientMgr::Instance().OnEnterWorld();
+	UtilitySubroutines::MarkDirty();
 }
 
 void CTronPlayerMgr::OnExitWorld()
