@@ -409,8 +409,8 @@ bool AILightCycle::ChooseTurn(float fNow, float fLookAhead, int& nNewHeading)
 		return true;
 	}
 
-	// Blocked: take the side with the most road.
-	if (fRoomLeft < kMinTurnRoom && fRoomRight < kMinTurnRoom && fRoomLeft <= fAhead && fRoomRight <= fAhead)
+	// Blocked: take the side with the most road. A side with less road than ahead only starts a zigzag.
+	if (LTMAX(fRoomLeft, fRoomRight) <= fAhead)
 	{
 		return false;
 	}
