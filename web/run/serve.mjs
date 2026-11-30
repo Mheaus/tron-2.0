@@ -12,6 +12,8 @@ const TYPES = {
 // mounts: { '/url-prefix/': '/directory/' }
 export function serve(mounts, port = 0, host = '127.0.0.1') {
   const server = http.createServer((req, res) => {
+    // A listener added before this one answered the request.
+    if (req.dontServe) return;
     const url = new URL(req.url, 'http://x');
     const pathname = decodeURIComponent(url.pathname);
     const prefix = Object.keys(mounts).find((p) => pathname.startsWith(p));
