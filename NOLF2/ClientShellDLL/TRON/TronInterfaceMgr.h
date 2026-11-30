@@ -44,12 +44,19 @@ public:
 
 	bool			IsDisplayingProgress() {return m_bDisplayProgress;}
 
+	// The optimizer that opened the subroutines screen, or NULL.
+	// The screen calls SetOptimizerUsed() when the player optimizes a subroutine.
+	HOBJECT			GetOptimizer() const { return m_hOptimizer; }
+	void			SetOptimizerUsed() { m_bOptimizerUsed = true; }
+
 protected:
 	// Message function
 	virtual LTBOOL OnMessage(uint8 messageID, ILTMessage_Read *pMsg);
 
 	void			OnNoteObtained(const char* pszName);
 	void			ShowNextEmail();
+	void			OpenOptimizer(HOBJECT hOptimizer);
+	void			SendOptimizerReply();
 
 private:
 	CTronHUDMgr			m_HUD;					// Heads-Up Display
@@ -61,5 +68,8 @@ private:
 
 	// Retail opens each new email in the popup, the last one first, when no popup shows.
 	std::vector<CTronNoteList::Note>	m_aPendingEmails;
+
+	HOBJECT				m_hOptimizer;
+	bool				m_bOptimizerUsed;
 };
 #endif // __TRONINTERFACE_MGR_H__

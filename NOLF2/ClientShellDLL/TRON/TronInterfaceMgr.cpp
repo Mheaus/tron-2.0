@@ -30,6 +30,8 @@
 
 CTronInterfaceMgr::CTronInterfaceMgr() : CInterfaceMgr()
 {
+	m_hOptimizer = LTNULL;
+	m_bOptimizerUsed = false;
 }
 
 
@@ -75,6 +77,8 @@ void CTronInterfaceMgr::Term()
 
 void CTronInterfaceMgr::OnExitWorld()
 {
+	m_hOptimizer = LTNULL;
+	m_bOptimizerUsed = false;
 	g_pMissionText->Clear();
 	g_pChatInput->OnExitWorld();
 	g_pSubtitles->Clear();
@@ -266,6 +270,12 @@ LTBOOL CTronInterfaceMgr::OnMessage(uint8 messageID, ILTMessage_Read *pMsg)
 			return LTTRUE;
 		}
 
+		case MID_OPTIMIZER:
+		{
+			OpenOptimizer(pMsg->ReadObject());
+			return LTTRUE;
+		}
+
 		default:
 		{
 			// Call the base class
@@ -318,9 +328,46 @@ void CTronInterfaceMgr::OnEnterWorld(LTBOOL bRestoringGame)
 
 void CTronInterfaceMgr::UpdatePlayingState()
 {
+	// The player closed the subroutines screen of an optimizer.
+	if (m_hOptimizer)
+		SendOptimizerReply();
 	g_pSubroutineMgr->Update();
 	CInterfaceMgr::UpdatePlayingState();
 	ShowNextEmail();
+}
+
+// As retail: the optimizer opens the subroutines screen, only in play.
+void CTronInterfaceMgr::OpenOptimizer(HOBJECT hOptimizer)
+{
+	if (!hOptimizer)
+		return;
+	if (m_eGameState != GS_PLAYING)
+	{
+		// Retail does not answer here either; the server keeps the optimizer paused.
+		g_pLTClient->CPrint("CTronInterfaceMgr: an optimizer opened outside of play, ignored.");
+		return;
+	}
+
+	m_hOptimizer = hOptimizer;
+	m_bOptimizerUsed = false;
+	SwitchToScreen(SCREEN_ID_SUBROUTINES);
+	g_pSubroutineMgr->PopulateSubroutineScreen();
+}
+
+void CTronInterfaceMgr::SendOptimizerReply()
+{
+	if (!m_bOptimizerUsed)
+		g_pLTClient->CPrint("CTronInterfaceMgr: the subroutines screen closed, no subroutine was optimized.");
+
+	CAutoMessage cMsg;
+	cMsg.Writeuint8(MID_OBJECT_MESSAGE);
+	cMsg.WriteObject(m_hOptimizer);
+	cMsg.Writeuint32(MID_OPTIMIZE);
+	cMsg.Writebool(m_bOptimizerUsed);
+	g_pLTClient->SendToServer(cMsg.Read(), MESSAGE_GUARANTEED);
+
+	m_hOptimizer = LTNULL;
+	m_bOptimizerUsed = false;
 }
 
 void CTronInterfaceMgr::OnNoteObtained(const char* pszName)
