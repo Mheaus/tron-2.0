@@ -123,12 +123,12 @@ char *g_SubStates[] =
 };
 int g_nNumSubStates = (sizeof(g_SubStates) / sizeof(char *));
 
-// Subroutine conditions (subject to change)
+// The retail conditions. The archive bins and the levels send "Foreign".
 char *g_SubConditions[] =
 {
 	"NORMAL",
 	"INFECTED",
-	"NONCOMPATIBLE"
+	"FOREIGN"
 };
 int g_nNumSubConditions = (sizeof(g_SubConditions) / sizeof(char *));
 
