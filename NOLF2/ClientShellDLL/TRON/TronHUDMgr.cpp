@@ -78,6 +78,7 @@ LTBOOL CTronHUDMgr::Init()
 
 	// Tron-specific items
 	m_itemArray.push_back(&m_Permissions);
+	m_itemArray.push_back(&m_Profiler);
 	m_itemArray.push_back(&m_HealthEnergy);
 
 	m_itemArray.push_back(&m_Armor);
