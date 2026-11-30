@@ -931,7 +931,8 @@ void client_input(SDL_Event e)
 
 // Test hook: LT_DEBUG_INPUTFILE names a file. Each line of it becomes an input event, then the file
 // is deleted. Lines: "keydown <SDL key name>", "keyup <name>", "mousedown 1|3", "mouseup 1|3",
-// "motion <dx> <dy>". Tests use it to play a window that does not have the focus.
+// "motion <dx> <dy>", "moveto <x> <y>" (window position, also used by the next button events).
+// Tests use it to play a window that does not have the focus.
 static void PushDebugInputFile()
 {
 	static const char* s_pszFile = getenv("LT_DEBUG_INPUTFILE");
@@ -940,6 +941,8 @@ static void PushDebugInputFile()
 	FILE* pFile = fopen(s_pszFile, "r");
 	if (!pFile)
 		return;
+	static int s_nCursorX = 0;
+	static int s_nCursorY = 0;
 	char szLine[128];
 	while (fgets(szLine, sizeof(szLine), pFile))
 	{
@@ -960,12 +963,26 @@ static void PushDebugInputFile()
 		{
 			e.type = strcmp(szVerb, "mousedown") ? SDL_MOUSEBUTTONUP : SDL_MOUSEBUTTONDOWN;
 			e.button.button = (uint8)atoi(szArg);
+			e.button.x = s_nCursorX;
+			e.button.y = s_nCursorY;
 		}
 		else if (!strcmp(szVerb, "motion"))
 		{
 			e.type = SDL_MOUSEMOTION;
 			e.motion.xrel = atoi(szArg);
 			e.motion.yrel = nDy;
+			e.motion.x = s_nCursorX;
+			e.motion.y = s_nCursorY;
+		}
+		else if (!strcmp(szVerb, "moveto"))
+		{
+			e.type = SDL_MOUSEMOTION;
+			e.motion.xrel = atoi(szArg) - s_nCursorX;
+			e.motion.yrel = nDy - s_nCursorY;
+			s_nCursorX = atoi(szArg);
+			s_nCursorY = nDy;
+			e.motion.x = s_nCursorX;
+			e.motion.y = s_nCursorY;
 		}
 		else
 		{
