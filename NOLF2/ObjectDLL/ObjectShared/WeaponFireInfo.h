@@ -36,6 +36,8 @@ struct WeaponFireInfo
 #ifdef _TRONBUILD
 		, fDamageMultiplier( 1.0f )
 		, nVectorsPerRound( 0 )
+		, nSubroutineVersion( 0xff )
+		, bSubroutineCorrupt( false )
 #endif
 	{
 	}
@@ -106,6 +108,10 @@ struct WeaponFireInfo
 	// weapons, the number of vectors (0: the value of the weapon).
 	float fDamageMultiplier;
 	uint8 nVectorsPerRound;
+
+	// The installed version of the subroutine of the weapon (0-2), 0xff without one.
+	uint8 nSubroutineVersion;
+	bool  bSubroutineCorrupt;
 #endif
 };
 

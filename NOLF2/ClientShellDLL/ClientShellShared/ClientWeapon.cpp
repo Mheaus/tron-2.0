@@ -4889,6 +4889,14 @@ void CClientWeapon::SendFireMessage( bool bFire,
 	// CTronPlayerObj::GetExtraFireMessageInfo reads these first.
 	cMsg.Writefloat( GetWeaponSubroutineValue( "DamageMultiplier", 1.0f ) );
 	cMsg.Writeuint8( (uint8)LTCLAMP( GetVectorsPerRound(), 0, 255 ) );
+	{
+		const PlayerSubroutine *pSub = ( m_pWeapon && m_pWeapon->szSubroutineNeeded && m_pWeapon->szSubroutineNeeded[0] && g_pSubroutineMgr ) ?
+			g_pSubroutineMgr->FindInstalledSubroutine( m_pWeapon->szSubroutineNeeded ) : LTNULL;
+		// Without the installed subroutine, the weapon uses the alpha values (as GetWeaponSubroutineValue).
+		const bool bHasSubroutine = m_pWeapon && m_pWeapon->szSubroutineNeeded && m_pWeapon->szSubroutineNeeded[0];
+		cMsg.Writeuint8( bHasSubroutine ? (uint8)( pSub ? pSub->eVersion : VERSION_ALPHA ) : 0xff );
+		cMsg.Writebool( pSub && pSub->eState == SUBSTATE_CORRUPT );
+	}
 #endif
 
 	// add any extra info needed for the fire message

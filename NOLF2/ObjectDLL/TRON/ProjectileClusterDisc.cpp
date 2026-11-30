@@ -18,6 +18,8 @@
 #include "WeaponFireInfo.h"
 #include "Weapons.h"
 #include "Weapon.h"
+#include "Explosion.h"
+#include "SubroutineButes.h"
 
 //
 // LithTech Macros
@@ -66,6 +68,23 @@ LTBOOL CClusterDisc::Setup( CWeapon const *pWeapon, WeaponFireInfo const &info )
 {
 	// setup the base class
 	LTBOOL bResult = CDisc::Setup( pWeapon, info );
+
+	// Retail 0x100356e0: the burst makes an explosion with the ammo of the Cluster subroutine version.
+	m_nBurstExplosionAmmoId = WMGR_INVALID_ID;
+	if ( kSubroutineVersionNone != info.nSubroutineVersion && pWeapon && pWeapon->GetWeaponData()->szSubroutineNeeded )
+	{
+		const std::string strAmmo = GetSubroutineVersionString( pWeapon->GetWeaponData()->szSubroutineNeeded,
+			"BurstExplosionAmmoName", info.nSubroutineVersion, info.bSubroutineCorrupt );
+		AMMO const *pBurstAmmo = strAmmo.empty() ? LTNULL : g_pWeaponMgr->GetAmmo( strAmmo.c_str() );
+		if ( pBurstAmmo )
+		{
+			m_nBurstExplosionAmmoId = (uint8)pBurstAmmo->nId;
+		}
+		else if ( !strAmmo.empty() )
+		{
+			g_pLTServer->CPrint( "CClusterDisc: no ammo %s, the burst makes no explosion", strAmmo.c_str() );
+		}
+	}
 
 	// determine the angle (with no perturb) between shards in the spread
 	float fYawBetweenShards = 2.0f * info.fHorizontalSpread / static_cast< float >( info.nNumberOfShards );
@@ -202,6 +221,8 @@ void CClusterDisc::EnterReturnMode( bool bImpact )
 {
 	if ( !bImpact )
 	{
+		CreateBurstExplosion();
+
 		//
 		// The disc is NOT entereing return mode due to an impact, so create
 		// the shards.  This is here because the shards had a tendancy to
@@ -259,6 +280,32 @@ void CClusterDisc::EnterReturnMode( bool bImpact )
 	CDisc::EnterReturnMode( bImpact );
 }
 
+
+void CClusterDisc::CreateBurstExplosion()
+{
+	if ( WMGR_INVALID_ID == m_nBurstExplosionAmmoId )
+	{
+		return;
+	}
+
+	HCLASS hClass = g_pLTServer->GetClass( "Explosion" );
+	if ( !hClass )
+	{
+		g_pLTServer->CPrint( "CClusterDisc: no Explosion class, the burst makes no explosion" );
+		return;
+	}
+
+	ObjectCreateStruct theStruct;
+	INIT_OBJECTCREATESTRUCT( theStruct );
+	g_pLTServer->GetObjectPos( m_hObject, &theStruct.m_Pos );
+	g_pLTServer->GetObjectRotation( m_hObject, &theStruct.m_Rotation );
+
+	Explosion *pExplosion = (Explosion*)g_pLTServer->CreateObject( hClass, &theStruct );
+	if ( pExplosion )
+	{
+		pExplosion->Setup( GetFiredFrom(), m_nBurstExplosionAmmoId );
+	}
+}
 
 // ----------------------------------------------------------------------- //
 //
