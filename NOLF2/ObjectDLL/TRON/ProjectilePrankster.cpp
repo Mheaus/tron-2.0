@@ -17,6 +17,8 @@
 #include "SubroutineButes.h"
 #include "ServerUtilities.h"
 #include "DamageTypes.h"
+#include "PlayerObj.h"
+#include "MsgIDs.h"
 
 BEGIN_CLASS(CProjectilePrankster)
 END_CLASS_DEFAULT_FLAGS(CProjectilePrankster, CProjectile, NULL, NULL, CF_HIDDEN)
@@ -77,6 +79,8 @@ LTBOOL CProjectilePrankster::Setup( CWeapon const* pWeapon, WeaponFireInfo const
 		return LTFALSE;
 	}
 
+	SendOwnerMessages( MPROJ_START_SENDING_MESSAGES );
+
 	PROJECTILEFX const* pFX = m_pAmmoData ? m_pAmmoData->pProjectileFX : LTNULL;
 	PRANKSTERCLASSDATA const* pData = pFX ? dynamic_cast< PRANKSTERCLASSDATA const* >( pFX->pClassData ) : LTNULL;
 
@@ -118,6 +122,59 @@ LTBOOL CProjectilePrankster::Setup( CWeapon const* pWeapon, WeaponFireInfo const
 	return LTTRUE;
 }
 
+// Retail Setup step 6 and RemoveObject 0x10040810. The weapon of the owner
+// forwards the detonate message of the client to the bits on its list.
+void CProjectilePrankster::SendOwnerMessages( uint8 nSubType ) const
+{
+	if ( !m_hFiredFrom )
+	{
+		return;
+	}
+
+	CAutoMessage cMsg;
+	cMsg.Writeuint32( MID_PROJECTILE );
+	cMsg.Writeuint8( nSubType );
+	cMsg.Writeuint8( 1 );
+	cMsg.WriteObject( m_hObject );
+	g_pLTServer->SendToObject( cMsg.Read(), m_hObject, m_hFiredFrom, MESSAGE_GUARANTEED );
+}
+
+// The client of the owner shows its weapon again and can fire a new bit.
+void CProjectilePrankster::RemoveFromWorld()
+{
+	if ( m_bObjectRemoved )
+	{
+		return;
+	}
+
+	SendOwnerMessages( MPROJ_STOP_SENDING_MESSAGES );
+
+	CPlayerObj* pPlayer = IsPlayer( m_hFiredFrom ) ? dynamic_cast< CPlayerObj* >( g_pLTServer->HandleToObject( m_hFiredFrom ) ) : LTNULL;
+	if ( pPlayer && pPlayer->GetClient() )
+	{
+		CAutoMessage cMsg;
+		cMsg.Writeuint8( MID_PROJECTILE );
+		cMsg.Writeuint8( MPROJ_PRANKSTER_REMOVED );
+		g_pLTServer->SendToClient( cMsg.Read(), pPlayer->GetClient(), MESSAGE_GUARANTEED );
+	}
+
+	CProjectile::RemoveObject();
+}
+
+// Retail 0x1003fea0.
+uint32 CProjectilePrankster::ObjectMessageFn( HOBJECT hSender, ILTMessage_Read *pMsg )
+{
+	pMsg->SeekTo( 0 );
+	pMsg->Readuint32();
+	uint8 nSubType = pMsg->Readuint8();
+	if ( nSubType == MPROJ_PRANKSTER_DETONATE && m_eState == kState_Flying && m_bSetup )
+	{
+		Detonate( LTNULL );
+	}
+	pMsg->SeekTo( 0 );
+	return CProjectile::ObjectMessageFn( hSender, pMsg );
+}
+
 uint32 CProjectilePrankster::EngineMessageFn( uint32 messageID, void *pData, LTFLOAT fData )
 {
 	uint32 dwRet = CProjectile::EngineMessageFn( messageID, pData, fData );
@@ -157,7 +214,7 @@ void CProjectilePrankster::RemoveObject()
 		StartElimination();
 		return;
 	}
-	CProjectile::RemoveObject();
+	RemoveFromWorld();
 }
 
 // Retail SetState(2) 0x1004109c.
@@ -195,7 +252,7 @@ void CProjectilePrankster::UpdateElimination()
 
 	m_eState = kState_Done;
 	UpdateVictims();
-	CProjectile::RemoveObject();
+	RemoveFromWorld();
 }
 
 bool CProjectilePrankster::IsAnyVictimSpecialDamaged() const
