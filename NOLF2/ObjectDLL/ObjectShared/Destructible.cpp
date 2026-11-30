@@ -695,6 +695,25 @@ void CDestructible::AddProgressiveDamage(DamageStruct & damage)
 		}
 	}
 
+#ifdef _TRONBUILD
+	// Retail 0x100e7fb4: PRod (33), Corrode (34) and Energy Claw (35) keep one slot per type,
+	// whatever the damager. A new hit renews that slot if it lasts longer, so these do not stack.
+	if ( damage.eType == 33 || damage.eType == 34 || damage.eType == 35 )
+	{
+		for (i=0; i < MAX_PROGRESSIVE_DAMAGE; i++)
+		{
+			if (m_ProgressiveDamage[i].eType == damage.eType)
+			{
+				if (m_ProgressiveDamage[i].fDuration < damage.fDuration)
+				{
+					m_ProgressiveDamage[i] = damage;
+				}
+				return;
+			}
+		}
+	}
+#endif
+
 	if (IsScoreTagType(damage.eType) && IsPlayer(hDamager) && m_bIsPlayer && !IsTakingProgressiveDamage(damage.eType))
 	{
 		CPlayerObj* pPlayer = dynamic_cast<CPlayerObj*> (g_pLTServer->HandleToObject(hDamager));
