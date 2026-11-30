@@ -18,6 +18,7 @@
 #include "Ratings.h"
 #include "CharacterMgr.h"
 #include "LightCyclePlayer.h"
+#include "UtilitySubroutineState.h"
 
 class CWeapon;
 class CWeapons;
@@ -86,6 +87,9 @@ class CTronPlayerObj : public CPlayerObj
 
 		// damage handling (after damage has been dealt)
 		virtual void	HandleDamage(const DamageStruct& damage);
+
+		virtual float	GetFootstepStimulusScale() const;
+		const CUtilitySubroutineState&	GetUtilitySubroutines() const { return m_UtilitySubroutines; }
 
 	protected:
 
@@ -160,6 +164,9 @@ class CTronPlayerObj : public CPlayerObj
 		uint8		m_nShieldPrismVersion;
 		bool		m_bShieldPrismCorrupt;
 		CLightCyclePlayer	m_LightCyclePlayer;
+
+		// The client sends it again at each new world and after a load, so it is not saved.
+		CUtilitySubroutineState	m_UtilitySubroutines;
 };
 
 
