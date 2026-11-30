@@ -296,6 +296,7 @@ add_library(${PROJECT_NAME} SHARED
     TRONScreenMgr.cpp
     TronTargetMgr.cpp
     UtilitySubroutines.cpp
+    HUDProfiler.cpp
     ../../Shared/TRON/LightCycleButeMgr.cpp
     ../../Shared/TRON/LightCycleTrail.cpp
     LightCycleClientMgr.cpp
