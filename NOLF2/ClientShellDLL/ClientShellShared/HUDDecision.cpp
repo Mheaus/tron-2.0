@@ -177,6 +177,10 @@ void CHUDDecision::Show(ILTMessage_Read *pMsg)
 		m_hObject = hObj;
 		m_fRadius = fRad;
 
+#ifdef _TRONBUILD
+		// Set before the range check, so Hide closes the right window type.
+		m_bArchiveBin = bArchiveBin;
+#endif
 		//if we're out of range, bail right away
 		if (!bForce && fRad > 0.0f && fDist > fRad)
 		{
@@ -186,7 +190,6 @@ void CHUDDecision::Show(ILTMessage_Read *pMsg)
 		}
 
 #ifdef _TRONBUILD
-		m_bArchiveBin = bArchiveBin;
 		if (bArchiveBin)
 		{
 			// The server plays the retail bin sound.
@@ -368,7 +371,10 @@ void CHUDDecision::OnObjectRemove(HLOCALOBJ hObj)
 
 #ifdef _TRONBUILD
 	if (m_bArchiveBin)
+	{
 		g_pLTClient->CPrint("CHUDDecision: the archive bin of the open window is removed. The window closes.");
+		m_ArchiveBin.Reset();
+	}
 #endif
 	m_hObject = LTNULL;
 	m_bVisible = LTFALSE;

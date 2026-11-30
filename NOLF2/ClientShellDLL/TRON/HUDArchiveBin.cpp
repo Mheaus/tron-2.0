@@ -400,8 +400,11 @@ float CHUDArchiveBin::TransferTime(const char* pszType, uint8 nBuild)
 	else if (stricmp(pszType, "Email") == 0)
 		pszKey = "EmailTransfer";
 
-	CAVector vDefault(8.0, 8.0, 8.0);
-	CAVector v = Ratings().Mgr().GetVector("Ratings", pszKey, vDefault);
+	CAVector v(8.0, 8.0, 8.0);
+	if (Ratings().Mgr().Exist("Ratings", pszKey))
+		v = Ratings().Mgr().GetVector("Ratings", pszKey);
+	else
+		g_pLTClient->CPrint("ERROR CHUDArchiveBin: Attributes\\Ratings.txt has no [Ratings] %s. The download takes 8 seconds.", pszKey);
 
 	// The port has no retail Transfer_Rate rating: the server never sends the ratings, and CRatingMgr
 	// keeps the older 0 to 100 scale. So the bin uses the retail initial value.
@@ -506,6 +509,17 @@ bool CHUDArchiveBin::Tick()
 		return false;
 	}
 	return true;
+}
+
+void CHUDArchiveBin::Reset()
+{
+	if (m_hLoopSound)
+		g_pLTClient->SoundMgr()->KillSound(m_hLoopSound);
+	m_hLoopSound = LTNULL;
+	m_hObject = LTNULL;
+	m_bWasDownloading = false;
+	for (Row &row : m_Rows)
+		row.bDownloading = false;
 }
 
 void CHUDArchiveBin::OnClose(uint8 nCode)

@@ -48,6 +48,8 @@ public:
 	void	Choose(uint8 nSlot);
 	// The window closes. Aborts the running downloads.
 	void	OnClose(uint8 nCode);
+	// The bin object is gone (for example after a load): stops the sounds and sends nothing.
+	void	Reset();
 
 	HOBJECT	GetObject() const { return m_hObject; }
 	float	GetRadius() const { return m_fRadius; }
