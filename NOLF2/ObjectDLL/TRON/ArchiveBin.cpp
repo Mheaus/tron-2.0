@@ -6,6 +6,7 @@
 #include "ParsedMsg.h"
 #include "ModelButeMgr.h"
 #include "VersionMgr.h"
+#include "ServerSoundMgr.h"
 
 // The retail ActivateTypes.txt has the HUD text.
 #define ARCHIVEBIN_ACTIVATE_TYPE "Open Archivebin"
@@ -81,7 +82,6 @@ ArchiveBin::ArchiveBin() : Prop()
 {
 	m_byPSets = 0;
 	m_fRadius = 300.0f;
-	m_nRows = 0;
 	m_bCheckContentModels = false;
 	for (Item &item : m_aItems)
 	{
@@ -132,6 +132,7 @@ uint32 ArchiveBin::EngineMessageFn(uint32 messageID, void *pData, LTFLOAT fData)
 				g_pCommonLT->SetObjectFlags(m_hObject, OFT_User, USRFLG_LONG_ACTIVATION, USRFLG_LONG_ACTIVATION);
 				g_pCommonLT->SetObjectFlags(m_hObject, OFT_Flags, 0, FLAG_CLIENTNONSOLID);
 				m_dwFlags &= ~FLAG_CLIENTNONSOLID;
+				UpdateActivateFlag();
 				char szName[128];
 				sprintf(szName, "%s_Frame", GetObjectName(m_hObject));
 				ObjArray<HOBJECT, 1> objArray;
@@ -221,6 +222,7 @@ bool ArchiveBin::Setup()
 	if (!Prop::Setup())
 		return false;
 
+	UpdateActivateFlag();
 	CreateContentModels();
 	return true;
 }
@@ -351,22 +353,41 @@ void ArchiveBin::HandleActivate(HOBJECT hSender)
 	ShowWindow(true);
 }
 
-// Sends the download window ([DecisionWindow2]) with one row for each item that is still in the bin.
+namespace
+{
+	uint8 IndexOf(const std::string &s, const char* const* ppNames, int nNames)
+	{
+		for (int i = 0; i < nNames; ++i)
+		{
+			if (stricmp(s.c_str(), ppNames[i]) == 0)
+				return (uint8)i;
+		}
+		return 0;
+	}
+
+	const char* const kBuilds[] = {"Alpha", "Beta", "Gold"};
+	const char* const kConditions[] = {"Normal", "Infected", "Foreign"};
+}
+
+bool ArchiveBin::IsEmpty() const
+{
+	for (const Item &item : m_aItems)
+	{
+		if (!item.sType.empty() && !item.bWithdrawn)
+			return false;
+	}
+	return true;
+}
+
+// Sends the download window with one entry for each of the six slots. As retail, the client
+// times the download and reports each finished slot. The server pays and gives the item then.
 void ArchiveBin::ShowWindow(bool bShow)
 {
-	m_nRows = 0;
-	if (bShow)
+	if (bShow && IsEmpty())
 	{
-		for (int i = 0; i < ARCHIVEBIN_MAX_ITEMS && m_nRows < MAX_DECISION_CHOICES; ++i)
-		{
-			if (!m_aItems[i].sType.empty() && !m_aItems[i].bWithdrawn)
-				m_aRowItem[m_nRows++] = i;
-		}
-		if (m_nRows == 0)
-		{
-			g_pLTServer->CPrint("ArchiveBin %s: the bin is empty. No download window.", GetObjectName(m_hObject));
-			bShow = false;
-		}
+		g_pLTServer->CPrint("ArchiveBin %s: the bin is empty. No download window.", GetObjectName(m_hObject));
+		g_pServerSoundMgr->PlaySoundFromObject(m_hObject, "Empty_archloop_01", 600.0f, SOUNDPRIORITY_MISC_MEDIUM);
+		return;
 	}
 
 	CAutoMessage cMsg;
@@ -374,26 +395,21 @@ void ArchiveBin::ShowWindow(bool bShow)
 	cMsg.Writeuint8(bShow ? LTTRUE : LTFALSE);
 	if (bShow)
 	{
+		g_pServerSoundMgr->PlaySoundFromObject(m_hObject, "Interface\\snd\\archive_up.wav", m_fRadius, SOUNDPRIORITY_MISC_MEDIUM);
 		cMsg.Writeuint8(LTFALSE);
 		cMsg.Writeuint8(kDecisionWindow_ArchiveBin);
-		cMsg.Writeuint8((uint8)m_nRows);
-		for (int nRow = 0; nRow < m_nRows; ++nRow)
+		for (const Item &item : m_aItems)
 		{
-			const Item &item = m_aItems[m_aRowItem[nRow]];
+			bool bPresent = !item.sType.empty() && !item.bWithdrawn;
+			cMsg.Writeuint8(bPresent ? 1 : 0);
+			if (!bPresent)
+				continue;
 			cMsg.WriteString(item.sType.c_str());
-			if (stricmp(item.sType.c_str(), "Permission Set") == 0)
-			{
-				char szPSet[16];
-				sprintf(szPSet, "%d", item.nPSet);
-				cMsg.WriteString(szPSet);
-			}
-			else
-			{
-				cMsg.WriteString(item.sName.c_str());
-			}
-			cMsg.WriteString(item.sBuild.c_str());
-			cMsg.WriteString(item.sCondition.c_str());
-			cMsg.Writeuint32((uint32)item.fCost);
+			cMsg.WriteString(item.sName.c_str());
+			cMsg.Writeuint8(IndexOf(item.sBuild, kBuilds, 3));
+			cMsg.Writeuint8(IndexOf(item.sCondition, kConditions, 3));
+			cMsg.Writeuint8((uint8)item.nPSet);
+			cMsg.Writefloat(item.fCost);
 		}
 		cMsg.WriteObject(m_hObject);
 		cMsg.Writefloat(m_fRadius);
@@ -405,40 +421,37 @@ void ArchiveBin::ShowWindow(bool bShow)
 	g_pLTServer->SendToClient(cMsg.Read(), LTNULL, MESSAGE_GUARANTEED);
 }
 
-void ArchiveBin::HandleChoose(uint8 nChoice)
+// nCode 0 to 5: the client finished the download of that slot.
+// kArchiveBinClose*: the window closed.
+void ArchiveBin::HandleChoose(uint8 nCode)
 {
-	if (nChoice >= m_nRows)
+	if (nCode < ARCHIVEBIN_MAX_ITEMS)
 	{
-		// 0xff: the client closed the window. MAX_DECISION_CHOICES: the player cancelled it.
-		m_nRows = 0;
+		CTronPlayerObj* pPlayer = static_cast<CTronPlayerObj*>(g_pCharacterMgr->FindPlayer());
+		if (pPlayer)
+			Withdraw(nCode, pPlayer);
 		return;
 	}
 
-	CTronPlayerObj* pPlayer = static_cast<CTronPlayerObj*>(g_pCharacterMgr->FindPlayer());
-	if (!pPlayer)
-		return;
-
-	Withdraw(m_aRowItem[nChoice], pPlayer);
-	ShowWindow(true);
+	// 0xfc: the client closed the window because each download is done.
+	if (nCode != kArchiveBinCloseDone)
+		g_pServerSoundMgr->PlaySoundFromObject(m_hObject, "Interface\\snd\\archive_dn.wav", m_fRadius, SOUNDPRIORITY_MISC_MEDIUM);
 }
 
-// The retail bin downloads an item over time (subroutine "transfer rate").
-// This port gives the item at once.
 void ArchiveBin::Withdraw(int nItem, CTronPlayerObj* pPlayer)
 {
 	Item &item = m_aItems[nItem];
-	if (item.bWithdrawn)
+	if (item.sType.empty() || item.bWithdrawn)
+	{
+		g_pLTServer->CPrint("ArchiveBin %s: the client finished slot %d, but the slot is empty.", GetObjectName(m_hObject), nItem + 1);
 		return;
+	}
 
 	CDestructible* pDamage = pPlayer->GetDestructible();
 	if (pDamage->GetEnergy() < item.fCost)
 	{
-		g_pLTServer->CPrint("ArchiveBin %s: item %d (%s) costs %.0f energy, the player has %.0f.",
+		g_pLTServer->CPrint("ArchiveBin %s: item %d (%s) costs %.0f energy, the player has %.0f. The item stays in the bin.",
 			GetObjectName(m_hObject), nItem + 1, item.sType.c_str(), item.fCost, pDamage->GetEnergy());
-
-		char szMsg[32];
-		sprintf(szMsg, "TRANSMISSION %d", ARCHIVEBIN_INSUFFICIENT_ENERGY_STRING);
-		SendTriggerMsgToObject(this, pPlayer->m_hObject, LTFALSE, szMsg);
 		return;
 	}
 
@@ -448,11 +461,22 @@ void ArchiveBin::Withdraw(int nItem, CTronPlayerObj* pPlayer)
 	pDamage->SetEnergy(pDamage->GetEnergy() - item.fCost);
 	item.bWithdrawn = true;
 	RemoveBerry(nItem);
-	g_pLTServer->CPrint("ArchiveBin %s: downloaded item %d (%s %s) for %.0f energy, at once (the retail download takes time).",
+	g_pLTServer->CPrint("ArchiveBin %s: downloaded item %d (%s %s) for %.0f energy.",
 		GetObjectName(m_hObject), nItem + 1, item.sType.c_str(), item.sName.c_str(), item.fCost);
+
+	if (IsEmpty())
+		UpdateActivateFlag();
 
 	if (!item.sOnWithdraw.empty() && g_pCmdMgr->IsValidCmd(item.sOnWithdraw.c_str()))
 		g_pCmdMgr->Process(item.sOnWithdraw.c_str(), m_hObject, pPlayer->m_hObject);
+}
+
+// Retail: an empty bin cannot be activated, so the player sees no prompt on it.
+void ArchiveBin::UpdateActivateFlag()
+{
+	uint32 dwFlag = IsEmpty() ? 0 : USRFLG_CAN_ACTIVATE;
+	m_dwUsrFlgs = (m_dwUsrFlgs & ~USRFLG_CAN_ACTIVATE) | dwFlag;
+	g_pCommonLT->SetObjectFlags(m_hObject, OFT_User, dwFlag, USRFLG_CAN_ACTIVATE);
 }
 
 bool ArchiveBin::GiveItem(Item &item, HOBJECT hPlayer)

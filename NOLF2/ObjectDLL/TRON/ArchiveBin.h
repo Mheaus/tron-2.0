@@ -17,8 +17,8 @@ class ArchiveBin : public Prop
 		ArchiveBin();
 		virtual ~ArchiveBin();
 
-		// Handles the choice of the player in the download window (MID_DECISION).
-		void	HandleChoose(uint8 nChoice);
+		// Handles a reply of the download window (MID_DECISION): a finished slot, or a close code.
+		void	HandleChoose(uint8 nCode);
 
 	protected :
 
@@ -44,6 +44,8 @@ class ArchiveBin : public Prop
 		void	ReadArchiveBinProps(ObjectCreateStruct *pStruct);
 		void	HandleActivate(HOBJECT hSender);
 		void	ShowWindow(bool bShow);
+		bool	IsEmpty() const;
+		void	UpdateActivateFlag();
 		void	Withdraw(int nItem, CTronPlayerObj* pPlayer);
 		bool	GiveItem(Item &item, HOBJECT hPlayer);
 		void	CreateContentModels();
@@ -56,10 +58,6 @@ class ArchiveBin : public Prop
 		std::string	m_sOnUseCmd;
 		uint8		m_byPSets;
 		float		m_fRadius;
-
-		// The item index of each row of the open download window. Not saved: a load closes the window.
-		int			m_aRowItem[MAX_DECISION_CHOICES];
-		int			m_nRows;
 
 		// Set by a load. The next update creates the content models if the save has none.
 		bool		m_bCheckContentModels;

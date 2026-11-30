@@ -13,6 +13,9 @@
 
 #include "HUDItem.h"
 #include "ClientServerShared.h"
+#ifdef _TRONBUILD
+#include "../TRON/HUDArchiveBin.h"
+#endif
 
 //******************************************************************************************
 //** HUD Message Queue
@@ -69,16 +72,9 @@ protected:
 	CLTGUIColumnCtrl*	m_pText[MAX_DECISION_CHOICES];
 
 #ifdef _TRONBUILD
-	// The archive bin download window: retail [DecisionWindow2], one row per item,
-	// with the columns number, name, build, condition and cost.
-	void	UpdateArchiveBinLayout();
-	void	FillArchiveBinWindow(ILTMessage_Read *pMsg);
-
+	// The retail archive bin window. It replaces the decision window while m_bArchiveBin is set.
 	bool				m_bArchiveBin;
-	uint16				m_nBinWidth;
-	LTIntPt				m_BinOffset;
-	CLTGUIWindow		m_BinDlg;
-	CLTGUIColumnCtrl*	m_pBinRow[MAX_DECISION_CHOICES];
+	CHUDArchiveBin		m_ArchiveBin;
 #endif
 
 };
