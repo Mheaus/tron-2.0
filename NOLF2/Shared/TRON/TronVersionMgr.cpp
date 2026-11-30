@@ -48,6 +48,7 @@ const CVersionMgr::TSaveVersion CVersionMgr::kSaveVersion__TronOnlyDamagedByPlay
 const CVersionMgr::TSaveVersion CVersionMgr::kSaveVersion__TronNotes = 9;
 const CVersionMgr::TSaveVersion CVersionMgr::kSaveVersion__TronArchiveBinPSetCmd = 10;
 const CVersionMgr::TSaveVersion CVersionMgr::kSaveVersion__TronDamageScalar = 11;
+const CVersionMgr::TSaveVersion CVersionMgr::kSaveVersion__TronBodyInventory = 11;
 const CVersionMgr::TSaveVersion CVersionMgr::kSaveVersion__CurrentBuild = s_nSaveVersion;
 
 CVersionMgr* g_pVersionMgr = NULL;
