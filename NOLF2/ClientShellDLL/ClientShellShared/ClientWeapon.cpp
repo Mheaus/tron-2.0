@@ -34,6 +34,7 @@
 #include "GadgetTargetFX.h"
 #ifdef _TRONBUILD
 #include "../TRON/RatingMgr.h"
+#include "../TRON/SubroutineMgr.h"
 #endif
 
 //
@@ -4636,6 +4637,10 @@ void CClientWeapon::Fire( bool bFire )
 		// factor the modifier into the perturb
 		fPerturb *= fPerturbX;
 
+#ifdef _TRONBUILD
+	fPerturb *= GetWeaponSubroutineValue( "PerturbMultiplier", 1.0f );
+#endif
+
 	// fire position/direction information
 	LTVector vU, vR, vF, vFirePos;
 
@@ -4664,7 +4669,12 @@ void CClientWeapon::Fire( bool bFire )
 	LTVector vObjectImpactPos;
 	HOBJECT hObjectImpact = INVALID_HOBJECT;
 
-	for (int i=0; i < m_pWeapon->nVectorsPerRound; i++)
+#ifdef _TRONBUILD
+	const int nVectorsPerRound = GetVectorsPerRound();
+#else
+	const int nVectorsPerRound = m_pWeapon->nVectorsPerRound;
+#endif
+	for (int i=0; i < nVectorsPerRound; i++)
 	{
 		wp.vPath = vF;
 
@@ -4720,10 +4730,40 @@ float CClientWeapon::GetEnergyCost() const
 	}
 
 	// Rating_Accuracy is the "weapon efficiency" rating of the retail interface.
-	return InterpolateRating< float >( Rating_Accuracy,
+	const float fCost = InterpolateRating< float >( Rating_Accuracy,
 		m_pAmmo->fEnergyRequiredMin,
 		m_pAmmo->fEnergyRequiredMax,
 		m_pAmmo->fEnergyRequiredSurge );
+
+	// Retail 0x10096a30 and the leaf classes: the subroutine of the weapon adds a part of the cost.
+	return fCost * ( 1.0f + GetWeaponSubroutineValue( "EnergyUseMultiplier", 0.0f ) );
+}
+
+// ----------------------------------------------------------------------- //
+//
+//	ROUTINE:	CClientWeapon::GetWeaponSubroutineValue()
+//
+//	PURPOSE:	A value of the SubroutineNeeded record of the weapon, for the
+//				installed version (retail CTronClientWeapon reads them at fire)
+//
+// ----------------------------------------------------------------------- //
+
+float CClientWeapon::GetWeaponSubroutineValue( const char *pszKey, float fDefault ) const
+{
+	if ( !m_pWeapon || !m_pWeapon->szSubroutineNeeded || !m_pWeapon->szSubroutineNeeded[0] || !g_pSubroutineMgr )
+	{
+		return fDefault;
+	}
+	return g_pSubroutineMgr->GetInstalledSubroutineValue( m_pWeapon->szSubroutineNeeded, pszKey, fDefault );
+}
+
+int CClientWeapon::GetVectorsPerRound() const
+{
+	if ( !m_pWeapon )
+	{
+		return 1;
+	}
+	return (int)( GetWeaponSubroutineValue( "VectorsPerRound", (float)m_pWeapon->nVectorsPerRound ) + 0.5f );
 }
 
 bool CClientWeapon::HasEnoughEnergy() const
@@ -4840,6 +4880,12 @@ void CClientWeapon::SendFireMessage( bool bFire,
 
 	// time the weapon fired, in microseconds
 	cMsg.Writeint32( static_cast< int >( g_pLTClient->GetTime() * 1000.0f ) );
+
+#ifdef _TRONBUILD
+	// CTronPlayerObj::GetExtraFireMessageInfo reads these first.
+	cMsg.Writefloat( GetWeaponSubroutineValue( "DamageMultiplier", 1.0f ) );
+	cMsg.Writeuint8( (uint8)LTCLAMP( GetVectorsPerRound(), 0, 255 ) );
+#endif
 
 	// add any extra info needed for the fire message
 	// (this function primarily for derived classes)

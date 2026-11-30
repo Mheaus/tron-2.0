@@ -387,6 +387,14 @@ void CTronPlayerObj::GetExtraFireMessageInfo( uint8 nWeaponType,
 	// 
 	ASSERT( 0 != pInfo );
 
+	// CClientWeapon::SendFireMessage writes the subroutine values first.
+	pInfo->fDamageMultiplier = pMsg->Readfloat();
+	pInfo->nVectorsPerRound = pMsg->Readuint8();
+	if ( !( pInfo->fDamageMultiplier >= 0.0f ) )
+	{
+		pInfo->fDamageMultiplier = 1.0f;
+	}
+
 	switch ( nWeaponType )
 	{
 		case MWEAPFIRE_VECTOR:

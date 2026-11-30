@@ -196,6 +196,9 @@ protected:
 
 	// Ask the server to take energy from the player. A negative amount gives energy.
 	static void   UseEnergy( float fAmount );
+
+	float         GetWeaponSubroutineValue( const char *pszKey, float fDefault ) const;
+	int           GetVectorsPerRound() const;
 #endif
 
 	//

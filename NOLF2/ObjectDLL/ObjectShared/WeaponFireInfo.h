@@ -33,6 +33,10 @@ struct WeaponFireInfo
 		, fHorizontalPerturb( 0.0f )
 		, fVerticalSpread( 0.0f )
 		, nNumberOfShards( 0 )
+#ifdef _TRONBUILD
+		, fDamageMultiplier( 1.0f )
+		, nVectorsPerRound( 0 )
+#endif
 	{
 	}
 
@@ -96,6 +100,13 @@ struct WeaponFireInfo
 
 	// the number of shards
 	uint8 nNumberOfShards;
+
+#ifdef _TRONBUILD
+	// The subroutine of a player weapon changes its damage and, for some
+	// weapons, the number of vectors (0: the value of the weapon).
+	float fDamageMultiplier;
+	uint8 nVectorsPerRound;
+#endif
 };
 
 
