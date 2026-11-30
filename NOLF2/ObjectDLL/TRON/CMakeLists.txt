@@ -342,6 +342,7 @@ add_library(${PROJECT_NAME} SHARED
     IONode.cpp
     Finder.cpp
     EnergyZone.cpp
+    TronTurret.cpp
     ArchiveBin.cpp
     BuildNote.cpp
     TronItem.cpp
