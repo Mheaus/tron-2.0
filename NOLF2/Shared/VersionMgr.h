@@ -97,6 +97,8 @@ class CVersionMgr
 		static const TSaveVersion	kSaveVersion__TronCorruptCells;
 		// Tron port saves from this version on store the Escapable flag and the window style of a DecisionObject.
 		static const TSaveVersion	kSaveVersion__TronDecisionEscapable;
+		// Tron port saves from this version on store the animation state of an IONode.
+		static const TSaveVersion	kSaveVersion__TronIONodeState;
 #endif
 	private:
 		static const TSaveVersion	kSaveVersion__CurrentBuild;
