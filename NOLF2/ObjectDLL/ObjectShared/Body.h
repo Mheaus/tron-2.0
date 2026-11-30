@@ -234,6 +234,10 @@ class Body : public Prop, public IHitBoxUser
 		LTFLOAT				m_fStartTime;
 		LTFLOAT				m_fLifetime;
 		bool				m_bFadeAfterLifetime;
+#ifdef _TRONBUILD
+		// The core dump of this body exists. It is not saved: a loaded body counts as dropped.
+		bool				m_bInventoryDropped;
+#endif
 		LTVector			m_vColor;
 		LTVector			m_vDeathDir;
 		DamageType			m_eDamageType;

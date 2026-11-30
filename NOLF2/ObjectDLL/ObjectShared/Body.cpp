@@ -123,6 +123,9 @@ Body::Body() : Prop()
 
 	m_fLifetime		= -1.0f;
 	m_bFadeAfterLifetime = true;
+#ifdef _TRONBUILD
+	m_bInventoryDropped = false;
+#endif
 
 	m_cWeapons = 0;
 
@@ -722,6 +725,16 @@ bool Body::HandleModelString(ArgList* pArgList)
 			LTFloat fDeathNoiseVolume = pSurf->fDeathNoiseModifier * (bLand ? 2.0f : 1.0f);
 			g_pAIStimulusMgr->RegisterStimulus( kStim_AllyDeathSound, 1, m_hObject, LTNULL, m_DeathScene.GetRelationData(), m_DeathScene.GetPosition(), fDeathNoiseVolume, 1.f );
 		}
+#ifdef _TRONBUILD
+		else if(!stricmp(pKey,"DEATHFX"))
+		{
+			// Retail shows the core dump when the derez effect of the death animation starts.
+			if( !IsPlayer( m_hCharacter ))
+			{
+				DropInventoryObject();
+			}
+		}
+#endif
 		else if(!stricmp(pKey,"LIFETIME"))
 		{
 			if(pArgList->argc > (i+1))
@@ -1084,14 +1097,6 @@ void Body::Init(const BODYINITSTRUCT& bi)
 	m_BCS.bCanBeRevived = m_bCanRevive;
 
 	CreateSpecialFX( );
-
-#ifdef _TRONBUILD
-	// Retail drops the core dump when the character dies (HandleDead), not when the body derezzes.
-	if( !IsPlayer( m_hCharacter ))
-	{
-		DropInventoryObject();
-	}
-#endif
 
 	// Keep the number of bodies low in a given area.
 	if( g_pGameServerShell->IsCapNumberOfBodies( ))
@@ -1798,6 +1803,9 @@ void Body::Load(ILTMessage_Read *pMsg, uint32 dwLoadFlags)
 
 	LOAD_DWORD_CAST(m_eBodyStatePrevious, EnumAIStateType);
 	LOAD_HOBJECT(m_hHitBox);
+#ifdef _TRONBUILD
+	m_bInventoryDropped = true;
+#endif
 	LOAD_VECTOR(m_vColor);
 	LOAD_VECTOR(m_vDeathDir);
 	 
@@ -2072,6 +2080,11 @@ bool  Body::CanBeSearched() {return m_pSearch->IsEnabled();}
 // ----------------------------------------------------------------------- //
 void Body::DropInventoryObject()
 {
+#ifdef _TRONBUILD
+	if( m_bInventoryDropped )
+		return;
+	m_bInventoryDropped = true;
+#endif
 	// Go through the gameservershell since this is game specific
 	g_pGameServerShell->DropInventoryObject(this);
 }
