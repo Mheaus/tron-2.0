@@ -3587,6 +3587,10 @@ bool CClientWeapon::PlayFireAnimation( bool bResetAni )
 	{
 		fRate *= m_pWeapon->fFireAnimRateScale;
 	}
+#ifdef _TRONBUILD
+	// Retail LOL and BallLauncher (0x1001aed0, 0x10017d00): the subroutine version speeds up the fire.
+	fRate *= GetWeaponSubroutineValue( "FireAnimationRateMultiplier", 1.0f );
+#endif
 
 	// KLS 4/26/02 - Re-wrote this logic to fix some bugs and to make things
 	// a bit clearer.
