@@ -8,6 +8,13 @@
 #include "ParsedMsg.h"
 #include "ServerUtilities.h"
 #include <stdio.h>
+#include <vector>
+#include <algorithm>
+
+namespace
+{
+	std::vector<LightCyclePowerup*> s_Powerups;
+}
 #include <string>
 
 BEGIN_CLASS(LightCyclePowerup)
@@ -30,6 +37,7 @@ namespace
 
 LightCyclePowerup::LightCyclePowerup() : GameBase(OT_NORMAL)
 {
+	s_Powerups.push_back(this);
 	m_nType = kLCPowerup_Shield;
 	m_fRespawnTime = 15.0f;
 	m_vDims.Init(47.0f, 47.0f, 47.0f);
@@ -43,6 +51,31 @@ LightCyclePowerup::LightCyclePowerup() : GameBase(OT_NORMAL)
 
 LightCyclePowerup::~LightCyclePowerup()
 {
+	s_Powerups.erase(std::remove(s_Powerups.begin(), s_Powerups.end(), this), s_Powerups.end());
+}
+
+bool LightCyclePowerup::GiveNearest(HOBJECT hRider)
+{
+	LTVector vRider;
+	g_pLTServer->GetObjectPos(hRider, &vRider);
+	LightCyclePowerup* pBest = NULL;
+	float fBest = 0.0f;
+	for (uint32 i = 0; i < s_Powerups.size(); i++)
+	{
+		LightCyclePowerup* pPowerup = s_Powerups[i];
+		if (!pPowerup->m_hObject || !pPowerup->m_bShown || pPowerup->m_bTaken || pPowerup->m_nType >= kLCPowerup_Count) continue;
+		LTVector vPos;
+		g_pLTServer->GetObjectPos(pPowerup->m_hObject, &vPos);
+		float fDist = vPos.DistSqr(vRider);
+		if (!pBest || fDist < fBest)
+		{
+			pBest = pPowerup;
+			fBest = fDist;
+		}
+	}
+	if (!pBest) return false;
+	pBest->Give(hRider);
+	return true;
 }
 
 uint32 LightCyclePowerup::EngineMessageFn(uint32 messageID, void *pData, LTFLOAT fData)
@@ -191,22 +224,9 @@ void LightCyclePowerup::Give(HOBJECT hRider)
 	g_pLTServer->GetObjectRotation(m_hObject, &rRot);
 	PlayClientFX(szFX, LTNULL, &vPos, &rRot);
 
-	CPlayerObj* pPlayer = g_pCharacterMgr ? g_pCharacterMgr->FindPlayer() : NULL;
-	if (pPlayer && pPlayer->m_hObject == hRider)
+	if (g_pLightCycleMgr)
 	{
-		CAutoMessage cMsg;
-		cMsg.Writeuint8(MID_LIGHT_CYCLE_INFO);
-		cMsg.Writeuint8(LCI_POWERUP_GIVE);
-		cMsg.Writeuint8(m_nType);
-		g_pLTServer->SendToClient(cMsg.Read(), pPlayer->GetClient(), MESSAGE_GUARANTEED);
-	}
-	else
-	{
-		AILightCycle* pAI = dynamic_cast<AILightCycle*>(g_pLTServer->HandleToObject(hRider));
-		if (pAI)
-		{
-			pAI->GivePowerup(m_nType);
-		}
+		g_pLightCycleMgr->GivePowerup(hRider, m_nType);
 	}
 
 	if (getenv("LT_DEBUG_LIGHTCYCLE"))

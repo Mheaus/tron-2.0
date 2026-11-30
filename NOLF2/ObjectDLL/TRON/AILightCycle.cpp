@@ -355,6 +355,16 @@ bool AILightCycle::OnTrigger(HOBJECT hSender, const CParsedMsg &cMsg)
 		g_pLightCycleMgr->Crash(m_hObject, CLightCycleMgr::GetFloorPoint(m_hObject));
 		return true;
 	}
+	// Test hook: "LCGIVEPOWERUP <type>" gives a powerup to the cycle, with LT_DEBUG_LIGHTCYCLE only.
+	static CParsedMsg::CToken s_cTok_Give("LCGIVEPOWERUP");
+	if (cMsg.GetArg(0) == s_cTok_Give && s_bDebug && cMsg.GetArgCount() > 1)
+	{
+		for (uint8 nType = 0; nType < kLCPowerup_Count; nType++)
+		{
+			if (stricmp(cMsg.GetArg(1).c_str(), g_aszLCPowerupNames[nType]) == 0) GiveLightCyclePowerup(nType);
+		}
+		return true;
+	}
 	if (cMsg.GetArg(0) == s_cTok_Remove && !m_sRemoveCmd.empty())
 	{
 		g_pCmdMgr->Process(m_sRemoveCmd.c_str(), m_hObject, m_hObject);
@@ -717,6 +727,14 @@ bool AILightCycle::UsePowerupRules(float fNow, float fMove, const SensorHit& R, 
 			case kLCPowerup_WallExtender:
 				UsePowerup();
 				break;
+			case kLCPowerup_Grab:
+			case kLCPowerup_ForceUse:
+			{
+				CPlayerObj* pPlayer = g_pCharacterMgr ? g_pCharacterMgr->FindPlayer() : NULL;
+				bool bPlayerHolds = pPlayer && g_pLightCycleMgr->GetHeldPowerup(pPlayer->m_hObject) < kLCPowerup_Count;
+				if (view.bClose && view.bInSight && bPlayerHolds) UsePowerup();
+				break;
+			}
 			case kLCPowerup_TrailReset:
 				if (bLoop && view.bClose) UsePowerup();
 				break;
@@ -992,13 +1010,17 @@ void AILightCycle::Update()
 	g_pLTServer->SetObjectPos(m_hObject, &vNewPos);
 }
 
-void AILightCycle::GivePowerup(uint8 nType)
+void AILightCycle::ResetLightCycleTrail()
+{
+	LTVector vPos = GetPos();
+	g_pLightCycleMgr->RestartTrail(m_hObject, vPos);
+	m_nCorners = 0;
+	m_aCorners[m_nCorners++] = vPos;
+}
+
+void AILightCycle::GiveLightCyclePowerup(uint8 nType)
 {
 	// Retail: the AI holds the powerup and its rules choose the moment of use.
-	if (nType == kLCPowerup_Random)
-	{
-		nType = (uint8)GetRandom(0, kLCPowerup_Random - 1);
-	}
 	m_nHeldPowerup = nType;
 	m_fHeldTime = g_pLTServer->GetTime();
 	if (s_bDebug)
@@ -1025,12 +1047,6 @@ void AILightCycle::UsePowerup()
 	{
 		m_bShield = true;
 	}
-	else if (nType == kLCPowerup_TrailReset)
-	{
-		g_pLightCycleMgr->RestartTrail(m_hObject, GetPos());
-		m_nCorners = 0;
-		m_aCorners[m_nCorners++] = GetPos();
-	}
 	else if (nType == kLCPowerup_Missile)
 	{
 		g_pLightCycleMgr->FireMissile(m_hObject, GetPos(), GetDir(m_nHeading));
@@ -1041,7 +1057,7 @@ void AILightCycle::UsePowerup()
 	}
 	else
 	{
-		g_pLTServer->CPrint("AILightCycle %s: the powerup %s has no effect for an AI yet.", GetObjectName(m_hObject), g_aszLCPowerupNames[nType]);
+		g_pLightCycleMgr->UsePowerup(m_hObject, nType);
 	}
 }
 

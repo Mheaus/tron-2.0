@@ -19,6 +19,7 @@ class CLightCycleTrail
 
 		// 0 is an infinite trail. Above the length, the tail of the trail moves forward.
 		void	SetMaxLength(float fLength) { m_fMaxLength = fLength; }
+		float	GetMaxLength() const { return m_fMaxLength; }
 
 		bool	IsEmpty() const { return m_Points.empty(); }
 		uint32	GetNumPoints() const { return (uint32)m_Points.size(); }

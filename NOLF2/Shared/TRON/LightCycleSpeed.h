@@ -32,7 +32,9 @@ class CLightCycleSpeed
 		void	OnTurn();
 
 		// The turbo powerup: MaxTurboSpeed at TurboAccelRate for fDuration seconds.
-		void	StartTurbo(float fDuration) { m_fTurboLeft = fDuration; }
+		// A turbo stops a turbo curse, as retail (OBJECT.LTO 0x100bd027).
+		void	StartTurbo(float fDuration) { m_fTurboLeft = fDuration; m_fCurseLeft = 0.0f; }
+		void	StartTurboCurse(float fDuration) { m_fCurseLeft = fDuration; }
 		bool	IsTurbo() const { return m_fTurboLeft > 0.0f; }
 
 		float	GetSpeed() const { return m_fSpeed; }
@@ -46,6 +48,7 @@ class CLightCycleSpeed
 		float				m_fZoneAdd;
 		float				m_fTurboAdd;
 		float				m_fTurboLeft;
+		float				m_fCurseLeft;
 		float				m_fSpeed;
 };
 

@@ -226,6 +226,37 @@ void CLightCycleClientMgr::OnMessage(ILTMessage_Read* pMsg)
 		case LCI_MISSILE_END:		HandleMissileEnd(pMsg);	break;
 		case LCI_TRAIL_SEVER:		HandleSever(pMsg);	break;
 
+		case LCI_TURBO_CURSE:
+		{
+			float fDuration = pMsg->Readfloat();
+			if (m_bLocalOn && !m_bLocalCrashed) m_Speed.StartTurboCurse(fDuration);
+			if (m_bDebug) g_pLTClient->CPrint("LTCYCLE local turbo curse %.1f s", fDuration);
+		}
+		break;
+
+		case LCI_TRAIL_EXTEND:
+		{
+			uint16 nId = pMsg->Readuint16();
+			float fMax = pMsg->Readfloat();
+			Cyclist* pCyclist = FindCyclistById(nId);
+			if (pCyclist) pCyclist->Trail.SetMaxLength(fMax);
+			if (m_bDebug) g_pLTClient->CPrint("LTCYCLE trail %d max length %.0f", (int)nId, fMax);
+		}
+		break;
+
+		case LCI_POWERUP_FORCE:
+			ActivatePowerup();
+			break;
+
+		case LCI_POWERUP_TAKEN:
+			m_nLocalPowerup = kLCPowerup_None;
+			if (m_bDebug) g_pLTClient->CPrint("LTCYCLE local powerup taken");
+			break;
+
+		case LCI_TRAIL_RESET:
+			if (m_bLocalOn && !m_bLocalCrashed) StartLocalTrail();
+			break;
+
 		case LCI_WALL_SPIKE:
 		{
 			uint8 nColorId = pMsg->Readuint8();
@@ -548,10 +579,23 @@ void CLightCycleClientMgr::OnLocalMoved()
 void CLightCycleClientMgr::ShowRetailText(int nStringId)
 {
 	char szText[256];
-	if (nStringId && LoadRetailString(nStringId, szText, sizeof(szText)))
+	if (!nStringId || !LoadRetailString(nStringId, szText, sizeof(szText))) return;
+
+	// Some retail texts name the cycle that uses the powerup with "%1!s!": that is the local cycle here.
+	const char* szArg = strstr(szText, "%1!s!");
+	if (szArg)
 	{
-		g_pGameClientShell->CSPrint(szText);
+		char szName[64] = "";
+		for (uint32 i = 0; i < m_Cyclists.size(); i++)
+		{
+			if (m_Cyclists[i]->bLocal && m_Cyclists[i]->nNameId) LoadRetailString(m_Cyclists[i]->nNameId, szName, sizeof(szName));
+		}
+		char szOut[256];
+		LTSNPrintF(szOut, sizeof(szOut), "%.*s%s%s", (int)(szArg - szText), szText, szName, szArg + 5);
+		g_pGameClientShell->CSPrint(szOut);
+		return;
 	}
+	g_pGameClientShell->CSPrint(szText);
 }
 
 void CLightCycleClientMgr::HandlePowerupShow(ILTMessage_Read* pMsg)
@@ -607,40 +651,25 @@ void CLightCycleClientMgr::ActivatePowerup()
 	if (!m_bLocalOn || m_bLocalCrashed || m_nLocalPowerup == kLCPowerup_None) return;
 
 	uint8 nType = m_nLocalPowerup;
-	switch (nType)
+	if (nType == kLCPowerup_Turbo)
 	{
-		case kLCPowerup_Turbo:
-			m_Speed.StartTurbo(CLightCycleButeMgr::Instance()->GetGlobals().fTurboTime);
-			break;
-
-		case kLCPowerup_Shield:
-			m_bLocalShield = true;
-			break;
-
-		case kLCPowerup_TrailReset:
-			// The own trail starts again under the cycle.
-			StartLocalTrail();
-			break;
-
-		case kLCPowerup_Missile:
-		case kLCPowerup_TrailSpike:
-		{
-			// The server fires the missile and grows the spike: they touch the AI trails.
-			float fYaw = g_pPlayerMgr->GetPlayerYaw();
-			CAutoMessage cMsg;
-			cMsg.Writeuint8(MID_LIGHT_CYCLE_INFO);
-			cMsg.Writeuint8(LCI_POWERUP_USE);
-			cMsg.Writeuint8(nType);
-			cMsg.WriteLTVector(GetLocalFloorPoint());
-			cMsg.WriteLTVector(LTVector(sinf(fYaw), 0.0f, cosf(fYaw)));
-			g_pLTClient->SendToServer(cMsg.Read(), MESSAGE_GUARANTEED);
-		}
-		break;
-
-		default:
-			g_pLTClient->CPrint("LightCycleClientMgr: the powerup %s is not implemented. It is used without effect.", g_aszLCPowerupNames[nType]);
-			break;
+		m_Speed.StartTurbo(CLightCycleButeMgr::Instance()->GetGlobals().fTurboTime);
 	}
+	else if (nType == kLCPowerup_Shield)
+	{
+		m_bLocalShield = true;
+	}
+
+	// The server does the powerups that touch other cycles or the trails. For the turbo and the shield,
+	// the message only tells the server that the player holds nothing now.
+	float fYaw = g_pPlayerMgr->GetPlayerYaw();
+	CAutoMessage cMsg;
+	cMsg.Writeuint8(MID_LIGHT_CYCLE_INFO);
+	cMsg.Writeuint8(LCI_POWERUP_USE);
+	cMsg.Writeuint8(nType);
+	cMsg.WriteLTVector(GetLocalFloorPoint());
+	cMsg.WriteLTVector(LTVector(sinf(fYaw), 0.0f, cosf(fYaw)));
+	g_pLTClient->SendToServer(cMsg.Read(), MESSAGE_GUARANTEED);
 
 	m_nLocalPowerup = kLCPowerup_None;
 	ShowRetailText(kActivateStringIds[nType]);

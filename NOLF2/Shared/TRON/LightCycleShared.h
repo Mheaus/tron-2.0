@@ -20,6 +20,11 @@
 #define LCI_MISSILE_END				13	// S->C missile id, point
 #define LCI_TRAIL_SEVER				14	// S->C cyclist id, point: the cut part of the trail becomes a loose wall
 #define LCI_WALL_SPIKE				15	// S->C color id, from, to: a spike wall grows
+#define LCI_TURBO_CURSE				16	// S->C duration: another cycle used a turbo curse
+#define LCI_TRAIL_EXTEND			17	// S->C cyclist id, max trail length: a wall extender
+#define LCI_POWERUP_FORCE			18	// S->C the player cycle must use its powerup now (force use)
+#define LCI_POWERUP_TAKEN			19	// S->C another cycle grabbed the powerup of the player
+#define LCI_TRAIL_RESET				20	// S->C a wall reset: the player trail starts again under the cycle
 
 // Powerup types in the order of the [Powerup<n>] sections of LightCycles.txt.
 enum LightCyclePowerupType

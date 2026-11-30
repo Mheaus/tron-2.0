@@ -5,6 +5,7 @@
 #include "LightCycleMgr.h"
 #include "LightCycleButeMgr.h"
 #include "LightCycleSpeed.h"
+#include "LightCycleShared.h"
 #include <string>
 
 class AILightCycle : public GameBase, public ILightCycleRider
@@ -17,7 +18,12 @@ class AILightCycle : public GameBase, public ILightCycleRider
 		virtual void OnLightCycleCrash(const LTVector& vPoint);
 		virtual bool AbsorbTrailHit();
 
-		void	GivePowerup(uint8 nType);
+		virtual void	GiveLightCyclePowerup(uint8 nType);
+		virtual uint8	GetHeldLightCyclePowerup() const { return m_nHeldPowerup; }
+		virtual void	TakeLightCyclePowerup() { m_nHeldPowerup = kLCPowerup_None; }
+		virtual void	ForceLightCyclePowerupUse() { UsePowerup(); }
+		virtual void	StartLightCycleTurboCurse(float fDuration) { m_Speed.StartTurboCurse(fDuration); }
+		virtual void	ResetLightCycleTrail();
 
 	protected :
 

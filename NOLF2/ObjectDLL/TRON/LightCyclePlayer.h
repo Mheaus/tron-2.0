@@ -33,11 +33,20 @@ class CLightCyclePlayer : public ILightCycleRider
 		virtual void OnLightCycleCrash(const LTVector& vPoint);
 		virtual void OnLightCycleRaceReply(bool bRetry);
 
+		virtual void	GiveLightCyclePowerup(uint8 nType);
+		virtual uint8	GetHeldLightCyclePowerup() const { return m_nHeldPowerup; }
+		virtual void	TakeLightCyclePowerup();
+		virtual void	OnLightCyclePowerupUsed() { m_nHeldPowerup = 0xff; }
+		virtual void	ForceLightCyclePowerupUse();
+		virtual void	StartLightCycleTurboCurse(float fDuration);
+		virtual void	ResetLightCycleTrail();
+
 	private :
 
 		void	Start(bool bSuper);
 		void	End();
 		void	SendRaceSkip();
+		void	SendSubMsg(uint8 nSubMsg, int nByte, float fValue);
 
 		CTronPlayerObj*	m_pPlayer;
 		bool		m_bPendingStart;
@@ -47,6 +56,8 @@ class CLightCyclePlayer : public ILightCycleRider
 		bool		m_bSuper;
 		std::string	m_sRaceTrigger;
 		std::string	m_sRaceTriggerNo;
+		// The powerup that the client holds, known on the server for grab and force use.
+		uint8		m_nHeldPowerup;
 };
 
 #endif // __LIGHT_CYCLE_PLAYER_H__
