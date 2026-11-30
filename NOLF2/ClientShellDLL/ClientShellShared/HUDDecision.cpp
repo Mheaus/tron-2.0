@@ -35,6 +35,8 @@ CHUDDecision::CHUDDecision()
 	m_fRadius = 0.0f;
 #ifdef _TRONBUILD
 	m_bArchiveBin = false;
+	m_bEscapable = true;
+	memset(m_bHasChoice, 0, sizeof(m_bHasChoice));
 #endif
 }
 	
@@ -160,6 +162,17 @@ void CHUDDecision::Show(ILTMessage_Read *pMsg)
 
 			hObj = pMsg->ReadObject();
 			fRad = pMsg->Readfloat();
+#ifdef _TRONBUILD
+			m_bEscapable = (pMsg->Readuint8() != 0);
+			for (int i = 0; i < MAX_DECISION_CHOICES; i++)
+			{
+				m_bHasChoice[i] = (nID[i] != 0);
+			}
+			if (nWindow != kDecisionWindow_Dialogue)
+			{
+				g_pLTClient->CPrint("CHUDDecision: window style %d has no layout in the port. The window uses style 0.", nWindow);
+			}
+#endif
 		}
 
 		//if a decision window is open and we get a new one, hide (and abort) the old one.
@@ -268,6 +281,11 @@ void CHUDDecision::Choose(uint8 nChoice)
 		m_ArchiveBin.OnClose(kArchiveBinClose);
 		m_hObject = LTNULL;
 		m_bVisible = LTFALSE;
+		return;
+	}
+	// Retail ignores a key for an empty row. The server would abort the window on it.
+	if (nChoice < MAX_DECISION_CHOICES && !m_bHasChoice[nChoice])
+	{
 		return;
 	}
 #endif

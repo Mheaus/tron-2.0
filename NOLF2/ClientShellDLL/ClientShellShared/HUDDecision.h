@@ -48,6 +48,11 @@ public:
 
 	void	Choose(uint8 nChoice);
 
+#ifdef _TRONBUILD
+	// Retail closes a window with Escape only if its DecisionObject is Escapable.
+	bool	IsEscapable() const { return m_bArchiveBin || m_bEscapable; }
+#endif
+
 	HOBJECT GetObject() { return m_hObject; }
 	float	GetRadius() { return m_fRadius; }
 
@@ -75,6 +80,8 @@ protected:
 	// The retail archive bin window. It replaces the decision window while m_bArchiveBin is set.
 	bool				m_bArchiveBin;
 	CHUDArchiveBin		m_ArchiveBin;
+	bool				m_bEscapable;
+	bool				m_bHasChoice[MAX_DECISION_CHOICES];
 #endif
 
 };
