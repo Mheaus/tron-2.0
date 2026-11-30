@@ -321,6 +321,8 @@ void CTronPlayerObj::Save(ILTMessage_Write *pMsg, uint32 dwSaveFlags)
 	SAVE_WORD(m_nOldBuildPoints);
 
 	CPlayerObj::Save(pMsg, dwSaveFlags);
+
+	m_LightCyclePlayer.Save(pMsg);
 }
 
 // ----------------------------------------------------------------------- //
@@ -353,6 +355,11 @@ void CTronPlayerObj::Load(ILTMessage_Read *pMsg, uint32 dwLoadFlags)
 	m_nOldBuildPoints = (uint16)~m_nBuildPoints;
 
 	CPlayerObj::Load(pMsg, dwLoadFlags);
+
+	if( g_pVersionMgr->GetCurrentSaveVersion( ) >= CVersionMgr::kSaveVersion__TronLightCycle )
+	{
+		m_LightCyclePlayer.Load(pMsg);
+	}
 }
 
 // ----------------------------------------------------------------------- //
