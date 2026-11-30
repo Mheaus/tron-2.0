@@ -113,6 +113,9 @@ protected:
 	bool				m_bToolTipKeyDown;
 	void		ClearMemory();
 	void		UpdateSysName();
+	void		CreateProceduralDocks();
+	void		CreateProceduralDock(int iSlot);
+	bool		m_bPiecesBuilt;		// the hub exists, so a dock can attach to it
 	void		PlaySubroutineSound(const char* pszPlain, const char* pszPrefix, PlayerSubroutine * pSub);
 
 	// Retail build note count: the icon and "<got> / <all> Total" of the game

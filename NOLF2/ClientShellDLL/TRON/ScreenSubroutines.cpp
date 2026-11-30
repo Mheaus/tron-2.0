@@ -147,6 +147,7 @@ CScreenSubroutines::CScreenSubroutines()
 	m_nSavedScreenGlow = 0;
 	m_pBuildNoteStr = LTNULL;
 	m_hBuildNoteIcon = LTNULL;
+	m_bPiecesBuilt = false;
 	m_bCloseKeyDown = false;
 	m_bOpenKeyHeld = false;
 	m_eHotArrow = ARC_END_NONE;
@@ -338,6 +339,10 @@ void CScreenSubroutines::OnFocus(LTBOOL bFocus)
 
 void CScreenSubroutines::DestroyMenuPieces()
 {
+	m_bPiecesBuilt = false;
+	for (int i = 0; i < 5; i++)
+		m_ProcCtrl[i].Term();
+
 	// iterate through m_ModelPieceArray and remove them, reset them and term them
 	ModelPieceArray::iterator iter = m_ModelPieceArray.begin();
 	while (iter != m_ModelPieceArray.end())
@@ -412,6 +417,36 @@ void CScreenSubroutines::BuildMenuPieces()
 	CreateBrowser("browser_top", m_CombatCtrl);
 	CreateBrowser("browser_left", m_DefenseCtrl);
 	CreateBrowser("browser_right", m_UtilityCtrl);
+
+	m_bPiecesBuilt = true;
+	CreateProceduralDocks();
+}
+
+// The screen can get its procedurals before or after it builds the hub.
+void CScreenSubroutines::CreateProceduralDocks()
+{
+	for (int i = 0; i < 3; i++)
+		CreateProceduralDock(i);
+}
+
+// Retail CSHELL.DLL 1004f040: the Slot of a procedural picks its base piece, on the
+// hub socket skt_add_<n>, and the socket of the base that holds the other pieces.
+void CScreenSubroutines::CreateProceduralDock(int iSlot)
+{
+	static const char * const s_aBasePiece[] = { "proc_left_base", "proc_right_base", "proc_bottom_base" };
+	static const char * const s_aBaseSocket[] = { "skt_left", "skt_right", "skt_bottom" };
+
+	if (!m_bPiecesBuilt || iSlot < 0 || iSlot > 2 || !m_ProcCtrl[iSlot].GetProc() || m_ProcCtrl[iSlot].HasObject())
+		return;
+
+	INT_MENUPIECE * pPiece = ((CTronLayoutMgr *)(g_pLayoutMgr))->GetMenuPiece(const_cast<char *>(s_aBasePiece[iSlot]));
+	HOBJECT hObj = pPiece ? CreateMenuPiece(pPiece) : LTNULL;
+	if (!hObj)
+	{
+		g_pLTClient->CPrint("CScreenSubroutines: cannot create the procedural dock %s.", s_aBasePiece[iSlot]);
+		return;
+	}
+	m_ProcCtrl[iSlot].AssociateHObject(hObj, s_aBaseSocket[iSlot]);
 }
 
 // ----------------------------------------------------------------------- //
@@ -808,6 +843,8 @@ void CScreenSubroutines::ClearScreen()
 
 	m_SubArray.clear();
 	m_ProcArray.clear();
+	for (int i = 0; i < 5; i++)
+		m_ProcCtrl[i].Term();
 }
 
 
@@ -919,6 +956,7 @@ void CScreenSubroutines::AddProcedural(Procedural * pProcedural)
 	// NOTE that we want to hook the procedural to the control only if the player has it.
 	// If the player does not, then we initialize with LTNULL, which attaches the empty model/skin
 	m_ProcCtrl[iSlot].Init(pProcedural);
+	CreateProceduralDock(iSlot);
 
 }
 
