@@ -109,6 +109,7 @@ void CLightCycleMgr::SendAdd(const Cyclist* pCyclist, HCLIENT hClient)
 	{
 		cMsg.WriteLTVector(trail.GetPoint(i));
 	}
+	cMsg.Writeuint32(pCyclist->nNameId);
 	g_pLTServer->SendToClient(cMsg.Read(), hClient, MESSAGE_GUARANTEED);
 }
 
@@ -125,7 +126,7 @@ void CLightCycleMgr::SendPoint(uint8 nSubMsg, const Cyclist* pCyclist, const LTV
 	g_pLTServer->SendToClient(cMsg.Read(), LTNULL, MESSAGE_GUARANTEED);
 }
 
-bool CLightCycleMgr::AddCyclist(HOBJECT hObj, ILightCycleRider* pRider, uint8 nColorId, const LTVector& vStart, bool bTestCrashes)
+bool CLightCycleMgr::AddCyclist(HOBJECT hObj, ILightCycleRider* pRider, uint8 nColorId, const LTVector& vStart, bool bTestCrashes, uint32 nNameId)
 {
 	if (!hObj) return false;
 
@@ -138,6 +139,7 @@ bool CLightCycleMgr::AddCyclist(HOBJECT hObj, ILightCycleRider* pRider, uint8 nC
 	pCyclist->hObject = hObj;
 	pCyclist->nId = m_nNextId++;
 	pCyclist->pRider = pRider;
+	pCyclist->nNameId = nNameId;
 	pCyclist->nColorId = nColorId;
 	pCyclist->bTestCrashes = bTestCrashes;
 	pCyclist->bCrashed = false;

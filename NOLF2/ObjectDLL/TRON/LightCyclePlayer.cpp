@@ -9,6 +9,12 @@
 
 namespace
 {
+	// CRES.DLL: "Jet", before the names of the AI riders (5620 and up).
+	const uint32 kPlayerNameId = 5600;
+}
+
+namespace
+{
 	const char* const s_szTriggerMsg = "TRIGGER";
 }
 
@@ -126,7 +132,7 @@ void CLightCyclePlayer::Start(bool bSuper)
 	m_bRiding = true;
 	m_bSuper = bSuper;
 	m_pPlayer->SetLightCyclePhysics(true);
-	g_pLightCycleMgr->AddCyclist(m_pPlayer->m_hObject, this, pColor->nId, CLightCycleMgr::GetFloorPoint(m_pPlayer->m_hObject), false);
+	g_pLightCycleMgr->AddCyclist(m_pPlayer->m_hObject, this, pColor->nId, CLightCycleMgr::GetFloorPoint(m_pPlayer->m_hObject), false, kPlayerNameId);
 }
 
 void CLightCyclePlayer::End()

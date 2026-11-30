@@ -33,7 +33,8 @@ class CLightCycleMgr
 		void	Update();
 
 		// hObj is the object that rides the cycle. vStart is a floor point (see GetFloorPoint).
-		bool	AddCyclist(HOBJECT hObj, ILightCycleRider* pRider, uint8 nColorId, const LTVector& vStart, bool bTestCrashes);
+		// nNameId is the string id of the name in the HUD roster, 0 for none.
+		bool	AddCyclist(HOBJECT hObj, ILightCycleRider* pRider, uint8 nColorId, const LTVector& vStart, bool bTestCrashes, uint32 nNameId);
 		bool	RemoveCyclist(HOBJECT hObj);
 		bool	IsCyclist(HOBJECT hObj) const { return FindCyclist(hObj) != NULL; }
 
@@ -72,6 +73,7 @@ class CLightCycleMgr
 			uint16				nId;
 			ILightCycleRider*	pRider;
 			uint8				nColorId;
+			uint32				nNameId;
 			CLightCycleTrail	Trail;
 			LTVector			vLastPoint;
 			bool				bTestCrashes;

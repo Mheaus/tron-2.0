@@ -260,12 +260,14 @@ void CLightCycleClientMgr::HandleAdd(ILTMessage_Read* pMsg)
 	{
 		// The server answers the start of the local trail. The local trail stays as it is.
 		for (uint16 i = 0; i < nPoints; i++) pMsg->ReadLTVector();
+		pCyclist->nNameId = pMsg->Readuint32();
 		return;
 	}
 	if (!pCyclist)
 	{
 		pCyclist = debug_new(Cyclist);
 		pCyclist->nId = nId;
+		pCyclist->nNameId = 0;
 		m_Cyclists.push_back(pCyclist);
 	}
 	pCyclist->hObject = hObj;
@@ -282,6 +284,7 @@ void CLightCycleClientMgr::HandleAdd(ILTMessage_Read* pMsg)
 	{
 		pCyclist->Trail.AddCorner(pMsg->ReadLTVector());
 	}
+	pCyclist->nNameId = pMsg->Readuint32();
 
 	if (pCyclist->bLocal)
 	{

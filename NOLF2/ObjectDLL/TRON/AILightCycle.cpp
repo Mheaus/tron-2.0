@@ -56,6 +56,7 @@ AILightCycle::AILightCycle() : GameBase(OT_MODEL)
 	m_pType = NULL;
 	m_eBehavior = kBehavior_Wander;
 	m_bGoForward = false;
+	m_nNameId = 0;
 	m_bStartPaused = false;
 	m_bRunning = false;
 	m_bPaused = false;
@@ -135,6 +136,7 @@ void AILightCycle::ReadProp(ObjectCreateStruct *pStruct)
 	if (g_pLTServer->GetPropGeneric("RezInFXDoneCommand", &genProp) == LT_OK) m_sRezInFXDoneCmd = genProp.m_String;
 	if (g_pLTServer->GetPropGeneric("StartPaused", &genProp) == LT_OK) m_bStartPaused = genProp.m_Bool != LTFALSE;
 	if (g_pLTServer->GetPropGeneric("GoForward", &genProp) == LT_OK) m_bGoForward = genProp.m_Bool != LTFALSE;
+	if (g_pLTServer->GetPropGeneric("NameId", &genProp) == LT_OK) m_nNameId = (uint32)genProp.m_Long;
 	if (g_pLTServer->GetPropGeneric("Behavior", &genProp) == LT_OK)
 	{
 		if (stricmp(genProp.m_String, "aggressive") == 0) m_eBehavior = kBehavior_Aggressive;
@@ -257,7 +259,7 @@ void AILightCycle::Start()
 	m_fLastTurnTime = fNow;
 	m_fNextWanderTurn = fNow + GetRandom(1.5f, 4.0f);
 
-	g_pLightCycleMgr->AddCyclist(m_hObject, this, m_nColorId, CLightCycleMgr::GetFloorPoint(m_hObject), true);
+	g_pLightCycleMgr->AddCyclist(m_hObject, this, m_nColorId, CLightCycleMgr::GetFloorPoint(m_hObject), true, m_nNameId);
 
 	const LIGHTCYCLE_COLOR* pColor = CLightCycleButeMgr::Instance()->GetColor(m_nColorId);
 	if (pColor && pColor->szIntroFX[0])
@@ -575,6 +577,8 @@ void AILightCycle::Save(ILTMessage_Write *pMsg)
 	pMsg->Writebool(m_bPaused);
 	pMsg->Writebool(m_bCrashed);
 	pMsg->Writeuint8((uint8)m_nHeading);
+	// Added after the first saves of version 15: the load reads it only if it is there.
+	pMsg->Writeuint32(m_nNameId);
 }
 
 void AILightCycle::Load(ILTMessage_Read *pMsg)
@@ -595,6 +599,7 @@ void AILightCycle::Load(ILTMessage_Read *pMsg)
 	m_bPaused = pMsg->Readbool();
 	m_bCrashed = pMsg->Readbool();
 	m_nHeading = pMsg->Readuint8() & 3;
+	m_nNameId = pMsg->EOM() ? 0 : pMsg->Readuint32();
 
 	const LIGHTCYCLE_COLOR* pColor = CLightCycleButeMgr::Instance()->GetColor(m_nColorId);
 	if (!m_bColorValid || !pColor || !CLightCycleButeMgr::Instance()->GetSpeeds(pColor, m_Speeds))

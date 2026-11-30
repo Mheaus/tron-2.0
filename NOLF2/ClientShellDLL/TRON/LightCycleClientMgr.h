@@ -51,6 +51,15 @@ class CLightCycleClientMgr
 		void	ActivatePowerup();
 		uint8	GetLocalPowerup() const { return m_nLocalPowerup; }
 
+		// The riders of the HUD roster, in the order of their add.
+		uint32	GetNumCyclists() const { return (uint32)m_Cyclists.size(); }
+		void	GetCyclistInfo(uint32 i, uint8& nColorId, uint32& nNameId, bool& bCrashed) const
+		{
+			nColorId = m_Cyclists[i]->nColorId;
+			nNameId = m_Cyclists[i]->nNameId;
+			bCrashed = m_Cyclists[i]->bCrashed;
+		}
+
 	private :
 
 		CLightCycleClientMgr();
@@ -61,6 +70,7 @@ class CLightCycleClientMgr
 			uint16				nId;
 			HOBJECT				hObject;
 			uint8				nColorId;
+			uint32				nNameId;
 			CLightCycleTrail	Trail;
 			bool				bLocal;
 			bool				bCrashed;
