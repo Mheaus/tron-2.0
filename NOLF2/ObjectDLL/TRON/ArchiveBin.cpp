@@ -25,6 +25,7 @@
 	ADD_LONGINTPROP(PSetNumber##n, 0) \
 	ADD_STRINGPROP(PrimitiveName##n, "<none>") \
 	ADD_STRINGPROP(EmailName##n, "<none>") \
+	ADD_STRINGPROP(HelpFile##n, "<none>") \
 	ADD_STRINGPROP(CustomCmdName##n, "<none>") \
 	ADD_STRINGPROP(CustomCmd##n, "<none>") \
 	ADD_REALPROP(Cost##n, 0.0f) \
@@ -217,6 +218,8 @@ void ArchiveBin::ReadArchiveBinProps(ObjectCreateStruct *pStruct)
 			item.sName = ReadStringProp("PrimitiveName", nItem);
 		else if (stricmp(item.sType.c_str(), "Email") == 0)
 			item.sName = ReadStringProp("EmailName", nItem);
+		else if (stricmp(item.sType.c_str(), "HelpFile") == 0)
+			item.sName = ReadStringProp("HelpFile", nItem);
 		else if (stricmp(item.sType.c_str(), "Custom") == 0)
 			item.sName = ReadStringProp("CustomCmdName", nItem);
 
@@ -509,7 +512,7 @@ bool ArchiveBin::GiveItem(Item &item, HOBJECT hPlayer)
 		sprintf(szMsg, "ACQUIREPROC %s", item.sName.c_str());
 	else if (stricmp(pszType, "Primitive") == 0)
 		sprintf(szMsg, "ACQUIREPRIM %s", item.sName.c_str());
-	else if (stricmp(pszType, "Email") == 0)
+	else if (stricmp(pszType, "Email") == 0 || stricmp(pszType, "HelpFile") == 0)
 		sprintf(szMsg, "ACQUIRENOTE %s", item.sName.c_str());
 	else if (stricmp(pszType, "Custom") == 0)
 	{
