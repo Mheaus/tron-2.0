@@ -288,7 +288,10 @@ add_library(${PROJECT_NAME} SHARED
     MenuNotes.cpp
     TRONPlayerStats.cpp
     TRONScreenMgr.cpp
-    TronTargetMgr.cpp)
+    TronTargetMgr.cpp
+    ../../Shared/TRON/LightCycleButeMgr.cpp
+    ../../Shared/TRON/LightCycleTrail.cpp
+    LightCycleClientMgr.cpp)
 
 set_target_properties(${PROJECT_NAME}
     PROPERTIES OUTPUT_NAME CShell)
