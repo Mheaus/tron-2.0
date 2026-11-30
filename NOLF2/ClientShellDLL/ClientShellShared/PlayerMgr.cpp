@@ -43,6 +43,9 @@
 #include "PlayerViewAttachmentMgr.h"
 #include "LTEulerAngles.h"
 #include "DoomsdayPieceFX.h"
+#ifdef _TRONBUILD
+#include "../TRON/LightCycleClientMgr.h"
+#endif
 
 CPlayerMgr* g_pPlayerMgr = NULL;
 
@@ -1696,6 +1699,10 @@ void CPlayerMgr::UpdateCamera()
 
 		// Update any camera displacement.
 		UpdateCameraDisplacement();
+
+#ifdef _TRONBUILD
+		CLightCycleClientMgr::Instance().UpdateCamera(m_hCamera);
+#endif
 
 		// Make sure the player gets updated
 
