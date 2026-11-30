@@ -470,9 +470,6 @@ private:
     uint32_t m_attribMask = 0;
     GLuint m_boundSampler[8] = {};
     struct SamplerState { GLenum minf = 0, magf = 0, wrapS = 0, wrapT = 0, wrapR = 0; float minLod = -1.0f; } m_samplerState[8];
-    // Ring buffers for the vertices and indices of UP draws.
-    GLsizeiptr m_upVBOOffset = 0, m_upIBOOffset = 0;
-    GLsizeiptr UploadUP(GLenum target, GLuint buffer, GLsizeiptr &offset, const void *pData, GLsizeiptr size);
     FFPCache m_ffp;
     uint64_t m_nFrame = 0;
 
