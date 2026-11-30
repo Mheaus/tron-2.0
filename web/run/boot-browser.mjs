@@ -45,6 +45,50 @@ async function connectBackgroundChrome(binary) {
   throw new Error(`no CDP answer on port ${port}`);
 }
 
+// CPU profile of the engine Worker for ms milliseconds, over the browser's CDP endpoint (BROWSER_CDP only).
+// Playwright gives no CDP session for a Worker, so this attaches to the Worker target directly.
+async function profileWorker(ms, top = 40) {
+  const port = Number(process.env.CDP_PORT || 39222);
+  const { webSocketDebuggerUrl } = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json();
+  const ws = new WebSocket(webSocketDebuggerUrl);
+  await new Promise((r, j) => { ws.onopen = r; ws.onerror = j; });
+  let id = 0;
+  const pending = new Map();
+  ws.onmessage = ({ data }) => {
+    const m = JSON.parse(data);
+    if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); }
+  };
+  const send = (method, params = {}, sessionId) => new Promise((r) => {
+    pending.set(++id, r);
+    ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
+  });
+  const { result: { targetInfos } } = await send('Target.getTargets');
+  const target = targetInfos.find((t) => t.type === 'worker' && t.url.includes('engine-worker'));
+  if (!target) throw new Error('no engine worker target');
+  const { result: { sessionId } } = await send('Target.attachToTarget', { targetId: target.targetId, flatten: true });
+  await send('Profiler.enable', {}, sessionId);
+  await send('Profiler.setSamplingInterval', { interval: 200 }, sessionId);
+  await send('Profiler.start', {}, sessionId);
+  await new Promise((r) => setTimeout(r, ms));
+  const { result: { profile } } = await send('Profiler.stop', {}, sessionId);
+  ws.close();
+  // Self time per function name, from the sample counts.
+  const byId = new Map(profile.nodes.map((n) => [n.id, n]));
+  const counts = new Map();
+  for (const s of profile.samples) counts.set(s, (counts.get(s) ?? 0) + 1);
+  const self = new Map();
+  for (const [nodeId, n] of counts) {
+    const name = byId.get(nodeId).callFrame.functionName || '(anonymous)';
+    self.set(name, (self.get(name) ?? 0) + n);
+  }
+  const total = profile.samples.length;
+  record(`profile: ${total} samples over ${ms} ms in the engine Worker, self time:`);
+  for (const [name, n] of [...self].sort((a, b) => b[1] - a[1]).slice(0, top)) {
+    record(`profile: ${(100 * n / total).toFixed(1).padStart(5)}%  ${name}`);
+  }
+  return profile;
+}
+
 let context;
 if (process.env.BROWSER_FIREFOX) {
   context = await firefox.launchPersistentContext(userDataDir, {
@@ -128,6 +172,10 @@ for (const step of scenario.steps) {
     if (step.reload) await page.reload();
     if (step.pick) await pickGameFiles();
     if (step.front) await page.bringToFront();
+    if (step.profile) {
+      const profile = await profileWorker(step.profile);
+      fs.writeFileSync(path.join(shotsDir, 'worker.cpuprofile'), JSON.stringify(profile));
+    }
     if (step.exec) record(`harness: exec ${step.exec.join(' ')}: ${execFileSync(step.exec[0], step.exec.slice(1)).toString().trim()}`);
     if (step.eval) {
       const value = await page.evaluate(step.eval);

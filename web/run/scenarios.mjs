@@ -204,6 +204,23 @@ export const SCENARIOS = {
     }),
   },
 
+  // Frame rate in m01-01 without the GL error trace. LT_DEBUG_GL calls glGetError after each GL call,
+  // and in WebGL each call waits for the GPU process: it costs about 18 ms per frame in m01-01.
+  'm0101-perf': {
+    query: '?arg=%2Brunworld&arg=worlds/retailsingleplayer/m01-01',
+    runFull: true,
+    steps: [{ waitFor: /input: the engine wants the pointer/, timeout: 120000 }],
+  },
+
+  // Host Chrome only: a CPU profile of the engine Worker in m01-01 after the level settles.
+  'profile-m0101': {
+    query: '?arg=%2Brunworld&arg=worlds/retailsingleplayer/m01-01',
+    steps: [
+      { waitFor: /input: the engine wants the pointer/, timeout: 120000 },
+      { wait: 30000, profile: 10000 },
+    ],
+  },
+
   // Keyboard only: open a screen from the main menu and come back with Escape.
   'menu-keys': {
     steps: [
