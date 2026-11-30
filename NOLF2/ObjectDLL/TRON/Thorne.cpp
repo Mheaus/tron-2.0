@@ -1,15 +1,3 @@
-// ----------------------------------------------------------------------- //
-//
-// MODULE  : Thorne.cpp
-//
-// PURPOSE : The Tron boss Thorne of m06-02, as retail. Thorne is a model,
-//           not an AI, and nothing can damage it. It forms a ball at its
-//           fire socket, charges it and fires a projectile at its target.
-//           If the player destroys the ball before the throw, Thorne is
-//           disrupted, then summons help (after ALLOWSUMMON) or is angry.
-//
-// ----------------------------------------------------------------------- //
-
 #include "StdAfx.h"
 #include "Thorne.h"
 #include "ParsedMsg.h"
@@ -110,6 +98,13 @@ uint32 CThorne::EngineMessageFn( uint32 messageID, void *pData, LTFLOAT fData )
 		case MID_UPDATE:
 		{
 			Update();
+		}
+		break;
+
+		// As retail: after a saved game load, this starts the updates again.
+		case MID_ALLOBJECTSCREATED:
+		{
+			SetNextUpdate( 0.01f );
 		}
 		break;
 
