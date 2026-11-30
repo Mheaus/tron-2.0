@@ -350,6 +350,7 @@ add_library(${PROJECT_NAME} SHARED
     ProjectileBall.cpp
     SecRezzer.cpp
     Optimizer.cpp
+    InfoString.cpp
     ProjectileClusterAutoBurstDisc.cpp
     ProjectileClusterDisc.cpp
     ProjectileDisc.cpp
