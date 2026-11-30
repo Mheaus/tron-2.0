@@ -83,6 +83,8 @@ protected:
 	// ask the server to bring the thrown disc back
 	void          SendReturnMessage();
 
+	void          TraceDisc( char const *pszEvent ) const;
+
 	// shoot a ray through the camera and return the point it hits
 	bool          CalculatePointGuidedTarget( LTVector *pvTargetPoint );
 

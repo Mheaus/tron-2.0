@@ -659,6 +659,7 @@ bool CClientWeaponDisc::HandleMessageProjectile( uint8 messageID,
 
 			// disc is no longer flying
 			m_bIsDiscActive = false;
+			TraceDisc( "returned" );
 
 			// stop sending updates to the disc
 			m_bDiscNeedsUpdates = false;
@@ -779,6 +780,7 @@ bool CClientWeaponDisc::OnModelKey( HLOCALOBJ hObj, ArgList* pArgs )
 			{
 				// we've received a fire key, setup for throwing the disc
 				m_bFire = true;
+				TraceDisc( "thrown" );
 
 				// clear the fire message sent flag
 				m_bFireMessageSent = false;
@@ -1563,6 +1565,24 @@ void CClientWeaponDisc::HandleFireKeyUpTransition()
 
 // ----------------------------------------------------------------------- //
 //
+//	ROUTINE:	CClientWeaponDisc::TraceDisc()
+//
+//	PURPOSE:	Log a disc event with the game time if LT_DEBUG_DISC is set
+//
+// ----------------------------------------------------------------------- //
+
+void CClientWeaponDisc::TraceDisc( char const *pszEvent ) const
+{
+	static bool const s_bTrace = ( getenv( "LT_DEBUG_DISC" ) != LTNULL );
+	if ( s_bTrace )
+	{
+		g_pLTClient->CPrint( "LTDISC %s t=%.2f", pszEvent, g_pLTClient->GetTime() );
+	}
+}
+
+
+// ----------------------------------------------------------------------- //
+//
 //	ROUTINE:	CClientWeaponDisc::SendReturnMessage()
 //
 //	PURPOSE:	Ask the server to bring the thrown disc back
@@ -1571,6 +1591,7 @@ void CClientWeaponDisc::HandleFireKeyUpTransition()
 
 void CClientWeaponDisc::SendReturnMessage()
 {
+	TraceDisc( "recall sent" );
 	CAutoMessage cMsg;
 	cMsg.Writeuint8( MID_PROJECTILE );
 	cMsg.Writeuint8( MPROJ_RETURN );
