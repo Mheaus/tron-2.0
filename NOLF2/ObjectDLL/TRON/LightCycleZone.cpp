@@ -1,11 +1,3 @@
-// ----------------------------------------------------------------------- //
-//
-// MODULE  : LightCycleZone.cpp
-//
-// PURPOSE : Retail LightCycleSpeedZone and LightCycleSlowZone
-//
-// ----------------------------------------------------------------------- //
-
 #include "StdAfx.h"
 #include "LightCycleZone.h"
 

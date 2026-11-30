@@ -1,12 +1,3 @@
-// ----------------------------------------------------------------------- //
-//
-// MODULE  : HUDLightCycle.h
-//
-// PURPOSE : Light cycle HUD: the speedometer and the powerup icon
-//           (retail CHUDLightCycleSpeedometer and CHUDLightCyclePowerupIcon)
-//
-// ----------------------------------------------------------------------- //
-
 #ifndef __HUD_LIGHT_CYCLE_H__
 #define __HUD_LIGHT_CYCLE_H__
 

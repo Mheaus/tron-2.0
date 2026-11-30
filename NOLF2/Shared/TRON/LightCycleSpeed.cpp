@@ -1,11 +1,3 @@
-// ----------------------------------------------------------------------- //
-//
-// MODULE  : LightCycleSpeed.cpp
-//
-// PURPOSE : Speed of a light cycle from the values of LightCycles.txt
-//
-// ----------------------------------------------------------------------- //
-
 #include "StdAfx.h"
 #include "LightCycleSpeed.h"
 #include "LightCycleShared.h"

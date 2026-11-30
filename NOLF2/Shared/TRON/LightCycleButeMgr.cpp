@@ -1,11 +1,3 @@
-// ----------------------------------------------------------------------- //
-//
-// MODULE  : LightCycleButeMgr.cpp
-//
-// PURPOSE : Reader of Attributes\LightCycles.txt
-//
-// ----------------------------------------------------------------------- //
-
 #include "StdAfx.h"
 #include "LightCycleButeMgr.h"
 #include <stdlib.h>

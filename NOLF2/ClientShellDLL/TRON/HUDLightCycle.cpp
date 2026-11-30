@@ -1,11 +1,3 @@
-// ----------------------------------------------------------------------- //
-//
-// MODULE  : HUDLightCycle.cpp
-//
-// PURPOSE : Light cycle HUD: the speedometer and the powerup icon
-//
-// ----------------------------------------------------------------------- //
-
 #include "Stdafx.h"
 #include "HUDLightCycle.h"
 #include "HUDMgr.h"

@@ -1,12 +1,3 @@
-// ----------------------------------------------------------------------- //
-//
-// MODULE  : LightCycleButeMgr.h
-//
-// PURPOSE : Reader of Attributes\LightCycles.txt, shared by the client
-//           and the server
-//
-// ----------------------------------------------------------------------- //
-
 #ifndef __LIGHT_CYCLE_BUTE_MGR_H__
 #define __LIGHT_CYCLE_BUTE_MGR_H__
 

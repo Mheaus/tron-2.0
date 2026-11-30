@@ -1,12 +1,3 @@
-// ----------------------------------------------------------------------- //
-//
-// MODULE  : LightCyclePowerup.h
-//
-// PURPOSE : Retail LightCyclePowerup: a box that gives a powerup to the
-//           first light cycle that drives into it
-//
-// ----------------------------------------------------------------------- //
-
 #ifndef __LIGHT_CYCLE_POWERUP_H__
 #define __LIGHT_CYCLE_POWERUP_H__
 

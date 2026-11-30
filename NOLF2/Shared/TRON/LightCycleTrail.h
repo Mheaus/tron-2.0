@@ -1,12 +1,3 @@
-// ----------------------------------------------------------------------- //
-//
-// MODULE  : LightCycleTrail.h
-//
-// PURPOSE : The wall that a light cycle leaves behind it. The client and
-//           the server use the same geometry.
-//
-// ----------------------------------------------------------------------- //
-
 #ifndef __LIGHT_CYCLE_TRAIL_H__
 #define __LIGHT_CYCLE_TRAIL_H__
 

@@ -1,11 +1,3 @@
-// ----------------------------------------------------------------------- //
-//
-// MODULE  : LightCycleSpeed.h
-//
-// PURPOSE : Speed of a light cycle from the values of LightCycles.txt
-//
-// ----------------------------------------------------------------------- //
-
 #ifndef __LIGHT_CYCLE_SPEED_H__
 #define __LIGHT_CYCLE_SPEED_H__
 

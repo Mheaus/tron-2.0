@@ -1,11 +1,3 @@
-// ----------------------------------------------------------------------- //
-//
-// MODULE  : LightCycleTrail.cpp
-//
-// PURPOSE : The wall that a light cycle leaves behind it
-//
-// ----------------------------------------------------------------------- //
-
 #include "StdAfx.h"
 #include "LightCycleTrail.h"
 #include "LightCycleShared.h"

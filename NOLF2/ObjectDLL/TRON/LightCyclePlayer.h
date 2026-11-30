@@ -1,13 +1,3 @@
-// ----------------------------------------------------------------------- //
-//
-// MODULE  : LightCyclePlayer.h
-//
-// PURPOSE : The light cycle of the player: the level commands
-//           STARTLIGHTCYCLE, STARTSUPERCYCLE, ENDLIGHTCYCLE, RACETRIGGER,
-//           RACETRIGGERNO and the race reset after a crash
-//
-// ----------------------------------------------------------------------- //
-
 #ifndef __LIGHT_CYCLE_PLAYER_H__
 #define __LIGHT_CYCLE_PLAYER_H__
 

@@ -1,11 +1,3 @@
-// ----------------------------------------------------------------------- //
-//
-// MODULE  : LightCyclePowerup.cpp
-//
-// PURPOSE : Retail LightCyclePowerup
-//
-// ----------------------------------------------------------------------- //
-
 #include "StdAfx.h"
 #include "LightCyclePowerup.h"
 #include "LightCycleShared.h"

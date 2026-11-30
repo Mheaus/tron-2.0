@@ -1,11 +1,3 @@
-// ----------------------------------------------------------------------- //
-//
-// MODULE  : LightCyclePlayer.cpp
-//
-// PURPOSE : The light cycle of the player
-//
-// ----------------------------------------------------------------------- //
-
 #include "StdAfx.h"
 #include "LightCyclePlayer.h"
 #include "LightCycleShared.h"

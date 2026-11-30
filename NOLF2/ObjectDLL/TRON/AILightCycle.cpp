@@ -1,11 +1,3 @@
-// ----------------------------------------------------------------------- //
-//
-// MODULE  : AILightCycle.cpp
-//
-// PURPOSE : A light cycle that the computer rides
-//
-// ----------------------------------------------------------------------- //
-
 #include "StdAfx.h"
 #include "AILightCycle.h"
 #include "LightCycleShared.h"

@@ -1,11 +1,3 @@
-// ----------------------------------------------------------------------- //
-//
-// MODULE  : AILightCycle.h
-//
-// PURPOSE : A light cycle that the computer rides (retail class AILightCycle)
-//
-// ----------------------------------------------------------------------- //
-
 #ifndef __AI_LIGHT_CYCLE_H__
 #define __AI_LIGHT_CYCLE_H__
 
