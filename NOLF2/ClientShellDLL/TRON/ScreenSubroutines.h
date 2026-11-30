@@ -19,6 +19,7 @@
 #include "BaseScaleFX.h"
 #include "ArcCtrl.h"
 #include "ProceduralCtrl.h"
+#include "OptimizerCtrl.h"
 #include "SubroutineMgr.h"
 #include "ClientUtilities.h"
 
@@ -76,6 +77,7 @@ protected:
 
 	void		PickupSubroutine(PlayerSubroutine * pSub);
 	void		PutSubroutineBack(bool bKeepIcon = true);
+	void		CreateOptimizer();
 
 	// mouse button handlers
 	void		OnPickupClick(int x, int y);
@@ -108,6 +110,8 @@ protected:
 
 	// Retail controls on the hub pieces
 	CLTGUITextCtrl *	m_pSysNameCtrl;
+	CLTGUITextCtrl *	m_pClearCtrl;
+	CLTGUITextCtrl *	m_pToolTipTitleCtrl;
 	CLTGUIToggle *		m_pToolTipToggle;
 	LTBOOL				m_bAlwaysShowToolTip;
 	bool				m_bToolTipKeyDown;
@@ -141,6 +145,12 @@ protected:
 
 	void		BuildHotSubInfo();
 	void		BuildHotProcInfo();
+	void		BuildHotOptimizerInfo();
+	bool		HasOptimizer() const;
+	bool		IsOptimizerHot() const;
+	bool		CanDropInMemory(int iSegment, PlayerSubroutine *& pOccupied);
+	void		PlayMemoryHoverSound();
+	void		PlayToolTipToggleSound();
 	void		ShowHotInfo();
 	void		KillHotInfo();
 
@@ -148,7 +158,9 @@ protected:
 	void		DestroyMenuPieces();
 
 	void		UpdateMenuPieces();
-	HOBJECT		CreateMenuPiece(INT_MENUPIECE * pSubModel);
+	HOBJECT		CreateMenuPiece(INT_MENUPIECE * pSubModel, bool bVisible = true);
+	void		ShowIntroControls(bool bShow);
+	void		ShowPiece(HOBJECT hObj);
 	void		CreateBrowser(const char* szPieceName, CArcCtrl &libraryCtrl);
 
 	int			m_nCombatLibSize;
@@ -180,6 +192,10 @@ protected:
 
 	PlayerSubroutine * m_pHotSub;
 	PlayerSubroutine * m_pCursorSub;
+	bool				m_bToolTipToggleWasOn;
+	int					m_nLastDropSegment;		// memory segment of the last hover sound, or -1
+	bool				m_bOptimizerTipUsed;	// the optimizer tooltip shows the used text
+	COptimizerCtrl		m_OptimizerCtrl;	// the optimizer that opened the screen, if any
 
 	Procedural * m_pHotProc;
 

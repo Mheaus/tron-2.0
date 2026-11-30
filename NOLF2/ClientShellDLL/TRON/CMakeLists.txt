@@ -245,6 +245,7 @@ add_library(${PROJECT_NAME} SHARED
     HUDPermissions.cpp
     HUDProgress.cpp
     HUDVersion.cpp
+    HUDPings.cpp
     HUDBuildNoteCount.cpp
     HUDWeapon.cpp
     HUDWeapons.cpp
