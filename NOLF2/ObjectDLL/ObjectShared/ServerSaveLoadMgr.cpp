@@ -242,14 +242,17 @@ bool CServerSaveLoadMgr::LoadSaveFile( char const* pszSaveIniKey, char const* ps
 	}
 
 	char szWorldName[MAX_PATH*2];
-	if( !ReadSaveINI( pszSaveIniKey, NULL, 0, szWorldName, ARRAY_LEN( szWorldName ), NULL ))
+	if( !ReadSaveINI( pszSaveIniKey, NULL, 0, szWorldName, ARRAY_LEN( szWorldName ), NULL ) || !szWorldName[0] )
+	{
+		g_pLTServer->CPrint( "LoadSaveFile: no world name for %s in the save ini. The load stops.", pszSaveIniKey );
 		return false;
-
-	if( !szWorldName[0] )
-		return false;
+	}
 
 	if( !CopyToWorkingDir( pszSaveDir ))
+	{
+		g_pLTServer->CPrint( "LoadSaveFile: cannot copy %s to the working save folder. The load stops.", pszSaveDir );
 		return false;
+	}
 
 	g_pGameServerShell->SetLGFlags( LOAD_RESTORE_GAME );
 
@@ -257,13 +260,22 @@ bool CServerSaveLoadMgr::LoadSaveFile( char const* pszSaveIniKey, char const* ps
 	g_pServerMissionMgr->ExitLevelToSavedGame( szWorldName );
 
 	if( !LoadLevel( szWorldName, false ))
+	{
+		g_pLTServer->CPrint( "LoadSaveFile: cannot load the level %s. The load stops.", szWorldName );
 		return false;
+	}
 
 	if( !RestoreObjectsFromSaveFile( pszSaveFile, false ))
+	{
+		g_pLTServer->CPrint( "LoadSaveFile: cannot restore the objects from %s. The load stops.", pszSaveFile );
 		return false;
+	}
 
 	if( !RunWorld( ))
+	{
+		g_pLTServer->CPrint( "LoadSaveFile: cannot run the world %s. The load stops.", szWorldName );
 		return false;
+	}
 
 	return true;
 }

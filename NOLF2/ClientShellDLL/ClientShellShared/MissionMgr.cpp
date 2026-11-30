@@ -282,16 +282,22 @@ bool CMissionMgr::FinishStartGameFromQuickSave( )
 	m_eStartGameState = eStartGameStarted;
 
 	// Make sure we have a server started.
-	bOk = bOk && g_pClientMultiplayerMgr->StartClientServer( );
+	const char *pszFailed = NULL;
+	if( !g_pClientMultiplayerMgr->StartClientServer( ))
+		pszFailed = "StartClientServer";
 
 	// Send the start game message.
-	bOk = bOk && SendStartGameMessage( );
+	else if( !SendStartGameMessage( ))
+		pszFailed = "SendStartGameMessage";
 
 	// Do the quickload.
-	bOk = bOk && g_pClientSaveLoadMgr->QuickLoad( );
+	else if( !g_pClientSaveLoadMgr->QuickLoad( ))
+		pszFailed = "QuickLoad";
+	bOk = !pszFailed;
 
 	if( !bOk )
 	{
+		g_pLTClient->CPrint( "FinishStartGameFromQuickSave: %s failed. The quick load stops.", pszFailed );
 		g_pInterfaceMgr->LoadFailed( );
 		return false;
 	}
