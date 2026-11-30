@@ -58,7 +58,7 @@ const CTronNoteList::Note* CTronNoteList::FindNote(const char* pszName) const
 	return nIndex < 0 ? LTNULL : &m_aNotes[nIndex];
 }
 
-const CTronNoteList::Note* CTronNoteList::Add(const char* pszName, bool* pbNew)
+const CTronNoteList::Note* CTronNoteList::Add(const char* pszName, uint8 nMission, uint8 nLevel, bool* pbNew)
 {
 	if (pbNew)
 		*pbNew = false;
@@ -68,32 +68,50 @@ const CTronNoteList::Note* CTronNoteList::Add(const char* pszName, bool* pbNew)
 		g_pLTClient->CPrint("CTronNoteList: unknown note %s.", pszName);
 		return LTNULL;
 	}
-	for (int nHave : m_aAcquired)
+	for (const Acquired& have : m_aAcquired)
 	{
-		if (nHave == nIndex)
+		if (have.nIndex == nIndex)
 			return &m_aNotes[nIndex];
 	}
-	m_aAcquired.push_back(nIndex);
+	m_aAcquired.push_back(Acquired{ nIndex, nMission, nLevel });
 	if (pbNew)
 		*pbNew = true;
 	return &m_aNotes[nIndex];
+}
+
+uint32 CTronNoteList::CountType(int nType, uint8 nMission, uint8 nLevel) const
+{
+	uint32 nCount = 0;
+	for (const Acquired& have : m_aAcquired)
+	{
+		if (m_aNotes[have.nIndex].nType != nType)
+			continue;
+		if (nMission != kUnknownPlace && (have.nMission != nMission || have.nLevel != nLevel))
+			continue;
+		++nCount;
+	}
+	return nCount;
 }
 
 const CTronNoteList::Note* CTronNoteList::Get(uint32 nIndex) const
 {
 	if (nIndex >= m_aAcquired.size())
 		return LTNULL;
-	return &m_aNotes[m_aAcquired[nIndex]];
+	return &m_aNotes[m_aAcquired[nIndex].nIndex];
 }
 
 void CTronNoteList::Save(ILTMessage_Write *pMsg)
 {
 	pMsg->Writeuint16((uint16)m_aAcquired.size());
-	for (int nIndex : m_aAcquired)
-		pMsg->WriteString(m_aNotes[nIndex].sName.c_str());
+	for (const Acquired& have : m_aAcquired)
+	{
+		pMsg->WriteString(m_aNotes[have.nIndex].sName.c_str());
+		pMsg->Writeuint8(have.nMission);
+		pMsg->Writeuint8(have.nLevel);
+	}
 }
 
-void CTronNoteList::Load(ILTMessage_Read *pMsg)
+void CTronNoteList::Load(ILTMessage_Read *pMsg, bool bHasPlace)
 {
 	m_aAcquired.clear();
 	uint16 nCount = pMsg->Readuint16();
@@ -101,6 +119,15 @@ void CTronNoteList::Load(ILTMessage_Read *pMsg)
 	for (uint16 i = 0; i < nCount; ++i)
 	{
 		pMsg->ReadString(szName, sizeof(szName));
-		Add(szName);
+		uint8 nMission = kUnknownPlace;
+		uint8 nLevel = kUnknownPlace;
+		if (bHasPlace)
+		{
+			nMission = pMsg->Readuint8();
+			nLevel = pMsg->Readuint8();
+		}
+		Add(szName, nMission, nLevel);
 	}
+	if (!bHasPlace && nCount)
+		g_pLTClient->CPrint("CTronNoteList: the save is older than save version 11. The HUD build note count of the level omits the %d notes of this save.", (int)nCount);
 }

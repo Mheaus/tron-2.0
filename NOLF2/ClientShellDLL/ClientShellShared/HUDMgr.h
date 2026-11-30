@@ -52,6 +52,9 @@ enum eHUDUpdateFlag
 	kHUDRespawn     = 0x00080000,
 	kHUDScores		= 0x00100000,
 	kHUDDoomsday	= 0x00200000,
+#ifdef _TRONBUILD
+	kHUDBuildNoteCount = 0x20000000,	// retail flag
+#endif
 	kHUDAll			= 0xFFFFFFFF,
 };
 

@@ -26,6 +26,7 @@
 // Tron dependencies
 #include "HUDPermissions.h"
 #include "HUDVersion.h"
+#include "HUDBuildNoteCount.h"
 #include "HUDHealthEnergy.h"
 #include "HUDArmor.h"
 #include "HUDEnergyTransfer.h"
@@ -53,6 +54,7 @@ protected:
 	// New Tron items
 	CHUDPermissions		m_Permissions;
 	CHUDVersion			m_Version;
+	CHUDBuildNoteCount	m_BuildNoteCount;
 	CHUDDamageDir		m_DamageDir;
 	CHUDHealthEnergy	m_HealthEnergy;
 	CHUDArmor			m_Armor;

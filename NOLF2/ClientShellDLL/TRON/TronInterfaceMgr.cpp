@@ -288,6 +288,7 @@ void CTronInterfaceMgr::OnEnterWorld(LTBOOL bRestoringGame)
 	CInterfaceMgr::OnEnterWorld(bRestoringGame);
 
 	m_bDisplayProgress = false;
+	m_HUD.QueueUpdate(kHUDBuildNoteCount);
 
 	// Now do our TRON specific stuff such as...
 	// Telling the subroutine manager about the state
@@ -330,7 +331,9 @@ void CTronInterfaceMgr::OnNoteObtained(const char* pszName)
 		g_pClientSoundMgr->PlayInterfaceSound("snd\\event\\buildnote_pu.WAV");
 
 	bool bNew = false;
-	pNote = m_stats.GetNoteList()->Add(pszName, &bNew);
+	pNote = m_stats.GetNoteList()->Add(pszName, (uint8)g_pMissionMgr->GetCurrentMission(), (uint8)g_pMissionMgr->GetCurrentLevel(), &bNew);
+	if (pNote && bNew && pNote->nType == CTronNoteList::kTypeBuildNote)
+		m_HUD.QueueUpdate(kHUDBuildNoteCount);
 	if (pNote && bNew && pNote->nType == CTronNoteList::kTypeEmail)
 		m_aPendingEmails.push_back(*pNote);
 }
