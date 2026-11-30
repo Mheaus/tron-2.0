@@ -377,8 +377,8 @@ void CoreDump::HandleActivate(HOBJECT hSender)
 }
 
 // Sends the item window ([DecisionWindow4]): one row for each item, with no cost.
-// The player cannot run a virus scan here (the server does not know the installed
-// subroutines), so an infected subroutine shows as Normal, as retail with a failed scan.
+// The server does not know the installed subroutines, so it cannot run the retail virus scan.
+// An infected subroutine shows as Normal, as retail does after a failed scan.
 void CoreDump::ShowWindow(bool bShow)
 {
 	m_bWindowOpen = bShow && !m_aTronItems.empty();
@@ -408,6 +408,11 @@ void CoreDump::ShowWindow(bool bShow)
 			}
 			cMsg.WriteString(item.sBuild.c_str());
 			const bool bInfected = (stricmp(item.sCondition.c_str(), "Infected") == 0);
+			if( bInfected )
+			{
+				g_pLTServer->CPrint("CoreDump %s: item %d is Infected and shows as Normal (no virus scan in the port).",
+					GetObjectName(m_hObject), nRow + 1);
+			}
 			cMsg.WriteString(bInfected ? "Normal" : item.sCondition.c_str());
 			cMsg.Writeuint32(0);
 		}
