@@ -42,6 +42,9 @@ DEFINE_AI_FACTORY_CLASS_SPECIFIC(Goal, CAIGoalSpecialDamage, kGoal_SpecialDamage
 #define SMART_OBJECT_CHOKING			"Choke"
 #define SMART_OBJECT_POISONING			"Poison"
 #define SMART_OBJECT_ELECTROCUTE		"Electrocute"
+#ifdef _TRONBUILD
+#define SMART_OBJECT_PRANKSTERED		"Prankstered"
+#endif
 
 // ----------------------------------------------------------------------- //
 //
@@ -130,7 +133,7 @@ void CAIGoalSpecialDamage::ActivateGoal()
 
 	LTBOOL bLoopingSound = LTFALSE;
 	m_bProgressiveDamage = LTFALSE;
-	EnumAISoundType	eSound;
+	EnumAISoundType	eSound = kAIS_None;
 	AIGBM_SmartObjectTemplate* pSmartObject = LTNULL;
 	switch( m_eDamageType )
 	{
@@ -216,6 +219,15 @@ void CAIGoalSpecialDamage::ActivateGoal()
 			bLoopingSound = LTTRUE;
 			m_bProgressiveDamage = LTTRUE;
 			break;
+
+#ifdef _TRONBUILD
+		// Retail case 0x10192ac8. The retail sound DamagePrankstered has no SOUNDBUTES.TXT entry.
+		case DT_PRANKSTERBIT:
+			pSmartObject = g_pAIGoalButeMgr->GetSmartObjectTemplate( SMART_OBJECT_PRANKSTERED );
+			m_eDamageAnim = kAP_DamagePrankstered;
+			eSound = kAIS_None;
+			break;
+#endif
 		default: break;
 	}
 
@@ -318,7 +330,11 @@ void CAIGoalSpecialDamage::ActivateGoal()
 	{
 		pStateUseObject->SetLoopingSound( eSound );
 	}
+#ifdef _TRONBUILD
+	else if( eSound != kAIS_None ) {
+#else
 	else {
+#endif
 		m_pAI->PlaySound( eSound, LTTRUE );
 	}
 
@@ -856,6 +872,9 @@ LTBOOL CAIGoalSpecialDamage::HandleDamage(const DamageStruct& damage)
 			case DT_POISON:
 			case DT_ASSS:
 			case DT_GLUE:
+#ifdef _TRONBUILD
+			case DT_PRANKSTERBIT:
+#endif
 				break;
 
 			case DT_SLIPPERY:
