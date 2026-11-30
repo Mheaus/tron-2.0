@@ -624,6 +624,7 @@ bool Device::CreateGammaPass()
 // The caller binds the default framebuffer. The draws after Present set their own program, textures, samplers and VAO.
 void Device::PresentWithGamma(int dw, int dh)
 {
+    LogOnce("gammapass", "the gamma ramp is not the identity: Present draws through the gamma lookup texture");
     glViewport(0, 0, dw, dh);
     glDisable(GL_DEPTH_TEST);
     glDisable(GL_STENCIL_TEST);
