@@ -221,6 +221,56 @@ export const SCENARIOS = {
     ],
   },
 
+  // Three game sessions in one page, with an Object module reset between them:
+  // 1. m01-01 from the command line, quick save (F6), leave;
+  // 2. load the quick save with F9 from the main menu, leave;
+  // 3. new game (intro).
+  // ClientFx stays loaded: the client frees it only at exit (CClientFXDB::Term), as on Windows.
+  'reload-save': {
+    query: '?arg=%2Brunworld&arg=worlds/retailsingleplayer/m01-01',
+    steps: [
+      { waitFor: /input: the engine wants the pointer/, timeout: 120000 },
+      { wait: 12000, clickOverlay: true, optional: true },
+      { wait: 2000, mark: true, press: 'F6' },
+      { waitFor: /persist: sync \d+ done/, since: 'mark', timeout: 20000 },
+      { wait: 2000, shot: 'rs-1-saved' },
+      { mark: true, press: 'Escape' },
+      { wait: 4000, move: [0.5875, 0.34] },
+      { wait: 1000, click: [0.5875, 0.34], hold: 400 },
+      { wait: 3000, move: [0.459, 0.538] },
+      { wait: 1000, click: [0.459, 0.538], hold: 400 },
+      { waitFor: /screen: ScreenMain/, since: 'mark', timeout: 30000 },
+      { waitFor: /web reload: .*libObject.lto: \d+ static destructors run/, since: 'mark', timeout: 10000 },
+
+      { wait: 3000, mark: true, press: 'F9' },
+      { waitFor: /web reload: libObject.lto: relocations applied/, since: 'mark', timeout: 60000 },
+      { waitFor: /input: the engine wants the pointer/, since: 'mark', timeout: 120000 },
+      { wait: 15000, shot: 'rs-3-loaded' },
+      { clickOverlay: true, optional: true },
+      { wait: 2000, mark: true, press: 'Escape' },
+      { wait: 4000, move: [0.5875, 0.34] },
+      { wait: 1000, click: [0.5875, 0.34], hold: 400 },
+      { wait: 3000, shot: 'rs-3b-after-leave', move: [0.459, 0.538] },
+      { wait: 1000, click: [0.459, 0.538], hold: 400 },
+      { wait: 3000, shot: 'rs-3c-after-yes' },
+      { press: 'Enter' },
+      { wait: 3000, shot: 'rs-3d-after-enter' },
+      { waitFor: /screen: ScreenMain/, since: 'mark', timeout: 30000 },
+      { waitFor: /web reload: .*libObject.lto: \d+ static destructors run/, since: 'mark', timeout: 10000 },
+
+      { wait: 2000, mark: true, click: [0.40, 0.337], hold: 400 },
+      { waitFor: /screen: ScreenSingle/, since: 'mark', timeout: 10000 },
+      { wait: 1000, press: ['ArrowDown', 'ArrowUp', 'Enter'] },
+      { waitFor: /web reload: libObject.lto: relocations applied/, since: 'mark', timeout: 60000 },
+      { waitFor: /input: the engine wants the pointer/, since: 'mark', timeout: 120000 },
+      { wait: 30000, shot: 'rs-4-session3' },
+    ],
+    checks: (text) => ({
+      objectResets: (text.match(/static constructors run again/g) ?? []).length >= 2,
+      clientFxNeverClosed: !/web reload: .*ClientFx/.test(text),
+    }),
+  },
+
   // Keyboard only: open a screen from the main menu and come back with Escape.
   'menu-keys': {
     steps: [

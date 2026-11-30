@@ -164,7 +164,7 @@ for (const step of scenario.steps) {
       await page.mouse.move(x, y, { steps: 5 });
       await page.waitForTimeout(100);
       await page.mouse.down();
-      await page.waitForTimeout(80);
+      await page.waitForTimeout(step.hold ?? 80);
       await page.mouse.up();
     }
     if (step.clickOverlay) await page.click('#overlay');
