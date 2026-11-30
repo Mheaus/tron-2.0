@@ -8,6 +8,7 @@
 #include "VersionMgr.h"
 #include "ServerSoundMgr.h"
 #include "TronItem.h"
+#include "ObjectMsgs.h"
 
 // The retail ActivateTypes.txt has the HUD text.
 #define ARCHIVEBIN_ACTIVATE_TYPE "Open Archivebin"
@@ -156,6 +157,18 @@ uint32 ArchiveBin::EngineMessageFn(uint32 messageID, void *pData, LTFLOAT fData)
 	return Prop::EngineMessageFn(messageID, pData, fData);
 }
 
+// Retail ArchiveBin is a GameBase with no damage. Prop would remove a bin that a disc kills,
+// and the frame and the berries would stay in the air.
+uint32 ArchiveBin::ObjectMessageFn(HOBJECT hSender, ILTMessage_Read *pMsg)
+{
+	pMsg->SeekTo(0);
+	uint32 messageID = pMsg->Readuint32();
+	pMsg->SeekTo(0);
+	if (messageID == MID_DAMAGE)
+		return 0;
+	return Prop::ObjectMessageFn(hSender, pMsg);
+}
+
 void ArchiveBin::ReadArchiveBinProps(ObjectCreateStruct *pStruct)
 {
 	GenericProp genProp;
@@ -226,6 +239,7 @@ bool ArchiveBin::Setup()
 	m_ActivateTypeHandler.SetActivateType(ARCHIVEBIN_ACTIVATE_TYPE);
 	if (!Prop::Setup())
 		return false;
+	m_damage.SetCanDamage(LTFALSE);
 
 	UpdateActivateFlag();
 	SetPSetUserFlags();
