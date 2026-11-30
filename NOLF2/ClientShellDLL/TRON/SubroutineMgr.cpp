@@ -21,6 +21,10 @@
 #include "InterfaceMgr.h"
 #include "TRONPlayerStats.h"
 #include "TronMissionButeMgr.h"
+#include "VersionMgr.h"
+#include "GameClientShell.h"
+#include "HUDMgr.h"
+#include "ClientUtilities.h"
 
 #define SUBROUTINE_TAG				"Subroutine"
 
@@ -110,6 +114,9 @@ PlayerSubroutine::PlayerSubroutine()
 	fPercentDone	= 0.0f;
 	eState			= SUBSTATE_OKAY;
 	bWorking		= false;
+	nCorruptCells	= 0;
+	fCellTimer		= 0.0f;
+	nSpreadDir		= 0;
 
 	// field for utility subroutine
 	// TODO set this back to false when we have the mechanism for activating!
@@ -129,6 +136,7 @@ Procedural::Procedural()
 	iProcSlot		= 0;
 	bPlayerHasThis	= false;
 	fTimeRequired	= 1.0f;
+	fAdditionalTime	= 0.0f;
 	szIntroFX[0]	= 0;
 	szWorkSound[0]	= 0;
 
@@ -160,6 +168,9 @@ CSubroutineMgr::CSubroutineMgr()
 {
 	m_SystemMemoryArray = LTNULL;
 	m_fLastUpdateTime = 0.0f;
+	for (int i = 0; i < 4; ++i)
+		m_afSpreadTime[i] = 1.0f;
+	memset(m_abSlotDone, 0, sizeof(m_abSlotDone));
 }
 
 CSubroutineMgr::~CSubroutineMgr()
@@ -307,6 +318,12 @@ LTBOOL CSubroutineMgr::Init(const char* szAttributeFile)
 		else
 			g_pLTClient->CPrint("CSubroutineMgr: procedural %s has no valid Time. It takes %.0f s.", pNew->szName, pNew->fTimeRequired);
 
+		if (m_buteMgr.Exist(s_aTagName, "AdditionalTimeRequired"))
+		{
+			CAVector vAdditional = m_buteMgr.GetVector(s_aTagName, "AdditionalTimeRequired");
+			pNew->fAdditionalTime = (float)vAdditional.Geti();
+		}
+
 		// Slot on the sub screen
 		iTemp = m_buteMgr.GetInt(s_aTagName, PROCEDURAL_SLOT, 1);
 		if (iTemp >= 1 && iTemp <= 5)
@@ -316,6 +333,19 @@ LTBOOL CSubroutineMgr::Init(const char* szAttributeFile)
 
 		nNumProcedurals++;
 		sprintf(s_aTagName, "%s%d", PROCEDURAL_TAG, nNumProcedurals);
+	}
+
+	if (m_buteMgr.Exist("Corruption", "SpreadTime"))
+	{
+		CRect rcSpread = m_buteMgr.GetRect("Corruption", "SpreadTime");
+		m_afSpreadTime[GD_EASY] = (float)rcSpread.left;
+		m_afSpreadTime[GD_NORMAL] = (float)rcSpread.top;
+		m_afSpreadTime[GD_HARD] = (float)rcSpread.right;
+		m_afSpreadTime[GD_VERYHARD] = (float)rcSpread.bottom;
+	}
+	else
+	{
+		g_pLTClient->CPrint("CSubroutineMgr: no [Corruption] SpreadTime. Corruption grows one cell each second.");
 	}
 
 	// Read all the primitives available
@@ -403,7 +433,8 @@ void CSubroutineMgr::Update()
 			{
 				m_bProceduralActive = true;
 				// Retail (100928a0) does not scale the time by the Jet version.
-				pSub->fPercentDone += fDeltaTime / pProc->fTimeRequired;
+				float fTime = pProc->fTimeRequired + pProc->fAdditionalTime * GetCorruptionFactor(pSub);
+				pSub->fPercentDone += fDeltaTime / fTime;
 
 				if (pSub->fPercentDone >= 1.0f)
 				{
@@ -417,9 +448,125 @@ void CSubroutineMgr::Update()
 	{
 		g_pHUDMgr->QueueUpdate(kHUDProcedurals);
 	}
-	// TODO advance any corruption UNLESS being worked on by a procedural
+	UpdateCorruption(fDeltaTime);
 	// TODO subtract any energy for continuously draining subroutines
 	// TODO write a function for burst-style energy drainage
+}
+
+// Retail 10094fd0: seconds per corruption cell at the game difficulty, at least 1.
+float CSubroutineMgr::GetCellTime() const
+{
+	int nDifficulty = (int)g_pGameClientShell->GetDifficulty();
+	if (nDifficulty < 0 || nDifficulty > 3)
+		nDifficulty = 0;
+	return LTMAX(m_afSpreadTime[nDifficulty], 1.0f);
+}
+
+// Retail 10094780: the corrupt part of a subroutine, 0 to 1. The cell that grows counts in part.
+float CSubroutineMgr::GetCorruptionFactor(const PlayerSubroutine *pSub) const
+{
+	if (!pSub || pSub->nCorruptCells <= 0)
+		return 0.0f;
+	int nMax = GetMaxCells(pSub->eVersion);
+	if (pSub->nCorruptCells >= nMax)
+		return 1.0f;
+	float fCellTime = GetCellTime();
+	return ((float)pSub->nCorruptCells + (fCellTime - pSub->fCellTimer) / fCellTime) / (float)nMax;
+}
+
+// Retail 10093160: the installed subroutine that covers this memory slot. An Alpha takes
+// three slots, a Beta two and a Gold one.
+PlayerSubroutine* CSubroutineMgr::FindSubroutineAtSlot(int nSlot) const
+{
+	for (PlayerSubroutine *pSub : m_PlayerSubroutineArray)
+	{
+		if (pSub->nSlot < 0 || pSub->nSlot >= kMemorySlots)
+			continue;
+		for (int i = 0; i < GetSlotCount(pSub->eVersion); ++i)
+		{
+			if ((pSub->nSlot + i) % kMemorySlots == nSlot)
+				return pSub;
+		}
+	}
+	return LTNULL;
+}
+
+// Retail 10092a6f: a corrupt installed subroutine that no procedural works on grows one cell
+// each cell time. When it is full, it infects the subroutines next to it.
+void CSubroutineMgr::UpdateCorruption(float fDeltaTime)
+{
+	memset(m_abSlotDone, 0, sizeof(m_abSlotDone));
+	for (uint32 i = 0; i < m_PlayerSubroutineArray.size(); ++i)
+	{
+		PlayerSubroutine *pSub = m_PlayerSubroutineArray[i];
+		if (pSub->nSlot < 0 || pSub->nSlot >= kMemorySlots || pSub->eState != SUBSTATE_CORRUPT ||
+			pSub->bWorking || m_abSlotDone[pSub->nSlot])
+			continue;
+
+		int nMax = GetMaxCells(pSub->eVersion);
+		if (pSub->nCorruptCells < nMax)
+		{
+			pSub->fCellTimer -= fDeltaTime;
+			if (pSub->fCellTimer <= 0.0f)
+			{
+				++pSub->nCorruptCells;
+				pSub->fCellTimer += GetCellTime();
+			}
+		}
+		if (pSub->nCorruptCells >= nMax)
+		{
+			InfectSlot((pSub->nSlot + GetSlotCount(pSub->eVersion)) % kMemorySlots, 3, pSub);
+			InfectSlot((pSub->nSlot + kMemorySlots - 1) % kMemorySlots, 2, pSub);
+		}
+	}
+}
+
+// Retail 10092ec0, from the spread: corrupt the healthy subroutine at this slot.
+void CSubroutineMgr::InfectSlot(int nSlot, int nDir, const PlayerSubroutine *pSource)
+{
+	if (m_abSlotDone[nSlot])
+		return;
+	m_abSlotDone[nSlot] = true;
+
+	PlayerSubroutine *pSub = FindSubroutineAtSlot(nSlot);
+	if (!pSub || pSub->eState != SUBSTATE_OKAY)
+		return;
+	Procedural *pProc = WhoHookedToSub(pSub);
+	if (pProc && pProc->eAffectState == SUBSTATE_CORRUPT)
+		return;
+
+	m_abSlotDone[pSub->nSlot] = true;
+	pSub->nSpreadDir = nDir;
+	pSub->fCellTimer = GetCellTime();
+	pSub->nCorruptCells = LTMIN(pSub->nCorruptCells + GetSlotCount(pSub->eVersion), GetMaxCells(pSub->eVersion));
+	pSub->eState = SUBSTATE_CORRUPT;
+
+	TronSubroutine *pTron = pSub->pTronSubroutine;
+	if (pTron)
+	{
+		// Retail HUD flags: 0x1080 for a combat subroutine, 4 for a defense one. The retail
+		// utility flag 0x80000 has no port HUD item, so the chooser updates.
+		if (pTron->eFunction == FUNCTION_COMBAT)
+			g_pHUDMgr->QueueUpdate(kHUDWeapons | kHUDChooser);
+		else if (pTron->eFunction == FUNCTION_DEFENSE)
+			g_pHUDMgr->QueueUpdate(kHUDArmor);
+		else if (pTron->eFunction == FUNCTION_UTILITY)
+			g_pHUDMgr->QueueUpdate(kHUDChooser);
+	}
+
+	char szTarget[128] = "";
+	char szSource[128] = "";
+	if (pTron)
+		LoadString(pTron->nNameId, szTarget, sizeof(szTarget));
+	if (pSource && pSource->pTronSubroutine)
+		LoadString(pSource->pTronSubroutine->nNameId, szSource, sizeof(szSource));
+	char szMsg[512] = "";
+	FormatString(3299, szMsg, sizeof(szMsg), szSource, szTarget);
+	TextColorRuns runs;
+	g_pChatMsgs->AddMessage(StripTextColorTags(szMsg, runs).c_str());
+	g_pLTClient->CPrint("CSubroutineMgr: %s infects %s at slot %d (%d of %d cells).",
+		pSource && pSource->pTronSubroutine ? pSource->pTronSubroutine->szName : "?",
+		pTron ? pTron->szName : "?", nSlot, pSub->nCorruptCells, GetMaxCells(pSub->eVersion));
 }
 
 // ----------------------------------------------------------------------- //
@@ -453,6 +600,9 @@ void CSubroutineMgr::ProceduralFinished(Procedural * pProc)
 		{
 			pSub->eState = SUBSTATE_OKAY;
 			pSub->fPercentCorrupt = 0.0f;
+			pSub->nCorruptCells = 0;
+			pSub->fCellTimer = 0.0f;
+			pSub->nSpreadDir = 0;
 			// put up a message that this subroutine has been successfully disinfected
 		}
 		break;
@@ -601,8 +751,12 @@ void CSubroutineMgr::GivePlayerSubroutine(char * name, char * state, char * cond
 
 	pPlayerSub->eState				= SUBSTATE_OKAY;
 
+	// Retail 100943a1: an infected subroutine comes fully corrupt.
 	if (!stricmp(condition,"infected"))
+	{
 		pPlayerSub->eState = SUBSTATE_CORRUPT;
+		pPlayerSub->nCorruptCells = GetMaxCells(pPlayerSub->eVersion);
+	}
 	else if (!stricmp(condition,"noncompatible"))
 		pPlayerSub->eState = SUBSTATE_FOREIGN;
 
@@ -1181,6 +1335,9 @@ void CSubroutineMgr::SaveInventory(ILTMessage_Write *pMsg)
 		pMsg->Writefloat(pSub->fPercentCorrupt);
 		pMsg->Writefloat(pSub->fPercentDone);
 		pMsg->Writebool(pSub->bActive);
+		pMsg->Writeuint8((uint8)pSub->nCorruptCells);
+		pMsg->Writefloat(pSub->fCellTimer);
+		pMsg->Writeuint8((uint8)pSub->nSpreadDir);
 	}
 
 	pMsg->Writeuint16((uint16)m_ProceduralArray.size());
@@ -1213,6 +1370,8 @@ void CSubroutineMgr::LoadInventory(ILTMessage_Read *pMsg)
 {
 	ResetPlayerInventory();
 
+	bool bHasCells = g_pVersionMgr->GetCurrentSaveVersion() >= CVersionMgr::kSaveVersion__TronCorruptCells;
+	bool bOldCorrupt = false;
 	PlayerSubroutineArray userSubs;
 	uint16 nSubs = pMsg->Readuint16();
 	for (uint16 i = 0; i < nSubs; ++i)
@@ -1227,6 +1386,17 @@ void CSubroutineMgr::LoadInventory(ILTMessage_Read *pMsg)
 		pSub->fPercentCorrupt	= pMsg->Readfloat();
 		pSub->fPercentDone		= pMsg->Readfloat();
 		pSub->bActive			= pMsg->Readbool();
+		if (bHasCells)
+		{
+			pSub->nCorruptCells	= pMsg->Readuint8();
+			pSub->fCellTimer	= pMsg->Readfloat();
+			pSub->nSpreadDir	= pMsg->Readuint8();
+		}
+		else if (pSub->eState == SUBSTATE_CORRUPT && pSub->eVersion < LAST_VERSION)
+		{
+			pSub->nCorruptCells = GetMaxCells(pSub->eVersion);
+			bOldCorrupt = true;
+		}
 		pSub->pTronSubroutine	= GetSubroutine(szName);
 
 		if (!pSub->pTronSubroutine || pSub->eVersion >= LAST_VERSION || pSub->eState >= SUBSTATE_LAST)
@@ -1276,6 +1446,8 @@ void CSubroutineMgr::LoadInventory(ILTMessage_Read *pMsg)
 		g_pLTClient->CPrint("ERROR CSubroutineMgr::LoadInventory: the save has %d primitives, the attributes have %d.",
 			(int)nPrims, (int)m_PrimitiveArray.size());
 	}
+	if (bOldCorrupt)
+		g_pLTClient->CPrint("CSubroutineMgr::LoadInventory: the save is older than save version 16 and has no corruption cells. Its corrupt subroutines are fully corrupt.");
 
 	ComputeArmorCoverage();
 }
