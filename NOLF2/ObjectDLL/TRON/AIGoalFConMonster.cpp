@@ -4,7 +4,8 @@
 //
 // PURPOSE : The Tron AI goal of the FCon final boss. The level destroys
 //           the arms of the boss with name/value pairs. The goal hides the
-//           arm pieces of the model and shows the stumps.
+//           arm pieces of the model, shows the stumps and turns off the
+//           weapon of the arm. A hit on the boss plays a pain sound.
 //
 // ----------------------------------------------------------------------- //
 
@@ -12,6 +13,7 @@
 #include "AIGoalFConMonster.h"
 #include "AI.h"
 #include "AIUtils.h"
+#include "ModelButeMgr.h"
 
 DEFINE_AI_FACTORY_CLASS_SPECIFIC(Goal, CAIGoalFConMonster, kGoal_FConMonster);
 
@@ -19,6 +21,9 @@ DEFINE_AI_FACTORY_CLASS_SPECIFIC(Goal, CAIGoalFConMonster, kGoal_FConMonster);
 static const char* const s_aszLeftArmPieces[]	= { "L_Arm_Shell", "Popoff", "Prankster" };
 static const char* const s_aszRightArmPieces[]	= { "R_Arm_Shell", "Baza", "Mesh_Ring", "MeshGlow" };
 static const char* const s_aszArmStumps[]		= { "Tentacles_Left", "Tentacles_Right" };
+static const char* const s_aszArmWeaponPositions[]	= { "LeftHand", "RightHand" };
+static const EnumAISoundType s_aeArmPainSounds[]	= { kAIS_FconPopoffPain, kAIS_FconBazaPain };
+static const EnumAISoundType s_aeArmDeathSounds[]	= { kAIS_FconPopoffDeath, kAIS_FconBazaDeath };
 
 CAIGoalFConMonster::CAIGoalFConMonster()
 {
@@ -115,16 +120,50 @@ LTBOOL CAIGoalFConMonster::HandleNameValuePair(const char *szName, const char *s
 	return LTTRUE;
 }
 
+// As retail: the node location of the skeleton gives the arm (0 left, 1 right).
+// Other locations are the body. The goal only plays sounds; the level counts the hits.
+LTBOOL CAIGoalFConMonster::HandleDamage(const DamageStruct& damage)
+{
+	ModelNode eNode = m_pAI->GetModelNodeLastHit();
+	int iLocation = ( eNode == eModelNodeInvalid ) ? kArm_Left : (int)g_pModelButeMgr->GetSkeletonNodeLocation( m_pAI->GetModelSkeleton(), eNode );
+
+	if( iLocation >= kArm_Count )
+	{
+		m_pAI->PlaySound( kAIS_FconCrownPain, LTTRUE );
+		return LTFALSE;
+	}
+
+	if( m_abArmDestroyed[iLocation] )
+	{
+		return LTFALSE;
+	}
+
+	m_pAI->PlaySound( ( m_afArmHitPoints[iLocation] > 0.f ) ? s_aeArmPainSounds[iLocation] : s_aeArmDeathSounds[iLocation], LTTRUE );
+	return LTFALSE;
+}
+
+bool CAIGoalFConMonster::IsWeaponPositionDisabled(const char* szPosition) const
+{
+	for( int iArm = 0; iArm < kArm_Count; ++iArm )
+	{
+		if( m_abArmDestroyed[iArm] && !stricmp( szPosition, s_aszArmWeaponPositions[iArm] ) )
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
 void CAIGoalFConMonster::DestroyArm( EnumArm eArm )
 {
 	AITRACE( AIShowGoals, ( m_pAI->m_hObject, "CAIGoalFConMonster: %s arm destroyed", ( eArm == kArm_Left ) ? "left" : "right" ) );
 
 	m_abArmDestroyed[eArm] = true;
 	ShowArmPieces( eArm );
+	m_pAI->PlaySound( s_aeArmDeathSounds[eArm], LTTRUE );
 
-	// Retail also plays an arm death sound and turns off the weapon of the arm.
-	// The port has no AI sound types for the FCon parts.
-	g_pLTServer->CPrint( "AI %s: the FCon arm death sound and the weapon change of the arm are not implemented.", m_pAI->GetName() );
+	// CAI::SetCurrentWeapon skips the weapon of a destroyed arm.
+	m_pAI->SetCurrentWeapon( m_pAI->GetCurrentWeaponType() );
 }
 
 void CAIGoalFConMonster::ShowArmPieces( EnumArm eArm )
