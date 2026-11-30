@@ -515,6 +515,10 @@ BEGIN
     IDS_ACTIONSTRING_TOGGLE_PROGRESS "ToggleProgress"
     IDS_ACTIONSTRING_SUBROUTINES "Subroutines"
     IDS_ACTIONSTRING_SEND_TEAM_MESSAGE "SendTeamMessage"
+    IDS_CONTROL_MANUAL_LC_CAM "Light cycle camera lock"
+    IDS_CONTROL_TOGGLE_LC_CAMERA "Light cycle camera view"
+    IDS_ACTIONSTRING_MANUAL_LC_CAM "ManualLCCam"
+    IDS_ACTIONSTRING_TOGGLE_LC_CAMERA "ToggleLightCycleCamera"
 END
 
 #endif    // English (U.S.) resources
