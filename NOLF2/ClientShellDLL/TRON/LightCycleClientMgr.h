@@ -55,6 +55,7 @@ class CLightCycleClientMgr
 
 		// The fire key uses the powerup of the local cycle.
 		void	ActivatePowerup();
+		uint8	GetLocalPowerup() const { return m_nLocalPowerup; }
 
 	private :
 
