@@ -17,6 +17,7 @@
 #include "ClientSoundMgr.h"
 #include "HUDMessageQueue.h"
 #include "ClientRes.h"
+#include "LightCycleClientMgr.h"
 
 CTronPlayerMgr* g_pTronPlayerMgr = NULL;
 
@@ -140,6 +141,7 @@ LTBOOL CTronPlayerMgr::OnMessage(uint8 messageID, ILTMessage_Read *pMsg)
 	switch(messageID)
 	{
 		case MID_START_ENERGY_TRANSFER:		HandleMsgStartEnergyTransfer	(pMsg);			break;
+		case MID_LIGHT_CYCLE_INFO:			CLightCycleClientMgr::Instance().OnMessage(pMsg);	break;
 		default:							return CPlayerMgr::OnMessage(messageID, pMsg);	break;
 	}
 	
@@ -210,6 +212,8 @@ void CTronPlayerMgr::Update()
 
 	if (m_bPause)	// if paused, that's all we do.
 		return;
+
+	CLightCycleClientMgr::Instance().Update();
 
 	if (m_bTransferringEnergy)
 	{
@@ -350,4 +354,16 @@ float CTronPlayerMgr::GetJumpVelocity(float fJumpVel, float fSuperJumpVel)
 	}
 
 	return fJumpVel;
+}
+
+void CTronPlayerMgr::OnEnterWorld()
+{
+	CPlayerMgr::OnEnterWorld();
+	CLightCycleClientMgr::Instance().OnEnterWorld();
+}
+
+void CTronPlayerMgr::OnExitWorld()
+{
+	CLightCycleClientMgr::Instance().OnExitWorld();
+	CPlayerMgr::OnExitWorld();
 }
