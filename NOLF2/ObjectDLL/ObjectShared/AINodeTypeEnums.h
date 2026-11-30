@@ -80,4 +80,5 @@ ADD_AINODE_TYPE(EndUseObject)		// kNode_EndUseObject
 #ifdef _TRONBUILD
 // Tron node types. They stay after the NOLF2 types so that the saved values do not change.
 ADD_AINODE_TYPE(ExitLevelByRezOut)	// kNode_ExitLevelByRezOut
+ADD_AINODE_TYPE(RepairStation)		// kNode_RepairStation
 #endif
