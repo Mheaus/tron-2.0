@@ -53,6 +53,7 @@ const CVersionMgr::TSaveVersion CVersionMgr::kSaveVersion__TronBodyInventory = 1
 const CVersionMgr::TSaveVersion CVersionMgr::kSaveVersion__TronBinaryBit = 14;
 const CVersionMgr::TSaveVersion CVersionMgr::kSaveVersion__TronLightCycle = 15;
 const CVersionMgr::TSaveVersion CVersionMgr::kSaveVersion__TronTalkIconString = 16;
+const CVersionMgr::TSaveVersion CVersionMgr::kSaveVersion__TronNoteRead = 16;
 const CVersionMgr::TSaveVersion CVersionMgr::kSaveVersion__CurrentBuild = s_nSaveVersion;
 
 CVersionMgr* g_pVersionMgr = NULL;
