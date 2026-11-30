@@ -161,8 +161,6 @@ node web/run/probe-host.mjs Safari 2600               # what a browser offers, n
   SwiftShader in Docker gives 2–30 fps.
 - **Safari:** no Keyboard Lock, so Escape always ends fullscreen and pointer lock. The page then sends
   Escape to the game, which opens its menu. Sound, input and the player data were not tested in Safari.
-- **Second game session:** after a module reset, a mouse click on "Yes" in the "abort the game?"
-  dialog finds no control (`LT_DEBUG_GUI=1` shows `control -1`). Enter works.
 - **Sound:** no Doppler effect. The panner uses `equalpower`. Beyond `AL_MAX_DISTANCE` the gain does not clamp as in OpenAL.
 - **Gamma:** `Present` draws through a 256×1 lookup texture when the ramp is not the identity (shared with
   the macOS build). The player profile saves the gamma, so a test that sets `+GammaR` changes later runs of the
