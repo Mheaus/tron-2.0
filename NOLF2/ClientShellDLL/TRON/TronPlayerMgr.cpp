@@ -173,6 +173,25 @@ void CTronPlayerMgr::Pause(LTBOOL bPause)
 //
 // ----------------------------------------------------------------------- //
 
+// Retail CRES string: "You do not have the required permissions."
+#define IDS_REQUIRED_PERMISSIONS	3430
+
+// As retail, the player hears of missing permission sets here. The activation still goes to the
+// server, which refuses it and runs the InvalidPSetCommand of the object.
+void CTronPlayerMgr::DoActivate()
+{
+	CTronTargetMgr* pTargetMgr = GetTronTargetMgr();
+	if (pTargetMgr && pTargetMgr->IsShowingPSets())
+	{
+		uint8 nHave = 0, nRequired = 0;
+		g_pTronPlayerStats->GetPermissions(nHave, nRequired);
+		if (pTargetMgr->GetTargetPSets() & ~nHave)
+			g_pPickupMsgs->AddMessage(IDS_REQUIRED_PERMISSIONS, "");
+	}
+
+	CPlayerMgr::DoActivate();
+}
+
 void CTronPlayerMgr::Update()
 {
 	CPlayerMgr::Update();

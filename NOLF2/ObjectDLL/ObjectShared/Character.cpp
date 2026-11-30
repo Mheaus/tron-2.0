@@ -4076,6 +4076,7 @@ void CCharacter::Load(ILTMessage_Read *pMsg)
 		item.nItemID = (uint8)nTemp;
 		LOAD_INT(nTemp);
 		item.nCount = (uint8)nTemp;
+		m_lstInventory.push_back(item);
 	}
 
 	m_Keys.Load( pMsg );

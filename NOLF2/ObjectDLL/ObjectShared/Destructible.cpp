@@ -160,6 +160,8 @@ CDestructible::CDestructible() : IAggregate()
     m_bCanDamage                = LTTRUE;
 #ifdef _TRONBUILD
 	m_bOnlyDamagedByPlayer		= false;
+	m_fDamageScalar				= 1.0f;
+	m_fMinHitPoints				= 0.0f;
 #endif
     m_bNeverDestroy             = LTFALSE;
 
@@ -1119,6 +1121,9 @@ void CDestructible::DoDamage(DamageStruct & damage)
 
 	// Adjust the damage based on difficulty, who I am and who I damaged...
 
+#ifdef _TRONBUILD
+	fDamage *= m_fDamageScalar;
+#endif
 	fDamage = AdjustDamage(fDamage, hDamager);
 	
 
@@ -1228,6 +1233,12 @@ void CDestructible::DoDamage(DamageStruct & damage)
 		}
 
 		m_fHitPoints -= fDamage;
+#ifdef _TRONBUILD
+		if (m_fMinHitPoints != 0.0f && m_fHitPoints < m_fMinHitPoints)
+		{
+			m_fHitPoints = LTMIN(m_fMinHitPoints, GetMaxHitPoints());
+		}
+#endif
 
 		if ( m_nDamageTriggerCounter > 0 )
 		{
@@ -1818,6 +1829,26 @@ void CDestructible::HandleTrigger(LPBASECLASS pObject, HOBJECT hSender, ILTMessa
 	{
 		Reset(GetMaxHitPoints(), GetMaxArmorPoints(), GetMaxEnergy());
 	}
+
+#ifdef _TRONBUILD
+	ConParse parse;
+	parse.Init(szMsg);
+	if (g_pCommonLT->Parse(&parse) == LT_OK && parse.m_nArgs > 0)
+	{
+		if (stricmp(parse.m_Args[0], "DAMAGESCALAR") == 0)
+		{
+			if (parse.m_nArgs < 2)
+				g_pLTServer->CPrint("DamageScalar: DamageScalar <float>");
+			else
+				m_fDamageScalar = (LTFLOAT)atof(parse.m_Args[1]);
+		}
+		else if (stricmp(parse.m_Args[0], "MINHITPOINTS") == 0)
+		{
+			// Retail reads a missing value as 0, which turns the minimum off.
+			m_fMinHitPoints = (parse.m_nArgs < 2) ? 0.0f : LTMAX(0.0f, (LTFLOAT)atof(parse.m_Args[1]));
+		}
+	}
+#endif
 }
 
 
@@ -2108,6 +2139,8 @@ void CDestructible::Save(ILTMessage_Write *pMsg, uint8 nType)
     SAVE_QWORD(m_nCantDamageFlags);
 #ifdef _TRONBUILD
 	SAVE_bool(m_bOnlyDamagedByPlayer);
+	SAVE_FLOAT(m_fDamageScalar);
+	SAVE_FLOAT(m_fMinHitPoints);
 #endif
 	
 	SAVE_CHARSTRING( m_sDamageCommand.c_str() );
@@ -2177,6 +2210,11 @@ void CDestructible::Load(ILTMessage_Read *pMsg, uint8 nType)
 	if( g_pVersionMgr->GetCurrentSaveVersion( ) >= CVersionMgr::kSaveVersion__TronOnlyDamagedByPlayer )
 	{
 		LOAD_bool(m_bOnlyDamagedByPlayer);
+	}
+	if( g_pVersionMgr->GetCurrentSaveVersion( ) >= CVersionMgr::kSaveVersion__TronDamageScalar )
+	{
+		LOAD_FLOAT(m_fDamageScalar);
+		LOAD_FLOAT(m_fMinHitPoints);
 	}
 #endif
 
