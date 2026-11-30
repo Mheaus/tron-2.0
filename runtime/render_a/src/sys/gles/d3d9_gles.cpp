@@ -46,6 +46,15 @@ FrameStats &CurrentFrameStats()
     return s_stats;
 }
 
+DrawTimer::~DrawTimer()
+{
+    if (fStart <= 0)
+        return;
+    FrameStats &stats = CurrentFrameStats();
+    ++stats.nDraws;
+    stats.fDrawMs += NowMs() - fStart;
+}
+
 void Log(const char *pFormat, ...)
 {
     va_list args;
@@ -79,6 +88,16 @@ void CheckGL(const char *pWhere)
         return;
     for (GLenum err = glGetError(); err != GL_NO_ERROR; err = glGetError())
         Log("GL error 0x%04x in %s", err, pWhere);
+}
+
+bool HasExtension(const char *pName)
+{
+    GLint n = 0;
+    glGetIntegerv(GL_NUM_EXTENSIONS, &n);
+    for (GLint i = 0; i < n; ++i)
+        if (!strcmp((const char *)glGetStringi(GL_EXTENSIONS, i), pName))
+            return true;
+    return false;
 }
 
 bool HasS3TC()

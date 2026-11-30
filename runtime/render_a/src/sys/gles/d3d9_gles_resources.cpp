@@ -441,6 +441,7 @@ HRESULT STDMETHODCALLTYPE VertexBuffer::Unlock()
         else
             glBufferSubData(GL_ARRAY_BUFFER, m_dirtyBegin, m_dirtyEnd - m_dirtyBegin, m_data.data() + m_dirtyBegin);
         CheckGL("VertexBuffer::Unlock");
+        CurrentFrameStats().nBufferBytes += m_dirtyEnd - m_dirtyBegin;
     }
     m_dirtyBegin = (UINT)m_data.size();
     m_dirtyEnd = 0;
@@ -509,6 +510,7 @@ HRESULT STDMETHODCALLTYPE IndexBuffer::Unlock()
         else
             glBufferSubData(GL_ELEMENT_ARRAY_BUFFER, m_dirtyBegin, m_dirtyEnd - m_dirtyBegin, m_data.data() + m_dirtyBegin);
         CheckGL("IndexBuffer::Unlock");
+        CurrentFrameStats().nBufferBytes += m_dirtyEnd - m_dirtyBegin;
     }
     m_dirtyBegin = (UINT)m_data.size();
     m_dirtyEnd = 0;

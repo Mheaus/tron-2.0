@@ -1,6 +1,8 @@
 // Generates GLSL ES 3.00 programs that do the Direct3D 9 fixed-function pipeline for one FFPKey.
 #include "d3d9_gles.h"
 
+#include <SDL.h>
+
 #include <cstdlib>
 #include <cstring>
 #include <string>
@@ -386,7 +388,12 @@ GLuint Compile(GLenum type, const std::string &src)
 }
 } // namespace
 
-FFPCache::~FFPCache() { Clear(); }
+FFPCache::~FFPCache()
+{
+    Clear();
+    if (m_pKeyList)
+        fclose(m_pKeyList);
+}
 
 void FFPCache::Clear()
 {
@@ -402,35 +409,72 @@ void FFPCache::Clear()
 FFPProgram *FFPCache::Get(const FFPKey &key)
 {
     auto it = m_programs.find(key);
+    FFPProgram *p = nullptr;
     if (it != m_programs.end())
-        return it->second->program ? it->second : nullptr;
-
+    {
+        p = it->second;
+        if (p->bReady || !p->program)
+            return p->program ? p : nullptr;
+    }
     const double fStart = NowMs();
+    if (!p)
+    {
+        p = Start(key);
+        Remember(key);
+    }
+    const bool bOk = Finish(p, key);
+    FrameStats &stats = CurrentFrameStats();
+    ++stats.nPrograms;
+    stats.fProgramMs += NowMs() - fStart;
+    if (TraceEnabled())
+        Log("program %zu: %d stages, fvf rhw=%d tex=%d lighting=%d fog=%d", m_programs.size(), key.numStages, key.bRHW,
+            key.numTex, key.bLighting, key.fogMode);
+    return bOk ? p : nullptr;
+}
+
+// Compiles and links without a status query, so with KHR_parallel_shader_compile the work runs on ANGLE workers.
+FFPProgram *FFPCache::Start(const FFPKey &key)
+{
     FFPProgram *p = new FFPProgram();
     m_programs[key] = p;
-    std::string vs = GenVertexShader(key), fs = GenFragmentShader(key);
-    GLuint v = Compile(GL_VERTEX_SHADER, vs), f = Compile(GL_FRAGMENT_SHADER, fs);
-    if (!v || !f)
-        return nullptr;
+    const std::string vs = GenVertexShader(key), fs = GenFragmentShader(key);
     GLuint prog = glCreateProgram();
-    glAttachShader(prog, v);
-    glAttachShader(prog, f);
+    for (int i = 0; i < 2; ++i)
+    {
+        GLuint sh = glCreateShader(i ? GL_FRAGMENT_SHADER : GL_VERTEX_SHADER);
+        const char *src = i ? fs.c_str() : vs.c_str();
+        glShaderSource(sh, 1, &src, nullptr);
+        glCompileShader(sh);
+        glAttachShader(prog, sh);
+        glDeleteShader(sh);
+    }
     for (int i = 0; i < 14; ++i)
         glBindAttribLocation(prog, i, kAttrNames[i]);
     glLinkProgram(prog);
-    glDeleteShader(v);
-    glDeleteShader(f);
+    p->program = prog;
+    return p;
+}
+
+bool FFPCache::Finish(FFPProgram *p, const FFPKey &key)
+{
+    p->bReady = true;
+    GLuint prog = p->program;
     GLint ok = 0;
     glGetProgramiv(prog, GL_LINK_STATUS, &ok);
     if (!ok)
     {
         char log[4096];
         glGetProgramInfoLog(prog, sizeof(log), nullptr, log);
+        // The program log can omit the compile errors, so compile the sources again to log them.
+        const std::string vs = GenVertexShader(key), fs = GenFragmentShader(key);
+        GLuint v = Compile(GL_VERTEX_SHADER, vs), f = Compile(GL_FRAGMENT_SHADER, fs);
+        if (v) glDeleteShader(v);
+        if (f) glDeleteShader(f);
         Log("program link failed:\n%s\n--- vertex ---\n%s\n--- fragment ---\n%s", log, vs.c_str(), fs.c_str());
         glDeleteProgram(prog);
-        return nullptr;
+        p->program = 0;
+        return false;
     }
-    p->program = prog;
     auto loc = [&](const std::string &name) { return glGetUniformLocation(prog, name.c_str()); };
     for (int i = 0; i < 4; ++i) p->uWorldView[i] = loc("uWorldView" + S(i));
     p->uProj = loc("uProj");
@@ -469,14 +513,99 @@ FFPProgram *FFPCache::Get(const FFPKey &key)
         if (p->uSampler[i] >= 0)
             glUniform1i(p->uSampler[i], i);
     glUseProgram((GLuint)current);
-    CheckGL("FFPCache::Get");
-    FrameStats &stats = CurrentFrameStats();
-    ++stats.nPrograms;
-    stats.fProgramMs += NowMs() - fStart;
-    if (TraceEnabled())
-        Log("program %zu: %d stages, fvf rhw=%d tex=%d lighting=%d fog=%d", m_programs.size(), key.numStages, key.bRHW,
-            key.numTex, key.bLighting, key.fogMode);
-    return p;
+    CheckGL("FFPCache::Finish");
+    return true;
+}
+
+namespace
+{
+struct KeyListHeader
+{
+    char magic[8];
+    uint32_t nVersion;
+    uint32_t nKeySize;
+};
+const KeyListHeader kKeyListHeader = {{'D', '3', 'D', 'G', 'L', 'K', 'E', 'Y'}, 1, (uint32_t)sizeof(FFPKey)};
+
+// LT_GL_PROGRAM_LIST=<file> sets the file of the program list. "0" turns the list off.
+std::string KeyListPath()
+{
+    if (const char *p = getenv("LT_GL_PROGRAM_LIST"))
+        return strcmp(p, "0") == 0 ? std::string() : std::string(p);
+    char *pDir = SDL_GetPrefPath("LithTech", "d3dgl");
+    if (!pDir)
+    {
+        Log("no preference folder (%s): the program list is off", SDL_GetError());
+        return std::string();
+    }
+    std::string path = std::string(pDir) + "programs.bin";
+    SDL_free(pDir);
+    return path;
+}
+} // namespace
+
+void FFPCache::OpenKeyList(std::vector<FFPKey> &keys)
+{
+    const std::string path = KeyListPath();
+    if (path.empty())
+        return;
+    if (FILE *pIn = fopen(path.c_str(), "rb"))
+    {
+        KeyListHeader header;
+        if (fread(&header, sizeof(header), 1, pIn) == 1 && memcmp(&header, &kKeyListHeader, sizeof(header)) == 0)
+        {
+            FFPKey key;
+            while (fread(&key, sizeof(key), 1, pIn) == 1)
+                keys.push_back(key);
+        }
+        else
+            Log("program list %s has another format: the shim starts a new list", path.c_str());
+        fclose(pIn);
+    }
+    if (keys.empty())
+    {
+        m_pKeyList = fopen(path.c_str(), "wb");
+        if (m_pKeyList)
+            fwrite(&kKeyListHeader, sizeof(kKeyListHeader), 1, m_pKeyList);
+    }
+    else
+        m_pKeyList = fopen(path.c_str(), "ab");
+    if (!m_pKeyList)
+        Log("cannot write the program list %s: the next start builds each program at its first draw", path.c_str());
+    else
+        fflush(m_pKeyList);
+}
+
+void FFPCache::Remember(const FFPKey &key)
+{
+    if (!m_pKeyList)
+        return;
+    fwrite(&key, sizeof(key), 1, m_pKeyList);
+    fflush(m_pKeyList);
+}
+
+void FFPCache::Warm()
+{
+    const double fStart = NowMs();
+    std::vector<FFPKey> keys;
+    OpenKeyList(keys);
+    typedef void(GL_APIENTRY * MaxThreadsFn)(GLuint);
+    MaxThreadsFn pMaxThreads = HasExtension("GL_KHR_parallel_shader_compile")
+                                   ? (MaxThreadsFn)SDL_GL_GetProcAddress("glMaxShaderCompilerThreadsKHR")
+                                   : nullptr;
+    if (pMaxThreads)
+        pMaxThreads(0xffffffffu);
+    else
+        Log("no GL_KHR_parallel_shader_compile: the program warm-up builds on the render thread");
+    size_t nStarted = 0;
+    for (const FFPKey &key : keys)
+        if (m_programs.find(key) == m_programs.end())
+        {
+            Start(key);
+            ++nStarted;
+        }
+    CheckGL("FFPCache::Warm");
+    Log("program warm-up: %zu programs started in %.1f ms", nStarted, NowMs() - fStart);
 }
 
 } // namespace d3dgl

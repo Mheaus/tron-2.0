@@ -207,6 +207,7 @@ bool Device::Init()
     if (!CreateBackBuffer())
         return false;
     SetDefaultStates();
+    m_ffp.Warm();
     CheckGL("Device::Init");
     return true;
 }
@@ -591,6 +592,7 @@ void Device::UploadScaled(Surface *pSurface, const uint8_t *pRGBA, const RECT &r
 
 HRESULT STDMETHODCALLTYPE Device::Present(const RECT *, const RECT *, HWND, const RGNDATA *)
 {
+    const double fPresentStart = NowMs();
     MakeCurrent();
     int dw = 0, dh = 0;
     GetDrawableSize(m_pWindow, &dw, &dh);
@@ -613,6 +615,7 @@ HRESULT STDMETHODCALLTYPE Device::Present(const RECT *, const RECT *, HWND, cons
     }
     else
         SDL_GL_SwapWindow(m_pWindow);
+    CurrentFrameStats().fPresentMs = NowMs() - fPresentStart;
     LogHitch();
     ++m_nFrame;
     CheckTraceTrigger(m_nFrame);
@@ -629,9 +632,10 @@ void Device::LogHitch()
     const double fNow = NowMs();
     FrameStats &stats = CurrentFrameStats();
     if (m_fLastPresentMs > 0 && fNow - m_fLastPresentMs >= fThreshold)
-        Log("hitch frame %llu: %.1f ms, %d programs in %.1f ms, %d texture uploads (%zu KB) in %.1f ms",
-            (unsigned long long)m_nFrame, fNow - m_fLastPresentMs, stats.nPrograms, stats.fProgramMs, stats.nUploads,
-            stats.nUploadBytes / 1024, stats.fUploadMs);
+        Log("hitch frame %llu: %.1f ms, %d programs in %.1f ms, %d draws in %.1f ms, %d texture uploads (%zu KB) in %.1f ms, "
+            "buffers %zu KB, present %.1f ms",
+            (unsigned long long)m_nFrame, fNow - m_fLastPresentMs, stats.nPrograms, stats.fProgramMs, stats.nDraws, stats.fDrawMs,
+            stats.nUploads, stats.nUploadBytes / 1024, stats.fUploadMs, stats.nBufferBytes / 1024, stats.fPresentMs);
     m_fLastPresentMs = fNow;
     stats = FrameStats();
 }
@@ -1911,6 +1915,7 @@ bool Device::PrepareDraw(const VertexLayout &l, GLuint vbo, size_t base)
 
 HRESULT STDMETHODCALLTYPE Device::DrawPrimitive(D3DPRIMITIVETYPE PrimitiveType, UINT StartVertex, UINT PrimitiveCount)
 {
+    DrawTimer timer;
     VertexLayout l;
     GLenum mode;
     GLsizei count;
@@ -1928,6 +1933,7 @@ HRESULT STDMETHODCALLTYPE Device::DrawPrimitive(D3DPRIMITIVETYPE PrimitiveType, 
 HRESULT STDMETHODCALLTYPE Device::DrawIndexedPrimitive(D3DPRIMITIVETYPE PrimitiveType, INT BaseVertexIndex, UINT, UINT,
                                                        UINT startIndex, UINT primCount)
 {
+    DrawTimer timer;
     VertexLayout l;
     GLenum mode;
     GLsizei count;
@@ -1960,6 +1966,7 @@ HRESULT STDMETHODCALLTYPE Device::DrawIndexedPrimitive(D3DPRIMITIVETYPE Primitiv
 HRESULT STDMETHODCALLTYPE Device::DrawPrimitiveUP(D3DPRIMITIVETYPE PrimitiveType, UINT PrimitiveCount,
                                                   const void *pVertexStreamZeroData, UINT VertexStreamZeroStride)
 {
+    DrawTimer timer;
     VertexLayout l;
     GLenum mode;
     GLsizei count;
@@ -1982,6 +1989,7 @@ HRESULT STDMETHODCALLTYPE Device::DrawIndexedPrimitiveUP(D3DPRIMITIVETYPE Primit
                                                          UINT PrimitiveCount, const void *pIndexData, D3DFORMAT IndexDataFormat,
                                                          const void *pVertexStreamZeroData, UINT VertexStreamZeroStride)
 {
+    DrawTimer timer;
     VertexLayout l;
     GLenum mode;
     GLsizei count;
