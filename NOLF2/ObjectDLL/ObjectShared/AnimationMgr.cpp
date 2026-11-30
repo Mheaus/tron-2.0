@@ -594,6 +594,7 @@ void CAnimationContext::Update()
 							sprintf(szBuffer, "%s: Failed to set anim with props:\n", szModelName );
 							m_Props.GetString(szBuffer + strlen(szBuffer), 256 - (uint)strlen(szBuffer));				
 							AIASSERT(g_pLTServer->GetModelAnimation(m_hObject) == AnimationInstance.GetAni(), m_hObject, szBuffer);
+							LogMissingAnimation( m_hObject, m_pAnimationMgr->GetAnimation(AnimationInstance.GetIndex(), m_hObject).GetName(), "its current animation" );
 						}
 //#endif
 
@@ -636,6 +637,7 @@ void CAnimationContext::Update()
 							sprintf(szBuffer, "Failed to set transition '%s' with props:\n", Transition.GetName());
 							m_Props.GetString(szBuffer + strlen(szBuffer), 256 - (uint)strlen(szBuffer));		
 							AIASSERT(g_pLTServer->GetModelAnimation(m_hObject) == TransitionInstance.GetAni(), m_hObject, szBuffer);
+							LogMissingAnimation( m_hObject, Transition.GetName(), "its current animation" );
 						}
 //#endif
 
