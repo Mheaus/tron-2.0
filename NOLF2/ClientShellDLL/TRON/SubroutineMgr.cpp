@@ -727,7 +727,10 @@ void CSubroutineMgr::GivePlayerSubroutine(char * name, char * state, char * cond
 	// Get a pointer to the subroutine template, if any
 	TronSubroutine * pSub = GetSubroutine(name);
 	if (pSub == LTNULL)
+	{
+		g_pLTClient->CPrint("CSubroutineMgr: unknown subroutine %s. The player does not get it.", name);
 		return;
+	}
 /* DUPLICATE subs are now allowed 3/28/02
 	// iterate through player's subroutines and make sure that they don't already have it
 	PlayerSubroutineArray::iterator playerIter = m_PlayerSubroutineArray.begin();
@@ -762,8 +765,10 @@ void CSubroutineMgr::GivePlayerSubroutine(char * name, char * state, char * cond
 		pPlayerSub->eState = SUBSTATE_CORRUPT;
 		pPlayerSub->nCorruptCells = GetMaxCells(pPlayerSub->eVersion);
 	}
-	else if (!stricmp(condition,"noncompatible"))
+	else if (!stricmp(condition,"foreign") || !stricmp(condition,"noncompatible"))
 		pPlayerSub->eState = SUBSTATE_FOREIGN;
+	else if (stricmp(condition,"normal"))
+		g_pLTClient->CPrint("CSubroutineMgr: unknown condition %s of subroutine %s. It is normal.", condition, name);
 
 	pPlayerSub->nSlot				= -1;
 
