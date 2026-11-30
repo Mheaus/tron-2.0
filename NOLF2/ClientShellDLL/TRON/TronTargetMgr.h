@@ -31,6 +31,10 @@ public:
 	// permission sets that the target needs, one bit for each set.
 	bool	IsShowingPSets() const {return m_bShowPSets;}
 	uint8	GetTargetPSets() const {return m_nTargetPSets;}
+
+	// True if the player carries a weapon that looks dangerous and aims at a character in
+	// target range that is not an enemy. The reticle then warns the player.
+	bool	IsInnocentTarget() const {return m_bInnocentTarget;}
 private:
 	bool		SetActivateTypeTarget();
 	bool		SetDownloadTarget();
@@ -53,6 +57,8 @@ private:
 
 	bool		m_bShowPSets;
 	uint8		m_nTargetPSets;
+
+	bool		m_bInnocentTarget;
 };
 
 #endif

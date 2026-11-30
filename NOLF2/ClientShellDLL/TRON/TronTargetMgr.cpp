@@ -43,6 +43,7 @@ CTronTargetMgr::CTronTargetMgr() : CTargetMgr()
 	m_nDownloadProp = 0;
 	m_bShowPSets = false;
 	m_nTargetPSets = 0;
+	m_bInnocentTarget = false;
 	m_hInfoQueried = LTNULL;
 	m_hInfoTarget = LTNULL;
 	m_nInfoStringID = 0;
@@ -82,6 +83,7 @@ void CTronTargetMgr::Update()
 
 	m_bShowPSets = false;
 	m_nTargetPSets = 0;
+	m_bInnocentTarget = false;
 
 	static const bool s_bDebugPosition = getenv("LT_DEBUG_TARGET") != nullptr;
 	static float s_fNextPositionTrace = 0.0f;
@@ -102,7 +104,7 @@ void CTronTargetMgr::Update()
 			LTVector vCharPos;
 			g_pLTClient->GetObjectPos(pChar->GetServerObj(), &vCharPos);
 			if ((vCharPos - vCamPos).Mag() < 1500.0f)
-				g_pLTClient->CPrint("LTCHAR pos=(%.0f %.0f %.0f) dead=%d model=%s", VEC_EXPAND(vCharPos), (int)pChar->IsPlayerDead(), g_pModelButeMgr->GetModelName(pChar->GetModelId()));
+				g_pLTClient->CPrint("LTCHAR pos=(%.0f %.0f %.0f) dead=%d model=%s class=%d", VEC_EXPAND(vCharPos), (int)pChar->IsPlayerDead(), g_pModelButeMgr->GetModelName(pChar->GetModelId()), (int)pChar->m_cs.eCrosshairCharacterClass);
 		}
 	}
 
@@ -260,28 +262,17 @@ void CTronTargetMgr::Update()
 			m_szDebugString[0] = '\0';
 		}
 
+		// Retail CSHELL.DLL 100ae2b0 marks a friend or a neutral before the talk prompt, and
+		// shows no text for it: only the reticle changes.
+		WEAPON const* pWeaponData = g_pWeaponMgr->GetWeapon(g_pPlayerStats->GetCurrentWeapon());
+		if (pFX && pWeaponData && pWeaponData->bLooksDangerous && fDistAway <= g_vtTargetDistance.GetFloat())
+			m_bInnocentTarget = (pFX->m_cs.eCrosshairCharacterClass != BAD);
+
 		// is this a person we can talk to?
 		if ((dwUserFlags & USRFLG_CAN_ACTIVATE) && fDistAway <= m_fActivationRange)
 		{
 			SetTalkIconTarget();
 			return;
-		}
-
-	
-		WEAPON const* pWeaponData = g_pWeaponMgr->GetWeapon(g_pPlayerStats->GetCurrentWeapon());
-		if (pWeaponData)
-		{
-			// warn the player if we have a dangerous weapon and are pointing at a friend...
-			if (pWeaponData->bLooksDangerous && pFX && pFX->m_cs.eCrosshairCharacterClass != BAD)
-			{
-				if (fDistAway <= (LTFLOAT) pWeaponData->nRange)
-				{
-					SetTargetStringID(IDS_TARGET_INNOCENT);
-					return;
-				}
-			}
-
-
 		}
 	}
 /*	Don't allow SEARCHING in Tron
