@@ -232,6 +232,7 @@ add_library(${PROJECT_NAME} SHARED
     ../../Shared/WinUtil.cpp
     AdditiveCtrl.cpp
     ArcCtrl.cpp
+    ClientFXAndActivateTypeFX.cpp
     ClientWeaponClusterDisc.cpp
     ClientWeaponDisc.cpp
     GlobalsInit.cpp
