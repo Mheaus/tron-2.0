@@ -273,6 +273,7 @@ export const SCENARIOS = {
 
   // Three new games, each left with the mouse, to tell a reload problem from a quick-load problem.
   'reload-mouse': {
+    query: '?env=LT_DEBUG_GUI=1',
     steps: [1, 2].flatMap((n) => [
       { waitFor: /screen: ScreenMain/, timeout: 60000, since: 'mark' },
       { wait: 3000, mark: true, click: [0.40, 0.337], hold: 400 },
