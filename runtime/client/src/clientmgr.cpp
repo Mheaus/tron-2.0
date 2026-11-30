@@ -938,7 +938,11 @@ static void PushDebugInputFile()
 	static const char* s_pszFile = getenv("LT_DEBUG_INPUTFILE");
 	if (!s_pszFile)
 		return;
-	FILE* pFile = fopen(s_pszFile, "r");
+	// Rename the file before the read: a test that writes during the read makes a new file.
+	std::string sReading = std::string(s_pszFile) + ".reading";
+	if (rename(s_pszFile, sReading.c_str()) != 0)
+		return;
+	FILE* pFile = fopen(sReading.c_str(), "r");
 	if (!pFile)
 		return;
 	static int s_nCursorX = 0;
@@ -992,7 +996,7 @@ static void PushDebugInputFile()
 		SDL_PushEvent(&e);
 	}
 	fclose(pFile);
-	remove(s_pszFile);
+	remove(sReading.c_str());
 }
 
 LTRESULT CClientMgr::Update()
