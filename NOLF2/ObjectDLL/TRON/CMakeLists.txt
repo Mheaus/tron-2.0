@@ -363,6 +363,7 @@ add_library(${PROJECT_NAME} SHARED
     LightCyclePlayer.cpp
     AILightCycle.cpp
     LightCycleZone.cpp
+    LightCyclePowerup.cpp
     ../../Shared/TRON/LightCycleSpeed.cpp)
 
 set_target_properties(${PROJECT_NAME}
