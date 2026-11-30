@@ -59,7 +59,9 @@ log(`crossOriginIsolated=${self.crossOriginIsolated}`);
 
 const inputBuffer = createInputBuffer();
 const writer = new InputWriter(inputBuffer);
-const inputControl = attachInput({ canvas, overlay: $('overlay'), writer, log });
+// mouse=adjusted: pointer lock with the OS acceleration, as in the desktop game.
+const rawMouse = new URLSearchParams(location.search).get('mouse') !== 'adjusted';
+const inputControl = attachInput({ canvas, overlay: $('overlay'), writer, log, rawMouse });
 // For tests: headless Chromium gives no movementX under pointer lock.
 self.lithtechInput = writer;
 

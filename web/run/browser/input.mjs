@@ -118,7 +118,8 @@ export function makeInputReader(sab) {
 
 // Connects the page events to the ring. The engine asks for pointer lock in play and frees it in menus.
 // While it wants the lock but does not have it (Escape, focus loss), the overlay asks for a click.
-export function attachInput({ canvas, overlay, writer, log }) {
+// rawMouse: ask for unadjustedMovement (no OS acceleration). macOS synthetic events carry no raw motion.
+export function attachInput({ canvas, overlay, writer, log, rawMouse = true }) {
   let wantsLock = false;
   let started = false;
   const locked = () => document.pointerLockElement === canvas;
@@ -128,6 +129,14 @@ export function attachInput({ canvas, overlay, writer, log }) {
   };
 
   const requestLock = async () => {
+    if (!rawMouse) {
+      try {
+        await canvas.requestPointerLock();
+      } catch (e) {
+        log(`input: pointer lock refused (${e.name}: ${e.message})`);
+      }
+      return;
+    }
     try {
       await canvas.requestPointerLock({ unadjustedMovement: true });
     } catch (e) {
