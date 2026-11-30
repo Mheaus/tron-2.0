@@ -79,8 +79,16 @@ void CHUDDecision::Update()
 	LTVector vPos;
 	g_pLTClient->GetObjectPos(g_pPlayerMgr->GetMoveMgr()->GetObject(), &vPos);
 	float fDist = vPos.Dist(m_vObjPos);
+#ifdef _TRONBUILD
+	// Without the object, the window position is not known. The range check would close the window by mistake.
+	if (m_hObject && m_fRadius > 0.0f && fDist > m_fRadius)
+#else
 	if (m_fRadius > 0.0f && fDist > m_fRadius)
+#endif
 	{
+#ifdef _TRONBUILD
+		g_pLTClient->CPrint("CHUDDecision: out of range (%.0f > %.0f). The window closes.", fDist, m_fRadius);
+#endif
 		Hide();
 		return;
 	}
@@ -184,6 +192,12 @@ void CHUDDecision::Show(ILTMessage_Read *pMsg)
 		}
 
 		g_pLTClient->GetObjectPos(hObj, &m_vObjPos);
+#ifdef _TRONBUILD
+		if (!hObj)
+		{
+			g_pLTClient->CPrint("CHUDDecision::Show() : the client does not have the object of the window. The range check is off.");
+		}
+#endif
 
 		LTVector vPos;
 		g_pLTClient->GetObjectPos(g_pPlayerMgr->GetMoveMgr()->GetObject(), &vPos);
