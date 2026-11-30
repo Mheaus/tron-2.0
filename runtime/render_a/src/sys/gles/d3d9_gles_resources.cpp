@@ -150,6 +150,7 @@ void Surface::Upload(const RECT *pRect)
         return;
     }
     m_pDevice->MakeCurrent();
+    const double fStart = NowMs();
     glBindTexture(m_glTexTarget == GL_TEXTURE_2D ? GL_TEXTURE_2D : GL_TEXTURE_CUBE_MAP, m_glRenderTex);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
     UINT rows = RowCount(m_format, m_nHeight);
@@ -172,6 +173,10 @@ void Surface::Upload(const RECT *pRect)
         glTexSubImage2D(m_glTexTarget, m_nLevel, 0, 0, m_nWidth, m_nHeight, info.format, info.type, m_data.data());
     }
     CheckGL("Surface::Upload");
+    FrameStats &stats = CurrentFrameStats();
+    ++stats.nUploads;
+    stats.nUploadBytes += m_data.size();
+    stats.fUploadMs += NowMs() - fStart;
 }
 
 void Surface::ReadBack()

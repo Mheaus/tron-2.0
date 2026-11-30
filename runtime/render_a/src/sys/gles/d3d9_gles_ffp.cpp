@@ -405,6 +405,7 @@ FFPProgram *FFPCache::Get(const FFPKey &key)
     if (it != m_programs.end())
         return it->second->program ? it->second : nullptr;
 
+    const double fStart = NowMs();
     FFPProgram *p = new FFPProgram();
     m_programs[key] = p;
     std::string vs = GenVertexShader(key), fs = GenFragmentShader(key);
@@ -469,6 +470,9 @@ FFPProgram *FFPCache::Get(const FFPKey &key)
             glUniform1i(p->uSampler[i], i);
     glUseProgram((GLuint)current);
     CheckGL("FFPCache::Get");
+    FrameStats &stats = CurrentFrameStats();
+    ++stats.nPrograms;
+    stats.fProgramMs += NowMs() - fStart;
     if (TraceEnabled())
         Log("program %zu: %d stages, fvf rhw=%d tex=%d lighting=%d fog=%d", m_programs.size(), key.numStages, key.bRHW,
             key.numTex, key.bLighting, key.fogMode);

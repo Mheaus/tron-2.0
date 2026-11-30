@@ -26,6 +26,26 @@ bool TraceEnabled()
     return s_bTrace;
 }
 
+double HitchThresholdMs()
+{
+    static const double s_fMs = [] {
+        const char *p = getenv("LT_DEBUG_GL_HITCH");
+        return p ? atof(p) : 0.0;
+    }();
+    return s_fMs;
+}
+
+double NowMs()
+{
+    return (double)SDL_GetPerformanceCounter() * 1000.0 / (double)SDL_GetPerformanceFrequency();
+}
+
+FrameStats &CurrentFrameStats()
+{
+    static FrameStats s_stats;
+    return s_stats;
+}
+
 void Log(const char *pFormat, ...)
 {
     va_list args;

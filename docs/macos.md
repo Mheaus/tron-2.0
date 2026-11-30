@@ -89,6 +89,7 @@ pixel size of the window, and it scales the viewport, the scissor, `Clear`, `Col
 | `LT_DEBUG_GL_TRIGGER=<file>` | Logs each draw of the next frame after you create the file (`touch <file>`). The game deletes the file. |
 | `LT_DEBUG_GL_SOLID=1` | Draws all transformed geometry in magenta, to separate geometry problems from texture problems. |
 | `LT_GL_DUMP=<file.ppm>` | Writes the back buffer to the file every `LT_GL_DUMP_EVERY` frames (default 60). |
+| `LT_DEBUG_GL_HITCH=<ms>` | Logs each frame longer than `ms`, with the programs built and the texture uploads of that frame, and their time. |
 | `LT_DEBUG_FPS=<seconds>` | Logs the frame rate (engine trace, as on Linux). |
 | `LT_GL_SWAP_INTERVAL=<n>` | Overrides the swap interval of the presentation parameters. ANGLE on Metal still syncs to the display with 0. |
 | `LT_GL_NO_PRESENT=1` | Benchmark: `Present` waits for the GPU with `glFinish` and does not swap, so the display sync does not cap the frame rate. The window shows nothing new. |

@@ -25,6 +25,19 @@ void LogOnce(const std::string &key, const char *pFormat, ...) __attribute__((fo
 // With LT_DEBUG_GL=1, logs each GL error with the name of the operation.
 void CheckGL(const char *pWhere);
 
+// With LT_DEBUG_GL_HITCH=<ms>, Present logs each frame that takes longer, with the GL work counted below.
+struct FrameStats
+{
+    int nPrograms = 0;
+    double fProgramMs = 0;
+    int nUploads = 0;
+    size_t nUploadBytes = 0;
+    double fUploadMs = 0;
+};
+double HitchThresholdMs();
+double NowMs();
+FrameStats &CurrentFrameStats();
+
 struct FormatInfo
 {
     bool bCompressed;
@@ -483,6 +496,8 @@ private:
     struct SamplerState { GLenum minf = 0, magf = 0, wrapS = 0, wrapT = 0, wrapR = 0; float minLod = -1.0f; } m_samplerState[8];
     FFPCache m_ffp;
     uint64_t m_nFrame = 0;
+    double m_fLastPresentMs = 0;
+    void LogHitch();
 
     // Gamma ramp: Present draws the back buffer through a 256x1 lookup texture if the ramp is not the identity.
     D3DGAMMARAMP m_gammaRamp;

@@ -613,11 +613,27 @@ HRESULT STDMETHODCALLTYPE Device::Present(const RECT *, const RECT *, HWND, cons
     }
     else
         SDL_GL_SwapWindow(m_pWindow);
+    LogHitch();
     ++m_nFrame;
     CheckTraceTrigger(m_nFrame);
     ApplyRenderTarget();
     m_bFixedStateDirty = true;
     return D3D_OK;
+}
+
+void Device::LogHitch()
+{
+    const double fThreshold = HitchThresholdMs();
+    if (fThreshold <= 0)
+        return;
+    const double fNow = NowMs();
+    FrameStats &stats = CurrentFrameStats();
+    if (m_fLastPresentMs > 0 && fNow - m_fLastPresentMs >= fThreshold)
+        Log("hitch frame %llu: %.1f ms, %d programs in %.1f ms, %d texture uploads (%zu KB) in %.1f ms",
+            (unsigned long long)m_nFrame, fNow - m_fLastPresentMs, stats.nPrograms, stats.fProgramMs, stats.nUploads,
+            stats.nUploadBytes / 1024, stats.fUploadMs);
+    m_fLastPresentMs = fNow;
+    stats = FrameStats();
 }
 
 HRESULT STDMETHODCALLTYPE Device::GetBackBuffer(UINT, UINT, D3DBACKBUFFER_TYPE, IDirect3DSurface9 **ppBackBuffer)
