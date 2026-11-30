@@ -34,6 +34,7 @@
 #include "HUDChooser.h"
 #include "HUDWeapon.h"
 #include "HUDIONodeCam.h"
+#include "HUDPings.h"
 
 //******************************************************************************************
 //** Tron HUD Manager
@@ -46,6 +47,7 @@ public:
 	~CTronHUDMgr();
 
 	LTBOOL		Init();
+	CHUDPings*	GetPings() { return &m_Pings; }
 
 protected:
 
@@ -65,6 +67,7 @@ protected:
 	CHUDAmmoChooser		m_AmmoChooser;
 	CHUDWeapon			m_Weapon;
 	CHUDIONodeCam		m_IONodeCam;
+	CHUDPings			m_Pings;
 };
 extern CHUDCrosshair*		g_pCrosshair;
 
