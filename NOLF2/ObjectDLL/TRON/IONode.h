@@ -29,12 +29,26 @@ class IONode : public PropType
 
 	private :
 
+		enum State
+		{
+			kState_Off,
+			kState_Ready,
+			kState_Opening,
+			kState_Open,
+			kState_Closing,
+		};
+
 		void	ReadIONodeProps();
+		void	SetupModel(ObjectCreateStruct *pStruct);
 		void	HandleActivate(HOBJECT hSender);
 		void	Engage(HOBJECT hEngager);
 		void	Close();
+		void	SetState(State eState);
 		void	Update();
 		void	UpdateCanActivate();
+		void	SetSkin(bool bOn);
+		void	PlayAnim(const char* pszAnim, bool bLoop);
+		void	PlaySound(const char* pszSound);
 		void	Save(ILTMessage_Write *pMsg);
 		void	Load(ILTMessage_Read *pMsg);
 
@@ -43,11 +57,9 @@ class IONode : public PropType
 		uint8		m_byPSets;
 		bool		m_bPinged;
 
-		// Not saved: a load during the node dialogue leaves the node closed.
-		bool		m_bEngaged;
+		State		m_eState;
 		LTObjRef	m_hEngager;
 		LTVector	m_vEngagerPos;
-		float		m_fWatchTime;
 };
 
 #endif // __IONODE_H__

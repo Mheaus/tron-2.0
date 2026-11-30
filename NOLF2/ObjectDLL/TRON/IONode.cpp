@@ -6,18 +6,23 @@
 #include "ParsedMsg.h"
 #include "MsgIDs.h"
 #include "ServerUtilities.h"
+#include "ServerSoundMgr.h"
+#include "ModelButeMgr.h"
+#include "VersionMgr.h"
 #include <algorithm>
 #include <vector>
 
-// The retail PropTypes.txt has the I/O node model. The retail ActivateTypes.txt has the HUD text.
+// The retail PropTypes.txt has a prop type for the node, but retail takes the model from the ModelButes.txt
+// record "IONode". Its skin 4 replaces skin 0 while the node has no ping.
 #define IONODE_PROP_TYPE		"IONode_prop"
+#define IONODE_MODEL			"IONode"
+#define IONODE_OFF_SKIN			4
 #define IONODE_ACTIVATE_TYPE	"Engage IONode"
 
 // As retail, a node that the player engages closes when the player moves this far from the node.
 #define IONODE_CLOSE_DIST		8.0f
-// Retail takes the player position at the end of the Open animation. We have no animation, so we wait this long.
-#define IONODE_OPEN_TIME		1.0f
-#define IONODE_WATCH_PERIOD		0.1f
+#define IONODE_UPDATE_PERIOD	0.01f
+#define IONODE_SOUND_RADIUS		1000.0f
 
 BEGIN_CLASS(IONode)
 	ADD_STRINGPROP(PingName, "")
@@ -38,9 +43,8 @@ IONode::IONode() : PropType()
 	m_sPropType = IONODE_PROP_TYPE;
 	m_byPSets = 0;
 	m_bPinged = false;
-	m_bEngaged = false;
+	m_eState = kState_Off;
 	m_vEngagerPos.Init();
-	m_fWatchTime = 0.0f;
 	s_aNodes.push_back(this);
 }
 
@@ -57,7 +61,12 @@ int IONode::SetPing(const char* pszPingName, bool bOn)
 		if (stricmp(pNode->m_sPingName.c_str(), pszPingName) != 0)
 			continue;
 		pNode->m_bPinged = bOn;
-		pNode->UpdateCanActivate();
+		if (bOn && pNode->m_eState == kState_Off)
+			pNode->SetState(kState_Ready);
+		else if (!bOn && pNode->m_eState == kState_Ready)
+			pNode->SetState(kState_Off);
+		else
+			pNode->UpdateCanActivate();
 		++nNodes;
 	}
 	return nNodes;
@@ -106,7 +115,10 @@ uint32 IONode::EngineMessageFn(uint32 messageID, void *pData, LTFLOAT fData)
 		{
 			if (fData == PRECREATE_WORLDFILE || fData == PRECREATE_STRINGPROP)
 				ReadIONodeProps();
-			break;
+			uint32 dwRet = PropType::EngineMessageFn(messageID, pData, fData);
+			if (dwRet && (fData == PRECREATE_WORLDFILE || fData == PRECREATE_STRINGPROP))
+				SetupModel((ObjectCreateStruct*)pData);
+			return dwRet;
 		}
 
 		case MID_UPDATE:
@@ -146,11 +158,98 @@ void IONode::ReadIONodeProps()
 	HANDLE_READ_PSETS_PROPS(m_byPSets);
 }
 
+void IONode::SetupModel(ObjectCreateStruct *pStruct)
+{
+	ModelId eModel = g_pModelButeMgr->GetModelId(IONODE_MODEL);
+	if (eModel == eModelIdInvalid)
+	{
+		g_pLTServer->CPrint("IONode %s: no model %s in ModelButes. The node keeps the prop type %s.",
+			pStruct->m_Name, IONODE_MODEL, IONODE_PROP_TYPE);
+		return;
+	}
+	SAFE_STRCPY(pStruct->m_Filename, g_pModelButeMgr->GetModelFilename(eModel));
+	g_pModelButeMgr->CopySkinFilenames(eModel, 0, (char*)pStruct->m_SkinNames, MAX_CS_FILENAME_LEN + 1);
+	g_pModelButeMgr->CopyRenderStyleFilenames(eModel, pStruct);
+	const char* pszOffSkin = g_pModelButeMgr->GetSkinFilename(eModel, IONODE_OFF_SKIN);
+	if (pszOffSkin && pszOffSkin[0])
+		SAFE_STRCPY(pStruct->m_SkinNames[0], pszOffSkin);
+}
+
+void IONode::SetSkin(bool bOn)
+{
+	ModelId eModel = g_pModelButeMgr->GetModelId(IONODE_MODEL);
+	if (eModel == eModelIdInvalid || !m_hObject)
+		return;
+	ObjectCreateStruct ocs;
+	SAFE_STRCPY(ocs.m_Filename, g_pModelButeMgr->GetModelFilename(eModel));
+	g_pModelButeMgr->CopySkinFilenames(eModel, 0, (char*)ocs.m_SkinNames, MAX_CS_FILENAME_LEN + 1);
+	g_pModelButeMgr->CopyRenderStyleFilenames(eModel, &ocs);
+	const char* pszOffSkin = g_pModelButeMgr->GetSkinFilename(eModel, IONODE_OFF_SKIN);
+	if (!bOn && pszOffSkin && pszOffSkin[0])
+		SAFE_STRCPY(ocs.m_SkinNames[0], pszOffSkin);
+	g_pCommonLT->SetObjectFilenames(m_hObject, &ocs);
+}
+
+void IONode::PlayAnim(const char* pszAnim, bool bLoop)
+{
+	HMODELANIM hAnim = g_pLTServer->GetAnimIndex(m_hObject, const_cast<char*>(pszAnim));
+	if (hAnim == INVALID_ANI)
+	{
+		g_pLTServer->CPrint("IONode %s: the model has no animation %s.", GetObjectName(m_hObject), pszAnim);
+		return;
+	}
+	g_pLTServer->SetModelAnimation(m_hObject, hAnim);
+	g_pLTServer->SetModelLooping(m_hObject, bLoop);
+	g_pLTServer->ResetModelAnimation(m_hObject);
+}
+
+void IONode::PlaySound(const char* pszSound)
+{
+	LTVector vPos;
+	g_pLTServer->GetObjectPos(m_hObject, &vPos);
+	g_pServerSoundMgr->PlaySoundFromPos(vPos, const_cast<char*>(pszSound), IONODE_SOUND_RADIUS, SOUNDPRIORITY_AI_LOW);
+}
+
+// The retail node has these animations and sounds:
+// - Default, looped, before the first use and after Close.
+// - Open and the sound IONode_open when the node engages, then Idle, looped.
+// - Close and the sound IONode_close when the node closes.
+void IONode::SetState(State eState)
+{
+	m_eState = eState;
+	switch (eState)
+	{
+		case kState_Off:
+			SetSkin(false);
+			break;
+		case kState_Ready:
+			SetSkin(true);
+			break;
+		case kState_Opening:
+			PlayAnim("Open", false);
+			PlaySound("IONode_open");
+			SetNextUpdate(IONODE_UPDATE_PERIOD);
+			break;
+		case kState_Open:
+			PlayAnim("Idle", true);
+			if (m_hEngager)
+				g_pLTServer->GetObjectPos(m_hEngager, &m_vEngagerPos);
+			break;
+		case kState_Closing:
+			PlayAnim("Close", false);
+			PlaySound("IONode_close");
+			SetNextUpdate(IONODE_UPDATE_PERIOD);
+			break;
+	}
+	UpdateCanActivate();
+}
+
 bool IONode::Setup()
 {
 	m_ActivateTypeHandler.SetActivateType(IONODE_ACTIVATE_TYPE);
 	if (!PropType::Setup())
 		return false;
+	m_eState = m_bPinged ? kState_Ready : kState_Off;
 	UpdateCanActivate();
 	return true;
 }
@@ -163,7 +262,7 @@ void IONode::UpdateCanActivate()
 	// so the reticle shows the permission ring on the node.
 	const uint32 dwMask = USRFLG_CAN_ACTIVATE | (0xffu << 13) | USRFLG_PSET_RING;
 	uint32 dwFlags = ((uint32)m_byPSets << 13) | USRFLG_PSET_RING;
-	if (m_bPinged && !m_bEngaged)
+	if (m_bPinged && m_eState == kState_Ready)
 		dwFlags |= USRFLG_CAN_ACTIVATE;
 	g_pCommonLT->SetObjectFlags(m_hObject, OFT_User, dwFlags, dwMask);
 }
@@ -222,16 +321,8 @@ void IONode::HandleActivate(HOBJECT hSender)
 
 void IONode::Engage(HOBJECT hEngager)
 {
-	m_bEngaged = true;
 	m_hEngager = hEngager;
-	UpdateCanActivate();
-
-	if (hEngager)
-	{
-		m_fWatchTime = g_pLTServer->GetTime() + IONODE_OPEN_TIME;
-		m_vEngagerPos.Init();
-		SetNextUpdate(IONODE_WATCH_PERIOD);
-	}
+	SetState(kState_Opening);
 
 	if (m_sTriggerCommand.empty())
 		return;
@@ -245,31 +336,44 @@ void IONode::Engage(HOBJECT hEngager)
 
 void IONode::Close()
 {
-	m_bEngaged = false;
 	m_hEngager = LTNULL;
-	UpdateCanActivate();
+	SetState(kState_Closing);
 }
 
 void IONode::Update()
 {
-	if (!m_bEngaged || !m_hEngager)
-		return;
-
-	SetNextUpdate(IONODE_WATCH_PERIOD);
-	if (g_pLTServer->GetTime() < m_fWatchTime)
-		return;
-
-	LTVector vPos;
-	g_pLTServer->GetObjectPos(m_hEngager, &vPos);
-	if (m_fWatchTime > 0.0f)
+	bool bAnimDone = (g_pLTServer->GetModelPlaybackState(m_hObject) & MS_PLAYDONE) != 0;
+	switch (m_eState)
 	{
-		m_vEngagerPos = vPos;
-		m_fWatchTime = 0.0f;
-		return;
-	}
+		case kState_Opening:
+			if (bAnimDone)
+				SetState(kState_Open);
+			break;
 
-	if (vPos.DistSqr(m_vEngagerPos) > IONODE_CLOSE_DIST * IONODE_CLOSE_DIST)
-		Close();
+		case kState_Open:
+		{
+			if (!m_hEngager)
+				return;
+			LTVector vPos;
+			g_pLTServer->GetObjectPos(m_hEngager, &vPos);
+			if (vPos.DistSqr(m_vEngagerPos) > IONODE_CLOSE_DIST * IONODE_CLOSE_DIST)
+				Close();
+			break;
+		}
+
+		case kState_Closing:
+			if (bAnimDone)
+			{
+				PlayAnim("Default", true);
+				SetState(m_bPinged ? kState_Ready : kState_Off);
+				return;
+			}
+			break;
+
+		default:
+			return;
+	}
+	SetNextUpdate(IONODE_UPDATE_PERIOD);
 }
 
 void IONode::Save(ILTMessage_Write *pMsg)
@@ -278,6 +382,9 @@ void IONode::Save(ILTMessage_Write *pMsg)
 	pMsg->WriteString(m_sTriggerCommand.c_str());
 	pMsg->Writeuint8(m_byPSets);
 	pMsg->Writebool(m_bPinged);
+	pMsg->Writeuint8((uint8)m_eState);
+	pMsg->WriteObject(m_hEngager);
+	pMsg->WriteLTVector(m_vEngagerPos);
 }
 
 void IONode::Load(ILTMessage_Read *pMsg)
@@ -289,5 +396,23 @@ void IONode::Load(ILTMessage_Read *pMsg)
 	m_sTriggerCommand = szBuf;
 	m_byPSets = pMsg->Readuint8();
 	m_bPinged = pMsg->Readbool();
+	m_eState = m_bPinged ? kState_Ready : kState_Off;
+	if (g_pVersionMgr->GetCurrentSaveVersion() >= CVersionMgr::kSaveVersion__TronIONodeState)
+	{
+		m_eState = (State)pMsg->Readuint8();
+		m_hEngager = pMsg->ReadObject();
+		m_vEngagerPos = pMsg->ReadLTVector();
+	}
+
+	switch (m_eState)
+	{
+		case kState_Off:		SetSkin(false); break;
+		case kState_Ready:		SetSkin(true); break;
+		case kState_Opening:	SetSkin(m_bPinged); PlayAnim("Open", false); break;
+		case kState_Open:		SetSkin(m_bPinged); PlayAnim("Idle", true); break;
+		case kState_Closing:	SetSkin(m_bPinged); PlayAnim("Close", false); break;
+	}
 	UpdateCanActivate();
+	if (m_eState != kState_Off && m_eState != kState_Ready)
+		SetNextUpdate(IONODE_UPDATE_PERIOD);
 }
