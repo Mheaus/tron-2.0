@@ -556,8 +556,13 @@ void CDestructible::ClearProgressiveDamage( DamageType DT /*= DT_INVALID*/, bool
 
 void CDestructible::ClearProgressiveDamage( DamageFlags nDamageFlag )
 {
+#ifdef _TRONBUILD
+	const int nNumTypes = kNumTronDamageTypes;
+#else
+	const int nNumTypes = kNumDamageTypes;
+#endif
 	for ( DamageType i = static_cast< DamageType >( DT_INVALID + 1 );
-	      i < kNumDamageTypes;
+	      i < nNumTypes;
 	      i = static_cast< DamageType >( i + 1 ) )
 	{
 		if ( DamageTypeToFlag( i ) & nDamageFlag )

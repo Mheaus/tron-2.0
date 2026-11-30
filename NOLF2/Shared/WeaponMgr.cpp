@@ -1541,6 +1541,66 @@ WEAPON::~WEAPON()
 }
 
 
+#ifdef _TRONBUILD
+DEFENSECLASSDATA::DEFENSECLASSDATA()
+:	bValid( false ),
+	fStartDefendPercentage( 0.0f ),
+	fEndDefendPercentage( 0.0f ),
+	fMaxDefendPercentage( 0.0f ),
+	fRampUpTimePercent( 0.0f ),
+	fRampDownTimePercent( 0.0f ),
+	fOrientationMinDefense( 0.0f ),
+	fOrientationMaxDefense( 0.0f ),
+	fOrientationDeadZone( 0.0f ),
+	fOrientationMaxZone( 0.0f )
+{
+}
+
+// Find the [DefenseClassData<n>] record that the weapon names, as retail (0x10108660).
+static void ReadDefenseClassData( CButeMgr &buteMgr, char *aWeaponTag, DEFENSECLASSDATA &defense )
+{
+	if( !buteMgr.Exist( aWeaponTag, "DefenseClassData" ))
+		return;
+
+	char szName[WMGR_MAX_NAME_LENGTH] = "";
+	buteMgr.GetString( aWeaponTag, "DefenseClassData", "", szName, sizeof( szName ));
+	if( !szName[0] )
+	{
+		defense = DEFENSECLASSDATA();
+		return;
+	}
+
+	char szTag[64];
+	char szRecordName[WMGR_MAX_NAME_LENGTH];
+	for( int i = 0; ; ++i )
+	{
+		sprintf( szTag, "DefenseClassData%d", i );
+		if( !buteMgr.Exist( szTag ))
+			break;
+
+		buteMgr.GetString( szTag, "Name", "", szRecordName, sizeof( szRecordName ));
+		if( stricmp( szRecordName, szName ) != 0 )
+			continue;
+
+		const float kDegreesToRadians = MATH_PI / 180.0f;
+		defense.bValid					= true;
+		defense.fStartDefendPercentage	= (float)buteMgr.GetDouble( szTag, "StartDefendPercentage", 0.0 );
+		defense.fEndDefendPercentage	= (float)buteMgr.GetDouble( szTag, "EndDefendPercentage", 0.0 );
+		defense.fMaxDefendPercentage	= (float)buteMgr.GetDouble( szTag, "MaxDefendPercentage", 0.0 );
+		defense.fRampUpTimePercent		= (float)buteMgr.GetDouble( szTag, "RampUpTimePercent", 0.0 );
+		defense.fRampDownTimePercent	= (float)buteMgr.GetDouble( szTag, "RampDownTimePercent", 0.0 );
+		defense.fOrientationMinDefense	= (float)buteMgr.GetDouble( szTag, "OrientationMinDefense", 0.0 );
+		defense.fOrientationMaxDefense	= (float)buteMgr.GetDouble( szTag, "OrientationMaxDefense", 0.0 );
+		defense.fOrientationDeadZone	= (float)buteMgr.GetDouble( szTag, "OrientationDeadZone", 0.0 ) * kDegreesToRadians;
+		defense.fOrientationMaxZone		= (float)buteMgr.GetDouble( szTag, "OrientationMaxZone", 0.0 ) * kDegreesToRadians;
+		return;
+	}
+
+	g_pLTBase->CPrint( "WeaponMgr: %s names the missing DefenseClassData \"%s\"; the weapon has no block.", aWeaponTag, szName );
+	defense = DEFENSECLASSDATA();
+}
+#endif
+
 // ----------------------------------------------------------------------- //
 //
 //  ROUTINE:	WEAPON::InitMembers
@@ -1585,6 +1645,9 @@ void WEAPON::InitMembers( CButeMgr &buteMgr, char *aTagName )
 	GetStringIfExist( buteMgr, aTagName, WMGR_WEAPON_PRIMITIVE_TYPE, &szPrimitiveType, WMGR_MAX_NAME_LENGTH );
 	bIsPlayerPrimitive	= buteMgr.GetBool( aTagName, WMGR_WEAPON_IS_PLAYER_PRIMITIVE, false );
 	GetStringIfExist( buteMgr, aTagName, WMGR_WEAPON_SUBROUTINE_NEEDED, &szSubroutineNeeded, WMGR_MAX_NAME_LENGTH );
+#ifdef _TRONBUILD
+	ReadDefenseClassData( buteMgr, aTagName, Defense );
+#endif
 	GetStringIfExist( buteMgr, aTagName, WMGR_WEAPON_POWERUPFX, &szPowerupFX, WMGR_MAX_NAME_LENGTH );
 	GetStringIfExist( buteMgr, aTagName, WMGR_WEAPON_RESPAWNWAITFX, &szRespawnWaitFX, WMGR_MAX_NAME_LENGTH );
 	

@@ -2483,12 +2483,26 @@ void CGameServerShell::HandleProjectileMessage( HCLIENT hSender, ILTMessage_Read
 
 	if ( pPlayer )
 	{
+#ifdef _TRONBUILD
+		// The client message has an 8-bit id, but the object message readers
+		// (CTronPlayerObj, CWeapons, CDisc) read a 32-bit id first.
+		CAutoMessage cForward;
+		cForward.Writeuint32( MID_PROJECTILE );
+		static_cast< ILTMessage_Write* >( cForward )->WriteMessageRaw( CLTMsgRef_Read( pMsg->SubMsg( pMsg->Tell() ) ) );
+		ltResult = g_pLTServer->SendToObject(
+			cForward.Read(),
+			LTNULL,
+			g_pLTServer->ObjectToHandle( pPlayer ),
+			MESSAGE_GUARANTEED
+		);
+#else
 		ltResult = g_pLTServer->SendToObject(
 			pMsg,
 			LTNULL,
 				g_pLTServer->ObjectToHandle( pPlayer ),
 			MESSAGE_GUARANTEED
 		);
+#endif
 		ASSERT( LT_OK == ltResult );
 	}
 }
