@@ -3308,7 +3308,12 @@ LTBOOL DISCCLASSDATA::Init( CButeMgr &buteMgr, char *aTagName )
 	buteMgr.GetString( aTagName, FXBMGR_DISCCLASS_SWATCRITICALDEFENDPVFXNAME, szSwatCriticalDefendPVFXName, ARRAY_LEN( szSwatCriticalDefendPVFXName ) );
 	fSwatCriticalDefendThreshold          = static_cast< LTFLOAT >( buteMgr.GetDouble( aTagName, FXBMGR_DISCCLASS_SWATCRITICALDEFENDTHRESHOLD ) );
 	
+#ifdef _TRONBUILD
+	// Retail Tron names the first person effect of a block BlockedPVFXName.
+	buteMgr.GetString( aTagName, "BlockedPVFXName", "", szHoldDefendPVFXName, ARRAY_LEN( szHoldDefendPVFXName ) );
+#else
 	buteMgr.GetString( aTagName, FXBMGR_DISCCLASS_HOLDDEFENDPVFXNAME, szHoldDefendPVFXName, ARRAY_LEN( szHoldDefendPVFXName ) );
+#endif
 	
 	buteMgr.GetString( aTagName, FXBMGR_DISCCLASS_ARMDEFENDPVFXNAME, szArmDefendPVFXName, ARRAY_LEN( szArmDefendPVFXName ) );
 	

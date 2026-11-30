@@ -68,6 +68,7 @@ LTBOOL CTronHUDMgr::Init()
 {
 	//crosshair should be first so that it is rendered first (potential overlap)
 	m_itemArray.push_back(&m_Crosshair);
+	m_itemArray.push_back(&m_DamageDir);
 
 	m_itemArray.push_back(&m_Weapons);
 	m_itemArray.push_back(&m_Version);

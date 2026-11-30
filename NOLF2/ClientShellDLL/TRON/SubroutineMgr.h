@@ -83,6 +83,9 @@ struct TronSubroutine
 	uint16		nDescriptionId;
 	SubFunction	eFunction;			// combat, defense, utility, Bad sector, base code
 	char		szSprite[SUBROUTINE_MAX_FILE_PATH];
+	char		szIconModel[SUBROUTINE_MAX_FILE_PATH];	// model of the subroutines screen
+	char		szIconSkin[SUBROUTINE_MAX_FILE_PATH];
+	char		szCursorFX[SUBROUTINE_MAX_NAME];		// ClientFX on the cursor while the player carries it
 
 	// defense-specific fields
 	uint8		nDeflection;
@@ -183,6 +186,8 @@ public:
 	bool				IsUtilitySubroutineActive(char * name);
 	SubVersion			GetActiveSubroutineVersion(char * name);
 	float				GetActiveSubroutineCorruption(char * name);
+	// The first subroutine of the player with this name, installed or in a library. Foreign ones do not count.
+	const PlayerSubroutine*	FindOwnedSubroutine(const char *pszName) const;
 
 	// Procedural functions
 	void				GivePlayerProcedural(char * name);

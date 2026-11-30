@@ -276,6 +276,11 @@ struct FFPProgram
     GLint uBumpEnv[8];
     GLint uLodBias[8];
     GLint uInvViewport;
+
+    // The last value of each uniform location, so a draw sends only the uniforms that change.
+    std::vector<float> cache;
+    std::vector<uint8_t> cacheCount;
+    bool Unchanged(GLint loc, const float *v, int n);
 };
 
 // Generates and caches GL programs for FFP keys.
@@ -416,6 +421,8 @@ private:
     void ApplyRenderTarget();
     void ApplyFixedState();
     void ApplySwapInterval();
+    bool CreateGammaPass();
+    void PresentWithGamma(int dw, int dh);
     void ApplySamplers(const FFPKey &key);
     bool BuildKey(const VertexLayout &layout, FFPKey &key);
     void SetUniforms(FFPProgram *pProg, const FFPKey &key);
@@ -456,8 +463,19 @@ private:
     GLuint m_vao = 0;
     GLuint m_upVBO = 0, m_upIBO = 0;
     GLuint m_samplers[8] = {};
+    // State caches. Code that changes this GL state outside the draw path must reset the cache.
+    GLuint m_curProgram = 0;
+    uint32_t m_attribMask = 0;
+    GLuint m_boundSampler[8] = {};
+    struct SamplerState { GLenum minf = 0, magf = 0, wrapS = 0, wrapT = 0, wrapR = 0; float minLod = -1.0f; } m_samplerState[8];
     FFPCache m_ffp;
     uint64_t m_nFrame = 0;
+
+    // Gamma ramp: Present draws the back buffer through a 256x1 lookup texture if the ramp is not the identity.
+    D3DGAMMARAMP m_gammaRamp;
+    bool m_bGammaIdentity = true;
+    bool m_bGammaPassFailed = false;
+    GLuint m_gammaProg = 0, m_gammaVAO = 0, m_gammaLUT = 0;
 };
 
 GLTextureObject *AsGLTexture(IDirect3DBaseTexture9 *pTexture);

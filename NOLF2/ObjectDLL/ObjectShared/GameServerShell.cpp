@@ -34,6 +34,7 @@
 #include "DecisionObject.h"
 #ifdef _TRONBUILD
 #include "ArchiveBin.h"
+#include "CoreDump.h"
 #endif
 #include "DebugLineSystem.h"
 #include "AIVolumeMgr.h"
@@ -2416,9 +2417,21 @@ void CGameServerShell::HandleDecision(HCLIENT hSender, ILTMessage_Read *pMsg)
 			pBin->HandleChoose( nChoice );
 		return;
 	}
+	if( hObj && IsKindOf( hObj, "CoreDump" ))
+	{
+		CoreDump *pCoreDump = (CoreDump*)g_pLTServer->HandleToObject( hObj );
+		if( pCoreDump )
+			pCoreDump->HandleChoose( nChoice );
+		return;
+	}
 #endif
 
-	if( !hObj || !IsKindOf( hObj, "DecisionObject" ))
+	if( !hObj )
+	{
+		g_pLTServer->CPrint( "HandleDecision: the object of the window is removed. The choice is ignored." );
+		return;
+	}
+	if( !IsKindOf( hObj, "DecisionObject" ))
 	{
 		g_pLTServer->CPrint( "HandleDecision: the object is not a DecisionObject. The choice is ignored." );
 		return;
@@ -2470,12 +2483,26 @@ void CGameServerShell::HandleProjectileMessage( HCLIENT hSender, ILTMessage_Read
 
 	if ( pPlayer )
 	{
+#ifdef _TRONBUILD
+		// The client message has an 8-bit id, but the object message readers
+		// (CTronPlayerObj, CWeapons, CDisc) read a 32-bit id first.
+		CAutoMessage cForward;
+		cForward.Writeuint32( MID_PROJECTILE );
+		static_cast< ILTMessage_Write* >( cForward )->WriteMessageRaw( CLTMsgRef_Read( pMsg->SubMsg( pMsg->Tell() ) ) );
+		ltResult = g_pLTServer->SendToObject(
+			cForward.Read(),
+			LTNULL,
+			g_pLTServer->ObjectToHandle( pPlayer ),
+			MESSAGE_GUARANTEED
+		);
+#else
 		ltResult = g_pLTServer->SendToObject(
 			pMsg,
 			LTNULL,
 				g_pLTServer->ObjectToHandle( pPlayer ),
 			MESSAGE_GUARANTEED
 		);
+#endif
 		ASSERT( LT_OK == ltResult );
 	}
 }

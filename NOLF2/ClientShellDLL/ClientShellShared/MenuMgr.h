@@ -19,6 +19,9 @@
 #include "MenuKeys.h"
 #include "MenuIntel.h"
 #include "MenuPlayer.h"
+#ifdef _TRONBUILD
+#include "../TRON/MenuNotes.h"
+#endif
 
 
 // These flags are used in CMenuMgr::EnableMenuBar and need to correspond to each
@@ -156,6 +159,10 @@ private:
 	CMenuKeys		m_MenuKeys;
 	CMenuIntel		m_MenuIntel;
 	CMenuPlayer		m_MenuPlayer;
+#ifdef _TRONBUILD
+	CMenuNotes		m_MenuHelp;
+	CMenuNotes		m_MenuEmails;
+#endif
 
 	CMenuSlide		m_MenuSlide;
 	CMenuSlide		m_BarSlide;

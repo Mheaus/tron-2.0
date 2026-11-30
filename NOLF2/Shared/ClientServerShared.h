@@ -309,11 +309,20 @@ enum DDPieceType
 
 #ifdef _TRONBUILD
 // Tron MID_DECISION show messages name the retail decision window ([DecisionWindowN] in LAYOUT.TXT).
-// The archive bin window has text rows in place of string IDs.
+// The archive bin and core dump windows have text rows in place of string IDs.
 enum DecisionWindowType
 {
 	kDecisionWindow_Dialogue	= 0,
 	kDecisionWindow_ArchiveBin	= 2,
+	kDecisionWindow_CoreDump	= 4,
+};
+
+// Archive bin window replies other than a finished slot (0 to 5), as retail.
+enum ArchiveBinCloseCode
+{
+	kArchiveBinCloseDone		= 0xfc,	// each download is done
+	kArchiveBinCloseOutOfRange	= 0xfe,
+	kArchiveBinClose			= 0xff,
 };
 #endif
 

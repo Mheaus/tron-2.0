@@ -354,6 +354,9 @@ struct AMMO
 	int             nAreaDamage;
 	int             nAreaDamageRadius;
 	DamageType      eAreaDamageType;
+#ifdef _TRONBUILD
+	bool			bAreaDamageIgnoreOwner;
+#endif
 
 	float           fFireRecoilMult;
 
@@ -391,6 +394,25 @@ private:
 };
 
 typedef CTList<AMMO*> AmmoList;
+
+#ifdef _TRONBUILD
+// Retail [DefenseClassData<n>]: the hold block of a player weapon. Angles are in radians.
+struct DEFENSECLASSDATA
+{
+	DEFENSECLASSDATA();
+
+	bool	bValid;
+	float	fStartDefendPercentage;
+	float	fEndDefendPercentage;
+	float	fMaxDefendPercentage;
+	float	fRampUpTimePercent;
+	float	fRampDownTimePercent;
+	float	fOrientationMinDefense;
+	float	fOrientationMaxDefense;
+	float	fOrientationDeadZone;
+	float	fOrientationMaxZone;
+};
+#endif
 
 
 struct WEAPON
@@ -519,6 +541,10 @@ struct WEAPON
 	// Indicates server option has set restriction.
 	bool	bServerRestricted;
 	bool	bCanServerRestrict;
+
+#ifdef _TRONBUILD
+	DEFENSECLASSDATA	Defense;
+#endif
 
 private:
 

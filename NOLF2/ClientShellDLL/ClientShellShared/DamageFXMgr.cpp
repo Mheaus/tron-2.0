@@ -720,8 +720,21 @@ LTBOOL DAMAGEFX::Init( CButeMgr &ButeMgr, char *aTagName )
 
 	// Set up the flag for testing against this DamageFX...
 
+#ifdef _TRONBUILD
+	// The Tron DamageFX.txt gives the damage type as a number, and retail reads it with GetInt.
+	// The Tron types 35 to 62 are not in DTInfoArray, so the flag is the bit of the number, as in retail.
+	int nDamageType = ButeMgr.GetInt( aTagName, DMGFXMGR_DAMAGETYPE, DT_INVALID );
+	const bool bValidType = ( nDamageType >= 0 && nDamageType < 64 );
+	m_nDamageFlag = bValidType ? ( (DamageFlags)1 << nDamageType ) : 0;
+#else
 	int nDamageType = StringToDamageType( ButeMgr.GetString( aTagName, DMGFXMGR_DAMAGETYPE ));
-	m_nDamageFlag = DamageFlags( (DamageFlags)1 << (DamageFlags)nDamageType );
+	const bool bValidType = ( nDamageType >= 0 && nDamageType < kNumDamageTypes );
+	m_nDamageFlag = bValidType ? DamageTypeToFlag( (DamageType)nDamageType ) : 0;
+#endif
+	if( !bValidType )
+	{
+		g_pLTClient->CPrint( "DamageFX %s has the invalid DamageType %d", aTagName, nDamageType );
+	}
 
 	// Init the VarTrack for easy testing...
 
@@ -1364,7 +1377,13 @@ void DAMAGEFX::StartSoundAndVisuals()
 		LTVector vCamPos;
 		g_pLTClient->GetObjectPos( g_pPlayerMgr->GetCamera(), &vCamPos );
 
-		CLIENTFX_CREATESTRUCT	fxInit( m_szFXName, FXFLAG_LOOP | FXFLAG_REALLYCLOSE, LTVector(0,0,0) ); 
+#ifdef _TRONBUILD
+		// Retail plays the effect of an instant DamageFX once. Update() stops the DamageFX at its end.
+		uint32 dwFXFlags = m_bInstantEffect ? FXFLAG_REALLYCLOSE : (FXFLAG_LOOP | FXFLAG_REALLYCLOSE);
+#else
+		uint32 dwFXFlags = FXFLAG_LOOP | FXFLAG_REALLYCLOSE;
+#endif
+		CLIENTFX_CREATESTRUCT	fxInit( m_szFXName, dwFXFlags, LTVector(0,0,0) ); 
 		g_pClientFXMgr->CreateClientFX(&m_DamageFXInstance, fxInit, LTTRUE );
 	}
 }

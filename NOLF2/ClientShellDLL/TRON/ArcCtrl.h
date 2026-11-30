@@ -24,43 +24,16 @@ typedef enum
 	SEG_TYPE_NONE = 0,
 
 	SEG_LIBRARY_HIGHLIGHT,
-	SEG_LIBRARY_ALPHA,
-	SEG_LIBRARY_BETA,
-	SEG_LIBRARY_GOLD,
-	SEG_LIBRARY_FOREIGN,
-	SEG_LIBRARY_GHOSTED,
-	SEG_LIBRARY_CORRUPTED,
 
 	SEG_SYSTEM_HIGHLIGHT,
 	SEG_SYSTEM_CONFLICT,
 	SEG_SYSTEM_BADBLOCK,
-	SEG_SYSTEM_BASECODE,
-	SEG_SYSTEM_BASECODE_LEFT,
-	SEG_SYSTEM_BASECODE_MIDDLE,
-	SEG_SYSTEM_BASECODE_RIGHT,
 	SEG_SYSTEM_ALPHA,
 	SEG_SYSTEM_BETA,
 	SEG_SYSTEM_GOLD,
-
-	// Creepin' corruption.
-	SEG_SYSTEM_ALPHA_CORRUPT_0,
-	SEG_SYSTEM_ALPHA_CORRUPT_1L,
-	SEG_SYSTEM_ALPHA_CORRUPT_1R,
-	SEG_SYSTEM_ALPHA_CORRUPT_2L,
-	SEG_SYSTEM_ALPHA_CORRUPT_2R,
-	SEG_SYSTEM_ALPHA_CORRUPT_3L,
-	SEG_SYSTEM_ALPHA_CORRUPT_3R,
-	SEG_SYSTEM_ALPHA_CORRUPT_4L,
-	SEG_SYSTEM_ALPHA_CORRUPT_4R,
-	SEG_SYSTEM_BETA_CORRUPT_0L,
-	SEG_SYSTEM_BETA_CORRUPT_0R,
-	SEG_SYSTEM_BETA_CORRUPT_1L,
-	SEG_SYSTEM_BETA_CORRUPT_1R,
-	SEG_SYSTEM_BETA_CORRUPT_2L,
-	SEG_SYSTEM_BETA_CORRUPT_2R,
-	SEG_SYSTEM_GOLD_CORRUPT_0,
-	SEG_SYSTEM_GOLD_CORRUPT_1L,
-	SEG_SYSTEM_GOLD_CORRUPT_1R,
+	SEG_SYSTEM_ALPHA_HIGHLIGHT,
+	SEG_SYSTEM_BETA_HIGHLIGHT,
+	SEG_SYSTEM_GOLD_HIGHLIGHT,
 
 	SEG_TYPE_LAST,
 } SegmentType;
@@ -109,9 +82,11 @@ public:
 	void AddHighlighting(SegmentType eSegType);
 	void RemoveHighlighting();
 
-	void SetCondition(SegmentType eType, int iLevel = 0);
-
 	CBaseScaleFX * CreateModel(SegmentType eSegType);
+	CBaseScaleFX * CreatePieceModel(const char * szPiece);
+	CBaseScaleFX * CreateIconModel(const PlayerSubroutine * pSubPtr);
+	CBaseScaleFX * CreateFX(const char * szModel, CButeListReader * pSkins, CButeListReader * pRenderStyles,
+							uint8 nLayer, const LTVector & vModPos);
 	
 private:
 	ArcType			m_eArcType;
@@ -125,9 +100,15 @@ private:
 	bool			m_bShowSprites;
 	bool			m_bShowIcon;
 
-	CScreenSprite * m_pSprite;
-	CScreenSprite * m_pRingSprite;
-	CScreenSprite * m_pConditionSprite;
+	// The retail pieces of a subroutine, on the socket of the subroutine.
+	CBaseScaleFX *	m_pIconFX;
+	CBaseScaleFX *	m_pRingFX;
+	CBaseScaleFX *	m_pCorruptFX;
+	bool			m_bIconHighlighted;
+
+	// A model keeps a pointer to its skin list, so the icon lists live as long as the icon.
+	CButeListReader *	m_pIconSkins;
+	CButeListReader *	m_pIconRenderStyles;
 
 	PlayerSubroutine * m_pSubPtr;
 
@@ -140,8 +121,7 @@ private:
 	char			m_szBlockSocket[16];
 	char			m_szSubSocket[16];
 	CBaseScaleFX *	m_pHotFX;
-	typedef std::vector<CBaseScaleFX *> FXArray;
-	FXArray			m_ConditionFXArray;
+	bool			m_bHotOnSub;		// the highlight is on the socket of the subroutine
 
 	// Visual appearance parameters
 	LTIntPt			m_Position;

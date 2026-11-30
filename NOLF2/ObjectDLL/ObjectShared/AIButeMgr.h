@@ -184,6 +184,9 @@ typedef struct
 	LTBOOL	bCanLipSync;
 
 	int     nDamageMaskID;
+#ifdef _TRONBUILD
+	bool	bOnlyDamagedByPlayer;
+#endif
 
 	// Mask of ammo IDs which this AI should not regenerate.  256 was an 
 	// arbitrarily high number.  If a higher count is needed, an assert will

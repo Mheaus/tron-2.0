@@ -27,6 +27,9 @@ class CSearchable;
 #include "GeneralInventory.h"
 #include "IHitBoxUser.h"
 #include "SharedFXStructs.h"
+#ifdef _TRONBUILD
+#include "TronItem.h"
+#endif
 
 LINKTO_MODULE( Body );
 
@@ -141,6 +144,9 @@ class Body : public Prop, public IHitBoxUser
 
 		// General inventory accessor
 		GEN_INVENTORY_LIST&	GetInventory() { return m_lstInventory; }
+#ifdef _TRONBUILD
+		const TronItemArray&	GetTronItems() const { return m_aTronItems; }
+#endif
 		float GetEnergy() { return m_fEnergy; }
 
 		// Implementing classes will have this function called
@@ -260,6 +266,9 @@ class Body : public Prop, public IHitBoxUser
 		bool				m_bDimsUpdated;
 
 		GEN_INVENTORY_LIST	m_lstInventory;					// General inventory items (see GeneralInventory.h)
+#ifdef _TRONBUILD
+		TronItemArray		m_aTronItems;
+#endif
 		float				m_fEnergy;	
 		
 		LTObjRef			m_hCharacter;	// The character our body spawned from
