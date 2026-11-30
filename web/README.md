@@ -1,7 +1,7 @@
 # Browser build of the engine
 
-The engine and the Tron 2.0 game code build with Emscripten. In Chromium, the engine runs in a
-module Worker:
+The engine and the Tron 2.0 game code build with Emscripten. In Chrome, Firefox and Safari, the
+engine runs in a module Worker:
 - it draws with WebGL 2 on a transferred `OffscreenCanvas`;
 - it reads the player's own retail files from OPFS;
 - it plays sound with Web Audio on the page;
@@ -9,7 +9,8 @@ module Worker:
 
 The main menu, a new game (`intro`) and `m01-01` run. The page needs `crossOriginIsolated`.
 
-Everything runs in Docker. Nothing is installed on the host.
+The toolchain runs in Docker. The host scripts drive the browsers installed on a Mac, with the
+Playwright that `PLAYWRIGHT_DIR` points to.
 
 ## Build
 
@@ -78,7 +79,44 @@ WEB_BUILD_VOLUME=web-engine-build-null web/run/boot-node.sh 75
 - Page query parameters:
   - `arg=<engine argument>` (repeat it);
   - `env=NAME=value` for engine environment variables, for example `env=LT_DEBUG_GL=1`;
-  - `audiotrace` to log each long sound.
+  - `audiotrace` to log each long sound;
+  - `mouse=adjusted`: pointer lock with the OS acceleration (the default asks for raw motion);
+  - test hooks: `autostart` (start from the OPFS copy without a click), `logpost` (post the log to the
+    test server).
+- `LT_DEBUG_GL=1` calls `glGetError` after each GL call. In WebGL each call waits for the GPU process,
+  so do not measure frame rates with it (it costs about 18 ms per frame in `m01-01`).
+
+### On the Mac GPU (host browsers)
+
+```sh
+export PLAYWRIGHT_DIR=<folder above node_modules/playwright>   # Playwright 1.63.0
+web/run/boot-host.sh 60 m0101-perf                    # installed Chrome, headed, in the background
+HOST_BROWSER=firefox web/run/boot-host.sh 60 menu-gl  # installed Firefox over WebDriver BiDi
+node web/run/safari-host.mjs /tmp/web-engine-host-build ~/games/tron2 75 /tmp/safari.log
+node web/run/probe-host.mjs Safari 2600               # what a browser offers, no gesture needed
+```
+
+- `boot-host.sh` copies the build out of the volume to `/tmp/web-engine-host-build` and serves it on
+  127.0.0.1.
+  - Chrome starts with `open -g` and its own profile (`/tmp/web-engine-chrome-profile`), so it does not take the focus.
+  - Firefox takes the focus unless `HEADLESS=1`. Headless Firefox on a Mac still uses the GPU.
+  - WebDriver BiDi has no folder upload, so for Firefox the harness picks the files one by one.
+- `safari-host.mjs` fills Safari's OPFS from the 11 needed retail files (`web/run/dev/seed.html`), because
+  no script can use Safari's folder picker. At the end it sends the game tab to the cleanup page,
+  which removes the copy and the player data.
+- A window without focus gets no pointer lock. Scenarios that play need the screen
+  (`screen-session`, `escape-windowed`) or headless Chromium in Docker (`reload-save`, `reload-mouse`).
+
+| Scenario | What it shows |
+|---|---|
+| `m0101-perf` | `m01-01` frame rate without the GL error trace |
+| `profile-m0101` | Chrome only: a 10 s CPU profile of the engine Worker (`worker.cpuprofile`) |
+| `start-ui`, `start-resume`, `choose-click` | the start screen: copy and progress, Play from the copy, `persist()` from the folder button |
+| `evict-check` | a removed archive: the page sees it, and the next pick copies back only that file |
+| `screen-session` | needs the screen: pointer lock and mouse look, Cmd+W prompt, fullscreen Escape with and without Keyboard Lock |
+| `escape-windowed` | needs the screen: Escape in windowed play opens the game menu |
+| `reload-save` | Docker: three sessions, a quick save loaded in session 2 |
+| `reload-mouse` | Docker: three new games, each left with the mouse (fails in session 2, see Known limits) |
 
 ## How it works
 
@@ -117,7 +155,14 @@ WEB_BUILD_VOLUME=web-engine-build-null web/run/boot-node.sh 75
 
 ## Known limits
 
-- **Measured on SwiftShader only:** the frame rate was only measured in headless Chromium with SwiftShader (CPU WebGL): about 30 fps in the menu, 10–20 fps in `intro`, 2–3 fps in `m01-01`.
-- **Not tested:** Firefox and Safari.
+- **Frame rate** (Apple M5 Pro, 120 Hz display, 1024×768): the menu and `m01-01` run at 120 fps in
+  Chrome 158 (Worker work 0.45 ms and 2.1 ms per frame) and Firefox 158 (3.1 ms in `m01-01`).
+  Safari 27.2 runs `m01-01` at 64 fps, measured only with the GL error trace on.
+  SwiftShader in Docker gives 2–30 fps.
+- **Safari:** no Keyboard Lock, so Escape always ends fullscreen and pointer lock. The page then sends
+  Escape to the game, which opens its menu. Sound, input and the player data were not tested in Safari.
+- **Second game session:** after a module reset, a mouse click on "Yes" in the "abort the game?"
+  dialog finds no control (`LT_DEBUG_GUI=1` shows `control -1`). Enter works.
 - **Sound:** no Doppler effect. The panner uses `equalpower`. Beyond `AL_MAX_DISTANCE` the gain does not clamp as in OpenAL.
-- **Gamma:** `SetGammaRamp` is not supported (the brightness slider does nothing).
+- **Gamma:** `SetGammaRamp` is not supported (the brightness slider does nothing). The macOS work on
+  `native-macos` adds it to the shim; it is not merged yet.
