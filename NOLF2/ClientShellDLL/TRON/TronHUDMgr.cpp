@@ -67,6 +67,7 @@ CTronHUDMgr::~CTronHUDMgr()
 LTBOOL CTronHUDMgr::Init()
 {
 	//crosshair should be first so that it is rendered first (potential overlap)
+	m_itemArray.push_back(&m_CamFX);
 	m_itemArray.push_back(&m_IONodeCam);
 	m_itemArray.push_back(&m_Crosshair);
 	m_itemArray.push_back(&m_DamageDir);
