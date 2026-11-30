@@ -7,6 +7,7 @@
 #include "ClientWeaponNone.h"
 #include "ClientWeaponDisc.h"
 #include "ClientWeaponClusterDisc.h"
+#include "ClientWeaponContinuousFire.h"
 
 //
 // Typedefs
@@ -45,6 +46,8 @@ CStandardCreator< IClientWeaponBase, CClientWeaponNone > ClientWeaponNoneCreator
 CStandardCreator< IClientWeaponBase, CClientWeapon > ClientWeaponCreator;
 CStandardCreator< IClientWeaponBase, CClientWeaponDisc > ClientWeaponDiscCreator;
 CStandardCreator< IClientWeaponBase, CClientWeaponClusterDisc > ClientWeaponClusterDiscCreator;
+CStandardCreator< IClientWeaponBase, CClientWeaponPRod > ClientWeaponPRodCreator;
+CStandardCreator< IClientWeaponBase, CClientWeaponEnergyClaw > ClientWeaponEnergyClawCreator;
 
 
 // This table matches the enumeration from above to a
@@ -62,14 +65,14 @@ CCreator< IClientWeaponBase > *aWeaponClasses[] =
 	&ClientWeaponDiscCreator,           // CLIENT_WEAPON_TYPE_SEQUENCERDISC,
 	&ClientWeaponClusterDiscCreator,    // CLIENT_WEAPON_TYPE_CLUSTERDISC,
 	// This source has no specific class for the types below. The generic weapon fires them.
-	&ClientWeaponCreator,               // CLIENT_WEAPON_TYPE_PROD,
+	&ClientWeaponPRodCreator,           // CLIENT_WEAPON_TYPE_PROD,
 	&ClientWeaponCreator,               // CLIENT_WEAPON_TYPE_SUFFUSION,
 	&ClientWeaponCreator,               // CLIENT_WEAPON_TYPE_LOL,
 	&ClientWeaponCreator,               // CLIENT_WEAPON_TYPE_BALL,
 	&ClientWeaponCreator,               // CLIENT_WEAPON_TYPE_BALLLAUNCHER,
 	&ClientWeaponCreator,               // CLIENT_WEAPON_TYPE_DRUNKENDIMS,
 	&ClientWeaponCreator,               // CLIENT_WEAPON_TYPE_BLASTER,
-	&ClientWeaponCreator,               // CLIENT_WEAPON_TYPE_ENERGYCLAW,
+	&ClientWeaponEnergyClawCreator,     // CLIENT_WEAPON_TYPE_ENERGYCLAW,
 	&ClientWeaponCreator,               // CLIENT_WEAPON_TYPE_PRANKSTERBIT,
 };
 static_assert( sizeof( aWeaponClasses ) / sizeof( aWeaponClasses[0] ) == NUM_CLIENT_WEAPON_TYPES, "aWeaponClasses must match CLIENT_WEAPON_TYPE" );

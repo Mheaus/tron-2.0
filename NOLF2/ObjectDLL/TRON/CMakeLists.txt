@@ -355,6 +355,8 @@ add_library(${PROJECT_NAME} SHARED
     InfoString.cpp
     ProjectileClusterAutoBurstDisc.cpp
     ProjectileClusterDisc.cpp
+    ProjectilePrankster.cpp
+    SubroutineButes.cpp
     ProjectileDisc.cpp
     SkeletonObject.cpp
     Stdafx.cpp

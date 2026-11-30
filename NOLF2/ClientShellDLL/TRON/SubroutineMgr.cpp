@@ -15,6 +15,10 @@
 
 
 #include "Stdafx.h"
+#include <algorithm>
+#include <map>
+#include <set>
+#include <string>
 #include "SubroutineMgr.h"
 #include "ScreenSubroutines.h"
 #include "ScreenRatings.h"
@@ -231,6 +235,7 @@ LTBOOL CSubroutineMgr::Init(const char* szAttributeFile)
 		{
 			TronSubroutine* pNew = debug_new(TronSubroutine);
 			m_buteMgr.GetString(s_aTagName, SUBROUTINE_NAME, "", pNew->szName, sizeof(pNew->szName));
+			ReadWeaponValues(s_aTagName, pNew->szName);
 			pNew->nNameId = (uint16)m_buteMgr.GetInt(s_aTagName, SUBROUTINE_NAME_ID, 0);
 			pNew->nDescriptionId = (uint16)m_buteMgr.GetInt(s_aTagName, SUBROUTINE_DESC, 0);
 			m_buteMgr.GetString(s_aTagName, SUBROUTINE_SPRITE, "", pNew->szSprite, sizeof(pNew->szSprite));
@@ -677,6 +682,75 @@ const PlayerSubroutine* CSubroutineMgr::FindOwnedSubroutine(const char *pszName)
 			return pSub;
 	}
 	return LTNULL;
+}
+
+namespace
+{
+	// The weapon values of SUBROUTINES.TXT that the retail weapons read.
+	const char* const s_aWeaponValueKeys[] =
+	{
+		"VectorsPerRound", "PerturbMultiplier", "DamageMultiplier", "EnergyUseMultiplier",
+		"FireAnimationRateMultiplier", "RandomnessMultiplier", "ExplosionDamageMultiplier",
+		"Range", "RechargeRate", "MaxAmmoOverride", "DiscResponsivenessMultiplier", "Lifetime",
+	};
+	const char* const s_aDifficultyNames[] = { "Easy", "Normal", "Hard", "VeryHard" };
+
+	std::string WeaponValueId(const char *pszName, const char *pszKey)
+	{
+		std::string strId = std::string(pszName) + "." + pszKey;
+		std::transform(strId.begin(), strId.end(), strId.begin(), ::tolower);
+		return strId;
+	}
+}
+
+void CSubroutineMgr::ReadWeaponValues(const char *pszTag, const char *pszName)
+{
+	for (const char *pszKey : s_aWeaponValueKeys)
+	{
+		for (int bCorrupt = 0; bCorrupt < 2; ++bCorrupt)
+		{
+			for (const char *pszDifficulty : s_aDifficultyNames)
+			{
+				char szKey[64];
+				LTSNPrintF(szKey, sizeof(szKey), "%s%s%s", pszKey, bCorrupt ? "Corrupt" : "", pszDifficulty);
+				if (m_buteMgr.Exist(pszTag, szKey))
+				{
+					CAVector v = m_buteMgr.GetVector(pszTag, szKey);
+					m_WeaponValues[WeaponValueId(pszName, szKey)] = LTVector((float)v.Geti(), (float)v.Getj(), (float)v.Getk());
+				}
+			}
+		}
+	}
+}
+
+float CSubroutineMgr::GetInstalledSubroutineValue(const char *pszName, const char *pszKey, float fDefault)
+{
+	// Each missing value is logged once: a weapon reads its values at each shot.
+	static std::set<std::string> s_LoggedMissing;
+
+	const PlayerSubroutine *pSub = FindInstalledSubroutine(pszName);
+	SubVersion eVersion = pSub ? pSub->eVersion : VERSION_ALPHA;
+	bool bCorrupt = pSub && (pSub->eState == SUBSTATE_CORRUPT);
+
+	int nDifficulty = LTCLAMP((int)g_pGameClientShell->GetDifficulty(), 0, 3);
+	char szKey[64];
+	LTSNPrintF(szKey, sizeof(szKey), "%s%s%s", pszKey, bCorrupt ? "Corrupt" : "", s_aDifficultyNames[nDifficulty]);
+	const std::string strId = WeaponValueId(pszName, szKey);
+	std::map<std::string, LTVector>::const_iterator it = m_WeaponValues.find(strId);
+	if (it == m_WeaponValues.end())
+	{
+		if (s_LoggedMissing.insert(strId).second)
+		{
+			g_pLTClient->CPrint("CSubroutineMgr: no %s in subroutine %s, the weapon uses %.2f", szKey, pszName, fDefault);
+		}
+		return fDefault;
+	}
+	switch (eVersion)
+	{
+		case VERSION_ALPHA: return it->second.x;
+		case VERSION_BETA: return it->second.y;
+		default: return it->second.z;
+	}
 }
 
 const PlayerSubroutine* CSubroutineMgr::FindInstalledSubroutine(const char *pszName) const

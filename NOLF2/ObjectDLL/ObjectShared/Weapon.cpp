@@ -339,6 +339,20 @@ WeaponState CWeapon::Fire(WeaponFireInfo & info)
 			// Create a projectile for every vector...
 
 			int nVectorsPerShot = m_pWeaponData->nVectorsPerRound;
+#ifdef _TRONBUILD
+			if ( info.nVectorsPerRound > 0 )
+			{
+				nVectorsPerShot = info.nVectorsPerRound;
+			}
+			// The projectiles and vectors take their damage now.
+			const LTFLOAT fDamageFactor = m_fDamageFactor;
+			m_fDamageFactor *= info.fDamageMultiplier;
+			struct RestoreDamageFactor
+			{
+				LTFLOAT &rFactor; LTFLOAT fValue;
+				~RestoreDamageFactor() { rFactor = fValue; }
+			} cRestoreDamageFactor = { m_fDamageFactor, fDamageFactor };
+#endif
 
 			//uint8 nNewRandomSeed = GetRandom(2, 255);
 

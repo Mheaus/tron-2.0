@@ -64,6 +64,9 @@ CClientWeaponMgr::CClientWeaponMgr():
 	, m_pCurrentWeapon( 0 )
 	, m_bWeaponsEnabled( true )
 	, m_bWeaponsVisible( true )
+#ifdef _TRONBUILD
+	, m_bWeaponsLocked( false )
+#endif
 	, m_nDefaultWeaponId( 0 )  // default to the first weapon
 	, m_nHolsterWeaponId( WMGR_INVALID_ID )
 	, m_nRequestedWeaponId( WMGR_INVALID_ID )
@@ -830,6 +833,13 @@ bool CClientWeaponMgr::CanChangeToWeapon( uint8 nWeaponId )
 	{
 		return false;
 	}
+
+#ifdef _TRONBUILD
+	if ( m_bWeaponsLocked )
+	{
+		return false;
+	}
+#endif
 
 	// make sure we have data for this weapon
 	int iWeapon = WeaponIdToIndex( nWeaponId );

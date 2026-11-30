@@ -194,6 +194,8 @@ enum SwitchingWorldsState
 	#define kConsoleVarRamp_Stop				2
 	#define kConsoleVarRamp_Revert				3
 #define MID_CAMFX								169	// Server to client: CAMFX (retail id 188). uint8 on
+#define MID_PLAYER_USE_ENERGY					162	// Client to server: a weapon uses energy (float amount). Retail id 162.
+#define MID_WEAPON_LOCK							163	// Server to client: uint8 1 locks the weapon change, 0 unlocks it. Retail id 152.
 #endif
 
 #define MID_SAVE_GAME                           181

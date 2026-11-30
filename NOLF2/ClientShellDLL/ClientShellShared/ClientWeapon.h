@@ -179,8 +179,28 @@ public:
 	
 	virtual void		ClearFiring();
 
+#ifdef _TRONBUILD
+	// Energy of one shot, or energy per second for a continuous weapon (retail CTronClientWeapon).
+	virtual float GetEnergyCost() const;
+	virtual bool  HasEnoughEnergy() const;
+#endif
+
 
 protected:
+#ifdef _TRONBUILD
+	// A continuous weapon drains energy per second, not per shot.
+	virtual bool  UsesEnergyPerShot() const { return true; }
+
+	// True if the fire key must be ignored because the energy is too low.
+	bool          IsFireBlockedByEnergy() const;
+
+	// Ask the server to take energy from the player. A negative amount gives energy.
+	static void   UseEnergy( float fAmount );
+
+	float         GetWeaponSubroutineValue( const char *pszKey, float fDefault ) const;
+	int           GetVectorsPerRound() const;
+	float         GetVectorRange() const;
+#endif
 
 	//
 	//
