@@ -1394,7 +1394,8 @@ void CPlayerMgr::HandleMsgPlayerDamage (ILTMessage_Read *pMsg)
 		DAMAGEFX *pDamageFX = g_pDamageFXMgr->GetFirstDamageFX();
 		while( pDamageFX )
 		{
-			if( pDamageFX->m_nDamageFlag & nTypeFlag )
+			// A DamageFX that is not instant does not stop by itself, so only a progressive damage starts it.
+			if( pDamageFX->m_bInstantEffect && (pDamageFX->m_nDamageFlag & nTypeFlag) )
 				pDamageFX->Start();
 
 			pDamageFX = g_pDamageFXMgr->GetNextDamageFX();
