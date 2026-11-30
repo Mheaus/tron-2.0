@@ -57,10 +57,13 @@ class CTronPlayerObj : public CPlayerObj
 
 		// Defense
 		virtual bool	IsDefending() const;
-		virtual float	GetDefensePercentage(  LTVector const *pIncomingProjectilePosition = 0 ) const;
+		virtual float	GetDefensePercentage( LTVector const *pDamageDir = 0 ) const;
 
 		// damage filtering
 		virtual bool	FilterDamage( DamageStruct *pDamageStruct );
+
+		// tell the client that the hold block stopped a part of a hit
+		void			SendBlockedMessage( float fDefense ) const;
 
 		// damage handling (after damage has been dealt)
 		virtual void	HandleDamage(const DamageStruct& damage);
@@ -124,6 +127,7 @@ class CTronPlayerObj : public CPlayerObj
 		int			m_nDefendDuration;
 		int8		m_cDefendType;
 		uint8		m_cDefendAmmoId;
+		uint8		m_cDefendWeaponId;
 };
 
 
