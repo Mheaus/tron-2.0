@@ -31,6 +31,7 @@
 #include "ProfileMgr.h"
 #include "MissionMgr.h"
 #include "TronMissionButeMgr.h"
+#include "ClientSoundMgr.h"
 
 extern CGameClientShell* g_pGameClientShell;
 
@@ -763,6 +764,8 @@ LTBOOL CScreenSubroutines::OnMouseMove(int x, int y)
 		}
 		else if (m_pHotSub && !m_pCursorSub)
 		{
+			if (m_pHotSub != pOldSub)
+				PlaySubroutineSound("mouseover", "mouseover", m_pHotSub);
 			// rebuild the "hot" window
 			BuildHotSubInfo();
 		}
@@ -967,6 +970,7 @@ void CScreenSubroutines::PickupSubroutine(PlayerSubroutine * pSub)
 		return;
 
 	m_pCursorSub = pSub;
+	PlaySubroutineSound("pickup_subroutine", "pickup", pSub);
 	SetCursorMode(CursorSubroutineDrop);
 
 	// Pickup from sysmem?
@@ -1086,7 +1090,10 @@ void CScreenSubroutines::OnSubroutineClick(int x, int y)
 	{
 		// Dismiss if this procedural won't work on the current cursor/subroutine
 		if (!g_pSubroutineMgr->CanProcHookSub(m_pHotProc, m_pCursorSub))
+		{
+			g_pClientSoundMgr->PlaySoundLocal("cantdrop");
 			return;
+		}
 
 		for (int i = 0; i < 5; i++)
 		{
@@ -1097,6 +1104,7 @@ void CScreenSubroutines::OnSubroutineClick(int x, int y)
 		}
 
 		g_pSubroutineMgr->HookProcToSub(m_pHotProc, m_pCursorSub);
+		g_pClientSoundMgr->PlaySoundLocal("dropintoprocedural");
 
 		// drop the subroutine back where it came from, unless it was a bad block.
 		// If it was a bad block, then we technically never picked it up.
@@ -1126,6 +1134,8 @@ void CScreenSubroutines::OnSubroutineClick(int x, int y)
 				PutSubroutineBack();
 				SetCursorMode(CursorPickup);
 			}
+			else
+				g_pClientSoundMgr->PlaySoundLocal("cantdrop");
 			return;
 		}
 
@@ -1139,7 +1149,7 @@ void CScreenSubroutines::OnSubroutineClick(int x, int y)
 			{
 				if (pObj->eState == SUBSTATE_UNUSABLE)
 				{
-					// instant exit case.  Play an error sound
+					g_pClientSoundMgr->PlaySoundLocal("cantdrop");
 					return;
 				}
 				if (pObj != pOccupied)
@@ -1150,7 +1160,7 @@ void CScreenSubroutines::OnSubroutineClick(int x, int y)
 					}
 					else
 					{
-						// exit case.  Play an error sound
+						g_pClientSoundMgr->PlaySoundLocal("cantdrop");
 						return;
 					}
 				}
@@ -1168,6 +1178,7 @@ void CScreenSubroutines::OnSubroutineClick(int x, int y)
 		}
 
 		m_SystemMemoryCtrl.OccupySegment(m_pCursorSub->nTempSlot, m_pCursorSub);
+		g_pClientSoundMgr->PlaySoundLocal("dropinto");
 		SetCursorMode(CursorPickup);
 		CloseLibrary(&m_CombatCtrl);
 		CloseLibrary(&m_DefenseCtrl);
@@ -1210,6 +1221,7 @@ void CScreenSubroutines::OnSubroutineClick(int x, int y)
 		m_pCursorSub->nTempSlot = 100 + m_nCombatLibIndex + iSlot;
 
 		m_CombatCtrl.OccupySegment(iSlot, m_pCursorSub);
+		g_pClientSoundMgr->PlaySoundLocal("dropintolibrary");
 		SetCursorMode(CursorPickup);
 		if (pSub)
 		{
@@ -1235,6 +1247,7 @@ void CScreenSubroutines::OnSubroutineClick(int x, int y)
 		m_pCursorSub->nTempSlot = 200 + m_nDefenseLibIndex + iSlot;
 
 		m_DefenseCtrl.OccupySegment(iSlot, m_pCursorSub);
+		g_pClientSoundMgr->PlaySoundLocal("dropintolibrary");
 		SetCursorMode(CursorPickup);
 		if (pSub)
 		{
@@ -1260,6 +1273,7 @@ void CScreenSubroutines::OnSubroutineClick(int x, int y)
 		m_pCursorSub->nTempSlot = 300 + m_nUtilityLibIndex + iSlot;
 
 		m_UtilityCtrl.OccupySegment(iSlot, m_pCursorSub);
+		g_pClientSoundMgr->PlaySoundLocal("dropintolibrary");
 		SetCursorMode(CursorPickup);
 		if (pSub)
 		{
@@ -1851,6 +1865,7 @@ void CScreenSubroutines::OpenLibrary(CArcCtrl * pCtrl)
 		return;
 	}
 	pCtrl->SetLibraryState(LIB_STATE_OPENING);
+	g_pClientSoundMgr->PlayInterfaceSound("interface\\subroutines\\snd\\slideout.wav");
 }
 
 
@@ -2372,4 +2387,25 @@ void CScreenSubroutines::RenderBuildNoteCount()
 		g_pDrawPrim->DrawPrim(&m_BuildNoteIconPoly);
 	}
 	m_pBuildNoteStr->Render();
+}
+
+// Retail picks the sound record by the state of the subroutine: <prefix>_corrupt,
+// <prefix>_foreign, <prefix>_badblock, none for base code, else the plain record.
+void CScreenSubroutines::PlaySubroutineSound(const char* pszPlain, const char* pszPrefix, PlayerSubroutine * pSub)
+{
+	if (!pSub || !pSub->pTronSubroutine)
+		return;
+
+	char szRecord[64];
+	if (pSub->eState == SUBSTATE_CORRUPT)
+		LTSNPrintF(szRecord, sizeof(szRecord), "%s_corrupt", pszPrefix);
+	else if (pSub->eState == SUBSTATE_FOREIGN)
+		LTSNPrintF(szRecord, sizeof(szRecord), "%s_foreign", pszPrefix);
+	else if (pSub->pTronSubroutine->eFunction == FUNCTION_BADBLOCK)
+		LTSNPrintF(szRecord, sizeof(szRecord), "%s_badblock", pszPrefix);
+	else if (pSub->pTronSubroutine->eFunction == FUNCTION_BASECODE)
+		return;
+	else
+		LTStrCpy(szRecord, pszPlain, sizeof(szRecord));
+	g_pClientSoundMgr->PlaySoundLocal(szRecord);
 }

@@ -113,6 +113,7 @@ protected:
 	bool				m_bToolTipKeyDown;
 	void		ClearMemory();
 	void		UpdateSysName();
+	void		PlaySubroutineSound(const char* pszPlain, const char* pszPrefix, PlayerSubroutine * pSub);
 
 	// Retail build note count: the icon and "<got> / <all> Total" of the game
 	CUIPolyString*	m_pBuildNoteStr;
