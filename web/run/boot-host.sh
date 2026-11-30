@@ -23,7 +23,8 @@ docker run --rm --name "web-engine-export-$$" -v "${WEB_BUILD_VOLUME:-web-engine
 mkdir -p "$ROOT/web/run/out/$SCENARIO"
 cd "$ROOT/web/run"
 if [ "${HOST_BROWSER:-chrome}" = firefox ]; then
-  export BROWSER_FIREFOX=1 BROWSER_PROFILE=${BROWSER_PROFILE:-/tmp/web-engine-firefox-profile}
+  # A second Firefox hands over to the owner's running Firefox and exits; MOZ_NO_REMOTE keeps it apart.
+  export BROWSER_FIREFOX=1 MOZ_NO_REMOTE=1 BROWSER_PROFILE=${BROWSER_PROFILE:-/tmp/web-engine-firefox-profile}
 else
   export BROWSER_CDP="$CHROME" BROWSER_PROFILE=${BROWSER_PROFILE:-/tmp/web-engine-chrome-profile}
 fi
