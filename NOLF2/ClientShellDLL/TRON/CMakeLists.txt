@@ -280,6 +280,7 @@ add_library(${PROJECT_NAME} SHARED
     TronInterfaceMgr.cpp
     TronLayoutMgr.cpp
     TronNoteList.cpp
+    MenuNotes.cpp
     TRONPlayerStats.cpp
     TRONScreenMgr.cpp
     TronTargetMgr.cpp)
