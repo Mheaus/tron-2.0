@@ -2142,6 +2142,9 @@ bool CScreenSubroutines::CanDropInMemory(int iSegment, PlayerSubroutine *& pOccu
 		return false;
 	if (m_pCursorSub->eState == SUBSTATE_UNUSABLE)
 		return iSegment == m_pCursorSub->nTempSlot;
+	// Retail 100815d0: a foreign subroutine must be ported before it goes in memory.
+	if (m_pCursorSub->eState == SUBSTATE_FOREIGN)
+		return false;
 
 	int numSegs = 3 - int(m_pCursorSub->eVersion);
 	for (int i = 0; i < numSegs; i++)
