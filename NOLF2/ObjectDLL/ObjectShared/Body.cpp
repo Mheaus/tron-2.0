@@ -1063,20 +1063,21 @@ void Body::Init(const BODYINITSTRUCT& bi)
 
 	// General inventory
 	m_lstInventory = bi.pCharacter->GetInventory();
+#ifdef _TRONBUILD
+	m_aTronItems = bi.pCharacter->GetTronItems();
+#endif
 
 	// Set our state
 	SetState(bi.eBodyState);
 
-	if( IsPlayer( m_hCharacter) )
-	{
-		// Players can't be carried.
-
-		m_BCS.bCanBeCarried = m_bCanBeCarried = m_bCanCarry = false;
-	}
-	else
-	{
-		m_BCS.bCanBeCarried = m_bCanBeCarried = m_bCanCarry = !!(g_pModelButeMgr->CanModelBeCarried(m_eModelId));
-	}
+#ifdef _TRONBUILD
+	// Retail Tron does not let the player carry a body. The body derezzes into a core dump.
+	const bool bCanBeCarried = false;
+#else
+	// Players can't be carried.
+	const bool bCanBeCarried = !IsPlayer( m_hCharacter ) && !!(g_pModelButeMgr->CanModelBeCarried(m_eModelId));
+#endif
+	m_BCS.bCanBeCarried = m_bCanBeCarried = m_bCanCarry = bCanBeCarried;
 
 	m_BCS.eDeathDamageType = bi.pCharacter->GetDeathDamageType();	
 
@@ -1753,6 +1754,9 @@ void Body::Save(ILTMessage_Write *pMsg, uint32 dwSaveFlags)
 
 	SAVE_bool( m_bCanRevive );
 
+#ifdef _TRONBUILD
+	SaveTronItems(pMsg, m_aTronItems);
+#endif
 }
 
 // ----------------------------------------------------------------------- //
@@ -1856,6 +1860,11 @@ void Body::Load(ILTMessage_Read *pMsg, uint32 dwLoadFlags)
 	{
 		LOAD_bool( m_bCanRevive );
 	}
+
+#ifdef _TRONBUILD
+	if( g_pVersionMgr->GetCurrentSaveVersion( ) >= CVersionMgr::kSaveVersion__TronCharacterItems )
+		LoadTronItems(pMsg, m_aTronItems);
+#endif
 
 	g_pCharacterMgr->AddDeathScene(&m_DeathScene);
 

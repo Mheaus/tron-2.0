@@ -134,7 +134,9 @@ void CHUDDecision::Show(ILTMessage_Read *pMsg)
 		g_pLTClient->CPrint("CHUDDecision::Show() : show");
 
 #ifdef _TRONBUILD
-		bool bArchiveBin = (pMsg->Readuint8() == kDecisionWindow_ArchiveBin);
+		uint8 nWindow = pMsg->Readuint8();
+		// Retail shows the core dump items in the archive bin window, with no cost.
+		bool bArchiveBin = (nWindow == kDecisionWindow_ArchiveBin || nWindow == kDecisionWindow_CoreDump);
 		// Retail closes an open bin window first, also for the same bin.
 		if (m_bVisible && m_hObject && m_bArchiveBin)
 		{

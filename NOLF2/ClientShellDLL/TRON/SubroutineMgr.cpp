@@ -28,6 +28,9 @@
 #define SUBROUTINE_NAME_ID			"NameId"
 #define SUBROUTINE_DESC				"DescriptionId"
 #define SUBROUTINE_SPRITE			"Sprite"
+#define SUBROUTINE_ICON_MODEL		"IconModel"
+#define SUBROUTINE_ICON_SKIN		"IconSkin"
+#define SUBROUTINE_CURSOR_FX		"CursorFX"
 #define SUBROUTINE_FUNCTION			"Function"
 
 // defense-specific fields
@@ -81,6 +84,9 @@ TronSubroutine::TronSubroutine()
 	nNameId			= 0;
 	nDescriptionId	= 0;
 	szSprite[0]		= 0;
+	szIconModel[0]	= 0;
+	szIconSkin[0]	= 0;
+	szCursorFX[0]	= 0;
 
 	eFunction		= FUNCTION_COMBAT;
 
@@ -209,6 +215,9 @@ LTBOOL CSubroutineMgr::Init(const char* szAttributeFile)
 			pNew->nNameId = (uint16)m_buteMgr.GetInt(s_aTagName, SUBROUTINE_NAME_ID, 0);
 			pNew->nDescriptionId = (uint16)m_buteMgr.GetInt(s_aTagName, SUBROUTINE_DESC, 0);
 			m_buteMgr.GetString(s_aTagName, SUBROUTINE_SPRITE, "", pNew->szSprite, sizeof(pNew->szSprite));
+			m_buteMgr.GetString(s_aTagName, SUBROUTINE_ICON_MODEL, "", pNew->szIconModel, sizeof(pNew->szIconModel));
+			m_buteMgr.GetString(s_aTagName, SUBROUTINE_ICON_SKIN, "", pNew->szIconSkin, sizeof(pNew->szIconSkin));
+			m_buteMgr.GetString(s_aTagName, SUBROUTINE_CURSOR_FX, "", pNew->szCursorFX, sizeof(pNew->szCursorFX));
 
 			// Combat/defense/util/Unusable
 			iTemp = m_buteMgr.GetInt(s_aTagName, SUBROUTINE_FUNCTION, 0);

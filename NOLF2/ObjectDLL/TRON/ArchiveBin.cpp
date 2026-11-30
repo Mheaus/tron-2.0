@@ -7,6 +7,7 @@
 #include "ModelButeMgr.h"
 #include "VersionMgr.h"
 #include "ServerSoundMgr.h"
+#include "TronItem.h"
 
 // The retail ActivateTypes.txt has the HUD text.
 #define ARCHIVEBIN_ACTIVATE_TYPE "Open Archivebin"
@@ -359,22 +360,6 @@ void ArchiveBin::HandleActivate(HOBJECT hSender)
 	ShowWindow(true);
 }
 
-namespace
-{
-	uint8 IndexOf(const std::string &s, const char* const* ppNames, int nNames)
-	{
-		for (int i = 0; i < nNames; ++i)
-		{
-			if (stricmp(s.c_str(), ppNames[i]) == 0)
-				return (uint8)i;
-		}
-		return 0;
-	}
-
-	const char* const kBuilds[] = {"Alpha", "Beta", "Gold"};
-	const char* const kConditions[] = {"Normal", "Infected", "Foreign"};
-}
-
 bool ArchiveBin::IsEmpty() const
 {
 	for (const Item &item : m_aItems)
@@ -412,8 +397,8 @@ void ArchiveBin::ShowWindow(bool bShow)
 				continue;
 			cMsg.WriteString(item.sType.c_str());
 			cMsg.WriteString(item.sName.c_str());
-			cMsg.Writeuint8(IndexOf(item.sBuild, kBuilds, 3));
-			cMsg.Writeuint8(IndexOf(item.sCondition, kConditions, 3));
+			cMsg.Writeuint8(TronItemBuildIndex(item.sBuild));
+			cMsg.Writeuint8(TronItemConditionIndex(item.sCondition));
 			cMsg.Writeuint8((uint8)item.nPSet);
 			cMsg.Writefloat(item.fCost);
 		}

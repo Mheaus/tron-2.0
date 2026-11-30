@@ -664,6 +664,13 @@ void CCharacterFX::UpdateDamageFX()
 		return;
 	}
 
+#ifdef _TRONBUILD
+	// As retail CSHELL.DLL: an instant damage also starts the DamageFX of the local player,
+	// and only a progressive flag that goes away stops a DamageFX.
+	const DamageFlags nPrevDamageFlags = m_nLastDamageFlags;
+#else
+	const DamageFlags nStartFlags = m_cs.nDamageFlags;
+#endif
 	m_nLastDamageFlags = m_cs.nDamageFlags;
    	
 	DAMAGEFX *pDamageFX = g_pDamageFXMgr->GetFirstDamageFX();
@@ -671,7 +678,11 @@ void CCharacterFX::UpdateDamageFX()
 	{
 		// Test the damage flags against the DamageFX...
 
-		if( m_nLastDamageFlags & pDamageFX->m_nDamageFlag || pDamageFX->m_vtTestFX.GetFloat() > 0.0f )
+#ifdef _TRONBUILD
+		// A DamageFX that is not instant does not stop by itself, so an instant damage starts only an instant DamageFX.
+		const DamageFlags nStartFlags = pDamageFX->m_bInstantEffect ? (m_cs.nDamageFlags | m_nInstantDamageFlags) : m_cs.nDamageFlags;
+#endif
+		if( nStartFlags & pDamageFX->m_nDamageFlag || pDamageFX->m_vtTestFX.GetFloat() > 0.0f )
 		{
 			// Start this DamageFX if necessary
 
@@ -698,7 +709,11 @@ void CCharacterFX::UpdateDamageFX()
 		{
 			// Stop any current DamageFX
 			
+#ifdef _TRONBUILD
+			if( !bPlayingAni && (nPrevDamageFlags & pDamageFX->m_nDamageFlag) )
+#else
 			if( !bPlayingAni )
+#endif
 			{
 				if( bLocal )
 				{

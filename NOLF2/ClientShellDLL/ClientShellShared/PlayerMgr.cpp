@@ -408,7 +408,11 @@ LTBOOL CPlayerMgr::Init()
     g_vtCamDamageFXOffsetY.Init(g_pLTClient, "CamDamageFXOffsetX", NULL, 5.0f);
     g_vtCamDamageFXOffsetZ.Init(g_pLTClient, "CamDamageFXOffsetX", NULL, 5.0f);
 	g_vtAlwaysHUD.Init(g_pLTClient, "AlwaysHUD", NULL, 0.0f);
+#ifdef _TRONBUILD
+	g_vtDamageFadeRate.Init(g_pLTClient, "DamageFadeRate", NULL, 0.25f);
+#else
 	g_vtDamageFadeRate.Init(g_pLTClient, "DamageFadeRate", NULL, 0.5f);
+#endif
 	g_vtAdaptiveMouse.Init(g_pLTClient, "AdaptiveMouse", NULL, 0.0f);
 	g_vtAdaptiveMouseMaxOffset.Init(g_pLTClient, "AdaptiveMouseMaxOffset", NULL, 0.1f);
 	g_vtShowSoundFilterInfo.Init(g_pLTClient, "SoundFilterInfo", NULL, 0.0f);
@@ -1380,6 +1384,25 @@ void CPlayerMgr::HandleMsgPlayerDamage (ILTMessage_Read *pMsg)
 	// Do some camera FX for taking armor and taking health...
 	// Tie this into the DamageSector at some point??
 
+#ifdef _TRONBUILD
+	// Retail starts the DamageFX of an instant damage from the instant damage flags of the character.
+	// The server makes no flag for the Tron damage types, because they are not in DTInfoArray,
+	// so the client starts the DamageFX of the damage type here.
+	if( eType >= 0 && eType < 64 )
+	{
+		const DamageFlags nTypeFlag = (DamageFlags)1 << eType;
+		DAMAGEFX *pDamageFX = g_pDamageFXMgr->GetFirstDamageFX();
+		while( pDamageFX )
+		{
+			// A DamageFX that is not instant does not stop by itself, so only a progressive damage starts it.
+			if( pDamageFX->m_bInstantEffect && (pDamageFX->m_nDamageFlag & nTypeFlag) )
+				pDamageFX->Start();
+
+			pDamageFX = g_pDamageFXMgr->GetNextDamageFX();
+		}
+	}
+#else
+	// The taking health and taking armor FX are TO2 only: the Tron DamageFX.txt says so, and retail Tron does not read them.
 	DamageFlags dmgFlag = DamageTypeToFlag( eType );
 
 	if( bTookHealth )
@@ -1418,6 +1441,7 @@ void CPlayerMgr::HandleMsgPlayerDamage (ILTMessage_Read *pMsg)
 			pDamageFX = g_pDamageFXMgr->GetNextDamageFX();
 		}
 	}
+#endif
 
 	// Tilt the camera based on the direction the damage came from...
 

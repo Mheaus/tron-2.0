@@ -33,6 +33,9 @@
 #include "MusicMgr.h"
 #include "PlayerTracker.h"
 #include "CharacterAlignment.h"
+#ifdef _TRONBUILD
+#include "TronItem.h"
+#endif
 
 LINKTO_MODULE( Character );
 
@@ -300,6 +303,9 @@ class CCharacter : public GameBase, public IHitBoxUser, public IPlayerTrackerRec
 
 		// General inventory accessor
 		GEN_INVENTORY_LIST&	GetInventory() { return m_lstInventory; }
+#ifdef _TRONBUILD
+		const TronItemArray&	GetTronItems() const { return m_aTronItems; }
+#endif
 
 		// Key item handling
 		IDList*			GetKeyList() { return &m_Keys; }
@@ -595,6 +601,10 @@ class CCharacter : public GameBase, public IHitBoxUser, public IPlayerTrackerRec
 		float				m_fLastPitch;					// How much the last pitch sent to the clients was.
 
 		GEN_INVENTORY_LIST	m_lstInventory;					// General inventory items (see GeneralInventory.h)
+#ifdef _TRONBUILD
+		// The Type<n> items of the level. The core dump of the character gives them.
+		TronItemArray		m_aTronItems;
+#endif
 
 		CTimer				m_tmrDeflecting;				// On while deflecting ammo.
 

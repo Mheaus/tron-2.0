@@ -53,7 +53,7 @@ SecRezzer::SecRezzer() : GameBase(OT_MODEL)
 	m_fSoundRadius = 500.0f;
 	m_bAnimLoop = false;
 	AddAggregate(&m_damage);
-	m_ActivateTypeHandler.Init( this );
+	m_ActivateTypeHandler.Init( this, SFX_CLIENTFXANDACTIVATETYPE_ID );
 }
 
 SecRezzer::~SecRezzer()
@@ -171,9 +171,19 @@ void SecRezzer::InitialUpdate()
 
 	m_ActivateTypeHandler.SetActivateType( "Disable Secrezzer" );
 	m_ActivateTypeHandler.SetState( ACTIVATETYPE::eOn, false );
-	m_ActivateTypeHandler.CreateActivateTypeMsg();
+	CreateSFXMsg();
 
 	SetNextUpdate(kUpdateDelta);
+}
+
+// As retail: one special FX message for the ClientFX of the model (the console screens) and the activate type.
+void SecRezzer::CreateSFXMsg()
+{
+	CAutoMessage cMsg;
+	cMsg.Writeuint8( SFX_CLIENTFXANDACTIVATETYPE_ID );
+	cMsg.Writeuint8( (uint8)m_nModelId );
+	m_ActivateTypeHandler.WriteActivateTypeMsg( cMsg );
+	g_pLTServer->SetObjectSFXMessage( m_hObject, cMsg.Read() );
 }
 
 void SecRezzer::PlayAnim(const char* szAnim, bool bLoop)
@@ -321,6 +331,7 @@ void SecRezzer::Update()
 			SetSkin(kSkinOff);
 			PlayAnim("Disable", false);
 			m_ActivateTypeHandler.SetDisabled(true);
+			CreateSFXMsg();
 			m_eState = kState_WaitDisable;
 			break;
 
@@ -589,6 +600,7 @@ void SecRezzer::Load(ILTMessage_Read *pMsg)
 		m_aRezPoints.push_back(point);
 	}
 	m_ActivateTypeHandler.Load(pMsg);
+	CreateSFXMsg();
 }
 
 BEGIN_CLASS(SecRezzerPoint)

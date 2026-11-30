@@ -84,6 +84,7 @@ add_library(${PROJECT_NAME} SHARED
     ../ClientShellShared/HUDBar.cpp
     ../ClientShellShared/HUDChatInput.cpp
     ../ClientShellShared/HUDDamage.cpp
+    ../ClientShellShared/HUDDamageDir.cpp
     ../ClientShellShared/HUDDecision.cpp
     ../ClientShellShared/HUDDisplayMeter.cpp
     ../ClientShellShared/HUDDistance.cpp
@@ -232,6 +233,7 @@ add_library(${PROJECT_NAME} SHARED
     ../../Shared/WinUtil.cpp
     AdditiveCtrl.cpp
     ArcCtrl.cpp
+    ClientFXAndActivateTypeFX.cpp
     ClientWeaponClusterDisc.cpp
     ClientWeaponDisc.cpp
     GlobalsInit.cpp
@@ -280,6 +282,8 @@ add_library(${PROJECT_NAME} SHARED
     TronHUDMgr.cpp
     TronInterfaceMgr.cpp
     TronLayoutMgr.cpp
+    TronNoteList.cpp
+    MenuNotes.cpp
     TRONPlayerStats.cpp
     TRONScreenMgr.cpp
     TronTargetMgr.cpp)

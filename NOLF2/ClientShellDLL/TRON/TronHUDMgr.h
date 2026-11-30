@@ -20,6 +20,7 @@
 // TO2 dependencies
 #include "HUDCrosshair.h"
 #include "HUDDamage.h"
+#include "HUDDamageDir.h"
 #include "HUDWeapons.h"
 
 // Tron dependencies
@@ -52,6 +53,7 @@ protected:
 	// New Tron items
 	CHUDPermissions		m_Permissions;
 	CHUDVersion			m_Version;
+	CHUDDamageDir		m_DamageDir;
 	CHUDHealthEnergy	m_HealthEnergy;
 	CHUDArmor			m_Armor;
 	CHUDEnergyTransfer	m_EnergyTrans;

@@ -210,6 +210,9 @@ class CDestructible : public IAggregate
         void SetNeverDestroy(LTBOOL bNeverDestroy)	{ m_bNeverDestroy = bNeverDestroy; }
         void SetApplyDamagePhysics(LTBOOL b)		{ m_bApplyDamagePhysics = b; }
         void	SetCantDamageFlags(DamageFlags nFlags)	{ m_nCantDamageFlags = nFlags; }
+#ifdef _TRONBUILD
+		void	SetOnlyDamagedByPlayer(bool bOnly)	{ m_bOnlyDamagedByPlayer = bOnly; }
+#endif
 		DamageFlags	GetCantDamageFlags() const			{ return m_nCantDamageFlags; }
         void	ClearCantDamageFlags(DamageFlags nTypes){ m_nCantDamageFlags &= ~nTypes; }
 		LTBOOL	IsCantDamageType(DamageType dt)		{ return !!(m_nCantDamageFlags & DamageTypeToFlag(dt)); }
@@ -301,6 +304,10 @@ class CDestructible : public IAggregate
         uint32		m_nDamageTriggerCounter;    // How many times we have to be damaged before we send the trigger
         uint32		m_nDamageTriggerNumSends;   // Number of times to send damage trigger message
         DamageFlags	m_nCantDamageFlags;        // What can't damage us
+#ifdef _TRONBUILD
+		// Retail "Friend" brains (Byte) take damage only from a player.
+		bool		m_bOnlyDamagedByPlayer;
+#endif
 
 		// Progressive damage being done...
 

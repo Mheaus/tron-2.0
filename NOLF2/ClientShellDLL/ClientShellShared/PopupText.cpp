@@ -24,6 +24,9 @@ CPopupText::CPopupText()
 	m_bVisible			= LTFALSE;
 	m_bUsePopupState	= true;
 	m_bWeaponsEnabled	= true;
+#ifdef _TRONBUILD
+	m_bShowImage		= false;
+#endif
 }
 
 
@@ -41,6 +44,10 @@ void CPopupText::Init(bool bUsePopupState/*=true*/)
 
 	m_Text.Create(" ",0,0,g_pInterfaceResMgr->GetFont(0),8,LTNULL);
 	m_Frame.Create(g_pInterfaceResMgr->GetTexture("interface\\menu\\sprtex\\frame.dtx"),200,320,LTTRUE);
+#ifdef _TRONBUILD
+	m_Image.Create(LTNULL,1,1,LTTRUE);
+	m_bShowImage = false;
+#endif
 
 }
 
@@ -73,15 +80,56 @@ void CPopupText::Draw()
 	if (!m_bVisible) return;
 
 	m_Frame.Render();
+#ifdef _TRONBUILD
+	if (m_bShowImage)
+		m_Image.Render();
+	if (!m_ColorRuns.empty() && m_Text.GetString())
+		ApplyTextColorRuns(m_Text.GetString(), m_ColorRuns);
+#endif
 	m_Text.Render();
 
 }
 
 
+#ifdef _TRONBUILD
+void CPopupText::Show(uint32 nTextId, uint8 nPopupId, const char* pszImage)
+{
+	DisplayPopup(nPopupId, LTNULL, nTextId);
+
+	POPUP* pPopup = g_pPopupMgr->GetPopup(nPopupId);
+	if (!pPopup || !pszImage || !pszImage[0] || pPopup->sImageSize.x <= 0)
+		return;
+
+	HTEXTURE hImage = g_pInterfaceResMgr->GetTexture(pszImage);
+	if (!hImage)
+	{
+		g_pLTClient->CPrint("CPopupText: cannot load the image %s.", pszImage);
+		return;
+	}
+
+	LTIntPt pos((640 - pPopup->sSize.x) / 2 + pPopup->sImageOffset.x, (480 - pPopup->sSize.y) / 2 + pPopup->sImageOffset.y);
+	m_Image.SetFrame(hImage);
+	m_Image.SetSize(pPopup->sImageSize.x, pPopup->sImageSize.y);
+	m_Image.SetBasePos(pos);
+	m_Image.ApplyPosition(g_pInterfaceResMgr->GetYRatio(), g_pInterfaceResMgr->Get4x3Offset());
+	m_bShowImage = true;
+}
+#endif
+
 void CPopupText::DisplayPopup(uint8 nPopupId, char *pText, uint32 nTextId)
 {
 	POPUP* pPopup = g_pPopupMgr->GetPopup(nPopupId);
-	if (!pPopup) return;
+	if (!pPopup)
+	{
+#ifdef _TRONBUILD
+		g_pLTClient->CPrint("CPopupText: no PopupItem%d.", (int)nPopupId);
+#endif
+		return;
+	}
+#ifdef _TRONBUILD
+	m_bShowImage = false;
+	m_ColorRuns.clear();
+#endif
 
 	CUIFont *pFont = g_pInterfaceResMgr->GetFont(pPopup->nFont);
 	LTIntPt pos;
@@ -121,12 +169,17 @@ void CPopupText::DisplayPopup(uint8 nPopupId, char *pText, uint32 nTextId)
 		if (pBody)
 		{
 			++pBody;
-			m_Text.SetString(pBody);
 		}
 		else
 		{
-			m_Text.SetString(szString);
+			pBody = szString;
 		}
+#ifdef _TRONBUILD
+		// The Tron notes colour their text with <color r g b> tags.
+		m_Text.SetString(StripTextColorTags(pBody, m_ColorRuns).c_str());
+#else
+		m_Text.SetString(pBody);
+#endif
 	}
 
 	m_Text.SetFont(pFont,pPopup->nFontSize);

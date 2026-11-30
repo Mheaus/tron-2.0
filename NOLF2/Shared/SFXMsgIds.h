@@ -82,7 +82,13 @@
 #define SFX_RADAROBJECT_ID			56
 #define SFX_ACTIVATEOBJECT_ID		57
 #define SFX_DOOMSDAYPIECE_ID		58
+#ifdef _TRONBUILD
+// The id of the retail Tron CClientFXAndActivateTypeFX. The port has no effect with the ids 59 and 60.
+#define SFX_CLIENTFXANDACTIVATETYPE_ID	61
+#define SFX_TOTAL_NUMBER			61	// Important that this is the same as the last FX defined...
+#else
 #define SFX_TOTAL_NUMBER			58	// Important that this is the same as the last FX defined...
+#endif
 
 // Shared fx related stuff...
 

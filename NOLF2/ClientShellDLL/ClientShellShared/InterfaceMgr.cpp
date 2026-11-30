@@ -604,6 +604,9 @@ LTBOOL CInterfaceMgr::Init()
 	m_InterfaceFXMgr.SetCamera(m_hInterfaceCamera);
 
 	m_szMouseFXName[0] = 0;
+#ifdef _TRONBUILD
+	m_bMouseFXAlwaysShown = false;
+#endif
 	m_szSelectFXName[0] = 0;
 
 	// Consider ourselves initialized.
@@ -5504,7 +5507,11 @@ void CInterfaceMgr::UpdateInterfaceSFX()
 
 	static LTIntPt s_oldPos = m_CursorPos;
 	int dist = abs(s_oldPos.x - m_CursorPos.x) + abs(s_oldPos.y - m_CursorPos.y);
+#ifdef _TRONBUILD
+	if (dist > 1 || m_bMouseFXAlwaysShown)
+#else
 	if (dist > 1)
+#endif
 		ShowMouseFX();
 	else
 	{
@@ -6021,8 +6028,14 @@ LTVector CInterfaceMgr::GetScreenFromWorldPos(LTVector vPos, HOBJECT hCamera)
 }
 
 
+#ifdef _TRONBUILD
+void CInterfaceMgr::SetMouseFX(char* pFXName, bool bAlwaysShown)
+{
+	m_bMouseFXAlwaysShown = bAlwaysShown;
+#else
 void CInterfaceMgr::SetMouseFX(char* pFXName)
 {
+#endif
 	SAFE_STRCPY(m_szMouseFXName,pFXName);
 	if (m_MouseFX.IsValid())
 	{
