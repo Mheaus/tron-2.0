@@ -3405,6 +3405,10 @@ EnumAIStateType CCharacter::GetPriorityBodyState(EnumAIStateType bs1, EnumAIStat
 {
 	switch ( bs1 )
 	{
+#ifdef _TRONBUILD
+		case kState_BodyPranksterImplode:
+			return bs1;
+#endif
 		case kState_BodyArrow:
 			return bs1;
 		case kState_BodyExplode:
