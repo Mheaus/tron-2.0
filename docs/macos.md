@@ -66,10 +66,10 @@ Arguments after `open build-macos/Tron.app --args` go to the game.
 
 ### Retina displays
 
-The bundle is `NSHighResolutionCapable`. ANGLE makes the drawable in pixels. The engine draws the
-back buffer at the resolution of the display menu, and `Present` scales it to the full drawable.
-For a sharp picture on a Retina display, pick a resolution in the display menu that is close to
-the size of the window in pixels.
+The bundle is `NSHighResolutionCapable`. ANGLE makes the drawable in pixels, so on a Retina display
+it is twice the window size. The window size in points is the resolution of the display menu, and
+the engine draws the back buffer at that resolution. `Present` scales the back buffer to the full
+drawable, so the picture fills the window but is not sharp to the pixel.
 
 ## Debug traces
 
