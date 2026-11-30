@@ -1007,6 +1007,15 @@ bool CCharacter::OnTrigger(HOBJECT hSender, const CParsedMsg &cMsg)
 	else if ( cMsg.GetArg(0) == s_cTok_Remove )
 	{
 		AITRACE( AIShowCharacters, ( m_hObject, "Received Remove command." ) );
+#ifdef _TRONBUILD
+		// The engine removes the object at the end of the frame. Remove the
+		// attachments that go at death now, so that a damage aura cannot hit
+		// an object in this frame.
+		if( m_pAttachments )
+		{
+			m_pAttachments->HandleDeath();
+		}
+#endif
 		// Intentionally falling through.
 	}
 	else if ( cMsg.GetArg(0) == s_cTok_Crosshair )
