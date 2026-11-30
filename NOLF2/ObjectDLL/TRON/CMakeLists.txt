@@ -25,6 +25,8 @@ add_library(${PROJECT_NAME} SHARED
     ../ObjectShared/AIGoalAbstractUseObject.cpp
     ../ObjectShared/AIGoalAlarm.cpp
     ../ObjectShared/AIGoalAnimate.cpp
+    AIGoalRezIn.cpp
+    AIGoalExitLevelByRezOut.cpp
     ../ObjectShared/AIGoalApprehend.cpp
     ../ObjectShared/AIGoalAssassinate.cpp
     ../ObjectShared/AIGoalAttack.cpp
@@ -343,6 +345,8 @@ add_library(${PROJECT_NAME} SHARED
     GlobalsInit.cpp
     LightCycleMgr.cpp
     PatchRoutine.cpp
+    ProjectileBall.cpp
+    SecRezzer.cpp
     ProjectileClusterAutoBurstDisc.cpp
     ProjectileClusterDisc.cpp
     ProjectileDisc.cpp

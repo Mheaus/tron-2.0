@@ -25,7 +25,14 @@ public:
 
 	bool IsEnergyRequired() {return m_bEnergyRequired;}
 	int		GetEnergyRequired() {return m_nEnergyRequired;}
+	HOBJECT	GetDownloadTarget() {return m_hDownloadTarget;}
 private:
+	bool		SetActivateTypeTarget();
+	bool		SetDownloadTarget();
+	HOBJECT		m_hQueriedTarget;
+	HOBJECT		m_hDownloadTarget;
+	uint8		m_nDownloadProp;
+
 	bool		m_bEnergyRequired;
 	int			m_nEnergyRequired;
 };

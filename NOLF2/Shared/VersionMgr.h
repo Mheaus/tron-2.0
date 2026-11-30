@@ -66,6 +66,10 @@ class CVersionMgr
 		static const TSaveVersion	kSaveVersion__TronTalkIcons;
 		// Tron port saves from this version on store the Direction animation prop group.
 		static const TSaveVersion	kSaveVersion__TronAnimDirection;
+		// Tron port saves from this version on store the PatchRoutine floor offset and effects.
+		static const TSaveVersion	kSaveVersion__TronPatchRoutine;
+		// Tron port saves from this version on store the subroutine inventory in the client data.
+		static const TSaveVersion	kSaveVersion__TronSubroutines;
 #endif
 	private:
 		static const TSaveVersion	kSaveVersion__CurrentBuild;
@@ -75,6 +79,7 @@ class CVersionMgr
 		TSaveVersion	GetCurrentSaveVersion( ) const;
 
 		void			SetLGFlags( uint8 nLGFlags ) { m_nLastLGFlags = nLGFlags; }
+		uint8			GetLGFlags( ) const { return m_nLastLGFlags; }
 
 	protected :
 		CRegMgr	m_regMgr;

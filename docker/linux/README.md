@@ -77,6 +77,17 @@ These environment variables go to the game in `tron-play.sh` and `tron-session.s
   `LTFPS fps=17.1 frames=86 avg_ms=58.5 worst_ms=85`.
 - `LT_DEBUG_ERRORS`, `LT_DEBUG_CRASH`, `LT_DEBUG_INPUT` and the other `LT_DEBUG_*` variables:
   see `tron-session.sh`.
+- `LT_DEBUG_CMDFILE=<file>` (`tron-session.sh` only) runs each line of `<file>` as a level command,
+  then deletes the file. The path is relative to the run dir. Example:
+  `echo 'msg TrainingSpawner SPAWN' > build-tron-arm64/rundir/cmd.txt` with `LT_DEBUG_CMDFILE=cmd.txt`.
+  `msg player (TELEPORT x,y,z)` moves the player.
+- `LT_DEBUG_DAMAGE=1` (`tron-session.sh` only) logs each damage to a destructible object:
+  `LTDMG Player <- zA type=42 dmg=23.7 ...`, then the final damage and the hit points.
+- `LT_DEBUG_AI=<names>` (`tron-session.sh` only) turns on AI traces by name, separated by commas,
+  for example `AIShowGoals,AIShowStates,AIShowAnimation`. The names are the `AITRACE` console variables.
+- `LT_DEBUG_CLIENTFX=1` (`tron-session.sh` only) logs the start and the end of each ClientFX instance.
+- In the `LT_DEBUG_CMDFILE` file, the line `dumpobjects <x> <y> <z> <radius>` logs the class, name, position
+  and flags of each server object near the point (`LTDUMP` lines), active and inactive.
 
 On arm64, `tron-session.sh bt` reads the core file with gdb. On amd64 under Rosetta, gdb cannot
 read the core, and `rosetta-core-frames.py` reads it instead.

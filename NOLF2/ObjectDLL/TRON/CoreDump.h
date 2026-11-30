@@ -16,11 +16,14 @@
 
 #include "GameBase.h"
 #include "GeneralInventory.h"
+#include "ActivateTypeMgr.h"
 
-#define MAX_CORE_DUMP_FX 4
-
-class CTronPlayerObj;
-
+// The core dump that a dead program leaves, as the retail object.lto does it:
+// - a looping ribbon effect that fades and goes away after 29.9 seconds,
+// - a tetra model with one visible piece for each item (up to 3),
+// - the whole object goes away after 50 seconds,
+// - the player activates it to get its energy and hit points.
+// The energy decays by 1 unit each second, and the hit points decay with it.
 class CoreDump : public GameBase
 {
 	public :
@@ -29,7 +32,7 @@ class CoreDump : public GameBase
 		~CoreDump();
 
 		void SetInventory(GEN_INVENTORY_LIST& lst) { m_lstInventory = lst; }
-		void Init(float fEnergy) { m_fCurrentEnergy = m_fTotalEnergy = fEnergy; m_bActive = false; }
+		void Init(float fEnergy, float fHitPoints);
 
 	protected :
 
@@ -38,26 +41,35 @@ class CoreDump : public GameBase
 
 	private :
 
-		void Term();
         void Save(ILTMessage_Write *pMsg, uint32 dwSaveFlags);
         void Load(ILTMessage_Read *pMsg, uint32 dwLoadFlags);
+		void LoadOldFormat(ILTMessage_Read *pMsg, float fTotalEnergy);
 		void HandleActivate(HOBJECT hSender);
-		void HandleStopActivate();
-		void HandleComplete(HOBJECT hSender);
-		
-		LTBOOL InitialUpdate();
-		LTBOOL Update();
-        LTBOOL ReadProp(ObjectCreateStruct *pData);
 
-		// Energy
+		void InitialUpdate();
+		void Update();
+		void Show();
+		void CreateRibbons();
+		void CreateTetras();
+		void RemoveRibbons();
+		void UpdateTetraColor(float fTime);
+		void Destroy();
+		int  GetNumItems() const;
+
 		float m_fTotalEnergy;
 		float m_fCurrentEnergy;
+		float m_fTotalHitPoints;
+		float m_fCurrentHitPoints;
 
-		uint8 m_bActive;
-		CTronPlayerObj* m_pPlayer;
-		HOBJECT m_collFX[MAX_CORE_DUMP_FX];
+		float m_fRibbonsEndTime;
+		float m_fTetrasEndTime;
+		float m_fShowTime;
 
-		GEN_INVENTORY_LIST	m_lstInventory;	// General inventory items (see GeneralInventory.h)
+		LTObjRef m_hRibbons;
+		LTObjRef m_hTetras;
+
+		GEN_INVENTORY_LIST		m_lstInventory;	// General inventory items (see GeneralInventory.h)
+		CActivateTypeHandler	m_ActivateTypeHandler;
 };
 
 #endif // _COREDUMP_H_

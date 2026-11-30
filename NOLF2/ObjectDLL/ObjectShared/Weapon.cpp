@@ -480,6 +480,11 @@ LTBOOL CWeapon::CreateProjectile(LTRotation & rRot, WeaponFireInfo & info)
     HCLASS hClass = g_pLTServer->GetClass(m_pAmmoData->pProjectileFX->szClass);
 
 	UBER_ASSERT1( hClass, "Unable to retreive class: %s", m_pAmmoData->pProjectileFX->szClass );
+	if( !hClass )
+	{
+		g_pLTServer->CPrint( "CWeapon::CreateProjectile: no projectile class %s for %s, the shot does nothing",
+			m_pAmmoData->pProjectileFX->szClass, m_pAmmoData->pProjectileFX->szName );
+	}
 
 	if (hClass)
 	{

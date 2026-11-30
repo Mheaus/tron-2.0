@@ -116,6 +116,11 @@ class CModelButeMgr : public CGameButeMgr
 		ModelId			GetModelId(const char *szName);
 		const char*		GetModelName(ModelId eModelId);
 		const char*		GetModelSoundTemplate(ModelId eModelId);
+#ifdef _TRONBUILD
+		const char*		GetModelRezInFX(ModelId eModelId);
+		// Hit points that the core dump of a dead character of this model gives.
+		float			GetModelHitpointsDropped(ModelId eModelId);
+#endif
 		const char*		GetModelAnimationMgr(ModelId eModelId);
 		const char*		GetModelAIName(ModelId eModelId);
 		ModelType		GetModelType(ModelId eModelId);
@@ -554,6 +559,10 @@ class CModelButeMgr::CModel
 
 		char			m_szName[MAX_MODELBMGR_NAME_LEN];
 		char			m_szSoundTemplate[MAX_MODELBMGR_NAME_LEN];
+#ifdef _TRONBUILD
+		char			m_szRezInFX[MAX_MODELBMGR_NAME_LEN] = "";
+		float			m_fHitpointsDropped = 0.0f;
+#endif
 		ModelSkeleton	m_eModelSkeleton;
 		ModelType		m_eModelType;
         LTFLOAT         m_fModelMass;

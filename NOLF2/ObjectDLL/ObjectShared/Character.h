@@ -215,6 +215,10 @@ class CCharacter : public GameBase, public IHitBoxUser, public IPlayerTrackerRec
 		CharacterDeath	GetDeathType() const { return m_eDeathType; }
 		ModelId			GetModelId()   const { return m_eModelId; }
 		virtual ModelSkeleton	GetModelSkeleton()   const { return m_eModelSkeleton; }
+#ifdef _TRONBUILD
+		// Plays the RezInFX of the model template. The REZINFX model key and the RezIn AI goal call it.
+		void			PlayRezInFX();
+#endif
 
 		void			SetModelNodeLastHit(ModelNode eModelNodeLastHit)	{ m_eModelNodeLastHit = eModelNodeLastHit; }
 		ModelNode		GetModelNodeLastHit()	const	{ return m_eModelNodeLastHit; }

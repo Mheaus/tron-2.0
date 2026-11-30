@@ -37,6 +37,18 @@
 #define MAXIMUM_FRICTION		15.0f
 #define MINIMUM_FORCE			0.0f
 
+static bool DebugDamage()
+{
+	static const bool s_bDebug = getenv("LT_DEBUG_DAMAGE") != nullptr;
+	return s_bDebug;
+}
+
+static void DebugDamageNames( HOBJECT hVictim, HOBJECT hDamager, char* szVictim, char* szDamager, uint32 nSize )
+{
+	if( !hVictim || g_pLTServer->GetObjectName( hVictim, szVictim, nSize ) != LT_OK ) LTStrCpy( szVictim, "-", nSize );
+	if( !hDamager || g_pLTServer->GetObjectName( hDamager, szDamager, nSize ) != LT_OK ) LTStrCpy( szDamager, "-", nSize );
+}
+
 CVarTrack g_vtAIDamageAdjustEasy;
 CVarTrack g_vtAIDamageAdjustNormal;
 CVarTrack g_vtAIDamageAdjustHard;
@@ -1014,6 +1026,12 @@ void CDestructible::HandleDamage(LPBASECLASS pObject, HOBJECT hSender, ILTMessag
 		bool bResult = m_pDamageFilterFunction( m_pDamageFilterObject, &damage );
 		if ( !bResult )
 		{
+			if( DebugDamage() )
+			{
+				char szVictim[64], szDamager[64];
+				DebugDamageNames( m_hObject, damage.hDamager, szVictim, szDamager, sizeof( szVictim ));
+				g_pLTServer->CPrint( "LTDMG %s <- %s type=%d dmg=%.1f: filtered", szVictim, szDamager, damage.eType, damage.fDamage );
+			}
 			// the filter return false, which means to disregard
 			// processing this damage
 			return;
@@ -1051,6 +1069,14 @@ void CDestructible::DoDamage(DamageStruct & damage)
     LPBASECLASS pObject = g_pLTServer->HandleToObject(m_hObject);
 
 	// See if we should actually process damage...
+
+	if( DebugDamage() )
+	{
+		char szVictim[64], szDamager[64];
+		DebugDamageNames( m_hObject, hDamager, szVictim, szDamager, sizeof( szVictim ));
+		g_pLTServer->CPrint( "LTDMG %s <- %s type=%d dmg=%.1f dead=%d cant=%d candamage=%d", szVictim, szDamager, eType, fDamage,
+			(int)m_bDead, (int)( ( m_nCantDamageFlags & DamageTypeToFlag( eType ) ) != 0 ), (int)m_bCanDamage );
+	}
 
 	if (m_bDead) 
 		return;
@@ -1162,6 +1188,9 @@ void CDestructible::DoDamage(DamageStruct & damage)
 	m_vLastDamageDir	= vDir;
 	SetLastDamager(hDamager);
 
+
+	if( DebugDamage() )
+		g_pLTServer->CPrint( "LTDMG %s final=%.2f absorb=%.2f hp=%.1f armor=%.1f debugoff=%d", GetObjectName( m_hObject ) ? GetObjectName( m_hObject ) : "-", fDamage, fAbsorb, m_fHitPoints, m_fArmorPoints, (int)DebugDamageOn() );
 
 	// Actually apply the damage
 

@@ -1055,6 +1055,12 @@ uint32 CAI::EngineMessageFn(uint32 messageID, void *pData, LTFLOAT fData)
             uint32 dwRet = CCharacter::EngineMessageFn(messageID, pData, fData);
 			m_pAnimationMgr = g_pAnimationMgrList->GetAnimationMgr( g_pModelButeMgr->GetModelAnimationMgr(m_eModelId) );
 
+			// The template is read with the world properties only, and the save does not hold it.
+			if( !m_pAITemplate )
+			{
+				SetAITemplate( g_pModelButeMgr->GetModelAIName(m_eModelId) );
+			}
+
             Load((ILTMessage_Read*)pData, (uint32)fData);
 			return dwRet;
 		}
@@ -5999,6 +6005,14 @@ void CAI::SetAITemplate(const char* pszName )
 	AIASSERT( pszName != NULL, m_hObject, "Setting AITemplate to NULL template." );
 
 	int nTemplate = g_pAIButeMgr->GetTemplateIDByName( pszName );
+#ifdef _TRONBUILD
+	// The retail ZealotBall model (a Zealot in ball mode, WEAPONS.TXT) names a template that AIBUTES.TXT lacks.
+	if ( nTemplate < 0 && pszName && !strcmp( pszName, "ZealotBall" ) )
+	{
+		nTemplate = g_pAIButeMgr->GetTemplateIDByName( "Zealot" );
+		g_pLTServer->CPrint( "AI template ZealotBall does not exist. Using the Zealot template." );
+	}
+#endif
 	AIASSERT( nTemplate >= 0 && nTemplate < g_pAIButeMgr->GetNumTemplates(), m_hObject, "Template out of bounds" );
 
 	// Some retail models name an AI template that does not exist.

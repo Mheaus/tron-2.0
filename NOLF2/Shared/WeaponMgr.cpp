@@ -2267,6 +2267,8 @@ void AMMO::InitMembers( CButeMgr &buteMgr, char *aTagName )
 	pszValue = buteMgr.GetString( aTagName, WMGR_AMMO_AREADAMAGETYPE, "" );
 	if( pszValue[0] )
 		eAreaDamageType       = StringToDamageType( pszValue );
+	else
+		eAreaDamageType       = (DamageType)buteMgr.GetInt( aTagName, WMGR_AMMO_AREADAMAGETYPE, eAreaDamageType );
 	nAreaDamageRadius     = buteMgr.GetInt( aTagName, WMGR_AMMO_AREADAMAGERADIUS, nAreaDamageRadius );
 	fFireRecoilMult       = (LTFLOAT) buteMgr.GetDouble( aTagName, WMGR_AMMO_FIRERECOILMULT, fFireRecoilMult );
 	fProgDamage           = (LTFLOAT) buteMgr.GetDouble( aTagName, WMGR_AMMO_PROGDAMAGE, fProgDamage );

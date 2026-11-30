@@ -6,6 +6,8 @@
 #include "Prop.h"
 #include <string>
 
+class CTronPlayerObj;
+
 #define ARCHIVEBIN_MAX_ITEMS 6
 
 class ArchiveBin : public Prop
@@ -14,6 +16,9 @@ class ArchiveBin : public Prop
 
 		ArchiveBin();
 		virtual ~ArchiveBin();
+
+		// Handles the choice of the player in the download window (MID_DECISION).
+		void	HandleChoose(uint8 nChoice);
 
 	protected :
 
@@ -38,13 +43,36 @@ class ArchiveBin : public Prop
 
 		void	ReadArchiveBinProps(ObjectCreateStruct *pStruct);
 		void	HandleActivate(HOBJECT hSender);
+		void	ShowWindow(bool bShow);
+		void	Withdraw(int nItem, CTronPlayerObj* pPlayer);
 		bool	GiveItem(Item &item, HOBJECT hPlayer);
+		void	CreateContentModels();
+		HOBJECT	CreateAttachedModel(const char* pszTemplate, const char* pszSocket, const char* pszName);
+		void	RemoveBerry(int nItem);
+		void	GetBerryName(int nItem, char* pBuf, size_t nBufLen);
 		void	Save(ILTMessage_Write *pMsg);
 		void	Load(ILTMessage_Read *pMsg);
 
 		std::string	m_sOnUseCmd;
 		uint8		m_byPSets;
+		float		m_fRadius;
+
+		// The item index of each row of the open download window. Not saved: a load closes the window.
+		int			m_aRowItem[MAX_DECISION_CHOICES];
+		int			m_nRows;
+
+		// Set by a load. The next update creates the content models if the save has none.
+		bool		m_bCheckContentModels;
 		Item		m_aItems[ARCHIVEBIN_MAX_ITEMS];
+};
+
+// A model inside an archive bin: one berry for each item, and the frame.
+// The bin attaches it to a socket. The engine saves it with its attachment.
+class Berry : public GameBase
+{
+	public :
+
+		Berry() : GameBase(OT_MODEL) {}
 };
 
 #endif // __ARCHIVEBIN_H__

@@ -109,7 +109,7 @@ LTBOOL CHUDCrosshair::Init()
 
 	m_StrPos = LTIntPt(320,220);
 	m_nStrSz = 16;
-	m_nStrJust = 1;
+	m_nStrJust = 2;
 	m_StrColor = argbWhite;
 	m_StrDisColor = 0x80808080;
 
@@ -129,7 +129,7 @@ LTBOOL CHUDCrosshair::Init()
 	m_InfoPos = LTIntPt(320, 260);
 	m_nInfoSz = 12;
 	m_nInfoWidth = 200;
-	m_nInfoJust = 1;
+	m_nInfoJust = 2;
 	m_InfoColor = 0x8000FF00;
 	m_InfoBadColor = 0x80FF0000;
 
@@ -738,16 +738,17 @@ void CHUDCrosshair::UpdateLayout()
 	m_pStr->SetPosition(m_x,m_y);
 	m_pStr->SetCharScreenHeight(nTextSize);
 
+	// Retail CSHELL.DLL: justify 1 aligns right and 2 centres (LAYOUT.TXT uses 2).
 	switch (m_nStrJust)
 	{
 	case 0:
 		m_pStr->SetAlignmentH(CUI_HALIGN_LEFT);
 		break;
 	case 1:
-		m_pStr->SetAlignmentH(CUI_HALIGN_CENTER);
+		m_pStr->SetAlignmentH(CUI_HALIGN_RIGHT);
 		break;
 	case 2:
-		m_pStr->SetAlignmentH(CUI_HALIGN_RIGHT);
+		m_pStr->SetAlignmentH(CUI_HALIGN_CENTER);
 		break;
 	}
 
@@ -764,10 +765,10 @@ void CHUDCrosshair::UpdateLayout()
 		m_pDbgStr->SetAlignmentH(CUI_HALIGN_LEFT);
 		break;
 	case 1:
-		m_pDbgStr->SetAlignmentH(CUI_HALIGN_CENTER);
+		m_pDbgStr->SetAlignmentH(CUI_HALIGN_RIGHT);
 		break;
 	case 2:
-		m_pDbgStr->SetAlignmentH(CUI_HALIGN_RIGHT);
+		m_pDbgStr->SetAlignmentH(CUI_HALIGN_CENTER);
 		break;
 	}
 
@@ -784,10 +785,10 @@ void CHUDCrosshair::UpdateLayout()
 		m_pInfoStr->SetAlignmentH(CUI_HALIGN_LEFT);
 		break;
 	case 1:
-		m_pInfoStr->SetAlignmentH(CUI_HALIGN_CENTER);
+		m_pInfoStr->SetAlignmentH(CUI_HALIGN_RIGHT);
 		break;
 	case 2:
-		m_pInfoStr->SetAlignmentH(CUI_HALIGN_RIGHT);
+		m_pInfoStr->SetAlignmentH(CUI_HALIGN_CENTER);
 		break;
 	}
 }

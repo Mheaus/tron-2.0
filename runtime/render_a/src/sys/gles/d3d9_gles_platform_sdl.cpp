@@ -1,6 +1,9 @@
 #include "d3d9_gles_platform.h"
 
+#include "d3d9_gles.h"
+
 #include <SDL.h>
+#include <cstdint>
 
 namespace d3dgl
 {
@@ -48,9 +51,35 @@ void SetWindowSize(void *pWindow, int w, int h)
     SDL_SetWindowSize((SDL_Window *)pWindow, w, h);
 }
 
+// SDL reports an EGL window in points. On a Retina display, ANGLE makes
+// the surface in pixels, so the EGL surface gives the real size.
 void GetDrawableSize(void *pWindow, int &w, int &h)
 {
     SDL_GL_GetDrawableSize((SDL_Window *)pWindow, &w, &h);
+#ifdef __APPLE__
+    typedef void *(*GetCurrentDisplayFn)();
+    typedef void *(*GetCurrentSurfaceFn)(int32_t);
+    typedef unsigned (*QuerySurfaceFn)(void *, void *, int32_t, int32_t *);
+    static auto pGetDisplay = (GetCurrentDisplayFn)SDL_GL_GetProcAddress("eglGetCurrentDisplay");
+    static auto pGetSurface = (GetCurrentSurfaceFn)SDL_GL_GetProcAddress("eglGetCurrentSurface");
+    static auto pQuery = (QuerySurfaceFn)SDL_GL_GetProcAddress("eglQuerySurface");
+    if (!pGetDisplay || !pGetSurface || !pQuery)
+    {
+        LogOnce("eglsize", "EGL surface query not found: the shim uses the SDL drawable size");
+        return;
+    }
+    const int32_t kEglHeight = 0x3056, kEglWidth = 0x3057, kEglDraw = 0x3059;
+    void *pDisplay = pGetDisplay();
+    void *pSurface = pGetSurface(kEglDraw);
+    int32_t ew = 0, eh = 0;
+    if (pDisplay && pSurface && pQuery(pDisplay, pSurface, kEglWidth, &ew) && pQuery(pDisplay, pSurface, kEglHeight, &eh) && ew > 0 && eh > 0)
+    {
+        if (ew != w || eh != h)
+            LogOnce("eglscale", "EGL surface is larger than the SDL drawable (Retina): the shim presents to the full surface");
+        w = ew;
+        h = eh;
+    }
+#endif
 }
 
 void Swap(void *pWindow)

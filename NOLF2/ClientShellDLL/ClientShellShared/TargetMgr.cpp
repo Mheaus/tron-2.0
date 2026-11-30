@@ -46,6 +46,24 @@ static bool IsUserFlagSet(HOBJECT hObj, uint32 dwTestFlags)
 	return !!(dwFlags & dwTestFlags);
 }
 
+// A fallback can be a hitbox. The user flags are on the character or the body that owns it.
+static HOBJECT GetUserFlagObject(HOBJECT hObj)
+{
+	CBodyFX* pBody = g_pGameClientShell->GetSFXMgr()->GetBodyFromHitBox(hObj);
+	if (pBody && pBody->GetServerObj())
+	{
+		return pBody->GetServerObj();
+	}
+
+	CCharacterFX* pCharacter = g_pGameClientShell->GetSFXMgr()->GetCharacterFromHitBox(hObj);
+	if (pCharacter && pCharacter->GetServerObj())
+	{
+		return pCharacter->GetServerObj();
+	}
+
+	return hObj;
+}
+
 static void SetFallbackActivationObject(HOBJECT hObj, IntersectQuery* pQuery)
 {
 	if (!pQuery) 
@@ -78,7 +96,7 @@ static void SetFallbackActivationObject(HOBJECT hObj, IntersectQuery* pQuery)
 		// Don't set if my current target is activatable (doesn't matter
 		// if new one is activatable or not, we'll just keep the one we have)...
 
-		if ( !IsUserFlagSet(g_adFallbackActivationObject.m_hTarget, 
+		if ( !IsUserFlagSet(GetUserFlagObject(g_adFallbackActivationObject.m_hTarget),
 						    (USRFLG_CAN_ACTIVATE | USRFLG_CAN_SEARCH)) )
 		{
 			g_adFallbackActivationObject.m_hTarget = hObj;
@@ -95,6 +113,9 @@ CTargetMgr::CTargetMgr()
 	m_hTarget = NULL;
 	m_hLockedTarget = NULL;
 	m_fTargetRange = 10000.0f;
+#ifdef _TRONBUILD
+	m_fActivationRange = 100.0f;
+#endif
 	m_nTargetTeam = INVALID_TEAM;
 	m_szString[0] = 0;
 	m_szDebugString[0] = 0;
@@ -1109,7 +1130,11 @@ bool CTargetMgr::IsTargetInRange()
 		return (m_fTargetRange <= g_vtCamZoom1MaxDist.GetFloat());
 	}
 
+#ifdef _TRONBUILD
+	return (m_fTargetRange <= m_fActivationRange);
+#else
 	return (m_fTargetRange <= g_vtActivationDistance.GetFloat());
+#endif
 }
 
 

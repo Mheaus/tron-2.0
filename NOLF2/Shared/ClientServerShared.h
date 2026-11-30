@@ -170,6 +170,11 @@ enum DDPieceType
 #define USRFLG_ATTACH_HIDE1				(1<<3)
 #define USRFLG_ATTACH_HIDE1SHOW3		(1<<4)
 
+#ifdef _TRONBUILD
+// Retail Tron: with USRFLG_CAN_ACTIVATE, this bit gives the target the ActivationDistanceLong range.
+#define USRFLG_LONG_ACTIVATION			USRFLG_ATTACH_HIDE1SHOW3
+#endif
+
 // Used with player attachments (specifically spears) to indicate that this attachment
 // should not be shown on low-violence clients
 #define USRFLG_ATTACH_HIDEGORE			(1<<19)
@@ -301,6 +306,16 @@ enum DDPieceType
 #define INFINITE_MASS				100000.0f
 
 #define MAX_DECISION_CHOICES		6
+
+#ifdef _TRONBUILD
+// Tron MID_DECISION show messages name the retail decision window ([DecisionWindowN] in LAYOUT.TXT).
+// The archive bin window has text rows in place of string IDs.
+enum DecisionWindowType
+{
+	kDecisionWindow_Dialogue	= 0,
+	kDecisionWindow_ArchiveBin	= 2,
+};
+#endif
 
 typedef std::vector<HSTRING> HStringArray;
 

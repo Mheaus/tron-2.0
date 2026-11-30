@@ -2241,6 +2241,21 @@ void CCharacter::HandleShortRecoil()
 //
 // ----------------------------------------------------------------------- //
 
+#ifdef _TRONBUILD
+void CCharacter::PlayRezInFX()
+{
+	const char* szFX = g_pModelButeMgr->GetModelRezInFX( m_eModelId );
+	if( !szFX || !szFX[0] )
+	{
+		return;
+	}
+
+	char szFXName[MAX_MODELBMGR_NAME_LEN];
+	LTStrCpy( szFXName, szFX, sizeof(szFXName) );
+	PlayClientFX( szFXName, m_hObject );
+}
+#endif
+
 void CCharacter::HandleModelString(ArgList* pArgList)
 {
 	static CParsedMsg::CToken s_cTok_KEY_FOOTSTEP_SOUND( KEY_FOOTSTEP_SOUND );
@@ -2264,6 +2279,14 @@ void CCharacter::HandleModelString(ArgList* pArgList)
 	if (!pKey) return;
 
 	CParsedMsg::CToken tok( pKey );
+
+#ifdef _TRONBUILD
+	if( !stricmp( pKey, "REZINFX" ) )
+	{
+		PlayRezInFX();
+		return;
+	}
+#endif
 
 	// Only update the footstep info if we are on the ground...(NOTE:  The
 	// character footstep sounds are now played on the client. see CCharacterFX
@@ -3462,6 +3485,28 @@ LTBOOL CCharacter::SetDims(LTVector* pvDims, LTBOOL bSetLargest)
 	}
 
 
+#ifdef _TRONBUILD
+	// Retail Tron keeps the older dims rule: move by the change of the Y dim only.
+	// A drop to the floor puts a hovering character, for example Byte, under its place.
+
+	if (vNewDims.y != vOldDims.y)
+	{
+		LTVector vPos;
+		g_pLTServer->GetObjectPos( m_hObject, &vPos );
+
+		if (vNewDims.y < vOldDims.y)
+		{
+			vPos.y -= (vOldDims.y - vNewDims.y) + 0.01f;
+		}
+		else if (!IsPlayer( m_hObject ) && m_bMoveToFloor)
+		{
+			vPos.y += (vNewDims.y - vOldDims.y) + 0.01f;
+		}
+
+		g_pLTServer->SetObjectPos( m_hObject, &vPos );
+	}
+
+#else
 	// [RP] 2/25/03 - MoveObjectToFloor() teleports the object to the floor.  We care about bounding box
 	//				  collisions here so this block of code is exactly the same as MoveObjectToFloor() with 
 	//				  the exception of calling MoveObject() rather than SetObjectPos().
@@ -3492,6 +3537,8 @@ LTBOOL CCharacter::SetDims(LTVector* pvDims, LTBOOL bSetLargest)
 	g_pLTServer->GetObjectPos( m_hObject, &vPos );
 	g_pLTServer->SetObjectPos( m_hObject, &vPos );
 
+
+#endif
 
 	// Update the dims of our hit box...
 

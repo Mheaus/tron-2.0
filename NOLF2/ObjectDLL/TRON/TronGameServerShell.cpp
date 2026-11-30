@@ -163,7 +163,7 @@ bool CTronGameServerShell::DropInventoryObject(Body* pBody)
 		{
 			// Fill out the inventory
 			pObj->SetInventory(pBody->GetInventory());
-			pObj->Init(pBody->GetEnergy());
+			pObj->Init(pBody->GetEnergy(), g_pModelButeMgr->GetModelHitpointsDropped(pBody->GetModelId()));
 			return true;
 		}
 		else

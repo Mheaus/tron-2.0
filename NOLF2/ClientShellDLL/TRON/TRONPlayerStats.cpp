@@ -20,6 +20,8 @@
 #include "ClientWeaponMgr.h"
 #include "MissionMgr.h"
 #include "KeyMgr.h"
+#include "SubroutineMgr.h"
+#include "VersionMgr.h"
 
 CTronPlayerStats* g_pTronPlayerStats = LTNULL;
 
@@ -1083,6 +1085,8 @@ void CTronPlayerStats::Save(ILTMessage_Write *pMsg)
     pMsg->Writebool(m_bHiding != LTFALSE);
     pMsg->Writebool(m_bHidden != LTFALSE);
 
+	g_pSubroutineMgr->SaveInventory(pMsg);
+
 
 }
 
@@ -1151,6 +1155,17 @@ void CTronPlayerStats::Load(ILTMessage_Read *pMsg)
 
     m_bHiding			= pMsg->Readbool() ? LTTRUE : LTFALSE;
     m_bHidden			= pMsg->Readbool() ? LTTRUE : LTFALSE;
+
+	if (g_pVersionMgr->GetCurrentSaveVersion() >= CVersionMgr::kSaveVersion__TronSubroutines)
+	{
+		g_pSubroutineMgr->LoadInventory(pMsg);
+	}
+	else
+	{
+		g_pSubroutineMgr->ResetPlayerInventory();
+		g_pLTClient->CPrint("CTronPlayerStats::Load: this save is older than save version %d and has no subroutine inventory. The archive bins of the level give their subroutines again.",
+			(int)CVersionMgr::kSaveVersion__TronSubroutines);
+	}
 
     UpdatePlayerWeapon(m_nCurrentWeapon, m_nCurrentAmmo, LTTRUE);
 }
@@ -1537,6 +1552,7 @@ void CTronPlayerStats::ResetObjectives()
 
 void CTronPlayerStats::ClearMissionInfo()
 {
+	g_pSubroutineMgr->ResetPlayerInventory();
 	ResetMissionStats();
 	ResetObjectives();
 	m_nDamage = 0;
