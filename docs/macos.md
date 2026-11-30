@@ -92,7 +92,8 @@ pixel size of the window, and it scales the viewport, the scissor, `Clear`, `Col
 | `LT_DEBUG_FPS=<seconds>` | Logs the frame rate (engine trace, as on Linux). |
 | `LT_GL_SWAP_INTERVAL=<n>` | Overrides the swap interval of the presentation parameters. ANGLE on Metal still syncs to the display with 0. |
 | `LT_GL_NO_PRESENT=1` | Benchmark: `Present` waits for the GPU with `glFinish` and does not swap, so the display sync does not cap the frame rate. The window shows nothing new. |
-| `LT_DEBUG_INPUTFILE=<file>` | Reads each line of the file as an input event, then deletes the file: `keydown <SDL key name>` (`_` for a space, for example `Left_Ctrl`), `keyup <name>`, `mousedown 1\|3`, `mouseup 1\|3`, `motion <dx> <dy>`, `moveto <x> <y>` (window position, also used by the next button events). Tests use it to play a game window that does not have the focus. The game renames the file before it reads it, so a line written during the read stays for the next frame. |
+| `LT_DEBUG_INPUTFILE=<file>` | Reads each line of the file as an input event, then deletes the file: `keydown <SDL key name>` (`_` for a space, for example `Left_Ctrl`), `keyup <name>`, `mousedown 1\|3`, `mouseup 1\|3`, `motion <dx> <dy>`, `moveto <x> <y>` (window position, also used by the next button events). Tests use it to play a game window that does not have the focus. The game renames the file before it reads it, so a line written during the read stays for the next frame. A key name gives the key of the current keyboard layout: on AZERTY, `q` presses the key in the A position. |
+| `LT_DEBUG_DISC=1` | Logs `LTDISC thrown`, `recall sent` and `returned` with the game time. |
 | `ANGLE_DEFAULT_PLATFORM` | The game sets `metal` if the variable is empty. Set `gl` to try the ANGLE OpenGL back end. |
 
 The subset always logs, once each, the Direct3D methods, states and formats that it does not
