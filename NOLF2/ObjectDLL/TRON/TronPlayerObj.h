@@ -17,6 +17,7 @@
 #include "PlayerObj.h"
 #include "Ratings.h"
 #include "CharacterMgr.h"
+#include "LightCyclePlayer.h"
 
 class CWeapon;
 class CWeapons;
@@ -111,8 +112,9 @@ class CTronPlayerObj : public CPlayerObj
 		bool AcquirePrimitive(char const* pName);
 
 		// Light cycle functions
-		bool StartLightCycle();
-		bool EndLightCycle();
+	public:
+		void SetLightCyclePhysics(bool bOn) { SetPhysicsModel(bOn ? PPM_LIGHTCYCLE : PPM_NORMAL); }
+	protected:
 		void SetVehiclePhysicsModel(PlayerPhysicsModel eModel);
 		void SetNormalPhysicsModel();
 
@@ -140,6 +142,8 @@ class CTronPlayerObj : public CPlayerObj
 		// It is not saved: GetSwatWeapon() makes it again after a load.
 		CWeapons*	m_pSwatWeapons;
 		bool		m_bSwatWeaponMissing;
+
+		CLightCyclePlayer	m_LightCyclePlayer;
 };
 
 

@@ -33,9 +33,6 @@ END_CLASS_DEFAULT_FLAGS(CTronPlayerObj, CPlayerObj, NULL, NULL, CF_HIDDEN)
 #define TRIGGER_ACQUIRE_PROCEDURAL				"ACQUIREPROC"
 #define TRIGGER_ACQUIRE_PRIMITIVE				"ACQUIREPRIM"
 #define TRIGGER_ADD_BUILD_POINTS				"ADDBUILDPOINTS"
-#define TRIGGER_START_LIGHTCYCLE				"STARTLIGHTCYCLE"
-#define TRIGGER_END_LIGHTCYCLE					"ENDLIGHTCYCLE"
-#define TRIGGER_START_SUPERCYCLE				"STARTSUPERCYCLE"
 #define TRIGGER_ACQUIRE_PSET					"ACQUIREPSET"
 #define TRIGGER_ACQUIRE_BUILD_POINTS			"ACQUIREBUILDPOINTS"
 #define TRIGGER_ACQUIRE_NOTE					"ACQUIRENOTE"
@@ -101,9 +98,11 @@ CMDMGR_BEGIN_REGISTER_CLASS( CTronPlayerObj )
 	CMDMGR_ADD_MSG( ACQUIREADD,		-1,		NULL,			"ACQUIREADD <Additive Name>")
 	CMDMGR_ADD_MSG( ACQUIREPROC,	-1,		NULL,			"ACQUIREPROC <Procedural Name>")
 	CMDMGR_ADD_MSG( ACQUIREPRIM,	-1,		NULL,			"ACQUIREPRIM <Primitive Name>")
-	CMDMGR_ADD_MSG( ACQUIREPRIM,	-1,		NULL,			"STARTLIGHTCYCLE")
-	CMDMGR_ADD_MSG( ACQUIREPRIM,	-1,		NULL,			"ENDLIGHTCYCLE")
-	CMDMGR_ADD_MSG( ACQUIREPRIM,	-1,		NULL,			"STARTSUPERCYCLE")
+	CMDMGR_ADD_MSG( STARTLIGHTCYCLE,	1,	NULL,			"STARTLIGHTCYCLE")
+	CMDMGR_ADD_MSG( ENDLIGHTCYCLE,	1,		NULL,			"ENDLIGHTCYCLE")
+	CMDMGR_ADD_MSG( STARTSUPERCYCLE,	1,	NULL,			"STARTSUPERCYCLE")
+	CMDMGR_ADD_MSG( RACETRIGGER,	2,		NULL,			"RACETRIGGER <trigger>")
+	CMDMGR_ADD_MSG( RACETRIGGERNO,	-1,		NULL,			"RACETRIGGERNO [trigger]")
 	CMDMGR_ADD_MSG( ACQUIREPSET,	2,		NULL,			"ACQUIREPSET <1-8>")
 CMDMGR_END_REGISTER_CLASS( CTronPlayerObj, CPlayerObj )
 
@@ -158,6 +157,7 @@ CTronPlayerObj::CTronPlayerObj()
 	m_nArmorPercentage = 0;
 	m_nBuildPoints = 100; // Start the player off with 100 of these, so sayeth Andy.
 	m_nOldBuildPoints = 100;
+	m_LightCyclePlayer.Init(this);
 }
 
 
@@ -525,8 +525,9 @@ void CTronPlayerObj::UpdateInterface( bool bForceUpdate )
 // ----------------------------------------------------------------------- //
 LTBOOL CTronPlayerObj::Update()
 {
-	// Call down to the base class
-	return(CPlayerObj::Update());
+	LTBOOL bRet = CPlayerObj::Update();
+	m_LightCyclePlayer.Update();
+	return bRet;
 }
 
 // ----------------------------------------------------------------------- //
@@ -862,9 +863,6 @@ bool CTronPlayerObj::OnTrigger(HOBJECT hSender, const CParsedMsg &cMsg)
 	static CParsedMsg::CToken s_cTok_Acquire_Procedural(TRIGGER_ACQUIRE_PROCEDURAL);
 	static CParsedMsg::CToken s_cTok_Acquire_Primitive(TRIGGER_ACQUIRE_PRIMITIVE);
 	static CParsedMsg::CToken s_cTok_Add_Build_Points(TRIGGER_ADD_BUILD_POINTS);
-	static CParsedMsg::CToken s_cTok_Start_LightCycle(TRIGGER_START_LIGHTCYCLE);
-	static CParsedMsg::CToken s_cTok_End_LightCycle(TRIGGER_END_LIGHTCYCLE);
-	static CParsedMsg::CToken s_cTok_Start_SuperCycle(TRIGGER_START_SUPERCYCLE);
 	static CParsedMsg::CToken s_cTok_Acquire_PSet(TRIGGER_ACQUIRE_PSET);
 
 	// The retail levels send these player commands. This source has no code for them.
@@ -1014,18 +1012,9 @@ bool CTronPlayerObj::OnTrigger(HOBJECT hSender, const CParsedMsg &cMsg)
 
 		return true;
 	}
-	else if(cMsg.GetArg(0) == s_cTok_Start_LightCycle)
+	else if(m_LightCyclePlayer.OnTrigger(cMsg))
 	{
-		StartLightCycle();
-	}
-	else if(cMsg.GetArg(0) == s_cTok_Start_SuperCycle)
-	{
-		g_pLTServer->CPrint( "CTronPlayerObj: the super cycle is not implemented. STARTSUPERCYCLE starts a normal light cycle." );
-		StartLightCycle();
-	}
-	else if(cMsg.GetArg(0) == s_cTok_End_LightCycle)
-	{
-		EndLightCycle();
+		return true;
 	}
 	
 	// Base-class it
@@ -1224,40 +1213,11 @@ void CTronPlayerObj::ResetDefend()
 }
 
 
-// ----------------------------------------------------------------------- //
-//
-//	ROUTINE:	CTronPlayerObj::StartLightCycle
-//
-//	PURPOSE:	Player gets on a light cycle
-//
-// ----------------------------------------------------------------------- //
-bool CTronPlayerObj::StartLightCycle()
-{
-	SetPhysicsModel(PPM_LIGHTCYCLE);
-	return true;
-}
-
-// ----------------------------------------------------------------------- //
-//
-//	ROUTINE:	CTronPlayerObj::EndLightCycle
-//
-//	PURPOSE:	Player gets off a light cycle
-//
-// ----------------------------------------------------------------------- //
-bool CTronPlayerObj::EndLightCycle()
-{
-	SetPhysicsModel(PPM_NORMAL);
-	return true;
-}
-
 void CTronPlayerObj::SetVehiclePhysicsModel(PlayerPhysicsModel eModel)
 {
 	if(eModel == PPM_LIGHTCYCLE)
 	{
-		// Add ourselves to the light cycle manager and start it up
-		g_pLightCycleMgr->AddCyclist(m_hObject);
-
-		// Retail has its own cycle object. The PlayerVehicle of the base class is the snowmobile.
+		// The cycle is not the PlayerVehicle of the base class: that is the snowmobile.
 		return;
 	}
 
@@ -1266,9 +1226,8 @@ void CTronPlayerObj::SetVehiclePhysicsModel(PlayerPhysicsModel eModel)
 
 void CTronPlayerObj::SetNormalPhysicsModel()
 {
-	if(m_ePPhysicsModel == PPM_LIGHTCYCLE)
+	if(m_ePPhysicsModel == PPM_LIGHTCYCLE && g_pLightCycleMgr)
 	{
-		// Remove ourselves from the light cycle manager
 		g_pLightCycleMgr->RemoveCyclist(m_hObject);
 	}
 
