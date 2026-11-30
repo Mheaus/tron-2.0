@@ -67,7 +67,6 @@ AILightCycle::AILightCycle() : GameBase(OT_MODEL)
 	m_bPaused = false;
 	m_bCrashed = false;
 	m_nHeading = 0;
-	m_fSpeed = 0.0f;
 	m_fLastTurnTime = 0.0f;
 	m_fNextWanderTurn = 0.0f;
 	m_fRemoveTime = -1.0f;
@@ -243,7 +242,8 @@ void AILightCycle::InitialUpdate()
 	if (fabsf(vF.x) > fabsf(vF.z)) SetHeading(vF.x > 0.0f ? 1 : 3);
 	else SetHeading(vF.z >= 0.0f ? 0 : 2);
 
-	m_fSpeed = GetBaseSpeed();
+	m_Speed.Init(m_Speeds);
+	m_Speed.SetBaseSpeed(GetBaseSpeed());
 	SetNextUpdate(UPDATE_NEXT_FRAME);
 
 	if (!m_bStartPaused)
@@ -277,7 +277,7 @@ void AILightCycle::Start()
 	if (s_bDebug)
 	{
 		g_pLTServer->CPrint("LTCYCLE ai %s start color=%s behavior=%d speed=%.0f heading=%d", GetObjectName(m_hObject),
-			pColor ? pColor->szName : "?", (int)m_eBehavior, m_fSpeed, m_nHeading);
+			pColor ? pColor->szName : "?", (int)m_eBehavior, m_Speed.GetValues().fBaseSpeed, m_nHeading);
 	}
 }
 
@@ -445,8 +445,13 @@ void AILightCycle::Update()
 	if (!m_bRunning || m_bPaused || m_bCrashed || !g_pLightCycleMgr) return;
 
 	float fFrameTime = g_pLTServer->GetFrameTime();
-	m_fSpeed = GetBaseSpeed();
-	float fLookAhead = LTMAX(m_pType ? m_pType->fFrontSensorDist : 160.0f, m_fSpeed * 0.2f);
+	LTVector vCurPos;
+	g_pLTServer->GetObjectPos(m_hObject, &vCurPos);
+	m_Speed.SetBaseSpeed(GetBaseSpeed());
+	float fWallDist = g_pLightCycleMgr->GetWallDistance(m_hObject, vCurPos - LTVector(0.0f, kDims.y, 0.0f));
+	bool bNearWall = fWallDist >= 0.0f && fWallDist <= m_Speed.GetValues().fMaxWallDist;
+	float fSpeed = m_Speed.Update(fFrameTime, false, false, bNearWall, GetLightCycleZone(g_pLTServer, vCurPos + LTVector(0.0f, kSensorHeight, 0.0f)));
+	float fLookAhead = LTMAX(m_pType ? m_pType->fFrontSensorDist : 160.0f, fSpeed * 0.2f);
 
 	int nNewHeading;
 	if (ChooseTurn(fNow, fLookAhead, nNewHeading))
@@ -461,11 +466,12 @@ void AILightCycle::Update()
 		}
 		SetHeading(nNewHeading);
 		m_fLastTurnTime = fNow;
+		m_Speed.OnTurn();
 	}
 
 	LTVector vPos;
 	g_pLTServer->GetObjectPos(m_hObject, &vPos);
-	LTVector vNewPos = vPos + GetDir(m_nHeading) * (m_fSpeed * fFrameTime);
+	LTVector vNewPos = vPos + GetDir(m_nHeading) * (fSpeed * fFrameTime);
 
 	IntersectQuery IQuery;
 	IntersectInfo IInfo;
@@ -545,7 +551,8 @@ void AILightCycle::Load(ILTMessage_Read *pMsg)
 		return;
 	}
 	m_pType = CLightCycleButeMgr::Instance()->GetType(pColor->nCycleType);
-	m_fSpeed = GetBaseSpeed();
+	m_Speed.Init(m_Speeds);
+	m_Speed.SetBaseSpeed(GetBaseSpeed());
 
 	SetNextUpdate(UPDATE_NEXT_FRAME);
 

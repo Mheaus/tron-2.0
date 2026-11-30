@@ -43,13 +43,6 @@ namespace
 	float s_fSavedChase[3] = { 100.0f, 10.0f, 50.0f };
 	bool s_bChaseSaved = false;
 
-	float Approach(float fValue, float fTarget, float fUpRate, float fDownRate, float fFrameTime)
-	{
-		if (fValue < fTarget) return LTMIN(fTarget, fValue + fUpRate * fFrameTime);
-		if (fValue > fTarget) return LTMAX(fTarget, fValue - fDownRate * fFrameTime);
-		return fValue;
-	}
-
 	void SetVert(LT_VERTG& v, const LTVector& vPos, uint8 r, uint8 g, uint8 b, uint8 a)
 	{
 		v.x = vPos.x;
@@ -75,11 +68,6 @@ CLightCycleClientMgr::CLightCycleClientMgr()
 	m_bLocalTrailStarted = false;
 	m_bLocalCrashed = false;
 	m_nLocalColorId = 0;
-	memset(&m_Speeds, 0, sizeof(m_Speeds));
-	m_fSpeed = 0.0f;
-	m_fManualAdd = 0.0f;
-	m_fWallAdd = 0.0f;
-	m_fBrakeSub = 0.0f;
 	m_vLastFloorPoint.Init();
 	m_hLocalModel = LTNULL;
 	m_fRetryTime = -1.0f;
@@ -232,12 +220,13 @@ void CLightCycleClientMgr::HandleAdd(ILTMessage_Read* pMsg)
 		m_nLocalColorId = nColorId;
 		m_bLocalTrailStarted = false;
 		m_bLocalCrashed = bCrashed;
-		if (!pColor || !CLightCycleButeMgr::Instance()->GetSpeeds(pColor, m_Speeds))
+		LIGHTCYCLE_SPEEDS speeds;
+		memset(&speeds, 0, sizeof(speeds));
+		if (pColor)
 		{
-			memset(&m_Speeds, 0, sizeof(m_Speeds));
+			CLightCycleButeMgr::Instance()->GetSpeeds(pColor, speeds);
 		}
-		m_fSpeed = m_Speeds.fBaseSpeed;
-		m_fManualAdd = m_fWallAdd = m_fBrakeSub = 0.0f;
+		m_Speed.Init(speeds);
 		CreateLocalModel(pColor);
 	}
 
@@ -284,7 +273,6 @@ void CLightCycleClientMgr::HandleDerez(ILTMessage_Read* pMsg)
 	if (pCyclist->bLocal)
 	{
 		m_bLocalCrashed = true;
-		m_fSpeed = 0.0f;
 		RemoveLocalModel();
 		m_fRetryTime = g_pLTClient->GetTime() + kRetryDelay;
 	}
@@ -325,7 +313,7 @@ void CLightCycleClientMgr::StartLocalTrail()
 
 	if (m_bDebug)
 	{
-		g_pLTClient->CPrint("LTCYCLE local trail start (%.0f %.0f %.0f) speed=%.0f", vStart.x, vStart.y, vStart.z, m_fSpeed);
+		g_pLTClient->CPrint("LTCYCLE local trail start (%.0f %.0f %.0f) speed=%.0f", vStart.x, vStart.y, vStart.z, m_Speed.GetSpeed());
 	}
 }
 
@@ -366,17 +354,7 @@ void CLightCycleClientMgr::OnLocalCycleOn(bool bOn)
 
 void CLightCycleClientMgr::UpdateLocalSpeed(float fFrameTime, bool bAccel, bool bBrake)
 {
-	if (m_bLocalCrashed || !m_bLocalTrailStarted)
-	{
-		m_fSpeed = m_bLocalCrashed ? 0.0f : m_Speeds.fBaseSpeed;
-		return;
-	}
-
-	// LightCycles.txt: manual accel, wall accel and brake add together on the base speed.
-	m_fManualAdd = Approach(m_fManualAdd, bAccel ? m_Speeds.fMaxManualSpeedAdd : 0.0f,
-		m_Speeds.fNormalAccelRate, m_Speeds.fNormalDecelRate, fFrameTime);
-	m_fBrakeSub = Approach(m_fBrakeSub, bBrake ? (m_Speeds.fBaseSpeed - m_Speeds.fMinSpeed) : 0.0f,
-		m_Speeds.fBrakeDecelRate, m_Speeds.fNormalAccelRate, fFrameTime);
+	if (m_bLocalCrashed || !m_bLocalTrailStarted) return;
 
 	bool bNearWall = false;
 	LTVector vPoint = GetLocalFloorPoint();
@@ -385,12 +363,20 @@ void CLightCycleClientMgr::UpdateLocalSpeed(float fFrameTime, bool bAccel, bool 
 		const Cyclist* pOther = m_Cyclists[i];
 		if (pOther->Trail.IsDerezzing()) continue;
 		float fDist = pOther->Trail.Distance(vPoint, pOther->bLocal);
-		bNearWall = (fDist >= 0.0f && fDist <= m_Speeds.fMaxWallDist);
+		bNearWall = (fDist >= 0.0f && fDist <= m_Speed.GetValues().fMaxWallDist);
 	}
-	m_fWallAdd = Approach(m_fWallAdd, bNearWall ? m_Speeds.fMaxExternalSpeedAdd : 0.0f,
-		m_Speeds.fMaxWallAccelRate, m_Speeds.fNormalDecelRate, fFrameTime);
 
-	m_fSpeed = LTMAX(m_Speeds.fMinSpeed, m_Speeds.fBaseSpeed + m_fManualAdd + m_fWallAdd - m_fBrakeSub);
+	LTVector vPos;
+	g_pLTClient->GetObjectPos(g_pPlayerMgr->GetMoveMgr()->GetObject(), &vPos);
+	LightCycleZone eZone = GetLightCycleZone(g_pLTClient, vPos);
+	m_Speed.Update(fFrameTime, bAccel, bBrake, bNearWall, eZone);
+
+	static LightCycleZone s_eLastZone = kLightCycleZone_None;
+	if (m_bDebug && eZone != s_eLastZone)
+	{
+		g_pLTClient->CPrint("LTCYCLE local zone %d -> %d at x=%.0f speed=%.0f", (int)s_eLastZone, (int)eZone, vPos.x, m_Speed.GetSpeed());
+	}
+	s_eLastZone = eZone;
 }
 
 void CLightCycleClientMgr::OnLocalTurn(const LTVector& vFloorPoint)
@@ -401,10 +387,7 @@ void CLightCycleClientMgr::OnLocalTurn(const LTVector& vFloorPoint)
 	pCyclist->Trail.AddCorner(vFloorPoint);
 	SendPoint(LCI_TRAIL_CORNER, vFloorPoint);
 
-	// The turn costs a part of the speed above the base speed.
-	float fKeep = 1.0f - m_Speeds.fTurnSpeedLossPercent;
-	m_fManualAdd *= fKeep;
-	m_fWallAdd *= fKeep;
+	m_Speed.OnTurn();
 }
 
 bool CLightCycleClientMgr::OnLocalMove(const LTVector& vFrom, const LTVector& vTo, const LTVector& vWanted)
@@ -470,7 +453,6 @@ void CLightCycleClientMgr::OnLocalMoved()
 void CLightCycleClientMgr::LocalCrash(const LTVector& vPoint)
 {
 	m_bLocalCrashed = true;
-	m_fSpeed = 0.0f;
 	SendPoint(LCI_CRASH, vPoint);
 
 	if (m_bDebug)

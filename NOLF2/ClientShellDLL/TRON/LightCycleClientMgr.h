@@ -13,6 +13,7 @@
 
 #include "LightCycleTrail.h"
 #include "LightCycleButeMgr.h"
+#include "LightCycleSpeed.h"
 #include "iltclient.h"
 #include "ClientFXMgr.h"
 #include <vector>
@@ -37,7 +38,7 @@ class CLightCycleClientMgr
 		bool	IsLocalCrashed() const { return m_bLocalCrashed; }
 
 		// Speed of the local cycle in units per second. The vehicle manager moves the player at this speed.
-		float	GetLocalSpeed() const { return m_fSpeed; }
+		float	GetLocalSpeed() const { return m_bLocalCrashed ? 0.0f : m_Speed.GetSpeed(); }
 
 		// Updates the speed of the local cycle by the keys of this frame.
 		void	UpdateLocalSpeed(float fFrameTime, bool bAccel, bool bBrake);
@@ -97,11 +98,7 @@ class CLightCycleClientMgr
 		bool					m_bLocalTrailStarted;
 		bool					m_bLocalCrashed;
 		uint8					m_nLocalColorId;
-		LIGHTCYCLE_SPEEDS		m_Speeds;
-		float					m_fSpeed;
-		float					m_fManualAdd;
-		float					m_fWallAdd;
-		float					m_fBrakeSub;
+		CLightCycleSpeed		m_Speed;
 		LTVector				m_vLastFloorPoint;
 		HOBJECT					m_hLocalModel;
 		CLIENTFX_LINK			m_RiderFX;

@@ -12,6 +12,7 @@
 #include "GameBase.h"
 #include "LightCycleMgr.h"
 #include "LightCycleButeMgr.h"
+#include "LightCycleSpeed.h"
 #include <string>
 
 class AILightCycle : public GameBase, public ILightCycleRider
@@ -63,7 +64,7 @@ class AILightCycle : public GameBase, public ILightCycleRider
 		bool				m_bPaused;
 		bool				m_bCrashed;
 		int					m_nHeading;			// 0 +Z, 1 +X, 2 -Z, 3 -X
-		float				m_fSpeed;
+		CLightCycleSpeed	m_Speed;
 		float				m_fLastTurnTime;
 		float				m_fNextWanderTurn;
 		float				m_fRemoveTime;
