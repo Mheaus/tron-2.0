@@ -1,5 +1,6 @@
 // Boots the web build in Safari on this Mac, which no script can drive through the folder picker.
 //   node safari-host.mjs <build export dir> <retail dir> <seconds> <log file> [page query]
+//   PAGE_PORT=<port> node safari-host.mjs --cleanup
 // - serves the build, the page and, for the dev seed only, the 11 retail files that the engine needs,
 //   on 127.0.0.1;
 // - opens Safari in the background on web/run/dev/seed.html, which copies them into OPFS and then
@@ -53,6 +54,16 @@ server.prependListener('request', (req, res) => {
     fs.createReadStream(file).pipe(res);
   }
 });
+
+// --cleanup as the build dir: only remove the copy and the player data of this origin, for example
+// after the owner closed a game tab that held the handles.
+if (buildDir === '--cleanup') {
+  execFileSync('open', ['-g', '-a', 'Safari', `${origin}/dev/seed.html?remove`]);
+  await Promise.race([new Promise((r) => { cleaned = r; }), new Promise((r) => setTimeout(r, 30000))]);
+  record(cleaned && lines.some((l) => l === 'seed: done') ? 'safari-host: cleanup done' : 'safari-host: no answer from the cleanup page');
+  server.close();
+  process.exit(0);
+}
 
 const next = `/index.html?autostart&logpost${pageQuery ? `&${pageQuery}` : ''}`;
 record(`safari-host: ${origin}, Safari ${execFileSync('defaults', ['read', '/Applications/Safari.app/Contents/Info.plist', 'CFBundleShortVersionString']).toString().trim()}`);

@@ -10,7 +10,21 @@ const log = (line) => {
 
 if (query.has('remove')) {
   const root = await navigator.storage.getDirectory();
-  await root.removeEntry('tron2', { recursive: true }).then(() => log('removed tron2'), (e) => log(`no tron2 (${e.name})`));
+  // The game tab that just left can still hold its sync access handles for a moment.
+  for (let tries = 0; ; tries++) {
+    try {
+      await root.removeEntry('tron2', { recursive: true });
+      log('removed tron2');
+      break;
+    } catch (e) {
+      if (e.name === 'NoModificationAllowedError' && tries < 20) {
+        await new Promise((r) => setTimeout(r, 500));
+        continue;
+      }
+      log(`tron2 not removed (${e.name}: ${e.message})`);
+      break;
+    }
+  }
   await new Promise((resolve) => {
     const r = indexedDB.deleteDatabase('/persist');
     r.onsuccess = r.onerror = r.onblocked = resolve;

@@ -323,6 +323,22 @@ export const SCENARIOS = {
     ],
   },
 
+  // The message box shown twice with no game session: Quit, No, Quit again, No.
+  // LT_DEBUG_GUI logs the control under each click; the click is on "No" both times.
+  'msgbox-twice': {
+    query: '?env=LT_DEBUG_GUI=1',
+    steps: [
+      { waitFor: /screen: ScreenMain/, timeout: 60000 },
+      { wait: 3000, press: ['ArrowUp', 'Enter'], gap: 400 },
+      { wait: 2000, shot: 'mb-1-first', move: [0.535, 0.513] },
+      { wait: 1000, click: [0.535, 0.513], hold: 400 },
+      { wait: 2000, press: 'Enter' },
+      { wait: 2000, shot: 'mb-2-second', move: [0.535, 0.513] },
+      { wait: 1000, click: [0.535, 0.513], hold: 400 },
+      { wait: 2000, shot: 'mb-3-after' },
+    ],
+  },
+
   // Keyboard only: open a screen from the main menu and come back with Escape.
   'menu-keys': {
     steps: [

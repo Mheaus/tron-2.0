@@ -22,7 +22,11 @@ if (query.has('logpost')) {
   // frees the sync access handles of this tab before the copy is removed.
   setInterval(async () => {
     const response = await fetch('/log', { method: 'POST', body: posted.splice(0).join('\n') }).catch(() => null);
-    if (response && (await response.text()) === 'leave') location.href = '/dev/seed.html?remove';
+    if (response && (await response.text()) === 'leave') {
+      // A page in the back-forward cache keeps its Worker and its handles, so stop the Worker first.
+      worker?.terminate();
+      location.replace('/dev/seed.html?remove');
+    }
   }, 500);
   let frames = 0;
   const tick = () => { frames++; requestAnimationFrame(tick); };
