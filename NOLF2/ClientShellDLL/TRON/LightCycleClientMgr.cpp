@@ -13,6 +13,7 @@
 #include "InterfaceMgr.h"
 #include "PlayerMgr.h"
 #include "CMoveMgr.h"
+#include "VehicleMgr.h"
 #include "ClientFXMgr.h"
 #include "MsgIDs.h"
 #include "RetailStrings.h"
@@ -40,6 +41,7 @@ namespace
 	const char* const kChaseVars[3] = { "ChaseCamDistBack", "ChaseCamDistUp", "ChaseCamOffset" };
 	const float kChaseValues[3] = { 260.0f, 60.0f, 30.0f };
 	float s_fSavedChase[3] = { 100.0f, 10.0f, 50.0f };
+	bool s_bChaseSaved = false;
 
 	float Approach(float fValue, float fTarget, float fUpRate, float fDownRate, float fFrameTime)
 	{
@@ -133,6 +135,8 @@ void CLightCycleClientMgr::ClearCyclists()
 void CLightCycleClientMgr::OnEnterWorld()
 {
 	ClearCyclists();
+	m_bLocalOn = false;
+	m_bLocalCrashed = false;
 	m_hCanvas = LTNULL;
 	m_hLocalModel = LTNULL;
 	m_fRetryTime = -1.0f;
@@ -335,17 +339,25 @@ void CLightCycleClientMgr::OnLocalCycleOn(bool bOn)
 		m_bLocalCrashed = false;
 		for (int i = 0; i < 3; i++)
 		{
-			s_fSavedChase[i] = GetConsoleFloat(kChaseVars[i], s_fSavedChase[i]);
+			if (!s_bChaseSaved)
+			{
+				s_fSavedChase[i] = GetConsoleFloat(kChaseVars[i], s_fSavedChase[i]);
+			}
 			WriteConsoleFloat(kChaseVars[i], kChaseValues[i]);
 		}
+		s_bChaseSaved = true;
 		g_pPlayerMgr->SetExternalCamera(LTTRUE);
 	}
 	else
 	{
 		g_pPlayerMgr->SetExternalCamera(LTFALSE);
-		for (int i = 0; i < 3; i++)
+		if (s_bChaseSaved)
 		{
-			WriteConsoleFloat(kChaseVars[i], s_fSavedChase[i]);
+			for (int i = 0; i < 3; i++)
+			{
+				WriteConsoleFloat(kChaseVars[i], s_fSavedChase[i]);
+			}
+			s_bChaseSaved = false;
 		}
 		RemoveLocalModel();
 		m_fRetryTime = -1.0f;
@@ -532,6 +544,14 @@ void CLightCycleClientMgr::UpdateLocalModel()
 
 void CLightCycleClientMgr::Update()
 {
+	// A load restores the cycle physics without a change of the physics model, and resets the camera.
+	bool bCyclePhysics = g_pPlayerMgr->GetMoveMgr()->GetVehicleMgr()->GetPhysicsModel() == PPM_LIGHTCYCLE;
+	if (bCyclePhysics && (!m_bLocalOn || g_pPlayerMgr->IsFirstPerson()))
+	{
+		m_bLocalOn = false;
+		OnLocalCycleOn(true);
+	}
+
 	if (m_bLocalOn && !m_bLocalTrailStarted && FindCyclist(g_pLTClient->GetClientObject()))
 	{
 		StartLocalTrail();
