@@ -90,6 +90,7 @@ CLightCycleClientMgr::CLightCycleClientMgr()
 	m_bLocalShield = false;
 	m_fCamYaw = 0.0f;
 	m_fCamGlideStart = -1.0f;
+	m_vCamPos.Init();
 }
 
 CLightCycleClientMgr::~CLightCycleClientMgr()
@@ -385,6 +386,7 @@ void CLightCycleClientMgr::OnLocalCycleOn(bool bOn)
 		g_pPlayerMgr->SetExternalCamera(LTTRUE);
 		m_fCamYaw = g_pPlayerMgr->GetPlayerYaw();
 		m_fCamGlideStart = g_pLTClient->GetTime();
+		g_pLTClient->GetObjectPos(g_pPlayerMgr->GetCamera(), &m_vCamPos);
 	}
 	else
 	{
@@ -807,13 +809,18 @@ void CLightCycleClientMgr::UpdateCamera(HOBJECT hCamera)
 		float fLeft = GetConsoleFloat("LCCSpeed", kCamGlideDefault) - (g_pLTClient->GetTime() - m_fCamGlideStart);
 		if (fLeft > 0.0f && fFrameTime < fLeft)
 		{
-			g_pLTClient->GetObjectPos(hCamera, &vPos);
-			vPos += (vWanted - vPos) * (fFrameTime / fLeft);
+			vPos = m_vCamPos + (vWanted - m_vCamPos) * (fFrameTime / fLeft);
 		}
 		else
 		{
 			m_fCamGlideStart = -1.0f;
 		}
+	}
+
+	m_vCamPos = vPos;
+	if (m_bDebug && m_fCamGlideStart >= 0.0f)
+	{
+		g_pLTClient->CPrint("LTCYCLE camera glide dist=%.0f", vPos.Dist(vTarget));
 	}
 
 	LTVector vDir = vTarget - vPos;

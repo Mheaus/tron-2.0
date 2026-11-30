@@ -109,6 +109,7 @@ class CLightCycleClientMgr
 		bool					m_bRaceSkip;
 		float					m_fCamYaw;
 		float					m_fCamGlideStart;
+		LTVector				m_vCamPos;
 
 		// Powerups: the pickup FX of each powerup object, and the powerup of the local cycle.
 		struct PowerupFX
