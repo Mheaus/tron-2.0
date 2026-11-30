@@ -23,6 +23,7 @@
 #include "ModelButeMgr.h"
 
 extern VarTrack g_vtActivationDistance;
+extern VarTrack g_vtTargetDistance;
 
 static VarTrack s_vtActivationDistanceLong;
 
@@ -41,6 +42,9 @@ CTronTargetMgr::CTronTargetMgr() : CTargetMgr()
 	m_nDownloadProp = 0;
 	m_bShowPSets = false;
 	m_nTargetPSets = 0;
+	m_hInfoQueried = LTNULL;
+	m_hInfoTarget = LTNULL;
+	m_nInfoStringID = 0;
 }
 
 // ----------------------------------------------------------------------- //
@@ -153,6 +157,7 @@ void CTronTargetMgr::Update()
 	{
 		m_hQueriedTarget = LTNULL;
 		m_hDownloadTarget = LTNULL;
+		m_hInfoQueried = LTNULL;
 		return;
 	}
 	m_fTargetRange = fDistAway;
@@ -193,6 +198,16 @@ void CTronTargetMgr::Update()
 		uint32 nType = 0;
 		g_pCommonLT->GetObjectType(m_hTarget, &nType);
 		g_pLTClient->CPrint("LTTARGET obj=%p type=%u user=0x%08x dist=%.1f activate=%.1f", (void*)m_hTarget, nType, dwUserFlags, fDistAway, m_fActivationRange);
+	}
+
+	// An InfoString box: its string is the whole prompt.
+	if ((dwUserFlags & USRFLG_INFO_STRING) && !(dwUserFlags & (USRFLG_CHARACTER | USRFLG_CAN_ACTIVATE)))
+	{
+		if (fDistAway <= g_vtTargetDistance.GetFloat())
+			SetInfoStringTarget();
+		else
+			SetTargetStringID(0);
+		return;
 	}
 
 	// Retail: an object in range that can be activated and asks for permission sets shows them
@@ -300,6 +315,9 @@ void CTronTargetMgr::Update()
 				SetTargetStringID(IDS_TARGET_USE);
 			}
 		}
+		// A level string replaces the prompt of an activatable object, for example a binary bit.
+		if (dwUserFlags & USRFLG_INFO_STRING)
+			SetInfoStringTarget();
 		return;
 	}
 
@@ -353,6 +371,13 @@ void CTronTargetMgr::HandleTargetPropertiesMessage(ILTMessage_Read *pMsg)
 				m_nEnergyRequired = pMsg->Readuint32();
 				// Note that we don't need to queue an update to the crosshair because it
 				// automatically updates every frame
+				break;
+			}
+
+		case TARGET_PROP_STRING_OVERRIDE:
+			{
+				m_hInfoTarget = hObj;
+				m_nInfoStringID = pMsg->Readuint32();
 				break;
 			}
 
@@ -411,6 +436,29 @@ bool CTronTargetMgr::SetDownloadTarget()
 	return true;
 }
 
+// Shows the level string of the target. Retail asks the server each frame; this asks once per target.
+bool CTronTargetMgr::SetInfoStringTarget()
+{
+	if (m_hTarget != m_hInfoQueried)
+	{
+		m_hInfoQueried = m_hTarget;
+		m_hInfoTarget = LTNULL;
+		CAutoMessage cMsg;
+		cMsg.Writeuint8(MID_OBJECT_MESSAGE);
+		cMsg.WriteObject(m_hTarget);
+		cMsg.Writeuint32(MID_QUERY_TARGET_PROPERTIES);
+		cMsg.Writeuint8(1);
+		cMsg.Writeuint8(TARGET_PROP_STRING_OVERRIDE);
+		g_pLTClient->SendToServer(cMsg.Read(), MESSAGE_GUARANTEED);
+	}
+
+	if (m_hInfoTarget != m_hTarget || !m_nInfoStringID)
+		return false;
+
+	SetTargetStringID((uint16)m_nInfoStringID);
+	return true;
+}
+
 // Shows the string of the retail activate type of the target (ActivateTypes.txt), as CTargetMgr does.
 // Returns false if the target has no activate type with a string for its state.
 bool CTronTargetMgr::SetActivateTypeTarget()
@@ -424,6 +472,10 @@ bool CTronTargetMgr::SetActivateTypeTarget()
 
 		ACTIVATETYPE *pType = g_pActivateTypeMgr->GetActivateType(pActivateObj->m_nId);
 		if (!pType)
+			return false;
+
+		// Retail objects send the state eMaxStates for "no text yet", for example a binary bit without power.
+		if (pActivateObj->m_eState >= ACTIVATETYPE::eMaxStates)
 			return false;
 
 		uint32 dwStringID = pType->dwStateID[pActivateObj->m_eState];

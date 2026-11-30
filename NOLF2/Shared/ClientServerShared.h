@@ -244,6 +244,11 @@ enum DDPieceType
 #define USRFLG_PSET_7					(1<<19)
 #define USRFLG_PSET_8					(1<<20)
 
+#ifdef _TRONBUILD
+// The object has a string that replaces the target prompt: the client asks for TARGET_PROP_STRING_OVERRIDE.
+#define USRFLG_INFO_STRING				(1<<9)
+#endif
+
 
 #define USRFLG_GADGET_CAN_DISABLE	(USRFLG_GADGET_BOMBABLE | USRFLG_GADGET_INVISIBLE_INK |  \
 									USRFLG_GADGET_CODE_DECIPHERER | USRFLG_GADGET_LOCK_PICK | USRFLG_GADGET_WELDER | \

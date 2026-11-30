@@ -164,6 +164,8 @@ enum SwitchingWorldsState
 	// Retail CSHELL.DLL ids: the prompt is "Download Energy" (2) or "Download Health" (3).
 	#define TARGET_PROP_DOWNLOAD_ENERGY			2
 	#define TARGET_PROP_DOWNLOAD_HEALTH			3
+	// The reply holds a string id that replaces the target prompt (InfoString, BinaryBit StringOverrideID).
+	#define TARGET_PROP_STRING_OVERRIDE			8
 #endif
 
 #define MID_OBJECT_MESSAGE						159 // Client -> Server
@@ -179,6 +181,10 @@ enum SwitchingWorldsState
 #define MID_PROCEDURAL_OBTAINED					174
 #define MID_PRIMITIVE_OBTAINED					175
 #define MID_NOTE_OBTAINED						176	// Tron: an email, a build note or a help file (Attributes\Inventory.txt)
+#ifdef _TRONBUILD
+#define MID_OPTIMIZER							177	// Server to client: open the subroutines screen for an optimizer (HOBJECT)
+#define MID_OPTIMIZE							178	// Object message to the optimizer when the screen closes (1 bit: used)
+#endif
 
 #define MID_SAVE_GAME                           181
 

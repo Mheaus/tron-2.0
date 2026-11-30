@@ -84,6 +84,8 @@ class CVersionMgr
 		static const TSaveVersion	kSaveVersion__TronDamageScalar;
 		// Tron port saves from this version on store the general inventory of a body.
 		static const TSaveVersion	kSaveVersion__TronBodyInventory;
+		// Tron port saves from this version on store the retail binary bit fields.
+		static const TSaveVersion	kSaveVersion__TronBinaryBit;
 #endif
 	private:
 		static const TSaveVersion	kSaveVersion__CurrentBuild;

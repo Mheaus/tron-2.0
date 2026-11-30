@@ -88,6 +88,10 @@ These environment variables go to the game in `tron-play.sh` and `tron-session.s
 - `LT_DEBUG_CLIENTFX=1` (`tron-session.sh` only) logs the start and the end of each ClientFX instance.
 - In the `LT_DEBUG_CMDFILE` file, the line `dumpobjects <x> <y> <z> <radius>` logs the class, name, position
   and flags of each server object near the point (`LTDUMP` lines), active and inactive.
+- In the same file, `face <x> <y> <z>` turns the player camera to a point and `faceobj <name>` to a named object.
+  `asplayer <command>` runs a level command with the player as sender, for example
+  `asplayer msg DBit01.BinaryBit ACTIVATE` starts an energy transfer with no key held. These lines work on the Mac
+  too (set `LT_DEBUG_CMDFILE` in the environment of `Lithtech`), where a test must not take the focus.
 
 On arm64, `tron-session.sh bt` reads the core file with gdb. On amd64 under Rosetta, gdb cannot
 read the core, and `rosetta-core-frames.py` reads it instead.

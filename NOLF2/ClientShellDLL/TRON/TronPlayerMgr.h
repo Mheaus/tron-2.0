@@ -49,7 +49,17 @@ public:
 	float	GetPercentEnergyTransferred();
 
 	bool	IsTransferringEnergy() {return m_bTransferringEnergy;}
+
+	// The first field of MID_START_ENERGY_TRANSFER.
+	enum { kEnergyTransfer_BinaryBit = 0 };
+
 private:
+	void	StopEnergyTransfer();
+	void	SendEnergyTransferResult(HOBJECT hReplyTo, uint32 nResult);
+
+	HOBJECT		m_hTransferReplyTo;
+	HLTSOUND	m_hTransferSound;
+
 	bool	m_bTransferringEnergy;
 	float	m_fEnergyTransferred;
 	float	m_fEnergyRequired;
