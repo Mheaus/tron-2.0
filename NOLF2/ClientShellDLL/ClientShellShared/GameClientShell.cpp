@@ -12,6 +12,9 @@
 
 #include "StdAfx.h"
 #include "GameClientShell.h"
+#ifdef _TRONBUILD
+#include "../TRON/TronInterfaceMgr.h"
+#endif
 #include "InterfaceMgr.h"
 #include "PlayerMgr.h"
 #include "AssertMgr.h"
@@ -4192,6 +4195,10 @@ void CGameClientShell::RenderCamera(bool bDrawInterface)
 
 	// Render the effects
 	m_ClientFXMgr.RenderAllActiveFX(m_bMainWindowFocus );
+
+#ifdef _TRONBUILD
+	static_cast<CTronInterfaceMgr*>(GetInterfaceMgr())->GetIOCamera()->Render(fFrameTime);
+#endif
 
     g_pLTClient->StartOptimized2D();
 
