@@ -22,6 +22,7 @@ namespace
 CLightCycleMgr::CLightCycleMgr()
 {
 	m_bDebug = false;
+	m_hLastHitOwner = LTNULL;
 	m_nNextId = 0;
 }
 
@@ -239,6 +240,7 @@ bool CLightCycleMgr::TestMove(HOBJECT hObj, const LTVector& vFrom, const LTVecto
 			{
 				bHit = true;
 				fBest = fDist;
+				m_hLastHitOwner = pOther->hObject;
 				if (pvHit) *pvHit = vHit;
 			}
 		}
@@ -294,6 +296,11 @@ void CLightCycleMgr::Update()
 				{
 					if (!pCyclist->pRider || !pCyclist->pRider->AbsorbTrailHit())
 					{
+						if (m_bDebug)
+						{
+							g_pLTServer->CPrint("LTCYCLE %s hits the trail of %s", ObjName(pCyclist->hObject).szName,
+								m_hLastHitOwner ? ObjName(m_hLastHitOwner).szName : "?");
+						}
 						Crash(pCyclist->hObject, vHit);
 						i++;
 						continue;

@@ -358,13 +358,14 @@ HOBJECT AILightCycle::FindPlayerCycle(LTVector& vPlayerPos, LTVector& vPlayerDir
 
 bool AILightCycle::ChooseTurn(float fNow, float fLookAhead, int& nNewHeading)
 {
-	if (fNow - m_fLastTurnTime < kMinTimeBetweenTurns) return false;
-
 	LTVector vPos;
 	g_pLTServer->GetObjectPos(m_hObject, &vPos);
 
 	float fAhead = FreeDistance(vPos, m_nHeading, fLookAhead);
 	bool bBlocked = fAhead < fLookAhead;
+
+	// A blocked cycle turns at once, as the retail front sensor is tested on each frame.
+	if (!bBlocked && fNow - m_fLastTurnTime < kMinTimeBetweenTurns) return false;
 
 	int nLeft = (m_nHeading + 3) & 3;
 	int nRight = (m_nHeading + 1) & 3;
@@ -483,6 +484,12 @@ void AILightCycle::Update()
 	if (g_pLTServer->IntersectSegment(&IQuery, &IInfo))
 	{
 		LTVector vHit(IInfo.m_Point.x, vPos.y - kDims.y, IInfo.m_Point.z);
+		if (s_bDebug)
+		{
+			g_pLTServer->CPrint("LTCYCLE ai %s hits the world, free ahead %.0f, left %.0f, right %.0f, last turn %.2f s ago",
+				GetObjectName(m_hObject), FreeDistance(vPos, m_nHeading, 2000.0f), FreeDistance(vPos, (m_nHeading + 3) & 3, 2000.0f),
+				FreeDistance(vPos, (m_nHeading + 1) & 3, 2000.0f), fNow - m_fLastTurnTime);
+		}
 		g_pLightCycleMgr->Crash(m_hObject, vHit);
 		return;
 	}

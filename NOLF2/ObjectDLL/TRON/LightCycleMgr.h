@@ -84,6 +84,7 @@ class CLightCycleMgr
 		std::vector<Cyclist*>	m_Cyclists;
 		uint16					m_nNextId;
 		bool					m_bDebug;
+		mutable HOBJECT			m_hLastHitOwner;
 };
 
 extern CLightCycleMgr* g_pLightCycleMgr;
