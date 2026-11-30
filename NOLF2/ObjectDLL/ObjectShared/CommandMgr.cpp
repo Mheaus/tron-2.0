@@ -726,7 +726,7 @@ static void FacePoint(CPlayerObj* pPlayer, const char* pszArgs)
 
 // Test hook: LT_DEBUG_CMDFILE names a file. Each line of it runs as a level command, then the file is deleted.
 // The line "dumpobjects <x> <y> <z> <radius>" prints the objects near a point.
-// The line "face <x> <y> <z>" turns the player camera to a point.
+// The line "face <x> <y> <z>" turns the player camera to a point, "faceobj <name>" to an object.
 // The line "asplayer <command>" runs a command with the player as sender, for example "asplayer msg Bit ACTIVATE".
 static void ProcessDebugCommandFile(CCommandMgr* pCmdMgr)
 {
@@ -775,6 +775,22 @@ static void ProcessDebugCommandFile(CCommandMgr* pCmdMgr)
 		if (sCmd.compare(0, 5, "face ") == 0)
 		{
 			FacePoint(pPlayer, sCmd.c_str() + 5);
+			continue;
+		}
+		if (sCmd.compare(0, 8, "faceobj ") == 0)
+		{
+			HOBJECT hObj = LTNULL;
+			LTVector vPos;
+			char szPoint[128];
+			if (FindNamedObject(sCmd.c_str() + 8, hObj) == LT_OK && hObj && g_pLTServer->GetObjectPos(hObj, &vPos) == LT_OK)
+			{
+				LTSNPrintF(szPoint, sizeof(szPoint), "%f %f %f", vPos.x, vPos.y, vPos.z);
+				FacePoint(pPlayer, szPoint);
+			}
+			else
+			{
+				g_pLTServer->CPrint("LTCMDFILE faceobj: no object '%s'", sCmd.c_str() + 8);
+			}
 			continue;
 		}
 		if (sCmd.compare(0, 9, "asplayer ") == 0)
