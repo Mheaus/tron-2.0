@@ -105,6 +105,11 @@ export async function prepareArchives(entries, log, progress = () => {}, storage
         const estimate = await navigator.storage.estimate().catch(() => ({}));
         storageError({ name: e.name, message: e.message, needed: Object.values(wantedManifest).reduce((n, f) => n + f.size, 0),
           quota: estimate.quota, usage: estimate.usage });
+        // A part copy that fills the quota leaves no room for the saves in IndexedDB.
+        if (e.name === 'QuotaExceededError') {
+          await removeCopy().then(() => log('opfs: removed the part copy, so the player data has room'),
+            (r) => log(`opfs: could not remove the part copy (${r?.name}: ${r?.message}); saves can fail for lack of room`));
+        }
         return entries.map(({ name, file }) => ({ name, data: file }));
       }
     } else {
