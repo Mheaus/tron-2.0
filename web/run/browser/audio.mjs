@@ -168,11 +168,14 @@ export class AudioPlayer {
         break;
       }
       case OP.listenerPosition:
-        L.positionX.value = a; L.positionY.value = b; L.positionZ.value = c;
+        // Firefox has no AudioParams on the listener, only the older methods.
+        if (L.positionX) { L.positionX.value = a; L.positionY.value = b; L.positionZ.value = c; } else L.setPosition(a, b, c);
         break;
       case OP.listenerOrientation:
-        L.forwardX.value = a; L.forwardY.value = b; L.forwardZ.value = c;
-        L.upX.value = d; L.upY.value = e; L.upZ.value = f;
+        if (L.forwardX) {
+          L.forwardX.value = a; L.forwardY.value = b; L.forwardZ.value = c;
+          L.upX.value = d; L.upY.value = e; L.upZ.value = f;
+        } else L.setOrientation(a, b, c, d, e, f);
         break;
       case OP.deleteSource: {
         const s = this.sources.get(id);
