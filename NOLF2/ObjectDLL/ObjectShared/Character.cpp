@@ -2646,9 +2646,17 @@ void CCharacter::SetDeathAnimation()
 
 	// If no alternate was found, do the normal selection.
 
+	bool bAlternateDeathAni = ( hAni != INVALID_ANI );
 	if( hAni == INVALID_ANI )
 	{
 		hAni = GetDeathAni(bFront);
+	}
+
+	if( getenv("LT_DEBUG_ANIM") )
+	{
+		const char* szAni = ( hAni != INVALID_ANI ) ? g_pLTServer->GetAnimName(m_hObject, hAni) : LTNULL;
+		g_pLTServer->CPrint("LT_DEBUG_ANIM %s: death %s (%s, %s, node %d, damage type %d)", GetObjectName(m_hObject), szAni ? szAni : "none",
+			bAlternateDeathAni ? "alternate" : "skeleton", bFront ? "front" : "back", (int)m_eModelNodeLastHit, (int)m_eDeathDamageType);
 	}
 
 	// Set the death animation
