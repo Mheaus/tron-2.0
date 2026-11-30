@@ -156,6 +156,8 @@ CScreenSubroutines::CScreenSubroutines()
 	m_eHotArrow = ARC_END_NONE;
 	m_eHotArrowLib = FUNCTION_COMBAT;
 	m_pSysNameCtrl = LTNULL;
+	m_pClearCtrl = LTNULL;
+	m_pToolTipTitleCtrl = LTNULL;
 	m_pToolTipToggle = LTNULL;
 	m_bOptimizerTipUsed = false;
 	m_bToolTipToggleWasOn = false;
@@ -230,14 +232,14 @@ LTBOOL CScreenSubroutines::Build()
 	m_pSysNameCtrl->Enable(LTFALSE);
 
 	LoadSubroutineString(IDS_CLEAR_MEMORY, szText, sizeof(szText));
-	CLTGUITextCtrl * pClear = AddTextItem(szText, CMD_CLEAR_MEMORY, 0,
+	m_pClearCtrl = AddTextItem(szText, CMD_CLEAR_MEMORY, 0,
 		g_pLayoutMgr->GetScreenCustomPoint(eScreen, "ClearPos"));
-	pClear->SetHelpID(IDS_HELP_CLEAR_MEMORY);
+	m_pClearCtrl->SetHelpID(IDS_HELP_CLEAR_MEMORY);
 
 	LoadSubroutineString(IDS_SHOW_TOOLTIPS, szText, sizeof(szText));
-	CLTGUITextCtrl * pTitle = AddTextItem(szText, 0, 0,
+	m_pToolTipTitleCtrl = AddTextItem(szText, 0, 0,
 		g_pLayoutMgr->GetScreenCustomPoint(eScreen, "ToolTipTitlePos"), LTTRUE);
-	pTitle->Enable(LTFALSE);
+	m_pToolTipTitleCtrl->Enable(LTFALSE);
 
 	m_bAlwaysShowToolTip = LTTRUE;
 	m_bToolTipKeyDown = false;
@@ -296,6 +298,7 @@ void CScreenSubroutines::OnFocus(LTBOOL bFocus)
 		m_nLastDropSegment = -1;
 		UpdateSysName();
 		CreateBuildNoteCount();
+		ShowIntroControls(false);
 		BuildMenuPieces();
 
 		m_nSavedScreenGlow = GetConsoleInt("ScreenGlowEnable", 0);
@@ -489,7 +492,7 @@ void CScreenSubroutines::CreateBrowser(const char* szPieceName, CArcCtrl &librar
 		return;
 	}
 
-	HOBJECT hObj = CreateMenuPiece(pPiece);
+	HOBJECT hObj = CreateMenuPiece(pPiece, false);
 	if (!hObj)
 	{
 		g_pLTClient->CPrint("ScreenSubroutines: cannot create menu piece %s.", szPieceName);
@@ -578,7 +581,7 @@ uint32 CScreenSubroutines::OnCommand(uint32 dwCommand, uintptr_t dwParam1, uint3
 //
 //	ROUTINE:	CScreenSubroutines::UpdateMenuPieces
 //
-//	PURPOSE:	Handle switching from clientfx to internally handled models
+//	PURPOSE:	End the intro when the hub has finished its "show" animation
 //
 // ----------------------------------------------------------------------- //
 
@@ -588,30 +591,23 @@ void CScreenSubroutines::UpdateMenuPieces()
 		return;
 
 	CTransitionFXMgr * pMgr = m_pScreenMgr->GetTransitionFXMgr();
-
-	// Check for the transitionFXmgr.  If there are no FX, or the FX are done,
-	// then term the TransitionFX.
-	if (!pMgr->HasTransitionFX())
-	{
-		m_bDoneIntro = true;
-	}
-	else if (pMgr->IsTransitionComplete())
-	{
+	if (pMgr->HasTransitionFX() && pMgr->IsTransitionComplete())
 		pMgr->EndTransition();
-		m_bDoneIntro = true;
-	}
 
-	// Only continue if no transition or transition is done
-	if (!m_bDoneIntro)
+	// Retail ends the intro when the "show" animation of the hub is done.
+	HOBJECT hHub = FindPieceObject("sub_hub");
+	if (hHub && !IsPieceAnimDone(hHub))
 		return;
-	
-	//	If there are FX ready, set them all to visible.
-	ModelPieceArray::iterator iter = m_ModelPieceArray.begin();
-	while (iter != m_ModelPieceArray.end())
-	{
-		g_pInterfaceMgr->AddInterfaceSFX(*iter, IFX_WORLD);
-		iter++;
-	}
+
+	m_bDoneIntro = true;
+	ShowIntroControls(true);
+	if (hHub)
+		SetPieceAnim(hHub, ANIM_SHOWN);
+
+	// Retail shows the browsers only now. Before, the hub does not cover them yet.
+	ShowPiece(m_CombatCtrl.GetHObject());
+	ShowPiece(m_DefenseCtrl.GetHObject());
+	ShowPiece(m_UtilityCtrl.GetHObject());
 
 	m_SystemMemoryCtrl.ShowSprites(true);
 	m_SystemMemoryCtrl.SetLibraryState(LIB_STATE_CLOSED);
@@ -621,20 +617,29 @@ void CScreenSubroutines::UpdateMenuPieces()
 	m_DefenseCtrl.SetLibraryState(LIB_STATE_CLOSED);
 
 	m_UtilityCtrl.SetLibraryState(LIB_STATE_CLOSED);
+}
 
-/* This is an old block of code from when we ran the intros ourselves instead of using
-   clientfx
-	uint32 dwState = 0;
-	ANIMTRACKERID nTracker;
-	HOBJECT hObj = m_SubModelFX.GetObject();
-	g_pLTClient->GetModelLT()->GetMainTracker( hObj, nTracker);
-	g_pLTClient->GetModelLT()->GetPlaybackState(hObj, nTracker, dwState);
-	if (dwState & MS_PLAYDONE)
+void CScreenSubroutines::ShowPiece(HOBJECT hObj)
+{
+	for (uint32 i = 0; i < m_ModelPieceArray.size(); ++i)
 	{
-		m_bDoneIntro = true;
-		g_pLTClient->SetModelAnimation(hObj, g_pLTClient->GetAnimIndex(hObj, "loop"));
+		if (hObj && m_ModelPieceArray[i]->GetObject() == hObj)
+		{
+			g_pInterfaceMgr->AddInterfaceSFX(m_ModelPieceArray[i], IFX_WORLD);
+			return;
+		}
 	}
-*/
+}
+
+// Retail shows these controls at the end of the intro.
+void CScreenSubroutines::ShowIntroControls(bool bShow)
+{
+	CLTGUICtrl * aCtrls[] = { m_pSysNameCtrl, m_pClearCtrl, m_pToolTipTitleCtrl, m_pToolTipToggle };
+	for (CLTGUICtrl * pCtrl : aCtrls)
+	{
+		if (pCtrl)
+			pCtrl->Show(bShow ? LTTRUE : LTFALSE);
+	}
 }
 
 // ----------------------------------------------------------------------- //
@@ -2259,7 +2264,7 @@ void CScreenSubroutines::KillHotInfo()
 }
 
 
-HOBJECT CScreenSubroutines::CreateMenuPiece(INT_MENUPIECE * pSubModel)
+HOBJECT CScreenSubroutines::CreateMenuPiece(INT_MENUPIECE * pSubModel, bool bVisible)
 {
 	if (!pSubModel)
 		return LTNULL;
@@ -2348,12 +2353,13 @@ HOBJECT CScreenSubroutines::CreateMenuPiece(INT_MENUPIECE * pSubModel)
 			m_ModelPieceArray.push_back(pPiece);
 			m_ModelPieceInfo.push_back(pSubModel);
 			m_ModelPieceInIntro.push_back(bInIntro);
+			if (bVisible)
+				g_pInterfaceMgr->AddInterfaceSFX(pPiece, IFX_WORLD);
 
 			// The retail layout has no Function key: the retail code finds the hub by its name.
 			if (!stricmp(pSubModel->szName, "sub_hub") || !stricmp(pSubModel->szFunction, "hub"))
 			{
 				m_SystemMemoryCtrl.AssociateHObject(hObj, "skt_hub");
-				g_pInterfaceMgr->AddInterfaceSFX(pPiece, IFX_WORLD);
 			}
 			// Note the extra functionality of this piece, if any, and assign it to a library
 			else if (pSubModel->szFunction[0])

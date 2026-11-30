@@ -110,6 +110,8 @@ protected:
 
 	// Retail controls on the hub pieces
 	CLTGUITextCtrl *	m_pSysNameCtrl;
+	CLTGUITextCtrl *	m_pClearCtrl;
+	CLTGUITextCtrl *	m_pToolTipTitleCtrl;
 	CLTGUIToggle *		m_pToolTipToggle;
 	LTBOOL				m_bAlwaysShowToolTip;
 	bool				m_bToolTipKeyDown;
@@ -156,7 +158,9 @@ protected:
 	void		DestroyMenuPieces();
 
 	void		UpdateMenuPieces();
-	HOBJECT		CreateMenuPiece(INT_MENUPIECE * pSubModel);
+	HOBJECT		CreateMenuPiece(INT_MENUPIECE * pSubModel, bool bVisible = true);
+	void		ShowIntroControls(bool bShow);
+	void		ShowPiece(HOBJECT hObj);
 	void		CreateBrowser(const char* szPieceName, CArcCtrl &libraryCtrl);
 
 	int			m_nCombatLibSize;
