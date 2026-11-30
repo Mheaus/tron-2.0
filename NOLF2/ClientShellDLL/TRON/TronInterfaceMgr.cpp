@@ -20,6 +20,20 @@
 #include "TronMissionButeMgr.h"
 #include "MissionMgr.h"
 #include "ClientSoundMgr.h"
+#include "ScreenSubroutines.h"
+#include "ScreenMgr.h"
+
+namespace
+{
+	// Retail CRES 3235: "You have entered a new system with different memory requirements..."
+	const uint32 kManageSubsHelpId = 3235;
+	const uint8 kManageSubsPopupId = 59;
+
+	CScreenSubroutines* GetSubroutineScreen()
+	{
+		return (CScreenSubroutines*)g_pInterfaceMgr->GetScreenMgr()->GetScreenFromID(SCREEN_ID_SUBROUTINES);
+	}
+}
 
 // ----------------------------------------------------------------------- //
 //
@@ -269,6 +283,35 @@ LTBOOL CTronInterfaceMgr::OnMessage(uint8 messageID, ILTMessage_Read *pMsg)
 			return LTTRUE;
 		}
 
+		// Retail 1009d50e: in play, the subroutines screen opens with the help 3235 in PopupItem59.
+		case MID_MANAGE_SUBS:
+		{
+			if (m_eGameState != GS_PLAYING)
+			{
+				g_pLTClient->CPrint("MANAGESUBS outside of play is ignored, as retail.");
+				return LTTRUE;
+			}
+			GetSubroutineScreen()->SetPendingHelp(kManageSubsHelpId, kManageSubsPopupId, "");
+			SwitchToScreen(SCREEN_ID_SUBROUTINES);
+			g_pSubroutineMgr->PopulateSubroutineScreen();
+			return LTTRUE;
+		}
+
+		// Retail sends SETSUBHELP as a note acquire without the help ping (100aa150) and as the
+		// next help of the subroutines screen (1009d4ab).
+		case MID_SET_SUB_HELP:
+		{
+			char szName[128];
+			pMsg->ReadString(szName, sizeof(szName));
+			OnNoteObtained(szName, false);
+			const CTronNoteList::Note* pNote = m_stats.GetNoteList()->FindNote(szName);
+			if (pNote)
+				GetSubroutineScreen()->SetPendingHelp((uint32)pNote->nTextId, (uint8)pNote->nType, pNote->sImage.c_str());
+			else
+				g_pLTClient->CPrint("SETSUBHELP: the client has no note %s.", szName);
+			return LTTRUE;
+		}
+
 		case MID_QUERY_TARGET_PROPERTIES:
 		{
 			g_pTronPlayerMgr->GetTronTargetMgr()->HandleTargetPropertiesMessage(pMsg);
@@ -387,7 +430,8 @@ void CTronInterfaceMgr::SendOptimizerReply()
 	m_bOptimizerUsed = false;
 }
 
-void CTronInterfaceMgr::OnNoteObtained(const char* pszName)
+
+void CTronInterfaceMgr::OnNoteObtained(const char* pszName, bool bHelpPing)
 {
 	// Retail plays the build note sound also for a build note that the player has.
 	CTronNoteList::Note const* pNote = m_stats.GetNoteList()->FindNote(pszName);
@@ -401,7 +445,7 @@ void CTronInterfaceMgr::OnNoteObtained(const char* pszName)
 	if (pNote && bNew && pNote->nType == CTronNoteList::kTypeEmail)
 		m_aPendingEmails.push_back(*pNote);
 	// Retail 100aa150 pings "helpfile" for each new help file.
-	if (pNote && bNew && pNote->nType >= CTronNoteList::kTypeFirstHelp)
+	if (pNote && bNew && bHelpPing && pNote->nType >= CTronNoteList::kTypeFirstHelp)
 		m_HUD.GetPings()->AddPing("helpfile");
 }
 

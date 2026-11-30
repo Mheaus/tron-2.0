@@ -15,6 +15,8 @@
 #pragma once
 #endif // _MSC_VER > 1000
 
+#include "PopupText.h"
+#include <string>
 #include "BaseScreen.h"
 #include "BaseScaleFX.h"
 #include "ArcCtrl.h"
@@ -63,7 +65,16 @@ public:
 
 	void		Compile();
 
+	// Retail 1007da90: the screen shows this help once, at the end of its next intro.
+	void		SetPendingHelp(uint32 nTextId, uint8 nPopupId, const char* pszImage);
+
 protected:
+	bool		ClosePendingHelp();
+	CPopupText	m_HelpPopup;
+	uint32		m_nPendingHelpId;
+	uint8		m_nPendingHelpPopup;
+	std::string	m_sPendingHelpImage;
+
 	// The retail screen turns the screen glow off while it is open.
 	int			m_nSavedScreenGlow;
 	bool		m_bCloseKeyDown;

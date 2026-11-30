@@ -29,6 +29,8 @@
 #include "VersionMgr.h"
 #include "GameClientShell.h"
 #include "HUDMgr.h"
+#include "ClientSoundMgr.h"
+#include "RetailStrings.h"
 #include "ClientUtilities.h"
 
 #define SUBROUTINE_TAG				"Subroutine"
@@ -92,6 +94,7 @@ TronSubroutine::TronSubroutine()
 	szName[0]		= 0;
 	nNameId			= 0;
 	nDescriptionId	= 0;
+	nBuildDescriptionId[0] = nBuildDescriptionId[1] = nBuildDescriptionId[2] = 0;
 	szSprite[0]		= 0;
 	szIconModel[0]	= 0;
 	szIconSkin[0]	= 0;
@@ -138,6 +141,8 @@ Procedural::Procedural()
 	nNameId			= 0;
 	nDescriptionId	= 0;
 	nCompletionId	= 0;
+	nVerbId			= 0;
+	szIndicatorIcon[0] = 0;
 	iProcSlot		= 0;
 	bPlayerHasThis	= false;
 	fTimeRequired	= 1.0f;
@@ -250,6 +255,9 @@ LTBOOL CSubroutineMgr::Init(const char* szAttributeFile)
 			ReadWeaponValues(s_aTagName, pNew->szName);
 			pNew->nNameId = (uint16)m_buteMgr.GetInt(s_aTagName, SUBROUTINE_NAME_ID, 0);
 			pNew->nDescriptionId = (uint16)m_buteMgr.GetInt(s_aTagName, SUBROUTINE_DESC, 0);
+			pNew->nBuildDescriptionId[VERSION_ALPHA] = (uint16)m_buteMgr.GetInt(s_aTagName, "DescriptionAlpha", 0);
+			pNew->nBuildDescriptionId[VERSION_BETA] = (uint16)m_buteMgr.GetInt(s_aTagName, "DescriptionBeta", 0);
+			pNew->nBuildDescriptionId[VERSION_GOLD] = (uint16)m_buteMgr.GetInt(s_aTagName, "DescriptionGold", 0);
 			m_buteMgr.GetString(s_aTagName, SUBROUTINE_SPRITE, "", pNew->szSprite, sizeof(pNew->szSprite));
 			m_buteMgr.GetString(s_aTagName, SUBROUTINE_ICON_MODEL, "", pNew->szIconModel, sizeof(pNew->szIconModel));
 			m_buteMgr.GetString(s_aTagName, SUBROUTINE_ICON_SKIN, "", pNew->szIconSkin, sizeof(pNew->szIconSkin));
@@ -296,6 +304,8 @@ LTBOOL CSubroutineMgr::Init(const char* szAttributeFile)
 		pNew->nNameId = (uint16)m_buteMgr.GetInt(s_aTagName, PROCEDURAL_NAME_ID, 0);
 		pNew->nDescriptionId = (uint16)m_buteMgr.GetInt(s_aTagName, PROCEDURAL_DESC, 0);
 		pNew->nCompletionId = (uint16)m_buteMgr.GetInt(s_aTagName, PROCEDURAL_COMPLETION, 0);
+		pNew->nVerbId = (uint16)m_buteMgr.GetInt(s_aTagName, "VerbId", 0);
+		m_buteMgr.GetString(s_aTagName, "IndicatorIcon", "", pNew->szIndicatorIcon, sizeof(pNew->szIndicatorIcon));
 		m_buteMgr.GetString(s_aTagName, PROCEDURAL_INTROFX, "", pNew->szIntroFX, sizeof(pNew->szIntroFX));
 		m_buteMgr.GetString(s_aTagName, "WorkSound", "", pNew->szWorkSound, sizeof(pNew->szWorkSound));
 
@@ -642,6 +652,48 @@ void CSubroutineMgr::ProceduralFinished(Procedural * pProc)
 	default:
 		break;
 	}
+
+	ShowProceduralNotice(pProc, pSub);
+}
+
+// Retail 10092c40: after a disinfect, the HUD of the subroutine function updates. After each
+// procedural, the completion string goes to the pickup messages and actioncomplete.wav plays.
+void CSubroutineMgr::ShowProceduralNotice(const Procedural * pProc, const PlayerSubroutine * pSub)
+{
+	g_pHUDMgr->QueueUpdate(kHUDProcedurals);
+
+	const TronSubroutine * pTron = pSub ? pSub->pTronSubroutine : LTNULL;
+	if (pProc->eAffectState == SUBSTATE_CORRUPT && pTron)
+	{
+		// The retail utility flag 0x80000 has no port HUD item, so the chooser updates.
+		if (pTron->eFunction == FUNCTION_COMBAT)
+			g_pHUDMgr->QueueUpdate(kHUDWeapons | kHUDChooser);
+		else if (pTron->eFunction == FUNCTION_DEFENSE)
+			g_pHUDMgr->QueueUpdate(kHUDArmor);
+		else if (pTron->eFunction == FUNCTION_UTILITY)
+			g_pHUDMgr->QueueUpdate(kHUDChooser);
+	}
+
+	char szMsg[512] = "";
+	if (pProc->nCompletionId)
+	{
+		char szName[128] = "";
+		if (pTron && !LoadRetailString(pTron->nNameId, szName, sizeof(szName)))
+			LoadString(pTron->nNameId, szName, sizeof(szName));
+		// The port CRes has 2002 texts with %s for these ids. Retail uses its own CRES.
+		FormatRetailText(pProc->nCompletionId, szMsg, sizeof(szMsg), szName);
+	}
+	if (szMsg[0])
+	{
+		// Retail 0x1026b72c is the pickup message queue (HUD manager +0x40, 100f2934).
+		// The port queue draws one colour, so the colour tags go.
+		TextColorRuns runs;
+		g_pPickupMsgs->AddMessage(StripTextColorTags(szMsg, runs).c_str(), "");
+	}
+	else
+		g_pLTClient->CPrint("CSubroutineMgr: procedural %s has no completion string %u.", pProc->szName, pProc->nCompletionId);
+
+	g_pClientSoundMgr->PlayInterfaceSound("interface\\snd\\actioncomplete.wav");
 }
 
 void CSubroutineMgr::CleanArrays()
@@ -728,7 +780,10 @@ void CSubroutineMgr::GivePlayerSubroutine(char * name, char * state, char * cond
 	// Get a pointer to the subroutine template, if any
 	TronSubroutine * pSub = GetSubroutine(name);
 	if (pSub == LTNULL)
+	{
+		g_pLTClient->CPrint("CSubroutineMgr: unknown subroutine %s. The player does not get it.", name);
 		return;
+	}
 /* DUPLICATE subs are now allowed 3/28/02
 	// iterate through player's subroutines and make sure that they don't already have it
 	PlayerSubroutineArray::iterator playerIter = m_PlayerSubroutineArray.begin();
@@ -763,8 +818,10 @@ void CSubroutineMgr::GivePlayerSubroutine(char * name, char * state, char * cond
 		pPlayerSub->eState = SUBSTATE_CORRUPT;
 		pPlayerSub->nCorruptCells = GetMaxCells(pPlayerSub->eVersion);
 	}
-	else if (!stricmp(condition,"noncompatible"))
+	else if (!stricmp(condition,"foreign") || !stricmp(condition,"noncompatible"))
 		pPlayerSub->eState = SUBSTATE_FOREIGN;
+	else if (stricmp(condition,"normal"))
+		g_pLTClient->CPrint("CSubroutineMgr: unknown condition %s of subroutine %s. It is normal.", condition, name);
 
 	pPlayerSub->nSlot				= -1;
 

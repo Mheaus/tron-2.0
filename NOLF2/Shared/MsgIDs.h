@@ -201,6 +201,8 @@ enum SwitchingWorldsState
 #define MID_PLAYER_USE_ENERGY					162	// Client to server: a weapon uses energy (float amount). Retail id 162.
 #define MID_WEAPON_LOCK							163	// Server to client: uint8 1 locks the weapon change, 0 unlocks it. Retail id 152.
 #define MID_UTILITY_SUBROUTINE					166	// Client to player object (object message): string name, bool installed, bool corrupt, uint8 version. Retail id 137.
+#define MID_MANAGE_SUBS							164	// Server to client: MANAGESUBS opens the subroutines screen with its help. Retail id 163.
+#define MID_SET_SUB_HELP						165	// Server to client: SETSUBHELP, string note name. Retail ids 171 and 166.
 #endif
 
 #define MID_SAVE_GAME                           181

@@ -36,6 +36,7 @@
 #include "HUDIONodeCam.h"
 #include "HUDLightCycle.h"
 #include "HUDPings.h"
+#include "HUDProcedurals.h"
 #include "HUDCamFX.h"
 #include "HUDProfiler.h"
 
@@ -72,6 +73,7 @@ protected:
 	CHUDWeapon			m_Weapon;
 	CHUDIONodeCam		m_IONodeCam;
 	CHUDPings			m_Pings;
+	CHUDProcedurals		m_Procedurals;
 	CHUDCamFX			m_CamFX;
 	CHUDProfiler		m_Profiler;
 };

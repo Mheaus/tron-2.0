@@ -83,6 +83,7 @@ struct TronSubroutine
 	char		szName[SUBROUTINE_MAX_NAME];
 	uint16		nNameId;
 	uint16		nDescriptionId;
+	uint16		nBuildDescriptionId[3];		// DescriptionAlpha, DescriptionBeta, DescriptionGold
 	SubFunction	eFunction;			// combat, defense, utility, Bad sector, base code
 	char		szSprite[SUBROUTINE_MAX_FILE_PATH];
 	char		szIconModel[SUBROUTINE_MAX_FILE_PATH];	// model of the subroutines screen
@@ -134,6 +135,8 @@ struct Procedural
 	uint16				nNameId;
 	uint16				nDescriptionId;
 	uint16				nCompletionId;	// string to display when a procedural finishes
+	uint16				nVerbId;		// text of the procedural HUD, for example "Port Progress"
+	char				szIndicatorIcon[SUBROUTINE_MAX_FILE_PATH];	// icon of the procedural HUD
 	int					iProcSlot;	// 1-5 (6?)
 	bool				bPlayerHasThis;
 	float				fTimeRequired;	// time (in seconds) to perform a complete operation
@@ -247,6 +250,9 @@ public:
 	void				SaveInventory(ILTMessage_Write *pMsg);
 	void				LoadInventory(ILTMessage_Read *pMsg);
 
+	// Retail 10094780: the filled part of the corruption cells, 0 to 1.
+	float				GetCorruptionFactor(const PlayerSubroutine *pSub) const;
+
 protected:
 	void				CleanArrays();
 	void				RemoveSystemBlocks();
@@ -254,13 +260,13 @@ protected:
 	static bool			IsSystemBlock(const PlayerSubroutine *pSub);
 
 	void				ProceduralFinished(Procedural * pProc); // clean up a procedural operation
+	void				ShowProceduralNotice(const Procedural * pProc, const PlayerSubroutine * pSub);
 
 	// Retail corruption spread (100928a0, 10092ec0, 10093160, 10094780, 10094fd0).
 	enum { kMemorySlots = 24 };
 	static int			GetSlotCount(SubVersion eVersion) { return 3 - (int)eVersion; }
 	static int			GetMaxCells(SubVersion eVersion) { return 3 * GetSlotCount(eVersion); }
 	float				GetCellTime() const;
-	float				GetCorruptionFactor(const PlayerSubroutine *pSub) const;
 	PlayerSubroutine*	FindSubroutineAtSlot(int nSlot) const;
 	void				UpdateCorruption(float fDeltaTime);
 	void				InfectSlot(int nSlot, int nDir, const PlayerSubroutine *pSource);

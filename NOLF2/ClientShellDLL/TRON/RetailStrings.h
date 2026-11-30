@@ -15,4 +15,8 @@ const char* LoadRetailText(const char* sName);
 // Returns the length, or 0 if the retail string is missing.
 uint32 FormatRetailString(int nId, char* pBuf, uint32 nBufLen, int nArg1, int nArg2);
 
+// Copies the retail string nId into pBuf and puts pszArg1 at its %1!s! inserts.
+// Returns the length, or 0 if the retail string is missing.
+uint32 FormatRetailText(int nId, char* pBuf, uint32 nBufLen, const char* pszArg1);
+
 #endif

@@ -348,6 +348,12 @@ uint32 FormatRetailString(int nId, char* pBuf, uint32 nBufLen, int nArg1, int nA
 	std::string sOut;
 	for (const char* p = szFormat; *p; ++p)
 	{
+		if (p[0] == '%' && p[1] == '%')
+		{
+			sOut += '%';
+			++p;
+			continue;
+		}
 		// An insert is %<n>!<printf format>!. These strings use d only.
 		if (p[0] == '%' && (p[1] == '1' || p[1] == '2') && p[2] == '!')
 		{
@@ -358,6 +364,38 @@ uint32 FormatRetailString(int nId, char* pBuf, uint32 nBufLen, int nArg1, int nA
 				p = pEnd;
 				continue;
 			}
+		}
+		sOut += *p;
+	}
+	strncpy(pBuf, sOut.c_str(), nBufLen - 1);
+	pBuf[nBufLen - 1] = 0;
+	return (uint32)strlen(pBuf);
+}
+
+uint32 FormatRetailText(int nId, char* pBuf, uint32 nBufLen, const char* pszArg1)
+{
+	if (!pBuf || !nBufLen) return 0;
+	char szFormat[512];
+	if (!LoadRetailString(nId, szFormat, sizeof(szFormat)))
+	{
+		pBuf[0] = 0;
+		return 0;
+	}
+
+	std::string sOut;
+	for (const char* p = szFormat; *p; ++p)
+	{
+		if (p[0] == '%' && p[1] == '%')
+		{
+			sOut += '%';
+			++p;
+			continue;
+		}
+		if (!strncmp(p, "%1!s!", 5))
+		{
+			sOut += pszArg1 ? pszArg1 : "";
+			p += 4;
+			continue;
 		}
 		sOut += *p;
 	}
