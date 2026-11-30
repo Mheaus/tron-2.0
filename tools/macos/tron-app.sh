@@ -1,7 +1,7 @@
 #!/bin/bash
 # Usage: tron-app.sh <build dir> <Tron 2.0 install dir> <run dir> [app path]
 # Makes a Tron.app that starts the game in the run dir (make the run dir first with tron-rundir.sh).
-# The bundle holds links to the build, a launcher script and an icon made from the retail Tron.exe.
+# The bundle holds links to the build, a launcher script and an icon made from the retail Tron.exe and Game.rez.
 # Nothing of the retail data goes into the repository.
 set -euo pipefail
 
@@ -47,15 +47,24 @@ cat > "$app/Contents/Info.plist" <<EOF
 </plist>
 EOF
 
-# The retail Tron.exe has one 32x32 icon. sips scales it up for each size of the icon set.
+# Icon: the 16 and 32 pixel sizes use the 32x32 icon of the retail Tron.exe.
+# The larger sizes use the disc of the retail help image HelpImg_Disc.dtx (196x196 pixels).
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 python3 -I "$tools/pe-icon.py" "$game/Tron.exe" "$work/tron.ico"
-sips -s format png "$work/tron.ico" --out "$work/tron.png" >/dev/null
+sips -s format png "$work/tron.ico" --out "$work/small.png" >/dev/null
+python3 -I "$tools/rez-dtx.py" "$game/Game.rez" Interface/HUD/HelpImages/HelpImg_Disc.dtx "$work/disc.tga"
+sips -s format png "$work/disc.tga" --out "$work/disc.png" >/dev/null
+sips -c 196 196 --cropOffset 30 15 "$work/disc.png" --out "$work/large.png" >/dev/null
 mkdir "$work/Tron.iconset"
-for size in 16 32 128 256 512; do
-  sips -z $size $size "$work/tron.png" --out "$work/Tron.iconset/icon_${size}x${size}.png" >/dev/null
-  sips -z $((size * 2)) $((size * 2)) "$work/tron.png" --out "$work/Tron.iconset/icon_${size}x${size}@2x.png" >/dev/null
+icon() { sips -z $2 $2 "$work/$1.png" --out "$work/Tron.iconset/$3.png" >/dev/null; }
+for size in 16 32; do
+  icon small $size icon_${size}x${size}
+  icon small $((size * 2)) icon_${size}x${size}@2x
+done
+for size in 128 256 512; do
+  icon large $size icon_${size}x${size}
+  icon large $((size * 2)) icon_${size}x${size}@2x
 done
 iconutil -c icns "$work/Tron.iconset" -o "$app/Contents/Resources/Tron.icns"
 

@@ -164,6 +164,8 @@ Device::~Device()
     if (m_gammaProg) glDeleteProgram(m_gammaProg);
     if (m_gammaVAO) glDeleteVertexArrays(1, &m_gammaVAO);
     if (m_gammaLUT) glDeleteTextures(1, &m_gammaLUT);
+    if (m_scaledCopyFBO) glDeleteFramebuffers(1, &m_scaledCopyFBO);
+    if (m_scaledCopyTex) glDeleteTextures(1, &m_scaledCopyTex);
     if (m_glContext)
     {
         SDL_GL_MakeCurrent(m_pWindow, nullptr);
@@ -217,6 +219,8 @@ void Device::ApplySwapInterval()
     SDL_GL_SetSwapInterval(interval);
 }
 
+static UINT MeasureHiDPIScale(SDL_Window *pWindow);
+
 bool Device::CreateBackBuffer()
 {
     if (!m_pp.BackBufferWidth || !m_pp.BackBufferHeight)
@@ -228,16 +232,18 @@ bool Device::CreateBackBuffer()
     }
     if (m_pp.BackBufferFormat == D3DFMT_UNKNOWN)
         m_pp.BackBufferFormat = D3DFMT_X8R8G8B8;
+    if (!m_nHiDPIScale)
+        m_nHiDPIScale = MeasureHiDPIScale(m_pWindow);
     m_pBackBuffer = new Surface(this, Surface::kBackBuffer, m_pp.BackBufferWidth, m_pp.BackBufferHeight,
-                                m_pp.BackBufferFormat, D3DPOOL_DEFAULT, D3DUSAGE_RENDERTARGET);
+                                m_pp.BackBufferFormat, D3DPOOL_DEFAULT, D3DUSAGE_RENDERTARGET, m_nHiDPIScale);
     glGenTextures(1, &m_pBackBuffer->m_glRenderTex);
     glBindTexture(GL_TEXTURE_2D, m_pBackBuffer->m_glRenderTex);
-    glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA8, m_pp.BackBufferWidth, m_pp.BackBufferHeight);
+    glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA8, m_pBackBuffer->PixelWidth(), m_pBackBuffer->PixelHeight());
     m_pBackBuffer->m_glTexTarget = GL_TEXTURE_2D;
     m_pBackBuffer->m_bOwnTex = true;
     if (m_pp.EnableAutoDepthStencil)
         m_pAutoDepth = new Surface(this, Surface::kDepthStencil, m_pp.BackBufferWidth, m_pp.BackBufferHeight,
-                                   m_pp.AutoDepthStencilFormat, D3DPOOL_DEFAULT, D3DUSAGE_DEPTHSTENCIL);
+                                   m_pp.AutoDepthStencilFormat, D3DPOOL_DEFAULT, D3DUSAGE_DEPTHSTENCIL, m_nHiDPIScale);
     m_pRenderTarget = m_pBackBuffer;
     m_pRenderTarget->AddRef();
     m_pDepthStencil = m_pAutoDepth;
@@ -372,7 +378,7 @@ void Device::ApplyRenderTarget()
 {
     Surface *pDepth = m_pDepthStencil;
     // GL needs the depth buffer and the color buffer to have the same size.
-    if (pDepth && m_pRenderTarget && (pDepth->m_nWidth < m_pRenderTarget->m_nWidth || pDepth->m_nHeight < m_pRenderTarget->m_nHeight))
+    if (pDepth && m_pRenderTarget && (pDepth->PixelWidth() < m_pRenderTarget->PixelWidth() || pDepth->PixelHeight() < m_pRenderTarget->PixelHeight()))
     {
         LogOnce("dssize", "depth buffer smaller than the render target: the shim renders without depth");
         pDepth = nullptr;
@@ -515,6 +521,74 @@ static void GetDrawableSize(SDL_Window *pWindow, int *pW, int *pH)
 #endif
 }
 
+// The back buffer and its depth buffer get the pixel size of the window (HiDPI), so the picture is sharp.
+// The engine keeps its sizes in points. LT_GL_NO_HIDPI=1 keeps the back buffer at the size in points.
+static UINT MeasureHiDPIScale(SDL_Window *pWindow)
+{
+    if (getenv("LT_GL_NO_HIDPI"))
+    {
+        Log("LT_GL_NO_HIDPI: the back buffer has the window size in points");
+        return 1;
+    }
+    int ww = 0, wh = 0, dw = 0, dh = 0;
+    SDL_GetWindowSize(pWindow, &ww, &wh);
+    GetDrawableSize(pWindow, &dw, &dh);
+    if (ww <= 0 || wh <= 0 || dw <= ww)
+        return 1;
+    UINT nScale = (UINT)((dw + ww / 2) / ww);
+    if (nScale < 1 || (int)nScale * wh != dh)
+    {
+        Log("window %dx%d points, drawable %dx%d pixels: not an integer scale, the back buffer keeps the size in points", ww, wh, dw, dh);
+        return 1;
+    }
+    Log("HiDPI: the back buffer is %u times the window size in points (%dx%d pixels)", nScale, dw, dh);
+    return nScale;
+}
+
+void Device::ScaledCopyTarget(UINT w, UINT h)
+{
+    if (m_scaledCopyTex && m_scaledCopyW == w && m_scaledCopyH == h)
+        return;
+    if (m_scaledCopyFBO) glDeleteFramebuffers(1, &m_scaledCopyFBO);
+    if (m_scaledCopyTex) glDeleteTextures(1, &m_scaledCopyTex);
+    glGenTextures(1, &m_scaledCopyTex);
+    glBindTexture(GL_TEXTURE_2D, m_scaledCopyTex);
+    glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA8, w, h);
+    glGenFramebuffers(1, &m_scaledCopyFBO);
+    glBindFramebuffer(GL_FRAMEBUFFER, m_scaledCopyFBO);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, m_scaledCopyTex, 0);
+    m_scaledCopyW = w;
+    m_scaledCopyH = h;
+}
+
+void Device::BindScaledCopyFor(Surface *pSurface)
+{
+    ScaledCopyTarget(pSurface->m_nWidth, pSurface->m_nHeight);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, FramebufferFor(pSurface, nullptr));
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, m_scaledCopyFBO);
+    glDisable(GL_SCISSOR_TEST);
+    glBlitFramebuffer(0, 0, pSurface->PixelWidth(), pSurface->PixelHeight(), 0, 0, pSurface->m_nWidth, pSurface->m_nHeight,
+                      GL_COLOR_BUFFER_BIT, GL_LINEAR);
+    glBindFramebuffer(GL_FRAMEBUFFER, m_scaledCopyFBO);
+    m_bFixedStateDirty = true;
+    CheckGL("BindScaledCopyFor");
+}
+
+void Device::UploadScaled(Surface *pSurface, const uint8_t *pRGBA, const RECT &rect)
+{
+    ScaledCopyTarget(pSurface->m_nWidth, pSurface->m_nHeight);
+    glBindTexture(GL_TEXTURE_2D, m_scaledCopyTex);
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, pSurface->m_nWidth, pSurface->m_nHeight, GL_RGBA, GL_UNSIGNED_BYTE, pRGBA);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, m_scaledCopyFBO);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, FramebufferFor(pSurface, nullptr));
+    glDisable(GL_SCISSOR_TEST);
+    const GLint k = (GLint)pSurface->m_nScale;
+    glBlitFramebuffer(rect.left, rect.top, rect.right, rect.bottom, rect.left * k, rect.top * k, rect.right * k, rect.bottom * k,
+                      GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    RestoreRenderTarget();
+    CheckGL("UploadScaled");
+}
+
 HRESULT STDMETHODCALLTYPE Device::Present(const RECT *, const RECT *, HWND, const RGNDATA *)
 {
     MakeCurrent();
@@ -523,7 +597,7 @@ HRESULT STDMETHODCALLTYPE Device::Present(const RECT *, const RECT *, HWND, cons
     glBindFramebuffer(GL_READ_FRAMEBUFFER, FramebufferFor(m_pBackBuffer, nullptr));
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
     glDisable(GL_SCISSOR_TEST);
-    GLint w = m_pBackBuffer->m_nWidth, h = m_pBackBuffer->m_nHeight;
+    GLint w = m_pBackBuffer->PixelWidth(), h = m_pBackBuffer->PixelHeight();
     DumpBackBuffer(m_nFrame, w, h);
     if (!m_bGammaIdentity && CreateGammaPass())
         PresentWithGamma(dw, dh);
@@ -666,13 +740,13 @@ void Device::PresentWithGamma(int dw, int dh)
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, m_pBackBuffer->m_glRenderTex);
     glBindSampler(0, 0);
-    bool bScaled = dw != (int)m_pBackBuffer->m_nWidth || dh != (int)m_pBackBuffer->m_nHeight;
+    bool bScaled = dw != m_pBackBuffer->PixelWidth() || dh != m_pBackBuffer->PixelHeight();
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, bScaled ? GL_LINEAR : GL_NEAREST);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, bScaled ? GL_LINEAR : GL_NEAREST);
     glBindVertexArray(m_gammaVAO);
     glDrawArrays(GL_TRIANGLES, 0, 3);
     glBindVertexArray(m_vao);
-    glViewport(m_viewport.X, m_viewport.Y, m_viewport.Width, m_viewport.Height);
+    glViewport(ToPixels(m_viewport.X), ToPixels(m_viewport.Y), ToPixels(m_viewport.Width), ToPixels(m_viewport.Height));
     m_curProgram = m_gammaProg;
     m_boundSampler[0] = m_boundSampler[1] = 0;
     CheckGL("PresentWithGamma");
@@ -874,7 +948,8 @@ HRESULT STDMETHODCALLTYPE Device::StretchRect(IDirect3DSurface9 *pSourceSurface,
     glBindFramebuffer(GL_READ_FRAMEBUFFER, FramebufferFor(pSrc, nullptr));
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, FramebufferFor(pDst, nullptr));
     glDisable(GL_SCISSOR_TEST);
-    glBlitFramebuffer(s.left, s.top, s.right, s.bottom, d.left, d.top, d.right, d.bottom, GL_COLOR_BUFFER_BIT,
+    const GLint ks = (GLint)pSrc->m_nScale, kd = (GLint)pDst->m_nScale;
+    glBlitFramebuffer(s.left * ks, s.top * ks, s.right * ks, s.bottom * ks, d.left * kd, d.top * kd, d.right * kd, d.bottom * kd, GL_COLOR_BUFFER_BIT,
                       Filter == D3DTEXF_POINT || Filter == D3DTEXF_NONE ? GL_NEAREST : GL_LINEAR);
     CheckGL("StretchRect");
     ApplyRenderTarget();
@@ -894,7 +969,8 @@ HRESULT STDMETHODCALLTYPE Device::ColorFill(IDirect3DSurface9 *pSurface, const R
     BindFramebufferFor(s);
     RECT r = pRect ? *pRect : RECT{0, 0, (LONG)s->m_nWidth, (LONG)s->m_nHeight};
     glEnable(GL_SCISSOR_TEST);
-    glScissor(r.left, r.top, r.right - r.left, r.bottom - r.top);
+    const GLint k = (GLint)s->m_nScale;
+    glScissor(r.left * k, r.top * k, (r.right - r.left) * k, (r.bottom - r.top) * k);
     float c[4];
     ColorToVec(color, c);
     glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
@@ -994,7 +1070,7 @@ HRESULT STDMETHODCALLTYPE Device::Clear(DWORD Count, const D3DRECT *pRects, DWOR
     RECT vp = {(LONG)m_viewport.X, (LONG)m_viewport.Y, (LONG)(m_viewport.X + m_viewport.Width), (LONG)(m_viewport.Y + m_viewport.Height)};
     if (!Count || !pRects)
     {
-        glScissor(vp.left, vp.top, vp.right - vp.left, vp.bottom - vp.top);
+        glScissor(ToPixels(vp.left), ToPixels(vp.top), ToPixels(vp.right - vp.left), ToPixels(vp.bottom - vp.top));
         glClear(mask);
     }
     else
@@ -1005,7 +1081,7 @@ HRESULT STDMETHODCALLTYPE Device::Clear(DWORD Count, const D3DRECT *pRects, DWOR
             LONG r = std::min(pRects[i].x2, vp.right), b = std::min(pRects[i].y2, vp.bottom);
             if (r <= l || b <= t)
                 continue;
-            glScissor(l, t, r - l, b - t);
+            glScissor(ToPixels(l), ToPixels(t), ToPixels(r - l), ToPixels(b - t));
             glClear(mask);
         }
     }
@@ -1059,7 +1135,7 @@ HRESULT STDMETHODCALLTYPE Device::SetViewport(const D3DVIEWPORT9 *pViewport)
 {
     m_viewport = *pViewport;
     MakeCurrent();
-    glViewport(m_viewport.X, m_viewport.Y, m_viewport.Width, m_viewport.Height);
+    glViewport(ToPixels(m_viewport.X), ToPixels(m_viewport.Y), ToPixels(m_viewport.Width), ToPixels(m_viewport.Height));
     glDepthRangef(m_viewport.MinZ, m_viewport.MaxZ);
     return D3D_OK;
 }
@@ -1471,7 +1547,7 @@ void Device::ApplyFixedState()
     if (rs[D3DRS_SCISSORTESTENABLE])
     {
         glEnable(GL_SCISSOR_TEST);
-        glScissor(m_scissor.left, m_scissor.top, m_scissor.right - m_scissor.left, m_scissor.bottom - m_scissor.top);
+        glScissor(ToPixels(m_scissor.left), ToPixels(m_scissor.top), ToPixels(m_scissor.right - m_scissor.left), ToPixels(m_scissor.bottom - m_scissor.top));
     }
     else
         glDisable(GL_SCISSOR_TEST);
