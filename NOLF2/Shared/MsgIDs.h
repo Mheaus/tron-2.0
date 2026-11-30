@@ -187,6 +187,7 @@ enum SwitchingWorldsState
 #define MID_IOCAM								179	// Server to client: the I/O node camera (uint8 on; if on: position, rotation, target HOBJECT)
 #define MID_IONODE_PING							180	// Server to client: an I/O node ping (uint8 on, uint8 play the sound)
 #define MID_PLAYER_USE_ENERGY					162	// Client to server: a weapon uses energy (float amount). Retail id 162.
+#define MID_WEAPON_LOCK							163	// Server to client: uint8 1 locks the weapon change, 0 unlocks it. Retail id 152.
 #endif
 
 #define MID_SAVE_GAME                           181
