@@ -143,6 +143,9 @@ protected:
 
 	void		BuildHotSubInfo();
 	void		BuildHotProcInfo();
+	void		BuildHotOptimizerInfo();
+	bool		HasOptimizer() const;
+	bool		IsOptimizerHot() const;
 	void		ShowHotInfo();
 	void		KillHotInfo();
 
@@ -182,6 +185,7 @@ protected:
 
 	PlayerSubroutine * m_pHotSub;
 	PlayerSubroutine * m_pCursorSub;
+	bool				m_bOptimizerTipUsed;	// the optimizer tooltip shows the used text
 	COptimizerCtrl		m_OptimizerCtrl;	// the optimizer that opened the screen, if any
 
 	Procedural * m_pHotProc;

@@ -65,6 +65,8 @@ namespace
 	const int IDS_TOOLTIPS_WITH_TAB = 3232;
 	const int IDS_CLEAR_MEMORY = 3250;
 	const int IDS_HELP_CLEAR_MEMORY = 3251;
+	const int IDS_OPTIMIZER_UNUSED = 3252;
+	const int IDS_OPTIMIZER_USED = 3287;
 	const int IDS_DEFAULT_SYSTEM_NAME = 0;
 
 	const uint32 CMD_CLEAR_MEMORY = CMD_CUSTOM + 1;
@@ -155,6 +157,7 @@ CScreenSubroutines::CScreenSubroutines()
 	m_eHotArrowLib = FUNCTION_COMBAT;
 	m_pSysNameCtrl = LTNULL;
 	m_pToolTipToggle = LTNULL;
+	m_bOptimizerTipUsed = false;
 	m_bAlwaysShowToolTip = LTTRUE;
 	m_bToolTipKeyDown = false;
 	m_pHotStr = LTNULL;
@@ -644,6 +647,11 @@ LTBOOL CScreenSubroutines::Render(HSURFACE hDestSurf)
 
 	m_SystemMemoryCtrl.Render();
 	m_OptimizerCtrl.Update();
+	if (IsOptimizerHot() && m_OptimizerCtrl.IsUsed() != m_bOptimizerTipUsed)
+	{
+		KillHotInfo();
+		BuildHotOptimizerInfo();
+	}
 
 	// render procedural controls
 	for (int i = 0; i < 5; i++)
@@ -685,7 +693,10 @@ LTBOOL CScreenSubroutines::OnMouseMove(int x, int y)
 {
 	m_nMouseX = x;
 	m_nMouseY = y;
+	bool bOldOptimizerHot = IsOptimizerHot();
 	m_OptimizerCtrl.OnMouseMove(x, y, m_pCursorSub);
+	bool bOptimizerHot = IsOptimizerHot();
+	bool bOptimizerChanged = bOptimizerHot != bOldOptimizerHot;
 	PlayerSubroutine * pOldSub	= m_pHotSub;
 	CArcCtrl * pOldArc			= m_pHotArc;
 	Procedural * pOldProc		= m_pHotProc;
@@ -806,12 +817,16 @@ LTBOOL CScreenSubroutines::OnMouseMove(int x, int y)
 		}
 	}
 
-	if (m_pHotSub != pOldSub || m_pHotProc != pOldProc || bArrowChanged)
+	if (m_pHotSub != pOldSub || m_pHotProc != pOldProc || bArrowChanged || bOptimizerChanged)
 	{
 		KillHotInfo();
 
 		// The heat has changed.
-		if (m_eHotArrow != ARC_END_NONE)
+		if (bOptimizerHot)
+		{
+			BuildHotOptimizerInfo();
+		}
+		else if (m_eHotArrow != ARC_END_NONE)
 		{
 			BuildHotArrowInfo();
 		}
@@ -2046,6 +2061,25 @@ void CScreenSubroutines::BuildHotProcInfo()
 	}
 
 	CreateHotStr(buf);
+}
+
+// Retail CSHELL.DLL 1007f744: one string before the use, one after.
+void CScreenSubroutines::BuildHotOptimizerInfo()
+{
+	m_bOptimizerTipUsed = m_OptimizerCtrl.IsUsed();
+	char buf[1024];
+	LoadSubroutineString(m_bOptimizerTipUsed ? IDS_OPTIMIZER_USED : IDS_OPTIMIZER_UNUSED, buf, sizeof(buf));
+	CreateHotStr(buf);
+}
+
+bool CScreenSubroutines::HasOptimizer() const
+{
+	return m_OptimizerCtrl.IsActive();
+}
+
+bool CScreenSubroutines::IsOptimizerHot() const
+{
+	return m_OptimizerCtrl.IsActive() && m_OptimizerCtrl.IsHot();
 }
 
 bool CScreenSubroutines::IsToolTipVisible()
