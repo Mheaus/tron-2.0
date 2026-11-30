@@ -495,10 +495,25 @@ void CLightCycleClientMgr::CreateLocalModel(const LIGHTCYCLE_COLOR* pColor)
 		return;
 	}
 	UpdateLocalModel();
+
+	// The super cycle is open: RiderFX shows the rider on it.
+	if (pColor->szRiderFX[0])
+	{
+		CLIENTFX_CREATESTRUCT fxInit(pColor->szRiderFX, FXFLAG_LOOP, m_hLocalModel);
+		g_pClientFXMgr->CreateClientFX(&m_RiderFX, fxInit, LTTRUE);
+		if (!m_RiderFX.IsValid())
+		{
+			g_pLTClient->CPrint("LightCycleClientMgr: cannot create the rider FX %s", pColor->szRiderFX);
+		}
+	}
 }
 
 void CLightCycleClientMgr::RemoveLocalModel()
 {
+	if (m_RiderFX.IsValid())
+	{
+		g_pClientFXMgr->ShutdownClientFX(&m_RiderFX);
+	}
 	if (m_hLocalModel)
 	{
 		g_pLTClient->RemoveObject(m_hLocalModel);

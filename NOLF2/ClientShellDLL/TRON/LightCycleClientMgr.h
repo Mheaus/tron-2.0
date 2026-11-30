@@ -14,6 +14,7 @@
 #include "LightCycleTrail.h"
 #include "LightCycleButeMgr.h"
 #include "iltclient.h"
+#include "ClientFXMgr.h"
 #include <vector>
 
 class CLightCycleClientMgr
@@ -103,6 +104,7 @@ class CLightCycleClientMgr
 		float					m_fBrakeSub;
 		LTVector				m_vLastFloorPoint;
 		HOBJECT					m_hLocalModel;
+		CLIENTFX_LINK			m_RiderFX;
 		float					m_fRetryTime;
 		bool					m_bRaceSkip;
 		bool					m_bDebug;

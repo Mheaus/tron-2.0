@@ -256,6 +256,10 @@ void AILightCycle::Start()
 	{
 		PlayClientFX(const_cast<char*>(pColor->szIntroFX), m_hObject);
 	}
+	if (pColor && pColor->szRiderFX[0])
+	{
+		PlayClientFX(const_cast<char*>(pColor->szRiderFX), m_hObject, LTNULL, LTNULL, FXFLAG_LOOP);
+	}
 	m_fRezInDoneTime = fNow + kRezInDuration;
 
 	if (s_bDebug)
