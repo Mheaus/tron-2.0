@@ -500,6 +500,10 @@ void AILightCycle::GivePowerup(uint8 nType)
 	{
 		m_bShield = true;
 	}
+	else if (nType == kLCPowerup_TrailReset)
+	{
+		g_pLightCycleMgr->RestartTrail(m_hObject, CLightCycleMgr::GetFloorPoint(m_hObject));
+	}
 	else if (s_bDebug)
 	{
 		g_pLTServer->CPrint("LTCYCLE ai %s: the powerup %s is not implemented for AI", GetObjectName(m_hObject),

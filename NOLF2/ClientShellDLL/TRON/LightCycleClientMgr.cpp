@@ -557,6 +557,11 @@ void CLightCycleClientMgr::ActivatePowerup()
 			m_bLocalShield = true;
 			break;
 
+		case kLCPowerup_TrailReset:
+			// The own trail starts again under the cycle.
+			StartLocalTrail();
+			break;
+
 		default:
 			g_pLTClient->CPrint("LightCycleClientMgr: the powerup %s is not implemented. It is used without effect.", g_aszLCPowerupNames[nType]);
 			break;
