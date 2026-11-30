@@ -18,11 +18,21 @@ struct LTLetterbox
 };
 
 // Gives the part of the window, in window points, that shows a picture of bufW x bufH.
-// The picture keeps its aspect and is centered. Returns false if the picture fills the window.
+// Returns false if the picture fills the window at its own size.
+// With the GL shim, the picture is scaled with its aspect and centered.
+// dxvk-native 1.9.2 does not scale: it centers the picture at its own size. It also crops the picture
+// if Present gets a destination rect, so the dxvk build sends none.
 inline bool lt_GetLetterbox(int winW, int winH, int bufW, int bufH, LTLetterbox* pBox)
 {
 	if (winW <= 0 || winH <= 0 || bufW <= 0 || bufH <= 0 || (winW == bufW && winH == bufH))
 		return false;
+#ifndef LT_D3D9_GLES
+	pBox->w = bufW;
+	pBox->h = bufH;
+	pBox->x = (winW - bufW) / 2;
+	pBox->y = (winH - bufH) / 2;
+	return true;
+#endif
 	// Compare winW/winH with bufW/bufH without a division.
 	if ((long long)winW * bufH > (long long)winH * bufW)
 	{
