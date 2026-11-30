@@ -614,7 +614,12 @@ void CHUDArchiveBin::Render()
 
 		m_RowFrame.Draw(x, y, x + kRowWidth, y + row.fHeight);
 		if (row.bDownloading && row.fTime > 0.0f)
+		{
+			// Retail adds the bar to the row. The texture alpha is only 25 %, so a blend by alpha hides it.
+			g_pDrawPrim->SetAlphaBlendMode(DRAWPRIM_BLEND_ADD);
 			DrawQuad(m_hProgressTex, x, y, kRowWidth * LTMIN(row.fElapsed / row.fTime, 1.0f), row.fHeight, argbWhite);
+			g_pDrawPrim->SetAlphaBlendMode(DRAWPRIM_BLEND_MOD_SRCALPHA);
+		}
 		DrawQuad(m_hBadgeTex, x, y + 2.0f, kIconSize, kIconSize, argbWhite);
 		row.pNumber->SetPosition(x + 14.0f, y + 6.0f);
 		row.pNumber->Render();
