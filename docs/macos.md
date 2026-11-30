@@ -47,8 +47,29 @@ cd build-macos/rundir
 
 To start a level directly, add `+runworld worlds/retailsingleplayer/m01-01`.
 
-If you start the game from a terminal, the window can open behind the terminal.
-Click in the window before you use the keyboard.
+At start, the game window comes to the front. Set `LT_NO_RAISE=1` to keep it behind the other
+windows, for example in test runs that must not take the focus.
+
+### Application bundle
+
+To start the game from the Finder or the Dock, make a `Tron.app` after the run dir:
+
+```sh
+tools/macos/tron-app.sh build-macos ~/games/tron2 build-macos/rundir
+open build-macos/Tron.app
+```
+
+The bundle holds links to the build, a launcher that starts the game in the run dir, and an icon
+that the script makes from the 32x32 icon of the retail `Tron.exe` (with `sips` and `iconutil`).
+Nothing of the retail data goes into the repository. Make the bundle again if you move the run dir.
+Arguments after `open build-macos/Tron.app --args` go to the game.
+
+### Retina displays
+
+The bundle is `NSHighResolutionCapable`. ANGLE makes the drawable in pixels. The engine draws the
+back buffer at the resolution of the display menu, and `Present` scales it to the full drawable.
+For a sharp picture on a Retina display, pick a resolution in the display menu that is close to
+the size of the window in pixels.
 
 ## Debug traces
 
