@@ -38,13 +38,13 @@ LightCycleZone GetLightCycleZone(ILTCSBase* pBase, const LTVector& vPoint)
 CLightCycleSpeed::CLightCycleSpeed()
 {
 	memset(&m_Values, 0, sizeof(m_Values));
-	m_fManualAdd = m_fWallAdd = m_fBrakeSub = m_fZoneAdd = m_fSpeed = 0.0f;
+	m_fManualAdd = m_fWallAdd = m_fBrakeSub = m_fZoneAdd = m_fTurboAdd = m_fTurboLeft = m_fSpeed = 0.0f;
 }
 
 void CLightCycleSpeed::Init(const LIGHTCYCLE_SPEEDS& speeds)
 {
 	m_Values = speeds;
-	m_fManualAdd = m_fWallAdd = m_fBrakeSub = m_fZoneAdd = 0.0f;
+	m_fManualAdd = m_fWallAdd = m_fBrakeSub = m_fZoneAdd = m_fTurboAdd = m_fTurboLeft = 0.0f;
 	m_fSpeed = m_Values.fBaseSpeed;
 }
 
@@ -58,6 +58,18 @@ float CLightCycleSpeed::Update(float fFrameTime, bool bAccel, bool bBrake, bool 
 		m_Values.fMaxWallAccelRate, m_Values.fNormalDecelRate, fFrameTime);
 
 	float fNormal = LTMAX(m_Values.fMinSpeed, m_Values.fBaseSpeed + m_fManualAdd + m_fWallAdd - m_fBrakeSub);
+
+	// The turbo overrides the normal speed; a zone overrides the turbo.
+	if (m_fTurboLeft > 0.0f)
+	{
+		m_fTurboLeft -= fFrameTime;
+		m_fTurboAdd = Approach(m_fTurboAdd, LTMAX(0.0f, m_Values.fMaxTurboSpeed - fNormal), m_Values.fTurboAccelRate, m_Values.fTurboAccelRate, fFrameTime);
+	}
+	else
+	{
+		m_fTurboAdd = Approach(m_fTurboAdd, 0.0f, m_Values.fNormalAccelRate, m_Values.fNormalDecelRate, fFrameTime);
+	}
+	fNormal += m_fTurboAdd;
 
 	// The zone adds the difference to the zone speed. Out of the zone, the normal rates bring the cycle back.
 	const LIGHTCYCLE_GLOBALS& globals = CLightCycleButeMgr::Instance()->GetGlobals();
