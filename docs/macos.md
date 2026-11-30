@@ -68,8 +68,15 @@ Arguments after `open build-macos/Tron.app --args` go to the game.
 
 The bundle is `NSHighResolutionCapable`. ANGLE makes the drawable in pixels, so on a Retina display
 it is twice the window size. The window size in points is the resolution of the display menu, and
-the engine draws the back buffer at that resolution. `Present` scales the back buffer to the full
-drawable, so the picture fills the window but is not sharp to the pixel.
+the engine keeps all its sizes in points. The shim gives the back buffer and its depth buffer the
+pixel size of the window, and it scales the viewport, the scissor, `Clear`, `ColorFill` and
+`StretchRect` to pixels. So the 3D view, the HUD and the menus are sharp to the pixel.
+
+- The shim measures the scale once, from the first back buffer. It uses only an integer scale.
+  Another scale logs a line and keeps the size in points.
+- `LockRect` on the back buffer reads a copy at the size in points. Its unlock writes back only the
+  locked rect, so the rest of the picture stays sharp.
+- `LT_GL_NO_HIDPI=1` keeps the back buffer at the size in points.
 
 ## Debug traces
 
