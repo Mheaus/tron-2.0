@@ -4,8 +4,20 @@
 #include "d3d9_gles_platform.h"
 #include "d3d9_gles.h"
 
+#include <emscripten/em_js.h>
 #include <emscripten/html5.h>
 #include <cstdint>
+
+// The masked RENDERER string is "WebKit WebGL" on every GPU. The debug extension tells a real GPU
+// from SwiftShader or llvmpipe.
+EM_JS(void, d3dgl_web_log_gpu, (), {
+    var gl = GLctx;
+    var ext = gl.getExtension('WEBGL_debug_renderer_info');
+    var renderer = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : 'unknown (no WEBGL_debug_renderer_info)';
+    var vendor = ext ? gl.getParameter(ext.UNMASKED_VENDOR_WEBGL) : 'unknown';
+    var s3tc = !!gl.getExtension('WEBGL_compressed_texture_s3tc');
+    out('d3dgl: GPU ' + vendor + ' | ' + renderer + ', S3TC ' + (s3tc ? 'yes' : 'no'));
+});
 
 namespace d3dgl
 {
@@ -42,6 +54,8 @@ void *CreateContext(void *)
         Log("emscripten_webgl_create_context(%s) failed: %d", kCanvas, (int)ctx);
         return nullptr;
     }
+    emscripten_webgl_make_context_current(ctx);
+    d3dgl_web_log_gpu();
     return (void *)(intptr_t)ctx;
 }
 

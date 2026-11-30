@@ -15,6 +15,7 @@
 #include <dlfcn.h>
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
+#include <algorithm>
 #include "web_al.h"
 #include "web_input.h"
 #endif
@@ -198,12 +199,19 @@ static void WebFrame()
     static uint32 s_nFrames = 0;
     static uint32 s_nFramesAtReport = 0;
     static uint32 s_ReportMS = timeGetTime();
+    static std::vector<double> s_WorkMS, s_GapMS;
+    static double s_PrevStart = 0;
 
+    const double start = emscripten_get_now();
+    if (s_PrevStart > 0)
+        s_GapMS.push_back(start - s_PrevStart);
+    s_PrevStart = start;
     web_input_pump(g_Render.m_Width, g_Render.m_Height, g_CV_CursorCenter && !g_ClientGlob.m_bLostFocus);
     const bool bRunning = RunFrame(&g_ClientGlob, s_bPrevHighPriority);
     web_al_flush();
     if (bRunning)
     {
+        s_WorkMS.push_back(emscripten_get_now() - start);
         ++s_nFrames;
         uint32 nowMS = timeGetTime();
         if (nowMS - s_ReportMS >= 10000)
@@ -211,6 +219,18 @@ static void WebFrame()
             printf("frame loop: %u frames, %.1f fps over the last %.1f s, %.1f s since start\n", s_nFrames,
                 (s_nFrames - s_nFramesAtReport) * 1000.0f / (nowMS - s_ReportMS), (nowMS - s_ReportMS) / 1000.0f,
                 (nowMS - g_EngineStartMS) / 1000.0f);
+            // Work is the CPU time of one frame in the Worker. Gap is the time from one frame start to the next.
+            auto pct = [](std::vector<double> &v, double p) {
+                if (v.empty())
+                    return 0.0;
+                std::sort(v.begin(), v.end());
+                return v[std::min(v.size() - 1, (size_t)(p * v.size()))];
+            };
+            printf("frame time: work median %.2f ms p95 %.2f ms max %.2f ms, gap median %.2f ms p95 %.2f ms max %.2f ms\n",
+                pct(s_WorkMS, 0.5), pct(s_WorkMS, 0.95), pct(s_WorkMS, 1.0), pct(s_GapMS, 0.5), pct(s_GapMS, 0.95),
+                pct(s_GapMS, 1.0));
+            s_WorkMS.clear();
+            s_GapMS.clear();
             s_nFramesAtReport = s_nFrames;
             s_ReportMS = nowMS;
         }
