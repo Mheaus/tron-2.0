@@ -18,6 +18,9 @@ public:
 
     void        UpdateLayout();
 
+	// Top left corner of the weapon icon. The weapon chooser starts its intro there.
+	bool		GetIconPos(float& x, float& y) const;
+
 private:
 	enum State
 	{
@@ -44,5 +47,7 @@ private:
 	HTEXTURE	m_hCorruptTex;
 	HTEXTURE	m_hWeaponTex;
 };
+
+extern CHUDWeapon* g_pHUDWeapon;
 
 #endif
