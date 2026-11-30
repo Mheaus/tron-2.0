@@ -270,6 +270,17 @@ static char* mpeg3_decode(char* p, unsigned int length,
 }
 
 class COpenALSoundSys;
+
+const char* SoundSampleFileName( const uintptr_t* pUserData );
+
+// Logs an OpenAL error that a listener call left.
+static void CheckALListener( const char* pszCall )
+{
+	ALenum error = alGetError( );
+	if( error != AL_NO_ERROR )
+		fprintf( stderr, "OpenAL error 0x%x after %s on the listener\n", error, pszCall );
+}
+
 struct COALSource
 {
 	COALSource()
@@ -331,7 +342,7 @@ public:
 		void** ppChunk2, unsigned int* pdwChunkSize2, unsigned int dwFlags );
 	void Unlock( void* pChunk1, unsigned int dwChunkSize1, void* pChunk2, unsigned int dwChunkSize2 );
 	void HandleLoop( COpenALSoundSys* pSoundSys );
-	void DisplayError();
+	void CheckAL( const char* pszCall );
 
 
 public:
@@ -345,7 +356,7 @@ public:
 	ALuint					buffer;
 	char*					m_pSoundData;
 	uint32					m_uiSoundDataLen;
-	S32						m_userData[ MAX_USER_DATA_INDEX + 1 ];
+	uintptr_t						m_userData[ MAX_USER_DATA_INDEX + 1 ];
 	bool					m_bAllocatedSoundData;
 	S32						m_nLoopStart;
 	S32						m_nLoopEnd;
@@ -354,6 +365,8 @@ public:
 	bool					m_bLooping;
 	float					m_fVolume;
 	bool					m_bFilled;
+	// The user data that names the sound in the OpenAL error log.
+	const uintptr_t*		m_pNameData;
 
 	static 	LTLink			m_lstSampleLoopHead;
 };
@@ -362,6 +375,7 @@ LTLink CSample::m_lstSampleLoopHead;
 
 CSample::CSample( )
 {
+	m_pNameData = m_userData;
 	memset( &m_userData, 0, sizeof( m_userData ));
 	m_bLoopBlock = false;
 	Reset( );
@@ -388,34 +402,26 @@ void CSample::Reset( )
 	alGetError();
 }
 
-void CSample::DisplayError()
+void CSample::CheckAL( const char* pszCall )
 {
-	switch (error) {
-	case AL_NO_ERROR: break;
-	case AL_INVALID_NAME:
-		std::cout << "OpenAL invalid name\n";
-		break;
-	case AL_INVALID_ENUM:
-		std::cout << "OpenAL invalid Enum\n";
-		break;
-	case AL_INVALID_VALUE:
-		std::cout << "OpenAL invalid Value\n";
-		break;
-	case AL_INVALID_OPERATION:
-		std::cout << "OpenAL invalid Operation\n";
-		break;
-	case AL_OUT_OF_MEMORY:
-		std::cout << "OpenAL Out of Memory\n";
-		break;
-	}
+	error = alGetError( );
+	if( error != AL_NO_ERROR )
+		fprintf( stderr, "OpenAL error 0x%x after %s: source %u, buffer %u, sound %s\n",
+			error, pszCall, source, buffer, SoundSampleFileName( m_pNameData ));
 }
 
 void CSample::Term( )
 {
 	if( source != 0 )
+	{
 		alDeleteSources(1, &source);
+		CheckAL( "alDeleteSources" );
+	}
 	if( buffer != 0 )
+	{
 		alDeleteBuffers(1, &buffer);
+		CheckAL( "alDeleteBuffers" );
+	}
 
 	if( m_bAllocatedSoundData && m_pSoundData != NULL )
 		delete[] m_pSoundData;
@@ -444,9 +450,8 @@ bool CSample::Init( int& hResult, void* pDS, uint32 uiNumSamples,
 	if (buffer == 0)
 	{
 		alGenBuffers(1, &buffer);
+		CheckAL( "alGenBuffers" );
 		if (error != AL_NO_ERROR) {
-			std::cout << "genBuffers ";
-			DisplayError();
 			Term();
 			return false;
 		}
@@ -462,6 +467,7 @@ bool CSample::IsPlaying( )
 		return false;
 
 	alGetSourcei(source, AL_SOURCE_STATE, &status);
+	CheckAL( "alGetSourcei" );
 	if (status == AL_PLAYING)
 	{
 		return true;
@@ -482,7 +488,10 @@ void CSample::SetLooping( COpenALSoundSys* pSoundSys, bool bLoop )
 
 	m_bLooping = bLoop;
 	if( source != 0 )
+	{
 		alSourcei(source, AL_LOOPING, m_bLooping ? AL_TRUE : AL_FALSE);
+		CheckAL( "alSourcei" );
+	}
 }
 
 bool CSample::GetCurrentPosition( unsigned int* pdwPlayPos, unsigned int* pdwWritePos )
@@ -500,6 +509,7 @@ bool CSample::SetCurrentPosition( unsigned int dwStartOffset )
 		return false;
 
 	alSourcei(source, AL_BYTE_OFFSET, dwStartOffset);
+	CheckAL( "alSourcei" );
 
 	// Set the last play pos to zero, because doing this on a playing sound
 	// seems to not really set it to exactly dwStartOffset anyway.
@@ -513,40 +523,40 @@ bool CSample::Play( )
 	if( buffer == 0 )
 		return false;
 
-	error = alGetError();
-	if (error != AL_NO_ERROR) {
-		std::cout << "CSample::Play: error left by an earlier OpenAL call: ";
-		DisplayError();
-	}
+	CheckAL( "an earlier OpenAL call (before Play)" );
 
 	if (source == 0)
 	{
 		alGenSources(1, &source);
-		error = alGetError();
-		if (error != AL_NO_ERROR) {
-			std::cout << "CSample::Play genSources: ";
-			DisplayError();
+		CheckAL( "alGenSources" );
+		if (error != AL_NO_ERROR)
 			return false;
-		}
 	}
 
 	// OpenAL refuses a new buffer on a playing or paused source.
 	if (IsPlaying( ))
+	{
 		alSourceStop(source);
+		CheckAL( "alSourceStop" );
+	}
 	ALint attached = 0;
 	alGetSourcei(source, AL_BUFFER, &attached);
+	CheckAL( "alGetSourcei" );
 	if ((ALuint)attached != buffer)
+	{
 		alSourcei(source, AL_BUFFER, buffer);
-	alSourcei(source, AL_BYTE_OFFSET, m_nLastPlayPos);
-	alSource3i(source, AL_POSITION, 0, 0, 0);
-	alSourcei(source, AL_LOOPING, m_bLooping ? AL_TRUE : AL_FALSE);
-	alSourcef(source, AL_GAIN, m_fVolume);
-	alSourcePlay(source);
-	error = alGetError();
-	if (error != AL_NO_ERROR){
-		std::cout << "CSample::Play: ";
-		DisplayError();
+		CheckAL( "alSourcei" );
 	}
+	alSourcei(source, AL_BYTE_OFFSET, m_nLastPlayPos);
+	CheckAL( "alSourcei" );
+	alSource3i(source, AL_POSITION, 0, 0, 0);
+	CheckAL( "alSource3i" );
+	alSourcei(source, AL_LOOPING, m_bLooping ? AL_TRUE : AL_FALSE);
+	CheckAL( "alSourcei" );
+	alSourcef(source, AL_GAIN, m_fVolume);
+	CheckAL( "alSourcef" );
+	alSourcePlay(source);
+	CheckAL( "alSourcePlay" );
 	return true;
 }
 
@@ -556,8 +566,10 @@ bool CSample::Stop( bool bReset )
 		return false;
 
 	alSourceStop(source);
+	CheckAL( "alSourceStop" );
 
 	alGetSourcei(source, AL_BYTE_OFFSET, &m_nLastPlayPos);
+	CheckAL( "alGetSourcei" );
 	if( bReset )
 	{
 		m_nLastPlayPos = 0;
@@ -566,6 +578,7 @@ bool CSample::Stop( bool bReset )
 	if (! m_bLooping )
 	{
 		alDeleteSources(1, &source);
+		CheckAL( "alDeleteSources" );
 		source = 0;
 	}
 	return true;
@@ -602,12 +615,7 @@ bool CSample::Fill( )
 	// Make sure we're stopped.  Shouldn't get here, since buffer's are stopped
 	// when the sound ends.
 	if( IsPlaying( ))
-	{
-		error = alGetError();
-		DisplayError();
-		if (error != AL_NO_ERROR)
-			ASSERT( !"CSample::Fill:  Buffer should have been stopped before reaching fill." );
-	}
+		fprintf( stderr, "CSample::Fill: source %u still plays, sound %s\n", source, SoundSampleFileName( m_pNameData ));
 
 	if (m_waveFormat.nChannels != 1 && m_waveFormat.nChannels != 2)
 	{
@@ -631,17 +639,15 @@ bool CSample::Fill( )
 	if( source != 0 )
 	{
 		alSourceStop(source);
+		CheckAL( "alSourceStop" );
 		alSourcei(source, AL_BUFFER, 0);
+		CheckAL( "alSourcei" );
 	}
 
-	alGetError();
 	alBufferData(buffer, fmt, m_pSoundData, m_uiSoundDataLen, m_waveFormat.nSamplesPerSec);
-	error = alGetError();
-	if (error != AL_NO_ERROR) {
-		std::cout << "CSample::Fill: ";
-		DisplayError();
+	CheckAL( "alBufferData" );
+	if (error != AL_NO_ERROR)
 		return false;
-	}
 	m_bFilled = true;
 
 	return true;
@@ -666,7 +672,7 @@ public:
 	LTVector	m_velocity;
 	LTVector	m_up;
 	LTVector	m_face;
-	S32			m_userData[ MAX_USER_DATA_INDEX + 1 ];
+	uintptr_t			m_userData[ MAX_USER_DATA_INDEX + 1 ];
 };
 
 I3DObject::I3DObject( )
@@ -750,6 +756,7 @@ public:
 C3DSample::C3DSample( )
 {
 	Reset( );
+	m_sample.m_pNameData = m_userData;
 }
 
 C3DSample::~C3DSample( )
@@ -778,10 +785,16 @@ void C3DSample::ApplySourceState( )
 		return;
 
 	alSource3f(m_sample.source, AL_POSITION, -m_position.x, m_position.y, m_position.z);
+	m_sample.CheckAL( "alSource3f" );
 	alSource3f(m_sample.source, AL_VELOCITY, m_velocity.x, m_velocity.y, m_velocity.z);
+	m_sample.CheckAL( "alSource3f" );
 	alSourcef(m_sample.source, AL_REFERENCE_DISTANCE, C3D_REFERENCE_DISTANCE);
+	m_sample.CheckAL( "alSourcef" );
 	if( m_fMaxDist > 0.0f )
+	{
 		alSourcef(m_sample.source, AL_MAX_DISTANCE, m_fMaxDist);
+		m_sample.CheckAL( "alSourcef" );
+	}
 }
 
 bool C3DSample::Init( int& hResult, void* pDS, uint32 uiNumSamples, WAVEFORMATEX* pWaveFormat, LTSOUNDFILTERDATA* pFilterData )
@@ -814,8 +827,10 @@ void C3DSample::SetPosition( LTVector& pos )
 		return;
 
 	alSource3f(m_sample.source, AL_POSITION, -pos.x, pos.y, pos.z);
+	m_sample.CheckAL( "alSource3f" );
 
 	alSourcef(m_sample.source, AL_REFERENCE_DISTANCE, C3D_REFERENCE_DISTANCE);
+	m_sample.CheckAL( "alSourcef" );
 
 /*
 	// we want the relative position of the object to the inner
@@ -849,6 +864,7 @@ void C3DSample::SetVelocity( LTVector& vel )
 		return;
 
 	alSource3f(m_sample.source, AL_VELOCITY, vel.x, vel.y, vel.z);
+	m_sample.CheckAL( "alSource3f" );
 	PRINTSTUB;
 }
 
@@ -1155,6 +1171,7 @@ uint32 CStream::FillBuffer( COpenALSoundSys* pSoundSys )
 	}
 
 	alBufferData(buffer, fmt, m_pSoundData, m_uiSoundDataLen, m_pWaveFile->m_wfmt.nSamplesPerSec);
+	CheckAL( "alBufferData" );
 
 	return 1;
 }
@@ -1170,6 +1187,7 @@ bool CStream::SetCurrentPosition( unsigned int dwStartOffset )
 		return false;
 
 	alSourcef(source, AL_BYTE_OFFSET, dwStartOffset);
+	CheckAL( "alSourcef" );
 
 	// Set the last play pos to zero, because doing this on a playing sound
 	// seems to not really set it to exactly dwStartOffset anyway.
@@ -1254,7 +1272,7 @@ public:
 	virtual void		Get3DPosition( LH3DPOBJECT hObj, float* pfX, float* pfY, float* pfZ);
 	virtual void		Get3DVelocity( LH3DPOBJECT hObj, float* pfDX_per_ms, float* pfDY_per_ms, float* pfDZ_per_ms );
 	virtual void		Get3DOrientation( LH3DPOBJECT hObj, float* pfX_face, float* pfY_face, float* pfZ_face, float* pfX_up, float* pfY_up, float* pfZ_up );
-	virtual S32			Get3DUserData( LH3DPOBJECT hObj, U32 uiIndex);
+	virtual uintptr_t			Get3DUserData( LH3DPOBJECT hObj, U32 uiIndex);
 
 	// 3d sound sample functions
 	virtual LH3DSAMPLE	Allocate3DSampleHandle( LHPROVIDER hLib );
@@ -1306,7 +1324,7 @@ public:
 	virtual void		SetSampleLoopBlock( LHSAMPLE hS, S32 siLoop_start_offset, S32 siLoop_end_offset, bool bEnable);
 	virtual void		SetSampleLoop( LHSAMPLE hS, bool bLoop );
 	virtual void		SetSampleMsPosition( LHSAMPLE hS, S32 siMilliseconds );
-	virtual sint32		GetSampleUserData( LHSAMPLE hS, U32 uiIndex );
+	virtual uintptr_t		GetSampleUserData( LHSAMPLE hS, U32 uiIndex );
 	virtual uint32		GetSampleStatus( LHSAMPLE hS );
 
 	// old 2d sound stream functions
@@ -1585,6 +1603,7 @@ void COpenALSoundSys::Set3DPosition( LH3DPOBJECT hObj, float fX, float fY, float
 	if (hObj == alcontext)
 	{
 		alListener3f(AL_POSITION, fX, fY, fZ);
+		CheckALListener( "alListener3f" );
 	}
 	else
 	{
@@ -1615,6 +1634,7 @@ void COpenALSoundSys::Set3DOrientation( LH3DPOBJECT hObj, float fX_face, float f
 	ori[4] = fY_up;
 	ori[5] = fZ_up;
 	alListenerfv(AL_ORIENTATION, ori);
+	CheckALListener( "alListenerfv" );
 }
 
 void COpenALSoundSys::Set3DUserData( LH3DPOBJECT hObj, U32 uiIndex, uintptr_t siValue )
@@ -1638,7 +1658,7 @@ void COpenALSoundSys::Get3DOrientation( LH3DPOBJECT hObj, float* pfX_face, float
 {
 }
 
-S32	COpenALSoundSys::Get3DUserData( LH3DPOBJECT hObj, U32 uiIndex)
+uintptr_t	COpenALSoundSys::Get3DUserData( LH3DPOBJECT hObj, U32 uiIndex)
 {
 	if( hObj == NULL || uiIndex > MAX_USER_DATA_INDEX )
 		return 0;
@@ -1983,6 +2003,7 @@ void COpenALSoundSys::Set3DSampleVolume( LH3DSAMPLE hS, S32 siVolume )
 	if (p3DSample->m_sample.source > 0)
 	{
 		alSourcef(p3DSample->m_sample.source, AL_GAIN, p3DSample->m_sample.m_fVolume);
+		p3DSample->m_sample.CheckAL( "alSourcef" );
 	}
 }
 
@@ -2016,7 +2037,10 @@ void COpenALSoundSys::Set3DSampleDistances( LH3DSAMPLE hS, float fMax_dist, floa
 	C3DSample *sample = (C3DSample*)hS;
 	sample->m_fMaxDist = fMax_dist;
 	if( sample->m_sample.source != 0 )
+	{
 		alSourcef(sample->m_sample.source, AL_MAX_DISTANCE, fMax_dist);
+		sample->m_sample.CheckAL( "alSourcef" );
+	}
 
 }
 
@@ -2153,6 +2177,7 @@ void COpenALSoundSys::SetSampleVolume( LHSAMPLE hS, S32 siVolume )
 	if (pSample->source > 0)
 	{
 		alSourcef(pSample->source, AL_GAIN, pSample->m_fVolume);
+		pSample->CheckAL( "alSourcef" );
 	}
 }
 
@@ -2247,9 +2272,13 @@ void COpenALSoundSys::SetSampleMsPosition( LHSAMPLE hS, S32 siMilliseconds )
 	int lengthInSamples;
 
 	alGetBufferi(pSample->buffer, AL_SIZE, &sizeInBytes);
+	pSample->CheckAL( "alGetBufferi" );
 	alGetBufferi(pSample->buffer, AL_CHANNELS, &channels);
+	pSample->CheckAL( "alGetBufferi" );
 	alGetBufferi(pSample->buffer, AL_BITS, &bits);
+	pSample->CheckAL( "alGetBufferi" );
 	alGetBufferi(pSample->buffer, AL_FREQUENCY, &frequency);
+	pSample->CheckAL( "alGetBufferi" );
 
 	lengthInSamples = sizeInBytes * 8 / (channels * bits);
 	durationInMilliseconds = ((float)lengthInSamples / (float)frequency) * 1000.0f;
@@ -2261,7 +2290,7 @@ void COpenALSoundSys::SetSampleMsPosition( LHSAMPLE hS, S32 siMilliseconds )
 	char* m_pcLastError = LastError( );
 }
 
-S32	COpenALSoundSys::GetSampleUserData( LHSAMPLE hS, U32 uiIndex )
+uintptr_t	COpenALSoundSys::GetSampleUserData( LHSAMPLE hS, U32 uiIndex )
 {
 	if( hS == NULL || uiIndex > MAX_USER_DATA_INDEX )
 		return 0;
@@ -2387,9 +2416,13 @@ void COpenALSoundSys::SetStreamMsPosition( LHSTREAM hS, S32 siMilliseconds )
 	int lengthInSamples;
 
 	alGetBufferi(pStream->buffer, AL_SIZE, &sizeInBytes);
+	pStream->CheckAL( "alGetBufferi" );
 	alGetBufferi(pStream->buffer, AL_CHANNELS, &channels);
+	pStream->CheckAL( "alGetBufferi" );
 	alGetBufferi(pStream->buffer, AL_BITS, &bits);
+	pStream->CheckAL( "alGetBufferi" );
 	alGetBufferi(pStream->buffer, AL_FREQUENCY, &frequency);
+	pStream->CheckAL( "alGetBufferi" );
 
 	lengthInSamples = sizeInBytes * 8 / (channels * bits);
 	durationInMilliseconds = ((float)lengthInSamples / (float)frequency) * 1000.0f;

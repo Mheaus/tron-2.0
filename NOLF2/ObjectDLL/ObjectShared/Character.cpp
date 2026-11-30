@@ -3485,6 +3485,28 @@ LTBOOL CCharacter::SetDims(LTVector* pvDims, LTBOOL bSetLargest)
 	}
 
 
+#ifdef _TRONBUILD
+	// Retail Tron keeps the older dims rule: move by the change of the Y dim only.
+	// A drop to the floor puts a hovering character, for example Byte, under its place.
+
+	if (vNewDims.y != vOldDims.y)
+	{
+		LTVector vPos;
+		g_pLTServer->GetObjectPos( m_hObject, &vPos );
+
+		if (vNewDims.y < vOldDims.y)
+		{
+			vPos.y -= (vOldDims.y - vNewDims.y) + 0.01f;
+		}
+		else if (!IsPlayer( m_hObject ) && m_bMoveToFloor)
+		{
+			vPos.y += (vNewDims.y - vOldDims.y) + 0.01f;
+		}
+
+		g_pLTServer->SetObjectPos( m_hObject, &vPos );
+	}
+
+#else
 	// [RP] 2/25/03 - MoveObjectToFloor() teleports the object to the floor.  We care about bounding box
 	//				  collisions here so this block of code is exactly the same as MoveObjectToFloor() with 
 	//				  the exception of calling MoveObject() rather than SetObjectPos().
@@ -3515,6 +3537,8 @@ LTBOOL CCharacter::SetDims(LTVector* pvDims, LTBOOL bSetLargest)
 	g_pLTServer->GetObjectPos( m_hObject, &vPos );
 	g_pLTServer->SetObjectPos( m_hObject, &vPos );
 
+
+#endif
 
 	// Update the dims of our hit box...
 
