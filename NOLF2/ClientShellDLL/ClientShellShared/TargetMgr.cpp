@@ -1125,10 +1125,13 @@ bool CTargetMgr::IsTargetInRange()
 	{
 		return (m_fTargetRange <= g_vtReviveDistance.GetFloat());
 	}
+#ifndef _TRONBUILD
+	// Tron has no camera gadget. Its permission set 6 uses the same user flag.
 	else if( dwUserFlags & USRFLG_GADGET_CAMERA )
 	{
 		return (m_fTargetRange <= g_vtCamZoom1MaxDist.GetFloat());
 	}
+#endif
 
 #ifdef _TRONBUILD
 	return (m_fTargetRange <= m_fActivationRange);

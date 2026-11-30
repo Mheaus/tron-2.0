@@ -46,6 +46,8 @@ public:
 
 	void	RenderScope();
 
+	void	RenderPSets();
+
 	void	Toggle() {m_bEnabled = !m_bEnabled;}
 
 protected:
@@ -100,6 +102,11 @@ protected:
 
 	HTEXTURE	m_hReticleTex[NUM_RETICLES];
 	LT_POLYFT4	m_ReticlePrim;
+
+	// One ring segment for each permission set: not asked, asked and missing, asked and owned.
+	HTEXTURE	m_hPSetEmptyTex[8];
+	HTEXTURE	m_hPSetNeedTex[8];
+	HTEXTURE	m_hPSetFullTex[8];
 };
 
 #endif

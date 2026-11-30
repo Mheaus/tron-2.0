@@ -38,6 +38,8 @@ CTronTargetMgr::CTronTargetMgr() : CTargetMgr()
 	m_hQueriedTarget = LTNULL;
 	m_hDownloadTarget = LTNULL;
 	m_nDownloadProp = 0;
+	m_bShowPSets = false;
+	m_nTargetPSets = 0;
 }
 
 // ----------------------------------------------------------------------- //
@@ -66,6 +68,9 @@ void CTronTargetMgr::Update()
 		FirstUpdate();
 		m_bFirstUpdate = false;
 	}
+
+	m_bShowPSets = false;
+	m_nTargetPSets = 0;
 
 	static const bool s_bDebugPosition = getenv("LT_DEBUG_TARGET") != nullptr;
 	static float s_fNextPositionTrace = 0.0f;
@@ -181,6 +186,17 @@ void CTronTargetMgr::Update()
 		uint32 nType = 0;
 		g_pCommonLT->GetObjectType(m_hTarget, &nType);
 		g_pLTClient->CPrint("LTTARGET obj=%p type=%u user=0x%08x dist=%.1f activate=%.1f", (void*)m_hTarget, nType, dwUserFlags, fDistAway, m_fActivationRange);
+	}
+
+	// Retail: an object in range that can be activated and asks for permission sets shows them
+	// in the ring around the reticle.
+	const uint32 dwPSetFlags = USRFLG_PSET_1 | USRFLG_PSET_2 | USRFLG_PSET_3 | USRFLG_PSET_4 |
+		USRFLG_PSET_5 | USRFLG_PSET_6 | USRFLG_PSET_7 | USRFLG_PSET_8;
+	if (fDistAway <= m_fActivationRange && (dwUserFlags & USRFLG_CAN_ACTIVATE) &&
+		(dwUserFlags & (dwPSetFlags | USRFLG_PSET_RING)))
+	{
+		m_bShowPSets = true;
+		m_nTargetPSets = (uint8)((dwUserFlags & dwPSetFlags) >> 13);
 	}
 
 	// Retail Tron offers no action on a body: no carry and no search.

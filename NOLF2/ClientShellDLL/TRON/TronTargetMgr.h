@@ -26,6 +26,11 @@ public:
 	bool IsEnergyRequired() {return m_bEnergyRequired;}
 	int		GetEnergyRequired() {return m_nEnergyRequired;}
 	HOBJECT	GetDownloadTarget() {return m_hDownloadTarget;}
+
+	// True if the reticle shows the permission ring of the target. GetTargetPSets gives the
+	// permission sets that the target needs, one bit for each set.
+	bool	IsShowingPSets() const {return m_bShowPSets;}
+	uint8	GetTargetPSets() const {return m_nTargetPSets;}
 private:
 	bool		SetActivateTypeTarget();
 	bool		SetDownloadTarget();
@@ -35,6 +40,9 @@ private:
 
 	bool		m_bEnergyRequired;
 	int			m_nEnergyRequired;
+
+	bool		m_bShowPSets;
+	uint8		m_nTargetPSets;
 };
 
 #endif
