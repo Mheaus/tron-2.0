@@ -19,6 +19,7 @@
 #include "Weapon.h"
 #include "FXButeMgr.h"
 #include "LightCycleMgr.h"
+#include "VersionMgr.h"
 #include <string>
 #include <vector>
 
@@ -404,6 +405,12 @@ void CTronPlayerObj::Load(ILTMessage_Read *pMsg, uint32 dwLoadFlags)
 	LOAD_BYTE(m_byPSets);
 	LOAD_BYTE(m_byOldPSets);
 	LOAD_BYTE(m_nArmorPercentage);
+	// Before save version 8 this byte held a part of a float, not a percentage.
+	if( g_pVersionMgr->GetCurrentSaveVersion( ) < CVersionMgr::kSaveVersion__TronCharacterItems )
+	{
+		g_pLTServer->CPrint("CTronPlayerObj: older save, the armor percentage %d is reset to 0 until the next compile.", (int)m_nArmorPercentage);
+		m_nArmorPercentage = 0;
+	}
 	LOAD_WORD(m_nBuildPoints);
 	LOAD_WORD(m_nOldBuildPoints);
 
@@ -600,6 +607,12 @@ void CTronPlayerObj::HandleCompile(ILTMessage_Read *pMsg)
 	for (int i = 0; i < NUM_RATINGS; i++)
 	{
 		m_iPerformanceRatings[i] = pMsg->Readuint8();
+	}
+
+	if( getenv("LT_DEBUG_DAMAGE") )
+	{
+		g_pLTServer->CPrint("LTCOMPILE armor=%d%% ratings=%d %d %d %d %d", (int)m_nArmorPercentage,
+			m_iPerformanceRatings[0], m_iPerformanceRatings[1], m_iPerformanceRatings[2], m_iPerformanceRatings[3], m_iPerformanceRatings[4]);
 	}
 }
 
@@ -1132,7 +1145,7 @@ bool CTronPlayerObj::FilterDamage( DamageStruct *pDamageStruct )
 	bool bSelfCrush = ( pDamageStruct->eType == DT_CRUSH && pDamageStruct->hDamager == m_hObject );
 	if ( !bSelfCrush )
 	{
-		pDamageStruct->fDamage -= pDamageStruct->fDamage * ( m_nArmorPercentage / 100.0f );
+		pDamageStruct->fDamage -= pDamageStruct->fDamage * ( LTMIN( m_nArmorPercentage, 100 ) / 100.0f );
 	}
 
 	// pass the filter up the hierarchy
