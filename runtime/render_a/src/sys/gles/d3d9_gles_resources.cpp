@@ -150,6 +150,7 @@ void Surface::Upload(const RECT *pRect)
         return;
     }
     m_pDevice->MakeCurrent();
+    const double fStart = NowMs();
     glBindTexture(m_glTexTarget == GL_TEXTURE_2D ? GL_TEXTURE_2D : GL_TEXTURE_CUBE_MAP, m_glRenderTex);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
     UINT rows = RowCount(m_format, m_nHeight);
@@ -172,6 +173,10 @@ void Surface::Upload(const RECT *pRect)
         glTexSubImage2D(m_glTexTarget, m_nLevel, 0, 0, m_nWidth, m_nHeight, info.format, info.type, m_data.data());
     }
     CheckGL("Surface::Upload");
+    FrameStats &stats = CurrentFrameStats();
+    ++stats.nUploads;
+    stats.nUploadBytes += m_data.size();
+    stats.fUploadMs += NowMs() - fStart;
 }
 
 void Surface::ReadBack()
@@ -436,6 +441,7 @@ HRESULT STDMETHODCALLTYPE VertexBuffer::Unlock()
         else
             glBufferSubData(GL_ARRAY_BUFFER, m_dirtyBegin, m_dirtyEnd - m_dirtyBegin, m_data.data() + m_dirtyBegin);
         CheckGL("VertexBuffer::Unlock");
+        CurrentFrameStats().nBufferBytes += m_dirtyEnd - m_dirtyBegin;
     }
     m_dirtyBegin = (UINT)m_data.size();
     m_dirtyEnd = 0;
@@ -504,6 +510,7 @@ HRESULT STDMETHODCALLTYPE IndexBuffer::Unlock()
         else
             glBufferSubData(GL_ELEMENT_ARRAY_BUFFER, m_dirtyBegin, m_dirtyEnd - m_dirtyBegin, m_data.data() + m_dirtyBegin);
         CheckGL("IndexBuffer::Unlock");
+        CurrentFrameStats().nBufferBytes += m_dirtyEnd - m_dirtyBegin;
     }
     m_dirtyBegin = (UINT)m_data.size();
     m_dirtyEnd = 0;

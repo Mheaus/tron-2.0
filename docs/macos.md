@@ -89,12 +89,29 @@ pixel size of the window, and it scales the viewport, the scissor, `Clear`, `Col
 | `LT_DEBUG_GL_TRIGGER=<file>` | Logs each draw of the next frame after you create the file (`touch <file>`). The game deletes the file. |
 | `LT_DEBUG_GL_SOLID=1` | Draws all transformed geometry in magenta, to separate geometry problems from texture problems. |
 | `LT_GL_DUMP=<file.ppm>` | Writes the back buffer to the file every `LT_GL_DUMP_EVERY` frames (default 60). |
+| `LT_DEBUG_GL_HITCH=<ms>` | Logs each frame longer than `ms`, with the programs built and the texture uploads of that frame, and their time. |
+| `LT_GL_PROGRAM_LIST=<file>` | Sets the program list file (see below). `0` turns the list off. |
 | `LT_DEBUG_FPS=<seconds>` | Logs the frame rate (engine trace, as on Linux). |
 | `LT_GL_SWAP_INTERVAL=<n>` | Overrides the swap interval of the presentation parameters. ANGLE on Metal still syncs to the display with 0. |
 | `LT_GL_NO_PRESENT=1` | Benchmark: `Present` waits for the GPU with `glFinish` and does not swap, so the display sync does not cap the frame rate. The window shows nothing new. |
 | `LT_DEBUG_INPUTFILE=<file>` | Reads each line of the file as an input event, then deletes the file: `keydown <SDL key name>` (`_` for a space, for example `Left_Ctrl`), `keyup <name>`, `mousedown 1\|3`, `mouseup 1\|3`, `motion <dx> <dy>`, `moveto <x> <y>` (window position, also used by the next button events). Tests use it to play a game window that does not have the focus. The game renames the file before it reads it, so a line written during the read stays for the next frame. A key name gives the key of the current keyboard layout: on AZERTY, `q` presses the key in the A position. |
 | `LT_DEBUG_DISC=1` | Logs `LTDISC thrown`, `recall sent` and `returned` with the game time. |
 | `ANGLE_DEFAULT_PLATFORM` | The game sets `metal` if the variable is empty. Set `gl` to try the ANGLE OpenGL back end. |
+
+## Program warm-up
+
+ANGLE on Metal builds each generated fixed-function program in about 1 ms when the Metal shader
+cache has it, and in 30 to 50 ms when it does not. A new program at the first draw that needs it
+makes the frame wait. The first seconds of the intro cutscene need about 80 programs.
+
+The shim writes the key of each new program to `~/Library/Application Support/LithTech/d3dgl/programs.bin`.
+At the next start, the device starts the build of all the programs of the list, with
+`GL_KHR_parallel_shader_compile`, and does not wait for them. A draw waits only if its program
+is still in the build. The game logs `program warm-up: <n> programs started`.
+
+- The list grows with each program that a game session needs for the first time.
+- A list with another format (header or key size) is replaced by a new list. The game logs it.
+- The first start without a list builds each program at its first draw, as before.
 
 The subset always logs, once each, the Direct3D methods, states and formats that it does not
 support (lines that start with `d3dgl: unsupported`). It does not hide a missing feature.

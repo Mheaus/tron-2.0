@@ -248,6 +248,8 @@ add_library(${PROJECT_NAME} SHARED
     HUDBuildNoteCount.cpp
     HUDWeapon.cpp
     HUDWeapons.cpp
+    HUDIONodeCam.cpp
+    IOCamera.cpp
     ProceduralCtrl.cpp
     OptimizerCtrl.cpp
     RatingMgr.cpp

@@ -26,6 +26,35 @@ bool TraceEnabled()
     return s_bTrace;
 }
 
+double HitchThresholdMs()
+{
+    static const double s_fMs = [] {
+        const char *p = getenv("LT_DEBUG_GL_HITCH");
+        return p ? atof(p) : 0.0;
+    }();
+    return s_fMs;
+}
+
+double NowMs()
+{
+    return (double)SDL_GetPerformanceCounter() * 1000.0 / (double)SDL_GetPerformanceFrequency();
+}
+
+FrameStats &CurrentFrameStats()
+{
+    static FrameStats s_stats;
+    return s_stats;
+}
+
+DrawTimer::~DrawTimer()
+{
+    if (fStart <= 0)
+        return;
+    FrameStats &stats = CurrentFrameStats();
+    ++stats.nDraws;
+    stats.fDrawMs += NowMs() - fStart;
+}
+
 void Log(const char *pFormat, ...)
 {
     va_list args;
@@ -59,6 +88,16 @@ void CheckGL(const char *pWhere)
         return;
     for (GLenum err = glGetError(); err != GL_NO_ERROR; err = glGetError())
         Log("GL error 0x%04x in %s", err, pWhere);
+}
+
+bool HasExtension(const char *pName)
+{
+    GLint n = 0;
+    glGetIntegerv(GL_NUM_EXTENSIONS, &n);
+    for (GLint i = 0; i < n; ++i)
+        if (!strcmp((const char *)glGetStringi(GL_EXTENSIONS, i), pName))
+            return true;
+    return false;
 }
 
 bool HasS3TC()

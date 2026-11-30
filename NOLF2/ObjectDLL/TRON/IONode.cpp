@@ -4,6 +4,8 @@
 #include "TronPlayerObj.h"
 #include "CommandMgr.h"
 #include "ParsedMsg.h"
+#include "MsgIDs.h"
+#include "ServerUtilities.h"
 #include <algorithm>
 #include <vector>
 
@@ -50,6 +52,41 @@ int IONode::SetPing(const char* pszPingName, bool bOn)
 		++nNodes;
 	}
 	return nNodes;
+}
+
+void IONode::SendIOCamera(HCLIENT hClient, const CParsedMsg &cMsg)
+{
+	// As retail, the word after IOCAM is not read: a location turns the camera on.
+	CAutoMessage cOut;
+	cOut.Writeuint8(MID_IOCAM);
+	if (cMsg.GetArgCount() < 3)
+	{
+		cOut.Writeuint8(0);
+		g_pLTServer->SendToClient(cOut.Read(), hClient, MESSAGE_GUARANTEED);
+		return;
+	}
+
+	HOBJECT hLocation = LTNULL;
+	if (FindNamedObject(cMsg.GetArg(2), hLocation) != LT_OK || !hLocation)
+	{
+		g_pLTServer->CPrint("IOCAM: no object %s. The I/O node camera stays off.", cMsg.GetArg(2).c_str());
+		return;
+	}
+
+	HOBJECT hTarget = LTNULL;
+	if (cMsg.GetArgCount() > 3 && (FindNamedObject(cMsg.GetArg(3), hTarget) != LT_OK || !hTarget))
+		g_pLTServer->CPrint("IOCAM: no target %s. The client does not draw the camera view.", cMsg.GetArg(3).c_str());
+
+	LTVector vPos;
+	LTRotation rRot;
+	g_pLTServer->GetObjectPos(hLocation, &vPos);
+	g_pLTServer->GetObjectRotation(hLocation, &rRot);
+
+	cOut.Writeuint8(1);
+	cOut.WriteLTVector(vPos);
+	cOut.WriteLTRotation(rRot);
+	cOut.WriteObject(hTarget);
+	g_pLTServer->SendToClient(cOut.Read(), hClient, MESSAGE_GUARANTEED);
 }
 
 uint32 IONode::EngineMessageFn(uint32 messageID, void *pData, LTFLOAT fData)

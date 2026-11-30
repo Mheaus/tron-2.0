@@ -8,6 +8,7 @@
 #include <GLES3/gl3.h>
 #include <GLES2/gl2ext.h>
 #include <cstdint>
+#include <cstdio>
 #include <map>
 #include <string>
 #include <unordered_map>
@@ -25,6 +26,30 @@ void LogOnce(const std::string &key, const char *pFormat, ...) __attribute__((fo
 // With LT_DEBUG_GL=1, logs each GL error with the name of the operation.
 void CheckGL(const char *pWhere);
 
+double HitchThresholdMs();
+double NowMs();
+// With LT_DEBUG_GL_HITCH=<ms>, Present logs each frame that takes longer, with the GL work counted below.
+struct FrameStats
+{
+    int nPrograms = 0;
+    double fProgramMs = 0;
+    int nUploads = 0;
+    size_t nUploadBytes = 0;
+    double fUploadMs = 0;
+    size_t nBufferBytes = 0;
+    int nDraws = 0;
+    double fDrawMs = 0; // includes the program builds
+    double fPresentMs = 0;
+};
+
+// Adds the time of its scope to the draw time of the frame.
+struct DrawTimer
+{
+    double fStart = HitchThresholdMs() > 0 ? NowMs() : 0;
+    ~DrawTimer();
+};
+FrameStats &CurrentFrameStats();
+
 struct FormatInfo
 {
     bool bCompressed;
@@ -36,6 +61,7 @@ struct FormatInfo
 // Returns false for formats that the shim cannot store.
 bool GetFormatInfo(D3DFORMAT fmt, FormatInfo &info);
 bool HasS3TC();
+bool HasExtension(const char *pName);
 uint32_t RowPitch(D3DFORMAT fmt, uint32_t width);
 uint32_t RowCount(D3DFORMAT fmt, uint32_t height);
 // Converts D3D pixel rows to the GL layout of GetFormatInfo.
@@ -277,6 +303,7 @@ struct FFPKeyHash { size_t operator()(const FFPKey &k) const; };
 struct FFPProgram
 {
     GLuint program = 0;
+    bool bReady = false; // false while the link can still run on an ANGLE worker
     GLint uWorldView[4], uProj, uViewport, uHalfPixel, uTexMatrix[8], uSampler[8];
     GLint uTFactor, uAlphaRef, uFogColor, uFogParams, uTexStageConst[8];
     GLint uGlobalAmbient, uMatDiffuse, uMatAmbient, uMatSpecular, uMatEmissive, uMatPower;
@@ -292,14 +319,22 @@ struct FFPProgram
 };
 
 // Generates and caches GL programs for FFP keys.
+// The cache writes each new key to a list file. At the next start, Warm starts the build of the
+// programs in the list, so the first draw that needs one does not wait for the shader compiler.
 class FFPCache
 {
 public:
     ~FFPCache();
     FFPProgram *Get(const FFPKey &key);
     void Clear();
+    void Warm();
 private:
+    FFPProgram *Start(const FFPKey &key);
+    bool Finish(FFPProgram *p, const FFPKey &key);
+    void OpenKeyList(std::vector<FFPKey> &keys);
+    void Remember(const FFPKey &key);
     std::unordered_map<FFPKey, FFPProgram *, FFPKeyHash> m_programs;
+    FILE *m_pKeyList = nullptr;
 };
 
 class Direct3D9 final : public D3D9UnsupportedDirect3D9
@@ -483,6 +518,8 @@ private:
     struct SamplerState { GLenum minf = 0, magf = 0, wrapS = 0, wrapT = 0, wrapR = 0; float minLod = -1.0f; } m_samplerState[8];
     FFPCache m_ffp;
     uint64_t m_nFrame = 0;
+    double m_fLastPresentMs = 0;
+    void LogHitch();
 
     // Gamma ramp: Present draws the back buffer through a 256x1 lookup texture if the ramp is not the identity.
     D3DGAMMARAMP m_gammaRamp;
