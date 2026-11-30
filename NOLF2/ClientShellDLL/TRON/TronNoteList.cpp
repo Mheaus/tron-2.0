@@ -73,7 +73,7 @@ const CTronNoteList::Note* CTronNoteList::Add(const char* pszName, uint8 nMissio
 		if (have.nIndex == nIndex)
 			return &m_aNotes[nIndex];
 	}
-	m_aAcquired.push_back(Acquired{ nIndex, nMission, nLevel });
+	m_aAcquired.push_back(Acquired{ nIndex, nMission, nLevel, false });
 	if (pbNew)
 		*pbNew = true;
 	return &m_aNotes[nIndex];
@@ -100,6 +100,17 @@ const CTronNoteList::Note* CTronNoteList::Get(uint32 nIndex) const
 	return &m_aNotes[m_aAcquired[nIndex].nIndex];
 }
 
+bool CTronNoteList::IsRead(uint32 nIndex) const
+{
+	return nIndex < m_aAcquired.size() && m_aAcquired[nIndex].bRead;
+}
+
+void CTronNoteList::SetRead(uint32 nIndex)
+{
+	if (nIndex < m_aAcquired.size())
+		m_aAcquired[nIndex].bRead = true;
+}
+
 void CTronNoteList::Save(ILTMessage_Write *pMsg)
 {
 	pMsg->Writeuint16((uint16)m_aAcquired.size());
@@ -108,10 +119,11 @@ void CTronNoteList::Save(ILTMessage_Write *pMsg)
 		pMsg->WriteString(m_aNotes[have.nIndex].sName.c_str());
 		pMsg->Writeuint8(have.nMission);
 		pMsg->Writeuint8(have.nLevel);
+		pMsg->Writebool(have.bRead);
 	}
 }
 
-void CTronNoteList::Load(ILTMessage_Read *pMsg, bool bHasPlace)
+void CTronNoteList::Load(ILTMessage_Read *pMsg, bool bHasPlace, bool bHasRead)
 {
 	m_aAcquired.clear();
 	uint16 nCount = pMsg->Readuint16();
@@ -126,8 +138,14 @@ void CTronNoteList::Load(ILTMessage_Read *pMsg, bool bHasPlace)
 			nMission = pMsg->Readuint8();
 			nLevel = pMsg->Readuint8();
 		}
-		Add(szName, nMission, nLevel);
+		bool bRead = bHasRead ? pMsg->Readbool() : true;
+		bool bNew = false;
+		Add(szName, nMission, nLevel, &bNew);
+		if (bNew && bRead)
+			SetRead((uint32)m_aAcquired.size() - 1);
 	}
+	if (!bHasRead && nCount)
+		g_pLTClient->CPrint("CTronNoteList: the save is older than save version 16 and has no read flags. The %d notes of this save count as read.", (int)nCount);
 	if (!bHasPlace && nCount)
 		g_pLTClient->CPrint("CTronNoteList: the save is older than save version 12. The HUD build note count of the level omits the %d notes of this save.", (int)nCount);
 }
