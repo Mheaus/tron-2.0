@@ -6039,6 +6039,11 @@ void CInterfaceMgr::SetMouseFX(char* pFXName)
 	SAFE_STRCPY(m_szMouseFXName,pFXName);
 	if (m_MouseFX.IsValid())
 	{
+#ifdef _TRONBUILD
+		// Retail Tron removes the old cursor FX at once. A smooth shutdown leaves
+		// its looping model at the point where the FX started.
+		m_MouseFX.GetInstance()->m_bSmoothShutdown = false;
+#endif
 		m_InterfaceFXMgr.ShutdownClientFX(&m_MouseFX);
 	}
 }
