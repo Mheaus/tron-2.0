@@ -20,6 +20,8 @@
 #include "clientshell.h"
 #include "render.h"
 #include "sprite.h"
+#include "servermgr.h"
+#include "timescale.h"
 
 
 //------------------------------------------------------------------
@@ -188,7 +190,9 @@ void CClientMgr::ForwardCommandChanges(int32 *pChanges, int32 nChanges)
 
 
 // LT_DEBUG_FPS=<seconds> prints the frame rate and the slowest frame of each period to stderr.
-static void TraceFrameRate(uint32 nNowMS, uint32 nFrameMS)
+// If TimeScale is not 1, the line also gives the game time that the client
+// and the server counted in the same period.
+static void TraceFrameRate(uint32 nNowMS, uint32 nFrameMS, uint32 nGameFrameMS)
 {
     static const char *s_pPeriod = getenv("LT_DEBUG_FPS");
     if (!s_pPeriod)
@@ -198,8 +202,11 @@ static void TraceFrameRate(uint32 nNowMS, uint32 nFrameMS)
     static uint32 s_nStartMS = nNowMS;
     static uint32 s_nFrames = 0;
     static uint32 s_nWorstMS = 0;
+    static uint32 s_nClientGameMS = 0;
+    static float s_fServerStartTime = g_pServerMgr ? g_pServerMgr->m_GameTime : 0.0f;
 
     ++s_nFrames;
+    s_nClientGameMS += nGameFrameMS;
     if (nFrameMS > s_nWorstMS)
         s_nWorstMS = nFrameMS;
 
@@ -207,9 +214,22 @@ static void TraceFrameRate(uint32 nNowMS, uint32 nFrameMS)
     if (nElapsedMS < s_nPeriodMS)
         return;
 
-    fprintf(stderr, "LTFPS fps=%.1f frames=%u avg_ms=%.1f worst_ms=%u\n",
-        s_nFrames * 1000.0f / nElapsedMS, s_nFrames, (float)nElapsedMS / s_nFrames, s_nWorstMS);
+    float fServerTime = g_pServerMgr ? g_pServerMgr->m_GameTime : 0.0f;
+    if (ts_GetTimeScale() == 1.0f)
+    {
+        fprintf(stderr, "LTFPS fps=%.1f frames=%u avg_ms=%.1f worst_ms=%u\n",
+            s_nFrames * 1000.0f / nElapsedMS, s_nFrames, (float)nElapsedMS / s_nFrames, s_nWorstMS);
+    }
+    else
+    {
+        fprintf(stderr, "LTFPS fps=%.1f frames=%u avg_ms=%.1f worst_ms=%u timescale=%.2f client_x=%.2f server_x=%.2f\n",
+            s_nFrames * 1000.0f / nElapsedMS, s_nFrames, (float)nElapsedMS / s_nFrames, s_nWorstMS,
+            ts_GetTimeScale(), (float)s_nClientGameMS / nElapsedMS,
+            (fServerTime - s_fServerStartTime) * 1000.0f / nElapsedMS);
+    }
     s_nStartMS = nNowMS;
+    s_nClientGameMS = 0;
+    s_fServerStartTime = fServerTime;
     s_nFrames = 0;
     s_nWorstMS = 0;
 }
@@ -217,8 +237,8 @@ static void TraceFrameRate(uint32 nNowMS, uint32 nFrameMS)
 void CClientMgr::UpdateFrameRate()
 {
     m_FramerateTracker.Add(1.0f);
-    m_FramerateTracker.Update(m_FrameTime);
-    TraceFrameRate(m_nCurUpdateTimeMS, m_nFrameTimeMS);
+    m_FramerateTracker.Update(m_nRealFrameTimeMS / 1000.0f);
+    TraceFrameRate(m_nCurUpdateTimeMS, m_nRealFrameTimeMS, m_nFrameTimeMS);
 }
 
 
