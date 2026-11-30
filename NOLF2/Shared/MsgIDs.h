@@ -164,6 +164,8 @@ enum SwitchingWorldsState
 	// Retail CSHELL.DLL ids: the prompt is "Download Energy" (2) or "Download Health" (3).
 	#define TARGET_PROP_DOWNLOAD_ENERGY			2
 	#define TARGET_PROP_DOWNLOAD_HEALTH			3
+	// The reply holds the talk icon type of an AI (uint8), and for an icon its string id (uint32).
+	#define TARGET_PROP_TALK_ICON				7
 	// The reply holds a string id that replaces the target prompt (InfoString, BinaryBit StringOverrideID).
 	#define TARGET_PROP_STRING_OVERRIDE			8
 #endif
