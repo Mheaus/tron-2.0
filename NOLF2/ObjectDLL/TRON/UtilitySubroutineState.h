@@ -39,4 +39,7 @@ private:
 	std::vector<Entry>	m_Active;
 };
 
+// The NameId of a subroutine record of SUBROUTINES.TXT, or 0.
+uint16 GetSubroutineNameId( const char *pszName );
+
 #endif // __UTILITY_SUBROUTINE_STATE_H__

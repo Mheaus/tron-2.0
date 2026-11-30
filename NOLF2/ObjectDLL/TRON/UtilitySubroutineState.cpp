@@ -47,6 +47,11 @@ namespace
 			return std::string();
 		}
 
+		int GetInt( const char *pszTag, const char *pszKey )
+		{
+			return m_buteMgr.Exist( pszTag, pszKey ) ? m_buteMgr.GetInt( pszTag, pszKey ) : 0;
+		}
+
 		bool GetVector( const char *pszTag, const char *pszKey, LTVector &vValue )
 		{
 			if ( !m_buteMgr.Exist( pszTag, pszKey ) )
@@ -153,4 +158,10 @@ bool CUtilitySubroutineState::GetValue( const char *pszName, const char *pszKey,
 	}
 	fValue = ( pEntry->nVersion == 0 ) ? vValue.x : ( pEntry->nVersion == 1 ) ? vValue.y : vValue.z;
 	return true;
+}
+
+uint16 GetSubroutineNameId( const char *pszName )
+{
+	const std::string strTag = Butes().FindTag( pszName );
+	return strTag.empty() ? (uint16)0 : (uint16)Butes().GetInt( strTag.c_str(), "NameId" );
 }
