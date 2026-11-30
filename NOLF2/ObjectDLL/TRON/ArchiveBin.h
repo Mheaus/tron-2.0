@@ -46,6 +46,7 @@ class ArchiveBin : public Prop
 		void	ShowWindow(bool bShow);
 		bool	IsEmpty() const;
 		void	UpdateActivateFlag();
+		void	SetPSetUserFlags();
 		void	Withdraw(int nItem, CTronPlayerObj* pPlayer);
 		bool	GiveItem(Item &item, HOBJECT hPlayer);
 		void	CreateContentModels();

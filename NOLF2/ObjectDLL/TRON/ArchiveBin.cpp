@@ -135,6 +135,7 @@ uint32 ArchiveBin::EngineMessageFn(uint32 messageID, void *pData, LTFLOAT fData)
 				g_pCommonLT->SetObjectFlags(m_hObject, OFT_Flags, 0, FLAG_CLIENTNONSOLID);
 				m_dwFlags &= ~FLAG_CLIENTNONSOLID;
 				UpdateActivateFlag();
+				SetPSetUserFlags();
 				char szName[128];
 				sprintf(szName, "%s_Frame", GetObjectName(m_hObject));
 				ObjArray<HOBJECT, 1> objArray;
@@ -227,8 +228,19 @@ bool ArchiveBin::Setup()
 		return false;
 
 	UpdateActivateFlag();
+	SetPSetUserFlags();
 	CreateContentModels();
 	return true;
+}
+
+// As retail, the client reads the permission sets of the bin from its user flags. It shows them
+// in the ring around the reticle and warns the player who does not have them.
+void ArchiveBin::SetPSetUserFlags()
+{
+	const uint32 dwPSetMask = (0xffu << 13) | USRFLG_PSET_RING;
+	const uint32 dwPSetFlags = ((uint32)m_byPSets << 13) | USRFLG_PSET_RING;
+	m_dwUsrFlgs = (m_dwUsrFlgs & ~dwPSetMask) | dwPSetFlags;
+	g_pCommonLT->SetObjectFlags(m_hObject, OFT_User, dwPSetFlags, dwPSetMask);
 }
 
 // The retail bin shows its frame and one berry for each item, in the sockets of its model.
