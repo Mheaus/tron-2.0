@@ -82,6 +82,12 @@ void CConsoleVarRampMgr::HandleMsg(ILTMessage_Read *pMsg)
 		return;
 	}
 
+	if (fPeriod <= 0.0f)
+	{
+		g_pLTClient->CPrint("SINCONSOLEVAR %s: period %.2f. Nothing changes.", szVar, fPeriod);
+		return;
+	}
+
 	float fValue = 0.0f;
 	if (!GetVar(szVar, fValue))
 	{
@@ -131,10 +137,7 @@ void CConsoleVarRampMgr::Update()
 		if (ramp.fTime >= ramp.fPeriod)
 		{
 			if (ramp.bSin)
-			{
-				if (ramp.fPeriod > 0.0f)
-					ramp.fTime = fmodf(ramp.fTime, ramp.fPeriod);
-			}
+				ramp.fTime = fmodf(ramp.fTime, ramp.fPeriod);
 			else
 				ramp.bDone = true;
 		}
