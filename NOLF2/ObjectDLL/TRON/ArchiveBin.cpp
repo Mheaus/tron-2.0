@@ -130,6 +130,8 @@ uint32 ArchiveBin::EngineMessageFn(uint32 messageID, void *pData, LTFLOAT fData)
 			{
 				m_bCheckContentModels = false;
 				g_pCommonLT->SetObjectFlags(m_hObject, OFT_User, USRFLG_LONG_ACTIVATION, USRFLG_LONG_ACTIVATION);
+				g_pCommonLT->SetObjectFlags(m_hObject, OFT_Flags, 0, FLAG_CLIENTNONSOLID);
+				m_dwFlags &= ~FLAG_CLIENTNONSOLID;
 				char szName[128];
 				sprintf(szName, "%s_Frame", GetObjectName(m_hObject));
 				ObjArray<HOBJECT, 1> objArray;
@@ -212,6 +214,8 @@ void ArchiveBin::ReadArchiveBinProps(ObjectCreateStruct *pStruct)
 bool ArchiveBin::Setup()
 {
 	m_dwFlags |= FLAG_VISIBLE | FLAG_SOLID | FLAG_RAYHIT;
+	// Prop makes a prop lighter than the player non-solid on the client. Retail bins are solid: the player stands on them.
+	m_dwFlags &= ~FLAG_CLIENTNONSOLID;
 	m_dwUsrFlgs |= USRFLG_CAN_ACTIVATE | USRFLG_LONG_ACTIVATION;
 	m_ActivateTypeHandler.SetActivateType(ARCHIVEBIN_ACTIVATE_TYPE);
 	if (!Prop::Setup())
