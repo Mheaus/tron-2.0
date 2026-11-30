@@ -198,9 +198,11 @@ void CTronTargetMgr::Update()
 
 	static const bool s_bDebugTarget = getenv("LT_DEBUG_TARGET") != nullptr;
 	static HOBJECT s_hLastTarget = LTNULL;
-	if (s_bDebugTarget && m_hTarget != s_hLastTarget)
+	static float s_fLastTargetDist = 0.0f;
+	if (s_bDebugTarget && (m_hTarget != s_hLastTarget || fabsf(fDistAway - s_fLastTargetDist) > 20.0f))
 	{
 		s_hLastTarget = m_hTarget;
+		s_fLastTargetDist = fDistAway;
 		uint32 nType = 0;
 		g_pCommonLT->GetObjectType(m_hTarget, &nType);
 		g_pLTClient->CPrint("LTTARGET obj=%p type=%u user=0x%08x dist=%.1f activate=%.1f", (void*)m_hTarget, nType, dwUserFlags, fDistAway, m_fActivationRange);
