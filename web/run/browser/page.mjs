@@ -12,10 +12,29 @@ const stage = $('stage');
 const logView = $('log');
 const t0 = performance.now();
 
+const query = new URLSearchParams(location.search);
+
+// ?logpost (test hook): the log also goes to the page server, for a browser that no script can read,
+// with the page visibility and its animation frame count every 10 s.
+const posted = [];
+if (query.has('logpost')) {
+  // The test server answers "leave" when the run ends: the page then opens the cleanup page, which
+  // frees the sync access handles of this tab before the copy is removed.
+  setInterval(async () => {
+    const response = await fetch('/log', { method: 'POST', body: posted.splice(0).join('\n') }).catch(() => null);
+    if (response && (await response.text()) === 'leave') location.href = '/dev/seed.html?remove';
+  }, 500);
+  let frames = 0;
+  const tick = () => { frames++; requestAnimationFrame(tick); };
+  requestAnimationFrame(tick);
+  setInterval(() => log(`page: visibility ${document.visibilityState}, focus ${document.hasFocus()}, ${frames} page frames`), 10000);
+}
+
 function log(line) {
   const text = `[${((performance.now() - t0) / 1000).toFixed(2).padStart(7)}] ${line}`;
   console.log(text);
   logView.textContent += `${text}\n`;
+  if (query.has('logpost')) posted.push(text);
 }
 
 const gb = (bytes) => `${(bytes / 1e9).toFixed(1)} GB`;
@@ -60,7 +79,7 @@ log(`crossOriginIsolated=${self.crossOriginIsolated}`);
 const inputBuffer = createInputBuffer();
 const writer = new InputWriter(inputBuffer);
 // mouse=adjusted: pointer lock with the OS acceleration, as in the desktop game.
-const rawMouse = new URLSearchParams(location.search).get('mouse') !== 'adjusted';
+const rawMouse = query.get('mouse') !== 'adjusted';
 const inputControl = attachInput({ canvas, overlay: $('overlay'), writer, log, rawMouse });
 // For tests: headless Chromium gives no movementX under pointer lock.
 self.lithtechInput = writer;
@@ -121,7 +140,6 @@ function start(files, paths) {
     log(`worker error: ${e.message}`);
     showProblem('The game could not start.', `${e.message}. Reload the page to try again.`);
   };
-  const query = new URLSearchParams(location.search);
   const args = query.getAll('arg');
   // env=NAME=value sets an engine environment variable, for example env=LT_DEBUG_GL=1.
   const env = Object.fromEntries(query.getAll('env').map((e) => [e.slice(0, e.indexOf('=')), e.slice(e.indexOf('=') + 1)]));
@@ -251,4 +269,10 @@ document.addEventListener('fullscreenchange', () => {
   log('fullscreen: off');
 });
 
-showSetup();
+// ?autostart (test hook): start from the OPFS copy without a click. Sound and locks need a gesture.
+showSetup().then(() => {
+  if (query.has('autostart') && !$('resume').hidden) {
+    log('page: autostart from the OPFS copy, without a user gesture');
+    start(null, null);
+  }
+});
