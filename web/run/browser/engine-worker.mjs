@@ -77,6 +77,11 @@ async function start({ files, paths, inputBuffer, audioState, args = [], env = {
   });
 }
 
+// A thrown value that is not an Error shows as "[object Object]" in the page's worker error.
+const describeError = (e) => e?.stack ?? (typeof e === 'object' ? JSON.stringify(e, Object.getOwnPropertyNames(e ?? {})) : String(e));
+self.addEventListener('error', (e) => post(`worker: uncaught ${describeError(e.error ?? e.message)}`));
+self.addEventListener('unhandledrejection', (e) => post(`worker: unhandled rejection ${describeError(e.reason)}`));
+
 self.onmessage = async ({ data }) => {
   if (data.cmd === 'sync') {
     persist?.sync(data.reason);
