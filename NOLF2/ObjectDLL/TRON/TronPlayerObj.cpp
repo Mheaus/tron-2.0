@@ -479,10 +479,11 @@ void CTronPlayerObj::UpdateInterface( bool bForceUpdate )
 		CAutoMessage cMsg;
 		cMsg.Writeuint8(MID_PLAYER_INFOCHANGE);
 		cMsg.Writeuint8(IC_PSETS_ID);
-		// The client reads the sets from the first byte, as retail.
+		// Retail clients read the sets from the first byte. The native-macos
+		// client reads them from the amount, so write them in both.
 		cMsg.Writeuint8(m_byPSets);
 		cMsg.Writeuint8(0);
-		cMsg.Writefloat(0.0f);
+		cMsg.Writefloat((LTFLOAT)m_byPSets);
 		g_pLTServer->SendToClient(cMsg.Read(), m_hClient, MESSAGE_GUARANTEED);
 	}
 
