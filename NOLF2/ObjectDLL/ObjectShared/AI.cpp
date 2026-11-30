@@ -53,6 +53,21 @@
 #include "AICentralKnowledgeMgr.h"
 #include "Searchable.h"
 #include "AIGoalSpecialDamage.h"
+#ifdef _TRONBUILD
+#include "AIGoalFConMonster.h"
+
+// As retail: the FCon boss does not use the weapon of a destroyed arm.
+static bool IsDestroyedFConArmWeapon(CAIGoalMgr* pGoalMgr, CAttachmentPosition* pPosition)
+{
+	if( !pGoalMgr || !pPosition )
+	{
+		return false;
+	}
+
+	const CAIGoalFConMonster* pFConGoal = (const CAIGoalFConMonster*)pGoalMgr->FindGoalByType( kGoal_FConMonster );
+	return pFConGoal && pFConGoal->IsWeaponPositionDisabled( pPosition->GetName() );
+}
+#endif
 #include "SharedFXStructs.h"
 
 #include <algorithm>
@@ -3219,6 +3234,12 @@ LTBOOL CAI::HasWeapon(EnumAIWeaponType eWeaponType)
 	WEAPON const *pWeaponData;
 	for( int32 iWeapon=0; iWeapon < m_cWeapons; ++iWeapon )
 	{
+#ifdef _TRONBUILD
+		if( IsDestroyedFConArmWeapon( m_pGoalMgr, m_apWeaponPositions[iWeapon] ) )
+		{
+			continue;
+		}
+#endif
 		pWeaponData = g_pWeaponMgr->GetWeapon( m_apWeapons[iWeapon]->GetId() );
 		if (pWeaponData && ( pWeaponData->nAIWeaponType == eWeaponType ) )
 		{
@@ -3295,6 +3316,12 @@ CWeapon* CAI::GetWeapon(EnumAIWeaponType eWeaponType)
 	WEAPON const *pWeaponData;
 	for( int32 iWeapon=0; iWeapon < m_cWeapons; ++iWeapon )
 	{
+#ifdef _TRONBUILD
+		if( IsDestroyedFConArmWeapon( m_pGoalMgr, m_apWeaponPositions[iWeapon] ) )
+		{
+			continue;
+		}
+#endif
 		pWeaponData = g_pWeaponMgr->GetWeapon( m_apWeapons[iWeapon]->GetId() );
 		if (pWeaponData && ( pWeaponData->nAIWeaponType == eWeaponType ) )
 		{
@@ -3337,6 +3364,12 @@ LTBOOL CAI::SetCurrentWeapon( EnumAIWeaponType eWeaponType )
 	WEAPON const *pWeaponData;
 	for( int32 iWeapon=0; iWeapon < m_cWeapons; ++iWeapon )
 	{
+#ifdef _TRONBUILD
+		if( IsDestroyedFConArmWeapon( m_pGoalMgr, m_apWeaponPositions[iWeapon] ) )
+		{
+			continue;
+		}
+#endif
 		pWeaponData = g_pWeaponMgr->GetWeapon( m_apWeapons[iWeapon]->GetId() );
 		if (pWeaponData && ( pWeaponData->nAIWeaponType == eWeaponType ) )
 		{
@@ -3938,29 +3971,26 @@ HMODELSOCKET CAI::GetWeaponSocket(CWeapon* pWeapon)
 {
 	AIASSERT( pWeapon, m_hObject, "CAIHuman::GetWeaponPosition: No weapon" );
 
-	// Set up the weapon and attachment arrays so we can Enumerate the weapons
-	CWeapon* apWeapons[kMaxWeapons];
-	CAttachmentPosition* apAttachmentPositions[kMaxWeapons];
-	const uint32 cWeapons = GetAttachments()->EnumerateWeapons(apWeapons,
-		apAttachmentPositions, kMaxWeapons);
-
-	// Loop through the weapon array, looking for the weapon with the same ID.
-	// When found, save it to the selectedattachmentposition.
+	// The AI weapon list holds up to AI_MAX_WEAPONS weapons. CCharacter::kMaxWeapons
+	// is 2, and an enumeration with that limit misses the other weapons of an AI.
 	CAttachmentPosition* pSelectedAttachment = NULL;
-	for ( uint32 i = 0; i < cWeapons; i++ )
+	for ( int32 i = 0; i < m_cWeapons; i++ )
 	{
-		AIASSERT( apWeapons[i], m_hObject, "GetWeaponSocket: Invalid weapon pointer" );
-		if ( apWeapons[i]->GetId() == pWeapon->GetId() )
+		if ( m_apWeapons[i] && pWeapon && m_apWeapons[i]->GetId() == pWeapon->GetId() )
 		{
-			AIASSERT( pSelectedAttachment == NULL, m_hObject, "GetWeaponSocket: Attachment found at multiple positions" );
-			pSelectedAttachment = apAttachmentPositions[i];
+			pSelectedAttachment = m_apWeaponPositions[i];
+			break;
 		}
 	}
 
-	AIASSERT( pSelectedAttachment, m_hObject, "GetWeaponSocket: Position not found" );
+	HMODELSOCKET hSocket = INVALID_MODEL_SOCKET;
+	if ( !pSelectedAttachment )
+	{
+		g_pLTServer->CPrint( "AI %s: GetWeaponSocket finds no attachment position for the weapon.", GetName() );
+		return hSocket;
+	}
 
 	// Retreive the socket based on the attachment name
-	HMODELSOCKET hSocket;
 	LTRESULT SocketResult = g_pModelLT->GetSocket(m_hObject, const_cast<char*>(pSelectedAttachment->GetName()), hSocket);
 	AIASSERT( SocketResult == LT_OK, m_hObject, "GetWeaponSocket: Unable to get socket for transform" );
 

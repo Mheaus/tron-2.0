@@ -102,4 +102,5 @@ ADD_GOAL_TYPE(ExitLevelByRezOut)		// kGoal_ExitLevelByRezOut
 ADD_GOAL_TYPE(SeekerHitch)				// kGoal_SeekerHitch
 ADD_GOAL_TYPE(SeekerHitchDown)			// kGoal_SeekerHitchDown
 ADD_GOAL_TYPE(Glitch)					// kGoal_Glitch
+ADD_GOAL_TYPE(FConMonster)				// kGoal_FConMonster
 #endif
