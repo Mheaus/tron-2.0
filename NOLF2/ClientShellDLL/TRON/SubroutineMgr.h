@@ -174,6 +174,7 @@ public:
 	void		Update();	// advance all timers
 
 	uint16		GetNumSubroutines() {return m_SubroutineArray.size();}
+	const TronSubroutine*	GetSubroutineByIndex(uint16 i) const {return i < m_SubroutineArray.size() ? m_SubroutineArray[i] : LTNULL;}
 
 	// Search functions
 	TronSubroutine*		GetSubroutine(const char *pszName);

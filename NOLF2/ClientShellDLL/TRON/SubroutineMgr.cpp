@@ -24,6 +24,7 @@
 #include "ScreenRatings.h"
 #include "InterfaceMgr.h"
 #include "TRONPlayerStats.h"
+#include "UtilitySubroutines.h"
 #include "TronMissionButeMgr.h"
 
 #define SUBROUTINE_TAG				"Subroutine"
@@ -692,6 +693,7 @@ namespace
 		"VectorsPerRound", "PerturbMultiplier", "DamageMultiplier", "EnergyUseMultiplier",
 		"FireAnimationRateMultiplier", "RandomnessMultiplier", "ExplosionDamageMultiplier",
 		"Range", "RechargeRate", "MaxAmmoOverride", "DiscResponsivenessMultiplier", "Lifetime",
+		"AISoundVolumeScalar", "SwayAmountMultiplier", "SwaySpeedMultiplier",
 	};
 	const char* const s_aDifficultyNames[] = { "Easy", "Normal", "Hard", "VeryHard" };
 
@@ -1012,7 +1014,7 @@ void CSubroutineMgr::Compile()
 	// Compute armor, armor efficiency and sent to PlayerStats
 	ComputeArmorCoverage();
 
-	// TODO add any other Compile-related tasks here
+	UtilitySubroutines::MarkDirty();
 
 	g_pTronPlayerStats->Compile();
 }
@@ -1352,4 +1354,5 @@ void CSubroutineMgr::LoadInventory(ILTMessage_Read *pMsg)
 	}
 
 	ComputeArmorCoverage();
+	UtilitySubroutines::MarkDirty();
 }
