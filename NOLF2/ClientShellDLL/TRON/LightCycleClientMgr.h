@@ -24,6 +24,9 @@ class CLightCycleClientMgr
 		// The player physics model changes to or from PPM_LIGHTCYCLE.
 		void	OnLocalCycleOn(bool bOn);
 
+		// Puts the camera on the retail orbit around the local cycle. Called after the player camera update.
+		void	UpdateCamera(HOBJECT hCamera);
+
 		bool	IsLocalRiding() const { return m_bLocalOn; }
 		bool	IsLocalCrashed() const { return m_bLocalCrashed; }
 
@@ -104,6 +107,8 @@ class CLightCycleClientMgr
 		CLIENTFX_LINK			m_RiderFX;
 		float					m_fRetryTime;
 		bool					m_bRaceSkip;
+		float					m_fCamYaw;
+		float					m_fCamGlideStart;
 
 		// Powerups: the pickup FX of each powerup object, and the powerup of the local cycle.
 		struct PowerupFX

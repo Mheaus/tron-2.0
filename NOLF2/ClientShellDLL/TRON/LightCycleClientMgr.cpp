@@ -12,6 +12,7 @@
 #include "ClientUtilities.h"
 #include "ClientSoundMgr.h"
 #include <stdlib.h>
+#include <math.h>
 
 namespace
 {
@@ -34,11 +35,26 @@ namespace
 	const int kAcquireStringIds[kLCPowerup_Count] = { 20867, 20865, 20864, 20861, 20866, 20860, 20863, 20862, 0, 0 };
 	const int kActivateStringIds[kLCPowerup_Count] = { 20843, 20841, 20840, 20837, 20842, 8704, 8701, 8703, 8702, 0 };
 
-	// Chase camera on the cycle. These values are not taken from retail.
-	const char* const kChaseVars[3] = { "ChaseCamDistBack", "ChaseCamDistUp", "ChaseCamOffset" };
-	const float kChaseValues[3] = { 260.0f, 60.0f, 30.0f };
-	float s_fSavedChase[3] = { 100.0f, 10.0f, 50.0f };
-	bool s_bChaseSaved = false;
+	// Retail orbit camera of the cycle (CSHELL 0x1015a9e8). The keys and defaults are those of the
+	// retail profile (Profiles/Default.prf); this port reads them as console variables.
+	const float kCamZoomDefault		= 1000.0f;	// LCCamZoom: distance to the player
+	const float kCamPitchDefault	= 55.0f;	// LCCamPitch: degrees from the vertical
+	const float kCamYawDefault		= 94.0f;	// LCCamYaw: degrees; 90 is behind the cycle
+	const float kCamSpeedDefault	= 37.0f;	// LCCamSpeed: the camera turns at LCCamSpeed * 0.2 rad/s
+	const float kCamSpeedScale		= 0.2f;
+	const float kCamGlideDefault	= 1.0f;		// LCCSpeed: seconds to glide from the old view to the orbit
+
+	// Retail clamps a bad profile value back to these.
+	const float kCamPitchReset		= 45.0f;
+	const float kCamYawReset		= 94.0f;
+
+	bool CameraClipFilter(HOBJECT hObj, void* pUserData)
+	{
+		if (hObj == g_pLTClient->GetClientObject()) return false;
+		if (hObj == g_pPlayerMgr->GetMoveMgr()->GetObject()) return false;
+		if (hObj == g_pPlayerMgr->GetCamera()) return false;
+		return hObj != (HOBJECT)pUserData;
+	}
 
 	void SetVert(LT_VERTG& v, const LTVector& vPos, uint8 r, uint8 g, uint8 b, uint8 a)
 	{
@@ -72,6 +88,8 @@ CLightCycleClientMgr::CLightCycleClientMgr()
 	m_bDebug = getenv("LT_DEBUG_LIGHTCYCLE") != NULL;
 	m_nLocalPowerup = kLCPowerup_None;
 	m_bLocalShield = false;
+	m_fCamYaw = 0.0f;
+	m_fCamGlideStart = -1.0f;
 }
 
 CLightCycleClientMgr::~CLightCycleClientMgr()
@@ -364,28 +382,13 @@ void CLightCycleClientMgr::OnLocalCycleOn(bool bOn)
 	if (bOn)
 	{
 		m_bLocalCrashed = false;
-		for (int i = 0; i < 3; i++)
-		{
-			if (!s_bChaseSaved)
-			{
-				s_fSavedChase[i] = GetConsoleFloat(kChaseVars[i], s_fSavedChase[i]);
-			}
-			WriteConsoleFloat(kChaseVars[i], kChaseValues[i]);
-		}
-		s_bChaseSaved = true;
 		g_pPlayerMgr->SetExternalCamera(LTTRUE);
+		m_fCamYaw = g_pPlayerMgr->GetPlayerYaw();
+		m_fCamGlideStart = g_pLTClient->GetTime();
 	}
 	else
 	{
 		g_pPlayerMgr->SetExternalCamera(LTFALSE);
-		if (s_bChaseSaved)
-		{
-			for (int i = 0; i < 3; i++)
-			{
-				WriteConsoleFloat(kChaseVars[i], s_fSavedChase[i]);
-			}
-			s_bChaseSaved = false;
-		}
 		RemoveLocalModel();
 		m_fRetryTime = -1.0f;
 	}
@@ -743,6 +746,84 @@ void CLightCycleClientMgr::Update()
 		LTVector vCamPos;
 		g_pLTClient->GetObjectPos(g_pPlayerMgr->GetCamera(), &vCamPos);
 		g_pLTClient->SetObjectPos(m_hCanvas, &vCamPos);
+	}
+}
+
+void CLightCycleClientMgr::UpdateCamera(HOBJECT hCamera)
+{
+	// A level camera (cinematic) keeps the view.
+	if (!m_bLocalOn || !hCamera || g_pPlayerMgr->IsUsingExternalCamera()) return;
+
+	HOBJECT hMoveObj = g_pPlayerMgr->GetMoveMgr()->GetObject();
+	if (!hMoveObj) return;
+
+	float fFrameTime = g_pGameClientShell->GetFrameTime();
+	float fHeading = g_pPlayerMgr->GetPlayerYaw();
+
+	// The camera turns to the heading at a constant rate, by the shortest way.
+	float fDiff = fHeading - m_fCamYaw;
+	while (fDiff > MATH_PI) fDiff -= MATH_CIRCLE;
+	while (fDiff < -MATH_PI) fDiff += MATH_CIRCLE;
+	float fStep = fFrameTime * GetConsoleFloat("LCCamSpeed", kCamSpeedDefault) * kCamSpeedScale;
+	if (fabsf(fDiff) <= fStep)
+	{
+		m_fCamYaw = fHeading;
+	}
+	else
+	{
+		m_fCamYaw += (fDiff > 0.0f) ? fStep : -fStep;
+	}
+
+	float fZoom = GetConsoleFloat("LCCamZoom", kCamZoomDefault);
+	float fPitch = GetConsoleFloat("LCCamPitch", kCamPitchDefault);
+	float fYaw = GetConsoleFloat("LCCamYaw", kCamYawDefault);
+	if (fPitch < 0.0f || fPitch > 90.0f) fPitch = kCamPitchReset;
+	if (fYaw < 0.0f || fYaw > 360.0f) fYaw = kCamYawReset;
+
+	float fPhi = DEG2RAD(fPitch);
+	float fTheta = 3.0f * MATH_PI - m_fCamYaw + DEG2RAD(fYaw);
+
+	LTVector vTarget;
+	g_pLTClient->GetObjectPos(hMoveObj, &vTarget);
+	LTVector vWanted(vTarget.x + cosf(fTheta) * sinf(fPhi) * fZoom,
+					 vTarget.y + cosf(fPhi) * fZoom,
+					 vTarget.z + sinf(fTheta) * sinf(fPhi) * fZoom);
+
+	ClientIntersectQuery iQuery;
+	ClientIntersectInfo iInfo;
+	iQuery.m_Flags = INTERSECT_OBJECTS | IGNORE_NONSOLID | INTERSECT_HPOLY;
+	iQuery.m_From = vTarget;
+	iQuery.m_To = vWanted;
+	iQuery.m_FilterFn = CameraClipFilter;
+	iQuery.m_pUserData = m_hLocalModel;
+	if (g_pLTClient->IntersectSegment(&iQuery, &iInfo))
+	{
+		vWanted = iInfo.m_Point + iInfo.m_Plane.m_Normal;
+	}
+
+	LTVector vPos = vWanted;
+	if (m_fCamGlideStart >= 0.0f)
+	{
+		float fLeft = GetConsoleFloat("LCCSpeed", kCamGlideDefault) - (g_pLTClient->GetTime() - m_fCamGlideStart);
+		if (fLeft > 0.0f && fFrameTime < fLeft)
+		{
+			g_pLTClient->GetObjectPos(hCamera, &vPos);
+			vPos += (vWanted - vPos) * (fFrameTime / fLeft);
+		}
+		else
+		{
+			m_fCamGlideStart = -1.0f;
+		}
+	}
+
+	LTVector vDir = vTarget - vPos;
+	float fHoriz = sqrtf(vDir.x * vDir.x + vDir.z * vDir.z);
+	LTRotation rRot(atan2f(-vDir.y, fHoriz), atan2f(vDir.x, vDir.z), 0.0f);
+
+	g_pLTClient->SetObjectPosAndRotation(hCamera, &vPos, &rRot);
+	if (m_hCanvas)
+	{
+		g_pLTClient->SetObjectPos(m_hCanvas, &vPos);
 	}
 }
 
