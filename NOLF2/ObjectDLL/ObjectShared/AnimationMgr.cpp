@@ -12,7 +12,11 @@
 #include <set>
 #include <string>
 
+#ifdef _TRONBUILD
+static const char* const s_szSpecialFallback = "its current animation";
+#else
 static const char* const s_szSpecialFallback = "DXBLoop";
+#endif
 
 // Logs once for each object and animation. The AIASSERTs are empty in the _FINAL build.
 void LogMissingAnimation( HOBJECT hObject, const char* szAnimation, const char* szFallback )
@@ -721,11 +725,13 @@ void CAnimationContext::Update()
 
 		case eStateStartSpecial:
 		{
+#ifndef _TRONBUILD
 			if( m_haniSpecial == INVALID_MODEL_ANIM )
 			{
 				// Play ExplosionDeath when animation not found, to make problem very obvious.
 				m_haniSpecial = g_pLTServer->GetAnimIndex(m_hObject, "DXBLoop");
 			}
+#endif
 
             g_pLTServer->SetModelAnimation(m_hObject, m_haniSpecial);
             g_pLTServer->SetModelLooping(m_hObject, LTFALSE);
@@ -739,11 +745,13 @@ void CAnimationContext::Update()
 
 		case eStateStartSpecialLinger:
 		{
+#ifndef _TRONBUILD
 			if( m_haniSpecial == INVALID_MODEL_ANIM )
 			{
 				// Play ExplosionDeath when animation not found, to make problem very obvious.
 				m_haniSpecial = g_pLTServer->GetAnimIndex(m_hObject, "DXBLoop");
 			}
+#endif
 
             g_pLTServer->SetModelAnimation(m_hObject, m_haniSpecial);
             g_pLTServer->SetModelLooping(m_hObject, LTFALSE);
@@ -757,11 +765,13 @@ void CAnimationContext::Update()
 
 		case eStateStartSpecialLoop:
 		{
+#ifndef _TRONBUILD
 			if( m_haniSpecial == INVALID_MODEL_ANIM )
 			{
 				// Play ExplosionDeath when animation not found, to make problem very obvious.
 				m_haniSpecial = g_pLTServer->GetAnimIndex(m_hObject, "DXBLoop");
 			}
+#endif
 
             g_pLTServer->SetModelAnimation(m_hObject, m_haniSpecial);
             g_pLTServer->SetModelLooping(m_hObject, LTTRUE);
