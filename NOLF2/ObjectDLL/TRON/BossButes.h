@@ -1,11 +1,5 @@
-// ----------------------------------------------------------------------- //
-//
-// MODULE  : BossButes.h
-//
-// PURPOSE : Server reader of ATTRIBUTES\BOSSES.TXT, the values of the
-//           Tron boss Thorne.
-//
-// ----------------------------------------------------------------------- //
+// Server reader of ATTRIBUTES\BOSSES.TXT, the values of the
+// Tron boss Thorne.
 
 #ifndef __BOSS_BUTES_H__
 #define __BOSS_BUTES_H__

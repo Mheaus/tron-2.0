@@ -1,12 +1,3 @@
-// ----------------------------------------------------------------------- //
-//
-// MODULE  : BossButes.cpp
-//
-// PURPOSE : Server reader of ATTRIBUTES\BOSSES.TXT, the values of the
-//           Tron boss Thorne.
-//
-// ----------------------------------------------------------------------- //
-
 #include "StdAfx.h"
 #include "BossButes.h"
 #include "GameButeMgr.h"

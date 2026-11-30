@@ -1,14 +1,3 @@
-// ----------------------------------------------------------------------- //
-//
-// MODULE  : AIGoalFConMonster.cpp
-//
-// PURPOSE : The Tron AI goal of the FCon final boss. The level destroys
-//           the arms of the boss with name/value pairs. The goal hides the
-//           arm pieces of the model, shows the stumps and turns off the
-//           weapon of the arm. A hit on the boss plays a pain sound.
-//
-// ----------------------------------------------------------------------- //
-
 #include "StdAfx.h"
 #include "AIGoalFConMonster.h"
 #include "AI.h"
