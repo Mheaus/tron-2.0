@@ -17,6 +17,8 @@
 #include "Attachments.h"
 #include "ParsedMsg.h"
 #include "Weapon.h"
+#include "Weapons.h"
+#include "ServerButeMgr.h"
 #include "FXButeMgr.h"
 #include "LightCycleMgr.h"
 #include "VersionMgr.h"
@@ -144,6 +146,8 @@ CTronPlayerObj::CTronPlayerObj()
 	, m_cDefendType( TRONPLAYEROBJ_NO_DEFEND )
 	, m_cDefendAmmoId( WMGR_INVALID_ID )
 	, m_cDefendWeaponId( WMGR_INVALID_ID )
+	, m_pSwatWeapons( LTNULL )
+	, m_bSwatWeaponMissing( false )
 {
 	// Default sheeyot
 	memset(m_iPerformanceRatings,0,NUM_RATINGS*sizeof(uint8));
@@ -165,6 +169,11 @@ CTronPlayerObj::CTronPlayerObj()
 
 CTronPlayerObj::~CTronPlayerObj()
 {
+	if ( m_pSwatWeapons )
+	{
+		debug_delete( m_pSwatWeapons );
+		m_pSwatWeapons = LTNULL;
+	}
 }
 
 // ----------------------------------------------------------------------- //
@@ -544,6 +553,81 @@ void CTronPlayerObj::HandleCompile(ILTMessage_Read *pMsg)
 			m_iPerformanceRatings[0], m_iPerformanceRatings[1], m_iPerformanceRatings[2], m_iPerformanceRatings[3], m_iPerformanceRatings[4]);
 	}
 }
+
+// ----------------------------------------------------------------------- //
+//
+//	ROUTINE:	CTronPlayerObj::GetSwatWeapon
+//
+//	PURPOSE:	Get the fake melee weapon of the swat block (retail 0x10068180)
+//
+// ----------------------------------------------------------------------- //
+
+CWeapon* CTronPlayerObj::GetSwatWeapon()
+{
+	if ( m_pSwatWeapons )
+	{
+		return m_pSwatWeapons->GetCurWeapon();
+	}
+	if ( m_bSwatWeaponMissing )
+	{
+		return LTNULL;
+	}
+
+	char szName[64] = "";
+	g_pServerButeMgr->GetPlayerAttributeString( "SwatWeapon", szName, sizeof( szName ) );
+	WEAPON const *pWeaponData = szName[0] ? g_pWeaponMgr->GetWeapon( szName ) : LTNULL;
+	if ( !pWeaponData )
+	{
+		g_pLTServer->CPrint( "CTronPlayerObj: the SwatWeapon \"%s\" of SERVERBUTES.TXT is not a weapon. The swat block does no damage.", szName );
+		m_bSwatWeaponMissing = true;
+		return LTNULL;
+	}
+
+	m_pSwatWeapons = debug_new( CWeapons );
+	m_pSwatWeapons->Init( m_hObject );
+	m_pSwatWeapons->ObtainWeapon( pWeaponData->nId );
+	m_pSwatWeapons->ChangeWeapon( pWeaponData->nId );
+	return m_pSwatWeapons->GetCurWeapon();
+}
+
+
+// ----------------------------------------------------------------------- //
+//
+//	ROUTINE:	CTronPlayerObj::HandleSwatMeleeAttack
+//
+//	PURPOSE:	Fire the swat weapon from the fire position and path of the client (retail 0x10063d60)
+//
+// ----------------------------------------------------------------------- //
+
+void CTronPlayerObj::HandleSwatMeleeAttack(ILTMessage_Read *pMsg)
+{
+	LTVector vFirePos = pMsg->ReadLTVector();
+	LTVector vPath = pMsg->ReadLTVector();
+
+	CWeapon *pWeapon = GetSwatWeapon();
+	if ( !pWeapon )
+	{
+		return;
+	}
+	if ( vPath.MagSqr() <= 0.0f )
+	{
+		g_pLTServer->CPrint( "CTronPlayerObj: the swat attack has no direction. It is ignored." );
+		return;
+	}
+	vPath.Normalize();
+
+	WeaponFireInfo weaponFireInfo;
+	weaponFireInfo.hFiredFrom = m_hObject;
+	weaponFireInfo.vFirePos = vFirePos;
+	weaponFireInfo.vFlashPos = vFirePos;
+	weaponFireInfo.vPath = vPath;
+	WeaponState eState = pWeapon->Fire( weaponFireInfo );
+	if ( getenv( "LT_DEBUG_DAMAGE" ) )
+	{
+		g_pLTServer->CPrint( "LTSWAT fire from (%.0f %.0f %.0f) dir (%.2f %.2f %.2f) range=%d state=%d", VEC_EXPAND( vFirePos ), VEC_EXPAND( vPath ), pWeapon->GetWeaponData()->nRange, (int)eState );
+	}
+}
+
 
 // ----------------------------------------------------------------------- //
 //
