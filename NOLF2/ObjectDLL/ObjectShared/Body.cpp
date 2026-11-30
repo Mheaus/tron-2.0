@@ -1004,6 +1004,21 @@ void Body::Init(const BODYINITSTRUCT& bi)
 
     HMODELANIM hAni = g_pLTServer->GetModelAnimation(bi.pCharacter->m_hObject);
     g_pLTServer->SetModelAnimation(m_hObject, hAni);
+
+	// The body copies the animation by index. The index is only good if the body model has the same animations.
+	const char* szCharacterAni = g_pLTServer->GetAnimName(bi.pCharacter->m_hObject, hAni);
+	const char* szBodyAni = g_pLTServer->GetAnimName(m_hObject, g_pLTServer->GetModelAnimation(m_hObject));
+	if( !szCharacterAni || !szBodyAni || stricmp(szCharacterAni, szBodyAni) != 0 )
+	{
+		char szModelName[128] = { '\0' };
+		g_pModelLT->GetModelDBFilename(m_hObject, szModelName, sizeof(szModelName) - 1);
+		g_pLTServer->CPrint("Body %s (%s) has no animation %s at index %u. It plays %s.", GetObjectName(m_hObject), szModelName,
+			szCharacterAni ? szCharacterAni : "(none)", (unsigned)hAni, szBodyAni ? szBodyAni : "(none)");
+	}
+	else if( getenv("LT_DEBUG_ANIM") )
+	{
+		g_pLTServer->CPrint("LT_DEBUG_ANIM %s: body plays %s", GetObjectName(m_hObject), szBodyAni);
+	}
     g_pLTServer->SetModelLooping(m_hObject, LTFALSE);
 	g_pLTServer->SetModelPlaying( m_hObject, LTTRUE );
 
