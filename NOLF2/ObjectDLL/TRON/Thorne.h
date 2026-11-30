@@ -21,9 +21,22 @@ class ThorneBall : public ShellArmor
 		void Show( bool bShow );
 		void ResetHealth( float fMaxHitPoints );
 		bool IsDead() const { return !!m_damage.IsDead(); }
+
+		// As retail: a shot at the ball that crosses a Thorne node first goes to Thorne.
+		virtual void GetOccluders( std::vector<IHitBoxUser*>& aOccluders );
+
+	protected:
+
+		virtual uint32 EngineMessageFn( uint32 messageID, void *pData, LTFLOAT fData );
+
+	private:
+
+		void UpdateBall();
 };
 
-class CThorne : public GameBase
+// Thorne cannot take damage. Its hit box stops the shots at its body,
+// and passes the shots that cross the ball to the ball.
+class CThorne : public GameBase, public IHitBoxUser
 {
 	typedef GameBase super;
 
@@ -31,6 +44,17 @@ class CThorne : public GameBase
 
 		CThorne();
 		virtual ~CThorne();
+
+		virtual CAttachments* GetAttachments() { return LTNULL; }
+		virtual ModelSkeleton GetModelSkeleton() const { return m_eModelSkeleton; }
+		virtual void SetModelNodeLastHit( ModelNode ) {}
+		virtual LTBOOL UsingHitDetection() const { return LTTRUE; }
+		virtual HATTACHMENT GetAttachment() const { return LTNULL; }
+		virtual LTFLOAT ComputeDamageModifier( ModelNode ) { return 1.0f; }
+		virtual float GetNodeRadius( ModelSkeleton eModelSkeleton, ModelNode eModelNode );
+		virtual void UpdateClientHitBox() {}
+		virtual void GetOccluders( std::vector<IHitBoxUser*>& aOccluders );
+		virtual HOBJECT GetHitBoxObject() const { return m_hHitBox; }
 
 	protected:
 
@@ -47,6 +71,7 @@ class CThorne : public GameBase
 		void PlayStateAnimation();
 		void HandleModelString( ArgList *pArgList );
 		void Fire();
+		void CreateHitBox();
 		void CreateBall();
 		ThorneBall* GetBall();
 		bool GetFireSocketPos( LTVector &vPos );
@@ -62,6 +87,8 @@ class CThorne : public GameBase
 		std::string		m_strTargetObject;
 		LTObjRef		m_hTarget;
 		LTObjRef		m_hBall;
+		LTObjRef		m_hHitBox;
+		ModelSkeleton	m_eModelSkeleton;
 		CWeapons		m_Weapons;
 		uint8			m_nWeaponId;
 		uint8			m_nAmmoId;
