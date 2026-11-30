@@ -112,6 +112,8 @@ CMDMGR_BEGIN_REGISTER_CLASS( CTronPlayerObj )
 	CMDMGR_ADD_MSG( FULLENERGY,		1,		NULL,			"FULLENERGY")
 	CMDMGR_ADD_MSG( LOCKWEAPON,		1,		NULL,			"LOCKWEAPON")
 	CMDMGR_ADD_MSG( UNLOCKWEAPON,	1,		NULL,			"UNLOCKWEAPON")
+	CMDMGR_ADD_MSG( MANAGESUBS,		1,		NULL,			"MANAGESUBS")
+	CMDMGR_ADD_MSG( SETSUBHELP,		2,		NULL,			"SETSUBHELP <note>")
 CMDMGR_END_REGISTER_CLASS( CTronPlayerObj, CPlayerObj )
 
 // Subroutine states
@@ -1098,10 +1100,6 @@ bool CTronPlayerObj::OnTrigger(HOBJECT hSender, const CParsedMsg &cMsg)
 	// The retail levels send these player commands. This source has no code for them.
 	static CParsedMsg::CToken s_cTok_Acquire_Build_Points(TRIGGER_ACQUIRE_BUILD_POINTS);
 	static CParsedMsg::CToken s_cTok_Acquire_Note(TRIGGER_ACQUIRE_NOTE);
-	static const char* const s_aszMissingCommands[] =
-	{
-		"SETSUBHELP",
-	};
 	if (HandleConsoleVarRampCommand(GetClient(), cMsg))
 		return true;
 	if (HandleCamFXCommand(GetClient(), cMsg))
@@ -1126,13 +1124,28 @@ bool CTronPlayerObj::OnTrigger(HOBJECT hSender, const CParsedMsg &cMsg)
 		g_pLTServer->CPrint("Ping %s is %s on %d I/O node(s). No HUD ping icon is drawn.", cMsg.GetArg(1).c_str(), bOn ? "on" : "off", nNodes);
 		return true;
 	}
-	for (const char* pszCommand : s_aszMissingCommands)
+	// Retail 10065b77: MANAGESUBS opens the subroutines screen of the client with its help.
+	if (stricmp(cMsg.GetArg(0), "MANAGESUBS") == 0)
 	{
-		if (stricmp(cMsg.GetArg(0), pszCommand) == 0)
+		CAutoMessage cSubsMsg;
+		cSubsMsg.Writeuint8(MID_MANAGE_SUBS);
+		g_pLTServer->SendToClient(cSubsMsg.Read(), GetClient(), MESSAGE_GUARANTEED);
+		return true;
+	}
+	// Retail 100665a0: SETSUBHELP gives the help note without its ping and makes it the next
+	// help of the subroutines screen.
+	if (stricmp(cMsg.GetArg(0), "SETSUBHELP") == 0)
+	{
+		if (cMsg.GetArgCount() < 2 || !s_NoteTable.Find(cMsg.GetArg(1)))
 		{
-			g_pLTServer->CPrint("Player command %s is not implemented. It is ignored.", pszCommand);
+			g_pLTServer->CPrint("SETSUBHELP: unknown note %s.", cMsg.GetArgCount() < 2 ? "" : cMsg.GetArg(1).c_str());
 			return true;
 		}
+		CAutoMessage cHelpMsg;
+		cHelpMsg.Writeuint8(MID_SET_SUB_HELP);
+		cHelpMsg.WriteString(cMsg.GetArg(1));
+		g_pLTServer->SendToClient(cHelpMsg.Read(), GetClient(), MESSAGE_GUARANTEED);
+		return true;
 	}
 
 	if(cMsg.GetArg(0) == s_cTok_Acquire_Note)
