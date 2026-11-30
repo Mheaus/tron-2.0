@@ -60,7 +60,9 @@ open build-macos/Tron.app
 ```
 
 The bundle holds links to the build, a launcher that starts the game in the run dir, and an icon
-that the script makes from the 32x32 icon of the retail `Tron.exe` (with `sips` and `iconutil`).
+that the script makes from the retail data with `sips` and `iconutil`. The 16 and 32 pixel sizes use
+the 32x32 icon of `Tron.exe`. The larger sizes use the disc of the help image `HelpImg_Disc.dtx`
+in `Game.rez` (`tools/macos/rez-dtx.py`).
 Nothing of the retail data goes into the repository. Make the bundle again if you move the run dir.
 Arguments after `open build-macos/Tron.app --args` go to the game.
 
