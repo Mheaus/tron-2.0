@@ -581,7 +581,7 @@ uint32 CScreenSubroutines::OnCommand(uint32 dwCommand, uintptr_t dwParam1, uint3
 //
 //	ROUTINE:	CScreenSubroutines::UpdateMenuPieces
 //
-//	PURPOSE:	End the intro when the hub has finished its "show" animation
+//	PURPOSE:	End the intro at the end of the "show" animation of the hub
 //
 // ----------------------------------------------------------------------- //
 
