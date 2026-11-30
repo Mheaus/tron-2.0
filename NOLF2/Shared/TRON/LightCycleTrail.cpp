@@ -181,6 +181,37 @@ bool CLightCycleTrail::Sweep(const LTVector& vFrom, const LTVector& vTo, bool bO
 	return fBest >= 0.0f;
 }
 
+bool CLightCycleTrail::SeverAt(const LTVector& vPoint, std::vector<LTVector>& rCut)
+{
+	rCut.clear();
+	uint32 nSegments = GetNumSegments();
+	if (nSegments == 0) return false;
+
+	uint32 nBest = 0;
+	float fBest = -1.0f;
+	for (uint32 i = 0; i < nSegments; i++)
+	{
+		LTVector vA, vB;
+		GetSegment(i, vA, vB);
+		float fDist = DistanceXZ(vPoint, vA, vB);
+		if (fBest < 0.0f || fDist < fBest)
+		{
+			fBest = fDist;
+			nBest = i;
+		}
+	}
+
+	LTVector vCut(vPoint.x, m_Points[nBest].y, vPoint.z);
+	rCut.assign(m_Points.begin(), m_Points.begin() + nBest + 1);
+	rCut.push_back(vCut);
+
+	std::vector<LTVector> rest(m_Points.begin() + nBest + 1, m_Points.end());
+	m_Points.clear();
+	m_Points.push_back(vCut);
+	m_Points.insert(m_Points.end(), rest.begin(), rest.end());
+	return true;
+}
+
 float CLightCycleTrail::Distance(const LTVector& vPoint, bool bOwnTrail) const
 {
 	uint32 nSegments = GetNumSegments();

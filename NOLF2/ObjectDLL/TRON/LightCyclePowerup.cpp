@@ -186,8 +186,10 @@ void LightCyclePowerup::Give(HOBJECT hRider)
 	char szFX[64];
 	LTSNPrintF(szFX, sizeof(szFX), "WORLDS_LCPowerup_%s_touch", g_aszLCPowerupNames[m_nType]);
 	LTVector vPos;
+	LTRotation rRot;
 	g_pLTServer->GetObjectPos(m_hObject, &vPos);
-	PlayClientFX(szFX, LTNULL, &vPos);
+	g_pLTServer->GetObjectRotation(m_hObject, &rRot);
+	PlayClientFX(szFX, LTNULL, &vPos, &rRot);
 
 	CPlayerObj* pPlayer = g_pCharacterMgr ? g_pCharacterMgr->FindPlayer() : NULL;
 	if (pPlayer && pPlayer->m_hObject == hRider)

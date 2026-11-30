@@ -2,6 +2,7 @@
 #define __LIGHT_CYCLE_CLIENT_MGR_H__
 
 #include "LightCycleTrail.h"
+#include "LightCycleLooseWalls.h"
 #include "LightCycleButeMgr.h"
 #include "LightCycleSpeed.h"
 #include "iltclient.h"
@@ -23,6 +24,9 @@ class CLightCycleClientMgr
 
 		// The player physics model changes to or from PPM_LIGHTCYCLE.
 		void	OnLocalCycleOn(bool bOn);
+
+		// Puts the camera on the retail orbit around the local cycle. Called after the player camera update.
+		void	UpdateCamera(HOBJECT hCamera);
 
 		bool	IsLocalRiding() const { return m_bLocalOn; }
 		bool	IsLocalCrashed() const { return m_bLocalCrashed; }
@@ -47,6 +51,15 @@ class CLightCycleClientMgr
 		void	ActivatePowerup();
 		uint8	GetLocalPowerup() const { return m_nLocalPowerup; }
 
+		// The riders of the HUD roster, in the order of their add.
+		uint32	GetNumCyclists() const { return (uint32)m_Cyclists.size(); }
+		void	GetCyclistInfo(uint32 i, uint8& nColorId, uint32& nNameId, bool& bCrashed) const
+		{
+			nColorId = m_Cyclists[i]->nColorId;
+			nNameId = m_Cyclists[i]->nNameId;
+			bCrashed = m_Cyclists[i]->bCrashed;
+		}
+
 	private :
 
 		CLightCycleClientMgr();
@@ -57,6 +70,7 @@ class CLightCycleClientMgr
 			uint16				nId;
 			HOBJECT				hObject;
 			uint8				nColorId;
+			uint32				nNameId;
 			CLightCycleTrail	Trail;
 			bool				bLocal;
 			bool				bCrashed;
@@ -84,8 +98,16 @@ class CLightCycleClientMgr
 		void		ShowRetryQuestion();
 		void		SendPoint(uint8 nSubMsg, const LTVector& vPoint);
 
+		void		HandleMissileFire(ILTMessage_Read* pMsg);
+		void		HandleMissileEnd(ILTMessage_Read* pMsg);
+		void		HandleSever(ILTMessage_Read* pMsg);
+		void		UpdateMissiles(float fFrameTime);
+		void		RemoveMissile(uint32 i);
+		void		ClearMissiles();
+
 		void		CreateCanvas();
 		void		Draw(ILTDrawPrim* pDraw);
+		void		DrawTrail(ILTDrawPrim* pDraw, const CLightCycleTrail& trail, uint8 nColorId, float fNow);
 		static void	DrawCanvas(HLOCALOBJ hObj, void* pUser);
 		static void	OnRetryAnswer(LTBOOL bReturn, void* pData);
 		static void	OnEndOfLine(LTBOOL bReturn, void* pData);
@@ -104,6 +126,9 @@ class CLightCycleClientMgr
 		CLIENTFX_LINK			m_RiderFX;
 		float					m_fRetryTime;
 		bool					m_bRaceSkip;
+		float					m_fCamYaw;
+		float					m_fCamGlideStart;
+		LTVector				m_vCamPos;
 
 		// Powerups: the pickup FX of each powerup object, and the powerup of the local cycle.
 		struct PowerupFX
@@ -115,6 +140,18 @@ class CLightCycleClientMgr
 		uint8					m_nLocalPowerup;
 		bool					m_bLocalShield;
 		CLIENTFX_LINK			m_ActiveFX;
+
+		// Missiles in flight: the server decides the hits, the client moves the FX.
+		struct ClientMissile
+		{
+			uint16			nId;
+			HOBJECT			hObject;
+			CLIENTFX_LINK	FX;
+			LTVector		vPos;
+			LTVector		vDir;
+		};
+		std::vector<ClientMissile*>	m_Missiles;
+		CLightCycleLooseWalls		m_LooseWalls;
 		bool					m_bDebug;
 };
 
