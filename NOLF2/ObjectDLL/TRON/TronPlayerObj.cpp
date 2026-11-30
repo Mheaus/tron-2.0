@@ -106,6 +106,11 @@ CMDMGR_BEGIN_REGISTER_CLASS( CTronPlayerObj )
 	CMDMGR_ADD_MSG( ACQUIREPRIM,	-1,		NULL,			"ENDLIGHTCYCLE")
 	CMDMGR_ADD_MSG( ACQUIREPRIM,	-1,		NULL,			"STARTSUPERCYCLE")
 	CMDMGR_ADD_MSG( ACQUIREPSET,	2,		NULL,			"ACQUIREPSET <1-8>")
+	CMDMGR_ADD_MSG( SETHITPOINTS,	2,		NULL,			"SETHITPOINTS <hit points>")
+	CMDMGR_ADD_MSG( SETENERGY,		2,		NULL,			"SETENERGY <energy>")
+	CMDMGR_ADD_MSG( FULLENERGY,		1,		NULL,			"FULLENERGY")
+	CMDMGR_ADD_MSG( LOCKWEAPON,		1,		NULL,			"LOCKWEAPON")
+	CMDMGR_ADD_MSG( UNLOCKWEAPON,	1,		NULL,			"UNLOCKWEAPON")
 CMDMGR_END_REGISTER_CLASS( CTronPlayerObj, CPlayerObj )
 
 // Subroutine states
@@ -570,6 +575,69 @@ void CTronPlayerObj::HandleCompile(ILTMessage_Read *pMsg)
 
 // ----------------------------------------------------------------------- //
 //
+//	ROUTINE:	CTronPlayerObj::HandleEnergyAndWeaponCommand
+//
+//	PURPOSE:	The retail player commands SETHITPOINTS, SETENERGY, FULLENERGY
+//				(OBJECT.LTO 0x10079250, 0x1007934b, 0x10078596), LOCKWEAPON
+//				and UNLOCKWEAPON (0x100655d0, 0x100656a0)
+//
+// ----------------------------------------------------------------------- //
+
+bool CTronPlayerObj::HandleEnergyAndWeaponCommand(const CParsedMsg &cMsg)
+{
+	static CParsedMsg::CToken s_cTok_SetHitPoints("SETHITPOINTS");
+	static CParsedMsg::CToken s_cTok_SetEnergy("SETENERGY");
+	static CParsedMsg::CToken s_cTok_FullEnergy("FULLENERGY");
+	static CParsedMsg::CToken s_cTok_LockWeapon("LOCKWEAPON");
+	static CParsedMsg::CToken s_cTok_UnlockWeapon("UNLOCKWEAPON");
+
+	const CParsedMsg::CToken &cCommand = cMsg.GetArg(0);
+	if (cCommand == s_cTok_SetHitPoints || cCommand == s_cTok_SetEnergy)
+	{
+		if (cMsg.GetArgCount() < 2)
+		{
+			g_pLTServer->CPrint("%s: no value. Ignoring the command.", cCommand.c_str());
+			return true;
+		}
+		float fValue = (float)atof(cMsg.GetArg(1));
+		if (cCommand == s_cTok_SetHitPoints)
+		{
+			if (fValue < 1.0f)
+			{
+				g_pLTServer->CPrint("Warning: Cannot set hit points to %.1f, minimal acceptable value is 1.0", fValue);
+				g_pLTServer->CPrint("         Ignoring trigger \"SetHitPoints\"");
+				return true;
+			}
+			m_damage.SetHitPoints(LTMIN(fValue, m_damage.GetMaxHitPoints()));
+		}
+		else
+		{
+			// Retail clamps the energy to the maximum hit points. The maximum energy is the limit that makes sense.
+			m_damage.SetEnergy(LTCLAMP(fValue, 0.0f, m_damage.GetMaxEnergy()));
+		}
+		return true;
+	}
+	if (cCommand == s_cTok_FullEnergy)
+	{
+		m_damage.SetEnergy(m_damage.GetMaxEnergy());
+		return true;
+	}
+	if (cCommand == s_cTok_LockWeapon || cCommand == s_cTok_UnlockWeapon)
+	{
+		if (m_hClient)
+		{
+			CAutoMessage cLockMsg;
+			cLockMsg.Writeuint8(MID_WEAPON_LOCK);
+			cLockMsg.Writeuint8(cCommand == s_cTok_LockWeapon ? 1 : 0);
+			g_pLTServer->SendToClient(cLockMsg.Read(), m_hClient, MESSAGE_GUARANTEED);
+		}
+		return true;
+	}
+	return false;
+}
+
+// ----------------------------------------------------------------------- //
+//
 //	ROUTINE:	CTronPlayerObj::UseEnergy
 //
 //	PURPOSE:	Take the energy of a weapon shot from the player
@@ -1002,6 +1070,11 @@ bool CTronPlayerObj::OnTrigger(HOBJECT hSender, const CParsedMsg &cMsg)
 	static CParsedMsg::CToken s_cTok_End_LightCycle(TRIGGER_END_LIGHTCYCLE);
 	static CParsedMsg::CToken s_cTok_Start_SuperCycle(TRIGGER_START_SUPERCYCLE);
 	static CParsedMsg::CToken s_cTok_Acquire_PSet(TRIGGER_ACQUIRE_PSET);
+
+	if (HandleEnergyAndWeaponCommand(cMsg))
+	{
+		return true;
+	}
 
 	// The retail levels send these player commands. This source has no code for them.
 	static CParsedMsg::CToken s_cTok_Acquire_Build_Points(TRIGGER_ACQUIRE_BUILD_POINTS);

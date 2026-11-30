@@ -103,6 +103,11 @@ public:
 	
 	void			ResetWeapons();
 
+#ifdef _TRONBUILD
+	// The level commands LOCKWEAPON and UNLOCKWEAPON: no weapon change while locked.
+	void			SetWeaponsLocked( bool bLocked ) { m_bWeaponsLocked = bLocked; }
+#endif
+
 	// Change to the next logical ammo type / weapon (called by ClientWeapon)
 	void            AutoSelectWeapon();
 	
@@ -137,6 +142,10 @@ private:
 
 	// true if all weapons are visible
 	bool             m_bWeaponsVisible;
+
+#ifdef _TRONBUILD
+	bool             m_bWeaponsLocked;
+#endif
 
 	// default weapon to switch to when holstering weapons
 	// or there is nothing else to switch to

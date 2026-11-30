@@ -14,6 +14,7 @@
 #include "MsgIDs.h"
 #include "TronInterfaceMgr.h"
 #include "TronPlayerMgr.h"
+#include "ClientWeaponMgr.h"
 #include "TronTargetMgr.h"
 #include "GameClientShell.h"
 #include "TronMissionButeMgr.h"
@@ -283,6 +284,12 @@ LTBOOL CTronInterfaceMgr::OnMessage(uint8 messageID, ILTMessage_Read *pMsg)
 		case MID_IOCAM:
 		{
 			m_IOCamera.HandleMessage(pMsg);
+			return LTTRUE;
+		}
+
+		case MID_WEAPON_LOCK:
+		{
+			g_pPlayerMgr->GetClientWeaponMgr()->SetWeaponsLocked(pMsg->Readuint8() != 0);
 			return LTTRUE;
 		}
 

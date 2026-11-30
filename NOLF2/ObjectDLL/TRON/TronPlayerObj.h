@@ -64,6 +64,11 @@ class CTronPlayerObj : public CPlayerObj
 		// A weapon of the client uses energy (retail message 162).
 		void UseEnergy(float fAmount);
 
+	protected:
+		bool HandleEnergyAndWeaponCommand(const CParsedMsg &cMsg);
+
+	public:
+
 		// Defense
 		virtual bool	IsDefending() const;
 		virtual float	GetDefensePercentage( LTVector const *pDamageDir = 0 ) const;
