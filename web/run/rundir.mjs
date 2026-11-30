@@ -16,6 +16,9 @@ const REZ_LINKS = {
   'gamep6.rez': 'gamep6.rez',
 };
 
+// The retail archives that the engine needs. The page checks a picked folder against this list.
+export const RETAIL_REZ = Object.values(REZ_LINKS);
+
 // Run dir path -> key of the modules object.
 const MODULE_FILES = {
   'libCShell.so': 'cshell',

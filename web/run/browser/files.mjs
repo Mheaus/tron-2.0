@@ -37,12 +37,13 @@ async function writeManifest(dir, manifest) {
 // OPFS has no folders here: "Profiles/Player.txt" is stored as "Profiles%2FPlayer.txt".
 const opfsName = (path) => encodeURIComponent(path);
 
-async function copyIntoOpfs(dir, entries, log) {
+async function copyIntoOpfs(dir, entries, log, progress) {
   const reader = new FileReaderSync();
   const total = entries.reduce((n, e) => n + e.file.size, 0);
   let done = 0;
   let nextReport = 0.1;
   const t0 = performance.now();
+  progress(0, total);
   for (const { name, file } of entries) {
     const h = await (await dir.getFileHandle(opfsName(name), { create: true })).createSyncAccessHandle();
     try {
@@ -51,6 +52,7 @@ async function copyIntoOpfs(dir, entries, log) {
         const chunk = new Uint8Array(reader.readAsArrayBuffer(file.slice(at, at + COPY_CHUNK)));
         h.write(chunk, { at });
         done += chunk.length;
+        progress(done, total);
         if (done / total >= nextReport) {
           log(`opfs: copied ${(done / 1e6).toFixed(0)} of ${(total / 1e6).toFixed(0)} MB`);
           nextReport += 0.1;
@@ -69,7 +71,8 @@ const describe = (entries) => Object.fromEntries(entries.map(({ name, file }) =>
 
 // entries: [{ name, file }] from the folder pick, or null to use the copy from an earlier visit.
 // Returns the list for the WORKERFS mount: [{ name, data }], where data is a File or { size, handle }.
-export async function prepareArchives(entries, log) {
+// progress(done, total) gets the copied bytes. storageError(info) gets a failed copy, for the page.
+export async function prepareArchives(entries, log, progress = () => {}, storageError = () => {}) {
   let dir;
   try {
     dir = await opfsDir();
@@ -82,14 +85,26 @@ export async function prepareArchives(entries, log) {
   const manifest = await readManifest(dir);
   if (entries) {
     const wantedManifest = describe(entries);
-    if (JSON.stringify(manifest) !== JSON.stringify(wantedManifest)) {
-      log(manifest ? 'opfs: the copy differs from the picked folder, copying again' : 'opfs: no copy yet, copying the picked folder');
+    const sameManifest = JSON.stringify(manifest) === JSON.stringify(wantedManifest);
+    // An evicted or cut file keeps its manifest entry, so check the files too.
+    const damaged = sameManifest ? (await checkCopy()).missing : [];
+    if (!sameManifest || damaged.length) {
+      let toCopy = entries;
+      if (!manifest) log('opfs: no copy yet, copying the picked folder');
+      else if (!sameManifest) log('opfs: the copy differs from the picked folder, copying again');
+      else {
+        log(`opfs: ${damaged.length} files of the copy are missing or cut, copying them again: ${damaged.join(' ')}`);
+        toCopy = entries.filter((e) => damaged.includes(e.name));
+      }
       try {
         if (manifest) await dir.removeEntry(MANIFEST);
-        await copyIntoOpfs(dir, entries, log);
+        await copyIntoOpfs(dir, toCopy, log, progress);
         await writeManifest(dir, wantedManifest);
       } catch (e) {
         log(`opfs: copy failed (${e.name}: ${e.message}), reading the picked files with FileReaderSync`);
+        const estimate = await navigator.storage.estimate().catch(() => ({}));
+        storageError({ name: e.name, message: e.message, needed: Object.values(wantedManifest).reduce((n, f) => n + f.size, 0),
+          quota: estimate.quota, usage: estimate.usage });
         return entries.map(({ name, file }) => ({ name, data: file }));
       }
     } else {
@@ -107,6 +122,37 @@ export async function prepareArchives(entries, log) {
   }
   log(`opfs: ${blobs.length} sync access handles open`);
   return blobs;
+}
+
+// Checks the copy of an earlier visit, on the page or in a Worker. A browser can evict the origin's
+// storage when it is not persistent, and it can remove only a part of it.
+// Returns { state: 'none' | 'complete' | 'damaged', missing: [names], size: bytes }.
+export async function checkCopy() {
+  let dir;
+  try {
+    dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('tron2');
+  } catch {
+    return { state: 'none', missing: [], size: 0 };
+  }
+  const manifest = await readManifest(dir);
+  if (!manifest) return { state: 'none', missing: [], size: 0 };
+  const missing = [];
+  let size = 0;
+  for (const [name, info] of Object.entries(manifest)) {
+    try {
+      const file = await (await dir.getFileHandle(opfsName(name))).getFile();
+      if (file.size !== info.size) missing.push(name);
+      size += file.size;
+    } catch {
+      missing.push(name);
+    }
+  }
+  return { state: missing.length ? 'damaged' : 'complete', missing, size };
+}
+
+export async function removeCopy() {
+  const root = await navigator.storage.getDirectory();
+  await root.removeEntry('tron2', { recursive: true });
 }
 
 // Replaces WORKERFS reads with block reads through a cache.

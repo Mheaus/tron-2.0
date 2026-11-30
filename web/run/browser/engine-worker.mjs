@@ -13,17 +13,37 @@ const MODULES = {
 };
 
 const post = (s) => self.postMessage(s);
+// The page shows these to the player: a step of the start, the progress of the copy, a storage error.
+const phase = (name) => self.postMessage({ type: 'phase', name });
+let lastProgress = 0;
+const progress = (done, total) => {
+  const now = performance.now();
+  if (done < total && now - lastProgress < 100) return;
+  lastProgress = now;
+  self.postMessage({ type: 'progress', done, total });
+};
+const storageError = (info) => self.postMessage({ type: 'storageError', ...info });
 let persist = null;
 
 async function start({ files, paths, inputBuffer, audioState, args = [], env = {}, canvas }) {
+  // Safari and older browsers have an OffscreenCanvas without WebGL 2 in a Worker.
+  if (!new OffscreenCanvas(1, 1).getContext('webgl2')) {
+    self.postMessage({ type: 'fatal', reason: 'webgl2-worker' });
+    throw new Error('no WebGL 2 on an OffscreenCanvas in this Worker');
+  }
+  phase('modules');
   const modules = {};
   for (const [key, url] of Object.entries(MODULES)) {
-    modules[key] = new Uint8Array(await (await fetch(url)).arrayBuffer());
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
+    modules[key] = new Uint8Array(await response.arrayBuffer());
   }
   const entries = files
     ? files.map((file, i) => ({ name: paths[i], file })).filter((e) => wanted(e.name))
     : null;
-  const blobs = await prepareArchives(entries, post);
+  phase(files ? 'copy' : 'open');
+  const blobs = await prepareArchives(entries, post, progress, storageError);
+  phase('engine');
   // The engine writes the wasm heap size every 10 s with its frame report; this also covers long frames.
   setInterval(() => post(`worker: JS heap ${performance.memory ? (performance.memory.usedJSHeapSize / 1e6).toFixed(0) : '?'} MB`), 10000);
   post(`worker: ${blobs.length} retail files, side modules ${Object.values(modules).map((m) => m.length).join(' ')} bytes`);
@@ -66,5 +86,6 @@ self.onmessage = async ({ data }) => {
     await start(data);
   } catch (e) {
     post(`engine failed: ${e?.stack ?? e}`);
+    self.postMessage({ type: 'fatal', reason: 'start', detail: String(e?.message ?? e) });
   }
 };
