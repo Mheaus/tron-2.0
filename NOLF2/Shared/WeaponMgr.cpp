@@ -2185,6 +2185,9 @@ AMMO::AMMO()
 	nAreaDamage         = 0;
 	nAreaDamageRadius   = 0;
 	eAreaDamageType     = DT_INVALID;
+#ifdef _TRONBUILD
+	bAreaDamageIgnoreOwner = false;
+#endif
 	fFireRecoilMult     = 1.0f;
 
 	fProgDamage         = 0.0f;
@@ -2270,11 +2273,16 @@ void AMMO::InitMembers( CButeMgr &buteMgr, char *aTagName )
 	else
 		eAreaDamageType       = (DamageType)buteMgr.GetInt( aTagName, WMGR_AMMO_AREADAMAGETYPE, eAreaDamageType );
 	nAreaDamageRadius     = buteMgr.GetInt( aTagName, WMGR_AMMO_AREADAMAGERADIUS, nAreaDamageRadius );
+#ifdef _TRONBUILD
+	bAreaDamageIgnoreOwner = buteMgr.GetBool( aTagName, "AreaDamageIgnoreOwner", bAreaDamageIgnoreOwner );
+#endif
 	fFireRecoilMult       = (LTFLOAT) buteMgr.GetDouble( aTagName, WMGR_AMMO_FIRERECOILMULT, fFireRecoilMult );
 	fProgDamage           = (LTFLOAT) buteMgr.GetDouble( aTagName, WMGR_AMMO_PROGDAMAGE, fProgDamage );
 	pszValue = buteMgr.GetString( aTagName, WMGR_AMMO_PROGDAMAGETYPE, "" );
 	if( pszValue[0] )
 		eProgDamageType       = StringToDamageType( pszValue );
+	else
+		eProgDamageType       = (DamageType)buteMgr.GetInt( aTagName, WMGR_AMMO_PROGDAMAGETYPE, eProgDamageType );
 	fProgDamageDuration   = (LTFLOAT) buteMgr.GetDouble( aTagName, WMGR_AMMO_PROGDAMAGEDUR, fProgDamageDuration );
 	fProgDamageRadius     = (LTFLOAT) buteMgr.GetDouble( aTagName, WMGR_AMMO_PROGDAMAGERADIUS, fProgDamageRadius );
 	fProgDamageLifetime   = (LTFLOAT) buteMgr.GetDouble( aTagName, WMGR_AMMO_PROGDAMAGELIFE, fProgDamageLifetime );

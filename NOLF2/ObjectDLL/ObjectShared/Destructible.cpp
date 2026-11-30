@@ -28,6 +28,9 @@
 #include "AI.h"
 #include "ServerMissionMgr.h"
 #include "DoomsDayDevice.h"
+#ifdef _TRONBUILD
+#include "VersionMgr.h"
+#endif
 
 #define TRIGGER_MSG_DESTROY	"DESTROY"
 #define TRIGGER_MSG_RESET	"RESET"
@@ -155,6 +158,9 @@ CDestructible::CDestructible() : IAggregate()
     m_bCanHeal                  = LTTRUE;
     m_bCanRepair                = LTTRUE;
     m_bCanDamage                = LTTRUE;
+#ifdef _TRONBUILD
+	m_bOnlyDamagedByPlayer		= false;
+#endif
     m_bNeverDestroy             = LTFALSE;
 
 	// damage filter function
@@ -1080,6 +1086,15 @@ void CDestructible::DoDamage(DamageStruct & damage)
 
 	if (m_bDead) 
 		return;
+
+#ifdef _TRONBUILD
+	if (m_bOnlyDamagedByPlayer && !IsPlayer(hDamager))
+	{
+		if( DebugDamage() )
+			g_pLTServer->CPrint( "LTDMG %s: only a player can damage it", GetObjectName( m_hObject ) ? GetObjectName( m_hObject ) : "-" );
+		return;
+	}
+#endif
 
 
 	// See if this type of damage applies to us...
@@ -2086,6 +2101,9 @@ void CDestructible::Save(ILTMessage_Write *pMsg, uint8 nType)
     SAVE_DWORD(m_nDamageTriggerCounter);
     SAVE_DWORD(m_nDamageTriggerNumSends);
     SAVE_QWORD(m_nCantDamageFlags);
+#ifdef _TRONBUILD
+	SAVE_bool(m_bOnlyDamagedByPlayer);
+#endif
 	
 	SAVE_CHARSTRING( m_sDamageCommand.c_str() );
     SAVE_CHARSTRING( m_sDamagerMessage.c_str() );
@@ -2150,6 +2168,12 @@ void CDestructible::Load(ILTMessage_Read *pMsg, uint8 nType)
     LOAD_DWORD(m_nDamageTriggerCounter);
     LOAD_DWORD(m_nDamageTriggerNumSends);
     LOAD_QWORD(m_nCantDamageFlags);
+#ifdef _TRONBUILD
+	if( g_pVersionMgr->GetCurrentSaveVersion( ) >= CVersionMgr::kSaveVersion__TronOnlyDamagedByPlayer )
+	{
+		LOAD_bool(m_bOnlyDamagedByPlayer);
+	}
+#endif
 
 	char szString[1024] = {0};
 	LOAD_CHARSTRING( szString, ARRAY_LEN( szString ));

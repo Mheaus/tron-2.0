@@ -1850,6 +1850,11 @@ bool CAIHuman::SetBrain( char const* pszBrain )
 		}
 	}
 
+#ifdef _TRONBUILD
+	if( GetDestructible() )
+		GetDestructible()->SetOnlyDamagedByPlayer( m_pBrain->GetOnlyDamagedByPlayer() );
+#endif
+
 	// Set music mood boundaries.
 
 	if( m_pBrain->GetAIDataExist( kAIData_MusicMoodMin ) )

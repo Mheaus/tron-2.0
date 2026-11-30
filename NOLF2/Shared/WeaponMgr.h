@@ -354,6 +354,9 @@ struct AMMO
 	int             nAreaDamage;
 	int             nAreaDamageRadius;
 	DamageType      eAreaDamageType;
+#ifdef _TRONBUILD
+	bool			bAreaDamageIgnoreOwner;
+#endif
 
 	float           fFireRecoilMult;
 

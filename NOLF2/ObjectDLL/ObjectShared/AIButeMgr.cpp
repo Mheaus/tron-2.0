@@ -475,6 +475,9 @@ void CAIButeMgr::SetBrain(int iBrain)
 	char szTemp[64];
 	CButeTools::GetValidatedString(m_buteMgr, s_aTagName, "DamageMask", szTemp, sizeof(szTemp) );
 	m_aBrains[iBrain].nDamageMaskID = GetDamageMaskIDByName( szTemp );
+#ifdef _TRONBUILD
+	m_aBrains[iBrain].bOnlyDamagedByPlayer = m_buteMgr.GetBool( s_aTagName, "OnlyDamagedByPlayer", false );
+#endif
 
 
 	// Handle ammo generation limitations by setting flags corresponding to 

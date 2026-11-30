@@ -70,6 +70,10 @@ class CVersionMgr
 		static const TSaveVersion	kSaveVersion__TronPatchRoutine;
 		// Tron port saves from this version on store the subroutine inventory in the client data.
 		static const TSaveVersion	kSaveVersion__TronSubroutines;
+		// Tron port saves from this version on store the items of characters, bodies and core dumps.
+		static const TSaveVersion	kSaveVersion__TronCharacterItems;
+		// Tron port saves from this version on store the OnlyDamagedByPlayer flag of a destructible.
+		static const TSaveVersion	kSaveVersion__TronOnlyDamagedByPlayer;
 #endif
 	private:
 		static const TSaveVersion	kSaveVersion__CurrentBuild;
