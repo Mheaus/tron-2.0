@@ -1229,7 +1229,9 @@ void CAIHuman::HandleDamage(const DamageStruct& damage)
 	}
 
 	// If hit by a tracking device just be completely oblivious to the actual damage and begin tracking... 
+	// Tron has no tracker: its damage type 33 is the PRod.
 
+#ifndef _TRONBUILD
 	if( damage.eType == DT_GADGET_TRACKER )
 	{
 		// Send message to begin tracking...
@@ -1239,6 +1241,7 @@ void CAIHuman::HandleDamage(const DamageStruct& damage)
 		m_fLastPainVolume = 0.0f;
 		return;
 	}
+#endif
 
 	// Ignore shots from camera disabler.
 

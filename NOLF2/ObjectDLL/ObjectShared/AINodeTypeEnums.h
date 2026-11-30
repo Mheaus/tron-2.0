@@ -84,4 +84,5 @@ ADD_AINODE_TYPE(BeginTronUseObject)	// kNode_BeginTronUseObject
 ADD_AINODE_TYPE(SeekerHitch)		// kNode_SeekerHitch
 ADD_AINODE_TYPE(SeekerHitchDown)	// kNode_SeekerHitchDown
 ADD_AINODE_TYPE(EndTronUseObject)	// kNode_EndTronUseObject
+ADD_AINODE_TYPE(RepairStation)		// kNode_RepairStation
 #endif

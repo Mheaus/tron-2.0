@@ -18,4 +18,8 @@ const uint8 kSubroutineVersionNone = 0xff;
 // Returns an empty string, with a log line, if the value does not exist.
 std::string GetSubroutineVersionString( const char *pszSubroutine, const char *pszKey, uint8 nVersion, bool bCorrupt );
 
+// Reads the <Alpha, Beta, Gold> vector <Key>[Corrupt]<Difficulty> of the record of a subroutine,
+// and gives the component of the version. Returns false, with a log line, if the value does not exist.
+bool GetSubroutineVersionFloat( const char *pszSubroutine, const char *pszKey, uint8 nVersion, bool bCorrupt, float &fValue );
+
 #endif // __SUBROUTINE_BUTES_H__

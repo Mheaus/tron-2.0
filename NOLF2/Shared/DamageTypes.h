@@ -40,6 +40,10 @@ enum DamageType : int32_t
 // Retail Tron damage types go up to 62 (DAMAGETYPES.TXT). Types from
 // kNumDamageTypes on have no entry in DTInfoArray. Their flag is 1 << type, as retail.
 const int kNumTronDamageTypes = 63;
+
+// Retail DAMAGETYPES.TXT [PranksterBit] and the implosion type of the bit.
+const DamageType DT_PRANKSTERBIT = (DamageType)46;
+const DamageType DT_PRANKSTERBITIMPLODE = (DamageType)55;
 #endif
 
 static const char* pDTNames[kNumDamageTypes] =

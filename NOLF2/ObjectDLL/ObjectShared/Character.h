@@ -128,6 +128,18 @@ class  VolumeBrush;
 
 enum CharacterDeath { CD_NORMAL=0, CD_GIB, CD_FREEZE, CD_VAPORIZE, CD_BURST };
 
+#ifdef _TRONBUILD
+// Retail CDestructible fields at character+0xb1c..0xb2c: the point and speed of the implosion.
+struct PranksterImplodeInfo
+{
+	PranksterImplodeInfo() : vBitPos( 0.0f, 0.0f, 0.0f ), fSpeed( 0.0f ), fDeathRadius( 0.0f ) {}
+
+	LTVector	vBitPos;
+	LTFLOAT		fSpeed;
+	LTFLOAT		fDeathRadius;
+};
+#endif
+
 class CCharacter : public GameBase, public IHitBoxUser, public IPlayerTrackerReceiver
 {
 	public :
@@ -308,6 +320,10 @@ class CCharacter : public GameBase, public IHitBoxUser, public IPlayerTrackerRec
 		GEN_INVENTORY_LIST&	GetInventory() { return m_lstInventory; }
 #ifdef _TRONBUILD
 		const TronItemArray&	GetTronItems() const { return m_aTronItems; }
+
+		// The Prankster Bit gives these values before the implosion damage kills the character.
+		void			SetPranksterImplode( const LTVector &vBitPos, LTFLOAT fSpeed, LTFLOAT fDeathRadius );
+		const PranksterImplodeInfo&	GetPranksterImplode() const { return m_PranksterImplode; }
 #endif
 
 		// Key item handling
@@ -607,6 +623,9 @@ class CCharacter : public GameBase, public IHitBoxUser, public IPlayerTrackerRec
 #ifdef _TRONBUILD
 		// The Type<n> items of the level. The core dump of the character gives them.
 		TronItemArray		m_aTronItems;
+
+		// Not saved: the implosion kills the character in the same update.
+		PranksterImplodeInfo	m_PranksterImplode;
 #endif
 
 		CTimer				m_tmrDeflecting;				// On while deflecting ammo.

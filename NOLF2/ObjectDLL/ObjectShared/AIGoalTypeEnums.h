@@ -101,4 +101,5 @@ ADD_GOAL_TYPE(RezIn)					// kGoal_RezIn
 ADD_GOAL_TYPE(ExitLevelByRezOut)		// kGoal_ExitLevelByRezOut
 ADD_GOAL_TYPE(SeekerHitch)				// kGoal_SeekerHitch
 ADD_GOAL_TYPE(SeekerHitchDown)			// kGoal_SeekerHitchDown
+ADD_GOAL_TYPE(Glitch)					// kGoal_Glitch
 #endif

@@ -925,6 +925,10 @@ void Body::Init(const BODYINITSTRUCT& bi)
 		default: break;
 	}
 
+#ifdef _TRONBUILD
+	m_PranksterImplode = bi.pCharacter->GetPranksterImplode();
+#endif
+
 	CDestructible* pDest = bi.pCharacter->GetDestructible();
 	if (pDest)
 	{

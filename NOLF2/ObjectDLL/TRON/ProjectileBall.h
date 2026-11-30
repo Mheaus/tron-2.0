@@ -41,6 +41,9 @@ class CCorrupticDims : public CProjectile
 		LTVector	m_vOffset;
 		LTFLOAT		m_fLastUpdateTime;
 		LTObjRef	m_hTarget;
+		// RandomnessMultiplier of the subroutine of the shot (retail 0x10035580, 0x1003d900).
+		// Not saved: a loaded projectile uses the class data values.
+		LTFLOAT		m_fRandomnessMultiplier;
 };
 
 class CProjectileBallLauncher : public CCorrupticDims

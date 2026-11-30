@@ -1079,12 +1079,15 @@ void CPlayerObj::HandleDamage(const DamageStruct& damage)
 
 	// If hit by a tracking device just be completely oblivious to the actual damage and begin tracking... 
 
+	// Tron has no tracker: its damage type 33 is the PRod.
+#ifndef _TRONBUILD
 	if( damage.eType == DT_GADGET_TRACKER )
 	{
 		// Send message to begin tracking...
 		SetTracking( true );
 		return;
 	}
+#endif
 
 	if ( !m_damage.IsCantDamageType(damage.eType) )
 	{

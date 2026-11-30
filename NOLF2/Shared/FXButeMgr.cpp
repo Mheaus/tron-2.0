@@ -653,7 +653,8 @@ LTBOOL CFXButeMgr::Init(const char* szAttributeFile)
 
 #ifdef _TRONBUILD
 	if( !ReadTronClassData< BALLCLASSDATA >( m_buteMgr, "BALLCLASSDATA", m_ProjClassDataList ) ||
-		!ReadTronClassData< CORRUPTICDIMSCLASSDATA >( m_buteMgr, "CorrupticDimsClassData", m_ProjClassDataList ))
+		!ReadTronClassData< CORRUPTICDIMSCLASSDATA >( m_buteMgr, "CorrupticDimsClassData", m_ProjClassDataList ) ||
+		!ReadTronClassData< PRANKSTERCLASSDATA >( m_buteMgr, "PRANKSTERCLASSDATA", m_ProjClassDataList ))
 	{
 		return LTFALSE;
 	}
@@ -3240,6 +3241,36 @@ LTBOOL BALLCLASSDATA::Init( CButeMgr &buteMgr, char *aTagName )
 	fProximityDistance     = static_cast< LTFLOAT >( buteMgr.GetDouble( aTagName, "ProximityDistance", 0.0 ));
 	fRandomAngleAdjust     = static_cast< LTFLOAT >( buteMgr.GetDouble( aTagName, "RandomAngleAdjust", 0.0 ));
 	buteMgr.GetString( aTagName, "ProximityBombEffectName", "", szProximityBombEffectName, ARRAY_LEN( szProximityBombEffectName ));
+
+	return LTTRUE;
+}
+
+PRANKSTERCLASSDATA::PRANKSTERCLASSDATA()
+:	fTimeToAcquireTargets( 0.0f ),
+	fTimeVictimStasis( 0.0f ),
+	fTimeVictimStasisRange( 0.0f ),
+	fMaxDistance( 0.0f ),
+	nMaxTargets( 0 ),
+	fBaseVelocity( 0.0f ),
+	fVelocityRange( 0.0f ),
+	fDeathRadius( 0.0f )
+{
+	szEliminateTargetsFX[0] = '\0';
+}
+
+LTBOOL PRANKSTERCLASSDATA::Init( CButeMgr &buteMgr, char *aTagName )
+{
+	if( !PROJECTILECLASSDATA::Init( buteMgr, aTagName )) return LTFALSE;
+
+	buteMgr.GetString( aTagName, "EliminateTargetsFX", "", szEliminateTargetsFX, ARRAY_LEN( szEliminateTargetsFX ));
+	fTimeToAcquireTargets  = static_cast< LTFLOAT >( buteMgr.GetDouble( aTagName, "TimeToAcquireTargets", 0.0 ));
+	fTimeVictimStasis      = static_cast< LTFLOAT >( buteMgr.GetDouble( aTagName, "TimeVictimStasis", 0.0 ));
+	fTimeVictimStasisRange = static_cast< LTFLOAT >( buteMgr.GetDouble( aTagName, "TimeVictimStasisRange", 0.0 ));
+	fMaxDistance           = static_cast< LTFLOAT >( buteMgr.GetDouble( aTagName, "MaxDistance", 0.0 ));
+	nMaxTargets            = buteMgr.GetInt( aTagName, "MaxTargets", 0 );
+	fBaseVelocity          = static_cast< LTFLOAT >( buteMgr.GetDouble( aTagName, "BaseVelocity", 0.0 ));
+	fVelocityRange         = static_cast< LTFLOAT >( buteMgr.GetDouble( aTagName, "VelocityRange", 0.0 ));
+	fDeathRadius           = static_cast< LTFLOAT >( buteMgr.GetDouble( aTagName, "DeathRadius", 0.0 ));
 
 	return LTTRUE;
 }

@@ -3346,6 +3346,15 @@ void CCharacter::SetupBody(Body* pProp)
 	pProp->Init(bi);
 }
 
+#ifdef _TRONBUILD
+void CCharacter::SetPranksterImplode( const LTVector &vBitPos, LTFLOAT fSpeed, LTFLOAT fDeathRadius )
+{
+	m_PranksterImplode.vBitPos = vBitPos;
+	m_PranksterImplode.fSpeed = fSpeed;
+	m_PranksterImplode.fDeathRadius = fDeathRadius;
+}
+#endif
+
 // ----------------------------------------------------------------------- //
 //
 //	ROUTINE:	CCharacter::GetBodyState()
@@ -3364,6 +3373,12 @@ EnumAIStateType CCharacter::GetBodyState()
 	{
 		return kState_BodyExplode;
 	}
+#ifdef _TRONBUILD
+	else if ( m_damage.GetLastDamageType() == DT_PRANKSTERBITIMPLODE )
+	{
+		return kState_BodyPranksterImplode;
+	}
+#endif
 	else if ( m_damage.GetLastDamageType() == DT_BURN )
 	{
 		return kState_BodyAcid;
@@ -3416,6 +3431,10 @@ EnumAIStateType CCharacter::GetPriorityBodyState(EnumAIStateType bs1, EnumAIStat
 {
 	switch ( bs1 )
 	{
+#ifdef _TRONBUILD
+		case kState_BodyPranksterImplode:
+			return bs1;
+#endif
 		case kState_BodyArrow:
 			return bs1;
 		case kState_BodyExplode:

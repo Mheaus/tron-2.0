@@ -323,6 +323,25 @@ struct BALLCLASSDATA : public PROJECTILECLASSDATA
 	LTFLOAT	fRandomAngleAdjust;
 };
 
+// Retail [PRANKSTERCLASSDATA<n>] records: the Prankster Bit (retail reader 0x1014601c).
+struct PRANKSTERCLASSDATA : public PROJECTILECLASSDATA
+{
+	PRANKSTERCLASSDATA();
+	virtual ~PRANKSTERCLASSDATA() {}
+
+	LTBOOL	Init( CButeMgr &buteMgr, char *aTagName );
+
+	char	szEliminateTargetsFX[ FXBMGR_MAX_NAME_LENGTH ];
+	LTFLOAT	fTimeToAcquireTargets;
+	LTFLOAT	fTimeVictimStasis;
+	LTFLOAT	fTimeVictimStasisRange;
+	LTFLOAT	fMaxDistance;
+	int		nMaxTargets;
+	LTFLOAT	fBaseVelocity;
+	LTFLOAT	fVelocityRange;
+	LTFLOAT	fDeathRadius;
+};
+
 // Retail [CorrupticDimsClassData<n>] records: the wobbly projectiles of the ball launcher,
 // the drunken dims and the corruptic dims.
 struct CORRUPTICDIMSCLASSDATA : public PROJECTILECLASSDATA
