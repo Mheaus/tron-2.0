@@ -419,6 +419,13 @@ static void TraceClick(const char *pWhat, CLTGUIWindow &dlg, int x, int y, LTBOO
 	CLTGUICtrl *pCtrl = dlg.GetControlUnderPoint(x, y, &nIndex);
 	printf("gui: message box %s at %d,%d: control %d%s, selected %d, result %d\n", pWhat, x, y,
 		pCtrl ? (int)nIndex : -1, pCtrl && !pCtrl->IsEnabled() ? " (disabled)" : "", (int)dlg.GetSelectedIndex(), (int)bResult);
+	for (uint16 i = 0; i < dlg.GetNumControls(); ++i)
+	{
+		CLTGUICtrl *pC = dlg.GetControl(i);
+		LTIntPt pos = pC->GetPos(), base = pC->GetBasePos();
+		printf("gui:   control %d at %d,%d size %dx%d base %d,%d scale %.3f visible %d\n", (int)i, pos.x, pos.y,
+			(int)pC->GetWidth(), (int)pC->GetHeight(), base.x, base.y, pC->GetScale(), (int)pC->IsVisible());
+	}
 }
 
 LTBOOL CMessageBox::OnLButtonDown(int x, int y)
