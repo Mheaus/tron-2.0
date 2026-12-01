@@ -25,6 +25,8 @@
 #include "LightCycleMgr.h"
 #include "VersionMgr.h"
 #include "GameServerShell.h"
+#include "MissionButeMgr.h"
+#include "ServerMissionMgr.h"
 #include <string>
 #include <vector>
 
@@ -1424,6 +1426,35 @@ bool CTronPlayerObj::OnTrigger(HOBJECT hSender, const CParsedMsg &cMsg)
 		return true;
 	if (HandleCamFXCommand(GetClient(), cMsg))
 		return true;
+	// Retail player message 0x10064a4e.
+	if (stricmp(cMsg.GetArg(0), "SETBUILDPOINTS") == 0)
+	{
+		if (cMsg.GetArgCount() > 1)
+		{
+			m_nBuildPoints = (uint16)atoi(cMsg.GetArg(1));
+		}
+		return true;
+	}
+	// Port addition for tests: retail gives the Ideal loadout only with the cheat codes 49 to 53.
+	if (stricmp(cMsg.GetArg(0), "IDEALLOADOUT") == 0)
+	{
+		uint32 nParts = kIdeal_All;
+		if (cMsg.GetArgCount() > 1)
+		{
+			char const* pszPart = cMsg.GetArg(1);
+			if (stricmp(pszPart, "WEAPONS") == 0) nParts = kIdeal_Weapons;
+			else if (stricmp(pszPart, "SUBROUTINES") == 0) nParts = kIdeal_Subroutines;
+			else if (stricmp(pszPart, "PROCEDURALS") == 0) nParts = kIdeal_Procedurals;
+			else if (stricmp(pszPart, "BUILDPOINTS") == 0) nParts = kIdeal_BuildPoints;
+			else
+			{
+				g_pLTServer->CPrint("IDEALLOADOUT: unknown part %s.", pszPart);
+				return true;
+			}
+		}
+		GiveIdealLoadout(nParts);
+		return true;
+	}
 	if (stricmp(cMsg.GetArg(0), "TESTHITBYCORRUPTION") == 0)
 	{
 		SendHitByCorruption();
@@ -1810,4 +1841,150 @@ void CTronPlayerObj::SetNormalPhysicsModel()
 	}
 
 	CPlayerObj::SetNormalPhysicsModel();
+}
+namespace
+{
+	// One item of an Ideal* list: "name [version] [condition]".
+	struct IdealItem
+	{
+		std::string sName;
+		std::string sVersion;
+		std::string sCondition;
+	};
+
+	std::vector<IdealItem> ParseIdealList( std::string const& sList )
+	{
+		std::vector<IdealItem> aItems;
+		size_t nStart = 0;
+		while ( nStart <= sList.size() )
+		{
+			size_t nEnd = sList.find( ',', nStart );
+			if ( std::string::npos == nEnd )
+			{
+				nEnd = sList.size();
+			}
+			std::string sItem = sList.substr( nStart, nEnd - nStart );
+			std::vector<std::string> aWords;
+			size_t nPos = 0;
+			while ( nPos < sItem.size() )
+			{
+				size_t nWordStart = sItem.find_first_not_of( " \t", nPos );
+				if ( std::string::npos == nWordStart )
+				{
+					break;
+				}
+				size_t nWordEnd = sItem.find_first_of( " \t", nWordStart );
+				if ( std::string::npos == nWordEnd )
+				{
+					nWordEnd = sItem.size();
+				}
+				aWords.push_back( sItem.substr( nWordStart, nWordEnd - nWordStart ) );
+				nPos = nWordEnd;
+			}
+			if ( !aWords.empty() )
+			{
+				IdealItem cItem;
+				cItem.sName = aWords[0];
+				if ( aWords.size() > 1 ) cItem.sVersion = aWords[1];
+				if ( aWords.size() > 2 ) cItem.sCondition = aWords[2];
+				aItems.push_back( cItem );
+			}
+			nStart = nEnd + 1;
+		}
+		return aItems;
+	}
+
+	char const* EmptyToNull( std::string const& s )
+	{
+		return s.empty() ? NULL : s.c_str();
+	}
+}
+
+// Retail 0x10066930: a weapon comes with its primitive and with the subroutine that it needs.
+void CTronPlayerObj::GiveIdealWeapons( std::string const& sList )
+{
+	std::vector<IdealItem> aItems = ParseIdealList( sList );
+	for ( size_t i = 0; i < aItems.size(); ++i )
+	{
+		WEAPON const* pWeapon = g_pWeaponMgr->GetWeapon( aItems[i].sName.c_str() );
+		if ( !pWeapon )
+		{
+			g_pLTServer->CPrint( "Ideal loadout: unknown weapon %s.", aItems[i].sName.c_str() );
+			continue;
+		}
+		if ( pWeapon->szPrimitiveType && pWeapon->szPrimitiveType[0] )
+		{
+			AcquirePrimitive( pWeapon->szPrimitiveType );
+		}
+		if ( pWeapon->szSubroutineNeeded && pWeapon->szSubroutineNeeded[0] )
+		{
+			AcquireSubroutine( pWeapon->szSubroutineNeeded, EmptyToNull( aItems[i].sVersion ), EmptyToNull( aItems[i].sCondition ) );
+		}
+		AcquireWeapon( const_cast< char* >( pWeapon->szName ) );
+		g_pLTServer->CPrint( "Ideal loadout: weapon %s.", pWeapon->szName );
+	}
+}
+
+// Retail 0x10084f20 sends "acquiresub name version condition" for each item.
+void CTronPlayerObj::GiveIdealSubroutines( std::string const& sList )
+{
+	std::vector<IdealItem> aItems = ParseIdealList( sList );
+	for ( size_t i = 0; i < aItems.size(); ++i )
+	{
+		AcquireSubroutine( aItems[i].sName.c_str(), EmptyToNull( aItems[i].sVersion ), EmptyToNull( aItems[i].sCondition ) );
+	}
+}
+
+// Retail 0x100850c0 sends "acquireproc name" for each item.
+void CTronPlayerObj::GiveIdealProcedurals( std::string const& sList )
+{
+	std::vector<IdealItem> aItems = ParseIdealList( sList );
+	for ( size_t i = 0; i < aItems.size(); ++i )
+	{
+		AcquireProcedural( aItems[i].sName.c_str() );
+	}
+}
+
+// Retail gives the lists of the mission, then the lists of the level. The build points of
+// the level win if they are more than 0 (0x10085272). Retail does nothing in multiplayer.
+void CTronPlayerObj::GiveIdealLoadout( uint32 nParts )
+{
+	if ( IsMultiplayerGame() )
+	{
+		g_pLTServer->CPrint( "Ideal loadout: retail gives it in single player only." );
+		return;
+	}
+	MISSION* pMission = g_pMissionButeMgr->GetMission( g_pServerMissionMgr->GetCurrentMission() );
+	LEVEL* pLevel = g_pMissionButeMgr->GetLevel( g_pServerMissionMgr->GetCurrentMission(), g_pServerMissionMgr->GetCurrentLevel() );
+	if ( !pMission || !pLevel )
+	{
+		g_pLTServer->CPrint( "Ideal loadout: no data for mission %d level %d.", g_pServerMissionMgr->GetCurrentMission(), g_pServerMissionMgr->GetCurrentLevel() );
+		return;
+	}
+	g_pLTServer->CPrint( "Ideal loadout of mission %d level %d (parts %u).", g_pServerMissionMgr->GetCurrentMission(), g_pServerMissionMgr->GetCurrentLevel(), nParts );
+
+	if ( nParts & kIdeal_Weapons )
+	{
+		GiveIdealWeapons( pMission->cIdeal.sWeapons );
+		GiveIdealWeapons( pLevel->cIdeal.sWeapons );
+	}
+	if ( nParts & kIdeal_Subroutines )
+	{
+		GiveIdealSubroutines( pMission->cIdeal.sSubroutines );
+		GiveIdealSubroutines( pLevel->cIdeal.sSubroutines );
+	}
+	if ( nParts & kIdeal_Procedurals )
+	{
+		GiveIdealProcedurals( pMission->cIdeal.sProcedurals );
+		GiveIdealProcedurals( pLevel->cIdeal.sProcedurals );
+	}
+	if ( nParts & kIdeal_BuildPoints )
+	{
+		int nBuildPoints = ( pLevel->cIdeal.nBuildPoints > 0 ) ? pLevel->cIdeal.nBuildPoints : pMission->cIdeal.nBuildPoints;
+		if ( nBuildPoints > 0 )
+		{
+			m_nBuildPoints = (uint16)nBuildPoints;
+			g_pLTServer->CPrint( "Ideal loadout: %d build points.", nBuildPoints );
+		}
+	}
 }
