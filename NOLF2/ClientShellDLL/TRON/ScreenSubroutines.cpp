@@ -2926,3 +2926,39 @@ LTBOOL CScreenSubroutines::OnLButtonDblClick(int x, int y)
 		return OnLButtonDown(x, y);
 	return CBaseScreen::OnLButtonDblClick(x, y);
 }
+
+bool CScreenSubroutines::InstallByName(const char* pszName)
+{
+	for (PlayerSubroutineArray::iterator iter = m_SubArray.begin(); iter != m_SubArray.end(); ++iter)
+	{
+		PlayerSubroutine* pSub = *iter;
+		if (pSub->nTempSlot >= 100 && pSub->nTempSlot < 400 && stricmp(pSub->pTronSubroutine->szName, pszName) == 0)
+		{
+			return InstallInFreeMemory(pSub);
+		}
+	}
+	return false;
+}
+
+bool CScreenSubroutines::OptimizeByName(const char* pszName)
+{
+	if (!m_OptimizerCtrl.IsActive())
+		return false;
+	for (PlayerSubroutineArray::iterator iter = m_SubArray.begin(); iter != m_SubArray.end(); ++iter)
+	{
+		PlayerSubroutine* pSub = *iter;
+		if (pSub->nTempSlot < 0 || pSub->nTempSlot >= 400 || stricmp(pSub->pTronSubroutine->szName, pszName) != 0)
+			continue;
+		if (!m_OptimizerCtrl.CanAccept(pSub))
+			return false;
+		// The same steps as a drag from the slot and a drop on the optimizer.
+		PickupSubroutine(pSub);
+		g_pClientSoundMgr->PlaySoundLocal("dropinto");
+		m_OptimizerCtrl.Optimize(m_pCursorSub);
+		((CTronInterfaceMgr*)g_pInterfaceMgr)->SetOptimizerUsed();
+		PutSubroutineBack(true);
+		SetCursorMode(CursorPickup);
+		return true;
+	}
+	return false;
+}
