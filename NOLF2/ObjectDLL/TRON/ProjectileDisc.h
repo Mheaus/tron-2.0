@@ -55,6 +55,10 @@ protected:
 	                        IMPACT_TYPE eImpactType = IMPACT_TYPE_IMPACT, bool bDeflected = false );
 	void         RestartClientFX();
 	void         TestReturnPath();
+	void         StopBlockable();
+	void         SendBlockedMessage( HOBJECT hBlocker, IMPACT_TYPE eImpactType );
+	void         DestroyInFlight();
+	bool         ApplyMagneticPull( LTVector &vDir ) const;
 #endif
 
 	virtual bool        UpdateDisc();

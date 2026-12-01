@@ -155,9 +155,14 @@ void CDisc::RemoveObject()
 void CDisc::HandleTouchSky( HOBJECT hObj )
 {
 	DISCCLASSDATA const *pDiscClassData = GetDiscClassData();
-	if ( !pDiscClassData || !pDiscClassData->bReturnToOwner )
+	if ( !pDiscClassData )
 	{
 		CProjectile::HandleTouchSky( hObj );
+		return;
+	}
+	if ( !pDiscClassData->bReturnToOwner )
+	{
+		DestroyInFlight();
 		return;
 	}
 	if ( DISC_STATE_RETURNING != m_eDiscState )
@@ -178,6 +183,55 @@ void CDisc::CatchDisc( char const *pszReason )
 		g_pLTServer->CPrint( "LTDISC caught (%s) t=%.3f", pszReason, g_pLTServer->GetTime() );
 	}
 	SendReturnedMessages();
+	RemoveObject();
+}
+
+// Retail 0x1003967a: the blocker gets the impact type of the block. Only a player uses it, for its view effect.
+void CDisc::SendBlockedMessage( HOBJECT hBlocker, IMPACT_TYPE eImpactType )
+{
+	if ( !IsPlayer( hBlocker ) )
+	{
+		return;
+	}
+	CAutoMessage cMsg;
+	cMsg.Writeuint32( MID_PROJECTILE );
+	cMsg.Writeuint8( MPROJ_BLOCKED );
+	cMsg.Writeuint8( static_cast< uint8 >( eImpactType ) );
+	g_pLTServer->SendToObject( cMsg.Read(), m_hObject, hBlocker, MESSAGE_GUARANTEED );
+}
+
+// Retail 0x1003a140: the disc stops to be blockable and to hit the objects on its return path.
+void CDisc::StopBlockable()
+{
+	m_bTestReturnPath = false;
+	if ( m_eDiscBlockableStimID != kStimID_Unset )
+	{
+		g_pAIStimulusMgr->RemoveStimulus( m_eDiscBlockableStimID );
+		m_eDiscBlockableStimID = kStimID_Unset;
+	}
+}
+
+// Retail 0x1003d160: a disc that does not return plays DestroyedInFlightFXName and goes away.
+void CDisc::DestroyInFlight()
+{
+	if ( DiscDebug() )
+	{
+		g_pLTServer->CPrint( "LTDISC destroy in flight t=%.3f", g_pLTServer->GetTime() );
+	}
+	RequestStopSendingMessages();
+	StopBlockable();
+	m_bSentReturnedMsg = LTTRUE;
+
+	DISCCLASSDATA const *pDiscData = GetDiscClassData();
+	if ( pDiscData && pDiscData->szDestroyedInFlightFXName[0] )
+	{
+		LTVector vPos;
+		g_pLTServer->GetObjectPos( m_hObject, &vPos );
+		LTRotation rRot;
+		g_pLTServer->GetObjectRotation( m_hObject, &rRot );
+		PlayClientFX( const_cast< char* >( pDiscData->szDestroyedInFlightFXName ), LTNULL, &vPos, &rRot );
+	}
+
 	RemoveObject();
 }
 #endif
@@ -463,6 +517,11 @@ LTBOOL CDisc::Setup( CWeapon const *pWeapon, WeaponFireInfo const &info )
 	m_fReturnVelocity = DiscReturnVelocityScale() * pDiscClassData->fReturnVelocity;
 	m_bAutoAim = info.bDiscAutoAim;
 	m_fCosTargetAngleTrack = ltcosf( pDiscClassData->fTargetAngleTrackThreshold );
+	// Retail 0x100373c2: the owner of a disc that does not return gets no returned message.
+	if ( !pDiscClassData->bReturnToOwner )
+	{
+		m_bSentReturnedMsg = LTTRUE;
+	}
 #endif
 
 	// we want messages, tell who shot us to send them along
@@ -933,7 +992,11 @@ void CDisc::HandleOwnerDeath()
 	// No owner, so no message needs to be sent
 	m_bSentReturnedMsg = LTTRUE;
 	
+#ifdef _TRONBUILD
+	DestroyInFlight();
+#else
 	RemoveObject();
+#endif
 }
 
 
@@ -980,7 +1043,7 @@ void CDisc::HandleImpact( HOBJECT hObj )
 	}
 	if ( kDiscBlock_None != eBlock )
 	{
-		eImpactType = IMPACT_TYPE_BLOCKED;
+		eImpactType = ( kDiscBlock_Deadly == eBlock ) ? IMPACT_TYPE_DEADLY_BLOCKED : IMPACT_TYPE_BLOCKED;
 		g_pPhysicsLT->GetVelocity( m_hObject, &vNormal );
 		vNormal.Normalize();
 		vNormal = -vNormal;
@@ -1131,11 +1194,13 @@ void CDisc::HandleImpact( HOBJECT hObj )
 	if ( kDiscBlock_Blocked == eBlock )
 	{
 		EnterDeflectMode( hObj );
+		SendBlockedMessage( hObj, eImpactType );
 		return;
 	}
 	if ( kDiscBlock_Deadly == eBlock )
 	{
 		EnterDeadlyDeflectMode( hObj, fDeadlyDamage, fDeadlyVelocity, vDeadlyDir );
+		SendBlockedMessage( hObj, eImpactType );
 		return;
 	}
 #endif
@@ -1146,8 +1211,26 @@ void CDisc::HandleImpact( HOBJECT hObj )
 		g_pLTServer->CPrint( "LTDISC impact obj=%s", hObj ? GetObjectName( hObj ) : "none" );
 	}
 #endif
+#ifdef _TRONBUILD
+	// Retail 0x100395f9: a disc that does not return goes away. Only a disc that hits nothing plays its effect.
+	DISCCLASSDATA const *pDiscData = GetDiscClassData();
+	if ( pDiscData && !pDiscData->bReturnToOwner )
+	{
+		if ( hObj )
+		{
+			RemoveObject();
+		}
+		else
+		{
+			DestroyInFlight();
+		}
+		return;
+	}
+	EnterReturnMode( LTNULL != hObj );
+#else
 	// Do the state change to the Disc's returning state
 	EnterReturnMode( true );
+#endif
 }
 
 #ifdef _TRONBUILD
@@ -1229,11 +1312,7 @@ CDisc::EDiscBlock CDisc::GetBlockType( HOBJECT hObj, float &fDamage, float &fVel
 
 void CDisc::EnterDeflectMode( HOBJECT hBlocker )
 {
-	if ( m_eDiscBlockableStimID != kStimID_Unset )
-	{
-		g_pAIStimulusMgr->RemoveStimulus( m_eDiscBlockableStimID );
-		m_eDiscBlockableStimID = kStimID_Unset;
-	}
+	StopBlockable();
 
 	DISCCLASSDATA const *pDiscData = GetDiscClassData();
 
@@ -1350,6 +1429,13 @@ void CDisc::EnterReturnMode( bool bImpact )
 {
 	UBER_ASSERT( m_eDiscState!=DISC_STATE_RETURNING, "Disc already entered return mode." );
 #ifdef _TRONBUILD
+	// Retail 0x10039759: a disc that does not return goes away in flight.
+	DISCCLASSDATA const *pReturnDiscData = GetDiscClassData();
+	if ( pReturnDiscData && !pReturnDiscData->bReturnToOwner )
+	{
+		DestroyInFlight();
+		return;
+	}
 	if ( getenv( "LT_DEBUG_DISC" ) )
 	{
 		g_pLTServer->CPrint( "LTDISC return impact=%d ricochets=%d flight=%.2f t=%.2f", bImpact ? 1 : 0,
@@ -1428,12 +1514,7 @@ void CDisc::EnterReturnMode( bool bImpact )
 	// Retail 0x1003a140: only the disc of an AI stops to be blockable and to hit the objects on its return path.
 	if ( IsCharacter( m_hFiredFrom ) && !IsPlayer( m_hFiredFrom ) )
 	{
-		m_bTestReturnPath = false;
-		if ( m_eDiscBlockableStimID != kStimID_Unset )
-		{
-			g_pAIStimulusMgr->RemoveStimulus( m_eDiscBlockableStimID );
-			m_eDiscBlockableStimID = kStimID_Unset;
-		}
+		StopBlockable();
 	}
 #endif
 }
@@ -1521,6 +1602,7 @@ static CVarTrack g_vtDiscAutoAimTargetFeetOffset;
 static CVarTrack g_vtDiscHomingControlYOffsetPercent;
 static CVarTrack g_vtDiscHomingTargetYOffsetPercent;
 static CVarTrack g_vtDiscVelocityReturn;
+static CVarTrack g_vtDiscMagneticHoming;
 
 static void InitDiscHomingVars()
 {
@@ -1537,6 +1619,7 @@ static void InitDiscHomingVars()
 	g_vtDiscHomingControlYOffsetPercent.Init( g_pLTServer, "DiscHomingControlYOffsetPercent", LTNULL, 0.8f );
 	g_vtDiscHomingTargetYOffsetPercent.Init( g_pLTServer, "DiscHomingTargetYOffsetPercent", LTNULL, 0.6f );
 	g_vtDiscVelocityReturn.Init( g_pLTServer, "DiscVelocityReturn", LTNULL, 1.0f );
+	g_vtDiscMagneticHoming.Init( g_pLTServer, "DiscMagneticHoming", LTNULL, 0.0f );
 }
 
 static float DiscReturnVelocityScale()
@@ -1560,6 +1643,118 @@ static bool AutoAimSightFilterFn( HOBJECT hTest, void *pUserData )
 	uint32 dwFlags = 0;
 	g_pCommonLT->GetObjectFlags( hTest, OFT_Flags, dwFlags );
 	return ( dwFlags & FLAG_SOLID ) != 0;
+}
+
+// ----------------------------------------------------------------------- //
+//
+//	FUNCTION:	CDisc::ApplyMagneticPull()
+//
+//	PURPOSE:	Retail 0x1003a170: a character in front of the disc pulls
+//				the desired direction toward it. The DiscMagneticHoming
+//				console variable must not be 0. Its retail default is 0.
+//
+// ----------------------------------------------------------------------- //
+
+bool CDisc::ApplyMagneticPull( LTVector &vDir ) const
+{
+	if ( 0.0f == g_vtDiscMagneticHoming.GetFloat() )
+	{
+		return false;
+	}
+
+	DISCCLASSDATA const *pDiscData = GetDiscClassData();
+	if ( !pDiscData || pDiscData->fMagneticRadius <= 0.0f || pDiscData->fMagneticAngleMax <= 0.0f )
+	{
+		return false;
+	}
+	float const fRadius = pDiscData->fMagneticRadius;
+	float const fAngleMax = pDiscData->fMagneticAngleMax;
+
+	LTVector vDiscPos;
+	g_pLTServer->GetObjectPos( m_hObject, &vDiscPos );
+
+	LTVector vVel;
+	g_pPhysicsLT->GetVelocity( m_hObject, &vVel );
+	vVel.y = 0.0f;
+	if ( vVel.MagSqr() < MATH_EPSILON )
+	{
+		return false;
+	}
+	vVel.Normalize();
+
+	ObjectList *pList = g_pLTServer->FindObjectsTouchingSphere( &vDiscPos, fRadius );
+	if ( !pList )
+	{
+		return false;
+	}
+
+	// Retail keeps the target with the lowest score.
+	HOBJECT hTarget = LTNULL;
+	float fBestScore = 1000000.0f;
+	for ( ObjectLink *pLink = pList->m_pFirstLink; pLink; pLink = pLink->m_pNext )
+	{
+		HOBJECT hObj = pLink->m_hObject;
+		if ( hObj == m_hFiredFrom || !IsCharacter( hObj ) )
+		{
+			continue;
+		}
+
+		LTVector vObjPos;
+		g_pLTServer->GetObjectPos( hObj, &vObjPos );
+		LTVector vToObj = vObjPos - vDiscPos;
+		LTVector vFlatToObj( vToObj.x, 0.0f, vToObj.z );
+		if ( vFlatToObj.MagSqr() < MATH_EPSILON )
+		{
+			continue;
+		}
+		vFlatToObj.Normalize();
+
+		float const fCos = vFlatToObj.Dot( vVel );
+		float const fAngle = ltacosf( LTCLAMP( fCos, -1.0f, 1.0f ) );
+		if ( fAngle > fAngleMax || fCos < 0.0f )
+		{
+			continue;
+		}
+
+		float const fScore = ( fRadius - vToObj.Mag() ) / fRadius + ( fAngleMax - fAngle ) / fAngleMax;
+		if ( fScore < fBestScore )
+		{
+			fBestScore = fScore;
+			hTarget = hObj;
+		}
+	}
+	g_pLTServer->RelinquishList( pList );
+
+	if ( !hTarget )
+	{
+		return false;
+	}
+
+	LTVector vTargetPos;
+	g_pLTServer->GetObjectPos( hTarget, &vTargetPos );
+	LTVector vToTarget = vTargetPos - vDiscPos;
+	float const fDist = vToTarget.Mag();
+	if ( fDist < MATH_EPSILON )
+	{
+		return false;
+	}
+	vToTarget /= fDist;
+
+	float const fInfluence = pDiscData->fMagneticEdgeInfluence +
+		( pDiscData->fMagneticMiddleInfluence - pDiscData->fMagneticEdgeInfluence ) * ( 1.0f - fDist / fRadius );
+	LTVector vNewDir = vDir + ( vToTarget - vDir ) * fInfluence;
+	if ( vNewDir.MagSqr() < MATH_EPSILON )
+	{
+		return false;
+	}
+	vNewDir.Normalize();
+	vDir = vNewDir;
+
+	if ( DiscDebug() )
+	{
+		g_pLTServer->CPrint( "LTDISC magnetic target=%s influence=%.2f", GetObjectName( hTarget ), fInfluence );
+	}
+	return true;
 }
 
 // ----------------------------------------------------------------------- //
@@ -2073,6 +2268,9 @@ bool CDisc::UpdateStateFlying()
 
 			// renormalize the result to eliminate the skew
 			vDesiredDirection.Normalize();
+#ifdef _TRONBUILD
+			ApplyMagneticPull( vDesiredDirection );
+#endif
 
 			//
 			// determine the angle between the disc's current direction
