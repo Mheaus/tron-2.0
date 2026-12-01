@@ -54,6 +54,18 @@ namespace
 	const char* const kDiscMapDir = "Worlds\\RetailMultiPlayer\\DiscArena";
 	const char* const kLightCycleMapDir = "Worlds\\RetailLightCycle";
 
+	// Retail CScreenHostMaps::SetSelection does not deselect a map list. The list keeps
+	// its selected map, so the Add, Remove and Move buttons can use it.
+	class CMapListCtrl : public CLTGUIListCtrl
+	{
+	public:
+		void OnSelChange()
+		{
+			if (IsSelected())
+				CLTGUIListCtrl::OnSelChange();
+		}
+	};
+
 	const char* BaseName(const std::string& sPath)
 	{
 		size_t nSlash = sPath.find_last_of('\\');
@@ -80,7 +92,17 @@ CLTGUIListCtrl* CScreenHostMaps::AddMapList(const char* sRect, int nTitle, uint1
 	pTitle->Enable(LTFALSE);
 
 	nItemWidth = (uint16)(rc.right - rc.left - kListArrowSpace);
-	CLTGUIListCtrl* pList = AddList(LTIntPt(rc.left, rc.top), (uint16)(rc.bottom - rc.top), LTTRUE, nItemWidth);
+	CLTGUIListCtrl* pList = debug_new(CMapListCtrl);
+	pList->Create((uint16)(rc.bottom - rc.top));
+	pList->SetBasePos(LTIntPt(rc.left, rc.top));
+	pList->ApplyPosition(g_pInterfaceResMgr->GetYRatio(), g_pInterfaceResMgr->Get4x3Offset());
+	pList->UseArrows(nItemWidth, 1.0f,
+		g_pInterfaceResMgr->GetTexture("interface\\menu\\sprtex\\arrowup.dtx"),
+		g_pInterfaceResMgr->GetTexture("interface\\menu\\sprtex\\arrowup_h.dtx"),
+		g_pInterfaceResMgr->GetTexture("interface\\menu\\sprtex\\arrowdn.dtx"),
+		g_pInterfaceResMgr->GetTexture("interface\\menu\\sprtex\\arrowdn_h.dtx"));
+	pList->SetColors(m_SelectedColor, m_NonSelectedColor, m_DisabledColor);
+	AddControl(pList);
 	pList->SetIndent(LTIntPt(5, 5));
 	pList->SetFrameWidth(2);
 	pList->SetScrollWrap(LTFALSE);
@@ -121,6 +143,7 @@ const char* CScreenHostMaps::GetSection() const
 void CScreenHostMaps::FillAvailable()
 {
 	m_AvailMaps.clear();
+	m_pAvailList->ClearSelection();
 	m_pAvailList->RemoveAll();
 
 	const char* sDir = GetHostConfig().m_nGameType == kHostGameLightCycles ? kLightCycleMapDir : kDiscMapDir;
@@ -152,6 +175,7 @@ void CScreenHostMaps::FillAvailable()
 
 void CScreenHostMaps::FillSelected(int nSelect)
 {
+	m_pSelectList->ClearSelection();
 	m_pSelectList->RemoveAll();
 	for (uint32 nAvail : m_SelectMaps)
 	{
@@ -219,7 +243,9 @@ void CScreenHostMaps::OnFocus(LTBOOL bFocus)
 	CBaseScreenHost::OnFocus(bFocus);
 	if (!bFocus)
 	{
+		m_pAvailList->ClearSelection();
 		m_pAvailList->RemoveAll();
+		m_pSelectList->ClearSelection();
 		m_pSelectList->RemoveAll();
 		m_AvailMaps.clear();
 		m_SelectMaps.clear();
