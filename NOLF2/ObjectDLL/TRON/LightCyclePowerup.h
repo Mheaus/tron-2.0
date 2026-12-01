@@ -13,6 +13,13 @@ class LightCyclePowerup : public GameBase
 		// The grab powerup: gives the nearest shown powerup of the grid to hRider. Returns false if there is none.
 		static bool	GiveNearest(HOBJECT hRider);
 
+		// The shown powerup nearest to vPoint (retail OBJECT.LTO 0x100520e0), or NULL.
+		static LightCyclePowerup*	FindNearestShown(const LTVector& vPoint);
+
+		// An AI rider that rides to the powerup claims it (retail +0x5c). Other AI riders leave it.
+		HOBJECT	GetClaimer() const { return m_hClaimer; }
+		void	SetClaimer(HOBJECT hRider) { m_hClaimer = hRider; }
+
 	protected :
 
 		virtual uint32	EngineMessageFn(uint32 messageID, void *pData, LTFLOAT fData);
@@ -38,6 +45,7 @@ class LightCyclePowerup : public GameBase
 		bool		m_bSent;
 		float		m_fSendTime;
 		float		m_fRespawnAt;
+		LTObjRef	m_hClaimer;
 };
 
 #endif // __LIGHT_CYCLE_POWERUP_H__

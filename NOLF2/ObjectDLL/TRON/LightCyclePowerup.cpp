@@ -33,6 +33,8 @@ namespace
 {
 	// A new object reaches the clients after this frame.
 	const float kSendDelay = 0.2f;
+	// About the height of a cycle and its rider above the floor.
+	const float kRiderHeight = 64.0f;
 }
 
 LightCyclePowerup::LightCyclePowerup() : GameBase(OT_NORMAL)
@@ -58,6 +60,14 @@ bool LightCyclePowerup::GiveNearest(HOBJECT hRider)
 {
 	LTVector vRider;
 	g_pLTServer->GetObjectPos(hRider, &vRider);
+	LightCyclePowerup* pBest = FindNearestShown(vRider);
+	if (!pBest) return false;
+	pBest->Give(hRider);
+	return true;
+}
+
+LightCyclePowerup* LightCyclePowerup::FindNearestShown(const LTVector& vPoint)
+{
 	LightCyclePowerup* pBest = NULL;
 	float fBest = 0.0f;
 	for (uint32 i = 0; i < s_Powerups.size(); i++)
@@ -66,16 +76,14 @@ bool LightCyclePowerup::GiveNearest(HOBJECT hRider)
 		if (!pPowerup->m_hObject || !pPowerup->m_bShown || pPowerup->m_bTaken || pPowerup->m_nType >= kLCPowerup_Count) continue;
 		LTVector vPos;
 		g_pLTServer->GetObjectPos(pPowerup->m_hObject, &vPos);
-		float fDist = vPos.DistSqr(vRider);
+		float fDist = vPos.DistSqr(vPoint);
 		if (!pBest || fDist < fBest)
 		{
 			pBest = pPowerup;
 			fBest = fDist;
 		}
 	}
-	if (!pBest) return false;
-	pBest->Give(hRider);
-	return true;
+	return pBest;
 }
 
 uint32 LightCyclePowerup::EngineMessageFn(uint32 messageID, void *pData, LTFLOAT fData)
@@ -196,14 +204,16 @@ HOBJECT LightCyclePowerup::FindRider() const
 	uint32 nCandidates = (uint32)candidates.size();
 	HOBJECT* ahCandidates = nCandidates ? &candidates[0] : NULL;
 
+	// A rider is a body of kRiderHeight on its floor point. The AI cycles have flat dims, so their
+	// object box alone does not reach a powerup that floats above the floor.
 	for (uint32 i = 0; i < nCandidates; i++)
 	{
-		LTVector vOther, vOtherDims;
-		g_pLTServer->GetObjectPos(ahCandidates[i], &vOther);
+		LTVector vOtherDims;
+		LTVector vFloor = CLightCycleMgr::GetFloorPoint(ahCandidates[i]);
 		g_pPhysicsLT->GetObjectDims(ahCandidates[i], &vOtherDims);
-		if (fabsf(vOther.x - vPos.x) <= m_vDims.x + vOtherDims.x &&
-			fabsf(vOther.y - vPos.y) <= m_vDims.y + vOtherDims.y &&
-			fabsf(vOther.z - vPos.z) <= m_vDims.z + vOtherDims.z)
+		if (fabsf(vFloor.x - vPos.x) <= m_vDims.x + vOtherDims.x &&
+			fabsf(vFloor.z - vPos.z) <= m_vDims.z + vOtherDims.z &&
+			vFloor.y <= vPos.y + m_vDims.y && vFloor.y + kRiderHeight >= vPos.y - m_vDims.y)
 		{
 			return ahCandidates[i];
 		}

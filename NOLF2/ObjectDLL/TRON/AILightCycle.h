@@ -7,6 +7,7 @@
 #include "LightCycleSpeed.h"
 #include "LightCycleShared.h"
 #include <string>
+#include <vector>
 
 class AILightCycle : public GameBase, public ILightCycleRider
 {
@@ -20,7 +21,7 @@ class AILightCycle : public GameBase, public ILightCycleRider
 
 		virtual void	GiveLightCyclePowerup(uint8 nType);
 		virtual uint8	GetHeldLightCyclePowerup() const { return m_nHeldPowerup; }
-		virtual void	TakeLightCyclePowerup() { m_nHeldPowerup = kLCPowerup_None; }
+		virtual void	TakeLightCyclePowerup(uint32 /*nTakerNameId*/) { m_nHeldPowerup = kLCPowerup_None; }
 		virtual void	ForceLightCyclePowerupUse() { UsePowerup(); }
 		virtual void	StartLightCycleTurboCurse(float fDuration) { m_Speed.StartTurboCurse(fDuration); }
 		virtual void	ResetLightCycleTrail();
@@ -33,7 +34,7 @@ class AILightCycle : public GameBase, public ILightCycleRider
 	private :
 
 		// Retail AI states (OBJECT.LTO 0x10004a10). The level Behavior has no effect in retail.
-		enum State { kState_Ride = 0, kState_Chase = 1, kState_TurnToSide = 2, kState_Alongside = 3 };
+		enum State { kState_Ride = 0, kState_Chase = 1, kState_TurnToSide = 2, kState_Alongside = 3, kState_Powerup = 4 };
 
 		// What a sensor ray hits, as the retail sensor 0x10002980 returns it.
 		enum HitKind { kHit_None = 0, kHit_Own = 2, kHit_Other = 4, kHit_Player = 8, kHit_World = 0x10 };
@@ -89,6 +90,12 @@ class AILightCycle : public GameBase, public ILightCycleRider
 		void		PushHistory(uint8 nValue);
 		void		SetState(State eState);
 		void		Turn(bool bRight);
+		void		Say(int nKind);
+		void		SeekPowerup(const PlayerView& view);
+		bool		BuildPowerupPath(const LTVector& vTarget);
+		bool		IsPowerupPathClear() const;
+		void		AbandonPowerup();
+		void		FollowPowerupPath(float fMove);
 		float		GetDifficultyFactor() const;
 
 		void		DoCrash(const LTVector& vPoint);
@@ -113,18 +120,27 @@ class AILightCycle : public GameBase, public ILightCycleRider
 		CLightCycleSpeed	m_Speed;
 		float				m_fRemoveTime;
 		float				m_fRezInDoneTime;
+		float				m_fStartTime;
+		LTVector			m_vLastUpdatePos;
 		bool				m_bShield;
 
 		State				m_eState;
+		State				m_ePrevState;		// retail +0x8c and +0x70: the state and the sight of the last decision
+		bool				m_bPrevInSight;
 		int					m_nSide;			// retail +0x80: 1 right, 3 left, -1 none
 		LTVector			m_vSavedPos;
 		LTVector			m_vLastSeen;
+		float				m_fLastSeenDist;	// retail keeps the player point and distance of the last sighting
+		bool				m_bSeenOnce;
+		float				m_fHalfLength;		// retail: z of the object dims at AddCyclist
 		uint8				m_aHistory[4];		// last turns, newest first: 1 right, 0 left, 0xff powerup
 		LTVector			m_aCorners[5];		// last trail corners, newest last
 		uint32				m_nCorners;
 		float				m_fDelayStart;
 		float				m_fDelay;
 		uint8				m_nHeldPowerup;
+		LTObjRef			m_hPowerupTarget;	// retail +0xf4 and the path +0xec of state 4
+		std::vector<LTVector>	m_PowerupPath;
 		float				m_fHeldTime;
 		bool				m_bSideToggle;
 		float				m_fCurSpeed;

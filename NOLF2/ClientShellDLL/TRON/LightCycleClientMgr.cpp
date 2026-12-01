@@ -20,6 +20,9 @@ namespace
 	// The retail strings of the question after a crash (CRES.DLL).
 	const int kRetryStringId		= 918;	// "Retry light cycles?"
 	const int kEndOfLineStringId	= 1011;	// "END OF LINE."
+	const int kGrabbedFromStringId	= 8700;	// "You grabbed %1!s!s' powerup."
+	const int kGrabbedYoursStringId	= 8705;	// "%1!s! has grabbed your powerup."
+	const int kNothingToGrabStringId	= 8708;	// "No powerups are currently available to grab."
 
 	// Time from the crash to the question. Retail shows the derez first; the delay is not taken from retail.
 	const float kRetryDelay = 2.0f;
@@ -260,19 +263,36 @@ void CLightCycleClientMgr::OnMessage(ILTMessage_Read* pMsg)
 			break;
 
 		case LCI_POWERUP_TAKEN:
+		{
+			uint32 nTakerNameId = pMsg->Readuint32();
 			m_nLocalPowerup = kLCPowerup_None;
+			ShowRetailText(kGrabbedYoursStringId, nTakerNameId);
 			if (m_bDebug) g_pLTClient->CPrint("LTCYCLE local powerup taken");
-			break;
+		}
+		break;
+
+		case LCI_GRAB_RESULT:
+		{
+			uint8 nResult = pMsg->Readuint8();
+			uint32 nVictimNameId = pMsg->Readuint32();
+			if (nResult == kLCGrab_FromCycle) ShowRetailText(kGrabbedFromStringId, nVictimNameId);
+			else if (nResult == kLCGrab_None) ShowRetailText(kNothingToGrabStringId);
+			if (m_bDebug) g_pLTClient->CPrint("LTCYCLE local grab result %d", (int)nResult);
+		}
+		break;
 
 		case LCI_TRAIL_RESET:
 			if (m_bLocalOn && !m_bLocalCrashed) StartLocalTrail();
 			break;
+
+		case LCI_CYCLE_DIALOG:		HandleDialog(pMsg);	break;
 
 		case LCI_WALL_SPIKE:
 		{
 			uint8 nColorId = pMsg->Readuint8();
 			LTVector vFrom = pMsg->ReadLTVector();
 			LTVector vTo = pMsg->ReadLTVector();
+			if (pMsg->Readbool()) m_LooseWalls.StopSpikes(nColorId, g_pLTClient->GetTime());
 			m_LooseWalls.AddSpike(nColorId, vFrom, vTo);
 		}
 		break;
@@ -594,17 +614,21 @@ void CLightCycleClientMgr::OnLocalMoved()
 	UpdateLocalModel();
 }
 
-void CLightCycleClientMgr::ShowRetailText(int nStringId)
+void CLightCycleClientMgr::ShowRetailText(int nStringId, uint32 nNameId)
 {
 	char szText[256];
 	if (!nStringId || !LoadRetailString(nStringId, szText, sizeof(szText))) return;
 
-	// Some retail texts name the cycle that uses the powerup with "%1!s!": that is the local cycle here.
+	// Some retail texts name a cycle with "%1!s!": nNameId, else the local cycle.
 	const char* szArg = strstr(szText, "%1!s!");
 	if (szArg)
 	{
 		char szName[64] = "";
-		for (uint32 i = 0; i < m_Cyclists.size(); i++)
+		if (nNameId)
+		{
+			LoadRetailString((int)nNameId, szName, sizeof(szName));
+		}
+		for (uint32 i = 0; i < m_Cyclists.size() && !nNameId; i++)
 		{
 			if (m_Cyclists[i]->bLocal && m_Cyclists[i]->nNameId) LoadRetailString(m_Cyclists[i]->nNameId, szName, sizeof(szName));
 		}
@@ -1164,6 +1188,32 @@ void CLightCycleClientMgr::HandleMissileEnd(ILTMessage_Read* pMsg)
 		g_pClientFXMgr->CreateClientFX(LTNULL, fxInit, LTTRUE);
 		RemoveMissile(i);
 		return;
+	}
+}
+
+void CLightCycleClientMgr::HandleDialog(ILTMessage_Read* pMsg)
+{
+	uint32 nSound = pMsg->Readuint32();
+	bool bLocal = pMsg->Readbool();
+	LTVector vPos = pMsg->ReadLTVector();
+	float fRadius = pMsg->Readfloat();
+
+	char szFile[128] = "";
+	g_pClientSoundMgr->GetSoundFilenameFromId("Dialogue", nSound, szFile, sizeof(szFile));
+	if (!szFile[0])
+	{
+		g_pLTClient->CPrint("LTCYCLE dialog: no file for dialogue sound %u", nSound);
+		return;
+	}
+	if (m_bDebug) g_pLTClient->CPrint("LTCYCLE dialog: play %s", szFile);
+	if (bLocal)
+	{
+		g_pClientSoundMgr->PlaySoundLocal(szFile, SOUNDPRIORITY_PLAYER_HIGH, 0, SMGR_DEFAULT_VOLUME, 1.0f, SPEECH_SOUND_CLASS);
+	}
+	else
+	{
+		g_pClientSoundMgr->PlaySoundFromPos(vPos, szFile, fRadius, SOUNDPRIORITY_PLAYER_HIGH, 0, SMGR_DEFAULT_VOLUME, 1.0f, -1.0f,
+			SPEECH_SOUND_CLASS);
 	}
 }
 

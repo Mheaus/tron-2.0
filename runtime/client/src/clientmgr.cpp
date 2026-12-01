@@ -869,7 +869,7 @@ void client_input(SDL_Event e)
 	if (s_bDebugInput)
 	{
 		if (e.type == SDL_KEYDOWN || e.type == SDL_KEYUP)
-			fprintf(stderr, "LTINPUT type=0x%x key=%d\n", e.type, (int)e.key.keysym.sym);
+			fprintf(stderr, "LTINPUT type=0x%x key=%d scancode=%d\n", e.type, (int)e.key.keysym.sym, (int)e.key.keysym.scancode);
 		else if (e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEBUTTONUP)
 			fprintf(stderr, "LTINPUT type=0x%x button=%d\n", e.type, (int)e.button.button);
 		else if (e.type == SDL_MOUSEMOTION)
@@ -883,7 +883,8 @@ void client_input(SDL_Event e)
 	if( e.type == SDL_KEYDOWN )
 	{
 		vkey = sdl2_keycode_to_vkey(e.key.keysym.sym);
-		scancode = SDL_GetScancodeFromKey(e.key.keysym.sym);
+		// The physical key, as DirectInput: the bindings keep their position on every layout.
+		scancode = e.key.keysym.scancode;
 		g_ClientGlob.m_SDLDowns[scancode] = 1;
 		g_ClientGlob.m_SDLInputs[scancode] = 1;
 		s_bKeyDownSinceRead[scancode] = true;
@@ -898,7 +899,7 @@ void client_input(SDL_Event e)
 	}
 	else if( e.type == SDL_KEYUP )
 	{
-		scancode = SDL_GetScancodeFromKey(e.key.keysym.sym);
+		scancode = e.key.keysym.scancode;
 		g_ClientGlob.m_SDLUps[scancode] = 1;
 		if (s_bKeyDownSinceRead[scancode])
 			s_bKeyReleaseAfterRead[scancode] = true;
@@ -936,7 +937,7 @@ void client_input(SDL_Event e)
 }
 
 // Test hook: LT_DEBUG_INPUTFILE names a file. Each line of it becomes an input event, then the file
-// is deleted. Lines: "keydown <SDL key name>" ('_' for a space: "Left_Ctrl"), "keyup <name>", "mousedown 1|3", "mouseup 1|3",
+// is deleted. Lines: "keydown <SDL key name>" ('_' for a space: "Left_Ctrl") or "keydown #<SDL scancode>", "keyup <name>", "mousedown 1|3", "mouseup 1|3",
 // "motion <dx> <dy>", "moveto <x> <y>" (window position, also used by the next button events),
 // "console <command>" (runs an engine console command).
 // Tests use it to play a window that does not have the focus.
@@ -979,8 +980,22 @@ static void PushDebugInputFile()
 				if (*p == '_')
 					*p = ' ';
 			}
-			e.key.keysym.sym = SDL_GetKeyFromName(szArg);
-			e.key.keysym.scancode = SDL_GetScancodeFromKey(e.key.keysym.sym);
+			if (szArg[0] == '#')
+			{
+				int nScancode = atoi(szArg + 1);
+				if (nScancode <= 0 || nScancode >= SDL_NUM_SCANCODES)
+				{
+					fprintf(stderr, "LT_DEBUG_INPUTFILE: bad scancode in \"%s\"\n", szArg);
+					continue;
+				}
+				e.key.keysym.scancode = (SDL_Scancode)nScancode;
+				e.key.keysym.sym = SDL_GetKeyFromScancode(e.key.keysym.scancode);
+			}
+			else
+			{
+				e.key.keysym.sym = SDL_GetKeyFromName(szArg);
+				e.key.keysym.scancode = SDL_GetScancodeFromKey(e.key.keysym.sym);
+			}
 			// Keep the modifier keys of the file, so that a line can send Alt+Enter.
 			static Uint16 s_nMod = 0;
 			Uint16 nKeyMod = 0;
