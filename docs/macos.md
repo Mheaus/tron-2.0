@@ -194,9 +194,12 @@ commands and waits for the result of each one. It stops at the first failure and
 node tools/tron/testbot.mjs --rundir /tmp/run --world m01-01 --out /tmp/out script.txt
 ```
 
-`--load <slot>` starts from a save, `--attach <command file>` drives a game that runs already,
-`--timescale <n>` speeds the game up. The script also takes the driver lines `wait-for log <regex>`,
-`grab <regex>` (the groups on the last result become `$1` to `$9`), `expect <regex>`, `shot <name>` (with
+`--attach <command file>` drives a game that runs already, `--timescale <n>` speeds the game up, and
+`--docker arm64|amd64` runs the Linux build in its Docker image (`docker/linux/tron-bot.sh`; the logs go
+to `<build dir>/bot-<script name>`). To start from a save, start a world and use `load`. On Linux with
+lavapipe (about 15 fps), use TimeScale 1: at 2, a lift ride can drop the player. The script also takes the driver lines `wait-for log <regex>`,
+`grab <regex>` (the groups on the last result become `$1` to `$9`; after a failed command `grab` fails, and a
+line with an empty `$n` is skipped), `expect <regex>`, `shot <name>` (with
 `LT_GL_DUMP`) and `?<command>` (a failure does not stop the script). The transcript is `<out>/run.txt`.
 
 ### Commands
@@ -205,16 +208,18 @@ Objects are level object names (`DS1.End`, `Byte`), or `<x> <y> <z>`.
 
 | Command | What it does |
 |---|---|
-| `goto <object> [radius] [straight\|grid] [walk]` | Walks there. The server gives a path on the AI volumes. Where a level has no volumes, the bot searches a path on the world: rays find the floors, the walls, the ledges to jump up (up to 56) and the gaps to jump over (up to 160). Without progress, it plans the leg again, jumps, presses activate (a door) and steps aside. A teleport at the goal is an arrival. `straight` walks in a line. |
-| `enter <trigger>` | Walks into a trigger box and waits until it fires. While the trigger is locked, it waits. If it does not fire, the bot jumps, then walks out and back in. |
+| `goto <object> [radius] [straight\|grid] [walk]` | Walks there. The server gives a path on the AI volumes. Where a level has no volumes, the bot searches a path on the world: rays find the floors, the walls, the ledges to jump up (see `climb`) and the gaps to jump over (up to 64). Before a high ledge it backs up and takes a run-up. It never walks off a ledge into a pit: it plans the leg again or fails. Without progress, it plans the leg again, jumps, presses activate (a door) and steps aside. A teleport at the goal is an arrival. `straight` walks in a line. |
+| `enter <trigger>` | Walks into a trigger box and waits until it fires (it also sees a fire since the last action). While the trigger is locked, it waits. If it does not fire, the bot jumps, then walks out and back in. If the way is closed (a door, a moving platform), it plans again every 2 s until the timeout. |
 | `face <object>`, `look <pitch>`, `turn <degrees>` | Turns the view to an object, sets the pitch (degrees, up is positive), or turns. |
-| `move forward\|back\|left\|right <s>`, `press <command> [s]` | Holds a movement, or a game command by name (`jump`, `crouch`, `activate`, `fire`, `defend`...) or by id. `press` reports the highest rise of the feet, to measure a jump. |
-| `use [object] [hold <s>]` | Walks into reach, aims until the reticle targets the object, and presses activate. It holds the key during an energy transfer (bits). Without an object, it activates the target of the reticle. |
+| `move forward\|back\|left\|right <s>`, `press <command>[+<command>...] [s]` | Holds a movement, or game commands by name (`jump`, `crouch`, `activate`, `fire`, `defend`, `run`...) or by id: `press forward+run+jump 1` is a running jump. `press` reports the highest rise of the feet and the length of a jump. `press jump` sets `climb` to the measured rise. |
+| `climb <units>` | The highest ledge that the path search climbs with a jump (default 70). A plain jump rises 82, 106 with YAmp alpha; a running jump with YAmp climbs 137. |
+| `use [object] [hold <s>]` | Walks into reach, aims until the reticle targets the object (or a visible part of it, as the Active model of a switch), and presses activate. It follows a moving object. If the aim fails, it tries again from each face of the thin side. It holds the key during an energy transfer (bits) or for `hold` seconds (patch routines). Without an object, it activates the target of the reticle. |
 | `talk [character]` | Like `use`. Without a name, it waits for a character with a talk icon and talks to it. |
 | `answer <n>` | Picks choice `n` of the open decision window. |
-| `download <bin> <slot or item>` | Opens the archive bin and downloads the slot (number or item name). |
+| `download <bin> <slot or item>` | Opens the archive bin, downloads the slot (number or item name) and closes the window. |
+| `install <subroutine>`, `optimize <subroutine>`, `escape` | Opens the subroutines screen and installs a subroutine of the library in free system memory (the right click of the screen), then compiles and closes. `optimize` drops a subroutine on the optimizer of a screen that an `Optimizer` opened (`use Optimizer01` first). `escape` closes the open screen. |
 | `weapon <name>`, `fire [at <object>] [s]`, `hold-fire [s]`, `release`, `recall`, `throw-disc at <object>` | Weapons. `hold-fire` without a time holds the fire key until `release`. `recall` calls the disc back. |
-| `fight [radius] [nochase] [minhealth <percent>]` | Aims at the nearest visible enemy (the reticle class of the character) and fires, with side steps that never go off a ledge. It walks to the enemies it cannot see, unless `nochase`. It ends when no enemy is left, or fails when the health is low. |
+| `fight [radius] [nochase] [minhealth <percent>]` | Aims at the nearest visible enemy (the reticle class of the character) and fires, with side steps that never go off a ledge. Every 2 s it asks the server for the hostile AIs and walks to the nearest one that it cannot see, unless `nochase`. It ends when no enemy is left, or fails when the health is under `minhealth` (default 25). |
 | `wait <s>` | Waits in game time. |
 | `wait-for msg <text>` | A level message that contains the text, for example `wait-for msg PickupDisc hidden 0`. It also sees the messages since the start of the last action, so an event that the action caused is not lost. |
 | `wait-for trigger <name>` | A message from this object (for a trigger: its commands). |
@@ -222,7 +227,7 @@ Objects are level object names (`DS1.End`, `Byte`), or `<x> <y> <z>`.
 | `wait-for still [s]` | The player does not move for `s` seconds, for example at the end of a lift. |
 | `wait-for objective <id> [done\|current\|optional]`, `wait-for object <name> gone\|exists\|dead\|alive\|hidden\|visible\|near <d>` | Server state. |
 | `wait-for decision\|bin\|playing\|idle`, `wait-for world <name>`, `wait-for screen <name>` | Client state. |
-| `save <slot>`, `load <slot>`, `quicksave`, `quickload` | The same calls as the menus and the keys. `load` ends when the player is in the world again. |
+| `save <slot>`, `load <slot>`, `quicksave`, `quickload` | The same calls as the menus and the keys. `save` waits until the game accepts a save (not during a cutscene). `load` ends when the player is in the world again. A save of the macOS build loads in the Linux build. |
 | `state [radius]` | Writes `<file>.state.json`: the status, and from the server the player (health, energy, permission sets), the objectives, and the objects near the player (name, class, position, distance, line of sight, alignment, health, trigger lock). |
 | `ride-route <file>` | Light cycles: rides the next race with the autopilot on a route file of `LT_LC_ROUTE`, and ends with the race. |
 | `scan <x0> <z0> <x1> <z1> <step> [top]`, `string <id>` | Debug: a map of floor heights in the log; the text of a string id. |
