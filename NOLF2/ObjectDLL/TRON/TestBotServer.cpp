@@ -95,9 +95,10 @@ namespace
 		return vPos;
 	}
 
-	bool IgnoreObjectFilter(HOBJECT hObj, void* pUserData)
+	// Only the world and the world models block a line of sight. A character has separate hit box objects.
+	bool GeometryFilter(HOBJECT hObj, void* pUserData)
 	{
-		return hObj != (HOBJECT)pUserData;
+		return hObj != (HOBJECT)pUserData && (IsMainWorld(hObj) || GetObjectType(hObj) == OT_WORLDMODEL);
 	}
 
 	// True if a segment from the point to the object hits nothing before the object.
@@ -110,7 +111,7 @@ namespace
 		query.m_From = vFrom;
 		query.m_To = vTo;
 		query.m_Flags = INTERSECT_OBJECTS | IGNORE_NONSOLID | INTERSECT_HPOLY;
-		query.m_FilterFn = IgnoreObjectFilter;
+		query.m_FilterFn = GeometryFilter;
 		query.m_pUserData = hIgnore;
 		if (!g_pLTServer->IntersectSegment(&query, &info)) return true;
 		return info.m_hObject == hTarget;
@@ -211,17 +212,21 @@ namespace
 		s += ",\"done\":" + DescribeIdList(g_pGameServerShell->GetCompletedObjectives()) + "}";
 
 		std::vector<std::pair<float, HOBJECT> > aNear;
-		HOBJECT hObj = LTNULL;
-		while ((hObj = g_pLTServer->GetNextObject(hObj)) != LTNULL)
+		// The inactive list holds the objects that sleep, for example most switches and doors.
+		for (int nList = 0; nList < 2; ++nList)
 		{
-			if (hObj == pPlayer->m_hObject) continue;
-			LTVector vObj;
-			g_pLTServer->GetObjectPos(hObj, &vObj);
-			float fDist = vObj.Dist(vPos);
-			if (fDist > fRadius) continue;
-			if (GetName(hObj).empty() && !GetCharacter(hObj)) continue;
-			if (IsSkippedClass(GetClass(hObj))) continue;
-			aNear.push_back(std::make_pair(fDist, hObj));
+			HOBJECT hObj = LTNULL;
+			while ((hObj = (nList == 0 ? g_pLTServer->GetNextObject(hObj) : g_pLTServer->GetNextInactiveObject(hObj))) != LTNULL)
+			{
+				if (hObj == pPlayer->m_hObject) continue;
+				LTVector vObj;
+				g_pLTServer->GetObjectPos(hObj, &vObj);
+				float fDist = vObj.Dist(vPos);
+				if (fDist > fRadius) continue;
+				if (GetName(hObj).empty() && !GetCharacter(hObj)) continue;
+				if (IsSkippedClass(GetClass(hObj))) continue;
+				aNear.push_back(std::make_pair(fDist, hObj));
+			}
 		}
 		std::sort(aNear.begin(), aNear.end());
 		if (aNear.size() > 80) aNear.resize(80);
@@ -259,73 +264,73 @@ namespace
 		}
 	}
 
-	// The volume under the point, or the nearest one on the floor plane within kVolumeSnap. -1 if none.
-	int FindVolume(const std::vector<PathVolume>& aVolumes, const LTVector& vPos)
+	// The flat distance from the point to the volume, or -1 if the point is too far above or below its floor.
+	float VolumeDist(const PathVolume& vol, const LTVector& vPos)
 	{
-		int nBest = -1;
-		float fBest = 0.0f;
-		for (size_t i = 0; i < aVolumes.size(); ++i)
-		{
-			const PathVolume& vol = aVolumes[i];
-			float fAbove = vPos.y - vol.vMax.y;
-			if (fAbove < -kVolumeBelow || fAbove > kVolumeAbove) continue;
-			float dx = LTMAX(LTMAX(vol.vMin.x - vPos.x, 0.0f), vPos.x - vol.vMax.x);
-			float dz = LTMAX(LTMAX(vol.vMin.z - vPos.z, 0.0f), vPos.z - vol.vMax.z);
-			float fFlat = (float)sqrt(dx * dx + dz * dz);
-			if (fFlat > kVolumeSnap) continue;
-			float fScore = fFlat + 0.25f * (float)fabs(fAbove);
-			if (nBest < 0 || fScore < fBest)
-			{
-				nBest = (int)i;
-				fBest = fScore;
-			}
-		}
-		return nBest;
+		float fAbove = vPos.y - vol.vMax.y;
+		if (fAbove < -kVolumeBelow || fAbove > kVolumeAbove) return -1.0f;
+		float dx = LTMAX(LTMAX(vol.vMin.x - vPos.x, 0.0f), vPos.x - vol.vMax.x);
+		float dz = LTMAX(LTMAX(vol.vMin.z - vPos.z, 0.0f), vPos.z - vol.vMax.z);
+		return (float)sqrt(dx * dx + dz * dz);
 	}
 
-	// A* on the AI volumes. The points are the midpoints of the volume connections, then the goal.
+	LTVector ClampToVolume(const PathVolume& vol, const LTVector& vPos)
+	{
+		return LTVector(LTCLAMP(vPos.x, vol.vMin.x, vol.vMax.x), vol.vMax.y, LTCLAMP(vPos.z, vol.vMin.z, vol.vMax.z));
+	}
+
+	void AppendPoints(std::string& sOut, const std::vector<LTVector>& aPoints)
+	{
+		sOut.clear();
+		AppendF(sOut, "%u", (unsigned)aPoints.size());
+		for (size_t i = 0; i < aPoints.size(); ++i)
+		{
+			AppendF(sOut, " %.0f %.0f %.0f", aPoints[i].x, aPoints[i].y, aPoints[i].z);
+		}
+	}
+
+	// Dijkstra on the AI volumes. The volume graph of a level has several parts, so the search starts from
+	// each volume near the start and ends in the best volume near the goal. The points are the midpoints of
+	// the volume connections, then the goal. Without a volume path, the path is the straight line.
 	bool FindPath(const LTVector& vFrom, const LTVector& vTo, std::string& sOut)
 	{
 		std::vector<PathVolume> aVolumes;
 		std::map<AIVolume*, int> mapIndex;
 		GetVolumes(aVolumes, mapIndex);
-		int nStart = FindVolume(aVolumes, vFrom);
-		int nGoal = FindVolume(aVolumes, vTo);
-		if (nStart < 0 || nGoal < 0)
-		{
-			sOut = "1 ";
-			AppendF(sOut, "%.0f %.0f %.0f;direct: the %s is off the AI volumes", vTo.x, vTo.y, vTo.z, nStart < 0 ? "start" : "goal");
-			return true;
-		}
-
 		size_t nCount = aVolumes.size();
 		std::vector<float> aCost(nCount, -1.0f);
 		std::vector<int> aPrev(nCount, -1);
 		std::vector<LTVector> aEntry(nCount);
 		std::vector<bool> aDone(nCount, false);
-		aCost[nStart] = 0.0f;
-		aEntry[nStart] = vFrom;
+		bool bStart = false, bGoal = false;
+		for (size_t i = 0; i < nCount; ++i)
+		{
+			float fDist = VolumeDist(aVolumes[i], vFrom);
+			if (fDist >= 0.0f && fDist <= kVolumeSnap)
+			{
+				aCost[i] = 4.0f * fDist;
+				aEntry[i] = ClampToVolume(aVolumes[i], vFrom);
+				bStart = true;
+			}
+			float fGoal = VolumeDist(aVolumes[i], vTo);
+			bGoal = bGoal || (fGoal >= 0.0f && fGoal <= kVolumeSnap);
+		}
+		std::vector<LTVector> aPoints;
+		if (!bStart || !bGoal)
+		{
+			aPoints.push_back(vTo);
+			AppendPoints(sOut, aPoints);
+			AppendF(sOut, ";direct: the %s is off the AI volumes", !bStart ? "start" : "goal");
+			return true;
+		}
 		for (;;)
 		{
 			int nBest = -1;
-			float fBest = 0.0f;
 			for (size_t i = 0; i < nCount; ++i)
 			{
-				if (aDone[i] || aCost[i] < 0.0f) continue;
-				float fScore = aCost[i] + aEntry[i].Dist(vTo);
-				if (nBest < 0 || fScore < fBest)
-				{
-					nBest = (int)i;
-					fBest = fScore;
-				}
+				if (!aDone[i] && aCost[i] >= 0.0f && (nBest < 0 || aCost[i] < aCost[nBest])) nBest = (int)i;
 			}
-			if (nBest < 0)
-			{
-				sOut = "no path from the AI volume " + std::string(::ToString(aVolumes[nStart].pVolume->GetName())) + " to "
-					+ std::string(::ToString(aVolumes[nGoal].pVolume->GetName()));
-				return false;
-			}
-			if (nBest == nGoal) break;
+			if (nBest < 0) break;
 			aDone[nBest] = true;
 			AIVolume* pVolume = aVolumes[nBest].pVolume;
 			for (uint32 n = 0; n < pVolume->GetNumNeighbors(); ++n)
@@ -345,20 +350,36 @@ namespace
 			}
 		}
 
-		std::vector<LTVector> aPoints;
+		int nGoal = -1;
+		float fGoalCost = 0.0f;
+		for (size_t i = 0; i < nCount; ++i)
+		{
+			float fDist = VolumeDist(aVolumes[i], vTo);
+			if (aCost[i] < 0.0f || fDist < 0.0f || fDist > kVolumeSnap) continue;
+			float fCost = aCost[i] + aEntry[i].Dist(ClampToVolume(aVolumes[i], vTo)) + 4.0f * fDist;
+			if (nGoal < 0 || fCost < fGoalCost)
+			{
+				nGoal = (int)i;
+				fGoalCost = fCost;
+			}
+		}
 		aPoints.push_back(vTo);
-		for (int n = nGoal; n != nStart; n = aPrev[n])
+		if (nGoal < 0)
+		{
+			AppendPoints(sOut, aPoints);
+			sOut += ";direct: no AI volume path";
+			return true;
+		}
+		int nFirst = nGoal;
+		for (int n = nGoal; aPrev[n] >= 0; n = aPrev[n])
 		{
 			aPoints.push_back(aEntry[n]);
+			nFirst = aPrev[n];
 		}
+		if (VolumeDist(aVolumes[nFirst], vFrom) > 32.0f) aPoints.push_back(aEntry[nFirst]);
 		std::reverse(aPoints.begin(), aPoints.end());
-		sOut.clear();
-		AppendF(sOut, "%u", (unsigned)aPoints.size());
-		for (size_t i = 0; i < aPoints.size(); ++i)
-		{
-			AppendF(sOut, " %.0f %.0f %.0f", aPoints[i].x, aPoints[i].y, aPoints[i].z);
-		}
-		AppendF(sOut, ";volumes %s to %s", ::ToString(aVolumes[nStart].pVolume->GetName()), ::ToString(aVolumes[nGoal].pVolume->GetName()));
+		AppendPoints(sOut, aPoints);
+		AppendF(sOut, ";volumes %s to %s", ::ToString(aVolumes[nFirst].pVolume->GetName()), ::ToString(aVolumes[nGoal].pVolume->GetName()));
 		return true;
 	}
 
