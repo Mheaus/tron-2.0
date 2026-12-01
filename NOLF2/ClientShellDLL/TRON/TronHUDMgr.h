@@ -40,6 +40,23 @@
 #include "HUDSubChooser.h"
 #include "HUDCamFX.h"
 #include "HUDProfiler.h"
+#include "InterfaceResMgr.h"
+
+// Scale for HUD sizes (font heights, icon sizes, gaps). Retail scales them by the width ratio.
+// On 4:3 and 5:4 screens this is the same value. On a wider screen the width ratio makes
+// the HUD texts too large for the vertical layout, so the port takes the smaller ratio.
+inline float GetHUDSizeScale()
+{
+	float fX = g_pInterfaceResMgr->GetXRatio();
+	float fY = g_pInterfaceResMgr->GetYRatio();
+	static float s_fLoggedX = 0.0f;
+	if (fX > fY && fX != s_fLoggedX)
+	{
+		s_fLoggedX = fX;
+		g_pLTClient->CPrint("HUD: the screen is wider than 4:3. HUD sizes use the height ratio %.2f, not the width ratio %.2f.", fY, fX);
+	}
+	return fX < fY ? fX : fY;
+}
 
 //******************************************************************************************
 //** Tron HUD Manager

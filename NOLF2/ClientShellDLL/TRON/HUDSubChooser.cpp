@@ -114,7 +114,7 @@ void CHUDSubChooser::Update()
 		DestroyNames();
 	}
 
-	uint8 nFontSize = (uint8)((float)m_nFontSize * g_pInterfaceResMgr->GetXRatio());
+	uint8 nFontSize = (uint8)((float)m_nFontSize * GetHUDSizeScale());
 	for (int i = 0; i < m_nUtilities; ++i)
 	{
 		Utility & util = m_Utilities[i];
