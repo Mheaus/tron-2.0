@@ -106,6 +106,7 @@ class CLightCycleClientMgr
 		void		SaveCameraToProfile();
 		void		UpdateLocalModel();
 		void		CreateLocalModel(const LIGHTCYCLE_COLOR* pColor);
+		void		SetRiderDims();
 		void		RemoveLocalModel();
 		void		LocalCrash(const LTVector& vPoint);
 		void		ShowRetryQuestion();

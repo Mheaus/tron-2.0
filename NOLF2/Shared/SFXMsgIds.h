@@ -86,7 +86,8 @@
 // The ids of the retail Tron CClientFxUserFX and CClientFXAndActivateTypeFX. The port has no effect with the id 59.
 #define SFX_CLIENTFXUSER_ID				60
 #define SFX_CLIENTFXANDACTIVATETYPE_ID	61
-#define SFX_TOTAL_NUMBER			61	// Important that this is the same as the last FX defined...
+#define SFX_SPECTATOROBJECT_ID			62
+#define SFX_TOTAL_NUMBER			62	// Important that this is the same as the last FX defined...
 #else
 #define SFX_TOTAL_NUMBER			58	// Important that this is the same as the last FX defined...
 #endif

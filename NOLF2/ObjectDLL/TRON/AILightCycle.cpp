@@ -257,12 +257,17 @@ void AILightCycle::SetHeading(int nHeading)
 
 void AILightCycle::InitialUpdate()
 {
-	// Retail never sets the dims of an AI cycle, so AddCyclist (OBJECT.LTO 0x100bb2cc) reads the default dims
-	// of the object. The decisions use this half length (turn gate, lead, ride alongside), not the model size.
-	LTVector vDefaultDims;
-	g_pPhysicsLT->GetObjectDims(m_hObject, &vDefaultDims);
-	m_fHalfLength = vDefaultDims.z;
-	m_fHalfWidth = vDefaultDims.x;
+	// Retail (OBJECT.LTO 0x100026e7 -> LightCycle 0x10025240) sets the object dims to the animation dims of the
+	// model before AddCyclist, which reads them as the size. The decisions use this half length (turn gate, lead,
+	// ride alongside). The port keeps kDims for the object: its floor and wall code needs them.
+	LTVector vAnimDims(0.0f, 0.0f, 0.0f);
+	if (g_pCommonLT->GetModelAnimUserDims(m_hObject, &vAnimDims, g_pLTServer->GetModelAnimation(m_hObject)) != LT_OK || vAnimDims.z <= 0.0f)
+	{
+		g_pPhysicsLT->GetObjectDims(m_hObject, &vAnimDims);
+		g_pLTServer->CPrint("AILightCycle %s: no animation dims. The size comes from the object dims (%.1f %.1f).", GetObjectName(m_hObject), vAnimDims.x, vAnimDims.z);
+	}
+	m_fHalfLength = vAnimDims.z;
+	m_fHalfWidth = vAnimDims.x;
 	g_pPhysicsLT->SetObjectDims(m_hObject, const_cast<LTVector*>(&kDims), 0);
 
 	// Test hook: LT_DEBUG_LC_HALFLENGTH=<units> replaces the half length, to measure its effect on the races.
