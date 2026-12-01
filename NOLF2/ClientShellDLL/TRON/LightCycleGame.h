@@ -87,6 +87,8 @@ class CLightCycleGame
 		int		m_nTrailId;
 		float	m_fWaveStartTime;
 
+		// After the end of the game, the crash questions and their answers do nothing.
+		bool					m_bGameEnded;
 		int						m_nVictoryCircuit;
 		std::set<std::string>	m_NewUnlocks;
 };

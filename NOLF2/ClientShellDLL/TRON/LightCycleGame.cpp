@@ -102,6 +102,7 @@ CLightCycleGame::CLightCycleGame()
 	m_nSpeedId = -1;
 	m_nTrailId = -1;
 	m_fWaveStartTime = -1.0f;
+	m_bGameEnded = false;
 	m_nVictoryCircuit = -1;
 	m_sPlayerCycle = kDefaultPlayerCycle;
 }
@@ -269,6 +270,7 @@ bool CLightCycleGame::StartCircuit(int nCircuit)
 	m_nSpeedId = -1;
 	m_nTrailId = -1;
 	m_fWaveStartTime = -1.0f;
+	m_bGameEnded = false;
 	m_nSelectedCircuit = nCircuit;
 	SaveProfile();
 
@@ -317,6 +319,7 @@ bool CLightCycleGame::OnLocalCrash()
 {
 	uint8 nMode = GetMode();
 	if (nMode == kLCGameMode_None) return false;
+	if (m_bGameEnded) return true;
 
 	MBCreate mb;
 	mb.pData = this;
@@ -346,6 +349,7 @@ bool CLightCycleGame::OnLocalCrash()
 void CLightCycleGame::OnContinueAnswer(LTBOOL bReturn, void* pData)
 {
 	CLightCycleGame* pGame = (CLightCycleGame*)pData;
+	if (pGame->m_bGameEnded) return;
 	if (bReturn)
 	{
 		pGame->SendRaceReply(true);
@@ -356,11 +360,13 @@ void CLightCycleGame::OnContinueAnswer(LTBOOL bReturn, void* pData)
 
 void CLightCycleGame::OnOutOfLives(LTBOOL /*bReturn*/, void* pData)
 {
+	if (((CLightCycleGame*)pData)->m_bGameEnded) return;
 	((CLightCycleGame*)pData)->ReturnToCircuitScreen();
 }
 
 void CLightCycleGame::ReturnToCircuitScreen()
 {
+	m_bGameEnded = true;
 	CScreenMgr* pScreenMgr = g_pInterfaceMgr->GetScreenMgr();
 	pScreenMgr->ClearHistory();
 	pScreenMgr->AddScreenToHistory(SCREEN_ID_MAIN);
@@ -373,6 +379,9 @@ bool CLightCycleGame::OnEndGame()
 {
 	uint8 nMode = GetMode();
 	if (nMode == kLCGameMode_None) return false;
+
+	m_bGameEnded = true;
+	g_pInterfaceMgr->CloseMessageBox(LTFALSE);
 
 	if (nMode != kLCGameMode_Circuit)
 	{
