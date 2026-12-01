@@ -22,6 +22,9 @@
 #include "SFXMgr.h"
 #include "LightCycleAutopilot.h"
 #include "LightCycleClientMgr.h"
+#include "ScreenSubroutines.h"
+#include "SubroutineMgr.h"
+#include "TRONScreenMgr.h"
 #include <chrono>
 #include <math.h>
 #include <stdarg.h>
@@ -1124,6 +1127,86 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		}
 		sResult = Format("at (%.0f %.0f %.0f), waypoint %u of %u", vPos.x, vPos.y, vPos.z, (unsigned)cmd.move.nNext, (unsigned)cmd.move.aPoints.size());
 		return kRunning;
+	}
+	if (v == "install" || v == "optimize" || v == "escape")
+	{
+		// install <sub>: open the subroutines screen, install the subroutine from the library, close.
+		// optimize <sub>: in the screen that an optimizer opened, drop the subroutine on the optimizer, close.
+		// escape: close the open screen.
+		CScreenMgr* pScreenMgr = g_pInterfaceMgr->GetScreenMgr();
+		bool bScreen = g_pInterfaceMgr->GetGameState() == GS_SCREEN && pScreenMgr->GetCurrentScreenID() == SCREEN_ID_SUBROUTINES;
+		CScreenSubroutines* pScreen = (CScreenSubroutines*)pScreenMgr->GetScreenFromID(SCREEN_ID_SUBROUTINES);
+		std::string sSub = a.empty() ? "" : a[0];
+		if (v == "escape")
+		{
+			if (cmd.nStage == 0)
+			{
+				if (g_pInterfaceMgr->GetGameState() != GS_SCREEN) return kOk;
+				pScreenMgr->GetScreenFromID(pScreenMgr->GetCurrentScreenID())->Escape();
+				cmd.nStage = 1;
+			}
+			return IsPlaying() ? kOk : kRunning;
+		}
+		if (cmd.nStage == 0)
+		{
+			if (sSub.empty())
+			{
+				sResult = "needs a subroutine name";
+				return kFail;
+			}
+			if (!g_pSubroutineMgr->FindOwnedSubroutine(sSub.c_str()))
+			{
+				sResult = "the player does not have " + sSub;
+				return kFail;
+			}
+			if (v == "install" && g_pSubroutineMgr->FindInstalledSubroutine(sSub.c_str()))
+			{
+				sResult = sSub + " is installed already";
+				return kOk;
+			}
+			if (!bScreen && v == "install")
+			{
+				SendCommandOn(COMMAND_ID_SUBROUTINE_MENU);
+				SendCommandOff(COMMAND_ID_SUBROUTINE_MENU);
+			}
+			cmd.nStage = 1;
+			cmd.fStageTime = fNow;
+			return kRunning;
+		}
+		if (cmd.nStage == 1)
+		{
+			if (!bScreen)
+			{
+				if (fNow - cmd.fStageTime > 5.0f)
+				{
+					sResult = v == "install" ? "the subroutines screen does not open" : "no subroutines screen: use the optimizer first";
+					return kFail;
+				}
+				return kRunning;
+			}
+			bool bDone = v == "install" ? pScreen->InstallByName(sSub.c_str()) : pScreen->OptimizeByName(sSub.c_str());
+			cmd.sValue = bDone ? "" : (v == "install" ? "no free run of system memory, or not in the library" : "the optimizer does not take it");
+			pScreen->Escape();
+			cmd.nStage = 2;
+			return kRunning;
+		}
+		if (!IsPlaying()) return kRunning;
+		if (!cmd.sValue.empty())
+		{
+			sResult = sSub + ": " + cmd.sValue;
+			return kFail;
+		}
+		const PlayerSubroutine* pSub = g_pSubroutineMgr->FindOwnedSubroutine(sSub.c_str());
+		static const char* const s_aBuilds[] = { "alpha", "beta", "gold" };
+		int nBuild = pSub ? (int)pSub->eVersion : -1;
+		sResult = Format("%s %s, build %s, %s", sSub.c_str(), v == "install" ? "installed" : "optimized",
+			nBuild >= 0 && nBuild < 3 ? s_aBuilds[nBuild] : "?", g_pSubroutineMgr->IsUtilitySubroutineActive((char*)sSub.c_str()) ? "active" : "not active");
+		if (v == "install" && !g_pSubroutineMgr->FindInstalledSubroutine(sSub.c_str()))
+		{
+			sResult = sSub + " is not installed after the compile";
+			return kFail;
+		}
+		return kOk;
 	}
 	if (v == "enter")
 	{
