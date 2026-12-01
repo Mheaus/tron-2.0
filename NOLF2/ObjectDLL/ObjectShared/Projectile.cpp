@@ -371,6 +371,14 @@ LTBOOL CProjectile::Setup(CWeapon const* pWeapon, WeaponFireInfo const & info)
 	m_fProgDamage       = pWeapon->GetProgDamage();
 	m_eInstDamageType	= m_pAmmoData->eInstDamageType;
 	m_eProgDamageType	= m_pAmmoData->eProgDamageType;
+#ifdef _TRONBUILD
+	// Retail 0x1011e216: a Suffusion shot near full charge does the damage type 61.
+	m_fInstDamage *= info.fChargeDamageMultiplier;
+	if ( ( DamageType )40 == m_eInstDamageType && info.fChargeDamageMultiplier > 1.95f )
+	{
+		m_eInstDamageType = ( DamageType )61;
+	}
+#endif
 
 	// determine the velocity
 	if (info.bOverrideVelocity)
