@@ -263,6 +263,40 @@ export const SCENARIOS = {
     steps: [{ waitFor: /input: the engine wants the pointer/, timeout: 120000 }],
   },
 
+  'm0102-perf': {
+    query: '?arg=%2Brunworld&arg=worlds/retailsingleplayer/m01-02',
+    runFull: true,
+    steps: [{ waitFor: /input: the engine wants the pointer/, timeout: 120000 }, { wait: 15000, shot: 'm0102' }],
+  },
+
+  // m01-01: F1 opens the subroutines screen (default binding of the Subroutines action), Escape goes back,
+  // then a quick save (F6) and a quick load (F9) in the level.
+  'play-session': {
+    query: '?arg=%2Brunworld&arg=worlds/retailsingleplayer/m01-01&env=LT_CONSOLE_STDERR=1',
+    steps: [
+      { waitFor: /input: the engine wants the pointer/, timeout: 120000 },
+      { wait: 10000, clickOverlay: true, optional: true },
+      { wait: 1000, mark: true, press: 'F1' },
+      { waitFor: /screen: ScreenSubroutines/, since: 'mark', timeout: 10000 },
+      { wait: 3000, shot: 'play-1-subroutines' },
+      { mark: true, press: 'Escape' },
+      { waitFor: /input: the engine wants the pointer/, since: 'mark', timeout: 10000 },
+      { wait: 3000, mark: true, press: 'F6' },
+      { waitFor: /persist: page wrote \/persist\/Save\/Player\/SinglePlayer\/Quick\.sav/, since: 'mark', timeout: 20000 },
+      { wait: 3000, shot: 'play-2-saved', mark: true, press: 'F9' },
+      { waitFor: /input: the engine frees the pointer/, since: 'mark', timeout: 10000 },
+      { wait: 1500, shot: 'play-3-confirm', move: [0.459, 0.538] },
+      { wait: 1000, click: [0.459, 0.538], hold: 400 },
+      { waitFor: /screen: ScreenPreload|LoadSaveFile/, since: 'mark', timeout: 20000 },
+      { waitFor: /input: the engine wants the pointer/, since: 'mark', timeout: 120000 },
+      { wait: 8000, shot: 'play-4-loaded' },
+    ],
+    checks: (text) => ({
+      quickLoad: !/FinishStartGameFromQuickSave: .* failed|LoadSaveFile: /.test(text),
+      noGLError: !/d3dgl: GL error/.test(text),
+    }),
+  },
+
   // Host Chrome only: a CPU profile of the engine Worker in m01-01 after the level settles.
   'profile-m0101': {
     query: '?arg=%2Brunworld&arg=worlds/retailsingleplayer/m01-01',
