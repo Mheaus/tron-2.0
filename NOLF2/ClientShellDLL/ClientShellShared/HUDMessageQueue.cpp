@@ -358,8 +358,20 @@ void CHUDMessageQueue::DecHistoryOffset()
 
 void CHUDChatMsgQueue::UpdateLayout()
 {
+#ifdef _TRONBUILD
+	SetMultiLayout(IsMultiplayerGame());
+}
 
+void CHUDChatMsgQueue::SetMultiLayout(bool bMulti)
+{
+	LoadLayout(bMulti ? "MultiChatMessageQueue" : "ChatMessageQueue");
+}
+
+void CHUDChatMsgQueue::LoadLayout(const char* pTag)
+{
+#else
 	const char *pTag = "ChatMessageQueue";
+#endif
 	m_BasePos = g_pLayoutMgr->GetPoint(pTag,"BasePos");
 
 	uint8 nFont = (uint8)g_pLayoutMgr->GetInt(pTag,"Font");
