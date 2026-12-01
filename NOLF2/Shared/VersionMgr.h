@@ -118,6 +118,8 @@ class CVersionMgr
 		static const TSaveVersion	kSaveVersion__TronWeaponEnergyDrain;
 		// Tron port saves from this version on store the discs in flight and the hit list of a projectile.
 		static const TSaveVersion	kSaveVersion__TronDiscFlight;
+		// Tron port saves from this version on store the false conditions of the items of an archive bin and a core dump.
+		static const TSaveVersion	kSaveVersion__TronFalseConditions;
 #endif
 	private:
 		static const TSaveVersion	kSaveVersion__CurrentBuild;
