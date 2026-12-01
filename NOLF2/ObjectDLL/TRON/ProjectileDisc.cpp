@@ -24,8 +24,11 @@
 #include "CharacterHitBox.h"
 #ifdef _TRONBUILD
 #include "CVarTrack.h"
+#include <cmath>
 #include "TeamMgr.h"
 static void InitDiscHomingVars();
+static bool DiscDebug();
+static float DiscReturnVelocityScale();
 #endif
 
 //
@@ -131,6 +134,12 @@ namespace
 //----------------------------------------------------------------------------
 void CDisc::RemoveObject()
 {
+#ifdef _TRONBUILD
+	if ( DiscDebug() )
+	{
+		g_pLTServer->CPrint( "LTDISC remove state=%d sent=%d t=%.3f", (int)m_eDiscState, m_bSentReturnedMsg ? 1 : 0, g_pLTServer->GetTime() );
+	}
+#endif
 	// The engine removes a disc that leaves the world. Without this message
 	// the thrower never gets the disc back.
 	if ( m_bSentReturnedMsg == LTFALSE && m_hFiredFrom )
@@ -140,6 +149,38 @@ void CDisc::RemoveObject()
 
 	CProjectile::RemoveObject();
 }
+
+#ifdef _TRONBUILD
+// Retail 0x10038df0: a disc that touches the sky flies back to the owner.
+void CDisc::HandleTouchSky( HOBJECT hObj )
+{
+	DISCCLASSDATA const *pDiscClassData = GetDiscClassData();
+	if ( !pDiscClassData || !pDiscClassData->bReturnToOwner )
+	{
+		CProjectile::HandleTouchSky( hObj );
+		return;
+	}
+	if ( DISC_STATE_RETURNING != m_eDiscState )
+	{
+		if ( DiscDebug() )
+		{
+			g_pLTServer->CPrint( "LTDISC sky t=%.3f", g_pLTServer->GetTime() );
+		}
+		EnterReturnMode( false );
+	}
+}
+
+// Retail 0x1003cc50: the owner gets the disc back, and the disc goes away.
+void CDisc::CatchDisc( char const *pszReason )
+{
+	if ( DiscDebug() )
+	{
+		g_pLTServer->CPrint( "LTDISC caught (%s) t=%.3f", pszReason, g_pLTServer->GetTime() );
+	}
+	SendReturnedMessages();
+	RemoveObject();
+}
+#endif
 
 
 // ----------------------------------------------------------------------- //
@@ -417,6 +458,7 @@ LTBOOL CDisc::Setup( CWeapon const *pWeapon, WeaponFireInfo const &info )
 
 #ifdef _TRONBUILD
 	InitDiscHomingVars();
+	m_fReturnVelocity = DiscReturnVelocityScale() * pDiscClassData->fReturnVelocity;
 	m_bAutoAim = info.bDiscAutoAim;
 	m_fCosTargetAngleTrack = ltcosf( pDiscClassData->fTargetAngleTrackThreshold );
 #endif
@@ -662,6 +704,12 @@ void CDisc::HandleTouch( HOBJECT hObj )
 			// check if we have returned to the owner
 			if ( hObj == m_hFiredFrom )
 			{
+#ifdef _TRONBUILD
+				if ( DiscDebug() )
+				{
+					g_pLTServer->CPrint( "LTDISC caught (owner touch) t=%.3f", g_pLTServer->GetTime() );
+				}
+#endif
 				SendReturnedMessages();
 
 //				// play a sound saying that it was caught
@@ -797,6 +845,32 @@ bool CDisc::UpdateDisc()
 
 	// setup the next update
 	g_pLTServer->SetNextUpdate( m_hObject, CDISC_UPDATE_DELTA );
+
+#ifdef _TRONBUILD
+	if ( DiscDebug() )
+	{
+		LTVector vPos, vVel;
+		g_pLTServer->GetObjectPos( m_hObject, &vPos );
+		g_pPhysicsLT->GetVelocity( m_hObject, &vVel );
+		LTVector vOwner;
+		g_pLTServer->GetObjectPos( m_hFiredFrom, &vOwner );
+		g_pLTServer->CPrint( "LTDISC pos state=%d p=(%.0f %.0f %.0f) v=%.0f owner=%.0f t=%.3f", (int)m_eDiscState,
+			vPos.x, vPos.y, vPos.z, vVel.Mag(), ( vOwner - vPos ).Mag(), g_pLTServer->GetTime() );
+	}
+#endif
+
+#ifdef _TRONBUILD
+	// Retail 0x10038d34: a disc with a position that is not finite goes back to the owner.
+	{
+		LTVector vPos;
+		g_pLTServer->GetObjectPos( m_hObject, &vPos );
+		if ( DISC_STATE_RETURNING != m_eDiscState &&
+			 !( std::isfinite( vPos.x ) && std::isfinite( vPos.y ) && std::isfinite( vPos.z ) ) )
+		{
+			EnterReturnMode( false );
+		}
+	}
+#endif
 
 	// the disc does very different things depending on its state
 	switch ( m_eDiscState )
@@ -1361,6 +1435,7 @@ static CVarTrack g_vtDiscAutoAimTargetHeadOffset;
 static CVarTrack g_vtDiscAutoAimTargetFeetOffset;
 static CVarTrack g_vtDiscHomingControlYOffsetPercent;
 static CVarTrack g_vtDiscHomingTargetYOffsetPercent;
+static CVarTrack g_vtDiscVelocityReturn;
 
 static void InitDiscHomingVars()
 {
@@ -1376,6 +1451,12 @@ static void InitDiscHomingVars()
 	g_vtDiscAutoAimTargetFeetOffset.Init( g_pLTServer, "DiscAutoAimTargetFeetOffset", LTNULL, 0.0f );
 	g_vtDiscHomingControlYOffsetPercent.Init( g_pLTServer, "DiscHomingControlYOffsetPercent", LTNULL, 0.8f );
 	g_vtDiscHomingTargetYOffsetPercent.Init( g_pLTServer, "DiscHomingTargetYOffsetPercent", LTNULL, 0.6f );
+	g_vtDiscVelocityReturn.Init( g_pLTServer, "DiscVelocityReturn", LTNULL, 1.0f );
+}
+
+static float DiscReturnVelocityScale()
+{
+	return g_vtDiscVelocityReturn.GetFloat();
 }
 
 static bool DiscDebug()
@@ -2182,12 +2263,24 @@ bool CDisc::UpdateStateReturning()
 	// find a vector from the disc and its target
 	vSelfToTarget = vReturnToPos - vSelfPos;
 
+#ifdef _TRONBUILD
+	LTVector const vOldVel = vVel;
+	LTFLOAT const fDist = vSelfToTarget.Mag();
+	if ( fDist < DISC_EPSILON )
+	{
+		CatchDisc( "at the return position" );
+		return true;
+	}
+	vSelfToTarget /= fDist;
+	vVel = vSelfToTarget * m_fReturnVelocity;
+#else
 	// get the direction
 	vSelfToTarget.Normalize();
 
 	// scale the direction to the desired velocity
 	vVel = vSelfToTarget;
 	vVel *= pDiscClassData->fReturnVelocity;
+#endif
 
 	// set the velocity
 	ltResult = g_pPhysicsLT->SetVelocity( m_hObject, &vVel );
@@ -2200,13 +2293,22 @@ bool CDisc::UpdateStateReturning()
 	LTRotation rotNewDiscRotation( vSelfToTarget, vUp );
 	g_pLTServer->SetObjectRotation( m_hObject, &rotNewDiscRotation );
 
-/*
-	//DANO: hardcoded lifetime
-	if ( g_pLTServer->GetTime() >= ( m_fStartTime + 10.0f ) )
+#ifdef _TRONBUILD
+	// Retail 0x1003cad9: the disc is caught if it is too far to come back in
+	// 10 seconds, or if it passes the return position in this frame.
+	if ( !std::isfinite( fDist ) )
 	{
-		Detonate( LTNULL );
+		CatchDisc( "position not finite" );
 	}
-*/
+	else if ( m_fReturnVelocity > 0.0f && fDist / m_fReturnVelocity > 10.0f )
+	{
+		CatchDisc( "too far away from the owner" );
+	}
+	else if ( ( vVel * ( g_pLTServer->GetFrameTime() * 1.5f ) ).Mag() > fDist && vOldVel.Dot( vVel ) < 0.0f )
+	{
+		CatchDisc( "passed the return position" );
+	}
+#endif
 
 	// we handled it
 	return true;
