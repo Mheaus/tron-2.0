@@ -1697,6 +1697,15 @@ bool CClientWeaponDisc::IsDiscAway() const
 	return m_pAmmo && ( g_pPlayerStats->GetAmmoCount( m_nAmmoId ) != m_pAmmo->GetMaxAmount( LTNULL ) );
 }
 
+bool CClientWeaponDisc::IsDiscFireBlockedByEnergy() const
+{
+	if ( IsWeaponAvailable() && HasEnoughEnergy() && HasDiscToThrow() )
+	{
+		return false;
+	}
+	return !IsStateFreeOfEnergyBlock( false ) && !IsDiscAway();
+}
+
 // ----------------------------------------------------------------------- //
 //
 //	ROUTINE:	CClientWeaponDisc::IncrementAmmo

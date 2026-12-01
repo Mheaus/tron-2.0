@@ -36,6 +36,7 @@
 #include "../TRON/RatingMgr.h"
 #include "../TRON/SubroutineMgr.h"
 #include "../TRON/UtilitySubroutines.h"
+#include "CheatMgr.h"
 #endif
 
 //
@@ -193,6 +194,10 @@ CClientWeapon::CClientWeapon() :
 	, m_nTracerNumber( 0 )
 	, m_bAutoSwitchEnabled( true )
 	, m_bAutoSwitch( false )
+#ifdef _TRONBUILD
+	, m_bFireValuesCached( false )
+	, m_fCachedEnergyUseMultiplier( 0.0f )
+#endif
 	, m_fLastPitch( 0.0f )
 	, m_fLastYaw( 0.0f )
 	, m_KeyframedClientFX()
@@ -1037,9 +1042,11 @@ WeaponState CClientWeapon::Update( bool bFire, FireType eFireType /*=FT_NORMAL_F
 	}
 
 #ifdef _TRONBUILD
-	if ( bFire && IsFireBlockedByEnergy() )
+	// Retail 0x10096940: with too little energy, the weapon does not update
+	// and asks for an other weapon, also without the fire key.
+	if ( IsFireBlockedByEnergy() )
 	{
-		bFire = false;
+		return W_AUTO_SWITCH;
 	}
 #endif
 
@@ -1145,8 +1152,13 @@ WeaponState CClientWeapon::Update( bool bFire, FireType eFireType /*=FT_NORMAL_F
 	// Handle Auto Ammo/Weapon switching...
 	if ( m_bAutoSwitchEnabled && m_bAutoSwitch )
 	{
+#ifdef _TRONBUILD
+		// Retail 0x1012f854: the energy, not the ammo, decides.
+		if ( !HasEnoughEnergy() )
+#else
 		// We only auto-switch if we are out of ammo...
 		if (g_pPlayerStats->GetAmmoCount(m_nAmmoId) <= 0)
+#endif
 		{
 			// Tell the client weapon mgr to switch to a different weapon...
 			eState = W_AUTO_SWITCH;
@@ -2217,6 +2229,9 @@ void CClientWeapon::ResetData()
 
     m_bFireKeyDownLastUpdate    = false;
 	m_bAutoSwitch				= false;
+#ifdef _TRONBUILD
+	m_bFireValuesCached			= false;
+#endif
 
 	m_bControllingFlashLight	= false;
 
@@ -3222,6 +3237,14 @@ void CClientWeapon::PlayAnimation( uint32 dwAni, bool bReset /*= true*/,
 		fRate = nsfOverrideRate;
 	}
 
+#ifdef _TRONBUILD
+	if ( IsFireAni( dwAni ) )
+	{
+		m_bFireValuesCached = true;
+		m_fCachedEnergyUseMultiplier = GetEnergyUseMultiplier();
+	}
+#endif
+
 	g_pModelLT->SetPlaying( m_hObject, MAIN_TRACKER, true );
 	g_pModelLT->SetLooping( m_hObject, MAIN_TRACKER, bLooping );
 	g_pModelLT->SetCurAnim( m_hObject, MAIN_TRACKER, dwAni );
@@ -3663,7 +3686,12 @@ bool CClientWeapon::PlayFireAnimation( bool bResetAni )
 			// is true and we have ammo (i.e., they are holding down the fire key).  
 			// Else, if we have a post-fire ani, play it...
 		
+#ifdef _TRONBUILD
+			// Retail 0x10096e80: the energy, not the ammo, decides.
+			if ( bResetAni && HasEnoughEnergy() )
+#else
 			if ( bResetAni && g_pPlayerStats->GetAmmoCount(m_nAmmoId) > 0 )
+#endif
 			{
 				PlayAnimation( dwFireAni, true, fRate );
 				return true;
@@ -3679,6 +3707,14 @@ bool CClientWeapon::PlayFireAnimation( bool bResetAni )
 			// We just finished playing the post-fire ani, start the cycle again if bResetAni
 			// is true and we have ammo (i.e., they are holding down the fire key).  
 			
+#ifdef _TRONBUILD
+			// Retail 0x10097048: the pre-fire starts again, but this fire ends,
+			// so the end of Update() can switch the weapon if the energy is too low.
+			if( bResetAni && bHasPreFireAni )
+			{
+				PlayAnimation( dwPreFireAni, true, fRate );
+			}
+#else
 			if( bResetAni && g_pPlayerStats->GetAmmoCount(m_nAmmoId) > 0  )
 			{
 				if( bHasPreFireAni )
@@ -3692,6 +3728,7 @@ bool CClientWeapon::PlayFireAnimation( bool bResetAni )
 					return true;
 				}
 			}
+#endif
 
 		}
 	}
@@ -4713,6 +4750,7 @@ void CClientWeapon::Fire( bool bFire )
 	{
 		UseEnergy( GetEnergyCost() );
 	}
+	m_bFireValuesCached = false;
 #endif
 }
 
@@ -4740,9 +4778,21 @@ float CClientWeapon::GetEnergyCost() const
 		m_pAmmo->fEnergyRequiredMax,
 		m_pAmmo->fEnergyRequiredSurge );
 
-	// Retail 0x10096a30 and the leaf classes: the subroutine of the weapon adds a part of the cost.
+	// Retail 0x10096a30 and the leaf classes: while the weapon fires, the
+	// values come from the start of the fire animation. After the shot and
+	// before the next fire animation, no subroutine adds to the cost.
+	if ( W_FIRING == GetState() )
+	{
+		return fCost * ( 1.0f + ( m_bFireValuesCached ? m_fCachedEnergyUseMultiplier : 0.0f ) );
+	}
+	return fCost * ( 1.0f + GetEnergyUseMultiplier() );
+}
+
+// The subroutine of the weapon and the utility subroutines add a part of the cost.
+float CClientWeapon::GetEnergyUseMultiplier() const
+{
 	const float fUtilityUse = UtilitySubroutines::GetWeaponEnergyUseMultiplier( m_pWeapon && m_pWeapon->bIsPlayerPrimitive );
-	return fCost * ( 1.0f + GetWeaponSubroutineValue( "EnergyUseMultiplier", 0.0f ) + fUtilityUse );
+	return GetWeaponSubroutineValue( "EnergyUseMultiplier", 0.0f ) + fUtilityUse;
 }
 
 // ----------------------------------------------------------------------- //
@@ -4790,28 +4840,41 @@ bool CClientWeapon::HasEnoughEnergy() const
 //
 //	ROUTINE:	CClientWeapon::IsFireBlockedByEnergy()
 //
-//	PURPOSE:	Retail 0x100984b0: without enough energy, a new shot cannot
-//				start. A shot that already started ends.
+//	PURPOSE:	Retail 0x100984b0: without enough energy, the fire key is
+//				ignored, except while the weapon fires, swats, reloads or
+//				changes. In these states the fire animation decides.
 //
 // ----------------------------------------------------------------------- //
 
 bool CClientWeapon::IsFireBlockedByEnergy() const
 {
-	if ( HasEnoughEnergy() )
+	if ( IsWeaponAvailable() && HasEnoughEnergy() )
 	{
 		return false;
 	}
+	return !IsStateFreeOfEnergyBlock( true );
+}
 
+bool CClientWeapon::IsWeaponAvailable() const
+{
+	return g_pPlayerStats && g_pPlayerStats->HaveWeapon( (uint8)m_nWeaponId );
+}
+
+// The retail state numbers differ from the port enum: retail has no
+// W_BEGIN_FIRING, W_END_FIRING or W_ARM_DEFENSE.
+bool CClientWeapon::IsStateFreeOfEnergyBlock( bool bFiringIsFree ) const
+{
 	switch ( GetState() )
 	{
-		case W_BEGIN_FIRING:
-		case W_FIRED:
+		case W_FIRING:
+			return bFiringIsFree;
 		case W_SWAT_DEFENSE:
 		case W_RELOADING:
-		case W_FIRING_NOAMMO:
-			return false;
-		default:
+		case W_DESELECT:
+		case W_AUTO_SWITCH:
 			return true;
+		default:
+			return false;
 	}
 }
 
@@ -5685,6 +5748,15 @@ bool CClientWeapon::SpecialOverrideFire()
 	{
 		return false;
 	}
+
+#ifdef _TRONBUILD
+	// Retail 0x10097210: without enough energy, a press of the fire key does
+	// nothing, except with the god mode cheat.
+	if ( g_pCheatMgr && !g_pCheatMgr->IsCheatActive( CHEAT_GOD ) && !HasEnoughEnergy() )
+	{
+		return false;
+	}
+#endif
 
 	// Currently  only the TimeBomb has specifc area it can be placed...
 	if( DT_GADGET_TIME_BOMB == m_pAmmo->eInstDamageType )
