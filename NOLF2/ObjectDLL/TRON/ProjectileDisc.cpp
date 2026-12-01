@@ -22,6 +22,11 @@
 #include "FxDefs.h"
 #include "FXButeMgr.h"
 #include "CharacterHitBox.h"
+#ifdef _TRONBUILD
+#include "CVarTrack.h"
+#include "TeamMgr.h"
+static void InitDiscHomingVars();
+#endif
 
 //
 // LithTech Macros
@@ -173,6 +178,10 @@ CDisc::CDisc() :
 	, m_fDeadlyDamage( 0.0f )
 	, m_bDeadlyDeflect( false )
 	, m_nDeflectUpdateNum( -1 )
+	, m_bAutoAim( false )
+	, m_bNearTarget( false )
+	, m_vNearTargetDirection()
+	, m_fCosTargetAngleTrack( 1.0f )
 #endif
 {
 	// Construct
@@ -405,6 +414,12 @@ LTBOOL CDisc::Setup( CWeapon const *pWeapon, WeaponFireInfo const &info )
 		};
 
 	};
+
+#ifdef _TRONBUILD
+	InitDiscHomingVars();
+	m_bAutoAim = info.bDiscAutoAim;
+	m_fCosTargetAngleTrack = ltcosf( pDiscClassData->fTargetAngleTrackThreshold );
+#endif
 
 	// we want messages, tell who shot us to send them along
 	RequestStartSendingMessages();
@@ -1323,6 +1338,382 @@ void CDisc::Detonate( HOBJECT hObj )
 }
 
 
+#ifdef _TRONBUILD
+
+// Retail server console variables (0x10036b70).
+static CVarTrack g_vtDiscAutoAimRadius;
+static CVarTrack g_vtDiscAutoAimTurnMult;
+static CVarTrack g_vtDiscAutoAimAngleMult;
+static CVarTrack g_vtDiscAutoAimAngleDecayMult;
+static CVarTrack g_vtDiscAutoAimTargetHeadOffset;
+static CVarTrack g_vtDiscAutoAimTargetFeetOffset;
+static CVarTrack g_vtDiscHomingControlYOffsetPercent;
+static CVarTrack g_vtDiscHomingTargetYOffsetPercent;
+
+static void InitDiscHomingVars()
+{
+	if ( g_vtDiscAutoAimRadius.IsInitted() )
+	{
+		return;
+	}
+	g_vtDiscAutoAimRadius.Init( g_pLTServer, "DiscAutoAimRadius", LTNULL, 125.0f );
+	g_vtDiscAutoAimTurnMult.Init( g_pLTServer, "DiscAutoAimTurnMult", LTNULL, 10.0f );
+	g_vtDiscAutoAimAngleMult.Init( g_pLTServer, "DiscAutoAimAngleMult", LTNULL, 10.0f );
+	g_vtDiscAutoAimAngleDecayMult.Init( g_pLTServer, "DiscAutoAimAngleDecayMult", LTNULL, 1.0f );
+	g_vtDiscAutoAimTargetHeadOffset.Init( g_pLTServer, "DiscAutoAimTargetHeadOffset", LTNULL, 0.0f );
+	g_vtDiscAutoAimTargetFeetOffset.Init( g_pLTServer, "DiscAutoAimTargetFeetOffset", LTNULL, 0.0f );
+	g_vtDiscHomingControlYOffsetPercent.Init( g_pLTServer, "DiscHomingControlYOffsetPercent", LTNULL, 0.8f );
+	g_vtDiscHomingTargetYOffsetPercent.Init( g_pLTServer, "DiscHomingTargetYOffsetPercent", LTNULL, 0.6f );
+}
+
+static bool DiscDebug()
+{
+	static const bool s_bDebug = getenv( "LT_DEBUG_DISC" ) != LTNULL;
+	return s_bDebug;
+}
+
+// Retail 0x1003a9b0: only a solid object outside the list blocks the view of a target.
+static bool AutoAimSightFilterFn( HOBJECT hTest, void *pUserData )
+{
+	if ( !ObjListFilterFn( hTest, pUserData ) )
+	{
+		return false;
+	}
+	uint32 dwFlags = 0;
+	g_pCommonLT->GetObjectFlags( hTest, OFT_Flags, dwFlags );
+	return ( dwFlags & FLAG_SOLID ) != 0;
+}
+
+// ----------------------------------------------------------------------- //
+//
+//	FUNCTION:	CDisc::IsAutoAimTarget()
+//
+//	PURPOSE:	Retail 0x1003a9f0: an enemy of the player who threw the disc.
+//
+// ----------------------------------------------------------------------- //
+
+bool CDisc::IsAutoAimTarget( HOBJECT hObj ) const
+{
+	if ( !hObj || hObj == m_hFiredFrom || !IsPlayer( m_hFiredFrom ) )
+	{
+		return false;
+	}
+
+	if ( IsMultiplayerGame() && IsPlayer( hObj ) )
+	{
+		CPlayerObj const *pThrower = dynamic_cast< CPlayerObj* >( g_pLTServer->HandleToObject( m_hFiredFrom ) );
+		CPlayerObj const *pTarget = dynamic_cast< CPlayerObj* >( g_pLTServer->HandleToObject( hObj ) );
+		if ( !pThrower || !pTarget )
+		{
+			return false;
+		}
+		uint8 nThrowerTeam = pThrower->GetTeamID();
+		uint8 nTargetTeam = pTarget->GetTeamID();
+		if ( INVALID_TEAM == nThrowerTeam || INVALID_TEAM == nTargetTeam )
+		{
+			return true;
+		}
+		return nThrowerTeam != nTargetTeam;
+	}
+
+	if ( IsCharacter( hObj ) )
+	{
+		CCharacter const *pThrower = dynamic_cast< CCharacter* >( g_pLTServer->HandleToObject( m_hFiredFrom ) );
+		CCharacter const *pTarget = dynamic_cast< CCharacter* >( g_pLTServer->HandleToObject( hObj ) );
+		if ( !pThrower || !pTarget )
+		{
+			return false;
+		}
+		return HATE == GetAlignment( pThrower->GetRelationSet(), pTarget->GetRelationData() );
+	}
+
+	return IsKindOf( hObj, "Finder" ) != LTFALSE;
+}
+
+// ----------------------------------------------------------------------- //
+//
+//	FUNCTION:	CDisc::UpdateAutoAimTarget()
+//
+//	PURPOSE:	Retail 0x1003a500: after the disc leaves the auto aim radius
+//				around the thrower, it homes on the nearest enemy in that
+//				radius that it can see.
+//
+// ----------------------------------------------------------------------- //
+
+void CDisc::UpdateAutoAimTarget()
+{
+	if ( m_hObjectTarget )
+	{
+		return;
+	}
+
+	LTVector vDiscPos;
+	LTVector vThrowerPos;
+	g_pLTServer->GetObjectPos( m_hObject, &vDiscPos );
+	g_pLTServer->GetObjectPos( m_hFiredFrom, &vThrowerPos );
+
+	float fRadius = g_vtDiscAutoAimRadius.GetFloat();
+	if ( vDiscPos.Dist( vThrowerPos ) <= fRadius )
+	{
+		return;
+	}
+
+	ObjectList *pList = g_pLTServer->FindObjectsTouchingSphere( &vDiscPos, fRadius );
+	if ( !pList )
+	{
+		return;
+	}
+
+	HOBJECT hBest = LTNULL;
+	float fBestDist = fRadius;
+	for ( ObjectLink *pLink = pList->m_pFirstLink; pLink; pLink = pLink->m_pNext )
+	{
+		HOBJECT hObj = pLink->m_hObject;
+		if ( !IsAutoAimTarget( hObj ) )
+		{
+			continue;
+		}
+
+		LTVector vObjPos;
+		g_pLTServer->GetObjectPos( hObj, &vObjPos );
+		float fDist = vDiscPos.Dist( vObjPos );
+		if ( fDist >= fBestDist )
+		{
+			continue;
+		}
+
+		HOBJECT hFilterList[] = { m_hObject, m_hFiredFrom, hObj, LTNULL };
+		IntersectQuery iQuery;
+		IntersectInfo iInfo;
+		iQuery.m_From = vDiscPos;
+		iQuery.m_To = vObjPos;
+		iQuery.m_Flags = INTERSECT_OBJECTS | IGNORE_NONSOLID | INTERSECT_HPOLY;
+		iQuery.m_FilterFn = AutoAimSightFilterFn;
+		iQuery.m_pUserData = hFilterList;
+		if ( !g_pLTServer->IntersectSegment( &iQuery, &iInfo ) )
+		{
+			hBest = hObj;
+			fBestDist = fDist;
+		}
+	}
+	g_pLTServer->RelinquishList( pList );
+
+	if ( !hBest )
+	{
+		return;
+	}
+
+	DISCCLASSDATA const *pDiscClassData = GetDiscClassData();
+	if ( !pDiscClassData )
+	{
+		g_pLTServer->CPrint( "CDisc: no disc class data for the auto aim of ammo %d.", (int)m_nAmmoId );
+		return;
+	}
+
+	m_eDiscState = DISC_STATE_FLYING;
+	m_eTrackingMode = DISC_TRACKING_MODE_HOMING;
+	m_eTrackingStyle = DISC_TRACKING_STYLE_STRAIGHT_FOR_TARGET;
+	m_hObjectTarget = hBest;
+	m_bNewTarget = true;
+	m_bNearTarget = false;
+	m_fLastUpdateTime = g_pLTServer->GetTime();
+
+	// Retail data gives one value per key; ReadDiscRatingDegrees copies it to Min, Max and Surge.
+	m_fTurnRate = g_vtDiscAutoAimTurnMult.GetFloat() * pDiscClassData->fTurnRateMin;
+	m_fIncidentAngleToControlLine = g_vtDiscAutoAimAngleMult.GetFloat() * pDiscClassData->fIncidentAngleToControlLineMin;
+	m_fIncidentAngleToControlLineDecay = g_vtDiscAutoAimAngleDecayMult.GetFloat() * pDiscClassData->fIncidentAngleToControlLineDecayMin;
+
+	if ( DiscDebug() )
+	{
+		g_pLTServer->CPrint( "LTDISC autoaim target=%s dist=%.1f turn=%.2f angle=%.2f decay=%.2f t=%.2f",
+			GetObjectName( hBest ), fBestDist, m_fTurnRate, m_fIncidentAngleToControlLine,
+			m_fIncidentAngleToControlLineDecay, g_pLTServer->GetTime() );
+	}
+}
+
+// ----------------------------------------------------------------------- //
+//
+//	FUNCTION:	CDisc::GetHomingControlPosition()
+//
+//	PURPOSE:	Retail 0x1003c270: the start of the control line, at the
+//				upper body of the thrower.
+//
+// ----------------------------------------------------------------------- //
+
+LTVector CDisc::GetHomingControlPosition() const
+{
+	LTVector vPos;
+	LTVector vDims;
+	g_pLTServer->GetObjectPos( m_hFiredFrom, &vPos );
+	g_pPhysicsLT->GetObjectDims( m_hFiredFrom, &vDims );
+	vPos.y += vDims.y * g_vtDiscHomingControlYOffsetPercent.GetFloat();
+	return vPos;
+}
+
+// ----------------------------------------------------------------------- //
+//
+//	FUNCTION:	CDisc::GetHomingTargetPosition()
+//
+//	PURPOSE:	Retail 0x1003c2f0: the point of the target that the disc
+//				flies to. For a player disc, the height of the disc inside
+//				the box of the target.
+//
+// ----------------------------------------------------------------------- //
+
+LTVector CDisc::GetHomingTargetPosition() const
+{
+	LTVector vPos;
+	LTVector vDims;
+	LTVector vDiscPos;
+	g_pLTServer->GetObjectPos( m_hObjectTarget, &vPos );
+	g_pPhysicsLT->GetObjectDims( m_hObjectTarget, &vDims );
+	g_pLTServer->GetObjectPos( m_hObject, &vDiscPos );
+
+	if ( !IsPlayer( m_hFiredFrom ) )
+	{
+		vPos.y += vDims.y * g_vtDiscHomingTargetYOffsetPercent.GetFloat();
+		return vPos;
+	}
+
+	if ( IsKindOf( m_hObjectTarget, "Finder" ) )
+	{
+		return vPos;
+	}
+
+	float fTop = vPos.y + vDims.y;
+	float fBottom = vPos.y - vDims.y;
+	if ( vDiscPos.y < fBottom )
+	{
+		vPos.y = fBottom + g_vtDiscAutoAimTargetFeetOffset.GetFloat();
+	}
+	else if ( vDiscPos.y > fTop )
+	{
+		vPos.y = fTop + g_vtDiscAutoAimTargetHeadOffset.GetFloat();
+	}
+	else
+	{
+		vPos.y = vDiscPos.y;
+	}
+	return vPos;
+}
+
+// ----------------------------------------------------------------------- //
+//
+//	FUNCTION:	CDisc::UpdateHoming()
+//
+//	PURPOSE:	Retail 0x1003bab8: the disc follows a control line from the
+//				thrower to the target. If the target leaves the cone of
+//				TargetAngleTrackThreshold, the disc flies straight on.
+//				Near the target, a player disc flies straight at it.
+//
+// ----------------------------------------------------------------------- //
+
+bool CDisc::UpdateHoming()
+{
+	if ( !m_hObjectTarget )
+	{
+		m_eTrackingMode = DISC_TRACKING_MODE_STEADY;
+		m_eTrackingStyle = DISC_TRACKING_STYLE_STRAIGHT;
+		return true;
+	}
+
+	LTVector vControlPos = GetHomingControlPosition();
+	LTVector vTargetPos = GetHomingTargetPosition();
+	LTVector vControlDir = vTargetPos - vControlPos;
+	if ( vControlDir.MagSqr() > DISC_EPSILON )
+	{
+		vControlDir.Normalize();
+	}
+
+	LTVector vDiscPos;
+	g_pLTServer->GetObjectPos( m_hObject, &vDiscPos );
+	LTVector vToTarget = vTargetPos - vDiscPos;
+
+	if ( m_bAutoAim && IsPlayer( m_hFiredFrom ) &&
+		vToTarget.Mag() < g_vtDiscAutoAimRadius.GetFloat() * 0.5f )
+	{
+		m_bNearTarget = true;
+		m_vNearTargetDirection = vToTarget;
+	}
+
+	LTVector vDiscDir;
+	g_pPhysicsLT->GetVelocity( m_hObject, &vDiscDir );
+	if ( vDiscDir.MagSqr() > DISC_EPSILON )
+	{
+		vDiscDir.Normalize();
+	}
+	LTVector vToTargetDir = vToTarget;
+	if ( vToTargetDir.MagSqr() > DISC_EPSILON )
+	{
+		vToTargetDir.Normalize();
+	}
+
+	if ( vDiscDir.Dot( vToTargetDir ) < m_fCosTargetAngleTrack )
+	{
+		// Retail gives an AI disc LostTargetFlightTime more life here. Port discs have no life time.
+		m_eTrackingMode = DISC_TRACKING_MODE_STEADY;
+		m_eTrackingStyle = DISC_TRACKING_STYLE_STRAIGHT;
+		if ( DiscDebug() )
+		{
+			g_pLTServer->CPrint( "LTDISC autoaim lost target=%s t=%.2f", GetObjectName( m_hObjectTarget ),
+				g_pLTServer->GetTime() );
+		}
+		return true;
+	}
+
+	LTVector vToLine;
+	GetVectorToLine( vControlPos, vControlDir, vDiscPos, &vToLine );
+	if ( vToLine.MagSqr() > DISC_EPSILON )
+	{
+		vToLine.Normalize();
+	}
+	else
+	{
+		vToLine = vControlDir;
+	}
+
+	float fIncidentAngle = m_fIncidentAngleToControlLine -
+		( g_pLTServer->GetTime() - m_fStartTime ) * m_fIncidentAngleToControlLineDecay;
+	if ( !( fIncidentAngle > DISC_EPSILON ) )
+	{
+		fIncidentAngle = 0.0f;
+	}
+
+	LTVector vDesiredDir = vControlDir + ( vToLine - vControlDir ) * ( fIncidentAngle / MATH_HALFPI );
+	vDesiredDir.Normalize();
+
+	float fDot = LTCLAMP( vDesiredDir.Dot( vDiscDir ), -1.0f, 1.0f );
+	float fAngle = ltacosf( fDot );
+	float fTurn = 1.0f;
+	if ( fAngle > DISC_EPSILON )
+	{
+		fTurn = ( g_pLTServer->GetTime() - m_fLastUpdateTime ) * m_fTurnRate / fAngle;
+		if ( fTurn > 1.0f )
+		{
+			fTurn = 1.0f;
+		}
+	}
+
+	LTVector vNewDir = vDiscDir + ( vDesiredDir - vDiscDir ) * fTurn;
+	if ( m_bNearTarget )
+	{
+		vNewDir = m_vNearTargetDirection;
+	}
+	if ( vNewDir.MagSqr() > DISC_EPSILON )
+	{
+		vNewDir.Normalize();
+		LTVector vNewVelocity = vNewDir * m_fVelocity;
+		g_pPhysicsLT->SetVelocity( m_hObject, &vNewVelocity );
+		m_vFirePos = vDiscPos;
+		m_vDir = vNewDir;
+	}
+
+	m_fLastUpdateTime = g_pLTServer->GetTime();
+	return true;
+}
+
+#endif // _TRONBUILD
+
 // ----------------------------------------------------------------------- //
 //
 //	FUNCTION:	CDisc::UpdateStateFlying()
@@ -1337,6 +1728,17 @@ bool CDisc::UpdateStateFlying()
 	// pointer check
 	ASSERT( 0 != g_pLTServer );
 	ASSERT( 0 != g_pPhysicsLT );
+
+#ifdef _TRONBUILD
+	if ( m_bAutoAim && IsPlayer( m_hFiredFrom ) && DISC_TRACKING_MODE_STEADY == m_eTrackingMode )
+	{
+		UpdateAutoAimTarget();
+	}
+	if ( DISC_TRACKING_MODE_HOMING == m_eTrackingMode && m_bNewTarget )
+	{
+		return UpdateHoming();
+	}
+#endif
 
 	// this will become more refined as time progresses
 	// for now, only compute this stuff if the point is new
@@ -1543,6 +1945,11 @@ bool CDisc::UpdateStateFlying()
 
 			// set the new velocity
 			g_pPhysicsLT->SetVelocity( m_hObject, &vNewVelocity );
+#ifdef _TRONBUILD
+			// Retail 0x1003c14f: the hit box test uses the fire position and direction.
+			m_vFirePos = vDiscPos;
+			m_vDir = vNewDirection;
+#endif
 
 			//
 			// orient the disc 

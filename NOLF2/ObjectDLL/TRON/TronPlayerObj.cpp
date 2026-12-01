@@ -445,6 +445,20 @@ void CTronPlayerObj::Load(ILTMessage_Read *pMsg, uint32 dwLoadFlags)
 //
 // ----------------------------------------------------------------------- //
 
+// Retail 0x10062e00: the client option "Disc auto aims at enemies". In multiplayer, retail replaces a set
+// option with the auto aim setting of the host game. The port host screen does not send that setting.
+static bool ReadDiscAutoAim( ILTMessage_Read *pMsg )
+{
+	bool bAutoAim = pMsg->Readbool();
+	static bool s_bLogged = false;
+	if ( bAutoAim && IsMultiplayerGame() && !s_bLogged )
+	{
+		s_bLogged = true;
+		g_pLTServer->CPrint( "Disc auto aim: the host game has no auto aim setting in the port. The client option is used." );
+	}
+	return bAutoAim;
+}
+
 void CTronPlayerObj::GetExtraFireMessageInfo( uint8 nWeaponType,
 											  ILTMessage_Read *pMsg,
                                               WeaponFireInfo *pInfo )
@@ -479,6 +493,8 @@ void CTronPlayerObj::GetExtraFireMessageInfo( uint8 nWeaponType,
 
 			// get the disc tracking type
 			pInfo->nDiscTrackingType = pMsg->Readuint8();
+
+			pInfo->bDiscAutoAim = ReadDiscAutoAim( pMsg );
 
 			switch ( pInfo->nDiscTrackingType )
 			{

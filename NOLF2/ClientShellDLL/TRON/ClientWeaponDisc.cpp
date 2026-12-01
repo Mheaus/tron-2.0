@@ -21,6 +21,7 @@
 #include "FXButeMgr.h"
 #ifdef _TRONBUILD
 #include "SubroutineMgr.h"
+#include "ProfileMgr.h"
 #endif
 
 
@@ -1241,6 +1242,13 @@ bool CClientWeaponDisc::PlayHoldDefenseAnimation( bool bResetAni )
 //
 // ----------------------------------------------------------------------- //
 
+// Retail 0x10019c50 writes the profile option "Disc auto aims at enemies" after the tracking type.
+static void WriteDiscAutoAim( ILTMessage_Write *pMsg )
+{
+	CUserProfile const *pProfile = g_pProfileMgr->GetCurrentProfile();
+	pMsg->Writebool( pProfile && pProfile->m_bDiscAutoAim );
+}
+
 void CClientWeaponDisc::AddExtraFireMessageInfo( bool bFire, ILTMessage_Write *pMsg )
 {
 	ASSERT( pMsg );
@@ -1295,6 +1303,8 @@ void CClientWeaponDisc::AddExtraFireMessageInfo( bool bFire, ILTMessage_Write *p
 				static_cast< uint8 >( MPROJ_DISC_TRACKING_CONTROL_LINE )
 			);
 
+		WriteDiscAutoAim( pMsg );
+
 		// write the control vector
 		pMsg->WriteLTVector( vControlDirection );
 
@@ -1314,6 +1324,8 @@ void CClientWeaponDisc::AddExtraFireMessageInfo( bool bFire, ILTMessage_Write *p
 		pMsg->Writeuint8(
 				static_cast< uint8 >( MPROJ_DISC_TRACKING_STEADY )
 			);
+
+		WriteDiscAutoAim( pMsg );
 	}
 
 	// write if this is a cluster disc or not (blah)

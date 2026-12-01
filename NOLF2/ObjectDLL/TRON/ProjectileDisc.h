@@ -161,6 +161,16 @@ protected:
 	float               m_fDeadlyDamage;
 	bool                m_bDeadlyDeflect;
 	int                 m_nDeflectUpdateNum;
+	// Retail auto aim of a player disc (0x1003a500) and homing flight (0x1003bab8).
+	bool                IsAutoAimTarget( HOBJECT hObj ) const;
+	void                UpdateAutoAimTarget();
+	LTVector            GetHomingControlPosition() const;
+	LTVector            GetHomingTargetPosition() const;
+	bool                UpdateHoming();
+	bool                m_bAutoAim;
+	bool                m_bNearTarget;
+	LTVector            m_vNearTargetDirection;
+	float               m_fCosTargetAngleTrack;
 #endif
 };
 
