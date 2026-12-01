@@ -9,6 +9,7 @@
 //   --attach <file>    do not start a game: send the commands to the command file of a running bot
 //   --timescale <n>    +TimeScale (default 1)
 //   --keep             keep the game running at the end
+//   --cmd-timeout <s>  the real-time limit of one command (default 900): a frozen game does not hang the driver
 //   --exe <cmd>        the command that starts the game (default ./Lithtech), for example a Docker wrapper
 //
 // The game runs silent (ALSOFT_DRIVERS=null) and behind the other windows (LT_NO_RAISE=1).
@@ -171,7 +172,8 @@ for (let n = 0; n < lines.length && !failed; n++) {
   const id = `s${n + 1}`;
   appendFileSync(cmdFile, `@${id} ${line}\n`);
   let result = null;
-  while (!result && !exited) {
+  const cap = Date.now() + Number(opts["cmd-timeout"] ?? 900) * 1000;
+  while (!result && !exited && Date.now() < cap) {
     for (const l of readBot()) {
       const r = l.match(new RegExp(`LTBOT ${id} (ok|fail) ?(.*)$`));
       if (r) result = r;
@@ -179,7 +181,7 @@ for (let n = 0; n < lines.length && !failed; n++) {
     if (!result) await sleep(0.1);
   }
   if (!result) {
-    say(`[${t}] ${id} ${line} -> no result: the game stopped`);
+    say(`[${t}] ${id} ${line} -> no result: ${exited ? "the game stopped" : "no answer in real time (--cmd-timeout)"}`);
     failed = true;
     break;
   }

@@ -277,6 +277,13 @@ void CTestBot::Update()
 	{
 		std::string sResult;
 		Status eStatus = UpdateCommand(m_Current, sResult);
+		const std::string& v = m_Current.sVerb;
+		bool bDeathOk = v == "load" || v == "quickload" || v == "state" || v == "log" || v == "wait";
+		if (eStatus == kRunning && !bDeathOk && g_pPlayerMgr->IsPlayerDead())
+		{
+			eStatus = kFail;
+			sResult = "the player is dead";
+		}
 		if (eStatus == kRunning && Now() - m_Current.fStart > m_Current.fTimeout)
 		{
 			eStatus = kFail;
