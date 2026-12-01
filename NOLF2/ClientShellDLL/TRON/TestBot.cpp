@@ -215,6 +215,7 @@ CTestBot::CTestBot()
 	m_bFireLatched = false;
 	m_bSetView = false;
 	m_fYaw = m_fPitch = 0.0f;
+	m_fMaxClimb = 70.0f;
 }
 
 bool CTestBot::IsHeld(int nCommand) const
@@ -611,6 +612,7 @@ void CTestBot::SetPath(Mover& move, const std::vector<TestBotNav::PathPoint>& aP
 	move.aPoints = aPath;
 	move.vLast = vPos;
 	move.nNext = 0;
+	move.bRunUp = false;
 	move.bJumpDone = false;
 	move.fCheckTime = Now();
 	move.fCheckDist = -1.0f;
@@ -630,7 +632,7 @@ bool CTestBot::PlanGrid(Mover& move, const LTVector& vGoal, bool bFloorGoal, std
 	GetPlayerPos(vPos, vDims);
 	std::string sNote;
 	double fStart = RealTime();
-	bool bOk = TestBotNav::Plan(LTVector(vPos.x, vPos.y - vDims.y, vPos.z), vGoal, LTMAX(move.fRadius * 0.5f, 24.0f), bFloorGoal, aPath, sNote);
+	bool bOk = TestBotNav::Plan(LTVector(vPos.x, vPos.y - vDims.y, vPos.z), vGoal, LTMAX(move.fRadius * 0.5f, 24.0f), bFloorGoal, m_fMaxClimb, aPath, sNote);
 	move.sNote = sNote + Format(" in %.0f ms", (RealTime() - fStart) * 1000.0);
 	return bOk;
 }
@@ -726,8 +728,9 @@ CTestBot::Mover::State CTestBot::UpdateMove(Mover& move)
 		vPast.y = 0.0f;
 		bool bEdge = move.aPoints[move.nNext + 1].bJump;
 		float fReach = bEdge ? 14.0f : fStep;
-		bool bAbove = fFeet > w.y - kStepUp;
-		if (FlatDist(vPos, w) < fReach || (bAbove && vSeg.MagSqr() > 1.0f && vSeg.Dot(vPast) > 0.0f))
+		// A higher point is reached only with the feet up there: a failed jump must not skip it.
+		bool bAbove = fFeet > w.y - kStepUp && (!move.aPoints[move.nNext].bJump || bOnGround);
+		if (bAbove && (FlatDist(vPos, w) < fReach || (vSeg.MagSqr() > 1.0f && vSeg.Dot(vPast) > 0.0f)))
 		{
 			move.nNext++;
 			move.bJumpDone = false;
@@ -774,16 +777,35 @@ CTestBot::Mover::State CTestBot::UpdateMove(Mover& move)
 		move.eState = Mover::kFailed;
 		return move.eState;
 	}
-	Hold(COMMAND_ID_FORWARD);
+	bool bBackingUp = fNow < move.fActionUntil && move.nAction == 5;
+	if (!bBackingUp) Hold(COMMAND_ID_FORWARD);
 	if (!move.bWalk) Hold(COMMAND_ID_RUN);
 
 	if (bOnGround && fNow >= move.fActionUntil)
 	{
 		bool bJump = false;
-		if (point.bJump && !move.bJumpDone)
+		// Jump at the edge: when the player stands at the last point. Jump again after a failed jump.
+		LTVector vEdge = move.nNext ? move.aPoints[move.nNext - 1].vPos : move.vFrom;
+		bool bAtEdge = fDist <= FlatDist(vEdge, w) + 8.0f;
+		if (point.bJump && bAtEdge && !move.bJumpDone)
 		{
 			bJump = true;
 			move.bJumpDone = true;
+			move.fJumpTime = fNow;
+		}
+		else if (point.bJump && bAtEdge && !move.bRunUp && fNow - move.fJumpTime > 1.0f)
+		{
+			// The jump failed: back up for a run-up, then run and jump again.
+			move.bRunUp = true;
+			move.nAction = 5;
+			move.fActionUntil = fNow + 0.4f;
+			move.fJumpTime = fNow;
+		}
+		else if (move.bRunUp && fNow - move.fJumpTime > 0.65f)
+		{
+			bJump = true;
+			move.bRunUp = false;
+			move.fJumpTime = fNow;
 		}
 		else if (move.eMode == Mover::kStraight)
 		{
@@ -879,6 +901,7 @@ CTestBot::Mover::State CTestBot::UpdateMove(Mover& move)
 			case 2: Hold(COMMAND_ID_ACTIVATE); break;
 			case 3: Hold(COMMAND_ID_STRAFE_LEFT); break;
 			case 4: Hold(COMMAND_ID_STRAFE_RIGHT); break;
+			case 5: Hold(COMMAND_ID_REVERSE); break;
 			default: break;
 		}
 	}
@@ -1056,6 +1079,12 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		sResult = Format("%d rows from x %.0f to %.0f, top %.0f", nRows, x0, x1, fTop);
 		return kOk;
 	}
+	if (v == "climb")
+	{
+		if (!a.empty()) m_fMaxClimb = (float)atof(a[0].c_str());
+		sResult = Format("the planner climbs %.0f", m_fMaxClimb);
+		return kOk;
+	}
 	if (v == "string")
 	{
 		for (size_t i = 0; i < a.size(); ++i) sResult += Format("%s%s: %s", i ? " | " : "", a[i].c_str(), LoadTempString(atoi(a[i].c_str())));
@@ -1069,12 +1098,23 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 	if (v == "press" || v == "move")
 	{
 		// press <command name or id> [seconds]; move forward|back|left|right <seconds>
-		int nCommand = a.empty() ? -1 : FindCommand(a[0]);
-		if (nCommand < 0 || nCommand >= kMaxCommands)
+		// Several commands at once: "press forward+jump 0.6" is a running jump.
+		std::vector<int> aCommands;
+		std::string sNames = a.empty() ? "" : a[0];
+		for (size_t nStart = 0; nStart <= sNames.size();)
 		{
-			sResult = "unknown command name";
-			return kFail;
+			size_t nEnd = sNames.find('+', nStart);
+			if (nEnd == std::string::npos) nEnd = sNames.size();
+			int n = FindCommand(sNames.substr(nStart, nEnd - nStart));
+			if (n < 0 || n >= kMaxCommands)
+			{
+				sResult = "unknown command name " + sNames.substr(nStart, nEnd - nStart);
+				return kFail;
+			}
+			aCommands.push_back(n);
+			nStart = nEnd + 1;
 		}
+		int nCommand = aCommands.empty() ? -1 : aCommands.back();
 		float fHold = a.size() >= 2 ? (float)atof(a[1].c_str()) : 0.1f;
 		// The result tells the highest rise of the feet during the command: it measures a jump.
 		LTVector vPos, vDims;
@@ -1084,10 +1124,16 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		if (fElapsed >= fHold && cmd.nStage > 0)
 		{
 			sResult = Format("rise %.0f", cmd.fValue);
+			// A measured jump sets the highest ledge of the planner, with a margin.
+			if (aCommands.size() == 1 && nCommand == COMMAND_ID_JUMP && cmd.fValue > 32.0f)
+			{
+				m_fMaxClimb = cmd.fValue - 6.0f;
+				sResult += Format(", the planner climbs %.0f", m_fMaxClimb);
+			}
 			return kOk;
 		}
 		cmd.nStage = 1;
-		Hold(nCommand);
+		for (size_t i = 0; i < aCommands.size(); ++i) Hold(aCommands[i]);
 		if (v == "move") Hold(COMMAND_ID_RUN);
 		return kRunning;
 	}
@@ -2253,7 +2299,7 @@ bool CTestBot::IsFrom(const LevelMsg& msg, const std::string& sName)
 
 CTestBot::Mover::Mover()
 	: eState(kIdle), eMode(kVolumes), nNext(0), vGoal(0.0f, 0.0f, 0.0f), vFrom(0.0f, 0.0f, 0.0f), vLast(0.0f, 0.0f, 0.0f),
-	  fRadius(0.0f), bWalk(false), bFloorGoal(false), bJumpDone(false), bLegReplanned(false), nRequest(0), fCheckTime(0.0f),
+	  fRadius(0.0f), bWalk(false), bFloorGoal(false), bJumpDone(false), fJumpTime(0.0f), bRunUp(false), bLegReplanned(false), nRequest(0), fCheckTime(0.0f),
 	  fCheckDist(-1.0f), fCheckY(0.0f), nStuck(0), fActionUntil(0.0f), nAction(0), nReplans(0), nDropReplans(0)
 {
 }

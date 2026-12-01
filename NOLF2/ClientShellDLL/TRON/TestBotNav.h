@@ -7,7 +7,7 @@
 
 // The local path search of the test bot, for the places without AI volumes. It probes the world with rays
 // on a grid of floor cells: a floor ray finds the floor of each cell, a knee and a chest ray test the
-// passage to the next cell. A step up to kMaxClimb needs a jump, and a gap up to five cells is a jump.
+// passage to the next cell. A step up to fMaxClimb needs a jump, and a gap up to five cells is a jump.
 namespace TestBotNav
 {
 	struct PathPoint
@@ -21,7 +21,8 @@ namespace TestBotNav
 
 	// vFrom is the feet of the player. If bFloorGoal is false, vTo is the centre of an object: a floor
 	// from 250 under it to 200 over it is a goal. False if no path is found; sNote then tells why.
-	bool	Plan(const LTVector& vFrom, const LTVector& vTo, float fRadius, bool bFloorGoal,
+	// fMaxClimb is the highest ledge that a jump reaches.
+	bool	Plan(const LTVector& vFrom, const LTVector& vTo, float fRadius, bool bFloorGoal, float fMaxClimb,
 				std::vector<PathPoint>& aPath, std::string& sNote);
 }
 

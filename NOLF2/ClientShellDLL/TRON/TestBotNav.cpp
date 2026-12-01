@@ -12,7 +12,6 @@ namespace
 {
 	const float kCell		= 32.0f;
 	const float kMaxStep	= 22.0f;	// the player walks up a step this high
-	const float kMaxClimb	= 56.0f;	// the player jumps up a ledge this high
 	const float kMaxDrop	= 320.0f;	// the player walks off a ledge this high
 	const float kKnee		= 30.0f;
 	const float kChest		= 72.0f;
@@ -84,7 +83,7 @@ namespace
 	}
 }
 
-bool TestBotNav::Plan(const LTVector& vFrom, const LTVector& vTo, float fRadius, bool bFloorGoal,
+bool TestBotNav::Plan(const LTVector& vFrom, const LTVector& vTo, float fRadius, bool bFloorGoal, float fMaxClimb,
 	std::vector<PathPoint>& aPath, std::string& sNote)
 {
 	aPath.clear();
@@ -150,7 +149,7 @@ bool TestBotNav::Plan(const LTVector& vFrom, const LTVector& vTo, float fRadius,
 					float tx = vFrom.x + nx * kCell, tz = vFrom.z + nz * kCell;
 					float fFloor = 0.0f;
 					bool bGap = k > 1;
-					float fTop = cur.y + (bGap ? 32.0f : kMaxClimb + 8.0f);
+					float fTop = cur.y + (bGap ? 32.0f : fMaxClimb + 8.0f);
 					float fBottom = cur.y - (bGap ? 96.0f : kMaxDrop);
 					if (!FloorAt(tx, tz, fTop, fBottom, fFloor))
 					{
@@ -158,13 +157,13 @@ bool TestBotNav::Plan(const LTVector& vFrom, const LTVector& vTo, float fRadius,
 						continue;
 					}
 					float dy = fFloor - cur.y;
-					if (dy > (bGap ? 24.0f : kMaxClimb)) break;
+					if (dy > (bGap ? 24.0f : fMaxClimb)) break;
 					// A diagonal step must not cut a corner over a void: both side cells need a floor.
 					if (dx && dz && k == 1)
 					{
 						float fSide = 0.0f;
-						if (!FloorAt(cx + dx * kCell, cz, fTop, fBottom, fSide) || fabsf(fSide - cur.y) > kMaxClimb
-							|| !FloorAt(cx, cz + dz * kCell, fTop, fBottom, fSide) || fabsf(fSide - cur.y) > kMaxClimb)
+						if (!FloorAt(cx + dx * kCell, cz, fTop, fBottom, fSide) || fabsf(fSide - cur.y) > fMaxClimb
+							|| !FloorAt(cx, cz + dz * kCell, fTop, fBottom, fSide) || fabsf(fSide - cur.y) > fMaxClimb)
 						{
 							break;
 						}
@@ -172,6 +171,8 @@ bool TestBotNav::Plan(const LTVector& vFrom, const LTVector& vTo, float fRadius,
 					float fHigh = LTMAX(cur.y, fFloor) + (bGap ? 18.0f : 0.0f);
 					if (!IsPassage(LTVector(cx, fHigh, cz), LTVector(tx, fHigh, tz))) break;
 					bool bJump = bGap || dy > kMaxStep;
+					// A jump goes straight at a face: a jump across a corner hits the edge.
+					if (bJump && dx && dz) break;
 					float fCost = kCell * k * fStepLen * (bGap ? 1.6f : 1.0f) + (bJump ? 48.0f : 0.0f) + (dy < -64.0f ? 32.0f : 0.0f);
 					long long nKey = Key(nx, nz, fFloor);
 					std::map<long long, int>::iterator it = mapIndex.find(nKey);
