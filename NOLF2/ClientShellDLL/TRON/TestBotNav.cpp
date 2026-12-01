@@ -15,9 +15,11 @@ namespace
 	const float kMaxDrop	= 320.0f;	// the player walks off a ledge this high
 	const float kKnee		= 30.0f;
 	const float kChest		= 72.0f;
+	const float kHeadRoom	= 110.0f;	// from the feet to the top of the head, with a margin
 	const float kWallGap	= 22.0f;	// a cell with a wall nearer than this costs more
 	const float kHalfWidth	= 20.0f;	// the half width of the player, a bit less than its hit box
 	const int	kMaxNodes	= 8000;
+	const float kHazardCost	= 2000.0f;	// a cell in a damage volume: the path crosses one only if no other way exists
 
 	bool NavFilter(HOBJECT hObj, void* /*pUserData*/)
 	{
@@ -184,7 +186,10 @@ bool TestBotNav::Plan(const LTVector& vFrom, const LTVector& vTo, float fRadius,
 					bool bJump = bGap || dy > kMaxStep;
 					// A jump goes straight at a face: a jump across a corner hits the edge.
 					if (bJump && dx && dz) break;
+					// A beam over the take-off stops the head before the feet rise over the ledge.
+					if (bJump && Ray(LTVector(cx, cur.y + kChest, cz), LTVector(cx, cur.y + LTMAX(dy, 0.0f) + 24.0f + kHeadRoom, cz), LTNULL)) break;
 					float fCost = kCell * k * fStepLen * (bGap ? 1.6f : 1.0f) + (bJump ? 48.0f : 0.0f) + (dy < -64.0f ? 32.0f : 0.0f);
+					if (TestBotNav::IsHazard(tx, fFloor, tz)) fCost += kHazardCost;
 					long long nKey = Key(nx, nz, fFloor);
 					std::map<long long, int>::iterator it = mapIndex.find(nKey);
 					int nNext;
@@ -225,7 +230,8 @@ bool TestBotNav::Plan(const LTVector& vFrom, const LTVector& vTo, float fRadius,
 						float h = (float)sqrt((vTo.x - tx) * (vTo.x - tx) + (vTo.z - tz) * (vTo.z - tz));
 						open.push(Entry(g + 1.2f * h, nNext));
 					}
-					break;
+					// After a drop into a pit, a jump over the pit can still land farther on the line.
+					if (bGap || dy >= -48.0f) break;
 				}
 			}
 		}
@@ -274,6 +280,13 @@ bool TestBotNav::Plan(const LTVector& vFrom, const LTVector& vTo, float fRadius,
 	snprintf(szNote, sizeof(szNote), "grid path, %u cells searched", (unsigned)aNodes.size());
 	sNote = szNote;
 	return true;
+}
+
+bool TestBotNav::IsHazard(float x, float fFloor, float z)
+{
+	HOBJECT aList[MAX_OVERLAPPING_CONTAINERS];
+	uint32 nFlags = CC_CORROSIVE_FLUID_FLAG | CC_POISON_GAS_FLAG | CC_ELECTRICITY_FLAG | CC_ENDLESS_FALL_FLAG | CC_BURN_FLAG | CC_VOLUME_FLAG;
+	return ::GetPointContainers(LTVector(x, fFloor + 16.0f, z), aList, MAX_OVERLAPPING_CONTAINERS, nFlags) > 0;
 }
 
 bool TestBotNav::FloorUnder(float x, float z, float fTop, float& fFloor)

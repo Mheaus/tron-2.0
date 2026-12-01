@@ -41,6 +41,7 @@ namespace
 	const float kStuckCheck			= 0.6f;		// game seconds between two progress checks
 	const float kStuckProgress		= 12.0f;	// the progress of a check under this is no progress
 	const float kWaypointRadius		= 24.0f;
+	const float kFightDistance		= 320.0f;	// the fight backs off from a nearer enemy
 	const float kStepUp				= 40.0f;	// a waypoint higher than the feet by this is a climb: the bot jumps
 	const float kGapDrop			= 160.0f;	// no floor this far under the next step is a gap: the bot jumps
 
@@ -744,7 +745,8 @@ CTestBot::Mover::State CTestBot::UpdateMove(Mover& move)
 		LTVector vPast = vPos - w;
 		vPast.y = 0.0f;
 		bool bEdge = move.aPoints[move.nNext + 1].bJump;
-		float fReach = bEdge ? 14.0f : fStep;
+		// A fast frame can carry the player past a 14-unit edge before the jump: take the step length into account.
+		float fReach = bEdge ? LTMAX(14.0f, LTMIN(fStep, 24.0f)) : fStep;
 		// A higher point is reached only with the feet up there: a failed jump must not skip it.
 		bool bAbove = fFeet > w.y - kStepUp && (!move.aPoints[move.nNext].bJump || bOnGround);
 		// A much lower point is reached only after the drop: the next points can be under the ledge.
@@ -807,8 +809,16 @@ CTestBot::Mover::State CTestBot::UpdateMove(Mover& move)
 		return move.eState;
 	}
 	bool bBackingUp = fNow < move.fActionUntil && move.nAction == 5;
-	if (!bBackingUp) Hold(COMMAND_ID_FORWARD);
-	if (!move.bWalk) Hold(COMMAND_ID_RUN);
+	// A running jump flies far: near the landing point, brake in the air so as not to fly past a small ledge.
+	LTVector vJumpFrom = move.nNext ? move.aPoints[move.nNext - 1].vPos : move.vFrom;
+	LTVector vToLanding = w - vJumpFrom, vFromLanding = vPos - w;
+	vToLanding.y = vFromLanding.y = 0.0f;
+	bool bPastLanding = vToLanding.Dot(vFromLanding) > 0.0f;
+	bool bAirBrake = !bOnGround && point.bJump && move.bJumpDone && fDist < 80.0f && !bPastLanding;
+	if (bAirBrake) Hold(COMMAND_ID_REVERSE);
+	else if (!bBackingUp) Hold(COMMAND_ID_FORWARD);
+	// The run key inverts the "Always run" option of the profile.
+	if (move.bWalk == !!g_pPlayerMgr->GetMoveMgr()->RunLock()) Hold(COMMAND_ID_RUN);
 
 	if (bOnGround && fNow >= move.fActionUntil)
 	{
@@ -816,9 +826,8 @@ CTestBot::Mover::State CTestBot::UpdateMove(Mover& move)
 		// Jump at the edge: when the player stands at the last point. Jump again after a failed jump.
 		LTVector vEdge = move.nNext ? move.aPoints[move.nNext - 1].vPos : move.vFrom;
 		bool bAtEdge = fDist <= FlatDist(vEdge, w) + 8.0f;
-		// A high climb or a long gap needs a run-up: back up, run, then jump, as a player does. After 5 jumps the walk fails.
+		// A high climb needs a run-up: back up, run, then jump, as a player does. After 5 jumps the walk fails.
 		bool bHighClimb = w.y - fFeet > 60.0f;
-		bool bLongGap = FlatDist(vEdge, w) > 96.0f;
 		if (point.bJump && bAtEdge && !move.bRunUp && (!move.bJumpDone || fNow - move.fJumpTime > 1.0f))
 		{
 			if (++move.nJumps > 5)
@@ -827,7 +836,7 @@ CTestBot::Mover::State CTestBot::UpdateMove(Mover& move)
 				move.eState = Mover::kFailed;
 				return move.eState;
 			}
-			if (bHighClimb || bLongGap || move.bJumpDone)
+			if (bHighClimb || move.bJumpDone)
 			{
 				move.bRunUp = true;
 				move.nAction = 5;
@@ -868,6 +877,7 @@ CTestBot::Mover::State CTestBot::UpdateMove(Mover& move)
 		{
 			move.nAction = 1;
 			move.fActionUntil = fNow + 0.25f;
+			Log(m_bCurrent ? m_Current.sId : "-", "info", Format("jump at (%.0f %.0f %.0f) to (%.0f %.0f %.0f)", vPos.x, fFeet, vPos.z, w.x, w.y, w.z));
 		}
 	}
 
@@ -1202,7 +1212,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		}
 		cmd.nStage = 1;
 		for (size_t i = 0; i < aCommands.size(); ++i) Hold(aCommands[i]);
-		if (v == "move") Hold(COMMAND_ID_RUN);
+		if (v == "move" && !g_pPlayerMgr->GetMoveMgr()->RunLock()) Hold(COMMAND_ID_RUN);
 		return kRunning;
 	}
 	if (v == "look")
@@ -1480,6 +1490,12 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			Status eStatus = ResolveTarget(cmd, sResult);
 			if (eStatus != kOk) return eStatus;
 			cmd.nStage = 1;
+			// A bin window that is open already needs no walk: the bin can stand where the path search fails.
+			if (v == "download" && g_pDecision && g_pDecision->IsVisible() && g_pDecision->IsArchiveBin())
+			{
+				cmd.nStage = 5;
+				cmd.fStageTime = fNow;
+			}
 		}
 		float fRange = 90.0f;
 		if (cmd.nStage == 1)
@@ -1510,6 +1526,14 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 				{
 					StartMove(cmd.move, cmd.vTarget, fReach * 0.8f, Mover::kVolumes, false, false);
 				}
+			}
+			else if (cmd.nTries == 0 && cmd.move.nStuck >= 2 && FlatDist(vPos, cmd.vTarget) <= 200.0f)
+			{
+				// Stuck near the object, which can stand on a block out of the path search: aim from here.
+				cmd.move.eState = Mover::kIdle;
+				cmd.nTries = 2;
+				cmd.nStage = 2;
+				cmd.fStageTime = fNow;
 			}
 			else
 			{
@@ -1839,7 +1863,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		}
 		if (g_pPlayerMgr->IsPlayerDead())
 		{
-			sResult = Format("the player died after %d kills", cmd.nValue);
+			sResult = Format("the player died after %d target changes", cmd.nValue);
 			return kFail;
 		}
 		uint32 nHealth = g_pPlayerStats->GetHealth(), nMax = g_pPlayerStats->GetMaxHealth();
@@ -1869,6 +1893,11 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			bool bLeft = fmodf(fNow, 2.4f) < 1.2f;
 			float fSide = m_fYaw + (bLeft ? -MATH_HALFPI : MATH_HALFPI);
 			if (HasFloorAhead(LTVector(sinf(fSide), 0.0f, cosf(fSide)))) Hold(bLeft ? COMMAND_ID_STRAFE_LEFT : COMMAND_ID_STRAFE_RIGHT);
+			// Keep away from a near enemy: the Z-Lots and the guards hit hard at close range.
+			LTVector vPos, vDims;
+			GetPlayerPos(vPos, vDims);
+			float fBack = m_fYaw + MATH_PI;
+			if (FlatDist(vPos, vAim) < kFightDistance && HasFloorAhead(LTVector(sinf(fBack), 0.0f, cosf(fBack)))) Hold(COMMAND_ID_REVERSE);
 			sResult = Format("fighting, %d enemies hidden", nHidden);
 			return kRunning;
 		}
@@ -2336,7 +2365,7 @@ std::string CTestBot::FirstTalker()
 	return sBest;
 }
 
-// True if a step in the direction keeps the player on a floor: no ledge, no pit. It uses the floor rays
+// True if a step in the direction keeps the player on a floor: no ledge, no pit, no new damage volume. It uses the floor rays
 // of the grid search, so the walk and the plan agree.
 bool CTestBot::HasFloorAhead(const LTVector& vDir, float fDrop) const
 {
@@ -2345,7 +2374,8 @@ bool CTestBot::HasFloorAhead(const LTVector& vDir, float fDrop) const
 	LTVector vAhead = vPos + vDir * 40.0f;
 	float fFeet = vPos.y - vDims.y;
 	float fFloor = 0.0f;
-	return TestBotNav::FloorUnder(vAhead.x, vAhead.z, fFeet + 80.0f, fFloor) && fFloor >= fFeet - fDrop;
+	return TestBotNav::FloorUnder(vAhead.x, vAhead.z, fFeet + 80.0f, fFloor) && fFloor >= fFeet - fDrop
+		&& (!TestBotNav::IsHazard(vAhead.x, fFloor, vAhead.z) || TestBotNav::IsHazard(vPos.x, fFeet, vPos.z));
 }
 
 void CTestBot::OnEnterWorld()
