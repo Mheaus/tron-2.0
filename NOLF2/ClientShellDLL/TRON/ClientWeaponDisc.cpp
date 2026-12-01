@@ -967,7 +967,7 @@ bool CClientWeaponDisc::PlayFireAnimation( bool bResetAni )
 				//
 
 				// if bResetAni is true, the user wants to fire
-				if ( bResetAni || m_bIsDiscActive )
+				if ( bResetAni || !CanThrowDisc() )
 				{
 					// we are done playing the prefire animation, play the
 					// fire animation as looping
@@ -987,16 +987,13 @@ bool CClientWeaponDisc::PlayFireAnimation( bool bResetAni )
 					// the user dosen't want to fire
 					//
 
-					if ( !m_bIsDiscActive )
+					if ( INVALID_ANI == dwPostFireAni )
 					{
-						if ( INVALID_ANI == dwPostFireAni )
-						{
-							// no valid fire animation
-							return false;
-						}
-
-						PlayAnimation( dwPostFireAni );
+						// no valid fire animation
+						return false;
 					}
+
+					PlayAnimation( dwPostFireAni );
 				}
 			}
 			// else, don't let anything happen until the prefire is done
@@ -1021,8 +1018,7 @@ bool CClientWeaponDisc::PlayFireAnimation( bool bResetAni )
 			// no special animation playing
 			return false;
 		}
-		else if ( ( dwPostFireAni != dwAni ) && 
-		          ( !m_bIsDiscActive ) )
+		else if ( ( dwPostFireAni != dwAni ) && CanThrowDisc() )
 		{
 			// play the postfire animation immediately
 			if ( INVALID_ANI == dwPostFireAni )
@@ -1687,6 +1683,16 @@ void CClientWeaponDisc::DoSpecialEndFire()
 {
 }
 
+
+bool CClientWeaponDisc::HasDiscToThrow() const
+{
+	return g_pPlayerStats->GetAmmoCount( m_nAmmoId ) > 0;
+}
+
+bool CClientWeaponDisc::IsDiscAway() const
+{
+	return m_pAmmo && ( g_pPlayerStats->GetAmmoCount( m_nAmmoId ) != m_pAmmo->GetMaxAmount( LTNULL ) );
+}
 
 // ----------------------------------------------------------------------- //
 //
