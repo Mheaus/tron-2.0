@@ -64,7 +64,8 @@ LTBOOL CScreenGame::Build()
 	kWidth = g_pLayoutMgr->GetScreenCustomInt(SCREEN_ID_GAME,"SliderWidth");
 
 	// The rows of the retail screen (CSHELL 0x1005b3a7..0x1005b8e5). Retail has no crosshair,
-	// blood or objective message rows, and its eleven rows fill the page.
+	// blood or objective message rows. Its "Disc auto aims at enemies" row (3245) needs a disc option
+	// that the port does not have yet.
 	CLTGUICycleCtrl* pCycle = AddCycle(IDS_DISPLAY_SUBTITLES,IDS_HELP_SUBTITLES,kGap,&m_nSubtitles);
 	char szTmp[64];
     FormatString(IDS_OFF,szTmp,sizeof(szTmp));
