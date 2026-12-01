@@ -108,6 +108,8 @@ class CVersionMgr
 		static const TSaveVersion	kSaveVersion__TronAttackSide;
 		// Tron port saves from this version on store the retail power armor fields and the volume lock of the AI movement.
 		static const TSaveVersion	kSaveVersion__TronPowerArmor;
+		// Tron port saves from this version on store the ping list of the player.
+		static const TSaveVersion	kSaveVersion__TronPlayerPings;
 #endif
 	private:
 		static const TSaveVersion	kSaveVersion__CurrentBuild;
