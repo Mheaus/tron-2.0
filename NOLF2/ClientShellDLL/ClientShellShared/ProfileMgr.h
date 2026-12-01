@@ -225,6 +225,9 @@ public:
 	std::string		m_sPlayerGuid;
 	uint8			m_nCPPlayerModel;
 	uint8			m_nDMPlayerModel;
+#ifdef _TRONBUILD
+	uint8			m_nPlayerColor;
+#endif
 	uint8			m_nPlayerSkills[kNumSkills];
 	uint8			m_nBandwidthClient;
 	uint16			m_nBandwidthClientCustom;
