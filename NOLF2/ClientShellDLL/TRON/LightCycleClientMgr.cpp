@@ -567,6 +567,13 @@ bool CLightCycleClientMgr::OnLocalMove(const LTVector& vFrom, const LTVector& vT
 		}
 	}
 
+	// Test hook: LT_DEBUG_LIGHTCYCLE=nocrash keeps the local cycle alive, to measure the AI riders.
+	const char* szDebug = getenv("LT_DEBUG_LIGHTCYCLE");
+	if (bHit && szDebug && stricmp(szDebug, "nocrash") == 0)
+	{
+		bHit = false;
+	}
+
 	if (bHit)
 	{
 		LocalCrash(vHit);
