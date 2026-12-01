@@ -110,6 +110,8 @@ class CLightCycleMgr
 			LTVector			vLastPoint;
 			bool				bTestCrashes;
 			bool				bCrashed;
+			// The shield of the player: the client uses it and tells the server (AI riders keep their own).
+			bool				bShield;
 			float				fLength;
 			float				fWidth;
 			// The heading on the XZ plane, a unit vector on an axis.

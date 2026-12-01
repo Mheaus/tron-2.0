@@ -147,6 +147,7 @@ bool CLightCycleMgr::AddCyclist(HOBJECT hObj, ILightCycleRider* pRider, uint8 nC
 	pCyclist->nColorId = nColorId;
 	pCyclist->bTestCrashes = bTestCrashes;
 	pCyclist->bCrashed = false;
+	pCyclist->bShield = false;
 	pCyclist->fLength = fLength;
 	pCyclist->fWidth = fWidth;
 	LTRotation rRot;
@@ -251,6 +252,7 @@ void CLightCycleMgr::RestartTrail(HOBJECT hObj, const LTVector& vStart)
 
 	pCyclist->Trail.Start(vStart);
 	pCyclist->vLastPoint = vStart;
+	pCyclist->bShield = false;
 	if (pCyclist->bSent)
 	{
 		SendAdd(pCyclist, LTNULL);
@@ -393,8 +395,8 @@ bool CLightCycleMgr::TestBodies(Cyclist* pMover, const LTVector& vFrom, const LT
 
 		// Retail 0x100bbdb5: a shield crashes the other cycle; else the mover crashes, and in a head-on
 		// collision (0x10052d40) both cycles crash.
-		bool bMoverShield = pMover->pRider && pMover->pRider->HasLightCycleShield();
-		bool bOtherShield = pOther->pRider && pOther->pRider->HasLightCycleShield();
+		bool bMoverShield = pMover->bShield || (pMover->pRider && pMover->pRider->HasLightCycleShield());
+		bool bOtherShield = pOther->bShield || (pOther->pRider && pOther->pRider->HasLightCycleShield());
 		bool bHeadOn = bMoverAlongZ == bOtherAlongZ && pMover->vDir != pOther->vDir;
 		bool bOtherCrashes = (bMoverShield && !bOtherShield) || (bMoverShield == bOtherShield && bHeadOn);
 		bool bMoverCrashes = !(bMoverShield && !bOtherShield);
@@ -571,12 +573,17 @@ void CLightCycleMgr::HandleClientMessage(HCLIENT hSender, ILTMessage_Read* pMsg)
 			LTVector vDir = pMsg->ReadLTVector();
 			// The player holds nothing now. Grab and random can give a new powerup after this.
 			if (pCyclist->pRider) pCyclist->pRider->OnLightCyclePowerupUsed();
-			// The client applies the turbo and the shield itself.
+			// The client applies the turbo and the shield itself. The server keeps the shield for the body test.
 			if (nType == kLCPowerup_Missile) FireMissile(hPlayer, vPoint, vDir);
 			else if (nType == kLCPowerup_TrailSpike) UseTrailSpike(hPlayer, vPoint, vDir);
-			else if (nType != kLCPowerup_Turbo && nType != kLCPowerup_Shield) UsePowerup(hPlayer, nType);
+			else if (nType == kLCPowerup_Shield) pCyclist->bShield = true;
+			else if (nType != kLCPowerup_Turbo) UsePowerup(hPlayer, nType);
 		}
 		break;
+
+		case LCI_SHIELD_GONE:
+			pCyclist->bShield = false;
+			break;
 
 		case LCI_RACE_REPLY:
 			if (pCyclist->pRider)

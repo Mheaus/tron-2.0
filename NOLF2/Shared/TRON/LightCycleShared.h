@@ -27,6 +27,7 @@
 #define LCI_TRAIL_RESET				20	// S->C a wall reset: the player trail starts again under the cycle
 #define LCI_CYCLE_DIALOG			21	// S->C dialogue sound id, local to player, rider point, radius: a rider voice line
 #define LCI_GRAB_RESULT				22	// S->C ELightCycleGrab, name id of the cycle that lost its powerup
+#define LCI_SHIELD_GONE				23	// C->S the shield of the player took a trail hit
 
 enum ELightCycleGrab
 {

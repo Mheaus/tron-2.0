@@ -66,6 +66,8 @@ namespace
 	const float kFirstPersonHeight	= 41.0f;	// first person cycle view: 41 units above the player object
 	const float kSensorHeight		= 24.0f;	// the height of the AI sensor rays (OBJECT.LTO)
 	const float kLowSensorHeight	= 6.0f;
+	// The autopilot keeps this margin beyond the crash sizes of the trails and of the rider bodies.
+	const float kSenseMargin		= 12.0f;
 	const float kCamYawReset		= 94.0f;
 
 	bool CameraClipFilter(HOBJECT hObj, void* pUserData)
@@ -414,6 +416,10 @@ void CLightCycleClientMgr::HandleDerez(ILTMessage_Read* pMsg)
 
 	if (pCyclist->bLocal)
 	{
+		if (!m_bLocalCrashed && m_bDebug)
+		{
+			g_pLTClient->CPrint("LTCYCLE local crash by the server at (%.0f %.0f %.0f) t=%.2f", vPoint.x, vPoint.y, vPoint.z, g_pLTClient->GetTime());
+		}
 		m_bLocalCrashed = true;
 		RemoveLocalModel();
 		m_fRetryTime = g_pLTClient->GetTime() + kRetryDelay;
@@ -476,11 +482,12 @@ float CLightCycleClientMgr::SenseLocal(const LTVector& vDir, float fDist) const
 	LTVector vTo = vFrom + vDir * fDist;
 	float fFree = fDist;
 	LTVector vHit;
+	const int nTrailWidth = (int)(LIGHTCYCLE_PLAYER_SIZE + kSenseMargin);
 	for (uint32 i = 0; i < m_Cyclists.size(); i++)
 	{
 		const Cyclist* pOther = m_Cyclists[i];
 		if (pOther->Trail.IsDerezzing()) continue;
-		if (pOther->Trail.Sweep(vFrom, vTo, pOther->bLocal, &vHit))
+		if (pOther->Trail.SweepWide(vFrom, vTo, nTrailWidth, pOther->bLocal, &vHit))
 		{
 			fFree = LTMIN(fFree, vFrom.Dist(vHit));
 		}
@@ -490,20 +497,45 @@ float CLightCycleClientMgr::SenseLocal(const LTVector& vDir, float fDist) const
 		fFree = LTMIN(fFree, vFrom.Dist(vHit));
 	}
 
-	// The AI ray height, and a ray near the floor for the low walls that stop the cycle.
+	// The rider bodies: retail crashes a cycle that touches the 32 unit wide box of another one.
+	LTVector vSide(vDir.z, 0.0f, -vDir.x);
+	const float fBodyGap = LIGHTCYCLE_BODY_HALF_WIDTH + LIGHTCYCLE_PLAYER_SIZE + kSenseMargin;
+	for (uint32 i = 0; i < m_Cyclists.size(); i++)
+	{
+		const Cyclist* pOther = m_Cyclists[i];
+		if (pOther->bLocal || pOther->bCrashed || !pOther->hObject) continue;
+		LTVector vPos;
+		g_pLTClient->GetObjectPos(pOther->hObject, &vPos);
+		LTVector vRel = vPos - vFrom;
+		float fAhead = vRel.x * vDir.x + vRel.z * vDir.z;
+		float fSide = vRel.x * vSide.x + vRel.z * vSide.z;
+		if (fabsf(fSide) < fBodyGap && fAhead > -fBodyGap && fAhead < fDist)
+		{
+			fFree = LTMIN(fFree, LTMAX(0.0f, fAhead - fBodyGap));
+		}
+	}
+
+	// The AI ray height, and a ray near the floor for the low walls that stop the cycle. Each height has a ray
+	// at the center and one at each side of the cycle object.
+	LTVector vDims(0, 0, 0);
+	g_pPhysicsLT->GetObjectDims(g_pPlayerMgr->GetMoveMgr()->GetObject(), &vDims);
 	const float aHeights[2] = { kSensorHeight, kLowSensorHeight };
+	const float aSides[3] = { 0.0f, vDims.x, -vDims.x };
 	for (int h = 0; h < 2; h++)
 	{
-		ClientIntersectQuery iQuery;
-		ClientIntersectInfo iInfo;
-		iQuery.m_Flags = INTERSECT_OBJECTS | IGNORE_NONSOLID | INTERSECT_HPOLY;
-		iQuery.m_From = vFrom + LTVector(0.0f, aHeights[h], 0.0f);
-		iQuery.m_To = vTo + LTVector(0.0f, aHeights[h], 0.0f);
-		iQuery.m_FilterFn = CameraClipFilter;
-		iQuery.m_pUserData = m_hLocalModel;
-		if (g_pLTClient->IntersectSegment(&iQuery, &iInfo))
+		for (int k = 0; k < 3; k++)
 		{
-			fFree = LTMIN(fFree, iQuery.m_From.Dist(iInfo.m_Point));
+			ClientIntersectQuery iQuery;
+			ClientIntersectInfo iInfo;
+			iQuery.m_Flags = INTERSECT_OBJECTS | IGNORE_NONSOLID | INTERSECT_HPOLY;
+			iQuery.m_From = vFrom + LTVector(0.0f, aHeights[h], 0.0f) + vSide * aSides[k];
+			iQuery.m_To = vTo + LTVector(0.0f, aHeights[h], 0.0f) + vSide * aSides[k];
+			iQuery.m_FilterFn = CameraClipFilter;
+			iQuery.m_pUserData = m_hLocalModel;
+			if (g_pLTClient->IntersectSegment(&iQuery, &iInfo))
+			{
+				fFree = LTMIN(fFree, iQuery.m_From.Dist(iInfo.m_Point));
+			}
 		}
 	}
 	return fFree;
@@ -658,6 +690,10 @@ bool CLightCycleClientMgr::OnLocalMove(const LTVector& vFrom, const LTVector& vT
 		m_bLocalShield = false;
 		if (m_ActiveFX.IsValid()) g_pClientFXMgr->ShutdownClientFX(&m_ActiveFX);
 		if (m_bDebug) g_pLTClient->CPrint("LTCYCLE local shield takes a trail hit at (%.0f %.0f)", vHit.x, vHit.z);
+		CAutoMessage cMsg;
+		cMsg.Writeuint8(MID_LIGHT_CYCLE_INFO);
+		cMsg.Writeuint8(LCI_SHIELD_GONE);
+		g_pLTClient->SendToServer(cMsg.Read(), MESSAGE_GUARANTEED);
 		m_vLastFloorPoint = vFloorTo;
 		return false;
 	}
