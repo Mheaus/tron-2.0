@@ -18,6 +18,7 @@
 
 #include "BaseScreen.h"
 #include "PerformanceMgr.h"
+#include "RetailStrings.h"
 
 
 class CScreenPerformance : public CBaseScreen
@@ -37,6 +38,7 @@ public:
 	LTBOOL	OnRButtonUp(int x, int y);
 
 	virtual void Escape();
+	void	GetHelpString(uint32 dwHelpId, uint16 nControlIndex, char *buffer, int bufLen);
 
 
 	// Calls UpdateData on each control in the screen
@@ -46,6 +48,7 @@ protected:
     uint32  OnCommand(uint32 dwCommand, uintptr_t dwParam1, uint32 dwParam2);
 
 	
+	CRetailHelp			m_RetailHelp;
 	CLTGUICycleCtrl*	m_pPerformance;
 	CLTGUIListCtrl*		m_pDisplay;
 	CLTGUIListCtrl*		m_pSFX;

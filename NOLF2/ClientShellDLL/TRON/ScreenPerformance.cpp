@@ -13,12 +13,27 @@
 #include "ScreenMgr.h"
 #include "ScreenCommands.h"
 #include "ClientRes.h"
+#include "RetailStrings.h"
 
 #include "GameClientShell.h"
 extern CGameClientShell* g_pGameClientShell;
 
 namespace
 {
+	// Retail help strings (CRES) of the rows.
+	enum
+	{
+		kStrHelpTextureRes = 282,
+		kStrHelpPolyGridBump = 278,
+		kStrHelpPolyGridFresnel = 280,
+		kStrHelpAnisotropic = 315,
+		kStrHelpEnvironmentMap = 169,
+		kStrHelpDetailTextures = 167,
+		kStrHelpTripleBuffer = 173,
+		kStrHelpTracers = 330,
+		kStrHelpEnvDetail = 337,
+	};
+
 	int kGap = 200;
 	int kWidth = 0;
 	int kNumCfg;
@@ -71,6 +86,15 @@ LTBOOL CScreenPerformance::Build()
 	int nListSpacing = g_pLayoutMgr->GetScreenCustomInt(SCREEN_ID_PERFORMANCE,"ListSpacing");
 
 	CreateTitle(IDS_TITLE_PERFORMANCE);
+	m_RetailHelp.Use(kStrHelpTextureRes);
+	m_RetailHelp.Use(kStrHelpPolyGridBump);
+	m_RetailHelp.Use(kStrHelpPolyGridFresnel);
+	m_RetailHelp.Use(kStrHelpAnisotropic);
+	m_RetailHelp.Use(kStrHelpEnvironmentMap);
+	m_RetailHelp.Use(kStrHelpDetailTextures);
+	m_RetailHelp.Use(kStrHelpTripleBuffer);
+	m_RetailHelp.Use(kStrHelpTracers);
+	m_RetailHelp.Use(kStrHelpEnvDetail);
 
 	m_pPerformance = AddCycle(IDS_PERFORMANCE,IDS_HELP_PERFORMANCE,kGap,&m_nOverall);
 	kNumCfg = g_pPerformanceMgr->m_ConfigList.size();
@@ -89,7 +113,7 @@ LTBOOL CScreenPerformance::Build()
 
 	pCtrl = AddTextItem(IDS_SFX, CMD_SFX, IDS_HELP_SFX);
 
-	pCtrl = AddTextItem(IDS_TEXTURE_RES, CMD_TEXTURE, IDS_HELP_TEXTURE_RES);
+	pCtrl = AddTextItem(IDS_TEXTURE_RES, CMD_TEXTURE, kStrHelpTextureRes);
 
 	char szOn[32] = "";
 	char szOff[32] = "";
@@ -153,13 +177,13 @@ LTBOOL CScreenPerformance::Build()
 		pCtrl->SetFont(NULL,nListFontSize);
 		m_pDisplay->AddControl(pCtrl);
 
-		pCtrl = CreateCycle(IDS_POLYGRIDBUMP, IDS_HELP_POLYGRIDBUMP,listGap,&m_sCfg.nSettings[kPerform_PolyGridBumpmap]);
+		pCtrl = CreateCycle(IDS_POLYGRIDBUMP, kStrHelpPolyGridBump,listGap,&m_sCfg.nSettings[kPerform_PolyGridBumpmap]);
 		pCtrl->AddString(szOff);
 		pCtrl->AddString(szOn);
 		pCtrl->SetFont(NULL,nListFontSize);
 		m_pDisplay->AddControl(pCtrl);	
 		
-		pCtrl = CreateCycle(IDS_POLYGRIDFRES, IDS_HELP_POLYGRIDFRES,listGap,&m_sCfg.nSettings[kPerform_PolyGridFresnel]);
+		pCtrl = CreateCycle(IDS_POLYGRIDFRES, kStrHelpPolyGridFresnel,listGap,&m_sCfg.nSettings[kPerform_PolyGridFresnel]);
 		pCtrl->AddString(szOff);
 		pCtrl->AddString(szOn);
 		pCtrl->SetFont(NULL,nListFontSize);
@@ -171,7 +195,7 @@ LTBOOL CScreenPerformance::Build()
 		pCtrl->SetFont(NULL,nListFontSize);
 		m_pDisplay->AddControl(pCtrl);	
 
-		pCtrl = CreateCycle(IDS_ANISOTROPIC, IDS_HELP_ANISOTROPIC,listGap,&m_sCfg.nSettings[kPerform_AnisotropicFiltering]);
+		pCtrl = CreateCycle(IDS_ANISOTROPIC, kStrHelpAnisotropic,listGap,&m_sCfg.nSettings[kPerform_AnisotropicFiltering]);
 		pCtrl->AddString(szOff);
 		pCtrl->AddString(szOn);
 		pCtrl->SetFont(NULL,nListFontSize);
@@ -183,19 +207,19 @@ LTBOOL CScreenPerformance::Build()
 		pCtrl->SetFont(NULL,nListFontSize);
 		m_pDisplay->AddControl(pCtrl);	
 		
-		pCtrl = CreateCycle(IDS_ENVIRONMENT_MAP, IDS_HELP_ENVIRONMENT_MAP,listGap,&m_sCfg.nSettings[kPerform_EnvironmentMapping]);
+		pCtrl = CreateCycle(IDS_ENVIRONMENT_MAP, kStrHelpEnvironmentMap,listGap,&m_sCfg.nSettings[kPerform_EnvironmentMapping]);
 		pCtrl->AddString(szOff);
 		pCtrl->AddString(szOn);
 		pCtrl->SetFont(NULL,nListFontSize);
 		m_pDisplay->AddControl(pCtrl);	
 
-		pCtrl = CreateCycle(IDS_DETAILTEXTURES, IDS_HELP_DETAILTEXTURES,listGap,&m_sCfg.nSettings[kPerform_DetailTextures]);
+		pCtrl = CreateCycle(IDS_DETAILTEXTURES, kStrHelpDetailTextures,listGap,&m_sCfg.nSettings[kPerform_DetailTextures]);
 		pCtrl->AddString(szOff);
 		pCtrl->AddString(szOn);
 		pCtrl->SetFont(NULL,nListFontSize);
 		m_pDisplay->AddControl(pCtrl);	
 
-		pCtrl = CreateCycle(IDS_TRIPLE_BUFF, IDS_HELP_TRIPLE_BUFF,listGap, &m_sCfg.nSettings[kPerform_TripleBuffering]);
+		pCtrl = CreateCycle(IDS_TRIPLE_BUFF, kStrHelpTripleBuffer,listGap, &m_sCfg.nSettings[kPerform_TripleBuffering]);
 		pCtrl->AddString(szOff);
 		pCtrl->AddString(szOn);
 		pCtrl->SetFont(NULL,nListFontSize);
@@ -239,7 +263,7 @@ LTBOOL CScreenPerformance::Build()
 		m_pSFX->Show(LTFALSE);
 		m_pSFX->SetItemSpacing(nListSpacing);
 
-		CLTGUICycleCtrl *pCtrl = CreateCycle(IDS_TRACERS, IDS_HELP_TRACERS, listGap, &m_sCfg.nSettings[kPerform_Tracers]);
+		CLTGUICycleCtrl *pCtrl = CreateCycle(IDS_TRACERS, kStrHelpTracers, listGap, &m_sCfg.nSettings[kPerform_Tracers]);
 		pCtrl->AddString(szOff);
 		pCtrl->AddString(szOn);
 		pCtrl->SetFont(NULL,nListFontSize);
@@ -253,7 +277,7 @@ LTBOOL CScreenPerformance::Build()
 
 		// The current performance settings have no muzzle light, weather,
 		// impact or debris options. These two settings replace them, as in TO2.
-		pCtrl = CreateCycle(IDS_ENV_DETAIL, IDS_HELP_ENV_DETAIL, listGap, &m_sCfg.nSettings[kPerform_EnvironmentalDetail]);
+		pCtrl = CreateCycle(IDS_ENV_DETAIL, kStrHelpEnvDetail, listGap, &m_sCfg.nSettings[kPerform_EnvironmentalDetail]);
 		pCtrl->AddString(LoadTempString(IDS_OFF));
 		pCtrl->AddString(LoadTempString(IDS_LOW));
 		pCtrl->AddString(LoadTempString(IDS_MEDIUM));
@@ -761,4 +785,10 @@ void CScreenPerformance::UpdateData(LTBOOL bSaveAndValidate)
 	}
 
 
+}
+
+void CScreenPerformance::GetHelpString(uint32 dwHelpId, uint16 nControlIndex, char *buffer, int bufLen)
+{
+	if (!m_RetailHelp.Get(dwHelpId, buffer, bufLen))
+		CBaseScreen::GetHelpString(dwHelpId, nControlIndex, buffer, bufLen);
 }
