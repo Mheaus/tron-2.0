@@ -980,6 +980,9 @@ static void PushDebugInputFile()
 				memset(&eText, 0, sizeof(eText));
 				eText.type = SDL_TEXTINPUT;
 				size_t nChunk = nLen < sizeof(eText.text.text) - 1 ? nLen : sizeof(eText.text.text) - 1;
+				// Do not cut a UTF-8 character in two.
+				while (nChunk < nLen && nChunk > 1 && ((unsigned char)pText[nChunk] & 0xC0) == 0x80)
+					--nChunk;
 				memcpy(eText.text.text, pText, nChunk);
 				SDL_PushEvent(&eText);
 				pText += nChunk;
