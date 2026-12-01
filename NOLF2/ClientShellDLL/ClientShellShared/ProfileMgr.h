@@ -233,6 +233,8 @@ public:
 	uint8			m_nDMPlayerModel;
 #ifdef _TRONBUILD
 	uint8			m_nPlayerColor;
+	// The retail name of the host server configuration (a file in ServerData).
+	std::string		m_sServerConfig;
 #endif
 	uint8			m_nPlayerSkills[kNumSkills];
 	uint8			m_nBandwidthClient;

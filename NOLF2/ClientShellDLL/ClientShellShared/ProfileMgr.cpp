@@ -349,6 +349,7 @@ CUserProfile::CUserProfile()
 	m_nDMPlayerModel = 0;
 #ifdef _TRONBUILD
 	m_nPlayerColor = 0;
+	m_sServerConfig = "";
 #endif
 	memset(m_nPlayerSkills,0,sizeof(m_nPlayerSkills));
 	m_nBandwidthClient = 3;
@@ -638,6 +639,7 @@ void CUserProfile::LoadMultiplayer()
 	m_nDMPlayerModel = (uint8)m_buteMgr.GetInt(s_aTagName,"DMPlayerModel",0);
 #ifdef _TRONBUILD
 	m_nPlayerColor = (uint8)m_buteMgr.GetInt(s_aTagName,"PlayerColor",0);
+	m_sServerConfig = m_buteMgr.GetString(s_aTagName,"ServerConfig","");
 #endif
 
 
@@ -880,6 +882,7 @@ void CUserProfile::SaveMultiplayer()
 	m_buteMgr.SetInt(s_aTagName,"DMPlayerModel",(int)m_nDMPlayerModel);
 #ifdef _TRONBUILD
 	m_buteMgr.SetInt(s_aTagName,"PlayerColor",(int)m_nPlayerColor);
+	m_buteMgr.SetString(s_aTagName,"ServerConfig",m_sServerConfig.c_str());
 #endif
 
 	for (uint8 i = 0; i < kNumSkills; i++)
