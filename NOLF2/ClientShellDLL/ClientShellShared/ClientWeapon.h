@@ -20,6 +20,9 @@
 #include "ClientFXMgr.h"
 #include "MsgIDs.h"
 #include "ClientWeaponBase.h"
+#ifdef _TRONBUILD
+#include "SubroutineFireFlags.h"
+#endif
 
 // forward definitions to reduce header dependancies
 struct CLIENTFX_LINK;
@@ -508,6 +511,9 @@ protected:
 	bool          m_bFireValuesCached;
 	float         m_fCachedEnergyUseMultiplier;
 	float         GetEnergyUseMultiplier() const;
+	// Retail 0x100976c0: the subroutine part of the next fire message.
+	SubroutineFireData m_SubroutineFire;
+	void          CacheSubroutineFireData();
 #endif
 
 	// keyframed ClientFX

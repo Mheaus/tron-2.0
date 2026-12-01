@@ -1022,6 +1022,7 @@ namespace
 		"FireAnimationRateMultiplier", "RandomnessMultiplier", "ExplosionDamageMultiplier",
 		"Range", "RechargeRate", "MaxAmmoOverride", "DiscResponsivenessMultiplier", "Lifetime",
 		"AISoundVolumeScalar", "SwayAmountMultiplier", "SwaySpeedMultiplier", "InRangePVAttachFX",
+		"CorrodeDuration", "CorrodeAmount",
 	};
 	const char* const s_aDifficultyNames[] = { "Easy", "Normal", "Hard", "VeryHard" };
 

@@ -2231,6 +2231,7 @@ void CClientWeapon::ResetData()
 	m_bAutoSwitch				= false;
 #ifdef _TRONBUILD
 	m_bFireValuesCached			= false;
+	m_SubroutineFire.Clear();
 #endif
 
 	m_bControllingFlashLight	= false;
@@ -3242,6 +3243,7 @@ void CClientWeapon::PlayAnimation( uint32 dwAni, bool bReset /*= true*/,
 	{
 		m_bFireValuesCached = true;
 		m_fCachedEnergyUseMultiplier = GetEnergyUseMultiplier();
+		CacheSubroutineFireData();
 	}
 #endif
 
@@ -4751,6 +4753,7 @@ void CClientWeapon::Fire( bool bFire )
 		UseEnergy( GetEnergyCost() );
 	}
 	m_bFireValuesCached = false;
+	m_SubroutineFire.Clear();
 #endif
 }
 
@@ -4811,6 +4814,56 @@ float CClientWeapon::GetWeaponSubroutineValue( const char *pszKey, float fDefaul
 		return fDefault;
 	}
 	return g_pSubroutineMgr->GetInstalledSubroutineValue( m_pWeapon->szSubroutineNeeded, pszKey, fDefault );
+}
+
+// Retail 0x10097700 and 0x10097fe0 to 0x100981c0.
+void CClientWeapon::CacheSubroutineFireData()
+{
+	m_SubroutineFire.Clear();
+	if ( !m_pWeapon || !g_pSubroutineMgr )
+	{
+		return;
+	}
+
+	const char *pszNeeded = m_pWeapon->szSubroutineNeeded;
+	for ( int nSlot = 0; nSlot < kNumSubroutineFireSlots; ++nSlot )
+	{
+		const char *pszName = GetSubroutineFireName( nSlot );
+		bool bActive = false;
+		if ( nSlot < kSubFire_MegaHurtz )
+		{
+			bActive = pszNeeded && !stricmp( pszNeeded, pszName );
+		}
+		else if ( nSlot != kSubFire_PrimitiveCharge || m_pWeapon->bIsPlayerPrimitive )
+		{
+			bActive = g_pSubroutineMgr->FindInstalledSubroutine( pszName ) != LTNULL;
+		}
+		if ( !bActive )
+		{
+			continue;
+		}
+		const PlayerSubroutine *pSub = g_pSubroutineMgr->FindInstalledSubroutine( pszName );
+		m_SubroutineFire.abActive[nSlot] = true;
+		m_SubroutineFire.abCorrupt[nSlot] = pSub && pSub->eState == SUBSTATE_CORRUPT;
+	}
+
+	SubroutineFireData &rData = m_SubroutineFire;
+	if ( rData.abActive[kSubFire_MegaHurtz] )
+	{
+		rData.fMegaHurtzDamageMultiplier = g_pSubroutineMgr->GetInstalledSubroutineValue( "MegaHurtz", "DamageMultiplier", 1.0f );
+		rData.fMegaHurtzEnergyUseMultiplier = g_pSubroutineMgr->GetInstalledSubroutineValue( "MegaHurtz", "EnergyUseMultiplier", 0.0f );
+	}
+	if ( rData.abActive[kSubFire_Corrode] )
+	{
+		rData.fCorrodeDuration = g_pSubroutineMgr->GetInstalledSubroutineValue( "Corrode", "CorrodeDuration", 0.0f );
+		rData.fCorrodeAmount = g_pSubroutineMgr->GetInstalledSubroutineValue( "Corrode", "CorrodeAmount", 0.0f );
+		rData.fCorrodeEnergyUseMultiplier = g_pSubroutineMgr->GetInstalledSubroutineValue( "Corrode", "EnergyUseMultiplier", 0.0f );
+	}
+	if ( rData.abActive[kSubFire_PrimitiveCharge] )
+	{
+		rData.fPrimitiveChargeDamageMultiplier = g_pSubroutineMgr->GetInstalledSubroutineValue( "Primitive_charge", "DamageMultiplier", 1.0f );
+		rData.fPrimitiveChargeEnergyUseMultiplier = g_pSubroutineMgr->GetInstalledSubroutineValue( "Primitive_charge", "EnergyUseMultiplier", 0.0f );
+	}
 }
 
 float CClientWeapon::GetVectorRange() const
@@ -4993,6 +5046,11 @@ void CClientWeapon::SendFireMessage( bool bFire,
 	// add any extra info needed for the fire message
 	// (this function primarily for derived classes)
 	AddExtraFireMessageInfo( bFire, cMsg );
+
+#ifdef _TRONBUILD
+	// Retail 0x10133581: the subroutine part comes after the weapon part.
+	m_SubroutineFire.Write( cMsg );
+#endif
 
 	// Object that was hit (optional)
 	bool bWriteObject = ( hObject != INVALID_HOBJECT );

@@ -651,6 +651,23 @@ void CTronPlayerObj::GetExtraFireMessageInfo( uint8 nWeaponType,
 		}
 		break;
 	};
+
+	// Retail 0x100822e7: the subroutine part comes after the weapon part.
+	pInfo->subroutineFire.Read( pMsg );
+	if ( getenv( "LT_DEBUG_DAMAGE" ) )
+	{
+		const SubroutineFireData &rData = pInfo->subroutineFire;
+		char szFlags[kNumSubroutineFireSlots * 2 + 1];
+		for ( int i = 0; i < kNumSubroutineFireSlots; ++i )
+		{
+			szFlags[i * 2] = rData.abActive[i] ? '1' : '0';
+			szFlags[i * 2 + 1] = rData.abCorrupt[i] ? '1' : '0';
+		}
+		szFlags[kNumSubroutineFireSlots * 2] = '\0';
+		g_pLTServer->CPrint( "LTFIRE subroutines=%s megahurtz=%.2f corrode=%.2f/%.2f primcharge=%.2f",
+			szFlags, rData.fMegaHurtzDamageMultiplier, rData.fCorrodeAmount, rData.fCorrodeDuration,
+			rData.fPrimitiveChargeDamageMultiplier );
+	}
 }
 
 
