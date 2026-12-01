@@ -387,7 +387,8 @@ add_library(${PROJECT_NAME} SHARED
     LightCycleDialog.cpp
     SpectatorObject.cpp
     ../../Shared/TRON/CircuitButeMgr.cpp
-    LightCycleSinglePlayerMissionMgr.cpp)
+    LightCycleSinglePlayerMissionMgr.cpp
+    TestBotServer.cpp)
 
 set_target_properties(${PROJECT_NAME}
     PROPERTIES OUTPUT_NAME Object

@@ -1,0 +1,190 @@
+#ifndef __TEST_BOT_H__
+#define __TEST_BOT_H__
+
+#include "ltbasetypes.h"
+#include "TestBotNav.h"
+#include <deque>
+#include <map>
+#include <string>
+#include <vector>
+
+// Test tool: LT_TESTBOT=<file> turns on a bot that plays the player for test agents. It is off by default.
+// The bot reads command lines from the file (the same rename-then-read pattern as LT_DEBUG_INPUTFILE), runs
+// them one after the other, and writes one result line per command to <file>.log. It drives the player with
+// the game commands (forward, jump, fire, activate...) and the view angles, so the normal movement, weapon
+// and activation code runs. docs/macos.md lists the commands.
+class CTestBot
+{
+	public :
+
+		static CTestBot&	Instance();
+		static bool			IsEnabled();
+
+		// Called at the start of each client frame, before the interface and the player update.
+		void	Update();
+		void	OnMessage(ILTMessage_Read* pMsg);
+		// Called each time the player enters a world: a new level or a load.
+		void	OnEnterWorld();
+
+		bool	IsHeld(int nCommand) const;
+
+	private :
+
+		CTestBot();
+
+		enum Status { kRunning, kOk, kFail };
+
+		struct Reply
+		{
+			bool		bDone;
+			bool		bOk;
+			HOBJECT		hObject;
+			std::string	sText;
+			double		fSent;
+		};
+
+		// Walks the player along a path: the AI volume path of the server, the grid path of TestBotNav, or a straight line.
+		struct Mover
+		{
+			Mover();
+			enum State { kIdle, kWaitPath, kMoving, kArrived, kFailed };
+			enum Mode { kVolumes, kGrid, kStraight };
+			State		eState;
+			Mode		eMode;
+			std::vector<TestBotNav::PathPoint>	aPoints;
+			size_t		nNext;
+			LTVector	vGoal;
+			LTVector	vFrom;
+			LTVector	vLast;		// the player position at the last update, to see a teleport
+			float		fRadius;
+			bool		bWalk;
+			bool		bFloorGoal;	// the goal is a floor point, not the centre of an object
+			bool		bJumpDone;	// the jump to the current point is done
+			float		fJumpTime;
+			bool		bRunUp;		// backing up before a jump
+			int			nJumps;		// the jumps to the current point
+			bool		bLegReplanned;	// the grid planned the current leg again after a stop
+			uint32		nRequest;
+			float		fCheckTime;
+			float		fCheckDist;
+			float		fCheckY;
+			int			nStuck;
+			float		fActionUntil;
+			int			nAction;
+			int			nReplans;
+			int			nDropReplans;	// the grid plans after a drop ahead, during this walk
+			std::string	sNote;
+		};
+
+		struct Command
+		{
+			Command();
+			std::string	sId;
+			std::string	sLine;
+			std::string	sVerb;
+			std::string	sRest;
+			std::vector<std::string>	aArgs;
+			float		fStart;
+			float		fTimeout;
+			int			nStage;
+			float		fStageTime;
+			uint32		nRequest;
+			HOBJECT		hTarget;
+			std::string	sTarget;
+			LTVector	vTarget;
+			LTVector	vDims;
+			LTVector	vAim;
+			LTVector	vStand;		// use: the place to stand for the next try
+			int			nTries;
+			bool		bTarget;
+			float		fValue;
+			double		fReal;		// a real time or a file time
+			int			nValue;
+			std::string	sValue;
+			size_t		nMsgSeen;
+			Mover		move;
+		};
+
+		struct LevelMsg
+		{
+			std::string	sSender;
+			std::string	sOwner;		// the default target of the command, for example the trigger
+			std::string	sTargets;
+			std::string	sMsg;
+			uint8		nFlags;
+		};
+
+		void	ReadCommandFile();
+		void	AddCommand(const std::string& sLine);
+		void	StartCommand(Command& cmd);
+		Status	UpdateCommand(Command& cmd, std::string& sResult);
+		void	FinishCommand(Status eStatus, const std::string& sResult);
+		void	ApplyControls();
+		void	ReleaseAll();
+
+		void	Log(const std::string& sId, const char* szStatus, const std::string& sText);
+		void	WriteStatus(bool bForce);
+		std::string	DescribeClient();
+
+		uint32	SendRequest(const std::string& sRequest);
+		const Reply*	GetReply(uint32 nId);
+
+		void	Hold(int nCommand) { m_abHeld[nCommand] = true; }
+		void	SetView(float fYaw, float fPitch);
+		void	AimAt(const LTVector& vPoint);
+
+		void	StartMove(Mover& move, const LTVector& vGoal, float fRadius, Mover::Mode eMode, bool bWalk, bool bFloorGoal);
+		void	SetPath(Mover& move, const std::vector<TestBotNav::PathPoint>& aPath);
+		bool	PlanGrid(Mover& move, const LTVector& vGoal, bool bFloorGoal, std::vector<TestBotNav::PathPoint>& aPath);
+		Mover::State	UpdateMove(Mover& move);
+
+		bool	IsPlaying() const;
+		bool	GetPlayerPos(LTVector& vPos, LTVector& vDims) const;
+		LTVector	GetEyePos() const;
+		bool	HasLineOfSight(const LTVector& vFrom, const LTVector& vTo, HOBJECT hTarget) const;
+		bool	HasFloorAhead(const LTVector& vDir, float fDrop = 64.0f) const;
+		HOBJECT	FindEnemy(float fRadius, int& nHidden, LTVector& vAim) const;
+		bool	ParseTarget(Command& cmd, size_t nArg);
+		Status	ResolveTarget(Command& cmd, std::string& sResult);
+		float	Now() const;
+
+		bool	m_bInit;
+		std::string	m_sFile;
+		std::string	m_sLogFile;
+		std::string	m_sStatusFile;
+		std::string	m_sStateFile;
+		std::deque<Command>	m_Queue;
+		Command		m_Current;
+		bool		m_bCurrent;
+		int			m_nNextId;
+		std::string	m_sLastResult;
+		double		m_fNextStatus;
+
+		uint32		m_nNextRequest;
+		std::map<uint32, Reply>	m_Replies;
+		std::vector<LevelMsg>	m_LevelMsgs;
+		// The characters that show a talk icon (AskIcon, ListenIcon, SayIcon), from the level messages. Key: lower case name.
+		std::map<std::string, std::string>	m_Talkers;
+		// The unlocked triggers that the player can walk into, the newest last. A trigger leaves the list when it fires or locks.
+		std::vector<std::pair<std::string, uint32> >	m_WalkIns;	// name, number of the unlock message
+		uint32		m_nMsgTotal;		// the number of level messages since the start
+		uint32		m_nLastActionTotal;	// m_nMsgTotal at the start of the last action command
+		void	TrackWalkIn(const LevelMsg& msg);
+		std::string	m_sWorld;
+		int			m_nWorldEntries;
+		size_t		m_nLastStartMsgs;	// the message count at the start of the last action command
+		void	TrackTalkIcon(const LevelMsg& msg);
+		std::string	FirstTalker();
+		static bool	IsFrom(const LevelMsg& msg, const std::string& sName);
+
+		enum { kMaxCommands = 256 };
+		bool		m_abHeld[kMaxCommands];
+		bool		m_abWasHeld[kMaxCommands];
+		bool		m_bFireLatched;
+		bool		m_bSetView;
+		float		m_fYaw;
+		float		m_fPitch;
+		float		m_fMaxClimb;	// the highest ledge that a jump reaches: the planner climbs it
+};
+
+#endif

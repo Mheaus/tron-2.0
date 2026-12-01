@@ -68,6 +68,11 @@ public:
 
 	void		Compile();
 
+	// The test bot does what the player does with the mouse, by subroutine name: a right click on a
+	// library subroutine installs it, a drop on the optimizer raises its build. False if it cannot.
+	bool		InstallByName(const char* pszName);
+	bool		OptimizeByName(const char* pszName);
+
 	// Retail 1007da90: the screen shows this help once, at the end of its next intro.
 	void		SetPendingHelp(uint32 nTextId, uint8 nPopupId, const char* pszImage);
 

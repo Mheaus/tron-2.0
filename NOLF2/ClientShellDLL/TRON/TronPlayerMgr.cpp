@@ -18,6 +18,7 @@
 #include "HUDMessageQueue.h"
 #include "ClientRes.h"
 #include "LightCycleClientMgr.h"
+#include "TestBot.h"
 #include "VersionMgr.h"
 #include "UtilitySubroutines.h"
 
@@ -151,6 +152,7 @@ LTBOOL CTronPlayerMgr::OnMessage(uint8 messageID, ILTMessage_Read *pMsg)
 		case MID_CONSOLEVAR_RAMP:			m_ConsoleVarRamps.HandleMsg		(pMsg);			break;
 		case MID_CAMFX:						m_bCamFX = (pMsg->Readuint8() != 0);			break;
 		case MID_HIT_BY_CORRUPTION:			g_pSubroutineMgr->HitByCorruption();			break;
+		case MID_TESTBOT:					CTestBot::Instance().OnMessage(pMsg);			break;
 		default:							return CPlayerMgr::OnMessage(messageID, pMsg);	break;
 	}
 	
@@ -394,6 +396,7 @@ void CTronPlayerMgr::OnEnterWorld()
 	m_bCamFX = false;
 	CLightCycleClientMgr::Instance().OnEnterWorld();
 	UtilitySubroutines::MarkDirty();
+	CTestBot::Instance().OnEnterWorld();
 }
 
 void CTronPlayerMgr::OnExitWorld()

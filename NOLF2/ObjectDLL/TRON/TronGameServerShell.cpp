@@ -16,6 +16,7 @@
 #include "TronPlayerObj.h"
 #include "CoreDump.h"
 #include "Body.h"
+#include "TestBotServer.h"
 
 // ----------------------------------------------------------------------- //
 //
@@ -108,6 +109,7 @@ void CTronGameServerShell::OnMessage(HCLIENT hSender, ILTMessage_Read *pMsg)
 		case MID_SWAT_MELEE_ATTACK:	HandleSwatMeleeAttack	(hSender, pMsg);	break;
 		case MID_PLAYER_USE_ENERGY:	HandleUseEnergy	(hSender, pMsg);	break;
 		case MID_LIGHT_CYCLE_INFO:	m_LightCycleMgr.HandleClientMessage(hSender, pMsg);	break;
+		case MID_TESTBOT:	TestBotServer::OnMessage(hSender, pMsg);	break;
 		default: CGameServerShell::OnMessage(hSender,pMsg);
 	}
 }
