@@ -87,6 +87,11 @@ ADD_SCREEN(HOST_GAME,ScreenHostGame)
 ADD_SCREEN(HOST_MAPS,ScreenHostMaps)
 ADD_SCREEN(JOIN_SERVER_LIST,ScreenJoinServerList)
 ADD_SCREEN(SERVER_INFO,ScreenServerInfo)
+ADD_SCREEN(LIGHTCYCLE_CIRCUIT,ScreenLightCycleCircuit)
+ADD_SCREEN(LIGHTCYCLE_PLAYER_CONFIG,ScreenLightCyclePlayerConfig)
+ADD_SCREEN(LIGHTCYCLE_CUSTOM_MAP,ScreenLightCycleCustomMap)
+ADD_SCREEN(LIGHTCYCLE_CUSTOM_GAME,ScreenLightCycleCustomGame)
+ADD_SCREEN(LIGHTCYCLE_VICTORY,ScreenLightCycleVictory)
 #endif
 
 //this must be the last id

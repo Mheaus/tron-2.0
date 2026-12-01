@@ -385,7 +385,9 @@ add_library(${PROJECT_NAME} SHARED
     ../../Shared/TRON/LightCycleSpeed.cpp
     ../../Shared/TRON/LightCycleLooseWalls.cpp
     LightCycleDialog.cpp
-    SpectatorObject.cpp)
+    SpectatorObject.cpp
+    ../../Shared/TRON/CircuitButeMgr.cpp
+    LightCycleSinglePlayerMissionMgr.cpp)
 
 set_target_properties(${PROJECT_NAME}
     PROPERTIES OUTPUT_NAME Object

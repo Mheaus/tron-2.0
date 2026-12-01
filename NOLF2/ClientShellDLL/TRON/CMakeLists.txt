@@ -323,7 +323,13 @@ add_library(${PROJECT_NAME} SHARED
     ../../Shared/TRON/LightCycleLooseWalls.cpp
     LightCycleAutopilot.cpp
     SpectatorObjectFX.cpp
-    LightCyclePlanner.cpp)
+    LightCyclePlanner.cpp
+    ../../Shared/TRON/CircuitButeMgr.cpp
+    LightCycleGame.cpp
+    BaseScreenLightCycle.cpp
+    ScreenLightCycleCircuit.cpp
+    ScreenLightCycleVictory.cpp
+    ScreenLightCyclePlayerConfig.cpp)
 
 set_target_properties(${PROJECT_NAME}
     PROPERTIES OUTPUT_NAME CShell)

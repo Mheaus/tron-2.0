@@ -5,6 +5,8 @@
 #include "TronPlayerObj.h"
 #include "ServerUtilities.h"
 #include "MsgIDs.h"
+#include "GameServerShell.h"
+#include "LightCycleSinglePlayerMissionMgr.h"
 #include <stdlib.h>
 
 namespace
@@ -41,7 +43,57 @@ bool CLightCyclePlayer::OnTrigger(const CParsedMsg& cMsg)
 	static CParsedMsg::CToken s_cTok_RaceTrigger("RACETRIGGER");
 	static CParsedMsg::CToken s_cTok_RaceTriggerNo("RACETRIGGERNO");
 
+	static CParsedMsg::CToken s_cTok_WaveComplete("WAVECOMPLETE");
+	static CParsedMsg::CToken s_cTok_SpawnAICycles("SPAWNAICYCLES");
+	static CParsedMsg::CToken s_cTok_KillAllAI("KILLALLAILC");
+
 	const CParsedMsg::CToken& cCommand = cMsg.GetArg(0);
+
+	if (cCommand == s_cTok_WaveComplete || cCommand == s_cTok_SpawnAICycles)
+	{
+		CLightCycleSinglePlayerMissionMgr* pMissionMgr = CLightCycleSinglePlayerMissionMgr::Get();
+		if (!pMissionMgr)
+		{
+			// Retail does these in the light cycle game only.
+			return true;
+		}
+		if (cCommand == s_cTok_WaveComplete) pMissionMgr->OnWaveComplete();
+		else pMissionMgr->OnSpawnAICycles();
+		return true;
+	}
+
+	static CParsedMsg::CToken s_cTok_MaxZoom("MAXZOOM");
+	static CParsedMsg::CToken s_cTok_ThirdPersonCam("3PCAM");
+	static CParsedMsg::CToken s_cTok_FirstPersonCam("1PCAM");
+	static CParsedMsg::CToken s_cTok_EnableDialog("ENABLELCDIALOG");
+	if (cCommand == s_cTok_MaxZoom)
+	{
+		if (cMsg.GetArgCount() > 1) SendSubMsg(LCI_MAX_ZOOM, -1, (float)atof(cMsg.GetArg(1)));
+		return true;
+	}
+	if (cCommand == s_cTok_ThirdPersonCam || cCommand == s_cTok_FirstPersonCam)
+	{
+		SendSubMsg(LCI_CAMERA_VIEW, cCommand == s_cTok_ThirdPersonCam ? 1 : 0, -1.0f);
+		return true;
+	}
+	if (cCommand == s_cTok_EnableDialog)
+	{
+		// Retail: no argument, or an argument that starts with t, y or 1, turns the dialogue on.
+		bool bEnable = true;
+		if (cMsg.GetArgCount() > 1)
+		{
+			char c = cMsg.GetArg(1).c_str()[0];
+			bEnable = (c == 't' || c == 'T' || c == 'y' || c == 'Y' || c == '1');
+		}
+		if (g_pLightCycleMgr) g_pLightCycleMgr->EnableDialog(bEnable);
+		return true;
+	}
+
+	if (cCommand == s_cTok_KillAllAI)
+	{
+		if (g_pLightCycleMgr) g_pLightCycleMgr->KillAllAI();
+		return true;
+	}
 
 	if (cCommand == s_cTok_Start || cCommand == s_cTok_Super || cCommand == s_cTok_End)
 	{
@@ -119,6 +171,19 @@ void CLightCyclePlayer::Start(bool bSuper)
 	if (!m_pPlayer || !g_pLightCycleMgr) return;
 
 	const char* szColor = bSuper ? LIGHTCYCLE_PLAYER_SUPER_COLOR : LIGHTCYCLE_PLAYER_COLOR;
+	// In the light cycle game, the player rides the cycle of his choice.
+	const std::string& sChosen = g_pGameServerShell->GetServerGameOptions().m_LightCycle.sPlayerCycle;
+	if (CLightCycleSinglePlayerMissionMgr::Get() && !sChosen.empty())
+	{
+		if (CLightCycleButeMgr::Instance()->GetColor(sChosen.c_str()))
+		{
+			szColor = sChosen.c_str();
+		}
+		else
+		{
+			g_pLTServer->CPrint("LightCyclePlayer: the chosen cycle %s does not exist. The player rides %s.", sChosen.c_str(), szColor);
+		}
+	}
 	const LIGHTCYCLE_COLOR* pColor = CLightCycleButeMgr::Instance()->GetColor(szColor);
 	if (!pColor)
 	{
