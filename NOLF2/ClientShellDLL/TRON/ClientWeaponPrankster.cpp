@@ -224,6 +224,17 @@ void CClientWeaponPrankster::HandleFireKeyUpTransition()
 	}
 }
 
+// Retail 0x1001b250 jumps to 0x1001b860: if the player dies, a bit in flight
+// detonates. The bit state stays.
+void CClientWeaponPrankster::OnPlayerStateDead()
+{
+	if ( kBit_Flying == m_eBitState )
+	{
+		SendDetonateMessage();
+		g_pLTClient->CPrint( "CClientWeaponPrankster: the player is dead, the bit in flight detonates." );
+	}
+}
+
 // Retail 0x1001b980: the energy blocks only a new bit.
 bool CClientWeaponPrankster::IsFireBlockedByEnergy() const
 {

@@ -21,6 +21,7 @@ public:
 
 	virtual bool  OnMessage( uint8 messageID, ILTMessage_Read *pMsg );
 	virtual void  Select();
+	virtual void  OnPlayerStateDead();
 
 	virtual void  Load( ILTMessage_Read *pMsg );
 	virtual void  Save( ILTMessage_Write *pMsg );
