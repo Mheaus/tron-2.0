@@ -61,7 +61,8 @@ class CTestBot
 			bool		bFloorGoal;	// the goal is a floor point, not the centre of an object
 			bool		bJumpDone;	// the jump to the current point is done
 			float		fJumpTime;
-			bool		bRunUp;		// backing up before a second jump
+			bool		bRunUp;		// backing up before a jump
+			int			nJumps;		// the jumps to the current point
 			bool		bLegReplanned;	// the grid planned the current leg again after a stop
 			uint32		nRequest;
 			float		fCheckTime;

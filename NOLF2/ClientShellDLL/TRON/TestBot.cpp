@@ -613,6 +613,7 @@ void CTestBot::SetPath(Mover& move, const std::vector<TestBotNav::PathPoint>& aP
 	move.vLast = vPos;
 	move.nNext = 0;
 	move.bRunUp = false;
+	move.nJumps = 0;
 	move.bJumpDone = false;
 	move.fCheckTime = Now();
 	move.fCheckDist = -1.0f;
@@ -734,6 +735,7 @@ CTestBot::Mover::State CTestBot::UpdateMove(Mover& move)
 		{
 			move.nNext++;
 			move.bJumpDone = false;
+			move.nJumps = 0;
 			move.bLegReplanned = false;
 			move.fCheckDist = -1.0f;
 			continue;
@@ -787,21 +789,30 @@ CTestBot::Mover::State CTestBot::UpdateMove(Mover& move)
 		// Jump at the edge: when the player stands at the last point. Jump again after a failed jump.
 		LTVector vEdge = move.nNext ? move.aPoints[move.nNext - 1].vPos : move.vFrom;
 		bool bAtEdge = fDist <= FlatDist(vEdge, w) + 8.0f;
-		if (point.bJump && bAtEdge && !move.bJumpDone)
+		// A high climb needs a run-up: back up, run, then jump, as a player does. After 5 jumps the walk fails.
+		bool bHighClimb = w.y - fFeet > 60.0f;
+		if (point.bJump && bAtEdge && !move.bRunUp && (!move.bJumpDone || fNow - move.fJumpTime > 1.0f))
 		{
-			bJump = true;
+			if (++move.nJumps > 5)
+			{
+				move.sNote = Format("the jump to (%.0f %.0f %.0f) fails", w.x, w.y, w.z);
+				move.eState = Mover::kFailed;
+				return move.eState;
+			}
+			if (bHighClimb || move.bJumpDone)
+			{
+				move.bRunUp = true;
+				move.nAction = 5;
+				move.fActionUntil = fNow + 0.5f;
+			}
+			else
+			{
+				bJump = true;
+			}
 			move.bJumpDone = true;
 			move.fJumpTime = fNow;
 		}
-		else if (point.bJump && bAtEdge && !move.bRunUp && fNow - move.fJumpTime > 1.0f)
-		{
-			// The jump failed: back up for a run-up, then run and jump again.
-			move.bRunUp = true;
-			move.nAction = 5;
-			move.fActionUntil = fNow + 0.4f;
-			move.fJumpTime = fNow;
-		}
-		else if (move.bRunUp && fNow - move.fJumpTime > 0.65f)
+		else if (move.bRunUp && fNow - move.fJumpTime > 0.8f)
 		{
 			bJump = true;
 			move.bRunUp = false;
@@ -836,6 +847,13 @@ CTestBot::Mover::State CTestBot::UpdateMove(Mover& move)
 	// (a door), and a side step each way. Then plan the whole path again, then fail.
 	if (move.fCheckDist < 0.0f)
 	{
+		move.fCheckDist = fDist;
+		move.fCheckTime = fNow;
+		move.fCheckY = vPos.y;
+	}
+	else if (move.bRunUp || (move.bJumpDone && fNow - move.fJumpTime < 1.2f))
+	{
+		// A run-up goes back, and a jump stops on the ledge: neither is a stop.
 		move.fCheckDist = fDist;
 		move.fCheckTime = fNow;
 		move.fCheckY = vPos.y;
@@ -1338,11 +1356,17 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 				}
 				StartMove(cmd.move, vGoal, cmd.nStage == 1 ? 16.0f : 24.0f, Mover::kVolumes, false, cmd.nStage == 3);
 			}
+			if (cmd.fValue > fNow) return kRunning;
 			Mover::State eMove = UpdateMove(cmd.move);
 			if (eMove == Mover::kFailed)
 			{
+				// A door or a moving platform can open the way later: plan again every 2 s until the timeout.
 				sResult = "cannot reach " + cmd.sTarget + ": " + cmd.move.sNote;
-				return kFail;
+				if (fElapsed + 4.0f > cmd.fTimeout) return kFail;
+				if (cmd.nTries++ == 0) Log(cmd.sId, "info", sResult + "; the bot plans again every 2 s");
+				cmd.move.eState = Mover::kIdle;
+				cmd.fValue = fNow + 2.0f;
+				return kRunning;
 			}
 			if (eMove == Mover::kArrived)
 			{
@@ -2299,7 +2323,7 @@ bool CTestBot::IsFrom(const LevelMsg& msg, const std::string& sName)
 
 CTestBot::Mover::Mover()
 	: eState(kIdle), eMode(kVolumes), nNext(0), vGoal(0.0f, 0.0f, 0.0f), vFrom(0.0f, 0.0f, 0.0f), vLast(0.0f, 0.0f, 0.0f),
-	  fRadius(0.0f), bWalk(false), bFloorGoal(false), bJumpDone(false), fJumpTime(0.0f), bRunUp(false), bLegReplanned(false), nRequest(0), fCheckTime(0.0f),
+	  fRadius(0.0f), bWalk(false), bFloorGoal(false), bJumpDone(false), fJumpTime(0.0f), bRunUp(false), nJumps(0), bLegReplanned(false), nRequest(0), fCheckTime(0.0f),
 	  fCheckDist(-1.0f), fCheckY(0.0f), nStuck(0), fActionUntil(0.0f), nAction(0), nReplans(0), nDropReplans(0)
 {
 }
