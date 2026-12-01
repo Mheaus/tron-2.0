@@ -297,6 +297,15 @@ class CAI : public CCharacter, public IAISensing
         LTBOOL HasWeapon(EnumAIWeaponType eWeaponType);
         LTBOOL HasDangerousWeapon();
 
+#ifdef _TRONBUILD
+		// Retail Tron attack sides, from the AttackLeftMaxDist, AttackRightMaxDist and
+		// AttackCenterMaxDist brain data. The target visibility test starts at the current side.
+		void InitAttackSides();
+		bool HasAttackSides() const { return !m_aAttackSides.empty(); }
+		// If bKeepSide is false, the AI first moves to its next enabled side.
+		LTVector GetAttackSideCheckPosition( bool bKeepSide );
+#endif
+
 		virtual void SetDeflecting( float fDuration );
 
 		// Object methods (attachments)
@@ -563,6 +572,31 @@ class CAI : public CCharacter, public IAISensing
 		EnumAnimProp			m_ePrimaryWeaponProp;					// Anim prop for primary weapon.
 		int						m_cDroppedWeapons;
 		DroppedWeapon			m_aDroppedWeapons[AI_MAX_WEAPONS];		// Array of weapons we've dropped.
+
+#ifdef _TRONBUILD
+		enum EnumAttackSide
+		{
+			kAttackSide_None,
+			kAttackSide_Left,
+			kAttackSide_Right,
+			kAttackSide_Center,
+		};
+
+		struct AttackSide
+		{
+			EnumAttackSide	eSide;
+			LTFLOAT			fOffset;
+			bool			bEnabled;
+		};
+
+		void DisableAttackSidesOfDestroyedArms();
+		void NextAttackSide();
+
+		std::vector<AttackSide>	m_aAttackSides;
+		AttackSide				m_CurAttackSide;
+		// SelectWeaponBasedOnVisibility: the weapon follows the attack side.
+		bool					m_bWeaponFollowsSide;
+#endif
 
 		// Objects
 

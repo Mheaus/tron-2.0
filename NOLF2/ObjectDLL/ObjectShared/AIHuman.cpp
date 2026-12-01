@@ -1856,6 +1856,7 @@ bool CAIHuman::SetBrain( char const* pszBrain )
 #ifdef _TRONBUILD
 	if( GetDestructible() )
 		GetDestructible()->SetOnlyDamagedByPlayer( m_pBrain->GetOnlyDamagedByPlayer() );
+	InitAttackSides();
 #endif
 
 	// Set music mood boundaries.

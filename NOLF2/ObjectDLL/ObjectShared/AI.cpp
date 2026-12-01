@@ -737,6 +737,12 @@ CAI::CAI() : CCharacter()
 	m_iPrimaryWeapon = -1;
 	m_ePrimaryWeaponProp = kAP_Weapon3;
 	m_cWeapons = -1;
+#ifdef _TRONBUILD
+	m_CurAttackSide.eSide = kAttackSide_None;
+	m_CurAttackSide.fOffset = 0.f;
+	m_CurAttackSide.bEnabled = false;
+	m_bWeaponFollowsSide = false;
+#endif
 	memset(m_apWeapons, LTNULL, sizeof(CWeapon*)*AI_MAX_WEAPONS);
 	memset(m_apWeaponPositions, LTNULL, sizeof(CAttachmentPosition*)*AI_MAX_WEAPONS);
 	m_cDroppedWeapons = 0;
@@ -3361,6 +3367,41 @@ EnumAnimProp CAI::GetWeaponProp(EnumAIWeaponType eWeaponType)
 
 LTBOOL CAI::SetCurrentWeapon( EnumAIWeaponType eWeaponType )
 {
+#ifdef _TRONBUILD
+	// Retail Tron (0x1012f380): the weapon follows the attack side.
+	// Left uses weapon 1, right weapon 0, center weapon 2, or weapon 3 for melee.
+	// A melee request first moves the AI to the center side.
+	if( m_bWeaponFollowsSide )
+	{
+		if( eWeaponType == kAIWeap_Melee && m_aAttackSides.size() > 2 )
+		{
+			m_CurAttackSide = m_aAttackSides[2];
+		}
+
+		int iSideWeapon = -1;
+		switch( m_CurAttackSide.eSide )
+		{
+			case kAttackSide_Left:		iSideWeapon = 1; break;
+			case kAttackSide_Right:		iSideWeapon = 0; break;
+			case kAttackSide_Center:	iSideWeapon = ( eWeaponType == kAIWeap_Melee ) ? 3 : 2; break;
+			default: break;
+		}
+
+		if( iSideWeapon >= 0 && iSideWeapon < m_cWeapons && m_apWeapons[iSideWeapon] )
+		{
+			if( m_iCurrentWeapon != iSideWeapon )
+			{
+				WEAPON const* pSideWeaponData = g_pWeaponMgr->GetWeapon( m_apWeapons[iSideWeapon]->GetId() );
+				AITRACE( AIShowStates, ( m_hObject, "Attack side %d: weapon %d %s", (int)m_CurAttackSide.eSide, iSideWeapon, pSideWeaponData ? pSideWeaponData->szName : "?" ) );
+			}
+			m_iCurrentWeapon = iSideWeapon;
+			return LTTRUE;
+		}
+
+		g_pLTServer->CPrint( "AI %s: no weapon %d for attack side %d. The AI uses the first weapon of the type.", GetName(), iSideWeapon, (int)m_CurAttackSide.eSide );
+	}
+#endif
+
 	WEAPON const *pWeaponData;
 	for( int32 iWeapon=0; iWeapon < m_cWeapons; ++iWeapon )
 	{
@@ -3380,6 +3421,163 @@ LTBOOL CAI::SetCurrentWeapon( EnumAIWeaponType eWeaponType )
 
 	return LTFALSE;
 }
+
+#ifdef _TRONBUILD
+// ----------------------------------------------------------------------- //
+//
+//	ROUTINE:	CAI::InitAttackSides
+//
+//	PURPOSE:	Retail Tron: read the attack sides of the brain. With
+//				SelectWeaponBasedOnVisibility the AI starts on the second
+//				side, else on a random side.
+//
+// ----------------------------------------------------------------------- //
+
+void CAI::InitAttackSides()
+{
+	m_aAttackSides.clear();
+	m_bWeaponFollowsSide = false;
+	m_CurAttackSide.eSide = kAttackSide_None;
+	m_CurAttackSide.fOffset = 0.f;
+	m_CurAttackSide.bEnabled = false;
+
+	if( !m_pBrain )
+	{
+		return;
+	}
+
+	struct SideData
+	{
+		EnumAIDataType	eData;
+		EnumAttackSide	eSide;
+		LTFLOAT			fSign;
+	};
+	static const SideData s_aSideData[] =
+	{
+		{ kAIData_AttackLeftMaxDist,	kAttackSide_Left,	-1.f },
+		{ kAIData_AttackRightMaxDist,	kAttackSide_Right,	1.f },
+		{ kAIData_AttackCenterMaxDist,	kAttackSide_Center,	1.f },
+	};
+
+	for( uint32 iSide = 0; iSide < sizeof(s_aSideData) / sizeof(s_aSideData[0]); ++iSide )
+	{
+		if( m_pBrain->GetAIDataExist( s_aSideData[iSide].eData ) )
+		{
+			AttackSide side;
+			side.eSide = s_aSideData[iSide].eSide;
+			side.fOffset = s_aSideData[iSide].fSign * m_pBrain->GetAIData( s_aSideData[iSide].eData );
+			side.bEnabled = true;
+			m_aAttackSides.push_back( side );
+		}
+	}
+
+	if( m_pBrain->GetAIDataExist( kAIData_SelectWeaponBasedOnVisibility ) )
+	{
+		m_bWeaponFollowsSide = ( m_pBrain->GetAIData( kAIData_SelectWeaponBasedOnVisibility ) == 1.f );
+	}
+
+	if( m_aAttackSides.empty() )
+	{
+		return;
+	}
+
+	if( m_bWeaponFollowsSide )
+	{
+		if( m_aAttackSides.size() < 2 )
+		{
+			g_pLTServer->CPrint( "AI %s: SelectWeaponBasedOnVisibility needs two attack sides. The AI starts on the first.", GetName() );
+		}
+		m_CurAttackSide = m_aAttackSides[ ( m_aAttackSides.size() > 1 ) ? 1 : 0 ];
+	}
+	else
+	{
+		m_CurAttackSide = m_aAttackSides[ GetRandom( 0, (int)m_aAttackSides.size() - 1 ) ];
+	}
+}
+
+// ----------------------------------------------------------------------- //
+//
+//	ROUTINE:	CAI::DisableAttackSidesOfDestroyedArms
+//
+//	PURPOSE:	Retail Tron: the FCon boss cannot use the side of a destroyed arm.
+//
+// ----------------------------------------------------------------------- //
+
+void CAI::DisableAttackSidesOfDestroyedArms()
+{
+	const CAIGoalFConMonster* pFConGoal = m_pGoalMgr ? (const CAIGoalFConMonster*)m_pGoalMgr->FindGoalByType( kGoal_FConMonster ) : LTNULL;
+	if( !pFConGoal || m_aAttackSides.size() <= 2 )
+	{
+		return;
+	}
+
+	if( pFConGoal->IsLeftArmDestroyed() )
+	{
+		m_aAttackSides[0].bEnabled = false;
+	}
+	if( pFConGoal->IsRightArmDestroyed() )
+	{
+		m_aAttackSides[1].bEnabled = false;
+	}
+}
+
+// ----------------------------------------------------------------------- //
+//
+//	ROUTINE:	CAI::NextAttackSide
+//
+//	PURPOSE:	Move to the next enabled attack side, in list order.
+//
+// ----------------------------------------------------------------------- //
+
+void CAI::NextAttackSide()
+{
+	const int cSides = (int)m_aAttackSides.size();
+	int iCurSide = -1;
+	for( int iSide = 0; iSide < cSides; ++iSide )
+	{
+		if( m_aAttackSides[iSide].eSide == m_CurAttackSide.eSide )
+		{
+			iCurSide = iSide;
+			break;
+		}
+	}
+
+	for( int iStep = 1; iStep <= cSides; ++iStep )
+	{
+		const int iSide = ( iCurSide + iStep ) % cSides;
+		if( m_aAttackSides[iSide].bEnabled )
+		{
+			m_CurAttackSide = m_aAttackSides[iSide];
+			AITRACE( AIShowStates, ( m_hObject, "Attack side %d (offset %.1f)", (int)m_CurAttackSide.eSide, m_CurAttackSide.fOffset ) );
+			return;
+		}
+	}
+
+	g_pLTServer->CPrint( "AI %s: no enabled attack side. The AI keeps side %d.", GetName(), (int)m_CurAttackSide.eSide );
+}
+
+// ----------------------------------------------------------------------- //
+//
+//	ROUTINE:	CAI::GetAttackSideCheckPosition
+//
+//	PURPOSE:	Retail Tron (0x101308b0): the position of the current side,
+//				at half the height of the AI.
+//
+// ----------------------------------------------------------------------- //
+
+LTVector CAI::GetAttackSideCheckPosition( bool bKeepSide )
+{
+	DisableAttackSidesOfDestroyedArms();
+	if( !bKeepSide && !m_aAttackSides.empty() )
+	{
+		NextAttackSide();
+	}
+
+	LTVector vPos = GetPosition() + ( GetTorsoRight() * m_CurAttackSide.fOffset );
+	vPos.y += GetDims().y * 0.5f;
+	return vPos;
+}
+#endif
 
 // ----------------------------------------------------------------------- //
 //
@@ -4868,6 +5066,9 @@ void CAI::Save(ILTMessage_Write *pMsg, uint32 dwSaveFlags)
 #ifdef _TRONBUILD
 	SAVE_BYTE(m_nTalkIcons);
 	SAVE_DWORD(m_nTalkIconStringId);
+	SAVE_BYTE(m_CurAttackSide.eSide);
+	SAVE_FLOAT(m_CurAttackSide.fOffset);
+	SAVE_bool(m_CurAttackSide.bEnabled);
 #endif
 
 	SAVE_bool(m_bUnconscious);
@@ -5082,6 +5283,13 @@ void CAI::Load(ILTMessage_Read *pMsg, uint32 dwLoadFlags)
 	if( g_pVersionMgr->GetCurrentSaveVersion( ) >= CVersionMgr::kSaveVersion__TronTalkIconString )
 	{
 		LOAD_DWORD(m_nTalkIconStringId);
+	}
+	// SetBrain made the attack side list again. Older saves keep its first side.
+	if( g_pVersionMgr->GetCurrentSaveVersion( ) >= CVersionMgr::kSaveVersion__TronAttackSide )
+	{
+		LOAD_BYTE_CAST(m_CurAttackSide.eSide, EnumAttackSide);
+		LOAD_FLOAT(m_CurAttackSide.fOffset);
+		LOAD_bool(m_CurAttackSide.bEnabled);
 	}
 #endif
 
