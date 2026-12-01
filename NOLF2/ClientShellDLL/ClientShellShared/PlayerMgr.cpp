@@ -3363,6 +3363,13 @@ void CPlayerMgr::HandleMsgPlayerStateChange (ILTMessage_Read *pMsg)
 			g_pDamageFXMgr->Clear();					// Remove all the damage sfx
 			ClearDamageSectors();
 			s_fDeadTimer = 0.0f;
+#ifdef _TRONBUILD
+			// Retail 0x101672d0.
+			if ( IClientWeaponBase *pWeapon = m_pClientWeaponMgr->GetCurrentClientWeapon() )
+			{
+				pWeapon->OnPlayerStateDead();
+			}
+#endif
 		}
 		break;
 
