@@ -74,6 +74,7 @@
 #include "ActivateObjectFX.h"
 #ifdef _TRONBUILD
 #include "../TRON/ClientFXAndActivateTypeFX.h"
+#include "../TRON/ClientFxUserFX.h"
 #endif
 #include <cmath>
 
@@ -143,7 +144,7 @@ static unsigned int s_nDynArrayMaxNums[DYN_ARRAY_SIZE] =
 	3,		// DoomsDay pieces
 #ifdef _TRONBUILD
 	1,		// 59, not used
-	1,		// 60, not used
+	5,		// ClientFX user
 	50,		// ClientFX and activate type
 #endif
 };
@@ -731,6 +732,7 @@ void CSFXMgr::HandleSFXMsg(HLOCALOBJ hObj, ILTMessage_Read *pMsg)
 
 #ifdef _TRONBUILD
 		case SFX_CLIENTFXANDACTIVATETYPE_ID:
+		case SFX_CLIENTFXUSER_ID:
 		{
 			CreateSFX( nId, LTNULL, pMsg, hObj );
 		}
@@ -1437,6 +1439,12 @@ CSpecialFX* CSFXMgr::CreateSFX(uint8 nId, SFXCREATESTRUCT *psfxCreateStruct,
 			pSFX = debug_new( CClientFXAndActivateTypeFX );
 		}
 		break;
+
+		case SFX_CLIENTFXUSER_ID:
+		{
+			pSFX = debug_new( CClientFxUserFX );
+		}
+		break;
 #endif
 
 		default :
@@ -2017,14 +2025,18 @@ void CSFXMgr::OnModelKey(HLOCALOBJ hObj, ArgList *pArgs)
 	}
 
 #ifdef _TRONBUILD
-	nNumSFX = m_dynSFXLists[SFX_CLIENTFXANDACTIVATETYPE_ID].GetSize();
-
-	for (i=0; i < nNumSFX; i++)
+	const uint8 aModelKeyFX[] = { SFX_CLIENTFXANDACTIVATETYPE_ID, SFX_CLIENTFXUSER_ID };
+	for (uint8 nFXType : aModelKeyFX)
 	{
-		CSpecialFX* pFX = m_dynSFXLists[SFX_CLIENTFXANDACTIVATETYPE_ID][i];
-		if (pFX && pFX->GetServerObj() == hObj)
+		nNumSFX = m_dynSFXLists[nFXType].GetSize();
+
+		for (i=0; i < nNumSFX; i++)
 		{
-			pFX->OnModelKey(hObj, pArgs);
+			CSpecialFX* pFX = m_dynSFXLists[nFXType][i];
+			if (pFX && pFX->GetServerObj() == hObj)
+			{
+				pFX->OnModelKey(hObj, pArgs);
+			}
 		}
 	}
 #endif

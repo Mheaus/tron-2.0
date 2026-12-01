@@ -234,6 +234,7 @@ add_library(${PROJECT_NAME} SHARED
     AdditiveCtrl.cpp
     ArcCtrl.cpp
     ClientFXAndActivateTypeFX.cpp
+    ClientFxUserFX.cpp
     ClientWeaponClusterDisc.cpp
     ClientWeaponContinuousFire.cpp
     ClientWeaponDisc.cpp

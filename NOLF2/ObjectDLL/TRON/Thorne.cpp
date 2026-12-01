@@ -32,18 +32,6 @@ CMDMGR_BEGIN_REGISTER_CLASS( CThorne )
 	CMDMGR_ADD_MSG( ALLOWSUMMON, 1, NULL, "ALLOWSUMMON" )
 CMDMGR_END_REGISTER_CLASS( CThorne, GameBase )
 
-// Retail sends these strings to its client effect 60, which shows the ball
-// effects of the model. The port has no client effect 60.
-static void LogMissingAttachFX()
-{
-	static bool s_bLogged = false;
-	if( !s_bLogged )
-	{
-		s_bLogged = true;
-		g_pLTServer->CPrint( "CThorne: the port has no client effect 60. The SHOW_ATTACHFX and RESET_ATTACHFX ball effects do not show." );
-	}
-}
-
 uint32 ThorneBall::EngineMessageFn( uint32 messageID, void *pData, LTFLOAT fData )
 {
 	// As retail: the ball updates itself. The Prop update would stop the updates.
@@ -118,6 +106,7 @@ CThorne::CThorne() : GameBase( OT_MODEL )
 	m_nWeaponId			= WMGR_INVALID_ID;
 	m_nAmmoId			= WMGR_INVALID_ID;
 	m_eModelSkeleton	= eModelSkeletonInvalid;
+	m_eModelId			= eModelIdInvalid;
 }
 
 CThorne::~CThorne()
@@ -232,6 +221,7 @@ void CThorne::ReadThorneProps( ObjectCreateStruct *pStruct )
 		}
 		else
 		{
+			m_eModelId = eModelId;
 			m_eModelSkeleton = g_pModelButeMgr->GetModelSkeleton( eModelId );
 			const char* pszModel = g_pModelButeMgr->GetModelFilename( eModelId );
 			if( pszModel && pszModel[0] )
@@ -295,6 +285,11 @@ void CThorne::InitialUpdate()
 
 	SetState( kThorne_CreateBall );
 	SetNextUpdate( 0.01f );
+
+	CAutoMessage cMsg;
+	cMsg.Writeuint8( SFX_CLIENTFXUSER_ID );
+	cMsg.Writeuint8( (uint8)m_eModelId );
+	g_pLTServer->SetObjectSFXMessage( m_hObject, cMsg.Read() );
 }
 
 void CThorne::CreateHitBox()
@@ -666,9 +661,15 @@ void CThorne::Fire()
 	pWeapon->Fire( info );
 }
 
-void CThorne::SendAttachFX( const char* )
+void CThorne::SendAttachFX( const char* pCommand )
 {
-	LogMissingAttachFX();
+	CAutoMessage cMsg;
+	cMsg.Writeuint8( MID_SFX_MESSAGE );
+	cMsg.Writeuint8( SFX_CLIENTFXUSER_ID );
+	cMsg.WriteObject( m_hObject );
+	cMsg.Writeuint8( CLIENTFXUSER_COMMAND );
+	cMsg.WriteString( pCommand );
+	g_pLTServer->SendToClient( cMsg.Read(), LTNULL, MESSAGE_GUARANTEED );
 }
 
 void CThorne::Save( ILTMessage_Write *pMsg )
