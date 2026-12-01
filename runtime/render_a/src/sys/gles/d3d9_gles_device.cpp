@@ -165,6 +165,7 @@ Device::~Device()
     glDeleteSamplers(8, m_samplers);
     glDeleteBuffers(1, &m_upVBO);
     glDeleteBuffers(1, &m_upIBO);
+    glDeleteBuffers(1, &m_upVertexRing.buffer);
     glDeleteVertexArrays(1, &m_vao);
     if (m_gammaProg) glDeleteProgram(m_gammaProg);
     if (m_gammaVAO) glDeleteVertexArrays(1, &m_gammaVAO);
@@ -199,6 +200,9 @@ bool Device::Init()
     glGenBuffers(1, &m_upVBO);
     glGenBuffers(1, &m_upIBO);
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_upIBO);
+    m_upVertexRing.target = GL_ARRAY_BUFFER;
+    m_upVertexRing.pName = "vertex";
+    glGenBuffers(1, &m_upVertexRing.buffer);
     glGenSamplers(8, m_samplers);
     // Direct3D front faces are clockwise with y up. The shim negates y, so GL sees them counter-clockwise.
     glFrontFace(GL_CCW);
@@ -657,9 +661,10 @@ void Device::LogHitch()
     FrameStats &stats = CurrentFrameStats();
     if (m_fLastPresentMs > 0 && fNow - m_fLastPresentMs >= fThreshold)
         Log("hitch frame %llu: %.1f ms, %d programs in %.1f ms, %d draws in %.1f ms, %d texture uploads (%zu KB) in %.1f ms, "
-            "buffers %zu KB, present %.1f ms",
+            "buffers %zu KB, %d user-pointer draws (%d indexed, %zu KB of vertices), present %.1f ms",
             (unsigned long long)m_nFrame, fNow - m_fLastPresentMs, stats.nPrograms, stats.fProgramMs, stats.nDraws, stats.fDrawMs,
-            stats.nUploads, stats.nUploadBytes / 1024, stats.fUploadMs, stats.nBufferBytes / 1024, stats.fPresentMs);
+            stats.nUploads, stats.nUploadBytes / 1024, stats.fUploadMs, stats.nBufferBytes / 1024, stats.nUpDraws,
+            stats.nUpIndexed, stats.nUpBytes / 1024, stats.fPresentMs);
     m_fLastPresentMs = fNow;
     stats = FrameStats();
 }
@@ -2003,6 +2008,57 @@ HRESULT STDMETHODCALLTYPE Device::DrawIndexedPrimitive(D3DPRIMITIVETYPE Primitiv
     return D3D_OK;
 }
 
+bool Device::UseUpRing()
+{
+    // Benchmark switch: the old path, one glBufferData per user-pointer draw.
+    static const bool s_bNoRing = getenv("LT_GL_NO_UP_RING") != nullptr;
+    if (s_bNoRing)
+        LogOnce("noupring", "LT_GL_NO_UP_RING: each user-pointer draw allocates its vertex buffer with glBufferData");
+    return !s_bNoRing;
+}
+
+size_t Device::UploadToRing(StreamRing &ring, const void *pData, size_t size, size_t align)
+{
+    glBindBuffer(ring.target, ring.buffer);
+    size_t offset = (ring.offset + align - 1) / align * align;
+    if (size > ring.capacity)
+    {
+        size_t capacity = ring.capacity ? ring.capacity : 1u << 20;
+        while (capacity < size)
+            capacity *= 2;
+        if (ring.capacity)
+            Log("user-pointer %s ring: grows from %zu KB to %zu KB for a %zu KB draw", ring.pName, ring.capacity / 1024,
+                capacity / 1024, size / 1024);
+        ring.capacity = capacity;
+        offset = ring.capacity;
+    }
+    if (offset + size > ring.capacity)
+    {
+        // A new store: the GPU can still read the old one.
+        glBufferData(ring.target, (GLsizeiptr)ring.capacity, nullptr, GL_STREAM_DRAW);
+        offset = 0;
+    }
+    glBufferSubData(ring.target, (GLintptr)offset, (GLsizeiptr)size, pData);
+    ring.offset = offset + size;
+    FrameStats &stats = CurrentFrameStats();
+    ++stats.nUpDraws;
+    stats.nUpBytes += size;
+    return offset;
+}
+
+GLuint Device::UploadUpVertices(const void *pData, size_t size, size_t &base)
+{
+    if (UseUpRing())
+    {
+        base = UploadToRing(m_upVertexRing, pData, size, 16);
+        return m_upVertexRing.buffer;
+    }
+    glBindBuffer(GL_ARRAY_BUFFER, m_upVBO);
+    glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)size, pData, GL_STREAM_DRAW);
+    base = 0;
+    return m_upVBO;
+}
+
 HRESULT STDMETHODCALLTYPE Device::DrawPrimitiveUP(D3DPRIMITIVETYPE PrimitiveType, UINT PrimitiveCount,
                                                   const void *pVertexStreamZeroData, UINT VertexStreamZeroStride)
 {
@@ -2014,9 +2070,9 @@ HRESULT STDMETHODCALLTYPE Device::DrawPrimitiveUP(D3DPRIMITIVETYPE PrimitiveType
         return D3DERR_INVALIDCALL;
     l.stride = VertexStreamZeroStride;
     MakeCurrent();
-    glBindBuffer(GL_ARRAY_BUFFER, m_upVBO);
-    glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)count * VertexStreamZeroStride, pVertexStreamZeroData, GL_STREAM_DRAW);
-    if (!PrepareDraw(l, m_upVBO, 0))
+    size_t base;
+    GLuint vbo = UploadUpVertices(pVertexStreamZeroData, (size_t)count * VertexStreamZeroStride, base);
+    if (!PrepareDraw(l, vbo, base))
         return D3DERR_INVALIDCALL;
     glDrawArrays(mode, 0, count);
     CheckGL("DrawPrimitiveUP");
@@ -2037,10 +2093,13 @@ HRESULT STDMETHODCALLTYPE Device::DrawIndexedPrimitiveUP(D3DPRIMITIVETYPE Primit
         return D3DERR_INVALIDCALL;
     l.stride = VertexStreamZeroStride;
     MakeCurrent();
-    glBindBuffer(GL_ARRAY_BUFFER, m_upVBO);
-    glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(MinVertexIndex + NumVertices) * VertexStreamZeroStride, pVertexStreamZeroData, GL_STREAM_DRAW);
-    if (!PrepareDraw(l, m_upVBO, 0))
+    size_t base;
+    GLuint vbo = UploadUpVertices(pVertexStreamZeroData, (size_t)(MinVertexIndex + NumVertices) * VertexStreamZeroStride, base);
+    if (!PrepareDraw(l, vbo, base))
         return D3DERR_INVALIDCALL;
+    ++CurrentFrameStats().nUpIndexed;
+    // Indices stay out of a ring: in Chrome on ANGLE Metal, a sub-update of an index buffer stalled
+    // the GPU process (m01-02 fell from 120 to 78 fps).
     bool b32 = IndexDataFormat == D3DFMT_INDEX32;
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_upIBO);
     glBufferData(GL_ELEMENT_ARRAY_BUFFER, (GLsizeiptr)count * (b32 ? 4 : 2), pIndexData, GL_STREAM_DRAW);

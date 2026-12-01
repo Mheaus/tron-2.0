@@ -83,6 +83,8 @@ WEB_BUILD_VOLUME=web-engine-build-null web/run/boot-node.sh 75
   - `mouse=adjusted`: pointer lock with the OS acceleration (the default asks for raw motion);
   - test hooks: `autostart` (start from the OPFS copy without a click), `logpost` (post the log to the
     test server).
+- `LT_DEBUG_GL_HITCH=<ms>` logs each slower frame with its GL work, including the user-pointer draws.
+  `LT_GL_NO_UP_RING=1` puts back one `glBufferData` per user-pointer draw, to compare with the vertex ring.
 - `LT_DEBUG_GL=1` calls `glGetError` after each GL call. In WebGL each call waits for the GPU process,
   so do not measure frame rates with it (it costs about 18 ms per frame in `m01-01`).
 
@@ -128,6 +130,9 @@ node web/run/probe-host.mjs Safari 2600               # what a browser offers, n
 | `persist-profile` | new browser profile, after `persist-ops`: profile rename (moves the save folder) and delete (removes it), each followed by the check |
 | `brightness` | the brightness slider of the Display screen turns the gamma pass on and off |
 | `boot-syncmodules` | the side modules compiled on the engine thread (`?syncmodules`), to measure the streaming compile |
+
+`PAGE_QUERY` adds parameters to the scenario's query, for example
+`PAGE_QUERY='env=LT_DEBUG_GL=1' web/run/boot-host.sh 60 m0102-perf`.
 
 Test hooks, each logged: `self.lithtechPersistCheck()` (compares the Worker's `/persist` with IndexedDB), `?syncmodules`,
 `?env=LT_CONSOLE_STDERR=1` (engine console lines in the log). `FIREFOX_PREFS='{"name":value}'` passes more
