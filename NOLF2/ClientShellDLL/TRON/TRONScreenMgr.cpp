@@ -34,6 +34,7 @@
 #include "ScreenHostMaps.h"
 #include "ScreenLightCycleCircuit.h"
 #include "ScreenLightCycleVictory.h"
+#include "ScreenLightCyclePlayerConfig.h"
 #include "ScreenJoinServerList.h"
 #include "ScreenServerInfo.h"
 #include "ScreenJoin.h"
@@ -250,6 +251,9 @@ void CTronScreenMgr::AddScreen(eScreenID screenID)
 		break;
 	case SCREEN_ID_LIGHTCYCLE_CIRCUIT:
 		pScreen = debug_new(CScreenLightCycleCircuit);
+		break;
+	case SCREEN_ID_LIGHTCYCLE_PLAYER_CONFIG:
+		pScreen = debug_new(CScreenLightCyclePlayerConfig);
 		break;
 	case SCREEN_ID_LIGHTCYCLE_VICTORY:
 		pScreen = debug_new(CScreenLightCycleVictory);
