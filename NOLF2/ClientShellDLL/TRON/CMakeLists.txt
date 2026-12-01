@@ -240,6 +240,7 @@ add_library(${PROJECT_NAME} SHARED
     ClientWeaponDisc.cpp
     ClientWeaponPrankster.cpp
     ClientWeaponSequencerDisc.cpp
+    ClientWeaponSuffusion.cpp
     GlobalsInit.cpp
     HUDArmor.cpp
     HUDChooser.cpp
