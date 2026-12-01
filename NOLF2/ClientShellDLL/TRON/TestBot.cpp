@@ -57,6 +57,7 @@ namespace
 		using namespace std::chrono;
 		return duration<double>(steady_clock::now().time_since_epoch()).count();
 	}
+	const float kDamageWait			= 8.0f;		// game seconds to wait for a damage volume ahead to turn off
 
 	std::string Format(const char* szFormat, ...)
 	{
@@ -601,6 +602,8 @@ void CTestBot::StartMove(Mover& move, const LTVector& vGoal, float fRadius, Move
 	}
 	if (eMode == Mover::kVolumes)
 	{
+		move.nHazardRequest = SendRequest("hazards 4000");
+		move.fHazardTime = Now();
 		move.nRequest = SendRequest(Format("path %.1f %.1f %.1f %.1f %.1f %.1f", vPos.x, vPos.y - vDims.y, vPos.z, vGoal.x, vGoal.y, vGoal.z));
 		move.eState = Mover::kWaitPath;
 		return;
@@ -643,10 +646,42 @@ bool CTestBot::PlanGrid(Mover& move, const LTVector& vGoal, bool bFloorGoal, std
 	return bOk;
 }
 
+bool CTestBot::UpdateDamageVolumes(Mover& move, float fEvery)
+{
+	float fNow = Now();
+	const Reply* pReply = move.nHazardRequest ? GetReply(move.nHazardRequest) : LTNULL;
+	bool bAnswer = false;
+	if (pReply && pReply->bDone)
+	{
+		std::vector<TestBotNav::DamageVolume> aVolumes;
+		const char* sz = pReply->sText.c_str();
+		char szName[128], szOn[8];
+		TestBotNav::DamageVolume v;
+		int nUsed = 0;
+		while (sscanf(sz, "%127s %f %f %f %f %f %f %7s%n", szName, &v.vMin.x, &v.vMin.y, &v.vMin.z, &v.vMax.x, &v.vMax.y, &v.vMax.z, szOn, &nUsed) == 8)
+		{
+			v.sName = szName;
+			v.bOn = strcmp(szOn, "on") == 0;
+			aVolumes.push_back(v);
+			sz += nUsed;
+		}
+		TestBotNav::SetDamageVolumes(aVolumes);
+		move.nHazardRequest = 0;
+		bAnswer = true;
+	}
+	if (!move.nHazardRequest && (move.fHazardTime <= 0.0f || fNow - move.fHazardTime >= fEvery))
+	{
+		move.nHazardRequest = SendRequest("hazards 4000");
+		move.fHazardTime = fNow;
+	}
+	return bAnswer;
+}
+
 CTestBot::Mover::State CTestBot::UpdateMove(Mover& move)
 {
 	if (move.eState == Mover::kWaitPath)
 	{
+		if (move.nHazardRequest && !UpdateDamageVolumes(move, 1.0f)) return move.eState;
 		const Reply* pReply = GetReply(move.nRequest);
 		if (!pReply || !pReply->bDone) return move.eState;
 		if (!pReply->bOk)
@@ -688,14 +723,28 @@ CTestBot::Mover::State CTestBot::UpdateMove(Mover& move)
 				bGapOnPath = !TestBotNav::FloorUnder(p.x, p.z, p.y + 40.0f, fFloor) || fFloor < LTMIN(a.y, b.y) - 96.0f;
 			}
 		}
-		if (aPath.size() > 1 && (bGapOnPath || FlatDist(vStart, aPath[0].vPos) > 96.0f))
+		// The AIs can cross a damage volume that the level turns on for the player (a power stream): the grid avoids it.
+		std::string sDamage;
+		for (size_t i = 0; i + 1 < aPath.size() && sDamage.empty(); ++i)
+		{
+			const LTVector& a = aPath[i].vPos;
+			const LTVector& b = aPath[i + 1].vPos;
+			int nSteps = LTMAX(1, (int)(FlatDist(a, b) / 32.0f));
+			for (int n = 0; n <= nSteps && sDamage.empty(); ++n)
+			{
+				LTVector p = a + (b - a) * ((float)n / (float)nSteps);
+				sDamage = TestBotNav::DamageVolumeAt(p.x, p.y, p.z);
+			}
+		}
+		if (aPath.size() > 1 && (bGapOnPath || !sDamage.empty() || FlatDist(vStart, aPath[0].vPos) > 96.0f))
 		{
 			std::vector<TestBotNav::PathPoint> aGrid;
 			if (PlanGrid(move, move.vGoal, move.bFloorGoal, aGrid))
 			{
 				aPath = aGrid;
 				move.eMode = Mover::kGrid;
-				sServerNote = (bGapOnPath ? "a gap on the volume path, " : "off the volumes, ") + move.sNote;
+				std::string sWhy = bGapOnPath ? "a gap on the volume path, " : (sDamage.empty() ? "off the volumes, " : "the damage volume " + sDamage + " on the volume path, ");
+				sServerNote = sWhy + move.sNote;
 			}
 		}
 		// Off the AI volumes, the grid of TestBotNav finds the way.
@@ -800,6 +849,38 @@ CTestBot::Mover::State CTestBot::UpdateMove(Mover& move)
 	// Never walk off a ledge into a pit: a drop deeper than the grid allows, or under the next point, needs a planned jump.
 	LTVector vAheadDir = vDir;
 	vAheadDir.Normalize();
+	// A damage volume that is on ahead (a power stream that cycles): wait for it to turn off, then plan around it.
+	UpdateDamageVolumes(move, 0.5f);
+	LTVector vStepAhead = vPos + vAheadDir * 48.0f;
+	std::string sDamageAhead = TestBotNav::DamageVolumeAt(vStepAhead.x, fFeet, vStepAhead.z);
+	if (bOnGround && !sDamageAhead.empty() && TestBotNav::DamageVolumeAt(vPos.x, fFeet, vPos.z).empty())
+	{
+		if (move.fHazardWait < 0.0f)
+		{
+			move.fHazardWait = fNow;
+			Log(m_bCurrent ? m_Current.sId : "-", "info", "the damage volume " + sDamageAhead + " is on ahead: wait");
+		}
+		if (fNow - move.fHazardWait < kDamageWait)
+		{
+			move.fCheckTime = fNow;
+			return move.eState;
+		}
+		std::vector<TestBotNav::PathPoint> aLeg;
+		if (!move.bLegReplanned && PlanGrid(move, bLast ? move.vGoal : w, !bLast || move.bFloorGoal, aLeg))
+		{
+			Log(m_bCurrent ? m_Current.sId : "-", "info", "the damage volume " + sDamageAhead + " stays on: the grid plans the leg again, " + move.sNote);
+			aLeg.insert(aLeg.end(), move.aPoints.begin() + move.nNext + 1, move.aPoints.end());
+			SetPath(move, aLeg);
+			move.eMode = Mover::kGrid;
+			move.bLegReplanned = true;
+			move.fHazardWait = -1.0f;
+			return move.eState;
+		}
+		move.sNote = Format("the damage volume %s is on ahead at (%.0f %.0f %.0f)", sDamageAhead.c_str(), vPos.x, fFeet, vPos.z);
+		move.eState = Mover::kFailed;
+		return move.eState;
+	}
+	move.fHazardWait = -1.0f;
 	bool bEdgeOfJump = move.nNext + 1 < move.aPoints.size() && move.aPoints[move.nNext + 1].bJump && fDist < 48.0f;
 	bool bDropAhead = bOnGround && !point.bJump && !bEdgeOfJump && fDist > 24.0f
 		&& !HasFloorAhead(vAheadDir, LTMAX(320.0f, fFeet - (bLast ? w.y : LTMIN(w.y, move.aPoints[move.nNext + 1].vPos.y)) + 32.0f));
@@ -1138,6 +1219,15 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		const Reply* pReply = GetReply(cmd.nRequest);
 		if (!pReply || !pReply->bDone) return kRunning;
 		sResult = pReply->sText;
+		return pReply->bOk ? kOk : kFail;
+	}
+	if (v == "hazards")
+	{
+		if (!cmd.nRequest) cmd.nRequest = SendRequest("hazards " + (a.empty() ? std::string("3000") : a[0]));
+		const Reply* pReply = GetReply(cmd.nRequest);
+		if (!pReply || !pReply->bDone) return kRunning;
+		sResult = pReply->sText;
+		std::replace(sResult.begin(), sResult.end(), '\n', ';');
 		return pReply->bOk ? kOk : kFail;
 	}
 	if (v == "scan")
@@ -2464,7 +2554,7 @@ bool CTestBot::IsFrom(const LevelMsg& msg, const std::string& sName)
 CTestBot::Mover::Mover()
 	: eState(kIdle), eMode(kVolumes), nNext(0), vGoal(0.0f, 0.0f, 0.0f), vFrom(0.0f, 0.0f, 0.0f), vLast(0.0f, 0.0f, 0.0f),
 	  fRadius(0.0f), bWalk(false), bFloorGoal(false), bJumpDone(false), fJumpTime(0.0f), bRunUp(false), nJumps(0), bLegReplanned(false), nRequest(0), fCheckTime(0.0f),
-	  fCheckDist(-1.0f), fCheckY(0.0f), nStuck(0), fActionUntil(0.0f), nAction(0), nReplans(0), nDropReplans(0)
+	  fCheckDist(-1.0f), fCheckY(0.0f), nStuck(0), fActionUntil(0.0f), nAction(0), nReplans(0), nDropReplans(0), nHazardRequest(0), fHazardTime(0.0f), fHazardWait(-1.0f)
 {
 }
 

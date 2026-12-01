@@ -13,6 +13,7 @@
 #include "AIVolumeNeighbor.h"
 #include "Trigger.h"
 #include "CharacterMgr.h"
+#include "VolumeBrush.h"
 #include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -25,6 +26,12 @@
 
 namespace
 {
+	// The damage of a volume brush is protected: a pointer to member through a derived class reads it.
+	struct VolumeBrushDamage : public VolumeBrush
+	{
+		static float Get(VolumeBrush* pVolume) { return pVolume->*(&VolumeBrushDamage::m_fDamage); }
+	};
+
 	// A path end snaps to an AI volume nearer than this, on the floor plane.
 	const float kVolumeSnap = 400.0f;
 	// A point belongs to a volume if it is this much below or above the volume floor.
@@ -473,6 +480,33 @@ namespace
 		{
 			float fRadius = (float)atof(szArgs);
 			SendReply(hClient, nId, true, LTNULL, DescribeState(fRadius > 0.0f ? fRadius : 1500.0f));
+			return;
+		}
+		if (sVerb == "hazards")
+		{
+			// One line per volume brush that damages, near the player: name x0 y0 z0 x1 y1 z1 on|off.
+			float fRadius = (float)atof(szArgs);
+			LTVector vPos(0.0f, 0.0f, 0.0f);
+			if (pPlayer) g_pLTServer->GetObjectPos(pPlayer->m_hObject, &vPos);
+			HCLASS hVolumeClass = g_pLTServer->GetClass("VolumeBrush");
+			for (int nList = 0; nList < 2; ++nList)
+			{
+				HOBJECT hObj = LTNULL;
+				while ((hObj = (nList == 0 ? g_pLTServer->GetNextObject(hObj) : g_pLTServer->GetNextInactiveObject(hObj))) != LTNULL)
+				{
+					if (!g_pLTServer->IsKindOf(g_pLTServer->GetObjectClass(hObj), hVolumeClass)) continue;
+					VolumeBrush* pVolume = (VolumeBrush*)g_pLTServer->HandleToObject(hObj);
+					if (!pVolume || VolumeBrushDamage::Get(pVolume) <= 0.0f) continue;
+					LTVector vObj, vDims;
+					g_pLTServer->GetObjectPos(hObj, &vObj);
+					g_pPhysicsLT->GetObjectDims(hObj, &vDims);
+					if (fRadius > 0.0f && vObj.Dist(vPos) > fRadius + vDims.Mag()) continue;
+					AppendF(sOut, "%s %.0f %.0f %.0f %.0f %.0f %.0f %s\n", GetName(hObj).empty() ? "-" : GetName(hObj).c_str(),
+						vObj.x - vDims.x, vObj.y - vDims.y, vObj.z - vDims.z, vObj.x + vDims.x, vObj.y + vDims.y, vObj.z + vDims.z,
+						pVolume->GetHidden() ? "off" : "on");
+				}
+			}
+			SendReply(hClient, nId, true, LTNULL, sOut);
 			return;
 		}
 		if (sVerb == "enemies")

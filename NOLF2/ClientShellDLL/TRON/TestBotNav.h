@@ -20,6 +20,18 @@ namespace TestBotNav
 	// damage too, but most of them do not: bPlainVolumes adds them.
 	bool	IsHazard(float x, float fFloor, float z, bool bPlainVolumes);
 
+	// The volume brushes that damage, from the server: the client cannot see their damage. IsHazard counts the boxes
+	// that are on, at the height of the player body.
+	struct DamageVolume
+	{
+		std::string	sName;
+		LTVector	vMin, vMax;
+		bool		bOn;
+	};
+	void	SetDamageVolumes(const std::vector<DamageVolume>& aVolumes);
+	// The name of a damage volume that is on, over the floor point, or an empty string.
+	std::string	DamageVolumeAt(float x, float fFloor, float z);
+
 	// The highest floor under the point, from fTop down 4000 units. False if none.
 	bool	FloorUnder(float x, float z, float fTop, float& fFloor);
 

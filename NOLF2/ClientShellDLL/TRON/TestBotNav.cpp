@@ -345,6 +345,7 @@ bool TestBotNav::Plan(const LTVector& vFrom, const LTVector& vTo, const LTVector
 
 bool TestBotNav::IsHazard(float x, float fFloor, float z, bool bPlainVolumes)
 {
+	if (!DamageVolumeAt(x, fFloor, z).empty()) return true;
 	HOBJECT aList[MAX_OVERLAPPING_CONTAINERS];
 	uint32 nFlags = CC_CORROSIVE_FLUID_FLAG | CC_POISON_GAS_FLAG | CC_ELECTRICITY_FLAG | CC_ENDLESS_FALL_FLAG | CC_BURN_FLAG | (bPlainVolumes ? CC_VOLUME_FLAG : 0);
 	return ::GetPointContainers(LTVector(x, fFloor + 16.0f, z), aList, MAX_OVERLAPPING_CONTAINERS, nFlags) > 0;
@@ -353,4 +354,29 @@ bool TestBotNav::IsHazard(float x, float fFloor, float z, bool bPlainVolumes)
 bool TestBotNav::FloorUnder(float x, float z, float fTop, float& fFloor)
 {
 	return FloorAt(x, z, fTop, fTop - 4000.0f, fFloor);
+}
+
+namespace
+{
+	std::vector<TestBotNav::DamageVolume> g_aDamageVolumes;
+}
+
+void TestBotNav::SetDamageVolumes(const std::vector<DamageVolume>& aVolumes)
+{
+	g_aDamageVolumes = aVolumes;
+}
+
+std::string TestBotNav::DamageVolumeAt(float x, float fFloor, float z)
+{
+	const float kMargin = 20.0f;
+	for (size_t i = 0; i < g_aDamageVolumes.size(); ++i)
+	{
+		const DamageVolume& v = g_aDamageVolumes[i];
+		if (v.bOn && x > v.vMin.x - kMargin && x < v.vMax.x + kMargin && z > v.vMin.z - kMargin && z < v.vMax.z + kMargin
+			&& fFloor < v.vMax.y && fFloor + kHeadRoom > v.vMin.y)
+		{
+			return v.sName;
+		}
+	}
+	return std::string();
 }

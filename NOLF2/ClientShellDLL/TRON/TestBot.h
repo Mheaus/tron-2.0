@@ -73,6 +73,9 @@ class CTestBot
 			int			nAction;
 			int			nReplans;
 			int			nDropReplans;	// the grid plans after a drop ahead, during this walk
+			uint32		nHazardRequest;	// the request for the damage volumes
+			float		fHazardTime;
+			float		fHazardWait;	// the start of a wait for a damage volume ahead to turn off, or -1
 			std::string	sNote;
 		};
 
@@ -138,6 +141,8 @@ class CTestBot
 		void	SetPath(Mover& move, const std::vector<TestBotNav::PathPoint>& aPath);
 		bool	PlanGrid(Mover& move, const LTVector& vGoal, bool bFloorGoal, std::vector<TestBotNav::PathPoint>& aPath);
 		Mover::State	UpdateMove(Mover& move);
+		// Asks the server for the damage volumes now and then, and gives the answer to TestBotNav. True after an answer.
+		bool	UpdateDamageVolumes(Mover& move, float fEvery);
 
 		bool	IsPlaying() const;
 		bool	GetPlayerPos(LTVector& vPos, LTVector& vDims) const;
