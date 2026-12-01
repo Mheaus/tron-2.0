@@ -25,6 +25,7 @@
 #include "ScreenSubroutines.h"
 #include "SubroutineMgr.h"
 #include "TRONScreenMgr.h"
+#include <algorithm>
 #include <chrono>
 #include <math.h>
 #include <stdarg.h>
@@ -216,6 +217,7 @@ CTestBot::CTestBot()
 	m_bSetView = false;
 	m_fYaw = m_fPitch = 0.0f;
 	m_fMaxClimb = 70.0f;
+	m_fMaxGap = 64.0f;
 }
 
 bool CTestBot::IsHeld(int nCommand) const
@@ -633,7 +635,7 @@ bool CTestBot::PlanGrid(Mover& move, const LTVector& vGoal, bool bFloorGoal, std
 	GetPlayerPos(vPos, vDims);
 	std::string sNote;
 	double fStart = RealTime();
-	bool bOk = TestBotNav::Plan(LTVector(vPos.x, vPos.y - vDims.y, vPos.z), vGoal, LTMAX(move.fRadius * 0.5f, 24.0f), bFloorGoal, m_fMaxClimb, aPath, sNote);
+	bool bOk = TestBotNav::Plan(LTVector(vPos.x, vPos.y - vDims.y, vPos.z), vGoal, LTMAX(move.fRadius * 0.5f, 24.0f), bFloorGoal, m_fMaxClimb, m_fMaxGap, aPath, sNote);
 	move.sNote = sNote + Format(" in %.0f ms", (RealTime() - fStart) * 1000.0);
 	return bOk;
 }
@@ -665,8 +667,22 @@ CTestBot::Mover::State CTestBot::UpdateMove(Mover& move)
 		}
 		const char* szNote = strchr(pReply->sText.c_str(), ';');
 		std::string sServerNote = szNote ? szNote + 1 : "";
+		// The server snaps a start off the volumes to a volume up to 400 units away, maybe across a gap.
+		// Then a grid path to the goal is better, if the grid finds one.
+		LTVector vStart, vStartDims;
+		GetPlayerPos(vStart, vStartDims);
+		if (aPath.size() > 1 && FlatDist(vStart, aPath[0].vPos) > 96.0f)
+		{
+			std::vector<TestBotNav::PathPoint> aGrid;
+			if (PlanGrid(move, move.vGoal, move.bFloorGoal, aGrid))
+			{
+				aPath = aGrid;
+				move.eMode = Mover::kGrid;
+				sServerNote = "off the volumes, " + move.sNote;
+			}
+		}
 		// Off the AI volumes, the grid of TestBotNav finds the way.
-		if (sServerNote.compare(0, 6, "direct") == 0 || aPath.empty())
+		if (move.eMode != Mover::kGrid && (sServerNote.compare(0, 6, "direct") == 0 || aPath.empty()))
 		{
 			std::vector<TestBotNav::PathPoint> aGrid;
 			if (PlanGrid(move, move.vGoal, move.bFloorGoal, aGrid))
@@ -797,8 +813,9 @@ CTestBot::Mover::State CTestBot::UpdateMove(Mover& move)
 		// Jump at the edge: when the player stands at the last point. Jump again after a failed jump.
 		LTVector vEdge = move.nNext ? move.aPoints[move.nNext - 1].vPos : move.vFrom;
 		bool bAtEdge = fDist <= FlatDist(vEdge, w) + 8.0f;
-		// A high climb needs a run-up: back up, run, then jump, as a player does. After 5 jumps the walk fails.
+		// A high climb or a long gap needs a run-up: back up, run, then jump, as a player does. After 5 jumps the walk fails.
 		bool bHighClimb = w.y - fFeet > 60.0f;
+		bool bLongGap = FlatDist(vEdge, w) > 96.0f;
 		if (point.bJump && bAtEdge && !move.bRunUp && (!move.bJumpDone || fNow - move.fJumpTime > 1.0f))
 		{
 			if (++move.nJumps > 5)
@@ -807,7 +824,7 @@ CTestBot::Mover::State CTestBot::UpdateMove(Mover& move)
 				move.eState = Mover::kFailed;
 				return move.eState;
 			}
-			if (bHighClimb || move.bJumpDone)
+			if (bHighClimb || bLongGap || move.bJumpDone)
 			{
 				move.bRunUp = true;
 				move.nAction = 5;
@@ -1107,8 +1124,10 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 	}
 	if (v == "climb")
 	{
+		// climb <units> [gap <units>]
 		if (!a.empty()) m_fMaxClimb = (float)atof(a[0].c_str());
-		sResult = Format("the planner climbs %.0f", m_fMaxClimb);
+		if (a.size() >= 3 && a[1] == "gap") m_fMaxGap = (float)atof(a[2].c_str());
+		sResult = Format("the planner climbs %.0f and jumps gaps of %.0f", m_fMaxClimb, m_fMaxGap);
 		return kOk;
 	}
 	if (v == "string")
@@ -1168,6 +1187,13 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			{
 				m_fMaxClimb = cmd.fValue - 6.0f;
 				sResult += Format(", the planner climbs %.0f", m_fMaxClimb);
+			}
+			bool bRunningJump = std::find(aCommands.begin(), aCommands.end(), COMMAND_ID_JUMP) != aCommands.end()
+				&& std::find(aCommands.begin(), aCommands.end(), COMMAND_ID_FORWARD) != aCommands.end();
+			if (bRunningJump && cmd.nTries == 2 && cmd.fReal > 96.0f)
+			{
+				m_fMaxGap = cmd.fReal - 20.0f;
+				sResult += Format(", the planner jumps gaps of %.0f", m_fMaxGap);
 			}
 			return kOk;
 		}

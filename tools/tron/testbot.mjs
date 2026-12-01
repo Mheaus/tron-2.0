@@ -111,8 +111,8 @@ for (const signal of ["SIGINT", "SIGTERM"]) {
 
 const sleep = (s) => new Promise((r) => setTimeout(r, s * 1000));
 // Reads the new lines of a growing file.
-function tail(path) {
-  let pos = 0;
+function tail(path, fromEnd = false) {
+  let pos = fromEnd && existsSync(path) ? statSync(path).size : 0;
   let partial = "";
   return () => {
     if (!existsSync(path)) return [];
@@ -129,7 +129,8 @@ function tail(path) {
     return lines;
   };
 }
-const readBot = tail(botLog);
+// An attached run starts after the results of the earlier runs, which used the same ids.
+const readBot = tail(botLog, Boolean(opts.attach));
 const readGame = tail(gameLog);
 const gameLines = [];
 const pollGame = () => {

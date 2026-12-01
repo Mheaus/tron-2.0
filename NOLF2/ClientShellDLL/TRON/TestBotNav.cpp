@@ -18,7 +18,6 @@ namespace
 	const float kWallGap	= 22.0f;	// a cell with a wall nearer than this costs more
 	const float kHalfWidth	= 20.0f;	// the half width of the player, a bit less than its hit box
 	const int	kMaxNodes	= 8000;
-	const int	kMaxGapCells = 2;	// a running jump covers about 75 units (measured with press)
 
 	bool NavFilter(HOBJECT hObj, void* /*pUserData*/)
 	{
@@ -92,7 +91,7 @@ namespace
 	}
 }
 
-bool TestBotNav::Plan(const LTVector& vFrom, const LTVector& vTo, float fRadius, bool bFloorGoal, float fMaxClimb,
+bool TestBotNav::Plan(const LTVector& vFrom, const LTVector& vTo, float fRadius, bool bFloorGoal, float fMaxClimb, float fMaxGap,
 	std::vector<PathPoint>& aPath, std::string& sNote)
 {
 	aPath.clear();
@@ -102,6 +101,7 @@ bool TestBotNav::Plan(const LTVector& vFrom, const LTVector& vTo, float fRadius,
 	float fFlat = (float)sqrt((vTo.x - vFrom.x) * (vTo.x - vFrom.x) + (vTo.z - vFrom.z) * (vTo.z - vFrom.z));
 	int nBound = LTMIN((int)(fFlat / kCell) + 40, 160);
 	float fGoalRadius = LTMAX(fRadius, kCell * 0.75f);
+	int nMaxGapCells = LTMAX(2, (int)(fMaxGap / kCell));
 
 	std::vector<Node> aNodes;
 	std::map<long long, int> mapIndex;
@@ -151,7 +151,7 @@ bool TestBotNav::Plan(const LTVector& vFrom, const LTVector& vTo, float fRadius,
 			{
 				if (!dx && !dz) continue;
 				float fStepLen = (dx && dz) ? 1.41421f : 1.0f;
-				for (int k = 1; k <= kMaxGapCells; ++k)
+				for (int k = 1; k <= nMaxGapCells; ++k)
 				{
 					int nx = cur.ix + dx * k, nz = cur.iz + dz * k;
 					if (abs(nx) > nBound || abs(nz) > nBound) break;
@@ -167,6 +167,8 @@ bool TestBotNav::Plan(const LTVector& vFrom, const LTVector& vTo, float fRadius,
 					}
 					float dy = fFloor - cur.y;
 					if (dy > (bGap ? 24.0f : fMaxClimb)) break;
+					// A landing far under the take-off is often the narrow top of a part in a pit.
+					if (bGap && dy < -48.0f) continue;
 					// A diagonal step must not cut a corner over a void: both side cells need a floor.
 					if (dx && dz && k == 1)
 					{
