@@ -28,6 +28,7 @@
 #define LCI_CYCLE_DIALOG			21	// S->C dialogue sound id, local to player, rider point, radius: a rider voice line
 #define LCI_GRAB_RESULT				22	// S->C ELightCycleGrab, name id of the cycle that lost its powerup
 #define LCI_SHIELD_GONE				23	// C->S the shield of the player took a trail hit
+#define LCI_GAME_SETTINGS			24	// S->C speed scalar, trail length (0: cycle type), wave, wave count: the light cycle game
 
 enum ELightCycleGrab
 {
