@@ -19,7 +19,8 @@
 //   wait-for log <regex> [timeout <s>]   wait for a new line of the game log
 //   expect <regex>                       the text of the last result must match
 //   shot <name>                          copy the last frame dump to <out>/<name>.png (needs LT_GL_DUMP and ImageMagick)
-//   grab <regex>                         keep the groups of the regex on the last result as $1 to $9 for the next lines
+//   grab <regex>                         keep the groups of the regex on the last result as $1 to $9 for the next lines.
+//                                        After a failed command, grab fails, and a line with an empty $n is skipped.
 //   ?<command>                           a failure of this command does not stop the script
 // Each bot command gets the id s<line number>. The script stops at the first failure.
 import { spawn, spawnSync } from "node:child_process";
@@ -139,6 +140,7 @@ const pollGame = () => {
 
 let lastResult = "";
 let vars = [];
+let lastFailed = false;
 let failed = false;
 const lines = readFileSync(scriptPath, "utf8").split("\n");
 const start = Date.now();
@@ -147,7 +149,16 @@ for (let n = 0; n < lines.length && !failed; n++) {
   if (!line || line.startsWith("#")) continue;
   const optional = line.startsWith("?");
   if (optional) line = line.slice(1).trim();
-  line = line.replace(/\$(\d)/g, (_, d) => vars[Number(d) - 1] ?? "");
+  let missing = false;
+  line = line.replace(/\$(\d)/g, (_, d) => {
+    const v = vars[Number(d) - 1];
+    if (v === undefined || v === "") missing = true;
+    return v ?? "";
+  });
+  if (missing) {
+    say(`[${((Date.now() - start) / 1000).toFixed(1)}] skip: ${line} (no value)`);
+    continue;
+  }
   const t = ((Date.now() - start) / 1000).toFixed(1);
   if (exited) {
     say(`[${t}] the game is not running: stop at line ${n + 1}`);
@@ -168,6 +179,7 @@ for (let n = 0; n < lines.length && !failed; n++) {
       if (!hit) await sleep(0.1);
     }
     lastResult = hit ?? "";
+    lastFailed = !hit;
     say(`[${t}] ${line} -> ${hit ? "ok " + hit.trim() : "fail timeout"}`);
     if (!hit && !optional) failed = true;
     continue;
@@ -179,8 +191,8 @@ for (let n = 0; n < lines.length && !failed; n++) {
     continue;
   }
   if ((m = line.match(/^grab (.*)$/))) {
-    const g = lastResult.match(new RegExp(m[1], "i"));
-    if (g) vars = g.slice(1);
+    const g = lastFailed ? null : lastResult.match(new RegExp(m[1], "i"));
+    vars = g ? g.slice(1) : [];
     say(`[${t}] ${line} -> ${g ? "ok " + vars.join(" ") : "fail: " + lastResult}`);
     if (!g && !optional) failed = true;
     continue;
@@ -208,6 +220,7 @@ for (let n = 0; n < lines.length && !failed; n++) {
     break;
   }
   lastResult = result[2];
+  lastFailed = result[1] === "fail";
   say(`[${((Date.now() - start) / 1000).toFixed(1)}] ${id} ${line} -> ${result[1]} ${result[2]}`);
   if (result[1] === "fail" && !optional) failed = true;
 }
