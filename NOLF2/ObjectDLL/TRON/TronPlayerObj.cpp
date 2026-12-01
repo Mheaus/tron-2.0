@@ -12,6 +12,7 @@
 
 #include "StdAfx.h"
 #include "TronPlayerObj.h"
+#include "Projectile.h"
 #include "IONode.h"
 #include "ConsoleVarRamp.h"
 #include "CamFX.h"
@@ -114,6 +115,7 @@ CMDMGR_BEGIN_REGISTER_CLASS( CTronPlayerObj )
 	CMDMGR_ADD_MSG( FULLENERGY,		1,		NULL,			"FULLENERGY")
 	CMDMGR_ADD_MSG( LOCKWEAPON,		1,		NULL,			"LOCKWEAPON")
 	CMDMGR_ADD_MSG( UNLOCKWEAPON,	1,		NULL,			"UNLOCKWEAPON")
+	CMDMGR_ADD_MSG( DESTROYPROJECTILE,	1,	NULL,			"DESTROYPROJECTILE")
 	CMDMGR_ADD_MSG( MANAGESUBS,		1,		NULL,			"MANAGESUBS")
 	CMDMGR_ADD_MSG( SETSUBHELP,		2,		NULL,			"SETSUBHELP <note>")
 	CMDMGR_ADD_MSG_ARG_RANGE( ANNOUNCEMENT,	2,	3,	NULL,	"ANNOUNCEMENT <string id> [build points]")
@@ -835,6 +837,7 @@ bool CTronPlayerObj::HandleEnergyAndWeaponCommand(const CParsedMsg &cMsg)
 	static CParsedMsg::CToken s_cTok_FullEnergy("FULLENERGY");
 	static CParsedMsg::CToken s_cTok_LockWeapon("LOCKWEAPON");
 	static CParsedMsg::CToken s_cTok_UnlockWeapon("UNLOCKWEAPON");
+	static CParsedMsg::CToken s_cTok_DestroyProjectile("DESTROYPROJECTILE");
 
 	const CParsedMsg::CToken &cCommand = cMsg.GetArg(0);
 	if (cCommand == s_cTok_SetHitPoints || cCommand == s_cTok_SetEnergy)
@@ -865,6 +868,12 @@ bool CTronPlayerObj::HandleEnergyAndWeaponCommand(const CParsedMsg &cMsg)
 	if (cCommand == s_cTok_FullEnergy)
 	{
 		m_damage.SetEnergy(m_damage.GetMaxEnergy());
+		return true;
+	}
+	// Retail 0x100793fb.
+	if (cCommand == s_cTok_DestroyProjectile)
+	{
+		DestroyProjectiles();
 		return true;
 	}
 	if (cCommand == s_cTok_LockWeapon || cCommand == s_cTok_UnlockWeapon)
@@ -1208,6 +1217,38 @@ void CTronPlayerObj::RollInfectedAmmoCorruption( DamageType eDamageType )
 	{
 		SendHitByCorruption();
 	}
+}
+
+// Retail finds the projectiles by the name TronProjectile, which each fired projectile gets.
+// Of these, only the disc handles MPROJ_DESTROY, so the port sends it only to discs.
+void CTronPlayerObj::DestroyProjectiles()
+{
+	HCLASS hDiscClass = g_pLTServer->GetClass( "CDisc" );
+	if ( !hDiscClass )
+	{
+		g_pLTServer->CPrint( "DESTROYPROJECTILE: no CDisc class." );
+		return;
+	}
+	int nDiscs = 0;
+	HOBJECT hObj = g_pLTServer->GetNextObject( LTNULL );
+	while ( hObj )
+	{
+		HOBJECT hNext = g_pLTServer->GetNextObject( hObj );
+		if ( g_pLTServer->IsKindOf( g_pLTServer->GetObjectClass( hObj ), hDiscClass ) )
+		{
+			CProjectile *pProjectile = dynamic_cast< CProjectile* >( g_pLTServer->HandleToObject( hObj ) );
+			if ( pProjectile && pProjectile->GetFiredFrom() == m_hObject )
+			{
+				CAutoMessage cMsg;
+				cMsg.Writeuint32( MID_PROJECTILE );
+				cMsg.Writeuint8( MPROJ_DESTROY );
+				g_pLTServer->SendToObject( cMsg.Read(), m_hObject, hObj, MESSAGE_GUARANTEED );
+				++nDiscs;
+			}
+		}
+		hObj = hNext;
+	}
+	g_pLTServer->CPrint( "DESTROYPROJECTILE: %d discs of the player go away.", nDiscs );
 }
 
 // Retail sends message 151 to the client of the player. The client rolls the antivirus and infects a memory sector.

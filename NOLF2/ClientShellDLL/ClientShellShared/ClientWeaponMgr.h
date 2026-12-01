@@ -106,6 +106,7 @@ public:
 #ifdef _TRONBUILD
 	// The level commands LOCKWEAPON and UNLOCKWEAPON: no weapon change while locked.
 	void			SetWeaponsLocked( bool bLocked ) { m_bWeaponsLocked = bLocked; }
+	bool			AreWeaponsLocked() const { return m_bWeaponsLocked; }
 #endif
 
 	// Change to the next logical ammo type / weapon (called by ClientWeapon)

@@ -325,6 +325,36 @@ void CDisc::DestroyInFlight()
 
 	RemoveObject();
 }
+
+void CDisc::SteerToward( LTVector const &vDiscPos, LTVector const &vDiscDir, LTVector const &vDesiredDir )
+{
+	// The step is an angle: TurnRate radians each second.
+	float fDot = LTCLAMP( vDesiredDir.Dot( vDiscDir ), -1.0f, 1.0f );
+	float fAngle = ltacosf( fDot );
+	float fTurn = 1.0f;
+	if ( fAngle > DISC_EPSILON )
+	{
+		fTurn = ( g_pLTServer->GetTime() - m_fLastUpdateTime ) * m_fTurnRate / fAngle;
+		if ( fTurn > 1.0f )
+		{
+			fTurn = 1.0f;
+		}
+	}
+
+	LTVector vNewDir = vDiscDir + ( vDesiredDir - vDiscDir ) * fTurn;
+	if ( m_bNearTarget )
+	{
+		vNewDir = m_vNearTargetDirection;
+	}
+	if ( vNewDir.MagSqr() > DISC_EPSILON )
+	{
+		vNewDir.Normalize();
+		LTVector vNewVelocity = vNewDir * m_fVelocity;
+		g_pPhysicsLT->SetVelocity( m_hObject, &vNewVelocity );
+		m_vFirePos = vDiscPos;
+		m_vDir = vNewDir;
+	}
+}
 #endif
 
 
@@ -785,6 +815,16 @@ uint32 CDisc::ObjectMessageFn( HOBJECT hSender, ILTMessage_Read *pMsg )
 			}
 		}
 		break;
+
+#ifdef _TRONBUILD
+		// Retail 0x10037cb7: 0x1003d160, then 0x1003cc50.
+		case MPROJ_DESTROY:
+		{
+			DestroyInFlight();
+			SendReturnedMessages();
+		}
+		break;
+#endif
 
 		default:
 		{
@@ -2146,31 +2186,7 @@ bool CDisc::UpdateHoming()
 	LTVector vDesiredDir = vControlDir + ( vToLine - vControlDir ) * ( fIncidentAngle / MATH_HALFPI );
 	vDesiredDir.Normalize();
 
-	float fDot = LTCLAMP( vDesiredDir.Dot( vDiscDir ), -1.0f, 1.0f );
-	float fAngle = ltacosf( fDot );
-	float fTurn = 1.0f;
-	if ( fAngle > DISC_EPSILON )
-	{
-		fTurn = ( g_pLTServer->GetTime() - m_fLastUpdateTime ) * m_fTurnRate / fAngle;
-		if ( fTurn > 1.0f )
-		{
-			fTurn = 1.0f;
-		}
-	}
-
-	LTVector vNewDir = vDiscDir + ( vDesiredDir - vDiscDir ) * fTurn;
-	if ( m_bNearTarget )
-	{
-		vNewDir = m_vNearTargetDirection;
-	}
-	if ( vNewDir.MagSqr() > DISC_EPSILON )
-	{
-		vNewDir.Normalize();
-		LTVector vNewVelocity = vNewDir * m_fVelocity;
-		g_pPhysicsLT->SetVelocity( m_hObject, &vNewVelocity );
-		m_vFirePos = vDiscPos;
-		m_vDir = vNewDir;
-	}
+	SteerToward( vDiscPos, vDiscDir, vDesiredDir );
 
 	m_fLastUpdateTime = g_pLTServer->GetTime();
 	return true;
@@ -2363,6 +2379,9 @@ bool CDisc::UpdateStateFlying()
 			ApplyMagneticPull( vDesiredDirection );
 #endif
 
+#ifdef _TRONBUILD
+			SteerToward( vDiscPos, vDiscDirection, vDesiredDirection );
+#else
 			//
 			// determine the angle between the disc's current direction
 			// and the desired direction
@@ -2412,10 +2431,6 @@ bool CDisc::UpdateStateFlying()
 
 			// set the new velocity
 			g_pPhysicsLT->SetVelocity( m_hObject, &vNewVelocity );
-#ifdef _TRONBUILD
-			// Retail 0x1003c14f: the hit box test uses the fire position and direction.
-			m_vFirePos = vDiscPos;
-			m_vDir = vNewDirection;
 #endif
 
 			//

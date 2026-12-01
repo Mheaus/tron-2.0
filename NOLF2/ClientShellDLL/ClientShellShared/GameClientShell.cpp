@@ -15,6 +15,7 @@
 #ifdef _TRONBUILD
 #include "../TRON/TronInterfaceMgr.h"
 #include "../TRON/RetailStrings.h"
+#include "../TRON/SubroutineMgr.h"
 #endif
 #include "InterfaceMgr.h"
 #include "PlayerMgr.h"
@@ -4251,6 +4252,9 @@ void CGameClientShell::BuildClientSaveMsg(ILTMessage_Write *pMsg, SaveDataState 
 	// Save the state of the save data...
 
 	pMsg->Writeuint8( eSaveDataState );
+#ifdef _TRONBUILD
+	g_pSubroutineMgr->SetSaveDataState(eSaveDataState);
+#endif
 
 	// Save complex data members...
 

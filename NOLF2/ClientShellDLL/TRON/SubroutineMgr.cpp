@@ -28,6 +28,7 @@
 #include "TronMissionButeMgr.h"
 #include "VersionMgr.h"
 #include "GameClientShell.h"
+#include "MissionMgr.h"
 #include "HUDMgr.h"
 #include "TronHUDMgr.h"
 #include "ClientSoundMgr.h"
@@ -190,6 +191,7 @@ Primitive::Primitive()
 CSubroutineMgr::CSubroutineMgr()
 {
 	m_SystemMemoryArray = LTNULL;
+	m_eSaveDataState = eSaveDataStateNone;
 	m_fLastUpdateTime = 0.0f;
 	for (int i = 0; i < 4; ++i)
 		m_afSpreadTime[i] = 1.0f;
@@ -1377,7 +1379,6 @@ bool CSubroutineMgr::SetSystemMemoryConfiguration(const char* pSystemMemoryConfi
 	if (m_SystemMemoryArray)
 		free(m_SystemMemoryArray);
 
-	// Each world entry calls this function, so remove the blocks of the previous world first.
 	RemoveSystemBlocks();
 
 	int iLen = 0;
@@ -1415,6 +1416,17 @@ bool CSubroutineMgr::SetSystemMemoryConfiguration(const char* pSystemMemoryConfi
 		}
 	}
 	return true;
+}
+
+void CSubroutineMgr::OnEnterWorld(const char* pSystemMemoryConfig, bool bNewMission)
+{
+	if (!bNewMission)
+	{
+		g_pLTClient->CPrint("CSubroutineMgr: the mission goes on. The system memory keeps its bad blocks and base code.");
+		return;
+	}
+	g_pLTClient->CPrint("CSubroutineMgr: a new mission sets the system memory to %s.", pSystemMemoryConfig ? pSystemMemoryConfig : "");
+	SetSystemMemoryConfiguration(pSystemMemoryConfig);
 }
 
 // ----------------------------------------------------------------------- //
@@ -1570,8 +1582,8 @@ void CSubroutineMgr::ResetPlayerInventory()
 //	ROUTINE:	CSubroutineMgr::SaveInventory / LoadInventory
 //
 //	PURPOSE:	The client keeps the inventory, so the client save data
-//				must hold it. The mission adds the system blocks again
-//				when the world loads, so they are not saved.
+//				must hold it. The system blocks come after the primitives,
+//				so the procedural hooks keep their indexes.
 //
 // ----------------------------------------------------------------------- //
 
@@ -1625,6 +1637,27 @@ void CSubroutineMgr::SaveInventory(ILTMessage_Write *pMsg)
 	{
 		pMsg->Writebool((*primIter)->bPlayerHasThis);
 		++primIter;
+	}
+
+	// Retail 1009e640: a level change that starts a new mission resets the system memory at the load.
+	const bool bNewWorldState = m_eSaveDataState == eSaveDataStateSwitchLevels ||
+		m_eSaveDataState == eSaveDataStateTransitionLevels || m_eSaveDataState == eSaveDataAutoSave;
+	pMsg->Writebool(bNewWorldState && g_pMissionMgr->IsNewMission());
+
+	PlayerSubroutineArray systemSubs;
+	for (iter = m_PlayerSubroutineArray.begin(); iter != m_PlayerSubroutineArray.end(); ++iter)
+	{
+		if (IsSystemBlock(*iter))
+			systemSubs.push_back(*iter);
+	}
+	pMsg->Writeuint8((uint8)systemSubs.size());
+	for (iter = systemSubs.begin(); iter != systemSubs.end(); ++iter)
+	{
+		PlayerSubroutine *pSub = *iter;
+		pMsg->WriteString(pSub->pTronSubroutine->szName);
+		pMsg->Writeint16((int16)pSub->nSlot);
+		pMsg->Writebool(pSub->bPrevious);
+		pMsg->Writebool(pSub->bNext);
 	}
 }
 
@@ -1707,6 +1740,48 @@ void CSubroutineMgr::LoadInventory(ILTMessage_Read *pMsg)
 	{
 		g_pLTClient->CPrint("ERROR CSubroutineMgr::LoadInventory: the save has %d primitives, the attributes have %d.",
 			(int)nPrims, (int)m_PrimitiveArray.size());
+	}
+	if (g_pVersionMgr->GetCurrentSaveVersion() >= CVersionMgr::kSaveVersion__TronSystemBlocks)
+	{
+		// The port loads the client data after the world entry. For a new mission, the world entry
+		// already set the system memory of that mission, so the saved blocks are not used.
+		const bool bNewMission = pMsg->Readbool();
+		if (!bNewMission)
+			RemoveSystemBlocks();
+		uint8 nSystem = pMsg->Readuint8();
+		for (uint8 i = 0; i < nSystem; ++i)
+		{
+			char szName[SUBROUTINE_MAX_NAME];
+			pMsg->ReadString(szName, sizeof(szName));
+			const int16 nSlot = pMsg->Readint16();
+			const bool bPrevious = pMsg->Readbool();
+			const bool bNext = pMsg->Readbool();
+
+			TronSubroutine *pTron = GetSubroutine(szName);
+			if (!pTron || (pTron->eFunction != FUNCTION_BADBLOCK && pTron->eFunction != FUNCTION_BASECODE) ||
+				nSlot < 0 || nSlot >= kMemorySlots)
+			{
+				g_pLTClient->CPrint("ERROR CSubroutineMgr::LoadInventory: saved system block %s at slot %d is not valid. It is dropped.",
+					szName, (int)nSlot);
+				continue;
+			}
+			if (bNewMission)
+				continue;
+			PlayerSubroutine *pSub = debug_new(PlayerSubroutine);
+			pSub->pTronSubroutine	= pTron;
+			pSub->eVersion			= VERSION_GOLD;
+			pSub->eState			= SUBSTATE_UNUSABLE;
+			pSub->nSlot				= nSlot;
+			pSub->bPrevious			= bPrevious;
+			pSub->bNext				= bNext;
+			m_PlayerSubroutineArray.push_back(pSub);
+		}
+		g_pLTClient->CPrint("CSubroutineMgr::LoadInventory: the save has %d system blocks, new mission %d.", (int)nSystem, (int)bNewMission);
+	}
+	else
+	{
+		g_pLTClient->CPrint("CSubroutineMgr::LoadInventory: the save is older than save version %d and has no system blocks. The mission sets them again.",
+			(int)CVersionMgr::kSaveVersion__TronSystemBlocks);
 	}
 	if (bOldCorrupt)
 		g_pLTClient->CPrint("CSubroutineMgr::LoadInventory: the save is older than save version 16 and has no corruption cells. Its corrupt subroutines are fully corrupt.");

@@ -60,6 +60,8 @@ protected:
 	virtual void Load( ILTMessage_Read *pMsg, uint32 dwLoadFlags );
 	void         SendBlockedMessage( HOBJECT hBlocker, IMPACT_TYPE eImpactType );
 	void         DestroyInFlight();
+	// Retail 0x1003bf41..0x1003c14f: the turn step and the new direction of a steered disc.
+	void         SteerToward( LTVector const &vDiscPos, LTVector const &vDiscDir, LTVector const &vDesiredDir );
 	bool         ApplyMagneticPull( LTVector &vDir ) const;
 #endif
 

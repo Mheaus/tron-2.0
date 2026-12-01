@@ -101,6 +101,8 @@ class CTronPlayerObj : public CPlayerObj
 		void HandleContinuousFireRelease( DamageType eDamageType );
 		void RollInfectedAmmoCorruption( DamageType eDamageType );
 		void SendHitByCorruption();
+		// Retail 0x10085b00: the discs of this player in flight go away.
+		void DestroyProjectiles();
 		bool HandleMessageProjectile( HOBJECT hSender,
 		                              ILTMessage_Read *pMsg );
 
