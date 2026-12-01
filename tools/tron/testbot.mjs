@@ -5,7 +5,6 @@
 //   --rundir <dir>     the run dir of the game (default: LT_RUNDIR, else build-macos/rundir of this repository)
 //   --out <dir>        the directory of the logs (default: /tmp/testbot-<script name>)
 //   --world <name>     start this world of retailsingleplayer, for example m01-01
-//   --load <slot>      start the game from a save slot (+load)
 //   --attach <file>    do not start a game: send the commands to the command file of a running bot
 //   --timescale <n>    +TimeScale (default 1)
 //   --keep             keep the game running at the end
@@ -40,7 +39,7 @@ for (let i = 0; i < argv.length; i++) {
 }
 const scriptPath = rest[0];
 if (!scriptPath) {
-  console.error("usage: testbot.mjs [--rundir dir] [--out dir] [--world name | --load slot | --attach file] [--timescale n] [--keep] <script.txt>");
+  console.error("usage: testbot.mjs [--rundir dir] [--out dir] [--world name | --attach file | --docker arm64|amd64] [--timescale n] [--keep] <script.txt>");
   process.exit(2);
 }
 const RUN = resolve(opts.rundir ?? process.env.LT_RUNDIR ?? join(REPO, "build-macos", "rundir"));
@@ -78,7 +77,6 @@ if (!opts.attach) {
   const args = ["-rez", "GameDLL.rez", "-rez", "Gamep3.rez", "-rez", "Gamep4.rez", "-rez", "gamep5.rez", "-rez", "gamep6.rez",
     "+TimeScale", opts.timescale];
   if (opts.world) args.push("+runworld", "worlds/retailsingleplayer/" + opts.world);
-  if (opts.load) args.push("+load", opts.load);
   const logFd = openSync(gameLog, "w");
   let [exe, ...exeArgs] = opts.exe.split(" ");
   if (DOCKER_BUILD) {
