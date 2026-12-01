@@ -4,6 +4,7 @@
 #include "LightCycleButeMgr.h"
 #include "MsgIDs.h"
 #include "PlayerObj.h"
+#include "LightCyclePowerup.h"
 #include <stdlib.h>
 
 CLightCycleMgr* g_pLightCycleMgr = NULL;
@@ -17,7 +18,7 @@ namespace
 	// A missile that passes this near the floor point of a cycle hits it. Not taken from retail.
 	const float kMissileHitRadius = 48.0f;
 	const float kMissileHeight = 24.0f;
-	const float kSpikeBehind = 16.0f;
+	const float kSpikeGap = 48.0f;
 
 	float DistanceXZ(const LTVector& v, const LTVector& a, const LTVector& b)
 	{
@@ -418,9 +419,12 @@ void CLightCycleMgr::HandleClientMessage(HCLIENT hSender, ILTMessage_Read* pMsg)
 			uint8 nType = pMsg->Readuint8();
 			LTVector vPoint = pMsg->ReadLTVector();
 			LTVector vDir = pMsg->ReadLTVector();
+			// The player holds nothing now. Grab and random can give a new powerup after this.
+			if (pCyclist->pRider) pCyclist->pRider->OnLightCyclePowerupUsed();
+			// The client applies the turbo and the shield itself.
 			if (nType == kLCPowerup_Missile) FireMissile(hPlayer, vPoint, vDir);
 			else if (nType == kLCPowerup_TrailSpike) UseTrailSpike(hPlayer, vPoint, vDir);
-			else g_pLTServer->CPrint("LightCycleMgr: the client uses the powerup %d, which the server does not do", (int)nType);
+			else if (nType != kLCPowerup_Turbo && nType != kLCPowerup_Shield) UsePowerup(hPlayer, nType);
 		}
 		break;
 
@@ -473,14 +477,12 @@ void CLightCycleMgr::UseTrailSpike(HOBJECT hOwner, const LTVector& vFloorPoint, 
 	vRight.Normalize();
 	float fDist = CLightCycleButeMgr::Instance()->GetGlobals().fTrailSpikeDist;
 
-	// The spike starts behind the cycle: the next move of the cycle must not cross it.
-	LTVector vBack(vDir.x, 0.0f, vDir.z);
-	vBack.Normalize();
-	LTVector vFrom = vFloorPoint - vBack * kSpikeBehind;
-
+	// Retail (OBJECT.LTO 0x100bdac0): each wall starts 48 units to a side of the cycle point, so the cycle rides
+	// on through the gap, and grows outward.
 	for (int nSide = -1; nSide <= 1; nSide += 2)
 	{
-		LTVector vTo = vFrom + vRight * (fDist * (float)nSide);
+		LTVector vFrom = vFloorPoint + vRight * (kSpikeGap * (float)nSide);
+		LTVector vTo = vFloorPoint + vRight * (LTMAX(fDist, kSpikeGap) * (float)nSide);
 		m_LooseWalls.AddSpike(pOwner->nColorId, vFrom, vTo);
 
 		CAutoMessage cMsg;
@@ -581,5 +583,127 @@ void CLightCycleMgr::UpdateMissiles(float fNow, float fFrameTime)
 		}
 		missile.vPos = vTo;
 		i++;
+	}
+}
+
+void CLightCycleMgr::GivePowerup(HOBJECT hObj, uint8 nType)
+{
+	Cyclist* pCyclist = FindCyclist(hObj);
+	if (!pCyclist || !pCyclist->pRider || nType >= kLCPowerup_Count) return;
+	pCyclist->pRider->GiveLightCyclePowerup(nType);
+}
+
+uint8 CLightCycleMgr::GetHeldPowerup(HOBJECT hObj) const
+{
+	Cyclist* pCyclist = FindCyclist(hObj);
+	return (pCyclist && pCyclist->pRider) ? pCyclist->pRider->GetHeldLightCyclePowerup() : (uint8)kLCPowerup_None;
+}
+
+void CLightCycleMgr::UsePowerup(HOBJECT hUser, uint8 nType)
+{
+	Cyclist* pUser = FindCyclist(hUser);
+	if (!pUser || pUser->bCrashed) return;
+	const LIGHTCYCLE_GLOBALS& globals = CLightCycleButeMgr::Instance()->GetGlobals();
+
+	if (m_bDebug)
+	{
+		g_pLTServer->CPrint("LTCYCLE %s uses %s", ObjName(hUser).szName, nType < kLCPowerup_Count ? g_aszLCPowerupNames[nType] : "?");
+	}
+
+	switch (nType)
+	{
+		case kLCPowerup_WallExtender:
+		{
+			// Retail adds WallExtenderAdd to the maximum trail length. A trail without a limit stays without a limit.
+			float fMax = pUser->Trail.GetMaxLength();
+			if (fMax <= 0.0f) break;
+			fMax += globals.fWallExtenderAdd;
+			pUser->Trail.SetMaxLength(fMax);
+			CAutoMessage cMsg;
+			cMsg.Writeuint8(MID_LIGHT_CYCLE_INFO);
+			cMsg.Writeuint8(LCI_TRAIL_EXTEND);
+			cMsg.Writeuint16(pUser->nId);
+			cMsg.Writefloat(fMax);
+			g_pLTServer->SendToClient(cMsg.Read(), LTNULL, MESSAGE_GUARANTEED);
+		}
+		break;
+
+		case kLCPowerup_TurboCurse:
+		{
+			// Retail gives the curse to every cycle, the user too (0x100bd0d3; CRES help text "you and all other opponents").
+			for (uint32 i = 0; i < m_Cyclists.size(); i++)
+			{
+				Cyclist* pOther = m_Cyclists[i];
+				if (pOther->bCrashed || !pOther->pRider) continue;
+				pOther->pRider->StartLightCycleTurboCurse(globals.fTurboCurseTime);
+			}
+		}
+		break;
+
+		case kLCPowerup_Grab:
+		{
+			// The nearest opponent that holds a powerup, else the nearest powerup of the grid (0x10051a41).
+			LTVector vUser = GetFloorPoint(hUser);
+			Cyclist* pBest = NULL;
+			float fBest = 0.0f;
+			for (uint32 i = 0; i < m_Cyclists.size(); i++)
+			{
+				Cyclist* pOther = m_Cyclists[i];
+				if (pOther == pUser || pOther->bCrashed || !pOther->pRider || !pOther->hObject) continue;
+				if (pOther->pRider->GetHeldLightCyclePowerup() >= kLCPowerup_Count) continue;
+				float fDist = vUser.DistSqr(GetFloorPoint(pOther->hObject));
+				if (!pBest || fDist < fBest)
+				{
+					pBest = pOther;
+					fBest = fDist;
+				}
+			}
+			if (pBest)
+			{
+				uint8 nTaken = pBest->pRider->GetHeldLightCyclePowerup();
+				pBest->pRider->TakeLightCyclePowerup();
+				if (pUser->pRider) pUser->pRider->GiveLightCyclePowerup(nTaken);
+				if (m_bDebug) g_pLTServer->CPrint("LTCYCLE %s grabs %s from %s", ObjName(hUser).szName, g_aszLCPowerupNames[nTaken], ObjName(pBest->hObject).szName);
+			}
+			else if (!LightCyclePowerup::GiveNearest(hUser))
+			{
+				g_pLTServer->CPrint("LightCycleMgr: no powerup to grab for %s.", ObjName(hUser).szName);
+			}
+		}
+		break;
+
+		case kLCPowerup_TrailReset:
+		{
+			// Retail removes all the trails (0x100521b0).
+			for (uint32 i = 0; i < m_Cyclists.size(); i++)
+			{
+				Cyclist* pCyclist = m_Cyclists[i];
+				if (pCyclist->bCrashed || !pCyclist->pRider) continue;
+				pCyclist->pRider->ResetLightCycleTrail();
+			}
+		}
+		break;
+
+		case kLCPowerup_ForceUse:
+		{
+			for (uint32 i = 0; i < m_Cyclists.size(); i++)
+			{
+				Cyclist* pOther = m_Cyclists[i];
+				if (pOther == pUser || pOther->bCrashed || !pOther->pRider) continue;
+				if (pOther->pRider->GetHeldLightCyclePowerup() < kLCPowerup_Count) pOther->pRider->ForceLightCyclePowerupUse();
+			}
+		}
+		break;
+
+		case kLCPowerup_Random:
+		{
+			uint8 nRandom = (uint8)GetRandom(0, kLCPowerup_Random - 1);
+			if (pUser->pRider) pUser->pRider->GiveLightCyclePowerup(nRandom);
+		}
+		break;
+
+		default:
+			g_pLTServer->CPrint("LightCycleMgr: UsePowerup does not handle the powerup %d.", (int)nType);
+			break;
 	}
 }

@@ -28,6 +28,10 @@ class CLightCycleClientMgr
 		// Puts the camera on the retail orbit around the local cycle. Called after the player camera update.
 		void	UpdateCamera(HOBJECT hCamera);
 
+		// The retail actions ManualLCCam (70) and ToggleLightCycleCamera (192) switch the camera options.
+		void	ToggleManualCamera();
+		void	ToggleCameraView();
+
 		bool	IsLocalRiding() const { return m_bLocalOn; }
 		bool	IsLocalCrashed() const { return m_bLocalCrashed; }
 
@@ -129,6 +133,9 @@ class CLightCycleClientMgr
 		float					m_fCamYaw;
 		float					m_fCamGlideStart;
 		LTVector				m_vCamPos;
+		bool					m_bCamThirdPerson;
+		float					m_fCamLookTime;
+		float					m_fCamPitchOffset;	// degrees, manual camera only
 
 		// Powerups: the pickup FX of each powerup object, and the powerup of the local cycle.
 		struct PowerupFX

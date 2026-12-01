@@ -148,7 +148,19 @@ SDL2Key g_Keys[] =
 	"Right Shift", SDLK_RSHIFT, 1.0f,
 	"Space", SDLK_SPACE, 1.0f,
 	"CapsLock", SDLK_CAPSLOCK, 1.0f,
-	"Delete", SDLK_DELETE, 1.0f
+	"Delete", SDLK_DELETE, 1.0f,
+
+	// Retail profiles bind these keys, for example the Tron light cycle camera keys ";" and "'".
+	"Semicolon", SDLK_SEMICOLON, 1.0f,
+	"Apostrophe", SDLK_QUOTE, 1.0f,
+	"Comma", SDLK_COMMA, 1.0f,
+	"Period", SDLK_PERIOD, 1.0f,
+	"Slash", SDLK_SLASH, 1.0f,
+	"Backslash", SDLK_BACKSLASH, 1.0f,
+	"Left Bracket", SDLK_LEFTBRACKET, 1.0f,
+	"Right Bracket", SDLK_RIGHTBRACKET, 1.0f,
+	"Minus", SDLK_MINUS, 1.0f,
+	"Equals", SDLK_EQUALS, 1.0f
 };
 #define NUM_KEYS (sizeof(g_Keys)/sizeof(g_Keys[0]))
 

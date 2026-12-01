@@ -10,6 +10,9 @@ class LightCyclePowerup : public GameBase
 		LightCyclePowerup();
 		virtual ~LightCyclePowerup();
 
+		// The grab powerup: gives the nearest shown powerup of the grid to hRider. Returns false if there is none.
+		static bool	GiveNearest(HOBJECT hRider);
+
 	protected :
 
 		virtual uint32	EngineMessageFn(uint32 messageID, void *pData, LTFLOAT fData);

@@ -19,6 +19,15 @@ class ILightCycleRider
 
 		// Returns true if a shield takes the hit into a trail. The cycle does not crash.
 		virtual bool AbsorbTrailHit() { return false; }
+
+		// Powerups that cross between cycles (grab, force use, turbo curse, wall reset).
+		virtual void	GiveLightCyclePowerup(uint8 /*nType*/) {}
+		virtual uint8	GetHeldLightCyclePowerup() const { return 0xff; }
+		virtual void	TakeLightCyclePowerup() {}
+		virtual void	OnLightCyclePowerupUsed() {}
+		virtual void	ForceLightCyclePowerupUse() {}
+		virtual void	StartLightCycleTurboCurse(float /*fDuration*/) {}
+		virtual void	ResetLightCycleTrail() {}
 };
 
 class CLightCycleMgr
@@ -57,12 +66,23 @@ class CLightCycleMgr
 		void	FireMissile(HOBJECT hOwner, const LTVector& vFloorPoint, const LTVector& vDir);
 		void	UseTrailSpike(HOBJECT hOwner, const LTVector& vFloorPoint, const LTVector& vDir);
 
+		// Gives a powerup to the rider of hObj.
+		void	GivePowerup(HOBJECT hObj, uint8 nType);
+		uint8	GetHeldPowerup(HOBJECT hObj) const;
+
+		// The effects of the powerups that touch other cycles or the trail length (retail OBJECT.LTO 0x100bcfe0
+		// and 0x10051824): wall extender, turbo curse, grab, wall reset, force use, random.
+		void	UsePowerup(HOBJECT hUser, uint8 nType);
+
 		void	HandleClientMessage(HCLIENT hSender, ILTMessage_Read* pMsg);
 
 		// Sends all the cyclists and trails to a client that comes in late, for example after a load.
 		void	SendAll(HCLIENT hClient);
 
 		static LTVector GetFloorPoint(HOBJECT hObj);
+
+		// The owner of the trail that the last TestMove hit, or NULL for a loose wall.
+		HOBJECT	GetLastHitOwner() const { return m_hLastHitOwner; }
 
 	private :
 

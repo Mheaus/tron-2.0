@@ -112,6 +112,11 @@
 // The retail autoexec.cfg binds "Defend" to 190 and "DiscAttackModifier" to 191.
 #define COMMAND_ID_DEFEND			190
 #define COMMAND_ID_DEFEND_MODIFIER	191
+#ifdef _TRONBUILD
+// The retail autoexec.cfg declares "ManualLCCam" as 70 and "ToggleLightCycleCamera" as 192.
+#define COMMAND_ID_MANUAL_LC_CAM	70
+#define COMMAND_ID_TOGGLE_LC_CAMERA	192
+#endif
 
 // Special command ids...
 

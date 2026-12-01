@@ -5,6 +5,7 @@
 #include "LightCycleMgr.h"
 #include "LightCycleButeMgr.h"
 #include "LightCycleSpeed.h"
+#include "LightCycleShared.h"
 #include <string>
 
 class AILightCycle : public GameBase, public ILightCycleRider
@@ -17,7 +18,12 @@ class AILightCycle : public GameBase, public ILightCycleRider
 		virtual void OnLightCycleCrash(const LTVector& vPoint);
 		virtual bool AbsorbTrailHit();
 
-		void	GivePowerup(uint8 nType);
+		virtual void	GiveLightCyclePowerup(uint8 nType);
+		virtual uint8	GetHeldLightCyclePowerup() const { return m_nHeldPowerup; }
+		virtual void	TakeLightCyclePowerup() { m_nHeldPowerup = kLCPowerup_None; }
+		virtual void	ForceLightCyclePowerupUse() { UsePowerup(); }
+		virtual void	StartLightCycleTurboCurse(float fDuration) { m_Speed.StartTurboCurse(fDuration); }
+		virtual void	ResetLightCycleTrail();
 
 	protected :
 
@@ -26,7 +32,33 @@ class AILightCycle : public GameBase, public ILightCycleRider
 
 	private :
 
-		enum Behavior { kBehavior_Wander, kBehavior_Aggressive, kBehavior_Avoid };
+		// Retail AI states (OBJECT.LTO 0x10004a10). The level Behavior has no effect in retail.
+		enum State { kState_Ride = 0, kState_Chase = 1, kState_TurnToSide = 2, kState_Alongside = 3 };
+
+		// What a sensor ray hits, as the retail sensor 0x10002980 returns it.
+		enum HitKind { kHit_None = 0, kHit_Own = 2, kHit_Other = 4, kHit_Player = 8, kHit_World = 0x10 };
+
+		struct SensorHit
+		{
+			uint8		nKind;
+			float		fDist;
+			LTVector	vPoint;
+		};
+
+		// What the cycle knows about the player cycle in this update.
+		struct PlayerView
+		{
+			bool		bOnCycle;
+			bool		bInSight;
+			bool		bLastSeenVisible;
+			bool		bClose;
+			LTVector	vPoint;
+			float		fDist;
+			LTVector	vPos;
+			LTVector	vDir;
+			float		fSpeed;
+			int			nHeading;
+		};
 
 		void		ReadProp(ObjectCreateStruct *pStruct);
 		void		InitialUpdate();
@@ -36,12 +68,29 @@ class AILightCycle : public GameBase, public ILightCycleRider
 		float		GetBaseSpeed() const;
 		LTVector	GetDir(int nHeading) const;
 		void		SetHeading(int nHeading);
+		LTVector	GetPos() const;
 
-		// Distance to the first wall or trail in a direction, up to fMaxDist.
-		float		FreeDistance(const LTVector& vPos, int nHeading, float fMaxDist) const;
+		SensorHit	Sense(int nHeading, float fDist);
+		uint8		ClassifyTrail(HOBJECT hOwner) const;
+		bool		IsSegmentBlocked(const LTVector& vFrom, const LTVector& vTo, LTVector* pvHit, float* pfDist) const;
+		void		LookAtPlayer(PlayerView& view);
+		uint32		TrailHitsAhead(float fRange, LTVector* aHits, uint8* aKinds, uint32 nMax);
 
-		bool		ChooseTurn(float fNow, float fLookAhead, int& nNewHeading);
-		HOBJECT		FindPlayerCycle(LTVector& vPlayerPos, LTVector& vPlayerDir) const;
+		bool		IsLeft(const LTVector& vPoint) const;
+		bool		IsAhead(const LTVector& vPoint) const;
+		int			HeadingTo(const LTVector& vPoint) const;
+		bool		IsTrailLoop() const;
+
+		void		Decide(float fNow, float fMove, const SensorHit& R, const SensorHit& L, const SensorHit& F,
+						const SensorHit& LFar, const SensorHit& RFar, const PlayerView& view, bool bUsedPowerup);
+		bool		UsePowerupRules(float fNow, float fMove, const SensorHit& R, const SensorHit& L, const SensorHit& F,
+						const PlayerView& view);
+		void		UsePowerup();
+		void		PushHistory(uint8 nValue);
+		void		SetState(State eState);
+		void		Turn(bool bRight);
+		float		GetDifficultyFactor() const;
+
 		void		DoCrash(const LTVector& vPoint);
 		void		Save(ILTMessage_Write *pMsg);
 		void		Load(ILTMessage_Read *pMsg);
@@ -50,7 +99,7 @@ class AILightCycle : public GameBase, public ILightCycleRider
 		bool				m_bColorValid;
 		LIGHTCYCLE_SPEEDS	m_Speeds;
 		const LIGHTCYCLE_TYPE*	m_pType;
-		Behavior			m_eBehavior;
+		uint8				m_nLevelBehavior;
 		bool				m_bGoForward;
 		uint32				m_nNameId;
 		std::string			m_sCrashCmd;
@@ -60,13 +109,25 @@ class AILightCycle : public GameBase, public ILightCycleRider
 		bool				m_bRunning;
 		bool				m_bPaused;
 		bool				m_bCrashed;
-		int					m_nHeading;			// 0 +Z, 1 +X, 2 -Z, 3 -X
+		int					m_nHeading;			// 0 +Z, 1 +X, 2 -Z, 3 -X; +1 is a right turn
 		CLightCycleSpeed	m_Speed;
-		float				m_fLastTurnTime;
-		float				m_fNextWanderTurn;
 		float				m_fRemoveTime;
 		float				m_fRezInDoneTime;
 		bool				m_bShield;
+
+		State				m_eState;
+		int					m_nSide;			// retail +0x80: 1 right, 3 left, -1 none
+		LTVector			m_vSavedPos;
+		LTVector			m_vLastSeen;
+		uint8				m_aHistory[4];		// last turns, newest first: 1 right, 0 left, 0xff powerup
+		LTVector			m_aCorners[5];		// last trail corners, newest last
+		uint32				m_nCorners;
+		float				m_fDelayStart;
+		float				m_fDelay;
+		uint8				m_nHeldPowerup;
+		float				m_fHeldTime;
+		bool				m_bSideToggle;
+		float				m_fCurSpeed;
 };
 
 #endif // __AI_LIGHT_CYCLE_H__

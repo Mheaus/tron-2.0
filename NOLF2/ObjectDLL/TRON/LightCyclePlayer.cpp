@@ -26,6 +26,7 @@ CLightCyclePlayer::CLightCyclePlayer()
 	m_bPendingEnd = false;
 	m_bRiding = false;
 	m_bSuper = false;
+	m_nHeldPowerup = kLCPowerup_None;
 }
 
 CLightCyclePlayer::~CLightCyclePlayer()
@@ -78,11 +79,7 @@ bool CLightCyclePlayer::OnTrigger(const CParsedMsg& cMsg)
 		for (uint8 nType = 0; nType < kLCPowerup_Count; nType++)
 		{
 			if (stricmp(cMsg.GetArg(1).c_str(), g_aszLCPowerupNames[nType]) != 0) continue;
-			CAutoMessage cGive;
-			cGive.Writeuint8(MID_LIGHT_CYCLE_INFO);
-			cGive.Writeuint8(LCI_POWERUP_GIVE);
-			cGive.Writeuint8(nType);
-			g_pLTServer->SendToClient(cGive.Read(), m_pPlayer->GetClient(), MESSAGE_GUARANTEED);
+			GiveLightCyclePowerup(nType);
 		}
 		return true;
 	}
@@ -213,4 +210,43 @@ void CLightCyclePlayer::Load(ILTMessage_Read* pMsg)
 			m_bPendingStart = true;
 		}
 	}
+}
+
+void CLightCyclePlayer::SendSubMsg(uint8 nSubMsg, int nByte, float fValue)
+{
+	if (!m_pPlayer) return;
+	CAutoMessage cMsg;
+	cMsg.Writeuint8(MID_LIGHT_CYCLE_INFO);
+	cMsg.Writeuint8(nSubMsg);
+	if (nByte >= 0) cMsg.Writeuint8((uint8)nByte);
+	if (fValue >= 0.0f) cMsg.Writefloat(fValue);
+	g_pLTServer->SendToClient(cMsg.Read(), m_pPlayer->GetClient(), MESSAGE_GUARANTEED);
+}
+
+void CLightCyclePlayer::GiveLightCyclePowerup(uint8 nType)
+{
+	if (nType >= kLCPowerup_Count) return;
+	m_nHeldPowerup = nType;
+	SendSubMsg(LCI_POWERUP_GIVE, nType, -1.0f);
+}
+
+void CLightCyclePlayer::TakeLightCyclePowerup()
+{
+	m_nHeldPowerup = kLCPowerup_None;
+	SendSubMsg(LCI_POWERUP_TAKEN, -1, -1.0f);
+}
+
+void CLightCyclePlayer::ForceLightCyclePowerupUse()
+{
+	SendSubMsg(LCI_POWERUP_FORCE, -1, -1.0f);
+}
+
+void CLightCyclePlayer::StartLightCycleTurboCurse(float fDuration)
+{
+	SendSubMsg(LCI_TURBO_CURSE, -1, fDuration);
+}
+
+void CLightCyclePlayer::ResetLightCycleTrail()
+{
+	SendSubMsg(LCI_TRAIL_RESET, -1, -1.0f);
 }

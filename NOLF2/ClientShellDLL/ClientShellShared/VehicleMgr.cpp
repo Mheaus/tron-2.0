@@ -4223,6 +4223,14 @@ LTBOOL CVehicleMgr::OnCommandOn(int command)
 			{
 				cycleMgr.ActivatePowerup();
 			}
+			if (command == COMMAND_ID_MANUAL_LC_CAM)
+			{
+				cycleMgr.ToggleManualCamera();
+			}
+			if (command == COMMAND_ID_TOGGLE_LC_CAMERA)
+			{
+				cycleMgr.ToggleCameraView();
+			}
 			if ((bLeft || bRight) && !cycleMgr.IsLocalCrashed())
 			{
 				LTVector vPos, vDims;
