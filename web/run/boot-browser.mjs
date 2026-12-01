@@ -25,13 +25,16 @@ const userDataDir = process.env.BROWSER_PROFILE || '';
 const launchArgs = ['--autoplay-policy=no-user-gesture-required', ...(process.env.CHROMIUM_ARGS || '').split(' ').filter(Boolean)];
 
 // A background window is occluded, and Chrome then slows its frames. These flags keep the frame rate real.
+// The headed Chrome plays on the Mac speakers, so it is muted unless HOST_AUDIO=1. Web Audio still runs.
 const HEADED_ARGS = ['--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding',
-  '--disable-background-timer-throttling', '--no-first-run', '--no-default-browser-check'];
+  '--disable-background-timer-throttling', '--no-first-run', '--no-default-browser-check',
+  ...(process.env.HOST_AUDIO === '1' ? [] : ['--mute-audio'])];
 
 async function connectBackgroundChrome(binary) {
   if (!userDataDir) throw new Error('BROWSER_CDP needs BROWSER_PROFILE');
   const port = Number(process.env.CDP_PORT || 39222);
   const app = binary.replace(/\/Contents\/MacOS\/.*$/, '');
+  console.log(process.env.HOST_AUDIO === '1' ? 'harness: HOST_AUDIO=1, the page sound is on' : 'harness: Chrome starts with --mute-audio');
   execFileSync('open', ['-g', '-n', '-a', app, '--args', `--remote-debugging-port=${port}`, `--user-data-dir=${userDataDir}`,
     '--window-size=1100,900', ...HEADED_ARGS, ...launchArgs, 'about:blank']);
   for (let i = 0; i < 100; i++) {
