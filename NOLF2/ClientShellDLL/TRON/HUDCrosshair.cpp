@@ -61,6 +61,7 @@ CHUDCrosshair::CHUDCrosshair()
 	m_nString = 0;
 	m_pStr = LTNULL;
 	m_fScale = 0.0f;
+	m_fScaleY = 0.0f;
 	m_x = 0.0f;
 	m_y = 0.0f;
 	m_dbgx = 0.0f;
@@ -227,6 +228,7 @@ void CHUDCrosshair::Render()
 void CHUDCrosshair::ApplyTextScale()
 {
 	m_fScale = g_pInterfaceResMgr->GetXRatio();
+	m_fScaleY = g_pInterfaceResMgr->GetYRatio();
 
 	// Retail scales the positions by the width ratio. That is the same on a 4:3 screen.
 	// On other screens, the port puts the 640x480 layout in the 4:3 area, as the mission text.
@@ -258,7 +260,7 @@ void CHUDCrosshair::Update()
 	if (!m_bEnabled)
 		return;
 
-	if (m_fScale != g_pInterfaceResMgr->GetXRatio())
+	if (m_fScale != g_pInterfaceResMgr->GetXRatio() || m_fScaleY != g_pInterfaceResMgr->GetYRatio())
 		ApplyTextScale();
 
 	if (g_pPlayerMgr->GetCarryingObject() != CFX_CARRY_NONE)

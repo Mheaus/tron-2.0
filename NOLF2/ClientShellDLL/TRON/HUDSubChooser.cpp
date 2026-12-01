@@ -44,6 +44,7 @@ CHUDSubChooser::CHUDSubChooser()
 	m_UpdateFlags = kHUDUtility;
 	m_nUtilities = 0;
 	m_nScreenWidth = 0;
+	m_nScreenHeight = 0;
 	m_hBack = m_hBadBack = LTNULL;
 	m_nFontSize = 14;
 	m_nBoxWidth = m_nBoxHeight = 32;
@@ -108,9 +109,10 @@ void CHUDSubChooser::DestroyNames()
 // Retail 1003bda0: the installed and corrupt state, and the name, of each utility.
 void CHUDSubChooser::Update()
 {
-	if (m_nScreenWidth != (int)g_pInterfaceResMgr->GetScreenWidth())
+	if (m_nScreenWidth != (int)g_pInterfaceResMgr->GetScreenWidth() || m_nScreenHeight != (int)g_pInterfaceResMgr->GetScreenHeight())
 	{
 		m_nScreenWidth = (int)g_pInterfaceResMgr->GetScreenWidth();
+		m_nScreenHeight = (int)g_pInterfaceResMgr->GetScreenHeight();
 		DestroyNames();
 	}
 
@@ -232,4 +234,5 @@ void CHUDSubChooser::UpdateLayout()
 		g_pDrawPrim->SetRGBA(&util.BadBackPoly, argbWhite);
 	}
 	m_nScreenWidth = (int)g_pInterfaceResMgr->GetScreenWidth();
+	m_nScreenHeight = (int)g_pInterfaceResMgr->GetScreenHeight();
 }

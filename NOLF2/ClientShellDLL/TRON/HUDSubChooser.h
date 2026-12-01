@@ -45,6 +45,7 @@ private:
 	Utility		m_Utilities[kMaxUtilities];
 	int			m_nUtilities;
 	int			m_nScreenWidth;
+	int			m_nScreenHeight;
 
 	HTEXTURE	m_hBack;
 	HTEXTURE	m_hBadBack;

@@ -77,6 +77,8 @@ protected:
 	uint32			m_InfoBadColor;
 
 	float			m_fScale;
+
+	float			m_fScaleY;
 	float			m_x;
 	float			m_y;
 	float			m_dbgx;
