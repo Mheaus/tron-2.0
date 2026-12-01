@@ -210,6 +210,7 @@ enum SwitchingWorldsState
 #define MID_UTILITY_SUBROUTINE					166	// Client to player object (object message): string name, bool installed, bool corrupt, uint8 version. Retail id 137.
 #define MID_MANAGE_SUBS							164	// Server to client: MANAGESUBS opens the subroutines screen with its help. Retail id 163.
 #define MID_SET_SUB_HELP						165	// Server to client: SETSUBHELP, string note name. Retail ids 171 and 166.
+#define MID_TESTBOT							220	// Both ways: the test bot (LT_TESTBOT). Not in retail.
 #endif
 
 #define MID_SAVE_GAME                           181
