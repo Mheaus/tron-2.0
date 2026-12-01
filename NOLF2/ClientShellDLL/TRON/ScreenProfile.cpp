@@ -86,11 +86,20 @@ LTBOOL CScreenProfile::Build()
 
 
 
+	LTIntPt dlgSize = g_pLayoutMgr->GetScreenCustomPoint((eScreenID)m_nScreenID,"DialogSize");
+	if (dlgSize.x > 0 && dlgSize.y > 0)
+	{
+		kDlgWd = dlgSize.x;
+		kDlgHt = dlgSize.y;
+	}
+	else
+		g_pLTClient->CPrint("ScreenProfile: the layout has no DialogSize. The dialog is %dx%d.", kDlgWd, kDlgHt);
+
 	char szBack[128] = "";
 	g_pLayoutMgr->GetDialogFrame(szBack,sizeof(szBack));
 
 	m_pDlg = debug_new(CLTGUIWindow);
-	m_pDlg->Create(g_pInterfaceResMgr->GetTexture(szBack),kDlgHt,kDlgWd);
+	m_pDlg->Create(g_pInterfaceResMgr->GetTexture(szBack),kDlgWd,kDlgHt);
 
 	LTIntPt tmp(8,8);
 
@@ -122,12 +131,12 @@ LTBOOL CScreenProfile::Build()
 
 	m_pDlg->AddControl(pCancel, cancelPos);
 
-	pos.x = 320 - m_pDlg->GetWidth() / 2;
-	pos.x = 240 - m_pDlg->GetHeight() / 2;
+	pos.x = 320 - m_pDlg->GetBaseWidth() / 2;
+	pos.y = 240 - m_pDlg->GetBaseHeight() / 2;
 
 
 	m_pDlg->SetBasePos(pos);
-	m_pDlg->SetScale(g_pInterfaceResMgr->GetXRatio());
+	m_pDlg->SetScale(g_pInterfaceResMgr->GetYRatio());
 	m_pDlg->Show(LTFALSE);
 
 	m_pDlg->SetSelection(1);

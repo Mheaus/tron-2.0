@@ -347,6 +347,9 @@ CUserProfile::CUserProfile()
 	//multi player
 	m_nCPPlayerModel = 0;
 	m_nDMPlayerModel = 0;
+#ifdef _TRONBUILD
+	m_nPlayerColor = 0;
+#endif
 	memset(m_nPlayerSkills,0,sizeof(m_nPlayerSkills));
 	m_nBandwidthClient = 3;
 	m_nBandwidthClientCustom = g_BandwidthClient[m_nBandwidthClient];
@@ -633,6 +636,9 @@ void CUserProfile::LoadMultiplayer()
 
 	m_nCPPlayerModel = (uint8)m_buteMgr.GetInt(s_aTagName,"PlayerModel",0);
 	m_nDMPlayerModel = (uint8)m_buteMgr.GetInt(s_aTagName,"DMPlayerModel",0);
+#ifdef _TRONBUILD
+	m_nPlayerColor = (uint8)m_buteMgr.GetInt(s_aTagName,"PlayerColor",0);
+#endif
 
 
 	//see if the MP skills settings are valid
@@ -872,6 +878,9 @@ void CUserProfile::SaveMultiplayer()
 	m_buteMgr.SetString( s_aTagName, "Guid", m_sPlayerGuid.c_str( ));
 	m_buteMgr.SetInt(s_aTagName,"PlayerModel",(int)m_nCPPlayerModel);
 	m_buteMgr.SetInt(s_aTagName,"DMPlayerModel",(int)m_nDMPlayerModel);
+#ifdef _TRONBUILD
+	m_buteMgr.SetInt(s_aTagName,"PlayerColor",(int)m_nPlayerColor);
+#endif
 
 	for (uint8 i = 0; i < kNumSkills; i++)
 	{

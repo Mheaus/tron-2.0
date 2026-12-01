@@ -32,6 +32,7 @@ public:
 	~CProceduralCtrl();
 
 	bool			Init(Procedural * pProc);
+	void			ApplyScreenLayout();
 	void			Term();
 
 	bool			Render();

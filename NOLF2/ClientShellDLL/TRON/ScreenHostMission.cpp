@@ -135,12 +135,12 @@ LTBOOL CScreenHostMission::Build()
 
 	m_pDlg->AddControl(pCancel, cancelPos);
 
-	pos.x = 320 - m_pDlg->GetWidth() / 2;
-	pos.x = 240 - m_pDlg->GetHeight() / 2;
+	pos.x = 320 - m_pDlg->GetBaseWidth() / 2;
+	pos.y = 240 - m_pDlg->GetBaseHeight() / 2;
 
 
 	m_pDlg->SetBasePos(pos);
-	m_pDlg->SetScale(g_pInterfaceResMgr->GetXRatio());
+	m_pDlg->SetScale(g_pInterfaceResMgr->GetYRatio());
 	m_pDlg->Show(LTFALSE);
 
 	m_pDlg->SetSelection(1);

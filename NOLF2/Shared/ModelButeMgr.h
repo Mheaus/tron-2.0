@@ -18,6 +18,10 @@
 #include "SurfaceDefs.h"
 #include "../Shared/ButeListReader.h"
 #include "DebugNew.h"
+#ifdef _TRONBUILD
+#include <string>
+#include <vector>
+#endif
 
 // Defines
 
@@ -254,6 +258,20 @@ class CModelButeMgr : public CGameButeMgr
 
 		int				GetTeamDefaultModel(int nTeam);
 
+#ifdef _TRONBUILD
+		// The disc models of the Tron multiplayer games ([MultiplayerModels]).
+		enum { kNumTronMPColors = 8 };
+		struct TronMPModel
+		{
+			ModelId						eModel;
+			int							nNameId;
+			std::vector<std::string>	aSkins[kNumTronMPColors];
+		};
+		int					GetNumTronMPModels() const { return (int)m_aTronMPModels.size(); }
+		const TronMPModel*	GetTronMPModel(int nIndex) const;
+		int					GetTronMPColorNameId(int nColor) const;
+#endif
+
 
 	protected : // Protected inner classes
 
@@ -293,6 +311,13 @@ class CModelButeMgr : public CGameButeMgr
 		ModelId*		m_aTeamModels;
 
 		int				m_aTeamDefaults[2];
+
+#ifdef _TRONBUILD
+		void			ReadTronMPModels();
+
+		std::vector<TronMPModel>	m_aTronMPModels;
+		int							m_aTronMPColorNameIds[kNumTronMPColors];
+#endif
 
 };
 

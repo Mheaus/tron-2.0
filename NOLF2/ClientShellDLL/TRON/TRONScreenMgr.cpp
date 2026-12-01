@@ -27,6 +27,7 @@
 #include "ScreenSave.h"
 
 //under multi
+#include "ScreenPlayer.h"
 #include "ScreenHost.h"
 #include "ScreenJoin.h"
 #include "ScreenJoinLAN.h"
@@ -161,6 +162,9 @@ void CTronScreenMgr::AddScreen(eScreenID screenID)
 		break;
 	case SCREEN_ID_SAVE:
 		pScreen = debug_new(CScreenSave);
+		break;
+	case SCREEN_ID_PLAYER:
+		pScreen = debug_new(CScreenPlayer);
 		break;
 	case SCREEN_ID_HOST:
 		pScreen = debug_new(CScreenHost);

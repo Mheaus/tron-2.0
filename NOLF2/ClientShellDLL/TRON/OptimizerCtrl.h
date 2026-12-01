@@ -18,6 +18,7 @@ public:
 
 	// The pieces are the menu pieces optimizer, dead_optimizer and optimizer_bg of the screen.
 	void		Init(HOBJECT hLive, HOBJECT hDead, HOBJECT hBack);
+	void		ApplyScreenLayout();
 	void		Term();
 	bool		IsActive() const { return m_bInit; }
 
