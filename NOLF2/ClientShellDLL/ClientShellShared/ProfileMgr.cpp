@@ -333,6 +333,9 @@ CUserProfile::CUserProfile()
 	m_nMusicVolume=MUSIC_DEFAULT_VOL;
     m_bSoundQuality=LTFALSE;
     m_bMusicQuality=LTFALSE;
+#ifdef _TRONBUILD
+	m_bSoundFilters=LTFALSE;
+#endif
 
 
 	//display
@@ -765,6 +768,9 @@ void CUserProfile::LoadSound(bool bApply)
 
 	m_bSoundQuality = (LTBOOL)m_buteMgr.GetInt(s_aTagName,"sound16bit",0);
 	m_bMusicQuality = (LTBOOL)m_buteMgr.GetInt(s_aTagName,"MusicQuality",0);
+#ifdef _TRONBUILD
+	m_bSoundFilters = (LTBOOL)m_buteMgr.GetInt(s_aTagName,"eaxenabled",0);
+#endif
 
 	uint32 dwAdvancedOptions = g_pInterfaceMgr->GetAdvancedOptions();
 	if (!(dwAdvancedOptions & AO_MUSIC))
@@ -961,6 +967,9 @@ void CUserProfile::SaveSound()
 	
 	m_buteMgr.SetInt(s_aTagName,"sound16bit",(int)m_bSoundQuality);
 	m_buteMgr.SetInt(s_aTagName,"MusicQuality",(int)m_bMusicQuality);
+#ifdef _TRONBUILD
+	m_buteMgr.SetInt(s_aTagName,"eaxenabled",(int)m_bSoundFilters);
+#endif
 }
 
 void CUserProfile::SavePerformance()
@@ -1208,7 +1217,20 @@ void CUserProfile::ApplySound()
 
 	LTBOOL bOldSoundQuality = GetConsoleInt("sound16bit",0);
 	WriteConsoleInt("sound16bit",(int)m_bSoundQuality);
+#if defined(_TRONBUILD) && defined(USE_EAX20_HARDWARE_FILTERS)
+	// Retail ApplySound (100eeab0): turn the filters off at once, and restart the sound if the setting changes.
+	LTBOOL bOldSoundFilters = GetConsoleInt("SoundFilters",0);
+	WriteConsoleInt("SoundFilters",(int)m_bSoundFilters);
+	if (!m_bSoundFilters)
+		((ILTClientSoundMgr *)g_pLTClient->SoundMgr())->EnableSoundFilter(false);
+	if (m_bSoundQuality != bOldSoundQuality || !m_bSoundFilters != !bOldSoundFilters)
+#else
+#ifdef _TRONBUILD
+	// This build has no sound filters, so the sound does not restart for this setting.
+	WriteConsoleInt("SoundFilters",(int)m_bSoundFilters);
+#endif
 	if (m_bSoundQuality != bOldSoundQuality)
+#endif
 	{
 		g_pGameClientShell->InitSound();
 	}
@@ -1782,6 +1804,9 @@ void CUserProfile::SetSound()
 
 	m_bSoundQuality = (LTBOOL)GetConsoleInt("sound16bit",0);
 	m_bMusicQuality = (LTBOOL)GetConsoleInt("MusicQuality",0);
+#ifdef _TRONBUILD
+	m_bSoundFilters = (LTBOOL)GetConsoleInt("SoundFilters",0);
+#endif
 
 	if (!GetConsoleInt("MusicEnable",0) || !GetConsoleInt("MusicActive",0))
 		m_nMusicVolume = MUSIC_MIN_VOL;
