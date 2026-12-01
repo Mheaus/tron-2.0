@@ -306,6 +306,16 @@ CUserProfile::CUserProfile()
 	m_bVehicleContour = LTFALSE;
 #ifdef _TRONBUILD
 	m_bObjMessages = LTTRUE;
+	m_bLCThirdPersonCam = LTTRUE;
+	m_bLCManualCam = LTTRUE;
+	m_nLCCamLag = 5;
+	m_nLCCamSpeed = 2;
+	m_bLCDialog = LTTRUE;
+	m_fLCCamZoom = 1000.0f;
+	m_fLCCamPitch = 55.0f;
+	m_fLCCamYaw = 94.0f;
+	m_fLCPlayerPitch = 0.0f;
+	m_bInvertLCMouse = LTFALSE;
 #endif
 
 	m_bCrosshair = LTTRUE;
@@ -554,6 +564,9 @@ void CUserProfile::LoadControls()
 
 	strcpy(s_aTagName,"Controls");
     m_bInvertY = (LTBOOL)m_buteMgr.GetInt(s_aTagName,"InvertMouse",0);
+#ifdef _TRONBUILD
+	m_bInvertLCMouse = (LTBOOL)m_buteMgr.GetInt(s_aTagName,"InvertLCMouse",0);
+#endif
     m_bMouseLook = (LTBOOL)m_buteMgr.GetInt(s_aTagName,"MouseLook",1);
 	m_nInputRate = m_buteMgr.GetInt(s_aTagName,"InputRate",12);
 	m_nSensitivity = m_buteMgr.GetInt(s_aTagName,"Sensitivity",5);
@@ -702,6 +715,16 @@ void CUserProfile::LoadGameOptions()
 	m_bVehicleContour = (LTBOOL)m_buteMgr.GetInt(s_aTagName,"VehicleContour",1);
 #ifdef _TRONBUILD
 	m_bObjMessages = (LTBOOL)m_buteMgr.GetInt(s_aTagName,"ObjectiveMessages",1);
+	// The defaults are those of the retail profile load (CSHELL 0x100ecc74).
+	m_bLCThirdPersonCam = (LTBOOL)m_buteMgr.GetInt(s_aTagName,"LCThirdPersonCam",1);
+	m_bLCManualCam = (LTBOOL)m_buteMgr.GetInt(s_aTagName,"LCManualCam",1);
+	m_nLCCamLag = m_buteMgr.GetInt(s_aTagName,"LCCamLag",5);
+	m_nLCCamSpeed = m_buteMgr.GetInt(s_aTagName,"LCCamSpeed",2);
+	m_bLCDialog = (LTBOOL)m_buteMgr.GetInt(s_aTagName,"LCDialog",1);
+	m_fLCCamZoom = m_buteMgr.GetFloat(s_aTagName,"LCCamZoom",1000.0f);
+	m_fLCCamPitch = m_buteMgr.GetFloat(s_aTagName,"LCCamPitch",55.0f);
+	m_fLCCamYaw = m_buteMgr.GetFloat(s_aTagName,"LCCamYaw",94.0f);
+	m_fLCPlayerPitch = m_buteMgr.GetFloat(s_aTagName,"LCPlayerPitch",0.0f);
 #endif
 
 	m_bCrosshair = (LTBOOL)m_buteMgr.GetInt(s_aTagName,"UseCrosshair",1);
@@ -815,6 +838,9 @@ void CUserProfile::SaveControls()
 
 	//save mouse
 	m_buteMgr.SetInt(s_aTagName,"InvertMouse",(int)m_bInvertY);
+#ifdef _TRONBUILD
+	m_buteMgr.SetInt(s_aTagName,"InvertLCMouse",(int)m_bInvertLCMouse);
+#endif
 	m_buteMgr.SetInt(s_aTagName,"MouseLook",(int)m_bMouseLook);
     m_buteMgr.SetInt(s_aTagName,"InputRate",m_nInputRate);
     m_buteMgr.SetInt(s_aTagName,"Sensitivity",m_nSensitivity);
@@ -881,6 +907,18 @@ void CUserProfile::SaveGameOptions()
 	m_buteMgr.SetInt(s_aTagName,"VehicleContour",(int)m_bVehicleContour);
 #ifdef _TRONBUILD
 	m_buteMgr.SetInt(s_aTagName,"ObjectiveMessages",(int)m_bObjMessages);
+
+	// Retail saves the camera values of the game (CSHELL 0x100f0b60): the in-game toggles and zoom persist.
+	SetLightCycleOptions();
+	m_buteMgr.SetInt(s_aTagName,"LCThirdPersonCam",(int)m_bLCThirdPersonCam);
+	m_buteMgr.SetInt(s_aTagName,"LCManualCam",(int)m_bLCManualCam);
+	m_buteMgr.SetInt(s_aTagName,"LCCamLag",m_nLCCamLag);
+	m_buteMgr.SetInt(s_aTagName,"LCCamSpeed",m_nLCCamSpeed);
+	m_buteMgr.SetInt(s_aTagName,"LCDialog",(int)m_bLCDialog);
+	m_buteMgr.SetFloat(s_aTagName,"LCCamZoom",m_fLCCamZoom);
+	m_buteMgr.SetFloat(s_aTagName,"LCCamPitch",m_fLCCamPitch);
+	m_buteMgr.SetFloat(s_aTagName,"LCCamYaw",m_fLCCamYaw);
+	m_buteMgr.SetFloat(s_aTagName,"LCPlayerPitch",m_fLCPlayerPitch);
 #endif
 
 	
@@ -1011,6 +1049,9 @@ void CUserProfile::ApplyBindings()
 void CUserProfile::ApplyMouse()
 {
 	WriteConsoleInt("MouseInvertY",m_bInvertY);
+#ifdef _TRONBUILD
+	WriteConsoleInt("MouseInvertLCY",m_bInvertLCMouse);
+#endif
 	WriteConsoleInt("MouseLook",m_bMouseLook);
 	WriteConsoleFloat("MouseSensitivity",(float)m_nSensitivity);
 	WriteConsoleFloat("InputRate",(float)m_nInputRate);
@@ -1080,7 +1121,53 @@ void CUserProfile::ApplyGameOptions()
 	g_pMoveMgr->SetRunLock(m_bAlwaysRun);
 
 	g_pGameClientShell->UpdateGoreSettings();
+#ifdef _TRONBUILD
+	ApplyLightCycleOptions();
+#endif
 }
+
+#ifdef _TRONBUILD
+// Retail CSHELL 0x100ee88c: a camera pitch out of [0, 90] degrees or a yaw out of [0, 360] goes back to the default.
+void CUserProfile::ApplyLightCycleOptions()
+{
+	float fTotalPitch = m_fLCCamPitch + RAD2DEG(m_fLCPlayerPitch);
+	if (fTotalPitch < 0.0f || fTotalPitch > 90.0f)
+	{
+		g_pLTClient->CPrint("CUserProfile: light cycle camera pitch %.1f + %.1f is out of range, reset to 45", m_fLCCamPitch, RAD2DEG(m_fLCPlayerPitch));
+		m_fLCCamPitch = 45.0f;
+		m_fLCPlayerPitch = 0.0f;
+	}
+	if (m_fLCCamYaw < 0.0f || m_fLCCamYaw > 360.0f)
+	{
+		g_pLTClient->CPrint("CUserProfile: light cycle camera yaw %.1f is out of range, reset to 94", m_fLCCamYaw);
+		m_fLCCamYaw = 94.0f;
+		m_fLCPlayerPitch = 0.0f;
+	}
+
+	WriteConsoleInt("LCThirdPersonCam",(int)m_bLCThirdPersonCam);
+	WriteConsoleInt("LCManualCam",(int)m_bLCManualCam);
+	WriteConsoleInt("LCCamLag",m_nLCCamLag);
+	WriteConsoleInt("LCCamSpeed",m_nLCCamSpeed);
+	WriteConsoleInt("LCDialog",(int)m_bLCDialog);
+	WriteConsoleFloat("LCCamZoom",m_fLCCamZoom);
+	WriteConsoleFloat("LCCamPitch",m_fLCCamPitch);
+	WriteConsoleFloat("LCCamYaw",m_fLCCamYaw);
+	WriteConsoleFloat("LCPlayerPitch",m_fLCPlayerPitch);
+}
+
+void CUserProfile::SetLightCycleOptions()
+{
+	m_bLCThirdPersonCam = (LTBOOL)(GetConsoleInt("LCThirdPersonCam",(int)m_bLCThirdPersonCam) != 0);
+	m_bLCManualCam = (LTBOOL)(GetConsoleInt("LCManualCam",(int)m_bLCManualCam) != 0);
+	m_nLCCamLag = GetConsoleInt("LCCamLag",m_nLCCamLag);
+	m_nLCCamSpeed = GetConsoleInt("LCCamSpeed",m_nLCCamSpeed);
+	m_bLCDialog = (LTBOOL)(GetConsoleInt("LCDialog",(int)m_bLCDialog) != 0);
+	m_fLCCamZoom = GetConsoleFloat("LCCamZoom",m_fLCCamZoom);
+	m_fLCCamPitch = GetConsoleFloat("LCCamPitch",m_fLCCamPitch);
+	m_fLCCamYaw = GetConsoleFloat("LCCamYaw",m_fLCCamYaw);
+	m_fLCPlayerPitch = GetConsoleFloat("LCPlayerPitch",m_fLCPlayerPitch);
+}
+#endif
 
 void CUserProfile::ApplyCrosshair()
 {
@@ -1569,6 +1656,9 @@ void CUserProfile::SetMouse()
 
 	m_bMouseLook = GetConsoleInt("MouseLook",1);
 	m_bInvertY = GetConsoleInt("MouseInvertY",0);
+#ifdef _TRONBUILD
+	m_bInvertLCMouse = GetConsoleInt("MouseInvertLCY",0);
+#endif
 
 	m_nInputRate = GetConsoleInt("InputRate",20);
 	
@@ -1647,6 +1737,9 @@ void CUserProfile::SetGameOptions()
 
 	m_bAutoWeaponSwitch = (LTBOOL)GetConsoleInt("AutoWeaponSwitch",1);
 	m_bVehicleContour = (LTBOOL)GetConsoleInt("VehicleContour",1);
+#ifdef _TRONBUILD
+	SetLightCycleOptions();
+#endif
 }
 
 
