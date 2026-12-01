@@ -27,6 +27,7 @@ public:
     LTBOOL   Build();
 
     void    OnFocus(LTBOOL bFocus);
+	void	GetHelpString(uint32 dwHelpId, uint16 nControlIndex, char *buffer, int bufLen);
 
 protected:
     uint32  OnCommand(uint32 dwCommand, uintptr_t dwParam1, uint32 dwParam2);
