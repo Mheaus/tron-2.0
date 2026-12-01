@@ -20,6 +20,9 @@ public:
 
 	void		UpdateLayout();
 
+	// Retail +0x40: the y of the place under the last working procedural, in screen pixels.
+	int			GetNextY() const { return m_nNextY; }
+
 private:
 	enum { kMaxProcedurals = 3 };
 
@@ -48,6 +51,7 @@ private:
 	uint32		m_nColor;
 	int			m_nSpacing;
 	int			m_nTopBound;
+	int			m_nNextY;
 	int			m_nIconWidth;
 	int			m_nIconHeight;
 	int			m_nIconOffset;

@@ -51,6 +51,7 @@ CHUDProcedurals::CHUDProcedurals()
 	m_nColor = argbWhite;
 	m_nSpacing = 40;
 	m_nTopBound = 60;
+	m_nNextY = 60;
 	m_nIconWidth = m_nIconHeight = 32;
 	m_nIconOffset = 42;
 	m_nBarXOffset = 68;
@@ -93,7 +94,7 @@ void CHUDProcedurals::Term()
 // again when it closes.
 void CHUDProcedurals::Render()
 {
-	if (!m_nActive || IsMultiplayerGame() || g_pInterfaceMgr->IsChoosingWeapon())
+	if (!m_nActive || !IsVisible() || IsMultiplayerGame() || g_pInterfaceMgr->IsChoosingWeapon())
 		return;
 
 	bool bShowText = g_pLTClient->IsCommandOn(COMMAND_ID_TOGGLE_PROGRESS) != LTFALSE;
@@ -123,6 +124,7 @@ void CHUDProcedurals::Update()
 	}
 
 	m_nActive = 0;
+	m_nNextY = m_nTopBound;
 	if (!g_pSubroutineMgr)
 		return;
 
@@ -178,6 +180,7 @@ void CHUDProcedurals::Update()
 		y += m_nSpacing;
 		++m_nActive;
 	}
+	m_nNextY = y;
 }
 
 // Retail 10032200 reads [ProceduralHUD]. The defaults are the retail defaults.

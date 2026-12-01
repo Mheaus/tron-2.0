@@ -10,6 +10,7 @@
 #include "UtilitySubroutines.h"
 #include "SubroutineMgr.h"
 #include "MsgIDs.h"
+#include "HUDMgr.h"
 #include "RetailStrings.h"
 #include "ClientServerShared.h"
 #include <string>
@@ -103,6 +104,8 @@ int UtilitySubroutines::ScaleFootstepVolume( int nVolume )
 void UtilitySubroutines::MarkDirty()
 {
 	s_bDirty = true;
+	if ( g_pHUDMgr )
+		g_pHUDMgr->QueueUpdate( kHUDUtility );
 }
 
 void UtilitySubroutines::Update()

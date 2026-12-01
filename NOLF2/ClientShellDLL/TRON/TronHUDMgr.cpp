@@ -91,6 +91,7 @@ LTBOOL CTronHUDMgr::Init()
 	m_itemArray.push_back(&m_LightCycle);
 	m_itemArray.push_back(&m_Pings);
 	m_itemArray.push_back(&m_Procedurals);
+	m_itemArray.push_back(&m_SubChooser);
 
 	g_pCrosshair = &m_Crosshair;
 

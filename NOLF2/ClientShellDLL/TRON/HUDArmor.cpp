@@ -50,6 +50,7 @@ CHUDArmor::CHUDArmor()
 {
 	// Make this something new
 	m_UpdateFlags = kHUDArmor;
+	m_fTop = 480.0f;
 
 	m_hBaseTex = LTNULL;
 	for (int i = 0; i < 6; i++)
@@ -132,6 +133,7 @@ void CHUDArmor::UpdateLayout()
 	float y = (480.0f * g_pInterfaceResMgr->GetYRatio()) - offset.y - kArmorHeight;
 
 	g_pDrawPrim->SetXYWH( &m_Base, x, y, kArmorWidth, kArmorHeight);
+	m_fTop = y;
 
 	for (int i = 0; i < 6; i++)
 	{

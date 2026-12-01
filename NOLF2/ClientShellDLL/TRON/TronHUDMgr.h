@@ -37,6 +37,7 @@
 #include "HUDLightCycle.h"
 #include "HUDPings.h"
 #include "HUDProcedurals.h"
+#include "HUDSubChooser.h"
 #include "HUDCamFX.h"
 #include "HUDProfiler.h"
 
@@ -52,6 +53,8 @@ public:
 
 	LTBOOL		Init();
 	CHUDPings*	GetPings() { return &m_Pings; }
+	CHUDProcedurals*	GetProcedurals() { return &m_Procedurals; }
+	CHUDArmor*	GetArmor() { return &m_Armor; }
 
 protected:
 
@@ -74,6 +77,7 @@ protected:
 	CHUDIONodeCam		m_IONodeCam;
 	CHUDPings			m_Pings;
 	CHUDProcedurals		m_Procedurals;
+	CHUDSubChooser		m_SubChooser;
 	CHUDCamFX			m_CamFX;
 	CHUDProfiler		m_Profiler;
 };

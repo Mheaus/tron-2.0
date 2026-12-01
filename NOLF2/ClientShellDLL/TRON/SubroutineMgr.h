@@ -88,6 +88,7 @@ struct TronSubroutine
 	char		szSprite[SUBROUTINE_MAX_FILE_PATH];
 	char		szIconModel[SUBROUTINE_MAX_FILE_PATH];	// model of the subroutines screen
 	char		szIconSkin[SUBROUTINE_MAX_FILE_PATH];
+	char		szHUDIcon[SUBROUTINE_MAX_FILE_PATH];	// retail HUDIcon: <path>_on.dtx on the utility HUD
 	char		szCursorFX[SUBROUTINE_MAX_NAME];		// ClientFX on the cursor while the player carries it
 
 	// defense-specific fields

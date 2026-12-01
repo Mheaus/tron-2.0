@@ -99,6 +99,7 @@ TronSubroutine::TronSubroutine()
 	szSprite[0]		= 0;
 	szIconModel[0]	= 0;
 	szIconSkin[0]	= 0;
+	szHUDIcon[0]	= 0;
 	szCursorFX[0]	= 0;
 
 	eFunction		= FUNCTION_COMBAT;
@@ -272,6 +273,7 @@ LTBOOL CSubroutineMgr::Init(const char* szAttributeFile)
 			m_buteMgr.GetString(s_aTagName, SUBROUTINE_SPRITE, "", pNew->szSprite, sizeof(pNew->szSprite));
 			m_buteMgr.GetString(s_aTagName, SUBROUTINE_ICON_MODEL, "", pNew->szIconModel, sizeof(pNew->szIconModel));
 			m_buteMgr.GetString(s_aTagName, SUBROUTINE_ICON_SKIN, "", pNew->szIconSkin, sizeof(pNew->szIconSkin));
+			m_buteMgr.GetString(s_aTagName, "HUDIcon", "", pNew->szHUDIcon, sizeof(pNew->szHUDIcon));
 			m_buteMgr.GetString(s_aTagName, SUBROUTINE_CURSOR_FX, "", pNew->szCursorFX, sizeof(pNew->szCursorFX));
 
 			// Combat/defense/util/Unusable
