@@ -357,6 +357,11 @@ GLuint Device::FramebufferFor(Surface *pColor, Surface *pDepth)
     auto it = m_fbos.find(key);
     if (it != m_fbos.end())
         return it->second;
+    // The caller can bind the result to one target only, so keep its other binding. Without this, Present
+    // drew the back buffer into itself on the first frame (GL_INVALID_OPERATION in WebGL).
+    GLint prevDraw = 0, prevRead = 0;
+    glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &prevDraw);
+    glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &prevRead);
     GLuint fbo;
     glGenFramebuffers(1, &fbo);
     glBindFramebuffer(GL_FRAMEBUFFER, fbo);
@@ -368,6 +373,8 @@ GLuint Device::FramebufferFor(Surface *pColor, Surface *pDepth)
     if (status != GL_FRAMEBUFFER_COMPLETE)
         Log("framebuffer incomplete 0x%04x (color %ux%u, depth %ux%u)", status, pColor ? pColor->m_nWidth : 0,
             pColor ? pColor->m_nHeight : 0, pDepth ? pDepth->m_nWidth : 0, pDepth ? pDepth->m_nHeight : 0);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, (GLuint)prevDraw);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, (GLuint)prevRead);
     m_fbos[key] = fbo;
     return fbo;
 }
