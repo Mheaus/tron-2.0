@@ -3098,7 +3098,12 @@ GameStartPoint* CGameServerShell::FindStartPoint(CPlayerObj* pPlayer)
 	{
 		// We know there is at least one valid start point.
 		
+#ifdef _TRONBUILD
+		// The only valid start point, not the first start point of the world.
+		pStartPt = nCount ? lstValidStartPts[ 0 ] : GameStartPoint::GetStartPointList()[ 0 ];
+#else
 		pStartPt = GameStartPoint::GetStartPointList()[ 0 ];
+#endif
 	}
 
 	if (pStartPt)
