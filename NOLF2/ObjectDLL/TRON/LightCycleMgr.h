@@ -65,6 +65,9 @@ class CLightCycleMgr
 		// Derezzes the cycle and its trail, then calls the rider.
 		void	Crash(HOBJECT hObj, const LTVector& vPoint);
 
+		// KILLALLAILC: every AI rider crashes where it is.
+		void	KillAllAI();
+
 		// Tests a move of the cycle of hObj against all the trails. With nHalfWidth >= 0, the test is the crash
 		// test of retail, with a move of that half width (see CLightCycleTrail::SweepWide).
 		bool	TestMove(HOBJECT hObj, const LTVector& vFrom, const LTVector& vTo, LTVector* pvHit, int nHalfWidth = -1) const;

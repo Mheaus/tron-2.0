@@ -5,6 +5,8 @@
 #include "TronPlayerObj.h"
 #include "ServerUtilities.h"
 #include "MsgIDs.h"
+#include "GameServerShell.h"
+#include "LightCycleSinglePlayerMissionMgr.h"
 #include <stdlib.h>
 
 namespace
@@ -41,7 +43,30 @@ bool CLightCyclePlayer::OnTrigger(const CParsedMsg& cMsg)
 	static CParsedMsg::CToken s_cTok_RaceTrigger("RACETRIGGER");
 	static CParsedMsg::CToken s_cTok_RaceTriggerNo("RACETRIGGERNO");
 
+	static CParsedMsg::CToken s_cTok_WaveComplete("WAVECOMPLETE");
+	static CParsedMsg::CToken s_cTok_SpawnAICycles("SPAWNAICYCLES");
+	static CParsedMsg::CToken s_cTok_KillAllAI("KILLALLAILC");
+
 	const CParsedMsg::CToken& cCommand = cMsg.GetArg(0);
+
+	if (cCommand == s_cTok_WaveComplete || cCommand == s_cTok_SpawnAICycles)
+	{
+		CLightCycleSinglePlayerMissionMgr* pMissionMgr = CLightCycleSinglePlayerMissionMgr::Get();
+		if (!pMissionMgr)
+		{
+			// Retail does these in the light cycle game only.
+			return true;
+		}
+		if (cCommand == s_cTok_WaveComplete) pMissionMgr->OnWaveComplete();
+		else pMissionMgr->OnSpawnAICycles();
+		return true;
+	}
+
+	if (cCommand == s_cTok_KillAllAI)
+	{
+		if (g_pLightCycleMgr) g_pLightCycleMgr->KillAllAI();
+		return true;
+	}
 
 	if (cCommand == s_cTok_Start || cCommand == s_cTok_Super || cCommand == s_cTok_End)
 	{
@@ -119,6 +144,19 @@ void CLightCyclePlayer::Start(bool bSuper)
 	if (!m_pPlayer || !g_pLightCycleMgr) return;
 
 	const char* szColor = bSuper ? LIGHTCYCLE_PLAYER_SUPER_COLOR : LIGHTCYCLE_PLAYER_COLOR;
+	// In the light cycle game, the player rides the cycle of his choice.
+	const std::string& sChosen = g_pGameServerShell->GetServerGameOptions().m_LightCycle.sPlayerCycle;
+	if (CLightCycleSinglePlayerMissionMgr::Get() && !sChosen.empty())
+	{
+		if (CLightCycleButeMgr::Instance()->GetColor(sChosen.c_str()))
+		{
+			szColor = sChosen.c_str();
+		}
+		else
+		{
+			g_pLTServer->CPrint("LightCyclePlayer: the chosen cycle %s does not exist. The player rides %s.", sChosen.c_str(), szColor);
+		}
+	}
 	const LIGHTCYCLE_COLOR* pColor = CLightCycleButeMgr::Instance()->GetColor(szColor);
 	if (!pColor)
 	{

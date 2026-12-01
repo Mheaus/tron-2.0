@@ -55,8 +55,23 @@ bool CLightCycleMgr::Init()
 	Term();
 	g_pLightCycleMgr = this;
 	m_bDebug = getenv("LT_DEBUG_LIGHTCYCLE") != NULL;
-	CLightCycleButeMgr::Instance();
+	// The light cycle game sets the wave settings after this. Other games keep the defaults.
+	CLightCycleButeMgr::Instance()->SetGameSettings(1.0f, 0.0f);
 	return true;
+}
+
+void CLightCycleMgr::KillAllAI()
+{
+	std::vector<HOBJECT> riders;
+	for (uint32 i = 0; i < m_Cyclists.size(); i++)
+	{
+		const Cyclist* pCyclist = m_Cyclists[i];
+		if (pCyclist->bTestCrashes && !pCyclist->bCrashed && pCyclist->hObject) riders.push_back(pCyclist->hObject);
+	}
+	for (uint32 i = 0; i < riders.size(); i++)
+	{
+		Crash(riders[i], GetFloorPoint(riders[i]));
+	}
 }
 
 void CLightCycleMgr::Term()
@@ -156,7 +171,7 @@ bool CLightCycleMgr::AddCyclist(HOBJECT hObj, ILightCycleRider* pRider, uint8 nC
 	pCyclist->vDir = (fabsf(vF.x) > fabsf(vF.z)) ? LTVector(vF.x > 0.0f ? 1.0f : -1.0f, 0.0f, 0.0f)
 		: LTVector(0.0f, 0.0f, vF.z >= 0.0f ? 1.0f : -1.0f);
 	pCyclist->vLastPoint = vStart;
-	pCyclist->Trail.SetMaxLength(pType ? pType->fMaxTrailLength : 0.0f);
+	pCyclist->Trail.SetMaxLength(CLightCycleButeMgr::Instance()->GetMaxTrailLength(pType));
 	pCyclist->Trail.Start(vStart);
 	pCyclist->fSendTime = g_pLTServer->GetTime() + kAddDelay;
 	pCyclist->bSent = false;
