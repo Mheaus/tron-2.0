@@ -173,7 +173,7 @@ uint32 CScreenJoin::HandleCallback(uintptr_t dwParam1, uint32 dwParam2)
 		case CMD_EDIT_CDKEY :
 		{
 			IServerDirectory *pServerDir = g_pClientMultiplayerMgr->GetServerDir();
-			if (!pServerDir->SetCDKey((const char *)dwParam1))
+			if (!pServerDir || !pServerDir->SetCDKey((const char *)dwParam1))
 			{
 				// Tell them that's a bad CD key and exit this screen
 				// NYI
@@ -231,7 +231,7 @@ void    CScreenJoin::OnFocus(LTBOOL bFocus)
 void CScreenJoin::FindServers()
 {
 	IServerDirectory *pServerDir = g_pClientMultiplayerMgr->GetServerDir();
-	if (pServerDir->IsRequestPending(IServerDirectory::eRequest_Update_List))
+	if (!pServerDir || pServerDir->IsRequestPending(IServerDirectory::eRequest_Update_List))
 		return;
 
 	ChangeState(eState_UpdateDir);
@@ -470,7 +470,9 @@ bool CScreenJoin::ChangeState(EState eNewState)
 void CScreenJoin::Update()
 {
 	char aTempBuffer[256];
-	sprintf(aTempBuffer, "Status: %s", g_pClientMultiplayerMgr->GetServerDir()->GetCurStatusString());
+	// The browser build has no server directory (no WONAPI).
+	IServerDirectory *pServerDir = g_pClientMultiplayerMgr->GetServerDir();
+	sprintf(aTempBuffer, "Status: %s", pServerDir ? pServerDir->GetCurStatusString() : "no server directory in this build");
 	m_pStatusCtrl->SetString(aTempBuffer);
 
 	switch (m_eCurState)
@@ -491,7 +493,8 @@ bool CScreenJoin::PreState_Inactive()
 	IServerDirectory *pServerDir = g_pClientMultiplayerMgr->GetServerDir();
 
 	// Make sure we're not doing anything...
-	pServerDir->ClearRequestList();
+	if (pServerDir)
+		pServerDir->ClearRequestList();
 
 	// Make sure we don't have anything lying around...
 	m_pServerListCtrl->RemoveAll();
@@ -550,6 +553,8 @@ bool CScreenJoin::PreState_UpdateDir()
 	m_pFindCtrl->Enable(LTFALSE);
 
 	IServerDirectory *pServerDir = g_pClientMultiplayerMgr->GetServerDir();
+	if (!pServerDir)
+		return false;
 
 	pServerDir->ClearPeerList();
 	if (!pServerDir->QueueRequest(IServerDirectory::eRequest_Update_List))
