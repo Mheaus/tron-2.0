@@ -57,6 +57,9 @@
 #include "PerformanceTest.h"
 #include "ScmdConsole.h"
 #include "ScmdConsoleDriver_CShell.h"
+#ifdef _TRONBUILD
+#include "../TRON/TestBot.h"
+#endif
 
 #ifndef __LINUX
 #include "mmsystem.h"
@@ -1577,6 +1580,10 @@ void CGameClientShell::PreUpdate()
 
 void CGameClientShell::Update()
 {
+#ifdef _TRONBUILD
+	CTestBot::Instance().Update();
+#endif
+
 	// Allow multiplayermgr to update.
 	g_pClientMultiplayerMgr->Update( );
 

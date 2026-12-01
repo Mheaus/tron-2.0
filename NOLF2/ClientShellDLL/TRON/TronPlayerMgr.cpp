@@ -18,6 +18,7 @@
 #include "HUDMessageQueue.h"
 #include "ClientRes.h"
 #include "LightCycleClientMgr.h"
+#include "TestBot.h"
 #include "VersionMgr.h"
 #include "UtilitySubroutines.h"
 
@@ -150,6 +151,7 @@ LTBOOL CTronPlayerMgr::OnMessage(uint8 messageID, ILTMessage_Read *pMsg)
 		case MID_LIGHT_CYCLE_INFO:			CLightCycleClientMgr::Instance().OnMessage(pMsg);	break;
 		case MID_CONSOLEVAR_RAMP:			m_ConsoleVarRamps.HandleMsg		(pMsg);			break;
 		case MID_CAMFX:						m_bCamFX = (pMsg->Readuint8() != 0);			break;
+		case MID_TESTBOT:					CTestBot::Instance().OnMessage(pMsg);			break;
 		default:							return CPlayerMgr::OnMessage(messageID, pMsg);	break;
 	}
 	
