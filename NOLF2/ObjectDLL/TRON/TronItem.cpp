@@ -144,11 +144,8 @@ uint8 RollTronItemFalseCondition(uint8 nCondition)
 {
 	if (GetRandom(0.0f, 1.0f) >= kFalseConditionChance)
 		return nCondition;
-	if (nCondition == kCondition_Normal)
-		return kCondition_Infected;
-	if (nCondition == kCondition_Infected)
-		return kCondition_Normal;
-	return nCondition;
+	// Retail writes no value for a Foreign item, so the slot keeps its initial value Normal.
+	return (nCondition == kCondition_Normal) ? (uint8)kCondition_Infected : (uint8)kCondition_Normal;
 }
 
 VirusScanView RollVirusScanView(const CTronPlayerObj* pPlayer, const char* pszWindowName)
