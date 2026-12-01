@@ -219,19 +219,13 @@ void AILightCycle::ReadProp(ObjectCreateStruct *pStruct)
 
 float AILightCycle::GetBaseSpeed() const
 {
-	// LightCycles.txt: BaseSpeed += BaseSpeed * (TurboAccelRate * DifficultyModifier).
-	// TurboAccelRate is the factor of the color mod; the type rate (500) would give absurd speeds.
-	const LIGHTCYCLE_COLOR* pColor = CLightCycleButeMgr::Instance()->GetColor(m_nColorId);
-	const LIGHTCYCLE_MOD* pMod = pColor ? CLightCycleButeMgr::Instance()->GetMod(pColor->nCycleMod) : NULL;
+	// Retail AddCyclist (OBJECT.LTO 0x100bb0fa..0x100bb1e3): the base speed of the color mod, plus
+	// LCDifficultyModifier x MaxManualSpeedAdd. The mods of LightCycles.txt have no MaxManualSpeedAdd key: its factor is 1.
 	int nDifficulty = g_pGameServerShell ? (int)g_pGameServerShell->GetDifficulty() : (int)GD_NORMAL;
 	nDifficulty = LTCLAMP(nDifficulty, 0, 3);
 	float fModifier = CLightCycleButeMgr::Instance()->GetGlobals().fDifficultyModifier[nDifficulty];
 
-	float fSpeed = m_Speeds.fBaseSpeed;
-	if (pMod)
-	{
-		fSpeed += fSpeed * pMod->fTurboAccelRate * fModifier;
-	}
+	float fSpeed = m_Speeds.fBaseSpeed + fModifier * m_Speeds.fMaxManualSpeedAdd;
 	return LTCLAMP(fSpeed, m_Speeds.fMinSpeed, LTMAX(m_Speeds.fMinSpeed, m_Speeds.fMaxTurboSpeed));
 }
 
