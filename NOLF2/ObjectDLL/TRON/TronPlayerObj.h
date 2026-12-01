@@ -149,6 +149,12 @@ class CTronPlayerObj : public CPlayerObj
 		uint16	m_nBuildPoints;
 		uint16  m_nOldBuildPoints;
 
+		// Retail player +0x3218: the pings that are on. A load sends them to the client again.
+		std::vector<std::string>	m_aPings;
+		bool	m_bSendPings;
+		void	SetPing(const char* pszName, bool bOn);
+		void	SendPing(const char* pszName, bool bOn);
+
 		// for defending
 		int			m_nDefendClientTimeStarted;
 		int			m_nDefendServerTimeStarted;

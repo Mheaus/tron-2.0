@@ -9,6 +9,7 @@
 #include "Stdafx.h"
 #include "TronHUDMgr.h"
 #include "TronInterfaceMgr.h"
+#include "Screen4x3.h"
 #include "CommonUtilities.h"
 
 namespace
@@ -98,6 +99,7 @@ CHUDIONodeCam::CHUDIONodeCam()
 	m_nMaxFlickers = 0;
 	m_fFlickerTime = 0.0f;
 	m_fLayoutXRatio = 0.0f;
+	m_fLayoutYRatio = 0.0f;
 	m_bWasOn = false;
 	m_fLastTime = 0.0f;
 	m_fNextBurst = 0.0f;
@@ -121,9 +123,9 @@ LTBOOL CHUDIONodeCam::Init()
 
 void CHUDIONodeCam::UpdateLayout()
 {
-	float fXRatio = g_pInterfaceResMgr->GetXRatio();
-	float fYRatio = g_pInterfaceResMgr->GetYRatio();
-	m_fLayoutXRatio = fXRatio;
+	float fScale = Get4x3Scale();
+	m_fLayoutXRatio = g_pInterfaceResMgr->GetXRatio();
+	m_fLayoutYRatio = g_pInterfaceResMgr->GetYRatio();
 
 	if (!m_hRingTex)
 		m_hRingTex = LayoutTexture("Piece1Tex");
@@ -138,16 +140,16 @@ void CHUDIONodeCam::UpdateLayout()
 	m_fRingAlphaRange = fMaxAlpha - m_fRingMidAlpha;
 	float fPeriod = LayoutFloat("Piece1Period", 3.0f);
 	m_fRingFrequency = fPeriod > 0.0f ? MATH_CIRCLE / fPeriod : 0.0f;
-	m_fRingRadius = LayoutFloat("Piece1Radius", 256.0f) * fXRatio;
+	m_fRingRadius = LayoutFloat("Piece1Radius", 256.0f) * fScale;
 
 	LTIntPt ptCenter = g_pLayoutMgr->GetPoint(kTag, "Center");
-	m_fCenterX = (float)ptCenter.x * fXRatio;
-	m_fCenterY = (float)ptCenter.y * fYRatio;
+	m_fCenterX = To4x3ScreenX((float)ptCenter.x);
+	m_fCenterY = To4x3ScreenY((float)ptCenter.y);
 
 	m_fMinInterval = LayoutFloat("Piece2MinInterval", 3.0f);
 	m_fMaxInterval = LayoutFloat("Piece2MaxInterval", 3.0f);
-	m_fStaticMinRadius = LayoutFloat("Piece2MinRadius", 80.0f) * fXRatio;
-	m_fStaticMaxRadius = LayoutFloat("Piece2MaxRadius", 240.0f) * fYRatio;
+	m_fStaticMinRadius = LayoutFloat("Piece2MinRadius", 80.0f) * fScale;
+	m_fStaticMaxRadius = LayoutFloat("Piece2MaxRadius", 240.0f) * fScale;
 	m_fStaticMinAlpha = LayoutFloat("Piece2MinAlpha", 0.2f);
 	m_fStaticMaxAlpha = LayoutFloat("Piece2MaxAlpha", 0.6f);
 	m_nMinFlickers = LayoutInt("Piece2MinFlickers", 2);
@@ -164,7 +166,7 @@ void CHUDIONodeCam::UpdateLayout()
 
 void CHUDIONodeCam::Update()
 {
-	if (g_pInterfaceResMgr->GetXRatio() != m_fLayoutXRatio)
+	if (LayoutChanged())
 		UpdateLayout();
 }
 
@@ -184,7 +186,7 @@ void CHUDIONodeCam::Render()
 		return;
 	}
 
-	if (g_pInterfaceResMgr->GetXRatio() != m_fLayoutXRatio)
+	if (LayoutChanged())
 		UpdateLayout();
 
 	float fTime = g_pLTClient->GetTime();

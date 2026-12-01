@@ -23,6 +23,10 @@ public:
 	void		Render();
 	void		Update();
 	void		UpdateLayout();
+	bool		LayoutChanged() const
+	{
+		return g_pInterfaceResMgr->GetXRatio() != m_fLayoutXRatio || g_pInterfaceResMgr->GetYRatio() != m_fLayoutYRatio;
+	}
 
 private:
 	enum { kNumQuads = 4 };
@@ -52,6 +56,7 @@ private:
 	float		m_fFlickerTime;
 
 	float		m_fLayoutXRatio;
+	float		m_fLayoutYRatio;
 	bool		m_bWasOn;
 	float		m_fLastTime;
 	float		m_fNextBurst;

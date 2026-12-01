@@ -8,6 +8,7 @@
 
 #include "Stdafx.h"
 #include "IOCamera.h"
+#include "Screen4x3.h"
 #include "InterfaceMgr.h"
 #include "InterfaceResMgr.h"
 #include "LayoutMgr.h"
@@ -89,12 +90,11 @@ void CIOCamera::UpdateRect()
 	if (rcLayout.right <= rcLayout.left || rcLayout.bottom <= rcLayout.top)
 		g_pLTClient->CPrint("CIOCamera: no %s in the layout. The I/O node view does not show.", kRectAttribute);
 
-	float fXRatio = g_pInterfaceResMgr->GetXRatio();
-	float fYRatio = g_pInterfaceResMgr->GetYRatio();
-	m_rcScreen.left = (int)((float)rcLayout.left * fXRatio);
-	m_rcScreen.right = (int)((float)rcLayout.right * fXRatio);
-	m_rcScreen.top = (int)((float)rcLayout.top * fYRatio);
-	m_rcScreen.bottom = (int)((float)rcLayout.bottom * fYRatio);
+	// The ring of CHUDIONodeCam goes around this rect. Both use the 4:3 area.
+	m_rcScreen.left = (int)To4x3ScreenX((float)rcLayout.left);
+	m_rcScreen.right = (int)To4x3ScreenX((float)rcLayout.right);
+	m_rcScreen.top = (int)To4x3ScreenY((float)rcLayout.top);
+	m_rcScreen.bottom = (int)To4x3ScreenY((float)rcLayout.bottom);
 	if (!m_hCamera)
 		return;
 

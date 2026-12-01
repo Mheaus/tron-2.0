@@ -1,5 +1,6 @@
 #include "Stdafx.h"
 #include "OptimizerCtrl.h"
+#include "Screen4x3.h"
 #include "InterfaceMgr.h"
 #include "InterfaceResMgr.h"
 #include "LayoutMgr.h"
@@ -99,12 +100,10 @@ void COptimizerCtrl::Init(HOBJECT hLive, HOBJECT hDead, HOBJECT hBack)
 	PlayAnim(m_hBack, "loop", true);
 
 	LTRect rect = g_pLayoutMgr->GetScreenCustomRect(SCREEN_ID_SUBROUTINES, "OptimizerHitRect");
-	float xr = g_pInterfaceResMgr->GetXRatio();
-	float yr = g_pInterfaceResMgr->GetYRatio();
-	m_HitRect.left = (int)(rect.left * xr);
-	m_HitRect.top = (int)(rect.top * yr);
-	m_HitRect.right = (int)(rect.right * xr);
-	m_HitRect.bottom = (int)(rect.bottom * yr);
+	m_HitRect.left = (int)To4x3ScreenX((float)rect.left);
+	m_HitRect.top = (int)To4x3ScreenY((float)rect.top);
+	m_HitRect.right = (int)To4x3ScreenX((float)rect.right);
+	m_HitRect.bottom = (int)To4x3ScreenY((float)rect.bottom);
 }
 
 void COptimizerCtrl::Term()

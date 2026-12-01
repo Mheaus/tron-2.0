@@ -2585,6 +2585,29 @@ HOBJECT CScreenSubroutines::CreateMenuPiece(INT_MENUPIECE * pSubModel, bool bVis
 //
 // ----------------------------------------------------------------------- //
 
+// The interface manager draws the 3D pieces before it calls Render. Put the pieces on
+// their sockets here, before the draw. If not, they show where the sockets were one frame before.
+bool CScreenSubroutines::UpdateInterfaceSFX()
+{
+	bool bResult = CBaseScreen::UpdateInterfaceSFX();
+	PlacePiecesOnSockets();
+	return bResult;
+}
+
+void CScreenSubroutines::PlacePiecesOnSockets()
+{
+	UpdatePieceAnimsAndParents();
+	m_SystemMemoryCtrl.PlaceSectors();
+	m_CombatCtrl.PlaceSectors();
+	m_DefenseCtrl.PlaceSectors();
+	m_UtilityCtrl.PlaceSectors();
+	for (int i = 0; i < 5; i++)
+	{
+		m_ProcCtrl[i].Render();
+	}
+	m_OptimizerCtrl.PlaceSubPiece();
+}
+
 void CScreenSubroutines::UpdatePieceAnimsAndParents()
 {
 	for (uint32 i = 0; i < m_ModelPieceArray.size(); ++i)

@@ -312,6 +312,36 @@ void CScreenDisplay::GetRendererData()
 	SortRenderModes();
 }
 
+// The list shows only 4:3 modes. If the game runs in another mode, the list must
+// contain it. If not, leaving the screen applies the first mode of the list.
+void CScreenDisplay::AddModeIfMissing(const RMode &mode)
+{
+	for (uint32 i = 0; i < m_rendererData.m_resolutionArray.GetSize(); i++)
+	{
+		const ScreenDisplayResolution &res = m_rendererData.m_resolutionArray[i];
+		if (res.m_dwWidth == mode.m_Width && res.m_dwHeight == mode.m_Height && res.m_dwBitDepth == mode.m_BitDepth)
+			return;
+	}
+
+	g_pLTClient->CPrint("ScreenDisplay: the current mode %ux%ux%u is not in the 4:3 list; added to keep it.",
+		mode.m_Width, mode.m_Height, mode.m_BitDepth);
+
+	if (!m_rendererData.m_description[0])
+	{
+		m_rendererData.m_bHWTnL = mode.m_bHWTnL;
+		SAFE_STRCPY(m_rendererData.m_description, mode.m_Description);
+		SAFE_STRCPY(m_rendererData.m_internalName, mode.m_InternalName);
+	}
+
+	ScreenDisplayResolution resolution;
+	resolution.m_dwWidth = mode.m_Width;
+	resolution.m_dwHeight = mode.m_Height;
+	resolution.m_dwBitDepth = mode.m_BitDepth;
+	m_rendererData.m_resolutionArray.Add(resolution);
+	SortRenderModes();
+	SetupResolutionCtrl();
+}
+
 // Sort the render resolution based on screen width and height
 void CScreenDisplay::SortRenderModes()
 {
@@ -393,6 +423,7 @@ void CScreenDisplay::OnFocus(LTBOOL bFocus)
 		// The current render mode
 		RMode currentMode;
 		g_pLTClient->GetRenderMode(&currentMode);
+		AddModeIfMissing(currentMode);
 
 		// Set the renderer controls so that they match the currently selected renderer
 		unsigned int i;

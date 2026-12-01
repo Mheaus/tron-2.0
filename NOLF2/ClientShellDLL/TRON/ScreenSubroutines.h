@@ -84,6 +84,7 @@ protected:
 
     uint32		OnCommand(uint32 dwCommand, uintptr_t dwParam1, uint32 dwParam2);
     LTBOOL		Render(HSURFACE hDestSurf);
+	bool		UpdateInterfaceSFX();
 
 	void		SetCursorMode(SubCursorMode mode);
 	void		UpdateSpriteVisibility();
@@ -223,6 +224,7 @@ protected:
 	std::vector<bool> m_ModelPieceInIntro;
 
 	void		UpdatePieceAnimsAndParents();
+	void		PlacePiecesOnSockets();
 	HOBJECT		FindPieceObject(const char* szName);
 
 	// Retail performance ratings in the hub centre (+0x2100 and +0x2214).

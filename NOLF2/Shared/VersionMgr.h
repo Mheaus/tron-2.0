@@ -110,6 +110,8 @@ class CVersionMgr
 		static const TSaveVersion	kSaveVersion__TronPowerArmor;
 		// Tron port saves from this version on store the state of the Ball, Prankster and Suffusion client weapons.
 		static const TSaveVersion	kSaveVersion__TronClientWeaponState;
+		// Tron port saves from this version on store the ping list of the player.
+		static const TSaveVersion	kSaveVersion__TronPlayerPings;
 #endif
 	private:
 		static const TSaveVersion	kSaveVersion__CurrentBuild;
