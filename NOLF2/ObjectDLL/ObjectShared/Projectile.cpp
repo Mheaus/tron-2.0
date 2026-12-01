@@ -98,6 +98,9 @@ CProjectile::CProjectile()
 	, m_nLastRicochetUpdateNum( -1 )
 #ifdef _TRONBUILD
 	, m_fExplosionDamageMultiplier( 1.0f )
+	, m_bCorrode( false )
+	, m_fCorrodeDamage( 0.0f )
+	, m_fCorrodeDuration( 0.0f )
 #endif
 {
 	AddAggregate(&m_damage);
@@ -378,6 +381,10 @@ LTBOOL CProjectile::Setup(CWeapon const* pWeapon, WeaponFireInfo const & info)
 	{
 		m_eInstDamageType = ( DamageType )61;
 	}
+	// Retail 0x1011e38b: CorrodeAmount is the damage, CorrodeDuration the time.
+	m_bCorrode = info.subroutineFire.abActive[kSubFire_Corrode];
+	m_fCorrodeDamage = m_bCorrode ? info.subroutineFire.fCorrodeAmount : 0.0f;
+	m_fCorrodeDuration = m_bCorrode ? info.subroutineFire.fCorrodeDuration : 0.0f;
 #endif
 
 	// determine the velocity
@@ -2408,6 +2415,22 @@ void CProjectile::ImpactDamageObject(HOBJECT hDamager, HOBJECT hObj)
 		damage.DoDamage(this, hObj);
 	}
 
+#ifdef _TRONBUILD
+	// Retail 0x10123900: the damage type 34 is [Corrode] of DAMAGETYPES.TXT.
+	if ( m_bCorrode )
+	{
+		damage.eType	 = ( DamageType )34;
+		damage.fDamage	 = m_fCorrodeDamage;
+		damage.fDuration = m_fCorrodeDuration;
+
+		damage.DoDamage(this, hObj);
+
+		if ( getenv( "LT_DEBUG_DAMAGE" ) )
+		{
+			g_pLTServer->CPrint( "LTCORRODE damage=%.2f duration=%.2f", m_fCorrodeDamage, m_fCorrodeDuration );
+		}
+	}
+#endif
 
 
 	// Update player summary info...
@@ -2502,6 +2525,9 @@ void CProjectile::Save(ILTMessage_Write *pMsg, uint32 dwSaveFlags)
 		SAVE_HOBJECT(it->hObject);
 		SAVE_TIME(it->fTime);
 	}
+	SAVE_BOOL(m_bCorrode);
+	SAVE_FLOAT(m_fCorrodeDamage);
+	SAVE_FLOAT(m_fCorrodeDuration);
 #endif
 }
 
@@ -2576,6 +2602,12 @@ void CProjectile::Load(ILTMessage_Read *pMsg, uint32 dwLoadFlags)
 				m_HitObjects.push_back( hit );
 			}
 		}
+	}
+	if( g_pVersionMgr->GetCurrentSaveVersion( ) >= CVersionMgr::kSaveVersion__TronProjectileCorrode )
+	{
+		LOAD_BOOL(m_bCorrode);
+		LOAD_FLOAT(m_fCorrodeDamage);
+		LOAD_FLOAT(m_fCorrodeDuration);
 	}
 #endif
 }

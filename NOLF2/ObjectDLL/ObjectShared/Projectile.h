@@ -132,6 +132,11 @@ class CProjectile : public GameBase
 		// ExplosionDamageMultiplier of the subroutine of the shot (retail Explosion message 0x3f3).
 		// Not saved: a loaded projectile explodes with the ammo damage.
 		LTFLOAT			m_fExplosionDamageMultiplier;
+		// Retail projectile +0x7c..+0x84: the Corrode subroutine of the shot adds a
+		// progressive damage after the impact.
+		bool			m_bCorrode;
+		LTFLOAT			m_fCorrodeDamage;
+		LTFLOAT			m_fCorrodeDuration;
 #endif
 
 		uint8			m_nTeamId;				// The team the projectile is associated with.
