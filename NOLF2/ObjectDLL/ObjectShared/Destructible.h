@@ -177,6 +177,11 @@ class CDestructible : public IAggregate
 {
 	public :
 
+#ifdef _TRONBUILD
+		// True if the trigger message with this first word goes to this aggregate.
+		static bool IsTriggerVerb(const char* szVerb);
+#endif
+
 		CDestructible();
 		virtual ~CDestructible();
 

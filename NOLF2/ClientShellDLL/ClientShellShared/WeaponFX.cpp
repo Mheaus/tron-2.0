@@ -943,6 +943,12 @@ void CWeaponFX::CreateWeaponSpecificFX()
 			// Create a blocked weapon fx...
 			g_pFXButeMgr->CreateImpactFX(m_pAmmo->pBlockedFX, cs);
 		}
+#ifdef _TRONBUILD
+		else if ( IMPACT_TYPE_DEADLY_BLOCKED == m_eImpactType )
+		{
+			g_pFXButeMgr->CreateImpactFX(m_pAmmo->pDeadlyBlockedFX, cs);
+		}
+#endif
 		else if ( IMPACT_TYPE_IMPACT == m_eImpactType )
 		{
 			// Create a ricochet weapon fx...

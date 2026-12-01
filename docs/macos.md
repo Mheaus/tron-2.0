@@ -161,6 +161,52 @@ time. The network timeouts too.
 | `LT_DEBUG_DISC=1` | Logs `LTDISC thrown`, `recall sent` and `returned` with the game time. |
 | `ANGLE_DEFAULT_PLATFORM` | The game sets `metal` if the variable is empty. Set `gl` to try the ANGLE OpenGL back end. |
 
+## Light cycle autopilot (test tool)
+
+The autopilot rides the local light cycle without a person at the keys, so a test can run a light cycle level to its end. It is off by default. The class is `CLightCycleAutopilot` (`NOLF2/ClientShellDLL/TRON/LightCycleAutopilot.h`). Other tools (for example a `ride-route` command of a test bot) build on it: keep its interface and the route file format below stable. Add new route features only as new optional parts, so that old route files load without a change.
+
+| Variable | Effect |
+|---|---|
+| `LT_LC_AUTOPILOT=1` | Turns the autopilot on. Without a route, it rides with sensors like the AI riders and goes to the waypoints of `LTAutopilotGoal`. |
+| `LT_LC_ROUTE=<file>` | Follows the route file. Give an absolute path: the game runs in its run dir. The route starts at the start point of the level. After a retry (a ride from a checkpoint), the route stops. |
+| `LT_DEBUG_LIGHTCYCLE=1` | Logs the light cycle events (`LTCYCLE ...`), the autopilot plans and turns among them. `nocrash` also keeps the local cycle alive. |
+
+Console variables (set them with `LT_DEBUG_INPUTFILE`, line `console LTAutopilotLeg "gate5"`):
+
+| Variable | Effect |
+|---|---|
+| `LTAutopilotLeg` | The name of an `exit` leg. The autopilot leaves its loop or hold and follows that leg. The game clears it at the start of each ride. |
+| `LTAutopilotGoal` | `x z [x z ...]`: waypoints of the autopilot without a route. A reached waypoint (400 units) is dropped from the list. |
+
+Interface of `CLightCycleAutopilot`:
+
+- `static bool IsEnabled()`: true with `LT_LC_AUTOPILOT=1`.
+- `void Reset()`: call it when a ride starts (a race or a retry). It loads the route file at the first ride.
+- `void Update(CLightCycleClientMgr&)`: call it once each frame while the local cycle rides. It turns the cycle with the left and right commands, and uses a held powerup at once.
+
+### Route file
+
+A text file, one line for each part: `<name>|<data>`. The legs run in the order of the file.
+
+| Line | Meaning |
+|---|---|
+| `grid\|<file>` | The clearance grid of the planner (absolute path). Required. |
+| `<name>\|x z x z ...` | A path: turn points on the floor. Each part between two points is along the x axis or the z axis. The first point is the start of the leg. |
+| `<name>\|loop x z x z ...` | A closed hold loop. The leg before it is the approach and ends at the first loop point. The loop must be longer than the trail. |
+| `<name>\|hold x0 z0 x1 z1` | A hold without a loop in the rectangle. |
+| `<name>\|exit x z x z ...` | A path that starts only when `LTAutopilotLeg` names it. If its first point is a point of the loop, the cycle rides the loop to it. Else the planner plans a way to it. |
+
+After the points, each leg can have parts, each one after a `;`:
+
+- `; closed x0 z0 x1 z1 [x0 z0 x1 z1 ...]`: boxes of closed gates. The plans of the leg do not cross them.
+- `; region x0 z0 x1 z1`: the rectangle of the hold that replaces a cut loop.
+
+The autopilot logs an unknown part, a leg with bad points and a file that it cannot read, and then it does not use them.
+
+Headings: 0 is +x, 1 is +z, 2 is -x, 3 is -z. If a trail blocks the route, the planner (`LightCyclePlanner.cpp`, without engine types) plans a detour to a later point of the route, or holds in the region and comes back to the route later.
+
+Grid file (`LCG1`): the 4 bytes `LCG1`, two `int32` (cells along x, cells along z), three `float` (x and z of the corner, cell size), then one byte for each cell, row by row along x: the distance to the nearest map obstacle in steps of 8 units. The route tools (`plan.mjs`, `verify.mjs`, the `sim` simulator) are outside the repository: they read the retail world files, which the repository must not contain.
+
 ## Program warm-up
 
 ANGLE on Metal builds each generated fixed-function program in about 1 ms when the Metal shader

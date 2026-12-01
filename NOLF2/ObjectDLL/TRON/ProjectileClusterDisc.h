@@ -47,6 +47,9 @@ protected:
 
 	void                CreateBurstExplosion();
 
+	virtual void        Save( ILTMessage_Write *pMsg, uint32 dwSaveFlags );
+	virtual void        Load( ILTMessage_Read *pMsg, uint32 dwLoadFlags );
+
 	struct ClusterDiscAngle
 	{
 		float fYaw;
@@ -60,8 +63,7 @@ protected:
 	// number of shards to emit
 	int                 nShardsTotal;
 
-	// The ammo of the burst explosion, from the Cluster subroutine. It is not
-	// saved: a cluster disc in flight at a save makes no explosion after the load.
+	// The ammo of the burst explosion, from the Cluster subroutine.
 	uint8               m_nBurstExplosionAmmoId = WMGR_INVALID_ID;
 
 };

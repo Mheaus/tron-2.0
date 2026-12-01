@@ -114,6 +114,15 @@ CMDMGR_BEGIN_REGISTER_CLASS( CTronPlayerObj )
 	CMDMGR_ADD_MSG( UNLOCKWEAPON,	1,		NULL,			"UNLOCKWEAPON")
 	CMDMGR_ADD_MSG( MANAGESUBS,		1,		NULL,			"MANAGESUBS")
 	CMDMGR_ADD_MSG( SETSUBHELP,		2,		NULL,			"SETSUBHELP <note>")
+	CMDMGR_ADD_MSG_ARG_RANGE( ANNOUNCEMENT,	2,	3,	NULL,	"ANNOUNCEMENT <string id> [build points]")
+	CMDMGR_ADD_MSG( ANNOUNCEMENTFINALVERSIONNUMBER,	1,	NULL,	"ANNOUNCEMENTFINALVERSIONNUMBER")
+	CMDMGR_ADD_MSG( WAVECOMPLETE,	1,		NULL,			"WAVECOMPLETE")
+	CMDMGR_ADD_MSG( SPAWNAICYCLES,	1,		NULL,			"SPAWNAICYCLES")
+	CMDMGR_ADD_MSG( KILLALLAILC,	1,		NULL,			"KILLALLAILC")
+	CMDMGR_ADD_MSG( MAXZOOM,		2,		NULL,			"MAXZOOM <zoom>")
+	CMDMGR_ADD_MSG( 3PCAM,			1,		NULL,			"3PCAM")
+	CMDMGR_ADD_MSG( 1PCAM,			1,		NULL,			"1PCAM")
+	CMDMGR_ADD_MSG( ENABLELCDIALOG,	-1,		NULL,			"ENABLELCDIALOG [0|1]")
 CMDMGR_END_REGISTER_CLASS( CTronPlayerObj, CPlayerObj )
 
 // Subroutine states
@@ -288,6 +297,18 @@ bool CTronPlayerObj::HandleMessageProjectile( HOBJECT hSender,
 		case MPROJ_START_SWAT_BLOCK:
 		{
 			// Retail: the swat block gives no defence (only the hold block does).
+			return true;
+		}
+
+		case MPROJ_BLOCKED:
+		{
+			// Retail 0x10062892: the disc gives the impact type of the block, and the client plays its view effect.
+			uint8 nImpactType = pMsg->Readuint8();
+			CAutoMessage cMsg;
+			cMsg.Writeuint8( MID_PROJECTILE );
+			cMsg.Writeuint8( MPROJ_BLOCKED );
+			cMsg.Writeuint8( nImpactType );
+			g_pLTServer->SendToClient( cMsg.Read(), m_hClient, MESSAGE_GUARANTEED );
 			return true;
 		}
 
@@ -860,6 +881,49 @@ bool CTronPlayerObj::HandleEnergyAndWeaponCommand(const CParsedMsg &cMsg)
 
 // ----------------------------------------------------------------------- //
 //
+//	ROUTINE:	CTronPlayerObj::HandleAnnouncementCommand
+//
+//	PURPOSE:	The retail player commands ANNOUNCEMENT (OBJECT.LTO 0x10067c60)
+//				and ANNOUNCEMENTFINALVERSIONNUMBER (0x1006526c)
+//
+// ----------------------------------------------------------------------- //
+
+bool CTronPlayerObj::HandleAnnouncementCommand(const CParsedMsg &cMsg)
+{
+	static CParsedMsg::CToken s_cTok_Announcement("ANNOUNCEMENT");
+	static CParsedMsg::CToken s_cTok_AnnouncementFinalVersion("ANNOUNCEMENTFINALVERSIONNUMBER");
+
+	const CParsedMsg::CToken &cCommand = cMsg.GetArg(0);
+	CAutoMessage cAnnounceMsg;
+	if (cCommand == s_cTok_Announcement)
+	{
+		if (cMsg.GetArgCount() < 2)
+		{
+			g_pLTServer->CPrint("ANNOUNCEMENT: no string id. Ignoring the command.");
+			return true;
+		}
+		cAnnounceMsg.Writeuint8(MID_ANNOUNCEMENT);
+		cAnnounceMsg.Writeuint32((uint32)atoi(cMsg.GetArg(1)));
+		cAnnounceMsg.Writeuint32(cMsg.GetArgCount() > 2 ? (uint32)atoi(cMsg.GetArg(2)) : 0);
+	}
+	else if (cCommand == s_cTok_AnnouncementFinalVersion)
+	{
+		cAnnounceMsg.Writeuint8(MID_ANNOUNCEMENT_FINAL_VERSION);
+	}
+	else
+	{
+		return false;
+	}
+
+	if (m_hClient)
+	{
+		g_pLTServer->SendToClient(cAnnounceMsg.Read(), m_hClient, MESSAGE_GUARANTEED);
+	}
+	return true;
+}
+
+// ----------------------------------------------------------------------- //
+//
 //	ROUTINE:	CTronPlayerObj::UseEnergy
 //
 //	PURPOSE:	Take the energy of a weapon shot from the player
@@ -1109,16 +1173,6 @@ static bool IsBlockableDamage( DamageType eType )
 	}
 }
 
-void CTronPlayerObj::SendBlockedMessage( float fDefense ) const
-{
-	CAutoMessage cMsg;
-	cMsg.Writeuint8( MID_PROJECTILE );
-	cMsg.Writeuint8( MPROJ_BLOCKED );
-	cMsg.Writeuint8( m_cDefendType );
-	cMsg.Writefloat( fDefense );
-	g_pLTServer->SendToClient( cMsg.Read(), m_hClient, MESSAGE_GUARANTEED );
-}
-
 bool CTronPlayerObj::FilterDamage( DamageStruct *pDamageStruct )
 {
 	if ( IsDefending() && IsBlockableDamage( pDamageStruct->eType ) )
@@ -1130,11 +1184,6 @@ bool CTronPlayerObj::FilterDamage( DamageStruct *pDamageStruct )
 		if ( getenv( "LT_DEBUG_DAMAGE" ) )
 		{
 			g_pLTServer->CPrint( "LTBLOCK type=%d defense=%.2f damage %.1f -> %.1f", (int)pDamageStruct->eType, fDefense, fBefore, LTMAX( pDamageStruct->fDamage, 0.0f ) );
-		}
-
-		if ( fDefense > 0.0f && WMGR_INVALID_ID != pDamageStruct->nAmmoId )
-		{
-			SendBlockedMessage( fDefense );
 		}
 
 		// Retail: a block that stops all the damage cancels the hit.
@@ -1314,7 +1363,7 @@ bool CTronPlayerObj::OnTrigger(HOBJECT hSender, const CParsedMsg &cMsg)
 	static CParsedMsg::CToken s_cTok_Add_Build_Points(TRIGGER_ADD_BUILD_POINTS);
 	static CParsedMsg::CToken s_cTok_Acquire_PSet(TRIGGER_ACQUIRE_PSET);
 
-	if (HandleEnergyAndWeaponCommand(cMsg))
+	if (HandleEnergyAndWeaponCommand(cMsg) || HandleAnnouncementCommand(cMsg))
 	{
 		return true;
 	}

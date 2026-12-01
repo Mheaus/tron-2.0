@@ -33,8 +33,9 @@ namespace
 {
 	// A new object reaches the clients after this frame.
 	const float kSendDelay = 0.2f;
-	// About the height of a cycle and its rider above the floor.
-	const float kRiderHeight = 64.0f;
+	// The body of a cycle and its rider above the floor. The levels put powerups at the height of the cycle
+	// spawn points: 64 above the floor in m02-01, 128 in m06-03.
+	const float kRiderHeight = 128.0f;
 }
 
 LightCyclePowerup::LightCyclePowerup() : GameBase(OT_NORMAL)

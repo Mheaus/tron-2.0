@@ -5775,6 +5775,25 @@ const char* CInterfaceMgr::GetCurrentMovie()
 {
 	const char* pMovie = LTNULL;
 
+#ifdef _TRONBUILD
+	// Retail 100ce360: three movies.
+	switch (m_nCurMovie)
+	{
+		case 0 :
+			pMovie = "Movies\\DisnLogo.bik";
+		break;
+
+		case 1 :
+			pMovie = "Movies\\lithLogo.bik";
+		break;
+
+		case 2 :
+			pMovie = "Movies\\nvidia.bik";
+		break;
+
+		default : break;
+	}
+#else
 	switch (m_nCurMovie)
 	{
 		case eSierra :
@@ -5795,6 +5814,7 @@ const char* CInterfaceMgr::GetCurrentMovie()
 
 		default : break;
 	}
+#endif
 
 	return pMovie;
 }

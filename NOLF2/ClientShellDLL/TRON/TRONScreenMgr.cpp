@@ -32,6 +32,9 @@
 #include "ScreenHostConnection.h"
 #include "ScreenHostGame.h"
 #include "ScreenHostMaps.h"
+#include "ScreenLightCycleCircuit.h"
+#include "ScreenLightCycleVictory.h"
+#include "ScreenLightCyclePlayerConfig.h"
 #include "ScreenJoinServerList.h"
 #include "ScreenServerInfo.h"
 #include "ScreenJoin.h"
@@ -86,17 +89,10 @@ CTronScreenMgr::CTronScreenMgr()
 {
 	m_eCurrentScreenID = SCREEN_ID_NONE;
 	m_eLastScreenID = SCREEN_ID_NONE;
-
-	// This is a temporary wav file sound until we
-	// get a real direct music solution in... 
-	// Which is already hooked up in interfacemgr
-	// (SetMenuMusic())
-	m_hMenuSnd = LTNULL;
 }
 
 CTronScreenMgr::~CTronScreenMgr()
 {
-	KillMenuMusic();
 }
 
 
@@ -246,6 +242,15 @@ void CTronScreenMgr::AddScreen(eScreenID screenID)
 	case SCREEN_ID_POSTLOAD:
 		pScreen = debug_new(CScreenPostload);
 		break;
+	case SCREEN_ID_LIGHTCYCLE_CIRCUIT:
+		pScreen = debug_new(CScreenLightCycleCircuit);
+		break;
+	case SCREEN_ID_LIGHTCYCLE_PLAYER_CONFIG:
+		pScreen = debug_new(CScreenLightCyclePlayerConfig);
+		break;
+	case SCREEN_ID_LIGHTCYCLE_VICTORY:
+		pScreen = debug_new(CScreenLightCycleVictory);
+		break;
 	default:
 		break;
 	}
@@ -273,27 +278,4 @@ uint16 CTronScreenMgr::GetScreenIDFromName(char * pName)
 			return (i);
 	}
 	return 999;
-}
-
-void CTronScreenMgr::ExitScreens()
-{
-	KillMenuMusic();
-	CScreenMgr::ExitScreens();
-}
-
-void CTronScreenMgr::PlayMenuMusic()
-{
-	if(!m_hMenuSnd)
-	{
-		m_hMenuSnd = g_pClientSoundMgr->PlaySoundLocal("Music/TronTheme.wav", SOUNDPRIORITY_PLAYER_HIGH, PLAYSOUND_LOOP | PLAYSOUND_GETHANDLE);
-	}
-}
-
-void CTronScreenMgr::KillMenuMusic()
-{
-	if(m_hMenuSnd)
-	{
-		g_pLTClient->SoundMgr()->KillSound(m_hMenuSnd);
-		m_hMenuSnd = NULL;
-	}
 }

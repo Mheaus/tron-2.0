@@ -246,6 +246,12 @@ bool CLightCycleAutopilot::LoadRoute()
 			char szWord[16] = "";
 			int nUsed = 0;
 			sscanf(szPart, " %15s%n", szWord, &nUsed);
+			if (strcmp(szWord, "region") && strcmp(szWord, "closed"))
+			{
+				g_pLTClient->CPrint("LTCYCLE autopilot route: leg %s has an unknown part \"%s\"; the autopilot does not use it", sName.c_str(), szWord);
+				szPart = szNext;
+				continue;
+			}
 			std::vector<float>& aOut = !strcmp(szWord, "region") ? leg.aRegion : leg.aClosed;
 			float f;
 			const char* sz = szPart + nUsed;

@@ -7,6 +7,9 @@
 #include "LightCycleClientMgr.h"
 #include "LightCycleButeMgr.h"
 #include "RetailStrings.h"
+#include "LightCycleGame.h"
+#include "CircuitButeMgr.h"
+#include "ClientUtilities.h"
 #include <stdio.h>
 
 namespace
@@ -14,6 +17,29 @@ namespace
 	const uint32 kTextColor = 0xFFFFFFFF;
 	// A rider that crashed stays in the roster, dimmed. Not taken from retail.
 	const uint32 kCrashedColor = 0x60FFFFFF;
+
+	// Retail CRES string IDs of the circuit intro.
+	enum
+	{
+		kStrTrailLength = 9695,
+		kStrCurrentWave = 9696,
+		kStrCurrentLives = 9697,
+		kStrGameSpeed = 9698,
+		kStrFirstSpeedName = 9664,
+		kStrFirstTrailName = 9668,
+	};
+
+	std::string HudText(int nId)
+	{
+		char szText[256];
+		if (!LoadRetailString(nId, szText, sizeof(szText)))
+		{
+			g_pLTClient->CPrint("HUDLightCycle: the retail string %d is missing", nId);
+			return std::string();
+		}
+		TextColorRuns runs;
+		return StripTextColorTags(szText, runs);
+	}
 }
 
 CHUDLightCycle::CHUDLightCycle()
@@ -36,6 +62,23 @@ CHUDLightCycle::CHUDLightCycle()
 	m_nRosterLineOffset = 4;
 	m_bRosterIconScaling = true;
 	m_RosterIconSize = LTIntPt(32, 16);
+	m_LivesIconPos = LTIntPt(625, 0);
+	m_nLivesTextOffset = 4;
+	m_nLivesTextHeight = 16;
+	m_pLivesStr = LTNULL;
+	m_nShownLives = -1;
+	m_IntroPos = LTIntPt(320, 8);
+	m_nIntroVBorder = 6;
+	m_nIntroHBorder = 10;
+	m_nIntroTitleHeight = 22;
+	m_nIntroEntryHeight = 16;
+	m_nIntroTitleSpace = 6;
+	m_nIntroEntrySpace = 6;
+	m_nIntroHeaderOffset = -100;
+	m_nIntroValueOffset = 60;
+	m_fIntroTime = 4.0f;
+	m_fIntroShownFor = -2.0f;
+	m_pIntroTitle = LTNULL;
 }
 
 LTBOOL CHUDLightCycle::Init()
@@ -53,9 +96,39 @@ void CHUDLightCycle::ClearRoster()
 	m_Roster.clear();
 }
 
+void CHUDLightCycle::ClearIntro()
+{
+	auto* pFonts = g_pLTClient->GetFontManager();
+	if (m_pIntroTitle) pFonts->DestroyPolyString(m_pIntroTitle);
+	m_pIntroTitle = LTNULL;
+	for (uint32 i = 0; i < m_IntroHeaders.size(); i++) pFonts->DestroyPolyString(m_IntroHeaders[i]);
+	for (uint32 i = 0; i < m_IntroValues.size(); i++) pFonts->DestroyPolyString(m_IntroValues[i]);
+	m_IntroHeaders.clear();
+	m_IntroValues.clear();
+	m_fIntroShownFor = -2.0f;
+}
+
+CUIPolyString* CHUDLightCycle::CreateText(const char* szText, int nHeight, float fY)
+{
+	CUIPolyString* pStr = g_pLTClient->GetFontManager()->CreatePolyString(g_pInterfaceResMgr->GetFont(m_nRosterFont), szText, 0.0f, 0.0f);
+	if (pStr)
+	{
+		pStr->SetCharScreenHeight((uint8)(nHeight * fY));
+		pStr->SetColor(kTextColor);
+	}
+	return pStr;
+}
+
 void CHUDLightCycle::Term()
 {
 	ClearRoster();
+	ClearIntro();
+	if (m_pLivesStr)
+	{
+		g_pLTClient->GetFontManager()->DestroyPolyString(m_pLivesStr);
+		m_pLivesStr = LTNULL;
+	}
+	m_nShownLives = -1;
 	if (m_pSpeedStr)
 	{
 		g_pLTClient->GetFontManager()->DestroyPolyString(m_pSpeedStr);
@@ -81,10 +154,26 @@ void CHUDLightCycle::UpdateLayout()
 	m_nRosterLineOffset = g_pLayoutMgr->GetInt(szTag, "RosterLineOffset", 4);
 	m_bRosterIconScaling = g_pLayoutMgr->GetInt(szTag, "RosterEnableIconScaling", 1) != 0;
 	m_RosterIconSize = g_pLayoutMgr->GetPoint(szTag, "RosterIconBaseSizeIfScalingIsEnabled");
+	m_LivesIconPos = g_pLayoutMgr->GetPoint(szTag, "LivesIconPos");
+	m_nLivesTextOffset = g_pLayoutMgr->GetInt(szTag, "LivesTextOffset", 4);
+	m_nLivesTextHeight = g_pLayoutMgr->GetInt(szTag, "LivesTextHeight", 16);
+	m_IntroPos = g_pLayoutMgr->GetPoint(szTag, "IntroMasterPos");
+	m_nIntroVBorder = g_pLayoutMgr->GetInt(szTag, "IntroVFrameBorder", 6);
+	m_nIntroHBorder = g_pLayoutMgr->GetInt(szTag, "IntroHFrameBorder", 10);
+	m_nIntroTitleHeight = g_pLayoutMgr->GetInt(szTag, "IntroTitleHeight", 22);
+	m_nIntroEntryHeight = g_pLayoutMgr->GetInt(szTag, "IntroEntryHeight", 16);
+	m_nIntroTitleSpace = g_pLayoutMgr->GetInt(szTag, "IntroTitleSpace", 6);
+	m_nIntroEntrySpace = g_pLayoutMgr->GetInt(szTag, "IntroEntrySpace", 6);
+	m_nIntroHeaderOffset = g_pLayoutMgr->GetInt(szTag, "IntroHeaderOffset", -100);
+	m_nIntroValueOffset = g_pLayoutMgr->GetInt(szTag, "IntroValueOffset", 60);
+	m_fIntroTime = g_pLayoutMgr->GetFloat(szTag, "IntroValueTime", 4.0f);
 
 	char szName[128];
 	g_pLayoutMgr->GetString(szTag, "SpeedometerTexturedFrameName", szName, sizeof(szName));
 	m_Frame.Load(szName);
+	szName[0] = 0;
+	g_pLayoutMgr->GetString(szTag, "IntroTexturedFrameName", szName, sizeof(szName));
+	m_IntroFrame.Load(szName);
 
 	for (int i = 0; i < kLCPowerup_Count; i++)
 	{
@@ -145,6 +234,8 @@ void CHUDLightCycle::Render()
 	}
 
 	RenderRoster(fX, fY);
+	RenderLives(fX, fY);
+	RenderIntro(fX, fY);
 
 	uint8 nPowerup = cycleMgr.GetLocalPowerup();
 	if (nPowerup < kLCPowerup_Count && m_ahIcons[nPowerup])
@@ -237,5 +328,114 @@ void CHUDLightCycle::RenderRoster(float fX, float fY)
 			fLineH = LTMAX(fLineH, fTextH);
 		}
 		fTop += fLineH + m_nRosterLineOffset * fY;
+	}
+}
+
+void CHUDLightCycle::RenderLives(float fX, float fY)
+{
+	CLightCycleGame& game = CLightCycleGame::Instance();
+	if (!game.IsCircuit()) return;
+
+	int nLives = game.GetLives();
+	if (!m_pLivesStr || nLives != m_nShownLives)
+	{
+		char szLives[16];
+		sprintf(szLives, "%d", nLives);
+		if (m_pLivesStr) g_pLTClient->GetFontManager()->DestroyPolyString(m_pLivesStr);
+		m_pLivesStr = CreateText(szLives, m_nLivesTextHeight, fY);
+		m_nShownLives = nLives;
+	}
+
+	// LivesIconPos is the upper right corner of the icon. The count is left of it.
+	float fRight = m_LivesIconPos.x * fX;
+	float fTop = m_LivesIconPos.y * fY;
+	float fIconW = 0.0f, fIconH = (float)m_nLivesTextHeight * fY;
+	const LIGHTCYCLE_COLOR* pColor = CLightCycleButeMgr::Instance()->GetColor(game.GetPlayerCycle().c_str());
+	HTEXTURE hIcon = (pColor && pColor->szHUDLivesIconTex[0]) ? g_pInterfaceResMgr->GetTexture(pColor->szHUDLivesIconTex) : LTNULL;
+	if (hIcon)
+	{
+		uint32 w = 0, h = 0;
+		g_pTexInterface->GetTextureDims(hIcon, w, h);
+		fIconW = w * fX;
+		fIconH = h * fY;
+		LT_POLYFT4 poly;
+		g_pDrawPrim->SetXYWH(&poly, fRight - fIconW, fTop, fIconW, fIconH);
+		g_pDrawPrim->SetUVWH(&poly, 0.0f, 0.0f, 1.0f, 1.0f);
+		g_pDrawPrim->SetRGBA(&poly, kTextColor);
+		g_pDrawPrim->SetTexture(hIcon);
+		g_pDrawPrim->DrawPrim(&poly);
+	}
+	if (m_pLivesStr)
+	{
+		float fTextH = (float)m_nLivesTextHeight * fY;
+		m_pLivesStr->SetPosition(fRight - fIconW - m_nLivesTextOffset * fX - m_pLivesStr->GetWidth(), fTop + (fIconH - fTextH) / 2.0f);
+		m_pLivesStr->Render();
+	}
+}
+
+void CHUDLightCycle::RenderIntro(float fX, float fY)
+{
+	CLightCycleGame& game = CLightCycleGame::Instance();
+	float fStart = game.GetWaveStartTime();
+	if (game.GetMode() == kLCGameMode_None || fStart < 0.0f) return;
+	float fNow = g_pLTClient->GetTime();
+	if (fNow - fStart > m_fIntroTime) return;
+
+	if (m_fIntroShownFor != fStart)
+	{
+		ClearIntro();
+		m_fIntroShownFor = fStart;
+		const CIRCUIT* pCircuit = game.IsCircuit() ? CCircuitButeMgr::Instance()->GetCircuit(game.GetCircuit()) : NULL;
+		m_pIntroTitle = CreateText(pCircuit ? HudText(pCircuit->nCircuitNameId).c_str() : " ", m_nIntroTitleHeight, fY);
+
+		char szValue[32];
+		std::vector<std::pair<std::string, std::string> > entries;
+		if (game.IsCircuit())
+		{
+			sprintf(szValue, "%d / %d", game.GetWave() + 1, game.GetWaveCount());
+			entries.push_back(std::make_pair(HudText(kStrCurrentWave), std::string(szValue)));
+			sprintf(szValue, "%d", game.GetLives());
+			entries.push_back(std::make_pair(HudText(kStrCurrentLives), std::string(szValue)));
+		}
+		if (game.GetSpeedId() >= 0)
+			entries.push_back(std::make_pair(HudText(kStrGameSpeed), HudText(kStrFirstSpeedName + game.GetSpeedId())));
+		if (game.GetTrailId() >= 0)
+			entries.push_back(std::make_pair(HudText(kStrTrailLength), HudText(kStrFirstTrailName + game.GetTrailId())));
+		for (uint32 i = 0; i < entries.size(); i++)
+		{
+			m_IntroHeaders.push_back(CreateText(entries[i].first.c_str(), m_nIntroEntryHeight, fY));
+			m_IntroValues.push_back(CreateText(entries[i].second.c_str(), m_nIntroEntryHeight, fY));
+		}
+	}
+
+	// IntroMasterPos is the top middle of the frame.
+	float fCenter = m_IntroPos.x * fX;
+	float fHeight = (float)(2 * m_nIntroVBorder + m_nIntroTitleHeight + m_nIntroTitleSpace);
+	fHeight += m_IntroHeaders.size() * (float)(m_nIntroEntryHeight + m_nIntroEntrySpace);
+	float fHalfW = (float)LTMAX(-m_nIntroHeaderOffset, m_nIntroValueOffset) + m_nIntroHBorder + 60.0f;
+	if (m_pIntroTitle) fHalfW = LTMAX(fHalfW * fX, m_pIntroTitle->GetWidth() / 2.0f + m_nIntroHBorder * fX) / fX;
+	float fTop = m_IntroPos.y * fY;
+	m_IntroFrame.Draw(fCenter - fHalfW * fX, fTop, fCenter + fHalfW * fX, fTop + fHeight * fY);
+
+	float fLine = fTop + m_nIntroVBorder * fY;
+	if (m_pIntroTitle)
+	{
+		m_pIntroTitle->SetPosition(fCenter - m_pIntroTitle->GetWidth() / 2.0f, fLine);
+		m_pIntroTitle->Render();
+	}
+	fLine += (m_nIntroTitleHeight + m_nIntroTitleSpace) * fY;
+	for (uint32 i = 0; i < m_IntroHeaders.size(); i++)
+	{
+		if (m_IntroHeaders[i])
+		{
+			m_IntroHeaders[i]->SetPosition(fCenter + m_nIntroHeaderOffset * fX, fLine);
+			m_IntroHeaders[i]->Render();
+		}
+		if (m_IntroValues[i])
+		{
+			m_IntroValues[i]->SetPosition(fCenter + m_nIntroValueOffset * fX, fLine);
+			m_IntroValues[i]->Render();
+		}
+		fLine += (m_nIntroEntryHeight + m_nIntroEntrySpace) * fY;
 	}
 }

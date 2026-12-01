@@ -257,6 +257,15 @@ struct DISCCLASSDATA : public PROJECTILECLASSDATA
 	// the flight time after the target is lost.
 	float			fTargetAngleTrackThreshold;
 	float			fLostTargetFlightTime;
+	bool			bReturnToOwner;
+	// Retail effect when a disc that does not return goes away in flight.
+	char			szDestroyedInFlightFXName[ FXBMGR_MAX_NAME_LENGTH ];
+	char			szDeadlyBlockedPVFXName[ FXBMGR_MAX_NAME_LENGTH ];
+	// Retail magnetic homing: the pull of a character on the disc. The angle is in radians.
+	float			fMagneticRadius;
+	float			fMagneticMiddleInfluence;
+	float			fMagneticEdgeInfluence;
+	float			fMagneticAngleMax;
 #endif
 };
 

@@ -1,5 +1,6 @@
 #include "Stdafx.h"
 #include "LightCycleClientMgr.h"
+#include "LightCycleGame.h"
 #include "CommandIDs.h"
 #include "LightCycleShared.h"
 #include "GameClientShell.h"
@@ -116,6 +117,7 @@ CLightCycleClientMgr::CLightCycleClientMgr()
 	m_fCamGlideStart = -1.0f;
 	m_vCamPos.Init();
 	m_bCamThirdPerson = true;
+	m_fCamMaxZoom = kCamMaxZoom;
 	m_fCamLookTime = 0.0f;
 	m_fCamPitchOffset = 0.0f;
 }
@@ -207,6 +209,8 @@ void CLightCycleClientMgr::OnEnterWorld()
 	m_hCanvas = LTNULL;
 	m_hLocalModel = LTNULL;
 	m_fRetryTime = -1.0f;
+	m_fCamMaxZoom = kCamMaxZoom;
+	CLightCycleGame::Instance().OnEnterWorld();
 }
 
 void CLightCycleClientMgr::OnExitWorld()
@@ -240,6 +244,29 @@ void CLightCycleClientMgr::OnMessage(ILTMessage_Read* pMsg)
 
 		case LCI_RACE_SKIP:
 			m_bRaceSkip = pMsg->Readbool();
+			break;
+
+		case LCI_MAX_ZOOM:
+		{
+			m_fCamMaxZoom = pMsg->Readfloat();
+			float fZoom = GetConsoleFloat("LCCamZoom", kCamZoomDefault);
+			if (fZoom > m_fCamMaxZoom && m_fCamMaxZoom >= kCamMinZoom) WriteConsoleFloat("LCCamZoom", m_fCamMaxZoom);
+			if (m_bDebug) g_pLTClient->CPrint("LTCYCLE camera max zoom %.0f", m_fCamMaxZoom);
+		}
+		break;
+
+		case LCI_CAMERA_VIEW:
+		{
+			bool bThirdPerson = pMsg->Readuint8() != 0;
+			WriteConsoleFloat("LCThirdPersonCam", bThirdPerson ? 1.0f : 0.0f);
+			if (m_bDebug) g_pLTClient->CPrint("LTCYCLE camera view %s person", bThirdPerson ? "third" : "first");
+		}
+		break;
+
+		case LCI_GAME_SETTINGS:
+			CLightCycleGame::Instance().OnGameSettings(pMsg);
+			if (m_bDebug) g_pLTClient->CPrint("LTCYCLE game settings: speed x%.2f, trail %.0f", CLightCycleButeMgr::Instance()->GetSpeedScalar(),
+				CLightCycleButeMgr::Instance()->GetMaxTrailLength(NULL));
 			break;
 
 		case LCI_POWERUP_SHOW:		HandlePowerupShow(pMsg);	break;
@@ -350,7 +377,7 @@ void CLightCycleClientMgr::HandleAdd(ILTMessage_Read* pMsg)
 
 	const LIGHTCYCLE_COLOR* pColor = CLightCycleButeMgr::Instance()->GetColor(nColorId);
 	const LIGHTCYCLE_TYPE* pType = pColor ? CLightCycleButeMgr::Instance()->GetType(pColor->nCycleType) : NULL;
-	pCyclist->Trail.SetMaxLength(pType ? pType->fMaxTrailLength : 0.0f);
+	pCyclist->Trail.SetMaxLength(CLightCycleButeMgr::Instance()->GetMaxTrailLength(pType));
 
 	for (uint16 i = 0; i < nPoints; i++)
 	{
@@ -1161,7 +1188,7 @@ void CLightCycleClientMgr::UpdateCamera(HOBJECT hCamera)
 	float fZoomDir = (g_pLTClient->IsCommandOn(COMMAND_ID_ZOOM_IN) ? -1.0f : 0.0f) + (g_pLTClient->IsCommandOn(COMMAND_ID_ZOOM_OUT) ? 1.0f : 0.0f);
 	if (fZoomDir != 0.0f)
 	{
-		float fZoom = LTCLAMP(GetConsoleFloat("LCCamZoom", kCamZoomDefault) + fZoomDir * kCamZoomSpeed * fFrameTime, kCamMinZoom, kCamMaxZoom);
+		float fZoom = LTCLAMP(GetConsoleFloat("LCCamZoom", kCamZoomDefault) + fZoomDir * kCamZoomSpeed * fFrameTime, kCamMinZoom, LTMAX(kCamMinZoom, m_fCamMaxZoom));
 		WriteConsoleFloat("LCCamZoom", fZoom);
 		if (m_bDebug) g_pLTClient->CPrint("LTCYCLE camera zoom %.0f", fZoom);
 	}
@@ -1259,6 +1286,8 @@ void CLightCycleClientMgr::UpdateCamera(HOBJECT hCamera)
 
 void CLightCycleClientMgr::ShowRetryQuestion()
 {
+	if (CLightCycleGame::Instance().OnLocalCrash()) return;
+
 	char szText[256];
 	if (!LoadRetailString(kRetryStringId, szText, sizeof(szText)))
 	{

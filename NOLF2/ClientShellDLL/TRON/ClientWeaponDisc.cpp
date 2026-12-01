@@ -19,6 +19,7 @@
 #include "PlayerStats.h"
 #include "RatingMgr.h"
 #include "FXButeMgr.h"
+#include "ImpactType.h"
 #ifdef _TRONBUILD
 #include "SubroutineMgr.h"
 #include "ProfileMgr.h"
@@ -684,6 +685,32 @@ bool CClientWeaponDisc::HandleMessageProjectile( uint8 messageID,
 
 		case MPROJ_BLOCKED:
 		{
+#ifdef _TRONBUILD
+			// Retail 0x10019340 and 0x1001a2f0: the server gives the impact type of the block.
+			uint8 nImpactType = pMsg->Readuint8( );
+			m_bPlayImpactHoldAnimation = true;
+
+			DISCCLASSDATA const *pDiscData = dynamic_cast< DISCCLASSDATA const * >( m_pAmmo->pProjectileFX->pClassData );
+			char const *pszFXName = LTNULL;
+			if ( pDiscData && IMPACT_TYPE_DEADLY_BLOCKED == nImpactType )
+			{
+				pszFXName = pDiscData->szDeadlyBlockedPVFXName;
+			}
+			else if ( pDiscData && IMPACT_TYPE_BLOCKED == nImpactType )
+			{
+				pszFXName = pDiscData->szHoldDefendPVFXName;
+			}
+			if ( pszFXName && pszFXName[0] )
+			{
+				CLIENTFX_LINK clientFXLink;
+				CLIENTFX_CREATESTRUCT fxInit( pszFXName, FXFLAG_REALLYCLOSE, m_hObject );
+				g_pClientFXMgr->CreateClientFX( &clientFXLink, fxInit, LTTRUE );
+				if ( clientFXLink.GetInstance() )
+				{
+					clientFXLink.GetInstance()->m_bPlayerView = LTTRUE;
+				}
+			}
+#else
 			// play a clientfx based on the defense type
 
 			// get the type of defense
@@ -745,6 +772,7 @@ bool CClientWeaponDisc::HandleMessageProjectile( uint8 messageID,
 					clientFXLink.GetInstance()->m_bPlayerView = LTTRUE;
 				}
 			}
+#endif
 		}
 		break;
 

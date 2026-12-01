@@ -37,6 +37,8 @@ struct LCPlanParams
 	float	fHorizon;		// each move of a hold plan needs a free path of this length
 	float	fLookAhead;		// the driver tests this distance of its path against the live walls each frame
 	float	fTurnCost;		// a turn costs as this distance in a path search
+	float	fAreaDepth;		// a hold move scores the fewest own cells seen from its path points up to this distance
+	float	fAreaLen;		// a hold move with a free path of this length competes by its own cells
 	float	fRiderMargin;	// seconds: a cell is the own cell of the local cycle if it is there this much before a rider
 	int		nMaxExpand;		// search limit
 };
@@ -88,6 +90,9 @@ class CLightCyclePlanner
 		void	SetPresentWallsOnly(bool bOn) { m_bPresentOnly = bOn; }
 		// The own cells (reached before the riders) of the move of the last hold plan.
 		int		GetLastArea() const { return m_nLastArea; }
+		// The fewest own cells seen from the turn points of aPath (aPath[0] is the start, reached at fStartDist).
+		// Returns -1 without a region.
+		int		ScorePath(const std::vector<LCPlanPoint>& aPath, float fStartDist);
 
 	private :
 
@@ -106,7 +111,9 @@ class CLightCyclePlanner
 		void	BuildCoarseMap();
 		void	BuildRiderTime();
 		void	BuildAreaCells(float fStartDist);
-		int		VoronoiArea(const Edge& e, float fStart) const;
+		void	BuildHoldGrids(float fStartDist);
+		int		VoronoiArea(const std::vector<Edge>& aPath, size_t nEdges, float fStart) const;
+		int		PathArea(const std::vector<Edge>& aPath, float fStart) const;
 		void	BuildCoarse(std::vector<unsigned char>& aOut, float fAt, float fAppearUntil) const;
 		bool	IsCoarseFree(float x, float z) const;
 		bool	FirstEdge(const LCPlanPoint& p, int nHeading, int h, float fSinceTurn, float fDist, Edge& e) const;
@@ -210,6 +217,7 @@ class CLightCycleDriver
 		int							m_nHoldPlans;
 		float						m_fFrameTime;	// smoothed: a single slow frame does not move the turn point
 		int							m_nFailures;
+		int							m_nHoldArea;	// the own cells of the last hold plan
 };
 
 #endif

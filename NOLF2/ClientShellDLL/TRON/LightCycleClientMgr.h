@@ -152,6 +152,8 @@ class CLightCycleClientMgr
 		float					m_fCamGlideStart;
 		LTVector				m_vCamPos;
 		bool					m_bCamThirdPerson;
+		// MAXZOOM of the level.
+		float					m_fCamMaxZoom;
 		float					m_fCamLookTime;
 		float					m_fCamPitchOffset;	// degrees, manual camera only
 

@@ -128,8 +128,6 @@ void CScreenMain::OnFocus(LTBOOL bFocus)
 {
 	if (bFocus)
 	{
-		((CTronScreenMgr*)m_pScreenMgr)->PlayMenuMusic();
-
 		SetSelection(-1);
 
 		// Make sure we're always disconnected when we get to this screen.  You must abort to get here.
@@ -138,6 +136,9 @@ void CScreenMain::OnFocus(LTBOOL bFocus)
 			g_pInterfaceMgr->StartingNewGame( );
 			g_pLTClient->Disconnect();
 		}
+
+		// The main screen has no game: a load must not start the light cycle game of the last game.
+		g_pClientMultiplayerMgr->GetServerGameOptions( ).m_LightCycle.Clear( );
 
 		// Always assume sp save/load when in the main screen.  This is so the 
 		// "continue game" assumes sp.

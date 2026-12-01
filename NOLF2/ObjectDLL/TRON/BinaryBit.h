@@ -37,6 +37,7 @@ class BinaryBit : public GameBase
 
         virtual	uint32 EngineMessageFn(uint32 messageID, void *pData, LTFLOAT fData);
 		virtual	uint32 ObjectMessageFn(HOBJECT hSender, ILTMessage_Read *pMsg);
+		virtual	bool OnTrigger(HOBJECT hSender, const CParsedMsg &cMsg);
 
 	private :
 

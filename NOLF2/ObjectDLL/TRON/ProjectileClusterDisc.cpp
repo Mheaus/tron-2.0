@@ -20,6 +20,7 @@
 #include "Weapon.h"
 #include "Explosion.h"
 #include "SubroutineButes.h"
+#include "VersionMgr.h"
 
 //
 // LithTech Macros
@@ -53,6 +54,46 @@ CClusterDisc::CClusterDisc()
 
 CClusterDisc::~CClusterDisc()
 {
+}
+
+void CClusterDisc::Save( ILTMessage_Write *pMsg, uint32 dwSaveFlags )
+{
+	CDisc::Save( pMsg, dwSaveFlags );
+	if ( !pMsg )
+	{
+		return;
+	}
+
+	SAVE_DWORD( m_lShardReleaseAngle.size() );
+	for ( ClusterAngleList::const_iterator it = m_lShardReleaseAngle.begin(); it != m_lShardReleaseAngle.end(); ++it )
+	{
+		SAVE_FLOAT( it->fYaw );
+		SAVE_FLOAT( it->fPitch );
+	}
+	SAVE_INT( nShardsTotal );
+	SAVE_BYTE( m_nBurstExplosionAmmoId );
+}
+
+void CClusterDisc::Load( ILTMessage_Read *pMsg, uint32 dwLoadFlags )
+{
+	CDisc::Load( pMsg, dwLoadFlags );
+	if ( !pMsg || g_pVersionMgr->GetCurrentSaveVersion() < CVersionMgr::kSaveVersion__TronDiscFlight )
+	{
+		return;
+	}
+
+	uint32 nAngles;
+	LOAD_DWORD( nAngles );
+	m_lShardReleaseAngle.clear();
+	for ( uint32 i = 0; i < nAngles; ++i )
+	{
+		ClusterDiscAngle angle;
+		LOAD_FLOAT( angle.fYaw );
+		LOAD_FLOAT( angle.fPitch );
+		m_lShardReleaseAngle.push_back( angle );
+	}
+	LOAD_INT( nShardsTotal );
+	LOAD_BYTE( m_nBurstExplosionAmmoId );
 }
 
 
