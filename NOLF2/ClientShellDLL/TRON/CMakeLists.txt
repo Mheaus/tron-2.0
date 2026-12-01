@@ -307,7 +307,8 @@ add_library(${PROJECT_NAME} SHARED
     LightCycleClientMgr.cpp
     ../../Shared/TRON/LightCycleSpeed.cpp
     HUDLightCycle.cpp
-    ../../Shared/TRON/LightCycleLooseWalls.cpp)
+    ../../Shared/TRON/LightCycleLooseWalls.cpp
+    LightCycleAutopilot.cpp)
 
 set_target_properties(${PROJECT_NAME}
     PROPERTIES OUTPUT_NAME CShell)
