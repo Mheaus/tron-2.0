@@ -15,8 +15,8 @@ namespace
 	const char* const s_szSequencer = "Sequencer";
 }
 
-// Retail 0x1001ba50. Retail also has a W_BEGIN_FIRING case, but the port client
-// never uses that state.
+// Retail 0x1001ba50. Retail also has a W_FIRING case that reads a utility
+// subroutine flag. The port does not have that flag yet.
 float CClientWeaponSequencerDisc::GetEnergyCost() const
 {
 	const float fCost = GetEnergyCostBeforeWeaponSubroutine();
@@ -40,6 +40,8 @@ bool CClientWeaponSequencerDisc::HasDiscToThrow() const
 }
 
 // Retail 0x1001bc50. Unlike the base, a disc away never blocks the fire key.
+// The retail state numbers 4, 6, 9 and 10 are W_SWAT_DEFENSE, W_RELOADING,
+// W_DESELECT and W_AUTO_SWITCH. The port enum has other numbers.
 bool CClientWeaponSequencerDisc::IsFireBlockedByEnergy() const
 {
 	if ( HasEnoughEnergy() && HasDiscToThrow() )
@@ -49,10 +51,10 @@ bool CClientWeaponSequencerDisc::IsFireBlockedByEnergy() const
 
 	switch ( GetState() )
 	{
-		case W_FIRED:
 		case W_SWAT_DEFENSE:
 		case W_RELOADING:
-		case W_FIRING_NOAMMO:
+		case W_DESELECT:
+		case W_AUTO_SWITCH:
 			return false;
 		default:
 			return !IsDiscAway();
