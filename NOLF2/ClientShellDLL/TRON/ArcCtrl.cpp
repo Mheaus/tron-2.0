@@ -12,6 +12,7 @@
 
 #include "Stdafx.h"
 #include "ArcCtrl.h"
+#include "Screen4x3.h"
 #include "InterfaceResMgr.h"
 #include "InterfaceMgr.h"
 
@@ -727,10 +728,10 @@ LTBOOL CArcCtrl::Init(LTIntPt pos, float fInner, float fOuter, int nNumSegments)
 {
 	LTBOOL bResult = Init();
 
-	float sx = g_pInterfaceResMgr->GetXRatio();
+	float sx = Get4x3Scale();
 
-	m_Position.x = (int)((float)pos.x * sx);
-	m_Position.y = (int)((float)pos.y * g_pInterfaceResMgr->GetYRatio());
+	m_Position.x = (int)To4x3ScreenX((float)pos.x);
+	m_Position.y = (int)To4x3ScreenY((float)pos.y);
 
 	m_fInnerRadius = fInner * sx;
 	m_fOuterRadius = fOuter * sx;
