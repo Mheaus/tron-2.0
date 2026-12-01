@@ -5305,6 +5305,8 @@
 #define IDS_HELP_LC_DIALOG              30120
 #define IDS_LC_INVERT_MOUSE             30121
 #define IDS_HELP_LC_INVERT_MOUSE        30122
+#define IDS_DISC_AUTOAIM                30123
+#define IDS_HELP_DISC_AUTOAIM           30124
 
 // Next default values for new objects
 // 

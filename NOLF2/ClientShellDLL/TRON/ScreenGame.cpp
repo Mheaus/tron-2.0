@@ -47,6 +47,7 @@ CScreenGame::CScreenGame()
 	m_nLCCamSpeed = 2;
 	m_nLCCamLag = 5;
 	m_bLCDialog = LTTRUE;
+	m_bDiscAutoAim = LTFALSE;
 }
 
 CScreenGame::~CScreenGame()
@@ -64,8 +65,7 @@ LTBOOL CScreenGame::Build()
 	kWidth = g_pLayoutMgr->GetScreenCustomInt(SCREEN_ID_GAME,"SliderWidth");
 
 	// The rows of the retail screen (CSHELL 0x1005b3a7..0x1005b8e5). Retail has no crosshair,
-	// blood or objective message rows. Its "Disc auto aims at enemies" row (3245) needs a disc option
-	// that the port does not have yet.
+	// blood or objective message rows.
 	CLTGUICycleCtrl* pCycle = AddCycle(IDS_DISPLAY_SUBTITLES,IDS_HELP_SUBTITLES,kGap,&m_nSubtitles);
 	char szTmp[64];
     FormatString(IDS_OFF,szTmp,sizeof(szTmp));
@@ -129,6 +129,10 @@ LTBOOL CScreenGame::Build()
 	pSlider->SetSliderRange(0, 10);
 	pSlider->SetSliderIncrement(1);
 
+	pToggle = AddToggle(IDS_DISC_AUTOAIM, IDS_HELP_DISC_AUTOAIM, kGap, &m_bDiscAutoAim );
+	pToggle->SetOnString(szYes);
+	pToggle->SetOffString(szNo);
+
 	pToggle = AddToggle(IDS_LC_THIRDPERSON_CAM, IDS_HELP_LC_THIRDPERSON_CAM, kGap, &m_bLCThirdPersonCam );
 	pToggle->SetOnString(szYes);
 	pToggle->SetOffString(szNo);
@@ -188,6 +192,7 @@ void CScreenGame::OnFocus(LTBOOL bFocus)
 		m_nLCCamSpeed = pProfile->m_nLCCamSpeed;
 		m_nLCCamLag = pProfile->m_nLCCamLag;
 		m_bLCDialog = pProfile->m_bLCDialog;
+		m_bDiscAutoAim = pProfile->m_bDiscAutoAim;
 
         UpdateData(LTFALSE);
 	}
@@ -208,6 +213,7 @@ void CScreenGame::OnFocus(LTBOOL bFocus)
 		pProfile->m_nLCCamSpeed = m_nLCCamSpeed;
 		pProfile->m_nLCCamLag = m_nLCCamLag;
 		pProfile->m_bLCDialog = m_bLCDialog;
+		pProfile->m_bDiscAutoAim = m_bDiscAutoAim;
 
 		pProfile->ApplyGameOptions();
 		pProfile->Save();
