@@ -45,6 +45,7 @@ namespace
 	const float kFightDistance		= 320.0f;	// the fight backs off from a nearer enemy
 	const float kStepUp				= 40.0f;	// a waypoint higher than the feet by this is a climb: the bot jumps
 	const float kGapDrop			= 160.0f;	// no floor this far under the next step is a gap: the bot jumps
+	const int kUseStands			= 4;		// use: the faces of the object that it tries to aim from
 
 	bool (*s_pfnIsCommandOn)(int) = LTNULL;
 
@@ -1670,9 +1671,8 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			}
 			else if (cmd.nTries == 0 && cmd.move.nStuck >= 2 && FlatDist(vPos, cmd.vTarget) <= 200.0f && bHeightOk)
 			{
-				// Stuck near the object, which can stand on a block out of the path search: aim from here.
+				// Stuck near the object, which can stand on a block out of the path search: aim from here, then from the faces.
 				cmd.move.eState = Mover::kIdle;
-				cmd.nTries = 2;
 				cmd.nStage = 2;
 				cmd.fStageTime = fNow;
 			}
@@ -1712,10 +1712,13 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			if (nStep >= nHeights * nYaws)
 			{
 				// Try again from the front of each face of the thin side: a switch is a plate on a wall or a console.
-				if (cmd.nTries < 2)
+				// Then from the two other faces: a binary bit shows only one open side of its socket.
+				if (cmd.nTries < kUseStands)
 				{
-					LTVector vAxis = cmd.vDims.x <= cmd.vDims.z ? LTVector(1.0f, 0.0f, 0.0f) : LTVector(0.0f, 0.0f, 1.0f);
-					float fSign = cmd.nTries == 0 ? 1.0f : -1.0f;
+					bool bThinX = cmd.vDims.x <= cmd.vDims.z;
+					bool bAlongX = cmd.nTries < 2 ? bThinX : !bThinX;
+					LTVector vAxis = bAlongX ? LTVector(1.0f, 0.0f, 0.0f) : LTVector(0.0f, 0.0f, 1.0f);
+					float fSign = cmd.nTries % 2 == 0 ? 1.0f : -1.0f;
 					cmd.vStand = cmd.vTarget + vAxis * (fSign * (fRange * 0.6f + LTMIN(cmd.vDims.x, cmd.vDims.z)));
 					cmd.nTries++;
 					cmd.nStage = 1;
@@ -1746,7 +1749,10 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			bool bOnTarget = hTarget && hTarget == cmd.hTarget;
 			// A visible part can pass its activation to the object (AllowParentActivateOwnership): a switch shows
 			// its Active and Inactive world models. Accept an object at the same place, but not a character.
-			if (hTarget && !bOnTarget && pTargetMgr->CanActivateTarget() && cmd.sValue.find("CAI") == std::string::npos
+			// An object that takes energy (a binary bit) must take the activation itself: its socket does not pass it.
+			uint32 dwWantedFlags = 0;
+			if (cmd.hTarget) g_pCommonLT->GetObjectFlags(cmd.hTarget, OFT_User, dwWantedFlags);
+			if (hTarget && !bOnTarget && !(dwWantedFlags & USRFLG_REQUIRES_ENERGY) && pTargetMgr->CanActivateTarget() && cmd.sValue.find("CAI") == std::string::npos
 				&& !g_pGameClientShell->GetSFXMgr()->FindSpecialFX(SFX_CHARACTER_ID, hTarget))
 			{
 				LTVector vHit;
