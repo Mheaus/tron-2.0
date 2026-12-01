@@ -98,7 +98,7 @@ node web/run/probe-host.mjs Safari 2600               # what a browser offers, n
 
 - `boot-host.sh` copies the build out of the volume to `/tmp/web-engine-host-build` and serves it on
   127.0.0.1.
-  - Chrome starts with `open -g` and its own profile (`/tmp/web-engine-chrome-profile`), so it does not take the focus.
+  - Chrome starts with `open -g` and its own profile (`/tmp/web-engine-chrome-profile`), so it does not take the focus. It starts with `--mute-audio` unless `HOST_AUDIO=1`.
   - Firefox takes the focus unless `HEADLESS=1`. Headless Firefox on a Mac still uses the GPU.
   - WebDriver BiDi has no folder upload, so for Firefox the harness picks the files one by one.
 - `safari-host.mjs` fills Safari's OPFS from the 11 needed retail files (`web/run/dev/seed.html`), because
@@ -120,6 +120,9 @@ node web/run/probe-host.mjs Safari 2600               # what a browser offers, n
 | `close-save-1`, `close-save-2` | Docker, one profile volume: quick save and close the tab with the Worker sync off (`?noworkersync`), then F9 on the next visit |
 | `intro-gpu` | New game from the main menu: the `intro` scene and its frame rate |
 | `menu-shot`, `gamma-menu`, `gamma-m0101`, `gamma-perf` | the gamma pass: the same menu at gamma 1.0 and 1.6, its pixels (`LT_DEBUG_GAMMA=1`) and its cost |
+| `m0102-perf` | `m01-02` frame rate |
+| `play-session` | `m01-01`: F1 subroutines screen, F6 quick save, F9 quick load with the "Yes" click |
+| `keys-layout` | the Configure screen with the key names of the layout (French AZERTY keydowns where the browser has no layout map) |
 | `boot-syncmodules` | the side modules compiled on the engine thread (`?syncmodules`), to measure the streaming compile |
 
 Test hooks, each logged: `?noworkersync` (only the page writes the player data), `?syncmodules`,
@@ -132,7 +135,8 @@ The build writes a brotli copy (`.br`) of each page file; `serve.mjs` sends it w
 **Page and Worker** (`web/run/browser/`):
 - **Start:** `page.mjs` transfers the canvas to `engine-worker.mjs` and starts the Worker. It starts from the folder pick, or from the "Start with the files copied on an earlier visit" button.
 - **Input** (`input.mjs`, `web/engine/web_input.cpp`):
-  - A ring carries keys (SDL scancodes), text, buttons with their position, and "release all". Mouse motion and the wheel are summed in accumulators.
+  - A ring carries keys (SDL scancodes from `KeyboardEvent.code`, so by physical position, as the engine binds them), text, buttons with their position, and "release all".
+  - It also carries the character of each key position on the player's layout. The engine puts it in SDL's keymap, so the Configure screen shows the layout's key names (`Z`, `Q`, `M`, `Ù` on French AZERTY). Chrome gives the whole layout with `navigator.keyboard.getLayoutMap()`; other browsers learn a key at its first unshifted press. The digit row stays digits. Mouse motion and the wheel are summed in accumulators.
   - The engine drains it once per frame into SDL's event queue (`SDL_SendKeyboardKey`, `SDL_PushEvent`).
   - The engine asks for pointer lock when `CursorCenter` is 1 (play) and frees it in menus. A "Click to resume" overlay shows while the lock is wanted and missing.
   - The page prevents the browser keys while the game has focus. Ctrl+W can only be asked about (`beforeunload`).

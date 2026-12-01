@@ -12,6 +12,8 @@
 extern "C" int SDL_KeyboardInit(void);
 extern "C" int SDL_SendKeyboardKey(Uint8 state, SDL_Scancode scancode);
 extern "C" int SDL_SendKeyboardText(const char *text);
+extern "C" void SDL_GetDefaultKeymap(SDL_Keycode *keymap);
+extern "C" void SDL_SetKeymap(int start, const SDL_Keycode *keys, int length, SDL_bool send_event);
 
 namespace {
 
@@ -23,6 +25,7 @@ enum WebEventType : int32_t {
 	kButtonDown = 4,
 	kButtonUp = 5,
 	kReleaseAll = 6,
+	kKeyCap = 7,
 };
 
 constexpr int kMaxEvents = 256;
@@ -40,6 +43,8 @@ bool g_buttons[4];
 int g_lastX = -1;
 int g_lastY = -1;
 bool g_wantsLock = false;
+// The page's layout: SDL_GetKeyFromScancode gives the key cap names of the controls screen.
+SDL_Keycode g_keymap[SDL_NUM_SCANCODES];
 
 }
 
@@ -100,9 +105,28 @@ static void SendText(uint32_t cp)
 	SDL_SendKeyboardText(text);
 }
 
+static bool SetKeyCap(int scancode, int codePoint)
+{
+	if (scancode <= SDL_SCANCODE_UNKNOWN || scancode >= SDL_NUM_SCANCODES || codePoint <= ' ')
+	{
+		printf("web input: bad key cap event, scancode %d, character U+%04X\n", scancode, codePoint);
+		return false;
+	}
+	if (g_keymap[scancode] == codePoint)
+		return false;
+	SDL_Keycode usKeymap[SDL_NUM_SCANCODES];
+	SDL_GetDefaultKeymap(usKeymap);
+	if (usKeymap[scancode] != codePoint)
+		printf("web input: the key at scancode %d (%s) is U+%04X on this layout\n", scancode,
+			SDL_GetScancodeName(static_cast<SDL_Scancode>(scancode)), codePoint);
+	g_keymap[scancode] = codePoint;
+	return true;
+}
+
 void web_input_init()
 {
 	SDL_KeyboardInit();
+	SDL_GetDefaultKeymap(g_keymap);
 	if (SDL_GetEventState(SDL_TEXTINPUT) != SDL_ENABLE)
 	{
 		printf("web input: SDL text input events were off, turning them on\n");
@@ -138,6 +162,7 @@ void web_input_pump(int screenWidth, int screenHeight, bool wantsPointerLock)
 		g_lastY = y;
 	}
 
+	bool bKeymapChanged = false;
 	for (int i = 0; i < n; ++i)
 	{
 		const int32_t *ev = &g_frame.events[i * kEventInts];
@@ -160,11 +185,17 @@ void web_input_pump(int screenWidth, int screenHeight, bool wantsPointerLock)
 		case kReleaseAll:
 			ReleaseAll();
 			break;
+		case kKeyCap:
+			bKeymapChanged |= SetKeyCap(ev[1], ev[2]);
+			break;
 		default:
 			printf("web input: unknown event type %d\n", ev[0]);
 			break;
 		}
 	}
+
+	if (bKeymapChanged)
+		SDL_SetKeymap(0, g_keymap, SDL_NUM_SCANCODES, SDL_FALSE);
 
 	if (m[2] != 0)
 	{

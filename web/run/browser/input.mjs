@@ -8,7 +8,7 @@
 //   [7] events lost because the ring was full
 //   [HEADER..] ring of CAPACITY events, 4 ints each: type, a, b, c
 
-export const EVENT = { keyDown: 1, keyUp: 2, text: 3, buttonDown: 4, buttonUp: 5, releaseAll: 6 };
+export const EVENT = { keyDown: 1, keyUp: 2, text: 3, buttonDown: 4, buttonUp: 5, releaseAll: 6, keyCap: 7 };
 const HEADER = 16;
 const CAPACITY = 512;
 const POSITION_SCALE = 65536;
@@ -42,6 +42,7 @@ const SCANCODES = (() => {
 export class InputWriter {
   constructor(sab) {
     this.i32 = new Int32Array(sab);
+    this.caps = new Map();
   }
 
   push(type, a = 0, b = 0, c = 0) {
@@ -84,6 +85,18 @@ export class InputWriter {
     this.push(EVENT.text, codePoint);
   }
 
+  // The character of a key position on the player's layout, for the key names of the controls screen.
+  // The digit row stays digits, as SDL shows it on AZERTY.
+  keyCap(code, char) {
+    const sc = SCANCODES[code];
+    if (!sc || code.startsWith('Digit') || [...char].length !== 1) return false;
+    const cp = char.toLowerCase().codePointAt(0);
+    if (this.caps.get(sc) === cp) return false;
+    this.caps.set(sc, cp);
+    this.push(EVENT.keyCap, sc, cp);
+    return true;
+  }
+
   button(domButton, down) {
     // DOM 0 left, 1 middle, 2 right -> SDL 1, 2, 3.
     this.push(down ? EVENT.buttonDown : EVENT.buttonUp, domButton + 1, Atomics.load(this.i32, 5), Atomics.load(this.i32, 6));
@@ -116,10 +129,27 @@ export function makeInputReader(sab) {
   };
 }
 
+// Chrome and Edge give the whole layout at once. Other browsers learn each key when it is first pressed.
+async function learnLayout(writer, log) {
+  if (!navigator.keyboard?.getLayoutMap) {
+    log('input: no keyboard layout map in this browser; the key names follow each key at its first press');
+    return;
+  }
+  try {
+    const map = await navigator.keyboard.getLayoutMap();
+    let sent = 0;
+    for (const [code, key] of map) if (writer.keyCap(code, key)) sent++;
+    log(`input: keyboard layout map: ${map.size} keys, ${sent} sent to the engine`);
+  } catch (e) {
+    log(`input: keyboard layout map refused (${e.name}: ${e.message}); the key names follow each key at its first press`);
+  }
+}
+
 // Connects the page events to the ring. The engine asks for pointer lock in play and frees it in menus.
 // While it wants the lock but does not have it (Escape, focus loss), the overlay asks for a click.
 // rawMouse: ask for unadjustedMovement (no OS acceleration). macOS synthetic events carry no raw motion.
 export function attachInput({ canvas, overlay, writer, log, rawMouse = true }) {
+  learnLayout(writer, log);
   let wantsLock = false;
   let started = false;
   const locked = () => document.pointerLockElement === canvas;
@@ -161,6 +191,7 @@ export function attachInput({ canvas, overlay, writer, log, rawMouse = true }) {
     if (e.code === 'Escape') lastEscapeMs = performance.now();
     writer.key(e.code, true);
     if (e.key.length === 1 && !e.ctrlKey && !e.metaKey) writer.text(e.key.codePointAt(0));
+    if (!e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && !e.getModifierState('AltGraph')) writer.keyCap(e.code, e.key);
   });
   window.addEventListener('keyup', (e) => {
     if (!active()) return;

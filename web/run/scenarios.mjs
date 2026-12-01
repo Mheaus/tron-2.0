@@ -422,6 +422,41 @@ export const SCENARIOS = {
     ],
   },
 
+  // Key names of the layout on the Configure screen. Chrome gives the layout map of the OS. In a browser
+  // without one, the page sends French AZERTY keydowns (code KeyQ, key "a"; code Semicolon, key "m";
+  // code Quote, key "ù"), as a player's first presses would.
+  'keys-layout': {
+    steps: [
+      { waitFor: /screen: ScreenMain/, timeout: 60000 },
+      { wait: 2000, eval: () => {
+        if (navigator.keyboard?.getLayoutMap) return 'layout map';
+        const azerty = { KeyQ: 'a', KeyW: 'z', KeyA: 'q', KeyZ: 'w', Semicolon: 'm', Quote: 'ù', KeyM: ',', Comma: ';', Period: ':', Slash: '!', BracketLeft: '^', BracketRight: '$', Backslash: '*', Backquote: '@', IntlBackslash: '<', Minus: ')', Equal: '=' };
+        document.getElementById('screen').focus();
+        for (const [code, key] of Object.entries(azerty)) {
+          window.dispatchEvent(new KeyboardEvent('keydown', { code, key }));
+          window.dispatchEvent(new KeyboardEvent('keyup', { code, key }));
+        }
+        return Object.keys(azerty).length;
+      } },
+      { wait: 1000, shot: 'keys-0-main' },
+      { mark: true, press: ['ArrowDown', 'ArrowDown', 'ArrowDown', 'Enter'], gap: 300 },
+      { waitFor: /screen: ScreenOptions/, since: 'mark', timeout: 5000 },
+      { wait: 1000, mark: true, press: ['ArrowDown', 'ArrowDown', 'Enter'], gap: 300 },
+      { waitFor: /screen: ScreenControls/, since: 'mark', timeout: 5000 },
+      { wait: 1000, mark: true, press: ['Enter'], gap: 300 },
+      { waitFor: /screen: ScreenConfigure/, since: 'mark', timeout: 5000 },
+      { wait: 2000, shot: 'keys-1-configure' },
+      { press: ['ArrowDown', 'ArrowDown', 'Enter'], gap: 300 },
+      { wait: 1000, shot: 'keys-2-view' },
+      { press: ['Escape', 'ArrowUp', 'Enter'], gap: 300 },
+      { wait: 1000, shot: 'keys-3-interaction' },
+    ],
+    checks: (text) => ({
+      semicolonIsM: /web input: the key at scancode 51 \(;\) is U\+006D/.test(text),
+      quoteIsU: /web input: the key at scancode 52 \('\) is U\+00F9/.test(text),
+    }),
+  },
+
   // The folder button: persist() runs in its click, then the pick starts the game.
   'choose-click': {
     noPick: true,
