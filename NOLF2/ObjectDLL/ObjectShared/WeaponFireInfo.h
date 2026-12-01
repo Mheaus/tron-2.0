@@ -40,6 +40,7 @@ struct WeaponFireInfo
 		, bSubroutineCorrupt( false )
 		, fRange( 0.0f )
 		, fChargeDamageMultiplier( 1.0f )
+		, bDiscAutoAim( false )
 #endif
 	{
 	}
@@ -119,6 +120,8 @@ struct WeaponFireInfo
 	float fRange;
 	// The Suffusion charge multiplies the instant damage (retail fire info +0x168).
 	float fChargeDamageMultiplier;
+	// The player option "Disc auto aims at enemies" (retail fire info +0x164).
+	bool  bDiscAutoAim;
 #endif
 };
 

@@ -3154,6 +3154,8 @@ DISCCLASSDATA::DISCCLASSDATA( )
 #ifdef _TRONBUILD
 	, fDeflectTotalTime( 0.0f )
 	, fMPDeflectTotalTime( 0.0f )
+	, fTargetAngleTrackThreshold( 0.0f )
+	, fLostTargetFlightTime( 0.0f )
 #endif
 {
 	szReturnFXName[ 0 ] = '\0';
@@ -3357,6 +3359,8 @@ LTBOOL DISCCLASSDATA::Init( CButeMgr &buteMgr, char *aTagName )
 	buteMgr.GetString( aTagName, "DeadlyDeflectSmiteFXName", "", szDeadlyDeflectSmiteFXName, ARRAY_LEN( szDeadlyDeflectSmiteFXName ) );
 	fDeflectTotalTime   = static_cast< float >( buteMgr.GetDouble( aTagName, "DeflectTotalTime", 0.0 ) );
 	fMPDeflectTotalTime = static_cast< float >( buteMgr.GetDouble( aTagName, "MPDeflectTotalTime", fDeflectTotalTime ) );
+	fTargetAngleTrackThreshold = DegreesToRadians( static_cast< LTFLOAT >( buteMgr.GetDouble( aTagName, "TargetAngleTrackThreshold", 0.0 ) ) );
+	fLostTargetFlightTime      = static_cast< float >( buteMgr.GetDouble( aTagName, "LostTargetFlightTime", 0.0 ) );
 #else
 	buteMgr.GetString( aTagName, FXBMGR_DISCCLASS_HOLDDEFENDPVFXNAME, szHoldDefendPVFXName, ARRAY_LEN( szHoldDefendPVFXName ) );
 #endif

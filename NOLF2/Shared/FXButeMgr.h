@@ -253,6 +253,10 @@ struct DISCCLASSDATA : public PROJECTILECLASSDATA
 	char			szDeadlyDeflectSmiteFXName[ FXBMGR_MAX_NAME_LENGTH ];
 	float			fDeflectTotalTime;
 	float			fMPDeflectTotalTime;
+	// Homing disc: the largest angle from the velocity to the target (radians), and
+	// the flight time after the target is lost.
+	float			fTargetAngleTrackThreshold;
+	float			fLostTargetFlightTime;
 #endif
 };
 
