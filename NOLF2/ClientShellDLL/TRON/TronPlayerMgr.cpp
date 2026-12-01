@@ -395,6 +395,7 @@ void CTronPlayerMgr::OnEnterWorld()
 	m_bCamFX = false;
 	CLightCycleClientMgr::Instance().OnEnterWorld();
 	UtilitySubroutines::MarkDirty();
+	CTestBot::Instance().OnEnterWorld();
 }
 
 void CTronPlayerMgr::OnExitWorld()
