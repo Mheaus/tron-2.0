@@ -75,6 +75,7 @@
 #ifdef _TRONBUILD
 #include "../TRON/ClientFXAndActivateTypeFX.h"
 #include "../TRON/ClientFxUserFX.h"
+#include "../TRON/SpectatorObjectFX.h"
 #endif
 #include <cmath>
 
@@ -146,6 +147,7 @@ static unsigned int s_nDynArrayMaxNums[DYN_ARRAY_SIZE] =
 	1,		// 59, not used
 	5,		// ClientFX user
 	50,		// ClientFX and activate type
+	16,		// Spectator points
 #endif
 };
 
@@ -733,6 +735,7 @@ void CSFXMgr::HandleSFXMsg(HLOCALOBJ hObj, ILTMessage_Read *pMsg)
 #ifdef _TRONBUILD
 		case SFX_CLIENTFXANDACTIVATETYPE_ID:
 		case SFX_CLIENTFXUSER_ID:
+		case SFX_SPECTATOROBJECT_ID:
 		{
 			CreateSFX( nId, LTNULL, pMsg, hObj );
 		}
@@ -1443,6 +1446,12 @@ CSpecialFX* CSFXMgr::CreateSFX(uint8 nId, SFXCREATESTRUCT *psfxCreateStruct,
 		case SFX_CLIENTFXUSER_ID:
 		{
 			pSFX = debug_new( CClientFxUserFX );
+		}
+		break;
+
+		case SFX_SPECTATOROBJECT_ID:
+		{
+			pSFX = debug_new( CSpectatorObjectFX );
 		}
 		break;
 #endif
