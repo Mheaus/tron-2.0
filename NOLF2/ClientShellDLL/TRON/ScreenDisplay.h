@@ -16,6 +16,7 @@
 #endif // _MSC_VER > 1000
 
 #include "BaseScreen.h"
+#include "RetailStrings.h"
 
 
 typedef struct ScreenDisplayResolution_t
@@ -57,6 +58,7 @@ public:
 
 	void	Escape();
     void    OnFocus(LTBOOL bFocus);
+	void	GetHelpString(uint32 dwHelpId, uint16 nControlIndex, char *buffer, int bufLen);
 
 	void	ConfirmHardwareCursor(LTBOOL bReturn);
 
@@ -89,6 +91,8 @@ private:
     LTBOOL                          m_bBitDepth32;
 	LTBOOL							m_bEscape;
 	LTBOOL							m_bHardwareCursor;
+	LTBOOL							m_bVSync;
+	CRetailHelp						m_RetailHelp;
 	int								m_nGamma;
 
 	CLTGUICycleCtrl					*m_pResolutionCtrl;		// The resolution control

@@ -13,6 +13,7 @@
 #include "ScreenMgr.h"
 #include "ScreenCommands.h"
 #include "ClientRes.h"
+#include "RetailStrings.h"
 
 #include "GameClientShell.h"
 #include "GameSettings.h"
@@ -20,6 +21,12 @@ extern CGameClientShell* g_pGameClientShell;
 
 namespace
 {
+	enum
+	{
+		kStrSynchronization = 538,
+		kStrHelpSynchronization = 539,
+	};
+
 	int kGap = 0;
 	int kWidth = 100;
 	void AreYouSureCallBack(LTBOOL bReturn, void *pData)
@@ -138,6 +145,7 @@ CScreenDisplay::CScreenDisplay()
 
     m_pResolutionCtrl   = LTNULL;
 	m_pHardwareCursor	= LTNULL;
+	m_bVSync			= LTTRUE;
 }
 
 CScreenDisplay::~CScreenDisplay()
@@ -163,6 +171,9 @@ LTBOOL CScreenDisplay::Build()
 
 	// Setup the resolution control based on the current renderer
 	SetupResolutionCtrl();
+
+	AddToggle(RetailString(kStrSynchronization).c_str(), kStrHelpSynchronization, kGap, &m_bVSync);
+	m_RetailHelp.Use(kStrHelpSynchronization);
 
 	m_pHardwareCursor = AddToggle(IDS_HARDWARE_CURSOR,IDS_HELP_HARDWARE_CURSOR,kGap,&m_bHardwareCursor);
 
@@ -410,6 +421,7 @@ void CScreenDisplay::OnFocus(LTBOOL bFocus)
 		pProfile->SetDisplay();
 
 		m_bHardwareCursor = pProfile->m_bHardwareCursor;
+		m_bVSync = pProfile->m_bVSync;
 
 
 		float gamma = pProfile->m_fGamma;
@@ -454,6 +466,7 @@ void CScreenDisplay::OnFocus(LTBOOL bFocus)
 		{
 
 			pProfile->m_bHardwareCursor = m_bHardwareCursor;
+			pProfile->m_bVSync = m_bVSync;
 			pProfile->m_fGamma = ConvertToGamma(m_nGamma);
 			// Set the render mode if we are losing focus
 			if (m_pResolutionCtrl)
@@ -665,3 +678,9 @@ void CScreenDisplay::ConfirmHardwareCursor(LTBOOL bReturn)
 }
 
 
+
+void CScreenDisplay::GetHelpString(uint32 dwHelpId, uint16 nControlIndex, char *buffer, int bufLen)
+{
+	if (!m_RetailHelp.Get(dwHelpId, buffer, bufLen))
+		CBaseScreen::GetHelpString(dwHelpId, nControlIndex, buffer, bufLen);
+}
