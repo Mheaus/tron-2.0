@@ -2951,8 +2951,11 @@ bool CScreenSubroutines::OptimizeByName(const char* pszName)
 			continue;
 		if (!m_OptimizerCtrl.CanAccept(pSub))
 			return false;
-		// The same steps as a drag from the slot and a drop on the optimizer.
+		// The same steps as a drag from the slot and a drop on the optimizer. The pickup reads the hovered
+		// subroutine, as the mouse is over it.
+		m_pHotSub = pSub;
 		PickupSubroutine(pSub);
+		m_pHotSub = LTNULL;
 		g_pClientSoundMgr->PlaySoundLocal("dropinto");
 		m_OptimizerCtrl.Optimize(m_pCursorSub);
 		((CTronInterfaceMgr*)g_pInterfaceMgr)->SetOptimizerUsed();

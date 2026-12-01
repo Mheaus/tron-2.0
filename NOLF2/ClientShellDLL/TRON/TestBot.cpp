@@ -766,6 +766,12 @@ CTestBot::Mover::State CTestBot::UpdateMove(Mover& move)
 	bool bDropAhead = bOnGround && !point.bJump && !bEdgeOfJump && fDist > 24.0f && !HasFloorAhead(vAheadDir, 320.0f);
 	if (bDropAhead)
 	{
+		// Near the goal of a use or a talk, the edge is close enough: the target can stand lower.
+		if (bLast && !move.bFloorGoal && fDist <= move.fRadius * 1.6f)
+		{
+			move.eState = Mover::kArrived;
+			return move.eState;
+		}
 		std::vector<TestBotNav::PathPoint> aLeg;
 		if (move.nDropReplans++ < 3 && PlanGrid(move, bLast ? move.vGoal : w, !bLast || move.bFloorGoal, aLeg))
 		{
@@ -1513,6 +1519,8 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 					cmd.hTarget ? "" : "; the object is not on the client (hidden?)");
 				return kFail;
 			}
+			// A target can move (an optimizer on a keyframer, a character): follow its client object.
+			if (cmd.hTarget) g_pLTClient->GetObjectPos(cmd.hTarget, &cmd.vTarget);
 			cmd.vAim = cmd.vTarget + LTVector(0.0f, s_aHeights[nStep] * cmd.vDims.y, 0.0f);
 			AimAt(cmd.vAim);
 			// A hidden object has no client object. Ask the server again: the object can show up.
@@ -1543,6 +1551,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		}
 		if (cmd.nStage == 3)
 		{
+			if (cmd.hTarget) g_pLTClient->GetObjectPos(cmd.hTarget, &cmd.vTarget);
 			if (cmd.bTarget) AimAt(cmd.vAim);
 			Hold(COMMAND_ID_ACTIVATE);
 			if (fNow - cmd.fStageTime < 0.15f) return kRunning;
@@ -2046,6 +2055,12 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 	if (v == "save" || v == "quicksave")
 	{
 		const char* szFile = v == "save" ? g_pClientSaveLoadMgr->GetSlotSaveFile(a.empty() ? 1 : atoi(a[0].c_str())) : g_pClientSaveLoadMgr->GetQuickSaveFile();
+		// The game refuses a save during a cutscene or a load: wait until it accepts one.
+		if (cmd.nStage == 0 && !g_pClientSaveLoadMgr->CanSaveGame())
+		{
+			sResult = "the game refuses to save now";
+			return kRunning;
+		}
 		if (cmd.nStage == 0)
 		{
 			cmd.fReal = FileTime(szFile);
