@@ -99,6 +99,9 @@ class CVersionMgr
 		static const TSaveVersion	kSaveVersion__TronDecisionEscapable;
 		// Tron port saves from this version on store the animation state of an IONode.
 		static const TSaveVersion	kSaveVersion__TronIONodeState;
+		// Tron port saves from this version on store the performance ratings and the Jet version of the client,
+		// and the rating maxima of the server player.
+		static const TSaveVersion	kSaveVersion__TronRatings;
 #endif
 	private:
 		static const TSaveVersion	kSaveVersion__CurrentBuild;

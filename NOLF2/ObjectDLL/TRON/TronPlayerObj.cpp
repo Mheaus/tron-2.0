@@ -162,6 +162,8 @@ CTronPlayerObj::CTronPlayerObj()
 {
 	// Default sheeyot
 	memset(m_iPerformanceRatings,0,NUM_RATINGS*sizeof(uint8));
+	// Retail Ratings.txt MaxValue. The client sends the maxima with each compile.
+	memset(m_iPerformanceRatingMax,20,NUM_RATINGS*sizeof(uint8));
 	m_iPermissionSet = 0;
 	m_byOldPSets = 0;
 	m_nArmorPercentage = 0;
@@ -350,6 +352,11 @@ void CTronPlayerObj::Save(ILTMessage_Write *pMsg, uint32 dwSaveFlags)
 	CPlayerObj::Save(pMsg, dwSaveFlags);
 
 	m_LightCyclePlayer.Save(pMsg);
+
+	for(int i=0;i<NUM_RATINGS;i++)
+	{
+		SAVE_BYTE(m_iPerformanceRatingMax[i]);
+	}
 }
 
 // ----------------------------------------------------------------------- //
@@ -386,6 +393,21 @@ void CTronPlayerObj::Load(ILTMessage_Read *pMsg, uint32 dwLoadFlags)
 	if( g_pVersionMgr->GetCurrentSaveVersion( ) >= CVersionMgr::kSaveVersion__TronLightCycle )
 	{
 		m_LightCyclePlayer.Load(pMsg);
+	}
+
+	if( g_pVersionMgr->GetCurrentSaveVersion( ) >= CVersionMgr::kSaveVersion__TronRatings )
+	{
+		for(int i=0;i<NUM_RATINGS;i++)
+		{
+			LOAD_BYTE(m_iPerformanceRatingMax[i]);
+		}
+	}
+	else
+	{
+		// Older saves hold ratings of the 2002 scale (0 to 100).
+		g_pLTServer->CPrint("CTronPlayerObj: older save, the performance ratings are reset to 0 of 20 until the next compile.");
+		memset(m_iPerformanceRatings,0,NUM_RATINGS*sizeof(uint8));
+		memset(m_iPerformanceRatingMax,20,NUM_RATINGS*sizeof(uint8));
 	}
 }
 
@@ -593,13 +615,58 @@ void CTronPlayerObj::HandleCompile(ILTMessage_Read *pMsg)
 	for (int i = 0; i < NUM_RATINGS; i++)
 	{
 		m_iPerformanceRatings[i] = pMsg->Readuint8();
+		m_iPerformanceRatingMax[i] = pMsg->Readuint8();
 	}
+
+	ApplyRatingMaxima();
 
 	if( getenv("LT_DEBUG_DAMAGE") )
 	{
-		g_pLTServer->CPrint("LTCOMPILE armor=%d%% ratings=%d %d %d %d %d", (int)m_nArmorPercentage,
-			m_iPerformanceRatings[0], m_iPerformanceRatings[1], m_iPerformanceRatings[2], m_iPerformanceRatings[3], m_iPerformanceRatings[4]);
+		g_pLTServer->CPrint("LTCOMPILE armor=%d%% ratings=%d %d %d %d %d of %d max health=%.0f/%.0f energy=%.0f/%.0f", (int)m_nArmorPercentage,
+			m_iPerformanceRatings[0], m_iPerformanceRatings[1], m_iPerformanceRatings[2], m_iPerformanceRatings[3], m_iPerformanceRatings[4],
+			m_iPerformanceRatingMax[0], m_damage.GetHitPoints(), m_damage.GetMaxHitPoints(), m_damage.GetEnergy(), m_damage.GetMaxEnergy());
 	}
+}
+
+// Retail OBJECT.LTO 10063560: the health rating sets the maximum health and the energy
+// rating the maximum energy, from 100 at rating 0 to 200 at the top. A surge gives 300.
+// The current value keeps its fraction of the maximum.
+static float RatingMaximum(uint8 nRating, uint8 nMax)
+{
+	const float fFraction = nMax ? (float)nRating / (float)nMax : 1.0f;
+	return fFraction >= 1.0f ? 300.0f : 100.0f + 100.0f * fFraction;
+}
+
+void CTronPlayerObj::ApplyRatingMaxima()
+{
+	const float fOldMaxHealth = m_damage.GetMaxHitPoints();
+	const float fNewMaxHealth = RatingMaximum(m_iPerformanceRatings[Rating_Health], m_iPerformanceRatingMax[Rating_Health]);
+	m_damage.SetMaxHitPoints(fNewMaxHealth);
+	if (fOldMaxHealth > 0.0f)
+		m_damage.SetHitPoints(m_damage.GetHitPoints() * fNewMaxHealth / fOldMaxHealth);
+
+	const float fOldMaxEnergy = m_damage.GetMaxEnergy();
+	const float fNewMaxEnergy = RatingMaximum(m_iPerformanceRatings[Rating_Energy], m_iPerformanceRatingMax[Rating_Energy]);
+	m_damage.SetMaxEnergy(fNewMaxEnergy);
+	if (fOldMaxEnergy > 0.0f)
+		m_damage.SetEnergy(m_damage.GetEnergy() * fNewMaxEnergy / fOldMaxEnergy);
+
+	if (!GetClient())
+		return;
+
+	const uint8 aIds[] = { IC_MAX_HEALTH_ID, IC_MAX_ENERGY_ID };
+	const float aValues[] = { fNewMaxHealth, fNewMaxEnergy };
+	for (int i = 0; i < 2; i++)
+	{
+		CAutoMessage cMsg;
+		cMsg.Writeuint8(MID_PLAYER_INFOCHANGE);
+		cMsg.Writeuint8(aIds[i]);
+		cMsg.Writeuint8(0);
+		cMsg.Writeuint8(0);
+		cMsg.Writefloat(aValues[i]);
+		g_pLTServer->SendToClient(cMsg.Read(), GetClient(), MESSAGE_GUARANTEED);
+	}
+	m_bForceUpdateInterface = true;
 }
 
 // ----------------------------------------------------------------------- //

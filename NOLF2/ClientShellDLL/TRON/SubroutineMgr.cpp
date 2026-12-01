@@ -31,6 +31,7 @@
 #include "HUDMgr.h"
 #include "ClientSoundMgr.h"
 #include "RetailStrings.h"
+#include "RatingMgr.h"
 #include "ClientUtilities.h"
 
 #define SUBROUTINE_TAG				"Subroutine"
@@ -98,6 +99,7 @@ TronSubroutine::TronSubroutine()
 	szSprite[0]		= 0;
 	szIconModel[0]	= 0;
 	szIconSkin[0]	= 0;
+	szHUDIcon[0]	= 0;
 	szCursorFX[0]	= 0;
 
 	eFunction		= FUNCTION_COMBAT;
@@ -145,8 +147,8 @@ Procedural::Procedural()
 	szIndicatorIcon[0] = 0;
 	iProcSlot		= 0;
 	bPlayerHasThis	= false;
-	fTimeRequired	= 1.0f;
-	fAdditionalTime	= 0.0f;
+	vTime.Init(1.0f, 1.0f, 1.0f);
+	vAdditionalTime.Init(0.0f, 0.0f, 0.0f);
 	szIntroFX[0]	= 0;
 	szWorkSound[0]	= 0;
 
@@ -161,6 +163,16 @@ Procedural::Procedural()
 
 	eAffectState	= SUBSTATE_OKAY;
 	pSub			= LTNULL;
+}
+
+float Procedural::GetTimeRequired() const
+{
+	return InterpolateRating<float>(Rating_Processor, vTime.x, vTime.y, vTime.z);
+}
+
+float Procedural::GetAdditionalTime() const
+{
+	return InterpolateRating<float>(Rating_Processor, vAdditionalTime.x, vAdditionalTime.y, vAdditionalTime.z);
 }
 
 Primitive::Primitive()
@@ -261,6 +273,7 @@ LTBOOL CSubroutineMgr::Init(const char* szAttributeFile)
 			m_buteMgr.GetString(s_aTagName, SUBROUTINE_SPRITE, "", pNew->szSprite, sizeof(pNew->szSprite));
 			m_buteMgr.GetString(s_aTagName, SUBROUTINE_ICON_MODEL, "", pNew->szIconModel, sizeof(pNew->szIconModel));
 			m_buteMgr.GetString(s_aTagName, SUBROUTINE_ICON_SKIN, "", pNew->szIconSkin, sizeof(pNew->szIconSkin));
+			m_buteMgr.GetString(s_aTagName, "HUDIcon", "", pNew->szHUDIcon, sizeof(pNew->szHUDIcon));
 			m_buteMgr.GetString(s_aTagName, SUBROUTINE_CURSOR_FX, "", pNew->szCursorFX, sizeof(pNew->szCursorFX));
 
 			// Combat/defense/util/Unusable
@@ -325,19 +338,17 @@ LTBOOL CSubroutineMgr::Init(const char* szAttributeFile)
 		if (iTemp >= (int)SUBSTATE_OKAY && iTemp < (int)SUBSTATE_LAST)
 			pNew->eAffectState = (SubState)iTemp;
 
-		// Retail Time is <min rating, max rating, surged>. The port has no performance
-		// rating yet, so the procedural takes the time of the lowest rating.
+		// Retail Time is <lowest rating, highest rating, surge>, by the processor rating.
 		CAVector vTime = m_buteMgr.GetVector(s_aTagName, PROCEDURAL_TIME, CAVector(1.0f, 1.0f, 1.0f));
-		fTemp = (float)vTime.Geti();
-		if (fTemp >= 1.0f && fTemp < 10000.0f)
-			pNew->fTimeRequired = fTemp;
+		if (vTime.Geti() >= 1.0 && vTime.Geti() < 10000.0)
+			pNew->vTime.Init((float)vTime.Geti(), (float)vTime.Getj(), (float)vTime.Getk());
 		else
-			g_pLTClient->CPrint("CSubroutineMgr: procedural %s has no valid Time. It takes %.0f s.", pNew->szName, pNew->fTimeRequired);
+			g_pLTClient->CPrint("CSubroutineMgr: procedural %s has no valid Time. It takes %.0f s.", pNew->szName, pNew->vTime.x);
 
 		if (m_buteMgr.Exist(s_aTagName, "AdditionalTimeRequired"))
 		{
 			CAVector vAdditional = m_buteMgr.GetVector(s_aTagName, "AdditionalTimeRequired");
-			pNew->fAdditionalTime = (float)vAdditional.Geti();
+			pNew->vAdditionalTime.Init((float)vAdditional.Geti(), (float)vAdditional.Getj(), (float)vAdditional.Getk());
 		}
 
 		// Slot on the sub screen
@@ -449,7 +460,7 @@ void CSubroutineMgr::Update()
 			{
 				m_bProceduralActive = true;
 				// Retail (100928a0) does not scale the time by the Jet version.
-				float fTime = pProc->fTimeRequired + pProc->fAdditionalTime * GetCorruptionFactor(pSub);
+				float fTime = pProc->GetTimeRequired() + pProc->GetAdditionalTime() * GetCorruptionFactor(pSub);
 				pSub->fPercentDone += fDeltaTime / fTime;
 
 				if (pSub->fPercentDone >= 1.0f)

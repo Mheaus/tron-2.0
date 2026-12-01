@@ -34,7 +34,8 @@ class CTronPlayerObj : public CPlayerObj
 		// Performance Ratings
 		int		GetPerformanceRating(PerformanceRating p) const { ASSERT((p >= 0) && (p < NUM_RATINGS)); return m_iPerformanceRatings[p]; }
 		void	SetPerformanceRating(PerformanceRating p, int i) { ASSERT((p >= 0) && (p < NUM_RATINGS)); m_iPerformanceRatings[p] = i; }
-		LTBOOL	IsSurgePerformanceRating(PerformanceRating p) const { ASSERT((p >= 0) && (p < NUM_RATINGS)); return (m_iPerformanceRatings[p] >= 100); }
+		int		GetPerformanceRatingMax(PerformanceRating p) const { ASSERT((p >= 0) && (p < NUM_RATINGS)); return m_iPerformanceRatingMax[p]; }
+		LTBOOL	IsSurgePerformanceRating(PerformanceRating p) const { ASSERT((p >= 0) && (p < NUM_RATINGS)); return (m_iPerformanceRatings[p] >= m_iPerformanceRatingMax[p]); }
 
 		// MSVC6 does NOT support templated member functions.  This function
 		// belongs here but cannot due to this limitation.  This comment is
@@ -61,6 +62,7 @@ class CTronPlayerObj : public CPlayerObj
 
 		// Specific messages from the client
 		void HandleCompile(ILTMessage_Read *pMsg);
+		void ApplyRatingMaxima();
 		void HandleSwatMeleeAttack(ILTMessage_Read *pMsg);
 
 		// A weapon of the client uses energy (retail message 162).
@@ -143,6 +145,7 @@ class CTronPlayerObj : public CPlayerObj
 		uint8	m_byOldPSets;
 		uint8	m_nArmorPercentage;
 		uint8	m_iPerformanceRatings[NUM_RATINGS];
+		uint8	m_iPerformanceRatingMax[NUM_RATINGS];
 		uint16	m_nBuildPoints;
 		uint16  m_nOldBuildPoints;
 
@@ -212,12 +215,12 @@ T InterpolatePerformanceRating( PerformanceRating ePerformanceRating,
 		// rating is NOT in surge mode
 		//
 
-		// get the current rating
-		uint8 nCurrentRating = pPlayer->GetPerformanceRating( ePerformanceRating );
-		ASSERT( ( 0 <= nCurrentRating ) && ( 100 >= nCurrentRating ) );
-
-		// return the interpolated value 
-		return tMinValue + ( tMaxValue - tMinValue ) * nCurrentRating / 100;
+		// Retail OBJECT.LTO 10068549: the rating against its maximum.
+		const float fMax = (float)pPlayer->GetPerformanceRatingMax( ePerformanceRating );
+		if ( fMax <= 0.0f )
+			return tMinValue;
+		const float fRating = (float)pPlayer->GetPerformanceRating( ePerformanceRating );
+		return (T)( tMinValue + ( tMaxValue - tMinValue ) * ( fRating / fMax ) );
 	}
 }
 

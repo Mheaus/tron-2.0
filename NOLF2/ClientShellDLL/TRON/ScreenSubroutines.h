@@ -22,6 +22,7 @@
 #include "ArcCtrl.h"
 #include "ProceduralCtrl.h"
 #include "OptimizerCtrl.h"
+#include "RatingCtrl.h"
 #include "SubroutineMgr.h"
 #include "ClientUtilities.h"
 
@@ -54,6 +55,7 @@ public:
 	LTBOOL		OnMouseMove(int x, int y);
 	LTBOOL		OnLButtonDown(int x, int y);
 	LTBOOL		OnRButtonDown(int x, int y);
+	LTBOOL		OnLButtonDblClick(int x, int y);
 	LTBOOL		HandleKeyDown(int key, int rep);
 	LTBOOL		HandleKeyUp(int key);
 	void		Escape();
@@ -221,6 +223,20 @@ protected:
 
 	void		UpdatePieceAnimsAndParents();
 	HOBJECT		FindPieceObject(const char* szName);
+
+	// Retail performance ratings in the hub centre (+0x2100 and +0x2214).
+	CBuildPointsBar	m_PointsBar;
+	CRatingCtrl		m_RatingCtrl[NUM_RATINGS];
+	bool			m_bRatingsCreated;
+	CRatingCtrl *	m_pHotRating;
+	bool			m_bPointsBarHot;
+	void		CreateRatings();
+	void		DestroyRatings();
+	bool		AreRatingsActive() const;
+	void		UpdateRatings();
+	bool		OnRatingsMouseMove(int x, int y);
+	void		BuildHotRatingInfo();
+	CBaseScaleFX *	CreateLoosePiece(const char* szName);
 };
 
 #endif // _SCREEN_SUBROUTINES_H_

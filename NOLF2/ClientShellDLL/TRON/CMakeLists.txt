@@ -249,6 +249,7 @@ add_library(${PROJECT_NAME} SHARED
     HUDVersion.cpp
     HUDPings.cpp
     HUDProcedurals.cpp
+    HUDSubChooser.cpp
     HUDBuildNoteCount.cpp
     HUDWeapon.cpp
     HUDWeapons.cpp
@@ -258,6 +259,7 @@ add_library(${PROJECT_NAME} SHARED
     HUDCamFX.cpp
     ProceduralCtrl.cpp
     OptimizerCtrl.cpp
+    RatingCtrl.cpp
     RatingMgr.cpp
     ScreenAudio.cpp
     ScreenConfigure.cpp
