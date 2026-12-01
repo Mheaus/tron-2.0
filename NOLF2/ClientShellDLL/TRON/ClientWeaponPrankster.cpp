@@ -9,9 +9,11 @@
 #include "Stdafx.h"
 #include "ClientWeaponPrankster.h"
 #include "MsgIDs.h"
+#include "VersionMgr.h"
 
 namespace
 {
+	HMODELANIM const INVALID_ANI = static_cast< HMODELANIM >( -1 );
 	// Retail 0x1001b810 accepts this projectile message and does nothing with it.
 	const uint8 kRetailIgnoredPranksterMessage = 200;
 }
@@ -43,6 +45,113 @@ bool CClientWeaponPrankster::OnMessage( uint8 messageID, ILTMessage_Read *pMsg )
 
 	pMsg->SeekTo( 0 );
 	return CClientWeapon::OnMessage( messageID, pMsg );
+}
+
+// Retail 0x1001b260. Retail also reads the time of a timer that no code starts.
+void CClientWeaponPrankster::Load( ILTMessage_Read *pMsg )
+{
+	if ( !pMsg ) return;
+
+	if ( g_pVersionMgr->GetCurrentSaveVersion() >= CVersionMgr::kSaveVersion__TronClientWeaponState )
+	{
+		m_eBitState = static_cast< EBitState >( pMsg->Readuint8() );
+		pMsg->Readfloat();
+	}
+	CClientWeapon::Load( pMsg );
+}
+
+// Retail 0x1001b2c0. The unused timer is always 0.
+void CClientWeaponPrankster::Save( ILTMessage_Write *pMsg )
+{
+	if ( !pMsg ) return;
+
+	pMsg->Writeuint8( (uint8)m_eBitState );
+	pMsg->Writefloat( 0.0f );
+	CClientWeapon::Save( pMsg );
+}
+
+// Retail 0x1001b560. Each animation plays at the rate 1.
+bool CClientWeaponPrankster::PlayFireAnimation( bool bResetAni )
+{
+	const uint32 dwAni		= g_pLTClient->GetModelAnimation( m_hObject );
+	const uint32 dwState	= g_pLTClient->GetModelPlaybackState( m_hObject );
+
+	const uint32 dwPreFireAni	= GetPreFireAni();
+	const uint32 dwFireAni		= GetFireAni( m_eLastFireType );
+	const uint32 dwPostFireAni	= GetPostFireAni();
+
+	const bool bHasPreFireAni	= ( INVALID_ANI != dwPreFireAni );
+	const bool bHasFireAni		= ( INVALID_ANI != dwFireAni );
+	const bool bHasPostFireAni	= ( INVALID_ANI != dwPostFireAni );
+
+	if ( !IsFireAni( dwAni ) )
+	{
+		if ( !bResetAni )
+		{
+			DoSpecialEndFire();
+			return false;
+		}
+		if ( bHasPreFireAni )
+		{
+			PlayAnimation( dwPreFireAni, true, 1.0f, false );
+			return true;
+		}
+		if ( bHasFireAni )
+		{
+			PlayAnimation( dwFireAni, true, 1.0f, false );
+			return true;
+		}
+		if ( bHasPostFireAni )
+		{
+			PlayAnimation( dwPostFireAni, true, 1.0f, false );
+			return true;
+		}
+		return false;
+	}
+
+	if ( !( dwState & MS_PLAYDONE ) )
+	{
+		return true;
+	}
+
+	if ( IsPreFireAni( dwAni ) )
+	{
+		if ( bHasFireAni && bResetAni )
+		{
+			PlayAnimation( dwFireAni, true, 1.0f, false );
+			return true;
+		}
+		if ( bHasPostFireAni )
+		{
+			PlayAnimation( dwPostFireAni, true, 1.0f, false );
+			return true;
+		}
+		// The fire request waits for the fire key of a new pre-fire animation.
+		if ( bResetAni && kBit_FireRequested == m_eBitState && !m_bFire )
+		{
+			PlayAnimation( dwPreFireAni, true, 1.0f, false );
+		}
+	}
+	else if ( IsFireAni( dwAni, true ) )
+	{
+		if ( bResetAni && HasEnoughEnergy() )
+		{
+			PlayAnimation( dwFireAni, true, 1.0f, false );
+			return true;
+		}
+		if ( bHasPostFireAni )
+		{
+			PlayAnimation( dwPostFireAni, true, 1.0f, false );
+			return true;
+		}
+	}
+	else if ( IsPostFireAni( dwAni ) && bResetAni && bHasPreFireAni )
+	{
+		PlayAnimation( dwPreFireAni, true, 1.0f, false );
+	}
+
+	DoSpecialEndFire();
+	return false;
 }
 
 // Retail 0x1001b230.
