@@ -22,6 +22,11 @@ class CHUDLightCycle : public CHUDItem
 
 		void	RenderRoster(float fX, float fY);
 		void	ClearRoster();
+		// The light cycle game: the lives of the player, and the circuit intro at the start of a wave.
+		void	RenderLives(float fX, float fY);
+		void	RenderIntro(float fX, float fY);
+		void	ClearIntro();
+		CUIPolyString*	CreateText(const char* szText, int nHeight, float fY);
 
 		CTexturedFrame	m_Frame;
 		CUIPolyString*	m_pSpeedStr;
@@ -49,6 +54,28 @@ class CHUDLightCycle : public CHUDItem
 		int				m_nRosterLineOffset;
 		bool			m_bRosterIconScaling;
 		LTIntPt			m_RosterIconSize;
+
+		LTIntPt			m_LivesIconPos;
+		int				m_nLivesTextOffset;
+		int				m_nLivesTextHeight;
+		CUIPolyString*	m_pLivesStr;
+		int				m_nShownLives;
+
+		CTexturedFrame	m_IntroFrame;
+		LTIntPt			m_IntroPos;
+		int				m_nIntroVBorder;
+		int				m_nIntroHBorder;
+		int				m_nIntroTitleHeight;
+		int				m_nIntroEntryHeight;
+		int				m_nIntroTitleSpace;
+		int				m_nIntroEntrySpace;
+		int				m_nIntroHeaderOffset;
+		int				m_nIntroValueOffset;
+		float			m_fIntroTime;
+		float			m_fIntroShownFor;
+		CUIPolyString*	m_pIntroTitle;
+		std::vector<CUIPolyString*>	m_IntroHeaders;
+		std::vector<CUIPolyString*>	m_IntroValues;
 };
 
 #endif // __HUD_LIGHT_CYCLE_H__
