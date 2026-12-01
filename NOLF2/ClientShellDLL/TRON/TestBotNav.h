@@ -26,7 +26,7 @@ namespace TestBotNav
 	// vFrom is the feet of the player. If bFloorGoal is false, vTo is the centre of an object: a floor
 	// from 250 under it to 200 over it is a goal. False if no path is found; sNote then tells why.
 	// fMaxClimb is the highest ledge that a jump reaches. fMaxGap is the longest jump, from cell to cell.
-	bool	Plan(const LTVector& vFrom, const LTVector& vTo, float fRadius, bool bFloorGoal, float fMaxClimb, float fMaxGap,
+	bool	Plan(const LTVector& vFrom, const LTVector& vTo, const LTVector& vPlayerDims, float fRadius, bool bFloorGoal, float fMaxClimb, float fMaxGap,
 				std::vector<PathPoint>& aPath, std::string& sNote);
 }
 

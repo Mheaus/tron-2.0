@@ -88,6 +88,46 @@ namespace
 		return true;
 	}
 
+	// The player is a cylinder that also collides with the player blockers, which rays do not see. A probe with the
+	// player flags and dims slides from cell to cell over the steps: the passage is closed if it stops short.
+	class PlayerProbe
+	{
+	public:
+		PlayerProbe(const LTVector& vHalfDims) : m_hObject(LTNULL), m_vHalfDims(vHalfDims)
+		{
+			ObjectCreateStruct ocs;
+			INIT_OBJECTCREATESTRUCT(ocs);
+			ocs.m_ObjectType = OT_NORMAL;
+			ocs.m_Flags = FLAG_SOLID;
+			ocs.m_Flags2 = FLAG2_PLAYERCOLLIDE | FLAG2_SPECIALNONSOLID;
+			g_pLTClient->GetObjectPos(g_pPlayerMgr->GetMoveMgr()->GetObject(), &ocs.m_Pos);
+			m_hObject = g_pLTClient->CreateObject(&ocs);
+			if (!m_hObject) return;
+			m_vHalfDims.y = LTMAX(m_vHalfDims.y - kMaxStep * 0.5f - 1.0f, 8.0f);
+			g_pPhysicsLT->SetObjectDims(m_hObject, &m_vHalfDims, 0);
+		}
+		~PlayerProbe()
+		{
+			if (m_hObject) g_pLTClient->RemoveObject(m_hObject);
+		}
+		// The probe must be solid to stop at the world. FLAG2_SPECIALNONSOLID lets it pass through the player.
+		// fFloor is the higher floor of the two cells.
+		bool IsOpen(float x0, float z0, float x1, float z1, float fFloor) const
+		{
+			if (!m_hObject) return true;
+			float y = fFloor + kMaxStep + 1.0f + m_vHalfDims.y;
+			LTVector vStart(x0, y, z0), vEnd(x1, y, z1), vAt;
+			g_pPhysicsLT->MoveObject(m_hObject, &vStart, MOVEOBJECT_TELEPORT);
+			g_pPhysicsLT->MoveObject(m_hObject, &vEnd, 0);
+			g_pLTClient->GetObjectPos(m_hObject, &vAt);
+			float fWant = (vEnd - vStart).Mag(), fGot = (vAt - vStart).Mag();
+			return fGot >= fWant - 2.0f;
+		}
+	private:
+		HOBJECT		m_hObject;
+		LTVector	m_vHalfDims;
+	};
+
 	struct Node
 	{
 		int		ix, iz;
@@ -105,10 +145,11 @@ namespace
 	}
 }
 
-bool TestBotNav::Plan(const LTVector& vFrom, const LTVector& vTo, float fRadius, bool bFloorGoal, float fMaxClimb, float fMaxGap,
-	std::vector<PathPoint>& aPath, std::string& sNote)
+bool TestBotNav::Plan(const LTVector& vFrom, const LTVector& vTo, const LTVector& vPlayerDims, float fRadius, bool bFloorGoal, float fMaxClimb,
+	float fMaxGap, std::vector<PathPoint>& aPath, std::string& sNote)
 {
 	aPath.clear();
+	PlayerProbe probe(vPlayerDims);
 	float fStartY = vFrom.y;
 	FloorAt(vFrom.x, vFrom.z, vFrom.y + 20.0f, vFrom.y - 100.0f, fStartY);
 
@@ -195,6 +236,7 @@ bool TestBotNav::Plan(const LTVector& vFrom, const LTVector& vTo, float fRadius,
 					}
 					float fHigh = LTMAX(cur.y, fFloor) + (bGap ? 18.0f : 0.0f);
 					if (!IsPassage(LTVector(cx, fHigh, cz), LTVector(tx, fHigh, tz))) break;
+					if (!bGap && !probe.IsOpen(cx, cz, tx, tz, LTMAX(cur.y, fFloor))) break;
 					bool bJump = bGap || dy > kMaxStep;
 					// A jump goes straight at a face: a jump across a corner hits the edge.
 					if (bJump && dx && dz) break;

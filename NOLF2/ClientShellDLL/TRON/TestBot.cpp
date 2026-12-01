@@ -637,7 +637,7 @@ bool CTestBot::PlanGrid(Mover& move, const LTVector& vGoal, bool bFloorGoal, std
 	GetPlayerPos(vPos, vDims);
 	std::string sNote;
 	double fStart = RealTime();
-	bool bOk = TestBotNav::Plan(LTVector(vPos.x, vPos.y - vDims.y, vPos.z), vGoal, LTMAX(move.fRadius * 0.5f, 24.0f), bFloorGoal, m_fMaxClimb, m_fMaxGap, aPath, sNote);
+	bool bOk = TestBotNav::Plan(LTVector(vPos.x, vPos.y - vDims.y, vPos.z), vGoal, vDims, LTMAX(move.fRadius * 0.5f, 24.0f), bFloorGoal, m_fMaxClimb, m_fMaxGap, aPath, sNote);
 	move.sNote = sNote + Format(" in %.0f ms", (RealTime() - fStart) * 1000.0);
 	return bOk;
 }
@@ -1598,12 +1598,14 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		}
 		if (cmd.nStage == 2)
 		{
-			// Aim at the centre, then sweep the height of the object.
+			// Aim at the centre, then sweep the height of the object, then turn to each side: the visible model of a bin can be far from its centre.
 			float fAimTime = fNow - cmd.fStageTime;
 			int nStep = (int)(fAimTime / 0.15f);
 			static const float s_aHeights[] = { 0.0f, 0.5f, -0.5f, 0.8f, -0.8f, 0.25f, -0.25f };
+			static const float s_aYaws[] = { 0.0f, 8.0f, -8.0f, 16.0f, -16.0f, 24.0f, -24.0f };
 			const int nHeights = (int)(sizeof(s_aHeights) / sizeof(s_aHeights[0]));
-			if (nStep >= nHeights)
+			const int nYaws = (int)(sizeof(s_aYaws) / sizeof(s_aYaws[0]));
+			if (nStep >= nHeights * nYaws)
 			{
 				// Try again from the front of each face of the thin side: a switch is a plate on a wall or a console.
 				if (cmd.nTries < 2)
@@ -1624,7 +1626,10 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			}
 			// A target can move (an optimizer on a keyframer, a character): follow its client object.
 			if (cmd.hTarget) g_pLTClient->GetObjectPos(cmd.hTarget, &cmd.vTarget);
-			cmd.vAim = cmd.vTarget + LTVector(0.0f, s_aHeights[nStep] * cmd.vDims.y, 0.0f);
+			LTVector vEye = GetEyePos();
+			cmd.vAim = cmd.vTarget + LTVector(0.0f, s_aHeights[nStep % nHeights] * cmd.vDims.y, 0.0f) - vEye;
+			float fYaw = MATH_DEGREES_TO_RADIANS(s_aYaws[nStep / nHeights]), fCos = cosf(fYaw), fSin = sinf(fYaw);
+			cmd.vAim = vEye + LTVector(cmd.vAim.x * fCos + cmd.vAim.z * fSin, cmd.vAim.y, cmd.vAim.z * fCos - cmd.vAim.x * fSin);
 			AimAt(cmd.vAim);
 			// A hidden object has no client object. Ask the server again: the object can show up.
 			if (!cmd.hTarget)
