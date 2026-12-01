@@ -33,13 +33,12 @@ public:
 
 	LTBOOL	Build();
 	void	OnFocus(LTBOOL bFocus);
-	bool	UpdateInterfaceSFX();
+	void	Escape();
 	void	GetHelpString(uint32 dwHelpId, uint16 nControlIndex, char *buffer, int bufLen);
 
 	// The message box callbacks call these.
 	void	OnConfigName(const char* sName);
 	void	OnDeleteConfig();
-	void	OnLaunchConfirmed() { m_bReadyToLaunch = true; }
 
 protected:
 	uint32	OnCommand(uint32 dwCommand, uintptr_t dwParam1, uint32 dwParam2);
@@ -63,14 +62,11 @@ private:
 	// Without a configuration, the controls of the tab are disabled.
 	void	EnableTabControls();
 	void	ShowNameEdit(bool bRename);
-	void	HandleLaunch();
-	bool	LaunchGame();
 
 	Tab				m_eTab;
 	int				m_nColumnWidth;
 	uint16			m_nFirstTabControl;
 	bool			m_bRename;
-	bool			m_bReadyToLaunch;
 
 	CLTGUITextCtrl*	m_pConfigText;
 	CLTGUITextCtrl*	m_pGameTypeText;

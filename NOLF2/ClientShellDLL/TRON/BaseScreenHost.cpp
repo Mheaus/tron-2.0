@@ -15,9 +15,6 @@
 #include "InterfaceMgr.h"
 #include "LayoutMgr.h"
 #include "ProfileMgr.h"
-#include "ClientMultiplayerMgr.h"
-#include "MissionMgr.h"
-#include "GameClientShell.h"
 
 #include <algorithm>
 
@@ -29,7 +26,6 @@ namespace
 		kStrTitle = 32,
 		kStrLaunch = 409,
 		kStrHelpLaunch = 530,
-		kStrEndCurrentGame = 910,
 		kStrConfiguration = 3912,
 		kStrHelpConfiguration = 3913,
 		kStrTabConnection = 3917,
@@ -93,13 +89,6 @@ namespace
 			pScreen->OnDeleteConfig();
 	}
 
-	void LaunchCallBack(LTBOOL bReturn, void *pData)
-	{
-		CBaseScreenHost* pScreen = GetCurrentHostScreen();
-		if (bReturn && pScreen)
-			pScreen->OnLaunchConfirmed();
-	}
-
 	uint32 LayoutColor(const char* sAttribute, const char* sAlphaAttribute)
 	{
 		LTVector vColor = g_pLayoutMgr->GetVector(kLayoutTag, sAttribute);
@@ -114,7 +103,6 @@ CBaseScreenHost::CBaseScreenHost(Tab eTab)
 	m_nColumnWidth = 0;
 	m_nFirstTabControl = 0;
 	m_bRename = false;
-	m_bReadyToLaunch = false;
 	m_pConfigText = LTNULL;
 	m_pGameTypeText = LTNULL;
 	for (int i = 0; i < kNumTabs; i++)
@@ -242,9 +230,11 @@ LTBOOL CBaseScreenHost::Build()
 
 	// The tab screens put their controls after this point.
 	m_nextPos = GetTabCommandPos();
-	m_nFirstTabControl = (uint16)m_controlArray.size();
 
-	return CBaseScreen::Build();
+	LTBOOL bBuilt = CBaseScreen::Build();
+	// CBaseScreen::Build adds Back. The controls of the tab come after it.
+	m_nFirstTabControl = (uint16)m_controlArray.size();
+	return bBuilt;
 }
 
 void CBaseScreenHost::FillConfigList()
@@ -266,7 +256,12 @@ void CBaseScreenHost::FillConfigList()
 	bool bHasConfig = !sCurrent.empty();
 	m_pRename->Enable(bHasConfig);
 	m_pDelete->Enable(bHasConfig);
-	m_pLaunch->Enable(bHasConfig);
+	// The Tron disc and light cycle game types do not exist in the port, so Launch cannot start a retail game.
+	m_pLaunch->Enable(LTFALSE);
+	static bool s_bLaunchLogged = false;
+	if (!s_bLaunchLogged)
+		g_pLTClient->CPrint("HostScreen: Launch is disabled. The Tron disc and light cycle game types are not ported.");
+	s_bLaunchLogged = true;
 	for (int i = 0; i < kNumTabs; i++)
 	{
 		bool bPorted = m_pScreenMgr->GetScreenFromID(kTabScreens[i]) != LTNULL;
@@ -335,8 +330,7 @@ void CBaseScreenHost::OnFocus(LTBOOL bFocus)
 	CHostConfig& config = GetHostConfig();
 	if (bFocus)
 	{
-		m_bReadyToLaunch = false;
-		CUserProfile* pProfile = g_pProfileMgr->GetCurrentProfile();
+			CUserProfile* pProfile = g_pProfileMgr->GetCurrentProfile();
 		if (config.GetName().empty() || stricmp(config.GetName().c_str(), pProfile->m_sServerConfig.c_str()))
 		{
 			std::vector<std::string> names;
@@ -463,67 +457,14 @@ uint32 CBaseScreenHost::OnCommand(uint32 dwCommand, uintptr_t dwParam1, uint32 d
 			g_pInterfaceMgr->ShowMessageBox(RetailText(kStrDeleteConfirm).c_str(), &mb);
 		}
 		break;
-	case CMD_HOST_LAUNCH:
-		if (g_pGameClientShell->IsWorldLoaded())
-		{
-			MBCreate mb;
-			mb.eType = LTMB_YESNO;
-			mb.pFn = LaunchCallBack;
-			g_pInterfaceMgr->ShowMessageBox(RetailText(kStrEndCurrentGame).c_str(), &mb);
-		}
-		else
-			HandleLaunch();
-		break;
-	case CMD_BACK:
-		// The tabs are one screen for the player: Back goes to the multiplayer menu.
-		m_pScreenMgr->SetCurrentScreen(SCREEN_ID_MULTI);
-		break;
 	default:
 		return CBaseScreen::OnCommand(dwCommand, dwParam1, dwParam2);
 	}
 	return 1;
 }
 
-bool CBaseScreenHost::UpdateInterfaceSFX()
+void CBaseScreenHost::Escape()
 {
-	if (m_bReadyToLaunch)
-		HandleLaunch();
-	return CBaseScreen::UpdateInterfaceSFX();
-}
-
-void CBaseScreenHost::HandleLaunch()
-{
-	m_bReadyToLaunch = false;
-	UpdateData();
-	SaveTab();
-	CHostConfig& config = GetHostConfig();
-	config.Save();
-
-	// The port starts the server with ServerGameOptions. Copy the configuration there.
-	CUserProfile* pProfile = g_pProfileMgr->GetCurrentProfile();
-	ServerGameOptions& options = pProfile->m_ServerGameOptions;
-	options.SetSessionName(config.m_sServerName.c_str());
-	options.m_sPassword = config.m_sPassword;
-	options.m_bUsePassword = config.m_bLocked;
-	options.m_nPort = config.m_nPort;
-	options.m_nBandwidthServer = config.m_nBandwidth;
-	options.m_nBandwidthServerCustom = config.m_nBandwidthCustom;
-	options.m_bLANOnly = config.m_bLANOnly;
-	options.m_bDedicated = config.m_bDedicated;
-	pProfile->Save();
-
-	if (!LaunchGame())
-		g_pInterfaceMgr->LoadFailed();
-}
-
-bool CBaseScreenHost::LaunchGame()
-{
-	g_pLTClient->CPrint("HostScreen: the Tron disc and light cycle game types are not ported. Launch starts the co-op game type of the port.");
-	g_pGameClientShell->SetGameType(eGameTypeCooperative);
-	ServerGameOptions& options = g_pProfileMgr->GetCurrentProfile()->m_ServerGameOptions;
-	options.m_eGameType = eGameTypeCooperative;
-
-	if (!g_pClientMultiplayerMgr->SetupServerHost(options.m_nPort, options.m_bLANOnly))
-		return false;
-	return g_pMissionMgr->StartGameNew() ? true : false;
+	// The tabs are one screen for the player: Back and Escape go to the multiplayer menu.
+	m_pScreenMgr->SetCurrentScreen(SCREEN_ID_MULTI);
 }
