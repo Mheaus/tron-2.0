@@ -1119,12 +1119,18 @@ void CClientWeaponMgr::AutoSelectWeapon()
 		m_bLoggedNoDiscForAutoSelect = false;
 		return;
 	}
+	// Without the Disc, retail takes the first player weapon of the weapon order (NoWeapon).
+	int nFirstWeaponId = g_pWeaponMgr->GetWeaponId( g_pWeaponMgr->GetFirstWeaponCommandId() );
+	bool bChanged = ( WMGR_INVALID_ID != nFirstWeaponId ) && ChangeWeapon( nFirstWeaponId );
 	// The weapon asks for an other weapon each frame, so log only once.
 	if ( !m_bLoggedNoDiscForAutoSelect )
 	{
-		g_pLTClient->CPrint( "CClientWeaponMgr::AutoSelectWeapon: cannot change to the Disc, next weapon instead" );
+		WEAPON const *pFirst = g_pWeaponMgr->GetWeapon( nFirstWeaponId );
+		g_pLTClient->CPrint( "CClientWeaponMgr::AutoSelectWeapon: cannot change to the Disc. Change to the first weapon %s: %s.",
+			pFirst ? pFirst->szName : "(none)", bChanged ? "done" : "failed" );
 		m_bLoggedNoDiscForAutoSelect = true;
 	}
+	return;
 #endif
 
 	// [KLS 4/25/02] First see if we can just change ammo types...
