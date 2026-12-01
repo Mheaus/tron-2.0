@@ -63,9 +63,8 @@ LTBOOL CScreenGame::Build()
 	kGap = g_pLayoutMgr->GetScreenCustomInt(SCREEN_ID_GAME,"ColumnWidth");
 	kWidth = g_pLayoutMgr->GetScreenCustomInt(SCREEN_ID_GAME,"SliderWidth");
 
-	//crosshair menu
-	AddTextItem(IDS_CONTROLS_CROSSHAIR, CMD_CROSSHAIR, IDS_HELP_CROSSHAIRMENU);
-
+	// The rows of the retail screen (CSHELL 0x1005b3a7..0x1005b8e5). Retail has no crosshair,
+	// blood or objective message rows, and its eleven rows fill the page.
 	CLTGUICycleCtrl* pCycle = AddCycle(IDS_DISPLAY_SUBTITLES,IDS_HELP_SUBTITLES,kGap,&m_nSubtitles);
 	char szTmp[64];
     FormatString(IDS_OFF,szTmp,sizeof(szTmp));
@@ -73,12 +72,6 @@ LTBOOL CScreenGame::Build()
 
     FormatString(IDS_ON,szTmp,sizeof(szTmp));
 	pCycle->AddString(szTmp);
-
-	CUserProfile *pProfile = g_pProfileMgr->GetCurrentProfile();
-	if (pProfile && !g_pVersionMgr->IsLowViolence())
-	{
-		CLTGUIToggle *pGore = AddToggle(IDS_DISPLAY_GORE,IDS_HELP_GORE,kGap,&m_bGore);
-	}
 
 	char szYes[16];
 	char szNo[16];
@@ -135,11 +128,6 @@ LTBOOL CScreenGame::Build()
 	pSlider->SetSliderRange(0, 10);
 	pSlider->SetSliderIncrement(1);
 
-	pToggle = AddToggle(IDS_OBJECTIVE_MSGS, IDS_HELP_OBJECTIVE_MSGS, kGap, &m_bObjMessages );
-	pToggle->SetOnString(szYes);
-	pToggle->SetOffString(szNo);
-
-	// The light cycle rows of the retail screen (CSHELL 0x1005b749..0x1005b8e5).
 	pToggle = AddToggle(IDS_LC_THIRDPERSON_CAM, IDS_HELP_LC_THIRDPERSON_CAM, kGap, &m_bLCThirdPersonCam );
 	pToggle->SetOnString(szYes);
 	pToggle->SetOffString(szNo);
