@@ -39,6 +39,11 @@ void CClientWeaponSuffusion::Load( ILTMessage_Read *pMsg )
 		m_fChargeStartTime = g_pLTClient->GetTime() - LTMAX( pMsg->Readfloat(), 0.0f );
 		m_fChargeEnergyPerSecond = pMsg->Readfloat();
 	}
+	// Retail CTronClientWeapon saves the drain (+0x204).
+	if ( g_pVersionMgr->GetCurrentSaveVersion() >= CVersionMgr::kSaveVersion__TronWeaponEnergyDrain )
+	{
+		m_fEnergyDrainRate = pMsg->Readfloat();
+	}
 	CClientWeapon::Load( pMsg );
 }
 
@@ -50,6 +55,7 @@ void CClientWeaponSuffusion::Save( ILTMessage_Write *pMsg )
 	pMsg->Writefloat( m_fCharge );
 	pMsg->Writefloat( g_pLTClient->GetTime() - m_fChargeStartTime );
 	pMsg->Writefloat( m_fChargeEnergyPerSecond );
+	pMsg->Writefloat( m_fEnergyDrainRate );
 	CClientWeapon::Save( pMsg );
 }
 
