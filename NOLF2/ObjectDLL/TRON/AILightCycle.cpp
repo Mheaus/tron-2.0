@@ -263,6 +263,14 @@ void AILightCycle::InitialUpdate()
 	m_fHalfLength = vDefaultDims.z;
 	g_pPhysicsLT->SetObjectDims(m_hObject, const_cast<LTVector*>(&kDims), 0);
 
+	// Test hook: LT_DEBUG_LC_HALFLENGTH=<units> replaces the half length, to measure its effect on the races.
+	const char* szHalfLength = getenv("LT_DEBUG_LC_HALFLENGTH");
+	if (szHalfLength && atof(szHalfLength) > 0.0)
+	{
+		m_fHalfLength = (float)atof(szHalfLength);
+		g_pLTServer->CPrint("LTCYCLE ai %s: test half length %.1f", GetObjectName(m_hObject), m_fHalfLength);
+	}
+
 	if (!m_bColorValid)
 	{
 		SetNextUpdate(UPDATE_NEVER);
