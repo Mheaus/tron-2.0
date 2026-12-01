@@ -2,6 +2,8 @@
 #include "TronItem.h"
 #include "CommandMgr.h"
 #include "ServerUtilities.h"
+#include "SubroutineButes.h"
+#include "TronPlayerObj.h"
 
 namespace
 {
@@ -107,6 +109,85 @@ uint8 TronItemConditionIndex(const std::string& sCondition)
 {
 	static const char* const kConditions[] = {"Normal", "Infected", "Foreign"};
 	return IndexOf(sCondition, kConditions, 3);
+}
+
+namespace
+{
+	enum ETronItemCondition
+	{
+		kCondition_Normal	= 0,
+		kCondition_Infected	= 1,
+		kCondition_Foreign	= 2,
+	};
+
+	const char* const kVirusScan = "Virus_scan";
+
+	// Retail 0x1028f404.
+	const float kFalseConditionChance = 0.5f;
+
+	bool IsVirusScanCorrupt(const CTronPlayerObj* pPlayer)
+	{
+		return pPlayer && pPlayer->GetUtilitySubroutines().IsCorrupt(kVirusScan);
+	}
+
+	// Retail rolls the Corrupt values of the version that it names. The retail values are the same for each version.
+	bool RollCorruptVirusScanValue(const char* pszKey, uint8 nVersion)
+	{
+		float fChance = 0.0f;
+		if (!GetSubroutineVersionFloat(kVirusScan, pszKey, nVersion, true, fChance))
+			return false;
+		return GetRandom(0.0f, 1.0f) < fChance;
+	}
+}
+
+uint8 RollTronItemFalseCondition(uint8 nCondition)
+{
+	if (GetRandom(0.0f, 1.0f) >= kFalseConditionChance)
+		return nCondition;
+	if (nCondition == kCondition_Normal)
+		return kCondition_Infected;
+	if (nCondition == kCondition_Infected)
+		return kCondition_Normal;
+	return nCondition;
+}
+
+VirusScanView RollVirusScanView(const CTronPlayerObj* pPlayer, const char* pszWindowName)
+{
+	VirusScanView view;
+	if (!IsVirusScanCorrupt(pPlayer))
+		return view;
+
+	view.bHideInfection = RollCorruptVirusScanValue("FailureChance", 0);
+	view.bShowFalseCondition = RollCorruptVirusScanValue("FailureChance", 1);
+	g_pLTServer->CPrint("%s: the corrupt Virus_scan rolls: hide infection %d, false conditions %d.",
+		pszWindowName, (int)view.bHideInfection, (int)view.bShowFalseCondition);
+	return view;
+}
+
+uint8 GetShownTronItemCondition(const VirusScanView& view, const std::string& sType, const std::string& sCondition, uint8 nFalseCondition)
+{
+	const uint8 nCondition = TronItemConditionIndex(sCondition);
+	if (stricmp(sType.c_str(), "Subroutine") != 0)
+		return nCondition;
+	if (view.bHideInfection)
+		return (nCondition == kCondition_Infected) ? (uint8)kCondition_Normal : nCondition;
+	if (view.bShowFalseCondition)
+		return nFalseCondition;
+	return nCondition;
+}
+
+void RollVirusScanInfection(const CTronPlayerObj* pPlayer, const std::string& sType, const std::string& sName,
+	std::string& sCondition, const char* pszWindowName)
+{
+	if (stricmp(sType.c_str(), "Subroutine") != 0 || !IsVirusScanCorrupt(pPlayer))
+		return;
+	if (TronItemConditionIndex(sCondition) == kCondition_Foreign)
+		return;
+	if (!RollCorruptVirusScanValue("ChanceToCorrupt", 0))
+		return;
+
+	g_pLTServer->CPrint("%s: the corrupt Virus_scan infects the downloaded subroutine %s.", pszWindowName, sName.c_str());
+	sCondition = "Infected";
 }
 
 void SaveTronItems(ILTMessage_Write* pMsg, const TronItemArray& aItems)

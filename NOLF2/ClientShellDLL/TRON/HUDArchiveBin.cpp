@@ -316,12 +316,6 @@ void CHUDArchiveBin::SetRow(int nSlot, const char* pszType, const char* pszName,
 	const bool bForeign = (nCondition == 2);
 	if (stricmp(pszType, "Subroutine") == 0 && nCondition == 1 && m_nScanBuild >= 0)
 	{
-		static bool s_bLogged = false;
-		if (!s_bLogged)
-		{
-			s_bLogged = true;
-			g_pLTClient->CPrint("CHUDArchiveBin: the server has no retail virus scan roll in this port, so an installed virus scan always sees an infection.");
-		}
 		m_bCorruption = true;
 		row.bWarn = (m_nScanBuild == VERSION_BETA || m_nScanBuild == VERSION_GOLD);
 	}

@@ -34,7 +34,7 @@ class CoreDump : public GameBase
 		~CoreDump();
 
 		void SetInventory(GEN_INVENTORY_LIST& lst) { m_lstInventory = lst; }
-		void SetTronItems(const TronItemArray& aItems) { m_aTronItems = aItems; }
+		void SetTronItems(const TronItemArray& aItems);
 		// Call it after SetInventory and SetTronItems: it shows the core dump with one tetra for each item.
 		void Init(float fEnergy, float fHitPoints);
 
@@ -56,6 +56,7 @@ class CoreDump : public GameBase
 		void HandleActivate(HOBJECT hSender);
 
 		void InitialUpdate();
+		void RollFalseConditions();
 		void Update();
 		void Show();
 		void CreateRibbons();
@@ -83,6 +84,8 @@ class CoreDump : public GameBase
 
 		GEN_INVENTORY_LIST		m_lstInventory;	// General inventory items (see GeneralInventory.h)
 		TronItemArray			m_aTronItems;
+		// For each item: the condition index that a failed virus scan can show.
+		std::vector<uint8>		m_aFalseConditions;
 		bool					m_bWindowOpen;
 		CActivateTypeHandler	m_ActivateTypeHandler;
 };

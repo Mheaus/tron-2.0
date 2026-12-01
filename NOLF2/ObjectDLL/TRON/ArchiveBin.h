@@ -40,9 +40,12 @@ class ArchiveBin : public Prop
 			int			nPSet;
 			float		fCost;
 			bool		bWithdrawn;
+			// The condition index that a failed virus scan can show.
+			uint8		nFalseCondition;
 		};
 
 		void	ReadArchiveBinProps(ObjectCreateStruct *pStruct);
+		void	RollFalseConditions();
 		void	HandleActivate(HOBJECT hSender);
 		void	ShowWindow(bool bShow);
 		bool	IsEmpty() const;
