@@ -122,6 +122,8 @@ class CVersionMgr
 		static const TSaveVersion	kSaveVersion__TronFalseConditions;
 		// Tron port saves from this version on store the bad blocks and the base code of the system memory.
 		static const TSaveVersion	kSaveVersion__TronSystemBlocks;
+		// Tron port saves from this version on store the weapon lock of the client.
+		static const TSaveVersion	kSaveVersion__TronWeaponLock;
 #endif
 	private:
 		static const TSaveVersion	kSaveVersion__CurrentBuild;
