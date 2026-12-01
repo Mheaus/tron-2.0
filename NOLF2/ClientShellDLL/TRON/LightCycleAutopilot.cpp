@@ -77,7 +77,6 @@ void CLightCycleAutopilot::SetBotRide(bool bOn)
 	s_bBotRide = bOn;
 }
 
-
 const char* CLightCycleAutopilot::GetRouteFile()
 {
 	return s_sBotRoute.empty() ? getenv("LT_LC_ROUTE") : s_sBotRoute.c_str();
