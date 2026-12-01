@@ -223,6 +223,8 @@ CDisc::CDisc() :
 	, m_bNearTarget( false )
 	, m_vNearTargetDirection()
 	, m_fCosTargetAngleTrack( 1.0f )
+	, m_bTestReturnPath( false )
+	, m_vLastReturnPos()
 #endif
 {
 	// Construct
@@ -472,6 +474,9 @@ LTBOOL CDisc::Setup( CWeapon const *pWeapon, WeaponFireInfo const &info )
 	ASSERT( m_eDiscBlockableStimID == kStimID_Unset );
 	m_eDiscBlockableStimID = g_pAIStimulusMgr->RegisterStimulus(kStim_ProjectileVisible,
 		m_hFiredFrom, m_hObject, CAIStimulusRecord::kDynamicPos_TrackTarget, LTVector(0,0,0), 1.0f );
+#ifdef _TRONBUILD
+	m_bTestReturnPath = true;
+#endif
 
 	return bResult;
 }
@@ -1358,6 +1363,7 @@ void CDisc::EnterReturnMode( bool bImpact )
 			m_hFiredFrom, m_hObject, CAIStimulusRecord::kDynamicPos_TrackTarget, LTVector(0,0,0), 1.0f );
 	}
 
+#ifndef _TRONBUILD
 	// Remove the discs blockability (it flies through walls and all.. 
 	// blocking wouldn't be effective!) 
 	if ( m_eDiscBlockableStimID != kStimID_Unset )
@@ -1365,7 +1371,9 @@ void CDisc::EnterReturnMode( bool bImpact )
 		g_pAIStimulusMgr->RemoveStimulus( m_eDiscBlockableStimID );
 		m_eDiscBlockableStimID = kStimID_Unset;
 	}
+#endif
 
+	// Retail logs "Invalid position specified for FX" here: PlayClientFX gets no rotation, so disc_return never plays.
 	// if we didn't impact anything, play the return effect
 	if ( !bImpact )
 	{
@@ -1402,12 +1410,87 @@ void CDisc::EnterReturnMode( bool bImpact )
 	                               FLAG_GOTHRUWORLD |
 	                               FLAG_FULLPOSITIONRES ) );
 
+#ifdef _TRONBUILD
+	RestartClientFX();
+#endif
+
 	// let owner know that we don't want any messages anymore
 	RequestStopSendingMessages();
 
 	// Mark the disc as returning
 	m_eDiscState = DISC_STATE_RETURNING;
+
+#ifdef _TRONBUILD
+	g_pLTServer->GetObjectPos( m_hObject, &m_vLastReturnPos );
+
+	// Retail 0x1003a140: only the disc of an AI stops to be blockable and to hit the objects on its return path.
+	if ( IsCharacter( m_hFiredFrom ) && !IsPlayer( m_hFiredFrom ) )
+	{
+		m_bTestReturnPath = false;
+		if ( m_eDiscBlockableStimID != kStimID_Unset )
+		{
+			g_pAIStimulusMgr->RemoveStimulus( m_eDiscBlockableStimID );
+			m_eDiscBlockableStimID = kStimID_Unset;
+		}
+	}
+#endif
 }
+
+#ifdef _TRONBUILD
+// Retail 0x10039844: the clients start the trail effect of the projectile again.
+void CDisc::RestartClientFX()
+{
+	if ( DISC_STATE_FLYING != m_eDiscState && DISC_STATE_DEFLECTING != m_eDiscState )
+	{
+		return;
+	}
+	PROJECTILEFX const *pProjectileFX = m_pAmmoData ? m_pAmmoData->pProjectileFX : LTNULL;
+	if ( !pProjectileFX || '\0' == pProjectileFX->szFXName[ 0 ] )
+	{
+		return;
+	}
+	CAutoMessage cMsg;
+	cMsg.Writeuint8( MID_SFX_MESSAGE );
+	cMsg.Writeuint8( SFX_PROJECTILE_ID );
+	cMsg.WriteObject( m_hObject );
+	cMsg.Writeuint8( PFX_RESTART_CLIENTFX );
+	cMsg.WriteString( pProjectileFX->szFXName );
+	g_pLTServer->SendToClient( cMsg.Read(), LTNULL, MESSAGE_GUARANTEED );
+}
+
+// Retail 0x1003cb87: in single player, the disc hits the objects between its last and its new position.
+void CDisc::TestReturnPath()
+{
+	if ( !m_bTestReturnPath || IsMultiplayerGame() )
+	{
+		return;
+	}
+	LTVector vPos;
+	g_pLTServer->GetObjectPos( m_hObject, &vPos );
+	if ( std::isfinite( vPos.x ) && std::isfinite( vPos.y ) && std::isfinite( vPos.z ) )
+	{
+		DoVector( m_vLastReturnPos, vPos );
+	}
+	m_vLastReturnPos = vPos;
+}
+
+// Retail 0x10037d90: the disc makes no impact on an object that it already hit.
+// UpdateDisc replaces CProjectile::Update, so the hit list does not expire during a throw.
+void CDisc::AddImpact( HOBJECT hObj, const LTVector &vFirePos, const LTVector &vImpactPos, const LTVector &vNormal,
+                       SurfaceType eSurfaceType, IMPACT_TYPE eImpactType, bool bDeflected )
+{
+	bool const bHit = IsHitObject( hObj );
+	if ( DiscDebug() && DISC_STATE_RETURNING == m_eDiscState )
+	{
+		g_pLTServer->CPrint( "LTDISC return path impact obj=%s hit before=%d t=%.3f", hObj ? GetObjectName( hObj ) : "none", bHit ? 1 : 0, g_pLTServer->GetTime() );
+	}
+	if ( !m_bSetup || bHit )
+	{
+		return;
+	}
+	CProjectile::AddImpact( hObj, vFirePos, vImpactPos, vNormal, eSurfaceType, eImpactType, bDeflected );
+}
+#endif
 
 
 // ----------------------------------------------------------------------- //
@@ -2308,6 +2391,8 @@ bool CDisc::UpdateStateReturning()
 	{
 		CatchDisc( "passed the return position" );
 	}
+
+	TestReturnPath();
 #endif
 
 	// we handled it

@@ -171,6 +171,11 @@
 #define ACTIVATEFX_DISABLED				1
 #define	ACTIVATEFX_STATE				2
 
+#ifdef _TRONBUILD
+// ProjectileFX messages...
+#define PFX_RESTART_CLIENTFX			1
+#endif
+
 // PickupItemFX messages...
 
 #define PUFX_CLIENTFX					1
