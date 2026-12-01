@@ -15,10 +15,15 @@ namespace
 	const char* const s_szSequencer = "Sequencer";
 }
 
-// Retail 0x1001ba50. Retail also has a W_FIRING case that reads a utility
-// subroutine flag. The port does not have that flag yet.
+// Retail 0x1001ba50. In W_FIRING, retail uses the values that it cached when the
+// fire animation started, as the base cost does.
 float CClientWeaponSequencerDisc::GetEnergyCost() const
 {
+	if ( W_FIRING == GetState() )
+	{
+		return CClientWeaponDisc::GetEnergyCost();
+	}
+
 	const float fCost = GetEnergyCostBeforeWeaponSubroutine();
 	if ( !g_pSubroutineMgr || !g_pSubroutineMgr->FindInstalledSubroutine( s_szSequencer ) )
 	{
