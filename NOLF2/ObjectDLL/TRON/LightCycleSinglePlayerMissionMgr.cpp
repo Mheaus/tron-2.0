@@ -6,6 +6,9 @@
 #include "LightCycleShared.h"
 #include "LightCycleGameOptions.h"
 #include "MsgIDs.h"
+#include "Spawner.h"
+#include "CommandMgr.h"
+#include <vector>
 
 namespace
 {
@@ -108,11 +111,84 @@ void CLightCycleSinglePlayerMissionMgr::OnWaveComplete()
 	SendGameSettings();
 }
 
+uint16 CLightCycleSinglePlayerMissionMgr::GetAllowedPowerups()
+{
+	if (!IsCustomGame()) return (uint16)((1 << kLCPowerup_Random) - 1);
+	return GetOptions().nPowerups;
+}
+
+bool CLightCycleSinglePlayerMissionMgr::IsCustomGame()
+{
+	return g_pGameServerShell && Get() && GetOptions().nMode == kLCGameMode_Custom;
+}
+
 void CLightCycleSinglePlayerMissionMgr::OnSpawnAICycles()
 {
-	// Retail: SPAWNAICYCLES spawns the opponents of custom play only.
+	// Retail (OBJECT.LTO 0x1005ecc0): SPAWNAICYCLES spawns the opponents of custom play only.
 	if (m_nMode != kLCGameMode_Custom) return;
-	g_pLTServer->CPrint("LightCycleGame: SPAWNAICYCLES of custom play is not ported. No opponent comes.");
+
+	const LightCycleGameOptions& options = GetOptions();
+	const uint8 kNumSpawners = 8;
+	std::vector<uint8> spawners;
+	for (uint8 i = 1; i <= kNumSpawners; i++) spawners.push_back(i);
+
+	CLightCycleButeMgr* pButes = CLightCycleButeMgr::Instance();
+	for (uint8 nOpponent = 0; nOpponent < options.nMaxOpponents && !spawners.empty(); nOpponent++)
+	{
+		uint32 nPick = (uint32)GetRandom(0, (int)spawners.size() - 1);
+		uint8 nSpawner = spawners[nPick];
+		spawners.erase(spawners.begin() + nPick);
+
+		char szName[32];
+		LTSNPrintF(szName, sizeof(szName), "LCSpawner%02d", nSpawner);
+		ObjArray<HOBJECT, 2> objArray;
+		g_pLTServer->FindNamedObjects(szName, objArray);
+		if (objArray.NumObjects() != 1)
+		{
+			g_pLTServer->CPrint("LightCycleGame: SPAWNAICYCLES finds %d objects %s. The opponent does not come.", (int)objArray.NumObjects(), szName);
+			continue;
+		}
+		HOBJECT hSpawner = objArray.GetObject(0);
+
+		// Mixed type and mixed skill take a random value for each opponent.
+		int nType = options.nOpponentType == 2 ? GetRandom(0, 1) : options.nOpponentType;
+		int nSkill = options.nOpponentSkill == 5 ? GetRandom(1, 4) : options.nOpponentSkill;
+		std::vector<const LIGHTCYCLE_COLOR*> colors;
+		for (int i = 0; i < pButes->GetNumColors(); i++)
+		{
+			const LIGHTCYCLE_COLOR* pColor = pButes->GetColor((uint8)i);
+			if (pColor && pColor->bValidAIToSpawn && pColor->nCycleMod == nSkill && pColor->nCycleType == nType)
+				colors.push_back(pColor);
+		}
+		if (colors.empty())
+		{
+			// Retail stops the spawn here.
+			g_pLTServer->CPrint("LightCycleGame: no CycleColor of LightCycles.txt can spawn with type %d and skill %d. No more opponents come.", nType, nSkill);
+			return;
+		}
+		const LIGHTCYCLE_COLOR* pColor = colors[GetRandom(0, (int)colors.size() - 1)];
+
+		char szSpawn[256];
+		LTSNPrintF(szSpawn, sizeof(szSpawn), "AILightCycle Name LC%02d;CycleColor %s", nSpawner, pColor->szName);
+		LTVector vPos;
+		LTRotation rRot;
+		g_pLTServer->GetObjectPos(hSpawner, &vPos);
+		g_pLTServer->GetObjectRotation(hSpawner, &rRot);
+		BaseClass* pAI = SpawnObject(szSpawn, vPos, rRot);
+		if (!pAI)
+		{
+			g_pLTServer->CPrint("LightCycleGame: cannot spawn %s.", szSpawn);
+			continue;
+		}
+		if (getenv("LT_DEBUG_LIGHTCYCLE"))
+			g_pLTServer->CPrint("LTCYCLE custom opponent LC%02d %s at %s", nSpawner, pColor->szName, szName);
+
+		Spawner* pSpawner = dynamic_cast<Spawner*>(g_pLTServer->HandleToObject(hSpawner));
+		if (pSpawner && !pSpawner->GetInitialCommand().empty() && g_pCmdMgr->IsValidCmd(pSpawner->GetInitialCommand().c_str()))
+		{
+			g_pCmdMgr->Process(pSpawner->GetInitialCommand().c_str(), hSpawner, pAI->m_hObject);
+		}
+	}
 }
 
 void FilterStartPointsByGameType(GameStartPoint::StartPointList& lstStartPts, uint8 nLightCycleMode)

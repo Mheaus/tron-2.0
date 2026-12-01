@@ -30,6 +30,7 @@ class LightCyclePowerup : public GameBase
 		void	ReadProp();
 		void	Update();
 		void	SetShown(bool bShown);
+		bool	IsAllowed() const;
 		void	SendShown(HCLIENT hClient);
 		HOBJECT	FindRider() const;
 		void	Give(HOBJECT hRider);
@@ -40,6 +41,8 @@ class LightCyclePowerup : public GameBase
 		float		m_fRespawnTime;		// Negative: no respawn
 		LTVector	m_vDims;
 		bool		m_bOn;
+		// Custom play shows the powerup only if this is true. Only custom play reads it, and it has no saves.
+		bool		m_bAllowInCustom;
 		bool		m_bTaken;
 		bool		m_bShown;
 		bool		m_bSent;

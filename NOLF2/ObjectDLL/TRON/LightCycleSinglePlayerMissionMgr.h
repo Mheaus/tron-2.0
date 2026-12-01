@@ -21,6 +21,11 @@ class CLightCycleSinglePlayerMissionMgr : public CSinglePlayerMissionMgr
 		void	OnWaveComplete();
 		void	OnSpawnAICycles();
 
+		// Bit N: the powerups of LightCyclePowerupType N can show. Custom play allows the powerups of its
+		// configuration. The other games allow all powerups.
+		static uint16	GetAllowedPowerups();
+		static bool		IsCustomGame();
+
 	protected:
 
 		virtual bool	StartGame( ILTMessage_Read& msg );

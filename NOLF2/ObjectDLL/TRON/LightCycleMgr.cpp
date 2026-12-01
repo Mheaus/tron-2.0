@@ -6,6 +6,7 @@
 #include "PlayerObj.h"
 #include "CharacterMgr.h"
 #include "LightCyclePowerup.h"
+#include "LightCycleSinglePlayerMissionMgr.h"
 #include <stdlib.h>
 
 CLightCycleMgr* g_pLightCycleMgr = NULL;
@@ -882,7 +883,19 @@ void CLightCycleMgr::UsePowerup(HOBJECT hUser, uint8 nType)
 
 		case kLCPowerup_Random:
 		{
-			uint8 nRandom = (uint8)GetRandom(0, kLCPowerup_Random - 1);
+			// Retail OBJECT.LTO 0x1002b810: the random powerup is one of the allowed types.
+			uint16 nAllowed = CLightCycleSinglePlayerMissionMgr::GetAllowedPowerups();
+			std::vector<uint8> types;
+			for (uint8 i = 0; i < kLCPowerup_Random; i++)
+			{
+				if (nAllowed & (1 << i)) types.push_back(i);
+			}
+			if (types.empty())
+			{
+				g_pLTServer->CPrint("LightCycleMgr: no powerup type is allowed. The random powerup gives nothing.");
+				break;
+			}
+			uint8 nRandom = types[GetRandom(0, (int)types.size() - 1)];
 			if (pUser->pRider) pUser->pRider->GiveLightCyclePowerup(nRandom);
 		}
 		break;
