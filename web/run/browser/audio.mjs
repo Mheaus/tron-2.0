@@ -4,7 +4,7 @@
 
 export const OP = {
   play: 1, stop: 2, gain: 3, loop: 4, position: 5, referenceDistance: 6, maxDistance: 7,
-  listenerPosition: 8, listenerOrientation: 9, deleteSource: 10, deleteBuffer: 11,
+  listenerPosition: 8, listenerOrientation: 9, deleteSource: 10, deleteBuffer: 11, pitch: 12,
 };
 const MAX_SOURCES = 1024;
 const CMD_SIZE = 8;
@@ -122,7 +122,7 @@ export class AudioPlayer {
         this.stopNode(s);
         const buffer = this.buffers.get(a);
         if (!buffer) { this.log(`audio: play of unknown buffer ${a}`); break; }
-        const node = new AudioBufferSourceNode(this.ctx, { buffer, loop: d === 1 });
+        const node = new AudioBufferSourceNode(this.ctx, { buffer, loop: d === 1, playbackRate: e || 1 });
         const generation = c;
         node.onended = () => {
           Atomics.store(this.ended, id, generation);
@@ -142,6 +142,11 @@ export class AudioPlayer {
         break;
       }
       case OP.stop: this.stopNode(this.source(id)); break;
+      case OP.pitch: {
+        const s = this.source(id);
+        if (s.node) s.node.playbackRate.value = a;
+        break;
+      }
       case OP.gain: this.source(id).gain.gain.value = a; break;
       case OP.loop: {
         const s = this.source(id);

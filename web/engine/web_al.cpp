@@ -29,6 +29,7 @@ enum Op {
 	kListenerOrientation = 9,
 	kDeleteSource = 10,
 	kDeleteBuffer = 11,
+	kPitch = 12,
 };
 
 // The page keeps one "ended" slot per source id.
@@ -49,6 +50,7 @@ struct Source {
 	ALint pendingOffset = 0;
 	ALint startOffset = 0;
 	double startMs = 0;
+	float pitch = 1.0f;
 };
 
 ALenum g_error = AL_NO_ERROR;
@@ -134,7 +136,7 @@ static ALint CurrentOffset(ALuint id, Source &s)
 		return 0;
 	const Buffer &b = it->second;
 	const int frameBytes = b.channels * b.bits / 8;
-	const double frames = (emscripten_get_now() - s.startMs) * b.frequency / 1000.0;
+	const double frames = (emscripten_get_now() - s.startMs) * s.pitch * b.frequency / 1000.0;
 	long long offset = s.startOffset + static_cast<long long>(frames) * frameBytes;
 	if (s.looping)
 		offset %= b.size;
@@ -157,7 +159,7 @@ static void Play(ALuint id, Source &s, ALint offset)
 	s.startOffset = offset;
 	s.startMs = emscripten_get_now();
 	web_al_cmd(kPlay, static_cast<int>(id), s.buffer, static_cast<double>(offset / frameBytes) / b.frequency,
-		s.generation, s.looping ? 1 : 0, 0, 0);
+		s.generation, s.looping ? 1 : 0, s.pitch, 0);
 }
 
 void web_al_flush()
@@ -357,6 +359,21 @@ void alSourcef(ALuint source, ALenum param, ALfloat value)
 		break;
 	case AL_BYTE_OFFSET:
 		alSourcei(source, param, static_cast<ALint>(value));
+		break;
+	case AL_PITCH:
+		if (value <= 0.0f) {
+			SetError(AL_INVALID_VALUE);
+			return;
+		}
+		if (value == s->pitch)
+			break;
+		// The offset clock runs at the pitch, so restart it from the offset at the old pitch.
+		if (s->state == AL_PLAYING) {
+			s->startOffset = CurrentOffset(source, *s);
+			s->startMs = emscripten_get_now();
+		}
+		s->pitch = value;
+		web_al_cmd(kPitch, static_cast<int>(source), value, 0, 0, 0, 0, 0);
 		break;
 	default:
 		LogEnumOnce("alSourcef", param);
