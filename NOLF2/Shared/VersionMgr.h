@@ -112,6 +112,8 @@ class CVersionMgr
 		static const TSaveVersion	kSaveVersion__TronClientWeaponState;
 		// Tron port saves from this version on store the ping list of the player.
 		static const TSaveVersion	kSaveVersion__TronPlayerPings;
+		// Tron port saves from this version on store the energy drain of the Suffusion client weapon.
+		static const TSaveVersion	kSaveVersion__TronWeaponEnergyDrain;
 #endif
 	private:
 		static const TSaveVersion	kSaveVersion__CurrentBuild;
