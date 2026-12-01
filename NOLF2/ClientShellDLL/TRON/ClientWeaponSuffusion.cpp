@@ -11,13 +11,11 @@
 #include "GameClientShell.h"
 #include "MsgIDs.h"
 #include "PlayerStats.h"
-#include "SubroutineMgr.h"
 #include "VersionMgr.h"
 
 namespace
 {
 	HMODELANIM const INVALID_ANI = static_cast< HMODELANIM >( -1 );
-	const char* const s_szSuffusion = "Suffusion";
 }
 
 CClientWeaponSuffusion::CClientWeaponSuffusion()
@@ -58,28 +56,26 @@ void CClientWeaponSuffusion::Save( ILTMessage_Write *pMsg )
 // Retail 0x100982d0: the base weapon drains the energy of an active drain each frame.
 WeaponState CClientWeaponSuffusion::Update( bool bFire, FireType eFireType )
 {
-	if ( m_fEnergyDrainRate != 0.0f && !m_bDisabled )
+	const bool bPaused = g_pGameClientShell->IsServerPaused() || m_bPaused;
+	if ( m_fEnergyDrainRate != 0.0f && !m_bDisabled && !bPaused )
 	{
 		UseEnergy( g_pGameClientShell->GetFrameTime() * m_fEnergyDrainRate );
 	}
 	return CClientWeapon::Update( bFire, eFireType );
 }
 
-// Retail 0x1001c5f0. In W_FIRING, retail uses the values that it cached when the
-// fire animation started, as the base cost does.
-float CClientWeaponSuffusion::GetEnergyCost() const
+// Retail 0x10096a10: the selection stops the drain.
+void CClientWeaponSuffusion::Select()
 {
-	if ( W_FIRING == GetState() )
-	{
-		return CClientWeapon::GetEnergyCost();
-	}
+	StopCharge();
+	CClientWeapon::Select();
+}
 
-	const float fCost = GetEnergyCostBeforeWeaponSubroutine();
-	if ( !g_pSubroutineMgr || !g_pSubroutineMgr->FindInstalledSubroutine( s_szSuffusion ) )
-	{
-		return fCost;
-	}
-	return fCost + fCost * g_pSubroutineMgr->GetInstalledSubroutineValue( s_szSuffusion, "EnergyUseMultiplier", 0.0f );
+// Retail 0x10096e60: the deselection stops the drain.
+bool CClientWeaponSuffusion::PlayDeselectAnimation()
+{
+	StopCharge();
+	return CClientWeapon::PlayDeselectAnimation();
 }
 
 // Retail 0x1001c720: a charge that started can go on with any energy left.

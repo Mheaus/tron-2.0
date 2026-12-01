@@ -240,7 +240,12 @@ protected:
 	void          PlayAnimation( uint32 dwAni, bool bReset = true,
 	                             float fRate = 1.0f,  bool bLooping = false);
 	bool          PlaySelectAnimation();
+#ifdef _TRONBUILD
+	// Retail Tron slot 92 is virtual: the Tron base stops the energy drain first.
+	virtual bool  PlayDeselectAnimation();
+#else
 	bool          PlayDeselectAnimation();
+#endif
 	bool          PlayReloadAnimation();
 	bool          PlayIdleAnimation();
 	virtual bool  PlayFireAnimation( bool bResetAni );

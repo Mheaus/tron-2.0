@@ -24,7 +24,7 @@ public:
 
 	virtual WeaponState Update( bool bFire, FireType eFireType = FT_NORMAL_FIRE );
 
-	virtual float GetEnergyCost() const;
+	virtual void  Select();
 	virtual bool  HasEnoughEnergy() const;
 
 	virtual uint8 GetFireMessageType() const { return MWEAPFIRE_SUFFUSION; }
@@ -33,6 +33,7 @@ public:
 protected:
 	virtual void  InitAnimations( bool bAllowSelectOverride = false );
 	virtual bool  PlayFireAnimation( bool bResetAni );
+	virtual bool  PlayDeselectAnimation();
 	virtual void  HandleFireKeyDownTransition() {}
 	virtual void  AddExtraFireMessageInfo( bool bFire, ILTMessage_Write *pMsg );
 	virtual bool  UsesEnergyPerShot() const { return false; }
