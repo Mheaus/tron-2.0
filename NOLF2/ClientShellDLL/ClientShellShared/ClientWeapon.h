@@ -273,7 +273,12 @@ protected:
 	uint32        GetPreFireAni() const;
 
 	// fire animation
+#ifdef _TRONBUILD
+	// Retail Tron slot 56 is virtual: the Suffusion adds its PostFullChargeFire animation.
+	virtual bool  IsFireAni( uint32 dwAni , bool bCheckNormalOnly = false) const;
+#else
 	bool          IsFireAni( uint32 dwAni , bool bCheckNormalOnly = false) const;
+#endif
 	uint32        GetFireAni( FireType eFireType=FT_NORMAL_FIRE ) const;
 
 	// post fire
