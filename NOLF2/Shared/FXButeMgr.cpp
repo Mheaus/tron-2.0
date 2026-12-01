@@ -3157,6 +3157,10 @@ DISCCLASSDATA::DISCCLASSDATA( )
 	, fTargetAngleTrackThreshold( 0.0f )
 	, fLostTargetFlightTime( 0.0f )
 	, bReturnToOwner( true )
+	, fMagneticRadius( 0.0f )
+	, fMagneticMiddleInfluence( 0.0f )
+	, fMagneticEdgeInfluence( 0.0f )
+	, fMagneticAngleMax( 0.0f )
 #endif
 {
 	szReturnFXName[ 0 ] = '\0';
@@ -3164,6 +3168,8 @@ DISCCLASSDATA::DISCCLASSDATA( )
 	szDeflectAttachedFXName[ 0 ] = '\0';
 	szDeadlyDeflectAttachedFXName[ 0 ] = '\0';
 	szDeadlyDeflectSmiteFXName[ 0 ] = '\0';
+	szDestroyedInFlightFXName[ 0 ] = '\0';
+	szDeadlyBlockedPVFXName[ 0 ] = '\0';
 #endif
 	szSwatDefendPVFXName[ 0 ] = '\0';
 	szSwatCriticalDefendPVFXName[ 0 ] = '\0';
@@ -3363,6 +3369,12 @@ LTBOOL DISCCLASSDATA::Init( CButeMgr &buteMgr, char *aTagName )
 	fTargetAngleTrackThreshold = DegreesToRadians( static_cast< LTFLOAT >( buteMgr.GetDouble( aTagName, "TargetAngleTrackThreshold", 0.0 ) ) );
 	fLostTargetFlightTime      = static_cast< float >( buteMgr.GetDouble( aTagName, "LostTargetFlightTime", 0.0 ) );
 	bReturnToOwner             = buteMgr.GetBool( aTagName, "ReturnToOwner", true );
+	buteMgr.GetString( aTagName, "DestroyedInFlightFXName", "", szDestroyedInFlightFXName, ARRAY_LEN( szDestroyedInFlightFXName ) );
+	buteMgr.GetString( aTagName, "DeadlyBlockedPVFXName", "", szDeadlyBlockedPVFXName, ARRAY_LEN( szDeadlyBlockedPVFXName ) );
+	fMagneticRadius            = static_cast< float >( buteMgr.GetDouble( aTagName, "MagneticRadius", 0.0 ) );
+	fMagneticMiddleInfluence   = static_cast< float >( buteMgr.GetDouble( aTagName, "MagneticMiddleInfluence", 0.0 ) );
+	fMagneticEdgeInfluence     = static_cast< float >( buteMgr.GetDouble( aTagName, "MagneticEdgeInfluence", 0.0 ) );
+	fMagneticAngleMax          = DegreesToRadians( static_cast< float >( buteMgr.GetDouble( aTagName, "MagneticAngleMax", 0.0 ) ) );
 #else
 	buteMgr.GetString( aTagName, FXBMGR_DISCCLASS_HOLDDEFENDPVFXNAME, szHoldDefendPVFXName, ARRAY_LEN( szHoldDefendPVFXName ) );
 #endif
