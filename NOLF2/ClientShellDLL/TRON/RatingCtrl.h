@@ -30,6 +30,8 @@ public:
 
 	bool			IsActive() const { return m_bActive; }
 	bool			IsHot() const { return m_bHot; }
+	// Retail 1004ffc0: the tooltip point, on the inner ring at the side away from the mouse.
+	LTIntPt			GetToolTipPoint() const;
 	int				GetPoints() const { return m_nPoints; }
 	void			AddPoints(int nDelta);
 
@@ -41,6 +43,7 @@ private:
 	bool			m_bActive;		// the player had points at the screen open
 	bool			m_bShown;
 	bool			m_bHot;
+	bool			m_bMouseLeft;
 	int				m_nPoints;
 	int				m_nPointsPerLevel;
 	float			m_fTargetPercent;
@@ -83,6 +86,8 @@ public:
 	bool			IsLeftHot() const { return m_bOverLeft; }
 	bool			IsRightHot() const { return m_bOverRight; }
 	int				GetValue() const { return m_nValue; }
+	// Retail 100506c0: the tooltip point is the row centre.
+	LTIntPt			GetToolTipPoint() const;
 	PerformanceRating GetRating() const { return m_eRating; }
 
 	// Retail 10050700: the name and help of the rating, and the hint of the arrow.

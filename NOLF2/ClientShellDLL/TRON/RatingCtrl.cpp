@@ -96,6 +96,7 @@ CBuildPointsBar::CBuildPointsBar()
 	m_bActive = false;
 	m_bShown = false;
 	m_bHot = false;
+	m_bMouseLeft = false;
 	m_nPoints = 0;
 	m_nPointsPerLevel = 1;
 	m_fTargetPercent = 0.0f;
@@ -192,11 +193,19 @@ void CBuildPointsBar::OnMouseMove(int x, int y)
 	float fScale = g_pInterfaceResMgr->GetYRatio();
 	float fX = ((float)x - (float)g_pInterfaceResMgr->Get4x3Offset()) / fScale;
 	float fY = (float)y / fScale;
+	m_bMouseLeft = fX < kBarCenterX;
 	if (fY < kBarTop || fY > kBarBottom)
 		return;
 	float dx = fX - kBarCenterX, dy = fY - kBarCenterY;
 	float fDist2 = dx * dx + dy * dy;
 	m_bHot = fDist2 >= kBarInnerRadius * kBarInnerRadius && fDist2 <= kBarOuterRadius * kBarOuterRadius;
+}
+
+LTIntPt CBuildPointsBar::GetToolTipPoint() const
+{
+	float fScale = g_pInterfaceResMgr->GetYRatio();
+	float fX = m_bMouseLeft ? kBarCenterX + kBarInnerRadius : kBarCenterX - kBarInnerRadius;
+	return LTIntPt((int)(fX * fScale) + g_pInterfaceResMgr->Get4x3Offset(), (int)(kBarCenterY * fScale));
 }
 
 // ----------------------------------------------------------------------- //
@@ -390,6 +399,11 @@ void CRatingCtrl::Render()
 }
 
 // Retail 10050d60.
+LTIntPt CRatingCtrl::GetToolTipPoint() const
+{
+	return LTIntPt((m_rcLeft.left + m_rcRight.right) / 2, (m_rcLeft.top + m_rcRight.bottom) / 2);
+}
+
 void CRatingCtrl::OnMouseMove(int x, int y)
 {
 	bool bWasOverLeft = m_bOverLeft;
