@@ -14,6 +14,7 @@
 #include "GameClientShell.h"
 #ifdef _TRONBUILD
 #include "../TRON/TronInterfaceMgr.h"
+#include "../TRON/RetailStrings.h"
 #endif
 #include "InterfaceMgr.h"
 #include "PlayerMgr.h"
@@ -2238,6 +2239,12 @@ void CGameClientShell::OnKeyDown(int key, int rep)
 			else
 			{
 				// Can't quicksave now...
+#ifdef _TRONBUILD
+				// Retail (CSHELL 0x100e37f1): in the light cycle game, the message is CRES 1109.
+				if( g_pClientMultiplayerMgr->GetServerGameOptions( ).m_LightCycle.nMode != kLCGameMode_None )
+					g_pGameClientShell->CSPrint( RetailString( 1109 ).c_str( ));
+				else
+#endif
 				g_pGameClientShell->CSPrint(LoadTempString(IDS_CANTQUICKSAVE));
 				g_pClientSoundMgr->PlayInterfaceSound("Interface\\Snd\\Nosave.wav");
 			}
