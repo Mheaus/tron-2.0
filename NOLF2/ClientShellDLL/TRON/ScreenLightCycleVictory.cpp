@@ -115,7 +115,7 @@ void CScreenLightCycleVictory::OnFocus(LTBOOL bFocus)
 
 void CScreenLightCycleVictory::Escape()
 {
-	CLightCycleGame::Instance().ReturnToCircuitScreen();
+	CLightCycleGame::Instance().ReturnToMenu();
 }
 
 LTBOOL CScreenLightCycleVictory::HandleKeyDown(int key, int rep)
