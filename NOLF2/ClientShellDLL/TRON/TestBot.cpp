@@ -203,6 +203,7 @@ CTestBot::CTestBot()
 	m_nNextId = 1;
 	m_fNextStatus = 0.0;
 	m_nNextRequest = 1;
+	m_nWorldEntries = 0;
 	memset(m_abHeld, 0, sizeof(m_abHeld));
 	memset(m_abWasHeld, 0, sizeof(m_abWasHeld));
 	m_bFireLatched = false;
@@ -250,6 +251,12 @@ void CTestBot::Update()
 		Log("-", "info", "test bot on, commands from " + m_sFile);
 	}
 
+	const char* szWorld = g_pMissionMgr->GetCurrentWorldName();
+	if (szWorld && m_sWorld != szWorld)
+	{
+		m_sWorld = szWorld;
+		m_Talkers.clear();
+	}
 	ReadCommandFile();
 	memset(m_abHeld, 0, sizeof(m_abHeld));
 	m_bSetView = false;
@@ -454,6 +461,7 @@ void CTestBot::OnMessage(ILTMessage_Read* pMsg)
 		pMsg->ReadString(s_szText, sizeof(s_szText));
 		msg.sMsg = s_szText;
 		m_LevelMsgs.push_back(msg);
+		TrackTalkIcon(msg);
 		if (m_LevelMsgs.size() > 4000) m_LevelMsgs.erase(m_LevelMsgs.begin(), m_LevelMsgs.begin() + 2000);
 	}
 }
@@ -534,33 +542,70 @@ HOBJECT CTestBot::FindEnemy(float fRadius, int& nHidden, LTVector& vAim) const
 	return hBest;
 }
 
-void CTestBot::StartMove(Mover& move, const LTVector& vGoal, float fRadius, bool bDirect, bool bWalk, bool bFloorGoal)
+void CTestBot::StartMove(Mover& move, const LTVector& vGoal, float fRadius, Mover::Mode eMode, bool bWalk, bool bFloorGoal)
 {
-	move.bFloorGoal = bFloorGoal;
 	LTVector vPos, vDims;
 	GetPlayerPos(vPos, vDims);
+	move.eMode = eMode;
+	move.bFloorGoal = bFloorGoal;
 	move.vGoal = vGoal;
 	move.vFrom = vPos;
 	move.fRadius = fRadius;
-	move.bDirect = bDirect;
 	move.bWalk = bWalk;
 	move.aPoints.clear();
+	move.bLegReplanned = false;
 	move.nNext = 0;
-	move.fCheckTime = Now();
-	move.fCheckDist = -1.0f;
 	move.nStuck = 0;
 	move.fActionUntil = 0.0f;
 	move.nAction = 0;
 	move.sNote.clear();
-	if (bDirect)
+	std::vector<TestBotNav::PathPoint> aPath;
+	if (eMode == Mover::kStraight || (eMode == Mover::kGrid && !PlanGrid(move, vGoal, bFloorGoal, aPath)))
 	{
-		move.aPoints.push_back(vGoal);
-		move.eState = Mover::kMoving;
-		move.sNote = "direct";
+		TestBotNav::PathPoint p;
+		p.vPos = vGoal;
+		p.bJump = false;
+		aPath.assign(1, p);
+		move.sNote = eMode == Mover::kStraight ? "straight line" : "straight line: " + move.sNote;
+	}
+	if (eMode == Mover::kVolumes)
+	{
+		move.nRequest = SendRequest(Format("path %.1f %.1f %.1f %.1f %.1f %.1f", vPos.x, vPos.y - vDims.y, vPos.z, vGoal.x, vGoal.y, vGoal.z));
+		move.eState = Mover::kWaitPath;
 		return;
 	}
-	move.nRequest = SendRequest(Format("path %.1f %.1f %.1f %.1f %.1f %.1f", vPos.x, vPos.y - vDims.y, vPos.z, vGoal.x, vGoal.y, vGoal.z));
-	move.eState = Mover::kWaitPath;
+	SetPath(move, aPath);
+}
+
+void CTestBot::SetPath(Mover& move, const std::vector<TestBotNav::PathPoint>& aPath)
+{
+	LTVector vPos, vDims;
+	GetPlayerPos(vPos, vDims);
+	move.vFrom = vPos;
+	move.aPoints = aPath;
+	move.nNext = 0;
+	move.bJumpDone = false;
+	move.fCheckTime = Now();
+	move.fCheckDist = -1.0f;
+	move.eState = Mover::kMoving;
+	std::string sPoints;
+	for (size_t i = 0; i < aPath.size() && i < 40; ++i)
+	{
+		sPoints += Format(" %s(%.0f %.0f %.0f)", aPath[i].bJump ? "jump " : "", aPath[i].vPos.x, aPath[i].vPos.y, aPath[i].vPos.z);
+	}
+	Log(m_bCurrent ? m_Current.sId : "-", "info", Format("path of %u points:%s%s", (unsigned)aPath.size(), sPoints.c_str(), aPath.size() > 40 ? " ..." : ""));
+}
+
+// A grid path from the feet of the player. The note of the move tells the result.
+bool CTestBot::PlanGrid(Mover& move, const LTVector& vGoal, bool bFloorGoal, std::vector<TestBotNav::PathPoint>& aPath)
+{
+	LTVector vPos, vDims;
+	GetPlayerPos(vPos, vDims);
+	std::string sNote;
+	double fStart = RealTime();
+	bool bOk = TestBotNav::Plan(LTVector(vPos.x, vPos.y - vDims.y, vPos.z), vGoal, LTMAX(move.fRadius * 0.5f, 24.0f), bFloorGoal, aPath, sNote);
+	move.sNote = sNote + Format(" in %.0f ms", (RealTime() - fStart) * 1000.0);
+	return bOk;
 }
 
 CTestBot::Mover::State CTestBot::UpdateMove(Mover& move)
@@ -579,21 +624,42 @@ CTestBot::Mover::State CTestBot::UpdateMove(Mover& move)
 		int nPoints = 0, nUsed = 0;
 		sscanf(sz, "%d%n", &nPoints, &nUsed);
 		sz += nUsed;
-		move.aPoints.clear();
+		std::vector<TestBotNav::PathPoint> aPath;
 		for (int i = 0; i < nPoints; ++i)
 		{
-			LTVector v;
-			if (sscanf(sz, " %f %f %f%n", &v.x, &v.y, &v.z, &nUsed) != 3) break;
+			TestBotNav::PathPoint p;
+			p.bJump = false;
+			if (sscanf(sz, " %f %f %f%n", &p.vPos.x, &p.vPos.y, &p.vPos.z, &nUsed) != 3) break;
 			sz += nUsed;
-			move.aPoints.push_back(v);
+			aPath.push_back(p);
 		}
 		const char* szNote = strchr(pReply->sText.c_str(), ';');
-		move.sNote = szNote ? szNote + 1 : "";
-		if (move.aPoints.empty()) move.aPoints.push_back(move.vGoal);
-		move.nNext = 0;
-		move.fCheckTime = Now();
-		move.fCheckDist = -1.0f;
-		move.eState = Mover::kMoving;
+		std::string sServerNote = szNote ? szNote + 1 : "";
+		// Off the AI volumes, the grid of TestBotNav finds the way.
+		if (sServerNote.compare(0, 6, "direct") == 0 || aPath.empty())
+		{
+			std::vector<TestBotNav::PathPoint> aGrid;
+			if (PlanGrid(move, move.vGoal, move.bFloorGoal, aGrid))
+			{
+				aPath = aGrid;
+				move.eMode = Mover::kGrid;
+				sServerNote = move.sNote;
+			}
+			else
+			{
+				sServerNote += "; " + move.sNote + "; straight line";
+				move.eMode = Mover::kStraight;
+			}
+		}
+		if (aPath.empty())
+		{
+			TestBotNav::PathPoint p;
+			p.vPos = move.vGoal;
+			p.bJump = false;
+			aPath.push_back(p);
+		}
+		move.sNote = sServerNote;
+		SetPath(move, aPath);
 	}
 	if (move.eState != Mover::kMoving) return move.eState;
 	if (!IsPlaying()) return move.eState;
@@ -602,29 +668,38 @@ CTestBot::Mover::State CTestBot::UpdateMove(Mover& move)
 	GetPlayerPos(vPos, vDims);
 	float fFeet = vPos.y - vDims.y;
 	float fStep = LTMAX(kWaypointRadius, 400.0f * g_pGameClientShell->GetFrameTime() * 1.5f);
+	float fNow = Now();
+	bool bOnGround = !!g_pPlayerMgr->GetMoveMgr()->IsOnGround();
 
-	// Skip the reached waypoints: near, or past the plane of the waypoint on the line from the last one.
+	// Skip the reached points: near, or past the plane of the point on the line from the last one.
+	// Before a jump, the player must stand on the point, at the edge.
 	while (move.nNext + 1 < move.aPoints.size())
 	{
-		const LTVector& w = move.aPoints[move.nNext];
-		LTVector vPrev = move.nNext ? move.aPoints[move.nNext - 1] : move.vFrom;
+		const LTVector& w = move.aPoints[move.nNext].vPos;
+		LTVector vPrev = move.nNext ? move.aPoints[move.nNext - 1].vPos : move.vFrom;
 		LTVector vSeg = w - vPrev;
 		vSeg.y = 0.0f;
 		LTVector vPast = vPos - w;
 		vPast.y = 0.0f;
-		if (FlatDist(vPos, w) < fStep || (vSeg.MagSqr() > 1.0f && vSeg.Dot(vPast) > 0.0f))
+		bool bEdge = move.aPoints[move.nNext + 1].bJump;
+		float fReach = bEdge ? 14.0f : fStep;
+		bool bAbove = fFeet > w.y - kStepUp;
+		if (FlatDist(vPos, w) < fReach || (bAbove && vSeg.MagSqr() > 1.0f && vSeg.Dot(vPast) > 0.0f))
 		{
 			move.nNext++;
+			move.bJumpDone = false;
+			move.bLegReplanned = false;
 			move.fCheckDist = -1.0f;
 			continue;
 		}
 		break;
 	}
 
-	const LTVector& w = move.aPoints[move.nNext];
+	const TestBotNav::PathPoint& point = move.aPoints[move.nNext];
+	const LTVector& w = point.vPos;
 	bool bLast = move.nNext + 1 == move.aPoints.size();
 	float fDist = FlatDist(vPos, w);
-	if (bLast && fDist <= LTMAX(move.fRadius, fStep * 0.5f))
+	if (bLast && fDist <= LTMAX(move.fRadius, fStep * 0.5f) && (!move.bFloorGoal || fabsf(fFeet - w.y) < 80.0f))
 	{
 		move.eState = Mover::kArrived;
 		return move.eState;
@@ -636,26 +711,31 @@ CTestBot::Mover::State CTestBot::UpdateMove(Mover& move)
 	Hold(COMMAND_ID_FORWARD);
 	if (!move.bWalk) Hold(COMMAND_ID_RUN);
 
-	float fNow = Now();
-	bool bOnGround = !!g_pPlayerMgr->GetMoveMgr()->IsOnGround();
-
-	// A climb or a gap on the line to the waypoint needs a jump.
 	if (bOnGround && fNow >= move.fActionUntil)
 	{
 		bool bJump = false;
-		bool bFloorPoint = !bLast || move.bFloorGoal;
-		if (bFloorPoint && w.y - fFeet > kStepUp && fDist < 200.0f) bJump = true;
-		if (!bJump && fDist > 96.0f && w.y > fFeet - 100.0f)
+		if (point.bJump && !move.bJumpDone)
 		{
-			vDir.Normalize();
-			LTVector vAhead = vPos + vDir * 64.0f;
-			IntersectQuery query;
-			IntersectInfo info;
-			query.m_From = vAhead;
-			query.m_To = vAhead - LTVector(0.0f, vDims.y + kGapDrop, 0.0f);
-			query.m_Flags = INTERSECT_OBJECTS | IGNORE_NONSOLID | INTERSECT_HPOLY;
-			query.m_FilterFn = IgnorePlayerFilter;
-			if (!g_pLTClient->IntersectSegment(&query, &info)) bJump = true;
+			bJump = true;
+			move.bJumpDone = true;
+		}
+		else if (move.eMode == Mover::kStraight)
+		{
+			// Without a planned path, guess: a higher point or a gap on the line needs a jump.
+			bool bFloorPoint = !bLast || move.bFloorGoal;
+			if (bFloorPoint && w.y - fFeet > kStepUp && fDist < 200.0f) bJump = true;
+			if (!bJump && fDist > 96.0f && w.y > fFeet - 100.0f)
+			{
+				vDir.Normalize();
+				LTVector vAhead = vPos + vDir * 64.0f;
+				IntersectQuery query;
+				IntersectInfo info;
+				query.m_From = vAhead;
+				query.m_To = vAhead - LTVector(0.0f, vDims.y + kGapDrop, 0.0f);
+				query.m_Flags = INTERSECT_OBJECTS | IGNORE_NONSOLID | INTERSECT_HPOLY;
+				query.m_FilterFn = IgnorePlayerFilter;
+				if (!g_pLTClient->IntersectSegment(&query, &info)) bJump = true;
+			}
 		}
 		if (bJump)
 		{
@@ -664,7 +744,8 @@ CTestBot::Mover::State CTestBot::UpdateMove(Mover& move)
 		}
 	}
 
-	// Progress check: without progress, try a jump, the activate key (a door), then a side step each way.
+	// Progress check. Without progress: plan the leg again on the grid, then try a jump, the activate key
+	// (a door), and a side step each way. Then plan the whole path again, then fail.
 	if (move.fCheckDist < 0.0f)
 	{
 		move.fCheckDist = fDist;
@@ -672,23 +753,40 @@ CTestBot::Mover::State CTestBot::UpdateMove(Mover& move)
 	}
 	else if (fNow - move.fCheckTime > kStuckCheck)
 	{
-		if (move.fCheckDist - fDist < kStuckProgress)
+		if (move.fCheckDist - fDist < kStuckProgress && bOnGround)
 		{
 			move.nStuck++;
+			if (!move.bLegReplanned)
+			{
+				std::vector<TestBotNav::PathPoint> aLeg;
+				bool bLegFloor = !bLast || move.bFloorGoal;
+				Mover::Mode eMode = move.eMode;
+				if (PlanGrid(move, bLast ? move.vGoal : w, bLegFloor, aLeg))
+				{
+					Log(m_bCurrent ? m_Current.sId : "-", "info", "no progress: the grid plans the leg again, " + move.sNote);
+					aLeg.insert(aLeg.end(), move.aPoints.begin() + move.nNext + 1, move.aPoints.end());
+					SetPath(move, aLeg);
+					move.eMode = eMode == Mover::kStraight ? Mover::kGrid : eMode;
+					move.bLegReplanned = true;
+					move.nStuck = 0;
+					return move.eState;
+				}
+				Log(m_bCurrent ? m_Current.sId : "-", "info", "no progress: " + move.sNote);
+				move.bLegReplanned = true;
+			}
 			static const int s_aActions[] = { 1, 2, 3, 1, 4, 1 };
 			const int nActions = (int)(sizeof(s_aActions) / sizeof(s_aActions[0]));
 			if (move.nStuck > nActions)
 			{
-				if (!move.bDirect && move.nReplans < 2)
+				if (move.eMode != Mover::kStraight && move.nReplans < 2)
 				{
 					move.nReplans++;
-					LTVector vGoal = move.vGoal;
 					int nReplans = move.nReplans;
-					StartMove(move, vGoal, move.fRadius, false, move.bWalk, move.bFloorGoal);
+					StartMove(move, move.vGoal, move.fRadius, Mover::kVolumes, move.bWalk, move.bFloorGoal);
 					move.nReplans = nReplans;
 					return move.eState;
 				}
-				move.sNote = Format("stuck at (%.0f %.0f %.0f), %.0f from the waypoint %u (%.0f %.0f %.0f)", vPos.x, vPos.y, vPos.z, fDist,
+				move.sNote = Format("stuck at (%.0f %.0f %.0f), %.0f from the point %u (%.0f %.0f %.0f)", vPos.x, fFeet, vPos.z, fDist,
 					(unsigned)move.nNext, w.x, w.y, w.z);
 				move.eState = Mover::kFailed;
 				return move.eState;
@@ -696,7 +794,7 @@ CTestBot::Mover::State CTestBot::UpdateMove(Mover& move)
 			move.nAction = s_aActions[move.nStuck - 1];
 			move.fActionUntil = fNow + (move.nAction >= 3 ? 0.5f : 0.25f);
 		}
-		else
+		else if (move.fCheckDist - fDist >= kStuckProgress)
 		{
 			move.nStuck = 0;
 		}
@@ -775,9 +873,10 @@ void CTestBot::StartCommand(Command& cmd)
 	cmd.move.eState = Mover::kIdle;
 	cmd.move.nReplans = 0;
 	// "timeout <s>" at the end of any command sets its timeout in game seconds.
+	float fExplicitTimeout = -1.0f;
 	if (cmd.aArgs.size() >= 2 && Lower(cmd.aArgs[cmd.aArgs.size() - 2]) == "timeout" && IsNumber(cmd.aArgs.back()))
 	{
-		cmd.fTimeout = (float)atof(cmd.aArgs.back().c_str());
+		fExplicitTimeout = (float)atof(cmd.aArgs.back().c_str());
 		cmd.aArgs.resize(cmd.aArgs.size() - 2);
 	}
 	const std::string& v = cmd.sVerb;
@@ -807,6 +906,7 @@ void CTestBot::StartCommand(Command& cmd)
 	{
 		cmd.fTimeout = LTMAX(cmd.fTimeout, (float)atof(cmd.aArgs[0].c_str()) + 10.0f);
 	}
+	if (fExplicitTimeout > 0.0f) cmd.fTimeout = fExplicitTimeout;
 }
 
 CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
@@ -902,15 +1002,17 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		if (eStatus != kOk) return eStatus;
 		if (cmd.move.eState == Mover::kIdle)
 		{
-			bool bDirect = false, bWalk = false;
+			Mover::Mode eMode = Mover::kVolumes;
+			bool bWalk = false;
 			float fRadius = 48.0f;
 			for (size_t i = 1; i < a.size(); ++i)
 			{
-				if (Lower(a[i]) == "direct") bDirect = true;
+				if (Lower(a[i]) == "straight" || Lower(a[i]) == "direct") eMode = Mover::kStraight;
+				else if (Lower(a[i]) == "grid") eMode = Mover::kGrid;
 				else if (Lower(a[i]) == "walk") bWalk = true;
 				else if (IsNumber(a[i]) && (!cmd.sTarget.empty() && cmd.sTarget[0] != '(' ? i == 1 : i == 3)) fRadius = (float)atof(a[i].c_str());
 			}
-			StartMove(cmd.move, cmd.vTarget, fRadius, bDirect, bWalk, cmd.hTarget == LTNULL && cmd.nRequest == 0);
+			StartMove(cmd.move, cmd.vTarget, fRadius, eMode, bWalk, cmd.sTarget.empty() || cmd.sTarget[0] == '(');
 		}
 		Mover::State eMove = UpdateMove(cmd.move);
 		LTVector vPos, vDims;
@@ -936,6 +1038,18 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 	}
 	if (v == "use" || v == "talk" || v == "download")
 	{
+		if (v == "talk" && cmd.sTarget.empty() && cmd.nStage == 0)
+		{
+			// "talk" alone waits for a character with a talk icon.
+			std::string sTalker = FirstTalker();
+			if (sTalker.empty())
+			{
+				sResult = "no character shows a talk icon";
+				return kRunning;
+			}
+			cmd.aArgs.insert(cmd.aArgs.begin(), sTalker);
+			ParseTarget(cmd, 0);
+		}
 		// Stage 0: find the object. 1: walk into range. 2: aim until the reticle targets it. 3: press.
 		// 4: hold while an energy transfer runs. download: 5 waits for the bin window, 6 picks the slot.
 		CTargetMgr* pTargetMgr = g_pPlayerMgr->GetTargetMgr();
@@ -964,7 +1078,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 				}
 				else
 				{
-					StartMove(cmd.move, cmd.vTarget, fReach * 0.8f, false, false, false);
+					StartMove(cmd.move, cmd.vTarget, fReach * 0.8f, Mover::kVolumes, false, false);
 				}
 			}
 			else
@@ -1287,10 +1401,10 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			AimAt(vAim);
 			// Short presses: the disc flies at each press, a continuous weapon fires while held.
 			if (fmodf(fNow, 0.5f) < 0.25f) Hold(COMMAND_ID_FIRING);
-			Hold(fmodf(fNow, 2.4f) < 1.2f ? COMMAND_ID_STRAFE_LEFT : COMMAND_ID_STRAFE_RIGHT);
-			LTVector vPos, vDims;
-			GetPlayerPos(vPos, vDims);
-			if (vPos.Dist(vAim) > 700.0f) Hold(COMMAND_ID_FORWARD);
+			// Dodge from side to side, but never off a ledge.
+			bool bLeft = fmodf(fNow, 2.4f) < 1.2f;
+			float fSide = m_fYaw + (bLeft ? -MATH_HALFPI : MATH_HALFPI);
+			if (HasFloorAhead(LTVector(sinf(fSide), 0.0f, cosf(fSide)))) Hold(bLeft ? COMMAND_ID_STRAFE_LEFT : COMMAND_ID_STRAFE_RIGHT);
 			sResult = Format("fighting, %d enemies hidden", nHidden);
 			return kRunning;
 		}
@@ -1320,7 +1434,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 				}
 				if (hNear)
 				{
-					StartMove(cmd.move, vNear, 150.0f, false, false, false);
+					StartMove(cmd.move, vNear, 150.0f, Mover::kVolumes, false, false);
 					cmd.fValue = fNow;
 				}
 			}
@@ -1430,6 +1544,14 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			}
 			return kRunning;
 		}
+		if (sKind == "talk")
+		{
+			for (std::map<std::string, std::string>::iterator it = m_Talkers.begin(); it != m_Talkers.end(); ++it)
+			{
+				sResult += (sResult.empty() ? "" : " ") + it->first;
+			}
+			return m_Talkers.empty() ? kRunning : kOk;
+		}
 		if (sKind == "bin")
 		{
 			return g_pDecision && g_pDecision->IsVisible() && g_pDecision->IsArchiveBin() ? kOk : kRunning;
@@ -1479,7 +1601,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		const char* szFile = v == "save" ? g_pClientSaveLoadMgr->GetSlotSaveFile(a.empty() ? 1 : atoi(a[0].c_str())) : g_pClientSaveLoadMgr->GetQuickSaveFile();
 		if (cmd.nStage == 0)
 		{
-			cmd.fValue = (float)FileTime(szFile);
+			cmd.fReal = FileTime(szFile);
 			cmd.sValue = szFile ? szFile : "";
 			bool bOk = v == "save" ? g_pClientSaveLoadMgr->SaveGameSlot(a.empty() ? 1 : atoi(a[0].c_str()), Format("testbot %s", a.empty() ? "1" : a[0].c_str()).c_str())
 				: g_pClientSaveLoadMgr->QuickSave();
@@ -1493,7 +1615,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			return kRunning;
 		}
 		double fTime = FileTime(cmd.sValue.c_str());
-		if (fTime >= 0.0 && fTime != (double)cmd.fValue)
+		if (fTime >= 0.0 && fTime != cmd.fReal)
 		{
 			sResult = "saved " + cmd.sValue;
 			return kOk;
@@ -1511,7 +1633,10 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		if (cmd.nStage == 0)
 		{
 			ReleaseAll();
-			bool bOk = v == "load" ? g_pClientSaveLoadMgr->LoadGameSlot(a.empty() ? 1 : atoi(a[0].c_str())) : g_pClientSaveLoadMgr->QuickLoad();
+			// The same calls as the load screen and the quick load key: they start the game again from the save.
+			int nSlot = a.empty() ? 1 : atoi(a[0].c_str());
+			bool bExists = v == "load" ? g_pClientSaveLoadMgr->SlotSaveExists(nSlot) : g_pClientSaveLoadMgr->QuickSaveExists();
+			bool bOk = bExists && (v == "load" ? g_pMissionMgr->StartGameFromSaveSlot(nSlot) : g_pMissionMgr->StartGameFromQuickSave());
 			if (!bOk)
 			{
 				sResult = "the game refuses to load (no save or not now)";
@@ -1519,34 +1644,26 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			}
 			cmd.nStage = 1;
 			cmd.fStageTime = fNow;
-			cmd.fValue = (float)RealTime();
+			cmd.fReal = RealTime();
+			cmd.nValue = m_nWorldEntries;
 			return kRunning;
 		}
+		// The load can run inside one frame: count the world entries.
 		if (cmd.nStage == 1)
 		{
-			if (!IsPlaying()) cmd.nStage = 2;
-			else if (RealTime() - cmd.fValue > 20.0)
+			if (m_nWorldEntries != cmd.nValue && IsPlaying())
 			{
-				sResult = "the load did not start";
+				cmd.nStage = 2;
+				cmd.fReal = RealTime();
+			}
+			else if (RealTime() - cmd.fReal > 60.0)
+			{
+				sResult = "the player did not enter the world again";
 				return kFail;
 			}
 			return kRunning;
 		}
-		if (cmd.nStage == 2)
-		{
-			if (IsPlaying())
-			{
-				cmd.nStage = 3;
-				cmd.fValue = (float)RealTime();
-			}
-			return kRunning;
-		}
-		if (!IsPlaying())
-		{
-			cmd.nStage = 2;
-			return kRunning;
-		}
-		if (RealTime() - cmd.fValue < 1.0) return kRunning;
+		if (!IsPlaying() || RealTime() - cmd.fReal < 1.0) return kRunning;
 		sResult = Format("loaded, in %s", g_pMissionMgr->GetCurrentWorldName() ? g_pMissionMgr->GetCurrentWorldName() : "?");
 		return kOk;
 	}
@@ -1662,6 +1779,12 @@ std::string CTestBot::DescribeClient()
 		}
 	}
 	if (m_bCurrent) s += ",\"command\":{\"id\":" + JsonString(m_Current.sId.c_str()) + ",\"line\":" + JsonString(m_Current.sLine.c_str()) + "}";
+	s += ",\"talkers\":[";
+	for (std::map<std::string, std::string>::iterator it = m_Talkers.begin(); it != m_Talkers.end(); ++it)
+	{
+		s += (it == m_Talkers.begin() ? "" : ",") + JsonString(it->first.c_str());
+	}
+	s += "]";
 	s += Format(",\"queued\":%u", (unsigned)m_Queue.size());
 	if (!m_sLastResult.empty()) s += ",\"last\":" + m_sLastResult;
 	return s + "}";
@@ -1679,4 +1802,51 @@ void CTestBot::WriteStatus(bool bForce)
 	fputs(s.c_str(), pFile);
 	fclose(pFile);
 	rename(sTemp.c_str(), m_sStatusFile.c_str());
+}
+
+void CTestBot::TrackTalkIcon(const LevelMsg& msg)
+{
+	std::string sMsg = Lower(msg.sMsg);
+	const char* const aIcons[] = { "askicon", "listenicon", "sayicon" };
+	for (size_t i = 0; i < sizeof(aIcons) / sizeof(aIcons[0]); ++i)
+	{
+		if (sMsg.compare(0, strlen(aIcons[i]), aIcons[i]) != 0) continue;
+		bool bOn = atoi(sMsg.c_str() + strlen(aIcons[i])) != 0;
+		std::string sKey = Lower(msg.sTargets) + "/" + aIcons[i];
+		if (bOn) m_Talkers[sKey] = msg.sTargets;
+		else m_Talkers.erase(sKey);
+	}
+}
+
+// A character with a talk icon, or an empty name.
+std::string CTestBot::FirstTalker()
+{
+	std::string sBest;
+	for (std::map<std::string, std::string>::iterator it = m_Talkers.begin(); it != m_Talkers.end(); ++it)
+	{
+		if (sBest.empty()) sBest = it->second;
+	}
+	return sBest;
+}
+
+// True if a step in the direction keeps the player on a floor: no ledge, no pit.
+bool CTestBot::HasFloorAhead(const LTVector& vDir) const
+{
+	LTVector vPos, vDims;
+	if (!GetPlayerPos(vPos, vDims)) return false;
+	LTVector vAhead = vPos + vDir * 56.0f;
+	IntersectQuery query;
+	IntersectInfo info;
+	query.m_From = vAhead;
+	query.m_To = vAhead - LTVector(0.0f, vDims.y + 64.0f, 0.0f);
+	query.m_Flags = INTERSECT_OBJECTS | IGNORE_NONSOLID | INTERSECT_HPOLY;
+	query.m_FilterFn = IgnorePlayerFilter;
+	return !!g_pLTClient->IntersectSegment(&query, &info);
+}
+
+void CTestBot::OnEnterWorld()
+{
+	m_nWorldEntries++;
+	// A load restores the talk icons without level messages: the list starts again empty.
+	m_Talkers.clear();
 }

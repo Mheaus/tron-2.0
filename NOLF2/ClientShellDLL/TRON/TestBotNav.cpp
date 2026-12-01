@@ -1,0 +1,254 @@
+#include "Stdafx.h"
+#include "TestBotNav.h"
+#include "GameClientShell.h"
+#include "PlayerMgr.h"
+#include "CMoveMgr.h"
+#include "SFXMgr.h"
+#include <math.h>
+#include <map>
+#include <queue>
+
+namespace
+{
+	const float kCell		= 32.0f;
+	const float kMaxStep	= 22.0f;	// the player walks up a step this high
+	const float kMaxClimb	= 56.0f;	// the player jumps up a ledge this high
+	const float kMaxDrop	= 320.0f;	// the player walks off a ledge this high
+	const float kKnee		= 30.0f;
+	const float kChest		= 72.0f;
+	const float kWallGap	= 22.0f;	// a cell with a wall nearer than this costs more
+	const float kHalfWidth	= 20.0f;	// the half width of the player, a bit less than its hit box
+	const int	kMaxNodes	= 8000;
+	const int	kMaxGapCells = 3;
+
+	bool NavFilter(HOBJECT hObj, void* /*pUserData*/)
+	{
+		if (hObj == g_pLTClient->GetClientObject() || hObj == g_pPlayerMgr->GetMoveMgr()->GetObject()) return false;
+		CSFXMgr* pSFXMgr = g_pGameClientShell->GetSFXMgr();
+		return !pSFXMgr->GetCharacterFromHitBox(hObj) && !pSFXMgr->FindSpecialFX(SFX_CHARACTER_ID, hObj);
+	}
+
+	bool Ray(const LTVector& vFrom, const LTVector& vTo, LTVector* pHit)
+	{
+		IntersectQuery query;
+		IntersectInfo info;
+		query.m_From = vFrom;
+		query.m_To = vTo;
+		query.m_Flags = INTERSECT_OBJECTS | IGNORE_NONSOLID | INTERSECT_HPOLY;
+		query.m_FilterFn = NavFilter;
+		if (!g_pLTClient->IntersectSegment(&query, &info)) return false;
+		if (pHit) *pHit = info.m_Point;
+		return true;
+	}
+
+	bool FloorAt(float x, float z, float fTop, float fBottom, float& fFloor)
+	{
+		LTVector vHit;
+		if (!Ray(LTVector(x, fTop, z), LTVector(x, fBottom, z), &vHit)) return false;
+		fFloor = vHit.y;
+		return true;
+	}
+
+	// The player is wider than a ray: test the passage at the centre and at each side, at knee and chest height.
+	bool IsPassage(const LTVector& vFrom, const LTVector& vTo)
+	{
+		LTVector vDir = vTo - vFrom;
+		vDir.y = 0.0f;
+		vDir.Normalize();
+		LTVector vSide(-vDir.z * kHalfWidth, 0.0f, vDir.x * kHalfWidth);
+		for (int nSide = -1; nSide <= 1; ++nSide)
+		{
+			for (int nHeight = 0; nHeight < 2; ++nHeight)
+			{
+				LTVector vUp(0.0f, nHeight ? kChest : kKnee, 0.0f);
+				if (Ray(vFrom + vUp + vSide * (float)nSide, vTo + vUp + vSide * (float)nSide, LTNULL)) return false;
+			}
+		}
+		return true;
+	}
+
+	struct Node
+	{
+		int		ix, iz;
+		float	y;
+		float	g;
+		int		nParent;
+		bool	bJump;
+		bool	bClosed;
+	};
+
+	long long Key(int ix, int iz, float y)
+	{
+		long long nLevel = (long long)floorf(y / 40.0f);
+		return ((long long)(ix + 100000) << 40) ^ ((long long)(iz + 100000) << 20) ^ (nLevel + 50000);
+	}
+}
+
+bool TestBotNav::Plan(const LTVector& vFrom, const LTVector& vTo, float fRadius, bool bFloorGoal,
+	std::vector<PathPoint>& aPath, std::string& sNote)
+{
+	aPath.clear();
+	float fStartY = vFrom.y;
+	FloorAt(vFrom.x, vFrom.z, vFrom.y + 20.0f, vFrom.y - 100.0f, fStartY);
+
+	float fFlat = (float)sqrt((vTo.x - vFrom.x) * (vTo.x - vFrom.x) + (vTo.z - vFrom.z) * (vTo.z - vFrom.z));
+	int nBound = LTMIN((int)(fFlat / kCell) + 40, 160);
+	float fGoalRadius = LTMAX(fRadius, kCell * 0.75f);
+
+	std::vector<Node> aNodes;
+	std::map<long long, int> mapIndex;
+	typedef std::pair<float, int> Entry;
+	std::priority_queue<Entry, std::vector<Entry>, std::greater<Entry> > open;
+
+	Node start;
+	start.ix = start.iz = 0;
+	start.y = fStartY;
+	start.g = 0.0f;
+	start.nParent = -1;
+	start.bJump = false;
+	start.bClosed = false;
+	aNodes.push_back(start);
+	mapIndex[Key(0, 0, fStartY)] = 0;
+	open.push(Entry(fFlat, 0));
+
+	int nGoal = -1;
+	int nClosest = 0;
+	float fClosest = fFlat;
+	while (!open.empty() && (int)aNodes.size() < kMaxNodes)
+	{
+		int nCur = open.top().second;
+		open.pop();
+		if (aNodes[nCur].bClosed) continue;
+		aNodes[nCur].bClosed = true;
+		Node cur = aNodes[nCur];
+		float cx = vFrom.x + cur.ix * kCell, cz = vFrom.z + cur.iz * kCell;
+		float fGoalFlat = (float)sqrt((vTo.x - cx) * (vTo.x - cx) + (vTo.z - cz) * (vTo.z - cz));
+		if (fGoalFlat < fClosest)
+		{
+			fClosest = fGoalFlat;
+			nClosest = nCur;
+		}
+		float fAbove = vTo.y - cur.y;
+		bool bHeightOk = bFloorGoal ? fabsf(fAbove) < 60.0f : (fAbove > -60.0f && fAbove < 250.0f);
+		if (fGoalFlat <= fGoalRadius && bHeightOk)
+		{
+			nGoal = nCur;
+			break;
+		}
+
+		for (int dx = -1; dx <= 1; ++dx)
+		{
+			for (int dz = -1; dz <= 1; ++dz)
+			{
+				if (!dx && !dz) continue;
+				float fStepLen = (dx && dz) ? 1.41421f : 1.0f;
+				for (int k = 1; k <= kMaxGapCells; ++k)
+				{
+					int nx = cur.ix + dx * k, nz = cur.iz + dz * k;
+					if (abs(nx) > nBound || abs(nz) > nBound) break;
+					float tx = vFrom.x + nx * kCell, tz = vFrom.z + nz * kCell;
+					float fFloor = 0.0f;
+					bool bGap = k > 1;
+					float fTop = cur.y + (bGap ? 32.0f : kMaxClimb + 8.0f);
+					float fBottom = cur.y - (bGap ? 96.0f : kMaxDrop);
+					if (!FloorAt(tx, tz, fTop, fBottom, fFloor))
+					{
+						// No floor: a gap. The next cells on the line can be a landing.
+						continue;
+					}
+					float dy = fFloor - cur.y;
+					if (dy > (bGap ? 24.0f : kMaxClimb)) break;
+					float fHigh = LTMAX(cur.y, fFloor) + (bGap ? 18.0f : 0.0f);
+					if (!IsPassage(LTVector(cx, fHigh, cz), LTVector(tx, fHigh, tz))) break;
+					bool bJump = bGap || dy > kMaxStep;
+					float fCost = kCell * k * fStepLen * (bGap ? 1.6f : 1.0f) + (bJump ? 48.0f : 0.0f) + (dy < -64.0f ? 32.0f : 0.0f);
+					long long nKey = Key(nx, nz, fFloor);
+					std::map<long long, int>::iterator it = mapIndex.find(nKey);
+					int nNext;
+					if (it == mapIndex.end())
+					{
+						// A cell near a wall costs more: the player is wider than a ray.
+						bool bNearWall = false;
+						for (int nDir = 0; nDir < 4 && !bNearWall; ++nDir)
+						{
+							LTVector vSide(nDir == 0 ? kWallGap : (nDir == 1 ? -kWallGap : 0.0f), 0.0f, nDir == 2 ? kWallGap : (nDir == 3 ? -kWallGap : 0.0f));
+							LTVector vKnee(tx, fFloor + kKnee, tz);
+							bNearWall = Ray(vKnee, vKnee + vSide, LTNULL);
+						}
+						Node next;
+						next.ix = nx;
+						next.iz = nz;
+						next.y = fFloor;
+						next.g = -1.0f;
+						next.nParent = -1;
+						next.bJump = false;
+						next.bClosed = false;
+						nNext = (int)aNodes.size();
+						aNodes.push_back(next);
+						mapIndex[nKey] = nNext;
+						if (bNearWall) fCost += 24.0f;
+					}
+					else
+					{
+						nNext = it->second;
+					}
+					Node& next = aNodes[nNext];
+					float g = cur.g + fCost;
+					if (!next.bClosed && (next.g < 0.0f || g < next.g))
+					{
+						next.g = g;
+						next.nParent = nCur;
+						next.bJump = bJump;
+						float h = (float)sqrt((vTo.x - tx) * (vTo.x - tx) + (vTo.z - tz) * (vTo.z - tz));
+						open.push(Entry(g + 1.2f * h, nNext));
+					}
+					break;
+				}
+			}
+		}
+	}
+
+	if (nGoal < 0)
+	{
+		const Node& near = aNodes[nClosest];
+		char szNote[256];
+		snprintf(szNote, sizeof(szNote), "no walk path on the grid (%u cells); nearest reach (%.0f %.0f %.0f), %.0f from the goal",
+			(unsigned)aNodes.size(), vFrom.x + near.ix * kCell, near.y, vFrom.z + near.iz * kCell, fClosest);
+		sNote = szNote;
+		return false;
+	}
+
+	std::vector<PathPoint> aRaw;
+	for (int n = nGoal; n >= 0; n = aNodes[n].nParent)
+	{
+		PathPoint p;
+		p.vPos = LTVector(vFrom.x + aNodes[n].ix * kCell, aNodes[n].y, vFrom.z + aNodes[n].iz * kCell);
+		p.bJump = aNodes[n].bJump;
+		aRaw.push_back(p);
+	}
+	std::reverse(aRaw.begin(), aRaw.end());
+
+	// Keep the turns, the jumps and the height changes. The first point is the start cell.
+	for (size_t i = 1; i < aRaw.size(); ++i)
+	{
+		bool bLast = i + 1 == aRaw.size();
+		if (!bLast && !aRaw[i].bJump && !aRaw[i + 1].bJump)
+		{
+			LTVector a = aRaw[i].vPos - aRaw[i - 1].vPos, b = aRaw[i + 1].vPos - aRaw[i].vPos;
+			bool bStraight = fabsf(a.x * b.z - a.z * b.x) < 1.0f && a.x * b.x + a.z * b.z > 0.0f;
+			if (bStraight && fabsf(a.y) < kMaxStep && fabsf(b.y) < kMaxStep) continue;
+		}
+		aPath.push_back(aRaw[i]);
+	}
+	if (aPath.empty())
+	{
+		PathPoint p;
+		p.vPos = LTVector(vTo.x, fStartY, vTo.z);
+		p.bJump = false;
+		aPath.push_back(p);
+	}
+	char szNote[128];
+	snprintf(szNote, sizeof(szNote), "grid path, %u cells searched", (unsigned)aNodes.size());
+	sNote = szNote;
+	return true;
+}

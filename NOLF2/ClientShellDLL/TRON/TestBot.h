@@ -2,6 +2,7 @@
 #define __TEST_BOT_H__
 
 #include "ltbasetypes.h"
+#include "TestBotNav.h"
 #include <deque>
 #include <map>
 #include <string>
@@ -22,6 +23,8 @@ class CTestBot
 		// Called at the start of each client frame, before the interface and the player update.
 		void	Update();
 		void	OnMessage(ILTMessage_Read* pMsg);
+		// Called each time the player enters a world: a new level or a load.
+		void	OnEnterWorld();
 
 		bool	IsHeld(int nCommand) const;
 
@@ -40,19 +43,22 @@ class CTestBot
 			double		fSent;
 		};
 
-		// Walks the player along a path: the AI volume path of the server, or a straight line.
+		// Walks the player along a path: the AI volume path of the server, the grid path of TestBotNav, or a straight line.
 		struct Mover
 		{
 			enum State { kIdle, kWaitPath, kMoving, kArrived, kFailed };
+			enum Mode { kVolumes, kGrid, kStraight };
 			State		eState;
-			std::vector<LTVector>	aPoints;
+			Mode		eMode;
+			std::vector<TestBotNav::PathPoint>	aPoints;
 			size_t		nNext;
 			LTVector	vGoal;
 			LTVector	vFrom;
 			float		fRadius;
-			bool		bDirect;
 			bool		bWalk;
-			bool		bFloorGoal;	// the goal is a floor point: a higher goal is a climb
+			bool		bFloorGoal;	// the goal is a floor point, not the centre of an object
+			bool		bJumpDone;	// the jump to the current point is done
+			bool		bLegReplanned;	// the grid planned the current leg again after a stop
 			uint32		nRequest;
 			float		fCheckTime;
 			float		fCheckDist;
@@ -82,6 +88,7 @@ class CTestBot
 			LTVector	vAim;
 			bool		bTarget;
 			float		fValue;
+			double		fReal;		// a real time or a file time
 			int			nValue;
 			std::string	sValue;
 			size_t		nMsgSeen;
@@ -114,13 +121,16 @@ class CTestBot
 		void	SetView(float fYaw, float fPitch);
 		void	AimAt(const LTVector& vPoint);
 
-		void	StartMove(Mover& move, const LTVector& vGoal, float fRadius, bool bDirect, bool bWalk, bool bFloorGoal);
+		void	StartMove(Mover& move, const LTVector& vGoal, float fRadius, Mover::Mode eMode, bool bWalk, bool bFloorGoal);
+		void	SetPath(Mover& move, const std::vector<TestBotNav::PathPoint>& aPath);
+		bool	PlanGrid(Mover& move, const LTVector& vGoal, bool bFloorGoal, std::vector<TestBotNav::PathPoint>& aPath);
 		Mover::State	UpdateMove(Mover& move);
 
 		bool	IsPlaying() const;
 		bool	GetPlayerPos(LTVector& vPos, LTVector& vDims) const;
 		LTVector	GetEyePos() const;
 		bool	HasLineOfSight(const LTVector& vFrom, const LTVector& vTo, HOBJECT hTarget) const;
+		bool	HasFloorAhead(const LTVector& vDir) const;
 		HOBJECT	FindEnemy(float fRadius, int& nHidden, LTVector& vAim) const;
 		bool	ParseTarget(Command& cmd, size_t nArg);
 		Status	ResolveTarget(Command& cmd, std::string& sResult);
@@ -141,6 +151,12 @@ class CTestBot
 		uint32		m_nNextRequest;
 		std::map<uint32, Reply>	m_Replies;
 		std::vector<LevelMsg>	m_LevelMsgs;
+		// The characters that show a talk icon (AskIcon, ListenIcon, SayIcon), from the level messages. Key: lower case name.
+		std::map<std::string, std::string>	m_Talkers;
+		std::string	m_sWorld;
+		int			m_nWorldEntries;
+		void	TrackTalkIcon(const LevelMsg& msg);
+		std::string	FirstTalker();
 
 		enum { kMaxCommands = 256 };
 		bool		m_abHeld[kMaxCommands];
