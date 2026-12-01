@@ -1930,6 +1930,10 @@ bool CAI::OnTrigger(HOBJECT hSender, const CParsedMsg &cMsg)
 	static CParsedMsg::CToken s_cTok_IgnoreVolumes("IGNOREVOLUMES");
 	static CParsedMsg::CToken s_cTok_WakeUp("WAKEUP");
 	static CParsedMsg::CToken s_cTok_CineractAI("CINERACTAI");
+#ifdef _TRONBUILD
+	static CParsedMsg::CToken s_cTok_LockIgnoreVolumeState("LOCKIGNOREVOLUMESTATE");
+	static CParsedMsg::CToken s_cTok_ClearPathKnowledge("CLEARPATHKNOWLEDGE");
+#endif
 
 
 
@@ -2005,10 +2009,30 @@ bool CAI::OnTrigger(HOBJECT hSender, const CParsedMsg &cMsg)
 		if( ( cMsg.GetArgCount() > 1 ) &&
 			( m_pAIMovement ) )
 		{
+#ifdef _TRONBUILD
+			if( !m_pAIMovement->IsIgnoreVolumesLocked() )
+#endif
 			m_pAIMovement->IgnoreVolumes( IsTrueChar( cMsg.GetArg(1)[0] ) );
 		}
 		return true;
 	}
+
+#ifdef _TRONBUILD
+	else if( cMsg.GetArg(0) == s_cTok_LockIgnoreVolumeState )
+	{
+		if( ( cMsg.GetArgCount() > 1 ) && m_pAIMovement )
+		{
+			m_pAIMovement->LockIgnoreVolumes( IsTrueChar( cMsg.GetArg(1)[0] ) );
+		}
+		return true;
+	}
+
+	else if( cMsg.GetArg(0) == s_cTok_ClearPathKnowledge )
+	{
+		m_pPathKnowledgeMgr->ClearPathKnowledge();
+		return true;
+	}
+#endif
 
 	else if( cMsg.GetArg(0) == s_cTok_TrackLookAt )
 	{
