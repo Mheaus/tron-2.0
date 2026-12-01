@@ -249,7 +249,12 @@ bool IONode::Setup()
 	m_ActivateTypeHandler.SetActivateType(IONODE_ACTIVATE_TYPE);
 	if (!PropType::Setup())
 		return false;
+
+	// PropType::Setup applies the files of the prop type again. Retail uses the ModelButes files,
+	// and the node is solid, but the prop type is not.
+	g_pCommonLT->SetObjectFlags(m_hObject, OFT_Flags, FLAG_SOLID, FLAG_SOLID);
 	m_eState = m_bPinged ? kState_Ready : kState_Off;
+	SetSkin(m_bPinged);
 	UpdateCanActivate();
 	return true;
 }
