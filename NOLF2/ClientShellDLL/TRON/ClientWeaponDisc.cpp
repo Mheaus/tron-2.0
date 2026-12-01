@@ -1725,7 +1725,12 @@ void CClientWeaponDisc::IncrementAmmo( int nAmount /*=1*/ )
 	int nNewAmmoAmount = g_pPlayerStats->GetAmmoCount( m_nAmmoId );
 
 	// if we have more ammo than before and the clip is not full
+#ifdef _TRONBUILD
+	// Retail 0x1001a010 refills the clip also when the count reaches the maximum.
+	if ( ( nAmmo <= nNewAmmoAmount ) &&
+#else
 	if ( ( nAmmo < nNewAmmoAmount ) &&
+#endif
 	     ( m_nAmmoInClip < m_pWeapon->nShotsPerClip ) )
 	{
 		// add ammo to the clip
