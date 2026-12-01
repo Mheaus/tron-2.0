@@ -565,6 +565,12 @@ uint32 CDisc::ObjectMessageFn( HOBJECT hSender, ILTMessage_Read *pMsg )
 
 		case MPROJ_STOP_CONTROL:
 		{
+#ifdef _TRONBUILD
+			if ( getenv( "LT_DEBUG_DISC" ) )
+			{
+				g_pLTServer->CPrint( "LTDISC stop control received state=%d t=%.2f", (int)m_eDiscState, g_pLTServer->GetTime() );
+			}
+#endif
 			// Retail: the disc stops following the control line and flies straight.
 			if ( DISC_STATE_RETURNING != m_eDiscState )
 			{
@@ -1055,6 +1061,12 @@ void CDisc::HandleImpact( HOBJECT hObj )
 	}
 #endif
 
+#ifdef _TRONBUILD
+	if ( getenv( "LT_DEBUG_DISC" ) )
+	{
+		g_pLTServer->CPrint( "LTDISC impact obj=%s", hObj ? GetObjectName( hObj ) : "none" );
+	}
+#endif
 	// Do the state change to the Disc's returning state
 	EnterReturnMode( true );
 }
