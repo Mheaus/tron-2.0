@@ -119,6 +119,8 @@ CLightCyclePlanner::CLightCyclePlanner()
 	m_fBestLen = 0.0f;
 	m_nExpanded = 0;
 	m_nLimit = 0;
+	m_nLastArea = 0;
+	m_bPresentOnly = false;
 }
 
 bool CLightCyclePlanner::LoadGrid(const char* szFile, std::string& sError)
