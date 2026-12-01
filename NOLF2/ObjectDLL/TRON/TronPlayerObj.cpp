@@ -114,6 +114,8 @@ CMDMGR_BEGIN_REGISTER_CLASS( CTronPlayerObj )
 	CMDMGR_ADD_MSG( UNLOCKWEAPON,	1,		NULL,			"UNLOCKWEAPON")
 	CMDMGR_ADD_MSG( MANAGESUBS,		1,		NULL,			"MANAGESUBS")
 	CMDMGR_ADD_MSG( SETSUBHELP,		2,		NULL,			"SETSUBHELP <note>")
+	CMDMGR_ADD_MSG_ARG_RANGE( ANNOUNCEMENT,	2,	3,	NULL,	"ANNOUNCEMENT <string id> [build points]")
+	CMDMGR_ADD_MSG( ANNOUNCEMENTFINALVERSIONNUMBER,	1,	NULL,	"ANNOUNCEMENTFINALVERSIONNUMBER")
 CMDMGR_END_REGISTER_CLASS( CTronPlayerObj, CPlayerObj )
 
 // Subroutine states
@@ -830,6 +832,49 @@ bool CTronPlayerObj::HandleEnergyAndWeaponCommand(const CParsedMsg &cMsg)
 
 // ----------------------------------------------------------------------- //
 //
+//	ROUTINE:	CTronPlayerObj::HandleAnnouncementCommand
+//
+//	PURPOSE:	The retail player commands ANNOUNCEMENT (OBJECT.LTO 0x10067c60)
+//				and ANNOUNCEMENTFINALVERSIONNUMBER (0x1006526c)
+//
+// ----------------------------------------------------------------------- //
+
+bool CTronPlayerObj::HandleAnnouncementCommand(const CParsedMsg &cMsg)
+{
+	static CParsedMsg::CToken s_cTok_Announcement("ANNOUNCEMENT");
+	static CParsedMsg::CToken s_cTok_AnnouncementFinalVersion("ANNOUNCEMENTFINALVERSIONNUMBER");
+
+	const CParsedMsg::CToken &cCommand = cMsg.GetArg(0);
+	CAutoMessage cAnnounceMsg;
+	if (cCommand == s_cTok_Announcement)
+	{
+		if (cMsg.GetArgCount() < 2)
+		{
+			g_pLTServer->CPrint("ANNOUNCEMENT: no string id. Ignoring the command.");
+			return true;
+		}
+		cAnnounceMsg.Writeuint8(MID_ANNOUNCEMENT);
+		cAnnounceMsg.Writeuint32((uint32)atoi(cMsg.GetArg(1)));
+		cAnnounceMsg.Writeuint32(cMsg.GetArgCount() > 2 ? (uint32)atoi(cMsg.GetArg(2)) : 0);
+	}
+	else if (cCommand == s_cTok_AnnouncementFinalVersion)
+	{
+		cAnnounceMsg.Writeuint8(MID_ANNOUNCEMENT_FINAL_VERSION);
+	}
+	else
+	{
+		return false;
+	}
+
+	if (m_hClient)
+	{
+		g_pLTServer->SendToClient(cAnnounceMsg.Read(), m_hClient, MESSAGE_GUARANTEED);
+	}
+	return true;
+}
+
+// ----------------------------------------------------------------------- //
+//
 //	ROUTINE:	CTronPlayerObj::UseEnergy
 //
 //	PURPOSE:	Take the energy of a weapon shot from the player
@@ -1284,7 +1329,7 @@ bool CTronPlayerObj::OnTrigger(HOBJECT hSender, const CParsedMsg &cMsg)
 	static CParsedMsg::CToken s_cTok_Add_Build_Points(TRIGGER_ADD_BUILD_POINTS);
 	static CParsedMsg::CToken s_cTok_Acquire_PSet(TRIGGER_ACQUIRE_PSET);
 
-	if (HandleEnergyAndWeaponCommand(cMsg))
+	if (HandleEnergyAndWeaponCommand(cMsg) || HandleAnnouncementCommand(cMsg))
 	{
 		return true;
 	}

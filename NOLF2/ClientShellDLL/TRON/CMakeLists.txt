@@ -243,6 +243,7 @@ add_library(${PROJECT_NAME} SHARED
     ClientWeaponSequencerDisc.cpp
     ClientWeaponSuffusion.cpp
     GlobalsInit.cpp
+    HUDAnnouncementMsgQueue.cpp
     HUDArmor.cpp
     HUDChooser.cpp
     HUDCrosshair.cpp

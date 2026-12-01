@@ -128,8 +128,6 @@ void CScreenMain::OnFocus(LTBOOL bFocus)
 {
 	if (bFocus)
 	{
-		((CTronScreenMgr*)m_pScreenMgr)->PlayMenuMusic();
-
 		SetSelection(-1);
 
 		// Make sure we're always disconnected when we get to this screen.  You must abort to get here.

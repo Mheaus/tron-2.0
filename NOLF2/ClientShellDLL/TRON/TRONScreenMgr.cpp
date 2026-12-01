@@ -86,17 +86,10 @@ CTronScreenMgr::CTronScreenMgr()
 {
 	m_eCurrentScreenID = SCREEN_ID_NONE;
 	m_eLastScreenID = SCREEN_ID_NONE;
-
-	// This is a temporary wav file sound until we
-	// get a real direct music solution in... 
-	// Which is already hooked up in interfacemgr
-	// (SetMenuMusic())
-	m_hMenuSnd = LTNULL;
 }
 
 CTronScreenMgr::~CTronScreenMgr()
 {
-	KillMenuMusic();
 }
 
 
@@ -273,27 +266,4 @@ uint16 CTronScreenMgr::GetScreenIDFromName(char * pName)
 			return (i);
 	}
 	return 999;
-}
-
-void CTronScreenMgr::ExitScreens()
-{
-	KillMenuMusic();
-	CScreenMgr::ExitScreens();
-}
-
-void CTronScreenMgr::PlayMenuMusic()
-{
-	if(!m_hMenuSnd)
-	{
-		m_hMenuSnd = g_pClientSoundMgr->PlaySoundLocal("Music/TronTheme.wav", SOUNDPRIORITY_PLAYER_HIGH, PLAYSOUND_LOOP | PLAYSOUND_GETHANDLE);
-	}
-}
-
-void CTronScreenMgr::KillMenuMusic()
-{
-	if(m_hMenuSnd)
-	{
-		g_pLTClient->SoundMgr()->KillSound(m_hMenuSnd);
-		m_hMenuSnd = NULL;
-	}
 }

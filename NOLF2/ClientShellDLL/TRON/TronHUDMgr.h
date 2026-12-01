@@ -40,6 +40,7 @@
 #include "HUDSubChooser.h"
 #include "HUDCamFX.h"
 #include "HUDProfiler.h"
+#include "HUDAnnouncementMsgQueue.h"
 #include "InterfaceResMgr.h"
 
 // Scale for HUD sizes (font heights, icon sizes, gaps). Retail scales them by the width ratio.
@@ -103,6 +104,7 @@ protected:
 	CHUDSubChooser		m_SubChooser;
 	CHUDCamFX			m_CamFX;
 	CHUDProfiler		m_Profiler;
+	CHUDAnnouncementMsgQueue	m_AnnouncementMsgs;
 };
 extern CHUDCrosshair*		g_pCrosshair;
 

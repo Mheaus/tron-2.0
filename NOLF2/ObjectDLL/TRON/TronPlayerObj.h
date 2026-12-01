@@ -70,6 +70,7 @@ class CTronPlayerObj : public CPlayerObj
 
 	protected:
 		bool HandleEnergyAndWeaponCommand(const CParsedMsg &cMsg);
+		bool HandleAnnouncementCommand(const CParsedMsg &cMsg);
 
 	public:
 

@@ -94,8 +94,10 @@ LTBOOL CTronHUDMgr::Init()
 	m_itemArray.push_back(&m_Pings);
 	m_itemArray.push_back(&m_Procedurals);
 	m_itemArray.push_back(&m_SubChooser);
+	m_itemArray.push_back(&m_AnnouncementMsgs);
 
 	g_pCrosshair = &m_Crosshair;
+	g_pAnnouncementMsgs = &m_AnnouncementMsgs;
 
     return CHUDMgr::Init();
 }

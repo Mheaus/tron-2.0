@@ -1810,6 +1810,16 @@ void CDestructible::Reset(LTFLOAT fHitPts, LTFLOAT fArmorPts, LTFLOAT fEnergy)
 }
 
 
+#ifdef _TRONBUILD
+bool CDestructible::IsTriggerVerb(const char* szVerb)
+{
+	return stricmp(szVerb, TRIGGER_MSG_DESTROY) == 0 ||
+		stricmp(szVerb, TRIGGER_MSG_RESET) == 0 ||
+		stricmp(szVerb, "DAMAGESCALAR") == 0 ||
+		stricmp(szVerb, "MINHITPOINTS") == 0;
+}
+#endif
+
 // ----------------------------------------------------------------------- //
 //
 //	ROUTINE:	CDestructible::HandleTrigger
