@@ -36,6 +36,7 @@ protected:
 	virtual void  OnContinuousShot( HOBJECT hObjectImpact, float fShotTime ) {}
 
 	void          StopContinuousFire();
+	void          SendContinuousFireRelease();
 
 private:
 	void          FireContinuousShot();

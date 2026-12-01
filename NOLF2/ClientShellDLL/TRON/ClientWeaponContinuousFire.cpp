@@ -144,11 +144,29 @@ void CClientWeaponContinuousFireBase::StopContinuousFire()
 	m_bContinuousFire = false;
 	UseEnergy( m_fEnergyToSend );
 	m_fEnergyToSend = 0.0f;
+	SendContinuousFireRelease();
 
 	if ( IsContinuousFireTraceOn() )
 	{
 		g_pLTClient->CPrint( "LTWPN continuous stop weapon=%s", m_pWeapon ? m_pWeapon->szName : "" );
 	}
+}
+
+// Retail sends message 140 to its server fire helper. The port fires from the
+// client, so the player object gets the release and tells the damaged AIs.
+void CClientWeaponContinuousFireBase::SendContinuousFireRelease()
+{
+	if ( !m_pAmmo || m_pAmmo->eProgDamageType == DT_UNSPECIFIED )
+	{
+		return;
+	}
+
+	CAutoMessage cMsg;
+	cMsg.Writeuint8( MID_OBJECT_MESSAGE );
+	cMsg.WriteObject( g_pLTClient->GetClientObject() );
+	cMsg.Writeuint32( MID_CONTINUOUS_FIRE_RELEASE );
+	cMsg.Writeuint8( (uint8)m_pAmmo->eProgDamageType );
+	g_pLTClient->SendToServer( cMsg.Read(), MESSAGE_GUARANTEED );
 }
 
 void CClientWeaponContinuousFireBase::DrainEnergy( float fAmount )

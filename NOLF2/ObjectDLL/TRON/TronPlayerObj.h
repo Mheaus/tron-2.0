@@ -98,6 +98,7 @@ class CTronPlayerObj : public CPlayerObj
 		// engine hook for object to object messages
         virtual uint32 ObjectMessageFn(HOBJECT, ILTMessage_Read *);
 
+		void HandleContinuousFireRelease( DamageType eDamageType );
 		bool HandleMessageProjectile( HOBJECT hSender,
 		                              ILTMessage_Read *pMsg );
 

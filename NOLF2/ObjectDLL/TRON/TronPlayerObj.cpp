@@ -216,6 +216,12 @@ uint32 CTronPlayerObj::ObjectMessageFn( HOBJECT hSender,
 			return 1;
 		}
 
+		case MID_CONTINUOUS_FIRE_RELEASE:
+		{
+			HandleContinuousFireRelease( (DamageType)pMsg->Readuint8() );
+			return 1;
+		}
+
 		case MID_PROJECTILE:
 		{
 			bool bMessageHandled;
@@ -230,6 +236,30 @@ uint32 CTronPlayerObj::ObjectMessageFn( HOBJECT hSender,
 	}
 
 	return CPlayerObj::ObjectMessageFn(hSender, pMsg);
+}
+
+// ----------------------------------------------------------------------- //
+//
+//	ROUTINE:	CTronPlayerObj::HandleContinuousFireRelease()
+//
+//	PURPOSE:	Retail CContinuousFireHelper (OBJECT.LTO 0x101606d0) sends the
+//				release to each AI that its fire damaged. The port fires from
+//				the client, so the AIs are the ones that take the progressive
+//				damage of this player.
+//
+// ----------------------------------------------------------------------- //
+
+void CTronPlayerObj::HandleContinuousFireRelease( DamageType eDamageType )
+{
+	CTList<CCharacter*>* pAIs = g_pCharacterMgr->GetCharacterList( CCharacterMgr::kList_AIs );
+	for ( CCharacter** ppChar = pAIs->GetItem( TLIT_FIRST ); ppChar; ppChar = pAIs->GetItem( TLIT_NEXT ) )
+	{
+		CDestructible* pDamage = (*ppChar)->GetDestructible();
+		if ( pDamage && pDamage->IsTakingProgressiveDamageFrom( eDamageType, m_hObject ) )
+		{
+			SendTriggerMsgToObject( this, (*ppChar)->m_hObject, LTFALSE, "GOAL_SpecialDamage CONTINUOUSFIRERELEASE=0" );
+		}
+	}
 }
 
 // ----------------------------------------------------------------------- //
