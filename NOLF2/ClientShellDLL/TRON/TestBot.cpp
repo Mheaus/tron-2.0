@@ -2282,11 +2282,13 @@ bool CTestBot::HasFloorAhead(const LTVector& vDir, float fDrop) const
 {
 	LTVector vPos, vDims;
 	if (!GetPlayerPos(vPos, vDims)) return false;
-	LTVector vAhead = vPos + vDir * 40.0f;
+	// The ray starts at knee height: at chest height, the start point can be in a door frame, and a ray
+	// that starts in a solid does not hit it.
+	LTVector vAhead = vPos + vDir * 40.0f - LTVector(0.0f, vDims.y - 24.0f, 0.0f);
 	IntersectQuery query;
 	IntersectInfo info;
 	query.m_From = vAhead;
-	query.m_To = vAhead - LTVector(0.0f, vDims.y + fDrop, 0.0f);
+	query.m_To = vAhead - LTVector(0.0f, 24.0f + fDrop, 0.0f);
 	query.m_Flags = INTERSECT_OBJECTS | IGNORE_NONSOLID | INTERSECT_HPOLY;
 	query.m_FilterFn = IgnorePlayerFilter;
 	return !!g_pLTClient->IntersectSegment(&query, &info);
