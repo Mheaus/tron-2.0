@@ -34,6 +34,7 @@ protected:
 
 
     LTBOOL	m_bInvertY;
+    LTBOOL	m_bInvertLCMouse;
     LTBOOL	m_bMouseLook;
 	int		m_nInputRate;
 	int		m_nSensitivity;

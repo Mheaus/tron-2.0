@@ -109,6 +109,8 @@
 // The retail autoexec.cfg binds "ViewEmail" to 160 and "ViewHelp" to 161.
 #define COMMAND_ID_VIEW_EMAIL		160
 #define COMMAND_ID_VIEW_HELP		161
+// The retail autoexec.cfg binds "ToggleMatches" to 162.
+#define COMMAND_ID_TOGGLE_MATCHES	162
 // The retail autoexec.cfg binds "Defend" to 190 and "DiscAttackModifier" to 191.
 #define COMMAND_ID_DEFEND			190
 #define COMMAND_ID_DEFEND_MODIFIER	191

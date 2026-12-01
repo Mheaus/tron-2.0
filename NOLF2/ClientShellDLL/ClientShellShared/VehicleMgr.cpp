@@ -4172,7 +4172,8 @@ void CVehicleMgr::UpdateLightCycleMotion()
 
 #ifdef _TRONBUILD
 	CLightCycleClientMgr::Instance().UpdateLocalSpeed(g_pGameClientShell->GetFrameTime(),
-		g_pLTClient->IsCommandOn(COMMAND_ID_FORWARD) != LTFALSE, g_pLTClient->IsCommandOn(COMMAND_ID_REVERSE) != LTFALSE);
+		g_pLTClient->IsCommandOn(COMMAND_ID_FORWARD) != LTFALSE || CLightCycleAutopilot::IsEnabled(),
+		g_pLTClient->IsCommandOn(COMMAND_ID_REVERSE) != LTFALSE);
 #endif
 
 	LTFLOAT fMaxVel    = GetMaxVelMag();

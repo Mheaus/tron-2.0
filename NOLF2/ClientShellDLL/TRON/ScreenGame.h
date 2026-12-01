@@ -43,6 +43,10 @@ protected:
 	int					m_nWeaponSway;
 	int					m_nPickupMsgDur;
 	LTBOOL				m_bObjMessages;
+	LTBOOL				m_bLCThirdPersonCam;
+	int					m_nLCCamSpeed;
+	int					m_nLCCamLag;
+	LTBOOL				m_bLCDialog;
 
 	CLTGUICycleCtrl		*m_pDifficultyCtrl;			// The difficulty control
 

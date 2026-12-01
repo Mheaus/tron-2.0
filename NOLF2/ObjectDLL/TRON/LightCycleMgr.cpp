@@ -290,9 +290,11 @@ void CLightCycleMgr::Crash(HOBJECT hObj, const LTVector& vPoint)
 	SendPoint(LCI_DEREZ_CYCLIST, pCyclist, vPoint);
 
 	// Retail 0x10050bd6: an AI rider says a crash line. After a player crash a rider near him speaks at once.
+	// Then retail triggers the level objects OnAICrash or OnPlayerCrash (the player one in single player only).
 	if (hObj != GetPlayerCyclist())
 	{
 		RequestDialog(hObj, kLCDialog_AICrash);
+		SendTriggerMsgToObjects(LTNULL, "OnAICrash", "TRIGGER");
 	}
 	else
 	{
@@ -301,6 +303,10 @@ void CLightCycleMgr::Crash(HOBJECT hObj, const LTVector& vPoint)
 		{
 			m_Dialog.PlayNext();
 			RequestDialog(hSpeaker, kLCDialog_PlayerCrash);
+		}
+		if (!IsMultiplayerGame())
+		{
+			SendTriggerMsgToObjects(LTNULL, "OnPlayerCrash", "TRIGGER");
 		}
 	}
 

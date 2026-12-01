@@ -63,6 +63,7 @@ const CVersionMgr::TSaveVersion CVersionMgr::kSaveVersion__TronThorneHitBox = 21
 const CVersionMgr::TSaveVersion CVersionMgr::kSaveVersion__TronAttackSide = 22;
 const CVersionMgr::TSaveVersion CVersionMgr::kSaveVersion__TronPowerArmor = 23;
 const CVersionMgr::TSaveVersion CVersionMgr::kSaveVersion__TronClientWeaponState = 24;
+const CVersionMgr::TSaveVersion CVersionMgr::kSaveVersion__TronCounterStart = 25;
 const CVersionMgr::TSaveVersion CVersionMgr::kSaveVersion__TronPlayerPings = 26;
 const CVersionMgr::TSaveVersion CVersionMgr::kSaveVersion__CurrentBuild = s_nSaveVersion;
 

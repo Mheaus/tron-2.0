@@ -12,6 +12,7 @@
 #include "RetailStrings.h"
 #include "ClientUtilities.h"
 #include "ClientSoundMgr.h"
+#include "ProfileMgr.h"
 #include <stdlib.h>
 #include <math.h>
 
@@ -63,6 +64,8 @@ namespace
 	const float kCamMaxZoom			= 5000.0f;	// LCCMaxZoom
 	const float kCamLagNever		= 11.0f;	// LCCamLag 11: the camera does not come back behind the cycle
 	const float kFirstPersonHeight	= 41.0f;	// first person cycle view: 41 units above the player object
+	const float kSensorHeight		= 24.0f;	// the height of the AI sensor rays (OBJECT.LTO)
+	const float kLowSensorHeight	= 6.0f;
 	const float kCamYawReset		= 94.0f;
 
 	bool CameraClipFilter(HOBJECT hObj, void* pUserData)
@@ -204,6 +207,7 @@ void CLightCycleClientMgr::OnEnterWorld()
 
 void CLightCycleClientMgr::OnExitWorld()
 {
+	if (m_bLocalOn) SaveCameraToProfile();
 	ClearCyclists();
 	m_LooseWalls.Clear();
 	ClearMissiles();
@@ -438,6 +442,73 @@ void CLightCycleClientMgr::SendPoint(uint8 nSubMsg, const LTVector& vPoint)
 	g_pLTClient->SendToServer(cMsg.Read(), MESSAGE_GUARANTEED);
 }
 
+const LIGHTCYCLE_TYPE* CLightCycleClientMgr::GetLocalType() const
+{
+	const LIGHTCYCLE_COLOR* pColor = CLightCycleButeMgr::Instance()->GetColor(m_nLocalColorId);
+	return pColor ? CLightCycleButeMgr::Instance()->GetType(pColor->nCycleType) : NULL;
+}
+
+bool CLightCycleClientMgr::GetNearestRider(LTVector& vPoint) const
+{
+	LTVector vLocal = GetLocalFloorPoint();
+	float fBest = -1.0f;
+	for (uint32 i = 0; i < m_Cyclists.size(); i++)
+	{
+		const Cyclist* pOther = m_Cyclists[i];
+		if (pOther->bLocal || pOther->bCrashed || !pOther->hObject) continue;
+		LTVector vPos, vDims;
+		g_pLTClient->GetObjectPos(pOther->hObject, &vPos);
+		g_pPhysicsLT->GetObjectDims(pOther->hObject, &vDims);
+		vPos.y -= vDims.y;
+		float fDist = vPos.DistSqr(vLocal);
+		if (fBest < 0.0f || fDist < fBest)
+		{
+			fBest = fDist;
+			vPoint = vPos;
+		}
+	}
+	return fBest >= 0.0f;
+}
+
+float CLightCycleClientMgr::SenseLocal(const LTVector& vDir, float fDist) const
+{
+	LTVector vFrom = GetLocalFloorPoint();
+	LTVector vTo = vFrom + vDir * fDist;
+	float fFree = fDist;
+	LTVector vHit;
+	for (uint32 i = 0; i < m_Cyclists.size(); i++)
+	{
+		const Cyclist* pOther = m_Cyclists[i];
+		if (pOther->Trail.IsDerezzing()) continue;
+		if (pOther->Trail.Sweep(vFrom, vTo, pOther->bLocal, &vHit))
+		{
+			fFree = LTMIN(fFree, vFrom.Dist(vHit));
+		}
+	}
+	if (m_LooseWalls.Sweep(vFrom, vTo, &vHit))
+	{
+		fFree = LTMIN(fFree, vFrom.Dist(vHit));
+	}
+
+	// The AI ray height, and a ray near the floor for the low walls that stop the cycle.
+	const float aHeights[2] = { kSensorHeight, kLowSensorHeight };
+	for (int h = 0; h < 2; h++)
+	{
+		ClientIntersectQuery iQuery;
+		ClientIntersectInfo iInfo;
+		iQuery.m_Flags = INTERSECT_OBJECTS | IGNORE_NONSOLID | INTERSECT_HPOLY;
+		iQuery.m_From = vFrom + LTVector(0.0f, aHeights[h], 0.0f);
+		iQuery.m_To = vTo + LTVector(0.0f, aHeights[h], 0.0f);
+		iQuery.m_FilterFn = CameraClipFilter;
+		iQuery.m_pUserData = m_hLocalModel;
+		if (g_pLTClient->IntersectSegment(&iQuery, &iInfo))
+		{
+			fFree = LTMIN(fFree, iQuery.m_From.Dist(iInfo.m_Point));
+		}
+	}
+	return fFree;
+}
+
 void CLightCycleClientMgr::StartLocalTrail()
 {
 	Cyclist* pCyclist = FindCyclist(g_pLTClient->GetClientObject());
@@ -447,6 +518,7 @@ void CLightCycleClientMgr::StartLocalTrail()
 	pCyclist->Trail.Start(vStart);
 	m_vLastFloorPoint = vStart;
 	m_bLocalTrailStarted = true;
+	m_Autopilot.Reset();
 	SendPoint(LCI_TRAIL_START, vStart);
 
 	const LIGHTCYCLE_COLOR* pColor = CLightCycleButeMgr::Instance()->GetColor(m_nLocalColorId);
@@ -480,7 +552,16 @@ void CLightCycleClientMgr::OnLocalCycleOn(bool bOn)
 		g_pPlayerMgr->SetExternalCamera(LTFALSE);
 		RemoveLocalModel();
 		m_fRetryTime = -1.0f;
+		SaveCameraToProfile();
 	}
+}
+
+// Retail keeps the in-game camera values in the profile but writes the file only at the next profile save,
+// and it does not save at quit. This port writes the file at the end of a ride, so a wheel zoom is not lost.
+void CLightCycleClientMgr::SaveCameraToProfile()
+{
+	CUserProfile* pProfile = g_pProfileMgr ? g_pProfileMgr->GetCurrentProfile() : NULL;
+	if (pProfile && pProfile->IsInitted()) pProfile->Save();
 }
 
 void CLightCycleClientMgr::UpdateLocalSpeed(float fFrameTime, bool bAccel, bool bBrake)
@@ -542,6 +623,8 @@ bool CLightCycleClientMgr::OnLocalMove(const LTVector& vFrom, const LTVector& vT
 	LTVector vHit;
 	bool bHit = false;
 	float fBest = 0.0f;
+	const char* szHitWhat = "";
+	int nHitRider = -1;
 	for (uint32 i = 0; i < m_Cyclists.size(); i++)
 	{
 		const Cyclist* pOther = m_Cyclists[i];
@@ -555,6 +638,8 @@ bool CLightCycleClientMgr::OnLocalMove(const LTVector& vFrom, const LTVector& vT
 				bHit = true;
 				fBest = fDist;
 				vHit = vTrailHit;
+				szHitWhat = pOther->bLocal ? "own trail" : "rider trail";
+				nHitRider = (int)pOther->nId;
 			}
 		}
 	}
@@ -564,6 +649,7 @@ bool CLightCycleClientMgr::OnLocalMove(const LTVector& vFrom, const LTVector& vT
 	{
 		bHit = true;
 		vHit = vLooseHit;
+		szHitWhat = "loose wall";
 	}
 
 	if (bHit && m_bLocalShield)
@@ -584,6 +670,7 @@ bool CLightCycleClientMgr::OnLocalMove(const LTVector& vFrom, const LTVector& vT
 		{
 			bHit = true;
 			vHit = vFloorTo;
+			szHitWhat = "blocked move";
 		}
 	}
 
@@ -596,6 +683,7 @@ bool CLightCycleClientMgr::OnLocalMove(const LTVector& vFrom, const LTVector& vT
 
 	if (bHit)
 	{
+		if (m_bDebug) g_pLTClient->CPrint("LTCYCLE local hit: %s %d", szHitWhat, nHitRider);
 		LocalCrash(vHit);
 		return true;
 	}
@@ -854,6 +942,12 @@ void CLightCycleClientMgr::Update()
 	}
 
 	m_LooseWalls.Update(fNow, g_pGameClientShell->GetFrameTime());
+
+	// After the trail heads of the riders moved to their positions of this frame.
+	if (m_bLocalOn && m_bLocalTrailStarted && !m_bLocalCrashed && CLightCycleAutopilot::IsEnabled())
+	{
+		m_Autopilot.Update(*this);
+	}
 	UpdateMissiles(g_pGameClientShell->GetFrameTime());
 
 	if (m_fRetryTime >= 0.0f && fNow >= m_fRetryTime)
@@ -906,13 +1000,18 @@ void CLightCycleClientMgr::UpdateCamera(HOBJECT hCamera)
 	}
 	if (bThirdPerson && bManual)
 	{
-		m_fCamPitchOffset = LTCLAMP(m_fCamPitchOffset + RAD2DEG(aOffsets[1]), -kCamManualPitchRange, kCamManualPitchRange);
-		float fZoomDir = (g_pLTClient->IsCommandOn(COMMAND_ID_ZOOM_IN) ? -1.0f : 0.0f) + (g_pLTClient->IsCommandOn(COMMAND_ID_ZOOM_OUT) ? 1.0f : 0.0f);
-		if (fZoomDir != 0.0f)
-		{
-			float fZoom = LTCLAMP(GetConsoleFloat("LCCamZoom", kCamZoomDefault) + fZoomDir * kCamZoomSpeed * fFrameTime, kCamMinZoom, kCamMaxZoom);
-			WriteConsoleFloat("LCCamZoom", fZoom);
-		}
+		// Retail 0x10128542: on a light cycle, MouseInvertLCY inverts the mouse and MouseInvertY does not.
+		float fPitchDelta = RAD2DEG(aOffsets[1]) * (GetConsoleFloat("MouseInvertLCY", 0.0f) != 0.0f ? -1.0f : 1.0f);
+		m_fCamPitchOffset = LTCLAMP(m_fCamPitchOffset + fPitchDelta, -kCamManualPitchRange, kCamManualPitchRange);
+	}
+
+	// Retail 0x10127bdb: the zoom commands (the mouse wheel) change the zoom on a light cycle in every camera mode.
+	float fZoomDir = (g_pLTClient->IsCommandOn(COMMAND_ID_ZOOM_IN) ? -1.0f : 0.0f) + (g_pLTClient->IsCommandOn(COMMAND_ID_ZOOM_OUT) ? 1.0f : 0.0f);
+	if (fZoomDir != 0.0f)
+	{
+		float fZoom = LTCLAMP(GetConsoleFloat("LCCamZoom", kCamZoomDefault) + fZoomDir * kCamZoomSpeed * fFrameTime, kCamMinZoom, kCamMaxZoom);
+		WriteConsoleFloat("LCCamZoom", fZoom);
+		if (m_bDebug) g_pLTClient->CPrint("LTCYCLE camera zoom %.0f", fZoom);
 	}
 
 	// The camera comes back behind the cycle at a constant rate, by the shortest way. A manual camera stays.
@@ -1198,6 +1297,13 @@ void CLightCycleClientMgr::HandleDialog(ILTMessage_Read* pMsg)
 	LTVector vPos = pMsg->ReadLTVector();
 	float fRadius = pMsg->Readfloat();
 
+	// Retail 0x100131b0: the LCDialog option of the profile stops the light cycle voice lines.
+	if (GetConsoleFloat("LCDialog", 1.0f) == 0.0f)
+	{
+		if (m_bDebug) g_pLTClient->CPrint("LTCYCLE dialog: LCDialog is off, sound %u not played", nSound);
+		return;
+	}
+
 	char szFile[128] = "";
 	g_pClientSoundMgr->GetSoundFilenameFromId("Dialogue", nSound, szFile, sizeof(szFile));
 	if (!szFile[0])
@@ -1248,6 +1354,9 @@ void CLightCycleClientMgr::ToggleManualCamera()
 	WriteConsoleFloat("LCManualCam", bManual ? 1.0f : 0.0f);
 	m_fCamPitchOffset = 0.0f;
 	if (m_bDebug) g_pLTClient->CPrint("LTCYCLE camera manual %d", (int)bManual);
+
+	// Retail 0x1009cbb7 keeps this toggle in the profile too.
+	SaveCameraToProfile();
 }
 
 void CLightCycleClientMgr::ToggleCameraView()
@@ -1255,4 +1364,7 @@ void CLightCycleClientMgr::ToggleCameraView()
 	bool bThirdPerson = GetConsoleFloat("LCThirdPersonCam", 1.0f) == 0.0f;
 	WriteConsoleFloat("LCThirdPersonCam", bThirdPerson ? 1.0f : 0.0f);
 	if (m_bDebug) g_pLTClient->CPrint("LTCYCLE camera third person %d", (int)bThirdPerson);
+
+	// Retail 0x1009cb8e keeps this toggle in the profile.
+	SaveCameraToProfile();
 }

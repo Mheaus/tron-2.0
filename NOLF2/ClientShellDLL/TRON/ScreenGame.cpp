@@ -43,7 +43,10 @@ CScreenGame::CScreenGame()
 	m_nWeaponSway = 0;
 	m_nPickupMsgDur = 0;
 	m_bObjMessages = LTTRUE;
-
+	m_bLCThirdPersonCam = LTTRUE;
+	m_nLCCamSpeed = 2;
+	m_nLCCamLag = 5;
+	m_bLCDialog = LTTRUE;
 }
 
 CScreenGame::~CScreenGame()
@@ -60,9 +63,9 @@ LTBOOL CScreenGame::Build()
 	kGap = g_pLayoutMgr->GetScreenCustomInt(SCREEN_ID_GAME,"ColumnWidth");
 	kWidth = g_pLayoutMgr->GetScreenCustomInt(SCREEN_ID_GAME,"SliderWidth");
 
-	//crosshair menu
-	AddTextItem(IDS_CONTROLS_CROSSHAIR, CMD_CROSSHAIR, IDS_HELP_CROSSHAIRMENU);
-
+	// The rows of the retail screen (CSHELL 0x1005b3a7..0x1005b8e5). Retail has no crosshair,
+	// blood or objective message rows. Its "Disc auto aims at enemies" row (3245) needs a disc option
+	// that the port does not have yet.
 	CLTGUICycleCtrl* pCycle = AddCycle(IDS_DISPLAY_SUBTITLES,IDS_HELP_SUBTITLES,kGap,&m_nSubtitles);
 	char szTmp[64];
     FormatString(IDS_OFF,szTmp,sizeof(szTmp));
@@ -70,12 +73,6 @@ LTBOOL CScreenGame::Build()
 
     FormatString(IDS_ON,szTmp,sizeof(szTmp));
 	pCycle->AddString(szTmp);
-
-	CUserProfile *pProfile = g_pProfileMgr->GetCurrentProfile();
-	if (pProfile && !g_pVersionMgr->IsLowViolence())
-	{
-		CLTGUIToggle *pGore = AddToggle(IDS_DISPLAY_GORE,IDS_HELP_GORE,kGap,&m_bGore);
-	}
 
 	char szYes[16];
 	char szNo[16];
@@ -132,7 +129,19 @@ LTBOOL CScreenGame::Build()
 	pSlider->SetSliderRange(0, 10);
 	pSlider->SetSliderIncrement(1);
 
-	pToggle = AddToggle(IDS_OBJECTIVE_MSGS, IDS_HELP_OBJECTIVE_MSGS, kGap, &m_bObjMessages );
+	pToggle = AddToggle(IDS_LC_THIRDPERSON_CAM, IDS_HELP_LC_THIRDPERSON_CAM, kGap, &m_bLCThirdPersonCam );
+	pToggle->SetOnString(szYes);
+	pToggle->SetOffString(szNo);
+
+	pSlider=AddSlider(IDS_LC_CAM_SPEED, IDS_HELP_LC_CAM_SPEED, kGap, kWidth, -1, &m_nLCCamSpeed);
+	pSlider->SetSliderRange(0, 40);
+	pSlider->SetSliderIncrement(1);
+
+	pSlider=AddSlider(IDS_LC_CAM_DELAY, IDS_HELP_LC_CAM_DELAY, kGap, kWidth, -1, &m_nLCCamLag);
+	pSlider->SetSliderRange(0, 11);
+	pSlider->SetSliderIncrement(1);
+
+	pToggle = AddToggle(IDS_LC_DIALOG, IDS_HELP_LC_DIALOG, kGap, &m_bLCDialog );
 	pToggle->SetOnString(szYes);
 	pToggle->SetOffString(szNo);
 
@@ -175,6 +184,10 @@ void CScreenGame::OnFocus(LTBOOL bFocus)
 		m_nWeaponSway = pProfile->m_nWeaponSway;
 		m_nPickupMsgDur = pProfile->m_nMsgDur;
 		m_bObjMessages = pProfile->m_bObjMessages;
+		m_bLCThirdPersonCam = pProfile->m_bLCThirdPersonCam;
+		m_nLCCamSpeed = pProfile->m_nLCCamSpeed;
+		m_nLCCamLag = pProfile->m_nLCCamLag;
+		m_bLCDialog = pProfile->m_bLCDialog;
 
         UpdateData(LTFALSE);
 	}
@@ -191,6 +204,10 @@ void CScreenGame::OnFocus(LTBOOL bFocus)
 		pProfile->m_nWeaponSway = m_nWeaponSway;
 		pProfile->m_nMsgDur = m_nPickupMsgDur;
 		pProfile->m_bObjMessages = m_bObjMessages;
+		pProfile->m_bLCThirdPersonCam = m_bLCThirdPersonCam;
+		pProfile->m_nLCCamSpeed = m_nLCCamSpeed;
+		pProfile->m_nLCCamLag = m_nLCCamLag;
+		pProfile->m_bLCDialog = m_bLCDialog;
 
 		pProfile->ApplyGameOptions();
 		pProfile->Save();

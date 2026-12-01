@@ -157,6 +157,9 @@ public:
 	void		ApplyMultiplayer(bool bLAN);
 
 	void		ApplyGameOptions();
+#ifdef _TRONBUILD
+	void		ApplyLightCycleOptions();
+#endif
 	void		ApplyCrosshair();
 
 	void		ApplySound();
@@ -179,6 +182,9 @@ public:
 	void		SetMultiplayer();
 
 	void		SetGameOptions();
+#ifdef _TRONBUILD
+	void		SetLightCycleOptions();
+#endif
 	void		SetCrosshair();
 
 	void		SetSound();
@@ -252,6 +258,19 @@ public:
 	LTBOOL				m_bVehicleContour;
 #ifdef _TRONBUILD
 	LTBOOL				m_bObjMessages;
+
+	// Light cycle options: the retail [Game] keys LC*, and InvertLCMouse in [Controls].
+	// The light cycle camera reads them as console variables of the same names.
+	LTBOOL				m_bLCThirdPersonCam;
+	LTBOOL				m_bLCManualCam;
+	int					m_nLCCamLag;	// 0: no delay; 1 to 10: 1 to 2 seconds; 11: the camera stays
+	int					m_nLCCamSpeed;	// the camera turns at LCCamSpeed * 0.2 rad/s
+	LTBOOL				m_bLCDialog;
+	float				m_fLCCamZoom;
+	float				m_fLCCamPitch;	// degrees
+	float				m_fLCCamYaw;	// degrees
+	float				m_fLCPlayerPitch;	// radians
+	LTBOOL				m_bInvertLCMouse;
 
 	// [WeaponBindings] WeaponN: the command of the weapon in slot N of the weapon HUD.
 	enum { kNumWeaponSlots = 10 };
