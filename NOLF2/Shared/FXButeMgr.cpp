@@ -3156,6 +3156,7 @@ DISCCLASSDATA::DISCCLASSDATA( )
 	, fMPDeflectTotalTime( 0.0f )
 	, fTargetAngleTrackThreshold( 0.0f )
 	, fLostTargetFlightTime( 0.0f )
+	, bReturnToOwner( true )
 #endif
 {
 	szReturnFXName[ 0 ] = '\0';
@@ -3361,6 +3362,7 @@ LTBOOL DISCCLASSDATA::Init( CButeMgr &buteMgr, char *aTagName )
 	fMPDeflectTotalTime = static_cast< float >( buteMgr.GetDouble( aTagName, "MPDeflectTotalTime", fDeflectTotalTime ) );
 	fTargetAngleTrackThreshold = DegreesToRadians( static_cast< LTFLOAT >( buteMgr.GetDouble( aTagName, "TargetAngleTrackThreshold", 0.0 ) ) );
 	fLostTargetFlightTime      = static_cast< float >( buteMgr.GetDouble( aTagName, "LostTargetFlightTime", 0.0 ) );
+	bReturnToOwner             = buteMgr.GetBool( aTagName, "ReturnToOwner", true );
 #else
 	buteMgr.GetString( aTagName, FXBMGR_DISCCLASS_HOLDDEFENDPVFXNAME, szHoldDefendPVFXName, ARRAY_LEN( szHoldDefendPVFXName ) );
 #endif

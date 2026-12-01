@@ -257,6 +257,7 @@ struct DISCCLASSDATA : public PROJECTILECLASSDATA
 	// the flight time after the target is lost.
 	float			fTargetAngleTrackThreshold;
 	float			fLostTargetFlightTime;
+	bool			bReturnToOwner;
 #endif
 };
 
