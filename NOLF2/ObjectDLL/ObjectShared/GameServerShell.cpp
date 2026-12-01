@@ -35,6 +35,7 @@
 #ifdef _TRONBUILD
 #include "ArchiveBin.h"
 #include "CoreDump.h"
+#include "LightCycleSinglePlayerMissionMgr.h"
 #endif
 #include "DebugLineSystem.h"
 #include "AIVolumeMgr.h"
@@ -2940,6 +2941,13 @@ GameStartPoint* CGameServerShell::FindStartPoint(CPlayerObj* pPlayer)
 		++iter;
 	}
 
+#ifdef _TRONBUILD
+	if( GetGameType() == eGameTypeSingle )
+	{
+		FilterStartPointsByGameType( lstValidStartPts, m_ServerGameOptions.m_LightCycle.nMode );
+	}
+#endif
+
 	// Sort the list based on last time used...
 
 	std::sort(lstValidStartPts.begin(),lstValidStartPts.end(),GameStartPointLesser() );
@@ -3966,6 +3974,13 @@ bool CGameServerShell::InitGameType()
 	switch( m_ServerGameOptions.m_eGameType )
 	{
 		case eGameTypeSingle:
+#ifdef _TRONBUILD
+			if( m_ServerGameOptions.m_LightCycle.nMode != kLCGameMode_None )
+			{
+				m_pServerMissionMgr = debug_new( CLightCycleSinglePlayerMissionMgr );
+				break;
+			}
+#endif
 			m_pServerMissionMgr = debug_new( CSinglePlayerMissionMgr );
 			break;
 		case eGameTypeCooperative:
