@@ -259,6 +259,17 @@ SDL2Key* input_sdl2_FindKey(const char *pName, const char* deviceName, float ran
 		// Fall below where it looks without the ##.
 	}
 
+	// Older builds saved letter keys by the cap name of the layout ("Z" on AZERTY): find that key first.
+	for(i=0; i < NUM_KEYS; i++)
+	{
+		char szCap[32];
+		GetKeyDisplayName(&g_Keys[i], szCap, sizeof(szCap));
+		if(g_Keys[i].key >= 0 && szCap[1] == 0 && stricmp(pName, szCap) == 0)
+		{
+			return &g_Keys[i];
+		}
+	}
+
 	for(i=0; i < NUM_KEYS; i++)
 	{
 		if(stricmp(pName, g_Keys[i].m_pName) == 0)
