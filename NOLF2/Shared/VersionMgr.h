@@ -116,6 +116,8 @@ class CVersionMgr
 		static const TSaveVersion	kSaveVersion__TronCounterStart;
 		// Tron port saves from this version on store the energy drain of the Suffusion client weapon.
 		static const TSaveVersion	kSaveVersion__TronWeaponEnergyDrain;
+		// Tron port saves from this version on store the discs in flight and the hit list of a projectile.
+		static const TSaveVersion	kSaveVersion__TronDiscFlight;
 #endif
 	private:
 		static const TSaveVersion	kSaveVersion__CurrentBuild;

@@ -26,6 +26,7 @@
 #include "CVarTrack.h"
 #include <cmath>
 #include "TeamMgr.h"
+#include "VersionMgr.h"
 static void InitDiscHomingVars();
 static bool DiscDebug();
 static float DiscReturnVelocityScale();
@@ -198,6 +199,96 @@ void CDisc::SendBlockedMessage( HOBJECT hBlocker, IMPACT_TYPE eImpactType )
 	cMsg.Writeuint8( MPROJ_BLOCKED );
 	cMsg.Writeuint8( static_cast< uint8 >( eImpactType ) );
 	g_pLTServer->SendToObject( cMsg.Read(), m_hObject, hBlocker, MESSAGE_GUARANTEED );
+}
+
+void CDisc::Save( ILTMessage_Write *pMsg, uint32 dwSaveFlags )
+{
+	CProjectile::Save( pMsg, dwSaveFlags );
+	if ( !pMsg )
+	{
+		return;
+	}
+
+	SAVE_INT( m_eDiscState );
+	SAVE_INT( m_eTrackingMode );
+	SAVE_INT( m_eTrackingStyle );
+	SAVE_bool( m_bNewTarget );
+	SAVE_VECTOR( m_vPointTarget );
+	SAVE_HOBJECT( m_hObjectTarget );
+	SAVE_VECTOR( m_vControlDirection );
+	SAVE_VECTOR( m_vControlPosition );
+	SAVE_DWORD( m_hReturnToSocket );
+	SAVE_bool( m_bReceivingMessages );
+	SAVE_DWORD( m_eDiscCatchableStimID );
+	SAVE_DWORD( m_eDiscBlockableStimID );
+	SAVE_TIME( m_fLastUpdateTime );
+	SAVE_FLOAT( m_fReturnVelocity );
+	SAVE_FLOAT( m_fReturnHeightOffset );
+	SAVE_FLOAT( m_fTurnRate );
+	SAVE_FLOAT( m_fIncidentAngleToControlLine );
+	SAVE_FLOAT( m_fIncidentAngleToControlLineDecay );
+	SAVE_BOOL( m_bSentReturnedMsg );
+	SAVE_INT( m_nDeflectServerTimeStart );
+	SAVE_TIME( m_fDeflectStartTime );
+	SAVE_FLOAT( m_fDeflectTotalTime );
+	SAVE_HOBJECT( m_hDeflector );
+	SAVE_FLOAT( m_fDeadlyDamage );
+	SAVE_bool( m_bDeadlyDeflect );
+	SAVE_INT( m_nDeflectUpdateNum );
+	SAVE_bool( m_bAutoAim );
+	SAVE_bool( m_bNearTarget );
+	SAVE_VECTOR( m_vNearTargetDirection );
+	SAVE_FLOAT( m_fCosTargetAngleTrack );
+	SAVE_bool( m_bTestReturnPath );
+	SAVE_VECTOR( m_vLastReturnPos );
+}
+
+void CDisc::Load( ILTMessage_Read *pMsg, uint32 dwLoadFlags )
+{
+	CProjectile::Load( pMsg, dwLoadFlags );
+	if ( !pMsg || g_pVersionMgr->GetCurrentSaveVersion() < CVersionMgr::kSaveVersion__TronDiscFlight )
+	{
+		return;
+	}
+
+	LOAD_INT( m_eDiscState );
+	LOAD_INT( m_eTrackingMode );
+	LOAD_INT( m_eTrackingStyle );
+	LOAD_bool( m_bNewTarget );
+	LOAD_VECTOR( m_vPointTarget );
+	LOAD_HOBJECT( m_hObjectTarget );
+	LOAD_VECTOR( m_vControlDirection );
+	LOAD_VECTOR( m_vControlPosition );
+	LOAD_DWORD_CAST( m_hReturnToSocket, HMODELSOCKET );
+	LOAD_bool( m_bReceivingMessages );
+	LOAD_DWORD_CAST( m_eDiscCatchableStimID, EnumAIStimulusID );
+	LOAD_DWORD_CAST( m_eDiscBlockableStimID, EnumAIStimulusID );
+	LOAD_TIME( m_fLastUpdateTime );
+	LOAD_FLOAT( m_fReturnVelocity );
+	LOAD_FLOAT( m_fReturnHeightOffset );
+	LOAD_FLOAT( m_fTurnRate );
+	LOAD_FLOAT( m_fIncidentAngleToControlLine );
+	LOAD_FLOAT( m_fIncidentAngleToControlLineDecay );
+	LOAD_BOOL( m_bSentReturnedMsg );
+	LOAD_INT( m_nDeflectServerTimeStart );
+	LOAD_TIME( m_fDeflectStartTime );
+	LOAD_FLOAT( m_fDeflectTotalTime );
+	LOAD_HOBJECT( m_hDeflector );
+	LOAD_FLOAT( m_fDeadlyDamage );
+	LOAD_bool( m_bDeadlyDeflect );
+	LOAD_INT( m_nDeflectUpdateNum );
+	LOAD_bool( m_bAutoAim );
+	LOAD_bool( m_bNearTarget );
+	LOAD_VECTOR( m_vNearTargetDirection );
+	LOAD_FLOAT( m_fCosTargetAngleTrack );
+	LOAD_bool( m_bTestReturnPath );
+	LOAD_VECTOR( m_vLastReturnPos );
+
+	InitDiscHomingVars();
+	if ( DiscDebug() )
+	{
+		g_pLTServer->CPrint( "LTDISC load state=%d tracking=%d t=%.3f", m_eDiscState, m_eTrackingMode, g_pLTServer->GetTime() );
+	}
 }
 
 // Retail 0x1003a140: the disc stops to be blockable and to hit the objects on its return path.

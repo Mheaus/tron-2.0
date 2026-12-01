@@ -2491,6 +2491,18 @@ void CProjectile::Save(ILTMessage_Write *pMsg, uint32 dwSaveFlags)
 	SAVE_DWORD(dwFlags);
 
 	SAVE_BYTE(m_nTeamId);
+
+#ifdef _TRONBUILD
+	SAVE_INT(m_nUpdateNum);
+	SAVE_INT(m_nTotalRicochets);
+	SAVE_INT(m_nLastRicochetUpdateNum);
+	SAVE_DWORD(m_HitObjects.size());
+	for ( std::vector< HitObject >::const_iterator it = m_HitObjects.begin(); it != m_HitObjects.end(); ++it )
+	{
+		SAVE_HOBJECT(it->hObject);
+		SAVE_TIME(it->fTime);
+	}
+#endif
 }
 
 
@@ -2544,6 +2556,28 @@ void CProjectile::Load(ILTMessage_Read *pMsg, uint32 dwLoadFlags)
 	{
 		LOAD_BYTE( m_nTeamId );
 	}
+
+#ifdef _TRONBUILD
+	if( g_pVersionMgr->GetCurrentSaveVersion( ) >= CVersionMgr::kSaveVersion__TronDiscFlight )
+	{
+		LOAD_INT(m_nUpdateNum);
+		LOAD_INT(m_nTotalRicochets);
+		LOAD_INT(m_nLastRicochetUpdateNum);
+		uint32 nHitObjects;
+		LOAD_DWORD(nHitObjects);
+		m_HitObjects.clear();
+		for ( uint32 i = 0; i < nHitObjects; ++i )
+		{
+			HitObject hit;
+			LOAD_HOBJECT(hit.hObject);
+			LOAD_TIME(hit.fTime);
+			if ( hit.hObject )
+			{
+				m_HitObjects.push_back( hit );
+			}
+		}
+	}
+#endif
 }
 
 bool CProjectile::IsMyTeam( HOBJECT hPlayer ) const

@@ -56,6 +56,8 @@ protected:
 	void         RestartClientFX();
 	void         TestReturnPath();
 	void         StopBlockable();
+	virtual void Save( ILTMessage_Write *pMsg, uint32 dwSaveFlags );
+	virtual void Load( ILTMessage_Read *pMsg, uint32 dwLoadFlags );
 	void         SendBlockedMessage( HOBJECT hBlocker, IMPACT_TYPE eImpactType );
 	void         DestroyInFlight();
 	bool         ApplyMagneticPull( LTVector &vDir ) const;
