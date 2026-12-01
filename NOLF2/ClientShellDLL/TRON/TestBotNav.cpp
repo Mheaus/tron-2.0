@@ -19,7 +19,7 @@ namespace
 	const float kWallGap	= 22.0f;	// a cell with a wall nearer than this costs more
 	const float kHalfWidth	= 20.0f;	// the half width of the player, a bit less than its hit box
 	const int	kMaxNodes	= 8000;
-	const int	kMaxGapCells = 3;
+	const int	kMaxGapCells = 5;	// a running jump crosses about 160 units
 
 	bool NavFilter(HOBJECT hObj, void* /*pUserData*/)
 	{
@@ -251,4 +251,9 @@ bool TestBotNav::Plan(const LTVector& vFrom, const LTVector& vTo, float fRadius,
 	snprintf(szNote, sizeof(szNote), "grid path, %u cells searched", (unsigned)aNodes.size());
 	sNote = szNote;
 	return true;
+}
+
+bool TestBotNav::FloorUnder(float x, float z, float fTop, float& fFloor)
+{
+	return FloorAt(x, z, fTop, fTop - 4000.0f, fFloor);
 }

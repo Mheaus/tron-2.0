@@ -232,7 +232,8 @@ void CTestBot::Log(const std::string& sId, const char* szStatus, const std::stri
 		if (sFlat[i] == '\n' || sFlat[i] == '\r') sFlat[i] = ' ';
 	}
 	std::string sLine = Format("LTBOT %s %s %s", sId.c_str(), szStatus, sFlat.c_str());
-	g_pLTClient->CPrint("%s", sLine.c_str());
+	// The engine console line holds 512 characters. The log file gets the whole line.
+	g_pLTClient->CPrint("%.400s", sLine.c_str());
 	FILE* pFile = fopen(m_sLogFile.c_str(), "a");
 	if (!pFile) return;
 	fprintf(pFile, "%.2f %s\n", Now(), sLine.c_str());
@@ -663,6 +664,7 @@ CTestBot::Mover::State CTestBot::UpdateMove(Mover& move)
 			else
 			{
 				sServerNote += "; " + move.sNote + "; straight line";
+				Log(m_bCurrent ? m_Current.sId : "-", "info", move.sNote);
 				move.eMode = Mover::kStraight;
 			}
 		}
@@ -780,10 +782,13 @@ CTestBot::Mover::State CTestBot::UpdateMove(Mover& move)
 	{
 		move.fCheckDist = fDist;
 		move.fCheckTime = fNow;
+		move.fCheckY = vPos.y;
 	}
 	else if (fNow - move.fCheckTime > kStuckCheck)
 	{
-		if (move.fCheckDist - fDist < kStuckProgress && bOnGround)
+		// In the air, the player can hang on an edge: no progress and no fall is a stop too.
+		bool bFalling = fabsf(vPos.y - move.fCheckY) > 8.0f;
+		if (move.fCheckDist - fDist < kStuckProgress && (bOnGround || !bFalling))
 		{
 			move.nStuck++;
 			if (!move.bLegReplanned)
@@ -828,6 +833,7 @@ CTestBot::Mover::State CTestBot::UpdateMove(Mover& move)
 		{
 			move.nStuck = 0;
 		}
+		move.fCheckY = vPos.y;
 		move.fCheckDist = fDist;
 		move.fCheckTime = fNow;
 	}
@@ -901,9 +907,9 @@ void CTestBot::StartCommand(Command& cmd)
 	cmd.nValue = 0;
 	// wait-for msg sees the messages since the start of the last action: an action can cause its event before the wait starts.
 	bool bAction = cmd.sVerb != "wait" && cmd.sVerb != "wait-for" && cmd.sVerb != "state" && cmd.sVerb != "log";
+	cmd.nMsgSeen = LTMIN(m_nLastStartMsgs, m_LevelMsgs.size());
 	if (bAction) m_nLastActionTotal = m_nMsgTotal;
 	if (bAction) m_nLastStartMsgs = m_LevelMsgs.size();
-	cmd.nMsgSeen = LTMIN(m_nLastStartMsgs, m_LevelMsgs.size());
 	cmd.move.eState = Mover::kIdle;
 	cmd.move.nReplans = 0;
 	// "timeout <s>" at the end of any command sets its timeout in game seconds.
@@ -987,6 +993,39 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		sResult = pReply->sText;
 		return pReply->bOk ? kOk : kFail;
 	}
+	if (v == "scan")
+	{
+		// scan <x0> <z0> <x1> <z1> <step> [top]: a map of the floor heights, one log line per row of z.
+		if (a.size() < 5)
+		{
+			sResult = "scan needs <x0> <z0> <x1> <z1> <step> [top]";
+			return kFail;
+		}
+		float x0 = (float)atof(a[0].c_str()), z0 = (float)atof(a[1].c_str()), x1 = (float)atof(a[2].c_str()), z1 = (float)atof(a[3].c_str());
+		float fStep = LTMAX((float)atof(a[4].c_str()), 8.0f);
+		LTVector vPos, vDims;
+		GetPlayerPos(vPos, vDims);
+		float fTop = a.size() >= 6 ? (float)atof(a[5].c_str()) : vPos.y + 200.0f;
+		int nRows = 0;
+		for (float z = z0; (z1 >= z0) ? z <= z1 : z >= z1; z += (z1 >= z0 ? fStep : -fStep))
+		{
+			std::string sRow = Format("z %.0f:", z);
+			for (float x = x0; (x1 >= x0) ? x <= x1 : x >= x1; x += (x1 >= x0 ? fStep : -fStep))
+			{
+				float fFloor = 0.0f;
+				sRow += TestBotNav::FloorUnder(x, z, fTop, fFloor) ? Format(" %.0f", fFloor) : std::string(" -");
+			}
+			Log(cmd.sId, "info", sRow);
+			if (++nRows > 200) break;
+		}
+		sResult = Format("%d rows from x %.0f to %.0f, top %.0f", nRows, x0, x1, fTop);
+		return kOk;
+	}
+	if (v == "string")
+	{
+		for (size_t i = 0; i < a.size(); ++i) sResult += Format("%s%s: %s", i ? " | " : "", a[i].c_str(), LoadTempString(atoi(a[i].c_str())));
+		return kOk;
+	}
 	if (v == "console")
 	{
 		g_pLTClient->RunConsoleString(cmd.sRest.c_str());
@@ -1002,7 +1041,16 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			return kFail;
 		}
 		float fHold = a.size() >= 2 ? (float)atof(a[1].c_str()) : 0.1f;
-		if (fElapsed >= fHold && cmd.nStage > 0) return kOk;
+		// The result tells the highest rise of the feet during the command: it measures a jump.
+		LTVector vPos, vDims;
+		GetPlayerPos(vPos, vDims);
+		if (cmd.nStage == 0) cmd.vAim = vPos;
+		cmd.fValue = LTMAX(cmd.fValue, vPos.y - cmd.vAim.y);
+		if (fElapsed >= fHold && cmd.nStage > 0)
+		{
+			sResult = Format("rise %.0f", cmd.fValue);
+			return kOk;
+		}
 		cmd.nStage = 1;
 		Hold(nCommand);
 		if (v == "move") Hold(COMMAND_ID_RUN);
@@ -1089,12 +1137,24 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 				return kOk;
 			}
 		}
-		if (cmd.nStage == 1 || cmd.nStage == 3)
+		if (cmd.nStage == 1 || cmd.nStage == 3 || cmd.nStage == 4)
 		{
 			LTVector vPos, vDims;
 			GetPlayerPos(vPos, vDims);
 			LTVector vIn = vPos - cmd.vTarget;
 			bool bInside = fabsf(vIn.x) < cmd.vDims.x - 4.0f && fabsf(vIn.z) < cmd.vDims.z - 4.0f && fabsf(vIn.y) < cmd.vDims.y + vDims.y;
+			if (cmd.nStage == 4)
+			{
+				if (fNow - cmd.fStageTime < 0.3f)
+				{
+					Hold(COMMAND_ID_JUMP);
+					return kRunning;
+				}
+				cmd.nStage = 2;
+				cmd.fStageTime = fNow;
+				cmd.nRequest = 0;
+				return kRunning;
+			}
 			if (cmd.nStage == 1 && bInside && IsPlaying())
 			{
 				cmd.move.eState = Mover::kIdle;
@@ -1140,12 +1200,14 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 				bool bLocked = pReply && pReply->sText.find("\"locked\":true") != std::string::npos;
 				if (pReply && !bLocked && fNow - cmd.fStageTime > 1.5f)
 				{
-					if (++cmd.nValue > 3)
+					if (++cmd.nValue > 4)
 					{
 						sResult = cmd.sTarget + " does not fire: " + pReply->sText;
 						return kFail;
 					}
-					cmd.nStage = 3;
+					// A trigger in the air needs a jump (the first retry). Then walk out and back in.
+					cmd.nStage = (cmd.nValue % 2) ? 4 : 3;
+					cmd.fStageTime = fNow;
 					return kRunning;
 				}
 				if (bLocked) cmd.fStageTime = fNow;

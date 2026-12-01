@@ -63,6 +63,7 @@ class CTestBot
 			uint32		nRequest;
 			float		fCheckTime;
 			float		fCheckDist;
+			float		fCheckY;
 			int			nStuck;
 			float		fActionUntil;
 			int			nAction;
