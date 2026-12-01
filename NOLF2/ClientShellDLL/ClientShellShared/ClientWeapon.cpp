@@ -1145,8 +1145,13 @@ WeaponState CClientWeapon::Update( bool bFire, FireType eFireType /*=FT_NORMAL_F
 	// Handle Auto Ammo/Weapon switching...
 	if ( m_bAutoSwitchEnabled && m_bAutoSwitch )
 	{
+#ifdef _TRONBUILD
+		// Retail 0x1012f854: the energy, not the ammo, decides.
+		if ( !HasEnoughEnergy() )
+#else
 		// We only auto-switch if we are out of ammo...
 		if (g_pPlayerStats->GetAmmoCount(m_nAmmoId) <= 0)
+#endif
 		{
 			// Tell the client weapon mgr to switch to a different weapon...
 			eState = W_AUTO_SWITCH;
@@ -3663,7 +3668,12 @@ bool CClientWeapon::PlayFireAnimation( bool bResetAni )
 			// is true and we have ammo (i.e., they are holding down the fire key).  
 			// Else, if we have a post-fire ani, play it...
 		
+#ifdef _TRONBUILD
+			// Retail 0x10096e80: the energy, not the ammo, decides.
+			if ( bResetAni && HasEnoughEnergy() )
+#else
 			if ( bResetAni && g_pPlayerStats->GetAmmoCount(m_nAmmoId) > 0 )
+#endif
 			{
 				PlayAnimation( dwFireAni, true, fRate );
 				return true;
@@ -3679,6 +3689,14 @@ bool CClientWeapon::PlayFireAnimation( bool bResetAni )
 			// We just finished playing the post-fire ani, start the cycle again if bResetAni
 			// is true and we have ammo (i.e., they are holding down the fire key).  
 			
+#ifdef _TRONBUILD
+			// Retail 0x10097048: the pre-fire starts again, but this fire ends,
+			// so the end of Update() can switch the weapon if the energy is too low.
+			if( bResetAni && bHasPreFireAni )
+			{
+				PlayAnimation( dwPreFireAni, true, fRate );
+			}
+#else
 			if( bResetAni && g_pPlayerStats->GetAmmoCount(m_nAmmoId) > 0  )
 			{
 				if( bHasPreFireAni )
@@ -3692,6 +3710,7 @@ bool CClientWeapon::PlayFireAnimation( bool bResetAni )
 					return true;
 				}
 			}
+#endif
 
 		}
 	}

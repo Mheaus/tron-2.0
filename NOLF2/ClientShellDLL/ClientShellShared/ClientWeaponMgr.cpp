@@ -1109,6 +1109,17 @@ void CClientWeaponMgr::DeselectCallback( int nWeaponId )
 
 void CClientWeaponMgr::AutoSelectWeapon()
 {
+#ifdef _TRONBUILD
+	// Retail 0x101679b0: the weapon ends a fire without enough energy, so
+	// the player takes the Disc, which needs no energy.
+	WEAPON const *pDisc = g_pWeaponMgr->GetWeapon( "Disc" );
+	if ( pDisc && ChangeWeapon( pDisc->nId ) )
+	{
+		return;
+	}
+	g_pLTClient->CPrint( "CClientWeaponMgr::AutoSelectWeapon: cannot change to the Disc, next weapon instead" );
+#endif
+
 	// [KLS 4/25/02] First see if we can just change ammo types...
 
 	if (m_pCurrentWeapon)
