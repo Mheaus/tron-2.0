@@ -21,6 +21,8 @@ namespace
 	const int kRetryFrames = 3;
 	const float kHoldStep = 512.0f;		// a hold plans again after this distance
 	const int kResumeEvery = 4;			// a hold tries to come back to its path at every 4th plan
+	const float kLeadMove = 0.5f;
+	const float kMinLead = 32.0f;
 	const int kMinPlanArea = 60;		// own cells that a plan back to a path needs, or half of the hold cells
 	const float kEmergencyGap = 48.0f;
 	const float kEmergencyLeg = 96.0f;		// and its shortest distance between two turns		// the trail gap of a plan without the rider paths (the crash test is 4 units wide)	// a hold near a path stays in its box grown by this
@@ -879,8 +881,11 @@ bool CLightCycleDriver::TryResume(const LCPlanPoint& vPos, const LCPlanPoint& q,
 bool CLightCycleDriver::Replan(const LCPlanPoint& vPos, int nHeading, float fMove, std::string& sLog, const char* szWhy, float fMinHold)
 {
 	const LCPlanParams& params = m_Planner.Params();
-	float fLead = std::max(2.0f * fMove, 64.0f);
+	// The plans start at q. The driver turns at a point less than half a frame move ahead, so a lead of half a
+	// move lets the first turn come in this frame. The lead itself is not in the plan: test it.
+	float fLead = std::max(kLeadMove * fMove, kMinLead);
 	LCPlanPoint q = Step(vPos, nHeading, fLead);
+	if (!m_Planner.IsEdgeFree(vPos, q, 0.0f, false)) Appendf(sLog, "lead of %.0f units blocked at (%.0f %.0f)", fLead, vPos.x, vPos.z);
 	float fSince = Dist(vPos, m_vLastTurn) + fLead;
 
 	if (!m_bHold && !m_bExit)
