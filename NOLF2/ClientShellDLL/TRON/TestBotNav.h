@@ -7,7 +7,7 @@
 
 // The local path search of the test bot, for the places without AI volumes. It probes the world with rays
 // on a grid of floor cells: a floor ray finds the floor of each cell, a knee and a chest ray test the
-// passage to the next cell. A step up to fMaxClimb needs a jump, and a gap up to five cells is a jump.
+// passage to the next cell. A step up to fMaxClimb needs a jump, and a gap up to two cells is a jump.
 namespace TestBotNav
 {
 	struct PathPoint

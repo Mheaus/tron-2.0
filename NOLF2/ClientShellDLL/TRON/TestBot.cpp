@@ -1147,9 +1147,22 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		GetPlayerPos(vPos, vDims);
 		if (cmd.nStage == 0) cmd.vAim = vPos;
 		cmd.fValue = LTMAX(cmd.fValue, vPos.y - cmd.vAim.y);
+		// The jump length: the flat distance from the take-off to the landing.
+		bool bGround = !!g_pPlayerMgr->GetMoveMgr()->IsOnGround();
+		if (cmd.nStage > 0 && !bGround && cmd.nTries == 0)
+		{
+			cmd.vStand = vPos;
+			cmd.nTries = 1;
+		}
+		else if (cmd.nTries == 1 && bGround)
+		{
+			cmd.fReal = FlatDist(vPos, cmd.vStand);
+			cmd.nTries = 2;
+		}
 		if (fElapsed >= fHold && cmd.nStage > 0)
 		{
 			sResult = Format("rise %.0f", cmd.fValue);
+			if (cmd.nTries == 2) sResult += Format(", length %.0f", cmd.fReal);
 			// A measured jump sets the highest ledge of the planner, with a margin.
 			if (aCommands.size() == 1 && nCommand == COMMAND_ID_JUMP && cmd.fValue > 32.0f)
 			{

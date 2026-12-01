@@ -18,7 +18,7 @@ namespace
 	const float kWallGap	= 22.0f;	// a cell with a wall nearer than this costs more
 	const float kHalfWidth	= 20.0f;	// the half width of the player, a bit less than its hit box
 	const int	kMaxNodes	= 8000;
-	const int	kMaxGapCells = 5;	// a running jump crosses about 160 units
+	const int	kMaxGapCells = 2;	// a running jump covers about 75 units (measured with press)
 
 	bool NavFilter(HOBJECT hObj, void* /*pUserData*/)
 	{
