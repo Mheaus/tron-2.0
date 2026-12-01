@@ -630,11 +630,11 @@ void CLightCycleMgr::UsePowerup(HOBJECT hUser, uint8 nType)
 
 		case kLCPowerup_TurboCurse:
 		{
-			// Retail gives the curse to every other cycle (0x100bd0bc).
+			// Retail gives the curse to every cycle, the user too (0x100bd0d3; CRES help text "you and all other opponents").
 			for (uint32 i = 0; i < m_Cyclists.size(); i++)
 			{
 				Cyclist* pOther = m_Cyclists[i];
-				if (pOther == pUser || pOther->bCrashed || !pOther->pRider) continue;
+				if (pOther->bCrashed || !pOther->pRider) continue;
 				pOther->pRider->StartLightCycleTurboCurse(globals.fTurboCurseTime);
 			}
 		}
