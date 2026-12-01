@@ -9,6 +9,7 @@
 #include "ClientWeaponClusterDisc.h"
 #include "ClientWeaponContinuousFire.h"
 #include "ClientWeaponPrankster.h"
+#include "ClientWeaponBall.h"
 
 //
 // Typedefs
@@ -50,6 +51,7 @@ CStandardCreator< IClientWeaponBase, CClientWeaponClusterDisc > ClientWeaponClus
 CStandardCreator< IClientWeaponBase, CClientWeaponPRod > ClientWeaponPRodCreator;
 CStandardCreator< IClientWeaponBase, CClientWeaponEnergyClaw > ClientWeaponEnergyClawCreator;
 CStandardCreator< IClientWeaponBase, CClientWeaponPrankster > ClientWeaponPranksterCreator;
+CStandardCreator< IClientWeaponBase, CClientWeaponBall > ClientWeaponBallCreator;
 
 
 // This table matches the enumeration from above to a
@@ -70,7 +72,7 @@ CCreator< IClientWeaponBase > *aWeaponClasses[] =
 	&ClientWeaponPRodCreator,           // CLIENT_WEAPON_TYPE_PROD,
 	&ClientWeaponCreator,               // CLIENT_WEAPON_TYPE_SUFFUSION,
 	&ClientWeaponCreator,               // CLIENT_WEAPON_TYPE_LOL,
-	&ClientWeaponCreator,               // CLIENT_WEAPON_TYPE_BALL,
+	&ClientWeaponBallCreator,           // CLIENT_WEAPON_TYPE_BALL,
 	&ClientWeaponCreator,               // CLIENT_WEAPON_TYPE_BALLLAUNCHER,
 	&ClientWeaponCreator,               // CLIENT_WEAPON_TYPE_DRUNKENDIMS,
 	&ClientWeaponCreator,               // CLIENT_WEAPON_TYPE_BLASTER,
