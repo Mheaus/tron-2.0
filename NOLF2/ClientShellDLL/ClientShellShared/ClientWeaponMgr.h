@@ -145,6 +145,7 @@ private:
 
 #ifdef _TRONBUILD
 	bool             m_bWeaponsLocked;
+	bool             m_bLoggedNoDiscForAutoSelect;
 #endif
 
 	// default weapon to switch to when holstering weapons

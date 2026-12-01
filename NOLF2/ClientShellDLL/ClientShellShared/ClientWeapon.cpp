@@ -1038,9 +1038,11 @@ WeaponState CClientWeapon::Update( bool bFire, FireType eFireType /*=FT_NORMAL_F
 	}
 
 #ifdef _TRONBUILD
-	if ( bFire && IsFireBlockedByEnergy() )
+	// Retail 0x10096940: with too little energy, the weapon does not update
+	// and asks for an other weapon, also without the fire key.
+	if ( IsFireBlockedByEnergy() )
 	{
-		bFire = false;
+		return W_AUTO_SWITCH;
 	}
 #endif
 

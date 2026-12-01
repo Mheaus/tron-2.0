@@ -66,6 +66,7 @@ CClientWeaponMgr::CClientWeaponMgr():
 	, m_bWeaponsVisible( true )
 #ifdef _TRONBUILD
 	, m_bWeaponsLocked( false )
+	, m_bLoggedNoDiscForAutoSelect( false )
 #endif
 	, m_nDefaultWeaponId( 0 )  // default to the first weapon
 	, m_nHolsterWeaponId( WMGR_INVALID_ID )
@@ -1115,9 +1116,15 @@ void CClientWeaponMgr::AutoSelectWeapon()
 	WEAPON const *pDisc = g_pWeaponMgr->GetWeapon( "Disc" );
 	if ( pDisc && ChangeWeapon( pDisc->nId ) )
 	{
+		m_bLoggedNoDiscForAutoSelect = false;
 		return;
 	}
-	g_pLTClient->CPrint( "CClientWeaponMgr::AutoSelectWeapon: cannot change to the Disc, next weapon instead" );
+	// The weapon asks for an other weapon each frame, so log only once.
+	if ( !m_bLoggedNoDiscForAutoSelect )
+	{
+		g_pLTClient->CPrint( "CClientWeaponMgr::AutoSelectWeapon: cannot change to the Disc, next weapon instead" );
+		m_bLoggedNoDiscForAutoSelect = true;
+	}
 #endif
 
 	// [KLS 4/25/02] First see if we can just change ammo types...
