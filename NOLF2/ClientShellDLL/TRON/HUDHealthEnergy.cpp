@@ -89,6 +89,9 @@ void CHUDHealthEnergy::Term()
 
 void CHUDHealthEnergy::Render()
 {
+	if (!IsVisible())
+		return;
+
 	if (!m_hHUDTex)
 		return;
 

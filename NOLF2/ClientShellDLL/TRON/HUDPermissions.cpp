@@ -81,6 +81,9 @@ void CHUDPermissions::Term()
 
 void CHUDPermissions::Render()
 {
+	if (!IsVisible())
+		return;
+
 	if (!m_hBaseTex)
 		return;
 

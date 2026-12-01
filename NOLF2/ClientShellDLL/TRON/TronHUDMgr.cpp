@@ -16,6 +16,7 @@
 #include "TRONPlayerStats.h"
 #include "SurfaceFunctions.h"
 #include "CharacterFX.h"
+#include "LightCycleClientMgr.h"
 
 extern CGameClientShell* g_pGameClientShell;
 
@@ -42,6 +43,7 @@ CHUDCrosshair*		g_pCrosshair = LTNULL;
 
 CTronHUDMgr::CTronHUDMgr()
 {
+	m_bLightCycleMode = false;
 }
 
 // ----------------------------------------------------------------------- //
@@ -98,3 +100,39 @@ LTBOOL CTronHUDMgr::Init()
     return CHUDMgr::Init();
 }
 
+
+void CTronHUDMgr::Render()
+{
+	UpdateLightCycleMode();
+	CHUDMgr::Render();
+}
+
+void CTronHUDMgr::UpdateLightCycleMode()
+{
+	bool bRiding = CLightCycleClientMgr::Instance().IsLocalRiding();
+	if (bRiding != m_bLightCycleMode)
+	{
+		SetLightCycleMode(bRiding);
+	}
+}
+
+// Retail 100a7db0 (CTronPlayerMgr): the light cycle items take the place of the foot HUD.
+void CTronHUDMgr::SetLightCycleMode(bool bOn)
+{
+	m_bLightCycleMode = bOn;
+	bool bFootHUD = !bOn;
+
+	m_Crosshair.Enable(bFootHUD);
+	m_Version.Show(bFootHUD);
+	m_SubChooser.Show(bFootHUD);
+	m_Weapon.Show(bFootHUD);
+	m_HealthEnergy.Show(bFootHUD);
+	m_Armor.Show(bFootHUD);
+	m_BuildNoteCount.Show(bFootHUD);
+	m_Permissions.Show(bFootHUD);
+
+	if (!IsMultiplayerGame() && g_pChatMsgs)
+	{
+		g_pChatMsgs->SetMultiLayout(bOn);
+	}
+}
