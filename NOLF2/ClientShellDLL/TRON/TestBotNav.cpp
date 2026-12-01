@@ -15,10 +15,11 @@ namespace
 	const float kMaxDrop	= 320.0f;	// the player walks off a ledge this high
 	const float kKnee		= 30.0f;
 	const float kChest		= 72.0f;
+	const float kHeadRoom	= 110.0f;	// from the feet to the top of the head, with a margin
 	const float kWallGap	= 22.0f;	// a cell with a wall nearer than this costs more
 	const float kHalfWidth	= 20.0f;	// the half width of the player, a bit less than its hit box
 	const int	kMaxNodes	= 8000;
-	const int	kMaxGapCells = 2;	// a running jump covers about 75 units (measured with press)
+	const float kHazardCost	= 2000.0f;	// a cell in a damage volume: the path crosses one only if no other way exists
 
 	bool NavFilter(HOBJECT hObj, void* /*pUserData*/)
 	{
@@ -57,6 +58,18 @@ namespace
 		return bHit;
 	}
 
+	// True if the floor is also under four points around the centre of the cell.
+	bool IsFirm(float x, float z, float fFloor)
+	{
+		static const float s_aOffsets[4][2] = { { 10.0f, 10.0f }, { -10.0f, 10.0f }, { 10.0f, -10.0f }, { -10.0f, -10.0f } };
+		for (int i = 0; i < 4; ++i)
+		{
+			float fHere = 0.0f;
+			if (!FloorAt(x + s_aOffsets[i][0], z + s_aOffsets[i][1], fFloor + 12.0f, fFloor - 12.0f, fHere)) return false;
+		}
+		return true;
+	}
+
 	// The player is wider than a ray: test the passage at the centre and at each side, at knee and chest height.
 	bool IsPassage(const LTVector& vFrom, const LTVector& vTo)
 	{
@@ -92,7 +105,7 @@ namespace
 	}
 }
 
-bool TestBotNav::Plan(const LTVector& vFrom, const LTVector& vTo, float fRadius, bool bFloorGoal, float fMaxClimb,
+bool TestBotNav::Plan(const LTVector& vFrom, const LTVector& vTo, float fRadius, bool bFloorGoal, float fMaxClimb, float fMaxGap,
 	std::vector<PathPoint>& aPath, std::string& sNote)
 {
 	aPath.clear();
@@ -102,6 +115,7 @@ bool TestBotNav::Plan(const LTVector& vFrom, const LTVector& vTo, float fRadius,
 	float fFlat = (float)sqrt((vTo.x - vFrom.x) * (vTo.x - vFrom.x) + (vTo.z - vFrom.z) * (vTo.z - vFrom.z));
 	int nBound = LTMIN((int)(fFlat / kCell) + 40, 160);
 	float fGoalRadius = LTMAX(fRadius, kCell * 0.75f);
+	int nMaxGapCells = LTMAX(2, (int)(fMaxGap / kCell));
 
 	std::vector<Node> aNodes;
 	std::map<long long, int> mapIndex;
@@ -151,14 +165,16 @@ bool TestBotNav::Plan(const LTVector& vFrom, const LTVector& vTo, float fRadius,
 			{
 				if (!dx && !dz) continue;
 				float fStepLen = (dx && dz) ? 1.41421f : 1.0f;
-				for (int k = 1; k <= kMaxGapCells; ++k)
+				for (int k = 1; k <= nMaxGapCells; ++k)
 				{
 					int nx = cur.ix + dx * k, nz = cur.iz + dz * k;
 					if (abs(nx) > nBound || abs(nz) > nBound) break;
 					float tx = vFrom.x + nx * kCell, tz = vFrom.z + nz * kCell;
 					float fFloor = 0.0f;
 					bool bGap = k > 1;
-					float fTop = cur.y + (bGap ? 32.0f : fMaxClimb + 8.0f);
+					// A short gap can also rise: the jump has height to spare over two or three cells.
+					float fGapRise = k <= 3 ? LTMAX(24.0f, fMaxClimb - 40.0f) : 24.0f;
+					float fTop = cur.y + (bGap ? fGapRise + 8.0f : fMaxClimb + 8.0f);
 					float fBottom = cur.y - (bGap ? 96.0f : kMaxDrop);
 					if (!FloorAt(tx, tz, fTop, fBottom, fFloor))
 					{
@@ -166,7 +182,7 @@ bool TestBotNav::Plan(const LTVector& vFrom, const LTVector& vTo, float fRadius,
 						continue;
 					}
 					float dy = fFloor - cur.y;
-					if (dy > (bGap ? 24.0f : fMaxClimb)) break;
+					if (dy > (bGap ? fGapRise : fMaxClimb)) break;
 					// A diagonal step must not cut a corner over a void: both side cells need a floor.
 					if (dx && dz && k == 1)
 					{
@@ -182,7 +198,16 @@ bool TestBotNav::Plan(const LTVector& vFrom, const LTVector& vTo, float fRadius,
 					bool bJump = bGap || dy > kMaxStep;
 					// A jump goes straight at a face: a jump across a corner hits the edge.
 					if (bJump && dx && dz) break;
+					// A beam over the take-off stops the head before the feet rise over the ledge.
+					if (bJump && Ray(LTVector(cx, cur.y + kChest, cz), LTVector(cx, cur.y + LTMAX(dy, 0.0f) + 24.0f + kHeadRoom, cz), LTNULL)) break;
 					float fCost = kCell * k * fStepLen * (bGap ? 1.6f : 1.0f) + (bJump ? 48.0f : 0.0f) + (dy < -64.0f ? 32.0f : 0.0f);
+					if (TestBotNav::IsHazard(tx, fFloor, tz, true)) fCost += kHazardCost;
+					// A jump must land on a cell with a floor all around its centre: the edge of a block is no landing.
+					bool bFirm = IsFirm(tx, tz, fFloor);
+					if (bJump && !bFirm) continue;
+					if (!bFirm) fCost += 32.0f;
+					// A landing far under the take-off is often the narrow top of a part in a pit: prefer a level landing farther on.
+					if (bGap && dy < -24.0f) fCost += -dy * 6.0f;
 					long long nKey = Key(nx, nz, fFloor);
 					std::map<long long, int>::iterator it = mapIndex.find(nKey);
 					int nNext;
@@ -223,7 +248,8 @@ bool TestBotNav::Plan(const LTVector& vFrom, const LTVector& vTo, float fRadius,
 						float h = (float)sqrt((vTo.x - tx) * (vTo.x - tx) + (vTo.z - tz) * (vTo.z - tz));
 						open.push(Entry(g + 1.2f * h, nNext));
 					}
-					break;
+					// After a drop, a jump can still land farther on the line, on a higher floor.
+					if (dy >= (bGap ? -24.0f : -48.0f)) break;
 				}
 			}
 		}
@@ -272,6 +298,13 @@ bool TestBotNav::Plan(const LTVector& vFrom, const LTVector& vTo, float fRadius,
 	snprintf(szNote, sizeof(szNote), "grid path, %u cells searched", (unsigned)aNodes.size());
 	sNote = szNote;
 	return true;
+}
+
+bool TestBotNav::IsHazard(float x, float fFloor, float z, bool bPlainVolumes)
+{
+	HOBJECT aList[MAX_OVERLAPPING_CONTAINERS];
+	uint32 nFlags = CC_CORROSIVE_FLUID_FLAG | CC_POISON_GAS_FLAG | CC_ELECTRICITY_FLAG | CC_ENDLESS_FALL_FLAG | CC_BURN_FLAG | (bPlainVolumes ? CC_VOLUME_FLAG : 0);
+	return ::GetPointContainers(LTVector(x, fFloor + 16.0f, z), aList, MAX_OVERLAPPING_CONTAINERS, nFlags) > 0;
 }
 
 bool TestBotNav::FloorUnder(float x, float z, float fTop, float& fFloor)

@@ -111,8 +111,8 @@ for (const signal of ["SIGINT", "SIGTERM"]) {
 
 const sleep = (s) => new Promise((r) => setTimeout(r, s * 1000));
 // Reads the new lines of a growing file.
-function tail(path) {
-  let pos = 0;
+function tail(path, fromEnd = false) {
+  let pos = fromEnd && existsSync(path) ? statSync(path).size : 0;
   let partial = "";
   return () => {
     if (!existsSync(path)) return [];
@@ -129,7 +129,8 @@ function tail(path) {
     return lines;
   };
 }
-const readBot = tail(botLog);
+// An attached run starts after the results of the earlier runs, which used the same ids.
+const readBot = tail(botLog, Boolean(opts.attach));
 const readGame = tail(gameLog);
 const gameLines = [];
 const pollGame = () => {
@@ -140,6 +141,30 @@ let lastResult = "";
 let vars = [];
 let lastFailed = false;
 let failed = false;
+// Sends one bot command and waits for its result. Null if the game stopped or did not answer.
+async function runBot(id, line) {
+  const t = ((Date.now() - start) / 1000).toFixed(1);
+  appendFileSync(cmdFile, `@${id} ${line}\n`);
+  let result = null;
+  const cap = Date.now() + Number(opts["cmd-timeout"] ?? 900) * 1000;
+  while (!result && !exited && Date.now() < cap) {
+    for (const l of readBot()) {
+      const r = l.match(new RegExp(`LTBOT ${id} (ok|fail) ?(.*)$`));
+      if (r) result = r;
+    }
+    if (!result) await sleep(0.1);
+  }
+  if (!result) {
+    say(`[${t}] ${id} ${line} -> no result: ${exited ? "the game stopped" : "no answer in real time (--cmd-timeout)"}`);
+    failed = true;
+    return null;
+  }
+  lastResult = result[2];
+  lastFailed = result[1] === "fail";
+  say(`[${((Date.now() - start) / 1000).toFixed(1)}] ${id} ${line} -> ${result[1]} ${result[2]}`);
+  return result;
+}
+
 const lines = readFileSync(scriptPath, "utf8").split("\n");
 const start = Date.now();
 for (let n = 0; n < lines.length && !failed; n++) {
@@ -202,24 +227,26 @@ for (let n = 0; n < lines.length && !failed; n++) {
     continue;
   }
   const id = `s${n + 1}`;
-  appendFileSync(cmdFile, `@${id} ${line}\n`);
-  let result = null;
-  const cap = Date.now() + Number(opts["cmd-timeout"] ?? 900) * 1000;
-  while (!result && !exited && Date.now() < cap) {
-    for (const l of readBot()) {
-      const r = l.match(new RegExp(`LTBOT ${id} (ok|fail) ?(.*)$`));
-      if (r) result = r;
+  if ((m = line.match(/^use-dumps(?: (\d+))?$/))) {
+    // Use the core dumps near the player, the nearest first: they give back health and energy.
+    const st = await runBot(`${id}a`, `state ${m[1] ?? 600}`);
+    if (!st) break;
+    let dumps = [];
+    try {
+      const state = JSON.parse(readFileSync(cmdFile + ".state.json", "utf8"));
+      dumps = state.server.nearby.filter((o) => o.class === "CoreDump").sort((a, b) => a.dist - b.dist);
+    } catch (e) {
+      say(`[${t}] ${line} -> no state: ${e.message}`);
     }
-    if (!result) await sleep(0.1);
+    say(`[${t}] ${line} -> ${dumps.length} core dumps${dumps.map((o) => " " + o.name).join("")}`);
+    for (const [i, o] of dumps.entries()) {
+      if (!(await runBot(`${id}u${i}`, `use ${o.name} timeout 20`))) break;
+    }
+    lastFailed = false;
+    continue;
   }
-  if (!result) {
-    say(`[${t}] ${id} ${line} -> no result: ${exited ? "the game stopped" : "no answer in real time (--cmd-timeout)"}`);
-    failed = true;
-    break;
-  }
-  lastResult = result[2];
-  lastFailed = result[1] === "fail";
-  say(`[${((Date.now() - start) / 1000).toFixed(1)}] ${id} ${line} -> ${result[1]} ${result[2]}`);
+  const result = await runBot(id, line);
+  if (!result) break;
   if (result[1] === "fail" && !optional) failed = true;
 }
 say(failed ? "RESULT fail" : "RESULT ok");

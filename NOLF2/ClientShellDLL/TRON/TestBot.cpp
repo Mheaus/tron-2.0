@@ -25,6 +25,7 @@
 #include "ScreenSubroutines.h"
 #include "SubroutineMgr.h"
 #include "TRONScreenMgr.h"
+#include <algorithm>
 #include <chrono>
 #include <math.h>
 #include <stdarg.h>
@@ -40,6 +41,7 @@ namespace
 	const float kStuckCheck			= 0.6f;		// game seconds between two progress checks
 	const float kStuckProgress		= 12.0f;	// the progress of a check under this is no progress
 	const float kWaypointRadius		= 24.0f;
+	const float kFightDistance		= 320.0f;	// the fight backs off from a nearer enemy
 	const float kStepUp				= 40.0f;	// a waypoint higher than the feet by this is a climb: the bot jumps
 	const float kGapDrop			= 160.0f;	// no floor this far under the next step is a gap: the bot jumps
 
@@ -216,6 +218,8 @@ CTestBot::CTestBot()
 	m_bSetView = false;
 	m_fYaw = m_fPitch = 0.0f;
 	m_fMaxClimb = 70.0f;
+	m_fMaxGap = 64.0f;
+	m_bRun = false;
 }
 
 bool CTestBot::IsHeld(int nCommand) const
@@ -633,7 +637,7 @@ bool CTestBot::PlanGrid(Mover& move, const LTVector& vGoal, bool bFloorGoal, std
 	GetPlayerPos(vPos, vDims);
 	std::string sNote;
 	double fStart = RealTime();
-	bool bOk = TestBotNav::Plan(LTVector(vPos.x, vPos.y - vDims.y, vPos.z), vGoal, LTMAX(move.fRadius * 0.5f, 24.0f), bFloorGoal, m_fMaxClimb, aPath, sNote);
+	bool bOk = TestBotNav::Plan(LTVector(vPos.x, vPos.y - vDims.y, vPos.z), vGoal, LTMAX(move.fRadius * 0.5f, 24.0f), bFloorGoal, m_fMaxClimb, m_fMaxGap, aPath, sNote);
 	move.sNote = sNote + Format(" in %.0f ms", (RealTime() - fStart) * 1000.0);
 	return bOk;
 }
@@ -665,8 +669,36 @@ CTestBot::Mover::State CTestBot::UpdateMove(Mover& move)
 		}
 		const char* szNote = strchr(pReply->sText.c_str(), ';');
 		std::string sServerNote = szNote ? szNote + 1 : "";
+		// The server snaps a start off the volumes to a volume up to 400 units away, maybe across a gap.
+		// Then a grid path to the goal is better, if the grid finds one.
+		LTVector vStart, vStartDims;
+		GetPlayerPos(vStart, vStartDims);
+		// An AI volume path can cross a gap that the AIs jump (AIVolumeJumpOver): the grid plans the jumps.
+		bool bGapOnPath = false;
+		for (size_t i = 0; i + 1 < aPath.size() && !bGapOnPath; ++i)
+		{
+			const LTVector& a = aPath[i].vPos;
+			const LTVector& b = aPath[i + 1].vPos;
+			int nSteps = (int)(FlatDist(a, b) / 32.0f);
+			for (int n = 1; n < nSteps && !bGapOnPath; ++n)
+			{
+				LTVector p = a + (b - a) * ((float)n / (float)nSteps);
+				float fFloor = 0.0f;
+				bGapOnPath = !TestBotNav::FloorUnder(p.x, p.z, p.y + 40.0f, fFloor) || fFloor < LTMIN(a.y, b.y) - 96.0f;
+			}
+		}
+		if (aPath.size() > 1 && (bGapOnPath || FlatDist(vStart, aPath[0].vPos) > 96.0f))
+		{
+			std::vector<TestBotNav::PathPoint> aGrid;
+			if (PlanGrid(move, move.vGoal, move.bFloorGoal, aGrid))
+			{
+				aPath = aGrid;
+				move.eMode = Mover::kGrid;
+				sServerNote = (bGapOnPath ? "a gap on the volume path, " : "off the volumes, ") + move.sNote;
+			}
+		}
 		// Off the AI volumes, the grid of TestBotNav finds the way.
-		if (sServerNote.compare(0, 6, "direct") == 0 || aPath.empty())
+		if (move.eMode != Mover::kGrid && (sServerNote.compare(0, 6, "direct") == 0 || aPath.empty()))
 		{
 			std::vector<TestBotNav::PathPoint> aGrid;
 			if (PlanGrid(move, move.vGoal, move.bFloorGoal, aGrid))
@@ -702,7 +734,7 @@ CTestBot::Mover::State CTestBot::UpdateMove(Mover& move)
 	// A teleport (a data stream pad, a level script) ends the walk. At the goal, it is the arrival.
 	LTVector vLast = move.vLast;
 	move.vLast = vPos;
-	if (vLast.Dist(vPos) > 400.0f && move.nNext + 1 >= move.aPoints.size() && FlatDist(vLast, move.vGoal) < LTMAX(move.fRadius, 100.0f) + 60.0f)
+	if (vLast.Dist(vPos) > 400.0f && FlatDist(vLast, move.vGoal) < LTMAX(move.fRadius, 100.0f) + 60.0f)
 	{
 		move.sNote = Format("teleported to (%.0f %.0f %.0f)", vPos.x, fFeet, vPos.z);
 		move.eState = Mover::kArrived;
@@ -728,12 +760,15 @@ CTestBot::Mover::State CTestBot::UpdateMove(Mover& move)
 		LTVector vPast = vPos - w;
 		vPast.y = 0.0f;
 		bool bEdge = move.aPoints[move.nNext + 1].bJump;
-		float fReach = bEdge ? 14.0f : fStep;
+		// A fast frame can carry the player past a 14-unit edge before the jump: take the step length into account.
+		float fReach = bEdge ? LTMAX(14.0f, LTMIN(fStep, 24.0f)) : fStep;
 		// A higher point is reached only with the feet up there: a failed jump must not skip it.
 		bool bAbove = fFeet > w.y - kStepUp && (!move.aPoints[move.nNext].bJump || bOnGround);
+		// A much lower point is reached only after the drop: the next points can be under the ledge.
+		bool bDown = fFeet < w.y + 100.0f;
 		// "Past the point" counts only near it: far to the side, a straight line to the next point can cut a corner.
 		bool bPast = vSeg.MagSqr() > 1.0f && vSeg.Dot(vPast) > 0.0f && FlatDist(vPos, w) < 64.0f;
-		if (bAbove && (FlatDist(vPos, w) < fReach || bPast))
+		if (bAbove && bDown && (FlatDist(vPos, w) < fReach || bPast))
 		{
 			move.nNext++;
 			move.bJumpDone = false;
@@ -759,11 +794,12 @@ CTestBot::Mover::State CTestBot::UpdateMove(Mover& move)
 	vDir.y = 0.0f;
 	SetView(Yaw(vDir), 0.0f);
 
-	// Never walk off a ledge into a pit: a drop deeper than the grid allows needs a planned jump.
+	// Never walk off a ledge into a pit: a drop deeper than the grid allows, or under the next point, needs a planned jump.
 	LTVector vAheadDir = vDir;
 	vAheadDir.Normalize();
 	bool bEdgeOfJump = move.nNext + 1 < move.aPoints.size() && move.aPoints[move.nNext + 1].bJump && fDist < 48.0f;
-	bool bDropAhead = bOnGround && !point.bJump && !bEdgeOfJump && fDist > 24.0f && !HasFloorAhead(vAheadDir, 320.0f);
+	bool bDropAhead = bOnGround && !point.bJump && !bEdgeOfJump && fDist > 24.0f
+		&& !HasFloorAhead(vAheadDir, LTMAX(320.0f, fFeet - (bLast ? w.y : LTMIN(w.y, move.aPoints[move.nNext + 1].vPos.y)) + 32.0f));
 	if (bDropAhead)
 	{
 		// Near the goal of a use or a talk, the edge is close enough: the target can stand lower.
@@ -788,8 +824,24 @@ CTestBot::Mover::State CTestBot::UpdateMove(Mover& move)
 		return move.eState;
 	}
 	bool bBackingUp = fNow < move.fActionUntil && move.nAction == 5;
-	if (!bBackingUp) Hold(COMMAND_ID_FORWARD);
-	if (!move.bWalk) Hold(COMMAND_ID_RUN);
+	// A running jump flies far: near the landing point, brake in the air so as not to fly past a small ledge.
+	LTVector vJumpFrom = move.nNext ? move.aPoints[move.nNext - 1].vPos : move.vFrom;
+	LTVector vToLanding = w - vJumpFrom, vFromLanding = vPos - w;
+	vToLanding.y = vFromLanding.y = 0.0f;
+	bool bPastLanding = vToLanding.Dot(vFromLanding) > 0.0f;
+	bool bAirBrake = !bOnGround && point.bJump && move.bJumpDone && fDist < 80.0f && !bPastLanding;
+	// A short jump to a small block: stop at the edge, jump, and steer in the air to the landing point.
+	bool bShortJump = point.bJump && vToLanding.Mag() < 112.0f;
+	LTVector vVel = g_pPlayerMgr->GetMoveMgr()->GetVelocity();
+	vVel.y = 0.0f;
+	bool bStopAtEdge = bShortJump && bOnGround && fDist <= vToLanding.Mag() + 8.0f && vVel.Mag() > 40.0f;
+	if (bShortJump && !bOnGround) bAirBrake = fDist < 40.0f && !bPastLanding;
+	if (bAirBrake) Hold(COMMAND_ID_REVERSE);
+	else if (!bBackingUp && !bStopAtEdge) Hold(COMMAND_ID_FORWARD);
+	// The run key inverts the "Always run" option of the profile. With "speed walk" (the default), the bot
+	// holds it as the first scripts were made: with "Always run" on, the player walks.
+	bool bHoldRun = m_bRun ? move.bWalk == !!g_pPlayerMgr->GetMoveMgr()->RunLock() : !move.bWalk;
+	if (bHoldRun) Hold(COMMAND_ID_RUN);
 
 	if (bOnGround && fNow >= move.fActionUntil)
 	{
@@ -798,8 +850,8 @@ CTestBot::Mover::State CTestBot::UpdateMove(Mover& move)
 		LTVector vEdge = move.nNext ? move.aPoints[move.nNext - 1].vPos : move.vFrom;
 		bool bAtEdge = fDist <= FlatDist(vEdge, w) + 8.0f;
 		// A high climb needs a run-up: back up, run, then jump, as a player does. After 5 jumps the walk fails.
-		bool bHighClimb = w.y - fFeet > 60.0f;
-		if (point.bJump && bAtEdge && !move.bRunUp && (!move.bJumpDone || fNow - move.fJumpTime > 1.0f))
+		bool bHighClimb = w.y - fFeet > LTMAX(60.0f, m_fMaxClimb - 30.0f);
+		if (point.bJump && bAtEdge && !bStopAtEdge && !move.bRunUp && (!move.bJumpDone || fNow - move.fJumpTime > 1.0f))
 		{
 			if (++move.nJumps > 5)
 			{
@@ -841,13 +893,21 @@ CTestBot::Mover::State CTestBot::UpdateMove(Mover& move)
 				query.m_To = vAhead - LTVector(0.0f, vDims.y + kGapDrop, 0.0f);
 				query.m_Flags = INTERSECT_OBJECTS | IGNORE_NONSOLID | INTERSECT_HPOLY;
 				query.m_FilterFn = IgnorePlayerFilter;
-				if (!g_pLTClient->IntersectSegment(&query, &info)) bJump = true;
+				// Jump over the gap only if a floor is in reach on the far side: never into a void.
+				float fFar = 0.0f;
+				LTVector vFar = vPos + vDir * LTMIN(m_fMaxGap, fDist);
+				if (!g_pLTClient->IntersectSegment(&query, &info)
+					&& TestBotNav::FloorUnder(vFar.x, vFar.z, fFeet + 40.0f, fFar) && fFar > fFeet - 48.0f)
+				{
+					bJump = true;
+				}
 			}
 		}
 		if (bJump)
 		{
 			move.nAction = 1;
 			move.fActionUntil = fNow + 0.25f;
+			Log(m_bCurrent ? m_Current.sId : "-", "info", Format("jump at (%.0f %.0f %.0f) to (%.0f %.0f %.0f)", vPos.x, fFeet, vPos.z, w.x, w.y, w.z));
 		}
 	}
 
@@ -1105,10 +1165,19 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		sResult = Format("%d rows from x %.0f to %.0f, top %.0f", nRows, x0, x1, fTop);
 		return kOk;
 	}
+	if (v == "speed")
+	{
+		// speed walk|run
+		if (!a.empty()) m_bRun = Lower(a[0]) == "run";
+		sResult = m_bRun ? "the bot runs" : "the bot walks";
+		return kOk;
+	}
 	if (v == "climb")
 	{
+		// climb <units> [gap <units>]
 		if (!a.empty()) m_fMaxClimb = (float)atof(a[0].c_str());
-		sResult = Format("the planner climbs %.0f", m_fMaxClimb);
+		if (a.size() >= 3 && a[1] == "gap") m_fMaxGap = (float)atof(a[2].c_str());
+		sResult = Format("the planner climbs %.0f and jumps gaps of %.0f", m_fMaxClimb, m_fMaxGap);
 		return kOk;
 	}
 	if (v == "string")
@@ -1169,11 +1238,18 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 				m_fMaxClimb = cmd.fValue - 6.0f;
 				sResult += Format(", the planner climbs %.0f", m_fMaxClimb);
 			}
+			bool bRunningJump = std::find(aCommands.begin(), aCommands.end(), COMMAND_ID_JUMP) != aCommands.end()
+				&& std::find(aCommands.begin(), aCommands.end(), COMMAND_ID_FORWARD) != aCommands.end();
+			if (bRunningJump && cmd.nTries == 2 && cmd.fReal > 96.0f)
+			{
+				m_fMaxGap = cmd.fReal - 20.0f;
+				sResult += Format(", the planner jumps gaps of %.0f", m_fMaxGap);
+			}
 			return kOk;
 		}
 		cmd.nStage = 1;
 		for (size_t i = 0; i < aCommands.size(); ++i) Hold(aCommands[i]);
-		if (v == "move") Hold(COMMAND_ID_RUN);
+		if (v == "move" && (!m_bRun || !g_pPlayerMgr->GetMoveMgr()->RunLock())) Hold(COMMAND_ID_RUN);
 		return kRunning;
 	}
 	if (v == "look")
@@ -1451,6 +1527,12 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			Status eStatus = ResolveTarget(cmd, sResult);
 			if (eStatus != kOk) return eStatus;
 			cmd.nStage = 1;
+			// A bin window that is open already needs no walk: the bin can stand where the path search fails.
+			if (v == "download" && g_pDecision && g_pDecision->IsVisible() && g_pDecision->IsArchiveBin())
+			{
+				cmd.nStage = 5;
+				cmd.fStageTime = fNow;
+			}
 		}
 		float fRange = 90.0f;
 		if (cmd.nStage == 1)
@@ -1481,6 +1563,14 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 				{
 					StartMove(cmd.move, cmd.vTarget, fReach * 0.8f, Mover::kVolumes, false, false);
 				}
+			}
+			else if (cmd.nTries == 0 && cmd.move.nStuck >= 2 && FlatDist(vPos, cmd.vTarget) <= 200.0f)
+			{
+				// Stuck near the object, which can stand on a block out of the path search: aim from here.
+				cmd.move.eState = Mover::kIdle;
+				cmd.nTries = 2;
+				cmd.nStage = 2;
+				cmd.fStageTime = fNow;
 			}
 			else
 			{
@@ -1598,7 +1688,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		{
 			if (!g_pDecision || !g_pDecision->IsVisible() || !g_pDecision->IsArchiveBin())
 			{
-				if (fNow - cmd.fStageTime > 3.0f)
+				if (fNow - cmd.fStageTime > 8.0f)
 				{
 					sResult = "no archive bin window after the activation of " + cmd.sTarget;
 					return kFail;
@@ -1810,7 +1900,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		}
 		if (g_pPlayerMgr->IsPlayerDead())
 		{
-			sResult = Format("the player died after %d kills", cmd.nValue);
+			sResult = Format("the player died after %d target changes", cmd.nValue);
 			return kFail;
 		}
 		uint32 nHealth = g_pPlayerStats->GetHealth(), nMax = g_pPlayerStats->GetMaxHealth();
@@ -1840,6 +1930,11 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			bool bLeft = fmodf(fNow, 2.4f) < 1.2f;
 			float fSide = m_fYaw + (bLeft ? -MATH_HALFPI : MATH_HALFPI);
 			if (HasFloorAhead(LTVector(sinf(fSide), 0.0f, cosf(fSide)))) Hold(bLeft ? COMMAND_ID_STRAFE_LEFT : COMMAND_ID_STRAFE_RIGHT);
+			// Keep away from a near enemy: the Z-Lots and the guards hit hard at close range.
+			LTVector vPos, vDims;
+			GetPlayerPos(vPos, vDims);
+			float fBack = m_fYaw + MATH_PI;
+			if (FlatDist(vPos, vAim) < kFightDistance && HasFloorAhead(LTVector(sinf(fBack), 0.0f, cosf(fBack)))) Hold(COMMAND_ID_REVERSE);
 			sResult = Format("fighting, %d enemies hidden", nHidden);
 			return kRunning;
 		}
@@ -2307,7 +2402,7 @@ std::string CTestBot::FirstTalker()
 	return sBest;
 }
 
-// True if a step in the direction keeps the player on a floor: no ledge, no pit. It uses the floor rays
+// True if a step in the direction keeps the player on a floor: no ledge, no pit, no new damage volume (not the plain ones). It uses the floor rays
 // of the grid search, so the walk and the plan agree.
 bool CTestBot::HasFloorAhead(const LTVector& vDir, float fDrop) const
 {
@@ -2316,7 +2411,8 @@ bool CTestBot::HasFloorAhead(const LTVector& vDir, float fDrop) const
 	LTVector vAhead = vPos + vDir * 40.0f;
 	float fFeet = vPos.y - vDims.y;
 	float fFloor = 0.0f;
-	return TestBotNav::FloorUnder(vAhead.x, vAhead.z, fFeet + 80.0f, fFloor) && fFloor >= fFeet - fDrop;
+	return TestBotNav::FloorUnder(vAhead.x, vAhead.z, fFeet + 80.0f, fFloor) && fFloor >= fFeet - fDrop
+		&& (!TestBotNav::IsHazard(vAhead.x, fFloor, vAhead.z, false) || TestBotNav::IsHazard(vPos.x, fFeet, vPos.z, false));
 }
 
 void CTestBot::OnEnterWorld()

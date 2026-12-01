@@ -185,6 +185,8 @@ class CTestBot
 		float		m_fYaw;
 		float		m_fPitch;
 		float		m_fMaxClimb;	// the highest ledge that a jump reaches: the planner climbs it
+		float		m_fMaxGap;		// the longest jump over a gap: the planner jumps it
+		bool		m_bRun;			// "speed run": the player runs, whatever the "Always run" option
 };
 
 #endif
