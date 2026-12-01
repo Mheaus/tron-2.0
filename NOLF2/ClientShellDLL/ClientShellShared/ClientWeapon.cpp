@@ -4855,9 +4855,25 @@ bool CClientWeapon::IsFireBlockedByEnergy() const
 	return !IsStateFreeOfEnergyBlock( true );
 }
 
+// Retail 0x100ab970 (slot 97): the player has the primitive of the weapon, and the subroutine that the
+// weapon needs is installed. No level gives primitives in multiplayer, and the retail flag that skips
+// the test (player stats +0x2404) is not traced, so multiplayer keeps HaveWeapon.
 bool CClientWeapon::IsWeaponAvailable() const
 {
-	return g_pPlayerStats && g_pPlayerStats->HaveWeapon( (uint8)m_nWeaponId );
+	if ( IsMultiplayerGame() || !m_pWeapon || !g_pSubroutineMgr )
+	{
+		return g_pPlayerStats && g_pPlayerStats->HaveWeapon( (uint8)m_nWeaponId );
+	}
+	if ( !m_pWeapon->szPrimitiveType || !m_pWeapon->szPrimitiveType[0] ||
+		!g_pSubroutineMgr->DoesPlayerHavePrimitive( m_pWeapon->szPrimitiveType ) )
+	{
+		return false;
+	}
+	if ( !m_pWeapon->szSubroutineNeeded || !m_pWeapon->szSubroutineNeeded[0] )
+	{
+		return true;
+	}
+	return g_pSubroutineMgr->FindInstalledSubroutine( m_pWeapon->szSubroutineNeeded ) != LTNULL;
 }
 
 // The retail state numbers differ from the port enum: retail has no
