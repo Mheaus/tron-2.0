@@ -939,7 +939,7 @@ void client_input(SDL_Event e)
 // Test hook: LT_DEBUG_INPUTFILE names a file. Each line of it becomes an input event, then the file
 // is deleted. Lines: "keydown <SDL key name>" ('_' for a space: "Left_Ctrl") or "keydown #<SDL scancode>", "keyup <name>", "mousedown 1|3", "mouseup 1|3",
 // "motion <dx> <dy>", "moveto <x> <y>" (window position, also used by the next button events), "wheel <dy>",
-// "console <command>" (runs an engine console command).
+// "console <command>" (runs an engine console command), "text <string>" (text input events, the rest of the line).
 // Tests use it to play a window that does not have the focus.
 static void PushDebugInputFile()
 {
@@ -968,6 +968,23 @@ static void PushDebugInputFile()
 			char* pCmd = szLine + strlen("console");
 			pCmd[strcspn(pCmd, "\r\n")] = 0;
 			c_CommandHandler(pCmd);
+			continue;
+		}
+		if (!strcmp(szVerb, "text"))
+		{
+			const char* pText = szLine + strlen("text ");
+			size_t nLen = strcspn(pText, "\r\n");
+			while (nLen > 0)
+			{
+				SDL_Event eText;
+				memset(&eText, 0, sizeof(eText));
+				eText.type = SDL_TEXTINPUT;
+				size_t nChunk = nLen < sizeof(eText.text.text) - 1 ? nLen : sizeof(eText.text.text) - 1;
+				memcpy(eText.text.text, pText, nChunk);
+				SDL_PushEvent(&eText);
+				pText += nChunk;
+				nLen -= nChunk;
+			}
 			continue;
 		}
 		SDL_Event e;
