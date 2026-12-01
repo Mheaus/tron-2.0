@@ -39,7 +39,7 @@ namespace
 	const double kRequestTimeout	= 15.0;		// real seconds
 	const float kStuckCheck			= 0.6f;		// game seconds between two progress checks
 	const float kStuckProgress		= 12.0f;	// the progress of a check under this is no progress
-	const float kWaypointRadius		= 40.0f;
+	const float kWaypointRadius		= 24.0f;
 	const float kStepUp				= 40.0f;	// a waypoint higher than the feet by this is a climb: the bot jumps
 	const float kGapDrop			= 160.0f;	// no floor this far under the next step is a gap: the bot jumps
 
@@ -731,7 +731,9 @@ CTestBot::Mover::State CTestBot::UpdateMove(Mover& move)
 		float fReach = bEdge ? 14.0f : fStep;
 		// A higher point is reached only with the feet up there: a failed jump must not skip it.
 		bool bAbove = fFeet > w.y - kStepUp && (!move.aPoints[move.nNext].bJump || bOnGround);
-		if (bAbove && (FlatDist(vPos, w) < fReach || (vSeg.MagSqr() > 1.0f && vSeg.Dot(vPast) > 0.0f)))
+		// "Past the point" counts only near it: far to the side, a straight line to the next point can cut a corner.
+		bool bPast = vSeg.MagSqr() > 1.0f && vSeg.Dot(vPast) > 0.0f && FlatDist(vPos, w) < 64.0f;
+		if (bAbove && (FlatDist(vPos, w) < fReach || bPast))
 		{
 			move.nNext++;
 			move.bJumpDone = false;
@@ -2277,21 +2279,16 @@ std::string CTestBot::FirstTalker()
 	return sBest;
 }
 
-// True if a step in the direction keeps the player on a floor: no ledge, no pit.
+// True if a step in the direction keeps the player on a floor: no ledge, no pit. It uses the floor rays
+// of the grid search, so the walk and the plan agree.
 bool CTestBot::HasFloorAhead(const LTVector& vDir, float fDrop) const
 {
 	LTVector vPos, vDims;
 	if (!GetPlayerPos(vPos, vDims)) return false;
-	// The ray starts at knee height: at chest height, the start point can be in a door frame, and a ray
-	// that starts in a solid does not hit it.
-	LTVector vAhead = vPos + vDir * 40.0f - LTVector(0.0f, vDims.y - 24.0f, 0.0f);
-	IntersectQuery query;
-	IntersectInfo info;
-	query.m_From = vAhead;
-	query.m_To = vAhead - LTVector(0.0f, 24.0f + fDrop, 0.0f);
-	query.m_Flags = INTERSECT_OBJECTS | IGNORE_NONSOLID | INTERSECT_HPOLY;
-	query.m_FilterFn = IgnorePlayerFilter;
-	return !!g_pLTClient->IntersectSegment(&query, &info);
+	LTVector vAhead = vPos + vDir * 40.0f;
+	float fFeet = vPos.y - vDims.y;
+	float fFloor = 0.0f;
+	return TestBotNav::FloorUnder(vAhead.x, vAhead.z, fFeet + 80.0f, fFloor) && fFloor >= fFeet - fDrop;
 }
 
 void CTestBot::OnEnterWorld()

@@ -40,12 +40,21 @@ namespace
 		return true;
 	}
 
+	// A ray can slip through the seam between two floor triangles. Two rays a few units apart keep the higher hit.
 	bool FloorAt(float x, float z, float fTop, float fBottom, float& fFloor)
 	{
 		LTVector vHit;
-		if (!Ray(LTVector(x, fTop, z), LTVector(x, fBottom, z), &vHit)) return false;
-		fFloor = vHit.y;
-		return true;
+		bool bHit = false;
+		for (int i = 0; i < 2; ++i)
+		{
+			float dx = i ? 3.0f : 0.0f, dz = i ? 2.0f : 0.0f;
+			if (Ray(LTVector(x + dx, fTop, z + dz), LTVector(x + dx, fBottom, z + dz), &vHit) && (!bHit || vHit.y > fFloor))
+			{
+				fFloor = vHit.y;
+				bHit = true;
+			}
+		}
+		return bHit;
 	}
 
 	// The player is wider than a ray: test the passage at the centre and at each side, at knee and chest height.
