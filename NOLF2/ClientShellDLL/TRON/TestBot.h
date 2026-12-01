@@ -54,6 +54,7 @@ class CTestBot
 			size_t		nNext;
 			LTVector	vGoal;
 			LTVector	vFrom;
+			LTVector	vLast;		// the player position at the last update, to see a teleport
 			float		fRadius;
 			bool		bWalk;
 			bool		bFloorGoal;	// the goal is a floor point, not the centre of an object
@@ -155,6 +156,7 @@ class CTestBot
 		std::map<std::string, std::string>	m_Talkers;
 		std::string	m_sWorld;
 		int			m_nWorldEntries;
+		size_t		m_nLastStartMsgs;	// the message count at the start of the last action command
 		void	TrackTalkIcon(const LevelMsg& msg);
 		std::string	FirstTalker();
 

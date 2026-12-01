@@ -204,6 +204,7 @@ CTestBot::CTestBot()
 	m_fNextStatus = 0.0;
 	m_nNextRequest = 1;
 	m_nWorldEntries = 0;
+	m_nLastStartMsgs = 0;
 	memset(m_abHeld, 0, sizeof(m_abHeld));
 	memset(m_abWasHeld, 0, sizeof(m_abWasHeld));
 	m_bFireLatched = false;
@@ -462,7 +463,13 @@ void CTestBot::OnMessage(ILTMessage_Read* pMsg)
 		msg.sMsg = s_szText;
 		m_LevelMsgs.push_back(msg);
 		TrackTalkIcon(msg);
-		if (m_LevelMsgs.size() > 4000) m_LevelMsgs.erase(m_LevelMsgs.begin(), m_LevelMsgs.begin() + 2000);
+		if (m_LevelMsgs.size() > 4000)
+		{
+			const size_t nDrop = 2000;
+			m_LevelMsgs.erase(m_LevelMsgs.begin(), m_LevelMsgs.begin() + nDrop);
+			m_nLastStartMsgs = m_nLastStartMsgs > nDrop ? m_nLastStartMsgs - nDrop : 0;
+			m_Current.nMsgSeen = m_Current.nMsgSeen > nDrop ? m_Current.nMsgSeen - nDrop : 0;
+		}
 	}
 }
 
@@ -583,6 +590,7 @@ void CTestBot::SetPath(Mover& move, const std::vector<TestBotNav::PathPoint>& aP
 	GetPlayerPos(vPos, vDims);
 	move.vFrom = vPos;
 	move.aPoints = aPath;
+	move.vLast = vPos;
 	move.nNext = 0;
 	move.bJumpDone = false;
 	move.fCheckTime = Now();
@@ -668,6 +676,21 @@ CTestBot::Mover::State CTestBot::UpdateMove(Mover& move)
 	GetPlayerPos(vPos, vDims);
 	float fFeet = vPos.y - vDims.y;
 	float fStep = LTMAX(kWaypointRadius, 400.0f * g_pGameClientShell->GetFrameTime() * 1.5f);
+	// A teleport (a data stream pad, a level script) ends the walk. At the goal, it is the arrival.
+	LTVector vLast = move.vLast;
+	move.vLast = vPos;
+	if (vLast.Dist(vPos) > 400.0f && move.nNext + 1 >= move.aPoints.size() && FlatDist(vLast, move.vGoal) < LTMAX(move.fRadius, 100.0f) + 60.0f)
+	{
+		move.sNote = Format("teleported to (%.0f %.0f %.0f)", vPos.x, fFeet, vPos.z);
+		move.eState = Mover::kArrived;
+		return move.eState;
+	}
+	if (vLast.Dist(vPos) > 400.0f)
+	{
+		move.sNote = Format("teleported from (%.0f %.0f %.0f) to (%.0f %.0f %.0f)", vLast.x, vLast.y, vLast.z, vPos.x, fFeet, vPos.z);
+		move.eState = Mover::kFailed;
+		return move.eState;
+	}
 	float fNow = Now();
 	bool bOnGround = !!g_pPlayerMgr->GetMoveMgr()->IsOnGround();
 
@@ -869,7 +892,10 @@ void CTestBot::StartCommand(Command& cmd)
 	cmd.bTarget = false;
 	cmd.fValue = 0.0f;
 	cmd.nValue = 0;
-	cmd.nMsgSeen = m_LevelMsgs.size();
+	// wait-for msg sees the messages since the start of the last action: an action can cause its event before the wait starts.
+	bool bAction = cmd.sVerb != "wait" && cmd.sVerb != "wait-for" && cmd.sVerb != "state" && cmd.sVerb != "log";
+	if (bAction) m_nLastStartMsgs = m_LevelMsgs.size();
+	cmd.nMsgSeen = LTMIN(m_nLastStartMsgs, m_LevelMsgs.size());
 	cmd.move.eState = Mover::kIdle;
 	cmd.move.nReplans = 0;
 	// "timeout <s>" at the end of any command sets its timeout in game seconds.
