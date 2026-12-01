@@ -16,6 +16,7 @@
 #include "LayoutMgr.h"
 #include "ProfileMgr.h"
 #include "ClientUtilities.h"
+#include "ClientMultiplayerMgr.h"
 
 namespace
 {
@@ -224,6 +225,8 @@ void CBaseScreenLightCycle::OnFocus(LTBOOL bFocus)
 			g_pInterfaceMgr->StartingNewGame();
 			g_pLTClient->Disconnect();
 		}
+		// A load from another screen must not start the light cycle game.
+		g_pClientMultiplayerMgr->GetServerGameOptions().m_LightCycle.Clear();
 
 		CLightCycleGame::Instance().LoadProfile();
 		UpdateCycleName();

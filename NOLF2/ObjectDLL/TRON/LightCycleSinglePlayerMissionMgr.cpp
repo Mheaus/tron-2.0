@@ -100,7 +100,9 @@ void CLightCycleSinglePlayerMissionMgr::OnWaveComplete()
 	uint8 nNext = (uint8)(m_nWave + 1);
 	if (nNext >= m_nWaveCount)
 	{
-		nNext = 0;
+		// The circuit ends after its last wave. The client keeps the last wave, so it does not show the intro of wave 1.
+		SetWave(0);
+		return;
 	}
 	SetWave(nNext);
 	SendGameSettings();
