@@ -104,6 +104,12 @@ protected:
 	// we got the disc back, add the ammo
 	void          IncrementAmmo( int nAmount = 1 );
 
+	// Retail 0x1001a2a0: the player holds a disc that he can throw.
+	virtual bool  HasDiscToThrow() const;
+	// Retail 0x1001a2c0: at least one disc is away from the player.
+	bool          IsDiscAway() const;
+	bool          CanThrowDisc() const { return HasDiscToThrow() && HasEnoughEnergy(); }
+
 private:
 	// swat defense animations
 	HMODELANIM    m_nSwatDefenseAni;           // swat defense

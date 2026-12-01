@@ -240,7 +240,12 @@ protected:
 	void          PlayAnimation( uint32 dwAni, bool bReset = true,
 	                             float fRate = 1.0f,  bool bLooping = false);
 	bool          PlaySelectAnimation();
+#ifdef _TRONBUILD
+	// Retail Tron slot 92 is virtual: the Tron base stops the energy drain first.
+	virtual bool  PlayDeselectAnimation();
+#else
 	bool          PlayDeselectAnimation();
+#endif
 	bool          PlayReloadAnimation();
 	bool          PlayIdleAnimation();
 	virtual bool  PlayFireAnimation( bool bResetAni );
@@ -268,7 +273,12 @@ protected:
 	uint32        GetPreFireAni() const;
 
 	// fire animation
+#ifdef _TRONBUILD
+	// Retail Tron slot 56 is virtual: the Suffusion adds its PostFullChargeFire animation.
+	virtual bool  IsFireAni( uint32 dwAni , bool bCheckNormalOnly = false) const;
+#else
 	bool          IsFireAni( uint32 dwAni , bool bCheckNormalOnly = false) const;
+#endif
 	uint32        GetFireAni( FireType eFireType=FT_NORMAL_FIRE ) const;
 
 	// post fire

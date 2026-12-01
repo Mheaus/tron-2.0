@@ -39,6 +39,7 @@ struct WeaponFireInfo
 		, nSubroutineVersion( 0xff )
 		, bSubroutineCorrupt( false )
 		, fRange( 0.0f )
+		, fChargeDamageMultiplier( 1.0f )
 #endif
 	{
 	}
@@ -116,6 +117,8 @@ struct WeaponFireInfo
 
 	// The vector range of the subroutine (Energy_claw), 0 for the range of the weapon.
 	float fRange;
+	// The Suffusion charge multiplies the instant damage (retail fire info +0x168).
+	float fChargeDamageMultiplier;
 #endif
 };
 

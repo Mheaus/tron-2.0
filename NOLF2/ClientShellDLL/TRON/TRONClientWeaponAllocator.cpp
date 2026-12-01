@@ -9,6 +9,9 @@
 #include "ClientWeaponClusterDisc.h"
 #include "ClientWeaponContinuousFire.h"
 #include "ClientWeaponPrankster.h"
+#include "ClientWeaponBall.h"
+#include "ClientWeaponSequencerDisc.h"
+#include "ClientWeaponSuffusion.h"
 
 //
 // Typedefs
@@ -50,6 +53,9 @@ CStandardCreator< IClientWeaponBase, CClientWeaponClusterDisc > ClientWeaponClus
 CStandardCreator< IClientWeaponBase, CClientWeaponPRod > ClientWeaponPRodCreator;
 CStandardCreator< IClientWeaponBase, CClientWeaponEnergyClaw > ClientWeaponEnergyClawCreator;
 CStandardCreator< IClientWeaponBase, CClientWeaponPrankster > ClientWeaponPranksterCreator;
+CStandardCreator< IClientWeaponBase, CClientWeaponBall > ClientWeaponBallCreator;
+CStandardCreator< IClientWeaponBase, CClientWeaponSequencerDisc > ClientWeaponSequencerDiscCreator;
+CStandardCreator< IClientWeaponBase, CClientWeaponSuffusion > ClientWeaponSuffusionCreator;
 
 
 // This table matches the enumeration from above to a
@@ -64,13 +70,13 @@ CCreator< IClientWeaponBase > *aWeaponClasses[] =
 	&ClientWeaponCreator,               // CLIENT_WEAPON_TYPE_VECTOR,
 	&ClientWeaponCreator,               // CLIENT_WEAPON_TYPE_PROJECTILE,
 	&ClientWeaponDiscCreator,           // CLIENT_WEAPON_TYPE_DISC,
-	&ClientWeaponDiscCreator,           // CLIENT_WEAPON_TYPE_SEQUENCERDISC,
+	&ClientWeaponSequencerDiscCreator,  // CLIENT_WEAPON_TYPE_SEQUENCERDISC,
 	&ClientWeaponClusterDiscCreator,    // CLIENT_WEAPON_TYPE_CLUSTERDISC,
 	// This source has no specific class for the types below. The generic weapon fires them.
 	&ClientWeaponPRodCreator,           // CLIENT_WEAPON_TYPE_PROD,
-	&ClientWeaponCreator,               // CLIENT_WEAPON_TYPE_SUFFUSION,
+	&ClientWeaponSuffusionCreator,      // CLIENT_WEAPON_TYPE_SUFFUSION,
 	&ClientWeaponCreator,               // CLIENT_WEAPON_TYPE_LOL,
-	&ClientWeaponCreator,               // CLIENT_WEAPON_TYPE_BALL,
+	&ClientWeaponBallCreator,           // CLIENT_WEAPON_TYPE_BALL,
 	&ClientWeaponCreator,               // CLIENT_WEAPON_TYPE_BALLLAUNCHER,
 	&ClientWeaponCreator,               // CLIENT_WEAPON_TYPE_DRUNKENDIMS,
 	&ClientWeaponCreator,               // CLIENT_WEAPON_TYPE_BLASTER,

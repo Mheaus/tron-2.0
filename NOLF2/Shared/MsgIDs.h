@@ -76,6 +76,10 @@
 	#define MWEAPFIRE_VECTOR              0
 	#define MWEAPFIRE_PROJECTILE          1
 	#define MWEAPFIRE_DISC                2
+#ifdef _TRONBUILD
+	#define MWEAPFIRE_BALL                3
+	#define MWEAPFIRE_SUFFUSION           4
+#endif
 
 ///////////////////////////////////////////
 // Light cycle messages for TRON
