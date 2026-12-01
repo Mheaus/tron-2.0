@@ -999,6 +999,16 @@ void CInterfaceMgr::UpdateScreenState()
 
 		g_pLTClient->StartOptimized2D();
 		m_InterfaceResMgr.DrawScreen();
+#ifdef _TRONBUILD
+		// The Credits item of the retail main menu shows the credits over the menu.
+		if (m_Credits.IsInited())
+		{
+			if (m_Credits.IsDone())
+				m_Credits.Term();
+			else
+				m_Credits.Update();
+		}
+#endif
 		UpdateScreenFade();
 		g_pLTClient->EndOptimized2D();
 		g_pLTClient->End3D(END3D_CANDRAWCONSOLE);
@@ -2851,6 +2861,14 @@ LTBOOL CInterfaceMgr::OnKeyDown(int key, int rep)
 	{
 		case GS_SCREEN :
 		{
+#ifdef _TRONBUILD
+			// Retail: Escape stops the credits of the main menu.
+			if (m_Credits.IsInited() && key == SDLK_ESCAPE)
+			{
+				m_Credits.Term();
+				return LTTRUE;
+			}
+#endif
 			GetScreenMgr( )->HandleKeyDown(key,rep);
             return LTTRUE;
 		}

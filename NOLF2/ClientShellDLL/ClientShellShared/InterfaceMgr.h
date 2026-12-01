@@ -402,6 +402,11 @@ class CInterfaceMgr
 		// Called when a new game is started.
 		bool	StartingNewGame( );
 
+#ifdef _TRONBUILD
+		// The Credits item of the retail main menu.
+		void	StartMenuCredits() { m_Credits.Init(CM_CREDITS); }
+#endif
+
 	protected:
 		CWeaponChooser	m_WeaponChooser;		// Next/previous weapon interface
 		CAmmoChooser	m_AmmoChooser;			// Next ammo interface
