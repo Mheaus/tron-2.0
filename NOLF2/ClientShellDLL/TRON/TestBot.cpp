@@ -2122,6 +2122,9 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 				StartMove(cmd.move, vNear, 150.0f, Mover::kVolumes, false, false);
 			}
 			UpdateMove(cmd.move);
+			// The ICs throw discs at a bot on the move: block while the disc is in the hand.
+			CClientWeaponDisc* pChaseDisc = dynamic_cast<CClientWeaponDisc*>(GetCurrentWeapon());
+			if (pChaseDisc && !DiscState::IsAway(pChaseDisc)) Hold(COMMAND_ID_DEFEND);
 			cmd.fStageTime = fNow;
 			sResult = Format("chasing, %d enemies on the server", nServerEnemies);
 			return kRunning;
