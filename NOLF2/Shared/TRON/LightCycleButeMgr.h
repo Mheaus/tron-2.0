@@ -168,6 +168,38 @@ struct LIGHTCYCLE_SHADE
 
 #define LIGHTCYCLE_NUM_GAME_VALUES	4
 
+// The kinds of [TextIds], in the order of the retail key table (CSHELL.DLL 0x101e32b4).
+enum ELightCycleTextKind
+{
+	kLCText_ActivateGrabFromCyclist = 0,
+	kLCText_ActivateGrabFromSelf,
+	kLCText_ActivateGrabFromFloor,
+	kLCText_ActivateForceUse,
+	kLCText_ActivateTrailReset,
+	kLCText_ActivateTurboCurse,
+	kLCText_AnnouncePowerupGrab,
+	kLCText_AnnounceWallReset,
+	kLCText_AnnounceTurboCurse,
+	kLCText_DerezzLocalCyclist,
+	kLCText_DerezzGenericCyclist,
+	kLCText_AcquireTurboCurse,
+	kLCText_AcquireMissileBlaster,
+	kLCText_AcquireWallReset,
+	kLCText_AcquirePowerupGrab,
+	kLCText_AcquireWallSpike,
+	kLCText_AcquireTurboBoost,
+	kLCText_AcquireWallExtender,
+	kLCText_AcquireShieldBreak,
+	kLCText_AcquireForceUse,
+	kLCText_ActivateShieldBreak,
+	kLCText_ActivateTurboBoost,
+	kLCText_ActivateMissileBlaster,
+	kLCText_ActivateWallSpike,
+	kLCText_ActivateWallExtender,
+	kLCText_Count,
+	kLCText_None = kLCText_Count,
+};
+
 class CLightCycleButeMgr : public CGameButeMgr
 {
 	public :
@@ -210,12 +242,16 @@ class CLightCycleButeMgr : public CGameButeMgr
 		const LIGHTCYCLE_DIALOG_PARAMS&	GetDialogParams() const { return m_DialogParams; }
 		const LIGHTCYCLE_DIALOG*		GetDialog(int nId) const;
 
+		// A random string id of the [TextIds] keys <Kind>0..N, as retail (CSHELL.DLL 0x100453e0). 0: none.
+		int		GetTextId(ELightCycleTextKind eKind) const;
+
 	private :
 
 		float	ReadFloat(const char* szTag, const char* szKey);
 		void	ReadString(const char* szTag, const char* szKey, char* szOut, uint32 nSize);
 		void	ReadDialogs();
 		void	ReadGameValues();
+		void	ReadTextIds();
 
 		LIGHTCYCLE_GLOBALS					m_Globals;
 		std::vector<LIGHTCYCLE_TYPE*>		m_Types;
@@ -228,6 +264,7 @@ class CLightCycleButeMgr : public CGameButeMgr
 		float								m_fSpeedScalar;
 		float								m_fTrailLength;
 		LIGHTCYCLE_DIALOG_PARAMS			m_DialogParams;
+		std::vector<int>					m_TextIds[kLCText_Count];
 		int									m_nMissingKeys;
 };
 
