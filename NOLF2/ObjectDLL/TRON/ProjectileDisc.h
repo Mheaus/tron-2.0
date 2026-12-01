@@ -50,6 +50,11 @@ protected:
 #ifdef _TRONBUILD
 	virtual void HandleTouchSky( HOBJECT hObj );
 	void         CatchDisc( char const *pszReason );
+	virtual void AddImpact( HOBJECT hObj, const LTVector &vFirePos, const LTVector &vImpactPos,
+	                        const LTVector &vNormal, SurfaceType eSurfaceType = ST_UNKNOWN,
+	                        IMPACT_TYPE eImpactType = IMPACT_TYPE_IMPACT, bool bDeflected = false );
+	void         RestartClientFX();
+	void         TestReturnPath();
 #endif
 
 	virtual bool        UpdateDisc();
@@ -175,6 +180,10 @@ protected:
 	bool                m_bNearTarget;
 	LTVector            m_vNearTargetDirection;
 	float               m_fCosTargetAngleTrack;
+	// Retail +0x989: during the return, the disc hits the objects on its path.
+	bool                m_bTestReturnPath;
+	// Retail +0xa14: the disc position at the end of the last return update.
+	LTVector            m_vLastReturnPos;
 #endif
 };
 
