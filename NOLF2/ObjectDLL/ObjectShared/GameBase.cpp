@@ -21,6 +21,9 @@
 #include "ParsedMsg.h"
 #include "ObjectTemplateMgr.h"
 #include "PlayerObj.h"
+#ifdef _TRONBUILD
+#include "Attachments.h"
+#endif
 
 extern CVarTrack g_ShowDimsTrack;
 
@@ -247,7 +250,21 @@ void GameBase::TriggerMsg(HOBJECT hSender, const char* szMsg)
 			continue;
 
 		CParsedMsg cCurMsg(parse.m_nArgs, parse.m_Args);
+#ifdef _TRONBUILD
+		// CAttachments sends a bare ATTACH to each attached object as a notice. Most classes do not use it.
+		static CParsedMsg::CToken s_cTok_AttachNotice(KEY_ATTACH);
+		bool bAttachNotice = cCurMsg.GetArgCount() == 1 && cCurMsg.GetArg(0) == s_cTok_AttachNotice;
+		if (!OnTrigger(hSender, cCurMsg) && !bAttachNotice)
+		{
+			char szClass[64], szName[64], szText[256];
+			g_pLTServer->GetClassName(g_pLTServer->GetObjectClass(m_hObject), szClass, sizeof(szClass));
+			g_pLTServer->GetObjectName(m_hObject, szName, sizeof(szName));
+			cCurMsg.ReCreateMsg(szText, sizeof(szText), 0);
+			g_pLTServer->CPrint("GameBase: %s '%s' does not handle the message '%s'. It is ignored.", szClass, szName, szText);
+		}
+#else
 		OnTrigger(hSender, cCurMsg);
+#endif
 	}
 }
 
