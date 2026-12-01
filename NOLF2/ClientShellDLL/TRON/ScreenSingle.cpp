@@ -169,30 +169,31 @@ uint32 CScreenSingle::OnCommand(uint32 dwCommand, uintptr_t dwParam1, uint32 dwP
 
 			SetSelection(GetIndex(m_pDiff));
 			m_pDiff->SetSelection(g_pGameClientShell->GetDifficulty());
-
-			if( g_pClientMultiplayerMgr->SetupServerSinglePlayer( ))
-				g_pMissionMgr->StartGameNew( );
-
 			break;
 		}
+	// Retail (CSHELL 0x1007bd44): a difficulty item sets the difficulty and starts the new game.
 	case CMD_EASY:
 		{
 			g_pGameClientShell->SetDifficulty(GD_EASY);
+			StartNewGame();
 			break;
 		}
 	case CMD_MEDIUM:
 		{
 			g_pGameClientShell->SetDifficulty(GD_NORMAL);
+			StartNewGame();
 			break;
 		}
 	case CMD_HARD:
 		{
 			g_pGameClientShell->SetDifficulty(GD_HARD);
+			StartNewGame();
 			break;
 		}
 	case CMD_INSANE:
 		{
 			g_pGameClientShell->SetDifficulty(GD_VERYHARD);
+			StartNewGame();
 			break;
 		}
 
@@ -475,4 +476,10 @@ void CScreenSingle::GetHelpString(uint32 dwHelpId, uint16 nControlIndex, char *b
 {
 	if (!m_RetailHelp.Get(dwHelpId, buffer, bufLen))
 		CBaseScreen::GetHelpString(dwHelpId, nControlIndex, buffer, bufLen);
+}
+
+void CScreenSingle::StartNewGame()
+{
+	if (g_pClientMultiplayerMgr->SetupServerSinglePlayer())
+		g_pMissionMgr->StartGameNew();
 }

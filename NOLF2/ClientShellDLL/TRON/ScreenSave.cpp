@@ -21,6 +21,7 @@
 
 
 #include "WinUtil.h"
+#include "RetailStrings.h"
 #include <stdio.h>
 #include <time.h>
 
@@ -153,7 +154,8 @@ uint32 CScreenSave::OnCommand(uint32 dwCommand, uintptr_t dwParam1, uint32 dwPar
 
 void CScreenSave::BuildSavedLevelList()
 {
-	AddTextItem(IDS_QUICKSAVE,CMD_CUSTOM,IDS_HELP_QUICKSAVE);
+	// Retail "Quick save (F5)" (CRES 291): retail Tron quick saves with F5.
+	AddTextItem(RetailString(291).c_str(),CMD_CUSTOM,IDS_HELP_QUICKSAVE);
 
 	int nFirstEmpty = -1;
 	
@@ -287,7 +289,7 @@ LTBOOL CScreenSave::SaveGame(uint32 slot)
 LTBOOL CScreenSave::HandleKeyDown(int key, int rep)
 {
 
-	if (key == SDLK_F6)
+	if (key == SDLK_F5)
 	{
 		SendCommand(CMD_CUSTOM,0,0);
         return LTTRUE;

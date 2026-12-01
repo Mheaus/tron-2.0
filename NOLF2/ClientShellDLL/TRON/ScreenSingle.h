@@ -29,6 +29,7 @@ public:
 	// Build the screen
     LTBOOL   Build();
 	void	GetHelpString(uint32 dwHelpId, uint16 nControlIndex, char *buffer, int bufLen);
+	void	StartNewGame();
     void	Escape();
 
     virtual LTBOOL   HandleKeyDown(int key, int rep);
