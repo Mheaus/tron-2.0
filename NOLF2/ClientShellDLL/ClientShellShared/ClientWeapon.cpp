@@ -194,6 +194,10 @@ CClientWeapon::CClientWeapon() :
 	, m_nTracerNumber( 0 )
 	, m_bAutoSwitchEnabled( true )
 	, m_bAutoSwitch( false )
+#ifdef _TRONBUILD
+	, m_bFireValuesCached( false )
+	, m_fCachedEnergyUseMultiplier( 0.0f )
+#endif
 	, m_fLastPitch( 0.0f )
 	, m_fLastYaw( 0.0f )
 	, m_KeyframedClientFX()
@@ -2225,6 +2229,9 @@ void CClientWeapon::ResetData()
 
     m_bFireKeyDownLastUpdate    = false;
 	m_bAutoSwitch				= false;
+#ifdef _TRONBUILD
+	m_bFireValuesCached			= false;
+#endif
 
 	m_bControllingFlashLight	= false;
 
@@ -3229,6 +3236,14 @@ void CClientWeapon::PlayAnimation( uint32 dwAni, bool bReset /*= true*/,
 	{
 		fRate = nsfOverrideRate;
 	}
+
+#ifdef _TRONBUILD
+	if ( IsFireAni( dwAni ) )
+	{
+		m_bFireValuesCached = true;
+		m_fCachedEnergyUseMultiplier = GetEnergyUseMultiplier();
+	}
+#endif
 
 	g_pModelLT->SetPlaying( m_hObject, MAIN_TRACKER, true );
 	g_pModelLT->SetLooping( m_hObject, MAIN_TRACKER, bLooping );
@@ -4735,6 +4750,7 @@ void CClientWeapon::Fire( bool bFire )
 	{
 		UseEnergy( GetEnergyCost() );
 	}
+	m_bFireValuesCached = false;
 #endif
 }
 
@@ -4762,9 +4778,21 @@ float CClientWeapon::GetEnergyCost() const
 		m_pAmmo->fEnergyRequiredMax,
 		m_pAmmo->fEnergyRequiredSurge );
 
-	// Retail 0x10096a30 and the leaf classes: the subroutine of the weapon adds a part of the cost.
+	// Retail 0x10096a30 and the leaf classes: while the weapon fires, the
+	// values come from the start of the fire animation. After the shot and
+	// before the next fire animation, no subroutine adds to the cost.
+	if ( W_FIRING == GetState() )
+	{
+		return fCost * ( 1.0f + ( m_bFireValuesCached ? m_fCachedEnergyUseMultiplier : 0.0f ) );
+	}
+	return fCost * ( 1.0f + GetEnergyUseMultiplier() );
+}
+
+// The subroutine of the weapon and the utility subroutines add a part of the cost.
+float CClientWeapon::GetEnergyUseMultiplier() const
+{
 	const float fUtilityUse = UtilitySubroutines::GetWeaponEnergyUseMultiplier( m_pWeapon && m_pWeapon->bIsPlayerPrimitive );
-	return fCost * ( 1.0f + GetWeaponSubroutineValue( "EnergyUseMultiplier", 0.0f ) + fUtilityUse );
+	return GetWeaponSubroutineValue( "EnergyUseMultiplier", 0.0f ) + fUtilityUse;
 }
 
 // ----------------------------------------------------------------------- //

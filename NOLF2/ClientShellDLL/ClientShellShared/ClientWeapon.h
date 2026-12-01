@@ -502,6 +502,14 @@ protected:
 	bool          m_bAutoSwitchEnabled;
 	bool          m_bAutoSwitch;
 
+#ifdef _TRONBUILD
+	// Retail 0x100976c0 and 0x100976e0: the subroutine values that a fire
+	// animation reads when it starts, until the shot.
+	bool          m_bFireValuesCached;
+	float         m_fCachedEnergyUseMultiplier;
+	float         GetEnergyUseMultiplier() const;
+#endif
+
 	// keyframed ClientFX
 	CLIENTFX_LINK_NODE	m_KeyframedClientFX;
 	
