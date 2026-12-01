@@ -1266,7 +1266,7 @@ bool CSubroutineMgr::DoesPlayerHavePrimitive(char * name)
 	PrimitiveArray::iterator iter = m_PrimitiveArray.begin();
 	while (iter != m_PrimitiveArray.end())
 	{
-		if (!stricmp((*iter)->szName, name))
+		if (!stricmp((*iter)->szName, name) && (*iter)->bPlayerHasThis)
 		{
 			return true;
 		}
