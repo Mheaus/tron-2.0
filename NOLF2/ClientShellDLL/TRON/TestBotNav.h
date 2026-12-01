@@ -16,8 +16,9 @@ namespace TestBotNav
 		bool		bJump;		// the player must jump on the way from the last point to this one
 	};
 
-	// True if a damage volume is over the floor: a pus pit, a fall, a fire. Plain volume brushes (CC_VOLUME) can damage too.
-	bool	IsHazard(float x, float fFloor, float z);
+	// True if a damage volume is over the floor: a pus pit, a fall, a fire. Plain volume brushes (CC_VOLUME) can
+	// damage too, but most of them do not: bPlainVolumes adds them.
+	bool	IsHazard(float x, float fFloor, float z, bool bPlainVolumes);
 
 	// The highest floor under the point, from fTop down 4000 units. False if none.
 	bool	FloorUnder(float x, float z, float fTop, float& fFloor);

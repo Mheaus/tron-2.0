@@ -201,7 +201,7 @@ bool TestBotNav::Plan(const LTVector& vFrom, const LTVector& vTo, float fRadius,
 					// A beam over the take-off stops the head before the feet rise over the ledge.
 					if (bJump && Ray(LTVector(cx, cur.y + kChest, cz), LTVector(cx, cur.y + LTMAX(dy, 0.0f) + 24.0f + kHeadRoom, cz), LTNULL)) break;
 					float fCost = kCell * k * fStepLen * (bGap ? 1.6f : 1.0f) + (bJump ? 48.0f : 0.0f) + (dy < -64.0f ? 32.0f : 0.0f);
-					if (TestBotNav::IsHazard(tx, fFloor, tz)) fCost += kHazardCost;
+					if (TestBotNav::IsHazard(tx, fFloor, tz, true)) fCost += kHazardCost;
 					// A jump must land on a cell with a floor all around its centre: the edge of a block is no landing.
 					bool bFirm = IsFirm(tx, tz, fFloor);
 					if (bJump && !bFirm) continue;
@@ -300,10 +300,10 @@ bool TestBotNav::Plan(const LTVector& vFrom, const LTVector& vTo, float fRadius,
 	return true;
 }
 
-bool TestBotNav::IsHazard(float x, float fFloor, float z)
+bool TestBotNav::IsHazard(float x, float fFloor, float z, bool bPlainVolumes)
 {
 	HOBJECT aList[MAX_OVERLAPPING_CONTAINERS];
-	uint32 nFlags = CC_CORROSIVE_FLUID_FLAG | CC_POISON_GAS_FLAG | CC_ELECTRICITY_FLAG | CC_ENDLESS_FALL_FLAG | CC_BURN_FLAG | CC_VOLUME_FLAG;
+	uint32 nFlags = CC_CORROSIVE_FLUID_FLAG | CC_POISON_GAS_FLAG | CC_ELECTRICITY_FLAG | CC_ENDLESS_FALL_FLAG | CC_BURN_FLAG | (bPlainVolumes ? CC_VOLUME_FLAG : 0);
 	return ::GetPointContainers(LTVector(x, fFloor + 16.0f, z), aList, MAX_OVERLAPPING_CONTAINERS, nFlags) > 0;
 }
 

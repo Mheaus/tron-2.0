@@ -219,6 +219,7 @@ CTestBot::CTestBot()
 	m_fYaw = m_fPitch = 0.0f;
 	m_fMaxClimb = 70.0f;
 	m_fMaxGap = 64.0f;
+	m_bRun = false;
 }
 
 bool CTestBot::IsHeld(int nCommand) const
@@ -823,8 +824,10 @@ CTestBot::Mover::State CTestBot::UpdateMove(Mover& move)
 	if (bShortJump && !bOnGround) bAirBrake = fDist < 40.0f && !bPastLanding;
 	if (bAirBrake) Hold(COMMAND_ID_REVERSE);
 	else if (!bBackingUp && !bStopAtEdge) Hold(COMMAND_ID_FORWARD);
-	// The run key inverts the "Always run" option of the profile.
-	if (move.bWalk == !!g_pPlayerMgr->GetMoveMgr()->RunLock()) Hold(COMMAND_ID_RUN);
+	// The run key inverts the "Always run" option of the profile. With "speed walk" (the default), the bot
+	// holds it as the first scripts were made: with "Always run" on, the player walks.
+	bool bHoldRun = m_bRun ? move.bWalk == !!g_pPlayerMgr->GetMoveMgr()->RunLock() : !move.bWalk;
+	if (bHoldRun) Hold(COMMAND_ID_RUN);
 
 	if (bOnGround && fNow >= move.fActionUntil)
 	{
@@ -1148,6 +1151,13 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		sResult = Format("%d rows from x %.0f to %.0f, top %.0f", nRows, x0, x1, fTop);
 		return kOk;
 	}
+	if (v == "speed")
+	{
+		// speed walk|run
+		if (!a.empty()) m_bRun = Lower(a[0]) == "run";
+		sResult = m_bRun ? "the bot runs" : "the bot walks";
+		return kOk;
+	}
 	if (v == "climb")
 	{
 		// climb <units> [gap <units>]
@@ -1225,7 +1235,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		}
 		cmd.nStage = 1;
 		for (size_t i = 0; i < aCommands.size(); ++i) Hold(aCommands[i]);
-		if (v == "move" && !g_pPlayerMgr->GetMoveMgr()->RunLock()) Hold(COMMAND_ID_RUN);
+		if (v == "move" && (!m_bRun || !g_pPlayerMgr->GetMoveMgr()->RunLock())) Hold(COMMAND_ID_RUN);
 		return kRunning;
 	}
 	if (v == "look")
@@ -1664,7 +1674,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		{
 			if (!g_pDecision || !g_pDecision->IsVisible() || !g_pDecision->IsArchiveBin())
 			{
-				if (fNow - cmd.fStageTime > 3.0f)
+				if (fNow - cmd.fStageTime > 8.0f)
 				{
 					sResult = "no archive bin window after the activation of " + cmd.sTarget;
 					return kFail;
@@ -2378,7 +2388,7 @@ std::string CTestBot::FirstTalker()
 	return sBest;
 }
 
-// True if a step in the direction keeps the player on a floor: no ledge, no pit, no new damage volume. It uses the floor rays
+// True if a step in the direction keeps the player on a floor: no ledge, no pit, no new damage volume (not the plain ones). It uses the floor rays
 // of the grid search, so the walk and the plan agree.
 bool CTestBot::HasFloorAhead(const LTVector& vDir, float fDrop) const
 {
@@ -2388,7 +2398,7 @@ bool CTestBot::HasFloorAhead(const LTVector& vDir, float fDrop) const
 	float fFeet = vPos.y - vDims.y;
 	float fFloor = 0.0f;
 	return TestBotNav::FloorUnder(vAhead.x, vAhead.z, fFeet + 80.0f, fFloor) && fFloor >= fFeet - fDrop
-		&& (!TestBotNav::IsHazard(vAhead.x, fFloor, vAhead.z) || TestBotNav::IsHazard(vPos.x, fFeet, vPos.z));
+		&& (!TestBotNav::IsHazard(vAhead.x, fFloor, vAhead.z, false) || TestBotNav::IsHazard(vPos.x, fFeet, vPos.z, false));
 }
 
 void CTestBot::OnEnterWorld()
