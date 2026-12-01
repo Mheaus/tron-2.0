@@ -49,6 +49,8 @@ CLightCycleAutopilot::CLightCycleAutopilot()
 	m_nLeg = -1;
 	m_nRides = 0;
 	m_nBotRoute = 0;
+	m_bRidersSeen = false;
+	m_bRidersDownDone = false;
 	m_fLastTurnTime = -1.0f;
 	m_fNextWanderTime = -1.0f;
 }
@@ -100,6 +102,8 @@ void CLightCycleAutopilot::Reset()
 	m_nRides++;
 	m_nLeg = -1;
 	m_sLegCmd.clear();
+	m_bRidersSeen = false;
+	m_bRidersDownDone = false;
 	if (!GetRouteFile()) return;
 	if (m_nRides > 1)
 	{
@@ -261,6 +265,7 @@ bool CLightCycleAutopilot::LoadRoute()
 		RouteLeg leg;
 		leg.sName = sName;
 		leg.eKind = RouteLeg::kPath;
+		leg.bRidersDown = false;
 		if (!strncmp(szPts, "loop ", 5)) leg.eKind = RouteLeg::kLoop;
 		else if (!strncmp(szPts, "hold ", 5)) leg.eKind = RouteLeg::kHold;
 		else if (!strncmp(szPts, "exit ", 5)) leg.eKind = RouteLeg::kExit;
@@ -275,6 +280,12 @@ bool CLightCycleAutopilot::LoadRoute()
 			char szWord[16] = "";
 			int nUsed = 0;
 			sscanf(szPart, " %15s%n", szWord, &nUsed);
+			if (!strcmp(szWord, "riders-down") && leg.eKind == RouteLeg::kExit)
+			{
+				leg.bRidersDown = true;
+				szPart = szNext;
+				continue;
+			}
 			if (strcmp(szWord, "region") && strcmp(szWord, "closed"))
 			{
 				g_pLTClient->CPrint("LTCYCLE autopilot route: leg %s has an unknown part \"%s\"; the autopilot does not use it", sName.c_str(), szWord);
@@ -358,6 +369,14 @@ void CLightCycleAutopilot::StartLeg(int nLeg)
 	g_pLTClient->CPrint("LTCYCLE autopilot route: leg %s", leg.sName.c_str());
 }
 
+void CLightCycleAutopilot::StartExitLeg(int nLeg, const char* szWhy)
+{
+	m_nLeg = nLeg;
+	m_Driver.Planner().SetClosedBoxes(m_aLegs[nLeg].aClosed);
+	m_Driver.SetExit(m_aLegs[nLeg].aPoints);
+	g_pLTClient->CPrint("LTCYCLE autopilot route: leg %s (exit, %s)", m_aLegs[nLeg].sName.c_str(), szWhy);
+}
+
 void CLightCycleAutopilot::PrintLog(const std::string& sLog)
 {
 	size_t nStart = 0;
@@ -386,16 +405,31 @@ void CLightCycleAutopilot::UpdateRoute(CLightCycleClientMgr& cycleMgr)
 		}
 		else if (m_aLegs[nFound].eKind == RouteLeg::kExit)
 		{
-			m_nLeg = nFound;
-			m_Driver.Planner().SetClosedBoxes(m_aLegs[nFound].aClosed);
-			m_Driver.SetExit(m_aLegs[nFound].aPoints);
-			g_pLTClient->CPrint("LTCYCLE autopilot route: leg %s (exit)", szLeg);
+			StartExitLeg(nFound, "LTAutopilotLeg");
 		}
 		else
 		{
 			StartLeg(nFound);
 		}
 		if (m_nLeg < 0) return;
+	}
+
+	LTVector vRider;
+	if (cycleMgr.GetNearestRider(vRider))
+	{
+		m_bRidersSeen = true;
+	}
+	else if (m_bRidersSeen && !m_bRidersDownDone)
+	{
+		m_bRidersDownDone = true;
+		for (size_t i = 0; i < m_aLegs.size(); i++)
+		{
+			if (m_aLegs[i].bRidersDown && (int)i != m_nLeg)
+			{
+				StartExitLeg((int)i, "riders down");
+				break;
+			}
+		}
 	}
 
 	float fYaw = g_pPlayerMgr->GetPlayerYaw();
