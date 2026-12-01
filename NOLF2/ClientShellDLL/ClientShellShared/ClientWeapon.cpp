@@ -36,6 +36,7 @@
 #include "../TRON/RatingMgr.h"
 #include "../TRON/SubroutineMgr.h"
 #include "../TRON/UtilitySubroutines.h"
+#include "CheatMgr.h"
 #endif
 
 //
@@ -5717,6 +5718,15 @@ bool CClientWeapon::SpecialOverrideFire()
 	{
 		return false;
 	}
+
+#ifdef _TRONBUILD
+	// Retail 0x10097210: without enough energy, a press of the fire key does
+	// nothing, except with the god mode cheat.
+	if ( g_pCheatMgr && !g_pCheatMgr->IsCheatActive( CHEAT_GOD ) && !HasEnoughEnergy() )
+	{
+		return false;
+	}
+#endif
 
 	// Currently  only the TimeBomb has specifc area it can be placed...
 	if( DT_GADGET_TIME_BOMB == m_pAmmo->eInstDamageType )
