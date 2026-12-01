@@ -52,7 +52,14 @@ namespace
 		CMD_HC_PASSWORD,
 		CMD_HC_PORT,
 		CMD_HC_BANDWIDTH,
-		CMD_HC_CHANGED,
+		CMD_HC_LOCK_CHANGED,
+		CMD_HC_BANDWIDTH_CHANGED,
+	};
+
+	// The retail cycle order of the bandwidth presets, as values of the port BandwidthSettings.
+	const uint8 kRetailBandwidthPresets[eBandwidth_Custom] =
+	{
+		eBandwidth_56K, eBandwidth_Cable, eBandwidth_DSL_Low, eBandwidth_DSL_High, eBandwidth_T1, eBandwidth_LAN
 	};
 
 	// Retail width of the value column.
@@ -108,7 +115,7 @@ LTBOOL CScreenHostConnection::Build()
 	m_pLocked = AddToggle(RetailText(kStrLock).c_str(), kStrHelpLock, nColumn, &m_bLocked);
 	m_pLocked->SetOnString(RetailText(kStrYes).c_str());
 	m_pLocked->SetOffString(RetailText(kStrNo).c_str());
-	m_pLocked->NotifyOnChange(CMD_HC_CHANGED, this);
+	m_pLocked->NotifyOnChange(CMD_HC_LOCK_CHANGED, this);
 	UseRetailHelp(kStrHelpLock);
 
 	m_pPassword = AddColumnCtrl(CMD_HC_PASSWORD, kStrHelpPassword);
@@ -126,7 +133,7 @@ LTBOOL CScreenHostConnection::Build()
 		kStrBandwidthDSLHigh, kStrBandwidthT1, kStrBandwidthT3, kStrCustom };
 	for (int i = 0; i < (int)ARRAY_LEN(aBandwidthStrings); i++)
 		m_pBandwidthCycle->AddString(RetailText(aBandwidthStrings[i]).c_str());
-	m_pBandwidthCycle->NotifyOnChange(CMD_HC_CHANGED, this);
+	m_pBandwidthCycle->NotifyOnChange(CMD_HC_BANDWIDTH_CHANGED, this);
 	UseRetailHelp(kStrHelpBandwidth);
 
 	m_pBandwidth = AddColumnCtrl(CMD_HC_BANDWIDTH, kStrHelpBandwidthCustom);
@@ -164,7 +171,7 @@ void CScreenHostConnection::SaveTab()
 void CScreenHostConnection::UpdateBandwidthText()
 {
 	CHostConfig& config = GetHostConfig();
-	uint16 nValue = (m_nBandwidth < eBandwidth_Custom) ? g_BandwidthServer[m_nBandwidth] : config.m_nBandwidthCustom;
+	uint16 nValue = (m_nBandwidth < eBandwidth_Custom) ? g_BandwidthServer[kRetailBandwidthPresets[m_nBandwidth]] : config.m_nBandwidthCustom;
 	char szValue[16];
 	LTSNPrintF(szValue, sizeof(szValue), "%d", nValue);
 	m_pBandwidth->SetString(1, szValue);
@@ -268,9 +275,14 @@ uint32 CScreenHostConnection::OnCommand(uint32 dwCommand, uintptr_t dwParam1, ui
 	case CMD_HC_BANDWIDTH:
 		ShowEdit(dwCommand);
 		break;
-	case CMD_HC_CHANGED:
-		UpdateData();
+	// UpdateData(LTFALSE) in LoadTab sends these commands. Read only the control that changed,
+	// because the controls after it do not have the new values yet.
+	case CMD_HC_LOCK_CHANGED:
+		m_pLocked->UpdateData(LTTRUE);
 		m_pPassword->Enable(m_bLocked);
+		break;
+	case CMD_HC_BANDWIDTH_CHANGED:
+		m_pBandwidthCycle->UpdateData(LTTRUE);
 		UpdateBandwidthText();
 		break;
 	default:

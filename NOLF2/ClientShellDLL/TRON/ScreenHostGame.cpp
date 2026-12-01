@@ -200,8 +200,10 @@ uint32 CScreenHostGame::OnCommand(uint32 dwCommand, uintptr_t dwParam1, uint32 d
 {
 	if (dwCommand == CMD_HG_GAME_TYPE)
 	{
-		UpdateData();
-		SaveTab();
+		// UpdateData(LTFALSE) in LoadTab sends this command. Read only the game type,
+		// because the sliders after it do not have the new values yet.
+		m_pGameType->UpdateData(LTTRUE);
+		GetHostConfig().m_nGameType = kGameTypes[m_nGameType < ARRAY_LEN(kGameTypes) ? m_nGameType : 0];
 		ShowGroup();
 		UpdateInfoTexts();
 		return 1;
