@@ -134,6 +134,12 @@ namespace
 //----------------------------------------------------------------------------
 void CDisc::RemoveObject()
 {
+#ifdef _TRONBUILD
+	if ( DiscDebug() )
+	{
+		g_pLTServer->CPrint( "LTDISC remove state=%d sent=%d t=%.3f", (int)m_eDiscState, m_bSentReturnedMsg ? 1 : 0, g_pLTServer->GetTime() );
+	}
+#endif
 	// The engine removes a disc that leaves the world. Without this message
 	// the thrower never gets the disc back.
 	if ( m_bSentReturnedMsg == LTFALSE && m_hFiredFrom )
@@ -698,6 +704,12 @@ void CDisc::HandleTouch( HOBJECT hObj )
 			// check if we have returned to the owner
 			if ( hObj == m_hFiredFrom )
 			{
+#ifdef _TRONBUILD
+				if ( DiscDebug() )
+				{
+					g_pLTServer->CPrint( "LTDISC caught (owner touch) t=%.3f", g_pLTServer->GetTime() );
+				}
+#endif
 				SendReturnedMessages();
 
 //				// play a sound saying that it was caught
