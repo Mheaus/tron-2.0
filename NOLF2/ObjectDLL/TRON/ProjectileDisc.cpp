@@ -1319,10 +1319,12 @@ void CDisc::SmiteObject( HOBJECT hObj )
 
 	LTVector vPos;
 	g_pLTServer->GetObjectPos( m_hObject, &vPos );
+	LTRotation rRot;
+	g_pLTServer->GetObjectRotation( m_hObject, &rRot );
 	DISCCLASSDATA const *pDiscData = GetDiscClassData();
 	if ( pDiscData && pDiscData->szDeadlyDeflectSmiteFXName[0] )
 	{
-		PlayClientFX( const_cast< char* >( pDiscData->szDeadlyDeflectSmiteFXName ), LTNULL, &vPos );
+		PlayClientFX( const_cast< char* >( pDiscData->szDeadlyDeflectSmiteFXName ), LTNULL, &vPos, &rRot );
 	}
 
 	if ( getenv( "LT_DEBUG_DISC" ) )
