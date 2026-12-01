@@ -56,13 +56,14 @@ CLightCycleAutopilot::CLightCycleAutopilot()
 namespace
 {
 	std::string s_sBotRoute;
+	bool s_bBotRide = false;
 	int s_nBotRoute = 0;
 }
 
 bool CLightCycleAutopilot::IsEnabled()
 {
 	static const char* s_szAutopilot = getenv("LT_LC_AUTOPILOT");
-	return (s_szAutopilot && atoi(s_szAutopilot) != 0) || !s_sBotRoute.empty();
+	return (s_szAutopilot && atoi(s_szAutopilot) != 0) || !s_sBotRoute.empty() || s_bBotRide;
 }
 
 void CLightCycleAutopilot::SetBotRoute(const char* szFile)
@@ -70,6 +71,12 @@ void CLightCycleAutopilot::SetBotRoute(const char* szFile)
 	s_sBotRoute = szFile ? szFile : "";
 	s_nBotRoute++;
 }
+
+void CLightCycleAutopilot::SetBotRide(bool bOn)
+{
+	s_bBotRide = bOn;
+}
+
 
 const char* CLightCycleAutopilot::GetRouteFile()
 {

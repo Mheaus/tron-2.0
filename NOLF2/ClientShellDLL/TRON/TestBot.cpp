@@ -315,6 +315,7 @@ void CTestBot::Update()
 void CTestBot::FinishCommand(Status eStatus, const std::string& sResult)
 {
 	Log(m_Current.sId, eStatus == kOk ? "ok" : "fail", sResult);
+	if (m_Current.sVerb == "ride") CLightCycleAutopilot::SetBotRide(false);
 	m_sLastResult = Format("{\"id\":%s,\"ok\":%s,\"text\":%s}", JsonString(m_Current.sId.c_str()).c_str(),
 		eStatus == kOk ? "true" : "false", JsonString(sResult.c_str()).c_str());
 	m_bCurrent = false;
@@ -1173,7 +1174,7 @@ void CTestBot::StartCommand(Command& cmd)
 	{
 		cmd.fTimeout = LTMAX(cmd.fTimeout, 120.0f);
 	}
-	else if (v == "ride-route")
+	else if (v == "ride-route" || v == "ride")
 	{
 		cmd.fTimeout = LTMAX(cmd.fTimeout, 600.0f);
 	}
@@ -1425,13 +1426,15 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		std::string sSub = a.empty() ? "" : a[0];
 		if (v == "escape")
 		{
-			if (cmd.nStage == 0)
+			if (IsPlaying()) return kOk;
+			// The first Escape can only close a help window of the screen: press it again until the game plays.
+			if (g_pInterfaceMgr->GetGameState() == GS_SCREEN && (cmd.nStage == 0 || fNow - cmd.fStageTime > 0.5f))
 			{
-				if (g_pInterfaceMgr->GetGameState() != GS_SCREEN) return kOk;
 				pScreenMgr->GetScreenFromID(pScreenMgr->GetCurrentScreenID())->Escape();
 				cmd.nStage = 1;
+				cmd.fStageTime = fNow;
 			}
-			return IsPlaying() ? kOk : kRunning;
+			return kRunning;
 		}
 		if (cmd.nStage == 0)
 		{
@@ -1750,6 +1753,14 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 				g_pLTClient->GetObjectPos(hTarget, &vHit);
 				bOnTarget = vHit.Dist(cmd.vTarget) <= cmd.vDims.Mag() + 24.0f;
 			}
+			// On the target but out of the activation range: walk to it and keep the aim, for 3 s at most.
+			if (bOnTarget && !pTargetMgr->IsTargetInRange() && cmd.fValue < 3.0f)
+			{
+				cmd.fValue += g_pGameClientShell->GetFrameTime();
+				cmd.fStageTime = fNow - (float)nStep * 0.15f;
+				Hold(COMMAND_ID_FORWARD);
+				return kRunning;
+			}
 			if (bOnTarget && fAimTime > 0.1f)
 			{
 				cmd.nStage = 3;
@@ -1862,6 +1873,14 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 	}
 	if (v == "answer")
 	{
+		// answer yes|no: the yes/no message box, for example "Retry light cycles?" after a crash.
+		if (!a.empty() && (Lower(a[0]) == "yes" || Lower(a[0]) == "no"))
+		{
+			if (!g_pInterfaceMgr->IsMessageBoxVisible()) return kRunning;
+			g_pInterfaceMgr->CloseMessageBox(Lower(a[0]) == "yes");
+			sResult = "answered " + Lower(a[0]);
+			return kOk;
+		}
 		if (a.empty() || atoi(a[0].c_str()) < 1 || atoi(a[0].c_str()) > MAX_DECISION_CHOICES)
 		{
 			sResult = "needs a choice number from 1";
@@ -2355,6 +2374,54 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		sResult = Format("loaded, in %s", g_pMissionMgr->GetCurrentWorldName() ? g_pMissionMgr->GetCurrentWorldName() : "?");
 		return kOk;
 	}
+	if (v == "ride")
+	{
+		// ride [goal <x> <z> ...] [after <text>]: the autopilot rides the next race (or this one) without a route.
+		// After a level message with the text (at once without "after"), it rides to the goal points.
+		CLightCycleClientMgr& cycles = CLightCycleClientMgr::Instance();
+		if (cmd.nStage == 0)
+		{
+			std::string sGoal, sAfter;
+			bool bGoal = false, bAfter = false;
+			for (size_t i = 0; i < a.size(); ++i)
+			{
+				if (!bAfter && Lower(a[i]) == "goal") bGoal = true;
+				else if (Lower(a[i]) == "after") bAfter = true;
+				else if (bAfter) sAfter += (sAfter.empty() ? "" : " ") + a[i];
+				else if (bGoal) sGoal += (sGoal.empty() ? "" : " ") + a[i];
+			}
+			cmd.sValue = sGoal;
+			cmd.sTarget = sAfter;
+			cmd.bTarget = sGoal.empty();
+			CLightCycleAutopilot::SetBotRide(true);
+			cmd.nStage = cycles.IsLocalRiding() ? 2 : 1;
+			return kRunning;
+		}
+		if (cmd.nStage == 1)
+		{
+			if (cycles.IsLocalRiding()) cmd.nStage = 2;
+			return kRunning;
+		}
+		if (!cmd.bTarget)
+		{
+			bool bSeen = cmd.sTarget.empty();
+			for (; cmd.nMsgSeen < m_LevelMsgs.size() && !bSeen; ++cmd.nMsgSeen)
+			{
+				const LevelMsg& msg = m_LevelMsgs[cmd.nMsgSeen];
+				bSeen = Contains(msg.sSender + (msg.sOwner.empty() ? "" : "/" + msg.sOwner) + " > " + msg.sTargets + " " + msg.sMsg, cmd.sTarget);
+			}
+			if (bSeen)
+			{
+				g_pLTClient->RunConsoleString(("LTAutopilotGoal \"" + cmd.sValue + "\"").c_str());
+				Log(cmd.sId, "info", "goal " + cmd.sValue);
+				cmd.bTarget = true;
+			}
+		}
+		if (cycles.IsLocalRiding() && !cycles.IsLocalCrashed()) return kRunning;
+		CLightCycleAutopilot::SetBotRide(false);
+		sResult = cycles.IsLocalCrashed() ? "the cycle crashed" : "the ride ended";
+		return cycles.IsLocalCrashed() ? kFail : kOk;
+	}
 	if (v == "ride-route")
 	{
 		CLightCycleClientMgr& cycles = CLightCycleClientMgr::Instance();
@@ -2384,12 +2451,12 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		}
 		if (cmd.nStage == 2)
 		{
-			if (!cycles.IsLocalRiding()) cmd.nStage = 3;
+			if (!cycles.IsLocalRiding() || cycles.IsLocalCrashed()) cmd.nStage = 3;
 			return kRunning;
 		}
 		CLightCycleAutopilot::SetBotRoute("");
-		sResult = "the ride ended";
-		return kOk;
+		sResult = cycles.IsLocalCrashed() ? "the cycle crashed" : "the ride ended";
+		return cycles.IsLocalCrashed() ? kFail : kOk;
 	}
 	sResult = "unknown command '" + v + "'";
 	return kFail;
@@ -2467,6 +2534,7 @@ std::string CTestBot::DescribeClient()
 		}
 	}
 	if (m_bCurrent) s += ",\"command\":{\"id\":" + JsonString(m_Current.sId.c_str()) + ",\"line\":" + JsonString(m_Current.sLine.c_str()) + "}";
+	if (g_pInterfaceMgr->IsMessageBoxVisible()) s += ",\"messageBox\":true";
 	s += ",\"walkins\":[";
 	for (size_t i = 0; i < m_WalkIns.size(); ++i) s += (i ? "," : "") + JsonString(m_WalkIns[i].first.c_str());
 	s += "]";
