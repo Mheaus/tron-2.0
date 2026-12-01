@@ -438,8 +438,10 @@ export const SCENARIOS = {
         }
         return Object.keys(azerty).length;
       } },
-      { wait: 1000, shot: 'keys-0-main' },
-      { menu: 'ScreenOptions' },
+      // A numpad key must keep its name ("Numpad +"), whatever character it types.
+      { wait: 1000, shot: 'keys-0-main', press: ['NumpadAdd', 'NumpadSubtract', 'Space'] },
+      { mark: true, press: ['ArrowUp', 'ArrowUp', 'ArrowUp', 'Enter'], gap: 300 },
+      { waitFor: /screen: ScreenOptions/, since: 'mark', timeout: 5000 },
       { wait: 1000, menu: 'ScreenControls' },
       { wait: 1000, menu: 'ScreenConfigure' },
       { wait: 2000, shot: 'keys-1-configure' },
@@ -486,7 +488,9 @@ export const SCENARIOS = {
   'host-name': {
     steps: [
       { waitFor: /screen: ScreenMain/, timeout: 60000 },
-      { wait: 2000, menu: 'ScreenMulti' },
+      // From the first item, Up wraps: Exit, Profile, Options, Multiplayer. Continue shows only with a save.
+      { wait: 2000, mark: true, press: ['ArrowUp', 'ArrowUp', 'ArrowUp', 'ArrowUp', 'Enter'], gap: 300 },
+      { waitFor: /screen: ScreenMulti/, since: 'mark', timeout: 5000 },
       { wait: 1000, menu: 'ScreenJoin' },
       { wait: 3000, shot: 'host-0-join', press: ['Escape'] },
       { wait: 1500, menu: 'ScreenJoinLAN' },
@@ -511,7 +515,8 @@ export const SCENARIOS = {
     query: '?env=LT_CONSOLE_STDERR=1',
     steps: [
       { waitFor: /screen: ScreenMain/, timeout: 60000 },
-      { wait: 2000, menu: 'ScreenOptions' },
+      { wait: 2000, mark: true, press: ['ArrowUp', 'ArrowUp', 'ArrowUp', 'Enter'], gap: 300 },
+      { waitFor: /screen: ScreenOptions/, since: 'mark', timeout: 5000 },
       { wait: 1000, menu: 'ScreenDisplay' },
       { wait: 1000, press: ['ArrowDown', 'ArrowDown'], gap: 300 },
       { wait: 1000, shot: 'bright-0-before', mark: true, press: Array(5).fill('ArrowRight'), gap: 200 },

@@ -97,7 +97,9 @@ if (process.env.BROWSER_FIREFOX) {
   context = await firefox.launchPersistentContext(userDataDir, {
     channel: 'moz-firefox', headless: process.env.HEADLESS === '1', viewport: { width: 1100, height: 900 },
     // FIREFOX_PREFS: more prefs as JSON, for example the test answer of the storage prompt.
-    firefoxUserPrefs: { 'media.autoplay.default': 0, ...JSON.parse(process.env.FIREFOX_PREFS ?? '{}') },
+    // media.volume_scale 0 mutes the page, as --mute-audio does in Chrome, unless HOST_AUDIO=1.
+    firefoxUserPrefs: { 'media.autoplay.default': 0, ...(process.env.HOST_AUDIO === '1' ? {} : { 'media.volume_scale': '0.0' }),
+      ...JSON.parse(process.env.FIREFOX_PREFS ?? '{}') },
   });
 } else if (process.env.BROWSER_CDP) context = await connectBackgroundChrome(process.env.BROWSER_CDP);
 else if (userDataDir) context = await chromium.launchPersistentContext(userDataDir, { headless: true, args: launchArgs, viewport: { width: 1100, height: 900 } });

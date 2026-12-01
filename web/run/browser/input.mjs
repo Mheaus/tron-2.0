@@ -38,6 +38,8 @@ const SCANCODES = (() => {
   return map;
 })();
 
+const LAYOUT_CODES = /^(Key[A-Z]|Minus|Equal|BracketLeft|BracketRight|Backslash|Semicolon|Quote|Backquote|Comma|Period|Slash|IntlBackslash)$/;
+
 // Page side.
 export class InputWriter {
   constructor(sab) {
@@ -86,10 +88,11 @@ export class InputWriter {
   }
 
   // The character of a key position on the player's layout, for the key names of the controls screen.
-  // The digit row stays digits, as SDL shows it on AZERTY.
+  // Only the letter and punctuation keys change with the layout. The digit row stays digits, as SDL shows
+  // it on AZERTY, and the numpad keeps its names ("Numpad +").
   keyCap(code, char) {
     const sc = SCANCODES[code];
-    if (!sc || code.startsWith('Digit') || [...char].length !== 1) return false;
+    if (!sc || !LAYOUT_CODES.test(code) || [...char].length !== 1 || char === ' ') return false;
     const cp = char.toLowerCase().codePointAt(0);
     if (this.caps.get(sc) === cp) return false;
     this.caps.set(sc, cp);
