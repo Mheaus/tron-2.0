@@ -21,6 +21,7 @@ namespace
 	const int kRetryFrames = 3;
 	const float kHoldStep = 512.0f;		// a hold plans again after this distance
 	const int kResumeEvery = 4;			// a hold tries to come back to its path at every 4th plan
+	const int kMinPlanArea = 60;		// own cells that a plan back to a path needs, or half of the hold cells
 	const float kEmergencyGap = 48.0f;
 	const float kEmergencyLeg = 96.0f;		// and its shortest distance between two turns		// the trail gap of a plan without the rider paths (the crash test is 4 units wide)	// a hold near a path stays in its box grown by this
 
@@ -101,6 +102,8 @@ CLightCyclePlanner::CLightCyclePlanner()
 	m_Params.fTurnCost = 512.0f;
 	m_Params.nMaxExpand = 30000;
 	m_Params.fRiderMargin = 0.3f;
+	m_Params.fAreaDepth = 3000.0f;
+	m_Params.fAreaLen = 3000.0f;
 	m_fOwnSpeed = 1.0f;
 	m_nX = m_nZ = 0;
 	m_fOX = m_fOZ = 0.0f;
@@ -428,19 +431,25 @@ bool CLightCyclePlanner::FirstEdge(const LCPlanPoint& p, int nHeading, int h, fl
 	return IsEdgeFree(e.a, e.b, m_fHoldStart + fDist);
 }
 
-// The cells that the local cycle reaches before the riders, from the end of the first edge e (breadth first, at
-// fStart). A cell of the own trail is free after the trail tail passed it.
-int CLightCyclePlanner::VoronoiArea(const Edge& e, float fStart) const
+// The cells that the local cycle reaches before the riders, from the end of the edge aPath[nEdges - 1] (breadth
+// first, at fStart). The edges up to it block their cells. A cell of the own trail is free after the trail tail
+// passed it.
+int CLightCyclePlanner::VoronoiArea(const std::vector<Edge>& aPath, size_t nEdges, float fStart) const
 {
 	float fLane = m_Params.fLane;
 	std::vector<unsigned char> aBlocked(m_aFixed);
-	float fLen = Dist(e.a, e.b);
-	for (float t = 0.0f; t < fLen; t += fLane * 0.25f)
+	for (size_t k = 0; k < nEdges; k++)
 	{
-		int i = (int)floorf((e.a.x + (e.b.x - e.a.x) * t / fLen - m_fCX0) / fLane), j = (int)floorf((e.a.z + (e.b.z - e.a.z) * t / fLen - m_fCZ0) / fLane);
-		if (i >= 0 && j >= 0 && i < m_nCX && j < m_nCZ) aBlocked[(size_t)j * m_nCX + i] = 1;
+		const Edge& e = aPath[k];
+		float fLen = Dist(e.a, e.b);
+		for (float t = 0.0f; t < fLen; t += fLane * 0.25f)
+		{
+			int i = (int)floorf((e.a.x + (e.b.x - e.a.x) * t / fLen - m_fCX0) / fLane), j = (int)floorf((e.a.z + (e.b.z - e.a.z) * t / fLen - m_fCZ0) / fLane);
+			if (i >= 0 && j >= 0 && i < m_nCX && j < m_nCZ) aBlocked[(size_t)j * m_nCX + i] = 1;
+		}
 	}
-	int i0 = (int)floorf((e.b.x - m_fCX0) / fLane), j0 = (int)floorf((e.b.z - m_fCZ0) / fLane);
+	const LCPlanPoint& vEnd = aPath[nEdges - 1].b;
+	int i0 = (int)floorf((vEnd.x - m_fCX0) / fLane), j0 = (int)floorf((vEnd.z - m_fCZ0) / fLane);
 	if (i0 < 0 || j0 < 0 || i0 >= m_nCX || j0 >= m_nCZ) return 0;
 	std::vector<float> aDist(aBlocked.size(), -1.0f);
 	std::vector<int> aQueue(1, j0 * m_nCX + i0);
@@ -463,6 +472,22 @@ int CLightCyclePlanner::VoronoiArea(const Edge& e, float fStart) const
 		}
 	}
 	return nArea;
+}
+
+// The fewest own cells seen from the ends of the edges of aPath, up to fAreaDepth. A path into a pocket whose exit
+// the riders reach first gets the cells of the pocket only.
+int CLightCyclePlanner::PathArea(const std::vector<Edge>& aPath, float fStart) const
+{
+	int nArea = -1;
+	float fDist = fStart;
+	for (size_t k = 0; k < aPath.size(); k++)
+	{
+		fDist += Dist(aPath[k].a, aPath[k].b);
+		int n = VoronoiArea(aPath, k + 1, fDist);
+		if (nArea < 0 || n < nArea) nArea = n;
+		if (fDist - fStart >= m_Params.fAreaDepth) break;
+	}
+	return std::max(nArea, 0);
 }
 
 // The fixed obstacles of the area count (the map and the rider trails) and the gone distance of the own trail.
@@ -495,6 +520,29 @@ void CLightCyclePlanner::BuildAreaCells(float fStartDist)
 	}
 }
 
+void CLightCyclePlanner::BuildHoldGrids(float fStartDist)
+{
+	BuildCoarseMap();
+	BuildCoarse(m_aCoarse, fStartDist, fStartDist + m_Params.fHorizon);
+	BuildRiderTime();
+	BuildAreaCells(fStartDist);
+}
+
+int CLightCyclePlanner::ScorePath(const std::vector<LCPlanPoint>& aPath, float fStartDist)
+{
+	if (!m_bRegion || aPath.size() < 2) return -1;
+	BuildHoldGrids(fStartDist);
+	std::vector<Edge> aEdges;
+	for (size_t i = 1; i < aPath.size(); i++)
+	{
+		Edge e;
+		e.a = aPath[i - 1];
+		e.b = aPath[i];
+		aEdges.push_back(e);
+	}
+	return PathArea(aEdges, fStartDist);
+}
+
 // Each first move gets a short search: the move needs a free path of fHorizon units. Among the moves with such a
 // path, the move with the most cells that the cycle reaches before the riders wins (straight on at a tie).
 float CLightCyclePlanner::PlanHold(const LCPlanPoint& vFrom, int nHeading, float fSinceTurn, float fStartDist, std::vector<LCPlanPoint>& aPath)
@@ -504,10 +552,7 @@ float CLightCyclePlanner::PlanHold(const LCPlanPoint& vFrom, int nHeading, float
 	m_bInHold = true;
 	m_fHoldStart = fStartDist;
 	m_nExpanded = 0;
-	BuildCoarseMap();
-	BuildCoarse(m_aCoarse, fStartDist, fStartDist + m_Params.fHorizon);
-	BuildRiderTime();
-	BuildAreaCells(fStartDist);
+	BuildHoldGrids(fStartDist);
 
 	std::vector<Edge> aChoice;
 	float fChoiceLen = 0.0f;
@@ -523,8 +568,10 @@ float CLightCyclePlanner::PlanHold(const LCPlanPoint& vFrom, int nHeading, float
 		m_fBestLen = d;
 		m_nLimit = m_nExpanded + m_Params.nMaxExpand / 3;
 		HoldSearch(e.b, aMoves[k], k ? d : fSinceTurn + d, d, aStack);
-		int nArea = VoronoiArea(e, fStartDist + d);
-		bool bReach = m_fBestLen >= m_Params.fHorizon, bChoiceReach = fChoiceLen >= m_Params.fHorizon;
+		int nArea = PathArea(m_aBest, fStartDist);
+		// A move with a free path of fAreaLen competes by its own cells; a shorter one by its length.
+		float fAreaLen = std::min(m_Params.fAreaLen, m_Params.fHorizon);
+		bool bReach = m_fBestLen >= fAreaLen, bChoiceReach = fChoiceLen >= fAreaLen;
 		bool bBetter = nChoiceArea < 0 || (bReach && !bChoiceReach) ||
 			(bReach == bChoiceReach && (bReach ? nArea > nChoiceArea : m_fBestLen > fChoiceLen + 1.0f));
 		if (bBetter)
@@ -650,6 +697,7 @@ CLightCycleDriver::CLightCycleDriver()
 	m_vLastTurn = Pt(0.0f, 0.0f);
 	m_fFrameTime = 0.0f;
 	m_nFailures = 0;
+	m_nHoldArea = 0;
 }
 
 void CLightCycleDriver::SetPath(const std::vector<LCPlanPoint>& aPoints)
@@ -771,8 +819,13 @@ bool CLightCycleDriver::PlanToOneOf(const LCPlanPoint& vPos, const LCPlanPoint& 
 		m_nNext = 1;
 		// The path after the target must be free too, or the next frame finds it blocked again.
 		int nBlocked = 0;
-		if (!IsAheadFree(vPos, m_fLook, &nBlocked))
+		bool bFree = IsAheadFree(vPos, m_fLook, &nBlocked);
+		// A way back into a pocket that the riders close is worse than the hold: it needs enough own cells.
+		int nArea = bFree ? m_Planner.ScorePath(m_aPath, 0.0f) : 0;
+		int nMinArea = std::min(kMinPlanArea, m_nHoldArea / 2);
+		if (!bFree || (nArea >= 0 && nArea < nMinArea))
 		{
+			if (bFree) Appendf(sLog, "plan to (%.0f %.0f) (%s): %d own cells < %d, refused", aTargets[k].x, aTargets[k].z, szWhy, nArea, nMinArea);
 			m_aPath.swap(aOld);
 			m_nNext = nOldNext;
 			continue;
@@ -896,6 +949,7 @@ bool CLightCycleDriver::Replan(const LCPlanPoint& vPos, int nHeading, float fMov
 	}
 	if (fLen < params.fHorizon) Appendf(sLog, "plan hold: short path %.0f < horizon %.0f", fLen, params.fHorizon);
 	m_fSincePlan = 0.0f;
+	m_nHoldArea = m_Planner.GetLastArea();
 	m_aPath.assign(1, vPos);
 	m_aPath.insert(m_aPath.end(), aPlan.begin(), aPlan.end());
 	m_nNext = 1;
