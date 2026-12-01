@@ -420,7 +420,11 @@ void CAIHuman::CreateArmor()
 	for(int i = 0; i < cObjects; i++ )
 	{
 		AIASSERT( apObjects[i], m_hObject, "CAIHuman::CreateArmor: Invalid object referenced" );
+#ifdef _TRONBUILD
+		SendArmorMsg( apObjects[i], "ARMOR_ON" );
+#else
 		SendTriggerMsgToObject( LTNULL, apObjects[i]->m_hObject, LTFALSE, "ARMOR_ON" );
+#endif
 	}
 }
 
@@ -445,10 +449,40 @@ void CAIHuman::DestroyArmor()
 	for(int i = 0; i < cObjects; i++ )
 	{
 		AIASSERT( apObjects[i], m_hObject, "CAIHuman::DestroyArmor: Invalid object referenced" );
+#ifdef _TRONBUILD
+		SendArmorMsg( apObjects[i], "ARMOR_OFF" );
+#else
 		SendTriggerMsgToObject( LTNULL, apObjects[i]->m_hObject, LTFALSE, "ARMOR_OFF" );
+#endif
 	}
 }
 
+
+#ifdef _TRONBUILD
+// Retail sends the armor messages to each attached object. Only PowerArmor uses them.
+void CAIHuman::SendArmorMsg( BaseClass* pObject, const char* szMsg )
+{
+	static HCLASS s_hPowerArmor = g_pLTServer->GetClass( "PowerArmor" );
+	if ( !g_pLTServer->IsKindOf( g_pLTServer->GetObjectClass( pObject->m_hObject ), s_hPowerArmor ) )
+	{
+		return;
+	}
+	SendTriggerMsgToObject( LTNULL, pObject->m_hObject, LTFALSE, szMsg );
+}
+
+void CAIHuman::RemoveArmor()
+{
+	CAI::RemoveArmor();
+
+	BaseClass* apObjects[AI_MAX_OBJECTS];
+	CAttachmentPosition* apObjectPositions[AI_MAX_OBJECTS];
+	int cObjects = m_pAttachments->EnumerateObjects(apObjects, apObjectPositions, AI_MAX_OBJECTS);
+	for( int i = 0; i < cObjects; i++ )
+	{
+		SendArmorMsg( apObjects[i], "ARMOR_REMOVE" );
+	}
+}
+#endif
 
 // ----------------------------------------------------------------------- //
 //

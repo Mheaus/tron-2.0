@@ -1028,6 +1028,7 @@ bool CCharacter::OnTrigger(HOBJECT hSender, const CParsedMsg &cMsg)
 		if( m_pAttachments )
 		{
 			m_pAttachments->HandleDeath();
+			RemoveArmor();
 		}
 #endif
 		// Intentionally falling through.
@@ -1852,6 +1853,12 @@ void CCharacter::DestroyArmor()
 {
 	m_bArmored = LTFALSE;
 }
+
+#ifdef _TRONBUILD
+void CCharacter::RemoveArmor()
+{
+}
+#endif
 
 
 // ----------------------------------------------------------------------- //

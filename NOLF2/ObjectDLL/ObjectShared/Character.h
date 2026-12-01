@@ -175,6 +175,9 @@ class CCharacter : public GameBase, public IHitBoxUser, public IPlayerTrackerRec
 		LTBOOL IsArmored() { return m_bArmored; }
 		virtual void CreateArmor();
 		virtual void DestroyArmor();
+#ifdef _TRONBUILD
+		virtual void RemoveArmor();
+#endif
 
 		LTBOOL HasFlashLight();
 		void CreateFlashLight();

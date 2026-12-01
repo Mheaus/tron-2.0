@@ -63,6 +63,12 @@ class PowerArmor : public Prop
 		virtual uint32  ObjectMessageFn(HOBJECT hSender, ILTMessage_Read *pMsg);
 		virtual void Save(ILTMessage_Write *pMsg);
 		virtual void Load(ILTMessage_Read *pMsg);
+#ifdef _TRONBUILD
+		virtual bool OnTrigger(HOBJECT hSender, const CParsedMsg &cMsg);
+		void ReadProp(ObjectCreateStruct *pStruct);
+		void TurnOn();
+		void TurnOff();
+#endif
 
 		void Update(void);
 
@@ -90,6 +96,22 @@ class PowerArmor : public Prop
 
 		ePA_State	m_eState;		// What is the armor doing?
 		LTBOOL		m_bDisabled;	// Does this armor function?
+
+#ifdef _TRONBUILD
+		enum ePA_Lock
+		{
+			kPA_LockedOn,
+			kPA_LockedOff,
+			kPA_Unlocked,
+		};
+
+		ePA_Lock	m_eLock;
+		bool		m_bPresent;
+		std::string	m_sOnDestroyFX;
+		float		m_fHitPoints;
+		float		m_fMaxHitPoints;
+		bool		m_bCanDamage;
+#endif
 };
 
 
