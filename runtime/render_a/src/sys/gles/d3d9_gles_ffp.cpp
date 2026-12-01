@@ -304,6 +304,14 @@ std::string GenFragmentShader(const FFPKey &k)
     for (int i = 0; i < k.numStages; ++i)
     {
         std::string n = S(i);
+        if (StageUsesTexture(k, i) && !k.texType[i])
+        {
+            // Direct3D passes the previous result through a stage that reads a missing texture (Wine does the same).
+            // With MODULATE on stage 0, a texture-less draw then keeps its diffuse colour.
+            if (k.resultArg[i] == D3DTA_TEMP)
+                s += "  temp = current;\n";
+            continue;
+        }
         if (StageUsesTexture(k, i))
         {
             if (k.texType[i] == 2)
@@ -316,9 +324,6 @@ std::string GenFragmentShader(const FFPKey &k)
                 else
                     s += "  vec4 tex" + n + " = texture(uSampler" + n + ", vTex" + n + ".xy, uLodBias" + n + ");\n";
             }
-            else
-                // Direct3D reads (0, 0, 0, 1) from a stage without a texture.
-                s += "  vec4 tex" + n + " = vec4(0.0, 0.0, 0.0, 1.0);\n";
         }
         int cop = k.colorOp[i], aop = k.alphaOp[i];
         std::string c = OpExpr(cop, i, ArgColor(k.colorArg0[i], i), ArgColor(k.colorArg1[i], i), ArgColor(k.colorArg2[i], i),
