@@ -5,6 +5,7 @@
 #include "LightCycleLooseWalls.h"
 #include "LightCycleButeMgr.h"
 #include "LightCycleSpeed.h"
+#include "LightCycleAutopilot.h"
 #include "iltclient.h"
 #include "ClientFXMgr.h"
 #include <vector>
@@ -64,6 +65,14 @@ class CLightCycleClientMgr
 			bCrashed = m_Cyclists[i]->bCrashed;
 		}
 
+		// Free distance from the local cycle along vDir, up to fDist: the trails, the loose walls and the world stop it.
+		float	SenseLocal(const LTVector& vDir, float fDist) const;
+		const LIGHTCYCLE_TYPE*	GetLocalType() const;
+		// Floor point of the nearest rider that rides, other than the local cycle. Returns false if there is none.
+		bool	GetNearestRider(LTVector& vPoint) const;
+		LTVector	GetLocalFloorPoint() const;
+		bool	IsDebug() const { return m_bDebug; }
+
 	private :
 
 		CLightCycleClientMgr();
@@ -93,7 +102,6 @@ class CLightCycleClientMgr
 		void		ClearPowerupFX();
 		void		ShowRetailText(int nStringId, uint32 nNameId = 0);
 
-		LTVector	GetLocalFloorPoint() const;
 		void		StartLocalTrail();
 		void		UpdateLocalModel();
 		void		CreateLocalModel(const LIGHTCYCLE_COLOR* pColor);
@@ -161,6 +169,7 @@ class CLightCycleClientMgr
 		std::vector<ClientMissile*>	m_Missiles;
 		CLightCycleLooseWalls		m_LooseWalls;
 		bool					m_bDebug;
+		CLightCycleAutopilot	m_Autopilot;
 };
 
 #endif // __LIGHT_CYCLE_CLIENT_MGR_H__

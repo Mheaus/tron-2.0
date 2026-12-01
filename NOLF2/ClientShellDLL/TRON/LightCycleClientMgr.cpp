@@ -64,6 +64,7 @@ namespace
 	const float kCamMaxZoom			= 5000.0f;	// LCCMaxZoom
 	const float kCamLagNever		= 11.0f;	// LCCamLag 11: the camera does not come back behind the cycle
 	const float kFirstPersonHeight	= 41.0f;	// first person cycle view: 41 units above the player object
+	const float kSensorHeight		= 24.0f;	// the height of the AI sensor rays (OBJECT.LTO)
 	const float kCamYawReset		= 94.0f;
 
 	bool CameraClipFilter(HOBJECT hObj, void* pUserData)
@@ -439,6 +440,68 @@ void CLightCycleClientMgr::SendPoint(uint8 nSubMsg, const LTVector& vPoint)
 	g_pLTClient->SendToServer(cMsg.Read(), MESSAGE_GUARANTEED);
 }
 
+const LIGHTCYCLE_TYPE* CLightCycleClientMgr::GetLocalType() const
+{
+	const LIGHTCYCLE_COLOR* pColor = CLightCycleButeMgr::Instance()->GetColor(m_nLocalColorId);
+	return pColor ? CLightCycleButeMgr::Instance()->GetType(pColor->nCycleType) : NULL;
+}
+
+bool CLightCycleClientMgr::GetNearestRider(LTVector& vPoint) const
+{
+	LTVector vLocal = GetLocalFloorPoint();
+	float fBest = -1.0f;
+	for (uint32 i = 0; i < m_Cyclists.size(); i++)
+	{
+		const Cyclist* pOther = m_Cyclists[i];
+		if (pOther->bLocal || pOther->bCrashed || !pOther->hObject) continue;
+		LTVector vPos, vDims;
+		g_pLTClient->GetObjectPos(pOther->hObject, &vPos);
+		g_pPhysicsLT->GetObjectDims(pOther->hObject, &vDims);
+		vPos.y -= vDims.y;
+		float fDist = vPos.DistSqr(vLocal);
+		if (fBest < 0.0f || fDist < fBest)
+		{
+			fBest = fDist;
+			vPoint = vPos;
+		}
+	}
+	return fBest >= 0.0f;
+}
+
+float CLightCycleClientMgr::SenseLocal(const LTVector& vDir, float fDist) const
+{
+	LTVector vFrom = GetLocalFloorPoint();
+	LTVector vTo = vFrom + vDir * fDist;
+	float fFree = fDist;
+	LTVector vHit;
+	for (uint32 i = 0; i < m_Cyclists.size(); i++)
+	{
+		const Cyclist* pOther = m_Cyclists[i];
+		if (pOther->Trail.IsDerezzing()) continue;
+		if (pOther->Trail.Sweep(vFrom, vTo, pOther->bLocal, &vHit))
+		{
+			fFree = LTMIN(fFree, vFrom.Dist(vHit));
+		}
+	}
+	if (m_LooseWalls.Sweep(vFrom, vTo, &vHit))
+	{
+		fFree = LTMIN(fFree, vFrom.Dist(vHit));
+	}
+
+	ClientIntersectQuery iQuery;
+	ClientIntersectInfo iInfo;
+	iQuery.m_Flags = INTERSECT_OBJECTS | IGNORE_NONSOLID | INTERSECT_HPOLY;
+	iQuery.m_From = vFrom + LTVector(0.0f, kSensorHeight, 0.0f);
+	iQuery.m_To = vTo + LTVector(0.0f, kSensorHeight, 0.0f);
+	iQuery.m_FilterFn = CameraClipFilter;
+	iQuery.m_pUserData = m_hLocalModel;
+	if (g_pLTClient->IntersectSegment(&iQuery, &iInfo))
+	{
+		fFree = LTMIN(fFree, iQuery.m_From.Dist(iInfo.m_Point));
+	}
+	return fFree;
+}
+
 void CLightCycleClientMgr::StartLocalTrail()
 {
 	Cyclist* pCyclist = FindCyclist(g_pLTClient->GetClientObject());
@@ -448,6 +511,7 @@ void CLightCycleClientMgr::StartLocalTrail()
 	pCyclist->Trail.Start(vStart);
 	m_vLastFloorPoint = vStart;
 	m_bLocalTrailStarted = true;
+	m_Autopilot.Reset();
 	SendPoint(LCI_TRAIL_START, vStart);
 
 	const LIGHTCYCLE_COLOR* pColor = CLightCycleButeMgr::Instance()->GetColor(m_nLocalColorId);
@@ -543,6 +607,8 @@ bool CLightCycleClientMgr::OnLocalMove(const LTVector& vFrom, const LTVector& vT
 	LTVector vHit;
 	bool bHit = false;
 	float fBest = 0.0f;
+	const char* szHitWhat = "";
+	int nHitRider = -1;
 	for (uint32 i = 0; i < m_Cyclists.size(); i++)
 	{
 		const Cyclist* pOther = m_Cyclists[i];
@@ -556,6 +622,8 @@ bool CLightCycleClientMgr::OnLocalMove(const LTVector& vFrom, const LTVector& vT
 				bHit = true;
 				fBest = fDist;
 				vHit = vTrailHit;
+				szHitWhat = pOther->bLocal ? "own trail" : "rider trail";
+				nHitRider = (int)pOther->nId;
 			}
 		}
 	}
@@ -565,6 +633,7 @@ bool CLightCycleClientMgr::OnLocalMove(const LTVector& vFrom, const LTVector& vT
 	{
 		bHit = true;
 		vHit = vLooseHit;
+		szHitWhat = "loose wall";
 	}
 
 	if (bHit && m_bLocalShield)
@@ -585,6 +654,7 @@ bool CLightCycleClientMgr::OnLocalMove(const LTVector& vFrom, const LTVector& vT
 		{
 			bHit = true;
 			vHit = vFloorTo;
+			szHitWhat = "blocked move";
 		}
 	}
 
@@ -597,6 +667,7 @@ bool CLightCycleClientMgr::OnLocalMove(const LTVector& vFrom, const LTVector& vT
 
 	if (bHit)
 	{
+		if (m_bDebug) g_pLTClient->CPrint("LTCYCLE local hit: %s %d", szHitWhat, nHitRider);
 		LocalCrash(vHit);
 		return true;
 	}
@@ -832,6 +903,11 @@ void CLightCycleClientMgr::Update()
 		{
 			StartLocalTrail();
 		}
+	}
+
+	if (m_bLocalOn && m_bLocalTrailStarted && !m_bLocalCrashed && CLightCycleAutopilot::IsEnabled())
+	{
+		m_Autopilot.Update(*this);
 	}
 
 	float fNow = g_pLTClient->GetTime();
