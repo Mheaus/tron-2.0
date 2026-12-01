@@ -4729,20 +4729,28 @@ void CClientWeapon::Fire( bool bFire )
 
 float CClientWeapon::GetEnergyCost() const
 {
+	// Retail 0x10096a30 and the leaf classes: the subroutine of the weapon adds a part of the cost.
+	return GetEnergyCostBeforeWeaponSubroutine() + GetRatingEnergyCost() * GetWeaponSubroutineValue( "EnergyUseMultiplier", 0.0f );
+}
+
+float CClientWeapon::GetRatingEnergyCost() const
+{
 	if ( !m_pAmmo || !g_pRatingMgr )
 	{
 		return 0.0f;
 	}
 
 	// Rating_Accuracy is the "weapon efficiency" rating of the retail interface.
-	const float fCost = InterpolateRating< float >( Rating_Accuracy,
+	return InterpolateRating< float >( Rating_Accuracy,
 		m_pAmmo->fEnergyRequiredMin,
 		m_pAmmo->fEnergyRequiredMax,
 		m_pAmmo->fEnergyRequiredSurge );
+}
 
-	// Retail 0x10096a30 and the leaf classes: the subroutine of the weapon adds a part of the cost.
+float CClientWeapon::GetEnergyCostBeforeWeaponSubroutine() const
+{
 	const float fUtilityUse = UtilitySubroutines::GetWeaponEnergyUseMultiplier( m_pWeapon && m_pWeapon->bIsPlayerPrimitive );
-	return fCost * ( 1.0f + GetWeaponSubroutineValue( "EnergyUseMultiplier", 0.0f ) + fUtilityUse );
+	return GetRatingEnergyCost() * ( 1.0f + fUtilityUse );
 }
 
 // ----------------------------------------------------------------------- //
