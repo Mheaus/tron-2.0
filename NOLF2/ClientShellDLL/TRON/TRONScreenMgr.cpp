@@ -31,6 +31,7 @@
 #include "ScreenHost.h"
 #include "ScreenHostConnection.h"
 #include "ScreenHostGame.h"
+#include "ScreenHostMaps.h"
 #include "ScreenJoin.h"
 #include "ScreenJoinLAN.h"
 
@@ -176,6 +177,9 @@ void CTronScreenMgr::AddScreen(eScreenID screenID)
 		break;
 	case SCREEN_ID_HOST_GAME:
 		pScreen = debug_new(CScreenHostGame);
+		break;
+	case SCREEN_ID_HOST_MAPS:
+		pScreen = debug_new(CScreenHostMaps);
 		break;
 	case SCREEN_ID_HOST_MISSION:
 		pScreen = debug_new(CScreenHostMission);

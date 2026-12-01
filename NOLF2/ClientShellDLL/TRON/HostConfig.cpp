@@ -220,3 +220,34 @@ void CHostConfig::SetInt(const char* sSection, const char* sKey, int nValue)
 	if (m_pBute)
 		m_pBute->SetInt(sSection, sKey, nValue);
 }
+
+void CHostConfig::GetMaps(const char* sSection, std::vector<std::string>& maps)
+{
+	maps.clear();
+	if (!m_pBute)
+		return;
+	char szKey[16];
+	for (uint32 i = 0; ; i++)
+	{
+		sprintf(szKey, "Map%02d", i);
+		if (!m_pBute->Exist(sSection, szKey))
+			break;
+		const char* sMap = m_pBute->GetString(sSection, szKey, "");
+		if (sMap && sMap[0])
+			maps.push_back(sMap);
+	}
+}
+
+void CHostConfig::SetMaps(const char* sSection, const std::vector<std::string>& maps)
+{
+	if (!m_pBute)
+		return;
+	if (maps.size() > kMaxSavedMaps)
+		g_pLTClient->CPrint("HostConfig: %s has %d maps. Retail saves the first %d.", sSection, (int)maps.size(), kMaxSavedMaps);
+	char szKey[16];
+	for (uint32 i = 0; i < kMaxSavedMaps; i++)
+	{
+		sprintf(szKey, "Map%02d", i);
+		m_pBute->SetString(sSection, szKey, i < maps.size() ? maps[i].c_str() : "");
+	}
+}
