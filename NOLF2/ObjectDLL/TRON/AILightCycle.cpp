@@ -8,6 +8,7 @@
 #include "PlayerObj.h"
 #include "CharacterMgr.h"
 #include "ServerSoundMgr.h"
+#include "LightCyclePowerup.h"
 #include <stdlib.h>
 #include <float.h>
 
@@ -39,6 +40,8 @@ namespace
 
 	const float kRemoveDelay = 3.0f;
 	const float kRezInDuration = 1.0f;
+	// Retail InitialUpdate (OBJECT.LTO 0x100025f0) starts the cycle at the first update, 0.5 s later.
+	const float kStartDelay = 0.5f;
 
 	// Retail constants of the AI update (OBJECT.LTO 0x10004a10).
 	const float kDifficultyFactor[4] = { 1.0f, 0.75f, 0.5f, 0.25f };	// 0x1028f2c0
@@ -50,6 +53,8 @@ namespace
 	const float kAlongsideLengths = 1.5f;		// state 3 rides 1.5 cycle lengths
 	const float kShieldMinTrailGap = 228.0f;
 	const float kSpikeDelay = 1.5f;
+	const float kPowerupOnLine = 23.5f;			// 0x1028f3b0: a powerup this near to my line needs no corner
+	const float kPowerupPlayerNear = 300.0f;	// 0x10004137: no powerup run with the player this near
 	// Retail hold time of each powerup type before the AI uses it anyway (0x102d279c).
 	const float kHoldTime[kLCPowerup_Count] = { 15.0f, 15.0f, FLT_MAX, FLT_MAX, 15.0f, 15.0f, 15.0f, 40.0f, 15.0f, 15.0f };
 
@@ -97,11 +102,18 @@ AILightCycle::AILightCycle() : GameBase(OT_MODEL)
 	m_nHeading = 0;
 	m_fRemoveTime = -1.0f;
 	m_fRezInDoneTime = -1.0f;
+	m_fStartTime = -1.0f;
+	m_vLastUpdatePos.Init(FLT_MAX, FLT_MAX, FLT_MAX);
 	m_bShield = false;
 	m_eState = kState_Ride;
+	m_ePrevState = kState_Ride;
+	m_bPrevInSight = false;
 	m_nSide = -1;
 	m_vSavedPos.Init();
 	m_vLastSeen.Init();
+	m_fLastSeenDist = FLT_MAX;
+	m_bSeenOnce = false;
+	m_fHalfLength = 1.0f;
 	memset(m_aHistory, 0, sizeof(m_aHistory));
 	m_nCorners = 0;
 	m_fDelayStart = 0.0f;
@@ -244,6 +256,11 @@ void AILightCycle::SetHeading(int nHeading)
 
 void AILightCycle::InitialUpdate()
 {
+	// Retail never sets the dims of an AI cycle, so AddCyclist (OBJECT.LTO 0x100bb2cc) reads the default dims
+	// of the object. The decisions use this half length (turn gate, lead, ride alongside), not the model size.
+	LTVector vDefaultDims;
+	g_pPhysicsLT->GetObjectDims(m_hObject, &vDefaultDims);
+	m_fHalfLength = vDefaultDims.z;
 	g_pPhysicsLT->SetObjectDims(m_hObject, const_cast<LTVector*>(&kDims), 0);
 
 	if (!m_bColorValid)
@@ -282,7 +299,7 @@ void AILightCycle::InitialUpdate()
 
 	if (!m_bStartPaused)
 	{
-		Start();
+		m_fStartTime = g_pLTServer->GetTime() + kStartDelay;
 	}
 }
 
@@ -315,8 +332,8 @@ void AILightCycle::Start()
 
 	if (s_bDebug)
 	{
-		g_pLTServer->CPrint("LTCYCLE ai %s start color=%s level behavior=%d goforward=%d speed=%.0f heading=%d", GetObjectName(m_hObject),
-			pColor ? pColor->szName : "?", (int)m_nLevelBehavior, (int)m_bGoForward, m_Speed.GetValues().fBaseSpeed, m_nHeading);
+		g_pLTServer->CPrint("LTCYCLE ai %s start color=%s level behavior=%d goforward=%d speed=%.0f heading=%d half length=%.1f", GetObjectName(m_hObject),
+			pColor ? pColor->szName : "?", (int)m_nLevelBehavior, (int)m_bGoForward, m_Speed.GetValues().fBaseSpeed, m_nHeading, m_fHalfLength);
 	}
 }
 
@@ -340,6 +357,7 @@ bool AILightCycle::OnTrigger(HOBJECT hSender, const CParsedMsg &cMsg)
 	if (cMsg.GetArg(0) == s_cTok_Resume)
 	{
 		m_bPaused = false;
+		m_vLastUpdatePos.Init(FLT_MAX, FLT_MAX, FLT_MAX);
 		return true;
 	}
 	// Test hook: "LCCRASH" crashes the cycle as a wall would, with LT_DEBUG_LIGHTCYCLE only.
@@ -459,7 +477,7 @@ bool AILightCycle::IsSegmentBlocked(const LTVector& vFrom, const LTVector& vTo, 
 }
 
 // Retail 0x100034c0 and 0x10003640: the player is in sight if nothing blocks the segment between the two
-// cycles. If something blocks it, the blocking point and its distance stand for the player point.
+// cycles.
 void AILightCycle::LookAtPlayer(PlayerView& view)
 {
 	view.bOnCycle = view.bInSight = view.bLastSeenVisible = view.bClose = false;
@@ -498,10 +516,22 @@ void AILightCycle::LookAtPlayer(PlayerView& view)
 	LTVector vTo = view.vPos + view.vDir * 10.0f;
 	LTVector vHit;
 	float fDist;
+	if (!m_bSeenOnce)
+	{
+		// Before the first sighting retail reads stack values that it never set. Use the true player point.
+		m_bSeenOnce = true;
+		m_vLastSeen = vTo;
+		m_fLastSeenDist = Dist2D(vFrom, vTo);
+		if (s_bDebug)
+		{
+			g_pLTServer->CPrint("LTCYCLE ai %s: no sighting yet, the player point is the true position", GetObjectName(m_hObject));
+		}
+	}
 	if (IsSegmentBlocked(vFrom, vTo, &vHit, &fDist))
 	{
-		view.vPoint = vHit;
-		view.fDist = fDist;
+		// Retail 0x100034c0 leaves the player point and distance as they were: the values of the last sighting.
+		view.vPoint = m_vLastSeen;
+		view.fDist = m_fLastSeenDist;
 	}
 	else
 	{
@@ -509,6 +539,7 @@ void AILightCycle::LookAtPlayer(PlayerView& view)
 		view.vPoint = vTo;
 		view.fDist = Dist2D(vFrom, vTo);
 		m_vLastSeen = vTo;
+		m_fLastSeenDist = view.fDist;
 	}
 
 	if (!view.bInSight && m_pType && Dist2D(m_vLastSeen, vPos) < m_pType->fPlayerNoticeDist)
@@ -604,7 +635,125 @@ void AILightCycle::SetState(State eState)
 	{
 		g_pLTServer->CPrint("LTCYCLE ai %s state %d -> %d", GetObjectName(m_hObject), (int)m_eState, (int)eState);
 	}
+	// Retail 0x100072b0: a new state ends a powerup ride.
+	if (m_eState == kState_Powerup && eState != kState_Powerup && m_hPowerupTarget)
+	{
+		LightCyclePowerup* pPowerup = dynamic_cast<LightCyclePowerup*>(g_pLTServer->HandleToObject(m_hPowerupTarget));
+		if (pPowerup && pPowerup->GetClaimer() == m_hObject) pPowerup->SetClaimer(LTNULL);
+		m_hPowerupTarget = LTNULL;
+		m_PowerupPath.clear();
+	}
 	m_eState = eState;
+}
+
+// Retail 0x10004040: start a ride to the nearest shown powerup when the cycle holds none.
+void AILightCycle::SeekPowerup(const PlayerView& view)
+{
+	if (m_nHeldPowerup != kLCPowerup_None || m_hPowerupTarget) return;
+	LTVector vPos = GetPos();
+	LightCyclePowerup* pPowerup = LightCyclePowerup::FindNearestShown(vPos);
+	if (!pPowerup || (pPowerup->GetClaimer() && pPowerup->GetClaimer() != m_hObject)) return;
+
+	LTVector vTarget;
+	g_pLTServer->GetObjectPos(pPowerup->m_hObject, &vTarget);
+	vTarget.y = vPos.y;
+	if (!IsAhead(vTarget)) return;
+	if (IsSegmentBlocked(vPos + GetDir(m_nHeading), vTarget, NULL, NULL)) return;
+	if (view.bInSight)
+	{
+		if (view.fDist < kPowerupPlayerNear) return;
+		// The player rides across my path toward the side of the turn: leave the powerup.
+		bool bLeft = IsLeft(view.vPoint);
+		int nRight = (m_nHeading + 1) & 3, nLeft = (m_nHeading + 3) & 3;
+		if (IsAhead(view.vPoint) && ((bLeft && view.nHeading == nRight) || (!bLeft && view.nHeading == nLeft))) return;
+	}
+
+	m_hPowerupTarget = pPowerup->m_hObject;
+	pPowerup->SetClaimer(m_hObject);
+	if (BuildPowerupPath(vTarget) && s_bDebug)
+	{
+		g_pLTServer->CPrint("LTCYCLE ai %s rides to a powerup at (%.0f %.0f), %d points", GetObjectName(m_hObject),
+			vTarget.x, vTarget.z, (int)m_PowerupPath.size());
+	}
+}
+
+// Retail 0x10004240: the path is the powerup, or the point of my line level with it and then the powerup.
+bool AILightCycle::BuildPowerupPath(const LTVector& vTarget)
+{
+	m_PowerupPath.clear();
+	LTVector vStart = GetPos() + GetDir(m_nHeading);
+	LTVector vLevel = GetPos();
+	if (GetDir(m_nHeading).x != 0.0f) vLevel.x = vTarget.x;
+	else vLevel.z = vTarget.z;
+
+	if (Dist2D(vTarget, vLevel) < kPowerupOnLine)
+	{
+		m_PowerupPath.push_back(vTarget);
+	}
+	else if (!IsSegmentBlocked(vStart, vLevel, NULL, NULL) && !IsSegmentBlocked(vLevel, vTarget, NULL, NULL))
+	{
+		m_PowerupPath.push_back(vLevel);
+		m_PowerupPath.push_back(vTarget);
+	}
+	else
+	{
+		LightCyclePowerup* pPowerup = dynamic_cast<LightCyclePowerup*>(g_pLTServer->HandleToObject(m_hPowerupTarget));
+		if (pPowerup) pPowerup->SetClaimer(LTNULL);
+		m_hPowerupTarget = LTNULL;
+		return false;
+	}
+	SetState(kState_Powerup);
+	return true;
+}
+
+// Retail 0x10004570
+bool AILightCycle::IsPowerupPathClear() const
+{
+	if (m_PowerupPath.empty()) return false;
+	LTVector vFrom = GetPos() + GetDir(m_nHeading);
+	for (uint32 i = 0; i < m_PowerupPath.size(); i++)
+	{
+		if (IsSegmentBlocked(vFrom, m_PowerupPath[i], NULL, NULL)) return false;
+		vFrom = m_PowerupPath[i];
+	}
+	return true;
+}
+
+// Retail 0x10004500
+void AILightCycle::AbandonPowerup()
+{
+	if (!m_hPowerupTarget) return;
+	LightCyclePowerup* pPowerup = dynamic_cast<LightCyclePowerup*>(g_pLTServer->HandleToObject(m_hPowerupTarget));
+	if (pPowerup && pPowerup->GetClaimer() == m_hObject) pPowerup->SetClaimer(LTNULL);
+	m_hPowerupTarget = LTNULL;
+	m_PowerupPath.clear();
+	SetState(kState_Ride);
+}
+
+// Retail state 4 (0x10006b5a): ride to each point, and turn toward the next one there.
+void AILightCycle::FollowPowerupPath(float fMove)
+{
+	if (!IsPowerupPathClear())
+	{
+		if (s_bDebug)
+		{
+			LTVector vHit;
+			bool bBlocked = !m_PowerupPath.empty() && IsSegmentBlocked(GetPos() + GetDir(m_nHeading), m_PowerupPath.front(), &vHit, NULL);
+			g_pLTServer->CPrint("LTCYCLE ai %s leaves the powerup ride: %s at (%.0f %.0f)", GetObjectName(m_hObject),
+				m_PowerupPath.empty() ? "path done" : (bBlocked ? "blocked" : "later leg blocked"), vHit.x, vHit.z);
+		}
+		AbandonPowerup();
+		return;
+	}
+	if (Dist2D(m_PowerupPath.front(), GetPos()) > fMove) return;
+	m_PowerupPath.erase(m_PowerupPath.begin());
+	if (!m_PowerupPath.empty()) Turn(!IsLeft(m_PowerupPath.front()));
+}
+
+// The retail ids of the AI update (OBJECT.LTO 0x10004a10) are the ELightCycleDialog kinds.
+void AILightCycle::Say(int nKind)
+{
+	g_pLightCycleMgr->RequestDialog(m_hObject, nKind);
 }
 
 void AILightCycle::Turn(bool bRight)
@@ -645,6 +794,7 @@ bool AILightCycle::UsePowerupRules(float fNow, float fMove, const SensorHit& R, 
 	bool bSameHistory = (m_aHistory[0] == m_aHistory[1] && m_aHistory[1] == m_aHistory[2] && m_aHistory[2] == m_aHistory[3]
 		&& m_aHistory[0] <= 1);
 	bool bLoop = bSameHistory && IsTrailLoop();
+	if (bLoop) Say(kLCDialog_Stuck);
 	LTVector vPos = GetPos();
 	float fPlayerTime = (view.bOnCycle && view.fSpeed > 0.0f) ? Dist2D(vPos, view.vPos) / view.fSpeed : FLT_MAX;
 	int nBack = (m_nHeading + 2) & 3, nRight = (m_nHeading + 1) & 3, nLeft = (m_nHeading + 3) & 3;
@@ -747,7 +897,7 @@ bool AILightCycle::UsePowerupRules(float fNow, float fMove, const SensorHit& R, 
 void AILightCycle::Decide(float fNow, float fMove, const SensorHit& R, const SensorHit& L, const SensorHit& F,
 	const SensorHit& LFar, const SensorHit& RFar, const PlayerView& view, bool bUsedPowerup)
 {
-	float fHalfLength = kDims.z;
+	float fHalfLength = m_fHalfLength;
 	int nRight = (m_nHeading + 1) & 3, nLeft = (m_nHeading + 3) & 3, nBack = (m_nHeading + 2) & 3;
 
 	// Front blocked: turn to the free side without a check of the other side.
@@ -762,6 +912,7 @@ void AILightCycle::Decide(float fNow, float fMove, const SensorHit& R, const Sen
 		{
 			if (view.bInSight)
 			{
+				if (IsAhead(view.vPoint) && 4.0f * 2.0f * fHalfLength > view.fDist) Say(kLCDialog_PlayerCloseInFront);
 				if (IsLeft(view.vPoint))
 				{
 					nLeftScore = (view.nHeading == nRight) ? 5 : 10;
@@ -777,6 +928,7 @@ void AILightCycle::Decide(float fNow, float fMove, const SensorHit& R, const Sen
 				if (IsLeft(m_vLastSeen)) nLeftScore = 10;
 				else nRightScore = 10;
 			}
+			Say(kLCDialog_StartWallFollow);
 		}
 		float fFar = (m_pType ? m_pType->fFrontSensorDist : 160.0f) * kFarSensorScale;
 		if (RFar.nKind) nLeftScore += (int)((1.0f - (RFar.fDist / fFar) * (RFar.fDist / fFar)) * 20.0f);
@@ -801,6 +953,9 @@ void AILightCycle::Decide(float fNow, float fMove, const SensorHit& R, const Sen
 			SetState(kState_Chase);
 			Turn(!bRightSide);
 		}
+		if (view.bInSight) Say(kLCDialog_WallFollowingPlayerInSight);
+		// Retail asks for this line on the right side only (0x10005be6).
+		if (bRightSide && m_bPrevInSight) Say(kLCDialog_PlayerTurnsAway);
 		return;
 	}
 
@@ -816,6 +971,11 @@ void AILightCycle::Decide(float fNow, float fMove, const SensorHit& R, const Sen
 				bool bLeftT = IsLeft(vTarget);
 				LTVector vPos = GetPos();
 				float fDist = Dist2D(view.vPoint, vPos);
+				if (4.0f * 2.0f * fHalfLength > view.fDist)
+				{
+					if (bAheadT) Say(kLCDialog_PlayerCloseInFront);
+					else if (nDirT == nBack) Say(kLCDialog_PlayerCloseBehind);
+				}
 				// The player crosses my path: if I reach the crossing first, I ride on to cut him off.
 				if (bAheadT && (nDirT == nRight || nDirT == nLeft) && (view.nHeading == nRight || view.nHeading == nLeft))
 				{
@@ -840,11 +1000,18 @@ void AILightCycle::Decide(float fNow, float fMove, const SensorHit& R, const Sen
 				}
 				return;
 			}
-			if (!view.bOnCycle || !m_pType || view.fDist > m_pType->fPlayerNoticeDist || !view.bLastSeenVisible)
+			if (!view.bOnCycle || !m_pType || view.fDist > m_pType->fPlayerNoticeDist)
+			{
+				Say(kLCDialog_LostPlayer);
+				SetState(kState_Ride);
+				return;
+			}
+			if (!view.bLastSeenVisible)
 			{
 				SetState(kState_Ride);
 				return;
 			}
+			Say(kLCDialog_LostPlayerStillChasing);
 			float fNear = (GetDifficultyFactor() + 1.0f) * fMove + fHalfLength;
 			bool bRightNear = RFar.nKind && RFar.fDist < fNear;
 			bool bLeftNear = LFar.nKind && LFar.fDist < fNear;
@@ -871,6 +1038,12 @@ void AILightCycle::Decide(float fNow, float fMove, const SensorHit& R, const Sen
 			return;
 		}
 
+		case kState_Powerup:
+		{
+			FollowPowerupPath(fMove);
+			return;
+		}
+
 		case kState_Alongside:
 		{
 			if (Dist2D(GetPos(), m_vSavedPos) > kAlongsideLengths * 2.0f * fHalfLength)
@@ -894,6 +1067,7 @@ void AILightCycle::Decide(float fNow, float fMove, const SensorHit& R, const Sen
 		{
 			if (view.bInSight && m_pType && view.fDist < m_pType->fPlayerNoticeDist)
 			{
+				Say(kLCDialog_HuntingPlayer);
 				SetState(kState_Chase);
 				return;
 			}
@@ -944,6 +1118,12 @@ void AILightCycle::Update()
 		}
 	}
 
+	if (m_fStartTime >= 0.0f && fNow >= m_fStartTime)
+	{
+		m_fStartTime = -1.0f;
+		Start();
+	}
+
 	if (!m_bRunning || m_bPaused || m_bCrashed || !g_pLightCycleMgr) return;
 
 	float fFrameTime = g_pLTServer->GetFrameTime();
@@ -958,6 +1138,16 @@ void AILightCycle::Update()
 	// Retail GoForward (OBJECT.LTO 0x100046b0) only rides ahead: the cycle never turns.
 	if (!m_bGoForward && m_pType)
 	{
+		// Retail 0x10004c04: a cycle that did not move since the last update is stuck and crashes.
+		// A frame without time (the first frame after a load) does not count.
+		if (fFrameTime > 0.0f && vCurPos == m_vLastUpdatePos)
+		{
+			if (s_bDebug) g_pLTServer->CPrint("LTCYCLE ai %s is stuck", GetObjectName(m_hObject));
+			g_pLightCycleMgr->Crash(m_hObject, GetPos());
+			return;
+		}
+		m_vLastUpdatePos = vCurPos;
+
 		float fMove = fSpeed * fFrameTime;
 		SensorHit R = Sense(m_nHeading + 1, m_pType->fRightSensorDist);
 		SensorHit L = Sense(m_nHeading + 3, m_pType->fLeftSensorDist);
@@ -969,15 +1159,23 @@ void AILightCycle::Update()
 		PlayerView view;
 		LookAtPlayer(view);
 
+		if (L.nKind && R.nKind) Say(kLCDialog_GoingBetweenWalls);
+		if (m_ePrevState != kState_Chase && m_eState == kState_Chase && view.bInSight) Say(kLCDialog_HuntingPlayer);
+
 		bool bUsedPowerup = UsePowerupRules(fNow, fMove, R, L, F, view);
 
 		// A turn needs a part of a cycle length since the last corner and the end of the delay, except with the front blocked.
 		float fSinceCorner = m_nCorners ? Dist2D(GetPos(), m_aCorners[m_nCorners - 1]) : 0.0f;
-		bool bMayTurn = fSinceCorner >= GetDifficultyFactor() * kDims.z && fNow - m_fDelayStart >= m_fDelay;
+		bool bMayTurn = fSinceCorner >= GetDifficultyFactor() * m_fHalfLength && fNow - m_fDelayStart >= m_fDelay;
 		if (bMayTurn || F.nKind)
 		{
 			Decide(fNow, fMove, R, L, F, LFar, RFar, view, bUsedPowerup);
 			if (m_bCrashed) return;
+			// Retail end of the decision (0x10006dbf): a held powerup ends a powerup ride, else look for one.
+			if (m_nHeldPowerup != kLCPowerup_None) AbandonPowerup();
+			else SeekPowerup(view);
+			m_ePrevState = m_eState;
+			m_bPrevInSight = view.bInSight;
 		}
 	}
 

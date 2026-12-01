@@ -553,9 +553,9 @@ bool TronTurret::OnTrigger(HOBJECT hSender, const CParsedMsg &cMsg)
 	}
 	else
 	{
-		g_pLTServer->CPrint("TronTurret %s: message %s is not a turret message. Ignored, as retail.", GetObjectName(m_hObject), cMsg.GetArg(0).c_str());
+		return false;
 	}
-	return false;
+	return true;
 }
 
 void TronTurret::Save(ILTMessage_Write *pMsg)

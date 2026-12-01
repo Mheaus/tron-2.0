@@ -132,7 +132,11 @@ LTBOOL CMenuMgr::Init()
 
 	m_nBarSize = size;
 
+#ifdef _TRONBUILD
+	size.x += (int)((float)nOffset / g_pInterfaceResMgr->GetYRatio() * 4.0f / 3.0f);
+#else
 	size.x += nOffset;
+#endif
 
 	m_MenuBar.Init(hBar,hBarTip,size);
 	m_MenuBar.SetBasePos(LTIntPt(0,m_nBarPos));
@@ -550,9 +554,14 @@ void CMenuMgr::SlideOut()
 
 void CMenuMgr::AdjustControls()
 {
+	float nScale = g_pInterfaceResMgr->GetYRatio();
+#ifdef _TRONBUILD
+	// ApplyPosition scales the base position. The 4:3 offset is in screen pixels, so it must not be scaled again.
+	int nOffset = (int)((float)g_pInterfaceResMgr->Get4x3Offset() / nScale);
+#else
 	// We're scaling the offset down a bit
 	int nOffset = g_pInterfaceResMgr->Get4x3Offset() * 0.80f;
-	float nScale = g_pInterfaceResMgr->GetYRatio();
+#endif
 	LTIntPt offset(m_nBarSpacing + nOffset, (m_nBarSize.y - m_nFontSize) / 2);
 
 	for (uint8 i = 0; i < m_MenuBar.GetNumControls(); i++)
@@ -595,7 +604,12 @@ void CMenuMgr::ScreenDimsChanged()
 	int nOffset = g_pInterfaceResMgr->Get4x3Offset();
 	float nScale = g_pInterfaceResMgr->GetYRatio();
 	auto size = m_nBarSize;
+#ifdef _TRONBUILD
+	// CSubMenu::UpdateFrame draws 3/4 of the width. The visible bar must end at the 4:3 offset plus the retail width.
+	size.x += (int)((float)nOffset / nScale * 4.0f / 3.0f);
+#else
 	size.x += nOffset;
+#endif
 
 	// We actually want menubar to extend all the way from the left.
 	m_MenuBar.SetSize(size.x, size.y);

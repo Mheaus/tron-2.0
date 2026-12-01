@@ -91,7 +91,7 @@ class CLightCycleClientMgr
 		void		HandlePowerupShow(ILTMessage_Read* pMsg);
 		void		HandlePowerupGive(ILTMessage_Read* pMsg);
 		void		ClearPowerupFX();
-		void		ShowRetailText(int nStringId);
+		void		ShowRetailText(int nStringId, uint32 nNameId = 0);
 
 		LTVector	GetLocalFloorPoint() const;
 		void		StartLocalTrail();
@@ -105,6 +105,7 @@ class CLightCycleClientMgr
 		void		HandleMissileFire(ILTMessage_Read* pMsg);
 		void		HandleMissileEnd(ILTMessage_Read* pMsg);
 		void		HandleSever(ILTMessage_Read* pMsg);
+		void		HandleDialog(ILTMessage_Read* pMsg);
 		void		UpdateMissiles(float fFrameTime);
 		void		RemoveMissile(uint32 i);
 		void		ClearMissiles();

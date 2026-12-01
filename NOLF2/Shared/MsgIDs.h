@@ -196,6 +196,7 @@ enum SwitchingWorldsState
 #define MID_OPTIMIZE							178	// Object message to the optimizer when the screen closes (1 bit: used)
 #define MID_IOCAM								179	// Server to client: the I/O node camera (uint8 on; if on: position, rotation, target HOBJECT)
 #define MID_IONODE_PING							180	// Server to client: an I/O node ping (uint8 on, uint8 play the sound)
+#define MID_PING								188	// Server to client: ADDPING or REMOVEPING (string ping name, uint8 on). Retail id 176.
 // Server to client: RAMPCONSOLEVAR and SINCONSOLEVAR (retail id 104). uint8 type, string console variable,
 // then for a ramp: uint8 has start, float start, end, period; for the other types: float min, max, period.
 #define MID_CONSOLEVAR_RAMP						168

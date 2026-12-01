@@ -26,6 +26,11 @@
 #include "IHitBoxUser.h"
 
 // Forward declarations
+#ifdef _TRONBUILD
+class CProjectile;
+class CAttachmentPosition;
+class CAttachments;
+#endif
 
 // Globals
 
@@ -53,6 +58,14 @@ class PowerArmor : public Prop
 		// Ctors/Dtors/etc
 		PowerArmor();
 		virtual ~PowerArmor();
+
+#ifdef _TRONBUILD
+		// Returns false if the attachment at pPosition must not handle the projectile impact.
+		static bool HandleProjectileImpact(CProjectile* pProjectile, CAttachmentPosition* pPosition,
+			HOBJECT hCharacter, ModelSkeleton eModelSkeleton, ModelNode eModelNode);
+		static void HandleProjectileImpact(CProjectile* pProjectile, CAttachments* pAttachments,
+			HOBJECT hCharacter, ModelSkeleton eModelSkeleton, ModelNode eModelNode);
+#endif
 		
 
 	protected:
@@ -63,6 +76,14 @@ class PowerArmor : public Prop
 		virtual uint32  ObjectMessageFn(HOBJECT hSender, ILTMessage_Read *pMsg);
 		virtual void Save(ILTMessage_Write *pMsg);
 		virtual void Load(ILTMessage_Read *pMsg);
+#ifdef _TRONBUILD
+		virtual bool OnTrigger(HOBJECT hSender, const CParsedMsg &cMsg);
+		void ReadProp(ObjectCreateStruct *pStruct);
+		void TurnOn();
+		void TurnOff();
+		bool AbsorbProjectileDamage(CProjectile* pProjectile, CAttachmentPosition* pPosition);
+		void Break(CAttachmentPosition* pPosition);
+#endif
 
 		void Update(void);
 
@@ -90,6 +111,22 @@ class PowerArmor : public Prop
 
 		ePA_State	m_eState;		// What is the armor doing?
 		LTBOOL		m_bDisabled;	// Does this armor function?
+
+#ifdef _TRONBUILD
+		enum ePA_Lock
+		{
+			kPA_LockedOn,
+			kPA_LockedOff,
+			kPA_Unlocked,
+		};
+
+		ePA_Lock	m_eLock;
+		bool		m_bPresent;
+		std::string	m_sOnDestroyFX;
+		float		m_fHitPoints;
+		float		m_fMaxHitPoints;
+		bool		m_bCanDamage;
+#endif
 };
 
 

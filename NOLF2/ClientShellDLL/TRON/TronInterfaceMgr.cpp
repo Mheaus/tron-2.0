@@ -275,6 +275,19 @@ LTBOOL CTronInterfaceMgr::OnMessage(uint8 messageID, ILTMessage_Read *pMsg)
 			return LTTRUE;
 		}
 
+		// Retail 1009d2f0 (message 176).
+		case MID_PING:
+		{
+			char szName[128];
+			pMsg->ReadString(szName, sizeof(szName));
+			bool bOn = pMsg->Readuint8() != 0;
+			if (bOn)
+				m_HUD.GetPings()->AddPing(szName);
+			else
+				m_HUD.GetPings()->RemovePing(szName);
+			return LTTRUE;
+		}
+
 		case MID_NOTE_OBTAINED:
 		{
 			char szName[128];

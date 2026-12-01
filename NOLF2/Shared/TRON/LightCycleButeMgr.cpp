@@ -48,6 +48,8 @@ void CLightCycleButeMgr::Term()
 	for (uint32 i = 0; i < m_Types.size(); i++) debug_delete(m_Types[i]);
 	for (uint32 i = 0; i < m_Mods.size(); i++) debug_delete(m_Mods[i]);
 	for (uint32 i = 0; i < m_Colors.size(); i++) debug_delete(m_Colors[i]);
+	for (uint32 i = 0; i < m_Dialogs.size(); i++) debug_delete(m_Dialogs[i]);
+	m_Dialogs.clear();
 	m_Types.clear();
 	m_Mods.clear();
 	m_Colors.clear();
@@ -215,6 +217,8 @@ LTBOOL CLightCycleButeMgr::Init(const char* szAttributeFile)
 		m_Colors.push_back(pColor);
 	}
 
+	ReadDialogs();
+
 	if (getenv("LT_DEBUG_LIGHTCYCLE"))
 	{
 		const LIGHTCYCLE_COLOR* pBlue = GetColor("LightCycleBlue");
@@ -230,6 +234,68 @@ LTBOOL CLightCycleButeMgr::Init(const char* szAttributeFile)
 	}
 
 	return LTTRUE;
+}
+
+// Retail reads each kind as "<Kind>0", "<Kind>1"... and stops at the first missing number
+// (OBJECT.LTO 0x10026d70). The line names are keys of [Sounds], whose first value is the dialogue sound id.
+void CLightCycleButeMgr::ReadDialogs()
+{
+	static const char* s_aKindNames[kLCDialog_Count] =
+	{
+		"AIStart", "AICrash", "AISpeedBoost", "PlayerCrash", "PlayerSpeedBoost", "StartWallFollow",
+		"WallFollowingPlayerInSight", "WallFollowPlayerClose", "JustPassedPlayer", "HuntingPlayer",
+		"LostPlayerStillChasing", "LostPlayer", "Stuck", "GoingBetweenWalls", "PlayerTurnsAway",
+		"PlayerCloseBehind", "PlayerCloseInFront"
+	};
+
+	const char* szParams = "CycleDialogParams";
+	CARange rDefault(15.0, 30.0);
+	CARange rInterval = m_buteMgr.GetRange(szParams, "TimeRangeBetweenCycleDialog", rDefault);
+	m_DialogParams.fMinInterval = (float)rInterval.GetMin();
+	m_DialogParams.fMaxInterval = (float)rInterval.GetMax();
+	m_DialogParams.bLocalToPlayer = m_buteMgr.GetBool(szParams, "SoundLocalToPlayer", true);
+	m_DialogParams.bPriorityWithDist = m_buteMgr.GetBool(szParams, "ModifyPriorityWithDist", false);
+	m_DialogParams.fMaxDist = ReadFloat(szParams, "MaxDist");
+	m_DialogParams.fSoundRadius = ReadFloat(szParams, "SoundRadius");
+
+	char szTag[32];
+	char szKey[64];
+	char szLine[64];
+	for (int i = 0; ; i++)
+	{
+		sprintf(szTag, "CycleDialog%d", i);
+		if (!m_buteMgr.Exist(szTag)) break;
+		LIGHTCYCLE_DIALOG* pDialog = debug_new(LIGHTCYCLE_DIALOG);
+		for (int k = 0; k < kLCDialog_Count; k++)
+		{
+			LIGHTCYCLE_DIALOG_KIND& kind = pDialog->kinds[k];
+			sprintf(szKey, "%sPriority", s_aKindNames[k]);
+			// Retail default priority: 1.0. The CycleDialog sets give it only for the kinds with lines.
+			kind.fPriority = m_buteMgr.Exist(szTag, szKey) ? ReadFloat(szTag, szKey) : 1.0f;
+			for (int n = 0; ; n++)
+			{
+				sprintf(szKey, "%s%d", s_aKindNames[k], n);
+				if (!m_buteMgr.Exist(szTag, szKey)) break;
+				m_buteMgr.GetString(szTag, szKey, "", szLine, sizeof(szLine));
+				if (!m_buteMgr.Exist("Sounds", szLine))
+				{
+					g_pLTBase->CPrint("LightCycleButeMgr: [%s] %s names %s, which [Sounds] does not have. The line is skipped.",
+						szTag, szKey, szLine);
+					m_nMissingKeys++;
+					continue;
+				}
+				CARange rIds = m_buteMgr.GetRange("Sounds", szLine, rDefault);
+				kind.sounds.push_back((uint32)rIds.GetMin());
+			}
+		}
+		m_Dialogs.push_back(pDialog);
+	}
+}
+
+const LIGHTCYCLE_DIALOG* CLightCycleButeMgr::GetDialog(int nId) const
+{
+	if (nId < 0 || nId >= (int)m_Dialogs.size()) return NULL;
+	return m_Dialogs[nId];
 }
 
 const LIGHTCYCLE_COLOR* CLightCycleButeMgr::GetColor(const char* szName) const

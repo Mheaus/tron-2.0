@@ -29,6 +29,7 @@
 #include "VersionMgr.h"
 #include "GameClientShell.h"
 #include "HUDMgr.h"
+#include "TronHUDMgr.h"
 #include "ClientSoundMgr.h"
 #include "RetailStrings.h"
 #include "RatingMgr.h"
@@ -848,6 +849,27 @@ void CSubroutineMgr::GivePlayerSubroutine(char * name, char * state, char * cond
 
 	// send a message that this subroutine has been successfully acquired
 	g_pLTClient->CPrint("Acquired %s subroutine '%s' (%s)", state, name, condition);
+
+	// Retail 10094438: the pickup message (3249 for a foreign subroutine, else 3247 with
+	// the name), then the "subroutines" ping.
+	if (!IsMultiplayerGame())
+	{
+		const int kAcquiredId = 3247;
+		const int kAcquiredUnknownId = 3249;
+		char szMsg[512] = "";
+		if (pPlayerSub->eState == SUBSTATE_FOREIGN)
+			LoadRetailString(kAcquiredUnknownId, szMsg, sizeof(szMsg));
+		else
+		{
+			char szName[128] = "";
+			if (!LoadRetailString(pSub->nNameId, szName, sizeof(szName)))
+				SAFE_STRCPY(szName, pSub->szName);
+			FormatRetailText(kAcquiredId, szMsg, sizeof(szMsg), szName);
+		}
+		TextColorRuns runs;
+		g_pPickupMsgs->AddMessage(StripTextColorTags(szMsg, runs).c_str(), "");
+		((CTronHUDMgr*)g_pHUDMgr)->GetPings()->AddPing("subroutines");
+	}
 /*
 	char szName[64];
 	LoadString(nNameId,szName,sizeof(szName));

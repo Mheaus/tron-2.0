@@ -1236,8 +1236,14 @@ bool CTronPlayerObj::OnTrigger(HOBJECT hSender, const CParsedMsg &cMsg)
 		}
 		bool bOn = (cMsg.GetArg(0) == s_cTok_Add_Ping);
 		int nNodes = IONode::SetPing(cMsg.GetArg(1), bOn);
-		// The ping icon of the retail HUD is not drawn in this port.
-		g_pLTServer->CPrint("Ping %s is %s on %d I/O node(s). No HUD ping icon is drawn.", cMsg.GetArg(1).c_str(), bOn ? "on" : "off", nNodes);
+		g_pLTServer->CPrint("Ping %s is %s on %d I/O node(s).", cMsg.GetArg(1).c_str(), bOn ? "on" : "off", nNodes);
+
+		// Retail 10066fb0: the client shows or removes the portrait of the ping.
+		CAutoMessage cPingMsg;
+		cPingMsg.Writeuint8(MID_PING);
+		cPingMsg.WriteString(cMsg.GetArg(1).c_str());
+		cPingMsg.Writeuint8(bOn ? 1 : 0);
+		g_pLTServer->SendToClient(cPingMsg.Read(), GetClient(), MESSAGE_GUARANTEED);
 		return true;
 	}
 	// Retail 10065b77: MANAGESUBS opens the subroutines screen of the client with its help.

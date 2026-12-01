@@ -44,6 +44,7 @@ CHUDSubChooser::CHUDSubChooser()
 	m_UpdateFlags = kHUDUtility;
 	m_nUtilities = 0;
 	m_nScreenWidth = 0;
+	m_nScreenHeight = 0;
 	m_hBack = m_hBadBack = LTNULL;
 	m_nFontSize = 14;
 	m_nBoxWidth = m_nBoxHeight = 32;
@@ -108,19 +109,27 @@ void CHUDSubChooser::DestroyNames()
 // Retail 1003bda0: the installed and corrupt state, and the name, of each utility.
 void CHUDSubChooser::Update()
 {
-	if (m_nScreenWidth != (int)g_pInterfaceResMgr->GetScreenWidth())
+	if (m_nScreenWidth != (int)g_pInterfaceResMgr->GetScreenWidth() || m_nScreenHeight != (int)g_pInterfaceResMgr->GetScreenHeight())
 	{
 		m_nScreenWidth = (int)g_pInterfaceResMgr->GetScreenWidth();
+		m_nScreenHeight = (int)g_pInterfaceResMgr->GetScreenHeight();
 		DestroyNames();
 	}
 
-	uint8 nFontSize = (uint8)((float)m_nFontSize * g_pInterfaceResMgr->GetXRatio());
+	uint8 nFontSize = (uint8)((float)m_nFontSize * GetHUDSizeScale());
 	for (int i = 0; i < m_nUtilities; ++i)
 	{
 		Utility & util = m_Utilities[i];
 		const PlayerSubroutine * pSub = g_pSubroutineMgr ? g_pSubroutineMgr->FindInstalledSubroutine(util.pRecord->szName) : LTNULL;
 		util.bInstalled = pSub != LTNULL;
 		util.bCorrupt = pSub && pSub->eState == SUBSTATE_CORRUPT;
+		// Test hook: every utility shows, every second one corrupt. It checks the column wrap.
+		static const bool s_bShowAll = getenv("LT_DEBUG_UTILHUD") && !strcmp(getenv("LT_DEBUG_UTILHUD"), "all");
+		if (s_bShowAll)
+		{
+			util.bInstalled = true;
+			util.bCorrupt = (i & 1) != 0;
+		}
 		if (!util.bInstalled)
 			continue;
 		if (getenv("LT_DEBUG_UTILITY"))
@@ -172,8 +181,8 @@ void CHUDSubChooser::Place()
 		fOffset += (float)m_nSpacing;
 		if (fOffset + (float)m_nBoxHeight + y0 >= fBottom)
 		{
-			// Retail 1003bd37 takes BoxSize.x + 8 from the offset here, not from x.
-			fOffset -= (float)(m_nBoxWidth + kNameGap);
+			fOffset = 0.0f;
+			x -= (float)(m_nBoxWidth + kNameGap);
 			if (bShowNames)
 				x -= fMaxNameW + (float)kNameGap;
 			fMaxNameW = 0.0f;
@@ -225,4 +234,5 @@ void CHUDSubChooser::UpdateLayout()
 		g_pDrawPrim->SetRGBA(&util.BadBackPoly, argbWhite);
 	}
 	m_nScreenWidth = (int)g_pInterfaceResMgr->GetScreenWidth();
+	m_nScreenHeight = (int)g_pInterfaceResMgr->GetScreenHeight();
 }

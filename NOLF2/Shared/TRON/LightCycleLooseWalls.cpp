@@ -39,6 +39,18 @@ void CLightCycleLooseWalls::AddSpike(uint8 nColorId, const LTVector& vFrom, cons
 	m_Walls.push_back(pWall);
 }
 
+void CLightCycleLooseWalls::StopSpikes(uint8 nColorId, float fNow)
+{
+	const LIGHTCYCLE_GLOBALS& globals = CLightCycleButeMgr::Instance()->GetGlobals();
+	for (uint32 i = 0; i < m_Walls.size(); i++)
+	{
+		Wall* pWall = m_Walls[i];
+		if (pWall->nColorId != nColorId || !pWall->bGrowing) continue;
+		pWall->bGrowing = false;
+		pWall->Trail.StartDerez(fNow, globals.fTrailSpikeDelay, globals.fTrailDerezTime);
+	}
+}
+
 void CLightCycleLooseWalls::Update(float fNow, float fFrameTime)
 {
 	const LIGHTCYCLE_GLOBALS& globals = CLightCycleButeMgr::Instance()->GetGlobals();

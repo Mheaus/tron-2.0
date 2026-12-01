@@ -49,6 +49,7 @@ public:
 	void	Toggle() {m_bEnabled = !m_bEnabled;}
 
 protected:
+	void	ApplyTextScale();
 
 	LT_POLYGT4		m_Poly;
 
@@ -76,6 +77,8 @@ protected:
 	uint32			m_InfoBadColor;
 
 	float			m_fScale;
+
+	float			m_fScaleY;
 	float			m_x;
 	float			m_y;
 	float			m_dbgx;

@@ -111,6 +111,52 @@ struct LIGHTCYCLE_SPEEDS
 	float	fMaxWallDist;
 };
 
+// The voice line kinds of the riders, in the order of the retail name table (OBJECT.LTO 0x102d5a04).
+enum ELightCycleDialog
+{
+	kLCDialog_AIStart = 0,
+	kLCDialog_AICrash,
+	kLCDialog_AISpeedBoost,
+	kLCDialog_PlayerCrash,
+	kLCDialog_PlayerSpeedBoost,
+	kLCDialog_StartWallFollow,
+	kLCDialog_WallFollowingPlayerInSight,
+	kLCDialog_WallFollowPlayerClose,
+	kLCDialog_JustPassedPlayer,
+	kLCDialog_HuntingPlayer,
+	kLCDialog_LostPlayerStillChasing,
+	kLCDialog_LostPlayer,
+	kLCDialog_Stuck,
+	kLCDialog_GoingBetweenWalls,
+	kLCDialog_PlayerTurnsAway,
+	kLCDialog_PlayerCloseBehind,
+	kLCDialog_PlayerCloseInFront,
+	kLCDialog_Count
+};
+
+struct LIGHTCYCLE_DIALOG_KIND
+{
+	std::vector<uint32>	sounds;		// dialogue sound ids
+	float				fPriority;
+};
+
+// [CycleDialogN]: one set of voice lines.
+struct LIGHTCYCLE_DIALOG
+{
+	LIGHTCYCLE_DIALOG_KIND	kinds[kLCDialog_Count];
+};
+
+// [CycleDialogParams]
+struct LIGHTCYCLE_DIALOG_PARAMS
+{
+	float	fMinInterval;
+	float	fMaxInterval;
+	bool	bLocalToPlayer;
+	bool	bPriorityWithDist;
+	float	fMaxDist;
+	float	fSoundRadius;
+};
+
 class CLightCycleButeMgr : public CGameButeMgr
 {
 	public :
@@ -137,15 +183,21 @@ class CLightCycleButeMgr : public CGameButeMgr
 
 		int		GetNumColors() const { return (int)m_Colors.size(); }
 
+		const LIGHTCYCLE_DIALOG_PARAMS&	GetDialogParams() const { return m_DialogParams; }
+		const LIGHTCYCLE_DIALOG*		GetDialog(int nId) const;
+
 	private :
 
 		float	ReadFloat(const char* szTag, const char* szKey);
 		void	ReadString(const char* szTag, const char* szKey, char* szOut, uint32 nSize);
+		void	ReadDialogs();
 
 		LIGHTCYCLE_GLOBALS					m_Globals;
 		std::vector<LIGHTCYCLE_TYPE*>		m_Types;
 		std::vector<LIGHTCYCLE_MOD*>		m_Mods;
 		std::vector<LIGHTCYCLE_COLOR*>		m_Colors;
+		std::vector<LIGHTCYCLE_DIALOG*>		m_Dialogs;
+		LIGHTCYCLE_DIALOG_PARAMS			m_DialogParams;
 		int									m_nMissingKeys;
 };
 

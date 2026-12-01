@@ -19,12 +19,21 @@
 #define LCI_MISSILE_FIRE			12	// S->C missile id, point, direction
 #define LCI_MISSILE_END				13	// S->C missile id, point
 #define LCI_TRAIL_SEVER				14	// S->C cyclist id, point: the cut part of the trail becomes a loose wall
-#define LCI_WALL_SPIKE				15	// S->C color id, from, to: a spike wall grows
+#define LCI_WALL_SPIKE				15	// S->C color id, from, to, first wall of the spike: a spike wall grows
 #define LCI_TURBO_CURSE				16	// S->C duration: another cycle used a turbo curse
 #define LCI_TRAIL_EXTEND			17	// S->C cyclist id, max trail length: a wall extender
 #define LCI_POWERUP_FORCE			18	// S->C the player cycle must use its powerup now (force use)
-#define LCI_POWERUP_TAKEN			19	// S->C another cycle grabbed the powerup of the player
+#define LCI_POWERUP_TAKEN			19	// S->C name id of the taker: another cycle grabbed the powerup of the player
 #define LCI_TRAIL_RESET				20	// S->C a wall reset: the player trail starts again under the cycle
+#define LCI_CYCLE_DIALOG			21	// S->C dialogue sound id, local to player, rider point, radius: a rider voice line
+#define LCI_GRAB_RESULT				22	// S->C ELightCycleGrab, name id of the cycle that lost its powerup
+
+enum ELightCycleGrab
+{
+	kLCGrab_FromCycle = 0,
+	kLCGrab_FromGrid,
+	kLCGrab_None
+};
 
 // Powerup types in the order of the [Powerup<n>] sections of LightCycles.txt.
 enum LightCyclePowerupType

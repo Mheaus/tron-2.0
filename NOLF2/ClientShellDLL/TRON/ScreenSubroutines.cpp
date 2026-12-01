@@ -157,6 +157,7 @@ CScreenSubroutines::CScreenSubroutines()
 	m_bRatingsCreated = false;
 	m_pHotRating = LTNULL;
 	m_bPointsBarHot = false;
+	m_bHotAnchor = false;
 	m_nPendingHelpId = 0;
 	m_nPendingHelpPopup = 0;
 	m_nSavedScreenGlow = 0;
@@ -2317,6 +2318,7 @@ void CScreenSubroutines::CreateHotStr(const char* szText)
 	m_pHotStr->SetAlignmentH(CUI_HALIGN_LEFT);
 	m_pHotStr->SetWrapWidth((uint16)(m_fToolTipWidth * fScale));
 	m_pHotStr->SetColor(m_nToolTipColor);
+	m_bHotAnchor = false;
 	PlaceHotInfo();
 }
 
@@ -2337,11 +2339,17 @@ void CScreenSubroutines::PlaceHotInfo()
 
 	float fScreenW = (float)g_pInterfaceResMgr->GetScreenWidth();
 	float fScreenH = (float)g_pInterfaceResMgr->GetScreenHeight();
-	float fOffset = TOOLTIP_CURSOR_OFFSET * fScale;
-	float x = ((float)m_nMouseX > fScreenW * 0.5f) ? (float)m_nMouseX - fBoxW - fOffset * 0.5f
-												  : (float)m_nMouseX + fOffset;
-	float y = ((float)m_nMouseY > fScreenH * 0.5f) ? (float)m_nMouseY - fBoxH - fOffset * 0.5f
-												  : (float)m_nMouseY + fOffset;
+	float x, y;
+	if (m_bHotAnchor)
+		PlaceAtAnchor(fBoxW, fBoxH, fScreenW, fScreenH, x, y);
+	else
+	{
+		float fOffset = TOOLTIP_CURSOR_OFFSET * fScale;
+		x = ((float)m_nMouseX > fScreenW * 0.5f) ? (float)m_nMouseX - fBoxW - fOffset * 0.5f
+												 : (float)m_nMouseX + fOffset;
+		y = ((float)m_nMouseY > fScreenH * 0.5f) ? (float)m_nMouseY - fBoxH - fOffset * 0.5f
+												 : (float)m_nMouseY + fOffset;
+	}
 	x = LTCLAMP(x, 0.0f, LTMAX(0.0f, fScreenW - fBoxW));
 	y = LTCLAMP(y, 0.0f, LTMAX(0.0f, fScreenH - fBoxH));
 
@@ -2356,6 +2364,32 @@ void CScreenSubroutines::PlaceHotInfo()
 	g_pDrawPrim->SetRGBA(&m_ToolTipFrame[0], m_nToolTipFrameColor);
 	for (int i = 1; i < 5; i++)
 		g_pDrawPrim->SetRGBA(&m_ToolTipFrame[i], m_nToolTipColor);
+}
+
+// Retail 1014d550: centred above the anchor, else below it, else beside it.
+// The margin and the offset are screen pixels.
+void CScreenSubroutines::PlaceAtAnchor(float fBoxW, float fBoxH, float fScreenW, float fScreenH,
+	float & x, float & y) const
+{
+	const float kMargin = 10.0f;
+	const float kOffset = 16.0f;
+	float ax = (float)m_HotAnchor.x, ay = (float)m_HotAnchor.y;
+
+	x = LTCLAMP(ax - fBoxW * 0.5f, kMargin, LTMAX(kMargin, fScreenW - kMargin - fBoxW));
+	y = ay - kOffset - fBoxH;
+	if (y >= kMargin)
+		return;
+	y = ay + kOffset;
+	if (y + fBoxH <= fScreenH - kMargin)
+		return;
+
+	float fSideOffset = (float)((int)fScreenW / (int)fScreenH) * kOffset;
+	y = ay - fBoxH * 0.5f;
+	x = ax - fSideOffset - fBoxW;
+	if (x < kMargin)
+		x = ax + fSideOffset;
+	if (y < kMargin || y + fBoxH > fScreenH - kMargin)
+		y = (fScreenH - fBoxH) * 0.5f;
 }
 
 // Retail Clear: every installed subroutine goes back to its library.
@@ -2829,12 +2863,24 @@ bool CScreenSubroutines::OnRatingsMouseMove(int x, int y)
 void CScreenSubroutines::BuildHotRatingInfo()
 {
 	char szText[1024] = "";
+	LTIntPt anchor;
 	if (m_pHotRating)
+	{
 		m_pHotRating->GetToolTip(szText, sizeof(szText));
+		anchor = m_pHotRating->GetToolTipPoint();
+	}
 	else if (m_bPointsBarHot)
+	{
 		LoadSubroutineString(3862, szText, sizeof(szText));
+		anchor = m_PointsBar.GetToolTipPoint();
+	}
 	if (szText[0])
+	{
 		CreateHotStr(szText);
+		m_bHotAnchor = true;
+		m_HotAnchor = anchor;
+		PlaceHotInfo();
+	}
 }
 
 // Retail 1007fde0: a fast second click on a rating row counts as a click.

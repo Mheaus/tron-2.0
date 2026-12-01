@@ -154,6 +154,7 @@ protected:
 	TextColorRuns m_HotColorRuns;
 	void		CreateHotStr(const char* szText);
 	void		PlaceHotInfo();
+	void		PlaceAtAnchor(float fBoxW, float fBoxH, float fScreenW, float fScreenH, float & x, float & y) const;
 	bool		IsToolTipVisible();
 
 	void		BuildHotSubInfo();
@@ -230,6 +231,8 @@ protected:
 	bool			m_bRatingsCreated;
 	CRatingCtrl *	m_pHotRating;
 	bool			m_bPointsBarHot;
+	bool			m_bHotAnchor;	// the tooltip sits at m_HotAnchor, not at the mouse
+	LTIntPt			m_HotAnchor;
 	void		CreateRatings();
 	void		DestroyRatings();
 	bool		AreRatingsActive() const;

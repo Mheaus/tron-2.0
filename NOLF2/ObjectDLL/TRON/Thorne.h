@@ -89,6 +89,7 @@ class CThorne : public GameBase, public IHitBoxUser
 		LTObjRef		m_hBall;
 		LTObjRef		m_hHitBox;
 		ModelSkeleton	m_eModelSkeleton;
+		ModelId			m_eModelId;
 		CWeapons		m_Weapons;
 		uint8			m_nWeaponId;
 		uint8			m_nAmmoId;

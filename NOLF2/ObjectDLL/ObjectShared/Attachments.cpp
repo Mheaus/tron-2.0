@@ -20,6 +20,9 @@
 #include "PlayerObj.h"
 #include "PlayerButes.h"
 #include "Weapon.h"
+#ifdef _TRONBUILD
+#include "PowerArmor.h"
+#endif
 #include "AIUtils.h"
 #include "CharacterMgr.h"
 
@@ -1006,6 +1009,16 @@ LTBOOL CAttachments::HandleProjectileImpact(CProjectile* pProjectile, IntersectI
 		if ( !pPosition->HasAttachment() ) continue;
 
 		CAttachment* pAttachment = pPosition->GetAttachment();
+#ifdef _TRONBUILD
+		if ( pAttachment->GetType() == ATTACHMENT_TYPE_OBJECT && IsKindOf( pAttachment->GetModel(), "PowerArmor" ) )
+		{
+			if ( !PowerArmor::HandleProjectileImpact( pProjectile, pPosition, m_hObject, eModelSkeleton, eModelNode ) ||
+				!pPosition->HasAttachment() )
+			{
+				continue;
+			}
+		}
+#endif
 		if ( pAttachment->HandleProjectileImpact(pProjectile, pPosition, iInfo, vDir, vFrom, eModelSkeleton, eModelNode) )
 		{
 			return LTTRUE;

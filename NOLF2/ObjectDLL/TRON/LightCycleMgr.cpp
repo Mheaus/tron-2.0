@@ -4,6 +4,7 @@
 #include "LightCycleButeMgr.h"
 #include "MsgIDs.h"
 #include "PlayerObj.h"
+#include "CharacterMgr.h"
 #include "LightCyclePowerup.h"
 #include <stdlib.h>
 
@@ -67,6 +68,7 @@ void CLightCycleMgr::Term()
 	m_Cyclists.clear();
 	m_Missiles.clear();
 	m_LooseWalls.Clear();
+	m_Dialog.Reset();
 	if (g_pLightCycleMgr == this)
 	{
 		g_pLightCycleMgr = NULL;
@@ -157,7 +159,50 @@ bool CLightCycleMgr::AddCyclist(HOBJECT hObj, ILightCycleRider* pRider, uint8 nC
 			pColor ? pColor->szName : "?", vStart.x, vStart.y, vStart.z);
 	}
 
+	// Retail (OBJECT.LTO 0x100507f2): a new AI rider speaks at once.
+	if (hObj != GetPlayerCyclist())
+	{
+		m_Dialog.PlayNext();
+		RequestDialog(hObj, kLCDialog_AIStart);
+	}
+
 	return true;
+}
+
+HOBJECT CLightCycleMgr::GetPlayerCyclist() const
+{
+	CPlayerObj* pPlayer = g_pCharacterMgr ? g_pCharacterMgr->FindPlayer() : NULL;
+	if (!pPlayer || !FindCyclist(pPlayer->m_hObject)) return LTNULL;
+	return pPlayer->m_hObject;
+}
+
+HOBJECT CLightCycleMgr::FindNearestAI(const LTVector& vPoint) const
+{
+	HOBJECT hPlayer = GetPlayerCyclist();
+	HOBJECT hBest = LTNULL;
+	float fBest = 0.0f;
+	for (uint32 i = 0; i < m_Cyclists.size(); i++)
+	{
+		const Cyclist* pCyclist = m_Cyclists[i];
+		if (pCyclist->bCrashed || !pCyclist->hObject || pCyclist->hObject == hPlayer) continue;
+		float fDist = GetFloorPoint(pCyclist->hObject).DistSqr(vPoint);
+		if (!hBest || fDist < fBest)
+		{
+			hBest = pCyclist->hObject;
+			fBest = fDist;
+		}
+	}
+	return hBest;
+}
+
+void CLightCycleMgr::RequestDialog(HOBJECT hSpeaker, int nKind)
+{
+	const Cyclist* pCyclist = FindCyclist(hSpeaker);
+	if (!pCyclist) return;
+	HOBJECT hPlayer = GetPlayerCyclist();
+	LTVector vPlayer;
+	if (hPlayer) vPlayer = GetFloorPoint(hPlayer);
+	m_Dialog.Request(hSpeaker, pCyclist->nColorId, nKind, GetFloorPoint(hSpeaker), hPlayer ? &vPlayer : NULL);
 }
 
 void CLightCycleMgr::DeleteCyclist(uint32 i)
@@ -244,6 +289,21 @@ void CLightCycleMgr::Crash(HOBJECT hObj, const LTVector& vPoint)
 
 	SendPoint(LCI_DEREZ_CYCLIST, pCyclist, vPoint);
 
+	// Retail 0x10050bd6: an AI rider says a crash line. After a player crash a rider near him speaks at once.
+	if (hObj != GetPlayerCyclist())
+	{
+		RequestDialog(hObj, kLCDialog_AICrash);
+	}
+	else
+	{
+		HOBJECT hSpeaker = FindNearestAI(vPoint);
+		if (hSpeaker)
+		{
+			m_Dialog.PlayNext();
+			RequestDialog(hSpeaker, kLCDialog_PlayerCrash);
+		}
+	}
+
 	if (pCyclist->pRider)
 	{
 		pCyclist->pRider->OnLightCycleCrash(vPoint);
@@ -310,6 +370,7 @@ void CLightCycleMgr::Update()
 	float fFrameTime = g_pLTServer->GetFrameTime();
 	m_LooseWalls.Update(fNow, fFrameTime);
 	UpdateMissiles(fNow, fFrameTime);
+	m_Dialog.Update(GetPlayerCyclist() != LTNULL, [this](HOBJECT hSpeaker) { return FindCyclist(hSpeaker) != NULL; });
 
 	for (uint32 i = 0; i < m_Cyclists.size(); )
 	{
@@ -476,6 +537,7 @@ void CLightCycleMgr::UseTrailSpike(HOBJECT hOwner, const LTVector& vFloorPoint, 
 	if (vRight.MagSqr() < 0.01f) return;
 	vRight.Normalize();
 	float fDist = CLightCycleButeMgr::Instance()->GetGlobals().fTrailSpikeDist;
+	m_LooseWalls.StopSpikes(pOwner->nColorId, g_pLTServer->GetTime());
 
 	// Retail (OBJECT.LTO 0x100bdac0): each wall starts 48 units to a side of the cycle point, so the cycle rides
 	// on through the gap, and grows outward.
@@ -491,6 +553,7 @@ void CLightCycleMgr::UseTrailSpike(HOBJECT hOwner, const LTVector& vFloorPoint, 
 		cMsg.Writeuint8(pOwner->nColorId);
 		cMsg.WriteLTVector(vFrom);
 		cMsg.WriteLTVector(vTo);
+		cMsg.Writebool(nSide < 0);
 		g_pLTServer->SendToClient(cMsg.Read(), LTNULL, MESSAGE_GUARANTEED);
 	}
 
@@ -661,13 +724,22 @@ void CLightCycleMgr::UsePowerup(HOBJECT hUser, uint8 nType)
 			if (pBest)
 			{
 				uint8 nTaken = pBest->pRider->GetHeldLightCyclePowerup();
-				pBest->pRider->TakeLightCyclePowerup();
-				if (pUser->pRider) pUser->pRider->GiveLightCyclePowerup(nTaken);
+				pBest->pRider->TakeLightCyclePowerup(pUser->nNameId);
+				if (pUser->pRider)
+				{
+					pUser->pRider->GiveLightCyclePowerup(nTaken);
+					pUser->pRider->OnLightCycleGrab(kLCGrab_FromCycle, pBest->nNameId);
+				}
 				if (m_bDebug) g_pLTServer->CPrint("LTCYCLE %s grabs %s from %s", ObjName(hUser).szName, g_aszLCPowerupNames[nTaken], ObjName(pBest->hObject).szName);
 			}
-			else if (!LightCyclePowerup::GiveNearest(hUser))
+			else if (LightCyclePowerup::GiveNearest(hUser))
 			{
-				g_pLTServer->CPrint("LightCycleMgr: no powerup to grab for %s.", ObjName(hUser).szName);
+				if (pUser->pRider) pUser->pRider->OnLightCycleGrab(kLCGrab_FromGrid, 0);
+			}
+			else
+			{
+				if (m_bDebug) g_pLTServer->CPrint("LTCYCLE %s finds no powerup to grab", ObjName(hUser).szName);
+				if (pUser->pRider) pUser->pRider->OnLightCycleGrab(kLCGrab_None, 0);
 			}
 		}
 		break;
