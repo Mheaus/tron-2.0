@@ -314,16 +314,19 @@ bool Optimizer::OnTrigger(HOBJECT hSender, const CParsedMsg &cMsg)
 	if( cMsg.GetArg(0) == s_cTok_Activate )
 	{
 		HandleActivate(hSender);
+		return true;
 	}
-	else if( cMsg.GetArg(0) == s_cTok_AddPSet && cMsg.GetArgCount() > 1 )
+	if( cMsg.GetArg(0) == s_cTok_AddPSet && cMsg.GetArgCount() > 1 )
 	{
 		m_byPSets |= ParsePSetDigits(cMsg.GetArg(1).c_str());
+		return true;
 	}
-	else if( cMsg.GetArg(0) == s_cTok_RemovePSet && cMsg.GetArgCount() > 1 )
+	if( cMsg.GetArg(0) == s_cTok_RemovePSet && cMsg.GetArgCount() > 1 )
 	{
 		m_byPSets &= ~ParsePSetDigits(cMsg.GetArg(1).c_str());
+		return true;
 	}
-	else if( cMsg.GetArg(0) == s_cTok_Hidden && cMsg.GetArgCount() > 1 )
+	if( cMsg.GetArg(0) == s_cTok_Hidden && cMsg.GetArgCount() > 1 )
 	{
 		if( cMsg.GetArg(1) == "1" || stricmp(cMsg.GetArg(1).c_str(), "TRUE") == 0 )
 			KillLoopingSound();
