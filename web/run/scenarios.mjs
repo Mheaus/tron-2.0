@@ -439,12 +439,9 @@ export const SCENARIOS = {
         return Object.keys(azerty).length;
       } },
       { wait: 1000, shot: 'keys-0-main' },
-      { mark: true, press: ['ArrowDown', 'ArrowDown', 'ArrowDown', 'Enter'], gap: 300 },
-      { waitFor: /screen: ScreenOptions/, since: 'mark', timeout: 5000 },
-      { wait: 1000, mark: true, press: ['ArrowDown', 'ArrowDown', 'Enter'], gap: 300 },
-      { waitFor: /screen: ScreenControls/, since: 'mark', timeout: 5000 },
-      { wait: 1000, mark: true, press: ['Enter'], gap: 300 },
-      { waitFor: /screen: ScreenConfigure/, since: 'mark', timeout: 5000 },
+      { menu: 'ScreenOptions' },
+      { wait: 1000, menu: 'ScreenControls' },
+      { wait: 1000, menu: 'ScreenConfigure' },
       { wait: 2000, shot: 'keys-1-configure' },
       { press: ['ArrowDown', 'ArrowDown', 'Enter'], gap: 300 },
       { wait: 1000, shot: 'keys-2-view' },
@@ -455,6 +452,55 @@ export const SCENARIOS = {
       semicolonIsM: /web input: the key at scancode 51 \(;\) is U\+006D/.test(text),
       quoteIsU: /web input: the key at scancode 52 \('\) is U\+00F9/.test(text),
     }),
+  },
+
+  // Text input: create a profile and type its name. "é" comes as a keydown with that key, as from the
+  // French "2" key. The profile file name shows what the edit control got.
+  'profile-name': {
+    query: '?env=LT_CONSOLE_STDERR=1',
+    steps: [
+      { waitFor: /screen: ScreenMain/, timeout: 60000 },
+      { wait: 2000, menu: 'ScreenProfile' },
+      { wait: 1000, shot: 'profile-0', press: ['Enter'] },
+      { wait: 1000, shot: 'profile-1-edit' },
+      { press: Array(16).fill('Backspace'), gap: 80 },
+      { type: 'Web Testx' },
+      { press: ['Backspace'] },
+      { eval: () => {
+        document.getElementById('screen').focus();
+        window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Digit2', key: 'é' }));
+        window.dispatchEvent(new KeyboardEvent('keyup', { code: 'Digit2', key: 'é' }));
+      } },
+      { wait: 1000, shot: 'profile-2-typed', mark: true, press: ['Enter'] },
+      { waitFor: /persist: page wrote \/persist\/Profiles\//, since: 'mark', timeout: 10000 },
+      { wait: 2000, shot: 'profile-3-created' },
+    ],
+    checks: (text) => ({ profileFile: /persist: page wrote \/persist\/Profiles\/Web Test\.txt/.test(text) }),
+  },
+
+  // Text input with a Latin-1 letter: the host session name takes any character. "é" comes as a
+  // keydown with that key, as from the French "2" key. On the way, Join opens and goes back: the browser
+  // build has no server directory.
+  'host-name': {
+    steps: [
+      { waitFor: /screen: ScreenMain/, timeout: 60000 },
+      { wait: 2000, menu: 'ScreenMulti' },
+      { wait: 1000, menu: 'ScreenJoin' },
+      { wait: 3000, shot: 'host-0-join', press: ['Escape'] },
+      { wait: 1500, menu: 'ScreenJoinLAN' },
+      { wait: 3000, shot: 'host-1-joinlan', press: ['Escape'] },
+      { wait: 1500, menu: 'ScreenHost' },
+      { wait: 1000, press: ['Enter'] },
+      { wait: 1000, press: Array(40).fill('Backspace'), gap: 40 },
+      { type: 'Ren' },
+      { eval: () => {
+        document.getElementById('screen').focus();
+        window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Digit2', key: 'é' }));
+        window.dispatchEvent(new KeyboardEvent('keyup', { code: 'Digit2', key: 'é' }));
+      } },
+      { wait: 1000, shot: 'host-2-typed', press: ['Enter'] },
+      { wait: 1500, shot: 'host-3-done' },
+    ],
   },
 
   // The folder button: persist() runs in its click, then the pick starts the game.

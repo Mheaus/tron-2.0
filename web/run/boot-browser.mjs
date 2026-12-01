@@ -160,6 +160,30 @@ for (const step of scenario.steps) {
     if (lines.includes('page crashed')) throw new Error('page crashed');
     if (step.press) for (const key of [].concat(step.press)) { await page.keyboard.press(key); await page.waitForTimeout(step.gap ?? 150); }
     if (step.type) await page.keyboard.type(step.type, { delay: 80 });
+    // Opens the menu item that leads to step.menu (a screen name). The items before it change with the
+    // player data (Continue shows only with a save), so this tries Down x k, Enter, and goes back with
+    // Escape from a wrong screen. A menu selects its first item again after Escape. If Enter opens no
+    // screen, Up x k goes back to the first item.
+    if (step.menu) {
+      const target = new RegExp(`screen: ${step.menu}$`);
+      let reached = false;
+      for (let k = 0; k < 8 && !reached; k++) {
+        const from = lines.length;
+        for (let i = 0; i < k; i++) { await page.keyboard.press('ArrowDown'); await page.waitForTimeout(200); }
+        await page.keyboard.press('Enter');
+        const line = await waitFor(/screen: \w+$/, 4000, from).catch(() => null);
+        if (line && target.test(line)) { record(`harness: menu ${step.menu} after ${k} Down`); reached = true; break; }
+        if (!line) {
+          for (let i = 0; i < k; i++) { await page.keyboard.press('ArrowUp'); await page.waitForTimeout(200); }
+          continue;
+        }
+        const back = lines.length;
+        await page.keyboard.press('Escape');
+        await waitFor(/screen: \w+$/, 4000, back).catch(() => null);
+        await page.waitForTimeout(600);
+      }
+      if (!reached) throw new Error(`menu: no item leads to ${step.menu}`);
+    }
     if (step.down) await page.keyboard.down(step.down);
     if (step.up) await page.keyboard.up(step.up);
     if (step.move) { const [x, y] = await canvasPoint(...step.move); await page.mouse.move(x, y, { steps: 5 }); }
