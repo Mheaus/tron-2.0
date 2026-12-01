@@ -316,6 +316,7 @@ CUserProfile::CUserProfile()
 	m_fLCCamYaw = 94.0f;
 	m_fLCPlayerPitch = 0.0f;
 	m_bInvertLCMouse = LTFALSE;
+	m_bDiscAutoAim = LTFALSE;
 #endif
 
 	m_bCrosshair = LTTRUE;
@@ -733,6 +734,7 @@ void CUserProfile::LoadGameOptions()
 	m_fLCCamPitch = m_buteMgr.GetFloat(s_aTagName,"LCCamPitch",55.0f);
 	m_fLCCamYaw = m_buteMgr.GetFloat(s_aTagName,"LCCamYaw",94.0f);
 	m_fLCPlayerPitch = m_buteMgr.GetFloat(s_aTagName,"LCPlayerPitch",0.0f);
+	m_bDiscAutoAim = (LTBOOL)m_buteMgr.GetInt(s_aTagName,"DiscAutoAim",0);
 #endif
 
 	m_bCrosshair = (LTBOOL)m_buteMgr.GetInt(s_aTagName,"UseCrosshair",1);
@@ -931,6 +933,7 @@ void CUserProfile::SaveGameOptions()
 	m_buteMgr.SetFloat(s_aTagName,"LCCamPitch",m_fLCCamPitch);
 	m_buteMgr.SetFloat(s_aTagName,"LCCamYaw",m_fLCCamYaw);
 	m_buteMgr.SetFloat(s_aTagName,"LCPlayerPitch",m_fLCPlayerPitch);
+	m_buteMgr.SetInt(s_aTagName,"DiscAutoAim",(int)m_bDiscAutoAim);
 #endif
 
 	
@@ -1165,6 +1168,7 @@ void CUserProfile::ApplyLightCycleOptions()
 	WriteConsoleFloat("LCCamPitch",m_fLCCamPitch);
 	WriteConsoleFloat("LCCamYaw",m_fLCCamYaw);
 	WriteConsoleFloat("LCPlayerPitch",m_fLCPlayerPitch);
+	WriteConsoleInt("DiscAutoAim",(int)m_bDiscAutoAim);
 }
 
 void CUserProfile::SetLightCycleOptions()

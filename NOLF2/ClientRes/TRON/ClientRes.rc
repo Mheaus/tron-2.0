@@ -452,6 +452,8 @@ BEGIN
     IDS_HELP_LC_DIALOG "Toggles light cycle dialogue."
     IDS_LC_INVERT_MOUSE "Invert light cycle camera control"
     IDS_HELP_LC_INVERT_MOUSE "Inverts the y-axis on your mouse camera controls while on a light cycle."
+    IDS_DISC_AUTOAIM "Disc auto aims at enemies"
+    IDS_HELP_DISC_AUTOAIM "Activating this feature will allow discs fired with a single click to automatically aim at enemies."
 END
 
 #endif    // English (U.S.) resources

@@ -47,6 +47,7 @@ protected:
 	int					m_nLCCamSpeed;
 	int					m_nLCCamLag;
 	LTBOOL				m_bLCDialog;
+	LTBOOL				m_bDiscAutoAim;
 
 	CLTGUICycleCtrl		*m_pDifficultyCtrl;			// The difficulty control
 

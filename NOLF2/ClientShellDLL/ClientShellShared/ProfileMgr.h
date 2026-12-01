@@ -276,6 +276,8 @@ public:
 	float				m_fLCCamYaw;	// degrees
 	float				m_fLCPlayerPitch;	// radians
 	LTBOOL				m_bInvertLCMouse;
+	// [Game] DiscAutoAim (retail CSHELL 0x100ecd8b, default 0). The console variable has the same name.
+	LTBOOL				m_bDiscAutoAim;
 
 	// [WeaponBindings] WeaponN: the command of the weapon in slot N of the weapon HUD.
 	enum { kNumWeaponSlots = 10 };
