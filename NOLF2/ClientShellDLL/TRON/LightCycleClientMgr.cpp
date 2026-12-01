@@ -583,6 +583,7 @@ void CLightCycleClientMgr::OnLocalCycleOn(bool bOn)
 	{
 		g_pPlayerMgr->SetExternalCamera(LTFALSE);
 		RemoveLocalModel();
+		g_pPlayerMgr->GetMoveMgr()->SetDimsOverride(LTNULL);
 		m_fRetryTime = -1.0f;
 		SaveCameraToProfile();
 	}
@@ -894,6 +895,7 @@ void CLightCycleClientMgr::CreateLocalModel(const LIGHTCYCLE_COLOR* pColor)
 		return;
 	}
 	UpdateLocalModel();
+	SetRiderDims();
 
 	// The super cycle is open: RiderFX shows the rider on it.
 	if (pColor->szRiderFX[0])
@@ -1403,4 +1405,20 @@ void CLightCycleClientMgr::ToggleCameraView()
 
 	// Retail 0x1009cb8e keeps this toggle in the profile.
 	SaveCameraToProfile();
+}
+
+// Retail (OBJECT.LTO 0x10066f31, 0x100bb26f, 0x100bcd60): the rider gets the dims (4, h, 4), with h the
+// animation height of the cycle model. The cycle passes under the low planes of the levels (m06-03).
+void CLightCycleClientMgr::SetRiderDims()
+{
+	LTVector vAnimDims(0.0f, 0.0f, 0.0f);
+	if (g_pCommonLT->GetModelAnimUserDims(m_hLocalModel, &vAnimDims, g_pLTClient->GetModelAnimation(m_hLocalModel)) != LT_OK || vAnimDims.y <= 0.0f)
+	{
+		g_pLTClient->CPrint("LightCycleClientMgr: the cycle model has no animation dims. The rider keeps the dims of the player.");
+		return;
+	}
+
+	LTVector vDims(LIGHTCYCLE_PLAYER_SIZE, vAnimDims.y, LIGHTCYCLE_PLAYER_SIZE);
+	g_pPlayerMgr->GetMoveMgr()->SetDimsOverride(&vDims);
+	if (m_bDebug) g_pLTClient->CPrint("LTCYCLE local rider dims (%.1f %.1f %.1f)", vDims.x, vDims.y, vDims.z);
 }
