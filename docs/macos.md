@@ -158,8 +158,79 @@ time. The network timeouts too.
 | `LT_GL_SWAP_INTERVAL=<n>` | Overrides the swap interval of the presentation parameters. ANGLE on Metal still syncs to the display with 0. |
 | `LT_GL_NO_PRESENT=1` | Benchmark: `Present` waits for the GPU with `glFinish` and does not swap, so the display sync does not cap the frame rate. The window shows nothing new. |
 | `LT_DEBUG_INPUTFILE=<file>` | Reads each line of the file as an input event, then deletes the file: `keydown <SDL key name>` (`_` for a space, for example `Left_Ctrl`), `keyup <name>`, `mousedown 1\|3`, `mouseup 1\|3`, `motion <dx> <dy>`, `moveto <x> <y>` (window position, also used by the next button events), `wheel <dy>` (a mouse wheel event: positive is up), `console <command>` (an engine console command, for example `console ResizeScreen 1280 800`), `text <string>` (text input events with the rest of the line, as typed characters: edit boxes take them). A key line keeps the modifier keys of the file, so `keydown Left_Option` then `keydown Return` is Alt+Enter. On macOS, SDL names Alt `Left Option`. Tests use it to play a game window that does not have the focus. The game renames the file before it reads it, so a line written during the read stays for the next frame. A key name gives the key of the current keyboard layout: on AZERTY, `q` presses the key in the A position. `keydown #<SDL scancode>` presses a physical key, for example `#52` for the key right of `;` (`ù` on AZERTY). |
+| `LT_TESTBOT=<file>` | Turns on the test bot. It reads commands from the file (see Test bot below). |
 | `LT_DEBUG_DISC=1` | Logs `LTDISC thrown`, `recall sent` and `returned` with the game time. |
 | `ANGLE_DEFAULT_PLATFORM` | The game sets `metal` if the variable is empty. Set `gl` to try the ANGLE OpenGL back end. |
+
+## Test bot
+
+`LT_TESTBOT=<command file>` turns on a bot that plays the player, for test agents. It is off by default,
+and only the Tron build has it. The bot reads command lines from the file, runs them one after the other,
+and writes one result line for each command. It drives the player with the game commands (forward, jump,
+fire, activate, the choice keys) and the view angles, so the normal movement, weapon and activation code
+runs, and the triggers and the scripts of the level act as in real play. It never teleports the player,
+except with `setpos`.
+
+- **Command file:** the game renames the file before it reads it, as `LT_DEBUG_INPUTFILE`. Append lines to
+  it at any time. A line `@<id> <command>` gives the id of the result line; without it the bot numbers
+  the commands `b1`, `b2`... A line that starts with `#` is a comment. `abort` acts at once: it stops the
+  running command and empties the queue.
+- **Results:** `<file>.log` gets `LTBOT <id> start <command>`, then `LTBOT <id> ok <text>` or
+  `LTBOT <id> fail <reason>`, and `info` lines (for example the path of a walk). The game log gets the
+  same lines. A failure empties the queue: the next commands expect its result. A dead player fails each
+  command except `load`, `quickload`, `state`, `log` and `wait`.
+- **Status:** `<file>.status.json` is written 4 times a second: time, game state, screen, world, position,
+  view, health, energy, weapons, the target of the reticle, the open decision window or archive bin, the
+  characters with a talk icon, the open walk-in triggers, the running command and the last result.
+- **Timeouts:** each command has a timeout in game seconds (60 by default, more for `goto`, `fight`, `load`
+  and `ride-route`). `timeout <s>` at the end of a command sets it.
+
+### Driver
+
+`tools/tron/testbot.mjs` starts a silent game (`ALSOFT_DRIVERS=null`, `LT_NO_RAISE=1`), sends a script of
+commands and waits for the result of each one. It stops at the first failure and stops the game at the end.
+
+```sh
+node tools/tron/testbot.mjs --rundir /tmp/run --world m01-01 --out /tmp/out script.txt
+```
+
+`--load <slot>` starts from a save, `--attach <command file>` drives a game that runs already,
+`--timescale <n>` speeds the game up. The script also takes the driver lines `wait-for log <regex>`,
+`grab <regex>` (the groups on the last result become `$1` to `$9`), `expect <regex>`, `shot <name>` (with
+`LT_GL_DUMP`) and `?<command>` (a failure does not stop the script). The transcript is `<out>/run.txt`.
+
+### Commands
+
+Objects are level object names (`DS1.End`, `Byte`), or `<x> <y> <z>`.
+
+| Command | What it does |
+|---|---|
+| `goto <object> [radius] [straight\|grid] [walk]` | Walks there. The server gives a path on the AI volumes. Where a level has no volumes, the bot searches a path on the world: rays find the floors, the walls, the ledges to jump up (up to 56) and the gaps to jump over (up to 160). Without progress, it plans the leg again, jumps, presses activate (a door) and steps aside. A teleport at the goal is an arrival. `straight` walks in a line. |
+| `enter <trigger>` | Walks into a trigger box and waits until it fires. While the trigger is locked, it waits. If it does not fire, the bot jumps, then walks out and back in. |
+| `face <object>`, `look <pitch>`, `turn <degrees>` | Turns the view to an object, sets the pitch (degrees, up is positive), or turns. |
+| `move forward\|back\|left\|right <s>`, `press <command> [s]` | Holds a movement, or a game command by name (`jump`, `crouch`, `activate`, `fire`, `defend`...) or by id. `press` reports the highest rise of the feet, to measure a jump. |
+| `use [object] [hold <s>]` | Walks into reach, aims until the reticle targets the object, and presses activate. It holds the key during an energy transfer (bits). Without an object, it activates the target of the reticle. |
+| `talk [character]` | Like `use`. Without a name, it waits for a character with a talk icon and talks to it. |
+| `answer <n>` | Picks choice `n` of the open decision window. |
+| `download <bin> <slot or item>` | Opens the archive bin and downloads the slot (number or item name). |
+| `weapon <name>`, `fire [at <object>] [s]`, `hold-fire [s]`, `release`, `recall`, `throw-disc at <object>` | Weapons. `hold-fire` without a time holds the fire key until `release`. `recall` calls the disc back. |
+| `fight [radius] [nochase] [minhealth <percent>]` | Aims at the nearest visible enemy (the reticle class of the character) and fires, with side steps that never go off a ledge. It walks to the enemies it cannot see, unless `nochase`. It ends when no enemy is left, or fails when the health is low. |
+| `wait <s>` | Waits in game time. |
+| `wait-for msg <text>` | A level message that contains the text, for example `wait-for msg PickupDisc hidden 0`. It also sees the messages since the start of the last action, so an event that the action caused is not lost. |
+| `wait-for trigger <name>` | A message from this object (for a trigger: its commands). |
+| `wait-for talk`, `wait-for walkin` | A character with a talk icon; a walk-in trigger that unlocked since the last action (the newest first). |
+| `wait-for still [s]` | The player does not move for `s` seconds, for example at the end of a lift. |
+| `wait-for objective <id> [done\|current\|optional]`, `wait-for object <name> gone\|exists\|dead\|alive\|hidden\|visible\|near <d>` | Server state. |
+| `wait-for decision\|bin\|playing\|idle`, `wait-for world <name>`, `wait-for screen <name>` | Client state. |
+| `save <slot>`, `load <slot>`, `quicksave`, `quickload` | The same calls as the menus and the keys. `load` ends when the player is in the world again. |
+| `state [radius]` | Writes `<file>.state.json`: the status, and from the server the player (health, energy, permission sets), the objectives, and the objects near the player (name, class, position, distance, line of sight, alignment, health, trigger lock). |
+| `ride-route <file>` | Light cycles: rides the next race with the autopilot on a route file of `LT_LC_ROUTE`, and ends with the race. |
+| `scan <x0> <z0> <x1> <z1> <step> [top]`, `string <id>` | Debug: a map of floor heights in the log; the text of a string id. |
+| `console <command>`, `cmd <level command>`, `asplayer <level command>`, `setpos <x> <y> <z>` | Escapes that skip the rules of play. Do not use them in a proof. |
+
+A trigger sends its commands with the player as sender: the bot reads the trigger as the owner of the
+message. The talk icons and the walk-in triggers come from level messages, so a load starts both lists
+again empty.
 
 ## Program warm-up
 
