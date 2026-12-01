@@ -117,9 +117,11 @@ void FilterStartPointsByGameType(GameStartPoint::StartPointList& lstStartPts, ui
 {
 	const char* szWanted = GetLightCycleStartPointType(nLightCycleMode);
 	GameStartPoint::StartPointList lstMatch;
+	bool bDebug = getenv("LT_DEBUG_LIGHTCYCLE") != NULL;
 	for (uint32 i = 0; i < lstStartPts.size(); i++)
 	{
 		const std::string& sType = lstStartPts[i]->GetGameType();
+		if (bDebug) g_pLTServer->CPrint("LTCYCLE start point %s type \"%s\" wanted %s", GetObjectName(lstStartPts[i]->m_hObject), sType.c_str(), szWanted);
 		if (sType.empty() || !stricmp(sType.c_str(), szWanted))
 		{
 			lstMatch.push_back(lstStartPts[i]);
