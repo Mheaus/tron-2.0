@@ -119,6 +119,11 @@ CMoveMgr::CMoveMgr()
 	g_pMoveMgr = this;
 
 	m_vWantedDims.Init(1, 1, 1);
+#ifdef _TRONBUILD
+	m_vAnimDims.Init(1, 1, 1);
+	m_vDimsOverride.Init(1, 1, 1);
+	m_bDimsOverride = false;
+#endif
 
     m_hObject = LTNULL;
 
@@ -1835,6 +1840,11 @@ void CMoveMgr::UpdatePlayerAnimation()
 		oldDims = m_vWantedDims;
 		m_vWantedDims.Init(1.0f, 1.0f, 1.0f);
 		g_pCommonLT->GetModelAnimUserDims(m_hObject, &m_vWantedDims, modelAnim);
+#ifdef _TRONBUILD
+		m_vAnimDims = m_vWantedDims;
+		if (m_bDimsOverride)
+			m_vWantedDims = m_vDimsOverride;
+#endif
 
 		// Figure out a position offset.
 		LTVector offset;
@@ -3010,3 +3020,33 @@ float CMoveMgr::GetCurrentHeightDifference( ) const
 
 	return (m_vStandDims.y - vDims.y);
 }
+#ifdef _TRONBUILD
+// The bottom of the mover stays on the floor when the height changes.
+void CMoveMgr::SetDimsOverride(const LTVector* pDims)
+{
+	LTVector vOldDims;
+	if (m_hObject)
+		g_pPhysicsLT->GetObjectDims(m_hObject, &vOldDims);
+	m_bDimsOverride = (pDims != LTNULL);
+	if (pDims)
+		m_vDimsOverride = *pDims;
+	m_vWantedDims = m_bDimsOverride ? m_vDimsOverride : m_vAnimDims;
+
+	if (!m_hObject || AreDimsCorrect())
+		return;
+
+	LTVector vOffset(0.0f, m_vWantedDims.y - vOldDims.y, 0.0f);
+	if (vOffset.y > 0.0f)
+	{
+		// Go up first: a taller box at the same center goes into the floor.
+		LTVector vPos;
+		g_pLTClient->GetObjectPos(m_hObject, &vPos);
+		vPos += vOffset;
+		g_pLTClient->SetObjectPos(m_hObject, &vPos);
+		ResetDims();
+		return;
+	}
+	vOffset.y -= 0.01f;
+	ResetDims(&vOffset);
+}
+#endif
