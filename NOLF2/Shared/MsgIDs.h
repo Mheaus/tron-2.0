@@ -111,6 +111,7 @@
 	#define MPROJ_START_ARM_BLOCK                13
 #ifdef _TRONBUILD
 	#define MPROJ_STOP_CONTROL                   14 // Client to Server- the fire key is up, the disc stops following the control line (retail)
+	#define MPROJ_DESTROY                       150 // Server to projectile- the owner gets the DestroyProjectile command, the disc goes away in flight (retail)
 	#define MPROJ_PRANKSTER_REMOVED             201 // Server to Client- the Prankster Bit is removed, the weapon can fire again (retail)
 	#define MPROJ_PRANKSTER_DETONATE            202 // Client to Server- the fire key is up, the Prankster Bit detonates (retail)
 #endif
