@@ -261,7 +261,6 @@ protected:
 
 	// ABM new stuff
 	uint16			m_nVersion;			// Jet's version number (major, minor, sub)
-	bool			m_bVersionFromSave;	// the next version from the server gives no level points
 
 	uint32			m_nEnergy;			// energy for shields, ammo, subroutines
 	uint32			m_nMaxEnergy;

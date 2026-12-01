@@ -58,7 +58,6 @@ CTronPlayerStats::CTronPlayerStats()
 	m_nEnergy			= 100;
 	m_nMaxEnergy		= 100;
 	m_nVersion			= 100;
-	m_bVersionFromSave	= false;
 	m_nCurrentWeapon	= WMGR_INVALID_ID;
 	m_nCurrentAmmo		= WMGR_INVALID_ID;
 
@@ -360,7 +359,6 @@ void CTronPlayerStats::Clear()
 
 	ClearPermissions();
 	m_nVersion = 100; // version 1.0.0
-	m_bVersionFromSave = false;
 	g_pHUDMgr->QueueUpdate(kHUDVersion);
 	m_RatingMgr.Reset();
 }
@@ -1195,7 +1193,6 @@ void CTronPlayerStats::Load(ILTMessage_Read *pMsg)
 			(int)CVersionMgr::kSaveVersion__TronNotes);
 	}
 
-	m_bVersionFromSave = true;
 	if (g_pVersionMgr->GetCurrentSaveVersion() >= CVersionMgr::kSaveVersion__TronRatings)
 	{
 		m_nVersion = pMsg->Readuint16();
@@ -1204,9 +1201,11 @@ void CTronPlayerStats::Load(ILTMessage_Read *pMsg)
 	}
 	else
 	{
-		// The Jet version comes again from the server, but the points of the past levels are lost.
+		// The server sends the build points again after the load. From version 1.0.0, the
+		// player gets the points of each level already gained, once.
 		m_RatingMgr.Reset();
-		g_pLTClient->CPrint("CTronPlayerStats::Load: this save is older than save version %d. The performance ratings start at 0 with no points.",
+		m_nVersion = 100;
+		g_pLTClient->CPrint("CTronPlayerStats::Load: this save is older than save version %d. The ratings start at 0, and the points of the past levels come with the build points.",
 			(int)CVersionMgr::kSaveVersion__TronRatings);
 	}
 
@@ -1734,14 +1733,7 @@ void CTronPlayerStats::SetJetVersion(uint16 iVersion)
 	const int nOldVersion = m_nVersion;
 	m_nVersion = iVersion;
 	g_pHUDMgr->QueueUpdate(kHUDVersion);
-
-	// After a new game or a load, the server sends the build points that the client already has.
-	if (!m_bVersionFromSave)
-		OnBuildPointsChanged(nOldVersion, iVersion);
-	else if (iVersion != nOldVersion)
-		g_pLTClient->CPrint("CTronPlayerStats: Jet version %d.%d.%d from the server, the client had %d.%d.%d. No level points for the change.",
-			iVersion / 100, (iVersion / 10) % 10, iVersion % 10, nOldVersion / 100, (nOldVersion / 10) % 10, nOldVersion % 10);
-	m_bVersionFromSave = false;
+	OnBuildPointsChanged(nOldVersion, iVersion);
 }
 
 // Retail CSHELL.DLL 100ab610: each new major version gives the points of a level,

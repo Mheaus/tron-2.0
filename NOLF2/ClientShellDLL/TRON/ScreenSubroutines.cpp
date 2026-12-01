@@ -2836,3 +2836,11 @@ void CScreenSubroutines::BuildHotRatingInfo()
 	if (szText[0])
 		CreateHotStr(szText);
 }
+
+// Retail 1007fde0: a fast second click on a rating row counts as a click.
+LTBOOL CScreenSubroutines::OnLButtonDblClick(int x, int y)
+{
+	if (m_bDoneIntro && m_pHotRating)
+		return OnLButtonDown(x, y);
+	return CBaseScreen::OnLButtonDblClick(x, y);
+}

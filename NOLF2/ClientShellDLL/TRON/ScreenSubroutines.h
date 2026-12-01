@@ -55,6 +55,7 @@ public:
 	LTBOOL		OnMouseMove(int x, int y);
 	LTBOOL		OnLButtonDown(int x, int y);
 	LTBOOL		OnRButtonDown(int x, int y);
+	LTBOOL		OnLButtonDblClick(int x, int y);
 	LTBOOL		HandleKeyDown(int key, int rep);
 	LTBOOL		HandleKeyUp(int key);
 	void		Escape();
