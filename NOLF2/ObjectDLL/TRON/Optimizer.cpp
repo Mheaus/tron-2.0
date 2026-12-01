@@ -200,7 +200,9 @@ void Optimizer::SetDimsFromAnim()
 
 void Optimizer::InitialUpdate()
 {
-	g_pCommonLT->SetObjectFlags(m_hObject, OFT_User, USRFLG_CAN_ACTIVATE, USRFLG_CAN_ACTIVATE);
+	// Retail OBJECT.LTO 0x10030b20 sets 0x200010 and 0x2: the use key reaches it at the long range.
+	const uint32 dwActivateFlags = USRFLG_CAN_ACTIVATE | USRFLG_LONG_ACTIVATION | USRFLG_PSET_RING;
+	g_pCommonLT->SetObjectFlags(m_hObject, OFT_User, dwActivateFlags, dwActivateFlags);
 	SET_OBJECT_PSETS_USER_FLAGS(m_hObject, m_byPSets);
 	CreateSFXMsg();
 	SetNextUpdate(kUpdateDelta);
