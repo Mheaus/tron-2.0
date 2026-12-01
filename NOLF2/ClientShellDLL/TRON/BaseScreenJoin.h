@@ -67,6 +67,9 @@ protected:
 
 	static std::vector<JoinServer>	s_Servers;
 	static int	s_nSelected;
+	// The address of the selected server. A new query keeps the selection with it.
+	static std::string	s_sSelectedAddress;
+	static void	SelectServer(int nServer);
 	static bool	s_bInternet;
 	static uint16	s_nScanPort;
 

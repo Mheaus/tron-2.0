@@ -79,6 +79,7 @@ namespace
 
 std::vector<JoinServer> CBaseScreenJoin::s_Servers;
 int CBaseScreenJoin::s_nSelected = -1;
+std::string CBaseScreenJoin::s_sSelectedAddress;
 bool CBaseScreenJoin::s_bInternet = false;
 uint16 CBaseScreenJoin::s_nScanPort = 27888;
 
@@ -203,6 +204,12 @@ void CBaseScreenJoin::UpdateJoinButton()
 	m_pJoin->Enable(GetSelectedServer() != LTNULL);
 }
 
+void CBaseScreenJoin::SelectServer(int nServer)
+{
+	s_nSelected = (nServer >= 0 && nServer < (int)s_Servers.size()) ? nServer : -1;
+	s_sSelectedAddress = s_nSelected >= 0 ? s_Servers[s_nSelected].GetAddress() : std::string();
+}
+
 const JoinServer* CBaseScreenJoin::GetSelectedServer()
 {
 	if (s_nSelected < 0 || s_nSelected >= (int)s_Servers.size())
@@ -254,6 +261,11 @@ bool CBaseScreenJoin::QueryLANServers(uint16 nPort)
 
 	if (res != LT_ALREADYEXISTS)
 		g_pLTClient->RemoveInternetDriver();
+	for (size_t i = 0; i < s_Servers.size(); i++)
+	{
+		if (s_Servers[i].GetAddress() == s_sSelectedAddress)
+			s_nSelected = (int)i;
+	}
 	return bOk;
 }
 

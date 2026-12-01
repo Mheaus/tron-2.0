@@ -210,7 +210,7 @@ void CScreenJoinServerList::FindServers()
 	if (s_bInternet)
 	{
 		s_Servers.clear();
-		s_nSelected = -1;
+		SelectServer(-1);
 		SetStatus(kStrStatusIdle);
 		g_pLTClient->CPrint("JoinServerList: the port has no Internet server directory. The Internet list stays empty.");
 		UpdateJoinButton();
@@ -242,7 +242,7 @@ bool CScreenJoinServerList::PassesFilters(const JoinServer& server) const
 
 void CScreenJoinServerList::FillList()
 {
-	std::string sSelected = GetSelectedServer() ? GetSelectedServer()->GetAddress() : std::string();
+	std::string sSelected = s_sSelectedAddress;
 	m_pServerList->ClearSelection();
 	m_pServerList->RemoveAll();
 	m_RowServers.clear();
@@ -293,7 +293,7 @@ void CScreenJoinServerList::FillList()
 		if (server.GetAddress() == sSelected)
 			nSelectRow = (uint16)r;
 	}
-	s_nSelected = nSelectRow != CLTGUIListCtrl::kNoSelection ? m_RowServers[nSelectRow] : -1;
+	SelectServer(nSelectRow != CLTGUIListCtrl::kNoSelection ? m_RowServers[nSelectRow] : -1);
 	if (nSelectRow != CLTGUIListCtrl::kNoSelection)
 		m_pServerList->SetSelection(nSelectRow);
 	UpdateJoinButton();
@@ -308,7 +308,11 @@ void CScreenJoinServerList::OnFocus(LTBOOL bFocus)
 		m_pPort->Show(!s_bInternet);
 		m_pPort->Enable(!s_bInternet);
 		UpdateData(LTFALSE);
-		FindServers();
+		// The two tabs are one screen for the player: a return from Server Info does not query again.
+		if (m_pScreenMgr->GetLastScreenID() == SCREEN_ID_SERVER_INFO)
+			FillList();
+		else
+			FindServers();
 	}
 	else
 		UpdateData(LTTRUE);
@@ -371,7 +375,7 @@ uint32 CScreenJoinServerList::OnCommand(uint32 dwCommand, uintptr_t dwParam1, ui
 	case CMD_SL_SELECT_SERVER:
 		{
 			CLTGUICtrl* pRow = m_pServerList->GetSelectedControl();
-			s_nSelected = pRow ? (int)pRow->GetParam1() : -1;
+			SelectServer(pRow ? (int)pRow->GetParam1() : -1);
 			UpdateJoinButton();
 		}
 		break;

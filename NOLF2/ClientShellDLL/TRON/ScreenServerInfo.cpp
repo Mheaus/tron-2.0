@@ -117,11 +117,6 @@ uint32 CScreenServerInfo::OnCommand(uint32 dwCommand, uintptr_t dwParam1, uint32
 		{
 			std::string sAddress = pServer->GetAddress();
 			QueryLANServers(s_nScanPort);
-			for (size_t i = 0; i < s_Servers.size(); i++)
-			{
-				if (s_Servers[i].GetAddress() == sAddress)
-					s_nSelected = (int)i;
-			}
 			if (s_nSelected < 0)
 				g_pLTClient->CPrint("ServerInfo: %s does not answer the LAN query.", sAddress.c_str());
 		}
