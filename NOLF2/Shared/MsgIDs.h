@@ -78,6 +78,7 @@
 	#define MWEAPFIRE_DISC                2
 #ifdef _TRONBUILD
 	#define MWEAPFIRE_BALL                3
+	#define MWEAPFIRE_SUFFUSION           4
 #endif
 
 ///////////////////////////////////////////
