@@ -33,6 +33,7 @@ class CProjectilePrankster : public CProjectile
 
 		uint32 EngineMessageFn( uint32 messageID, void *pData, LTFLOAT fData );
 		uint32 ObjectMessageFn( HOBJECT hSender, ILTMessage_Read *pMsg );
+		virtual void AddSpecialFX();
 
 	private :
 
