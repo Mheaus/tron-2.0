@@ -640,11 +640,7 @@ LTBOOL CArcCtrl::Render()
 	g_pDrawPrim->SetAlphaTestMode(DRAWPRIM_NOALPHATEST);
 	g_pDrawPrim->SetAlphaBlendMode(DRAWPRIM_BLEND_MOD_SRCALPHA);
 
-	// iterate through all ArcSectors and adjust their positions, draw programmer art
-	for (int i = 0; i < m_nNumSegments; i++)
-	{
-		m_SectorArray[i].Render(m_hObj, m_szSocketName);
-	}
+	PlaceSectors();
 
 	// Reduce animation time if needed
 	if (m_fAnimTime > 0.0f)
@@ -661,6 +657,18 @@ LTBOOL CArcCtrl::Render()
 			g_pDrawPrim->DrawPrim(m_pOutlinePrims, m_nOutlinePrims);
 	}
 	return LTTRUE;
+}
+
+// Put the pieces of each sector on the sockets of the associated model.
+void CArcCtrl::PlaceSectors()
+{
+	if (m_bHasChangedAppearance)
+		Build();
+
+	for (int i = 0; i < m_nNumSegments; i++)
+	{
+		m_SectorArray[i].Render(m_hObj, m_szSocketName);
+	}
 }
 
 // ----------------------------------------------------------------------- //

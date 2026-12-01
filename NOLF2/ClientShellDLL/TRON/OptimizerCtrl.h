@@ -28,10 +28,10 @@ public:
 
 	void		Optimize(PlayerSubroutine * pSub);
 	void		Update();
+	void		PlaceSubPiece();
 
 private:
 	void			DestroySubPiece();
-	void			PlaceSubPiece();
 
 	bool			m_bInit;
 	bool			m_bHasSub;		// the optimize animation runs

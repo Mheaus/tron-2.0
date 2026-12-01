@@ -138,6 +138,7 @@ public:
 	virtual ~CArcCtrl();
 
 	LTBOOL		Render();
+	void		PlaceSectors();
 
 	LTBOOL		Init();
 	LTBOOL		Init(LTIntPt pos, float fInner, float fOuter, int nNumSegments);
