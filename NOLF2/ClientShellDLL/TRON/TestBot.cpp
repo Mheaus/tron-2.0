@@ -205,6 +205,8 @@ CTestBot::CTestBot()
 	m_nNextRequest = 1;
 	m_nWorldEntries = 0;
 	m_nLastStartMsgs = 0;
+	m_nMsgTotal = 0;
+	m_nLastActionTotal = 0;
 	memset(m_abHeld, 0, sizeof(m_abHeld));
 	memset(m_abWasHeld, 0, sizeof(m_abWasHeld));
 	m_bFireLatched = false;
@@ -458,11 +460,16 @@ void CTestBot::OnMessage(ILTMessage_Read* pMsg)
 		pMsg->ReadString(s_szText, sizeof(s_szText));
 		msg.sSender = s_szText;
 		pMsg->ReadString(s_szText, sizeof(s_szText));
+		msg.sOwner = s_szText;
+		pMsg->ReadString(s_szText, sizeof(s_szText));
 		msg.sTargets = s_szText;
 		pMsg->ReadString(s_szText, sizeof(s_szText));
 		msg.sMsg = s_szText;
+		msg.nFlags = pMsg->Readuint8();
 		m_LevelMsgs.push_back(msg);
+		m_nMsgTotal++;
 		TrackTalkIcon(msg);
+		TrackWalkIn(msg);
 		if (m_LevelMsgs.size() > 4000)
 		{
 			const size_t nDrop = 2000;
@@ -894,6 +901,7 @@ void CTestBot::StartCommand(Command& cmd)
 	cmd.nValue = 0;
 	// wait-for msg sees the messages since the start of the last action: an action can cause its event before the wait starts.
 	bool bAction = cmd.sVerb != "wait" && cmd.sVerb != "wait-for" && cmd.sVerb != "state" && cmd.sVerb != "log";
+	if (bAction) m_nLastActionTotal = m_nMsgTotal;
 	if (bAction) m_nLastStartMsgs = m_LevelMsgs.size();
 	cmd.nMsgSeen = LTMIN(m_nLastStartMsgs, m_LevelMsgs.size());
 	cmd.move.eState = Mover::kIdle;
@@ -906,11 +914,11 @@ void CTestBot::StartCommand(Command& cmd)
 		cmd.aArgs.resize(cmd.aArgs.size() - 2);
 	}
 	const std::string& v = cmd.sVerb;
-	if (v == "goto" || v == "face" || v == "use" || v == "talk" || v == "download" || v == "throw-disc")
+	if (v == "goto" || v == "enter" || v == "face" || v == "use" || v == "talk" || v == "download" || v == "throw-disc")
 	{
 		size_t nArg = (v == "throw-disc" && !cmd.aArgs.empty() && Lower(cmd.aArgs[0]) == "at") ? 1 : 0;
 		ParseTarget(cmd, nArg);
-		if (v == "goto") cmd.fTimeout = LTMAX(cmd.fTimeout, 120.0f);
+		if (v == "goto" || v == "enter") cmd.fTimeout = LTMAX(cmd.fTimeout, 120.0f);
 	}
 	else if (v == "fire" && cmd.aArgs.size() >= 2 && Lower(cmd.aArgs[0]) == "at")
 	{
@@ -1060,6 +1068,93 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			return kFail;
 		}
 		sResult = Format("at (%.0f %.0f %.0f), waypoint %u of %u", vPos.x, vPos.y, vPos.z, (unsigned)cmd.move.nNext, (unsigned)cmd.move.aPoints.size());
+		return kRunning;
+	}
+	if (v == "enter")
+	{
+		// Stage 0: find the trigger. 1: walk to its centre. 2: wait for it to fire; while it is locked, wait.
+		// 3: walk out of its box, then back to 1. A trigger fires on a touch, and a touch needs a move.
+		if (cmd.nStage == 0)
+		{
+			Status eStatus = ResolveTarget(cmd, sResult);
+			if (eStatus != kOk) return eStatus;
+			cmd.nStage = 1;
+			cmd.nValue = 0;
+		}
+		for (; cmd.nMsgSeen < m_LevelMsgs.size(); ++cmd.nMsgSeen)
+		{
+			if (IsFrom(m_LevelMsgs[cmd.nMsgSeen], cmd.sTarget))
+			{
+				sResult = cmd.sTarget + " fired: " + m_LevelMsgs[cmd.nMsgSeen].sTargets + " " + m_LevelMsgs[cmd.nMsgSeen].sMsg;
+				return kOk;
+			}
+		}
+		if (cmd.nStage == 1 || cmd.nStage == 3)
+		{
+			LTVector vPos, vDims;
+			GetPlayerPos(vPos, vDims);
+			LTVector vIn = vPos - cmd.vTarget;
+			bool bInside = fabsf(vIn.x) < cmd.vDims.x - 4.0f && fabsf(vIn.z) < cmd.vDims.z - 4.0f && fabsf(vIn.y) < cmd.vDims.y + vDims.y;
+			if (cmd.nStage == 1 && bInside && IsPlaying())
+			{
+				cmd.move.eState = Mover::kIdle;
+				cmd.nStage = 2;
+				cmd.fStageTime = fNow;
+				cmd.nRequest = 0;
+				return kRunning;
+			}
+			if (cmd.move.eState == Mover::kIdle)
+			{
+				LTVector vGoal = cmd.vTarget;
+				if (cmd.nStage == 3)
+				{
+					LTVector vOut = vPos - cmd.vTarget;
+					vOut.y = 0.0f;
+					if (vOut.MagSqr() < 1.0f) vOut = LTVector(1.0f, 0.0f, 0.0f);
+					vOut.Normalize();
+					vGoal = cmd.vTarget + vOut * (LTMAX(cmd.vDims.x, cmd.vDims.z) + 64.0f);
+					vGoal.y = vPos.y - vDims.y;
+				}
+				StartMove(cmd.move, vGoal, cmd.nStage == 1 ? 16.0f : 24.0f, Mover::kVolumes, false, cmd.nStage == 3);
+			}
+			Mover::State eMove = UpdateMove(cmd.move);
+			if (eMove == Mover::kFailed)
+			{
+				sResult = "cannot reach " + cmd.sTarget + ": " + cmd.move.sNote;
+				return kFail;
+			}
+			if (eMove == Mover::kArrived)
+			{
+				cmd.move.eState = Mover::kIdle;
+				cmd.nStage = cmd.nStage == 1 ? 2 : 1;
+				cmd.fStageTime = fNow;
+				cmd.nRequest = 0;
+			}
+			return kRunning;
+		}
+		if (cmd.nStage == 2)
+		{
+			const Reply* pReply = cmd.nRequest ? GetReply(cmd.nRequest) : LTNULL;
+			if (!pReply || (pReply->bDone && fNow - cmd.fValue > 0.5f))
+			{
+				bool bLocked = pReply && pReply->sText.find("\"locked\":true") != std::string::npos;
+				if (pReply && !bLocked && fNow - cmd.fStageTime > 1.5f)
+				{
+					if (++cmd.nValue > 3)
+					{
+						sResult = cmd.sTarget + " does not fire: " + pReply->sText;
+						return kFail;
+					}
+					cmd.nStage = 3;
+					return kRunning;
+				}
+				if (bLocked) cmd.fStageTime = fNow;
+				sResult = bLocked ? "waiting in " + cmd.sTarget + ": it is locked" : "waiting in " + cmd.sTarget;
+				cmd.nRequest = SendRequest("obj " + cmd.sTarget);
+				cmd.fValue = fNow;
+			}
+			return kRunning;
+		}
 		return kRunning;
 	}
 	if (v == "use" || v == "talk" || v == "download")
@@ -1489,8 +1584,8 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			for (; cmd.nMsgSeen < m_LevelMsgs.size(); ++cmd.nMsgSeen)
 			{
 				const LevelMsg& msg = m_LevelMsgs[cmd.nMsgSeen];
-				std::string sText = msg.sSender + " > " + msg.sTargets + " " + msg.sMsg;
-				if ((sKind == "trigger" && Lower(msg.sSender) == Lower(sPattern)) || (sKind == "msg" && Contains(sText, sPattern)))
+				std::string sText = msg.sSender + (msg.sOwner.empty() ? "" : "/" + msg.sOwner) + " > " + msg.sTargets + " " + msg.sMsg;
+				if ((sKind == "trigger" && IsFrom(msg, sPattern)) || (sKind == "msg" && Contains(sText, sPattern)))
 				{
 					sResult = sText;
 					return kOk;
@@ -1578,6 +1673,30 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			}
 			return m_Talkers.empty() ? kRunning : kOk;
 		}
+		if (sKind == "still")
+		{
+			// The player stops moving, for example at the end of a lift ride.
+			float fStill = sArg.empty() ? 1.0f : (float)atof(sArg.c_str());
+			LTVector vPos, vDims;
+			if (!IsPlaying() || !GetPlayerPos(vPos, vDims)) return kRunning;
+			if (cmd.nStage == 0 || vPos.Dist(cmd.vAim) > 4.0f)
+			{
+				cmd.nStage = 1;
+				cmd.vAim = vPos;
+				cmd.fStageTime = fNow;
+			}
+			sResult = Format("still at (%.0f %.0f %.0f)", vPos.x, vPos.y - vDims.y, vPos.z);
+			return fNow - cmd.fStageTime >= fStill ? kOk : kRunning;
+		}
+		if (sKind == "walkin")
+		{
+			// Only the triggers that unlock after the start of the last action, the newest first.
+			for (size_t i = m_WalkIns.size(); i-- > 0;)
+			{
+				if (m_WalkIns[i].second >= m_nLastActionTotal) sResult += (sResult.empty() ? "" : " ") + m_WalkIns[i].first;
+			}
+			return sResult.empty() ? kRunning : kOk;
+		}
 		if (sKind == "bin")
 		{
 			return g_pDecision && g_pDecision->IsVisible() && g_pDecision->IsArchiveBin() ? kOk : kRunning;
@@ -1619,7 +1738,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			bool bBusy = (g_pTronPlayerMgr && g_pTronPlayerMgr->IsTransferringEnergy()) || (g_pDecision && g_pDecision->IsVisible());
 			return !bBusy && IsPlaying() ? kOk : kRunning;
 		}
-		sResult = "wait-for needs msg, trigger, objective, object, decision, bin, playing, world, screen or idle";
+		sResult = "wait-for needs msg, trigger, talk, walkin, still, objective, object, decision, bin, playing, world, screen or idle";
 		return kFail;
 	}
 	if (v == "save" || v == "quicksave")
@@ -1805,6 +1924,9 @@ std::string CTestBot::DescribeClient()
 		}
 	}
 	if (m_bCurrent) s += ",\"command\":{\"id\":" + JsonString(m_Current.sId.c_str()) + ",\"line\":" + JsonString(m_Current.sLine.c_str()) + "}";
+	s += ",\"walkins\":[";
+	for (size_t i = 0; i < m_WalkIns.size(); ++i) s += (i ? "," : "") + JsonString(m_WalkIns[i].first.c_str());
+	s += "]";
 	s += ",\"talkers\":[";
 	for (std::map<std::string, std::string>::iterator it = m_Talkers.begin(); it != m_Talkers.end(); ++it)
 	{
@@ -1875,4 +1997,26 @@ void CTestBot::OnEnterWorld()
 	m_nWorldEntries++;
 	// A load restores the talk icons without level messages: the list starts again empty.
 	m_Talkers.clear();
+	m_WalkIns.clear();
+}
+
+void CTestBot::TrackWalkIn(const LevelMsg& msg)
+{
+	for (size_t i = 0; i < m_WalkIns.size(); ++i)
+	{
+		bool bFired = IsFrom(msg, m_WalkIns[i].first);
+		bool bLocked = Lower(msg.sTargets) == Lower(m_WalkIns[i].first) && Lower(msg.sMsg).compare(0, 4, "lock") == 0;
+		if (bFired || bLocked)
+		{
+			m_WalkIns.erase(m_WalkIns.begin() + i);
+			--i;
+		}
+	}
+	if (msg.nFlags & kTestBotLevelMsg_WalkIn) m_WalkIns.push_back(std::make_pair(msg.sTargets, m_nMsgTotal));
+}
+
+// True if the object sends the message, or owns it: a trigger sends its commands with the player as sender.
+bool CTestBot::IsFrom(const LevelMsg& msg, const std::string& sName)
+{
+	return Lower(msg.sSender) == Lower(sName) || Lower(msg.sOwner) == Lower(sName);
 }

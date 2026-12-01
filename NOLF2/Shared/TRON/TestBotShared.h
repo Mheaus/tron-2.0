@@ -8,8 +8,16 @@ enum TestBotMsg
 	kTestBotMsg_Request = 0,
 	// Server to client: uint32 request id, uint8 ok, HOBJECT object (can be null), string text.
 	kTestBotMsg_Reply = 1,
-	// Server to client: a level message. string sender name, string targets, string message.
+	// Server to client: a level message. string sender name, string owner name (the default target, for
+	// example the trigger that sends it), string targets, string message, uint8 flags.
 	kTestBotMsg_LevelMsg = 2,
+};
+
+// Flags of kTestBotMsg_LevelMsg.
+enum TestBotLevelMsgFlags
+{
+	// The message unlocks a trigger that the player can walk into.
+	kTestBotLevelMsg_WalkIn = 1,
 };
 
 // The longest text of a request or a reply.

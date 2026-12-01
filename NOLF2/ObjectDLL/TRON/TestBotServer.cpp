@@ -11,6 +11,7 @@
 #include "AIVolumeMgr.h"
 #include "AIVolume.h"
 #include "AIVolumeNeighbor.h"
+#include "Trigger.h"
 #include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -77,6 +78,13 @@ namespace
 		szClass[0] = '\0';
 		g_pLTServer->GetClassName(g_pLTServer->GetObjectClass(hObj), szClass, sizeof(szClass));
 		return szClass;
+	}
+
+	Trigger* GetTrigger(HOBJECT hObj)
+	{
+		static HCLASS s_hTrigger = g_pLTServer->GetClass("Trigger");
+		if (!hObj || !g_pLTServer->IsKindOf(g_pLTServer->GetObjectClass(hObj), s_hTrigger)) return LTNULL;
+		return (Trigger*)g_pLTServer->HandleToObject(hObj);
 	}
 
 	CCharacter* GetCharacter(HOBJECT hObj)
@@ -162,6 +170,11 @@ namespace
 		{
 			LTVector vEye = GetEyePos(pPlayer);
 			AppendF(s, ",\"dist\":%.0f,\"los\":%s", vEye.Dist(vPos), HasLineOfSight(vEye, hObj, pPlayer->m_hObject) ? "true" : "false");
+		}
+		Trigger* pTrigger = GetTrigger(hObj);
+		if (pTrigger)
+		{
+			AppendF(s, ",\"locked\":%s,\"playerTrigger\":%s", pTrigger->IsLocked() ? "true" : "false", pTrigger->IsPlayerTriggerable() ? "true" : "false");
 		}
 		CCharacter* pChar = GetCharacter(hObj);
 		if (pChar)
@@ -483,6 +496,16 @@ namespace
 	}
 }
 
+// True if the message unlocks a trigger that the player can walk into. Only a single target is checked.
+static bool IsWalkInUnlock(const char* szTargets, const char* szMsg)
+{
+	if (!szTargets || !szMsg || strnicmp(szMsg, "unlock", 6) != 0 || strchr(szTargets, ' ')) return false;
+	HOBJECT hObj = LTNULL;
+	if (FindNamedObject(szTargets, hObj, LTTRUE) != LT_OK) return false;
+	Trigger* pTrigger = GetTrigger(hObj);
+	return pTrigger && pTrigger->IsPlayerTriggerable();
+}
+
 bool TestBotServer::IsEnabled()
 {
 	static const char* s_szFile = getenv("LT_TESTBOT");
@@ -500,14 +523,16 @@ void TestBotServer::OnMessage(HCLIENT hSender, ILTMessage_Read* pMsg)
 	HandleRequest(hSender, nId, s_szRequest);
 }
 
-void TestBotServer::OnLevelMsg(ILTBaseClass* pSender, const char* szTargets, const char* szMsg)
+void TestBotServer::OnLevelMsg(ILTBaseClass* pSender, ILTBaseClass* pOwner, const char* szTargets, const char* szMsg)
 {
 	if (!IsEnabled()) return;
 	CAutoMessage cMsg;
 	cMsg.Writeuint8(MID_TESTBOT);
 	cMsg.Writeuint8(kTestBotMsg_LevelMsg);
 	cMsg.WriteString(pSender ? GetName(pSender->m_hObject).c_str() : "");
+	cMsg.WriteString(pOwner && pOwner != pSender ? GetName(pOwner->m_hObject).c_str() : "");
 	cMsg.WriteString(szTargets ? szTargets : "");
 	cMsg.WriteString(szMsg ? szMsg : "");
+	cMsg.Writeuint8(IsWalkInUnlock(szTargets, szMsg) ? kTestBotLevelMsg_WalkIn : 0);
 	g_pLTServer->SendToClient(cMsg.Read(), LTNULL, MESSAGE_GUARANTEED);
 }

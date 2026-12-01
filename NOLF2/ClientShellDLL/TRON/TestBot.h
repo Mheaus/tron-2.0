@@ -99,8 +99,10 @@ class CTestBot
 		struct LevelMsg
 		{
 			std::string	sSender;
+			std::string	sOwner;		// the default target of the command, for example the trigger
 			std::string	sTargets;
 			std::string	sMsg;
+			uint8		nFlags;
 		};
 
 		void	ReadCommandFile();
@@ -154,11 +156,17 @@ class CTestBot
 		std::vector<LevelMsg>	m_LevelMsgs;
 		// The characters that show a talk icon (AskIcon, ListenIcon, SayIcon), from the level messages. Key: lower case name.
 		std::map<std::string, std::string>	m_Talkers;
+		// The unlocked triggers that the player can walk into, the newest last. A trigger leaves the list when it fires or locks.
+		std::vector<std::pair<std::string, uint32> >	m_WalkIns;	// name, number of the unlock message
+		uint32		m_nMsgTotal;		// the number of level messages since the start
+		uint32		m_nLastActionTotal;	// m_nMsgTotal at the start of the last action command
+		void	TrackWalkIn(const LevelMsg& msg);
 		std::string	m_sWorld;
 		int			m_nWorldEntries;
 		size_t		m_nLastStartMsgs;	// the message count at the start of the last action command
 		void	TrackTalkIcon(const LevelMsg& msg);
 		std::string	FirstTalker();
+		static bool	IsFrom(const LevelMsg& msg, const std::string& sName);
 
 		enum { kMaxCommands = 256 };
 		bool		m_abHeld[kMaxCommands];

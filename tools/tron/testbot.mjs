@@ -16,6 +16,7 @@
 //   wait-for log <regex> [timeout <s>]   wait for a new line of the game log
 //   expect <regex>                       the text of the last result must match
 //   shot <name>                          copy the last frame dump to <out>/<name>.png (needs LT_GL_DUMP and ImageMagick)
+//   grab <regex>                         keep the groups of the regex on the last result as $1 to $9 for the next lines
 //   ?<command>                           a failure of this command does not stop the script
 // Each bot command gets the id s<line number>. The script stops at the first failure.
 import { spawn, spawnSync } from "node:child_process";
@@ -114,6 +115,7 @@ const pollGame = () => {
 };
 
 let lastResult = "";
+let vars = [];
 let failed = false;
 const lines = readFileSync(scriptPath, "utf8").split("\n");
 const start = Date.now();
@@ -122,6 +124,7 @@ for (let n = 0; n < lines.length && !failed; n++) {
   if (!line || line.startsWith("#")) continue;
   const optional = line.startsWith("?");
   if (optional) line = line.slice(1).trim();
+  line = line.replace(/\$(\d)/g, (_, d) => vars[Number(d) - 1] ?? "");
   const t = ((Date.now() - start) / 1000).toFixed(1);
   if (exited) {
     say(`[${t}] the game is not running: stop at line ${n + 1}`);
@@ -150,6 +153,13 @@ for (let n = 0; n < lines.length && !failed; n++) {
     const ok = new RegExp(m[1]).test(lastResult);
     say(`[${t}] ${line} -> ${ok ? "ok" : "fail: " + lastResult}`);
     if (!ok && !optional) failed = true;
+    continue;
+  }
+  if ((m = line.match(/^grab (.*)$/))) {
+    const g = lastResult.match(new RegExp(m[1], "i"));
+    if (g) vars = g.slice(1);
+    say(`[${t}] ${line} -> ${g ? "ok " + vars.join(" ") : "fail: " + lastResult}`);
+    if (!g && !optional) failed = true;
     continue;
   }
   if ((m = line.match(/^shot (\S+)$/))) {

@@ -13,7 +13,8 @@ namespace TestBotServer
 {
 	bool	IsEnabled();
 	void	OnMessage(HCLIENT hSender, ILTMessage_Read* pMsg);
-	void	OnLevelMsg(ILTBaseClass* pSender, const char* szTargets, const char* szMsg);
+	// pOwner is the default target of the command: for a Trigger, the trigger. Its sender is the object that touched it.
+	void	OnLevelMsg(ILTBaseClass* pSender, ILTBaseClass* pOwner, const char* szTargets, const char* szMsg);
 }
 
 #endif
