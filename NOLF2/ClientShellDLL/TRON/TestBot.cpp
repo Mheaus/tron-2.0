@@ -747,9 +747,11 @@ CTestBot::Mover::State CTestBot::UpdateMove(Mover& move)
 		float fReach = bEdge ? 14.0f : fStep;
 		// A higher point is reached only with the feet up there: a failed jump must not skip it.
 		bool bAbove = fFeet > w.y - kStepUp && (!move.aPoints[move.nNext].bJump || bOnGround);
+		// A much lower point is reached only after the drop: the next points can be under the ledge.
+		bool bDown = fFeet < w.y + 100.0f;
 		// "Past the point" counts only near it: far to the side, a straight line to the next point can cut a corner.
 		bool bPast = vSeg.MagSqr() > 1.0f && vSeg.Dot(vPast) > 0.0f && FlatDist(vPos, w) < 64.0f;
-		if (bAbove && (FlatDist(vPos, w) < fReach || bPast))
+		if (bAbove && bDown && (FlatDist(vPos, w) < fReach || bPast))
 		{
 			move.nNext++;
 			move.bJumpDone = false;
@@ -775,11 +777,12 @@ CTestBot::Mover::State CTestBot::UpdateMove(Mover& move)
 	vDir.y = 0.0f;
 	SetView(Yaw(vDir), 0.0f);
 
-	// Never walk off a ledge into a pit: a drop deeper than the grid allows needs a planned jump.
+	// Never walk off a ledge into a pit: a drop deeper than the grid allows, or under the next point, needs a planned jump.
 	LTVector vAheadDir = vDir;
 	vAheadDir.Normalize();
 	bool bEdgeOfJump = move.nNext + 1 < move.aPoints.size() && move.aPoints[move.nNext + 1].bJump && fDist < 48.0f;
-	bool bDropAhead = bOnGround && !point.bJump && !bEdgeOfJump && fDist > 24.0f && !HasFloorAhead(vAheadDir, 320.0f);
+	bool bDropAhead = bOnGround && !point.bJump && !bEdgeOfJump && fDist > 24.0f
+		&& !HasFloorAhead(vAheadDir, LTMAX(320.0f, fFeet - (bLast ? w.y : LTMIN(w.y, move.aPoints[move.nNext + 1].vPos.y)) + 32.0f));
 	if (bDropAhead)
 	{
 		// Near the goal of a use or a talk, the edge is close enough: the target can stand lower.
