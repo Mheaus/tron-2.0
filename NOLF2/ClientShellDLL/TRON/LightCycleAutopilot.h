@@ -24,6 +24,7 @@ class CLightCycleAutopilot
 	private :
 
 		void	Turn(CLightCycleClientMgr& cycleMgr, bool bRight, const char* szReason);
+		bool	GetGoal(const LTVector& vPos, LTVector& vGoal);
 
 		float	m_fLastTurnTime;
 		float	m_fNextWanderTime;

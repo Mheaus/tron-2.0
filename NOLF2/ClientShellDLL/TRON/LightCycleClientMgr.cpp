@@ -65,6 +65,7 @@ namespace
 	const float kCamLagNever		= 11.0f;	// LCCamLag 11: the camera does not come back behind the cycle
 	const float kFirstPersonHeight	= 41.0f;	// first person cycle view: 41 units above the player object
 	const float kSensorHeight		= 24.0f;	// the height of the AI sensor rays (OBJECT.LTO)
+	const float kLowSensorHeight	= 6.0f;
 	const float kCamYawReset		= 94.0f;
 
 	bool CameraClipFilter(HOBJECT hObj, void* pUserData)
@@ -489,16 +490,21 @@ float CLightCycleClientMgr::SenseLocal(const LTVector& vDir, float fDist) const
 		fFree = LTMIN(fFree, vFrom.Dist(vHit));
 	}
 
-	ClientIntersectQuery iQuery;
-	ClientIntersectInfo iInfo;
-	iQuery.m_Flags = INTERSECT_OBJECTS | IGNORE_NONSOLID | INTERSECT_HPOLY;
-	iQuery.m_From = vFrom + LTVector(0.0f, kSensorHeight, 0.0f);
-	iQuery.m_To = vTo + LTVector(0.0f, kSensorHeight, 0.0f);
-	iQuery.m_FilterFn = CameraClipFilter;
-	iQuery.m_pUserData = m_hLocalModel;
-	if (g_pLTClient->IntersectSegment(&iQuery, &iInfo))
+	// The AI ray height, and a ray near the floor for the low walls that stop the cycle.
+	const float aHeights[2] = { kSensorHeight, kLowSensorHeight };
+	for (int h = 0; h < 2; h++)
 	{
-		fFree = LTMIN(fFree, iQuery.m_From.Dist(iInfo.m_Point));
+		ClientIntersectQuery iQuery;
+		ClientIntersectInfo iInfo;
+		iQuery.m_Flags = INTERSECT_OBJECTS | IGNORE_NONSOLID | INTERSECT_HPOLY;
+		iQuery.m_From = vFrom + LTVector(0.0f, aHeights[h], 0.0f);
+		iQuery.m_To = vTo + LTVector(0.0f, aHeights[h], 0.0f);
+		iQuery.m_FilterFn = CameraClipFilter;
+		iQuery.m_pUserData = m_hLocalModel;
+		if (g_pLTClient->IntersectSegment(&iQuery, &iInfo))
+		{
+			fFree = LTMIN(fFree, iQuery.m_From.Dist(iInfo.m_Point));
+		}
 	}
 	return fFree;
 }
@@ -915,11 +921,6 @@ void CLightCycleClientMgr::Update()
 		}
 	}
 
-	if (m_bLocalOn && m_bLocalTrailStarted && !m_bLocalCrashed && CLightCycleAutopilot::IsEnabled())
-	{
-		m_Autopilot.Update(*this);
-	}
-
 	float fNow = g_pLTClient->GetTime();
 	for (uint32 i = 0; i < m_Cyclists.size(); i++)
 	{
@@ -941,6 +942,12 @@ void CLightCycleClientMgr::Update()
 	}
 
 	m_LooseWalls.Update(fNow, g_pGameClientShell->GetFrameTime());
+
+	// After the trail heads of the riders moved to their positions of this frame.
+	if (m_bLocalOn && m_bLocalTrailStarted && !m_bLocalCrashed && CLightCycleAutopilot::IsEnabled())
+	{
+		m_Autopilot.Update(*this);
+	}
 	UpdateMissiles(g_pGameClientShell->GetFrameTime());
 
 	if (m_fRetryTime >= 0.0f && fNow >= m_fRetryTime)
