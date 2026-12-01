@@ -83,7 +83,8 @@
 #define SFX_ACTIVATEOBJECT_ID		57
 #define SFX_DOOMSDAYPIECE_ID		58
 #ifdef _TRONBUILD
-// The id of the retail Tron CClientFXAndActivateTypeFX. The port has no effect with the ids 59 and 60.
+// The ids of the retail Tron CClientFxUserFX and CClientFXAndActivateTypeFX. The port has no effect with the id 59.
+#define SFX_CLIENTFXUSER_ID				60
 #define SFX_CLIENTFXANDACTIVATETYPE_ID	61
 #define SFX_TOTAL_NUMBER			61	// Important that this is the same as the last FX defined...
 #else
@@ -219,5 +220,10 @@ enum PlayerLureCameraFreedom
 	kPlayerLureCameraFreedomLimited,
 	kPlayerLureCameraFreedomUnlimited
 };
+
+#ifdef _TRONBUILD
+// SFX_CLIENTFXUSER_ID server message: this id, then a command string.
+#define CLIENTFXUSER_COMMAND			2
+#endif
 
 #endif // __SFX_MSG_IDS_H__
