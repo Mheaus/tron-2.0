@@ -42,7 +42,9 @@ export function serve(mounts, port = 0, host = '127.0.0.1') {
     };
     // A brotli copy that the build wrote (web/scripts/brotli.mjs), if it is not older than the file.
     const br = `${file}.br`;
-    if (fs.existsSync(br) && fs.statSync(br).mtimeMs < fs.statSync(file).mtimeMs) {
+    if (process.env.SERVE_NO_BR === '1' && fs.existsSync(br)) {
+      logEncoding(file, 'identity (SERVE_NO_BR=1)', fs.statSync(file).size);
+    } else if (fs.existsSync(br) && fs.statSync(br).mtimeMs < fs.statSync(file).mtimeMs) {
       logEncoding(file, 'identity (the brotli copy is older than the file)', fs.statSync(file).size);
     } else if (fs.existsSync(br)) {
       headers.Vary = 'Accept-Encoding';

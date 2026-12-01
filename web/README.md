@@ -131,7 +131,11 @@ node web/run/probe-host.mjs Safari 2600               # what a browser offers, n
 | `brightness` | the brightness slider of the Display screen turns the gamma pass on and off |
 | `m0201-play`, `m0202-play`, `m0501-play` | play steps in `m02-01` (on foot), `m02-02` and the Seeker level `m05-01` |
 | `lc0101-play` | the first light cycle race: `lithtechConsole` sends `STARTLIGHTCYCLE`, then the camera keys by position (`M`, `Ù` on AZERTY), a turn, a crash |
+| `load-time` | the time to the main menu, for `NET_THROTTLE`, `SERVE_NO_BR=1` and `PAGE_QUERY=syncmodules` |
 | `boot-syncmodules` | the side modules compiled on the engine thread (`?syncmodules`), to measure the streaming compile |
+
+`NET_THROTTLE=<kbit/s>,<latency ms>` sets Chrome's DevTools network throttling (it covers the Worker's fetches too), and
+`SERVE_NO_BR=1` makes the server ignore the brotli copies. The `load-time` scenario stops at the main menu.
 
 `PAGE_QUERY` adds parameters to the scenario's query, for example
 `PAGE_QUERY='env=LT_DEBUG_GL=1' web/run/boot-host.sh 60 m0102-perf`.

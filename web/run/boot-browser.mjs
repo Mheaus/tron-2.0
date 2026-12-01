@@ -138,6 +138,14 @@ record(`browser ${await page.evaluate(() => navigator.userAgent)}, ${origin}, sc
 const extraQuery = process.env.PAGE_QUERY ?? '';
 const query = [scenario.query ?? '', extraQuery].filter(Boolean).join('&').replace(/^[?&]?/, '?');
 if (extraQuery) console.log(`harness: PAGE_QUERY adds ${extraQuery}`);
+// NET_THROTTLE=<download kbit/s>,<latency ms>: Chrome's DevTools network throttling, set before the page loads.
+if (process.env.NET_THROTTLE) {
+  const [kbps, latency] = process.env.NET_THROTTLE.split(',').map(Number);
+  const cdp = await context.newCDPSession(page);
+  await cdp.send('Network.enable');
+  await cdp.send('Network.emulateNetworkConditions', { offline: false, latency, downloadThroughput: kbps * 125, uploadThroughput: kbps * 125 });
+  console.log(`harness: network throttled to ${kbps} kbit/s with ${latency} ms latency`);
+}
 await page.goto(`${origin}/index.html${query === '?' ? '' : query}`);
 if (scenario.before) for (const step of scenario.before) await page.waitForTimeout(step.wait ?? 0).then(() => step.pageShot && page.screenshot({ path: path.join(shotsDir, `${step.pageShot}.png`) }));
 // WebDriver BiDi has no folder upload: pick the top-level files on a plain file input instead.

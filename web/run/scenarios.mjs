@@ -168,6 +168,11 @@ export const SCENARIOS = {
     ],
   },
 
+  // Load time to the main menu. Use with NET_THROTTLE, SERVE_NO_BR=1 and PAGE_QUERY=syncmodules.
+  'load-time': {
+    steps: [{ waitFor: /screen: ScreenMain/, timeout: 300000 }],
+  },
+
   // The side modules compiled on the engine thread (test hook), to measure what the streaming compile saves.
   'boot-syncmodules': {
     query: '?syncmodules',
