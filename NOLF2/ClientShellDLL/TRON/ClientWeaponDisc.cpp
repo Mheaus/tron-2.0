@@ -673,6 +673,9 @@ bool CClientWeaponDisc::HandleMessageProjectile( uint8 messageID,
 			// give the disc back
 			IncrementAmmo();
 
+			// A Sequencer can have more discs away. The recall needs this flag for them.
+			m_bIsDiscActive = IsDiscAway();
+
 			// we handled message, return true
 			return true;
 		}
