@@ -139,6 +139,9 @@ void CScreenMain::OnFocus(LTBOOL bFocus)
 			g_pLTClient->Disconnect();
 		}
 
+		// The main screen has no game: a load must not start the light cycle game of the last game.
+		g_pClientMultiplayerMgr->GetServerGameOptions( ).m_LightCycle.Clear( );
+
 		// Always assume sp save/load when in the main screen.  This is so the 
 		// "continue game" assumes sp.
 		g_pClientSaveLoadMgr->SetUseMultiplayerFolders( false );
