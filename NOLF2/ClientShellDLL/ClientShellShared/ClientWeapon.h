@@ -183,14 +183,14 @@ public:
 	// Energy of one shot, or energy per second for a continuous weapon (retail CTronClientWeapon).
 	virtual float GetEnergyCost() const;
 	virtual bool  HasEnoughEnergy() const;
+
+	// A continuous weapon drains energy per second, not per shot.
+	virtual bool  UsesEnergyPerShot() const { return true; }
 #endif
 
 
 protected:
 #ifdef _TRONBUILD
-	// A continuous weapon drains energy per second, not per shot.
-	virtual bool  UsesEnergyPerShot() const { return true; }
-
 	// True if the fire key must be ignored because the energy is too low.
 	virtual bool  IsFireBlockedByEnergy() const;
 

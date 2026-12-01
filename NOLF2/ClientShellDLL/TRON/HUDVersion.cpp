@@ -149,7 +149,7 @@ void CHUDVersion::Update()
 	}
 
 	float fScale = g_pInterfaceResMgr->GetXRatio();
-	m_pString->SetCharScreenHeight((uint8)((float)m_nFontSize * fScale));
+	m_pString->SetCharScreenHeight((uint8)((float)m_nFontSize * GetHUDSizeScale()));
 	m_pString->SetPosition((float)m_BasePos.x * fScale, (float)m_BasePos.y * g_pInterfaceResMgr->GetYRatio());
 
 	char szVersion[64];
