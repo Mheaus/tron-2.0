@@ -12,12 +12,16 @@
 #include "ScreenMouse.h"
 #include "ScreenMgr.h"
 #include "ScreenCommands.h"
+#include "RetailStrings.h"
 #include "ClientRes.h"
 #include "GameSettings.h"
 #include "InterfaceMgr.h"
 
 namespace
 {
+	// Retail CRES help string (CSHELL 0x1006f31a).
+	const uint32 kStrHelpSmoothing = 195;
+
 	int kGap = 200;
 	int kWidth = 200;
 
@@ -72,7 +76,7 @@ LTBOOL CScreenMouse::Build()
 	m_pSensitivityCtrl->SetSliderIncrement(1);
 
 	//mouse responsiveness
-	m_pInputCtrl=AddSlider(IDS_MOUSE_INPUTRATE, IDS_HELP_MOUSE_INPUT, kGap, kWidth, -1,  &m_nInputRate);
+	m_pInputCtrl=AddSlider(IDS_MOUSE_INPUTRATE, kStrHelpSmoothing, kGap, kWidth, -1,  &m_nInputRate);
 	m_pInputCtrl->SetSliderRange(0, 40);
 	m_pInputCtrl->SetSliderIncrement(2);
 
@@ -85,9 +89,6 @@ LTBOOL CScreenMouse::Build()
 	pToggle->SetOnString(szYes);
 	pToggle->SetOffString(szNo);
 
-	CLTGUISlider *pSlider = AddSlider(IDS_VEHICLETURN, IDS_HELP_VEHICLETURN, kGap, kWidth, -1, &m_nVehicleTurn);
-	pSlider->SetSliderRange(50, 150);
-	pSlider->SetSliderIncrement(5);
 
 
 	// Make sure to call the base class
@@ -139,4 +140,10 @@ void CScreenMouse::OnFocus(LTBOOL bFocus)
 		pProfile->Save();
 	}
 	CBaseScreen::OnFocus(bFocus);
+}
+void CScreenMouse::GetHelpString(uint32 dwHelpId, uint16 nControlIndex, char *buffer, int bufLen)
+{
+	if (dwHelpId == kStrHelpSmoothing && LoadRetailString(dwHelpId, buffer, bufLen))
+		return;
+	CBaseScreen::GetHelpString(dwHelpId, nControlIndex, buffer, bufLen);
 }

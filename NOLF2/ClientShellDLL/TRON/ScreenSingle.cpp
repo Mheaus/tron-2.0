@@ -21,6 +21,18 @@
 #include "ClientMultiplayerMgr.h"
 
 
+namespace
+{
+	// Retail CRES string IDs of the single player screen (CSHELL 0x1007b8c0).
+	enum
+	{
+		kStrLightCycles = 3900,
+		kStrHelpLightCycles = 3901,
+		kStrInsane = 378,
+		kStrHelpEasy = 614,
+	};
+}
+
 //////////////////////////////////////////////////////////////////////
 // Construction/Destruction
 //////////////////////////////////////////////////////////////////////
@@ -53,6 +65,12 @@ LTBOOL CScreenSingle::Build()
 
 	m_pLoadCtrl = AddTextItem(IDS_LOADGAME,	CMD_LOAD_GAME, IDS_HELP_LOAD);
 
+	// Retail opens the light cycle circuit and custom play screens here. The port does not have them.
+	CLTGUITextCtrl *pLightCycles = AddTextItem(RetailString(kStrLightCycles).c_str(), LTNULL, kStrHelpLightCycles);
+	m_RetailHelp.Use(kStrHelpLightCycles);
+	pLightCycles->Enable(LTFALSE);
+	g_pLTClient->CPrint("CScreenSingle: the Light cycles item is disabled. The light cycle circuit and custom play screens are not ported.");
+
 	CLTGUITextCtrl *pCustom = AddTextItem(IDS_CUSTOM_LEVEL, CMD_CUSTOM_LEVEL, IDS_HELP_CUSTOM);
 
 	LTRect diffRect = g_pLayoutMgr->GetScreenCustomRect((eScreenID)m_nScreenID,"DiffRect");
@@ -65,17 +83,20 @@ LTBOOL CScreenSingle::Build()
 		m_pDiff->Show(LTFALSE);
 
 
-		CLTGUITextCtrl *pCtrl = CreateTextItem(IDS_NEW_EASY,	CMD_EASY,	IDS_HELP_EASY);
+		// The retail help texts of the difficulties are the strings 614 to 617.
+		CLTGUITextCtrl *pCtrl = CreateTextItem(IDS_NEW_EASY,	CMD_EASY,	kStrHelpEasy);
 		m_pDiff->AddControl(pCtrl);
 
-		pCtrl = CreateTextItem(IDS_NEW_MEDIUM, CMD_MEDIUM, IDS_HELP_MEDIUM);
+		pCtrl = CreateTextItem(IDS_NEW_MEDIUM, CMD_MEDIUM, kStrHelpEasy + 1);
 		m_pDiff->AddControl(pCtrl);
 
-		pCtrl = CreateTextItem(IDS_NEW_HARD,	CMD_HARD,	IDS_HELP_HARD);
+		pCtrl = CreateTextItem(IDS_NEW_HARD,	CMD_HARD,	kStrHelpEasy + 2);
 		m_pDiff->AddControl(pCtrl);
 
-		pCtrl = CreateTextItem(IDS_NEW_INSANE, CMD_INSANE, IDS_HELP_INSANE);
+		pCtrl = CreateTextItem(RetailString(kStrInsane).c_str(), CMD_INSANE, kStrHelpEasy + 3);
 		m_pDiff->AddControl(pCtrl);
+		for (int i = 0; i < 4; i++)
+			m_RetailHelp.Use(kStrHelpEasy + i);
 	}
 	
 	LTRect customRect = g_pLayoutMgr->GetScreenCustomRect((eScreenID)m_nScreenID,"CustomRect");
@@ -449,3 +470,9 @@ void CScreenSingle::ShowSFX(LTBOOL bShow, CBaseScaleFX *pSFX, float fBaseAlpha)
 }
 
 
+
+void CScreenSingle::GetHelpString(uint32 dwHelpId, uint16 nControlIndex, char *buffer, int bufLen)
+{
+	if (!m_RetailHelp.Get(dwHelpId, buffer, bufLen))
+		CBaseScreen::GetHelpString(dwHelpId, nControlIndex, buffer, bufLen);
+}

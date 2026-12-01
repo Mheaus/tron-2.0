@@ -20,6 +20,16 @@
 
 namespace
 {
+	// Retail CRES string IDs of the game options (CSHELL 0x1005b3a0).
+	enum
+	{
+		kStrHelpDifficulty = 150,
+		kStrHelpAlwaysRun = 160,
+		kStrInsane = 378,
+		kStrDiscAutoAim = 3245,
+		kStrHelpDiscAutoAim = 3246,
+	};
+
 	int kGap = 0;
 	int kWidth = 0;
 }
@@ -47,6 +57,7 @@ CScreenGame::CScreenGame()
 	m_nLCCamSpeed = 2;
 	m_nLCCamLag = 5;
 	m_bLCDialog = LTTRUE;
+	m_bDiscAutoAim = LTFALSE;
 }
 
 CScreenGame::~CScreenGame()
@@ -64,8 +75,7 @@ LTBOOL CScreenGame::Build()
 	kWidth = g_pLayoutMgr->GetScreenCustomInt(SCREEN_ID_GAME,"SliderWidth");
 
 	// The rows of the retail screen (CSHELL 0x1005b3a7..0x1005b8e5). Retail has no crosshair,
-	// blood or objective message rows. Its "Disc auto aims at enemies" row (3245) needs a disc option
-	// that the port does not have yet.
+	// blood or objective message rows.
 	CLTGUICycleCtrl* pCycle = AddCycle(IDS_DISPLAY_SUBTITLES,IDS_HELP_SUBTITLES,kGap,&m_nSubtitles);
 	char szTmp[64];
     FormatString(IDS_OFF,szTmp,sizeof(szTmp));
@@ -80,12 +90,14 @@ LTBOOL CScreenGame::Build()
 	FormatString(IDS_NO,szNo,sizeof(szNo));
 
 	//always run
-	CLTGUIToggle* pToggle = AddToggle(IDS_ADVCONTROLS_RUNLOCK, IDS_HELP_RUNLOCK, kGap, &m_bAlwaysRun );
+	CLTGUIToggle* pToggle = AddToggle(IDS_ADVCONTROLS_RUNLOCK, kStrHelpAlwaysRun, kGap, &m_bAlwaysRun );
+	m_RetailHelp.Use(kStrHelpAlwaysRun);
 	pToggle->SetOnString(szYes);
 	pToggle->SetOffString(szNo);
 
 	// Add the Difficulty option
-	m_pDifficultyCtrl = AddCycle(IDS_TRON_DIFFICULTY,IDS_HELP_DIFFICULTY,kGap,&m_nDifficulty);
+	m_pDifficultyCtrl = AddCycle(IDS_TRON_DIFFICULTY,kStrHelpDifficulty,kGap,&m_nDifficulty);
+	m_RetailHelp.Use(kStrHelpDifficulty);
 
     FormatString(IDS_NEW_EASY,szTmp,sizeof(szTmp));
 	m_pDifficultyCtrl->AddString(szTmp);
@@ -96,8 +108,7 @@ LTBOOL CScreenGame::Build()
 	FormatString(IDS_NEW_HARD,szTmp,sizeof(szTmp));
 	m_pDifficultyCtrl->AddString(szTmp);
 
-	FormatString(IDS_NEW_INSANE,szTmp,sizeof(szTmp));
-	m_pDifficultyCtrl->AddString(szTmp);
+	m_pDifficultyCtrl->AddString(RetailString(kStrInsane).c_str());
 
 	// Retail Tron has one HUD layout, and its LayoutName (385) is the string "Server name".
 	// A cycle with one wrong choice tells the player nothing, so show the row only for more layouts.
@@ -128,6 +139,11 @@ LTBOOL CScreenGame::Build()
 	pSlider=AddSlider(IDS_PICKUP_MSG_DUR, IDS_HELP_PICKUP_MSG_DUR, kGap, kWidth, -1, &m_nPickupMsgDur);
 	pSlider->SetSliderRange(0, 10);
 	pSlider->SetSliderIncrement(1);
+
+	pToggle = AddToggle(RetailString(kStrDiscAutoAim).c_str(), kStrHelpDiscAutoAim, kGap, &m_bDiscAutoAim);
+	m_RetailHelp.Use(kStrHelpDiscAutoAim);
+	pToggle->SetOnString(szYes);
+	pToggle->SetOffString(szNo);
 
 	pToggle = AddToggle(IDS_LC_THIRDPERSON_CAM, IDS_HELP_LC_THIRDPERSON_CAM, kGap, &m_bLCThirdPersonCam );
 	pToggle->SetOnString(szYes);
@@ -188,6 +204,7 @@ void CScreenGame::OnFocus(LTBOOL bFocus)
 		m_nLCCamSpeed = pProfile->m_nLCCamSpeed;
 		m_nLCCamLag = pProfile->m_nLCCamLag;
 		m_bLCDialog = pProfile->m_bLCDialog;
+		m_bDiscAutoAim = pProfile->m_bDiscAutoAim;
 
         UpdateData(LTFALSE);
 	}
@@ -208,6 +225,9 @@ void CScreenGame::OnFocus(LTBOOL bFocus)
 		pProfile->m_nLCCamSpeed = m_nLCCamSpeed;
 		pProfile->m_nLCCamLag = m_nLCCamLag;
 		pProfile->m_bLCDialog = m_bLCDialog;
+		if (pProfile->m_bDiscAutoAim != m_bDiscAutoAim)
+			g_pLTClient->CPrint("CScreenGame: DiscAutoAim is now %d in the profile. The port disc does not aim by itself yet.", (int)m_bDiscAutoAim);
+		pProfile->m_bDiscAutoAim = m_bDiscAutoAim;
 
 		pProfile->ApplyGameOptions();
 		pProfile->Save();
@@ -217,3 +237,9 @@ void CScreenGame::OnFocus(LTBOOL bFocus)
 }
 
 
+
+void CScreenGame::GetHelpString(uint32 dwHelpId, uint16 nControlIndex, char *buffer, int bufLen)
+{
+	if (!m_RetailHelp.Get(dwHelpId, buffer, bufLen))
+		CBaseScreen::GetHelpString(dwHelpId, nControlIndex, buffer, bufLen);
+}

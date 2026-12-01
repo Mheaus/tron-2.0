@@ -403,3 +403,34 @@ uint32 FormatRetailText(int nId, char* pBuf, uint32 nBufLen, const char* pszArg1
 	pBuf[nBufLen - 1] = 0;
 	return (uint32)strlen(pBuf);
 }
+
+std::string RetailString(int nId)
+{
+	char szText[512];
+	if (!LoadRetailString(nId, szText, sizeof(szText)))
+	{
+		g_pLTClient->CPrint("RetailStrings: retail string %d is missing.", nId);
+		return std::string();
+	}
+	return szText;
+}
+
+void CRetailHelp::Use(uint32 nId)
+{
+	for (uint32 nUsed : m_Ids)
+	{
+		if (nUsed == nId)
+			return;
+	}
+	m_Ids.push_back(nId);
+}
+
+bool CRetailHelp::Get(uint32 nId, char* pBuf, int nBufLen) const
+{
+	for (uint32 nUsed : m_Ids)
+	{
+		if (nUsed == nId)
+			return LoadRetailString(nId, pBuf, nBufLen) != 0;
+	}
+	return false;
+}
