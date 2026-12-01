@@ -21,6 +21,10 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <string>
+#include <map>
+#include "AIVolumeMgr.h"
+#include "AIVolume.h"
+#include "AIVolumeNeighbor.h"
 
 CCommandMgr* g_pCmdMgr = LTNULL;
 
@@ -727,12 +731,50 @@ static void FacePoint(CPlayerObj* pPlayer, const char* pszArgs)
 	g_pLTServer->SendToClient(cMsg.Read(), pPlayer->GetClient(), MESSAGE_GUARANTEED);
 }
 
+static void DumpAIVolumes()
+{
+	if (!g_pAIVolumeMgr)
+	{
+		g_pLTServer->CPrint("LTVOL none");
+		return;
+	}
+	std::map<const AISpatialRepresentation*, uint32> mapIndex;
+	uint32 nVolumes = g_pAIVolumeMgr->GetNumVolumes();
+	for (uint32 i = 0; i < nVolumes; ++i)
+	{
+		mapIndex[g_pAIVolumeMgr->GetVolume(i)] = i;
+	}
+	for (uint32 i = 0; i < nVolumes; ++i)
+	{
+		AIVolume* pVolume = g_pAIVolumeMgr->GetVolume(i);
+		if (!pVolume)
+		{
+			continue;
+		}
+		const LTVector& vMin = pVolume->GetFrontTopLeft();
+		const LTVector& vMax = pVolume->GetBackBottomRight();
+		g_pLTServer->CPrint("LTVOL %u %s type=%d on=%d box=(%.0f %.0f %.0f %.0f %.0f %.0f)", i, ::ToString(pVolume->GetName()),
+			(int)pVolume->GetVolumeType(), pVolume->IsVolumeEnabled() ? 1 : 0, vMin.x, vMin.y, vMin.z, vMax.x, vMax.y, vMax.z);
+		for (uint32 n = 0; n < pVolume->GetNumNeighbors(); ++n)
+		{
+			AIVolumeNeighbor* pNeighbor = pVolume->GetNeighborByIndex(n);
+			if (!pNeighbor || mapIndex.find(pNeighbor->GetVolume()) == mapIndex.end())
+			{
+				continue;
+			}
+			const LTVector& vMid = pNeighbor->GetConnectionMidpoint();
+			g_pLTServer->CPrint("LTVNB %u %u mid=(%.0f %.0f %.0f)", i, mapIndex[pNeighbor->GetVolume()], vMid.x, vMid.y, vMid.z);
+		}
+	}
+}
+
 // Test hook: LT_DEBUG_CMDFILE names a file. Each line of it runs as a level command, then the file is deleted.
 // The line "dumpobjects <x> <y> <z> <radius>" prints the objects near a point.
 // The line "face <x> <y> <z>" turns the player camera to a point, "faceobj <name>" to an object.
 // The line "setpos <x> <y> <z>" moves the player to a point.
 // The line "damageobj <name> <amount>" damages an object, with the player as damager.
 // The line "playerstate" prints the permission sets of the player and the objective ids.
+// The line "dumpaivolumes" prints the AI volumes and their neighbors.
 // The line "asplayer <command>" runs a command with the player as sender, for example "asplayer msg Bit ACTIVATE".
 static void ProcessDebugCommandFile(CCommandMgr* pCmdMgr)
 {
@@ -772,6 +814,11 @@ static void ProcessDebugCommandFile(CCommandMgr* pCmdMgr)
 			continue;
 		}
 		g_pLTServer->CPrint("LTCMDFILE %s", sCmd.c_str());
+		if (sCmd == "dumpaivolumes")
+		{
+			DumpAIVolumes();
+			continue;
+		}
 		if (sCmd.compare(0, 12, "dumpobjects ") == 0)
 		{
 			DumpObjectsNear(sCmd.c_str() + 12);
