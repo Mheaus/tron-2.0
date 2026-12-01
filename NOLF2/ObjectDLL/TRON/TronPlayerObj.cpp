@@ -169,6 +169,7 @@ CTronPlayerObj::CTronPlayerObj()
 	m_nArmorPercentage = 0;
 	m_nBuildPoints = 100; // Start the player off with 100 of these, so sayeth Andy.
 	m_nOldBuildPoints = 100;
+	m_bSendPings = false;
 	m_bShieldPrismActive = false;
 	m_nShieldPrismVersion = 0;
 	m_bShieldPrismCorrupt = false;
@@ -357,6 +358,12 @@ void CTronPlayerObj::Save(ILTMessage_Write *pMsg, uint32 dwSaveFlags)
 	{
 		SAVE_BYTE(m_iPerformanceRatingMax[i]);
 	}
+
+	SAVE_BYTE((uint8)m_aPings.size());
+	for (size_t i = 0; i < m_aPings.size(); ++i)
+	{
+		SAVE_CHARSTRING(m_aPings[i].c_str());
+	}
 }
 
 // ----------------------------------------------------------------------- //
@@ -409,6 +416,25 @@ void CTronPlayerObj::Load(ILTMessage_Read *pMsg, uint32 dwLoadFlags)
 		memset(m_iPerformanceRatings,0,NUM_RATINGS*sizeof(uint8));
 		memset(m_iPerformanceRatingMax,20,NUM_RATINGS*sizeof(uint8));
 	}
+
+	m_aPings.clear();
+	if( g_pVersionMgr->GetCurrentSaveVersion( ) >= CVersionMgr::kSaveVersion__TronPlayerPings )
+	{
+		uint8 nPings = 0;
+		LOAD_BYTE(nPings);
+		char szName[128];
+		for (uint8 i = 0; i < nPings; ++i)
+		{
+			LOAD_CHARSTRING(szName, sizeof(szName));
+			m_aPings.push_back(szName);
+		}
+	}
+	else
+	{
+		g_pLTServer->CPrint("CTronPlayerObj: older save, no ping list. The character pings stay off until the next ADDPING.");
+	}
+	// Retail 10062d60: a load sends each ping to the client again, with no sound.
+	m_bSendPings = !m_aPings.empty();
 }
 
 // ----------------------------------------------------------------------- //
@@ -537,6 +563,32 @@ void CTronPlayerObj::GetExtraFireMessageInfo( uint8 nWeaponType,
 }
 
 
+// Retail 10066fb0 and 10067180: the player keeps the names of the pings that are on.
+void CTronPlayerObj::SetPing(const char* pszName, bool bOn)
+{
+	for (std::vector<std::string>::iterator it = m_aPings.begin(); it != m_aPings.end(); ++it)
+	{
+		if (stricmp(it->c_str(), pszName) == 0)
+		{
+			if (!bOn)
+				m_aPings.erase(it);
+			return;
+		}
+	}
+	if (bOn)
+		m_aPings.push_back(pszName);
+}
+
+// Retail 10066fb0: the client shows or removes the portrait of the ping.
+void CTronPlayerObj::SendPing(const char* pszName, bool bOn)
+{
+	CAutoMessage cPingMsg;
+	cPingMsg.Writeuint8(MID_PING);
+	cPingMsg.WriteString(pszName);
+	cPingMsg.Writeuint8(bOn ? 1 : 0);
+	g_pLTServer->SendToClient(cPingMsg.Read(), GetClient(), MESSAGE_GUARANTEED);
+}
+
 // ----------------------------------------------------------------------- //
 //
 //	ROUTINE:	CTronPlayerObj::UpdateInterface
@@ -548,6 +600,14 @@ void CTronPlayerObj::UpdateInterface( bool bForceUpdate )
 {
 	if ( !m_pPlayerAttachments ) return;
 	if (!m_hClient || !g_pWeaponMgr) return;
+
+	if (m_bSendPings)
+	{
+		m_bSendPings = false;
+		for (size_t i = 0; i < m_aPings.size(); ++i)
+			SendPing(m_aPings[i].c_str(), true);
+		g_pLTServer->CPrint("CTronPlayerObj: %d ping(s) sent to the client again after the load.", (int)m_aPings.size());
+	}
 
 	// See if the psets have changed...
 	if(m_iPermissionSet != m_byOldPSets)
@@ -1217,13 +1277,8 @@ bool CTronPlayerObj::OnTrigger(HOBJECT hSender, const CParsedMsg &cMsg)
 		bool bOn = (cMsg.GetArg(0) == s_cTok_Add_Ping);
 		int nNodes = IONode::SetPing(cMsg.GetArg(1), bOn);
 		g_pLTServer->CPrint("Ping %s is %s on %d I/O node(s).", cMsg.GetArg(1).c_str(), bOn ? "on" : "off", nNodes);
-
-		// Retail 10066fb0: the client shows or removes the portrait of the ping.
-		CAutoMessage cPingMsg;
-		cPingMsg.Writeuint8(MID_PING);
-		cPingMsg.WriteString(cMsg.GetArg(1).c_str());
-		cPingMsg.Writeuint8(bOn ? 1 : 0);
-		g_pLTServer->SendToClient(cPingMsg.Read(), GetClient(), MESSAGE_GUARANTEED);
+		SetPing(cMsg.GetArg(1).c_str(), bOn);
+		SendPing(cMsg.GetArg(1).c_str(), bOn);
 		return true;
 	}
 	// Retail 10065b77: MANAGESUBS opens the subroutines screen of the client with its help.
