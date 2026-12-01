@@ -676,11 +676,13 @@ export const SCENARIOS = {
     { shot: 'lc-9' },
   ], 'retaillightcycle'),
 
-  // An I/O node level: walk forward, use (E), and fire (left click).
+  // An I/O node level: walk forward, use (F, the Activate key), and fire (left click).
   'm0202-play': playLevel('m02-02', [
-    { wait: 10000, shot: 'm02-02-2' },
+    { press: 'Space', wait: 3000 },
+    { press: 'Space', wait: 3000 },
+    { wait: 4000, shot: 'm02-02-2' },
     { down: 'KeyW', wait: 3000 },
-    { up: 'KeyW', press: 'KeyE', wait: 2000 },
+    { up: 'KeyW', press: 'KeyF', wait: 2000 },
     { shot: 'm02-02-3', click: [0.5, 0.5], hold: 300 },
     { wait: 3000, shot: 'm02-02-4' },
     { wait: 15000, shot: 'm02-02-5' },
@@ -688,11 +690,19 @@ export const SCENARIOS = {
 
   // The Seeker boss level.
   'm0501-play': playLevel('m05-01', [
-    { wait: 10000, shot: 'm05-01-2' },
+    { press: 'Space', wait: 3000 },
+    { press: 'Space', wait: 3000 },
+    { waitFor: /screen: ScreenSubroutines/, timeout: 60000, optional: true },
+    { wait: 2000, mark: true, press: 'Escape' },
+    { waitFor: /input: the engine wants the pointer/, since: 'mark', timeout: 10000 },
+    { wait: 3000, shot: 'm05-01-2' },
     { down: 'KeyW', wait: 3000 },
     { up: 'KeyW', click: [0.5, 0.5], hold: 300 },
     { wait: 3000, shot: 'm05-01-3' },
+    { down: 'KeyD', wait: 1500 },
+    { up: 'KeyD', click: [0.5, 0.5], hold: 300 },
     { wait: 15000, shot: 'm05-01-4' },
+    { wait: 15000, shot: 'm05-01-5' },
   ]),
 
   // Keyboard only: open a screen from the main menu and come back with Escape.
