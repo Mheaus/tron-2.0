@@ -673,14 +673,28 @@ CTestBot::Mover::State CTestBot::UpdateMove(Mover& move)
 		// Then a grid path to the goal is better, if the grid finds one.
 		LTVector vStart, vStartDims;
 		GetPlayerPos(vStart, vStartDims);
-		if (aPath.size() > 1 && FlatDist(vStart, aPath[0].vPos) > 96.0f)
+		// An AI volume path can cross a gap that the AIs jump (AIVolumeJumpOver): the grid plans the jumps.
+		bool bGapOnPath = false;
+		for (size_t i = 0; i + 1 < aPath.size() && !bGapOnPath; ++i)
+		{
+			const LTVector& a = aPath[i].vPos;
+			const LTVector& b = aPath[i + 1].vPos;
+			int nSteps = (int)(FlatDist(a, b) / 32.0f);
+			for (int n = 1; n < nSteps && !bGapOnPath; ++n)
+			{
+				LTVector p = a + (b - a) * ((float)n / (float)nSteps);
+				float fFloor = 0.0f;
+				bGapOnPath = !TestBotNav::FloorUnder(p.x, p.z, p.y + 40.0f, fFloor) || fFloor < LTMIN(a.y, b.y) - 96.0f;
+			}
+		}
+		if (aPath.size() > 1 && (bGapOnPath || FlatDist(vStart, aPath[0].vPos) > 96.0f))
 		{
 			std::vector<TestBotNav::PathPoint> aGrid;
 			if (PlanGrid(move, move.vGoal, move.bFloorGoal, aGrid))
 			{
 				aPath = aGrid;
 				move.eMode = Mover::kGrid;
-				sServerNote = "off the volumes, " + move.sNote;
+				sServerNote = (bGapOnPath ? "a gap on the volume path, " : "off the volumes, ") + move.sNote;
 			}
 		}
 		// Off the AI volumes, the grid of TestBotNav finds the way.
