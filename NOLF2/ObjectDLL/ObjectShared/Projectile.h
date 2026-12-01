@@ -174,6 +174,24 @@ class CProjectile : public GameBase
 		LTVector		m_vClientObjImpactPos;
 		HOBJECT			m_hClientObjImpact;
 
+#ifdef _TRONBUILD
+		// Retail 0x101219e0: the vector test from vFrom to vTo. It returns true if it hit something.
+		bool DoVector( LTVector vFrom, LTVector vTo );
+
+		// Retail 0x101215f0, 0x101217a0, 0x10121720: a projectile damages an object
+		// once in 0.5 seconds. A hit box counts as its model.
+		bool IsHitObject( HOBJECT hObj ) const;
+		void AddHitObject( HOBJECT hObj );
+		void ExpireHitObjects();
+
+		struct HitObject
+		{
+			LTObjRef	hObject;
+			LTFLOAT		fTime;
+		};
+		std::vector< HitObject > m_HitObjects;
+#endif
+
 	private :
 
 		// update functions
