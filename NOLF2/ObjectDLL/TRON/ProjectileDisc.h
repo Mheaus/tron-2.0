@@ -47,6 +47,10 @@ protected:
 	virtual void		HandleOwnerDeath();
 
 	virtual void RemoveObject();
+#ifdef _TRONBUILD
+	virtual void HandleTouchSky( HOBJECT hObj );
+	void         CatchDisc( char const *pszReason );
+#endif
 
 	virtual bool        UpdateDisc();
 
