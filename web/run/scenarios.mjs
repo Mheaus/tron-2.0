@@ -529,9 +529,9 @@ export const SCENARIOS = {
     checks: (text) => ({ gammaPass: /draws through the gamma lookup texture/.test(text) }),
   },
 
-  // The page as the only writer of the player data: quick save, quick load (it copies the save into the
-  // Working folder), quick save again (it removes and writes files), then compare IndexedDB with the
-  // Worker's /persist.
+  // The page as the only writer of the player data: quick save, quick load, quick save again, then compare
+  // IndexedDB with the Worker's /persist. In a fresh m01-01 the Working folder stays empty, so nothing is
+  // removed here; persist-profile covers the removals.
   'persist-ops': {
     query: '?arg=%2Brunworld&arg=worlds/retailsingleplayer/m01-01&env=LT_CONSOLE_STDERR=1',
     steps: [
@@ -550,7 +550,6 @@ export const SCENARIOS = {
       { waitFor: /persist check: /, since: 'mark', timeout: 10000 },
     ],
     checks: (text) => ({
-      removed: /persist: page removed \/persist\//.test(text),
       matches: /persist check: the \d+ entries of the Worker and IndexedDB match/.test(text),
       noError: !/persist: ERROR/.test(text),
     }),
