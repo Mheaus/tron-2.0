@@ -102,6 +102,9 @@ AILightCycle::AILightCycle() : GameBase(OT_MODEL)
 	m_nSide = -1;
 	m_vSavedPos.Init();
 	m_vLastSeen.Init();
+	m_fLastSeenDist = FLT_MAX;
+	m_bSeenOnce = false;
+	m_fHalfLength = 1.0f;
 	memset(m_aHistory, 0, sizeof(m_aHistory));
 	m_nCorners = 0;
 	m_fDelayStart = 0.0f;
@@ -244,6 +247,11 @@ void AILightCycle::SetHeading(int nHeading)
 
 void AILightCycle::InitialUpdate()
 {
+	// Retail never sets the dims of an AI cycle, so AddCyclist (OBJECT.LTO 0x100bb2cc) reads the default dims
+	// of the object. The decisions use this half length (turn gate, lead, ride alongside), not the model size.
+	LTVector vDefaultDims;
+	g_pPhysicsLT->GetObjectDims(m_hObject, &vDefaultDims);
+	m_fHalfLength = vDefaultDims.z;
 	g_pPhysicsLT->SetObjectDims(m_hObject, const_cast<LTVector*>(&kDims), 0);
 
 	if (!m_bColorValid)
@@ -315,8 +323,8 @@ void AILightCycle::Start()
 
 	if (s_bDebug)
 	{
-		g_pLTServer->CPrint("LTCYCLE ai %s start color=%s level behavior=%d goforward=%d speed=%.0f heading=%d", GetObjectName(m_hObject),
-			pColor ? pColor->szName : "?", (int)m_nLevelBehavior, (int)m_bGoForward, m_Speed.GetValues().fBaseSpeed, m_nHeading);
+		g_pLTServer->CPrint("LTCYCLE ai %s start color=%s level behavior=%d goforward=%d speed=%.0f heading=%d half length=%.1f", GetObjectName(m_hObject),
+			pColor ? pColor->szName : "?", (int)m_nLevelBehavior, (int)m_bGoForward, m_Speed.GetValues().fBaseSpeed, m_nHeading, m_fHalfLength);
 	}
 }
 
@@ -459,7 +467,7 @@ bool AILightCycle::IsSegmentBlocked(const LTVector& vFrom, const LTVector& vTo, 
 }
 
 // Retail 0x100034c0 and 0x10003640: the player is in sight if nothing blocks the segment between the two
-// cycles. If something blocks it, the blocking point and its distance stand for the player point.
+// cycles.
 void AILightCycle::LookAtPlayer(PlayerView& view)
 {
 	view.bOnCycle = view.bInSight = view.bLastSeenVisible = view.bClose = false;
@@ -498,10 +506,22 @@ void AILightCycle::LookAtPlayer(PlayerView& view)
 	LTVector vTo = view.vPos + view.vDir * 10.0f;
 	LTVector vHit;
 	float fDist;
+	if (!m_bSeenOnce)
+	{
+		// Before the first sighting retail reads stack values that it never set. Use the true player point.
+		m_bSeenOnce = true;
+		m_vLastSeen = vTo;
+		m_fLastSeenDist = Dist2D(vFrom, vTo);
+		if (s_bDebug)
+		{
+			g_pLTServer->CPrint("LTCYCLE ai %s: no sighting yet, the player point is the true position", GetObjectName(m_hObject));
+		}
+	}
 	if (IsSegmentBlocked(vFrom, vTo, &vHit, &fDist))
 	{
-		view.vPoint = vHit;
-		view.fDist = fDist;
+		// Retail 0x100034c0 leaves the player point and distance as they were: the values of the last sighting.
+		view.vPoint = m_vLastSeen;
+		view.fDist = m_fLastSeenDist;
 	}
 	else
 	{
@@ -509,6 +529,7 @@ void AILightCycle::LookAtPlayer(PlayerView& view)
 		view.vPoint = vTo;
 		view.fDist = Dist2D(vFrom, vTo);
 		m_vLastSeen = vTo;
+		m_fLastSeenDist = view.fDist;
 	}
 
 	if (!view.bInSight && m_pType && Dist2D(m_vLastSeen, vPos) < m_pType->fPlayerNoticeDist)
@@ -747,7 +768,7 @@ bool AILightCycle::UsePowerupRules(float fNow, float fMove, const SensorHit& R, 
 void AILightCycle::Decide(float fNow, float fMove, const SensorHit& R, const SensorHit& L, const SensorHit& F,
 	const SensorHit& LFar, const SensorHit& RFar, const PlayerView& view, bool bUsedPowerup)
 {
-	float fHalfLength = kDims.z;
+	float fHalfLength = m_fHalfLength;
 	int nRight = (m_nHeading + 1) & 3, nLeft = (m_nHeading + 3) & 3, nBack = (m_nHeading + 2) & 3;
 
 	// Front blocked: turn to the free side without a check of the other side.
@@ -973,7 +994,7 @@ void AILightCycle::Update()
 
 		// A turn needs a part of a cycle length since the last corner and the end of the delay, except with the front blocked.
 		float fSinceCorner = m_nCorners ? Dist2D(GetPos(), m_aCorners[m_nCorners - 1]) : 0.0f;
-		bool bMayTurn = fSinceCorner >= GetDifficultyFactor() * kDims.z && fNow - m_fDelayStart >= m_fDelay;
+		bool bMayTurn = fSinceCorner >= GetDifficultyFactor() * m_fHalfLength && fNow - m_fDelayStart >= m_fDelay;
 		if (bMayTurn || F.nKind)
 		{
 			Decide(fNow, fMove, R, L, F, LFar, RFar, view, bUsedPowerup);
