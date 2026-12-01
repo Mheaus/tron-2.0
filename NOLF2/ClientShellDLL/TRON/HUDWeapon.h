@@ -32,6 +32,8 @@ private:
 
 	void		UpdateState();
 	bool		IsWeaponCorrupt() const;
+	int			GetShotCount() const;
+	void		RenderShotCount();
 
 	float		m_fScale;
 	uint8		m_nWeaponID;
@@ -46,6 +48,10 @@ private:
 	HTEXTURE	m_hBaseTex;
 	HTEXTURE	m_hCorruptTex;
 	HTEXTURE	m_hWeaponTex;
+
+	CUIPolyString*	m_pCountStr;
+	int			m_nShotCount;
+	LTIntPt		m_CountOffset;
 };
 
 extern CHUDWeapon* g_pHUDWeapon;

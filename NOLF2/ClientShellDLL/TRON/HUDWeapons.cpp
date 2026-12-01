@@ -168,13 +168,13 @@ void CHUDWeapons::UpdateStyle()
 
 	if (m_bLargeIcons)
 	{
-		m_nIconSize = (uint8)(g_pInterfaceResMgr->GetXRatio() * (float)m_nLargeIconSize);
-		m_nFontSize = (uint8)(g_pInterfaceResMgr->GetXRatio() * (float)m_nLargeFontSize);
+		m_nIconSize = (uint8)(GetHUDSizeScale() * (float)m_nLargeIconSize);
+		m_nFontSize = (uint8)(GetHUDSizeScale() * (float)m_nLargeFontSize);
 	}
 	else
 	{
-		m_nIconSize = (uint8)(g_pInterfaceResMgr->GetXRatio() * (float)m_nBaseIconSize);
-		m_nFontSize = (uint8)(g_pInterfaceResMgr->GetXRatio() * (float)m_nBaseFontSize);
+		m_nIconSize = (uint8)(GetHUDSizeScale() * (float)m_nBaseIconSize);
+		m_nFontSize = (uint8)(GetHUDSizeScale() * (float)m_nBaseFontSize);
 	}
 
 

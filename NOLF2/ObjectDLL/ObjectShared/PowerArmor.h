@@ -26,6 +26,11 @@
 #include "IHitBoxUser.h"
 
 // Forward declarations
+#ifdef _TRONBUILD
+class CProjectile;
+class CAttachmentPosition;
+class CAttachments;
+#endif
 
 // Globals
 
@@ -53,6 +58,14 @@ class PowerArmor : public Prop
 		// Ctors/Dtors/etc
 		PowerArmor();
 		virtual ~PowerArmor();
+
+#ifdef _TRONBUILD
+		// Returns false if the attachment at pPosition must not handle the projectile impact.
+		static bool HandleProjectileImpact(CProjectile* pProjectile, CAttachmentPosition* pPosition,
+			HOBJECT hCharacter, ModelSkeleton eModelSkeleton, ModelNode eModelNode);
+		static void HandleProjectileImpact(CProjectile* pProjectile, CAttachments* pAttachments,
+			HOBJECT hCharacter, ModelSkeleton eModelSkeleton, ModelNode eModelNode);
+#endif
 		
 
 	protected:
@@ -68,6 +81,8 @@ class PowerArmor : public Prop
 		void ReadProp(ObjectCreateStruct *pStruct);
 		void TurnOn();
 		void TurnOff();
+		bool AbsorbProjectileDamage(CProjectile* pProjectile, CAttachmentPosition* pPosition);
+		void Break(CAttachmentPosition* pPosition);
 #endif
 
 		void Update(void);

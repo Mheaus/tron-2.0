@@ -61,6 +61,7 @@ CHUDCrosshair::CHUDCrosshair()
 	m_nString = 0;
 	m_pStr = LTNULL;
 	m_fScale = 0.0f;
+	m_fScaleY = 0.0f;
 	m_x = 0.0f;
 	m_y = 0.0f;
 	m_dbgx = 0.0f;
@@ -223,32 +224,44 @@ void CHUDCrosshair::Render()
 }
 
 
+// Text positions and heights for the current screen size.
+void CHUDCrosshair::ApplyTextScale()
+{
+	m_fScale = g_pInterfaceResMgr->GetXRatio();
+	m_fScaleY = g_pInterfaceResMgr->GetYRatio();
+
+	// Retail scales the positions by the width ratio. That is the same on a 4:3 screen.
+	// On other screens, the port puts the 640x480 layout in the 4:3 area, as the mission text.
+	float fPosScale = g_pInterfaceResMgr->GetYRatio();
+	float fOffset = (float)g_pInterfaceResMgr->Get4x3Offset();
+	float fSizeScale = GetHUDSizeScale();
+
+	m_x = (float)m_StrPos.x * fPosScale + fOffset;
+	m_y = (float)m_StrPos.y * fPosScale;
+
+	uint8 nTextSize = (uint8)((float)m_nStrSz * fSizeScale);
+	m_pStr->SetCharScreenHeight(nTextSize);
+
+	m_dbgx = (float)m_DbgPos.x * fPosScale + fOffset;
+	m_dbgy = (float)m_DbgPos.y * fPosScale;
+
+	nTextSize = (uint8)((float)m_nDbgSz * fSizeScale);
+	m_pDbgStr->SetCharScreenHeight(nTextSize);
+
+	m_infox = (float)m_InfoPos.x * fPosScale + fOffset;
+	m_infoy = (float)m_InfoPos.y * fPosScale;
+
+	nTextSize = (uint8)((float)m_nInfoSz * fSizeScale);
+	m_pInfoStr->SetCharScreenHeight(nTextSize);
+}
+
 void CHUDCrosshair::Update()
 {
 	if (!m_bEnabled)
 		return;
 
-	if (m_fScale != g_pInterfaceResMgr->GetXRatio())
-	{
-		m_fScale = g_pInterfaceResMgr->GetXRatio();
-		m_x = (float)m_StrPos.x * m_fScale;
-		m_y = (float)m_StrPos.y * m_fScale;
-
-		uint8 nTextSize = (uint8)((float)m_nStrSz * m_fScale);
-		m_pStr->SetCharScreenHeight(nTextSize);
-
-		m_dbgx = (float)m_DbgPos.x * m_fScale;
-		m_dbgy = (float)m_DbgPos.y * m_fScale;
-	
-		nTextSize = (uint8)((float)m_nDbgSz * m_fScale);
-		m_pDbgStr->SetCharScreenHeight(nTextSize);
-
-		m_infox = (float)m_InfoPos.x * m_fScale;
-		m_infoy = (float)m_InfoPos.y * m_fScale;
-
-		nTextSize = (uint8)((float)m_nInfoSz * m_fScale);
-		m_pInfoStr->SetCharScreenHeight(nTextSize);
-	}
+	if (m_fScale != g_pInterfaceResMgr->GetXRatio() || m_fScaleY != g_pInterfaceResMgr->GetYRatio())
+		ApplyTextScale();
 
 	if (g_pPlayerMgr->GetCarryingObject() != CFX_CARRY_NONE)
 	{
@@ -335,7 +348,7 @@ void CHUDCrosshair::Update()
 // Retail CSHELL.DLL 10024a30: the reticle is 64 pixels at a 1024 pixel wide screen.
 float CHUDCrosshair::GetReticleSize() const
 {
-	return 64.0f * g_pInterfaceResMgr->GetXRatio() * 0.625f;
+	return 64.0f * GetHUDSizeScale() * 0.625f;
 }
 
 // Retail CSHELL.DLL 10024a30:
@@ -437,9 +450,9 @@ void CHUDCrosshair::RenderScope()
 	float cy = 240.0f * g_pInterfaceResMgr->GetYRatio();
 
 	float hR = g_vtScopeLRRadius.GetFloat() * cx * 2.0f;
-	float hGap = g_vtScopeLRGap.GetFloat() * g_pInterfaceResMgr->GetXRatio();
+	float hGap = g_vtScopeLRGap.GetFloat() * GetHUDSizeScale();
 	float vR = g_vtScopeUDRadius.GetFloat() * cx * 2.0f;
-	float vGap = g_vtScopeUDGap.GetFloat() * g_pInterfaceResMgr->GetXRatio();
+	float vGap = g_vtScopeUDGap.GetFloat() * GetHUDSizeScale();
 
 
 	//left post
@@ -570,14 +583,9 @@ void CHUDCrosshair::UpdateLayout()
 	if (color > 0)
 		m_InfoBadColor = color;
 
-	m_fScale = g_pInterfaceResMgr->GetXRatio();
-
-	m_x = (float)m_StrPos.x * m_fScale;
-	m_y = (float)m_StrPos.y * m_fScale;
-	uint8 nTextSize = (uint8)((float)m_nStrSz * m_fScale);
+	ApplyTextScale();
 
 	m_pStr->SetPosition(m_x,m_y);
-	m_pStr->SetCharScreenHeight(nTextSize);
 
 	// Retail CSHELL.DLL: justify 1 aligns right and 2 centres (LAYOUT.TXT uses 2).
 	switch (m_nStrJust)
@@ -593,12 +601,7 @@ void CHUDCrosshair::UpdateLayout()
 		break;
 	}
 
-	m_dbgx = (float)m_DbgPos.x * m_fScale;
-	m_dbgy = (float)m_DbgPos.y * m_fScale;
-	nTextSize = (uint8)((float)m_nDbgSz * m_fScale);
-
 	m_pDbgStr->SetPosition(m_dbgx,m_dbgy);
-	m_pDbgStr->SetCharScreenHeight(nTextSize);
 
 	switch (m_nDbgJust)
 	{
@@ -613,12 +616,7 @@ void CHUDCrosshair::UpdateLayout()
 		break;
 	}
 
-	m_infox = (float)m_InfoPos.x * m_fScale;
-	m_infoy = (float)m_InfoPos.y * m_fScale;
-	nTextSize = (uint8)((float)m_nInfoSz * m_fScale);
-
 	m_pInfoStr->SetPosition(m_infox,m_infoy);
-	m_pInfoStr->SetCharScreenHeight(nTextSize);
 
 	switch (m_nInfoJust)
 	{
