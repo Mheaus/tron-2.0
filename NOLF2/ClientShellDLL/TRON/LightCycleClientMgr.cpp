@@ -66,6 +66,8 @@ namespace
 	const float kFirstPersonHeight	= 41.0f;	// first person cycle view: 41 units above the player object
 	const float kSensorHeight		= 24.0f;	// the height of the AI sensor rays (OBJECT.LTO)
 	const float kLowSensorHeight	= 6.0f;
+	// Half width of the cycle model (SuperCycle animation dims x is 23.3).
+	const float kSensorSide			= 24.0f;
 	// The autopilot keeps this margin beyond the crash sizes of the trails and of the rider bodies.
 	const float kSenseMargin		= 12.0f;
 	const float kCamYawReset		= 94.0f;
@@ -516,11 +518,9 @@ float CLightCycleClientMgr::SenseLocal(const LTVector& vDir, float fDist) const
 	}
 
 	// The AI ray height, and a ray near the floor for the low walls that stop the cycle. Each height has a ray
-	// at the center and one at each side of the cycle object.
-	LTVector vDims(0, 0, 0);
-	g_pPhysicsLT->GetObjectDims(g_pPlayerMgr->GetMoveMgr()->GetObject(), &vDims);
+	// at the center and one at each side of the cycle model.
 	const float aHeights[2] = { kSensorHeight, kLowSensorHeight };
-	const float aSides[3] = { 0.0f, vDims.x, -vDims.x };
+	const float aSides[3] = { 0.0f, kSensorSide, -kSensorSide };
 	for (int h = 0; h < 2; h++)
 	{
 		for (int k = 0; k < 3; k++)
@@ -708,6 +708,7 @@ bool CLightCycleClientMgr::OnLocalMove(const LTVector& vFrom, const LTVector& vT
 			bHit = true;
 			vHit = vFloorTo;
 			szHitWhat = "blocked move";
+			if (m_bDebug) g_pLTClient->CPrint("LTCYCLE blocked move from (%.1f %.1f %.1f) to (%.1f %.1f %.1f), wanted (%.1f %.1f %.1f)", vFrom.x, vFrom.y, vFrom.z, vTo.x, vTo.y, vTo.z, vWanted.x, vWanted.y, vWanted.z);
 		}
 	}
 
@@ -731,6 +732,16 @@ bool CLightCycleClientMgr::OnLocalMove(const LTVector& vFrom, const LTVector& vT
 
 void CLightCycleClientMgr::OnLocalMoved()
 {
+	if (m_bDebug && m_bLocalTrailStarted)
+	{
+		static float s_fLastFloorY = 0.0f;
+		LTVector vFloor = GetLocalFloorPoint();
+		if (fabsf(vFloor.y - s_fLastFloorY) > 8.0f)
+		{
+			g_pLTClient->CPrint("LTCYCLE local floor y %.0f -> %.0f at (%.0f %.0f)", s_fLastFloorY, vFloor.y, vFloor.x, vFloor.z);
+			s_fLastFloorY = vFloor.y;
+		}
+	}
 	Cyclist* pCyclist = FindCyclist(g_pLTClient->GetClientObject());
 	if (pCyclist && !pCyclist->bCrashed && m_bLocalTrailStarted)
 	{
