@@ -693,6 +693,12 @@ void CProjectile::HandleTouch(HOBJECT hObj)
 
 		// can't hit ourselves
 		if( (pHitBox->GetModelObject() == m_hFiredFrom) && !m_bCanTouchFiredFromObj ) return;
+
+#ifdef _TRONBUILD
+		// Nor a model attached to us, for example the ball of Thorne at its fire socket.
+		HATTACHMENT hAttachment;
+		if( m_hFiredFrom && LT_OK == g_pLTServer->FindAttachment( m_hFiredFrom, pHitBox->GetModelObject(), &hAttachment ) ) return;
+#endif
 	}
 
 	
@@ -736,7 +742,11 @@ void CProjectile::HandleTouch(HOBJECT hObj)
 			if (pHitBox->DidProjectileImpact(this))
 			{
 				// This is the object that we really hit...
+#ifdef _TRONBUILD
+				hObj = pHitBox->GetImpactObject();
+#else
 				hObj = pHitBox->GetModelObject();
+#endif
 			}
 			else
 			{

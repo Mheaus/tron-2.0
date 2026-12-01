@@ -553,6 +553,15 @@ void CAIButeMgr::SetBrain(int iBrain)
 					break;
 				}
 			}
+#ifdef _TRONBUILD
+			// NOLF2 kept the type of the previous entry for an unknown name.
+			if( iAIDataType == kAIData_Count )
+			{
+				g_pLTServer->CPrint( "AIButeMgr: brain %s, %s: unknown AIData %s. It is ignored.", s_aTagName, s_aAttName, tok ? tok : "" );
+				++iAIData;
+				continue;
+			}
+#endif
 
 			tok = strtok(LTNULL, "");
 			fValue = (LTFLOAT)atof(tok);

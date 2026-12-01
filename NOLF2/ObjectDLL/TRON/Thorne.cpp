@@ -11,6 +11,8 @@
 #include "ServerSoundMgr.h"
 #include "MsgIDs.h"
 #include "Attachments.h"
+#include "CharacterHitBox.h"
+#include "VersionMgr.h"
 #include "AIUtils.h"
 
 LINKFROM_MODULE( Thorne );
@@ -42,6 +44,58 @@ static void LogMissingAttachFX()
 	}
 }
 
+uint32 ThorneBall::EngineMessageFn( uint32 messageID, void *pData, LTFLOAT fData )
+{
+	// As retail: the ball updates itself. The Prop update would stop the updates.
+	if( messageID == MID_UPDATE )
+	{
+		UpdateBall();
+		return GameBase::EngineMessageFn( messageID, pData, fData );
+	}
+
+	return ShellArmor::EngineMessageFn( messageID, pData, fData );
+}
+
+// As retail, the hit box of the ball surrounds Thorne: Thorne position, Thorne dims plus 16.
+// The hit test then uses the node of the ball at the Thorne socket.
+void ThorneBall::UpdateBall()
+{
+	SetNextUpdate( 0.001f );
+
+	HOBJECT hHitBox = GetHitBoxObject();
+	HOBJECT hParent = GetParentObject();
+	if( !hHitBox || !hParent )
+	{
+		return;
+	}
+
+	LTVector vPos;
+	g_pLTServer->GetObjectPos( hParent, &vPos );
+	g_pLTServer->SetObjectPos( m_hObject, &vPos );
+
+	LTVector vDims;
+	g_pPhysicsLT->GetObjectDims( hParent, &vDims );
+	vDims += LTVector( 16.0f, 16.0f, 16.0f );
+	g_pPhysicsLT->SetObjectDims( m_hObject, &vDims, 0 );
+	g_pPhysicsLT->SetObjectDims( hHitBox, &vDims, 0 );
+
+	CCharacterHitBox* pHitBox = dynamic_cast<CCharacterHitBox*>( g_pLTServer->HandleToObject( hHitBox ) );
+	if( pHitBox )
+	{
+		pHitBox->Update();
+	}
+}
+
+void ThorneBall::GetOccluders( std::vector<IHitBoxUser*>& aOccluders )
+{
+	HOBJECT hParent = GetParentObject();
+	IHitBoxUser* pParent = hParent ? dynamic_cast<IHitBoxUser*>( g_pLTServer->HandleToObject( hParent ) ) : LTNULL;
+	if( pParent )
+	{
+		aOccluders.push_back( pParent );
+	}
+}
+
 void ThorneBall::Show( bool bShow )
 {
 	g_pCommonLT->SetObjectFlags( m_hObject, OFT_Flags, bShow ? FLAG_VISIBLE : 0, FLAG_VISIBLE );
@@ -63,6 +117,7 @@ CThorne::CThorne() : GameBase( OT_MODEL )
 	m_bAllowSummon		= false;
 	m_nWeaponId			= WMGR_INVALID_ID;
 	m_nAmmoId			= WMGR_INVALID_ID;
+	m_eModelSkeleton	= eModelSkeletonInvalid;
 }
 
 CThorne::~CThorne()
@@ -70,6 +125,24 @@ CThorne::~CThorne()
 	if( m_hBall )
 	{
 		g_pLTServer->RemoveObject( m_hBall );
+	}
+	if( m_hHitBox )
+	{
+		g_pLTServer->RemoveObject( m_hHitBox );
+	}
+}
+
+float CThorne::GetNodeRadius( ModelSkeleton eModelSkeleton, ModelNode eModelNode )
+{
+	return g_pModelButeMgr->GetSkeletonNodeHitRadius( eModelSkeleton, eModelNode );
+}
+
+void CThorne::GetOccluders( std::vector<IHitBoxUser*>& aOccluders )
+{
+	ThorneBall* pBall = GetBall();
+	if( pBall )
+	{
+		aOccluders.push_back( pBall );
 	}
 }
 
@@ -159,6 +232,7 @@ void CThorne::ReadThorneProps( ObjectCreateStruct *pStruct )
 		}
 		else
 		{
+			m_eModelSkeleton = g_pModelButeMgr->GetModelSkeleton( eModelId );
 			const char* pszModel = g_pModelButeMgr->GetModelFilename( eModelId );
 			if( pszModel && pszModel[0] )
 			{
@@ -210,6 +284,7 @@ void CThorne::ReadThorneProps( ObjectCreateStruct *pStruct )
 
 void CThorne::InitialUpdate()
 {
+	CreateHitBox();
 	CreateBall();
 
 	m_Weapons.Init( m_hObject );
@@ -220,6 +295,32 @@ void CThorne::InitialUpdate()
 
 	SetState( kThorne_CreateBall );
 	SetNextUpdate( 0.01f );
+}
+
+void CThorne::CreateHitBox()
+{
+	HCLASS hClass = g_pLTServer->GetClass( "CCharacterHitBox" );
+	if( !hClass )
+	{
+		g_pLTServer->CPrint( "CThorne: no class CCharacterHitBox. Thorne has no hit box." );
+		return;
+	}
+
+	ObjectCreateStruct ocs;
+	INIT_OBJECTCREATESTRUCT( ocs );
+	g_pLTServer->GetObjectPos( m_hObject, &ocs.m_Pos );
+	g_pLTServer->GetObjectRotation( m_hObject, &ocs.m_Rotation );
+
+	CCharacterHitBox* pHitBox = dynamic_cast<CCharacterHitBox*>( (LPBASECLASS)g_pLTServer->CreateObject( hClass, &ocs ) );
+	if( !pHitBox )
+	{
+		g_pLTServer->CPrint( "CThorne: the hit box is not created." );
+		return;
+	}
+
+	m_hHitBox = pHitBox->m_hObject;
+	pHitBox->Init( m_hObject, this );
+	pHitBox->SetDimsToModel();
 }
 
 void CThorne::CreateBall()
@@ -316,6 +417,12 @@ void CThorne::Update()
 	}
 
 	SetNextUpdate( 0.01f );
+
+	CCharacterHitBox* pHitBox = m_hHitBox ? dynamic_cast<CCharacterHitBox*>( g_pLTServer->HandleToObject( m_hHitBox ) ) : LTNULL;
+	if( pHitBox )
+	{
+		pHitBox->Update();
+	}
 
 	if( !m_bAnimDone )
 	{
@@ -477,6 +584,11 @@ void CThorne::PlayStateAnimation()
 	if( g_pCommonLT->GetModelAnimUserDims( m_hObject, &vDims, hAnim ) == LT_OK )
 	{
 		g_pPhysicsLT->SetObjectDims( m_hObject, &vDims, 0 );
+		CCharacterHitBox* pHitBox = m_hHitBox ? dynamic_cast<CCharacterHitBox*>( g_pLTServer->HandleToObject( m_hHitBox ) ) : LTNULL;
+		if( pHitBox )
+		{
+			pHitBox->SetDimsToModel();
+		}
 	}
 }
 
@@ -571,6 +683,8 @@ void CThorne::Save( ILTMessage_Write *pMsg )
 	SAVE_BYTE( m_nWeaponId );
 	SAVE_BYTE( m_nAmmoId );
 	m_Weapons.Save( pMsg, 0 );
+	SAVE_HOBJECT( m_hHitBox );
+	SAVE_BYTE( m_eModelSkeleton );
 }
 
 void CThorne::Load( ILTMessage_Read *pMsg )
@@ -588,4 +702,9 @@ void CThorne::Load( ILTMessage_Read *pMsg )
 	LOAD_BYTE( m_nWeaponId );
 	LOAD_BYTE( m_nAmmoId );
 	m_Weapons.Load( pMsg, 0 );
+	if( g_pVersionMgr->GetCurrentSaveVersion() >= CVersionMgr::kSaveVersion__TronThorneHitBox )
+	{
+		LOAD_HOBJECT( m_hHitBox );
+		LOAD_BYTE_CAST( m_eModelSkeleton, ModelSkeleton );
+	}
 }

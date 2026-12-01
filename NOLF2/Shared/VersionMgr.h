@@ -102,6 +102,10 @@ class CVersionMgr
 		// Tron port saves from this version on store the performance ratings and the Jet version of the client,
 		// and the rating maxima of the server player.
 		static const TSaveVersion	kSaveVersion__TronRatings;
+		// Tron port saves from this version on store the hit box and the skeleton of Thorne.
+		static const TSaveVersion	kSaveVersion__TronThorneHitBox;
+		// Tron port saves from this version on store the attack side of an AI.
+		static const TSaveVersion	kSaveVersion__TronAttackSide;
 #endif
 	private:
 		static const TSaveVersion	kSaveVersion__CurrentBuild;

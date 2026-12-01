@@ -14,6 +14,8 @@ class CAIGoalFConMonster : public CAIGoalAbstract
 
 	public:
 
+		enum EnumArm { kArm_Left, kArm_Right, kArm_Count };
+
 		DECLARE_AI_FACTORY_CLASS_SPECIFIC(Goal, CAIGoalFConMonster, kGoal_FConMonster);
 
 		CAIGoalFConMonster( );
@@ -26,10 +28,10 @@ class CAIGoalFConMonster : public CAIGoalAbstract
 
 		// True if the weapon at this attachment position belongs to a destroyed arm.
 		bool IsWeaponPositionDisabled(const char* szPosition) const;
+		bool IsLeftArmDestroyed() const { return m_abArmDestroyed[kArm_Left]; }
+		bool IsRightArmDestroyed() const { return m_abArmDestroyed[kArm_Right]; }
 
 	private:
-
-		enum EnumArm { kArm_Left, kArm_Right, kArm_Count };
 
 		void DestroyArm( EnumArm eArm );
 		void ShowArmPieces( EnumArm eArm );

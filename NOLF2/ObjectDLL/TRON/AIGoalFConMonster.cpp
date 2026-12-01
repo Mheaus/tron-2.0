@@ -151,7 +151,8 @@ void CAIGoalFConMonster::DestroyArm( EnumArm eArm )
 	ShowArmPieces( eArm );
 	m_pAI->PlaySound( s_aeArmDeathSounds[eArm], LTTRUE );
 
-	// CAI::SetCurrentWeapon skips the weapon of a destroyed arm.
+	// As retail: the AI leaves the side of the destroyed arm.
+	m_pAI->GetAttackSideCheckPosition( false );
 	m_pAI->SetCurrentWeapon( m_pAI->GetCurrentWeaponType() );
 }
 
