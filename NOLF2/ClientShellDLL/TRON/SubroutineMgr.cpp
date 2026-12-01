@@ -1019,7 +1019,7 @@ namespace
 		"VectorsPerRound", "PerturbMultiplier", "DamageMultiplier", "EnergyUseMultiplier",
 		"FireAnimationRateMultiplier", "RandomnessMultiplier", "ExplosionDamageMultiplier",
 		"Range", "RechargeRate", "MaxAmmoOverride", "DiscResponsivenessMultiplier", "Lifetime",
-		"AISoundVolumeScalar", "SwayAmountMultiplier", "SwaySpeedMultiplier",
+		"AISoundVolumeScalar", "SwayAmountMultiplier", "SwaySpeedMultiplier", "InRangePVAttachFX",
 	};
 	const char* const s_aDifficultyNames[] = { "Easy", "Normal", "Hard", "VeryHard" };
 
