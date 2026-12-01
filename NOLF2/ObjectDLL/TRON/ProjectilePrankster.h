@@ -32,6 +32,7 @@ class CProjectilePrankster : public CProjectile
 	protected :
 
 		uint32 EngineMessageFn( uint32 messageID, void *pData, LTFLOAT fData );
+		uint32 ObjectMessageFn( HOBJECT hSender, ILTMessage_Read *pMsg );
 
 	private :
 
@@ -49,6 +50,8 @@ class CProjectilePrankster : public CProjectile
 			LTFLOAT		fStasisTime;
 		};
 
+		void	SendOwnerMessages( uint8 nSubType ) const;
+		void	RemoveFromWorld();
 		void	UpdateFlight();
 		void	StartElimination();
 		void	UpdateElimination();

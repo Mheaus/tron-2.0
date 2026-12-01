@@ -541,6 +541,9 @@ class CAI : public CCharacter, public IAISensing
         CString		m_sQueuedCommands;			// Our queued commands
 		LTBOOL		m_bInitializedAttachments;
 		bool		m_bIsCinematicAI;			// Are an AI in a cinematic
+#ifdef _TRONBUILD
+		char		m_szAlignmentOverride[64];	// World Alignment property, used instead of the template alignment
+#endif
 
 		// Sound
 

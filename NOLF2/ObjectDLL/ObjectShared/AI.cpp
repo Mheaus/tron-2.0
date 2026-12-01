@@ -111,6 +111,9 @@ BEGIN_CLASS(CAI)
 	// New properties
 
 	ADD_BOOLPROP_FLAG(IsCinematicAI, LTFALSE, 0)
+#ifdef _TRONBUILD
+	ADD_STRINGPROP_FLAG(Alignment, "None", 0)
+#endif
 	ADD_BOOLPROP_FLAG(CanTalk, LTTRUE, 0)
 
 	PROP_DEFINEGROUP(AttributeOverrides, PF_GROUP(3))
@@ -830,6 +833,9 @@ CAI::CAI() : CCharacter()
 	m_bCanCarry = false;
 	m_bBeingCarried = false;
 	m_bIsCinematicAI = false;
+#ifdef _TRONBUILD
+	m_szAlignmentOverride[0] = '\0';
+#endif
 	m_bCanWake = true;
 
 	m_bStuckWithTrackDart	= false;
@@ -1315,6 +1321,14 @@ LTBOOL CAI::ReadProp(ObjectCreateStruct *pData)
 	{
 		m_bIsCinematicAI = g_gp.m_Bool;
 	}
+
+#ifdef _TRONBUILD
+	if ( g_pLTServer->GetPropGeneric( "Alignment", &g_gp ) == LT_OK &&
+		 g_gp.m_String[0] && strcmp( g_gp.m_String, "None" ) != 0 )
+	{
+		SAFE_STRCPY( m_szAlignmentOverride, g_gp.m_String );
+	}
+#endif
     if ( g_pLTServer->GetPropGeneric( "CanTalk", &g_gp ) == LT_OK )
 	{
 		m_bCanTalk = g_gp.m_Bool;
@@ -1629,7 +1643,11 @@ void CAI::InitialUpdate()
 	// more consistant 'access key' for the AI.
 
 	AIASSERT( GetRelationMgr() != NULL, m_hObject,  "No RelationMgr" );
+#ifdef _TRONBUILD
+	GetRelationMgr()->Init( m_hObject, m_szAlignmentOverride[0] ? m_szAlignmentOverride : GetAITemplate()->szAlignment );
+#else
 	GetRelationMgr()->Init( m_hObject, GetAITemplate()->szAlignment );
+#endif
 }
 
 // ----------------------------------------------------------------------- //
