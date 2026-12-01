@@ -11,6 +11,7 @@
 #include "ClientWeaponPrankster.h"
 #include "ClientWeaponBall.h"
 #include "ClientWeaponSequencerDisc.h"
+#include "ClientWeaponSuffusion.h"
 
 //
 // Typedefs
@@ -54,6 +55,7 @@ CStandardCreator< IClientWeaponBase, CClientWeaponEnergyClaw > ClientWeaponEnerg
 CStandardCreator< IClientWeaponBase, CClientWeaponPrankster > ClientWeaponPranksterCreator;
 CStandardCreator< IClientWeaponBase, CClientWeaponBall > ClientWeaponBallCreator;
 CStandardCreator< IClientWeaponBase, CClientWeaponSequencerDisc > ClientWeaponSequencerDiscCreator;
+CStandardCreator< IClientWeaponBase, CClientWeaponSuffusion > ClientWeaponSuffusionCreator;
 
 
 // This table matches the enumeration from above to a
@@ -72,7 +74,7 @@ CCreator< IClientWeaponBase > *aWeaponClasses[] =
 	&ClientWeaponClusterDiscCreator,    // CLIENT_WEAPON_TYPE_CLUSTERDISC,
 	// This source has no specific class for the types below. The generic weapon fires them.
 	&ClientWeaponPRodCreator,           // CLIENT_WEAPON_TYPE_PROD,
-	&ClientWeaponCreator,               // CLIENT_WEAPON_TYPE_SUFFUSION,
+	&ClientWeaponSuffusionCreator,      // CLIENT_WEAPON_TYPE_SUFFUSION,
 	&ClientWeaponCreator,               // CLIENT_WEAPON_TYPE_LOL,
 	&ClientWeaponBallCreator,           // CLIENT_WEAPON_TYPE_BALL,
 	&ClientWeaponCreator,               // CLIENT_WEAPON_TYPE_BALLLAUNCHER,
