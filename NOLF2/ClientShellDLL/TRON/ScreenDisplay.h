@@ -72,6 +72,8 @@ protected:
 	// Sort the render resolution based on screen width and height
 	void	SortRenderModes();
 
+	void	AddModeIfMissing(const RMode &mode);
+
 	// Gets a RMode structure based on resolution index
 	RMode	GetRendererModeStruct(int nResolutionIndex);
 
