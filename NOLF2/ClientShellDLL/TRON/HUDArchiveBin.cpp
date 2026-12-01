@@ -272,6 +272,7 @@ void CHUDArchiveBin::ClearRow(Row &row)
 	row.bHave = false;
 	row.bWarn = false;
 	row.fY = row.fHeight = 0.0f;
+	row.szItem[0] = 0;
 }
 
 void CHUDArchiveBin::Read(ILTMessage_Read *pMsg)
@@ -304,6 +305,7 @@ void CHUDArchiveBin::SetRow(int nSlot, const char* pszType, const char* pszName,
 {
 	Row &row = m_Rows[nSlot];
 	row.bValid = true;
+	LTStrCpy(row.szItem, pszName, sizeof(row.szItem));
 	row.fCost = fCost;
 	row.fTime = TransferTime(pszType, nBuild);
 
@@ -678,4 +680,15 @@ void CHUDArchiveBin::Render()
 		row.pCost->SetColor(row.fCost > (float)PlayerEnergy() ? pulse : argbWhite);
 		row.pCost->Render();
 	}
+}
+
+bool CHUDArchiveBin::GetSlot(int nSlot, const char*& pszItem, bool& bDownloading, bool& bDone, bool& bHave) const
+{
+	if (nSlot < 0 || nSlot >= ARCHIVEBIN_SLOTS || !m_Rows[nSlot].bValid) return false;
+	const Row &row = m_Rows[nSlot];
+	pszItem = row.szItem;
+	bDownloading = row.bDownloading;
+	bDone = row.bDone;
+	bHave = row.bHave;
+	return true;
 }
