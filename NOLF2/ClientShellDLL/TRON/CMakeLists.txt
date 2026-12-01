@@ -321,6 +321,7 @@ add_library(${PROJECT_NAME} SHARED
     HUDLightCycle.cpp
     ../../Shared/TRON/LightCycleLooseWalls.cpp
     LightCycleAutopilot.cpp
+    TestBot.cpp
     SpectatorObjectFX.cpp
     LightCyclePlanner.cpp)
 
