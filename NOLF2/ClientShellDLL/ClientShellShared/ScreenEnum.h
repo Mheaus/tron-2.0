@@ -85,6 +85,8 @@ ADD_SCREEN(SUBROUTINES,ScreenSubroutines)
 ADD_SCREEN(HOST_CONNECTION,ScreenHostConnection)
 ADD_SCREEN(HOST_GAME,ScreenHostGame)
 ADD_SCREEN(HOST_MAPS,ScreenHostMaps)
+ADD_SCREEN(JOIN_SERVER_LIST,ScreenJoinServerList)
+ADD_SCREEN(SERVER_INFO,ScreenServerInfo)
 #endif
 
 //this must be the last id
