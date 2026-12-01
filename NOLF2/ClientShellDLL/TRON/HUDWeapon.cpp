@@ -8,12 +8,16 @@
 #include "TronLayoutMgr.h"
 #include "SubroutineMgr.h"
 #include "WeaponChooser.h"
+#include "ClientWeapon.h"
+#include "ClientWeaponMgr.h"
+#include "PlayerMgr.h"
 
 namespace
 {
 	// Retail reads the box textures from HUDLayout0 only.
 	const char* const kTexTag = "HUDLayout0";
 	const float kIconSize = 64.0f;
+	const uint8 kCountFontSize = 20;
 
 	HTEXTURE LoadLayoutTexture(const char* szKey)
 	{
@@ -40,6 +44,9 @@ CHUDWeapon::CHUDWeapon()
 	m_hBaseTex = LTNULL;
 	m_hCorruptTex = LTNULL;
 	m_hWeaponTex = LTNULL;
+	m_pCountStr = LTNULL;
+	m_nShotCount = 0;
+	m_CountOffset = LTIntPt(0, 0);
 }
 
 LTBOOL CHUDWeapon::Init()
@@ -55,13 +62,20 @@ LTBOOL CHUDWeapon::Init()
 	m_fStateTime = 0.0f;
 	m_nWeaponID = WMGR_INVALID_ID;
 
-	// Retail also shows the shots left. The port has no weapon energy cost.
-	g_pLTClient->CPrint("CHUDWeapon: the port has no energy cost per shot. The box shows no shot count.");
+	// Retail subtracts the energy that installed utility subroutines reserve (SubroutineMgr +0x11a4).
+	g_pLTClient->CPrint("CHUDWeapon: the port has no reserved subroutine energy. The shot count uses the full energy.");
+	if (getenv("LT_DEBUG_SHOTCOUNT"))
+		g_pLTClient->CPrint("CHUDWeapon: LT_DEBUG_SHOTCOUNT forces the shot count to %s", getenv("LT_DEBUG_SHOTCOUNT"));
 	return LTTRUE;
 }
 
 void CHUDWeapon::Term()
 {
+	if (m_pCountStr)
+	{
+		g_pLTClient->GetFontManager()->DestroyPolyString(m_pCountStr);
+		m_pCountStr = LTNULL;
+	}
 	if (g_pHUDWeapon == this)
 		g_pHUDWeapon = LTNULL;
 }
@@ -148,7 +162,65 @@ void CHUDWeapon::Render()
 	{
 		g_pDrawPrim->SetTexture(m_hWeaponTex);
 		g_pDrawPrim->DrawPrim(&m_WeaponPrim);
+		RenderShotCount();
 	}
+}
+
+// Retail CSHELL.DLL 100abaa0. Retail divides the cost by the available energy, not the reverse.
+// So the count is 1 only when the energy is exactly one shot, and 0 (not drawn) at other times.
+int CHUDWeapon::GetShotCount() const
+{
+	static const char* s_szForced = getenv("LT_DEBUG_SHOTCOUNT");
+	if (s_szForced)
+		return atoi(s_szForced);
+
+	IClientWeaponBase* pBase = g_pPlayerMgr->GetClientWeaponMgr()->GetCurrentClientWeapon();
+	const CClientWeapon* pWeapon = dynamic_cast<const CClientWeapon*>(pBase);
+	if (!pWeapon || !pWeapon->UsesEnergyPerShot())
+		return 0;
+
+	float fAvailable = (float)g_pTronPlayerStats->GetEnergy();
+	float fCost = pWeapon->GetEnergyCost();
+	if (fCost > fAvailable || fAvailable <= 0.0f)
+		return 0;
+	return (int)(fCost / fAvailable);
+}
+
+// Retail CSHELL.DLL 1003ee2f: font 0, height 20, white, drop shadow, at the box corner plus AmmoCountOffset.
+void CHUDWeapon::RenderShotCount()
+{
+	int nCount = GetShotCount();
+	if (!m_pCountStr || nCount != m_nShotCount)
+	{
+		m_nShotCount = nCount;
+		char szText[16] = " ";
+		if (nCount > 0)
+			snprintf(szText, sizeof(szText), "%d", nCount);
+
+		if (m_pCountStr)
+			m_pCountStr->SetText(szText);
+		else
+		{
+			m_pCountStr = g_pLTClient->GetFontManager()->CreatePolyString(g_pInterfaceResMgr->GetFont(0), szText, 0.0f, 0.0f);
+			if (!m_pCountStr)
+			{
+				g_pLTClient->CPrint("ERROR CHUDWeapon: cannot create the shot count string");
+				return;
+			}
+			m_pCountStr->SetCharScreenHeight(kCountFontSize);
+		}
+	}
+	if (m_nShotCount <= 0)
+		return;
+
+	float x = m_BasePrim.verts[0].x + (float)m_CountOffset.x;
+	float y = m_BasePrim.verts[0].y + (float)m_CountOffset.y;
+	m_pCountStr->SetColor(argbBlack);
+	m_pCountStr->SetPosition(x + 1.0f, y + 1.0f);
+	m_pCountStr->Render();
+	m_pCountStr->SetColor(argbWhite);
+	m_pCountStr->SetPosition(x, y);
+	m_pCountStr->Render();
 }
 
 void CHUDWeapon::Update()
@@ -201,4 +273,9 @@ void CHUDWeapon::UpdateLayout()
 	float y = (float)offset.y;
 	g_pDrawPrim->SetXYWH(&m_BasePrim, x, y, (float)w, (float)h);
 	g_pDrawPrim->SetXYWH(&m_WeaponPrim, x + (float)iconOffset.x, y + (float)iconOffset.y, kIconSize, kIconSize);
+
+	// Retail reads AmmoCountOffset from HUDLayout0 only. Retail data has no such key, so the offset is (0, 0).
+	m_CountOffset = LTIntPt(0, 0);
+	if (g_pLayoutMgr->HasValue(kTexTag, "AmmoCountOffset"))
+		m_CountOffset = g_pLayoutMgr->GetPoint(kTexTag, "AmmoCountOffset");
 }
