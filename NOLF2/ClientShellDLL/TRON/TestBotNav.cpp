@@ -237,7 +237,7 @@ bool TestBotNav::Plan(const LTVector& vFrom, const LTVector& vTo, const LTVector
 					}
 					float fHigh = LTMAX(cur.y, fFloor) + (bGap ? 18.0f : 0.0f);
 					if (!IsPassage(LTVector(cx, fHigh, cz), LTVector(tx, fHigh, tz))) break;
-					if (!bGap && !probe.IsOpen(cx, cz, tx, tz, LTMAX(cur.y, fFloor))) break;
+					if (!probe.IsOpen(cx, cz, tx, tz, fHigh)) break;
 					bool bJump = bGap || dy > kMaxStep;
 					// A jump goes straight at a face: a jump across a corner hits the edge.
 					if (bJump && dx && dz) break;
