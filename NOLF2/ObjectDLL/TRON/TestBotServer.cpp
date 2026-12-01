@@ -12,6 +12,7 @@
 #include "AIVolume.h"
 #include "AIVolumeNeighbor.h"
 #include "Trigger.h"
+#include "CharacterMgr.h"
 #include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -472,6 +473,25 @@ namespace
 		{
 			float fRadius = (float)atof(szArgs);
 			SendReply(hClient, nId, true, LTNULL, DescribeState(fRadius > 0.0f ? fRadius : 1500.0f));
+			return;
+		}
+		if (sVerb == "enemies")
+		{
+			// One line per live AI that is hostile to the player: name x y z distance line-of-sight.
+			float fRadius = (float)atof(szArgs);
+			CTList<CCharacter*>* pList = pPlayer ? g_pCharacterMgr->GetCharacterList(CCharacterMgr::kList_AIs) : LTNULL;
+			LTVector vEye = pPlayer ? GetEyePos(pPlayer) : LTVector(0.0f, 0.0f, 0.0f);
+			for (CCharacter** ppChar = pList ? pList->GetItem(TLIT_FIRST) : LTNULL; ppChar; ppChar = pList->GetItem(TLIT_NEXT))
+			{
+				CCharacter* pChar = *ppChar;
+				if (!pChar || pChar->IsDead() || GetRelativeAlignment(pPlayer->GetRelationSet(), pChar->GetRelationData()) != BAD) continue;
+				LTVector vPos;
+				g_pLTServer->GetObjectPos(pChar->m_hObject, &vPos);
+				if (fRadius > 0.0f && vPos.Dist(vEye) > fRadius) continue;
+				AppendF(sOut, "%s %.0f %.0f %.0f %.0f %d\n", GetName(pChar->m_hObject).empty() ? "-" : GetName(pChar->m_hObject).c_str(), vPos.x, vPos.y, vPos.z,
+					vPos.Dist(vEye), HasLineOfSight(vEye, pChar->m_hObject, pPlayer->m_hObject) ? 1 : 0);
+			}
+			SendReply(hClient, nId, true, LTNULL, sOut);
 			return;
 		}
 		if (sVerb == "cmd" || sVerb == "asplayer")

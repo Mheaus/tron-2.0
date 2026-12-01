@@ -46,6 +46,7 @@ class CTestBot
 		// Walks the player along a path: the AI volume path of the server, the grid path of TestBotNav, or a straight line.
 		struct Mover
 		{
+			Mover();
 			enum State { kIdle, kWaitPath, kMoving, kArrived, kFailed };
 			enum Mode { kVolumes, kGrid, kStraight };
 			State		eState;
@@ -68,11 +69,13 @@ class CTestBot
 			float		fActionUntil;
 			int			nAction;
 			int			nReplans;
+			int			nDropReplans;	// the grid plans after a drop ahead, during this walk
 			std::string	sNote;
 		};
 
 		struct Command
 		{
+			Command();
 			std::string	sId;
 			std::string	sLine;
 			std::string	sVerb;
@@ -88,6 +91,8 @@ class CTestBot
 			LTVector	vTarget;
 			LTVector	vDims;
 			LTVector	vAim;
+			LTVector	vStand;		// use: the place to stand for the next try
+			int			nTries;
 			bool		bTarget;
 			float		fValue;
 			double		fReal;		// a real time or a file time
@@ -134,7 +139,7 @@ class CTestBot
 		bool	GetPlayerPos(LTVector& vPos, LTVector& vDims) const;
 		LTVector	GetEyePos() const;
 		bool	HasLineOfSight(const LTVector& vFrom, const LTVector& vTo, HOBJECT hTarget) const;
-		bool	HasFloorAhead(const LTVector& vDir) const;
+		bool	HasFloorAhead(const LTVector& vDir, float fDrop = 64.0f) const;
 		HOBJECT	FindEnemy(float fRadius, int& nHidden, LTVector& vAim) const;
 		bool	ParseTarget(Command& cmd, size_t nArg);
 		Status	ResolveTarget(Command& cmd, std::string& sResult);

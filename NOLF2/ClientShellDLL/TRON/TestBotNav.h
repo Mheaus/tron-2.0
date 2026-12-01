@@ -20,7 +20,7 @@ namespace TestBotNav
 	bool	FloorUnder(float x, float z, float fTop, float& fFloor);
 
 	// vFrom is the feet of the player. If bFloorGoal is false, vTo is the centre of an object: a floor
-	// up to 250 under it is a goal. False if no path is found; sNote then tells why.
+	// from 250 under it to 200 over it is a goal. False if no path is found; sNote then tells why.
 	bool	Plan(const LTVector& vFrom, const LTVector& vTo, float fRadius, bool bFloorGoal,
 				std::vector<PathPoint>& aPath, std::string& sNote);
 }

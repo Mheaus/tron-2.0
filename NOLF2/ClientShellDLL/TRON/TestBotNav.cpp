@@ -129,7 +129,8 @@ bool TestBotNav::Plan(const LTVector& vFrom, const LTVector& vTo, float fRadius,
 			nClosest = nCur;
 		}
 		float fAbove = vTo.y - cur.y;
-		bool bHeightOk = bFloorGoal ? fabsf(fAbove) < 60.0f : (fAbove > -60.0f && fAbove < 250.0f);
+		// The centre of a trigger box can be under the floor: its box goes down too.
+		bool bHeightOk = bFloorGoal ? fabsf(fAbove) < 60.0f : (fAbove > -200.0f && fAbove < 250.0f);
 		if (fGoalFlat <= fGoalRadius && bHeightOk)
 		{
 			nGoal = nCur;
@@ -158,6 +159,16 @@ bool TestBotNav::Plan(const LTVector& vFrom, const LTVector& vTo, float fRadius,
 					}
 					float dy = fFloor - cur.y;
 					if (dy > (bGap ? 24.0f : kMaxClimb)) break;
+					// A diagonal step must not cut a corner over a void: both side cells need a floor.
+					if (dx && dz && k == 1)
+					{
+						float fSide = 0.0f;
+						if (!FloorAt(cx + dx * kCell, cz, fTop, fBottom, fSide) || fabsf(fSide - cur.y) > kMaxClimb
+							|| !FloorAt(cx, cz + dz * kCell, fTop, fBottom, fSide) || fabsf(fSide - cur.y) > kMaxClimb)
+						{
+							break;
+						}
+					}
 					float fHigh = LTMAX(cur.y, fFloor) + (bGap ? 18.0f : 0.0f);
 					if (!IsPassage(LTVector(cx, fHigh, cz), LTVector(tx, fHigh, tz))) break;
 					bool bJump = bGap || dy > kMaxStep;

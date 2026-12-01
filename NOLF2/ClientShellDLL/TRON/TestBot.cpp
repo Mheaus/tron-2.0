@@ -578,6 +578,7 @@ void CTestBot::StartMove(Mover& move, const LTVector& vGoal, float fRadius, Move
 	move.fRadius = fRadius;
 	move.bWalk = bWalk;
 	move.aPoints.clear();
+	move.nDropReplans = 0;
 	move.bLegReplanned = false;
 	move.nNext = 0;
 	move.nStuck = 0;
@@ -750,6 +751,29 @@ CTestBot::Mover::State CTestBot::UpdateMove(Mover& move)
 	LTVector vDir = w - vPos;
 	vDir.y = 0.0f;
 	SetView(Yaw(vDir), 0.0f);
+
+	// Never walk off a ledge into a pit: a drop deeper than the grid allows needs a planned jump.
+	LTVector vAheadDir = vDir;
+	vAheadDir.Normalize();
+	bool bEdgeOfJump = move.nNext + 1 < move.aPoints.size() && move.aPoints[move.nNext + 1].bJump && fDist < 48.0f;
+	bool bDropAhead = bOnGround && !point.bJump && !bEdgeOfJump && fDist > 24.0f && !HasFloorAhead(vAheadDir, 320.0f);
+	if (bDropAhead)
+	{
+		std::vector<TestBotNav::PathPoint> aLeg;
+		if (move.nDropReplans++ < 3 && PlanGrid(move, bLast ? move.vGoal : w, !bLast || move.bFloorGoal, aLeg))
+		{
+			Log(m_bCurrent ? m_Current.sId : "-", "info", "a drop ahead: the grid plans the leg again, " + move.sNote);
+			aLeg.insert(aLeg.end(), move.aPoints.begin() + move.nNext + 1, move.aPoints.end());
+			SetPath(move, aLeg);
+			move.eMode = Mover::kGrid;
+			move.bLegReplanned = true;
+			return move.eState;
+		}
+		move.sNote = Format("a drop ahead at (%.0f %.0f %.0f) on the way to (%.0f %.0f %.0f)%s%s", vPos.x, fFeet, vPos.z, w.x, w.y, w.z,
+			move.sNote.empty() ? "" : "; ", move.sNote.c_str());
+		move.eState = Mover::kFailed;
+		return move.eState;
+	}
 	Hold(COMMAND_ID_FORWARD);
 	if (!move.bWalk) Hold(COMMAND_ID_RUN);
 
@@ -913,6 +937,7 @@ void CTestBot::StartCommand(Command& cmd)
 	cmd.nRequest = 0;
 	cmd.hTarget = LTNULL;
 	cmd.bTarget = false;
+	cmd.nTries = 0;
 	cmd.fValue = 0.0f;
 	cmd.nValue = 0;
 	// wait-for msg sees the messages since the start of the last action: an action can cause its event before the wait starts.
@@ -1342,7 +1367,19 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			LTVector vPos, vDims;
 			GetPlayerPos(vPos, vDims);
 			float fReach = fRange + LTMAX(cmd.vDims.x, cmd.vDims.z) * 0.5f;
-			if (cmd.move.eState == Mover::kIdle)
+			if (cmd.move.eState == Mover::kIdle && cmd.nTries > 0)
+			{
+				if (FlatDist(vPos, cmd.vStand) <= 20.0f)
+				{
+					cmd.nStage = 2;
+					cmd.fStageTime = fNow;
+				}
+				else
+				{
+					StartMove(cmd.move, cmd.vStand, 16.0f, Mover::kVolumes, false, false);
+				}
+			}
+			else if (cmd.move.eState == Mover::kIdle)
 			{
 				if (FlatDist(vPos, cmd.vTarget) <= fReach)
 				{
@@ -1359,6 +1396,14 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 				Mover::State eMove = UpdateMove(cmd.move);
 				if (eMove == Mover::kFailed)
 				{
+					// A place for a retry can be in a wall: aim from here.
+					if (cmd.nTries > 0)
+					{
+						cmd.move.eState = Mover::kIdle;
+						cmd.nStage = 2;
+						cmd.fStageTime = fNow;
+						return kRunning;
+					}
 					sResult = "cannot reach " + cmd.sTarget + ": " + cmd.move.sNote;
 					return kFail;
 				}
@@ -1379,6 +1424,18 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			const int nHeights = (int)(sizeof(s_aHeights) / sizeof(s_aHeights[0]));
 			if (nStep >= nHeights)
 			{
+				// Try again from the front of each face of the thin side: a switch is a plate on a wall or a console.
+				if (cmd.nTries < 2)
+				{
+					LTVector vAxis = cmd.vDims.x <= cmd.vDims.z ? LTVector(1.0f, 0.0f, 0.0f) : LTVector(0.0f, 0.0f, 1.0f);
+					float fSign = cmd.nTries == 0 ? 1.0f : -1.0f;
+					cmd.vStand = cmd.vTarget + vAxis * (fSign * (fRange * 0.6f + LTMIN(cmd.vDims.x, cmd.vDims.z)));
+					cmd.nTries++;
+					cmd.nStage = 1;
+					cmd.move.eState = Mover::kIdle;
+					Log(cmd.sId, "info", Format("no target: try %d from (%.0f %.0f %.0f)", cmd.nTries, cmd.vStand.x, cmd.vStand.y, cmd.vStand.z));
+					return kRunning;
+				}
 				sResult = Format("the reticle does not target %s (it targets %s)%s", cmd.sTarget.c_str(),
 					pTargetMgr->GetTargetObject() ? (pTargetMgr->GetTargetString()[0] ? pTargetMgr->GetTargetString() : "an object without a prompt") : "nothing",
 					cmd.hTarget ? "" : "; the object is not on the client (hidden?)");
@@ -1395,6 +1452,15 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			}
 			HOBJECT hTarget = pTargetMgr->GetTargetObject();
 			bool bOnTarget = hTarget && hTarget == cmd.hTarget;
+			// A visible part can pass its activation to the object (AllowParentActivateOwnership): a switch shows
+			// its Active and Inactive world models. Accept an object at the same place, but not a character.
+			if (hTarget && !bOnTarget && pTargetMgr->CanActivateTarget() && cmd.sValue.find("CAI") == std::string::npos
+				&& !g_pGameClientShell->GetSFXMgr()->FindSpecialFX(SFX_CHARACTER_ID, hTarget))
+			{
+				LTVector vHit;
+				g_pLTClient->GetObjectPos(hTarget, &vHit);
+				bOnTarget = vHit.Dist(cmd.vTarget) <= cmd.vDims.Mag() + 24.0f;
+			}
 			if (bOnTarget && fAimTime > 0.1f)
 			{
 				cmd.nStage = 3;
@@ -1479,6 +1545,8 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 				if (bDone)
 				{
 					sResult = Format("downloaded slot %d (%s) from %s", cmd.nValue + 1, pszItem, cmd.sTarget.c_str());
+					// Close the window as the Escape key does.
+					g_pDecision->Choose(MAX_DECISION_CHOICES);
 					return kOk;
 				}
 				if (!bDownloading && fNow - cmd.fStageTime > 2.0f)
@@ -1681,45 +1749,55 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			sResult = Format("fighting, %d enemies hidden", nHidden);
 			return kRunning;
 		}
-		if (nHidden > 0 && bChase)
+		// The client lists only the characters near it. The server lists each hostile AI: ask it every 2 s,
+		// and walk to the nearest one.
+		const Reply* pEnemies = cmd.nRequest ? GetReply(cmd.nRequest) : LTNULL;
+		if (pEnemies && pEnemies->bDone && cmd.nTries == 0)
 		{
-			// Walk to the nearest hidden enemy. The server knows the path.
-			if (cmd.move.eState == Mover::kIdle || cmd.move.eState == Mover::kFailed || cmd.move.eState == Mover::kArrived || fNow - cmd.fValue > 3.0f)
+			cmd.sValue = pEnemies->bOk ? pEnemies->sText : "";
+			cmd.nTries = 1;
+			cmd.bTarget = true;	// the server answered once
+		}
+		if (!pEnemies || (pEnemies->bDone && fNow - cmd.fValue > 2.0f))
+		{
+			cmd.nRequest = SendRequest(Format("enemies %.0f", fRadius));
+			cmd.fValue = fNow;
+			cmd.nTries = 0;
+		}
+		int nServerEnemies = 0;
+		LTVector vNear(0.0f, 0.0f, 0.0f);
+		float fNear = -1.0f;
+		const char* sz = cmd.sValue.c_str();
+		char szName[64];
+		LTVector v;
+		float fDist = 0.0f;
+		int nLos = 0, nUsed = 0;
+		while (sscanf(sz, "%63s %f %f %f %f %d%n", szName, &v.x, &v.y, &v.z, &fDist, &nLos, &nUsed) == 6)
+		{
+			sz += nUsed;
+			nServerEnemies++;
+			if (fNear < 0.0f || fDist < fNear)
 			{
-				LTVector vEye = GetEyePos();
-				HOBJECT hNear = LTNULL;
-				float fNear = 0.0f;
-				LTVector vNear;
-				CSpecialFXList* pList = g_pGameClientShell->GetSFXMgr()->GetFXList(SFX_CHARACTER_ID);
-				for (int i = 0; pList && i < pList->GetSize(); ++i)
-				{
-					CCharacterFX* pChar = (CCharacterFX*)(*pList)[i];
-					if (!pChar || pChar->m_cs.bIsPlayer || pChar->m_cs.eCrosshairCharacterClass != BAD || !pChar->GetServerObj()) continue;
-					LTVector vPos;
-					g_pLTClient->GetObjectPos(pChar->GetServerObj(), &vPos);
-					if (vPos.Dist(vEye) > fRadius) continue;
-					if (!hNear || vPos.Dist(vEye) < fNear)
-					{
-						hNear = pChar->GetServerObj();
-						fNear = vPos.Dist(vEye);
-						vNear = vPos;
-					}
-				}
-				if (hNear)
-				{
-					StartMove(cmd.move, vNear, 150.0f, Mover::kVolumes, false, false);
-					cmd.fValue = fNow;
-				}
+				fNear = fDist;
+				vNear = v;
+			}
+		}
+		if (nServerEnemies > 0 && bChase)
+		{
+			if (cmd.move.eState == Mover::kIdle || cmd.move.eState == Mover::kFailed || cmd.move.eState == Mover::kArrived
+				|| cmd.move.vGoal.Dist(vNear) > 200.0f)
+			{
+				StartMove(cmd.move, vNear, 150.0f, Mover::kVolumes, false, false);
 			}
 			UpdateMove(cmd.move);
 			cmd.fStageTime = fNow;
-			sResult = Format("chasing, %d enemies hidden", nHidden);
+			sResult = Format("chasing, %d enemies on the server", nServerEnemies);
 			return kRunning;
 		}
-		if (fNow - cmd.fStageTime > 2.5f || cmd.fStageTime == cmd.fStart)
+		if (cmd.bTarget && (fNow - cmd.fStageTime > 2.5f || cmd.fStageTime == cmd.fStart))
 		{
 			if (cmd.fStageTime == cmd.fStart && fElapsed < 1.0f) return kRunning;
-			sResult = Format("no enemy left within %.0f (%d hidden)", fRadius, nHidden);
+			sResult = Format("no enemy left within %.0f (%d hidden, %d on the server)", fRadius, nHidden, nServerEnemies);
 			return kOk;
 		}
 		return kRunning;
@@ -2130,15 +2208,15 @@ std::string CTestBot::FirstTalker()
 }
 
 // True if a step in the direction keeps the player on a floor: no ledge, no pit.
-bool CTestBot::HasFloorAhead(const LTVector& vDir) const
+bool CTestBot::HasFloorAhead(const LTVector& vDir, float fDrop) const
 {
 	LTVector vPos, vDims;
 	if (!GetPlayerPos(vPos, vDims)) return false;
-	LTVector vAhead = vPos + vDir * 56.0f;
+	LTVector vAhead = vPos + vDir * 40.0f;
 	IntersectQuery query;
 	IntersectInfo info;
 	query.m_From = vAhead;
-	query.m_To = vAhead - LTVector(0.0f, vDims.y + 64.0f, 0.0f);
+	query.m_To = vAhead - LTVector(0.0f, vDims.y + fDrop, 0.0f);
 	query.m_Flags = INTERSECT_OBJECTS | IGNORE_NONSOLID | INTERSECT_HPOLY;
 	query.m_FilterFn = IgnorePlayerFilter;
 	return !!g_pLTClient->IntersectSegment(&query, &info);
@@ -2171,4 +2249,18 @@ void CTestBot::TrackWalkIn(const LevelMsg& msg)
 bool CTestBot::IsFrom(const LevelMsg& msg, const std::string& sName)
 {
 	return Lower(msg.sSender) == Lower(sName) || Lower(msg.sOwner) == Lower(sName);
+}
+
+CTestBot::Mover::Mover()
+	: eState(kIdle), eMode(kVolumes), nNext(0), vGoal(0.0f, 0.0f, 0.0f), vFrom(0.0f, 0.0f, 0.0f), vLast(0.0f, 0.0f, 0.0f),
+	  fRadius(0.0f), bWalk(false), bFloorGoal(false), bJumpDone(false), bLegReplanned(false), nRequest(0), fCheckTime(0.0f),
+	  fCheckDist(-1.0f), fCheckY(0.0f), nStuck(0), fActionUntil(0.0f), nAction(0), nReplans(0), nDropReplans(0)
+{
+}
+
+CTestBot::Command::Command()
+	: fStart(0.0f), fTimeout(0.0f), nStage(0), fStageTime(0.0f), nRequest(0), hTarget(LTNULL), vTarget(0.0f, 0.0f, 0.0f),
+	  vDims(0.0f, 0.0f, 0.0f), vAim(0.0f, 0.0f, 0.0f), vStand(0.0f, 0.0f, 0.0f), nTries(0), bTarget(false), fValue(0.0f),
+	  fReal(0.0), nValue(0), nMsgSeen(0)
+{
 }
