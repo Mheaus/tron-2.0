@@ -938,7 +938,7 @@ void client_input(SDL_Event e)
 
 // Test hook: LT_DEBUG_INPUTFILE names a file. Each line of it becomes an input event, then the file
 // is deleted. Lines: "keydown <SDL key name>" ('_' for a space: "Left_Ctrl") or "keydown #<SDL scancode>", "keyup <name>", "mousedown 1|3", "mouseup 1|3",
-// "motion <dx> <dy>", "moveto <x> <y>" (window position, also used by the next button events),
+// "motion <dx> <dy>", "moveto <x> <y>" (window position, also used by the next button events), "wheel <dy>",
 // "console <command>" (runs an engine console command).
 // Tests use it to play a window that does not have the focus.
 static void PushDebugInputFile()
@@ -1025,6 +1025,12 @@ static void PushDebugInputFile()
 			e.motion.yrel = nDy;
 			e.motion.x = s_nCursorX;
 			e.motion.y = s_nCursorY;
+		}
+		else if (!strcmp(szVerb, "wheel"))
+		{
+			e.type = SDL_MOUSEWHEEL;
+			e.wheel.y = atoi(szArg);
+			e.wheel.direction = SDL_MOUSEWHEEL_NORMAL;
 		}
 		else if (!strcmp(szVerb, "moveto"))
 		{
