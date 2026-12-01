@@ -58,6 +58,18 @@ namespace
 		return bHit;
 	}
 
+	// True if the floor is also under four points around the centre of the cell.
+	bool IsFirm(float x, float z, float fFloor)
+	{
+		static const float s_aOffsets[4][2] = { { 10.0f, 10.0f }, { -10.0f, 10.0f }, { 10.0f, -10.0f }, { -10.0f, -10.0f } };
+		for (int i = 0; i < 4; ++i)
+		{
+			float fHere = 0.0f;
+			if (!FloorAt(x + s_aOffsets[i][0], z + s_aOffsets[i][1], fFloor + 12.0f, fFloor - 12.0f, fHere)) return false;
+		}
+		return true;
+	}
+
 	// The player is wider than a ray: test the passage at the centre and at each side, at knee and chest height.
 	bool IsPassage(const LTVector& vFrom, const LTVector& vTo)
 	{
@@ -160,7 +172,9 @@ bool TestBotNav::Plan(const LTVector& vFrom, const LTVector& vTo, float fRadius,
 					float tx = vFrom.x + nx * kCell, tz = vFrom.z + nz * kCell;
 					float fFloor = 0.0f;
 					bool bGap = k > 1;
-					float fTop = cur.y + (bGap ? 32.0f : fMaxClimb + 8.0f);
+					// A short gap can also rise: the jump has height to spare over two or three cells.
+					float fGapRise = k <= 3 ? LTMAX(24.0f, fMaxClimb - 40.0f) : 24.0f;
+					float fTop = cur.y + (bGap ? fGapRise + 8.0f : fMaxClimb + 8.0f);
 					float fBottom = cur.y - (bGap ? 96.0f : kMaxDrop);
 					if (!FloorAt(tx, tz, fTop, fBottom, fFloor))
 					{
@@ -168,9 +182,7 @@ bool TestBotNav::Plan(const LTVector& vFrom, const LTVector& vTo, float fRadius,
 						continue;
 					}
 					float dy = fFloor - cur.y;
-					if (dy > (bGap ? 24.0f : fMaxClimb)) break;
-					// A landing far under the take-off is often the narrow top of a part in a pit.
-					if (bGap && dy < -48.0f) continue;
+					if (dy > (bGap ? fGapRise : fMaxClimb)) break;
 					// A diagonal step must not cut a corner over a void: both side cells need a floor.
 					if (dx && dz && k == 1)
 					{
@@ -190,6 +202,12 @@ bool TestBotNav::Plan(const LTVector& vFrom, const LTVector& vTo, float fRadius,
 					if (bJump && Ray(LTVector(cx, cur.y + kChest, cz), LTVector(cx, cur.y + LTMAX(dy, 0.0f) + 24.0f + kHeadRoom, cz), LTNULL)) break;
 					float fCost = kCell * k * fStepLen * (bGap ? 1.6f : 1.0f) + (bJump ? 48.0f : 0.0f) + (dy < -64.0f ? 32.0f : 0.0f);
 					if (TestBotNav::IsHazard(tx, fFloor, tz)) fCost += kHazardCost;
+					// A jump must land on a cell with a floor all around its centre: the edge of a block is no landing.
+					bool bFirm = IsFirm(tx, tz, fFloor);
+					if (bJump && !bFirm) continue;
+					if (!bFirm) fCost += 32.0f;
+					// A landing far under the take-off is often the narrow top of a part in a pit: prefer a level landing farther on.
+					if (bGap && dy < -24.0f) fCost += -dy * 6.0f;
 					long long nKey = Key(nx, nz, fFloor);
 					std::map<long long, int>::iterator it = mapIndex.find(nKey);
 					int nNext;
@@ -230,8 +248,8 @@ bool TestBotNav::Plan(const LTVector& vFrom, const LTVector& vTo, float fRadius,
 						float h = (float)sqrt((vTo.x - tx) * (vTo.x - tx) + (vTo.z - tz) * (vTo.z - tz));
 						open.push(Entry(g + 1.2f * h, nNext));
 					}
-					// After a drop into a pit, a jump over the pit can still land farther on the line.
-					if (bGap || dy >= -48.0f) break;
+					// After a drop, a jump can still land farther on the line, on a higher floor.
+					if (dy >= (bGap ? -24.0f : -48.0f)) break;
 				}
 			}
 		}

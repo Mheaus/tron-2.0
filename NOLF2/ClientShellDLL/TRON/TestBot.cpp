@@ -815,8 +815,14 @@ CTestBot::Mover::State CTestBot::UpdateMove(Mover& move)
 	vToLanding.y = vFromLanding.y = 0.0f;
 	bool bPastLanding = vToLanding.Dot(vFromLanding) > 0.0f;
 	bool bAirBrake = !bOnGround && point.bJump && move.bJumpDone && fDist < 80.0f && !bPastLanding;
+	// A short jump to a small block: stop at the edge, jump, and steer in the air to the landing point.
+	bool bShortJump = point.bJump && vToLanding.Mag() < 112.0f;
+	LTVector vVel = g_pPlayerMgr->GetMoveMgr()->GetVelocity();
+	vVel.y = 0.0f;
+	bool bStopAtEdge = bShortJump && bOnGround && fDist <= vToLanding.Mag() + 8.0f && vVel.Mag() > 40.0f;
+	if (bShortJump && !bOnGround) bAirBrake = fDist < 40.0f && !bPastLanding;
 	if (bAirBrake) Hold(COMMAND_ID_REVERSE);
-	else if (!bBackingUp) Hold(COMMAND_ID_FORWARD);
+	else if (!bBackingUp && !bStopAtEdge) Hold(COMMAND_ID_FORWARD);
 	// The run key inverts the "Always run" option of the profile.
 	if (move.bWalk == !!g_pPlayerMgr->GetMoveMgr()->RunLock()) Hold(COMMAND_ID_RUN);
 
@@ -827,8 +833,8 @@ CTestBot::Mover::State CTestBot::UpdateMove(Mover& move)
 		LTVector vEdge = move.nNext ? move.aPoints[move.nNext - 1].vPos : move.vFrom;
 		bool bAtEdge = fDist <= FlatDist(vEdge, w) + 8.0f;
 		// A high climb needs a run-up: back up, run, then jump, as a player does. After 5 jumps the walk fails.
-		bool bHighClimb = w.y - fFeet > 60.0f;
-		if (point.bJump && bAtEdge && !move.bRunUp && (!move.bJumpDone || fNow - move.fJumpTime > 1.0f))
+		bool bHighClimb = w.y - fFeet > LTMAX(60.0f, m_fMaxClimb - 30.0f);
+		if (point.bJump && bAtEdge && !bStopAtEdge && !move.bRunUp && (!move.bJumpDone || fNow - move.fJumpTime > 1.0f))
 		{
 			if (++move.nJumps > 5)
 			{
@@ -870,7 +876,14 @@ CTestBot::Mover::State CTestBot::UpdateMove(Mover& move)
 				query.m_To = vAhead - LTVector(0.0f, vDims.y + kGapDrop, 0.0f);
 				query.m_Flags = INTERSECT_OBJECTS | IGNORE_NONSOLID | INTERSECT_HPOLY;
 				query.m_FilterFn = IgnorePlayerFilter;
-				if (!g_pLTClient->IntersectSegment(&query, &info)) bJump = true;
+				// Jump over the gap only if a floor is in reach on the far side: never into a void.
+				float fFar = 0.0f;
+				LTVector vFar = vPos + vDir * LTMIN(m_fMaxGap, fDist);
+				if (!g_pLTClient->IntersectSegment(&query, &info)
+					&& TestBotNav::FloorUnder(vFar.x, vFar.z, fFeet + 40.0f, fFar) && fFar > fFeet - 48.0f)
+				{
+					bJump = true;
+				}
 			}
 		}
 		if (bJump)
