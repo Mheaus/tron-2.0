@@ -20,6 +20,16 @@
 
 namespace
 {
+	// Retail CRES string IDs of the game options (CSHELL 0x1005b3a0).
+	enum
+	{
+		kStrHelpDifficulty = 150,
+		kStrHelpAlwaysRun = 160,
+		kStrInsane = 378,
+		kStrDiscAutoAim = 3245,
+		kStrHelpDiscAutoAim = 3246,
+	};
+
 	int kGap = 0;
 	int kWidth = 0;
 }
@@ -80,12 +90,14 @@ LTBOOL CScreenGame::Build()
 	FormatString(IDS_NO,szNo,sizeof(szNo));
 
 	//always run
-	CLTGUIToggle* pToggle = AddToggle(IDS_ADVCONTROLS_RUNLOCK, IDS_HELP_RUNLOCK, kGap, &m_bAlwaysRun );
+	CLTGUIToggle* pToggle = AddToggle(IDS_ADVCONTROLS_RUNLOCK, kStrHelpAlwaysRun, kGap, &m_bAlwaysRun );
+	m_RetailHelp.Use(kStrHelpAlwaysRun);
 	pToggle->SetOnString(szYes);
 	pToggle->SetOffString(szNo);
 
 	// Add the Difficulty option
-	m_pDifficultyCtrl = AddCycle(IDS_TRON_DIFFICULTY,IDS_HELP_DIFFICULTY,kGap,&m_nDifficulty);
+	m_pDifficultyCtrl = AddCycle(IDS_TRON_DIFFICULTY,kStrHelpDifficulty,kGap,&m_nDifficulty);
+	m_RetailHelp.Use(kStrHelpDifficulty);
 
     FormatString(IDS_NEW_EASY,szTmp,sizeof(szTmp));
 	m_pDifficultyCtrl->AddString(szTmp);
@@ -96,8 +108,7 @@ LTBOOL CScreenGame::Build()
 	FormatString(IDS_NEW_HARD,szTmp,sizeof(szTmp));
 	m_pDifficultyCtrl->AddString(szTmp);
 
-	FormatString(IDS_NEW_INSANE,szTmp,sizeof(szTmp));
-	m_pDifficultyCtrl->AddString(szTmp);
+	m_pDifficultyCtrl->AddString(RetailString(kStrInsane).c_str());
 
 	// Retail Tron has one HUD layout, and its LayoutName (385) is the string "Server name".
 	// A cycle with one wrong choice tells the player nothing, so show the row only for more layouts.
@@ -129,7 +140,8 @@ LTBOOL CScreenGame::Build()
 	pSlider->SetSliderRange(0, 10);
 	pSlider->SetSliderIncrement(1);
 
-	pToggle = AddToggle(IDS_DISC_AUTOAIM, IDS_HELP_DISC_AUTOAIM, kGap, &m_bDiscAutoAim );
+	pToggle = AddToggle(RetailString(kStrDiscAutoAim).c_str(), kStrHelpDiscAutoAim, kGap, &m_bDiscAutoAim);
+	m_RetailHelp.Use(kStrHelpDiscAutoAim);
 	pToggle->SetOnString(szYes);
 	pToggle->SetOffString(szNo);
 
@@ -223,3 +235,9 @@ void CScreenGame::OnFocus(LTBOOL bFocus)
 }
 
 
+
+void CScreenGame::GetHelpString(uint32 dwHelpId, uint16 nControlIndex, char *buffer, int bufLen)
+{
+	if (!m_RetailHelp.Get(dwHelpId, buffer, bufLen))
+		CBaseScreen::GetHelpString(dwHelpId, nControlIndex, buffer, bufLen);
+}

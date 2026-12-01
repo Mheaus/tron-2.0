@@ -47,6 +47,12 @@ public:
 	int			GetInt(const char* sSection, const char* sKey, int nDefault);
 	void		SetInt(const char* sSection, const char* sKey, int nValue);
 
+	// The maps of a game type section: the keys Map00, Map01... up to the first missing key.
+	void		GetMaps(const char* sSection, std::vector<std::string>& maps);
+	// Retail writes kMaxSavedMaps keys. The keys after the last map are empty.
+	void		SetMaps(const char* sSection, const std::vector<std::string>& maps);
+	static const uint32 kMaxSavedMaps = 32;
+
 	std::string	m_sServerName;
 	std::string	m_sPassword;
 	uint8		m_nGameType;

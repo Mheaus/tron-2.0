@@ -999,6 +999,16 @@ void CInterfaceMgr::UpdateScreenState()
 
 		g_pLTClient->StartOptimized2D();
 		m_InterfaceResMgr.DrawScreen();
+#ifdef _TRONBUILD
+		// The Credits item of the retail main menu shows the credits over the menu.
+		if (m_Credits.IsInited())
+		{
+			if (m_Credits.IsDone())
+				m_Credits.Term();
+			else
+				m_Credits.Update();
+		}
+#endif
 		UpdateScreenFade();
 		g_pLTClient->EndOptimized2D();
 		g_pLTClient->End3D(END3D_CANDRAWCONSOLE);
@@ -2851,6 +2861,13 @@ LTBOOL CInterfaceMgr::OnKeyDown(int key, int rep)
 	{
 		case GS_SCREEN :
 		{
+			// Retail: while the credits of the main menu run, Escape stops them and the screen gets no key.
+			if (MenuCreditsActive())
+			{
+				if (key == SDLK_ESCAPE)
+					m_Credits.Term();
+				return LTTRUE;
+			}
 			GetScreenMgr( )->HandleKeyDown(key,rep);
             return LTTRUE;
 		}
@@ -3036,7 +3053,8 @@ LTBOOL CInterfaceMgr::OnKeyUp(int key)
 	{
 	case GS_SCREEN:
 		{
-			GetScreenMgr( )->HandleKeyUp(key);
+			if (!MenuCreditsActive())
+				GetScreenMgr( )->HandleKeyUp(key);
 			return LTTRUE;
 		}
 		break;
@@ -3098,7 +3116,8 @@ void CInterfaceMgr::OnChar(unsigned char c)
 	}
 	if (m_eGameState == GS_SCREEN)
 	{
-		GetScreenMgr( )->HandleChar(c);
+		if (!MenuCreditsActive())
+				GetScreenMgr( )->HandleChar(c);
 	}
 
 }
@@ -4382,7 +4401,8 @@ void CInterfaceMgr::OnLButtonUp(int x, int y)
 		} break;
 	case GS_SCREEN:
 		{
-			GetScreenMgr( )->OnLButtonUp(x,y);
+			if (!MenuCreditsActive())
+				GetScreenMgr( )->OnLButtonUp(x,y);
 		} break;
 	case GS_MENU:
 		{
@@ -4415,7 +4435,8 @@ void CInterfaceMgr::OnLButtonDown(int x, int y)
 	{
 		case GS_SCREEN:
 		{
-			GetScreenMgr( )->OnLButtonDown(x,y);
+			if (!MenuCreditsActive())
+				GetScreenMgr( )->OnLButtonDown(x,y);
 		}	
 		break;
 
@@ -4465,7 +4486,8 @@ void CInterfaceMgr::OnLButtonDblClick(int x, int y)
 	{
 		case GS_SCREEN:
 		{
-			GetScreenMgr( )->OnLButtonDblClick(x,y);
+			if (!MenuCreditsActive())
+				GetScreenMgr( )->OnLButtonDblClick(x,y);
 		} 
 		break;
 
@@ -4489,7 +4511,8 @@ void CInterfaceMgr::OnRButtonUp(int x, int y)
 	{
 		case GS_SCREEN:
 		{
-			GetScreenMgr( )->OnRButtonUp(x,y);
+			if (!MenuCreditsActive())
+				GetScreenMgr( )->OnRButtonUp(x,y);
 		} 
 		break;
 	
@@ -4526,7 +4549,8 @@ void CInterfaceMgr::OnRButtonDown(int x, int y)
 	{
 		case GS_SCREEN:
 		{
-			GetScreenMgr( )->OnRButtonDown(x,y);
+			if (!MenuCreditsActive())
+				GetScreenMgr( )->OnRButtonDown(x,y);
 		}	
 		break;
 		
@@ -4575,7 +4599,8 @@ void CInterfaceMgr::OnRButtonDblClick(int x, int y)
 	{
 		case GS_SCREEN:
 		{
-			GetScreenMgr( )->OnRButtonDblClick(x,y);
+			if (!MenuCreditsActive())
+				GetScreenMgr( )->OnRButtonDblClick(x,y);
 		} 
 		break;
 		
@@ -4615,7 +4640,8 @@ void CInterfaceMgr::OnMouseMove(int x, int y)
 	{
 		case GS_SCREEN:
 		{
-			GetScreenMgr( )->OnMouseMove(x,y);
+			if (!MenuCreditsActive())
+				GetScreenMgr( )->OnMouseMove(x,y);
 		}
 		break;
 		

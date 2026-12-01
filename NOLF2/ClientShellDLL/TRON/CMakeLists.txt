@@ -274,14 +274,17 @@ add_library(${PROJECT_NAME} SHARED
     ScreenFailure.cpp
     ScreenGame.cpp
     BaseScreenHost.cpp
+    BaseScreenJoin.cpp
     HostConfig.cpp
     ScreenHost.cpp
     ScreenHostConnection.cpp
     ScreenHostGame.cpp
+    ScreenHostMaps.cpp
     ScreenHostLevels.cpp
     ScreenHostMission.cpp
     ScreenJoin.cpp
     ScreenJoinLAN.cpp
+    ScreenJoinServerList.cpp
     ScreenKeyboard.cpp
     ScreenLoad.cpp
     ScreenMain.cpp
@@ -293,6 +296,7 @@ add_library(${PROJECT_NAME} SHARED
     ScreenProfile.cpp
     ScreenRatings.cpp
     ScreenSave.cpp
+    ScreenServerInfo.cpp
     ScreenSingle.cpp
     ScreenSubroutines.cpp
     Stdafx.cpp

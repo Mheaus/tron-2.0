@@ -25,6 +25,20 @@
 
 namespace
 {
+	// Retail CRES string IDs of the main menu (CSHELL 0x1006ea30).
+	enum
+	{
+		kStrMultiplayer = 76,
+		kStrCredits = 78,
+		kStrHelpMultiplayer = 141,
+		kStrHelpCredits = 338,
+	};
+
+	enum
+	{
+		CMD_MAIN_CREDITS = CMD_CUSTOM + 100,
+	};
+
 	void QuitCallBack(LTBOOL bReturn, void *pData)
 	{
 		CScreenMain *pThisScreen = (CScreenMain *)pData;
@@ -82,10 +96,13 @@ LTBOOL CScreenMain::Build()
 	m_pResume = AddTextItem(IDS_CONTINUE_GAME, CMD_CONTINUE_GAME, IDS_HELP_CONTINUE_GAME);
 	m_pResume->Enable(LTFALSE);
 
-	AddTextItem(IDS_MULTIPLAYER, CMD_MULTI_PLAYER, IDS_HELP_MULTIPLAYER);
+	AddTextItem(RetailString(kStrMultiplayer).c_str(), CMD_MULTI_PLAYER, kStrHelpMultiplayer);
+	m_RetailHelp.Use(kStrHelpMultiplayer);
 	AddTextItem(IDS_OPTIONS, CMD_OPTIONS, IDS_HELP_OPTIONS);
 
 	CLTGUITextCtrl* pCtrl = AddTextItem(IDS_PROFILE, CMD_PROFILE, IDS_HELP_PROFILE);
+	AddTextItem(RetailString(kStrCredits).c_str(), CMD_MAIN_CREDITS, kStrHelpCredits);
+	m_RetailHelp.Use(kStrHelpCredits);
 
 	AddTextItem(IDS_EXIT, CMD_QUIT, IDS_HELP_EXIT, s_BackPos);
 #endif
@@ -179,6 +196,11 @@ uint32 CScreenMain::OnCommand(uint32 dwCommand, uintptr_t dwParam1, uint32 dwPar
 	case CMD_PROFILE:
 		{
 			m_pScreenMgr->SetCurrentScreen(SCREEN_ID_PROFILE);
+			break;
+		}
+	case CMD_MAIN_CREDITS:
+		{
+			g_pInterfaceMgr->StartMenuCredits();
 			break;
 		}
 /*
@@ -320,3 +342,8 @@ void CScreenMain::AddFilesToFilenames(FileEntry* pFiles, char* pPath)
 	}
 }
 #endif
+void CScreenMain::GetHelpString(uint32 dwHelpId, uint16 nControlIndex, char *buffer, int bufLen)
+{
+	if (!m_RetailHelp.Get(dwHelpId, buffer, bufLen))
+		CBaseScreen::GetHelpString(dwHelpId, nControlIndex, buffer, bufLen);
+}

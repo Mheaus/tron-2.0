@@ -2221,7 +2221,12 @@ void CGameClientShell::OnKeyDown(int key, int rep)
 		}
 		return;
 	}
+#ifdef _TRONBUILD
+	// Retail Tron quick saves with F5 (CSHELL 0x100e377a).
+	else if( key == SDLK_F5 )
+#else
 	else if( key == SDLK_F6 )
+#endif
 	{
 		// Only allow quicksave if we're in a world and not a remote client.
 		if( GetPlayerMgr()->IsPlayerInWorld() && !g_pClientMultiplayerMgr->IsConnectedToRemoteServer( ))

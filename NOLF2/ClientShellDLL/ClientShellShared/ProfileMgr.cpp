@@ -311,6 +311,7 @@ CUserProfile::CUserProfile()
 	m_nLCCamLag = 5;
 	m_nLCCamSpeed = 2;
 	m_bLCDialog = LTTRUE;
+	m_bDiscAutoAim = LTFALSE;
 	m_fLCCamZoom = 1000.0f;
 	m_fLCCamPitch = 55.0f;
 	m_fLCCamYaw = 94.0f;
@@ -730,6 +731,7 @@ void CUserProfile::LoadGameOptions()
 	m_nLCCamLag = m_buteMgr.GetInt(s_aTagName,"LCCamLag",5);
 	m_nLCCamSpeed = m_buteMgr.GetInt(s_aTagName,"LCCamSpeed",2);
 	m_bLCDialog = (LTBOOL)m_buteMgr.GetInt(s_aTagName,"LCDialog",1);
+	m_bDiscAutoAim = (LTBOOL)m_buteMgr.GetInt(s_aTagName,"DiscAutoAim",0);
 	m_fLCCamZoom = m_buteMgr.GetFloat(s_aTagName,"LCCamZoom",1000.0f);
 	m_fLCCamPitch = m_buteMgr.GetFloat(s_aTagName,"LCCamPitch",55.0f);
 	m_fLCCamYaw = m_buteMgr.GetFloat(s_aTagName,"LCCamYaw",94.0f);
@@ -929,6 +931,7 @@ void CUserProfile::SaveGameOptions()
 	m_buteMgr.SetInt(s_aTagName,"LCCamLag",m_nLCCamLag);
 	m_buteMgr.SetInt(s_aTagName,"LCCamSpeed",m_nLCCamSpeed);
 	m_buteMgr.SetInt(s_aTagName,"LCDialog",(int)m_bLCDialog);
+	m_buteMgr.SetInt(s_aTagName,"DiscAutoAim",(int)m_bDiscAutoAim);
 	m_buteMgr.SetFloat(s_aTagName,"LCCamZoom",m_fLCCamZoom);
 	m_buteMgr.SetFloat(s_aTagName,"LCCamPitch",m_fLCCamPitch);
 	m_buteMgr.SetFloat(s_aTagName,"LCCamYaw",m_fLCCamYaw);

@@ -271,6 +271,8 @@ public:
 	int					m_nLCCamLag;	// 0: no delay; 1 to 10: 1 to 2 seconds; 11: the camera stays
 	int					m_nLCCamSpeed;	// the camera turns at LCCamSpeed * 0.2 rad/s
 	LTBOOL				m_bLCDialog;
+	// Retail [Game] DiscAutoAim: the Game options toggle "Disc auto aims at enemies".
+	LTBOOL				m_bDiscAutoAim;
 	float				m_fLCCamZoom;
 	float				m_fLCCamPitch;	// degrees
 	float				m_fLCCamYaw;	// degrees

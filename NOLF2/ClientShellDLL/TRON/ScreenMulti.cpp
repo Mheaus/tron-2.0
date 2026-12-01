@@ -10,6 +10,7 @@
 
 #include "Stdafx.h"
 #include "ScreenMulti.h"
+#include "BaseScreenJoin.h"
 #include "ScreenMgr.h"
 #include "ScreenCommands.h"
 #include "GameClientShell.h"
@@ -83,13 +84,11 @@ uint32 CScreenMulti::OnCommand(uint32 dwCommand, uintptr_t dwParam1, uint32 dwPa
 			break;
 		}
 	case CMD_JOIN:
-		{
-			m_pScreenMgr->SetCurrentScreen(SCREEN_ID_JOIN);
-			break;
-		}
 	case CMD_JOIN_LAN:
 		{
-			m_pScreenMgr->SetCurrentScreen(SCREEN_ID_JOIN_LAN);
+			// Retail opens one server list screen with an Internet or LAN flag.
+			CBaseScreenJoin::SetInternet(dwCommand == CMD_JOIN);
+			m_pScreenMgr->SetCurrentScreen(SCREEN_ID_JOIN_SERVER_LIST);
 			break;
 		}
 	case CMD_HOST:
