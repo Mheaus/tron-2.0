@@ -96,6 +96,7 @@ class CTestBot
 			LTVector	vAim;
 			LTVector	vStand;		// use: the place to stand for the next try
 			int			nTries;
+			int			nPresses;
 			bool		bTarget;
 			float		fValue;
 			double		fReal;		// a real time or a file time

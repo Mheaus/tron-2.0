@@ -93,8 +93,9 @@ namespace
 	class PlayerProbe
 	{
 	public:
-		PlayerProbe(const LTVector& vHalfDims) : m_hObject(LTNULL), m_vHalfDims(vHalfDims)
+		PlayerProbe(const LTVector& vHalfDims, bool bOn) : m_hObject(LTNULL), m_vHalfDims(vHalfDims)
 		{
+			if (!bOn) return;
 			ObjectCreateStruct ocs;
 			INIT_OBJECTCREATESTRUCT(ocs);
 			ocs.m_ObjectType = OT_NORMAL;
@@ -146,10 +147,10 @@ namespace
 }
 
 bool TestBotNav::Plan(const LTVector& vFrom, const LTVector& vTo, const LTVector& vPlayerDims, float fRadius, bool bFloorGoal, float fMaxClimb,
-	float fMaxGap, std::vector<PathPoint>& aPath, std::string& sNote)
+	float fMaxGap, bool bProbe, std::vector<PathPoint>& aPath, std::string& sNote)
 {
 	aPath.clear();
-	PlayerProbe probe(vPlayerDims);
+	PlayerProbe probe(vPlayerDims, bProbe);
 	float fStartY = vFrom.y;
 	FloorAt(vFrom.x, vFrom.z, vFrom.y + 20.0f, vFrom.y - 100.0f, fStartY);
 

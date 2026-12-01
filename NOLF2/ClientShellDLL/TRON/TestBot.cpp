@@ -637,7 +637,8 @@ bool CTestBot::PlanGrid(Mover& move, const LTVector& vGoal, bool bFloorGoal, std
 	GetPlayerPos(vPos, vDims);
 	std::string sNote;
 	double fStart = RealTime();
-	bool bOk = TestBotNav::Plan(LTVector(vPos.x, vPos.y - vDims.y, vPos.z), vGoal, vDims, LTMAX(move.fRadius * 0.5f, 24.0f), bFloorGoal, m_fMaxClimb, m_fMaxGap, aPath, sNote);
+	bool bOk = TestBotNav::Plan(LTVector(vPos.x, vPos.y - vDims.y, vPos.z), vGoal, vDims, LTMAX(move.fRadius * 0.5f, 24.0f), bFloorGoal, m_fMaxClimb, m_fMaxGap,
+		move.nStuck > 0 || move.nReplans > 0, aPath, sNote);
 	move.sNote = sNote + Format(" in %.0f ms", (RealTime() - fStart) * 1000.0);
 	return bOk;
 }
@@ -784,7 +785,9 @@ CTestBot::Mover::State CTestBot::UpdateMove(Mover& move)
 	const LTVector& w = point.vPos;
 	bool bLast = move.nNext + 1 == move.aPoints.size();
 	float fDist = FlatDist(vPos, w);
-	if (bLast && fDist <= LTMAX(move.fRadius, fStep * 0.5f) && (!move.bFloorGoal || fabsf(fFeet - w.y) < 80.0f))
+	// An object far under the feet is out of reach: the walk goes on down to it. A floor point is reached on the ground.
+	bool bHeightOk = move.bFloorGoal ? fabsf(fFeet - w.y) < 48.0f && bOnGround : fFeet - w.y < 200.0f;
+	if (bLast && fDist <= LTMAX(move.fRadius, fStep * 0.5f) && bHeightOk)
 	{
 		move.eState = Mover::kArrived;
 		return move.eState;
@@ -803,7 +806,7 @@ CTestBot::Mover::State CTestBot::UpdateMove(Mover& move)
 	if (bDropAhead)
 	{
 		// Near the goal of a use or a talk, the edge is close enough: the target can stand lower.
-		if (bLast && !move.bFloorGoal && fDist <= move.fRadius * 1.6f)
+		if (bLast && !move.bFloorGoal && fDist <= move.fRadius * 1.6f && bHeightOk)
 		{
 			move.eState = Mover::kArrived;
 			return move.eState;
@@ -1540,6 +1543,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			LTVector vPos, vDims;
 			GetPlayerPos(vPos, vDims);
 			float fReach = fRange + LTMAX(cmd.vDims.x, cmd.vDims.z) * 0.5f;
+			bool bHeightOk = vPos.y - vDims.y - cmd.vTarget.y < 200.0f;
 			if (cmd.move.eState == Mover::kIdle && cmd.nTries > 0)
 			{
 				if (FlatDist(vPos, cmd.vStand) <= 20.0f)
@@ -1554,7 +1558,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			}
 			else if (cmd.move.eState == Mover::kIdle)
 			{
-				if (FlatDist(vPos, cmd.vTarget) <= fReach)
+				if (FlatDist(vPos, cmd.vTarget) <= fReach && bHeightOk)
 				{
 					cmd.nStage = 2;
 					cmd.fStageTime = fNow;
@@ -1564,7 +1568,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 					StartMove(cmd.move, cmd.vTarget, fReach * 0.8f, Mover::kVolumes, false, false);
 				}
 			}
-			else if (cmd.nTries == 0 && cmd.move.nStuck >= 2 && FlatDist(vPos, cmd.vTarget) <= 200.0f)
+			else if (cmd.nTries == 0 && cmd.move.nStuck >= 2 && FlatDist(vPos, cmd.vTarget) <= 200.0f && bHeightOk)
 			{
 				// Stuck near the object, which can stand on a block out of the path search: aim from here.
 				cmd.move.eState = Mover::kIdle;
@@ -1693,6 +1697,14 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		{
 			if (!g_pDecision || !g_pDecision->IsVisible() || !g_pDecision->IsArchiveBin())
 			{
+				// An activation in a landing or a turn can open no window: aim and press again.
+				if (fNow - cmd.fStageTime > 3.0f && cmd.nPresses < 2)
+				{
+					cmd.nPresses++;
+					cmd.nStage = 2;
+					cmd.fStageTime = fNow;
+					return kRunning;
+				}
 				if (fNow - cmd.fStageTime > 8.0f)
 				{
 					sResult = "no archive bin window after the activation of " + cmd.sTarget;
@@ -2458,7 +2470,7 @@ CTestBot::Mover::Mover()
 
 CTestBot::Command::Command()
 	: fStart(0.0f), fTimeout(0.0f), nStage(0), fStageTime(0.0f), nRequest(0), hTarget(LTNULL), vTarget(0.0f, 0.0f, 0.0f),
-	  vDims(0.0f, 0.0f, 0.0f), vAim(0.0f, 0.0f, 0.0f), vStand(0.0f, 0.0f, 0.0f), nTries(0), bTarget(false), fValue(0.0f),
+	  vDims(0.0f, 0.0f, 0.0f), vAim(0.0f, 0.0f, 0.0f), vStand(0.0f, 0.0f, 0.0f), nTries(0), nPresses(0), bTarget(false), fValue(0.0f),
 	  fReal(0.0), nValue(0), nMsgSeen(0)
 {
 }
