@@ -17,6 +17,7 @@
 #include "ClientSaveLoadMgr.h"
 #include "ClientWeaponMgr.h"
 #include "ClientWeapon.h"
+#include "ClientWeaponDisc.h"
 #include "WeaponMgr.h"
 #include "CharacterFX.h"
 #include "SFXMgr.h"
@@ -182,6 +183,12 @@ namespace
 		CClientWeaponMgr* pWeaponMgr = g_pPlayerMgr->GetClientWeaponMgr();
 		return pWeaponMgr ? (CClientWeapon*)pWeaponMgr->GetCurrentClientWeapon() : LTNULL;
 	}
+
+	// IsDiscAway is protected: a pointer to member through a derived class reads it.
+	struct DiscState : public CClientWeaponDisc
+	{
+		static bool IsAway(const CClientWeaponDisc* pDisc) { return (pDisc->*(&DiscState::IsDiscAway))(); }
+	};
 
 	std::string WeaponName(int nWeapon)
 	{
@@ -2031,8 +2038,12 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			cmd.fStageTime = fNow;
 			cmd.move.eState = Mover::kIdle;
 			AimAt(vAim);
-			// Short presses: the disc flies at each press, a continuous weapon fires while held.
-			if (fmodf(fNow, 0.5f) < 0.25f) Hold(COMMAND_ID_FIRING);
+			// Short presses: the disc flies at each press, a continuous weapon fires while held. With a disc in the hand,
+			// the bot blocks between two throws: the ICs throw discs too.
+			CClientWeaponDisc* pDisc = dynamic_cast<CClientWeaponDisc*>(GetCurrentWeapon());
+			float fCycle = pDisc ? 1.2f : 0.5f;
+			if (fmodf(fNow, fCycle) < 0.25f) Hold(COMMAND_ID_FIRING);
+			else if (pDisc && !DiscState::IsAway(pDisc) && fmodf(fNow, fCycle) > 0.45f) Hold(COMMAND_ID_DEFEND);
 			// Dodge from side to side, but never off a ledge.
 			bool bLeft = fmodf(fNow, 2.4f) < 1.2f;
 			float fSide = m_fYaw + (bLeft ? -MATH_HALFPI : MATH_HALFPI);
