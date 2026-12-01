@@ -1416,6 +1416,78 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		sResult = Format("at (%.0f %.0f %.0f), waypoint %u of %u", vPos.x, vPos.y, vPos.z, (unsigned)cmd.move.nNext, (unsigned)cmd.move.aPoints.size());
 		return kRunning;
 	}
+	if (v == "rate")
+	{
+		// rate <rating> <n> [<rating> <n>...]: spend build points on the ratings of the subroutines screen, then close it.
+		static const char* const s_aRatings[] = { "health", "energy", "accuracy", "stealth", "efficiency" };
+		CScreenMgr* pScreenMgr = g_pInterfaceMgr->GetScreenMgr();
+		bool bScreen = g_pInterfaceMgr->GetGameState() == GS_SCREEN && pScreenMgr->GetCurrentScreenID() == SCREEN_ID_SUBROUTINES;
+		CScreenSubroutines* pScreen = (CScreenSubroutines*)pScreenMgr->GetScreenFromID(SCREEN_ID_SUBROUTINES);
+		if (cmd.nStage == 0)
+		{
+			if (a.size() < 2 || a.size() % 2 != 0)
+			{
+				sResult = "needs pairs of <health|energy|accuracy|stealth|efficiency> <points>";
+				return kFail;
+			}
+			for (size_t i = 0; i < a.size(); i += 2)
+			{
+				if (std::find_if(std::begin(s_aRatings), std::end(s_aRatings), [&](const char* s) { return Lower(a[i]) == s; }) == std::end(s_aRatings))
+				{
+					sResult = "unknown rating " + a[i];
+					return kFail;
+				}
+			}
+			if (!bScreen)
+			{
+				SendCommandOn(COMMAND_ID_SUBROUTINE_MENU);
+				SendCommandOff(COMMAND_ID_SUBROUTINE_MENU);
+			}
+			cmd.nStage = 1;
+			cmd.fStageTime = fNow;
+			cmd.nValue = 0;
+			return kRunning;
+		}
+		if (cmd.nStage == 1)
+		{
+			if (!bScreen)
+			{
+				if (fNow - cmd.fStageTime > 5.0f)
+				{
+					sResult = "the subroutines screen does not open";
+					return kFail;
+				}
+				return kRunning;
+			}
+			// The arrows work after the intro of the screen: click until each rating has its points, or until 5 s pass.
+			int nRaised = 0;
+			for (size_t i = 0; i < a.size(); i += 2)
+			{
+				int iRating = (int)(std::find_if(std::begin(s_aRatings), std::end(s_aRatings), [&](const char* s) { return Lower(a[i]) == s; }) - std::begin(s_aRatings));
+				int nWant = atoi(a[i + 1].c_str());
+				int nDone = 0;
+				for (; nDone < nWant && pScreen->RaiseRating(iRating); ++nDone) {}
+				nRaised += nDone;
+				cmd.aArgs[i + 1] = Format("%d", nWant - nDone);
+			}
+			cmd.nValue += nRaised;
+			bool bAllDone = true;
+			for (size_t i = 1; i < a.size(); i += 2) bAllDone = bAllDone && atoi(a[i].c_str()) == 0;
+			if (bAllDone || fNow - cmd.fStageTime > 5.0f)
+			{
+				cmd.sValue = "";
+				for (int i = 0; i < NUM_RATINGS; ++i) cmd.sValue += Format("%s%s %d", i ? ", " : "", s_aRatings[i], pScreen->GetRatingValue(i));
+				cmd.sValue += Format("; %d points raised, %d build points left", cmd.nValue, pScreen->GetBuildPoints());
+				cmd.bTarget = bAllDone;
+				pScreen->Escape();
+				cmd.nStage = 2;
+			}
+			return kRunning;
+		}
+		if (!IsPlaying()) return kRunning;
+		sResult = cmd.sValue;
+		return cmd.bTarget ? kOk : kFail;
+	}
 	if (v == "install" || v == "optimize" || v == "escape")
 	{
 		// install <sub>: open the subroutines screen, install the subroutine from the library, close.
@@ -2066,6 +2138,19 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			// Short presses: the disc flies at each press, a continuous weapon fires while held. With a disc in the hand,
 			// the bot blocks between two throws: the ICs throw discs too.
 			CClientWeaponDisc* pDisc = dynamic_cast<CClientWeaponDisc*>(GetCurrentWeapon());
+			LTVector vPos, vDims;
+			GetPlayerPos(vPos, vDims);
+			// A short-range weapon (the PRod, range 130) fires while held: walk in and hold the key.
+			WEAPON const* pWeaponData = GetCurrentWeapon() ? GetCurrentWeapon()->GetWeapon() : LTNULL;
+			float fWeaponRange = pWeaponData ? (float)pWeaponData->nRange : 0.0f;
+			if (!pDisc && fWeaponRange > 0.0f && fWeaponRange < kFightDistance)
+			{
+				float fDist = vPos.Dist(vAim);
+				if (fDist > fWeaponRange * 0.7f) Hold(COMMAND_ID_FORWARD);
+				if (fDist <= fWeaponRange * 1.2f) Hold(COMMAND_ID_FIRING);
+				sResult = Format("fighting at close range, %d enemies hidden", nHidden);
+				return kRunning;
+			}
 			float fCycle = pDisc ? 1.2f : 0.5f;
 			if (fmodf(fNow, fCycle) < 0.25f) Hold(COMMAND_ID_FIRING);
 			else if (pDisc && !DiscState::IsAway(pDisc) && fmodf(fNow, fCycle) > 0.45f) Hold(COMMAND_ID_DEFEND);
@@ -2074,8 +2159,6 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			float fSide = m_fYaw + (bLeft ? -MATH_HALFPI : MATH_HALFPI);
 			if (HasFloorAhead(LTVector(sinf(fSide), 0.0f, cosf(fSide)))) Hold(bLeft ? COMMAND_ID_STRAFE_LEFT : COMMAND_ID_STRAFE_RIGHT);
 			// Keep away from a near enemy: the Z-Lots and the guards hit hard at close range.
-			LTVector vPos, vDims;
-			GetPlayerPos(vPos, vDims);
 			float fBack = m_fYaw + MATH_PI;
 			if (FlatDist(vPos, vAim) < kFightDistance && HasFloorAhead(LTVector(sinf(fBack), 0.0f, cosf(fBack)))) Hold(COMMAND_ID_REVERSE);
 			sResult = Format("fighting, %d enemies hidden", nHidden);

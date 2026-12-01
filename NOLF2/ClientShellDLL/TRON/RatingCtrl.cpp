@@ -478,3 +478,13 @@ void CRatingCtrl::GetToolTip(char * pszText, uint32 nLen) const
 	LoadRetailString(nHintId, szHint, sizeof(szHint));
 	strncat(pszText, szHint, nLen - strlen(pszText) - 1);
 }
+
+bool CRatingCtrl::ClickRight()
+{
+	int nOld = m_nValue;
+	int x = (m_rcRight.left + m_rcRight.right) / 2;
+	int y = (m_rcRight.top + m_rcRight.bottom) / 2;
+	OnMouseMove(x, y);
+	OnClick(x, y);
+	return m_nValue > nOld;
+}

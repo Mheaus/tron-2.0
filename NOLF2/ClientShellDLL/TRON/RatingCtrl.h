@@ -81,6 +81,8 @@ public:
 
 	void			OnMouseMove(int x, int y);
 	void			OnClick(int x, int y);
+	// Test bot: the cursor moves over the right arrow and clicks, as a player raises the rating by one.
+	bool			ClickRight();
 
 	bool			IsHot() const { return m_bInRect; }
 	bool			IsLeftHot() const { return m_bOverLeft; }

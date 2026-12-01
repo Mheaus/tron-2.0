@@ -2927,6 +2927,13 @@ LTBOOL CScreenSubroutines::OnLButtonDblClick(int x, int y)
 	return CBaseScreen::OnLButtonDblClick(x, y);
 }
 
+bool CScreenSubroutines::RaiseRating(int iRating)
+{
+	if (!m_bRatingsCreated || iRating < 0 || iRating >= NUM_RATINGS)
+		return false;
+	return m_RatingCtrl[iRating].ClickRight();
+}
+
 bool CScreenSubroutines::InstallByName(const char* pszName)
 {
 	for (PlayerSubroutineArray::iterator iter = m_SubArray.begin(); iter != m_SubArray.end(); ++iter)

@@ -71,6 +71,10 @@ public:
 	// The test bot does what the player does with the mouse, by subroutine name: a right click on a
 	// library subroutine installs it, a drop on the optimizer raises its build. False if it cannot.
 	bool		InstallByName(const char* pszName);
+	// Test bot: raise one rating by one point of the build points, as a click on its right arrow.
+	bool		RaiseRating(int iRating);
+	int			GetRatingValue(int iRating) const { return m_RatingCtrl[iRating].GetValue(); }
+	int			GetBuildPoints() const { return m_PointsBar.GetPoints(); }
 	bool		OptimizeByName(const char* pszName);
 
 	// Retail 1007da90: the screen shows this help once, at the end of its next intro.
