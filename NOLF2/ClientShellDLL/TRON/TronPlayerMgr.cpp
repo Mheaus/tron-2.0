@@ -10,6 +10,7 @@
 
 #include "Stdafx.h"
 #include "TronPlayerMgr.h"
+#include "ClientWeaponMgr.h"
 #include "TRONPlayerStats.h" // needed for energy transfer data
 #include "HUDMgr.h"
 #include "SubroutineMgr.h"
@@ -171,6 +172,8 @@ void CTronPlayerMgr::Save(ILTMessage_Write *pMsg, SaveDataState eSaveDataState)
 {
 	CPlayerMgr::Save(pMsg, eSaveDataState);
 	m_ConsoleVarRamps.Save(pMsg, eSaveDataState);
+	// Retail 0x100a72b0.
+	pMsg->Writebool(m_pClientWeaponMgr->AreWeaponsLocked());
 }
 
 void CTronPlayerMgr::Load(ILTMessage_Read *pMsg, SaveDataState eLoadDataState)
@@ -180,6 +183,20 @@ void CTronPlayerMgr::Load(ILTMessage_Read *pMsg, SaveDataState eLoadDataState)
 		m_ConsoleVarRamps.Load(pMsg);
 	else
 		m_ConsoleVarRamps.Clear();
+
+	// Retail 0x100a7310.
+	if (g_pVersionMgr->GetCurrentSaveVersion() >= CVersionMgr::kSaveVersion__TronWeaponLock)
+	{
+		const bool bLocked = pMsg->Readbool();
+		m_pClientWeaponMgr->SetWeaponsLocked(bLocked);
+		if (bLocked)
+			g_pLTClient->CPrint("CTronPlayerMgr::Load: the weapons are locked.");
+	}
+	else
+	{
+		g_pLTClient->CPrint("CTronPlayerMgr::Load: the save is older than save version %d and has no weapon lock. The weapons are not locked.",
+			(int)CVersionMgr::kSaveVersion__TronWeaponLock);
+	}
 }
 
 void CTronPlayerMgr::Pause(LTBOOL bPause)
@@ -394,6 +411,8 @@ void CTronPlayerMgr::OnEnterWorld()
 {
 	CPlayerMgr::OnEnterWorld();
 	m_bCamFX = false;
+	// Retail 0x100a4411. The client data loads after this, so a saved lock comes back.
+	m_pClientWeaponMgr->SetWeaponsLocked(false);
 	CLightCycleClientMgr::Instance().OnEnterWorld();
 	UtilitySubroutines::MarkDirty();
 	CTestBot::Instance().OnEnterWorld();
