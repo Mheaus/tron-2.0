@@ -134,7 +134,11 @@ function waitFor(re, timeoutMs, from = 0) {
 }
 
 record(`browser ${await page.evaluate(() => navigator.userAgent)}, ${origin}, scenario ${scenarioName}`);
-await page.goto(`${origin}/index.html${scenario.query ?? ''}`);
+// PAGE_QUERY adds parameters to the scenario's query, for example `env=LT_GL_NO_UP_RING=1`.
+const extraQuery = process.env.PAGE_QUERY ?? '';
+const query = [scenario.query ?? '', extraQuery].filter(Boolean).join('&').replace(/^[?&]?/, '?');
+if (extraQuery) console.log(`harness: PAGE_QUERY adds ${extraQuery}`);
+await page.goto(`${origin}/index.html${query === '?' ? '' : query}`);
 if (scenario.before) for (const step of scenario.before) await page.waitForTimeout(step.wait ?? 0).then(() => step.pageShot && page.screenshot({ path: path.join(shotsDir, `${step.pageShot}.png`) }));
 // WebDriver BiDi has no folder upload: pick the top-level files on a plain file input instead.
 async function pickGameFiles() {
