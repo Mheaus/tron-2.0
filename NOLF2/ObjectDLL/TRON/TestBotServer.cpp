@@ -1,0 +1,492 @@
+#include "StdAfx.h"
+#include "TestBotServer.h"
+#include "TestBotShared.h"
+#include "MsgIDs.h"
+#include "ServerUtilities.h"
+#include "PlayerObj.h"
+#include "Character.h"
+#include "CharacterAlignment.h"
+#include "CommandMgr.h"
+#include "GameServerShell.h"
+#include "AIVolumeMgr.h"
+#include "AIVolume.h"
+#include "AIVolumeNeighbor.h"
+#include <math.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <algorithm>
+#include <map>
+#include <string>
+#include <vector>
+
+namespace
+{
+	// A path end snaps to an AI volume nearer than this, on the floor plane.
+	const float kVolumeSnap = 400.0f;
+	// A point belongs to a volume if it is this much below or above the volume floor.
+	const float kVolumeBelow = 64.0f;
+	const float kVolumeAbove = 200.0f;
+
+	const char* const s_aSkipClasses[] =
+	{
+		"Light", "DirLight", "ObjectLight", "LightGroup", "SoundFX", "SoundButeFX", "DynamicOccluderVolume", "CameraPoint",
+		"SkyPointer", "WorldProperties", "AIRegion", "AIInformationVolume", "AIVolumePlayerInfo", "SpecialFX", "Speaker",
+	};
+
+	void AppendF(std::string& s, const char* szFormat, ...)
+	{
+		char szBuf[1024];
+		va_list args;
+		va_start(args, szFormat);
+		vsnprintf(szBuf, sizeof(szBuf), szFormat, args);
+		va_end(args);
+		s += szBuf;
+	}
+
+	std::string JsonString(const char* sz)
+	{
+		std::string s = "\"";
+		for (; sz && *sz; ++sz)
+		{
+			unsigned char c = (unsigned char)*sz;
+			if (c == '"' || c == '\\') { s += '\\'; s += (char)c; }
+			else if (c < 0x20) AppendF(s, "\\u%04x", c);
+			else if (c >= 0x80) AppendF(s, "\\u%04x", c);
+			else s += (char)c;
+		}
+		return s + "\"";
+	}
+
+	CPlayerObj* GetPlayer()
+	{
+		return CPlayerObj::GetPlayerObjList().empty() ? LTNULL : CPlayerObj::GetPlayerObjList().front();
+	}
+
+	std::string GetName(HOBJECT hObj)
+	{
+		char szName[128];
+		if (!hObj || g_pLTServer->GetObjectName(hObj, szName, sizeof(szName)) != LT_OK) return "";
+		return szName;
+	}
+
+	std::string GetClass(HOBJECT hObj)
+	{
+		char szClass[64];
+		szClass[0] = '\0';
+		g_pLTServer->GetClassName(g_pLTServer->GetObjectClass(hObj), szClass, sizeof(szClass));
+		return szClass;
+	}
+
+	CCharacter* GetCharacter(HOBJECT hObj)
+	{
+		static HCLASS s_hCharacter = g_pLTServer->GetClass("CCharacter");
+		if (!hObj || !g_pLTServer->IsKindOf(g_pLTServer->GetObjectClass(hObj), s_hCharacter)) return LTNULL;
+		return (CCharacter*)g_pLTServer->HandleToObject(hObj);
+	}
+
+	LTVector GetEyePos(CPlayerObj* pPlayer)
+	{
+		LTVector vPos, vDims;
+		g_pLTServer->GetObjectPos(pPlayer->m_hObject, &vPos);
+		g_pPhysicsLT->GetObjectDims(pPlayer->m_hObject, &vDims);
+		vPos.y += vDims.y * 0.75f;
+		return vPos;
+	}
+
+	bool IgnoreObjectFilter(HOBJECT hObj, void* pUserData)
+	{
+		return hObj != (HOBJECT)pUserData;
+	}
+
+	// True if a segment from the point to the object hits nothing before the object.
+	bool HasLineOfSight(const LTVector& vFrom, HOBJECT hTarget, HOBJECT hIgnore)
+	{
+		LTVector vTo;
+		g_pLTServer->GetObjectPos(hTarget, &vTo);
+		IntersectQuery query;
+		IntersectInfo info;
+		query.m_From = vFrom;
+		query.m_To = vTo;
+		query.m_Flags = INTERSECT_OBJECTS | IGNORE_NONSOLID | INTERSECT_HPOLY;
+		query.m_FilterFn = IgnoreObjectFilter;
+		query.m_pUserData = hIgnore;
+		if (!g_pLTServer->IntersectSegment(&query, &info)) return true;
+		return info.m_hObject == hTarget;
+	}
+
+	const char* AlignmentName(CharacterClass eClass)
+	{
+		switch (eClass)
+		{
+			case GOOD: return "good";
+			case BAD: return "bad";
+			case NEUTRAL: return "neutral";
+			default: return "unknown";
+		}
+	}
+
+	void SendReply(HCLIENT hClient, uint32 nId, bool bOk, HOBJECT hObj, const std::string& sText)
+	{
+		CAutoMessage cMsg;
+		cMsg.Writeuint8(MID_TESTBOT);
+		cMsg.Writeuint8(kTestBotMsg_Reply);
+		cMsg.Writeuint32(nId);
+		cMsg.Writeuint8(bOk ? 1 : 0);
+		cMsg.WriteObject(hObj);
+		cMsg.WriteString(sText.substr(0, kTestBotMaxText - 1).c_str());
+		g_pLTServer->SendToClient(cMsg.Read(), hClient, MESSAGE_GUARANTEED);
+	}
+
+	void AppendVector(std::string& s, const LTVector& v)
+	{
+		AppendF(s, "[%.0f,%.0f,%.0f]", v.x, v.y, v.z);
+	}
+
+	// The JSON object of one object, as seen from the player eye.
+	std::string DescribeObject(HOBJECT hObj, CPlayerObj* pPlayer)
+	{
+		LTVector vPos, vDims;
+		g_pLTServer->GetObjectPos(hObj, &vPos);
+		g_pPhysicsLT->GetObjectDims(hObj, &vDims);
+		uint32 dwFlags = 0;
+		g_pCommonLT->GetObjectFlags(hObj, OFT_Flags, dwFlags);
+		std::string s = "{\"name\":" + JsonString(GetName(hObj).c_str()) + ",\"class\":" + JsonString(GetClass(hObj).c_str()) + ",\"pos\":";
+		AppendVector(s, vPos);
+		s += ",\"dims\":";
+		AppendVector(s, vDims);
+		AppendF(s, ",\"visible\":%s,\"solid\":%s", (dwFlags & FLAG_VISIBLE) ? "true" : "false", (dwFlags & FLAG_SOLID) ? "true" : "false");
+		if (pPlayer && hObj != pPlayer->m_hObject)
+		{
+			LTVector vEye = GetEyePos(pPlayer);
+			AppendF(s, ",\"dist\":%.0f,\"los\":%s", vEye.Dist(vPos), HasLineOfSight(vEye, hObj, pPlayer->m_hObject) ? "true" : "false");
+		}
+		CCharacter* pChar = GetCharacter(hObj);
+		if (pChar)
+		{
+			CDestructible* pDamage = pChar->GetDestructible();
+			AppendF(s, ",\"health\":%.0f,\"dead\":%s", pDamage->GetHitPoints(), pChar->IsDead() ? "true" : "false");
+			if (pPlayer && pChar != pPlayer)
+			{
+				AppendF(s, ",\"alignment\":\"%s\"", AlignmentName(GetRelativeAlignment(pPlayer->GetRelationSet(), pChar->GetRelationData())));
+			}
+		}
+		return s + "}";
+	}
+
+	bool IsSkippedClass(const std::string& sClass)
+	{
+		for (size_t i = 0; i < sizeof(s_aSkipClasses) / sizeof(s_aSkipClasses[0]); ++i)
+		{
+			if (sClass == s_aSkipClasses[i]) return true;
+		}
+		return sClass.compare(0, 6, "AINode") == 0 || sClass.compare(0, 8, "AIVolume") == 0;
+	}
+
+	std::string DescribeIdList(IDList* pList)
+	{
+		std::string s = "[";
+		for (size_t n = 0; pList && n < pList->m_IDArray.size(); ++n)
+		{
+			AppendF(s, "%s%u", n ? "," : "", (unsigned)pList->m_IDArray[n]);
+		}
+		return s + "]";
+	}
+
+	std::string DescribeState(float fRadius)
+	{
+		CPlayerObj* pPlayer = GetPlayer();
+		if (!pPlayer) return "{\"player\":null}";
+		CDestructible* pDamage = pPlayer->GetDestructible();
+		LTVector vPos;
+		g_pLTServer->GetObjectPos(pPlayer->m_hObject, &vPos);
+		std::string s = "{\"player\":{\"pos\":";
+		AppendVector(s, vPos);
+		AppendF(s, ",\"health\":%.0f,\"maxHealth\":%.0f,\"energy\":%.0f,\"maxEnergy\":%.0f,\"armor\":%.0f,\"psets\":%u,\"dead\":%s}",
+			pDamage->GetHitPoints(), pDamage->GetMaxHitPoints(), pDamage->GetEnergy(), pDamage->GetMaxEnergy(), pDamage->GetArmorPoints(),
+			(unsigned)pPlayer->GetPermissionSet(), pPlayer->IsDead() ? "true" : "false");
+		s += ",\"objectives\":{\"current\":" + DescribeIdList(g_pGameServerShell->GetObjectives());
+		s += ",\"optional\":" + DescribeIdList(g_pGameServerShell->GetOptionalObjectives());
+		s += ",\"done\":" + DescribeIdList(g_pGameServerShell->GetCompletedObjectives()) + "}";
+
+		std::vector<std::pair<float, HOBJECT> > aNear;
+		HOBJECT hObj = LTNULL;
+		while ((hObj = g_pLTServer->GetNextObject(hObj)) != LTNULL)
+		{
+			if (hObj == pPlayer->m_hObject) continue;
+			LTVector vObj;
+			g_pLTServer->GetObjectPos(hObj, &vObj);
+			float fDist = vObj.Dist(vPos);
+			if (fDist > fRadius) continue;
+			if (GetName(hObj).empty() && !GetCharacter(hObj)) continue;
+			if (IsSkippedClass(GetClass(hObj))) continue;
+			aNear.push_back(std::make_pair(fDist, hObj));
+		}
+		std::sort(aNear.begin(), aNear.end());
+		if (aNear.size() > 80) aNear.resize(80);
+		s += ",\"nearby\":[";
+		for (size_t i = 0; i < aNear.size(); ++i)
+		{
+			if (i) s += ",";
+			s += DescribeObject(aNear[i].second, pPlayer);
+		}
+		return s + "]}";
+	}
+
+	struct PathVolume
+	{
+		AIVolume*	pVolume;
+		LTVector	vMin;
+		LTVector	vMax;
+	};
+
+	void GetVolumes(std::vector<PathVolume>& aVolumes, std::map<AIVolume*, int>& mapIndex)
+	{
+		if (!g_pAIVolumeMgr) return;
+		for (uint32 i = 0; i < g_pAIVolumeMgr->GetNumVolumes(); ++i)
+		{
+			AIVolume* pVolume = g_pAIVolumeMgr->GetVolume(i);
+			if (!pVolume || !pVolume->IsVolumeEnabled()) continue;
+			const LTVector& a = pVolume->GetFrontTopLeft();
+			const LTVector& b = pVolume->GetBackBottomRight();
+			PathVolume vol;
+			vol.pVolume = pVolume;
+			vol.vMin = LTVector(LTMIN(a.x, b.x), LTMIN(a.y, b.y), LTMIN(a.z, b.z));
+			vol.vMax = LTVector(LTMAX(a.x, b.x), LTMAX(a.y, b.y), LTMAX(a.z, b.z));
+			mapIndex[pVolume] = (int)aVolumes.size();
+			aVolumes.push_back(vol);
+		}
+	}
+
+	// The volume under the point, or the nearest one on the floor plane within kVolumeSnap. -1 if none.
+	int FindVolume(const std::vector<PathVolume>& aVolumes, const LTVector& vPos)
+	{
+		int nBest = -1;
+		float fBest = 0.0f;
+		for (size_t i = 0; i < aVolumes.size(); ++i)
+		{
+			const PathVolume& vol = aVolumes[i];
+			float fAbove = vPos.y - vol.vMax.y;
+			if (fAbove < -kVolumeBelow || fAbove > kVolumeAbove) continue;
+			float dx = LTMAX(LTMAX(vol.vMin.x - vPos.x, 0.0f), vPos.x - vol.vMax.x);
+			float dz = LTMAX(LTMAX(vol.vMin.z - vPos.z, 0.0f), vPos.z - vol.vMax.z);
+			float fFlat = (float)sqrt(dx * dx + dz * dz);
+			if (fFlat > kVolumeSnap) continue;
+			float fScore = fFlat + 0.25f * (float)fabs(fAbove);
+			if (nBest < 0 || fScore < fBest)
+			{
+				nBest = (int)i;
+				fBest = fScore;
+			}
+		}
+		return nBest;
+	}
+
+	// A* on the AI volumes. The points are the midpoints of the volume connections, then the goal.
+	bool FindPath(const LTVector& vFrom, const LTVector& vTo, std::string& sOut)
+	{
+		std::vector<PathVolume> aVolumes;
+		std::map<AIVolume*, int> mapIndex;
+		GetVolumes(aVolumes, mapIndex);
+		int nStart = FindVolume(aVolumes, vFrom);
+		int nGoal = FindVolume(aVolumes, vTo);
+		if (nStart < 0 || nGoal < 0)
+		{
+			sOut = "1 ";
+			AppendF(sOut, "%.0f %.0f %.0f;direct: the %s is off the AI volumes", vTo.x, vTo.y, vTo.z, nStart < 0 ? "start" : "goal");
+			return true;
+		}
+
+		size_t nCount = aVolumes.size();
+		std::vector<float> aCost(nCount, -1.0f);
+		std::vector<int> aPrev(nCount, -1);
+		std::vector<LTVector> aEntry(nCount);
+		std::vector<bool> aDone(nCount, false);
+		aCost[nStart] = 0.0f;
+		aEntry[nStart] = vFrom;
+		for (;;)
+		{
+			int nBest = -1;
+			float fBest = 0.0f;
+			for (size_t i = 0; i < nCount; ++i)
+			{
+				if (aDone[i] || aCost[i] < 0.0f) continue;
+				float fScore = aCost[i] + aEntry[i].Dist(vTo);
+				if (nBest < 0 || fScore < fBest)
+				{
+					nBest = (int)i;
+					fBest = fScore;
+				}
+			}
+			if (nBest < 0)
+			{
+				sOut = "no path from the AI volume " + std::string(::ToString(aVolumes[nStart].pVolume->GetName())) + " to "
+					+ std::string(::ToString(aVolumes[nGoal].pVolume->GetName()));
+				return false;
+			}
+			if (nBest == nGoal) break;
+			aDone[nBest] = true;
+			AIVolume* pVolume = aVolumes[nBest].pVolume;
+			for (uint32 n = 0; n < pVolume->GetNumNeighbors(); ++n)
+			{
+				AIVolumeNeighbor* pNeighbor = pVolume->GetNeighborByIndex(n);
+				if (!pNeighbor) continue;
+				std::map<AIVolume*, int>::iterator it = mapIndex.find(pNeighbor->GetVolume());
+				if (it == mapIndex.end() || aDone[it->second]) continue;
+				const LTVector& vMid = pNeighbor->GetConnectionMidpoint();
+				float fCost = aCost[nBest] + aEntry[nBest].Dist(vMid);
+				if (aCost[it->second] < 0.0f || fCost < aCost[it->second])
+				{
+					aCost[it->second] = fCost;
+					aPrev[it->second] = nBest;
+					aEntry[it->second] = vMid;
+				}
+			}
+		}
+
+		std::vector<LTVector> aPoints;
+		aPoints.push_back(vTo);
+		for (int n = nGoal; n != nStart; n = aPrev[n])
+		{
+			aPoints.push_back(aEntry[n]);
+		}
+		std::reverse(aPoints.begin(), aPoints.end());
+		sOut.clear();
+		AppendF(sOut, "%u", (unsigned)aPoints.size());
+		for (size_t i = 0; i < aPoints.size(); ++i)
+		{
+			AppendF(sOut, " %.0f %.0f %.0f", aPoints[i].x, aPoints[i].y, aPoints[i].z);
+		}
+		AppendF(sOut, ";volumes %s to %s", ::ToString(aVolumes[nStart].pVolume->GetName()), ::ToString(aVolumes[nGoal].pVolume->GetName()));
+		return true;
+	}
+
+	bool Teleport(const char* szArgs, std::string& sOut)
+	{
+		ObjectCreateStruct theStruct;
+		INIT_OBJECTCREATESTRUCT(theStruct);
+		HCLASS hClass = g_pLTServer->GetClass("TeleportPoint");
+		if (!hClass || sscanf(szArgs, "%f %f %f", &theStruct.m_Pos.x, &theStruct.m_Pos.y, &theStruct.m_Pos.z) != 3)
+		{
+			sOut = "setpos needs <x> <y> <z>";
+			return false;
+		}
+		static int s_nPoint = 0;
+		LTSNPrintF(theStruct.m_Name, sizeof(theStruct.m_Name), "LTTestBotTP%d", s_nPoint++);
+		if (!g_pLTServer->CreateObject(hClass, &theStruct))
+		{
+			sOut = "cannot create a TeleportPoint";
+			return false;
+		}
+		char szTeleport[128];
+		LTSNPrintF(szTeleport, sizeof(szTeleport), "msg player (teleport %s)", theStruct.m_Name);
+		g_pCmdMgr->Process(szTeleport, (HOBJECT)LTNULL, (HOBJECT)LTNULL);
+		return true;
+	}
+
+	void HandleRequest(HCLIENT hClient, uint32 nId, const char* szRequest)
+	{
+		char szVerb[32] = "";
+		int nUsed = 0;
+		sscanf(szRequest, "%31s%n", szVerb, &nUsed);
+		const char* szArgs = szRequest + nUsed;
+		while (*szArgs == ' ') ++szArgs;
+		std::string sVerb = szVerb;
+		CPlayerObj* pPlayer = GetPlayer();
+		std::string sOut;
+
+		if (sVerb == "find" || sVerb == "obj")
+		{
+			HOBJECT hObj = LTNULL;
+			if (FindNamedObject(szArgs, hObj, LTTRUE) != LT_OK || !hObj)
+			{
+				if (sVerb == "obj")
+				{
+					SendReply(hClient, nId, true, LTNULL, "{\"name\":" + JsonString(szArgs) + ",\"exists\":false}");
+					return;
+				}
+				SendReply(hClient, nId, false, LTNULL, "no object named '" + std::string(szArgs) + "'");
+				return;
+			}
+			if (sVerb == "obj")
+			{
+				std::string sDesc = DescribeObject(hObj, pPlayer);
+				SendReply(hClient, nId, true, hObj, "{\"exists\":true," + sDesc.substr(1));
+				return;
+			}
+			LTVector vPos, vDims;
+			g_pLTServer->GetObjectPos(hObj, &vPos);
+			g_pPhysicsLT->GetObjectDims(hObj, &vDims);
+			AppendF(sOut, "%s %.1f %.1f %.1f %.1f %.1f %.1f", GetClass(hObj).c_str(), vPos.x, vPos.y, vPos.z, vDims.x, vDims.y, vDims.z);
+			SendReply(hClient, nId, true, hObj, sOut);
+			return;
+		}
+		if (sVerb == "path")
+		{
+			LTVector vFrom, vTo;
+			if (sscanf(szArgs, "%f %f %f %f %f %f", &vFrom.x, &vFrom.y, &vFrom.z, &vTo.x, &vTo.y, &vTo.z) != 6)
+			{
+				SendReply(hClient, nId, false, LTNULL, "path needs two points");
+				return;
+			}
+			bool bOk = FindPath(vFrom, vTo, sOut);
+			SendReply(hClient, nId, bOk, LTNULL, sOut);
+			return;
+		}
+		if (sVerb == "state")
+		{
+			float fRadius = (float)atof(szArgs);
+			SendReply(hClient, nId, true, LTNULL, DescribeState(fRadius > 0.0f ? fRadius : 1500.0f));
+			return;
+		}
+		if (sVerb == "cmd" || sVerb == "asplayer")
+		{
+			if (!g_pCmdMgr->IsValidCmd(szArgs))
+			{
+				SendReply(hClient, nId, false, LTNULL, "not a valid level command");
+				return;
+			}
+			ILTBaseClass* pSender = (sVerb == "asplayer") ? (ILTBaseClass*)pPlayer : LTNULL;
+			g_pCmdMgr->Process(szArgs, pSender, (ILTBaseClass*)LTNULL);
+			SendReply(hClient, nId, true, LTNULL, "");
+			return;
+		}
+		if (sVerb == "setpos")
+		{
+			bool bOk = Teleport(szArgs, sOut);
+			SendReply(hClient, nId, bOk, LTNULL, sOut);
+			return;
+		}
+		SendReply(hClient, nId, false, LTNULL, "unknown request '" + sVerb + "'");
+	}
+}
+
+bool TestBotServer::IsEnabled()
+{
+	static const char* s_szFile = getenv("LT_TESTBOT");
+	return s_szFile && s_szFile[0];
+}
+
+void TestBotServer::OnMessage(HCLIENT hSender, ILTMessage_Read* pMsg)
+{
+	if (!IsEnabled()) return;
+	uint8 nType = pMsg->Readuint8();
+	if (nType != kTestBotMsg_Request) return;
+	uint32 nId = pMsg->Readuint32();
+	static char s_szRequest[kTestBotMaxText];
+	pMsg->ReadString(s_szRequest, sizeof(s_szRequest));
+	HandleRequest(hSender, nId, s_szRequest);
+}
+
+void TestBotServer::OnLevelMsg(ILTBaseClass* pSender, const char* szTargets, const char* szMsg)
+{
+	if (!IsEnabled()) return;
+	CAutoMessage cMsg;
+	cMsg.Writeuint8(MID_TESTBOT);
+	cMsg.Writeuint8(kTestBotMsg_LevelMsg);
+	cMsg.WriteString(pSender ? GetName(pSender->m_hObject).c_str() : "");
+	cMsg.WriteString(szTargets ? szTargets : "");
+	cMsg.WriteString(szMsg ? szMsg : "");
+	g_pLTServer->SendToClient(cMsg.Read(), LTNULL, MESSAGE_GUARANTEED);
+}
