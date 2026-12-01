@@ -48,14 +48,32 @@ CLightCycleAutopilot::CLightCycleAutopilot()
 {
 	m_nLeg = -1;
 	m_nRides = 0;
+	m_nBotRoute = 0;
 	m_fLastTurnTime = -1.0f;
 	m_fNextWanderTime = -1.0f;
+}
+
+namespace
+{
+	std::string s_sBotRoute;
+	int s_nBotRoute = 0;
 }
 
 bool CLightCycleAutopilot::IsEnabled()
 {
 	static const char* s_szAutopilot = getenv("LT_LC_AUTOPILOT");
-	return s_szAutopilot && atoi(s_szAutopilot) != 0;
+	return (s_szAutopilot && atoi(s_szAutopilot) != 0) || !s_sBotRoute.empty();
+}
+
+void CLightCycleAutopilot::SetBotRoute(const char* szFile)
+{
+	s_sBotRoute = szFile ? szFile : "";
+	s_nBotRoute++;
+}
+
+const char* CLightCycleAutopilot::GetRouteFile()
+{
+	return s_sBotRoute.empty() ? getenv("LT_LC_ROUTE") : s_sBotRoute.c_str();
 }
 
 void CLightCycleAutopilot::Reset()
@@ -68,10 +86,15 @@ void CLightCycleAutopilot::Reset()
 	g_pLTClient->RunConsoleString("LTAutopilotLeg \"\"");
 
 	// The route starts at the start point of the level: a retry starts at a checkpoint, off the route.
+	if (m_nBotRoute != s_nBotRoute)
+	{
+		m_nBotRoute = s_nBotRoute;
+		m_nRides = 0;
+	}
 	m_nRides++;
 	m_nLeg = -1;
 	m_sLegCmd.clear();
-	if (!getenv("LT_LC_ROUTE")) return;
+	if (!GetRouteFile()) return;
 	if (m_nRides > 1)
 	{
 		g_pLTClient->CPrint("LTCYCLE autopilot route: ride %d starts off the route; the route stops", m_nRides);
@@ -205,7 +228,7 @@ void CLightCycleAutopilot::Turn(CLightCycleClientMgr& cycleMgr, bool bRight, con
 
 bool CLightCycleAutopilot::LoadRoute()
 {
-	const char* szFile = getenv("LT_LC_ROUTE");
+	const char* szFile = GetRouteFile();
 	FILE* pFile = fopen(szFile, "r");
 	if (!pFile)
 	{

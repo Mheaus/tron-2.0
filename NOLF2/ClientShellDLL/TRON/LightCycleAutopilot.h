@@ -24,6 +24,9 @@ class CLightCycleAutopilot
 		CLightCycleAutopilot();
 
 		static bool	IsEnabled();
+		// The test bot sets a route file. It replaces LT_LC_ROUTE and turns the autopilot on. Empty turns it off.
+		static void	SetBotRoute(const char* szFile);
+		static const char*	GetRouteFile();
 
 		// The race of the local cycle starts again: forget the last turn.
 		void	Reset();
@@ -53,6 +56,7 @@ class CLightCycleAutopilot
 		std::vector<RouteLeg>	m_aLegs;
 		int		m_nLeg;			// the leg that the cycle rides, -1 without a route
 		int		m_nRides;
+		int		m_nBotRoute;	// the route of SetBotRoute that the rides count
 		std::string	m_sLegCmd;		// the last value of LTAutopilotLeg that the autopilot used
 		CLightCycleDriver	m_Driver;
 		std::vector<LCPlanWall>		m_aWalls;
