@@ -416,7 +416,7 @@ void CTronInterfaceMgr::OnEnterWorld(LTBOOL bRestoringGame)
 		szMem = NULL;
 	}
 
-	g_pSubroutineMgr->SetSystemMemoryConfiguration(szMem);
+	g_pSubroutineMgr->OnEnterWorld(szMem, g_pMissionMgr->IsNewMission());
 }
 
 // ----------------------------------------------------------------------- //
