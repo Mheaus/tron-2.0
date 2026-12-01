@@ -123,6 +123,8 @@ node web/run/probe-host.mjs Safari 2600               # what a browser offers, n
 | `m0102-perf` | `m01-02` frame rate |
 | `play-session` | `m01-01`: F1 subroutines screen, F6 quick save, F9 quick load with the "Yes" click |
 | `keys-layout` | the Configure screen with the key names of the layout (French AZERTY keydowns where the browser has no layout map) |
+| `profile-name`, `host-name` | text input: a new profile name; the host session name with an `é`; Join and Join LAN open with no server directory |
+| `brightness` | the brightness slider of the Display screen turns the gamma pass on and off |
 | `boot-syncmodules` | the side modules compiled on the engine thread (`?syncmodules`), to measure the streaming compile |
 
 Test hooks, each logged: `?noworkersync` (only the page writes the player data), `?syncmodules`,
@@ -174,7 +176,7 @@ The build writes a brotli copy (`.br`) of each page file; `serve.mjs` sends it w
   SwiftShader in Docker gives 2–30 fps.
 - **Safari:** no Keyboard Lock, so Escape always ends fullscreen and pointer lock. The page then sends
   Escape to the game, which opens its menu. Sound, input and the player data were not tested in Safari.
-- **Sound:** no Doppler effect. The panner uses `equalpower`. Beyond `AL_MAX_DISTANCE` the gain does not clamp as in OpenAL.
+- **Sound:** no Doppler effect. The panner uses `equalpower`. Beyond `AL_MAX_DISTANCE`, the page places the panner at the max distance in the same direction, so the gain stays as with OpenAL's default `AL_INVERSE_DISTANCE_CLAMPED`. `AL_PITCH` (the game time scale) sets `playbackRate`.
 - **Gamma:** `Present` draws through a 256×1 lookup texture when the ramp is not the identity (shared with
   the macOS build). The player profile saves the gamma, so a test that sets `+GammaR` changes later runs of the
   same browser profile. `LT_DEBUG_GAMMA=1` logs one pixel before and after the pass.

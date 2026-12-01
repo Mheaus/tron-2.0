@@ -11,6 +11,15 @@ const CMD_SIZE = 8;
 // More commands than this in one frame means a loop in the engine; log where it comes from.
 const MAX_FRAME_CMDS = 100000;
 
+// OpenAL's default model (AL_INVERSE_DISTANCE_CLAMPED) holds the gain constant beyond AL_MAX_DISTANCE.
+// The Web Audio 'inverse' model does not, so a source farther than max sits at max, in the same direction.
+export function clampToMaxDistance(listener, position, max) {
+  const d = Math.hypot(position[0] - listener[0], position[1] - listener[1], position[2] - listener[2]);
+  if (!(d > max) || max <= 0) return position;
+  const k = max / d;
+  return position.map((p, i) => listener[i] + (p - listener[i]) * k);
+}
+
 export function createAudioStateBuffer() {
   return new SharedArrayBuffer(MAX_SOURCES * 4);
 }
@@ -63,7 +72,8 @@ export class AudioPlayer {
     this.master.connect(this.analyser);
     this.buffers = new Map();
     this.sources = new Map();
-    this.stats = { batches: 0, cmds: 0, plays: 0, latencies: [], peak: 0, rmsMax: 0 };
+    this.stats = { batches: 0, cmds: 0, plays: 0, latencies: [], peak: 0, rmsMax: 0, clamped: 0 };
+    this.listenerPosition = [0, 0, 0];
     this.loggedLong = new Set();
     this.trace = new URLSearchParams(location.search).has('audiotrace');
     this.ctx.onstatechange = () => log(`audio: context ${this.ctx.state}`);
@@ -99,7 +109,8 @@ export class AudioPlayer {
       });
       s.panner.connect(s.gain);
     }
-    const [x, y, z] = s.position;
+    const [x, y, z] = clampToMaxDistance(this.listenerPosition, s.position, s.max);
+    if (x !== s.position[0] || y !== s.position[1] || z !== s.position[2]) this.stats.clamped++;
     s.panner.positionX.value = x;
     s.panner.positionY.value = y;
     s.panner.positionZ.value = z;
@@ -169,12 +180,14 @@ export class AudioPlayer {
       case OP.maxDistance: {
         const s = this.source(id);
         s.max = a;
-        if (s.panner) s.panner.maxDistance = a;
+        if (s.panner) { s.panner.maxDistance = a; this.panner(s); }
         break;
       }
       case OP.listenerPosition:
         // Firefox has no AudioParams on the listener, only the older methods.
         if (L.positionX) { L.positionX.value = a; L.positionY.value = b; L.positionZ.value = c; } else L.setPosition(a, b, c);
+        this.listenerPosition = [a, b, c];
+        for (const s of this.sources.values()) if (s.panner) this.panner(s);
         break;
       case OP.listenerOrientation:
         if (L.forwardX) {
@@ -227,7 +240,8 @@ export class AudioPlayer {
     const q = (p) => (lat.length ? lat[Math.min(lat.length - 1, Math.floor(p * lat.length))].toFixed(2) : '-');
     const voices = [...this.sources.values()].filter((s) => s.node).length;
     this.log(`audio: ${st.batches} batches, ${st.cmds} commands, ${st.plays} plays, post-to-apply median ${q(0.5)} ms p95 ${q(0.95)} ms max ${q(1)} ms, `
-      + `output rms max ${st.rmsMax.toFixed(4)} peak ${st.peak.toFixed(4)}, ${voices} voices, ${this.buffers.size} buffers, context ${this.ctx.state}`);
-    this.stats = { batches: 0, cmds: 0, plays: 0, latencies: [], peak: 0, rmsMax: 0 };
+      + `output rms max ${st.rmsMax.toFixed(4)} peak ${st.peak.toFixed(4)}, ${voices} voices, ${this.buffers.size} buffers, `
+      + `${st.clamped} positions held at the max distance, context ${this.ctx.state}`);
+    this.stats = { batches: 0, cmds: 0, plays: 0, latencies: [], peak: 0, rmsMax: 0, clamped: 0 };
   }
 }

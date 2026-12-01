@@ -503,6 +503,25 @@ export const SCENARIOS = {
     ],
   },
 
+  // The brightness slider of the Display screen writes GammaR, GammaG and GammaB; Present then draws
+  // through the gamma lookup texture. The slider goes back to its start, because the profile saves it.
+  brightness: {
+    query: '?env=LT_CONSOLE_STDERR=1',
+    steps: [
+      { waitFor: /screen: ScreenMain/, timeout: 60000 },
+      { wait: 2000, menu: 'ScreenOptions' },
+      { wait: 1000, menu: 'ScreenDisplay' },
+      { wait: 1000, press: ['ArrowDown', 'ArrowDown'], gap: 300 },
+      { wait: 1000, shot: 'bright-0-before', mark: true, press: Array(5).fill('ArrowRight'), gap: 200 },
+      { waitFor: /gamma ramp: not the identity/, since: 'mark', timeout: 5000 },
+      { wait: 1500, shot: 'bright-1-raised', mark: true, press: Array(5).fill('ArrowLeft'), gap: 200 },
+      { waitFor: /gamma ramp: identity/, since: 'mark', timeout: 5000 },
+      { wait: 1500, shot: 'bright-2-back', press: ['Escape'] },
+      { wait: 2000 },
+    ],
+    checks: (text) => ({ gammaPass: /draws through the gamma lookup texture/.test(text) }),
+  },
+
   // The folder button: persist() runs in its click, then the pick starts the game.
   'choose-click': {
     noPick: true,
