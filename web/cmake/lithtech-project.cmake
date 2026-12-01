@@ -11,7 +11,7 @@ set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -sSIDE_MODULE=1 -Wl,
 set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -sMAIN_MODULE=2 -sALLOW_MEMORY_GROWTH=1 -sMAXIMUM_MEMORY=4GB \
   -sSTACK_SIZE=8MB -sENVIRONMENT=web,worker,node -sFORCE_FILESYSTEM=1 -lnodefs.js -lworkerfs.js -lidbfs.js -lGL -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2 \
   --profiling-funcs \
-  -sMODULARIZE=1 -sEXPORT_ES6=1 -sEXPORT_NAME=createLithtech -sEXPORTED_RUNTIME_METHODS=FS,NODEFS,WORKERFS,IDBFS,callMain,ENV,addRunDependency,removeRunDependency,specialHTMLTargets")
+  -sMODULARIZE=1 -sEXPORT_ES6=1 -sEXPORT_NAME=createLithtech -sEXPORTED_RUNTIME_METHODS=FS,NODEFS,WORKERFS,IDBFS,callMain,ENV,addRunDependency,removeRunDependency,specialHTMLTargets,stringToNewUTF8")
 option(WEB_DEBUG "Link with Emscripten's runtime assertions and stack overflow checks" OFF)
 if(WEB_DEBUG)
   set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -sASSERTIONS=2 -sSTACK_OVERFLOW_CHECK=2")

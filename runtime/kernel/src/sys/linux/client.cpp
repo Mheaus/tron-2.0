@@ -18,6 +18,7 @@
 #include <algorithm>
 #include "web_al.h"
 #include "web_input.h"
+#include "consolecommands.h"
 #endif
 #ifndef __EMSCRIPTEN__
 #include <execinfo.h>
@@ -207,6 +208,11 @@ static void WebFrame()
         s_GapMS.push_back(start - s_PrevStart);
     s_PrevStart = start;
     web_input_pump(g_Render.m_Width, g_Render.m_Height, g_CV_CursorCenter && !g_ClientGlob.m_bLostFocus);
+    for (std::string command; web_take_console_command(command);)
+    {
+        printf("web: console command from the test hook: %s\n", command.c_str());
+        c_CommandHandler(command.c_str());
+    }
     const bool bRunning = RunFrame(&g_ClientGlob, s_bPrevHighPriority);
     web_al_flush();
     if (bRunning)

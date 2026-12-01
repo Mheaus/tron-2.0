@@ -9,6 +9,20 @@ const bootChecks = (text, lastFrame) => ({
   frameLoop60s: !!lastFrame && Number(lastFrame[3]) >= 60,
 });
 
+// +runworld, then play steps. The console goes to the log. Shots every few seconds show the level.
+const playLevel = (world, steps, folder = 'retailsingleplayer') => ({
+  query: `?arg=%2Brunworld&arg=worlds/${folder}/${world}&env=LT_CONSOLE_STDERR=1`,
+  steps: [
+    { waitFor: /input: the engine wants the pointer/, timeout: 180000 },
+    { wait: 5000, shot: `${world}-1-start` },
+    ...steps,
+  ],
+  checks: (text) => ({
+    noCrash: !/RuntimeError|page crashed|The game could not start/.test(text),
+    noOpenALError: !/OpenAL error/.test(text),
+  }),
+});
+
 export const SCENARIOS = {
   boot: {
     runFull: true,
@@ -619,6 +633,67 @@ export const SCENARIOS = {
       { wait: 2000, shot: 'mb-3-after' },
     ],
   },
+
+  // The light cycle race. The camera keys are found by position: Semicolon is M and Quote is Ù on French
+  // AZERTY. KeyW (Z on AZERTY) accelerates, KeyA and KeyD turn.
+  // Space skips a cinematic. After the intro the game opens the subroutines screen; Escape goes back.
+  'm0201-play': playLevel('m02-01', [
+    { press: 'Space', wait: 3000 },
+    { press: 'Space', wait: 3000 },
+    { waitFor: /screen: ScreenSubroutines/, timeout: 60000 },
+    { wait: 2000, shot: 'm02-01-2-subroutines', mark: true, press: 'Escape' },
+    { waitFor: /input: the engine wants the pointer/, since: 'mark', timeout: 10000 },
+    { wait: 3000, shot: 'm02-01-3' },
+    { press: 'Space', wait: 3000, optional: true },
+    { wait: 5000, shot: 'm02-01-4' },
+    { press: 'Semicolon', wait: 1500 },
+    { shot: 'm02-01-5-camera-m' },
+    { press: 'Quote', wait: 1500 },
+    { shot: 'm02-01-6-camera-u' },
+    { down: 'KeyW', wait: 4000 },
+    { shot: 'm02-01-7-accelerate', press: 'KeyA', wait: 2000 },
+    { shot: 'm02-01-8-turn', press: 'KeyD', wait: 3000 },
+    { up: 'KeyW', shot: 'm02-01-9' },
+    { wait: 10000, shot: 'm02-01-10' },
+  ]),
+
+  // The first light cycle race, the world that m02-01 loads in the arena. Space skips its cinematic.
+  // A level trigger of m02-01 puts the player on the cycle; here the console test hook sends that message.
+  'lc0101-play': playLevel('lc_01s01', [
+    { press: 'Space', wait: 2000 },
+    { shot: 'lc-2' },
+    { mark: true, eval: "lithtechConsole('cmd msg Player STARTLIGHTCYCLE')" },
+    { waitFor: /LTCYCLE local trail start/, since: 'mark', timeout: 15000 },
+    { wait: 1500, shot: 'lc-3-ride' },
+    { mark: true, press: 'Semicolon', wait: 800 },
+    { waitFor: /LTCYCLE camera manual/, since: 'mark', timeout: 3000 },
+    { shot: 'lc-4-camera-m', mark: true, press: 'Quote', wait: 800 },
+    { waitFor: /LTCYCLE camera third person/, since: 'mark', timeout: 3000 },
+    { shot: 'lc-5-camera-u', press: 'KeyA', wait: 1000 },
+    { shot: 'lc-6-turn-left', press: 'KeyD', wait: 1000 },
+    { shot: 'lc-7-turn-right', down: 'ShiftLeft', wait: 1500 },
+    { shot: 'lc-8-speed', up: 'ShiftLeft', wait: 8000 },
+    { shot: 'lc-9' },
+  ], 'retaillightcycle'),
+
+  // An I/O node level: walk forward, use (E), and fire (left click).
+  'm0202-play': playLevel('m02-02', [
+    { wait: 10000, shot: 'm02-02-2' },
+    { down: 'KeyW', wait: 3000 },
+    { up: 'KeyW', press: 'KeyE', wait: 2000 },
+    { shot: 'm02-02-3', click: [0.5, 0.5], hold: 300 },
+    { wait: 3000, shot: 'm02-02-4' },
+    { wait: 15000, shot: 'm02-02-5' },
+  ]),
+
+  // The Seeker boss level.
+  'm0501-play': playLevel('m05-01', [
+    { wait: 10000, shot: 'm05-01-2' },
+    { down: 'KeyW', wait: 3000 },
+    { up: 'KeyW', click: [0.5, 0.5], hold: 300 },
+    { wait: 3000, shot: 'm05-01-3' },
+    { wait: 15000, shot: 'm05-01-4' },
+  ]),
 
   // Keyboard only: open a screen from the main menu and come back with Escape.
   'menu-keys': {

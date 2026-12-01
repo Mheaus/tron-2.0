@@ -129,12 +129,15 @@ node web/run/probe-host.mjs Safari 2600               # what a browser offers, n
 | `persist-ops` | quick save, quick load, quick save, then `lithtechPersistCheck()`: IndexedDB must match the Worker |
 | `persist-profile` | new browser profile, after `persist-ops`: profile rename (moves the save folder) and delete (removes it), each followed by the check |
 | `brightness` | the brightness slider of the Display screen turns the gamma pass on and off |
+| `m0201-play`, `m0202-play`, `m0501-play` | play steps in `m02-01` (on foot), `m02-02` and the Seeker level `m05-01` |
+| `lc0101-play` | the first light cycle race: `lithtechConsole` sends `STARTLIGHTCYCLE`, then the camera keys by position (`M`, `Ù` on AZERTY), a turn, a crash |
 | `boot-syncmodules` | the side modules compiled on the engine thread (`?syncmodules`), to measure the streaming compile |
 
 `PAGE_QUERY` adds parameters to the scenario's query, for example
 `PAGE_QUERY='env=LT_DEBUG_GL=1' web/run/boot-host.sh 60 m0102-perf`.
 
-Test hooks, each logged: `self.lithtechPersistCheck()` (compares the Worker's `/persist` with IndexedDB), `?syncmodules`,
+Test hooks, each logged: `self.lithtechPersistCheck()` (compares the Worker's `/persist` with IndexedDB),
+`self.lithtechConsole('<command>')` (the engine runs a console command before its next frame), `?syncmodules`,
 `?env=LT_CONSOLE_STDERR=1` (engine console lines in the log). `FIREFOX_PREFS='{"name":value}'` passes more
 Firefox prefs, for example `dom.storageManager.prompt.testing` and `.allow` to answer the storage prompt.
 The build writes a brotli copy (`.br`) of each page file; `serve.mjs` sends it when the browser accepts `br`.

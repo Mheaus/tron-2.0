@@ -86,6 +86,7 @@ async function start({ files, paths, inputBuffer, audioState, args = [], env = {
       Module.FS.mount(Module.WORKERFS, { blobs }, '/data');
       setInterval(() => post(`file reads: ${cachedRead.stats.reads}, block reads: ${cachedRead.stats.blockReads}`), 10000);
       persistFS = Module.FS;
+      engineModule = Module;
       mountPersistent(Module, post, () => {
         // Before the run dir, so the page also mirrors the first seed of the player data.
         copyThroughOnClose(Module.FS, '/run', (entries, removed) => self.postMessage({ type: 'persistEntries', entries, removed },
@@ -136,7 +137,13 @@ const describeError = (e) => e?.stack ?? (typeof e === 'object' ? JSON.stringify
 self.addEventListener('error', (e) => post(`worker: uncaught ${describeError(e.error ?? e.message)}`));
 self.addEventListener('unhandledrejection', (e) => post(`worker: unhandled rejection ${describeError(e.reason)}`));
 
+let engineModule = null;
 self.onmessage = async ({ data }) => {
+  if (data.cmd === 'console') {
+    if (!engineModule) return post('console: test hook before the engine started; the command is dropped');
+    engineModule._web_console_command(engineModule.stringToNewUTF8(data.text));
+    return;
+  }
   if (data.cmd === 'persistList') {
     self.postMessage({ type: 'persistList', list: persistFS ? listPersist(persistFS) : [] });
     return;

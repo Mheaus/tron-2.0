@@ -6,6 +6,8 @@
 #include <emscripten.h>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
+#include <deque>
 
 // SDL internals. Without SDL video, nothing sets the keymap, and only these functions update the
 // key state that SDL_GetKeyboardState returns.
@@ -120,6 +122,24 @@ static bool SetKeyCap(int scancode, int codePoint)
 		printf("web input: the key at scancode %d (%s) is U+%04X on this layout\n", scancode,
 			SDL_GetScancodeName(static_cast<SDL_Scancode>(scancode)), codePoint);
 	g_keymap[scancode] = codePoint;
+	return true;
+}
+
+static std::deque<std::string> g_consoleCommands;
+
+// The Worker allocates the text with stringToNewUTF8. This function frees it.
+extern "C" EMSCRIPTEN_KEEPALIVE void web_console_command(char *pText)
+{
+	g_consoleCommands.emplace_back(pText);
+	free(pText);
+}
+
+bool web_take_console_command(std::string &command)
+{
+	if (g_consoleCommands.empty())
+		return false;
+	command = g_consoleCommands.front();
+	g_consoleCommands.pop_front();
 	return true;
 }
 

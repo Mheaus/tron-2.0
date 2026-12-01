@@ -159,6 +159,13 @@ function start(files, paths) {
   inputControl.start();
 }
 
+// Test hook: the engine runs a console command before its next frame, for example
+// lithtechConsole('cmd msg Player STARTLIGHTCYCLE').
+self.lithtechConsole = (text) => {
+  log(`console: test hook, ${text}`);
+  worker?.postMessage({ cmd: 'console', text });
+};
+
 // Test hook: compares the player data of the Worker with IndexedDB and logs the result.
 self.lithtechPersistCheck = () => {
   log('persist: test hook, comparing the Worker player data with IndexedDB');
