@@ -8,6 +8,7 @@
 #include "PlayerObj.h"
 #include "CharacterMgr.h"
 #include "ServerSoundMgr.h"
+#include "LightCyclePowerup.h"
 #include <stdlib.h>
 #include <float.h>
 
@@ -52,6 +53,8 @@ namespace
 	const float kAlongsideLengths = 1.5f;		// state 3 rides 1.5 cycle lengths
 	const float kShieldMinTrailGap = 228.0f;
 	const float kSpikeDelay = 1.5f;
+	const float kPowerupOnLine = 23.5f;			// 0x1028f3b0: a powerup this near to my line needs no corner
+	const float kPowerupPlayerNear = 300.0f;	// 0x10004137: no powerup run with the player this near
 	// Retail hold time of each powerup type before the AI uses it anyway (0x102d279c).
 	const float kHoldTime[kLCPowerup_Count] = { 15.0f, 15.0f, FLT_MAX, FLT_MAX, 15.0f, 15.0f, 15.0f, 40.0f, 15.0f, 15.0f };
 
@@ -100,6 +103,7 @@ AILightCycle::AILightCycle() : GameBase(OT_MODEL)
 	m_fRemoveTime = -1.0f;
 	m_fRezInDoneTime = -1.0f;
 	m_fStartTime = -1.0f;
+	m_vLastUpdatePos.Init(FLT_MAX, FLT_MAX, FLT_MAX);
 	m_bShield = false;
 	m_eState = kState_Ride;
 	m_ePrevState = kState_Ride;
@@ -353,6 +357,7 @@ bool AILightCycle::OnTrigger(HOBJECT hSender, const CParsedMsg &cMsg)
 	if (cMsg.GetArg(0) == s_cTok_Resume)
 	{
 		m_bPaused = false;
+		m_vLastUpdatePos.Init(FLT_MAX, FLT_MAX, FLT_MAX);
 		return true;
 	}
 	// Test hook: "LCCRASH" crashes the cycle as a wall would, with LT_DEBUG_LIGHTCYCLE only.
@@ -630,7 +635,119 @@ void AILightCycle::SetState(State eState)
 	{
 		g_pLTServer->CPrint("LTCYCLE ai %s state %d -> %d", GetObjectName(m_hObject), (int)m_eState, (int)eState);
 	}
+	// Retail 0x100072b0: a new state ends a powerup ride.
+	if (m_eState == kState_Powerup && eState != kState_Powerup && m_hPowerupTarget)
+	{
+		LightCyclePowerup* pPowerup = dynamic_cast<LightCyclePowerup*>(g_pLTServer->HandleToObject(m_hPowerupTarget));
+		if (pPowerup && pPowerup->GetClaimer() == m_hObject) pPowerup->SetClaimer(LTNULL);
+		m_hPowerupTarget = LTNULL;
+		m_PowerupPath.clear();
+	}
 	m_eState = eState;
+}
+
+// Retail 0x10004040: start a ride to the nearest shown powerup when the cycle holds none.
+void AILightCycle::SeekPowerup(const PlayerView& view)
+{
+	if (m_nHeldPowerup != kLCPowerup_None || m_hPowerupTarget) return;
+	LTVector vPos = GetPos();
+	LightCyclePowerup* pPowerup = LightCyclePowerup::FindNearestShown(vPos);
+	if (!pPowerup || (pPowerup->GetClaimer() && pPowerup->GetClaimer() != m_hObject)) return;
+
+	LTVector vTarget;
+	g_pLTServer->GetObjectPos(pPowerup->m_hObject, &vTarget);
+	vTarget.y = vPos.y;
+	if (!IsAhead(vTarget)) return;
+	if (IsSegmentBlocked(vPos + GetDir(m_nHeading), vTarget, NULL, NULL)) return;
+	if (view.bInSight)
+	{
+		if (view.fDist < kPowerupPlayerNear) return;
+		// The player rides across my path toward the side of the turn: leave the powerup.
+		bool bLeft = IsLeft(view.vPoint);
+		int nRight = (m_nHeading + 1) & 3, nLeft = (m_nHeading + 3) & 3;
+		if (IsAhead(view.vPoint) && ((bLeft && view.nHeading == nRight) || (!bLeft && view.nHeading == nLeft))) return;
+	}
+
+	m_hPowerupTarget = pPowerup->m_hObject;
+	pPowerup->SetClaimer(m_hObject);
+	if (BuildPowerupPath(vTarget) && s_bDebug)
+	{
+		g_pLTServer->CPrint("LTCYCLE ai %s rides to a powerup at (%.0f %.0f), %d points", GetObjectName(m_hObject),
+			vTarget.x, vTarget.z, (int)m_PowerupPath.size());
+	}
+}
+
+// Retail 0x10004240: the path is the powerup, or the point of my line level with it and then the powerup.
+bool AILightCycle::BuildPowerupPath(const LTVector& vTarget)
+{
+	m_PowerupPath.clear();
+	LTVector vStart = GetPos() + GetDir(m_nHeading);
+	LTVector vLevel = GetPos();
+	if (GetDir(m_nHeading).x != 0.0f) vLevel.x = vTarget.x;
+	else vLevel.z = vTarget.z;
+
+	if (Dist2D(vTarget, vLevel) < kPowerupOnLine)
+	{
+		m_PowerupPath.push_back(vTarget);
+	}
+	else if (!IsSegmentBlocked(vStart, vLevel, NULL, NULL) && !IsSegmentBlocked(vLevel, vTarget, NULL, NULL))
+	{
+		m_PowerupPath.push_back(vLevel);
+		m_PowerupPath.push_back(vTarget);
+	}
+	else
+	{
+		LightCyclePowerup* pPowerup = dynamic_cast<LightCyclePowerup*>(g_pLTServer->HandleToObject(m_hPowerupTarget));
+		if (pPowerup) pPowerup->SetClaimer(LTNULL);
+		m_hPowerupTarget = LTNULL;
+		return false;
+	}
+	SetState(kState_Powerup);
+	return true;
+}
+
+// Retail 0x10004570
+bool AILightCycle::IsPowerupPathClear() const
+{
+	if (m_PowerupPath.empty()) return false;
+	LTVector vFrom = GetPos() + GetDir(m_nHeading);
+	for (uint32 i = 0; i < m_PowerupPath.size(); i++)
+	{
+		if (IsSegmentBlocked(vFrom, m_PowerupPath[i], NULL, NULL)) return false;
+		vFrom = m_PowerupPath[i];
+	}
+	return true;
+}
+
+// Retail 0x10004500
+void AILightCycle::AbandonPowerup()
+{
+	if (!m_hPowerupTarget) return;
+	LightCyclePowerup* pPowerup = dynamic_cast<LightCyclePowerup*>(g_pLTServer->HandleToObject(m_hPowerupTarget));
+	if (pPowerup && pPowerup->GetClaimer() == m_hObject) pPowerup->SetClaimer(LTNULL);
+	m_hPowerupTarget = LTNULL;
+	m_PowerupPath.clear();
+	SetState(kState_Ride);
+}
+
+// Retail state 4 (0x10006b5a): ride to each point, and turn toward the next one there.
+void AILightCycle::FollowPowerupPath(float fMove)
+{
+	if (!IsPowerupPathClear())
+	{
+		if (s_bDebug)
+		{
+			LTVector vHit;
+			bool bBlocked = !m_PowerupPath.empty() && IsSegmentBlocked(GetPos() + GetDir(m_nHeading), m_PowerupPath.front(), &vHit, NULL);
+			g_pLTServer->CPrint("LTCYCLE ai %s leaves the powerup ride: %s at (%.0f %.0f)", GetObjectName(m_hObject),
+				m_PowerupPath.empty() ? "path done" : (bBlocked ? "blocked" : "later leg blocked"), vHit.x, vHit.z);
+		}
+		AbandonPowerup();
+		return;
+	}
+	if (Dist2D(m_PowerupPath.front(), GetPos()) > fMove) return;
+	m_PowerupPath.erase(m_PowerupPath.begin());
+	if (!m_PowerupPath.empty()) Turn(!IsLeft(m_PowerupPath.front()));
 }
 
 // The retail ids of the AI update (OBJECT.LTO 0x10004a10) are the ELightCycleDialog kinds.
@@ -921,6 +1038,12 @@ void AILightCycle::Decide(float fNow, float fMove, const SensorHit& R, const Sen
 			return;
 		}
 
+		case kState_Powerup:
+		{
+			FollowPowerupPath(fMove);
+			return;
+		}
+
 		case kState_Alongside:
 		{
 			if (Dist2D(GetPos(), m_vSavedPos) > kAlongsideLengths * 2.0f * fHalfLength)
@@ -1015,6 +1138,16 @@ void AILightCycle::Update()
 	// Retail GoForward (OBJECT.LTO 0x100046b0) only rides ahead: the cycle never turns.
 	if (!m_bGoForward && m_pType)
 	{
+		// Retail 0x10004c04: a cycle that did not move since the last update is stuck and crashes.
+		// A frame without time (the first frame after a load) does not count.
+		if (fFrameTime > 0.0f && vCurPos == m_vLastUpdatePos)
+		{
+			if (s_bDebug) g_pLTServer->CPrint("LTCYCLE ai %s is stuck", GetObjectName(m_hObject));
+			g_pLightCycleMgr->Crash(m_hObject, GetPos());
+			return;
+		}
+		m_vLastUpdatePos = vCurPos;
+
 		float fMove = fSpeed * fFrameTime;
 		SensorHit R = Sense(m_nHeading + 1, m_pType->fRightSensorDist);
 		SensorHit L = Sense(m_nHeading + 3, m_pType->fLeftSensorDist);
@@ -1038,6 +1171,9 @@ void AILightCycle::Update()
 		{
 			Decide(fNow, fMove, R, L, F, LFar, RFar, view, bUsedPowerup);
 			if (m_bCrashed) return;
+			// Retail end of the decision (0x10006dbf): a held powerup ends a powerup ride, else look for one.
+			if (m_nHeldPowerup != kLCPowerup_None) AbandonPowerup();
+			else SeekPowerup(view);
 			m_ePrevState = m_eState;
 			m_bPrevInSight = view.bInSight;
 		}

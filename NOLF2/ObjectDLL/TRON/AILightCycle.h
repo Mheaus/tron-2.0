@@ -7,6 +7,7 @@
 #include "LightCycleSpeed.h"
 #include "LightCycleShared.h"
 #include <string>
+#include <vector>
 
 class AILightCycle : public GameBase, public ILightCycleRider
 {
@@ -33,7 +34,7 @@ class AILightCycle : public GameBase, public ILightCycleRider
 	private :
 
 		// Retail AI states (OBJECT.LTO 0x10004a10). The level Behavior has no effect in retail.
-		enum State { kState_Ride = 0, kState_Chase = 1, kState_TurnToSide = 2, kState_Alongside = 3 };
+		enum State { kState_Ride = 0, kState_Chase = 1, kState_TurnToSide = 2, kState_Alongside = 3, kState_Powerup = 4 };
 
 		// What a sensor ray hits, as the retail sensor 0x10002980 returns it.
 		enum HitKind { kHit_None = 0, kHit_Own = 2, kHit_Other = 4, kHit_Player = 8, kHit_World = 0x10 };
@@ -90,6 +91,11 @@ class AILightCycle : public GameBase, public ILightCycleRider
 		void		SetState(State eState);
 		void		Turn(bool bRight);
 		void		Say(int nKind);
+		void		SeekPowerup(const PlayerView& view);
+		bool		BuildPowerupPath(const LTVector& vTarget);
+		bool		IsPowerupPathClear() const;
+		void		AbandonPowerup();
+		void		FollowPowerupPath(float fMove);
 		float		GetDifficultyFactor() const;
 
 		void		DoCrash(const LTVector& vPoint);
@@ -115,6 +121,7 @@ class AILightCycle : public GameBase, public ILightCycleRider
 		float				m_fRemoveTime;
 		float				m_fRezInDoneTime;
 		float				m_fStartTime;
+		LTVector			m_vLastUpdatePos;
 		bool				m_bShield;
 
 		State				m_eState;
@@ -132,6 +139,8 @@ class AILightCycle : public GameBase, public ILightCycleRider
 		float				m_fDelayStart;
 		float				m_fDelay;
 		uint8				m_nHeldPowerup;
+		LTObjRef			m_hPowerupTarget;	// retail +0xf4 and the path +0xec of state 4
+		std::vector<LTVector>	m_PowerupPath;
 		float				m_fHeldTime;
 		bool				m_bSideToggle;
 		float				m_fCurSpeed;
