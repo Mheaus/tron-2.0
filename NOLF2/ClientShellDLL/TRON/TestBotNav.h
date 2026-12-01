@@ -20,13 +20,26 @@ namespace TestBotNav
 	// damage too, but most of them do not: bPlainVolumes adds them.
 	bool	IsHazard(float x, float fFloor, float z, bool bPlainVolumes);
 
+	// The volume brushes that damage, from the server: the client cannot see their damage. IsHazard counts the boxes
+	// that are on, at the height of the player body.
+	struct DamageVolume
+	{
+		std::string	sName;
+		LTVector	vMin, vMax;
+		bool		bOn;
+	};
+	void	SetDamageVolumes(const std::vector<DamageVolume>& aVolumes);
+	// The name of a damage volume that is on, over the floor point, or an empty string.
+	std::string	DamageVolumeAt(float x, float fFloor, float z);
+
 	// The highest floor under the point, from fTop down 4000 units. False if none.
 	bool	FloorUnder(float x, float z, float fTop, float& fFloor);
 
 	// vFrom is the feet of the player. If bFloorGoal is false, vTo is the centre of an object: a floor
 	// from 250 under it to 200 over it is a goal. False if no path is found; sNote then tells why.
 	// fMaxClimb is the highest ledge that a jump reaches. fMaxGap is the longest jump, from cell to cell.
-	bool	Plan(const LTVector& vFrom, const LTVector& vTo, float fRadius, bool bFloorGoal, float fMaxClimb, float fMaxGap,
+	// If bProbe is true, a probe with the player box also tests each walk: it is slower and stricter near walls.
+	bool	Plan(const LTVector& vFrom, const LTVector& vTo, const LTVector& vPlayerDims, float fRadius, bool bFloorGoal, float fMaxClimb, float fMaxGap, bool bProbe,
 				std::vector<PathPoint>& aPath, std::string& sNote);
 }
 

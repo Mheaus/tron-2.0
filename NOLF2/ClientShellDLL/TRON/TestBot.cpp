@@ -17,6 +17,7 @@
 #include "ClientSaveLoadMgr.h"
 #include "ClientWeaponMgr.h"
 #include "ClientWeapon.h"
+#include "ClientWeaponDisc.h"
 #include "WeaponMgr.h"
 #include "CharacterFX.h"
 #include "SFXMgr.h"
@@ -57,6 +58,7 @@ namespace
 		using namespace std::chrono;
 		return duration<double>(steady_clock::now().time_since_epoch()).count();
 	}
+	const float kDamageWait			= 8.0f;		// game seconds to wait for a damage volume ahead to turn off
 
 	std::string Format(const char* szFormat, ...)
 	{
@@ -181,6 +183,12 @@ namespace
 		CClientWeaponMgr* pWeaponMgr = g_pPlayerMgr->GetClientWeaponMgr();
 		return pWeaponMgr ? (CClientWeapon*)pWeaponMgr->GetCurrentClientWeapon() : LTNULL;
 	}
+
+	// IsDiscAway is protected: a pointer to member through a derived class reads it.
+	struct DiscState : public CClientWeaponDisc
+	{
+		static bool IsAway(const CClientWeaponDisc* pDisc) { return (pDisc->*(&DiscState::IsDiscAway))(); }
+	};
 
 	std::string WeaponName(int nWeapon)
 	{
@@ -307,6 +315,7 @@ void CTestBot::Update()
 void CTestBot::FinishCommand(Status eStatus, const std::string& sResult)
 {
 	Log(m_Current.sId, eStatus == kOk ? "ok" : "fail", sResult);
+	if (m_Current.sVerb == "ride") CLightCycleAutopilot::SetBotRide(false);
 	m_sLastResult = Format("{\"id\":%s,\"ok\":%s,\"text\":%s}", JsonString(m_Current.sId.c_str()).c_str(),
 		eStatus == kOk ? "true" : "false", JsonString(sResult.c_str()).c_str());
 	m_bCurrent = false;
@@ -601,6 +610,8 @@ void CTestBot::StartMove(Mover& move, const LTVector& vGoal, float fRadius, Move
 	}
 	if (eMode == Mover::kVolumes)
 	{
+		move.nHazardRequest = SendRequest("hazards 4000");
+		move.fHazardTime = Now();
 		move.nRequest = SendRequest(Format("path %.1f %.1f %.1f %.1f %.1f %.1f", vPos.x, vPos.y - vDims.y, vPos.z, vGoal.x, vGoal.y, vGoal.z));
 		move.eState = Mover::kWaitPath;
 		return;
@@ -637,15 +648,48 @@ bool CTestBot::PlanGrid(Mover& move, const LTVector& vGoal, bool bFloorGoal, std
 	GetPlayerPos(vPos, vDims);
 	std::string sNote;
 	double fStart = RealTime();
-	bool bOk = TestBotNav::Plan(LTVector(vPos.x, vPos.y - vDims.y, vPos.z), vGoal, LTMAX(move.fRadius * 0.5f, 24.0f), bFloorGoal, m_fMaxClimb, m_fMaxGap, aPath, sNote);
+	bool bOk = TestBotNav::Plan(LTVector(vPos.x, vPos.y - vDims.y, vPos.z), vGoal, vDims, LTMAX(move.fRadius * 0.5f, 24.0f), bFloorGoal, m_fMaxClimb, m_fMaxGap,
+		move.nStuck > 0 || move.nReplans > 0, aPath, sNote);
 	move.sNote = sNote + Format(" in %.0f ms", (RealTime() - fStart) * 1000.0);
 	return bOk;
+}
+
+bool CTestBot::UpdateDamageVolumes(Mover& move, float fEvery)
+{
+	float fNow = Now();
+	const Reply* pReply = move.nHazardRequest ? GetReply(move.nHazardRequest) : LTNULL;
+	bool bAnswer = false;
+	if (pReply && pReply->bDone)
+	{
+		std::vector<TestBotNav::DamageVolume> aVolumes;
+		const char* sz = pReply->sText.c_str();
+		char szName[128], szOn[8];
+		TestBotNav::DamageVolume v;
+		int nUsed = 0;
+		while (sscanf(sz, "%127s %f %f %f %f %f %f %7s%n", szName, &v.vMin.x, &v.vMin.y, &v.vMin.z, &v.vMax.x, &v.vMax.y, &v.vMax.z, szOn, &nUsed) == 8)
+		{
+			v.sName = szName;
+			v.bOn = strcmp(szOn, "on") == 0;
+			aVolumes.push_back(v);
+			sz += nUsed;
+		}
+		TestBotNav::SetDamageVolumes(aVolumes);
+		move.nHazardRequest = 0;
+		bAnswer = true;
+	}
+	if (!move.nHazardRequest && (move.fHazardTime <= 0.0f || fNow - move.fHazardTime >= fEvery))
+	{
+		move.nHazardRequest = SendRequest("hazards 4000");
+		move.fHazardTime = fNow;
+	}
+	return bAnswer;
 }
 
 CTestBot::Mover::State CTestBot::UpdateMove(Mover& move)
 {
 	if (move.eState == Mover::kWaitPath)
 	{
+		if (move.nHazardRequest && !UpdateDamageVolumes(move, 1.0f)) return move.eState;
 		const Reply* pReply = GetReply(move.nRequest);
 		if (!pReply || !pReply->bDone) return move.eState;
 		if (!pReply->bOk)
@@ -687,14 +731,28 @@ CTestBot::Mover::State CTestBot::UpdateMove(Mover& move)
 				bGapOnPath = !TestBotNav::FloorUnder(p.x, p.z, p.y + 40.0f, fFloor) || fFloor < LTMIN(a.y, b.y) - 96.0f;
 			}
 		}
-		if (aPath.size() > 1 && (bGapOnPath || FlatDist(vStart, aPath[0].vPos) > 96.0f))
+		// The AIs can cross a damage volume that the level turns on for the player (a power stream): the grid avoids it.
+		std::string sDamage;
+		for (size_t i = 0; i + 1 < aPath.size() && sDamage.empty(); ++i)
+		{
+			const LTVector& a = aPath[i].vPos;
+			const LTVector& b = aPath[i + 1].vPos;
+			int nSteps = LTMAX(1, (int)(FlatDist(a, b) / 32.0f));
+			for (int n = 0; n <= nSteps && sDamage.empty(); ++n)
+			{
+				LTVector p = a + (b - a) * ((float)n / (float)nSteps);
+				sDamage = TestBotNav::DamageVolumeAt(p.x, p.y, p.z);
+			}
+		}
+		if (aPath.size() > 1 && (bGapOnPath || !sDamage.empty() || FlatDist(vStart, aPath[0].vPos) > 96.0f))
 		{
 			std::vector<TestBotNav::PathPoint> aGrid;
 			if (PlanGrid(move, move.vGoal, move.bFloorGoal, aGrid))
 			{
 				aPath = aGrid;
 				move.eMode = Mover::kGrid;
-				sServerNote = (bGapOnPath ? "a gap on the volume path, " : "off the volumes, ") + move.sNote;
+				std::string sWhy = bGapOnPath ? "a gap on the volume path, " : (sDamage.empty() ? "off the volumes, " : "the damage volume " + sDamage + " on the volume path, ");
+				sServerNote = sWhy + move.sNote;
 			}
 		}
 		// Off the AI volumes, the grid of TestBotNav finds the way.
@@ -784,7 +842,9 @@ CTestBot::Mover::State CTestBot::UpdateMove(Mover& move)
 	const LTVector& w = point.vPos;
 	bool bLast = move.nNext + 1 == move.aPoints.size();
 	float fDist = FlatDist(vPos, w);
-	if (bLast && fDist <= LTMAX(move.fRadius, fStep * 0.5f) && (!move.bFloorGoal || fabsf(fFeet - w.y) < 80.0f))
+	// An object far under the feet is out of reach: the walk goes on down to it. A floor point is reached on the ground.
+	bool bHeightOk = move.bFloorGoal ? fabsf(fFeet - w.y) < 48.0f && bOnGround : fFeet - w.y < 200.0f;
+	if (bLast && fDist <= LTMAX(move.fRadius, fStep * 0.5f) && bHeightOk)
 	{
 		move.eState = Mover::kArrived;
 		return move.eState;
@@ -797,13 +857,45 @@ CTestBot::Mover::State CTestBot::UpdateMove(Mover& move)
 	// Never walk off a ledge into a pit: a drop deeper than the grid allows, or under the next point, needs a planned jump.
 	LTVector vAheadDir = vDir;
 	vAheadDir.Normalize();
+	// A damage volume that is on ahead (a power stream that cycles): wait for it to turn off, then plan around it.
+	UpdateDamageVolumes(move, 0.5f);
+	LTVector vStepAhead = vPos + vAheadDir * 48.0f;
+	std::string sDamageAhead = TestBotNav::DamageVolumeAt(vStepAhead.x, fFeet, vStepAhead.z);
+	if (bOnGround && !sDamageAhead.empty() && TestBotNav::DamageVolumeAt(vPos.x, fFeet, vPos.z).empty())
+	{
+		if (move.fHazardWait < 0.0f)
+		{
+			move.fHazardWait = fNow;
+			Log(m_bCurrent ? m_Current.sId : "-", "info", "the damage volume " + sDamageAhead + " is on ahead: wait");
+		}
+		if (fNow - move.fHazardWait < kDamageWait)
+		{
+			move.fCheckTime = fNow;
+			return move.eState;
+		}
+		std::vector<TestBotNav::PathPoint> aLeg;
+		if (!move.bLegReplanned && PlanGrid(move, bLast ? move.vGoal : w, !bLast || move.bFloorGoal, aLeg))
+		{
+			Log(m_bCurrent ? m_Current.sId : "-", "info", "the damage volume " + sDamageAhead + " stays on: the grid plans the leg again, " + move.sNote);
+			aLeg.insert(aLeg.end(), move.aPoints.begin() + move.nNext + 1, move.aPoints.end());
+			SetPath(move, aLeg);
+			move.eMode = Mover::kGrid;
+			move.bLegReplanned = true;
+			move.fHazardWait = -1.0f;
+			return move.eState;
+		}
+		move.sNote = Format("the damage volume %s is on ahead at (%.0f %.0f %.0f)", sDamageAhead.c_str(), vPos.x, fFeet, vPos.z);
+		move.eState = Mover::kFailed;
+		return move.eState;
+	}
+	move.fHazardWait = -1.0f;
 	bool bEdgeOfJump = move.nNext + 1 < move.aPoints.size() && move.aPoints[move.nNext + 1].bJump && fDist < 48.0f;
 	bool bDropAhead = bOnGround && !point.bJump && !bEdgeOfJump && fDist > 24.0f
 		&& !HasFloorAhead(vAheadDir, LTMAX(320.0f, fFeet - (bLast ? w.y : LTMIN(w.y, move.aPoints[move.nNext + 1].vPos.y)) + 32.0f));
 	if (bDropAhead)
 	{
 		// Near the goal of a use or a talk, the edge is close enough: the target can stand lower.
-		if (bLast && !move.bFloorGoal && fDist <= move.fRadius * 1.6f)
+		if (bLast && !move.bFloorGoal && fDist <= move.fRadius * 1.6f && bHeightOk)
 		{
 			move.eState = Mover::kArrived;
 			return move.eState;
@@ -1082,7 +1174,7 @@ void CTestBot::StartCommand(Command& cmd)
 	{
 		cmd.fTimeout = LTMAX(cmd.fTimeout, 120.0f);
 	}
-	else if (v == "ride-route")
+	else if (v == "ride-route" || v == "ride")
 	{
 		cmd.fTimeout = LTMAX(cmd.fTimeout, 600.0f);
 	}
@@ -1135,6 +1227,15 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		const Reply* pReply = GetReply(cmd.nRequest);
 		if (!pReply || !pReply->bDone) return kRunning;
 		sResult = pReply->sText;
+		return pReply->bOk ? kOk : kFail;
+	}
+	if (v == "hazards")
+	{
+		if (!cmd.nRequest) cmd.nRequest = SendRequest("hazards " + (a.empty() ? std::string("3000") : a[0]));
+		const Reply* pReply = GetReply(cmd.nRequest);
+		if (!pReply || !pReply->bDone) return kRunning;
+		sResult = pReply->sText;
+		std::replace(sResult.begin(), sResult.end(), '\n', ';');
 		return pReply->bOk ? kOk : kFail;
 	}
 	if (v == "scan")
@@ -1325,13 +1426,15 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		std::string sSub = a.empty() ? "" : a[0];
 		if (v == "escape")
 		{
-			if (cmd.nStage == 0)
+			if (IsPlaying()) return kOk;
+			// The first Escape can only close a help window of the screen: press it again until the game plays.
+			if (g_pInterfaceMgr->GetGameState() == GS_SCREEN && (cmd.nStage == 0 || fNow - cmd.fStageTime > 0.5f))
 			{
-				if (g_pInterfaceMgr->GetGameState() != GS_SCREEN) return kOk;
 				pScreenMgr->GetScreenFromID(pScreenMgr->GetCurrentScreenID())->Escape();
 				cmd.nStage = 1;
+				cmd.fStageTime = fNow;
 			}
-			return IsPlaying() ? kOk : kRunning;
+			return kRunning;
 		}
 		if (cmd.nStage == 0)
 		{
@@ -1540,6 +1643,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			LTVector vPos, vDims;
 			GetPlayerPos(vPos, vDims);
 			float fReach = fRange + LTMAX(cmd.vDims.x, cmd.vDims.z) * 0.5f;
+			bool bHeightOk = vPos.y - vDims.y - cmd.vTarget.y < 200.0f;
 			if (cmd.move.eState == Mover::kIdle && cmd.nTries > 0)
 			{
 				if (FlatDist(vPos, cmd.vStand) <= 20.0f)
@@ -1554,7 +1658,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			}
 			else if (cmd.move.eState == Mover::kIdle)
 			{
-				if (FlatDist(vPos, cmd.vTarget) <= fReach)
+				if (FlatDist(vPos, cmd.vTarget) <= fReach && bHeightOk)
 				{
 					cmd.nStage = 2;
 					cmd.fStageTime = fNow;
@@ -1564,7 +1668,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 					StartMove(cmd.move, cmd.vTarget, fReach * 0.8f, Mover::kVolumes, false, false);
 				}
 			}
-			else if (cmd.nTries == 0 && cmd.move.nStuck >= 2 && FlatDist(vPos, cmd.vTarget) <= 200.0f)
+			else if (cmd.nTries == 0 && cmd.move.nStuck >= 2 && FlatDist(vPos, cmd.vTarget) <= 200.0f && bHeightOk)
 			{
 				// Stuck near the object, which can stand on a block out of the path search: aim from here.
 				cmd.move.eState = Mover::kIdle;
@@ -1598,12 +1702,14 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		}
 		if (cmd.nStage == 2)
 		{
-			// Aim at the centre, then sweep the height of the object.
+			// Aim at the centre, then sweep the height of the object, then turn to each side: the visible model of a bin can be far from its centre.
 			float fAimTime = fNow - cmd.fStageTime;
 			int nStep = (int)(fAimTime / 0.15f);
 			static const float s_aHeights[] = { 0.0f, 0.5f, -0.5f, 0.8f, -0.8f, 0.25f, -0.25f };
+			static const float s_aYaws[] = { 0.0f, 8.0f, -8.0f, 16.0f, -16.0f, 24.0f, -24.0f };
 			const int nHeights = (int)(sizeof(s_aHeights) / sizeof(s_aHeights[0]));
-			if (nStep >= nHeights)
+			const int nYaws = (int)(sizeof(s_aYaws) / sizeof(s_aYaws[0]));
+			if (nStep >= nHeights * nYaws)
 			{
 				// Try again from the front of each face of the thin side: a switch is a plate on a wall or a console.
 				if (cmd.nTries < 2)
@@ -1624,7 +1730,10 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			}
 			// A target can move (an optimizer on a keyframer, a character): follow its client object.
 			if (cmd.hTarget) g_pLTClient->GetObjectPos(cmd.hTarget, &cmd.vTarget);
-			cmd.vAim = cmd.vTarget + LTVector(0.0f, s_aHeights[nStep] * cmd.vDims.y, 0.0f);
+			LTVector vEye = GetEyePos();
+			cmd.vAim = cmd.vTarget + LTVector(0.0f, s_aHeights[nStep % nHeights] * cmd.vDims.y, 0.0f) - vEye;
+			float fYaw = MATH_DEGREES_TO_RADIANS(s_aYaws[nStep / nHeights]), fCos = cosf(fYaw), fSin = sinf(fYaw);
+			cmd.vAim = vEye + LTVector(cmd.vAim.x * fCos + cmd.vAim.z * fSin, cmd.vAim.y, cmd.vAim.z * fCos - cmd.vAim.x * fSin);
 			AimAt(cmd.vAim);
 			// A hidden object has no client object. Ask the server again: the object can show up.
 			if (!cmd.hTarget)
@@ -1643,6 +1752,14 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 				LTVector vHit;
 				g_pLTClient->GetObjectPos(hTarget, &vHit);
 				bOnTarget = vHit.Dist(cmd.vTarget) <= cmd.vDims.Mag() + 24.0f;
+			}
+			// On the target but out of the activation range: walk to it and keep the aim, for 3 s at most.
+			if (bOnTarget && !pTargetMgr->IsTargetInRange() && cmd.fValue < 3.0f)
+			{
+				cmd.fValue += g_pGameClientShell->GetFrameTime();
+				cmd.fStageTime = fNow - (float)nStep * 0.15f;
+				Hold(COMMAND_ID_FORWARD);
+				return kRunning;
 			}
 			if (bOnTarget && fAimTime > 0.1f)
 			{
@@ -1688,6 +1805,14 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		{
 			if (!g_pDecision || !g_pDecision->IsVisible() || !g_pDecision->IsArchiveBin())
 			{
+				// An activation in a landing or a turn can open no window: aim and press again.
+				if (fNow - cmd.fStageTime > 3.0f && cmd.nPresses < 2)
+				{
+					cmd.nPresses++;
+					cmd.nStage = 2;
+					cmd.fStageTime = fNow;
+					return kRunning;
+				}
 				if (fNow - cmd.fStageTime > 8.0f)
 				{
 					sResult = "no archive bin window after the activation of " + cmd.sTarget;
@@ -1748,6 +1873,14 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 	}
 	if (v == "answer")
 	{
+		// answer yes|no: the yes/no message box, for example "Retry light cycles?" after a crash.
+		if (!a.empty() && (Lower(a[0]) == "yes" || Lower(a[0]) == "no"))
+		{
+			if (!g_pInterfaceMgr->IsMessageBoxVisible()) return kRunning;
+			g_pInterfaceMgr->CloseMessageBox(Lower(a[0]) == "yes");
+			sResult = "answered " + Lower(a[0]);
+			return kOk;
+		}
 		if (a.empty() || atoi(a[0].c_str()) < 1 || atoi(a[0].c_str()) > MAX_DECISION_CHOICES)
 		{
 			sResult = "needs a choice number from 1";
@@ -1924,8 +2057,12 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			cmd.fStageTime = fNow;
 			cmd.move.eState = Mover::kIdle;
 			AimAt(vAim);
-			// Short presses: the disc flies at each press, a continuous weapon fires while held.
-			if (fmodf(fNow, 0.5f) < 0.25f) Hold(COMMAND_ID_FIRING);
+			// Short presses: the disc flies at each press, a continuous weapon fires while held. With a disc in the hand,
+			// the bot blocks between two throws: the ICs throw discs too.
+			CClientWeaponDisc* pDisc = dynamic_cast<CClientWeaponDisc*>(GetCurrentWeapon());
+			float fCycle = pDisc ? 1.2f : 0.5f;
+			if (fmodf(fNow, fCycle) < 0.25f) Hold(COMMAND_ID_FIRING);
+			else if (pDisc && !DiscState::IsAway(pDisc) && fmodf(fNow, fCycle) > 0.45f) Hold(COMMAND_ID_DEFEND);
 			// Dodge from side to side, but never off a ledge.
 			bool bLeft = fmodf(fNow, 2.4f) < 1.2f;
 			float fSide = m_fYaw + (bLeft ? -MATH_HALFPI : MATH_HALFPI);
@@ -2237,6 +2374,54 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		sResult = Format("loaded, in %s", g_pMissionMgr->GetCurrentWorldName() ? g_pMissionMgr->GetCurrentWorldName() : "?");
 		return kOk;
 	}
+	if (v == "ride")
+	{
+		// ride [goal <x> <z> ...] [after <text>]: the autopilot rides the next race (or this one) without a route.
+		// After a level message with the text (at once without "after"), it rides to the goal points.
+		CLightCycleClientMgr& cycles = CLightCycleClientMgr::Instance();
+		if (cmd.nStage == 0)
+		{
+			std::string sGoal, sAfter;
+			bool bGoal = false, bAfter = false;
+			for (size_t i = 0; i < a.size(); ++i)
+			{
+				if (!bAfter && Lower(a[i]) == "goal") bGoal = true;
+				else if (Lower(a[i]) == "after") bAfter = true;
+				else if (bAfter) sAfter += (sAfter.empty() ? "" : " ") + a[i];
+				else if (bGoal) sGoal += (sGoal.empty() ? "" : " ") + a[i];
+			}
+			cmd.sValue = sGoal;
+			cmd.sTarget = sAfter;
+			cmd.bTarget = sGoal.empty();
+			CLightCycleAutopilot::SetBotRide(true);
+			cmd.nStage = cycles.IsLocalRiding() ? 2 : 1;
+			return kRunning;
+		}
+		if (cmd.nStage == 1)
+		{
+			if (cycles.IsLocalRiding()) cmd.nStage = 2;
+			return kRunning;
+		}
+		if (!cmd.bTarget)
+		{
+			bool bSeen = cmd.sTarget.empty();
+			for (; cmd.nMsgSeen < m_LevelMsgs.size() && !bSeen; ++cmd.nMsgSeen)
+			{
+				const LevelMsg& msg = m_LevelMsgs[cmd.nMsgSeen];
+				bSeen = Contains(msg.sSender + (msg.sOwner.empty() ? "" : "/" + msg.sOwner) + " > " + msg.sTargets + " " + msg.sMsg, cmd.sTarget);
+			}
+			if (bSeen)
+			{
+				g_pLTClient->RunConsoleString(("LTAutopilotGoal \"" + cmd.sValue + "\"").c_str());
+				Log(cmd.sId, "info", "goal " + cmd.sValue);
+				cmd.bTarget = true;
+			}
+		}
+		if (cycles.IsLocalRiding() && !cycles.IsLocalCrashed()) return kRunning;
+		CLightCycleAutopilot::SetBotRide(false);
+		sResult = cycles.IsLocalCrashed() ? "the cycle crashed" : "the ride ended";
+		return cycles.IsLocalCrashed() ? kFail : kOk;
+	}
 	if (v == "ride-route")
 	{
 		CLightCycleClientMgr& cycles = CLightCycleClientMgr::Instance();
@@ -2266,12 +2451,12 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		}
 		if (cmd.nStage == 2)
 		{
-			if (!cycles.IsLocalRiding()) cmd.nStage = 3;
+			if (!cycles.IsLocalRiding() || cycles.IsLocalCrashed()) cmd.nStage = 3;
 			return kRunning;
 		}
 		CLightCycleAutopilot::SetBotRoute("");
-		sResult = "the ride ended";
-		return kOk;
+		sResult = cycles.IsLocalCrashed() ? "the cycle crashed" : "the ride ended";
+		return cycles.IsLocalCrashed() ? kFail : kOk;
 	}
 	sResult = "unknown command '" + v + "'";
 	return kFail;
@@ -2349,6 +2534,7 @@ std::string CTestBot::DescribeClient()
 		}
 	}
 	if (m_bCurrent) s += ",\"command\":{\"id\":" + JsonString(m_Current.sId.c_str()) + ",\"line\":" + JsonString(m_Current.sLine.c_str()) + "}";
+	if (g_pInterfaceMgr->IsMessageBoxVisible()) s += ",\"messageBox\":true";
 	s += ",\"walkins\":[";
 	for (size_t i = 0; i < m_WalkIns.size(); ++i) s += (i ? "," : "") + JsonString(m_WalkIns[i].first.c_str());
 	s += "]";
@@ -2447,13 +2633,13 @@ bool CTestBot::IsFrom(const LevelMsg& msg, const std::string& sName)
 CTestBot::Mover::Mover()
 	: eState(kIdle), eMode(kVolumes), nNext(0), vGoal(0.0f, 0.0f, 0.0f), vFrom(0.0f, 0.0f, 0.0f), vLast(0.0f, 0.0f, 0.0f),
 	  fRadius(0.0f), bWalk(false), bFloorGoal(false), bJumpDone(false), fJumpTime(0.0f), bRunUp(false), nJumps(0), bLegReplanned(false), nRequest(0), fCheckTime(0.0f),
-	  fCheckDist(-1.0f), fCheckY(0.0f), nStuck(0), fActionUntil(0.0f), nAction(0), nReplans(0), nDropReplans(0)
+	  fCheckDist(-1.0f), fCheckY(0.0f), nStuck(0), fActionUntil(0.0f), nAction(0), nReplans(0), nDropReplans(0), nHazardRequest(0), fHazardTime(0.0f), fHazardWait(-1.0f)
 {
 }
 
 CTestBot::Command::Command()
 	: fStart(0.0f), fTimeout(0.0f), nStage(0), fStageTime(0.0f), nRequest(0), hTarget(LTNULL), vTarget(0.0f, 0.0f, 0.0f),
-	  vDims(0.0f, 0.0f, 0.0f), vAim(0.0f, 0.0f, 0.0f), vStand(0.0f, 0.0f, 0.0f), nTries(0), bTarget(false), fValue(0.0f),
+	  vDims(0.0f, 0.0f, 0.0f), vAim(0.0f, 0.0f, 0.0f), vStand(0.0f, 0.0f, 0.0f), nTries(0), nPresses(0), bTarget(false), fValue(0.0f),
 	  fReal(0.0), nValue(0), nMsgSeen(0)
 {
 }

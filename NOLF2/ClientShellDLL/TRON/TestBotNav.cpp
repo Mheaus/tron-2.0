@@ -88,6 +88,47 @@ namespace
 		return true;
 	}
 
+	// The player is a cylinder that also collides with the player blockers, which rays do not see. A probe with the
+	// player flags and dims slides from cell to cell over the steps: the passage is closed if it stops short.
+	class PlayerProbe
+	{
+	public:
+		PlayerProbe(const LTVector& vHalfDims, bool bOn) : m_hObject(LTNULL), m_vHalfDims(vHalfDims)
+		{
+			if (!bOn) return;
+			ObjectCreateStruct ocs;
+			INIT_OBJECTCREATESTRUCT(ocs);
+			ocs.m_ObjectType = OT_NORMAL;
+			ocs.m_Flags = FLAG_SOLID;
+			ocs.m_Flags2 = FLAG2_PLAYERCOLLIDE | FLAG2_SPECIALNONSOLID;
+			g_pLTClient->GetObjectPos(g_pPlayerMgr->GetMoveMgr()->GetObject(), &ocs.m_Pos);
+			m_hObject = g_pLTClient->CreateObject(&ocs);
+			if (!m_hObject) return;
+			m_vHalfDims.y = LTMAX(m_vHalfDims.y - kMaxStep * 0.5f - 1.0f, 8.0f);
+			g_pPhysicsLT->SetObjectDims(m_hObject, &m_vHalfDims, 0);
+		}
+		~PlayerProbe()
+		{
+			if (m_hObject) g_pLTClient->RemoveObject(m_hObject);
+		}
+		// The probe must be solid to stop at the world. FLAG2_SPECIALNONSOLID lets it pass through the player.
+		// fFloor is the higher floor of the two cells.
+		bool IsOpen(float x0, float z0, float x1, float z1, float fFloor) const
+		{
+			if (!m_hObject) return true;
+			float y = fFloor + kMaxStep + 1.0f + m_vHalfDims.y;
+			LTVector vStart(x0, y, z0), vEnd(x1, y, z1), vAt;
+			g_pPhysicsLT->MoveObject(m_hObject, &vStart, MOVEOBJECT_TELEPORT);
+			g_pPhysicsLT->MoveObject(m_hObject, &vEnd, 0);
+			g_pLTClient->GetObjectPos(m_hObject, &vAt);
+			float fWant = (vEnd - vStart).Mag(), fGot = (vAt - vStart).Mag();
+			return fGot >= fWant - 2.0f;
+		}
+	private:
+		HOBJECT		m_hObject;
+		LTVector	m_vHalfDims;
+	};
+
 	struct Node
 	{
 		int		ix, iz;
@@ -105,10 +146,11 @@ namespace
 	}
 }
 
-bool TestBotNav::Plan(const LTVector& vFrom, const LTVector& vTo, float fRadius, bool bFloorGoal, float fMaxClimb, float fMaxGap,
-	std::vector<PathPoint>& aPath, std::string& sNote)
+bool TestBotNav::Plan(const LTVector& vFrom, const LTVector& vTo, const LTVector& vPlayerDims, float fRadius, bool bFloorGoal, float fMaxClimb,
+	float fMaxGap, bool bProbe, std::vector<PathPoint>& aPath, std::string& sNote)
 {
 	aPath.clear();
+	PlayerProbe probe(vPlayerDims, bProbe);
 	float fStartY = vFrom.y;
 	FloorAt(vFrom.x, vFrom.z, vFrom.y + 20.0f, vFrom.y - 100.0f, fStartY);
 
@@ -195,6 +237,7 @@ bool TestBotNav::Plan(const LTVector& vFrom, const LTVector& vTo, float fRadius,
 					}
 					float fHigh = LTMAX(cur.y, fFloor) + (bGap ? 18.0f : 0.0f);
 					if (!IsPassage(LTVector(cx, fHigh, cz), LTVector(tx, fHigh, tz))) break;
+					if (!probe.IsOpen(cx, cz, tx, tz, fHigh)) break;
 					bool bJump = bGap || dy > kMaxStep;
 					// A jump goes straight at a face: a jump across a corner hits the edge.
 					if (bJump && dx && dz) break;
@@ -302,6 +345,7 @@ bool TestBotNav::Plan(const LTVector& vFrom, const LTVector& vTo, float fRadius,
 
 bool TestBotNav::IsHazard(float x, float fFloor, float z, bool bPlainVolumes)
 {
+	if (!DamageVolumeAt(x, fFloor, z).empty()) return true;
 	HOBJECT aList[MAX_OVERLAPPING_CONTAINERS];
 	uint32 nFlags = CC_CORROSIVE_FLUID_FLAG | CC_POISON_GAS_FLAG | CC_ELECTRICITY_FLAG | CC_ENDLESS_FALL_FLAG | CC_BURN_FLAG | (bPlainVolumes ? CC_VOLUME_FLAG : 0);
 	return ::GetPointContainers(LTVector(x, fFloor + 16.0f, z), aList, MAX_OVERLAPPING_CONTAINERS, nFlags) > 0;
@@ -310,4 +354,29 @@ bool TestBotNav::IsHazard(float x, float fFloor, float z, bool bPlainVolumes)
 bool TestBotNav::FloorUnder(float x, float z, float fTop, float& fFloor)
 {
 	return FloorAt(x, z, fTop, fTop - 4000.0f, fFloor);
+}
+
+namespace
+{
+	std::vector<TestBotNav::DamageVolume> g_aDamageVolumes;
+}
+
+void TestBotNav::SetDamageVolumes(const std::vector<DamageVolume>& aVolumes)
+{
+	g_aDamageVolumes = aVolumes;
+}
+
+std::string TestBotNav::DamageVolumeAt(float x, float fFloor, float z)
+{
+	const float kMargin = 20.0f;
+	for (size_t i = 0; i < g_aDamageVolumes.size(); ++i)
+	{
+		const DamageVolume& v = g_aDamageVolumes[i];
+		if (v.bOn && x > v.vMin.x - kMargin && x < v.vMax.x + kMargin && z > v.vMin.z - kMargin && z < v.vMax.z + kMargin
+			&& fFloor < v.vMax.y && fFloor + kHeadRoom > v.vMin.y)
+		{
+			return v.sName;
+		}
+	}
+	return std::string();
 }

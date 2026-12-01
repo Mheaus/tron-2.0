@@ -27,6 +27,8 @@ class CLightCycleAutopilot
 		// The test bot sets a route file. It replaces LT_LC_ROUTE and turns the autopilot on. Empty turns it off.
 		static void	SetBotRoute(const char* szFile);
 		static const char*	GetRouteFile();
+		// The test bot turns the autopilot on without a route: it rides with sensors and to LTAutopilotGoal.
+		static void	SetBotRide(bool bOn);
 
 		// The race of the local cycle starts again: forget the last turn.
 		void	Reset();
