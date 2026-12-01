@@ -205,6 +205,7 @@ void CHUDCrosshair::Render()
 	{
 		m_pStr->SetPosition(m_x,m_y);
 		m_pStr->SetColor(m_StrColor);
+		ApplyTextColorRuns(m_pStr, m_PromptColorRuns);
 		m_pStr->Render();
 	}
 
@@ -255,6 +256,13 @@ void CHUDCrosshair::ApplyTextScale()
 	m_pInfoStr->SetCharScreenHeight(nTextSize);
 }
 
+// Retail InfoString prompts carry <color r g b> tags, for example "ID: Power Stream <color 255 0 0>(DANGER)".
+void CHUDCrosshair::SetPromptText(const char* pszText)
+{
+	m_sPromptText = pszText ? pszText : "";
+	m_pStr->SetText(StripTextColorTags(m_sPromptText.c_str(), m_PromptColorRuns).c_str());
+}
+
 void CHUDCrosshair::Update()
 {
 	if (!m_bEnabled)
@@ -267,9 +275,9 @@ void CHUDCrosshair::Update()
 	{
 		m_nString = 0;
 		if (g_pPlayerMgr->CanDropCarriedObject())
-			m_pStr->SetText(LoadTempString(IDS_TARGET_DROP));
+			SetPromptText(LoadTempString(IDS_TARGET_DROP));
 		else
-			m_pStr->SetText("");
+			SetPromptText("");
 		return;
 	}
 
@@ -278,7 +286,7 @@ void CHUDCrosshair::Update()
 
 	if (g_pPlayerMgr->IsSearching())
 	{
-		m_pStr->SetText(LoadTempString(IDS_TARGET_SEARCHING));
+		SetPromptText(LoadTempString(IDS_TARGET_SEARCHING));
 		return;
 	}
 
@@ -289,12 +297,12 @@ void CHUDCrosshair::Update()
 		m_pDbgStr->SetText(g_pPlayerMgr->GetTargetMgr()->GetDebugString());
 
 	// A prompt built from a server reply has no string id, so compare the text too.
-	if (hObj == m_hObj && nID == m_nString && !strcmp(g_pPlayerMgr->GetTargetMgr()->GetTargetString(), m_pStr->GetText()))
+	if (hObj == m_hObj && nID == m_nString && m_sPromptText == g_pPlayerMgr->GetTargetMgr()->GetTargetString())
 		return;
 
 	m_hObj = hObj;
 	m_nString = nID;
-	m_pStr->SetText(g_pPlayerMgr->GetTargetMgr()->GetTargetString());
+	SetPromptText(g_pPlayerMgr->GetTargetMgr()->GetTargetString());
 
 	if (g_pTronPlayerMgr->GetTronTargetMgr()->IsEnergyRequired())
 	{
