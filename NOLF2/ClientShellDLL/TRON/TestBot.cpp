@@ -734,7 +734,7 @@ CTestBot::Mover::State CTestBot::UpdateMove(Mover& move)
 	// A teleport (a data stream pad, a level script) ends the walk. At the goal, it is the arrival.
 	LTVector vLast = move.vLast;
 	move.vLast = vPos;
-	if (vLast.Dist(vPos) > 400.0f && move.nNext + 1 >= move.aPoints.size() && FlatDist(vLast, move.vGoal) < LTMAX(move.fRadius, 100.0f) + 60.0f)
+	if (vLast.Dist(vPos) > 400.0f && FlatDist(vLast, move.vGoal) < LTMAX(move.fRadius, 100.0f) + 60.0f)
 	{
 		move.sNote = Format("teleported to (%.0f %.0f %.0f)", vPos.x, fFeet, vPos.z);
 		move.eState = Mover::kArrived;
