@@ -419,6 +419,50 @@ void BinaryBit::Load(ILTMessage_Read *pMsg, uint32 dwLoadFlags)
 
 // ----------------------------------------------------------------------- //
 //
+//	ROUTINE:	BinaryBit::OnTrigger
+//
+// ----------------------------------------------------------------------- //
+
+bool BinaryBit::OnTrigger(HOBJECT hSender, const CParsedMsg &cMsg)
+{
+	static CParsedMsg::CToken s_cTok_Activate("ACTIVATE");
+	static CParsedMsg::CToken s_cTok_Lock("LOCK");
+	static CParsedMsg::CToken s_cTok_Unlock("UNLOCK");
+	static CParsedMsg::CToken s_cTok_AtSocket("ATSOCKET");
+	static CParsedMsg::CToken s_cTok_InfoString("INFOSTRING");
+
+	const CParsedMsg::CToken &cCommand = cMsg.GetArg(0);
+	if (cCommand == s_cTok_Activate)
+	{
+		HandleActivateMessage(hSender);
+		return true;
+	}
+	if (cCommand == s_cTok_Lock || cCommand == s_cTok_Unlock)
+	{
+		SetLocked(cCommand == s_cTok_Lock);
+		return true;
+	}
+	if (cCommand == s_cTok_AtSocket)
+	{
+		// Retail goes on to the socket also after this error.
+		if (m_eState != BBState_GoingToSocket)
+		{
+			g_pLTServer->CPrint("BinaryBit::MID_TRIGGER - ERROR - Binary Bit tried to arrive at socket from state: %d\n",m_eState);
+		}
+		HandleArriveAtSocket();
+		return true;
+	}
+	if (cCommand == s_cTok_InfoString && cMsg.GetArgCount() > 1)
+	{
+		SetStringOverrideID((uint32)atoi(cMsg.GetArg(1)));
+		return true;
+	}
+
+	return GameBase::OnTrigger(hSender, cMsg);
+}
+
+// ----------------------------------------------------------------------- //
+//
 //	ROUTINE:	BinaryBit::ObjectMessageFn
 //
 //	PURPOSE:	Handle object-to-object messages
@@ -430,50 +474,6 @@ uint32 BinaryBit::ObjectMessageFn(HOBJECT hSender, ILTMessage_Read *pMsg)
 	uint32 messageID = pMsg->Readuint32();
 	switch (messageID)
 	{
-		case MID_TRIGGER:
-		{
-			const char* szMsg = (const char*)pMsg->Readuintptr();
-
-			// ConParse does not destroy szMsg, so this is safe
-			ConParse parse;
-			parse.Init((char*)szMsg);
-
-            while (g_pCommonLT->Parse(&parse) == LT_OK)
-			{
-				if (parse.m_nArgs > 0 && parse.m_Args[0])
-				{
-					if(stricmp(parse.m_Args[0], "ACTIVATE") == 0)
-					{
-						HandleActivateMessage(hSender);
-					}
-					else if(stricmp(parse.m_Args[0], "LOCK") == 0)
-					{
-						SetLocked(true);
-					}
-					else if(stricmp(parse.m_Args[0], "UNLOCK") == 0)
-					{
-						SetLocked(false);
-					}
-					else if(stricmp(parse.m_Args[0], "ATSOCKET") == 0)
-					{
-						// Retail goes on to the socket also after this error.
-						if(m_eState != BBState_GoingToSocket)
-						{
-							g_pLTServer->CPrint("BinaryBit::MID_TRIGGER - ERROR - Binary Bit tried to arrive at socket from state: %d\n",m_eState);
-						}
-
-						HandleArriveAtSocket();
-					}
-					else if(stricmp(parse.m_Args[0], "INFOSTRING") == 0 && parse.m_nArgs > 1)
-					{
-						SetStringOverrideID((uint32)atoi(parse.m_Args[1]));
-					}
-				}
-			}
-
-			// The base class handles the common messages, for example HIDDEN.
-			break;
-		}
 		case MID_STOP_ENERGY_TRANSFER:
 		{
 			// The player released the key or had too little energy. The bit stays powered down.
