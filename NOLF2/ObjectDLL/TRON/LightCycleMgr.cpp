@@ -6,6 +6,7 @@
 #include "PlayerObj.h"
 #include "CharacterMgr.h"
 #include "LightCyclePowerup.h"
+#include "LightCycleSinglePlayerMissionMgr.h"
 #include <stdlib.h>
 
 CLightCycleMgr* g_pLightCycleMgr = NULL;
@@ -14,26 +15,8 @@ namespace
 {
 	const float kAddDelay = 0.2f;
 
-	// A missile that hits nothing ends after this time. Not taken from retail.
-	const float kMissileLifeTime = 4.0f;
-	// A missile that passes this near the floor point of a cycle hits it. Not taken from retail.
-	const float kMissileHitRadius = 48.0f;
 	const float kMissileHeight = 24.0f;
 	const float kSpikeGap = 48.0f;
-
-	float DistanceXZ(const LTVector& v, const LTVector& a, const LTVector& b)
-	{
-		float abx = b.x - a.x, abz = b.z - a.z;
-		float fLenSqr = abx * abx + abz * abz;
-		float t = 0.0f;
-		if (fLenSqr > 0.0f)
-		{
-			t = LTCLAMP(((v.x - a.x) * abx + (v.z - a.z) * abz) / fLenSqr, 0.0f, 1.0f);
-		}
-		float dx = v.x - (a.x + abx * t);
-		float dz = v.z - (a.z + abz * t);
-		return sqrtf(dx * dx + dz * dz);
-	}
 
 	struct ObjName
 	{
@@ -467,7 +450,7 @@ void CLightCycleMgr::Update()
 	float fNow = g_pLTServer->GetTime();
 	float fFrameTime = g_pLTServer->GetFrameTime();
 	m_LooseWalls.Update(fNow, fFrameTime);
-	UpdateMissiles(fNow, fFrameTime);
+	UpdateMissiles(fFrameTime);
 	m_Dialog.Update(GetPlayerCyclist() != LTNULL, [this](HOBJECT hSpeaker) { return FindCyclist(hSpeaker) != NULL; });
 
 	for (uint32 i = 0; i < m_Cyclists.size(); )
@@ -621,10 +604,10 @@ void CLightCycleMgr::FireMissile(HOBJECT hOwner, const LTVector& vFloorPoint, co
 	missile.nId = m_nNextMissileId++;
 	missile.hOwner = hOwner;
 	missile.vPos = vFloorPoint;
+	missile.vStart = vFloorPoint;
 	missile.vDir = LTVector(vDir.x, 0.0f, vDir.z);
 	if (missile.vDir.MagSqr() < 0.01f) return;
 	missile.vDir.Normalize();
-	missile.fEndTime = g_pLTServer->GetTime() + kMissileLifeTime;
 	m_Missiles.push_back(missile);
 
 	CAutoMessage cMsg;
@@ -691,6 +674,11 @@ void CLightCycleMgr::SeverTrail(Cyclist* pCyclist, const LTVector& vPoint)
 
 void CLightCycleMgr::EndMissile(uint32 i, const LTVector& vPoint)
 {
+	if (m_bDebug)
+	{
+		g_pLTServer->CPrint("LTCYCLE missile %d ends at (%.0f %.0f), %.0f from its start", (int)m_Missiles[i].nId, vPoint.x, vPoint.z,
+			(vPoint - m_Missiles[i].vStart).Mag());
+	}
 	CAutoMessage cMsg;
 	cMsg.Writeuint8(MID_LIGHT_CYCLE_INFO);
 	cMsg.Writeuint8(LCI_MISSILE_END);
@@ -700,7 +688,7 @@ void CLightCycleMgr::EndMissile(uint32 i, const LTVector& vPoint)
 	m_Missiles.erase(m_Missiles.begin() + i);
 }
 
-void CLightCycleMgr::UpdateMissiles(float fNow, float fFrameTime)
+void CLightCycleMgr::UpdateMissiles(float fFrameTime)
 {
 	float fSpeed = CLightCycleButeMgr::Instance()->GetGlobals().fMissileSpeed;
 	for (uint32 i = 0; i < m_Missiles.size(); )
@@ -725,9 +713,16 @@ void CLightCycleMgr::UpdateMissiles(float fNow, float fFrameTime)
 		{
 			Cyclist* pCyclist = m_Cyclists[c];
 			if (pCyclist->bCrashed || pCyclist->hObject == missile.hOwner || !pCyclist->hObject) continue;
-			LTVector vCycle = GetFloorPoint(pCyclist->hObject);
+			// Retail (OBJECT.LTO 0x1002a360, filter 0x1002a780) tests the move of the missile against the boxes of
+			// the objects and skips its owner. The port uses the body box of the cycle, as the body test does.
+			const LTVector& vCycle = pCyclist->vLastPoint;
 			if (fabsf(vCycle.y - vFrom.y) > LIGHTCYCLE_WALL_LEVEL_DIFF) continue;
-			if (DistanceXZ(vCycle, vFrom, vTo) < kMissileHitRadius) pVictim = pCyclist;
+			bool bAlongZ = pCyclist->vDir.x == 0.0f;
+			float fHalfX = bAlongZ ? LIGHTCYCLE_BODY_HALF_WIDTH : pCyclist->fLength;
+			float fHalfZ = bAlongZ ? pCyclist->fLength : LIGHTCYCLE_BODY_HALF_WIDTH;
+			if (vCycle.x + fHalfX < LTMIN(vFrom.x, vTo.x) || vCycle.x - fHalfX > LTMAX(vFrom.x, vTo.x)) continue;
+			if (vCycle.z + fHalfZ < LTMIN(vFrom.z, vTo.z) || vCycle.z - fHalfZ > LTMAX(vFrom.z, vTo.z)) continue;
+			pVictim = pCyclist;
 		}
 		if (pVictim)
 		{
@@ -752,7 +747,8 @@ void CLightCycleMgr::UpdateMissiles(float fNow, float fFrameTime)
 			}
 		}
 
-		if (bWorld || fNow >= missile.fEndTime)
+		// Retail has no life time: the missile ends when it hits the world or a cycle.
+		if (bWorld)
 		{
 			EndMissile(i, vTo);
 			continue;
@@ -882,7 +878,19 @@ void CLightCycleMgr::UsePowerup(HOBJECT hUser, uint8 nType)
 
 		case kLCPowerup_Random:
 		{
-			uint8 nRandom = (uint8)GetRandom(0, kLCPowerup_Random - 1);
+			// Retail OBJECT.LTO 0x1002b810: the random powerup is one of the allowed types.
+			uint16 nAllowed = CLightCycleSinglePlayerMissionMgr::GetAllowedPowerups();
+			std::vector<uint8> types;
+			for (uint8 i = 0; i < kLCPowerup_Random; i++)
+			{
+				if (nAllowed & (1 << i)) types.push_back(i);
+			}
+			if (types.empty())
+			{
+				g_pLTServer->CPrint("LightCycleMgr: no powerup type is allowed. The random powerup gives nothing.");
+				break;
+			}
+			uint8 nRandom = types[GetRandom(0, (int)types.size() - 1)];
 			if (pUser->pRider) pUser->pRider->GiveLightCyclePowerup(nRandom);
 		}
 		break;

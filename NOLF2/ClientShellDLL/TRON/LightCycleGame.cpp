@@ -20,6 +20,7 @@
 #include "RetailStrings.h"
 #include "MsgIDs.h"
 #include "butemgr.h"
+#include "LightCycleCustomConfig.h"
 
 #include <filesystem>
 
@@ -105,6 +106,8 @@ CLightCycleGame::CLightCycleGame()
 	m_bGameEnded = false;
 	m_nVictoryCircuit = -1;
 	m_sPlayerCycle = kDefaultPlayerCycle;
+	m_sCustomConfig = CLightCycleCustomConfig::kDefaultName;
+	m_nCustomMap = 0;
 }
 
 std::string CLightCycleGame::GetProfileDataFile() const
@@ -129,6 +132,7 @@ void CLightCycleGame::LoadProfile()
 	m_Unlocked.clear();
 	m_sPlayerCycle = kDefaultPlayerCycle;
 	m_nSelectedCircuit = 0;
+	m_sCustomConfig = CLightCycleCustomConfig::kDefaultName;
 	if (m_sProfile.empty()) return;
 
 	std::string sFile = GetProfileDataFile();
@@ -162,6 +166,8 @@ void CLightCycleGame::LoadProfile()
 		g_pLTClient->CPrint("LightCycleGame: the profile names the cycle %s, which does not exist. The player gets %s.", szValue, kDefaultPlayerCycle);
 	}
 	m_nSelectedCircuit = bute.GetInt(kInfoTag, "SelectedCircuit", 0);
+	bute.GetString(kInfoTag, "LightCycleConfig", CLightCycleCustomConfig::kDefaultName, szValue, sizeof(szValue));
+	m_sCustomConfig = szValue;
 }
 
 void CLightCycleGame::SaveProfile()
@@ -207,6 +213,7 @@ void CLightCycleGame::SaveProfile()
 	bute.SetString(kInfoTag, "UnlockedLightCycleCustomMaps", JoinList(maps).c_str());
 	bute.SetString(kInfoTag, "PlayerCycle", m_sPlayerCycle.c_str());
 	bute.SetInt(kInfoTag, "SelectedCircuit", m_nSelectedCircuit);
+	bute.SetString(kInfoTag, "LightCycleConfig", m_sCustomConfig.c_str());
 
 	if (!bute.Save(sFile.c_str()))
 	{
@@ -285,6 +292,100 @@ bool CLightCycleGame::StartCircuit(int nCircuit)
 	return g_pMissionMgr->StartGameFromLevel(sWorld.c_str());
 }
 
+void CLightCycleGame::GetUnlockedMaps(std::vector<std::string>& maps) const
+{
+	maps.clear();
+	for (std::set<std::string>::const_iterator it = m_Unlocked.begin(); it != m_Unlocked.end(); ++it)
+	{
+		if (strchr(it->c_str(), '.')) maps.push_back(*it);
+	}
+}
+
+uint16 CLightCycleGame::GetUnlockedPowerups() const
+{
+	uint16 nMask = 0;
+	for (int i = 0; i < kLCPowerup_Random; i++)
+	{
+		if (IsUnlocked(g_aszLCPowerupNames[i])) nMask |= (uint16)(1 << i);
+	}
+	return nMask;
+}
+
+std::string CLightCycleGame::GetCustomMapWorld(const std::string& sMap)
+{
+	std::string sWorld = sMap;
+	if (sWorld.find('\\') == std::string::npos)
+	{
+		sWorld = "Worlds\\RetailLightCycle\\" + sWorld;
+	}
+	if (sWorld.size() > 4 && !stricmp(sWorld.c_str() + sWorld.size() - 4, ".dat"))
+	{
+		sWorld.resize(sWorld.size() - 4);
+	}
+	return sWorld;
+}
+
+bool CLightCycleGame::StartCustom()
+{
+	const CLightCycleCustomConfig& config = GetLightCycleCustomConfig();
+	m_CustomMaps.clear();
+	for (uint32 i = 0; i < config.m_Maps.size(); i++)
+	{
+		if (IsUnlocked(config.m_Maps[i].c_str()))
+		{
+			m_CustomMaps.push_back(config.m_Maps[i]);
+		}
+		else
+		{
+			g_pLTClient->CPrint("LightCycleGame: the custom world %s is locked. It is not played.", config.m_Maps[i].c_str());
+		}
+	}
+	if (m_CustomMaps.empty())
+	{
+		g_pLTClient->CPrint("LightCycleGame: the play list of %s is empty. Custom play does not start.", config.GetName().c_str());
+		return false;
+	}
+	m_nCustomMap = 0;
+	return StartCustomMap();
+}
+
+bool CLightCycleGame::StartCustomMap()
+{
+	const CLightCycleCustomConfig& config = GetLightCycleCustomConfig();
+	g_pGameClientShell->SetGameType(eGameTypeSingle);
+	if (!g_pClientMultiplayerMgr->SetupServerSinglePlayer())
+	{
+		g_pLTClient->CPrint("LightCycleGame: cannot set up the server. Custom play does not start.");
+		return false;
+	}
+
+	LightCycleGameOptions& options = g_pClientMultiplayerMgr->GetServerGameOptions().m_LightCycle;
+	options.Clear();
+	options.nMode = kLCGameMode_Custom;
+	options.sPlayerCycle = m_sPlayerCycle;
+	options.nGameSpeed = config.m_nGameSpeed;
+	options.nTrailLength = config.m_nTrailLength;
+	options.nMaxOpponents = config.m_nMaxOpponents;
+	options.nOpponentSkill = config.m_nOpponentSkill;
+	options.nOpponentType = config.m_nOpponentType;
+	options.nPowerups = (uint16)(config.m_nPowerups & GetUnlockedPowerups());
+
+	m_nLives = 0;
+	m_nWave = 0;
+	m_nWaveCount = 0;
+	m_nSpeedId = -1;
+	m_nTrailId = -1;
+	m_fWaveStartTime = -1.0f;
+	m_bGameEnded = false;
+	SaveProfile();
+
+	std::string sWorld = GetCustomMapWorld(m_CustomMaps[m_nCustomMap]);
+	g_pLTClient->CPrint("LightCycleGame: custom play %s, world %d of %d %s, %d opponents, skill %d, type %d, speed %d, trail %d, powerups 0x%x, cycle %s.",
+		config.GetName().c_str(), (int)m_nCustomMap + 1, (int)m_CustomMaps.size(), sWorld.c_str(), options.nMaxOpponents,
+		options.nOpponentSkill, options.nOpponentType, options.nGameSpeed, options.nTrailLength, options.nPowerups, m_sPlayerCycle.c_str());
+	return g_pMissionMgr->StartGameFromLevel(sWorld.c_str());
+}
+
 void CLightCycleGame::OnGameSettings(ILTMessage_Read* pMsg)
 {
 	float fScalar = pMsg->Readfloat();
@@ -355,24 +456,25 @@ void CLightCycleGame::OnContinueAnswer(LTBOOL bReturn, void* pData)
 		pGame->SendRaceReply(true);
 		return;
 	}
-	pGame->ReturnToCircuitScreen();
+	pGame->ReturnToMenu();
 }
 
 void CLightCycleGame::OnOutOfLives(LTBOOL /*bReturn*/, void* pData)
 {
 	if (((CLightCycleGame*)pData)->m_bGameEnded) return;
-	((CLightCycleGame*)pData)->ReturnToCircuitScreen();
+	((CLightCycleGame*)pData)->ReturnToMenu();
 }
 
-void CLightCycleGame::ReturnToCircuitScreen()
+void CLightCycleGame::ReturnToMenu()
 {
+	eScreenID eScreen = GetMode() == kLCGameMode_Custom ? SCREEN_ID_LIGHTCYCLE_CUSTOM_MAP : SCREEN_ID_LIGHTCYCLE_CIRCUIT;
 	m_bGameEnded = true;
 	CScreenMgr* pScreenMgr = g_pInterfaceMgr->GetScreenMgr();
 	pScreenMgr->ClearHistory();
 	pScreenMgr->AddScreenToHistory(SCREEN_ID_MAIN);
 	pScreenMgr->AddScreenToHistory(SCREEN_ID_SINGLE);
 	g_pInterfaceMgr->ChangeState(GS_SCREEN);
-	g_pInterfaceMgr->SwitchToScreen(SCREEN_ID_LIGHTCYCLE_CIRCUIT);
+	g_pInterfaceMgr->SwitchToScreen(eScreen);
 }
 
 bool CLightCycleGame::OnEndGame()
@@ -383,9 +485,21 @@ bool CLightCycleGame::OnEndGame()
 	m_bGameEnded = true;
 	g_pInterfaceMgr->CloseMessageBox(LTFALSE);
 
+	if (nMode == kLCGameMode_Custom)
+	{
+		// The custom game plays the worlds of its play list in order, then goes back to the menu.
+		if (m_nCustomMap + 1 < m_CustomMaps.size())
+		{
+			m_nCustomMap++;
+			if (StartCustomMap()) return true;
+		}
+		g_pLTClient->CPrint("LightCycleGame: custom play ends after world %d of %d.", (int)m_nCustomMap + 1, (int)m_CustomMaps.size());
+		ReturnToMenu();
+		return true;
+	}
 	if (nMode != kLCGameMode_Circuit)
 	{
-		ReturnToCircuitScreen();
+		ReturnToMenu();
 		return true;
 	}
 

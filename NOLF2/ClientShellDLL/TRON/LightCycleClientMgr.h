@@ -108,6 +108,8 @@ class CLightCycleClientMgr
 		void		HandlePowerupGive(ILTMessage_Read* pMsg);
 		void		ClearPowerupFX();
 		void		ShowRetailText(int nStringId, uint32 nNameId = 0);
+		void		ShowKindText(ELightCycleTextKind eKind, uint32 nNameId = 0);
+		void		PlayVoiceLine(ELightCycleTextKind eKind);
 
 		void		StartLocalTrail();
 		void		SaveCameraToProfile();

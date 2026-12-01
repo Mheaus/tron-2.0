@@ -141,11 +141,11 @@ class CLightCycleMgr
 			uint16		nId;
 			LTObjRef	hOwner;
 			LTVector	vPos;
+			LTVector	vStart;
 			LTVector	vDir;
-			float		fEndTime;
 		};
 
-		void			UpdateMissiles(float fNow, float fFrameTime);
+		void			UpdateMissiles(float fFrameTime);
 		void			SeverTrail(Cyclist* pCyclist, const LTVector& vPoint);
 		void			EndMissile(uint32 i, const LTVector& vPoint);
 

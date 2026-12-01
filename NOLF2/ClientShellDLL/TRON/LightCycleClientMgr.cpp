@@ -22,8 +22,6 @@ namespace
 	// The retail strings of the question after a crash (CRES.DLL).
 	const int kRetryStringId		= 918;	// "Retry light cycles?"
 	const int kEndOfLineStringId	= 1011;	// "END OF LINE."
-	const int kGrabbedFromStringId	= 8700;	// "You grabbed %1!s!s' powerup."
-	const int kGrabbedYoursStringId	= 8705;	// "%1!s! has grabbed your powerup."
 	const int kNothingToGrabStringId	= 8708;	// "No powerups are currently available to grab."
 
 	// Time from the crash to the question. Retail shows the derez first; the delay is not taken from retail.
@@ -43,9 +41,26 @@ namespace
 	const char* const kMissileFireSound = "LCMissileFire";
 	const float kMissileHeight = 24.0f;
 
-	// Retail strings (CRES.DLL, [TextIds] of LightCycles.txt) for the pickup and the use of each powerup.
-	const int kAcquireStringIds[kLCPowerup_Count] = { 20867, 20865, 20864, 20861, 20866, 20860, 20863, 20862, 0, 0 };
-	const int kActivateStringIds[kLCPowerup_Count] = { 20843, 20841, 20840, 20837, 20842, 8704, 8701, 8703, 8702, 0 };
+	// The [TextIds] kinds of LightCycles.txt for the pickup of each powerup (retail CSHELL 0x100149d2).
+	const ELightCycleTextKind kAcquireKinds[kLCPowerup_Count] =
+	{
+		kLCText_AcquireShieldBreak, kLCText_AcquireTurboBoost, kLCText_AcquireWallSpike, kLCText_AcquireMissileBlaster,
+		kLCText_AcquireWallExtender, kLCText_AcquireTurboCurse, kLCText_AcquirePowerupGrab, kLCText_AcquireWallReset,
+		kLCText_AcquireForceUse, kLCText_None,
+	};
+	// The use of each powerup (retail CSHELL 0x10014b45 to 0x10014e45): a voice line, then a text that names the user.
+	// The grab has its own lines with the result of the grab.
+	const ELightCycleTextKind kActivateVoiceKinds[kLCPowerup_Count] =
+	{
+		kLCText_ActivateShieldBreak, kLCText_ActivateTurboBoost, kLCText_ActivateWallSpike, kLCText_ActivateMissileBlaster,
+		kLCText_ActivateWallExtender, kLCText_AnnounceTurboCurse, kLCText_None, kLCText_AnnounceWallReset,
+		kLCText_None, kLCText_None,
+	};
+	const ELightCycleTextKind kActivateTextKinds[kLCPowerup_Count] =
+	{
+		kLCText_None, kLCText_None, kLCText_None, kLCText_None, kLCText_None, kLCText_ActivateTurboCurse, kLCText_None,
+		kLCText_ActivateTrailReset, kLCText_ActivateForceUse, kLCText_None,
+	};
 
 	// Retail orbit camera of the cycle (CSHELL 0x1015a9e8). The keys and defaults are those of the
 	// retail profile (Profiles/Default.prf); this port reads them as console variables.
@@ -301,7 +316,8 @@ void CLightCycleClientMgr::OnMessage(ILTMessage_Read* pMsg)
 		{
 			uint32 nTakerNameId = pMsg->Readuint32();
 			m_nLocalPowerup = kLCPowerup_None;
-			ShowRetailText(kGrabbedYoursStringId, nTakerNameId);
+			PlayVoiceLine(kLCText_AnnouncePowerupGrab);
+			ShowKindText(kLCText_ActivateGrabFromSelf, nTakerNameId);
 			if (m_bDebug) g_pLTClient->CPrint("LTCYCLE local powerup taken");
 		}
 		break;
@@ -310,8 +326,10 @@ void CLightCycleClientMgr::OnMessage(ILTMessage_Read* pMsg)
 		{
 			uint8 nResult = pMsg->Readuint8();
 			uint32 nVictimNameId = pMsg->Readuint32();
-			if (nResult == kLCGrab_FromCycle) ShowRetailText(kGrabbedFromStringId, nVictimNameId);
-			else if (nResult == kLCGrab_None) ShowRetailText(kNothingToGrabStringId);
+			if (nResult != kLCGrab_None) PlayVoiceLine(kLCText_AnnouncePowerupGrab);
+			if (nResult == kLCGrab_FromCycle) ShowKindText(kLCText_ActivateGrabFromCyclist, nVictimNameId);
+			else if (nResult == kLCGrab_FromGrid) ShowKindText(kLCText_ActivateGrabFromFloor);
+			else ShowRetailText(kNothingToGrabStringId);
 			if (m_bDebug) g_pLTClient->CPrint("LTCYCLE local grab result %d", (int)nResult);
 		}
 		break;
@@ -430,6 +448,13 @@ void CLightCycleClientMgr::HandleDerez(ILTMessage_Read* pMsg)
 	if (!pCyclist) return;
 	HOBJECT hObj = pCyclist->hObject;
 
+	if (!pCyclist->bCrashed)
+	{
+		// Retail CSHELL 0x100111a3 and 0x100112e4.
+		if (pCyclist->bLocal) ShowKindText(kLCText_DerezzLocalCyclist);
+		// A rider without a NameId has no name to show: the spawned opponents of custom play.
+		else if (pCyclist->nNameId) ShowKindText(kLCText_DerezzGenericCyclist, pCyclist->nNameId);
+	}
 	pCyclist->bCrashed = true;
 	pCyclist->Trail.SetHead(vPoint);
 
@@ -906,6 +931,32 @@ void CLightCycleClientMgr::ShowRetailText(int nStringId, uint32 nNameId)
 	g_pGameClientShell->CSPrint(szText);
 }
 
+void CLightCycleClientMgr::ShowKindText(ELightCycleTextKind eKind, uint32 nNameId)
+{
+	if (eKind == kLCText_None) return;
+	ShowRetailText(CLightCycleButeMgr::Instance()->GetTextId(eKind), nNameId);
+}
+
+void CLightCycleClientMgr::PlayVoiceLine(ELightCycleTextKind eKind)
+{
+	// Retail CSHELL 0x10010730: the Dialogue sound of the string plays on the player, with its text.
+	if (eKind == kLCText_None) return;
+	int nId = CLightCycleButeMgr::Instance()->GetTextId(eKind);
+	if (!nId) return;
+	char szFile[128] = "";
+	g_pClientSoundMgr->GetSoundFilenameFromId("Dialogue", nId, szFile, sizeof(szFile));
+	if (szFile[0])
+	{
+		g_pClientSoundMgr->PlaySoundLocal(szFile, SOUNDPRIORITY_PLAYER_HIGH, 0, SMGR_DEFAULT_VOLUME, 1.0f, SPEECH_SOUND_CLASS);
+	}
+	else
+	{
+		g_pLTClient->CPrint("LightCycleClientMgr: no Dialogue sound for the string %d. Only the text shows.", nId);
+	}
+	if (m_bDebug) g_pLTClient->CPrint("LTCYCLE voice line %d %s", nId, szFile);
+	ShowRetailText(nId);
+}
+
 void CLightCycleClientMgr::HandlePowerupShow(ILTMessage_Read* pMsg)
 {
 	HOBJECT hObj = pMsg->ReadObject();
@@ -947,7 +998,7 @@ void CLightCycleClientMgr::HandlePowerupGive(ILTMessage_Read* pMsg)
 	if (nType >= kLCPowerup_Count) return;
 
 	m_nLocalPowerup = nType;
-	ShowRetailText(kAcquireStringIds[nType]);
+	PlayVoiceLine(kAcquireKinds[nType]);
 	if (m_bDebug)
 	{
 		g_pLTClient->CPrint("LTCYCLE local powerup %s", g_aszLCPowerupNames[nType]);
@@ -980,7 +1031,8 @@ void CLightCycleClientMgr::ActivatePowerup()
 	g_pLTClient->SendToServer(cMsg.Read(), MESSAGE_GUARANTEED);
 
 	m_nLocalPowerup = kLCPowerup_None;
-	ShowRetailText(kActivateStringIds[nType]);
+	PlayVoiceLine(kActivateVoiceKinds[nType]);
+	ShowKindText(kActivateTextKinds[nType]);
 
 	if (m_hLocalModel)
 	{

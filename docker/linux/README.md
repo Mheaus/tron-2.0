@@ -119,6 +119,9 @@ These environment variables go to the game in `tron-play.sh` and `tron-session.s
   then deletes the file. The path is relative to the run dir. Example:
   `echo 'msg TrainingSpawner SPAWN' > build-tron-arm64/rundir/cmd.txt` with `LT_DEBUG_CMDFILE=cmd.txt`.
   `msg player (TELEPORT x,y,z)` moves the player.
+- `LT_DEBUG_INPUTFILE=<file>` (`tron-session.sh` only) reads input events and console lines from `<file>`, then deletes
+  the file. The path is relative to the run dir. Example: `echo 'console LTAutopilotLeg "gate5"' > build-tron-arm64/rundir/in.txt`
+  with `LT_DEBUG_INPUTFILE=in.txt`. The line format is in `runtime/client/src/clientmgr.cpp`.
 - `LT_DEBUG_DAMAGE=1` (`tron-session.sh` only) logs each damage to a destructible object:
   `LTDMG Player <- zA type=42 dmg=23.7 ...`, then the final damage and the hit points.
 - `LT_DEBUG_AI=<names>` (`tron-session.sh` only) turns on AI traces by name, separated by commas,

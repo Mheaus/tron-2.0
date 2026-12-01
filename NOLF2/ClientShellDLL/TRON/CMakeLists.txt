@@ -329,7 +329,11 @@ add_library(${PROJECT_NAME} SHARED
     BaseScreenLightCycle.cpp
     ScreenLightCycleCircuit.cpp
     ScreenLightCycleVictory.cpp
-    ScreenLightCyclePlayerConfig.cpp)
+    ScreenLightCyclePlayerConfig.cpp
+    LightCycleCustomConfig.cpp
+    BaseScreenLightCycleCustom.cpp
+    ScreenLightCycleCustomMaps.cpp
+    ScreenLightCycleCustomGame.cpp)
 
 set_target_properties(${PROJECT_NAME}
     PROPERTIES OUTPUT_NAME CShell)

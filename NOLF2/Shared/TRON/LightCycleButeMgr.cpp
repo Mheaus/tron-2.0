@@ -224,6 +224,7 @@ LTBOOL CLightCycleButeMgr::Init(const char* szAttributeFile)
 
 	ReadDialogs();
 	ReadGameValues();
+	ReadTextIds();
 
 	if (getenv("LT_DEBUG_LIGHTCYCLE"))
 	{
@@ -355,6 +356,37 @@ bool CLightCycleButeMgr::GetSpeeds(const LIGHTCYCLE_COLOR* pColor, LIGHTCYCLE_SP
 	speeds.fTurnSpeedLossPercent = pType->fTurnSpeedLossPercent;
 	speeds.fMaxWallDist			= pType->fMaxWallDist;
 	return true;
+}
+
+void CLightCycleButeMgr::ReadTextIds()
+{
+	static const char* const s_aszKinds[kLCText_Count] =
+	{
+		"ActivateGrabFromCyclist", "ActivateGrabFromSelf", "ActivateGrabFromFloor", "ActivateForceUse",
+		"ActivateTrailReset", "ActivateTurboCurse", "AnnouncePowerupGrab", "AnnounceWallReset",
+		"AnnounceTurboCurse", "DerezzLocalCyclist", "DerezzGenericCyclist", "AcquireTurboCurse",
+		"AcquireMissileBlaster", "AcquireWallReset", "AcquirePowerupGrab", "AcquireWallSpike",
+		"AcquireTurboBoost", "AcquireWallExtender", "AcquireShieldBreak", "AcquireForceUse",
+		"ActivateShieldBreak", "ActivateTurboBoost", "ActivateMissileBlaster", "ActivateWallSpike",
+		"ActivateWallExtender",
+	};
+	for (int k = 0; k < kLCText_Count; k++)
+	{
+		m_TextIds[k].clear();
+		for (int i = 0; ; i++)
+		{
+			char szKey[64];
+			sprintf(szKey, "%s%d", s_aszKinds[k], i);
+			if (!m_buteMgr.Exist("TextIds", szKey)) break;
+			m_TextIds[k].push_back(m_buteMgr.GetInt("TextIds", szKey));
+		}
+	}
+}
+
+int CLightCycleButeMgr::GetTextId(ELightCycleTextKind eKind) const
+{
+	if (eKind >= kLCText_Count || m_TextIds[eKind].empty()) return 0;
+	return m_TextIds[eKind][GetRandom(0, (int)m_TextIds[eKind].size() - 1)];
 }
 
 void CLightCycleButeMgr::ReadGameValues()

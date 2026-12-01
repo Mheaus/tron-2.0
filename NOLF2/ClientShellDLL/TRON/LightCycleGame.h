@@ -13,6 +13,7 @@
 #include "LightCycleGameOptions.h"
 #include <set>
 #include <string>
+#include <vector>
 
 class ILTMessage_Read;
 
@@ -34,6 +35,15 @@ class CLightCycleGame
 
 		// Starts the world of a circuit with the cycle of the player. Returns false and logs on an error.
 		bool	StartCircuit(int nCircuit);
+
+		// Custom play: the configuration of the profile, the unlocked worlds and the start of the play list.
+		const std::string&	GetCustomConfig() const { return m_sCustomConfig; }
+		void	SetCustomConfig(const char* szName) { m_sCustomConfig = szName; }
+		void	GetUnlockedMaps(std::vector<std::string>& maps) const;
+		uint16	GetUnlockedPowerups() const;
+		bool	StartCustom();
+		// The world of a Circuits.txt unlock name, without ".dat". "LC_01s01.dat" is in Worlds\RetailLightCycle.
+		static std::string	GetCustomMapWorld(const std::string& sMap);
 
 		// The mode of the game that runs now. Other games give kLCGameMode_None.
 		uint8	GetMode() const;
@@ -57,8 +67,8 @@ class CLightCycleGame
 		// MID_END_GAME. Returns false outside the light cycle game.
 		bool	OnEndGame();
 
-		// Ends the game and shows the circuit screen.
-		void	ReturnToCircuitScreen();
+		// Ends the game and shows the screen of its mode: circuit play or custom play.
+		void	ReturnToMenu();
 
 		// The result of the last circuit for the victory screen.
 		int		GetVictoryCircuit() const { return m_nVictoryCircuit; }
@@ -73,12 +83,18 @@ class CLightCycleGame
 		static void	OnOutOfLives(LTBOOL bReturn, void* pData);
 		void	SendRaceReply(bool bRetry);
 		std::string	GetProfileDataFile() const;
+		bool	StartCustomMap();
 
 		std::string				m_sProfile;
 		std::set<int>			m_Completed;
 		std::set<std::string>	m_Unlocked;
 		std::string				m_sPlayerCycle;
 		int						m_nSelectedCircuit;
+		std::string				m_sCustomConfig;
+
+		// The worlds of the custom game that runs now, and the index of the current world.
+		std::vector<std::string>	m_CustomMaps;
+		uint32						m_nCustomMap;
 
 		int		m_nLives;
 		int		m_nWave;
