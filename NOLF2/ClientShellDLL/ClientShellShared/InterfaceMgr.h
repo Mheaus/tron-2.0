@@ -406,6 +406,15 @@ class CInterfaceMgr
 		// The Credits item of the retail main menu.
 		void	StartMenuCredits() { m_Credits.Init(CM_CREDITS); }
 #endif
+		// Retail Tron: the screens get no input while the credits of the main menu run.
+		bool	MenuCreditsActive()
+		{
+#ifdef _TRONBUILD
+			return m_eGameState == GS_SCREEN && m_Credits.IsInited();
+#else
+			return false;
+#endif
+		}
 
 	protected:
 		CWeaponChooser	m_WeaponChooser;		// Next/previous weapon interface
