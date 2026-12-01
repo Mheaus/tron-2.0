@@ -12,6 +12,7 @@
 #include "RetailStrings.h"
 #include "ClientUtilities.h"
 #include "ClientSoundMgr.h"
+#include "ProfileMgr.h"
 #include <stdlib.h>
 #include <math.h>
 
@@ -906,13 +907,18 @@ void CLightCycleClientMgr::UpdateCamera(HOBJECT hCamera)
 	}
 	if (bThirdPerson && bManual)
 	{
-		m_fCamPitchOffset = LTCLAMP(m_fCamPitchOffset + RAD2DEG(aOffsets[1]), -kCamManualPitchRange, kCamManualPitchRange);
-		float fZoomDir = (g_pLTClient->IsCommandOn(COMMAND_ID_ZOOM_IN) ? -1.0f : 0.0f) + (g_pLTClient->IsCommandOn(COMMAND_ID_ZOOM_OUT) ? 1.0f : 0.0f);
-		if (fZoomDir != 0.0f)
-		{
-			float fZoom = LTCLAMP(GetConsoleFloat("LCCamZoom", kCamZoomDefault) + fZoomDir * kCamZoomSpeed * fFrameTime, kCamMinZoom, kCamMaxZoom);
-			WriteConsoleFloat("LCCamZoom", fZoom);
-		}
+		// Retail 0x10128542: on a light cycle, MouseInvertLCY inverts the mouse and MouseInvertY does not.
+		float fPitchDelta = RAD2DEG(aOffsets[1]) * (GetConsoleFloat("MouseInvertLCY", 0.0f) != 0.0f ? -1.0f : 1.0f);
+		m_fCamPitchOffset = LTCLAMP(m_fCamPitchOffset + fPitchDelta, -kCamManualPitchRange, kCamManualPitchRange);
+	}
+
+	// Retail 0x10127bdb: the zoom commands (the mouse wheel) change the zoom on a light cycle in every camera mode.
+	float fZoomDir = (g_pLTClient->IsCommandOn(COMMAND_ID_ZOOM_IN) ? -1.0f : 0.0f) + (g_pLTClient->IsCommandOn(COMMAND_ID_ZOOM_OUT) ? 1.0f : 0.0f);
+	if (fZoomDir != 0.0f)
+	{
+		float fZoom = LTCLAMP(GetConsoleFloat("LCCamZoom", kCamZoomDefault) + fZoomDir * kCamZoomSpeed * fFrameTime, kCamMinZoom, kCamMaxZoom);
+		WriteConsoleFloat("LCCamZoom", fZoom);
+		if (m_bDebug) g_pLTClient->CPrint("LTCYCLE camera zoom %.0f", fZoom);
 	}
 
 	// The camera comes back behind the cycle at a constant rate, by the shortest way. A manual camera stays.
@@ -1198,6 +1204,13 @@ void CLightCycleClientMgr::HandleDialog(ILTMessage_Read* pMsg)
 	LTVector vPos = pMsg->ReadLTVector();
 	float fRadius = pMsg->Readfloat();
 
+	// Retail 0x100131b0: the LCDialog option of the profile stops the light cycle voice lines.
+	if (GetConsoleFloat("LCDialog", 1.0f) == 0.0f)
+	{
+		if (m_bDebug) g_pLTClient->CPrint("LTCYCLE dialog: LCDialog is off, sound %u not played", nSound);
+		return;
+	}
+
 	char szFile[128] = "";
 	g_pClientSoundMgr->GetSoundFilenameFromId("Dialogue", nSound, szFile, sizeof(szFile));
 	if (!szFile[0])
@@ -1255,4 +1268,8 @@ void CLightCycleClientMgr::ToggleCameraView()
 	bool bThirdPerson = GetConsoleFloat("LCThirdPersonCam", 1.0f) == 0.0f;
 	WriteConsoleFloat("LCThirdPersonCam", bThirdPerson ? 1.0f : 0.0f);
 	if (m_bDebug) g_pLTClient->CPrint("LTCYCLE camera third person %d", (int)bThirdPerson);
+
+	// Retail 0x1009cb65 saves the profile after this toggle.
+	CUserProfile* pProfile = g_pProfileMgr->GetCurrentProfile();
+	if (pProfile) pProfile->Save();
 }
