@@ -39,6 +39,11 @@ class CProjectile : public GameBase
         void			SetLifeTime(LTFLOAT fTime) { m_fLifeTime = fTime; }
 
 		void			AdjustDamage(LTFLOAT fModifier);
+#ifdef _TRONBUILD
+		DamageType		GetInstDamageType() const { return m_eInstDamageType; }
+		LTFLOAT			GetInstDamage() const { return m_fInstDamage; }
+		void			SetInstDamage(LTFLOAT fDamage) { m_fInstDamage = fDamage; }
+#endif
 
 		HOBJECT          GetFiredFrom() const   { return m_hFiredFrom; }
 		const LTVector&  GetFirePos() const     { return m_vFirePos; }
