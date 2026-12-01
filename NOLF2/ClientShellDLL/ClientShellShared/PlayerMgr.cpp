@@ -2952,6 +2952,13 @@ LTBOOL CPlayerMgr::OnCommandOn(int command)
 					m_pMoveMgr->GetVehicleMgr()->SetPhysicsModel(PPM_NORMAL);
 					return LTTRUE;
 				}
+#ifdef _TRONBUILD
+				else if (getenv("LT_DEBUG_TARGET") && !GetTargetMgr()->IsTargetInRange())
+				{
+					g_pLTClient->CPrint("LTACTIVATE refused: target=%p dist=%.1f", (void*)GetTargetMgr()->GetTargetObject(),
+						GetTargetMgr()->GetTargetRange());
+				}
+#endif
 				else if (GetTargetMgr()->IsTargetInRange())
 				{
 					DamageType eDT = GetTargetMgr()->RequiredGadgetDamageType();

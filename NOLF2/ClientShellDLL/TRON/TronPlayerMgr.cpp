@@ -206,6 +206,13 @@ void CTronPlayerMgr::Pause(LTBOOL bPause)
 void CTronPlayerMgr::DoActivate()
 {
 	CTronTargetMgr* pTargetMgr = GetTronTargetMgr();
+	static const bool s_bDebugTarget = getenv("LT_DEBUG_TARGET") != nullptr;
+	if (s_bDebugTarget && pTargetMgr)
+	{
+		CActivationData data = pTargetMgr->GetActivationData();
+		g_pLTClient->CPrint("LTACTIVATE target=%p type=%u dist=%.1f inrange=%d", (void*)data.m_hTarget,
+			(unsigned)data.m_nType, pTargetMgr->GetTargetRange(), (int)pTargetMgr->IsTargetInRange());
+	}
 	if (pTargetMgr && pTargetMgr->IsShowingPSets())
 	{
 		uint8 nHave = 0, nRequired = 0;
