@@ -3,9 +3,9 @@
 //   with one sync access handle per file. The client and the server open the same path, so they share
 //   the handle. If OPFS fails, the File objects are read with FileReaderSync (slower), and this is logged.
 // - A block cache sits in front of both, because the engine does about 425,000 small reads to boot.
-// - Player data: IDBFS at /persist with autoPersist (one sync after the writes of each frame). The page
-//   also writes each change to IndexedDB at once (copyThroughOnClose and writePersistEntries), because a
-//   level load blocks the Worker sync.
+// - Player data: IDBFS at /persist. The Worker loads it once at start. The page is the only writer: it
+//   writes each change to IndexedDB at once (copyThroughOnClose and writePersistEntries), because a level
+//   load blocks the Worker for many seconds.
 
 const MANIFEST = 'manifest.json';
 const COPY_CHUNK = 8 * 1024 * 1024;
@@ -228,18 +228,13 @@ export function makeCachedRead({ blockSize = 256 * 1024, cacheBlocks = 256 } = {
 export const PERSISTENT_FILES = ['LithTech.reg.json', 'autoexec.cfg', 'display.cfg'];
 export const PERSISTENT_DIRS = ['Profiles', 'Save'];
 
-// workerSync false (test hook): only the page mirror writes to IndexedDB.
-export function mountPersistent(Module, log, onLoaded, workerSync = true) {
+// The Worker never writes IndexedDB. A Worker sync (IDBFS syncfs) could delete a save that the page wrote
+// during the sync, and it reports success after a failed write.
+export function mountPersistent(Module, log, onLoaded) {
   const { FS, IDBFS } = Module;
   FS.mkdir('/persist');
-  if (!workerSync) log('persist: test hook, the Worker does not sync the player data; only the page mirror writes it');
-  const mount = FS.mount(IDBFS, { autoPersist: workerSync }, '/persist');
-  let syncs = 0;
-  let t0 = 0;
-  IDBFS.onAutoPersistStateChanged = (busy) => {
-    if (busy) t0 = performance.now();
-    else log(`persist: sync ${++syncs} done in ${(performance.now() - t0).toFixed(1)} ms`);
-  };
+  FS.mount(IDBFS, { autoPersist: false }, '/persist');
+  log('persist: the Worker loads the player data once; the page writes each change');
   Module.addRunDependency('persist');
   FS.syncfs(true, (err) => {
     if (err) log(`persist: load failed (${err}), the player data starts empty`);
@@ -250,13 +245,6 @@ export function mountPersistent(Module, log, onLoaded, workerSync = true) {
       Module.removeRunDependency('persist');
     }
   });
-  return {
-    sync(reason) {
-      if (!workerSync) return;
-      log(`persist: sync requested (${reason})`);
-      IDBFS.queuePersist(mount.mount);
-    },
-  };
 }
 
 // Copies the persistent files of the run dir to /persist when a write closes them. Each file that a
@@ -302,9 +290,65 @@ export function copyThroughOnClose(FS, runDir, mirror) {
     rename(from, to);
     const realTo = FS.getPath(FS.lookupPath(to).node);
     if (!realFrom.startsWith('/persist/') && !realTo.startsWith('/persist/')) return;
-    const isFile = FS.isFile(FS.stat(realTo).mode);
-    mirror(realTo.startsWith('/persist/') && isFile ? persistEntries(FS, realTo) : [], realFrom.startsWith('/persist/') ? [realFrom] : []);
+    // The page removes the old path and everything below it, then writes the new tree.
+    mirror(realTo.startsWith('/persist/') ? treeEntries(FS, realTo) : [], realFrom.startsWith('/persist/') ? [realFrom] : []);
   };
+}
+
+// The entries of a path below /persist, of its folders, and of everything below it.
+function treeEntries(FS, path) {
+  if (FS.isFile(FS.stat(path).mode)) return persistEntries(FS, path);
+  const entries = folderEntries(FS, `${path}/`);
+  const walk = (dir) => {
+    for (const name of FS.readdir(dir)) {
+      if (name === '.' || name === '..') continue;
+      const child = `${dir}/${name}`;
+      const stat = FS.stat(child);
+      if (FS.isDir(stat.mode)) {
+        entries.push({ path: child, entry: { timestamp: stat.mtime, mode: stat.mode } });
+        walk(child);
+      } else entries.push({ path: child, entry: { timestamp: stat.mtime, mode: stat.mode, contents: FS.readFile(child) } });
+    }
+  };
+  walk(path);
+  return entries;
+}
+
+const fnv1a = (bytes) => {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < bytes.length; i++) h = Math.imul(h ^ bytes[i], 0x01000193) >>> 0;
+  return h;
+};
+
+// Test hook: what the Worker holds under /persist, to compare with IndexedDB (comparePersist).
+export function listPersist(FS) {
+  return treeEntries(FS, '/persist').filter((e) => e.path !== '/persist').map(({ path, entry }) => ({
+    path, dir: !entry.contents, size: entry.contents?.length ?? 0, hash: entry.contents ? fnv1a(entry.contents) : 0,
+  }));
+}
+
+export async function comparePersist(list, log) {
+  const db = await openPersistDb();
+  const [keys, values] = await new Promise((resolve, reject) => {
+    const store = db.transaction(['FILE_DATA'], 'readonly').objectStore('FILE_DATA');
+    const k = store.getAllKeys();
+    const v = store.getAll();
+    v.onsuccess = () => resolve([k.result, v.result]);
+    v.onerror = () => reject(v.error);
+  });
+  const stored = new Map(keys.map((key, i) => [key, values[i]]));
+  const problems = [];
+  for (const e of list) {
+    const s = stored.get(e.path);
+    if (!s) problems.push(`missing in IndexedDB: ${e.path}`);
+    else if (e.dir !== !s.contents) problems.push(`file or folder differs: ${e.path}`);
+    else if (!e.dir && (s.contents.length !== e.size || fnv1a(s.contents) !== e.hash)) problems.push(`contents differ: ${e.path}`);
+    stored.delete(e.path);
+  }
+  for (const key of stored.keys()) problems.push(`only in IndexedDB: ${key}`);
+  log(problems.length
+    ? `persist check: ${problems.length} differences between the Worker and IndexedDB: ${problems.slice(0, 20).join('; ')}`
+    : `persist check: the ${list.length} entries of the Worker and IndexedDB match`);
 }
 
 // The entries of the folders of a path below /persist, in the format of Emscripten's IDBFS.
@@ -328,8 +372,7 @@ function persistEntries(FS, path) {
 // Page side of the mirror: writes IDBFS entries into the database of the /persist mount. The page is
 // not blocked by the engine, so the write ends in milliseconds; a tab closed after it loses nothing.
 let persistDb = null;
-export function writePersistEntries(entries, removed, log) {
-  const t0 = performance.now();
+function openPersistDb() {
   persistDb ??= new Promise((resolve, reject) => {
     const req = indexedDB.open('/persist', 21);
     req.onupgradeneeded = () => {
@@ -341,18 +384,26 @@ export function writePersistEntries(entries, removed, log) {
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
   });
+  return persistDb;
+}
+
+export function writePersistEntries(entries, removed, log) {
+  const t0 = performance.now();
   const last = entries[entries.length - 1];
-  const what = !last ? `removed ${removed.join(' ')}`
-    : last.entry.contents ? `wrote ${last.path} (${last.entry.contents.length} bytes)` : `made the folder ${last.path}`;
-  return persistDb.then((db) => new Promise((resolve, reject) => {
+  const wrote = !last ? '' : last.entry.contents ? `wrote ${last.path} (${last.entry.contents.length} bytes)` : `made the folder ${last.path}`;
+  const what = [removed.length ? `removed ${removed.join(' ')}` : '', wrote, entries.length > 1 && removed.length ? `(${entries.length} entries)` : ''].filter(Boolean).join(', ');
+  return openPersistDb().then((db) => new Promise((resolve, reject) => {
     const tx = db.transaction(['FILE_DATA'], 'readwrite');
     const store = tx.objectStore('FILE_DATA');
-    for (const path of removed) store.delete(path);
+    for (const path of removed) {
+      store.delete(path);
+      store.delete(IDBKeyRange.bound(`${path}/`, `${path}/\uffff`));
+    }
     for (const { path, entry } of entries) store.put(entry, path);
     tx.oncomplete = () => {
       log(`persist: page ${what} in ${(performance.now() - t0).toFixed(1)} ms`);
       resolve();
     };
     tx.onerror = tx.onabort = () => reject(tx.error);
-  })).catch((e) => log(`persist: the page could not do "${what}" (${e}); the Worker sync still runs`));
+  })).catch((e) => log(`persist: ERROR the page could not do "${what}" (${e}); this change is not saved`));
 }

@@ -45,7 +45,7 @@ export const SCENARIOS = {
     checks: (text) => ({
       opfsCopy: /opfs: copy done|opfs: the copy matches/.test(text),
       handles: /opfs: \d+ sync access handles open/.test(text),
-      synced: /persist: sync \d+ done/.test(text),
+      written: /persist: page wrote \/persist\/LithTech\.reg\.json/.test(text),
     }),
   },
 
@@ -317,7 +317,7 @@ export const SCENARIOS = {
       { waitFor: /input: the engine wants the pointer/, timeout: 120000 },
       { wait: 12000, clickOverlay: true, optional: true },
       { wait: 2000, mark: true, press: 'F6' },
-      { waitFor: /persist: sync \d+ done/, since: 'mark', timeout: 20000 },
+      { waitFor: /persist: page wrote \/persist\/Save\/.*Quick\.sav/, since: 'mark', timeout: 20000 },
       { wait: 2000, shot: 'rs-1-saved' },
       { mark: true, press: 'Escape' },
       { wait: 4000, move: [0.5875, 0.34] },
@@ -355,10 +355,10 @@ export const SCENARIOS = {
   },
 
   // Save sync on a tab close, run 1: quick save in m01-01, then close the tab as soon as the page has
-  // written the save to IndexedDB. noworkersync turns off the Worker's own sync, so only the page mirror
-  // can keep the save. Run 2 (same profile) loads that save with F9.
+  // written the save to IndexedDB. The page is the only writer of the player data. Run 2 (same profile)
+  // loads that save with F9.
   'close-save-1': {
-    query: '?arg=%2Brunworld&arg=worlds/retailsingleplayer/m01-01&noworkersync',
+    query: '?arg=%2Brunworld&arg=worlds/retailsingleplayer/m01-01',
     steps: [
       { waitFor: /input: the engine wants the pointer/, timeout: 180000 },
       { wait: 12000, clickOverlay: true, optional: true },
@@ -460,7 +460,9 @@ export const SCENARIOS = {
     query: '?env=LT_CONSOLE_STDERR=1',
     steps: [
       { waitFor: /screen: ScreenMain/, timeout: 60000 },
-      { wait: 2000, menu: 'ScreenProfile' },
+      // Profile is the item above Exit; Up from the first item wraps. Continue shows only with a save.
+      { wait: 2000, mark: true, press: ['ArrowUp', 'ArrowUp', 'Enter'], gap: 300 },
+      { waitFor: /screen: ScreenProfile/, since: 'mark', timeout: 5000 },
       { wait: 1000, shot: 'profile-0', press: ['Enter'] },
       { wait: 1000, shot: 'profile-1-edit' },
       { press: Array(16).fill('Backspace'), gap: 80 },
@@ -520,6 +522,72 @@ export const SCENARIOS = {
       { wait: 2000 },
     ],
     checks: (text) => ({ gammaPass: /draws through the gamma lookup texture/.test(text) }),
+  },
+
+  // The page as the only writer of the player data: quick save, quick load (it copies the save into the
+  // Working folder), quick save again (it removes and writes files), then compare IndexedDB with the
+  // Worker's /persist.
+  'persist-ops': {
+    query: '?arg=%2Brunworld&arg=worlds/retailsingleplayer/m01-01&env=LT_CONSOLE_STDERR=1',
+    steps: [
+      { waitFor: /input: the engine wants the pointer/, timeout: 120000 },
+      { wait: 8000, mark: true, press: 'F6' },
+      { waitFor: /persist: page wrote \/persist\/Save\/.*Quick\.sav/, since: 'mark', timeout: 20000 },
+      { wait: 3000, mark: true, press: 'F9' },
+      { waitFor: /input: the engine frees the pointer/, since: 'mark', timeout: 10000 },
+      { wait: 1500, move: [0.459, 0.538] },
+      { wait: 1000, click: [0.459, 0.538], hold: 400 },
+      { waitFor: /screen: ScreenPreload/, since: 'mark', timeout: 20000 },
+      { waitFor: /input: the engine wants the pointer/, since: 'mark', timeout: 120000 },
+      { wait: 5000, mark: true, press: 'F6' },
+      { waitFor: /persist: page wrote \/persist\/Save\/.*Quick\.sav/, since: 'mark', timeout: 20000 },
+      { wait: 3000, mark: true, eval: () => self.lithtechPersistCheck() },
+      { waitFor: /persist check: /, since: 'mark', timeout: 10000 },
+    ],
+    checks: (text) => ({
+      removed: /persist: page removed \/persist\//.test(text),
+      matches: /persist check: the \d+ entries of the Worker and IndexedDB match/.test(text),
+      noError: !/persist: ERROR/.test(text),
+    }),
+  },
+
+  // Profile rename and delete, through the engine: a rename moves the Save/<profile> folder with its files,
+  // a delete removes them. Run it in a new browser profile after persist-ops: the only profile, "Player",
+  // then has saves. It is renamed to "Ren Four", then deleted.
+  'persist-profile': {
+    query: '?env=LT_CONSOLE_STDERR=1',
+    steps: [
+      { waitFor: /screen: ScreenMain/, timeout: 60000 },
+      // Profile is the item above Exit; Up from the first item wraps. Continue shows only with a save.
+      { wait: 2000, mark: true, press: ['ArrowUp', 'ArrowUp', 'Enter'], gap: 300 },
+      { waitFor: /screen: ScreenProfile/, since: 'mark', timeout: 5000 },
+      { wait: 1000, press: ['ArrowDown', 'ArrowDown', 'Enter'], gap: 300 },
+      { wait: 1000, move: [0.275, 0.437] },
+      { wait: 500, click: [0.275, 0.437], hold: 200 },
+      { wait: 1000, press: Array(16).fill('Backspace'), gap: 60 },
+      { type: 'Ren Four' },
+      { wait: 500, shot: 'pr-1-rename', mark: true, press: ['Enter'] },
+      { waitFor: /persist: page removed \/persist\/Save\/[^,]+, .*\/persist\/Save\/Ren Four\//, since: 'mark', timeout: 10000 },
+      { wait: 2000, mark: true, eval: () => self.lithtechPersistCheck() },
+      { waitFor: /persist check: /, since: 'mark', timeout: 10000 },
+      { wait: 1000, shot: 'pr-2-renamed', move: [0.065, 0.596] },
+      { wait: 500, click: [0.065, 0.596], hold: 200 },
+      { wait: 1000, move: [0.275, 0.437] },
+      { wait: 500, click: [0.275, 0.437], hold: 200 },
+      { wait: 1000, shot: 'pr-3-confirm', move: [0.459, 0.522] },
+      { wait: 500, mark: true, click: [0.459, 0.522], hold: 200 },
+      { waitFor: /persist: page removed \/persist\/Save\/Ren Four in/, since: 'mark', timeout: 10000 },
+      { wait: 2000, mark: true, eval: () => self.lithtechPersistCheck() },
+      { waitFor: /persist check: /, since: 'mark', timeout: 10000 },
+      { wait: 500, shot: 'pr-4-deleted' },
+    ],
+    checks: (text) => ({
+      renamed: /persist: page removed \/persist\/Save\/[^,]+, .*Save\/Ren Four\//.test(text),
+      savesDeleted: /persist: page removed \/persist\/Save\/Ren Four\/SinglePlayer\/Quick\.sav/.test(text),
+      deleted: /persist: page removed \/persist\/Save\/Ren Four in/.test(text),
+      matches: (text.match(/persist check: the \d+ entries of the Worker and IndexedDB match/g) ?? []).length === 2,
+      noError: !/persist: ERROR/.test(text),
+    }),
   },
 
   // The folder button: persist() runs in its click, then the pick starts the game.

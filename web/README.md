@@ -117,17 +117,19 @@ node web/run/probe-host.mjs Safari 2600               # what a browser offers, n
 | `escape-windowed` | needs the screen: Escape in windowed play opens the game menu |
 | `reload-save` | Docker: three sessions, a quick save loaded in session 2 |
 | `reload-mouse` | Docker: three new games, each left with the mouse |
-| `close-save-1`, `close-save-2` | Docker, one profile volume: quick save and close the tab with the Worker sync off (`?noworkersync`), then F9 on the next visit |
+| `close-save-1`, `close-save-2` | Docker, one profile volume: quick save and close the tab as soon as the page wrote it, then F9 on the next visit |
 | `intro-gpu` | New game from the main menu: the `intro` scene and its frame rate |
 | `menu-shot`, `gamma-menu`, `gamma-m0101`, `gamma-perf` | the gamma pass: the same menu at gamma 1.0 and 1.6, its pixels (`LT_DEBUG_GAMMA=1`) and its cost |
 | `m0102-perf` | `m01-02` frame rate |
 | `play-session` | `m01-01`: F1 subroutines screen, F6 quick save, F9 quick load with the "Yes" click |
 | `keys-layout` | the Configure screen with the key names of the layout (French AZERTY keydowns where the browser has no layout map) |
 | `profile-name`, `host-name` | text input: a new profile name; the host session name with an `é`; Join and Join LAN open with no server directory |
+| `persist-ops` | quick save, quick load, quick save, then `lithtechPersistCheck()`: IndexedDB must match the Worker |
+| `persist-profile` | new browser profile, after `persist-ops`: profile rename (moves the save folder) and delete (removes it), each followed by the check |
 | `brightness` | the brightness slider of the Display screen turns the gamma pass on and off |
 | `boot-syncmodules` | the side modules compiled on the engine thread (`?syncmodules`), to measure the streaming compile |
 
-Test hooks, each logged: `?noworkersync` (only the page writes the player data), `?syncmodules`,
+Test hooks, each logged: `self.lithtechPersistCheck()` (compares the Worker's `/persist` with IndexedDB), `?syncmodules`,
 `?env=LT_CONSOLE_STDERR=1` (engine console lines in the log). `FIREFOX_PREFS='{"name":value}'` passes more
 Firefox prefs, for example `dom.storageManager.prompt.testing` and `.allow` to answer the storage prompt.
 The build writes a brotli copy (`.br`) of each page file; `serve.mjs` sends it when the browser accepts `br`.
@@ -148,7 +150,7 @@ The build writes a brotli copy (`.br`) of each page file; `serve.mjs` sends it w
   - Without the page bridge (Node), there is no sound device.
 - **Files** (`files.mjs`):
   - **Archives:** copied once into OPFS (`tron2/`, with a `manifest.json` written last), then opened with one sync access handle each, behind WORKERFS. A 64 MB block cache sits in front.
-  - **Player data:** `Profiles`, `Save`, `LithTech.reg.json`, `autoexec.cfg` and `display.cfg` live on IDBFS (`/persist`, `autoPersist`). The page also asks for a sync on `visibilitychange` and `pagehide`.
+  - **Player data:** `Profiles`, `Save`, `LithTech.reg.json`, `autoexec.cfg` and `display.cfg` live on IDBFS (`/persist`). The Worker loads them once at start and never writes IndexedDB. The Worker sends each change (a closed write, `mkdir`, `unlink`, `rmdir`, `rename` with its whole tree) to the page. The page writes it at once, because a level load blocks the Worker for seconds. A failed page write is logged as `persist: ERROR`.
   - **Registry:** in the browser build it is written after each change, because the static destructors never run.
 
 **Engine:**

@@ -4,7 +4,7 @@ import createLithtech from '/build/OUT/Lithtech.mjs';
 import { makeRunDir, REZ_ARGS } from '/run/rundir.mjs';
 import { makeInputReader } from './input.mjs';
 import { makeAudioBridge } from './audio.mjs';
-import { wanted, prepareArchives, makeCachedRead, mountPersistent, copyThroughOnClose, PERSISTENT_FILES } from './files.mjs';
+import { wanted, prepareArchives, makeCachedRead, mountPersistent, copyThroughOnClose, listPersist, PERSISTENT_FILES } from './files.mjs';
 
 const MODULES = {
   cshell: '/build/NOLF2/ClientShellDLL/TRON/libCShell.so',
@@ -23,9 +23,9 @@ const progress = (done, total) => {
   self.postMessage({ type: 'progress', done, total });
 };
 const storageError = (info) => self.postMessage({ type: 'storageError', ...info });
-let persist = null;
+let persistFS = null;
 
-async function start({ files, paths, inputBuffer, audioState, args = [], env = {}, canvas, workerSync = true, streamCompile = true }) {
+async function start({ files, paths, inputBuffer, audioState, args = [], env = {}, canvas, streamCompile = true }) {
   // Safari and older browsers have an OffscreenCanvas without WebGL 2 in a Worker.
   if (!new OffscreenCanvas(1, 1).getContext('webgl2')) {
     self.postMessage({ type: 'fatal', reason: 'webgl2-worker' });
@@ -85,12 +85,13 @@ async function start({ files, paths, inputBuffer, audioState, args = [], env = {
       Module.WORKERFS.stream_ops.read = cachedRead.read;
       Module.FS.mount(Module.WORKERFS, { blobs }, '/data');
       setInterval(() => post(`file reads: ${cachedRead.stats.reads}, block reads: ${cachedRead.stats.blockReads}`), 10000);
-      persist = mountPersistent(Module, post, () => {
+      persistFS = Module.FS;
+      mountPersistent(Module, post, () => {
         // Before the run dir, so the page also mirrors the first seed of the player data.
         copyThroughOnClose(Module.FS, '/run', (entries, removed) => self.postMessage({ type: 'persistEntries', entries, removed },
           entries.filter((e) => e.entry.contents).map((e) => e.entry.contents.buffer)));
         makeRunDir(Module.FS, '/data', modules, post, { persistDir: '/persist', persistentFiles: PERSISTENT_FILES });
-      }, workerSync);
+      });
     }],
     onExit: (code) => post(`engine exited with code ${code}`),
     onAbort: (what) => post(`engine aborted: ${what}`),
@@ -136,8 +137,8 @@ self.addEventListener('error', (e) => post(`worker: uncaught ${describeError(e.e
 self.addEventListener('unhandledrejection', (e) => post(`worker: unhandled rejection ${describeError(e.reason)}`));
 
 self.onmessage = async ({ data }) => {
-  if (data.cmd === 'sync') {
-    persist?.sync(data.reason);
+  if (data.cmd === 'persistList') {
+    self.postMessage({ type: 'persistList', list: persistFS ? listPersist(persistFS) : [] });
     return;
   }
   try {

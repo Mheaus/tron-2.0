@@ -173,6 +173,7 @@ for (const step of scenario.steps) {
         await page.keyboard.press('Enter');
         const line = await waitFor(/screen: \w+$/, 4000, from).catch(() => null);
         if (line && target.test(line)) { record(`harness: menu ${step.menu} after ${k} Down`); reached = true; break; }
+        if (line && /screen: ScreenPreload$/.test(line)) throw new Error(`menu: item ${k} started a game on the way to ${step.menu}`);
         if (!line) {
           for (let i = 0; i < k; i++) { await page.keyboard.press('ArrowUp'); await page.waitForTimeout(200); }
           continue;
@@ -199,7 +200,7 @@ for (const step of scenario.steps) {
     if (step.clickSelector) await page.click(step.clickSelector);
     if (step.reload) await page.reload();
     // Closes the tab as the browser does after the player confirms: no prompt, the Worker dies with it.
-    if (step.closePage) { record(`harness: closing the page, ${lines.filter((l) => /persist: sync \d+ done/.test(l)).length} Worker syncs done`); await page.close({ runBeforeUnload: false }); }
+    if (step.closePage) { record('harness: closing the page'); await page.close({ runBeforeUnload: false }); }
     if (step.pick) await pickGameFiles();
     if (step.chooseFolder) {
       // A trusted click on the folder button, as a player does; Playwright answers the file chooser.
