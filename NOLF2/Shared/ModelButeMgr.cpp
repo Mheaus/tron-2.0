@@ -795,6 +795,10 @@ LTBOOL CModelButeMgr::Init(const char* szAttributeFile)
 		m_aTeamDefaults[iTeam] = m_buteMgr.GetInt(MODELBMGR_TEAM_DEFAULT, s_aAttName, 0);
 	}
 
+#ifdef _TRONBUILD
+	ReadTronMPModels();
+#endif
+
 
 
 	// Free up butemgr's memory and what-not.
@@ -811,6 +815,68 @@ LTBOOL CModelButeMgr::Init(const char* szAttributeFile)
 //	PURPOSE:	Clean up.
 //
 // ----------------------------------------------------------------------- //
+
+#ifdef _TRONBUILD
+// The retail [MultiplayerModels] keys: ColorNameId<c>, Model<m>Name, Model<m>NameId, Model<m>Color<c>Skin<k>.
+void CModelButeMgr::ReadTronMPModels()
+{
+	char szAtt[64];
+	char szValue[256];
+
+	m_aTronMPModels.clear();
+	for (int iColor = 0; iColor < kNumTronMPColors; iColor++)
+	{
+		sprintf(szAtt, "ColorNameId%d", iColor);
+		m_aTronMPColorNameIds[iColor] = m_buteMgr.GetInt(MODELBMGR_CP_MODEL, szAtt, 0);
+	}
+
+	for (int iModel = 0; ; iModel++)
+	{
+		sprintf(szAtt, "Model%dName", iModel);
+		if (!m_buteMgr.Exist(MODELBMGR_CP_MODEL, szAtt))
+			break;
+
+		m_buteMgr.GetString(MODELBMGR_CP_MODEL, szAtt, "", szValue, sizeof(szValue));
+		TronMPModel model;
+		model.eModel = GetModelId(szValue);
+		if (model.eModel == eModelIdInvalid)
+		{
+			g_pLTBase->CPrint("CModelButeMgr: the multiplayer model %d names the unknown model \"%s\". It is skipped.", iModel, szValue);
+			continue;
+		}
+
+		sprintf(szAtt, "Model%dNameId", iModel);
+		model.nNameId = m_buteMgr.GetInt(MODELBMGR_CP_MODEL, szAtt, 0);
+
+		for (int iColor = 0; iColor < kNumTronMPColors; iColor++)
+		{
+			for (int iSkin = 0; ; iSkin++)
+			{
+				sprintf(szAtt, "Model%dColor%dSkin%d", iModel, iColor, iSkin);
+				if (!m_buteMgr.Exist(MODELBMGR_CP_MODEL, szAtt))
+					break;
+				m_buteMgr.GetString(MODELBMGR_CP_MODEL, szAtt, "", szValue, sizeof(szValue));
+				model.aSkins[iColor].push_back(szValue);
+			}
+		}
+		m_aTronMPModels.push_back(model);
+	}
+}
+
+const CModelButeMgr::TronMPModel* CModelButeMgr::GetTronMPModel(int nIndex) const
+{
+	if (nIndex < 0 || nIndex >= (int)m_aTronMPModels.size())
+		return LTNULL;
+	return &m_aTronMPModels[nIndex];
+}
+
+int CModelButeMgr::GetTronMPColorNameId(int nColor) const
+{
+	if (nColor < 0 || nColor >= kNumTronMPColors)
+		return 0;
+	return m_aTronMPColorNameIds[nColor];
+}
+#endif
 
 void CModelButeMgr::Term()
 {
