@@ -81,6 +81,12 @@ ADD_SCREEN(POSTLOAD,ScreenPostload)
 // Tron's player management screen
 ADD_SCREEN(SUBROUTINES,ScreenSubroutines)
 
+#ifdef _TRONBUILD
+ADD_SCREEN(HOST_CONNECTION,ScreenHostConnection)
+ADD_SCREEN(HOST_GAME,ScreenHostGame)
+ADD_SCREEN(HOST_MAPS,ScreenHostMaps)
+#endif
+
 //this must be the last id
 ADD_SCREEN(UNASSIGNED,GenericScreen)
 
