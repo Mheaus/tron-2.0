@@ -2,6 +2,7 @@
 #define __LIGHT_CYCLE_AUTOPILOT_H__
 
 #include "ltbasetypes.h"
+#include "LightCyclePlanner.h"
 #include <string>
 #include <vector>
 
@@ -9,10 +10,13 @@ class CLightCycleClientMgr;
 
 // Test tool: LT_LC_AUTOPILOT=1 steers the local cycle with sensors like the AI sensors, so a race can
 // run to its end without a person at the keys. The cycle can crash. It is off by default.
-// LT_LC_ROUTE=<file> makes it follow a route computed offline from the map: one leg per line,
-// "name|x z x z ..." (turn points), "name|loop x z ..." (corners of a hold loop) or "name|exit x z ..." (a leg that
-// leaves the loop at its first point). The legs follow each other; the console variable LTAutopilotLeg starts an
-// exit leg.
+// LT_LC_ROUTE=<file> makes it follow a route computed offline from the map (plan.mjs). Lines:
+//   grid|<file>                      the clearance grid of the planner
+//   name|x z x z ... [; closed x0 z0 x1 z1 ...] [; region x0 z0 x1 z1]
+// A leg is a list of turn points, "loop" + the points of a closed hold loop (after the leg "<name>-in"),
+// "hold" + a region, or "exit" + points: the console variable LTAutopilotLeg starts an exit leg. "closed" lists
+// the closed gates of the leg. A trail that blocks the route makes the planner find a way back to it
+// (LightCyclePlanner).
 class CLightCycleAutopilot
 {
 	public :
@@ -31,10 +35,12 @@ class CLightCycleAutopilot
 
 		struct RouteLeg
 		{
+			enum Kind { kPath, kLoop, kHold, kExit };
 			std::string			sName;
-			bool				bLoop;
-			bool				bExit;
-			std::vector<LTVector>	aPoints;
+			Kind				eKind;
+			std::vector<LCPlanPoint>	aPoints;
+			std::vector<float>	aClosed;
+			std::vector<float>	aRegion;
 		};
 
 		void	Turn(CLightCycleClientMgr& cycleMgr, bool bRight, const char* szReason);
@@ -42,17 +48,15 @@ class CLightCycleAutopilot
 		bool	LoadRoute();
 		void	StartLeg(int nLeg);
 		void	UpdateRoute(CLightCycleClientMgr& cycleMgr);
+		void	PrintLog(const std::string& sLog);
 
 		std::vector<RouteLeg>	m_aLegs;
 		int		m_nLeg;			// the leg that the cycle rides, -1 without a route
-		size_t	m_nNext;		// the next point of the leg
-		int		m_nExitLeg;		// an exit leg that waits for its corner of the loop, else -1
 		int		m_nRides;
-		float	m_fMaxSideError;
 		std::string	m_sLegCmd;		// the last value of LTAutopilotLeg that the autopilot used
-		int		m_nDodge;			// 1 or -1: the cycle left the route to the right or the left
-		LTVector	m_vDodgeDir;		// the direction of the route before the dodge
-		LTVector	m_vDodgeStart;
+		CLightCycleDriver	m_Driver;
+		std::vector<LCPlanWall>		m_aWalls;
+		std::vector<LCPlanRider>	m_aRiders;
 
 		float	m_fLastTurnTime;
 		float	m_fNextWanderTime;

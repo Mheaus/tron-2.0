@@ -343,6 +343,8 @@ void CLightCycleClientMgr::HandleAdd(ILTMessage_Read* pMsg)
 	pCyclist->hObject = hObj;
 	pCyclist->nColorId = nColorId;
 	pCyclist->bCrashed = bCrashed;
+	pCyclist->fSpeed = 0.0f;
+	pCyclist->vLastHead.Init();
 	pCyclist->bLocal = (hObj == g_pLTClient->GetClientObject());
 	pCyclist->Trail.Reset();
 
@@ -476,6 +478,107 @@ bool CLightCycleClientMgr::GetNearestRider(LTVector& vPoint) const
 		}
 	}
 	return fBest >= 0.0f;
+}
+
+namespace
+{
+	int PlanHeading(const LTVector& vDir)
+	{
+		if (fabsf(vDir.x) >= fabsf(vDir.z)) return vDir.x >= 0.0f ? 0 : 2;
+		return vDir.z >= 0.0f ? 1 : 3;
+	}
+
+	LCPlanPoint PlanPoint(const LTVector& v)
+	{
+		LCPlanPoint p;
+		p.x = v.x;
+		p.z = v.z;
+		return p;
+	}
+
+	void AddPlanWall(std::vector<LCPlanWall>& aWalls, const LTVector& a, const LTVector& b, float fAppear, float fGone)
+	{
+		LCPlanWall w;
+		w.a = PlanPoint(a);
+		w.b = PlanPoint(b);
+		w.fAppear = fAppear;
+		w.fGone = fGone;
+		aWalls.push_back(w);
+	}
+
+	void GetTrailPoints(const CLightCycleTrail& trail, std::vector<LTVector>& aPoints)
+	{
+		aPoints.clear();
+		for (uint32 i = 0; i < trail.GetNumPoints(); i++) aPoints.push_back(trail.GetPoint(i));
+		if (trail.HasHead()) aPoints.push_back(trail.GetHead());
+	}
+}
+
+void CLightCycleClientMgr::GetPlanWalls(float fRiderTime, float fOwnSkip, std::vector<LCPlanWall>& aWalls, std::vector<LCPlanRider>& aRiders, const CLightCyclePlanner& planner)
+{
+	aWalls.clear();
+	aRiders.clear();
+	const float kPiece = 256.0f;
+	float fFrameTime = g_pGameClientShell->GetFrameTime();
+	float fOwnSpeed = LTMAX(GetLocalSpeed(), 1.0f);
+	std::vector<LTVector> aPoints;
+	for (uint32 i = 0; i < m_Cyclists.size(); i++)
+	{
+		Cyclist* pCyclist = m_Cyclists[i];
+		const CLightCycleTrail& trail = pCyclist->Trail;
+		if (trail.IsEmpty() || trail.IsDerezzing()) continue;
+		GetTrailPoints(trail, aPoints);
+		if (pCyclist->bLocal)
+		{
+			// From the head back: a piece at the distance d from the head is gone after MaxLength - d.
+			float fMax = trail.GetMaxLength(), d = 0.0f;
+			for (int k = (int)aPoints.size() - 1; k > 0; k--)
+			{
+				LTVector a = aPoints[k], b = aPoints[k - 1];
+				float fLen = a.Dist(b);
+				for (float s = LTMAX(0.0f, fOwnSkip - d); s < fLen; s += kPiece)
+				{
+					float e = LTMIN(fLen, s + kPiece);
+					AddPlanWall(aWalls, a + (b - a) * (s / fLen), a + (b - a) * (e / fLen), 0.0f, fMax > 0.0f ? fMax - (d + s) : kLCPlanForever);
+				}
+				d += fLen;
+			}
+			continue;
+		}
+		for (uint32 k = 0; k + 1 < aPoints.size(); k++) AddPlanWall(aWalls, aPoints[k], aPoints[k + 1], 0.0f, kLCPlanForever);
+		if (pCyclist->bCrashed || aPoints.size() < 2) continue;
+
+		LTVector vHead = aPoints.back();
+		if (fFrameTime > 0.0f && pCyclist->vLastHead.MagSqr() > 0.0f)
+		{
+			float fSpeed = vHead.Dist(pCyclist->vLastHead) / fFrameTime;
+			if (fSpeed < 10000.0f) pCyclist->fSpeed = pCyclist->fSpeed > 0.0f ? 0.9f * pCyclist->fSpeed + 0.1f * fSpeed : fSpeed;
+		}
+		pCyclist->vLastHead = vHead;
+		LTVector vDir = vHead - aPoints[aPoints.size() - 2];
+		if (vDir.MagSqr() < 1.0f && aPoints.size() >= 3) vDir = aPoints[aPoints.size() - 2] - aPoints[aPoints.size() - 3];
+		if (vDir.MagSqr() < 1.0f) continue;
+		int nHeading = PlanHeading(vDir);
+		float fSpeed = LTMAX(pCyclist->fSpeed, 1000.0f);
+		LCPlanRider rider;
+		rider.p = PlanPoint(vHead);
+		rider.fSpeed = fSpeed;
+		aRiders.push_back(rider);
+		// The path ahead of the rider: each piece is there when the rider reaches it. A map obstacle ends it.
+		float fRun = planner.MapRun(rider.p, nHeading, fSpeed * fRiderTime);
+		LTVector vStep((float)(nHeading == 0) - (float)(nHeading == 2), 0.0f, (float)(nHeading == 1) - (float)(nHeading == 3));
+		for (float d = 0.0f; d < fRun; d += kPiece)
+		{
+			AddPlanWall(aWalls, vHead + vStep * d, vHead + vStep * LTMIN(fRun, d + kPiece), d / fSpeed * fOwnSpeed, kLCPlanForever);
+		}
+	}
+	for (uint32 w = 0; w < m_LooseWalls.GetNumWalls(); w++)
+	{
+		const CLightCycleTrail& trail = m_LooseWalls.GetWall(w).Trail;
+		if (trail.IsDerezzing()) continue;
+		GetTrailPoints(trail, aPoints);
+		for (uint32 k = 0; k + 1 < aPoints.size(); k++) AddPlanWall(aWalls, aPoints[k], aPoints[k + 1], 0.0f, kLCPlanForever);
+	}
 }
 
 float CLightCycleClientMgr::SenseLocal(const LTVector& vDir, float fDist) const
