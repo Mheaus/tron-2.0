@@ -47,6 +47,7 @@ public:
 	float	GetReticleSize() const;
 
 	void	Toggle() {m_bEnabled = !m_bEnabled;}
+	void	Enable(bool bEnable) {m_bEnabled = bEnable;}
 
 protected:
 	void	ApplyTextScale();

@@ -144,6 +144,9 @@ bool CHUDWeapon::IsWeaponCorrupt() const
 
 void CHUDWeapon::Render()
 {
+	if (!IsVisible())
+		return;
+
 	UpdateState();
 
 	// Retail draws the box only when it is fully shown.

@@ -87,6 +87,9 @@ void CHUDArmor::Term()
 
 void CHUDArmor::Render()
 {
+	if (!IsVisible())
+		return;
+
 	SetRenderState();
 
 	if (!m_hBaseTex)

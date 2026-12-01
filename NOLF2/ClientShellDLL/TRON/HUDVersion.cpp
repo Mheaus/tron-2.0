@@ -117,6 +117,9 @@ uint32 CHUDVersion::GetColor()
 
 void CHUDVersion::Render()
 {
+	if (!IsVisible())
+		return;
+
 	if (!m_pString)
 		return;
 	m_pString->SetColor(GetColor());

@@ -69,11 +69,17 @@ public:
 	~CTronHUDMgr();
 
 	LTBOOL		Init();
+	void		Render();
 	CHUDPings*	GetPings() { return &m_Pings; }
 	CHUDProcedurals*	GetProcedurals() { return &m_Procedurals; }
 	CHUDArmor*	GetArmor() { return &m_Armor; }
 
 protected:
+
+	void		UpdateLightCycleMode();
+	void		SetLightCycleMode(bool bOn);
+
+	bool				m_bLightCycleMode;
 
 	CHUDCrosshair		m_Crosshair;
 	CHUDWeapons			m_Weapons;

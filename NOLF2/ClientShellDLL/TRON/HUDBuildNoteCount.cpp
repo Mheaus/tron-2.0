@@ -44,6 +44,9 @@ void CHUDBuildNoteCount::Term()
 
 void CHUDBuildNoteCount::Render()
 {
+	if (!IsVisible())
+		return;
+
 	if (!m_pString)
 		return;
 
