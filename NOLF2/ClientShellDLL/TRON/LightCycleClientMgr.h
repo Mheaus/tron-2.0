@@ -105,6 +105,7 @@ class CLightCycleClientMgr
 		void		HandleMissileFire(ILTMessage_Read* pMsg);
 		void		HandleMissileEnd(ILTMessage_Read* pMsg);
 		void		HandleSever(ILTMessage_Read* pMsg);
+		void		HandleDialog(ILTMessage_Read* pMsg);
 		void		UpdateMissiles(float fFrameTime);
 		void		RemoveMissile(uint32 i);
 		void		ClearMissiles();

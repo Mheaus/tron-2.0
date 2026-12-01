@@ -3,6 +3,7 @@
 
 #include "LightCycleTrail.h"
 #include "LightCycleLooseWalls.h"
+#include "LightCycleDialog.h"
 #include <vector>
 
 class ILightCycleRider
@@ -81,6 +82,9 @@ class CLightCycleMgr
 
 		static LTVector GetFloorPoint(HOBJECT hObj);
 
+		// A rider asks for a voice line of a kind of ELightCycleDialog.
+		void	RequestDialog(HOBJECT hSpeaker, int nKind);
+
 		// The owner of the trail that the last TestMove hit, or NULL for a loose wall.
 		HOBJECT	GetLastHitOwner() const { return m_hLastHitOwner; }
 
@@ -107,6 +111,8 @@ class CLightCycleMgr
 		void			SendAdd(const Cyclist* pCyclist, HCLIENT hClient);
 		void			SendPoint(uint8 nSubMsg, const Cyclist* pCyclist, const LTVector& vPoint);
 		void			DeleteCyclist(uint32 i);
+		HOBJECT			GetPlayerCyclist() const;
+		HOBJECT			FindNearestAI(const LTVector& vPoint) const;
 
 		struct Missile
 		{
@@ -125,6 +131,7 @@ class CLightCycleMgr
 		std::vector<Missile>	m_Missiles;
 		uint16					m_nNextMissileId;
 		CLightCycleLooseWalls	m_LooseWalls;
+		CLightCycleDialog		m_Dialog;
 		uint16					m_nNextId;
 		bool					m_bDebug;
 		mutable HOBJECT			m_hLastHitOwner;

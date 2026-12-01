@@ -25,6 +25,7 @@
 #define LCI_POWERUP_FORCE			18	// S->C the player cycle must use its powerup now (force use)
 #define LCI_POWERUP_TAKEN			19	// S->C another cycle grabbed the powerup of the player
 #define LCI_TRAIL_RESET				20	// S->C a wall reset: the player trail starts again under the cycle
+#define LCI_CYCLE_DIALOG			21	// S->C dialogue sound id, local to player, rider point, radius: a rider voice line
 
 // Powerup types in the order of the [Powerup<n>] sections of LightCycles.txt.
 enum LightCyclePowerupType

@@ -89,6 +89,7 @@ class AILightCycle : public GameBase, public ILightCycleRider
 		void		PushHistory(uint8 nValue);
 		void		SetState(State eState);
 		void		Turn(bool bRight);
+		void		Say(int nKind);
 		float		GetDifficultyFactor() const;
 
 		void		DoCrash(const LTVector& vPoint);
@@ -113,9 +114,12 @@ class AILightCycle : public GameBase, public ILightCycleRider
 		CLightCycleSpeed	m_Speed;
 		float				m_fRemoveTime;
 		float				m_fRezInDoneTime;
+		float				m_fStartTime;
 		bool				m_bShield;
 
 		State				m_eState;
+		State				m_ePrevState;		// retail +0x8c and +0x70: the state and the sight of the last decision
+		bool				m_bPrevInSight;
 		int					m_nSide;			// retail +0x80: 1 right, 3 left, -1 none
 		LTVector			m_vSavedPos;
 		LTVector			m_vLastSeen;

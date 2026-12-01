@@ -268,6 +268,8 @@ void CLightCycleClientMgr::OnMessage(ILTMessage_Read* pMsg)
 			if (m_bLocalOn && !m_bLocalCrashed) StartLocalTrail();
 			break;
 
+		case LCI_CYCLE_DIALOG:		HandleDialog(pMsg);	break;
+
 		case LCI_WALL_SPIKE:
 		{
 			uint8 nColorId = pMsg->Readuint8();
@@ -1164,6 +1166,32 @@ void CLightCycleClientMgr::HandleMissileEnd(ILTMessage_Read* pMsg)
 		g_pClientFXMgr->CreateClientFX(LTNULL, fxInit, LTTRUE);
 		RemoveMissile(i);
 		return;
+	}
+}
+
+void CLightCycleClientMgr::HandleDialog(ILTMessage_Read* pMsg)
+{
+	uint32 nSound = pMsg->Readuint32();
+	bool bLocal = pMsg->Readbool();
+	LTVector vPos = pMsg->ReadLTVector();
+	float fRadius = pMsg->Readfloat();
+
+	char szFile[128] = "";
+	g_pClientSoundMgr->GetSoundFilenameFromId("Dialogue", nSound, szFile, sizeof(szFile));
+	if (!szFile[0])
+	{
+		g_pLTClient->CPrint("LTCYCLE dialog: no file for dialogue sound %u", nSound);
+		return;
+	}
+	if (m_bDebug) g_pLTClient->CPrint("LTCYCLE dialog: play %s", szFile);
+	if (bLocal)
+	{
+		g_pClientSoundMgr->PlaySoundLocal(szFile, SOUNDPRIORITY_PLAYER_HIGH, 0, SMGR_DEFAULT_VOLUME, 1.0f, SPEECH_SOUND_CLASS);
+	}
+	else
+	{
+		g_pClientSoundMgr->PlaySoundFromPos(vPos, szFile, fRadius, SOUNDPRIORITY_PLAYER_HIGH, 0, SMGR_DEFAULT_VOLUME, 1.0f, -1.0f,
+			SPEECH_SOUND_CLASS);
 	}
 }
 
