@@ -65,11 +65,8 @@ LTBOOL CScreenSingle::Build()
 
 	m_pLoadCtrl = AddTextItem(IDS_LOADGAME,	CMD_LOAD_GAME, IDS_HELP_LOAD);
 
-	// Retail opens the light cycle circuit and custom play screens here. The port does not have them.
-	CLTGUITextCtrl *pLightCycles = AddTextItem(RetailString(kStrLightCycles).c_str(), LTNULL, kStrHelpLightCycles);
+	AddTextItem(RetailString(kStrLightCycles).c_str(), CMD_LIGHT_CYCLES, kStrHelpLightCycles);
 	m_RetailHelp.Use(kStrHelpLightCycles);
-	pLightCycles->Enable(LTFALSE);
-	g_pLTClient->CPrint("CScreenSingle: the Light cycles item is disabled. The light cycle circuit and custom play screens are not ported.");
 
 	CLTGUITextCtrl *pCustom = AddTextItem(IDS_CUSTOM_LEVEL, CMD_CUSTOM_LEVEL, IDS_HELP_CUSTOM);
 
@@ -200,6 +197,11 @@ uint32 CScreenSingle::OnCommand(uint32 dwCommand, uintptr_t dwParam1, uint32 dwP
 	case CMD_LOAD_GAME:
 		{
 			g_pInterfaceMgr->SwitchToScreen(SCREEN_ID_LOAD);
+			break;
+		}
+	case CMD_LIGHT_CYCLES:
+		{
+			g_pInterfaceMgr->SwitchToScreen(SCREEN_ID_LIGHTCYCLE_CIRCUIT);
 			break;
 		}
 	case CMD_CUSTOM_LEVEL:

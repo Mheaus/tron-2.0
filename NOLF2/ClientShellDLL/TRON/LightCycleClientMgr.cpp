@@ -1,5 +1,6 @@
 #include "Stdafx.h"
 #include "LightCycleClientMgr.h"
+#include "LightCycleGame.h"
 #include "CommandIDs.h"
 #include "LightCycleShared.h"
 #include "GameClientShell.h"
@@ -207,6 +208,7 @@ void CLightCycleClientMgr::OnEnterWorld()
 	m_hCanvas = LTNULL;
 	m_hLocalModel = LTNULL;
 	m_fRetryTime = -1.0f;
+	CLightCycleGame::Instance().OnEnterWorld();
 }
 
 void CLightCycleClientMgr::OnExitWorld()
@@ -240,6 +242,12 @@ void CLightCycleClientMgr::OnMessage(ILTMessage_Read* pMsg)
 
 		case LCI_RACE_SKIP:
 			m_bRaceSkip = pMsg->Readbool();
+			break;
+
+		case LCI_GAME_SETTINGS:
+			CLightCycleGame::Instance().OnGameSettings(pMsg);
+			if (m_bDebug) g_pLTClient->CPrint("LTCYCLE game settings: speed x%.2f, trail %.0f", CLightCycleButeMgr::Instance()->GetSpeedScalar(),
+				CLightCycleButeMgr::Instance()->GetMaxTrailLength(NULL));
 			break;
 
 		case LCI_POWERUP_SHOW:		HandlePowerupShow(pMsg);	break;
@@ -350,7 +358,7 @@ void CLightCycleClientMgr::HandleAdd(ILTMessage_Read* pMsg)
 
 	const LIGHTCYCLE_COLOR* pColor = CLightCycleButeMgr::Instance()->GetColor(nColorId);
 	const LIGHTCYCLE_TYPE* pType = pColor ? CLightCycleButeMgr::Instance()->GetType(pColor->nCycleType) : NULL;
-	pCyclist->Trail.SetMaxLength(pType ? pType->fMaxTrailLength : 0.0f);
+	pCyclist->Trail.SetMaxLength(CLightCycleButeMgr::Instance()->GetMaxTrailLength(pType));
 
 	for (uint16 i = 0; i < nPoints; i++)
 	{
@@ -1259,6 +1267,8 @@ void CLightCycleClientMgr::UpdateCamera(HOBJECT hCamera)
 
 void CLightCycleClientMgr::ShowRetryQuestion()
 {
+	if (CLightCycleGame::Instance().OnLocalCrash()) return;
+
 	char szText[256];
 	if (!LoadRetailString(kRetryStringId, szText, sizeof(szText)))
 	{
