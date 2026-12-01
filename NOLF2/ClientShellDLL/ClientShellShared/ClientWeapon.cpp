@@ -4790,28 +4790,41 @@ bool CClientWeapon::HasEnoughEnergy() const
 //
 //	ROUTINE:	CClientWeapon::IsFireBlockedByEnergy()
 //
-//	PURPOSE:	Retail 0x100984b0: without enough energy, a new shot cannot
-//				start. A shot that already started ends.
+//	PURPOSE:	Retail 0x100984b0: without enough energy, the fire key is
+//				ignored, except while the weapon fires, swats, reloads or
+//				changes. In these states the fire animation decides.
 //
 // ----------------------------------------------------------------------- //
 
 bool CClientWeapon::IsFireBlockedByEnergy() const
 {
-	if ( HasEnoughEnergy() )
+	if ( IsWeaponAvailable() && HasEnoughEnergy() )
 	{
 		return false;
 	}
+	return !IsStateFreeOfEnergyBlock( true );
+}
 
+bool CClientWeapon::IsWeaponAvailable() const
+{
+	return g_pPlayerStats && g_pPlayerStats->HaveWeapon( (uint8)m_nWeaponId );
+}
+
+// The retail state numbers differ from the port enum: retail has no
+// W_BEGIN_FIRING, W_END_FIRING or W_ARM_DEFENSE.
+bool CClientWeapon::IsStateFreeOfEnergyBlock( bool bFiringIsFree ) const
+{
 	switch ( GetState() )
 	{
-		case W_BEGIN_FIRING:
-		case W_FIRED:
+		case W_FIRING:
+			return bFiringIsFree;
 		case W_SWAT_DEFENSE:
 		case W_RELOADING:
-		case W_FIRING_NOAMMO:
-			return false;
-		default:
+		case W_DESELECT:
+		case W_AUTO_SWITCH:
 			return true;
+		default:
+			return false;
 	}
 }
 

@@ -109,6 +109,8 @@ protected:
 	// Retail 0x1001a2c0: at least one disc is away from the player.
 	bool          IsDiscAway() const;
 	bool          CanThrowDisc() const { return HasDiscToThrow() && HasEnoughEnergy(); }
+	// Retail 0x1001bc50 (Sequencer and Cluster): unlike the base, a disc away never blocks the fire key.
+	bool          IsDiscFireBlockedByEnergy() const;
 
 private:
 	// swat defense animations

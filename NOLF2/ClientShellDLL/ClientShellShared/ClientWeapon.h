@@ -193,6 +193,10 @@ protected:
 #ifdef _TRONBUILD
 	// True if the fire key must be ignored because the energy is too low.
 	virtual bool  IsFireBlockedByEnergy() const;
+	// Retail slot 97 (0x10098380). The port reads the weapon flag of the player stats.
+	bool          IsWeaponAvailable() const;
+	// Retail states 2, 4, 6, 9 and 10 of 0x100984b0 and 0x1001bc50.
+	bool          IsStateFreeOfEnergyBlock( bool bFiringIsFree ) const;
 
 	// Ask the server to take energy from the player. A negative amount gives energy.
 	static void   UseEnergy( float fAmount );

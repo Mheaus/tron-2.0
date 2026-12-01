@@ -21,24 +21,7 @@ bool CClientWeaponSequencerDisc::HasDiscToThrow() const
 	return g_pPlayerStats->GetAmmoCount( m_nAmmoId ) > m_pAmmo->GetMaxAmount( LTNULL ) - nDiscsAway;
 }
 
-// Retail 0x1001bc50. Unlike the base, a disc away never blocks the fire key.
-// The retail state numbers 4, 6, 9 and 10 are W_SWAT_DEFENSE, W_RELOADING,
-// W_DESELECT and W_AUTO_SWITCH. The port enum has other numbers.
 bool CClientWeaponSequencerDisc::IsFireBlockedByEnergy() const
 {
-	if ( HasEnoughEnergy() && HasDiscToThrow() )
-	{
-		return false;
-	}
-
-	switch ( GetState() )
-	{
-		case W_SWAT_DEFENSE:
-		case W_RELOADING:
-		case W_DESELECT:
-		case W_AUTO_SWITCH:
-			return false;
-		default:
-			return !IsDiscAway();
-	}
+	return IsDiscFireBlockedByEnergy();
 }
