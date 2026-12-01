@@ -49,6 +49,12 @@ const logFd = openSync(logPath, "w");
 const game = spawn("./Lithtech", args, { cwd: RUN, env, stdio: ["ignore", logFd, logFd] });
 let exited = false;
 game.on("exit", () => { exited = true; });
+for (const signal of ["SIGINT", "SIGTERM"]) {
+  process.on(signal, () => {
+    if (!exited) game.kill("SIGKILL");
+    process.exit(1);
+  });
+}
 const start = Date.now();
 const elapsed = () => (Date.now() - start) / 1000;
 const sleep = (s) => new Promise((r) => setTimeout(r, s * 1000));
