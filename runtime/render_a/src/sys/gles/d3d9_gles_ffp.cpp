@@ -282,6 +282,21 @@ bool StageUsesTexture(const FFPKey &k, int i)
            (aop != D3DTOP_DISABLE && (uses(k.alphaArg1[i]) || uses(k.alphaArg2[i]) || uses(k.alphaArg0[i])));
 }
 
+// Wine is_invalid_op: the op reads the texture argument of a stage that has no texture.
+bool OpReadsMissingTexture(int op, int arg0, int arg1, int arg2)
+{
+    auto tex = [](int arg) { return (arg & D3DTA_SELECTMASK) == D3DTA_TEXTURE; };
+    if (op == D3DTOP_DISABLE)
+        return false;
+    if (op == D3DTOP_BLENDTEXTUREALPHA || op == D3DTOP_BLENDTEXTUREALPHAPM)
+        return true;
+    if (tex(arg1) && op != D3DTOP_SELECTARG2)
+        return true;
+    if (tex(arg2) && op != D3DTOP_SELECTARG1)
+        return true;
+    return tex(arg0) && (op == D3DTOP_MULTIPLYADD || op == D3DTOP_LERP);
+}
+
 std::string GenFragmentShader(const FFPKey &k)
 {
     std::string s = "#version 300 es\nprecision highp float;\n";
@@ -304,14 +319,6 @@ std::string GenFragmentShader(const FFPKey &k)
     for (int i = 0; i < k.numStages; ++i)
     {
         std::string n = S(i);
-        if (StageUsesTexture(k, i) && !k.texType[i])
-        {
-            // Direct3D passes the previous result through a stage that reads a missing texture (Wine does the same).
-            // With MODULATE on stage 0, a texture-less draw then keeps its diffuse colour.
-            if (k.resultArg[i] == D3DTA_TEMP)
-                s += "  temp = current;\n";
-            continue;
-        }
         if (StageUsesTexture(k, i))
         {
             if (k.texType[i] == 2)
@@ -324,14 +331,20 @@ std::string GenFragmentShader(const FFPKey &k)
                 else
                     s += "  vec4 tex" + n + " = texture(uSampler" + n + ", vTex" + n + ".xy, uLodBias" + n + ");\n";
             }
+            else
+                s += "  vec4 tex" + n + " = vec4(0.0, 0.0, 0.0, 1.0);\n";
         }
         int cop = k.colorOp[i], aop = k.alphaOp[i];
-        std::string c = OpExpr(cop, i, ArgColor(k.colorArg0[i], i), ArgColor(k.colorArg1[i], i), ArgColor(k.colorArg2[i], i),
+        // Without a texture, a channel whose op reads the texture passes current through, as Wine does
+        // (MSDN: the missing texture argument defaults to D3DTA_DIFFUSE). A colour-only GUI quad keeps its colour.
+        bool bColorPass = !k.texType[i] && OpReadsMissingTexture(cop, k.colorArg0[i], k.colorArg1[i], k.colorArg2[i]);
+        bool bAlphaPass = !k.texType[i] && OpReadsMissingTexture(aop, k.alphaArg0[i], k.alphaArg1[i], k.alphaArg2[i]);
+        std::string c = bColorPass ? std::string("current.rgb") : OpExpr(cop, i, ArgColor(k.colorArg0[i], i), ArgColor(k.colorArg1[i], i), ArgColor(k.colorArg2[i], i),
                                ArgAlpha(k.colorArg1[i], i), true);
         std::string a;
-        if (cop == D3DTOP_DOTPRODUCT3)
+        if (cop == D3DTOP_DOTPRODUCT3 && !bColorPass)
             a = "res.r";
-        else if (aop == D3DTOP_DISABLE)
+        else if (aop == D3DTOP_DISABLE || bAlphaPass)
             a = "current.a";
         else
             a = OpExpr(aop, i, ArgAlpha(k.alphaArg0[i], i), ArgAlpha(k.alphaArg1[i], i), ArgAlpha(k.alphaArg2[i], i),
