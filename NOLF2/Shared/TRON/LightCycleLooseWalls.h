@@ -28,6 +28,10 @@ class CLightCycleLooseWalls
 		// A spike wall grows from vFrom to vTo at TrailSpikeSpeed, stays TrailSpikeDelay, then sinks in TrailDerezTime.
 		void	AddSpike(uint8 nColorId, const LTVector& vFrom, const LTVector& vTo);
 
+		// A cycle grows one spike at a time: a new spike stops the growth of the old one, which then waits and sinks.
+		// Retail (OBJECT.LTO 0x100bdbdf) moves the two growing walls of the cycle to the new spike.
+		void	StopSpikes(uint8 nColorId, float fNow);
+
 		void	Update(float fNow, float fFrameTime);
 
 		bool	Sweep(const LTVector& vFrom, const LTVector& vTo, LTVector* pvHit) const;

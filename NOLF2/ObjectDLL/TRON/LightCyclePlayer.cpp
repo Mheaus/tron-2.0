@@ -230,10 +230,26 @@ void CLightCyclePlayer::GiveLightCyclePowerup(uint8 nType)
 	SendSubMsg(LCI_POWERUP_GIVE, nType, -1.0f);
 }
 
-void CLightCyclePlayer::TakeLightCyclePowerup()
+void CLightCyclePlayer::TakeLightCyclePowerup(uint32 nTakerNameId)
 {
 	m_nHeldPowerup = kLCPowerup_None;
-	SendSubMsg(LCI_POWERUP_TAKEN, -1, -1.0f);
+	if (!m_pPlayer) return;
+	CAutoMessage cMsg;
+	cMsg.Writeuint8(MID_LIGHT_CYCLE_INFO);
+	cMsg.Writeuint8(LCI_POWERUP_TAKEN);
+	cMsg.Writeuint32(nTakerNameId);
+	g_pLTServer->SendToClient(cMsg.Read(), m_pPlayer->GetClient(), MESSAGE_GUARANTEED);
+}
+
+void CLightCyclePlayer::OnLightCycleGrab(uint8 nResult, uint32 nVictimNameId)
+{
+	if (!m_pPlayer) return;
+	CAutoMessage cMsg;
+	cMsg.Writeuint8(MID_LIGHT_CYCLE_INFO);
+	cMsg.Writeuint8(LCI_GRAB_RESULT);
+	cMsg.Writeuint8(nResult);
+	cMsg.Writeuint32(nVictimNameId);
+	g_pLTServer->SendToClient(cMsg.Read(), m_pPlayer->GetClient(), MESSAGE_GUARANTEED);
 }
 
 void CLightCyclePlayer::ForceLightCyclePowerupUse()

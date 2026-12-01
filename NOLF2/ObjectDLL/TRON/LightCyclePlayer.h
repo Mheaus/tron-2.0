@@ -35,7 +35,8 @@ class CLightCyclePlayer : public ILightCycleRider
 
 		virtual void	GiveLightCyclePowerup(uint8 nType);
 		virtual uint8	GetHeldLightCyclePowerup() const { return m_nHeldPowerup; }
-		virtual void	TakeLightCyclePowerup();
+		virtual void	TakeLightCyclePowerup(uint32 nTakerNameId);
+		virtual void	OnLightCycleGrab(uint8 nResult, uint32 nVictimNameId);
 		virtual void	OnLightCyclePowerupUsed() { m_nHeldPowerup = 0xff; }
 		virtual void	ForceLightCyclePowerupUse();
 		virtual void	StartLightCycleTurboCurse(float fDuration);

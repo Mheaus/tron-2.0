@@ -24,7 +24,8 @@ class ILightCycleRider
 		// Powerups that cross between cycles (grab, force use, turbo curse, wall reset).
 		virtual void	GiveLightCyclePowerup(uint8 /*nType*/) {}
 		virtual uint8	GetHeldLightCyclePowerup() const { return 0xff; }
-		virtual void	TakeLightCyclePowerup() {}
+		virtual void	TakeLightCyclePowerup(uint32 /*nTakerNameId*/) {}
+		virtual void	OnLightCycleGrab(uint8 /*nResult*/, uint32 /*nVictimNameId*/) {}
 		virtual void	OnLightCyclePowerupUsed() {}
 		virtual void	ForceLightCyclePowerupUse() {}
 		virtual void	StartLightCycleTurboCurse(float /*fDuration*/) {}

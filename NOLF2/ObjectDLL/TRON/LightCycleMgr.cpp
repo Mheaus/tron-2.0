@@ -537,6 +537,7 @@ void CLightCycleMgr::UseTrailSpike(HOBJECT hOwner, const LTVector& vFloorPoint, 
 	if (vRight.MagSqr() < 0.01f) return;
 	vRight.Normalize();
 	float fDist = CLightCycleButeMgr::Instance()->GetGlobals().fTrailSpikeDist;
+	m_LooseWalls.StopSpikes(pOwner->nColorId, g_pLTServer->GetTime());
 
 	// Retail (OBJECT.LTO 0x100bdac0): each wall starts 48 units to a side of the cycle point, so the cycle rides
 	// on through the gap, and grows outward.
@@ -552,6 +553,7 @@ void CLightCycleMgr::UseTrailSpike(HOBJECT hOwner, const LTVector& vFloorPoint, 
 		cMsg.Writeuint8(pOwner->nColorId);
 		cMsg.WriteLTVector(vFrom);
 		cMsg.WriteLTVector(vTo);
+		cMsg.Writebool(nSide < 0);
 		g_pLTServer->SendToClient(cMsg.Read(), LTNULL, MESSAGE_GUARANTEED);
 	}
 
@@ -722,13 +724,22 @@ void CLightCycleMgr::UsePowerup(HOBJECT hUser, uint8 nType)
 			if (pBest)
 			{
 				uint8 nTaken = pBest->pRider->GetHeldLightCyclePowerup();
-				pBest->pRider->TakeLightCyclePowerup();
-				if (pUser->pRider) pUser->pRider->GiveLightCyclePowerup(nTaken);
+				pBest->pRider->TakeLightCyclePowerup(pUser->nNameId);
+				if (pUser->pRider)
+				{
+					pUser->pRider->GiveLightCyclePowerup(nTaken);
+					pUser->pRider->OnLightCycleGrab(kLCGrab_FromCycle, pBest->nNameId);
+				}
 				if (m_bDebug) g_pLTServer->CPrint("LTCYCLE %s grabs %s from %s", ObjName(hUser).szName, g_aszLCPowerupNames[nTaken], ObjName(pBest->hObject).szName);
 			}
-			else if (!LightCyclePowerup::GiveNearest(hUser))
+			else if (LightCyclePowerup::GiveNearest(hUser))
 			{
-				g_pLTServer->CPrint("LightCycleMgr: no powerup to grab for %s.", ObjName(hUser).szName);
+				if (pUser->pRider) pUser->pRider->OnLightCycleGrab(kLCGrab_FromGrid, 0);
+			}
+			else
+			{
+				if (m_bDebug) g_pLTServer->CPrint("LTCYCLE %s finds no powerup to grab", ObjName(hUser).szName);
+				if (pUser->pRider) pUser->pRider->OnLightCycleGrab(kLCGrab_None, 0);
 			}
 		}
 		break;

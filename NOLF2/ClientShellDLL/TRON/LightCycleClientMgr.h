@@ -91,7 +91,7 @@ class CLightCycleClientMgr
 		void		HandlePowerupShow(ILTMessage_Read* pMsg);
 		void		HandlePowerupGive(ILTMessage_Read* pMsg);
 		void		ClearPowerupFX();
-		void		ShowRetailText(int nStringId);
+		void		ShowRetailText(int nStringId, uint32 nNameId = 0);
 
 		LTVector	GetLocalFloorPoint() const;
 		void		StartLocalTrail();
