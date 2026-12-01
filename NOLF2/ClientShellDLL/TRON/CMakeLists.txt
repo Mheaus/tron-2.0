@@ -273,7 +273,10 @@ add_library(${PROJECT_NAME} SHARED
     ScreenEndMission.cpp
     ScreenFailure.cpp
     ScreenGame.cpp
+    BaseScreenHost.cpp
+    HostConfig.cpp
     ScreenHost.cpp
+    ScreenHostConnection.cpp
     ScreenHostLevels.cpp
     ScreenHostMission.cpp
     ScreenJoin.cpp

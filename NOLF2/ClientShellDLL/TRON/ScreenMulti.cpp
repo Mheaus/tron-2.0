@@ -94,7 +94,7 @@ uint32 CScreenMulti::OnCommand(uint32 dwCommand, uintptr_t dwParam1, uint32 dwPa
 		}
 	case CMD_HOST:
 		{
-			m_pScreenMgr->SetCurrentScreen(SCREEN_ID_HOST);
+			m_pScreenMgr->SetCurrentScreen(SCREEN_ID_HOST_CONNECTION);
 			break;
 		}
 	default:

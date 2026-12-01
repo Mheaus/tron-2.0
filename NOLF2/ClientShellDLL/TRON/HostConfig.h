@@ -1,0 +1,66 @@
+// ----------------------------------------------------------------------- //
+//
+// MODULE  : HostConfig.h
+//
+// PURPOSE : Server configurations of the host screens (ServerData\<name>.txt)
+//
+// ----------------------------------------------------------------------- //
+
+#ifndef __HOST_CONFIG_H__
+#define __HOST_CONFIG_H__
+
+#include "ltbasetypes.h"
+#include <string>
+#include <vector>
+
+class CButeMgr;
+
+// Retail game type values of the [Settings] GameType key.
+enum HostGameType
+{
+	kHostGameDiscArena = 5,
+	kHostGameDiscTournament = 6,
+	kHostGameLightCycles = 7,
+};
+
+// One retail server configuration. The file keeps the sections that the port does not read.
+class CHostConfig
+{
+public:
+	CHostConfig();
+	~CHostConfig();
+
+	// Fills names with the configurations in ServerData, sorted.
+	static void	GetNames(std::vector<std::string>& names);
+
+	// Reads the configuration sName. If the file is missing, the values are the retail defaults.
+	bool		Load(const char* sName);
+	bool		Save();
+
+	bool		Create(const char* sName);
+	bool		Rename(const char* sNewName);
+	bool		Delete();
+
+	const std::string& GetName() const { return m_sName; }
+
+	std::string	m_sServerName;
+	std::string	m_sPassword;
+	uint8		m_nGameType;
+	uint16		m_nPort;
+	uint8		m_nBandwidth;
+	uint16		m_nBandwidthCustom;
+	bool		m_bLocked;
+	bool		m_bDedicated;
+	bool		m_bLANOnly;
+
+private:
+	void		SetDefaults();
+	static std::string GetFileName(const char* sName);
+
+	std::string	m_sName;
+	CButeMgr*	m_pBute;
+};
+
+CHostConfig& GetHostConfig();
+
+#endif
