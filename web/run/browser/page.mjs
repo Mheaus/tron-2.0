@@ -134,6 +134,25 @@ function handleWorkerMessage(data, audio) {
   }
 }
 
+// The player's choice is kept in localStorage. ?panner=hrtf or ?panner=equalpower overrides it for a test.
+const HRTF_KEY = 'lithtech.hrtf';
+function setupHrtf(audio) {
+  const box = $('hrtf');
+  const forced = query.get('panner');
+  if (forced) {
+    box.checked = forced.toLowerCase() === 'hrtf';
+    audio.setPanningModel(box.checked ? 'HRTF' : 'equalpower', `?panner=${forced}`);
+  } else {
+    box.checked = localStorage.getItem(HRTF_KEY) === '1';
+    audio.setPanningModel(box.checked ? 'HRTF' : 'equalpower', 'the page setting');
+  }
+  box.addEventListener('change', () => {
+    localStorage.setItem(HRTF_KEY, box.checked ? '1' : '0');
+    audio.setPanningModel(box.checked ? 'HRTF' : 'equalpower', 'the player changed the setting');
+    canvas.focus();
+  });
+}
+
 // files and paths: from the folder pick, or null to use the copy in OPFS.
 function start(files, paths) {
   if (worker) return;
@@ -143,6 +162,7 @@ function start(files, paths) {
   const audioState = createAudioStateBuffer();
   const audio = new AudioPlayer(audioState, log);
   audio.resume();
+  setupHrtf(audio);
   canvas.addEventListener('mousedown', () => audio.resume());
   worker = new Worker(new URL('engine-worker.mjs', import.meta.url), { type: 'module' });
   worker.onmessage = ({ data }) => handleWorkerMessage(data, audio);

@@ -76,6 +76,7 @@ export class AudioPlayer {
     this.listenerPosition = [0, 0, 0];
     this.loggedLong = new Set();
     this.trace = new URLSearchParams(location.search).has('audiotrace');
+    this.panningModel = 'equalpower';
     this.ctx.onstatechange = () => log(`audio: context ${this.ctx.state}`);
     this.sample = new Float32Array(this.analyser.fftSize);
     setInterval(() => this.measure(), 100);
@@ -84,6 +85,24 @@ export class AudioPlayer {
       if (document.hidden) this.ctx.suspend();
       else this.resume();
     });
+  }
+
+  // 'HRTF' sounds right on headphones and costs more per voice; 'equalpower' is a plain stereo pan.
+  // Retail on Windows asked DirectSound for its full HRTF on each 3D buffer.
+  setPanningModel(model, reason) {
+    if (model !== 'HRTF' && model !== 'equalpower') {
+      this.log(`audio: unknown panning model ${model}, keeping ${this.panningModel}`);
+      return;
+    }
+    this.panningModel = model;
+    let changed = 0;
+    for (const s of this.sources.values()) {
+      if (s.panner) {
+        s.panner.panningModel = model;
+        changed++;
+      }
+    }
+    this.log(`audio: 3D panning model ${model} (${reason}), ${changed} live panners changed`);
   }
 
   resume() {
@@ -105,7 +124,7 @@ export class AudioPlayer {
   panner(s) {
     if (!s.panner) {
       s.panner = new PannerNode(this.ctx, {
-        panningModel: 'equalpower', distanceModel: 'inverse', refDistance: s.ref, maxDistance: s.max, rolloffFactor: 1,
+        panningModel: this.panningModel, distanceModel: 'inverse', refDistance: s.ref, maxDistance: s.max, rolloffFactor: 1,
       });
       s.panner.connect(s.gain);
     }

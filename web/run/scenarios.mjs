@@ -168,6 +168,24 @@ export const SCENARIOS = {
     ],
   },
 
+  // The Headphones (HRTF) checkbox: the live panners change at once, the sound keeps playing, and the
+  // choice stays in localStorage. It ends unchecked, so later runs of the profile start with equalpower.
+  'hrtf-toggle': {
+    query: '?arg=%2Brunworld&arg=worlds/retailsingleplayer/m01-01',
+    steps: [
+      { waitFor: /input: the engine wants the pointer/, timeout: 120000 },
+      { waitFor: /audio: 3D panning model equalpower \(the page setting\)/, timeout: 1000 },
+      { wait: 12000, mark: true, clickSelector: '#hrtf' },
+      { waitFor: /audio: 3D panning model HRTF \(the player changed the setting\), [1-9]\d* live panners changed/, since: 'mark', timeout: 3000 },
+      { mark: true, eval: "localStorage.getItem('lithtech.hrtf')" },
+      // The next 10 s audio report comes after the switch: the HRTF panners give sound.
+      { waitFor: /audio: \d+ batches.*output rms max 0\.0*[1-9]/, since: 'mark', timeout: 15000 },
+      { wait: 1000, mark: true, clickSelector: '#hrtf' },
+      { waitFor: /audio: 3D panning model equalpower \(the player changed the setting\)/, since: 'mark', timeout: 3000 },
+    ],
+    checks: (text) => ({ noAudioError: !/audio: unknown panning model|OpenAL error/.test(text) }),
+  },
+
   // Load time to the main menu. Use with NET_THROTTLE, SERVE_NO_BR=1 and PAGE_QUERY=syncmodules.
   'load-time': {
     steps: [{ waitFor: /screen: ScreenMain/, timeout: 300000 }],

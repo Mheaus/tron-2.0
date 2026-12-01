@@ -131,6 +131,7 @@ node web/run/probe-host.mjs Safari 2600               # what a browser offers, n
 | `brightness` | the brightness slider of the Display screen turns the gamma pass on and off |
 | `m0201-play`, `m0202-play`, `m0501-play` | play steps in `m02-01` (on foot), `m02-02` and the Seeker level `m05-01` |
 | `lc0101-play` | the first light cycle race: `lithtechConsole` sends `STARTLIGHTCYCLE`, then the camera keys by position (`M`, `Ù` on AZERTY), a turn, a crash |
+| `hrtf-toggle` | the Headphones (HRTF) checkbox in `m01-01`: the live panners change, the sound goes on |
 | `load-time` | the time to the main menu, for `NET_THROTTLE`, `SERVE_NO_BR=1` and `PAGE_QUERY=syncmodules` |
 | `boot-syncmodules` | the side modules compiled on the engine thread (`?syncmodules`), to measure the streaming compile |
 
@@ -190,7 +191,7 @@ The build writes a brotli copy (`.br`) of each page file; `serve.mjs` sends it w
   SwiftShader in Docker gives 2–30 fps.
 - **Safari:** no Keyboard Lock, so Escape always ends fullscreen and pointer lock. The page then sends
   Escape to the game, which opens its menu. Sound, input and the player data were not tested in Safari.
-- **Sound:** no Doppler effect. The panner uses `equalpower`. Beyond `AL_MAX_DISTANCE`, the page places the panner at the max distance in the same direction, so the gain stays as with OpenAL's default `AL_INVERSE_DISTANCE_CLAMPED`. `AL_PITCH` (the game time scale) sets `playbackRate`.
+- **Sound:** no Doppler effect. The panner uses `equalpower`, or `HRTF` when the player ticks "Headphones (HRTF)" (kept in `localStorage`; `?panner=hrtf` or `?panner=equalpower` overrides it). Retail on Windows used DirectSound's full HRTF on each 3D buffer. Beyond `AL_MAX_DISTANCE`, the page places the panner at the max distance in the same direction, so the gain stays as with OpenAL's default `AL_INVERSE_DISTANCE_CLAMPED`. `AL_PITCH` (the game time scale) sets `playbackRate`.
 - **Gamma:** `Present` draws through a 256×1 lookup texture when the ramp is not the identity (shared with
   the macOS build). The player profile saves the gamma, so a test that sets `+GammaR` changes later runs of the
   same browser profile. `LT_DEBUG_GAMMA=1` logs one pixel before and after the pass.
