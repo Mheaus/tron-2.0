@@ -186,7 +186,7 @@ int CHUDWeapon::GetShotCount() const
 	return (int)(fCost / fAvailable);
 }
 
-// Retail CSHELL.DLL 1003ee2f: font 0, height 20, white, drop shadow, at the box corner plus AmmoCountOffset.
+// Retail CSHELL.DLL 1003ee2f: font 0, height 20, white, at the bottom-left box corner plus AmmoCountOffset.
 void CHUDWeapon::RenderShotCount()
 {
 	int nCount = GetShotCount();
@@ -213,8 +213,8 @@ void CHUDWeapon::RenderShotCount()
 	if (m_nShotCount <= 0)
 		return;
 
-	float x = m_BasePrim.verts[0].x + (float)m_CountOffset.x;
-	float y = m_BasePrim.verts[0].y + (float)m_CountOffset.y;
+	float x = (float)((int)m_BasePrim.verts[3].x + m_CountOffset.x);
+	float y = (float)((int)m_BasePrim.verts[3].y + m_CountOffset.y);
 	m_pCountStr->SetColor(argbBlack);
 	m_pCountStr->SetPosition(x + 1.0f, y + 1.0f);
 	m_pCountStr->Render();
