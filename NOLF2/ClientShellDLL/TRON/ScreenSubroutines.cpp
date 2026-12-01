@@ -297,6 +297,19 @@ LTBOOL CScreenSubroutines::Build()
 	return LTTRUE;
 }
 
+void CScreenSubroutines::ScreenDimsChanged()
+{
+	CBaseScreen::ScreenDimsChanged();
+
+	m_SystemMemoryCtrl.ApplyScreenLayout();
+	m_CombatCtrl.ApplyScreenLayout();
+	m_DefenseCtrl.ApplyScreenLayout();
+	m_UtilityCtrl.ApplyScreenLayout();
+	for (int i = 0; i < (int)ARRAY_LEN(m_ProcCtrl); i++)
+		m_ProcCtrl[i].ApplyScreenLayout();
+	m_OptimizerCtrl.ApplyScreenLayout();
+}
+
 // ----------------------------------------------------------------------- //
 //
 //	ROUTINE:	CScreenSubroutines::OnFocus

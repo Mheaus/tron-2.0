@@ -51,6 +51,7 @@ public:
 
 	// This is called when the screen gets or loses focus
     virtual void    OnFocus(LTBOOL bFocus);
+	virtual void	ScreenDimsChanged();
 
 	LTBOOL		OnMouseMove(int x, int y);
 	LTBOOL		OnLButtonDown(int x, int y);

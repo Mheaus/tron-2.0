@@ -690,6 +690,10 @@ LTBOOL CArcCtrl::Init()
 
 	m_fInnerRadius			= 100.0f;
 	m_fOuterRadius			= 200.0f;
+	m_BasePosition.x		= 320;
+	m_BasePosition.y		= 240;
+	m_fBaseInnerRadius		= m_fInnerRadius;
+	m_fBaseOuterRadius		= m_fOuterRadius;
 	m_fThreshold			= 0.0f;
 
 	m_nNumSegments			= 24;
@@ -736,16 +740,27 @@ LTBOOL CArcCtrl::Init(LTIntPt pos, float fInner, float fOuter, int nNumSegments)
 {
 	LTBOOL bResult = Init();
 
-	float sx = Get4x3Scale();
-
-	m_Position.x = (int)To4x3ScreenX((float)pos.x);
-	m_Position.y = (int)To4x3ScreenY((float)pos.y);
-
-	m_fInnerRadius = fInner * sx;
-	m_fOuterRadius = fOuter * sx;
+	m_BasePosition = pos;
+	m_fBaseInnerRadius = fInner;
+	m_fBaseOuterRadius = fOuter;
+	ApplyScreenLayout();
 	m_nNumSegments = nNumSegments;
 
 	return bResult;
+}
+
+// Build() makes the sectors again and loses their pieces. Only the outlines need it.
+void CArcCtrl::ApplyScreenLayout()
+{
+	float sx = Get4x3Scale();
+
+	m_Position.x = (int)To4x3ScreenX((float)m_BasePosition.x);
+	m_Position.y = (int)To4x3ScreenY((float)m_BasePosition.y);
+	m_fInnerRadius = m_fBaseInnerRadius * sx;
+	m_fOuterRadius = m_fBaseOuterRadius * sx;
+
+	if (m_bShowOutlines)
+		m_bHasChangedAppearance = LTTRUE;
 }
 
 // ----------------------------------------------------------------------- //

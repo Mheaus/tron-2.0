@@ -99,6 +99,11 @@ void COptimizerCtrl::Init(HOBJECT hLive, HOBJECT hDead, HOBJECT hBack)
 	ShowObject(m_hDead, false);
 	PlayAnim(m_hBack, "loop", true);
 
+	ApplyScreenLayout();
+}
+
+void COptimizerCtrl::ApplyScreenLayout()
+{
 	LTRect rect = g_pLayoutMgr->GetScreenCustomRect(SCREEN_ID_SUBROUTINES, "OptimizerHitRect");
 	m_HitRect.left = (int)To4x3ScreenX((float)rect.left);
 	m_HitRect.top = (int)To4x3ScreenY((float)rect.top);
