@@ -213,6 +213,7 @@ enum SwitchingWorldsState
 #define MID_ANNOUNCEMENT						189	// Server to client: ANNOUNCEMENT, uint32 string id, uint32 build points. Retail id 127.
 #define MID_ANNOUNCEMENT_FINAL_VERSION			194	// Server to client: ANNOUNCEMENTFINALVERSIONNUMBER, no data. Retail id 244.
 #define MID_CONTINUOUS_FIRE_RELEASE				195	// Client to player object (object message): the fire key of a continuous fire weapon goes up. uint8 damage type. Retail id 140.
+#define MID_HIT_BY_CORRUPTION					196	// Server to client: infected ammo hits the player, or TESTHITBYCORRUPTION. No data. Retail id 151.
 #endif
 
 #define MID_SAVE_GAME                           181
