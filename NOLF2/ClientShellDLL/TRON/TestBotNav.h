@@ -1,0 +1,29 @@
+#ifndef __TEST_BOT_NAV_H__
+#define __TEST_BOT_NAV_H__
+
+#include "ltbasetypes.h"
+#include <string>
+#include <vector>
+
+// The local path search of the test bot, for the places without AI volumes. It probes the world with rays
+// on a grid of floor cells: a floor ray finds the floor of each cell, a knee and a chest ray test the
+// passage to the next cell. A step up to fMaxClimb needs a jump, and a gap up to two cells is a jump.
+namespace TestBotNav
+{
+	struct PathPoint
+	{
+		LTVector	vPos;		// a floor point
+		bool		bJump;		// the player must jump on the way from the last point to this one
+	};
+
+	// The highest floor under the point, from fTop down 4000 units. False if none.
+	bool	FloorUnder(float x, float z, float fTop, float& fFloor);
+
+	// vFrom is the feet of the player. If bFloorGoal is false, vTo is the centre of an object: a floor
+	// from 250 under it to 200 over it is a goal. False if no path is found; sNote then tells why.
+	// fMaxClimb is the highest ledge that a jump reaches.
+	bool	Plan(const LTVector& vFrom, const LTVector& vTo, float fRadius, bool bFloorGoal, float fMaxClimb,
+				std::vector<PathPoint>& aPath, std::string& sNote);
+}
+
+#endif

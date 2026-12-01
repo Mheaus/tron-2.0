@@ -51,6 +51,10 @@ public:
 #ifdef _TRONBUILD
 	// Retail closes a window with Escape only if its DecisionObject is Escapable.
 	bool	IsEscapable() const { return m_bArchiveBin || m_bEscapable; }
+	// The test bot reads the window.
+	bool	IsArchiveBin() const { return m_bArchiveBin; }
+	const CHUDArchiveBin&	GetArchiveBin() const { return m_ArchiveBin; }
+	uint32	GetChoiceID(int nChoice) const { return m_nChoiceID[nChoice]; }
 #endif
 
 	HOBJECT GetObject() { return m_hObject; }
@@ -82,6 +86,7 @@ protected:
 	CHUDArchiveBin		m_ArchiveBin;
 	bool				m_bEscapable;
 	bool				m_bHasChoice[MAX_DECISION_CHOICES];
+	uint32				m_nChoiceID[MAX_DECISION_CHOICES];
 #endif
 
 };
