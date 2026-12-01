@@ -270,6 +270,18 @@ bool CTronPlayerObj::HandleMessageProjectile( HOBJECT hSender,
 			return true;
 		}
 
+		case MPROJ_BLOCKED:
+		{
+			// Retail 0x10062892: the disc gives the impact type of the block, and the client plays its view effect.
+			uint8 nImpactType = pMsg->Readuint8();
+			CAutoMessage cMsg;
+			cMsg.Writeuint8( MID_PROJECTILE );
+			cMsg.Writeuint8( MPROJ_BLOCKED );
+			cMsg.Writeuint8( nImpactType );
+			g_pLTServer->SendToClient( cMsg.Read(), m_hClient, MESSAGE_GUARANTEED );
+			return true;
+		}
+
 		case MPROJ_START_HOLD_BLOCK:
 		case MPROJ_END_HOLD_BLOCK:
 		{
@@ -1131,16 +1143,6 @@ static bool IsBlockableDamage( DamageType eType )
 	}
 }
 
-void CTronPlayerObj::SendBlockedMessage( float fDefense ) const
-{
-	CAutoMessage cMsg;
-	cMsg.Writeuint8( MID_PROJECTILE );
-	cMsg.Writeuint8( MPROJ_BLOCKED );
-	cMsg.Writeuint8( m_cDefendType );
-	cMsg.Writefloat( fDefense );
-	g_pLTServer->SendToClient( cMsg.Read(), m_hClient, MESSAGE_GUARANTEED );
-}
-
 bool CTronPlayerObj::FilterDamage( DamageStruct *pDamageStruct )
 {
 	if ( IsDefending() && IsBlockableDamage( pDamageStruct->eType ) )
@@ -1152,11 +1154,6 @@ bool CTronPlayerObj::FilterDamage( DamageStruct *pDamageStruct )
 		if ( getenv( "LT_DEBUG_DAMAGE" ) )
 		{
 			g_pLTServer->CPrint( "LTBLOCK type=%d defense=%.2f damage %.1f -> %.1f", (int)pDamageStruct->eType, fDefense, fBefore, LTMAX( pDamageStruct->fDamage, 0.0f ) );
-		}
-
-		if ( fDefense > 0.0f && WMGR_INVALID_ID != pDamageStruct->nAmmoId )
-		{
-			SendBlockedMessage( fDefense );
 		}
 
 		// Retail: a block that stops all the damage cancels the hit.

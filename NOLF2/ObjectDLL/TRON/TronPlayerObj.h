@@ -86,7 +86,6 @@ class CTronPlayerObj : public CPlayerObj
 		virtual bool	FilterDamage( DamageStruct *pDamageStruct );
 
 		// tell the client that the hold block stopped a part of a hit
-		void			SendBlockedMessage( float fDefense ) const;
 
 		// damage handling (after damage has been dealt)
 		virtual void	HandleDamage(const DamageStruct& damage);
