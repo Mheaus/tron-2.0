@@ -442,6 +442,16 @@ BEGIN
     IDS_ACTIONSTRING_TOGGLE_MATCHES "ToggleMatches"
     IDS_ACTIONSTRING_VIEW_HELP "ViewHelp"
     IDS_ACTIONSTRING_VIEW_EMAIL "ViewEmail"
+    IDS_LC_THIRDPERSON_CAM "Light cycle 3rd person camera"
+    IDS_HELP_LC_THIRDPERSON_CAM "Specifies the default camera view while on a light cycle"
+    IDS_LC_CAM_SPEED "Light cycle camera speed"
+    IDS_HELP_LC_CAM_SPEED "Speed that the light cycle camera automatically swings around your cycle."
+    IDS_LC_CAM_DELAY "Light cycle camera delay"
+    IDS_HELP_LC_CAM_DELAY "Delay before the light cycle camera attempts to move behind your cycle."
+    IDS_LC_DIALOG "Light cycle dialogue"
+    IDS_HELP_LC_DIALOG "Toggles light cycle dialogue."
+    IDS_LC_INVERT_MOUSE "Invert light cycle camera control"
+    IDS_HELP_LC_INVERT_MOUSE "Inverts the y-axis on your mouse camera controls while on a light cycle."
 END
 
 #endif    // English (U.S.) resources

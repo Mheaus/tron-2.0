@@ -5295,6 +5295,16 @@
 #define IDS_ACTIONSTRING_TOGGLE_MATCHES 30110
 #define IDS_ACTIONSTRING_VIEW_HELP      30111
 #define IDS_ACTIONSTRING_VIEW_EMAIL     30112
+#define IDS_LC_THIRDPERSON_CAM          30113
+#define IDS_HELP_LC_THIRDPERSON_CAM     30114
+#define IDS_LC_CAM_SPEED                30115
+#define IDS_HELP_LC_CAM_SPEED           30116
+#define IDS_LC_CAM_DELAY                30117
+#define IDS_HELP_LC_CAM_DELAY           30118
+#define IDS_LC_DIALOG                   30119
+#define IDS_HELP_LC_DIALOG              30120
+#define IDS_LC_INVERT_MOUSE             30121
+#define IDS_HELP_LC_INVERT_MOUSE        30122
 
 // Next default values for new objects
 // 

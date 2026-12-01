@@ -43,7 +43,10 @@ CScreenGame::CScreenGame()
 	m_nWeaponSway = 0;
 	m_nPickupMsgDur = 0;
 	m_bObjMessages = LTTRUE;
-
+	m_bLCThirdPersonCam = LTTRUE;
+	m_nLCCamSpeed = 2;
+	m_nLCCamLag = 5;
+	m_bLCDialog = LTTRUE;
 }
 
 CScreenGame::~CScreenGame()
@@ -136,6 +139,23 @@ LTBOOL CScreenGame::Build()
 	pToggle->SetOnString(szYes);
 	pToggle->SetOffString(szNo);
 
+	// The light cycle rows of the retail screen (CSHELL 0x1005b749..0x1005b8e5).
+	pToggle = AddToggle(IDS_LC_THIRDPERSON_CAM, IDS_HELP_LC_THIRDPERSON_CAM, kGap, &m_bLCThirdPersonCam );
+	pToggle->SetOnString(szYes);
+	pToggle->SetOffString(szNo);
+
+	pSlider=AddSlider(IDS_LC_CAM_SPEED, IDS_HELP_LC_CAM_SPEED, kGap, kWidth, -1, &m_nLCCamSpeed);
+	pSlider->SetSliderRange(0, 40);
+	pSlider->SetSliderIncrement(1);
+
+	pSlider=AddSlider(IDS_LC_CAM_DELAY, IDS_HELP_LC_CAM_DELAY, kGap, kWidth, -1, &m_nLCCamLag);
+	pSlider->SetSliderRange(0, 11);
+	pSlider->SetSliderIncrement(1);
+
+	pToggle = AddToggle(IDS_LC_DIALOG, IDS_HELP_LC_DIALOG, kGap, &m_bLCDialog );
+	pToggle->SetOnString(szYes);
+	pToggle->SetOffString(szNo);
+
 	// Make sure to call the base class
 	if (! CBaseScreen::Build()) return LTFALSE;
 
@@ -175,6 +195,10 @@ void CScreenGame::OnFocus(LTBOOL bFocus)
 		m_nWeaponSway = pProfile->m_nWeaponSway;
 		m_nPickupMsgDur = pProfile->m_nMsgDur;
 		m_bObjMessages = pProfile->m_bObjMessages;
+		m_bLCThirdPersonCam = pProfile->m_bLCThirdPersonCam;
+		m_nLCCamSpeed = pProfile->m_nLCCamSpeed;
+		m_nLCCamLag = pProfile->m_nLCCamLag;
+		m_bLCDialog = pProfile->m_bLCDialog;
 
         UpdateData(LTFALSE);
 	}
@@ -191,6 +215,10 @@ void CScreenGame::OnFocus(LTBOOL bFocus)
 		pProfile->m_nWeaponSway = m_nWeaponSway;
 		pProfile->m_nMsgDur = m_nPickupMsgDur;
 		pProfile->m_bObjMessages = m_bObjMessages;
+		pProfile->m_bLCThirdPersonCam = m_bLCThirdPersonCam;
+		pProfile->m_nLCCamSpeed = m_nLCCamSpeed;
+		pProfile->m_nLCCamLag = m_nLCCamLag;
+		pProfile->m_bLCDialog = m_bLCDialog;
 
 		pProfile->ApplyGameOptions();
 		pProfile->Save();

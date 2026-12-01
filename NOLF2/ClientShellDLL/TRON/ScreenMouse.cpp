@@ -12,6 +12,7 @@
 #include "ScreenMouse.h"
 #include "ScreenMgr.h"
 #include "ScreenCommands.h"
+#include "ClientRes.h"
 #include "GameSettings.h"
 #include "InterfaceMgr.h"
 
@@ -31,6 +32,7 @@ CScreenMouse::CScreenMouse()
 {
 
     m_bInvertY = LTFALSE;
+    m_bInvertLCMouse = LTFALSE;
     m_bMouseLook = LTFALSE;
 	m_nInputRate = 0;
 	m_nSensitivity = 0;
@@ -79,6 +81,10 @@ LTBOOL CScreenMouse::Build()
 	pToggle->SetOnString(szYes);
 	pToggle->SetOffString(szNo);
 
+	pToggle = AddToggle(IDS_LC_INVERT_MOUSE, IDS_HELP_LC_INVERT_MOUSE, kGap, &m_bInvertLCMouse );
+	pToggle->SetOnString(szYes);
+	pToggle->SetOffString(szNo);
+
 	CLTGUISlider *pSlider = AddSlider(IDS_VEHICLETURN, IDS_HELP_VEHICLETURN, kGap, kWidth, -1, &m_nVehicleTurn);
 	pSlider->SetSliderRange(50, 150);
 	pSlider->SetSliderIncrement(5);
@@ -108,6 +114,7 @@ void CScreenMouse::OnFocus(LTBOOL bFocus)
 		pProfile->SetMouse();
 		m_bMouseLook = pProfile->m_bMouseLook;
 		m_bInvertY = pProfile->m_bInvertY;
+		m_bInvertLCMouse = pProfile->m_bInvertLCMouse;
 
 		m_nInputRate = pProfile->m_nInputRate;
 
@@ -123,6 +130,7 @@ void CScreenMouse::OnFocus(LTBOOL bFocus)
 
 		pProfile->m_bMouseLook = m_bMouseLook;
 		pProfile->m_bInvertY = m_bInvertY;
+		pProfile->m_bInvertLCMouse = m_bInvertLCMouse;
 		pProfile->m_nInputRate = m_nInputRate;
 		pProfile->m_nSensitivity = m_nSensitivity;
 		pProfile->m_nVehicleTurn = m_nVehicleTurn;
