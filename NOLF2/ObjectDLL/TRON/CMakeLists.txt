@@ -27,6 +27,15 @@ add_library(${PROJECT_NAME} SHARED
     ../ObjectShared/AIGoalAnimate.cpp
     AIGoalRezIn.cpp
     AIGoalExitLevelByRezOut.cpp
+    AIGoalSeekerHitch.cpp
+    AIGoalSeekerHitchDown.cpp
+    AIHumanStateSeekerHitchDown.cpp
+    AttachedExplosion.cpp
+    AIGoalGlitch.cpp
+    BodyStatePranksterImplode.cpp
+    AIGoalFConMonster.cpp
+    BossButes.cpp
+    Thorne.cpp
     ../ObjectShared/AIGoalApprehend.cpp
     ../ObjectShared/AIGoalAssassinate.cpp
     ../ObjectShared/AIGoalAttack.cpp
@@ -340,7 +349,13 @@ add_library(${PROJECT_NAME} SHARED
     BinaryBit.cpp
     CoreDump.cpp
     IONode.cpp
+    ConsoleVarRamp.cpp
+    CamFX.cpp
+    Finder.cpp
+    EnergyZone.cpp
+    TronTurret.cpp
     ArchiveBin.cpp
+    BuildNote.cpp
     TronItem.cpp
     DiscDeflector.cpp
     GlobalsInit.cpp
@@ -348,13 +363,28 @@ add_library(${PROJECT_NAME} SHARED
     PatchRoutine.cpp
     ProjectileBall.cpp
     SecRezzer.cpp
+    Optimizer.cpp
+    InfoString.cpp
     ProjectileClusterAutoBurstDisc.cpp
     ProjectileClusterDisc.cpp
+    ProjectilePrankster.cpp
+    SubroutineButes.cpp
     ProjectileDisc.cpp
     SkeletonObject.cpp
     Stdafx.cpp
     TronGameServerShell.cpp
-    TronPlayerObj.cpp)
+    TronPlayerObj.cpp
+    UtilitySubroutineState.cpp
+    CharacterProfile.cpp
+    ../../Shared/TRON/LightCycleButeMgr.cpp
+    ../../Shared/TRON/LightCycleTrail.cpp
+    LightCyclePlayer.cpp
+    AILightCycle.cpp
+    LightCycleZone.cpp
+    LightCyclePowerup.cpp
+    ../../Shared/TRON/LightCycleSpeed.cpp
+    ../../Shared/TRON/LightCycleLooseWalls.cpp
+    LightCycleDialog.cpp)
 
 set_target_properties(${PROJECT_NAME}
     PROPERTIES OUTPUT_NAME Object

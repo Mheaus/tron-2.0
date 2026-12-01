@@ -78,6 +78,36 @@ class CVersionMgr
 		static const TSaveVersion	kSaveVersion__TronNotes;
 		// Tron port saves from this version on store the InvalidPSetCommand of an archive bin.
 		static const TSaveVersion	kSaveVersion__TronArchiveBinPSetCmd;
+		// Tron port saves from this version on store the mission and level where the player got each note.
+		static const TSaveVersion	kSaveVersion__TronNoteWhere;
+		// Tron port saves from this version on store the damage scalar and the minimum hit points of a destructible.
+		static const TSaveVersion	kSaveVersion__TronDamageScalar;
+		// Tron port saves from this version on store the general inventory of a body.
+		static const TSaveVersion	kSaveVersion__TronBodyInventory;
+		// Tron port saves from this version on store the retail binary bit fields.
+		static const TSaveVersion	kSaveVersion__TronBinaryBit;
+		static const TSaveVersion	kSaveVersion__TronLightCycle;
+		// Tron port saves from this version on store the console variable ramps of the client.
+		static const TSaveVersion	kSaveVersion__TronConsoleVarRamps;
+		// Tron port saves from this version on store the string id of the talk icon of an AI.
+		static const TSaveVersion	kSaveVersion__TronTalkIconString;
+		// Tron port saves from this version on store the read flag of each note.
+		static const TSaveVersion	kSaveVersion__TronNoteRead;
+		// Tron port saves from this version on store the corruption cells of each subroutine.
+		static const TSaveVersion	kSaveVersion__TronCorruptCells;
+		// Tron port saves from this version on store the Escapable flag and the window style of a DecisionObject.
+		static const TSaveVersion	kSaveVersion__TronDecisionEscapable;
+		// Tron port saves from this version on store the animation state of an IONode.
+		static const TSaveVersion	kSaveVersion__TronIONodeState;
+		// Tron port saves from this version on store the performance ratings and the Jet version of the client,
+		// and the rating maxima of the server player.
+		static const TSaveVersion	kSaveVersion__TronRatings;
+		// Tron port saves from this version on store the hit box and the skeleton of Thorne.
+		static const TSaveVersion	kSaveVersion__TronThorneHitBox;
+		// Tron port saves from this version on store the attack side of an AI.
+		static const TSaveVersion	kSaveVersion__TronAttackSide;
+		// Tron port saves from this version on store the retail power armor fields and the volume lock of the AI movement.
+		static const TSaveVersion	kSaveVersion__TronPowerArmor;
 #endif
 	private:
 		static const TSaveVersion	kSaveVersion__CurrentBuild;

@@ -1,569 +1,781 @@
-/****************************************************************************
-;
-;	MODULE:			LightCycleMgr.cpp
-;
-;	PURPOSE:		Light Cycle Manager (SERVER) for TRON
-;
-;	HISTORY:		4/19/2002 [kml] This file was created
-;
-;	COMMENT:		Copyright (c) 2002, Monolith Productions, Inc.
-;
-****************************************************************************/
-
 #include "StdAfx.h"
 #include "LightCycleMgr.h"
+#include "LightCycleShared.h"
+#include "LightCycleButeMgr.h"
 #include "MsgIDs.h"
+#include "PlayerObj.h"
+#include "CharacterMgr.h"
+#include "LightCyclePowerup.h"
+#include <stdlib.h>
 
 CLightCycleMgr* g_pLightCycleMgr = NULL;
 
-// ----------------------------------------------------------------------- //
-//
-//	ROUTINE:	LIGHT_CYCLIST::~LIGHT_CYCLIST
-//
-//	PURPOSE:	Destructor
-//
-// ----------------------------------------------------------------------- //
-LIGHT_CYCLIST::~LIGHT_CYCLIST()
+namespace
 {
-	std::vector<LIGHT_CYCLE_TRAIL*>::iterator iter;
-	for(iter=collTrails.begin();iter!=collTrails.end();iter++)
-	{
-		debug_delete(*iter);
-	}
-}
+	const float kAddDelay = 0.2f;
 
-// ----------------------------------------------------------------------- //
-//
-//	ROUTINE:	LIGHT_CYCLIST::FindTrail
-//
-//	PURPOSE:	Looks for a trail in the list by unique ID (word)
-//
-// ----------------------------------------------------------------------- //
-LIGHT_CYCLE_TRAIL* LIGHT_CYCLIST::FindTrail(uint16 wTrailID)
-{
-	std::vector<LIGHT_CYCLE_TRAIL*>::iterator iter;
-	for(iter=collTrails.begin();iter!=collTrails.end();iter++)
+	// A missile that hits nothing ends after this time. Not taken from retail.
+	const float kMissileLifeTime = 4.0f;
+	// A missile that passes this near the floor point of a cycle hits it. Not taken from retail.
+	const float kMissileHitRadius = 48.0f;
+	const float kMissileHeight = 24.0f;
+	const float kSpikeGap = 48.0f;
+
+	float DistanceXZ(const LTVector& v, const LTVector& a, const LTVector& b)
 	{
-		if((*iter)->wID == wTrailID)
-			return(*iter);
+		float abx = b.x - a.x, abz = b.z - a.z;
+		float fLenSqr = abx * abx + abz * abz;
+		float t = 0.0f;
+		if (fLenSqr > 0.0f)
+		{
+			t = LTCLAMP(((v.x - a.x) * abx + (v.z - a.z) * abz) / fLenSqr, 0.0f, 1.0f);
+		}
+		float dx = v.x - (a.x + abx * t);
+		float dz = v.z - (a.z + abz * t);
+		return sqrtf(dx * dx + dz * dz);
 	}
 
-	return NULL;
+	struct ObjName
+	{
+		explicit ObjName(HOBJECT hObj) { szName[0] = '\0'; if (hObj) g_pLTServer->GetObjectName(hObj, szName, sizeof(szName)); }
+		char szName[64];
+	};
 }
 
-// ----------------------------------------------------------------------- //
-//
-//	ROUTINE:	CLightCycleMgr::CLightCycleMgr
-//
-//	PURPOSE:	Constructor
-//
-// ----------------------------------------------------------------------- //
 CLightCycleMgr::CLightCycleMgr()
 {
+	m_bDebug = false;
+	m_hLastHitOwner = LTNULL;
+	m_nNextId = 0;
+	m_nNextMissileId = 0;
 }
 
-// ----------------------------------------------------------------------- //
-//
-//	ROUTINE:	CLightCycleMgr::Init
-//
-//	PURPOSE:	Initialization
-//
-// ----------------------------------------------------------------------- //
 bool CLightCycleMgr::Init()
 {
+	Term();
 	g_pLightCycleMgr = this;
-	m_bUpdating = true;
+	m_bDebug = getenv("LT_DEBUG_LIGHTCYCLE") != NULL;
+	CLightCycleButeMgr::Instance();
 	return true;
 }
 
-// ----------------------------------------------------------------------- //
-//
-//	ROUTINE:	CLightCycleMgr::Term
-//
-//	PURPOSE:	Cleanup
-//
-// ----------------------------------------------------------------------- //
 void CLightCycleMgr::Term()
 {
-	std::vector<LIGHT_CYCLIST*>::iterator iter;
-	for(iter=m_collCyclists.begin();iter!=m_collCyclists.end();iter++)
+	for (uint32 i = 0; i < m_Cyclists.size(); i++)
 	{
-		debug_delete(*iter);
+		debug_delete(m_Cyclists[i]);
 	}
-
-	g_pLightCycleMgr = NULL;
+	m_Cyclists.clear();
+	m_Missiles.clear();
+	m_LooseWalls.Clear();
+	m_Dialog.Reset();
+	if (g_pLightCycleMgr == this)
+	{
+		g_pLightCycleMgr = NULL;
+	}
 }
 
-// ----------------------------------------------------------------------- //
-//
-//	ROUTINE:	CLightCycleMgr::AddCyclist
-//
-//	PURPOSE:	Creats a new cyclist and adds it to the list
-//
-// ----------------------------------------------------------------------- //
-bool CLightCycleMgr::AddCyclist(HOBJECT hObj, bool bUpdate)
+LTVector CLightCycleMgr::GetFloorPoint(HOBJECT hObj)
 {
-	// Allocate
-	LIGHT_CYCLIST* pCyclist = debug_new(LIGHT_CYCLIST);
-	pCyclist->bUpdating = bUpdate;
-	pCyclist->hObject = hObj;
+	LTVector vPos, vDims;
+	g_pLTServer->GetObjectPos(hObj, &vPos);
+	g_pPhysicsLT->GetObjectDims(hObj, &vDims);
+	vPos.y -= vDims.y;
+	return vPos;
+}
 
-	// Add to our list
-	m_collCyclists.push_back(pCyclist);
+CLightCycleMgr::Cyclist* CLightCycleMgr::FindCyclist(HOBJECT hObj) const
+{
+	if (!hObj) return NULL;
+	for (uint32 i = 0; i < m_Cyclists.size(); i++)
+	{
+		if (m_Cyclists[i]->hObject == hObj)
+		{
+			return m_Cyclists[i];
+		}
+	}
+	return NULL;
+}
 
-	// Tell the client
+void CLightCycleMgr::SendAdd(const Cyclist* pCyclist, HCLIENT hClient)
+{
 	CAutoMessage cMsg;
 	cMsg.Writeuint8(MID_LIGHT_CYCLE_INFO);
 	cMsg.Writeuint8(LCI_ADD_CYCLIST);
-	cMsg.WriteObject(hObj);
-	cMsg.Writeuint8((uint8)bUpdate);
-	g_pLTServer->SendToClient(cMsg.Read(), NULL, MESSAGE_GUARANTEED);
-	return true;
+	cMsg.Writeuint16(pCyclist->nId);
+	cMsg.WriteObject(pCyclist->hObject);
+	cMsg.Writeuint8(pCyclist->nColorId);
+	cMsg.Writebool(pCyclist->bCrashed);
+	const CLightCycleTrail& trail = pCyclist->Trail;
+	cMsg.Writeuint16((uint16)trail.GetNumPoints());
+	for (uint32 i = 0; i < trail.GetNumPoints(); i++)
+	{
+		cMsg.WriteLTVector(trail.GetPoint(i));
+	}
+	cMsg.Writeuint32(pCyclist->nNameId);
+	g_pLTServer->SendToClient(cMsg.Read(), hClient, MESSAGE_GUARANTEED);
 }
 
-// ----------------------------------------------------------------------- //
-//
-//	ROUTINE:	CLightCycleMgr::DerezCyclist
-//
-//	PURPOSE:	Starts a light cycle derez
-//
-// ----------------------------------------------------------------------- //
-bool CLightCycleMgr::DerezCyclist(HOBJECT hObj)
+void CLightCycleMgr::SendPoint(uint8 nSubMsg, const Cyclist* pCyclist, const LTVector& vPoint)
 {
-	// Sanity check
-	LIGHT_CYCLIST* pCyclist = FindCyclist(hObj);
-	if(!pCyclist)
-		return false;
-
-	// Maybe we're already derezzing
-	if(pCyclist->fStartDerezTime != 0.0f)
-	{
-		ASSERT(FALSE);
-		return true;
-	}
-
-	// Start the derez timer
-	pCyclist->fStartDerezTime = g_pLTServer->GetTime();
+	// Before the add message, the add message carries the points and the crash.
+	if (!pCyclist->bSent) return;
 
 	CAutoMessage cMsg;
 	cMsg.Writeuint8(MID_LIGHT_CYCLE_INFO);
-	cMsg.Writeuint8(LCI_DEREZ_CYCLIST);
-	cMsg.WriteObject(hObj);
-	g_pLTServer->SendToClient(cMsg.Read(), NULL, MESSAGE_GUARANTEED);
+	cMsg.Writeuint8(nSubMsg);
+	cMsg.Writeuint16(pCyclist->nId);
+	cMsg.WriteLTVector(vPoint);
+	g_pLTServer->SendToClient(cMsg.Read(), LTNULL, MESSAGE_GUARANTEED);
+}
+
+bool CLightCycleMgr::AddCyclist(HOBJECT hObj, ILightCycleRider* pRider, uint8 nColorId, const LTVector& vStart, bool bTestCrashes, uint32 nNameId)
+{
+	if (!hObj) return false;
+
+	RemoveCyclist(hObj);
+
+	const LIGHTCYCLE_COLOR* pColor = CLightCycleButeMgr::Instance()->GetColor(nColorId);
+	const LIGHTCYCLE_TYPE* pType = pColor ? CLightCycleButeMgr::Instance()->GetType(pColor->nCycleType) : NULL;
+
+	Cyclist* pCyclist = debug_new(Cyclist);
+	pCyclist->hObject = hObj;
+	pCyclist->nId = m_nNextId++;
+	pCyclist->pRider = pRider;
+	pCyclist->nNameId = nNameId;
+	pCyclist->nColorId = nColorId;
+	pCyclist->bTestCrashes = bTestCrashes;
+	pCyclist->bCrashed = false;
+	pCyclist->vLastPoint = vStart;
+	pCyclist->Trail.SetMaxLength(pType ? pType->fMaxTrailLength : 0.0f);
+	pCyclist->Trail.Start(vStart);
+	pCyclist->fSendTime = g_pLTServer->GetTime() + kAddDelay;
+	pCyclist->bSent = false;
+	m_Cyclists.push_back(pCyclist);
+
+	if (m_bDebug)
+	{
+		g_pLTServer->CPrint("LTCYCLE add %s color=%s start=(%.0f %.0f %.0f)", ObjName(hObj).szName,
+			pColor ? pColor->szName : "?", vStart.x, vStart.y, vStart.z);
+	}
+
+	// Retail (OBJECT.LTO 0x100507f2): a new AI rider speaks at once.
+	if (hObj != GetPlayerCyclist())
+	{
+		m_Dialog.PlayNext();
+		RequestDialog(hObj, kLCDialog_AIStart);
+	}
+
 	return true;
 }
 
-// ----------------------------------------------------------------------- //
-//
-//	ROUTINE:	CLightCycleMgr::RemoveCyclist
-//
-//	PURPOSE:	Completely removes a light cycle from the manager
-//
-// ----------------------------------------------------------------------- //
+HOBJECT CLightCycleMgr::GetPlayerCyclist() const
+{
+	CPlayerObj* pPlayer = g_pCharacterMgr ? g_pCharacterMgr->FindPlayer() : NULL;
+	if (!pPlayer || !FindCyclist(pPlayer->m_hObject)) return LTNULL;
+	return pPlayer->m_hObject;
+}
+
+HOBJECT CLightCycleMgr::FindNearestAI(const LTVector& vPoint) const
+{
+	HOBJECT hPlayer = GetPlayerCyclist();
+	HOBJECT hBest = LTNULL;
+	float fBest = 0.0f;
+	for (uint32 i = 0; i < m_Cyclists.size(); i++)
+	{
+		const Cyclist* pCyclist = m_Cyclists[i];
+		if (pCyclist->bCrashed || !pCyclist->hObject || pCyclist->hObject == hPlayer) continue;
+		float fDist = GetFloorPoint(pCyclist->hObject).DistSqr(vPoint);
+		if (!hBest || fDist < fBest)
+		{
+			hBest = pCyclist->hObject;
+			fBest = fDist;
+		}
+	}
+	return hBest;
+}
+
+void CLightCycleMgr::RequestDialog(HOBJECT hSpeaker, int nKind)
+{
+	const Cyclist* pCyclist = FindCyclist(hSpeaker);
+	if (!pCyclist) return;
+	HOBJECT hPlayer = GetPlayerCyclist();
+	LTVector vPlayer;
+	if (hPlayer) vPlayer = GetFloorPoint(hPlayer);
+	m_Dialog.Request(hSpeaker, pCyclist->nColorId, nKind, GetFloorPoint(hSpeaker), hPlayer ? &vPlayer : NULL);
+}
+
+void CLightCycleMgr::DeleteCyclist(uint32 i)
+{
+	Cyclist* pCyclist = m_Cyclists[i];
+	m_Cyclists.erase(m_Cyclists.begin() + i);
+
+	CAutoMessage cMsg;
+	cMsg.Writeuint8(MID_LIGHT_CYCLE_INFO);
+	cMsg.Writeuint8(LCI_REMOVE_CYCLIST);
+	cMsg.Writeuint16(pCyclist->nId);
+	g_pLTServer->SendToClient(cMsg.Read(), LTNULL, MESSAGE_GUARANTEED);
+
+	debug_delete(pCyclist);
+}
+
 bool CLightCycleMgr::RemoveCyclist(HOBJECT hObj)
 {
-	// Since we're removing from the list, we need to walk it manually
-	std::vector<LIGHT_CYCLIST*>::iterator iter;
-	for(iter=m_collCyclists.begin();iter!=m_collCyclists.end();iter++)
+	for (uint32 i = 0; i < m_Cyclists.size(); i++)
 	{
-		if((*iter)->hObject == hObj)
+		if (m_Cyclists[i]->hObject == hObj)
 		{
-			// We found him. Killlllll! KIIIILLLLLLLLL!
-			LIGHT_CYCLIST* pCyclist = (*iter);
-			debug_delete(pCyclist);
-
-			// Remove from list
-			m_collCyclists.erase(iter);
-
-			// Notify the client
-			CAutoMessage cMsg;
-			cMsg.Writeuint8(MID_LIGHT_CYCLE_INFO);
-			cMsg.Writeuint8(LCI_REMOVE_CYCLIST);
-			cMsg.WriteObject(hObj);
-			g_pLTServer->SendToClient(cMsg.Read(), NULL, MESSAGE_GUARANTEED);
-
+			if (m_bDebug)
+			{
+				g_pLTServer->CPrint("LTCYCLE remove %s", ObjName(hObj).szName);
+			}
+			DeleteCyclist(i);
 			return true;
 		}
 	}
-
 	return false;
 }
 
-// ----------------------------------------------------------------------- //
-//
-//	ROUTINE:	CLightCycleMgr::FindCyclist
-//
-//	PURPOSE:	Looks for a cyclist in the list by unique ID (dword)
-//
-// ----------------------------------------------------------------------- //
-LIGHT_CYCLIST* CLightCycleMgr::FindCyclist(HOBJECT hObj)
+void CLightCycleMgr::RestartTrail(HOBJECT hObj, const LTVector& vStart)
 {
-	std::vector<LIGHT_CYCLIST*>::iterator iter;
-	for(iter=m_collCyclists.begin();iter!=m_collCyclists.end();iter++)
+	Cyclist* pCyclist = FindCyclist(hObj);
+	if (!pCyclist || pCyclist->bCrashed) return;
+
+	pCyclist->Trail.Start(vStart);
+	pCyclist->vLastPoint = vStart;
+	if (pCyclist->bSent)
 	{
-		if((*iter)->hObject == hObj)
-			return(*iter);
-	}
-
-	return NULL;
-}
-
-// ----------------------------------------------------------------------- //
-//
-//	ROUTINE:	CLightCycleMgr::BeginLightCycleTrail
-//
-//	PURPOSE:	Starts a new light cycle trail
-//
-// ----------------------------------------------------------------------- //
-bool CLightCycleMgr::BeginLightCycleTrail(LIGHT_CYCLIST* pCyclist, LTVector& vPos)
-{
-	ASSERT(pCyclist);
-	if(!pCyclist)
-		return false;
-
-	// Create a new trail
-	LIGHT_CYCLE_TRAIL* pTrail = debug_new(LIGHT_CYCLE_TRAIL);
-
-	// Set the unique Trail ID and increment it
-	pTrail->wID = pCyclist->wNextTrailID++;
-
-	// Add this trail to the light cycle's list
-	pCyclist->collTrails.push_back(pTrail);
-
-	// Set our current trail
-	pCyclist->pCurTrail = pTrail;
-
-	// Add the point
-	if(AddLightCycleTrailPoint(pCyclist, pTrail, vPos) > 0)
-	{
-		return true;
-	}
-	else
-	{
-		return false;
+		SendAdd(pCyclist, LTNULL);
 	}
 }
 
-// ----------------------------------------------------------------------- //
-//
-//	ROUTINE:	CLightCycleMgr::UpdateLightCycleTrail
-//
-//	PURPOSE:	Updates a ligt cyclist's trail
-//
-// ----------------------------------------------------------------------- //
-bool CLightCycleMgr::UpdateLightCycleTrail(LIGHT_CYCLIST* pCyclist, LTVector& vPos, int nTrailID)
+void CLightCycleMgr::AddCorner(HOBJECT hObj, const LTVector& vPoint)
 {
-	ASSERT(pCyclist);
-	if(!pCyclist)
-		return false;
+	Cyclist* pCyclist = FindCyclist(hObj);
+	if (!pCyclist || pCyclist->bCrashed) return;
 
-	LIGHT_CYCLE_TRAIL_POINT newPoint;
-	LIGHT_CYCLE_TRAIL_POINT *pOldPoint;
-	CreateTrailPointFromVector(newPoint,vPos);
-
-	// See which trail we're dealing with
-	LIGHT_CYCLE_TRAIL* pTrail;
-	if(nTrailID == CURRENT_TRAIL_ID)
+	if (pCyclist->bTestCrashes)
 	{
-		pTrail = pCyclist->pCurTrail;
-	}
-	else
-	{
-		pTrail = pCyclist->FindTrail((uint16)nTrailID);
-	}
-
-	ASSERT(pTrail);
-	if(!pTrail)
-	{
-		// We tried to update a non-existant trail
-		return false;
-	}
-
-	int nPoints = pTrail->collTrailPoints.size();
-
-	if(nPoints > 0)
-	{
-		// Get the last point
-		pOldPoint = &(pTrail->collTrailPoints[nPoints-1]);
-
-		// Save the old forward vector
-		LTVector vOldForward = pCyclist->vForward;
-
-		// Compute the forward vector
-		pCyclist->vForward.x = newPoint.GetX() - pOldPoint->GetX();
-		pCyclist->vForward.y = newPoint.GetY() - pOldPoint->GetY();
-		pCyclist->vForward.z = newPoint.GetZ() - pOldPoint->GetZ();
-		pCyclist->vForward.Normalize();
-
-		if(nPoints > 1)
+		LTVector vHit;
+		if (TestMove(hObj, pCyclist->vLastPoint, vPoint, &vHit))
 		{
-			// Check for a turn
-			float fDot = (float)(fabs(vOldForward.Dot(pCyclist->vForward)));
-			
-			// Check for a turn
-			if(fDot <= MATH_EPSILON)
-			{
-				// We have a turn, so we have to do two things:
-				// 1) Change our last point into the actual turn point
-				// 2) Add on our current location point
-
-				LIGHT_CYCLE_TRAIL_POINT turnPoint;
-
-				// Check to see which axis we were travelling on
-				if(((float)fabs(vOldForward.z)) > MATH_EPSILON)
-				{
-					// We were travelling in the Z direction and now we've turned
-
-					// Set the new forward vector
-					if(newPoint.GetX() > pOldPoint->GetX())
-					{
-						pCyclist->vForward.x = 1.0f;
-					}
-					else
-					{
-						pCyclist->vForward.x = -1.0f;
-					}
-
-					pCyclist->vForward.z = 0.0f;
-
-					// Now calculate the turn point
-
-					/* o = old point, n = new point, t = turn point
-
-						|	o
-						|	|\
-					   z|	| \
-						|	t--n
-						|
-						+--------
-							x 
-					*/
-					
-					// Turn point is the old X and new Z
-					turnPoint.SetX(pOldPoint->GetX());
-					turnPoint.SetZ(newPoint.GetZ());
-				}
-				else
-				{
-					// We were travelling in the X direction and now we've turned
-
-					// Set the new forward vector
-					if(newPoint.GetZ() > pOldPoint->GetZ())
-					{
-						pCyclist->vForward.z = 1.0f;
-					}
-					else
-					{
-						pCyclist->vForward.z = -1.0f;
-					}
-
-					pCyclist->vForward.x = 0.0f;
-
-					// Now calculate the turn point
-
-					/* o = old point, n = new point, t = turn point
-
-						|	o--t
-						|	 \ |
-					   z|	  \|
-						|	   n
-						|
-						+-------
-							x
-					*/
-					
-					// Turn point is the old Z, and new X
-					turnPoint.SetX(newPoint.GetX());
-					turnPoint.SetZ(pOldPoint->GetZ());
-				}
-
-				turnPoint.SetY(newPoint.GetY());
-				if(pOldPoint->GetY() > (newPoint.GetY() + MATH_EPSILON))
-				{
-					// We shouldn't be going up/down ramps!
-					ASSERT(FALSE);
-				}
-
-				// Change the last point to the turn point
-				pOldPoint->SetX(turnPoint.GetX());
-				pOldPoint->SetY(turnPoint.GetY());
-				pOldPoint->SetZ(turnPoint.GetZ());
-
-				// Now add on our current location point
-				pTrail->collTrailPoints.push_back(newPoint);
-
-				/************************ TEMP */
-						// Let's walk his list of points
-						std::vector<LIGHT_CYCLE_TRAIL_POINT>::iterator iter;
-
-						// Walk the list
-						int nPoint = 0;
-						g_pLTServer->CPrint("\n****\n");
-						for(iter=pTrail->collTrailPoints.begin();iter!=pTrail->collTrailPoints.end();iter++)
-						{
-							g_pLTServer->CPrint("Point %d: <%f, %f, %f>\n",nPoint,iter->GetX(),iter->GetY(),iter->GetZ());
-							nPoint++;
-						}	
-						g_pLTServer->CPrint("****\n");
-				/************************ TEMP */
-			}
-			else
-			{
-				// We're continuing in the same direction, 
-				// so we'll just change the last point to our location
-				pOldPoint->SetX(newPoint.GetX());
-				pOldPoint->SetY(newPoint.GetY());
-				pOldPoint->SetZ(newPoint.GetZ());
-			}
-		}
-		else
-		{
-			// We only have one point on our list (the starting point)
-			// so add a new one
-			pTrail->collTrailPoints.push_back(newPoint);
+			Crash(hObj, vHit);
+			return;
 		}
 	}
-	else
+
+	pCyclist->Trail.AddCorner(vPoint);
+	pCyclist->vLastPoint = vPoint;
+	SendPoint(LCI_TRAIL_CORNER, pCyclist, vPoint);
+}
+
+void CLightCycleMgr::Crash(HOBJECT hObj, const LTVector& vPoint)
+{
+	Cyclist* pCyclist = FindCyclist(hObj);
+	if (!pCyclist || pCyclist->bCrashed) return;
+
+	pCyclist->bCrashed = true;
+	pCyclist->Trail.SetHead(vPoint);
+
+	const LIGHTCYCLE_COLOR* pColor = CLightCycleButeMgr::Instance()->GetColor(pCyclist->nColorId);
+	const LIGHTCYCLE_TYPE* pType = pColor ? CLightCycleButeMgr::Instance()->GetType(pColor->nCycleType) : NULL;
+	pCyclist->Trail.StartDerez(g_pLTServer->GetTime(), 0.0f, pType ? pType->fDerezTime : 0.0f);
+
+	if (m_bDebug)
 	{
-		// We shouldn't ever have no points when we update
-		ASSERT(FALSE);
+		g_pLTServer->CPrint("LTCYCLE crash %s at (%.0f %.0f %.0f) t=%.2f", ObjName(hObj).szName,
+			vPoint.x, vPoint.y, vPoint.z, g_pLTServer->GetTime());
 	}
 
-	return true;
+	SendPoint(LCI_DEREZ_CYCLIST, pCyclist, vPoint);
+
+	// Retail 0x10050bd6: an AI rider says a crash line. After a player crash a rider near him speaks at once.
+	if (hObj != GetPlayerCyclist())
+	{
+		RequestDialog(hObj, kLCDialog_AICrash);
+	}
+	else
+	{
+		HOBJECT hSpeaker = FindNearestAI(vPoint);
+		if (hSpeaker)
+		{
+			m_Dialog.PlayNext();
+			RequestDialog(hSpeaker, kLCDialog_PlayerCrash);
+		}
+	}
+
+	if (pCyclist->pRider)
+	{
+		pCyclist->pRider->OnLightCycleCrash(vPoint);
+	}
 }
 
-// ----------------------------------------------------------------------- //
-//
-//	ROUTINE:	CLightCycleMgr::AddLightCycleTrailPoint
-//
-//	PURPOSE:	Adds a point onto a light cycle trail
-//
-// ----------------------------------------------------------------------- //
-uint32 CLightCycleMgr::AddLightCycleTrailPoint(LIGHT_CYCLIST* pCyclist, LIGHT_CYCLE_TRAIL* pTrail, LTVector& vPos)
+bool CLightCycleMgr::TestMove(HOBJECT hObj, const LTVector& vFrom, const LTVector& vTo, LTVector* pvHit) const
 {
-	ASSERT(pCyclist);
-	if(!pCyclist)
-		return 0;
+	bool bHit = false;
+	float fBest = 0.0f;
+	for (uint32 i = 0; i < m_Cyclists.size(); i++)
+	{
+		const Cyclist* pOther = m_Cyclists[i];
+		if (pOther->Trail.IsDerezzing()) continue;
 
-	ASSERT(pTrail);
-	if(!pTrail)
-		return 0;
-
-	LIGHT_CYCLE_TRAIL_POINT newPoint;
-	CreateTrailPointFromVector(newPoint,vPos);
-
-	// Add the new point
-	pTrail->collTrailPoints.push_back(newPoint);
-
-	return pTrail->collTrailPoints.size();
+		LTVector vHit;
+		if (pOther->Trail.Sweep(vFrom, vTo, pOther->hObject == hObj, &vHit))
+		{
+			float fDist = vFrom.DistSqr(vHit);
+			if (!bHit || fDist < fBest)
+			{
+				bHit = true;
+				fBest = fDist;
+				m_hLastHitOwner = pOther->hObject;
+				if (pvHit) *pvHit = vHit;
+			}
+		}
+	}
+	LTVector vLooseHit;
+	if (m_LooseWalls.Sweep(vFrom, vTo, &vLooseHit))
+	{
+		if (!bHit || vFrom.DistSqr(vLooseHit) < fBest)
+		{
+			bHit = true;
+			m_hLastHitOwner = LTNULL;
+			if (pvHit) *pvHit = vLooseHit;
+		}
+	}
+	return bHit;
 }
 
-// ----------------------------------------------------------------------- //
-//
-//	ROUTINE:	CLightCycleMgr::CreateTrailPointFromVector
-//
-//	PURPOSE:	Creates a trail point from a vector and will do
-//				grid-snapping or alignment if we ever need it
-//
-// ----------------------------------------------------------------------- //
-void CLightCycleMgr::CreateTrailPointFromVector(LIGHT_CYCLE_TRAIL_POINT &pt, LTVector &vPos)
+float CLightCycleMgr::GetWallDistance(HOBJECT hObj, const LTVector& vPoint) const
 {
-	// For now, it's just a straight copy
-	pt.vPoint = vPos;
+	float fBest = -1.0f;
+	for (uint32 i = 0; i < m_Cyclists.size(); i++)
+	{
+		const Cyclist* pOther = m_Cyclists[i];
+		if (pOther->Trail.IsDerezzing()) continue;
+
+		float fDist = pOther->Trail.Distance(vPoint, pOther->hObject == hObj);
+		if (fDist >= 0.0f && (fBest < 0.0f || fDist < fBest))
+		{
+			fBest = fDist;
+		}
+	}
+	float fLoose = m_LooseWalls.Distance(vPoint);
+	if (fLoose >= 0.0f && (fBest < 0.0f || fLoose < fBest)) fBest = fLoose;
+	return fBest;
 }
 
-// ----------------------------------------------------------------------- //
-//
-//	ROUTINE:	CLightCycleMgr::Update
-//
-//	PURPOSE:	Updates the light cycle mgr
-//
-// ----------------------------------------------------------------------- //
 void CLightCycleMgr::Update()
 {
-	if(!m_bUpdating)
-		return;
+	float fNow = g_pLTServer->GetTime();
+	float fFrameTime = g_pLTServer->GetFrameTime();
+	m_LooseWalls.Update(fNow, fFrameTime);
+	UpdateMissiles(fNow, fFrameTime);
+	m_Dialog.Update(GetPlayerCyclist() != LTNULL, [this](HOBJECT hSpeaker) { return FindCyclist(hSpeaker) != NULL; });
 
-	// Vars
-	LTVector vPos;
-	LTVector vOldForward;
-	LIGHT_CYCLIST* pCyclist;
-	LIGHT_CYCLE_TRAIL *pTrail;
-	std::vector<LIGHT_CYCLIST*>::iterator iter;
-
-	// Walk the list
-	for(iter=m_collCyclists.begin();iter!=m_collCyclists.end();iter++)
+	for (uint32 i = 0; i < m_Cyclists.size(); )
 	{
-		pCyclist = (*iter);
-		if(pCyclist->bUpdating)
+		Cyclist* pCyclist = m_Cyclists[i];
+		if (!pCyclist->hObject)
 		{
-			// Update his trail
-			ASSERT(pCyclist->hObject);
-			g_pLTServer->GetObjectPos(pCyclist->hObject,&vPos);
-
-			pTrail = pCyclist->pCurTrail;
-
-			// Check to see if we have a trail
-			if(pTrail)
+			if (m_bDebug)
 			{
-				vOldForward = pCyclist->vForward;
+				g_pLTServer->CPrint("LTCYCLE the object of a cyclist is gone");
+			}
+			DeleteCyclist(i);
+			continue;
+		}
 
-				// Update the trail
-				UpdateLightCycleTrail(pCyclist, vPos);
-			}
-			else
-			{
-				// Simple case: We're starting a new trail
-				BeginLightCycleTrail(pCyclist,vPos);
-			}
+		if (!pCyclist->bSent && g_pLTServer->GetTime() >= pCyclist->fSendTime)
+		{
+			pCyclist->bSent = true;
+			SendAdd(pCyclist, LTNULL);
+		}
 
-			// Now we check to see if this guy collided
-			LightCycleCollisionInfo info;
-			if(CheckForCollision(pCyclist,info))
+		if (!pCyclist->bCrashed)
+		{
+			LTVector vPoint = GetFloorPoint(pCyclist->hObject);
+			if (pCyclist->bTestCrashes)
 			{
-				// Uh-oh. We have a crash. And crashing is bad, m'kay?
-				HandleCollision(pCyclist,info);
+				LTVector vHit;
+				if (TestMove(pCyclist->hObject, pCyclist->vLastPoint, vPoint, &vHit))
+				{
+					if (!pCyclist->pRider || !pCyclist->pRider->AbsorbTrailHit())
+					{
+						if (m_bDebug)
+						{
+							g_pLTServer->CPrint("LTCYCLE %s hits the trail of %s", ObjName(pCyclist->hObject).szName,
+								m_hLastHitOwner ? ObjName(m_hLastHitOwner).szName : "?");
+						}
+						Crash(pCyclist->hObject, vHit);
+						i++;
+						continue;
+					}
+				}
 			}
+			pCyclist->Trail.SetHead(vPoint);
+			pCyclist->vLastPoint = vPoint;
+		}
+		i++;
+	}
+}
+
+void CLightCycleMgr::GetRidingObjects(std::vector<HOBJECT>& objects) const
+{
+	for (uint32 i = 0; i < m_Cyclists.size(); i++)
+	{
+		if (m_Cyclists[i]->hObject && !m_Cyclists[i]->bCrashed)
+		{
+			objects.push_back(m_Cyclists[i]->hObject);
 		}
 	}
 }
 
-// ----------------------------------------------------------------------- //
-//
-//	ROUTINE:	CLightCycleMgr::CheckForCollision
-//
-//	PURPOSE:	Checks for a collision
-//
-// ----------------------------------------------------------------------- //
-bool CLightCycleMgr::CheckForCollision(LIGHT_CYCLIST *pCyclist, LightCycleCollisionInfo &info)
+void CLightCycleMgr::SendAll(HCLIENT hClient)
 {
-	if(!pCyclist)
-		return false;
-
-	LIGHT_CYCLE_TRAIL* pTrail = pCyclist->pCurTrail;
-
-	if(!pTrail)
-		return false;
-
-	// Let's walk his list of points
-	std::vector<LIGHT_CYCLE_TRAIL_POINT>::iterator iter;
-
-	// Walk the list
-	int nPoint = 0;
-	for(iter=pTrail->collTrailPoints.begin();iter!=pTrail->collTrailPoints.end();iter++)
+	for (uint32 i = 0; i < m_Cyclists.size(); i++)
 	{
-	}	
-
-	return false;
+		if (m_Cyclists[i]->bSent)
+		{
+			SendAdd(m_Cyclists[i], hClient);
+		}
+	}
 }
 
-// ----------------------------------------------------------------------- //
-//
-//	ROUTINE:	CLightCycleMgr::HandleCollision
-//
-//	PURPOSE:	Handles a collision
-//
-// ----------------------------------------------------------------------- //
-void CLightCycleMgr::HandleCollision(LIGHT_CYCLIST *pCyclist, LightCycleCollisionInfo &info)
+void CLightCycleMgr::HandleClientMessage(HCLIENT hSender, ILTMessage_Read* pMsg)
 {
+	HOBJECT hPlayer = LTNULL;
+	CPlayerObj* pPlayer = (CPlayerObj*)g_pLTServer->GetClientUserData(hSender);
+	if (pPlayer)
+	{
+		hPlayer = pPlayer->m_hObject;
+	}
+
+	uint8 nSubMsg = pMsg->Readuint8();
+	Cyclist* pCyclist = FindCyclist(hPlayer);
+	if (!pCyclist)
+	{
+		if (m_bDebug)
+		{
+			g_pLTServer->CPrint("LTCYCLE client message %d for a player that is not on a cycle: ignored", nSubMsg);
+		}
+		return;
+	}
+
+	switch (nSubMsg)
+	{
+		case LCI_TRAIL_START:
+			RestartTrail(hPlayer, pMsg->ReadLTVector());
+			break;
+
+		case LCI_TRAIL_CORNER:
+			AddCorner(hPlayer, pMsg->ReadLTVector());
+			break;
+
+		case LCI_CRASH:
+			Crash(hPlayer, pMsg->ReadLTVector());
+			break;
+
+		case LCI_POWERUP_USE:
+		{
+			uint8 nType = pMsg->Readuint8();
+			LTVector vPoint = pMsg->ReadLTVector();
+			LTVector vDir = pMsg->ReadLTVector();
+			// The player holds nothing now. Grab and random can give a new powerup after this.
+			if (pCyclist->pRider) pCyclist->pRider->OnLightCyclePowerupUsed();
+			// The client applies the turbo and the shield itself.
+			if (nType == kLCPowerup_Missile) FireMissile(hPlayer, vPoint, vDir);
+			else if (nType == kLCPowerup_TrailSpike) UseTrailSpike(hPlayer, vPoint, vDir);
+			else if (nType != kLCPowerup_Turbo && nType != kLCPowerup_Shield) UsePowerup(hPlayer, nType);
+		}
+		break;
+
+		case LCI_RACE_REPLY:
+			if (pCyclist->pRider)
+			{
+				pCyclist->pRider->OnLightCycleRaceReply(pMsg->Readbool());
+			}
+			break;
+
+		default:
+			g_pLTServer->CPrint("LightCycleMgr: unknown client message %d", nSubMsg);
+			break;
+	}
+}
+
+void CLightCycleMgr::FireMissile(HOBJECT hOwner, const LTVector& vFloorPoint, const LTVector& vDir)
+{
+	Missile missile;
+	missile.nId = m_nNextMissileId++;
+	missile.hOwner = hOwner;
+	missile.vPos = vFloorPoint;
+	missile.vDir = LTVector(vDir.x, 0.0f, vDir.z);
+	if (missile.vDir.MagSqr() < 0.01f) return;
+	missile.vDir.Normalize();
+	missile.fEndTime = g_pLTServer->GetTime() + kMissileLifeTime;
+	m_Missiles.push_back(missile);
+
+	CAutoMessage cMsg;
+	cMsg.Writeuint8(MID_LIGHT_CYCLE_INFO);
+	cMsg.Writeuint8(LCI_MISSILE_FIRE);
+	cMsg.Writeuint16(missile.nId);
+	cMsg.WriteLTVector(missile.vPos);
+	cMsg.WriteLTVector(missile.vDir);
+	g_pLTServer->SendToClient(cMsg.Read(), LTNULL, MESSAGE_GUARANTEED);
+
+	if (m_bDebug)
+	{
+		g_pLTServer->CPrint("LTCYCLE %s fires missile %d at (%.0f %.0f)", ObjName(hOwner).szName, (int)missile.nId, vFloorPoint.x, vFloorPoint.z);
+	}
+}
+
+void CLightCycleMgr::UseTrailSpike(HOBJECT hOwner, const LTVector& vFloorPoint, const LTVector& vDir)
+{
+	Cyclist* pOwner = FindCyclist(hOwner);
+	if (!pOwner) return;
+
+	LTVector vRight(vDir.z, 0.0f, -vDir.x);
+	if (vRight.MagSqr() < 0.01f) return;
+	vRight.Normalize();
+	float fDist = CLightCycleButeMgr::Instance()->GetGlobals().fTrailSpikeDist;
+	m_LooseWalls.StopSpikes(pOwner->nColorId, g_pLTServer->GetTime());
+
+	// Retail (OBJECT.LTO 0x100bdac0): each wall starts 48 units to a side of the cycle point, so the cycle rides
+	// on through the gap, and grows outward.
+	for (int nSide = -1; nSide <= 1; nSide += 2)
+	{
+		LTVector vFrom = vFloorPoint + vRight * (kSpikeGap * (float)nSide);
+		LTVector vTo = vFloorPoint + vRight * (LTMAX(fDist, kSpikeGap) * (float)nSide);
+		m_LooseWalls.AddSpike(pOwner->nColorId, vFrom, vTo);
+
+		CAutoMessage cMsg;
+		cMsg.Writeuint8(MID_LIGHT_CYCLE_INFO);
+		cMsg.Writeuint8(LCI_WALL_SPIKE);
+		cMsg.Writeuint8(pOwner->nColorId);
+		cMsg.WriteLTVector(vFrom);
+		cMsg.WriteLTVector(vTo);
+		cMsg.Writebool(nSide < 0);
+		g_pLTServer->SendToClient(cMsg.Read(), LTNULL, MESSAGE_GUARANTEED);
+	}
+
+	if (m_bDebug)
+	{
+		g_pLTServer->CPrint("LTCYCLE %s uses a trail spike at (%.0f %.0f)", ObjName(hOwner).szName, vFloorPoint.x, vFloorPoint.z);
+	}
+}
+
+void CLightCycleMgr::SeverTrail(Cyclist* pCyclist, const LTVector& vPoint)
+{
+	std::vector<LTVector> cut;
+	if (!pCyclist->Trail.SeverAt(vPoint, cut)) return;
+	m_LooseWalls.AddSevered(pCyclist->nColorId, cut, g_pLTServer->GetTime());
+	SendPoint(LCI_TRAIL_SEVER, pCyclist, vPoint);
+
+	if (m_bDebug)
+	{
+		g_pLTServer->CPrint("LTCYCLE missile severs the trail of %s at (%.0f %.0f)", ObjName(pCyclist->hObject).szName, vPoint.x, vPoint.z);
+	}
+}
+
+void CLightCycleMgr::EndMissile(uint32 i, const LTVector& vPoint)
+{
+	CAutoMessage cMsg;
+	cMsg.Writeuint8(MID_LIGHT_CYCLE_INFO);
+	cMsg.Writeuint8(LCI_MISSILE_END);
+	cMsg.Writeuint16(m_Missiles[i].nId);
+	cMsg.WriteLTVector(vPoint);
+	g_pLTServer->SendToClient(cMsg.Read(), LTNULL, MESSAGE_GUARANTEED);
+	m_Missiles.erase(m_Missiles.begin() + i);
+}
+
+void CLightCycleMgr::UpdateMissiles(float fNow, float fFrameTime)
+{
+	float fSpeed = CLightCycleButeMgr::Instance()->GetGlobals().fMissileSpeed;
+	for (uint32 i = 0; i < m_Missiles.size(); )
+	{
+		Missile& missile = m_Missiles[i];
+		LTVector vFrom = missile.vPos;
+		LTVector vTo = vFrom + missile.vDir * (fSpeed * fFrameTime);
+
+		IntersectQuery IQuery;
+		IntersectInfo IInfo;
+		IQuery.m_From = vFrom + LTVector(0.0f, kMissileHeight, 0.0f);
+		IQuery.m_To = vTo + LTVector(0.0f, kMissileHeight, 0.0f);
+		IQuery.m_Flags = INTERSECT_HPOLY | IGNORE_NONSOLID;
+		bool bWorld = g_pLTServer->IntersectSegment(&IQuery, &IInfo) != LTFALSE;
+		if (bWorld)
+		{
+			vTo = LTVector(IInfo.m_Point.x, vFrom.y, IInfo.m_Point.z);
+		}
+
+		Cyclist* pVictim = NULL;
+		for (uint32 c = 0; c < m_Cyclists.size() && !pVictim; c++)
+		{
+			Cyclist* pCyclist = m_Cyclists[c];
+			if (pCyclist->bCrashed || pCyclist->hObject == missile.hOwner || !pCyclist->hObject) continue;
+			LTVector vCycle = GetFloorPoint(pCyclist->hObject);
+			if (fabsf(vCycle.y - vFrom.y) > LIGHTCYCLE_WALL_LEVEL_DIFF) continue;
+			if (DistanceXZ(vCycle, vFrom, vTo) < kMissileHitRadius) pVictim = pCyclist;
+		}
+		if (pVictim)
+		{
+			LTVector vHit = GetFloorPoint(pVictim->hObject);
+			if (m_bDebug)
+			{
+				g_pLTServer->CPrint("LTCYCLE missile %d hits the cycle of %s", (int)missile.nId, ObjName(pVictim->hObject).szName);
+			}
+			EndMissile(i, vHit);
+			Crash(pVictim->hObject, vHit);
+			continue;
+		}
+
+		for (uint32 c = 0; c < m_Cyclists.size(); c++)
+		{
+			Cyclist* pCyclist = m_Cyclists[c];
+			if (pCyclist->Trail.IsDerezzing()) continue;
+			LTVector vHit;
+			if (pCyclist->Trail.Sweep(vFrom, vTo, pCyclist->hObject == missile.hOwner, &vHit))
+			{
+				SeverTrail(pCyclist, vHit);
+			}
+		}
+
+		if (bWorld || fNow >= missile.fEndTime)
+		{
+			EndMissile(i, vTo);
+			continue;
+		}
+		missile.vPos = vTo;
+		i++;
+	}
+}
+
+void CLightCycleMgr::GivePowerup(HOBJECT hObj, uint8 nType)
+{
+	Cyclist* pCyclist = FindCyclist(hObj);
+	if (!pCyclist || !pCyclist->pRider || nType >= kLCPowerup_Count) return;
+	pCyclist->pRider->GiveLightCyclePowerup(nType);
+}
+
+uint8 CLightCycleMgr::GetHeldPowerup(HOBJECT hObj) const
+{
+	Cyclist* pCyclist = FindCyclist(hObj);
+	return (pCyclist && pCyclist->pRider) ? pCyclist->pRider->GetHeldLightCyclePowerup() : (uint8)kLCPowerup_None;
+}
+
+void CLightCycleMgr::UsePowerup(HOBJECT hUser, uint8 nType)
+{
+	Cyclist* pUser = FindCyclist(hUser);
+	if (!pUser || pUser->bCrashed) return;
+	const LIGHTCYCLE_GLOBALS& globals = CLightCycleButeMgr::Instance()->GetGlobals();
+
+	if (m_bDebug)
+	{
+		g_pLTServer->CPrint("LTCYCLE %s uses %s", ObjName(hUser).szName, nType < kLCPowerup_Count ? g_aszLCPowerupNames[nType] : "?");
+	}
+
+	switch (nType)
+	{
+		case kLCPowerup_WallExtender:
+		{
+			// Retail adds WallExtenderAdd to the maximum trail length. A trail without a limit stays without a limit.
+			float fMax = pUser->Trail.GetMaxLength();
+			if (fMax <= 0.0f) break;
+			fMax += globals.fWallExtenderAdd;
+			pUser->Trail.SetMaxLength(fMax);
+			CAutoMessage cMsg;
+			cMsg.Writeuint8(MID_LIGHT_CYCLE_INFO);
+			cMsg.Writeuint8(LCI_TRAIL_EXTEND);
+			cMsg.Writeuint16(pUser->nId);
+			cMsg.Writefloat(fMax);
+			g_pLTServer->SendToClient(cMsg.Read(), LTNULL, MESSAGE_GUARANTEED);
+		}
+		break;
+
+		case kLCPowerup_TurboCurse:
+		{
+			// Retail gives the curse to every cycle, the user too (0x100bd0d3; CRES help text "you and all other opponents").
+			for (uint32 i = 0; i < m_Cyclists.size(); i++)
+			{
+				Cyclist* pOther = m_Cyclists[i];
+				if (pOther->bCrashed || !pOther->pRider) continue;
+				pOther->pRider->StartLightCycleTurboCurse(globals.fTurboCurseTime);
+			}
+		}
+		break;
+
+		case kLCPowerup_Grab:
+		{
+			// The nearest opponent that holds a powerup, else the nearest powerup of the grid (0x10051a41).
+			LTVector vUser = GetFloorPoint(hUser);
+			Cyclist* pBest = NULL;
+			float fBest = 0.0f;
+			for (uint32 i = 0; i < m_Cyclists.size(); i++)
+			{
+				Cyclist* pOther = m_Cyclists[i];
+				if (pOther == pUser || pOther->bCrashed || !pOther->pRider || !pOther->hObject) continue;
+				if (pOther->pRider->GetHeldLightCyclePowerup() >= kLCPowerup_Count) continue;
+				float fDist = vUser.DistSqr(GetFloorPoint(pOther->hObject));
+				if (!pBest || fDist < fBest)
+				{
+					pBest = pOther;
+					fBest = fDist;
+				}
+			}
+			if (pBest)
+			{
+				uint8 nTaken = pBest->pRider->GetHeldLightCyclePowerup();
+				pBest->pRider->TakeLightCyclePowerup(pUser->nNameId);
+				if (pUser->pRider)
+				{
+					pUser->pRider->GiveLightCyclePowerup(nTaken);
+					pUser->pRider->OnLightCycleGrab(kLCGrab_FromCycle, pBest->nNameId);
+				}
+				if (m_bDebug) g_pLTServer->CPrint("LTCYCLE %s grabs %s from %s", ObjName(hUser).szName, g_aszLCPowerupNames[nTaken], ObjName(pBest->hObject).szName);
+			}
+			else if (LightCyclePowerup::GiveNearest(hUser))
+			{
+				if (pUser->pRider) pUser->pRider->OnLightCycleGrab(kLCGrab_FromGrid, 0);
+			}
+			else
+			{
+				if (m_bDebug) g_pLTServer->CPrint("LTCYCLE %s finds no powerup to grab", ObjName(hUser).szName);
+				if (pUser->pRider) pUser->pRider->OnLightCycleGrab(kLCGrab_None, 0);
+			}
+		}
+		break;
+
+		case kLCPowerup_TrailReset:
+		{
+			// Retail removes all the trails (0x100521b0).
+			for (uint32 i = 0; i < m_Cyclists.size(); i++)
+			{
+				Cyclist* pCyclist = m_Cyclists[i];
+				if (pCyclist->bCrashed || !pCyclist->pRider) continue;
+				pCyclist->pRider->ResetLightCycleTrail();
+			}
+		}
+		break;
+
+		case kLCPowerup_ForceUse:
+		{
+			for (uint32 i = 0; i < m_Cyclists.size(); i++)
+			{
+				Cyclist* pOther = m_Cyclists[i];
+				if (pOther == pUser || pOther->bCrashed || !pOther->pRider) continue;
+				if (pOther->pRider->GetHeldLightCyclePowerup() < kLCPowerup_Count) pOther->pRider->ForceLightCyclePowerupUse();
+			}
+		}
+		break;
+
+		case kLCPowerup_Random:
+		{
+			uint8 nRandom = (uint8)GetRandom(0, kLCPowerup_Random - 1);
+			if (pUser->pRider) pUser->pRider->GiveLightCyclePowerup(nRandom);
+		}
+		break;
+
+		default:
+			g_pLTServer->CPrint("LightCycleMgr: UsePowerup does not handle the powerup %d.", (int)nType);
+			break;
+	}
 }

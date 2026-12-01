@@ -1,0 +1,166 @@
+#ifndef __LIGHT_CYCLE_CLIENT_MGR_H__
+#define __LIGHT_CYCLE_CLIENT_MGR_H__
+
+#include "LightCycleTrail.h"
+#include "LightCycleLooseWalls.h"
+#include "LightCycleButeMgr.h"
+#include "LightCycleSpeed.h"
+#include "iltclient.h"
+#include "ClientFXMgr.h"
+#include <vector>
+
+class CLightCycleClientMgr
+{
+	public :
+
+		static CLightCycleClientMgr& Instance();
+
+		void	OnMessage(ILTMessage_Read* pMsg);
+		void	OnEnterWorld();
+		void	OnExitWorld();
+
+		// Called once each frame, after the player update.
+		void	Update();
+
+		// The player physics model changes to or from PPM_LIGHTCYCLE.
+		void	OnLocalCycleOn(bool bOn);
+
+		// Puts the camera on the retail orbit around the local cycle. Called after the player camera update.
+		void	UpdateCamera(HOBJECT hCamera);
+
+		// The retail actions ManualLCCam (70) and ToggleLightCycleCamera (192) switch the camera options.
+		void	ToggleManualCamera();
+		void	ToggleCameraView();
+
+		bool	IsLocalRiding() const { return m_bLocalOn; }
+		bool	IsLocalCrashed() const { return m_bLocalCrashed; }
+
+		// Speed of the local cycle in units per second. The vehicle manager moves the player at this speed.
+		float	GetLocalSpeed() const { return m_bLocalCrashed ? 0.0f : m_Speed.GetSpeed(); }
+
+		// Updates the speed of the local cycle by the keys of this frame.
+		void	UpdateLocalSpeed(float fFrameTime, bool bAccel, bool bBrake);
+
+		// The local cycle turns at vFloorPoint, the point under the cycle before the move of this frame.
+		void	OnLocalTurn(const LTVector& vFloorPoint);
+
+		// The local cycle moved from vFrom to vTo (object positions) and wanted to go to vWanted.
+		// Returns true if the cycle crashed.
+		bool	OnLocalMove(const LTVector& vFrom, const LTVector& vTo, const LTVector& vWanted);
+
+		// Puts the cycle model and the trail head on the player after the move of this frame.
+		void	OnLocalMoved();
+
+		// The fire key uses the powerup of the local cycle.
+		void	ActivatePowerup();
+		uint8	GetLocalPowerup() const { return m_nLocalPowerup; }
+
+		// The riders of the HUD roster, in the order of their add.
+		uint32	GetNumCyclists() const { return (uint32)m_Cyclists.size(); }
+		void	GetCyclistInfo(uint32 i, uint8& nColorId, uint32& nNameId, bool& bCrashed) const
+		{
+			nColorId = m_Cyclists[i]->nColorId;
+			nNameId = m_Cyclists[i]->nNameId;
+			bCrashed = m_Cyclists[i]->bCrashed;
+		}
+
+	private :
+
+		CLightCycleClientMgr();
+		~CLightCycleClientMgr();
+
+		struct Cyclist
+		{
+			uint16				nId;
+			HOBJECT				hObject;
+			uint8				nColorId;
+			uint32				nNameId;
+			CLightCycleTrail	Trail;
+			bool				bLocal;
+			bool				bCrashed;
+		};
+
+		Cyclist*	FindCyclist(HOBJECT hObj);
+		Cyclist*	FindCyclistById(uint16 nId);
+		void		RemoveCyclist(uint16 nId);
+		void		ClearCyclists();
+
+		void		HandleAdd(ILTMessage_Read* pMsg);
+		void		HandleCorner(ILTMessage_Read* pMsg);
+		void		HandleDerez(ILTMessage_Read* pMsg);
+		void		HandlePowerupShow(ILTMessage_Read* pMsg);
+		void		HandlePowerupGive(ILTMessage_Read* pMsg);
+		void		ClearPowerupFX();
+		void		ShowRetailText(int nStringId, uint32 nNameId = 0);
+
+		LTVector	GetLocalFloorPoint() const;
+		void		StartLocalTrail();
+		void		UpdateLocalModel();
+		void		CreateLocalModel(const LIGHTCYCLE_COLOR* pColor);
+		void		RemoveLocalModel();
+		void		LocalCrash(const LTVector& vPoint);
+		void		ShowRetryQuestion();
+		void		SendPoint(uint8 nSubMsg, const LTVector& vPoint);
+
+		void		HandleMissileFire(ILTMessage_Read* pMsg);
+		void		HandleMissileEnd(ILTMessage_Read* pMsg);
+		void		HandleSever(ILTMessage_Read* pMsg);
+		void		HandleDialog(ILTMessage_Read* pMsg);
+		void		UpdateMissiles(float fFrameTime);
+		void		RemoveMissile(uint32 i);
+		void		ClearMissiles();
+
+		void		CreateCanvas();
+		void		Draw(ILTDrawPrim* pDraw);
+		void		DrawTrail(ILTDrawPrim* pDraw, const CLightCycleTrail& trail, uint8 nColorId, float fNow);
+		static void	DrawCanvas(HLOCALOBJ hObj, void* pUser);
+		static void	OnRetryAnswer(LTBOOL bReturn, void* pData);
+		static void	OnEndOfLine(LTBOOL bReturn, void* pData);
+
+		std::vector<Cyclist*>	m_Cyclists;
+		HOBJECT					m_hCanvas;
+
+		// The cycle of the local player
+		bool					m_bLocalOn;
+		bool					m_bLocalTrailStarted;
+		bool					m_bLocalCrashed;
+		uint8					m_nLocalColorId;
+		CLightCycleSpeed		m_Speed;
+		LTVector				m_vLastFloorPoint;
+		HOBJECT					m_hLocalModel;
+		CLIENTFX_LINK			m_RiderFX;
+		float					m_fRetryTime;
+		bool					m_bRaceSkip;
+		float					m_fCamYaw;
+		float					m_fCamGlideStart;
+		LTVector				m_vCamPos;
+		bool					m_bCamThirdPerson;
+		float					m_fCamLookTime;
+		float					m_fCamPitchOffset;	// degrees, manual camera only
+
+		// Powerups: the pickup FX of each powerup object, and the powerup of the local cycle.
+		struct PowerupFX
+		{
+			HOBJECT			hObject;
+			CLIENTFX_LINK	Link;
+		};
+		std::vector<PowerupFX*>	m_PowerupFX;
+		uint8					m_nLocalPowerup;
+		bool					m_bLocalShield;
+		CLIENTFX_LINK			m_ActiveFX;
+
+		// Missiles in flight: the server decides the hits, the client moves the FX.
+		struct ClientMissile
+		{
+			uint16			nId;
+			HOBJECT			hObject;
+			CLIENTFX_LINK	FX;
+			LTVector		vPos;
+			LTVector		vDir;
+		};
+		std::vector<ClientMissile*>	m_Missiles;
+		CLightCycleLooseWalls		m_LooseWalls;
+		bool					m_bDebug;
+};
+
+#endif // __LIGHT_CYCLE_CLIENT_MGR_H__

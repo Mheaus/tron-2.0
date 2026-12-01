@@ -15,7 +15,7 @@
 
 static const char* s_szVersion		= "TRON Build 20 (05/09/02) DO NOT DISTRIBUTE";
 static const char* s_szBuild		= "Build 20 (05/09/02)";
-static const uint32 s_nSaveVersion  = 10;
+static const uint32 s_nSaveVersion  = 23;
 static const char* s_szNetVersion	= "1.0.0.0";
 // The retail game uses this name for the GameSpy server list.
 static const char* s_szNetGameName	= "tron20";
@@ -47,6 +47,21 @@ const CVersionMgr::TSaveVersion CVersionMgr::kSaveVersion__TronCharacterItems = 
 const CVersionMgr::TSaveVersion CVersionMgr::kSaveVersion__TronOnlyDamagedByPlayer = 8;
 const CVersionMgr::TSaveVersion CVersionMgr::kSaveVersion__TronNotes = 9;
 const CVersionMgr::TSaveVersion CVersionMgr::kSaveVersion__TronArchiveBinPSetCmd = 10;
+const CVersionMgr::TSaveVersion CVersionMgr::kSaveVersion__TronNoteWhere = 12;
+const CVersionMgr::TSaveVersion CVersionMgr::kSaveVersion__TronDamageScalar = 13;
+const CVersionMgr::TSaveVersion CVersionMgr::kSaveVersion__TronBodyInventory = 13;
+const CVersionMgr::TSaveVersion CVersionMgr::kSaveVersion__TronBinaryBit = 14;
+const CVersionMgr::TSaveVersion CVersionMgr::kSaveVersion__TronLightCycle = 15;
+const CVersionMgr::TSaveVersion CVersionMgr::kSaveVersion__TronConsoleVarRamps = 16;
+const CVersionMgr::TSaveVersion CVersionMgr::kSaveVersion__TronTalkIconString = 17;
+const CVersionMgr::TSaveVersion CVersionMgr::kSaveVersion__TronNoteRead = 17;
+const CVersionMgr::TSaveVersion CVersionMgr::kSaveVersion__TronCorruptCells = 17;
+const CVersionMgr::TSaveVersion CVersionMgr::kSaveVersion__TronDecisionEscapable = 18;
+const CVersionMgr::TSaveVersion CVersionMgr::kSaveVersion__TronIONodeState = 19;
+const CVersionMgr::TSaveVersion CVersionMgr::kSaveVersion__TronRatings = 20;
+const CVersionMgr::TSaveVersion CVersionMgr::kSaveVersion__TronThorneHitBox = 21;
+const CVersionMgr::TSaveVersion CVersionMgr::kSaveVersion__TronAttackSide = 22;
+const CVersionMgr::TSaveVersion CVersionMgr::kSaveVersion__TronPowerArmor = 23;
 const CVersionMgr::TSaveVersion CVersionMgr::kSaveVersion__CurrentBuild = s_nSaveVersion;
 
 CVersionMgr* g_pVersionMgr = NULL;

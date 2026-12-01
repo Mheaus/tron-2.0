@@ -136,6 +136,12 @@ CommandData g_CommandArray[] =
 	{ IDS_CONTROL_LOOKDOWN,			COMMAND_ID_LOOKDOWN,		IDS_ACTIONSTRING_LOOKDOWN,			COM_VIEW },
 	{ IDS_CONTROL_CENTERVIEW,		COMMAND_ID_CENTERVIEW,		IDS_ACTIONSTRING_CENTERVIEW,		COM_VIEW },
 	{ IDS_CONTROL_ZOOM_IN,			COMMAND_ID_ZOOM_IN,			IDS_ACTIONSTRING_ZOOMIN,			COM_VIEW },
+#ifdef _TRONBUILD
+	// Retail puts the light cycle camera commands in the view group, after the zoom commands.
+	{ IDS_CONTROL_ZOOM_OUT,			COMMAND_ID_ZOOM_OUT,		IDS_ACTIONSTRING_ZOOMOUT,			COM_VIEW },
+	{ IDS_CONTROL_MANUAL_LC_CAM,	COMMAND_ID_MANUAL_LC_CAM,	IDS_ACTIONSTRING_MANUAL_LC_CAM,		COM_VIEW },
+	{ IDS_CONTROL_TOGGLE_LC_CAMERA,	COMMAND_ID_TOGGLE_LC_CAMERA,	IDS_ACTIONSTRING_TOGGLE_LC_CAMERA,	COM_VIEW },
+#endif
 
 	{ IDS_CONTROL_INVENTORY,		COMMAND_ID_INVENTORY,		IDS_ACTIONSTRING_INVENTORY,			COM_MISC },
 	{ IDS_CONTROL_KEYS,				COMMAND_ID_KEYS,			IDS_ACTIONSTRING_KEYS,				COM_MISC },
@@ -184,7 +190,8 @@ void SaveDisplaySettings()
 									"GammaG",
 									"GammaB",
 									"FOV",
-									"Windowed"
+									"Windowed",
+									"BorderlessFullscreen"
 								};
 
 	uint32 nNumVals = sizeof(pszValsToSave) / sizeof(pszValsToSave[0]);
@@ -1135,6 +1142,20 @@ void CUserProfile::ImplementMusicVolume()
 	g_pGameClientShell->GetMusic()->SetMenuVolume(m_nMusicVolume);
 }
 
+void ApplyWindowMode()
+{
+	typedef void (*ApplyWindowModeFn)();
+	ApplyWindowModeFn pfnApply = LTNULL;
+	if (g_pLTClient->GetEngineHook("apply_window_mode", (void**)&pfnApply) == LT_OK && pfnApply)
+	{
+		pfnApply();
+	}
+	else
+	{
+		g_pLTClient->CPrint("ApplyWindowMode: the engine has no apply_window_mode hook. The window mode does not change.");
+	}
+}
+
 void CUserProfile::ApplyDisplay()
 {
 	LTBOOL previousWindowed = GetConsoleInt("Windowed", 1);
@@ -1173,7 +1194,7 @@ void CUserProfile::ApplyDisplay()
 		}
 
 
-		if ((pMode && bWindowedModeChanged) || (pMode && !IsRendererEqual(pMode, &currentMode)))
+		if (pMode && !IsRendererEqual(pMode, &currentMode))
 		{
 			//switch renderers
 			g_pInterfaceResMgr->DrawMessage(IDS_REINITIALIZING_RENDERER);
@@ -1186,11 +1207,11 @@ void CUserProfile::ApplyDisplay()
 //				g_pLTClient->CPrint("CUserProfile::ApplyDisplay() : cancel restart because of mode change");
 			bRestart = false;
 
-			SDL_Window* window;
-			if (g_pLTClient->GetEngineHook("sdl_window", (void**)&window) == LT_OK)
-			{
-				SDL_SetWindowFullscreen(window, m_bWindowed ? 0 : SDL_WINDOW_FULLSCREEN);
-			}
+		}
+		// The engine sets the window mode again after a new render mode. A change of Windowed alone needs no new render mode.
+		if (bWindowedModeChanged)
+		{
+			ApplyWindowMode();
 		}
 
 		// Free the linked list of render modes

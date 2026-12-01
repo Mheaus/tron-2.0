@@ -87,6 +87,11 @@ void Swap(void *pWindow)
     SDL_GL_SwapWindow((SDL_Window *)pWindow);
 }
 
+double NowMs()
+{
+    return (double)SDL_GetPerformanceCounter() * 1000.0 / (double)SDL_GetPerformanceFrequency();
+}
+
 bool GetDesktopMode(int &w, int &h, int &refreshRate)
 {
     SDL_DisplayMode mode;

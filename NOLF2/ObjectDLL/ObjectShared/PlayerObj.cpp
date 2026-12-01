@@ -1079,12 +1079,15 @@ void CPlayerObj::HandleDamage(const DamageStruct& damage)
 
 	// If hit by a tracking device just be completely oblivious to the actual damage and begin tracking... 
 
+	// Tron has no tracker: its damage type 33 is the PRod.
+#ifndef _TRONBUILD
 	if( damage.eType == DT_GADGET_TRACKER )
 	{
 		// Send message to begin tracking...
 		SetTracking( true );
 		return;
 	}
+#endif
 
 	if ( !m_damage.IsCantDamageType(damage.eType) )
 	{
@@ -1266,6 +1269,7 @@ bool CPlayerObj::OnTrigger(HOBJECT hSender, const CParsedMsg &cMsg)
 	else if ((cMsg.GetArg(0) == s_cTok_LockMusic) || (cMsg.GetArg(0) == s_cTok_LockMood))
 	{
         g_pMusicMgr->LockMood();
+		bRet = true;
 	}
 	else if( cMsg.GetArg(0) == s_cTok_SetMood && cMsg.GetArgCount( ) == 2 )
 	{
@@ -1274,18 +1278,22 @@ bool CPlayerObj::OnTrigger(HOBJECT hSender, const CParsedMsg &cMsg)
 		{
 			g_pMusicMgr->SetMood(( CMusicMgr::Mood )nMood );
 		}
+		bRet = true;
 	}
 	else if ((cMsg.GetArg(0) == s_cTok_UnlockMusic) || (cMsg.GetArg(0) == s_cTok_UnlockMood))
 	{
 		g_pMusicMgr->UnlockMood();
+		bRet = true;
 	}
 	else if ((cMsg.GetArg(0) == s_cTok_LockEvent) || (cMsg.GetArg(0) == s_cTok_LockMotif))
 	{
         g_pMusicMgr->LockEvent();
+		bRet = true;
 	}
 	else if ((cMsg.GetArg(0) == s_cTok_UnlockEvent) || (cMsg.GetArg(0) == s_cTok_UnlockMotif))
 	{
 		g_pMusicMgr->UnlockEvent();
+		bRet = true;
 	}
 	else if (cMsg.GetArg(0) == s_cTok_RemoveBodies)
 	{
@@ -1309,6 +1317,7 @@ bool CPlayerObj::OnTrigger(HOBJECT hSender, const CParsedMsg &cMsg)
 				g_pLTServer->RemoveObject( pBody->m_hObject );
             }
 		}
+		bRet = true;
 	}
 	else if (cMsg.GetArg(0) == s_cTok_RemoveAllBadAI)
 	{

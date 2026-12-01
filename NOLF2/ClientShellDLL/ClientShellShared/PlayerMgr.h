@@ -257,6 +257,7 @@ public:
 protected:
 
     void	ShowPlayer(LTBOOL bShow=LTTRUE);
+	bool	IsPlayerModelHidden();
 	void	UpdateServerPlayerModel();
 
 	//		Handle OnMessage Type			(message)
@@ -280,6 +281,10 @@ protected:
 	void	UpdateCameraShake( LTVector& vDisplacement );
 	void	UpdateVehicleCamera( LTVector& vDisplacement );
 	void	UpdateCameraSway();
+#ifdef _TRONBUILD
+	// Scales of the zoom sway: the amount and the speed (the Triangulate subroutine).
+	virtual void	GetCameraSwayScales(float &fAmount, float &fSpeed) { fAmount = 1.0f; fSpeed = 1.0f; }
+#endif
 	void	InitPlayerCamera();
     LTBOOL	UpdatePlayerCamera();
 	void	UpdateCameraPosition();

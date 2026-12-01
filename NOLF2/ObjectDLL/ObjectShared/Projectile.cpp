@@ -96,6 +96,9 @@ CProjectile::CProjectile()
 	, m_nTotalRicochets( 0 )
 	, m_nUpdateNum( 0 )
 	, m_nLastRicochetUpdateNum( -1 )
+#ifdef _TRONBUILD
+	, m_fExplosionDamageMultiplier( 1.0f )
+#endif
 {
 	AddAggregate(&m_damage);
 	MakeTransitionable();
@@ -385,6 +388,12 @@ LTBOOL CProjectile::Setup(CWeapon const* pWeapon, WeaponFireInfo const & info)
 
 	// determine the projectile's range
 	m_fRange            = (LTFLOAT) m_pWeaponData->nRange;
+#ifdef _TRONBUILD
+	if ( info.fRange > 0.0f )
+	{
+		m_fRange = info.fRange;
+	}
+#endif
 
 	// get the special case stuff
 	m_bSilenced         = !!(pWeapon->GetSilencer());
@@ -684,6 +693,12 @@ void CProjectile::HandleTouch(HOBJECT hObj)
 
 		// can't hit ourselves
 		if( (pHitBox->GetModelObject() == m_hFiredFrom) && !m_bCanTouchFiredFromObj ) return;
+
+#ifdef _TRONBUILD
+		// Nor a model attached to us, for example the ball of Thorne at its fire socket.
+		HATTACHMENT hAttachment;
+		if( m_hFiredFrom && LT_OK == g_pLTServer->FindAttachment( m_hFiredFrom, pHitBox->GetModelObject(), &hAttachment ) ) return;
+#endif
 	}
 
 	
@@ -727,7 +742,11 @@ void CProjectile::HandleTouch(HOBJECT hObj)
 			if (pHitBox->DidProjectileImpact(this))
 			{
 				// This is the object that we really hit...
+#ifdef _TRONBUILD
+				hObj = pHitBox->GetImpactObject();
+#else
 				hObj = pHitBox->GetModelObject();
+#endif
 			}
 			else
 			{
@@ -898,6 +917,11 @@ void CProjectile::HandleTouch(HOBJECT hObj)
 				// normalize and scale to velocity
 				LTVector vNewVel = vReflectedDir;
 				vNewVel *= static_cast< LTFLOAT >( m_pAmmoData->pProjectileFX->nVelocity );
+#ifdef _TRONBUILD
+				// After the touch notify, the engine adds the stop velocity. Retail removes it
+				// here (0x1011fd8a), or each ricochet makes the disc faster and steeper.
+				vNewVel -= colInfo.m_vStopVel;
+#endif
 
 				// keep track of the update num to prevent multiple ricochets in the same frame
 				m_nLastRicochetUpdateNum = m_nUpdateNum;
@@ -1268,8 +1292,12 @@ void CProjectile::AddImpact( HOBJECT hObj,
 			// [JO] 8/14/02 - added skipping Unspecified, so neutral AI do not freak out when a coin comes near them.
 			// [JO] 9/07/02 - added skipping camera disabler.
 
-			if( (pAmmo->eInstDamageType != DT_GADGET_TRACKER) && 
+			// Tron has no tracker: its damage type 33 is the PRod.
+			if( 
+#ifndef _TRONBUILD
+				(pAmmo->eInstDamageType != DT_GADGET_TRACKER) && 
 				(pAmmo->eProgDamageType != DT_GADGET_TRACKER) && 
+#endif
 				(pAmmo->eInstDamageType != DT_CAMERA_DISABLER) && 
 				(pAmmo->eProgDamageType != DT_CAMERA_DISABLER) && 
 				( ( pAmmo->eInstDamageType != DT_UNSPECIFIED ) || ( pAmmo->eProgDamageType != DT_UNSPECIFIED ) ) )
@@ -1322,6 +1350,9 @@ void CProjectile::AddExplosion(const LTVector &vPos, const LTVector &vNormal)
 	if (pExplosion)
 	{
 		// setup the explosion
+#ifdef _TRONBUILD
+		pExplosion->SetDamageMultiplier( m_fExplosionDamageMultiplier );
+#endif
 		pExplosion->Setup(m_hFiredFrom, m_nAmmoId);
 	}
 }

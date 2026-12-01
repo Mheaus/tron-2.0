@@ -31,6 +31,9 @@
 #include "PlayerCamera.h"
 #include "ClientWeaponBase.h"
 #include "ClientWeaponMgr.h"
+#ifdef _TRONBUILD
+#include "../TRON/UtilitySubroutines.h"
+#endif
 
 
 extern CGameClientShell* g_pGameClientShell;
@@ -292,6 +295,12 @@ CCharacterFX::~CCharacterFX()
 	{
 		g_pClientFXMgr->ShutdownClientFX( &m_linkChatFX );
 	}
+#ifdef _TRONBUILD
+	if( m_linkTalkIconFX.IsValid() )
+	{
+		g_pClientFXMgr->ShutdownClientFX( &m_linkTalkIconFX );
+	}
+#endif
 
 	CharFXList::iterator iter = m_lstPlayersInGame.begin();
 	while( iter != m_lstPlayersInGame.end() )
@@ -542,6 +551,17 @@ LTBOOL CCharacterFX::Update()
 	{
 		RemoveFlashLightFX();
 	}
+
+#ifdef _TRONBUILD
+	if ( m_cs.byFXFlags & CHARCREATESTRUCT::eTalkIcon )
+	{
+		ShowTalkIconFX();
+	}
+	else
+	{
+		HideTalkIconFX();
+	}
+#endif
 
 	// Update node controller...
 
@@ -1111,6 +1131,41 @@ void CCharacterFX::RemoveZzzFX()
         m_pZzz = LTNULL;
 	}
 }
+
+#ifdef _TRONBUILD
+// Retail creates the looped FX once and then only shows or hides it.
+// It puts the icon 10 units above the top of the character dims.
+void CCharacterFX::ShowTalkIconFX()
+{
+	LTVector vPos, vDims;
+	g_pLTClient->GetObjectPos( m_hServerObject, &vPos );
+	g_pPhysicsLT->GetObjectDims( m_hServerObject, &vDims );
+	vPos.y += vDims.y + 10.0f;
+
+	if ( m_linkTalkIconFX.IsValid() )
+	{
+		m_linkTalkIconFX.GetInstance()->SetPos( vPos, vPos );
+		m_linkTalkIconFX.GetInstance()->Show();
+		return;
+	}
+
+	CLIENTFX_CREATESTRUCT fxInit( "AI_TALKICON", FXFLAG_LOOP, vPos );
+	g_pClientFXMgr->CreateClientFX( &m_linkTalkIconFX, fxInit, true );
+	if ( !m_linkTalkIconFX.IsValid() )
+	{
+		g_pLTClient->CPrint( "CCharacterFX: cannot create the talk icon FX AI_TALKICON" );
+		m_cs.byFXFlags &= ~CHARCREATESTRUCT::eTalkIcon;
+	}
+}
+
+void CCharacterFX::HideTalkIconFX()
+{
+	if ( m_linkTalkIconFX.IsValid() )
+	{
+		m_linkTalkIconFX.GetInstance()->Hide();
+	}
+}
+#endif
 
 
 // ----------------------------------------------------------------------- //
@@ -1723,6 +1778,13 @@ void CCharacterFX::PlayMovementSound(LTVector vPos, SurfaceType eSurface,
 			nVolume = ( int )((( float )nVolume * g_vtQuietMovementVolumeFactor.GetFloat( )) + 0.5f );
 		}
 
+#ifdef _TRONBUILD
+		if ( bIsLocalClient )
+		{
+			nVolume = UtilitySubroutines::ScaleFootstepVolume( nVolume );
+		}
+#endif
+
 		g_pClientSoundMgr->PlaySoundFromPos(vPos, pSound, FOOTSTEP_SOUND_RADIUS, ePriority, dwFlags, nVolume);
 	}
 }
@@ -2254,6 +2316,20 @@ LTBOOL CCharacterFX::OnServerMessage(ILTMessage_Read *pMsg)
 
 		}
 		break;
+
+#ifdef _TRONBUILD
+		case CFX_TALKICON_ON:
+		{
+			m_cs.byFXFlags |= CHARCREATESTRUCT::eTalkIcon;
+		}
+		break;
+
+		case CFX_TALKICON_OFF:
+		{
+			m_cs.byFXFlags &= ~CHARCREATESTRUCT::eTalkIcon;
+		}
+		break;
+#endif
 
 		case CFX_ZZZ_CREATE_MSG:
 		{

@@ -60,7 +60,9 @@ open build-macos/Tron.app
 ```
 
 The bundle holds links to the build, a launcher that starts the game in the run dir, and an icon
-that the script makes from the 32x32 icon of the retail `Tron.exe` (with `sips` and `iconutil`).
+that the script makes from the retail data with `sips` and `iconutil`. The 16 and 32 pixel sizes use
+the 32x32 icon of `Tron.exe`. The larger sizes use the disc of the help image `HelpImg_Disc.dtx`
+in `Game.rez` (`tools/macos/rez-dtx.py`).
 Nothing of the retail data goes into the repository. Make the bundle again if you move the run dir.
 Arguments after `open build-macos/Tron.app --args` go to the game.
 
@@ -68,8 +70,76 @@ Arguments after `open build-macos/Tron.app --args` go to the game.
 
 The bundle is `NSHighResolutionCapable`. ANGLE makes the drawable in pixels, so on a Retina display
 it is twice the window size. The window size in points is the resolution of the display menu, and
-the engine draws the back buffer at that resolution. `Present` scales the back buffer to the full
-drawable, so the picture fills the window but is not sharp to the pixel.
+the engine keeps all its sizes in points. The shim gives the back buffer and its depth buffer the
+pixel size of the window, and it scales the viewport, the scissor, `Clear`, `ColorFill` and
+`StretchRect` to pixels. So the 3D view, the HUD and the menus are sharp to the pixel.
+
+- The shim measures the scale once, from the first back buffer. It uses only an integer scale.
+  Another scale logs a line and keeps the size in points.
+- `LockRect` on the back buffer reads a copy at the size in points. Its unlock writes back only the
+  locked rect, so the rest of the picture stays sharp.
+- `LT_GL_NO_HIDPI=1` keeps the back buffer at the size in points.
+
+## Window and fullscreen
+
+The retail display menu has a resolution list and no window option. Retail reads the engine console
+variable `Windowed`. The port uses this variable and one more:
+
+| Variable | Values | Default |
+|---|---|---|
+| `Windowed` | 1 = a window of the resolution size, 0 = fullscreen | 1 |
+| `BorderlessFullscreen` | 1 = fullscreen at the desktop resolution, 0 = fullscreen with a change of the display mode | 1 |
+
+- **Command line:** `+windowed 0` starts in fullscreen, `+windowed 1` in a window. `+BorderlessFullscreen 0`
+  picks the display mode change. The command line wins over `display.cfg`, and the game saves the value.
+- **At run time:** Alt+Enter, or Command+Enter, switches between the window and fullscreen. The game
+  saves the choice in `display.cfg`, as it saves the resolution of the display menu.
+- **Resolution:** the display menu works in each mode. In fullscreen, the shim draws the picture at
+  the resolution of the menu, scales it with its aspect to the screen, and draws black bars at the sides.
+  The mouse positions go through the same scale, so the menus react under the cursor.
+- **Borderless fullscreen** covers the screen in the current Space, below the notch, with no
+  animation. `SDL_VIDEO_MAC_FULLSCREEN_SPACES=1` gives the macOS fullscreen Space.
+- **Display mode change** (`BorderlessFullscreen 0`) uses the display mode nearest to the resolution
+  and logs it, for example "the display has no 1024x768 mode. It uses 1280x800". The bars stay.
+- **Retina:** the shim measures the scale on the window, before the fullscreen change, because macOS
+  changes the window size later. The picture stays sharp in each mode.
+- If macOS refuses the fullscreen change, the game logs it, stays in a window and tries again for
+  about 2 seconds.
+- The mouse is captured in play (relative mode) in each mode. In the menus, the cursor is free.
+- `LT_GL_DUMP_WINDOW=<file.ppm>` writes the picture that the window shows, bars included.
+
+## Speed up the game for play tests
+
+`TimeScale` runs the whole game faster. It is off (1) by default, and the game does not save it.
+
+```sh
+./Lithtech -rez GameDLL.rez ... +TimeScale 4 +runworld worlds/retailsingleplayer/m01-01
+LT_TIMESCALE=2 ./Lithtech -rez GameDLL.rez ...
+```
+
+`LT_TIMESCALE` sets the start value. `+TimeScale` on the command line comes after it and wins. The engine
+limits the scale to 16.
+
+The scale applies to:
+
+- the server: AI, scripts and their delays, physics, projectiles, keyframers, the game time;
+- the client: model and sprite animations, particles, ClientFX, the player movement and its
+  prediction, the camera, the HUD timers and the subtitles, the head and aim tracking;
+- the sounds: they play at a pitch equal to the scale and end in game time, so that a cutscene that
+  waits for a voice line also runs faster. The voices sound high.
+
+Above 1, the server splits each frame into several steps. Each step is not longer than a step at
+scale 1 with the same frame rate (or 60 Hz, if the frame is shorter). The 0.2 s limit on the real
+frame time stays. The client takes one step per frame. The game limits the player step to 0.1 s, so
+the player movement keeps the scale only if a frame takes less than 0.1 s divided by the scale
+(25 ms at x4).
+
+With a scale other than 1, `LT_DEBUG_FPS` also prints the game time that the client and the server
+counted per second of real time: `timescale=4.00 client_x=4.00 server_x=3.97`. `server_x` changes from
+one line to the next, but its mean stays at the scale.
+
+A save made at x4 loads at x1. The menus, the loading screen and the interface ClientFX use the real
+time. The network timeouts too.
 
 ## Debug traces
 
@@ -80,10 +150,31 @@ drawable, so the picture fills the window but is not sharp to the pixel.
 | `LT_DEBUG_GL_TRIGGER=<file>` | Logs each draw of the next frame after you create the file (`touch <file>`). The game deletes the file. |
 | `LT_DEBUG_GL_SOLID=1` | Draws all transformed geometry in magenta, to separate geometry problems from texture problems. |
 | `LT_GL_DUMP=<file.ppm>` | Writes the back buffer to the file every `LT_GL_DUMP_EVERY` frames (default 60). |
-| `LT_DEBUG_FPS=<seconds>` | Logs the frame rate (engine trace, as on Linux). |
+| `LT_GL_DUMP_WINDOW=<file.ppm>` | Writes the picture of the window (bars included) to the file every `LT_GL_DUMP_EVERY` frames. |
+| `LT_DEBUG_GL_HITCH=<ms>` | Logs each frame longer than `ms`, with the programs built and the texture uploads of that frame, and their time. |
+| `LT_GL_PROGRAM_LIST=<file>` | Sets the program list file (see below). `0` turns the list off. |
+| `LT_DEBUG_FPS=<seconds>` | Logs the frame rate (engine trace, as on Linux). With `TimeScale`, also the game time per real second. |
+| `LT_TIMESCALE=<n>` | Runs the game `n` times faster (see above). |
 | `LT_GL_SWAP_INTERVAL=<n>` | Overrides the swap interval of the presentation parameters. ANGLE on Metal still syncs to the display with 0. |
 | `LT_GL_NO_PRESENT=1` | Benchmark: `Present` waits for the GPU with `glFinish` and does not swap, so the display sync does not cap the frame rate. The window shows nothing new. |
+| `LT_DEBUG_INPUTFILE=<file>` | Reads each line of the file as an input event, then deletes the file: `keydown <SDL key name>` (`_` for a space, for example `Left_Ctrl`), `keyup <name>`, `mousedown 1\|3`, `mouseup 1\|3`, `motion <dx> <dy>`, `moveto <x> <y>` (window position, also used by the next button events), `console <command>` (an engine console command, for example `console ResizeScreen 1280 800`). A key line keeps the modifier keys of the file, so `keydown Left_Option` then `keydown Return` is Alt+Enter. On macOS, SDL names Alt `Left Option`. Tests use it to play a game window that does not have the focus. The game renames the file before it reads it, so a line written during the read stays for the next frame. A key name gives the key of the current keyboard layout: on AZERTY, `q` presses the key in the A position. `keydown #<SDL scancode>` presses a physical key, for example `#52` for the key right of `;` (`ù` on AZERTY). |
+| `LT_DEBUG_DISC=1` | Logs `LTDISC thrown`, `recall sent` and `returned` with the game time. |
 | `ANGLE_DEFAULT_PLATFORM` | The game sets `metal` if the variable is empty. Set `gl` to try the ANGLE OpenGL back end. |
+
+## Program warm-up
+
+ANGLE on Metal builds each generated fixed-function program in about 1 ms when the Metal shader
+cache has it, and in 30 to 50 ms when it does not. A new program at the first draw that needs it
+makes the frame wait. The first seconds of the intro cutscene need about 80 programs.
+
+The shim writes the key of each new program to `~/Library/Application Support/LithTech/d3dgl/programs.bin`.
+At the next start, the device starts the build of all the programs of the list, with
+`GL_KHR_parallel_shader_compile`, and does not wait for them. A draw waits only if its program
+is still in the build. The game logs `program warm-up: <n> programs started`.
+
+- The list grows with each program that a game session needs for the first time.
+- A list with another format (header or key size) is replaced by a new list. The game logs it.
+- The first start without a list builds each program at its first draw, as before.
 
 The subset always logs, once each, the Direct3D methods, states and formats that it does not
 support (lines that start with `d3dgl: unsupported`). It does not hide a missing feature.

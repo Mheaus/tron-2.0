@@ -12,6 +12,9 @@
 
 #include "StdAfx.h"
 #include "GameClientShell.h"
+#ifdef _TRONBUILD
+#include "../TRON/TronInterfaceMgr.h"
+#endif
 #include "InterfaceMgr.h"
 #include "PlayerMgr.h"
 #include "AssertMgr.h"
@@ -1128,12 +1131,7 @@ uint32 CGameClientShell::OnEngineInitialized(RMode *pMode, LTGUID *pAppGuid)
 			pProfile->m_bWindowed = (atoi(pStr) == 1);
 		}
 
-		SDL_Window* window;
-
-		if (g_pLTClient->GetEngineHook("sdl_window", (void**)&window) == LT_OK)
-		{
-			SDL_SetWindowFullscreen(window, pProfile->m_bWindowed ? 0 : SDL_WINDOW_FULLSCREEN);
-		}
+		ApplyWindowMode();
 	}
 
 	// Initialize the global physics states...
@@ -4139,6 +4137,13 @@ void CGameClientShell::ResetDynamicWorldProperties(LTBOOL bUseWorldFog)
 		MirrorSConVar("SC_VFogMinYVal", "VFogMinYVal");
 	}
 
+#ifdef _TRONBUILD
+	// As retail, outside the world fog test: the screen glow fog is not world fog.
+	MirrorSConVar("ScreenGlowFogEnable", "ScreenGlowFogEnable");
+	MirrorSConVar("ScreenGlowFogNearZ", "ScreenGlowFogNearZ");
+	MirrorSConVar("ScreenGlowFogFarZ", "ScreenGlowFogFarZ");
+#endif
+
 	//update the shadow information
 	MirrorSConVar("ModelShadow_Proj_Alpha", "ModelShadow_Proj_Alpha");
 	MirrorSConVar("ModelShadow_Proj_MinColorComponent", "ModelShadow_Proj_MinColorComponent");
@@ -4192,6 +4197,10 @@ void CGameClientShell::RenderCamera(bool bDrawInterface)
 
 	// Render the effects
 	m_ClientFXMgr.RenderAllActiveFX(m_bMainWindowFocus );
+
+#ifdef _TRONBUILD
+	static_cast<CTronInterfaceMgr*>(GetInterfaceMgr())->GetIOCamera()->Render(fFrameTime);
+#endif
 
     g_pLTClient->StartOptimized2D();
 
@@ -4511,6 +4520,19 @@ LRESULT CALLBACK HookedWindowProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lP
 
 void CGameClientShell::HandleEvent(SDL_Event e)
 {
+	// Alt+Enter, or Command+Enter on macOS, switches between the window and fullscreen. The profile saves the choice.
+	if (e.type == SDL_KEYDOWN && !e.key.repeat && (e.key.keysym.sym == SDLK_RETURN || e.key.keysym.sym == SDLK_KP_ENTER) &&
+		(e.key.keysym.mod & (KMOD_ALT | KMOD_GUI)))
+	{
+		CUserProfile* pProfile = g_pProfileMgr->GetCurrentProfile();
+		if (pProfile)
+		{
+			pProfile->m_bWindowed = !pProfile->m_bWindowed;
+			pProfile->ApplyDisplay();
+			pProfile->Save();
+		}
+		return;
+	}
 	if (e.type == SDL_MOUSEBUTTONDOWN)
 	{
 		if (e.button.button == SDL_BUTTON_LEFT)

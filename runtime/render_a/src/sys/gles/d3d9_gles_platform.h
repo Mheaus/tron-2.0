@@ -20,5 +20,6 @@ void GetDrawableSize(void *pWindow, int &w, int &h);
 void Swap(void *pWindow);
 // Returns false if the platform has no display mode to report.
 bool GetDesktopMode(int &w, int &h, int &refreshRate);
+double NowMs();
 } // namespace platform
 } // namespace d3dgl

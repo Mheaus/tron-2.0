@@ -32,6 +32,11 @@
 #include "ClientResShared.h"
 #include "PlayerViewAttachmentMgr.h"
 #include "GadgetTargetFX.h"
+#ifdef _TRONBUILD
+#include "../TRON/RatingMgr.h"
+#include "../TRON/SubroutineMgr.h"
+#include "../TRON/UtilitySubroutines.h"
+#endif
 
 //
 // Externs
@@ -1030,6 +1035,13 @@ WeaponState CClientWeapon::Update( bool bFire, FireType eFireType /*=FT_NORMAL_F
 	{
 		return W_IDLE;
 	}
+
+#ifdef _TRONBUILD
+	if ( bFire && IsFireBlockedByEnergy() )
+	{
+		bFire = false;
+	}
+#endif
 
 	// If the player is trying to fire and
 	// we are allowed to set the last fire
@@ -3576,6 +3588,10 @@ bool CClientWeapon::PlayFireAnimation( bool bResetAni )
 	{
 		fRate *= m_pWeapon->fFireAnimRateScale;
 	}
+#ifdef _TRONBUILD
+	// Retail LOL and BallLauncher (0x1001aed0, 0x10017d00): the subroutine version speeds up the fire.
+	fRate *= GetWeaponSubroutineValue( "FireAnimationRateMultiplier", 1.0f );
+#endif
 
 	// KLS 4/26/02 - Re-wrote this logic to fix some bugs and to make things
 	// a bit clearer.
@@ -4626,6 +4642,10 @@ void CClientWeapon::Fire( bool bFire )
 		// factor the modifier into the perturb
 		fPerturb *= fPerturbX;
 
+#ifdef _TRONBUILD
+	fPerturb *= GetWeaponSubroutineValue( "PerturbMultiplier", 1.0f );
+#endif
+
 	// fire position/direction information
 	LTVector vU, vR, vF, vFirePos;
 
@@ -4654,7 +4674,12 @@ void CClientWeapon::Fire( bool bFire )
 	LTVector vObjectImpactPos;
 	HOBJECT hObjectImpact = INVALID_HOBJECT;
 
-	for (int i=0; i < m_pWeapon->nVectorsPerRound; i++)
+#ifdef _TRONBUILD
+	const int nVectorsPerRound = GetVectorsPerRound();
+#else
+	const int nVectorsPerRound = m_pWeapon->nVectorsPerRound;
+#endif
+	for (int i=0; i < nVectorsPerRound; i++)
 	{
 		wp.vPath = vF;
 
@@ -4682,7 +4707,127 @@ void CClientWeapon::Fire( bool bFire )
 
 	// send a fire message to the server
 	SendFireMessage( bFire, fPerturb, vFirePos, vF, vObjectImpactPos, hObjectImpact );
+
+#ifdef _TRONBUILD
+	if ( UsesEnergyPerShot() )
+	{
+		UseEnergy( GetEnergyCost() );
+	}
+#endif
 }
+
+#ifdef _TRONBUILD
+// ----------------------------------------------------------------------- //
+//
+//	ROUTINE:	CClientWeapon::GetEnergyCost()
+//
+//	PURPOSE:	Retail 0x10098430: the cost goes from EnergyRequiredMin at
+//				weapon efficiency 0 to EnergyRequiredMax at 100, and is
+//				EnergyRequiredSurge in surge mode.
+//
+// ----------------------------------------------------------------------- //
+
+float CClientWeapon::GetEnergyCost() const
+{
+	if ( !m_pAmmo || !g_pRatingMgr )
+	{
+		return 0.0f;
+	}
+
+	// Rating_Accuracy is the "weapon efficiency" rating of the retail interface.
+	const float fCost = InterpolateRating< float >( Rating_Accuracy,
+		m_pAmmo->fEnergyRequiredMin,
+		m_pAmmo->fEnergyRequiredMax,
+		m_pAmmo->fEnergyRequiredSurge );
+
+	// Retail 0x10096a30 and the leaf classes: the subroutine of the weapon adds a part of the cost.
+	const float fUtilityUse = UtilitySubroutines::GetWeaponEnergyUseMultiplier( m_pWeapon && m_pWeapon->bIsPlayerPrimitive );
+	return fCost * ( 1.0f + GetWeaponSubroutineValue( "EnergyUseMultiplier", 0.0f ) + fUtilityUse );
+}
+
+// ----------------------------------------------------------------------- //
+//
+//	ROUTINE:	CClientWeapon::GetWeaponSubroutineValue()
+//
+//	PURPOSE:	A value of the SubroutineNeeded record of the weapon, for the
+//				installed version (retail CTronClientWeapon reads them at fire)
+//
+// ----------------------------------------------------------------------- //
+
+float CClientWeapon::GetWeaponSubroutineValue( const char *pszKey, float fDefault ) const
+{
+	if ( !m_pWeapon || !m_pWeapon->szSubroutineNeeded || !m_pWeapon->szSubroutineNeeded[0] || !g_pSubroutineMgr )
+	{
+		return fDefault;
+	}
+	return g_pSubroutineMgr->GetInstalledSubroutineValue( m_pWeapon->szSubroutineNeeded, pszKey, fDefault );
+}
+
+float CClientWeapon::GetVectorRange() const
+{
+	if ( !m_pWeapon )
+	{
+		return 0.0f;
+	}
+	return GetWeaponSubroutineValue( "Range", (float)m_pWeapon->nRange );
+}
+
+int CClientWeapon::GetVectorsPerRound() const
+{
+	if ( !m_pWeapon )
+	{
+		return 1;
+	}
+	return (int)( GetWeaponSubroutineValue( "VectorsPerRound", (float)m_pWeapon->nVectorsPerRound ) + 0.5f );
+}
+
+bool CClientWeapon::HasEnoughEnergy() const
+{
+	return GetEnergyCost() <= (float)g_pPlayerStats->GetEnergy();
+}
+
+// ----------------------------------------------------------------------- //
+//
+//	ROUTINE:	CClientWeapon::IsFireBlockedByEnergy()
+//
+//	PURPOSE:	Retail 0x100984b0: without enough energy, a new shot cannot
+//				start. A shot that already started ends.
+//
+// ----------------------------------------------------------------------- //
+
+bool CClientWeapon::IsFireBlockedByEnergy() const
+{
+	if ( HasEnoughEnergy() )
+	{
+		return false;
+	}
+
+	switch ( GetState() )
+	{
+		case W_BEGIN_FIRING:
+		case W_FIRED:
+		case W_SWAT_DEFENSE:
+		case W_RELOADING:
+		case W_FIRING_NOAMMO:
+			return false;
+		default:
+			return true;
+	}
+}
+
+void CClientWeapon::UseEnergy( float fAmount )
+{
+	if ( fAmount == 0.0f )
+	{
+		return;
+	}
+
+	CAutoMessage cMsg;
+	cMsg.Writeuint8( MID_PLAYER_USE_ENERGY );
+	cMsg.Writefloat( fAmount );
+	g_pLTClient->SendToServer( cMsg.Read(), MESSAGE_GUARANTEED );
+}
+#endif
 
 
 // ----------------------------------------------------------------------- //
@@ -4750,6 +4895,21 @@ void CClientWeapon::SendFireMessage( bool bFire,
 
 	// time the weapon fired, in microseconds
 	cMsg.Writeint32( static_cast< int >( g_pLTClient->GetTime() * 1000.0f ) );
+
+#ifdef _TRONBUILD
+	// CTronPlayerObj::GetExtraFireMessageInfo reads these first.
+	cMsg.Writefloat( GetWeaponSubroutineValue( "DamageMultiplier", 1.0f ) );
+	cMsg.Writeuint8( (uint8)LTCLAMP( GetVectorsPerRound(), 0, 255 ) );
+	{
+		const PlayerSubroutine *pSub = ( m_pWeapon && m_pWeapon->szSubroutineNeeded && m_pWeapon->szSubroutineNeeded[0] && g_pSubroutineMgr ) ?
+			g_pSubroutineMgr->FindInstalledSubroutine( m_pWeapon->szSubroutineNeeded ) : LTNULL;
+		// Without the installed subroutine, the weapon uses the alpha values (as GetWeaponSubroutineValue).
+		const bool bHasSubroutine = m_pWeapon && m_pWeapon->szSubroutineNeeded && m_pWeapon->szSubroutineNeeded[0];
+		cMsg.Writeuint8( bHasSubroutine ? (uint8)( pSub ? pSub->eVersion : VERSION_ALPHA ) : 0xff );
+		cMsg.Writebool( pSub && pSub->eState == SUBSTATE_CORRUPT );
+	}
+	cMsg.Writefloat( GetVectorRange() );
+#endif
 
 	// add any extra info needed for the fire message
 	// (this function primarily for derived classes)
@@ -5129,7 +5289,11 @@ void CClientWeapon::DoVector( LTVector const &vPath, LTVector const &vFirePos, L
 
 	// compute the vector end points
 	LTVector vTemp;
+	#ifdef _TRONBUILD
+	VEC_MULSCALAR( vTemp, vPath, GetVectorRange() );
+#else
 	VEC_MULSCALAR( vTemp, vPath, m_pWeapon->nRange );
+#endif
 	VEC_ADD( vEndPos, vFirePos, vTemp );
 
 	// filter information

@@ -234,8 +234,11 @@ add_library(${PROJECT_NAME} SHARED
     AdditiveCtrl.cpp
     ArcCtrl.cpp
     ClientFXAndActivateTypeFX.cpp
+    ClientFxUserFX.cpp
     ClientWeaponClusterDisc.cpp
+    ClientWeaponContinuousFire.cpp
     ClientWeaponDisc.cpp
+    ClientWeaponPrankster.cpp
     GlobalsInit.cpp
     HUDArmor.cpp
     HUDChooser.cpp
@@ -245,9 +248,19 @@ add_library(${PROJECT_NAME} SHARED
     HUDPermissions.cpp
     HUDProgress.cpp
     HUDVersion.cpp
+    HUDPings.cpp
+    HUDProcedurals.cpp
+    HUDSubChooser.cpp
+    HUDBuildNoteCount.cpp
     HUDWeapon.cpp
     HUDWeapons.cpp
+    HUDIONodeCam.cpp
+    IOCamera.cpp
+    ConsoleVarRampMgr.cpp
+    HUDCamFX.cpp
     ProceduralCtrl.cpp
+    OptimizerCtrl.cpp
+    RatingCtrl.cpp
     RatingMgr.cpp
     ScreenAudio.cpp
     ScreenConfigure.cpp
@@ -286,7 +299,16 @@ add_library(${PROJECT_NAME} SHARED
     MenuNotes.cpp
     TRONPlayerStats.cpp
     TRONScreenMgr.cpp
-    TronTargetMgr.cpp)
+    TronTargetMgr.cpp
+    UtilitySubroutines.cpp
+    HUDProfiler.cpp
+    TriangulateZoom.cpp
+    ../../Shared/TRON/LightCycleButeMgr.cpp
+    ../../Shared/TRON/LightCycleTrail.cpp
+    LightCycleClientMgr.cpp
+    ../../Shared/TRON/LightCycleSpeed.cpp
+    HUDLightCycle.cpp
+    ../../Shared/TRON/LightCycleLooseWalls.cpp)
 
 set_target_properties(${PROJECT_NAME}
     PROPERTIES OUTPUT_NAME CShell)

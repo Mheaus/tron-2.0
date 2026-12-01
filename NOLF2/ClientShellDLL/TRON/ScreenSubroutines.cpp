@@ -31,6 +31,8 @@
 #include "ProfileMgr.h"
 #include "MissionMgr.h"
 #include "TronMissionButeMgr.h"
+#include "ClientSoundMgr.h"
+#include "TronInterfaceMgr.h"
 
 extern CGameClientShell* g_pGameClientShell;
 
@@ -62,7 +64,16 @@ namespace
 	const int IDS_TOOLTIPS_ALWAYS = 3231;
 	const int IDS_TOOLTIPS_WITH_TAB = 3232;
 	const int IDS_CLEAR_MEMORY = 3250;
+	const int IDS_SUB_WORKED_ON_BY = 3404;
+	const int IDS_SUB_MUST_PORT = 3407;
+	const int IDS_SUB_BUILD_ALPHA = 3412;
+	const int IDS_SUB_BUILD_STATE = 3415;
+	const int IDS_SUB_PERCENT_CORRUPT = 3416;
+	const int IDS_SUB_UNKNOWN = 3417;
+	const int IDS_SUB_STATE_FOREIGN = 3422;
 	const int IDS_HELP_CLEAR_MEMORY = 3251;
+	const int IDS_OPTIMIZER_UNUSED = 3252;
+	const int IDS_OPTIMIZER_USED = 3287;
 	const int IDS_DEFAULT_SYSTEM_NAME = 0;
 
 	const uint32 CMD_CLEAR_MEMORY = CMD_CUSTOM + 1;
@@ -143,13 +154,27 @@ namespace
 
 CScreenSubroutines::CScreenSubroutines()
 {
+	m_bRatingsCreated = false;
+	m_pHotRating = LTNULL;
+	m_bPointsBarHot = false;
+	m_bHotAnchor = false;
+	m_nPendingHelpId = 0;
+	m_nPendingHelpPopup = 0;
 	m_nSavedScreenGlow = 0;
+	m_pBuildNoteStr = LTNULL;
+	m_hBuildNoteIcon = LTNULL;
+	m_bPiecesBuilt = false;
 	m_bCloseKeyDown = false;
 	m_bOpenKeyHeld = false;
 	m_eHotArrow = ARC_END_NONE;
 	m_eHotArrowLib = FUNCTION_COMBAT;
 	m_pSysNameCtrl = LTNULL;
+	m_pClearCtrl = LTNULL;
+	m_pToolTipTitleCtrl = LTNULL;
 	m_pToolTipToggle = LTNULL;
+	m_bOptimizerTipUsed = false;
+	m_bToolTipToggleWasOn = false;
+	m_nLastDropSegment = -1;
 	m_bAlwaysShowToolTip = LTTRUE;
 	m_bToolTipKeyDown = false;
 	m_pHotStr = LTNULL;
@@ -157,6 +182,23 @@ CScreenSubroutines::CScreenSubroutines()
 
 CScreenSubroutines::~CScreenSubroutines()
 {
+	m_HelpPopup.Term();
+}
+
+void CScreenSubroutines::SetPendingHelp(uint32 nTextId, uint8 nPopupId, const char* pszImage)
+{
+	m_nPendingHelpId = nTextId;
+	m_nPendingHelpPopup = nPopupId;
+	m_sPendingHelpImage = pszImage ? pszImage : "";
+}
+
+bool CScreenSubroutines::ClosePendingHelp()
+{
+	if (!m_HelpPopup.IsVisible())
+		return false;
+	m_HelpPopup.Close();
+	g_pLTClient->ClearInput();
+	return true;
 }
 
 
@@ -170,6 +212,8 @@ CScreenSubroutines::~CScreenSubroutines()
 
 LTBOOL CScreenSubroutines::Build()
 {
+	m_HelpPopup.Init(false);
+
 	// The retail screen has no title and no Compile button, and the retail string
 	// table has no text for them. This screen compiles when it closes.
 
@@ -220,14 +264,14 @@ LTBOOL CScreenSubroutines::Build()
 	m_pSysNameCtrl->Enable(LTFALSE);
 
 	LoadSubroutineString(IDS_CLEAR_MEMORY, szText, sizeof(szText));
-	CLTGUITextCtrl * pClear = AddTextItem(szText, CMD_CLEAR_MEMORY, 0,
+	m_pClearCtrl = AddTextItem(szText, CMD_CLEAR_MEMORY, 0,
 		g_pLayoutMgr->GetScreenCustomPoint(eScreen, "ClearPos"));
-	pClear->SetHelpID(IDS_HELP_CLEAR_MEMORY);
+	m_pClearCtrl->SetHelpID(IDS_HELP_CLEAR_MEMORY);
 
 	LoadSubroutineString(IDS_SHOW_TOOLTIPS, szText, sizeof(szText));
-	CLTGUITextCtrl * pTitle = AddTextItem(szText, 0, 0,
+	m_pToolTipTitleCtrl = AddTextItem(szText, 0, 0,
 		g_pLayoutMgr->GetScreenCustomPoint(eScreen, "ToolTipTitlePos"), LTTRUE);
-	pTitle->Enable(LTFALSE);
+	m_pToolTipTitleCtrl->Enable(LTFALSE);
 
 	m_bAlwaysShowToolTip = LTTRUE;
 	m_bToolTipKeyDown = false;
@@ -263,6 +307,8 @@ LTBOOL CScreenSubroutines::Build()
 
 void CScreenSubroutines::OnFocus(LTBOOL bFocus)
 {
+	if (!bFocus && m_HelpPopup.IsVisible())
+		m_HelpPopup.Close();
 	if (bFocus)
 	{
 		m_bDoneIntro = false;
@@ -282,7 +328,11 @@ void CScreenSubroutines::OnFocus(LTBOOL bFocus)
 		m_bToolTipKeyDown = false;
 		m_bAlwaysShowToolTip = g_pProfileMgr->GetCurrentProfile()->m_bAlwaysShowToolTip;
 		UpdateData(LTFALSE);
+		m_bToolTipToggleWasOn = m_pToolTipToggle && m_pToolTipToggle->IsOn();
+		m_nLastDropSegment = -1;
 		UpdateSysName();
+		CreateBuildNoteCount();
+		ShowIntroControls(false);
 		BuildMenuPieces();
 
 		m_nSavedScreenGlow = GetConsoleInt("ScreenGlowEnable", 0);
@@ -310,6 +360,7 @@ void CScreenSubroutines::OnFocus(LTBOOL bFocus)
 		KillHotInfo();
 
 		DestroyMenuPieces();
+		DestroyBuildNoteCount();
 		m_pScreenMgr->GetTransitionFXMgr()->SetLooping(true);
 
 		// Force arcs to wipe all their contents
@@ -333,6 +384,12 @@ void CScreenSubroutines::OnFocus(LTBOOL bFocus)
 
 void CScreenSubroutines::DestroyMenuPieces()
 {
+	m_bPiecesBuilt = false;
+	DestroyRatings();
+	m_OptimizerCtrl.Term();
+	for (int i = 0; i < 5; i++)
+		m_ProcCtrl[i].Term();
+
 	// iterate through m_ModelPieceArray and remove them, reset them and term them
 	ModelPieceArray::iterator iter = m_ModelPieceArray.begin();
 	while (iter != m_ModelPieceArray.end())
@@ -407,6 +464,51 @@ void CScreenSubroutines::BuildMenuPieces()
 	CreateBrowser("browser_top", m_CombatCtrl);
 	CreateBrowser("browser_left", m_DefenseCtrl);
 	CreateBrowser("browser_right", m_UtilityCtrl);
+
+	m_bPiecesBuilt = true;
+	CreateProceduralDocks();
+	CreateOptimizer();
+	CreateRatings();
+}
+
+// Retail creates the optimizer pieces by name when an optimizer opened the screen.
+void CScreenSubroutines::CreateOptimizer()
+{
+	if (!((CTronInterfaceMgr*)g_pInterfaceMgr)->GetOptimizer())
+		return;
+	CTronLayoutMgr* pLayout = (CTronLayoutMgr*)g_pLayoutMgr;
+	char szLive[] = "optimizer", szDead[] = "dead_optimizer", szBack[] = "optimizer_bg";
+	HOBJECT hBack = CreateMenuPiece(pLayout->GetMenuPiece(szBack));
+	HOBJECT hLive = CreateMenuPiece(pLayout->GetMenuPiece(szLive));
+	HOBJECT hDead = CreateMenuPiece(pLayout->GetMenuPiece(szDead));
+	m_OptimizerCtrl.Init(hLive, hDead, hBack);
+}
+
+// The screen can get its procedurals before or after it builds the hub.
+void CScreenSubroutines::CreateProceduralDocks()
+{
+	for (int i = 0; i < 3; i++)
+		CreateProceduralDock(i);
+}
+
+// Retail CSHELL.DLL 1004f040: the Slot of a procedural picks its base piece, on the
+// hub socket skt_add_<n>, and the socket of the base that holds the other pieces.
+void CScreenSubroutines::CreateProceduralDock(int iSlot)
+{
+	static const char * const s_aBasePiece[] = { "proc_left_base", "proc_right_base", "proc_bottom_base" };
+	static const char * const s_aBaseSocket[] = { "skt_left", "skt_right", "skt_bottom" };
+
+	if (!m_bPiecesBuilt || iSlot < 0 || iSlot > 2 || !m_ProcCtrl[iSlot].GetProc() || m_ProcCtrl[iSlot].HasObject())
+		return;
+
+	INT_MENUPIECE * pPiece = ((CTronLayoutMgr *)(g_pLayoutMgr))->GetMenuPiece(const_cast<char *>(s_aBasePiece[iSlot]));
+	HOBJECT hObj = pPiece ? CreateMenuPiece(pPiece) : LTNULL;
+	if (!hObj)
+	{
+		g_pLTClient->CPrint("CScreenSubroutines: cannot create the procedural dock %s.", s_aBasePiece[iSlot]);
+		return;
+	}
+	m_ProcCtrl[iSlot].AssociateHObject(hObj, s_aBaseSocket[iSlot]);
 }
 
 // ----------------------------------------------------------------------- //
@@ -426,7 +528,7 @@ void CScreenSubroutines::CreateBrowser(const char* szPieceName, CArcCtrl &librar
 		return;
 	}
 
-	HOBJECT hObj = CreateMenuPiece(pPiece);
+	HOBJECT hObj = CreateMenuPiece(pPiece, false);
 	if (!hObj)
 	{
 		g_pLTClient->CPrint("ScreenSubroutines: cannot create menu piece %s.", szPieceName);
@@ -447,6 +549,8 @@ void CScreenSubroutines::CreateBrowser(const char* szPieceName, CArcCtrl &librar
 
 void CScreenSubroutines::Escape()
 {
+	if (ClosePendingHelp())
+		return;
 	g_pClientSoundMgr->PlaySoundLocal("compile");
 	Compile();
 	CBaseScreen::Escape();
@@ -458,6 +562,8 @@ void CScreenSubroutines::Escape()
 // The key repeat of the F1 press that opens the screen must not close it.
 LTBOOL CScreenSubroutines::HandleKeyDown(int key, int rep)
 {
+	if (ClosePendingHelp())
+		return LTTRUE;
 	if (key == SDLK_TAB)
 	{
 		m_bToolTipKeyDown = true;
@@ -515,7 +621,7 @@ uint32 CScreenSubroutines::OnCommand(uint32 dwCommand, uintptr_t dwParam1, uint3
 //
 //	ROUTINE:	CScreenSubroutines::UpdateMenuPieces
 //
-//	PURPOSE:	Handle switching from clientfx to internally handled models
+//	PURPOSE:	End the intro at the end of the "show" animation of the hub
 //
 // ----------------------------------------------------------------------- //
 
@@ -525,30 +631,34 @@ void CScreenSubroutines::UpdateMenuPieces()
 		return;
 
 	CTransitionFXMgr * pMgr = m_pScreenMgr->GetTransitionFXMgr();
-
-	// Check for the transitionFXmgr.  If there are no FX, or the FX are done,
-	// then term the TransitionFX.
-	if (!pMgr->HasTransitionFX())
-	{
-		m_bDoneIntro = true;
-	}
-	else if (pMgr->IsTransitionComplete())
-	{
+	if (pMgr->HasTransitionFX() && pMgr->IsTransitionComplete())
 		pMgr->EndTransition();
-		m_bDoneIntro = true;
-	}
 
-	// Only continue if no transition or transition is done
-	if (!m_bDoneIntro)
+	// Retail ends the intro when the "show" animation of the hub is done.
+	HOBJECT hHub = FindPieceObject("sub_hub");
+	if (hHub && !IsPieceAnimDone(hHub))
 		return;
-	
-	//	If there are FX ready, set them all to visible.
-	ModelPieceArray::iterator iter = m_ModelPieceArray.begin();
-	while (iter != m_ModelPieceArray.end())
+
+	m_bDoneIntro = true;
+	ShowIntroControls(true);
+	// Retail 1007ea54: the rating names show at the end of the intro.
+	if (AreRatingsActive())
 	{
-		g_pInterfaceMgr->AddInterfaceSFX(*iter, IFX_WORLD);
-		iter++;
+		for (int i = 0; i < NUM_RATINGS; i++)
+			m_RatingCtrl[i].ShowText();
 	}
+	if (m_nPendingHelpId)
+	{
+		m_HelpPopup.Show(m_nPendingHelpId, m_nPendingHelpPopup, m_sPendingHelpImage.c_str());
+		m_nPendingHelpId = 0;
+	}
+	if (hHub)
+		SetPieceAnim(hHub, ANIM_SHOWN);
+
+	// Retail shows the browsers only now. Before, the hub does not cover them yet.
+	ShowPiece(m_CombatCtrl.GetHObject());
+	ShowPiece(m_DefenseCtrl.GetHObject());
+	ShowPiece(m_UtilityCtrl.GetHObject());
 
 	m_SystemMemoryCtrl.ShowSprites(true);
 	m_SystemMemoryCtrl.SetLibraryState(LIB_STATE_CLOSED);
@@ -558,20 +668,29 @@ void CScreenSubroutines::UpdateMenuPieces()
 	m_DefenseCtrl.SetLibraryState(LIB_STATE_CLOSED);
 
 	m_UtilityCtrl.SetLibraryState(LIB_STATE_CLOSED);
+}
 
-/* This is an old block of code from when we ran the intros ourselves instead of using
-   clientfx
-	uint32 dwState = 0;
-	ANIMTRACKERID nTracker;
-	HOBJECT hObj = m_SubModelFX.GetObject();
-	g_pLTClient->GetModelLT()->GetMainTracker( hObj, nTracker);
-	g_pLTClient->GetModelLT()->GetPlaybackState(hObj, nTracker, dwState);
-	if (dwState & MS_PLAYDONE)
+void CScreenSubroutines::ShowPiece(HOBJECT hObj)
+{
+	for (uint32 i = 0; i < m_ModelPieceArray.size(); ++i)
 	{
-		m_bDoneIntro = true;
-		g_pLTClient->SetModelAnimation(hObj, g_pLTClient->GetAnimIndex(hObj, "loop"));
+		if (hObj && m_ModelPieceArray[i]->GetObject() == hObj)
+		{
+			g_pInterfaceMgr->AddInterfaceSFX(m_ModelPieceArray[i], IFX_WORLD);
+			return;
+		}
 	}
-*/
+}
+
+// Retail shows these controls at the end of the intro.
+void CScreenSubroutines::ShowIntroControls(bool bShow)
+{
+	CLTGUICtrl * aCtrls[] = { m_pSysNameCtrl, m_pClearCtrl, m_pToolTipTitleCtrl, m_pToolTipToggle };
+	for (CLTGUICtrl * pCtrl : aCtrls)
+	{
+		if (pCtrl)
+			pCtrl->Show(bShow ? LTTRUE : LTFALSE);
+	}
 }
 
 // ----------------------------------------------------------------------- //
@@ -587,6 +706,14 @@ LTBOOL CScreenSubroutines::Render(HSURFACE hDestSurf)
 	UpdatePieceAnimsAndParents();
 
 	m_SystemMemoryCtrl.Render();
+	m_OptimizerCtrl.Update();
+	UpdateRatings();
+	PlayToolTipToggleSound();
+	if (IsOptimizerHot() && m_OptimizerCtrl.IsUsed() != m_bOptimizerTipUsed)
+	{
+		KillHotInfo();
+		BuildHotOptimizerInfo();
+	}
 
 	// render procedural controls
 	for (int i = 0; i < 5; i++)
@@ -607,10 +734,20 @@ LTBOOL CScreenSubroutines::Render(HSURFACE hDestSurf)
 	m_CombatCtrl.Render();
 	m_DefenseCtrl.Render();
 	m_UtilityCtrl.Render();
-
-	// TODO render additive libraries
+	RenderBuildNoteCount();
+	if (m_bRatingsCreated)
+	{
+		for (int i = 0; i < NUM_RATINGS; i++)
+			m_RatingCtrl[i].Render();
+	}
 
 	ShowHotInfo();
+
+	if (m_HelpPopup.IsVisible())
+	{
+		m_HelpPopup.Update();
+		m_HelpPopup.Draw();
+	}
 
     return lResult;
 }
@@ -627,6 +764,20 @@ LTBOOL CScreenSubroutines::OnMouseMove(int x, int y)
 {
 	m_nMouseX = x;
 	m_nMouseY = y;
+
+	// Retail 1007f050: nothing is hot during the intro.
+	if (!m_bDoneIntro)
+	{
+		m_pHotArc = LTNULL;
+		m_pHotSub = LTNULL;
+		m_pHotProc = LTNULL;
+		m_eHotArrow = ARC_END_NONE;
+		return LTTRUE;
+	}
+	bool bOldOptimizerHot = IsOptimizerHot();
+	m_OptimizerCtrl.OnMouseMove(x, y, m_pCursorSub);
+	bool bOptimizerHot = IsOptimizerHot();
+	bool bOptimizerChanged = bOptimizerHot != bOldOptimizerHot;
 	PlayerSubroutine * pOldSub	= m_pHotSub;
 	CArcCtrl * pOldArc			= m_pHotArc;
 	Procedural * pOldProc		= m_pHotProc;
@@ -655,6 +806,7 @@ LTBOOL CScreenSubroutines::OnMouseMove(int x, int y)
 	{
 		m_pHotArc = &m_SystemMemoryCtrl;
 	}
+	PlayMemoryHoverSound();
 
 	// Optional update to CombatCtrl
 	if (m_CombatCtrl.GetLibraryState() == LIB_STATE_OPEN || m_eCursorMode == CursorPickup)
@@ -747,23 +899,34 @@ LTBOOL CScreenSubroutines::OnMouseMove(int x, int y)
 		}
 	}
 
-	if (m_pHotSub != pOldSub || m_pHotProc != pOldProc || bArrowChanged)
+	bool bRatingChanged = OnRatingsMouseMove(x, y);
+	if (m_pHotSub != pOldSub || m_pHotProc != pOldProc || bArrowChanged || bOptimizerChanged || bRatingChanged)
 	{
 		KillHotInfo();
 
 		// The heat has changed.
-		if (m_eHotArrow != ARC_END_NONE)
+		if (bOptimizerHot)
+		{
+			BuildHotOptimizerInfo();
+		}
+		else if (m_eHotArrow != ARC_END_NONE)
 		{
 			BuildHotArrowInfo();
 		}
 		else if (m_pHotSub && !m_pCursorSub)
 		{
+			if (m_pHotSub != pOldSub)
+				PlaySubroutineSound("mouseover", "mouseover", m_pHotSub);
 			// rebuild the "hot" window
 			BuildHotSubInfo();
 		}
 		else if (m_pHotProc && !pOldProc)
 		{
 			BuildHotProcInfo();
+		}
+		else if (m_pHotRating || m_bPointsBarHot)
+		{
+			BuildHotRatingInfo();
 		}
 	}
 	PlaceHotInfo();
@@ -800,6 +963,8 @@ void CScreenSubroutines::ClearScreen()
 
 	m_SubArray.clear();
 	m_ProcArray.clear();
+	for (int i = 0; i < 5; i++)
+		m_ProcCtrl[i].Term();
 }
 
 
@@ -911,6 +1076,7 @@ void CScreenSubroutines::AddProcedural(Procedural * pProcedural)
 	// NOTE that we want to hook the procedural to the control only if the player has it.
 	// If the player does not, then we initialize with LTNULL, which attaches the empty model/skin
 	m_ProcCtrl[iSlot].Init(pProcedural);
+	CreateProceduralDock(iSlot);
 
 }
 
@@ -945,7 +1111,16 @@ void CScreenSubroutines::Compile()
 		iter++;
 	}
 
-	// TODO tell g_pSubroutineMgr about the ratings and additives, too
+	// Retail 1007fc49: the screen gives the points and the ratings back before the compile.
+	if (m_bRatingsCreated && g_pRatingMgr)
+	{
+		g_pRatingMgr->SetPoints(m_PointsBar.GetPoints());
+		for (int i = 0; i < NUM_RATINGS; i++)
+			g_pRatingMgr->SetPerformanceRating(m_RatingCtrl[i].GetRating(), m_RatingCtrl[i].GetValue());
+		if (getenv("LT_DEBUG_RATINGS"))
+			g_pLTClient->CPrint("LTRATINGS compile %d %d %d %d %d points %d", m_RatingCtrl[0].GetValue(), m_RatingCtrl[1].GetValue(),
+				m_RatingCtrl[2].GetValue(), m_RatingCtrl[3].GetValue(), m_RatingCtrl[4].GetValue(), m_PointsBar.GetPoints());
+	}
 	g_pSubroutineMgr->Compile();
 }
 
@@ -962,6 +1137,7 @@ void CScreenSubroutines::PickupSubroutine(PlayerSubroutine * pSub)
 		return;
 
 	m_pCursorSub = pSub;
+	PlaySubroutineSound("pickup_subroutine", "pickup", pSub);
 	SetCursorMode(CursorSubroutineDrop);
 
 	// Pickup from sysmem?
@@ -1076,12 +1252,28 @@ void CScreenSubroutines::OnAdditiveClick(int x, int y)
 // left click in subroutine dragging mode
 void CScreenSubroutines::OnSubroutineClick(int x, int y)
 {
+	// Dropping on the optimizer: the subroutine goes up one build and back to its slot.
+	if (m_OptimizerCtrl.IsActive() && m_OptimizerCtrl.IsHot())
+	{
+		if (!m_OptimizerCtrl.CanAccept(m_pCursorSub))
+			return;
+		g_pClientSoundMgr->PlaySoundLocal("dropinto");
+		m_OptimizerCtrl.Optimize(m_pCursorSub);
+		((CTronInterfaceMgr*)g_pInterfaceMgr)->SetOptimizerUsed();
+		PutSubroutineBack(true);
+		SetCursorMode(CursorPickup);
+		return;
+	}
+
 	// Dropping on a procedural?
 	if (m_pHotProc)
 	{
 		// Dismiss if this procedural won't work on the current cursor/subroutine
 		if (!g_pSubroutineMgr->CanProcHookSub(m_pHotProc, m_pCursorSub))
+		{
+			g_pClientSoundMgr->PlaySoundLocal("cantdrop");
 			return;
+		}
 
 		for (int i = 0; i < 5; i++)
 		{
@@ -1092,6 +1284,7 @@ void CScreenSubroutines::OnSubroutineClick(int x, int y)
 		}
 
 		g_pSubroutineMgr->HookProcToSub(m_pHotProc, m_pCursorSub);
+		g_pClientSoundMgr->PlaySoundLocal("dropintoprocedural");
 
 		// drop the subroutine back where it came from, unless it was a bad block.
 		// If it was a bad block, then we technically never picked it up.
@@ -1121,36 +1314,17 @@ void CScreenSubroutines::OnSubroutineClick(int x, int y)
 				PutSubroutineBack();
 				SetCursorMode(CursorPickup);
 			}
+			else
+				g_pClientSoundMgr->PlaySoundLocal("cantdrop");
 			return;
 		}
 
 		PlayerSubroutine * pOccupied = LTNULL;
-		int numSegs = 3 - int(m_pCursorSub->eVersion);
-		for (int i = 0; i < numSegs; i++)
+		if (!CanDropInMemory(m_SystemMemoryCtrl.GetActiveSegment(), pOccupied))
 		{
-			int curSeg = (m_SystemMemoryCtrl.GetActiveSegment() + i) % 24;
-			PlayerSubroutine * pObj = (PlayerSubroutine *)m_SystemMemoryCtrl.GetSegmentObject(curSeg);
-			if (pObj)
-			{
-				if (pObj->eState == SUBSTATE_UNUSABLE)
-				{
-					// instant exit case.  Play an error sound
-					return;
-				}
-				if (pObj != pOccupied)
-				{
-					if (!pOccupied)
-					{
-						pOccupied = pObj;
-					}
-					else
-					{
-						// exit case.  Play an error sound
-						return;
-					}
-				}
-			} // if pObj
-		} // for
+			g_pClientSoundMgr->PlaySoundLocal("cantdrop");
+			return;
+		}
 
 		// Note where the new sub should drop.  Do this here because clearing a segment
 		// will also set ActiveSegment to -1
@@ -1163,6 +1337,7 @@ void CScreenSubroutines::OnSubroutineClick(int x, int y)
 		}
 
 		m_SystemMemoryCtrl.OccupySegment(m_pCursorSub->nTempSlot, m_pCursorSub);
+		g_pClientSoundMgr->PlaySoundLocal("dropinto");
 		SetCursorMode(CursorPickup);
 		CloseLibrary(&m_CombatCtrl);
 		CloseLibrary(&m_DefenseCtrl);
@@ -1205,6 +1380,7 @@ void CScreenSubroutines::OnSubroutineClick(int x, int y)
 		m_pCursorSub->nTempSlot = 100 + m_nCombatLibIndex + iSlot;
 
 		m_CombatCtrl.OccupySegment(iSlot, m_pCursorSub);
+		g_pClientSoundMgr->PlaySoundLocal("dropintolibrary");
 		SetCursorMode(CursorPickup);
 		if (pSub)
 		{
@@ -1230,6 +1406,7 @@ void CScreenSubroutines::OnSubroutineClick(int x, int y)
 		m_pCursorSub->nTempSlot = 200 + m_nDefenseLibIndex + iSlot;
 
 		m_DefenseCtrl.OccupySegment(iSlot, m_pCursorSub);
+		g_pClientSoundMgr->PlaySoundLocal("dropintolibrary");
 		SetCursorMode(CursorPickup);
 		if (pSub)
 		{
@@ -1255,6 +1432,7 @@ void CScreenSubroutines::OnSubroutineClick(int x, int y)
 		m_pCursorSub->nTempSlot = 300 + m_nUtilityLibIndex + iSlot;
 
 		m_UtilityCtrl.OccupySegment(iSlot, m_pCursorSub);
+		g_pClientSoundMgr->PlaySoundLocal("dropintolibrary");
 		SetCursorMode(CursorPickup);
 		if (pSub)
 		{
@@ -1416,6 +1594,19 @@ void CScreenSubroutines::OnSubroutineRClick(int x, int y)
 
 LTBOOL CScreenSubroutines::OnLButtonDown(int x, int y)
 {
+	if (!m_bDoneIntro || ClosePendingHelp())
+		return LTTRUE;
+
+	// Retail 10080bf0: a click on a rating row goes to the row first.
+	if (m_pHotRating)
+	{
+		m_pHotRating->OnClick(x, y);
+		KillHotInfo();
+		BuildHotRatingInfo();
+		PlaceHotInfo();
+		return LTTRUE;
+	}
+
 	// Precedence goes to the library rotation buttons
 	if (m_eHotArrow != ARC_END_NONE)
 	{
@@ -1461,6 +1652,9 @@ LTBOOL CScreenSubroutines::OnLButtonDown(int x, int y)
 
 LTBOOL CScreenSubroutines::OnRButtonDown(int x, int y)
 {
+	if (!m_bDoneIntro || ClosePendingHelp())
+		return LTTRUE;
+
 	switch (m_eCursorMode)
 	{
 	case CursorPickup:
@@ -1846,6 +2040,7 @@ void CScreenSubroutines::OpenLibrary(CArcCtrl * pCtrl)
 		return;
 	}
 	pCtrl->SetLibraryState(LIB_STATE_OPENING);
+	g_pClientSoundMgr->PlayInterfaceSound("interface\\subroutines\\snd\\slideout.wav");
 }
 
 
@@ -1877,47 +2072,90 @@ void CScreenSubroutines::CloseLibrary(CArcCtrl * pCtrl)
 
 void CScreenSubroutines::BuildHotSubInfo()
 {
-	if (!m_pHotSub)
+	if (!m_pHotSub || !m_pHotSub->pTronSubroutine)
 		return;
 
-	if (!m_pHotSub->pTronSubroutine)
-		return;
-
-	char buf[1024];
-
-	TronSubroutine * pSub = m_pHotSub->pTronSubroutine;
+	const TronSubroutine * pSub = m_pHotSub->pTronSubroutine;
+	const bool bForeign = (m_pHotSub->eState == SUBSTATE_FOREIGN);
+	const int nVersion = LTCLAMP((int)m_pHotSub->eVersion, (int)VERSION_ALPHA, (int)VERSION_GOLD);
 
 	Procedural * pProc = LTNULL;
 	for (int i = 0; i < 5; i++)
 	{
-		if (m_ProcCtrl[i].GetProc())
-		{
-			if (m_ProcCtrl[i].GetProc()->pSub == m_pHotSub)
-			{
-				pProc = m_ProcCtrl[i].GetProc();
-			}
-		}
+		if (m_ProcCtrl[i].GetProc() && m_ProcCtrl[i].GetProc()->pSub == m_pHotSub)
+			pProc = m_ProcCtrl[i].GetProc();
 	}
 
-	char szName[128];
-	char szDescription[512];
-	LoadSubroutineString(pSub->nNameId, szName, sizeof(szName));
-	LoadSubroutineString(pSub->nDescriptionId, szDescription, sizeof(szDescription));
+	char szText[512];
+	std::string sTip = "<color 165 233 255>";
+	LoadSubroutineString(bForeign ? IDS_SUB_UNKNOWN : pSub->nNameId, szText, sizeof(szText));
+	sTip += szText;
+	sTip += "\n";
+
+	if (m_pHotSub->eState != SUBSTATE_UNUSABLE)
+	{
+		if (bForeign)
+		{
+			LoadSubroutineString(IDS_SUB_STATE_FOREIGN, szText, sizeof(szText));
+			sTip += "<color 255 0 0>";
+			sTip += szText;
+			sTip += "\n";
+		}
+		else
+		{
+			if (m_pHotSub->eState == SUBSTATE_CORRUPT)
+			{
+				int nPercent = (int)(g_pSubroutineMgr->GetCorruptionFactor(m_pHotSub) * 100.0f);
+				FormatRetailString(IDS_SUB_PERCENT_CORRUPT, szText, sizeof(szText), nPercent, 0);
+				sTip += "<color 191 255 0>";
+				sTip += szText;
+				sTip += "\n";
+			}
+			LoadSubroutineString(IDS_SUB_BUILD_STATE, szText, sizeof(szText));
+			sTip += szText;
+			LoadSubroutineString(IDS_SUB_BUILD_ALPHA + nVersion, szText, sizeof(szText));
+			sTip += szText;
+			// Retail adds the string 3435 here when the build drains energy. CRES has no
+			// string 3435, so retail adds nothing.
+			sTip += "\n";
+		}
+	}
 
 	if (pProc)
 	{
 		char szProcName[128];
 		LoadSubroutineString(pProc->nNameId, szProcName, sizeof(szProcName));
-		snprintf(buf, sizeof(buf), "%s\n\n%s\n\nWorked on by %s (%d%%)",
-					szName, szDescription, szProcName,
-					(int)(m_pHotSub->fPercentDone * 100.0f));
+		if (!FormatRetailText(IDS_SUB_WORKED_ON_BY, szText, sizeof(szText), szProcName))
+			g_pLTClient->CPrint("ScreenSubroutines: retail string %d is missing.", IDS_SUB_WORKED_ON_BY);
+		sTip += szText;
+		// Retail adds the string 3431 with the progress here. CRES has no string 3431.
+		sTip += "\n";
 	}
 	else
 	{
-		snprintf(buf, sizeof(buf), "%s\n\n%s", szName, szDescription);
+		sTip += "<color 255 255 255>";
+		if (bForeign)
+		{
+			LoadSubroutineString(IDS_SUB_MUST_PORT, szText, sizeof(szText));
+			sTip += szText;
+		}
+		else
+		{
+			LoadSubroutineString(pSub->nDescriptionId, szText, sizeof(szText));
+			sTip += szText;
+			// The text of this build and of the better builds.
+			for (int nBuild = nVersion; nBuild <= VERSION_GOLD; nBuild++)
+			{
+				if (!pSub->nBuildDescriptionId[nBuild])
+					continue;
+				LoadSubroutineString(pSub->nBuildDescriptionId[nBuild], szText, sizeof(szText));
+				sTip += "\n";
+				sTip += szText;
+			}
+		}
 	}
 
-	CreateHotStr(buf);
+	CreateHotStr(sTip.c_str());
 }
 
 void CScreenSubroutines::BuildHotArrowInfo()
@@ -1957,6 +2195,87 @@ void CScreenSubroutines::BuildHotProcInfo()
 	}
 
 	CreateHotStr(buf);
+}
+
+// Retail CSHELL.DLL 1007f744: one string before the use, one after.
+void CScreenSubroutines::BuildHotOptimizerInfo()
+{
+	m_bOptimizerTipUsed = m_OptimizerCtrl.IsUsed();
+	char buf[1024];
+	LoadSubroutineString(m_bOptimizerTipUsed ? IDS_OPTIMIZER_USED : IDS_OPTIMIZER_UNUSED, buf, sizeof(buf));
+	CreateHotStr(buf);
+}
+
+bool CScreenSubroutines::HasOptimizer() const
+{
+	return m_OptimizerCtrl.IsActive();
+}
+
+// The carried subroutine covers 3 - build segments from iSegment. It can swap with one
+// subroutine, but not with a bad block. pOccupied gets the subroutine to swap.
+bool CScreenSubroutines::CanDropInMemory(int iSegment, PlayerSubroutine *& pOccupied)
+{
+	pOccupied = LTNULL;
+	if (!m_pCursorSub || iSegment < 0)
+		return false;
+	if (m_pCursorSub->eState == SUBSTATE_UNUSABLE)
+		return iSegment == m_pCursorSub->nTempSlot;
+	// Retail 100815d0: a foreign subroutine must be ported before it goes in memory.
+	if (m_pCursorSub->eState == SUBSTATE_FOREIGN)
+		return false;
+
+	int numSegs = 3 - int(m_pCursorSub->eVersion);
+	for (int i = 0; i < numSegs; i++)
+	{
+		int curSeg = (iSegment + i) % 24;
+		PlayerSubroutine * pObj = (PlayerSubroutine *)m_SystemMemoryCtrl.GetSegmentObject(curSeg);
+		if (!pObj)
+			continue;
+		if (pObj->eState == SUBSTATE_UNUSABLE)
+			return false;
+		if (pObj != pOccupied)
+		{
+			if (pOccupied)
+				return false;
+			pOccupied = pObj;
+		}
+	}
+	return true;
+}
+
+// Retail CSHELL.DLL 1007f387: a carried subroutine on a new memory segment plays a yes or no sound.
+void CScreenSubroutines::PlayMemoryHoverSound()
+{
+	if (!m_pCursorSub || m_eCursorMode == CursorPickup || !m_SystemMemoryCtrl.IsHot())
+	{
+		m_nLastDropSegment = -1;
+		return;
+	}
+	int iSegment = m_SystemMemoryCtrl.GetActiveSegment();
+	if (iSegment == m_nLastDropSegment)
+		return;
+	m_nLastDropSegment = iSegment;
+	PlayerSubroutine * pOccupied = LTNULL;
+	g_pClientSoundMgr->PlaySoundLocal(CanDropInMemory(iSegment, pOccupied) ?
+		"mouseover_activememory_yes" : "mouseover_activememory_no");
+}
+
+// Retail CSHELL.DLL 1007e88c plays toggletooltips on the command of the toggle.
+// The port toggle sends no command, so the screen looks for a change of its state.
+void CScreenSubroutines::PlayToolTipToggleSound()
+{
+	if (!m_pToolTipToggle)
+		return;
+	bool bOn = m_pToolTipToggle->IsOn() != LTFALSE;
+	if (bOn == m_bToolTipToggleWasOn)
+		return;
+	m_bToolTipToggleWasOn = bOn;
+	g_pClientSoundMgr->PlaySoundLocal("toggletooltips");
+}
+
+bool CScreenSubroutines::IsOptimizerHot() const
+{
+	return m_OptimizerCtrl.IsActive() && m_OptimizerCtrl.IsHot();
 }
 
 bool CScreenSubroutines::IsToolTipVisible()
@@ -1999,6 +2318,7 @@ void CScreenSubroutines::CreateHotStr(const char* szText)
 	m_pHotStr->SetAlignmentH(CUI_HALIGN_LEFT);
 	m_pHotStr->SetWrapWidth((uint16)(m_fToolTipWidth * fScale));
 	m_pHotStr->SetColor(m_nToolTipColor);
+	m_bHotAnchor = false;
 	PlaceHotInfo();
 }
 
@@ -2019,11 +2339,17 @@ void CScreenSubroutines::PlaceHotInfo()
 
 	float fScreenW = (float)g_pInterfaceResMgr->GetScreenWidth();
 	float fScreenH = (float)g_pInterfaceResMgr->GetScreenHeight();
-	float fOffset = TOOLTIP_CURSOR_OFFSET * fScale;
-	float x = ((float)m_nMouseX > fScreenW * 0.5f) ? (float)m_nMouseX - fBoxW - fOffset * 0.5f
-												  : (float)m_nMouseX + fOffset;
-	float y = ((float)m_nMouseY > fScreenH * 0.5f) ? (float)m_nMouseY - fBoxH - fOffset * 0.5f
-												  : (float)m_nMouseY + fOffset;
+	float x, y;
+	if (m_bHotAnchor)
+		PlaceAtAnchor(fBoxW, fBoxH, fScreenW, fScreenH, x, y);
+	else
+	{
+		float fOffset = TOOLTIP_CURSOR_OFFSET * fScale;
+		x = ((float)m_nMouseX > fScreenW * 0.5f) ? (float)m_nMouseX - fBoxW - fOffset * 0.5f
+												 : (float)m_nMouseX + fOffset;
+		y = ((float)m_nMouseY > fScreenH * 0.5f) ? (float)m_nMouseY - fBoxH - fOffset * 0.5f
+												 : (float)m_nMouseY + fOffset;
+	}
 	x = LTCLAMP(x, 0.0f, LTMAX(0.0f, fScreenW - fBoxW));
 	y = LTCLAMP(y, 0.0f, LTMAX(0.0f, fScreenH - fBoxH));
 
@@ -2038,6 +2364,32 @@ void CScreenSubroutines::PlaceHotInfo()
 	g_pDrawPrim->SetRGBA(&m_ToolTipFrame[0], m_nToolTipFrameColor);
 	for (int i = 1; i < 5; i++)
 		g_pDrawPrim->SetRGBA(&m_ToolTipFrame[i], m_nToolTipColor);
+}
+
+// Retail 1014d550: centred above the anchor, else below it, else beside it.
+// The margin and the offset are screen pixels.
+void CScreenSubroutines::PlaceAtAnchor(float fBoxW, float fBoxH, float fScreenW, float fScreenH,
+	float & x, float & y) const
+{
+	const float kMargin = 10.0f;
+	const float kOffset = 16.0f;
+	float ax = (float)m_HotAnchor.x, ay = (float)m_HotAnchor.y;
+
+	x = LTCLAMP(ax - fBoxW * 0.5f, kMargin, LTMAX(kMargin, fScreenW - kMargin - fBoxW));
+	y = ay - kOffset - fBoxH;
+	if (y >= kMargin)
+		return;
+	y = ay + kOffset;
+	if (y + fBoxH <= fScreenH - kMargin)
+		return;
+
+	float fSideOffset = (float)((int)fScreenW / (int)fScreenH) * kOffset;
+	y = ay - fBoxH * 0.5f;
+	x = ax - fSideOffset - fBoxW;
+	if (x < kMargin)
+		x = ax + fSideOffset;
+	if (y < kMargin || y + fBoxH > fScreenH - kMargin)
+		y = (fScreenH - fBoxH) * 0.5f;
 }
 
 // Retail Clear: every installed subroutine goes back to its library.
@@ -2092,7 +2444,7 @@ void CScreenSubroutines::KillHotInfo()
 }
 
 
-HOBJECT CScreenSubroutines::CreateMenuPiece(INT_MENUPIECE * pSubModel)
+HOBJECT CScreenSubroutines::CreateMenuPiece(INT_MENUPIECE * pSubModel, bool bVisible)
 {
 	if (!pSubModel)
 		return LTNULL;
@@ -2181,12 +2533,13 @@ HOBJECT CScreenSubroutines::CreateMenuPiece(INT_MENUPIECE * pSubModel)
 			m_ModelPieceArray.push_back(pPiece);
 			m_ModelPieceInfo.push_back(pSubModel);
 			m_ModelPieceInIntro.push_back(bInIntro);
+			if (bVisible)
+				g_pInterfaceMgr->AddInterfaceSFX(pPiece, IFX_WORLD);
 
 			// The retail layout has no Function key: the retail code finds the hub by its name.
 			if (!stricmp(pSubModel->szName, "sub_hub") || !stricmp(pSubModel->szFunction, "hub"))
 			{
 				m_SystemMemoryCtrl.AssociateHObject(hObj, "skt_hub");
-				g_pInterfaceMgr->AddInterfaceSFX(pPiece, IFX_WORLD);
 			}
 			// Note the extra functionality of this piece, if any, and assign it to a library
 			else if (pSubModel->szFunction[0])
@@ -2281,4 +2634,259 @@ HOBJECT CScreenSubroutines::FindPieceObject(const char* szName)
 			return m_ModelPieceArray[i]->GetObject();
 	}
 	return LTNULL;
+}
+
+// Retail counts every build note of the player against the BuildNotes<level> of all missions.
+void CScreenSubroutines::CreateBuildNoteCount()
+{
+	DestroyBuildNoteCount();
+
+	eScreenID eScreen = (eScreenID)m_nScreenID;
+	int nAll = 0;
+	for (int nMission = 0; nMission < g_pTronMissionButeMgr->GetNumMissions(); ++nMission)
+	{
+		TRONMISSION* pMission = (TRONMISSION*)g_pTronMissionButeMgr->GetMission(nMission);
+		for (int nLevel = 0; pMission && nLevel < pMission->nNumLevels && nLevel < MMGR_MAX_MISSION_LEVELS; ++nLevel)
+			nAll += pMission->aBuildNotes[nLevel];
+	}
+	uint32 nGot = g_pTronPlayerStats->GetNoteList()->CountType(CTronNoteList::kTypeBuildNote);
+
+	int nStringId = g_pLayoutMgr->GetScreenCustomInt(eScreen, "BuildNoteCountStringId");
+	char szText[128];
+	if (!FormatRetailString(nStringId, szText, sizeof(szText), (int)nGot, nAll))
+	{
+		g_pLTClient->CPrint("CScreenSubroutines: no retail string %d. The build note count shows without it.", nStringId);
+		sprintf(szText, "%u / %d", nGot, nAll);
+	}
+
+	float fScale = g_pInterfaceResMgr->GetYRatio();
+	m_pBuildNoteStr = g_pFontManager->CreatePolyString(g_pInterfaceResMgr->GetFont(0), szText, 0.0f, 0.0f);
+	if (!m_pBuildNoteStr)
+		return;
+	m_pBuildNoteStr->SetCharScreenHeight((uint8)(g_pLayoutMgr->GetScreenCustomInt(eScreen, "BuildNoteCountSize") * fScale));
+	m_pBuildNoteStr->SetColor(LayoutColor(eScreen, "BuildNoteCountColor", argbWhite));
+
+	char szIcon[128] = "";
+	g_pLayoutMgr->GetScreenCustomString(eScreen, "BuildNoteIconTexture", szIcon, sizeof(szIcon));
+	m_hBuildNoteIcon = szIcon[0] ? g_pInterfaceResMgr->GetTexture(szIcon) : LTNULL;
+	uint32 nIconW = 0, nIconH = 0;
+	if (!m_hBuildNoteIcon || g_pTexInterface->GetTextureDims(m_hBuildNoteIcon, nIconW, nIconH) != LT_OK)
+	{
+		g_pLTClient->CPrint("CScreenSubroutines: cannot load the build note icon %s. The count shows without it.", szIcon);
+		m_hBuildNoteIcon = LTNULL;
+		nIconW = nIconH = 0;
+	}
+	float fIconScalar = g_pLayoutMgr->GetScreenCustomFloat(eScreen, "BuildNoteIconScalar");
+	float fIconW = (float)nIconW * fIconScalar * fScale;
+	float fIconH = (float)nIconH * fIconScalar * fScale;
+	float fSpacer = (float)g_pLayoutMgr->GetScreenCustomInt(eScreen, "BuildNoteIconSpacer") * fScale;
+
+	// Retail centres the icon, the spacer and the text on the layout point.
+	float fTextW = 0.0f, fTextH = 0.0f;
+	m_pBuildNoteStr->GetDims(&fTextW, &fTextH);
+	float fHeight = LTMAX(fIconH, fTextH);
+	LTIntPt pos = g_pLayoutMgr->GetScreenCustomPoint(eScreen, "BuildNoteCountPos");
+	float x = (float)g_pInterfaceResMgr->Get4x3Offset() + (float)pos.x * fScale - (fIconW + fSpacer + fTextW) * 0.5f;
+	float y = (float)pos.y * fScale;
+
+	g_pDrawPrim->SetRGBA(&m_BuildNoteIconPoly, argbWhite);
+	g_pDrawPrim->SetXYWH(&m_BuildNoteIconPoly, x, y + (fHeight - fIconH) * 0.5f, fIconW, fIconH);
+	g_pDrawPrim->SetUVWH(&m_BuildNoteIconPoly, 0.0f, 0.0f, 1.0f, 1.0f);
+	m_pBuildNoteStr->SetPosition(x + fIconW + fSpacer, y + (fHeight - fTextH) * 0.5f);
+}
+
+void CScreenSubroutines::DestroyBuildNoteCount()
+{
+	if (m_pBuildNoteStr)
+		g_pFontManager->DestroyPolyString(m_pBuildNoteStr);
+	m_pBuildNoteStr = LTNULL;
+	m_hBuildNoteIcon = LTNULL;
+}
+
+void CScreenSubroutines::RenderBuildNoteCount()
+{
+	// Retail hides the count while the optimizer takes the hub centre.
+	if (!m_pBuildNoteStr || HasOptimizer())
+		return;
+	if (m_hBuildNoteIcon)
+	{
+		g_pDrawPrim->SetTransformType(DRAWPRIM_TRANSFORM_SCREEN);
+		g_pDrawPrim->SetZBufferMode(DRAWPRIM_NOZ);
+		g_pDrawPrim->SetClipMode(DRAWPRIM_NOCLIP);
+		g_pDrawPrim->SetFillMode(DRAWPRIM_FILL);
+		g_pDrawPrim->SetColorOp(DRAWPRIM_MODULATE);
+		g_pDrawPrim->SetAlphaTestMode(DRAWPRIM_NOALPHATEST);
+		g_pDrawPrim->SetAlphaBlendMode(DRAWPRIM_BLEND_MOD_SRCALPHA);
+		g_pDrawPrim->SetTexture(m_hBuildNoteIcon);
+		g_pDrawPrim->DrawPrim(&m_BuildNoteIconPoly);
+	}
+	m_pBuildNoteStr->Render();
+}
+
+// Retail picks the sound record by the state of the subroutine: <prefix>_corrupt,
+// <prefix>_foreign, <prefix>_badblock, none for base code, else the plain record.
+void CScreenSubroutines::PlaySubroutineSound(const char* pszPlain, const char* pszPrefix, PlayerSubroutine * pSub)
+{
+	if (!pSub || !pSub->pTronSubroutine)
+		return;
+
+	char szRecord[64];
+	if (pSub->eState == SUBSTATE_CORRUPT)
+		LTSNPrintF(szRecord, sizeof(szRecord), "%s_corrupt", pszPrefix);
+	else if (pSub->eState == SUBSTATE_FOREIGN)
+		LTSNPrintF(szRecord, sizeof(szRecord), "%s_foreign", pszPrefix);
+	else if (pSub->pTronSubroutine->eFunction == FUNCTION_BADBLOCK)
+		LTSNPrintF(szRecord, sizeof(szRecord), "%s_badblock", pszPrefix);
+	else if (pSub->pTronSubroutine->eFunction == FUNCTION_BASECODE)
+		return;
+	else
+		LTStrCpy(szRecord, pszPlain, sizeof(szRecord));
+	g_pClientSoundMgr->PlaySoundLocal(szRecord);
+}
+
+// Retail creates the bar and the rating rows by name (1004fcb5, 10050a3d) with the rating values
+// of the player (100517a0).
+CBaseScaleFX * CScreenSubroutines::CreateLoosePiece(const char* szName)
+{
+	INT_MENUPIECE * pPiece = ((CTronLayoutMgr *)(g_pLayoutMgr))->GetMenuPiece(const_cast<char *>(szName));
+	if (!pPiece || !CreateMenuPiece(pPiece, false))
+	{
+		g_pLTClient->CPrint("CScreenSubroutines: cannot create the menu piece %s.", szName);
+		return LTNULL;
+	}
+	return m_ModelPieceArray.back();
+}
+
+void CScreenSubroutines::CreateRatings()
+{
+	DestroyRatings();
+	if (!g_pRatingMgr)
+	{
+		g_pLTClient->CPrint("ERROR CScreenSubroutines: no rating manager. The screen shows no performance ratings.");
+		return;
+	}
+
+	m_PointsBar.Create(CreateLoosePiece("buildpoints_bar"), g_pRatingMgr->GetPoints(), g_pRatingMgr->GetPointsPerLevel());
+
+	eScreenID eScreen = (eScreenID)m_nScreenID;
+	float fScale = g_pInterfaceResMgr->GetYRatio();
+	int nOffset = g_pInterfaceResMgr->Get4x3Offset();
+	for (int i = 0; i < NUM_RATINGS; i++)
+	{
+		char szKey[32], szName[32];
+		LTRect rc[2];
+		for (int nSide = 0; nSide < 2; nSide++)
+		{
+			sprintf(szKey, nSide ? "ArrowRightRect%d" : "ArrowLeftRect%d", i);
+			LTRect rcLayout = g_pLayoutMgr->GetScreenCustomRect(eScreen, szKey);
+			rc[nSide].left = nOffset + (int)((float)rcLayout.left * fScale);
+			rc[nSide].right = nOffset + (int)((float)rcLayout.right * fScale);
+			rc[nSide].top = (int)((float)rcLayout.top * fScale);
+			rc[nSide].bottom = (int)((float)rcLayout.bottom * fScale);
+		}
+
+		CRatingCtrl::Pieces pieces;
+		sprintf(szName, "rating%d_fixedbar", i + 1);
+		pieces.pFixedBar = CreateLoosePiece(szName);
+		sprintf(szName, "rating%d_bar", i + 1);
+		pieces.pBar = CreateLoosePiece(szName);
+		sprintf(szName, "rating%d_button_left", i + 1);
+		pieces.pLeft = CreateLoosePiece(szName);
+		sprintf(szName, "rating%d_button_right", i + 1);
+		pieces.pRight = CreateLoosePiece(szName);
+		pieces.pSurge = CreateLoosePiece("ratings_bar_surge");
+
+		m_RatingCtrl[i].Create((PerformanceRating)i, pieces, &m_PointsBar, rc[0], rc[1]);
+		// Retail 1007f977: an optimizer takes the hub centre.
+		if (HasOptimizer())
+			m_RatingCtrl[i].Show(false);
+	}
+	m_bRatingsCreated = true;
+	if (getenv("LT_DEBUG_RATINGS"))
+		g_pLTClient->CPrint("LTRATINGS open %d %d %d %d %d points %d", g_pRatingMgr->GetRating(Rating_Health),
+			g_pRatingMgr->GetRating(Rating_Energy), g_pRatingMgr->GetRating(Rating_WeaponEfficiency),
+			g_pRatingMgr->GetRating(Rating_TransferRate), g_pRatingMgr->GetRating(Rating_Processor), g_pRatingMgr->GetPoints());
+}
+
+void CScreenSubroutines::DestroyRatings()
+{
+	for (int i = 0; i < NUM_RATINGS; i++)
+		m_RatingCtrl[i].Term();
+	m_PointsBar.Term();
+	m_bRatingsCreated = false;
+	m_pHotRating = LTNULL;
+	m_bPointsBarHot = false;
+}
+
+// Retail 1007ea54 and 1007edfb: no rating work in multiplayer or with an optimizer.
+bool CScreenSubroutines::AreRatingsActive() const
+{
+	return m_bRatingsCreated && !HasOptimizer() && !IsMultiplayerGame();
+}
+
+void CScreenSubroutines::UpdateRatings()
+{
+	if (!AreRatingsActive())
+		return;
+	m_PointsBar.Update();
+	HOBJECT hHub = FindPieceObject("sub_hub");
+	for (int i = 0; i < NUM_RATINGS; i++)
+		m_RatingCtrl[i].Update(hHub);
+}
+
+// Retail 1007f1fb. Returns true if the tooltip must change.
+bool CScreenSubroutines::OnRatingsMouseMove(int x, int y)
+{
+	CRatingCtrl * pOldHot = m_pHotRating;
+	bool bOldLeft = pOldHot && pOldHot->IsLeftHot();
+	bool bOldRight = pOldHot && pOldHot->IsRightHot();
+	bool bOldBar = m_bPointsBarHot;
+	m_pHotRating = LTNULL;
+	m_bPointsBarHot = false;
+	if (!AreRatingsActive())
+		return pOldHot || bOldBar;
+
+	for (int i = 0; i < NUM_RATINGS; i++)
+	{
+		m_RatingCtrl[i].OnMouseMove(x, y);
+		if (m_RatingCtrl[i].IsHot())
+			m_pHotRating = &m_RatingCtrl[i];
+	}
+	m_PointsBar.OnMouseMove(x, y);
+	m_bPointsBarHot = m_PointsBar.IsHot();
+
+	return m_pHotRating != pOldHot || m_bPointsBarHot != bOldBar ||
+		(m_pHotRating && (m_pHotRating->IsLeftHot() != bOldLeft || m_pHotRating->IsRightHot() != bOldRight));
+}
+
+// Retail 10050700 (a rating row) and 1004fdb0 (the bar, string 3862).
+void CScreenSubroutines::BuildHotRatingInfo()
+{
+	char szText[1024] = "";
+	LTIntPt anchor;
+	if (m_pHotRating)
+	{
+		m_pHotRating->GetToolTip(szText, sizeof(szText));
+		anchor = m_pHotRating->GetToolTipPoint();
+	}
+	else if (m_bPointsBarHot)
+	{
+		LoadSubroutineString(3862, szText, sizeof(szText));
+		anchor = m_PointsBar.GetToolTipPoint();
+	}
+	if (szText[0])
+	{
+		CreateHotStr(szText);
+		m_bHotAnchor = true;
+		m_HotAnchor = anchor;
+		PlaceHotInfo();
+	}
+}
+
+// Retail 1007fde0: a fast second click on a rating row counts as a click.
+LTBOOL CScreenSubroutines::OnLButtonDblClick(int x, int y)
+{
+	if (m_bDoneIntro && m_pHotRating)
+		return OnLButtonDown(x, y);
+	return CBaseScreen::OnLButtonDblClick(x, y);
 }

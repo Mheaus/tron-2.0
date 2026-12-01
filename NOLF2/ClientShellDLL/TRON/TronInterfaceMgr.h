@@ -19,6 +19,7 @@
 #include "TRONPlayerStats.h"
 #include "SubroutineMgr.h"
 #include "TronLayoutMgr.h"
+#include "IOCamera.h"
 
 class CTronInterfaceMgr : public CInterfaceMgr
 {
@@ -44,9 +45,21 @@ public:
 
 	bool			IsDisplayingProgress() {return m_bDisplayProgress;}
 
+	// The optimizer that opened the subroutines screen, or NULL.
+	// The screen calls SetOptimizerUsed() when the player optimizes a subroutine.
+	HOBJECT			GetOptimizer() const { return m_hOptimizer; }
+	void			SetOptimizerUsed() { m_bOptimizerUsed = true; }
+
+	CIOCamera*		GetIOCamera() { return &m_IOCamera; }
+
 protected:
 	// Message function
 	virtual LTBOOL OnMessage(uint8 messageID, ILTMessage_Read *pMsg);
+
+	void		OnNoteObtained(const char* pszName, bool bHelpPing = true);
+	void			ShowNextEmail();
+	void			OpenOptimizer(HOBJECT hOptimizer);
+	void			SendOptimizerReply();
 
 private:
 	CTronHUDMgr			m_HUD;					// Heads-Up Display
@@ -55,5 +68,13 @@ private:
 	CSubroutineMgr		m_SubroutineMgr;
 	CTronLayoutMgr		m_TronLayoutMgr;		// same as g_pLayoutMgr
 	bool				m_bDisplayProgress;		// flag for displaying objectives and procedurals
+
+	// Retail opens each new email in the popup, the last one first, when no popup shows.
+	std::vector<CTronNoteList::Note>	m_aPendingEmails;
+
+	HOBJECT				m_hOptimizer;
+	bool				m_bOptimizerUsed;
+
+	CIOCamera			m_IOCamera;
 };
 #endif // __TRONINTERFACE_MGR_H__

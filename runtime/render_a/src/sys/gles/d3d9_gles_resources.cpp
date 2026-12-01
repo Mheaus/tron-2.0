@@ -22,8 +22,8 @@ static HRESULT ReturnDevice(Device *pDevice, IDirect3DDevice9 **ppDevice)
     return D3D_OK;
 }
 
-Surface::Surface(Device *pDevice, Kind kind, UINT w, UINT h, D3DFORMAT fmt, D3DPOOL pool, DWORD usage)
-    : m_pDevice(pDevice), m_kind(kind), m_nWidth(w), m_nHeight(h), m_format(fmt), m_pool(pool), m_usage(usage)
+Surface::Surface(Device *pDevice, Kind kind, UINT w, UINT h, D3DFORMAT fmt, D3DPOOL pool, DWORD usage, UINT nScale)
+    : m_pDevice(pDevice), m_kind(kind), m_nWidth(w), m_nHeight(h), m_nScale(nScale), m_format(fmt), m_pool(pool), m_usage(usage)
 {
     m_nPitch = RowPitch(fmt, w);
     if (kind == kDepthStencil)
@@ -31,7 +31,7 @@ Surface::Surface(Device *pDevice, Kind kind, UINT w, UINT h, D3DFORMAT fmt, D3DP
         m_pDevice->MakeCurrent();
         glGenRenderbuffers(1, &m_glRenderbuffer);
         glBindRenderbuffer(GL_RENDERBUFFER, m_glRenderbuffer);
-        glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8, w, h);
+        glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8, PixelWidth(), PixelHeight());
         CheckGL("CreateDepthStencilSurface");
     }
     else if (kind == kRenderTarget && !m_glRenderTex)
@@ -121,6 +121,7 @@ HRESULT STDMETHODCALLTYPE Surface::LockRect(D3DLOCKED_RECT *pLockedRect, const R
         offset = dxt ? (size_t)(pRect->top / 4) * m_nPitch + (pRect->left / 4) * (m_format == D3DFMT_DXT1 ? 8 : 16)
                      : (size_t)pRect->top * m_nPitch + pRect->left * bpp;
     }
+    m_lockRect = pRect ? *pRect : RECT{0, 0, (LONG)m_nWidth, (LONG)m_nHeight};
     pLockedRect->pBits = m_data.data() + offset;
     pLockedRect->Pitch = m_nPitch;
     m_bLocked = true;
@@ -134,11 +135,11 @@ HRESULT STDMETHODCALLTYPE Surface::UnlockRect()
         return D3DERR_INVALIDCALL;
     m_bLocked = false;
     if (!m_bLockReadOnly)
-        Upload();
+        Upload(&m_lockRect);
     return D3D_OK;
 }
 
-void Surface::Upload()
+void Surface::Upload(const RECT *pRect)
 {
     if (!m_glRenderTex || m_data.empty())
         return;
@@ -149,6 +150,7 @@ void Surface::Upload()
         return;
     }
     m_pDevice->MakeCurrent();
+    const double fStart = NowMs();
     glBindTexture(m_glTexTarget == GL_TEXTURE_2D ? GL_TEXTURE_2D : GL_TEXTURE_CUBE_MAP, m_glRenderTex);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
     UINT rows = RowCount(m_format, m_nHeight);
@@ -161,13 +163,20 @@ void Surface::Upload()
     {
         std::vector<uint8_t> rgba((size_t)m_nWidth * m_nHeight * 4);
         ConvertToGL(m_format, m_data.data(), m_nPitch, rgba.data(), m_nWidth, m_nHeight);
-        glTexSubImage2D(m_glTexTarget, m_nLevel, 0, 0, m_nWidth, m_nHeight, GL_RGBA, GL_UNSIGNED_BYTE, rgba.data());
+        if (m_nScale > 1)
+            m_pDevice->UploadScaled(this, rgba.data(), pRect ? *pRect : RECT{0, 0, (LONG)m_nWidth, (LONG)m_nHeight});
+        else
+            glTexSubImage2D(m_glTexTarget, m_nLevel, 0, 0, m_nWidth, m_nHeight, GL_RGBA, GL_UNSIGNED_BYTE, rgba.data());
     }
     else
     {
         glTexSubImage2D(m_glTexTarget, m_nLevel, 0, 0, m_nWidth, m_nHeight, info.format, info.type, m_data.data());
     }
     CheckGL("Surface::Upload");
+    FrameStats &stats = CurrentFrameStats();
+    ++stats.nUploads;
+    stats.nUploadBytes += m_data.size();
+    stats.fUploadMs += NowMs() - fStart;
 }
 
 void Surface::ReadBack()
@@ -175,7 +184,10 @@ void Surface::ReadBack()
     if (!IsRenderable())
         return;
     m_pDevice->MakeCurrent();
-    m_pDevice->BindFramebufferFor(this);
+    if (m_nScale > 1)
+        m_pDevice->BindScaledCopyFor(this);
+    else
+        m_pDevice->BindFramebufferFor(this);
     std::vector<uint8_t> rgba((size_t)m_nWidth * m_nHeight * 4);
     glPixelStorei(GL_PACK_ALIGNMENT, 1);
     glReadPixels(0, 0, m_nWidth, m_nHeight, GL_RGBA, GL_UNSIGNED_BYTE, rgba.data());
@@ -429,6 +441,7 @@ HRESULT STDMETHODCALLTYPE VertexBuffer::Unlock()
         else
             glBufferSubData(GL_ARRAY_BUFFER, m_dirtyBegin, m_dirtyEnd - m_dirtyBegin, m_data.data() + m_dirtyBegin);
         CheckGL("VertexBuffer::Unlock");
+        CurrentFrameStats().nBufferBytes += m_dirtyEnd - m_dirtyBegin;
     }
     m_dirtyBegin = (UINT)m_data.size();
     m_dirtyEnd = 0;
@@ -497,6 +510,7 @@ HRESULT STDMETHODCALLTYPE IndexBuffer::Unlock()
         else
             glBufferSubData(GL_ELEMENT_ARRAY_BUFFER, m_dirtyBegin, m_dirtyEnd - m_dirtyBegin, m_data.data() + m_dirtyBegin);
         CheckGL("IndexBuffer::Unlock");
+        CurrentFrameStats().nBufferBytes += m_dirtyEnd - m_dirtyBegin;
     }
     m_dirtyBegin = (UINT)m_data.size();
     m_dirtyEnd = 0;

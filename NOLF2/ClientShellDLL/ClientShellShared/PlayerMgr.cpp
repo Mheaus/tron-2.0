@@ -43,6 +43,9 @@
 #include "PlayerViewAttachmentMgr.h"
 #include "LTEulerAngles.h"
 #include "DoomsdayPieceFX.h"
+#ifdef _TRONBUILD
+#include "../TRON/LightCycleClientMgr.h"
+#endif
 
 CPlayerMgr* g_pPlayerMgr = NULL;
 
@@ -1697,6 +1700,10 @@ void CPlayerMgr::UpdateCamera()
 		// Update any camera displacement.
 		UpdateCameraDisplacement();
 
+#ifdef _TRONBUILD
+		CLightCycleClientMgr::Instance().UpdateCamera(m_hCamera);
+#endif
+
 		// Make sure the player gets updated
 
  		if (IsMultiplayerGame() || g_pInterfaceMgr->AllowCameraMovement())
@@ -1827,6 +1834,12 @@ void CPlayerMgr::UpdateCameraSway()
     float swayAmount = g_pGameClientShell->GetFrameTime() / 1000.0f;
 
     float tm  = g_pLTClient->GetTime()/10.0f;
+#ifdef _TRONBUILD
+	float fSwayAmount = 1.0f, fSwaySpeed = 1.0f;
+	GetCameraSwayScales(fSwayAmount, fSwaySpeed);
+	swayAmount *= fSwayAmount;
+	tm *= fSwaySpeed;
+#endif
 
 	// Adjust if ducking...
 	float fMult = (m_dwPlayerFlags & BC_CFLG_DUCK) ? g_vtCameraSwayDuckMult.GetFloat() : 1.0f;
@@ -2939,6 +2952,13 @@ LTBOOL CPlayerMgr::OnCommandOn(int command)
 					m_pMoveMgr->GetVehicleMgr()->SetPhysicsModel(PPM_NORMAL);
 					return LTTRUE;
 				}
+#ifdef _TRONBUILD
+				else if (getenv("LT_DEBUG_TARGET") && !GetTargetMgr()->IsTargetInRange())
+				{
+					g_pLTClient->CPrint("LTACTIVATE refused: target=%p dist=%.1f", (void*)GetTargetMgr()->GetTargetObject(),
+						GetTargetMgr()->GetTargetRange());
+				}
+#endif
 				else if (GetTargetMgr()->IsTargetInRange())
 				{
 					DamageType eDT = GetTargetMgr()->RequiredGadgetDamageType();
@@ -5243,7 +5263,7 @@ void CPlayerMgr::UpdatePlayer()
 
     uint32 dwPlayerFlags;
 	g_pCommonLT->GetObjectFlags(hPlayerObj, OFT_Flags, dwPlayerFlags);
-	if (m_pPlayerCamera->IsFirstPerson())
+	if (IsPlayerModelHidden())
 	{
 		if (dwPlayerFlags & FLAG_VISIBLE)
 		{
@@ -5273,6 +5293,18 @@ void CPlayerMgr::UpdatePlayer()
 //
 // ----------------------------------------------------------------------- //
 
+bool CPlayerMgr::IsPlayerModelHidden()
+{
+#ifdef _TRONBUILD
+	// The chase camera of the light cycle shows the cycle model. The rider is inside it.
+	if (m_pMoveMgr->GetVehicleMgr()->GetPhysicsModel() == PPM_LIGHTCYCLE)
+	{
+		return true;
+	}
+#endif
+	return m_pPlayerCamera->IsFirstPerson() != LTFALSE;
+}
+
 void CPlayerMgr::HideShowAttachments(HOBJECT hObj)
 {
 	if (!hObj) return;
@@ -5291,7 +5323,7 @@ void CPlayerMgr::HideShowAttachments(HOBJECT hObj)
 
         if (dwUsrFlags & USRFLG_ATTACH_HIDE1SHOW3)
 		{
-			if (m_pPlayerCamera->IsFirstPerson())
+			if (IsPlayerModelHidden())
 			{
 				g_pCommonLT->SetObjectFlags(attachList[i], OFT_Flags, 0, FLAG_VISIBLE);
 			}

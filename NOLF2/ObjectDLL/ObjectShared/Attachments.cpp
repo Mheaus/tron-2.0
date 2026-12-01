@@ -588,6 +588,10 @@ void CAttachments::CreateObjectAttachment(CAttachmentPosition *pAttachmentPositi
 		char szError[512];
 		sprintf(szError, "CreateObjectAttachment: No object with class: %s found", szClass );
 		UBER_ASSERT( 0, szError );
+#ifdef _TRONBUILD
+		g_pLTServer->CPrint( "CreateObjectAttachment: no class %s for the attachment %d. The attachment is not created.", szClass, nAttachmentID );
+		return;
+#endif
 	}
 
 	if(g_pAttachButeMgr->GetAttachmentTranslcuent(nAttachmentID))

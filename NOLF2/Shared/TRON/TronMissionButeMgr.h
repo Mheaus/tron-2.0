@@ -24,6 +24,7 @@ struct TRONMISSION : public MISSION
 
 	char	szSystemMemory[MAX_SYSTEM_MEMORY_SLOTS+1];
 	int		nSystemNameId;		// string id of the system name on the subroutines screen
+	int		aBuildNotes[MMGR_MAX_MISSION_LEVELS];	// BuildNotes<level>: the build notes that the level holds
 };
 
 class CTronMissionButeMgr : public CMissionButeMgr

@@ -12,6 +12,9 @@
 
 #include "StdAfx.h"
 #include "VehicleMgr.h"
+#ifdef _TRONBUILD
+#include "../TRON/LightCycleClientMgr.h"
+#endif
 #include "VarTrack.h"
 #include "MsgIDs.h"
 #include "CharacterFX.h"
@@ -1475,6 +1478,10 @@ void CVehicleMgr::SetPhysicsModel(PlayerPhysicsModel eModel, LTBOOL bDoPreSet)
 
 	m_ePPhysicsModel = eModel;
 
+#ifdef _TRONBUILD
+	CLightCycleClientMgr::Instance().OnLocalCycleOn(eModel == PPM_LIGHTCYCLE);
+#endif
+
  	switch (eModel)
 	{
 		case PPM_SNOWMOBILE :
@@ -1971,7 +1978,11 @@ LTFLOAT CVehicleMgr::GetMaxVelMag(LTFLOAT fMult) const
 
 		case PPM_LIGHTCYCLE:
 		{
+#ifdef _TRONBUILD
+			fMaxVel = CLightCycleClientMgr::Instance().GetLocalSpeed();
+#else
 			fMaxVel = g_vtLightCycleVel.GetFloat();
+#endif
 		}
 		break;
 
@@ -4159,6 +4170,11 @@ void CVehicleMgr::UpdateLightCycleMotion()
 	LTRotation rot(0.0f, fYaw, 0.0f);
 	vMoveVel = rot.Forward();
 
+#ifdef _TRONBUILD
+	CLightCycleClientMgr::Instance().UpdateLocalSpeed(g_pGameClientShell->GetFrameTime(),
+		g_pLTClient->IsCommandOn(COMMAND_ID_FORWARD) != LTFALSE, g_pLTClient->IsCommandOn(COMMAND_ID_REVERSE) != LTFALSE);
+#endif
+
 	LTFLOAT fMaxVel    = GetMaxVelMag();
 
 	// Set our current rotation...
@@ -4166,6 +4182,11 @@ void CVehicleMgr::UpdateLightCycleMotion()
 	
 	g_pPhysicsLT->SetAcceleration(g_pMoveMgr->GetObject(), &vZero);
 	g_pPhysicsLT->SetVelocity(hObj, &vMoveVel);
+
+#ifdef _TRONBUILD
+	// The chase camera follows the rotation of this object.
+	g_pLTClient->SetObjectRotation(hObj, &rot);
+#endif
 }
 
 // ----------------------------------------------------------------------- //
@@ -4178,6 +4199,13 @@ void CVehicleMgr::UpdateLightCycleMotion()
 void CVehicleMgr::CalculateLightCycleRotation(LTVector & vPlayerPYR,
 										   LTVector & vPYR )
 {
+#ifdef _TRONBUILD
+	// The camera looks where the cycle goes. Only OnCommandOn turns the cycle.
+	vPlayerPYR.x = 0.0f;
+	vPlayerPYR.z = 0.0f;
+	vPYR.y = vPlayerPYR.y;
+	vPYR.z = 0.0f;
+#endif
 }
 
 LTBOOL CVehicleMgr::OnCommandOn(int command)
@@ -4186,6 +4214,34 @@ LTBOOL CVehicleMgr::OnCommandOn(int command)
 	{
 		case PPM_LIGHTCYCLE:
 		{
+#ifdef _TRONBUILD
+			// Retail turns with the strafe keys and with the turn keys.
+			bool bLeft = (command == COMMAND_ID_STRAFE_LEFT || command == COMMAND_ID_LEFT);
+			bool bRight = (command == COMMAND_ID_STRAFE_RIGHT || command == COMMAND_ID_RIGHT);
+			CLightCycleClientMgr& cycleMgr = CLightCycleClientMgr::Instance();
+			if (command == COMMAND_ID_FIRING)
+			{
+				cycleMgr.ActivatePowerup();
+			}
+			if (command == COMMAND_ID_MANUAL_LC_CAM)
+			{
+				cycleMgr.ToggleManualCamera();
+			}
+			if (command == COMMAND_ID_TOGGLE_LC_CAMERA)
+			{
+				cycleMgr.ToggleCameraView();
+			}
+			if ((bLeft || bRight) && !cycleMgr.IsLocalCrashed())
+			{
+				LTVector vPos, vDims;
+				g_pLTClient->GetObjectPos(g_pMoveMgr->GetObject(), &vPos);
+				g_pPhysicsLT->GetObjectDims(g_pMoveMgr->GetObject(), &vDims);
+				vPos.y -= vDims.y;
+				g_pPlayerMgr->SetPlayerYaw(g_pPlayerMgr->GetPlayerYaw() + (bLeft ? -MATH_HALFPI : MATH_HALFPI));
+				m_bTurned = true;
+				cycleMgr.OnLocalTurn(vPos);
+			}
+#else
 			if(command == COMMAND_ID_STRAFE_LEFT)
 			{
 				// Rotate the player 90 degrees to the left
@@ -4198,6 +4254,7 @@ LTBOOL CVehicleMgr::OnCommandOn(int command)
 				g_pPlayerMgr->SetPlayerYaw(g_pPlayerMgr->GetPlayerYaw()+MATH_HALFPI);
 				m_bTurned = true;
 			}
+#endif
 			return LTTRUE;
 		}
 		break;
@@ -4255,8 +4312,21 @@ bool CVehicleMgr::MoveLightCycle()
 		}
 
 		pPhysics->MoveObject(hObj, &newPos, 0);
+
+#ifdef _TRONBUILD
+		LTVector vMovedPos;
+		g_pLTClient->GetObjectPos(hObj, &vMovedPos);
+		if (CLightCycleClientMgr::Instance().OnLocalMove(curPos, vMovedPos, newPos))
+		{
+			LTVector vZero(0.0f, 0.0f, 0.0f);
+			g_pPhysicsLT->SetVelocity(hObj, &vZero);
+		}
+#endif
 	}
 
+#ifdef _TRONBUILD
+	CLightCycleClientMgr::Instance().OnLocalMoved();
+#endif
 	return true;
 }
 

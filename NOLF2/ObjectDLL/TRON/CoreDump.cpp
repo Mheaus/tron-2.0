@@ -40,6 +40,12 @@ namespace
 	// Retail sends this radius with the item window.
 	const float kWindowRadius = 300.0f;
 
+	bool IsDebug()
+	{
+		static const bool s_bDebug = getenv("LT_DEBUG_COREDUMP") != nullptr;
+		return s_bDebug;
+	}
+
 	// The tetra colour goes through these colours in three equal steps of the lifetime.
 	const LTVector kTetraColors[] =
 	{
@@ -71,6 +77,10 @@ void CoreDump::Init(float fEnergy, float fHitPoints)
 {
 	m_fTotalEnergy = m_fCurrentEnergy = fEnergy;
 	m_fTotalHitPoints = m_fCurrentHitPoints = fHitPoints;
+
+	// Retail creates the object at the death and shows it later. Here the body creates it
+	// when the body goes away, which is the moment to show it.
+	Show();
 }
 
 uint32 CoreDump::EngineMessageFn(uint32 messageID, void *pData, LTFLOAT fData)
@@ -131,10 +141,6 @@ void CoreDump::InitialUpdate()
 	m_ActivateTypeHandler.SetActivateType( "Open Coredump" );
 	m_ActivateTypeHandler.SetState( ACTIVATETYPE::eOn, false );
 	m_ActivateTypeHandler.CreateActivateTypeMsg();
-
-	// Retail creates the object at the death and shows it later. Here the body creates it
-	// when the body goes away, which is the moment to show it.
-	Show();
 }
 
 void CoreDump::Show()
@@ -148,6 +154,13 @@ void CoreDump::Show()
 	if( GetNumItems() > 0 )
 	{
 		CreateTetras();
+	}
+
+	if( IsDebug() )
+	{
+		LTVector vPos;
+		g_pLTServer->GetObjectPos(m_hObject, &vPos);
+		g_pLTServer->CPrint("LTCOREDUMP show pos=(%.0f %.0f %.0f) items=%d tetras=%d", VEC_EXPAND(vPos), GetNumItems(), m_hTetras ? 1 : 0);
 	}
 
 	g_pCommonLT->SetObjectFlags(m_hObject, OFT_User, USRFLG_CAN_ACTIVATE, USRFLG_CAN_ACTIVATE);
@@ -227,12 +240,17 @@ void CoreDump::CreateTetras()
 	}
 	m_hTetras = pObj->m_hObject;
 
-	// One piece for each item: hide the pieces after the item count.
+	HideTetraPiecesAfterItemCount();
+	UpdateTetraColor(g_pLTServer->GetTime());
+}
+
+// One piece for each item.
+void CoreDump::HideTetraPiecesAfterItemCount()
+{
 	for( int nPiece = GetNumItems() + 1; nPiece <= kMaxTetras; ++nPiece )
 	{
 		HideTetraPiece(nPiece);
 	}
-	UpdateTetraColor(g_pLTServer->GetTime());
 }
 
 void CoreDump::HideTetraPiece(int nPiece)
@@ -243,10 +261,19 @@ void CoreDump::HideTetraPiece(int nPiece)
 	char szPiece[16];
 	sprintf(szPiece, "tetra%d", nPiece);
 	HMODELPIECE hPiece = INVALID_MODEL_PIECE;
-	if( g_pModelLT->GetPiece(m_hTetras, szPiece, hPiece) != LT_OK ||
-		g_pModelLT->SetPieceHideStatus(m_hTetras, hPiece, LTTRUE) != LT_OK )
+	if( g_pModelLT->GetPiece(m_hTetras, szPiece, hPiece) != LT_OK )
+	{
+		g_pLTServer->CPrint("CoreDump: the tetra model has no piece %s", szPiece);
+		return;
+	}
+	const LTRESULT eResult = g_pModelLT->SetPieceHideStatus(m_hTetras, hPiece, LTTRUE);
+	if( eResult != LT_OK && eResult != LT_NOCHANGE )
 	{
 		g_pLTServer->CPrint("CoreDump: cannot hide the tetra piece %s", szPiece);
+	}
+	else if( IsDebug() )
+	{
+		g_pLTServer->CPrint("LTCOREDUMP hide %s", szPiece);
 	}
 }
 
@@ -465,14 +492,13 @@ void CoreDump::HandleChoose(uint8 nCode)
 	if( !pPlayer )
 		return;
 
-	const int nVisiblePieces = GetNumItems();
 	TronItem& item = m_aTronItems[nCode];
 	if( !GiveTronItem(this, item, pPlayer->m_hObject) )
 		return;
 
 	g_pLTServer->CPrint("CoreDump %s: the player takes item %d (%s %s).", GetObjectName(m_hObject), nCode + 1, item.sType.c_str(), item.sName.c_str());
 	item = TronItem();
-	HideTetraPiece(nVisiblePieces);
+	HideTetraPiecesAfterItemCount();
 
 	// Retail removes the core dump after its last item. The client closes its window by itself.
 	if( GetNumTronItems() == 0 )
@@ -558,6 +584,8 @@ void CoreDump::Load(ILTMessage_Read *pMsg, uint32 dwLoadFlags)
 	{
 		LoadTronItems(pMsg, m_aTronItems);
 	}
+	// The engine does not save the hidden pieces of a model.
+	HideTetraPiecesAfterItemCount();
 
 	m_ActivateTypeHandler.Load(pMsg);
 }

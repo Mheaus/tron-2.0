@@ -285,6 +285,15 @@ HOBJECT PatchRoutine::CreateLoopingFX(const char* szFXName)
 	return pObj->m_hObject;
 }
 
+namespace
+{
+	// A level can put a patch on a platform, a bridge or an archive bin. Those floors are objects.
+	bool PatchFloorFilterFn(HOBJECT hObj, void *pUserData)
+	{
+		return hObj != (HOBJECT)pUserData && !IsCharacter(hObj);
+	}
+}
+
 void PatchRoutine::MoveAboveFloor()
 {
 	LTVector vPos;
@@ -294,8 +303,9 @@ void PatchRoutine::MoveAboveFloor()
 	IntersectInfo IInfo;
 	IQuery.m_From = vPos;
 	IQuery.m_To = vPos - LTVector(0.0f, 10000.0f, 0.0f);
-	IQuery.m_Flags = INTERSECT_HPOLY | IGNORE_NONSOLID;
-	IQuery.m_FilterFn = LTNULL;
+	IQuery.m_Flags = INTERSECT_HPOLY | INTERSECT_OBJECTS | IGNORE_NONSOLID;
+	IQuery.m_FilterFn = PatchFloorFilterFn;
+	IQuery.m_pUserData = m_hObject;
 
 	if(!g_pLTServer->IntersectSegment(&IQuery, &IInfo))
 	{

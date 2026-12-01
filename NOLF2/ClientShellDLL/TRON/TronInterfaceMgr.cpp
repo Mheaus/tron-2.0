@@ -14,10 +14,26 @@
 #include "MsgIDs.h"
 #include "TronInterfaceMgr.h"
 #include "TronPlayerMgr.h"
+#include "ClientWeaponMgr.h"
 #include "TronTargetMgr.h"
 #include "GameClientShell.h"
 #include "TronMissionButeMgr.h"
 #include "MissionMgr.h"
+#include "ClientSoundMgr.h"
+#include "ScreenSubroutines.h"
+#include "ScreenMgr.h"
+
+namespace
+{
+	// Retail CRES 3235: "You have entered a new system with different memory requirements..."
+	const uint32 kManageSubsHelpId = 3235;
+	const uint8 kManageSubsPopupId = 59;
+
+	CScreenSubroutines* GetSubroutineScreen()
+	{
+		return (CScreenSubroutines*)g_pInterfaceMgr->GetScreenMgr()->GetScreenFromID(SCREEN_ID_SUBROUTINES);
+	}
+}
 
 // ----------------------------------------------------------------------- //
 //
@@ -29,6 +45,8 @@
 
 CTronInterfaceMgr::CTronInterfaceMgr() : CInterfaceMgr()
 {
+	m_hOptimizer = LTNULL;
+	m_bOptimizerUsed = false;
 }
 
 
@@ -56,12 +74,14 @@ LTBOOL CTronInterfaceMgr::Init()
 {
 	m_SubroutineMgr.Init("attributes\\subroutines.txt");
 	m_bDisplayProgress = false;
+	m_IOCamera.Init();
 
 	return CInterfaceMgr::Init();
 }
 
 void CTronInterfaceMgr::Term()
 {
+	m_IOCamera.Term();
 	CInterfaceMgr::Term();
 }
 // ----------------------------------------------------------------------- //
@@ -74,11 +94,20 @@ void CTronInterfaceMgr::Term()
 
 void CTronInterfaceMgr::OnExitWorld()
 {
+	m_hOptimizer = LTNULL;
+	m_bOptimizerUsed = false;
+	m_IOCamera.OnExitWorld();
 	g_pMissionText->Clear();
 	g_pChatInput->OnExitWorld();
 	g_pSubtitles->Clear();
 
 	m_bDisplayProgress = false;
+
+	if (!m_aPendingEmails.empty())
+	{
+		g_pLTClient->CPrint("CTronInterfaceMgr: the world ends before %d new emails show. They stay in the Emails menu.", (int)m_aPendingEmails.size());
+		m_aPendingEmails.clear();
+	}
 
 	// Now handle the base class
 	CInterfaceMgr::OnExitWorld();
@@ -171,7 +200,8 @@ void CTronInterfaceMgr::UpdatePlayerStats(uint8 nThing, uint8 nType1, uint8 nTyp
 
 		case IC_PSETS_ID : // Permissions from the server
 		{
-			m_stats.SetPermissions(nType1);
+			// CTronPlayerObj::UpdateInterface writes the permission sets in the amount.
+			m_stats.SetPermissions((uint8)fAmount);
 		}
 		break;
 
@@ -245,17 +275,77 @@ LTBOOL CTronInterfaceMgr::OnMessage(uint8 messageID, ILTMessage_Read *pMsg)
 			return LTTRUE;
 		}
 
+		// Retail 1009d2f0 (message 176).
+		case MID_PING:
+		{
+			char szName[128];
+			pMsg->ReadString(szName, sizeof(szName));
+			bool bOn = pMsg->Readuint8() != 0;
+			if (bOn)
+				m_HUD.GetPings()->AddPing(szName);
+			else
+				m_HUD.GetPings()->RemovePing(szName);
+			return LTTRUE;
+		}
+
 		case MID_NOTE_OBTAINED:
 		{
 			char szName[128];
 			pMsg->ReadString(szName, sizeof(szName));
-			m_stats.GetNoteList()->Add(szName);
+			OnNoteObtained(szName);
+			return LTTRUE;
+		}
+
+		// Retail 1009d50e: in play, the subroutines screen opens with the help 3235 in PopupItem59.
+		case MID_MANAGE_SUBS:
+		{
+			if (m_eGameState != GS_PLAYING)
+			{
+				g_pLTClient->CPrint("MANAGESUBS outside of play is ignored, as retail.");
+				return LTTRUE;
+			}
+			GetSubroutineScreen()->SetPendingHelp(kManageSubsHelpId, kManageSubsPopupId, "");
+			SwitchToScreen(SCREEN_ID_SUBROUTINES);
+			g_pSubroutineMgr->PopulateSubroutineScreen();
+			return LTTRUE;
+		}
+
+		// Retail sends SETSUBHELP as a note acquire without the help ping (100aa150) and as the
+		// next help of the subroutines screen (1009d4ab).
+		case MID_SET_SUB_HELP:
+		{
+			char szName[128];
+			pMsg->ReadString(szName, sizeof(szName));
+			OnNoteObtained(szName, false);
+			const CTronNoteList::Note* pNote = m_stats.GetNoteList()->FindNote(szName);
+			if (pNote)
+				GetSubroutineScreen()->SetPendingHelp((uint32)pNote->nTextId, (uint8)pNote->nType, pNote->sImage.c_str());
+			else
+				g_pLTClient->CPrint("SETSUBHELP: the client has no note %s.", szName);
 			return LTTRUE;
 		}
 
 		case MID_QUERY_TARGET_PROPERTIES:
 		{
 			g_pTronPlayerMgr->GetTronTargetMgr()->HandleTargetPropertiesMessage(pMsg);
+			return LTTRUE;
+		}
+
+		case MID_OPTIMIZER:
+		{
+			OpenOptimizer(pMsg->ReadObject());
+			return LTTRUE;
+		}
+
+		case MID_IOCAM:
+		{
+			m_IOCamera.HandleMessage(pMsg);
+			return LTTRUE;
+		}
+
+		case MID_WEAPON_LOCK:
+		{
+			g_pPlayerMgr->GetClientWeaponMgr()->SetWeaponsLocked(pMsg->Readuint8() != 0);
 			return LTTRUE;
 		}
 
@@ -281,6 +371,7 @@ void CTronInterfaceMgr::OnEnterWorld(LTBOOL bRestoringGame)
 	CInterfaceMgr::OnEnterWorld(bRestoringGame);
 
 	m_bDisplayProgress = false;
+	m_HUD.QueueUpdate(kHUDBuildNoteCount);
 
 	// Now do our TRON specific stuff such as...
 	// Telling the subroutine manager about the state
@@ -310,6 +401,73 @@ void CTronInterfaceMgr::OnEnterWorld(LTBOOL bRestoringGame)
 
 void CTronInterfaceMgr::UpdatePlayingState()
 {
+	// The player closed the subroutines screen of an optimizer.
+	if (m_hOptimizer)
+		SendOptimizerReply();
 	g_pSubroutineMgr->Update();
 	CInterfaceMgr::UpdatePlayingState();
+	ShowNextEmail();
+}
+
+// As retail: the optimizer opens the subroutines screen, only in play.
+void CTronInterfaceMgr::OpenOptimizer(HOBJECT hOptimizer)
+{
+	if (!hOptimizer)
+		return;
+	if (m_eGameState != GS_PLAYING)
+	{
+		// Retail does not answer here either; the server keeps the optimizer paused.
+		g_pLTClient->CPrint("CTronInterfaceMgr: an optimizer opened outside of play, ignored.");
+		return;
+	}
+
+	m_hOptimizer = hOptimizer;
+	m_bOptimizerUsed = false;
+	SwitchToScreen(SCREEN_ID_SUBROUTINES);
+	g_pSubroutineMgr->PopulateSubroutineScreen();
+}
+
+void CTronInterfaceMgr::SendOptimizerReply()
+{
+	if (!m_bOptimizerUsed)
+		g_pLTClient->CPrint("CTronInterfaceMgr: the subroutines screen closed, no subroutine was optimized.");
+
+	CAutoMessage cMsg;
+	cMsg.Writeuint8(MID_OBJECT_MESSAGE);
+	cMsg.WriteObject(m_hOptimizer);
+	cMsg.Writeuint32(MID_OPTIMIZE);
+	cMsg.Writebool(m_bOptimizerUsed);
+	g_pLTClient->SendToServer(cMsg.Read(), MESSAGE_GUARANTEED);
+
+	m_hOptimizer = LTNULL;
+	m_bOptimizerUsed = false;
+}
+
+
+void CTronInterfaceMgr::OnNoteObtained(const char* pszName, bool bHelpPing)
+{
+	// Retail plays the build note sound also for a build note that the player has.
+	CTronNoteList::Note const* pNote = m_stats.GetNoteList()->FindNote(pszName);
+	if (pNote && pNote->nType == CTronNoteList::kTypeBuildNote)
+		g_pClientSoundMgr->PlayInterfaceSound("snd\\event\\buildnote_pu.WAV");
+
+	bool bNew = false;
+	pNote = m_stats.GetNoteList()->Add(pszName, (uint8)g_pMissionMgr->GetCurrentMission(), (uint8)g_pMissionMgr->GetCurrentLevel(), &bNew);
+	if (pNote && bNew && pNote->nType == CTronNoteList::kTypeBuildNote)
+		m_HUD.QueueUpdate(kHUDBuildNoteCount);
+	if (pNote && bNew && pNote->nType == CTronNoteList::kTypeEmail)
+		m_aPendingEmails.push_back(*pNote);
+	// Retail 100aa150 pings "helpfile" for each new help file.
+	if (pNote && bNew && bHelpPing && pNote->nType >= CTronNoteList::kTypeFirstHelp)
+		m_HUD.GetPings()->AddPing("helpfile");
+}
+
+void CTronInterfaceMgr::ShowNextEmail()
+{
+	if (m_aPendingEmails.empty() || IsPopupVisible())
+		return;
+
+	CTronNoteList::Note note = m_aPendingEmails.back();
+	m_aPendingEmails.pop_back();
+	ShowPopup((uint32)note.nTextId, (uint8)note.nType, note.sImage.c_str(), true);
 }

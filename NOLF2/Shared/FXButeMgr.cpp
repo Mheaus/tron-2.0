@@ -653,7 +653,8 @@ LTBOOL CFXButeMgr::Init(const char* szAttributeFile)
 
 #ifdef _TRONBUILD
 	if( !ReadTronClassData< BALLCLASSDATA >( m_buteMgr, "BALLCLASSDATA", m_ProjClassDataList ) ||
-		!ReadTronClassData< CORRUPTICDIMSCLASSDATA >( m_buteMgr, "CorrupticDimsClassData", m_ProjClassDataList ))
+		!ReadTronClassData< CORRUPTICDIMSCLASSDATA >( m_buteMgr, "CorrupticDimsClassData", m_ProjClassDataList ) ||
+		!ReadTronClassData< PRANKSTERCLASSDATA >( m_buteMgr, "PRANKSTERCLASSDATA", m_ProjClassDataList ))
 	{
 		return LTFALSE;
 	}
@@ -3150,8 +3151,17 @@ DISCCLASSDATA::DISCCLASSDATA( )
 	fHoldDefendOrientationDeadZone( 0.0f ),
 	fHoldDefendOrientationMaxZone( 0.0f ),
 	bClusterDiscInfo( false )
+#ifdef _TRONBUILD
+	, fDeflectTotalTime( 0.0f )
+	, fMPDeflectTotalTime( 0.0f )
+#endif
 {
 	szReturnFXName[ 0 ] = '\0';
+#ifdef _TRONBUILD
+	szDeflectAttachedFXName[ 0 ] = '\0';
+	szDeadlyDeflectAttachedFXName[ 0 ] = '\0';
+	szDeadlyDeflectSmiteFXName[ 0 ] = '\0';
+#endif
 	szSwatDefendPVFXName[ 0 ] = '\0';
 	szSwatCriticalDefendPVFXName[ 0 ] = '\0';
 	szHoldDefendPVFXName[ 0 ] = '\0';
@@ -3235,6 +3245,36 @@ LTBOOL BALLCLASSDATA::Init( CButeMgr &buteMgr, char *aTagName )
 	return LTTRUE;
 }
 
+PRANKSTERCLASSDATA::PRANKSTERCLASSDATA()
+:	fTimeToAcquireTargets( 0.0f ),
+	fTimeVictimStasis( 0.0f ),
+	fTimeVictimStasisRange( 0.0f ),
+	fMaxDistance( 0.0f ),
+	nMaxTargets( 0 ),
+	fBaseVelocity( 0.0f ),
+	fVelocityRange( 0.0f ),
+	fDeathRadius( 0.0f )
+{
+	szEliminateTargetsFX[0] = '\0';
+}
+
+LTBOOL PRANKSTERCLASSDATA::Init( CButeMgr &buteMgr, char *aTagName )
+{
+	if( !PROJECTILECLASSDATA::Init( buteMgr, aTagName )) return LTFALSE;
+
+	buteMgr.GetString( aTagName, "EliminateTargetsFX", "", szEliminateTargetsFX, ARRAY_LEN( szEliminateTargetsFX ));
+	fTimeToAcquireTargets  = static_cast< LTFLOAT >( buteMgr.GetDouble( aTagName, "TimeToAcquireTargets", 0.0 ));
+	fTimeVictimStasis      = static_cast< LTFLOAT >( buteMgr.GetDouble( aTagName, "TimeVictimStasis", 0.0 ));
+	fTimeVictimStasisRange = static_cast< LTFLOAT >( buteMgr.GetDouble( aTagName, "TimeVictimStasisRange", 0.0 ));
+	fMaxDistance           = static_cast< LTFLOAT >( buteMgr.GetDouble( aTagName, "MaxDistance", 0.0 ));
+	nMaxTargets            = buteMgr.GetInt( aTagName, "MaxTargets", 0 );
+	fBaseVelocity          = static_cast< LTFLOAT >( buteMgr.GetDouble( aTagName, "BaseVelocity", 0.0 ));
+	fVelocityRange         = static_cast< LTFLOAT >( buteMgr.GetDouble( aTagName, "VelocityRange", 0.0 ));
+	fDeathRadius           = static_cast< LTFLOAT >( buteMgr.GetDouble( aTagName, "DeathRadius", 0.0 ));
+
+	return LTTRUE;
+}
+
 CORRUPTICDIMSCLASSDATA::CORRUPTICDIMSCLASSDATA()
 :	fRandomness( 0.0f ),
 	fRandomnessRampUpTime( 0.0f ),
@@ -3311,6 +3351,12 @@ LTBOOL DISCCLASSDATA::Init( CButeMgr &buteMgr, char *aTagName )
 #ifdef _TRONBUILD
 	// Retail Tron names the first person effect of a block BlockedPVFXName.
 	buteMgr.GetString( aTagName, "BlockedPVFXName", "", szHoldDefendPVFXName, ARRAY_LEN( szHoldDefendPVFXName ) );
+
+	buteMgr.GetString( aTagName, "DeflectAttachedFXName", "", szDeflectAttachedFXName, ARRAY_LEN( szDeflectAttachedFXName ) );
+	buteMgr.GetString( aTagName, "DeadlyDeflectAttachedFXName", "", szDeadlyDeflectAttachedFXName, ARRAY_LEN( szDeadlyDeflectAttachedFXName ) );
+	buteMgr.GetString( aTagName, "DeadlyDeflectSmiteFXName", "", szDeadlyDeflectSmiteFXName, ARRAY_LEN( szDeadlyDeflectSmiteFXName ) );
+	fDeflectTotalTime   = static_cast< float >( buteMgr.GetDouble( aTagName, "DeflectTotalTime", 0.0 ) );
+	fMPDeflectTotalTime = static_cast< float >( buteMgr.GetDouble( aTagName, "MPDeflectTotalTime", fDeflectTotalTime ) );
 #else
 	buteMgr.GetString( aTagName, FXBMGR_DISCCLASS_HOLDDEFENDPVFXNAME, szHoldDefendPVFXName, ARRAY_LEN( szHoldDefendPVFXName ) );
 #endif

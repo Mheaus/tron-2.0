@@ -2250,6 +2250,9 @@ AMMO::AMMO()
 	eAreaDamageType     = DT_INVALID;
 #ifdef _TRONBUILD
 	bAreaDamageIgnoreOwner = false;
+	fEnergyRequiredMin  = 0.0f;
+	fEnergyRequiredMax  = 0.0f;
+	fEnergyRequiredSurge = 0.0f;
 #endif
 	fFireRecoilMult     = 1.0f;
 
@@ -2319,7 +2322,12 @@ void AMMO::InitMembers( CButeMgr &buteMgr, char *aTagName )
 	nMaxAmount            = buteMgr.GetInt( aTagName, WMGR_AMMO_MAXAMOUNT, nMaxAmount );
 	nSpawnedAmount        = buteMgr.GetInt( aTagName, WMGR_AMMO_SPAWNEDAMOUNT, nSpawnedAmount );
 	nSelectionAmount      = buteMgr.GetInt( aTagName, WMGR_AMMO_SELECTIONAMOUNT, nSelectionAmount );
+#ifdef _TRONBUILD
+	// The retail Finder ammo writes InstDamage as a decimal (7.5). GetInt returns 0 for a decimal.
+	nInstDamage           = (int)( buteMgr.GetDouble( aTagName, WMGR_AMMO_INSTDAMAGE, nInstDamage ) + 0.5 );
+#else
 	nInstDamage           = buteMgr.GetInt( aTagName, WMGR_AMMO_INSTDAMAGE, nInstDamage );
+#endif
 	pszValue = buteMgr.GetString( aTagName, WMGR_AMMO_INSTDAMAGETYPE, "" );
 	if (pszValue[0])
 	{
@@ -2338,6 +2346,9 @@ void AMMO::InitMembers( CButeMgr &buteMgr, char *aTagName )
 	nAreaDamageRadius     = buteMgr.GetInt( aTagName, WMGR_AMMO_AREADAMAGERADIUS, nAreaDamageRadius );
 #ifdef _TRONBUILD
 	bAreaDamageIgnoreOwner = buteMgr.GetBool( aTagName, "AreaDamageIgnoreOwner", bAreaDamageIgnoreOwner );
+	fEnergyRequiredMin    = (float)buteMgr.GetDouble( aTagName, "EnergyRequiredMin", fEnergyRequiredMin );
+	fEnergyRequiredMax    = (float)buteMgr.GetDouble( aTagName, "EnergyRequiredMax", fEnergyRequiredMax );
+	fEnergyRequiredSurge  = (float)buteMgr.GetDouble( aTagName, "EnergyRequiredSurge", fEnergyRequiredSurge );
 #endif
 	fFireRecoilMult       = (LTFLOAT) buteMgr.GetDouble( aTagName, WMGR_AMMO_FIRERECOILMULT, fFireRecoilMult );
 	fProgDamage           = (LTFLOAT) buteMgr.GetDouble( aTagName, WMGR_AMMO_PROGDAMAGE, fProgDamage );

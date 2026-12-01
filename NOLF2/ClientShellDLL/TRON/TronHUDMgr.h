@@ -26,12 +26,20 @@
 // Tron dependencies
 #include "HUDPermissions.h"
 #include "HUDVersion.h"
+#include "HUDBuildNoteCount.h"
 #include "HUDHealthEnergy.h"
 #include "HUDArmor.h"
 #include "HUDEnergyTransfer.h"
 #include "HUDProgress.h"
 #include "HUDChooser.h"
 #include "HUDWeapon.h"
+#include "HUDIONodeCam.h"
+#include "HUDLightCycle.h"
+#include "HUDPings.h"
+#include "HUDProcedurals.h"
+#include "HUDSubChooser.h"
+#include "HUDCamFX.h"
+#include "HUDProfiler.h"
 
 //******************************************************************************************
 //** Tron HUD Manager
@@ -44,6 +52,9 @@ public:
 	~CTronHUDMgr();
 
 	LTBOOL		Init();
+	CHUDPings*	GetPings() { return &m_Pings; }
+	CHUDProcedurals*	GetProcedurals() { return &m_Procedurals; }
+	CHUDArmor*	GetArmor() { return &m_Armor; }
 
 protected:
 
@@ -53,6 +64,7 @@ protected:
 	// New Tron items
 	CHUDPermissions		m_Permissions;
 	CHUDVersion			m_Version;
+	CHUDBuildNoteCount	m_BuildNoteCount;
 	CHUDDamageDir		m_DamageDir;
 	CHUDHealthEnergy	m_HealthEnergy;
 	CHUDArmor			m_Armor;
@@ -60,7 +72,14 @@ protected:
 	CHUDProgress		m_Progress;
 	CHUDWpnChooser		m_WpnChooser;
 	CHUDAmmoChooser		m_AmmoChooser;
+	CHUDLightCycle		m_LightCycle;
 	CHUDWeapon			m_Weapon;
+	CHUDIONodeCam		m_IONodeCam;
+	CHUDPings			m_Pings;
+	CHUDProcedurals		m_Procedurals;
+	CHUDSubChooser		m_SubChooser;
+	CHUDCamFX			m_CamFX;
+	CHUDProfiler		m_Profiler;
 };
 extern CHUDCrosshair*		g_pCrosshair;
 

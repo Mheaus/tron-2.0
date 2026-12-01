@@ -47,7 +47,11 @@ void CHUDMissionText::Term()
 
 void CHUDMissionText::Render()
 {
+#ifdef _TRONBUILD
+	if (!IsVisible()) return;
+#else
 	if (!m_bVisible) return;
+#endif
 	m_Text.Render();
 }
 

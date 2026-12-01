@@ -375,15 +375,23 @@ void CArcSector::Occupy(int iFirst, int iLast, PlayerSubroutine * pSubPtr)
 	if (pSubPtr->eState == SUBSTATE_CORRUPT)
 	{
 		const char * szPiece = (m_eArcType == ARC_TYPE_LIBRARY) ? "corruption_lib" : szCorruptPiece[iVersion];
-		// Retail picks center_out, left_right or right_left from where the corruption
-		// started (PlayerSubroutine +0x24). Our subroutines do not keep that.
-		const char * szAnim = (m_eArcType == ARC_TYPE_LIBRARY) ? "loop" : "center_out";
+		// Retail picks the animation from the spread direction (PlayerSubroutine +0x24).
+		const char * szAnim = "loop";
+		if (m_eArcType != ARC_TYPE_LIBRARY)
+		{
+			if (pSubPtr->nSpreadDir == 2)
+				szAnim = "left_right";
+			else if (pSubPtr->nSpreadDir == 3)
+				szAnim = "right_left";
+			else
+				szAnim = "center_out";
+		}
 		m_pCorruptFX = CreatePieceModel(szPiece);
 		if (m_pCorruptFX && m_pCorruptFX->GetObject())
 		{
 			HOBJECT hCorrupt = m_pCorruptFX->GetObject();
 			if (PlayAnim(hCorrupt, szAnim, m_eArcType == ARC_TYPE_LIBRARY))
-				HoldAnimAt(hCorrupt, pSubPtr->fPercentCorrupt);
+				HoldAnimAt(hCorrupt, g_pSubroutineMgr->GetCorruptionFactor(pSubPtr));
 			else
 				LogMissingAnim(szPiece, szAnim);
 		}

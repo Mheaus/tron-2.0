@@ -2,6 +2,8 @@
 #include "ProjectileBall.h"
 #include "FXButeMgr.h"
 #include "WeaponFireInfo.h"
+#include "Weapon.h"
+#include "SubroutineButes.h"
 
 
 BEGIN_CLASS(CProjectileBall)
@@ -40,7 +42,8 @@ CCorrupticDims::CCorrupticDims()
 :	m_vLinePos( 0.0f, 0.0f, 0.0f ),
 	m_vLineDir( 0.0f, 0.0f, 1.0f ),
 	m_vOffset( 0.0f, 0.0f, 0.0f ),
-	m_fLastUpdateTime( 0.0f )
+	m_fLastUpdateTime( 0.0f ),
+	m_fRandomnessMultiplier( 1.0f )
 {
 }
 
@@ -65,6 +68,13 @@ LTBOOL CCorrupticDims::Setup( CWeapon const* pWeapon, WeaponFireInfo const& info
 	m_vOffset.Init();
 	m_fLastUpdateTime = g_pLTServer->GetTime();
 	m_hTarget = info.hTestObj;
+
+	char const* pszSubroutine = pWeapon ? pWeapon->GetWeaponData()->szSubroutineNeeded : LTNULL;
+	if( kSubroutineVersionNone != info.nSubroutineVersion && pszSubroutine && pszSubroutine[0] )
+	{
+		GetSubroutineVersionFloat( pszSubroutine, "RandomnessMultiplier", info.nSubroutineVersion, info.bSubroutineCorrupt, m_fRandomnessMultiplier );
+		GetSubroutineVersionFloat( pszSubroutine, "ExplosionDamageMultiplier", info.nSubroutineVersion, info.bSubroutineCorrupt, m_fExplosionDamageMultiplier );
+	}
 	return LTTRUE;
 }
 
@@ -125,7 +135,7 @@ void CCorrupticDims::UpdateFlight()
 		fRamp = LTMIN( 1.0f, ( fTime - m_fStartTime ) / pData->fRandomnessRampUpTime );
 	}
 
-	if( GetRandom( 0.0f, 1.0f ) < pData->fRandomness * fRamp )
+	if( GetRandom( 0.0f, 1.0f ) < pData->fRandomness * m_fRandomnessMultiplier * fRamp )
 	{
 		LTVector vRight = LTVector( 0.0f, 1.0f, 0.0f ).Cross( m_vLineDir );
 		if( vRight.MagSqr() < MATH_EPSILON )
@@ -134,8 +144,10 @@ void CCorrupticDims::UpdateFlight()
 		}
 		vRight.Normalize();
 		LTVector vUp = m_vLineDir.Cross( vRight );
-		m_vOffset = vRight * ( GetRandom( -pData->fHorizontalFactor, pData->fHorizontalFactor ) * fRamp ) +
-					vUp * ( GetRandom( -pData->fVerticalFactor, pData->fVerticalFactor ) * fRamp );
+		const LTFLOAT fHorizontal = pData->fHorizontalFactor * m_fRandomnessMultiplier;
+		const LTFLOAT fVertical = pData->fVerticalFactor * m_fRandomnessMultiplier;
+		m_vOffset = vRight * ( GetRandom( -fHorizontal, fHorizontal ) * fRamp ) +
+					vUp * ( GetRandom( -fVertical, fVertical ) * fRamp );
 	}
 
 	LTVector vPos;

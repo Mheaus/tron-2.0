@@ -8,6 +8,7 @@
 #include <GLES3/gl3.h>
 #include <GLES2/gl2ext.h>
 #include <cstdint>
+#include <cstdio>
 #include <map>
 #include <string>
 #include <unordered_map>
@@ -23,6 +24,30 @@ void LogOnce(const std::string &key, const char *pFormat, ...) __attribute__((fo
 // With LT_DEBUG_GL=1, logs each GL error with the name of the operation.
 void CheckGL(const char *pWhere);
 
+double HitchThresholdMs();
+double NowMs();
+// With LT_DEBUG_GL_HITCH=<ms>, Present logs each frame that takes longer, with the GL work counted below.
+struct FrameStats
+{
+    int nPrograms = 0;
+    double fProgramMs = 0;
+    int nUploads = 0;
+    size_t nUploadBytes = 0;
+    double fUploadMs = 0;
+    size_t nBufferBytes = 0;
+    int nDraws = 0;
+    double fDrawMs = 0; // includes the program builds
+    double fPresentMs = 0;
+};
+
+// Adds the time of its scope to the draw time of the frame.
+struct DrawTimer
+{
+    double fStart = HitchThresholdMs() > 0 ? NowMs() : 0;
+    ~DrawTimer();
+};
+FrameStats &CurrentFrameStats();
+
 struct FormatInfo
 {
     bool bCompressed;
@@ -34,6 +59,7 @@ struct FormatInfo
 // Returns false for formats that the shim cannot store.
 bool GetFormatInfo(D3DFORMAT fmt, FormatInfo &info);
 bool HasS3TC();
+bool HasExtension(const char *pName);
 uint32_t RowPitch(D3DFORMAT fmt, uint32_t width);
 uint32_t RowCount(D3DFORMAT fmt, uint32_t height);
 // Converts D3D pixel rows to the GL layout of GetFormatInfo.
@@ -61,7 +87,8 @@ class Surface final : public D3D9UnsupportedDirect3DSurface9
 public:
     enum Kind { kTextureLevel, kCubeFace, kRenderTarget, kDepthStencil, kOffscreen, kBackBuffer };
 
-    Surface(Device *pDevice, Kind kind, UINT w, UINT h, D3DFORMAT fmt, D3DPOOL pool, DWORD usage);
+    // nScale > 1 makes the GL storage nScale times larger than the size that the engine sees (HiDPI back buffer).
+    Surface(Device *pDevice, Kind kind, UINT w, UINT h, D3DFORMAT fmt, D3DPOOL pool, DWORD usage, UINT nScale = 1);
     ~Surface() override;
 
     ULONG STDMETHODCALLTYPE AddRef() override;
@@ -76,7 +103,8 @@ public:
     DWORD STDMETHODCALLTYPE GetPriority() override { return 0; }
     void STDMETHODCALLTYPE PreLoad() override {}
 
-    void Upload();
+    // On a scaled surface, pRect limits the area that the upload changes.
+    void Upload(const RECT *pRect = nullptr);
     // Reads the GL pixels of a render target or the back buffer into the CPU copy.
     void ReadBack();
     bool IsRenderable() const { return m_kind == kRenderTarget || m_kind == kBackBuffer || m_bRenderTarget; }
@@ -84,6 +112,9 @@ public:
     Device *m_pDevice;
     Kind m_kind;
     UINT m_nWidth, m_nHeight;
+    UINT m_nScale = 1;
+    GLsizei PixelWidth() const { return (GLsizei)(m_nWidth * m_nScale); }
+    GLsizei PixelHeight() const { return (GLsizei)(m_nHeight * m_nScale); }
     D3DFORMAT m_format;
     D3DPOOL m_pool;
     DWORD m_usage;
@@ -91,6 +122,7 @@ public:
     uint32_t m_nPitch;
     bool m_bLocked = false;
     bool m_bLockReadOnly = false;
+    RECT m_lockRect = {};
 
     // The GL texture and level that this surface uploads to, or a render buffer.
     IUnknown *m_pContainer = nullptr;
@@ -269,6 +301,7 @@ struct FFPKeyHash { size_t operator()(const FFPKey &k) const; };
 struct FFPProgram
 {
     GLuint program = 0;
+    bool bReady = false; // false while the link can still run on an ANGLE worker
     GLint uWorldView[4], uProj, uViewport, uHalfPixel, uTexMatrix[8], uSampler[8];
     GLint uTFactor, uAlphaRef, uFogColor, uFogParams, uTexStageConst[8];
     GLint uGlobalAmbient, uMatDiffuse, uMatAmbient, uMatSpecular, uMatEmissive, uMatPower;
@@ -284,14 +317,22 @@ struct FFPProgram
 };
 
 // Generates and caches GL programs for FFP keys.
+// The cache writes each new key to a list file. At the next start, Warm starts the build of the
+// programs in the list, so the first draw that needs one does not wait for the shader compiler.
 class FFPCache
 {
 public:
     ~FFPCache();
     FFPProgram *Get(const FFPKey &key);
     void Clear();
+    void Warm();
 private:
+    FFPProgram *Start(const FFPKey &key);
+    bool Finish(FFPProgram *p, const FFPKey &key);
+    void OpenKeyList(std::vector<FFPKey> &keys);
+    void Remember(const FFPKey &key);
     std::unordered_map<FFPKey, FFPProgram *, FFPKeyHash> m_programs;
+    FILE *m_pKeyList = nullptr;
 };
 
 class Direct3D9 final : public D3D9UnsupportedDirect3D9
@@ -410,6 +451,11 @@ public:
     void BindFramebufferFor(Surface *pColor);
     // Binds the current render target again after a read or a copy.
     void RestoreRenderTarget() { if (m_pRenderTarget) ApplyRenderTarget(); m_bFixedStateDirty = true; }
+    // Copies a scaled surface down to its engine size and binds that copy to GL_FRAMEBUFFER.
+    void BindScaledCopyFor(Surface *pSurface);
+    // Uploads engine-size RGBA pixels into the rect of a scaled surface. The rest keeps its pixels.
+    void UploadScaled(Surface *pSurface, const uint8_t *pRGBA, const RECT &rect);
+    GLint ToPixels(LONG v) const { return (GLint)v * (GLint)(m_pRenderTarget ? m_pRenderTarget->m_nScale : 1); }
     void ForgetSurface(Surface *pSurface);
     void ForgetTexture(GLTextureObject *pTexture);
     void UnbindBuffer(VertexBuffer *pVB, IndexBuffer *pIB);
@@ -422,7 +468,7 @@ private:
     void ApplyFixedState();
     void ApplySwapInterval();
     bool CreateGammaPass();
-    void PresentWithGamma(int dw, int dh);
+    void PresentWithGamma(int x, int y, int dw, int dh);
     void ApplySamplers(const FFPKey &key);
     bool BuildKey(const VertexLayout &layout, FFPKey &key);
     void SetUniforms(FFPProgram *pProg, const FFPKey &key);
@@ -470,12 +516,18 @@ private:
     struct SamplerState { GLenum minf = 0, magf = 0, wrapS = 0, wrapT = 0, wrapR = 0; float minLod = -1.0f; } m_samplerState[8];
     FFPCache m_ffp;
     uint64_t m_nFrame = 0;
+    double m_fLastPresentMs = 0;
+    void LogHitch();
 
     // Gamma ramp: Present draws the back buffer through a 256x1 lookup texture if the ramp is not the identity.
     D3DGAMMARAMP m_gammaRamp;
     bool m_bGammaIdentity = true;
     bool m_bGammaPassFailed = false;
     GLuint m_gammaProg = 0, m_gammaVAO = 0, m_gammaLUT = 0;
+    UINT m_nHiDPIScale = 0;  // 0 until the first back buffer measures it
+    GLuint m_scaledCopyTex = 0, m_scaledCopyFBO = 0;
+    UINT m_scaledCopyW = 0, m_scaledCopyH = 0;
+    void ScaledCopyTarget(UINT w, UINT h);
 };
 
 GLTextureObject *AsGLTexture(IDirect3DBaseTexture9 *pTexture);

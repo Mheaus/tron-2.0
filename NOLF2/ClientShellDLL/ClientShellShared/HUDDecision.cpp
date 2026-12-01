@@ -35,6 +35,8 @@ CHUDDecision::CHUDDecision()
 	m_fRadius = 0.0f;
 #ifdef _TRONBUILD
 	m_bArchiveBin = false;
+	m_bEscapable = true;
+	memset(m_bHasChoice, 0, sizeof(m_bHasChoice));
 #endif
 }
 	
@@ -77,8 +79,16 @@ void CHUDDecision::Update()
 	LTVector vPos;
 	g_pLTClient->GetObjectPos(g_pPlayerMgr->GetMoveMgr()->GetObject(), &vPos);
 	float fDist = vPos.Dist(m_vObjPos);
+#ifdef _TRONBUILD
+	// Without the object, the window position is not known. The range check would close the window by mistake.
+	if (m_hObject && m_fRadius > 0.0f && fDist > m_fRadius)
+#else
 	if (m_fRadius > 0.0f && fDist > m_fRadius)
+#endif
 	{
+#ifdef _TRONBUILD
+		g_pLTClient->CPrint("CHUDDecision: out of range (%.0f > %.0f). The window closes.", fDist, m_fRadius);
+#endif
 		Hide();
 		return;
 	}
@@ -160,6 +170,17 @@ void CHUDDecision::Show(ILTMessage_Read *pMsg)
 
 			hObj = pMsg->ReadObject();
 			fRad = pMsg->Readfloat();
+#ifdef _TRONBUILD
+			m_bEscapable = (pMsg->Readuint8() != 0);
+			for (int i = 0; i < MAX_DECISION_CHOICES; i++)
+			{
+				m_bHasChoice[i] = (nID[i] != 0);
+			}
+			if (nWindow != kDecisionWindow_Dialogue)
+			{
+				g_pLTClient->CPrint("CHUDDecision: window style %d has no layout in the port. The window uses style 0.", nWindow);
+			}
+#endif
 		}
 
 		//if a decision window is open and we get a new one, hide (and abort) the old one.
@@ -171,6 +192,12 @@ void CHUDDecision::Show(ILTMessage_Read *pMsg)
 		}
 
 		g_pLTClient->GetObjectPos(hObj, &m_vObjPos);
+#ifdef _TRONBUILD
+		if (!hObj)
+		{
+			g_pLTClient->CPrint("CHUDDecision::Show() : the client does not have the object of the window. The range check is off.");
+		}
+#endif
 
 		LTVector vPos;
 		g_pLTClient->GetObjectPos(g_pPlayerMgr->GetMoveMgr()->GetObject(), &vPos);
@@ -268,6 +295,11 @@ void CHUDDecision::Choose(uint8 nChoice)
 		m_ArchiveBin.OnClose(kArchiveBinClose);
 		m_hObject = LTNULL;
 		m_bVisible = LTFALSE;
+		return;
+	}
+	// Retail ignores a key for an empty row. The server would abort the window on it.
+	if (nChoice < MAX_DECISION_CHOICES && !m_bHasChoice[nChoice])
+	{
 		return;
 	}
 #endif

@@ -307,6 +307,9 @@ class CDestructible : public IAggregate
 #ifdef _TRONBUILD
 		// Retail "Friend" brains (Byte) take damage only from a player.
 		bool		m_bOnlyDamagedByPlayer;
+		// Set by the DAMAGESCALAR and MINHITPOINTS messages, as retail.
+		LTFLOAT		m_fDamageScalar;
+		LTFLOAT		m_fMinHitPoints;
 #endif
 
 		// Progressive damage being done...

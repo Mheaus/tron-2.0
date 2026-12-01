@@ -52,6 +52,10 @@
 #include "particlesystem.h"
 #include "client_ticks.h"
 #include "iltdrawprim.h"
+#include "timescale.h"
+#ifdef USE_DXVK
+#include "windowmode.h"
+#endif
 
 #include "dtxmgr.h"
 
@@ -310,6 +314,8 @@ LTRESULT CClientMgr::Init(const char **resTrees, uint32 nResTrees, uint32 nNumCo
         }
     }
 
+
+    ts_InitFromEnvironment();
 
     //run all of the configuration files
 	uint32 nCurrConfig;
@@ -867,7 +873,7 @@ void client_input(SDL_Event e)
 	if (s_bDebugInput)
 	{
 		if (e.type == SDL_KEYDOWN || e.type == SDL_KEYUP)
-			fprintf(stderr, "LTINPUT type=0x%x key=%d\n", e.type, (int)e.key.keysym.sym);
+			fprintf(stderr, "LTINPUT type=0x%x key=%d scancode=%d\n", e.type, (int)e.key.keysym.sym, (int)e.key.keysym.scancode);
 		else if (e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEBUTTONUP)
 			fprintf(stderr, "LTINPUT type=0x%x button=%d\n", e.type, (int)e.button.button);
 		else if (e.type == SDL_MOUSEMOTION)
@@ -881,7 +887,8 @@ void client_input(SDL_Event e)
 	if( e.type == SDL_KEYDOWN )
 	{
 		vkey = sdl2_keycode_to_vkey(e.key.keysym.sym);
-		scancode = SDL_GetScancodeFromKey(e.key.keysym.sym);
+		// The physical key, as DirectInput: the bindings keep their position on every layout.
+		scancode = e.key.keysym.scancode;
 		g_ClientGlob.m_SDLDowns[scancode] = 1;
 		g_ClientGlob.m_SDLInputs[scancode] = 1;
 		s_bKeyDownSinceRead[scancode] = true;
@@ -896,7 +903,7 @@ void client_input(SDL_Event e)
 	}
 	else if( e.type == SDL_KEYUP )
 	{
-		scancode = SDL_GetScancodeFromKey(e.key.keysym.sym);
+		scancode = e.key.keysym.scancode;
 		g_ClientGlob.m_SDLUps[scancode] = 1;
 		if (s_bKeyDownSinceRead[scancode])
 			s_bKeyReleaseAfterRead[scancode] = true;
@@ -933,6 +940,137 @@ void client_input(SDL_Event e)
 	}
 }
 
+// Test hook: LT_DEBUG_INPUTFILE names a file. Each line of it becomes an input event, then the file
+// is deleted. Lines: "keydown <SDL key name>" ('_' for a space: "Left_Ctrl") or "keydown #<SDL scancode>", "keyup <name>", "mousedown 1|3", "mouseup 1|3",
+// "motion <dx> <dy>", "moveto <x> <y>" (window position, also used by the next button events),
+// "console <command>" (runs an engine console command).
+// Tests use it to play a window that does not have the focus.
+static void PushDebugInputFile()
+{
+	static const char* s_pszFile = getenv("LT_DEBUG_INPUTFILE");
+	if (!s_pszFile)
+		return;
+	// Rename the file before the read: a test that writes during the read makes a new file.
+	std::string sReading = std::string(s_pszFile) + ".reading";
+	if (rename(s_pszFile, sReading.c_str()) != 0)
+		return;
+	FILE* pFile = fopen(sReading.c_str(), "r");
+	if (!pFile)
+		return;
+	static int s_nCursorX = 0;
+	static int s_nCursorY = 0;
+	char szLine[128];
+	while (fgets(szLine, sizeof(szLine), pFile))
+	{
+		char szVerb[32] = {0};
+		char szArg[64] = {0};
+		int nDy = 0;
+		if (sscanf(szLine, "%31s %63s %d", szVerb, szArg, &nDy) < 2)
+			continue;
+		if (!strcmp(szVerb, "console"))
+		{
+			char* pCmd = szLine + strlen("console");
+			pCmd[strcspn(pCmd, "\r\n")] = 0;
+			c_CommandHandler(pCmd);
+			continue;
+		}
+		SDL_Event e;
+		memset(&e, 0, sizeof(e));
+		if (!strcmp(szVerb, "keydown") || !strcmp(szVerb, "keyup"))
+		{
+			e.type = strcmp(szVerb, "keydown") ? SDL_KEYUP : SDL_KEYDOWN;
+			for (char* p = szArg; *p; ++p)
+			{
+				if (*p == '_')
+					*p = ' ';
+			}
+			if (szArg[0] == '#')
+			{
+				int nScancode = atoi(szArg + 1);
+				if (nScancode <= 0 || nScancode >= SDL_NUM_SCANCODES)
+				{
+					fprintf(stderr, "LT_DEBUG_INPUTFILE: bad scancode in \"%s\"\n", szArg);
+					continue;
+				}
+				e.key.keysym.scancode = (SDL_Scancode)nScancode;
+				e.key.keysym.sym = SDL_GetKeyFromScancode(e.key.keysym.scancode);
+			}
+			else
+			{
+				e.key.keysym.sym = SDL_GetKeyFromName(szArg);
+				e.key.keysym.scancode = SDL_GetScancodeFromKey(e.key.keysym.sym);
+			}
+			// Keep the modifier keys of the file, so that a line can send Alt+Enter.
+			static Uint16 s_nMod = 0;
+			Uint16 nKeyMod = 0;
+			switch (e.key.keysym.sym)
+			{
+				case SDLK_LALT: nKeyMod = KMOD_LALT; break;
+				case SDLK_RALT: nKeyMod = KMOD_RALT; break;
+				case SDLK_LGUI: nKeyMod = KMOD_LGUI; break;
+				case SDLK_LCTRL: nKeyMod = KMOD_LCTRL; break;
+				case SDLK_LSHIFT: nKeyMod = KMOD_LSHIFT; break;
+				default: break;
+			}
+			s_nMod = (e.type == SDL_KEYDOWN) ? (s_nMod | nKeyMod) : (s_nMod & ~nKeyMod);
+			e.key.keysym.mod = s_nMod;
+		}
+		else if (!strcmp(szVerb, "mousedown") || !strcmp(szVerb, "mouseup"))
+		{
+			e.type = strcmp(szVerb, "mousedown") ? SDL_MOUSEBUTTONUP : SDL_MOUSEBUTTONDOWN;
+			e.button.button = (uint8)atoi(szArg);
+			e.button.x = s_nCursorX;
+			e.button.y = s_nCursorY;
+		}
+		else if (!strcmp(szVerb, "motion"))
+		{
+			e.type = SDL_MOUSEMOTION;
+			e.motion.xrel = atoi(szArg);
+			e.motion.yrel = nDy;
+			e.motion.x = s_nCursorX;
+			e.motion.y = s_nCursorY;
+		}
+		else if (!strcmp(szVerb, "moveto"))
+		{
+			e.type = SDL_MOUSEMOTION;
+			e.motion.xrel = atoi(szArg) - s_nCursorX;
+			e.motion.yrel = nDy - s_nCursorY;
+			s_nCursorX = atoi(szArg);
+			s_nCursorY = nDy;
+			e.motion.x = s_nCursorX;
+			e.motion.y = s_nCursorY;
+		}
+		else
+		{
+			fprintf(stderr, "LT_DEBUG_INPUTFILE: unknown line %s", szLine);
+			continue;
+		}
+		SDL_PushEvent(&e);
+	}
+	fclose(pFile);
+	remove(sReading.c_str());
+}
+
+#ifdef USE_DXVK
+// In a fullscreen window larger than the render mode, the picture is centered with bars.
+// The game expects mouse positions in render mode pixels.
+static void MapMouseToRenderMode(SDL_Event& e)
+{
+	if (e.type != SDL_MOUSEMOTION && e.type != SDL_MOUSEBUTTONDOWN && e.type != SDL_MOUSEBUTTONUP)
+		return;
+	LTLetterbox box;
+	const int bufW = (int)g_Render.m_Width, bufH = (int)g_Render.m_Height;
+	if (!lt_GetWindowLetterbox(g_ClientGlob.m_window, bufW, bufH, &box))
+		return;
+	int* pX = (e.type == SDL_MOUSEMOTION) ? &e.motion.x : &e.button.x;
+	int* pY = (e.type == SDL_MOUSEMOTION) ? &e.motion.y : &e.button.y;
+	int x = (int)((long long)(*pX - box.x) * bufW / box.w);
+	int y = (int)((long long)(*pY - box.y) * bufH / box.h);
+	*pX = x < 0 ? 0 : (x >= bufW ? bufW - 1 : x);
+	*pY = y < 0 ? 0 : (y >= bufH ? bufH - 1 : y);
+}
+#endif
+
 LTRESULT CClientMgr::Update()
 {
 	uint16 i;
@@ -945,15 +1083,28 @@ LTRESULT CClientMgr::Update()
 	g_ClientGlob.m_mouserel[1] = 0;
 	g_ClientGlob.m_mousewheel = 0;
 	ApplyReleasesAfterRead();
+	PushDebugInputFile();
 	while( SDL_PollEvent( &e ) != 0 )
 	{
 		if( e.type == SDL_QUIT )
 		{
 			return LT_FINISHED;
 		}
+#ifdef USE_DXVK
+		MapMouseToRenderMode(e);
+		// The client shell switches the window mode on this key. The menus must not see an Enter.
+		if (lt_IsWindowModeKey(e))
+		{
+			i_client_shell->HandleEvent(e);
+			continue;
+		}
+#endif
 		client_input(e);
 		i_client_shell->HandleEvent(e);
 	}
+#ifdef USE_DXVK
+	lt_RetryWindowMode(g_ClientGlob.m_window);
+#endif
 
 #ifndef _FINAL
 	uint32 frameTicks;
@@ -979,16 +1130,19 @@ LTRESULT CClientMgr::Update()
     if (dsi_IsClientActive())
 	{
 		m_nCurUpdateTimeMS	= time_GetMSTime();
-		m_nFrameTimeMS		= m_nCurUpdateTimeMS - m_nLastUpdateTimeMS;
+		m_nRealFrameTimeMS	= m_nCurUpdateTimeMS - m_nLastUpdateTimeMS;
 		m_nLastUpdateTimeMS	= m_nCurUpdateTimeMS;
 
+		m_nFrameTimeMS		= ScaleFrameTime(m_nRealFrameTimeMS);
+		m_nScaledTimeMS		+= m_nFrameTimeMS;
+
         m_FrameTime			= m_nFrameTimeMS / 1000.0f;
-		m_CurTime			= m_nCurUpdateTimeMS / 1000.0f;
+		m_CurTime			= m_nScaledTimeMS / 1000.0f;
 
         UpdateFrameRate();
     }
 
-    ilt_directmusicmgr->Update(m_nFrameTimeMS);
+    ilt_directmusicmgr->Update(m_nRealFrameTimeMS);
 
     // Sleep in between frames.. helpful for debugging so it doesn't hog
     // all the processor time.
@@ -1109,7 +1263,7 @@ LTRESULT CClientMgr::Update()
     {
         DGParams foo ("Framerate (0 - 60)", 0.0f, 60.0f, GetDGColorsRYG());
         graph_mgr->Mgr()->UpdateGraph(&g_CV_ShowFrameRate,
-            1.0f / m_FrameTime, foo);
+            1000.0f / m_nRealFrameTimeMS, foo);
     }
 
     // Memory stats.
@@ -1402,6 +1556,9 @@ void cm_Init()
 	g_pClientMgr->m_nLastUpdateTimeMS = time_GetMSTime();
 	g_pClientMgr->m_nCurUpdateTimeMS = 0;
 	g_pClientMgr->m_nFrameTimeMS = 0;
+	g_pClientMgr->m_nRealFrameTimeMS = 0;
+	g_pClientMgr->m_nScaledTimeMS = g_pClientMgr->m_nLastUpdateTimeMS;
+	g_pClientMgr->m_fScaledTimeRemainderMS = 0.0f;
 
 	g_pClientMgr->m_FrameTime = 0.0f;
 	g_pClientMgr->m_CurTime = 0.0f;
@@ -1832,6 +1989,21 @@ void CClientMgr::OnExitServer(CClientShell *pShell) {
 
     // Shutdown the server mirror console state.
     cc_TermState(&m_ServerConsoleMirror);
+}
+
+uint32 CClientMgr::ScaleFrameTime(uint32 nRealFrameTimeMS)
+{
+	float fScale = ts_GetTimeScale();
+	if (fScale == 1.0f)
+	{
+		m_fScaledTimeRemainderMS = 0.0f;
+		return nRealFrameTimeMS;
+	}
+
+	float fScaledMS = nRealFrameTimeMS * fScale + m_fScaledTimeRemainderMS;
+	uint32 nScaledMS = (uint32)fScaledMS;
+	m_fScaledTimeRemainderMS = fScaledMS - nScaledMS;
+	return nScaledMS;
 }
 
 void CClientMgr::RunCommandLine(uint32 flags)

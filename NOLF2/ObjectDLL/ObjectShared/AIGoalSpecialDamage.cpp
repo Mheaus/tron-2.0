@@ -42,6 +42,24 @@ DEFINE_AI_FACTORY_CLASS_SPECIFIC(Goal, CAIGoalSpecialDamage, kGoal_SpecialDamage
 #define SMART_OBJECT_CHOKING			"Choke"
 #define SMART_OBJECT_POISONING			"Poison"
 #define SMART_OBJECT_ELECTROCUTE		"Electrocute"
+#ifdef _TRONBUILD
+#define SMART_OBJECT_PRANKSTERED		"Prankstered"
+#define SMART_OBJECT_PRODED				"PRod"
+#define SMART_OBJECT_PRODED_CROUCH		"PRodCrouch"
+#define SMART_OBJECT_ENERGYCLAWED		"EnergyClaw"
+#define SMART_OBJECT_ENERGYCLAWED_CROUCH	"EnergyClawCrouch"
+
+// Retail DAMAGETYPES.TXT [PRod] and [EnergyClaw]: the continuous fire weapons.
+static const DamageType s_eDamagePRod = (DamageType)33;
+static const DamageType s_eDamageEnergyClaw = (DamageType)35;
+
+// Retail holds these AIs until the CONTINUOUSFIRERELEASE message of the fire helper.
+// This port fires from the client, so the AI holds while it takes the progressive damage.
+static bool IsHeldByContinuousFire( DamageType eType )
+{
+	return eType == s_eDamagePRod || eType == s_eDamageEnergyClaw;
+}
+#endif
 
 // ----------------------------------------------------------------------- //
 //
@@ -130,7 +148,7 @@ void CAIGoalSpecialDamage::ActivateGoal()
 
 	LTBOOL bLoopingSound = LTFALSE;
 	m_bProgressiveDamage = LTFALSE;
-	EnumAISoundType	eSound;
+	EnumAISoundType	eSound = kAIS_None;
 	AIGBM_SmartObjectTemplate* pSmartObject = LTNULL;
 	switch( m_eDamageType )
 	{
@@ -216,6 +234,30 @@ void CAIGoalSpecialDamage::ActivateGoal()
 			bLoopingSound = LTTRUE;
 			m_bProgressiveDamage = LTTRUE;
 			break;
+
+#ifdef _TRONBUILD
+		// Retail case 0x10192ac8. The retail sound DamagePrankstered has no SOUNDBUTES.TXT entry.
+		case DT_PRANKSTERBIT:
+			pSmartObject = g_pAIGoalButeMgr->GetSmartObjectTemplate( SMART_OBJECT_PRANKSTERED );
+			m_eDamageAnim = kAP_DamagePrankstered;
+			eSound = kAIS_None;
+			break;
+
+		// Retail cases 0x10192b1a and 0x10192ba7. Their sounds DamagePRoded and
+		// DamageEnergyClawed have no SOUNDBUTES.TXT entry.
+		case s_eDamagePRod:
+		case s_eDamageEnergyClaw:
+			{
+				const bool bCrouch = !!m_pAI->GetAnimationContext()->IsPropSet( kAPG_Posture, kAP_Crouch );
+				const bool bPRod = ( m_eDamageType == s_eDamagePRod );
+				pSmartObject = g_pAIGoalButeMgr->GetSmartObjectTemplate( bPRod ?
+					( bCrouch ? SMART_OBJECT_PRODED_CROUCH : SMART_OBJECT_PRODED ) :
+					( bCrouch ? SMART_OBJECT_ENERGYCLAWED_CROUCH : SMART_OBJECT_ENERGYCLAWED ) );
+				m_eDamageAnim = bPRod ? kAP_DamageProded : kAP_DamageEnergyClawed;
+				eSound = kAIS_None;
+			}
+			break;
+#endif
 		default: break;
 	}
 
@@ -318,7 +360,11 @@ void CAIGoalSpecialDamage::ActivateGoal()
 	{
 		pStateUseObject->SetLoopingSound( eSound );
 	}
+#ifdef _TRONBUILD
+	else if( eSound != kAIS_None ) {
+#else
 	else {
+#endif
 		m_pAI->PlaySound( eSound, LTTRUE );
 	}
 
@@ -745,11 +791,19 @@ void CAIGoalSpecialDamage::HandleStateUseObject()
 			// animating when progressive damage stops.
 			// Animate for a minimal amount of time, regardless of progressive damage.
 
+#ifdef _TRONBUILD
+			else if( m_bProgressiveDamage || IsHeldByContinuousFire( m_eDamageType ) )
+			{
+				CDestructible* pDamage = m_pAI->GetDestructible();
+				if( ( !pDamage->IsTakingProgressiveDamage( m_eDamageType ) ) &&
+					( !m_bProgressiveDamage || ( m_fProgressiveMinTime < g_pLTServer->GetTime() ) ) )
+#else
 			else if( m_bProgressiveDamage )
 			{
 				CDestructible* pDamage = m_pAI->GetDestructible();
 				if( ( !pDamage->IsTakingProgressiveDamage( m_eDamageType ) ) &&
 					( m_fProgressiveMinTime < g_pLTServer->GetTime() ) )
+#endif
 				{
 					RestoreAwareness();
 
@@ -856,6 +910,11 @@ LTBOOL CAIGoalSpecialDamage::HandleDamage(const DamageStruct& damage)
 			case DT_POISON:
 			case DT_ASSS:
 			case DT_GLUE:
+#ifdef _TRONBUILD
+			case DT_PRANKSTERBIT:
+			case s_eDamagePRod:
+			case s_eDamageEnergyClaw:
+#endif
 				break;
 
 			case DT_SLIPPERY:

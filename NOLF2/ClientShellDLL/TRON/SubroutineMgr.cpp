@@ -15,12 +15,25 @@
 
 
 #include "Stdafx.h"
+#include <algorithm>
+#include <map>
+#include <set>
+#include <string>
 #include "SubroutineMgr.h"
 #include "ScreenSubroutines.h"
 #include "ScreenRatings.h"
 #include "InterfaceMgr.h"
 #include "TRONPlayerStats.h"
+#include "UtilitySubroutines.h"
 #include "TronMissionButeMgr.h"
+#include "VersionMgr.h"
+#include "GameClientShell.h"
+#include "HUDMgr.h"
+#include "TronHUDMgr.h"
+#include "ClientSoundMgr.h"
+#include "RetailStrings.h"
+#include "RatingMgr.h"
+#include "ClientUtilities.h"
 
 #define SUBROUTINE_TAG				"Subroutine"
 
@@ -83,16 +96,18 @@ TronSubroutine::TronSubroutine()
 	szName[0]		= 0;
 	nNameId			= 0;
 	nDescriptionId	= 0;
+	nBuildDescriptionId[0] = nBuildDescriptionId[1] = nBuildDescriptionId[2] = 0;
 	szSprite[0]		= 0;
 	szIconModel[0]	= 0;
 	szIconSkin[0]	= 0;
+	szHUDIcon[0]	= 0;
 	szCursorFX[0]	= 0;
 
 	eFunction		= FUNCTION_COMBAT;
 
 	// Defensive-only fields
-	nDeflection		= 0;
-	nAntivirus		= 0;
+	memset(nDeflection, 0, sizeof(nDeflection));
+	memset(nAntivirus, 0, sizeof(nAntivirus));
 	nArmorPiece		= -1;
 
 	// Utility-only fields
@@ -110,6 +125,9 @@ PlayerSubroutine::PlayerSubroutine()
 	fPercentDone	= 0.0f;
 	eState			= SUBSTATE_OKAY;
 	bWorking		= false;
+	nCorruptCells	= 0;
+	fCellTimer		= 0.0f;
+	nSpreadDir		= 0;
 
 	// field for utility subroutine
 	// TODO set this back to false when we have the mechanism for activating!
@@ -126,10 +144,14 @@ Procedural::Procedural()
 	nNameId			= 0;
 	nDescriptionId	= 0;
 	nCompletionId	= 0;
+	nVerbId			= 0;
+	szIndicatorIcon[0] = 0;
 	iProcSlot		= 0;
 	bPlayerHasThis	= false;
-	fTimeRequired	= 1.0f;
+	vTime.Init(1.0f, 1.0f, 1.0f);
+	vAdditionalTime.Init(0.0f, 0.0f, 0.0f);
 	szIntroFX[0]	= 0;
+	szWorkSound[0]	= 0;
 
 	CenterPos.x		= 320;
 	CenterPos.y		= 240;
@@ -142,6 +164,16 @@ Procedural::Procedural()
 
 	eAffectState	= SUBSTATE_OKAY;
 	pSub			= LTNULL;
+}
+
+float Procedural::GetTimeRequired() const
+{
+	return InterpolateRating<float>(Rating_Processor, vTime.x, vTime.y, vTime.z);
+}
+
+float Procedural::GetAdditionalTime() const
+{
+	return InterpolateRating<float>(Rating_Processor, vAdditionalTime.x, vAdditionalTime.y, vAdditionalTime.z);
 }
 
 Primitive::Primitive()
@@ -159,6 +191,9 @@ CSubroutineMgr::CSubroutineMgr()
 {
 	m_SystemMemoryArray = LTNULL;
 	m_fLastUpdateTime = 0.0f;
+	for (int i = 0; i < 4; ++i)
+		m_afSpreadTime[i] = 1.0f;
+	memset(m_abSlotDone, 0, sizeof(m_abSlotDone));
 }
 
 CSubroutineMgr::~CSubroutineMgr()
@@ -175,6 +210,24 @@ CSubroutineMgr::~CSubroutineMgr()
 //	PURPOSE:	Init mgr
 //
 // ----------------------------------------------------------------------- //
+
+// The retail data gives a percent for each version: <alpha, beta, gold>.
+static void ReadVersionPercents(CButeMgr& bute, const char* szTag, const char* szAtt, uint8 aPercents[3])
+{
+	CAVector vDefault(0.0f, 0.0f, 0.0f);
+	CAVector vValues = bute.GetVector(szTag, szAtt, vDefault);
+	const float afValues[3] = { (float)vValues.Geti(), (float)vValues.Getj(), (float)vValues.Getk() };
+	for (int i = 0; i < 3; i++)
+	{
+		if (afValues[i] < 0.0f || afValues[i] > 100.0f)
+		{
+			g_pLTClient->CPrint("SubroutineMgr: %s %s value %.1f is out of 0..100, 0 is used.", szTag, szAtt, afValues[i]);
+			aPercents[i] = 0;
+			continue;
+		}
+		aPercents[i] = (uint8)(afValues[i] + 0.5f);
+	}
+}
 
 LTBOOL CSubroutineMgr::Init(const char* szAttributeFile)
 {
@@ -212,11 +265,16 @@ LTBOOL CSubroutineMgr::Init(const char* szAttributeFile)
 		{
 			TronSubroutine* pNew = debug_new(TronSubroutine);
 			m_buteMgr.GetString(s_aTagName, SUBROUTINE_NAME, "", pNew->szName, sizeof(pNew->szName));
+			ReadWeaponValues(s_aTagName, pNew->szName);
 			pNew->nNameId = (uint16)m_buteMgr.GetInt(s_aTagName, SUBROUTINE_NAME_ID, 0);
 			pNew->nDescriptionId = (uint16)m_buteMgr.GetInt(s_aTagName, SUBROUTINE_DESC, 0);
+			pNew->nBuildDescriptionId[VERSION_ALPHA] = (uint16)m_buteMgr.GetInt(s_aTagName, "DescriptionAlpha", 0);
+			pNew->nBuildDescriptionId[VERSION_BETA] = (uint16)m_buteMgr.GetInt(s_aTagName, "DescriptionBeta", 0);
+			pNew->nBuildDescriptionId[VERSION_GOLD] = (uint16)m_buteMgr.GetInt(s_aTagName, "DescriptionGold", 0);
 			m_buteMgr.GetString(s_aTagName, SUBROUTINE_SPRITE, "", pNew->szSprite, sizeof(pNew->szSprite));
 			m_buteMgr.GetString(s_aTagName, SUBROUTINE_ICON_MODEL, "", pNew->szIconModel, sizeof(pNew->szIconModel));
 			m_buteMgr.GetString(s_aTagName, SUBROUTINE_ICON_SKIN, "", pNew->szIconSkin, sizeof(pNew->szIconSkin));
+			m_buteMgr.GetString(s_aTagName, "HUDIcon", "", pNew->szHUDIcon, sizeof(pNew->szHUDIcon));
 			m_buteMgr.GetString(s_aTagName, SUBROUTINE_CURSOR_FX, "", pNew->szCursorFX, sizeof(pNew->szCursorFX));
 
 			// Combat/defense/util/Unusable
@@ -227,13 +285,8 @@ LTBOOL CSubroutineMgr::Init(const char* szAttributeFile)
 			// Defense-specific fields
 			if (pNew->eFunction == FUNCTION_DEFENSE)
 			{
-				iTemp = m_buteMgr.GetInt(s_aTagName, SUBROUTINE_DEFLECTION, 0);
-				if (iTemp >= 0 && iTemp <= 100)
-					pNew->nDeflection = (uint8)iTemp;
-
-				iTemp = m_buteMgr.GetInt(s_aTagName, SUBROUTINE_ANTIVIRUS, 0);
-				if (iTemp >= 0 && iTemp <= 100)
-					pNew->nAntivirus = (uint8)iTemp;
+				ReadVersionPercents(m_buteMgr, s_aTagName, SUBROUTINE_DEFLECTION, pNew->nDeflection);
+				ReadVersionPercents(m_buteMgr, s_aTagName, SUBROUTINE_ANTIVIRUS, pNew->nAntivirus);
 
 				iTemp = m_buteMgr.GetInt(s_aTagName, SUBROUTINE_ARMORPIECE, 0);
 				if (iTemp >= 0 && iTemp <= 100)
@@ -265,7 +318,10 @@ LTBOOL CSubroutineMgr::Init(const char* szAttributeFile)
 		pNew->nNameId = (uint16)m_buteMgr.GetInt(s_aTagName, PROCEDURAL_NAME_ID, 0);
 		pNew->nDescriptionId = (uint16)m_buteMgr.GetInt(s_aTagName, PROCEDURAL_DESC, 0);
 		pNew->nCompletionId = (uint16)m_buteMgr.GetInt(s_aTagName, PROCEDURAL_COMPLETION, 0);
+		pNew->nVerbId = (uint16)m_buteMgr.GetInt(s_aTagName, "VerbId", 0);
+		m_buteMgr.GetString(s_aTagName, "IndicatorIcon", "", pNew->szIndicatorIcon, sizeof(pNew->szIndicatorIcon));
 		m_buteMgr.GetString(s_aTagName, PROCEDURAL_INTROFX, "", pNew->szIntroFX, sizeof(pNew->szIntroFX));
+		m_buteMgr.GetString(s_aTagName, "WorkSound", "", pNew->szWorkSound, sizeof(pNew->szWorkSound));
 
 		CPoint pos = m_buteMgr.GetPoint(s_aTagName, PROCEDURAL_CENTERPOS);
 		pNew->CenterPos.x = pos.x;
@@ -283,10 +339,18 @@ LTBOOL CSubroutineMgr::Init(const char* szAttributeFile)
 		if (iTemp >= (int)SUBSTATE_OKAY && iTemp < (int)SUBSTATE_LAST)
 			pNew->eAffectState = (SubState)iTemp;
 
-		// Time required
-		fTemp = m_buteMgr.GetFloat(s_aTagName, PROCEDURAL_TIME, 1.0f);
-		if (fTemp >= 1.0f && fTemp < 10000.0f)
-			pNew->fTimeRequired = fTemp;
+		// Retail Time is <lowest rating, highest rating, surge>, by the processor rating.
+		CAVector vTime = m_buteMgr.GetVector(s_aTagName, PROCEDURAL_TIME, CAVector(1.0f, 1.0f, 1.0f));
+		if (vTime.Geti() >= 1.0 && vTime.Geti() < 10000.0)
+			pNew->vTime.Init((float)vTime.Geti(), (float)vTime.Getj(), (float)vTime.Getk());
+		else
+			g_pLTClient->CPrint("CSubroutineMgr: procedural %s has no valid Time. It takes %.0f s.", pNew->szName, pNew->vTime.x);
+
+		if (m_buteMgr.Exist(s_aTagName, "AdditionalTimeRequired"))
+		{
+			CAVector vAdditional = m_buteMgr.GetVector(s_aTagName, "AdditionalTimeRequired");
+			pNew->vAdditionalTime.Init((float)vAdditional.Geti(), (float)vAdditional.Getj(), (float)vAdditional.Getk());
+		}
 
 		// Slot on the sub screen
 		iTemp = m_buteMgr.GetInt(s_aTagName, PROCEDURAL_SLOT, 1);
@@ -297,6 +361,19 @@ LTBOOL CSubroutineMgr::Init(const char* szAttributeFile)
 
 		nNumProcedurals++;
 		sprintf(s_aTagName, "%s%d", PROCEDURAL_TAG, nNumProcedurals);
+	}
+
+	if (m_buteMgr.Exist("Corruption", "SpreadTime"))
+	{
+		CRect rcSpread = m_buteMgr.GetRect("Corruption", "SpreadTime");
+		m_afSpreadTime[GD_EASY] = (float)rcSpread.left;
+		m_afSpreadTime[GD_NORMAL] = (float)rcSpread.top;
+		m_afSpreadTime[GD_HARD] = (float)rcSpread.right;
+		m_afSpreadTime[GD_VERYHARD] = (float)rcSpread.bottom;
+	}
+	else
+	{
+		g_pLTClient->CPrint("CSubroutineMgr: no [Corruption] SpreadTime. Corruption grows one cell each second.");
 	}
 
 	// Read all the primitives available
@@ -369,10 +446,6 @@ void CSubroutineMgr::Update()
 
 	float fNow = g_pLTClient->GetTime();
 
-	unsigned short iVersion;
-	g_pTronPlayerStats->GetJetVersion(iVersion);
-	float fPlayerLevel = (float)(iVersion - (iVersion % 100)) / 100.0f;
-
 	// advance any timers.
 	float fDeltaTime = fNow - m_fLastUpdateTime;
 	m_fLastUpdateTime = fNow;
@@ -387,13 +460,9 @@ void CSubroutineMgr::Update()
 			if (pSub)
 			{
 				m_bProceduralActive = true;
-				// advance the progress based upon how much the local timer has advanced
-				// compute the advancement rate.  Start with the base procedural speed.
-				// then reduce by 10% for each level that the player has advanced?
-				float fAdjustedTime = pProc->fTimeRequired * (1.0f - (0.1f * fPlayerLevel));
-				float fAdvancementPerSecond = 1.0f / fAdjustedTime;
-
-				pSub->fPercentDone += (fAdvancementPerSecond * fDeltaTime);
+				// Retail (100928a0) does not scale the time by the Jet version.
+				float fTime = pProc->GetTimeRequired() + pProc->GetAdditionalTime() * GetCorruptionFactor(pSub);
+				pSub->fPercentDone += fDeltaTime / fTime;
 
 				if (pSub->fPercentDone >= 1.0f)
 				{
@@ -407,9 +476,129 @@ void CSubroutineMgr::Update()
 	{
 		g_pHUDMgr->QueueUpdate(kHUDProcedurals);
 	}
-	// TODO advance any corruption UNLESS being worked on by a procedural
+	UpdateCorruption(fDeltaTime);
 	// TODO subtract any energy for continuously draining subroutines
 	// TODO write a function for burst-style energy drainage
+}
+
+// Retail 10094fd0: seconds per corruption cell at the game difficulty, at least 1.
+float CSubroutineMgr::GetCellTime() const
+{
+	int nDifficulty = (int)g_pGameClientShell->GetDifficulty();
+	if (nDifficulty < 0 || nDifficulty > 3)
+		nDifficulty = 0;
+	return LTMAX(m_afSpreadTime[nDifficulty], 1.0f);
+}
+
+// Retail 10094780: the corrupt part of a subroutine, 0 to 1. The cell that grows counts in part.
+float CSubroutineMgr::GetCorruptionFactor(const PlayerSubroutine *pSub) const
+{
+	if (!pSub || pSub->nCorruptCells <= 0)
+		return 0.0f;
+	int nMax = GetMaxCells(pSub->eVersion);
+	if (pSub->nCorruptCells >= nMax)
+		return 1.0f;
+	float fCellTime = GetCellTime();
+	return ((float)pSub->nCorruptCells + (fCellTime - pSub->fCellTimer) / fCellTime) / (float)nMax;
+}
+
+// Retail 10093160: the installed subroutine that covers this memory slot. An Alpha takes
+// three slots, a Beta two and a Gold one.
+PlayerSubroutine* CSubroutineMgr::FindSubroutineAtSlot(int nSlot) const
+{
+	for (PlayerSubroutine *pSub : m_PlayerSubroutineArray)
+	{
+		if (pSub->nSlot < 0 || pSub->nSlot >= kMemorySlots)
+			continue;
+		for (int i = 0; i < GetSlotCount(pSub->eVersion); ++i)
+		{
+			if ((pSub->nSlot + i) % kMemorySlots == nSlot)
+				return pSub;
+		}
+	}
+	return LTNULL;
+}
+
+// Retail 10092a6f: a corrupt installed subroutine that no procedural works on grows one cell
+// each cell time. When it is full, it infects the subroutines next to it.
+void CSubroutineMgr::UpdateCorruption(float fDeltaTime)
+{
+	memset(m_abSlotDone, 0, sizeof(m_abSlotDone));
+	for (uint32 i = 0; i < m_PlayerSubroutineArray.size(); ++i)
+	{
+		PlayerSubroutine *pSub = m_PlayerSubroutineArray[i];
+		if (pSub->nSlot < 0 || pSub->nSlot >= kMemorySlots || pSub->eState != SUBSTATE_CORRUPT ||
+			pSub->bWorking || m_abSlotDone[pSub->nSlot])
+			continue;
+
+		int nMax = GetMaxCells(pSub->eVersion);
+		if (pSub->nCorruptCells < nMax)
+		{
+			pSub->fCellTimer -= fDeltaTime;
+			if (pSub->fCellTimer <= 0.0f)
+			{
+				++pSub->nCorruptCells;
+				pSub->fCellTimer += GetCellTime();
+			}
+		}
+		if (pSub->nCorruptCells >= nMax)
+		{
+			InfectSlot((pSub->nSlot + GetSlotCount(pSub->eVersion)) % kMemorySlots, 3, pSub);
+			InfectSlot((pSub->nSlot + kMemorySlots - 1) % kMemorySlots, 2, pSub);
+		}
+	}
+}
+
+// Retail 10092ec0, from the spread: corrupt the healthy subroutine at this slot.
+void CSubroutineMgr::InfectSlot(int nSlot, int nDir, const PlayerSubroutine *pSource)
+{
+	if (m_abSlotDone[nSlot])
+		return;
+	m_abSlotDone[nSlot] = true;
+
+	PlayerSubroutine *pSub = FindSubroutineAtSlot(nSlot);
+	if (!pSub || pSub->eState != SUBSTATE_OKAY)
+		return;
+	Procedural *pProc = WhoHookedToSub(pSub);
+	if (pProc && pProc->eAffectState == SUBSTATE_CORRUPT)
+		return;
+
+	m_abSlotDone[pSub->nSlot] = true;
+	pSub->nSpreadDir = nDir;
+	pSub->fCellTimer = GetCellTime();
+	pSub->nCorruptCells = LTMIN(pSub->nCorruptCells + GetSlotCount(pSub->eVersion), GetMaxCells(pSub->eVersion));
+	pSub->eState = SUBSTATE_CORRUPT;
+
+	TronSubroutine *pTron = pSub->pTronSubroutine;
+	if (pTron)
+	{
+		// Retail HUD flags: 0x1080 for a combat subroutine, 4 for a defense one. The retail
+		// utility flag 0x80000 has no port HUD item, so the chooser updates.
+		if (pTron->eFunction == FUNCTION_COMBAT)
+			g_pHUDMgr->QueueUpdate(kHUDWeapons | kHUDChooser);
+		else if (pTron->eFunction == FUNCTION_DEFENSE)
+			g_pHUDMgr->QueueUpdate(kHUDArmor);
+		else if (pTron->eFunction == FUNCTION_UTILITY)
+		{
+			g_pHUDMgr->QueueUpdate(kHUDChooser);
+			// Retail 100a6e30: the server gets the utility state again, now without corruption.
+			UtilitySubroutines::MarkDirty();
+		}
+	}
+
+	char szTarget[128] = "";
+	char szSource[128] = "";
+	if (pTron)
+		LoadString(pTron->nNameId, szTarget, sizeof(szTarget));
+	if (pSource && pSource->pTronSubroutine)
+		LoadString(pSource->pTronSubroutine->nNameId, szSource, sizeof(szSource));
+	char szMsg[512] = "";
+	FormatString(3299, szMsg, sizeof(szMsg), szSource, szTarget);
+	TextColorRuns runs;
+	g_pChatMsgs->AddMessage(StripTextColorTags(szMsg, runs).c_str());
+	g_pLTClient->CPrint("CSubroutineMgr: %s infects %s at slot %d (%d of %d cells).",
+		pSource && pSource->pTronSubroutine ? pSource->pTronSubroutine->szName : "?",
+		pTron ? pTron->szName : "?", nSlot, pSub->nCorruptCells, GetMaxCells(pSub->eVersion));
 }
 
 // ----------------------------------------------------------------------- //
@@ -423,6 +612,8 @@ void CSubroutineMgr::Update()
 void CSubroutineMgr::ProceduralFinished(Procedural * pProc)
 {
 	PlayerSubroutine * pSub = pProc->pSub;
+	g_pLTClient->CPrint("Procedural '%s' finished on subroutine '%s'", pProc->szName,
+		pSub->pTronSubroutine ? pSub->pTronSubroutine->szName : "?");
 	pSub->bWorking = false;
 
 	// Detach the subroutine from this procedural
@@ -441,6 +632,9 @@ void CSubroutineMgr::ProceduralFinished(Procedural * pProc)
 		{
 			pSub->eState = SUBSTATE_OKAY;
 			pSub->fPercentCorrupt = 0.0f;
+			pSub->nCorruptCells = 0;
+			pSub->fCellTimer = 0.0f;
+			pSub->nSpreadDir = 0;
 			// put up a message that this subroutine has been successfully disinfected
 		}
 		break;
@@ -474,6 +668,52 @@ void CSubroutineMgr::ProceduralFinished(Procedural * pProc)
 	default:
 		break;
 	}
+
+	ShowProceduralNotice(pProc, pSub);
+}
+
+// Retail 10092c40: after a disinfect, the HUD of the subroutine function updates. After each
+// procedural, the completion string goes to the pickup messages and actioncomplete.wav plays.
+void CSubroutineMgr::ShowProceduralNotice(const Procedural * pProc, const PlayerSubroutine * pSub)
+{
+	g_pHUDMgr->QueueUpdate(kHUDProcedurals);
+
+	const TronSubroutine * pTron = pSub ? pSub->pTronSubroutine : LTNULL;
+	if (pProc->eAffectState == SUBSTATE_CORRUPT && pTron)
+	{
+		// The retail utility flag 0x80000 has no port HUD item, so the chooser updates.
+		if (pTron->eFunction == FUNCTION_COMBAT)
+			g_pHUDMgr->QueueUpdate(kHUDWeapons | kHUDChooser);
+		else if (pTron->eFunction == FUNCTION_DEFENSE)
+			g_pHUDMgr->QueueUpdate(kHUDArmor);
+		else if (pTron->eFunction == FUNCTION_UTILITY)
+		{
+			g_pHUDMgr->QueueUpdate(kHUDChooser);
+			// Retail 100a6e30: the server gets the utility state again, now without corruption.
+			UtilitySubroutines::MarkDirty();
+		}
+	}
+
+	char szMsg[512] = "";
+	if (pProc->nCompletionId)
+	{
+		char szName[128] = "";
+		if (pTron && !LoadRetailString(pTron->nNameId, szName, sizeof(szName)))
+			LoadString(pTron->nNameId, szName, sizeof(szName));
+		// The port CRes has 2002 texts with %s for these ids. Retail uses its own CRES.
+		FormatRetailText(pProc->nCompletionId, szMsg, sizeof(szMsg), szName);
+	}
+	if (szMsg[0])
+	{
+		// Retail 0x1026b72c is the pickup message queue (HUD manager +0x40, 100f2934).
+		// The port queue draws one colour, so the colour tags go.
+		TextColorRuns runs;
+		g_pPickupMsgs->AddMessage(StripTextColorTags(szMsg, runs).c_str(), "");
+	}
+	else
+		g_pLTClient->CPrint("CSubroutineMgr: procedural %s has no completion string %u.", pProc->szName, pProc->nCompletionId);
+
+	g_pClientSoundMgr->PlayInterfaceSound("interface\\snd\\actioncomplete.wav");
 }
 
 void CSubroutineMgr::CleanArrays()
@@ -560,7 +800,10 @@ void CSubroutineMgr::GivePlayerSubroutine(char * name, char * state, char * cond
 	// Get a pointer to the subroutine template, if any
 	TronSubroutine * pSub = GetSubroutine(name);
 	if (pSub == LTNULL)
+	{
+		g_pLTClient->CPrint("CSubroutineMgr: unknown subroutine %s. The player does not get it.", name);
 		return;
+	}
 /* DUPLICATE subs are now allowed 3/28/02
 	// iterate through player's subroutines and make sure that they don't already have it
 	PlayerSubroutineArray::iterator playerIter = m_PlayerSubroutineArray.begin();
@@ -589,10 +832,16 @@ void CSubroutineMgr::GivePlayerSubroutine(char * name, char * state, char * cond
 
 	pPlayerSub->eState				= SUBSTATE_OKAY;
 
+	// Retail 100943a1: an infected subroutine comes fully corrupt.
 	if (!stricmp(condition,"infected"))
+	{
 		pPlayerSub->eState = SUBSTATE_CORRUPT;
-	else if (!stricmp(condition,"noncompatible"))
+		pPlayerSub->nCorruptCells = GetMaxCells(pPlayerSub->eVersion);
+	}
+	else if (!stricmp(condition,"foreign") || !stricmp(condition,"noncompatible"))
 		pPlayerSub->eState = SUBSTATE_FOREIGN;
+	else if (stricmp(condition,"normal"))
+		g_pLTClient->CPrint("CSubroutineMgr: unknown condition %s of subroutine %s. It is normal.", condition, name);
 
 	pPlayerSub->nSlot				= -1;
 
@@ -600,6 +849,27 @@ void CSubroutineMgr::GivePlayerSubroutine(char * name, char * state, char * cond
 
 	// send a message that this subroutine has been successfully acquired
 	g_pLTClient->CPrint("Acquired %s subroutine '%s' (%s)", state, name, condition);
+
+	// Retail 10094438: the pickup message (3249 for a foreign subroutine, else 3247 with
+	// the name), then the "subroutines" ping.
+	if (!IsMultiplayerGame())
+	{
+		const int kAcquiredId = 3247;
+		const int kAcquiredUnknownId = 3249;
+		char szMsg[512] = "";
+		if (pPlayerSub->eState == SUBSTATE_FOREIGN)
+			LoadRetailString(kAcquiredUnknownId, szMsg, sizeof(szMsg));
+		else
+		{
+			char szName[128] = "";
+			if (!LoadRetailString(pSub->nNameId, szName, sizeof(szName)))
+				SAFE_STRCPY(szName, pSub->szName);
+			FormatRetailText(kAcquiredId, szMsg, sizeof(szMsg), szName);
+		}
+		TextColorRuns runs;
+		g_pPickupMsgs->AddMessage(StripTextColorTags(szMsg, runs).c_str(), "");
+		((CTronHUDMgr*)g_pHUDMgr)->GetPings()->AddPing("subroutines");
+	}
 /*
 	char szName[64];
 	LoadString(nNameId,szName,sizeof(szName));
@@ -661,6 +931,101 @@ const PlayerSubroutine* CSubroutineMgr::FindOwnedSubroutine(const char *pszName)
 	for (const PlayerSubroutine *pSub : m_PlayerSubroutineArray)
 	{
 		if (pSub->pTronSubroutine && pSub->eState != SUBSTATE_FOREIGN && pSub->eState != SUBSTATE_DELETED &&
+			!stricmp(pszName, pSub->pTronSubroutine->szName))
+			return pSub;
+	}
+	return LTNULL;
+}
+
+namespace
+{
+	// The weapon values of SUBROUTINES.TXT that the retail weapons read.
+	const char* const s_aWeaponValueKeys[] =
+	{
+		"VectorsPerRound", "PerturbMultiplier", "DamageMultiplier", "EnergyUseMultiplier",
+		"FireAnimationRateMultiplier", "RandomnessMultiplier", "ExplosionDamageMultiplier",
+		"Range", "RechargeRate", "MaxAmmoOverride", "DiscResponsivenessMultiplier", "Lifetime",
+		"AISoundVolumeScalar", "SwayAmountMultiplier", "SwaySpeedMultiplier",
+	};
+	const char* const s_aDifficultyNames[] = { "Easy", "Normal", "Hard", "VeryHard" };
+
+	std::string WeaponValueId(const char *pszName, const char *pszKey)
+	{
+		std::string strId = std::string(pszName) + "." + pszKey;
+		std::transform(strId.begin(), strId.end(), strId.begin(), ::tolower);
+		return strId;
+	}
+}
+
+void CSubroutineMgr::ReadWeaponValues(const char *pszTag, const char *pszName)
+{
+	if (m_buteMgr.Exist(pszTag, "Distance"))
+	{
+		CAVector v = m_buteMgr.GetVector(pszTag, "Distance");
+		m_WeaponValues[WeaponValueId(pszName, "Distance")] = LTVector((float)v.Geti(), (float)v.Getj(), (float)v.Getk());
+	}
+	for (const char *pszKey : s_aWeaponValueKeys)
+	{
+		for (int bCorrupt = 0; bCorrupt < 2; ++bCorrupt)
+		{
+			for (const char *pszDifficulty : s_aDifficultyNames)
+			{
+				char szKey[64];
+				LTSNPrintF(szKey, sizeof(szKey), "%s%s%s", pszKey, bCorrupt ? "Corrupt" : "", pszDifficulty);
+				if (m_buteMgr.Exist(pszTag, szKey))
+				{
+					CAVector v = m_buteMgr.GetVector(pszTag, szKey);
+					m_WeaponValues[WeaponValueId(pszName, szKey)] = LTVector((float)v.Geti(), (float)v.Getj(), (float)v.Getk());
+				}
+			}
+		}
+	}
+}
+
+float CSubroutineMgr::GetInstalledSubroutineValue(const char *pszName, const char *pszKey, float fDefault)
+{
+	// Each missing value is logged once: a weapon reads its values at each shot.
+	static std::set<std::string> s_LoggedMissing;
+
+	const PlayerSubroutine *pSub = FindInstalledSubroutine(pszName);
+	SubVersion eVersion = pSub ? pSub->eVersion : VERSION_ALPHA;
+	bool bCorrupt = pSub && (pSub->eState == SUBSTATE_CORRUPT);
+
+	int nDifficulty = LTCLAMP((int)g_pGameClientShell->GetDifficulty(), 0, 3);
+	char szKey[64];
+	LTSNPrintF(szKey, sizeof(szKey), "%s%s%s", pszKey, bCorrupt ? "Corrupt" : "", s_aDifficultyNames[nDifficulty]);
+	const std::string strId = WeaponValueId(pszName, szKey);
+	std::map<std::string, LTVector>::const_iterator it = m_WeaponValues.find(strId);
+	if (it == m_WeaponValues.end())
+	{
+		if (s_LoggedMissing.insert(strId).second)
+		{
+			g_pLTClient->CPrint("CSubroutineMgr: no %s in subroutine %s, the weapon uses %.2f", szKey, pszName, fDefault);
+		}
+		return fDefault;
+	}
+	switch (eVersion)
+	{
+		case VERSION_ALPHA: return it->second.x;
+		case VERSION_BETA: return it->second.y;
+		default: return it->second.z;
+	}
+}
+
+bool CSubroutineMgr::GetVersionValue(const char *pszName, const char *pszKey, SubVersion eVersion, float &fValue) const
+{
+	std::map<std::string, LTVector>::const_iterator it = m_WeaponValues.find(WeaponValueId(pszName, pszKey));
+	if (it == m_WeaponValues.end())
+		return false;
+	fValue = (eVersion == VERSION_ALPHA) ? it->second.x : (eVersion == VERSION_BETA) ? it->second.y : it->second.z;
+	return true;
+}
+
+const PlayerSubroutine* CSubroutineMgr::FindInstalledSubroutine(const char *pszName) const
+{
+	for (const PlayerSubroutine *pSub : m_PlayerSubroutineArray)
+	{
+		if (pSub->pTronSubroutine && pSub->nSlot >= 0 && pSub->nSlot < 100 &&
 			!stricmp(pszName, pSub->pTronSubroutine->szName))
 			return pSub;
 	}
@@ -740,7 +1105,10 @@ void CSubroutineMgr::GivePlayerProcedural(char * name)
 	// Get a pointer to the procedural, if any
 	Procedural * pProc = GetProcedural(name);
 	if (pProc == LTNULL)
+	{
+		g_pLTClient->CPrint("CSubroutineMgr: unknown procedural %s.", name);
 		return;
+	}
 	// see if we have this proc already
 	if (pProc->bPlayerHasThis)
 	{
@@ -749,6 +1117,7 @@ void CSubroutineMgr::GivePlayerProcedural(char * name)
 	}
 
 	pProc->bPlayerHasThis = true;
+	g_pLTClient->CPrint("Acquired procedural '%s'", name);
 	// Put up a message that the player has acquired the procedural
 }
 
@@ -815,7 +1184,8 @@ void CSubroutineMgr::ComputeArmorCoverage()
 			{
 //---------------------------------
 				float fWeight = 0.0f;
-				float fDeflect = (float)pTronSub->nDeflection / 100.0f;
+				int nVersion = LTCLAMP((int)(*iter)->eVersion, (int)VERSION_ALPHA, (int)VERSION_GOLD);
+				float fDeflect = (float)pTronSub->nDeflection[nVersion] / 100.0f;
 
 				// Percentage of damage converted to energy drain
 				fArmorCoverage += fDeflect;
@@ -831,7 +1201,7 @@ void CSubroutineMgr::ComputeArmorCoverage()
 				fArmorScalar += fDeflect * fWeight;
 
 				// Virus coverage
-				fVirusCoverage += (float)pTronSub->nAntivirus / 100.0f;
+				fVirusCoverage += (float)pTronSub->nAntivirus[nVersion] / 100.0f;
 //---------------------------------
 			}
 		}
@@ -910,7 +1280,7 @@ void CSubroutineMgr::Compile()
 	// Compute armor, armor efficiency and sent to PlayerStats
 	ComputeArmorCoverage();
 
-	// TODO add any other Compile-related tasks here
+	UtilitySubroutines::MarkDirty();
 
 	g_pTronPlayerStats->Compile();
 }
@@ -1153,6 +1523,9 @@ void CSubroutineMgr::SaveInventory(ILTMessage_Write *pMsg)
 		pMsg->Writefloat(pSub->fPercentCorrupt);
 		pMsg->Writefloat(pSub->fPercentDone);
 		pMsg->Writebool(pSub->bActive);
+		pMsg->Writeuint8((uint8)pSub->nCorruptCells);
+		pMsg->Writefloat(pSub->fCellTimer);
+		pMsg->Writeuint8((uint8)pSub->nSpreadDir);
 	}
 
 	pMsg->Writeuint16((uint16)m_ProceduralArray.size());
@@ -1185,6 +1558,8 @@ void CSubroutineMgr::LoadInventory(ILTMessage_Read *pMsg)
 {
 	ResetPlayerInventory();
 
+	bool bHasCells = g_pVersionMgr->GetCurrentSaveVersion() >= CVersionMgr::kSaveVersion__TronCorruptCells;
+	bool bOldCorrupt = false;
 	PlayerSubroutineArray userSubs;
 	uint16 nSubs = pMsg->Readuint16();
 	for (uint16 i = 0; i < nSubs; ++i)
@@ -1199,6 +1574,17 @@ void CSubroutineMgr::LoadInventory(ILTMessage_Read *pMsg)
 		pSub->fPercentCorrupt	= pMsg->Readfloat();
 		pSub->fPercentDone		= pMsg->Readfloat();
 		pSub->bActive			= pMsg->Readbool();
+		if (bHasCells)
+		{
+			pSub->nCorruptCells	= pMsg->Readuint8();
+			pSub->fCellTimer	= pMsg->Readfloat();
+			pSub->nSpreadDir	= pMsg->Readuint8();
+		}
+		else if (pSub->eState == SUBSTATE_CORRUPT && pSub->eVersion < LAST_VERSION)
+		{
+			pSub->nCorruptCells = GetMaxCells(pSub->eVersion);
+			bOldCorrupt = true;
+		}
 		pSub->pTronSubroutine	= GetSubroutine(szName);
 
 		if (!pSub->pTronSubroutine || pSub->eVersion >= LAST_VERSION || pSub->eState >= SUBSTATE_LAST)
@@ -1248,6 +1634,9 @@ void CSubroutineMgr::LoadInventory(ILTMessage_Read *pMsg)
 		g_pLTClient->CPrint("ERROR CSubroutineMgr::LoadInventory: the save has %d primitives, the attributes have %d.",
 			(int)nPrims, (int)m_PrimitiveArray.size());
 	}
+	if (bOldCorrupt)
+		g_pLTClient->CPrint("CSubroutineMgr::LoadInventory: the save is older than save version 16 and has no corruption cells. Its corrupt subroutines are fully corrupt.");
 
 	ComputeArmorCoverage();
+	UtilitySubroutines::MarkDirty();
 }

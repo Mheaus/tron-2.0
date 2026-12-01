@@ -45,6 +45,8 @@ protected:
 	// launch a shard
 	void                LaunchShard( LTVector const &vForward );
 
+	void                CreateBurstExplosion();
+
 	struct ClusterDiscAngle
 	{
 		float fYaw;
@@ -57,5 +59,9 @@ protected:
 
 	// number of shards to emit
 	int                 nShardsTotal;
+
+	// The ammo of the burst explosion, from the Cluster subroutine. It is not
+	// saved: a cluster disc in flight at a save makes no explosion after the load.
+	uint8               m_nBurstExplosionAmmoId = WMGR_INVALID_ID;
 
 };

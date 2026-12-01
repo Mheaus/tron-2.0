@@ -5,6 +5,7 @@
 #include "d3d9_gles.h"
 
 #include <emscripten/em_js.h>
+#include <emscripten/emscripten.h>
 #include <emscripten/html5.h>
 #include <cstdint>
 
@@ -99,6 +100,11 @@ void GetDrawableSize(void *, int &w, int &h)
 
 void Swap(void *)
 {
+}
+
+double NowMs()
+{
+    return emscripten_get_now();
 }
 
 bool GetDesktopMode(int &, int &, int &)

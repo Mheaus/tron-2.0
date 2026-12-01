@@ -49,7 +49,7 @@ namespace
 CHUDProgress::CHUDProgress()
 {
 	// Make this something new
-	m_UpdateFlags = kHUDObjectives | kHUDProcedurals;
+	m_UpdateFlags = kHUDObjectives;
 	m_fScale = 0.0f;
 	m_bShow = false;
 	m_nNumObjectives = 0;
@@ -373,63 +373,7 @@ void CHUDProgress::Update()
 		m_fScale = g_pInterfaceResMgr->GetXRatio();
 	}
 	
-	// Determine if the change was to the procedurals (i.e. g_pSubroutineMgr->IsProceduralActive())
-	if (dwUpdateFlags && kHUDProcedurals)
-	{
-		if (g_pSubroutineMgr->IsProceduralActive())
-		{
-			CUIFont * pFont = g_pInterfaceResMgr->GetFont(m_iProceduralFont);
-//			int iTextX = m_rcProgress.left + GetPieceWidth(FRAME_LEFT) + GetPieceWidth(BOX_LEFT) + 5;
-
-			m_nNumProcs = 0;
-			for (int i = 0; i < 5; i++)
-			{
-				Procedural * pProc = g_pSubroutineMgr->GetProcedural(i);
-				if (pProc->pSub)
-				{
-					m_fProcPercent[i] = pProc->pSub->fPercentDone;
-					m_nNumProcs++;
-					// just went active?
-					if (!m_bIsProcActive[i])
-					{
-						// Create and position proc name
-						char * szStr = LoadTempString(pProc->nNameId);
-						m_pProcStr[i] = g_pLTClient->GetFontManager()->CreatePolyString(pFont,szStr,0.0f,0.0f);
-						m_pProcStr[i]->SetCharScreenHeight(m_iProceduralFontSize);
-						m_pProcStr[i]->SetColor(m_iProceduralFontColor);
-						m_hProcTex[i] = g_pInterfaceResMgr->GetTexture(pProc->szIdleSkin);
-
-						// create and position sub name
-						szStr = LoadTempString(pProc->pSub->pTronSubroutine->nNameId);
-						m_pSubroutineStr[i] = g_pLTClient->GetFontManager()->CreatePolyString(pFont,szStr,0.0f,0.0f);
-						m_pSubroutineStr[i]->SetCharScreenHeight(m_iProceduralFontSize);
-						m_pSubroutineStr[i]->SetColor(m_iProceduralFontColor);
-						m_hSubTex[i] = g_pInterfaceResMgr->GetTexture(pProc->pSub->pTronSubroutine->szSprite);
-					}
-					// position the subroutine build ring
-				}
-				else
-				{
-					// just went inactive?
-					if (m_bIsProcActive[i])
-					{
-						// destroy proc name
-						g_pLTClient->GetFontManager()->DestroyPolyString(m_pProcStr[i]);
-						m_pProcStr[i] = LTNULL;
-						m_hProcTex[i] = LTNULL;
-
-						// destroy sub name
-						g_pLTClient->GetFontManager()->DestroyPolyString(m_pSubroutineStr[i]);
-						m_pSubroutineStr[i] = LTNULL;
-						m_hSubTex[i] = LTNULL;
-					}
-				}
-				m_bIsProcActive[i] = (pProc->pSub != LTNULL) ? true : false;
-			}
-		}
-	}
-
-//	else // the change was to the objectives.
+	// Retail CHUDProgress shows the objectives only. CHUDProcedurals shows the procedurals.
 	if (dwUpdateFlags && kHUDObjectives)
 	{
 		ClearObjectiveStrings();

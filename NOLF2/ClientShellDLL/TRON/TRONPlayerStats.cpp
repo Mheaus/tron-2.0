@@ -22,6 +22,8 @@
 #include "KeyMgr.h"
 #include "SubroutineMgr.h"
 #include "VersionMgr.h"
+#include "RetailStrings.h"
+#include "ClientUtilities.h"
 
 CTronPlayerStats* g_pTronPlayerStats = LTNULL;
 
@@ -55,6 +57,7 @@ CTronPlayerStats::CTronPlayerStats()
 	m_nMaxArmor			= 0;
 	m_nEnergy			= 100;
 	m_nMaxEnergy		= 100;
+	m_nVersion			= 100;
 	m_nCurrentWeapon	= WMGR_INVALID_ID;
 	m_nCurrentAmmo		= WMGR_INVALID_ID;
 
@@ -208,7 +211,7 @@ LTBOOL CTronPlayerStats::Init()
 	ResetSkills();
 	ResetMissionStats();
 
-	m_RatingMgr.Init("attributes\\additives.txt");
+	m_RatingMgr.Init();
 
 	g_pPlayerStats = this;
 	g_pTronPlayerStats = this;
@@ -355,7 +358,9 @@ void CTronPlayerStats::Clear()
 
 
 	ClearPermissions();
-	SetJetVersion(100); // version 1.0.0
+	m_nVersion = 100; // version 1.0.0
+	g_pHUDMgr->QueueUpdate(kHUDVersion);
+	m_RatingMgr.Reset();
 }
 
 
@@ -755,6 +760,9 @@ void CTronPlayerStats::UpdateObjectives(uint8 nThing, uint8 nType, uint32 dwId)
 				g_pLTClient->CPrint("mission parameter %d added", dwId);
                 m_bObjAdded = LTTRUE;
 			}
+				// Retail 100a9bfc pings "objectives" after each add, but not while the objectives key is down.
+				if (!g_pLTClient->IsCommandOn(COMMAND_ID_TOGGLE_PROGRESS))
+					((CTronHUDMgr*)g_pHUDMgr)->GetPings()->AddPing("objectives");
 		}
 		}
 		break;
@@ -1090,6 +1098,10 @@ void CTronPlayerStats::Save(ILTMessage_Write *pMsg)
 	g_pSubroutineMgr->SaveInventory(pMsg);
 	m_NoteList.Save(pMsg);
 
+	// Retail 100aaaed and 100aa89f.
+	pMsg->Writeuint16(m_nVersion);
+	m_RatingMgr.Save(pMsg);
+
 }
 
 
@@ -1171,13 +1183,30 @@ void CTronPlayerStats::Load(ILTMessage_Read *pMsg)
 
 	if (g_pVersionMgr->GetCurrentSaveVersion() >= CVersionMgr::kSaveVersion__TronNotes)
 	{
-		m_NoteList.Load(pMsg);
+		m_NoteList.Load(pMsg, g_pVersionMgr->GetCurrentSaveVersion() >= CVersionMgr::kSaveVersion__TronNoteWhere,
+			g_pVersionMgr->GetCurrentSaveVersion() >= CVersionMgr::kSaveVersion__TronNoteRead);
 	}
 	else
 	{
 		m_NoteList.Clear();
 		g_pLTClient->CPrint("CTronPlayerStats::Load: this save is older than save version %d and has no emails or help files.",
 			(int)CVersionMgr::kSaveVersion__TronNotes);
+	}
+
+	if (g_pVersionMgr->GetCurrentSaveVersion() >= CVersionMgr::kSaveVersion__TronRatings)
+	{
+		m_nVersion = pMsg->Readuint16();
+		m_RatingMgr.Load(pMsg);
+		g_pHUDMgr->QueueUpdate(kHUDVersion);
+	}
+	else
+	{
+		// The server sends the build points again after the load. From version 1.0.0, the
+		// player gets the points of each level already gained, once.
+		m_RatingMgr.Reset();
+		m_nVersion = 100;
+		g_pLTClient->CPrint("CTronPlayerStats::Load: this save is older than save version %d. The ratings start at 0, and the points of the past levels come with the build points.",
+			(int)CVersionMgr::kSaveVersion__TronRatings);
 	}
 
     UpdatePlayerWeapon(m_nCurrentWeapon, m_nCurrentAmmo, LTTRUE);
@@ -1701,16 +1730,33 @@ void CTronPlayerStats::GetPermissions(uint8 &iPermissions, uint8 &iRequiredPermi
 // -------------------------------------------------------------------
 void CTronPlayerStats::SetJetVersion(uint16 iVersion)
 {
-	int iPreviousVersion = m_nVersion;
-	if (iVersion != 100)
-	{
-		if ((iVersion / 100) > (iPreviousVersion / 100))
-		{
-			// FIXME hook up the upgrade indicator
-		}
-	}
+	const int nOldVersion = m_nVersion;
 	m_nVersion = iVersion;
 	g_pHUDMgr->QueueUpdate(kHUDVersion);
+	OnBuildPointsChanged(nOldVersion, iVersion);
+}
+
+// Retail CSHELL.DLL 100ab610: each new major version gives the points of a level,
+// message 3821 and the "ratings" ping. A smaller gain shows message 3822.
+void CTronPlayerStats::OnBuildPointsChanged(int nOldVersion, int nNewVersion)
+{
+	const int nLevels = nNewVersion / 100 - nOldVersion / 100;
+	if (nLevels > 0)
+	{
+		m_RatingMgr.AddLevels(nLevels);
+		char szMsg[512] = "";
+		LoadRetailString(3821, szMsg, sizeof(szMsg));
+		TextColorRuns runs;
+		g_pChatMsgs->AddMessage(StripTextColorTags(szMsg, runs).c_str());
+		((CTronHUDMgr*)g_pHUDMgr)->GetPings()->AddPing("ratings");
+		g_pLTClient->CPrint("CTronPlayerStats: %d new level(s), %d rating points to spend.", nLevels, m_RatingMgr.GetPoints());
+	}
+	else if (nNewVersion > nOldVersion)
+	{
+		char szMsg[512] = "";
+		FormatRetailString(3822, szMsg, sizeof(szMsg), nNewVersion - nOldVersion, 0);
+		g_pPickupMsgs->AddMessage(szMsg, "");
+	}
 }
 
 void CTronPlayerStats::GetJetVersion(uint16 &iVersion)
@@ -1720,15 +1766,7 @@ void CTronPlayerStats::GetJetVersion(uint16 &iVersion)
 
 void CTronPlayerStats::IncrementJetVersion(uint8 iVersionPoints)
 {
-	uint16 iOldVersion = m_nVersion;
-	m_nVersion += iVersionPoints;
-	g_pHUDMgr->QueueUpdate(kHUDVersion);
-
-	// Have we gone up a major version number?
-	if ((m_nVersion / 100) > (iOldVersion / 100))
-	{
-		// FIXME hook up the upgrade indicator
-	}
+	SetJetVersion((uint16)(m_nVersion + iVersionPoints));
 }
 
 void CTronPlayerStats::UpdateSubroutineArmor(float fArmor, float fVirus, float fScalar)
@@ -1774,12 +1812,11 @@ void CTronPlayerStats::Compile()
 	// A float (0-1) on how much to scale the damage to energy points
 	cMsg.Writefloat(m_fArmorScalar);
 
-	// Include a byte for each performance rating
+	// Retail 100ab850: each rating and its maximum
 	for (int i = 0; i < NUM_RATINGS; i++)
 	{
-		uint8 iRating;
-		iRating = (uint8)GetRating((PerformanceRating)i);
-		cMsg.Writeuint8(iRating);
+		cMsg.Writeuint8(m_RatingMgr.GetRating((PerformanceRating)i));
+		cMsg.Writeuint8(m_RatingMgr.GetMaxRating((PerformanceRating)i));
 	}
 
 	// End of line.

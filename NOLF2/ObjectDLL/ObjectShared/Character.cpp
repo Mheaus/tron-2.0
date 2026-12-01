@@ -54,6 +54,9 @@
 #include "ServerMissionMgr.h"
 #include "ActiveWorldModel.h"
 #include "VersionMgr.h"
+#ifdef _TRONBUILD
+#include "CharacterProfile.h"
+#endif
 
 LINKFROM_MODULE( Character );
 
@@ -715,6 +718,17 @@ uint32 CCharacter::ObjectMessageFn(HOBJECT hSender, ILTMessage_Read *pMsg)
 			HandleSfxMessage( hSender, pMsg );
 		}
 		break;
+
+#ifdef _TRONBUILD
+		case MID_QUERY_TARGET_PROPERTIES:
+		{
+			if ( HandleProfileQuery( this, hSender, pMsg ) )
+			{
+				return 1;
+			}
+		}
+		break;
+#endif
 	}
 
 	return GameBase::ObjectMessageFn(hSender, pMsg);
@@ -1007,6 +1021,16 @@ bool CCharacter::OnTrigger(HOBJECT hSender, const CParsedMsg &cMsg)
 	else if ( cMsg.GetArg(0) == s_cTok_Remove )
 	{
 		AITRACE( AIShowCharacters, ( m_hObject, "Received Remove command." ) );
+#ifdef _TRONBUILD
+		// The engine removes the object at the end of the frame. Remove the
+		// attachments that go at death now, so that a damage aura cannot hit
+		// an object in this frame.
+		if( m_pAttachments )
+		{
+			m_pAttachments->HandleDeath();
+			RemoveArmor();
+		}
+#endif
 		// Intentionally falling through.
 	}
 	else if ( cMsg.GetArg(0) == s_cTok_Crosshair )
@@ -1830,6 +1854,12 @@ void CCharacter::DestroyArmor()
 	m_bArmored = LTFALSE;
 }
 
+#ifdef _TRONBUILD
+void CCharacter::RemoveArmor()
+{
+}
+#endif
+
 
 // ----------------------------------------------------------------------- //
 //
@@ -2322,6 +2352,9 @@ void CCharacter::HandleModelString(ArgList* pArgList)
 			// Adjust the footstep volume by our stealth modifier...
 
 			fVolume *= m_damage.GetStealthModifier();
+#ifdef _TRONBUILD
+			fVolume *= GetFootstepStimulusScale();
+#endif
 
 			SURFACE* pSurf = g_pSurfaceMgr->GetSurface(m_eStandingOnSurface);
 			_ASSERT(pSurf);
@@ -2637,9 +2670,17 @@ void CCharacter::SetDeathAnimation()
 
 	// If no alternate was found, do the normal selection.
 
+	bool bAlternateDeathAni = ( hAni != INVALID_ANI );
 	if( hAni == INVALID_ANI )
 	{
 		hAni = GetDeathAni(bFront);
+	}
+
+	if( getenv("LT_DEBUG_ANIM") )
+	{
+		const char* szAni = ( hAni != INVALID_ANI ) ? g_pLTServer->GetAnimName(m_hObject, hAni) : LTNULL;
+		g_pLTServer->CPrint("LT_DEBUG_ANIM %s: death %s (%s, %s, node %d, damage type %d)", GetObjectName(m_hObject), szAni ? szAni : "none",
+			bAlternateDeathAni ? "alternate" : "skeleton", bFront ? "front" : "back", (int)m_eModelNodeLastHit, (int)m_eDeathDamageType);
 	}
 
 	// Set the death animation
@@ -3320,6 +3361,15 @@ void CCharacter::SetupBody(Body* pProp)
 	pProp->Init(bi);
 }
 
+#ifdef _TRONBUILD
+void CCharacter::SetPranksterImplode( const LTVector &vBitPos, LTFLOAT fSpeed, LTFLOAT fDeathRadius )
+{
+	m_PranksterImplode.vBitPos = vBitPos;
+	m_PranksterImplode.fSpeed = fSpeed;
+	m_PranksterImplode.fDeathRadius = fDeathRadius;
+}
+#endif
+
 // ----------------------------------------------------------------------- //
 //
 //	ROUTINE:	CCharacter::GetBodyState()
@@ -3338,6 +3388,12 @@ EnumAIStateType CCharacter::GetBodyState()
 	{
 		return kState_BodyExplode;
 	}
+#ifdef _TRONBUILD
+	else if ( m_damage.GetLastDamageType() == DT_PRANKSTERBITIMPLODE )
+	{
+		return kState_BodyPranksterImplode;
+	}
+#endif
 	else if ( m_damage.GetLastDamageType() == DT_BURN )
 	{
 		return kState_BodyAcid;
@@ -3390,6 +3446,10 @@ EnumAIStateType CCharacter::GetPriorityBodyState(EnumAIStateType bs1, EnumAIStat
 {
 	switch ( bs1 )
 	{
+#ifdef _TRONBUILD
+		case kState_BodyPranksterImplode:
+			return bs1;
+#endif
 		case kState_BodyArrow:
 			return bs1;
 		case kState_BodyExplode:
@@ -4076,6 +4136,7 @@ void CCharacter::Load(ILTMessage_Read *pMsg)
 		item.nItemID = (uint8)nTemp;
 		LOAD_INT(nTemp);
 		item.nCount = (uint8)nTemp;
+		m_lstInventory.push_back(item);
 	}
 
 	m_Keys.Load( pMsg );

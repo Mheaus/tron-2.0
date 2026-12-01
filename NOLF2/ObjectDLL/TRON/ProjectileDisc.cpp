@@ -21,6 +21,7 @@
 #include "ImpactType.h"
 #include "FxDefs.h"
 #include "FXButeMgr.h"
+#include "CharacterHitBox.h"
 
 //
 // LithTech Macros
@@ -164,7 +165,15 @@ CDisc::CDisc() :
 	, m_fIncidentAngleToControlLine( 0.0f )
 	, m_fIncidentAngleToControlLineDecay( 0.0f )
 	, m_bSentReturnedMsg( LTFALSE )
-//	, m_nDeflectServerTimeStart( 0 )
+	, m_nDeflectServerTimeStart( 0 )
+#ifdef _TRONBUILD
+	, m_fDeflectStartTime( 0.0f )
+	, m_fDeflectTotalTime( 0.0f )
+	, m_hDeflector( LTNULL )
+	, m_fDeadlyDamage( 0.0f )
+	, m_bDeadlyDeflect( false )
+	, m_nDeflectUpdateNum( -1 )
+#endif
 {
 	// Construct
 }
@@ -539,10 +548,23 @@ uint32 CDisc::ObjectMessageFn( HOBJECT hSender, ILTMessage_Read *pMsg )
 		}
 		break;
 
+		case MPROJ_STOP_CONTROL:
+		{
+			// Retail: the disc stops following the control line and flies straight.
+			if ( DISC_STATE_RETURNING != m_eDiscState )
+			{
+				m_eTrackingMode = DISC_TRACKING_MODE_STEADY;
+				m_eTrackingStyle = DISC_TRACKING_STYLE_STRAIGHT;
+			}
+		}
+		break;
+
 		case MPROJ_RETURN:
 		{
-			EnterReturnMode( false );
-			g_pLTServer->CPrint( "----------------------------------------\n" );
+			if ( DISC_STATE_RETURNING != m_eDiscState )
+			{
+				EnterReturnMode( false );
+			}
 		}
 		break;
 
@@ -581,7 +603,36 @@ void CDisc::HandleTouch( HOBJECT hObj )
 
 		case DISC_STATE_DEFLECTING:
 		{
-			// not implemented yet
+#ifdef _TRONBUILD
+			// Retail (0x100387d8): ignore the touches of the update that started the deflection, and the blocker.
+			if ( m_nUpdateNum == m_nDeflectUpdateNum )
+			{
+				break;
+			}
+
+			HOBJECT hTarget = hObj;
+			if ( IsCharacterHitBox( hTarget ) )
+			{
+				CCharacterHitBox *pHitBox = dynamic_cast< CCharacterHitBox* >( g_pLTServer->HandleToObject( hTarget ) );
+				if ( pHitBox )
+				{
+					hTarget = pHitBox->GetModelObject();
+				}
+			}
+			if ( hTarget == m_hDeflector )
+			{
+				break;
+			}
+
+			if ( m_bDeadlyDeflect && IsCharacter( hTarget ) )
+			{
+				SmiteObject( hTarget );
+				break;
+			}
+
+			// A deflected disc hits other objects with an impact effect only.
+			CProjectile::HandleTouch( hObj );
+#endif
 		};
 		break;
 
@@ -816,11 +867,32 @@ void CDisc::HandleImpact( HOBJECT hObj )
 	// setup the default impact type
 	IMPACT_TYPE eImpactType = IMPACT_TYPE_IMPACT;
 
+#ifdef _TRONBUILD
+	// Retail (0x10038e10): only a flying disc can be blocked, and a blocked disc hurts only a player, whose filter cancels the damage.
+	bool const bBlockable = ( DISC_STATE_FLYING == m_eDiscState );
+	EDiscBlock eBlock = kDiscBlock_None;
+	float fDeadlyDamage = 0.0f;
+	float fDeadlyVelocity = 0.0f;
+	LTVector vDeadlyDir( 0.0f, 0.0f, 1.0f );
+	if ( hObj && bBlockable )
+	{
+		eBlock = GetBlockType( hObj, fDeadlyDamage, fDeadlyVelocity, vDeadlyDir );
+	}
+	if ( kDiscBlock_None != eBlock )
+	{
+		eImpactType = IMPACT_TYPE_BLOCKED;
+		g_pPhysicsLT->GetVelocity( m_hObject, &vNormal );
+		vNormal.Normalize();
+		vNormal = -vNormal;
+	}
+#endif
+
 	// if hObj in non-null, it is detonating on something
 	if (hObj)
 	{
 		// projectile is impacting against something
 
+#ifndef _TRONBUILD
 		if ( IsCharacter( hObj ) )
 		{
 			// determine if the character is defending
@@ -839,6 +911,7 @@ void CDisc::HandleImpact( HOBJECT hObj )
 				vNormal = -vNormal;
 			}
 		}
+#endif
 
 		if (IsMainWorld(hObj) || GetObjectType(hObj) == OT_WORLDMODEL)
 		{
@@ -940,15 +1013,221 @@ void CDisc::HandleImpact( HOBJECT hObj )
 	AddImpact(hObj, m_vFlashPos, vPos, vNormal, eSurfaceType, eImpactType);
 
 	// Handle impact damage...
+#ifdef _TRONBUILD
+	if ( hObj && bBlockable && ( kDiscBlock_None == eBlock || IsPlayer( hObj ) ) )
+#else
 	if (hObj)
+#endif
 	{
 		HOBJECT hDamager = m_hFiredFrom ? (HOBJECT)m_hFiredFrom : m_hObject;
 		ImpactDamageObject(hDamager, hObj);
 	}
 
+#ifdef _TRONBUILD
+	if ( !bBlockable )
+	{
+		return;
+	}
+	if ( kDiscBlock_Blocked == eBlock )
+	{
+		EnterDeflectMode( hObj );
+		return;
+	}
+	if ( kDiscBlock_Deadly == eBlock )
+	{
+		EnterDeadlyDeflectMode( hObj, fDeadlyDamage, fDeadlyVelocity, vDeadlyDir );
+		return;
+	}
+#endif
+
 	// Do the state change to the Disc's returning state
 	EnterReturnMode( true );
 }
+
+#ifdef _TRONBUILD
+// ----------------------------------------------------------------------- //
+//
+//	ROUTINE:	CDisc::GetDiscClassData()
+//
+// ----------------------------------------------------------------------- //
+
+DISCCLASSDATA* CDisc::GetDiscClassData() const
+{
+	if ( !m_pAmmoData || !m_pAmmoData->pProjectileFX )
+	{
+		return LTNULL;
+	}
+	return dynamic_cast< DISCCLASSDATA* >( m_pAmmoData->pProjectileFX->pClassData );
+}
+
+// ----------------------------------------------------------------------- //
+//
+//	ROUTINE:	CDisc::GetBlockType()
+//
+//	PURPOSE:	Retail block rule (0x10038e7e): a defending AI blocks the
+//				disc. A player blocks it only if the defence for the disc
+//				direction is above 0.95. With Shield_prism the block is deadly.
+//
+// ----------------------------------------------------------------------- //
+
+CDisc::EDiscBlock CDisc::GetBlockType( HOBJECT hObj, float &fDamage, float &fVelocity, LTVector &vDir ) const
+{
+	if ( !IsCharacter( hObj ) )
+	{
+		return kDiscBlock_None;
+	}
+
+	CCharacter *pCharacter = dynamic_cast< CCharacter* >( g_pLTServer->HandleToObject( hObj ) );
+	if ( !pCharacter || !pCharacter->IsDefending() )
+	{
+		return kDiscBlock_None;
+	}
+
+	if ( !IsPlayer( hObj ) )
+	{
+		return kDiscBlock_Blocked;
+	}
+
+	CTronPlayerObj *pPlayer = dynamic_cast< CTronPlayerObj* >( pCharacter );
+	if ( !pPlayer )
+	{
+		return kDiscBlock_None;
+	}
+
+	LTVector vDiscDir;
+	g_pPhysicsLT->GetVelocity( m_hObject, &vDiscDir );
+	if ( vDiscDir.MagSqr() > MATH_EPSILON )
+	{
+		vDiscDir.Normalize();
+	}
+	if ( pPlayer->GetDefensePercentage( &vDiscDir ) <= 0.95f )
+	{
+		return kDiscBlock_None;
+	}
+
+	if ( pPlayer->GetShieldPrism( fDamage, fVelocity, vDir ) )
+	{
+		return kDiscBlock_Deadly;
+	}
+	return kDiscBlock_Blocked;
+}
+
+// ----------------------------------------------------------------------- //
+//
+//	ROUTINE:	CDisc::EnterDeflectMode()
+//
+//	PURPOSE:	Retail normal block (0x10039e20): the disc flies back along
+//				its path for DeflectTotalTime, then it returns to its owner.
+//
+// ----------------------------------------------------------------------- //
+
+void CDisc::EnterDeflectMode( HOBJECT hBlocker )
+{
+	if ( m_eDiscBlockableStimID != kStimID_Unset )
+	{
+		g_pAIStimulusMgr->RemoveStimulus( m_eDiscBlockableStimID );
+		m_eDiscBlockableStimID = kStimID_Unset;
+	}
+
+	DISCCLASSDATA const *pDiscData = GetDiscClassData();
+
+	m_eDiscState = DISC_STATE_DEFLECTING;
+	m_bDeadlyDeflect = false;
+	m_hDeflector = hBlocker;
+	m_nDeflectUpdateNum = m_nUpdateNum;
+	m_fDeflectStartTime = g_pLTServer->GetTime();
+	m_fDeflectTotalTime = pDiscData ? ( IsMultiplayerGame() ? pDiscData->fMPDeflectTotalTime : pDiscData->fDeflectTotalTime ) : 0.0f;
+
+	LTVector vVel;
+	g_pPhysicsLT->GetVelocity( m_hObject, &vVel );
+	vVel = -vVel;
+	g_pPhysicsLT->SetVelocity( m_hObject, &vVel );
+
+	if ( pDiscData && pDiscData->szDeflectAttachedFXName[0] )
+	{
+		PlayClientFX( const_cast< char* >( pDiscData->szDeflectAttachedFXName ), m_hObject );
+	}
+
+	if ( getenv( "LT_DEBUG_DISC" ) )
+	{
+		g_pLTServer->CPrint( "LTDISC deflect t=%.2f time=%.2f vel=(%.0f %.0f %.0f)", m_fDeflectStartTime, m_fDeflectTotalTime, vVel.x, vVel.y, vVel.z );
+	}
+}
+
+// ----------------------------------------------------------------------- //
+//
+//	ROUTINE:	CDisc::EnterDeadlyDeflectMode()
+//
+//	PURPOSE:	Retail deadly block (0x100399b0): the disc flies in the view
+//				direction of the blocker and damages the first character it
+//				touches.
+//
+// ----------------------------------------------------------------------- //
+
+void CDisc::EnterDeadlyDeflectMode( HOBJECT hBlocker, float fDamage, float fVelocity, LTVector const &vDir )
+{
+	EnterDeflectMode( hBlocker );
+
+	m_bDeadlyDeflect = true;
+	m_fDeadlyDamage = fDamage;
+
+	LTVector vVel = vDir;
+	if ( vVel.MagSqr() > MATH_EPSILON )
+	{
+		vVel.Normalize();
+	}
+	vVel *= fVelocity;
+	g_pPhysicsLT->SetVelocity( m_hObject, &vVel );
+
+	DISCCLASSDATA const *pDiscData = GetDiscClassData();
+	if ( pDiscData && pDiscData->szDeadlyDeflectAttachedFXName[0] )
+	{
+		PlayClientFX( const_cast< char* >( pDiscData->szDeadlyDeflectAttachedFXName ), m_hObject );
+	}
+
+	if ( getenv( "LT_DEBUG_DISC" ) )
+	{
+		g_pLTServer->CPrint( "LTDISC deadly damage=%.1f vel=(%.0f %.0f %.0f)", fDamage, vVel.x, vVel.y, vVel.z );
+	}
+}
+
+// ----------------------------------------------------------------------- //
+//
+//	ROUTINE:	CDisc::SmiteObject()
+//
+//	PURPOSE:	Retail deadly hit (0x1003ceb0): the blocker damages the
+//				character, the smite effect plays, and the disc goes on
+//				with a normal deflection.
+//
+// ----------------------------------------------------------------------- //
+
+void CDisc::SmiteObject( HOBJECT hObj )
+{
+	DamageStruct damage;
+	damage.hDamager = m_hDeflector ? (HOBJECT)m_hDeflector : m_hObject;
+	damage.vDir     = m_vDir;
+	damage.nAmmoId  = m_nAmmoId;
+	damage.eType    = ( DT_UNSPECIFIED != m_eInstDamageType ) ? m_eInstDamageType : DT_UNSPECIFIED;
+	damage.fDamage  = m_fDeadlyDamage;
+	damage.DoDamage( this, hObj );
+
+	LTVector vPos;
+	g_pLTServer->GetObjectPos( m_hObject, &vPos );
+	DISCCLASSDATA const *pDiscData = GetDiscClassData();
+	if ( pDiscData && pDiscData->szDeadlyDeflectSmiteFXName[0] )
+	{
+		PlayClientFX( const_cast< char* >( pDiscData->szDeadlyDeflectSmiteFXName ), LTNULL, &vPos );
+	}
+
+	if ( getenv( "LT_DEBUG_DISC" ) )
+	{
+		g_pLTServer->CPrint( "LTDISC smite type=%d damage=%.1f", (int)damage.eType, m_fDeadlyDamage );
+	}
+
+	m_bDeadlyDeflect = false;
+	m_hDeflector = LTNULL;
+}
+#endif
 
 
 //----------------------------------------------------------------------------
@@ -962,6 +1241,13 @@ void CDisc::HandleImpact( HOBJECT hObj )
 void CDisc::EnterReturnMode( bool bImpact )
 {
 	UBER_ASSERT( m_eDiscState!=DISC_STATE_RETURNING, "Disc already entered return mode." );
+#ifdef _TRONBUILD
+	if ( getenv( "LT_DEBUG_DISC" ) )
+	{
+		g_pLTServer->CPrint( "LTDISC return impact=%d ricochets=%d flight=%.2f t=%.2f", bImpact ? 1 : 0,
+			m_nTotalRicochets, g_pLTServer->GetTime() - m_fStartTime, g_pLTServer->GetTime() );
+	}
+#endif
 
 	// Add the catchable stimulus so that if thrown by an AI, it will attempt 
 	// to catch it.
@@ -1298,6 +1584,19 @@ bool CDisc::UpdateStateFlying()
 
 bool CDisc::UpdateStateDeflecting()
 {
+#ifdef _TRONBUILD
+	// Retail (0x1003c490): at the end of the deflection, the disc returns.
+	if ( g_pLTServer->GetTime() - m_fDeflectStartTime >= m_fDeflectTotalTime )
+	{
+		if ( getenv( "LT_DEBUG_DISC" ) )
+		{
+			g_pLTServer->CPrint( "LTDISC deflect end t=%.2f", g_pLTServer->GetTime() );
+		}
+		EnterReturnMode( false );
+	}
+	return true;
+#else
+
 	// [kml] 4/2/02 Commenting this out as per DanO's request
 	// get the current time
 	/*int nCurrentServerTime =
@@ -1313,6 +1612,7 @@ bool CDisc::UpdateStateDeflecting()
 	}*/
 
 	return true;
+#endif
 }
 
 

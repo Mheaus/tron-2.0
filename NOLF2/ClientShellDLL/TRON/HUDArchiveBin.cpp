@@ -10,6 +10,7 @@
 #include "PlayerMgr.h"
 #include "PlayerStats.h"
 #include "SubroutineMgr.h"
+#include "RatingMgr.h"
 #include "ClientSoundMgr.h"
 #include "GameClientShell.h"
 #include "TronInterfaceMgr.h"
@@ -33,6 +34,7 @@
 #define IDS_BIN_PERMISSION_N		3953
 #define IDS_BIN_CANNOT_AFFORD		3823
 #define IDS_BIN_YOU_HAVE			3952
+#define IDS_BIN_CORRUPTION			3237
 
 namespace
 {
@@ -43,8 +45,6 @@ namespace
 	const float kIconSize = 32.0f;
 	const uint8 kNameHeight = 20;
 	const uint8 kInfoHeight = 16;
-	// Retail Transfer_Rate has the range 0 to MaxValue (20).
-	const float kRatingMax = 20.0f;
 
 	// Reads [Ratings] of Attributes\Ratings.txt and the item icons of Attributes\Subroutines.txt.
 	class CArchiveBinButes : public CGameButeMgr
@@ -212,7 +212,8 @@ void CTexturedFrame::Draw(float l, float t, float r, float b)
 // ----------------------------------------------------------------------- //
 
 CHUDArchiveBin::CHUDArchiveBin() : m_bInit(false), m_hObject(LTNULL), m_fRadius(0.0f), m_fTop(0.0f), m_bWasDownloading(false),
-	m_hLoopSound(LTNULL), m_pHeader(LTNULL), m_hBadgeTex(LTNULL), m_hProgressTex(LTNULL)
+	m_hLoopSound(LTNULL), m_pHeader(LTNULL), m_pWarn(LTNULL), m_nScanBuild(-1), m_bCorruption(false),
+	m_hBadgeTex(LTNULL), m_hProgressTex(LTNULL)
 {
 	for (Row &row : m_Rows)
 	{
@@ -232,6 +233,7 @@ CHUDArchiveBin::~CHUDArchiveBin()
 		FreeString(row.pHave);
 	}
 	FreeString(m_pHeader);
+	FreeString(m_pWarn);
 }
 
 void CHUDArchiveBin::Init()
@@ -241,9 +243,13 @@ void CHUDArchiveBin::Init()
 	m_bInit = true;
 	m_OuterFrame.Load("chooserframe");
 	m_RowFrame.Load("chooserbox");
+	m_RowWarnFrame.Load("chooserboxwarn");
+	m_WarnFrame.Load("chooserwarn");
 	m_hBadgeTex = g_pInterfaceResMgr->GetTexture("interface\\hud\\chooser_insert_number_on.dtx");
 	m_hProgressTex = g_pInterfaceResMgr->GetTexture("interface\\hud\\progressbar_alpha.dtx");
 	m_pHeader = MakeString(0, kNameHeight);
+	m_pWarn = MakeString(0, kNameHeight);
+	m_pWarn->SetText(LoadTempString(IDS_BIN_CORRUPTION));
 	for (Row &row : m_Rows)
 	{
 		row.pNumber = MakeString(1, kNameHeight);
@@ -264,12 +270,16 @@ void CHUDArchiveBin::ClearRow(Row &row)
 	row.TypeRuns.clear();
 	row.HaveRuns.clear();
 	row.bHave = false;
+	row.bWarn = false;
 	row.fY = row.fHeight = 0.0f;
 }
 
 void CHUDArchiveBin::Read(ILTMessage_Read *pMsg)
 {
 	Init();
+	const PlayerSubroutine* pScan = g_pSubroutineMgr ? g_pSubroutineMgr->FindInstalledSubroutine("virus_scan") : LTNULL;
+	m_nScanBuild = pScan ? (int)pScan->eVersion : -1;
+	m_bCorruption = false;
 	for (int i = 0; i < ARCHIVEBIN_SLOTS; ++i)
 	{
 		ClearRow(m_Rows[i]);
@@ -304,6 +314,17 @@ void CHUDArchiveBin::SetRow(int nSlot, const char* pszType, const char* pszName,
 
 	char szName[256] = "", szType[256] = "", szIcon[128] = "";
 	const bool bForeign = (nCondition == 2);
+	if (stricmp(pszType, "Subroutine") == 0 && nCondition == 1 && m_nScanBuild >= 0)
+	{
+		static bool s_bLogged = false;
+		if (!s_bLogged)
+		{
+			s_bLogged = true;
+			g_pLTClient->CPrint("CHUDArchiveBin: the server has no retail virus scan roll in this port, so an installed virus scan always sees an infection.");
+		}
+		m_bCorruption = true;
+		row.bWarn = (m_nScanBuild == VERSION_BETA || m_nScanBuild == VERSION_GOLD);
+	}
 	if (stricmp(pszType, "Subroutine") == 0)
 	{
 		char szBuild[64];
@@ -437,18 +458,13 @@ float CHUDArchiveBin::TransferTime(const char* pszType, uint8 nBuild)
 	else
 		g_pLTClient->CPrint("ERROR CHUDArchiveBin: Attributes\\Ratings.txt has no [Ratings] %s. The download takes 8 seconds.", pszKey);
 
-	// The port has no retail Transfer_Rate rating: the server never sends the ratings, and CRatingMgr
-	// keeps the older 0 to 100 scale. So the bin uses the retail initial value.
-	float fRating = (float)Ratings().Mgr().GetInt("Ratings", "InitialValue", 0);
-	static bool s_bLogged = false;
-	if (!s_bLogged)
+	// Retail 100517e0: the time by the transfer rating.
+	if (!g_pRatingMgr)
 	{
-		s_bLogged = true;
-		g_pLTClient->CPrint("CHUDArchiveBin: no Transfer_Rate rating in this port. The downloads use the retail InitialValue %.0f.", fRating);
+		g_pLTClient->CPrint("ERROR CHUDArchiveBin: no rating manager. The download takes the time of the lowest rating.");
+		return (float)v.Geti();
 	}
-	if (fRating >= kRatingMax)
-		return (float)v.Getk();
-	return (float)(v.Geti() + (v.Getj() - v.Geti()) * fRating / kRatingMax);
+	return InterpolateRating<float>(Rating_TransferRate, (float)v.Geti(), (float)v.Getj(), (float)v.Getk());
 }
 
 void CHUDArchiveBin::Choose(uint8 nSlot)
@@ -604,6 +620,15 @@ void CHUDArchiveBin::Render()
 	m_pHeader->SetColor(argbWhite);
 	m_pHeader->Render();
 
+	if (m_bCorruption)
+	{
+		const float fWarnX = kRowX - 4.0f, fWarnY = m_fTop - 26.0f - 36.0f;
+		m_WarnFrame.Draw(fWarnX, fWarnY, fWarnX + kRowWidth + 4.0f, fWarnY + 26.0f);
+		m_pWarn->SetPosition(fWarnX + 20.0f, fWarnY + 6.0f);
+		m_pWarn->SetColor(argbWhite);
+		m_pWarn->Render();
+	}
+
 	for (Row &row : m_Rows)
 	{
 		if (!row.bValid)
@@ -612,9 +637,14 @@ void CHUDArchiveBin::Render()
 		uint8 nAlpha = (uint8)(255.0f * (row.fPulse > 0.5f ? row.fPulse : 1.0f - row.fPulse));
 		uint32 pulse = ((uint32)nAlpha << 24) | 0xFFFFFF;
 
-		m_RowFrame.Draw(x, y, x + kRowWidth, y + row.fHeight);
+		(row.bWarn ? m_RowWarnFrame : m_RowFrame).Draw(x, y, x + kRowWidth, y + row.fHeight);
 		if (row.bDownloading && row.fTime > 0.0f)
+		{
+			// Retail adds the bar to the row. The texture alpha is only 25 %, so a blend by alpha hides it.
+			g_pDrawPrim->SetAlphaBlendMode(DRAWPRIM_BLEND_ADD);
 			DrawQuad(m_hProgressTex, x, y, kRowWidth * LTMIN(row.fElapsed / row.fTime, 1.0f), row.fHeight, argbWhite);
+			g_pDrawPrim->SetAlphaBlendMode(DRAWPRIM_BLEND_MOD_SRCALPHA);
+		}
 		DrawQuad(m_hBadgeTex, x, y + 2.0f, kIconSize, kIconSize, argbWhite);
 		row.pNumber->SetPosition(x + 14.0f, y + 6.0f);
 		row.pNumber->Render();

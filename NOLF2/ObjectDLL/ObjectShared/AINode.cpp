@@ -1340,6 +1340,16 @@ void AINodeUseObject::ReadProp(ObjectCreateStruct* pocs)
 						g_pAINodeMgr->AddNode(eNodeType, this);
 					}
 				}
+#ifdef _TRONBUILD
+				for(uint32 iNodeType = kNode_BeginTronUseObject + 1; iNodeType < kNode_EndTronUseObject; ++iNodeType)
+				{
+					EnumAINodeType eNodeType = (EnumAINodeType)iNodeType;
+					if( pSmartObject->mapCmds.find( eNodeType ) != pSmartObject->mapCmds.end() )
+					{
+						g_pAINodeMgr->AddNode(eNodeType, this);
+					}
+				}
+#endif
 			}
 		}
 	}

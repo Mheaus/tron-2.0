@@ -356,6 +356,12 @@ struct AMMO
 	DamageType      eAreaDamageType;
 #ifdef _TRONBUILD
 	bool			bAreaDamageIgnoreOwner;
+
+	// Energy that one shot costs, or energy per second for a continuous weapon.
+	// Min at weapon efficiency 0, Max at 100, Surge in surge mode.
+	float			fEnergyRequiredMin;
+	float			fEnergyRequiredMax;
+	float			fEnergyRequiredSurge;
 #endif
 
 	float           fFireRecoilMult;

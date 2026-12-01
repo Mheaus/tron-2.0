@@ -26,6 +26,10 @@ class Explosion : public GameBase
 
  		Explosion();
         void Setup(HOBJECT hFiredFrom, uint8 nAmmoType);
+#ifdef _TRONBUILD
+		// Call it before Setup. Retail 0x100ef400 multiplies the area and progressive damage, not the radius.
+		void SetDamageMultiplier( LTFLOAT fMultiplier ) { m_fDamageMultiplier = fMultiplier; }
+#endif
 
 		HOBJECT GetFiredFrom() const { return m_hFiredFrom; }
 
@@ -57,7 +61,10 @@ class Explosion : public GameBase
 #ifdef _TRONBUILD
 		// The save does not hold this flag: after a load, the progressive damage can hit the owner.
 		bool			m_bIgnoreOwner;
+		// Not saved: Setup applies it to the saved damage values.
+		LTFLOAT			m_fDamageMultiplier;
 		bool			IsOwnerOrOwnerHitBox( HOBJECT hObj ) const;
+		friend class AttachedExplosion;
 #endif
 
 	private :

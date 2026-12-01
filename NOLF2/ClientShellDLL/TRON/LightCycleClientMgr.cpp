@@ -1,0 +1,1258 @@
+#include "Stdafx.h"
+#include "LightCycleClientMgr.h"
+#include "CommandIDs.h"
+#include "LightCycleShared.h"
+#include "GameClientShell.h"
+#include "InterfaceMgr.h"
+#include "PlayerMgr.h"
+#include "CMoveMgr.h"
+#include "VehicleMgr.h"
+#include "ClientFXMgr.h"
+#include "MsgIDs.h"
+#include "RetailStrings.h"
+#include "ClientUtilities.h"
+#include "ClientSoundMgr.h"
+#include <stdlib.h>
+#include <math.h>
+
+namespace
+{
+	// The retail strings of the question after a crash (CRES.DLL).
+	const int kRetryStringId		= 918;	// "Retry light cycles?"
+	const int kEndOfLineStringId	= 1011;	// "END OF LINE."
+	const int kGrabbedFromStringId	= 8700;	// "You grabbed %1!s!s' powerup."
+	const int kGrabbedYoursStringId	= 8705;	// "%1!s! has grabbed your powerup."
+	const int kNothingToGrabStringId	= 8708;	// "No powerups are currently available to grab."
+
+	// Time from the crash to the question. Retail shows the derez first; the delay is not taken from retail.
+	const float kRetryDelay = 2.0f;
+
+	// A move this much shorter than the wanted move is a crash into the world.
+	const float kWallCrashRatio = 0.5f;
+
+	// A jump of the player larger than this is a teleport: the trail starts again.
+	const float kTeleportDist = 512.0f;
+
+	const float kTopEdgeHeight = 4.0f;
+
+	// Retail names (Game.rez): the FX of a missile in flight, its impact FX and the sound of the shot.
+	const char* const kMissileFX = "WORLDS_LCPowerup_Missile_Active";
+	const char* const kMissileImpactFX = "MISSILE_IMPACT";
+	const char* const kMissileFireSound = "LCMissileFire";
+	const float kMissileHeight = 24.0f;
+
+	// Retail strings (CRES.DLL, [TextIds] of LightCycles.txt) for the pickup and the use of each powerup.
+	const int kAcquireStringIds[kLCPowerup_Count] = { 20867, 20865, 20864, 20861, 20866, 20860, 20863, 20862, 0, 0 };
+	const int kActivateStringIds[kLCPowerup_Count] = { 20843, 20841, 20840, 20837, 20842, 8704, 8701, 8703, 8702, 0 };
+
+	// Retail orbit camera of the cycle (CSHELL 0x1015a9e8). The keys and defaults are those of the
+	// retail profile (Profiles/Default.prf); this port reads them as console variables.
+	const float kCamZoomDefault		= 1000.0f;	// LCCamZoom: distance to the player
+	const float kCamPitchDefault	= 55.0f;	// LCCamPitch: degrees from the vertical
+	const float kCamYawDefault		= 94.0f;	// LCCamYaw: degrees; 90 is behind the cycle
+	const float kCamSpeedDefault	= 37.0f;	// LCCamSpeed: the camera turns at LCCamSpeed * 0.2 rad/s
+	const float kCamSpeedScale		= 0.2f;
+	const float kCamGlideDefault	= 1.0f;		// LCCSpeed: seconds to glide from the old view to the orbit
+
+	// Retail clamps a bad profile value back to these.
+	const float kCamPitchReset		= 45.0f;
+	// Retail CSHELL 0x10120aa0 and 0x101283d6: the manual camera and the camera lag.
+	const float kCamManualPitchRange	= 39.27f;	// degrees around LCCamPitch
+	const float kCamZoomSpeed		= 1000.0f;	// LCCZoomSpeed
+	const float kCamMinZoom			= 160.0f;	// LCCMinZoom
+	const float kCamMaxZoom			= 5000.0f;	// LCCMaxZoom
+	const float kCamLagNever		= 11.0f;	// LCCamLag 11: the camera does not come back behind the cycle
+	const float kFirstPersonHeight	= 41.0f;	// first person cycle view: 41 units above the player object
+	const float kCamYawReset		= 94.0f;
+
+	bool CameraClipFilter(HOBJECT hObj, void* pUserData)
+	{
+		if (hObj == g_pLTClient->GetClientObject()) return false;
+		if (hObj == g_pPlayerMgr->GetMoveMgr()->GetObject()) return false;
+		if (hObj == g_pPlayerMgr->GetCamera()) return false;
+		return hObj != (HOBJECT)pUserData;
+	}
+
+	void SetVert(LT_VERTG& v, const LTVector& vPos, uint8 r, uint8 g, uint8 b, uint8 a)
+	{
+		v.x = vPos.x;
+		v.y = vPos.y;
+		v.z = vPos.z;
+		v.rgba.r = r;
+		v.rgba.g = g;
+		v.rgba.b = b;
+		v.rgba.a = a;
+	}
+}
+
+CLightCycleClientMgr& CLightCycleClientMgr::Instance()
+{
+	static CLightCycleClientMgr s_Mgr;
+	return s_Mgr;
+}
+
+CLightCycleClientMgr::CLightCycleClientMgr()
+{
+	m_hCanvas = LTNULL;
+	m_bLocalOn = false;
+	m_bLocalTrailStarted = false;
+	m_bLocalCrashed = false;
+	m_nLocalColorId = 0;
+	m_vLastFloorPoint.Init();
+	m_hLocalModel = LTNULL;
+	m_fRetryTime = -1.0f;
+	m_bRaceSkip = false;
+	m_bDebug = getenv("LT_DEBUG_LIGHTCYCLE") != NULL;
+	m_nLocalPowerup = kLCPowerup_None;
+	m_bLocalShield = false;
+	m_fCamYaw = 0.0f;
+	m_fCamGlideStart = -1.0f;
+	m_vCamPos.Init();
+	m_bCamThirdPerson = true;
+	m_fCamLookTime = 0.0f;
+	m_fCamPitchOffset = 0.0f;
+}
+
+CLightCycleClientMgr::~CLightCycleClientMgr()
+{
+	for (uint32 i = 0; i < m_Cyclists.size(); i++)
+	{
+		debug_delete(m_Cyclists[i]);
+	}
+	m_Cyclists.clear();
+}
+
+CLightCycleClientMgr::Cyclist* CLightCycleClientMgr::FindCyclist(HOBJECT hObj)
+{
+	for (uint32 i = 0; i < m_Cyclists.size(); i++)
+	{
+		if (m_Cyclists[i]->hObject == hObj) return m_Cyclists[i];
+	}
+	return NULL;
+}
+
+CLightCycleClientMgr::Cyclist* CLightCycleClientMgr::FindCyclistById(uint16 nId)
+{
+	for (uint32 i = 0; i < m_Cyclists.size(); i++)
+	{
+		if (m_Cyclists[i]->nId == nId) return m_Cyclists[i];
+	}
+	return NULL;
+}
+
+void CLightCycleClientMgr::RemoveCyclist(uint16 nId)
+{
+	for (uint32 i = 0; i < m_Cyclists.size(); i++)
+	{
+		if (m_Cyclists[i]->nId == nId)
+		{
+			if (m_Cyclists[i]->bLocal)
+			{
+				m_bLocalTrailStarted = false;
+				RemoveLocalModel();
+				m_fRetryTime = -1.0f;
+			}
+			if (m_bDebug)
+			{
+				g_pLTClient->CPrint("LTCYCLE client remove id=%d local=%d", (int)nId, (int)m_Cyclists[i]->bLocal);
+			}
+			debug_delete(m_Cyclists[i]);
+			m_Cyclists.erase(m_Cyclists.begin() + i);
+			return;
+		}
+	}
+	if (m_bDebug)
+	{
+		g_pLTClient->CPrint("LTCYCLE client remove id=%d: no such cyclist", (int)nId);
+	}
+}
+
+void CLightCycleClientMgr::ClearCyclists()
+{
+	for (uint32 i = 0; i < m_Cyclists.size(); i++)
+	{
+		debug_delete(m_Cyclists[i]);
+	}
+	m_Cyclists.clear();
+	m_bLocalTrailStarted = false;
+}
+
+void CLightCycleClientMgr::ClearPowerupFX()
+{
+	for (uint32 i = 0; i < m_PowerupFX.size(); i++)
+	{
+		if (m_PowerupFX[i]->Link.IsValid()) g_pClientFXMgr->ShutdownClientFX(&m_PowerupFX[i]->Link);
+		debug_delete(m_PowerupFX[i]);
+	}
+	m_PowerupFX.clear();
+}
+
+void CLightCycleClientMgr::OnEnterWorld()
+{
+	ClearCyclists();
+	m_LooseWalls.Clear();
+	m_Missiles.clear();
+	ClearPowerupFX();
+	m_nLocalPowerup = kLCPowerup_None;
+	m_bLocalShield = false;
+	m_bLocalOn = false;
+	m_bLocalCrashed = false;
+	m_hCanvas = LTNULL;
+	m_hLocalModel = LTNULL;
+	m_fRetryTime = -1.0f;
+}
+
+void CLightCycleClientMgr::OnExitWorld()
+{
+	ClearCyclists();
+	m_LooseWalls.Clear();
+	ClearMissiles();
+	ClearPowerupFX();
+	if (m_hCanvas)
+	{
+		g_pLTClient->RemoveObject(m_hCanvas);
+		m_hCanvas = LTNULL;
+	}
+	RemoveLocalModel();
+	m_fRetryTime = -1.0f;
+}
+
+void CLightCycleClientMgr::OnMessage(ILTMessage_Read* pMsg)
+{
+	uint8 nSubMsg = pMsg->Readuint8();
+	switch (nSubMsg)
+	{
+		case LCI_ADD_CYCLIST:		HandleAdd(pMsg);	break;
+		case LCI_TRAIL_CORNER:		HandleCorner(pMsg);	break;
+		case LCI_DEREZ_CYCLIST:		HandleDerez(pMsg);	break;
+
+		case LCI_REMOVE_CYCLIST:
+			RemoveCyclist(pMsg->Readuint16());
+			break;
+
+		case LCI_RACE_SKIP:
+			m_bRaceSkip = pMsg->Readbool();
+			break;
+
+		case LCI_POWERUP_SHOW:		HandlePowerupShow(pMsg);	break;
+		case LCI_POWERUP_GIVE:		HandlePowerupGive(pMsg);	break;
+		case LCI_MISSILE_FIRE:		HandleMissileFire(pMsg);	break;
+		case LCI_MISSILE_END:		HandleMissileEnd(pMsg);	break;
+		case LCI_TRAIL_SEVER:		HandleSever(pMsg);	break;
+
+		case LCI_TURBO_CURSE:
+		{
+			float fDuration = pMsg->Readfloat();
+			if (m_bLocalOn && !m_bLocalCrashed) m_Speed.StartTurboCurse(fDuration);
+			if (m_bDebug) g_pLTClient->CPrint("LTCYCLE local turbo curse %.1f s", fDuration);
+		}
+		break;
+
+		case LCI_TRAIL_EXTEND:
+		{
+			uint16 nId = pMsg->Readuint16();
+			float fMax = pMsg->Readfloat();
+			Cyclist* pCyclist = FindCyclistById(nId);
+			if (pCyclist) pCyclist->Trail.SetMaxLength(fMax);
+			if (m_bDebug) g_pLTClient->CPrint("LTCYCLE trail %d max length %.0f", (int)nId, fMax);
+		}
+		break;
+
+		case LCI_POWERUP_FORCE:
+			ActivatePowerup();
+			break;
+
+		case LCI_POWERUP_TAKEN:
+		{
+			uint32 nTakerNameId = pMsg->Readuint32();
+			m_nLocalPowerup = kLCPowerup_None;
+			ShowRetailText(kGrabbedYoursStringId, nTakerNameId);
+			if (m_bDebug) g_pLTClient->CPrint("LTCYCLE local powerup taken");
+		}
+		break;
+
+		case LCI_GRAB_RESULT:
+		{
+			uint8 nResult = pMsg->Readuint8();
+			uint32 nVictimNameId = pMsg->Readuint32();
+			if (nResult == kLCGrab_FromCycle) ShowRetailText(kGrabbedFromStringId, nVictimNameId);
+			else if (nResult == kLCGrab_None) ShowRetailText(kNothingToGrabStringId);
+			if (m_bDebug) g_pLTClient->CPrint("LTCYCLE local grab result %d", (int)nResult);
+		}
+		break;
+
+		case LCI_TRAIL_RESET:
+			if (m_bLocalOn && !m_bLocalCrashed) StartLocalTrail();
+			break;
+
+		case LCI_CYCLE_DIALOG:		HandleDialog(pMsg);	break;
+
+		case LCI_WALL_SPIKE:
+		{
+			uint8 nColorId = pMsg->Readuint8();
+			LTVector vFrom = pMsg->ReadLTVector();
+			LTVector vTo = pMsg->ReadLTVector();
+			if (pMsg->Readbool()) m_LooseWalls.StopSpikes(nColorId, g_pLTClient->GetTime());
+			m_LooseWalls.AddSpike(nColorId, vFrom, vTo);
+		}
+		break;
+
+		default:
+			g_pLTClient->CPrint("LightCycleClientMgr: unknown message %d", nSubMsg);
+			break;
+	}
+}
+
+void CLightCycleClientMgr::HandleAdd(ILTMessage_Read* pMsg)
+{
+	uint16 nId = pMsg->Readuint16();
+	HOBJECT hObj = pMsg->ReadObject();
+	uint8 nColorId = pMsg->Readuint8();
+	bool bCrashed = pMsg->Readbool();
+	uint16 nPoints = pMsg->Readuint16();
+
+	if (!hObj)
+	{
+		g_pLTClient->CPrint("LightCycleClientMgr: a cyclist object is not on the client. Its trail is not shown.");
+		return;
+	}
+
+	Cyclist* pCyclist = FindCyclistById(nId);
+	if (pCyclist && pCyclist->bLocal && m_bLocalTrailStarted)
+	{
+		// The server answers the start of the local trail. The local trail stays as it is.
+		for (uint16 i = 0; i < nPoints; i++) pMsg->ReadLTVector();
+		pCyclist->nNameId = pMsg->Readuint32();
+		return;
+	}
+	if (!pCyclist)
+	{
+		pCyclist = debug_new(Cyclist);
+		pCyclist->nId = nId;
+		pCyclist->nNameId = 0;
+		m_Cyclists.push_back(pCyclist);
+	}
+	pCyclist->hObject = hObj;
+	pCyclist->nColorId = nColorId;
+	pCyclist->bCrashed = bCrashed;
+	pCyclist->bLocal = (hObj == g_pLTClient->GetClientObject());
+	pCyclist->Trail.Reset();
+
+	const LIGHTCYCLE_COLOR* pColor = CLightCycleButeMgr::Instance()->GetColor(nColorId);
+	const LIGHTCYCLE_TYPE* pType = pColor ? CLightCycleButeMgr::Instance()->GetType(pColor->nCycleType) : NULL;
+	pCyclist->Trail.SetMaxLength(pType ? pType->fMaxTrailLength : 0.0f);
+
+	for (uint16 i = 0; i < nPoints; i++)
+	{
+		pCyclist->Trail.AddCorner(pMsg->ReadLTVector());
+	}
+	pCyclist->nNameId = pMsg->Readuint32();
+
+	if (pCyclist->bLocal)
+	{
+		// The client makes the trail of its own cycle. StartLocalTrail sends the start point to the server.
+		pCyclist->Trail.Reset();
+		m_nLocalColorId = nColorId;
+		m_bLocalTrailStarted = false;
+		m_bLocalCrashed = bCrashed;
+		LIGHTCYCLE_SPEEDS speeds;
+		memset(&speeds, 0, sizeof(speeds));
+		if (pColor)
+		{
+			CLightCycleButeMgr::Instance()->GetSpeeds(pColor, speeds);
+		}
+		m_Speed.Init(speeds);
+		m_nLocalPowerup = kLCPowerup_None;
+		m_bLocalShield = false;
+		CreateLocalModel(pColor);
+	}
+
+	if (m_bDebug)
+	{
+		g_pLTClient->CPrint("LTCYCLE client add color=%s local=%d points=%d", pColor ? pColor->szName : "?",
+			(int)pCyclist->bLocal, (int)nPoints);
+	}
+}
+
+void CLightCycleClientMgr::HandleCorner(ILTMessage_Read* pMsg)
+{
+	uint16 nId = pMsg->Readuint16();
+	LTVector vPoint = pMsg->ReadLTVector();
+	Cyclist* pCyclist = FindCyclistById(nId);
+	if (pCyclist && !pCyclist->bLocal)
+	{
+		pCyclist->Trail.AddCorner(vPoint);
+	}
+}
+
+void CLightCycleClientMgr::HandleDerez(ILTMessage_Read* pMsg)
+{
+	uint16 nId = pMsg->Readuint16();
+	LTVector vPoint = pMsg->ReadLTVector();
+	Cyclist* pCyclist = FindCyclistById(nId);
+	if (!pCyclist) return;
+	HOBJECT hObj = pCyclist->hObject;
+
+	pCyclist->bCrashed = true;
+	pCyclist->Trail.SetHead(vPoint);
+
+	const LIGHTCYCLE_COLOR* pColor = CLightCycleButeMgr::Instance()->GetColor(pCyclist->nColorId);
+	const LIGHTCYCLE_TYPE* pType = pColor ? CLightCycleButeMgr::Instance()->GetType(pColor->nCycleType) : NULL;
+	pCyclist->Trail.StartDerez(g_pLTClient->GetTime(), 0.0f, pType ? pType->fDerezTime : 0.0f);
+
+	if (pColor && pColor->nNumDeathFX > 0)
+	{
+		LTRotation rRot;
+		g_pLTClient->GetObjectRotation(pCyclist->bLocal && m_hLocalModel ? m_hLocalModel : hObj, &rRot);
+		CLIENTFX_CREATESTRUCT fxInit(pColor->szDeathFX[0], 0, vPoint, rRot);
+		g_pClientFXMgr->CreateClientFX(LTNULL, fxInit, LTTRUE);
+	}
+
+	if (pCyclist->bLocal)
+	{
+		m_bLocalCrashed = true;
+		RemoveLocalModel();
+		m_fRetryTime = g_pLTClient->GetTime() + kRetryDelay;
+	}
+}
+
+LTVector CLightCycleClientMgr::GetLocalFloorPoint() const
+{
+	LTVector vPos(0, 0, 0), vDims(0, 0, 0);
+	HOBJECT hObj = g_pPlayerMgr->GetMoveMgr()->GetObject();
+	if (hObj)
+	{
+		g_pLTClient->GetObjectPos(hObj, &vPos);
+		g_pPhysicsLT->GetObjectDims(hObj, &vDims);
+	}
+	vPos.y -= vDims.y;
+	return vPos;
+}
+
+void CLightCycleClientMgr::SendPoint(uint8 nSubMsg, const LTVector& vPoint)
+{
+	CAutoMessage cMsg;
+	cMsg.Writeuint8(MID_LIGHT_CYCLE_INFO);
+	cMsg.Writeuint8(nSubMsg);
+	cMsg.WriteLTVector(vPoint);
+	g_pLTClient->SendToServer(cMsg.Read(), MESSAGE_GUARANTEED);
+}
+
+void CLightCycleClientMgr::StartLocalTrail()
+{
+	Cyclist* pCyclist = FindCyclist(g_pLTClient->GetClientObject());
+	if (!pCyclist) return;
+
+	LTVector vStart = GetLocalFloorPoint();
+	pCyclist->Trail.Start(vStart);
+	m_vLastFloorPoint = vStart;
+	m_bLocalTrailStarted = true;
+	SendPoint(LCI_TRAIL_START, vStart);
+
+	const LIGHTCYCLE_COLOR* pColor = CLightCycleButeMgr::Instance()->GetColor(m_nLocalColorId);
+	const LIGHTCYCLE_TYPE* pType = pColor ? CLightCycleButeMgr::Instance()->GetType(pColor->nCycleType) : NULL;
+	if (pType && pType->szIntroSound[0])
+	{
+		g_pClientSoundMgr->PlaySoundLocal(pType->szIntroSound);
+	}
+
+	if (m_bDebug)
+	{
+		g_pLTClient->CPrint("LTCYCLE local trail start (%.0f %.0f %.0f) speed=%.0f", vStart.x, vStart.y, vStart.z, m_Speed.GetSpeed());
+	}
+}
+
+void CLightCycleClientMgr::OnLocalCycleOn(bool bOn)
+{
+	if (m_bLocalOn == bOn) return;
+	m_bLocalOn = bOn;
+
+	if (bOn)
+	{
+		m_bLocalCrashed = false;
+		g_pPlayerMgr->SetExternalCamera(LTTRUE);
+		m_fCamYaw = g_pPlayerMgr->GetPlayerYaw();
+		m_fCamGlideStart = g_pLTClient->GetTime();
+		g_pLTClient->GetObjectPos(g_pPlayerMgr->GetCamera(), &m_vCamPos);
+	}
+	else
+	{
+		g_pPlayerMgr->SetExternalCamera(LTFALSE);
+		RemoveLocalModel();
+		m_fRetryTime = -1.0f;
+	}
+}
+
+void CLightCycleClientMgr::UpdateLocalSpeed(float fFrameTime, bool bAccel, bool bBrake)
+{
+	if (m_bLocalCrashed || !m_bLocalTrailStarted) return;
+
+	bool bNearWall = false;
+	LTVector vPoint = GetLocalFloorPoint();
+	for (uint32 i = 0; i < m_Cyclists.size() && !bNearWall; i++)
+	{
+		const Cyclist* pOther = m_Cyclists[i];
+		if (pOther->Trail.IsDerezzing()) continue;
+		float fDist = pOther->Trail.Distance(vPoint, pOther->bLocal);
+		bNearWall = (fDist >= 0.0f && fDist <= m_Speed.GetValues().fMaxWallDist);
+	}
+	float fLoose = m_LooseWalls.Distance(vPoint);
+	bNearWall = bNearWall || (fLoose >= 0.0f && fLoose <= m_Speed.GetValues().fMaxWallDist);
+
+	LTVector vPos;
+	g_pLTClient->GetObjectPos(g_pPlayerMgr->GetMoveMgr()->GetObject(), &vPos);
+	LightCycleZone eZone = GetLightCycleZone(g_pLTClient, vPos);
+	m_Speed.Update(fFrameTime, bAccel, bBrake, bNearWall, eZone);
+
+	static LightCycleZone s_eLastZone = kLightCycleZone_None;
+	if (m_bDebug && eZone != s_eLastZone)
+	{
+		g_pLTClient->CPrint("LTCYCLE local zone %d -> %d at x=%.0f speed=%.0f", (int)s_eLastZone, (int)eZone, vPos.x, m_Speed.GetSpeed());
+	}
+	s_eLastZone = eZone;
+}
+
+void CLightCycleClientMgr::OnLocalTurn(const LTVector& vFloorPoint)
+{
+	Cyclist* pCyclist = FindCyclist(g_pLTClient->GetClientObject());
+	if (!pCyclist || !m_bLocalTrailStarted || m_bLocalCrashed) return;
+
+	pCyclist->Trail.AddCorner(vFloorPoint);
+	SendPoint(LCI_TRAIL_CORNER, vFloorPoint);
+
+	const LIGHTCYCLE_COLOR* pColor = CLightCycleButeMgr::Instance()->GetColor(m_nLocalColorId);
+	const LIGHTCYCLE_TYPE* pType = pColor ? CLightCycleButeMgr::Instance()->GetType(pColor->nCycleType) : NULL;
+	if (pType && pType->szTurnSound[0])
+	{
+		g_pClientSoundMgr->PlaySoundLocal(pType->szTurnSound);
+	}
+
+	m_Speed.OnTurn();
+}
+
+bool CLightCycleClientMgr::OnLocalMove(const LTVector& vFrom, const LTVector& vTo, const LTVector& vWanted)
+{
+	if (!m_bLocalTrailStarted || m_bLocalCrashed) return false;
+
+	LTVector vDims(0, 0, 0);
+	g_pPhysicsLT->GetObjectDims(g_pPlayerMgr->GetMoveMgr()->GetObject(), &vDims);
+	LTVector vFloorFrom(vFrom.x, vFrom.y - vDims.y, vFrom.z);
+	LTVector vFloorTo(vTo.x, vTo.y - vDims.y, vTo.z);
+
+	LTVector vHit;
+	bool bHit = false;
+	float fBest = 0.0f;
+	for (uint32 i = 0; i < m_Cyclists.size(); i++)
+	{
+		const Cyclist* pOther = m_Cyclists[i];
+		if (pOther->Trail.IsDerezzing()) continue;
+		LTVector vTrailHit;
+		if (pOther->Trail.Sweep(vFloorFrom, vFloorTo, pOther->bLocal, &vTrailHit))
+		{
+			float fDist = vFloorFrom.DistSqr(vTrailHit);
+			if (!bHit || fDist < fBest)
+			{
+				bHit = true;
+				fBest = fDist;
+				vHit = vTrailHit;
+			}
+		}
+	}
+
+	LTVector vLooseHit;
+	if (m_LooseWalls.Sweep(vFloorFrom, vFloorTo, &vLooseHit) && (!bHit || vFloorFrom.DistSqr(vLooseHit) < fBest))
+	{
+		bHit = true;
+		vHit = vLooseHit;
+	}
+
+	if (bHit && m_bLocalShield)
+	{
+		// The shield takes one hit into a trail.
+		m_bLocalShield = false;
+		if (m_ActiveFX.IsValid()) g_pClientFXMgr->ShutdownClientFX(&m_ActiveFX);
+		if (m_bDebug) g_pLTClient->CPrint("LTCYCLE local shield takes a trail hit at (%.0f %.0f)", vHit.x, vHit.z);
+		m_vLastFloorPoint = vFloorTo;
+		return false;
+	}
+
+	if (!bHit)
+	{
+		float fWanted = sqrtf((vWanted.x - vFrom.x) * (vWanted.x - vFrom.x) + (vWanted.z - vFrom.z) * (vWanted.z - vFrom.z));
+		float fMoved = sqrtf((vTo.x - vFrom.x) * (vTo.x - vFrom.x) + (vTo.z - vFrom.z) * (vTo.z - vFrom.z));
+		if (fWanted > 1.0f && fMoved < fWanted * kWallCrashRatio)
+		{
+			bHit = true;
+			vHit = vFloorTo;
+		}
+	}
+
+	// Test hook: LT_DEBUG_LIGHTCYCLE=nocrash keeps the local cycle alive, to measure the AI riders.
+	const char* szDebug = getenv("LT_DEBUG_LIGHTCYCLE");
+	if (bHit && szDebug && stricmp(szDebug, "nocrash") == 0)
+	{
+		bHit = false;
+	}
+
+	if (bHit)
+	{
+		LocalCrash(vHit);
+		return true;
+	}
+
+	m_vLastFloorPoint = vFloorTo;
+	return false;
+}
+
+void CLightCycleClientMgr::OnLocalMoved()
+{
+	Cyclist* pCyclist = FindCyclist(g_pLTClient->GetClientObject());
+	if (pCyclist && !pCyclist->bCrashed && m_bLocalTrailStarted)
+	{
+		pCyclist->Trail.SetHead(GetLocalFloorPoint());
+	}
+	UpdateLocalModel();
+}
+
+void CLightCycleClientMgr::ShowRetailText(int nStringId, uint32 nNameId)
+{
+	char szText[256];
+	if (!nStringId || !LoadRetailString(nStringId, szText, sizeof(szText))) return;
+
+	// Some retail texts name a cycle with "%1!s!": nNameId, else the local cycle.
+	const char* szArg = strstr(szText, "%1!s!");
+	if (szArg)
+	{
+		char szName[64] = "";
+		if (nNameId)
+		{
+			LoadRetailString((int)nNameId, szName, sizeof(szName));
+		}
+		for (uint32 i = 0; i < m_Cyclists.size() && !nNameId; i++)
+		{
+			if (m_Cyclists[i]->bLocal && m_Cyclists[i]->nNameId) LoadRetailString(m_Cyclists[i]->nNameId, szName, sizeof(szName));
+		}
+		char szOut[256];
+		LTSNPrintF(szOut, sizeof(szOut), "%.*s%s%s", (int)(szArg - szText), szText, szName, szArg + 5);
+		g_pGameClientShell->CSPrint(szOut);
+		return;
+	}
+	g_pGameClientShell->CSPrint(szText);
+}
+
+void CLightCycleClientMgr::HandlePowerupShow(ILTMessage_Read* pMsg)
+{
+	HOBJECT hObj = pMsg->ReadObject();
+	uint8 nType = pMsg->Readuint8();
+	bool bShown = pMsg->Readbool();
+	if (!hObj || nType >= kLCPowerup_Count) return;
+
+	PowerupFX* pFX = NULL;
+	for (uint32 i = 0; i < m_PowerupFX.size(); i++)
+	{
+		if (m_PowerupFX[i]->hObject == hObj) pFX = m_PowerupFX[i];
+	}
+	if (!pFX)
+	{
+		pFX = debug_new(PowerupFX);
+		pFX->hObject = hObj;
+		m_PowerupFX.push_back(pFX);
+	}
+
+	if (pFX->Link.IsValid()) g_pClientFXMgr->ShutdownClientFX(&pFX->Link);
+	if (bShown)
+	{
+		char szFX[64];
+		LTSNPrintF(szFX, sizeof(szFX), "WORLDS_LCPowerup_%s_pickup", g_aszLCPowerupNames[nType]);
+		LTVector vPos;
+		g_pLTClient->GetObjectPos(hObj, &vPos);
+		CLIENTFX_CREATESTRUCT fxInit(szFX, FXFLAG_LOOP, vPos);
+		g_pClientFXMgr->CreateClientFX(&pFX->Link, fxInit, LTTRUE);
+		if (!pFX->Link.IsValid())
+		{
+			g_pLTClient->CPrint("LightCycleClientMgr: cannot create the powerup FX %s", szFX);
+		}
+	}
+}
+
+void CLightCycleClientMgr::HandlePowerupGive(ILTMessage_Read* pMsg)
+{
+	uint8 nType = pMsg->Readuint8();
+	if (nType >= kLCPowerup_Count) return;
+
+	m_nLocalPowerup = nType;
+	ShowRetailText(kAcquireStringIds[nType]);
+	if (m_bDebug)
+	{
+		g_pLTClient->CPrint("LTCYCLE local powerup %s", g_aszLCPowerupNames[nType]);
+	}
+}
+
+void CLightCycleClientMgr::ActivatePowerup()
+{
+	if (!m_bLocalOn || m_bLocalCrashed || m_nLocalPowerup == kLCPowerup_None) return;
+
+	uint8 nType = m_nLocalPowerup;
+	if (nType == kLCPowerup_Turbo)
+	{
+		m_Speed.StartTurbo(CLightCycleButeMgr::Instance()->GetGlobals().fTurboTime);
+	}
+	else if (nType == kLCPowerup_Shield)
+	{
+		m_bLocalShield = true;
+	}
+
+	// The server does the powerups that touch other cycles or the trails. For the turbo and the shield,
+	// the message only tells the server that the player holds nothing now.
+	float fYaw = g_pPlayerMgr->GetPlayerYaw();
+	CAutoMessage cMsg;
+	cMsg.Writeuint8(MID_LIGHT_CYCLE_INFO);
+	cMsg.Writeuint8(LCI_POWERUP_USE);
+	cMsg.Writeuint8(nType);
+	cMsg.WriteLTVector(GetLocalFloorPoint());
+	cMsg.WriteLTVector(LTVector(sinf(fYaw), 0.0f, cosf(fYaw)));
+	g_pLTClient->SendToServer(cMsg.Read(), MESSAGE_GUARANTEED);
+
+	m_nLocalPowerup = kLCPowerup_None;
+	ShowRetailText(kActivateStringIds[nType]);
+
+	if (m_hLocalModel)
+	{
+		if (m_ActiveFX.IsValid()) g_pClientFXMgr->ShutdownClientFX(&m_ActiveFX);
+		char szFX[64];
+		LTSNPrintF(szFX, sizeof(szFX), "WORLDS_LCPowerup_%s_active", g_aszLCPowerupNames[nType]);
+		CLIENTFX_CREATESTRUCT fxInit(szFX, nType == kLCPowerup_Shield ? FXFLAG_LOOP : 0, m_hLocalModel);
+		g_pClientFXMgr->CreateClientFX(&m_ActiveFX, fxInit, LTTRUE);
+	}
+
+	if (m_bDebug)
+	{
+		g_pLTClient->CPrint("LTCYCLE local uses %s", g_aszLCPowerupNames[nType]);
+	}
+}
+
+void CLightCycleClientMgr::LocalCrash(const LTVector& vPoint)
+{
+	m_bLocalCrashed = true;
+	SendPoint(LCI_CRASH, vPoint);
+
+	if (m_bDebug)
+	{
+		g_pLTClient->CPrint("LTCYCLE local crash at (%.0f %.0f %.0f) t=%.2f", vPoint.x, vPoint.y, vPoint.z, g_pLTClient->GetTime());
+	}
+}
+
+void CLightCycleClientMgr::CreateLocalModel(const LIGHTCYCLE_COLOR* pColor)
+{
+	RemoveLocalModel();
+	if (!pColor) return;
+
+	ObjectCreateStruct createStruct;
+	INIT_OBJECTCREATESTRUCT(createStruct);
+	createStruct.m_ObjectType = OT_MODEL;
+	createStruct.m_Flags = FLAG_VISIBLE;
+	createStruct.m_Flags2 = FLAG2_DYNAMICDIRLIGHT;
+	createStruct.m_Pos = GetLocalFloorPoint();
+	SAFE_STRCPY(createStruct.m_Filename, pColor->szModelFile);
+	for (uint8 i = 0; i < pColor->nNumSkins && i < MAX_MODEL_TEXTURES; i++)
+	{
+		SAFE_STRCPY(createStruct.m_SkinNames[i], pColor->szSkins[i]);
+	}
+	for (uint8 i = 0; i < pColor->nNumRenderStyles && i < MAX_MODEL_RENDERSTYLES; i++)
+	{
+		SAFE_STRCPY(createStruct.m_RenderStyleNames[i], pColor->szRenderStyles[i]);
+	}
+
+	m_hLocalModel = g_pLTClient->CreateObject(&createStruct);
+	if (!m_hLocalModel)
+	{
+		g_pLTClient->CPrint("LightCycleClientMgr: cannot create the cycle model %s", pColor->szModelFile);
+		return;
+	}
+	UpdateLocalModel();
+
+	// The super cycle is open: RiderFX shows the rider on it.
+	if (pColor->szRiderFX[0])
+	{
+		CLIENTFX_CREATESTRUCT fxInit(pColor->szRiderFX, FXFLAG_LOOP, m_hLocalModel);
+		g_pClientFXMgr->CreateClientFX(&m_RiderFX, fxInit, LTTRUE);
+		if (!m_RiderFX.IsValid())
+		{
+			g_pLTClient->CPrint("LightCycleClientMgr: cannot create the rider FX %s", pColor->szRiderFX);
+		}
+	}
+}
+
+void CLightCycleClientMgr::RemoveLocalModel()
+{
+	if (m_ActiveFX.IsValid())
+	{
+		g_pClientFXMgr->ShutdownClientFX(&m_ActiveFX);
+	}
+	if (m_RiderFX.IsValid())
+	{
+		g_pClientFXMgr->ShutdownClientFX(&m_RiderFX);
+	}
+	if (m_hLocalModel)
+	{
+		g_pLTClient->RemoveObject(m_hLocalModel);
+		m_hLocalModel = LTNULL;
+	}
+}
+
+void CLightCycleClientMgr::UpdateLocalModel()
+{
+	if (!m_hLocalModel) return;
+
+	LTRotation rRot(0.0f, g_pPlayerMgr->GetPlayerYaw(), 0.0f);
+	LTVector vPos = GetLocalFloorPoint();
+	g_pLTClient->SetObjectPosAndRotation(m_hLocalModel, &vPos, &rRot);
+}
+
+void CLightCycleClientMgr::Update()
+{
+	// A load restores the cycle physics without a change of the physics model, and resets the camera.
+	bool bCyclePhysics = g_pPlayerMgr->GetMoveMgr()->GetVehicleMgr()->GetPhysicsModel() == PPM_LIGHTCYCLE;
+	if (bCyclePhysics && (!m_bLocalOn || g_pPlayerMgr->IsFirstPerson()))
+	{
+		m_bLocalOn = false;
+		OnLocalCycleOn(true);
+	}
+
+	if (m_bLocalOn && !m_bLocalTrailStarted && FindCyclist(g_pLTClient->GetClientObject()))
+	{
+		StartLocalTrail();
+	}
+
+	if (m_bLocalOn && m_bLocalTrailStarted && !m_bLocalCrashed)
+	{
+		LTVector vPoint = GetLocalFloorPoint();
+		if (vPoint.Dist(m_vLastFloorPoint) > kTeleportDist)
+		{
+			StartLocalTrail();
+		}
+	}
+
+	float fNow = g_pLTClient->GetTime();
+	for (uint32 i = 0; i < m_Cyclists.size(); i++)
+	{
+		Cyclist* pCyclist = m_Cyclists[i];
+		if (pCyclist->bCrashed || pCyclist->Trail.IsEmpty()) continue;
+
+		if (pCyclist->bLocal)
+		{
+			continue;
+		}
+		else if (pCyclist->hObject)
+		{
+			LTVector vPos, vDims;
+			g_pLTClient->GetObjectPos(pCyclist->hObject, &vPos);
+			g_pPhysicsLT->GetObjectDims(pCyclist->hObject, &vDims);
+			vPos.y -= vDims.y;
+			pCyclist->Trail.SetHead(vPos);
+		}
+	}
+
+	m_LooseWalls.Update(fNow, g_pGameClientShell->GetFrameTime());
+	UpdateMissiles(g_pGameClientShell->GetFrameTime());
+
+	if (m_fRetryTime >= 0.0f && fNow >= m_fRetryTime)
+	{
+		m_fRetryTime = -1.0f;
+		ShowRetryQuestion();
+	}
+
+	if (!m_Cyclists.empty() && !m_hCanvas)
+	{
+		CreateCanvas();
+	}
+	if (m_hCanvas)
+	{
+		LTVector vCamPos;
+		g_pLTClient->GetObjectPos(g_pPlayerMgr->GetCamera(), &vCamPos);
+		g_pLTClient->SetObjectPos(m_hCanvas, &vCamPos);
+	}
+}
+
+void CLightCycleClientMgr::UpdateCamera(HOBJECT hCamera)
+{
+	// A level camera (cinematic) keeps the view.
+	if (!m_bLocalOn || !hCamera || g_pPlayerMgr->IsUsingExternalCamera()) return;
+
+	HOBJECT hMoveObj = g_pPlayerMgr->GetMoveMgr()->GetObject();
+	if (!hMoveObj) return;
+
+	float fFrameTime = g_pGameClientShell->GetFrameTime();
+	float fNow = g_pLTClient->GetTime();
+	float fHeading = g_pPlayerMgr->GetPlayerYaw();
+	bool bManual = GetConsoleFloat("LCManualCam", 0.0f) != 0.0f;
+	float fLag = GetConsoleFloat("LCCamLag", 0.0f);
+	bool bThirdPerson = GetConsoleFloat("LCThirdPersonCam", 1.0f) != 0.0f;
+
+	if (bThirdPerson != m_bCamThirdPerson)
+	{
+		// Retail glides LCCSpeed seconds to the other view.
+		m_bCamThirdPerson = bThirdPerson;
+		m_fCamGlideStart = fNow;
+	}
+
+	// The mouse turns the camera when the camera is manual or has a lag (retail 0x101283d6).
+	float aOffsets[3];
+	g_pLTClient->GetAxisOffsets(aOffsets);
+	if (bThirdPerson && (bManual || fLag > 0.0f) && aOffsets[0] != 0.0f)
+	{
+		m_fCamYaw += aOffsets[0];
+		m_fCamLookTime = fNow;
+	}
+	if (bThirdPerson && bManual)
+	{
+		m_fCamPitchOffset = LTCLAMP(m_fCamPitchOffset + RAD2DEG(aOffsets[1]), -kCamManualPitchRange, kCamManualPitchRange);
+		float fZoomDir = (g_pLTClient->IsCommandOn(COMMAND_ID_ZOOM_IN) ? -1.0f : 0.0f) + (g_pLTClient->IsCommandOn(COMMAND_ID_ZOOM_OUT) ? 1.0f : 0.0f);
+		if (fZoomDir != 0.0f)
+		{
+			float fZoom = LTCLAMP(GetConsoleFloat("LCCamZoom", kCamZoomDefault) + fZoomDir * kCamZoomSpeed * fFrameTime, kCamMinZoom, kCamMaxZoom);
+			WriteConsoleFloat("LCCamZoom", fZoom);
+		}
+	}
+
+	// The camera comes back behind the cycle at a constant rate, by the shortest way. A manual camera stays.
+	// With a lag of 1 to 10, it comes back 1 + (lag - 1) / 9 seconds after the last mouse move; with 11, never.
+	bool bFollow = !bThirdPerson || (!bManual && (fLag <= 0.0f ||
+		(fLag < kCamLagNever && fNow - m_fCamLookTime >= 1.0f + (fLag - 1.0f) / 9.0f)));
+	if (!bThirdPerson)
+	{
+		m_fCamYaw = fHeading;
+	}
+	else if (bFollow)
+	{
+		float fDiff = fHeading - m_fCamYaw;
+		while (fDiff > MATH_PI) fDiff -= MATH_CIRCLE;
+		while (fDiff < -MATH_PI) fDiff += MATH_CIRCLE;
+		float fStep = fFrameTime * GetConsoleFloat("LCCamSpeed", kCamSpeedDefault) * kCamSpeedScale;
+		if (fabsf(fDiff) <= fStep)
+		{
+			m_fCamYaw = fHeading;
+		}
+		else
+		{
+			m_fCamYaw += (fDiff > 0.0f) ? fStep : -fStep;
+		}
+	}
+
+	float fZoom = GetConsoleFloat("LCCamZoom", kCamZoomDefault);
+	float fPitch = GetConsoleFloat("LCCamPitch", kCamPitchDefault);
+	float fYaw = GetConsoleFloat("LCCamYaw", kCamYawDefault);
+	if (fPitch < 0.0f || fPitch > 90.0f) fPitch = kCamPitchReset;
+	if (fYaw < 0.0f || fYaw > 360.0f) fYaw = kCamYawReset;
+	fPitch = LTCLAMP(fPitch + (bManual ? m_fCamPitchOffset : 0.0f), 1.0f, 179.0f);
+
+	float fPhi = DEG2RAD(fPitch);
+	float fTheta = 3.0f * MATH_PI - m_fCamYaw + DEG2RAD(fYaw);
+
+	LTVector vTarget;
+	g_pLTClient->GetObjectPos(hMoveObj, &vTarget);
+	LTVector vWanted(vTarget.x + cosf(fTheta) * sinf(fPhi) * fZoom,
+					 vTarget.y + cosf(fPhi) * fZoom,
+					 vTarget.z + sinf(fTheta) * sinf(fPhi) * fZoom);
+	if (!bThirdPerson)
+	{
+		vWanted = vTarget + LTVector(0.0f, kFirstPersonHeight, 0.0f);
+	}
+
+	ClientIntersectQuery iQuery;
+	ClientIntersectInfo iInfo;
+	iQuery.m_Flags = INTERSECT_OBJECTS | IGNORE_NONSOLID | INTERSECT_HPOLY;
+	iQuery.m_From = vTarget;
+	iQuery.m_To = vWanted;
+	iQuery.m_FilterFn = CameraClipFilter;
+	iQuery.m_pUserData = m_hLocalModel;
+	if (g_pLTClient->IntersectSegment(&iQuery, &iInfo))
+	{
+		vWanted = iInfo.m_Point + iInfo.m_Plane.m_Normal;
+	}
+
+	LTVector vPos = vWanted;
+	if (m_fCamGlideStart >= 0.0f)
+	{
+		float fLeft = GetConsoleFloat("LCCSpeed", kCamGlideDefault) - (g_pLTClient->GetTime() - m_fCamGlideStart);
+		if (fLeft > 0.0f && fFrameTime < fLeft)
+		{
+			vPos = m_vCamPos + (vWanted - m_vCamPos) * (fFrameTime / fLeft);
+		}
+		else
+		{
+			m_fCamGlideStart = -1.0f;
+		}
+	}
+
+	m_vCamPos = vPos;
+	if (m_bDebug && m_fCamGlideStart >= 0.0f)
+	{
+		g_pLTClient->CPrint("LTCYCLE camera glide dist=%.0f", vPos.Dist(vTarget));
+	}
+
+	LTRotation rRot(0.0f, m_fCamYaw, 0.0f);
+	if (bThirdPerson)
+	{
+		LTVector vDir = vTarget - vPos;
+		float fHoriz = sqrtf(vDir.x * vDir.x + vDir.z * vDir.z);
+		rRot = LTRotation(atan2f(-vDir.y, fHoriz), atan2f(vDir.x, vDir.z), 0.0f);
+	}
+
+	g_pLTClient->SetObjectPosAndRotation(hCamera, &vPos, &rRot);
+	if (m_hCanvas)
+	{
+		g_pLTClient->SetObjectPos(m_hCanvas, &vPos);
+	}
+}
+
+void CLightCycleClientMgr::ShowRetryQuestion()
+{
+	char szText[256];
+	if (!LoadRetailString(kRetryStringId, szText, sizeof(szText)))
+	{
+		g_pLTClient->CPrint("LightCycleClientMgr: the retail string %d is missing", kRetryStringId);
+		SAFE_STRCPY(szText, "Retry light cycles?");
+	}
+
+	MBCreate mb;
+	mb.eType = LTMB_YESNO;
+	mb.pFn = OnRetryAnswer;
+	mb.pData = this;
+	g_pInterfaceMgr->ShowMessageBox(szText, &mb, 0, LTTRUE);
+}
+
+void CLightCycleClientMgr::OnRetryAnswer(LTBOOL bReturn, void* pData)
+{
+	CLightCycleClientMgr* pMgr = (CLightCycleClientMgr*)pData;
+	if (bReturn || pMgr->m_bRaceSkip)
+	{
+		CAutoMessage cMsg;
+		cMsg.Writeuint8(MID_LIGHT_CYCLE_INFO);
+		cMsg.Writeuint8(LCI_RACE_REPLY);
+		cMsg.Writebool(bReturn ? true : false);
+		g_pLTClient->SendToServer(cMsg.Read(), MESSAGE_GUARANTEED);
+		return;
+	}
+
+	// Retail: without a RACETRIGGERNO target, "no" ends the game with "END OF LINE.".
+	char szText[256];
+	if (!LoadRetailString(kEndOfLineStringId, szText, sizeof(szText)))
+	{
+		g_pLTClient->CPrint("LightCycleClientMgr: the retail string %d is missing", kEndOfLineStringId);
+		SAFE_STRCPY(szText, "END OF LINE.");
+	}
+	MBCreate mb;
+	mb.eType = LTMB_OK;
+	mb.pFn = OnEndOfLine;
+	mb.pData = pMgr;
+	g_pInterfaceMgr->ShowMessageBox(szText, &mb, 0, LTTRUE);
+}
+
+void CLightCycleClientMgr::OnEndOfLine(LTBOOL /*bReturn*/, void* /*pData*/)
+{
+	g_pInterfaceMgr->MissionFailed(kEndOfLineStringId);
+}
+
+void CLightCycleClientMgr::CreateCanvas()
+{
+	ObjectCreateStruct createStruct;
+	INIT_OBJECTCREATESTRUCT(createStruct);
+	createStruct.m_ObjectType = OT_CANVAS;
+	createStruct.m_Flags = FLAG_VISIBLE | FLAG_FOGDISABLE;
+	g_pLTClient->GetObjectPos(g_pPlayerMgr->GetCamera(), &createStruct.m_Pos);
+
+	m_hCanvas = g_pLTClient->CreateObject(&createStruct);
+	if (!m_hCanvas)
+	{
+		g_pLTClient->CPrint("LightCycleClientMgr: cannot create the trail canvas. The trails are not drawn.");
+		return;
+	}
+	g_pLTClient->SetCanvasFn(m_hCanvas, DrawCanvas, this);
+	g_pLTClient->SetCanvasRadius(m_hCanvas, 1000000.0f);
+}
+
+void CLightCycleClientMgr::DrawCanvas(HLOCALOBJ /*hObj*/, void* pUser)
+{
+	((CLightCycleClientMgr*)pUser)->Draw(g_pLTClient->GetDrawPrim());
+}
+
+void CLightCycleClientMgr::Draw(ILTDrawPrim* pDraw)
+{
+	HLOCALOBJ hCamera = g_pPlayerMgr->GetCamera();
+	if (!pDraw || !hCamera) return;
+
+	pDraw->SetCamera(hCamera);
+	pDraw->SetTransformType(DRAWPRIM_TRANSFORM_WORLD);
+	pDraw->SetTexture(LTNULL);
+	pDraw->SetColorOp(DRAWPRIM_NOCOLOROP);
+	pDraw->SetAlphaBlendMode(DRAWPRIM_BLEND_MOD_SRCALPHA);
+	pDraw->SetZBufferMode(DRAWPRIM_ZRO);
+	pDraw->SetAlphaTestMode(DRAWPRIM_NOALPHATEST);
+	pDraw->SetCullMode(DRAWPRIM_CULL_NONE);
+	pDraw->SetFogEnable(false);
+
+	float fNow = g_pLTClient->GetTime();
+	for (uint32 c = 0; c < m_Cyclists.size(); c++)
+	{
+		DrawTrail(pDraw, m_Cyclists[c]->Trail, m_Cyclists[c]->nColorId, fNow);
+	}
+	for (uint32 w = 0; w < m_LooseWalls.GetNumWalls(); w++)
+	{
+		DrawTrail(pDraw, m_LooseWalls.GetWall(w).Trail, m_LooseWalls.GetWall(w).nColorId, fNow);
+	}
+}
+
+void CLightCycleClientMgr::DrawTrail(ILTDrawPrim* pDraw, const CLightCycleTrail& trail, uint8 nColorId, float fNow)
+{
+	if (trail.IsEmpty() || trail.IsGone(fNow)) return;
+
+	const LIGHTCYCLE_COLOR* pColor = CLightCycleButeMgr::Instance()->GetColor(nColorId);
+	uint8 r = pColor ? pColor->nRed : 255, g = pColor ? pColor->nGreen : 255, b = pColor ? pColor->nBlue : 255;
+	float fHeight = LIGHTCYCLE_WALL_HEIGHT * trail.GetHeightScale(fNow);
+	LTVector vUp(0.0f, fHeight, 0.0f);
+	LTVector vEdge(0.0f, LTMIN(kTopEdgeHeight, fHeight), 0.0f);
+
+	uint32 nPoints = trail.GetNumPoints();
+	for (uint32 i = 0; i < nPoints; i++)
+	{
+		const LTVector& vA = trail.GetPoint(i);
+		const LTVector& vB = (i + 1 < nPoints) ? trail.GetPoint(i + 1) : trail.GetHead();
+		if (i + 1 >= nPoints && !trail.HasHead()) break;
+
+		LT_POLYG4 wall;
+		SetVert(wall.verts[0], vA, r, g, b, 200);
+		SetVert(wall.verts[1], vB, r, g, b, 200);
+		SetVert(wall.verts[2], vB + vUp, r, g, b, 110);
+		SetVert(wall.verts[3], vA + vUp, r, g, b, 110);
+		pDraw->DrawPrim(&wall, 1);
+
+		LT_POLYG4 edge;
+		uint8 er = (uint8)LTMIN(255, r + 100), eg = (uint8)LTMIN(255, g + 100), eb = (uint8)LTMIN(255, b + 100);
+		SetVert(edge.verts[0], vA + vUp - vEdge, er, eg, eb, 255);
+		SetVert(edge.verts[1], vB + vUp - vEdge, er, eg, eb, 255);
+		SetVert(edge.verts[2], vB + vUp, er, eg, eb, 255);
+		SetVert(edge.verts[3], vA + vUp, er, eg, eb, 255);
+		pDraw->DrawPrim(&edge, 1);
+	}
+}
+
+void CLightCycleClientMgr::HandleMissileFire(ILTMessage_Read* pMsg)
+{
+	ClientMissile* pMissile = debug_new(ClientMissile);
+	pMissile->nId = pMsg->Readuint16();
+	pMissile->vPos = pMsg->ReadLTVector() + LTVector(0.0f, kMissileHeight, 0.0f);
+	pMissile->vDir = pMsg->ReadLTVector();
+
+	ObjectCreateStruct createStruct;
+	INIT_OBJECTCREATESTRUCT(createStruct);
+	createStruct.m_ObjectType = OT_NORMAL;
+	createStruct.m_Pos = pMissile->vPos;
+	createStruct.m_Rotation = LTRotation(pMissile->vDir, LTVector(0.0f, 1.0f, 0.0f));
+	pMissile->hObject = g_pLTClient->CreateObject(&createStruct);
+	if (pMissile->hObject)
+	{
+		CLIENTFX_CREATESTRUCT fxInit(kMissileFX, FXFLAG_LOOP, pMissile->hObject);
+		g_pClientFXMgr->CreateClientFX(&pMissile->FX, fxInit, LTTRUE);
+	}
+	g_pClientSoundMgr->PlaySoundFromPos(pMissile->vPos, kMissileFireSound);
+	m_Missiles.push_back(pMissile);
+}
+
+void CLightCycleClientMgr::RemoveMissile(uint32 i)
+{
+	ClientMissile* pMissile = m_Missiles[i];
+	if (pMissile->FX.IsValid()) g_pClientFXMgr->ShutdownClientFX(&pMissile->FX);
+	if (pMissile->hObject) g_pLTClient->RemoveObject(pMissile->hObject);
+	debug_delete(pMissile);
+	m_Missiles.erase(m_Missiles.begin() + i);
+}
+
+void CLightCycleClientMgr::ClearMissiles()
+{
+	while (!m_Missiles.empty())
+	{
+		RemoveMissile((uint32)m_Missiles.size() - 1);
+	}
+}
+
+void CLightCycleClientMgr::HandleMissileEnd(ILTMessage_Read* pMsg)
+{
+	uint16 nId = pMsg->Readuint16();
+	LTVector vPoint = pMsg->ReadLTVector() + LTVector(0.0f, kMissileHeight, 0.0f);
+	for (uint32 i = 0; i < m_Missiles.size(); i++)
+	{
+		if (m_Missiles[i]->nId != nId) continue;
+		LTRotation rRot(m_Missiles[i]->vDir, LTVector(0.0f, 1.0f, 0.0f));
+		CLIENTFX_CREATESTRUCT fxInit(kMissileImpactFX, 0, vPoint, rRot);
+		g_pClientFXMgr->CreateClientFX(LTNULL, fxInit, LTTRUE);
+		RemoveMissile(i);
+		return;
+	}
+}
+
+void CLightCycleClientMgr::HandleDialog(ILTMessage_Read* pMsg)
+{
+	uint32 nSound = pMsg->Readuint32();
+	bool bLocal = pMsg->Readbool();
+	LTVector vPos = pMsg->ReadLTVector();
+	float fRadius = pMsg->Readfloat();
+
+	char szFile[128] = "";
+	g_pClientSoundMgr->GetSoundFilenameFromId("Dialogue", nSound, szFile, sizeof(szFile));
+	if (!szFile[0])
+	{
+		g_pLTClient->CPrint("LTCYCLE dialog: no file for dialogue sound %u", nSound);
+		return;
+	}
+	if (m_bDebug) g_pLTClient->CPrint("LTCYCLE dialog: play %s", szFile);
+	if (bLocal)
+	{
+		g_pClientSoundMgr->PlaySoundLocal(szFile, SOUNDPRIORITY_PLAYER_HIGH, 0, SMGR_DEFAULT_VOLUME, 1.0f, SPEECH_SOUND_CLASS);
+	}
+	else
+	{
+		g_pClientSoundMgr->PlaySoundFromPos(vPos, szFile, fRadius, SOUNDPRIORITY_PLAYER_HIGH, 0, SMGR_DEFAULT_VOLUME, 1.0f, -1.0f,
+			SPEECH_SOUND_CLASS);
+	}
+}
+
+void CLightCycleClientMgr::HandleSever(ILTMessage_Read* pMsg)
+{
+	uint16 nId = pMsg->Readuint16();
+	LTVector vPoint = pMsg->ReadLTVector();
+	Cyclist* pCyclist = FindCyclistById(nId);
+	if (!pCyclist) return;
+
+	std::vector<LTVector> cut;
+	if (pCyclist->Trail.SeverAt(vPoint, cut))
+	{
+		m_LooseWalls.AddSevered(pCyclist->nColorId, cut, g_pLTClient->GetTime());
+	}
+}
+
+void CLightCycleClientMgr::UpdateMissiles(float fFrameTime)
+{
+	float fSpeed = CLightCycleButeMgr::Instance()->GetGlobals().fMissileSpeed;
+	for (uint32 i = 0; i < m_Missiles.size(); i++)
+	{
+		ClientMissile* pMissile = m_Missiles[i];
+		pMissile->vPos += pMissile->vDir * (fSpeed * fFrameTime);
+		if (pMissile->hObject) g_pLTClient->SetObjectPos(pMissile->hObject, &pMissile->vPos);
+	}
+}
+
+void CLightCycleClientMgr::ToggleManualCamera()
+{
+	bool bManual = GetConsoleFloat("LCManualCam", 0.0f) == 0.0f;
+	WriteConsoleFloat("LCManualCam", bManual ? 1.0f : 0.0f);
+	m_fCamPitchOffset = 0.0f;
+	if (m_bDebug) g_pLTClient->CPrint("LTCYCLE camera manual %d", (int)bManual);
+}
+
+void CLightCycleClientMgr::ToggleCameraView()
+{
+	bool bThirdPerson = GetConsoleFloat("LCThirdPersonCam", 1.0f) == 0.0f;
+	WriteConsoleFloat("LCThirdPersonCam", bThirdPerson ? 1.0f : 0.0f);
+	if (m_bDebug) g_pLTClient->CPrint("LTCYCLE camera third person %d", (int)bThirdPerson);
+}

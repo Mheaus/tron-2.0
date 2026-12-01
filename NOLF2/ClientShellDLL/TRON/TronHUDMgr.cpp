@@ -67,14 +67,18 @@ CTronHUDMgr::~CTronHUDMgr()
 LTBOOL CTronHUDMgr::Init()
 {
 	//crosshair should be first so that it is rendered first (potential overlap)
+	m_itemArray.push_back(&m_CamFX);
+	m_itemArray.push_back(&m_IONodeCam);
 	m_itemArray.push_back(&m_Crosshair);
 	m_itemArray.push_back(&m_DamageDir);
 
 	m_itemArray.push_back(&m_Weapons);
 	m_itemArray.push_back(&m_Version);
+	m_itemArray.push_back(&m_BuildNoteCount);
 
 	// Tron-specific items
 	m_itemArray.push_back(&m_Permissions);
+	m_itemArray.push_back(&m_Profiler);
 	m_itemArray.push_back(&m_HealthEnergy);
 
 	m_itemArray.push_back(&m_Armor);
@@ -84,6 +88,10 @@ LTBOOL CTronHUDMgr::Init()
 	m_itemArray.push_back(&m_Weapon);
 	m_itemArray.push_back(&m_WpnChooser);
 	m_itemArray.push_back(&m_AmmoChooser);
+	m_itemArray.push_back(&m_LightCycle);
+	m_itemArray.push_back(&m_Pings);
+	m_itemArray.push_back(&m_Procedurals);
+	m_itemArray.push_back(&m_SubChooser);
 
 	g_pCrosshair = &m_Crosshair;
 

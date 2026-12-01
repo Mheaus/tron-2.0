@@ -36,21 +36,43 @@ public:
 
 	LTBOOL		Init(const char* szAttributeFile = "Attributes\\Inventory.txt") override;
 
-	// Adds a note by its name, once. Returns false for an unknown name.
-	bool		Add(const char* pszName);
+	enum { kUnknownPlace = 0xFF };
+
+	// Adds a note by its name, once, with the mission and level where the player got it.
+	// Returns NULL for an unknown name. pbNew gets false if the player already has the note.
+	const Note*	Add(const char* pszName, uint8 nMission, uint8 nLevel, bool* pbNew = LTNULL);
 	void		Clear() { m_aAcquired.clear(); }
+
+	// The notes of this type that the player has. A mission or level of kUnknownPlace matches all.
+	uint32		CountType(int nType, uint8 nMission = kUnknownPlace, uint8 nLevel = kUnknownPlace) const;
+
+	// A note of the table, acquired or not. NULL for an unknown name.
+	const Note*	FindNote(const char* pszName) const;
 
 	uint32		GetCount() const { return (uint32)m_aAcquired.size(); }
 	const Note*	Get(uint32 nIndex) const;
 
+	// Retail note byte +7: the player opened the note in the Help Files menu.
+	bool		IsRead(uint32 nIndex) const;
+	void		SetRead(uint32 nIndex);
+
 	void		Save(ILTMessage_Write *pMsg);
-	void		Load(ILTMessage_Read *pMsg);
+	// bHasPlace: the save stores the mission and level of each note (save version 12 and later).
+	// bHasRead: the save stores the read flag of each note (save version 16 and later).
+	void		Load(ILTMessage_Read *pMsg, bool bHasPlace, bool bHasRead);
 
 private:
 	int			Find(const char* pszName) const;
 
 	std::vector<Note>	m_aNotes;
-	std::vector<int>	m_aAcquired;	// indices into m_aNotes, in the order the player got them
+	struct Acquired
+	{
+		int		nIndex;		// into m_aNotes
+		uint8	nMission;
+		uint8	nLevel;
+		bool	bRead;
+	};
+	std::vector<Acquired>	m_aAcquired;	// in the order the player got them
 };
 
 #endif

@@ -15,10 +15,14 @@
 #pragma once
 #endif // _MSC_VER > 1000
 
+#include "PopupText.h"
+#include <string>
 #include "BaseScreen.h"
 #include "BaseScaleFX.h"
 #include "ArcCtrl.h"
 #include "ProceduralCtrl.h"
+#include "OptimizerCtrl.h"
+#include "RatingCtrl.h"
 #include "SubroutineMgr.h"
 #include "ClientUtilities.h"
 
@@ -51,6 +55,7 @@ public:
 	LTBOOL		OnMouseMove(int x, int y);
 	LTBOOL		OnLButtonDown(int x, int y);
 	LTBOOL		OnRButtonDown(int x, int y);
+	LTBOOL		OnLButtonDblClick(int x, int y);
 	LTBOOL		HandleKeyDown(int key, int rep);
 	LTBOOL		HandleKeyUp(int key);
 	void		Escape();
@@ -62,7 +67,16 @@ public:
 
 	void		Compile();
 
+	// Retail 1007da90: the screen shows this help once, at the end of its next intro.
+	void		SetPendingHelp(uint32 nTextId, uint8 nPopupId, const char* pszImage);
+
 protected:
+	bool		ClosePendingHelp();
+	CPopupText	m_HelpPopup;
+	uint32		m_nPendingHelpId;
+	uint8		m_nPendingHelpPopup;
+	std::string	m_sPendingHelpImage;
+
 	// The retail screen turns the screen glow off while it is open.
 	int			m_nSavedScreenGlow;
 	bool		m_bCloseKeyDown;
@@ -76,6 +90,7 @@ protected:
 
 	void		PickupSubroutine(PlayerSubroutine * pSub);
 	void		PutSubroutineBack(bool bKeepIcon = true);
+	void		CreateOptimizer();
 
 	// mouse button handlers
 	void		OnPickupClick(int x, int y);
@@ -108,11 +123,25 @@ protected:
 
 	// Retail controls on the hub pieces
 	CLTGUITextCtrl *	m_pSysNameCtrl;
+	CLTGUITextCtrl *	m_pClearCtrl;
+	CLTGUITextCtrl *	m_pToolTipTitleCtrl;
 	CLTGUIToggle *		m_pToolTipToggle;
 	LTBOOL				m_bAlwaysShowToolTip;
 	bool				m_bToolTipKeyDown;
 	void		ClearMemory();
 	void		UpdateSysName();
+	void		CreateProceduralDocks();
+	void		CreateProceduralDock(int iSlot);
+	bool		m_bPiecesBuilt;		// the hub exists, so a dock can attach to it
+	void		PlaySubroutineSound(const char* pszPlain, const char* pszPrefix, PlayerSubroutine * pSub);
+
+	// Retail build note count: the icon and "<got> / <all> Total" of the game
+	CUIPolyString*	m_pBuildNoteStr;
+	HTEXTURE		m_hBuildNoteIcon;
+	LT_POLYFT4		m_BuildNoteIconPoly;
+	void		CreateBuildNoteCount();
+	void		DestroyBuildNoteCount();
+	void		RenderBuildNoteCount();
 
 	// Retail tooltip: a framed box next to the mouse
 	uint32		m_nToolTipColor;
@@ -125,10 +154,17 @@ protected:
 	TextColorRuns m_HotColorRuns;
 	void		CreateHotStr(const char* szText);
 	void		PlaceHotInfo();
+	void		PlaceAtAnchor(float fBoxW, float fBoxH, float fScreenW, float fScreenH, float & x, float & y) const;
 	bool		IsToolTipVisible();
 
 	void		BuildHotSubInfo();
 	void		BuildHotProcInfo();
+	void		BuildHotOptimizerInfo();
+	bool		HasOptimizer() const;
+	bool		IsOptimizerHot() const;
+	bool		CanDropInMemory(int iSegment, PlayerSubroutine *& pOccupied);
+	void		PlayMemoryHoverSound();
+	void		PlayToolTipToggleSound();
 	void		ShowHotInfo();
 	void		KillHotInfo();
 
@@ -136,7 +172,9 @@ protected:
 	void		DestroyMenuPieces();
 
 	void		UpdateMenuPieces();
-	HOBJECT		CreateMenuPiece(INT_MENUPIECE * pSubModel);
+	HOBJECT		CreateMenuPiece(INT_MENUPIECE * pSubModel, bool bVisible = true);
+	void		ShowIntroControls(bool bShow);
+	void		ShowPiece(HOBJECT hObj);
 	void		CreateBrowser(const char* szPieceName, CArcCtrl &libraryCtrl);
 
 	int			m_nCombatLibSize;
@@ -168,6 +206,10 @@ protected:
 
 	PlayerSubroutine * m_pHotSub;
 	PlayerSubroutine * m_pCursorSub;
+	bool				m_bToolTipToggleWasOn;
+	int					m_nLastDropSegment;		// memory segment of the last hover sound, or -1
+	bool				m_bOptimizerTipUsed;	// the optimizer tooltip shows the used text
+	COptimizerCtrl		m_OptimizerCtrl;	// the optimizer that opened the screen, if any
 
 	Procedural * m_pHotProc;
 
@@ -182,6 +224,22 @@ protected:
 
 	void		UpdatePieceAnimsAndParents();
 	HOBJECT		FindPieceObject(const char* szName);
+
+	// Retail performance ratings in the hub centre (+0x2100 and +0x2214).
+	CBuildPointsBar	m_PointsBar;
+	CRatingCtrl		m_RatingCtrl[NUM_RATINGS];
+	bool			m_bRatingsCreated;
+	CRatingCtrl *	m_pHotRating;
+	bool			m_bPointsBarHot;
+	bool			m_bHotAnchor;	// the tooltip sits at m_HotAnchor, not at the mouse
+	LTIntPt			m_HotAnchor;
+	void		CreateRatings();
+	void		DestroyRatings();
+	bool		AreRatingsActive() const;
+	void		UpdateRatings();
+	bool		OnRatingsMouseMove(int x, int y);
+	void		BuildHotRatingInfo();
+	CBaseScaleFX *	CreateLoosePiece(const char* szName);
 };
 
 #endif // _SCREEN_SUBROUTINES_H_

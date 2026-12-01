@@ -297,6 +297,15 @@ class CAI : public CCharacter, public IAISensing
         LTBOOL HasWeapon(EnumAIWeaponType eWeaponType);
         LTBOOL HasDangerousWeapon();
 
+#ifdef _TRONBUILD
+		// Retail Tron attack sides, from the AttackLeftMaxDist, AttackRightMaxDist and
+		// AttackCenterMaxDist brain data. The target visibility test starts at the current side.
+		void InitAttackSides();
+		bool HasAttackSides() const { return !m_aAttackSides.empty(); }
+		// If bKeepSide is false, the AI first moves to its next enabled side.
+		LTVector GetAttackSideCheckPosition( bool bKeepSide );
+#endif
+
 		virtual void SetDeflecting( float fDuration );
 
 		// Object methods (attachments)
@@ -541,6 +550,9 @@ class CAI : public CCharacter, public IAISensing
         CString		m_sQueuedCommands;			// Our queued commands
 		LTBOOL		m_bInitializedAttachments;
 		bool		m_bIsCinematicAI;			// Are an AI in a cinematic
+#ifdef _TRONBUILD
+		char		m_szAlignmentOverride[64];	// World Alignment property, used instead of the template alignment
+#endif
 
 		// Sound
 
@@ -563,6 +575,31 @@ class CAI : public CCharacter, public IAISensing
 		EnumAnimProp			m_ePrimaryWeaponProp;					// Anim prop for primary weapon.
 		int						m_cDroppedWeapons;
 		DroppedWeapon			m_aDroppedWeapons[AI_MAX_WEAPONS];		// Array of weapons we've dropped.
+
+#ifdef _TRONBUILD
+		enum EnumAttackSide
+		{
+			kAttackSide_None,
+			kAttackSide_Left,
+			kAttackSide_Right,
+			kAttackSide_Center,
+		};
+
+		struct AttackSide
+		{
+			EnumAttackSide	eSide;
+			LTFLOAT			fOffset;
+			bool			bEnabled;
+		};
+
+		void DisableAttackSidesOfDestroyedArms();
+		void NextAttackSide();
+
+		std::vector<AttackSide>	m_aAttackSides;
+		AttackSide				m_CurAttackSide;
+		// SelectWeaponBasedOnVisibility: the weapon follows the attack side.
+		bool					m_bWeaponFollowsSide;
+#endif
 
 		// Objects
 
@@ -671,9 +708,14 @@ class CAI : public CCharacter, public IAISensing
 		LTBOOL		m_bAlwaysActivate;			// Do we always activate regardless of our state
 #ifdef _TRONBUILD
 		// Tron levels show an ask, listen or say icon on an AI that the player can talk to now.
-		enum { kTalkIcon_Ask = 1, kTalkIcon_Listen = 2, kTalkIcon_Say = 4 };
+		// One icon at a time, as retail. The values are the retail icon types.
+		enum { kTalkIcon_None = 0, kTalkIcon_Ask = 1, kTalkIcon_Say = 2, kTalkIcon_Listen = 3 };
 		uint8		m_nTalkIcons;
+		uint32		m_nTalkIconStringId;
 		bool		CanActivateNow();
+		void		TalkIconOn(uint8 nIcon, uint32 nStringId);
+		void		SendTalkIconProperty(HOBJECT hSender, ILTMessage_Read *pMsg);
+		void		TalkIconOff();
 #endif
 		LTBOOL		m_bPreserveActiveCmds;		// Should we not delete our active cmd's when used?
 		bool		m_bUnconscious;

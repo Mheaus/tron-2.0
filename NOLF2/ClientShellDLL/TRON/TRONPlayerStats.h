@@ -191,11 +191,13 @@ public:
 	void SetJetVersion(uint16 iVersion);
 	void GetJetVersion(uint16 &iVersion);
 	void IncrementJetVersion(uint8 iVersionPoints);
+	void OnBuildPointsChanged(int nOldVersion, int nNewVersion);
 
 	// Performance Ratings
 	int8	GetRating(PerformanceRating p) {return m_RatingMgr.GetRating(p);}
 	void	SetPerformanceRating(PerformanceRating p, int i) {m_RatingMgr.SetPerformanceRating(p,i);}
 	void	GivePlayerAdditive(char * pName) {m_RatingMgr.GivePlayerAdditive(pName);}
+	CRatingMgr& GetRatingMgr() {return m_RatingMgr;}
 
 	// Subroutine Armor
     void    UpdateSubroutineArmor(float fArmor, float fVirus, float fScalar);
