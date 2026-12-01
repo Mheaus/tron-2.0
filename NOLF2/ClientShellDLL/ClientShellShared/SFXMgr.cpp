@@ -733,6 +733,7 @@ void CSFXMgr::HandleSFXMsg(HLOCALOBJ hObj, ILTMessage_Read *pMsg)
 		break;
 
 #ifdef _TRONBUILD
+		case SFX_PRANKSTERPROJECTILE_ID:
 		case SFX_CLIENTFXANDACTIVATETYPE_ID:
 		case SFX_CLIENTFXUSER_ID:
 		case SFX_SPECTATOROBJECT_ID:
@@ -1437,6 +1438,12 @@ CSpecialFX* CSFXMgr::CreateSFX(uint8 nId, SFXCREATESTRUCT *psfxCreateStruct,
 		break;
 
 #ifdef _TRONBUILD
+		case SFX_PRANKSTERPROJECTILE_ID:
+		{
+			pSFX = debug_new( CPranksterProjectileFX );
+		}
+		break;
+
 		case SFX_CLIENTFXANDACTIVATETYPE_ID:
 		{
 			pSFX = debug_new( CClientFXAndActivateTypeFX );

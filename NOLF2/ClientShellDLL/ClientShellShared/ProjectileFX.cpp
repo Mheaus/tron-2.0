@@ -116,15 +116,16 @@ LTBOOL CProjectileFX::Init(SFXCREATESTRUCT* psfxCreateStruct)
 
 #ifdef _TRONBUILD
 // Retail 0x1019d7d0: the effect loops and follows the projectile. A new start stops the effect before it.
+// An empty name only stops the effect: the Prankster Bit sends one when it hides.
 void CProjectileFX::StartClientFX(char const *pszFXName)
 {
-	if ( !pszFXName || '\0' == pszFXName[ 0 ] )
-	{
-		return;
-	}
 	if ( m_linkClientFX.IsValid() )
 	{
 		g_pClientFXMgr->ShutdownClientFX( &m_linkClientFX );
+	}
+	if ( !pszFXName || '\0' == pszFXName[ 0 ] )
+	{
+		return;
 	}
 	CLIENTFX_CREATESTRUCT fxInit( pszFXName, FXFLAG_LOOP, m_hServerObject );
 	g_pLTClient->GetObjectPos( m_hServerObject, &fxInit.m_vPos );

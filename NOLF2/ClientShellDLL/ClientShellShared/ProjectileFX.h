@@ -124,4 +124,14 @@ class CProjectileFX : public CSpecialFX
 
 };
 
+#ifdef _TRONBUILD
+// Retail CSHELL.DLL vtable 0x101e87e0: the projectile effect of the Prankster Bit.
+class CPranksterProjectileFX : public CProjectileFX
+{
+	public :
+
+		virtual uint32 GetSFXID() { return SFX_PRANKSTERPROJECTILE_ID; }
+};
+#endif
+
 #endif // __PROJECTILE_FX_H__
