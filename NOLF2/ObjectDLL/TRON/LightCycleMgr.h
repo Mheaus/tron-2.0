@@ -68,6 +68,8 @@ class CLightCycleMgr
 		// KILLALLAILC: every AI rider crashes where it is.
 		void	KillAllAI();
 
+		void	EnableDialog(bool bEnable) { m_bDialogEnabled = bEnable; }
+
 		// Tests a move of the cycle of hObj against all the trails. With nHalfWidth >= 0, the test is the crash
 		// test of retail, with a move of that half width (see CLightCycleTrail::SweepWide).
 		bool	TestMove(HOBJECT hObj, const LTVector& vFrom, const LTVector& vTo, LTVector* pvHit, int nHalfWidth = -1) const;
@@ -152,6 +154,8 @@ class CLightCycleMgr
 		uint16					m_nNextMissileId;
 		CLightCycleLooseWalls	m_LooseWalls;
 		CLightCycleDialog		m_Dialog;
+		// ENABLELCDIALOG: the riders speak only when it is on (retail default: on).
+		bool					m_bDialogEnabled;
 		uint16					m_nNextId;
 		bool					m_bDebug;
 		mutable HOBJECT			m_hLastHitOwner;

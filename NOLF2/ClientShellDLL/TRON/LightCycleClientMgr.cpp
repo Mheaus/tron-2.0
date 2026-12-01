@@ -117,6 +117,7 @@ CLightCycleClientMgr::CLightCycleClientMgr()
 	m_fCamGlideStart = -1.0f;
 	m_vCamPos.Init();
 	m_bCamThirdPerson = true;
+	m_fCamMaxZoom = kCamMaxZoom;
 	m_fCamLookTime = 0.0f;
 	m_fCamPitchOffset = 0.0f;
 }
@@ -208,6 +209,7 @@ void CLightCycleClientMgr::OnEnterWorld()
 	m_hCanvas = LTNULL;
 	m_hLocalModel = LTNULL;
 	m_fRetryTime = -1.0f;
+	m_fCamMaxZoom = kCamMaxZoom;
 	CLightCycleGame::Instance().OnEnterWorld();
 }
 
@@ -243,6 +245,23 @@ void CLightCycleClientMgr::OnMessage(ILTMessage_Read* pMsg)
 		case LCI_RACE_SKIP:
 			m_bRaceSkip = pMsg->Readbool();
 			break;
+
+		case LCI_MAX_ZOOM:
+		{
+			m_fCamMaxZoom = pMsg->Readfloat();
+			float fZoom = GetConsoleFloat("LCCamZoom", kCamZoomDefault);
+			if (fZoom > m_fCamMaxZoom && m_fCamMaxZoom >= kCamMinZoom) WriteConsoleFloat("LCCamZoom", m_fCamMaxZoom);
+			if (m_bDebug) g_pLTClient->CPrint("LTCYCLE camera max zoom %.0f", m_fCamMaxZoom);
+		}
+		break;
+
+		case LCI_CAMERA_VIEW:
+		{
+			bool bThirdPerson = pMsg->Readuint8() != 0;
+			WriteConsoleFloat("LCThirdPersonCam", bThirdPerson ? 1.0f : 0.0f);
+			if (m_bDebug) g_pLTClient->CPrint("LTCYCLE camera view %s person", bThirdPerson ? "third" : "first");
+		}
+		break;
 
 		case LCI_GAME_SETTINGS:
 			CLightCycleGame::Instance().OnGameSettings(pMsg);
@@ -1169,7 +1188,7 @@ void CLightCycleClientMgr::UpdateCamera(HOBJECT hCamera)
 	float fZoomDir = (g_pLTClient->IsCommandOn(COMMAND_ID_ZOOM_IN) ? -1.0f : 0.0f) + (g_pLTClient->IsCommandOn(COMMAND_ID_ZOOM_OUT) ? 1.0f : 0.0f);
 	if (fZoomDir != 0.0f)
 	{
-		float fZoom = LTCLAMP(GetConsoleFloat("LCCamZoom", kCamZoomDefault) + fZoomDir * kCamZoomSpeed * fFrameTime, kCamMinZoom, kCamMaxZoom);
+		float fZoom = LTCLAMP(GetConsoleFloat("LCCamZoom", kCamZoomDefault) + fZoomDir * kCamZoomSpeed * fFrameTime, kCamMinZoom, LTMAX(kCamMinZoom, m_fCamMaxZoom));
 		WriteConsoleFloat("LCCamZoom", fZoom);
 		if (m_bDebug) g_pLTClient->CPrint("LTCYCLE camera zoom %.0f", fZoom);
 	}

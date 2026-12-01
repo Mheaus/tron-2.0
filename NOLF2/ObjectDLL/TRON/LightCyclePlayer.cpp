@@ -62,6 +62,33 @@ bool CLightCyclePlayer::OnTrigger(const CParsedMsg& cMsg)
 		return true;
 	}
 
+	static CParsedMsg::CToken s_cTok_MaxZoom("MAXZOOM");
+	static CParsedMsg::CToken s_cTok_ThirdPersonCam("3PCAM");
+	static CParsedMsg::CToken s_cTok_FirstPersonCam("1PCAM");
+	static CParsedMsg::CToken s_cTok_EnableDialog("ENABLELCDIALOG");
+	if (cCommand == s_cTok_MaxZoom)
+	{
+		if (cMsg.GetArgCount() > 1) SendSubMsg(LCI_MAX_ZOOM, -1, (float)atof(cMsg.GetArg(1)));
+		return true;
+	}
+	if (cCommand == s_cTok_ThirdPersonCam || cCommand == s_cTok_FirstPersonCam)
+	{
+		SendSubMsg(LCI_CAMERA_VIEW, cCommand == s_cTok_ThirdPersonCam ? 1 : 0, -1.0f);
+		return true;
+	}
+	if (cCommand == s_cTok_EnableDialog)
+	{
+		// Retail: no argument, or an argument that starts with t, y or 1, turns the dialogue on.
+		bool bEnable = true;
+		if (cMsg.GetArgCount() > 1)
+		{
+			char c = cMsg.GetArg(1).c_str()[0];
+			bEnable = (c == 't' || c == 'T' || c == 'y' || c == 'Y' || c == '1');
+		}
+		if (g_pLightCycleMgr) g_pLightCycleMgr->EnableDialog(bEnable);
+		return true;
+	}
+
 	if (cCommand == s_cTok_KillAllAI)
 	{
 		if (g_pLightCycleMgr) g_pLightCycleMgr->KillAllAI();

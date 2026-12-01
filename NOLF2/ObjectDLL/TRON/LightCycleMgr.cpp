@@ -45,6 +45,7 @@ namespace
 CLightCycleMgr::CLightCycleMgr()
 {
 	m_bDebug = false;
+	m_bDialogEnabled = true;
 	m_hLastHitOwner = LTNULL;
 	m_nNextId = 0;
 	m_nNextMissileId = 0;
@@ -221,6 +222,7 @@ HOBJECT CLightCycleMgr::FindNearestAI(const LTVector& vPoint) const
 
 void CLightCycleMgr::RequestDialog(HOBJECT hSpeaker, int nKind)
 {
+	if (!m_bDialogEnabled) return;
 	const Cyclist* pCyclist = FindCyclist(hSpeaker);
 	if (!pCyclist) return;
 	HOBJECT hPlayer = GetPlayerCyclist();

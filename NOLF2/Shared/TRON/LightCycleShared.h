@@ -29,6 +29,8 @@
 #define LCI_GRAB_RESULT				22	// S->C ELightCycleGrab, name id of the cycle that lost its powerup
 #define LCI_SHIELD_GONE				23	// C->S the shield of the player took a trail hit
 #define LCI_GAME_SETTINGS			24	// S->C speed scalar, trail length (0: cycle type), wave, wave count: the light cycle game
+#define LCI_MAX_ZOOM				25	// S->C float: MAXZOOM, the largest zoom of the cycle camera
+#define LCI_CAMERA_VIEW				26	// S->C bool: 3PCAM (true) or 1PCAM (false)
 
 enum ELightCycleGrab
 {
