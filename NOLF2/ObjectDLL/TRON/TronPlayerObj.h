@@ -99,6 +99,8 @@ class CTronPlayerObj : public CPlayerObj
         virtual uint32 ObjectMessageFn(HOBJECT, ILTMessage_Read *);
 
 		void HandleContinuousFireRelease( DamageType eDamageType );
+		void RollInfectedAmmoCorruption( DamageType eDamageType );
+		void SendHitByCorruption();
 		bool HandleMessageProjectile( HOBJECT hSender,
 		                              ILTMessage_Read *pMsg );
 

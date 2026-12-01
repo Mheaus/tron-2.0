@@ -590,15 +590,89 @@ void CSubroutineMgr::InfectSlot(int nSlot, int nDir, const PlayerSubroutine *pSo
 	char szSource[128] = "";
 	if (pTron)
 		LoadString(pTron->nNameId, szTarget, sizeof(szTarget));
-	if (pSource && pSource->pTronSubroutine)
-		LoadString(pSource->pTronSubroutine->nNameId, szSource, sizeof(szSource));
 	char szMsg[512] = "";
-	FormatString(3299, szMsg, sizeof(szMsg), szSource, szTarget);
+	if (pSource && pSource->pTronSubroutine)
+	{
+		LoadString(pSource->pTronSubroutine->nNameId, szSource, sizeof(szSource));
+		FormatString(3299, szMsg, sizeof(szMsg), szSource, szTarget);
+	}
+	else
+	{
+		FormatString(3298, szMsg, sizeof(szMsg), szTarget);
+		g_pClientSoundMgr->PlayInterfaceSound("interface\\snd\\corruptedsub.wav");
+	}
 	TextColorRuns runs;
 	g_pChatMsgs->AddMessage(StripTextColorTags(szMsg, runs).c_str());
 	g_pLTClient->CPrint("CSubroutineMgr: %s infects %s at slot %d (%d of %d cells).",
-		pSource && pSource->pTronSubroutine ? pSource->pTronSubroutine->szName : "?",
+		pSource && pSource->pTronSubroutine ? pSource->pTronSubroutine->szName : "a hit by corruption",
 		pTron ? pTron->szName : "?", nSlot, pSub->nCorruptCells, GetMaxCells(pSub->eVersion));
+}
+
+// Retail 10092df0: the Antivirus percent of each installed viral_shield.
+float CSubroutineMgr::GetViralShieldProtection() const
+{
+	float fProtection = 0.0f;
+	for (const PlayerSubroutine *pSub : m_PlayerSubroutineArray)
+	{
+		const TronSubroutine *pTron = pSub->pTronSubroutine;
+		if (pTron && pSub->nSlot >= 0 && pSub->nSlot < kMemorySlots && !stricmp(pTron->szName, "viral_shield"))
+			fProtection += (float)pTron->nAntivirus[pSub->eVersion] * 0.01f;
+	}
+	return fProtection;
+}
+
+void CSubroutineMgr::HitByCorruption()
+{
+	const float fProtection = GetViralShieldProtection();
+	if (GetRandom(0.0f, 1.0f) < fProtection)
+	{
+		g_pLTClient->CPrint("CSubroutineMgr: the viral shield (%.2f) stops a hit by corruption.", fProtection);
+		return;
+	}
+
+	// The base code and the bad blocks cannot take the corruption.
+	int anSectors[kMemorySlots];
+	int nSectors = 0;
+	for (int nSector = 0; nSector < kMemorySlots; ++nSector)
+	{
+		const PlayerSubroutine *pSub = FindSubroutineAtSlot(nSector);
+		const TronSubroutine *pTron = pSub ? pSub->pTronSubroutine : LTNULL;
+		if (pTron && (pTron->eFunction == FUNCTION_BADBLOCK || pTron->eFunction == FUNCTION_BASECODE))
+			continue;
+		anSectors[nSectors++] = nSector;
+	}
+	if (nSectors == 0)
+		return;
+
+	const int nSector = anSectors[GetRandom(0, nSectors - 1)];
+	if (FindSubroutineAtSlot(nSector))
+	{
+		InfectSlot(nSector, 0, LTNULL);
+		return;
+	}
+	if (m_abSlotDone[nSector])
+		return;
+	m_abSlotDone[nSector] = true;
+
+	TronSubroutine *pBadBlock = GetSubroutine("bad_block");
+	if (!pBadBlock)
+	{
+		g_pLTClient->CPrint("CSubroutineMgr: no bad_block record. The hit by corruption in sector %d has no effect.", nSector);
+		return;
+	}
+	PlayerSubroutine *pPlayerSub = debug_new(PlayerSubroutine);
+	pPlayerSub->pTronSubroutine = pBadBlock;
+	pPlayerSub->eVersion = VERSION_GOLD;
+	pPlayerSub->eState = SUBSTATE_UNUSABLE;
+	pPlayerSub->nSlot = nSector;
+	m_PlayerSubroutineArray.push_back(pPlayerSub);
+
+	// Retail shows the sector number of the subroutine screen.
+	char szMsg[512] = "";
+	FormatString(3297, szMsg, sizeof(szMsg), (29 - nSector) % kMemorySlots);
+	TextColorRuns runs;
+	g_pChatMsgs->AddMessage(StripTextColorTags(szMsg, runs).c_str());
+	g_pLTClient->CPrint("CSubroutineMgr: a hit by corruption makes a bad block in sector %d.", nSector);
 }
 
 // ----------------------------------------------------------------------- //

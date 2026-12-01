@@ -150,6 +150,7 @@ LTBOOL CTronPlayerMgr::OnMessage(uint8 messageID, ILTMessage_Read *pMsg)
 		case MID_LIGHT_CYCLE_INFO:			CLightCycleClientMgr::Instance().OnMessage(pMsg);	break;
 		case MID_CONSOLEVAR_RAMP:			m_ConsoleVarRamps.HandleMsg		(pMsg);			break;
 		case MID_CAMFX:						m_bCamFX = (pMsg->Readuint8() != 0);			break;
+		case MID_HIT_BY_CORRUPTION:			g_pSubroutineMgr->HitByCorruption();			break;
 		default:							return CPlayerMgr::OnMessage(messageID, pMsg);	break;
 	}
 	

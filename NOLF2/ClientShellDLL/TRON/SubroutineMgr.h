@@ -247,7 +247,9 @@ public:
 
 	// To set the system memory configuration (bad blocks, base code, etc...)
 	bool				SetSystemMemoryConfiguration(const char* pSystemMemoryConfig);
-	void				AddBadBlock(int iSectorNumber);	// create a subroutine that's unusable
+	void				AddBadBlock(int iSectorNumber);
+	// Retail 10092df0: infected ammo hits the player (message MID_HIT_BY_CORRUPTION).
+	void				HitByCorruption();	// create a subroutine that's unusable
 	void				AddBaseCodeBlock(int iSectorNumber, bool bPrev, bool bNext); // create a subroutine that's unusable
 
 	// Inventory of the player: subroutines, procedurals and primitives.
@@ -275,6 +277,7 @@ protected:
 	PlayerSubroutine*	FindSubroutineAtSlot(int nSlot) const;
 	void				UpdateCorruption(float fDeltaTime);
 	void				InfectSlot(int nSlot, int nDir, const PlayerSubroutine *pSource);
+	float				GetViralShieldProtection() const;
 
 	float				m_afSpreadTime[4];	// [Corruption] SpreadTime, seconds per cell by difficulty
 	bool				m_abSlotDone[kMemorySlots];

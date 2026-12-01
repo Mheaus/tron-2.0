@@ -1173,8 +1173,57 @@ static bool IsBlockableDamage( DamageType eType )
 	}
 }
 
+// Retail 0x10063f00: the damage types of infected ammo (Ball, BallLauncher, DrunkenDims, CorrupticDims).
+static bool IsInfectedAmmoDamage( DamageType eType )
+{
+	switch ( (int)eType )
+	{
+		case 42: case 43: case 44: case 49:
+			return true;
+		default:
+			return false;
+	}
+}
+
+// Retail 0x10063d5d: a hit by infected ammo can corrupt the memory of the player.
+void CTronPlayerObj::RollInfectedAmmoCorruption( DamageType eDamageType )
+{
+	static const char *s_aKeys[] =
+	{
+		"InventoryChanceToBeCorruptedByInfectedAmmoEasy",
+		"InventoryChanceToBeCorruptedByInfectedAmmoNormal",
+		"InventoryChanceToBeCorruptedByInfectedAmmoHard",
+		"InventoryChanceToBeCorruptedByInfectedAmmoVeryHard",
+	};
+	if ( !IsInfectedAmmoDamage( eDamageType ) )
+	{
+		return;
+	}
+	int nDifficulty = g_pGameServerShell ? (int)g_pGameServerShell->GetDifficulty() : (int)GD_NORMAL;
+	nDifficulty = LTCLAMP( nDifficulty, 0, 3 );
+	const float fChance = g_pServerButeMgr->GetPlayerAttributeFloat( s_aKeys[ nDifficulty ] );
+	if ( GetRandom( 0.0f, 1.0f ) < fChance )
+	{
+		SendHitByCorruption();
+	}
+}
+
+// Retail sends message 151 to the client of the player. The client rolls the antivirus and infects a memory sector.
+void CTronPlayerObj::SendHitByCorruption()
+{
+	if ( !GetClient() )
+	{
+		return;
+	}
+	CAutoMessage cMsg;
+	cMsg.Writeuint8( MID_HIT_BY_CORRUPTION );
+	g_pLTServer->SendToClient( cMsg.Read(), GetClient(), MESSAGE_GUARANTEED );
+}
+
 bool CTronPlayerObj::FilterDamage( DamageStruct *pDamageStruct )
 {
+	RollInfectedAmmoCorruption( pDamageStruct->eType );
+
 	if ( IsDefending() && IsBlockableDamage( pDamageStruct->eType ) )
 	{
 		float fDefense = GetDefensePercentage( &pDamageStruct->vDir );
@@ -1375,6 +1424,11 @@ bool CTronPlayerObj::OnTrigger(HOBJECT hSender, const CParsedMsg &cMsg)
 		return true;
 	if (HandleCamFXCommand(GetClient(), cMsg))
 		return true;
+	if (stricmp(cMsg.GetArg(0), "TESTHITBYCORRUPTION") == 0)
+	{
+		SendHitByCorruption();
+		return true;
+	}
 	if (stricmp(cMsg.GetArg(0), "IOCAM") == 0)
 	{
 		IONode::SendIOCamera(GetClient(), cMsg);
