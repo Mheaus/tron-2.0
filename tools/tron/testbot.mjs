@@ -10,7 +10,9 @@
 //   --timescale <n>    +TimeScale (default 1)
 //   --keep             keep the game running at the end
 //   --cmd-timeout <s>  the real-time limit of one command (default 900): a frozen game does not hang the driver
-//   --exe <cmd>        the command that starts the game (default ./Lithtech), for example a Docker wrapper
+//   --exe <cmd>        the command that starts the game (default ./Lithtech)
+//   --docker <arch>    run the Linux build (arm64 or amd64) in its Docker image (docker/linux/README.md).
+//                      The logs must be in the repository (default: <build dir>/bot-<script name>).
 //
 // The game runs silent (ALSOFT_DRIVERS=null) and behind the other windows (LT_NO_RAISE=1).
 // A script line is a bot command (see docs/macos.md), or one of these driver lines:
@@ -41,7 +43,18 @@ if (!scriptPath) {
   process.exit(2);
 }
 const RUN = resolve(opts.rundir ?? process.env.LT_RUNDIR ?? join(REPO, "build-macos", "rundir"));
-const OUT = resolve(opts.out ?? `/tmp/testbot-${basename(scriptPath).replace(/\.[^.]*$/, "")}`);
+const NAME = basename(scriptPath).replace(/\.[^.]*$/, "");
+const DOCKER_BUILD = { arm64: "build-tron-arm64", amd64: "build-tron" }[opts.docker];
+if (opts.docker && !DOCKER_BUILD) {
+  console.error("--docker needs arm64 or amd64");
+  process.exit(2);
+}
+const OUT = resolve(opts.out ?? (DOCKER_BUILD ? join(REPO, DOCKER_BUILD, `bot-${NAME}`) : `/tmp/testbot-${NAME}`));
+// The container sees the repository at its host path, so the paths of the files are the same on both sides.
+if (DOCKER_BUILD && !OUT.startsWith(REPO + "/")) {
+  console.error(`--docker: the logs must be in the repository, not ${OUT}`);
+  process.exit(2);
+}
 mkdirSync(OUT, { recursive: true });
 const cmdFile = opts.attach ? resolve(opts.attach) : join(OUT, "bot.cmd");
 const botLog = cmdFile + ".log";
@@ -66,7 +79,16 @@ if (!opts.attach) {
   if (opts.world) args.push("+runworld", "worlds/retailsingleplayer/" + opts.world);
   if (opts.load) args.push("+load", opts.load);
   const logFd = openSync(gameLog, "w");
-  const [exe, ...exeArgs] = opts.exe.split(" ");
+  let [exe, ...exeArgs] = opts.exe.split(" ");
+  if (DOCKER_BUILD) {
+    const image = opts.docker === "amd64" ? "lithtech-tron-build" : "lithtech-tron-build:arm64";
+    const gameDir = process.env.TRON_GAME_DIR ?? join(process.env.HOME, "games", "tron2");
+    const names = new Set(["LT_TESTBOT", "LT_NO_RAISE", "LT_CONSOLE_STDERR", ...Object.keys(env).filter((k) => k.startsWith("LT_"))]);
+    exe = "docker";
+    exeArgs = ["run", "--rm", "--init", "--platform", `linux/${opts.docker}`, ...[...names].flatMap((k) => ["-e", k]),
+      "-v", `${REPO}:${REPO}`, "-v", `${REPO}:/src`, "-v", `${gameDir}:/game:ro`, image,
+      "/src/docker/linux/tron-bot.sh", `/src/${DOCKER_BUILD}/rundir`];
+  }
   game = spawn(exe, [...exeArgs, ...args], { cwd: RUN, env, stdio: ["ignore", logFd, logFd] });
   closeSync(logFd);
   say(`game pid ${game.pid}, run dir ${RUN}, logs ${OUT}`);
