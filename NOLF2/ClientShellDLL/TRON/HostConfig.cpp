@@ -209,3 +209,14 @@ bool CHostConfig::Delete()
 	SetDefaults();
 	return true;
 }
+
+int CHostConfig::GetInt(const char* sSection, const char* sKey, int nDefault)
+{
+	return m_pBute ? m_pBute->GetInt(sSection, sKey, nDefault) : nDefault;
+}
+
+void CHostConfig::SetInt(const char* sSection, const char* sKey, int nValue)
+{
+	if (m_pBute)
+		m_pBute->SetInt(sSection, sKey, nValue);
+}

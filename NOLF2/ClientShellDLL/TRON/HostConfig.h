@@ -43,6 +43,10 @@ public:
 
 	const std::string& GetName() const { return m_sName; }
 
+	// A key of a game type section. Without a configuration file, Get returns nDefault.
+	int			GetInt(const char* sSection, const char* sKey, int nDefault);
+	void		SetInt(const char* sSection, const char* sKey, int nValue);
+
 	std::string	m_sServerName;
 	std::string	m_sPassword;
 	uint8		m_nGameType;

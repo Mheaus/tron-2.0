@@ -277,6 +277,7 @@ add_library(${PROJECT_NAME} SHARED
     HostConfig.cpp
     ScreenHost.cpp
     ScreenHostConnection.cpp
+    ScreenHostGame.cpp
     ScreenHostLevels.cpp
     ScreenHostMission.cpp
     ScreenJoin.cpp

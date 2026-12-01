@@ -55,11 +55,11 @@ protected:
 	// Text of a retail CRES string. The help text of the control is retail too.
 	std::string	RetailText(int nId, bool bHelpId = false);
 	void	UseRetailHelp(uint32 nHelpId);
+	void	UpdateInfoTexts();
 
 private:
 	void	FillConfigList();
 	void	SelectConfig(const char* sName);
-	void	UpdateInfoTexts();
 	// Without a configuration, the controls of the tab are disabled.
 	void	EnableTabControls();
 	void	ShowNameEdit(bool bRename);
