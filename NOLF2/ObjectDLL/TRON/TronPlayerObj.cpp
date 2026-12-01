@@ -524,6 +524,18 @@ void CTronPlayerObj::GetExtraFireMessageInfo( uint8 nWeaponType,
 		}
 		break;
 
+		case MWEAPFIRE_BALL:
+		{
+			// Retail 0x10062f00. The client sends 0 when the ammo has no ball class data.
+			float fThrowVelocity = pMsg->Readfloat();
+			if ( fThrowVelocity > 0.0f )
+			{
+				pInfo->bOverrideVelocity = LTTRUE;
+				pInfo->fOverrideVelocity = fThrowVelocity;
+			}
+		}
+		break;
+
 		default:
 		{
 			// An invalid weapon type was used, check
