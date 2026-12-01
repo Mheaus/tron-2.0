@@ -300,6 +300,10 @@ public:
 	int		m_nMusicVolume;
     LTBOOL  m_bSoundQuality;
     LTBOOL  m_bMusicQuality;
+#ifdef _TRONBUILD
+	// The retail "Enable EAX" option. It sets the SoundFilters console variable.
+	LTBOOL	m_bSoundFilters;
+#endif
 	float	m_fDefaultSoundMultiplier;
 	float	m_fWeaponsSoundMultiplier;
 	float	m_fSpeechSoundMultiplier;
