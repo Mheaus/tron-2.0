@@ -786,6 +786,16 @@ uint32 CDisc::ObjectMessageFn( HOBJECT hSender, ILTMessage_Read *pMsg )
 		}
 		break;
 
+#ifdef _TRONBUILD
+		// Retail 0x10037cb7: 0x1003d160, then 0x1003cc50.
+		case MPROJ_DESTROY:
+		{
+			DestroyInFlight();
+			SendReturnedMessages();
+		}
+		break;
+#endif
+
 		default:
 		{
 			ASSERT( 0 );
