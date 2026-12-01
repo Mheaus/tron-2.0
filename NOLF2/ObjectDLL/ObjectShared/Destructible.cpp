@@ -829,6 +829,23 @@ LTBOOL CDestructible::IsTakingProgressiveDamage( DamageType DT )
 	return LTFALSE;
 }
 
+#ifdef _TRONBUILD
+bool CDestructible::IsTakingProgressiveDamageFrom( DamageType DT, HOBJECT hDamager )
+{
+	for (int i=0; i < MAX_PROGRESSIVE_DAMAGE; i++)
+	{
+		if( ( DT == m_ProgressiveDamage[i].eType ) &&
+			( m_ProgressiveDamage[i].fDuration > 0.0f ) &&
+			( hDamager == m_ProgressiveDamage[i].hDamager ) )
+		{
+			return true;
+		}
+	}
+
+	return false;
+}
+#endif
+
 // ----------------------------------------------------------------------- //
 //
 //	ROUTINE:	CDestructible::SetMass

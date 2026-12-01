@@ -54,7 +54,7 @@ static const DamageType s_eDamagePRod = (DamageType)33;
 static const DamageType s_eDamageEnergyClaw = (DamageType)35;
 
 // Retail holds these AIs until the CONTINUOUSFIRERELEASE message of the fire helper.
-// This port fires from the client, so the AI holds while it takes the progressive damage.
+// If that message does not come, the AI holds while it takes the progressive damage.
 static bool IsHeldByContinuousFire( DamageType eType )
 {
 	return eType == s_eDamagePRod || eType == s_eDamageEnergyClaw;
@@ -82,6 +82,9 @@ CAIGoalSpecialDamage::CAIGoalSpecialDamage()
 	m_fRelaxTime = 0.f;
 	m_bInfinite = LTFALSE;
 	m_bNeedsClearState = false;
+#ifdef _TRONBUILD
+	m_bContinuousFireReleased = false;
+#endif
 }
 
 // ----------------------------------------------------------------------- //
@@ -124,6 +127,9 @@ void CAIGoalSpecialDamage::Load(ILTMessage_Read *pMsg)
 	LOAD_TIME( m_fRelaxTime );
 	LOAD_BOOL( m_bInfinite );
 	LOAD_bool( m_bNeedsClearState );
+#ifdef _TRONBUILD
+	m_bContinuousFireReleased = false;
+#endif
 }
 
 // ----------------------------------------------------------------------- //
@@ -142,6 +148,9 @@ void CAIGoalSpecialDamage::ActivateGoal()
 
 	m_bFleeing = LTFALSE;
 	m_bIncapacitated = LTTRUE;
+#ifdef _TRONBUILD
+	m_bContinuousFireReleased = false;
+#endif
 	m_pAI->SetCurSenseFlags( kSense_None ); 
 
 	// Get the SmartObject corresponding to the damage type.
@@ -795,7 +804,7 @@ void CAIGoalSpecialDamage::HandleStateUseObject()
 			else if( m_bProgressiveDamage || IsHeldByContinuousFire( m_eDamageType ) )
 			{
 				CDestructible* pDamage = m_pAI->GetDestructible();
-				if( ( !pDamage->IsTakingProgressiveDamage( m_eDamageType ) ) &&
+				if( ( m_bContinuousFireReleased || !pDamage->IsTakingProgressiveDamage( m_eDamageType ) ) &&
 					( !m_bProgressiveDamage || ( m_fProgressiveMinTime < g_pLTServer->GetTime() ) ) )
 #else
 			else if( m_bProgressiveDamage )
@@ -1333,6 +1342,18 @@ LTBOOL CAIGoalSpecialDamage::HandleNameValuePair(const char *szName, const char 
 
 		return LTTRUE;
 	}
+
+#ifdef _TRONBUILD
+	// Retail 0x10191225: the fire helper of the player sends this when the fire key goes up.
+	if ( !stricmp(szName, "CONTINUOUSFIRERELEASE") )
+	{
+		if( IsHeldByContinuousFire( m_eDamageType ) )
+		{
+			m_bContinuousFireReleased = true;
+		}
+		return LTTRUE;
+	}
+#endif
 
 	return LTFALSE;
 }
