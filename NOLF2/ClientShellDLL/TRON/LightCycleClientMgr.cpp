@@ -82,6 +82,7 @@ namespace
 	const float kFirstPersonHeight	= 41.0f;	// first person cycle view: 41 units above the player object
 	const float kSensorHeight		= 24.0f;	// the height of the AI sensor rays (OBJECT.LTO)
 	const float kLowSensorHeight	= 6.0f;
+	const float kHighSensorHeight	= 56.0f;	// under the top of the rider (2 x 33.5): the tutorial walls start 34 above the floor
 	// Half width of the cycle model (SuperCycle animation dims x is 23.3).
 	const float kSensorSide			= 24.0f;
 	// The autopilot keeps this margin beyond the crash sizes of the trails and of the rider bodies.
@@ -672,11 +673,11 @@ float CLightCycleClientMgr::SenseLocal(const LTVector& vDir, float fDist) const
 		}
 	}
 
-	// The AI ray height, and a ray near the floor for the low walls that stop the cycle. Each height has a ray
-	// at the center and one at each side of the cycle model.
-	const float aHeights[2] = { kSensorHeight, kLowSensorHeight };
+	// The AI ray height, a ray near the floor for the low walls and a ray near the top of the rider for the
+	// walls that start above the floor. Each height has a ray at the center and one at each side of the cycle model.
+	const float aHeights[3] = { kSensorHeight, kLowSensorHeight, kHighSensorHeight };
 	const float aSides[3] = { 0.0f, kSensorSide, -kSensorSide };
-	for (int h = 0; h < 2; h++)
+	for (int h = 0; h < 3; h++)
 	{
 		for (int k = 0; k < 3; k++)
 		{
