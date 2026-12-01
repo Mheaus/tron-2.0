@@ -15,9 +15,6 @@
 // MaxAmmoOverride discs away at the same time.
 class CClientWeaponSequencerDisc : public CClientWeaponDisc
 {
-public:
-	virtual float GetEnergyCost() const;
-
 protected:
 	virtual bool  HasDiscToThrow() const;
 	virtual bool  IsFireBlockedByEnergy() const;

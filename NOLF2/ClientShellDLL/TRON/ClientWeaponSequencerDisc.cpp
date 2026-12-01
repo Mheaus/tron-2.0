@@ -8,29 +8,6 @@
 
 #include "Stdafx.h"
 #include "ClientWeaponSequencerDisc.h"
-#include "SubroutineMgr.h"
-
-namespace
-{
-	const char* const s_szSequencer = "Sequencer";
-}
-
-// Retail 0x1001ba50. In W_FIRING, retail uses the values that it cached when the
-// fire animation started, as the base cost does.
-float CClientWeaponSequencerDisc::GetEnergyCost() const
-{
-	if ( W_FIRING == GetState() )
-	{
-		return CClientWeaponDisc::GetEnergyCost();
-	}
-
-	const float fCost = GetEnergyCostBeforeWeaponSubroutine();
-	if ( !g_pSubroutineMgr || !g_pSubroutineMgr->FindInstalledSubroutine( s_szSequencer ) )
-	{
-		return fCost;
-	}
-	return fCost + fCost * g_pSubroutineMgr->GetInstalledSubroutineValue( s_szSequencer, "EnergyUseMultiplier", 0.0f );
-}
 
 // Retail 0x1001bb90: the ammo MaxAmount is one higher than the highest
 // MaxAmmoOverride, so the player keeps MaxAmount - MaxAmmoOverride discs back.

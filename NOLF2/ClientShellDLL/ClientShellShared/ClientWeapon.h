@@ -198,11 +198,6 @@ protected:
 	static void   UseEnergy( float fAmount );
 
 	float         GetWeaponSubroutineValue( const char *pszKey, float fDefault ) const;
-
-	// The energy cost before the EnergyUseMultiplier of the weapon subroutine (retail 0x10096a30).
-	float         GetEnergyCostBeforeWeaponSubroutine() const;
-	// Retail 0x10098430: the ammo cost for the weapon efficiency rating.
-	float         GetRatingEnergyCost() const;
 	int           GetVectorsPerRound() const;
 	float         GetVectorRange() const;
 #endif
