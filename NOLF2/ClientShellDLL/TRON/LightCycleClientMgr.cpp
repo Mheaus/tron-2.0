@@ -206,6 +206,7 @@ void CLightCycleClientMgr::OnEnterWorld()
 
 void CLightCycleClientMgr::OnExitWorld()
 {
+	if (m_bLocalOn) SaveCameraToProfile();
 	ClearCyclists();
 	m_LooseWalls.Clear();
 	ClearMissiles();
@@ -545,7 +546,16 @@ void CLightCycleClientMgr::OnLocalCycleOn(bool bOn)
 		g_pPlayerMgr->SetExternalCamera(LTFALSE);
 		RemoveLocalModel();
 		m_fRetryTime = -1.0f;
+		SaveCameraToProfile();
 	}
+}
+
+// Retail keeps the in-game camera values in the profile but writes the file only at the next profile save,
+// and it does not save at quit. This port writes the file at the end of a ride, so a wheel zoom is not lost.
+void CLightCycleClientMgr::SaveCameraToProfile()
+{
+	CUserProfile* pProfile = g_pProfileMgr ? g_pProfileMgr->GetCurrentProfile() : NULL;
+	if (pProfile && pProfile->IsInitted()) pProfile->Save();
 }
 
 void CLightCycleClientMgr::UpdateLocalSpeed(float fFrameTime, bool bAccel, bool bBrake)
@@ -1337,6 +1347,9 @@ void CLightCycleClientMgr::ToggleManualCamera()
 	WriteConsoleFloat("LCManualCam", bManual ? 1.0f : 0.0f);
 	m_fCamPitchOffset = 0.0f;
 	if (m_bDebug) g_pLTClient->CPrint("LTCYCLE camera manual %d", (int)bManual);
+
+	// Retail 0x1009cbb7 keeps this toggle in the profile too.
+	SaveCameraToProfile();
 }
 
 void CLightCycleClientMgr::ToggleCameraView()
@@ -1345,7 +1358,6 @@ void CLightCycleClientMgr::ToggleCameraView()
 	WriteConsoleFloat("LCThirdPersonCam", bThirdPerson ? 1.0f : 0.0f);
 	if (m_bDebug) g_pLTClient->CPrint("LTCYCLE camera third person %d", (int)bThirdPerson);
 
-	// Retail 0x1009cb65 saves the profile after this toggle.
-	CUserProfile* pProfile = g_pProfileMgr->GetCurrentProfile();
-	if (pProfile) pProfile->Save();
+	// Retail 0x1009cb8e keeps this toggle in the profile.
+	SaveCameraToProfile();
 }

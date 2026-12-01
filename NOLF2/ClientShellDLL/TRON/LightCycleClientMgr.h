@@ -103,6 +103,7 @@ class CLightCycleClientMgr
 		void		ShowRetailText(int nStringId, uint32 nNameId = 0);
 
 		void		StartLocalTrail();
+		void		SaveCameraToProfile();
 		void		UpdateLocalModel();
 		void		CreateLocalModel(const LIGHTCYCLE_COLOR* pColor);
 		void		RemoveLocalModel();
