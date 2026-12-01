@@ -739,6 +739,7 @@ void CLightCycleClientMgr::OnLocalCycleOn(bool bOn)
 		g_pPlayerMgr->SetExternalCamera(LTFALSE);
 		RemoveLocalModel();
 		g_pPlayerMgr->GetMoveMgr()->SetDimsOverride(LTNULL);
+		SendPoint(LCI_RIDER_DIMS, LTVector(0.0f, 0.0f, 0.0f));
 		m_fRetryTime = -1.0f;
 		SaveCameraToProfile();
 	}
@@ -1615,5 +1616,7 @@ void CLightCycleClientMgr::SetRiderDims()
 
 	LTVector vDims(LIGHTCYCLE_PLAYER_SIZE, vAnimDims.y, LIGHTCYCLE_PLAYER_SIZE);
 	g_pPlayerMgr->GetMoveMgr()->SetDimsOverride(&vDims);
+	// The server object must match: a taller server box sinks into the floor, its moves fail and it touches no trigger.
+	SendPoint(LCI_RIDER_DIMS, vDims);
 	if (m_bDebug) g_pLTClient->CPrint("LTCYCLE local rider dims (%.1f %.1f %.1f)", vDims.x, vDims.y, vDims.z);
 }
