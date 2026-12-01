@@ -1,0 +1,1682 @@
+#include "Stdafx.h"
+#include "TestBot.h"
+#include "TestBotShared.h"
+#include "MsgIDs.h"
+#include "CommandIDs.h"
+#include "GameClientShell.h"
+#include "InterfaceMgr.h"
+#include "ScreenMgr.h"
+#include "PlayerMgr.h"
+#include "TronPlayerMgr.h"
+#include "CMoveMgr.h"
+#include "TargetMgr.h"
+#include "PlayerStats.h"
+#include "HUDMgr.h"
+#include "HUDDecision.h"
+#include "MissionMgr.h"
+#include "ClientSaveLoadMgr.h"
+#include "ClientWeaponMgr.h"
+#include "ClientWeapon.h"
+#include "WeaponMgr.h"
+#include "CharacterFX.h"
+#include "SFXMgr.h"
+#include "LightCycleAutopilot.h"
+#include "LightCycleClientMgr.h"
+#include <chrono>
+#include <math.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+
+namespace
+{
+	const float kDefaultTimeout		= 60.0f;	// game seconds
+	const double kRequestTimeout	= 15.0;		// real seconds
+	const float kStuckCheck			= 0.6f;		// game seconds between two progress checks
+	const float kStuckProgress		= 12.0f;	// the progress of a check under this is no progress
+	const float kWaypointRadius		= 40.0f;
+	const float kStepUp				= 40.0f;	// a waypoint higher than the feet by this is a climb: the bot jumps
+	const float kGapDrop			= 160.0f;	// no floor this far under the next step is a gap: the bot jumps
+
+	bool (*s_pfnIsCommandOn)(int) = LTNULL;
+
+	bool BotIsCommandOn(int nCommand)
+	{
+		return s_pfnIsCommandOn(nCommand) || CTestBot::Instance().IsHeld(nCommand);
+	}
+
+	double RealTime()
+	{
+		using namespace std::chrono;
+		return duration<double>(steady_clock::now().time_since_epoch()).count();
+	}
+
+	std::string Format(const char* szFormat, ...)
+	{
+		char szBuf[2048];
+		va_list args;
+		va_start(args, szFormat);
+		vsnprintf(szBuf, sizeof(szBuf), szFormat, args);
+		va_end(args);
+		return szBuf;
+	}
+
+	std::string JsonString(const char* sz)
+	{
+		std::string s = "\"";
+		for (; sz && *sz; ++sz)
+		{
+			unsigned char c = (unsigned char)*sz;
+			if (c == '"' || c == '\\') { s += '\\'; s += (char)c; }
+			else if (c < 0x20 || c >= 0x80) s += Format("\\u%04x", c);
+			else s += (char)c;
+		}
+		return s + "\"";
+	}
+
+	std::string Lower(std::string s)
+	{
+		for (size_t i = 0; i < s.size(); ++i) s[i] = (char)tolower((unsigned char)s[i]);
+		return s;
+	}
+
+	bool Contains(const std::string& sText, const std::string& sPart)
+	{
+		return Lower(sText).find(Lower(sPart)) != std::string::npos;
+	}
+
+	bool IsNumber(const std::string& s)
+	{
+		char* pEnd = LTNULL;
+		if (s.empty()) return false;
+		strtod(s.c_str(), &pEnd);
+		return pEnd && *pEnd == 0;
+	}
+
+	float FlatDist(const LTVector& a, const LTVector& b)
+	{
+		float dx = a.x - b.x, dz = a.z - b.z;
+		return (float)sqrt(dx * dx + dz * dz);
+	}
+
+	float Yaw(const LTVector& vDir)
+	{
+		return (float)atan2(vDir.x, vDir.z);
+	}
+
+	float Pitch(const LTVector& vDir)
+	{
+		float fFlat = (float)sqrt(vDir.x * vDir.x + vDir.z * vDir.z);
+		return (float)-atan2(vDir.y, fFlat);
+	}
+
+	double FileTime(const char* szFile)
+	{
+		struct stat st;
+		if (!szFile || stat(szFile, &st) != 0) return -1.0;
+		return (double)st.st_mtime;
+	}
+
+	const char* GameStateName(GameState eState)
+	{
+		switch (eState)
+		{
+			case GS_PLAYING: return "playing";
+			case GS_EXITINGLEVEL: return "exiting";
+			case GS_LOADINGLEVEL: return "loading";
+			case GS_SPLASHSCREEN: return "splash";
+			case GS_MENU: return "menu";
+			case GS_POPUP: return "popup";
+			case GS_SCREEN: return "screen";
+			case GS_PAUSED: return "paused";
+			case GS_DEMOSCREEN: return "demo";
+			case GS_MOVIE: return "movie";
+			default: return "undefined";
+		}
+	}
+
+	struct NamedCommand
+	{
+		const char*	szName;
+		int			nCommand;
+	};
+
+	const NamedCommand s_aCommandNames[] =
+	{
+		{ "forward", COMMAND_ID_FORWARD }, { "back", COMMAND_ID_REVERSE }, { "left", COMMAND_ID_STRAFE_LEFT },
+		{ "right", COMMAND_ID_STRAFE_RIGHT }, { "jump", COMMAND_ID_JUMP }, { "crouch", COMMAND_ID_DUCK },
+		{ "run", COMMAND_ID_RUN }, { "activate", COMMAND_ID_ACTIVATE }, { "fire", COMMAND_ID_FIRING },
+		{ "altfire", COMMAND_ID_ALT_FIRING }, { "defend", COMMAND_ID_DEFEND }, { "turnleft", COMMAND_ID_LEFT },
+		{ "turnright", COMMAND_ID_RIGHT }, { "quicksave", COMMAND_ID_QUICKSAVE }, { "quickload", COMMAND_ID_QUICKLOAD },
+		{ "nextweapon", COMMAND_ID_NEXT_WEAPON }, { "prevweapon", COMMAND_ID_PREV_WEAPON },
+	};
+
+	int FindCommand(const std::string& sName)
+	{
+		for (size_t i = 0; i < sizeof(s_aCommandNames) / sizeof(s_aCommandNames[0]); ++i)
+		{
+			if (Lower(sName) == s_aCommandNames[i].szName) return s_aCommandNames[i].nCommand;
+		}
+		return IsNumber(sName) ? atoi(sName.c_str()) : -1;
+	}
+
+	bool IgnorePlayerFilter(HOBJECT hObj, void* /*pUserData*/)
+	{
+		return hObj != g_pLTClient->GetClientObject() && hObj != g_pPlayerMgr->GetMoveMgr()->GetObject();
+	}
+
+	// The engine calls these on the client shell interface, where they are public.
+	void SendCommandOn(int nCommand) { static_cast<IClientShell*>(g_pGameClientShell)->OnCommandOn(nCommand); }
+	void SendCommandOff(int nCommand) { static_cast<IClientShell*>(g_pGameClientShell)->OnCommandOff(nCommand); }
+
+	CClientWeapon* GetCurrentWeapon()
+	{
+		CClientWeaponMgr* pWeaponMgr = g_pPlayerMgr->GetClientWeaponMgr();
+		return pWeaponMgr ? (CClientWeapon*)pWeaponMgr->GetCurrentClientWeapon() : LTNULL;
+	}
+
+	std::string WeaponName(int nWeapon)
+	{
+		const WEAPON* pWeapon = g_pWeaponMgr->GetWeapon(nWeapon);
+		return pWeapon && pWeapon->szName ? pWeapon->szName : "";
+	}
+}
+
+CTestBot& CTestBot::Instance()
+{
+	static CTestBot s_Bot;
+	return s_Bot;
+}
+
+bool CTestBot::IsEnabled()
+{
+	static const char* s_szFile = getenv("LT_TESTBOT");
+	return s_szFile && s_szFile[0];
+}
+
+CTestBot::CTestBot()
+{
+	m_bInit = false;
+	m_bCurrent = false;
+	m_nNextId = 1;
+	m_fNextStatus = 0.0;
+	m_nNextRequest = 1;
+	memset(m_abHeld, 0, sizeof(m_abHeld));
+	memset(m_abWasHeld, 0, sizeof(m_abWasHeld));
+	m_bFireLatched = false;
+	m_bSetView = false;
+	m_fYaw = m_fPitch = 0.0f;
+}
+
+bool CTestBot::IsHeld(int nCommand) const
+{
+	return nCommand >= 0 && nCommand < kMaxCommands && m_abWasHeld[nCommand];
+}
+
+float CTestBot::Now() const
+{
+	return g_pLTClient->GetTime();
+}
+
+void CTestBot::Log(const std::string& sId, const char* szStatus, const std::string& sText)
+{
+	std::string sFlat = sText;
+	for (size_t i = 0; i < sFlat.size(); ++i)
+	{
+		if (sFlat[i] == '\n' || sFlat[i] == '\r') sFlat[i] = ' ';
+	}
+	std::string sLine = Format("LTBOT %s %s %s", sId.c_str(), szStatus, sFlat.c_str());
+	g_pLTClient->CPrint("%s", sLine.c_str());
+	FILE* pFile = fopen(m_sLogFile.c_str(), "a");
+	if (!pFile) return;
+	fprintf(pFile, "%.2f %s\n", Now(), sLine.c_str());
+	fclose(pFile);
+}
+
+void CTestBot::Update()
+{
+	if (!IsEnabled()) return;
+	if (!m_bInit)
+	{
+		m_bInit = true;
+		m_sFile = getenv("LT_TESTBOT");
+		m_sLogFile = m_sFile + ".log";
+		m_sStatusFile = m_sFile + ".status.json";
+		m_sStateFile = m_sFile + ".state.json";
+		s_pfnIsCommandOn = g_pLTClient->IsCommandOn;
+		g_pLTClient->IsCommandOn = BotIsCommandOn;
+		Log("-", "info", "test bot on, commands from " + m_sFile);
+	}
+
+	ReadCommandFile();
+	memset(m_abHeld, 0, sizeof(m_abHeld));
+	m_bSetView = false;
+
+	if (!m_bCurrent && !m_Queue.empty())
+	{
+		m_Current = m_Queue.front();
+		m_Queue.pop_front();
+		m_bCurrent = true;
+		Log(m_Current.sId, "start", m_Current.sLine);
+		StartCommand(m_Current);
+	}
+	if (m_bCurrent)
+	{
+		std::string sResult;
+		Status eStatus = UpdateCommand(m_Current, sResult);
+		if (eStatus == kRunning && Now() - m_Current.fStart > m_Current.fTimeout)
+		{
+			eStatus = kFail;
+			sResult = Format("timeout after %.0f s%s%s", m_Current.fTimeout, sResult.empty() ? "" : ": ", sResult.c_str());
+		}
+		if (eStatus != kRunning) FinishCommand(eStatus, sResult);
+	}
+	if (m_bFireLatched) Hold(COMMAND_ID_FIRING);
+	ApplyControls();
+	WriteStatus(false);
+}
+
+void CTestBot::FinishCommand(Status eStatus, const std::string& sResult)
+{
+	Log(m_Current.sId, eStatus == kOk ? "ok" : "fail", sResult);
+	m_sLastResult = Format("{\"id\":%s,\"ok\":%s,\"text\":%s}", JsonString(m_Current.sId.c_str()).c_str(),
+		eStatus == kOk ? "true" : "false", JsonString(sResult.c_str()).c_str());
+	m_bCurrent = false;
+	// A failed command stops the queue: the next commands expect its result.
+	if (eStatus == kFail && !m_Queue.empty())
+	{
+		Log("-", "info", Format("%u queued commands dropped after the failure", (unsigned)m_Queue.size()));
+		for (size_t i = 0; i < m_Queue.size(); ++i) Log(m_Queue[i].sId, "fail", "dropped: an earlier command failed");
+		m_Queue.clear();
+	}
+	WriteStatus(true);
+}
+
+void CTestBot::ReleaseAll()
+{
+	memset(m_abHeld, 0, sizeof(m_abHeld));
+	m_bFireLatched = false;
+}
+
+void CTestBot::ApplyControls()
+{
+	// The engine sends OnCommandOn and OnCommandOff on each change of a key state. The bot does the same,
+	// because some code reads these events and not IsCommandOn.
+	for (int i = 0; i < kMaxCommands; ++i)
+	{
+		if (m_abHeld[i] == m_abWasHeld[i]) continue;
+		m_abWasHeld[i] = m_abHeld[i];
+		if (m_abHeld[i]) SendCommandOn(i);
+		else SendCommandOff(i);
+	}
+	if (m_bSetView && IsPlaying())
+	{
+		g_pPlayerMgr->SetPitch(m_fPitch);
+		g_pPlayerMgr->SetYaw(m_fYaw);
+		g_pPlayerMgr->SetPlayerPitch(m_fPitch);
+		g_pPlayerMgr->SetPlayerYaw(m_fYaw);
+	}
+}
+
+void CTestBot::SetView(float fYaw, float fPitch)
+{
+	m_bSetView = true;
+	m_fYaw = fYaw;
+	m_fPitch = LTCLAMP(fPitch, -1.4f, 1.4f);
+}
+
+void CTestBot::AimAt(const LTVector& vPoint)
+{
+	LTVector vDir = vPoint - GetEyePos();
+	SetView(Yaw(vDir), Pitch(vDir));
+}
+
+void CTestBot::ReadCommandFile()
+{
+	std::string sReading = m_sFile + ".reading";
+	if (rename(m_sFile.c_str(), sReading.c_str()) != 0) return;
+	FILE* pFile = fopen(sReading.c_str(), "r");
+	if (!pFile) return;
+	char szLine[4096];
+	while (fgets(szLine, sizeof(szLine), pFile))
+	{
+		std::string sLine = szLine;
+		while (!sLine.empty() && (sLine[sLine.size() - 1] == '\n' || sLine[sLine.size() - 1] == '\r' || sLine[sLine.size() - 1] == ' ')) sLine.erase(sLine.size() - 1);
+		size_t nStart = sLine.find_first_not_of(" \t");
+		if (nStart == std::string::npos || sLine[nStart] == '#') continue;
+		AddCommand(sLine.substr(nStart));
+	}
+	fclose(pFile);
+	remove(sReading.c_str());
+}
+
+void CTestBot::AddCommand(const std::string& sText)
+{
+	Command cmd;
+	std::string sLine = sText;
+	if (sLine[0] == '@')
+	{
+		size_t nSpace = sLine.find(' ');
+		cmd.sId = sLine.substr(1, nSpace == std::string::npos ? std::string::npos : nSpace - 1);
+		sLine = nSpace == std::string::npos ? "" : sLine.substr(nSpace + 1);
+	}
+	else
+	{
+		cmd.sId = Format("b%d", m_nNextId++);
+	}
+	cmd.sLine = sLine;
+	size_t nPos = 0;
+	while (nPos < sLine.size())
+	{
+		size_t nStart = sLine.find_first_not_of(' ', nPos);
+		if (nStart == std::string::npos) break;
+		size_t nEnd = sLine.find(' ', nStart);
+		cmd.aArgs.push_back(sLine.substr(nStart, nEnd == std::string::npos ? std::string::npos : nEnd - nStart));
+		nPos = nEnd == std::string::npos ? sLine.size() : nEnd;
+	}
+	if (cmd.aArgs.empty()) return;
+	cmd.sVerb = Lower(cmd.aArgs[0]);
+	cmd.aArgs.erase(cmd.aArgs.begin());
+	size_t nRest = sLine.find(' ');
+	cmd.sRest = nRest == std::string::npos ? "" : sLine.substr(sLine.find_first_not_of(' ', nRest) == std::string::npos ? sLine.size() : sLine.find_first_not_of(' ', nRest));
+
+	// "abort" acts at once: it stops the running command and empties the queue.
+	if (cmd.sVerb == "abort")
+	{
+		if (m_bCurrent) FinishCommand(kFail, "aborted");
+		for (size_t i = 0; i < m_Queue.size(); ++i) Log(m_Queue[i].sId, "fail", "aborted");
+		m_Queue.clear();
+		ReleaseAll();
+		Log(cmd.sId, "ok", "aborted");
+		return;
+	}
+	m_Queue.push_back(cmd);
+}
+
+uint32 CTestBot::SendRequest(const std::string& sRequest)
+{
+	uint32 nId = m_nNextRequest++;
+	Reply reply;
+	reply.bDone = false;
+	reply.bOk = false;
+	reply.hObject = LTNULL;
+	reply.fSent = RealTime();
+	m_Replies[nId] = reply;
+	CAutoMessage cMsg;
+	cMsg.Writeuint8(MID_TESTBOT);
+	cMsg.Writeuint8(kTestBotMsg_Request);
+	cMsg.Writeuint32(nId);
+	cMsg.WriteString(sRequest.substr(0, kTestBotMaxText - 1).c_str());
+	g_pLTClient->SendToServer(cMsg.Read(), MESSAGE_GUARANTEED);
+	return nId;
+}
+
+const CTestBot::Reply* CTestBot::GetReply(uint32 nId)
+{
+	std::map<uint32, Reply>::iterator it = m_Replies.find(nId);
+	if (it == m_Replies.end()) return LTNULL;
+	if (!it->second.bDone && RealTime() - it->second.fSent > kRequestTimeout)
+	{
+		it->second.bDone = true;
+		it->second.bOk = false;
+		it->second.sText = "the server did not answer";
+	}
+	return &it->second;
+}
+
+void CTestBot::OnMessage(ILTMessage_Read* pMsg)
+{
+	if (!IsEnabled()) return;
+	static char s_szText[kTestBotMaxText];
+	uint8 nType = pMsg->Readuint8();
+	if (nType == kTestBotMsg_Reply)
+	{
+		uint32 nId = pMsg->Readuint32();
+		std::map<uint32, Reply>::iterator it = m_Replies.find(nId);
+		bool bOk = pMsg->Readuint8() != 0;
+		HOBJECT hObj = pMsg->ReadObject();
+		pMsg->ReadString(s_szText, sizeof(s_szText));
+		if (it == m_Replies.end()) return;
+		it->second.bDone = true;
+		it->second.bOk = bOk;
+		it->second.hObject = hObj;
+		it->second.sText = s_szText;
+	}
+	else if (nType == kTestBotMsg_LevelMsg)
+	{
+		LevelMsg msg;
+		pMsg->ReadString(s_szText, sizeof(s_szText));
+		msg.sSender = s_szText;
+		pMsg->ReadString(s_szText, sizeof(s_szText));
+		msg.sTargets = s_szText;
+		pMsg->ReadString(s_szText, sizeof(s_szText));
+		msg.sMsg = s_szText;
+		m_LevelMsgs.push_back(msg);
+		if (m_LevelMsgs.size() > 4000) m_LevelMsgs.erase(m_LevelMsgs.begin(), m_LevelMsgs.begin() + 2000);
+	}
+}
+
+bool CTestBot::IsPlaying() const
+{
+	return g_pInterfaceMgr->GetGameState() == GS_PLAYING && g_pPlayerMgr->IsPlayerInWorld();
+}
+
+bool CTestBot::GetPlayerPos(LTVector& vPos, LTVector& vDims) const
+{
+	HOBJECT hPlayer = g_pPlayerMgr->GetMoveMgr()->GetObject();
+	if (!hPlayer) return false;
+	g_pLTClient->GetObjectPos(hPlayer, &vPos);
+	g_pPhysicsLT->GetObjectDims(hPlayer, &vDims);
+	return true;
+}
+
+LTVector CTestBot::GetEyePos() const
+{
+	LTVector vPos(0.0f, 0.0f, 0.0f);
+	HOBJECT hCamera = g_pPlayerMgr->GetCamera();
+	if (hCamera) g_pLTClient->GetObjectPos(hCamera, &vPos);
+	return vPos;
+}
+
+bool CTestBot::HasLineOfSight(const LTVector& vFrom, const LTVector& vTo, HOBJECT hTarget) const
+{
+	IntersectQuery query;
+	IntersectInfo info;
+	query.m_From = vFrom;
+	query.m_To = vTo;
+	query.m_Flags = INTERSECT_OBJECTS | IGNORE_NONSOLID | INTERSECT_HPOLY;
+	query.m_FilterFn = IgnorePlayerFilter;
+	if (!g_pLTClient->IntersectSegment(&query, &info)) return true;
+	if (hTarget && info.m_hObject == hTarget) return true;
+	// A character model is not solid on the client: its hit box is a separate object.
+	CCharacterFX* pChar = g_pGameClientShell->GetSFXMgr()->GetCharacterFromHitBox(info.m_hObject);
+	return pChar && pChar->GetServerObj() == hTarget;
+}
+
+// The nearest character that the crosshair shows as an enemy, with a line of sight from the eye.
+HOBJECT CTestBot::FindEnemy(float fRadius, int& nHidden, LTVector& vAim) const
+{
+	nHidden = 0;
+	HOBJECT hBest = LTNULL;
+	float fBest = 0.0f;
+	LTVector vEye = GetEyePos();
+	CSpecialFXList* pList = g_pGameClientShell->GetSFXMgr()->GetFXList(SFX_CHARACTER_ID);
+	if (!pList) return LTNULL;
+	for (int i = 0; i < pList->GetSize(); ++i)
+	{
+		CCharacterFX* pChar = (CCharacterFX*)(*pList)[i];
+		if (!pChar || pChar->m_cs.bIsPlayer || pChar->m_cs.eCrosshairCharacterClass != BAD) continue;
+		HOBJECT hObj = pChar->GetServerObj();
+		if (!hObj) continue;
+		uint32 dwFlags = 0;
+		g_pCommonLT->GetObjectFlags(hObj, OFT_Flags, dwFlags);
+		if (!(dwFlags & FLAG_VISIBLE)) continue;
+		LTVector vPos, vDims;
+		g_pLTClient->GetObjectPos(hObj, &vPos);
+		g_pPhysicsLT->GetObjectDims(hObj, &vDims);
+		float fDist = vPos.Dist(vEye);
+		if (fDist > fRadius) continue;
+		LTVector vChest = vPos + LTVector(0.0f, vDims.y * 0.3f, 0.0f);
+		if (!HasLineOfSight(vEye, vChest, hObj) && !HasLineOfSight(vEye, vPos, hObj))
+		{
+			nHidden++;
+			continue;
+		}
+		if (!hBest || fDist < fBest)
+		{
+			hBest = hObj;
+			fBest = fDist;
+			vAim = vChest;
+		}
+	}
+	return hBest;
+}
+
+void CTestBot::StartMove(Mover& move, const LTVector& vGoal, float fRadius, bool bDirect, bool bWalk, bool bFloorGoal)
+{
+	move.bFloorGoal = bFloorGoal;
+	LTVector vPos, vDims;
+	GetPlayerPos(vPos, vDims);
+	move.vGoal = vGoal;
+	move.vFrom = vPos;
+	move.fRadius = fRadius;
+	move.bDirect = bDirect;
+	move.bWalk = bWalk;
+	move.aPoints.clear();
+	move.nNext = 0;
+	move.fCheckTime = Now();
+	move.fCheckDist = -1.0f;
+	move.nStuck = 0;
+	move.fActionUntil = 0.0f;
+	move.nAction = 0;
+	move.sNote.clear();
+	if (bDirect)
+	{
+		move.aPoints.push_back(vGoal);
+		move.eState = Mover::kMoving;
+		move.sNote = "direct";
+		return;
+	}
+	move.nRequest = SendRequest(Format("path %.1f %.1f %.1f %.1f %.1f %.1f", vPos.x, vPos.y - vDims.y, vPos.z, vGoal.x, vGoal.y, vGoal.z));
+	move.eState = Mover::kWaitPath;
+}
+
+CTestBot::Mover::State CTestBot::UpdateMove(Mover& move)
+{
+	if (move.eState == Mover::kWaitPath)
+	{
+		const Reply* pReply = GetReply(move.nRequest);
+		if (!pReply || !pReply->bDone) return move.eState;
+		if (!pReply->bOk)
+		{
+			move.sNote = pReply->sText;
+			move.eState = Mover::kFailed;
+			return move.eState;
+		}
+		const char* sz = pReply->sText.c_str();
+		int nPoints = 0, nUsed = 0;
+		sscanf(sz, "%d%n", &nPoints, &nUsed);
+		sz += nUsed;
+		move.aPoints.clear();
+		for (int i = 0; i < nPoints; ++i)
+		{
+			LTVector v;
+			if (sscanf(sz, " %f %f %f%n", &v.x, &v.y, &v.z, &nUsed) != 3) break;
+			sz += nUsed;
+			move.aPoints.push_back(v);
+		}
+		const char* szNote = strchr(pReply->sText.c_str(), ';');
+		move.sNote = szNote ? szNote + 1 : "";
+		if (move.aPoints.empty()) move.aPoints.push_back(move.vGoal);
+		move.nNext = 0;
+		move.fCheckTime = Now();
+		move.fCheckDist = -1.0f;
+		move.eState = Mover::kMoving;
+	}
+	if (move.eState != Mover::kMoving) return move.eState;
+	if (!IsPlaying()) return move.eState;
+
+	LTVector vPos, vDims;
+	GetPlayerPos(vPos, vDims);
+	float fFeet = vPos.y - vDims.y;
+	float fStep = LTMAX(kWaypointRadius, 400.0f * g_pGameClientShell->GetFrameTime() * 1.5f);
+
+	// Skip the reached waypoints: near, or past the plane of the waypoint on the line from the last one.
+	while (move.nNext + 1 < move.aPoints.size())
+	{
+		const LTVector& w = move.aPoints[move.nNext];
+		LTVector vPrev = move.nNext ? move.aPoints[move.nNext - 1] : move.vFrom;
+		LTVector vSeg = w - vPrev;
+		vSeg.y = 0.0f;
+		LTVector vPast = vPos - w;
+		vPast.y = 0.0f;
+		if (FlatDist(vPos, w) < fStep || (vSeg.MagSqr() > 1.0f && vSeg.Dot(vPast) > 0.0f))
+		{
+			move.nNext++;
+			move.fCheckDist = -1.0f;
+			continue;
+		}
+		break;
+	}
+
+	const LTVector& w = move.aPoints[move.nNext];
+	bool bLast = move.nNext + 1 == move.aPoints.size();
+	float fDist = FlatDist(vPos, w);
+	if (bLast && fDist <= LTMAX(move.fRadius, fStep * 0.5f))
+	{
+		move.eState = Mover::kArrived;
+		return move.eState;
+	}
+
+	LTVector vDir = w - vPos;
+	vDir.y = 0.0f;
+	SetView(Yaw(vDir), 0.0f);
+	Hold(COMMAND_ID_FORWARD);
+	if (!move.bWalk) Hold(COMMAND_ID_RUN);
+
+	float fNow = Now();
+	bool bOnGround = !!g_pPlayerMgr->GetMoveMgr()->IsOnGround();
+
+	// A climb or a gap on the line to the waypoint needs a jump.
+	if (bOnGround && fNow >= move.fActionUntil)
+	{
+		bool bJump = false;
+		bool bFloorPoint = !bLast || move.bFloorGoal;
+		if (bFloorPoint && w.y - fFeet > kStepUp && fDist < 200.0f) bJump = true;
+		if (!bJump && fDist > 96.0f && w.y > fFeet - 100.0f)
+		{
+			vDir.Normalize();
+			LTVector vAhead = vPos + vDir * 64.0f;
+			IntersectQuery query;
+			IntersectInfo info;
+			query.m_From = vAhead;
+			query.m_To = vAhead - LTVector(0.0f, vDims.y + kGapDrop, 0.0f);
+			query.m_Flags = INTERSECT_OBJECTS | IGNORE_NONSOLID | INTERSECT_HPOLY;
+			query.m_FilterFn = IgnorePlayerFilter;
+			if (!g_pLTClient->IntersectSegment(&query, &info)) bJump = true;
+		}
+		if (bJump)
+		{
+			move.nAction = 1;
+			move.fActionUntil = fNow + 0.25f;
+		}
+	}
+
+	// Progress check: without progress, try a jump, the activate key (a door), then a side step each way.
+	if (move.fCheckDist < 0.0f)
+	{
+		move.fCheckDist = fDist;
+		move.fCheckTime = fNow;
+	}
+	else if (fNow - move.fCheckTime > kStuckCheck)
+	{
+		if (move.fCheckDist - fDist < kStuckProgress)
+		{
+			move.nStuck++;
+			static const int s_aActions[] = { 1, 2, 3, 1, 4, 1 };
+			const int nActions = (int)(sizeof(s_aActions) / sizeof(s_aActions[0]));
+			if (move.nStuck > nActions)
+			{
+				if (!move.bDirect && move.nReplans < 2)
+				{
+					move.nReplans++;
+					LTVector vGoal = move.vGoal;
+					int nReplans = move.nReplans;
+					StartMove(move, vGoal, move.fRadius, false, move.bWalk, move.bFloorGoal);
+					move.nReplans = nReplans;
+					return move.eState;
+				}
+				move.sNote = Format("stuck at (%.0f %.0f %.0f), %.0f from the waypoint %u (%.0f %.0f %.0f)", vPos.x, vPos.y, vPos.z, fDist,
+					(unsigned)move.nNext, w.x, w.y, w.z);
+				move.eState = Mover::kFailed;
+				return move.eState;
+			}
+			move.nAction = s_aActions[move.nStuck - 1];
+			move.fActionUntil = fNow + (move.nAction >= 3 ? 0.5f : 0.25f);
+		}
+		else
+		{
+			move.nStuck = 0;
+		}
+		move.fCheckDist = fDist;
+		move.fCheckTime = fNow;
+	}
+	if (fNow < move.fActionUntil)
+	{
+		switch (move.nAction)
+		{
+			case 1: Hold(COMMAND_ID_JUMP); break;
+			case 2: Hold(COMMAND_ID_ACTIVATE); break;
+			case 3: Hold(COMMAND_ID_STRAFE_LEFT); break;
+			case 4: Hold(COMMAND_ID_STRAFE_RIGHT); break;
+			default: break;
+		}
+	}
+	return move.eState;
+}
+
+// Reads "<x> <y> <z>" or "<object name>" at the argument. A name needs a request to the server.
+bool CTestBot::ParseTarget(Command& cmd, size_t nArg)
+{
+	cmd.bTarget = false;
+	cmd.hTarget = LTNULL;
+	cmd.vDims = LTVector(0.0f, 0.0f, 0.0f);
+	cmd.nRequest = 0;
+	if (nArg >= cmd.aArgs.size()) return false;
+	if (nArg + 2 < cmd.aArgs.size() + 0 && IsNumber(cmd.aArgs[nArg]) && IsNumber(cmd.aArgs[nArg + 1]) && IsNumber(cmd.aArgs[nArg + 2]))
+	{
+		cmd.vTarget = LTVector((float)atof(cmd.aArgs[nArg].c_str()), (float)atof(cmd.aArgs[nArg + 1].c_str()), (float)atof(cmd.aArgs[nArg + 2].c_str()));
+		cmd.sTarget = Format("(%.0f %.0f %.0f)", cmd.vTarget.x, cmd.vTarget.y, cmd.vTarget.z);
+		cmd.bTarget = true;
+		return true;
+	}
+	cmd.sTarget = cmd.aArgs[nArg];
+	cmd.nRequest = SendRequest("find " + cmd.sTarget);
+	return true;
+}
+
+CTestBot::Status CTestBot::ResolveTarget(Command& cmd, std::string& sResult)
+{
+	if (cmd.bTarget) return kOk;
+	if (!cmd.nRequest)
+	{
+		sResult = "needs an object name or <x> <y> <z>";
+		return kFail;
+	}
+	const Reply* pReply = GetReply(cmd.nRequest);
+	if (!pReply || !pReply->bDone) return kRunning;
+	if (!pReply->bOk)
+	{
+		sResult = pReply->sText;
+		return kFail;
+	}
+	char szClass[64] = "";
+	sscanf(pReply->sText.c_str(), "%63s %f %f %f %f %f %f", szClass, &cmd.vTarget.x, &cmd.vTarget.y, &cmd.vTarget.z, &cmd.vDims.x, &cmd.vDims.y, &cmd.vDims.z);
+	cmd.hTarget = pReply->hObject;
+	cmd.sValue = szClass;
+	cmd.bTarget = true;
+	return kOk;
+}
+
+void CTestBot::StartCommand(Command& cmd)
+{
+	cmd.fStart = Now();
+	cmd.fTimeout = kDefaultTimeout;
+	cmd.nStage = 0;
+	cmd.fStageTime = cmd.fStart;
+	cmd.nRequest = 0;
+	cmd.hTarget = LTNULL;
+	cmd.bTarget = false;
+	cmd.fValue = 0.0f;
+	cmd.nValue = 0;
+	cmd.nMsgSeen = m_LevelMsgs.size();
+	cmd.move.eState = Mover::kIdle;
+	cmd.move.nReplans = 0;
+	// "timeout <s>" at the end of any command sets its timeout in game seconds.
+	if (cmd.aArgs.size() >= 2 && Lower(cmd.aArgs[cmd.aArgs.size() - 2]) == "timeout" && IsNumber(cmd.aArgs.back()))
+	{
+		cmd.fTimeout = (float)atof(cmd.aArgs.back().c_str());
+		cmd.aArgs.resize(cmd.aArgs.size() - 2);
+	}
+	const std::string& v = cmd.sVerb;
+	if (v == "goto" || v == "face" || v == "use" || v == "talk" || v == "download" || v == "throw-disc")
+	{
+		size_t nArg = (v == "throw-disc" && !cmd.aArgs.empty() && Lower(cmd.aArgs[0]) == "at") ? 1 : 0;
+		ParseTarget(cmd, nArg);
+		if (v == "goto") cmd.fTimeout = LTMAX(cmd.fTimeout, 120.0f);
+	}
+	else if (v == "fire" && cmd.aArgs.size() >= 2 && Lower(cmd.aArgs[0]) == "at")
+	{
+		ParseTarget(cmd, 1);
+	}
+	else if (v == "fight")
+	{
+		cmd.fTimeout = LTMAX(cmd.fTimeout, 180.0f);
+	}
+	else if (v == "load" || v == "quickload")
+	{
+		cmd.fTimeout = LTMAX(cmd.fTimeout, 120.0f);
+	}
+	else if (v == "ride-route")
+	{
+		cmd.fTimeout = LTMAX(cmd.fTimeout, 600.0f);
+	}
+	else if (v == "wait" && !cmd.aArgs.empty())
+	{
+		cmd.fTimeout = LTMAX(cmd.fTimeout, (float)atof(cmd.aArgs[0].c_str()) + 10.0f);
+	}
+}
+
+CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
+{
+	const std::string& v = cmd.sVerb;
+	const std::vector<std::string>& a = cmd.aArgs;
+	float fNow = Now();
+	float fElapsed = fNow - cmd.fStart;
+
+	if (v == "wait")
+	{
+		float fWait = a.empty() ? 1.0f : (float)atof(a[0].c_str());
+		return fElapsed >= fWait ? kOk : kRunning;
+	}
+	if (v == "log")
+	{
+		sResult = cmd.sRest;
+		return kOk;
+	}
+	if (v == "state")
+	{
+		if (!cmd.nRequest) cmd.nRequest = SendRequest("state " + (a.empty() ? std::string("1500") : a[0]));
+		const Reply* pReply = GetReply(cmd.nRequest);
+		if (!pReply || !pReply->bDone) return kRunning;
+		std::string sJson = "{\"client\":" + DescribeClient() + ",\"server\":" + (pReply->bOk ? pReply->sText : std::string("null")) + "}\n";
+		std::string sTemp = m_sStateFile + ".tmp";
+		FILE* pFile = fopen(sTemp.c_str(), "w");
+		if (!pFile)
+		{
+			sResult = "cannot write " + m_sStateFile;
+			return kFail;
+		}
+		fputs(sJson.c_str(), pFile);
+		fclose(pFile);
+		rename(sTemp.c_str(), m_sStateFile.c_str());
+		sResult = m_sStateFile;
+		return kOk;
+	}
+	if (v == "cmd" || v == "asplayer" || v == "setpos")
+	{
+		if (!cmd.nRequest) cmd.nRequest = SendRequest(v + " " + cmd.sRest);
+		const Reply* pReply = GetReply(cmd.nRequest);
+		if (!pReply || !pReply->bDone) return kRunning;
+		sResult = pReply->sText;
+		return pReply->bOk ? kOk : kFail;
+	}
+	if (v == "console")
+	{
+		g_pLTClient->RunConsoleString(cmd.sRest.c_str());
+		return kOk;
+	}
+	if (v == "press" || v == "move")
+	{
+		// press <command name or id> [seconds]; move forward|back|left|right <seconds>
+		int nCommand = a.empty() ? -1 : FindCommand(a[0]);
+		if (nCommand < 0 || nCommand >= kMaxCommands)
+		{
+			sResult = "unknown command name";
+			return kFail;
+		}
+		float fHold = a.size() >= 2 ? (float)atof(a[1].c_str()) : 0.1f;
+		if (fElapsed >= fHold && cmd.nStage > 0) return kOk;
+		cmd.nStage = 1;
+		Hold(nCommand);
+		if (v == "move") Hold(COMMAND_ID_RUN);
+		return kRunning;
+	}
+	if (v == "look")
+	{
+		if (a.empty()) return kFail;
+		SetView(g_pPlayerMgr->GetYaw(), -(float)atof(a[0].c_str()) * MATH_PI / 180.0f);
+		return kOk;
+	}
+	if (v == "turn")
+	{
+		if (a.empty()) return kFail;
+		SetView(g_pPlayerMgr->GetYaw() + (float)atof(a[0].c_str()) * MATH_PI / 180.0f, g_pPlayerMgr->GetPitch());
+		return kOk;
+	}
+	if (v == "face")
+	{
+		Status eStatus = ResolveTarget(cmd, sResult);
+		if (eStatus != kOk) return eStatus;
+		AimAt(cmd.vTarget);
+		// The view needs two frames: one to set it, one for the camera to follow.
+		if (cmd.nStage++ < 2) return kRunning;
+		sResult = Format("facing %s, yaw %.1f pitch %.1f", cmd.sTarget.c_str(), m_fYaw * 180.0f / MATH_PI, -m_fPitch * 180.0f / MATH_PI);
+		return kOk;
+	}
+	if (v == "goto")
+	{
+		Status eStatus = ResolveTarget(cmd, sResult);
+		if (eStatus != kOk) return eStatus;
+		if (cmd.move.eState == Mover::kIdle)
+		{
+			bool bDirect = false, bWalk = false;
+			float fRadius = 48.0f;
+			for (size_t i = 1; i < a.size(); ++i)
+			{
+				if (Lower(a[i]) == "direct") bDirect = true;
+				else if (Lower(a[i]) == "walk") bWalk = true;
+				else if (IsNumber(a[i]) && (!cmd.sTarget.empty() && cmd.sTarget[0] != '(' ? i == 1 : i == 3)) fRadius = (float)atof(a[i].c_str());
+			}
+			StartMove(cmd.move, cmd.vTarget, fRadius, bDirect, bWalk, cmd.hTarget == LTNULL && cmd.nRequest == 0);
+		}
+		Mover::State eMove = UpdateMove(cmd.move);
+		LTVector vPos, vDims;
+		GetPlayerPos(vPos, vDims);
+		if (eMove == Mover::kArrived)
+		{
+			sResult = Format("at (%.0f %.0f %.0f), %.0f from %s, %u points%s%s", vPos.x, vPos.y, vPos.z, FlatDist(vPos, cmd.vTarget),
+				cmd.sTarget.c_str(), (unsigned)cmd.move.aPoints.size(), cmd.move.sNote.empty() ? "" : ", ", cmd.move.sNote.c_str());
+			return kOk;
+		}
+		if (eMove == Mover::kFailed)
+		{
+			sResult = "cannot reach " + cmd.sTarget + ": " + cmd.move.sNote;
+			return kFail;
+		}
+		if (g_pPlayerMgr->IsPlayerDead())
+		{
+			sResult = "the player is dead";
+			return kFail;
+		}
+		sResult = Format("at (%.0f %.0f %.0f), waypoint %u of %u", vPos.x, vPos.y, vPos.z, (unsigned)cmd.move.nNext, (unsigned)cmd.move.aPoints.size());
+		return kRunning;
+	}
+	if (v == "use" || v == "talk" || v == "download")
+	{
+		// Stage 0: find the object. 1: walk into range. 2: aim until the reticle targets it. 3: press.
+		// 4: hold while an energy transfer runs. download: 5 waits for the bin window, 6 picks the slot.
+		CTargetMgr* pTargetMgr = g_pPlayerMgr->GetTargetMgr();
+		if (a.empty() && v == "use")
+		{
+			if (cmd.nStage == 0) cmd.nStage = 3;
+		}
+		else if (cmd.nStage == 0)
+		{
+			Status eStatus = ResolveTarget(cmd, sResult);
+			if (eStatus != kOk) return eStatus;
+			cmd.nStage = 1;
+		}
+		float fRange = 90.0f;
+		if (cmd.nStage == 1)
+		{
+			LTVector vPos, vDims;
+			GetPlayerPos(vPos, vDims);
+			float fReach = fRange + LTMAX(cmd.vDims.x, cmd.vDims.z) * 0.5f;
+			if (cmd.move.eState == Mover::kIdle)
+			{
+				if (FlatDist(vPos, cmd.vTarget) <= fReach)
+				{
+					cmd.nStage = 2;
+					cmd.fStageTime = fNow;
+				}
+				else
+				{
+					StartMove(cmd.move, cmd.vTarget, fReach * 0.8f, false, false, false);
+				}
+			}
+			else
+			{
+				Mover::State eMove = UpdateMove(cmd.move);
+				if (eMove == Mover::kFailed)
+				{
+					sResult = "cannot reach " + cmd.sTarget + ": " + cmd.move.sNote;
+					return kFail;
+				}
+				if (eMove == Mover::kArrived)
+				{
+					cmd.nStage = 2;
+					cmd.fStageTime = fNow;
+				}
+			}
+			return kRunning;
+		}
+		if (cmd.nStage == 2)
+		{
+			// Aim at the centre, then sweep the height of the object.
+			float fAimTime = fNow - cmd.fStageTime;
+			int nStep = (int)(fAimTime / 0.15f);
+			static const float s_aHeights[] = { 0.0f, 0.5f, -0.5f, 0.8f, -0.8f, 0.25f, -0.25f };
+			const int nHeights = (int)(sizeof(s_aHeights) / sizeof(s_aHeights[0]));
+			if (nStep >= nHeights)
+			{
+				sResult = Format("the reticle does not target %s (it targets %s)%s", cmd.sTarget.c_str(),
+					pTargetMgr->GetTargetObject() ? (pTargetMgr->GetTargetString()[0] ? pTargetMgr->GetTargetString() : "an object without a prompt") : "nothing",
+					cmd.hTarget ? "" : "; the object is not on the client (hidden?)");
+				return kFail;
+			}
+			cmd.vAim = cmd.vTarget + LTVector(0.0f, s_aHeights[nStep] * cmd.vDims.y, 0.0f);
+			AimAt(cmd.vAim);
+			// A hidden object has no client object. Ask the server again: the object can show up.
+			if (!cmd.hTarget)
+			{
+				const Reply* pReply = cmd.nRequest ? GetReply(cmd.nRequest) : LTNULL;
+				if (pReply && pReply->bDone && pReply->hObject) cmd.hTarget = pReply->hObject;
+				else if (!pReply || pReply->bDone) cmd.nRequest = SendRequest("find " + cmd.sTarget);
+			}
+			HOBJECT hTarget = pTargetMgr->GetTargetObject();
+			bool bOnTarget = hTarget && hTarget == cmd.hTarget;
+			if (bOnTarget && fAimTime > 0.1f)
+			{
+				cmd.nStage = 3;
+				cmd.fStageTime = fNow;
+				cmd.sValue = pTargetMgr->GetTargetString();
+			}
+			return kRunning;
+		}
+		if (cmd.nStage == 3)
+		{
+			if (cmd.bTarget) AimAt(cmd.vAim);
+			Hold(COMMAND_ID_ACTIVATE);
+			if (fNow - cmd.fStageTime < 0.15f) return kRunning;
+			cmd.nStage = 4;
+			cmd.fStageTime = fNow;
+			if (cmd.sValue.empty() && pTargetMgr->GetTargetObject()) cmd.sValue = pTargetMgr->GetTargetString();
+		}
+		if (cmd.nStage == 4)
+		{
+			float fHold = 0.0f;
+			for (size_t i = 0; i + 1 < a.size(); ++i)
+			{
+				if (Lower(a[i]) == "hold") fHold = (float)atof(a[i + 1].c_str());
+			}
+			bool bTransfer = g_pTronPlayerMgr && g_pTronPlayerMgr->IsTransferringEnergy();
+			if (bTransfer || fNow - cmd.fStageTime < fHold)
+			{
+				if (cmd.bTarget) AimAt(cmd.vAim);
+				Hold(COMMAND_ID_ACTIVATE);
+				return kRunning;
+			}
+			if (v != "download")
+			{
+				sResult = "activated " + (cmd.sTarget.empty() ? std::string("the target") : cmd.sTarget) + (cmd.sValue.empty() ? "" : " (" + cmd.sValue + ")");
+				return kOk;
+			}
+			cmd.nStage = 5;
+			cmd.fStageTime = fNow;
+		}
+		if (cmd.nStage == 5)
+		{
+			if (!g_pDecision || !g_pDecision->IsVisible() || !g_pDecision->IsArchiveBin())
+			{
+				if (fNow - cmd.fStageTime > 3.0f)
+				{
+					sResult = "no archive bin window after the activation of " + cmd.sTarget;
+					return kFail;
+				}
+				return kRunning;
+			}
+			std::string sItem = a.size() >= 2 ? a[1] : "";
+			const CHUDArchiveBin& bin = g_pDecision->GetArchiveBin();
+			int nSlot = -1;
+			std::string sList;
+			for (int i = 0; i < ARCHIVEBIN_SLOTS; ++i)
+			{
+				const char* pszItem = LTNULL;
+				bool bDownloading, bDone, bHave;
+				if (!bin.GetSlot(i, pszItem, bDownloading, bDone, bHave)) continue;
+				sList += Format("%s%d:%s", sList.empty() ? "" : " ", i + 1, pszItem);
+				if ((IsNumber(sItem) && atoi(sItem.c_str()) == i + 1) || (!IsNumber(sItem) && Lower(sItem) == Lower(pszItem))) nSlot = i;
+			}
+			if (nSlot < 0)
+			{
+				sResult = "the bin has no slot '" + sItem + "'. Slots: " + sList;
+				return kFail;
+			}
+			cmd.nValue = nSlot;
+			SendCommandOn(COMMAND_ID_CHOOSE_1 + nSlot);
+			SendCommandOff(COMMAND_ID_CHOOSE_1 + nSlot);
+			cmd.nStage = 6;
+			cmd.fStageTime = fNow;
+			return kRunning;
+		}
+		if (cmd.nStage == 6)
+		{
+			const char* pszItem = LTNULL;
+			bool bDownloading = false, bDone = false, bHave = false;
+			bool bOpen = g_pDecision->IsVisible() && g_pDecision->IsArchiveBin();
+			if (bOpen && g_pDecision->GetArchiveBin().GetSlot(cmd.nValue, pszItem, bDownloading, bDone, bHave))
+			{
+				if (bDone)
+				{
+					sResult = Format("downloaded slot %d (%s) from %s", cmd.nValue + 1, pszItem, cmd.sTarget.c_str());
+					return kOk;
+				}
+				if (!bDownloading && fNow - cmd.fStageTime > 2.0f)
+				{
+					sResult = Format("the download of slot %d (%s) did not start%s", cmd.nValue + 1, pszItem, bHave ? ": the player has it" : "");
+					return kFail;
+				}
+				return kRunning;
+			}
+			// The window closes after the last download.
+			sResult = Format("downloaded slot %d from %s; the bin window closed", cmd.nValue + 1, cmd.sTarget.c_str());
+			return kOk;
+		}
+		return kRunning;
+	}
+	if (v == "answer")
+	{
+		if (a.empty() || atoi(a[0].c_str()) < 1 || atoi(a[0].c_str()) > MAX_DECISION_CHOICES)
+		{
+			sResult = "needs a choice number from 1";
+			return kFail;
+		}
+		int nChoice = atoi(a[0].c_str()) - 1;
+		bool bOpen = g_pDecision && g_pDecision->IsVisible() && !g_pDecision->IsArchiveBin();
+		if (cmd.nStage == 0)
+		{
+			if (!bOpen) return kRunning;
+			uint32 nId = g_pDecision->GetChoiceID(nChoice);
+			cmd.sValue = nId ? LoadTempString(nId) : "";
+			SendCommandOn(COMMAND_ID_CHOOSE_1 + nChoice);
+			SendCommandOff(COMMAND_ID_CHOOSE_1 + nChoice);
+			cmd.nStage = 1;
+			return kRunning;
+		}
+		if (bOpen)
+		{
+			sResult = "the window stays open after the choice";
+			return fElapsed > 3.0f ? kFail : kRunning;
+		}
+		sResult = Format("chose %d: %s", nChoice + 1, cmd.sValue.c_str());
+		return kOk;
+	}
+	if (v == "weapon")
+	{
+		if (a.empty()) return kFail;
+		CClientWeapon* pCurrent = GetCurrentWeapon();
+		if (cmd.nStage == 0)
+		{
+			int nFound = -1;
+			std::string sList;
+			for (int i = 0; i < g_pWeaponMgr->GetNumWeapons(); ++i)
+			{
+				if (!g_pPlayerStats->HaveWeapon((uint8)i)) continue;
+				std::string sName = WeaponName(i);
+				sList += (sList.empty() ? "" : ", ") + sName;
+				if (nFound < 0 && (Lower(sName) == Lower(a[0]) || Contains(sName, a[0]))) nFound = i;
+			}
+			if (nFound < 0)
+			{
+				sResult = "the player has no weapon '" + a[0] + "'. Weapons: " + sList;
+				return kFail;
+			}
+			cmd.nValue = nFound;
+			cmd.nStage = 1;
+			if (!pCurrent || pCurrent->GetWeaponId() != nFound) g_pPlayerMgr->ChangeWeapon((uint8)nFound);
+		}
+		if (pCurrent && pCurrent->GetWeaponId() == cmd.nValue && fElapsed > 0.2f)
+		{
+			sResult = "weapon " + WeaponName(cmd.nValue);
+			return kOk;
+		}
+		if (fElapsed > 5.0f)
+		{
+			sResult = "the weapon did not change to " + WeaponName(cmd.nValue);
+			return kFail;
+		}
+		return kRunning;
+	}
+	if (v == "fire" || v == "throw-disc")
+	{
+		bool bAt = cmd.nRequest != 0 || cmd.bTarget;
+		if (bAt)
+		{
+			Status eStatus = ResolveTarget(cmd, sResult);
+			if (eStatus != kOk) return eStatus;
+			LTVector vAim = cmd.vTarget;
+			if (cmd.hTarget) g_pLTClient->GetObjectPos(cmd.hTarget, &vAim);
+			AimAt(vAim);
+		}
+		if (v == "throw-disc" && cmd.nStage == 0)
+		{
+			CClientWeapon* pCurrent = GetCurrentWeapon();
+			if (!pCurrent || !Contains(WeaponName(pCurrent->GetWeaponId()), "disc"))
+			{
+				for (int i = 0; i < g_pWeaponMgr->GetNumWeapons(); ++i)
+				{
+					if (g_pPlayerStats->HaveWeapon((uint8)i) && Lower(WeaponName(i)) == "disc") g_pPlayerMgr->ChangeWeapon((uint8)i);
+				}
+			}
+			cmd.nStage = 1;
+			cmd.fStageTime = fNow;
+		}
+		// Aim during two frames before the press, so the weapon uses the new view.
+		if (fNow - cmd.fStageTime < 0.2f && cmd.nStage <= 1)
+		{
+			if (v == "throw-disc") return kRunning;
+			cmd.nStage = 1;
+			if (bAt && fElapsed < 0.1f) return kRunning;
+		}
+		float fHold = 0.15f;
+		for (size_t i = 0; i < a.size(); ++i)
+		{
+			if (IsNumber(a[i]) && (i == 0 || Lower(a[i - 1]) != "at")) fHold = (float)atof(a[i].c_str());
+		}
+		if (cmd.nStage <= 1)
+		{
+			cmd.nStage = 2;
+			cmd.fStageTime = fNow;
+		}
+		if (fNow - cmd.fStageTime < fHold)
+		{
+			Hold(COMMAND_ID_FIRING);
+			return kRunning;
+		}
+		CClientWeapon* pCurrent = GetCurrentWeapon();
+		sResult = Format("fired %s%s", pCurrent ? WeaponName(pCurrent->GetWeaponId()).c_str() : "", bAt ? (" at " + cmd.sTarget).c_str() : "");
+		return kOk;
+	}
+	if (v == "hold-fire")
+	{
+		if (a.empty())
+		{
+			m_bFireLatched = true;
+			sResult = "fire held until release";
+			return kOk;
+		}
+		if (fElapsed < (float)atof(a[0].c_str()))
+		{
+			Hold(COMMAND_ID_FIRING);
+			return kRunning;
+		}
+		return kOk;
+	}
+	if (v == "release")
+	{
+		ReleaseAll();
+		return kOk;
+	}
+	if (v == "recall")
+	{
+		if (fElapsed < 0.15f)
+		{
+			Hold(COMMAND_ID_DEFEND);
+			return kRunning;
+		}
+		return kOk;
+	}
+	if (v == "fight")
+	{
+		float fRadius = a.empty() || !IsNumber(a[0]) ? 2000.0f : (float)atof(a[0].c_str());
+		float fMinHealth = 0.25f;
+		bool bChase = true;
+		for (size_t i = 0; i < a.size(); ++i)
+		{
+			if (Lower(a[i]) == "nochase") bChase = false;
+			if (Lower(a[i]) == "minhealth" && i + 1 < a.size()) fMinHealth = (float)atof(a[i + 1].c_str()) / 100.0f;
+		}
+		if (g_pPlayerMgr->IsPlayerDead())
+		{
+			sResult = Format("the player died after %d kills", cmd.nValue);
+			return kFail;
+		}
+		uint32 nHealth = g_pPlayerStats->GetHealth(), nMax = g_pPlayerStats->GetMaxHealth();
+		if (nMax && (float)nHealth < fMinHealth * (float)nMax)
+		{
+			sResult = Format("low health %u of %u", nHealth, nMax);
+			return kFail;
+		}
+		if (!IsPlaying()) return kRunning;
+		int nHidden = 0;
+		LTVector vAim;
+		HOBJECT hEnemy = FindEnemy(fRadius, nHidden, vAim);
+		if (cmd.hTarget && cmd.hTarget != hEnemy)
+		{
+			// The last target is not the nearest visible enemy any more: it is dead, hidden or farther.
+			cmd.nValue++;
+		}
+		cmd.hTarget = hEnemy;
+		if (hEnemy)
+		{
+			cmd.fStageTime = fNow;
+			cmd.move.eState = Mover::kIdle;
+			AimAt(vAim);
+			// Short presses: the disc flies at each press, a continuous weapon fires while held.
+			if (fmodf(fNow, 0.5f) < 0.25f) Hold(COMMAND_ID_FIRING);
+			Hold(fmodf(fNow, 2.4f) < 1.2f ? COMMAND_ID_STRAFE_LEFT : COMMAND_ID_STRAFE_RIGHT);
+			LTVector vPos, vDims;
+			GetPlayerPos(vPos, vDims);
+			if (vPos.Dist(vAim) > 700.0f) Hold(COMMAND_ID_FORWARD);
+			sResult = Format("fighting, %d enemies hidden", nHidden);
+			return kRunning;
+		}
+		if (nHidden > 0 && bChase)
+		{
+			// Walk to the nearest hidden enemy. The server knows the path.
+			if (cmd.move.eState == Mover::kIdle || cmd.move.eState == Mover::kFailed || cmd.move.eState == Mover::kArrived || fNow - cmd.fValue > 3.0f)
+			{
+				LTVector vEye = GetEyePos();
+				HOBJECT hNear = LTNULL;
+				float fNear = 0.0f;
+				LTVector vNear;
+				CSpecialFXList* pList = g_pGameClientShell->GetSFXMgr()->GetFXList(SFX_CHARACTER_ID);
+				for (int i = 0; pList && i < pList->GetSize(); ++i)
+				{
+					CCharacterFX* pChar = (CCharacterFX*)(*pList)[i];
+					if (!pChar || pChar->m_cs.bIsPlayer || pChar->m_cs.eCrosshairCharacterClass != BAD || !pChar->GetServerObj()) continue;
+					LTVector vPos;
+					g_pLTClient->GetObjectPos(pChar->GetServerObj(), &vPos);
+					if (vPos.Dist(vEye) > fRadius) continue;
+					if (!hNear || vPos.Dist(vEye) < fNear)
+					{
+						hNear = pChar->GetServerObj();
+						fNear = vPos.Dist(vEye);
+						vNear = vPos;
+					}
+				}
+				if (hNear)
+				{
+					StartMove(cmd.move, vNear, 150.0f, false, false, false);
+					cmd.fValue = fNow;
+				}
+			}
+			UpdateMove(cmd.move);
+			cmd.fStageTime = fNow;
+			sResult = Format("chasing, %d enemies hidden", nHidden);
+			return kRunning;
+		}
+		if (fNow - cmd.fStageTime > 2.5f || cmd.fStageTime == cmd.fStart)
+		{
+			if (cmd.fStageTime == cmd.fStart && fElapsed < 1.0f) return kRunning;
+			sResult = Format("no enemy left within %.0f (%d hidden)", fRadius, nHidden);
+			return kOk;
+		}
+		return kRunning;
+	}
+	if (v == "wait-for")
+	{
+		std::string sKind = a.empty() ? "" : Lower(a[0]);
+		std::string sArg = a.size() >= 2 ? a[1] : "";
+		if (sKind == "msg" || sKind == "trigger")
+		{
+			std::string sPattern = cmd.sRest.substr(LTMIN(cmd.sRest.size(), cmd.sRest.find(' ') == std::string::npos ? cmd.sRest.size() : cmd.sRest.find(' ') + 1));
+			size_t nTimeout = sPattern.find(" timeout ");
+			if (nTimeout != std::string::npos) sPattern.erase(nTimeout);
+			for (; cmd.nMsgSeen < m_LevelMsgs.size(); ++cmd.nMsgSeen)
+			{
+				const LevelMsg& msg = m_LevelMsgs[cmd.nMsgSeen];
+				std::string sText = msg.sSender + " > " + msg.sTargets + " " + msg.sMsg;
+				if ((sKind == "trigger" && Lower(msg.sSender) == Lower(sPattern)) || (sKind == "msg" && Contains(sText, sPattern)))
+				{
+					sResult = sText;
+					return kOk;
+				}
+			}
+			if (cmd.nMsgSeen > m_LevelMsgs.size()) cmd.nMsgSeen = m_LevelMsgs.size();
+			return kRunning;
+		}
+		if (sKind == "objective")
+		{
+			if (!cmd.nRequest || (GetReply(cmd.nRequest) && GetReply(cmd.nRequest)->bDone && fNow - cmd.fStageTime > 0.5f))
+			{
+				if (cmd.nRequest)
+				{
+					const Reply* pReply = GetReply(cmd.nRequest);
+					std::string sWant = a.size() >= 3 ? Lower(a[2]) : "done";
+					std::string sList = pReply->sText;
+					size_t nKey = sList.find("\"" + std::string(sWant == "done" ? "done" : (sWant == "optional" ? "optional" : "current")) + "\":[");
+					if (nKey != std::string::npos)
+					{
+						std::string sIds = sList.substr(nKey, sList.find(']', nKey) - nKey);
+						if (sIds.find("[" + sArg + ",") != std::string::npos || sIds.find("," + sArg + ",") != std::string::npos
+							|| sIds.find("[" + sArg) == sIds.size() - sArg.size() - 1 || sIds.find("," + sArg) == sIds.size() - sArg.size() - 1)
+						{
+							sResult = "objective " + sArg + " " + sWant;
+							return kOk;
+						}
+					}
+				}
+				cmd.nRequest = SendRequest("state 1");
+				cmd.fStageTime = fNow;
+			}
+			return kRunning;
+		}
+		if (sKind == "object")
+		{
+			std::string sCond = a.size() >= 3 ? Lower(a[2]) : "gone";
+			if (!cmd.nRequest || (GetReply(cmd.nRequest) && GetReply(cmd.nRequest)->bDone && fNow - cmd.fStageTime > 0.3f))
+			{
+				if (cmd.nRequest)
+				{
+					const std::string& s = GetReply(cmd.nRequest)->sText;
+					bool bExists = s.find("\"exists\":true") != std::string::npos;
+					bool bMatch = false;
+					if (sCond == "gone") bMatch = !bExists;
+					else if (sCond == "exists") bMatch = bExists;
+					else if (sCond == "dead") bMatch = !bExists || s.find("\"dead\":true") != std::string::npos;
+					else if (sCond == "alive") bMatch = bExists && s.find("\"dead\":false") != std::string::npos;
+					else if (sCond == "hidden") bMatch = bExists && s.find("\"visible\":false") != std::string::npos;
+					else if (sCond == "visible") bMatch = bExists && s.find("\"visible\":true") != std::string::npos;
+					else if (sCond == "near" && bExists)
+					{
+						size_t nDist = s.find("\"dist\":");
+						bMatch = nDist != std::string::npos && atof(s.c_str() + nDist + 7) <= (a.size() >= 4 ? atof(a[3].c_str()) : 200.0);
+					}
+					if (bMatch)
+					{
+						sResult = s;
+						return kOk;
+					}
+				}
+				cmd.nRequest = SendRequest("obj " + sArg);
+				cmd.fStageTime = fNow;
+			}
+			return kRunning;
+		}
+		if (sKind == "decision")
+		{
+			if (g_pDecision && g_pDecision->IsVisible() && !g_pDecision->IsArchiveBin())
+			{
+				for (int i = 0; i < MAX_DECISION_CHOICES; ++i)
+				{
+					uint32 nId = g_pDecision->GetChoiceID(i);
+					if (nId) sResult += Format("%s%d: %s", sResult.empty() ? "" : " | ", i + 1, LoadTempString(nId));
+				}
+				return kOk;
+			}
+			return kRunning;
+		}
+		if (sKind == "bin")
+		{
+			return g_pDecision && g_pDecision->IsVisible() && g_pDecision->IsArchiveBin() ? kOk : kRunning;
+		}
+		if (sKind == "playing")
+		{
+			if (!IsPlaying())
+			{
+				cmd.fStageTime = fNow;
+				return kRunning;
+			}
+			sResult = g_pMissionMgr->GetCurrentWorldName() ? g_pMissionMgr->GetCurrentWorldName() : "";
+			return fNow - cmd.fStageTime > 0.5f || fElapsed > 0.5f ? kOk : kRunning;
+		}
+		if (sKind == "world")
+		{
+			const char* szWorld = g_pMissionMgr->GetCurrentWorldName();
+			if (IsPlaying() && szWorld && Contains(szWorld, sArg))
+			{
+				sResult = szWorld;
+				return kOk;
+			}
+			return kRunning;
+		}
+		if (sKind == "screen")
+		{
+			CScreenMgr* pScreenMgr = g_pInterfaceMgr->GetScreenMgr();
+			const char* szScreen = pScreenMgr && g_pInterfaceMgr->GetGameState() == GS_SCREEN ? pScreenMgr->GetScreenName(pScreenMgr->GetCurrentScreenID()) : "";
+			if (szScreen && szScreen[0] && Contains(szScreen, sArg))
+			{
+				sResult = szScreen;
+				return kOk;
+			}
+			return kRunning;
+		}
+		if (sKind == "idle")
+		{
+			// No running energy transfer, no open window.
+			bool bBusy = (g_pTronPlayerMgr && g_pTronPlayerMgr->IsTransferringEnergy()) || (g_pDecision && g_pDecision->IsVisible());
+			return !bBusy && IsPlaying() ? kOk : kRunning;
+		}
+		sResult = "wait-for needs msg, trigger, objective, object, decision, bin, playing, world, screen or idle";
+		return kFail;
+	}
+	if (v == "save" || v == "quicksave")
+	{
+		const char* szFile = v == "save" ? g_pClientSaveLoadMgr->GetSlotSaveFile(a.empty() ? 1 : atoi(a[0].c_str())) : g_pClientSaveLoadMgr->GetQuickSaveFile();
+		if (cmd.nStage == 0)
+		{
+			cmd.fValue = (float)FileTime(szFile);
+			cmd.sValue = szFile ? szFile : "";
+			bool bOk = v == "save" ? g_pClientSaveLoadMgr->SaveGameSlot(a.empty() ? 1 : atoi(a[0].c_str()), Format("testbot %s", a.empty() ? "1" : a[0].c_str()).c_str())
+				: g_pClientSaveLoadMgr->QuickSave();
+			if (!bOk)
+			{
+				sResult = "the game refuses to save now";
+				return kFail;
+			}
+			cmd.nStage = 1;
+			cmd.fStageTime = fNow;
+			return kRunning;
+		}
+		double fTime = FileTime(cmd.sValue.c_str());
+		if (fTime >= 0.0 && fTime != (double)cmd.fValue)
+		{
+			sResult = "saved " + cmd.sValue;
+			return kOk;
+		}
+		// The file time has a one second step: a second save in the same second keeps the time.
+		if (fTime >= 0.0 && fNow - cmd.fStageTime > 3.0f)
+		{
+			sResult = "saved " + cmd.sValue + " (same file time)";
+			return kOk;
+		}
+		return kRunning;
+	}
+	if (v == "load" || v == "quickload")
+	{
+		if (cmd.nStage == 0)
+		{
+			ReleaseAll();
+			bool bOk = v == "load" ? g_pClientSaveLoadMgr->LoadGameSlot(a.empty() ? 1 : atoi(a[0].c_str())) : g_pClientSaveLoadMgr->QuickLoad();
+			if (!bOk)
+			{
+				sResult = "the game refuses to load (no save or not now)";
+				return kFail;
+			}
+			cmd.nStage = 1;
+			cmd.fStageTime = fNow;
+			cmd.fValue = (float)RealTime();
+			return kRunning;
+		}
+		if (cmd.nStage == 1)
+		{
+			if (!IsPlaying()) cmd.nStage = 2;
+			else if (RealTime() - cmd.fValue > 20.0)
+			{
+				sResult = "the load did not start";
+				return kFail;
+			}
+			return kRunning;
+		}
+		if (cmd.nStage == 2)
+		{
+			if (IsPlaying())
+			{
+				cmd.nStage = 3;
+				cmd.fValue = (float)RealTime();
+			}
+			return kRunning;
+		}
+		if (!IsPlaying())
+		{
+			cmd.nStage = 2;
+			return kRunning;
+		}
+		if (RealTime() - cmd.fValue < 1.0) return kRunning;
+		sResult = Format("loaded, in %s", g_pMissionMgr->GetCurrentWorldName() ? g_pMissionMgr->GetCurrentWorldName() : "?");
+		return kOk;
+	}
+	if (v == "ride-route")
+	{
+		CLightCycleClientMgr& cycles = CLightCycleClientMgr::Instance();
+		if (cmd.nStage == 0)
+		{
+			if (a.empty())
+			{
+				sResult = "needs a route file";
+				return kFail;
+			}
+			FILE* pFile = fopen(a[0].c_str(), "r");
+			if (!pFile)
+			{
+				sResult = "cannot read " + a[0];
+				return kFail;
+			}
+			fclose(pFile);
+			CLightCycleAutopilot::SetBotRoute(a[0].c_str());
+			cmd.nStage = cycles.IsLocalRiding() ? 2 : 1;
+			if (cmd.nStage == 2) Log(cmd.sId, "info", "the ride runs already: the route starts at the next ride");
+			return kRunning;
+		}
+		if (cmd.nStage == 1)
+		{
+			if (cycles.IsLocalRiding()) cmd.nStage = 2;
+			return kRunning;
+		}
+		if (cmd.nStage == 2)
+		{
+			if (!cycles.IsLocalRiding()) cmd.nStage = 3;
+			return kRunning;
+		}
+		CLightCycleAutopilot::SetBotRoute("");
+		sResult = "the ride ended";
+		return kOk;
+	}
+	sResult = "unknown command '" + v + "'";
+	return kFail;
+}
+
+std::string CTestBot::DescribeClient()
+{
+	std::string s = "{";
+	s += Format("\"time\":%.2f,\"state\":\"%s\"", Now(), GameStateName(g_pInterfaceMgr->GetGameState()));
+	const char* szWorld = g_pMissionMgr ? g_pMissionMgr->GetCurrentWorldName() : LTNULL;
+	s += ",\"world\":" + JsonString(szWorld ? szWorld : "");
+	CScreenMgr* pScreenMgr = g_pInterfaceMgr->GetScreenMgr();
+	if (g_pInterfaceMgr->GetGameState() == GS_SCREEN && pScreenMgr)
+	{
+		const char* szScreen = pScreenMgr->GetScreenName(pScreenMgr->GetCurrentScreenID());
+		s += ",\"screen\":" + JsonString(szScreen ? szScreen : "");
+	}
+	LTVector vPos, vDims;
+	if (g_pPlayerMgr->IsPlayerInWorld() && GetPlayerPos(vPos, vDims))
+	{
+		s += Format(",\"pos\":[%.0f,%.0f,%.0f],\"feet\":%.0f,\"yaw\":%.1f,\"pitch\":%.1f,\"onGround\":%s", vPos.x, vPos.y, vPos.z, vPos.y - vDims.y,
+			g_pPlayerMgr->GetYaw() * 180.0f / MATH_PI, -g_pPlayerMgr->GetPitch() * 180.0f / MATH_PI,
+			g_pPlayerMgr->GetMoveMgr()->IsOnGround() ? "true" : "false");
+	}
+	s += Format(",\"dead\":%s,\"health\":%u,\"maxHealth\":%u,\"energy\":%u,\"maxEnergy\":%u",
+		g_pPlayerMgr->IsPlayerDead() ? "true" : "false", g_pPlayerStats->GetHealth(), g_pPlayerStats->GetMaxHealth(),
+		g_pPlayerStats->GetEnergy(), g_pPlayerStats->GetMaxEnergy());
+	CClientWeapon* pCurrent = g_pPlayerMgr->IsPlayerInWorld() ? GetCurrentWeapon() : LTNULL;
+	s += ",\"weapon\":" + JsonString(pCurrent ? WeaponName(pCurrent->GetWeaponId()).c_str() : "");
+	s += ",\"weapons\":[";
+	bool bFirst = true;
+	for (int i = 0; i < g_pWeaponMgr->GetNumWeapons(); ++i)
+	{
+		if (!g_pPlayerStats->HaveWeapon((uint8)i)) continue;
+		s += (bFirst ? "" : ",") + JsonString(WeaponName(i).c_str());
+		bFirst = false;
+	}
+	s += "]";
+	CTargetMgr* pTargetMgr = g_pPlayerMgr->GetTargetMgr();
+	if (pTargetMgr && pTargetMgr->GetTargetObject())
+	{
+		s += ",\"target\":" + JsonString(pTargetMgr->GetTargetString());
+		s += Format(",\"targetRange\":%.0f,\"canActivate\":%s", pTargetMgr->GetTargetRange(), pTargetMgr->CanActivateTarget() ? "true" : "false");
+	}
+	if (g_pTronPlayerMgr && g_pTronPlayerMgr->IsTransferringEnergy()) s += ",\"transfer\":true";
+	if (g_pDecision && g_pDecision->IsVisible())
+	{
+		if (g_pDecision->IsArchiveBin())
+		{
+			s += ",\"bin\":[";
+			bool bFirstSlot = true;
+			for (int i = 0; i < ARCHIVEBIN_SLOTS; ++i)
+			{
+				const char* pszItem = LTNULL;
+				bool bDownloading, bDone, bHave;
+				if (!g_pDecision->GetArchiveBin().GetSlot(i, pszItem, bDownloading, bDone, bHave)) continue;
+				s += Format("%s{\"slot\":%d,\"item\":%s,\"downloading\":%s,\"done\":%s,\"have\":%s}", bFirstSlot ? "" : ",", i + 1, JsonString(pszItem).c_str(),
+					bDownloading ? "true" : "false", bDone ? "true" : "false", bHave ? "true" : "false");
+				bFirstSlot = false;
+			}
+			s += "]";
+		}
+		else
+		{
+			s += ",\"decision\":[";
+			bool bFirstChoice = true;
+			for (int i = 0; i < MAX_DECISION_CHOICES; ++i)
+			{
+				uint32 nId = g_pDecision->GetChoiceID(i);
+				if (!nId) continue;
+				s += Format("%s{\"choice\":%d,\"text\":%s}", bFirstChoice ? "" : ",", i + 1, JsonString(LoadTempString(nId)).c_str());
+				bFirstChoice = false;
+			}
+			s += "]";
+		}
+	}
+	if (m_bCurrent) s += ",\"command\":{\"id\":" + JsonString(m_Current.sId.c_str()) + ",\"line\":" + JsonString(m_Current.sLine.c_str()) + "}";
+	s += Format(",\"queued\":%u", (unsigned)m_Queue.size());
+	if (!m_sLastResult.empty()) s += ",\"last\":" + m_sLastResult;
+	return s + "}";
+}
+
+void CTestBot::WriteStatus(bool bForce)
+{
+	double fNow = RealTime();
+	if (!bForce && fNow < m_fNextStatus) return;
+	m_fNextStatus = fNow + 0.25;
+	std::string sTemp = m_sStatusFile + ".tmp";
+	FILE* pFile = fopen(sTemp.c_str(), "w");
+	if (!pFile) return;
+	std::string s = DescribeClient() + "\n";
+	fputs(s.c_str(), pFile);
+	fclose(pFile);
+	rename(sTemp.c_str(), m_sStatusFile.c_str());
+}
