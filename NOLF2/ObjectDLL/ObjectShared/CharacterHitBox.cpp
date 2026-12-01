@@ -20,6 +20,9 @@
 #include "MsgIDs.h"
 #include "ObjectMsgs.h"
 #include "Attachments.h"
+#ifdef _TRONBUILD
+#include "PowerArmor.h"
+#endif
 #include "GameServerShell.h"
 
 LINKFROM_MODULE( CharacterHitBox );
@@ -646,6 +649,14 @@ LTBOOL CCharacterHitBox::DidProjectileImpact(CProjectile* pProjectile)
 		// Set our last hit node
 
 		pHitUser->SetModelNodeLastHit(eModelNode);
+
+#ifdef _TRONBUILD
+		if ( pHitUser->GetAttachments() )
+		{
+			PowerArmor::HandleProjectileImpact( pProjectile, pHitUser->GetAttachments(), m_hImpactObject,
+				pHitUser->GetModelSkeleton(), eModelNode );
+		}
+#endif
 
 		// Adjust damage
 		pProjectile->AdjustDamage( pHitUser->ComputeDamageModifier(eModelNode) );

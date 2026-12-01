@@ -29,6 +29,9 @@
 #include "ParsedMsg.h"
 #include "VersionMgr.h"
 #include "CVarTrack.h"
+#include "Projectile.h"
+#include "GameServerShell.h"
+#include "ServerUtilities.h"
 #endif
 
 // Forward declarations
@@ -432,6 +435,112 @@ void PowerArmor::ReadProp(ObjectCreateStruct *pStruct)
 		m_fHitPoints = genProp.m_Float;
 		m_fMaxHitPoints = genProp.m_Float;
 	}
+}
+
+// Retail 0x10139126, in the hit box loop on the attachments.
+bool PowerArmor::HandleProjectileImpact(CProjectile* pProjectile, CAttachmentPosition* pPosition,
+	HOBJECT hCharacter, ModelSkeleton eModelSkeleton, ModelNode eModelNode)
+{
+	HMODELSOCKET hSocket = INVALID_MODEL_SOCKET;
+	HMODELNODE hSocketNode = INVALID_MODEL_NODE;
+	if ( g_pModelLT->GetSocket( hCharacter, pPosition->GetName(), hSocket ) != LT_OK ||
+		g_pModelLT->GetSocketNode( hCharacter, hSocket, hSocketNode ) != LT_OK )
+	{
+		g_pLTServer->CPrint( "PowerArmor: no socket %s on %s, the armor does not absorb the hit",
+			pPosition->GetName(), GetObjectName( hCharacter ) );
+		return false;
+	}
+
+	const char* szHitNode = g_pModelButeMgr->GetSkeletonNodeName( eModelSkeleton, eModelNode );
+	HMODELNODE hHitNode = INVALID_MODEL_NODE;
+	if ( !szHitNode || g_pModelLT->GetNode( hCharacter, const_cast<char*>(szHitNode), hHitNode ) != LT_OK )
+	{
+		g_pLTServer->CPrint( "PowerArmor: hit node %d not found on %s, the armor does not absorb the hit",
+			eModelNode, GetObjectName( hCharacter ) );
+		return false;
+	}
+
+	if ( hSocketNode != hHitNode )
+	{
+		return false;
+	}
+
+	PowerArmor* pArmor = dynamic_cast<PowerArmor*>( g_pLTServer->HandleToObject( pPosition->GetAttachment()->GetModel() ) );
+	return pArmor && pArmor->AbsorbProjectileDamage( pProjectile, pPosition );
+}
+
+// Retail 0x101392e0: a projectile that touches a hit box also goes through the armor on the hit node.
+void PowerArmor::HandleProjectileImpact(CProjectile* pProjectile, CAttachments* pAttachments,
+	HOBJECT hCharacter, ModelSkeleton eModelSkeleton, ModelNode eModelNode)
+{
+	const int kMaxObjects = 32;
+	BaseClass* apObjects[kMaxObjects];
+	CAttachmentPosition* apPositions[kMaxObjects];
+	const int cObjects = pAttachments->EnumerateObjects( apObjects, apPositions, kMaxObjects );
+	for ( int iObject = 0; iObject < cObjects; ++iObject )
+	{
+		if ( dynamic_cast<PowerArmor*>( apObjects[iObject] ) )
+		{
+			HandleProjectileImpact( pProjectile, apPositions[iObject], hCharacter, eModelSkeleton, eModelNode );
+		}
+	}
+}
+
+// Retail 0x1013b270. Returns false if the armor is not on.
+bool PowerArmor::AbsorbProjectileDamage(CProjectile* pProjectile, CAttachmentPosition* pPosition)
+{
+	if ( m_eState != kPA_On )
+	{
+		return false;
+	}
+
+	// Retail DAMAGETYPES.TXT: Disc, Sequencer, Cluster, EnemyDisc, ClusterAutoBurst.
+	// In single player and cooperative games, these break the armor and keep all their damage.
+	static const DamageType s_aeArmorBreakers[] =
+		{ (DamageType)37, (DamageType)38, (DamageType)39, (DamageType)48, (DamageType)50 };
+
+	const GameType eGameType = g_pGameServerShell->GetGameType();
+	if ( eGameType == eGameTypeSingle || eGameType == eGameTypeCooperative )
+	{
+		for ( DamageType eType : s_aeArmorBreakers )
+		{
+			if ( pProjectile->GetInstDamageType() == eType )
+			{
+				if ( m_bCanDamage )
+				{
+					Break( pPosition );
+				}
+				return true;
+			}
+		}
+	}
+
+	// Retail also applies the subroutine damage modifiers and adds the Corrode damage of the shot.
+	// Our CProjectile does not have them, so the armor uses the instant damage only.
+	const float fDamage = pProjectile->GetInstDamage();
+	const float fDamageLeft = LTMAX( fDamage - m_fHitPoints, 0.0f );
+	if ( m_bCanDamage )
+	{
+		m_fHitPoints = LTMAX( m_fHitPoints - fDamage, 0.0f );
+	}
+	if ( m_fHitPoints <= 0.0f )
+	{
+		Break( pPosition );
+	}
+
+	pProjectile->SetInstDamage( fDamageLeft );
+	return true;
+}
+
+void PowerArmor::Break(CAttachmentPosition* pPosition)
+{
+	if ( !m_sOnDestroyFX.empty() )
+	{
+		PlayClientFX( const_cast<char*>(m_sOnDestroyFX.c_str()), m_hObject, LTNULL, LTNULL, LTNULL, LTNULL, 0 );
+	}
+
+	CAttachment::Destroy( pPosition->GetAttachment() );
+	pPosition->SetAttachment( LTNULL );
 }
 
 void PowerArmor::TurnOn()
