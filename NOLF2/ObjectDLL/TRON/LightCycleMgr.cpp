@@ -129,7 +129,8 @@ void CLightCycleMgr::SendPoint(uint8 nSubMsg, const Cyclist* pCyclist, const LTV
 	g_pLTServer->SendToClient(cMsg.Read(), LTNULL, MESSAGE_GUARANTEED);
 }
 
-bool CLightCycleMgr::AddCyclist(HOBJECT hObj, ILightCycleRider* pRider, uint8 nColorId, const LTVector& vStart, bool bTestCrashes, uint32 nNameId)
+bool CLightCycleMgr::AddCyclist(HOBJECT hObj, ILightCycleRider* pRider, uint8 nColorId, const LTVector& vStart, bool bTestCrashes,
+	uint32 nNameId, float fLength, float fWidth)
 {
 	if (!hObj) return false;
 
@@ -146,6 +147,13 @@ bool CLightCycleMgr::AddCyclist(HOBJECT hObj, ILightCycleRider* pRider, uint8 nC
 	pCyclist->nColorId = nColorId;
 	pCyclist->bTestCrashes = bTestCrashes;
 	pCyclist->bCrashed = false;
+	pCyclist->fLength = fLength;
+	pCyclist->fWidth = fWidth;
+	LTRotation rRot;
+	g_pLTServer->GetObjectRotation(hObj, &rRot);
+	LTVector vF = rRot.Forward();
+	pCyclist->vDir = (fabsf(vF.x) > fabsf(vF.z)) ? LTVector(vF.x > 0.0f ? 1.0f : -1.0f, 0.0f, 0.0f)
+		: LTVector(0.0f, 0.0f, vF.z >= 0.0f ? 1.0f : -1.0f);
 	pCyclist->vLastPoint = vStart;
 	pCyclist->Trail.SetMaxLength(pType ? pType->fMaxTrailLength : 0.0f);
 	pCyclist->Trail.Start(vStart);
@@ -155,8 +163,8 @@ bool CLightCycleMgr::AddCyclist(HOBJECT hObj, ILightCycleRider* pRider, uint8 nC
 
 	if (m_bDebug)
 	{
-		g_pLTServer->CPrint("LTCYCLE add %s color=%s start=(%.0f %.0f %.0f)", ObjName(hObj).szName,
-			pColor ? pColor->szName : "?", vStart.x, vStart.y, vStart.z);
+		g_pLTServer->CPrint("LTCYCLE add %s color=%s start=(%.0f %.0f %.0f) size=%.1f/%.1f", ObjName(hObj).szName,
+			pColor ? pColor->szName : "?", vStart.x, vStart.y, vStart.z, fLength, fWidth);
 	}
 
 	// Retail (OBJECT.LTO 0x100507f2): a new AI rider speaks at once.
@@ -257,7 +265,7 @@ void CLightCycleMgr::AddCorner(HOBJECT hObj, const LTVector& vPoint)
 	if (pCyclist->bTestCrashes)
 	{
 		LTVector vHit;
-		if (TestMove(hObj, pCyclist->vLastPoint, vPoint, &vHit))
+		if (TestMove(hObj, pCyclist->vLastPoint, vPoint, &vHit, (int)pCyclist->fWidth))
 		{
 			Crash(hObj, vHit);
 			return;
@@ -316,7 +324,7 @@ void CLightCycleMgr::Crash(HOBJECT hObj, const LTVector& vPoint)
 	}
 }
 
-bool CLightCycleMgr::TestMove(HOBJECT hObj, const LTVector& vFrom, const LTVector& vTo, LTVector* pvHit) const
+bool CLightCycleMgr::TestMove(HOBJECT hObj, const LTVector& vFrom, const LTVector& vTo, LTVector* pvHit, int nHalfWidth) const
 {
 	bool bHit = false;
 	float fBest = 0.0f;
@@ -326,7 +334,10 @@ bool CLightCycleMgr::TestMove(HOBJECT hObj, const LTVector& vFrom, const LTVecto
 		if (pOther->Trail.IsDerezzing()) continue;
 
 		LTVector vHit;
-		if (pOther->Trail.Sweep(vFrom, vTo, pOther->hObject == hObj, &vHit))
+		bool bOwn = pOther->hObject == hObj;
+		bool bTrailHit = (nHalfWidth >= 0) ? pOther->Trail.SweepWide(vFrom, vTo, nHalfWidth, bOwn, &vHit)
+			: pOther->Trail.Sweep(vFrom, vTo, bOwn, &vHit);
+		if (bTrailHit)
 		{
 			float fDist = vFrom.DistSqr(vHit);
 			if (!bHit || fDist < fBest)
@@ -349,6 +360,68 @@ bool CLightCycleMgr::TestMove(HOBJECT hObj, const LTVector& vFrom, const LTVecto
 		}
 	}
 	return bHit;
+}
+
+bool CLightCycleMgr::IsInvulnerable(const Cyclist* pCyclist) const
+{
+	if (pCyclist->hObject != GetPlayerCyclist()) return false;
+	const char* szDebug = getenv("LT_DEBUG_LIGHTCYCLE");
+	return szDebug && stricmp(szDebug, "nocrash") == 0;
+}
+
+bool CLightCycleMgr::TestBodies(Cyclist* pMover, const LTVector& vFrom, const LTVector& vTo)
+{
+	// The box of the move: the half length of the mover along its heading, the body half width across it.
+	bool bMoverAlongZ = pMover->vDir.x == 0.0f;
+	float fMoverX = bMoverAlongZ ? LIGHTCYCLE_BODY_HALF_WIDTH : pMover->fLength;
+	float fMoverZ = bMoverAlongZ ? pMover->fLength : LIGHTCYCLE_BODY_HALF_WIDTH;
+	float fMinX = LTMIN(vFrom.x, vTo.x) - fMoverX, fMaxX = LTMAX(vFrom.x, vTo.x) + fMoverX;
+	float fMinZ = LTMIN(vFrom.z, vTo.z) - fMoverZ, fMaxZ = LTMAX(vFrom.z, vTo.z) + fMoverZ;
+
+	for (uint32 i = 0; i < m_Cyclists.size(); i++)
+	{
+		Cyclist* pOther = m_Cyclists[i];
+		if (pOther == pMover || pOther->bCrashed || !pOther->hObject) continue;
+		const LTVector& vPos = pOther->vLastPoint;
+		if (fabsf(vPos.y - vTo.y) > LIGHTCYCLE_WALL_LEVEL_DIFF) continue;
+
+		bool bOtherAlongZ = pOther->vDir.x == 0.0f;
+		float fOtherX = bOtherAlongZ ? LIGHTCYCLE_BODY_HALF_WIDTH : pOther->fLength;
+		float fOtherZ = bOtherAlongZ ? pOther->fLength : LIGHTCYCLE_BODY_HALF_WIDTH;
+		if (vPos.x + fOtherX < fMinX || vPos.x - fOtherX > fMaxX) continue;
+		if (vPos.z + fOtherZ < fMinZ || vPos.z - fOtherZ > fMaxZ) continue;
+
+		// Retail 0x100bbdb5: a shield crashes the other cycle; else the mover crashes, and in a head-on
+		// collision (0x10052d40) both cycles crash.
+		bool bMoverShield = pMover->pRider && pMover->pRider->HasLightCycleShield();
+		bool bOtherShield = pOther->pRider && pOther->pRider->HasLightCycleShield();
+		bool bHeadOn = bMoverAlongZ == bOtherAlongZ && pMover->vDir != pOther->vDir;
+		bool bOtherCrashes = (bMoverShield && !bOtherShield) || (bMoverShield == bOtherShield && bHeadOn);
+		bool bMoverCrashes = !(bMoverShield && !bOtherShield);
+
+		if (m_bDebug)
+		{
+			g_pLTServer->CPrint("LTCYCLE body of %s touches %s%s", ObjName(pMover->hObject).szName, ObjName(pOther->hObject).szName,
+				bHeadOn ? " head-on" : "");
+		}
+		if (bOtherCrashes)
+		{
+			if (IsInvulnerable(pOther)) { if (m_bDebug) g_pLTServer->CPrint("LTCYCLE test hook: %s does not crash", ObjName(pOther->hObject).szName); }
+			else Crash(pOther->hObject, vPos);
+		}
+		if (bMoverCrashes)
+		{
+			if (IsInvulnerable(pMover))
+			{
+				{ if (m_bDebug) g_pLTServer->CPrint("LTCYCLE test hook: %s does not crash", ObjName(pMover->hObject).szName); }
+				return false;
+			}
+			m_hLastHitOwner = pOther->hObject;
+			Crash(pMover->hObject, vTo);
+			return true;
+		}
+	}
+	return false;
 }
 
 float CLightCycleMgr::GetWallDistance(HOBJECT hObj, const LTVector& vPoint) const
@@ -400,10 +473,20 @@ void CLightCycleMgr::Update()
 		if (!pCyclist->bCrashed)
 		{
 			LTVector vPoint = GetFloorPoint(pCyclist->hObject);
+			LTVector vMove = vPoint - pCyclist->vLastPoint;
+			if (fabsf(vMove.x) > fabsf(vMove.z)) pCyclist->vDir = LTVector(vMove.x > 0.0f ? 1.0f : -1.0f, 0.0f, 0.0f);
+			else if (vMove.z != 0.0f) pCyclist->vDir = LTVector(0.0f, 0.0f, vMove.z > 0.0f ? 1.0f : -1.0f);
+
+			// Retail tests the bodies for each cycle, the player too (0x1005009f and 0x100502f7).
+			if (TestBodies(pCyclist, pCyclist->vLastPoint, vPoint))
+			{
+				i++;
+				continue;
+			}
 			if (pCyclist->bTestCrashes)
 			{
 				LTVector vHit;
-				if (TestMove(pCyclist->hObject, pCyclist->vLastPoint, vPoint, &vHit))
+				if (TestMove(pCyclist->hObject, pCyclist->vLastPoint, vPoint, &vHit, (int)pCyclist->fWidth))
 				{
 					if (!pCyclist->pRider || !pCyclist->pRider->AbsorbTrailHit())
 					{

@@ -114,6 +114,7 @@ AILightCycle::AILightCycle() : GameBase(OT_MODEL)
 	m_fLastSeenDist = FLT_MAX;
 	m_bSeenOnce = false;
 	m_fHalfLength = 1.0f;
+	m_fHalfWidth = 1.0f;
 	memset(m_aHistory, 0, sizeof(m_aHistory));
 	m_nCorners = 0;
 	m_fDelayStart = 0.0f;
@@ -261,6 +262,7 @@ void AILightCycle::InitialUpdate()
 	LTVector vDefaultDims;
 	g_pPhysicsLT->GetObjectDims(m_hObject, &vDefaultDims);
 	m_fHalfLength = vDefaultDims.z;
+	m_fHalfWidth = vDefaultDims.x;
 	g_pPhysicsLT->SetObjectDims(m_hObject, const_cast<LTVector*>(&kDims), 0);
 
 	// Test hook: LT_DEBUG_LC_HALFLENGTH=<units> replaces the half length, to measure its effect on the races.
@@ -321,7 +323,8 @@ void AILightCycle::Start()
 	m_nCorners = 0;
 	m_aCorners[m_nCorners++] = CLightCycleMgr::GetFloorPoint(m_hObject);
 
-	g_pLightCycleMgr->AddCyclist(m_hObject, this, m_nColorId, CLightCycleMgr::GetFloorPoint(m_hObject), true, m_nNameId);
+	g_pLightCycleMgr->AddCyclist(m_hObject, this, m_nColorId, CLightCycleMgr::GetFloorPoint(m_hObject), true, m_nNameId,
+		m_fHalfLength, m_fHalfWidth);
 
 	const LIGHTCYCLE_COLOR* pColor = CLightCycleButeMgr::Instance()->GetColor(m_nColorId);
 	if (pColor && pColor->szIntroFX[0])
@@ -1259,6 +1262,11 @@ void AILightCycle::UsePowerup()
 	{
 		g_pLightCycleMgr->UsePowerup(m_hObject, nType);
 	}
+}
+
+bool AILightCycle::HasLightCycleShield() const
+{
+	return m_bShield;
 }
 
 bool AILightCycle::AbsorbTrailHit()

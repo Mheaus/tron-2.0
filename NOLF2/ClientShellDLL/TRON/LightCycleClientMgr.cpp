@@ -630,7 +630,7 @@ bool CLightCycleClientMgr::OnLocalMove(const LTVector& vFrom, const LTVector& vT
 		const Cyclist* pOther = m_Cyclists[i];
 		if (pOther->Trail.IsDerezzing()) continue;
 		LTVector vTrailHit;
-		if (pOther->Trail.Sweep(vFloorFrom, vFloorTo, pOther->bLocal, &vTrailHit))
+		if (pOther->Trail.SweepWide(vFloorFrom, vFloorTo, (int)LIGHTCYCLE_PLAYER_SIZE, pOther->bLocal, &vTrailHit))
 		{
 			float fDist = vFloorFrom.DistSqr(vTrailHit);
 			if (!bHit || fDist < fBest)

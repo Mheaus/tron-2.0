@@ -21,6 +21,9 @@ class ILightCycleRider
 		// Returns true if a shield takes the hit into a trail. The cycle does not crash.
 		virtual bool AbsorbTrailHit() { return false; }
 
+		// A cycle with a shield crashes a cycle without one when their bodies touch.
+		virtual bool HasLightCycleShield() const { return false; }
+
 		// Powerups that cross between cycles (grab, force use, turbo curse, wall reset).
 		virtual void	GiveLightCyclePowerup(uint8 /*nType*/) {}
 		virtual uint8	GetHeldLightCyclePowerup() const { return 0xff; }
@@ -45,7 +48,10 @@ class CLightCycleMgr
 
 		// hObj is the object that rides the cycle. vStart is a floor point (see GetFloorPoint).
 		// nNameId is the string id of the name in the HUD roster, 0 for none.
-		bool	AddCyclist(HOBJECT hObj, ILightCycleRider* pRider, uint8 nColorId, const LTVector& vStart, bool bTestCrashes, uint32 nNameId);
+		// fLength and fWidth are the half sizes of the cycle in the crash tests, along and across its heading
+		// (retail cyclist +0xb0 and +0xb4).
+		bool	AddCyclist(HOBJECT hObj, ILightCycleRider* pRider, uint8 nColorId, const LTVector& vStart, bool bTestCrashes,
+					uint32 nNameId, float fLength, float fWidth);
 		bool	RemoveCyclist(HOBJECT hObj);
 		bool	IsCyclist(HOBJECT hObj) const { return FindCyclist(hObj) != NULL; }
 
@@ -59,8 +65,9 @@ class CLightCycleMgr
 		// Derezzes the cycle and its trail, then calls the rider.
 		void	Crash(HOBJECT hObj, const LTVector& vPoint);
 
-		// Tests a move of the cycle of hObj against all the trails.
-		bool	TestMove(HOBJECT hObj, const LTVector& vFrom, const LTVector& vTo, LTVector* pvHit) const;
+		// Tests a move of the cycle of hObj against all the trails. With nHalfWidth >= 0, the test is the crash
+		// test of retail, with a move of that half width (see CLightCycleTrail::SweepWide).
+		bool	TestMove(HOBJECT hObj, const LTVector& vFrom, const LTVector& vTo, LTVector* pvHit, int nHalfWidth = -1) const;
 		// Distance to the nearest trail, or a negative value if there is none.
 		float	GetWallDistance(HOBJECT hObj, const LTVector& vPoint) const;
 
@@ -103,6 +110,10 @@ class CLightCycleMgr
 			LTVector			vLastPoint;
 			bool				bTestCrashes;
 			bool				bCrashed;
+			float				fLength;
+			float				fWidth;
+			// The heading on the XZ plane, a unit vector on an axis.
+			LTVector			vDir;
 			// A new object reaches the clients after this frame: the add message waits.
 			float				fSendTime;
 			bool				bSent;
@@ -112,6 +123,9 @@ class CLightCycleMgr
 		void			SendAdd(const Cyclist* pCyclist, HCLIENT hClient);
 		void			SendPoint(uint8 nSubMsg, const Cyclist* pCyclist, const LTVector& vPoint);
 		void			DeleteCyclist(uint32 i);
+		// The body test of a move (retail 0x100bbba0). Returns true if the mover crashes.
+		bool			TestBodies(Cyclist* pMover, const LTVector& vFrom, const LTVector& vTo);
+		bool			IsInvulnerable(const Cyclist* pCyclist) const;
 		HOBJECT			GetPlayerCyclist() const;
 		HOBJECT			FindNearestAI(const LTVector& vPoint) const;
 

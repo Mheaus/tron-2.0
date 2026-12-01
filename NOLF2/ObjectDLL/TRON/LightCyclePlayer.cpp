@@ -129,7 +129,8 @@ void CLightCyclePlayer::Start(bool bSuper)
 	m_bRiding = true;
 	m_bSuper = bSuper;
 	m_pPlayer->SetLightCyclePhysics(true);
-	g_pLightCycleMgr->AddCyclist(m_pPlayer->m_hObject, this, pColor->nId, CLightCycleMgr::GetFloorPoint(m_pPlayer->m_hObject), false, kPlayerNameId);
+	g_pLightCycleMgr->AddCyclist(m_pPlayer->m_hObject, this, pColor->nId, CLightCycleMgr::GetFloorPoint(m_pPlayer->m_hObject), false, kPlayerNameId,
+		LIGHTCYCLE_PLAYER_SIZE, LIGHTCYCLE_PLAYER_SIZE);
 }
 
 void CLightCyclePlayer::End()

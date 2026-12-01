@@ -18,6 +18,7 @@ class AILightCycle : public GameBase, public ILightCycleRider
 
 		virtual void OnLightCycleCrash(const LTVector& vPoint);
 		virtual bool AbsorbTrailHit();
+		virtual bool HasLightCycleShield() const;
 
 		virtual void	GiveLightCyclePowerup(uint8 nType);
 		virtual uint8	GetHeldLightCyclePowerup() const { return m_nHeldPowerup; }
@@ -133,6 +134,7 @@ class AILightCycle : public GameBase, public ILightCycleRider
 		float				m_fLastSeenDist;	// retail keeps the player point and distance of the last sighting
 		bool				m_bSeenOnce;
 		float				m_fHalfLength;		// retail: z of the object dims at AddCyclist
+		float				m_fHalfWidth;		// retail: x of the object dims at AddCyclist
 		uint8				m_aHistory[4];		// last turns, newest first: 1 right, 0 left, 0xff powerup
 		LTVector			m_aCorners[5];		// last trail corners, newest last
 		uint32				m_nCorners;
