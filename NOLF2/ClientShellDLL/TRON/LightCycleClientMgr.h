@@ -6,6 +6,7 @@
 #include "LightCycleButeMgr.h"
 #include "LightCycleSpeed.h"
 #include "LightCycleAutopilot.h"
+#include "LightCyclePlanner.h"
 #include "iltclient.h"
 #include "ClientFXMgr.h"
 #include <vector>
@@ -71,6 +72,10 @@ class CLightCycleClientMgr
 		// Floor point of the nearest rider that rides, other than the local cycle. Returns false if there is none.
 		bool	GetNearestRider(LTVector& vPoint) const;
 		LTVector	GetLocalFloorPoint() const;
+		// The live walls for the autopilot planner: the trails, the loose walls, and the paths of the riders for
+		// fRiderTime seconds at their speed. The newest fOwnSkip units of the local trail are left out: they are
+		// behind the cycle. aRiders gets the rider heads.
+		void	GetPlanWalls(float fRiderTime, float fOwnSkip, std::vector<LCPlanWall>& aWalls, std::vector<LCPlanRider>& aRiders, const CLightCyclePlanner& planner);
 		bool	IsDebug() const { return m_bDebug; }
 
 	private :
@@ -87,6 +92,8 @@ class CLightCycleClientMgr
 			CLightCycleTrail	Trail;
 			bool				bLocal;
 			bool				bCrashed;
+			LTVector			vLastHead;		// for the speed estimate of the autopilot
+			float				fSpeed;
 		};
 
 		Cyclist*	FindCyclist(HOBJECT hObj);
