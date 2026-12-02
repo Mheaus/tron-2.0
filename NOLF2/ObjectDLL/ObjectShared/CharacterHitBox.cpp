@@ -316,7 +316,12 @@ LTBOOL CCharacterHitBox::HandleImpact(CProjectile* pProj, IntersectInfo& iInfo, 
 			// Don't adjust damage on players (unless it is
 			// multiplayer?)...
 
+#ifdef _TRONBUILD
+			// Retail 0x101391ee: the node damage factor is for an AI in a single player game only.
+			if( IsCharacter( iInfo.m_hObject ) && !IsMultiplayerGame() && !IsPlayer( iInfo.m_hObject ))
+#else
 			if( IsCharacter( iInfo.m_hObject ))
+#endif
 			{
 				pProj->AdjustDamage( pHitUser->ComputeDamageModifier( eModelNode ));
 			}
