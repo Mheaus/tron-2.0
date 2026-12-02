@@ -14,6 +14,8 @@ CLightCycleMgr* g_pLightCycleMgr = NULL;
 namespace
 {
 	const float kAddDelay = 0.2f;
+	// A client sends its trail start at once; a longer wait is logged.
+	const float kClientStartWarning = 2.0f;
 
 	const float kMissileHeight = 24.0f;
 	const float kSpikeGap = 48.0f;
@@ -160,6 +162,11 @@ bool CLightCycleMgr::AddCyclist(HOBJECT hObj, ILightCycleRider* pRider, uint8 nC
 	pCyclist->Trail.Start(vStart);
 	pCyclist->fSendTime = g_pLTServer->GetTime() + kAddDelay;
 	pCyclist->bSent = false;
+	pCyclist->bRezInPending = false;
+	pCyclist->bAwaitClientStart = !bTestCrashes;
+	pCyclist->fAddTime = g_pLTServer->GetTime();
+	pCyclist->fLastCornerTime = pCyclist->fSampleTime = g_pLTServer->GetTime();
+	pCyclist->vLastCorner = pCyclist->vSamplePoint = vStart;
 	m_Cyclists.push_back(pCyclist);
 
 	if (m_bDebug)
@@ -275,6 +282,15 @@ void CLightCycleMgr::AddCorner(HOBJECT hObj, const LTVector& vPoint)
 		}
 	}
 
+	if (m_bDebug)
+	{
+		float fNow = g_pLTServer->GetTime();
+		LTVector vGap = vPoint - pCyclist->vLastCorner;
+		g_pLTServer->CPrint("LTCYCLE corner %s at (%.0f %.0f) t=%.3f gap %.3f s %.0f units", ObjName(hObj).szName, vPoint.x, vPoint.z, fNow,
+			fNow - pCyclist->fLastCornerTime, sqrtf(vGap.x * vGap.x + vGap.z * vGap.z));
+		pCyclist->fLastCornerTime = fNow;
+		pCyclist->vLastCorner = vPoint;
+	}
 	pCyclist->Trail.AddCorner(vPoint);
 	pCyclist->vLastPoint = vPoint;
 	SendPoint(LCI_TRAIL_CORNER, pCyclist, vPoint);
@@ -485,9 +501,20 @@ void CLightCycleMgr::Update()
 		{
 			pCyclist->bSent = true;
 			SendAdd(pCyclist, LTNULL);
+			if (pCyclist->bRezInPending) RequestRezIn(pCyclist->hObject);
 		}
 
-		if (!pCyclist->bCrashed)
+		if (!pCyclist->bCrashed && pCyclist->bAwaitClientStart)
+		{
+			pCyclist->vLastPoint = GetFloorPoint(pCyclist->hObject);
+			if (pCyclist->fAddTime >= 0.0f && fNow - pCyclist->fAddTime > kClientStartWarning)
+			{
+				pCyclist->fAddTime = -1.0f;
+				g_pLTServer->CPrint("LightCycleMgr: %s has no trail start from its client after %.0f s. The server does not test this cycle.",
+					ObjName(pCyclist->hObject).szName, kClientStartWarning);
+			}
+		}
+		else if (!pCyclist->bCrashed)
 		{
 			LTVector vPoint = GetFloorPoint(pCyclist->hObject);
 			LTVector vMove = vPoint - pCyclist->vLastPoint;
@@ -496,6 +523,14 @@ void CLightCycleMgr::Update()
 
 			// Retail tests the bodies for each cycle, the player too (0x1005009f and 0x100502f7).
 			if (m_bDebug) LogPlayerTrailCrossing(pCyclist, vPoint);
+			if (m_bDebug && fNow - pCyclist->fSampleTime >= 1.0f)
+			{
+				LTVector vRun = vPoint - pCyclist->vSamplePoint;
+				g_pLTServer->CPrint("LTCYCLE speed %s %.0f t=%.2f", ObjName(pCyclist->hObject).szName,
+					sqrtf(vRun.x * vRun.x + vRun.z * vRun.z) / LTMAX(fNow - pCyclist->fSampleTime, 0.001f), fNow);
+				pCyclist->fSampleTime = fNow;
+				pCyclist->vSamplePoint = vPoint;
+			}
 			if (TestBodies(pCyclist, pCyclist->vLastPoint, vPoint))
 			{
 				i++;
@@ -525,6 +560,24 @@ void CLightCycleMgr::Update()
 		}
 		i++;
 	}
+}
+
+void CLightCycleMgr::RequestRezIn(HOBJECT hObj)
+{
+	Cyclist* pCyclist = FindCyclist(hObj);
+	if (!pCyclist) return;
+	if (!pCyclist->bSent)
+	{
+		pCyclist->bRezInPending = true;
+		return;
+	}
+	pCyclist->bRezInPending = false;
+	CAutoMessage cMsg;
+	cMsg.Writeuint8(MID_LIGHT_CYCLE_INFO);
+	cMsg.Writeuint8(LCI_REZ_IN);
+	cMsg.Writeuint16(pCyclist->nId);
+	g_pLTServer->SendToClient(cMsg.Read(), LTNULL, MESSAGE_GUARANTEED);
+	if (m_bDebug) g_pLTServer->CPrint("LTCYCLE %s rezzes in t=%.2f", ObjName(hObj).szName, g_pLTServer->GetTime());
 }
 
 void CLightCycleMgr::GetRidingObjects(std::vector<HOBJECT>& objects) const
@@ -559,6 +612,16 @@ void CLightCycleMgr::HandleClientMessage(HCLIENT hSender, ILTMessage_Read* pMsg)
 	}
 
 	uint8 nSubMsg = pMsg->Readuint8();
+	if (nSubMsg == LCI_REZ_IN_DONE)
+	{
+		// The riders rez in before the player rides.
+		uint16 nId = pMsg->Readuint16();
+		for (uint32 i = 0; i < m_Cyclists.size(); i++)
+		{
+			if (m_Cyclists[i]->nId == nId && m_Cyclists[i]->pRider) m_Cyclists[i]->pRider->OnLightCycleRezInDone();
+		}
+		return;
+	}
 	if (nSubMsg == LCI_RIDER_DIMS)
 	{
 		// The end of the ride can come after the remove of the cyclist.
@@ -578,8 +641,17 @@ void CLightCycleMgr::HandleClientMessage(HCLIENT hSender, ILTMessage_Read* pMsg)
 	switch (nSubMsg)
 	{
 		case LCI_TRAIL_START:
-			RestartTrail(hPlayer, pMsg->ReadLTVector());
-			break;
+		{
+			LTVector vStart = pMsg->ReadLTVector();
+			if (m_bDebug && pCyclist->bAwaitClientStart && pCyclist->vLastPoint.DistSqr(vStart) > 100.0f * 100.0f)
+			{
+				g_pLTServer->CPrint("LTCYCLE the server point of %s was (%.0f %.0f), the client starts at (%.0f %.0f)", ObjName(hPlayer).szName,
+					pCyclist->vLastPoint.x, pCyclist->vLastPoint.z, vStart.x, vStart.z);
+			}
+			pCyclist->bAwaitClientStart = false;
+			RestartTrail(hPlayer, vStart);
+		}
+		break;
 
 		case LCI_TRAIL_CORNER:
 			AddCorner(hPlayer, pMsg->ReadLTVector());

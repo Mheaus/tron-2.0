@@ -34,6 +34,8 @@
 #define LCI_RIDER_DIMS				27	// C->S vector: the dims of the rider, or 0 0 0 at the end of the ride (the player dims again)
 #define LCI_CYCLE_POWERUP			28	// S->C cyclist id, powerup type: a cycle uses a powerup (the clients play its FX on the cycle)
 #define LCI_SHIELD_OFF				29	// S->C cyclist id: the shield of a cycle took a trail hit and is gone
+#define LCI_REZ_IN					30	// S->C cyclist id: the clients play the IntroFX of the cycle colour on the cycle
+#define LCI_REZ_IN_DONE				31	// C->S cyclist id: the IntroFX of the cycle ended on this client (retail object message 1000, sub id 15)
 
 enum ELightCycleGrab
 {

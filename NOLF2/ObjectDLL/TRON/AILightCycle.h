@@ -26,6 +26,7 @@ class AILightCycle : public GameBase, public ILightCycleRider
 		virtual void	ForceLightCyclePowerupUse() { UsePowerup(); }
 		virtual void	StartLightCycleTurboCurse(float fDuration) { m_Speed.StartTurboCurse(fDuration); }
 		virtual void	ResetLightCycleTrail();
+		virtual void	OnLightCycleRezInDone();
 
 	protected :
 
@@ -64,8 +65,10 @@ class AILightCycle : public GameBase, public ILightCycleRider
 
 		void		ReadProp(ObjectCreateStruct *pStruct);
 		void		InitialUpdate();
+		void		ReadAnimSize();
 		void		Update();
-		void		Start();
+		// A load starts the ride again without the rez-in.
+		void		Start(bool bRezIn);
 
 		float		GetBaseSpeed() const;
 		LTVector	GetDir(int nHeading) const;
@@ -90,7 +93,7 @@ class AILightCycle : public GameBase, public ILightCycleRider
 		void		UsePowerup();
 		void		PushHistory(uint8 nValue);
 		void		SetState(State eState);
-		void		Turn(bool bRight);
+		void		Turn(bool bRight, const char* szWhy);
 		void		Say(int nKind);
 		void		SeekPowerup(const PlayerView& view);
 		bool		BuildPowerupPath(const LTVector& vTarget);
@@ -120,7 +123,9 @@ class AILightCycle : public GameBase, public ILightCycleRider
 		int					m_nHeading;			// 0 +Z, 1 +X, 2 -Z, 3 -X; +1 is a right turn
 		CLightCycleSpeed	m_Speed;
 		float				m_fRemoveTime;
-		float				m_fRezInDoneTime;
+		// Retail: the rider does not ride or decide until a client ends its IntroFX.
+		bool				m_bRezIn;
+		float				m_fRezInTimeout;
 		float				m_fStartTime;
 		LTVector			m_vLastUpdatePos;
 		bool				m_bShield;

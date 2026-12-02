@@ -96,6 +96,9 @@ class CLightCycleClientMgr
 			float				fSpeed;
 			// The FX of a powerup that this cycle uses. The shield FX loops until the shield is gone.
 			CLIENTFX_LINK		ActiveFX;
+			// LCI_REZ_IN: the IntroFX of the colour. At its end the client sends LCI_REZ_IN_DONE.
+			CLIENTFX_LINK		IntroFX;
+			bool				bRezIn;
 		};
 
 		Cyclist*	FindCyclist(HOBJECT hObj);
@@ -112,6 +115,9 @@ class CLightCycleClientMgr
 		void		HandlePowerupGive(ILTMessage_Read* pMsg);
 		void		HandleCyclePowerup(ILTMessage_Read* pMsg);
 		void		HandleShieldOff(ILTMessage_Read* pMsg);
+		void		HandleRezIn(ILTMessage_Read* pMsg);
+		void		UpdateRezIn();
+		void		StopIntroFX(Cyclist& cyclist);
 		void		StopActiveFX(Cyclist& cyclist);
 		void		ClearPowerupFX();
 		void		ShowRetailText(int nStringId, uint32 nNameId = 0);
