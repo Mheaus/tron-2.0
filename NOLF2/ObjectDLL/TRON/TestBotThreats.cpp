@@ -23,6 +23,12 @@ namespace
 		static const AIBM_Brain* Get(CAIBrain* pBrain) { return pBrain ? pBrain->*(&BrainData::m_pBrain) : LTNULL; }
 	};
 
+	// The weapon of a projectile is protected: a pointer to member reads it.
+	struct ProjectileData : public CProjectile
+	{
+		static const WEAPON* Weapon(CProjectile* p) { return p->*(&ProjectileData::m_pWeaponData); }
+	};
+
 	void AppendF(std::string& s, const char* szFormat, ...)
 	{
 		char szBuf[512];
@@ -146,7 +152,9 @@ std::string TestBotThreats::Describe(CPlayerObj* pPlayer, float fRadius)
 		g_pLTServer->GetObjectPos(aObjects[i], &vPos);
 		if (vPos.Dist(vPlayer) > 1500.0f) continue;
 		g_pPhysicsLT->GetVelocity(aObjects[i], &vVel);
-		AppendF(s, "P %.0f %.0f %.0f %.0f %.0f %.0f %s\n", vPos.x, vPos.y, vPos.z, vVel.x, vVel.y, vVel.z, NameOf(hFirer).c_str());
+		const WEAPON* pProjectileWeapon = ProjectileData::Weapon(pProjectile);
+		AppendF(s, "P %.0f %.0f %.0f %.0f %.0f %.0f %s %s\n", vPos.x, vPos.y, vPos.z, vVel.x, vVel.y, vVel.z, NameOf(hFirer).c_str(),
+			pProjectileWeapon && pProjectileWeapon->szName[0] ? pProjectileWeapon->szName : "-");
 	}
 
 	const char* const aszHealth[] = { "CoreDump", "PatchRoutine" };

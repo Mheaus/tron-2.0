@@ -137,6 +137,7 @@ class CTestBot
 		struct Projectile
 		{
 			LTVector	vPos, vVel;
+			bool		bDisc;	// a disc: the disc of the player blocks it. A ball or a mortar must be dodged.
 		};
 		struct FightData
 		{
@@ -162,9 +163,20 @@ class CTestBot
 			float		fLastSeen;
 			float		fActivateTime;
 			std::map<std::string, bool>	mapLogged;	// the AI brains already in the log
+			std::map<std::string, bool>	mapBadItems;	// the core dumps that the bot cannot reach
+			float		fRetreatStart;
+			float		fAtItem;	// the time the player came in reach of the core dump, or -1
+			float		fCoverUntil;	// the end of the stay at a cover node
+			LTVector	vCover;
+			bool		bBlockNow;
+			LTVector	vBlockAt;	// the projectile that the block faces
+			int			nRetreatFails;
+			float		fLastHealth;
+			float		fBigHit;	// the largest loss of health in one hit, as a fraction of the maximum
 		};
 		FightData	m_Fight;
 		Status	UpdateFight(Command& cmd, std::string& sResult);
+		Status	UpdateFightStep(Command& cmd, std::string& sResult);
 		void	ReadThreats();
 		// The point to aim at on the hit box of a character, with the lead for the projectile speed. False if no point of
 		// the hit box has a clear line of fire: a wall or another character is in the way.

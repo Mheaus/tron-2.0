@@ -61,6 +61,7 @@ namespace
 	}
 	const float kDamageWait			= 8.0f;		// game seconds to wait for a damage volume ahead to turn off
 	const int kMaxAIPlans			= 6;		// the AI volume paths for one goal: each new one excludes a link that the player box cannot pass
+	const float kCoverReach			= 500.0f;	// the fight takes cover only at a node this near
 
 	std::string Format(const char* szFormat, ...)
 	{
@@ -2785,7 +2786,12 @@ void CTestBot::ReadThreats()
 			else if (sLine[0] == 'P')
 			{
 				Projectile p;
-				if (sscanf(sLine.c_str(), "P %f %f %f %f %f %f", &p.vPos.x, &p.vPos.y, &p.vPos.z, &p.vVel.x, &p.vVel.y, &p.vVel.z) == 6) m_Fight.aProjectiles.push_back(p);
+				char szFirer[128] = "";
+				if (sscanf(sLine.c_str(), "P %f %f %f %f %f %f %127s %63s", &p.vPos.x, &p.vPos.y, &p.vPos.z, &p.vVel.x, &p.vVel.y, &p.vVel.z, szFirer, szWeapon) >= 6)
+				{
+					p.bDisc = Contains(szWeapon, "disc");
+					m_Fight.aProjectiles.push_back(p);
+				}
 			}
 			else if (sLine[0] == 'H')
 			{
@@ -2847,6 +2853,15 @@ void CTestBot::ReadThreats()
 // retreat to a core dump or a cover node at low health.
 CTestBot::Status CTestBot::UpdateFight(Command& cmd, std::string& sResult)
 {
+	m_Fight.bBlockNow = false;
+	Status eStatus = UpdateFightStep(cmd, sResult);
+	// A block stops only a disc that hits the front of the player.
+	if (eStatus == kRunning && m_Fight.bBlockNow) AimAt(m_Fight.vBlockAt);
+	return eStatus;
+}
+
+CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
+{
 	const std::vector<std::string>& a = cmd.aArgs;
 	float fNow = Now();
 	float fRadius = a.empty() || !IsNumber(a[0]) ? 2000.0f : (float)atof(a[0].c_str());
@@ -2870,6 +2885,7 @@ CTestBot::Status CTestBot::UpdateFight(Command& cmd, std::string& sResult)
 		m_Fight.bRetreat = false;
 		m_Fight.fLastShot = m_Fight.fDodgeUntil = m_Fight.fActivateTime = -100.0f;
 		m_Fight.nDodgeSide = 1;
+		m_Fight.fCoverUntil = -100.0f;
 		m_Fight.fLastSeen = fNow;
 	}
 	std::string sCounts = Format("%d target changes, %d shots, %d blocks, %d dodges, %d retreats", m_Fight.nTargetChanges, m_Fight.nShots,
@@ -2899,6 +2915,7 @@ CTestBot::Status CTestBot::UpdateFight(Command& cmd, std::string& sResult)
 
 	// A projectile that passes near the player within a second: the AI dodges it (DodgeProjectile), or blocks it.
 	float fEta = -1.0f;
+	bool bIncomingDisc = false;
 	LTVector vIncoming(0.0f, 0.0f, 0.0f);
 	for (size_t i = 0; i < m_Fight.aProjectiles.size(); ++i)
 	{
@@ -2912,6 +2929,8 @@ CTestBot::Status CTestBot::UpdateFight(Command& cmd, std::string& sResult)
 		{
 			fEta = t;
 			vIncoming = p.vVel;
+			m_Fight.vBlockAt = p.vPos;
+			bIncomingDisc = p.bDisc;
 		}
 	}
 
@@ -2953,7 +2972,7 @@ CTestBot::Status CTestBot::UpdateFight(Command& cmd, std::string& sResult)
 			if (pThreat->fMaxHealth > 0.0f) fScore *= 1.0f + 0.5f * (1.0f - pThreat->fHealth / pThreat->fMaxHealth);
 			if (pThreat->fRangeMin >= 400.0f) fScore *= 1.5f;
 		}
-		if (hObj == m_Fight.hTarget) fScore *= 1.3f;
+		if (hObj == m_Fight.hTarget) fScore *= 2.0f;
 		if (!hBest || fScore > fBestScore)
 		{
 			hBest = hObj;
@@ -2978,9 +2997,10 @@ CTestBot::Status CTestBot::UpdateFight(Command& cmd, std::string& sResult)
 
 	// The defence comes first: block a projectile with the disc, else step aside.
 	bool bBlock = false;
-	if (fEta >= 0.0f && bDiscReady && fEta < 0.45f)
+	if (fEta >= 0.0f && bDiscReady && bIncomingDisc && fEta < 0.45f)
 	{
 		bBlock = true;
+		m_Fight.bBlockNow = true;
 		if (fNow > m_Fight.fDodgeUntil) m_Fight.nBlocks++;
 		m_Fight.fDodgeUntil = fNow + 0.3f;
 		Hold(COMMAND_ID_DEFEND);
@@ -3000,33 +3020,61 @@ CTestBot::Status CTestBot::UpdateFight(Command& cmd, std::string& sResult)
 	bool bDodging = !bBlock && fNow < m_Fight.fDodgeUntil;
 
 	// Low health: go to the nearest core dump or patch routine, block on the way, and use it.
-	float fRetreat = LTMAX(fMinHealth + 0.15f, 0.4f);
-	if (fHealth < fRetreat && !m_Fight.aHealth.empty())
+	// Go for health before the next hit can take the player under minhealth.
+	if (m_Fight.fLastHealth > 0.0f && fHealth < m_Fight.fLastHealth) m_Fight.fBigHit = LTMAX(m_Fight.fBigHit, m_Fight.fLastHealth - fHealth);
+	m_Fight.fLastHealth = fHealth;
+	float fRetreat = LTMAX(fMinHealth + LTMAX(0.15f, m_Fight.fBigHit * 1.5f), 0.4f);
+	int nItem = -1;
+	for (size_t i = 0; i < m_Fight.aHealth.size(); ++i)
 	{
-		size_t nItem = 0;
-		for (size_t i = 1; i < m_Fight.aHealth.size(); ++i)
-		{
-			if (m_Fight.aHealth[i].second.Dist(vPos) < m_Fight.aHealth[nItem].second.Dist(vPos)) nItem = i;
-		}
+		if (m_Fight.mapBadItems[m_Fight.aHealth[i].first]) continue;
+		if (nItem < 0 || m_Fight.aHealth[i].second.Dist(vPos) < m_Fight.aHealth[nItem].second.Dist(vPos)) nItem = (int)i;
+	}
+	if (fHealth < fRetreat && nItem >= 0)
+	{
 		const LTVector& vItem = m_Fight.aHealth[nItem].second;
 		if (!m_Fight.bRetreat || m_Fight.sRetreatTo != m_Fight.aHealth[nItem].first)
 		{
 			m_Fight.bRetreat = true;
 			m_Fight.sRetreatTo = m_Fight.aHealth[nItem].first;
+			m_Fight.fRetreatStart = fNow;
+			m_Fight.fAtItem = -1.0f;
+			m_Fight.nRetreatFails = 0;
 			m_Fight.nRetreats++;
 			Log(cmd.sId, "info", Format("health %u of %u: retreat to %s at (%.0f %.0f %.0f)", nHealth, nMax, m_Fight.sRetreatTo.c_str(), vItem.x, vItem.y, vItem.z));
 			StartMove(cmd.move, vItem, 48.0f, Mover::kVolumes, false, false);
 		}
-		if (FlatDist(vPos, vItem) < 100.0f)
+		// A core dump on a ledge or behind a blocker: after 10 s or 3 failed walks, the fight goes on without it.
+		if (fNow - m_Fight.fRetreatStart > 10.0f || m_Fight.nRetreatFails > 3)
+		{
+			Log(cmd.sId, "info", "cannot reach " + m_Fight.sRetreatTo + ": the fight goes on");
+			m_Fight.mapBadItems[m_Fight.sRetreatTo] = true;
+			m_Fight.bRetreat = false;
+			cmd.move.eState = Mover::kIdle;
+			return kRunning;
+		}
+		if (FlatDist(vPos, vItem) < 100.0f || vEye.Dist(vItem) < 110.0f)
 		{
 			AimAt(vItem);
+			if (m_Fight.fAtItem < 0.0f) m_Fight.fAtItem = fNow;
+			if (fNow - m_Fight.fAtItem > 1.5f)
+			{
+				Log(cmd.sId, "info", Format("used %s: health %u of %u", m_Fight.sRetreatTo.c_str(), nHealth, nMax));
+				m_Fight.mapBadItems[m_Fight.sRetreatTo] = true;
+				m_Fight.bRetreat = false;
+				cmd.move.eState = Mover::kIdle;
+				return kRunning;
+			}
 			if (fNow - m_Fight.fActivateTime > 0.5f) m_Fight.fActivateTime = fNow;
 			if (fNow - m_Fight.fActivateTime < 0.25f) Hold(COMMAND_ID_ACTIVATE);
 		}
 		else
 		{
 			Mover::State eMove = UpdateMove(cmd.move);
-			if (eMove == Mover::kFailed || eMove == Mover::kArrived) StartMove(cmd.move, vItem, 48.0f, Mover::kVolumes, false, false);
+			if (eMove == Mover::kFailed || eMove == Mover::kArrived) {
+				m_Fight.nRetreatFails++;
+				StartMove(cmd.move, vItem, 48.0f, Mover::kVolumes, false, false);
+			}
 		}
 		if (bDiscReady && !bBlock) Hold(COMMAND_ID_DEFEND);
 		sResult = Format("retreating to %s, health %u of %u", m_Fight.sRetreatTo.c_str(), nHealth, nMax);
@@ -3044,6 +3092,33 @@ CTestBot::Status CTestBot::UpdateFight(Command& cmd, std::string& sResult)
 		Log(cmd.sId, "info", Format("fight: health %u of %u, %d enemies on the server (%d can shoot), %d in the line of fire, %d projectiles, %u core dumps, %u cover nodes", nHealth, nMax,
 			nServerEnemies, nShooters, hBest ? 1 : 0, (int)m_Fight.aProjectiles.size(), (unsigned)m_Fight.aHealth.size(), (unsigned)m_Fight.aCover.size()));
 	}
+	// Under fire at low health without a core dump: hide at a near cover node that no AI sees, for a few seconds.
+	if (fNow >= m_Fight.fCoverUntil && fHealth < fRetreat && nShooters > 0 && !m_Fight.aCover.empty())
+	{
+		size_t nCover = 0;
+		for (size_t i = 1; i < m_Fight.aCover.size(); ++i)
+		{
+			if (m_Fight.aCover[i].Dist(vPos) < m_Fight.aCover[nCover].Dist(vPos)) nCover = i;
+		}
+		if (m_Fight.aCover[nCover].Dist(vPos) < kCoverReach && fNow - m_Fight.fCoverUntil > 3.0f)
+		{
+			m_Fight.vCover = m_Fight.aCover[nCover];
+			m_Fight.fCoverUntil = fNow + 5.0f;
+			m_Fight.nRetreats++;
+			Log(cmd.sId, "info", Format("health %u of %u: take cover at (%.0f %.0f %.0f)", nHealth, nMax, m_Fight.vCover.x, m_Fight.vCover.y, m_Fight.vCover.z));
+			StartMove(cmd.move, m_Fight.vCover, 24.0f, Mover::kVolumes, false, true);
+		}
+	}
+	if (fNow < m_Fight.fCoverUntil)
+	{
+		Mover::State eMove = cmd.move.eState == Mover::kArrived ? Mover::kArrived : UpdateMove(cmd.move);
+		if (eMove == Mover::kFailed) m_Fight.fCoverUntil = fNow;
+		if (eMove == Mover::kArrived) Hold(COMMAND_ID_DUCK);
+		if (bDiscReady && !bBlock) Hold(COMMAND_ID_DEFEND);
+		sResult = "taking cover";
+		return kRunning;
+	}
+
 	if (hBest)
 	{
 		m_Fight.fLastSeen = fNow;
@@ -3063,6 +3138,8 @@ CTestBot::Status CTestBot::UpdateFight(Command& cmd, std::string& sResult)
 		float fKeepMin = kFightDistance;
 		if (pBestThreat && pBestThreat->fRangeMin >= 400.0f) fKeepMin = LTMAX(fKeepMin, 500.0f);
 		float fKeepMax = LTMIN(fWeaponRange > 0.0f ? fWeaponRange * 0.8f : 900.0f, 900.0f);
+		// An IC deflects a disc that comes from far: the disc closes in.
+		if (pDisc) fKeepMax = LTMIN(fKeepMax, 420.0f);
 		if (fKeepMax < fKeepMin + 100.0f) fKeepMax = fKeepMin + 100.0f;
 		float fBack = m_fYaw + MATH_PI;
 		LTVector vFwd(sinf(m_fYaw), 0.0f, cosf(m_fYaw));
@@ -3105,26 +3182,6 @@ CTestBot::Status CTestBot::UpdateFight(Command& cmd, std::string& sResult)
 			}
 		}
 		sResult = Format("fighting at %.0f, %d enemies hidden, %s", fDist, nHidden, sCounts.c_str());
-		return kRunning;
-	}
-
-	// No target in the line of fire. Under fire at low health without a core dump: hide at a cover node.
-	if (fHealth < fRetreat && nShooters > 0 && !m_Fight.aCover.empty())
-	{
-		size_t nCover = 0;
-		for (size_t i = 1; i < m_Fight.aCover.size(); ++i)
-		{
-			if (m_Fight.aCover[i].Dist(vPos) < m_Fight.aCover[nCover].Dist(vPos)) nCover = i;
-		}
-		if (cmd.move.eState == Mover::kIdle || cmd.move.vGoal.Dist(m_Fight.aCover[nCover]) > 64.0f)
-		{
-			Log(cmd.sId, "info", Format("health %u of %u: take cover at (%.0f %.0f %.0f)", nHealth, nMax, m_Fight.aCover[nCover].x, m_Fight.aCover[nCover].y, m_Fight.aCover[nCover].z));
-			m_Fight.nRetreats++;
-			StartMove(cmd.move, m_Fight.aCover[nCover], 24.0f, Mover::kVolumes, false, true);
-		}
-		if (UpdateMove(cmd.move) == Mover::kArrived) Hold(COMMAND_ID_DUCK);
-		if (bDiscReady && !bBlock) Hold(COMMAND_ID_DEFEND);
-		sResult = "taking cover";
 		return kRunning;
 	}
 
