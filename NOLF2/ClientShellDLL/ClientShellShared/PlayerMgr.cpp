@@ -361,8 +361,16 @@ LTBOOL CPlayerMgr::Init()
 
 	g_CV_CSendRate.Init(g_pLTClient, "CSendRate", NULL, DEFAULT_CSENDRATE);
 	g_vtPlayerRotate.Init(g_pLTClient, "PlayerRotate", NULL, 1.0f);
+#ifdef _TRONBUILD
+	g_vtCamZoom1MaxDist.Init(g_pLTClient, "CamZoom1MaxDist", NULL, 100.0f);
+#else
 	g_vtCamZoom1MaxDist.Init(g_pLTClient, "CamZoom1MaxDist", NULL, 600.0f);
+#endif
+#ifdef _TRONBUILD
+	g_vtCamZoom2MaxDist.Init(g_pLTClient, "CamZoom2MaxDist", NULL, 700.0f);
+#else
 	g_vtCamZoom2MaxDist.Init(g_pLTClient, "CamZoom2MaxDist", NULL, 1000.0f);
+#endif
 	g_vtFOVXNormal.Init(g_pLTClient, "FovX", NULL, 90.0f);
 	g_vtFOVYNormal.Init(g_pLTClient, "FovY", NULL, 78.0f);
 	g_vtFOVYMaxUW.Init(g_pLTClient, "FOVYUWMax", NULL, 78.0f);
