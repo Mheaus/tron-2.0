@@ -269,6 +269,7 @@ protected:
 	void				CleanArrays();
 	void				RemoveSystemBlocks();
 	void				RemoveUserSubroutines();
+	void				MoveUserSubroutinesToLibrary();
 	static bool			IsSystemBlock(const PlayerSubroutine *pSub);
 
 	void				ProceduralFinished(Procedural * pProc); // clean up a procedural operation
