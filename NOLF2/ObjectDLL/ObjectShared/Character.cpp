@@ -3413,6 +3413,12 @@ EnumAIStateType CCharacter::GetBodyState()
 	else if ( HasLastVolume() )
 	{
 		AIVolume* pVolume = GetLastVolume();
+#ifdef _TRONBUILD
+		// Retail 0x10090b70 has no stairs or ledge body state. The Tron models have no
+		// FallDownStairs or ledge animations, so these states replace the death animation
+		// (and its derez) with the bind pose.
+		if ( pVolume->GetVolumeType() == AIVolume::kVolumeType_Ladder )
+#else
 		if ( pVolume->GetVolumeType() == AIVolume::kVolumeType_Stairs )
 		{
 			return kState_BodyStairs;
@@ -3422,6 +3428,7 @@ EnumAIStateType CCharacter::GetBodyState()
 			return kState_BodyLedge;
 		}
 		else if ( pVolume->GetVolumeType() == AIVolume::kVolumeType_Ladder )
+#endif
 		{
 			return kState_BodyLadder;
 		}
