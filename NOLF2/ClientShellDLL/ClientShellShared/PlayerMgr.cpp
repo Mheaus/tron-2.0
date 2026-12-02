@@ -45,6 +45,7 @@
 #include "DoomsdayPieceFX.h"
 #ifdef _TRONBUILD
 #include "../TRON/LightCycleClientMgr.h"
+#include "../TRON/TRONPlayerStats.h"
 #endif
 
 CPlayerMgr* g_pPlayerMgr = NULL;
@@ -2443,6 +2444,15 @@ void CPlayerMgr::ChangeWeapon(uint8 nWeaponId,
 							  uint8 nAmmoId,/*= WMGR_INVALID_ID*/
 							  int dwAmmo/*= -1*/)
 {
+#ifdef _TRONBUILD
+	// Retail CTronPlayerMgr 0x100a7210.
+	if (!g_pTronPlayerStats->IsWeaponSelectable(nWeaponId))
+	{
+		const WEAPON* pWeapon = g_pWeaponMgr->GetWeapon(nWeaponId);
+		g_pLTClient->CPrint("ChangeWeapon: %s is not selectable (primitive, subroutine or energy)", pWeapon ? pWeapon->szName : "?");
+		return;
+	}
+#endif
      if (m_pClientWeaponMgr->ChangeWeapon( nWeaponId, nAmmoId, dwAmmo ))
 	 {
 		 
@@ -2559,7 +2569,12 @@ void CPlayerMgr::ChangeWeapon(ILTMessage_Read *pMsg)
         // Force a change to the approprite weapon...
 		if (g_pPlayerStats)
 		{
+#ifdef _TRONBUILD
+			// A change that the server forces skips the test of the player choice.
+			m_pClientWeaponMgr->ChangeWeapon(nWeaponId, nAmmoId, g_pPlayerStats->GetAmmoCount(nAmmoId));
+#else
 			ChangeWeapon(nWeaponId, nAmmoId, g_pPlayerStats->GetAmmoCount(nAmmoId));
+#endif
 		}
     }
 

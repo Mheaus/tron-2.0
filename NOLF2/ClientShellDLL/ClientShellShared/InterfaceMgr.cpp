@@ -6209,6 +6209,10 @@ void CInterfaceMgr::NextWeapon(int nCommand)
 		return;
 		
 	}
+#ifdef _TRONBUILD
+	// Retail 0x100cf260 gives 0 to 6 and the chooser adds one: NextWeapon_1 is class 2, the discs.
+	nClass++;
+#endif
 
 	if (m_AmmoChooser.IsOpen())
 	{
