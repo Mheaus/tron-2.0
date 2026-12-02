@@ -79,6 +79,8 @@ public:
 	void		OnObjectivesDataMessage(ILTMessage_Read *pMsg);
 
 	void		ClearMissionInfo();
+	// A new game or a load starts without subroutines, procedurals, primitives and notes.
+	void		ClearInventory();
 	void		ClearMissionDamage()	{m_nDamage = 0;}
 	int			GetMissionDamage()		{return m_nDamage;}
 
