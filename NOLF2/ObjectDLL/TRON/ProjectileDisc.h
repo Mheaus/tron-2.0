@@ -68,6 +68,8 @@ protected:
 	virtual bool        UpdateDisc();
 
 	virtual void        Detonate( HOBJECT );
+	// Retail CDisc::HandleCollision (0x1003ad60) is not ported: the touches are handled at once.
+	virtual bool        UsesCollisionQueue() const { return false; }
 
 	LTVector			GetReturnToPosition(const LTVector& vOffset);
 

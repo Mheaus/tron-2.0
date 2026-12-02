@@ -469,3 +469,13 @@ void CProjectilePrankster::Load( ILTMessage_Read *pMsg, uint32 dwLoadFlags )
 		LOAD_FLOAT( m_aVictims[i].fStasisTime );
 	}
 }
+
+// Retail 0x1003fc50: no touch is added after the detonation or during an invisible impact.
+void CProjectilePrankster::AddCollision( HOBJECT hObj )
+{
+	if ( m_bProcessInvImpact || m_bDetonated )
+	{
+		return;
+	}
+	CProjectile::AddCollision( hObj );
+}

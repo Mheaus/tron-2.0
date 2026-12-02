@@ -21,6 +21,9 @@
 #include "ModelButeMgr.h"
 #include "ltobjref.h"
 #include "ImpactType.h"
+#ifdef _TRONBUILD
+#include <list>
+#endif
 
 LINKTO_MODULE( Projectile );
 
@@ -195,6 +198,50 @@ class CProjectile : public GameBase
 			LTFLOAT		fTime;
 		};
 		std::vector< HitObject > m_HitObjects;
+
+		// Retail ProjectileNewCollision (0x1011df08, 0x1011e8f0): a touch makes a record, and the next
+		// update handles the records, the nearest first. The handled record stops the processing.
+		struct CollisionRecord
+		{
+			LTObjRef		hObject;
+			IntersectInfo	iInfo;
+			LTFLOAT			fInstDamage;
+			LTFLOAT			fDistSqr;
+			LTVector		vLastPos;
+			LTVector		vLastVel;
+			CollisionInfo	cInfo;
+		};
+
+		// A class that has no port of its retail HandleCollision returns false.
+		virtual bool UsesCollisionQueue() const { return true; }
+		bool CollisionQueueOn() const;
+		virtual void AddCollision( HOBJECT hObj );
+		virtual bool CanCollide( HOBJECT hObj );
+		virtual void ProcessCollisions();
+		virtual bool HandleCollision( CollisionRecord const& rec );
+
+		// The collision of the handled record, else the last collision of the engine.
+		void StoreLastMove();
+		void GetImpactCollision( CollisionInfo &info ) const;
+
+		bool IsFiredFromObject( HOBJECT hObj ) const;
+		bool IgnoresProjectiles( HOBJECT hObj ) const;
+		bool IsSameProjectileKind( HOBJECT hObj ) const;
+		bool IsNotSolidTarget( HOBJECT hObj ) const;
+		bool TestHitBox( HOBJECT &hObj, IntersectInfo &iInfo );
+		bool FindTouchPoint( IntersectInfo &iInfo );
+		bool InsertCollision( HOBJECT hObj, IntersectInfo const& iInfo );
+		bool SegmentHitsObject( HOBJECT hObj );
+		static bool CollisionSegmentFilterFn( HOBJECT hObj, void *pUserData );
+		std::list< CollisionRecord >::iterator FindNearestCollision();
+
+		std::list< CollisionRecord >	m_Collisions;
+		CollisionRecord const*			m_pCollision;
+		bool			m_bProcessingCollisions;
+		bool			m_bTouchWithoutPoint;
+		bool			m_bHitBoxMissed;
+		LTVector		m_vLastPos;
+		LTVector		m_vLastVel;
 #endif
 
 	private :
