@@ -11,6 +11,7 @@
 #include "Character.h"
 #include "AI.h"
 #include "AIUtils.h"
+#include "AIGoalMgr.h"
 #include "PlayerObj.h"
 #include "Weapon.h"
 #include "ModelButeMgr.h"
@@ -95,9 +96,22 @@ namespace
 		return (uint16)( nFirst + (int)( nHash % (uint32)( nLast - nFirst + 1 ) ) );
 	}
 
+	// Retail truncates the points.
 	uint16 PointsToWord( float fPoints )
 	{
-		return ( fPoints > 0.0f ) ? (uint16)LTMIN( ceilf( fPoints ), 65534.0f ) : (uint16)0;
+		return ( fPoints > 0.0f ) ? (uint16)LTMIN( fPoints, 65534.0f ) : (uint16)0;
+	}
+
+	// Retail OBJECT.LTO 0x10129805: the health is 0xffff ("Health: ERROR" on the client) only for an AI
+	// with the FCon Monster goal. Retail does not test CanDamage.
+	bool IsHealthHidden( CCharacter *pCharacter )
+	{
+		if ( !IsAI( pCharacter->m_hObject ) )
+		{
+			return false;
+		}
+		CAIGoalMgr *pGoalMgr = static_cast<CAI*>( pCharacter )->GetGoalMgr();
+		return pGoalMgr && pGoalMgr->FindGoalByType( kGoal_FConMonster );
 	}
 
 	// The weapon id + 1, or 0 without a weapon.
@@ -160,8 +174,7 @@ bool HandleProfileQuery( CCharacter *pCharacter, HOBJECT hSender, ILTMessage_Rea
 	CAutoMessage cProfile;
 	cProfile.Writeuint8( TARGET_PROP_PROFILE );
 	cProfile.Writeuint16( CharacterNameId( pCharacter ) );
-	// Retail sends 0xffff when the character cannot take damage: the client shows "Health: ERROR".
-	cProfile.Writeuint16( pDamage->GetCanDamage() ? PointsToWord( pDamage->GetHitPoints() ) : (uint16)0xffff );
+	cProfile.Writeuint16( IsHealthHidden( pCharacter ) ? (uint16)0xffff : PointsToWord( pDamage->GetHitPoints() ) );
 	cProfile.Writeuint16( PointsToWord( pDamage->GetMaxHitPoints() ) );
 	cProfile.Writeuint16( PointsToWord( pDamage->GetArmorPoints() ) );
 	cProfile.Writeuint16( PointsToWord( pDamage->GetMaxArmorPoints() ) );
