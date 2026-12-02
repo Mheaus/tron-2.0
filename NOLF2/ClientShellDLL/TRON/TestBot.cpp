@@ -3401,7 +3401,10 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		m_Fight.nSwitchTo = -1;
 		bSwitching = false;
 	}
-	if (hBest && !bSwitching && fNow - m_Fight.fLastSwitch > 1.5f && (!pDisc || bDiscReady))
+	// The disc in the hand blocks the IC discs: no change of weapon while an IC disc can hit the player.
+	bool bDiscThreat = false;
+	for (size_t t = 0; t < m_Fight.aEnemies.size(); ++t) bDiscThreat = bDiscThreat || (m_Fight.aEnemies[t].bCanShoot && Contains(m_Fight.aEnemies[t].sWeapon, "disc"));
+	if (hBest && !bSwitching && !(pDisc && bDiscThreat) && fNow - m_Fight.fLastSwitch > 1.5f && (!pDisc || bDiscReady))
 	{
 		int nWant = ChooseWeapon(vEye.Dist(vBestAim), pBestThreat && pBestThreat->bCanShoot);
 		if (nWant >= 0 && pWeapon && pWeapon->GetWeaponId() != nWant)
