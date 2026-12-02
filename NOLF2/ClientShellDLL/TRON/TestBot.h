@@ -79,6 +79,11 @@ class CTestBot
 			std::vector<std::string>	aExclude;	// the AI volume links that the player box cannot pass, for this goal
 			int			nAIPlans;	// the AI volume paths asked for this goal
 			bool		bNoStraight;	// without a path on the AI volumes or the grid, the walk fails: no straight line (a fight walk)
+			uint32		nSeenRequest;	// sneak: the request for the AIs that see the way
+			float		fSeenTime;
+			std::string	sSeenHere;	// sneak: the AIs that see the player position, and the way ahead
+			std::string	sSeenAhead;
+			float		fSneakWait;	// the start of a sneak wait, or -1
 			std::string	sNote;
 		};
 
@@ -377,6 +382,7 @@ class CTestBot
 		Mover::State	UpdateMoveStep(Mover& move);
 		// Asks the server for the damage volumes now and then, and gives the answer to TestBotNav. True after an answer.
 		bool	UpdateDamageVolumes(Mover& move, float fEvery);
+		bool	UpdateSneak(Mover& move, const LTVector& vPos, float fFeet);
 
 		bool	IsPlaying() const;
 		bool	GetPlayerPos(LTVector& vPos, LTVector& vDims) const;
@@ -428,6 +434,7 @@ class CTestBot
 		float		m_fMaxGap;		// the longest jump over a gap: the planner jumps it
 		bool		m_bRun;			// "speed run": the player runs, whatever the "Always run" option
 		bool		m_bCrouch;		// "speed crouch": the player walks crouched, with the lowest footstep volume
+		bool		m_bSneak;		// "sneak on": a walk waits while an AI would see the next part of the path
 		int			m_nAIPaths;		// the AI volume paths that the bot walked
 		int			m_nFallbacks;	// the grid paths where the AI volume path did not serve
 		int			m_nPathFails;	// the walks that failed

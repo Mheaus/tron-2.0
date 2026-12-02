@@ -20,6 +20,8 @@
 #include "PatchRoutine.h"
 #include "SecRezzer.h"
 #include "Prop.h"
+#include "Scanner.h"
+#include "AISenseRecorderAbstract.h"
 #include "TronPlayerObj.h"
 #include "ServerUtilities.h"
 #include "SurfaceFunctions.h"
@@ -476,4 +478,76 @@ std::string TestBotThreats::DescribeFireLine(CPlayerObj* pPlayer, const LTVector
 		return s;
 	}
 	return "clear 0";
+}
+
+std::string TestBotThreats::DescribeSeen(CPlayerObj* pPlayer, const LTVector& vFeet, bool bWhy)
+{
+	std::string s;
+	if (!pPlayer) return s;
+	LTVector vDims;
+	g_pPhysicsLT->GetObjectDims(pPlayer->m_hObject, &vDims);
+	std::vector<Hostile> aHostiles;
+	GetHostiles(pPlayer, 0.0f, aHostiles);
+	for (size_t i = 0; i < aHostiles.size(); ++i)
+	{
+		CAI* pAI = aHostiles[i].pAI;
+		CAISenseRecorderAbstract* pSenses = pAI->GetSenseRecorder();
+		if (!pSenses || !pSenses->HasSense(kSense_SeeEnemy)) continue;
+		LTFLOAT fDistanceSqr = pSenses->GetSenseDistanceSqr(kSense_SeeEnemy);
+		// The sense recorder tests one point of a grid on the body at each update: up to the half dims to each side and up
+		// and down from the centre. The bot tests the corners, the edge middles and the centre of the grid.
+		LTVector vCentre(vFeet.x, vFeet.y + vDims.y, vFeet.z);
+		LTVector vRight = vCentre - aHostiles[i].vEye;
+		vRight = LTVector(-vRight.z, 0.0f, vRight.x);
+		if (vRight.MagSqr() > 1.0f) vRight.Normalize();
+		bool bSeen = false;
+		for (int nX = -1; nX <= 1 && !bSeen; ++nX)
+		{
+			for (int nY = -1; nY <= 1 && !bSeen; ++nY)
+			{
+				LTVector vPoint = vCentre + vRight * (vDims.x * (float)nX) + LTVector(0.0f, vDims.y * 0.9f * (float)nY, 0.0f);
+				bSeen = (pAI->CanSeeThrough()
+					? pAI->IsObjectPositionVisibleFromEye(CAI::SeeThroughFilterFn, CAI::SeeThroughPolyFilterFn, pPlayer->m_hObject, vPoint, fDistanceSqr, LTTRUE, LTTRUE)
+					: pAI->IsObjectPositionVisibleFromEye(CAI::DefaultFilterFn, LTNULL, pPlayer->m_hObject, vPoint, fDistanceSqr, LTTRUE, LTFALSE)) != LTFALSE;
+			}
+		}
+		if (bSeen) AppendF(s, " %s:%.0f", NameOf(pAI->m_hObject).c_str(), aHostiles[i].vEye.Dist(vCentre));
+		if (bWhy)
+		{
+			HOBJECT hBlock = LTNULL;
+			LTVector vDir = vCentre - aHostiles[i].vEye;
+			vDir.Normalize();
+			pAI->IsObjectPositionVisibleFromEye(CAI::DefaultFilterFn, LTNULL, pPlayer->m_hObject, vCentre, fDistanceSqr, LTFALSE, LTFALSE, &hBlock);
+			HOBJECT hSeeThroughBlock = LTNULL;
+			bool bSeeThrough = pAI->IsObjectPositionVisibleFromEye(CAI::SeeThroughFilterFn, CAI::SeeThroughPolyFilterFn, pPlayer->m_hObject, vCentre, fDistanceSqr, LTFALSE, LTFALSE, &hSeeThroughBlock) != LTFALSE;
+			bool bVolumes = pAI->IsObjectPositionVisibleFromEye(CAI::SeeThroughFilterFn, CAI::SeeThroughPolyFilterFn, pPlayer->m_hObject, vCentre, fDistanceSqr, LTFALSE, LTTRUE) != LTFALSE;
+			AppendF(s, " [%s range %.0f of %.0f, facing %.2f, alert %d, see through %d, the centre ray stops at %s, the see-through ray %s, with the volumes %d, target %s, state %s]", NameOf(pAI->m_hObject).c_str(),
+				aHostiles[i].vEye.Dist(vCentre), sqrtf(fDistanceSqr), vDir.Dot(pAI->GetEyeForward()), pAI->IsAlert() ? 1 : 0, pAI->CanSeeThrough() ? 1 : 0, hBlock ? NameOf(hBlock).c_str() : "-",
+				bSeeThrough ? "clear" : (hSeeThroughBlock ? NameOf(hSeeThroughBlock).c_str() : "the world"), bVolumes ? 1 : 0,
+				pAI->HasTarget() && pAI->GetTarget() ? NameOf(pAI->GetTarget()->GetObject()).c_str() : "-", pAI->GetState() ? pAI->GetState()->GetName() : "-");
+		}
+	}
+	// A Finder turns its narrow view on a path: each Finder in range with a clear line counts. A '~' marks a Finder that does
+	// not face the point now.
+	const LTVector aPoints[3] = { LTVector(vFeet.x, vFeet.y + 16.0f, vFeet.z), LTVector(vFeet.x, vFeet.y + vDims.y, vFeet.z),
+		LTVector(vFeet.x, vFeet.y + vDims.y * 1.8f, vFeet.z) };
+	static HCLASS s_hFinder = g_pLTServer->GetClass("Finder");
+	std::vector<HOBJECT> aObjects;
+	if (s_hFinder) ForEachObject(s_hFinder, aObjects);
+	for (size_t i = 0; i < aObjects.size(); ++i)
+	{
+		CScanner* pFinder = (CScanner*)g_pLTServer->HandleToObject(aObjects[i]);
+		if (!pFinder || !IsVisible(aObjects[i]) || pFinder->GetDestructible()->IsDead()) continue;
+		LTVector vPos;
+		g_pLTServer->GetObjectPos(aObjects[i], &vPos);
+		float fRange = pFinder->GetSenseDistance(kSense_SeeEnemy);
+		for (int n = 0; n < 3; ++n)
+		{
+			if (vPos.Dist(aPoints[n]) >= fRange || !ClearLine(vPos, aPoints[n], aObjects[i])) continue;
+			bool bInView = pFinder->CanSeePos(CAI::DefaultFilterFn, aPoints[n]) != LTFALSE;
+			AppendF(s, " %s%s:%.0f", bInView ? "" : "~", NameOf(aObjects[i]).c_str(), vPos.Dist(aPoints[n]));
+			break;
+		}
+	}
+	return s.empty() ? std::string(" -") : s;
 }

@@ -34,6 +34,10 @@ namespace TestBotThreats
 	// The line of a disc throw, with the rules of the projectile: a point that passes the invisible surfaces and stops at
 	// the world, a solid world model or the box of a character. One word: clear, or the first thing in the way.
 	std::string	DescribeFireLine(CPlayerObj* pPlayer, const LTVector& vFrom, const LTVector& vTo);
+	// The hostile AIs that would see the player if it stood at the floor point now (the retail sight test of each AI),
+	// and the Finders in range with a clear line. Each item: " <name>:<distance>", a "~" before a Finder that does not face
+	// the point now: it still counts. " -" if none.
+	std::string	DescribeSeen(CPlayerObj* pPlayer, const LTVector& vFeet, bool bWhy);
 }
 
 #endif
