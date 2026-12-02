@@ -4,6 +4,11 @@ The toolchain and the game run in the `lithtech-tron-build` image (Debian trixie
 `native-1.9.2b`, Mesa lavapipe software Vulkan, Xvfb, PulseAudio, x11vnc and noVNC).
 The image builds for `linux/amd64` and `linux/arm64` from the same `Dockerfile`.
 
+The image also has FFmpeg 9.1 with the Bink decoders only, in `/opt/ffmpeg-bink`, for the startup
+movies (see [Startup movies](#startup-movies)). An image made before this layer has no FFmpeg:
+build the image again, then run CMake again. Without FFmpeg, the build works and the game logs
+one line and goes to the menu.
+
 On an Apple Silicon Mac, use the arm64 image and build: the game then runs natively, without Rosetta.
 
 The retail game data stays outside the repository and the images. The scripts mount it read-only
@@ -97,6 +102,24 @@ TRON_ARGS="+windowed 0 +BorderlessFullscreen 0" docker/linux/tron-play.sh start
   display mode, so a screen with few modes (Xvfb) still accepts the 1024x768 default.
 - The Xvfb screen of `tron-play.sh` and `tron-session.sh` is 1024x768 with one mode, so a display
   mode change cannot happen there.
+
+## Startup movies
+
+At start, the game plays the retail logo movies `DisnLogo`, `lithLogo` and `nvidia` (about 27 s),
+then shows the main menu. A key, a mouse click or a controller button skips one movie.
+`+DisableMovies 1` turns them off; `+runworld` and `+skiptitle 1` do not play them.
+`tron-rundir.sh` links the retail `Movies` folder into the run dir. Run it again on an older run dir.
+The game finds `Movies\DisnLogo.bik` without case, so the retail lower case names work.
+
+- Decoder: FFmpeg 9.1, LGPL 2.1 or later, built by `ffmpeg-bink.sh` from the release tarball
+  (SHA-256 checked) with `--disable-everything`, the Bink demuxer, the `bink`, `binkaudio_rdft` and
+  `binkaudio_dct` decoders, shared libraries only, no `--enable-gpl` or `--enable-nonfree`.
+  The licence text is in `/opt/ffmpeg-bink/share/ffmpeg/COPYING.LGPLv2.1`.
+- `Lithtech` links `libavformat.so.63`, `libavcodec.so.63` and `libavutil.so.61` with the runpath
+  `/opt/ffmpeg-bink/lib`. The Debian FFmpeg of the image (`libavcodec.so.61`) is another library.
+- On amd64 the build uses `--disable-x86asm` (no `nasm` in the image). Bink at 640x480 does not need it.
+- The picture goes through dxvk (`StretchRect` of a render target texture), the sound through
+  OpenAL. The log has a `Video:` line when each movie starts, stops or ends.
 
 ## The amd64 build
 
