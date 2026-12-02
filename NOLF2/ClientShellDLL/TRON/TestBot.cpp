@@ -266,8 +266,10 @@ CTestBot::CTestBot()
 	m_nDeaths = 0;
 	m_bWasDead = false;
 	m_bRun = false;
+	m_bCrouch = false;
 	m_bGuard = false;
 	m_fGuardRadius = 1500.0f;
+	m_bGuardNoRezzer = false;
 	m_nGuardRequest = 0;
 	m_fGuardPoll = m_fGuardQuietUntil = -100.0f;
 	m_nGuardHealth = 0;
@@ -474,7 +476,8 @@ void CTestBot::UpdateGuard()
 			m_GuardCmd.aArgs.push_back("nochase");
 			m_GuardCmd.aArgs.push_back("minhealth");
 			m_GuardCmd.aArgs.push_back("10");
-			m_GuardCmd.sLine = "fight " + m_GuardCmd.aArgs[0] + " nochase minhealth 10";
+			if (m_bGuardNoRezzer) m_GuardCmd.aArgs.push_back("norezzer");
+			m_GuardCmd.sLine = "fight " + m_GuardCmd.aArgs[0] + " nochase minhealth 10" + (m_bGuardNoRezzer ? " norezzer" : "");
 			m_GuardCmd.fStart = Now();
 			m_GuardCmd.fTimeout = 120.0f;
 			m_GuardCmd.fStageTime = m_GuardCmd.fStart;
@@ -1251,6 +1254,7 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 	// holds it as the first scripts were made: with "Always run" on, the player walks.
 	bool bHoldRun = m_bRun ? move.bWalk == !!g_pPlayerMgr->GetMoveMgr()->RunLock() : !move.bWalk;
 	if (bHoldRun) Hold(COMMAND_ID_RUN);
+	if (m_bCrouch && !point.bJump) Hold(COMMAND_ID_DUCK);
 
 	if (bOnGround && fNow >= move.fActionUntil)
 	{
@@ -1445,6 +1449,12 @@ CTestBot::Status CTestBot::ResolveTarget(Command& cmd, std::string& sResult)
 	}
 	char szClass[64] = "";
 	sscanf(pReply->sText.c_str(), "%63s %f %f %f %f %f %f", szClass, &cmd.vTarget.x, &cmd.vTarget.y, &cmd.vTarget.z, &cmd.vDims.x, &cmd.vDims.y, &cmd.vDims.z);
+	size_t nRefused = pReply->sText.find(" refused: ");
+	if (cmd.sVerb == "use" && nRefused != std::string::npos)
+	{
+		sResult = cmd.sTarget + pReply->sText.substr(nRefused);
+		return kFail;
+	}
 	cmd.hTarget = pReply->hObject;
 	cmd.sValue = szClass;
 	cmd.bTarget = true;
@@ -1643,16 +1653,21 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 	}
 	if (v == "speed")
 	{
-		// speed walk|run
-		if (!a.empty()) m_bRun = Lower(a[0]) == "run";
-		sResult = m_bRun ? "the bot runs" : "the bot walks";
+		// speed walk|run|crouch
+		if (!a.empty())
+		{
+			m_bRun = Lower(a[0]) == "run";
+			m_bCrouch = Lower(a[0]) == "crouch";
+		}
+		sResult = m_bRun ? "the bot runs" : m_bCrouch ? "the bot walks crouched" : "the bot walks";
 		return kOk;
 	}
 	if (v == "guard")
 	{
 		if (!a.empty()) m_bGuard = Lower(a[0]) == "on";
 		if (a.size() >= 2 && IsNumber(a[1])) m_fGuardRadius = (float)atof(a[1].c_str());
-		sResult = m_bGuard ? Format("guard on within %.0f", m_fGuardRadius) : std::string("guard off");
+		m_bGuardNoRezzer = std::find(a.begin(), a.end(), std::string("norezzer")) != a.end();
+		sResult = m_bGuard ? Format("guard on within %.0f%s", m_fGuardRadius, m_bGuardNoRezzer ? ", no rezzer" : "") : std::string("guard off");
 		return kOk;
 	}
 	if (v == "cinematics")
@@ -2224,7 +2239,9 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			}
 			else if (cmd.move.eState == Mover::kIdle)
 			{
-				if (FlatDist(vPos, cmd.vTarget) <= fReach && bHeightOk)
+				// The reticle can target the object out of this reach: a character behind a counter.
+				bool bOnTarget = cmd.hTarget && pTargetMgr->GetTargetObject() == cmd.hTarget && pTargetMgr->CanActivateTarget();
+				if ((FlatDist(vPos, cmd.vTarget) <= fReach && bHeightOk) || bOnTarget)
 				{
 					cmd.nStage = 2;
 					cmd.fStageTime = fNow;
@@ -2740,10 +2757,27 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 					else if (sCond == "alive") bMatch = bExists && s.find("\"dead\":false") != std::string::npos;
 					else if (sCond == "hidden") bMatch = bExists && s.find("\"visible\":false") != std::string::npos;
 					else if (sCond == "visible") bMatch = bExists && s.find("\"visible\":true") != std::string::npos;
-					else if (sCond == "near" && bExists)
+					else if ((sCond == "near" || sCond == "far") && bExists)
 					{
-						size_t nDist = s.find("\"dist\":");
-						bMatch = nDist != std::string::npos && atof(s.c_str() + nDist + 7) <= (a.size() >= 4 ? atof(a[3].c_str()) : 200.0);
+						// near|far <d> [from <x> <y> <z>]: the distance to the player, or to the point.
+						double fDist = -1.0;
+						size_t nAt = s.find("\"dist\":");
+						if (nAt != std::string::npos) fDist = atof(s.c_str() + nAt + 7);
+						size_t nPos = s.find("\"pos\":[");
+						if (a.size() >= 8 && Lower(a[4]) == "from" && nPos != std::string::npos)
+						{
+							LTVector vObj;
+							sscanf(s.c_str() + nPos + 7, "%f,%f,%f", &vObj.x, &vObj.y, &vObj.z);
+							LTVector vFrom((float)atof(a[5].c_str()), (float)atof(a[6].c_str()), (float)atof(a[7].c_str()));
+							fDist = (vObj - vFrom).Mag();
+						}
+						double fWant = a.size() >= 4 ? atof(a[3].c_str()) : 200.0;
+						if (fDist >= 0.0) bMatch = sCond == "near" ? fDist <= fWant : fDist >= fWant;
+					}
+					if ((sCond == "near" || sCond == "far") && fNow - cmd.fValue >= 2.0f)
+					{
+						cmd.fValue = fNow;
+						Log(cmd.sId, "info", s.substr(0, 200));
 					}
 					if (bMatch)
 					{
@@ -2752,6 +2786,53 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 					}
 				}
 				cmd.nRequest = SendRequest("obj " + sArg);
+				cmd.fStageTime = fNow;
+			}
+			return kRunning;
+		}
+		if (sKind == "enemy")
+		{
+			// wait-for enemy near|far <d> from <x> <y> <z> [within <r>]: a hostile AI within 5000 of the player (and within r
+			// of the point) is near the point, or each one is far from it. Without a hostile AI, both conditions are true.
+			// An AI name changes from run to run; a patrol point does not.
+			if (a.size() < 7 || (Lower(a[1]) != "near" && Lower(a[1]) != "far") || Lower(a[3]) != "from")
+			{
+				sResult = "needs near|far <d> from <x> <y> <z>";
+				return kFail;
+			}
+			if (!cmd.nRequest || (GetReply(cmd.nRequest) && GetReply(cmd.nRequest)->bDone && fNow - cmd.fStageTime > 0.3f))
+			{
+				if (cmd.nRequest)
+				{
+					bool bNear = Lower(a[1]) == "near";
+					float fWant = (float)atof(a[2].c_str());
+					LTVector vFrom((float)atof(a[4].c_str()), (float)atof(a[5].c_str()), (float)atof(a[6].c_str()));
+					float fWithin = a.size() >= 9 && Lower(a[7]) == "within" ? (float)atof(a[8].c_str()) : 1.0e9f;
+					std::istringstream in(GetReply(cmd.nRequest)->sText);
+					std::string sLine, sList;
+					bool bAnyNear = false;
+					while (std::getline(in, sLine))
+					{
+						char szName[128] = "";
+						LTVector vPos;
+						if (sscanf(sLine.c_str(), "E %127s %f %f %f", szName, &vPos.x, &vPos.y, &vPos.z) != 4) continue;
+						float fDist = vPos.Dist(vFrom);
+						if (fDist > fWithin) continue;
+						if (fDist <= fWant) bAnyNear = true;
+						sList += Format("%s%s (%.0f %.0f %.0f) at %.0f", sList.empty() ? "" : ", ", szName, vPos.x, vPos.y, vPos.z, fDist);
+					}
+					if (bNear == bAnyNear || sList.empty())
+					{
+						sResult = sList.empty() ? std::string("no enemy") : sList;
+						return kOk;
+					}
+					if (fNow - cmd.fValue >= 2.0f)
+					{
+						cmd.fValue = fNow;
+						Log(cmd.sId, "info", sList.empty() ? std::string("no enemy") : sList);
+					}
+				}
+				cmd.nRequest = SendRequest("threats 5000");
 				cmd.fStageTime = fNow;
 			}
 			return kRunning;
@@ -3543,9 +3624,13 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 	float fRadius = a.empty() || !IsNumber(a[0]) ? 2000.0f : (float)atof(a[0].c_str());
 	float fMinHealth = 0.25f;
 	bool bChase = true;
+	bool bRezzers = true;
+	float fChaseWithin = -1.0f;
 	for (size_t i = 0; i < a.size(); ++i)
 	{
 		if (Lower(a[i]) == "nochase") bChase = false;
+		if (Lower(a[i]) == "norezzer") bRezzers = false;
+		if (Lower(a[i]) == "chasewithin" && i + 1 < a.size()) fChaseWithin = (float)atof(a[i + 1].c_str());
 		if (Lower(a[i]) == "minhealth" && i + 1 < a.size()) fMinHealth = (float)atof(a[i + 1].c_str()) / 100.0f;
 	}
 	if (cmd.nStage == 0)
@@ -3830,6 +3915,8 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 	{
 		const ThreatInfo& e = m_Fight.aEnemies[t];
 		if (e.fDist > fRadius) continue;
+		// chasewithin: an enemy that cannot shoot the player and is far from the fight start is not part of the fight.
+		if (fChaseWithin > 0.0f && !e.bCanShoot && FlatDist(e.vPos, m_Fight.vStart) > fChaseWithin) continue;
 		nServerEnemies++;
 		if (e.bCanShoot) nShooters++;
 		if (!pNearest || e.fDist < pNearest->fDist) pNearest = &e;
@@ -4026,7 +4113,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 	// A security rezzer brings new ICs until the player disables it (SecRezzer::HandleActivate): the fight goes to the
 	// nearest one that the player can disable and uses it, as the use command does.
 	const Rezzer* pRezzer = LTNULL;
-	for (size_t i = 0; i < m_Fight.aRezzers.size(); ++i)
+	for (size_t i = 0; i < m_Fight.aRezzers.size() && bRezzers; ++i)
 	{
 		const Rezzer& r = m_Fight.aRezzers[i];
 		if (r.bDisabled || m_Fight.mapBadItems[r.sName] || FlatDist(r.vPos, vPos) > kRezzerReach || fabsf(r.vPos.y - vPos.y) > 250.0f) continue;
