@@ -160,6 +160,8 @@ bool CLightCycleMgr::AddCyclist(HOBJECT hObj, ILightCycleRider* pRider, uint8 nC
 	pCyclist->Trail.Start(vStart);
 	pCyclist->fSendTime = g_pLTServer->GetTime() + kAddDelay;
 	pCyclist->bSent = false;
+	pCyclist->fLastCornerTime = pCyclist->fSampleTime = g_pLTServer->GetTime();
+	pCyclist->vLastCorner = pCyclist->vSamplePoint = vStart;
 	m_Cyclists.push_back(pCyclist);
 
 	if (m_bDebug)
@@ -275,6 +277,15 @@ void CLightCycleMgr::AddCorner(HOBJECT hObj, const LTVector& vPoint)
 		}
 	}
 
+	if (m_bDebug)
+	{
+		float fNow = g_pLTServer->GetTime();
+		LTVector vGap = vPoint - pCyclist->vLastCorner;
+		g_pLTServer->CPrint("LTCYCLE corner %s at (%.0f %.0f) t=%.3f gap %.3f s %.0f units", ObjName(hObj).szName, vPoint.x, vPoint.z, fNow,
+			fNow - pCyclist->fLastCornerTime, sqrtf(vGap.x * vGap.x + vGap.z * vGap.z));
+		pCyclist->fLastCornerTime = fNow;
+		pCyclist->vLastCorner = vPoint;
+	}
 	pCyclist->Trail.AddCorner(vPoint);
 	pCyclist->vLastPoint = vPoint;
 	SendPoint(LCI_TRAIL_CORNER, pCyclist, vPoint);
@@ -496,6 +507,14 @@ void CLightCycleMgr::Update()
 
 			// Retail tests the bodies for each cycle, the player too (0x1005009f and 0x100502f7).
 			if (m_bDebug) LogPlayerTrailCrossing(pCyclist, vPoint);
+			if (m_bDebug && fNow - pCyclist->fSampleTime >= 1.0f)
+			{
+				LTVector vRun = vPoint - pCyclist->vSamplePoint;
+				g_pLTServer->CPrint("LTCYCLE speed %s %.0f t=%.2f", ObjName(pCyclist->hObject).szName,
+					sqrtf(vRun.x * vRun.x + vRun.z * vRun.z) / LTMAX(fNow - pCyclist->fSampleTime, 0.001f), fNow);
+				pCyclist->fSampleTime = fNow;
+				pCyclist->vSamplePoint = vPoint;
+			}
 			if (TestBodies(pCyclist, pCyclist->vLastPoint, vPoint))
 			{
 				i++;

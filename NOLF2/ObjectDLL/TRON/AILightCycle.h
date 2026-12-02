@@ -90,7 +90,7 @@ class AILightCycle : public GameBase, public ILightCycleRider
 		void		UsePowerup();
 		void		PushHistory(uint8 nValue);
 		void		SetState(State eState);
-		void		Turn(bool bRight);
+		void		Turn(bool bRight, const char* szWhy);
 		void		Say(int nKind);
 		void		SeekPowerup(const PlayerView& view);
 		bool		BuildPowerupPath(const LTVector& vTarget);

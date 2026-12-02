@@ -766,7 +766,7 @@ void AILightCycle::FollowPowerupPath(float fMove)
 	}
 	if (Dist2D(m_PowerupPath.front(), GetPos()) > fMove) return;
 	m_PowerupPath.erase(m_PowerupPath.begin());
-	if (!m_PowerupPath.empty()) Turn(!IsLeft(m_PowerupPath.front()));
+	if (!m_PowerupPath.empty()) Turn(!IsLeft(m_PowerupPath.front()), "powerup path");
 }
 
 // The retail ids of the AI update (OBJECT.LTO 0x10004a10) are the ELightCycleDialog kinds.
@@ -775,7 +775,7 @@ void AILightCycle::Say(int nKind)
 	g_pLightCycleMgr->RequestDialog(m_hObject, nKind);
 }
 
-void AILightCycle::Turn(bool bRight)
+void AILightCycle::Turn(bool bRight, const char* szWhy)
 {
 	LTVector vCorner = GetPos();
 	g_pLightCycleMgr->AddCorner(m_hObject, vCorner);
@@ -784,8 +784,8 @@ void AILightCycle::Turn(bool bRight)
 	int nNewHeading = (m_nHeading + (bRight ? 1 : 3)) & 3;
 	if (s_bDebug)
 	{
-		g_pLTServer->CPrint("LTCYCLE ai %s turn %s %d -> %d at (%.0f %.0f) state %d", GetObjectName(m_hObject), bRight ? "right" : "left",
-			m_nHeading, nNewHeading, vCorner.x, vCorner.z, (int)m_eState);
+		g_pLTServer->CPrint("LTCYCLE ai %s turn %s %d -> %d at (%.0f %.0f) state %d (%s) speed %.0f", GetObjectName(m_hObject), bRight ? "right" : "left",
+			m_nHeading, nNewHeading, vCorner.x, vCorner.z, (int)m_eState, szWhy, m_fCurSpeed);
 	}
 	SetHeading(nNewHeading);
 	m_Speed.OnTurn();
@@ -920,8 +920,8 @@ void AILightCycle::Decide(float fNow, float fMove, const SensorHit& R, const Sen
 	int nRight = (m_nHeading + 1) & 3, nLeft = (m_nHeading + 3) & 3, nBack = (m_nHeading + 2) & 3;
 
 	// Front blocked: turn to the free side without a check of the other side.
-	if (L.nKind && F.nKind) { Turn(true); SetState(kState_Ride); return; }
-	if (R.nKind && F.nKind) { Turn(false); SetState(kState_Ride); return; }
+	if (L.nKind && F.nKind) { Turn(true, "front+left blocked"); SetState(kState_Ride); return; }
+	if (R.nKind && F.nKind) { Turn(false, "front+right blocked"); SetState(kState_Ride); return; }
 
 	if (F.nKind)
 	{
@@ -955,7 +955,7 @@ void AILightCycle::Decide(float fNow, float fMove, const SensorHit& R, const Sen
 		if (!RFar.nKind && m_aHistory[0] == 0) nRightScore += 10;
 		if (!LFar.nKind && m_aHistory[0] == 1) nLeftScore += 10;
 		if (bUsedPowerup) return;
-		Turn(nRightScore > nLeftScore);
+		Turn(nRightScore > nLeftScore, "front blocked, score");
 		return;
 	}
 
@@ -970,7 +970,7 @@ void AILightCycle::Decide(float fNow, float fMove, const SensorHit& R, const Sen
 		if (view.bInSight && IsLeft(view.vPoint) == bRightSide)
 		{
 			SetState(kState_Chase);
-			Turn(!bRightSide);
+			Turn(!bRightSide, "player trail beside, chase");
 		}
 		if (view.bInSight) Say(kLCDialog_WallFollowingPlayerInSight);
 		// Retail asks for this line on the right side only (0x10005be6).
@@ -1010,12 +1010,12 @@ void AILightCycle::Decide(float fNow, float fMove, const SensorHit& R, const Sen
 				float fNear = 2.0f * fMove + fHalfLength;
 				bool bRightNear = RFar.nKind && RFar.fDist < fNear;
 				bool bLeftNear = LFar.nKind && LFar.fDist < fNear;
-				if (nDirT == nRight && !bRightNear) Turn(true);
-				else if (nDirT == nLeft && !bLeftNear) Turn(false);
+				if (nDirT == nRight && !bRightNear) Turn(true, "chase");
+				else if (nDirT == nLeft && !bLeftNear) Turn(false, "chase");
 				else if (nDirT == nBack)
 				{
-					if (bLeftT) { if (!L.nKind) Turn(false); }
-					else if (!R.nKind) Turn(true);
+					if (bLeftT) { if (!L.nKind) Turn(false, "chase"); }
+					else if (!R.nKind) Turn(true, "chase");
 				}
 				return;
 			}
@@ -1044,16 +1044,16 @@ void AILightCycle::Decide(float fNow, float fMove, const SensorHit& R, const Sen
 				if (vLevel.x != vSeek.x || vLevel.z != vSeek.z) vSeek = vLevel + GetDir(m_nHeading) * fMove;
 			}
 			int nDirS = HeadingTo(vSeek);
-			if (nDirS == nRight && !bRightNear) Turn(true);
-			else if (nDirS == nLeft && !bLeftNear) Turn(false);
+			if (nDirS == nRight && !bRightNear) Turn(true, "chase last seen");
+			else if (nDirS == nLeft && !bLeftNear) Turn(false, "chase last seen");
 			return;
 		}
 
 		case kState_TurnToSide:
 		{
 			// The state stays 2 after the turn, as retail (no SetState at 0x10006527).
-			if (m_nSide == 3) Turn(false);
-			else if (m_nSide == 1) Turn(true);
+			if (m_nSide == 3) Turn(false, "turn to side");
+			else if (m_nSide == 1) Turn(true, "turn to side");
 			return;
 		}
 
@@ -1097,17 +1097,17 @@ void AILightCycle::Decide(float fNow, float fMove, const SensorHit& R, const Sen
 				int nDir = HeadingTo(vTarget);
 				if (nDir == nRight && !R.nKind)
 				{
-					if (m_aHistory[0] != 1) Turn(true);
+					if (m_aHistory[0] != 1) Turn(true, "homing");
 				}
 				else if (nDir == nLeft && !L.nKind && m_aHistory[0] != 0)
 				{
-					Turn(false);
+					Turn(false, "homing");
 				}
 				return;
 			}
 			float fRand = GetRandom(0.0f, 1.0f);
-			if (fRand < kWanderChance) Turn(L.nKind != kHit_None);
-			else if (fRand > 1.0f - kWanderChance) Turn(R.nKind == kHit_None);
+			if (fRand < kWanderChance) Turn(L.nKind != kHit_None, "wander");
+			else if (fRand > 1.0f - kWanderChance) Turn(R.nKind == kHit_None, "wander");
 			return;
 		}
 	}

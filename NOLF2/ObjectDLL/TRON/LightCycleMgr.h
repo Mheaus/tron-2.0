@@ -129,6 +129,11 @@ class CLightCycleMgr
 			// A new object reaches the clients after this frame: the add message waits.
 			float				fSendTime;
 			bool				bSent;
+			// LT_DEBUG_LIGHTCYCLE: the last corner and the speed sample.
+			float				fLastCornerTime;
+			LTVector			vLastCorner;
+			float				fSampleTime;
+			LTVector			vSamplePoint;
 		};
 
 		Cyclist*		FindCyclist(HOBJECT hObj) const;
