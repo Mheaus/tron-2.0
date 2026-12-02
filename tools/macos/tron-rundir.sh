@@ -29,6 +29,8 @@ ln -sf "$game/Sound.rez" sound.rez
 for patch in GameDLL.rez Gamep3.rez Gamep4.rez gamep5.rez gamep6.rez; do
   ln -sf "$game/$patch" "$patch"
 done
+# The startup movies. The game opens Movies\DisnLogo.bik and the others relative to the run dir.
+ln -sfn "$game/Movies" Movies
 
 [ -f autoexec.cfg ] || cp "$game/autoexec.cfg" autoexec.cfg
 [ -d Profiles ] || cp -r "$game/Profiles" Profiles
