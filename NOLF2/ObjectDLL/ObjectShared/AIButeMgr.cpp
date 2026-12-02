@@ -102,6 +102,47 @@ LTBOOL CAIButeMgr::Init(const char* szAttributeFile)
 		sprintf(s_aTagName, "%s%d", "AttributeTemplate", m_cTemplateID);
 	}
 
+#ifdef _TRONBUILD
+	// Read the weapon sets before the templates, because the templates reference them.
+
+	m_aWeaponSets.clear();
+	for ( int iWeaponSet = 0 ; ; iWeaponSet++ )
+	{
+		sprintf(s_aTagName, "WeaponSet%d", iWeaponSet);
+		if ( !m_buteMgr.Exist(s_aTagName) )
+		{
+			break;
+		}
+
+		AIBM_WeaponSet WeaponSet;
+		char szValue[128];
+		CButeTools::GetValidatedString(m_buteMgr, s_aTagName, "Name", szValue, sizeof(szValue));
+		WeaponSet.sName = szValue;
+		for ( int iWeapon = 0 ; ; iWeapon++ )
+		{
+			sprintf(s_aAttName, "Weapon%d", iWeapon);
+			if ( !m_buteMgr.Exist(s_aTagName, s_aAttName) )
+			{
+				break;
+			}
+
+			AIBM_WeaponSetWeapon Weapon;
+			CButeTools::GetValidatedString(m_buteMgr, s_aTagName, s_aAttName, szValue, sizeof(szValue));
+			Weapon.sWeapon = szValue;
+			sprintf(s_aAttName, "NormalLock%d", iWeapon);
+			Weapon.bNormalLock = !!CButeTools::GetValidatedBool(m_buteMgr, s_aTagName, s_aAttName, LTFALSE);
+			sprintf(s_aAttName, "MovementLock%d", iWeapon);
+			Weapon.bMovementLock = !!CButeTools::GetValidatedBool(m_buteMgr, s_aTagName, s_aAttName, LTFALSE);
+			sprintf(s_aAttName, "UnlockAnimPostFireNormalLock%d", iWeapon);
+			Weapon.bUnlockAnimPostFireNormalLock = !!CButeTools::GetValidatedBool(m_buteMgr, s_aTagName, s_aAttName, LTFALSE);
+			sprintf(s_aAttName, "UnlockAnimPostFireWithMovementLock%d", iWeapon);
+			Weapon.bUnlockAnimPostFireWithMovementLock = !!CButeTools::GetValidatedBool(m_buteMgr, s_aTagName, s_aAttName, LTFALSE);
+			WeaponSet.aWeapons.push_back(Weapon);
+		}
+		m_aWeaponSets.push_back(WeaponSet);
+	}
+#endif
+
 	m_aTemplates = debug_newa(AIBM_Template, m_cTemplateID);
 	for ( int iTemplate = 0 ; iTemplate < m_cTemplateID ; iTemplate++ )
 	{
@@ -235,6 +276,26 @@ void CAIButeMgr::Term()
 //
 // ----------------------------------------------------------------------- //
 
+#ifdef _TRONBUILD
+const AIBM_WeaponSetWeapon* CAIButeMgr::GetWeaponSetWeapon(const AIBM_Template* pTemplate, const char* szWeapon) const
+{
+	if ( !pTemplate || !szWeapon || pTemplate->nWeaponSetID < 0 || pTemplate->nWeaponSetID >= (int)m_aWeaponSets.size() )
+	{
+		return LTNULL;
+	}
+
+	const AIBM_WeaponSet& WeaponSet = m_aWeaponSets[pTemplate->nWeaponSetID];
+	for ( uint32 iWeapon = 0 ; iWeapon < WeaponSet.aWeapons.size() ; iWeapon++ )
+	{
+		if ( !stricmp(WeaponSet.aWeapons[iWeapon].sWeapon.c_str(), szWeapon) )
+		{
+			return &WeaponSet.aWeapons[iWeapon];
+		}
+	}
+	return LTNULL;
+}
+#endif
+
 int CAIButeMgr::GetTemplateIDByName(const char *szName)
 {
 	for ( int iTemplateID = 0 ; iTemplateID < m_cTemplateID ; iTemplateID++ )
@@ -354,6 +415,24 @@ void CAIButeMgr::SetTemplate(int iTemplate)
 	// Value defaulted
 
 	Template.fUpdateRate					= CButeTools::GetValidatedDouble(m_buteMgr, s_aTagName,   "UpdateRate", 0.1);
+
+#ifdef _TRONBUILD
+	Template.nWeaponSetID = -1;
+	char szWeaponSet[64];
+	CButeTools::GetValidatedString(m_buteMgr, s_aTagName, "WeaponSet", szWeaponSet, sizeof(szWeaponSet), "None");
+	for ( uint32 iWeaponSet = 0 ; iWeaponSet < m_aWeaponSets.size() ; iWeaponSet++ )
+	{
+		if ( !stricmp(m_aWeaponSets[iWeaponSet].sName.c_str(), szWeaponSet) )
+		{
+			Template.nWeaponSetID = (int)iWeaponSet;
+			break;
+		}
+	}
+	if ( Template.nWeaponSetID < 0 )
+	{
+		g_pLTServer->CPrint( "AIButes: template %s has an unknown WeaponSet %s", Template.szName, szWeaponSet );
+	}
+#endif
 	Template.fVerticalThreshold				= CButeTools::GetValidatedDouble(m_buteMgr, s_aTagName,   "VerticalThreshold", 100);
 
 	Template.fDefensePercentage				= CButeTools::GetValidatedDouble(m_buteMgr, s_aTagName,	"DefensePercentage", 1.0f);
