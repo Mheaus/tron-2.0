@@ -722,6 +722,9 @@ LTBOOL CFXButeMgr::Init(const char* szAttributeFile)
 		if (pFFX && pFFX->Init(m_buteMgr, s_aTagName))
 		{
 			pFFX->nId = nNum;
+#ifdef _TRONBUILD
+			pFFX->InitOldStyleBeams(m_buteMgr, s_aTagName, *this);
+#endif
 			m_FireFXList.AddTail(pFFX);
 		}
 		else
@@ -2351,6 +2354,11 @@ FIREFX::FIREFX()
 	nFlags			( 0 ),
 	vShellScale		( 1, 1, 1 )
 {
+#ifdef _TRONBUILD
+	nNumOldStyleBeams = 0;
+	for (BEAMFX*& pBeam : apOldStyleBeams)
+		pBeam = LTNULL;
+#endif
 
 }
 
@@ -2407,6 +2415,31 @@ LTBOOL FIREFX::Init(CButeMgr & buteMgr, char* aTagName)
 
 	return LTTRUE;
 }
+
+#ifdef _TRONBUILD
+// Retail Tron FX.TXT gives the beam of a fire FX as OldStyleBeamName0..2, the names of BeamFX records.
+void FIREFX::InitOldStyleBeams(CButeMgr & buteMgr, const char* aTagName, CFXButeMgr & fxButeMgr)
+{
+	char szKey[32];
+	char szBeam[FXBMGR_MAX_NAME_LENGTH];
+	for (int i = 0; i < kMaxOldStyleBeams; ++i)
+	{
+		sprintf(szKey, "OldStyleBeamName%d", i);
+		if (!buteMgr.Exist(aTagName, szKey))
+			break;
+
+		szBeam[0] = '\0';
+		buteMgr.GetString(aTagName, szKey, "", szBeam, ARRAY_LEN(szBeam));
+		BEAMFX* pBeam = szBeam[0] ? fxButeMgr.GetBeamFX(szBeam) : LTNULL;
+		if (!pBeam)
+		{
+			g_pLTBase->CPrint("FXButeMgr: %s %s names the beam %s, which does not exist", aTagName, szKey, szBeam);
+			continue;
+		}
+		apOldStyleBeams[nNumOldStyleBeams++] = pBeam;
+	}
+}
+#endif
 
 // ----------------------------------------------------------------------- //
 //

@@ -530,6 +530,15 @@ struct FIREFX
 
 	int			nFlags;
     LTVector    vShellScale;
+
+#ifdef _TRONBUILD
+	enum { kMaxOldStyleBeams = 3 };
+
+	void		InitOldStyleBeams(CButeMgr & buteMgr, const char* aTagName, CFXButeMgr & fxButeMgr);
+
+	int			nNumOldStyleBeams;
+	BEAMFX*		apOldStyleBeams[kMaxOldStyleBeams];
+#endif
 };
 
 typedef CTList<FIREFX*> FireFXList;
