@@ -1388,7 +1388,12 @@ bool CPlayerObj::OnTrigger(HOBJECT hSender, const CParsedMsg &cMsg)
 	}
 	else if (cMsg.GetArg(0) == s_cTok_ResetInventory)
 	{
+#ifdef _TRONBUILD
+		// Retail 0x10078c12: the level command keeps the gear and resets the primitives.
+		ResetInventory(LTFALSE, LTTRUE);
+#else
 		ResetInventory(LTFALSE);
+#endif
 		bRet = true;
 	}
 	else if (cMsg.GetArg(0) == s_cTok_AcquireWeapon)
@@ -4243,18 +4248,6 @@ bool CPlayerObj::SetupForNewMission( )
 		if( !pMission )
 			return false;
 
-#ifdef _TRONBUILD
-		// Not in retail. Retail 0x1007e000 resets the weapons at each new mission, and no
-		// world after m02 gives them again (m05-02 gives the Blaster with acquireprim only).
-		// The port does not know the retail path that gives them back, so it keeps them.
-		bool abKeptWeapons[256] = {};
-		bool bKeepWeapons = pMission->bResetPlayer && g_pGameServerShell->GetLGFlags( ) != LOAD_NEW_GAME;
-		if( bKeepWeapons )
-		{
-			for( int i = 0; i < g_pWeaponMgr->GetNumWeapons( ) && i < 256; ++i )
-				abKeptWeapons[i] = g_pWeaponMgr->IsPlayerWeapon( (uint8)i ) && m_pPlayerAttachments->GetWeapon( (uint8)i );
-		}
-#endif
 		// Reset the player if told or if this is a new game.
 		if( pMission->bResetPlayer || g_pGameServerShell->GetLGFlags( ) == LOAD_NEW_GAME )
 		{
@@ -4272,38 +4265,27 @@ bool CPlayerObj::SetupForNewMission( )
 		// Get the mission and lefel defaults...
 		if( !AcquireCurrentLevelDefaults() )
 			return false;
-
-#ifdef _TRONBUILD
-		if( bKeepWeapons )
-			ObtainKeptWeapons( abKeptWeapons, ARRAY_LEN( abKeptWeapons ));
-#endif
 	}
 
 	return true;
 }
 
 #ifdef _TRONBUILD
-void CPlayerObj::ObtainKeptWeapons( bool const* abKept, int nCount )
+// Retail 0x1007e317: after the default weapon, AcquireDefaultWeapon gives every player weapon in the
+// weapon order, without its prerequisites. The client offers only the weapons with their primitive
+// and installed subroutine (CTronPlayerStats::IsWeaponAvailable).
+void CPlayerObj::ObtainAllPlayerWeapons( )
 {
-	std::string sKept;
-	for( int i = 0; i < nCount && i < g_pWeaponMgr->GetNumWeapons( ); ++i )
+	for( int nCommandId = g_pWeaponMgr->GetFirstWeaponCommandId( ); nCommandId <= g_pWeaponMgr->GetLastWeaponCommandId( ); ++nCommandId )
 	{
-		if( !abKept[i] || m_pPlayerAttachments->GetWeapon( (uint8)i ))
-			continue;
-
-		WEAPON const* pWeaponData = g_pWeaponMgr->GetWeapon( i );
-		AMMO const* pAmmoData = pWeaponData ? g_pWeaponMgr->GetAmmo( pWeaponData->nDefaultAmmoId ) : LTNULL;
-		if( !pWeaponData || !pAmmoData )
+		WEAPON const* pWeaponData = g_pWeaponMgr->GetWeapon( g_pWeaponMgr->GetWeaponId( nCommandId ));
+		if( !pWeaponData )
 		{
-			g_pLTServer->CPrint( "ObtainKeptWeapons: weapon %d has no weapon or ammo data. It is lost.", i );
+			g_pLTServer->CPrint( "ObtainAllPlayerWeapons: no weapon for the command %d.", nCommandId );
 			continue;
 		}
-
-		m_pPlayerAttachments->ObtainWeapon( i, pWeaponData->nDefaultAmmoId, pAmmoData->nSelectionAmount, LTTRUE );
-		sKept += sKept.empty( ) ? "" : ", ";
-		sKept += pWeaponData->szName;
+		AcquireWeapon( const_cast< char* >( pWeaponData->szName ));
 	}
-	g_pLTServer->CPrint( "ObtainKeptWeapons: the new mission keeps the weapons [%s] (not in retail).", sKept.c_str( ));
 }
 #endif
 
@@ -4339,6 +4321,9 @@ void CPlayerObj::AcquireDefaultWeapon()
 	if( !m_pPlayerAttachments )
 		return;
 
+#ifdef _TRONBUILD
+	AcquireWeaponPrerequisites( pWeaponData->szName );
+#endif
 	m_pPlayerAttachments->ObtainWeapon(pWeaponData->nId, pAmmoData->nId, pAmmoData->nSpawnedAmount, LTTRUE);
 	nNewWeapon = g_pWeaponMgr->GetCommandId(pWeaponData->nId);
 	if( nNewWeapon < 0)
@@ -4354,6 +4339,10 @@ void CPlayerObj::AcquireDefaultWeapon()
 	cClientMsg.Writeuint8(0);
 	cClientMsg.Writefloat(0.0f);
 	g_pLTServer->SendToClient(cClientMsg.Read( ), GetClient( ), MESSAGE_GUARANTEED);
+
+#ifdef _TRONBUILD
+	ObtainAllPlayerWeapons( );
+#endif
 }
 
 // ----------------------------------------------------------------------- //
@@ -4457,7 +4446,12 @@ void CPlayerObj::ChangeToWeapon(const char* pWeaponName)
 	CWeapon* pWeapon = m_pPlayerAttachments->GetWeapon(pWeaponData->nId);
 	if (pWeapon && pWeapon->Have())
 	{
+#ifdef _TRONBUILD
+		// Retail 0x1007e624: bAuto 1. The client changes only if AutoWeaponSwitch is on and the weapon is available.
+		ChangeWeapon(g_pWeaponMgr->GetCommandId(pWeaponData->nId), LTTRUE);
+#else
 		ChangeWeapon(g_pWeaponMgr->GetCommandId(pWeaponData->nId));
+#endif
 	}
 	else
 	{
@@ -4671,7 +4665,11 @@ void CPlayerObj::ResetHealth(LTBOOL bMaxOnly, float fHealthPercent, float fArmor
 //
 // ----------------------------------------------------------------------- //
 
+#ifdef _TRONBUILD
+void CPlayerObj::ResetInventory(LTBOOL bRemoveGear, LTBOOL bResetPrimitives)
+#else
 void CPlayerObj::ResetInventory(LTBOOL bRemoveGear)
+#endif
 {
 	if (!m_pPlayerAttachments) return;
 
@@ -4694,7 +4692,12 @@ void CPlayerObj::ResetInventory(LTBOOL bRemoveGear)
 		cMsg.Writeuint8(MID_PLAYER_INFOCHANGE);
 		cMsg.Writeuint8(IC_RESET_INVENTORY_ID);
 		cMsg.Writeuint8(bRemoveGear);
+#ifdef _TRONBUILD
+		// Retail 0x1009ce5e: the client keeps only the hands primitive.
+		cMsg.Writeuint8(bResetPrimitives);
+#else
 		cMsg.Writeuint8(0);
+#endif
 		cMsg.Writefloat(0.0f);
 		g_pLTServer->SendToClient(cMsg.Read( ), GetClient( ), MESSAGE_GUARANTEED);
 	}
@@ -5977,6 +5980,15 @@ void CPlayerObj::Load(ILTMessage_Read *pMsg, uint32 dwLoadFlags)
 void CPlayerObj::HandleGameRestore()
 {
 	if (!g_pWeaponMgr) return;
+
+#ifdef _TRONBUILD
+	if( m_nSaveVersion < CVersionMgr::kSaveVersion__TronAllPlayerWeapons )
+	{
+		g_pLTServer->CPrint( "HandleGameRestore: save version %u is older than %u. The arsenal gets every player weapon, as a retail reset does.",
+			m_nSaveVersion, (uint32)CVersionMgr::kSaveVersion__TronAllPlayerWeapons );
+		ObtainAllPlayerWeapons( );
+	}
+#endif
 
 
 	// Make sure we are using the correct model/skin...
@@ -8407,6 +8419,12 @@ END HACK - for DM testing */
 	for( i = 0; i < pMission->nNumDefaultWeapons; ++i )
 	{
 		int nWeaponId = pMission->aDefaultWeapons[i];
+
+#ifdef _TRONBUILD
+		// Retail 0x10084ab0: each default weapon gives its prerequisites, even if the arsenal has it.
+		if( WEAPON const* pPrereqWeapon = g_pWeaponMgr->GetWeapon( nWeaponId ))
+			AcquireWeaponPrerequisites( pPrereqWeapon->szName );
+#endif
 	
 		// Check if we already have this weapon.
 		CWeapon* pWeapon = m_pPlayerAttachments->GetWeapon( nWeaponId );
@@ -8444,6 +8462,12 @@ END HACK - for DM testing */
 	for( i = 0; i < pLevel->nNumDefaultWeapons; ++i )
 	{
 		int nWeaponId = pLevel->aDefaultWeapons[i];
+
+#ifdef _TRONBUILD
+		// Retail 0x10084ab0: each default weapon gives its prerequisites, even if the arsenal has it.
+		if( WEAPON const* pPrereqWeapon = g_pWeaponMgr->GetWeapon( nWeaponId ))
+			AcquireWeaponPrerequisites( pPrereqWeapon->szName );
+#endif
 
 		// Check if we already have this weapon.
 		CWeapon* pWeapon = m_pPlayerAttachments->GetWeapon( nWeaponId );

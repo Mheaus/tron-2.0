@@ -2552,6 +2552,11 @@ void CInterfaceMgr::UpdatePlayerStats(uint8 nThing, uint8 nType1,
 
 		case IC_RESET_INVENTORY_ID :
 		{
+#ifdef _TRONBUILD
+			// Retail 0x1009ce5e.
+			if (nType2 && g_pSubroutineMgr)
+				g_pSubroutineMgr->ResetPrimitives();
+#endif
 			GetPlayerStats( )->DropInventory((LTBOOL)nType1);
 		}
 		break;

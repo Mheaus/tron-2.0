@@ -114,7 +114,7 @@ void CHUDWeapons::Update()
 			WEAPON const *pWeapon = g_pWeaponMgr->GetWeapon(nWeaponId);
 			if ( LTNULL != pWeapon )
 			{
-				if (g_pPlayerStats->HaveWeapon(nWeaponId))
+				if (g_pTronPlayerStats->IsWeaponAvailable(nWeaponId))
 					g_pDrawPrim->SetXYWH( &m_Poly[i], ix, y, sz, sz);
 				else
 					g_pDrawPrim->SetXYWH( &m_Poly[i], ox, y, sz, sz);

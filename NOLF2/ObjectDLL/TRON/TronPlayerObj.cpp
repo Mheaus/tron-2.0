@@ -235,12 +235,6 @@ uint32 CTronPlayerObj::ObjectMessageFn( HOBJECT hSender,
 			return 1;
 		}
 
-		case MID_OBTAIN_SUBROUTINE_WEAPON:
-		{
-			ObtainSubroutineWeapon( pMsg->Readuint8() );
-			return 1;
-		}
-
 		case MID_PROJECTILE:
 		{
 			bool bMessageHandled;
@@ -255,52 +249,6 @@ uint32 CTronPlayerObj::ObjectMessageFn( HOBJECT hSender,
 	}
 
 	return CPlayerObj::ObjectMessageFn(hSender, pMsg);
-}
-
-// ----------------------------------------------------------------------- //
-//
-//	ROUTINE:	CTronPlayerObj::ObtainSubroutineWeapon()
-//
-//	PURPOSE:	Not in retail. The client asks for this weapon after the
-//				player picks it with its primitive and installed subroutine.
-//				Retail gives the weapon of a subroutine by a path that is not
-//				found, so the port gives it here and changes to it.
-//
-// ----------------------------------------------------------------------- //
-
-void CTronPlayerObj::ObtainSubroutineWeapon( uint8 nWeaponId )
-{
-	WEAPON const* pWeapon = g_pWeaponMgr->GetWeapon( nWeaponId );
-	if ( !pWeapon || !g_pWeaponMgr->IsPlayerWeapon( nWeaponId ) || !pWeapon->szSubroutineNeeded || !pWeapon->szSubroutineNeeded[0] )
-	{
-		g_pLTServer->CPrint( "ObtainSubroutineWeapon: weapon %d is not a player weapon of a subroutine. Refused.", (int)nWeaponId );
-		return;
-	}
-	// The client checks the primitive and the subroutine. The server checks again the primitive, which it gave.
-	CWeapon *pPrimitive = LTNULL;
-	if ( pWeapon->szPrimitiveType && pWeapon->szPrimitiveType[0] )
-	{
-		for ( int nId = 0; nId < g_pWeaponMgr->GetNumWeapons(); ++nId )
-		{
-			WEAPON const *pCandidate = g_pWeaponMgr->GetWeapon( (uint8)nId );
-			if ( pCandidate && pCandidate->bIsPlayerPrimitive && pCandidate->szPrimitiveType &&
-				 !stricmp( pCandidate->szPrimitiveType, pWeapon->szPrimitiveType ) )
-			{
-				pPrimitive = m_pPlayerAttachments ? m_pPlayerAttachments->GetWeapon( (uint8)nId ) : LTNULL;
-				break;
-			}
-		}
-	}
-	if ( !pPrimitive || !pPrimitive->Have() )
-	{
-		g_pLTServer->CPrint( "ObtainSubroutineWeapon: the player does not have the %s primitive of %s. Refused.",
-			pWeapon->szPrimitiveType ? pWeapon->szPrimitiveType : "(none)", pWeapon->szName );
-		return;
-	}
-	g_pLTServer->CPrint( "ObtainSubroutineWeapon: the player gets %s (subroutine %s).", pWeapon->szName, pWeapon->szSubroutineNeeded );
-	char szName[128];
-	SAFE_STRCPY( szName, pWeapon->szName );
-	CPlayerObj::AcquireWeapon( szName );
 }
 
 // ----------------------------------------------------------------------- //
@@ -1862,26 +1810,7 @@ bool CTronPlayerObj::AcquireProcedural(char const* pName)
 // --------------------------------------------------------------------------- //
 bool CTronPlayerObj::AcquirePrimitive(char const* pName)
 {
-	// The primitive is the base weapon of a family. Its weapon has IsPlayerPrimitive and the same PrimitiveType.
-	WEAPON const* pPrimitiveWeapon = LTNULL;
-	for (int i = 0; i < g_pWeaponMgr->GetNumWeapons(); ++i)
-	{
-		WEAPON const* pWeapon = g_pWeaponMgr->GetWeapon(i);
-		if (pWeapon && pWeapon->bIsPlayerPrimitive && pWeapon->szPrimitiveType && !stricmp(pWeapon->szPrimitiveType, pName))
-		{
-			pPrimitiveWeapon = pWeapon;
-			break;
-		}
-	}
-	if (pPrimitiveWeapon)
-	{
-		AcquireWeapon(pPrimitiveWeapon->szName);
-	}
-	else
-	{
-		g_pLTServer->CPrint("ACQUIREPRIM: no player primitive weapon has the type %s.", pName);
-	}
-
+	// The arsenal already has the weapons of the primitive (CPlayerObj::ObtainAllPlayerWeapons).
 	SendPrimitiveObtained(pName);
 	return true;
 }

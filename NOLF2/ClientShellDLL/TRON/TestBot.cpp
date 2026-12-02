@@ -12,6 +12,7 @@
 #include "CMoveMgr.h"
 #include "TargetMgr.h"
 #include "PlayerStats.h"
+#include "TRONPlayerStats.h"
 #include "HUDMgr.h"
 #include "HUDDecision.h"
 #include "MissionMgr.h"
@@ -1704,7 +1705,15 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 	}
 	if (v == "weapons")
 	{
-		sResult = Format("energy %u: %s", g_pPlayerStats->GetEnergy(), DescribeWeapons().c_str());
+		// The arsenal has every player weapon; "available" lists those with their primitive and installed subroutine.
+		std::string sAvailable;
+		for (int i = 0; i < g_pWeaponMgr->GetNumWeapons(); ++i)
+		{
+			const WEAPON* w = g_pWeaponMgr->GetWeapon(i);
+			if (!w || !g_pPlayerStats->HaveWeapon((uint8)i) || !g_pTronPlayerStats->IsWeaponAvailable((uint8)i)) continue;
+			sAvailable += Format("%s%s", sAvailable.empty() ? "" : ", ", w->szName);
+		}
+		sResult = Format("energy %u: available [%s]; %s", g_pPlayerStats->GetEnergy(), sAvailable.c_str(), DescribeWeapons().c_str());
 		return kOk;
 	}
 	if (v == "climb")
@@ -4376,7 +4385,7 @@ int CTestBot::ChooseWeapon(float fDist, bool bThreat) const
 	float fEnergy = (float)g_pPlayerStats->GetEnergy();
 	for (int i = 0; i < g_pWeaponMgr->GetNumWeapons(); ++i)
 	{
-		if (!g_pPlayerStats->HaveWeapon((uint8)i) || !g_pPlayerMgr->GetClientWeaponMgr()->CanChangeToWeapon((uint8)i)) continue;
+		if (!g_pPlayerStats->HaveWeapon((uint8)i) || !g_pTronPlayerStats->IsWeaponSelectable((uint8)i) || !g_pPlayerMgr->GetClientWeaponMgr()->CanChangeToWeapon((uint8)i)) continue;
 		std::map<int, bool>::const_iterator itBad = m_Fight.mapBadWeapons.find(i);
 		if (itBad != m_Fight.mapBadWeapons.end() && itBad->second) continue;
 		const WEAPON* w = g_pWeaponMgr->GetWeapon(i);

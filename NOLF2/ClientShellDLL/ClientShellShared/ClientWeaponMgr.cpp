@@ -18,6 +18,9 @@
 #include "MsgIDs.h"
 #include "ClientWeaponMgr.h"
 #include "ClientWeaponAllocator.h"
+#ifdef _TRONBUILD
+#include "../TRON/TRONPlayerStats.h"
+#endif
 
 //
 // Defines
@@ -914,6 +917,14 @@ void CClientWeaponMgr::ToggleHolster( bool bPlayDeselect )
 		// the weapon to change without the deselect animation
 		if ( m_nDefaultWeaponId == m_pCurrentWeapon->GetWeaponId() )
 		{
+#ifdef _TRONBUILD
+			// The arsenal has every player weapon: the holstered weapon must still be available.
+			if ( !g_pTronPlayerStats->IsWeaponSelectable( (uint8)m_nHolsterWeaponId ) )
+			{
+				g_pLTClient->CPrint( "ToggleHolster: weapon %d is not selectable. It stays holstered.", m_nHolsterWeaponId );
+				return;
+			}
+#endif
 			// the current weapon is the default, get out the holstered weapon
 			ChangeWeapon( m_nHolsterWeaponId, WMGR_INVALID_ID, -1, bPlayDeselect );
 			m_nHolsterWeaponId = WMGR_INVALID_ID;
@@ -939,6 +950,14 @@ void CClientWeaponMgr::LastWeapon()
 {
 	if (!WeaponsEnabled()) return;
 
+#ifdef _TRONBUILD
+	// The arsenal has every player weapon: the last weapon must still be available.
+	if ( !g_pTronPlayerStats->IsWeaponSelectable( (uint8)m_nLastWeaponId ) )
+	{
+		g_pLTClient->CPrint( "LastWeapon: weapon %d is not selectable.", m_nLastWeaponId );
+		return;
+	}
+#endif
 	ChangeWeapon( m_nLastWeaponId, WMGR_INVALID_ID, -1, true );
 }
 	
@@ -1120,9 +1139,10 @@ void CClientWeaponMgr::AutoSelectWeapon()
 {
 #ifdef _TRONBUILD
 	// Retail 0x101679b0: the weapon ends a fire without enough energy, so
-	// the player takes the Disc, which needs no energy.
+	// the player takes the Disc, which needs no energy. Retail changes with
+	// CTronPlayerMgr::ChangeWeapon, which needs the Disc primitive (0x100a7210).
 	WEAPON const *pDisc = g_pWeaponMgr->GetWeapon( "Disc" );
-	if ( pDisc && ChangeWeapon( pDisc->nId ) )
+	if ( pDisc && g_pTronPlayerStats->IsWeaponSelectable( pDisc->nId ) && ChangeWeapon( pDisc->nId ) )
 	{
 		m_bLoggedNoDiscForAutoSelect = false;
 		return;

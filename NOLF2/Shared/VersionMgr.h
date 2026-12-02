@@ -132,6 +132,8 @@ class CVersionMgr
 		static const TSaveVersion	kSaveVersion__TronProjectileCollisions;
 		// Tron port saves from this version on store the NameId and TriviaId properties of a character.
 		static const TSaveVersion	kSaveVersion__TronProfileIds;
+		// Tron port saves from this version on have every player weapon in the arsenal.
+		static const TSaveVersion	kSaveVersion__TronAllPlayerWeapons;
 #endif
 	private:
 		static const TSaveVersion	kSaveVersion__CurrentBuild;

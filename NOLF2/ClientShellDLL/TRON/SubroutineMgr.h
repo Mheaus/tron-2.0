@@ -241,6 +241,7 @@ public:
 
 	// Primitive functions
 	void				GivePlayerPrimitive(char * name);
+	void				ResetPrimitives();
 	bool				DoesPlayerHavePrimitive(char * name);
 
 	// Gameplay-specific functions
