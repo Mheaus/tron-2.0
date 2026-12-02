@@ -475,8 +475,16 @@ LTBOOL CInterfaceMgr::Init()
 
 	g_vtPauseTintAlpha.Init(g_pLTClient, "PauseTintAlpha", NULL, 0.65f);
 
+#ifdef _TRONBUILD
+	g_vtSplashScreenFadeIn.Init(g_pLTClient, "SplashScreenFadeInTime", NULL, 3.0f);
+#else
 	g_vtSplashScreenFadeIn.Init(g_pLTClient, "SplashScreenFadeInTime", NULL, 2.5f);
+#endif
+#ifdef _TRONBUILD
+	g_vtSplashScreenFadeOut.Init(g_pLTClient, "SplashScreenFadeOutTime", NULL, 5.0f);
+#else
 	g_vtSplashScreenFadeOut.Init(g_pLTClient, "SplashScreenFadeOutTime", NULL, 2.5f);
+#endif
 	g_vtSplashScreenTime.Init(g_pLTClient, "SplashScreenTime", NULL, 3.0f);
 	g_vtMainScreenFadeIn.Init(g_pLTClient, "MainScreenFadeInTime", NULL, 3.0f);
 	
