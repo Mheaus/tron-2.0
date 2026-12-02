@@ -1477,6 +1477,20 @@ bool CTronPlayerObj::OnTrigger(HOBJECT hSender, const CParsedMsg &cMsg)
 		return true;
 	}
 
+	// Retail 0x10078d1a: ACQUIREWEAPON calls slot 126 with true, which also gives the
+	// primitive of the weapon. CPlayerObj::OnTrigger then gives the weapon itself.
+	static CParsedMsg::CToken s_cTok_AcquireWeapon("ACQUIREWEAPON");
+	if (cMsg.GetArg(0) == s_cTok_AcquireWeapon && cMsg.GetArgCount() > 1)
+	{
+		std::string sWeapon = cMsg.GetArg(1).c_str();
+		for (uint32 i = 2; i < cMsg.GetArgCount(); ++i)
+		{
+			sWeapon += " ";
+			sWeapon += cMsg.GetArg(i).c_str();
+		}
+		AcquireWeaponPrerequisites(sWeapon.c_str());
+	}
+
 	// The retail levels send these player commands. This source has no code for them.
 	static CParsedMsg::CToken s_cTok_Acquire_Build_Points(TRIGGER_ACQUIRE_BUILD_POINTS);
 	static CParsedMsg::CToken s_cTok_Acquire_Note(TRIGGER_ACQUIRE_NOTE);
@@ -1811,12 +1825,40 @@ bool CTronPlayerObj::AcquirePrimitive(char const* pName)
 		g_pLTServer->CPrint("ACQUIREPRIM: no player primitive weapon has the type %s.", pName);
 	}
 
-	// Send a message to the client
+	SendPrimitiveObtained(pName);
+	return true;
+}
+
+// Retail 0x10066340: the server only tells the client that the player has the primitive.
+void CTronPlayerObj::SendPrimitiveObtained(char const* pName)
+{
 	CAutoMessage cMsg;
 	cMsg.Writeuint8(MID_PRIMITIVE_OBTAINED);
 	cMsg.WriteString(pName);
 	g_pLTServer->SendToClient(cMsg.Read(), GetClient(), MESSAGE_GUARANTEED);
-	return true;
+}
+
+// Retail 0x100668d0 (slot 128): a weapon comes with its primitive, and with the subroutine
+// that it needs if the player does not have it. The client cannot select a weapon without
+// its primitive (CClientWeapon::IsWeaponAvailable).
+void CTronPlayerObj::AcquireWeaponPrerequisites(char const* pWeaponName)
+{
+	WEAPON const* pWeapon = g_pWeaponMgr->GetWeapon(pWeaponName);
+	if (!pWeapon)
+	{
+		return;
+	}
+	if (pWeapon->szPrimitiveType && pWeapon->szPrimitiveType[0])
+	{
+		SendPrimitiveObtained(pWeapon->szPrimitiveType);
+	}
+	if (pWeapon->szSubroutineNeeded && pWeapon->szSubroutineNeeded[0])
+	{
+		// Retail gives the subroutine only if the player does not have it (0x100859d0).
+		// The port server does not know the subroutines of the player.
+		g_pLTServer->CPrint("ACQUIREWEAPON %s: the subroutine %s is not given (no server list of player subroutines).",
+			pWeapon->szName, pWeapon->szSubroutineNeeded);
+	}
 }
 
 // ----------------------------------------------------------------------- //
