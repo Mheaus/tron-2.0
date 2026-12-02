@@ -73,6 +73,7 @@ namespace
 	const float kMaxThrowWait		= 2.5f;		// the longest wait for the disc of an IC to fly before the next throw
 	const float kPressMax			= 1.0f;		// the longest hold of the fire key for one throw
 	const float kRunJumpLength		= 200.0f;	// about the length of a running jump without a YAmp
+	const float kTakeMax			= 10.0f;	// the longest time in the item window of a used object: a permission set downloads in about 8 s
 	const float kBlockArc			= 2.8f;		// 160 degrees: the shooters must stay in the front half that the held block covers
 	const float kConeDodgeCos		= 0.766f;	// cos 40 degrees: a margin out of the 30 degree fire cone of a locked AI throw
 	const float kRestingSpeed		= 100.0f;	// a ball slower than this lies on the floor and waits for its explosion
@@ -2210,6 +2211,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 				return kRunning;
 			}
 			cmd.nStage = v == "download" ? 5 : 7;
+			cmd.fValue = (float)g_pPlayerStats->GetHealth();
 			cmd.fStageTime = fNow;
 		}
 		// A core dump can open an item window (a permission set, for example): the bot takes each item, then closes it.
@@ -2229,8 +2231,11 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 					bBusy = bBusy || bDownloading;
 					if (nNext < 0 && !bDone && !bHave && !bDownloading && (cmd.nValue & (1 << i)) == 0) nNext = i;
 				}
-				if (bBusy) return kRunning;
-				if (nNext >= 0 && fNow - cmd.fStageTime < 10.0f)
+				// The player stands still in the window: a loss of health or a long download ends the take.
+				bool bHurt = (float)g_pPlayerStats->GetHealth() < cmd.fValue;
+				if (bHurt) Log(cmd.sId, "info", "health falls: close the item window");
+				if (bBusy && !bHurt && fNow - cmd.fStageTime < kTakeMax) return kRunning;
+				if (nNext >= 0 && !bHurt && fNow - cmd.fStageTime < kTakeMax)
 				{
 					cmd.nValue |= 1 << nNext;
 					SendCommandOn(COMMAND_ID_CHOOSE_1 + nNext);
