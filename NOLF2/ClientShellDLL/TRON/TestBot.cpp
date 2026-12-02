@@ -3234,6 +3234,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		m_Fight.fApproachUntil = -100.0f;
 		m_Fight.bWeaponsLogged = false;
 		m_Fight.nSwitchTo = -1;
+		m_Fight.fStrafeFor = 2.0f;
 	}
 	if (g_pPlayerStats->GetHealth() < m_Fight.nLastHealthPoints) m_Fight.fHealthLost += (float)(m_Fight.nLastHealthPoints - g_pPlayerStats->GetHealth());
 	m_Fight.nLastHealthPoints = g_pPlayerStats->GetHealth();
@@ -3374,7 +3375,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		query.m_To = r.vPos;
 		query.m_Flags = INTERSECT_OBJECTS | IGNORE_NONSOLID | INTERSECT_HPOLY;
 		query.m_FilterFn = IgnorePlayerFilter;
-		if (g_pLTClient->IntersectSegment(&query, &info) && info.m_Point.Dist(r.vPos) > 48.0f) continue;
+		if (g_pLTClient->IntersectSegment(&query, &info) && info.m_Point.Dist(r.vPos) > 72.0f) continue;
 		if (!m_Fight.mapLogged["shoot " + r.sName])
 		{
 			m_Fight.mapLogged["shoot " + r.sName] = true;
@@ -3645,11 +3646,12 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		bool bThrowNow = pDisc && !bBlock && bDiscReady && fNow - m_Fight.fLastShot > fThrowGap;
 		// An IC throws its disc and must wait for it to come back. The held block stops a disc that comes from the front
 		// (CTronPlayerObj::GetDefensePercentage). So the bot throws while the discs of the ICs that can hit it fly.
-		int nReadyDiscs = 0;
+		int nReadyDiscs = 0, nDiscShooters = 0;
 		for (size_t t = 0; t < m_Fight.aEnemies.size(); ++t)
 		{
 			const ThreatInfo& e = m_Fight.aEnemies[t];
 			if (!e.bCanShoot || !Contains(e.sWeapon, "disc") || e.fDist > fRadius) continue;
+			nDiscShooters++;
 			bool bFlying = false;
 			for (size_t i = 0; i < m_Fight.aProjectiles.size(); ++i) bFlying = bFlying || m_Fight.aProjectiles[i].sFirer == e.sName;
 			if (!bFlying) nReadyDiscs++;
@@ -3733,11 +3735,11 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		if (pDisc) fKeepMax = LTMIN(fKeepMax, LTMAX(420.0f, fAreaKeep + 200.0f));
 		if (fKeepMax < fKeepMin + 100.0f) fKeepMax = fKeepMin + 100.0f;
 		// Out of range with no floor on the straight line: the AI path goes there while the disc flies (the AIs move to
-		// their AttackRangedRange on their path).
+		// their AttackRangedRange on their path). The walk turns the back to the enemies: only when no IC disc can hit the player.
 		LTVector vToTarget = vBestAim - vPos;
 		vToTarget.y = 0.0f;
 		float fFlatDist = vToTarget.Mag();
-		bool bFar = pDisc && fFlatDist > fKeepMax + 150.0f && fNow >= m_Fight.fApproachUntil;
+		bool bFar = pDisc && nDiscShooters == 0 && fFlatDist > fKeepMax + 150.0f && fNow >= m_Fight.fApproachUntil;
 		if (bFar && !bThrowNow && !bReleasing && !bBlock && !bDodging && !HasFloorAhead(vToTarget / fFlatDist, 64.0f, 120.0f))
 		{
 			LTVector vGoal;
@@ -3763,10 +3765,13 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		// The AIs strafe when a target aims at them (DodgeVector): the bot does the same against an enemy that can shoot it.
 		if (bDodging || (pBestThreat && pBestThreat->bCanShoot) || nShooters > 0)
 		{
-			if (!bDodging && fNow > m_Fight.fDodgeUntil + 0.8f)
+			// The AIs aim at the place of the player, without a lead: a long strafe in one direction makes them miss. A turn
+			// at a regular time brings the player back to the place they aimed at.
+			if (!bDodging && fNow > m_Fight.fDodgeUntil + m_Fight.fStrafeFor)
 			{
 				m_Fight.nDodgeSide = -m_Fight.nDodgeSide;
 				m_Fight.fDodgeUntil = fNow;
+				m_Fight.fStrafeFor = GetRandom(1.6f, 2.6f);
 			}
 			float fSide = m_fYaw + (m_Fight.nDodgeSide < 0 ? -MATH_HALFPI : MATH_HALFPI);
 			if (HasFloorAhead(LTVector(sinf(fSide), 0.0f, cosf(fSide))) && InLeash(LTVector(sinf(fSide), 0.0f, cosf(fSide)))) Hold(m_Fight.nDodgeSide < 0 ? COMMAND_ID_STRAFE_LEFT : COMMAND_ID_STRAFE_RIGHT);

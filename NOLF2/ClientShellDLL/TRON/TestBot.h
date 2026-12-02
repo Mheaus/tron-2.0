@@ -214,6 +214,7 @@ class CTestBot
 			float		fApproachUntil;
 			float		fLastWait;
 			float		fLastSwitch;
+			float		fStrafeFor;	// the time of the strafe in one direction
 			bool		bReserveLogged;
 			int			nSwitchTo;	// the weapon of the last change, or -1
 			std::map<int, bool>	mapBadWeapons;	// the weapons that a change did not select
