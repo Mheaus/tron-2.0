@@ -258,11 +258,12 @@ void AILightCycle::SetHeading(int nHeading)
 	g_pLTServer->SetObjectRotation(m_hObject, &rRot);
 }
 
-void AILightCycle::InitialUpdate()
+// Retail (OBJECT.LTO 0x100026e7 -> LightCycle 0x10025240) sets the object dims to the animation dims of the
+// model before AddCyclist, which reads them as the size. The decisions use this half length (turn gate, lead,
+// ride alongside). The port keeps kDims for the object: its floor and wall code needs them. The size is not
+// saved: a load reads it again from the model.
+void AILightCycle::ReadAnimSize()
 {
-	// Retail (OBJECT.LTO 0x100026e7 -> LightCycle 0x10025240) sets the object dims to the animation dims of the
-	// model before AddCyclist, which reads them as the size. The decisions use this half length (turn gate, lead,
-	// ride alongside). The port keeps kDims for the object: its floor and wall code needs them.
 	LTVector vAnimDims(0.0f, 0.0f, 0.0f);
 	if (g_pCommonLT->GetModelAnimUserDims(m_hObject, &vAnimDims, g_pLTServer->GetModelAnimation(m_hObject)) != LT_OK || vAnimDims.z <= 0.0f)
 	{
@@ -271,7 +272,6 @@ void AILightCycle::InitialUpdate()
 	}
 	m_fHalfLength = vAnimDims.z;
 	m_fHalfWidth = vAnimDims.x;
-	g_pPhysicsLT->SetObjectDims(m_hObject, const_cast<LTVector*>(&kDims), 0);
 
 	// Test hook: LT_DEBUG_LC_HALFLENGTH=<units> replaces the half length, to measure its effect on the races.
 	const char* szHalfLength = getenv("LT_DEBUG_LC_HALFLENGTH");
@@ -280,6 +280,12 @@ void AILightCycle::InitialUpdate()
 		m_fHalfLength = (float)atof(szHalfLength);
 		g_pLTServer->CPrint("LTCYCLE ai %s: test half length %.1f", GetObjectName(m_hObject), m_fHalfLength);
 	}
+}
+
+void AILightCycle::InitialUpdate()
+{
+	ReadAnimSize();
+	g_pPhysicsLT->SetObjectDims(m_hObject, const_cast<LTVector*>(&kDims), 0);
 
 	if (!m_bColorValid)
 	{
@@ -1360,6 +1366,7 @@ void AILightCycle::Load(ILTMessage_Read *pMsg)
 	m_pType = CLightCycleButeMgr::Instance()->GetType(pColor->nCycleType);
 	m_Speed.Init(m_Speeds);
 	m_Speed.SetBaseSpeed(GetBaseSpeed());
+	ReadAnimSize();
 
 	SetNextUpdate(UPDATE_NEXT_FRAME);
 

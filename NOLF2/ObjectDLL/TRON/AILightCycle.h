@@ -64,6 +64,7 @@ class AILightCycle : public GameBase, public ILightCycleRider
 
 		void		ReadProp(ObjectCreateStruct *pStruct);
 		void		InitialUpdate();
+		void		ReadAnimSize();
 		void		Update();
 		void		Start();
 
