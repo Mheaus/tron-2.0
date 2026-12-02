@@ -1592,15 +1592,20 @@ void CTronPlayerStats::ResetObjectives()
 	}
 }
 
+// Retail 100eb5c0: a new mission keeps the subroutines, procedurals, primitives and notes.
 void CTronPlayerStats::ClearMissionInfo()
 {
-	g_pSubroutineMgr->ResetPlayerInventory();
-	m_NoteList.Clear();
 	ResetMissionStats();
 	ResetObjectives();
 	m_nDamage = 0;
 	m_Keys.Clear();
 	m_IntelList.Clear();
+}
+
+void CTronPlayerStats::ClearInventory()
+{
+	g_pSubroutineMgr->ResetPlayerInventory();
+	m_NoteList.Clear();
 }
 
 float CTronPlayerStats::GetSkillModifier(eSkill skl, uint8 nMod)

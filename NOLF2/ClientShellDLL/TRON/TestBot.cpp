@@ -1593,6 +1593,32 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		sResult = Format("the fights keep %.0f energy", m_fEnergyReserve);
 		return kOk;
 	}
+	if (v == "subs")
+	{
+		// The subroutines of the player (name, build, state, slot, corrupt cells; slot -1 is the library), then the procedurals.
+		static const char* const s_aBuilds[] = { "alpha", "beta", "gold" };
+		static const char* const s_aStates[] = { "okay", "foreign", "corrupt", "unusable", "deleted" };
+		const PlayerSubroutineArray& subs = g_pSubroutineMgr->GetPlayerSubroutines();
+		for (PlayerSubroutineArray::const_iterator it = subs.begin(); it != subs.end(); ++it)
+		{
+			const PlayerSubroutine* pSub = *it;
+			if (pSub->eState == SUBSTATE_UNUSABLE) continue;
+			sResult += Format("%s%s %s %s %d c%d", sResult.empty() ? "" : ", ", pSub->pTronSubroutine->szName,
+				pSub->eVersion < LAST_VERSION ? s_aBuilds[pSub->eVersion] : "?", pSub->eState < SUBSTATE_LAST ? s_aStates[pSub->eState] : "?", pSub->nSlot,
+				pSub->nCorruptCells);
+		}
+		sResult = "subs [" + sResult + "] procs [";
+		bool bFirstProc = true;
+		for (int i = 0; i < g_pSubroutineMgr->GetNumProcedurals(); ++i)
+		{
+			Procedural* pProc = g_pSubroutineMgr->GetProcedural(i);
+			if (!pProc->bPlayerHasThis) continue;
+			sResult += Format("%s%s", bFirstProc ? "" : ", ", pProc->szName);
+			bFirstProc = false;
+		}
+		sResult += "]";
+		return kOk;
+	}
 	if (v == "weapons")
 	{
 		sResult = Format("energy %u: %s", g_pPlayerStats->GetEnergy(), DescribeWeapons().c_str());

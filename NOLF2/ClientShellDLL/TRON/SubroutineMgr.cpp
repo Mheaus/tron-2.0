@@ -1381,6 +1381,7 @@ bool CSubroutineMgr::SetSystemMemoryConfiguration(const char* pSystemMemoryConfi
 		free(m_SystemMemoryArray);
 
 	RemoveSystemBlocks();
+	MoveUserSubroutinesToLibrary();
 
 	int iLen = 0;
 
@@ -1523,6 +1524,16 @@ void CSubroutineMgr::RemoveSystemBlocks()
 		{
 			++iter;
 		}
+	}
+}
+
+// Retail 10094d20: a new system memory puts each user subroutine back in the library.
+void CSubroutineMgr::MoveUserSubroutinesToLibrary()
+{
+	for (PlayerSubroutineArray::iterator iter = m_PlayerSubroutineArray.begin(); iter != m_PlayerSubroutineArray.end(); ++iter)
+	{
+		if (!IsSystemBlock(*iter))
+			(*iter)->nSlot = -1;
 	}
 }
 
@@ -1747,7 +1758,9 @@ void CSubroutineMgr::LoadInventory(ILTMessage_Read *pMsg)
 		// The port loads the client data after the world entry. For a new mission, the world entry
 		// already set the system memory of that mission, so the saved blocks are not used.
 		const bool bNewMission = pMsg->Readbool();
-		if (!bNewMission)
+		if (bNewMission)
+			MoveUserSubroutinesToLibrary();
+		else
 			RemoveSystemBlocks();
 		uint8 nSystem = pMsg->Readuint8();
 		for (uint8 i = 0; i < nSystem; ++i)

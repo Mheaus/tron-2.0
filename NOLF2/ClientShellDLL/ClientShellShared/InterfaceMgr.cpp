@@ -32,6 +32,9 @@
 #include "ScreenPostload.h"
 #include "Timer.h"
 #include "WaveFn.h"
+#ifdef _TRONBUILD
+#include "../TRON/TRONPlayerStats.h"
+#endif
 
 CInterfaceMgr*  g_pInterfaceMgr = LTNULL;
 
@@ -6362,6 +6365,9 @@ bool CInterfaceMgr::StartingNewGame( )
 {
 	GetClientInfoMgr()->RemoveAllClients();
 	SkipPreLoad( false );
+#ifdef _TRONBUILD
+	g_pTronPlayerStats->ClearInventory();
+#endif
 
 	return true;
 }
