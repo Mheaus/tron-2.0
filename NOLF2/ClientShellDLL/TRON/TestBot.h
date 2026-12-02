@@ -266,6 +266,7 @@ class CTestBot
 		bool		m_bLeadRelease;	// fight lead flight: the lead covers the flight only, not the release delay
 		Status	UpdateFight(Command& cmd, std::string& sResult);
 		Status	UpdateFightStep(Command& cmd, std::string& sResult);
+		bool	ThrowPending(class CClientWeaponDisc* pDisc);
 		void	ReadThreats();
 		// The point to aim at on the hit box of a character, with the lead for the projectile speed. False if no point of
 		// the hit box has a clear line of fire: a wall or another character is in the way.

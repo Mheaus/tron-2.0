@@ -71,6 +71,7 @@ namespace
 	const int kMaxAIPlans			= 6;		// the AI volume paths for one goal: each new one excludes a link that the player box cannot pass
 	const float kCoverReach			= 500.0f;	// the fight takes cover only at a node this near
 	const float kMaxThrowWait		= 2.5f;		// the longest wait for the disc of an IC to fly before the next throw
+	const float kPressMax			= 1.0f;		// the longest hold of the fire key for one throw
 	const float kBlockArc			= 2.8f;		// 160 degrees: the shooters must stay in the front half that the held block covers
 	const float kConeDodgeCos		= 0.766f;	// cos 40 degrees: a margin out of the 30 degree fire cone of a locked AI throw
 	const float kRestingSpeed		= 100.0f;	// a ball slower than this lies on the floor and waits for its explosion
@@ -3196,6 +3197,11 @@ void CTestBot::ReadThreats()
 	}
 }
 
+bool CTestBot::ThrowPending(CClientWeaponDisc* pDisc)
+{
+	return m_Fight.fPressTime >= 0.0f && Now() - m_Fight.fPressTime < kPressMax && !DiscState::IsAway(pDisc);
+}
+
 // The fight follows the retail AI goals: a target by threat and visibility (CAITarget), a distance that fits the
 // weapons (AttackRangedRange of the AI brain), a block or a side step before a projectile (the dodge states), and a
 // retreat to a core dump or a cover node at low health.
@@ -3205,6 +3211,15 @@ CTestBot::Status CTestBot::UpdateFight(Command& cmd, std::string& sResult)
 	Status eStatus = UpdateFightStep(cmd, sResult);
 	// A block stops only a disc that hits the front of the player.
 	if (eStatus == kRunning && m_Fight.bBlockNow) AimAt(m_Fight.vBlockAt);
+	// The pre-fire animation starts only after the block or the last post-fire animation ends (up to 0.4 s), and it
+	// throws only if the fire key is still down at its end (CClientWeaponDisc::PlayFireAnimation). The defend key
+	// stops it. So a press holds the fire key until the disc leaves the hand.
+	CClientWeaponDisc* pDisc = dynamic_cast<CClientWeaponDisc*>(GetCurrentWeapon());
+	if (eStatus == kRunning && pDisc && ThrowPending(pDisc) && !m_Fight.bBlockNow)
+	{
+		m_abHeld[COMMAND_ID_FIRING] = true;
+		m_abHeld[COMMAND_ID_DEFEND] = false;
+	}
 	bool bEscape = eStatus == kRunning && EscapeAreaProjectiles(cmd.sId);
 	// The held block does not stop a ball.
 	if (bEscape && !m_Fight.bBlockNow) m_abHeld[COMMAND_ID_DEFEND] = false;
@@ -3804,7 +3819,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		m_Fight.fLastSeen = fNow;
 		cmd.fStageTime = fNow;
 		float fThrowGap = fHealth < 0.6f && nShooters > 0 ? 1.2f : 0.6f;
-		bool bThrowNow = pDisc && !bBlock && bDiscReady && fNow - m_Fight.fLastShot > fThrowGap;
+		bool bThrowNow = pDisc && !bBlock && bDiscReady && !ThrowPending(pDisc) && fNow - m_Fight.fLastShot > fThrowGap;
 		// An IC throws its disc and must wait for it to come back. The held block stops a disc that comes from the front
 		// (CTronPlayerObj::GetDefensePercentage). So the bot throws while the discs of the ICs that can hit it fly.
 		int nReadyDiscs = 0, nDiscShooters = 0;
