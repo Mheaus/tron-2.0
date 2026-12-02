@@ -2547,6 +2547,10 @@ void CPlayerMgr::ChangeWeapon(ILTMessage_Read *pMsg)
 
 
     LTBOOL bChange = (bAuto && GetConsoleBool("AutoWeaponSwitch",LTTRUE));
+#ifdef _TRONBUILD
+	if (bAuto && !bChange)
+		g_pLTClient->CPrint("ChangeWeapon: the server asks for %s, but AutoWeaponSwitch is 0", pWeapon->szName);
+#endif
 
 	// See what ammo the weapon should start with...
 
