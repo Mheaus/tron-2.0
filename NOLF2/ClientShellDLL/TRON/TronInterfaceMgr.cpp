@@ -176,6 +176,9 @@ LTBOOL CTronInterfaceMgr::OnCommandOn(int command)
 			if (m_eGameState == GS_PLAYING)
 			{
 				m_bDisplayProgress = m_bDisplayProgress ? false : true;
+				// Retail 1003349b: the objectives display clears the new objective ping.
+				if (m_bDisplayProgress)
+					m_HUD.GetPings()->RemovePing("objectives");
 			}
 		}
 		break;
