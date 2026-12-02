@@ -59,6 +59,9 @@ class CAIHumanStateDeflect : public CAIHumanState
 		DECLARE_AI_FACTORY_CLASS_SPECIFIC(State, CAIHumanStateDeflect, kState_HumanDeflect);
 
 		CAIHumanStateDeflect( );
+#ifdef _TRONBUILD
+		virtual ~CAIHumanStateDeflect( );
+#endif
 
 		// Ctors/dtors/etc
 
