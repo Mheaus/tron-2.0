@@ -20,10 +20,13 @@ namespace TestBotNav
 		char		cKind;
 		std::string	sLink;		// the AI volume link "<volume>><volume>" of the point, or empty
 	};
-	// Tests the walk from vFrom to vTo (feet points) with the player box and the stair height of the player mover:
-	// a gap, a step too high, or a stop of the box. A character does not block it. The empty string if the walk is open, else the reason.
+	// A dry run of the player mover on the walk from vFrom to vTo (feet points): an object with the flags and the dims of the
+	// player moves with MoveObject and falls after each step, so the engine does the stair steps and the player blockers.
+	// A ledge up to fMaxClimb or a gap up to fMaxGap adds a take-off point and a landing point (bJump) to aJumps.
+	// A character does not block it. The empty string if the walk is open, else the reason.
 	// If bDoor is true, the leg passes a door of the AI volumes: a world model that stops the box does not block the leg.
-	std::string	CheckLeg(const LTVector& vFrom, const LTVector& vTo, const LTVector& vPlayerDims, bool bDoor);
+	std::string	CheckLeg(const LTVector& vFrom, const LTVector& vTo, const LTVector& vPlayerDims, bool bDoor, float fMaxClimb, float fMaxGap,
+					std::vector<PathPoint>& aJumps);
 
 	// True if a damage volume is over the floor: a pus pit, a fall, a fire. Plain volume brushes (CC_VOLUME) can
 	// damage too, but most of them do not: bPlainVolumes adds them.

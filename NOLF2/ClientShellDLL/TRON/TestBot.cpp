@@ -792,16 +792,20 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 				aPath.push_back(p);
 			}
 			// The AIs pass where the player cannot: a player blocker, a glass case, a gap that the AIs do not see,
-			// a damage volume that the level turns on for the player. Each walk is tested with the player box.
+			// a damage volume that the level turns on for the player. A dry run of the player mover tests each walk.
+			// A ledge or a gap that the player can jump adds jump points to the walk.
 			LTVector vPrev(vPos.x, vPos.y - vDims.y, vPos.z);
+			std::vector<TestBotNav::PathPoint> aChecked;
+			int nAddedJumps = 0;
 			for (size_t i = 0; i < aPath.size() && sWhyNot.empty(); ++i)
 			{
 				const TestBotNav::PathPoint& p = aPath[i];
 				bool bLast = i + 1 == aPath.size();
 				std::string sBlocked;
+				std::vector<TestBotNav::PathPoint> aJumps;
 				if ((p.cKind == 'm' || p.cKind == 'r') && !(bLast && !move.bFloorGoal))
 				{
-					sBlocked = TestBotNav::CheckLeg(vPrev, p.vPos, vDims, p.cKind == 'r');
+					sBlocked = TestBotNav::CheckLeg(vPrev, p.vPos, vDims, p.cKind == 'r', m_fMaxClimb, m_fMaxGap, aJumps);
 					int nSteps = LTMAX(1, (int)(FlatDist(vPrev, p.vPos) / 32.0f));
 					for (int n = 0; n <= nSteps && sBlocked.empty(); ++n)
 					{
@@ -824,7 +828,22 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 					if (p.sLink == "-") Log(m_bCurrent ? m_Current.sId : "-", "info", "the last walk is not clear: " + sLeg);
 					else sWhyNot = sLeg;
 				}
+				else
+				{
+					for (size_t j = 0; j < aJumps.size(); ++j)
+					{
+						aJumps[j].sLink = p.sLink;
+						aChecked.push_back(aJumps[j]);
+					}
+					nAddedJumps += (int)aJumps.size() / 2;
+				}
+				aChecked.push_back(p);
 				vPrev = p.vPos;
+			}
+			if (sWhyNot.empty())
+			{
+				aPath.swap(aChecked);
+				if (nAddedJumps) sServerNote += Format("; %d jumps added by the dry run", nAddedJumps);
 			}
 		}
 		if (!sWhyNot.empty())

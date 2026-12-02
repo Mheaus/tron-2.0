@@ -438,49 +438,209 @@ std::string TestBotNav::DamageVolumeAt(float x, float fFloor, float z)
 	return std::string();
 }
 
-std::string TestBotNav::CheckLeg(const LTVector& vFrom, const LTVector& vTo, const LTVector& vPlayerDims, bool bDoor)
+namespace
 {
-	PlayerProbe probe(vPlayerDims, true);
-	probe.SetDoorsOpen(bDoor);
-	probe.SetCharactersOpen(true);
+	// A dry run of the player mover: an object with the flags and the dims of the player object of CMoveMgr
+	// (FLAG_STAIRSTEP, FLAG2_PLAYERCOLLIDE) moves with MoveObject, as the player does, and falls to the floor
+	// after each step. The engine then does the stair steps and stops at the player blockers.
+	class DryMover
+	{
+	public:
+		explicit DryMover(const LTVector& vHalfDims) : m_hObject(LTNULL), m_vHalfDims(vHalfDims)
+		{
+			ObjectCreateStruct ocs;
+			INIT_OBJECTCREATESTRUCT(ocs);
+			ocs.m_ObjectType = OT_NORMAL;
+			ocs.m_Flags = FLAG_SOLID | FLAG_STAIRSTEP;
+			ocs.m_Flags2 = FLAG2_PLAYERCOLLIDE | FLAG2_SPECIALNONSOLID;
+			g_pLTClient->GetObjectPos(g_pPlayerMgr->GetMoveMgr()->GetObject(), &ocs.m_Pos);
+			m_hObject = g_pLTClient->CreateObject(&ocs);
+			if (m_hObject) g_pPhysicsLT->SetObjectDims(m_hObject, &m_vHalfDims, 0);
+		}
+		~DryMover()
+		{
+			if (m_hObject) g_pLTClient->RemoveObject(m_hObject);
+		}
+		bool IsValid() const { return !!m_hObject; }
+		LTVector Feet() const
+		{
+			LTVector v;
+			g_pLTClient->GetObjectPos(m_hObject, &v);
+			v.y -= m_vHalfDims.y;
+			return v;
+		}
+		void PlaceAt(const LTVector& vFeet)
+		{
+			LTVector v(vFeet.x, vFeet.y + m_vHalfDims.y + 1.0f, vFeet.z);
+			g_pPhysicsLT->MoveObject(m_hObject, &v, MOVEOBJECT_TELEPORT);
+		}
+		LTVector MoveTo(const LTVector& vFeet)
+		{
+			LTVector v(vFeet.x, vFeet.y + m_vHalfDims.y, vFeet.z);
+			g_pPhysicsLT->MoveObject(m_hObject, &v, 0);
+			return Feet();
+		}
+		// Falls down at most fMax units: the feet then stand on the floor, or hang fMax under the start.
+		// MoveObject slides the box down a slope: the fall keeps the start x and z, as the player stands on a slope.
+		LTVector Fall(float fMax)
+		{
+			LTVector vStart = Feet();
+			LTVector v = vStart;
+			v.y -= fMax;
+			v = MoveTo(v);
+			v.x = vStart.x;
+			v.z = vStart.z;
+			LTVector vCentre(v.x, v.y + m_vHalfDims.y, v.z);
+			g_pPhysicsLT->MoveObject(m_hObject, &vCentre, MOVEOBJECT_TELEPORT);
+			return v;
+		}
+	private:
+		HOBJECT		m_hObject;
+		LTVector	m_vHalfDims;
+	};
+
+	bool IsCharacterNear(const LTVector& vFeet, float fRadius)
+	{
+		CSpecialFXList* pList = g_pGameClientShell->GetSFXMgr()->GetFXList(SFX_CHARACTER_ID);
+		for (int i = 0; pList && i < pList->GetSize(); ++i)
+		{
+			CSpecialFX* pFX = (*pList)[i];
+			if (!pFX || !pFX->GetServerObj() || pFX->GetServerObj() == g_pLTClient->GetClientObject()) continue;
+			LTVector vPos;
+			g_pLTClient->GetObjectPos(pFX->GetServerObj(), &vPos);
+			float dx = vPos.x - vFeet.x, dz = vPos.z - vFeet.z;
+			if (dx * dx + dz * dz < fRadius * fRadius && vPos.y > vFeet.y - 60.0f && vPos.y < vFeet.y + 180.0f) return true;
+		}
+		return false;
+	}
+
+	bool IsWorldModelAhead(const LTVector& vFeet, const LTVector& vTo, float fReach)
+	{
+		LTVector vDir = vTo - vFeet;
+		vDir.y = 0.0f;
+		if (vDir.MagSqr() < 1.0f) return false;
+		vDir.Normalize();
+		for (int nHeight = 0; nHeight < 2; ++nHeight)
+		{
+			IntersectQuery query;
+			IntersectInfo info;
+			query.m_From = vFeet + LTVector(0.0f, nHeight ? kChest : kKnee, 0.0f);
+			query.m_To = query.m_From + vDir * fReach;
+			query.m_Flags = INTERSECT_OBJECTS | IGNORE_NONSOLID;
+			query.m_FilterFn = NavFilter;
+			if (!g_pLTClient->IntersectSegment(&query, &info) || !info.m_hObject) continue;
+			uint32 nType = OT_NORMAL;
+			g_pCommonLT->GetObjectType(info.m_hObject, &nType);
+			if (nType == OT_WORLDMODEL && !IsMainWorld(info.m_hObject)) return true;
+		}
+		return false;
+	}
+
+	TestBotNav::PathPoint MakePoint(const LTVector& vFeet, bool bJump)
+	{
+		TestBotNav::PathPoint p;
+		p.vPos = vFeet;
+		p.bJump = bJump;
+		return p;
+	}
+}
+
+std::string TestBotNav::CheckLeg(const LTVector& vFrom, const LTVector& vTo, const LTVector& vPlayerDims, bool bDoor, float fMaxClimb, float fMaxGap,
+	std::vector<PathPoint>& aJumps)
+{
+	aJumps.clear();
+	DryMover mover(vPlayerDims);
+	if (!mover.IsValid()) return std::string();
 	float fStair = kMaxStep;
 	g_pPhysicsLT->GetStairHeight(fStair);
-	// The heights of the path points are not exact: take the floors under the player box.
 	float fFromFloor = vFrom.y, fToFloor = vTo.y;
 	BoxFloorUnder(vFrom.x, vFrom.z, vFrom.y + 48.0f, vPlayerDims.x, fFromFloor);
 	BoxFloorUnder(vTo.x, vTo.z, vTo.y + 48.0f, vPlayerDims.x, fToFloor);
-	float fFlat = (float)sqrt((vTo.x - vFrom.x) * (vTo.x - vFrom.x) + (vTo.z - vFrom.z) * (vTo.z - vFrom.z));
-	int nSteps = LTMAX(1, (int)ceilf(fFlat / 16.0f));
 	float fLow = LTMIN(fFromFloor, fToFloor);
-	float fPrevX = vFrom.x, fPrevZ = vFrom.z, fPrevFloor = fFromFloor;
-	for (int n = 1; n <= nSteps; ++n)
+	mover.PlaceAt(LTVector(vFrom.x, fFromFloor + fStair, vFrom.z));
+	LTVector vFeet = mover.Fall(fStair + 48.0f);
+	char sz[160];
+	int nStops = 0, nSlow = 0;
+	float fBest = 1.0e9f;
+	for (int nGuard = 0; nGuard < 400; ++nGuard)
 	{
-		float t = (float)n / (float)nSteps;
-		float x = vFrom.x + (vTo.x - vFrom.x) * t, z = vFrom.z + (vTo.z - vFrom.z) * t;
-		float fLine = fFromFloor + (fToFloor - fFromFloor) * t;
-		float fFloor = 0.0f;
-		char sz[128];
-		bool bFloor = BoxFloorUnder(x, z, LTMAX(fLine, fPrevFloor) + fStair + 4.0f, vPlayerDims.x, fFloor) && fFloor >= fLow - 48.0f;
-		// On stairs the floor can rise over the start of the ray: the ray then passes under it. Try again from the head.
-		if (!bFloor) bFloor = BoxFloorUnder(x, z, LTMAX(fLine, fPrevFloor) + vPlayerDims.y * 2.0f, vPlayerDims.x, fFloor) && fFloor >= fLow - 48.0f;
-		if (!bFloor)
+		float fLeft = (float)sqrt((vTo.x - vFeet.x) * (vTo.x - vFeet.x) + (vTo.z - vFeet.z) * (vTo.z - vFeet.z));
+		if (fLeft < 12.0f) return std::string();
+		// A path point near a wall: the box stays a little off it, and the walk ends there.
+		if (fLeft < fBest - 2.0f)
 		{
-			LTSNPrintF(sz, sizeof(sz), "a gap at (%.0f %.0f)", x, z);
+			fBest = fLeft;
+			nSlow = 0;
+		}
+		else if (++nSlow >= 6)
+		{
+			if (fLeft < 40.0f) return std::string();
+			LTSNPrintF(sz, sizeof(sz), "the player box stops at (%.0f %.0f %.0f)", vFeet.x, vFeet.y, vFeet.z);
 			return sz;
 		}
-		if (fFloor > fPrevFloor + fStair + 2.0f)
+		float fAdvance = LTMIN(16.0f, fLeft);
+		LTVector vDir(vTo.x - vFeet.x, 0.0f, vTo.z - vFeet.z);
+		vDir *= 1.0f / fLeft;
+		LTVector vWant(vFeet.x + vDir.x * fAdvance, vFeet.y, vFeet.z + vDir.z * fAdvance);
+		LTVector vAt = mover.MoveTo(vWant);
+		float fGot = (vAt - vFeet).Dot(vDir);
+		if (fGot < fAdvance * 0.5f)
 		{
-			LTSNPrintF(sz, sizeof(sz), "a step of %.0f at (%.0f %.0f)", fFloor - fPrevFloor, x, z);
+			// A door or a character opens the way. A ledge up to the jump height needs a jump.
+			if ((bDoor && IsWorldModelAhead(vAt, vTo, vPlayerDims.x + 24.0f)) || IsCharacterNear(vAt, vPlayerDims.x * 2.0f + 40.0f))
+			{
+				mover.PlaceAt(vWant);
+				vFeet = mover.Fall(fStair + 48.0f);
+				continue;
+			}
+			LTVector vTop = mover.MoveTo(LTVector(vAt.x, vAt.y + fMaxClimb, vAt.z));
+			LTVector vOver = mover.MoveTo(LTVector(vWant.x + vDir.x * vPlayerDims.x, vTop.y, vWant.z + vDir.z * vPlayerDims.x));
+			LTVector vLand = mover.Fall(fMaxClimb + 48.0f);
+			if ((vOver - vAt).Dot(vDir) > fAdvance * 0.5f && vLand.y > vAt.y + 1.0f && vLand.y - vAt.y <= fMaxClimb)
+			{
+				aJumps.push_back(MakePoint(vAt, false));
+				aJumps.push_back(MakePoint(vLand, true));
+				vFeet = vLand;
+				nStops = 0;
+				continue;
+			}
+			mover.PlaceAt(vAt);
+			mover.Fall(fStair + 48.0f);
+			if (++nStops < 2) continue;
+			LTSNPrintF(sz, sizeof(sz), "the player box stops at (%.0f %.0f %.0f)", vAt.x, vAt.y, vAt.z);
 			return sz;
 		}
-		if (!probe.IsOpen(fPrevX, fPrevZ, x, z, LTMAX(fFloor, fPrevFloor)))
+		nStops = 0;
+		LTVector vDown = mover.Fall(fStair + 48.0f);
+		if (vDown.y >= fLow - 48.0f && vDown.y > vAt.y - fStair - 47.0f)
 		{
-			LTSNPrintF(sz, sizeof(sz), "the player box stops at (%.0f %.0f %.0f)", fPrevX, LTMAX(fFloor, fPrevFloor), fPrevZ);
-			return sz;
+			vFeet = vDown;
+			continue;
 		}
-		fPrevX = x;
-		fPrevZ = z;
-		fPrevFloor = fFloor;
+		// The floor ends: a jump to a landing within the gap length, or a gap.
+		bool bLanded = false;
+		for (float d = 32.0f; d <= fMaxGap + 0.5f && !bLanded; d += 16.0f)
+		{
+			if (d > fLeft + 16.0f) break;
+			float fStep = LTMIN(d, fLeft);
+			mover.PlaceAt(LTVector(vFeet.x + vDir.x * fStep, vFeet.y + 24.0f, vFeet.z + vDir.z * fStep));
+			LTVector vLand = mover.Fall(72.0f);
+			float fFloor = 0.0f;
+			if (vLand.y > vFeet.y - 48.0f && vLand.y < vFeet.y + 23.0f && IsFirm(vLand.x, vLand.z, vLand.y))
+			{
+				// The jump starts at the edge, on the side of the last floor.
+				LTVector vEdge = vFeet;
+				if (BoxFloorUnder(vAt.x, vAt.z, vFeet.y + 8.0f, vPlayerDims.x * 0.5f, fFloor) && fFloor > vFeet.y - 8.0f) vEdge = LTVector(vAt.x, fFloor, vAt.z);
+				aJumps.push_back(MakePoint(vEdge, false));
+				aJumps.push_back(MakePoint(vLand, true));
+				vFeet = vLand;
+				bLanded = true;
+			}
+		}
+		if (bLanded) continue;
+		LTSNPrintF(sz, sizeof(sz), "a gap at (%.0f %.0f): the floor falls %.0f", vAt.x, vAt.z, vAt.y - vDown.y);
+		return sz;
 	}
-	return std::string();
+	LTSNPrintF(sz, sizeof(sz), "no end of the walk near (%.0f %.0f %.0f)", vFeet.x, vFeet.y, vFeet.z);
+	return sz;
 }
