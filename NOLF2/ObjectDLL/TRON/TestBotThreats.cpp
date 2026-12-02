@@ -17,6 +17,8 @@
 #include "FXButeMgr.h"
 #include "CoreDump.h"
 #include "PatchRoutine.h"
+#include "SecRezzer.h"
+#include "TronPlayerObj.h"
 #include "ServerUtilities.h"
 #include <stdarg.h>
 #include <stdio.h>
@@ -175,6 +177,27 @@ std::string TestBotThreats::Describe(CPlayerObj* pPlayer, float fRadius)
 		const WEAPON* pProjectileWeapon = ProjectileData::Weapon(pProjectile);
 		AppendF(s, "P %.0f %.0f %.0f %.0f %.0f %.0f %s %s\n", vPos.x, vPos.y, vPos.z, vVel.x, vVel.y, vVel.z, NameOf(hFirer).c_str(),
 			pProjectileWeapon && pProjectileWeapon->szName[0] ? pProjectileWeapon->szName : "-");
+	}
+
+	// A security rezzer brings ICs until the player disables it: with an activation while it is idle (it needs the
+	// permission sets of the rezzer), or with damage while it spawns.
+	static HCLASS s_hRezzer = g_pLTServer->GetClass("SecRezzer");
+	aObjects.clear();
+	if (s_hRezzer) ForEachObject(s_hRezzer, aObjects);
+	CTronPlayerObj* pTronPlayer = dynamic_cast<CTronPlayerObj*>(pPlayer);
+	uint8 nPlayerSets = pTronPlayer ? pTronPlayer->GetPSets() : 0;
+	for (size_t i = 0; i < aObjects.size(); ++i)
+	{
+		SecRezzer* pRezzer = (SecRezzer*)g_pLTServer->HandleToObject(aObjects[i]);
+		if (!pRezzer || !IsVisible(aObjects[i])) continue;
+		LTVector vPos;
+		g_pLTServer->GetObjectPos(aObjects[i], &vPos);
+		if (vPos.Dist(vPlayer) > LTMAX(fRadius, 1500.0f)) continue;
+		uint32 dwUser = 0;
+		g_pCommonLT->GetObjectFlags(aObjects[i], OFT_User, dwUser);
+		bool bCanDisable = pRezzer->IsIdle() && (dwUser & USRFLG_CAN_ACTIVATE) && (nPlayerSets & pRezzer->GetPSets()) == pRezzer->GetPSets();
+		AppendF(s, "Z %s %.0f %.0f %.0f %d %d %d %d %d %d\n", NameOf(aObjects[i]).c_str(), vPos.x, vPos.y, vPos.z, pRezzer->IsDisabled() ? 1 : 0,
+			bCanDisable ? 1 : 0, pRezzer->IsSpawning() ? 1 : 0, (int)pRezzer->GetPSets(), (int)nPlayerSets, (dwUser & USRFLG_CAN_ACTIVATE) ? 1 : 0);
 	}
 
 	const char* const aszHealth[] = { "CoreDump", "PatchRoutine" };

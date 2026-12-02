@@ -16,6 +16,11 @@ class SecRezzer : public GameBase
 
 		void AddRezPoint(const LTVector& vPos, const LTRotation& rRot);
 
+		bool IsDisabled() const { return m_eState >= kState_Disable; }
+		bool IsIdle() const { return m_eState == kState_Start || m_eState == kState_Ready; }
+		bool IsSpawning() const { return !IsDisabled() && !IsIdle(); }
+		uint8 GetPSets() const { return m_byPSets; }
+
 	protected :
 
 		virtual uint32 EngineMessageFn(uint32 messageID, void *pData, LTFLOAT fData);
