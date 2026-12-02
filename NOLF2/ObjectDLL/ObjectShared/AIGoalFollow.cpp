@@ -66,6 +66,17 @@ void CAIGoalFollow::Load(ILTMessage_Read *pMsg)
 	LOAD_DWORD_CAST(m_eMovement, EnumAnimProp);
 	LOAD_FLOAT(m_fRangeTime);
 	LOAD_FLOAT(m_fRangeSqr);
+
+#ifdef _TRONBUILD
+	// Each retail Follow goal comes with ACTIVATE. A port save from before ACTIVATE can hold
+	// a Follow goal that never activated: the goal sets its target only when it activates.
+	if( !m_hTarget && m_fCurImportance <= 0.f )
+	{
+		m_fCurImportance = m_fBaseImportance;
+		g_pLTServer->CPrint( "AI %s: the save holds a Follow goal that never activated. It gets its base importance, as ACTIVATE gives.",
+			m_pAI->GetName() );
+	}
+#endif
 }
 
 // ----------------------------------------------------------------------- //
