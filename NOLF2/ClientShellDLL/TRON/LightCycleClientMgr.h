@@ -94,6 +94,8 @@ class CLightCycleClientMgr
 			bool				bCrashed;
 			LTVector			vLastHead;		// for the speed estimate of the autopilot
 			float				fSpeed;
+			// The FX of a powerup that this cycle uses. The shield FX loops until the shield is gone.
+			CLIENTFX_LINK		ActiveFX;
 		};
 
 		Cyclist*	FindCyclist(HOBJECT hObj);
@@ -101,11 +103,16 @@ class CLightCycleClientMgr
 		void		RemoveCyclist(uint16 nId);
 		void		ClearCyclists();
 
+		// LT_DEBUG_LIGHTCYCLE: logs a rider move that crosses the local trail as this client draws it.
+		void		LogLocalTrailCrossing(const Cyclist& rider, const LTVector& vTo) const;
 		void		HandleAdd(ILTMessage_Read* pMsg);
 		void		HandleCorner(ILTMessage_Read* pMsg);
 		void		HandleDerez(ILTMessage_Read* pMsg);
 		void		HandlePowerupShow(ILTMessage_Read* pMsg);
 		void		HandlePowerupGive(ILTMessage_Read* pMsg);
+		void		HandleCyclePowerup(ILTMessage_Read* pMsg);
+		void		HandleShieldOff(ILTMessage_Read* pMsg);
+		void		StopActiveFX(Cyclist& cyclist);
 		void		ClearPowerupFX();
 		void		ShowRetailText(int nStringId, uint32 nNameId = 0);
 		void		ShowKindText(ELightCycleTextKind eKind, uint32 nNameId = 0);
@@ -169,6 +176,13 @@ class CLightCycleClientMgr
 		uint8					m_nLocalPowerup;
 		bool					m_bLocalShield;
 		CLIENTFX_LINK			m_ActiveFX;
+		// The trails that the local shield broke before the server tells it: the sever message of the server skips them.
+		struct LocalSever
+		{
+			uint16		nId;
+			LTVector	vPoint;
+		};
+		std::vector<LocalSever>	m_LocalSevers;
 
 		// Missiles in flight: the server decides the hits, the client moves the FX.
 		struct ClientMissile

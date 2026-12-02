@@ -426,6 +426,20 @@ bool CLightCycleMgr::TestBodies(Cyclist* pMover, const LTVector& vFrom, const LT
 	return false;
 }
 
+void CLightCycleMgr::LogPlayerTrailCrossing(const Cyclist* pRider, const LTVector& vTo) const
+{
+	HOBJECT hPlayer = GetPlayerCyclist();
+	if (!hPlayer || pRider->hObject == hPlayer) return;
+	const Cyclist* pPlayer = FindCyclist(hPlayer);
+	if (!pPlayer || pPlayer->Trail.IsDerezzing()) return;
+	LTVector vHit;
+	if (!pPlayer->Trail.Sweep(pRider->vLastPoint, vTo, false, &vHit)) return;
+	bool bShield = pRider->bShield || (pRider->pRider && pRider->pRider->HasLightCycleShield());
+	g_pLTServer->CPrint("LTCYCLE cross %s crosses the player trail at (%.0f %.0f) from (%.0f %.0f) to (%.0f %.0f) shield=%d test=%d t=%.2f",
+		ObjName(pRider->hObject).szName, vHit.x, vHit.z, pRider->vLastPoint.x, pRider->vLastPoint.z, vTo.x, vTo.z, (int)bShield,
+		(int)pRider->bTestCrashes, g_pLTServer->GetTime());
+}
+
 float CLightCycleMgr::GetWallDistance(HOBJECT hObj, const LTVector& vPoint) const
 {
 	float fBest = -1.0f;
@@ -480,6 +494,7 @@ void CLightCycleMgr::Update()
 			else if (vMove.z != 0.0f) pCyclist->vDir = LTVector(0.0f, 0.0f, vMove.z > 0.0f ? 1.0f : -1.0f);
 
 			// Retail tests the bodies for each cycle, the player too (0x1005009f and 0x100502f7).
+			if (m_bDebug) LogPlayerTrailCrossing(pCyclist, vPoint);
 			if (TestBodies(pCyclist, pCyclist->vLastPoint, vPoint))
 			{
 				i++;
@@ -501,6 +516,7 @@ void CLightCycleMgr::Update()
 						i++;
 						continue;
 					}
+					BreakTrailWithShield(pCyclist, m_hLastHitOwner ? FindCyclist(m_hLastHitOwner) : NULL, vHit);
 				}
 			}
 			pCyclist->Trail.SetHead(vPoint);
@@ -579,6 +595,7 @@ void CLightCycleMgr::HandleClientMessage(HCLIENT hSender, ILTMessage_Read* pMsg)
 			LTVector vDir = pMsg->ReadLTVector();
 			// The player holds nothing now. Grab and random can give a new powerup after this.
 			if (pCyclist->pRider) pCyclist->pRider->OnLightCyclePowerupUsed();
+			SendPowerupUsed(hPlayer, nType);
 			// The client applies the turbo and the shield itself. The server keeps the shield for the body test.
 			if (nType == kLCPowerup_Missile) FireMissile(hPlayer, vPoint, vDir);
 			else if (nType == kLCPowerup_TrailSpike) UseTrailSpike(hPlayer, vPoint, vDir);
@@ -588,8 +605,17 @@ void CLightCycleMgr::HandleClientMessage(HCLIENT hSender, ILTMessage_Read* pMsg)
 		break;
 
 		case LCI_SHIELD_GONE:
-			pCyclist->bShield = false;
-			break;
+		{
+			uint16 nHitId = pMsg->Readuint16();
+			LTVector vPoint = pMsg->ReadLTVector();
+			Cyclist* pHit = NULL;
+			for (uint32 i = 0; i < m_Cyclists.size(); i++)
+			{
+				if (m_Cyclists[i]->nId == nHitId) pHit = m_Cyclists[i];
+			}
+			BreakTrailWithShield(pCyclist, pHit, vPoint);
+		}
+		break;
 
 		case LCI_RACE_REPLY:
 			if (pCyclist->pRider)
@@ -674,8 +700,37 @@ void CLightCycleMgr::SeverTrail(Cyclist* pCyclist, const LTVector& vPoint)
 
 	if (m_bDebug)
 	{
-		g_pLTServer->CPrint("LTCYCLE missile severs the trail of %s at (%.0f %.0f)", ObjName(pCyclist->hObject).szName, vPoint.x, vPoint.z);
+		g_pLTServer->CPrint("LTCYCLE sever the trail of %s at (%.0f %.0f)", ObjName(pCyclist->hObject).szName, vPoint.x, vPoint.z);
 	}
+}
+
+void CLightCycleMgr::BreakTrailWithShield(Cyclist* pMover, Cyclist* pHit, const LTVector& vPoint)
+{
+	pMover->bShield = false;
+	if (m_bDebug)
+	{
+		g_pLTServer->CPrint("LTCYCLE the shield of %s breaks the trail of %s at (%.0f %.0f)", ObjName(pMover->hObject).szName,
+			pHit ? ObjName(pHit->hObject).szName : "a loose wall", vPoint.x, vPoint.z);
+	}
+	if (pHit) SeverTrail(pHit, vPoint);
+
+	CAutoMessage cMsg;
+	cMsg.Writeuint8(MID_LIGHT_CYCLE_INFO);
+	cMsg.Writeuint8(LCI_SHIELD_OFF);
+	cMsg.Writeuint16(pMover->nId);
+	g_pLTServer->SendToClient(cMsg.Read(), LTNULL, MESSAGE_GUARANTEED);
+}
+
+void CLightCycleMgr::SendPowerupUsed(HOBJECT hUser, uint8 nType)
+{
+	const Cyclist* pUser = FindCyclist(hUser);
+	if (!pUser || !pUser->bSent || nType >= kLCPowerup_Count) return;
+	CAutoMessage cMsg;
+	cMsg.Writeuint8(MID_LIGHT_CYCLE_INFO);
+	cMsg.Writeuint8(LCI_CYCLE_POWERUP);
+	cMsg.Writeuint16(pUser->nId);
+	cMsg.Writeuint8(nType);
+	g_pLTServer->SendToClient(cMsg.Read(), LTNULL, MESSAGE_GUARANTEED);
 }
 
 void CLightCycleMgr::EndMissile(uint32 i, const LTVector& vPoint)

@@ -1242,6 +1242,7 @@ void AILightCycle::UsePowerup()
 	uint8 nType = m_nHeldPowerup;
 	m_nHeldPowerup = kLCPowerup_None;
 	if (nType >= kLCPowerup_Count) return;
+	g_pLightCycleMgr->SendPowerupUsed(m_hObject, nType);
 	if (s_bDebug)
 	{
 		g_pLTServer->CPrint("LTCYCLE ai %s uses %s in state %d", GetObjectName(m_hObject), g_aszLCPowerupNames[nType], (int)m_eState);

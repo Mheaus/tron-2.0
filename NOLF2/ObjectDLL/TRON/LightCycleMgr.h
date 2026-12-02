@@ -88,6 +88,9 @@ class CLightCycleMgr
 		// and 0x10051824): wall extender, turbo curse, grab, wall reset, force use, random.
 		void	UsePowerup(HOBJECT hUser, uint8 nType);
 
+		// Tells the clients that a cycle uses a powerup: they play its FX on the cycle (retail CSHELL 0x10014a40).
+		void	SendPowerupUsed(HOBJECT hUser, uint8 nType);
+
 		void	HandleClientMessage(HCLIENT hSender, ILTMessage_Read* pMsg);
 
 		// Sends all the cyclists and trails to a client that comes in late, for example after a load.
@@ -135,6 +138,8 @@ class CLightCycleMgr
 		// The body test of a move (retail 0x100bbba0). Returns true if the mover crashes.
 		bool			TestBodies(Cyclist* pMover, const LTVector& vFrom, const LTVector& vTo);
 		bool			IsInvulnerable(const Cyclist* pCyclist) const;
+		// LT_DEBUG_LIGHTCYCLE: logs a rider move that crosses the trail of the player.
+		void			LogPlayerTrailCrossing(const Cyclist* pRider, const LTVector& vTo) const;
 		HOBJECT			GetPlayerCyclist() const;
 		HOBJECT			FindNearestAI(const LTVector& vPoint) const;
 
@@ -149,6 +154,9 @@ class CLightCycleMgr
 
 		void			UpdateMissiles(float fFrameTime);
 		void			SeverTrail(Cyclist* pCyclist, const LTVector& vPoint);
+		// The shield of pMover took a hit on the trail of pHit at vPoint (retail 0x100bb805): the trail
+		// breaks there and the shield is gone. The mover rides on.
+		void			BreakTrailWithShield(Cyclist* pMover, Cyclist* pHit, const LTVector& vPoint);
 		void			EndMissile(uint32 i, const LTVector& vPoint);
 
 		std::vector<Cyclist*>	m_Cyclists;

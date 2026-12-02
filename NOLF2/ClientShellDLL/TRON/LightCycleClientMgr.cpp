@@ -181,6 +181,7 @@ void CLightCycleClientMgr::RemoveCyclist(uint16 nId)
 			{
 				g_pLTClient->CPrint("LTCYCLE client remove id=%d local=%d", (int)nId, (int)m_Cyclists[i]->bLocal);
 			}
+			StopActiveFX(*m_Cyclists[i]);
 			debug_delete(m_Cyclists[i]);
 			m_Cyclists.erase(m_Cyclists.begin() + i);
 			return;
@@ -196,9 +197,11 @@ void CLightCycleClientMgr::ClearCyclists()
 {
 	for (uint32 i = 0; i < m_Cyclists.size(); i++)
 	{
+		StopActiveFX(*m_Cyclists[i]);
 		debug_delete(m_Cyclists[i]);
 	}
 	m_Cyclists.clear();
+	m_LocalSevers.clear();
 	m_bLocalTrailStarted = false;
 }
 
@@ -290,6 +293,8 @@ void CLightCycleClientMgr::OnMessage(ILTMessage_Read* pMsg)
 		case LCI_MISSILE_FIRE:		HandleMissileFire(pMsg);	break;
 		case LCI_MISSILE_END:		HandleMissileEnd(pMsg);	break;
 		case LCI_TRAIL_SEVER:		HandleSever(pMsg);	break;
+		case LCI_CYCLE_POWERUP:		HandleCyclePowerup(pMsg);	break;
+		case LCI_SHIELD_OFF:		HandleShieldOff(pMsg);	break;
 
 		case LCI_TURBO_CURSE:
 		{
@@ -458,6 +463,7 @@ void CLightCycleClientMgr::HandleDerez(ILTMessage_Read* pMsg)
 	}
 	pCyclist->bCrashed = true;
 	pCyclist->Trail.SetHead(vPoint);
+	StopActiveFX(*pCyclist);
 
 	const LIGHTCYCLE_COLOR* pColor = CLightCycleButeMgr::Instance()->GetColor(pCyclist->nColorId);
 	const LIGHTCYCLE_TYPE* pType = pColor ? CLightCycleButeMgr::Instance()->GetType(pColor->nCycleType) : NULL;
@@ -840,6 +846,7 @@ bool CLightCycleClientMgr::OnLocalMove(const LTVector& vFrom, const LTVector& vT
 		bHit = true;
 		vHit = vLooseHit;
 		szHitWhat = "loose wall";
+		nHitRider = -1;
 	}
 
 	if (bHit && m_bLocalShield)
@@ -851,7 +858,18 @@ bool CLightCycleClientMgr::OnLocalMove(const LTVector& vFrom, const LTVector& vT
 		CAutoMessage cMsg;
 		cMsg.Writeuint8(MID_LIGHT_CYCLE_INFO);
 		cMsg.Writeuint8(LCI_SHIELD_GONE);
+		cMsg.Writeuint16(nHitRider >= 0 ? (uint16)nHitRider : (uint16)0xffff);
+		cMsg.WriteLTVector(vHit);
 		g_pLTClient->SendToServer(cMsg.Read(), MESSAGE_GUARANTEED);
+		// Break the trail now: the next move must not hit it before the sever message of the server comes.
+		Cyclist* pHit = nHitRider >= 0 ? FindCyclistById((uint16)nHitRider) : NULL;
+		std::vector<LTVector> cut;
+		if (pHit && pHit->Trail.SeverAt(vHit, cut))
+		{
+			m_LooseWalls.AddSevered(pHit->nColorId, cut, g_pLTClient->GetTime());
+			LocalSever sever = { pHit->nId, vHit };
+			m_LocalSevers.push_back(sever);
+		}
 		m_vLastFloorPoint = vFloorTo;
 		return false;
 	}
@@ -1170,6 +1188,7 @@ void CLightCycleClientMgr::Update()
 			g_pLTClient->GetObjectPos(pCyclist->hObject, &vPos);
 			g_pPhysicsLT->GetObjectDims(pCyclist->hObject, &vDims);
 			vPos.y -= vDims.y;
+			if (m_bDebug) LogLocalTrailCrossing(*pCyclist, vPos);
 			pCyclist->Trail.SetHead(vPos);
 		}
 	}
@@ -1198,6 +1217,22 @@ void CLightCycleClientMgr::Update()
 		LTVector vCamPos;
 		g_pLTClient->GetObjectPos(g_pPlayerMgr->GetCamera(), &vCamPos);
 		g_pLTClient->SetObjectPos(m_hCanvas, &vCamPos);
+	}
+}
+
+void CLightCycleClientMgr::LogLocalTrailCrossing(const Cyclist& rider, const LTVector& vTo) const
+{
+	if (!rider.Trail.HasHead()) return;
+	for (uint32 i = 0; i < m_Cyclists.size(); i++)
+	{
+		const Cyclist* pLocal = m_Cyclists[i];
+		if (!pLocal->bLocal || pLocal->bCrashed || pLocal->Trail.IsDerezzing()) continue;
+		LTVector vHit;
+		if (pLocal->Trail.Sweep(rider.Trail.GetHead(), vTo, false, &vHit))
+		{
+			g_pLTClient->CPrint("LTCYCLE client: rider %d crosses the local trail at (%.0f %.0f) from (%.0f %.0f) to (%.0f %.0f) t=%.2f",
+				(int)rider.nId, vHit.x, vHit.z, rider.Trail.GetHead().x, rider.Trail.GetHead().z, vTo.x, vTo.z, g_pLTClient->GetTime());
+		}
 	}
 }
 
@@ -1558,10 +1593,49 @@ void CLightCycleClientMgr::HandleDialog(ILTMessage_Read* pMsg)
 	}
 }
 
+void CLightCycleClientMgr::StopActiveFX(Cyclist& cyclist)
+{
+	if (cyclist.ActiveFX.IsValid()) g_pClientFXMgr->ShutdownClientFX(&cyclist.ActiveFX);
+}
+
+// Retail CSHELL 0x10014a40 plays WORLDS_lcpowerup_<name>_active on the cycle that uses a powerup.
+void CLightCycleClientMgr::HandleCyclePowerup(ILTMessage_Read* pMsg)
+{
+	uint16 nId = pMsg->Readuint16();
+	uint8 nType = pMsg->Readuint8();
+	Cyclist* pCyclist = FindCyclistById(nId);
+	// The local cycle plays its FX when the player uses the powerup.
+	if (!pCyclist || pCyclist->bLocal || pCyclist->bCrashed || !pCyclist->hObject || nType >= kLCPowerup_Count) return;
+
+	StopActiveFX(*pCyclist);
+	char szFX[64];
+	LTSNPrintF(szFX, sizeof(szFX), "WORLDS_LCPowerup_%s_active", g_aszLCPowerupNames[nType]);
+	CLIENTFX_CREATESTRUCT fxInit(szFX, nType == kLCPowerup_Shield ? FXFLAG_LOOP : 0, pCyclist->hObject);
+	g_pClientFXMgr->CreateClientFX(&pCyclist->ActiveFX, fxInit, LTTRUE);
+	if (m_bDebug) g_pLTClient->CPrint("LTCYCLE client: rider %d uses %s, FX %s", (int)nId, g_aszLCPowerupNames[nType], szFX);
+}
+
+void CLightCycleClientMgr::HandleShieldOff(ILTMessage_Read* pMsg)
+{
+	uint16 nId = pMsg->Readuint16();
+	Cyclist* pCyclist = FindCyclistById(nId);
+	if (!pCyclist || pCyclist->bLocal) return;
+	StopActiveFX(*pCyclist);
+	if (m_bDebug) g_pLTClient->CPrint("LTCYCLE client: the shield of rider %d is gone", (int)nId);
+}
+
 void CLightCycleClientMgr::HandleSever(ILTMessage_Read* pMsg)
 {
 	uint16 nId = pMsg->Readuint16();
 	LTVector vPoint = pMsg->ReadLTVector();
+	for (uint32 i = 0; i < m_LocalSevers.size(); i++)
+	{
+		if (m_LocalSevers[i].nId == nId && m_LocalSevers[i].vPoint.DistSqr(vPoint) < 1.0f)
+		{
+			m_LocalSevers.erase(m_LocalSevers.begin() + i);
+			return;
+		}
+	}
 	Cyclist* pCyclist = FindCyclistById(nId);
 	if (!pCyclist) return;
 

@@ -43,8 +43,9 @@ class CLightCycleTrail
 		// move is nHalfWidth units wide on each side. A touch is a hit. bOwnTrail is as in Sweep.
 		bool	SweepWide(const LTVector& vFrom, const LTVector& vTo, int nHalfWidth, bool bOwnTrail, LTVector* pvHit) const;
 
-		// Cuts the trail at the wall segment nearest to vPoint. The trail keeps the part from vPoint to the head.
-		// rCut gets the corners of the cut part, from the tail to vPoint. Returns false if the trail has no segment.
+		// Cuts the trail at the wall segment nearest to vPoint, with a gap of LIGHTCYCLE_SEVER_GAP on each side.
+		// The trail keeps the part after the gap, up to the head.
+		// rCut gets the corners of the cut part, from the tail to the gap. Returns false if the trail has no segment.
 		bool	SeverAt(const LTVector& vPoint, std::vector<LTVector>& rCut);
 
 		// Distance on the XZ plane from a point to the nearest wall segment, or a negative value if there is none.
