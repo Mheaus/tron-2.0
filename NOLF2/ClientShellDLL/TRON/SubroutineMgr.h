@@ -27,6 +27,7 @@
 #include <string>
 #include "ltbasetypes.h"
 #include "ScreenSpriteMgr.h"
+#include "ClientServerShared.h"
 
 #define SUBROUTINE_DEFAULT_FILE		"Attributes\\Subroutines.txt"
 #define SUBROUTINE_MAX_NAME			32
@@ -247,13 +248,19 @@ public:
 
 	// To set the system memory configuration (bad blocks, base code, etc...)
 	bool				SetSystemMemoryConfiguration(const char* pSystemMemoryConfig);
-	void				AddBadBlock(int iSectorNumber);	// create a subroutine that's unusable
+	void				AddBadBlock(int iSectorNumber);
+	// Retail 10092df0: infected ammo hits the player (message MID_HIT_BY_CORRUPTION).
+	void				HitByCorruption();	// create a subroutine that's unusable
 	void				AddBaseCodeBlock(int iSectorNumber, bool bPrev, bool bNext); // create a subroutine that's unusable
 
 	// Inventory of the player: subroutines, procedurals and primitives.
 	void				ResetPlayerInventory();
 	void				SaveInventory(ILTMessage_Write *pMsg);
 	void				LoadInventory(ILTMessage_Read *pMsg);
+
+	// Retail 1009e640, 1009e735 and 1009ddc4: only a new mission resets the system memory.
+	void				SetSaveDataState(SaveDataState eState) { m_eSaveDataState = eState; }
+	void				OnEnterWorld(const char* pSystemMemoryConfig, bool bNewMission);
 
 	// Retail 10094780: the filled part of the corruption cells, 0 to 1.
 	float				GetCorruptionFactor(const PlayerSubroutine *pSub) const;
@@ -275,11 +282,13 @@ protected:
 	PlayerSubroutine*	FindSubroutineAtSlot(int nSlot) const;
 	void				UpdateCorruption(float fDeltaTime);
 	void				InfectSlot(int nSlot, int nDir, const PlayerSubroutine *pSource);
+	float				GetViralShieldProtection() const;
 
 	float				m_afSpreadTime[4];	// [Corruption] SpreadTime, seconds per cell by difficulty
 	bool				m_abSlotDone[kMemorySlots];
 
 	char				* m_SystemMemoryArray;
+	SaveDataState		m_eSaveDataState;
 
 	typedef std::vector<TronSubroutine *> SubroutineArray;
 	SubroutineArray m_SubroutineArray;

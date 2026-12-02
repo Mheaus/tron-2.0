@@ -15,7 +15,7 @@
 
 static const char* s_szVersion		= "TRON Build 20 (05/09/02) DO NOT DISTRIBUTE";
 static const char* s_szBuild		= "Build 20 (05/09/02)";
-static const uint32 s_nSaveVersion  = 23;
+static const uint32 s_nSaveVersion  = 32;
 static const char* s_szNetVersion	= "1.0.0.0";
 // The retail game uses this name for the GameSpy server list.
 static const char* s_szNetGameName	= "tron20";
@@ -62,6 +62,15 @@ const CVersionMgr::TSaveVersion CVersionMgr::kSaveVersion__TronRatings = 20;
 const CVersionMgr::TSaveVersion CVersionMgr::kSaveVersion__TronThorneHitBox = 21;
 const CVersionMgr::TSaveVersion CVersionMgr::kSaveVersion__TronAttackSide = 22;
 const CVersionMgr::TSaveVersion CVersionMgr::kSaveVersion__TronPowerArmor = 23;
+const CVersionMgr::TSaveVersion CVersionMgr::kSaveVersion__TronClientWeaponState = 24;
+const CVersionMgr::TSaveVersion CVersionMgr::kSaveVersion__TronCounterStart = 25;
+const CVersionMgr::TSaveVersion CVersionMgr::kSaveVersion__TronPlayerPings = 26;
+const CVersionMgr::TSaveVersion CVersionMgr::kSaveVersion__TronWeaponEnergyDrain = 27;
+const CVersionMgr::TSaveVersion CVersionMgr::kSaveVersion__TronDiscFlight = 28;
+const CVersionMgr::TSaveVersion CVersionMgr::kSaveVersion__TronFalseConditions = 29;
+const CVersionMgr::TSaveVersion CVersionMgr::kSaveVersion__TronSystemBlocks = 30;
+const CVersionMgr::TSaveVersion CVersionMgr::kSaveVersion__TronWeaponLock = 31;
+const CVersionMgr::TSaveVersion CVersionMgr::kSaveVersion__TronProjectileCorrode = 32;
 const CVersionMgr::TSaveVersion CVersionMgr::kSaveVersion__CurrentBuild = s_nSaveVersion;
 
 CVersionMgr* g_pVersionMgr = NULL;

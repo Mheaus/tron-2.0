@@ -108,6 +108,24 @@ class CVersionMgr
 		static const TSaveVersion	kSaveVersion__TronAttackSide;
 		// Tron port saves from this version on store the retail power armor fields and the volume lock of the AI movement.
 		static const TSaveVersion	kSaveVersion__TronPowerArmor;
+		// Tron port saves from this version on store the state of the Ball, Prankster and Suffusion client weapons.
+		static const TSaveVersion	kSaveVersion__TronClientWeaponState;
+		// Tron port saves from this version on store the ping list of the player.
+		static const TSaveVersion	kSaveVersion__TronPlayerPings;
+		// Tron port saves from this version on store the starting value of an EventCounter.
+		static const TSaveVersion	kSaveVersion__TronCounterStart;
+		// Tron port saves from this version on store the energy drain of the Suffusion client weapon.
+		static const TSaveVersion	kSaveVersion__TronWeaponEnergyDrain;
+		// Tron port saves from this version on store the discs in flight and the hit list of a projectile.
+		static const TSaveVersion	kSaveVersion__TronDiscFlight;
+		// Tron port saves from this version on store the false conditions of the items of an archive bin and a core dump.
+		static const TSaveVersion	kSaveVersion__TronFalseConditions;
+		// Tron port saves from this version on store the bad blocks and the base code of the system memory.
+		static const TSaveVersion	kSaveVersion__TronSystemBlocks;
+		// Tron port saves from this version on store the weapon lock of the client.
+		static const TSaveVersion	kSaveVersion__TronWeaponLock;
+		// Tron port saves from this version on store the Corrode damage of a projectile.
+		static const TSaveVersion	kSaveVersion__TronProjectileCorrode;
 #endif
 	private:
 		static const TSaveVersion	kSaveVersion__CurrentBuild;

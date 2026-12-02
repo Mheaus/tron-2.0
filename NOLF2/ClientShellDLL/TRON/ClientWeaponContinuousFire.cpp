@@ -144,11 +144,29 @@ void CClientWeaponContinuousFireBase::StopContinuousFire()
 	m_bContinuousFire = false;
 	UseEnergy( m_fEnergyToSend );
 	m_fEnergyToSend = 0.0f;
+	SendContinuousFireRelease();
 
 	if ( IsContinuousFireTraceOn() )
 	{
 		g_pLTClient->CPrint( "LTWPN continuous stop weapon=%s", m_pWeapon ? m_pWeapon->szName : "" );
 	}
+}
+
+// Retail sends message 140 to its server fire helper. The port fires from the
+// client, so the player object gets the release and tells the damaged AIs.
+void CClientWeaponContinuousFireBase::SendContinuousFireRelease()
+{
+	if ( !m_pAmmo || m_pAmmo->eProgDamageType == DT_UNSPECIFIED )
+	{
+		return;
+	}
+
+	CAutoMessage cMsg;
+	cMsg.Writeuint8( MID_OBJECT_MESSAGE );
+	cMsg.WriteObject( g_pLTClient->GetClientObject() );
+	cMsg.Writeuint32( MID_CONTINUOUS_FIRE_RELEASE );
+	cMsg.Writeuint8( (uint8)m_pAmmo->eProgDamageType );
+	g_pLTClient->SendToServer( cMsg.Read(), MESSAGE_GUARANTEED );
 }
 
 void CClientWeaponContinuousFireBase::DrainEnergy( float fAmount )
@@ -207,6 +225,61 @@ void CClientWeaponContinuousFireBase::FireContinuousShot()
 	}
 
 	OnContinuousShot( bHitCharacter ? hObjectImpact : INVALID_HOBJECT, fShotTime );
+}
+
+WeaponState CClientWeaponEnergyClaw::Update( bool bFire, FireType eFireType )
+{
+	UpdateInRangeFX();
+	return CClientWeaponContinuousFireBase::Update( bFire, eFireType );
+}
+
+void CClientWeaponEnergyClaw::UpdateInRangeFX()
+{
+	if ( !g_pSubroutineMgr || !m_bVisible )
+	{
+		return;
+	}
+	const int nFX = (int)g_pSubroutineMgr->GetInstalledSubroutineValue( "Energy_claw", "InRangePVAttachFX", -1.0f );
+	if ( nFX < 0 || nFX >= WM_MAX_PV_ATTACH_CLIENTFX )
+	{
+		return;
+	}
+	if ( m_nInRangeFX >= 0 && m_nInRangeFX != nFX )
+	{
+		SetPVAttachClientFXVisible( m_nInRangeFX, true );
+	}
+	m_nInRangeFX = nFX;
+
+	bool bInRange = false;
+	LTVector vU, vR, vF, vPos;
+	if ( GetFireVectors( &vU, &vR, &vF, &vPos ) )
+	{
+		const float fRange = g_pSubroutineMgr->GetInstalledSubroutineValue( "Energy_claw", "Range", GetVectorRange() );
+		const HOBJECT hTarget = FindCharacterOnPath( vPos, vF, fRange );
+		bInRange = ( INVALID_HOBJECT != hTarget ) && g_pGameClientShell->GetSFXMgr()->GetCharacterFX( hTarget );
+	}
+	SetPVAttachClientFXVisible( nFX, bInRange );
+}
+
+void CClientWeaponEnergyClaw::SetPVAttachClientFXVisible( int nFX, bool bVisible )
+{
+	CLIENTFX_LINK &link = m_PVAttachClientFX[ nFX ];
+	if ( !link.IsValid() || link.GetInstance()->m_bShow == bVisible )
+	{
+		return;
+	}
+	if ( bVisible )
+	{
+		link.GetInstance()->Show();
+	}
+	else
+	{
+		link.GetInstance()->Hide();
+	}
+	if ( IsContinuousFireTraceOn() )
+	{
+		g_pLTClient->CPrint( "LTWPN claw in-range fx %d visible=%d", nFX, bVisible ? 1 : 0 );
+	}
 }
 
 void CClientWeaponEnergyClaw::OnContinuousShot( HOBJECT hObjectImpact, float fShotTime )

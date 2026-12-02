@@ -382,6 +382,9 @@ struct AMMO
 	IMPACTFX       *pUWImpactFX;			// Points at CFXButeMgr::m_ImpactFXList element
 	IMPACTFX       *pRicochetFX;			// Points at CFXButeMgr::m_ImpactFXList element
 	IMPACTFX       *pBlockedFX;				// Points at CFXButeMgr::m_ImpactFXList element
+#ifdef _TRONBUILD
+	IMPACTFX       *pDeadlyBlockedFX;		// Points at CFXButeMgr::m_ImpactFXList element
+#endif
 	IMPACTFX       *pMoveableImpactOverrideFX; // Points at CFXButeMgr::m_MoveableImpactOverrideFXName element
 	FIREFX         *pFireFX;				// Points at CFXButeMgr::m_FireFXList element
 	WEAPONANIS     *pAniOverrides;			// Points at m_pWeaponAnisList element

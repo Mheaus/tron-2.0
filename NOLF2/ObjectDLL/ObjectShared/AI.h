@@ -298,6 +298,8 @@ class CAI : public CCharacter, public IAISensing
         LTBOOL HasDangerousWeapon();
 
 #ifdef _TRONBUILD
+		const AIBM_Template* GetTronAITemplate() const { return m_pAITemplate; }
+
 		// Retail Tron attack sides, from the AttackLeftMaxDist, AttackRightMaxDist and
 		// AttackCenterMaxDist brain data. The target visibility test starts at the current side.
 		void InitAttackSides();

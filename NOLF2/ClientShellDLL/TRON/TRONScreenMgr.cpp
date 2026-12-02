@@ -27,7 +27,18 @@
 #include "ScreenSave.h"
 
 //under multi
+#include "ScreenPlayer.h"
 #include "ScreenHost.h"
+#include "ScreenHostConnection.h"
+#include "ScreenHostGame.h"
+#include "ScreenHostMaps.h"
+#include "ScreenLightCycleCircuit.h"
+#include "ScreenLightCycleVictory.h"
+#include "ScreenLightCyclePlayerConfig.h"
+#include "ScreenLightCycleCustomMaps.h"
+#include "ScreenLightCycleCustomGame.h"
+#include "ScreenJoinServerList.h"
+#include "ScreenServerInfo.h"
 #include "ScreenJoin.h"
 #include "ScreenJoinLAN.h"
 
@@ -80,17 +91,10 @@ CTronScreenMgr::CTronScreenMgr()
 {
 	m_eCurrentScreenID = SCREEN_ID_NONE;
 	m_eLastScreenID = SCREEN_ID_NONE;
-
-	// This is a temporary wav file sound until we
-	// get a real direct music solution in... 
-	// Which is already hooked up in interfacemgr
-	// (SetMenuMusic())
-	m_hMenuSnd = LTNULL;
 }
 
 CTronScreenMgr::~CTronScreenMgr()
 {
-	KillMenuMusic();
 }
 
 
@@ -162,8 +166,26 @@ void CTronScreenMgr::AddScreen(eScreenID screenID)
 	case SCREEN_ID_SAVE:
 		pScreen = debug_new(CScreenSave);
 		break;
+	case SCREEN_ID_PLAYER:
+		pScreen = debug_new(CScreenPlayer);
+		break;
 	case SCREEN_ID_HOST:
 		pScreen = debug_new(CScreenHost);
+		break;
+	case SCREEN_ID_HOST_CONNECTION:
+		pScreen = debug_new(CScreenHostConnection);
+		break;
+	case SCREEN_ID_HOST_GAME:
+		pScreen = debug_new(CScreenHostGame);
+		break;
+	case SCREEN_ID_HOST_MAPS:
+		pScreen = debug_new(CScreenHostMaps);
+		break;
+	case SCREEN_ID_JOIN_SERVER_LIST:
+		pScreen = debug_new(CScreenJoinServerList);
+		break;
+	case SCREEN_ID_SERVER_INFO:
+		pScreen = debug_new(CScreenServerInfo);
 		break;
 	case SCREEN_ID_HOST_MISSION:
 		pScreen = debug_new(CScreenHostMission);
@@ -222,6 +244,21 @@ void CTronScreenMgr::AddScreen(eScreenID screenID)
 	case SCREEN_ID_POSTLOAD:
 		pScreen = debug_new(CScreenPostload);
 		break;
+	case SCREEN_ID_LIGHTCYCLE_CIRCUIT:
+		pScreen = debug_new(CScreenLightCycleCircuit);
+		break;
+	case SCREEN_ID_LIGHTCYCLE_PLAYER_CONFIG:
+		pScreen = debug_new(CScreenLightCyclePlayerConfig);
+		break;
+	case SCREEN_ID_LIGHTCYCLE_VICTORY:
+		pScreen = debug_new(CScreenLightCycleVictory);
+		break;
+	case SCREEN_ID_LIGHTCYCLE_CUSTOM_MAP:
+		pScreen = debug_new(CScreenLightCycleCustomMaps);
+		break;
+	case SCREEN_ID_LIGHTCYCLE_CUSTOM_GAME:
+		pScreen = debug_new(CScreenLightCycleCustomGame);
+		break;
 	default:
 		break;
 	}
@@ -249,27 +286,4 @@ uint16 CTronScreenMgr::GetScreenIDFromName(char * pName)
 			return (i);
 	}
 	return 999;
-}
-
-void CTronScreenMgr::ExitScreens()
-{
-	KillMenuMusic();
-	CScreenMgr::ExitScreens();
-}
-
-void CTronScreenMgr::PlayMenuMusic()
-{
-	if(!m_hMenuSnd)
-	{
-		m_hMenuSnd = g_pClientSoundMgr->PlaySoundLocal("Music/TronTheme.wav", SOUNDPRIORITY_PLAYER_HIGH, PLAYSOUND_LOOP | PLAYSOUND_GETHANDLE);
-	}
-}
-
-void CTronScreenMgr::KillMenuMusic()
-{
-	if(m_hMenuSnd)
-	{
-		g_pLTClient->SoundMgr()->KillSound(m_hMenuSnd);
-		m_hMenuSnd = NULL;
-	}
 }

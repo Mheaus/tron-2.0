@@ -40,6 +40,7 @@
 #include "HUDSubChooser.h"
 #include "HUDCamFX.h"
 #include "HUDProfiler.h"
+#include "HUDAnnouncementMsgQueue.h"
 #include "InterfaceResMgr.h"
 
 // Scale for HUD sizes (font heights, icon sizes, gaps). Retail scales them by the width ratio.
@@ -69,11 +70,17 @@ public:
 	~CTronHUDMgr();
 
 	LTBOOL		Init();
+	void		Render();
 	CHUDPings*	GetPings() { return &m_Pings; }
 	CHUDProcedurals*	GetProcedurals() { return &m_Procedurals; }
 	CHUDArmor*	GetArmor() { return &m_Armor; }
 
 protected:
+
+	void		UpdateLightCycleMode();
+	void		SetLightCycleMode(bool bOn);
+
+	bool				m_bLightCycleMode;
 
 	CHUDCrosshair		m_Crosshair;
 	CHUDWeapons			m_Weapons;
@@ -97,6 +104,7 @@ protected:
 	CHUDSubChooser		m_SubChooser;
 	CHUDCamFX			m_CamFX;
 	CHUDProfiler		m_Profiler;
+	CHUDAnnouncementMsgQueue	m_AnnouncementMsgs;
 };
 extern CHUDCrosshair*		g_pCrosshair;
 

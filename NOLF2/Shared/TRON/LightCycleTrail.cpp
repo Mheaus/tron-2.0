@@ -181,6 +181,75 @@ bool CLightCycleTrail::Sweep(const LTVector& vFrom, const LTVector& vTo, bool bO
 	return fBest >= 0.0f;
 }
 
+bool CLightCycleTrail::SweepWide(const LTVector& vFrom, const LTVector& vTo, int nHalfWidth, bool bOwnTrail, LTVector* pvHit) const
+{
+	uint32 nSegments = GetNumSegments();
+	if (bOwnTrail)
+	{
+		nSegments = (nSegments > 2) ? nSegments - 2 : 0;
+	}
+
+	const int w = nHalfWidth;
+	const int fx = (int)vFrom.x, fz = (int)vFrom.z, tx = (int)vTo.x, tz = (int)vTo.z;
+	const int nMoveMinX = LTMIN(fx, tx), nMoveMaxX = LTMAX(fx, tx);
+	const int nMoveMinZ = LTMIN(fz, tz), nMoveMaxZ = LTMAX(fz, tz);
+
+	bool bHit = false;
+	float fBest = 0.0f;
+	for (uint32 i = 0; i < nSegments; i++)
+	{
+		LTVector vA, vB;
+		GetSegment(i, vA, vB);
+		if (fabsf(vA.y - vFrom.y) > LIGHTCYCLE_WALL_LEVEL_DIFF) continue;
+
+		const int ax = (int)vA.x, az = (int)vA.z, bx = (int)vB.x, bz = (int)vB.z;
+		const int nSegMinX = LTMIN(ax, bx), nSegMaxX = LTMAX(ax, bx);
+		const int nSegMinZ = LTMIN(az, bz), nSegMaxZ = LTMAX(az, bz);
+		LTVector vHit(vTo.x, vTo.y, vTo.z);
+
+		if (ax == bx)
+		{
+			if (fx == tx)
+			{
+				if (tx - w > ax || tx + w < ax) continue;
+				if (nMoveMinZ > nSegMaxZ || nMoveMaxZ < nSegMinZ) continue;
+				vHit.z = (float)((tz > fz) ? LTMAX(fz, nSegMinZ) : LTMIN(fz, nSegMaxZ));
+			}
+			else
+			{
+				if (tz - w > nSegMaxZ || tz + w < nSegMinZ) continue;
+				if (nMoveMinX > ax || nMoveMaxX < ax) continue;
+				vHit.x = (float)ax;
+			}
+		}
+		else
+		{
+			if (fz == tz)
+			{
+				if (tz - w > az || tz + w < az) continue;
+				if (nMoveMinX > nSegMaxX || nMoveMaxX < nSegMinX) continue;
+				vHit.x = (float)((tx > fx) ? LTMAX(fx, nSegMinX) : LTMIN(fx, nSegMaxX));
+			}
+			else
+			{
+				if (tx - w > nSegMaxX || tx + w < nSegMinX) continue;
+				if (nMoveMinZ > az || nMoveMaxZ < az) continue;
+				vHit.z = (float)az;
+			}
+		}
+
+		vHit.y = vA.y;
+		float fDist = vFrom.DistSqr(vHit);
+		if (!bHit || fDist < fBest)
+		{
+			bHit = true;
+			fBest = fDist;
+			if (pvHit) *pvHit = vHit;
+		}
+	}
+	return bHit;
+}
+
 bool CLightCycleTrail::SeverAt(const LTVector& vPoint, std::vector<LTVector>& rCut)
 {
 	rCut.clear();

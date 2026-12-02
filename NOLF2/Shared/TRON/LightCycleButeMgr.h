@@ -157,6 +157,49 @@ struct LIGHTCYCLE_DIALOG_PARAMS
 	float	fSoundRadius;
 };
 
+// [ShadeN]: a cycle that the player can choose in the light cycle game.
+struct LIGHTCYCLE_SHADE
+{
+	int		nNameId;
+	int		nLockedNameId;
+	char	szRegular[LIGHTCYCLE_MAX_NAME];
+	char	szSuper[LIGHTCYCLE_MAX_NAME];
+};
+
+#define LIGHTCYCLE_NUM_GAME_VALUES	4
+
+// The kinds of [TextIds], in the order of the retail key table (CSHELL.DLL 0x101e32b4).
+enum ELightCycleTextKind
+{
+	kLCText_ActivateGrabFromCyclist = 0,
+	kLCText_ActivateGrabFromSelf,
+	kLCText_ActivateGrabFromFloor,
+	kLCText_ActivateForceUse,
+	kLCText_ActivateTrailReset,
+	kLCText_ActivateTurboCurse,
+	kLCText_AnnouncePowerupGrab,
+	kLCText_AnnounceWallReset,
+	kLCText_AnnounceTurboCurse,
+	kLCText_DerezzLocalCyclist,
+	kLCText_DerezzGenericCyclist,
+	kLCText_AcquireTurboCurse,
+	kLCText_AcquireMissileBlaster,
+	kLCText_AcquireWallReset,
+	kLCText_AcquirePowerupGrab,
+	kLCText_AcquireWallSpike,
+	kLCText_AcquireTurboBoost,
+	kLCText_AcquireWallExtender,
+	kLCText_AcquireShieldBreak,
+	kLCText_AcquireForceUse,
+	kLCText_ActivateShieldBreak,
+	kLCText_ActivateTurboBoost,
+	kLCText_ActivateMissileBlaster,
+	kLCText_ActivateWallSpike,
+	kLCText_ActivateWallExtender,
+	kLCText_Count,
+	kLCText_None = kLCText_Count,
+};
+
 class CLightCycleButeMgr : public CGameButeMgr
 {
 	public :
@@ -179,25 +222,49 @@ class CLightCycleButeMgr : public CGameButeMgr
 		const LIGHTCYCLE_MOD*	GetMod(int nId) const;
 
 		// Returns false and logs if the color names a missing type or mod.
+		// Retail multiplies the base, min and manual speeds by the game speed scalar (OBJECT.LTO 0x100bb0fa).
 		bool	GetSpeeds(const LIGHTCYCLE_COLOR* pColor, LIGHTCYCLE_SPEEDS& speeds) const;
+
+		// [GameSpeedScalars] and [TrailLengthValues]: the values of the light cycle game, slow to fast.
+		float	GetGameSpeedScalar(int nId) const;
+		float	GetTrailLengthValue(int nId) const;
+
+		// The light cycle game sets these for each wave. Default: scalar 1, the trail length of the cycle type.
+		void	SetGameSettings(float fSpeedScalar, float fTrailLength) { m_fSpeedScalar = fSpeedScalar; m_fTrailLength = fTrailLength; }
+		float	GetSpeedScalar() const { return m_fSpeedScalar; }
+		float	GetMaxTrailLength(const LIGHTCYCLE_TYPE* pType) const;
+
+		int		GetNumShades() const { return (int)m_Shades.size(); }
+		const LIGHTCYCLE_SHADE*	GetShade(int nIndex) const;
 
 		int		GetNumColors() const { return (int)m_Colors.size(); }
 
 		const LIGHTCYCLE_DIALOG_PARAMS&	GetDialogParams() const { return m_DialogParams; }
 		const LIGHTCYCLE_DIALOG*		GetDialog(int nId) const;
 
+		// A random string id of the [TextIds] keys <Kind>0..N, as retail (CSHELL.DLL 0x100453e0). 0: none.
+		int		GetTextId(ELightCycleTextKind eKind) const;
+
 	private :
 
 		float	ReadFloat(const char* szTag, const char* szKey);
 		void	ReadString(const char* szTag, const char* szKey, char* szOut, uint32 nSize);
 		void	ReadDialogs();
+		void	ReadGameValues();
+		void	ReadTextIds();
 
 		LIGHTCYCLE_GLOBALS					m_Globals;
 		std::vector<LIGHTCYCLE_TYPE*>		m_Types;
 		std::vector<LIGHTCYCLE_MOD*>		m_Mods;
 		std::vector<LIGHTCYCLE_COLOR*>		m_Colors;
 		std::vector<LIGHTCYCLE_DIALOG*>		m_Dialogs;
+		std::vector<LIGHTCYCLE_SHADE>		m_Shades;
+		float								m_aGameSpeedScalars[LIGHTCYCLE_NUM_GAME_VALUES];
+		float								m_aTrailLengthValues[LIGHTCYCLE_NUM_GAME_VALUES];
+		float								m_fSpeedScalar;
+		float								m_fTrailLength;
 		LIGHTCYCLE_DIALOG_PARAMS			m_DialogParams;
+		std::vector<int>					m_TextIds[kLCText_Count];
 		int									m_nMissingKeys;
 };
 

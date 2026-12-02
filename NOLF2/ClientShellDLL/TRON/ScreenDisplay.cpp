@@ -13,6 +13,7 @@
 #include "ScreenMgr.h"
 #include "ScreenCommands.h"
 #include "ClientRes.h"
+#include "RetailStrings.h"
 
 #include "GameClientShell.h"
 #include "GameSettings.h"
@@ -20,6 +21,12 @@ extern CGameClientShell* g_pGameClientShell;
 
 namespace
 {
+	enum
+	{
+		kStrSynchronization = 538,
+		kStrHelpSynchronization = 539,
+	};
+
 	int kGap = 0;
 	int kWidth = 100;
 	void AreYouSureCallBack(LTBOOL bReturn, void *pData)
@@ -138,6 +145,7 @@ CScreenDisplay::CScreenDisplay()
 
     m_pResolutionCtrl   = LTNULL;
 	m_pHardwareCursor	= LTNULL;
+	m_bVSync			= LTTRUE;
 }
 
 CScreenDisplay::~CScreenDisplay()
@@ -163,6 +171,9 @@ LTBOOL CScreenDisplay::Build()
 
 	// Setup the resolution control based on the current renderer
 	SetupResolutionCtrl();
+
+	AddToggle(RetailString(kStrSynchronization).c_str(), kStrHelpSynchronization, kGap, &m_bVSync);
+	m_RetailHelp.Use(kStrHelpSynchronization);
 
 	m_pHardwareCursor = AddToggle(IDS_HARDWARE_CURSOR,IDS_HELP_HARDWARE_CURSOR,kGap,&m_bHardwareCursor);
 
@@ -312,6 +323,36 @@ void CScreenDisplay::GetRendererData()
 	SortRenderModes();
 }
 
+// The list shows only 4:3 modes. If the game runs in another mode, the list must
+// contain it. If not, leaving the screen applies the first mode of the list.
+void CScreenDisplay::AddModeIfMissing(const RMode &mode)
+{
+	for (uint32 i = 0; i < m_rendererData.m_resolutionArray.GetSize(); i++)
+	{
+		const ScreenDisplayResolution &res = m_rendererData.m_resolutionArray[i];
+		if (res.m_dwWidth == mode.m_Width && res.m_dwHeight == mode.m_Height && res.m_dwBitDepth == mode.m_BitDepth)
+			return;
+	}
+
+	g_pLTClient->CPrint("ScreenDisplay: the current mode %ux%ux%u is not in the 4:3 list; added to keep it.",
+		mode.m_Width, mode.m_Height, mode.m_BitDepth);
+
+	if (!m_rendererData.m_description[0])
+	{
+		m_rendererData.m_bHWTnL = mode.m_bHWTnL;
+		SAFE_STRCPY(m_rendererData.m_description, mode.m_Description);
+		SAFE_STRCPY(m_rendererData.m_internalName, mode.m_InternalName);
+	}
+
+	ScreenDisplayResolution resolution;
+	resolution.m_dwWidth = mode.m_Width;
+	resolution.m_dwHeight = mode.m_Height;
+	resolution.m_dwBitDepth = mode.m_BitDepth;
+	m_rendererData.m_resolutionArray.Add(resolution);
+	SortRenderModes();
+	SetupResolutionCtrl();
+}
+
 // Sort the render resolution based on screen width and height
 void CScreenDisplay::SortRenderModes()
 {
@@ -380,6 +421,7 @@ void CScreenDisplay::OnFocus(LTBOOL bFocus)
 		pProfile->SetDisplay();
 
 		m_bHardwareCursor = pProfile->m_bHardwareCursor;
+		m_bVSync = pProfile->m_bVSync;
 
 
 		float gamma = pProfile->m_fGamma;
@@ -393,6 +435,7 @@ void CScreenDisplay::OnFocus(LTBOOL bFocus)
 		// The current render mode
 		RMode currentMode;
 		g_pLTClient->GetRenderMode(&currentMode);
+		AddModeIfMissing(currentMode);
 
 		// Set the renderer controls so that they match the currently selected renderer
 		unsigned int i;
@@ -423,6 +466,7 @@ void CScreenDisplay::OnFocus(LTBOOL bFocus)
 		{
 
 			pProfile->m_bHardwareCursor = m_bHardwareCursor;
+			pProfile->m_bVSync = m_bVSync;
 			pProfile->m_fGamma = ConvertToGamma(m_nGamma);
 			// Set the render mode if we are losing focus
 			if (m_pResolutionCtrl)
@@ -634,3 +678,9 @@ void CScreenDisplay::ConfirmHardwareCursor(LTBOOL bReturn)
 }
 
 
+
+void CScreenDisplay::GetHelpString(uint32 dwHelpId, uint16 nControlIndex, char *buffer, int bufLen)
+{
+	if (!m_RetailHelp.Get(dwHelpId, buffer, bufLen))
+		CBaseScreen::GetHelpString(dwHelpId, nControlIndex, buffer, bufLen);
+}

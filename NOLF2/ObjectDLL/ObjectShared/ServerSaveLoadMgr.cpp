@@ -592,6 +592,12 @@ bool CServerSaveLoadMgr::CanSaveGame()	const
 	if (g_pGameServerShell->IsPerformanceTest()) 
 		return false;
 
+#ifdef _TRONBUILD
+	// Retail: no save, and so no autosave, in light cycle play.
+	if( g_pGameServerShell->GetServerGameOptions( ).m_LightCycle.nMode != kLCGameMode_None )
+		return false;
+#endif
+
 
 	// Handle single player.
 	if( !IsMultiplayerGame( ))

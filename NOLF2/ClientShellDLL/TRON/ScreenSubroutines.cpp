@@ -297,6 +297,19 @@ LTBOOL CScreenSubroutines::Build()
 	return LTTRUE;
 }
 
+void CScreenSubroutines::ScreenDimsChanged()
+{
+	CBaseScreen::ScreenDimsChanged();
+
+	m_SystemMemoryCtrl.ApplyScreenLayout();
+	m_CombatCtrl.ApplyScreenLayout();
+	m_DefenseCtrl.ApplyScreenLayout();
+	m_UtilityCtrl.ApplyScreenLayout();
+	for (int i = 0; i < (int)ARRAY_LEN(m_ProcCtrl); i++)
+		m_ProcCtrl[i].ApplyScreenLayout();
+	m_OptimizerCtrl.ApplyScreenLayout();
+}
+
 // ----------------------------------------------------------------------- //
 //
 //	ROUTINE:	CScreenSubroutines::OnFocus
@@ -2585,6 +2598,29 @@ HOBJECT CScreenSubroutines::CreateMenuPiece(INT_MENUPIECE * pSubModel, bool bVis
 //
 // ----------------------------------------------------------------------- //
 
+// The interface manager draws the 3D pieces before it calls Render. Put the pieces on
+// their sockets here, before the draw. If not, they show where the sockets were one frame before.
+bool CScreenSubroutines::UpdateInterfaceSFX()
+{
+	bool bResult = CBaseScreen::UpdateInterfaceSFX();
+	PlacePiecesOnSockets();
+	return bResult;
+}
+
+void CScreenSubroutines::PlacePiecesOnSockets()
+{
+	UpdatePieceAnimsAndParents();
+	m_SystemMemoryCtrl.PlaceSectors();
+	m_CombatCtrl.PlaceSectors();
+	m_DefenseCtrl.PlaceSectors();
+	m_UtilityCtrl.PlaceSectors();
+	for (int i = 0; i < 5; i++)
+	{
+		m_ProcCtrl[i].Render();
+	}
+	m_OptimizerCtrl.PlaceSubPiece();
+}
+
 void CScreenSubroutines::UpdatePieceAnimsAndParents()
 {
 	for (uint32 i = 0; i < m_ModelPieceArray.size(); ++i)
@@ -2889,4 +2925,50 @@ LTBOOL CScreenSubroutines::OnLButtonDblClick(int x, int y)
 	if (m_bDoneIntro && m_pHotRating)
 		return OnLButtonDown(x, y);
 	return CBaseScreen::OnLButtonDblClick(x, y);
+}
+
+bool CScreenSubroutines::RaiseRating(int iRating)
+{
+	if (!m_bRatingsCreated || iRating < 0 || iRating >= NUM_RATINGS)
+		return false;
+	return m_RatingCtrl[iRating].ClickRight();
+}
+
+bool CScreenSubroutines::InstallByName(const char* pszName)
+{
+	for (PlayerSubroutineArray::iterator iter = m_SubArray.begin(); iter != m_SubArray.end(); ++iter)
+	{
+		PlayerSubroutine* pSub = *iter;
+		if (pSub->nTempSlot >= 100 && pSub->nTempSlot < 400 && stricmp(pSub->pTronSubroutine->szName, pszName) == 0)
+		{
+			return InstallInFreeMemory(pSub);
+		}
+	}
+	return false;
+}
+
+bool CScreenSubroutines::OptimizeByName(const char* pszName)
+{
+	if (!m_OptimizerCtrl.IsActive())
+		return false;
+	for (PlayerSubroutineArray::iterator iter = m_SubArray.begin(); iter != m_SubArray.end(); ++iter)
+	{
+		PlayerSubroutine* pSub = *iter;
+		if (pSub->nTempSlot < 0 || pSub->nTempSlot >= 400 || stricmp(pSub->pTronSubroutine->szName, pszName) != 0)
+			continue;
+		if (!m_OptimizerCtrl.CanAccept(pSub))
+			return false;
+		// The same steps as a drag from the slot and a drop on the optimizer. The pickup reads the hovered
+		// subroutine, as the mouse is over it.
+		m_pHotSub = pSub;
+		PickupSubroutine(pSub);
+		m_pHotSub = LTNULL;
+		g_pClientSoundMgr->PlaySoundLocal("dropinto");
+		m_OptimizerCtrl.Optimize(m_pCursorSub);
+		((CTronInterfaceMgr*)g_pInterfaceMgr)->SetOptimizerUsed();
+		PutSubroutineBack(true);
+		SetCursorMode(CursorPickup);
+		return true;
+	}
+	return false;
 }

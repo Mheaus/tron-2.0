@@ -31,6 +31,7 @@
 #include "PlayerCamera.h"
 #include "ClientWeaponBase.h"
 #include "ClientWeaponMgr.h"
+#include "ClientFXDB.h"
 #ifdef _TRONBUILD
 #include "../TRON/UtilitySubroutines.h"
 #endif
@@ -2862,6 +2863,18 @@ void CCharacterFX::HideAttachClientFX()
 //
 // ----------------------------------------------------------------------- //
 
+static void LogMissingAttachClientFX( char const* pClientFXName, ModelId eModelId )
+{
+	// Retail skips a missing attached ClientFX without a message. Some retail model keys name a group that
+	// no FCF file has, for example SeekerHitch of the Seeker. Log each name one time only.
+	static std::set<std::string> s_LoggedNames;
+	if( !s_LoggedNames.insert( pClientFXName ).second )
+		return;
+
+	g_pLTClient->CPrint( "CCharacterFX: the ClientFX group %s of model %s is not in the FX data. The attached effect is skipped.",
+		pClientFXName, g_pModelButeMgr->GetModelName( eModelId ) );
+}
+
 void CCharacterFX::CreateAttachClientFX()
 {
 	ASSERT( 0 != g_pClientFXMgr );
@@ -2897,7 +2910,10 @@ void CCharacterFX::CreateAttachClientFX()
 				}
 				if( !pNewNode->m_Link.IsValid() )
 				{
-					g_pLTClient->CPrint("CCharacterFX: cannot create the attached ClientFX %s.", pClientFXName);
+					if( CClientFXDB::GetSingleton().FindGroupFX( pClientFXName ) )
+						g_pLTClient->CPrint("CCharacterFX: cannot create the attached ClientFX %s.", pClientFXName);
+					else
+						LogMissingAttachClientFX( pClientFXName, mModelId );
 				}
 				if ( pNewNode->m_Link.IsValid() ) 
 				{

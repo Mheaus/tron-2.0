@@ -37,6 +37,7 @@ CHUDDecision::CHUDDecision()
 	m_bArchiveBin = false;
 	m_bEscapable = true;
 	memset(m_bHasChoice, 0, sizeof(m_bHasChoice));
+	memset(m_nChoiceID, 0, sizeof(m_nChoiceID));
 #endif
 }
 	
@@ -175,6 +176,7 @@ void CHUDDecision::Show(ILTMessage_Read *pMsg)
 			for (int i = 0; i < MAX_DECISION_CHOICES; i++)
 			{
 				m_bHasChoice[i] = (nID[i] != 0);
+				m_nChoiceID[i] = nID[i];
 			}
 			if (nWindow != kDecisionWindow_Dialogue)
 			{

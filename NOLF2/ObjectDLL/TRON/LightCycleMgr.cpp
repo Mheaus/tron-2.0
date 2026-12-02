@@ -6,6 +6,7 @@
 #include "PlayerObj.h"
 #include "CharacterMgr.h"
 #include "LightCyclePowerup.h"
+#include "LightCycleSinglePlayerMissionMgr.h"
 #include <stdlib.h>
 
 CLightCycleMgr* g_pLightCycleMgr = NULL;
@@ -14,26 +15,8 @@ namespace
 {
 	const float kAddDelay = 0.2f;
 
-	// A missile that hits nothing ends after this time. Not taken from retail.
-	const float kMissileLifeTime = 4.0f;
-	// A missile that passes this near the floor point of a cycle hits it. Not taken from retail.
-	const float kMissileHitRadius = 48.0f;
 	const float kMissileHeight = 24.0f;
 	const float kSpikeGap = 48.0f;
-
-	float DistanceXZ(const LTVector& v, const LTVector& a, const LTVector& b)
-	{
-		float abx = b.x - a.x, abz = b.z - a.z;
-		float fLenSqr = abx * abx + abz * abz;
-		float t = 0.0f;
-		if (fLenSqr > 0.0f)
-		{
-			t = LTCLAMP(((v.x - a.x) * abx + (v.z - a.z) * abz) / fLenSqr, 0.0f, 1.0f);
-		}
-		float dx = v.x - (a.x + abx * t);
-		float dz = v.z - (a.z + abz * t);
-		return sqrtf(dx * dx + dz * dz);
-	}
 
 	struct ObjName
 	{
@@ -45,6 +28,7 @@ namespace
 CLightCycleMgr::CLightCycleMgr()
 {
 	m_bDebug = false;
+	m_bDialogEnabled = true;
 	m_hLastHitOwner = LTNULL;
 	m_nNextId = 0;
 	m_nNextMissileId = 0;
@@ -55,8 +39,23 @@ bool CLightCycleMgr::Init()
 	Term();
 	g_pLightCycleMgr = this;
 	m_bDebug = getenv("LT_DEBUG_LIGHTCYCLE") != NULL;
-	CLightCycleButeMgr::Instance();
+	// The light cycle game sets the wave settings after this. Other games keep the defaults.
+	CLightCycleButeMgr::Instance()->SetGameSettings(1.0f, 0.0f);
 	return true;
+}
+
+void CLightCycleMgr::KillAllAI()
+{
+	std::vector<HOBJECT> riders;
+	for (uint32 i = 0; i < m_Cyclists.size(); i++)
+	{
+		const Cyclist* pCyclist = m_Cyclists[i];
+		if (pCyclist->bTestCrashes && !pCyclist->bCrashed && pCyclist->hObject) riders.push_back(pCyclist->hObject);
+	}
+	for (uint32 i = 0; i < riders.size(); i++)
+	{
+		Crash(riders[i], GetFloorPoint(riders[i]));
+	}
 }
 
 void CLightCycleMgr::Term()
@@ -129,7 +128,8 @@ void CLightCycleMgr::SendPoint(uint8 nSubMsg, const Cyclist* pCyclist, const LTV
 	g_pLTServer->SendToClient(cMsg.Read(), LTNULL, MESSAGE_GUARANTEED);
 }
 
-bool CLightCycleMgr::AddCyclist(HOBJECT hObj, ILightCycleRider* pRider, uint8 nColorId, const LTVector& vStart, bool bTestCrashes, uint32 nNameId)
+bool CLightCycleMgr::AddCyclist(HOBJECT hObj, ILightCycleRider* pRider, uint8 nColorId, const LTVector& vStart, bool bTestCrashes,
+	uint32 nNameId, float fLength, float fWidth)
 {
 	if (!hObj) return false;
 
@@ -146,8 +146,16 @@ bool CLightCycleMgr::AddCyclist(HOBJECT hObj, ILightCycleRider* pRider, uint8 nC
 	pCyclist->nColorId = nColorId;
 	pCyclist->bTestCrashes = bTestCrashes;
 	pCyclist->bCrashed = false;
+	pCyclist->bShield = false;
+	pCyclist->fLength = fLength;
+	pCyclist->fWidth = fWidth;
+	LTRotation rRot;
+	g_pLTServer->GetObjectRotation(hObj, &rRot);
+	LTVector vF = rRot.Forward();
+	pCyclist->vDir = (fabsf(vF.x) > fabsf(vF.z)) ? LTVector(vF.x > 0.0f ? 1.0f : -1.0f, 0.0f, 0.0f)
+		: LTVector(0.0f, 0.0f, vF.z >= 0.0f ? 1.0f : -1.0f);
 	pCyclist->vLastPoint = vStart;
-	pCyclist->Trail.SetMaxLength(pType ? pType->fMaxTrailLength : 0.0f);
+	pCyclist->Trail.SetMaxLength(CLightCycleButeMgr::Instance()->GetMaxTrailLength(pType));
 	pCyclist->Trail.Start(vStart);
 	pCyclist->fSendTime = g_pLTServer->GetTime() + kAddDelay;
 	pCyclist->bSent = false;
@@ -155,8 +163,8 @@ bool CLightCycleMgr::AddCyclist(HOBJECT hObj, ILightCycleRider* pRider, uint8 nC
 
 	if (m_bDebug)
 	{
-		g_pLTServer->CPrint("LTCYCLE add %s color=%s start=(%.0f %.0f %.0f)", ObjName(hObj).szName,
-			pColor ? pColor->szName : "?", vStart.x, vStart.y, vStart.z);
+		g_pLTServer->CPrint("LTCYCLE add %s color=%s start=(%.0f %.0f %.0f) size=%.1f/%.1f", ObjName(hObj).szName,
+			pColor ? pColor->szName : "?", vStart.x, vStart.y, vStart.z, fLength, fWidth);
 	}
 
 	// Retail (OBJECT.LTO 0x100507f2): a new AI rider speaks at once.
@@ -197,6 +205,7 @@ HOBJECT CLightCycleMgr::FindNearestAI(const LTVector& vPoint) const
 
 void CLightCycleMgr::RequestDialog(HOBJECT hSpeaker, int nKind)
 {
+	if (!m_bDialogEnabled) return;
 	const Cyclist* pCyclist = FindCyclist(hSpeaker);
 	if (!pCyclist) return;
 	HOBJECT hPlayer = GetPlayerCyclist();
@@ -243,6 +252,7 @@ void CLightCycleMgr::RestartTrail(HOBJECT hObj, const LTVector& vStart)
 
 	pCyclist->Trail.Start(vStart);
 	pCyclist->vLastPoint = vStart;
+	pCyclist->bShield = false;
 	if (pCyclist->bSent)
 	{
 		SendAdd(pCyclist, LTNULL);
@@ -257,7 +267,7 @@ void CLightCycleMgr::AddCorner(HOBJECT hObj, const LTVector& vPoint)
 	if (pCyclist->bTestCrashes)
 	{
 		LTVector vHit;
-		if (TestMove(hObj, pCyclist->vLastPoint, vPoint, &vHit))
+		if (TestMove(hObj, pCyclist->vLastPoint, vPoint, &vHit, (int)pCyclist->fWidth))
 		{
 			Crash(hObj, vHit);
 			return;
@@ -290,9 +300,11 @@ void CLightCycleMgr::Crash(HOBJECT hObj, const LTVector& vPoint)
 	SendPoint(LCI_DEREZ_CYCLIST, pCyclist, vPoint);
 
 	// Retail 0x10050bd6: an AI rider says a crash line. After a player crash a rider near him speaks at once.
+	// Then retail triggers the level objects OnAICrash or OnPlayerCrash (the player one in single player only).
 	if (hObj != GetPlayerCyclist())
 	{
 		RequestDialog(hObj, kLCDialog_AICrash);
+		SendTriggerMsgToObjects(LTNULL, "OnAICrash", "TRIGGER");
 	}
 	else
 	{
@@ -302,6 +314,10 @@ void CLightCycleMgr::Crash(HOBJECT hObj, const LTVector& vPoint)
 			m_Dialog.PlayNext();
 			RequestDialog(hSpeaker, kLCDialog_PlayerCrash);
 		}
+		if (!IsMultiplayerGame())
+		{
+			SendTriggerMsgToObjects(LTNULL, "OnPlayerCrash", "TRIGGER");
+		}
 	}
 
 	if (pCyclist->pRider)
@@ -310,7 +326,7 @@ void CLightCycleMgr::Crash(HOBJECT hObj, const LTVector& vPoint)
 	}
 }
 
-bool CLightCycleMgr::TestMove(HOBJECT hObj, const LTVector& vFrom, const LTVector& vTo, LTVector* pvHit) const
+bool CLightCycleMgr::TestMove(HOBJECT hObj, const LTVector& vFrom, const LTVector& vTo, LTVector* pvHit, int nHalfWidth) const
 {
 	bool bHit = false;
 	float fBest = 0.0f;
@@ -320,7 +336,10 @@ bool CLightCycleMgr::TestMove(HOBJECT hObj, const LTVector& vFrom, const LTVecto
 		if (pOther->Trail.IsDerezzing()) continue;
 
 		LTVector vHit;
-		if (pOther->Trail.Sweep(vFrom, vTo, pOther->hObject == hObj, &vHit))
+		bool bOwn = pOther->hObject == hObj;
+		bool bTrailHit = (nHalfWidth >= 0) ? pOther->Trail.SweepWide(vFrom, vTo, nHalfWidth, bOwn, &vHit)
+			: pOther->Trail.Sweep(vFrom, vTo, bOwn, &vHit);
+		if (bTrailHit)
 		{
 			float fDist = vFrom.DistSqr(vHit);
 			if (!bHit || fDist < fBest)
@@ -343,6 +362,68 @@ bool CLightCycleMgr::TestMove(HOBJECT hObj, const LTVector& vFrom, const LTVecto
 		}
 	}
 	return bHit;
+}
+
+bool CLightCycleMgr::IsInvulnerable(const Cyclist* pCyclist) const
+{
+	if (pCyclist->hObject != GetPlayerCyclist()) return false;
+	const char* szDebug = getenv("LT_DEBUG_LIGHTCYCLE");
+	return szDebug && stricmp(szDebug, "nocrash") == 0;
+}
+
+bool CLightCycleMgr::TestBodies(Cyclist* pMover, const LTVector& vFrom, const LTVector& vTo)
+{
+	// The box of the move: the half length of the mover along its heading, the body half width across it.
+	bool bMoverAlongZ = pMover->vDir.x == 0.0f;
+	float fMoverX = bMoverAlongZ ? LIGHTCYCLE_BODY_HALF_WIDTH : pMover->fLength;
+	float fMoverZ = bMoverAlongZ ? pMover->fLength : LIGHTCYCLE_BODY_HALF_WIDTH;
+	float fMinX = LTMIN(vFrom.x, vTo.x) - fMoverX, fMaxX = LTMAX(vFrom.x, vTo.x) + fMoverX;
+	float fMinZ = LTMIN(vFrom.z, vTo.z) - fMoverZ, fMaxZ = LTMAX(vFrom.z, vTo.z) + fMoverZ;
+
+	for (uint32 i = 0; i < m_Cyclists.size(); i++)
+	{
+		Cyclist* pOther = m_Cyclists[i];
+		if (pOther == pMover || pOther->bCrashed || !pOther->hObject) continue;
+		const LTVector& vPos = pOther->vLastPoint;
+		if (fabsf(vPos.y - vTo.y) > LIGHTCYCLE_WALL_LEVEL_DIFF) continue;
+
+		bool bOtherAlongZ = pOther->vDir.x == 0.0f;
+		float fOtherX = bOtherAlongZ ? LIGHTCYCLE_BODY_HALF_WIDTH : pOther->fLength;
+		float fOtherZ = bOtherAlongZ ? pOther->fLength : LIGHTCYCLE_BODY_HALF_WIDTH;
+		if (vPos.x + fOtherX < fMinX || vPos.x - fOtherX > fMaxX) continue;
+		if (vPos.z + fOtherZ < fMinZ || vPos.z - fOtherZ > fMaxZ) continue;
+
+		// Retail 0x100bbdb5: a shield crashes the other cycle; else the mover crashes, and in a head-on
+		// collision (0x10052d40) both cycles crash.
+		bool bMoverShield = pMover->bShield || (pMover->pRider && pMover->pRider->HasLightCycleShield());
+		bool bOtherShield = pOther->bShield || (pOther->pRider && pOther->pRider->HasLightCycleShield());
+		bool bHeadOn = bMoverAlongZ == bOtherAlongZ && pMover->vDir != pOther->vDir;
+		bool bOtherCrashes = (bMoverShield && !bOtherShield) || (bMoverShield == bOtherShield && bHeadOn);
+		bool bMoverCrashes = !(bMoverShield && !bOtherShield);
+
+		if (m_bDebug)
+		{
+			g_pLTServer->CPrint("LTCYCLE body of %s touches %s%s", ObjName(pMover->hObject).szName, ObjName(pOther->hObject).szName,
+				bHeadOn ? " head-on" : "");
+		}
+		if (bOtherCrashes)
+		{
+			if (IsInvulnerable(pOther)) { if (m_bDebug) g_pLTServer->CPrint("LTCYCLE test hook: %s does not crash", ObjName(pOther->hObject).szName); }
+			else Crash(pOther->hObject, vPos);
+		}
+		if (bMoverCrashes)
+		{
+			if (IsInvulnerable(pMover))
+			{
+				{ if (m_bDebug) g_pLTServer->CPrint("LTCYCLE test hook: %s does not crash", ObjName(pMover->hObject).szName); }
+				return false;
+			}
+			m_hLastHitOwner = pOther->hObject;
+			Crash(pMover->hObject, vTo);
+			return true;
+		}
+	}
+	return false;
 }
 
 float CLightCycleMgr::GetWallDistance(HOBJECT hObj, const LTVector& vPoint) const
@@ -369,7 +450,7 @@ void CLightCycleMgr::Update()
 	float fNow = g_pLTServer->GetTime();
 	float fFrameTime = g_pLTServer->GetFrameTime();
 	m_LooseWalls.Update(fNow, fFrameTime);
-	UpdateMissiles(fNow, fFrameTime);
+	UpdateMissiles(fFrameTime);
 	m_Dialog.Update(GetPlayerCyclist() != LTNULL, [this](HOBJECT hSpeaker) { return FindCyclist(hSpeaker) != NULL; });
 
 	for (uint32 i = 0; i < m_Cyclists.size(); )
@@ -394,10 +475,20 @@ void CLightCycleMgr::Update()
 		if (!pCyclist->bCrashed)
 		{
 			LTVector vPoint = GetFloorPoint(pCyclist->hObject);
+			LTVector vMove = vPoint - pCyclist->vLastPoint;
+			if (fabsf(vMove.x) > fabsf(vMove.z)) pCyclist->vDir = LTVector(vMove.x > 0.0f ? 1.0f : -1.0f, 0.0f, 0.0f);
+			else if (vMove.z != 0.0f) pCyclist->vDir = LTVector(0.0f, 0.0f, vMove.z > 0.0f ? 1.0f : -1.0f);
+
+			// Retail tests the bodies for each cycle, the player too (0x1005009f and 0x100502f7).
+			if (TestBodies(pCyclist, pCyclist->vLastPoint, vPoint))
+			{
+				i++;
+				continue;
+			}
 			if (pCyclist->bTestCrashes)
 			{
 				LTVector vHit;
-				if (TestMove(pCyclist->hObject, pCyclist->vLastPoint, vPoint, &vHit))
+				if (TestMove(pCyclist->hObject, pCyclist->vLastPoint, vPoint, &vHit, (int)pCyclist->fWidth))
 				{
 					if (!pCyclist->pRider || !pCyclist->pRider->AbsorbTrailHit())
 					{
@@ -451,6 +542,12 @@ void CLightCycleMgr::HandleClientMessage(HCLIENT hSender, ILTMessage_Read* pMsg)
 	}
 
 	uint8 nSubMsg = pMsg->Readuint8();
+	if (nSubMsg == LCI_RIDER_DIMS)
+	{
+		// The end of the ride can come after the remove of the cyclist.
+		SetRiderDims(pPlayer, pMsg->ReadLTVector());
+		return;
+	}
 	Cyclist* pCyclist = FindCyclist(hPlayer);
 	if (!pCyclist)
 	{
@@ -482,12 +579,17 @@ void CLightCycleMgr::HandleClientMessage(HCLIENT hSender, ILTMessage_Read* pMsg)
 			LTVector vDir = pMsg->ReadLTVector();
 			// The player holds nothing now. Grab and random can give a new powerup after this.
 			if (pCyclist->pRider) pCyclist->pRider->OnLightCyclePowerupUsed();
-			// The client applies the turbo and the shield itself.
+			// The client applies the turbo and the shield itself. The server keeps the shield for the body test.
 			if (nType == kLCPowerup_Missile) FireMissile(hPlayer, vPoint, vDir);
 			else if (nType == kLCPowerup_TrailSpike) UseTrailSpike(hPlayer, vPoint, vDir);
-			else if (nType != kLCPowerup_Turbo && nType != kLCPowerup_Shield) UsePowerup(hPlayer, nType);
+			else if (nType == kLCPowerup_Shield) pCyclist->bShield = true;
+			else if (nType != kLCPowerup_Turbo) UsePowerup(hPlayer, nType);
 		}
 		break;
+
+		case LCI_SHIELD_GONE:
+			pCyclist->bShield = false;
+			break;
 
 		case LCI_RACE_REPLY:
 			if (pCyclist->pRider)
@@ -508,10 +610,10 @@ void CLightCycleMgr::FireMissile(HOBJECT hOwner, const LTVector& vFloorPoint, co
 	missile.nId = m_nNextMissileId++;
 	missile.hOwner = hOwner;
 	missile.vPos = vFloorPoint;
+	missile.vStart = vFloorPoint;
 	missile.vDir = LTVector(vDir.x, 0.0f, vDir.z);
 	if (missile.vDir.MagSqr() < 0.01f) return;
 	missile.vDir.Normalize();
-	missile.fEndTime = g_pLTServer->GetTime() + kMissileLifeTime;
 	m_Missiles.push_back(missile);
 
 	CAutoMessage cMsg;
@@ -578,6 +680,11 @@ void CLightCycleMgr::SeverTrail(Cyclist* pCyclist, const LTVector& vPoint)
 
 void CLightCycleMgr::EndMissile(uint32 i, const LTVector& vPoint)
 {
+	if (m_bDebug)
+	{
+		g_pLTServer->CPrint("LTCYCLE missile %d ends at (%.0f %.0f), %.0f from its start", (int)m_Missiles[i].nId, vPoint.x, vPoint.z,
+			(vPoint - m_Missiles[i].vStart).Mag());
+	}
 	CAutoMessage cMsg;
 	cMsg.Writeuint8(MID_LIGHT_CYCLE_INFO);
 	cMsg.Writeuint8(LCI_MISSILE_END);
@@ -587,7 +694,7 @@ void CLightCycleMgr::EndMissile(uint32 i, const LTVector& vPoint)
 	m_Missiles.erase(m_Missiles.begin() + i);
 }
 
-void CLightCycleMgr::UpdateMissiles(float fNow, float fFrameTime)
+void CLightCycleMgr::UpdateMissiles(float fFrameTime)
 {
 	float fSpeed = CLightCycleButeMgr::Instance()->GetGlobals().fMissileSpeed;
 	for (uint32 i = 0; i < m_Missiles.size(); )
@@ -612,9 +719,16 @@ void CLightCycleMgr::UpdateMissiles(float fNow, float fFrameTime)
 		{
 			Cyclist* pCyclist = m_Cyclists[c];
 			if (pCyclist->bCrashed || pCyclist->hObject == missile.hOwner || !pCyclist->hObject) continue;
-			LTVector vCycle = GetFloorPoint(pCyclist->hObject);
+			// Retail (OBJECT.LTO 0x1002a360, filter 0x1002a780) tests the move of the missile against the boxes of
+			// the objects and skips its owner. The port uses the body box of the cycle, as the body test does.
+			const LTVector& vCycle = pCyclist->vLastPoint;
 			if (fabsf(vCycle.y - vFrom.y) > LIGHTCYCLE_WALL_LEVEL_DIFF) continue;
-			if (DistanceXZ(vCycle, vFrom, vTo) < kMissileHitRadius) pVictim = pCyclist;
+			bool bAlongZ = pCyclist->vDir.x == 0.0f;
+			float fHalfX = bAlongZ ? LIGHTCYCLE_BODY_HALF_WIDTH : pCyclist->fLength;
+			float fHalfZ = bAlongZ ? pCyclist->fLength : LIGHTCYCLE_BODY_HALF_WIDTH;
+			if (vCycle.x + fHalfX < LTMIN(vFrom.x, vTo.x) || vCycle.x - fHalfX > LTMAX(vFrom.x, vTo.x)) continue;
+			if (vCycle.z + fHalfZ < LTMIN(vFrom.z, vTo.z) || vCycle.z - fHalfZ > LTMAX(vFrom.z, vTo.z)) continue;
+			pVictim = pCyclist;
 		}
 		if (pVictim)
 		{
@@ -639,7 +753,8 @@ void CLightCycleMgr::UpdateMissiles(float fNow, float fFrameTime)
 			}
 		}
 
-		if (bWorld || fNow >= missile.fEndTime)
+		// Retail has no life time: the missile ends when it hits the world or a cycle.
+		if (bWorld)
 		{
 			EndMissile(i, vTo);
 			continue;
@@ -769,7 +884,19 @@ void CLightCycleMgr::UsePowerup(HOBJECT hUser, uint8 nType)
 
 		case kLCPowerup_Random:
 		{
-			uint8 nRandom = (uint8)GetRandom(0, kLCPowerup_Random - 1);
+			// Retail OBJECT.LTO 0x1002b810: the random powerup is one of the allowed types.
+			uint16 nAllowed = CLightCycleSinglePlayerMissionMgr::GetAllowedPowerups();
+			std::vector<uint8> types;
+			for (uint8 i = 0; i < kLCPowerup_Random; i++)
+			{
+				if (nAllowed & (1 << i)) types.push_back(i);
+			}
+			if (types.empty())
+			{
+				g_pLTServer->CPrint("LightCycleMgr: no powerup type is allowed. The random powerup gives nothing.");
+				break;
+			}
+			uint8 nRandom = types[GetRandom(0, (int)types.size() - 1)];
 			if (pUser->pRider) pUser->pRider->GiveLightCyclePowerup(nRandom);
 		}
 		break;
@@ -778,4 +905,21 @@ void CLightCycleMgr::UsePowerup(HOBJECT hUser, uint8 nType)
 			g_pLTServer->CPrint("LightCycleMgr: UsePowerup does not handle the powerup %d.", (int)nType);
 			break;
 	}
+}
+
+void CLightCycleMgr::SetRiderDims(CPlayerObj* pPlayer, const LTVector& vDims)
+{
+	if (!pPlayer) return;
+	LTVector vNewDims = vDims;
+	if (vNewDims.x <= 0.0f || vNewDims.y <= 0.0f)
+	{
+		HMODELANIM hAnim = g_pLTServer->GetModelAnimation(pPlayer->m_hObject);
+		if (g_pCommonLT->GetModelAnimUserDims(pPlayer->m_hObject, &vNewDims, hAnim) != LT_OK)
+		{
+			g_pLTServer->CPrint("LightCycleMgr: the player model has no animation dims; the player keeps the rider dims");
+			return;
+		}
+	}
+	pPlayer->SetDims(&vNewDims);
+	if (m_bDebug) g_pLTServer->CPrint("LTCYCLE server rider dims (%.1f %.1f %.1f)", vNewDims.x, vNewDims.y, vNewDims.z);
 }

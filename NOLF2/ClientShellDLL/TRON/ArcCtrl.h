@@ -138,9 +138,12 @@ public:
 	virtual ~CArcCtrl();
 
 	LTBOOL		Render();
+	void		PlaceSectors();
 
 	LTBOOL		Init();
 	LTBOOL		Init(LTIntPt pos, float fInner, float fOuter, int nNumSegments);
+	// Puts the arc again at the 640x480 values of Init() for the current screen size.
+	void		ApplyScreenLayout();
 	void		SetArcType(ArcType eType) {m_eArcType = eType;}
 
 	void		Term();
@@ -223,6 +226,9 @@ protected:
 	uint32		m_OutlineColor;
 	uint32		m_ConflictColor;
 
+	LTIntPt		m_BasePosition;
+	float		m_fBaseInnerRadius;
+	float		m_fBaseOuterRadius;
 	LTIntPt		m_Position;
 	float		m_fArcStart;
 	float		m_fArcEnd;

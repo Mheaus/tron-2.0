@@ -19,6 +19,10 @@ CLightCycleButeMgr::CLightCycleButeMgr()
 {
 	memset(&m_Globals, 0, sizeof(m_Globals));
 	m_nMissingKeys = 0;
+	memset(m_aGameSpeedScalars, 0, sizeof(m_aGameSpeedScalars));
+	memset(m_aTrailLengthValues, 0, sizeof(m_aTrailLengthValues));
+	m_fSpeedScalar = 1.0f;
+	m_fTrailLength = 0.0f;
 }
 
 CLightCycleButeMgr::~CLightCycleButeMgr()
@@ -50,6 +54,7 @@ void CLightCycleButeMgr::Term()
 	for (uint32 i = 0; i < m_Colors.size(); i++) debug_delete(m_Colors[i]);
 	for (uint32 i = 0; i < m_Dialogs.size(); i++) debug_delete(m_Dialogs[i]);
 	m_Dialogs.clear();
+	m_Shades.clear();
 	m_Types.clear();
 	m_Mods.clear();
 	m_Colors.clear();
@@ -218,6 +223,8 @@ LTBOOL CLightCycleButeMgr::Init(const char* szAttributeFile)
 	}
 
 	ReadDialogs();
+	ReadGameValues();
+	ReadTextIds();
 
 	if (getenv("LT_DEBUG_LIGHTCYCLE"))
 	{
@@ -336,9 +343,9 @@ bool CLightCycleButeMgr::GetSpeeds(const LIGHTCYCLE_COLOR* pColor, LIGHTCYCLE_SP
 		return false;
 	}
 
-	speeds.fBaseSpeed			= pType->fBaseSpeed * pMod->fBaseSpeed;
-	speeds.fMinSpeed			= pType->fMinSpeed * pMod->fMinSpeed;
-	speeds.fMaxManualSpeedAdd	= pType->fMaxManualSpeedAdd;
+	speeds.fBaseSpeed			= pType->fBaseSpeed * pMod->fBaseSpeed * m_fSpeedScalar;
+	speeds.fMinSpeed			= pType->fMinSpeed * pMod->fMinSpeed * m_fSpeedScalar;
+	speeds.fMaxManualSpeedAdd	= pType->fMaxManualSpeedAdd * m_fSpeedScalar;
 	speeds.fMaxExternalSpeedAdd	= pType->fMaxExternalSpeedAdd;
 	speeds.fMaxTurboSpeed		= pType->fMaxTurboSpeed * pMod->fMaxTurboSpeed;
 	speeds.fTurboAccelRate		= pType->fTurboAccelRate * pMod->fTurboAccelRate;
@@ -349,4 +356,91 @@ bool CLightCycleButeMgr::GetSpeeds(const LIGHTCYCLE_COLOR* pColor, LIGHTCYCLE_SP
 	speeds.fTurnSpeedLossPercent = pType->fTurnSpeedLossPercent;
 	speeds.fMaxWallDist			= pType->fMaxWallDist;
 	return true;
+}
+
+void CLightCycleButeMgr::ReadTextIds()
+{
+	static const char* const s_aszKinds[kLCText_Count] =
+	{
+		"ActivateGrabFromCyclist", "ActivateGrabFromSelf", "ActivateGrabFromFloor", "ActivateForceUse",
+		"ActivateTrailReset", "ActivateTurboCurse", "AnnouncePowerupGrab", "AnnounceWallReset",
+		"AnnounceTurboCurse", "DerezzLocalCyclist", "DerezzGenericCyclist", "AcquireTurboCurse",
+		"AcquireMissileBlaster", "AcquireWallReset", "AcquirePowerupGrab", "AcquireWallSpike",
+		"AcquireTurboBoost", "AcquireWallExtender", "AcquireShieldBreak", "AcquireForceUse",
+		"ActivateShieldBreak", "ActivateTurboBoost", "ActivateMissileBlaster", "ActivateWallSpike",
+		"ActivateWallExtender",
+	};
+	for (int k = 0; k < kLCText_Count; k++)
+	{
+		m_TextIds[k].clear();
+		for (int i = 0; ; i++)
+		{
+			char szKey[64];
+			sprintf(szKey, "%s%d", s_aszKinds[k], i);
+			if (!m_buteMgr.Exist("TextIds", szKey)) break;
+			m_TextIds[k].push_back(m_buteMgr.GetInt("TextIds", szKey));
+		}
+	}
+}
+
+int CLightCycleButeMgr::GetTextId(ELightCycleTextKind eKind) const
+{
+	if (eKind >= kLCText_Count || m_TextIds[eKind].empty()) return 0;
+	return m_TextIds[eKind][GetRandom(0, (int)m_TextIds[eKind].size() - 1)];
+}
+
+void CLightCycleButeMgr::ReadGameValues()
+{
+	char szKey[32];
+	for (int i = 0; i < LIGHTCYCLE_NUM_GAME_VALUES; i++)
+	{
+		sprintf(szKey, "Value%d", i);
+		m_aGameSpeedScalars[i] = ReadFloat("GameSpeedScalars", szKey);
+		m_aTrailLengthValues[i] = ReadFloat("TrailLengthValues", szKey);
+	}
+
+	char szTag[32];
+	for (int i = 0; ; i++)
+	{
+		sprintf(szTag, "Shade%d", i);
+		if (!m_buteMgr.Exist(szTag)) break;
+		LIGHTCYCLE_SHADE shade;
+		shade.nNameId = (int)ReadFloat(szTag, "NameId");
+		shade.nLockedNameId = (int)ReadFloat(szTag, "LockedNameId");
+		ReadString(szTag, "Regular", shade.szRegular, sizeof(shade.szRegular));
+		ReadString(szTag, "Super", shade.szSuper, sizeof(shade.szSuper));
+		m_Shades.push_back(shade);
+	}
+}
+
+float CLightCycleButeMgr::GetGameSpeedScalar(int nId) const
+{
+	if (nId < 0 || nId >= LIGHTCYCLE_NUM_GAME_VALUES)
+	{
+		g_pLTBase->CPrint("LightCycleButeMgr: game speed %d does not exist. The scalar is 1.", nId);
+		return 1.0f;
+	}
+	return m_aGameSpeedScalars[nId];
+}
+
+float CLightCycleButeMgr::GetTrailLengthValue(int nId) const
+{
+	if (nId < 0 || nId >= LIGHTCYCLE_NUM_GAME_VALUES)
+	{
+		g_pLTBase->CPrint("LightCycleButeMgr: trail length %d does not exist. The cycle type gives the length.", nId);
+		return 0.0f;
+	}
+	return m_aTrailLengthValues[nId];
+}
+
+float CLightCycleButeMgr::GetMaxTrailLength(const LIGHTCYCLE_TYPE* pType) const
+{
+	if (m_fTrailLength > 0.0f) return m_fTrailLength;
+	return pType ? pType->fMaxTrailLength : 0.0f;
+}
+
+const LIGHTCYCLE_SHADE* CLightCycleButeMgr::GetShade(int nIndex) const
+{
+	if (nIndex < 0 || nIndex >= (int)m_Shades.size()) return NULL;
+	return &m_Shades[nIndex];
 }

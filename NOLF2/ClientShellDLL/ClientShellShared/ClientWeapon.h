@@ -20,6 +20,9 @@
 #include "ClientFXMgr.h"
 #include "MsgIDs.h"
 #include "ClientWeaponBase.h"
+#ifdef _TRONBUILD
+#include "SubroutineFireFlags.h"
+#endif
 
 // forward definitions to reduce header dependancies
 struct CLIENTFX_LINK;
@@ -193,6 +196,10 @@ protected:
 #ifdef _TRONBUILD
 	// True if the fire key must be ignored because the energy is too low.
 	virtual bool  IsFireBlockedByEnergy() const;
+	// Retail slot 97 (0x10098380). The port reads the weapon flag of the player stats.
+	bool          IsWeaponAvailable() const;
+	// Retail states 2, 4, 6, 9 and 10 of 0x100984b0 and 0x1001bc50.
+	bool          IsStateFreeOfEnergyBlock( bool bFiringIsFree ) const;
 
 	// Ask the server to take energy from the player. A negative amount gives energy.
 	static void   UseEnergy( float fAmount );
@@ -240,7 +247,12 @@ protected:
 	void          PlayAnimation( uint32 dwAni, bool bReset = true,
 	                             float fRate = 1.0f,  bool bLooping = false);
 	bool          PlaySelectAnimation();
+#ifdef _TRONBUILD
+	// Retail Tron slot 92 is virtual: the Tron base stops the energy drain first.
+	virtual bool  PlayDeselectAnimation();
+#else
 	bool          PlayDeselectAnimation();
+#endif
 	bool          PlayReloadAnimation();
 	bool          PlayIdleAnimation();
 	virtual bool  PlayFireAnimation( bool bResetAni );
@@ -268,7 +280,12 @@ protected:
 	uint32        GetPreFireAni() const;
 
 	// fire animation
+#ifdef _TRONBUILD
+	// Retail Tron slot 56 is virtual: the Suffusion adds its PostFullChargeFire animation.
+	virtual bool  IsFireAni( uint32 dwAni , bool bCheckNormalOnly = false) const;
+#else
 	bool          IsFireAni( uint32 dwAni , bool bCheckNormalOnly = false) const;
+#endif
 	uint32        GetFireAni( FireType eFireType=FT_NORMAL_FIRE ) const;
 
 	// post fire
@@ -487,6 +504,17 @@ protected:
 	// auto switch weapons
 	bool          m_bAutoSwitchEnabled;
 	bool          m_bAutoSwitch;
+
+#ifdef _TRONBUILD
+	// Retail 0x100976c0 and 0x100976e0: the subroutine values that a fire
+	// animation reads when it starts, until the shot.
+	bool          m_bFireValuesCached;
+	float         m_fCachedEnergyUseMultiplier;
+	float         GetEnergyUseMultiplier() const;
+	// Retail 0x100976c0: the subroutine part of the next fire message.
+	SubroutineFireData m_SubroutineFire;
+	void          CacheSubroutineFireData();
+#endif
 
 	// keyframed ClientFX
 	CLIENTFX_LINK_NODE	m_KeyframedClientFX;

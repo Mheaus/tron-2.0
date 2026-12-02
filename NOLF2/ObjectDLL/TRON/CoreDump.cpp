@@ -19,6 +19,7 @@
 #include "ModelButeMgr.h"
 #include "CharacterMgr.h"
 #include "MsgIDs.h"
+#include "VersionMgr.h"
 
 BEGIN_CLASS(CoreDump)
 END_CLASS_DEFAULT_FLAGS(CoreDump, GameBase, NULL, NULL, CF_HIDDEN)
@@ -134,6 +135,19 @@ uint32 CoreDump::EngineMessageFn(uint32 messageID, void *pData, LTFLOAT fData)
 	}
 
 	return GameBase::EngineMessageFn(messageID, pData, fData);
+}
+
+void CoreDump::SetTronItems(const TronItemArray& aItems)
+{
+	m_aTronItems = aItems;
+	RollFalseConditions();
+}
+
+void CoreDump::RollFalseConditions()
+{
+	m_aFalseConditions.clear();
+	for( const TronItem& item : m_aTronItems )
+		m_aFalseConditions.push_back(RollTronItemFalseCondition(TronItemConditionIndex(item.sCondition)));
 }
 
 void CoreDump::InitialUpdate()
@@ -418,8 +432,6 @@ void CoreDump::HandleActivate(HOBJECT hSender)
 // Sends the item window ([DecisionWindow4]) in the archive bin window format: one entry for each
 // of the six slots, with no cost. As for a bin, the client times the download of each item
 // and reports each finished slot.
-// The server does not know the installed subroutines, so it cannot run the retail virus scan.
-// An infected subroutine shows as Normal, as retail does after a failed scan.
 void CoreDump::ShowWindow(bool bShow)
 {
 	m_bWindowOpen = bShow && GetNumTronItems() > 0;
@@ -431,6 +443,7 @@ void CoreDump::ShowWindow(bool bShow)
 	{
 		cMsg.Writeuint8(LTFALSE);
 		cMsg.Writeuint8(kDecisionWindow_CoreDump);
+		const VirusScanView view = RollVirusScanView(static_cast<CTronPlayerObj*>(g_pCharacterMgr->FindPlayer()), GetObjectName(m_hObject));
 		for( int nSlot = 0; nSlot < MAX_DECISION_CHOICES; ++nSlot )
 		{
 			const bool bPresent = nSlot < (int)m_aTronItems.size() && !m_aTronItems[nSlot].IsEmpty();
@@ -439,13 +452,8 @@ void CoreDump::ShowWindow(bool bShow)
 				continue;
 
 			const TronItem& item = m_aTronItems[nSlot];
-			uint8 nCondition = TronItemConditionIndex(item.sCondition);
-			if( stricmp(item.sCondition.c_str(), "Infected") == 0 )
-			{
-				g_pLTServer->CPrint("CoreDump %s: item %d is Infected and shows as Normal (no virus scan in the port).",
-					GetObjectName(m_hObject), nSlot + 1);
-				nCondition = 0;
-			}
+			const uint8 nFalseCondition = nSlot < (int)m_aFalseConditions.size() ? m_aFalseConditions[nSlot] : TronItemConditionIndex(item.sCondition);
+			const uint8 nCondition = GetShownTronItemCondition(view, item.sType, item.sCondition, nFalseCondition);
 			cMsg.WriteString(item.sType.c_str());
 			cMsg.WriteString(item.sName.c_str());
 			cMsg.Writeuint8(TronItemBuildIndex(item.sBuild));
@@ -493,7 +501,9 @@ void CoreDump::HandleChoose(uint8 nCode)
 		return;
 
 	TronItem& item = m_aTronItems[nCode];
-	if( !GiveTronItem(this, item, pPlayer->m_hObject) )
+	TronItem download = item;
+	RollVirusScanInfection(static_cast<CTronPlayerObj*>(pPlayer), download.sType, download.sName, download.sCondition, GetObjectName(m_hObject));
+	if( !GiveTronItem(this, download, pPlayer->m_hObject) )
 		return;
 
 	g_pLTServer->CPrint("CoreDump %s: the player takes item %d (%s %s).", GetObjectName(m_hObject), nCode + 1, item.sType.c_str(), item.sName.c_str());
@@ -544,6 +554,10 @@ void CoreDump::Save(ILTMessage_Write *pMsg, uint32 dwSaveFlags)
 	SaveTronItems(pMsg, m_aTronItems);
 
 	m_ActivateTypeHandler.Save(pMsg);
+
+	SAVE_BYTE((uint8)m_aFalseConditions.size());
+	for( uint8 nFalseCondition : m_aFalseConditions )
+		SAVE_BYTE(nFalseCondition);
 }
 
 void CoreDump::Load(ILTMessage_Read *pMsg, uint32 dwLoadFlags)
@@ -588,6 +602,21 @@ void CoreDump::Load(ILTMessage_Read *pMsg, uint32 dwLoadFlags)
 	HideTetraPiecesAfterItemCount();
 
 	m_ActivateTypeHandler.Load(pMsg);
+
+	if( g_pVersionMgr->GetCurrentSaveVersion() >= CVersionMgr::kSaveVersion__TronFalseConditions )
+	{
+		uint8 nCount;
+		LOAD_BYTE(nCount);
+		m_aFalseConditions.resize(nCount);
+		for( uint8 i = 0; i < nCount; ++i )
+			LOAD_BYTE(m_aFalseConditions[i]);
+	}
+	else
+	{
+		RollFalseConditions();
+		g_pLTServer->CPrint("CoreDump %s: the save is older than the false conditions of the virus scan. They are rolled again.",
+			GetObjectName(m_hObject));
+	}
 }
 
 // Saves before the retail rework hold the energy and four effect objects that do not exist.

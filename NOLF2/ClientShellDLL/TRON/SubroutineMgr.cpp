@@ -28,6 +28,7 @@
 #include "TronMissionButeMgr.h"
 #include "VersionMgr.h"
 #include "GameClientShell.h"
+#include "MissionMgr.h"
 #include "HUDMgr.h"
 #include "TronHUDMgr.h"
 #include "ClientSoundMgr.h"
@@ -190,6 +191,7 @@ Primitive::Primitive()
 CSubroutineMgr::CSubroutineMgr()
 {
 	m_SystemMemoryArray = LTNULL;
+	m_eSaveDataState = eSaveDataStateNone;
 	m_fLastUpdateTime = 0.0f;
 	for (int i = 0; i < 4; ++i)
 		m_afSpreadTime[i] = 1.0f;
@@ -590,15 +592,89 @@ void CSubroutineMgr::InfectSlot(int nSlot, int nDir, const PlayerSubroutine *pSo
 	char szSource[128] = "";
 	if (pTron)
 		LoadString(pTron->nNameId, szTarget, sizeof(szTarget));
-	if (pSource && pSource->pTronSubroutine)
-		LoadString(pSource->pTronSubroutine->nNameId, szSource, sizeof(szSource));
 	char szMsg[512] = "";
-	FormatString(3299, szMsg, sizeof(szMsg), szSource, szTarget);
+	if (pSource && pSource->pTronSubroutine)
+	{
+		LoadString(pSource->pTronSubroutine->nNameId, szSource, sizeof(szSource));
+		FormatString(3299, szMsg, sizeof(szMsg), szSource, szTarget);
+	}
+	else
+	{
+		FormatString(3298, szMsg, sizeof(szMsg), szTarget);
+		g_pClientSoundMgr->PlayInterfaceSound("interface\\snd\\corruptedsub.wav");
+	}
 	TextColorRuns runs;
 	g_pChatMsgs->AddMessage(StripTextColorTags(szMsg, runs).c_str());
 	g_pLTClient->CPrint("CSubroutineMgr: %s infects %s at slot %d (%d of %d cells).",
-		pSource && pSource->pTronSubroutine ? pSource->pTronSubroutine->szName : "?",
+		pSource && pSource->pTronSubroutine ? pSource->pTronSubroutine->szName : "a hit by corruption",
 		pTron ? pTron->szName : "?", nSlot, pSub->nCorruptCells, GetMaxCells(pSub->eVersion));
+}
+
+// Retail 10092df0: the Antivirus percent of each installed viral_shield.
+float CSubroutineMgr::GetViralShieldProtection() const
+{
+	float fProtection = 0.0f;
+	for (const PlayerSubroutine *pSub : m_PlayerSubroutineArray)
+	{
+		const TronSubroutine *pTron = pSub->pTronSubroutine;
+		if (pTron && pSub->nSlot >= 0 && pSub->nSlot < kMemorySlots && !stricmp(pTron->szName, "viral_shield"))
+			fProtection += (float)pTron->nAntivirus[pSub->eVersion] * 0.01f;
+	}
+	return fProtection;
+}
+
+void CSubroutineMgr::HitByCorruption()
+{
+	const float fProtection = GetViralShieldProtection();
+	if (GetRandom(0.0f, 1.0f) < fProtection)
+	{
+		g_pLTClient->CPrint("CSubroutineMgr: the viral shield (%.2f) stops a hit by corruption.", fProtection);
+		return;
+	}
+
+	// The base code and the bad blocks cannot take the corruption.
+	int anSectors[kMemorySlots];
+	int nSectors = 0;
+	for (int nSector = 0; nSector < kMemorySlots; ++nSector)
+	{
+		const PlayerSubroutine *pSub = FindSubroutineAtSlot(nSector);
+		const TronSubroutine *pTron = pSub ? pSub->pTronSubroutine : LTNULL;
+		if (pTron && (pTron->eFunction == FUNCTION_BADBLOCK || pTron->eFunction == FUNCTION_BASECODE))
+			continue;
+		anSectors[nSectors++] = nSector;
+	}
+	if (nSectors == 0)
+		return;
+
+	const int nSector = anSectors[GetRandom(0, nSectors - 1)];
+	if (FindSubroutineAtSlot(nSector))
+	{
+		InfectSlot(nSector, 0, LTNULL);
+		return;
+	}
+	if (m_abSlotDone[nSector])
+		return;
+	m_abSlotDone[nSector] = true;
+
+	TronSubroutine *pBadBlock = GetSubroutine("bad_block");
+	if (!pBadBlock)
+	{
+		g_pLTClient->CPrint("CSubroutineMgr: no bad_block record. The hit by corruption in sector %d has no effect.", nSector);
+		return;
+	}
+	PlayerSubroutine *pPlayerSub = debug_new(PlayerSubroutine);
+	pPlayerSub->pTronSubroutine = pBadBlock;
+	pPlayerSub->eVersion = VERSION_GOLD;
+	pPlayerSub->eState = SUBSTATE_UNUSABLE;
+	pPlayerSub->nSlot = nSector;
+	m_PlayerSubroutineArray.push_back(pPlayerSub);
+
+	// Retail shows the sector number of the subroutine screen.
+	char szMsg[512] = "";
+	FormatString(3297, szMsg, sizeof(szMsg), (29 - nSector) % kMemorySlots);
+	TextColorRuns runs;
+	g_pChatMsgs->AddMessage(StripTextColorTags(szMsg, runs).c_str());
+	g_pLTClient->CPrint("CSubroutineMgr: a hit by corruption makes a bad block in sector %d.", nSector);
 }
 
 // ----------------------------------------------------------------------- //
@@ -945,7 +1021,8 @@ namespace
 		"VectorsPerRound", "PerturbMultiplier", "DamageMultiplier", "EnergyUseMultiplier",
 		"FireAnimationRateMultiplier", "RandomnessMultiplier", "ExplosionDamageMultiplier",
 		"Range", "RechargeRate", "MaxAmmoOverride", "DiscResponsivenessMultiplier", "Lifetime",
-		"AISoundVolumeScalar", "SwayAmountMultiplier", "SwaySpeedMultiplier",
+		"AISoundVolumeScalar", "SwayAmountMultiplier", "SwaySpeedMultiplier", "InRangePVAttachFX",
+		"CorrodeDuration", "CorrodeAmount",
 	};
 	const char* const s_aDifficultyNames[] = { "Easy", "Normal", "Hard", "VeryHard" };
 
@@ -1266,7 +1343,7 @@ bool CSubroutineMgr::DoesPlayerHavePrimitive(char * name)
 	PrimitiveArray::iterator iter = m_PrimitiveArray.begin();
 	while (iter != m_PrimitiveArray.end())
 	{
-		if (!stricmp((*iter)->szName, name))
+		if (!stricmp((*iter)->szName, name) && (*iter)->bPlayerHasThis)
 		{
 			return true;
 		}
@@ -1303,7 +1380,6 @@ bool CSubroutineMgr::SetSystemMemoryConfiguration(const char* pSystemMemoryConfi
 	if (m_SystemMemoryArray)
 		free(m_SystemMemoryArray);
 
-	// Each world entry calls this function, so remove the blocks of the previous world first.
 	RemoveSystemBlocks();
 
 	int iLen = 0;
@@ -1341,6 +1417,17 @@ bool CSubroutineMgr::SetSystemMemoryConfiguration(const char* pSystemMemoryConfi
 		}
 	}
 	return true;
+}
+
+void CSubroutineMgr::OnEnterWorld(const char* pSystemMemoryConfig, bool bNewMission)
+{
+	if (!bNewMission)
+	{
+		g_pLTClient->CPrint("CSubroutineMgr: the mission goes on. The system memory keeps its bad blocks and base code.");
+		return;
+	}
+	g_pLTClient->CPrint("CSubroutineMgr: a new mission sets the system memory to %s.", pSystemMemoryConfig ? pSystemMemoryConfig : "");
+	SetSystemMemoryConfiguration(pSystemMemoryConfig);
 }
 
 // ----------------------------------------------------------------------- //
@@ -1496,8 +1583,8 @@ void CSubroutineMgr::ResetPlayerInventory()
 //	ROUTINE:	CSubroutineMgr::SaveInventory / LoadInventory
 //
 //	PURPOSE:	The client keeps the inventory, so the client save data
-//				must hold it. The mission adds the system blocks again
-//				when the world loads, so they are not saved.
+//				must hold it. The system blocks come after the primitives,
+//				so the procedural hooks keep their indexes.
 //
 // ----------------------------------------------------------------------- //
 
@@ -1551,6 +1638,27 @@ void CSubroutineMgr::SaveInventory(ILTMessage_Write *pMsg)
 	{
 		pMsg->Writebool((*primIter)->bPlayerHasThis);
 		++primIter;
+	}
+
+	// Retail 1009e640: a level change that starts a new mission resets the system memory at the load.
+	const bool bNewWorldState = m_eSaveDataState == eSaveDataStateSwitchLevels ||
+		m_eSaveDataState == eSaveDataStateTransitionLevels || m_eSaveDataState == eSaveDataAutoSave;
+	pMsg->Writebool(bNewWorldState && g_pMissionMgr->IsNewMission());
+
+	PlayerSubroutineArray systemSubs;
+	for (iter = m_PlayerSubroutineArray.begin(); iter != m_PlayerSubroutineArray.end(); ++iter)
+	{
+		if (IsSystemBlock(*iter))
+			systemSubs.push_back(*iter);
+	}
+	pMsg->Writeuint8((uint8)systemSubs.size());
+	for (iter = systemSubs.begin(); iter != systemSubs.end(); ++iter)
+	{
+		PlayerSubroutine *pSub = *iter;
+		pMsg->WriteString(pSub->pTronSubroutine->szName);
+		pMsg->Writeint16((int16)pSub->nSlot);
+		pMsg->Writebool(pSub->bPrevious);
+		pMsg->Writebool(pSub->bNext);
 	}
 }
 
@@ -1633,6 +1741,48 @@ void CSubroutineMgr::LoadInventory(ILTMessage_Read *pMsg)
 	{
 		g_pLTClient->CPrint("ERROR CSubroutineMgr::LoadInventory: the save has %d primitives, the attributes have %d.",
 			(int)nPrims, (int)m_PrimitiveArray.size());
+	}
+	if (g_pVersionMgr->GetCurrentSaveVersion() >= CVersionMgr::kSaveVersion__TronSystemBlocks)
+	{
+		// The port loads the client data after the world entry. For a new mission, the world entry
+		// already set the system memory of that mission, so the saved blocks are not used.
+		const bool bNewMission = pMsg->Readbool();
+		if (!bNewMission)
+			RemoveSystemBlocks();
+		uint8 nSystem = pMsg->Readuint8();
+		for (uint8 i = 0; i < nSystem; ++i)
+		{
+			char szName[SUBROUTINE_MAX_NAME];
+			pMsg->ReadString(szName, sizeof(szName));
+			const int16 nSlot = pMsg->Readint16();
+			const bool bPrevious = pMsg->Readbool();
+			const bool bNext = pMsg->Readbool();
+
+			TronSubroutine *pTron = GetSubroutine(szName);
+			if (!pTron || (pTron->eFunction != FUNCTION_BADBLOCK && pTron->eFunction != FUNCTION_BASECODE) ||
+				nSlot < 0 || nSlot >= kMemorySlots)
+			{
+				g_pLTClient->CPrint("ERROR CSubroutineMgr::LoadInventory: saved system block %s at slot %d is not valid. It is dropped.",
+					szName, (int)nSlot);
+				continue;
+			}
+			if (bNewMission)
+				continue;
+			PlayerSubroutine *pSub = debug_new(PlayerSubroutine);
+			pSub->pTronSubroutine	= pTron;
+			pSub->eVersion			= VERSION_GOLD;
+			pSub->eState			= SUBSTATE_UNUSABLE;
+			pSub->nSlot				= nSlot;
+			pSub->bPrevious			= bPrevious;
+			pSub->bNext				= bNext;
+			m_PlayerSubroutineArray.push_back(pSub);
+		}
+		g_pLTClient->CPrint("CSubroutineMgr::LoadInventory: the save has %d system blocks, new mission %d.", (int)nSystem, (int)bNewMission);
+	}
+	else
+	{
+		g_pLTClient->CPrint("CSubroutineMgr::LoadInventory: the save is older than save version %d and has no system blocks. The mission sets them again.",
+			(int)CVersionMgr::kSaveVersion__TronSystemBlocks);
 	}
 	if (bOldCorrupt)
 		g_pLTClient->CPrint("CSubroutineMgr::LoadInventory: the save is older than save version 16 and has no corruption cells. Its corrupt subroutines are fully corrupt.");

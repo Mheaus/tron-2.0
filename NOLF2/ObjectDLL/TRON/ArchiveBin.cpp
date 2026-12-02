@@ -92,6 +92,7 @@ ArchiveBin::ArchiveBin() : Prop()
 		item.nPSet = 0;
 		item.fCost = 0.0f;
 		item.bWithdrawn = false;
+		item.nFalseCondition = 0;
 	}
 }
 
@@ -231,6 +232,13 @@ void ArchiveBin::ReadArchiveBinProps(ObjectCreateStruct *pStruct)
 		if (g_pLTServer->GetPropGeneric(szProp, &genProp) == LT_OK)
 			item.fCost = genProp.m_Float;
 	}
+	RollFalseConditions();
+}
+
+void ArchiveBin::RollFalseConditions()
+{
+	for (Item &item : m_aItems)
+		item.nFalseCondition = RollTronItemFalseCondition(TronItemConditionIndex(item.sCondition));
 }
 
 bool ArchiveBin::Setup()
@@ -418,6 +426,7 @@ void ArchiveBin::ShowWindow(bool bShow)
 		g_pServerSoundMgr->PlaySoundFromObject(m_hObject, "Interface\\snd\\archive_up.wav", m_fRadius, SOUNDPRIORITY_MISC_MEDIUM);
 		cMsg.Writeuint8(LTFALSE);
 		cMsg.Writeuint8(kDecisionWindow_ArchiveBin);
+		const VirusScanView view = RollVirusScanView(static_cast<CTronPlayerObj*>(g_pCharacterMgr->FindPlayer()), GetObjectName(m_hObject));
 		for (const Item &item : m_aItems)
 		{
 			bool bPresent = !item.sType.empty() && !item.bWithdrawn;
@@ -427,7 +436,7 @@ void ArchiveBin::ShowWindow(bool bShow)
 			cMsg.WriteString(item.sType.c_str());
 			cMsg.WriteString(item.sName.c_str());
 			cMsg.Writeuint8(TronItemBuildIndex(item.sBuild));
-			cMsg.Writeuint8(TronItemConditionIndex(item.sCondition));
+			cMsg.Writeuint8(GetShownTronItemCondition(view, item.sType, item.sCondition, item.nFalseCondition));
 			cMsg.Writeuint8((uint8)item.nPSet);
 			cMsg.Writefloat(item.fCost);
 		}
@@ -475,7 +484,9 @@ void ArchiveBin::Withdraw(int nItem, CTronPlayerObj* pPlayer)
 		return;
 	}
 
-	if (!GiveItem(item, pPlayer->m_hObject))
+	Item download = item;
+	RollVirusScanInfection(pPlayer, download.sType, download.sName, download.sCondition, GetObjectName(m_hObject));
+	if (!GiveItem(download, pPlayer->m_hObject))
 		return;
 
 	pDamage->SetEnergy(pDamage->GetEnergy() - item.fCost);
@@ -548,6 +559,8 @@ void ArchiveBin::Save(ILTMessage_Write *pMsg)
 		pMsg->Writebool(item.bWithdrawn);
 	}
 	WriteItemString(pMsg, m_sInvalidPSetCmd);
+	for (const Item &item : m_aItems)
+		pMsg->Writeuint8(item.nFalseCondition);
 }
 
 void ArchiveBin::Load(ILTMessage_Read *pMsg)
@@ -584,4 +597,16 @@ void ArchiveBin::Load(ILTMessage_Read *pMsg)
 	else
 		g_pLTServer->CPrint("ArchiveBin %s: the save is older than the InvalidPSetCommand. The bin has no such command until a new level start.",
 			GetObjectName(m_hObject));
+
+	if (g_pVersionMgr->GetCurrentSaveVersion() >= CVersionMgr::kSaveVersion__TronFalseConditions)
+	{
+		for (Item &item : m_aItems)
+			item.nFalseCondition = pMsg->Readuint8();
+	}
+	else
+	{
+		RollFalseConditions();
+		g_pLTServer->CPrint("ArchiveBin %s: the save is older than the false conditions of the virus scan. They are rolled again.",
+			GetObjectName(m_hObject));
+	}
 }

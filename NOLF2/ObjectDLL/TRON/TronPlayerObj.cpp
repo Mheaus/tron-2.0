@@ -12,6 +12,7 @@
 
 #include "StdAfx.h"
 #include "TronPlayerObj.h"
+#include "Projectile.h"
 #include "IONode.h"
 #include "ConsoleVarRamp.h"
 #include "CamFX.h"
@@ -25,6 +26,8 @@
 #include "LightCycleMgr.h"
 #include "VersionMgr.h"
 #include "GameServerShell.h"
+#include "MissionButeMgr.h"
+#include "ServerMissionMgr.h"
 #include <string>
 #include <vector>
 
@@ -112,8 +115,18 @@ CMDMGR_BEGIN_REGISTER_CLASS( CTronPlayerObj )
 	CMDMGR_ADD_MSG( FULLENERGY,		1,		NULL,			"FULLENERGY")
 	CMDMGR_ADD_MSG( LOCKWEAPON,		1,		NULL,			"LOCKWEAPON")
 	CMDMGR_ADD_MSG( UNLOCKWEAPON,	1,		NULL,			"UNLOCKWEAPON")
+	CMDMGR_ADD_MSG( DESTROYPROJECTILE,	1,	NULL,			"DESTROYPROJECTILE")
 	CMDMGR_ADD_MSG( MANAGESUBS,		1,		NULL,			"MANAGESUBS")
 	CMDMGR_ADD_MSG( SETSUBHELP,		2,		NULL,			"SETSUBHELP <note>")
+	CMDMGR_ADD_MSG_ARG_RANGE( ANNOUNCEMENT,	2,	3,	NULL,	"ANNOUNCEMENT <string id> [build points]")
+	CMDMGR_ADD_MSG( ANNOUNCEMENTFINALVERSIONNUMBER,	1,	NULL,	"ANNOUNCEMENTFINALVERSIONNUMBER")
+	CMDMGR_ADD_MSG( WAVECOMPLETE,	1,		NULL,			"WAVECOMPLETE")
+	CMDMGR_ADD_MSG( SPAWNAICYCLES,	1,		NULL,			"SPAWNAICYCLES")
+	CMDMGR_ADD_MSG( KILLALLAILC,	1,		NULL,			"KILLALLAILC")
+	CMDMGR_ADD_MSG( MAXZOOM,		2,		NULL,			"MAXZOOM <zoom>")
+	CMDMGR_ADD_MSG( 3PCAM,			1,		NULL,			"3PCAM")
+	CMDMGR_ADD_MSG( 1PCAM,			1,		NULL,			"1PCAM")
+	CMDMGR_ADD_MSG( ENABLELCDIALOG,	-1,		NULL,			"ENABLELCDIALOG [0|1]")
 CMDMGR_END_REGISTER_CLASS( CTronPlayerObj, CPlayerObj )
 
 // Subroutine states
@@ -169,6 +182,7 @@ CTronPlayerObj::CTronPlayerObj()
 	m_nArmorPercentage = 0;
 	m_nBuildPoints = 100; // Start the player off with 100 of these, so sayeth Andy.
 	m_nOldBuildPoints = 100;
+	m_bSendPings = false;
 	m_bShieldPrismActive = false;
 	m_nShieldPrismVersion = 0;
 	m_bShieldPrismCorrupt = false;
@@ -215,6 +229,12 @@ uint32 CTronPlayerObj::ObjectMessageFn( HOBJECT hSender,
 			return 1;
 		}
 
+		case MID_CONTINUOUS_FIRE_RELEASE:
+		{
+			HandleContinuousFireRelease( (DamageType)pMsg->Readuint8() );
+			return 1;
+		}
+
 		case MID_PROJECTILE:
 		{
 			bool bMessageHandled;
@@ -229,6 +249,30 @@ uint32 CTronPlayerObj::ObjectMessageFn( HOBJECT hSender,
 	}
 
 	return CPlayerObj::ObjectMessageFn(hSender, pMsg);
+}
+
+// ----------------------------------------------------------------------- //
+//
+//	ROUTINE:	CTronPlayerObj::HandleContinuousFireRelease()
+//
+//	PURPOSE:	Retail CContinuousFireHelper (OBJECT.LTO 0x101606d0) sends the
+//				release to each AI that its fire damaged. The port fires from
+//				the client, so the AIs are the ones that take the progressive
+//				damage of this player.
+//
+// ----------------------------------------------------------------------- //
+
+void CTronPlayerObj::HandleContinuousFireRelease( DamageType eDamageType )
+{
+	CTList<CCharacter*>* pAIs = g_pCharacterMgr->GetCharacterList( CCharacterMgr::kList_AIs );
+	for ( CCharacter** ppChar = pAIs->GetItem( TLIT_FIRST ); ppChar; ppChar = pAIs->GetItem( TLIT_NEXT ) )
+	{
+		CDestructible* pDamage = (*ppChar)->GetDestructible();
+		if ( pDamage && pDamage->IsTakingProgressiveDamageFrom( eDamageType, m_hObject ) )
+		{
+			SendTriggerMsgToObject( this, (*ppChar)->m_hObject, LTFALSE, "GOAL_SpecialDamage CONTINUOUSFIRERELEASE=0" );
+		}
+	}
 }
 
 // ----------------------------------------------------------------------- //
@@ -257,6 +301,18 @@ bool CTronPlayerObj::HandleMessageProjectile( HOBJECT hSender,
 		case MPROJ_START_SWAT_BLOCK:
 		{
 			// Retail: the swat block gives no defence (only the hold block does).
+			return true;
+		}
+
+		case MPROJ_BLOCKED:
+		{
+			// Retail 0x10062892: the disc gives the impact type of the block, and the client plays its view effect.
+			uint8 nImpactType = pMsg->Readuint8();
+			CAutoMessage cMsg;
+			cMsg.Writeuint8( MID_PROJECTILE );
+			cMsg.Writeuint8( MPROJ_BLOCKED );
+			cMsg.Writeuint8( nImpactType );
+			g_pLTServer->SendToClient( cMsg.Read(), m_hClient, MESSAGE_GUARANTEED );
 			return true;
 		}
 
@@ -357,6 +413,12 @@ void CTronPlayerObj::Save(ILTMessage_Write *pMsg, uint32 dwSaveFlags)
 	{
 		SAVE_BYTE(m_iPerformanceRatingMax[i]);
 	}
+
+	SAVE_BYTE((uint8)m_aPings.size());
+	for (size_t i = 0; i < m_aPings.size(); ++i)
+	{
+		SAVE_CHARSTRING(m_aPings[i].c_str());
+	}
 }
 
 // ----------------------------------------------------------------------- //
@@ -409,6 +471,25 @@ void CTronPlayerObj::Load(ILTMessage_Read *pMsg, uint32 dwLoadFlags)
 		memset(m_iPerformanceRatings,0,NUM_RATINGS*sizeof(uint8));
 		memset(m_iPerformanceRatingMax,20,NUM_RATINGS*sizeof(uint8));
 	}
+
+	m_aPings.clear();
+	if( g_pVersionMgr->GetCurrentSaveVersion( ) >= CVersionMgr::kSaveVersion__TronPlayerPings )
+	{
+		uint8 nPings = 0;
+		LOAD_BYTE(nPings);
+		char szName[128];
+		for (uint8 i = 0; i < nPings; ++i)
+		{
+			LOAD_CHARSTRING(szName, sizeof(szName));
+			m_aPings.push_back(szName);
+		}
+	}
+	else
+	{
+		g_pLTServer->CPrint("CTronPlayerObj: older save, no ping list. The character pings stay off until the next ADDPING.");
+	}
+	// Retail 10062d60: a load sends each ping to the client again, with no sound.
+	m_bSendPings = !m_aPings.empty();
 }
 
 // ----------------------------------------------------------------------- //
@@ -418,6 +499,20 @@ void CTronPlayerObj::Load(ILTMessage_Read *pMsg, uint32 dwLoadFlags)
 //	PURPOSE:	
 //
 // ----------------------------------------------------------------------- //
+
+// Retail 0x10062e00: the client option "Disc auto aims at enemies". In multiplayer, retail replaces a set
+// option with the auto aim setting of the host game. The port host screen does not send that setting.
+static bool ReadDiscAutoAim( ILTMessage_Read *pMsg )
+{
+	bool bAutoAim = pMsg->Readbool();
+	static bool s_bLogged = false;
+	if ( bAutoAim && IsMultiplayerGame() && !s_bLogged )
+	{
+		s_bLogged = true;
+		g_pLTServer->CPrint( "Disc auto aim: the host game has no auto aim setting in the port. The client option is used." );
+	}
+	return bAutoAim;
+}
 
 void CTronPlayerObj::GetExtraFireMessageInfo( uint8 nWeaponType,
 											  ILTMessage_Read *pMsg,
@@ -453,6 +548,8 @@ void CTronPlayerObj::GetExtraFireMessageInfo( uint8 nWeaponType,
 
 			// get the disc tracking type
 			pInfo->nDiscTrackingType = pMsg->Readuint8();
+
+			pInfo->bDiscAutoAim = ReadDiscAutoAim( pMsg );
 
 			switch ( pInfo->nDiscTrackingType )
 			{
@@ -524,6 +621,26 @@ void CTronPlayerObj::GetExtraFireMessageInfo( uint8 nWeaponType,
 		}
 		break;
 
+		case MWEAPFIRE_SUFFUSION:
+		{
+			// Retail 0x10062f27.
+			pInfo->fChargeDamageMultiplier = pMsg->Readfloat() + 1.0f;
+			pInfo->nVectorsPerRound = pMsg->Readuint8();
+		}
+		break;
+
+		case MWEAPFIRE_BALL:
+		{
+			// Retail 0x10062f00. The client sends 0 when the ammo has no ball class data.
+			float fThrowVelocity = pMsg->Readfloat();
+			if ( fThrowVelocity > 0.0f )
+			{
+				pInfo->bOverrideVelocity = LTTRUE;
+				pInfo->fOverrideVelocity = fThrowVelocity;
+			}
+		}
+		break;
+
 		default:
 		{
 			// An invalid weapon type was used, check
@@ -534,8 +651,51 @@ void CTronPlayerObj::GetExtraFireMessageInfo( uint8 nWeaponType,
 		}
 		break;
 	};
+
+	// Retail 0x100822e7: the subroutine part comes after the weapon part.
+	pInfo->subroutineFire.Read( pMsg );
+	if ( getenv( "LT_DEBUG_DAMAGE" ) )
+	{
+		const SubroutineFireData &rData = pInfo->subroutineFire;
+		char szFlags[kNumSubroutineFireSlots * 2 + 1];
+		for ( int i = 0; i < kNumSubroutineFireSlots; ++i )
+		{
+			szFlags[i * 2] = rData.abActive[i] ? '1' : '0';
+			szFlags[i * 2 + 1] = rData.abCorrupt[i] ? '1' : '0';
+		}
+		szFlags[kNumSubroutineFireSlots * 2] = '\0';
+		g_pLTServer->CPrint( "LTFIRE subroutines=%s megahurtz=%.2f corrode=%.2f/%.2f primcharge=%.2f",
+			szFlags, rData.fMegaHurtzDamageMultiplier, rData.fCorrodeAmount, rData.fCorrodeDuration,
+			rData.fPrimitiveChargeDamageMultiplier );
+	}
 }
 
+
+// Retail 10066fb0 and 10067180: the player keeps the names of the pings that are on.
+void CTronPlayerObj::SetPing(const char* pszName, bool bOn)
+{
+	for (std::vector<std::string>::iterator it = m_aPings.begin(); it != m_aPings.end(); ++it)
+	{
+		if (stricmp(it->c_str(), pszName) == 0)
+		{
+			if (!bOn)
+				m_aPings.erase(it);
+			return;
+		}
+	}
+	if (bOn)
+		m_aPings.push_back(pszName);
+}
+
+// Retail 10066fb0: the client shows or removes the portrait of the ping.
+void CTronPlayerObj::SendPing(const char* pszName, bool bOn)
+{
+	CAutoMessage cPingMsg;
+	cPingMsg.Writeuint8(MID_PING);
+	cPingMsg.WriteString(pszName);
+	cPingMsg.Writeuint8(bOn ? 1 : 0);
+	g_pLTServer->SendToClient(cPingMsg.Read(), GetClient(), MESSAGE_GUARANTEED);
+}
 
 // ----------------------------------------------------------------------- //
 //
@@ -548,6 +708,14 @@ void CTronPlayerObj::UpdateInterface( bool bForceUpdate )
 {
 	if ( !m_pPlayerAttachments ) return;
 	if (!m_hClient || !g_pWeaponMgr) return;
+
+	if (m_bSendPings)
+	{
+		m_bSendPings = false;
+		for (size_t i = 0; i < m_aPings.size(); ++i)
+			SendPing(m_aPings[i].c_str(), true);
+		g_pLTServer->CPrint("CTronPlayerObj: %d ping(s) sent to the client again after the load.", (int)m_aPings.size());
+	}
 
 	// See if the psets have changed...
 	if(m_iPermissionSet != m_byOldPSets)
@@ -686,6 +854,7 @@ bool CTronPlayerObj::HandleEnergyAndWeaponCommand(const CParsedMsg &cMsg)
 	static CParsedMsg::CToken s_cTok_FullEnergy("FULLENERGY");
 	static CParsedMsg::CToken s_cTok_LockWeapon("LOCKWEAPON");
 	static CParsedMsg::CToken s_cTok_UnlockWeapon("UNLOCKWEAPON");
+	static CParsedMsg::CToken s_cTok_DestroyProjectile("DESTROYPROJECTILE");
 
 	const CParsedMsg::CToken &cCommand = cMsg.GetArg(0);
 	if (cCommand == s_cTok_SetHitPoints || cCommand == s_cTok_SetEnergy)
@@ -718,6 +887,12 @@ bool CTronPlayerObj::HandleEnergyAndWeaponCommand(const CParsedMsg &cMsg)
 		m_damage.SetEnergy(m_damage.GetMaxEnergy());
 		return true;
 	}
+	// Retail 0x100793fb.
+	if (cCommand == s_cTok_DestroyProjectile)
+	{
+		DestroyProjectiles();
+		return true;
+	}
 	if (cCommand == s_cTok_LockWeapon || cCommand == s_cTok_UnlockWeapon)
 	{
 		if (m_hClient)
@@ -730,6 +905,49 @@ bool CTronPlayerObj::HandleEnergyAndWeaponCommand(const CParsedMsg &cMsg)
 		return true;
 	}
 	return false;
+}
+
+// ----------------------------------------------------------------------- //
+//
+//	ROUTINE:	CTronPlayerObj::HandleAnnouncementCommand
+//
+//	PURPOSE:	The retail player commands ANNOUNCEMENT (OBJECT.LTO 0x10067c60)
+//				and ANNOUNCEMENTFINALVERSIONNUMBER (0x1006526c)
+//
+// ----------------------------------------------------------------------- //
+
+bool CTronPlayerObj::HandleAnnouncementCommand(const CParsedMsg &cMsg)
+{
+	static CParsedMsg::CToken s_cTok_Announcement("ANNOUNCEMENT");
+	static CParsedMsg::CToken s_cTok_AnnouncementFinalVersion("ANNOUNCEMENTFINALVERSIONNUMBER");
+
+	const CParsedMsg::CToken &cCommand = cMsg.GetArg(0);
+	CAutoMessage cAnnounceMsg;
+	if (cCommand == s_cTok_Announcement)
+	{
+		if (cMsg.GetArgCount() < 2)
+		{
+			g_pLTServer->CPrint("ANNOUNCEMENT: no string id. Ignoring the command.");
+			return true;
+		}
+		cAnnounceMsg.Writeuint8(MID_ANNOUNCEMENT);
+		cAnnounceMsg.Writeuint32((uint32)atoi(cMsg.GetArg(1)));
+		cAnnounceMsg.Writeuint32(cMsg.GetArgCount() > 2 ? (uint32)atoi(cMsg.GetArg(2)) : 0);
+	}
+	else if (cCommand == s_cTok_AnnouncementFinalVersion)
+	{
+		cAnnounceMsg.Writeuint8(MID_ANNOUNCEMENT_FINAL_VERSION);
+	}
+	else
+	{
+		return false;
+	}
+
+	if (m_hClient)
+	{
+		g_pLTServer->SendToClient(cAnnounceMsg.Read(), m_hClient, MESSAGE_GUARANTEED);
+	}
+	return true;
 }
 
 // ----------------------------------------------------------------------- //
@@ -983,18 +1201,89 @@ static bool IsBlockableDamage( DamageType eType )
 	}
 }
 
-void CTronPlayerObj::SendBlockedMessage( float fDefense ) const
+// Retail 0x10063f00: the damage types of infected ammo (Ball, BallLauncher, DrunkenDims, CorrupticDims).
+static bool IsInfectedAmmoDamage( DamageType eType )
 {
+	switch ( (int)eType )
+	{
+		case 42: case 43: case 44: case 49:
+			return true;
+		default:
+			return false;
+	}
+}
+
+// Retail 0x10063d5d: a hit by infected ammo can corrupt the memory of the player.
+void CTronPlayerObj::RollInfectedAmmoCorruption( DamageType eDamageType )
+{
+	static const char *s_aKeys[] =
+	{
+		"InventoryChanceToBeCorruptedByInfectedAmmoEasy",
+		"InventoryChanceToBeCorruptedByInfectedAmmoNormal",
+		"InventoryChanceToBeCorruptedByInfectedAmmoHard",
+		"InventoryChanceToBeCorruptedByInfectedAmmoVeryHard",
+	};
+	if ( !IsInfectedAmmoDamage( eDamageType ) )
+	{
+		return;
+	}
+	int nDifficulty = g_pGameServerShell ? (int)g_pGameServerShell->GetDifficulty() : (int)GD_NORMAL;
+	nDifficulty = LTCLAMP( nDifficulty, 0, 3 );
+	const float fChance = g_pServerButeMgr->GetPlayerAttributeFloat( s_aKeys[ nDifficulty ] );
+	if ( GetRandom( 0.0f, 1.0f ) < fChance )
+	{
+		SendHitByCorruption();
+	}
+}
+
+// Retail finds the projectiles by the name TronProjectile, which each fired projectile gets.
+// Of these, only the disc handles MPROJ_DESTROY, so the port sends it only to discs.
+void CTronPlayerObj::DestroyProjectiles()
+{
+	HCLASS hDiscClass = g_pLTServer->GetClass( "CDisc" );
+	if ( !hDiscClass )
+	{
+		g_pLTServer->CPrint( "DESTROYPROJECTILE: no CDisc class." );
+		return;
+	}
+	int nDiscs = 0;
+	HOBJECT hObj = g_pLTServer->GetNextObject( LTNULL );
+	while ( hObj )
+	{
+		HOBJECT hNext = g_pLTServer->GetNextObject( hObj );
+		if ( g_pLTServer->IsKindOf( g_pLTServer->GetObjectClass( hObj ), hDiscClass ) )
+		{
+			CProjectile *pProjectile = dynamic_cast< CProjectile* >( g_pLTServer->HandleToObject( hObj ) );
+			if ( pProjectile && pProjectile->GetFiredFrom() == m_hObject )
+			{
+				CAutoMessage cMsg;
+				cMsg.Writeuint32( MID_PROJECTILE );
+				cMsg.Writeuint8( MPROJ_DESTROY );
+				g_pLTServer->SendToObject( cMsg.Read(), m_hObject, hObj, MESSAGE_GUARANTEED );
+				++nDiscs;
+			}
+		}
+		hObj = hNext;
+	}
+	g_pLTServer->CPrint( "DESTROYPROJECTILE: %d discs of the player go away.", nDiscs );
+}
+
+// Retail sends message 151 to the client of the player. The client rolls the antivirus and infects a memory sector.
+void CTronPlayerObj::SendHitByCorruption()
+{
+	if ( !GetClient() )
+	{
+		return;
+	}
 	CAutoMessage cMsg;
-	cMsg.Writeuint8( MID_PROJECTILE );
-	cMsg.Writeuint8( MPROJ_BLOCKED );
-	cMsg.Writeuint8( m_cDefendType );
-	cMsg.Writefloat( fDefense );
-	g_pLTServer->SendToClient( cMsg.Read(), m_hClient, MESSAGE_GUARANTEED );
+	cMsg.Writeuint8( MID_HIT_BY_CORRUPTION );
+	g_pLTServer->SendToClient( cMsg.Read(), GetClient(), MESSAGE_GUARANTEED );
 }
 
 bool CTronPlayerObj::FilterDamage( DamageStruct *pDamageStruct )
 {
+	RollInfectedAmmoCorruption( pDamageStruct->eType );
+
 	if ( IsDefending() && IsBlockableDamage( pDamageStruct->eType ) )
 	{
 		float fDefense = GetDefensePercentage( &pDamageStruct->vDir );
@@ -1004,11 +1293,6 @@ bool CTronPlayerObj::FilterDamage( DamageStruct *pDamageStruct )
 		if ( getenv( "LT_DEBUG_DAMAGE" ) )
 		{
 			g_pLTServer->CPrint( "LTBLOCK type=%d defense=%.2f damage %.1f -> %.1f", (int)pDamageStruct->eType, fDefense, fBefore, LTMAX( pDamageStruct->fDamage, 0.0f ) );
-		}
-
-		if ( fDefense > 0.0f && WMGR_INVALID_ID != pDamageStruct->nAmmoId )
-		{
-			SendBlockedMessage( fDefense );
 		}
 
 		// Retail: a block that stops all the damage cancels the hit.
@@ -1188,9 +1472,23 @@ bool CTronPlayerObj::OnTrigger(HOBJECT hSender, const CParsedMsg &cMsg)
 	static CParsedMsg::CToken s_cTok_Add_Build_Points(TRIGGER_ADD_BUILD_POINTS);
 	static CParsedMsg::CToken s_cTok_Acquire_PSet(TRIGGER_ACQUIRE_PSET);
 
-	if (HandleEnergyAndWeaponCommand(cMsg))
+	if (HandleEnergyAndWeaponCommand(cMsg) || HandleAnnouncementCommand(cMsg))
 	{
 		return true;
+	}
+
+	// Retail 0x10078d1a: ACQUIREWEAPON calls slot 126 with true, which also gives the
+	// primitive of the weapon. CPlayerObj::OnTrigger then gives the weapon itself.
+	static CParsedMsg::CToken s_cTok_AcquireWeapon("ACQUIREWEAPON");
+	if (cMsg.GetArg(0) == s_cTok_AcquireWeapon && cMsg.GetArgCount() > 1)
+	{
+		std::string sWeapon = cMsg.GetArg(1).c_str();
+		for (uint32 i = 2; i < cMsg.GetArgCount(); ++i)
+		{
+			sWeapon += " ";
+			sWeapon += cMsg.GetArg(i).c_str();
+		}
+		AcquireWeaponPrerequisites(sWeapon.c_str());
 	}
 
 	// The retail levels send these player commands. This source has no code for them.
@@ -1200,6 +1498,40 @@ bool CTronPlayerObj::OnTrigger(HOBJECT hSender, const CParsedMsg &cMsg)
 		return true;
 	if (HandleCamFXCommand(GetClient(), cMsg))
 		return true;
+	// Retail player message 0x10064a4e.
+	if (stricmp(cMsg.GetArg(0), "SETBUILDPOINTS") == 0)
+	{
+		if (cMsg.GetArgCount() > 1)
+		{
+			m_nBuildPoints = (uint16)atoi(cMsg.GetArg(1));
+		}
+		return true;
+	}
+	// Port addition for tests: retail gives the Ideal loadout only with the cheat codes 49 to 53.
+	if (stricmp(cMsg.GetArg(0), "IDEALLOADOUT") == 0)
+	{
+		uint32 nParts = kIdeal_All;
+		if (cMsg.GetArgCount() > 1)
+		{
+			char const* pszPart = cMsg.GetArg(1);
+			if (stricmp(pszPart, "WEAPONS") == 0) nParts = kIdeal_Weapons;
+			else if (stricmp(pszPart, "SUBROUTINES") == 0) nParts = kIdeal_Subroutines;
+			else if (stricmp(pszPart, "PROCEDURALS") == 0) nParts = kIdeal_Procedurals;
+			else if (stricmp(pszPart, "BUILDPOINTS") == 0) nParts = kIdeal_BuildPoints;
+			else
+			{
+				g_pLTServer->CPrint("IDEALLOADOUT: unknown part %s.", pszPart);
+				return true;
+			}
+		}
+		GiveIdealLoadout(nParts);
+		return true;
+	}
+	if (stricmp(cMsg.GetArg(0), "TESTHITBYCORRUPTION") == 0)
+	{
+		SendHitByCorruption();
+		return true;
+	}
 	if (stricmp(cMsg.GetArg(0), "IOCAM") == 0)
 	{
 		IONode::SendIOCamera(GetClient(), cMsg);
@@ -1217,13 +1549,8 @@ bool CTronPlayerObj::OnTrigger(HOBJECT hSender, const CParsedMsg &cMsg)
 		bool bOn = (cMsg.GetArg(0) == s_cTok_Add_Ping);
 		int nNodes = IONode::SetPing(cMsg.GetArg(1), bOn);
 		g_pLTServer->CPrint("Ping %s is %s on %d I/O node(s).", cMsg.GetArg(1).c_str(), bOn ? "on" : "off", nNodes);
-
-		// Retail 10066fb0: the client shows or removes the portrait of the ping.
-		CAutoMessage cPingMsg;
-		cPingMsg.Writeuint8(MID_PING);
-		cPingMsg.WriteString(cMsg.GetArg(1).c_str());
-		cPingMsg.Writeuint8(bOn ? 1 : 0);
-		g_pLTServer->SendToClient(cPingMsg.Read(), GetClient(), MESSAGE_GUARANTEED);
+		SetPing(cMsg.GetArg(1).c_str(), bOn);
+		SendPing(cMsg.GetArg(1).c_str(), bOn);
 		return true;
 	}
 	// Retail 10065b77: MANAGESUBS opens the subroutines screen of the client with its help.
@@ -1498,12 +1825,40 @@ bool CTronPlayerObj::AcquirePrimitive(char const* pName)
 		g_pLTServer->CPrint("ACQUIREPRIM: no player primitive weapon has the type %s.", pName);
 	}
 
-	// Send a message to the client
+	SendPrimitiveObtained(pName);
+	return true;
+}
+
+// Retail 0x10066340: the server only tells the client that the player has the primitive.
+void CTronPlayerObj::SendPrimitiveObtained(char const* pName)
+{
 	CAutoMessage cMsg;
 	cMsg.Writeuint8(MID_PRIMITIVE_OBTAINED);
 	cMsg.WriteString(pName);
 	g_pLTServer->SendToClient(cMsg.Read(), GetClient(), MESSAGE_GUARANTEED);
-	return true;
+}
+
+// Retail 0x100668d0 (slot 128): a weapon comes with its primitive, and with the subroutine
+// that it needs if the player does not have it. The client cannot select a weapon without
+// its primitive (CClientWeapon::IsWeaponAvailable).
+void CTronPlayerObj::AcquireWeaponPrerequisites(char const* pWeaponName)
+{
+	WEAPON const* pWeapon = g_pWeaponMgr->GetWeapon(pWeaponName);
+	if (!pWeapon)
+	{
+		return;
+	}
+	if (pWeapon->szPrimitiveType && pWeapon->szPrimitiveType[0])
+	{
+		SendPrimitiveObtained(pWeapon->szPrimitiveType);
+	}
+	if (pWeapon->szSubroutineNeeded && pWeapon->szSubroutineNeeded[0])
+	{
+		// Retail gives the subroutine only if the player does not have it (0x100859d0).
+		// The port server does not know the subroutines of the player.
+		g_pLTServer->CPrint("ACQUIREWEAPON %s: the subroutine %s is not given (no server list of player subroutines).",
+			pWeapon->szName, pWeapon->szSubroutineNeeded);
+	}
 }
 
 // ----------------------------------------------------------------------- //
@@ -1586,4 +1941,150 @@ void CTronPlayerObj::SetNormalPhysicsModel()
 	}
 
 	CPlayerObj::SetNormalPhysicsModel();
+}
+namespace
+{
+	// One item of an Ideal* list: "name [version] [condition]".
+	struct IdealItem
+	{
+		std::string sName;
+		std::string sVersion;
+		std::string sCondition;
+	};
+
+	std::vector<IdealItem> ParseIdealList( std::string const& sList )
+	{
+		std::vector<IdealItem> aItems;
+		size_t nStart = 0;
+		while ( nStart <= sList.size() )
+		{
+			size_t nEnd = sList.find( ',', nStart );
+			if ( std::string::npos == nEnd )
+			{
+				nEnd = sList.size();
+			}
+			std::string sItem = sList.substr( nStart, nEnd - nStart );
+			std::vector<std::string> aWords;
+			size_t nPos = 0;
+			while ( nPos < sItem.size() )
+			{
+				size_t nWordStart = sItem.find_first_not_of( " \t", nPos );
+				if ( std::string::npos == nWordStart )
+				{
+					break;
+				}
+				size_t nWordEnd = sItem.find_first_of( " \t", nWordStart );
+				if ( std::string::npos == nWordEnd )
+				{
+					nWordEnd = sItem.size();
+				}
+				aWords.push_back( sItem.substr( nWordStart, nWordEnd - nWordStart ) );
+				nPos = nWordEnd;
+			}
+			if ( !aWords.empty() )
+			{
+				IdealItem cItem;
+				cItem.sName = aWords[0];
+				if ( aWords.size() > 1 ) cItem.sVersion = aWords[1];
+				if ( aWords.size() > 2 ) cItem.sCondition = aWords[2];
+				aItems.push_back( cItem );
+			}
+			nStart = nEnd + 1;
+		}
+		return aItems;
+	}
+
+	char const* EmptyToNull( std::string const& s )
+	{
+		return s.empty() ? NULL : s.c_str();
+	}
+}
+
+// Retail 0x10066930: a weapon comes with its primitive and with the subroutine that it needs.
+void CTronPlayerObj::GiveIdealWeapons( std::string const& sList )
+{
+	std::vector<IdealItem> aItems = ParseIdealList( sList );
+	for ( size_t i = 0; i < aItems.size(); ++i )
+	{
+		WEAPON const* pWeapon = g_pWeaponMgr->GetWeapon( aItems[i].sName.c_str() );
+		if ( !pWeapon )
+		{
+			g_pLTServer->CPrint( "Ideal loadout: unknown weapon %s.", aItems[i].sName.c_str() );
+			continue;
+		}
+		if ( pWeapon->szPrimitiveType && pWeapon->szPrimitiveType[0] )
+		{
+			AcquirePrimitive( pWeapon->szPrimitiveType );
+		}
+		if ( pWeapon->szSubroutineNeeded && pWeapon->szSubroutineNeeded[0] )
+		{
+			AcquireSubroutine( pWeapon->szSubroutineNeeded, EmptyToNull( aItems[i].sVersion ), EmptyToNull( aItems[i].sCondition ) );
+		}
+		AcquireWeapon( const_cast< char* >( pWeapon->szName ) );
+		g_pLTServer->CPrint( "Ideal loadout: weapon %s.", pWeapon->szName );
+	}
+}
+
+// Retail 0x10084f20 sends "acquiresub name version condition" for each item.
+void CTronPlayerObj::GiveIdealSubroutines( std::string const& sList )
+{
+	std::vector<IdealItem> aItems = ParseIdealList( sList );
+	for ( size_t i = 0; i < aItems.size(); ++i )
+	{
+		AcquireSubroutine( aItems[i].sName.c_str(), EmptyToNull( aItems[i].sVersion ), EmptyToNull( aItems[i].sCondition ) );
+	}
+}
+
+// Retail 0x100850c0 sends "acquireproc name" for each item.
+void CTronPlayerObj::GiveIdealProcedurals( std::string const& sList )
+{
+	std::vector<IdealItem> aItems = ParseIdealList( sList );
+	for ( size_t i = 0; i < aItems.size(); ++i )
+	{
+		AcquireProcedural( aItems[i].sName.c_str() );
+	}
+}
+
+// Retail gives the lists of the mission, then the lists of the level. The build points of
+// the level win if they are more than 0 (0x10085272). Retail does nothing in multiplayer.
+void CTronPlayerObj::GiveIdealLoadout( uint32 nParts )
+{
+	if ( IsMultiplayerGame() )
+	{
+		g_pLTServer->CPrint( "Ideal loadout: retail gives it in single player only." );
+		return;
+	}
+	MISSION* pMission = g_pMissionButeMgr->GetMission( g_pServerMissionMgr->GetCurrentMission() );
+	LEVEL* pLevel = g_pMissionButeMgr->GetLevel( g_pServerMissionMgr->GetCurrentMission(), g_pServerMissionMgr->GetCurrentLevel() );
+	if ( !pMission || !pLevel )
+	{
+		g_pLTServer->CPrint( "Ideal loadout: no data for mission %d level %d.", g_pServerMissionMgr->GetCurrentMission(), g_pServerMissionMgr->GetCurrentLevel() );
+		return;
+	}
+	g_pLTServer->CPrint( "Ideal loadout of mission %d level %d (parts %u).", g_pServerMissionMgr->GetCurrentMission(), g_pServerMissionMgr->GetCurrentLevel(), nParts );
+
+	if ( nParts & kIdeal_Weapons )
+	{
+		GiveIdealWeapons( pMission->cIdeal.sWeapons );
+		GiveIdealWeapons( pLevel->cIdeal.sWeapons );
+	}
+	if ( nParts & kIdeal_Subroutines )
+	{
+		GiveIdealSubroutines( pMission->cIdeal.sSubroutines );
+		GiveIdealSubroutines( pLevel->cIdeal.sSubroutines );
+	}
+	if ( nParts & kIdeal_Procedurals )
+	{
+		GiveIdealProcedurals( pMission->cIdeal.sProcedurals );
+		GiveIdealProcedurals( pLevel->cIdeal.sProcedurals );
+	}
+	if ( nParts & kIdeal_BuildPoints )
+	{
+		int nBuildPoints = ( pLevel->cIdeal.nBuildPoints > 0 ) ? pLevel->cIdeal.nBuildPoints : pMission->cIdeal.nBuildPoints;
+		if ( nBuildPoints > 0 )
+		{
+			m_nBuildPoints = (uint16)nBuildPoints;
+			g_pLTServer->CPrint( "Ideal loadout: %d build points.", nBuildPoints );
+		}
+	}
 }

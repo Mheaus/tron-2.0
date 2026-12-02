@@ -384,7 +384,13 @@ add_library(${PROJECT_NAME} SHARED
     LightCyclePowerup.cpp
     ../../Shared/TRON/LightCycleSpeed.cpp
     ../../Shared/TRON/LightCycleLooseWalls.cpp
-    LightCycleDialog.cpp)
+    LightCycleDialog.cpp
+    SpectatorObject.cpp
+    ../../Shared/TRON/CircuitButeMgr.cpp
+    LightCycleSinglePlayerMissionMgr.cpp
+    TestBotServer.cpp
+    TestBotAIPath.cpp
+    TestBotThreats.cpp)
 
 set_target_properties(${PROJECT_NAME}
     PROPERTIES OUTPUT_NAME Object

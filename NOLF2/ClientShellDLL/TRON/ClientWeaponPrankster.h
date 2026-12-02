@@ -21,9 +21,14 @@ public:
 
 	virtual bool  OnMessage( uint8 messageID, ILTMessage_Read *pMsg );
 	virtual void  Select();
+	virtual void  OnPlayerStateDead();
+
+	virtual void  Load( ILTMessage_Read *pMsg );
+	virtual void  Save( ILTMessage_Write *pMsg );
 
 protected:
 	virtual WeaponState UpdateModelState( bool bFire );
+	virtual bool  PlayFireAnimation( bool bResetAni );
 	virtual void  HandleFireKeyDownTransition();
 	virtual void  HandleFireKeyUpTransition();
 	virtual bool  IsFireBlockedByEnergy() const;

@@ -12,6 +12,7 @@
 
 #include "Stdafx.h"
 #include "TronGameClientShell.h"
+#include "LightCycleGame.h"
 
 #include "MsgIDs.h"
 
@@ -107,6 +108,15 @@ void CTronGameClientShell::OnMessage(ILTMessage_Read *pMsg)
 	uint16 nPort;
 	g_pLTClient->GetServerIPAddress(aAddrBuffer, &nPort);
 	g_pClientMultiplayerMgr->SetCurMessageSource(aAddrBuffer, nPort);
+
+	// The end of a light cycle game shows the light cycle screens, not the end of the campaign.
+	pMsg->SeekTo(0);
+	uint8 nMessageID = pMsg->Readuint8();
+	pMsg->SeekTo(0);
+	if (nMessageID == MID_END_GAME && CLightCycleGame::Instance().OnEndGame())
+	{
+		return;
+	}
 
 	CGameClientShell::OnMessage(pMsg);
 }

@@ -70,6 +70,7 @@ class CTronPlayerObj : public CPlayerObj
 
 	protected:
 		bool HandleEnergyAndWeaponCommand(const CParsedMsg &cMsg);
+		bool HandleAnnouncementCommand(const CParsedMsg &cMsg);
 
 	public:
 
@@ -85,7 +86,6 @@ class CTronPlayerObj : public CPlayerObj
 		virtual bool	FilterDamage( DamageStruct *pDamageStruct );
 
 		// tell the client that the hold block stopped a part of a hit
-		void			SendBlockedMessage( float fDefense ) const;
 
 		// damage handling (after damage has been dealt)
 		virtual void	HandleDamage(const DamageStruct& damage);
@@ -98,6 +98,11 @@ class CTronPlayerObj : public CPlayerObj
 		// engine hook for object to object messages
         virtual uint32 ObjectMessageFn(HOBJECT, ILTMessage_Read *);
 
+		void HandleContinuousFireRelease( DamageType eDamageType );
+		void RollInfectedAmmoCorruption( DamageType eDamageType );
+		void SendHitByCorruption();
+		// Retail 0x10085b00: the discs of this player in flight go away.
+		void DestroyProjectiles();
 		bool HandleMessageProjectile( HOBJECT hSender,
 		                              ILTMessage_Read *pMsg );
 
@@ -128,6 +133,15 @@ class CTronPlayerObj : public CPlayerObj
 		bool AcquireAdditive(char const* pName);
 		bool AcquireProcedural(char const* pName);
 		bool AcquirePrimitive(char const* pName);
+		void SendPrimitiveObtained(char const* pName);
+		void AcquireWeaponPrerequisites(char const* pWeaponName);
+
+		// Retail 0x10084d30, 0x10084f20, 0x100850c0, 0x10085200: the Ideal* loadout of the current level.
+		enum EIdealPart { kIdeal_Weapons = 1, kIdeal_Subroutines = 2, kIdeal_Procedurals = 4, kIdeal_BuildPoints = 8, kIdeal_All = 15 };
+		void GiveIdealLoadout(uint32 nParts);
+		void GiveIdealWeapons(std::string const& sList);
+		void GiveIdealSubroutines(std::string const& sList);
+		void GiveIdealProcedurals(std::string const& sList);
 
 		// Light cycle functions
 	public:
@@ -148,6 +162,12 @@ class CTronPlayerObj : public CPlayerObj
 		uint8	m_iPerformanceRatingMax[NUM_RATINGS];
 		uint16	m_nBuildPoints;
 		uint16  m_nOldBuildPoints;
+
+		// Retail player +0x3218: the pings that are on. A load sends them to the client again.
+		std::vector<std::string>	m_aPings;
+		bool	m_bSendPings;
+		void	SetPing(const char* pszName, bool bOn);
+		void	SendPing(const char* pszName, bool bOn);
 
 		// for defending
 		int			m_nDefendClientTimeStarted;

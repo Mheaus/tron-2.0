@@ -1,5 +1,6 @@
 #include "Stdafx.h"
 #include "LightCycleClientMgr.h"
+#include "LightCycleGame.h"
 #include "CommandIDs.h"
 #include "LightCycleShared.h"
 #include "GameClientShell.h"
@@ -12,6 +13,7 @@
 #include "RetailStrings.h"
 #include "ClientUtilities.h"
 #include "ClientSoundMgr.h"
+#include "ProfileMgr.h"
 #include <stdlib.h>
 #include <math.h>
 
@@ -20,8 +22,6 @@ namespace
 	// The retail strings of the question after a crash (CRES.DLL).
 	const int kRetryStringId		= 918;	// "Retry light cycles?"
 	const int kEndOfLineStringId	= 1011;	// "END OF LINE."
-	const int kGrabbedFromStringId	= 8700;	// "You grabbed %1!s!s' powerup."
-	const int kGrabbedYoursStringId	= 8705;	// "%1!s! has grabbed your powerup."
 	const int kNothingToGrabStringId	= 8708;	// "No powerups are currently available to grab."
 
 	// Time from the crash to the question. Retail shows the derez first; the delay is not taken from retail.
@@ -41,9 +41,26 @@ namespace
 	const char* const kMissileFireSound = "LCMissileFire";
 	const float kMissileHeight = 24.0f;
 
-	// Retail strings (CRES.DLL, [TextIds] of LightCycles.txt) for the pickup and the use of each powerup.
-	const int kAcquireStringIds[kLCPowerup_Count] = { 20867, 20865, 20864, 20861, 20866, 20860, 20863, 20862, 0, 0 };
-	const int kActivateStringIds[kLCPowerup_Count] = { 20843, 20841, 20840, 20837, 20842, 8704, 8701, 8703, 8702, 0 };
+	// The [TextIds] kinds of LightCycles.txt for the pickup of each powerup (retail CSHELL 0x100149d2).
+	const ELightCycleTextKind kAcquireKinds[kLCPowerup_Count] =
+	{
+		kLCText_AcquireShieldBreak, kLCText_AcquireTurboBoost, kLCText_AcquireWallSpike, kLCText_AcquireMissileBlaster,
+		kLCText_AcquireWallExtender, kLCText_AcquireTurboCurse, kLCText_AcquirePowerupGrab, kLCText_AcquireWallReset,
+		kLCText_AcquireForceUse, kLCText_None,
+	};
+	// The use of each powerup (retail CSHELL 0x10014b45 to 0x10014e45): a voice line, then a text that names the user.
+	// The grab has its own lines with the result of the grab.
+	const ELightCycleTextKind kActivateVoiceKinds[kLCPowerup_Count] =
+	{
+		kLCText_ActivateShieldBreak, kLCText_ActivateTurboBoost, kLCText_ActivateWallSpike, kLCText_ActivateMissileBlaster,
+		kLCText_ActivateWallExtender, kLCText_AnnounceTurboCurse, kLCText_None, kLCText_AnnounceWallReset,
+		kLCText_None, kLCText_None,
+	};
+	const ELightCycleTextKind kActivateTextKinds[kLCPowerup_Count] =
+	{
+		kLCText_None, kLCText_None, kLCText_None, kLCText_None, kLCText_None, kLCText_ActivateTurboCurse, kLCText_None,
+		kLCText_ActivateTrailReset, kLCText_ActivateForceUse, kLCText_None,
+	};
 
 	// Retail orbit camera of the cycle (CSHELL 0x1015a9e8). The keys and defaults are those of the
 	// retail profile (Profiles/Default.prf); this port reads them as console variables.
@@ -63,6 +80,13 @@ namespace
 	const float kCamMaxZoom			= 5000.0f;	// LCCMaxZoom
 	const float kCamLagNever		= 11.0f;	// LCCamLag 11: the camera does not come back behind the cycle
 	const float kFirstPersonHeight	= 41.0f;	// first person cycle view: 41 units above the player object
+	const float kSensorHeight		= 24.0f;	// the height of the AI sensor rays (OBJECT.LTO)
+	const float kLowSensorHeight	= 6.0f;
+	const float kHighSensorHeight	= 56.0f;	// under the top of the rider (2 x 33.5): the tutorial walls start 34 above the floor
+	// Half width of the cycle model (SuperCycle animation dims x is 23.3).
+	const float kSensorSide			= 24.0f;
+	// The autopilot keeps this margin beyond the crash sizes of the trails and of the rider bodies.
+	const float kSenseMargin		= 12.0f;
 	const float kCamYawReset		= 94.0f;
 
 	bool CameraClipFilter(HOBJECT hObj, void* pUserData)
@@ -109,6 +133,7 @@ CLightCycleClientMgr::CLightCycleClientMgr()
 	m_fCamGlideStart = -1.0f;
 	m_vCamPos.Init();
 	m_bCamThirdPerson = true;
+	m_fCamMaxZoom = kCamMaxZoom;
 	m_fCamLookTime = 0.0f;
 	m_fCamPitchOffset = 0.0f;
 }
@@ -200,10 +225,13 @@ void CLightCycleClientMgr::OnEnterWorld()
 	m_hCanvas = LTNULL;
 	m_hLocalModel = LTNULL;
 	m_fRetryTime = -1.0f;
+	m_fCamMaxZoom = kCamMaxZoom;
+	CLightCycleGame::Instance().OnEnterWorld();
 }
 
 void CLightCycleClientMgr::OnExitWorld()
 {
+	if (m_bLocalOn) SaveCameraToProfile();
 	ClearCyclists();
 	m_LooseWalls.Clear();
 	ClearMissiles();
@@ -232,6 +260,29 @@ void CLightCycleClientMgr::OnMessage(ILTMessage_Read* pMsg)
 
 		case LCI_RACE_SKIP:
 			m_bRaceSkip = pMsg->Readbool();
+			break;
+
+		case LCI_MAX_ZOOM:
+		{
+			m_fCamMaxZoom = pMsg->Readfloat();
+			float fZoom = GetConsoleFloat("LCCamZoom", kCamZoomDefault);
+			if (fZoom > m_fCamMaxZoom && m_fCamMaxZoom >= kCamMinZoom) WriteConsoleFloat("LCCamZoom", m_fCamMaxZoom);
+			if (m_bDebug) g_pLTClient->CPrint("LTCYCLE camera max zoom %.0f", m_fCamMaxZoom);
+		}
+		break;
+
+		case LCI_CAMERA_VIEW:
+		{
+			bool bThirdPerson = pMsg->Readuint8() != 0;
+			WriteConsoleFloat("LCThirdPersonCam", bThirdPerson ? 1.0f : 0.0f);
+			if (m_bDebug) g_pLTClient->CPrint("LTCYCLE camera view %s person", bThirdPerson ? "third" : "first");
+		}
+		break;
+
+		case LCI_GAME_SETTINGS:
+			CLightCycleGame::Instance().OnGameSettings(pMsg);
+			if (m_bDebug) g_pLTClient->CPrint("LTCYCLE game settings: speed x%.2f, trail %.0f", CLightCycleButeMgr::Instance()->GetSpeedScalar(),
+				CLightCycleButeMgr::Instance()->GetMaxTrailLength(NULL));
 			break;
 
 		case LCI_POWERUP_SHOW:		HandlePowerupShow(pMsg);	break;
@@ -266,7 +317,8 @@ void CLightCycleClientMgr::OnMessage(ILTMessage_Read* pMsg)
 		{
 			uint32 nTakerNameId = pMsg->Readuint32();
 			m_nLocalPowerup = kLCPowerup_None;
-			ShowRetailText(kGrabbedYoursStringId, nTakerNameId);
+			PlayVoiceLine(kLCText_AnnouncePowerupGrab);
+			ShowKindText(kLCText_ActivateGrabFromSelf, nTakerNameId);
 			if (m_bDebug) g_pLTClient->CPrint("LTCYCLE local powerup taken");
 		}
 		break;
@@ -275,8 +327,10 @@ void CLightCycleClientMgr::OnMessage(ILTMessage_Read* pMsg)
 		{
 			uint8 nResult = pMsg->Readuint8();
 			uint32 nVictimNameId = pMsg->Readuint32();
-			if (nResult == kLCGrab_FromCycle) ShowRetailText(kGrabbedFromStringId, nVictimNameId);
-			else if (nResult == kLCGrab_None) ShowRetailText(kNothingToGrabStringId);
+			if (nResult != kLCGrab_None) PlayVoiceLine(kLCText_AnnouncePowerupGrab);
+			if (nResult == kLCGrab_FromCycle) ShowKindText(kLCText_ActivateGrabFromCyclist, nVictimNameId);
+			else if (nResult == kLCGrab_FromGrid) ShowKindText(kLCText_ActivateGrabFromFloor);
+			else ShowRetailText(kNothingToGrabStringId);
 			if (m_bDebug) g_pLTClient->CPrint("LTCYCLE local grab result %d", (int)nResult);
 		}
 		break;
@@ -335,12 +389,14 @@ void CLightCycleClientMgr::HandleAdd(ILTMessage_Read* pMsg)
 	pCyclist->hObject = hObj;
 	pCyclist->nColorId = nColorId;
 	pCyclist->bCrashed = bCrashed;
+	pCyclist->fSpeed = 0.0f;
+	pCyclist->vLastHead.Init();
 	pCyclist->bLocal = (hObj == g_pLTClient->GetClientObject());
 	pCyclist->Trail.Reset();
 
 	const LIGHTCYCLE_COLOR* pColor = CLightCycleButeMgr::Instance()->GetColor(nColorId);
 	const LIGHTCYCLE_TYPE* pType = pColor ? CLightCycleButeMgr::Instance()->GetType(pColor->nCycleType) : NULL;
-	pCyclist->Trail.SetMaxLength(pType ? pType->fMaxTrailLength : 0.0f);
+	pCyclist->Trail.SetMaxLength(CLightCycleButeMgr::Instance()->GetMaxTrailLength(pType));
 
 	for (uint16 i = 0; i < nPoints; i++)
 	{
@@ -393,6 +449,13 @@ void CLightCycleClientMgr::HandleDerez(ILTMessage_Read* pMsg)
 	if (!pCyclist) return;
 	HOBJECT hObj = pCyclist->hObject;
 
+	if (!pCyclist->bCrashed)
+	{
+		// Retail CSHELL 0x100111a3 and 0x100112e4.
+		if (pCyclist->bLocal) ShowKindText(kLCText_DerezzLocalCyclist);
+		// A rider without a NameId has no name to show: the spawned opponents of custom play.
+		else if (pCyclist->nNameId) ShowKindText(kLCText_DerezzGenericCyclist, pCyclist->nNameId);
+	}
 	pCyclist->bCrashed = true;
 	pCyclist->Trail.SetHead(vPoint);
 
@@ -410,6 +473,10 @@ void CLightCycleClientMgr::HandleDerez(ILTMessage_Read* pMsg)
 
 	if (pCyclist->bLocal)
 	{
+		if (!m_bLocalCrashed && m_bDebug)
+		{
+			g_pLTClient->CPrint("LTCYCLE local crash by the server at (%.0f %.0f %.0f) t=%.2f", vPoint.x, vPoint.y, vPoint.z, g_pLTClient->GetTime());
+		}
 		m_bLocalCrashed = true;
 		RemoveLocalModel();
 		m_fRetryTime = g_pLTClient->GetTime() + kRetryDelay;
@@ -438,6 +505,198 @@ void CLightCycleClientMgr::SendPoint(uint8 nSubMsg, const LTVector& vPoint)
 	g_pLTClient->SendToServer(cMsg.Read(), MESSAGE_GUARANTEED);
 }
 
+const LIGHTCYCLE_TYPE* CLightCycleClientMgr::GetLocalType() const
+{
+	const LIGHTCYCLE_COLOR* pColor = CLightCycleButeMgr::Instance()->GetColor(m_nLocalColorId);
+	return pColor ? CLightCycleButeMgr::Instance()->GetType(pColor->nCycleType) : NULL;
+}
+
+bool CLightCycleClientMgr::GetNearestRider(LTVector& vPoint) const
+{
+	LTVector vLocal = GetLocalFloorPoint();
+	float fBest = -1.0f;
+	for (uint32 i = 0; i < m_Cyclists.size(); i++)
+	{
+		const Cyclist* pOther = m_Cyclists[i];
+		if (pOther->bLocal || pOther->bCrashed || !pOther->hObject) continue;
+		LTVector vPos, vDims;
+		g_pLTClient->GetObjectPos(pOther->hObject, &vPos);
+		g_pPhysicsLT->GetObjectDims(pOther->hObject, &vDims);
+		vPos.y -= vDims.y;
+		float fDist = vPos.DistSqr(vLocal);
+		if (fBest < 0.0f || fDist < fBest)
+		{
+			fBest = fDist;
+			vPoint = vPos;
+		}
+	}
+	return fBest >= 0.0f;
+}
+
+namespace
+{
+	int PlanHeading(const LTVector& vDir)
+	{
+		if (fabsf(vDir.x) >= fabsf(vDir.z)) return vDir.x >= 0.0f ? 0 : 2;
+		return vDir.z >= 0.0f ? 1 : 3;
+	}
+
+	LCPlanPoint PlanPoint(const LTVector& v)
+	{
+		LCPlanPoint p;
+		p.x = v.x;
+		p.z = v.z;
+		return p;
+	}
+
+	void AddPlanWall(std::vector<LCPlanWall>& aWalls, const LTVector& a, const LTVector& b, float fAppear, float fGone)
+	{
+		LCPlanWall w;
+		w.a = PlanPoint(a);
+		w.b = PlanPoint(b);
+		w.fAppear = fAppear;
+		w.fGone = fGone;
+		aWalls.push_back(w);
+	}
+
+	void GetTrailPoints(const CLightCycleTrail& trail, std::vector<LTVector>& aPoints)
+	{
+		aPoints.clear();
+		for (uint32 i = 0; i < trail.GetNumPoints(); i++) aPoints.push_back(trail.GetPoint(i));
+		if (trail.HasHead()) aPoints.push_back(trail.GetHead());
+	}
+}
+
+void CLightCycleClientMgr::GetPlanWalls(float fRiderTime, float fOwnSkip, std::vector<LCPlanWall>& aWalls, std::vector<LCPlanRider>& aRiders, const CLightCyclePlanner& planner)
+{
+	aWalls.clear();
+	aRiders.clear();
+	const float kPiece = 256.0f;
+	float fFrameTime = g_pGameClientShell->GetFrameTime();
+	float fOwnSpeed = LTMAX(GetLocalSpeed(), 1.0f);
+	std::vector<LTVector> aPoints;
+	for (uint32 i = 0; i < m_Cyclists.size(); i++)
+	{
+		Cyclist* pCyclist = m_Cyclists[i];
+		const CLightCycleTrail& trail = pCyclist->Trail;
+		if (trail.IsEmpty() || trail.IsDerezzing()) continue;
+		GetTrailPoints(trail, aPoints);
+		if (pCyclist->bLocal)
+		{
+			// From the head back: a piece at the distance d from the head is gone after MaxLength - d.
+			float fMax = trail.GetMaxLength(), d = 0.0f;
+			for (int k = (int)aPoints.size() - 1; k > 0; k--)
+			{
+				LTVector a = aPoints[k], b = aPoints[k - 1];
+				float fLen = a.Dist(b);
+				for (float s = LTMAX(0.0f, fOwnSkip - d); s < fLen; s += kPiece)
+				{
+					float e = LTMIN(fLen, s + kPiece);
+					AddPlanWall(aWalls, a + (b - a) * (s / fLen), a + (b - a) * (e / fLen), 0.0f, fMax > 0.0f ? fMax - (d + s) : kLCPlanForever);
+				}
+				d += fLen;
+			}
+			continue;
+		}
+		for (uint32 k = 0; k + 1 < aPoints.size(); k++) AddPlanWall(aWalls, aPoints[k], aPoints[k + 1], 0.0f, kLCPlanForever);
+		if (pCyclist->bCrashed || aPoints.size() < 2) continue;
+
+		LTVector vHead = aPoints.back();
+		if (fFrameTime > 0.0f && pCyclist->vLastHead.MagSqr() > 0.0f)
+		{
+			float fSpeed = vHead.Dist(pCyclist->vLastHead) / fFrameTime;
+			if (fSpeed < 10000.0f) pCyclist->fSpeed = pCyclist->fSpeed > 0.0f ? 0.9f * pCyclist->fSpeed + 0.1f * fSpeed : fSpeed;
+		}
+		pCyclist->vLastHead = vHead;
+		LTVector vDir = vHead - aPoints[aPoints.size() - 2];
+		if (vDir.MagSqr() < 1.0f && aPoints.size() >= 3) vDir = aPoints[aPoints.size() - 2] - aPoints[aPoints.size() - 3];
+		if (vDir.MagSqr() < 1.0f) continue;
+		int nHeading = PlanHeading(vDir);
+		float fSpeed = LTMAX(pCyclist->fSpeed, 1000.0f);
+		LCPlanRider rider;
+		rider.p = PlanPoint(vHead);
+		rider.fSpeed = fSpeed;
+		aRiders.push_back(rider);
+		// The path ahead of the rider: each piece is there when the rider reaches it. A map obstacle ends it.
+		float fRun = planner.MapRun(rider.p, nHeading, fSpeed * fRiderTime);
+		LTVector vStep((float)(nHeading == 0) - (float)(nHeading == 2), 0.0f, (float)(nHeading == 1) - (float)(nHeading == 3));
+		for (float d = 0.0f; d < fRun; d += kPiece)
+		{
+			AddPlanWall(aWalls, vHead + vStep * d, vHead + vStep * LTMIN(fRun, d + kPiece), d / fSpeed * fOwnSpeed, kLCPlanForever);
+		}
+	}
+	for (uint32 w = 0; w < m_LooseWalls.GetNumWalls(); w++)
+	{
+		const CLightCycleTrail& trail = m_LooseWalls.GetWall(w).Trail;
+		if (trail.IsDerezzing()) continue;
+		GetTrailPoints(trail, aPoints);
+		for (uint32 k = 0; k + 1 < aPoints.size(); k++) AddPlanWall(aWalls, aPoints[k], aPoints[k + 1], 0.0f, kLCPlanForever);
+	}
+}
+
+float CLightCycleClientMgr::SenseLocal(const LTVector& vDir, float fDist) const
+{
+	LTVector vFrom = GetLocalFloorPoint();
+	LTVector vTo = vFrom + vDir * fDist;
+	float fFree = fDist;
+	LTVector vHit;
+	const int nTrailWidth = (int)(LIGHTCYCLE_PLAYER_SIZE + kSenseMargin);
+	for (uint32 i = 0; i < m_Cyclists.size(); i++)
+	{
+		const Cyclist* pOther = m_Cyclists[i];
+		if (pOther->Trail.IsDerezzing()) continue;
+		if (pOther->Trail.SweepWide(vFrom, vTo, nTrailWidth, pOther->bLocal, &vHit))
+		{
+			fFree = LTMIN(fFree, vFrom.Dist(vHit));
+		}
+	}
+	if (m_LooseWalls.Sweep(vFrom, vTo, &vHit))
+	{
+		fFree = LTMIN(fFree, vFrom.Dist(vHit));
+	}
+
+	// The rider bodies: retail crashes a cycle that touches the 32 unit wide box of another one.
+	LTVector vSide(vDir.z, 0.0f, -vDir.x);
+	const float fBodyGap = LIGHTCYCLE_BODY_HALF_WIDTH + LIGHTCYCLE_PLAYER_SIZE + kSenseMargin;
+	for (uint32 i = 0; i < m_Cyclists.size(); i++)
+	{
+		const Cyclist* pOther = m_Cyclists[i];
+		if (pOther->bLocal || pOther->bCrashed || !pOther->hObject) continue;
+		LTVector vPos;
+		g_pLTClient->GetObjectPos(pOther->hObject, &vPos);
+		LTVector vRel = vPos - vFrom;
+		float fAhead = vRel.x * vDir.x + vRel.z * vDir.z;
+		float fSide = vRel.x * vSide.x + vRel.z * vSide.z;
+		if (fabsf(fSide) < fBodyGap && fAhead > -fBodyGap && fAhead < fDist)
+		{
+			fFree = LTMIN(fFree, LTMAX(0.0f, fAhead - fBodyGap));
+		}
+	}
+
+	// The AI ray height, a ray near the floor for the low walls and a ray near the top of the rider for the
+	// walls that start above the floor. Each height has a ray at the center and one at each side of the cycle model.
+	const float aHeights[3] = { kSensorHeight, kLowSensorHeight, kHighSensorHeight };
+	const float aSides[3] = { 0.0f, kSensorSide, -kSensorSide };
+	for (int h = 0; h < 3; h++)
+	{
+		for (int k = 0; k < 3; k++)
+		{
+			ClientIntersectQuery iQuery;
+			ClientIntersectInfo iInfo;
+			iQuery.m_Flags = INTERSECT_OBJECTS | IGNORE_NONSOLID | INTERSECT_HPOLY;
+			iQuery.m_From = vFrom + LTVector(0.0f, aHeights[h], 0.0f) + vSide * aSides[k];
+			iQuery.m_To = vTo + LTVector(0.0f, aHeights[h], 0.0f) + vSide * aSides[k];
+			iQuery.m_FilterFn = CameraClipFilter;
+			iQuery.m_pUserData = m_hLocalModel;
+			if (g_pLTClient->IntersectSegment(&iQuery, &iInfo))
+			{
+				fFree = LTMIN(fFree, iQuery.m_From.Dist(iInfo.m_Point));
+			}
+		}
+	}
+	return fFree;
+}
+
 void CLightCycleClientMgr::StartLocalTrail()
 {
 	Cyclist* pCyclist = FindCyclist(g_pLTClient->GetClientObject());
@@ -447,6 +706,7 @@ void CLightCycleClientMgr::StartLocalTrail()
 	pCyclist->Trail.Start(vStart);
 	m_vLastFloorPoint = vStart;
 	m_bLocalTrailStarted = true;
+	m_Autopilot.Reset();
 	SendPoint(LCI_TRAIL_START, vStart);
 
 	const LIGHTCYCLE_COLOR* pColor = CLightCycleButeMgr::Instance()->GetColor(m_nLocalColorId);
@@ -479,8 +739,19 @@ void CLightCycleClientMgr::OnLocalCycleOn(bool bOn)
 	{
 		g_pPlayerMgr->SetExternalCamera(LTFALSE);
 		RemoveLocalModel();
+		g_pPlayerMgr->GetMoveMgr()->SetDimsOverride(LTNULL);
+		SendPoint(LCI_RIDER_DIMS, LTVector(0.0f, 0.0f, 0.0f));
 		m_fRetryTime = -1.0f;
+		SaveCameraToProfile();
 	}
+}
+
+// Retail keeps the in-game camera values in the profile but writes the file only at the next profile save,
+// and it does not save at quit. This port writes the file at the end of a ride, so a wheel zoom is not lost.
+void CLightCycleClientMgr::SaveCameraToProfile()
+{
+	CUserProfile* pProfile = g_pProfileMgr ? g_pProfileMgr->GetCurrentProfile() : NULL;
+	if (pProfile && pProfile->IsInitted()) pProfile->Save();
 }
 
 void CLightCycleClientMgr::UpdateLocalSpeed(float fFrameTime, bool bAccel, bool bBrake)
@@ -542,12 +813,14 @@ bool CLightCycleClientMgr::OnLocalMove(const LTVector& vFrom, const LTVector& vT
 	LTVector vHit;
 	bool bHit = false;
 	float fBest = 0.0f;
+	const char* szHitWhat = "";
+	int nHitRider = -1;
 	for (uint32 i = 0; i < m_Cyclists.size(); i++)
 	{
 		const Cyclist* pOther = m_Cyclists[i];
 		if (pOther->Trail.IsDerezzing()) continue;
 		LTVector vTrailHit;
-		if (pOther->Trail.Sweep(vFloorFrom, vFloorTo, pOther->bLocal, &vTrailHit))
+		if (pOther->Trail.SweepWide(vFloorFrom, vFloorTo, (int)LIGHTCYCLE_PLAYER_SIZE, pOther->bLocal, &vTrailHit))
 		{
 			float fDist = vFloorFrom.DistSqr(vTrailHit);
 			if (!bHit || fDist < fBest)
@@ -555,6 +828,8 @@ bool CLightCycleClientMgr::OnLocalMove(const LTVector& vFrom, const LTVector& vT
 				bHit = true;
 				fBest = fDist;
 				vHit = vTrailHit;
+				szHitWhat = pOther->bLocal ? "own trail" : "rider trail";
+				nHitRider = (int)pOther->nId;
 			}
 		}
 	}
@@ -564,6 +839,7 @@ bool CLightCycleClientMgr::OnLocalMove(const LTVector& vFrom, const LTVector& vT
 	{
 		bHit = true;
 		vHit = vLooseHit;
+		szHitWhat = "loose wall";
 	}
 
 	if (bHit && m_bLocalShield)
@@ -572,6 +848,10 @@ bool CLightCycleClientMgr::OnLocalMove(const LTVector& vFrom, const LTVector& vT
 		m_bLocalShield = false;
 		if (m_ActiveFX.IsValid()) g_pClientFXMgr->ShutdownClientFX(&m_ActiveFX);
 		if (m_bDebug) g_pLTClient->CPrint("LTCYCLE local shield takes a trail hit at (%.0f %.0f)", vHit.x, vHit.z);
+		CAutoMessage cMsg;
+		cMsg.Writeuint8(MID_LIGHT_CYCLE_INFO);
+		cMsg.Writeuint8(LCI_SHIELD_GONE);
+		g_pLTClient->SendToServer(cMsg.Read(), MESSAGE_GUARANTEED);
 		m_vLastFloorPoint = vFloorTo;
 		return false;
 	}
@@ -584,6 +864,8 @@ bool CLightCycleClientMgr::OnLocalMove(const LTVector& vFrom, const LTVector& vT
 		{
 			bHit = true;
 			vHit = vFloorTo;
+			szHitWhat = "blocked move";
+			if (m_bDebug) g_pLTClient->CPrint("LTCYCLE blocked move from (%.1f %.1f %.1f) to (%.1f %.1f %.1f), wanted (%.1f %.1f %.1f)", vFrom.x, vFrom.y, vFrom.z, vTo.x, vTo.y, vTo.z, vWanted.x, vWanted.y, vWanted.z);
 		}
 	}
 
@@ -596,6 +878,7 @@ bool CLightCycleClientMgr::OnLocalMove(const LTVector& vFrom, const LTVector& vT
 
 	if (bHit)
 	{
+		if (m_bDebug) g_pLTClient->CPrint("LTCYCLE local hit: %s %d", szHitWhat, nHitRider);
 		LocalCrash(vHit);
 		return true;
 	}
@@ -606,6 +889,16 @@ bool CLightCycleClientMgr::OnLocalMove(const LTVector& vFrom, const LTVector& vT
 
 void CLightCycleClientMgr::OnLocalMoved()
 {
+	if (m_bDebug && m_bLocalTrailStarted)
+	{
+		static float s_fLastFloorY = 0.0f;
+		LTVector vFloor = GetLocalFloorPoint();
+		if (fabsf(vFloor.y - s_fLastFloorY) > 8.0f)
+		{
+			g_pLTClient->CPrint("LTCYCLE local floor y %.0f -> %.0f at (%.0f %.0f)", s_fLastFloorY, vFloor.y, vFloor.x, vFloor.z);
+			s_fLastFloorY = vFloor.y;
+		}
+	}
 	Cyclist* pCyclist = FindCyclist(g_pLTClient->GetClientObject());
 	if (pCyclist && !pCyclist->bCrashed && m_bLocalTrailStarted)
 	{
@@ -638,6 +931,32 @@ void CLightCycleClientMgr::ShowRetailText(int nStringId, uint32 nNameId)
 		return;
 	}
 	g_pGameClientShell->CSPrint(szText);
+}
+
+void CLightCycleClientMgr::ShowKindText(ELightCycleTextKind eKind, uint32 nNameId)
+{
+	if (eKind == kLCText_None) return;
+	ShowRetailText(CLightCycleButeMgr::Instance()->GetTextId(eKind), nNameId);
+}
+
+void CLightCycleClientMgr::PlayVoiceLine(ELightCycleTextKind eKind)
+{
+	// Retail CSHELL 0x10010730: the Dialogue sound of the string plays on the player, with its text.
+	if (eKind == kLCText_None) return;
+	int nId = CLightCycleButeMgr::Instance()->GetTextId(eKind);
+	if (!nId) return;
+	char szFile[128] = "";
+	g_pClientSoundMgr->GetSoundFilenameFromId("Dialogue", nId, szFile, sizeof(szFile));
+	if (szFile[0])
+	{
+		g_pClientSoundMgr->PlaySoundLocal(szFile, SOUNDPRIORITY_PLAYER_HIGH, 0, SMGR_DEFAULT_VOLUME, 1.0f, SPEECH_SOUND_CLASS);
+	}
+	else
+	{
+		g_pLTClient->CPrint("LightCycleClientMgr: no Dialogue sound for the string %d. Only the text shows.", nId);
+	}
+	if (m_bDebug) g_pLTClient->CPrint("LTCYCLE voice line %d %s", nId, szFile);
+	ShowRetailText(nId);
 }
 
 void CLightCycleClientMgr::HandlePowerupShow(ILTMessage_Read* pMsg)
@@ -681,7 +1000,7 @@ void CLightCycleClientMgr::HandlePowerupGive(ILTMessage_Read* pMsg)
 	if (nType >= kLCPowerup_Count) return;
 
 	m_nLocalPowerup = nType;
-	ShowRetailText(kAcquireStringIds[nType]);
+	PlayVoiceLine(kAcquireKinds[nType]);
 	if (m_bDebug)
 	{
 		g_pLTClient->CPrint("LTCYCLE local powerup %s", g_aszLCPowerupNames[nType]);
@@ -714,7 +1033,8 @@ void CLightCycleClientMgr::ActivatePowerup()
 	g_pLTClient->SendToServer(cMsg.Read(), MESSAGE_GUARANTEED);
 
 	m_nLocalPowerup = kLCPowerup_None;
-	ShowRetailText(kActivateStringIds[nType]);
+	PlayVoiceLine(kActivateVoiceKinds[nType]);
+	ShowKindText(kActivateTextKinds[nType]);
 
 	if (m_hLocalModel)
 	{
@@ -770,6 +1090,7 @@ void CLightCycleClientMgr::CreateLocalModel(const LIGHTCYCLE_COLOR* pColor)
 		return;
 	}
 	UpdateLocalModel();
+	SetRiderDims();
 
 	// The super cycle is open: RiderFX shows the rider on it.
 	if (pColor->szRiderFX[0])
@@ -854,6 +1175,12 @@ void CLightCycleClientMgr::Update()
 	}
 
 	m_LooseWalls.Update(fNow, g_pGameClientShell->GetFrameTime());
+
+	// After the trail heads of the riders moved to their positions of this frame.
+	if (m_bLocalOn && m_bLocalTrailStarted && !m_bLocalCrashed && CLightCycleAutopilot::IsEnabled())
+	{
+		m_Autopilot.Update(*this);
+	}
 	UpdateMissiles(g_pGameClientShell->GetFrameTime());
 
 	if (m_fRetryTime >= 0.0f && fNow >= m_fRetryTime)
@@ -906,13 +1233,18 @@ void CLightCycleClientMgr::UpdateCamera(HOBJECT hCamera)
 	}
 	if (bThirdPerson && bManual)
 	{
-		m_fCamPitchOffset = LTCLAMP(m_fCamPitchOffset + RAD2DEG(aOffsets[1]), -kCamManualPitchRange, kCamManualPitchRange);
-		float fZoomDir = (g_pLTClient->IsCommandOn(COMMAND_ID_ZOOM_IN) ? -1.0f : 0.0f) + (g_pLTClient->IsCommandOn(COMMAND_ID_ZOOM_OUT) ? 1.0f : 0.0f);
-		if (fZoomDir != 0.0f)
-		{
-			float fZoom = LTCLAMP(GetConsoleFloat("LCCamZoom", kCamZoomDefault) + fZoomDir * kCamZoomSpeed * fFrameTime, kCamMinZoom, kCamMaxZoom);
-			WriteConsoleFloat("LCCamZoom", fZoom);
-		}
+		// Retail 0x10128542: on a light cycle, MouseInvertLCY inverts the mouse and MouseInvertY does not.
+		float fPitchDelta = RAD2DEG(aOffsets[1]) * (GetConsoleFloat("MouseInvertLCY", 0.0f) != 0.0f ? -1.0f : 1.0f);
+		m_fCamPitchOffset = LTCLAMP(m_fCamPitchOffset + fPitchDelta, -kCamManualPitchRange, kCamManualPitchRange);
+	}
+
+	// Retail 0x10127bdb: the zoom commands (the mouse wheel) change the zoom on a light cycle in every camera mode.
+	float fZoomDir = (g_pLTClient->IsCommandOn(COMMAND_ID_ZOOM_IN) ? -1.0f : 0.0f) + (g_pLTClient->IsCommandOn(COMMAND_ID_ZOOM_OUT) ? 1.0f : 0.0f);
+	if (fZoomDir != 0.0f)
+	{
+		float fZoom = LTCLAMP(GetConsoleFloat("LCCamZoom", kCamZoomDefault) + fZoomDir * kCamZoomSpeed * fFrameTime, kCamMinZoom, LTMAX(kCamMinZoom, m_fCamMaxZoom));
+		WriteConsoleFloat("LCCamZoom", fZoom);
+		if (m_bDebug) g_pLTClient->CPrint("LTCYCLE camera zoom %.0f", fZoom);
 	}
 
 	// The camera comes back behind the cycle at a constant rate, by the shortest way. A manual camera stays.
@@ -1008,6 +1340,8 @@ void CLightCycleClientMgr::UpdateCamera(HOBJECT hCamera)
 
 void CLightCycleClientMgr::ShowRetryQuestion()
 {
+	if (CLightCycleGame::Instance().OnLocalCrash()) return;
+
 	char szText[256];
 	if (!LoadRetailString(kRetryStringId, szText, sizeof(szText)))
 	{
@@ -1198,6 +1532,13 @@ void CLightCycleClientMgr::HandleDialog(ILTMessage_Read* pMsg)
 	LTVector vPos = pMsg->ReadLTVector();
 	float fRadius = pMsg->Readfloat();
 
+	// Retail 0x100131b0: the LCDialog option of the profile stops the light cycle voice lines.
+	if (GetConsoleFloat("LCDialog", 1.0f) == 0.0f)
+	{
+		if (m_bDebug) g_pLTClient->CPrint("LTCYCLE dialog: LCDialog is off, sound %u not played", nSound);
+		return;
+	}
+
 	char szFile[128] = "";
 	g_pClientSoundMgr->GetSoundFilenameFromId("Dialogue", nSound, szFile, sizeof(szFile));
 	if (!szFile[0])
@@ -1248,6 +1589,9 @@ void CLightCycleClientMgr::ToggleManualCamera()
 	WriteConsoleFloat("LCManualCam", bManual ? 1.0f : 0.0f);
 	m_fCamPitchOffset = 0.0f;
 	if (m_bDebug) g_pLTClient->CPrint("LTCYCLE camera manual %d", (int)bManual);
+
+	// Retail 0x1009cbb7 keeps this toggle in the profile too.
+	SaveCameraToProfile();
 }
 
 void CLightCycleClientMgr::ToggleCameraView()
@@ -1255,4 +1599,25 @@ void CLightCycleClientMgr::ToggleCameraView()
 	bool bThirdPerson = GetConsoleFloat("LCThirdPersonCam", 1.0f) == 0.0f;
 	WriteConsoleFloat("LCThirdPersonCam", bThirdPerson ? 1.0f : 0.0f);
 	if (m_bDebug) g_pLTClient->CPrint("LTCYCLE camera third person %d", (int)bThirdPerson);
+
+	// Retail 0x1009cb8e keeps this toggle in the profile.
+	SaveCameraToProfile();
+}
+
+// Retail (OBJECT.LTO 0x10066f31, 0x100bb26f, 0x100bcd60): the rider gets the dims (4, h, 4), with h the
+// animation height of the cycle model. The cycle passes under the low planes of the levels (m06-03).
+void CLightCycleClientMgr::SetRiderDims()
+{
+	LTVector vAnimDims(0.0f, 0.0f, 0.0f);
+	if (g_pCommonLT->GetModelAnimUserDims(m_hLocalModel, &vAnimDims, g_pLTClient->GetModelAnimation(m_hLocalModel)) != LT_OK || vAnimDims.y <= 0.0f)
+	{
+		g_pLTClient->CPrint("LightCycleClientMgr: the cycle model has no animation dims. The rider keeps the dims of the player.");
+		return;
+	}
+
+	LTVector vDims(LIGHTCYCLE_PLAYER_SIZE, vAnimDims.y, LIGHTCYCLE_PLAYER_SIZE);
+	g_pPlayerMgr->GetMoveMgr()->SetDimsOverride(&vDims);
+	// The server object must match: a taller server box sinks into the floor, its moves fail and it touches no trigger.
+	SendPoint(LCI_RIDER_DIMS, vDims);
+	if (m_bDebug) g_pLTClient->CPrint("LTCYCLE local rider dims (%.1f %.1f %.1f)", vDims.x, vDims.y, vDims.z);
 }

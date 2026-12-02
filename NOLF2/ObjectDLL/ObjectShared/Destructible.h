@@ -177,6 +177,11 @@ class CDestructible : public IAggregate
 {
 	public :
 
+#ifdef _TRONBUILD
+		// True if the trigger message with this first word goes to this aggregate.
+		static bool IsTriggerVerb(const char* szVerb);
+#endif
+
 		CDestructible();
 		virtual ~CDestructible();
 
@@ -192,6 +197,12 @@ class CDestructible : public IAggregate
 		void ClearProgressiveDamage( DamageType DT = DT_INVALID, bool bUpdateProgressiveDamage = true );
 		void ClearProgressiveDamage( DamageFlags nDamageFlags );
 		LTBOOL IsTakingProgressiveDamage( DamageType DT );
+#ifdef _TRONBUILD
+		void KeepPlainWorldModelUpdating();
+#endif
+#ifdef _TRONBUILD
+		bool IsTakingProgressiveDamageFrom( DamageType DT, HOBJECT hDamager );
+#endif
 
 		virtual void HandleDestruction(HOBJECT hDamager, DamageType eDamageType);
 		virtual void HandleDestruction(HOBJECT hDamager);

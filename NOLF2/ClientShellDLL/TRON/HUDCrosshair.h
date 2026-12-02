@@ -12,6 +12,8 @@
 #define __HUD_CROSSHAIR_H
 
 #include "HUDItem.h"
+#include "ClientUtilities.h"
+#include <string>
 
 typedef enum
 {
@@ -47,13 +49,17 @@ public:
 	float	GetReticleSize() const;
 
 	void	Toggle() {m_bEnabled = !m_bEnabled;}
+	void	Enable(bool bEnable) {m_bEnabled = bEnable;}
 
 protected:
 	void	ApplyTextScale();
+	void	SetPromptText(const char* pszText);
 
 	LT_POLYGT4		m_Poly;
 
 	CUIFormattedPolyString*	m_pStr;
+	std::string		m_sPromptText;
+	TextColorRuns	m_PromptColorRuns;
 	LTIntPt			m_StrPos;
 	uint8			m_nStrSz;
 	uint8			m_nStrJust;

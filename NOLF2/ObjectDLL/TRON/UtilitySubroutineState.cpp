@@ -130,6 +130,12 @@ bool CUtilitySubroutineState::IsActive( const char *pszName ) const
 	return Find( pszName ) != LTNULL;
 }
 
+bool CUtilitySubroutineState::IsCorrupt( const char *pszName ) const
+{
+	const Entry *pEntry = Find( pszName );
+	return pEntry && pEntry->bCorrupt;
+}
+
 bool CUtilitySubroutineState::GetValue( const char *pszName, const char *pszKey, float &fValue ) const
 {
 	static const char *s_aDifficulty[] = { "Easy", "Normal", "Hard", "VeryHard" };

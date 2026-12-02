@@ -98,6 +98,9 @@ CProjectile::CProjectile()
 	, m_nLastRicochetUpdateNum( -1 )
 #ifdef _TRONBUILD
 	, m_fExplosionDamageMultiplier( 1.0f )
+	, m_bCorrode( false )
+	, m_fCorrodeDamage( 0.0f )
+	, m_fCorrodeDuration( 0.0f )
 #endif
 {
 	AddAggregate(&m_damage);
@@ -371,6 +374,18 @@ LTBOOL CProjectile::Setup(CWeapon const* pWeapon, WeaponFireInfo const & info)
 	m_fProgDamage       = pWeapon->GetProgDamage();
 	m_eInstDamageType	= m_pAmmoData->eInstDamageType;
 	m_eProgDamageType	= m_pAmmoData->eProgDamageType;
+#ifdef _TRONBUILD
+	// Retail 0x1011e216: a Suffusion shot near full charge does the damage type 61.
+	m_fInstDamage *= info.fChargeDamageMultiplier;
+	if ( ( DamageType )40 == m_eInstDamageType && info.fChargeDamageMultiplier > 1.95f )
+	{
+		m_eInstDamageType = ( DamageType )61;
+	}
+	// Retail 0x1011e38b: CorrodeAmount is the damage, CorrodeDuration the time.
+	m_bCorrode = info.subroutineFire.abActive[kSubFire_Corrode];
+	m_fCorrodeDamage = m_bCorrode ? info.subroutineFire.fCorrodeAmount : 0.0f;
+	m_fCorrodeDuration = m_bCorrode ? info.subroutineFire.fCorrodeDuration : 0.0f;
+#endif
 
 	// determine the velocity
 	if (info.bOverrideVelocity)
@@ -638,6 +653,10 @@ void CProjectile::Update()
 	{
 		Detonate(LTNULL);
 	}
+
+#ifdef _TRONBUILD
+	ExpireHitObjects();
+#endif
 }
 
 // ----------------------------------------------------------------------- //
@@ -1725,6 +1744,15 @@ void CProjectile::DoVector()
 		return;
 	}
 
+#ifdef _TRONBUILD
+	LTVector const vTo = m_vFirePos + ( m_vDir * m_fRange );
+	if ( DoVector( m_vFirePos, vTo ) )
+	{
+		return;
+	}
+	AddImpact( LTNULL, m_vFlashPos, vTo, LTVector( 0.0f, 1.0f, 0.0f ), ST_SKY );
+	RemoveObject();
+#else
 	IntersectInfo iInfo;
 	IntersectQuery qInfo;
 
@@ -1838,7 +1866,145 @@ void CProjectile::DoVector()
 	// Okay, we're all done now...bye, bye...
 
 	RemoveObject();
+#endif
 }
+
+#ifdef _TRONBUILD
+bool CProjectile::DoVector( LTVector vFrom, LTVector vTo )
+{
+	// HandleVectorImpact lowers m_fInstDamage for each surface that the vector goes through.
+	LTFLOAT const fInstDamage = m_fInstDamage;
+
+	const int cMaxNumFilterObjects = 11;
+	HOBJECT hFilterList[ cMaxNumFilterObjects ] = { m_hFiredFrom };
+	int nNumFilteredObjects = 1;
+
+	VectorFilterFnUserData userdata;
+	userdata.m_pFilterList = hFilterList;
+	userdata.m_pProjectile = this;
+
+	IntersectQuery qInfo;
+	qInfo.m_Flags = INTERSECT_OBJECTS | IGNORE_NONSOLID | INTERSECT_HPOLY | CHECK_FROM_POINT_INSIDE_OBJECTS;
+	qInfo.m_PolyFilterFn = DoVectorPolyFilterFn;
+	qInfo.m_FilterFn = DoVectorFilterFn;
+	qInfo.m_pUserData = &userdata;
+
+	bool bHit = false;
+	for ( int nLoopCount = 1; ; ++nLoopCount )
+	{
+		qInfo.m_From = vFrom;
+		qInfo.m_To = vTo;
+
+		IntersectInfo iInfo;
+		if ( !g_pLTServer->IntersectSegment( &qInfo, &iInfo ) )
+		{
+			break;
+		}
+
+		if ( IsCharacterHitBox( iInfo.m_hObject ) )
+		{
+			LTVector vOriginalFrom = vFrom;
+			if ( HandlePotentialHitBoxImpact( iInfo, vFrom ) )
+			{
+				HandleVectorImpact( iInfo, vOriginalFrom, vTo );
+				bHit = true;
+				break;
+			}
+		}
+		else if ( HandleVectorImpact( iInfo, vFrom, vTo ) )
+		{
+			bHit = true;
+			break;
+		}
+
+		if ( iInfo.m_hObject && !IsMainWorld( iInfo.m_hObject ) )
+		{
+			if ( nNumFilteredObjects >= cMaxNumFilterObjects )
+			{
+				g_pLTServer->CPrint( "ERROR in CProjectile::DoVector() - Tried to filter too many objects!!!" );
+				break;
+			}
+			hFilterList[ nNumFilteredObjects++ ] = iInfo.m_hObject;
+		}
+
+		if ( m_pAmmoData->eInstDamageType == DT_MELEE )
+		{
+			break;
+		}
+
+		if ( nLoopCount > MAX_VECTOR_LOOP )
+		{
+			g_pLTServer->CPrint( "ERROR in CProjectile::DoVector() - Infinite loop encountered!!!" );
+			break;
+		}
+	}
+
+	m_fInstDamage = fInstDamage;
+	return bHit;
+}
+
+static HOBJECT GetHitObjectHandle( HOBJECT hObj )
+{
+	if ( IsCharacterHitBox( hObj ) )
+	{
+		CCharacterHitBox *pHitBox = dynamic_cast< CCharacterHitBox* >( g_pLTServer->HandleToObject( hObj ) );
+		if ( pHitBox )
+		{
+			return pHitBox->GetModelObject();
+		}
+	}
+	return hObj;
+}
+
+bool CProjectile::IsHitObject( HOBJECT hObj ) const
+{
+	if ( !m_pAmmoData || PROJECTILE != m_pAmmoData->eType )
+	{
+		return false;
+	}
+	HOBJECT const hTarget = GetHitObjectHandle( hObj );
+	for ( HitObject const &hit : m_HitObjects )
+	{
+		if ( hit.hObject == hTarget )
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+void CProjectile::AddHitObject( HOBJECT hObj )
+{
+	if ( !m_pAmmoData || PROJECTILE != m_pAmmoData->eType || IsHitObject( hObj ) )
+	{
+		return;
+	}
+	HitObject hit;
+	hit.hObject = GetHitObjectHandle( hObj );
+	hit.fTime = g_pLTServer->GetTime();
+	m_HitObjects.push_back( hit );
+}
+
+void CProjectile::ExpireHitObjects()
+{
+	if ( !m_pAmmoData || PROJECTILE != m_pAmmoData->eType )
+	{
+		return;
+	}
+	LTFLOAT const fTime = g_pLTServer->GetTime();
+	for ( std::vector< HitObject >::iterator it = m_HitObjects.begin(); it != m_HitObjects.end(); )
+	{
+		if ( !it->hObject || it->fTime + 0.5f <= fTime )
+		{
+			it = m_HitObjects.erase( it );
+		}
+		else
+		{
+			++it;
+		}
+	}
+}
+#endif
 
 // ----------------------------------------------------------------------- //
 //
@@ -1939,12 +2105,18 @@ LTBOOL CProjectile::HandleVectorImpact(IntersectInfo & iInfo, LTVector & vFrom,
 
     LTBOOL bHitWorld = IsMainWorld(iInfo.m_hObject);
 
+#ifdef _TRONBUILD
+	// Retail 0x101227ce: the impact comes before the damage, which puts the object in the hit list.
+	AddImpact(iInfo.m_hObject, vFirePos, iInfo.m_Point, iInfo.m_Plane.m_Normal, eSurfType);
+#endif
 	if (!bHitWorld && eSurfType != ST_LIQUID)
 	{
 		ImpactDamageObject(m_hFiredFrom, iInfo.m_hObject);
 	}
 
+#ifndef _TRONBUILD
 	AddImpact(iInfo.m_hObject, vFirePos, iInfo.m_Point, iInfo.m_Plane.m_Normal, eSurfType);
+#endif
 
 
 	// See if we can shoot through the surface...
@@ -2207,6 +2379,14 @@ bool CProjectile::Deflect( HOBJECT hTarget, const LTVector &vFirePos, const LTVe
 
 void CProjectile::ImpactDamageObject(HOBJECT hDamager, HOBJECT hObj)
 {
+#ifdef _TRONBUILD
+	if ( IsHitObject( hObj ) )
+	{
+		return;
+	}
+	AddHitObject( hObj );
+#endif
+
 	DamageStruct damage;
 
 	damage.hDamager = hDamager;
@@ -2235,6 +2415,22 @@ void CProjectile::ImpactDamageObject(HOBJECT hDamager, HOBJECT hObj)
 		damage.DoDamage(this, hObj);
 	}
 
+#ifdef _TRONBUILD
+	// Retail 0x10123900: the damage type 34 is [Corrode] of DAMAGETYPES.TXT.
+	if ( m_bCorrode )
+	{
+		damage.eType	 = ( DamageType )34;
+		damage.fDamage	 = m_fCorrodeDamage;
+		damage.fDuration = m_fCorrodeDuration;
+
+		damage.DoDamage(this, hObj);
+
+		if ( getenv( "LT_DEBUG_DAMAGE" ) )
+		{
+			g_pLTServer->CPrint( "LTCORRODE damage=%.2f duration=%.2f", m_fCorrodeDamage, m_fCorrodeDuration );
+		}
+	}
+#endif
 
 
 	// Update player summary info...
@@ -2318,6 +2514,21 @@ void CProjectile::Save(ILTMessage_Write *pMsg, uint32 dwSaveFlags)
 	SAVE_DWORD(dwFlags);
 
 	SAVE_BYTE(m_nTeamId);
+
+#ifdef _TRONBUILD
+	SAVE_INT(m_nUpdateNum);
+	SAVE_INT(m_nTotalRicochets);
+	SAVE_INT(m_nLastRicochetUpdateNum);
+	SAVE_DWORD(m_HitObjects.size());
+	for ( std::vector< HitObject >::const_iterator it = m_HitObjects.begin(); it != m_HitObjects.end(); ++it )
+	{
+		SAVE_HOBJECT(it->hObject);
+		SAVE_TIME(it->fTime);
+	}
+	SAVE_BOOL(m_bCorrode);
+	SAVE_FLOAT(m_fCorrodeDamage);
+	SAVE_FLOAT(m_fCorrodeDuration);
+#endif
 }
 
 
@@ -2371,6 +2582,34 @@ void CProjectile::Load(ILTMessage_Read *pMsg, uint32 dwLoadFlags)
 	{
 		LOAD_BYTE( m_nTeamId );
 	}
+
+#ifdef _TRONBUILD
+	if( g_pVersionMgr->GetCurrentSaveVersion( ) >= CVersionMgr::kSaveVersion__TronDiscFlight )
+	{
+		LOAD_INT(m_nUpdateNum);
+		LOAD_INT(m_nTotalRicochets);
+		LOAD_INT(m_nLastRicochetUpdateNum);
+		uint32 nHitObjects;
+		LOAD_DWORD(nHitObjects);
+		m_HitObjects.clear();
+		for ( uint32 i = 0; i < nHitObjects; ++i )
+		{
+			HitObject hit;
+			LOAD_HOBJECT(hit.hObject);
+			LOAD_TIME(hit.fTime);
+			if ( hit.hObject )
+			{
+				m_HitObjects.push_back( hit );
+			}
+		}
+	}
+	if( g_pVersionMgr->GetCurrentSaveVersion( ) >= CVersionMgr::kSaveVersion__TronProjectileCorrode )
+	{
+		LOAD_BOOL(m_bCorrode);
+		LOAD_FLOAT(m_fCorrodeDamage);
+		LOAD_FLOAT(m_fCorrodeDuration);
+	}
+#endif
 }
 
 bool CProjectile::IsMyTeam( HOBJECT hPlayer ) const

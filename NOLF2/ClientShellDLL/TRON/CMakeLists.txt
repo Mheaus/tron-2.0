@@ -235,11 +235,15 @@ add_library(${PROJECT_NAME} SHARED
     ArcCtrl.cpp
     ClientFXAndActivateTypeFX.cpp
     ClientFxUserFX.cpp
+    ClientWeaponBall.cpp
     ClientWeaponClusterDisc.cpp
     ClientWeaponContinuousFire.cpp
     ClientWeaponDisc.cpp
     ClientWeaponPrankster.cpp
+    ClientWeaponSequencerDisc.cpp
+    ClientWeaponSuffusion.cpp
     GlobalsInit.cpp
+    HUDAnnouncementMsgQueue.cpp
     HUDArmor.cpp
     HUDChooser.cpp
     HUDCrosshair.cpp
@@ -270,11 +274,18 @@ add_library(${PROJECT_NAME} SHARED
     ScreenEndMission.cpp
     ScreenFailure.cpp
     ScreenGame.cpp
+    BaseScreenHost.cpp
+    BaseScreenJoin.cpp
+    HostConfig.cpp
     ScreenHost.cpp
+    ScreenHostConnection.cpp
+    ScreenHostGame.cpp
+    ScreenHostMaps.cpp
     ScreenHostLevels.cpp
     ScreenHostMission.cpp
     ScreenJoin.cpp
     ScreenJoinLAN.cpp
+    ScreenJoinServerList.cpp
     ScreenKeyboard.cpp
     ScreenLoad.cpp
     ScreenMain.cpp
@@ -286,6 +297,7 @@ add_library(${PROJECT_NAME} SHARED
     ScreenProfile.cpp
     ScreenRatings.cpp
     ScreenSave.cpp
+    ScreenServerInfo.cpp
     ScreenSingle.cpp
     ScreenSubroutines.cpp
     Stdafx.cpp
@@ -308,7 +320,22 @@ add_library(${PROJECT_NAME} SHARED
     LightCycleClientMgr.cpp
     ../../Shared/TRON/LightCycleSpeed.cpp
     HUDLightCycle.cpp
-    ../../Shared/TRON/LightCycleLooseWalls.cpp)
+    ../../Shared/TRON/LightCycleLooseWalls.cpp
+    LightCycleAutopilot.cpp
+    TestBot.cpp
+    TestBotNav.cpp
+    SpectatorObjectFX.cpp
+    LightCyclePlanner.cpp
+    ../../Shared/TRON/CircuitButeMgr.cpp
+    LightCycleGame.cpp
+    BaseScreenLightCycle.cpp
+    ScreenLightCycleCircuit.cpp
+    ScreenLightCycleVictory.cpp
+    ScreenLightCyclePlayerConfig.cpp
+    LightCycleCustomConfig.cpp
+    BaseScreenLightCycleCustom.cpp
+    ScreenLightCycleCustomMaps.cpp
+    ScreenLightCycleCustomGame.cpp)
 
 set_target_properties(${PROJECT_NAME}
     PROPERTIES OUTPUT_NAME CShell)

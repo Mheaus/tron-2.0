@@ -14,6 +14,7 @@
 
 #include "Stdafx.h"
 #include "ProceduralCtrl.h"
+#include "Screen4x3.h"
 #include "ArcCtrl.h"
 #include "InterfaceMgr.h"
 #include "ClientSoundMgr.h"
@@ -121,10 +122,17 @@ bool CProceduralCtrl::Init(Procedural * pProc)
 		return true;
 
 	m_pProc = pProc;
-	m_CenterPos.x = (int)(pProc->CenterPos.x * g_pInterfaceResMgr->GetXRatio());
-	m_CenterPos.y = (int)(pProc->CenterPos.y * g_pInterfaceResMgr->GetYRatio());
-	m_iRadius = (int)(pProc->iRadius * g_pInterfaceResMgr->GetXRatio());
+	ApplyScreenLayout();
 	return true;
+}
+
+void CProceduralCtrl::ApplyScreenLayout()
+{
+	if (!m_pProc)
+		return;
+	m_CenterPos.x = (int)To4x3ScreenX((float)m_pProc->CenterPos.x);
+	m_CenterPos.y = (int)To4x3ScreenY((float)m_pProc->CenterPos.y);
+	m_iRadius = (int)(m_pProc->iRadius * Get4x3Scale());
 }
 
 void CProceduralCtrl::Term()

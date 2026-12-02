@@ -47,6 +47,23 @@ protected:
 	virtual void		HandleOwnerDeath();
 
 	virtual void RemoveObject();
+#ifdef _TRONBUILD
+	virtual void HandleTouchSky( HOBJECT hObj );
+	void         CatchDisc( char const *pszReason );
+	virtual void AddImpact( HOBJECT hObj, const LTVector &vFirePos, const LTVector &vImpactPos,
+	                        const LTVector &vNormal, SurfaceType eSurfaceType = ST_UNKNOWN,
+	                        IMPACT_TYPE eImpactType = IMPACT_TYPE_IMPACT, bool bDeflected = false );
+	void         RestartClientFX();
+	void         TestReturnPath();
+	void         StopBlockable();
+	virtual void Save( ILTMessage_Write *pMsg, uint32 dwSaveFlags );
+	virtual void Load( ILTMessage_Read *pMsg, uint32 dwLoadFlags );
+	void         SendBlockedMessage( HOBJECT hBlocker, IMPACT_TYPE eImpactType );
+	void         DestroyInFlight();
+	// Retail 0x1003bf41..0x1003c14f: the turn step and the new direction of a steered disc.
+	void         SteerToward( LTVector const &vDiscPos, LTVector const &vDiscDir, LTVector const &vDesiredDir );
+	bool         ApplyMagneticPull( LTVector &vDir ) const;
+#endif
 
 	virtual bool        UpdateDisc();
 
@@ -161,6 +178,20 @@ protected:
 	float               m_fDeadlyDamage;
 	bool                m_bDeadlyDeflect;
 	int                 m_nDeflectUpdateNum;
+	// Retail auto aim of a player disc (0x1003a500) and homing flight (0x1003bab8).
+	bool                IsAutoAimTarget( HOBJECT hObj ) const;
+	void                UpdateAutoAimTarget();
+	LTVector            GetHomingControlPosition() const;
+	LTVector            GetHomingTargetPosition() const;
+	bool                UpdateHoming();
+	bool                m_bAutoAim;
+	bool                m_bNearTarget;
+	LTVector            m_vNearTargetDirection;
+	float               m_fCosTargetAngleTrack;
+	// Retail +0x989: during the return, the disc hits the objects on its path.
+	bool                m_bTestReturnPath;
+	// Retail +0xa14: the disc position at the end of the last return update.
+	LTVector            m_vLastReturnPos;
 #endif
 };
 

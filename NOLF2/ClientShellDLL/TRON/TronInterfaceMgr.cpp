@@ -21,6 +21,7 @@
 #include "MissionMgr.h"
 #include "ClientSoundMgr.h"
 #include "ScreenSubroutines.h"
+#include "HUDAnnouncementMsgQueue.h"
 #include "ScreenMgr.h"
 
 namespace
@@ -28,6 +29,10 @@ namespace
 	// Retail CRES 3235: "You have entered a new system with different memory requirements..."
 	const uint32 kManageSubsHelpId = 3235;
 	const uint8 kManageSubsPopupId = 59;
+	// Retail CRES 3822: "%1!d! build points added to version number"
+	const int kAnnounceBuildPointsId = 3822;
+	// Retail CRES 2557: "Final Version Number: v%1!d!.%2!d!.%3!d!"
+	const int kAnnounceFinalVersionId = 2557;
 
 	CScreenSubroutines* GetSubroutineScreen()
 	{
@@ -297,6 +302,29 @@ LTBOOL CTronInterfaceMgr::OnMessage(uint8 messageID, ILTMessage_Read *pMsg)
 		}
 
 		// Retail 1009d50e: in play, the subroutines screen opens with the help 3235 in PopupItem59.
+		// Retail 1009d660.
+		case MID_ANNOUNCEMENT:
+		{
+			uint32 nStringId = pMsg->Readuint32();
+			uint32 nBuildPoints = pMsg->Readuint32();
+			g_pClientSoundMgr->PlaySoundLocal("msgfadeout", SOUNDPRIORITY_MISC_MEDIUM);
+			if (nStringId)
+				g_pAnnouncementMsgs->AddMessage(LoadTempString(nStringId));
+			if (nBuildPoints)
+				g_pAnnouncementMsgs->AddMessage(FormatTempString(kAnnounceBuildPointsId, nBuildPoints));
+			return LTTRUE;
+		}
+
+		// Retail 1009d6f4.
+		case MID_ANNOUNCEMENT_FINAL_VERSION:
+		{
+			uint16 nVersion = 0;
+			m_stats.GetJetVersion(nVersion);
+			g_pAnnouncementMsgs->AddMessage(FormatTempString(kAnnounceFinalVersionId,
+				nVersion / 100, (nVersion % 100) / 10, nVersion % 10));
+			return LTTRUE;
+		}
+
 		case MID_MANAGE_SUBS:
 		{
 			if (m_eGameState != GS_PLAYING)
@@ -388,7 +416,7 @@ void CTronInterfaceMgr::OnEnterWorld(LTBOOL bRestoringGame)
 		szMem = NULL;
 	}
 
-	g_pSubroutineMgr->SetSystemMemoryConfiguration(szMem);
+	g_pSubroutineMgr->OnEnterWorld(szMem, g_pMissionMgr->IsNewMission());
 }
 
 // ----------------------------------------------------------------------- //

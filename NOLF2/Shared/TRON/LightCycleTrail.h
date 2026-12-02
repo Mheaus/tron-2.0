@@ -39,6 +39,10 @@ class CLightCycleTrail
 		// For the trail of the moving cycle, set bOwnTrail: the test skips the two segments at the head.
 		bool	Sweep(const LTVector& vFrom, const LTVector& vTo, bool bOwnTrail, LTVector* pvHit) const;
 
+		// The crash test of a cycle, as retail OBJECT.LTO 0x100bbba0: the coordinates are integers, and the
+		// move is nHalfWidth units wide on each side. A touch is a hit. bOwnTrail is as in Sweep.
+		bool	SweepWide(const LTVector& vFrom, const LTVector& vTo, int nHalfWidth, bool bOwnTrail, LTVector* pvHit) const;
+
 		// Cuts the trail at the wall segment nearest to vPoint. The trail keeps the part from vPoint to the head.
 		// rCut gets the corners of the cut part, from the tail to vPoint. Returns false if the trail has no segment.
 		bool	SeverAt(const LTVector& vPoint, std::vector<LTVector>& rCut);

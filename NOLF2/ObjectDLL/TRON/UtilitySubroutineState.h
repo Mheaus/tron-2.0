@@ -21,6 +21,7 @@ public:
 	void	Read( ILTMessage_Read *pMsg );
 
 	bool	IsActive( const char *pszName ) const;
+	bool	IsCorrupt( const char *pszName ) const;
 
 	// The value <Key>[Corrupt]<Difficulty> of SUBROUTINES.TXT for the version
 	// of an active subroutine. Returns false if the subroutine is not active.

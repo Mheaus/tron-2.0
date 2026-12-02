@@ -51,6 +51,7 @@ public:
 
 	// This is called when the screen gets or loses focus
     virtual void    OnFocus(LTBOOL bFocus);
+	virtual void	ScreenDimsChanged();
 
 	LTBOOL		OnMouseMove(int x, int y);
 	LTBOOL		OnLButtonDown(int x, int y);
@@ -66,6 +67,15 @@ public:
 	void		AddProcedural(Procedural * pProcedural);
 
 	void		Compile();
+
+	// The test bot does what the player does with the mouse, by subroutine name: a right click on a
+	// library subroutine installs it, a drop on the optimizer raises its build. False if it cannot.
+	bool		InstallByName(const char* pszName);
+	// Test bot: raise one rating by one point of the build points, as a click on its right arrow.
+	bool		RaiseRating(int iRating);
+	int			GetRatingValue(int iRating) const { return m_RatingCtrl[iRating].GetValue(); }
+	int			GetBuildPoints() const { return m_PointsBar.GetPoints(); }
+	bool		OptimizeByName(const char* pszName);
 
 	// Retail 1007da90: the screen shows this help once, at the end of its next intro.
 	void		SetPendingHelp(uint32 nTextId, uint8 nPopupId, const char* pszImage);
@@ -84,6 +94,7 @@ protected:
 
     uint32		OnCommand(uint32 dwCommand, uintptr_t dwParam1, uint32 dwParam2);
     LTBOOL		Render(HSURFACE hDestSurf);
+	bool		UpdateInterfaceSFX();
 
 	void		SetCursorMode(SubCursorMode mode);
 	void		UpdateSpriteVisibility();
@@ -223,6 +234,7 @@ protected:
 	std::vector<bool> m_ModelPieceInIntro;
 
 	void		UpdatePieceAnimsAndParents();
+	void		PlacePiecesOnSockets();
 	HOBJECT		FindPieceObject(const char* szName);
 
 	// Retail performance ratings in the hub centre (+0x2100 and +0x2214).

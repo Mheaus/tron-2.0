@@ -511,6 +511,7 @@ void CThorne::SetState( EnumThorneState eState )
 	{
 		case kThorne_Disrupt:
 			GetFireSocketPos( vSocketPos );
+			// Retail 0x10059313 also gives no rotation: PlayClientFX logs an error and the effect never plays.
 			PlayClientFX( "DEATHFX_thornboss_dissipate", LTNULL, &vSocketPos );
 			break;
 

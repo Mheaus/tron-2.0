@@ -41,6 +41,33 @@ bool GiveTronItem(GameBase* pSender, const TronItem& item, HOBJECT hPlayer);
 uint8 TronItemBuildIndex(const std::string& sBuild);
 uint8 TronItemConditionIndex(const std::string& sCondition);
 
+class CTronPlayerObj;
+
+// The rolls of the Virus_scan subroutine of the player when an item window opens.
+// Retail rolls only if the Virus_scan is corrupt.
+struct VirusScanView
+{
+	VirusScanView() : bHideInfection(false), bShowFalseCondition(false) {}
+
+	bool	bHideInfection;
+	bool	bShowFalseCondition;
+};
+
+// Retail 0x1000ddfa: at the first update of a bin, each Normal or Infected item can get the
+// opposite condition. A failed virus scan can show this false condition.
+uint8 RollTronItemFalseCondition(uint8 nCondition);
+
+// Retail 0x1000f6a0: two FailureChance rolls of a corrupt Virus_scan.
+VirusScanView RollVirusScanView(const CTronPlayerObj* pPlayer, const char* pszWindowName);
+
+// The condition index that the item window shows for an item.
+uint8 GetShownTronItemCondition(const VirusScanView& view, const std::string& sType, const std::string& sCondition, uint8 nFalseCondition);
+
+// Retail 0x1000fb62: a corrupt Virus_scan can infect a subroutine that the player downloads.
+// If the roll infects it, sCondition changes to Infected.
+void RollVirusScanInfection(const CTronPlayerObj* pPlayer, const std::string& sType, const std::string& sName,
+	std::string& sCondition, const char* pszWindowName);
+
 void SaveTronItems(ILTMessage_Write* pMsg, const TronItemArray& aItems);
 void LoadTronItems(ILTMessage_Read* pMsg, TronItemArray& aItems);
 

@@ -253,6 +253,19 @@ struct DISCCLASSDATA : public PROJECTILECLASSDATA
 	char			szDeadlyDeflectSmiteFXName[ FXBMGR_MAX_NAME_LENGTH ];
 	float			fDeflectTotalTime;
 	float			fMPDeflectTotalTime;
+	// Homing disc: the largest angle from the velocity to the target (radians), and
+	// the flight time after the target is lost.
+	float			fTargetAngleTrackThreshold;
+	float			fLostTargetFlightTime;
+	bool			bReturnToOwner;
+	// Retail effect when a disc that does not return goes away in flight.
+	char			szDestroyedInFlightFXName[ FXBMGR_MAX_NAME_LENGTH ];
+	char			szDeadlyBlockedPVFXName[ FXBMGR_MAX_NAME_LENGTH ];
+	// Retail magnetic homing: the pull of a character on the disc. The angle is in radians.
+	float			fMagneticRadius;
+	float			fMagneticMiddleInfluence;
+	float			fMagneticEdgeInfluence;
+	float			fMagneticAngleMax;
 #endif
 };
 

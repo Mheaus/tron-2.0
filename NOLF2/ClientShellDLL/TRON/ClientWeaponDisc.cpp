@@ -19,8 +19,10 @@
 #include "PlayerStats.h"
 #include "RatingMgr.h"
 #include "FXButeMgr.h"
+#include "ImpactType.h"
 #ifdef _TRONBUILD
 #include "SubroutineMgr.h"
+#include "ProfileMgr.h"
 #endif
 
 
@@ -673,6 +675,9 @@ bool CClientWeaponDisc::HandleMessageProjectile( uint8 messageID,
 			// give the disc back
 			IncrementAmmo();
 
+			// A Sequencer can have more discs away. The recall needs this flag for them.
+			m_bIsDiscActive = IsDiscAway();
+
 			// we handled message, return true
 			return true;
 		}
@@ -680,6 +685,32 @@ bool CClientWeaponDisc::HandleMessageProjectile( uint8 messageID,
 
 		case MPROJ_BLOCKED:
 		{
+#ifdef _TRONBUILD
+			// Retail 0x10019340 and 0x1001a2f0: the server gives the impact type of the block.
+			uint8 nImpactType = pMsg->Readuint8( );
+			m_bPlayImpactHoldAnimation = true;
+
+			DISCCLASSDATA const *pDiscData = dynamic_cast< DISCCLASSDATA const * >( m_pAmmo->pProjectileFX->pClassData );
+			char const *pszFXName = LTNULL;
+			if ( pDiscData && IMPACT_TYPE_DEADLY_BLOCKED == nImpactType )
+			{
+				pszFXName = pDiscData->szDeadlyBlockedPVFXName;
+			}
+			else if ( pDiscData && IMPACT_TYPE_BLOCKED == nImpactType )
+			{
+				pszFXName = pDiscData->szHoldDefendPVFXName;
+			}
+			if ( pszFXName && pszFXName[0] )
+			{
+				CLIENTFX_LINK clientFXLink;
+				CLIENTFX_CREATESTRUCT fxInit( pszFXName, FXFLAG_REALLYCLOSE, m_hObject );
+				g_pClientFXMgr->CreateClientFX( &clientFXLink, fxInit, LTTRUE );
+				if ( clientFXLink.GetInstance() )
+				{
+					clientFXLink.GetInstance()->m_bPlayerView = LTTRUE;
+				}
+			}
+#else
 			// play a clientfx based on the defense type
 
 			// get the type of defense
@@ -741,6 +772,7 @@ bool CClientWeaponDisc::HandleMessageProjectile( uint8 messageID,
 					clientFXLink.GetInstance()->m_bPlayerView = LTTRUE;
 				}
 			}
+#endif
 		}
 		break;
 
@@ -967,7 +999,7 @@ bool CClientWeaponDisc::PlayFireAnimation( bool bResetAni )
 				//
 
 				// if bResetAni is true, the user wants to fire
-				if ( bResetAni || m_bIsDiscActive )
+				if ( bResetAni || !CanThrowDisc() )
 				{
 					// we are done playing the prefire animation, play the
 					// fire animation as looping
@@ -987,16 +1019,13 @@ bool CClientWeaponDisc::PlayFireAnimation( bool bResetAni )
 					// the user dosen't want to fire
 					//
 
-					if ( !m_bIsDiscActive )
+					if ( INVALID_ANI == dwPostFireAni )
 					{
-						if ( INVALID_ANI == dwPostFireAni )
-						{
-							// no valid fire animation
-							return false;
-						}
-
-						PlayAnimation( dwPostFireAni );
+						// no valid fire animation
+						return false;
 					}
+
+					PlayAnimation( dwPostFireAni );
 				}
 			}
 			// else, don't let anything happen until the prefire is done
@@ -1021,8 +1050,7 @@ bool CClientWeaponDisc::PlayFireAnimation( bool bResetAni )
 			// no special animation playing
 			return false;
 		}
-		else if ( ( dwPostFireAni != dwAni ) && 
-		          ( !m_bIsDiscActive ) )
+		else if ( ( dwPostFireAni != dwAni ) && CanThrowDisc() )
 		{
 			// play the postfire animation immediately
 			if ( INVALID_ANI == dwPostFireAni )
@@ -1242,6 +1270,13 @@ bool CClientWeaponDisc::PlayHoldDefenseAnimation( bool bResetAni )
 //
 // ----------------------------------------------------------------------- //
 
+// Retail 0x10019c50 writes the profile option "Disc auto aims at enemies" after the tracking type.
+static void WriteDiscAutoAim( ILTMessage_Write *pMsg )
+{
+	CUserProfile const *pProfile = g_pProfileMgr->GetCurrentProfile();
+	pMsg->Writebool( pProfile && pProfile->m_bDiscAutoAim );
+}
+
 void CClientWeaponDisc::AddExtraFireMessageInfo( bool bFire, ILTMessage_Write *pMsg )
 {
 	ASSERT( pMsg );
@@ -1296,6 +1331,8 @@ void CClientWeaponDisc::AddExtraFireMessageInfo( bool bFire, ILTMessage_Write *p
 				static_cast< uint8 >( MPROJ_DISC_TRACKING_CONTROL_LINE )
 			);
 
+		WriteDiscAutoAim( pMsg );
+
 		// write the control vector
 		pMsg->WriteLTVector( vControlDirection );
 
@@ -1315,6 +1352,8 @@ void CClientWeaponDisc::AddExtraFireMessageInfo( bool bFire, ILTMessage_Write *p
 		pMsg->Writeuint8(
 				static_cast< uint8 >( MPROJ_DISC_TRACKING_STEADY )
 			);
+
+		WriteDiscAutoAim( pMsg );
 	}
 
 	// write if this is a cluster disc or not (blah)
@@ -1688,6 +1727,25 @@ void CClientWeaponDisc::DoSpecialEndFire()
 }
 
 
+bool CClientWeaponDisc::HasDiscToThrow() const
+{
+	return g_pPlayerStats->GetAmmoCount( m_nAmmoId ) > 0;
+}
+
+bool CClientWeaponDisc::IsDiscAway() const
+{
+	return m_pAmmo && ( g_pPlayerStats->GetAmmoCount( m_nAmmoId ) != m_pAmmo->GetMaxAmount( LTNULL ) );
+}
+
+bool CClientWeaponDisc::IsDiscFireBlockedByEnergy() const
+{
+	if ( IsWeaponAvailable() && HasEnoughEnergy() && HasDiscToThrow() )
+	{
+		return false;
+	}
+	return !IsStateFreeOfEnergyBlock( false ) && !IsDiscAway();
+}
+
 // ----------------------------------------------------------------------- //
 //
 //	ROUTINE:	CClientWeaponDisc::IncrementAmmo
@@ -1725,7 +1783,12 @@ void CClientWeaponDisc::IncrementAmmo( int nAmount /*=1*/ )
 	int nNewAmmoAmount = g_pPlayerStats->GetAmmoCount( m_nAmmoId );
 
 	// if we have more ammo than before and the clip is not full
+#ifdef _TRONBUILD
+	// Retail 0x1001a010 refills the clip also when the count reaches the maximum.
+	if ( ( nAmmo <= nNewAmmoAmount ) &&
+#else
 	if ( ( nAmmo < nNewAmmoAmount ) &&
+#endif
 	     ( m_nAmmoInClip < m_pWeapon->nShotsPerClip ) )
 	{
 		// add ammo to the clip

@@ -27,6 +27,11 @@
 #define LCI_TRAIL_RESET				20	// S->C a wall reset: the player trail starts again under the cycle
 #define LCI_CYCLE_DIALOG			21	// S->C dialogue sound id, local to player, rider point, radius: a rider voice line
 #define LCI_GRAB_RESULT				22	// S->C ELightCycleGrab, name id of the cycle that lost its powerup
+#define LCI_SHIELD_GONE				23	// C->S the shield of the player took a trail hit
+#define LCI_GAME_SETTINGS			24	// S->C speed scalar, trail length (0: cycle type), wave, wave count: the light cycle game
+#define LCI_MAX_ZOOM				25	// S->C float: MAXZOOM, the largest zoom of the cycle camera
+#define LCI_CAMERA_VIEW				26	// S->C bool: 3PCAM (true) or 1PCAM (false)
+#define LCI_RIDER_DIMS				27	// C->S vector: the dims of the rider, or 0 0 0 at the end of the ride (the player dims again)
 
 enum ELightCycleGrab
 {
@@ -63,6 +68,13 @@ static const char* const g_aszLCPowerupNames[kLCPowerup_Count] =
 
 // Two walls on different floors do not touch if their heights differ by more than this.
 #define LIGHTCYCLE_WALL_LEVEL_DIFF	LIGHTCYCLE_WALL_HEIGHT
+
+// The size of the player cycle in the crash tests (retail OBJECT.LTO 0x100bb28e). An AI cycle uses the
+// default dims of its object, 1 unit.
+#define LIGHTCYCLE_PLAYER_SIZE		4.0f
+
+// The half width of a cycle body across its heading in the crash tests (retail 0x100bbcc0).
+#define LIGHTCYCLE_BODY_HALF_WIDTH	16.0f
 
 // Container codes of LightCycleSpeedZone and LightCycleSlowZone, above the codes of ContainerCodes.h.
 const ContainerCode CC_LIGHTCYCLE_SPEEDZONE	= (ContainerCode)100;

@@ -2270,6 +2270,9 @@ AMMO::AMMO()
 	pUWImpactFX				= NULL;
 	pRicochetFX				= NULL;
 	pBlockedFX				= NULL;
+#ifdef _TRONBUILD
+	pDeadlyBlockedFX		= NULL;
+#endif
 	pFireFX					= NULL;
 	pAniOverrides			= NULL;
 	pTracerFX				= NULL;
@@ -2414,6 +2417,14 @@ void AMMO::InitMembers( CButeMgr &buteMgr, char *aTagName )
 			pBlockedFX = g_pFXButeMgr->GetImpactFX(szStr);
 		}
 	}
+
+#ifdef _TRONBUILD
+	buteMgr.GetString(aTagName, "DeadlyBlockedFXName", "", szStr, sizeof(szStr));
+	if( buteMgr.Success( ) && szStr[0] )
+	{
+		pDeadlyBlockedFX = g_pFXButeMgr->GetImpactFX(szStr);
+	}
+#endif
 
 	buteMgr.GetString(aTagName, WMGR_AMMO_DEFLECTSUFRACETYPE, "", szStr, sizeof(szStr));
 	if( buteMgr.Success( ))

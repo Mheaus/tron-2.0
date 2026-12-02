@@ -36,6 +36,7 @@ protected:
 	virtual void  OnContinuousShot( HOBJECT hObjectImpact, float fShotTime ) {}
 
 	void          StopContinuousFire();
+	void          SendContinuousFireRelease();
 
 private:
 	void          FireContinuousShot();
@@ -55,7 +56,19 @@ class CClientWeaponPRod : public CClientWeaponContinuousFireBase
 
 class CClientWeaponEnergyClaw : public CClientWeaponContinuousFireBase
 {
+public:
+	CClientWeaponEnergyClaw() : m_nInRangeFX( -1 ) {}
+
+	virtual WeaponState Update( bool bFire, FireType eFireType = FT_NORMAL_FIRE );
+
 protected:
+	// Retail 0x1001a850: a character inside the Range of the Energy_claw subroutine shows
+	// the PVAttachFX that InRangePVAttachFX names. Else that PVAttachFX is hidden.
+	void  UpdateInRangeFX();
+	void  SetPVAttachClientFXVisible( int nFX, bool bVisible );
+
+	int   m_nInRangeFX;
+
 	// Retail CEnergyClawFireHelper 0x10193950: a shot that hits a character
 	// gives the owner back the energy cost, plus the RechargeRate of the
 	// Energy_claw subroutine.

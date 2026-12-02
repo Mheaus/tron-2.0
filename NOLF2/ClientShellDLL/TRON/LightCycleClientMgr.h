@@ -5,6 +5,8 @@
 #include "LightCycleLooseWalls.h"
 #include "LightCycleButeMgr.h"
 #include "LightCycleSpeed.h"
+#include "LightCycleAutopilot.h"
+#include "LightCyclePlanner.h"
 #include "iltclient.h"
 #include "ClientFXMgr.h"
 #include <vector>
@@ -64,6 +66,18 @@ class CLightCycleClientMgr
 			bCrashed = m_Cyclists[i]->bCrashed;
 		}
 
+		// Free distance from the local cycle along vDir, up to fDist: the trails, the loose walls and the world stop it.
+		float	SenseLocal(const LTVector& vDir, float fDist) const;
+		const LIGHTCYCLE_TYPE*	GetLocalType() const;
+		// Floor point of the nearest rider that rides, other than the local cycle. Returns false if there is none.
+		bool	GetNearestRider(LTVector& vPoint) const;
+		LTVector	GetLocalFloorPoint() const;
+		// The live walls for the autopilot planner: the trails, the loose walls, and the paths of the riders for
+		// fRiderTime seconds at their speed. The newest fOwnSkip units of the local trail are left out: they are
+		// behind the cycle. aRiders gets the rider heads.
+		void	GetPlanWalls(float fRiderTime, float fOwnSkip, std::vector<LCPlanWall>& aWalls, std::vector<LCPlanRider>& aRiders, const CLightCyclePlanner& planner);
+		bool	IsDebug() const { return m_bDebug; }
+
 	private :
 
 		CLightCycleClientMgr();
@@ -78,6 +92,8 @@ class CLightCycleClientMgr
 			CLightCycleTrail	Trail;
 			bool				bLocal;
 			bool				bCrashed;
+			LTVector			vLastHead;		// for the speed estimate of the autopilot
+			float				fSpeed;
 		};
 
 		Cyclist*	FindCyclist(HOBJECT hObj);
@@ -92,11 +108,14 @@ class CLightCycleClientMgr
 		void		HandlePowerupGive(ILTMessage_Read* pMsg);
 		void		ClearPowerupFX();
 		void		ShowRetailText(int nStringId, uint32 nNameId = 0);
+		void		ShowKindText(ELightCycleTextKind eKind, uint32 nNameId = 0);
+		void		PlayVoiceLine(ELightCycleTextKind eKind);
 
-		LTVector	GetLocalFloorPoint() const;
 		void		StartLocalTrail();
+		void		SaveCameraToProfile();
 		void		UpdateLocalModel();
 		void		CreateLocalModel(const LIGHTCYCLE_COLOR* pColor);
+		void		SetRiderDims();
 		void		RemoveLocalModel();
 		void		LocalCrash(const LTVector& vPoint);
 		void		ShowRetryQuestion();
@@ -135,6 +154,8 @@ class CLightCycleClientMgr
 		float					m_fCamGlideStart;
 		LTVector				m_vCamPos;
 		bool					m_bCamThirdPerson;
+		// MAXZOOM of the level.
+		float					m_fCamMaxZoom;
 		float					m_fCamLookTime;
 		float					m_fCamPitchOffset;	// degrees, manual camera only
 
@@ -161,6 +182,7 @@ class CLightCycleClientMgr
 		std::vector<ClientMissile*>	m_Missiles;
 		CLightCycleLooseWalls		m_LooseWalls;
 		bool					m_bDebug;
+		CLightCycleAutopilot	m_Autopilot;
 };
 
 #endif // __LIGHT_CYCLE_CLIENT_MGR_H__

@@ -132,6 +132,11 @@ class CProjectile : public GameBase
 		// ExplosionDamageMultiplier of the subroutine of the shot (retail Explosion message 0x3f3).
 		// Not saved: a loaded projectile explodes with the ammo damage.
 		LTFLOAT			m_fExplosionDamageMultiplier;
+		// Retail projectile +0x7c..+0x84: the Corrode subroutine of the shot adds a
+		// progressive damage after the impact.
+		bool			m_bCorrode;
+		LTFLOAT			m_fCorrodeDamage;
+		LTFLOAT			m_fCorrodeDuration;
 #endif
 
 		uint8			m_nTeamId;				// The team the projectile is associated with.
@@ -173,6 +178,24 @@ class CProjectile : public GameBase
 		// Client-side hit detection support
 		LTVector		m_vClientObjImpactPos;
 		HOBJECT			m_hClientObjImpact;
+
+#ifdef _TRONBUILD
+		// Retail 0x101219e0: the vector test from vFrom to vTo. It returns true if it hit something.
+		bool DoVector( LTVector vFrom, LTVector vTo );
+
+		// Retail 0x101215f0, 0x101217a0, 0x10121720: a projectile damages an object
+		// once in 0.5 seconds. A hit box counts as its model.
+		bool IsHitObject( HOBJECT hObj ) const;
+		void AddHitObject( HOBJECT hObj );
+		void ExpireHitObjects();
+
+		struct HitObject
+		{
+			LTObjRef	hObject;
+			LTFLOAT		fTime;
+		};
+		std::vector< HitObject > m_HitObjects;
+#endif
 
 	private :
 

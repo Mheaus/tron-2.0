@@ -19,6 +19,7 @@
 #include "DamageTypes.h"
 #include "PlayerObj.h"
 #include "MsgIDs.h"
+#include "SFXMsgIds.h"
 
 BEGIN_CLASS(CProjectilePrankster)
 END_CLASS_DEFAULT_FLAGS(CProjectilePrankster, CProjectile, NULL, NULL, CF_HIDDEN)
@@ -217,11 +218,43 @@ void CProjectilePrankster::RemoveObject()
 	RemoveFromWorld();
 }
 
-// Retail SetState(2) 0x1004109c.
+// Retail 0x1003ff40: the payload of the base projectile, with the Prankster effect id.
+void CProjectilePrankster::AddSpecialFX()
+{
+	if ( !m_pWeaponData || !m_pAmmoData )
+	{
+		return;
+	}
+
+	uint8 nShooterId = 0xFF;
+	CPlayerObj* pPlayer = IsPlayer( m_hFiredFrom ) ? dynamic_cast< CPlayerObj* >( g_pLTServer->HandleToObject( m_hFiredFrom ) ) : LTNULL;
+	if ( pPlayer )
+	{
+		nShooterId = (uint8)g_pLTServer->GetClientID( pPlayer->GetClient() );
+	}
+
+	CAutoMessage cMsg;
+	cMsg.Writeuint8( SFX_PRANKSTERPROJECTILE_ID );
+	cMsg.Writeuint8( m_pWeaponData->nId );
+	cMsg.Writeuint8( m_pAmmoData->nId );
+	cMsg.Writeuint8( nShooterId );
+	g_pLTServer->SetObjectSFXMessage( m_hObject, cMsg.Read() );
+}
+
+// Retail SetState(2) 0x1004109c. The empty effect name stops the trail of the bit on the clients.
 void CProjectilePrankster::StartElimination()
 {
 	m_eState = kState_Eliminating;
 	m_fAcquireStartTime = g_pLTServer->GetTime();
+
+	CAutoMessage cSFXMsg;
+	cSFXMsg.Writeuint8( MID_SFX_MESSAGE );
+	cSFXMsg.Writeuint8( SFX_PRANKSTERPROJECTILE_ID );
+	cSFXMsg.WriteObject( m_hObject );
+	cSFXMsg.Writeuint8( PFX_RESTART_CLIENTFX );
+	cSFXMsg.WriteString( "" );
+	g_pLTServer->SendToClient( cSFXMsg.Read(), LTNULL, MESSAGE_GUARANTEED );
+
 	g_pCommonLT->SetObjectFlags( m_hObject, OFT_Flags, 0, FLAG_VISIBLE );
 
 	if ( !m_strEliminateFX.empty() )

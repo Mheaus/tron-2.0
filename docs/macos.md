@@ -157,9 +157,145 @@ time. The network timeouts too.
 | `LT_TIMESCALE=<n>` | Runs the game `n` times faster (see above). |
 | `LT_GL_SWAP_INTERVAL=<n>` | Overrides the swap interval of the presentation parameters. ANGLE on Metal still syncs to the display with 0. |
 | `LT_GL_NO_PRESENT=1` | Benchmark: `Present` waits for the GPU with `glFinish` and does not swap, so the display sync does not cap the frame rate. The window shows nothing new. |
-| `LT_DEBUG_INPUTFILE=<file>` | Reads each line of the file as an input event, then deletes the file: `keydown <SDL key name>` (`_` for a space, for example `Left_Ctrl`), `keyup <name>`, `mousedown 1\|3`, `mouseup 1\|3`, `motion <dx> <dy>`, `moveto <x> <y>` (window position, also used by the next button events), `console <command>` (an engine console command, for example `console ResizeScreen 1280 800`). A key line keeps the modifier keys of the file, so `keydown Left_Option` then `keydown Return` is Alt+Enter. On macOS, SDL names Alt `Left Option`. Tests use it to play a game window that does not have the focus. The game renames the file before it reads it, so a line written during the read stays for the next frame. A key name gives the key of the current keyboard layout: on AZERTY, `q` presses the key in the A position. `keydown #<SDL scancode>` presses a physical key, for example `#52` for the key right of `;` (`ù` on AZERTY). |
+| `LT_DEBUG_INPUTFILE=<file>` | Reads each line of the file as an input event, then deletes the file: `keydown <SDL key name>` (`_` for a space, for example `Left_Ctrl`), `keyup <name>`, `mousedown 1\|3`, `mouseup 1\|3`, `motion <dx> <dy>`, `moveto <x> <y>` (window position, also used by the next button events), `wheel <dy>` (a mouse wheel event: positive is up), `console <command>` (an engine console command, for example `console ResizeScreen 1280 800`), `text <string>` (text input events with the rest of the line, as typed characters: edit boxes take them). A key line keeps the modifier keys of the file, so `keydown Left_Option` then `keydown Return` is Alt+Enter. On macOS, SDL names Alt `Left Option`. Tests use it to play a game window that does not have the focus. The game renames the file before it reads it, so a line written during the read stays for the next frame. A key name gives the key of the current keyboard layout: on AZERTY, `q` presses the key in the A position. `keydown #<SDL scancode>` presses a physical key, for example `#52` for the key right of `;` (`ù` on AZERTY). |
+| `LT_TESTBOT=<file>` | Turns on the test bot. It reads commands from the file (see Test bot below). |
 | `LT_DEBUG_DISC=1` | Logs `LTDISC thrown`, `recall sent` and `returned` with the game time. |
 | `ANGLE_DEFAULT_PLATFORM` | The game sets `metal` if the variable is empty. Set `gl` to try the ANGLE OpenGL back end. |
+
+## Light cycle autopilot (test tool)
+
+The autopilot rides the local light cycle without a person at the keys, so a test can run a light cycle level to its end. It is off by default. The class is `CLightCycleAutopilot` (`NOLF2/ClientShellDLL/TRON/LightCycleAutopilot.h`). Other tools (for example a `ride-route` command of a test bot) build on it: keep its interface and the route file format below stable. Add new route features only as new optional parts, so that old route files load without a change.
+
+| Variable | Effect |
+|---|---|
+| `LT_LC_AUTOPILOT=1` | Turns the autopilot on. Without a route, it rides with sensors like the AI riders and goes to the waypoints of `LTAutopilotGoal`. |
+| `LT_LC_ROUTE=<file>` | Follows the route file. Give an absolute path: the game runs in its run dir. The route starts at the start point of the level. After a retry (a ride from a checkpoint), the route stops. |
+| `LT_DEBUG_LIGHTCYCLE=1` | Logs the light cycle events (`LTCYCLE ...`), the autopilot plans and turns among them. `nocrash` also keeps the local cycle alive. |
+
+Console variables (set them with `LT_DEBUG_INPUTFILE`, line `console LTAutopilotLeg "gate5"`):
+
+| Variable | Effect |
+|---|---|
+| `LTAutopilotLeg` | The name of an `exit` leg. The autopilot leaves its loop or hold and follows that leg. The game clears it at the start of each ride. |
+| `LTAutopilotGoal` | `x z [x z ...]`: waypoints of the autopilot without a route. A reached waypoint (400 units) is dropped from the list. |
+
+Interface of `CLightCycleAutopilot`:
+
+- `static bool IsEnabled()`: true with `LT_LC_AUTOPILOT=1`, a bot route, or a bot ride.
+- `static void SetBotRide(bool)`: the test bot turns the autopilot on without a route.
+- `void Reset()`: call it when a ride starts (a race or a retry). It loads the route file at the first ride.
+- `void Update(CLightCycleClientMgr&)`: call it once each frame while the local cycle rides. It turns the cycle with the left and right commands, and uses a held powerup at once.
+
+### Route file
+
+A text file, one line for each part: `<name>|<data>`. The legs run in the order of the file.
+
+| Line | Meaning |
+|---|---|
+| `grid\|<file>` | The clearance grid of the planner (absolute path). Required. |
+| `<name>\|x z x z ...` | A path: turn points on the floor. Each part between two points is along the x axis or the z axis. The first point is the start of the leg. |
+| `<name>\|loop x z x z ...` | A closed hold loop. The leg before it is the approach and ends at the first loop point. The loop must be longer than the trail. |
+| `<name>\|hold x0 z0 x1 z1` | A hold without a loop in the rectangle. |
+| `<name>\|exit x z x z ...` | A path that starts only when `LTAutopilotLeg` names it. If its first point is a point of the loop, the cycle rides the loop to it. Else the planner plans a way to it. |
+
+After the points, each leg can have parts, each one after a `;`:
+
+- `; closed x0 z0 x1 z1 [x0 z0 x1 z1 ...]`: boxes of closed gates. The plans of the leg do not cross them.
+- `; region x0 z0 x1 z1`: the rectangle of the hold that replaces a cut loop.
+- `; riders-down` (exit legs only): the leg starts by itself when the last rider of the race crashed (at least one rider rode in this ride, and none rides now). The test bot cannot set `LTAutopilotLeg` during `ride-route`, so a race that ends when its riders derez uses this part.
+
+The autopilot logs an unknown part, a leg with bad points and a file that it cannot read, and then it does not use them.
+
+Headings: 0 is +x, 1 is +z, 2 is -x, 3 is -z. If a trail blocks the route, the planner (`LightCyclePlanner.cpp`, without engine types) plans a detour to a later point of the route, or holds in the region and comes back to the route later.
+
+Grid file (`LCG1`): the 4 bytes `LCG1`, two `int32` (cells along x, cells along z), three `float` (x and z of the corner, cell size), then one byte for each cell, row by row along x: the distance to the nearest map obstacle in steps of 8 units. The route tools (`plan.mjs`, `verify.mjs`, the `sim` simulator) are outside the repository: they read the retail world files, which the repository must not contain.
+## Test bot
+
+`LT_TESTBOT=<command file>` turns on a bot that plays the player, for test agents. It is off by default,
+and only the Tron build has it. The bot reads command lines from the file, runs them one after the other,
+and writes one result line for each command. It drives the player with the game commands (forward, jump,
+fire, activate, the choice keys) and the view angles, so the normal movement, weapon and activation code
+runs, and the triggers and the scripts of the level act as in real play. It never teleports the player,
+except with `setpos`.
+
+- **Command file:** the game renames the file before it reads it, as `LT_DEBUG_INPUTFILE`. Append lines to
+  it at any time. A line `@<id> <command>` gives the id of the result line; without it the bot numbers
+  the commands `b1`, `b2`... A line that starts with `#` is a comment. `abort` acts at once: it stops the
+  running command and empties the queue.
+- **Results:** `<file>.log` gets `LTBOT <id> start <command>`, then `LTBOT <id> ok <text>` or
+  `LTBOT <id> fail <reason>`, and `info` lines (for example the path of a walk). The game log gets the
+  same lines. A failure empties the queue: the next commands expect its result. A dead player fails each
+  command except `load`, `quickload`, `state`, `log` and `wait`.
+- **Status:** `<file>.status.json` is written 4 times a second: time, game state, screen, world, position,
+  view, health, energy, weapons, the target of the reticle, the open decision window or archive bin, the
+  characters with a talk icon, the open walk-in triggers, the running command and the last result. `nav` counts
+  the walks on an AI path (`aiPaths`), the grid fallbacks (`fallbacks`), the failed walks (`pathFails`) and the deaths
+  since the start. The log has a line for each: `fallback to the grid`, `path failure`, `death`.
+- **Timeouts:** each command has a timeout in game seconds (60 by default, more for `goto`, `fight`, `load`
+  and `ride-route`). `timeout <s>` at the end of a command sets it.
+
+### Driver
+
+`tools/tron/testbot.mjs` starts a silent game (`ALSOFT_DRIVERS=null`, `LT_NO_RAISE=1`), sends a script of
+commands and waits for the result of each one. It stops at the first failure and stops the game at the end.
+
+```sh
+node tools/tron/testbot.mjs --rundir /tmp/run --world m01-01 --out /tmp/out script.txt
+```
+
+`--attach <command file>` drives a game that runs already, `--timescale <n>` speeds the game up, and
+`--docker arm64|amd64` runs the Linux build in its Docker image (`docker/linux/tron-bot.sh`; the logs go
+to `<build dir>/bot-<script name>`). To start from a save, start a world and use `load`. On Linux with
+lavapipe (about 15 fps), use TimeScale 1: at 2, a lift ride can drop the player. The script also takes the driver lines `wait-for log <regex>`,
+`use-dumps [radius]` (uses each core dump in the radius, default 600, the nearest first: a core dump gives back health and energy that decay with time), `grab <regex>` (the groups on the last result become `$1` to `$9`; after a failed command `grab` fails, and a
+line with an empty `$n` is skipped), `expect <regex>`, `shot <name>` (with
+`LT_GL_DUMP`) and `?<command>` (a failure does not stop the script). The transcript is `<out>/run.txt`.
+
+### Commands
+
+Objects are level object names (`DS1.End`, `Byte`), or `<x> <y> <z>`.
+
+| Command | What it does |
+|---|---|
+| `goto <object> [radius] [straight\|grid] [walk]` | Walks there on the AI path of the game: the server plans on the AI volume graph as `CAIPathMgr` does (path weights, door locks, JumpUp, JumpOver and Ladder volumes, entry points a character width from the corners), with the player limits of `climb` and `gap`. A start or a goal off the volumes goes to the nearest volume, and the first or the last leg walks off the volumes. Each walk of the path is tested with a dry run of the player mover: an object with the flags and the dims of the player object moves with MoveObject and falls after each step, so the engine does the stair steps and the player blockers. A ledge up to `climb` or a gap up to `gap` adds jump points, a corner on the line adds a point to the side, and a damage volume that is on blocks the walk. A character and a world model (a door, a gate, a platform that the level moves) do not block the dry run: the real walk tests them, and a walk without progress excludes the link. The server also marks a walk through an unlocked door as a door leg. A blocked walk excludes its volume link, and the server plans again (6 plans at most). Only then, or where the level has no AI volume, the bot searches a path on the world grid, and the log says `fallback to the grid: <reason>`. On the grid, rays find the floors, the walls, the ledges to jump up and the gaps to jump over (see `climb`). It avoids the damage volumes: pus, fire, endless falls, and the volume brushes that the server says damage (a power stream). Before a damage volume that is on, it waits 8 s for it to turn off, then plans around it. It lands only on a firm floor, stops before a short jump to a small block and steers in the air. Before a high ledge it backs up and takes a run-up. It never walks off a ledge into a pit (a crack narrower than the player box is not a pit): on the AI path it excludes the link, else it plans the leg again on the grid or fails. Without progress, it does the same, then jumps, presses activate (a door) and steps aside. A teleport at the goal is an arrival. A floor point is reached on the ground, within 48 units of height; an object only from less than 200 above its centre. `straight` walks in a line; `grid` uses only the grid. |
+| `enter <trigger>` | Walks into a trigger box and waits until it fires (it also sees a fire since the last action). While the trigger is locked, it waits. If it does not fire, the bot jumps, then walks out and back in. If the way is closed (a door, a moving platform), it plans again every 2 s until the timeout. |
+| `face <object>`, `look <pitch>`, `turn <degrees>` | Turns the view to an object, sets the pitch (degrees, up is positive), or turns. |
+| `move forward\|back\|left\|right <s>`, `press <command>[+<command>...] [s]` | Holds a movement, or game commands by name (`jump`, `crouch`, `activate`, `fire`, `defend`, `run`...) or by id. The `run` key inverts the "Always run" option of the profile (on by default): with it, `press forward+jump 1` is a running jump and `press forward+run+jump 1` a walking one. `press` reports the highest rise of the feet and the length of a jump. `press jump` sets `climb` to the measured rise, and a jump with `forward` sets the gap length to the measured length less 20. |
+| `speed walk\|run` | `walk` (the default) holds the run key as the first scripts did: with the "Always run" option on, the player walks. `run` makes the player run whatever the option. The m01-02 jumps need `run`. |
+| `climb <units> [gap <units>]` | The highest ledge that the path search climbs with a jump (default 70), and the longest gap that it jumps (default 64). A plain jump rises 82, 106 with YAmp alpha, 144 with YAmp beta; a running jump with YAmp beta covers about 200 to 270. Use `climb 140 gap 160` after the YAmp beta of m01-02. |
+| `use [object] [hold <s>]` | Walks into reach, aims until the reticle targets the object (or a visible part of it, as the Active model of a switch), and presses activate. It follows a moving object. It aims at the centre and up and down (at least 24 units), then turns up to 24 degrees to each side (the model of a bin can be far from its centre). On the target but out of reach, it walks closer. If the aim fails, it tries again from the two faces of the thin side, then from the two other faces (a binary bit shows only one open side of its socket). An object that takes energy (a binary bit) must take the activation itself: a part of its socket does not count. A download presses activate again if no bin window opens in 3 s. It holds the key during an energy transfer (bits) or for `hold` seconds (patch routines). Without an object, it activates the target of the reticle. |
+| `talk [character]` | Like `use`. Without a name, it waits for a character with a talk icon and talks to it. |
+| `answer <n>`, `answer yes\|no` | Picks choice `n` of the open decision window, or answers the yes/no message box (for example "Retry light cycles?"). The status shows `"messageBox":true` while one is open. |
+| `download <bin> <slot or item>` | Opens the archive bin, downloads the slot (number or item name) and closes the window. If a bin window is open already, it downloads from it. |
+| `install <subroutine>`, `optimize <subroutine>`, `escape` | Opens the subroutines screen and installs a subroutine of the library in free system memory (the right click of the screen), then compiles and closes. `optimize` drops a subroutine on the optimizer of a screen that an `Optimizer` opened (`use Optimizer01` first). `escape` closes the open screen; it presses Escape again while a help window of the screen eats it. |
+| `rate <rating> <points> [<rating> <points>...]` | Spends build points on the upgrade screen (F1, the ratings of the subroutines screen): `health`, `energy`, `accuracy`, `stealth`, `efficiency`. It clicks the right arrow of each rating, as a player does, then compiles and closes. It fails if the points run out first. For a level started with `+runworld`, `cmd msg player IDEALLOADOUT` gives the retail loadout of the level, with its build points (216 in m02-02 are 7 points). |
+| `weapon <name>`, `fire [at <object>] [s]`, `hold-fire [s]`, `release`, `recall`, `throw-disc at <object>` | Weapons. `hold-fire` without a time holds the fire key until `release`. `recall` calls the disc back. |
+| `fight [radius] [nochase] [minhealth <percent>] [areakeep <units>] [lead flight]` | Fights on the retail AI data of the server (5 times a second): the hostile AIs, whether their `CAITarget` is the player and sees it from the weapon, the weapon, ammo, range status, velocity and state of their brain, their projectiles, the core dumps and patch routines with the health and energy that they give now, the security rezzers, and the cover nodes that no AI sees. The log shows the retail data once for each AI type (`retail AI ...`, as `aidata`), the weapons of the player and each rezzer. The goals come in this order. **Low health:** below `minhealth` plus 1.5 times the largest hit seen (40 % at least), it goes to the nearest core dump within 900 that still gives 5 health or more, aims at it until the reticle targets it and uses it, or hides at a cover node within 500 for 5 s. With a weapon that needs energy (the PRod) and no energy over the reserve, it goes to a core dump that still gives 5 energy or more. **Rezzers:** a security rezzer brings ICs until the player disables it (`SecRezzer`): the fight goes to a rezzer within 1200 that is idle and whose permission sets the player has, and uses it; while a rezzer spawns and the bot sees it, the rezzer is the target of the disc. **Attack:** the target is the enemy with the highest threat (it can shoot the player, its ammo damages an area, it is wounded, it is near) that has a clear line of fire: the aim takes the first part of the hit box (chest, head, hips, legs) that no wall and no other character hides, and leads a moving target with its server velocity for the flight of the projectile and the release delay of the throw (measured, about 0.25 s; `lead flight`: the flight only). The weapon is the disc; against an enemy that can shoot the player, and while no IC disc can hit the player (the disc in the hand blocks), the energy weapon with the most damage for each point of energy, while the energy stays over the reserve (`reserve`); a weapon that a change does not select in 2 s is not tried again. **Block:** the held block stops all the disc damage that comes from the front half (`CTronPlayerObj::GetDefensePercentage`), not the balls of the Z-Lots. Between throws the view faces the middle of the ICs that throw discs at the player, and the bot backs away if they spread wider than 160 degrees. It throws while the discs of those ICs fly (an IC waits for its disc), and waits at most 2.5 s (1.25 s against more than two ICs). It blocks a disc that comes in less than 0.45 s and faces it, and steps aside from other projectiles long enough to leave their area. Against a weapon without a disc the view stays 25 degrees off the target between shots (an AI shuffles aside when the player faces it within 18 degrees, `CAIBrain::CharacterIsAimingAtMe`). **Distance:** the disc keeps 320 to 420 from the target; from an AI whose ammo damages an area, the distance at which the projectile flies long enough for the player to run out of the area radius (at most `areakeep`, default 600); from a melee weapon the melee range plus 250. Out of range with no floor on the straight line, and no IC disc that can hit the player, it walks the AI path between throws. It strafes 1.6 to 2.6 s in one direction while an enemy can shoot the player (the AIs aim without a lead), backs off and strafes only within 500 of its start, never onto a teleport pad (`hazards`), and steps away from an edge within 80 (a hit pushes the player). With a short-range weapon (the PRod, range 130, 10 energy each second), it walks in and holds the fire key in reach and over the reserve. It walks on the AI path to the nearest enemy that it cannot see, unless `nochase`; a fight walk without a path waits 3 s and never walks a straight line. It ends when no enemy is left, or fails when the health is under `minhealth` (default 25). The result counts the target changes, shots, hits (health drops of the enemies on the server), damage dealt, health lost, time, release delay, aim error at the release, waits for an IC disc, blocks, dodges, retreats and rezzers disabled. |
+| `guard on\|off [radius]` | Off by default. With `guard on` (radius 1500), a walk (`goto`, `enter`, `use`, `talk`, `download`, and the uses of `use-dumps`) stops while a hostile AI within the radius can shoot the player: the bot runs `fight <radius> nochase minhealth 10` (id `<id>g`), then starts the walk again. The fight time does not count in the timeout of the walk; a lost fight fails the walk. |
+| `reserve <energy>` | The energy that the fights keep for the level, for example 10 for RommieBit in m02-02: no energy weapon and no PRod fire under it. Default 0. |
+| `wait <s>` | Waits in game time. |
+| `wait-for msg <text>` | A level message that contains the text, for example `wait-for msg PickupDisc hidden 0`. It also sees the messages since the start of the last action, so an event that the action caused is not lost. |
+| `wait-for trigger <name>` | A message from this object (for a trigger: its commands). |
+| `wait-for talk`, `wait-for walkin` | A character with a talk icon; a walk-in trigger that unlocked since the last action (the newest first). |
+| `wait-for still [s]` | The player does not move for `s` seconds, for example at the end of a lift. |
+| `wait-for objective <id> [done\|current\|optional]`, `wait-for object <name> gone\|exists\|dead\|alive\|hidden\|visible\|near <d>` | Server state. |
+| `wait-for decision\|bin\|playing\|idle`, `wait-for world <name>`, `wait-for screen <name>` | Client state. |
+| `save <slot>`, `load <slot>`, `quicksave`, `quickload` | The same calls as the menus and the keys. `save` waits until the game accepts a save (not during a cutscene). `load` ends when the player is in the world again. A save of the macOS build loads in the Linux build. |
+| `state [radius]` | Writes `<file>.state.json`: the status, and from the server the player (health, energy, permission sets), the objectives, and the objects near the player (name, class, position, distance, line of sight, alignment, health, trigger lock). |
+| `ride-route <file>` | Light cycles: rides the next race with the autopilot on a route file of `LT_LC_ROUTE`, and ends with the race. A crash fails it. |
+| `ride [goal <x> <z> ...] [after <text>]` | Light cycles without a route: the autopilot rides the next race (or the race that runs) with its sensors. After a level message with the text (at once without `after`), it rides to the goal points (`LTAutopilotGoal`). It ends with the race; a crash fails it (then `answer yes` retries). |
+| `drop <units>` | Debug: moves the player up by the units, in the air, without the floor snap of `setpos`. A fall test measures the landing from there. |
+| `hazards [radius]` | Debug: the damage volumes that the server knows, with their boxes and `on`/`off`, and the teleport pads (`pad`, a box around each TeleportPoint). |
+| `aivolumes [<x> <y> <z>] [radius]` | Debug: the AI volumes near the point (default: the feet of the player, radius 500), with their boxes, type, path weight, doors and neighbours. |
+| `aidata [radius]` | Debug: the retail data of each hostile AI near the player: template (accuracy, hit points, run speed), brain (ranged, thrown and melee ranges, vector and projectile dodge, block chance, cover times), weapon (AI weapon type, burst), ammo (damage, area radius, projectile speed), goal set and goals with their importance; then the player weapon (range, fire delay, energy, ammo, the hold block data). |
+| `weapons` | Debug: the weapons of the player with their data (range, fire delay, ammo, damage, area, speed, energy for each shot at efficiency 0 and 100), and the energy. |
+| `checkleg <x0> <y0> <z0> <x1> <y1> <z1>` | Debug: the dry run of one walk (see `goto`), with each step in the log: the result, the end point and the points that the dry run adds. |
+| `scan <x0> <z0> <x1> <z1> <step> [top]`, `string <id>` | Debug: a map of floor heights in the log; the text of a string id. |
+| `console <command>`, `cmd <level command>`, `asplayer <level command>`, `setpos <x> <y> <z>` | Escapes that skip the rules of play. Do not use them in a proof. |
+
+A trigger sends its commands with the player as sender: the bot reads the trigger as the owner of the
+message. The talk icons and the walk-in triggers come from level messages, so a load starts both lists
+again empty.
 
 ## Program warm-up
 

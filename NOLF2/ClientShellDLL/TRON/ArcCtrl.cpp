@@ -12,6 +12,7 @@
 
 #include "Stdafx.h"
 #include "ArcCtrl.h"
+#include "Screen4x3.h"
 #include "InterfaceResMgr.h"
 #include "InterfaceMgr.h"
 
@@ -639,11 +640,7 @@ LTBOOL CArcCtrl::Render()
 	g_pDrawPrim->SetAlphaTestMode(DRAWPRIM_NOALPHATEST);
 	g_pDrawPrim->SetAlphaBlendMode(DRAWPRIM_BLEND_MOD_SRCALPHA);
 
-	// iterate through all ArcSectors and adjust their positions, draw programmer art
-	for (int i = 0; i < m_nNumSegments; i++)
-	{
-		m_SectorArray[i].Render(m_hObj, m_szSocketName);
-	}
+	PlaceSectors();
 
 	// Reduce animation time if needed
 	if (m_fAnimTime > 0.0f)
@@ -660,6 +657,18 @@ LTBOOL CArcCtrl::Render()
 			g_pDrawPrim->DrawPrim(m_pOutlinePrims, m_nOutlinePrims);
 	}
 	return LTTRUE;
+}
+
+// Put the pieces of each sector on the sockets of the associated model.
+void CArcCtrl::PlaceSectors()
+{
+	if (m_bHasChangedAppearance)
+		Build();
+
+	for (int i = 0; i < m_nNumSegments; i++)
+	{
+		m_SectorArray[i].Render(m_hObj, m_szSocketName);
+	}
 }
 
 // ----------------------------------------------------------------------- //
@@ -681,6 +690,10 @@ LTBOOL CArcCtrl::Init()
 
 	m_fInnerRadius			= 100.0f;
 	m_fOuterRadius			= 200.0f;
+	m_BasePosition.x		= 320;
+	m_BasePosition.y		= 240;
+	m_fBaseInnerRadius		= m_fInnerRadius;
+	m_fBaseOuterRadius		= m_fOuterRadius;
 	m_fThreshold			= 0.0f;
 
 	m_nNumSegments			= 24;
@@ -727,16 +740,27 @@ LTBOOL CArcCtrl::Init(LTIntPt pos, float fInner, float fOuter, int nNumSegments)
 {
 	LTBOOL bResult = Init();
 
-	float sx = g_pInterfaceResMgr->GetXRatio();
-
-	m_Position.x = (int)((float)pos.x * sx);
-	m_Position.y = (int)((float)pos.y * g_pInterfaceResMgr->GetYRatio());
-
-	m_fInnerRadius = fInner * sx;
-	m_fOuterRadius = fOuter * sx;
+	m_BasePosition = pos;
+	m_fBaseInnerRadius = fInner;
+	m_fBaseOuterRadius = fOuter;
+	ApplyScreenLayout();
 	m_nNumSegments = nNumSegments;
 
 	return bResult;
+}
+
+// Build() makes the sectors again and loses their pieces. Only the outlines need it.
+void CArcCtrl::ApplyScreenLayout()
+{
+	float sx = Get4x3Scale();
+
+	m_Position.x = (int)To4x3ScreenX((float)m_BasePosition.x);
+	m_Position.y = (int)To4x3ScreenY((float)m_BasePosition.y);
+	m_fInnerRadius = m_fBaseInnerRadius * sx;
+	m_fOuterRadius = m_fBaseOuterRadius * sx;
+
+	if (m_bShowOutlines)
+		m_bHasChangedAppearance = LTTRUE;
 }
 
 // ----------------------------------------------------------------------- //

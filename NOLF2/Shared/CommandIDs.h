@@ -109,6 +109,18 @@
 // The retail autoexec.cfg binds "ViewEmail" to 160 and "ViewHelp" to 161.
 #define COMMAND_ID_VIEW_EMAIL		160
 #define COMMAND_ID_VIEW_HELP		161
+// The retail autoexec.cfg binds "ToggleMatches" to 162.
+#define COMMAND_ID_TOGGLE_MATCHES	162
+#ifdef _TRONBUILD
+// Retail autoexec.cfg declares these actions, but retail CSHELL.DLL has no handler and no
+// control row for them. Thus the profile keys (".", ",", "L") are not bound.
+// The first three IDs are the same as ViewEmail, ViewHelp and ToggleMatches.
+#define COMMAND_ID_UTILITY_CHOOSER	160
+#define COMMAND_ID_NEXT_UTILITY		161
+#define COMMAND_ID_PREV_UTILITY		162
+#define COMMAND_ID_TOGGLE_UTILITY	163
+#define COMMAND_ID_TOGGLE_DATALOG	164
+#endif
 // The retail autoexec.cfg binds "Defend" to 190 and "DiscAttackModifier" to 191.
 #define COMMAND_ID_DEFEND			190
 #define COMMAND_ID_DEFEND_MODIFIER	191

@@ -114,6 +114,7 @@ AILightCycle::AILightCycle() : GameBase(OT_MODEL)
 	m_fLastSeenDist = FLT_MAX;
 	m_bSeenOnce = false;
 	m_fHalfLength = 1.0f;
+	m_fHalfWidth = 1.0f;
 	memset(m_aHistory, 0, sizeof(m_aHistory));
 	m_nCorners = 0;
 	m_fDelayStart = 0.0f;
@@ -256,12 +257,26 @@ void AILightCycle::SetHeading(int nHeading)
 
 void AILightCycle::InitialUpdate()
 {
-	// Retail never sets the dims of an AI cycle, so AddCyclist (OBJECT.LTO 0x100bb2cc) reads the default dims
-	// of the object. The decisions use this half length (turn gate, lead, ride alongside), not the model size.
-	LTVector vDefaultDims;
-	g_pPhysicsLT->GetObjectDims(m_hObject, &vDefaultDims);
-	m_fHalfLength = vDefaultDims.z;
+	// Retail (OBJECT.LTO 0x100026e7 -> LightCycle 0x10025240) sets the object dims to the animation dims of the
+	// model before AddCyclist, which reads them as the size. The decisions use this half length (turn gate, lead,
+	// ride alongside). The port keeps kDims for the object: its floor and wall code needs them.
+	LTVector vAnimDims(0.0f, 0.0f, 0.0f);
+	if (g_pCommonLT->GetModelAnimUserDims(m_hObject, &vAnimDims, g_pLTServer->GetModelAnimation(m_hObject)) != LT_OK || vAnimDims.z <= 0.0f)
+	{
+		g_pPhysicsLT->GetObjectDims(m_hObject, &vAnimDims);
+		g_pLTServer->CPrint("AILightCycle %s: no animation dims. The size comes from the object dims (%.1f %.1f).", GetObjectName(m_hObject), vAnimDims.x, vAnimDims.z);
+	}
+	m_fHalfLength = vAnimDims.z;
+	m_fHalfWidth = vAnimDims.x;
 	g_pPhysicsLT->SetObjectDims(m_hObject, const_cast<LTVector*>(&kDims), 0);
+
+	// Test hook: LT_DEBUG_LC_HALFLENGTH=<units> replaces the half length, to measure its effect on the races.
+	const char* szHalfLength = getenv("LT_DEBUG_LC_HALFLENGTH");
+	if (szHalfLength && atof(szHalfLength) > 0.0)
+	{
+		m_fHalfLength = (float)atof(szHalfLength);
+		g_pLTServer->CPrint("LTCYCLE ai %s: test half length %.1f", GetObjectName(m_hObject), m_fHalfLength);
+	}
 
 	if (!m_bColorValid)
 	{
@@ -313,7 +328,8 @@ void AILightCycle::Start()
 	m_nCorners = 0;
 	m_aCorners[m_nCorners++] = CLightCycleMgr::GetFloorPoint(m_hObject);
 
-	g_pLightCycleMgr->AddCyclist(m_hObject, this, m_nColorId, CLightCycleMgr::GetFloorPoint(m_hObject), true, m_nNameId);
+	g_pLightCycleMgr->AddCyclist(m_hObject, this, m_nColorId, CLightCycleMgr::GetFloorPoint(m_hObject), true, m_nNameId,
+		m_fHalfLength, m_fHalfWidth);
 
 	const LIGHTCYCLE_COLOR* pColor = CLightCycleButeMgr::Instance()->GetColor(m_nColorId);
 	if (pColor && pColor->szIntroFX[0])
@@ -1251,6 +1267,11 @@ void AILightCycle::UsePowerup()
 	{
 		g_pLightCycleMgr->UsePowerup(m_hObject, nType);
 	}
+}
+
+bool AILightCycle::HasLightCycleShield() const
+{
+	return m_bShield;
 }
 
 bool AILightCycle::AbsorbTrailHit()

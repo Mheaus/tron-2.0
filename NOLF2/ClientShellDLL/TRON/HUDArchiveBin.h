@@ -52,6 +52,8 @@ public:
 	void	Reset();
 
 	HOBJECT	GetObject() const { return m_hObject; }
+	// The test bot reads the slots. False for an empty slot.
+	bool	GetSlot(int nSlot, const char*& pszItem, bool& bDownloading, bool& bDone, bool& bHave) const;
 	float	GetRadius() const { return m_fRadius; }
 
 private:
@@ -76,6 +78,7 @@ private:
 		TextColorRuns	HaveRuns;
 		float			fY;
 		float			fHeight;
+		char			szItem[64];
 	};
 
 	void	Init();

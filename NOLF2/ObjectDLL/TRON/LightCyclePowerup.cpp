@@ -7,6 +7,7 @@
 #include "CharacterMgr.h"
 #include "ParsedMsg.h"
 #include "ServerUtilities.h"
+#include "LightCycleSinglePlayerMissionMgr.h"
 #include <stdio.h>
 #include <vector>
 #include <algorithm>
@@ -33,8 +34,9 @@ namespace
 {
 	// A new object reaches the clients after this frame.
 	const float kSendDelay = 0.2f;
-	// About the height of a cycle and its rider above the floor.
-	const float kRiderHeight = 64.0f;
+	// The body of a cycle and its rider above the floor. The levels put powerups at the height of the cycle
+	// spawn points: 64 above the floor in m02-01, 128 in m06-03, 192 in the light cycle game worlds LC_01S01 and LC_01S02.
+	const float kRiderHeight = 192.0f;
 }
 
 LightCyclePowerup::LightCyclePowerup() : GameBase(OT_NORMAL)
@@ -44,6 +46,7 @@ LightCyclePowerup::LightCyclePowerup() : GameBase(OT_NORMAL)
 	m_fRespawnTime = 15.0f;
 	m_vDims.Init(47.0f, 47.0f, 47.0f);
 	m_bOn = true;
+	m_bAllowInCustom = true;
 	m_bTaken = false;
 	m_bShown = false;
 	m_bSent = false;
@@ -148,6 +151,7 @@ void LightCyclePowerup::ReadProp()
 		}
 	}
 	if (g_pLTServer->GetPropGeneric("RespawnTime", &genProp) == LT_OK) m_fRespawnTime = genProp.m_Float;
+	if (g_pLTServer->GetPropGeneric("AllowInCustom", &genProp) == LT_OK) m_bAllowInCustom = genProp.m_Bool != LTFALSE;
 	if (g_pLTServer->GetPropGeneric("Dims", &genProp) == LT_OK) m_vDims = genProp.m_Vec;
 }
 
@@ -169,6 +173,15 @@ bool LightCyclePowerup::OnTrigger(HOBJECT hSender, const CParsedMsg &cMsg)
 		return true;
 	}
 	return GameBase::OnTrigger(hSender, cMsg);
+}
+
+bool LightCyclePowerup::IsAllowed() const
+{
+	// Retail OBJECT.LTO 0x1002ae61: a Random powerup shows if one type is allowed.
+	uint16 nAllowed = CLightCycleSinglePlayerMissionMgr::GetAllowedPowerups();
+	if (m_nType == kLCPowerup_Random) return nAllowed != 0;
+	if (CLightCycleSinglePlayerMissionMgr::IsCustomGame() && !m_bAllowInCustom) return false;
+	return m_nType < kLCPowerup_Random && (nAllowed & (1 << m_nType)) != 0;
 }
 
 void LightCyclePowerup::SendShown(HCLIENT hClient)
@@ -263,7 +276,7 @@ void LightCyclePowerup::Update()
 		m_fRespawnAt = -1.0f;
 	}
 
-	bool bActive = m_bOn && !m_bTaken;
+	bool bActive = m_bOn && !m_bTaken && IsAllowed();
 	SetShown(bActive);
 	if (!bActive) return;
 

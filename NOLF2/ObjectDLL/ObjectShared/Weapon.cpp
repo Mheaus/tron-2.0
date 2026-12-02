@@ -210,6 +210,29 @@ WeaponState CWeapon::UpdateWeapon(WeaponFireInfo & fireInfo, LTBOOL bFire)
 	return eRet;
 }
 
+#ifdef _TRONBUILD
+// Retail 0x101215a0 and 0x101215c0: MegaHurtz, and Primitive_charge on a player
+// primitive, multiply the instant and progressive damage. The area damage stays.
+static LTFLOAT GetUtilityDamageMultiplier( const WeaponFireInfo &info, const WEAPON *pWeaponData )
+{
+	const SubroutineFireData &rData = info.subroutineFire;
+	LTFLOAT fMultiplier = 1.0f;
+	if ( rData.abActive[kSubFire_MegaHurtz] )
+	{
+		fMultiplier *= rData.fMegaHurtzDamageMultiplier;
+	}
+	if ( rData.abActive[kSubFire_PrimitiveCharge] && pWeaponData && pWeaponData->bIsPlayerPrimitive )
+	{
+		fMultiplier *= rData.fPrimitiveChargeDamageMultiplier;
+	}
+	if ( !( fMultiplier >= 0.0f ) )
+	{
+		g_pLTServer->CPrint( "CWeapon: the utility damage multiplier %f is not valid, the shot uses 1", fMultiplier );
+		fMultiplier = 1.0f;
+	}
+	return fMultiplier;
+}
+#endif
 
 // ----------------------------------------------------------------------- //
 //
@@ -346,7 +369,7 @@ WeaponState CWeapon::Fire(WeaponFireInfo & info)
 			}
 			// The projectiles and vectors take their damage now.
 			const LTFLOAT fDamageFactor = m_fDamageFactor;
-			m_fDamageFactor *= info.fDamageMultiplier;
+			m_fDamageFactor *= info.fDamageMultiplier * GetUtilityDamageMultiplier( info, m_pWeaponData );
 			struct RestoreDamageFactor
 			{
 				LTFLOAT &rFactor; LTFLOAT fValue;

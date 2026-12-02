@@ -4,6 +4,9 @@
 
 
 #include "MsgIDs.h"
+#ifdef _TRONBUILD
+#include "SubroutineFireFlags.h"
+#endif
 
 
 struct WeaponFireInfo
@@ -39,6 +42,8 @@ struct WeaponFireInfo
 		, nSubroutineVersion( 0xff )
 		, bSubroutineCorrupt( false )
 		, fRange( 0.0f )
+		, fChargeDamageMultiplier( 1.0f )
+		, bDiscAutoAim( false )
 #endif
 	{
 	}
@@ -116,6 +121,12 @@ struct WeaponFireInfo
 
 	// The vector range of the subroutine (Energy_claw), 0 for the range of the weapon.
 	float fRange;
+	// The Suffusion charge multiplies the instant damage (retail fire info +0x168).
+	float fChargeDamageMultiplier;
+	// The player option "Disc auto aims at enemies" (retail fire info +0x164).
+	bool  bDiscAutoAim;
+	// Retail fire info +0x68: the subroutine part of the fire message.
+	SubroutineFireData subroutineFire;
 #endif
 };
 

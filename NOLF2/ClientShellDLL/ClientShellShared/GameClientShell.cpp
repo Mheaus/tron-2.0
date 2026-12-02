@@ -14,6 +14,8 @@
 #include "GameClientShell.h"
 #ifdef _TRONBUILD
 #include "../TRON/TronInterfaceMgr.h"
+#include "../TRON/RetailStrings.h"
+#include "../TRON/SubroutineMgr.h"
 #endif
 #include "InterfaceMgr.h"
 #include "PlayerMgr.h"
@@ -57,6 +59,9 @@
 #include "PerformanceTest.h"
 #include "ScmdConsole.h"
 #include "ScmdConsoleDriver_CShell.h"
+#ifdef _TRONBUILD
+#include "../TRON/TestBot.h"
+#endif
 
 #ifndef __LINUX
 #include "mmsystem.h"
@@ -1577,6 +1582,10 @@ void CGameClientShell::PreUpdate()
 
 void CGameClientShell::Update()
 {
+#ifdef _TRONBUILD
+	CTestBot::Instance().Update();
+#endif
+
 	// Allow multiplayermgr to update.
 	g_pClientMultiplayerMgr->Update( );
 
@@ -2221,7 +2230,12 @@ void CGameClientShell::OnKeyDown(int key, int rep)
 		}
 		return;
 	}
+#ifdef _TRONBUILD
+	// Retail Tron quick saves with F5 (CSHELL 0x100e377a).
+	else if( key == SDLK_F5 )
+#else
 	else if( key == SDLK_F6 )
+#endif
 	{
 		// Only allow quicksave if we're in a world and not a remote client.
 		if( GetPlayerMgr()->IsPlayerInWorld() && !g_pClientMultiplayerMgr->IsConnectedToRemoteServer( ))
@@ -2233,6 +2247,12 @@ void CGameClientShell::OnKeyDown(int key, int rep)
 			else
 			{
 				// Can't quicksave now...
+#ifdef _TRONBUILD
+				// Retail (CSHELL 0x100e37f1): in the light cycle game, the message is CRES 1109.
+				if( g_pClientMultiplayerMgr->GetServerGameOptions( ).m_LightCycle.nMode != kLCGameMode_None )
+					g_pGameClientShell->CSPrint( RetailString( 1109 ).c_str( ));
+				else
+#endif
 				g_pGameClientShell->CSPrint(LoadTempString(IDS_CANTQUICKSAVE));
 				g_pClientSoundMgr->PlayInterfaceSound("Interface\\Snd\\Nosave.wav");
 			}
@@ -4232,6 +4252,9 @@ void CGameClientShell::BuildClientSaveMsg(ILTMessage_Write *pMsg, SaveDataState 
 	// Save the state of the save data...
 
 	pMsg->Writeuint8( eSaveDataState );
+#ifdef _TRONBUILD
+	g_pSubroutineMgr->SetSaveDataState(eSaveDataState);
+#endif
 
 	// Save complex data members...
 
