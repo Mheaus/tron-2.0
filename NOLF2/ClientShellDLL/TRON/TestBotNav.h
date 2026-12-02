@@ -28,7 +28,7 @@ namespace TestBotNav
 	// A world model that stops the box (a door, a gate, a platform that the level moves) does not block the leg: the real walk
 	// tests it. If bDoor is true, the leg passes a door, and the box passes a world model before it tries a jump.
 	std::string	CheckLeg(const LTVector& vFrom, const LTVector& vTo, const LTVector& vPlayerDims, bool bDoor, float fMaxClimb, float fMaxGap,
-					std::vector<PathPoint>& aJumps, LTVector& vEnd);
+					std::vector<PathPoint>& aJumps, LTVector& vEnd, std::string* pTrace = LTNULL);
 
 	// True if a damage volume is over the floor: a pus pit, a fall, a fire. Plain volume brushes (CC_VOLUME) can
 	// damage too, but most of them do not: bPlainVolumes adds them.

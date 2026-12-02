@@ -14,7 +14,6 @@ namespace
 	const float kMaxStep	= 22.0f;	// the player walks up a step this high
 	const float kMaxDrop	= 320.0f;	// the player walks off a ledge this high
 	const float kBelowLeg	= 128.0f;	// a walk can pass this far under the lower end of its leg: the floor of a stairs point is not exact
-	const float kMaxSlide	= 64.0f;	// the dry run stops a box that slides this far off the line of the walk
 	const float kKnee		= 30.0f;
 	const float kChest		= 72.0f;
 	const float kHeadRoom	= 110.0f;	// from the feet to the top of the head, with a margin
@@ -484,12 +483,16 @@ namespace
 		}
 		// Falls down at most fMax units: the feet then stand on the floor, or hang fMax under the start.
 		// MoveObject slides the box down a slope: the fall keeps the start x and z, as the player stands on a slope.
+		// After a slide, the height comes from the floor rays at the start x and z: the slid height is inside the slope.
 		LTVector Fall(float fMax)
 		{
 			LTVector vStart = Feet();
 			LTVector v = vStart;
 			v.y -= fMax;
 			v = MoveTo(v);
+			float fFloor = 0.0f;
+			bool bSlid = fabsf(v.x - vStart.x) > 0.5f || fabsf(v.z - vStart.z) > 0.5f;
+			if (bSlid && TestBotNav::BoxFloorUnder(vStart.x, vStart.z, vStart.y + 1.0f, m_vHalfDims.x, fFloor) && fFloor > v.y) v.y = LTMIN(fFloor, vStart.y);
 			v.x = vStart.x;
 			v.z = vStart.z;
 			LTVector vCentre(v.x, v.y + m_vHalfDims.y, v.z);
@@ -548,7 +551,7 @@ namespace
 }
 
 std::string TestBotNav::CheckLeg(const LTVector& vFrom, const LTVector& vTo, const LTVector& vPlayerDims, bool bDoor, float fMaxClimb, float fMaxGap,
-	std::vector<PathPoint>& aJumps, LTVector& vEnd)
+	std::vector<PathPoint>& aJumps, LTVector& vEnd, std::string* pTrace)
 {
 	aJumps.clear();
 	DryMover mover(vPlayerDims);
@@ -589,10 +592,6 @@ std::string TestBotNav::CheckLeg(const LTVector& vFrom, const LTVector& vTo, con
 		LTVector vWant(vFeet.x + vDir.x * fAdvance, vFeet.y, vFeet.z + vDir.z * fAdvance);
 		LTVector vAt = mover.MoveTo(vWant);
 		float fGot = fLeft - (float)sqrt((vTo.x - vAt.x) * (vTo.x - vAt.x) + (vTo.z - vAt.z) * (vTo.z - vAt.z));
-		// MoveObject slides the box along a wall: the walker follows the line, so a slide far off the line is a stop.
-		LTVector vLine(vTo.x - vFrom.x, 0.0f, vTo.z - vFrom.z);
-		float fLineLen = vLine.Mag();
-		if (fLineLen > 1.0f && fabsf(((vAt.x - vFrom.x) * vLine.z - (vAt.z - vFrom.z) * vLine.x) / fLineLen) > kMaxSlide) fGot = 0.0f;
 		if (fGot < fAdvance * 0.5f)
 		{
 			// A door or a character opens the way. A ledge up to the jump height needs a jump.
@@ -654,6 +653,14 @@ std::string TestBotNav::CheckLeg(const LTVector& vFrom, const LTVector& vTo, con
 		// On the way down to the lower end of the leg, the player can step off a ledge, as the walker does.
 		float fFallMax = LTMAX(fStair + 48.0f, LTMIN(vAt.y - (fLow - kBelowLeg), kMaxDrop));
 		LTVector vDown = mover.Fall(fFallMax);
+		if (pTrace)
+		{
+			float fRay = 0.0f;
+			BoxFloorUnder(vDown.x, vDown.z, vAt.y + 200.0f, vPlayerDims.x, fRay);
+			char szStep[128];
+			LTSNPrintF(szStep, sizeof(szStep), " (%.0f %.0f: at %.1f down %.1f ray %.1f)", vAt.x, vAt.z, vAt.y, vDown.y, fRay);
+			*pTrace += szStep;
+		}
 		bool bDeep = vAt.y - vDown.y > fStair + 48.0f;
 		if (vDown.y >= fLow - kBelowLeg && vDown.y > vAt.y - fFallMax + 1.0f && !(bDeep && IsHazard(vDown.x, vDown.y, vDown.z, false)))
 		{

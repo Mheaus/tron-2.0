@@ -1342,6 +1342,25 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		sResult = pReply->sText;
 		return pReply->bOk ? kOk : kFail;
 	}
+	if (v == "checkleg")
+	{
+		// checkleg <x0 y0 z0> <x1 y1 z1>: the dry run of one walk, with each step in the log.
+		if (a.size() < 6)
+		{
+			sResult = "checkleg needs <x0 y0 z0> <x1 y1 z1>";
+			return kFail;
+		}
+		LTVector vPos, vDims, vEnd;
+		GetPlayerPos(vPos, vDims);
+		LTVector vFrom((float)atof(a[0].c_str()), (float)atof(a[1].c_str()), (float)atof(a[2].c_str()));
+		LTVector vTo((float)atof(a[3].c_str()), (float)atof(a[4].c_str()), (float)atof(a[5].c_str()));
+		std::vector<TestBotNav::PathPoint> aJumps;
+		std::string sTrace;
+		std::string sWhy = TestBotNav::CheckLeg(vFrom, vTo, vDims, false, m_fMaxClimb, m_fMaxGap, aJumps, vEnd, &sTrace);
+		Log(cmd.sId, "info", "steps:" + sTrace);
+		sResult = Format("%s; end (%.0f %.0f %.0f), %u extra points", sWhy.empty() ? "open" : sWhy.c_str(), vEnd.x, vEnd.y, vEnd.z, (unsigned)aJumps.size());
+		return kOk;
+	}
 	if (v == "aidata")
 	{
 		if (!cmd.nRequest) cmd.nRequest = SendRequest("aidata " + (a.empty() ? std::string("3000") : a[0]));
