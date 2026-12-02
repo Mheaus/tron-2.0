@@ -153,6 +153,7 @@ class CTestBot
 			// in its clip (CAIGoalDeflect::HandleGoalSenseTrigger): its disc is out between its throw and its catch.
 			int			nClip;
 			bool		bDefending;
+			bool		bStuckBlock;	// see mapStuckBlock
 		};
 		struct Projectile
 		{
@@ -272,6 +273,9 @@ class CTestBot
 			std::map<std::string, float>	mapDamageBy;	// the health that each AI took from the player in this fight
 			float		fPendingDamage;	// the health lost since the last answer of the server, for the next last damager
 			std::map<std::string, float>	mapDamageByWeapon;
+			// The AIs that keep the block on after the deflect state, without a disc in the clip: the time since then.
+			// A disc does no damage to them. After kStuckBlockTime the fight leaves them.
+			std::map<std::string, float>	mapStuckBlock;
 		};
 		FightData	m_Fight;
 		float		m_fAreaKeepMax;	// the most that this fight backs off from an area damage projectile (fight areakeep <units>)

@@ -77,6 +77,7 @@ namespace
 	const float kMaxThrowWait		= 2.5f;		// the longest wait for the disc of an IC to fly before the next throw
 	const float kMaxClipHold		= 5.0f;		// the longest wait for a target IC to throw its disc: with it in the clip, it blocks
 	const float kPlayerDiscSpeed	= 3000.0f;	// the projectile speed of DiscEnergy
+	const float kStuckBlockTime		= 6.0f;
 	const float kPressMax			= 1.0f;		// the longest hold of the fire key for one throw
 	const float kRunJumpLength		= 200.0f;	// about the length of a running jump without a YAmp
 	const float kTakeMax			= 10.0f;	// the longest time in the item window of a used object: a permission set downloads in about 8 s
@@ -3357,6 +3358,7 @@ void CTestBot::ReadThreats()
 				int nLos = 0, nTargets = 0, nShoot = 0, nFireLocked = 0, nDefending = 0;
 				t.vTorso = LTVector(0.0f, 0.0f, 0.0f);
 				t.nClip = -1;
+				t.bStuckBlock = false;
 				if (sscanf(sLine.c_str(), "E %127s %f %f %f %f %f %f %f %f %d %d %d %f %f %f %f %63s %d %d %f %f %f %f %f %d %d %d %63s %d %f %f %d %d", szName, &t.vPos.x, &t.vPos.y, &t.vPos.z,
 					&vVel.x, &vVel.y, &vVel.z, &t.fHalfHeight, &t.fDist, &nLos, &nTargets, &nShoot, &t.fHealth, &t.fMaxHealth,
 					&t.fRangeMin, &t.fRangeMax, szWeapon, &t.nAIWeaponType, &t.nRangeStatus, &t.fThrownMin, &t.fThrownMax, &t.fMeleeMax, &t.fBurstMin, &t.fBurstMax,
@@ -3371,6 +3373,17 @@ void CTestBot::ReadThreats()
 				t.bTargetsPlayer = nTargets != 0;
 				t.bCanShoot = nShoot != 0;
 				t.nClass = WeaponClass(t);
+				if (t.bDefending && t.nClip <= 0 && t.sState != "HumanDeflect")
+				{
+					if (!m_Fight.mapStuckBlock.count(t.sName)) m_Fight.mapStuckBlock[t.sName] = Now();
+					else if (Now() - m_Fight.mapStuckBlock[t.sName] > kStuckBlockTime && !t.bStuckBlock)
+					{
+						if (!m_Fight.mapLogged["stuck " + t.sName]) Log(m_bCurrent ? m_Current.sId : "-", "info", Format("AI %s keeps its block without a disc in the clip (state %s) for %.0f s: the fight leaves it", szName, szState, kStuckBlockTime));
+						m_Fight.mapLogged["stuck " + t.sName] = true;
+					}
+					t.bStuckBlock = Now() - m_Fight.mapStuckBlock[t.sName] > kStuckBlockTime;
+				}
+				else m_Fight.mapStuckBlock.erase(t.sName);
 				m_Fight.aEnemies.push_back(t);
 				std::string sKey = t.sWeapon + Format(" %.0f %.0f", t.fRangeMin, t.fRangeMax);
 				if (!m_Fight.mapLogged[sKey])
@@ -3833,6 +3846,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		{
 			if (m_Fight.aEnemies[t].vPos.Dist(vChar) < 96.0f && (!pThreat || m_Fight.aEnemies[t].vPos.Dist(vChar) < pThreat->vPos.Dist(vChar))) pThreat = &m_Fight.aEnemies[t];
 		}
+		if (pThreat && pThreat->bStuckBlock) continue;
 		float fScore = 1000.0f / (fDist + 100.0f);
 		if (pThreat)
 		{
@@ -3951,6 +3965,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		if (e.fDist > fRadius) continue;
 		// chasewithin: an enemy that cannot shoot the player and is far from the fight start is not part of the fight.
 		if (fChaseWithin > 0.0f && !e.bCanShoot && FlatDist(e.vPos, m_Fight.vStart) > fChaseWithin) continue;
+		if (e.bStuckBlock) continue;
 		nServerEnemies++;
 		if (e.bCanShoot) nShooters++;
 		if (!pNearest || e.fDist < pNearest->fDist) pNearest = &e;
