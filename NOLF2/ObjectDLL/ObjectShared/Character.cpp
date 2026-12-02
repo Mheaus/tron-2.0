@@ -60,6 +60,19 @@
 
 LINKFROM_MODULE( Character );
 
+#ifdef _TRONBUILD
+// Retail reads these ids as string properties: an empty string gives 0.
+static uint16 ReadIdProp( const char *pszName )
+{
+	GenericProp genProp;
+	if ( g_pLTServer->GetPropGeneric( pszName, &genProp ) != LT_OK || !genProp.m_String[0] )
+	{
+		return 0;
+	}
+	return (uint16)atoi( genProp.m_String );
+}
+#endif
+
 BEGIN_CLASS(CCharacter)
 	ADD_DESTRUCTIBLE_AGGREGATE(PF_GROUP(1), 0)
 	ADD_ATTACHMENTS_AGGREGATE()
@@ -419,6 +432,10 @@ CCharacter::CCharacter() : GameBase(OT_MODEL)
 	m_nInstantDamageFlags		= 0;
 
 	m_iPermissionSet			= 255; // Full permission set (uint8)
+#ifdef _TRONBUILD
+	m_nProfileNameId			= 0;
+	m_nProfileTriviaId			= 0;
+#endif
 
 	// Create the relation Mgr
 	m_pRelationMgr				= debug_new( CObjectRelationMgr );
@@ -904,6 +921,8 @@ LTBOOL CCharacter::ReadProp(ObjectCreateStruct *pStruct)
 		if (!tronItem.IsEmpty())
 			m_aTronItems.push_back(tronItem);
 	}
+	m_nProfileNameId = ReadIdProp( "NameId" );
+	m_nProfileTriviaId = ReadIdProp( "TriviaId" );
 #endif
 
     return LTTRUE;
@@ -4022,6 +4041,8 @@ void CCharacter::Save(ILTMessage_Write *pMsg)
 
 #ifdef _TRONBUILD
 	SaveTronItems(pMsg, m_aTronItems);
+	SAVE_WORD(m_nProfileNameId);
+	SAVE_WORD(m_nProfileTriviaId);
 #endif
 
 	SAVE_bool(m_bMakeBody);
@@ -4163,6 +4184,20 @@ void CCharacter::Load(ILTMessage_Read *pMsg)
 #ifdef _TRONBUILD
 	if( g_pVersionMgr->GetCurrentSaveVersion( ) >= CVersionMgr::kSaveVersion__TronCharacterItems )
 		LoadTronItems(pMsg, m_aTronItems);
+	if( g_pVersionMgr->GetCurrentSaveVersion( ) >= CVersionMgr::kSaveVersion__TronProfileIds )
+	{
+		LOAD_WORD(m_nProfileNameId);
+		LOAD_WORD(m_nProfileTriviaId);
+	}
+	else
+	{
+		static bool s_bLogged = false;
+		if ( !s_bLogged )
+		{
+			s_bLogged = true;
+			g_pLTServer->CPrint( "CCharacter: the save has no NameId and TriviaId; the Profiler uses the model names" );
+		}
+	}
 #endif
 
 	LOAD_bool(m_bMakeBody);
