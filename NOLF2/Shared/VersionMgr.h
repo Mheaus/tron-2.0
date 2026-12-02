@@ -15,6 +15,9 @@
 
 #include "ltbasetypes.h"
 #include "regmgr.h"
+#ifdef _TRONBUILD
+#include "TRON/TronSaveVersions.h"
+#endif
 
 extern LTGUID GAMEGUID;
 
@@ -136,6 +139,10 @@ class CVersionMgr
 		static const TSaveVersion	kSaveVersion__TronAllPlayerWeapons;
 		// Tron port saves from this version on store the burst times of a cluster disc.
 		static const TSaveVersion	kSaveVersion__TronClusterBurst;
+		// The versions 1 to 71 above are frozen. Append new versions to TRON/TronSaveVersionList.h only.
+#define TRON_SAVE_VERSION(Name) static constexpr TSaveVersion kSaveVersion__Tron##Name = kTronSaveVersion_##Name;
+#include "TRON/TronSaveVersionList.h"
+#undef TRON_SAVE_VERSION
 #endif
 	private:
 		static const TSaveVersion	kSaveVersion__CurrentBuild;
