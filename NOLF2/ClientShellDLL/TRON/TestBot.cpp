@@ -1447,6 +1447,12 @@ CTestBot::Status CTestBot::ResolveTarget(Command& cmd, std::string& sResult)
 	}
 	char szClass[64] = "";
 	sscanf(pReply->sText.c_str(), "%63s %f %f %f %f %f %f", szClass, &cmd.vTarget.x, &cmd.vTarget.y, &cmd.vTarget.z, &cmd.vDims.x, &cmd.vDims.y, &cmd.vDims.z);
+	size_t nRefused = pReply->sText.find(" refused: ");
+	if (cmd.sVerb == "use" && nRefused != std::string::npos)
+	{
+		sResult = cmd.sTarget + pReply->sText.substr(nRefused);
+		return kFail;
+	}
 	cmd.hTarget = pReply->hObject;
 	cmd.sValue = szClass;
 	cmd.bTarget = true;

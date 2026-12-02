@@ -18,6 +18,7 @@
 #include "VolumeBrush.h"
 #include "TestBotAIPath.h"
 #include "TestBotThreats.h"
+#include "ActiveWorldModel.h"
 #include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -470,6 +471,13 @@ namespace
 			g_pLTServer->GetObjectPos(hObj, &vPos);
 			g_pPhysicsLT->GetObjectDims(hObj, &vDims);
 			AppendF(sOut, "%s %.1f %.1f %.1f %.1f %.1f %.1f", GetClass(hObj).c_str(), vPos.x, vPos.y, vPos.z, vDims.x, vDims.y, vDims.z);
+			static HCLASS s_hActiveWorldModel = g_pLTServer->GetClass("ActiveWorldModel");
+			if (pPlayer && g_pLTServer->IsKindOf(g_pLTServer->GetObjectClass(hObj), s_hActiveWorldModel))
+			{
+				uint8 nNeeds = ((ActiveWorldModel*)g_pLTServer->HandleToObject(hObj))->GetPermissionSets();
+				if ((pPlayer->GetPermissionSet() & nNeeds) != nNeeds)
+					AppendF(sOut, " refused: the player has permission sets 0x%02x, the object needs 0x%02x", pPlayer->GetPermissionSet(), nNeeds);
+			}
 			SendReply(hClient, nId, true, hObj, sOut);
 			return;
 		}
