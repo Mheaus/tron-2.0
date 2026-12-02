@@ -230,6 +230,16 @@ LTBOOL CAIGoalFollow::HandleNameValuePair(const char *szName, const char *szValu
 		return LTTRUE;
 	}
 
+#ifdef _TRONBUILD
+	// Retail Tron: the goal gets its base importance at once. The goal cannot wait for a
+	// sense of its target, because the target is set only after the goal activates.
+	if ( !stricmp(szName, "ACTIVATE") )
+	{
+		SetCurToBaseImportance();
+		return LTTRUE;
+	}
+#endif
+
 	if ( !stricmp(szName, "PANICCANACTIVATE") )
 	{
 		m_bPanicCanActivate = IsTrueChar(*szValue);
