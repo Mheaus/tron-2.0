@@ -754,7 +754,11 @@ CMDMGR_END_REGISTER_CLASS( CPlayerObj, CCharacter )
 // How far off the player can be between the server and client
 #define DEFAULT_LEASHLEN					16.0f
 // How far out to let it interpolate the position
+#ifdef _TRONBUILD
+#define DEFAULT_LEASHSPRING					150.0f
+#else
 #define DEFAULT_LEASHSPRING					50.0f
+#endif
 // How fast to interpolate between the postions (higher = faster)
 #define	DEFAULT_LEASHSPRINGRATE				0.3f
 
