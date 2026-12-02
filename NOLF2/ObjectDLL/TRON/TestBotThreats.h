@@ -18,7 +18,8 @@ class CPlayerObj;
 //  C <name> <x y z>                         a cover node that no hostile AI sees (Cover request only)
 //  L <name> <damage type> <damage>          the last damager of the player
 //  S <throws> <wall> <enemy> <other character> <other>  the throws of the player and the first impact of each disc, since the start
-//    of the server (a disc that hits nothing counts only as a throw), then the point of the last wall impact
+//    of the server (a disc that hits nothing counts only as a throw), then the point of the last wall impact,
+//    the enemy impacts that a block stopped and the enemy of the last enemy impact
 namespace TestBotThreats
 {
 	std::string	Describe(CPlayerObj* pPlayer, float fRadius);
@@ -28,6 +29,8 @@ namespace TestBotThreats
 	// The first impact of a disc that the player throws: the fight counts the throws that hit a wall.
 	void		NoteDiscThrow(HOBJECT hFirer, HOBJECT hDisc);
 	void		NoteDiscImpact(HOBJECT hFirer, HOBJECT hDisc, HOBJECT hObj);
+	// The touch queue of the disc gives the surface and the block result.
+	void		NoteDiscCollision(HOBJECT hFirer, HOBJECT hDisc, HOBJECT hObj, bool bInvisibleSurface, bool bBlocked);
 	// The line of a disc throw, with the rules of the projectile: a point that passes the invisible surfaces and stops at
 	// the world, a solid world model or the box of a character. One word: clear, or the first thing in the way.
 	std::string	DescribeFireLine(CPlayerObj* pPlayer, const LTVector& vFrom, const LTVector& vTo);

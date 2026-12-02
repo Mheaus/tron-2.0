@@ -120,14 +120,15 @@ namespace
 
 	struct DiscImpacts
 	{
-		int			nThrows, nWall, nEnemy, nCharacter, nOther;
+		int			nThrows, nWall, nEnemy, nCharacter, nOther, nEnemyBlocked;
 		LTVector	vLastWall;
+		std::string	sLastEnemy;
 		std::map<HOBJECT, bool>	mapImpacted;	// the discs of the player in the air: true after their first impact
 	};
 
 	DiscImpacts& Impacts()
 	{
-		static DiscImpacts s_Impacts = { 0, 0, 0, 0, 0, LTVector(0.0f, 0.0f, 0.0f), std::map<HOBJECT, bool>() };
+		static DiscImpacts s_Impacts = { 0, 0, 0, 0, 0, 0, LTVector(0.0f, 0.0f, 0.0f), std::string("-"), std::map<HOBJECT, bool>() };
 		return s_Impacts;
 	}
 
@@ -270,7 +271,7 @@ std::string TestBotThreats::Describe(CPlayerObj* pPlayer, float fRadius)
 	CDestructible* pPlayerDamage = pPlayer->GetDestructible();
 	if (pPlayerDamage) AppendF(s, "L %s %d %.1f\n", NameOf(pPlayerDamage->GetLastDamager()).c_str(), (int)pPlayerDamage->GetLastDamageType(), pPlayerDamage->GetLastDamage());
 	const DiscImpacts& d = Impacts();
-	AppendF(s, "S %d %d %d %d %d %.0f %.0f %.0f\n", d.nThrows, d.nWall, d.nEnemy, d.nCharacter, d.nOther, d.vLastWall.x, d.vLastWall.y, d.vLastWall.z);
+	AppendF(s, "S %d %d %d %d %d %.0f %.0f %.0f %d %s\n", d.nThrows, d.nWall, d.nEnemy, d.nCharacter, d.nOther, d.vLastWall.x, d.vLastWall.y, d.vLastWall.z, d.nEnemyBlocked, d.sLastEnemy.c_str());
 
 	const char* const aszHealth[] = { "CoreDump", "PatchRoutine" };
 	for (int n = 0; n < 2; ++n)
@@ -388,6 +389,13 @@ void TestBotThreats::NoteDiscThrow(HOBJECT hFirer, HOBJECT hDisc)
 
 void TestBotThreats::NoteDiscImpact(HOBJECT hFirer, HOBJECT hDisc, HOBJECT hObj)
 {
+	CollisionInfo info;
+	g_pLTServer->GetLastCollision(&info);
+	NoteDiscCollision(hFirer, hDisc, hObj, info.m_hPoly != INVALID_HPOLY && GetSurfaceType(info.m_hPoly) == ST_INVISIBLE, false);
+}
+
+void TestBotThreats::NoteDiscCollision(HOBJECT hFirer, HOBJECT hDisc, HOBJECT hObj, bool bInvisibleSurface, bool bBlocked)
+{
 	if (!hFirer || !IsPlayer(hFirer)) return;
 	DiscImpacts& d = Impacts();
 	std::map<HOBJECT, bool>::iterator it = d.mapImpacted.find(hDisc);
@@ -396,9 +404,7 @@ void TestBotThreats::NoteDiscImpact(HOBJECT hFirer, HOBJECT hDisc, HOBJECT hObj)
 	if (hModel && (IsMainWorld(hModel) || GetObjectType(hModel) == OT_WORLDMODEL))
 	{
 		// CProjectile::HandleTouch: a projectile goes through an invisible surface and a world model that is not solid.
-		CollisionInfo info;
-		g_pLTServer->GetLastCollision(&info);
-		if (info.m_hPoly != INVALID_HPOLY && GetSurfaceType(info.m_hPoly) == ST_INVISIBLE) return;
+		if (bInvisibleSurface) return;
 		uint32 dwFlags = 0;
 		g_pCommonLT->GetObjectFlags(hModel, OFT_Flags, dwFlags);
 		if (!IsMainWorld(hModel) && !(dwFlags & (FLAG_SOLID | FLAG_RAYHIT))) return;
@@ -414,7 +420,12 @@ void TestBotThreats::NoteDiscImpact(HOBJECT hFirer, HOBJECT hDisc, HOBJECT hObj)
 	{
 		CCharacter* pFirer = (CCharacter*)g_pLTServer->HandleToObject(hFirer);
 		CCharacter* pHit = (CCharacter*)g_pLTServer->HandleToObject(hModel);
-		if (pFirer && pHit && GetRelativeAlignment(pFirer->GetRelationSet(), pHit->GetRelationData()) == BAD) d.nEnemy++;
+		if (pFirer && pHit && GetRelativeAlignment(pFirer->GetRelationSet(), pHit->GetRelationData()) == BAD)
+		{
+			d.nEnemy++;
+			if (bBlocked) d.nEnemyBlocked++;
+			d.sLastEnemy = NameOf(hModel);
+		}
 		else d.nCharacter++;
 	}
 	else d.nOther++;

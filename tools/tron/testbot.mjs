@@ -21,6 +21,7 @@
 //   shot <name>                          copy the last frame dump to <out>/<name>.png (needs LT_GL_DUMP and ImageMagick)
 //   grab <regex>                         keep the groups of the regex on the last result as $1 to $9 for the next lines.
 //                                        After a failed command, grab fails, and a line with an empty $n is skipped.
+//   $<n> <line>                          runs the line only if $<n> has a value
 //   ?<command>                           a failure of this command does not stop the script
 // Each bot command gets the id s<line number>. The script stops at the first failure.
 import { spawn, spawnSync } from "node:child_process";
@@ -180,6 +181,12 @@ for (let n = 0; n < lines.length && !failed; n++) {
   const optional = line.startsWith("?");
   if (optional) line = line.slice(1).trim();
   let missing = false;
+  const guard = line.match(/^\$(\d) (.*)$/);
+  if (guard) {
+    const v = vars[Number(guard[1]) - 1];
+    if (v === undefined || v === "") missing = true;
+    line = guard[2];
+  }
   line = line.replace(/\$(\d)/g, (_, d) => {
     const v = vars[Number(d) - 1];
     if (v === undefined || v === "") missing = true;

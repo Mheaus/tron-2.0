@@ -28,6 +28,7 @@
 #include "TRONScreenMgr.h"
 #include "ScreenCommands.h"
 #include <algorithm>
+#include <set>
 #include <chrono>
 #include <math.h>
 #include <stdarg.h>
@@ -270,6 +271,10 @@ CTestBot::CTestBot()
 	m_nGuardHealth = 0;
 	m_bGuardFight = false;
 	m_fEnergyReserve = 0.0f;
+	m_bSkipCinematics = true;
+	m_nCameraRequest = 0;
+	m_fCameraPoll = -100.0f;
+	m_fCinematicStart = -1.0f;
 }
 
 bool CTestBot::IsHeld(int nCommand) const
@@ -329,6 +334,7 @@ void CTestBot::Update()
 	ReadCommandFile();
 	memset(m_abHeld, 0, sizeof(m_abHeld));
 	m_bSetView = false;
+	UpdateCinematic();
 
 	if (!m_bCurrent && !m_Queue.empty())
 	{
@@ -421,6 +427,8 @@ void CTestBot::UpdateGuard()
 		bool bHurt = m_nGuardHealth > 0 && nHealth < m_nGuardHealth;
 		uint32 nLost = bHurt ? m_nGuardHealth - nHealth : 0;
 		m_nGuardHealth = nHealth;
+		std::string sDamager;
+		std::set<std::string> setEnemies;
 		while (std::getline(in, sLine))
 		{
 			char szName[128] = "";
@@ -428,11 +436,13 @@ void CTestBot::UpdateGuard()
 			if (bHurt && sscanf(sLine.c_str(), "L %127s %d", szName, &nType) == 2)
 			{
 				Log(m_Current.sId, "info", Format("%u health lost on the walk, last damager %s, damage type %d", nLost, szName, nType));
+				sDamager = szName;
 				bHurt = false;
 			}
 			LTVector vPos, vVel;
 			float fHalf = 0.0f, fDist = 0.0f;
 			int nLos = 0, nTargets = 0, nShoot = 0;
+			if (sscanf(sLine.c_str(), "E %127s %f %f %f", szName, &vPos.x, &vPos.y, &vPos.z) == 4) setEnemies.insert(szName);
 			if (sShooter.empty() && sscanf(sLine.c_str(), "E %127s %f %f %f %f %f %f %f %f %d %d %d", szName, &vPos.x, &vPos.y, &vPos.z, &vVel.x, &vVel.y, &vVel.z,
 				&fHalf, &fDist, &nLos, &nTargets, &nShoot) == 12 && nShoot && fDist < m_fGuardRadius)
 			{
@@ -446,6 +456,12 @@ void CTestBot::UpdateGuard()
 				GetPlayerPos(vPlayer, vPlayerDims);
 				if (vPos.Dist(vPlayer) < m_fGuardRadius) sShooter = Format("the Finder %s at %.0f", szName, vPos.Dist(vPlayer));
 			}
+		}
+		// An enemy that hurts the player ends the quiet time after a guard fight, also if the server says that it cannot shoot.
+		if (!sDamager.empty() && setEnemies.count(sDamager))
+		{
+			if (sShooter.empty()) sShooter = sDamager + " hurt the player";
+			m_fGuardQuietUntil = Now();
 		}
 		if (!sShooter.empty() && Now() >= m_fGuardQuietUntil)
 		{
@@ -468,6 +484,56 @@ void CTestBot::UpdateGuard()
 	{
 		m_nGuardRequest = SendRequest(Format("threats %.0f", m_fGuardRadius));
 		m_fGuardPoll = Now();
+	}
+}
+
+void CTestBot::UpdateCinematic()
+{
+	const std::string sId = m_bCurrent ? m_Current.sId : "-";
+	if (!IsPlaying() || !g_pPlayerMgr->IsUsingExternalCamera())
+	{
+		if (m_fCinematicStart >= 0.0f)
+			Log(sId, "info", Format("cinematic end after %.1f s", Now() - m_fCinematicStart));
+		m_fCinematicStart = -1.0f;
+		m_nCameraRequest = 0;
+		m_sCinematicLogged.clear();
+		return;
+	}
+	if (m_fCinematicStart < 0.0f) m_fCinematicStart = Now();
+	if (!m_nCameraRequest)
+	{
+		if (Now() >= m_fCameraPoll) m_nCameraRequest = SendRequest("cameras");
+		return;
+	}
+	const Reply* pReply = GetReply(m_nCameraRequest);
+	if (pReply && !pReply->bDone) return;
+	m_nCameraRequest = 0;
+	m_fCameraPoll = Now() + 1.0f;
+	if (!pReply || !pReply->bOk) return;
+	// One line for each Camera that is on: <name> <can skip 0|1>.
+	std::istringstream in(pReply->sText);
+	std::string sName, sCanSkip, sFixed;
+	int nCanSkip = 0;
+	while (in >> sName >> nCanSkip)
+	{
+		std::string& sList = nCanSkip ? sCanSkip : sFixed;
+		sList += (sList.empty() ? "" : " ") + sName;
+	}
+	const bool bRiding = CLightCycleClientMgr::Instance().IsLocalRiding();
+	if (m_bSkipCinematics && !bRiding && !sCanSkip.empty())
+	{
+		if (m_sCinematicLogged != sCanSkip) Log(sId, "info", "skip cinematic " + sCanSkip);
+		m_sCinematicLogged = sCanSkip;
+		// Retail: Space in a cinematic sends an activation, and the server sends SKIP to each Camera that is on.
+		// If the last Camera stops, the same activation goes on and takes the player off a vehicle: a light cycle too.
+		if (!g_pInterfaceMgr->OnKeyDown(SDLK_SPACE, 0)) g_pPlayerMgr->OnKeyDown(SDLK_SPACE, 0);
+		return;
+	}
+	std::string sAll = sCanSkip + (sCanSkip.empty() || sFixed.empty() ? "" : " ") + sFixed;
+	if (!sAll.empty() && m_sCinematicLogged != sAll)
+	{
+		Log(sId, "info", "cinematic " + sAll + (m_bSkipCinematics ? (bRiding ? " plays: the player rides a light cycle" : " cannot be skipped") : " plays"));
+		m_sCinematicLogged = sAll;
 	}
 }
 
@@ -1585,6 +1651,13 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		if (!a.empty()) m_bGuard = Lower(a[0]) == "on";
 		if (a.size() >= 2 && IsNumber(a[1])) m_fGuardRadius = (float)atof(a[1].c_str());
 		sResult = m_bGuard ? Format("guard on within %.0f", m_fGuardRadius) : std::string("guard off");
+		return kOk;
+	}
+	if (v == "cinematics")
+	{
+		// cinematics on|off: on plays the in-engine cinematics, off (the default) skips each one that can skip.
+		if (!a.empty()) m_bSkipCinematics = Lower(a[0]) != "on";
+		sResult = m_bSkipCinematics ? "the bot skips the cinematics" : "the bot plays the cinematics";
 		return kOk;
 	}
 	if (v == "reserve")
@@ -3231,13 +3304,15 @@ void CTestBot::ReadThreats()
 			}
 			else if (sLine[0] == 'S')
 			{
-				int an[5] = { 0, 0, 0, 0, 0 };
-				if (sscanf(sLine.c_str(), "S %d %d %d %d %d %f %f %f", &an[0], &an[1], &an[2], &an[3], &an[4], &v.x, &v.y, &v.z) >= 5)
+				int an[6] = { 0, 0, 0, 0, 0, 0 };
+				szName[0] = 0;
+				if (sscanf(sLine.c_str(), "S %d %d %d %d %d %f %f %f %d %127s", &an[0], &an[1], &an[2], &an[3], &an[4], &v.x, &v.y, &v.z, &an[5], szName) >= 5)
 				{
-					if (!m_Fight.bImpactBase) for (int n = 0; n < 5; ++n) m_Fight.aImpactBase[n] = an[n];
+					if (!m_Fight.bImpactBase) for (int n = 0; n < 6; ++n) m_Fight.aImpactBase[n] = an[n];
 					m_Fight.bImpactBase = true;
 					if (an[1] > m_Fight.aImpacts[1] && m_Fight.aImpacts[0] > 0) Log(m_bCurrent ? m_Current.sId : "-", "info", Format("the disc hit a wall at (%.0f %.0f %.0f)", v.x, v.y, v.z));
-					for (int n = 0; n < 5; ++n) m_Fight.aImpacts[n] = an[n];
+					if (an[2] > m_Fight.aImpacts[2] && m_Fight.aImpacts[0] > 0) Log(m_bCurrent ? m_Current.sId : "-", "info", Format("the disc hit %s%s", szName, an[5] > m_Fight.aImpacts[5] ? ", and its block stopped the disc" : ""));
+					for (int n = 0; n < 6; ++n) m_Fight.aImpacts[n] = an[n];
 				}
 			}
 			else if (sLine[0] == 'H')
@@ -4211,9 +4286,9 @@ std::string CTestBot::FightCounts() const
 	float fRelease = m_Fight.nReleases ? m_Fight.fReleaseSum / (float)m_Fight.nReleases : 0.0f;
 	float fAimError = m_Fight.nReleases ? m_Fight.fAimErrorSum / (float)m_Fight.nReleases : 0.0f;
 	return Format("%d target changes, %d shots, %d hits, %.0f damage dealt, %.0f health lost, %.0f s, release %.2f s, aim error %.0f, "
-		"%d waits, %d blocks, %d dodges, %d retreats, %d rezzers disabled, %d cone dodges, %d ball escapes, %d disc impacts: %d wall, %d enemy, %d other character, %d releases, %d throws held for the line, %d lock blocks, %d throws at a Finder, health lost to: %s", m_Fight.nTargetChanges, m_Fight.nShots, m_Fight.nHits, m_Fight.fDamageDealt,
+		"%d waits, %d blocks, %d dodges, %d retreats, %d rezzers disabled, %d cone dodges, %d ball escapes, %d disc impacts: %d wall, %d enemy (%d blocked), %d other character, %d releases, %d throws held for the line, %d lock blocks, %d throws at a Finder, health lost to: %s", m_Fight.nTargetChanges, m_Fight.nShots, m_Fight.nHits, m_Fight.fDamageDealt,
 		m_Fight.fHealthLost, Now() - m_Fight.fStartTime, fRelease, fAimError, m_Fight.nWaits, m_Fight.nBlocks, m_Fight.nDodges, m_Fight.nRetreats, m_Fight.nRezzers, m_Fight.nConeDodges, m_Fight.nBallEscapes,
-		m_Fight.aImpacts[0] - m_Fight.aImpactBase[0], m_Fight.aImpacts[1] - m_Fight.aImpactBase[1], m_Fight.aImpacts[2] - m_Fight.aImpactBase[2], m_Fight.aImpacts[3] - m_Fight.aImpactBase[3], m_Fight.nReleases, m_Fight.nLineHeld, m_Fight.nLockBlocks, m_Fight.nFinderShots, sLostTo.empty() ? "-" : sLostTo.c_str());
+		m_Fight.aImpacts[0] - m_Fight.aImpactBase[0], m_Fight.aImpacts[1] - m_Fight.aImpactBase[1], m_Fight.aImpacts[2] - m_Fight.aImpactBase[2], m_Fight.aImpacts[5] - m_Fight.aImpactBase[5], m_Fight.aImpacts[3] - m_Fight.aImpactBase[3], m_Fight.nReleases, m_Fight.nLineHeld, m_Fight.nLockBlocks, m_Fight.nFinderShots, sLostTo.empty() ? "-" : sLostTo.c_str());
 }
 
 const CTestBot::ThreatInfo* CTestBot::ThreatOf(HOBJECT hObj) const

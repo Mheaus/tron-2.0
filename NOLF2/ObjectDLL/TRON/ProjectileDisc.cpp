@@ -1856,6 +1856,7 @@ bool CDisc::DeadlyHit( HOBJECT hObj )
 
 bool CDisc::HandleCollision( CollisionRecord const& rec )
 {
+	bool const bFlying = ( DISC_STATE_FLYING == m_eDiscState );
 	bool const bResult = CProjectile::HandleCollision( rec );
 	if ( !m_hFiredFrom )
 	{
@@ -1955,6 +1956,10 @@ bool CDisc::HandleCollision( CollisionRecord const& rec )
 				m_nLastRicochetUpdateNum = m_nUpdateNum;
 				g_pPhysicsLT->SetVelocity( m_hObject, &vNewVel );
 
+				if ( bFlying && TestBotServer::IsEnabled() )
+				{
+					TestBotThreats::NoteDiscCollision( m_hFiredFrom, m_hObject, hObj, false, false );
+				}
 				m_vFirePos = vImpact;
 				m_vDir = vReflected;
 				AddImpact( hObj, m_vFlashPos, vImpact, vPlaneNormal, eRicochetSurface, IMPACT_TYPE_RICOCHET );
@@ -1982,6 +1987,10 @@ bool CDisc::HandleCollision( CollisionRecord const& rec )
 	AddImpact( hObj, m_vFlashPos, vPoint, vNormal, eSurface, eImpactType );
 
 	bool const bBlocked = ( IMPACT_TYPE_BLOCKED == eImpactType || IMPACT_TYPE_DEADLY_BLOCKED == eImpactType );
+	if ( bFlying && hObj && TestBotServer::IsEnabled() )
+	{
+		TestBotThreats::NoteDiscCollision( m_hFiredFrom, m_hObject, hObj, ST_INVISIBLE == eSurface, bBlocked );
+	}
 	if ( hObj && m_bTestReturnPath && !bDeadlyHit && ( !bBlocked || IsPlayer( hObj ) ) )
 	{
 		HOBJECT hDamager = m_hFiredFrom ? (HOBJECT)m_hFiredFrom : m_hObject;

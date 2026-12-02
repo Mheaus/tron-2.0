@@ -13,6 +13,7 @@
 #include "AIVolumeNeighbor.h"
 #include "Trigger.h"
 #include "CoreDump.h"
+#include "Camera.h"
 #include "CharacterMgr.h"
 #include "VolumeBrush.h"
 #include "TestBotAIPath.h"
@@ -604,6 +605,19 @@ namespace
 					AppendF(sOut, "%s %.0f %.0f %.0f %.0f %.0f %.0f pad\n", GetName(hObj).empty() ? "-" : GetName(hObj).c_str(),
 						vObj.x - kPadHalfWidth, vObj.y - 160.0f, vObj.z - kPadHalfWidth, vObj.x + kPadHalfWidth, vObj.y + 60.0f, vObj.z + kPadHalfWidth);
 				}
+			}
+			SendReply(hClient, nId, true, LTNULL, sOut);
+			return;
+		}
+		if (sVerb == "cameras")
+		{
+			// One line for each Camera that is on: name and whether the player can skip it.
+			for (HOBJECT hObj = g_pLTServer->GetNextObject(LTNULL); hObj; hObj = g_pLTServer->GetNextObject(hObj))
+			{
+				if (!IsKindOf(hObj, "Camera")) continue;
+				Camera* pCamera = (Camera*)g_pLTServer->HandleToObject(hObj);
+				if (!pCamera || !pCamera->IsOn()) continue;
+				AppendF(sOut, "%s %d\n", GetName(hObj).empty() ? "-" : GetName(hObj).c_str(), pCamera->CanSkip() ? 1 : 0);
 			}
 			SendReply(hClient, nId, true, LTNULL, sOut);
 			return;
