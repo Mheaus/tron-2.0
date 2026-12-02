@@ -190,6 +190,26 @@ void CDisc::CatchDisc( char const *pszReason )
 	RemoveObject();
 }
 
+// Retail 0x1003b6d5: the AIs hear a block as a weapon fire of the blocker.
+void CDisc::RegisterBlockStimuli( HOBJECT hBlocker, LTVector const &vPos )
+{
+	if ( !g_pAIStimulusMgr )
+	{
+		return;
+	}
+	EnumAIStimulusType const aeTypes[] = { kStim_EnemyWeaponFireSound, kStim_AllyWeaponFireSound, kStim_ProhibitedWeaponFireSound };
+	int anIDs[3];
+	for ( int i = 0; i < 3; ++i )
+	{
+		anIDs[i] = g_pAIStimulusMgr->RegisterStimulus( aeTypes[i], hBlocker, vPos, 2000.0f, 1.0f );
+	}
+	if ( DiscDebug() )
+	{
+		g_pLTServer->CPrint( "LTDISC block stimuli source=%s pos=(%.0f %.0f %.0f) ids=%d %d %d", GetObjectName( hBlocker ), VEC_EXPAND( vPos ),
+			anIDs[0], anIDs[1], anIDs[2] );
+	}
+}
+
 // Retail 0x1003967a: the blocker gets the impact type of the block. Only a player uses it, for its view effect.
 void CDisc::SendBlockedMessage( HOBJECT hBlocker, IMPACT_TYPE eImpactType )
 {
@@ -2053,6 +2073,10 @@ bool CDisc::HandleCollision( CollisionRecord const& rec )
 		return bResult;
 	}
 
+	if ( IsCharacter( hObj ) )
+	{
+		RegisterBlockStimuli( hObj, rec.vLastPos );
+	}
 	if ( IMPACT_TYPE_DEADLY_BLOCKED == eImpactType )
 	{
 		EnterDeadlyDeflectMode( hObj, fDeadlyDamage, fDeadlyVelocity, vDeadlyDir );
