@@ -2457,11 +2457,31 @@ void CPlayerMgr::ChangeWeapon(uint8 nWeaponId,
 		g_pLTClient->CPrint("ChangeWeapon: %s is not selectable (primitive, subroutine or energy)", pWeapon ? pWeapon->szName : "?");
 		return;
 	}
+	const WEAPON* pPicked = g_pWeaponMgr->GetWeapon(nWeaponId);
+	if (!g_pPlayerStats->HaveWeapon(nWeaponId) && pPicked && pPicked->szSubroutineNeeded && pPicked->szSubroutineNeeded[0])
+	{
+		// The server gives the weapon of the installed subroutine and changes to it (not in retail).
+		g_pLTClient->CPrint("ChangeWeapon: asks the server for %s, the weapon of the installed subroutine %s", pPicked->szName, pPicked->szSubroutineNeeded);
+		CAutoMessage cMsg;
+		cMsg.Writeuint8(MID_OBJECT_MESSAGE);
+		cMsg.WriteObject(g_pLTClient->GetClientObject());
+		cMsg.Writeuint32(MID_OBTAIN_SUBROUTINE_WEAPON);
+		cMsg.Writeuint8(nWeaponId);
+		g_pLTClient->SendToServer(cMsg.Read(), MESSAGE_GUARANTEED);
+		return;
+	}
 #endif
      if (m_pClientWeaponMgr->ChangeWeapon( nWeaponId, nAmmoId, dwAmmo ))
 	 {
 		 
 	 }
+#ifdef _TRONBUILD
+	 else if (!m_pClientWeaponMgr->CanChangeToWeapon(nWeaponId))
+	 {
+		 const WEAPON* pRefused = g_pWeaponMgr->GetWeapon(nWeaponId);
+		 g_pLTClient->CPrint("ChangeWeapon: the weapon manager refuses %s", pRefused ? pRefused->szName : "?");
+	 }
+#endif
 }
 
 
