@@ -1416,22 +1416,9 @@ void CPlayerMgr::HandleMsgPlayerDamage (ILTMessage_Read *pMsg)
 	// Tie this into the DamageSector at some point??
 
 #ifdef _TRONBUILD
-	// Retail starts the DamageFX of an instant damage from the instant damage flags of the character.
-	// The server makes no flag for the Tron damage types, because they are not in DTInfoArray,
-	// so the client starts the DamageFX of the damage type here.
-	if( eType >= 0 && eType < 64 )
-	{
-		const DamageFlags nTypeFlag = (DamageFlags)1 << eType;
-		DAMAGEFX *pDamageFX = g_pDamageFXMgr->GetFirstDamageFX();
-		while( pDamageFX )
-		{
-			// A DamageFX that is not instant does not stop by itself, so only a progressive damage starts it.
-			if( pDamageFX->m_bInstantEffect && (pDamageFX->m_nDamageFlag & nTypeFlag) )
-				pDamageFX->Start();
-
-			pDamageFX = g_pDamageFXMgr->GetNextDamageFX();
-		}
-	}
+	// Retail starts a DamageFX only from the instant damage flags of the character (CCharacterFX::UpdateDamageFX).
+	// This message does not start one: after a hit that a block cancels, the server sends it again
+	// with the type and the direction of the last real hit.
 #else
 	// The taking health and taking armor FX are TO2 only: the Tron DamageFX.txt says so, and retail Tron does not read them.
 	DamageFlags dmgFlag = DamageTypeToFlag( eType );

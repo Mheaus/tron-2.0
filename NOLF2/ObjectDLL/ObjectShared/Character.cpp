@@ -1192,7 +1192,19 @@ void CCharacter::ProcessDamageMsg(ILTMessage_Read *pMsg)
 	DamageStruct damage;
 	damage.InitFromMessage(pMsg);
 
+#ifdef _TRONBUILD
+	// Retail (OBJECT.LTO 0x1008bc30): a blocked hit gives no pain and plays no damage sound.
+	// A player blocks it with a defense above 0.95 from the damage direction.
+	bool bBlocked = IsDefending();
+	if ( bBlocked && IsPlayer( m_hObject ) )
+	{
+		bBlocked = GetDefensePercentage( &damage.vDir ) > 0.95f;
+	}
+
+	if ( !bBlocked && !m_damage.IsCantDamageType(damage.eType) && m_damage.GetCanDamage() )
+#else
 	if ( !m_damage.IsCantDamageType(damage.eType) && m_damage.GetCanDamage() )
+#endif
 	{
 		// Set our pain information
 
