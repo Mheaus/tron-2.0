@@ -14,6 +14,8 @@ CLightCycleMgr* g_pLightCycleMgr = NULL;
 namespace
 {
 	const float kAddDelay = 0.2f;
+	// A client sends its trail start at once; a longer wait is logged.
+	const float kClientStartWarning = 2.0f;
 
 	const float kMissileHeight = 24.0f;
 	const float kSpikeGap = 48.0f;
@@ -162,6 +164,7 @@ bool CLightCycleMgr::AddCyclist(HOBJECT hObj, ILightCycleRider* pRider, uint8 nC
 	pCyclist->bSent = false;
 	pCyclist->bRezInPending = false;
 	pCyclist->bAwaitClientStart = !bTestCrashes;
+	pCyclist->fAddTime = g_pLTServer->GetTime();
 	pCyclist->fLastCornerTime = pCyclist->fSampleTime = g_pLTServer->GetTime();
 	pCyclist->vLastCorner = pCyclist->vSamplePoint = vStart;
 	m_Cyclists.push_back(pCyclist);
@@ -504,6 +507,12 @@ void CLightCycleMgr::Update()
 		if (!pCyclist->bCrashed && pCyclist->bAwaitClientStart)
 		{
 			pCyclist->vLastPoint = GetFloorPoint(pCyclist->hObject);
+			if (pCyclist->fAddTime >= 0.0f && fNow - pCyclist->fAddTime > kClientStartWarning)
+			{
+				pCyclist->fAddTime = -1.0f;
+				g_pLTServer->CPrint("LightCycleMgr: %s has no trail start from its client after %.0f s. The server does not test this cycle.",
+					ObjName(pCyclist->hObject).szName, kClientStartWarning);
+			}
 		}
 		else if (!pCyclist->bCrashed)
 		{
