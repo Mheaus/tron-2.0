@@ -420,7 +420,7 @@ void CTestBot::UpdateGuard()
 		bool bHurt = m_nGuardHealth > 0 && nHealth < m_nGuardHealth;
 		uint32 nLost = bHurt ? m_nGuardHealth - nHealth : 0;
 		m_nGuardHealth = nHealth;
-		while (std::getline(in, sLine) && sShooter.empty())
+		while (std::getline(in, sLine))
 		{
 			char szName[128] = "";
 			int nType = 0;
@@ -432,7 +432,7 @@ void CTestBot::UpdateGuard()
 			LTVector vPos, vVel;
 			float fHalf = 0.0f, fDist = 0.0f;
 			int nLos = 0, nTargets = 0, nShoot = 0;
-			if (sscanf(sLine.c_str(), "E %127s %f %f %f %f %f %f %f %f %d %d %d", szName, &vPos.x, &vPos.y, &vPos.z, &vVel.x, &vVel.y, &vVel.z,
+			if (sShooter.empty() && sscanf(sLine.c_str(), "E %127s %f %f %f %f %f %f %f %f %d %d %d", szName, &vPos.x, &vPos.y, &vPos.z, &vVel.x, &vVel.y, &vVel.z,
 				&fHalf, &fDist, &nLos, &nTargets, &nShoot) == 12 && nShoot && fDist < m_fGuardRadius)
 			{
 				sShooter = Format("%s at %.0f", szName, fDist);
