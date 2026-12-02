@@ -28,6 +28,7 @@
 #include "TRONScreenMgr.h"
 #include "ScreenCommands.h"
 #include <algorithm>
+#include <set>
 #include <chrono>
 #include <math.h>
 #include <stdarg.h>
@@ -421,6 +422,8 @@ void CTestBot::UpdateGuard()
 		bool bHurt = m_nGuardHealth > 0 && nHealth < m_nGuardHealth;
 		uint32 nLost = bHurt ? m_nGuardHealth - nHealth : 0;
 		m_nGuardHealth = nHealth;
+		std::string sDamager;
+		std::set<std::string> setEnemies;
 		while (std::getline(in, sLine))
 		{
 			char szName[128] = "";
@@ -428,11 +431,13 @@ void CTestBot::UpdateGuard()
 			if (bHurt && sscanf(sLine.c_str(), "L %127s %d", szName, &nType) == 2)
 			{
 				Log(m_Current.sId, "info", Format("%u health lost on the walk, last damager %s, damage type %d", nLost, szName, nType));
+				sDamager = szName;
 				bHurt = false;
 			}
 			LTVector vPos, vVel;
 			float fHalf = 0.0f, fDist = 0.0f;
 			int nLos = 0, nTargets = 0, nShoot = 0;
+			if (sscanf(sLine.c_str(), "E %127s %f %f %f", szName, &vPos.x, &vPos.y, &vPos.z) == 4) setEnemies.insert(szName);
 			if (sShooter.empty() && sscanf(sLine.c_str(), "E %127s %f %f %f %f %f %f %f %f %d %d %d", szName, &vPos.x, &vPos.y, &vPos.z, &vVel.x, &vVel.y, &vVel.z,
 				&fHalf, &fDist, &nLos, &nTargets, &nShoot) == 12 && nShoot && fDist < m_fGuardRadius)
 			{
@@ -446,6 +451,12 @@ void CTestBot::UpdateGuard()
 				GetPlayerPos(vPlayer, vPlayerDims);
 				if (vPos.Dist(vPlayer) < m_fGuardRadius) sShooter = Format("the Finder %s at %.0f", szName, vPos.Dist(vPlayer));
 			}
+		}
+		// An enemy that hurts the player ends the quiet time after a guard fight, also if the server says that it cannot shoot.
+		if (!sDamager.empty() && setEnemies.count(sDamager))
+		{
+			if (sShooter.empty()) sShooter = sDamager + " hurt the player";
+			m_fGuardQuietUntil = Now();
 		}
 		if (!sShooter.empty() && Now() >= m_fGuardQuietUntil)
 		{
