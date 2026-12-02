@@ -885,6 +885,16 @@ void DAMAGEFX::Update( float fElapsedTime )
 	m_fElapsedTime += fElapsedTime;
 
 	// ABM 5/6/02 Quick check on non-looping FX to see if they need to terminate
+#ifdef _TRONBUILD
+	// The ClientFX manager deletes an effect in the update where it ends, and the delete clears the link.
+	// So IsDone() is never true through the link. A link that is gone also tells that the effect ended.
+	// Without this, the screen tint of the DamageFX pulses until the player dies.
+	if (m_bInstantEffect && m_bActive && m_bUpdateSoundAndVisuals && m_szFXName[0] && !m_DamageFXInstance.IsValid())
+	{
+		Stop();
+		return;
+	}
+#endif
 	if (m_bInstantEffect && m_DamageFXInstance.IsValid())
 	{
 		if (m_DamageFXInstance.GetInstance()->IsDone())
