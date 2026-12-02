@@ -234,7 +234,6 @@ void CAIHumanStateCatch::UpdateAnimation(void)
 	{
 		GetAnimationContext()->SetProp( kAPG_WeaponAction, kAP_Aim );
 	}
-	GetAnimationContext()->Lock();
 #else
 
 	// Set the common flags..
