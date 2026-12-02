@@ -494,6 +494,9 @@ void CPlayerMgr::Term()
 	m_pPVAttachmentMgr->Term();
 
 	g_pPlayerMgr = NULL;
+#ifdef _TRONBUILD
+	StopDeathFX();
+#endif
 
 	if (m_hCamera)
 	{
@@ -709,6 +712,9 @@ void CPlayerMgr::OnEnterWorld()
 void CPlayerMgr::OnExitWorld()
 {
 	m_bStartedPlaying = LTFALSE;
+#ifdef _TRONBUILD
+	StopDeathFX();
+#endif
 
 	ClearPlayerModes();
 
@@ -862,6 +868,9 @@ void CPlayerMgr::Update()
 
 	UpdateDamage();
 
+#ifdef _TRONBUILD
+	UpdateDead();
+#else
 	if (IsPlayerDead())
 	{
 		if (!IsMultiplayerGame() && !g_pGameClientShell->IsGamePaused())
@@ -886,6 +895,7 @@ void CPlayerMgr::Update()
 			}
 		}
 	}
+#endif
 
 
 	if (g_pLTClient->IsCommandOn(COMMAND_ID_ACTIVATE))
@@ -3302,11 +3312,16 @@ void CPlayerMgr::HandleMsgPlayerStateChange (ILTMessage_Read *pMsg)
 
 			g_pInterfaceMgr->AddToClearScreenCount();
 
+#ifdef _TRONBUILD
+			// Retail 0x10127662: no message and no fade. The death effect covers the view.
+			StartDeathFX();
+#else
 			if (!IsMultiplayerGame( ))
 			{
 				g_pGameClientShell->CSPrint(LoadTempString(IDS_YOUWEREKILLED));
 				g_pInterfaceMgr->StartScreenFadeOut(g_vtScreenFadeOutTime.GetFloat());
 			}
+#endif
 			
 		}
 		break;
@@ -3406,6 +3421,9 @@ void CPlayerMgr::HandleRespawn()
 {
 	if (!IsPlayerDead()) return;
 
+#ifdef _TRONBUILD
+	StopDeathFX();
+#endif
 
 	// if we're in multiplayer send the respawn command...
 
@@ -3420,6 +3438,64 @@ void CPlayerMgr::HandleRespawn()
 		g_pInterfaceMgr->SwitchToScreen(SCREEN_ID_LOAD);
 	}
 }
+
+#ifdef _TRONBUILD
+// Retail 0x10127662 (the PS_DYING case).
+void CPlayerMgr::StartDeathFX()
+{
+	char szFX[128] = "";
+	g_pClientButeMgr->GetPlayerAttributeString(IsMultiplayerGame() ? "MultiDeathFX" : "DeathFX", szFX, sizeof(szFX));
+	if (!szFX[0])
+	{
+		g_pLTClient->CPrint("PlayerMgr: ClientButes.txt [Player] has no death FX");
+		return;
+	}
+
+	StopDeathFX();
+	CLIENTFX_CREATESTRUCT fxInit(szFX, FXFLAG_REALLYCLOSE, LTVector(0.0f, 0.0f, 0.0f));
+	if (!g_pClientFXMgr->CreateClientFX(&m_DeathFXLink, fxInit, LTTRUE))
+	{
+		g_pLTClient->CPrint("PlayerMgr: cannot create the death FX %s", szFX);
+	}
+}
+
+void CPlayerMgr::StopDeathFX()
+{
+	if (m_DeathFXLink.IsValid() && g_pClientFXMgr)
+	{
+		g_pClientFXMgr->ShutdownClientFX(&m_DeathFXLink);
+	}
+}
+
+// Retail 0x10124470: the death lasts until the death FX ends and the respawn time is over.
+void CPlayerMgr::UpdateDead()
+{
+	if (!IsPlayerDead())
+	{
+		StopDeathFX();
+		return;
+	}
+
+	if (g_pGameClientShell->IsGamePaused()) return;
+
+	if (m_DeathFXLink.IsValid())
+	{
+		if (!m_DeathFXLink.GetInstance()->IsDone()) return;
+		StopDeathFX();
+	}
+
+	if (g_pLTClient->GetTime() <= m_fEarliestRespawnTime) return;
+
+	if (IsMultiplayerGame())
+	{
+		HandleRespawn();
+	}
+	else
+	{
+		g_pMissionMgr->HandleMissionFailed();
+	}
+}
+#endif
 
 // ----------------------------------------------------------------------- //
 //
