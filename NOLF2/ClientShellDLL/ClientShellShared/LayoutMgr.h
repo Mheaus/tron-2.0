@@ -295,6 +295,10 @@ public:
 	void		GetMaskSkin(eOverlayMask eMask, char *pBuf, int nBufLen);
     LTFLOAT     GetMaskScale(eOverlayMask eMask);
     LTFLOAT     GetMaskAlpha(eOverlayMask eMask);
+#ifdef _TRONBUILD
+	void		GetMaskAnim(eOverlayMask eMask, char *pBuf, int nBufLen);
+	void		GetMaskRenderStyle(eOverlayMask eMask, char *pBuf, int nBufLen);
+#endif
 
 	void		GetDialogFrame(char *pBuf, int nBufLen);
 	uint8		GetDialogFontFace();

@@ -135,6 +135,7 @@ class CTronPlayerObj : public CPlayerObj
 		bool AcquirePrimitive(char const* pName);
 		void SendPrimitiveObtained(char const* pName);
 		void AcquireWeaponPrerequisites(char const* pWeaponName);
+		void ObtainSubroutineWeapon(uint8 nWeaponId);
 
 		// Retail 0x10084d30, 0x10084f20, 0x100850c0, 0x10085200: the Ideal* loadout of the current level.
 		enum EIdealPart { kIdeal_Weapons = 1, kIdeal_Subroutines = 2, kIdeal_Procedurals = 4, kIdeal_BuildPoints = 8, kIdeal_All = 15 };

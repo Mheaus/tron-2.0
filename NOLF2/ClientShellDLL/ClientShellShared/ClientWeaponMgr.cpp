@@ -818,6 +818,14 @@ bool CClientWeaponMgr::ChangeWeapon( uint8 nWeaponId,
 //
 // ----------------------------------------------------------------------- //
 
+#ifdef _TRONBUILD
+IClientWeaponBase* CClientWeaponMgr::GetClientWeapon( uint8 nWeaponId ) const
+{
+	int iWeapon = WeaponIdToIndex( nWeaponId );
+	return ( CWM_NO_WEAPON == iWeapon ) ? LTNULL : m_apClientWeapon[ iWeapon ];
+}
+#endif
+
 bool CClientWeaponMgr::CanChangeToWeapon( uint8 nWeaponId )
 {
 	ASSERT( 0 != g_pPlayerMgr );

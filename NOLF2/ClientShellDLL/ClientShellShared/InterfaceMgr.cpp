@@ -79,6 +79,9 @@ LTVector     g_vOverlaySpriteScale(0.02f, 0.02f, 1.0f);
 LTVector     g_vOverlayModelScale(1.0f, 1.0f, 1.0f);
 LTFLOAT      g_fOverlaySpriteDist = 1.0f;
 LTFLOAT      g_fOverlayModelDist = 0.25f;
+#ifdef _TRONBUILD
+const LTFLOAT kfTronOverlayModelDist = 5.01f;
+#endif
 
 LTVector     g_vBaseBackScale(0.8f, 0.6f, 1.0f);
 LTFLOAT      g_fBackDist = 200.0f;
@@ -4810,9 +4813,15 @@ void CInterfaceMgr::CreateOverlay(eOverlayMask eMask)
 	}
 	else
 	{
+#ifdef _TRONBUILD
+		// Retail 0x100cc380: the model is drawn relative to the camera, OverlayModelDist (5.01) ahead.
+		vPos.Init(0.0f, 0.0f, kfTronOverlayModelDist);
+		createStruct.m_Flags = FLAG_VISIBLE | FLAG_REALLYCLOSE | FLAG_NOLIGHT;
+#else
 		VEC_MULSCALAR(vTemp, vF, g_fOverlayModelDist);
 		VEC_ADD(vPos, vPos, vTemp);
 		createStruct.m_Flags = FLAG_VISIBLE | FLAG_NOLIGHT;
+#endif
 		VEC_COPY(createStruct.m_Pos, vPos);
 		createStruct.m_Rotation = rRot;
 
@@ -4827,7 +4836,31 @@ void CInterfaceMgr::CreateOverlay(eOverlayMask eMask)
 		{
 			SAFE_STRCPY(createStruct.m_Filename, modName);
 			SAFE_STRCPY(createStruct.m_SkinName, skinName);
+#ifdef _TRONBUILD
+			// Retail 0x100cc4f0 also reads the render style, the animation and the alpha of a model.
+			char animName[128] = "";
+			g_pLayoutMgr->GetMaskRenderStyle(eMask, createStruct.m_RenderStyleNames[0], sizeof(createStruct.m_RenderStyleNames[0]));
+			g_pLayoutMgr->GetMaskAnim(eMask, animName, sizeof(animName));
 			m_hOverlays[eMask] = g_pLTClient->CreateObject(&createStruct);
+			if (!m_hOverlays[eMask])
+			{
+				g_pLTClient->CPrint("ERROR CreateOverlay %d: cannot create the model %s", (int)eMask, modName);
+				return;
+			}
+			LTFLOAT r, g, b, a;
+			g_pLTClient->GetObjectColor(m_hOverlays[eMask], &r, &g, &b, &a);
+			g_pLTClient->SetObjectColor(m_hOverlays[eMask], r, g, b, g_pLayoutMgr->GetMaskAlpha(eMask));
+			if (animName[0])
+			{
+				HMODELANIM hAnim = g_pLTClient->GetAnimIndex(m_hOverlays[eMask], animName);
+				if (hAnim == INVALID_MODEL_ANIM)
+					g_pLTClient->CPrint("ERROR CreateOverlay %d: %s has no animation %s", (int)eMask, modName, animName);
+				else
+					g_pLTClient->SetModelAnimation(m_hOverlays[eMask], hAnim);
+			}
+#else
+			m_hOverlays[eMask] = g_pLTClient->CreateObject(&createStruct);
+#endif
 /*
 		    LTVector vColor;
 			LTFLOAT a;
@@ -4890,6 +4923,13 @@ void CInterfaceMgr::EndZoom()
 {
 	RemoveOverlay(OVM_ZOOM_IN);
 	RemoveOverlay(OVM_ZOOM_OUT);
+#ifdef _TRONBUILD
+	// Retail 0x100ccba0.
+	RemoveOverlay(OVM_TRIANGULATE_IN);
+	RemoveOverlay(OVM_TRIANGULATE_OUT);
+	RemoveOverlay(OVM_TRIANGULATE_CORRUPT_IN);
+	RemoveOverlay(OVM_TRIANGULATE_CORRUPT_OUT);
+#endif
 }
 
 
@@ -6212,6 +6252,10 @@ void CInterfaceMgr::NextWeapon(int nCommand)
 		return;
 		
 	}
+#ifdef _TRONBUILD
+	// Retail 0x100cf260 gives 0 to 6 and the chooser adds one: NextWeapon_1 is class 2, the discs.
+	nClass++;
+#endif
 
 	if (m_AmmoChooser.IsOpen())
 	{
