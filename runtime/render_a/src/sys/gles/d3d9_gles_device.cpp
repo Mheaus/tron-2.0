@@ -252,7 +252,9 @@ Device::~Device()
     glDeleteSamplers(8, m_samplers);
     glDeleteBuffers(1, &m_upVBO);
     glDeleteBuffers(1, &m_upIBO);
-    glDeleteBuffers(1, &m_upVertexRing.buffer);
+    for (UpPool &pool : m_upPools)
+        if (!pool.buffers.empty())
+            glDeleteBuffers((GLsizei)pool.buffers.size(), pool.buffers.data());
     glDeleteVertexArrays(1, &m_vao);
     if (m_gammaProg) glDeleteProgram(m_gammaProg);
     if (m_gammaVAO) glDeleteVertexArrays(1, &m_gammaVAO);
@@ -287,9 +289,6 @@ bool Device::Init()
     glGenBuffers(1, &m_upVBO);
     glGenBuffers(1, &m_upIBO);
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_upIBO);
-    m_upVertexRing.target = GL_ARRAY_BUFFER;
-    m_upVertexRing.pName = "vertex";
-    glGenBuffers(1, &m_upVertexRing.buffer);
     glGenSamplers(8, m_samplers);
     // Direct3D front faces are clockwise with y up. The shim negates y, so GL sees them counter-clockwise.
     glFrontFace(GL_CCW);
@@ -741,6 +740,7 @@ HRESULT STDMETHODCALLTYPE Device::Present(const RECT *, const RECT *pDestRect, H
     CurrentFrameStats().fPresentMs = NowMs() - fPresentStart;
     LogHitch();
     ++m_nFrame;
+    m_upPools[m_nFrame % kUpPoolFrames].next = 0;
     CheckTraceTrigger(m_nFrame);
     ApplyRenderTarget();
     m_bFixedStateDirty = true;
@@ -2121,54 +2121,42 @@ HRESULT STDMETHODCALLTYPE Device::DrawIndexedPrimitive(D3DPRIMITIVETYPE Primitiv
     return D3D_OK;
 }
 
-bool Device::UseUpRing()
+GLuint Device::UploadToPool(const void *pData, size_t size)
 {
-    // Benchmark switch: the old path, one glBufferData per user-pointer draw.
-    static const bool s_bNoRing = getenv("LT_GL_NO_UP_RING") != nullptr;
-    if (s_bNoRing)
-        LogOnce("noupring", "LT_GL_NO_UP_RING: each user-pointer draw allocates its vertex buffer with glBufferData");
-    return !s_bNoRing;
-}
-
-size_t Device::UploadToRing(StreamRing &ring, const void *pData, size_t size, size_t align)
-{
-    glBindBuffer(ring.target, ring.buffer);
-    size_t offset = (ring.offset + align - 1) / align * align;
-    if (size > ring.capacity)
+    UpPool &pool = m_upPools[m_nFrame % kUpPoolFrames];
+    if (pool.next == pool.buffers.size())
     {
-        size_t capacity = ring.capacity ? ring.capacity : 1u << 20;
-        while (capacity < size)
-            capacity *= 2;
-        if (ring.capacity)
-            Log("user-pointer %s ring: grows from %zu KB to %zu KB for a %zu KB draw", ring.pName, ring.capacity / 1024,
-                capacity / 1024, size / 1024);
-        ring.capacity = capacity;
-        offset = ring.capacity;
+        GLuint buffer = 0;
+        glGenBuffers(1, &buffer);
+        pool.buffers.push_back(buffer);
+        pool.capacities.push_back(0);
     }
-    if (offset + size > ring.capacity)
+    const GLuint buffer = pool.buffers[pool.next];
+    size_t &capacity = pool.capacities[pool.next];
+    ++pool.next;
+    glBindBuffer(GL_ARRAY_BUFFER, buffer);
+    if (size > capacity)
     {
-        // A new store: the GPU can still read the old one.
-        glBufferData(ring.target, (GLsizeiptr)ring.capacity, nullptr, GL_STREAM_DRAW);
-        offset = 0;
+        capacity = (size + 4095) & ~(size_t)4095;
+        glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)capacity, nullptr, GL_STREAM_DRAW);
     }
-    glBufferSubData(ring.target, (GLintptr)offset, (GLsizeiptr)size, pData);
-    ring.offset = offset + size;
+    glBufferSubData(GL_ARRAY_BUFFER, 0, (GLsizeiptr)size, pData);
     FrameStats &stats = CurrentFrameStats();
     ++stats.nUpDraws;
     stats.nUpBytes += size;
-    return offset;
+    return buffer;
 }
 
 GLuint Device::UploadUpVertices(const void *pData, size_t size, size_t &base)
 {
-    if (UseUpRing())
-    {
-        base = UploadToRing(m_upVertexRing, pData, size, 16);
-        return m_upVertexRing.buffer;
-    }
+    base = 0;
+    // Benchmark switch: the old path, one glBufferData per user-pointer draw.
+    static const bool s_bNoPool = getenv("LT_GL_NO_UP_POOL") != nullptr;
+    if (!s_bNoPool)
+        return UploadToPool(pData, size);
+    LogOnce("noUpPool", "LT_GL_NO_UP_POOL: each user-pointer draw allocates its vertex buffer with glBufferData");
     glBindBuffer(GL_ARRAY_BUFFER, m_upVBO);
     glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)size, pData, GL_STREAM_DRAW);
-    base = 0;
     return m_upVBO;
 }
 

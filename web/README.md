@@ -84,7 +84,13 @@ WEB_BUILD_VOLUME=web-engine-build-null web/run/boot-node.sh 75
   - test hooks: `autostart` (start from the OPFS copy without a click), `logpost` (post the log to the
     test server).
 - `LT_DEBUG_GL_HITCH=<ms>` logs each slower frame with its GL work, including the user-pointer draws.
-  `LT_GL_NO_UP_RING=1` puts back one `glBufferData` per user-pointer draw, to compare with the vertex ring.
+- Each user-pointer draw writes its own vertex buffer from a pool, and a pool is used again 4 frames later.
+  `LT_GL_NO_UP_POOL=1` puts back one `glBufferData` per draw, to compare. (A single ring buffer with
+  `glBufferSubData` halved the frame rate on SwiftShader: ANGLE waits when a draw updates a buffer that the
+  render pass still reads.)
+- `LT_DEBUG_GL_DRAWCOST=<frames>` waits for the GPU (a 1×1 `glReadPixels`) before and after each draw, clear
+  and Present, and logs the GPU time per kind of draw every `<frames>` frames. The frame becomes many times
+  slower: use it to compare kinds of draws, not to measure the frame rate.
 - `LT_DEBUG_GL=1` calls `glGetError` after each GL call. In WebGL each call waits for the GPU process,
   so do not measure frame rates with it (it costs about 18 ms per frame in `m01-01`).
 
@@ -134,6 +140,28 @@ node web/run/probe-host.mjs Safari 2600               # what a browser offers, n
 | `hrtf-toggle` | the Headphones (HRTF) checkbox in `m01-01`: the live panners change, the sound goes on |
 | `load-time` | the time to the main menu, for `NET_THROTTLE`, `SERVE_NO_BR=1` and `PAGE_QUERY=syncmodules` |
 | `boot-syncmodules` | the side modules compiled on the engine thread (`?syncmodules`), to measure the streaming compile |
+
+**A software GPU** (Chrome's SwiftShader), to find what limits a weak GPU:
+
+```sh
+CHROMIUM_ARGS='--use-angle=swiftshader --enable-unsafe-swiftshader --force-device-scale-factor=1' \
+  HOST_WINDOW=800,600 BROWSER_PROFILE=/tmp/web-engine-chrome-sw web/run/boot-host.sh 150 m0101-cpu
+# Two Chromes at the same time, one per setting (profiles /tmp/web-engine-chrome-ab-{a,b}):
+CHROMIUM_ARGS=... web/run/ab-host.sh 150 m0101-cpu '' 'env=LT_GL_NO_UP_POOL=1'
+```
+
+- The log names the renderer: `d3dgl: GPU ... SwiftShader Device ...`.
+- SwiftShader runs in the GPU process, so the Worker time stays low and does not show the cost.
+  The `*-cpu` scenarios log the CPU time per frame of each Chrome process (`cpu: ... GPU <ms>`); the `*-trace`
+  scenarios log a 5 s Chrome trace (busy time per thread) and write `browser.trace.json`.
+- The frame rate and the CPU time per frame change with the load of the Mac. Compare two settings with
+  `ab-host.sh`, which runs both at the same time, and run it again with the arms swapped.
+- `HOST_WINDOW=<w>,<h>` sets the Chrome window size (default 1100,900).
+
+| Scenario | What it shows |
+|---|---|
+| `menu-cpu`, `m0101-cpu`, `m0102-cpu` | CPU time per frame of each Chrome process over three 10 s windows |
+| `menu-trace`, `m0101-trace`, `m0102-trace` | a 5 s Chrome trace: busy time per thread, slowest GPU process events |
 
 `NET_THROTTLE=<kbit/s>,<latency ms>` sets Chrome's DevTools network throttling (it covers the Worker's fetches too), and
 `SERVE_NO_BR=1` makes the server ignore the brotli copies. The `load-time` scenario stops at the main menu.
@@ -188,7 +216,9 @@ The build writes a brotli copy (`.br`) of each page file; `serve.mjs` sends it w
 - **Frame rate** (Apple M5 Pro, 120 Hz display, 1024×768): the menu and `m01-01` run at 120 fps in
   Chrome 158 (Worker work 0.45 ms and 2.1 ms per frame) and Firefox 158 (3.1 ms in `m01-01`).
   Safari 27.2 runs `m01-01` at 60 fps (work 2.7 ms) in a background window.
-  SwiftShader in Docker gives 2–30 fps.
+  SwiftShader in Docker gives 2–30 fps. SwiftShader in Chrome on this Mac, 1024×768, with the load of other
+  work on the Mac: menu 33–52 fps, `m01-01` 12–20 fps, `m01-02` about 24 fps. The limit there is the
+  rasterisation of the game's own draws (536 draws per frame in `m01-01`, half of the cost in texture sampling).
 - **Safari:** no Keyboard Lock, so Escape always ends fullscreen and pointer lock. The page then sends
   Escape to the game, which opens its menu. Sound, input and the player data were not tested in Safari.
 - **Sound:** no Doppler effect. The panner uses `equalpower`, or `HRTF` when the player ticks "Headphones (HRTF)" (kept in `localStorage`; `?panner=hrtf` or `?panner=equalpower` overrides it). Retail on Windows used DirectSound's full HRTF on each 3D buffer. Beyond `AL_MAX_DISTANCE`, the page places the panner at the max distance in the same direction, so the gain stays as with OpenAL's default `AL_INVERSE_DISTANCE_CLAMPED`. `AL_PITCH` (the game time scale) sets `playbackRate`.

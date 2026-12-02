@@ -476,19 +476,16 @@ private:
     bool BuildKey(const VertexLayout &layout, FFPKey &key);
     void SetUniforms(FFPProgram *pProg, const FFPKey &key);
     bool PrepareDraw(const VertexLayout &layout, GLuint vbo, size_t vboOffset);
-    // A stream buffer for the vertices of the user-pointer draws. Each draw writes after the last one,
-    // and the buffer is orphaned only when it is full, so a draw does not allocate a new buffer.
-    struct StreamRing
+    // Each user-pointer draw gets its own buffer from the pool of its frame. A pool is used again
+    // kUpPoolFrames frames later, when the GPU no longer reads it.
+    static constexpr int kUpPoolFrames = 4;
+    struct UpPool
     {
-        GLuint buffer = 0;
-        GLenum target = 0;
-        size_t capacity = 0;
-        size_t offset = 0;
-        const char *pName = "";
+        std::vector<GLuint> buffers;
+        std::vector<size_t> capacities;
+        size_t next = 0;
     };
-    // Copies the data into the ring and returns its offset. The ring buffer stays bound to its target.
-    size_t UploadToRing(StreamRing &ring, const void *pData, size_t size, size_t align);
-    bool UseUpRing();
+    GLuint UploadToPool(const void *pData, size_t size);
     // Returns the buffer that holds the vertices, and their offset in base.
     GLuint UploadUpVertices(const void *pData, size_t size, size_t &base);
     void LogUnsupportedState(D3DRENDERSTATETYPE State, DWORD Value);
@@ -526,7 +523,7 @@ private:
 
     GLuint m_vao = 0;
     GLuint m_upVBO = 0, m_upIBO = 0;
-    StreamRing m_upVertexRing;
+    UpPool m_upPools[kUpPoolFrames];
     GLuint m_samplers[8] = {};
     // State caches. Code that changes this GL state outside the draw path must reset the cache.
     GLuint m_curProgram = 0;
