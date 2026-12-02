@@ -635,7 +635,8 @@ void CLightCycleClientMgr::GetPlanWalls(float fRiderTime, float fOwnSkip, std::v
 	for (uint32 w = 0; w < m_LooseWalls.GetNumWalls(); w++)
 	{
 		const CLightCycleTrail& trail = m_LooseWalls.GetWall(w).Trail;
-		if (trail.IsDerezzing()) continue;
+		// A loose wall blocks until it is gone: the crash test sweeps it while it waits and sinks.
+		if (trail.IsGone(g_pLTClient->GetTime())) continue;
 		GetTrailPoints(trail, aPoints);
 		for (uint32 k = 0; k + 1 < aPoints.size(); k++) AddPlanWall(aWalls, aPoints[k], aPoints[k + 1], 0.0f, kLCPlanForever);
 	}
