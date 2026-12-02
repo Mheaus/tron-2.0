@@ -2444,19 +2444,6 @@ void CPlayerMgr::ChangeWeapon(uint8 nWeaponId,
 		g_pLTClient->CPrint("ChangeWeapon: %s is not selectable (primitive, subroutine or energy)", pWeapon ? pWeapon->szName : "?");
 		return;
 	}
-	const WEAPON* pPicked = g_pWeaponMgr->GetWeapon(nWeaponId);
-	if (!g_pPlayerStats->HaveWeapon(nWeaponId) && pPicked && pPicked->szSubroutineNeeded && pPicked->szSubroutineNeeded[0])
-	{
-		// The server gives the weapon of the installed subroutine and changes to it (not in retail).
-		g_pLTClient->CPrint("ChangeWeapon: asks the server for %s, the weapon of the installed subroutine %s", pPicked->szName, pPicked->szSubroutineNeeded);
-		CAutoMessage cMsg;
-		cMsg.Writeuint8(MID_OBJECT_MESSAGE);
-		cMsg.WriteObject(g_pLTClient->GetClientObject());
-		cMsg.Writeuint32(MID_OBTAIN_SUBROUTINE_WEAPON);
-		cMsg.Writeuint8(nWeaponId);
-		g_pLTClient->SendToServer(cMsg.Read(), MESSAGE_GUARANTEED);
-		return;
-	}
 #endif
      if (m_pClientWeaponMgr->ChangeWeapon( nWeaponId, nAmmoId, dwAmmo ))
 	 {
@@ -2559,14 +2546,7 @@ void CPlayerMgr::ChangeWeapon(ILTMessage_Read *pMsg)
 	if (!pWeapon) return;
 
 
-#ifdef _TRONBUILD
-	// The server sends bAuto false for a forced change, for example the level command
-	// "changeweapon disc" after the m01-01 disc pickup. Only an automatic change depends on
-	// AutoWeaponSwitch.
-	LTBOOL bChange = (!bAuto || GetConsoleBool("AutoWeaponSwitch",LTTRUE));
-#else
     LTBOOL bChange = (bAuto && GetConsoleBool("AutoWeaponSwitch",LTTRUE));
-#endif
 
 	// See what ammo the weapon should start with...
 
@@ -2581,12 +2561,7 @@ void CPlayerMgr::ChangeWeapon(ILTMessage_Read *pMsg)
         // Force a change to the approprite weapon...
 		if (g_pPlayerStats)
 		{
-#ifdef _TRONBUILD
-			// A change that the server forces skips the test of the player choice.
-			m_pClientWeaponMgr->ChangeWeapon(nWeaponId, nAmmoId, g_pPlayerStats->GetAmmoCount(nAmmoId));
-#else
 			ChangeWeapon(nWeaponId, nAmmoId, g_pPlayerStats->GetAmmoCount(nAmmoId));
-#endif
 		}
     }
 

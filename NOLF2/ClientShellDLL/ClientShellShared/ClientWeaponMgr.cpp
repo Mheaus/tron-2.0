@@ -18,6 +18,9 @@
 #include "MsgIDs.h"
 #include "ClientWeaponMgr.h"
 #include "ClientWeaponAllocator.h"
+#ifdef _TRONBUILD
+#include "../TRON/TRONPlayerStats.h"
+#endif
 
 //
 // Defines
@@ -1120,9 +1123,10 @@ void CClientWeaponMgr::AutoSelectWeapon()
 {
 #ifdef _TRONBUILD
 	// Retail 0x101679b0: the weapon ends a fire without enough energy, so
-	// the player takes the Disc, which needs no energy.
+	// the player takes the Disc, which needs no energy. Retail changes with
+	// CTronPlayerMgr::ChangeWeapon, which needs the Disc primitive (0x100a7210).
 	WEAPON const *pDisc = g_pWeaponMgr->GetWeapon( "Disc" );
-	if ( pDisc && ChangeWeapon( pDisc->nId ) )
+	if ( pDisc && g_pTronPlayerStats->IsWeaponSelectable( pDisc->nId ) && ChangeWeapon( pDisc->nId ) )
 	{
 		m_bLoggedNoDiscForAutoSelect = false;
 		return;

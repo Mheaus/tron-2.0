@@ -120,7 +120,9 @@ class CPlayerObj : public CCharacter
 		// Call to setup the player for new mission.
 		bool SetupForNewMission( );
 #ifdef _TRONBUILD
-		void ObtainKeptWeapons( bool const* abKept, int nCount );
+		// Retail slot 128: the primitive (and subroutine) that a weapon needs.
+		virtual void AcquireWeaponPrerequisites( char const* /*pWeaponName*/ ) {}
+		void ObtainAllPlayerWeapons( );
 #endif
 
 		virtual CAttachments*	TransferAttachments( bool bRemove ); // Responsibility of call to delete attachments
