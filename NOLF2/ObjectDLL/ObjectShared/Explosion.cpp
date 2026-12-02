@@ -134,6 +134,19 @@ void Explosion::Setup(HOBJECT hFiredFrom, uint8 nAmmoId)
 	Start(hFiredFrom);
 }
 
+#ifdef _TRONBUILD
+void Explosion::SetupWithImpactFX(HOBJECT hFiredFrom, uint8 nAmmoType)
+{
+	AMMO const *pAmmo = g_pWeaponMgr->GetAmmo(nAmmoType);
+	if (pAmmo && pAmmo->pImpactFX)
+		m_nImpactFXId = pAmmo->pImpactFX->nId;
+	else
+		g_pLTServer->CPrint("Explosion: ammo %d has no ImpactFX. The explosion is not visible.", nAmmoType);
+
+	Setup(hFiredFrom, nAmmoType);
+}
+#endif
+
 
 // ----------------------------------------------------------------------- //
 //

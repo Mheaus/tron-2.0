@@ -792,7 +792,7 @@ void Finder::HandleDestroy(HOBJECT hDamager)
 		theStruct.m_Pos = vPos;
 		theStruct.m_Rotation = rRot;
 		if (Explosion* pExplosion = (Explosion*)g_pLTServer->CreateObject(hClass, &theStruct))
-			pExplosion->Setup(m_hObject, pAmmo->nId);
+			pExplosion->SetupWithImpactFX(m_hObject, pAmmo->nId);
 	}
 	else
 	{
