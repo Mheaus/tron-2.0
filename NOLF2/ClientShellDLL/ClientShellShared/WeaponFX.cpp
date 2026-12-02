@@ -879,6 +879,17 @@ void CWeaponFX::CreateWeaponSpecificFX()
 		g_pClientFXMgr->CreateClientFX( LTNULL, fxInit, LTTRUE );	
 	}
 
+#ifdef _TRONBUILD
+	// Retail 0x1018be86: one beam from the fire position to the impact for each old style beam of the fire FX.
+	if (m_pAmmo->pFireFX)
+	{
+		for (int i = 0; i < m_pAmmo->pFireFX->nNumOldStyleBeams; ++i)
+		{
+			g_pFXButeMgr->CreateBeamFX(m_pAmmo->pFireFX->apOldStyleBeams[i], m_vFirePos, m_vPos);
+		}
+	}
+#endif
+
 	// Only do impact fx if the client can see the impact position
 	// or the impact fx may last a little while...
 
