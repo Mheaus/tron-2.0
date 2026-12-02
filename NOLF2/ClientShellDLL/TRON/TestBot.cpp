@@ -407,6 +407,7 @@ void CTestBot::UpdateGuard()
 	if (!m_bGuard || m_bGuardFight || !bWalk || !IsPlaying() || g_pPlayerMgr->IsPlayerDead())
 	{
 		m_nGuardRequest = 0;
+		m_nGuardHealth = 0;
 		return;
 	}
 	const Reply* pReply = m_nGuardRequest ? GetReply(m_nGuardRequest) : LTNULL;
@@ -416,14 +417,16 @@ void CTestBot::UpdateGuard()
 		std::istringstream in(pReply->sText);
 		std::string sLine, sShooter;
 		uint32 nHealth = g_pPlayerStats->GetHealth();
-		bool bHurt = nHealth < m_nGuardHealth;
+		bool bHurt = m_nGuardHealth > 0 && nHealth < m_nGuardHealth;
+		uint32 nLost = bHurt ? m_nGuardHealth - nHealth : 0;
+		m_nGuardHealth = nHealth;
 		while (std::getline(in, sLine) && sShooter.empty())
 		{
 			char szName[128] = "";
 			int nType = 0;
 			if (bHurt && sscanf(sLine.c_str(), "L %127s %d", szName, &nType) == 2)
 			{
-				Log(m_Current.sId, "info", Format("%u health lost on the walk, last damager %s, damage type %d", m_nGuardHealth - nHealth, szName, nType));
+				Log(m_Current.sId, "info", Format("%u health lost on the walk, last damager %s, damage type %d", nLost, szName, nType));
 				bHurt = false;
 			}
 			LTVector vPos, vVel;
@@ -463,7 +466,6 @@ void CTestBot::UpdateGuard()
 	if (!m_nGuardRequest && Now() - m_fGuardPoll >= 0.25f)
 	{
 		m_nGuardRequest = SendRequest(Format("threats %.0f", m_fGuardRadius));
-		m_nGuardHealth = g_pPlayerStats->GetHealth();
 		m_fGuardPoll = Now();
 	}
 }
