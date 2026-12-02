@@ -15,8 +15,8 @@ class CLightCycleClientMgr;
 //   name|x z x z ... [; closed x0 z0 x1 z1 ...] [; region x0 z0 x1 z1]
 // A leg is a list of turn points, "loop" + the points of a closed hold loop (after the leg "<name>-in"),
 // "hold" + a region, or "exit" + points: the console variable LTAutopilotLeg starts an exit leg. "closed" lists
-// the closed gates of the leg. A trail that blocks the route makes the planner find a way back to it
-// (LightCyclePlanner).
+// the closed gates of the leg. "riders-down" starts an exit leg after the last rider crashed. A trail that
+// blocks the route makes the planner find a way back to it (LightCyclePlanner).
 class CLightCycleAutopilot
 {
 	public :
@@ -46,12 +46,14 @@ class CLightCycleAutopilot
 			std::vector<LCPlanPoint>	aPoints;
 			std::vector<float>	aClosed;
 			std::vector<float>	aRegion;
+			bool				bRidersDown;	// an exit leg that starts by itself when no rider is left
 		};
 
 		void	Turn(CLightCycleClientMgr& cycleMgr, bool bRight, const char* szReason);
 		bool	GetGoal(const LTVector& vPos, LTVector& vGoal);
 		bool	LoadRoute();
 		void	StartLeg(int nLeg);
+		void	StartExitLeg(int nLeg, const char* szWhy);
 		void	UpdateRoute(CLightCycleClientMgr& cycleMgr);
 		void	PrintLog(const std::string& sLog);
 
@@ -60,6 +62,8 @@ class CLightCycleAutopilot
 		int		m_nRides;
 		int		m_nBotRoute;	// the route of SetBotRoute that the rides count
 		std::string	m_sLegCmd;		// the last value of LTAutopilotLeg that the autopilot used
+		bool	m_bRidersSeen;
+		bool	m_bRidersDownDone;
 		CLightCycleDriver	m_Driver;
 		std::vector<LCPlanWall>		m_aWalls;
 		std::vector<LCPlanRider>	m_aRiders;

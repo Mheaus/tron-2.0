@@ -542,6 +542,12 @@ void CLightCycleMgr::HandleClientMessage(HCLIENT hSender, ILTMessage_Read* pMsg)
 	}
 
 	uint8 nSubMsg = pMsg->Readuint8();
+	if (nSubMsg == LCI_RIDER_DIMS)
+	{
+		// The end of the ride can come after the remove of the cyclist.
+		SetRiderDims(pPlayer, pMsg->ReadLTVector());
+		return;
+	}
 	Cyclist* pCyclist = FindCyclist(hPlayer);
 	if (!pCyclist)
 	{
@@ -899,4 +905,21 @@ void CLightCycleMgr::UsePowerup(HOBJECT hUser, uint8 nType)
 			g_pLTServer->CPrint("LightCycleMgr: UsePowerup does not handle the powerup %d.", (int)nType);
 			break;
 	}
+}
+
+void CLightCycleMgr::SetRiderDims(CPlayerObj* pPlayer, const LTVector& vDims)
+{
+	if (!pPlayer) return;
+	LTVector vNewDims = vDims;
+	if (vNewDims.x <= 0.0f || vNewDims.y <= 0.0f)
+	{
+		HMODELANIM hAnim = g_pLTServer->GetModelAnimation(pPlayer->m_hObject);
+		if (g_pCommonLT->GetModelAnimUserDims(pPlayer->m_hObject, &vNewDims, hAnim) != LT_OK)
+		{
+			g_pLTServer->CPrint("LightCycleMgr: the player model has no animation dims; the player keeps the rider dims");
+			return;
+		}
+	}
+	pPlayer->SetDims(&vNewDims);
+	if (m_bDebug) g_pLTServer->CPrint("LTCYCLE server rider dims (%.1f %.1f %.1f)", vNewDims.x, vNewDims.y, vNewDims.z);
 }

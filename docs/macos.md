@@ -202,6 +202,7 @@ After the points, each leg can have parts, each one after a `;`:
 
 - `; closed x0 z0 x1 z1 [x0 z0 x1 z1 ...]`: boxes of closed gates. The plans of the leg do not cross them.
 - `; region x0 z0 x1 z1`: the rectangle of the hold that replaces a cut loop.
+- `; riders-down` (exit legs only): the leg starts by itself when the last rider of the race crashed (at least one rider rode in this ride, and none rides now). The test bot cannot set `LTAutopilotLeg` during `ride-route`, so a race that ends when its riders derez uses this part.
 
 The autopilot logs an unknown part, a leg with bad points and a file that it cannot read, and then it does not use them.
 

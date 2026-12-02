@@ -103,6 +103,8 @@ class CLightCycleMgr
 
 	private :
 
+		void	SetRiderDims(class CPlayerObj* pPlayer, const LTVector& vDims);
+
 		struct Cyclist
 		{
 			LTObjRef			hObject;

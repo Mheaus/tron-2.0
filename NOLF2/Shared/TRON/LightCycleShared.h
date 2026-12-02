@@ -31,6 +31,7 @@
 #define LCI_GAME_SETTINGS			24	// S->C speed scalar, trail length (0: cycle type), wave, wave count: the light cycle game
 #define LCI_MAX_ZOOM				25	// S->C float: MAXZOOM, the largest zoom of the cycle camera
 #define LCI_CAMERA_VIEW				26	// S->C bool: 3PCAM (true) or 1PCAM (false)
+#define LCI_RIDER_DIMS				27	// C->S vector: the dims of the rider, or 0 0 0 at the end of the ride (the player dims again)
 
 enum ELightCycleGrab
 {
