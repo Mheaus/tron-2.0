@@ -9,7 +9,7 @@ else()
     execute_process(COMMAND git -C "${SOURCE_DIR}" rev-parse --short=9 HEAD
         OUTPUT_VARIABLE commit OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET RESULT_VARIABLE res)
     if(res EQUAL 0 AND NOT commit STREQUAL "")
-        execute_process(COMMAND git -C "${SOURCE_DIR}" status --porcelain --untracked-files=no
+        execute_process(COMMAND git -C "${SOURCE_DIR}" status --porcelain
             OUTPUT_VARIABLE changes OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
         if(NOT changes STREQUAL "")
             string(APPEND commit "-dirty")

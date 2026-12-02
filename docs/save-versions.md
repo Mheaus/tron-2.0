@@ -54,7 +54,7 @@ Do not keep such saves: the `.build` file next to a save shows the commit that w
 ### Commit of the build
 
 At each build, CMake writes `generated/TronGitCommit/TronGitCommit.h` in the build dir with
-`LT_GIT_COMMIT`: the short commit, and `-dirty` if a tracked file has a change. Only
+`LT_GIT_COMMIT`: the short commit, and `-dirty` if a file has a change or is new and not ignored. Only
 `TronVersionMgr.cpp` compiles again when the commit changes. The log shows it at start:
 
 ```text
