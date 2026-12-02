@@ -45,6 +45,7 @@ namespace
 	const float kFightDistance		= 320.0f;	// the fight backs off from a nearer enemy
 	const float kStepUp				= 40.0f;	// a waypoint higher than the feet by this is a climb: the bot jumps
 	const float kGapDrop			= 160.0f;	// no floor this far under the next step is a gap: the bot jumps
+	const int kUseStands			= 4;		// use: the faces of the object that it tries to aim from
 
 	bool (*s_pfnIsCommandOn)(int) = LTNULL;
 
@@ -59,6 +60,8 @@ namespace
 		return duration<double>(steady_clock::now().time_since_epoch()).count();
 	}
 	const float kDamageWait			= 8.0f;		// game seconds to wait for a damage volume ahead to turn off
+	const int kMaxAIPlans			= 6;		// the AI volume paths for one goal: each new one excludes a link that the player box cannot pass
+	const float kCoverReach			= 500.0f;	// the fight takes cover only at a node this near
 
 	std::string Format(const char* szFormat, ...)
 	{
@@ -227,6 +230,11 @@ CTestBot::CTestBot()
 	m_fYaw = m_fPitch = 0.0f;
 	m_fMaxClimb = 70.0f;
 	m_fMaxGap = 64.0f;
+	m_nAIPaths = 0;
+	m_nFallbacks = 0;
+	m_nPathFails = 0;
+	m_nDeaths = 0;
+	m_bWasDead = false;
 	m_bRun = false;
 }
 
@@ -277,6 +285,13 @@ void CTestBot::Update()
 		m_sWorld = szWorld;
 		m_Talkers.clear();
 	}
+	bool bDead = IsPlaying() && g_pPlayerMgr->IsPlayerDead();
+	if (bDead && !m_bWasDead)
+	{
+		m_nDeaths++;
+		Log(m_bCurrent ? m_Current.sId : "-", "info", Format("death %d", m_nDeaths));
+	}
+	m_bWasDead = bDead;
 	ReadCommandFile();
 	memset(m_abHeld, 0, sizeof(m_abHeld));
 	m_bSetView = false;
@@ -585,6 +600,11 @@ void CTestBot::StartMove(Mover& move, const LTVector& vGoal, float fRadius, Move
 {
 	LTVector vPos, vDims;
 	GetPlayerPos(vPos, vDims);
+	if (move.vGoal.Dist(vGoal) > 32.0f || move.eState == Mover::kIdle)
+	{
+		move.aExclude.clear();
+		move.nAIPlans = 0;
+	}
 	move.eMode = eMode;
 	move.bFloorGoal = bFloorGoal;
 	move.vGoal = vGoal;
@@ -612,11 +632,53 @@ void CTestBot::StartMove(Mover& move, const LTVector& vGoal, float fRadius, Move
 	{
 		move.nHazardRequest = SendRequest("hazards 4000");
 		move.fHazardTime = Now();
-		move.nRequest = SendRequest(Format("path %.1f %.1f %.1f %.1f %.1f %.1f", vPos.x, vPos.y - vDims.y, vPos.z, vGoal.x, vGoal.y, vGoal.z));
-		move.eState = Mover::kWaitPath;
+		RequestAIPath(move);
 		return;
 	}
+	if (eMode == Mover::kGrid) Log(m_bCurrent ? m_Current.sId : "-", "info", "grid path asked by the script: " + move.sNote);
 	SetPath(move, aPath);
+}
+
+void CTestBot::RequestAIPath(Mover& move)
+{
+	LTVector vPos, vDims;
+	GetPlayerPos(vPos, vDims);
+	std::string sRequest = Format("aipath %.1f %.1f %.1f %.1f %.1f %.1f %d %.0f %.0f", vPos.x, vPos.y - vDims.y, vPos.z,
+		move.vGoal.x, move.vGoal.y, move.vGoal.z, move.bFloorGoal ? 1 : 0, m_fMaxClimb, m_fMaxGap);
+	for (size_t i = 0; i < move.aExclude.size(); ++i) sRequest += " " + move.aExclude[i];
+	move.nRequest = SendRequest(sRequest);
+	move.nAIPlans++;
+	move.eMode = Mover::kVolumes;
+	move.eState = Mover::kWaitPath;
+}
+
+bool CTestBot::FallBackToGrid(Mover& move, const std::string& sWhy, std::vector<TestBotNav::PathPoint>& aPath)
+{
+	m_nFallbacks++;
+	bool bOk = PlanGrid(move, move.vGoal, move.bFloorGoal, aPath);
+	Log(m_bCurrent ? m_Current.sId : "-", "info", "fallback to the grid: " + sWhy + "; " + move.sNote);
+	if (bOk) move.eMode = Mover::kGrid;
+	return bOk;
+}
+
+std::string CTestBot::LegFallback(Mover& move, const std::string& sWhy)
+{
+	if (move.eMode != Mover::kVolumes) return sWhy + ": ";
+	m_nFallbacks++;
+	return "fallback to the grid for one leg: " + sWhy + ": ";
+}
+
+bool CTestBot::AvoidLink(Mover& move, const std::string& sWhy)
+{
+	if (move.eMode != Mover::kVolumes || move.nNext >= move.aPoints.size() || move.nAIPlans >= kMaxAIPlans) return false;
+	const std::string& sLink = move.aPoints[move.nNext].sLink;
+	if (sLink.empty() || sLink == "-") return false;
+	move.aExclude.push_back(sLink);
+	Log(m_bCurrent ? m_Current.sId : "-", "info", "AI volume link " + sLink + " excluded: " + sWhy);
+	move.nStuck = 0;
+	move.bLegReplanned = false;
+	RequestAIPath(move);
+	return true;
 }
 
 void CTestBot::SetPath(Mover& move, const std::vector<TestBotNav::PathPoint>& aPath)
@@ -636,7 +698,7 @@ void CTestBot::SetPath(Mover& move, const std::vector<TestBotNav::PathPoint>& aP
 	std::string sPoints;
 	for (size_t i = 0; i < aPath.size() && i < 40; ++i)
 	{
-		sPoints += Format(" %s(%.0f %.0f %.0f)", aPath[i].bJump ? "jump " : "", aPath[i].vPos.x, aPath[i].vPos.y, aPath[i].vPos.z);
+		sPoints += Format(" %s%s(%.0f %.0f %.0f)", aPath[i].bJump ? "jump " : "", aPath[i].cKind == 'd' ? "drop " : (aPath[i].cKind == 'r' ? "door " : (aPath[i].cKind == 'l' ? "ladder " : "")), aPath[i].vPos.x, aPath[i].vPos.y, aPath[i].vPos.z);
 	}
 	Log(m_bCurrent ? m_Current.sId : "-", "info", Format("path of %u points:%s%s", (unsigned)aPath.size(), sPoints.c_str(), aPath.size() > 40 ? " ..." : ""));
 }
@@ -687,96 +749,105 @@ bool CTestBot::UpdateDamageVolumes(Mover& move, float fEvery)
 
 CTestBot::Mover::State CTestBot::UpdateMove(Mover& move)
 {
+	Mover::State eBefore = move.eState;
+	Mover::State eState = UpdateMoveStep(move);
+	if (eState == Mover::kFailed && eBefore != Mover::kFailed)
+	{
+		m_nPathFails++;
+		Log(m_bCurrent ? m_Current.sId : "-", "info", "path failure: " + move.sNote);
+	}
+	return eState;
+}
+
+CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
+{
 	if (move.eState == Mover::kWaitPath)
 	{
 		if (move.nHazardRequest && !UpdateDamageVolumes(move, 1.0f)) return move.eState;
 		const Reply* pReply = GetReply(move.nRequest);
 		if (!pReply || !pReply->bDone) return move.eState;
-		if (!pReply->bOk)
-		{
-			move.sNote = pReply->sText;
-			move.eState = Mover::kFailed;
-			return move.eState;
-		}
-		const char* sz = pReply->sText.c_str();
-		int nPoints = 0, nUsed = 0;
-		sscanf(sz, "%d%n", &nPoints, &nUsed);
-		sz += nUsed;
 		std::vector<TestBotNav::PathPoint> aPath;
-		for (int i = 0; i < nPoints; ++i)
+		std::string sWhyNot = pReply->bOk ? "" : pReply->sText;
+		std::string sServerNote;
+		LTVector vPos, vDims;
+		GetPlayerPos(vPos, vDims);
+		if (pReply->bOk)
 		{
-			TestBotNav::PathPoint p;
-			p.bJump = false;
-			if (sscanf(sz, " %f %f %f%n", &p.vPos.x, &p.vPos.y, &p.vPos.z, &nUsed) != 3) break;
+			const char* szNote = strchr(pReply->sText.c_str(), ';');
+			sServerNote = szNote ? szNote + 1 : "";
+			std::string sPoints = pReply->sText.substr(0, pReply->sText.find(';'));
+			const char* sz = sPoints.c_str();
+			int nPoints = 0, nUsed = 0;
+			sscanf(sz, "%d%n", &nPoints, &nUsed);
 			sz += nUsed;
-			aPath.push_back(p);
-		}
-		const char* szNote = strchr(pReply->sText.c_str(), ';');
-		std::string sServerNote = szNote ? szNote + 1 : "";
-		// The server snaps a start off the volumes to a volume up to 400 units away, maybe across a gap.
-		// Then a grid path to the goal is better, if the grid finds one.
-		LTVector vStart, vStartDims;
-		GetPlayerPos(vStart, vStartDims);
-		// An AI volume path can cross a gap that the AIs jump (AIVolumeJumpOver): the grid plans the jumps.
-		bool bGapOnPath = false;
-		for (size_t i = 0; i + 1 < aPath.size() && !bGapOnPath; ++i)
-		{
-			const LTVector& a = aPath[i].vPos;
-			const LTVector& b = aPath[i + 1].vPos;
-			int nSteps = (int)(FlatDist(a, b) / 32.0f);
-			for (int n = 1; n < nSteps && !bGapOnPath; ++n)
+			for (int i = 0; i < nPoints; ++i)
 			{
-				LTVector p = a + (b - a) * ((float)n / (float)nSteps);
-				float fFloor = 0.0f;
-				bGapOnPath = !TestBotNav::FloorUnder(p.x, p.z, p.y + 40.0f, fFloor) || fFloor < LTMIN(a.y, b.y) - 96.0f;
+				TestBotNav::PathPoint p;
+				char cKind = 'm', szLink[256];
+				if (sscanf(sz, " %c %f %f %f %255s%n", &cKind, &p.vPos.x, &p.vPos.y, &p.vPos.z, szLink, &nUsed) != 5) break;
+				sz += nUsed;
+				p.cKind = cKind;
+				p.bJump = cKind == 'u' || cKind == 'o';
+				p.sLink = szLink;
+				aPath.push_back(p);
+			}
+			// The AIs pass where the player cannot: a player blocker, a glass case, a gap that the AIs do not see,
+			// a damage volume that the level turns on for the player. Each walk is tested with the player box.
+			LTVector vPrev(vPos.x, vPos.y - vDims.y, vPos.z);
+			for (size_t i = 0; i < aPath.size() && sWhyNot.empty(); ++i)
+			{
+				const TestBotNav::PathPoint& p = aPath[i];
+				bool bLast = i + 1 == aPath.size();
+				std::string sBlocked;
+				if ((p.cKind == 'm' || p.cKind == 'r') && !(bLast && !move.bFloorGoal))
+				{
+					sBlocked = TestBotNav::CheckLeg(vPrev, p.vPos, vDims, p.cKind == 'r');
+					int nSteps = LTMAX(1, (int)(FlatDist(vPrev, p.vPos) / 32.0f));
+					for (int n = 0; n <= nSteps && sBlocked.empty(); ++n)
+					{
+						LTVector v = vPrev + (p.vPos - vPrev) * ((float)n / (float)nSteps);
+						std::string sDamage = TestBotNav::DamageVolumeAt(v.x, v.y, v.z);
+						if (!sDamage.empty()) sBlocked = "the damage volume " + sDamage;
+					}
+				}
+				if (!sBlocked.empty())
+				{
+					std::string sLeg = Format("the walk to (%.0f %.0f %.0f): %s", p.vPos.x, p.vPos.y, p.vPos.z, sBlocked.c_str());
+					if (p.sLink != "-" && move.nAIPlans < kMaxAIPlans)
+					{
+						move.aExclude.push_back(p.sLink);
+						Log(m_bCurrent ? m_Current.sId : "-", "info", "AI volume link " + p.sLink + " excluded: " + sLeg);
+						RequestAIPath(move);
+						return move.eState;
+					}
+					// The last walk to a floor goal: the goal can stand against a wall. The walk tries it.
+					if (p.sLink == "-") Log(m_bCurrent ? m_Current.sId : "-", "info", "the last walk is not clear: " + sLeg);
+					else sWhyNot = sLeg;
+				}
+				vPrev = p.vPos;
 			}
 		}
-		// The AIs can cross a damage volume that the level turns on for the player (a power stream): the grid avoids it.
-		std::string sDamage;
-		for (size_t i = 0; i + 1 < aPath.size() && sDamage.empty(); ++i)
+		if (!sWhyNot.empty())
 		{
-			const LTVector& a = aPath[i].vPos;
-			const LTVector& b = aPath[i + 1].vPos;
-			int nSteps = LTMAX(1, (int)(FlatDist(a, b) / 32.0f));
-			for (int n = 0; n <= nSteps && sDamage.empty(); ++n)
+			aPath.clear();
+			if (!FallBackToGrid(move, sWhyNot, aPath))
 			{
-				LTVector p = a + (b - a) * ((float)n / (float)nSteps);
-				sDamage = TestBotNav::DamageVolumeAt(p.x, p.y, p.z);
-			}
-		}
-		if (aPath.size() > 1 && (bGapOnPath || !sDamage.empty() || FlatDist(vStart, aPath[0].vPos) > 96.0f))
-		{
-			std::vector<TestBotNav::PathPoint> aGrid;
-			if (PlanGrid(move, move.vGoal, move.bFloorGoal, aGrid))
-			{
-				aPath = aGrid;
-				move.eMode = Mover::kGrid;
-				std::string sWhy = bGapOnPath ? "a gap on the volume path, " : (sDamage.empty() ? "off the volumes, " : "the damage volume " + sDamage + " on the volume path, ");
-				sServerNote = sWhy + move.sNote;
-			}
-		}
-		// Off the AI volumes, the grid of TestBotNav finds the way.
-		if (move.eMode != Mover::kGrid && (sServerNote.compare(0, 6, "direct") == 0 || aPath.empty()))
-		{
-			std::vector<TestBotNav::PathPoint> aGrid;
-			if (PlanGrid(move, move.vGoal, move.bFloorGoal, aGrid))
-			{
-				aPath = aGrid;
-				move.eMode = Mover::kGrid;
-				sServerNote = move.sNote;
+				sServerNote = sWhyNot + "; " + move.sNote + "; straight line";
+				move.eMode = Mover::kStraight;
 			}
 			else
 			{
-				sServerNote += "; " + move.sNote + "; straight line";
-				Log(m_bCurrent ? m_Current.sId : "-", "info", move.sNote);
-				move.eMode = Mover::kStraight;
+				sServerNote = "grid path (" + sWhyNot + "), " + move.sNote;
 			}
+		}
+		else
+		{
+			m_nAIPaths++;
 		}
 		if (aPath.empty())
 		{
 			TestBotNav::PathPoint p;
 			p.vPos = move.vGoal;
-			p.bJump = false;
 			aPath.push_back(p);
 		}
 		move.sNote = sServerNote;
@@ -852,7 +923,8 @@ CTestBot::Mover::State CTestBot::UpdateMove(Mover& move)
 
 	LTVector vDir = w - vPos;
 	vDir.y = 0.0f;
-	SetView(Yaw(vDir), 0.0f);
+	// On a ladder, the view pitch sets the climb direction.
+	SetView(Yaw(vDir), point.cKind == 'l' ? (w.y > fFeet ? -1.0f : 1.0f) : 0.0f);
 
 	// Never walk off a ledge into a pit: a drop deeper than the grid allows, or under the next point, needs a planned jump.
 	LTVector vAheadDir = vDir;
@@ -873,10 +945,11 @@ CTestBot::Mover::State CTestBot::UpdateMove(Mover& move)
 			move.fCheckTime = fNow;
 			return move.eState;
 		}
+		if (AvoidLink(move, "the damage volume " + sDamageAhead + " stays on")) return move.eState;
 		std::vector<TestBotNav::PathPoint> aLeg;
 		if (!move.bLegReplanned && PlanGrid(move, bLast ? move.vGoal : w, !bLast || move.bFloorGoal, aLeg))
 		{
-			Log(m_bCurrent ? m_Current.sId : "-", "info", "the damage volume " + sDamageAhead + " stays on: the grid plans the leg again, " + move.sNote);
+			Log(m_bCurrent ? m_Current.sId : "-", "info", LegFallback(move, "the damage volume " + sDamageAhead + " stays on") + "the grid plans the leg again, " + move.sNote);
 			aLeg.insert(aLeg.end(), move.aPoints.begin() + move.nNext + 1, move.aPoints.end());
 			SetPath(move, aLeg);
 			move.eMode = Mover::kGrid;
@@ -890,7 +963,7 @@ CTestBot::Mover::State CTestBot::UpdateMove(Mover& move)
 	}
 	move.fHazardWait = -1.0f;
 	bool bEdgeOfJump = move.nNext + 1 < move.aPoints.size() && move.aPoints[move.nNext + 1].bJump && fDist < 48.0f;
-	bool bDropAhead = bOnGround && !point.bJump && !bEdgeOfJump && fDist > 24.0f
+	bool bDropAhead = bOnGround && !point.bJump && point.cKind != 'd' && !bEdgeOfJump && fDist > 24.0f
 		&& !HasFloorAhead(vAheadDir, LTMAX(320.0f, fFeet - (bLast ? w.y : LTMIN(w.y, move.aPoints[move.nNext + 1].vPos.y)) + 32.0f));
 	if (bDropAhead)
 	{
@@ -900,10 +973,11 @@ CTestBot::Mover::State CTestBot::UpdateMove(Mover& move)
 			move.eState = Mover::kArrived;
 			return move.eState;
 		}
+		if (AvoidLink(move, Format("a drop ahead at (%.0f %.0f %.0f)", vPos.x, fFeet, vPos.z))) return move.eState;
 		std::vector<TestBotNav::PathPoint> aLeg;
 		if (move.nDropReplans++ < 3 && PlanGrid(move, bLast ? move.vGoal : w, !bLast || move.bFloorGoal, aLeg))
 		{
-			Log(m_bCurrent ? m_Current.sId : "-", "info", "a drop ahead: the grid plans the leg again, " + move.sNote);
+			Log(m_bCurrent ? m_Current.sId : "-", "info", LegFallback(move, "a drop ahead") + "the grid plans the leg again, " + move.sNote);
 			aLeg.insert(aLeg.end(), move.aPoints.begin() + move.nNext + 1, move.aPoints.end());
 			SetPath(move, aLeg);
 			move.eMode = Mover::kGrid;
@@ -1027,12 +1101,13 @@ CTestBot::Mover::State CTestBot::UpdateMove(Mover& move)
 			move.nStuck++;
 			if (!move.bLegReplanned)
 			{
+				if (AvoidLink(move, Format("no progress at (%.0f %.0f %.0f)", vPos.x, fFeet, vPos.z))) return move.eState;
 				std::vector<TestBotNav::PathPoint> aLeg;
 				bool bLegFloor = !bLast || move.bFloorGoal;
 				Mover::Mode eMode = move.eMode;
 				if (PlanGrid(move, bLast ? move.vGoal : w, bLegFloor, aLeg))
 				{
-					Log(m_bCurrent ? m_Current.sId : "-", "info", "no progress: the grid plans the leg again, " + move.sNote);
+					Log(m_bCurrent ? m_Current.sId : "-", "info", LegFallback(move, "no progress") + "the grid plans the leg again, " + move.sNote);
 					aLeg.insert(aLeg.end(), move.aPoints.begin() + move.nNext + 1, move.aPoints.end());
 					SetPath(move, aLeg);
 					move.eMode = eMode == Mover::kStraight ? Mover::kGrid : eMode;
@@ -1229,8 +1304,14 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		sResult = pReply->sText;
 		return pReply->bOk ? kOk : kFail;
 	}
-	if (v == "hazards")
+	if (v == "hazards" || v == "aivolumes")
 	{
+		if (!cmd.nRequest && v == "aivolumes")
+		{
+			LTVector vPos, vDims;
+			GetPlayerPos(vPos, vDims);
+			cmd.nRequest = SendRequest(a.size() >= 3 ? "aivolumes " + cmd.sRest : Format("aivolumes %.0f %.0f %.0f %s", vPos.x, vPos.y - vDims.y, vPos.z, a.empty() ? "500" : a[0].c_str()));
+		}
 		if (!cmd.nRequest) cmd.nRequest = SendRequest("hazards " + (a.empty() ? std::string("3000") : a[0]));
 		const Reply* pReply = GetReply(cmd.nRequest);
 		if (!pReply || !pReply->bDone) return kRunning;
@@ -1430,6 +1511,78 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		}
 		sResult = Format("at (%.0f %.0f %.0f), waypoint %u of %u", vPos.x, vPos.y, vPos.z, (unsigned)cmd.move.nNext, (unsigned)cmd.move.aPoints.size());
 		return kRunning;
+	}
+	if (v == "rate")
+	{
+		// rate <rating> <n> [<rating> <n>...]: spend build points on the ratings of the subroutines screen, then close it.
+		static const char* const s_aRatings[] = { "health", "energy", "accuracy", "stealth", "efficiency" };
+		CScreenMgr* pScreenMgr = g_pInterfaceMgr->GetScreenMgr();
+		bool bScreen = g_pInterfaceMgr->GetGameState() == GS_SCREEN && pScreenMgr->GetCurrentScreenID() == SCREEN_ID_SUBROUTINES;
+		CScreenSubroutines* pScreen = (CScreenSubroutines*)pScreenMgr->GetScreenFromID(SCREEN_ID_SUBROUTINES);
+		if (cmd.nStage == 0)
+		{
+			if (a.size() < 2 || a.size() % 2 != 0)
+			{
+				sResult = "needs pairs of <health|energy|accuracy|stealth|efficiency> <points>";
+				return kFail;
+			}
+			for (size_t i = 0; i < a.size(); i += 2)
+			{
+				if (std::find_if(std::begin(s_aRatings), std::end(s_aRatings), [&](const char* s) { return Lower(a[i]) == s; }) == std::end(s_aRatings))
+				{
+					sResult = "unknown rating " + a[i];
+					return kFail;
+				}
+			}
+			if (!bScreen)
+			{
+				SendCommandOn(COMMAND_ID_SUBROUTINE_MENU);
+				SendCommandOff(COMMAND_ID_SUBROUTINE_MENU);
+			}
+			cmd.nStage = 1;
+			cmd.fStageTime = fNow;
+			cmd.nValue = 0;
+			return kRunning;
+		}
+		if (cmd.nStage == 1)
+		{
+			if (!bScreen)
+			{
+				if (fNow - cmd.fStageTime > 5.0f)
+				{
+					sResult = "the subroutines screen does not open";
+					return kFail;
+				}
+				return kRunning;
+			}
+			// The arrows work after the intro of the screen: click until each rating has its points, or until 5 s pass.
+			int nRaised = 0;
+			for (size_t i = 0; i < a.size(); i += 2)
+			{
+				int iRating = (int)(std::find_if(std::begin(s_aRatings), std::end(s_aRatings), [&](const char* s) { return Lower(a[i]) == s; }) - std::begin(s_aRatings));
+				int nWant = atoi(a[i + 1].c_str());
+				int nDone = 0;
+				for (; nDone < nWant && pScreen->RaiseRating(iRating); ++nDone) {}
+				nRaised += nDone;
+				cmd.aArgs[i + 1] = Format("%d", nWant - nDone);
+			}
+			cmd.nValue += nRaised;
+			bool bAllDone = true;
+			for (size_t i = 1; i < a.size(); i += 2) bAllDone = bAllDone && atoi(a[i].c_str()) == 0;
+			if (bAllDone || fNow - cmd.fStageTime > 5.0f)
+			{
+				cmd.sValue = "";
+				for (int i = 0; i < NUM_RATINGS; ++i) cmd.sValue += Format("%s%s %d", i ? ", " : "", s_aRatings[i], pScreen->GetRatingValue(i));
+				cmd.sValue += Format("; %d points raised, %d build points left", cmd.nValue, pScreen->GetBuildPoints());
+				cmd.bTarget = bAllDone;
+				pScreen->Escape();
+				cmd.nStage = 2;
+			}
+			return kRunning;
+		}
+		if (!IsPlaying()) return kRunning;
+		sResult = cmd.sValue;
+		return cmd.bTarget ? kOk : kFail;
 	}
 	if (v == "install" || v == "optimize" || v == "escape")
 	{
@@ -1686,9 +1839,8 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			}
 			else if (cmd.nTries == 0 && cmd.move.nStuck >= 2 && FlatDist(vPos, cmd.vTarget) <= 200.0f && bHeightOk)
 			{
-				// Stuck near the object, which can stand on a block out of the path search: aim from here.
+				// Stuck near the object, which can stand on a block out of the path search: aim from here, then from the faces.
 				cmd.move.eState = Mover::kIdle;
-				cmd.nTries = 2;
 				cmd.nStage = 2;
 				cmd.fStageTime = fNow;
 			}
@@ -1728,10 +1880,13 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			if (nStep >= nHeights * nYaws)
 			{
 				// Try again from the front of each face of the thin side: a switch is a plate on a wall or a console.
-				if (cmd.nTries < 2)
+				// Then from the two other faces: a binary bit shows only one open side of its socket.
+				if (cmd.nTries < kUseStands)
 				{
-					LTVector vAxis = cmd.vDims.x <= cmd.vDims.z ? LTVector(1.0f, 0.0f, 0.0f) : LTVector(0.0f, 0.0f, 1.0f);
-					float fSign = cmd.nTries == 0 ? 1.0f : -1.0f;
+					bool bThinX = cmd.vDims.x <= cmd.vDims.z;
+					bool bAlongX = cmd.nTries < 2 ? bThinX : !bThinX;
+					LTVector vAxis = bAlongX ? LTVector(1.0f, 0.0f, 0.0f) : LTVector(0.0f, 0.0f, 1.0f);
+					float fSign = cmd.nTries % 2 == 0 ? 1.0f : -1.0f;
 					cmd.vStand = cmd.vTarget + vAxis * (fSign * (fRange * 0.6f + LTMIN(cmd.vDims.x, cmd.vDims.z)));
 					cmd.nTries++;
 					cmd.nStage = 1;
@@ -1747,7 +1902,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			// A target can move (an optimizer on a keyframer, a character): follow its client object.
 			if (cmd.hTarget) g_pLTClient->GetObjectPos(cmd.hTarget, &cmd.vTarget);
 			LTVector vEye = GetEyePos();
-			cmd.vAim = cmd.vTarget + LTVector(0.0f, s_aHeights[nStep % nHeights] * cmd.vDims.y, 0.0f) - vEye;
+			cmd.vAim = cmd.vTarget + LTVector(0.0f, s_aHeights[nStep % nHeights] * LTMAX(cmd.vDims.y, 24.0f), 0.0f) - vEye;
 			float fYaw = MATH_DEGREES_TO_RADIANS(s_aYaws[nStep / nHeights]), fCos = cosf(fYaw), fSin = sinf(fYaw);
 			cmd.vAim = vEye + LTVector(cmd.vAim.x * fCos + cmd.vAim.z * fSin, cmd.vAim.y, cmd.vAim.z * fCos - cmd.vAim.x * fSin);
 			AimAt(cmd.vAim);
@@ -1762,7 +1917,10 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			bool bOnTarget = hTarget && hTarget == cmd.hTarget;
 			// A visible part can pass its activation to the object (AllowParentActivateOwnership): a switch shows
 			// its Active and Inactive world models. Accept an object at the same place, but not a character.
-			if (hTarget && !bOnTarget && pTargetMgr->CanActivateTarget() && cmd.sValue.find("CAI") == std::string::npos
+			// An object that takes energy (a binary bit) must take the activation itself: its socket does not pass it.
+			uint32 dwWantedFlags = 0;
+			if (cmd.hTarget) g_pCommonLT->GetObjectFlags(cmd.hTarget, OFT_User, dwWantedFlags);
+			if (hTarget && !bOnTarget && !(dwWantedFlags & USRFLG_REQUIRES_ENERGY) && pTargetMgr->CanActivateTarget() && cmd.sValue.find("CAI") == std::string::npos
 				&& !g_pGameClientShell->GetSFXMgr()->FindSpecialFX(SFX_CHARACTER_ID, hTarget))
 			{
 				LTVector vHit;
@@ -2037,113 +2195,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		}
 		return kOk;
 	}
-	if (v == "fight")
-	{
-		float fRadius = a.empty() || !IsNumber(a[0]) ? 2000.0f : (float)atof(a[0].c_str());
-		float fMinHealth = 0.25f;
-		bool bChase = true;
-		for (size_t i = 0; i < a.size(); ++i)
-		{
-			if (Lower(a[i]) == "nochase") bChase = false;
-			if (Lower(a[i]) == "minhealth" && i + 1 < a.size()) fMinHealth = (float)atof(a[i + 1].c_str()) / 100.0f;
-		}
-		if (g_pPlayerMgr->IsPlayerDead())
-		{
-			sResult = Format("the player died after %d target changes", cmd.nValue);
-			return kFail;
-		}
-		uint32 nHealth = g_pPlayerStats->GetHealth(), nMax = g_pPlayerStats->GetMaxHealth();
-		if (nMax && (float)nHealth < fMinHealth * (float)nMax)
-		{
-			sResult = Format("low health %u of %u", nHealth, nMax);
-			return kFail;
-		}
-		if (!IsPlaying()) return kRunning;
-		int nHidden = 0;
-		LTVector vAim;
-		HOBJECT hEnemy = FindEnemy(fRadius, nHidden, vAim);
-		if (cmd.hTarget && cmd.hTarget != hEnemy)
-		{
-			// The last target is not the nearest visible enemy any more: it is dead, hidden or farther.
-			cmd.nValue++;
-		}
-		cmd.hTarget = hEnemy;
-		if (hEnemy)
-		{
-			cmd.fStageTime = fNow;
-			cmd.move.eState = Mover::kIdle;
-			AimAt(vAim);
-			// Short presses: the disc flies at each press, a continuous weapon fires while held. With a disc in the hand,
-			// the bot blocks between two throws: the ICs throw discs too.
-			CClientWeaponDisc* pDisc = dynamic_cast<CClientWeaponDisc*>(GetCurrentWeapon());
-			float fCycle = pDisc ? 1.2f : 0.5f;
-			if (fmodf(fNow, fCycle) < 0.25f) Hold(COMMAND_ID_FIRING);
-			else if (pDisc && !DiscState::IsAway(pDisc) && fmodf(fNow, fCycle) > 0.45f) Hold(COMMAND_ID_DEFEND);
-			// Dodge from side to side, but never off a ledge.
-			bool bLeft = fmodf(fNow, 2.4f) < 1.2f;
-			float fSide = m_fYaw + (bLeft ? -MATH_HALFPI : MATH_HALFPI);
-			if (HasFloorAhead(LTVector(sinf(fSide), 0.0f, cosf(fSide)))) Hold(bLeft ? COMMAND_ID_STRAFE_LEFT : COMMAND_ID_STRAFE_RIGHT);
-			// Keep away from a near enemy: the Z-Lots and the guards hit hard at close range.
-			LTVector vPos, vDims;
-			GetPlayerPos(vPos, vDims);
-			float fBack = m_fYaw + MATH_PI;
-			if (FlatDist(vPos, vAim) < kFightDistance && HasFloorAhead(LTVector(sinf(fBack), 0.0f, cosf(fBack)))) Hold(COMMAND_ID_REVERSE);
-			sResult = Format("fighting, %d enemies hidden", nHidden);
-			return kRunning;
-		}
-		// The client lists only the characters near it. The server lists each hostile AI: ask it every 2 s,
-		// and walk to the nearest one.
-		const Reply* pEnemies = cmd.nRequest ? GetReply(cmd.nRequest) : LTNULL;
-		if (pEnemies && pEnemies->bDone && cmd.nTries == 0)
-		{
-			cmd.sValue = pEnemies->bOk ? pEnemies->sText : "";
-			cmd.nTries = 1;
-			cmd.bTarget = true;	// the server answered once
-		}
-		if (!pEnemies || (pEnemies->bDone && fNow - cmd.fValue > 2.0f))
-		{
-			cmd.nRequest = SendRequest(Format("enemies %.0f", fRadius));
-			cmd.fValue = fNow;
-			cmd.nTries = 0;
-		}
-		int nServerEnemies = 0;
-		LTVector vNear(0.0f, 0.0f, 0.0f);
-		float fNear = -1.0f;
-		const char* sz = cmd.sValue.c_str();
-		char szName[64];
-		LTVector v;
-		float fDist = 0.0f;
-		int nLos = 0, nUsed = 0;
-		while (sscanf(sz, "%63s %f %f %f %f %d%n", szName, &v.x, &v.y, &v.z, &fDist, &nLos, &nUsed) == 6)
-		{
-			sz += nUsed;
-			nServerEnemies++;
-			if (fNear < 0.0f || fDist < fNear)
-			{
-				fNear = fDist;
-				vNear = v;
-			}
-		}
-		if (nServerEnemies > 0 && bChase)
-		{
-			if (cmd.move.eState == Mover::kIdle || cmd.move.eState == Mover::kFailed || cmd.move.eState == Mover::kArrived
-				|| cmd.move.vGoal.Dist(vNear) > 200.0f)
-			{
-				StartMove(cmd.move, vNear, 150.0f, Mover::kVolumes, false, false);
-			}
-			UpdateMove(cmd.move);
-			cmd.fStageTime = fNow;
-			sResult = Format("chasing, %d enemies on the server", nServerEnemies);
-			return kRunning;
-		}
-		if (cmd.bTarget && (fNow - cmd.fStageTime > 2.5f || cmd.fStageTime == cmd.fStart))
-		{
-			if (cmd.fStageTime == cmd.fStart && fElapsed < 1.0f) return kRunning;
-			sResult = Format("no enemy left within %.0f (%d hidden, %d on the server)", fRadius, nHidden, nServerEnemies);
-			return kOk;
-		}
-		return kRunning;
-	}
+	if (v == "fight") return UpdateFight(cmd, sResult);
 	if (v == "wait-for")
 	{
 		std::string sKind = a.empty() ? "" : Lower(a[0]);
@@ -2561,6 +2613,7 @@ std::string CTestBot::DescribeClient()
 	}
 	s += "]";
 	s += Format(",\"queued\":%u", (unsigned)m_Queue.size());
+	s += Format(",\"nav\":{\"aiPaths\":%d,\"fallbacks\":%d,\"pathFails\":%d,\"deaths\":%d}", m_nAIPaths, m_nFallbacks, m_nPathFails, m_nDeaths);
 	if (!m_sLastResult.empty()) s += ",\"last\":" + m_sLastResult;
 	return s + "}";
 }
@@ -2613,7 +2666,7 @@ bool CTestBot::HasFloorAhead(const LTVector& vDir, float fDrop) const
 	LTVector vAhead = vPos + vDir * 40.0f;
 	float fFeet = vPos.y - vDims.y;
 	float fFloor = 0.0f;
-	return TestBotNav::FloorUnder(vAhead.x, vAhead.z, fFeet + 80.0f, fFloor) && fFloor >= fFeet - fDrop
+	return TestBotNav::BoxFloorUnder(vAhead.x, vAhead.z, fFeet + 80.0f, vDims.x, fFloor) && fFloor >= fFeet - fDrop
 		&& (!TestBotNav::IsHazard(vAhead.x, fFloor, vAhead.z, false) || TestBotNav::IsHazard(vPos.x, fFeet, vPos.z, false));
 }
 
@@ -2649,7 +2702,7 @@ bool CTestBot::IsFrom(const LevelMsg& msg, const std::string& sName)
 CTestBot::Mover::Mover()
 	: eState(kIdle), eMode(kVolumes), nNext(0), vGoal(0.0f, 0.0f, 0.0f), vFrom(0.0f, 0.0f, 0.0f), vLast(0.0f, 0.0f, 0.0f),
 	  fRadius(0.0f), bWalk(false), bFloorGoal(false), bJumpDone(false), fJumpTime(0.0f), bRunUp(false), nJumps(0), bLegReplanned(false), nRequest(0), fCheckTime(0.0f),
-	  fCheckDist(-1.0f), fCheckY(0.0f), nStuck(0), fActionUntil(0.0f), nAction(0), nReplans(0), nDropReplans(0), nHazardRequest(0), fHazardTime(0.0f), fHazardWait(-1.0f)
+	  fCheckDist(-1.0f), fCheckY(0.0f), nStuck(0), fActionUntil(0.0f), nAction(0), nReplans(0), nDropReplans(0), nHazardRequest(0), fHazardTime(0.0f), fHazardWait(-1.0f), nAIPlans(0)
 {
 }
 
@@ -2658,4 +2711,515 @@ CTestBot::Command::Command()
 	  vDims(0.0f, 0.0f, 0.0f), vAim(0.0f, 0.0f, 0.0f), vStand(0.0f, 0.0f, 0.0f), nTries(0), nPresses(0), bTarget(false), fValue(0.0f),
 	  fReal(0.0), nValue(0), nMsgSeen(0)
 {
+}
+
+bool CTestBot::HasLineOfFire(const LTVector& vFrom, const LTVector& vTo, HOBJECT hTarget) const
+{
+	IntersectQuery query;
+	IntersectInfo info;
+	query.m_From = vFrom;
+	query.m_To = vTo;
+	query.m_Flags = INTERSECT_OBJECTS | IGNORE_NONSOLID | INTERSECT_HPOLY;
+	query.m_FilterFn = IgnorePlayerFilter;
+	if (!g_pLTClient->IntersectSegment(&query, &info)) return true;
+	if (info.m_hObject == hTarget) return true;
+	// A character model is not solid on the client: the shot hits its hit box. Another character in the way takes the shot.
+	CCharacterFX* pChar = g_pGameClientShell->GetSFXMgr()->GetCharacterFromHitBox(info.m_hObject);
+	return pChar && pChar->GetServerObj() == hTarget;
+}
+
+bool CTestBot::FindAimPoint(HOBJECT hTarget, LTVector& vAim)
+{
+	LTVector vPos, vDims;
+	g_pLTClient->GetObjectPos(hTarget, &vPos);
+	g_pPhysicsLT->GetObjectDims(hTarget, &vDims);
+	LTVector vEye = GetEyePos();
+	// The AI scans the hit box of its target from the top down until it sees a part (CAITarget). The bot takes the
+	// chest first: it is the widest part.
+	static const float s_aHeights[] = { 0.3f, 0.6f, 0.0f, -0.4f, 0.8f };
+	LTVector vVel(0.0f, 0.0f, 0.0f);
+	std::map<HOBJECT, LTVector>::const_iterator itVel = m_Fight.mapVel.find(hTarget);
+	if (itVel != m_Fight.mapVel.end()) vVel = itVel->second;
+	float fSpeed = 0.0f;
+	CClientWeapon* pWeapon = GetCurrentWeapon();
+	if (pWeapon && pWeapon->GetAmmo() && pWeapon->GetAmmo()->pProjectileFX) fSpeed = (float)pWeapon->GetAmmo()->pProjectileFX->nVelocity;
+	for (size_t i = 0; i < sizeof(s_aHeights) / sizeof(s_aHeights[0]); ++i)
+	{
+		LTVector vPoint = vPos + LTVector(0.0f, vDims.y * s_aHeights[i], 0.0f);
+		if (!HasLineOfFire(vEye, vPoint, hTarget)) continue;
+		vAim = vPoint;
+		// Lead a moving target: the projectile flies for distance / speed seconds.
+		if (fSpeed > 1.0f)
+		{
+			LTVector vLead = vPoint + vVel * (vEye.Dist(vPoint) / fSpeed);
+			vLead.y = vPoint.y;
+			if (HasLineOfFire(vEye, vLead, hTarget) || vLead.Dist(vPoint) < vDims.x) vAim = vLead;
+		}
+		return true;
+	}
+	return false;
+}
+
+void CTestBot::ReadThreats()
+{
+	const Reply* pReply = m_Fight.nThreatRequest ? GetReply(m_Fight.nThreatRequest) : LTNULL;
+	if (pReply && pReply->bDone)
+	{
+		m_Fight.nThreatRequest = 0;
+		m_Fight.bThreatAnswer = true;
+		m_Fight.aEnemies.clear();
+		m_Fight.aProjectiles.clear();
+		m_Fight.aHealth.clear();
+		const char* sz = pReply->sText.c_str();
+		while (*sz)
+		{
+			const char* szEnd = strchr(sz, '\n');
+			std::string sLine(sz, szEnd ? (size_t)(szEnd - sz) : strlen(sz));
+			sz = szEnd ? szEnd + 1 : sz + strlen(sz);
+			char szName[128] = "", szWeapon[64] = "", szClass[64] = "";
+			LTVector v, vVel;
+			if (sLine[0] == 'E')
+			{
+				ThreatInfo t;
+				int nLos = 0, nTargets = 0, nShoot = 0;
+				if (sscanf(sLine.c_str(), "E %127s %f %f %f %f %f %f %f %f %d %d %d %f %f %f %f %63s", szName, &t.vPos.x, &t.vPos.y, &t.vPos.z,
+					&vVel.x, &vVel.y, &vVel.z, &t.fHalfHeight, &t.fDist, &nLos, &nTargets, &nShoot, &t.fHealth, &t.fMaxHealth,
+					&t.fRangeMin, &t.fRangeMax, szWeapon) != 17) continue;
+				t.sName = szName;
+				t.sWeapon = szWeapon;
+				t.bLos = nLos != 0;
+				t.bTargetsPlayer = nTargets != 0;
+				t.bCanShoot = nShoot != 0;
+				m_Fight.aEnemies.push_back(t);
+				std::string sKey = t.sWeapon + Format(" %.0f %.0f", t.fRangeMin, t.fRangeMax);
+				if (!m_Fight.mapLogged[sKey])
+				{
+					m_Fight.mapLogged[sKey] = true;
+					Log(m_bCurrent ? m_Current.sId : "-", "info", Format("AI %s: weapon %s, AttackRangedRange %.0f to %.0f, health %.0f", szName, szWeapon,
+						t.fRangeMin, t.fRangeMax, t.fMaxHealth));
+				}
+			}
+			else if (sLine[0] == 'P')
+			{
+				Projectile p;
+				char szFirer[128] = "";
+				if (sscanf(sLine.c_str(), "P %f %f %f %f %f %f %127s %63s", &p.vPos.x, &p.vPos.y, &p.vPos.z, &p.vVel.x, &p.vVel.y, &p.vVel.z, szFirer, szWeapon) >= 6)
+				{
+					p.bDisc = Contains(szWeapon, "disc");
+					m_Fight.aProjectiles.push_back(p);
+				}
+			}
+			else if (sLine[0] == 'H')
+			{
+				if (sscanf(sLine.c_str(), "H %127s %f %f %f %63s", szName, &v.x, &v.y, &v.z, szClass) == 5) m_Fight.aHealth.push_back(std::make_pair(std::string(szName), v));
+			}
+		}
+	}
+	if (!m_Fight.nThreatRequest && Now() - m_Fight.fThreatTime >= 0.2f)
+	{
+		m_Fight.nThreatRequest = SendRequest("threats 3000");
+		m_Fight.fThreatTime = Now();
+	}
+	const Reply* pCover = m_Fight.nCoverRequest ? GetReply(m_Fight.nCoverRequest) : LTNULL;
+	if (pCover && pCover->bDone)
+	{
+		m_Fight.nCoverRequest = 0;
+		m_Fight.aCover.clear();
+		const char* sz = pCover->sText.c_str();
+		char szName[128];
+		LTVector v;
+		int nUsed = 0;
+		while (sscanf(sz, " C %127s %f %f %f%n", szName, &v.x, &v.y, &v.z, &nUsed) == 4)
+		{
+			m_Fight.aCover.push_back(v);
+			sz += nUsed;
+		}
+	}
+	if (!m_Fight.nCoverRequest && Now() - m_Fight.fCoverTime >= 2.0f)
+	{
+		m_Fight.nCoverRequest = SendRequest("cover 1200");
+		m_Fight.fCoverTime = Now();
+	}
+	// The velocity of each character, from its positions on the client.
+	CSpecialFXList* pList = g_pGameClientShell->GetSFXMgr()->GetFXList(SFX_CHARACTER_ID);
+	float fNow = Now();
+	for (int i = 0; pList && i < pList->GetSize(); ++i)
+	{
+		CCharacterFX* pChar = (CCharacterFX*)(*pList)[i];
+		if (!pChar || pChar->m_cs.bIsPlayer || !pChar->GetServerObj()) continue;
+		HOBJECT hObj = pChar->GetServerObj();
+		LTVector vPos;
+		g_pLTClient->GetObjectPos(hObj, &vPos);
+		std::map<HOBJECT, std::pair<LTVector, float> >::iterator it = m_Fight.mapLast.find(hObj);
+		if (it != m_Fight.mapLast.end() && fNow - it->second.second >= 0.1f)
+		{
+			LTVector vVel = (vPos - it->second.first) / (fNow - it->second.second);
+			m_Fight.mapVel[hObj] = m_Fight.mapVel[hObj] * 0.5f + vVel * 0.5f;
+			it->second = std::make_pair(vPos, fNow);
+		}
+		else if (it == m_Fight.mapLast.end())
+		{
+			m_Fight.mapLast[hObj] = std::make_pair(vPos, fNow);
+		}
+	}
+}
+
+// The fight follows the retail AI goals: a target by threat and visibility (CAITarget), a distance that fits the
+// weapons (AttackRangedRange of the AI brain), a block or a side step before a projectile (the dodge states), and a
+// retreat to a core dump or a cover node at low health.
+CTestBot::Status CTestBot::UpdateFight(Command& cmd, std::string& sResult)
+{
+	m_Fight.bBlockNow = false;
+	Status eStatus = UpdateFightStep(cmd, sResult);
+	// A block stops only a disc that hits the front of the player.
+	if (eStatus == kRunning && m_Fight.bBlockNow) AimAt(m_Fight.vBlockAt);
+	return eStatus;
+}
+
+CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
+{
+	const std::vector<std::string>& a = cmd.aArgs;
+	float fNow = Now();
+	float fRadius = a.empty() || !IsNumber(a[0]) ? 2000.0f : (float)atof(a[0].c_str());
+	float fMinHealth = 0.25f;
+	bool bChase = true;
+	for (size_t i = 0; i < a.size(); ++i)
+	{
+		if (Lower(a[i]) == "nochase") bChase = false;
+		if (Lower(a[i]) == "minhealth" && i + 1 < a.size()) fMinHealth = (float)atof(a[i + 1].c_str()) / 100.0f;
+	}
+	if (cmd.nStage == 0)
+	{
+		cmd.nStage = 1;
+		HOBJECT hNone = LTNULL;
+		m_Fight = FightData();
+		m_Fight.nThreatRequest = m_Fight.nCoverRequest = 0;
+		m_Fight.fThreatTime = m_Fight.fCoverTime = -100.0f;
+		m_Fight.bThreatAnswer = false;
+		m_Fight.hTarget = hNone;
+		m_Fight.nTargetChanges = m_Fight.nBlocks = m_Fight.nDodges = m_Fight.nRetreats = m_Fight.nShots = 0;
+		m_Fight.bRetreat = false;
+		m_Fight.fLastShot = m_Fight.fDodgeUntil = m_Fight.fActivateTime = -100.0f;
+		m_Fight.nDodgeSide = 1;
+		m_Fight.fCoverUntil = -100.0f;
+		m_Fight.fLastSeen = fNow;
+	}
+	std::string sCounts = Format("%d target changes, %d shots, %d blocks, %d dodges, %d retreats", m_Fight.nTargetChanges, m_Fight.nShots,
+		m_Fight.nBlocks, m_Fight.nDodges, m_Fight.nRetreats);
+	if (g_pPlayerMgr->IsPlayerDead())
+	{
+		sResult = Format("the player died after %d target changes (%s)", m_Fight.nTargetChanges, sCounts.c_str());
+		return kFail;
+	}
+	uint32 nHealth = g_pPlayerStats->GetHealth(), nMax = g_pPlayerStats->GetMaxHealth();
+	if (nMax && (float)nHealth < fMinHealth * (float)nMax)
+	{
+		sResult = Format("low health %u of %u (%s)", nHealth, nMax, sCounts.c_str());
+		return kFail;
+	}
+	if (!IsPlaying()) return kRunning;
+	ReadThreats();
+	float fHealth = nMax ? (float)nHealth / (float)nMax : 1.0f;
+	LTVector vPos, vDims;
+	GetPlayerPos(vPos, vDims);
+	LTVector vEye = GetEyePos();
+	CClientWeapon* pWeapon = GetCurrentWeapon();
+	CClientWeaponDisc* pDisc = dynamic_cast<CClientWeaponDisc*>(pWeapon);
+	bool bDiscReady = pDisc && !DiscState::IsAway(pDisc);
+	WEAPON const* pWeaponData = pWeapon ? pWeapon->GetWeapon() : LTNULL;
+	float fWeaponRange = pWeaponData ? (float)pWeaponData->nRange : 0.0f;
+
+	// A projectile that passes near the player within a second: the AI dodges it (DodgeProjectile), or blocks it.
+	float fEta = -1.0f;
+	bool bIncomingDisc = false;
+	LTVector vIncoming(0.0f, 0.0f, 0.0f);
+	for (size_t i = 0; i < m_Fight.aProjectiles.size(); ++i)
+	{
+		const Projectile& p = m_Fight.aProjectiles[i];
+		float fSpeed2 = p.vVel.MagSqr();
+		if (fSpeed2 < 100.0f) continue;
+		float t = (vPos - p.vPos).Dot(p.vVel) / fSpeed2;
+		if (t < 0.0f || t > 1.0f) continue;
+		float fMiss = (p.vPos + p.vVel * t - vPos).Mag();
+		if (fMiss < vDims.x + 60.0f && (fEta < 0.0f || t < fEta))
+		{
+			fEta = t;
+			vIncoming = p.vVel;
+			m_Fight.vBlockAt = p.vPos;
+			bIncomingDisc = p.bDisc;
+		}
+	}
+
+	// The target: the most dangerous enemy with a clear line of fire to a part of its hit box.
+	int nHidden = 0;
+	HOBJECT hBest = LTNULL;
+	LTVector vBestAim(0.0f, 0.0f, 0.0f);
+	const ThreatInfo* pBestThreat = LTNULL;
+	float fBestScore = 0.0f;
+	CSpecialFXList* pList = g_pGameClientShell->GetSFXMgr()->GetFXList(SFX_CHARACTER_ID);
+	for (int i = 0; pList && i < pList->GetSize(); ++i)
+	{
+		CCharacterFX* pChar = (CCharacterFX*)(*pList)[i];
+		if (!pChar || pChar->m_cs.bIsPlayer || pChar->m_cs.eCrosshairCharacterClass != BAD || !pChar->GetServerObj()) continue;
+		HOBJECT hObj = pChar->GetServerObj();
+		uint32 dwFlags = 0;
+		g_pCommonLT->GetObjectFlags(hObj, OFT_Flags, dwFlags);
+		if (!(dwFlags & FLAG_VISIBLE)) continue;
+		LTVector vChar;
+		g_pLTClient->GetObjectPos(hObj, &vChar);
+		float fDist = vChar.Dist(vEye);
+		if (fDist > fRadius) continue;
+		LTVector vAim;
+		if (!FindAimPoint(hObj, vAim))
+		{
+			nHidden++;
+			continue;
+		}
+		const ThreatInfo* pThreat = LTNULL;
+		for (size_t t = 0; t < m_Fight.aEnemies.size(); ++t)
+		{
+			if (m_Fight.aEnemies[t].vPos.Dist(vChar) < 96.0f && (!pThreat || m_Fight.aEnemies[t].vPos.Dist(vChar) < pThreat->vPos.Dist(vChar))) pThreat = &m_Fight.aEnemies[t];
+		}
+		float fScore = 1000.0f / (fDist + 100.0f);
+		if (pThreat)
+		{
+			if (pThreat->bCanShoot) fScore *= 3.0f;
+			else if (pThreat->bTargetsPlayer) fScore *= 1.5f;
+			if (pThreat->fMaxHealth > 0.0f) fScore *= 1.0f + 0.5f * (1.0f - pThreat->fHealth / pThreat->fMaxHealth);
+			if (pThreat->fRangeMin >= 400.0f || Contains(pThreat->sWeapon, "launcher")) fScore *= 1.5f;
+		}
+		if (hObj == m_Fight.hTarget) fScore *= 2.0f;
+		if (!hBest || fScore > fBestScore)
+		{
+			hBest = hObj;
+			vBestAim = vAim;
+			pBestThreat = pThreat;
+			fBestScore = fScore;
+		}
+	}
+	if (hBest && m_Fight.hTarget && hBest != m_Fight.hTarget) m_Fight.nTargetChanges++;
+	if (hBest) m_Fight.hTarget = hBest;
+
+	int nServerEnemies = 0, nShooters = 0;
+	const ThreatInfo* pNearest = LTNULL;
+	for (size_t t = 0; t < m_Fight.aEnemies.size(); ++t)
+	{
+		const ThreatInfo& e = m_Fight.aEnemies[t];
+		if (e.fDist > fRadius) continue;
+		nServerEnemies++;
+		if (e.bCanShoot) nShooters++;
+		if (!pNearest || e.fDist < pNearest->fDist) pNearest = &e;
+	}
+	if (nServerEnemies > 0) m_Fight.fLastSeen = fNow;
+
+	// The defence comes first: block a projectile with the disc, else step aside.
+	bool bBlock = false;
+	if (fEta >= 0.0f && bDiscReady && bIncomingDisc && fEta < 0.45f)
+	{
+		bBlock = true;
+		m_Fight.bBlockNow = true;
+		if (fNow > m_Fight.fDodgeUntil) m_Fight.nBlocks++;
+		m_Fight.fDodgeUntil = fNow + 0.3f;
+		Hold(COMMAND_ID_DEFEND);
+	}
+	else if (fEta >= 0.0f && fNow > m_Fight.fDodgeUntil)
+	{
+		// Step at right angles to the flight, to the side with a floor.
+		LTVector vSide(-vIncoming.z, 0.0f, vIncoming.x);
+		vSide.Normalize();
+		float fYawSide = Yaw(vSide);
+		float fRel = fYawSide - m_fYaw;
+		m_Fight.nDodgeSide = sinf(fRel) > 0.0f ? 1 : -1;
+		if (!HasFloorAhead(vSide)) m_Fight.nDodgeSide = -m_Fight.nDodgeSide;
+		m_Fight.fDodgeUntil = fNow + 0.4f;
+		m_Fight.nDodges++;
+	}
+	bool bDodging = !bBlock && fNow < m_Fight.fDodgeUntil;
+
+	// Low health: go to the nearest core dump or patch routine, block on the way, and use it.
+	// Go for health before the next hit can take the player under minhealth.
+	if (m_Fight.fLastHealth > 0.0f && fHealth < m_Fight.fLastHealth) m_Fight.fBigHit = LTMAX(m_Fight.fBigHit, m_Fight.fLastHealth - fHealth);
+	m_Fight.fLastHealth = fHealth;
+	float fRetreat = LTMAX(fMinHealth + LTMAX(0.15f, m_Fight.fBigHit * 1.5f), 0.4f);
+	int nItem = -1;
+	for (size_t i = 0; i < m_Fight.aHealth.size(); ++i)
+	{
+		if (m_Fight.mapBadItems[m_Fight.aHealth[i].first]) continue;
+		if (nItem < 0 || m_Fight.aHealth[i].second.Dist(vPos) < m_Fight.aHealth[nItem].second.Dist(vPos)) nItem = (int)i;
+	}
+	if (fHealth < fRetreat && nItem >= 0)
+	{
+		const LTVector& vItem = m_Fight.aHealth[nItem].second;
+		if (!m_Fight.bRetreat || m_Fight.sRetreatTo != m_Fight.aHealth[nItem].first)
+		{
+			m_Fight.bRetreat = true;
+			m_Fight.sRetreatTo = m_Fight.aHealth[nItem].first;
+			m_Fight.fRetreatStart = fNow;
+			m_Fight.fAtItem = -1.0f;
+			m_Fight.nRetreatFails = 0;
+			m_Fight.nRetreats++;
+			Log(cmd.sId, "info", Format("health %u of %u: retreat to %s at (%.0f %.0f %.0f)", nHealth, nMax, m_Fight.sRetreatTo.c_str(), vItem.x, vItem.y, vItem.z));
+			StartMove(cmd.move, vItem, 48.0f, Mover::kVolumes, false, false);
+		}
+		// A core dump on a ledge or behind a blocker: after 10 s or 3 failed walks, the fight goes on without it.
+		if (fNow - m_Fight.fRetreatStart > 10.0f || m_Fight.nRetreatFails > 3)
+		{
+			Log(cmd.sId, "info", "cannot reach " + m_Fight.sRetreatTo + ": the fight goes on");
+			m_Fight.mapBadItems[m_Fight.sRetreatTo] = true;
+			m_Fight.bRetreat = false;
+			cmd.move.eState = Mover::kIdle;
+			return kRunning;
+		}
+		if (FlatDist(vPos, vItem) < 100.0f || vEye.Dist(vItem) < 110.0f)
+		{
+			AimAt(vItem);
+			if (m_Fight.fAtItem < 0.0f) m_Fight.fAtItem = fNow;
+			if (fNow - m_Fight.fAtItem > 1.5f)
+			{
+				Log(cmd.sId, "info", Format("used %s: health %u of %u", m_Fight.sRetreatTo.c_str(), nHealth, nMax));
+				m_Fight.mapBadItems[m_Fight.sRetreatTo] = true;
+				m_Fight.bRetreat = false;
+				cmd.move.eState = Mover::kIdle;
+				return kRunning;
+			}
+			if (fNow - m_Fight.fActivateTime > 0.5f) m_Fight.fActivateTime = fNow;
+			if (fNow - m_Fight.fActivateTime < 0.25f) Hold(COMMAND_ID_ACTIVATE);
+		}
+		else
+		{
+			Mover::State eMove = UpdateMove(cmd.move);
+			if (eMove == Mover::kFailed || eMove == Mover::kArrived) {
+				m_Fight.nRetreatFails++;
+				StartMove(cmd.move, vItem, 48.0f, Mover::kVolumes, false, false);
+			}
+		}
+		if (bDiscReady && !bBlock) Hold(COMMAND_ID_DEFEND);
+		sResult = Format("retreating to %s, health %u of %u", m_Fight.sRetreatTo.c_str(), nHealth, nMax);
+		return kRunning;
+	}
+	if (m_Fight.bRetreat)
+	{
+		m_Fight.bRetreat = false;
+		cmd.move.eState = Mover::kIdle;
+	}
+
+	if (fNow - cmd.fValue >= 2.0f)
+	{
+		cmd.fValue = fNow;
+		Log(cmd.sId, "info", Format("fight: health %u of %u, %d enemies on the server (%d can shoot), %d in the line of fire, %d projectiles, %u core dumps, %u cover nodes", nHealth, nMax,
+			nServerEnemies, nShooters, hBest ? 1 : 0, (int)m_Fight.aProjectiles.size(), (unsigned)m_Fight.aHealth.size(), (unsigned)m_Fight.aCover.size()));
+	}
+	// Under fire at low health without a core dump: hide at a near cover node that no AI sees, for a few seconds.
+	if (fNow >= m_Fight.fCoverUntil && fHealth < fRetreat && nShooters > 0 && !m_Fight.aCover.empty())
+	{
+		size_t nCover = 0;
+		for (size_t i = 1; i < m_Fight.aCover.size(); ++i)
+		{
+			if (m_Fight.aCover[i].Dist(vPos) < m_Fight.aCover[nCover].Dist(vPos)) nCover = i;
+		}
+		if (m_Fight.aCover[nCover].Dist(vPos) < kCoverReach && fNow - m_Fight.fCoverUntil > 3.0f)
+		{
+			m_Fight.vCover = m_Fight.aCover[nCover];
+			m_Fight.fCoverUntil = fNow + 5.0f;
+			m_Fight.nRetreats++;
+			Log(cmd.sId, "info", Format("health %u of %u: take cover at (%.0f %.0f %.0f)", nHealth, nMax, m_Fight.vCover.x, m_Fight.vCover.y, m_Fight.vCover.z));
+			StartMove(cmd.move, m_Fight.vCover, 24.0f, Mover::kVolumes, false, true);
+		}
+	}
+	if (fNow < m_Fight.fCoverUntil)
+	{
+		Mover::State eMove = cmd.move.eState == Mover::kArrived ? Mover::kArrived : UpdateMove(cmd.move);
+		if (eMove == Mover::kFailed) m_Fight.fCoverUntil = fNow;
+		if (eMove == Mover::kArrived) Hold(COMMAND_ID_DUCK);
+		if (bDiscReady && !bBlock) Hold(COMMAND_ID_DEFEND);
+		sResult = "taking cover";
+		return kRunning;
+	}
+
+	if (hBest)
+	{
+		m_Fight.fLastSeen = fNow;
+		cmd.fStageTime = fNow;
+		cmd.move.eState = Mover::kIdle;
+		AimAt(vBestAim);
+		float fDist = vEye.Dist(vBestAim);
+		// A short-range weapon (the PRod, range 130) fires while held: walk in and hold the key.
+		if (!pDisc && fWeaponRange > 0.0f && fWeaponRange < kFightDistance)
+		{
+			if (fDist > fWeaponRange * 0.7f) Hold(COMMAND_ID_FORWARD);
+			if (fDist <= fWeaponRange * 1.2f) Hold(COMMAND_ID_FIRING);
+			sResult = Format("fighting at close range, %d enemies hidden", nHidden);
+			return kRunning;
+		}
+		// Keep out of the reach of a launcher (its splash) and of the melee, and inside the range of the weapon.
+		float fKeepMin = kFightDistance;
+		if (pBestThreat && (pBestThreat->fRangeMin >= 400.0f || Contains(pBestThreat->sWeapon, "launcher"))) fKeepMin = LTMAX(fKeepMin, 500.0f);
+		float fKeepMax = LTMIN(fWeaponRange > 0.0f ? fWeaponRange * 0.8f : 900.0f, 900.0f);
+		// An IC deflects a disc that comes from far: the disc closes in.
+		if (pDisc) fKeepMax = LTMIN(fKeepMax, 420.0f);
+		if (fKeepMax < fKeepMin + 100.0f) fKeepMax = fKeepMin + 100.0f;
+		float fBack = m_fYaw + MATH_PI;
+		LTVector vFwd(sinf(m_fYaw), 0.0f, cosf(m_fYaw));
+		if (FlatDist(vPos, vBestAim) < fKeepMin && HasFloorAhead(LTVector(sinf(fBack), 0.0f, cosf(fBack)))) Hold(COMMAND_ID_REVERSE);
+		else if (FlatDist(vPos, vBestAim) > fKeepMax && HasFloorAhead(vFwd)) Hold(COMMAND_ID_FORWARD);
+		// The AIs strafe when a target aims at them (DodgeVector): the bot does the same against an enemy that can shoot it.
+		if (bDodging || (pBestThreat && pBestThreat->bCanShoot) || nShooters > 0)
+		{
+			if (!bDodging && fNow > m_Fight.fDodgeUntil + 0.8f)
+			{
+				m_Fight.nDodgeSide = -m_Fight.nDodgeSide;
+				m_Fight.fDodgeUntil = fNow;
+			}
+			float fSide = m_fYaw + (m_Fight.nDodgeSide < 0 ? -MATH_HALFPI : MATH_HALFPI);
+			if (HasFloorAhead(LTVector(sinf(fSide), 0.0f, cosf(fSide)))) Hold(m_Fight.nDodgeSide < 0 ? COMMAND_ID_STRAFE_LEFT : COMMAND_ID_STRAFE_RIGHT);
+			else m_Fight.nDodgeSide = -m_Fight.nDodgeSide;
+		}
+		if (!bBlock)
+		{
+			if (pDisc)
+			{
+				// A disc flies at each press. Between two throws, the disc in the hand blocks the shots of the enemies.
+				if (fNow - m_Fight.fLastShot < 0.2f) Hold(COMMAND_ID_FIRING);
+				else if (bDiscReady && fNow - m_Fight.fLastShot > (fHealth < 0.6f && nShooters > 0 ? 1.2f : 0.6f))
+				{
+					m_Fight.fLastShot = fNow;
+					m_Fight.nShots++;
+					Hold(COMMAND_ID_FIRING);
+				}
+				else if (bDiscReady && nShooters > 0) Hold(COMMAND_ID_DEFEND);
+			}
+			else
+			{
+				Hold(COMMAND_ID_FIRING);
+				if (fNow - m_Fight.fLastShot > 0.5f)
+				{
+					m_Fight.fLastShot = fNow;
+					m_Fight.nShots++;
+				}
+			}
+		}
+		sResult = Format("fighting at %.0f, %d enemies hidden, %s", fDist, nHidden, sCounts.c_str());
+		return kRunning;
+	}
+
+	// The client lists only the characters near it. The server lists each hostile AI: walk to the nearest one.
+	if (pNearest && bChase)
+	{
+		if (cmd.move.eState == Mover::kIdle || cmd.move.eState == Mover::kFailed || cmd.move.eState == Mover::kArrived
+			|| cmd.move.vGoal.Dist(pNearest->vPos) > 200.0f)
+		{
+			StartMove(cmd.move, pNearest->vPos, 150.0f, Mover::kVolumes, false, false);
+		}
+		UpdateMove(cmd.move);
+		if (bDiscReady && !bBlock) Hold(COMMAND_ID_DEFEND);
+		cmd.fStageTime = fNow;
+		sResult = Format("chasing, %d enemies on the server", nServerEnemies);
+		return kRunning;
+	}
+	if (m_Fight.bThreatAnswer && fNow - m_Fight.fLastSeen > 2.5f)
+	{
+		sResult = Format("no enemy left within %.0f (%d hidden, %d on the server; %s)", fRadius, nHidden, nServerEnemies, sCounts.c_str());
+		return kOk;
+	}
+	return kRunning;
 }

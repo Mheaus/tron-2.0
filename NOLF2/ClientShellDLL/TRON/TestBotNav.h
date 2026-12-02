@@ -12,9 +12,18 @@ namespace TestBotNav
 {
 	struct PathPoint
 	{
+		PathPoint() : vPos(0.0f, 0.0f, 0.0f), bJump(false), cKind('m') {}
 		LTVector	vPos;		// a floor point
 		bool		bJump;		// the player must jump on the way from the last point to this one
+		// The way from the last point on an AI volume path: m (walk), u (jump up), d (drop down), o (jump over a gap),
+		// l (ladder), r (through a door).
+		char		cKind;
+		std::string	sLink;		// the AI volume link "<volume>><volume>" of the point, or empty
 	};
+	// Tests the walk from vFrom to vTo (feet points) with the player box and the stair height of the player mover:
+	// a gap, a step too high, or a stop of the box. A character does not block it. The empty string if the walk is open, else the reason.
+	// If bDoor is true, the leg passes a door of the AI volumes: a world model that stops the box does not block the leg.
+	std::string	CheckLeg(const LTVector& vFrom, const LTVector& vTo, const LTVector& vPlayerDims, bool bDoor);
 
 	// True if a damage volume is over the floor: a pus pit, a fall, a fire. Plain volume brushes (CC_VOLUME) can
 	// damage too, but most of them do not: bPlainVolumes adds them.
@@ -34,6 +43,8 @@ namespace TestBotNav
 
 	// The highest floor under the point, from fTop down 4000 units. False if none.
 	bool	FloorUnder(float x, float z, float fTop, float& fFloor);
+	// The highest floor under the box of the player (half width fHalfWidth) at the point: the player stands on it.
+	bool	BoxFloorUnder(float x, float z, float fTop, float fHalfWidth, float& fFloor);
 
 	// vFrom is the feet of the player. If bFloorGoal is false, vTo is the centre of an object: a floor
 	// from 250 under it to 200 over it is a goal. False if no path is found; sNote then tells why.

@@ -93,9 +93,10 @@ namespace
 	class PlayerProbe
 	{
 	public:
-		PlayerProbe(const LTVector& vHalfDims, bool bOn) : m_hObject(LTNULL), m_vHalfDims(vHalfDims)
+		PlayerProbe(const LTVector& vHalfDims, bool bOn) : m_hObject(LTNULL), m_vHalfDims(vHalfDims), m_fStair(kMaxStep), m_bDoorsOpen(false), m_bCharactersOpen(false)
 		{
 			if (!bOn) return;
+			g_pPhysicsLT->GetStairHeight(m_fStair);
 			ObjectCreateStruct ocs;
 			INIT_OBJECTCREATESTRUCT(ocs);
 			ocs.m_ObjectType = OT_NORMAL;
@@ -104,7 +105,7 @@ namespace
 			g_pLTClient->GetObjectPos(g_pPlayerMgr->GetMoveMgr()->GetObject(), &ocs.m_Pos);
 			m_hObject = g_pLTClient->CreateObject(&ocs);
 			if (!m_hObject) return;
-			m_vHalfDims.y = LTMAX(m_vHalfDims.y - kMaxStep * 0.5f - 1.0f, 8.0f);
+			m_vHalfDims.y = LTMAX(m_vHalfDims.y - m_fStair * 0.5f - 1.0f, 8.0f);
 			g_pPhysicsLT->SetObjectDims(m_hObject, &m_vHalfDims, 0);
 		}
 		~PlayerProbe()
@@ -116,17 +117,56 @@ namespace
 		bool IsOpen(float x0, float z0, float x1, float z1, float fFloor) const
 		{
 			if (!m_hObject) return true;
-			float y = fFloor + kMaxStep + 1.0f + m_vHalfDims.y;
+			float y = fFloor + m_fStair + 1.0f + m_vHalfDims.y;
 			LTVector vStart(x0, y, z0), vEnd(x1, y, z1), vAt;
 			g_pPhysicsLT->MoveObject(m_hObject, &vStart, MOVEOBJECT_TELEPORT);
 			g_pPhysicsLT->MoveObject(m_hObject, &vEnd, 0);
 			g_pLTClient->GetObjectPos(m_hObject, &vAt);
 			float fWant = (vEnd - vStart).Mag(), fGot = (vAt - vStart).Mag();
-			return fGot >= fWant - 2.0f;
+			if (fGot >= fWant - 2.0f) return true;
+			return (m_bDoorsOpen && IsWorldModelAhead(vAt, vEnd)) || (m_bCharactersOpen && IsCharacterNear(vAt));
 		}
+		// A door is a world model that opens when the player comes near: CheckLeg lets the box pass it.
+		void SetDoorsOpen(bool bOpen) { m_bDoorsOpen = bOpen; }
+		void SetCharactersOpen(bool bOpen) { m_bCharactersOpen = bOpen; }
 	private:
 		HOBJECT		m_hObject;
 		LTVector	m_vHalfDims;
+		float		m_fStair;	// the stair height of the player mover
+		bool		m_bDoorsOpen;
+		bool		m_bCharactersOpen;
+		// A character stops the box too, but it moves away.
+		bool IsCharacterNear(const LTVector& vAt) const
+		{
+			CSpecialFXList* pList = g_pGameClientShell->GetSFXMgr()->GetFXList(SFX_CHARACTER_ID);
+			for (int i = 0; pList && i < pList->GetSize(); ++i)
+			{
+				CSpecialFX* pFX = (*pList)[i];
+				if (!pFX || !pFX->GetServerObj() || pFX->GetServerObj() == g_pLTClient->GetClientObject()) continue;
+				LTVector vPos;
+				g_pLTClient->GetObjectPos(pFX->GetServerObj(), &vPos);
+				float dx = vPos.x - vAt.x, dz = vPos.z - vAt.z;
+				if (dx * dx + dz * dz < (m_vHalfDims.x * 2.0f + 40.0f) * (m_vHalfDims.x * 2.0f + 40.0f) && fabsf(vPos.y - vAt.y) < 120.0f) return true;
+			}
+			return false;
+		}
+		bool IsWorldModelAhead(const LTVector& vAt, const LTVector& vEnd) const
+		{
+			LTVector vDir = vEnd - vAt;
+			vDir.y = 0.0f;
+			if (vDir.MagSqr() < 1.0f) return false;
+			vDir.Normalize();
+			IntersectQuery query;
+			IntersectInfo info;
+			query.m_From = vAt;
+			query.m_To = vAt + vDir * (m_vHalfDims.x * 1.5f + 8.0f);
+			query.m_Flags = INTERSECT_OBJECTS | IGNORE_NONSOLID;
+			query.m_FilterFn = NavFilter;
+			if (!g_pLTClient->IntersectSegment(&query, &info) || !info.m_hObject) return false;
+			uint32 nType = OT_NORMAL;
+			g_pCommonLT->GetObjectType(info.m_hObject, &nType);
+			return nType == OT_WORLDMODEL && !IsMainWorld(info.m_hObject);
+		}
 	};
 
 	struct Node
@@ -356,6 +396,23 @@ bool TestBotNav::FloorUnder(float x, float z, float fTop, float& fFloor)
 	return FloorAt(x, z, fTop, fTop - 4000.0f, fFloor);
 }
 
+bool TestBotNav::BoxFloorUnder(float x, float z, float fTop, float fHalfWidth, float& fFloor)
+{
+	static const float s_aCorners[5][2] = { { 0.0f, 0.0f }, { 1.0f, 1.0f }, { -1.0f, 1.0f }, { 1.0f, -1.0f }, { -1.0f, -1.0f } };
+	float d = LTMAX(fHalfWidth - 2.0f, 0.0f);
+	bool bHit = false;
+	for (int i = 0; i < 5; ++i)
+	{
+		float fHere = 0.0f;
+		if (FloorAt(x + s_aCorners[i][0] * d, z + s_aCorners[i][1] * d, fTop, fTop - 4000.0f, fHere) && (!bHit || fHere > fFloor))
+		{
+			fFloor = fHere;
+			bHit = true;
+		}
+	}
+	return bHit;
+}
+
 namespace
 {
 	std::vector<TestBotNav::DamageVolume> g_aDamageVolumes;
@@ -377,6 +434,53 @@ std::string TestBotNav::DamageVolumeAt(float x, float fFloor, float z)
 		{
 			return v.sName;
 		}
+	}
+	return std::string();
+}
+
+std::string TestBotNav::CheckLeg(const LTVector& vFrom, const LTVector& vTo, const LTVector& vPlayerDims, bool bDoor)
+{
+	PlayerProbe probe(vPlayerDims, true);
+	probe.SetDoorsOpen(bDoor);
+	probe.SetCharactersOpen(true);
+	float fStair = kMaxStep;
+	g_pPhysicsLT->GetStairHeight(fStair);
+	// The heights of the path points are not exact: take the floors under the player box.
+	float fFromFloor = vFrom.y, fToFloor = vTo.y;
+	BoxFloorUnder(vFrom.x, vFrom.z, vFrom.y + 48.0f, vPlayerDims.x, fFromFloor);
+	BoxFloorUnder(vTo.x, vTo.z, vTo.y + 48.0f, vPlayerDims.x, fToFloor);
+	float fFlat = (float)sqrt((vTo.x - vFrom.x) * (vTo.x - vFrom.x) + (vTo.z - vFrom.z) * (vTo.z - vFrom.z));
+	int nSteps = LTMAX(1, (int)ceilf(fFlat / 16.0f));
+	float fLow = LTMIN(fFromFloor, fToFloor);
+	float fPrevX = vFrom.x, fPrevZ = vFrom.z, fPrevFloor = fFromFloor;
+	for (int n = 1; n <= nSteps; ++n)
+	{
+		float t = (float)n / (float)nSteps;
+		float x = vFrom.x + (vTo.x - vFrom.x) * t, z = vFrom.z + (vTo.z - vFrom.z) * t;
+		float fLine = fFromFloor + (fToFloor - fFromFloor) * t;
+		float fFloor = 0.0f;
+		char sz[128];
+		bool bFloor = BoxFloorUnder(x, z, LTMAX(fLine, fPrevFloor) + fStair + 4.0f, vPlayerDims.x, fFloor) && fFloor >= fLow - 48.0f;
+		// On stairs the floor can rise over the start of the ray: the ray then passes under it. Try again from the head.
+		if (!bFloor) bFloor = BoxFloorUnder(x, z, LTMAX(fLine, fPrevFloor) + vPlayerDims.y * 2.0f, vPlayerDims.x, fFloor) && fFloor >= fLow - 48.0f;
+		if (!bFloor)
+		{
+			LTSNPrintF(sz, sizeof(sz), "a gap at (%.0f %.0f)", x, z);
+			return sz;
+		}
+		if (fFloor > fPrevFloor + fStair + 2.0f)
+		{
+			LTSNPrintF(sz, sizeof(sz), "a step of %.0f at (%.0f %.0f)", fFloor - fPrevFloor, x, z);
+			return sz;
+		}
+		if (!probe.IsOpen(fPrevX, fPrevZ, x, z, LTMAX(fFloor, fPrevFloor)))
+		{
+			LTSNPrintF(sz, sizeof(sz), "the player box stops at (%.0f %.0f %.0f)", fPrevX, LTMAX(fFloor, fPrevFloor), fPrevZ);
+			return sz;
+		}
+		fPrevX = x;
+		fPrevZ = z;
+		fPrevFloor = fFloor;
 	}
 	return std::string();
 }

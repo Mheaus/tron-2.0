@@ -76,6 +76,8 @@ class CTestBot
 			uint32		nHazardRequest;	// the request for the damage volumes
 			float		fHazardTime;
 			float		fHazardWait;	// the start of a wait for a damage volume ahead to turn off, or -1
+			std::vector<std::string>	aExclude;	// the AI volume links that the player box cannot pass, for this goal
+			int			nAIPlans;	// the AI volume paths asked for this goal
 			std::string	sNote;
 		};
 
@@ -118,6 +120,68 @@ class CTestBot
 			uint8		nFlags;
 		};
 
+		// The fight data of the server (TestBotThreats) and what the fight tracks between two frames.
+		struct ThreatInfo
+		{
+			std::string	sName;
+			LTVector	vPos;
+			float		fHalfHeight;
+			float		fDist;
+			bool		bLos;
+			bool		bTargetsPlayer;
+			bool		bCanShoot;
+			float		fHealth, fMaxHealth;
+			float		fRangeMin, fRangeMax;	// AttackRangedRange of the AI brain
+			std::string	sWeapon;
+		};
+		struct Projectile
+		{
+			LTVector	vPos, vVel;
+			bool		bDisc;	// a disc: the disc of the player blocks it. A ball or a mortar must be dodged.
+		};
+		struct FightData
+		{
+			uint32		nThreatRequest;
+			float		fThreatTime;
+			bool		bThreatAnswer;
+			uint32		nCoverRequest;
+			float		fCoverTime;
+			std::vector<ThreatInfo>	aEnemies;
+			std::vector<Projectile>	aProjectiles;
+			std::vector<std::pair<std::string, LTVector> >	aHealth;	// core dumps and patch routines
+			std::vector<LTVector>	aCover;
+			std::map<HOBJECT, std::pair<LTVector, float> >	mapLast;	// the last position and time of each target
+			std::map<HOBJECT, LTVector>	mapVel;
+			HOBJECT		hTarget;
+			int			nTargetChanges;
+			int			nBlocks, nDodges, nRetreats, nShots;
+			bool		bRetreat;
+			std::string	sRetreatTo;
+			float		fLastShot;
+			float		fDodgeUntil;
+			int			nDodgeSide;
+			float		fLastSeen;
+			float		fActivateTime;
+			std::map<std::string, bool>	mapLogged;	// the AI brains already in the log
+			std::map<std::string, bool>	mapBadItems;	// the core dumps that the bot cannot reach
+			float		fRetreatStart;
+			float		fAtItem;	// the time the player came in reach of the core dump, or -1
+			float		fCoverUntil;	// the end of the stay at a cover node
+			LTVector	vCover;
+			bool		bBlockNow;
+			LTVector	vBlockAt;	// the projectile that the block faces
+			int			nRetreatFails;
+			float		fLastHealth;
+			float		fBigHit;	// the largest loss of health in one hit, as a fraction of the maximum
+		};
+		FightData	m_Fight;
+		Status	UpdateFight(Command& cmd, std::string& sResult);
+		Status	UpdateFightStep(Command& cmd, std::string& sResult);
+		void	ReadThreats();
+		// The point to aim at on the hit box of a character, with the lead for the projectile speed. False if no point of
+		// the hit box has a clear line of fire: a wall or another character is in the way.
+		bool	FindAimPoint(HOBJECT hTarget, LTVector& vAim);
+		bool	HasLineOfFire(const LTVector& vFrom, const LTVector& vTo, HOBJECT hTarget) const;
 		void	ReadCommandFile();
 		void	AddCommand(const std::string& sLine);
 		void	StartCommand(Command& cmd);
@@ -139,8 +203,17 @@ class CTestBot
 
 		void	StartMove(Mover& move, const LTVector& vGoal, float fRadius, Mover::Mode eMode, bool bWalk, bool bFloorGoal);
 		void	SetPath(Mover& move, const std::vector<TestBotNav::PathPoint>& aPath);
+		// Asks the server for a path on the AI volumes, without the excluded links.
+		void	RequestAIPath(Mover& move);
+		// A grid path where the AI volume path does not serve: it logs the reason and counts it.
+		bool	FallBackToGrid(Mover& move, const std::string& sWhy, std::vector<TestBotNav::PathPoint>& aPath);
+		// Excludes the link of the current point and asks the server again. False if the link is unknown or after too many tries.
+		bool	AvoidLink(Mover& move, const std::string& sWhy);
+		// The log prefix of a grid plan for one leg. On an AI volume path it is a fallback: it counts it.
+		std::string	LegFallback(Mover& move, const std::string& sWhy);
 		bool	PlanGrid(Mover& move, const LTVector& vGoal, bool bFloorGoal, std::vector<TestBotNav::PathPoint>& aPath);
 		Mover::State	UpdateMove(Mover& move);
+		Mover::State	UpdateMoveStep(Mover& move);
 		// Asks the server for the damage volumes now and then, and gives the answer to TestBotNav. True after an answer.
 		bool	UpdateDamageVolumes(Mover& move, float fEvery);
 
@@ -193,6 +266,11 @@ class CTestBot
 		float		m_fMaxClimb;	// the highest ledge that a jump reaches: the planner climbs it
 		float		m_fMaxGap;		// the longest jump over a gap: the planner jumps it
 		bool		m_bRun;			// "speed run": the player runs, whatever the "Always run" option
+		int			m_nAIPaths;		// the AI volume paths that the bot walked
+		int			m_nFallbacks;	// the grid paths where the AI volume path did not serve
+		int			m_nPathFails;	// the walks that failed
+		int			m_nDeaths;
+		bool		m_bWasDead;
 };
 
 #endif
