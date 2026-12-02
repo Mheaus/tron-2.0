@@ -5584,6 +5584,19 @@ void CAIHumanStateAttack::Update()
 	}
 	else {
 		GetAI()->EnableNodeTracking( kTrack_AimAt, hTarget );
+#ifdef _TRONBUILD
+		// Retail 0x101ec567: near the target the AI stops the node tracking. At the limit of the
+		// tracking, or without it, the AI turns its body to the target.
+		const LTFLOAT fNear = 2.0f * GetAI()->GetDims().y;
+		if ( GetAI()->GetPosition().DistSqr( GetAI()->GetTarget()->GetVisiblePosition() ) < fNear * fNear )
+		{
+			GetAI()->DisableNodeTracking();
+		}
+		if ( GetAI()->IsNodeTrackingAtLimit() || !GetAI()->IsNodeTrackingEnabled() )
+		{
+			GetAI()->FaceTarget();
+		}
+#endif
 	}
 
 	// Reload if we should
