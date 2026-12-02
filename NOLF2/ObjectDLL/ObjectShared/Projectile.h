@@ -201,6 +201,7 @@ class CProjectile : public GameBase
 
 		// Retail ProjectileNewCollision (0x1011df08, 0x1011e8f0): a touch makes a record, and the next
 		// update handles the records, the nearest first. The handled record stops the processing.
+	public :
 		struct CollisionRecord
 		{
 			LTObjRef		hObject;
@@ -211,6 +212,8 @@ class CProjectile : public GameBase
 			LTVector		vLastVel;
 			CollisionInfo	cInfo;
 		};
+
+	protected :
 
 		// A class that has no port of its retail HandleCollision returns false.
 		virtual bool UsesCollisionQueue() const { return true; }

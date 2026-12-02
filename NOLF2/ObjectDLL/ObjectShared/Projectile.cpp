@@ -2847,6 +2847,52 @@ void CProjectile::ImpactDamageObject(HOBJECT hDamager, HOBJECT hObj)
 
 
 // ----------------------------------------------------------------------- //
+#ifdef _TRONBUILD
+static void SaveCollisionRecord( ILTMessage_Write *pMsg, CProjectile::CollisionRecord const& rec )
+{
+	SAVE_HOBJECT( rec.hObject );
+	SAVE_VECTOR( rec.iInfo.m_Point );
+	SAVE_VECTOR( rec.iInfo.m_Plane.m_Normal );
+	SAVE_FLOAT( rec.iInfo.m_Plane.m_Dist );
+	SAVE_HOBJECT( rec.iInfo.m_hObject );
+	SAVE_DWORD( rec.iInfo.m_hPoly.m_nWorldIndex );
+	SAVE_DWORD( rec.iInfo.m_hPoly.m_nPolyIndex );
+	SAVE_DWORD( rec.iInfo.m_SurfaceFlags );
+	SAVE_FLOAT( rec.fInstDamage );
+	SAVE_FLOAT( rec.fDistSqr );
+	SAVE_VECTOR( rec.vLastPos );
+	SAVE_VECTOR( rec.vLastVel );
+	SAVE_VECTOR( rec.cInfo.m_Plane.m_Normal );
+	SAVE_FLOAT( rec.cInfo.m_Plane.m_Dist );
+	SAVE_HOBJECT( rec.cInfo.m_hObject );
+	SAVE_DWORD( rec.cInfo.m_hPoly.m_nWorldIndex );
+	SAVE_DWORD( rec.cInfo.m_hPoly.m_nPolyIndex );
+	SAVE_VECTOR( rec.cInfo.m_vStopVel );
+}
+
+static void LoadCollisionRecord( ILTMessage_Read *pMsg, CProjectile::CollisionRecord &rec )
+{
+	LOAD_HOBJECT( rec.hObject );
+	LOAD_VECTOR( rec.iInfo.m_Point );
+	LOAD_VECTOR( rec.iInfo.m_Plane.m_Normal );
+	LOAD_FLOAT( rec.iInfo.m_Plane.m_Dist );
+	LOAD_HOBJECT( rec.iInfo.m_hObject );
+	LOAD_DWORD( rec.iInfo.m_hPoly.m_nWorldIndex );
+	LOAD_DWORD( rec.iInfo.m_hPoly.m_nPolyIndex );
+	LOAD_DWORD( rec.iInfo.m_SurfaceFlags );
+	LOAD_FLOAT( rec.fInstDamage );
+	LOAD_FLOAT( rec.fDistSqr );
+	LOAD_VECTOR( rec.vLastPos );
+	LOAD_VECTOR( rec.vLastVel );
+	LOAD_VECTOR( rec.cInfo.m_Plane.m_Normal );
+	LOAD_FLOAT( rec.cInfo.m_Plane.m_Dist );
+	LOAD_HOBJECT( rec.cInfo.m_hObject );
+	LOAD_DWORD( rec.cInfo.m_hPoly.m_nWorldIndex );
+	LOAD_DWORD( rec.cInfo.m_hPoly.m_nPolyIndex );
+	LOAD_VECTOR( rec.cInfo.m_vStopVel );
+}
+#endif
+
 //
 //	ROUTINE:	CProjectile::Save
 //
@@ -2903,6 +2949,16 @@ void CProjectile::Save(ILTMessage_Write *pMsg, uint32 dwSaveFlags)
 	SAVE_BOOL(m_bCorrode);
 	SAVE_FLOAT(m_fCorrodeDamage);
 	SAVE_FLOAT(m_fCorrodeDuration);
+	SAVE_BYTE( (uint8)m_Collisions.size() );
+	for ( std::list< CollisionRecord >::const_iterator it = m_Collisions.begin(); it != m_Collisions.end(); ++it )
+	{
+		SaveCollisionRecord( pMsg, *it );
+	}
+	SAVE_bool( m_bProcessingCollisions );
+	SAVE_bool( m_bTouchWithoutPoint );
+	SAVE_bool( m_bHitBoxMissed );
+	SAVE_VECTOR( m_vLastPos );
+	SAVE_VECTOR( m_vLastVel );
 #endif
 }
 
@@ -2983,6 +3039,28 @@ void CProjectile::Load(ILTMessage_Read *pMsg, uint32 dwLoadFlags)
 		LOAD_BOOL(m_bCorrode);
 		LOAD_FLOAT(m_fCorrodeDamage);
 		LOAD_FLOAT(m_fCorrodeDuration);
+	}
+	m_Collisions.clear();
+	if( g_pVersionMgr->GetCurrentSaveVersion( ) >= CVersionMgr::kSaveVersion__TronProjectileCollisions )
+	{
+		uint8 nCollisions = 0;
+		LOAD_BYTE( nCollisions );
+		for ( uint8 i = 0; i < nCollisions; ++i )
+		{
+			CollisionRecord rec;
+			LoadCollisionRecord( pMsg, rec );
+			m_Collisions.push_back( rec );
+		}
+		LOAD_bool( m_bProcessingCollisions );
+		LOAD_bool( m_bTouchWithoutPoint );
+		LOAD_bool( m_bHitBoxMissed );
+		LOAD_VECTOR( m_vLastPos );
+		LOAD_VECTOR( m_vLastVel );
+	}
+	else
+	{
+		g_pLTServer->CPrint( "Projectile %s: old save without the touch queue, the last move is the current one", GetObjectName( m_hObject ) );
+		StoreLastMove();
 	}
 #endif
 }
