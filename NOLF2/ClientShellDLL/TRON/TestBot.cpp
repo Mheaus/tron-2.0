@@ -2333,8 +2333,14 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 	}
 	if (v == "weapon")
 	{
-		if (a.empty()) return kFail;
 		CClientWeapon* pCurrent = GetCurrentWeapon();
+		if (a.empty())
+		{
+			const AMMO* pAmmo = pCurrent ? g_pWeaponMgr->GetAmmo(pCurrent->GetAmmoId()) : LTNULL;
+			sResult = "current " + (pCurrent ? WeaponName(pCurrent->GetWeaponId()) : std::string("none")) + " ammo " +
+				(pAmmo && pAmmo->szName ? pAmmo->szName : "none");
+			return kOk;
+		}
 		if (cmd.nStage == 0)
 		{
 			int nFound = -1;
