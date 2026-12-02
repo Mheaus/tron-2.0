@@ -671,11 +671,7 @@ void CProjectile::Update()
 #ifdef _TRONBUILD
 	if ( CollisionQueueOn() )
 	{
-		m_bProcessingCollisions = true;
-		ProcessCollisions();
-		m_bProcessingCollisions = false;
-		m_bTouchWithoutPoint = false;
-		m_bHitBoxMissed = false;
+		RunCollisionQueue();
 	}
 	else
 #endif
@@ -1051,6 +1047,15 @@ bool CProjectile::CollisionQueueOn() const
 {
 	ProjectileInitFileGlobals();
 	return UsesCollisionQueue() && 0.0f != g_vtProjectileNewCollision.GetFloat();
+}
+
+void CProjectile::RunCollisionQueue()
+{
+	m_bProcessingCollisions = true;
+	ProcessCollisions();
+	m_bProcessingCollisions = false;
+	m_bTouchWithoutPoint = false;
+	m_bHitBoxMissed = false;
 }
 
 void CProjectile::StoreLastMove()

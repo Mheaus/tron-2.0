@@ -222,6 +222,7 @@ class CProjectile : public GameBase
 
 		// The collision of the handled record, else the last collision of the engine.
 		void StoreLastMove();
+		void RunCollisionQueue();
 		void GetImpactCollision( CollisionInfo &info ) const;
 
 		bool IsFiredFromObject( HOBJECT hObj ) const;
