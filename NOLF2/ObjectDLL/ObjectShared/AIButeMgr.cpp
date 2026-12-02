@@ -496,7 +496,11 @@ void CAIButeMgr::SetBrain(int iBrain)
 	m_aBrains[iBrain].fDodgeProjectileCheckTime 		= CButeTools::GetValidatedDouble (m_buteMgr, s_aTagName,"DodgeProjectileCheckTime");
 	m_aBrains[iBrain].fDodgeProjectileCheckChance		= CButeTools::GetValidatedDouble (m_buteMgr, s_aTagName,"DodgeProjectileCheckChance");
 	m_aBrains[iBrain].fDodgeProjectileDelayTime 		= CButeTools::GetValidatedDouble (m_buteMgr, s_aTagName,"DodgeProjectileDelayTime");
+#ifdef _TRONBUILD
+	m_aBrains[iBrain].fDodgeProjectileFleeChance		= 0.0f;
+#else
 	m_aBrains[iBrain].fDodgeProjectileFleeChance		= CButeTools::GetValidatedDouble (m_buteMgr, s_aTagName,"DodgeProjectileFleeChance");
+#endif
 
 	m_aBrains[iBrain].fAttackRangedRangeMin 			= (LTFLOAT)CButeTools::GetValidatedRange (m_buteMgr, s_aTagName,"AttackRangedRange").GetMin();
 	m_aBrains[iBrain].fAttackRangedRangeMax 			= (LTFLOAT)CButeTools::GetValidatedRange (m_buteMgr, s_aTagName,"AttackRangedRange").GetMax();
@@ -512,7 +516,11 @@ void CAIButeMgr::SetBrain(int iBrain)
 	m_aBrains[iBrain].fAttackGrenadeThrowTime			= CButeTools::GetValidatedDouble (m_buteMgr, s_aTagName,"AttackGrenadeThrowTime");
 	m_aBrains[iBrain].fAttackGrenadeThrowChance 		= CButeTools::GetValidatedDouble (m_buteMgr, s_aTagName,"AttackGrenadeThrowChance");
 	m_aBrains[iBrain].fAttackCoverCheckTime 			= CButeTools::GetValidatedDouble (m_buteMgr, s_aTagName,"AttackCoverCheckTime");
+#ifdef _TRONBUILD
+	m_aBrains[iBrain].fAttackCoverCheckChance			= 0.0f;
+#else
 	m_aBrains[iBrain].fAttackCoverCheckChance			= CButeTools::GetValidatedDouble (m_buteMgr, s_aTagName,"AttackCoverCheckChance");
+#endif
 	m_aBrains[iBrain].fAttackSoundTimeMin				= CButeTools::GetValidatedDouble (m_buteMgr, s_aTagName,"AttackSoundTimeMin");
 	m_aBrains[iBrain].bAttackWhileMoving				= CButeTools::GetValidatedBool (m_buteMgr, s_aTagName,"AttackWhileMoving");
 
