@@ -241,6 +241,7 @@ bool Device::CreateBackBuffer()
         m_pp.BackBufferFormat = D3DFMT_X8R8G8B8;
     if (!m_nHiDPIScale)
         m_nHiDPIScale = MeasureHiDPIScale(m_pWindow);
+    Log("back buffer %ux%u, %u pixels per point", m_pp.BackBufferWidth, m_pp.BackBufferHeight, m_nHiDPIScale);
     m_pBackBuffer = new Surface(this, Surface::kBackBuffer, m_pp.BackBufferWidth, m_pp.BackBufferHeight,
                                 m_pp.BackBufferFormat, D3DPOOL_DEFAULT, D3DUSAGE_RENDERTARGET, m_nHiDPIScale);
     glGenTextures(1, &m_pBackBuffer->m_glRenderTex);
