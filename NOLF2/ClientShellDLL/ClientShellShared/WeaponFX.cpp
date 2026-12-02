@@ -175,7 +175,11 @@ LTBOOL CWeaponFX::Init(SFXCREATESTRUCT* psfxCreateStruct)
 
 	if (!g_cvarFlyByRadius.IsInitted())
 	{
+#ifdef _TRONBUILD
+		g_cvarFlyByRadius.Init(g_pLTClient, "FlyByRadius", NULL, 300.0f);
+#else
 		g_cvarFlyByRadius.Init(g_pLTClient, "FlyByRadius", NULL, 600.0f);
+#endif
 	}
 
 	if (!g_vtBloodSplatsMinNum.IsInitted())
