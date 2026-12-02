@@ -120,6 +120,56 @@ class CTestBot
 			uint8		nFlags;
 		};
 
+		// The fight data of the server (TestBotThreats) and what the fight tracks between two frames.
+		struct ThreatInfo
+		{
+			std::string	sName;
+			LTVector	vPos;
+			float		fHalfHeight;
+			float		fDist;
+			bool		bLos;
+			bool		bTargetsPlayer;
+			bool		bCanShoot;
+			float		fHealth, fMaxHealth;
+			float		fRangeMin, fRangeMax;	// AttackRangedRange of the AI brain
+			std::string	sWeapon;
+		};
+		struct Projectile
+		{
+			LTVector	vPos, vVel;
+		};
+		struct FightData
+		{
+			uint32		nThreatRequest;
+			float		fThreatTime;
+			bool		bThreatAnswer;
+			uint32		nCoverRequest;
+			float		fCoverTime;
+			std::vector<ThreatInfo>	aEnemies;
+			std::vector<Projectile>	aProjectiles;
+			std::vector<std::pair<std::string, LTVector> >	aHealth;	// core dumps and patch routines
+			std::vector<LTVector>	aCover;
+			std::map<HOBJECT, std::pair<LTVector, float> >	mapLast;	// the last position and time of each target
+			std::map<HOBJECT, LTVector>	mapVel;
+			HOBJECT		hTarget;
+			int			nTargetChanges;
+			int			nBlocks, nDodges, nRetreats, nShots;
+			bool		bRetreat;
+			std::string	sRetreatTo;
+			float		fLastShot;
+			float		fDodgeUntil;
+			int			nDodgeSide;
+			float		fLastSeen;
+			float		fActivateTime;
+			std::map<std::string, bool>	mapLogged;	// the AI brains already in the log
+		};
+		FightData	m_Fight;
+		Status	UpdateFight(Command& cmd, std::string& sResult);
+		void	ReadThreats();
+		// The point to aim at on the hit box of a character, with the lead for the projectile speed. False if no point of
+		// the hit box has a clear line of fire: a wall or another character is in the way.
+		bool	FindAimPoint(HOBJECT hTarget, LTVector& vAim);
+		bool	HasLineOfFire(const LTVector& vFrom, const LTVector& vTo, HOBJECT hTarget) const;
 		void	ReadCommandFile();
 		void	AddCommand(const std::string& sLine);
 		void	StartCommand(Command& cmd);

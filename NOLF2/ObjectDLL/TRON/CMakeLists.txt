@@ -389,7 +389,8 @@ add_library(${PROJECT_NAME} SHARED
     ../../Shared/TRON/CircuitButeMgr.cpp
     LightCycleSinglePlayerMissionMgr.cpp
     TestBotServer.cpp
-    TestBotAIPath.cpp)
+    TestBotAIPath.cpp
+    TestBotThreats.cpp)
 
 set_target_properties(${PROJECT_NAME}
     PROPERTIES OUTPUT_NAME Object

@@ -124,7 +124,7 @@ namespace
 			g_pLTClient->GetObjectPos(m_hObject, &vAt);
 			float fWant = (vEnd - vStart).Mag(), fGot = (vAt - vStart).Mag();
 			if (fGot >= fWant - 2.0f) return true;
-			return m_bDoorsOpen && IsWorldModelAhead(vAt, vEnd);
+			return m_bDoorsOpen && (IsWorldModelAhead(vAt, vEnd) || IsCharacterNear(vAt));
 		}
 		// A door is a world model that opens when the player comes near: CheckLeg lets the box pass it.
 		void SetDoorsOpen(bool bOpen) { m_bDoorsOpen = bOpen; }
@@ -133,6 +133,21 @@ namespace
 		LTVector	m_vHalfDims;
 		float		m_fStair;	// the stair height of the player mover
 		bool		m_bDoorsOpen;
+		// A character stops the box too, but it moves away.
+		bool IsCharacterNear(const LTVector& vAt) const
+		{
+			CSpecialFXList* pList = g_pGameClientShell->GetSFXMgr()->GetFXList(SFX_CHARACTER_ID);
+			for (int i = 0; pList && i < pList->GetSize(); ++i)
+			{
+				CSpecialFX* pFX = (*pList)[i];
+				if (!pFX || !pFX->GetServerObj() || pFX->GetServerObj() == g_pLTClient->GetClientObject()) continue;
+				LTVector vPos;
+				g_pLTClient->GetObjectPos(pFX->GetServerObj(), &vPos);
+				float dx = vPos.x - vAt.x, dz = vPos.z - vAt.z;
+				if (dx * dx + dz * dz < (m_vHalfDims.x * 2.0f + 40.0f) * (m_vHalfDims.x * 2.0f + 40.0f) && fabsf(vPos.y - vAt.y) < 120.0f) return true;
+			}
+			return false;
+		}
 		bool IsWorldModelAhead(const LTVector& vAt, const LTVector& vEnd) const
 		{
 			LTVector vDir = vEnd - vAt;

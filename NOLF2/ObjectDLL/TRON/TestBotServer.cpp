@@ -15,6 +15,7 @@
 #include "CharacterMgr.h"
 #include "VolumeBrush.h"
 #include "TestBotAIPath.h"
+#include "TestBotThreats.h"
 #include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -494,6 +495,13 @@ namespace
 			for (const char* sz = szArgs + nArgsUsed; sscanf(sz, "%255s%n", szLink, &nLinkUsed) == 1; sz += nLinkUsed) req.aExclude.push_back(szLink);
 			bool bOk = TestBotAIPath::Find(pPlayer ? pPlayer->m_hObject : LTNULL, req, sOut);
 			SendReply(hClient, nId, bOk, LTNULL, sOut);
+			return;
+		}
+		if (sVerb == "threats" || sVerb == "cover")
+		{
+			float fRadius = (float)atof(szArgs);
+			if (fRadius <= 0.0f) fRadius = 2000.0f;
+			SendReply(hClient, nId, true, LTNULL, sVerb == "threats" ? TestBotThreats::Describe(pPlayer, fRadius) : TestBotThreats::DescribeCover(pPlayer, fRadius));
 			return;
 		}
 		if (sVerb == "aivolumes")

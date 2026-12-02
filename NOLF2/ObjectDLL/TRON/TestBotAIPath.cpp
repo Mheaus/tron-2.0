@@ -23,6 +23,9 @@ namespace
 	// A start or a goal off the volumes snaps to a volume this near, on the floor plane.
 	const float kStartSnap = 600.0f;
 	const float kGoalSnap = 600.0f;
+	// A start or a goal farther off goes to the nearest volume within this, and walks the rest off the volumes.
+	const float kFarSnap = 2500.0f;
+	const float kFarHeight = 400.0f;
 	// The height of an object centre over its floor, at most.
 	const float kObjectAbove = 250.0f;
 
@@ -214,6 +217,16 @@ namespace
 		return fDefault;
 	}
 
+	// The floor point of the volume nearest to vPos.
+	LTVector ClampFloor(AIVolume* pVolume, const LTVector& vPos, HOBJECT hPlayer)
+	{
+		LTVector vMin, vMax;
+		Bounds(pVolume, vMin, vMax);
+		LTVector v(LTCLAMP(vPos.x, vMin.x + 16.0f, LTMAX(vMax.x - 16.0f, vMin.x + 16.0f)), Bottom(pVolume), LTCLAMP(vPos.z, vMin.z + 16.0f, LTMAX(vMax.z - 16.0f, vMin.z + 16.0f)));
+		v.y = FloorAt(v, Bottom(pVolume) + 40.0f, Bottom(pVolume), hPlayer);
+		return v;
+	}
+
 	struct Point
 	{
 		char		cKind;
@@ -266,6 +279,10 @@ bool TestBotAIPath::Find(HOBJECT hPlayer, const Request& req, std::string& sOut)
 	FindVolumes(aVolumes, req.vFrom, 48.0f, 48.0f, kStartSnap, aStarts);
 	if (req.bFloorGoal) FindVolumes(aVolumes, req.vTo, 48.0f, 48.0f, kGoalSnap, aGoals);
 	else FindVolumes(aVolumes, req.vTo, 64.0f, kObjectAbove, kGoalSnap, aGoals);
+	// Off the volumes, the path goes to the nearest volume. The walk off the volumes is the first or the last leg.
+	bool bStartOff = aStarts.empty(), bGoalOff = aGoals.empty();
+	if (bStartOff) FindVolumes(aVolumes, req.vFrom, kFarHeight, kFarHeight, kFarSnap, aStarts);
+	if (bGoalOff) FindVolumes(aVolumes, req.vTo, kFarHeight, kFarHeight, kFarSnap, aGoals);
 	if (aStarts.empty() || aGoals.empty())
 	{
 		AppendF(sOut, "the %s is off the AI volumes", aStarts.empty() ? "start" : "goal");
@@ -368,6 +385,15 @@ bool TestBotAIPath::Find(HOBJECT hPlayer, const Request& req, std::string& sOut)
 	float fWidth = 2.0f * vDims.x * 1.25f;
 	std::vector<Point> aPoints;
 	LTVector vLast = req.vFrom;
+	if (bStartOff)
+	{
+		Point pEdge;
+		pEdge.cKind = 'm';
+		pEdge.sLink = "-";
+		pEdge.v = ClampFloor(pStart, req.vFrom, hPlayer);
+		aPoints.push_back(pEdge);
+		vLast = pEdge.v;
+	}
 	for (size_t i = 0; i + 1 < aChain.size(); ++i)
 	{
 		AIVolume* pCur = aChain[i];
@@ -408,6 +434,14 @@ bool TestBotAIPath::Find(HOBJECT hPlayer, const Request& req, std::string& sOut)
 		aPoints.push_back(p);
 		vLast = vEntry;
 	}
+	if (bGoalOff)
+	{
+		Point pEdge;
+		pEdge.cKind = 'm';
+		pEdge.sLink = "-";
+		pEdge.v = ClampFloor(pGoal, req.vTo, hPlayer);
+		aPoints.push_back(pEdge);
+	}
 	Point pEnd;
 	pEnd.cKind = 'm';
 	pEnd.v = req.vTo;
@@ -421,5 +455,6 @@ bool TestBotAIPath::Find(HOBJECT hPlayer, const Request& req, std::string& sOut)
 	}
 	AppendF(sOut, ";AI volumes %s to %s, %u volumes", ::ToString(pStart->GetName()), ::ToString(pGoal->GetName()), (unsigned)aChain.size());
 	if (fStartSnap > 0.0f || fGoalSnap > 0.0f) AppendF(sOut, ", snapped %.0f at the start and %.0f at the goal", fStartSnap, fGoalSnap);
+	if (bStartOff || bGoalOff) AppendF(sOut, ", the %s is off the volumes", bStartOff ? (bGoalOff ? "start and the goal" : "start") : "goal");
 	return true;
 }
