@@ -368,6 +368,9 @@ include_directories(../ClientShellShared
     ${SDL2_INCLUDE_DIRS}
     ../../ClientRes/TRON)
 
+add_dependencies(${PROJECT_NAME} TronGitCommit)
+target_include_directories(${PROJECT_NAME} PRIVATE ${TRON_GIT_COMMIT_DIR})
+
 target_link_libraries(${PROJECT_NAME}
     LIB_MFCStub
     LIB_StdLith

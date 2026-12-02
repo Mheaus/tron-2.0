@@ -37,10 +37,14 @@ Run these commands from the repository root.
 2. Build the engine and Tron:
 
    ```sh
-   docker run --rm --platform linux/arm64 -v "$PWD":/src -w /src lithtech-tron-build:arm64 bash -c '
+   docker run --rm --platform linux/arm64 -e LT_GIT_COMMIT="$(tools/tron/git-commit.sh)" -v "$PWD":/src -w /src \
+     lithtech-tron-build:arm64 bash -c '
      cmake -S . -B build-tron-arm64 -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TRON=ON -DBUILD_NOLF2=OFF &&
      ninja -C build-tron-arm64'
    ```
+
+   `LT_GIT_COMMIT` gives the commit of the build: git in the container cannot read the `.git` of a
+   worktree. The game logs the commit and writes it next to each save (`docs/save-versions.md`).
 
 3. Link the build and the retail data into a run dir (`build-tron-arm64/rundir`):
 

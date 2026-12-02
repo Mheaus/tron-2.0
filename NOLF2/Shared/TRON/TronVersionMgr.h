@@ -28,6 +28,9 @@ class CTronVersionMgr : public CVersionMgr
 		virtual const char* GetNetVersion();
 		virtual const char* GetNetGameName();
 		virtual LTGUID const* GetBuildGuid();
+
+		// The short git commit of the build, with -dirty if the source had changes.
+		static const char* GetBuildCommit();
 };
 
 #endif // _TRONVERSIONMGR_H_
