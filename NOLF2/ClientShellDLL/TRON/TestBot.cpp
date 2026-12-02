@@ -2355,6 +2355,8 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			}
 			cmd.nValue = nSlot;
 			cmd.nChosenSlot = nSlot;
+			cmd.sValue = Format("; the window showed the corruption line %s, slot %d marked %s", bin.ShowsCorruption() ? "yes" : "no",
+				nSlot + 1, bin.IsSlotWarned(nSlot) ? "yes" : "no");
 			SendCommandOn(COMMAND_ID_CHOOSE_1 + nSlot);
 			SendCommandOff(COMMAND_ID_CHOOSE_1 + nSlot);
 			cmd.nStage = 6;
@@ -2370,7 +2372,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			{
 				if (bDone)
 				{
-					sResult = Format("downloaded slot %d (%s) from %s", cmd.nValue + 1, pszItem, cmd.sTarget.c_str());
+					sResult = Format("downloaded slot %d (%s) from %s%s", cmd.nValue + 1, pszItem, cmd.sTarget.c_str(), cmd.sValue.c_str());
 					// Close the window as the Escape key does.
 					g_pDecision->Choose(MAX_DECISION_CHOICES);
 					return kOk;
@@ -2383,7 +2385,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 				return kRunning;
 			}
 			// The window closes after the last download.
-			sResult = Format("downloaded slot %d from %s; the bin window closed", cmd.nValue + 1, cmd.sTarget.c_str());
+			sResult = Format("downloaded slot %d from %s; the bin window closed%s", cmd.nValue + 1, cmd.sTarget.c_str(), cmd.sValue.c_str());
 			return kOk;
 		}
 		return kRunning;
@@ -2924,11 +2926,12 @@ std::string CTestBot::DescribeClient()
 				const char* pszItem = LTNULL;
 				bool bDownloading, bDone, bHave;
 				if (!g_pDecision->GetArchiveBin().GetSlot(i, pszItem, bDownloading, bDone, bHave)) continue;
-				s += Format("%s{\"slot\":%d,\"item\":%s,\"downloading\":%s,\"done\":%s,\"have\":%s}", bFirstSlot ? "" : ",", i + 1, JsonString(pszItem).c_str(),
-					bDownloading ? "true" : "false", bDone ? "true" : "false", bHave ? "true" : "false");
+				s += Format("%s{\"slot\":%d,\"item\":%s,\"downloading\":%s,\"done\":%s,\"have\":%s,\"warn\":%s}", bFirstSlot ? "" : ",", i + 1, JsonString(pszItem).c_str(),
+					bDownloading ? "true" : "false", bDone ? "true" : "false", bHave ? "true" : "false",
+					g_pDecision->GetArchiveBin().IsSlotWarned(i) ? "true" : "false");
 				bFirstSlot = false;
 			}
-			s += "]";
+			s += Format("],\"binCorruption\":%s", g_pDecision->GetArchiveBin().ShowsCorruption() ? "true" : "false");
 		}
 		else
 		{

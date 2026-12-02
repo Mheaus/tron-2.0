@@ -55,6 +55,9 @@ public:
 	// The test bot reads the slots. False for an empty slot.
 	bool	GetSlot(int nSlot, const char*& pszItem, bool& bDownloading, bool& bDone, bool& bHave) const;
 	float	GetRadius() const { return m_fRadius; }
+	// The test bot reads what the virus scan shows: the corruption line and the marked rows.
+	bool	ShowsCorruption() const { return m_bCorruption; }
+	bool	IsSlotWarned(int nSlot) const { return nSlot >= 0 && nSlot < ARCHIVEBIN_SLOTS && m_Rows[nSlot].bValid && m_Rows[nSlot].bWarn; }
 
 private:
 	struct Row
