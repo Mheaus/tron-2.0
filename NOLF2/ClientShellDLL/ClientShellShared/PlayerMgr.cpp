@@ -2781,6 +2781,35 @@ void CPlayerMgr::UpdateCameraZoom()
 
     float fFovXZoomed, fZoomDist;
 
+#ifdef _TRONBUILD
+	// Retail 0x100a4554: the first level is FOVZoomLOL with the LOL in the hand, else FOVZoomTriangulate1.
+	// A zoom-in step goes from the last level (retail 0x100a45c3), not from the normal FOV.
+	IClientWeaponBase *pZoomWeapon = m_pClientWeaponMgr ? m_pClientWeaponMgr->GetCurrentClientWeapon() : LTNULL;
+	WEAPON const *pZoomWeaponData = pZoomWeapon ? pZoomWeapon->GetWeapon() : LTNULL;
+	bool const bLOLZoom = pZoomWeaponData && !stricmp( pZoomWeaponData->szName, "LOL" );
+	float const fZoomFirst = bLOLZoom ? g_pLayoutMgr->GetFloat( "HUDLayout0", "FOVZoomLOL" ) : g_pLayoutMgr->GetFloat( "HUDLayout0", "FOVZoomTriangulate1", FOVX_ZOOMED );
+	if (m_bZoomingIn && m_nZoomView == 1)
+	{
+		fFovXZoomed	= DEG2RAD(fZoomFirst);
+		fZoomDist	= DEG2RAD(g_vtFOVXNormal.GetFloat()) - fFovXZoomed;
+	}
+	else if (m_bZoomingIn && m_nZoomView == 2)
+	{
+		fFovXZoomed	= DEG2RAD(FOVX_ZOOMED1);
+		fZoomDist	= DEG2RAD(fZoomFirst) - fFovXZoomed;
+	}
+	else if (m_bZoomingIn && m_nZoomView == 3)
+	{
+		fFovXZoomed	= DEG2RAD(FOVX_ZOOMED2);
+		fZoomDist	= DEG2RAD(FOVX_ZOOMED1) - fFovXZoomed;
+	}
+	else if (!m_bZoomingIn && m_nZoomView == 0)
+	{
+		fFovXZoomed	= DEG2RAD(g_vtFOVXNormal.GetFloat());
+		fZoomDist	= fFovXZoomed - DEG2RAD(fZoomFirst);
+	}
+	else
+#endif
 	if (m_bZoomingIn)
 	{
 		if (m_nZoomView == 1)
