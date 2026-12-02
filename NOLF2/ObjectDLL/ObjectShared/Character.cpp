@@ -2456,7 +2456,25 @@ void CCharacter::HandleModelString(ArgList* pArgList)
 	}
 	else if ( tok == s_cTok_KEY_SET_DIMS )
 	{
+#ifdef _TRONBUILD
+		// Retail Tron: SETDIMS without a value takes the user dims of the current animation.
+		// The Seeker uses it to go from 160 260 160 to 30 30 30 when it moves under the ground.
+		if( pArgList->argc < 2 )
+		{
+			HMODELANIM hCurAnim = INVALID_ANI;
+			LTVector vAnimDims;
+			if( LT_OK != g_pModelLT->GetCurAnim( m_hObject, MAIN_TRACKER, hCurAnim ) ||
+				LT_OK != g_pCommonLT->GetModelAnimUserDims( m_hObject, &vAnimDims, hCurAnim ))
+			{
+				g_pLTServer->CPrint( "CCharacter %s: SETDIMS cannot get the current animation. The dims do not change.", GetObjectName( m_hObject ));
+				return;
+			}
+			SetDims( &vAnimDims );
+			return;
+		}
+#else
 		if (pArgList->argc < 2) return;
+#endif
 
 		// Set up so we can set one or more dims...
 
