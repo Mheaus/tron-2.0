@@ -276,6 +276,8 @@ CTestBot::CTestBot()
 	m_nGuardRequest = 0;
 	m_fGuardPoll = m_fGuardQuietUntil = -100.0f;
 	m_nGuardHealth = 0;
+	m_nHurtHealth = m_nHurtLost = 0;
+	m_nHurtRequest = 0;
 	m_bGuardFight = false;
 	m_fEnergyReserve = 0.0f;
 	m_bSkipCinematics = true;
@@ -355,6 +357,7 @@ void CTestBot::Update()
 	{
 		std::string sResult;
 		UpdateGuard();
+		UpdateHurtLog();
 		Status eStatus = kRunning;
 		if (m_bGuardFight)
 		{
@@ -410,6 +413,35 @@ void CTestBot::Update()
 	if (m_bFireLatched) Hold(COMMAND_ID_FIRING);
 	ApplyControls();
 	WriteStatus(false);
+}
+
+// A loss of health outside a fight and outside a guard poll: the log names the last damager on the server.
+void CTestBot::UpdateHurtLog()
+{
+	const std::string& v = m_Current.sVerb;
+	if (v == "fight" || m_bGuardFight || (m_bGuard && m_nGuardHealth > 0) || !IsPlaying() || g_pPlayerMgr->IsPlayerDead())
+	{
+		m_nHurtHealth = 0;
+		return;
+	}
+	uint32 nHealth = g_pPlayerStats->GetHealth();
+	if (m_nHurtHealth > nHealth && !m_nHurtRequest)
+	{
+		m_nHurtLost = m_nHurtHealth - nHealth;
+		m_nHurtRequest = SendRequest("threats 100");
+	}
+	m_nHurtHealth = nHealth;
+	const Reply* pReply = m_nHurtRequest ? GetReply(m_nHurtRequest) : LTNULL;
+	if (!pReply || !pReply->bDone) return;
+	m_nHurtRequest = 0;
+	std::istringstream in(pReply->sText);
+	std::string sLine;
+	while (std::getline(in, sLine))
+	{
+		char szName[128] = "";
+		int nType = 0;
+		if (sscanf(sLine.c_str(), "L %127s %d", szName, &nType) == 2) Log(m_Current.sId, "info", Format("%u health lost, last damager %s, damage type %d", m_nHurtLost, szName, nType));
+	}
 }
 
 void CTestBot::UpdateGuard()
@@ -3432,6 +3464,14 @@ void CTestBot::ReadThreats()
 				{
 					fi.sName = szName;
 					fi.bSees = nSees != 0;
+					// A Finder moves on a path: its velocity comes from the last report.
+					fi.vVel = LTVector(0.0f, 0.0f, 0.0f);
+					std::map<std::string, std::pair<LTVector, float> >::iterator itLast = m_Fight.mapFinderLast.find(fi.sName);
+					if (itLast != m_Fight.mapFinderLast.end() && Now() - itLast->second.second > 0.05f && Now() - itLast->second.second < 1.0f)
+					{
+						fi.vVel = (fi.vPos - itLast->second.first) / (Now() - itLast->second.second);
+					}
+					m_Fight.mapFinderLast[fi.sName] = std::make_pair(fi.vPos, Now());
 					m_Fight.aFinders.push_back(fi);
 					std::string sKey = Format("Finder %s, clear line to the player %d", szName, nSees);
 					if (!m_Fight.mapLogged[sKey])
@@ -3907,7 +3947,8 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 			m_Fight.mapLogged["shoot " + fi.sName] = true;
 			Log(cmd.sId, "info", Format("shoot the Finder %s (hitscan), health %.0f", fi.sName.c_str(), fi.fHealth));
 		}
-		vBestAim = fi.vPos;
+		float fRelease = m_Fight.nReleases > 0 ? m_Fight.fReleaseSum / (float)m_Fight.nReleases : 0.3f;
+		vBestAim = fi.vPos + fi.vVel * (fi.vPos.Dist(vEye) / kPlayerDiscSpeed + fRelease);
 		bRezzerTarget = bFinderTarget = true;
 		break;
 	}

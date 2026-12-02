@@ -167,6 +167,7 @@ class CTestBot
 			LTVector	vPos;
 			bool		bSees;		// a clear line from the Finder to the player: it can fire
 			float		fHealth;
+			LTVector	vVel;
 		};
 		struct Rezzer
 		{
@@ -276,6 +277,7 @@ class CTestBot
 			// The AIs that keep the block on after the deflect state, without a disc in the clip: the time since then.
 			// A disc does no damage to them. After kStuckBlockTime the fight leaves them.
 			std::map<std::string, float>	mapStuckBlock;
+			std::map<std::string, std::pair<LTVector, float> >	mapFinderLast;	// the last position of each Finder, and its time
 		};
 		FightData	m_Fight;
 		float		m_fAreaKeepMax;	// the most that this fight backs off from an area damage projectile (fight areakeep <units>)
@@ -320,6 +322,7 @@ class CTestBot
 		std::string	FightCounts() const;
 		// guard on: a walk stops while an enemy can shoot the player, and the fight runs first.
 		void	UpdateGuard();
+		void	UpdateHurtLog();
 		bool		m_bGuard;
 		float		m_fGuardRadius;
 		bool		m_bGuardNoRezzer;	// "guard on <radius> norezzer": the guard fights go to no security rezzer
@@ -327,6 +330,9 @@ class CTestBot
 		float		m_fGuardPoll;
 		float		m_fGuardQuietUntil;
 		uint32		m_nGuardHealth;	// the health at the last guard poll
+		uint32		m_nHurtHealth;	// the health at the last frame, outside a fight
+		uint32		m_nHurtLost;
+		int			m_nHurtRequest;
 		bool		m_bGuardFight;
 		Command		m_GuardCmd;
 		float		m_fEnergyReserve;	// reserve <energy>: the fight keeps this energy for the level (a binary bit)
