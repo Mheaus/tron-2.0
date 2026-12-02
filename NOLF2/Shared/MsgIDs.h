@@ -216,7 +216,6 @@ enum SwitchingWorldsState
 #define MID_CONTINUOUS_FIRE_RELEASE				195	// Client to player object (object message): the fire key of a continuous fire weapon goes up. uint8 damage type. Retail id 140.
 #define MID_HIT_BY_CORRUPTION					196	// Server to client: infected ammo hits the player, or TESTHITBYCORRUPTION. No data. Retail id 151.
 #define MID_TESTBOT							220	// Both ways: the test bot (LT_TESTBOT). Not in retail.
-#define MID_OBTAIN_SUBROUTINE_WEAPON			221	// Client to player object (object message): uint8 weapon id. The player picks a weapon of an installed subroutine that the arsenal does not have. Not in retail.
 #endif
 
 #define MID_SAVE_GAME                           181
