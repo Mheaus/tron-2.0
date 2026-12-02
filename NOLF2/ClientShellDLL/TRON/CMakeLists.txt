@@ -14,6 +14,7 @@ add_library(${PROJECT_NAME} SHARED
     RetailStrings.cpp
     ArchiveBinItemText.cpp
     HUDArchiveBin.cpp
+    DuplicateSubDialog.cpp
     ../ClientShellShared/ActivateObjectFX.cpp
     ../../Shared/ActivateTypeMgr.cpp
     ../../Shared/Animator.cpp
