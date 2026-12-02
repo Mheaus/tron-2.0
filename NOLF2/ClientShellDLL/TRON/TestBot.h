@@ -141,11 +141,19 @@ class CTestBot
 			float		fThrownMin, fThrownMax, fMeleeMax, fBurstMin, fBurstMax;
 			int			nDamage, nAreaRadius, nProjectileSpeed;
 			std::string	sState;
+			LTVector	vVel;	// the velocity of the AI on the server
 		};
 		struct Projectile
 		{
 			LTVector	vPos, vVel;
 			bool		bDisc;	// a disc: the disc of the player blocks it. A ball or a mortar must be dodged.
+			std::string	sFirer;
+		};
+		struct Rezzer
+		{
+			std::string	sName;
+			LTVector	vPos;
+			bool		bDisabled, bCanDisable, bSpawning;
 		};
 		struct FightData
 		{
@@ -159,6 +167,11 @@ class CTestBot
 			std::vector<std::pair<std::string, LTVector> >	aHealth;	// core dumps and patch routines
 			std::vector<float>	aHealthGives;	// the health that each item of aHealth gives now, -1 for a patch without end
 			std::vector<LTVector>	aCover;
+			std::vector<Rezzer>	aRezzers;
+			std::string	sRezzerTo;	// the rezzer that the fight walks to, to disable it
+			float		fRezzerStart;
+			float		fAtRezzer;
+			int			nRezzers;	// the rezzers that the bot disabled
 			std::map<HOBJECT, std::pair<LTVector, float> >	mapLast;	// the last position and time of each target
 			std::map<HOBJECT, LTVector>	mapVel;
 			HOBJECT		hTarget;
@@ -187,6 +200,24 @@ class CTestBot
 			LTVector	vStart;	// the player position at the start of the fight
 			float		fNotPlaying;	// the start of a time out of play (a window, a cinematic), or -1
 			bool		bNotPlayingLogged;
+			float		fStartTime;
+			std::map<std::string, float>	mapEnemyHealth;	// the last health of each enemy on the server
+			int			nHits;		// the health drops of the enemies
+			float		fDamageDealt;
+			float		fHealthLost;	// the health that the player lost, in points
+			uint32		nLastHealthPoints;
+			float		fPressTime;	// the press of the last throw, or -1 after the disc left the hand
+			float		fReleaseSum;	// the time from the press to the release of each throw
+			int			nReleases;
+			float		fAimErrorSum;	// the distance from the aim point to the target at each release
+			int			nWaits;		// the throws that waited for the disc of an IC to fly
+			float		fApproachUntil;
+			float		fLastWait;
+			float		fLastSwitch;
+			bool		bReserveLogged;
+			int			nSwitchTo;	// the weapon of the last change, or -1
+			std::map<int, bool>	mapBadWeapons;	// the weapons that a change did not select
+			bool		bWeaponsLogged;
 		};
 		FightData	m_Fight;
 		float		m_fAreaKeepMax;	// the most that this fight backs off from an area damage projectile (fight areakeep <units>)
@@ -203,6 +234,22 @@ class CTestBot
 		// not lead onto a teleport pad.
 		bool	InLeash(const LTVector& vDir) const;
 		bool	HasLineOfFire(const LTVector& vFrom, const LTVector& vTo, HOBJECT hTarget) const;
+		// The weapons of the player with their retail data, one per line.
+		std::string	DescribeWeapons() const;
+		// The best weapon of the player for a target at this distance: -1 if no weapon fits.
+		int		ChooseWeapon(float fDist, bool bThreat) const;
+		const ThreatInfo*	ThreatOf(HOBJECT hObj) const;
+		std::string	FightCounts() const;
+		// guard on: a walk stops while an enemy can shoot the player, and the fight runs first.
+		void	UpdateGuard();
+		bool		m_bGuard;
+		float		m_fGuardRadius;
+		uint32		m_nGuardRequest;
+		float		m_fGuardPoll;
+		float		m_fGuardQuietUntil;
+		bool		m_bGuardFight;
+		Command		m_GuardCmd;
+		float		m_fEnergyReserve;	// reserve <energy>: the fight keeps this energy for the level (a binary bit)
 		void	ReadCommandFile();
 		void	AddCommand(const std::string& sLine);
 		void	StartCommand(Command& cmd);
