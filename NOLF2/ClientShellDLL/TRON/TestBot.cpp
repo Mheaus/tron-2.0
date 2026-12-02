@@ -519,18 +519,20 @@ void CTestBot::UpdateCinematic()
 		std::string& sList = nCanSkip ? sCanSkip : sFixed;
 		sList += (sList.empty() ? "" : " ") + sName;
 	}
-	if (m_bSkipCinematics && !sCanSkip.empty())
+	const bool bRiding = CLightCycleClientMgr::Instance().IsLocalRiding();
+	if (m_bSkipCinematics && !bRiding && !sCanSkip.empty())
 	{
 		if (m_sCinematicLogged != sCanSkip) Log(sId, "info", "skip cinematic " + sCanSkip);
 		m_sCinematicLogged = sCanSkip;
 		// Retail: Space in a cinematic sends an activation, and the server sends SKIP to each Camera that is on.
+		// If the last Camera stops, the same activation goes on and takes the player off a vehicle: a light cycle too.
 		if (!g_pInterfaceMgr->OnKeyDown(SDLK_SPACE, 0)) g_pPlayerMgr->OnKeyDown(SDLK_SPACE, 0);
 		return;
 	}
 	std::string sAll = sCanSkip + (sCanSkip.empty() || sFixed.empty() ? "" : " ") + sFixed;
 	if (!sAll.empty() && m_sCinematicLogged != sAll)
 	{
-		Log(sId, "info", "cinematic " + sAll + (m_bSkipCinematics ? " cannot be skipped" : " plays"));
+		Log(sId, "info", "cinematic " + sAll + (m_bSkipCinematics ? (bRiding ? " plays: the player rides a light cycle" : " cannot be skipped") : " plays"));
 		m_sCinematicLogged = sAll;
 	}
 }
