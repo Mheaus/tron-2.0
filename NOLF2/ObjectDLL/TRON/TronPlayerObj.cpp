@@ -276,6 +276,27 @@ void CTronPlayerObj::ObtainSubroutineWeapon( uint8 nWeaponId )
 		g_pLTServer->CPrint( "ObtainSubroutineWeapon: weapon %d is not a player weapon of a subroutine. Refused.", (int)nWeaponId );
 		return;
 	}
+	// The client checks the primitive and the subroutine. The server checks again the primitive, which it gave.
+	CWeapon *pPrimitive = LTNULL;
+	if ( pWeapon->szPrimitiveType && pWeapon->szPrimitiveType[0] )
+	{
+		for ( int nId = 0; nId < g_pWeaponMgr->GetNumWeapons(); ++nId )
+		{
+			WEAPON const *pCandidate = g_pWeaponMgr->GetWeapon( (uint8)nId );
+			if ( pCandidate && pCandidate->bIsPlayerPrimitive && pCandidate->szPrimitiveType &&
+				 !stricmp( pCandidate->szPrimitiveType, pWeapon->szPrimitiveType ) )
+			{
+				pPrimitive = m_pPlayerAttachments ? m_pPlayerAttachments->GetWeapon( (uint8)nId ) : LTNULL;
+				break;
+			}
+		}
+	}
+	if ( !pPrimitive || !pPrimitive->Have() )
+	{
+		g_pLTServer->CPrint( "ObtainSubroutineWeapon: the player does not have the %s primitive of %s. Refused.",
+			pWeapon->szPrimitiveType ? pWeapon->szPrimitiveType : "(none)", pWeapon->szName );
+		return;
+	}
 	g_pLTServer->CPrint( "ObtainSubroutineWeapon: the player gets %s (subroutine %s).", pWeapon->szName, pWeapon->szSubroutineNeeded );
 	char szName[128];
 	SAFE_STRCPY( szName, pWeapon->szName );
