@@ -3829,7 +3829,12 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		if (pDisc && !bRezzerTarget && !m_bClassic)
 		{
 			UpdateFireLine(vEye, vBestAim);
-			bLineBlocked = fNow - m_Fight.fLineTime < 0.4f && m_Fight.vLineAim.Dist(vBestAim) < 64.0f && m_Fight.anLine[0] != 0;
+			// The disc leaves the hand at the release, 0.15 to 0.35 s after the press: a strafe moves the eye to one side by then.
+			LTVector vMove = g_pPlayerMgr->GetMoveMgr()->GetVelocity();
+			float fRelease = m_Fight.nReleases > 0 ? m_Fight.fReleaseSum / (float)m_Fight.nReleases : 0.25f;
+			float fSideMove = vMove.Dot(m_Fight.vLineSide) * fRelease;
+			int nMoveSide = fSideMove > kLineStep * 0.4f ? 1 : (fSideMove < -kLineStep * 0.4f ? 2 : 0);
+			bLineBlocked = fNow - m_Fight.fLineTime < 0.4f && m_Fight.vLineAim.Dist(vBestAim) < 64.0f && (m_Fight.anLine[0] != 0 || (nMoveSide && m_Fight.anLine[nMoveSide] != 0));
 			if (!bLineBlocked) m_Fight.fLineHeldSince = -1.0f;
 			else
 			{
