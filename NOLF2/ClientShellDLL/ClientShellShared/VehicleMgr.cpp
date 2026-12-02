@@ -225,12 +225,28 @@ LTBOOL CVehicleMgr::Init()
 	g_vtLightCycleVel.Init(g_pLTClient, "LightCycleVel", NULL, 800.0f);
 	g_vtLightCycleGridSize.Init(g_pLTClient, "LightCycleGridSize", NULL, 1.0f);
 
+#ifdef _TRONBUILD
+	g_vtSnowmobileAccel.Init(g_pLTClient, "SnowmobileAccel", NULL, 4000.0f);
+#else
 	g_vtSnowmobileAccel.Init(g_pLTClient, "SnowmobileAccel", NULL, 3000.0f);
+#endif
 	g_vtSnowmobileAccelTime.Init(g_pLTClient, "SnowmobileAccelTime", NULL, 3.0f);
+#ifdef _TRONBUILD
+	g_vtSnowmobileMaxDecel.Init(g_pLTClient, "SnowmobileDecelMax", LTNULL, 30.0f);
+#else
 	g_vtSnowmobileMaxDecel.Init(g_pLTClient, "SnowmobileDecelMax", LTNULL, 22.5f);
+#endif
+#ifdef _TRONBUILD
+	g_vtSnowmobileDecel.Init(g_pLTClient, "SnowmobileDecel", LTNULL, 50.0f);
+#else
 	g_vtSnowmobileDecel.Init(g_pLTClient, "SnowmobileDecel", LTNULL, 37.5f);
+#endif
     g_vtSnowmobileDecelTime.Init(g_pLTClient, "SnowmobileDecelTime", LTNULL, 0.5f);
+#ifdef _TRONBUILD
+	g_vtSnowmobileMaxBrake.Init(g_pLTClient, "SnowmobileBrakeMax", LTNULL, 150.0f);
+#else
 	g_vtSnowmobileMaxBrake.Init(g_pLTClient, "SnowmobileBrakeMax", LTNULL, 112.5f);
+#endif
     g_vtSnowmobileBrakeTime.Init(g_pLTClient, "SnowmobileBrakeTime", LTNULL, 1.0f);
 
     g_vtSnowmobileMinTurnAccel.Init(g_pLTClient, "SnowmobileMinTurnAccel", LTNULL, 0.0f);
@@ -284,8 +300,16 @@ LTBOOL CVehicleMgr::Init()
 	g_vtVehicleTurnRate.Init(g_pLTClient, "VehicleTurnRate", NULL, 3.5f);
  	g_vtVehicleInitialTurnRate.Init(g_pLTClient, "VehicleInitialTurnRate", NULL, 1.0f);
 
+#ifdef _TRONBUILD
+	g_vtVehicleMouseMinYawBuffer.Init(g_pLTClient, "VehicleMouseMinYawBuffer", NULL, 5.0f);
+#else
 	g_vtVehicleMouseMinYawBuffer.Init(g_pLTClient, "VehicleMouseMinYawBuffer", NULL, 2.0f);
+#endif
+#ifdef _TRONBUILD
+	g_vtVehicleMouseMaxYawBuffer.Init(g_pLTClient, "VehicleMouseMaxYawBuffer", NULL, 45.0f);
+#else
 	g_vtVehicleMouseMaxYawBuffer.Init(g_pLTClient, "VehicleMouseMaxYawBuffer", NULL, 35.0f);
+#endif
 
 	g_vtVehicleMaxHeadOffsetX.Init(g_pLTClient, "VehicleHeadMaxOffsetX", NULL, 0.0f);
 	g_vtVehicleMaxHeadOffsetY.Init(g_pLTClient, "VehicleHeadMaxOffsetY", NULL, 0.0f);
@@ -306,8 +330,16 @@ LTBOOL CVehicleMgr::Init()
 	g_vtVehicleCamContourExtraDimsX.Init( g_pLTClient, "VehicleCamCountourExtraDimsX", LTNULL, 48.0f );
 	g_vtVehicleCamContourExtraDimsZ.Init( g_pLTClient, "VehicleCamCountourExtraDimsZ", LTNULL, 64.0f );
 	g_vtVehicleContourMaxRotation.Init( g_pLTClient, "VehicleContourMaxRotation", LTNULL, 65.0f );
+#ifdef _TRONBUILD
+	g_vtVehicleCamContourMaxRotation.Init( g_pLTClient, "VehicleCamContourMaxRotation", LTNULL, 5.0f );
+#else
 	g_vtVehicleCamContourMaxRotation.Init( g_pLTClient, "VehicleCamContourMaxRotation", LTNULL, 3.5f );
+#endif
+#ifdef _TRONBUILD
+	g_vtVehicleContourRate.Init( g_pLTClient, "VehicleContourRate", LTNULL, 0.3f );
+#else
 	g_vtVehicleContourRate.Init( g_pLTClient, "VehicleContourRate", LTNULL, 0.4f );
+#endif
 	g_vtVehicleContour.Init( g_pLTClient, "VehicleContour", LTNULL, 1.0f );
 
 	m_VehicleModelOffsetMgr.Init();
