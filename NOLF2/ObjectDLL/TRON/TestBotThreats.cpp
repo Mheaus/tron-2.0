@@ -201,7 +201,7 @@ std::string TestBotThreats::Describe(CPlayerObj* pPlayer, float fRadius)
 		EnumAnimProp eAction = pAnim ? pAnim->GetCurrentProp(kAPG_WeaponAction) : kAP_None;
 		bool bFireLocked = pAnim && pAnim->IsLocked() && (eAction == kAP_Fire || eAction == kAP_FireSecondary);
 		LTVector vTorso = pAI->GetTorsoForward();
-		AppendF(s, "E %s %.0f %.0f %.0f %.0f %.0f %.0f %.0f %.0f %d %d %d %.0f %.0f %.0f %.0f %s %d %d %.0f %.0f %.0f %.2f %.2f %d %d %d %s %d %.3f %.3f\n", NameOf(pAI->m_hObject).c_str(),
+		AppendF(s, "E %s %.0f %.0f %.0f %.0f %.0f %.0f %.0f %.0f %d %d %d %.0f %.0f %.0f %.0f %s %d %d %.0f %.0f %.0f %.2f %.2f %d %d %d %s %d %.3f %.3f %d %d\n", NameOf(pAI->m_hObject).c_str(),
 			vPos.x, vPos.y, vPos.z, vVel.x, vVel.y, vVel.z, vDims.y, vPos.Dist(vPlayer),
 			ClearLine(aHostiles[i].vEye, vPlayer, pPlayer->m_hObject) ? 1 : 0, bTargetsPlayer ? 1 : 0, bCanShoot ? 1 : 0,
 			pAI->GetDestructible()->GetHitPoints(), pAI->GetDestructible()->GetMaxHitPoints(),
@@ -210,7 +210,7 @@ std::string TestBotThreats::Describe(CPlayerObj* pPlayer, float fRadius)
 			pBrain ? pBrain->fAttackMeleeRangeMax : 0.0f, pData ? pData->fAIMinBurstInterval : 0.0f, pData ? pData->fAIMaxBurstInterval : 0.0f,
 			pAmmo ? pAmmo->nInstDamage : 0, pAmmo ? pAmmo->nAreaDamageRadius : 0,
 			pAmmo && pAmmo->pProjectileFX ? pAmmo->pProjectileFX->nVelocity : 0, pAI->GetState() ? pAI->GetState()->GetName() : "-",
-			bFireLocked ? 1 : 0, vTorso.x, vTorso.z);
+			bFireLocked ? 1 : 0, vTorso.x, vTorso.z, pAI->GetPrimaryWeapon() ? pAI->GetPrimaryWeapon()->GetAmmoInClip() : -1, pAI->IsDefending() ? 1 : 0);
 	}
 
 	static HCLASS s_hProjectile = g_pLTServer->GetClass("CProjectile");

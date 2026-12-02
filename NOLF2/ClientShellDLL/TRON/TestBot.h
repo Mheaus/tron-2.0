@@ -149,6 +149,10 @@ class CTestBot
 			bool		bFireLocked;	// a locked fire animation: the shot goes along vTorso if the player is more than 30 degrees off it
 			LTVector	vTorso;		// the flat torso forward of the AI
 			int			nClass;		// EWeaponClass of the weapon of the AI
+			// The ammo in the clip of the primary weapon (-1: none), and the block of the AI. An IC blocks a disc only with a disc
+			// in its clip (CAIGoalDeflect::HandleGoalSenseTrigger): its disc is out between its throw and its catch.
+			int			nClip;
+			bool		bDefending;
 		};
 		struct Projectile
 		{
@@ -230,6 +234,12 @@ class CTestBot
 			int			nReleases;
 			float		fAimErrorSum;	// the distance from the aim point to the target at each release
 			int			nWaits;		// the throws that waited for the disc of an IC to fly
+			int			nClipHolds;	// the throws that waited while the target held its disc (its block was ready)
+			float		fLastClipHold;
+			bool		bDiscAway;
+			int			nImpactsAtPress;	// the disc impacts on the server at the last press
+			float		fLastRecall;
+			int			nRecalls;
 			float		fApproachUntil;
 			float		fLastWait;
 			float		fLastSwitch;
@@ -300,6 +310,9 @@ class CTestBot
 		// The best weapon of the player for a target at this distance: -1 if no weapon fits.
 		int		ChooseWeapon(float fDist, bool bThreat) const;
 		const ThreatInfo*	ThreatOf(HOBJECT hObj) const;
+		bool					BlocksDisc(const ThreatInfo& t) const;
+		int						DiscImpacts() const;
+		std::string				ClipText(const std::string& sName) const;
 		std::string	FightCounts() const;
 		// guard on: a walk stops while an enemy can shoot the player, and the fight runs first.
 		void	UpdateGuard();
