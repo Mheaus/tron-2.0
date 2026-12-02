@@ -497,6 +497,12 @@ namespace
 			SendReply(hClient, nId, bOk, LTNULL, sOut);
 			return;
 		}
+		if (sVerb == "aidata")
+		{
+			float fRadius = (float)atof(szArgs);
+			SendReply(hClient, nId, true, LTNULL, TestBotThreats::DescribeAIData(pPlayer, fRadius > 0.0f ? fRadius : 3000.0f));
+			return;
+		}
 		if (sVerb == "threats" || sVerb == "cover")
 		{
 			float fRadius = (float)atof(szArgs);

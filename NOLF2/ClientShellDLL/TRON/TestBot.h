@@ -133,6 +133,12 @@ class CTestBot
 			float		fHealth, fMaxHealth;
 			float		fRangeMin, fRangeMax;	// AttackRangedRange of the AI brain
 			std::string	sWeapon;
+			// The retail AI data: the AI weapon type (1 ranged, 2 melee, 3 thrown), the range status of the brain for it
+			// (0 ok, 1 too close, 2 too far, -1 no target), the thrown and melee ranges, the burst interval and the ammo damage.
+			int			nAIWeaponType, nRangeStatus;
+			float		fThrownMin, fThrownMax, fMeleeMax, fBurstMin, fBurstMax;
+			int			nDamage;
+			std::string	sState;
 		};
 		struct Projectile
 		{
@@ -163,6 +169,7 @@ class CTestBot
 			float		fLastSeen;
 			float		fActivateTime;
 			std::map<std::string, bool>	mapLogged;	// the AI brains already in the log
+			uint32		nDataRequest;	// the retail data of the AIs (aidata), asked when a new AI type comes
 			std::map<std::string, bool>	mapBadItems;	// the core dumps that the bot cannot reach
 			float		fRetreatStart;
 			float		fAtItem;	// the time the player came in reach of the core dump, or -1

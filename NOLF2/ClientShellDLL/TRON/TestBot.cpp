@@ -34,6 +34,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <sstream>
 
 namespace
 {
@@ -43,6 +44,7 @@ namespace
 	const float kStuckProgress		= 12.0f;	// the progress of a check under this is no progress
 	const float kWaypointRadius		= 24.0f;
 	const float kFightDistance		= 320.0f;	// the fight backs off from a nearer enemy
+	const float kOffAim				= 0.44f;	// 25 degrees in radians: out of the 18 degree cone of CAIBrain::CharacterIsAimingAtMe
 	const float kStepUp				= 40.0f;	// a waypoint higher than the feet by this is a climb: the bot jumps
 	const float kGapDrop			= 160.0f;	// no floor this far under the next step is a gap: the bot jumps
 	const int kUseStands			= 4;		// use: the faces of the object that it tries to aim from
@@ -1324,6 +1326,30 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		const Reply* pReply = GetReply(cmd.nRequest);
 		if (!pReply || !pReply->bDone) return kRunning;
 		sResult = pReply->sText;
+		return pReply->bOk ? kOk : kFail;
+	}
+	if (v == "aidata")
+	{
+		if (!cmd.nRequest) cmd.nRequest = SendRequest("aidata " + (a.empty() ? std::string("3000") : a[0]));
+		const Reply* pReply = GetReply(cmd.nRequest);
+		if (!pReply || !pReply->bDone) return kRunning;
+		sResult = pReply->sText;
+		CClientWeapon* pWeapon = GetCurrentWeapon();
+		const WEAPON* w = pWeapon ? pWeapon->GetWeapon() : LTNULL;
+		const AMMO* pAmmo = pWeapon ? pWeapon->GetAmmo() : LTNULL;
+		if (w)
+		{
+			sResult += Format("PLAYER weapon=%s range=%d fireDelay=%u energy=%.1f-%.1f", w->szName, w->nRange, w->m_nFireDelay, pAmmo ? pAmmo->fEnergyRequiredMin : 0.0f,
+				pAmmo ? pAmmo->fEnergyRequiredMax : 0.0f);
+			if (pAmmo) sResult += Format(" ammo=%s damage=%d speed=%d", pAmmo->szName, pAmmo->nInstDamage, pAmmo->pProjectileFX ? pAmmo->pProjectileFX->nVelocity : 0);
+			if (w->Defense.bValid)
+			{
+				sResult += Format(" defend=%.2f-%.2f max=%.2f ramp=%.2f/%.2f orient=%.2f-%.2f dead=%.2f maxzone=%.2f", w->Defense.fStartDefendPercentage,
+					w->Defense.fEndDefendPercentage, w->Defense.fMaxDefendPercentage, w->Defense.fRampUpTimePercent, w->Defense.fRampDownTimePercent,
+					w->Defense.fOrientationMinDefense, w->Defense.fOrientationMaxDefense, w->Defense.fOrientationDeadZone, w->Defense.fOrientationMaxZone);
+			}
+		}
+		std::replace(sResult.begin(), sResult.end(), '\n', ';');
 		return pReply->bOk ? kOk : kFail;
 	}
 	if (v == "hazards" || v == "aivolumes")
@@ -2798,15 +2824,17 @@ void CTestBot::ReadThreats()
 			const char* szEnd = strchr(sz, '\n');
 			std::string sLine(sz, szEnd ? (size_t)(szEnd - sz) : strlen(sz));
 			sz = szEnd ? szEnd + 1 : sz + strlen(sz);
-			char szName[128] = "", szWeapon[64] = "", szClass[64] = "";
+			char szName[128] = "", szWeapon[64] = "", szClass[64] = "", szState[64] = "";
 			LTVector v, vVel;
 			if (sLine[0] == 'E')
 			{
 				ThreatInfo t;
 				int nLos = 0, nTargets = 0, nShoot = 0;
-				if (sscanf(sLine.c_str(), "E %127s %f %f %f %f %f %f %f %f %d %d %d %f %f %f %f %63s", szName, &t.vPos.x, &t.vPos.y, &t.vPos.z,
+				if (sscanf(sLine.c_str(), "E %127s %f %f %f %f %f %f %f %f %d %d %d %f %f %f %f %63s %d %d %f %f %f %f %f %d %63s", szName, &t.vPos.x, &t.vPos.y, &t.vPos.z,
 					&vVel.x, &vVel.y, &vVel.z, &t.fHalfHeight, &t.fDist, &nLos, &nTargets, &nShoot, &t.fHealth, &t.fMaxHealth,
-					&t.fRangeMin, &t.fRangeMax, szWeapon) != 17) continue;
+					&t.fRangeMin, &t.fRangeMax, szWeapon, &t.nAIWeaponType, &t.nRangeStatus, &t.fThrownMin, &t.fThrownMax, &t.fMeleeMax, &t.fBurstMin, &t.fBurstMax,
+					&t.nDamage, szState) != 26) continue;
+					t.sState = szState;
 				t.sName = szName;
 				t.sWeapon = szWeapon;
 				t.bLos = nLos != 0;
@@ -2819,6 +2847,7 @@ void CTestBot::ReadThreats()
 					m_Fight.mapLogged[sKey] = true;
 					Log(m_bCurrent ? m_Current.sId : "-", "info", Format("AI %s: weapon %s, AttackRangedRange %.0f to %.0f, health %.0f", szName, szWeapon,
 						t.fRangeMin, t.fRangeMax, t.fMaxHealth));
+					if (!m_Fight.nDataRequest) m_Fight.nDataRequest = SendRequest("aidata 3000");
 				}
 			}
 			else if (sLine[0] == 'P')
@@ -2835,6 +2864,25 @@ void CTestBot::ReadThreats()
 			{
 				if (sscanf(sLine.c_str(), "H %127s %f %f %f %63s", szName, &v.x, &v.y, &v.z, szClass) == 5) m_Fight.aHealth.push_back(std::make_pair(std::string(szName), v));
 			}
+		}
+	}
+	const Reply* pData = m_Fight.nDataRequest ? GetReply(m_Fight.nDataRequest) : LTNULL;
+	if (pData && pData->bDone)
+	{
+		m_Fight.nDataRequest = 0;
+		std::istringstream in(pData->sText);
+		std::string sLine;
+		while (std::getline(in, sLine))
+		{
+			size_t nBrain = sLine.find(" template=");
+			size_t nGoals = sLine.find(" goalset=");
+			if (nBrain == std::string::npos) continue;
+			std::string sKey = "data" + sLine.substr(nBrain, nGoals == std::string::npos ? std::string::npos : nGoals - nBrain);
+			size_t nState = sKey.find(" state=");
+			if (nState != std::string::npos) sKey.erase(nState, sKey.find(' ', nState + 1) - nState);
+			if (m_Fight.mapLogged[sKey]) continue;
+			m_Fight.mapLogged[sKey] = true;
+			Log(m_bCurrent ? m_Current.sId : "-", "info", "retail " + sLine);
 		}
 	}
 	if (!m_Fight.nThreatRequest && Now() - m_Fight.fThreatTime >= 0.2f)
@@ -3163,7 +3211,13 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		m_Fight.fLastSeen = fNow;
 		cmd.fStageTime = fNow;
 		cmd.move.eState = Mover::kIdle;
+		float fThrowGap = fHealth < 0.6f && nShooters > 0 ? 1.2f : 0.6f;
+		bool bThrowNow = pDisc && !bBlock && bDiscReady && fNow - m_Fight.fLastShot > fThrowGap;
 		AimAt(vBestAim);
+		// An AI shuffles aside when the player faces it within 18 degrees (CAIBrain::CharacterIsAimingAtMe, every
+		// DodgeVectorCheckTime). Between two throws, the view stays off the target; it turns to the target for the throw.
+		bool bReleasing = pDisc && fNow - m_Fight.fLastShot < 1.0f && !DiscState::IsAway(pDisc);
+		if (pDisc && !bThrowNow && !bReleasing) SetView(m_fYaw + kOffAim * (float)m_Fight.nDodgeSide, m_fPitch);
 		float fDist = vEye.Dist(vBestAim);
 		// A short-range weapon (the PRod, range 130) fires while held: walk in and hold the key.
 		if (!pDisc && fWeaponRange > 0.0f && fWeaponRange < kFightDistance)
@@ -3202,7 +3256,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 			{
 				// A disc flies at each press. Between two throws, the disc in the hand blocks the shots of the enemies.
 				if (fNow - m_Fight.fLastShot < 0.2f) Hold(COMMAND_ID_FIRING);
-				else if (bDiscReady && fNow - m_Fight.fLastShot > (fHealth < 0.6f && nShooters > 0 ? 1.2f : 0.6f))
+				else if (bThrowNow)
 				{
 					m_Fight.fLastShot = fNow;
 					m_Fight.nShots++;

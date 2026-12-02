@@ -6,10 +6,15 @@
 #include "AIButeMgr.h"
 #include "AITarget.h"
 #include "AINode.h"
+#include "AIGoalAbstract.h"
+#include "AIGoalMgr.h"
+#include "AIGoalButeMgr.h"
+#include "AIState.h"
 #include "CharacterMgr.h"
 #include "CharacterAlignment.h"
 #include "Projectile.h"
 #include "Weapon.h"
+#include "FXButeMgr.h"
 #include "ServerUtilities.h"
 #include <stdarg.h>
 #include <stdio.h>
@@ -21,6 +26,12 @@ namespace
 	struct BrainData : public CAIBrain
 	{
 		static const AIBM_Brain* Get(CAIBrain* pBrain) { return pBrain ? pBrain->*(&BrainData::m_pBrain) : LTNULL; }
+	};
+
+	// The template of an AI is protected: a pointer to member reads it.
+	struct AIData : public CAI
+	{
+		static const AIBM_Template* Template(CAI* pAI) { return pAI->*(&AIData::m_pAITemplate); }
 	};
 
 	// The weapon of a projectile is protected: a pointer to member reads it.
@@ -133,11 +144,17 @@ std::string TestBotThreats::Describe(CPlayerObj* pPlayer, float fRadius)
 		const char* szWeapon = pWeapon && pWeapon->GetWeaponData() ? pWeapon->GetWeaponData()->szName : "-";
 		LTVector vChest = vPos;
 		vChest.y += vDims.y * 0.3f;
-		AppendF(s, "E %s %.0f %.0f %.0f %.0f %.0f %.0f %.0f %.0f %d %d %d %.0f %.0f %.0f %.0f %s\n", NameOf(pAI->m_hObject).c_str(),
+		const WEAPON* pData = pWeapon ? pWeapon->GetWeaponData() : LTNULL;
+		const AMMO* pAmmo = pWeapon ? pWeapon->GetAmmoData() : LTNULL;
+		int nRangeStatus = pAI->HasTarget() && pAI->GetBrain() && pData ? (int)pAI->GetBrain()->GetRangeStatus((EnumAIWeaponType)pData->nAIWeaponType) : -1;
+		AppendF(s, "E %s %.0f %.0f %.0f %.0f %.0f %.0f %.0f %.0f %d %d %d %.0f %.0f %.0f %.0f %s %d %d %.0f %.0f %.0f %.2f %.2f %d %s\n", NameOf(pAI->m_hObject).c_str(),
 			vPos.x, vPos.y, vPos.z, vVel.x, vVel.y, vVel.z, vDims.y, vPos.Dist(vPlayer),
 			ClearLine(aHostiles[i].vEye, vPlayer, pPlayer->m_hObject) ? 1 : 0, bTargetsPlayer ? 1 : 0, bCanShoot ? 1 : 0,
 			pAI->GetDestructible()->GetHitPoints(), pAI->GetDestructible()->GetMaxHitPoints(),
-			pBrain ? pBrain->fAttackRangedRangeMin : 0.0f, pBrain ? pBrain->fAttackRangedRangeMax : 0.0f, szWeapon[0] ? szWeapon : "-");
+			pBrain ? pBrain->fAttackRangedRangeMin : 0.0f, pBrain ? pBrain->fAttackRangedRangeMax : 0.0f, szWeapon[0] ? szWeapon : "-",
+			pData ? pData->nAIWeaponType : -1, nRangeStatus, pBrain ? pBrain->fAttackThrownRangeMin : 0.0f, pBrain ? pBrain->fAttackThrownRangeMax : 0.0f,
+			pBrain ? pBrain->fAttackMeleeRangeMax : 0.0f, pData ? pData->fAIMinBurstInterval : 0.0f, pData ? pData->fAIMaxBurstInterval : 0.0f,
+			pAmmo ? pAmmo->nInstDamage : 0, pAI->GetState() ? pAI->GetState()->GetName() : "-");
 	}
 
 	static HCLASS s_hProjectile = g_pLTServer->GetClass("CProjectile");
@@ -196,6 +213,56 @@ std::string TestBotThreats::DescribeCover(CPlayerObj* pPlayer, float fRadius)
 		bool bSeen = false;
 		for (size_t h = 0; h < aHostiles.size() && !bSeen; ++h) bSeen = ClearLine(aHostiles[h].vEye, vHead, pPlayer->m_hObject);
 		if (!bSeen) AppendF(s, "C %s %.0f %.0f %.0f\n", NameOf(aNodes[i]).c_str(), pNode->GetPos().x, pNode->GetPos().y, pNode->GetPos().z);
+	}
+	return s;
+}
+
+std::string TestBotThreats::DescribeAIData(CPlayerObj* pPlayer, float fRadius)
+{
+	std::string s;
+	if (!pPlayer) return s;
+	std::vector<Hostile> aHostiles;
+	GetHostiles(pPlayer, fRadius, aHostiles);
+	for (size_t i = 0; i < aHostiles.size(); ++i)
+	{
+		CAI* pAI = aHostiles[i].pAI;
+		const AIBM_Brain* b = BrainData::Get(pAI->GetBrain());
+		const AIBM_Template* t = AIData::Template(pAI);
+		CAIGoalMgr* pGoals = pAI->GetGoalMgr();
+		CWeapon* pWeapon = pAI->GetCurrentWeapon();
+		const WEAPON* w = pWeapon ? pWeapon->GetWeaponData() : LTNULL;
+		const AMMO* a = pWeapon ? pWeapon->GetAmmoData() : LTNULL;
+		AppendF(s, "AI %s template=%s brain=%s state=%s", NameOf(pAI->m_hObject).c_str(), t ? t->szName : "-", b ? b->szName : "-",
+			pAI->GetState() ? pAI->GetState()->GetName() : "-");
+		if (t) AppendF(s, " accuracy=%.2f defense=%.2f hp=%.0f run=%.0f", t->fAccuracy, t->fDefensePercentage, t->fHitPoints, t->fRunSpeed);
+		if (b)
+		{
+			AppendF(s, " ranged=%.0f-%.0f thrown=%.0f-%.0f melee=%.0f-%.0f", b->fAttackRangedRangeMin, b->fAttackRangedRangeMax,
+				b->fAttackThrownRangeMin, b->fAttackThrownRangeMax, b->fAttackMeleeRangeMin, b->fAttackMeleeRangeMax);
+			AppendF(s, " dodgeVector=%.2f/%.2f/%.2f shuffle=%.0f@%.2f roll=%.0f@%.2f block=%.2f", b->fDodgeVectorCheckTime, b->fDodgeVectorCheckChance,
+				b->fDodgeVectorDelayTime, b->fDodgeVectorShuffleDist, b->fDodgeVectorShuffleChance, b->fDodgeVectorRollDist, b->fDodgeVectorRollChance,
+				b->fDodgeVectorBlockChance);
+			AppendF(s, " dodgeProjectile=%.2f/%.2f/%.2f flee=%.2f", b->fDodgeProjectileCheckTime, b->fDodgeProjectileCheckChance,
+				b->fDodgeProjectileDelayTime, b->fDodgeProjectileFleeChance);
+			AppendF(s, " cover=%.1f+%.1f uncover=%.1f+%.1f reaction=%.2f coverCheck=%.1f@%.2f chase=%.1f", b->fAttackFromCoverCoverTime,
+				b->fAttackFromCoverCoverTimeRandom, b->fAttackFromCoverUncoverTime, b->fAttackFromCoverUncoverTimeRandom, b->fAttackFromCoverReactionTime,
+				b->fAttackCoverCheckTime, b->fAttackCoverCheckChance, b->fAttackChaseTime);
+		}
+		if (w) AppendF(s, " aiWeaponType=%d", w->nAIWeaponType);
+		if (w) AppendF(s, " weapon=%s range=%d burst=%.2f-%.2f shots=%d-%d", w->szName, w->nRange, w->fAIMinBurstInterval, w->fAIMaxBurstInterval,
+			w->nAIMinBurstShots, w->nAIMaxBurstShots);
+		if (a) AppendF(s, " ammo=%s damage=%d area=%d/%d speed=%d", a->szName, a->nInstDamage, a->nAreaDamage, a->nAreaDamageRadius,
+			a->pProjectileFX ? a->pProjectileFX->nVelocity : 0);
+		if (pGoals)
+		{
+			AIGBM_GoalSet* pSet = g_pAIGoalButeMgr->GetGoalSet(pGoals->GetGoalSetIndex());
+			AppendF(s, " goalset=%s goals=", pSet ? pSet->szName : "-");
+			for (AIGOAL_LIST::const_iterator it = pGoals->BeginGoals(); it != pGoals->EndGoals(); ++it)
+			{
+				AppendF(s, "%s%s:%.0f,", *it == pGoals->GetCurrentGoal() ? "*" : "", s_aszGoalTypes[(*it)->GetGoalType()], (*it)->GetCurImportance());
+			}
+		}
+		s += "\n";
 	}
 	return s;
 }
