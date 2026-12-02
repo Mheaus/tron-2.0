@@ -94,6 +94,9 @@ WEB_BUILD_VOLUME=web-engine-build-null web/run/boot-node.sh 75
 - `LT_DEBUG_GL=1` calls `glGetError` after each GL call. In WebGL each call waits for the GPU process,
   so do not measure frame rates with it (it costs about 18 ms per frame in `m01-01`).
 
+Tests that need a person (Safari, a real mouse, headphones, a weak GPU, the native build) are in
+[`MANUAL-TESTS.md`](MANUAL-TESTS.md). `web/run/serve-host.sh [port]` serves the build on 127.0.0.1 for them.
+
 ### On the Mac GPU (host browsers)
 
 ```sh
