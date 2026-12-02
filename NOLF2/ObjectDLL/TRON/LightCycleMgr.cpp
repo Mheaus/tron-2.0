@@ -41,6 +41,7 @@ bool CLightCycleMgr::Init()
 	m_bDebug = getenv("LT_DEBUG_LIGHTCYCLE") != NULL;
 	// The light cycle game sets the wave settings after this. Other games keep the defaults.
 	CLightCycleButeMgr::Instance()->SetGameSettings(1.0f, 0.0f);
+	CLightCycleButeMgr::Instance()->SetColorMods(false);
 	return true;
 }
 
@@ -163,8 +164,8 @@ bool CLightCycleMgr::AddCyclist(HOBJECT hObj, ILightCycleRider* pRider, uint8 nC
 
 	if (m_bDebug)
 	{
-		g_pLTServer->CPrint("LTCYCLE add %s color=%s start=(%.0f %.0f %.0f) size=%.1f/%.1f", ObjName(hObj).szName,
-			pColor ? pColor->szName : "?", vStart.x, vStart.y, vStart.z, fLength, fWidth);
+		g_pLTServer->CPrint("LTCYCLE add %s color=%s start=(%.0f %.0f %.0f) size=%.1f/%.1f t=%.2f", ObjName(hObj).szName,
+			pColor ? pColor->szName : "?", vStart.x, vStart.y, vStart.z, fLength, fWidth, g_pLTServer->GetTime());
 	}
 
 	// Retail (OBJECT.LTO 0x100507f2): a new AI rider speaks at once.

@@ -130,9 +130,12 @@ void CScreenLightCyclePlayerConfig::UpdateStats()
 	// The menu shows the speeds of the cycle without a game speed scalar.
 	float fScalar = pButes->GetSpeedScalar();
 	float fTrail = pButes->GetMaxTrailLength(NULL);
+	// The menu shows the cycles of the light cycle game, which use the CycleMod of their color.
+	pButes->SetColorMods(true);
 	pButes->SetGameSettings(1.0f, fTrail);
 	bool bSpeeds = pColor && pButes->GetSpeeds(pColor, speeds);
 	pButes->SetGameSettings(fScalar, fTrail);
+	pButes->SetColorMods(CLightCycleGame::Instance().GetMode() != kLCGameMode_None);
 
 	const float aValues[kNumStats] =
 	{

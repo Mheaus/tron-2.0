@@ -38,18 +38,25 @@ struct LIGHTCYCLE_TYPE
 	char	szAltCruiseSound[LIGHTCYCLE_MAX_NAME];
 };
 
-// Factors on the LIGHTCYCLE_TYPE values of the same name.
+// Factors on the LIGHTCYCLE_TYPE values of the same name (retail OBJECT.LTO 0x10025b9c). A missing key is 1.
 struct LIGHTCYCLE_MOD
 {
 	float	fBaseSpeed;
 	float	fMinSpeed;
+	float	fMaxManualSpeedAdd;
+	float	fMaxExternalSpeedAdd;
 	float	fMaxTurboSpeed;
 	float	fTurboAccelRate;
 	float	fBrakeDecelRate;
 	float	fNormalAccelRate;
 	float	fNormalDecelRate;
 	float	fMaxWallAccelRate;
+	float	fTurnSpeedLossPercent;
 };
+
+// Retail uses this mod for every cycle in the campaign and in multiplayer light cycles (OBJECT.LTO 0x100bb06f,
+// CSHELL.DLL 0x100fd84f). Only the light cycle circuits and custom play use the CycleMod of the color.
+#define LIGHTCYCLE_CAMPAIGN_MOD	5
 
 struct LIGHTCYCLE_COLOR
 {
@@ -222,7 +229,7 @@ class CLightCycleButeMgr : public CGameButeMgr
 		const LIGHTCYCLE_MOD*	GetMod(int nId) const;
 
 		// Returns false and logs if the color names a missing type or mod.
-		// Retail multiplies the base, min and manual speeds by the game speed scalar (OBJECT.LTO 0x100bb0fa).
+		// Retail multiplies the base, min and max turbo speeds by the game speed scalar (OBJECT.LTO 0x100bb0fa).
 		bool	GetSpeeds(const LIGHTCYCLE_COLOR* pColor, LIGHTCYCLE_SPEEDS& speeds) const;
 
 		// [GameSpeedScalars] and [TrailLengthValues]: the values of the light cycle game, slow to fast.
@@ -232,6 +239,8 @@ class CLightCycleButeMgr : public CGameButeMgr
 		// The light cycle game sets these for each wave. Default: scalar 1, the trail length of the cycle type.
 		void	SetGameSettings(float fSpeedScalar, float fTrailLength) { m_fSpeedScalar = fSpeedScalar; m_fTrailLength = fTrailLength; }
 		float	GetSpeedScalar() const { return m_fSpeedScalar; }
+		// True in the light cycle circuits and custom play: the cycles use the CycleMod of their color.
+		void	SetColorMods(bool bColorMods) { m_bColorMods = bColorMods; }
 		float	GetMaxTrailLength(const LIGHTCYCLE_TYPE* pType) const;
 
 		int		GetNumShades() const { return (int)m_Shades.size(); }
@@ -248,6 +257,7 @@ class CLightCycleButeMgr : public CGameButeMgr
 	private :
 
 		float	ReadFloat(const char* szTag, const char* szKey);
+		float	ReadModFactor(const char* szTag, const char* szKey);
 		void	ReadString(const char* szTag, const char* szKey, char* szOut, uint32 nSize);
 		void	ReadDialogs();
 		void	ReadGameValues();
@@ -263,6 +273,7 @@ class CLightCycleButeMgr : public CGameButeMgr
 		float								m_aTrailLengthValues[LIGHTCYCLE_NUM_GAME_VALUES];
 		float								m_fSpeedScalar;
 		float								m_fTrailLength;
+		bool								m_bColorMods;
 		LIGHTCYCLE_DIALOG_PARAMS			m_DialogParams;
 		std::vector<int>					m_TextIds[kLCText_Count];
 		int									m_nMissingKeys;
