@@ -401,8 +401,8 @@ void CTestBot::UpdateGuard()
 {
 	const std::string& v = m_Current.sVerb;
 	bool bWalk = v == "goto" || v == "enter" || v == "use" || v == "talk" || v == "download";
-	// A guard fight starts the walk again: a download or a take of items in an open window must end first.
-	if ((v == "download" && m_Current.nStage >= 5) || (v == "use" && m_Current.nStage == 7)) bWalk = false;
+	// A guard fight starts the walk again: a take of items in an open window must end first.
+	if (v == "use" && m_Current.nStage == 7) bWalk = false;
 	if (!m_bGuard || m_bGuardFight || !bWalk || !IsPlaying() || g_pPlayerMgr->IsPlayerDead())
 	{
 		m_nGuardRequest = 0;
@@ -2277,10 +2277,17 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			}
 			if (nSlot < 0)
 			{
+				if (cmd.nChosenSlot >= 0 && IsNumber(sItem) && atoi(sItem.c_str()) == cmd.nChosenSlot + 1)
+				{
+					sResult = Format("downloaded slot %d from %s before a guard fight", cmd.nChosenSlot + 1, cmd.sTarget.c_str());
+					g_pDecision->Choose(MAX_DECISION_CHOICES);
+					return kOk;
+				}
 				sResult = "the bin has no slot '" + sItem + "'. Slots: " + sList;
 				return kFail;
 			}
 			cmd.nValue = nSlot;
+			cmd.nChosenSlot = nSlot;
 			SendCommandOn(COMMAND_ID_CHOOSE_1 + nSlot);
 			SendCommandOff(COMMAND_ID_CHOOSE_1 + nSlot);
 			cmd.nStage = 6;
@@ -2978,7 +2985,7 @@ CTestBot::Mover::Mover()
 CTestBot::Command::Command()
 	: fStart(0.0f), fTimeout(0.0f), nStage(0), fStageTime(0.0f), nRequest(0), hTarget(LTNULL), vTarget(0.0f, 0.0f, 0.0f),
 	  vDims(0.0f, 0.0f, 0.0f), vAim(0.0f, 0.0f, 0.0f), vStand(0.0f, 0.0f, 0.0f), nTries(0), nPresses(0), bTarget(false), fValue(0.0f),
-	  fReal(0.0), nValue(0), nMsgSeen(0)
+	  fReal(0.0), nValue(0), nChosenSlot(-1), nMsgSeen(0)
 {
 }
 

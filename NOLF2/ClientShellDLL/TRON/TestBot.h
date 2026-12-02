@@ -107,6 +107,7 @@ class CTestBot
 			float		fValue;
 			double		fReal;		// a real time or a file time
 			int			nValue;
+			int			nChosenSlot;	// the slot that a download chose, or -1. A guard fight does not reset it.
 			std::string	sValue;
 			size_t		nMsgSeen;
 			Mover		move;
