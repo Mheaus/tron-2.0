@@ -95,6 +95,7 @@ namespace
 	const float kLineHoldMax		= 2.0f;		// the longest hold of the throws for a line that the server sees as not clear
 	const float kGuardQuiet		= 3.0f;		// a fight without chase ends after this time with nothing that can shoot the player
 	const float kGuardNoTarget		= 10.0f;	// a fight without chase ends after this time without a target
+	const float kNoLineCover		= 4.0f;		// an enemy that can shoot the player this long without a line of fire back: take cover
 	const char* const kWeaponClassNames[] = { "none", "disc: block", "area: no block, keep moving", "hitscan: break the line of sight", "melee: keep away", "projectile: dodge" };
 
 	std::string Format(const char* szFormat, ...)
@@ -4274,8 +4275,10 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		Log(cmd.sId, "info", Format("fight at (%.0f %.0f %.0f): health %u of %u, %d enemies on the server (%d can shoot), %d in the line of fire, %d projectiles, %u core dumps, %u cover nodes", vPos.x, vPos.y - vDims.y, vPos.z, nHealth, nMax,
 			nServerEnemies, nShooters, hBest ? 1 : 0, (int)m_Fight.aProjectiles.size(), (unsigned)m_Fight.aHealth.size(), (unsigned)m_Fight.aCover.size()));
 	}
-	// Under fire at low health without a core dump: hide at a near cover node that no AI sees, for a few seconds.
-	if (fNow >= m_Fight.fCoverUntil && fHealth < fRetreat && nShooters > 0 && !m_Fight.aCover.empty())
+	// Under fire at low health without a core dump, or under fire with no line of fire back (an area weapon over a ledge):
+	// hide at a near cover node that no AI sees, for a few seconds.
+	bool bNoLineBack = nShooters > 0 && !hBest && !bFinderTarget && fNow - m_Fight.fLastTarget > kNoLineCover;
+	if (fNow >= m_Fight.fCoverUntil && (fHealth < fRetreat || bNoLineBack) && nShooters > 0 && !m_Fight.aCover.empty())
 	{
 		size_t nCover = 0;
 		for (size_t i = 1; i < m_Fight.aCover.size(); ++i)
@@ -4287,7 +4290,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 			m_Fight.vCover = m_Fight.aCover[nCover];
 			m_Fight.fCoverUntil = fNow + 5.0f;
 			m_Fight.nRetreats++;
-			Log(cmd.sId, "info", Format("health %u of %u: take cover at (%.0f %.0f %.0f)", nHealth, nMax, m_Fight.vCover.x, m_Fight.vCover.y, m_Fight.vCover.z));
+			Log(cmd.sId, "info", Format("health %u of %u%s: take cover at (%.0f %.0f %.0f)", nHealth, nMax, fHealth < fRetreat ? "" : ", no line of fire back", m_Fight.vCover.x, m_Fight.vCover.y, m_Fight.vCover.z));
 			StartMove(cmd.move, m_Fight.vCover, 24.0f, Mover::kVolumes, false, true);
 		}
 	}
