@@ -213,6 +213,11 @@ CPlayerMgr::CPlayerMgr()
 	m_bZooming              = LTFALSE;
 	m_bZoomingIn            = LTFALSE;
 	m_fSaveLODScale			= DEFAULT_LOD_OFFSET;
+#ifdef _TRONBUILD
+	m_bZoomLOL				= false;
+	m_bZoomTriangulate		= false;
+	m_bZoomTriangulateCorrupt = false;
+#endif
 
 	m_eCurContainerCode		= CC_NO_CONTAINER;
 	m_nSoundFilterId		= 0;
@@ -2702,10 +2707,30 @@ void CPlayerMgr::EndZoom()
 {
 	g_pInterfaceMgr->EndScope();
 	m_bCamera = LTFALSE;
+#ifdef _TRONBUILD
+	// Retail CTronPlayerMgr::EndZoom 0x100a4be0.
+	g_pInterfaceMgr->RemoveOverlay(OVM_LOL_LOOP);
+	g_pInterfaceMgr->RemoveOverlay(OVM_TRIANGULATE_LOOP);
+	g_pInterfaceMgr->RemoveOverlay(OVM_TRIANGULATE_CORRUPT_LOOP);
+	m_bZoomLOL = false;
+	m_bZoomTriangulate = false;
+	m_bZoomTriangulateCorrupt = false;
+#endif
 
 	// show the weapon
 	m_pClientWeaponMgr->ShowWeapons();
 }
+
+#ifdef _TRONBUILD
+// Retail 0x100a47b4: the loop overlays after a zoom step.
+void CPlayerMgr::StartZoomLoopOverlays()
+{
+	if (m_bZoomTriangulate)
+		g_pInterfaceMgr->CreateOverlay(m_bZoomTriangulateCorrupt ? OVM_TRIANGULATE_CORRUPT_LOOP : OVM_TRIANGULATE_LOOP);
+	if (m_bZoomLOL)
+		g_pInterfaceMgr->CreateOverlay(OVM_LOL_LOOP);
+}
+#endif
 
 // ----------------------------------------------------------------------- //
 //
@@ -2809,10 +2834,7 @@ void CPlayerMgr::UpdateCameraZoom()
 #ifdef _TRONBUILD
 	// Retail 0x100a4554: the first level is FOVZoomLOL with the LOL in the hand, else FOVZoomTriangulate1.
 	// A zoom-in step goes from the last level (retail 0x100a45c3), not from the normal FOV.
-	IClientWeaponBase *pZoomWeapon = m_pClientWeaponMgr ? m_pClientWeaponMgr->GetCurrentClientWeapon() : LTNULL;
-	WEAPON const *pZoomWeaponData = pZoomWeapon ? pZoomWeapon->GetWeapon() : LTNULL;
-	bool const bLOLZoom = pZoomWeaponData && !stricmp( pZoomWeaponData->szName, "LOL" );
-	float const fZoomFirst = bLOLZoom ? g_pLayoutMgr->GetFloat( "HUDLayout0", "FOVZoomLOL" ) : g_pLayoutMgr->GetFloat( "HUDLayout0", "FOVZoomTriangulate1", FOVX_ZOOMED );
+	float const fZoomFirst = m_bZoomLOL ? g_pLayoutMgr->GetFloat( "HUDLayout0", "FOVZoomLOL" ) : g_pLayoutMgr->GetFloat( "HUDLayout0", "FOVZoomTriangulate1", FOVX_ZOOMED );
 	if (m_bZoomingIn && m_nZoomView == 1)
 	{
 		fFovXZoomed	= DEG2RAD(fZoomFirst);
@@ -2899,6 +2921,9 @@ void CPlayerMgr::UpdateCameraZoom()
 			fovX = fFovXZoomed;
             m_bZooming = LTFALSE;
 			g_pInterfaceMgr->EndZoom();
+#ifdef _TRONBUILD
+			StartZoomLoopOverlays();
+#endif
 		}
 	}
 	else  // Zoom camera out...
@@ -2919,6 +2944,12 @@ void CPlayerMgr::UpdateCameraZoom()
 			{
 				EndZoom();
 			}
+#ifdef _TRONBUILD
+			else
+			{
+				StartZoomLoopOverlays();
+			}
+#endif
 		}
 	}
 

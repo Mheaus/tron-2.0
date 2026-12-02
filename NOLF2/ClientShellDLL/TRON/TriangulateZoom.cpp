@@ -11,6 +11,9 @@
 #include "SubroutineMgr.h"
 #include "ClientSoundMgr.h"
 #include "CommandIDs.h"
+#include "InterfaceMgr.h"
+#include "ClientWeaponMgr.h"
+#include "LightCycleClientMgr.h"
 
 namespace
 {
@@ -25,26 +28,33 @@ namespace
 //
 //	ROUTINE:	CTronPlayerMgr::HandleTriangulateZoom()
 //
-//	PURPOSE:	Retail 0x100a3d30: with Triangulate installed, zoom in steps
-//				through version + 1 levels and then back to 0; zoom out
-//				goes one level back. The FOV of the levels 1..3 is 20, 7
-//				and 2 degrees, as FOVZoomTriangulate1-3 of LAYOUT.TXT.
+//	PURPOSE:	Retail 0x100a3d30: the zoom of the LOL and of the
+//				Triangulate subroutine. With Triangulate installed, zoom in
+//				steps through version + 1 levels and then back to 0, else the
+//				LOL has 1 level. Zoom out goes one level back. Each step
+//				starts the zoom overlays of [Overlay] 6..14 in LAYOUT.TXT.
 //
 // ----------------------------------------------------------------------- //
 
 bool CTronPlayerMgr::HandleTriangulateZoom(int command)
 {
-	const PlayerSubroutine *pSub = g_pSubroutineMgr ? g_pSubroutineMgr->FindInstalledSubroutine( "Triangulate" ) : LTNULL;
-	if ( !pSub )
-	{
-		return false;
-	}
-	if ( m_bZooming )
+	if ( CLightCycleClientMgr::Instance().IsLocalRiding() )
 	{
 		return true;
 	}
 
-	const int nLevels = (int)pSub->eVersion + 1;
+	const PlayerSubroutine *pSub = g_pSubroutineMgr ? g_pSubroutineMgr->FindInstalledSubroutine( "Triangulate" ) : LTNULL;
+	IClientWeaponBase *pWeapon = m_pClientWeaponMgr ? m_pClientWeaponMgr->GetCurrentClientWeapon() : LTNULL;
+	WEAPON const *pWeaponData = pWeapon ? pWeapon->GetWeapon() : LTNULL;
+	m_bZoomTriangulate = pSub != LTNULL;
+	m_bZoomTriangulateCorrupt = pSub && pSub->eState == SUBSTATE_CORRUPT;
+	m_bZoomLOL = pWeaponData && !stricmp( pWeaponData->szName, "LOL" );
+	if ( ( !m_bZoomTriangulate && !m_bZoomLOL ) || m_bZooming )
+	{
+		return true;
+	}
+
+	const int nLevels = pSub ? (int)pSub->eVersion + 1 : 1;
 	const int nOld = m_nZoomView;
 	if ( command == COMMAND_ID_ZOOM_IN )
 	{
@@ -63,18 +73,47 @@ bool CTronPlayerMgr::HandleTriangulateZoom(int command)
 		{
 			BeginZoom();
 		}
+		g_pInterfaceMgr->RemoveOverlay( OVM_TRIANGULATE_CORRUPT_LOOP );
+		g_pInterfaceMgr->RemoveOverlay( OVM_TRIANGULATE_LOOP );
+		g_pInterfaceMgr->RemoveOverlay( OVM_LOL_LOOP );
+		if ( m_bZoomTriangulate )
+		{
+			g_pInterfaceMgr->CreateOverlay( m_bZoomTriangulateCorrupt ? OVM_TRIANGULATE_CORRUPT_IN : OVM_TRIANGULATE_IN );
+		}
+		if ( m_bZoomLOL )
+		{
+			g_pInterfaceMgr->CreateOverlay( OVM_ZOOM_IN );
+		}
 		g_pClientSoundMgr->PlaySoundLocal( "lolzoomin", SOUNDPRIORITY_MISC_MEDIUM );
 	}
 	else if ( m_nZoomView < nOld )
 	{
 		m_bZooming = LTTRUE;
 		m_bZoomingIn = LTFALSE;
+		if ( m_bZoomTriangulate )
+		{
+			if ( m_bZoomTriangulateCorrupt )
+			{
+				g_pInterfaceMgr->RemoveOverlay( OVM_TRIANGULATE_CORRUPT_LOOP );
+				g_pInterfaceMgr->CreateOverlay( OVM_TRIANGULATE_CORRUPT_OUT );
+			}
+			else
+			{
+				g_pInterfaceMgr->RemoveOverlay( OVM_TRIANGULATE_LOOP );
+				g_pInterfaceMgr->CreateOverlay( OVM_TRIANGULATE_OUT );
+			}
+		}
+		if ( m_bZoomLOL )
+		{
+			g_pInterfaceMgr->RemoveOverlay( OVM_LOL_LOOP );
+			g_pInterfaceMgr->CreateOverlay( OVM_ZOOM_OUT );
+		}
 		g_pClientSoundMgr->PlaySoundLocal( "lolzoomout", SOUNDPRIORITY_MISC_MEDIUM );
 	}
 	if ( DebugLog() )
 	{
-		g_pLTClient->CPrint( "LTUTIL triangulate zoom %d -> %d (levels %d, corrupt %d)", nOld, m_nZoomView, nLevels,
-			(int)( pSub->eState == SUBSTATE_CORRUPT ) );
+		g_pLTClient->CPrint( "LTUTIL zoom %d -> %d (levels %d, triangulate %d, corrupt %d, LOL %d)", nOld, m_nZoomView, nLevels,
+			(int)m_bZoomTriangulate, (int)m_bZoomTriangulateCorrupt, (int)m_bZoomLOL );
 	}
 	return true;
 }
