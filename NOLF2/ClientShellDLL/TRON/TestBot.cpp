@@ -3206,7 +3206,7 @@ CTestBot::Status CTestBot::UpdateFight(Command& cmd, std::string& sResult)
 	// A block stops only a disc that hits the front of the player.
 	if (eStatus == kRunning && m_Fight.bBlockNow) AimAt(m_Fight.vBlockAt);
 	bool bEscape = eStatus == kRunning && EscapeAreaProjectiles(cmd.sId);
-	// The held block slows the player and does not stop a ball.
+	// The held block does not stop a ball.
 	if (bEscape && !m_Fight.bBlockNow) m_abHeld[COMMAND_ID_DEFEND] = false;
 	if (eStatus == kRunning && (cmd.move.eState == Mover::kIdle || cmd.move.eState == Mover::kArrived))
 	{
@@ -3521,10 +3521,15 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		if (!pLockedDisc || e.fDist < pLockedDisc->fDist) pLockedDisc = &e;
 	}
 	bool bFaceLock = pLockedDisc && bDiscReady && !m_bClassic;
-	if (bFaceLock && !m_Fight.mapLogged["lock block " + pLockedDisc->sName + Format(" %.0f", m_Fight.mapLocked[pLockedDisc->sName])])
+	std::map<std::string, float>::const_iterator itLockStart = pLockedDisc ? m_Fight.mapLocked.find(pLockedDisc->sName) : m_Fight.mapLocked.end();
+	if (bFaceLock && itLockStart != m_Fight.mapLocked.end())
 	{
-		m_Fight.mapLogged["lock block " + pLockedDisc->sName + Format(" %.0f", m_Fight.mapLocked[pLockedDisc->sName])] = true;
-		m_Fight.nLockBlocks++;
+		std::string sLockKey = "lock block " + pLockedDisc->sName + Format(" %.2f", itLockStart->second);
+		if (!m_Fight.mapLogged[sLockKey])
+		{
+			m_Fight.mapLogged[sLockKey] = true;
+			m_Fight.nLockBlocks++;
+		}
 	}
 	if (hBest && !bSwitching && !(pDisc && bDiscThreat) && fNow - m_Fight.fLastSwitch > 1.5f && (!pDisc || bDiscReady))
 	{
