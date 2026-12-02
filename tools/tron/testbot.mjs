@@ -23,7 +23,7 @@
 //   ?<command>                           a failure of this command does not stop the script
 // Each bot command gets the id s<line number>. The script stops at the first failure.
 import { spawn, spawnSync } from "node:child_process";
-import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -144,7 +144,13 @@ let failed = false;
 // Sends one bot command and waits for its result. Null if the game stopped or did not answer.
 async function runBot(id, line) {
   const t = ((Date.now() - start) / 1000).toFixed(1);
-  appendFileSync(cmdFile, `@${id} ${line}\n`);
+  // The bot renames the command file, reads it and removes it. A line appended between the rename and the read
+  // goes into the removed file. So the command file appears only whole, by a rename, after the bot took the last one.
+  const waitUntil = Date.now() + 5000;
+  while (existsSync(cmdFile) && Date.now() < waitUntil) await sleep(0.05);
+  const pending = existsSync(cmdFile) ? readFileSync(cmdFile, "utf8") : "";
+  writeFileSync(cmdFile + ".new", `${pending}@${id} ${line}\n`);
+  renameSync(cmdFile + ".new", cmdFile);
   let result = null;
   const cap = Date.now() + Number(opts["cmd-timeout"] ?? 900) * 1000;
   while (!result && !exited && Date.now() < cap) {

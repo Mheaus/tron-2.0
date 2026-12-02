@@ -510,6 +510,18 @@ namespace
 			SendReply(hClient, nId, true, LTNULL, sVerb == "threats" ? TestBotThreats::Describe(pPlayer, fRadius) : TestBotThreats::DescribeCover(pPlayer, fRadius));
 			return;
 		}
+		if (sVerb == "fireline")
+		{
+			// fireline <from x y z> <to x y z> [...]: one line for each pair.
+			LTVector vFrom, vTo;
+			int nPairUsed = 0;
+			for (const char* sz = szArgs; sscanf(sz, "%f %f %f %f %f %f%n", &vFrom.x, &vFrom.y, &vFrom.z, &vTo.x, &vTo.y, &vTo.z, &nPairUsed) == 6; sz += nPairUsed)
+			{
+				sOut += TestBotThreats::DescribeFireLine(pPlayer, vFrom, vTo) + "\n";
+			}
+			SendReply(hClient, nId, true, LTNULL, sOut);
+			return;
+		}
 		if (sVerb == "aivolumes")
 		{
 			// aivolumes <x y z> <radius>: one line per AI volume near the point: name type min max neighbors.

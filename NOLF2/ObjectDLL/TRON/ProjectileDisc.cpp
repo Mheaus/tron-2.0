@@ -27,6 +27,8 @@
 #include <cmath>
 #include "TeamMgr.h"
 #include "VersionMgr.h"
+#include "TestBotServer.h"
+#include "TestBotThreats.h"
 static void InitDiscHomingVars();
 static bool DiscDebug();
 static float DiscReturnVelocityScale();
@@ -450,6 +452,12 @@ LTBOOL CDisc::Setup( CWeapon const *pWeapon, WeaponFireInfo const &info )
 {
 	// setup the base class
 	LTBOOL bResult = CProjectile::Setup( pWeapon, info );
+#ifdef _TRONBUILD
+	if ( bResult && TestBotServer::IsEnabled() )
+	{
+		TestBotThreats::NoteDiscThrow( info.hFiredFrom, m_hObject );
+	}
+#endif
 
 	// get the ammo data
 	AMMO const *pAmmo = g_pWeaponMgr->GetAmmo( m_nAmmoId );
@@ -861,6 +869,10 @@ void CDisc::HandleTouch( HOBJECT hObj )
 			{
 				break;
 			}
+			if ( TestBotServer::IsEnabled() && ( IsMainWorld( hObj ) || OT_WORLDMODEL == GetObjectType( hObj ) ) )
+			{
+				TestBotThreats::NoteDiscImpact( m_hFiredFrom, m_hObject, hObj );
+			}
 #endif
 			CProjectile::HandleTouch( hObj );
 
@@ -1181,6 +1193,10 @@ void CDisc::HandleImpact( HOBJECT hObj )
 	if ( hObj && bBlockable )
 	{
 		eBlock = GetBlockType( hObj, fDeadlyDamage, fDeadlyVelocity, vDeadlyDir );
+	}
+	if ( hObj && bBlockable && TestBotServer::IsEnabled() )
+	{
+		TestBotThreats::NoteDiscImpact( m_hFiredFrom, m_hObject, hObj );
 	}
 	if ( kDiscBlock_None != eBlock )
 	{
