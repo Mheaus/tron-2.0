@@ -799,13 +799,16 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 			int nAddedJumps = 0;
 			for (size_t i = 0; i < aPath.size() && sWhyNot.empty(); ++i)
 			{
-				const TestBotNav::PathPoint& p = aPath[i];
+				TestBotNav::PathPoint p = aPath[i];
 				bool bLast = i + 1 == aPath.size();
 				std::string sBlocked;
 				std::vector<TestBotNav::PathPoint> aJumps;
+				LTVector vEnd = p.vPos;
 				if ((p.cKind == 'm' || p.cKind == 'r') && !(bLast && !move.bFloorGoal))
 				{
-					sBlocked = TestBotNav::CheckLeg(vPrev, p.vPos, vDims, p.cKind == 'r', m_fMaxClimb, m_fMaxGap, aJumps);
+					sBlocked = TestBotNav::CheckLeg(vPrev, p.vPos, vDims, p.cKind == 'r', m_fMaxClimb, m_fMaxGap, aJumps, vEnd);
+					// The point of a stairs volume is at the bottom of the volume: the dry run finds the floor of the stairs.
+					if (sBlocked.empty() && FlatDist(vEnd, p.vPos) < 48.0f) p.vPos.y = vEnd.y;
 					int nSteps = LTMAX(1, (int)(FlatDist(vPrev, p.vPos) / 32.0f));
 					for (int n = 0; n <= nSteps && sBlocked.empty(); ++n)
 					{
@@ -838,7 +841,7 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 					nAddedJumps += (int)aJumps.size() / 2;
 				}
 				aChecked.push_back(p);
-				vPrev = p.vPos;
+				vPrev = sBlocked.empty() ? vEnd : p.vPos;
 			}
 			if (sWhyNot.empty())
 			{

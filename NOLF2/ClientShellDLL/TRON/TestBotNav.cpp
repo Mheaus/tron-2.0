@@ -546,10 +546,11 @@ namespace
 }
 
 std::string TestBotNav::CheckLeg(const LTVector& vFrom, const LTVector& vTo, const LTVector& vPlayerDims, bool bDoor, float fMaxClimb, float fMaxGap,
-	std::vector<PathPoint>& aJumps)
+	std::vector<PathPoint>& aJumps, LTVector& vEnd)
 {
 	aJumps.clear();
 	DryMover mover(vPlayerDims);
+	vEnd = vTo;
 	if (!mover.IsValid()) return std::string();
 	float fStair = kMaxStep;
 	g_pPhysicsLT->GetStairHeight(fStair);
@@ -559,8 +560,9 @@ std::string TestBotNav::CheckLeg(const LTVector& vFrom, const LTVector& vTo, con
 	float fLow = LTMIN(fFromFloor, fToFloor);
 	mover.PlaceAt(LTVector(vFrom.x, fFromFloor + fStair, vFrom.z));
 	LTVector vFeet = mover.Fall(fStair + 48.0f);
+	vEnd = vFeet;
 	char sz[160];
-	int nStops = 0, nSlow = 0;
+	int nSlow = 0;
 	float fBest = 1.0e9f;
 	for (int nGuard = 0; nGuard < 400; ++nGuard)
 	{
@@ -583,7 +585,7 @@ std::string TestBotNav::CheckLeg(const LTVector& vFrom, const LTVector& vTo, con
 		vDir *= 1.0f / fLeft;
 		LTVector vWant(vFeet.x + vDir.x * fAdvance, vFeet.y, vFeet.z + vDir.z * fAdvance);
 		LTVector vAt = mover.MoveTo(vWant);
-		float fGot = (vAt - vFeet).Dot(vDir);
+		float fGot = fLeft - (float)sqrt((vTo.x - vAt.x) * (vTo.x - vAt.x) + (vTo.z - vAt.z) * (vTo.z - vAt.z));
 		if (fGot < fAdvance * 0.5f)
 		{
 			// A door or a character opens the way. A ledge up to the jump height needs a jump.
@@ -591,6 +593,7 @@ std::string TestBotNav::CheckLeg(const LTVector& vFrom, const LTVector& vTo, con
 			{
 				mover.PlaceAt(vWant);
 				vFeet = mover.Fall(fStair + 48.0f);
+				vEnd = vFeet;
 				continue;
 			}
 			LTVector vTop = mover.MoveTo(LTVector(vAt.x, vAt.y + fMaxClimb, vAt.z));
@@ -601,20 +604,42 @@ std::string TestBotNav::CheckLeg(const LTVector& vFrom, const LTVector& vTo, con
 				aJumps.push_back(MakePoint(vAt, false));
 				aJumps.push_back(MakePoint(vLand, true));
 				vFeet = vLand;
-				nStops = 0;
+				vEnd = vFeet;
 				continue;
 			}
-			mover.PlaceAt(vAt);
-			mover.Fall(fStair + 48.0f);
-			if (++nStops < 2) continue;
+			// A corner on the line: the player steps to the side and walks on.
+			bool bAround = false;
+			LTVector vSide(-vDir.z, 0.0f, vDir.x);
+			for (int nSide = -1; nSide <= 1 && !bAround; nSide += 2)
+			{
+				for (float fOff = 24.0f; fOff <= 72.0f && !bAround; fOff += 24.0f)
+				{
+					mover.PlaceAt(vAt);
+					mover.Fall(fStair + 48.0f);
+					LTVector vAside = mover.MoveTo(vAt + vSide * (fOff * (float)nSide));
+					if ((vAside - vAt).Mag() < fOff - 4.0f) break;
+					vAside = mover.Fall(fStair + 48.0f);
+					if (vAside.y < vAt.y - fStair - 2.0f) break;
+					LTVector vOn = mover.MoveTo(LTVector(vAside.x + vDir.x * 32.0f, vAside.y, vAside.z + vDir.z * 32.0f));
+					float fOnLeft = (float)sqrt((vTo.x - vOn.x) * (vTo.x - vOn.x) + (vTo.z - vOn.z) * (vTo.z - vOn.z));
+					if (fOnLeft > fLeft - 16.0f) continue;
+					LTVector vOnFloor = mover.Fall(fStair + 48.0f);
+					if (vOnFloor.y < vAside.y - fStair - 47.0f) continue;
+					aJumps.push_back(MakePoint(vAside, false));
+					vFeet = vOnFloor;
+					vEnd = vFeet;
+					bAround = true;
+				}
+			}
+			if (bAround) continue;
 			LTSNPrintF(sz, sizeof(sz), "the player box stops at (%.0f %.0f %.0f)", vAt.x, vAt.y, vAt.z);
 			return sz;
 		}
-		nStops = 0;
 		LTVector vDown = mover.Fall(fStair + 48.0f);
 		if (vDown.y >= fLow - 48.0f && vDown.y > vAt.y - fStair - 47.0f)
 		{
 			vFeet = vDown;
+			vEnd = vFeet;
 			continue;
 		}
 		// The floor ends: a jump to a landing within the gap length, or a gap.
@@ -635,6 +660,7 @@ std::string TestBotNav::CheckLeg(const LTVector& vFrom, const LTVector& vTo, con
 				aJumps.push_back(MakePoint(vLand, true));
 				vFeet = vLand;
 				bLanded = true;
+				vEnd = vFeet;
 			}
 		}
 		if (bLanded) continue;

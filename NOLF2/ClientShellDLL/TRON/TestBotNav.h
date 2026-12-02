@@ -23,10 +23,11 @@ namespace TestBotNav
 	// A dry run of the player mover on the walk from vFrom to vTo (feet points): an object with the flags and the dims of the
 	// player moves with MoveObject and falls after each step, so the engine does the stair steps and the player blockers.
 	// A ledge up to fMaxClimb or a gap up to fMaxGap adds a take-off point and a landing point (bJump) to aJumps.
-	// A character does not block it. The empty string if the walk is open, else the reason.
+	// A corner on the line adds a walk point to the side.
+	// A character does not block it. The empty string if the walk is open, else the reason. vEnd gets the feet at the end of the dry run.
 	// If bDoor is true, the leg passes a door of the AI volumes: a world model that stops the box does not block the leg.
 	std::string	CheckLeg(const LTVector& vFrom, const LTVector& vTo, const LTVector& vPlayerDims, bool bDoor, float fMaxClimb, float fMaxGap,
-					std::vector<PathPoint>& aJumps);
+					std::vector<PathPoint>& aJumps, LTVector& vEnd);
 
 	// True if a damage volume is over the floor: a pus pit, a fall, a fire. Plain volume brushes (CC_VOLUME) can
 	// damage too, but most of them do not: bPlainVolumes adds them.
