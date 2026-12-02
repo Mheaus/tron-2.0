@@ -164,6 +164,9 @@ LTBOOL CTronInterfaceMgr::OnCommandOn(int command)
 			{
 				SwitchToScreen(SCREEN_ID_SUBROUTINES);
 				g_pSubroutineMgr->PopulateSubroutineScreen();
+				// Retail 1009cd2b: the screen clears the new subroutine and new level pings.
+				m_HUD.GetPings()->RemovePing("subroutines");
+				m_HUD.GetPings()->RemovePing("ratings");
 			}
 		}
 		break;
