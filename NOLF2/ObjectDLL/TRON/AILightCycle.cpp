@@ -42,6 +42,8 @@ namespace
 	const float kRezInDuration = 1.0f;
 	// Retail InitialUpdate (OBJECT.LTO 0x100025f0) starts the cycle at the first update, 0.5 s later.
 	const float kStartDelay = 0.5f;
+	// Retail sets the update interval of the AI to 0.01 s (OBJECT.LTO 0x10001def). The port moves the cycle each frame.
+	const float kThinkInterval = 0.01f;
 
 	// Retail constants of the AI update (OBJECT.LTO 0x10004a10).
 	const float kDifficultyFactor[4] = { 1.0f, 0.75f, 0.5f, 0.25f };	// 0x1028f2c0
@@ -123,6 +125,7 @@ AILightCycle::AILightCycle() : GameBase(OT_MODEL)
 	m_fHeldTime = 0.0f;
 	m_bSideToggle = false;
 	m_fCurSpeed = 0.0f;
+	m_fNextThink = 0.0f;
 }
 
 AILightCycle::~AILightCycle()
@@ -1152,7 +1155,9 @@ void AILightCycle::Update()
 	m_fCurSpeed = fSpeed;
 
 	// Retail GoForward (OBJECT.LTO 0x100046b0) only rides ahead: the cycle never turns.
-	if (!m_bGoForward && m_pType)
+	bool bThink = fNow >= m_fNextThink;
+	if (bThink) m_fNextThink = fNow + kThinkInterval;
+	if (!m_bGoForward && m_pType && bThink)
 	{
 		// Retail 0x10004c04: a cycle that did not move since the last update is stuck and crashes.
 		// A frame without time (the first frame after a load) does not count.
