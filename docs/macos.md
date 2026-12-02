@@ -307,7 +307,7 @@ again empty.
 
 At start, the game plays the three retail logo movies in order: `Movies\DisnLogo.bik`,
 `Movies\lithLogo.bik` and `Movies\nvidia.bik` (Bink 1, 640x480, about 27 s together), then
-the main menu shows. One key, one mouse click or one controller button skips the current movie.
+the main menu shows. One key or one left or right mouse click skips the current movie.
 `+DisableMovies 1` turns them off. `+runworld` and `+skiptitle 1` do not play them.
 
 The decoder is FFmpeg 9.1 (LGPL 2.1 or later), built with the Bink demuxer and the Bink video

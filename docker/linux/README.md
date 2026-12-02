@@ -106,7 +106,7 @@ TRON_ARGS="+windowed 0 +BorderlessFullscreen 0" docker/linux/tron-play.sh start
 ## Startup movies
 
 At start, the game plays the retail logo movies `DisnLogo`, `lithLogo` and `nvidia` (about 27 s),
-then shows the main menu. A key, a mouse click or a controller button skips one movie.
+then shows the main menu. A key or a left or right mouse click skips one movie.
 `+DisableMovies 1` turns them off; `+runworld` and `+skiptitle 1` do not play them.
 `tron-rundir.sh` links the retail `Movies` folder into the run dir. Run it again on an older run dir.
 The game finds `Movies\DisnLogo.bik` without case, so the retail lower case names work.
