@@ -33,6 +33,9 @@ class ILightCycleRider
 		virtual void	ForceLightCyclePowerupUse() {}
 		virtual void	StartLightCycleTurboCurse(float /*fDuration*/) {}
 		virtual void	ResetLightCycleTrail() {}
+
+		// A client played the IntroFX of the cycle to its end (LCI_REZ_IN_DONE).
+		virtual void	OnLightCycleRezInDone() {}
 };
 
 class CLightCycleMgr
@@ -91,6 +94,9 @@ class CLightCycleMgr
 		// Tells the clients that a cycle uses a powerup: they play its FX on the cycle (retail CSHELL 0x10014a40).
 		void	SendPowerupUsed(HOBJECT hUser, uint8 nType);
 
+		// The clients play the IntroFX of the cycle colour on the cycle and tell the rider at its end.
+		void	RequestRezIn(HOBJECT hObj);
+
 		void	HandleClientMessage(HCLIENT hSender, ILTMessage_Read* pMsg);
 
 		// Sends all the cyclists and trails to a client that comes in late, for example after a load.
@@ -129,6 +135,8 @@ class CLightCycleMgr
 			// A new object reaches the clients after this frame: the add message waits.
 			float				fSendTime;
 			bool				bSent;
+			// LCI_REZ_IN waits for the add message.
+			bool				bRezInPending;
 			// LT_DEBUG_LIGHTCYCLE: the last corner and the speed sample.
 			float				fLastCornerTime;
 			LTVector			vLastCorner;

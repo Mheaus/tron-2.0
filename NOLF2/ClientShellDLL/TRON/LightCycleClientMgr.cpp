@@ -183,6 +183,7 @@ void CLightCycleClientMgr::RemoveCyclist(uint16 nId)
 				g_pLTClient->CPrint("LTCYCLE client remove id=%d local=%d", (int)nId, (int)m_Cyclists[i]->bLocal);
 			}
 			StopActiveFX(*m_Cyclists[i]);
+			StopIntroFX(*m_Cyclists[i]);
 			debug_delete(m_Cyclists[i]);
 			m_Cyclists.erase(m_Cyclists.begin() + i);
 			return;
@@ -199,6 +200,7 @@ void CLightCycleClientMgr::ClearCyclists()
 	for (uint32 i = 0; i < m_Cyclists.size(); i++)
 	{
 		StopActiveFX(*m_Cyclists[i]);
+		StopIntroFX(*m_Cyclists[i]);
 		debug_delete(m_Cyclists[i]);
 	}
 	m_Cyclists.clear();
@@ -296,6 +298,7 @@ void CLightCycleClientMgr::OnMessage(ILTMessage_Read* pMsg)
 		case LCI_TRAIL_SEVER:		HandleSever(pMsg);	break;
 		case LCI_CYCLE_POWERUP:		HandleCyclePowerup(pMsg);	break;
 		case LCI_SHIELD_OFF:		HandleShieldOff(pMsg);	break;
+		case LCI_REZ_IN:			HandleRezIn(pMsg);	break;
 
 		case LCI_TURBO_CURSE:
 		{
@@ -390,6 +393,7 @@ void CLightCycleClientMgr::HandleAdd(ILTMessage_Read* pMsg)
 		pCyclist = debug_new(Cyclist);
 		pCyclist->nId = nId;
 		pCyclist->nNameId = 0;
+		pCyclist->bRezIn = false;
 		m_Cyclists.push_back(pCyclist);
 	}
 	pCyclist->hObject = hObj;
@@ -1152,6 +1156,7 @@ void CLightCycleClientMgr::UpdateLocalModel()
 
 void CLightCycleClientMgr::Update()
 {
+	UpdateRezIn();
 	// A load restores the cycle physics without a change of the physics model, and resets the camera.
 	bool bCyclePhysics = g_pPlayerMgr->GetMoveMgr()->GetVehicleMgr()->GetPhysicsModel() == PPM_LIGHTCYCLE;
 	if (bCyclePhysics && (!m_bLocalOn || g_pPlayerMgr->IsFirstPerson()))
@@ -1611,6 +1616,53 @@ void CLightCycleClientMgr::HandleDialog(ILTMessage_Read* pMsg)
 void CLightCycleClientMgr::StopActiveFX(Cyclist& cyclist)
 {
 	if (cyclist.ActiveFX.IsValid()) g_pClientFXMgr->ShutdownClientFX(&cyclist.ActiveFX);
+}
+
+void CLightCycleClientMgr::StopIntroFX(Cyclist& cyclist)
+{
+	if (cyclist.IntroFX.IsValid()) g_pClientFXMgr->ShutdownClientFX(&cyclist.IntroFX);
+	cyclist.bRezIn = false;
+}
+
+void CLightCycleClientMgr::HandleRezIn(ILTMessage_Read* pMsg)
+{
+	uint16 nId = pMsg->Readuint16();
+	Cyclist* pCyclist = FindCyclistById(nId);
+	if (!pCyclist)
+	{
+		g_pLTClient->CPrint("LightCycleClientMgr: rez-in of an unknown cyclist %d", (int)nId);
+		return;
+	}
+	StopIntroFX(*pCyclist);
+	pCyclist->bRezIn = true;
+	const LIGHTCYCLE_COLOR* pColor = CLightCycleButeMgr::Instance()->GetColor(pCyclist->nColorId);
+	if (pColor && pColor->szIntroFX[0] && pCyclist->hObject)
+	{
+		CLIENTFX_CREATESTRUCT fxInit(pColor->szIntroFX, 0, pCyclist->hObject);
+		g_pClientFXMgr->CreateClientFX(&pCyclist->IntroFX, fxInit, LTTRUE);
+	}
+	if (!pCyclist->IntroFX.IsValid())
+	{
+		g_pLTClient->CPrint("LightCycleClientMgr: cyclist %d has no IntroFX to play. It rides at once.", (int)nId);
+	}
+	if (m_bDebug) g_pLTClient->CPrint("LTCYCLE client: rider %d rezzes in, FX %s", (int)nId, pColor ? pColor->szIntroFX : "?");
+}
+
+// Retail sends object message 1000 sub id 15 to the cycle at the end of its IntroFX (OBJECT.LTO 0x10002086).
+void CLightCycleClientMgr::UpdateRezIn()
+{
+	for (uint32 i = 0; i < m_Cyclists.size(); i++)
+	{
+		Cyclist* pCyclist = m_Cyclists[i];
+		if (!pCyclist->bRezIn || pCyclist->IntroFX.IsValid()) continue;
+		pCyclist->bRezIn = false;
+		CAutoMessage cMsg;
+		cMsg.Writeuint8(MID_LIGHT_CYCLE_INFO);
+		cMsg.Writeuint8(LCI_REZ_IN_DONE);
+		cMsg.Writeuint16(pCyclist->nId);
+		g_pLTClient->SendToServer(cMsg.Read(), MESSAGE_GUARANTEED);
+		if (m_bDebug) g_pLTClient->CPrint("LTCYCLE client: rider %d rez-in done t=%.2f", (int)pCyclist->nId, g_pLTClient->GetTime());
+	}
 }
 
 // Retail CSHELL 0x10014a40 plays WORLDS_lcpowerup_<name>_active on the cycle that uses a powerup.

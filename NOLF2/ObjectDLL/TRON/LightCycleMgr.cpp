@@ -160,6 +160,7 @@ bool CLightCycleMgr::AddCyclist(HOBJECT hObj, ILightCycleRider* pRider, uint8 nC
 	pCyclist->Trail.Start(vStart);
 	pCyclist->fSendTime = g_pLTServer->GetTime() + kAddDelay;
 	pCyclist->bSent = false;
+	pCyclist->bRezInPending = false;
 	pCyclist->fLastCornerTime = pCyclist->fSampleTime = g_pLTServer->GetTime();
 	pCyclist->vLastCorner = pCyclist->vSamplePoint = vStart;
 	m_Cyclists.push_back(pCyclist);
@@ -496,6 +497,7 @@ void CLightCycleMgr::Update()
 		{
 			pCyclist->bSent = true;
 			SendAdd(pCyclist, LTNULL);
+			if (pCyclist->bRezInPending) RequestRezIn(pCyclist->hObject);
 		}
 
 		if (!pCyclist->bCrashed)
@@ -546,6 +548,24 @@ void CLightCycleMgr::Update()
 	}
 }
 
+void CLightCycleMgr::RequestRezIn(HOBJECT hObj)
+{
+	Cyclist* pCyclist = FindCyclist(hObj);
+	if (!pCyclist) return;
+	if (!pCyclist->bSent)
+	{
+		pCyclist->bRezInPending = true;
+		return;
+	}
+	pCyclist->bRezInPending = false;
+	CAutoMessage cMsg;
+	cMsg.Writeuint8(MID_LIGHT_CYCLE_INFO);
+	cMsg.Writeuint8(LCI_REZ_IN);
+	cMsg.Writeuint16(pCyclist->nId);
+	g_pLTServer->SendToClient(cMsg.Read(), LTNULL, MESSAGE_GUARANTEED);
+	if (m_bDebug) g_pLTServer->CPrint("LTCYCLE %s rezzes in t=%.2f", ObjName(hObj).szName, g_pLTServer->GetTime());
+}
+
 void CLightCycleMgr::GetRidingObjects(std::vector<HOBJECT>& objects) const
 {
 	for (uint32 i = 0; i < m_Cyclists.size(); i++)
@@ -578,6 +598,16 @@ void CLightCycleMgr::HandleClientMessage(HCLIENT hSender, ILTMessage_Read* pMsg)
 	}
 
 	uint8 nSubMsg = pMsg->Readuint8();
+	if (nSubMsg == LCI_REZ_IN_DONE)
+	{
+		// The riders rez in before the player rides.
+		uint16 nId = pMsg->Readuint16();
+		for (uint32 i = 0; i < m_Cyclists.size(); i++)
+		{
+			if (m_Cyclists[i]->nId == nId && m_Cyclists[i]->pRider) m_Cyclists[i]->pRider->OnLightCycleRezInDone();
+		}
+		return;
+	}
 	if (nSubMsg == LCI_RIDER_DIMS)
 	{
 		// The end of the ride can come after the remove of the cyclist.

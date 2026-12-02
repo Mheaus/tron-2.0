@@ -39,7 +39,8 @@ namespace
 	const float kSensorHeight = 24.0f;
 
 	const float kRemoveDelay = 3.0f;
-	const float kRezInDuration = 1.0f;
+	// If no client ends the IntroFX by then, the rider starts anyway. The longest retail IntroFX lasts about 4 s.
+	const float kRezInTimeout = 10.0f;
 	// Retail InitialUpdate (OBJECT.LTO 0x100025f0) starts the cycle at the first update, 0.5 s later.
 	const float kStartDelay = 0.5f;
 	// Retail sets the update interval of the AI to 0.01 s (OBJECT.LTO 0x10001def). The port moves the cycle each frame.
@@ -103,7 +104,8 @@ AILightCycle::AILightCycle() : GameBase(OT_MODEL)
 	m_bCrashed = false;
 	m_nHeading = 0;
 	m_fRemoveTime = -1.0f;
-	m_fRezInDoneTime = -1.0f;
+	m_bRezIn = false;
+	m_fRezInTimeout = 0.0f;
 	m_fStartTime = -1.0f;
 	m_vLastUpdatePos.Init(FLT_MAX, FLT_MAX, FLT_MAX);
 	m_bShield = false;
@@ -327,7 +329,7 @@ void AILightCycle::InitialUpdate()
 	}
 }
 
-void AILightCycle::Start()
+void AILightCycle::Start(bool bRezIn)
 {
 	if (m_bRunning || m_bCrashed || !g_pLightCycleMgr) return;
 	m_bRunning = true;
@@ -341,15 +343,22 @@ void AILightCycle::Start()
 		m_fHalfLength, m_fHalfWidth);
 
 	const LIGHTCYCLE_COLOR* pColor = CLightCycleButeMgr::Instance()->GetColor(m_nColorId);
-	if (pColor && pColor->szIntroFX[0])
+	// Retail (OBJECT.LTO 0x10006ef3, 0x10002086): after the start the rider waits, without updates, for object message
+	// 1000 sub id 15 from the client at the end of its IntroFX. Its IntroFX models stay at the start point.
+	if (bRezIn && pColor && pColor->szIntroFX[0])
 	{
-		PlayClientFX(const_cast<char*>(pColor->szIntroFX), m_hObject);
+		m_bRezIn = true;
+		m_fRezInTimeout = fNow + kRezInTimeout;
+		g_pLightCycleMgr->RequestRezIn(m_hObject);
 	}
 	if (pColor && pColor->szRiderFX[0])
 	{
 		PlayClientFX(const_cast<char*>(pColor->szRiderFX), m_hObject, LTNULL, LTNULL, FXFLAG_LOOP);
 	}
-	m_fRezInDoneTime = fNow + kRezInDuration;
+	if (bRezIn && !m_bRezIn && !m_sRezInFXDoneCmd.empty())
+	{
+		g_pCmdMgr->Process(m_sRezInFXDoneCmd.c_str(), m_hObject, m_hObject);
+	}
 	if (m_pType && m_pType->szIntroSound[0])
 	{
 		g_pServerSoundMgr->PlaySoundFromObject(m_hObject, m_pType->szIntroSound);
@@ -371,7 +380,7 @@ bool AILightCycle::OnTrigger(HOBJECT hSender, const CParsedMsg &cMsg)
 
 	if (cMsg.GetArg(0) == s_cTok_Start)
 	{
-		Start();
+		Start(true);
 		return true;
 	}
 	if (cMsg.GetArg(0) == s_cTok_Pause)
@@ -1134,22 +1143,19 @@ void AILightCycle::Update()
 		return;
 	}
 
-	if (m_fRezInDoneTime >= 0.0f && fNow >= m_fRezInDoneTime)
-	{
-		m_fRezInDoneTime = -1.0f;
-		if (!m_sRezInFXDoneCmd.empty())
-		{
-			g_pCmdMgr->Process(m_sRezInFXDoneCmd.c_str(), m_hObject, m_hObject);
-		}
-	}
-
 	if (m_fStartTime >= 0.0f && fNow >= m_fStartTime)
 	{
 		m_fStartTime = -1.0f;
-		Start();
+		Start(true);
 	}
 
-	if (!m_bRunning || m_bPaused || m_bCrashed || !g_pLightCycleMgr) return;
+	if (m_bRezIn && fNow >= m_fRezInTimeout)
+	{
+		g_pLTServer->CPrint("AILightCycle %s: no client ended the IntroFX in %.0f s. The rider starts.", GetObjectName(m_hObject), kRezInTimeout);
+		OnLightCycleRezInDone();
+	}
+
+	if (!m_bRunning || m_bPaused || m_bCrashed || m_bRezIn || !g_pLightCycleMgr) return;
 
 	float fFrameTime = g_pLTServer->GetFrameTime();
 	LTVector vCurPos;
@@ -1227,6 +1233,18 @@ void AILightCycle::Update()
 	}
 
 	g_pLTServer->SetObjectPos(m_hObject, &vNewPos);
+}
+
+void AILightCycle::OnLightCycleRezInDone()
+{
+	if (!m_bRezIn) return;
+	m_bRezIn = false;
+	m_vLastUpdatePos.Init(FLT_MAX, FLT_MAX, FLT_MAX);
+	if (s_bDebug) g_pLTServer->CPrint("LTCYCLE ai %s rides after its rez-in t=%.2f", GetObjectName(m_hObject), g_pLTServer->GetTime());
+	if (!m_sRezInFXDoneCmd.empty())
+	{
+		g_pCmdMgr->Process(m_sRezInFXDoneCmd.c_str(), m_hObject, m_hObject);
+	}
 }
 
 void AILightCycle::ResetLightCycleTrail()
@@ -1377,6 +1395,6 @@ void AILightCycle::Load(ILTMessage_Read *pMsg)
 	}
 	else if (bRunning)
 	{
-		Start();
+		Start(false);
 	}
 }
