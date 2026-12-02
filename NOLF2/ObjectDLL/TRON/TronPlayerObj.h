@@ -168,6 +168,7 @@ class CTronPlayerObj : public CPlayerObj
 		// Retail player +0x3218: the pings that are on. A load sends them to the client again.
 		std::vector<std::string>	m_aPings;
 		bool	m_bSendPings;
+		bool	m_bSendPSets;
 		void	SetPing(const char* pszName, bool bOn);
 		void	SendPing(const char* pszName, bool bOn);
 
