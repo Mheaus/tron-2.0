@@ -1522,14 +1522,25 @@ void CDisc::EnterDeadlyDeflectMode( HOBJECT hBlocker, float fDamage, float fVelo
 
 	m_bDeadlyDeflect = true;
 	m_fDeadlyDamage = fDamage;
+	// Retail 0x10039a43: the deflected disc can hit the character that threw it. Retail never clears this flag.
+	m_bCanTouchFiredFromObj = LTTRUE;
 
 	LTVector vVel = vDir;
 	if ( vVel.MagSqr() > MATH_EPSILON )
 	{
 		vVel.Normalize();
 	}
+	m_vDir = vVel;
 	vVel *= fVelocity;
 	g_pPhysicsLT->SetVelocity( m_hObject, &vVel );
+
+	CTronPlayerObj *pPlayer = dynamic_cast< CTronPlayerObj* >( g_pLTServer->HandleToObject( hBlocker ) );
+	if ( pPlayer )
+	{
+		LTVector const vStart = pPlayer->GetShieldPrismStartPos();
+		g_pLTServer->TeleportObject( m_hObject, const_cast< LTVector* >( &vStart ) );
+		m_vFirePos = vStart;
+	}
 
 	DISCCLASSDATA const *pDiscData = GetDiscClassData();
 	if ( pDiscData && pDiscData->szDeadlyDeflectAttachedFXName[0] )
@@ -1539,7 +1550,9 @@ void CDisc::EnterDeadlyDeflectMode( HOBJECT hBlocker, float fDamage, float fVelo
 
 	if ( getenv( "LT_DEBUG_DISC" ) )
 	{
-		g_pLTServer->CPrint( "LTDISC deadly damage=%.1f vel=(%.0f %.0f %.0f)", fDamage, vVel.x, vVel.y, vVel.z );
+		LTVector vPos;
+		g_pLTServer->GetObjectPos( m_hObject, &vPos );
+		g_pLTServer->CPrint( "LTDISC deadly damage=%.1f vel=(%.0f %.0f %.0f) pos=(%.0f %.0f %.0f)", fDamage, vVel.x, vVel.y, vVel.z, vPos.x, vPos.y, vPos.z );
 	}
 }
 
@@ -1559,8 +1572,10 @@ void CDisc::SmiteObject( HOBJECT hObj )
 	damage.hDamager = m_hDeflector ? (HOBJECT)m_hDeflector : m_hObject;
 	damage.vDir     = m_vDir;
 	damage.nAmmoId  = m_nAmmoId;
-	damage.eType    = ( DT_UNSPECIFIED != m_eInstDamageType ) ? m_eInstDamageType : DT_UNSPECIFIED;
+	damage.eType    = DT_POWERBLOCK;
 	damage.fDamage  = m_fDeadlyDamage;
+	CCharacter *pTarget = IsCharacter( hObj ) ? dynamic_cast< CCharacter* >( g_pLTServer->HandleToObject( hObj ) ) : LTNULL;
+	float const fHealthBefore = pTarget ? pTarget->GetDestructible()->GetHitPoints() : 0.0f;
 	damage.DoDamage( this, hObj );
 
 	LTVector vPos;
@@ -1575,7 +1590,8 @@ void CDisc::SmiteObject( HOBJECT hObj )
 
 	if ( getenv( "LT_DEBUG_DISC" ) )
 	{
-		g_pLTServer->CPrint( "LTDISC smite type=%d damage=%.1f", (int)damage.eType, m_fDeadlyDamage );
+		g_pLTServer->CPrint( "LTDISC smite type=%d damage=%.1f target=%s health %.1f -> %.1f", (int)damage.eType, m_fDeadlyDamage, GetObjectName( hObj ),
+			fHealthBefore, pTarget ? pTarget->GetDestructible()->GetHitPoints() : 0.0f );
 	}
 
 	m_bDeadlyDeflect = false;
@@ -1809,6 +1825,15 @@ void CDisc::ProcessCollisions()
 
 bool CDisc::DeadlyHit( HOBJECT hObj )
 {
+	// Retail 0x1003abfe: a record of a character becomes its hit box. The hit box test gives the model, and a model can be non-solid.
+	if ( IsCharacter( hObj ) )
+	{
+		CCharacter *pCharacter = dynamic_cast< CCharacter* >( g_pLTServer->HandleToObject( hObj ) );
+		if ( pCharacter && pCharacter->GetHitBox() )
+		{
+			hObj = pCharacter->GetHitBox();
+		}
+	}
 	HOBJECT hTarget = hObj;
 	if ( IsCharacterHitBox( hObj ) )
 	{
@@ -1936,9 +1961,12 @@ bool CDisc::HandleCollision( CollisionRecord const& rec )
 
 		AMMO const *pAmmo = m_pAmmoData;
 		bool const bWorld = IsMainWorld( hObj ) || OT_WORLDMODEL == GetObjectType( hObj );
+		// Retail 0x10039a29: after a deadly deflection, the disc ricochets at each angle, with no limit.
+		bool const bAfterDeadlyDeflect = !!m_bCanTouchFiredFromObj;
+		LTFLOAT const fMaxRicochetAngle = bAfterDeadlyDeflect ? MATH_PI : ( pAmmo && pAmmo->pProjectileFX ? pAmmo->pProjectileFX->fMaxRicochetAngle : 0.0f );
 		if ( bWorld && pAmmo && pAmmo->pProjectileFX &&
-		     pAmmo->pProjectileFX->fMaxRicochetAngle > 0.0f &&
-		     pAmmo->pProjectileFX->nMaxRicochets > m_nTotalRicochets )
+		     fMaxRicochetAngle > 0.0f &&
+		     ( bAfterDeadlyDeflect || pAmmo->pProjectileFX->nMaxRicochets > m_nTotalRicochets ) )
 		{
 			LTVector vDir = rec.vLastVel;
 			vDir.Normalize();
@@ -1947,7 +1975,7 @@ bool CDisc::HandleCollision( CollisionRecord const& rec )
 			SurfaceType const eRicochetSurface = GetSurfaceType( iInfo );
 			LTVector const vPlaneNormal = rec.iInfo.m_Plane.m_Normal;
 			LTFLOAT const fAngleFromNormal = ltacosf( VEC_DOT( -vPlaneNormal, vDir ) );
-			if ( ( MATH_HALFPI - fAngleFromNormal ) < pAmmo->pProjectileFX->fMaxRicochetAngle )
+			if ( ( MATH_HALFPI - fAngleFromNormal ) < fMaxRicochetAngle )
 			{
 				++m_nTotalRicochets;
 

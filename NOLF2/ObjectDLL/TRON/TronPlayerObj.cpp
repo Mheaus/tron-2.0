@@ -276,6 +276,27 @@ void CTronPlayerObj::ObtainSubroutineWeapon( uint8 nWeaponId )
 		g_pLTServer->CPrint( "ObtainSubroutineWeapon: weapon %d is not a player weapon of a subroutine. Refused.", (int)nWeaponId );
 		return;
 	}
+	// The client checks the primitive and the subroutine. The server checks again the primitive, which it gave.
+	CWeapon *pPrimitive = LTNULL;
+	if ( pWeapon->szPrimitiveType && pWeapon->szPrimitiveType[0] )
+	{
+		for ( int nId = 0; nId < g_pWeaponMgr->GetNumWeapons(); ++nId )
+		{
+			WEAPON const *pCandidate = g_pWeaponMgr->GetWeapon( (uint8)nId );
+			if ( pCandidate && pCandidate->bIsPlayerPrimitive && pCandidate->szPrimitiveType &&
+				 !stricmp( pCandidate->szPrimitiveType, pWeapon->szPrimitiveType ) )
+			{
+				pPrimitive = m_pPlayerAttachments ? m_pPlayerAttachments->GetWeapon( (uint8)nId ) : LTNULL;
+				break;
+			}
+		}
+	}
+	if ( !pPrimitive || !pPrimitive->Have() )
+	{
+		g_pLTServer->CPrint( "ObtainSubroutineWeapon: the player does not have the %s primitive of %s. Refused.",
+			pWeapon->szPrimitiveType ? pWeapon->szPrimitiveType : "(none)", pWeapon->szName );
+		return;
+	}
 	g_pLTServer->CPrint( "ObtainSubroutineWeapon: the player gets %s (subroutine %s).", pWeapon->szName, pWeapon->szSubroutineNeeded );
 	char szName[128];
 	SAFE_STRCPY( szName, pWeapon->szName );
@@ -1439,14 +1460,19 @@ bool CTronPlayerObj::GetShieldPrism( float &fDamage, float &fVelocity, LTVector 
 	float fMax = s_Butes.GetValue( "DamageMax", m_bShieldPrismCorrupt, m_nShieldPrismVersion );
 	fDamage = GetRandom( fMin, fMax );
 	fVelocity = s_Butes.GetValue( "Velocity", m_bShieldPrismCorrupt, m_nShieldPrismVersion );
-	// The full rotation is identity when the client sends only the yaw.
-	LTRotation rRot = m_rFullPlayerRot;
-	if ( rRot.IsIdentity() )
-	{
-		g_pLTServer->GetObjectRotation( m_hObject, &rRot );
-	}
+	// Retail 0x1008d900: the rotation of the object, then the pitch of the view about its right axis.
+	LTRotation rRot;
+	g_pLTServer->GetObjectRotation( m_hObject, &rRot );
+	rRot.Rotate( rRot.Right(), m_fPitch );
 	vDir = rRot.Forward();
 	return true;
+}
+
+LTVector CTronPlayerObj::GetShieldPrismStartPos() const
+{
+	LTVector vPos;
+	g_pLTServer->GetObjectPos( m_hObject, &vPos );
+	return vPos + m_vClientCameraOffset;
 }
 
 
