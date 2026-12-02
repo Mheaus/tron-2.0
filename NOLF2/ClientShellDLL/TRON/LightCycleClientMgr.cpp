@@ -1648,7 +1648,8 @@ void CLightCycleClientMgr::HandleRezIn(ILTMessage_Read* pMsg)
 	if (m_bDebug) g_pLTClient->CPrint("LTCYCLE client: rider %d rezzes in, FX %s", (int)nId, pColor ? pColor->szIntroFX : "?");
 }
 
-// Retail sends object message 1000 sub id 15 to the cycle at the end of its IntroFX (OBJECT.LTO 0x10002086).
+// The retail rider rides after object message 1000 sub id 15 (OBJECT.LTO 0x10002086). Its sender is not decoded:
+// the port sends it at the end of the IntroFX.
 void CLightCycleClientMgr::UpdateRezIn()
 {
 	for (uint32 i = 0; i < m_Cyclists.size(); i++)

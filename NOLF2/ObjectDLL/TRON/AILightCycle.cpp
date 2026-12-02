@@ -344,7 +344,7 @@ void AILightCycle::Start(bool bRezIn)
 
 	const LIGHTCYCLE_COLOR* pColor = CLightCycleButeMgr::Instance()->GetColor(m_nColorId);
 	// Retail (OBJECT.LTO 0x10006ef3, 0x10002086): after the start the rider waits, without updates, for object message
-	// 1000 sub id 15 from the client at the end of its IntroFX. Its IntroFX models stay at the start point.
+	// 1000 sub id 15. The sender is not decoded; the port takes it as the end of the IntroFX on a client.
 	if (bRezIn && pColor && pColor->szIntroFX[0])
 	{
 		m_bRezIn = true;
