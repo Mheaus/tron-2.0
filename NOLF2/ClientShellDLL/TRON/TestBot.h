@@ -122,6 +122,9 @@ class CTestBot
 		};
 
 		// The fight data of the server (TestBotThreats) and what the fight tracks between two frames.
+		// The fight strategy against an AI weapon, from its retail data. The held block stops only a disc; an area weapon hurts
+		// through the block; a hitscan weapon hits at once, so only cover helps.
+		enum EWeaponClass { kWeaponNone, kWeaponDisc, kWeaponArea, kWeaponHitscan, kWeaponMelee, kWeaponProjectile };
 		struct ThreatInfo
 		{
 			std::string	sName;
@@ -144,6 +147,7 @@ class CTestBot
 			LTVector	vVel;	// the velocity of the AI on the server
 			bool		bFireLocked;	// a locked fire animation: the shot goes along vTorso if the player is more than 30 degrees off it
 			LTVector	vTorso;		// the flat torso forward of the AI
+			int			nClass;		// EWeaponClass of the weapon of the AI
 		};
 		struct Projectile
 		{
@@ -227,6 +231,24 @@ class CTestBot
 			float		fLastEscape;
 			std::map<std::string, float>	mapLocked;	// the start of the locked fire animation of each AI in one
 			std::map<std::string, int>	mapFlying;	// the projectiles of each AI in the air
+			// The first impact of each disc of the player, from the server: throws, wall, enemy, other character, other.
+			int			aImpacts[5], aImpactBase[5];
+			bool		bImpactBase;
+			// The server test of the line of the next throw (fireline): the aim point, the answer for the eye and for one step
+			// to each side (0 clear, 1 in the way), and its time.
+			uint32		nLineRequest;
+			float		fLineAsked;
+			LTVector	vLineAimAsked;
+			float		fLineHeldSince;	// the start of the hold of the throws for the line, or -1
+			float		fLineTime;
+			LTVector	vLineAim, vLineSide;
+			int			anLine[3];
+			std::string	sLineWhat;
+			int			nLineHeld;	// the throws held because the line of the disc was not clear
+			float		fLastLineHeld;
+			std::map<std::string, float>	mapDamageBy;	// the health that each AI took from the player in this fight
+			float		fPendingDamage;	// the health lost since the last answer of the server, for the next last damager
+			std::map<std::string, float>	mapDamageByWeapon;
 		};
 		FightData	m_Fight;
 		float		m_fAreaKeepMax;	// the most that this fight backs off from an area damage projectile (fight areakeep <units>)
@@ -240,6 +262,11 @@ class CTestBot
 		// The distance from an AI with an area damage projectile (a ball): the projectile flies long enough for the player
 		// to run out of the area radius. 0 for another weapon.
 		float	AreaKeepDistance(const ThreatInfo* pThreat, float fPlayerRadius) const;
+		static int	WeaponClass(const ThreatInfo& t);
+		// The danger of an AI for the order of the targets: the class of its weapon, and the damage that it did to the player.
+		float	WeaponDanger(const ThreatInfo& t) const;
+		// Asks the server for the line of a disc throw from the eye and from one step to each side, and reads the answer.
+		void	UpdateFireLine(const LTVector& vEye, const LTVector& vAim);
 		// True if a step in the direction stays within kLeash of the start of the fight, or comes back toward it, and does
 		// not lead onto a teleport pad.
 		bool	InLeash(const LTVector& vDir) const;
@@ -250,6 +277,7 @@ class CTestBot
 		// a ball that lies still, this holds the moves that take the player out, and returns true.
 		bool	EscapeAreaProjectiles(const std::string& sId);
 		bool		m_bConeDodge;	// fight nocone: no run out of the fire cone (an A/B of the dodge)
+		bool		m_bClassic;	// fight classic: the rules of round 7 (block against each shooter, cone dodge for discs only, no line test), for an A/B
 		// Holds the moves that walk the player in a flat world direction.
 		void	HoldDirection(const LTVector& vDir);
 		bool	HasLineOfFire(const LTVector& vFrom, const LTVector& vTo, HOBJECT hTarget) const;

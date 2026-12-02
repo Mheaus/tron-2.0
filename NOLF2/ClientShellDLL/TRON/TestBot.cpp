@@ -75,8 +75,12 @@ namespace
 	const float kConeDodgeCos		= 0.766f;	// cos 40 degrees: a margin out of the 30 degree fire cone of a locked AI throw
 	const float kRestingSpeed		= 100.0f;	// a ball slower than this lies on the floor and waits for its explosion
 	const float kAreaMargin		= 48.0f;	// the distance that the bot keeps out of the area radius of a ball
+	const float kPlayerRadius		= 24.0f;	// the half width of the player box
 	const float kEscapeWalk		= 240.0f;	// the walk that the escape from a ball tests for walls
 	const float kRezzerReach		= 1200.0f;	// the fight goes to disable a security rezzer this near
+	const float kLineStep			= 80.0f;	// the side step that the fight tests for a clear line of the disc
+	const float kLineHoldMax		= 2.0f;		// the longest hold of the throws for a line that the server sees as not clear
+	const char* const kWeaponClassNames[] = { "none", "disc: block", "area: no block, keep moving", "hitscan: break the line of sight", "melee: keep away", "projectile: dodge" };
 
 	std::string Format(const char* szFormat, ...)
 	{
@@ -3007,13 +3011,14 @@ void CTestBot::ReadThreats()
 				t.bLos = nLos != 0;
 				t.bTargetsPlayer = nTargets != 0;
 				t.bCanShoot = nShoot != 0;
+				t.nClass = WeaponClass(t);
 				m_Fight.aEnemies.push_back(t);
 				std::string sKey = t.sWeapon + Format(" %.0f %.0f", t.fRangeMin, t.fRangeMax);
 				if (!m_Fight.mapLogged[sKey])
 				{
 					m_Fight.mapLogged[sKey] = true;
-					Log(m_bCurrent ? m_Current.sId : "-", "info", Format("AI %s: weapon %s, AttackRangedRange %.0f to %.0f, health %.0f", szName, szWeapon,
-						t.fRangeMin, t.fRangeMax, t.fMaxHealth));
+					Log(m_bCurrent ? m_Current.sId : "-", "info", Format("AI %s: weapon %s (%s), AttackRangedRange %.0f to %.0f, health %.0f", szName, szWeapon,
+						kWeaponClassNames[t.nClass], t.fRangeMin, t.fRangeMax, t.fMaxHealth));
 					if (!m_Fight.nDataRequest) m_Fight.nDataRequest = SendRequest("aidata 3000");
 				}
 			}
@@ -3045,6 +3050,29 @@ void CTestBot::ReadThreats()
 						m_Fight.mapLogged[sKey] = true;
 						Log(m_bCurrent ? m_Current.sId : "-", "info", sKey + Format(" at (%.0f %.0f %.0f)", r.vPos.x, r.vPos.y, r.vPos.z));
 					}
+				}
+			}
+			else if (sLine[0] == 'L')
+			{
+				if (sscanf(sLine.c_str(), "L %127s", szName) == 1 && m_Fight.fPendingDamage > 0.0f)
+				{
+					std::string sWeapon = "-";
+					for (size_t t = 0; t < m_Fight.aEnemies.size(); ++t) if (m_Fight.aEnemies[t].sName == szName) sWeapon = m_Fight.aEnemies[t].sWeapon;
+					m_Fight.mapDamageBy[szName] += m_Fight.fPendingDamage;
+					m_Fight.mapDamageByWeapon[sWeapon] += m_Fight.fPendingDamage;
+					Log(m_bCurrent ? m_Current.sId : "-", "info", Format("%.0f health lost to %s (%s)", m_Fight.fPendingDamage, szName, sWeapon.c_str()));
+					m_Fight.fPendingDamage = 0.0f;
+				}
+			}
+			else if (sLine[0] == 'S')
+			{
+				int an[5] = { 0, 0, 0, 0, 0 };
+				if (sscanf(sLine.c_str(), "S %d %d %d %d %d %f %f %f", &an[0], &an[1], &an[2], &an[3], &an[4], &v.x, &v.y, &v.z) >= 5)
+				{
+					if (!m_Fight.bImpactBase) for (int n = 0; n < 5; ++n) m_Fight.aImpactBase[n] = an[n];
+					m_Fight.bImpactBase = true;
+					if (an[1] > m_Fight.aImpacts[1] && m_Fight.aImpacts[0] > 0) Log(m_bCurrent ? m_Current.sId : "-", "info", Format("the disc hit a wall at (%.0f %.0f %.0f)", v.x, v.y, v.z));
+					for (int n = 0; n < 5; ++n) m_Fight.aImpacts[n] = an[n];
 				}
 			}
 			else if (sLine[0] == 'H')
@@ -3223,6 +3251,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 			if (Lower(a[i]) == "lead") m_bLeadRelease = Lower(a[i + 1]) != "flight";
 		}
 		m_bConeDodge = std::find(a.begin(), a.end(), std::string("nocone")) == a.end();
+		m_bClassic = std::find(a.begin(), a.end(), std::string("classic")) != a.end();
 		cmd.nStage = 1;
 		HOBJECT hNone = LTNULL;
 		m_Fight = FightData();
@@ -3250,6 +3279,8 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		m_Fight.bWeaponsLogged = false;
 		m_Fight.nSwitchTo = -1;
 		m_Fight.fStrafeFor = 2.0f;
+		m_Fight.fLineHeldSince = -1.0f;
+		m_Fight.fLineTime = m_Fight.fLineAsked = m_Fight.fLastLineHeld = -100.0f;
 	}
 	if (g_pPlayerStats->GetHealth() < m_Fight.nLastHealthPoints)
 	{
@@ -3264,6 +3295,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 			fNearest = m_Fight.aProjectiles[p].vPos.Dist(vHitPos);
 			sNearest = m_Fight.aProjectiles[p].sFirer;
 		}
+		m_Fight.fPendingDamage += (float)(m_Fight.nLastHealthPoints - g_pPlayerStats->GetHealth());
 		Log(cmd.sId, "info", Format("hit: %u health lost, %u left, the nearest projectile (%s) at %.0f", m_Fight.nLastHealthPoints - g_pPlayerStats->GetHealth(), g_pPlayerStats->GetHealth(), sNearest.c_str(), fNearest));
 	}
 	m_Fight.nLastHealthPoints = g_pPlayerStats->GetHealth();
@@ -3381,7 +3413,8 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 			if (pThreat->bCanShoot) fScore *= 3.0f;
 			else if (pThreat->bTargetsPlayer) fScore *= 1.5f;
 			if (pThreat->fMaxHealth > 0.0f) fScore *= 1.0f + 0.5f * (1.0f - pThreat->fHealth / pThreat->fMaxHealth);
-			if (pThreat->nAreaRadius > 0) fScore *= 1.5f;
+			if (m_bClassic) fScore *= pThreat->nAreaRadius > 0 ? 1.5f : 1.0f;
+			else fScore *= WeaponDanger(*pThreat);
 		}
 		if (hObj == m_Fight.hTarget) fScore *= 2.0f;
 		if (!hBest || fScore > fBestScore)
@@ -3568,7 +3601,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 				StartMove(cmd.move, vItem, 48.0f, Mover::kVolumes, false, false);
 			}
 		}
-		if (bDiscReady && !bBlock) Hold(COMMAND_ID_DEFEND);
+		if (bDiscReady && !bBlock && (bDiscThreat || m_bClassic)) Hold(COMMAND_ID_DEFEND);
 		sResult = Format("retreating to %s, health %u of %u", m_Fight.sRetreatTo.c_str(), nHealth, nMax);
 		return kRunning;
 	}
@@ -3606,7 +3639,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		Mover::State eMove = cmd.move.eState == Mover::kArrived ? Mover::kArrived : UpdateMove(cmd.move);
 		if (eMove == Mover::kFailed) m_Fight.fCoverUntil = fNow;
 		if (eMove == Mover::kArrived) Hold(COMMAND_ID_DUCK);
-		if (bDiscReady && !bBlock) Hold(COMMAND_ID_DEFEND);
+		if (bDiscReady && !bBlock && (bDiscThreat || m_bClassic)) Hold(COMMAND_ID_DEFEND);
 		sResult = "taking cover";
 		return kRunning;
 	}
@@ -3670,7 +3703,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 			Mover::State eMove = UpdateMove(cmd.move);
 			if (eMove == Mover::kFailed || eMove == Mover::kArrived) StartMove(cmd.move, pRezzer->vPos, 64.0f, Mover::kVolumes, false, false);
 		}
-		if (bDiscReady && !bBlock) Hold(COMMAND_ID_DEFEND);
+		if (bDiscReady && !bBlock && (bDiscThreat || m_bClassic)) Hold(COMMAND_ID_DEFEND);
 		sResult = "disabling " + m_Fight.sRezzerTo + ", " + sCounts;
 		return kRunning;
 	}
@@ -3702,6 +3735,35 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 			{
 				m_Fight.nWaits++;
 				m_Fight.fLastWait = fNow;
+			}
+		}
+		// The disc flies as a point from the eye (CProjectile, FLAG_POINTCOLLIDE): the server tests that line before the
+		// throw. If it is not clear, the strafe goes to a side with a clear line, and the throw waits.
+		bool bLineBlocked = false;
+		if (pDisc && !bRezzerTarget && !m_bClassic)
+		{
+			UpdateFireLine(vEye, vBestAim);
+			bLineBlocked = fNow - m_Fight.fLineTime < 0.4f && m_Fight.vLineAim.Dist(vBestAim) < 64.0f && m_Fight.anLine[0] != 0;
+			if (!bLineBlocked) m_Fight.fLineHeldSince = -1.0f;
+			else
+			{
+				if (m_Fight.fLineHeldSince < 0.0f) m_Fight.fLineHeldSince = fNow;
+				int nClearSide = m_Fight.anLine[1] == 0 && m_Fight.anLine[2] != 0 ? 1 : (m_Fight.anLine[2] == 0 && m_Fight.anLine[1] != 0 ? -1 : 0);
+				if (nClearSide != 0)
+				{
+					m_Fight.nDodgeSide = nClearSide;
+					m_Fight.fDodgeUntil = LTMAX(m_Fight.fDodgeUntil, fNow);
+				}
+				if (bThrowNow && fNow - m_Fight.fLineHeldSince < kLineHoldMax)
+				{
+					bThrowNow = false;
+					if (fNow - m_Fight.fLastLineHeld > 1.0f)
+					{
+						m_Fight.nLineHeld++;
+						m_Fight.fLastLineHeld = fNow;
+						Log(cmd.sId, "info", Format("hold the throw, the line is not clear (%s), clear side %d", m_Fight.sLineWhat.c_str(), nClearSide));
+					}
+				}
 			}
 		}
 		AimAt(vBestAim);
@@ -3803,7 +3865,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		if ((bSpread || FlatDist(vPos, vBestAim) < fKeepMin) && HasFloorAhead(LTVector(sinf(fBack), 0.0f, cosf(fBack))) && InLeash(LTVector(sinf(fBack), 0.0f, cosf(fBack)))) Hold(COMMAND_ID_REVERSE);
 		else if (FlatDist(vPos, vBestAim) > fKeepMax && HasFloorAhead(vFwd)) Hold(COMMAND_ID_FORWARD);
 		// The AIs strafe when a target aims at them (DodgeVector): the bot does the same against an enemy that can shoot it.
-		if (bDodging || (pBestThreat && pBestThreat->bCanShoot) || nShooters > 0)
+		if (bDodging || bLineBlocked || (pBestThreat && pBestThreat->bCanShoot) || nShooters > 0)
 		{
 			// The AIs aim at the place of the player, without a lead: a long strafe in one direction makes them miss. A turn
 			// at a regular time brings the player back to the place they aimed at.
@@ -3831,7 +3893,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 					m_Fight.nShots++;
 					Hold(COMMAND_ID_FIRING);
 				}
-				else if (bDiscReady && nShooters > 0) Hold(COMMAND_ID_DEFEND);
+				else if (bDiscReady && (bDiscThreat || (m_bClassic && nShooters > 0))) Hold(COMMAND_ID_DEFEND);
 			}
 			else if (fNow - m_Fight.fLastShot < 0.1f)
 			{
@@ -3862,7 +3924,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 			cmd.move.eState = Mover::kIdle;
 			m_Fight.fNoChaseUntil = fNow + 3.0f;
 		}
-		if (bDiscReady && !bBlock) Hold(COMMAND_ID_DEFEND);
+		if (bDiscReady && !bBlock && (bDiscThreat || m_bClassic)) Hold(COMMAND_ID_DEFEND);
 		cmd.fStageTime = fNow;
 		sResult = Format("chasing, %d enemies on the server", nServerEnemies);
 		return kRunning;
@@ -3887,11 +3949,14 @@ float CTestBot::AreaKeepDistance(const ThreatInfo* pThreat, float fPlayerRadius)
 
 std::string CTestBot::FightCounts() const
 {
+	std::string sLostTo;
+	for (std::map<std::string, float>::const_iterator it = m_Fight.mapDamageByWeapon.begin(); it != m_Fight.mapDamageByWeapon.end(); ++it) sLostTo += Format("%s%s %.0f", sLostTo.empty() ? "" : " ", it->first.c_str(), it->second);
 	float fRelease = m_Fight.nReleases ? m_Fight.fReleaseSum / (float)m_Fight.nReleases : 0.0f;
 	float fAimError = m_Fight.nReleases ? m_Fight.fAimErrorSum / (float)m_Fight.nReleases : 0.0f;
 	return Format("%d target changes, %d shots, %d hits, %.0f damage dealt, %.0f health lost, %.0f s, release %.2f s, aim error %.0f, "
-		"%d waits, %d blocks, %d dodges, %d retreats, %d rezzers disabled, %d cone dodges, %d ball escapes", m_Fight.nTargetChanges, m_Fight.nShots, m_Fight.nHits, m_Fight.fDamageDealt,
-		m_Fight.fHealthLost, Now() - m_Fight.fStartTime, fRelease, fAimError, m_Fight.nWaits, m_Fight.nBlocks, m_Fight.nDodges, m_Fight.nRetreats, m_Fight.nRezzers, m_Fight.nConeDodges, m_Fight.nBallEscapes);
+		"%d waits, %d blocks, %d dodges, %d retreats, %d rezzers disabled, %d cone dodges, %d ball escapes, %d disc impacts: %d wall, %d enemy, %d other character, %d releases, %d throws held for the line, health lost to: %s", m_Fight.nTargetChanges, m_Fight.nShots, m_Fight.nHits, m_Fight.fDamageDealt,
+		m_Fight.fHealthLost, Now() - m_Fight.fStartTime, fRelease, fAimError, m_Fight.nWaits, m_Fight.nBlocks, m_Fight.nDodges, m_Fight.nRetreats, m_Fight.nRezzers, m_Fight.nConeDodges, m_Fight.nBallEscapes,
+		m_Fight.aImpacts[0] - m_Fight.aImpactBase[0], m_Fight.aImpacts[1] - m_Fight.aImpactBase[1], m_Fight.aImpacts[2] - m_Fight.aImpactBase[2], m_Fight.aImpacts[3] - m_Fight.aImpactBase[3], m_Fight.nReleases, m_Fight.nLineHeld, sLostTo.empty() ? "-" : sLostTo.c_str());
 }
 
 const CTestBot::ThreatInfo* CTestBot::ThreatOf(HOBJECT hObj) const
@@ -3993,19 +4058,24 @@ bool CTestBot::DodgeFireCone(const std::string& sId, const LTVector& vPos, float
 	{
 		const ThreatInfo& e = m_Fight.aEnemies[i];
 		std::map<std::string, float>::const_iterator itLock = m_Fight.mapLocked.find(e.sName);
-		if (!e.bFireLocked || !e.bTargetsPlayer || e.fDist > fRadius || !Contains(e.sWeapon, "disc")) continue;
+		if (!e.bFireLocked || !e.bTargetsPlayer || e.fDist > fRadius || e.nClass == kWeaponMelee || e.nClass == kWeaponNone) continue;
+		if (m_bClassic && e.nClass != kWeaponDisc) continue;
 		LTVector vTo = vPos - e.vPos, vTorso = e.vTorso;
 		vTo.y = vTorso.y = 0.0f;
 		if (vTo.MagSqr() < 1.0f || vTorso.MagSqr() < 0.01f) continue;
+		float fFlat = vTo.Mag();
 		vTo.Normalize();
 		vTorso.Normalize();
 		float fCos = vTo.Dot(vTorso);
+		// An area projectile that flies along the torso hurts the player within its area radius of that line.
+		float fLane = (float)e.nAreaRadius + kPlayerRadius + kAreaMargin;
+		bool bDanger = fCos > kConeDodgeCos || (e.nClass == kWeaponArea && !m_bClassic && fCos > 0.0f && fFlat * sqrtf(LTMAX(0.0f, 1.0f - fCos * fCos)) < fLane);
 		float fDegrees = acosf(LTCLAMP(fCos, -1.0f, 1.0f)) * 180.0f / MATH_PI;
 		mapLocked[e.sName] = itLock == m_Fight.mapLocked.end() ? Now() : itLock->second;
 		if (itLock == m_Fight.mapLocked.end())
 		{
 			Log(sId, "info", Format("locked throw of %s at %.0f, the player %.0f degrees off its torso", e.sName.c_str(), e.fDist, fDegrees));
-			if (fCos > kConeDodgeCos) m_Fight.nConeDodges++;
+			if (bDanger) m_Fight.nConeDodges++;
 		}
 		if (mapFlying[e.sName] > m_Fight.mapFlying[e.sName])
 		{
@@ -4021,7 +4091,7 @@ bool CTestBot::DodgeFireCone(const std::string& sId, const LTVector& vPos, float
 			}
 			Log(sId, "info", Format("release of %s after %.2f s, the player %.0f degrees off its torso", e.sName.c_str(), Now() - mapLocked[e.sName], fDegrees) + sShot);
 		}
-		if (fCos <= fBestCos) continue;
+		if (!bDanger || (pLocked && fCos <= fBestCos)) continue;
 		fBestCos = fCos;
 		pLocked = &e;
 		// Away from the torso axis, on the side where the player is already; on the axis, to the left of the AI.
@@ -4095,4 +4165,55 @@ bool CTestBot::EscapeAreaProjectiles(const std::string& sId)
 	if (nBest < 0) return false;
 	HoldDirection(vBest);
 	return true;
+}
+
+int CTestBot::WeaponClass(const ThreatInfo& t)
+{
+	if (t.sWeapon.empty() || t.sWeapon == "-") return kWeaponNone;
+	if (t.nAIWeaponType == kAIWeaponMelee) return kWeaponMelee;
+	if (Contains(t.sWeapon, "disc")) return kWeaponDisc;
+	if (t.nAreaRadius > 0) return kWeaponArea;
+	if (t.nProjectileSpeed <= 0) return kWeaponHitscan;
+	return kWeaponProjectile;
+}
+
+float CTestBot::WeaponDanger(const ThreatInfo& t) const
+{
+	static const float s_afClass[] = { 0.5f, 1.0f, 1.5f, 2.0f, 0.7f, 1.2f };
+	float fDanger = s_afClass[t.nClass];
+	std::map<std::string, float>::const_iterator it = m_Fight.mapDamageBy.find(t.sName);
+	if (it != m_Fight.mapDamageBy.end()) fDanger *= 1.0f + it->second / 30.0f;
+	return fDanger;
+}
+
+void CTestBot::UpdateFireLine(const LTVector& vEye, const LTVector& vAim)
+{
+	const Reply* pReply = m_Fight.nLineRequest ? GetReply(m_Fight.nLineRequest) : LTNULL;
+	if (pReply && pReply->bDone)
+	{
+		m_Fight.nLineRequest = 0;
+		std::istringstream in(pReply->sText);
+		std::string sLine;
+		for (int i = 0; i < 3; ++i)
+		{
+			m_Fight.anLine[i] = 0;
+			if (!pReply->bOk || !std::getline(in, sLine)) continue;
+			m_Fight.anLine[i] = sLine.compare(0, 5, "clear") == 0 ? 0 : 1;
+			if (i == 0) m_Fight.sLineWhat = sLine;
+		}
+		m_Fight.fLineTime = m_Fight.fLineAsked;
+		m_Fight.vLineAim = m_Fight.vLineAimAsked;
+	}
+	if (m_Fight.nLineRequest || Now() - m_Fight.fLineAsked < 0.1f) return;
+	LTVector vTo = vAim - vEye;
+	vTo.y = 0.0f;
+	if (vTo.MagSqr() < 1.0f) return;
+	vTo.Normalize();
+	// The right of the player: the strafe right moves along it.
+	m_Fight.vLineSide = LTVector(vTo.z, 0.0f, -vTo.x);
+	LTVector vRight = vEye + m_Fight.vLineSide * kLineStep, vLeft = vEye - m_Fight.vLineSide * kLineStep;
+	m_Fight.fLineAsked = Now();
+	m_Fight.vLineAimAsked = vAim;
+	m_Fight.nLineRequest = SendRequest(Format("fireline %.1f %.1f %.1f %.1f %.1f %.1f %.1f %.1f %.1f %.1f %.1f %.1f %.1f %.1f %.1f %.1f %.1f %.1f",
+		vEye.x, vEye.y, vEye.z, vAim.x, vAim.y, vAim.z, vRight.x, vRight.y, vRight.z, vAim.x, vAim.y, vAim.z, vLeft.x, vLeft.y, vLeft.z, vAim.x, vAim.y, vAim.z));
 }
