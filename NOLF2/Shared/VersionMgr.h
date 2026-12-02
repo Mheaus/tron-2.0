@@ -130,6 +130,8 @@ class CVersionMgr
 		static const TSaveVersion	kSaveVersion__TronBodyExplodeFlyTime;
 		// Tron port saves from this version on store the touch queue of a projectile.
 		static const TSaveVersion	kSaveVersion__TronProjectileCollisions;
+		// Tron port saves from this version on store the burst times of a cluster disc.
+		static const TSaveVersion	kSaveVersion__TronClusterBurst;
 #endif
 	private:
 		static const TSaveVersion	kSaveVersion__CurrentBuild;
