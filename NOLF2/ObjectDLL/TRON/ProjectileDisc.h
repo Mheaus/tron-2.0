@@ -84,7 +84,7 @@ protected:
 	bool				IsDiscReturning();
 
 	// code to handle state changing information on ReturnMode
-	virtual void        EnterReturnMode( bool bImpact );
+	virtual void        EnterReturnMode( HOBJECT hObj );
 
 	// handles everything necessary to send request to the owner
 	// to stop or start sending projectile messages

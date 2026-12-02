@@ -134,6 +134,8 @@ class CVersionMgr
 		static const TSaveVersion	kSaveVersion__TronProfileIds;
 		// Tron port saves from this version on have every player weapon in the arsenal.
 		static const TSaveVersion	kSaveVersion__TronAllPlayerWeapons;
+		// Tron port saves from this version on store the burst times of a cluster disc.
+		static const TSaveVersion	kSaveVersion__TronClusterBurst;
 #endif
 	private:
 		static const TSaveVersion	kSaveVersion__CurrentBuild;
