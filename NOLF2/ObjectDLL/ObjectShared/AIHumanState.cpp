@@ -6861,6 +6861,10 @@ CAIHumanStateAttackFromVantage::CAIHumanStateAttackFromVantage()
 
 	m_bPlayFirstSound = LTTRUE;
 	m_bIgnoreVisibility = LTFALSE;
+#ifdef _TRONBUILD
+	m_bIgnoreDamage = false;
+	m_bIgnoreThreatBlockingPath = false;
+#endif
 }
 
 CAIHumanStateAttackFromVantage::~CAIHumanStateAttackFromVantage()
@@ -7055,6 +7059,9 @@ void CAIHumanStateAttackFromVantage::UpdateMoving()
 	{
 		EnumNodeStatus eVantageStatus = m_pVantageNode->GetStatus(GetAI()->GetPosition(), GetAI()->GetTarget()->GetObject());
 		if( ( kStatus_ThreatBlockingPath == eVantageStatus ) &&
+#ifdef _TRONBUILD
+			!m_bIgnoreThreatBlockingPath &&
+#endif
 			( !GetAI()->GetAIMovement()->IsMovementLocked() ) )
 		{
 			m_eStateStatus = kSStat_FailedComplete;
@@ -7228,6 +7235,13 @@ HOBJECT CAIHumanStateAttackFromVantage::GetVantageNode()
 void CAIHumanStateAttackFromVantage::HandleDamage(const DamageStruct& damage)
 {
 	super::HandleDamage(damage);
+
+#ifdef _TRONBUILD
+	if( m_bIgnoreDamage )
+	{
+		return;
+	}
+#endif
 
 	if ( m_eStateStatus == kSStat_Attacking  )
 	{

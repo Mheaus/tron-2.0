@@ -488,6 +488,10 @@ class CAIHumanStateAttackFromVantage : public CAIHumanState
 		void SetVantageNode(HOBJECT hVantageNode);
 		HOBJECT GetVantageNode();
 		void IgnoreVisibility(LTBOOL bIgnoreVisibility) { m_bIgnoreVisibility = bIgnoreVisibility; }
+#ifdef _TRONBUILD
+		void IgnoreDamage(bool bIgnoreDamage) { m_bIgnoreDamage = bIgnoreDamage; }
+		void IgnoreThreatBlockingPath(bool bIgnore) { m_bIgnoreThreatBlockingPath = bIgnore; }
+#endif
 
 	protected :
 
@@ -500,6 +504,11 @@ class CAIHumanStateAttackFromVantage : public CAIHumanState
 		LTFLOAT			m_fAttackTimer;
 		LTBOOL			m_bIgnoreVisibility;
 		LTBOOL			m_bFired;
+#ifdef _TRONBUILD
+		// Retail Tron does not save these flags. The goal sets them again with each new state.
+		bool			m_bIgnoreDamage;
+		bool			m_bIgnoreThreatBlockingPath;
+#endif
 };
 
 class CAIHumanStateAttackFromView : public CAIHumanState
