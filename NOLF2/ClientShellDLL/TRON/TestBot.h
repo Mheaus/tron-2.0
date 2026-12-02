@@ -312,6 +312,13 @@ class CTestBot
 		bool		m_bGuardFight;
 		Command		m_GuardCmd;
 		float		m_fEnergyReserve;	// reserve <energy>: the fight keeps this energy for the level (a binary bit)
+		// cinematics off (the default): the bot presses Space, as a player does, while a Camera that can skip is on.
+		void	UpdateCinematic();
+		bool		m_bSkipCinematics;
+		uint32		m_nCameraRequest;
+		float		m_fCameraPoll;
+		float		m_fCinematicStart;
+		std::string	m_sCinematicLogged;
 		void	ReadCommandFile();
 		void	AddCommand(const std::string& sLine);
 		void	StartCommand(Command& cmd);

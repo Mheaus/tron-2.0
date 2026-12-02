@@ -271,6 +271,10 @@ CTestBot::CTestBot()
 	m_nGuardHealth = 0;
 	m_bGuardFight = false;
 	m_fEnergyReserve = 0.0f;
+	m_bSkipCinematics = true;
+	m_nCameraRequest = 0;
+	m_fCameraPoll = -100.0f;
+	m_fCinematicStart = -1.0f;
 }
 
 bool CTestBot::IsHeld(int nCommand) const
@@ -330,6 +334,7 @@ void CTestBot::Update()
 	ReadCommandFile();
 	memset(m_abHeld, 0, sizeof(m_abHeld));
 	m_bSetView = false;
+	UpdateCinematic();
 
 	if (!m_bCurrent && !m_Queue.empty())
 	{
@@ -479,6 +484,54 @@ void CTestBot::UpdateGuard()
 	{
 		m_nGuardRequest = SendRequest(Format("threats %.0f", m_fGuardRadius));
 		m_fGuardPoll = Now();
+	}
+}
+
+void CTestBot::UpdateCinematic()
+{
+	const std::string sId = m_bCurrent ? m_Current.sId : "-";
+	if (!IsPlaying() || !g_pPlayerMgr->IsUsingExternalCamera())
+	{
+		if (m_fCinematicStart >= 0.0f)
+			Log(sId, "info", Format("cinematic end after %.1f s", Now() - m_fCinematicStart));
+		m_fCinematicStart = -1.0f;
+		m_nCameraRequest = 0;
+		m_sCinematicLogged.clear();
+		return;
+	}
+	if (m_fCinematicStart < 0.0f) m_fCinematicStart = Now();
+	if (!m_nCameraRequest)
+	{
+		if (Now() >= m_fCameraPoll) m_nCameraRequest = SendRequest("cameras");
+		return;
+	}
+	const Reply* pReply = GetReply(m_nCameraRequest);
+	if (pReply && !pReply->bDone) return;
+	m_nCameraRequest = 0;
+	m_fCameraPoll = Now() + 1.0f;
+	if (!pReply || !pReply->bOk) return;
+	// One line for each Camera that is on: <name> <can skip 0|1>.
+	std::istringstream in(pReply->sText);
+	std::string sName, sCanSkip, sFixed;
+	int nCanSkip = 0;
+	while (in >> sName >> nCanSkip)
+	{
+		std::string& sList = nCanSkip ? sCanSkip : sFixed;
+		sList += (sList.empty() ? "" : " ") + sName;
+	}
+	if (m_bSkipCinematics && !sCanSkip.empty())
+	{
+		if (m_sCinematicLogged != sCanSkip) Log(sId, "info", "skip cinematic " + sCanSkip);
+		m_sCinematicLogged = sCanSkip;
+		// Retail: Space in a cinematic sends an activation, and the server sends SKIP to each Camera that is on.
+		if (!g_pInterfaceMgr->OnKeyDown(SDLK_SPACE, 0)) g_pPlayerMgr->OnKeyDown(SDLK_SPACE, 0);
+		return;
+	}
+	std::string sAll = sCanSkip + (sCanSkip.empty() || sFixed.empty() ? "" : " ") + sFixed;
+	if (!sAll.empty() && m_sCinematicLogged != sAll)
+	{
+		Log(sId, "info", "cinematic " + sAll + (m_bSkipCinematics ? " cannot be skipped" : " plays"));
+		m_sCinematicLogged = sAll;
 	}
 }
 
@@ -1596,6 +1649,13 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		if (!a.empty()) m_bGuard = Lower(a[0]) == "on";
 		if (a.size() >= 2 && IsNumber(a[1])) m_fGuardRadius = (float)atof(a[1].c_str());
 		sResult = m_bGuard ? Format("guard on within %.0f", m_fGuardRadius) : std::string("guard off");
+		return kOk;
+	}
+	if (v == "cinematics")
+	{
+		// cinematics on|off: on plays the in-engine cinematics, off (the default) skips each one that can skip.
+		if (!a.empty()) m_bSkipCinematics = Lower(a[0]) != "on";
+		sResult = m_bSkipCinematics ? "the bot skips the cinematics" : "the bot plays the cinematics";
 		return kOk;
 	}
 	if (v == "reserve")
