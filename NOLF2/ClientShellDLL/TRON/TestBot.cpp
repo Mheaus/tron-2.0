@@ -2970,7 +2970,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 			if (pThreat->bCanShoot) fScore *= 3.0f;
 			else if (pThreat->bTargetsPlayer) fScore *= 1.5f;
 			if (pThreat->fMaxHealth > 0.0f) fScore *= 1.0f + 0.5f * (1.0f - pThreat->fHealth / pThreat->fMaxHealth);
-			if (pThreat->fRangeMin >= 400.0f) fScore *= 1.5f;
+			if (pThreat->fRangeMin >= 400.0f || Contains(pThreat->sWeapon, "launcher")) fScore *= 1.5f;
 		}
 		if (hObj == m_Fight.hTarget) fScore *= 2.0f;
 		if (!hBest || fScore > fBestScore)
@@ -3136,7 +3136,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		}
 		// Keep out of the reach of a launcher (its splash) and of the melee, and inside the range of the weapon.
 		float fKeepMin = kFightDistance;
-		if (pBestThreat && pBestThreat->fRangeMin >= 400.0f) fKeepMin = LTMAX(fKeepMin, 500.0f);
+		if (pBestThreat && (pBestThreat->fRangeMin >= 400.0f || Contains(pBestThreat->sWeapon, "launcher"))) fKeepMin = LTMAX(fKeepMin, 500.0f);
 		float fKeepMax = LTMIN(fWeaponRange > 0.0f ? fWeaponRange * 0.8f : 900.0f, 900.0f);
 		// An IC deflects a disc that comes from far: the disc closes in.
 		if (pDisc) fKeepMax = LTMIN(fKeepMax, 420.0f);
