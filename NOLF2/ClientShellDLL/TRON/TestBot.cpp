@@ -5,6 +5,7 @@
 #include "CommandIDs.h"
 #include "GameClientShell.h"
 #include "InterfaceMgr.h"
+#include "TronInterfaceMgr.h"
 #include "ScreenMgr.h"
 #include "PlayerMgr.h"
 #include "TronPlayerMgr.h"
@@ -2471,6 +2472,40 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			return kOk;
 		}
 		return kRunning;
+	}
+	if (v == "dialog")
+	{
+		sResult = "duplicate dialog " + static_cast<CTronInterfaceMgr*>(g_pInterfaceMgr)->GetDuplicateDialog().Describe();
+		return kOk;
+	}
+	if (v == "keep")
+	{
+		// keep owned|new: waits for the duplicate dialog, then clicks its KEEP button.
+		const CDuplicateSubDialog& dlg = static_cast<CTronInterfaceMgr*>(g_pInterfaceMgr)->GetDuplicateDialog();
+		bool bNew = !a.empty() && Lower(a[0]) == "new";
+		if (a.empty() || (!bNew && Lower(a[0]) != "owned"))
+		{
+			sResult = "needs owned or new";
+			return kFail;
+		}
+		if (cmd.nStage == 0)
+		{
+			int x = 0, y = 0;
+			if (!dlg.GetKeepCenter(bNew ? CDuplicateSubDialog::kKeepNew : CDuplicateSubDialog::kKeepOwned, x, y)) return kRunning;
+			cmd.sValue = dlg.Describe();
+			g_pInterfaceMgr->OnMouseMove(x, y);
+			g_pInterfaceMgr->OnLButtonDown(x, y);
+			g_pInterfaceMgr->OnLButtonUp(x, y);
+			cmd.nStage = 1;
+			return kRunning;
+		}
+		if (dlg.IsOpen())
+		{
+			sResult = "the dialog stays open after the click";
+			return fElapsed > 3.0f ? kFail : kRunning;
+		}
+		sResult = Format("kept the %s copy: %s", bNew ? "new" : "owned", cmd.sValue.c_str());
+		return kOk;
 	}
 	if (v == "answer")
 	{
