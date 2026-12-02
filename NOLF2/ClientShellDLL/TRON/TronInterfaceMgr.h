@@ -20,6 +20,7 @@
 #include "SubroutineMgr.h"
 #include "TronLayoutMgr.h"
 #include "IOCamera.h"
+#include "DuplicateSubDialog.h"
 
 class CTronInterfaceMgr : public CInterfaceMgr
 {
@@ -36,6 +37,7 @@ public:
 	CPlayerStats*	GetPlayerStats()	{ return &m_stats; }
 
     LTBOOL			OnCommandOn(int command);
+	LTBOOL			OnKeyDown(int key, int rep);
 	void			OnExitWorld();
 
 	virtual void    OnEnterWorld(LTBOOL bRestoringGame=LTFALSE);
@@ -51,6 +53,11 @@ public:
 	void			SetOptimizerUsed() { m_bOptimizerUsed = true; }
 
 	CIOCamera*		GetIOCamera() { return &m_IOCamera; }
+
+	bool			IsGameDialogOpen() const { return IsDuplicateDialogOpen(); }
+	void			OnGameDialogMouse(int x, int y, bool bClick);
+	void			DrawGameDialog() { m_DuplicateDlg.Render(); }
+	const CDuplicateSubDialog&	GetDuplicateDialog() const { return m_DuplicateDlg; }
 
 protected:
 	// Message function
@@ -70,6 +77,7 @@ protected:
 	void			OnSubroutineObtained(PendingSubroutine &sub);
 	void			OpenDuplicateDialog(const PlayerSubroutine* pOwned, const PendingSubroutine &sub);
 	bool			IsDuplicateDialogOpen() const;
+	void			CloseDuplicateDialog();
 
 private:
 	CTronHUDMgr			m_HUD;					// Heads-Up Display
@@ -88,5 +96,7 @@ private:
 	CIOCamera			m_IOCamera;
 
 	std::vector<PendingSubroutine>	m_aPendingSubs;
+	CDuplicateSubDialog				m_DuplicateDlg;
+	PendingSubroutine				m_DuplicateSub;
 };
 #endif // __TRONINTERFACE_MGR_H__

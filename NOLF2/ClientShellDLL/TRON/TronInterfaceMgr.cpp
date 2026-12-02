@@ -34,6 +34,15 @@ namespace
 	// Retail CRES 2557: "Final Version Number: v%1!d!.%2!d!.%3!d!"
 	const int kAnnounceFinalVersionId = 2557;
 
+	SubVersion ParseSubVersion(const char* pszState)
+	{
+		if (!stricmp(pszState, "beta"))
+			return VERSION_BETA;
+		if (!stricmp(pszState, "gold"))
+			return VERSION_GOLD;
+		return VERSION_ALPHA;
+	}
+
 	CScreenSubroutines* GetSubroutineScreen()
 	{
 		return (CScreenSubroutines*)g_pInterfaceMgr->GetScreenMgr()->GetScreenFromID(SCREEN_ID_SUBROUTINES);
@@ -108,6 +117,12 @@ void CTronInterfaceMgr::OnExitWorld()
 
 	m_bDisplayProgress = false;
 
+	if (m_DuplicateDlg.IsOpen())
+	{
+		g_pLTClient->CPrint("CTronInterfaceMgr: the world ends with the duplicate dialog open. The player keeps the owned copy of %s.", m_DuplicateSub.sName.c_str());
+		CloseDuplicateDialog();
+	}
+
 	if (!m_aPendingEmails.empty())
 	{
 		g_pLTClient->CPrint("CTronInterfaceMgr: the world ends before %d new emails show. They stay in the Emails menu.", (int)m_aPendingEmails.size());
@@ -128,6 +143,7 @@ void CTronInterfaceMgr::OnExitWorld()
 LTBOOL CTronInterfaceMgr::OnCommandOn(int command)
 {
     if (g_pChatInput->IsVisible()) return LTTRUE;
+	if (IsDuplicateDialogOpen()) return LTTRUE;
 
 	// Take appropriate action
 
@@ -515,11 +531,7 @@ void CTronInterfaceMgr::OnSubroutineObtained(PendingSubroutine &sub)
 		}
 	}
 
-	SubVersion eVersion = VERSION_ALPHA;
-	if (!stricmp(pState, "beta"))
-		eVersion = VERSION_BETA;
-	else if (!stricmp(pState, "gold"))
-		eVersion = VERSION_GOLD;
+	SubVersion eVersion = ParseSubVersion(pState);
 	const bool bForeign = !stricmp(pCondition, "foreign") || !stricmp(pCondition, "noncompatible");
 	const bool bInfected = !stricmp(pCondition, "infected");
 
@@ -562,11 +574,51 @@ void CTronInterfaceMgr::ShowNextEmail()
 
 bool CTronInterfaceMgr::IsDuplicateDialogOpen() const
 {
-	return false;
+	return m_DuplicateDlg.IsOpen();
 }
 
+// Retail 1009ea6b: the game pauses and the cursor shows until the player keeps one copy.
 void CTronInterfaceMgr::OpenDuplicateDialog(const PlayerSubroutine* pOwned, const PendingSubroutine &sub)
 {
-	g_pLTClient->CPrint("CTronInterfaceMgr: the player has %s (build %d). The new copy (%s %s) is dropped: the duplicate dialog is missing.",
-		sub.sName.c_str(), pOwned->eVersion, sub.sState.c_str(), sub.sCondition.c_str());
+	m_DuplicateSub = sub;
+	m_DuplicateDlg.Open(pOwned, ParseSubVersion(sub.sState.c_str()), !stricmp(sub.sCondition.c_str(), "infected"));
+	if (!m_DuplicateDlg.IsOpen())
+		return;
+	g_pGameClientShell->PauseGame(true, false);
+	UseCursor(LTTRUE, LTFALSE);
+}
+
+void CTronInterfaceMgr::CloseDuplicateDialog()
+{
+	m_DuplicateDlg.Close();
+	g_pGameClientShell->PauseGame(false, false);
+	UpdateCursorState();
+	g_pLTClient->ClearInput();
+}
+
+// Retail 1009ec70.
+void CTronInterfaceMgr::OnGameDialogMouse(int x, int y, bool bClick)
+{
+	if (!bClick)
+	{
+		m_DuplicateDlg.OnMouseMove(x, y);
+		return;
+	}
+	CDuplicateSubDialog::Choice eChoice = m_DuplicateDlg.OnClick(x, y);
+	if (eChoice == CDuplicateSubDialog::kNoChoice)
+		return;
+
+	g_pLTClient->CPrint("CTronInterfaceMgr: the player keeps the %s copy of %s.", eChoice == CDuplicateSubDialog::kKeepNew ? "new" : "owned",
+		m_DuplicateSub.sName.c_str());
+	CloseDuplicateDialog();
+	if (eChoice == CDuplicateSubDialog::kKeepNew)
+		m_SubroutineMgr.GivePlayerSubroutine(&m_DuplicateSub.sName[0], &m_DuplicateSub.sState[0], &m_DuplicateSub.sCondition[0]);
+}
+
+// Retail 1009c9c0: the dialog takes each key.
+LTBOOL CTronInterfaceMgr::OnKeyDown(int key, int rep)
+{
+	if (IsDuplicateDialogOpen())
+		return LTTRUE;
+	return CInterfaceMgr::OnKeyDown(key, rep);
 }
