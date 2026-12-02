@@ -223,6 +223,7 @@ class CTestBot
 		};
 		FightData	m_Fight;
 		float		m_fAreaKeepMax;	// the most that this fight backs off from an area damage projectile (fight areakeep <units>)
+		bool		m_bLeadRelease;	// fight lead flight: the lead covers the flight only, not the release delay
 		Status	UpdateFight(Command& cmd, std::string& sResult);
 		Status	UpdateFightStep(Command& cmd, std::string& sResult);
 		void	ReadThreats();

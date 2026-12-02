@@ -241,6 +241,7 @@ CTestBot::CTestBot()
 	m_fYaw = m_fPitch = 0.0f;
 	m_fMaxClimb = 70.0f;
 	m_fAreaKeepMax = kAreaKeepMax;
+	m_bLeadRelease = true;
 	m_fMaxGap = 64.0f;
 	m_nAIPaths = 0;
 	m_nFallbacks = 0;
@@ -2945,7 +2946,7 @@ bool CTestBot::FindAimPoint(HOBJECT hTarget, LTVector& vAim)
 	CClientWeapon* pWeapon = GetCurrentWeapon();
 	if (pWeapon && pWeapon->GetAmmo() && pWeapon->GetAmmo()->pProjectileFX) fSpeed = (float)pWeapon->GetAmmo()->pProjectileFX->nVelocity;
 	// The disc leaves the hand at a key of the throw animation, after the press: the lead covers that delay too.
-	float fRelease = m_Fight.nReleases > 0 ? m_Fight.fReleaseSum / (float)m_Fight.nReleases : 0.0f;
+	float fRelease = m_bLeadRelease && m_Fight.nReleases > 0 ? m_Fight.fReleaseSum / (float)m_Fight.nReleases : 0.0f;
 	for (size_t i = 0; i < sizeof(s_aHeights) / sizeof(s_aHeights[0]); ++i)
 	{
 		LTVector vPoint = vPos + LTVector(0.0f, vDims.y * s_aHeights[i], 0.0f);
@@ -3206,9 +3207,11 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 	if (cmd.nStage == 0)
 	{
 		m_fAreaKeepMax = kAreaKeepMax;
+		m_bLeadRelease = true;
 		for (size_t i = 0; i + 1 < a.size(); ++i)
 		{
 			if (Lower(a[i]) == "areakeep") m_fAreaKeepMax = (float)atof(a[i + 1].c_str());
+			if (Lower(a[i]) == "lead") m_bLeadRelease = Lower(a[i + 1]) != "flight";
 		}
 		cmd.nStage = 1;
 		HOBJECT hNone = LTNULL;
@@ -3720,7 +3723,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		}
 		float fDist = vEye.Dist(vBestAim);
 		// A short-range weapon (the PRod, range 130) fires while held and drains energy each second: walk in, and hold the
-		// key only in reach and over the energy reserve.
+		// key only near the target and over the energy reserve.
 		if (!pDisc && fWeaponRange > 0.0f && fWeaponRange < kFightDistance)
 		{
 			bool bOverReserve = (float)g_pPlayerStats->GetEnergy() > m_fEnergyReserve;
@@ -3730,7 +3733,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 				Log(cmd.sId, "info", Format("energy %u: the reserve of %.0f stops the fire", g_pPlayerStats->GetEnergy(), m_fEnergyReserve));
 			}
 			if (fDist > fWeaponRange * 0.7f) Hold(COMMAND_ID_FORWARD);
-			if (fDist <= fWeaponRange + 20.0f && bOverReserve) Hold(COMMAND_ID_FIRING);
+			if (fDist <= fWeaponRange * 1.2f && bOverReserve) Hold(COMMAND_ID_FIRING);
 			sResult = Format("fighting at close range, %d enemies hidden", nHidden);
 			return kRunning;
 		}
