@@ -81,6 +81,8 @@ class CTronPlayerObj : public CPlayerObj
 		// Retail Shield_prism: values of the deadly block for the current hold block,
 		// and the view direction of the player. It returns false if the subroutine is not active.
 		bool	GetShieldPrism( float &fDamage, float &fVelocity, LTVector &vDir ) const;
+		// Retail 0x10039d71: the deadly deflected disc starts at the camera of the player.
+		LTVector	GetShieldPrismStartPos() const;
 
 		// damage filtering
 		virtual bool	FilterDamage( DamageStruct *pDamageStruct );
