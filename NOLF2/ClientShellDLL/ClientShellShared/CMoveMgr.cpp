@@ -33,6 +33,9 @@
 #include "TargetMgr.h"
 #include "GadgetDisabler.h"
 #include "VolumeBrushFX.h"
+#ifdef _TRONBUILD
+#include "WaveFn.h"
+#endif
 
 #define SPECTATOR_ACCELERATION			100000.0f
 #define MIN_ONGROUND_Y					-10000000.0f
@@ -187,7 +190,6 @@ LTBOOL CMoveMgr::Init()
 	m_CV_SpectatorSpeedMul.Init(g_pLTClient, "SpectatorSpeedMul", NULL, 1.0f);
 
 #ifdef _TRONBUILD
-	// Retail Tron CSHELL defaults.
 	g_vtFallDamageMinHeight.Init(g_pLTClient, "FallDamageMinHeight", LTNULL, 300.0f);
 	g_vtFallDamageMaxHeight.Init(g_pLTClient, "FallDamageMaxHeight", LTNULL, 620.0f);
 	g_vtFallDamageMin.Init(g_pLTClient, "FallDamageMin", LTNULL, 1.0f);
@@ -828,8 +830,9 @@ void CMoveMgr::UpdateOnGround()
 
         LTFLOAT fDistFell = m_fLastOnGroundY - vPos.y;
 		m_fLastOnGroundY = vPos.y;
+
 #ifdef _TRONBUILD
-		// Retail: the landing of a jump always gives the camera bob.
+		// Retail: a landing after a jump always gives the landing camera.
 		if (m_bJumped && fDistFell < g_vtCamLandMinHeight.GetFloat())
 		{
 			fDistFell = g_vtCamLandMinHeight.GetFloat();
@@ -887,7 +890,7 @@ void CMoveMgr::UpdateOnGround()
 			// our last on ground y pos...
 
 #ifdef _TRONBUILD
-			// Retail: by default, the rise of a jump does not add to the fall height.
+			// Retail: the height of a jump does not count as a fall.
 			bool bCountRise = (g_vtUseJumpHeightInFallDamage.GetFloat() != 0.0f) || !m_bJumped;
 			if (bCountRise && vPos.y > m_fLastOnGroundY)
 #else
@@ -1040,10 +1043,13 @@ void CMoveMgr::HandleFallLand(LTFLOAT fDistFell)
 		{
 			float fHeightRange = fDamageMaxHeight - fDamageMinHeight;
 			float fDamageRange = fFallDamageMax - fFallDamageMin;
-#ifdef _TRONBUILD
-			float fDamage = fFallDamageMin + fDamageRange * WaveFn_SlowOn((fDistFell - fDamageMinHeight) / fHeightRange);
-#else
 			float fDamage = fFallDamageMin + fDamageRange * (fDistFell - fDamageMinHeight) / fHeightRange;
+#ifdef _TRONBUILD
+			// Retail prints the linear value, then uses the slow-on curve.
+			float fHeightRatio = (fDistFell - fDamageMinHeight) / fHeightRange;
+			g_pLTClient->CPrint("LINEAR DAMAGE: %.2f", fDamage);
+			fDamage = fFallDamageMin + fDamageRange * WaveFn_SlowOn(fHeightRatio);
+			g_pLTClient->CPrint("SLOW ON DAMAGE: %.2f", fDamage);
 #endif
 
 			// Send damage message to server...

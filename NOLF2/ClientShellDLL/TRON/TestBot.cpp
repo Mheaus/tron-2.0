@@ -1353,6 +1353,22 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		if (v == "move" && (!m_bRun || !g_pPlayerMgr->GetMoveMgr()->RunLock())) Hold(COMMAND_ID_RUN);
 		return kRunning;
 	}
+	if (v == "drop")
+	{
+		// The server teleport puts the player on the floor, so a fall test moves the client object up.
+		HOBJECT hPlayer = g_pPlayerMgr->GetMoveMgr()->GetObject();
+		if (a.empty() || !hPlayer) return kFail;
+		LTVector vPos;
+		g_pLTClient->GetObjectPos(hPlayer, &vPos);
+		vPos.y += (float)atof(a[0].c_str());
+		g_pPhysicsLT->MoveObject(hPlayer, &vPos, MOVEOBJECT_TELEPORT);
+		g_pLTClient->SetObjectPos(hPlayer, &vPos);
+		LTVector vZero(0.0f, 0.0f, 0.0f);
+		g_pPhysicsLT->SetVelocity(hPlayer, &vZero);
+		g_pLTClient->GetObjectPos(hPlayer, &vPos);
+		sResult = Format("at %.1f %.1f %.1f", vPos.x, vPos.y, vPos.z);
+		return kOk;
+	}
 	if (v == "look")
 	{
 		if (a.empty()) return kFail;

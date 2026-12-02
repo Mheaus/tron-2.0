@@ -279,6 +279,7 @@ Objects are level object names (`DS1.End`, `Byte`), or `<x> <y> <z>`.
 | `state [radius]` | Writes `<file>.state.json`: the status, and from the server the player (health, energy, permission sets), the objectives, and the objects near the player (name, class, position, distance, line of sight, alignment, health, trigger lock). |
 | `ride-route <file>` | Light cycles: rides the next race with the autopilot on a route file of `LT_LC_ROUTE`, and ends with the race. A crash fails it. |
 | `ride [goal <x> <z> ...] [after <text>]` | Light cycles without a route: the autopilot rides the next race (or the race that runs) with its sensors. After a level message with the text (at once without `after`), it rides to the goal points (`LTAutopilotGoal`). It ends with the race; a crash fails it (then `answer yes` retries). |
+| `drop <units>` | Debug: moves the player up by the units, in the air, without the floor snap of `setpos`. A fall test measures the landing from there. |
 | `hazards [radius]` | Debug: the damage volumes that the server knows, with their boxes and `on`/`off`. |
 | `scan <x0> <z0> <x1> <z1> <step> [top]`, `string <id>` | Debug: a map of floor heights in the log; the text of a string id. |
 | `console <command>`, `cmd <level command>`, `asplayer <level command>`, `setpos <x> <y> <z>` | Escapes that skip the rules of play. Do not use them in a proof. |
