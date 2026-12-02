@@ -122,7 +122,12 @@ class CAIHumanStateDeflect : public CAIHumanState
 		EnumAnimProp	m_eHoldPosture;
 		EnumAnimProp	m_eHoldDirection;
 
+		// Retail ends the block on these times, not on the end of the animation.
+		LTFLOAT			m_fHoldEndTime;
+		LTFLOAT			m_fHoldDefendTime;
+
 		void ChooseHoldProps();
+		bool ShouldEndHold();
 #endif
 
 		// Random seed is used to insure that events are replicatable

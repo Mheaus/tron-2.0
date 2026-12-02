@@ -59,6 +59,8 @@ CAIHumanStateDeflect::CAIHumanStateDeflect()
 #ifdef _TRONBUILD
 	m_eHoldPosture = kAP_None;
 	m_eHoldDirection = kAP_None;
+	m_fHoldEndTime = 0.0f;
+	m_fHoldDefendTime = 0.0f;
 #endif
 
 	// By default, there are no special stop conditions
@@ -146,6 +148,12 @@ LTBOOL CAIHumanStateDeflect::Init(CAIHuman* pAIHuman)
 	// Be sure that we retrieved a MaxDeflector value..
 	UBER_ASSERT( m_fMaxDeflectorDuration > 0.0000001,
 		"SetupDeflection: MaxDeflectorDuration not set" );
+
+#ifdef _TRONBUILD
+	// Retail compares the half duration with the game time, as written here.
+	m_fHoldDefendTime = m_fMaxDeflectorDuration * 0.5f;
+	m_fHoldEndTime = g_pLTServer->GetTime() + m_fMaxDeflectorDuration;
+#endif
 
 	// Set the incoming position to a position 48 units in front of the AI.
 	m_vIncomingPosition = 
@@ -320,7 +328,11 @@ void CAIHumanStateDeflect::Update(void)
 		{
 			// Decide if we ought to abort this phase -- we might not want 
 			// to hold the block for the animations duration
+#ifdef _TRONBUILD
+			if( ShouldEndHold() )
+#else
 			if( ShouldDropDeflection() )
+#endif
 			{
 				// Reset the animation rate which was changed in the 
 				// previous phase
@@ -469,7 +481,6 @@ void CAIHumanStateDeflect::UpdateAnimation(void)
 	{
 		GetAnimationContext()->SetProp( kAPG_WeaponAction, kAP_Aim );
 	}
-	GetAnimationContext()->Lock();
 #else
 	// Set the common flags..
 	GetAnimationContext()->SetProp( kAPG_Posture, kAP_Stand );
@@ -509,6 +520,23 @@ void CAIHumanStateDeflect::UpdateAnimation(void)
 }
 
 #ifdef _TRONBUILD
+bool CAIHumanStateDeflect::ShouldEndHold()
+{
+	if( GetAnimationContext()->IsTransitioning() )
+	{
+		return false;
+	}
+
+	LTFLOAT fTime = g_pLTServer->GetTime();
+	if( fTime <= m_fHoldDefendTime )
+	{
+		m_pAI->SetDefending( true );
+		return false;
+	}
+
+	return !( m_hObjectToDeflect && fTime <= m_fHoldEndTime );
+}
+
 void CAIHumanStateDeflect::ChooseHoldProps()
 {
 	m_eHoldPosture = GetAnimationContext()->GetCurrentProp( kAPG_Posture );
