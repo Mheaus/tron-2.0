@@ -4246,7 +4246,7 @@ bool CPlayerObj::SetupForNewMission( )
 #ifdef _TRONBUILD
 		// Not in retail. Retail 0x1007e000 resets the weapons at each new mission, and no
 		// world after m02 gives them again (m05-02 gives the Blaster with acquireprim only).
-		// The retail path that gives them back is not found, so the port keeps them.
+		// The port does not know the retail path that gives them back, so it keeps them.
 		bool abKeptWeapons[256] = {};
 		bool bKeepWeapons = pMission->bResetPlayer && g_pGameServerShell->GetLGFlags( ) != LOAD_NEW_GAME;
 		if( bKeepWeapons )
@@ -4283,15 +4283,6 @@ bool CPlayerObj::SetupForNewMission( )
 }
 
 #ifdef _TRONBUILD
-// ----------------------------------------------------------------------- //
-//
-//	ROUTINE:	CPlayerObj::ObtainKeptWeapons()
-//
-//	PURPOSE:	Give back the weapons that the player had before the reset
-//				of a new mission.
-//
-// ----------------------------------------------------------------------- //
-
 void CPlayerObj::ObtainKeptWeapons( bool const* abKept, int nCount )
 {
 	std::string sKept;
