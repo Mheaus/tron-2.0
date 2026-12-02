@@ -4977,6 +4977,28 @@ void CInterfaceMgr::EndZoom()
 }
 
 
+#ifdef _TRONBUILD
+// Retail (CSHELL.DLL 0x100cfd60) keeps an active fade-out.
+// So the exit fade does not start again from a clear screen after a scripted fade to black.
+// During a fade-in, only a level exit starts the fade-out.
+void CInterfaceMgr::StartScreenFadeOut(LTFLOAT fFadeTime)
+{
+	if (m_bScreenFade)
+	{
+		if (!m_bFadeIn)
+			return;
+		if (!g_pMissionMgr || !g_pMissionMgr->IsExitingLevel())
+			return;
+	}
+
+	m_bFadeInitialized = LTFALSE;
+	m_bScreenFade = LTTRUE;
+	m_fTotalFadeTime = fFadeTime;
+	m_bFadeIn = LTFALSE;
+}
+
+#endif
+
 // --------------------------------------------------------------------------- //
 //
 //	ROUTINE:	CInterfaceMgr::UpdateScreenFade()

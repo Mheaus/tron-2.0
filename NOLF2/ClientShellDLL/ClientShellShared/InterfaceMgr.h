@@ -174,6 +174,9 @@ class CInterfaceMgr
 			m_fTotalFadeTime = fFadeTime;
 			m_bFadeIn = LTTRUE;
 		}
+#ifdef _TRONBUILD
+		void    StartScreenFadeOut(LTFLOAT fFadeTime);
+#else
         void    StartScreenFadeOut(LTFLOAT fFadeTime)
 		{
 			m_bFadeInitialized = LTFALSE;
@@ -181,6 +184,7 @@ class CInterfaceMgr
 			m_fTotalFadeTime = fFadeTime;
 			m_bFadeIn = LTFALSE;
 		}
+#endif
 
 		void	ForceScreenFadeIn(LTFLOAT fFadeTime)
 		{
