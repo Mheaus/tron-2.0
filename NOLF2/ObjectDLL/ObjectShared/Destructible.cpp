@@ -529,18 +529,8 @@ void CDestructible::Update()
 }
 
 #ifdef _TRONBUILD
-// ----------------------------------------------------------------------- //
-//
-//	ROUTINE:	CDestructible::KeepPlainWorldModelUpdating
-//
-//	PURPOSE:	A plain WorldModel never updates, so its progressive damage
-//				never ticks. Retail destroys the m02-02 Encryption Keys
-//				(WorldModels with 1 hit point) with the PRod, whose damage
-//				is only progressive. Update the WorldModel while it takes
-//				progressive damage.
-//
-// ----------------------------------------------------------------------- //
-
+// A plain WorldModel never updates, so its progressive damage never ticks.
+// The m02-02 note 8192 says the PRod, which does only progressive damage, destroys the Encryption Keys.
 void CDestructible::KeepPlainWorldModelUpdating()
 {
 	if (!m_hObject) return;
