@@ -2975,6 +2975,7 @@ void CTestBot::ReadThreats()
 		m_Fight.aProjectiles.clear();
 		m_Fight.aHealth.clear();
 		m_Fight.aHealthGives.clear();
+		m_Fight.aEnergyGives.clear();
 		m_Fight.aRezzers.clear();
 		const char* sz = pReply->sText.c_str();
 		while (*sz)
@@ -3046,6 +3047,7 @@ void CTestBot::ReadThreats()
 				{
 					m_Fight.aHealth.push_back(std::make_pair(std::string(szName), v));
 					m_Fight.aHealthGives.push_back(fGives);
+					m_Fight.aEnergyGives.push_back(fEnergy);
 				}
 			}
 		}
@@ -3468,6 +3470,9 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 			cmd.move.eState = Mover::kIdle;
 		}
 	}
+	// A weapon that needs energy (the PRod) and no energy over the reserve: a core dump gives energy too.
+	bool bNeedEnergy = pWeaponData && !pDisc && fWeaponRange > 0.0f && fWeaponRange < kFightDistance && (float)g_pPlayerStats->GetEnergy() <= m_fEnergyReserve + 1.0f;
+	bool bNeedHealth = fHealth < fRetreat;
 	int nItem = -1;
 	for (size_t i = 0; i < m_Fight.aHealth.size(); ++i)
 	{
@@ -3475,10 +3480,12 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		const LTVector& vHere = m_Fight.aHealth[i].second;
 		if (FlatDist(vHere, vPos) > kRetreatReach || fabsf(vHere.y - vPos.y) > 250.0f) continue;
 		// A core dump loses its energy and its health with time (CoreDump::Update): an old one gives nothing.
-		if (m_Fight.aHealthGives[i] >= 0.0f && m_Fight.aHealthGives[i] < kMinItemHealth) continue;
+		bool bHealthLeft = m_Fight.aHealthGives[i] < 0.0f || m_Fight.aHealthGives[i] >= kMinItemHealth;
+		bool bEnergyLeft = m_Fight.aEnergyGives[i] < 0.0f || m_Fight.aEnergyGives[i] >= kMinItemHealth;
+		if (!(bNeedHealth && bHealthLeft) && !(bNeedEnergy && bEnergyLeft)) continue;
 		if (nItem < 0 || m_Fight.aHealth[i].second.Dist(vPos) < m_Fight.aHealth[nItem].second.Dist(vPos)) nItem = (int)i;
 	}
-	if (fHealth < fRetreat && nItem >= 0)
+	if ((bNeedHealth || bNeedEnergy) && nItem >= 0)
 	{
 		const LTVector& vItem = m_Fight.aHealth[nItem].second;
 		if (!m_Fight.bRetreat || m_Fight.sRetreatTo != m_Fight.aHealth[nItem].first)
@@ -3489,7 +3496,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 			m_Fight.fAtItem = -1.0f;
 			m_Fight.nRetreatFails = 0;
 			m_Fight.nRetreats++;
-			Log(cmd.sId, "info", Format("health %u of %u: retreat to %s at (%.0f %.0f %.0f)", nHealth, nMax, m_Fight.sRetreatTo.c_str(), vItem.x, vItem.y, vItem.z));
+			Log(cmd.sId, "info", Format("health %u of %u, energy %u: retreat to %s at (%.0f %.0f %.0f)", nHealth, nMax, g_pPlayerStats->GetEnergy(), m_Fight.sRetreatTo.c_str(), vItem.x, vItem.y, vItem.z));
 			StartMove(cmd.move, vItem, 48.0f, Mover::kVolumes, false, false);
 		}
 		// A core dump on a ledge or behind a blocker: after 10 s or 3 failed walks, the fight goes on without it.
@@ -3656,7 +3663,9 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 			for (size_t i = 0; i < m_Fight.aProjectiles.size(); ++i) bFlying = bFlying || m_Fight.aProjectiles[i].sFirer == e.sName;
 			if (!bFlying) nReadyDiscs++;
 		}
-		if (bThrowNow && nReadyDiscs > 0 && fNow - m_Fight.fLastShot < kMaxThrowWait)
+		// With many ICs one of them nearly always holds its disc: the wait gets shorter, or the bot would not throw.
+		float fMaxWait = nDiscShooters > 2 ? kMaxThrowWait * 0.5f : kMaxThrowWait;
+		if (bThrowNow && nReadyDiscs > 0 && fNow - m_Fight.fLastShot < fMaxWait)
 		{
 			bThrowNow = false;
 			if (fNow - m_Fight.fLastShot > fThrowGap && fNow - m_Fight.fLastWait > 1.0f)

@@ -166,6 +166,7 @@ class CTestBot
 			std::vector<Projectile>	aProjectiles;
 			std::vector<std::pair<std::string, LTVector> >	aHealth;	// core dumps and patch routines
 			std::vector<float>	aHealthGives;	// the health that each item of aHealth gives now, -1 for a patch without end
+			std::vector<float>	aEnergyGives;	// the energy that each item of aHealth gives now, -1 if unknown
 			std::vector<LTVector>	aCover;
 			std::vector<Rezzer>	aRezzers;
 			std::string	sRezzerTo;	// the rezzer that the fight walks to, to disable it
