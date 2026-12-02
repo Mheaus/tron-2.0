@@ -73,6 +73,18 @@ CAIHumanStateDeflect::CAIHumanStateDeflect()
 	m_hObjectToDeflect = NULL;
 }
 
+#ifdef _TRONBUILD
+// Retail 0x10227dc0: a goal can replace this state during the hold.
+// Without this, the AI keeps the block in all its other states.
+CAIHumanStateDeflect::~CAIHumanStateDeflect()
+{
+	if ( m_pAI )
+	{
+		m_pAI->SetDefending( false );
+	}
+}
+#endif
+
 //----------------------------------------------------------------------------
 //              
 //	ROUTINE:	CAIHumanStateDeflect::Load()
