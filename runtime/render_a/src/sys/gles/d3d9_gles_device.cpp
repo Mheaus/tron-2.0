@@ -6,6 +6,9 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <map>
+#include <string>
+#include <vector>
 
 namespace d3dgl
 {
@@ -130,6 +133,90 @@ bool PrimitiveInfo(D3DPRIMITIVETYPE type, UINT count, GLenum &mode, GLsizei &ver
     case D3DPT_TRIANGLEFAN: mode = GL_TRIANGLE_FAN; vertices = count + 2; return true;
     default: return false;
     }
+}
+
+// LT_DEBUG_GL_DRAWCOST=<frames>: wait for the GPU before and after each draw, clear and Present, and log
+// the GPU time per kind of draw every <frames> frames. A 1x1 glReadPixels is the wait. The time of an
+// empty wait is subtracted. This makes each frame many times slower: use it to compare costs only.
+struct DrawCostBucket
+{
+    double ms = 0;
+    int n = 0;
+};
+
+struct DrawCost
+{
+    int nFrames = 0;
+    int nDone = 0;
+    double fStart = 0;
+    double fOverhead = 0;
+    double fOverheadSum = 0;
+    std::string label;
+    std::map<std::string, DrawCostBucket> buckets;
+};
+
+DrawCost &TheDrawCost()
+{
+    static DrawCost s_cost = [] {
+        DrawCost c;
+        const char *p = getenv("LT_DEBUG_GL_DRAWCOST");
+        c.nFrames = p ? std::max(1, atoi(p)) : 0;
+        if (c.nFrames)
+            Log("LT_DEBUG_GL_DRAWCOST: the shim waits for the GPU after each draw and logs the cost every %d frames", c.nFrames);
+        return c;
+    }();
+    return s_cost;
+}
+
+void WaitForGPU()
+{
+    uint8_t px[4];
+    glReadPixels(0, 0, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, px);
+}
+
+void DrawCostBegin()
+{
+    DrawCost &c = TheDrawCost();
+    if (!c.nFrames)
+        return;
+    WaitForGPU();
+    const double a = NowMs();
+    WaitForGPU();
+    c.fStart = NowMs();
+    c.fOverhead = c.fStart - a;
+    c.fOverheadSum += c.fOverhead;
+}
+
+void DrawCostEnd(const std::string &label)
+{
+    DrawCost &c = TheDrawCost();
+    if (!c.nFrames)
+        return;
+    WaitForGPU();
+    DrawCostBucket &b = c.buckets[label];
+    b.ms += std::max(0.0, NowMs() - c.fStart - c.fOverhead);
+    ++b.n;
+}
+
+void DrawCostFrameDone()
+{
+    DrawCost &c = TheDrawCost();
+    if (!c.nFrames || ++c.nDone < c.nFrames)
+        return;
+    std::vector<std::pair<std::string, DrawCostBucket>> v(c.buckets.begin(), c.buckets.end());
+    std::sort(v.begin(), v.end(), [](const auto &a, const auto &b) { return a.second.ms > b.second.ms; });
+    double total = 0;
+    for (const auto &e : v)
+        total += e.second.ms;
+    const double k = 1.0 / c.nDone;
+    Log("draw cost over %d frames: %.2f ms per frame on the GPU, %zu kinds, wait overhead %.2f ms per frame (subtracted)", c.nDone,
+        total * k, v.size(), c.fOverheadSum * k);
+    for (size_t i = 0; i < v.size() && i < 20; ++i)
+        Log("draw cost %6.2f ms %5.1f%% %5.1f calls: %s", v[i].second.ms * k, total > 0 ? 100.0 * v[i].second.ms / total : 0.0,
+            v[i].second.n * k, v[i].first.c_str());
+    c.buckets.clear();
+    c.nDone = 0;
+    c.fOverheadSum = 0;
 }
 } // namespace
 
@@ -629,10 +716,17 @@ HRESULT STDMETHODCALLTYPE Device::Present(const RECT *, const RECT *pDestRect, H
     GLint w = m_pBackBuffer->PixelWidth(), h = m_pBackBuffer->PixelHeight();
     DumpBackBuffer(m_nFrame, w, h);
     const int rw = dx1 - dx0, rh = dy1 - dy0;
+    DrawCostBegin();
     if (!m_bGammaIdentity && CreateGammaPass())
         PresentWithGamma(dx0, dy0, rw, rh);
     else // The back buffer holds rows top to bottom. The window holds them bottom to top.
         glBlitFramebuffer(0, 0, w, h, dx0, dy1, dx1, dy0, GL_COLOR_BUFFER_BIT, (w == rw && h == rh) ? GL_NEAREST : GL_LINEAR);
+    if (TheDrawCost().nFrames)
+    {
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+        DrawCostEnd(m_bGammaIdentity ? "Present: blit to the window" : "Present: gamma pass to the window");
+        DrawCostFrameDone();
+    }
     DumpWindow(m_nFrame, dw, dh);
     CheckGL("Present");
     // Benchmark switch: the display sync caps the frame rate, so wait for the GPU and show nothing.
@@ -1134,6 +1228,7 @@ HRESULT STDMETHODCALLTYPE Device::Clear(DWORD Count, const D3DRECT *pRects, DWOR
     glEnable(GL_SCISSOR_TEST);
     // Direct3D clips the clear to the viewport.
     RECT vp = {(LONG)m_viewport.X, (LONG)m_viewport.Y, (LONG)(m_viewport.X + m_viewport.Width), (LONG)(m_viewport.Y + m_viewport.Height)};
+    DrawCostBegin();
     if (!Count || !pRects)
     {
         glScissor(ToPixels(vp.left), ToPixels(vp.top), ToPixels(vp.right - vp.left), ToPixels(vp.bottom - vp.top));
@@ -1151,6 +1246,7 @@ HRESULT STDMETHODCALLTYPE Device::Clear(DWORD Count, const D3DRECT *pRects, DWOR
             glClear(mask);
         }
     }
+    DrawCostEnd("Clear " + std::to_string(mask));
     CheckGL("Clear");
     m_bFixedStateDirty = true;
     return D3D_OK;
@@ -1921,6 +2017,18 @@ bool Device::PrepareDraw(const VertexLayout &l, GLuint vbo, size_t base)
             (int)std::count(m_lightOn.begin(), m_lightOn.end(), true), key.fogMode, key.alphaFunc, (unsigned)m_rs[D3DRS_ALPHAREF],
             (unsigned)m_rs[D3DRS_TEXTUREFACTOR], st.c_str());
     }
+    if (TheDrawCost().nFrames)
+    {
+        std::string ops;
+        for (int i = 0; i < key.numStages; ++i)
+            ops += " " + std::to_string(key.colorOp[i]) + "/" + std::to_string(key.alphaOp[i]) + (key.texType[i] ? "t" : "");
+        char buf[256];
+        snprintf(buf, sizeof(buf), "rt %ux%u%s stages%s, blend %u %u>%u, z %u/%u, atest %u, fog %u, light %u",
+                 m_pRenderTarget->m_nWidth, m_pRenderTarget->m_nHeight, l.bRHW ? " rhw" : "", ops.c_str(),
+                 (unsigned)m_rs[D3DRS_ALPHABLENDENABLE], (unsigned)m_rs[D3DRS_SRCBLEND], (unsigned)m_rs[D3DRS_DESTBLEND],
+                 (unsigned)m_rs[D3DRS_ZENABLE], (unsigned)m_rs[D3DRS_ZWRITEENABLE], key.alphaFunc, key.fogMode, key.bLighting);
+        TheDrawCost().label = buf;
+    }
     FFPProgram *p = m_ffp.Get(key);
     if (!p)
         return false;
@@ -1971,7 +2079,9 @@ HRESULT STDMETHODCALLTYPE Device::DrawPrimitive(D3DPRIMITIVETYPE PrimitiveType, 
     l.stride = stride;
     if (!PrepareDraw(l, m_pStream->m_glBuffer, m_streamOffset + (size_t)StartVertex * stride))
         return D3DERR_INVALIDCALL;
+    DrawCostBegin();
     glDrawArrays(mode, 0, count);
+    DrawCostEnd(TheDrawCost().label);
     CheckGL("DrawPrimitive");
     return D3D_OK;
 }
@@ -2004,7 +2114,9 @@ HRESULT STDMETHODCALLTYPE Device::DrawIndexedPrimitive(D3DPRIMITIVETYPE Primitiv
             v[0], v[1], v[2], c[0], c[1], c[2], c[3], m_pStream->m_data.size(), m_pIndices->m_data.size());
     }
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_pIndices->m_glBuffer);
+    DrawCostBegin();
     glDrawElements(mode, count, b32 ? GL_UNSIGNED_INT : GL_UNSIGNED_SHORT, (const void *)(size_t)(startIndex * (b32 ? 4 : 2)));
+    DrawCostEnd(TheDrawCost().label);
     CheckGL("DrawIndexedPrimitive");
     return D3D_OK;
 }
@@ -2075,7 +2187,9 @@ HRESULT STDMETHODCALLTYPE Device::DrawPrimitiveUP(D3DPRIMITIVETYPE PrimitiveType
     GLuint vbo = UploadUpVertices(pVertexStreamZeroData, (size_t)count * VertexStreamZeroStride, base);
     if (!PrepareDraw(l, vbo, base))
         return D3DERR_INVALIDCALL;
+    DrawCostBegin();
     glDrawArrays(mode, 0, count);
+    DrawCostEnd(TheDrawCost().label + ", user pointer");
     CheckGL("DrawPrimitiveUP");
     // Direct3D resets the stream source after a UP draw.
     SetStreamSource(0, nullptr, 0, 0);
@@ -2104,7 +2218,9 @@ HRESULT STDMETHODCALLTYPE Device::DrawIndexedPrimitiveUP(D3DPRIMITIVETYPE Primit
     bool b32 = IndexDataFormat == D3DFMT_INDEX32;
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_upIBO);
     glBufferData(GL_ELEMENT_ARRAY_BUFFER, (GLsizeiptr)count * (b32 ? 4 : 2), pIndexData, GL_STREAM_DRAW);
+    DrawCostBegin();
     glDrawElements(mode, count, b32 ? GL_UNSIGNED_INT : GL_UNSIGNED_SHORT, nullptr);
+    DrawCostEnd(TheDrawCost().label + ", user pointer");
     CheckGL("DrawIndexedPrimitiveUP");
     SetStreamSource(0, nullptr, 0, 0);
     SetIndices(nullptr);
