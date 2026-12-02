@@ -12,6 +12,7 @@
 
 #include "StdAfx.h"
 #include "TronVersionMgr.h"
+#include "TronGitCommit.h"
 
 static const char* s_szVersion		= "TRON Build 20 (05/09/02) DO NOT DISTRIBUTE";
 static const char* s_szBuild		= "Build 20 (05/09/02)";
@@ -216,4 +217,9 @@ const char* CTronVersionMgr::GetNetGameName()
 const LTGUID* CTronVersionMgr::GetBuildGuid()
 {
 	return &s_BuildGuid;
+}
+
+const char* CTronVersionMgr::GetBuildCommit()
+{
+	return LT_GIT_COMMIT;
 }
