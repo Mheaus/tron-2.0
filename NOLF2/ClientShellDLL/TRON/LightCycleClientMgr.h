@@ -165,6 +165,7 @@ class CLightCycleClientMgr
 		float					m_fCamMaxZoom;
 		float					m_fCamLookTime;
 		float					m_fCamPitchOffset;	// degrees, manual camera only
+		float					m_fCamLogTime;		// LT_DEBUG_LIGHTCYCLE: the last camera log
 
 		// Powerups: the pickup FX of each powerup object, and the powerup of the local cycle.
 		struct PowerupFX

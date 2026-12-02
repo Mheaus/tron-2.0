@@ -136,6 +136,7 @@ CLightCycleClientMgr::CLightCycleClientMgr()
 	m_fCamMaxZoom = kCamMaxZoom;
 	m_fCamLookTime = 0.0f;
 	m_fCamPitchOffset = 0.0f;
+	m_fCamLogTime = 0.0f;
 }
 
 CLightCycleClientMgr::~CLightCycleClientMgr()
@@ -1303,6 +1304,19 @@ void CLightCycleClientMgr::UpdateCamera(HOBJECT hCamera)
 		else
 		{
 			m_fCamYaw += (fDiff > 0.0f) ? fStep : -fStep;
+		}
+	}
+
+	if (m_bDebug && fNow - m_fCamLogTime >= 0.5f)
+	{
+		float fOff = m_fCamYaw - fHeading;
+		while (fOff > MATH_PI) fOff -= MATH_CIRCLE;
+		while (fOff < -MATH_PI) fOff += MATH_CIRCLE;
+		if (fabsf(fOff) > 0.01f || m_fCamPitchOffset != 0.0f)
+		{
+			m_fCamLogTime = fNow;
+			g_pLTClient->CPrint("LTCYCLE camera yaw off the heading %.0f deg, pitch offset %.0f deg, manual %d, lag %.0f t=%.2f",
+				RAD2DEG(fOff), m_fCamPitchOffset, (int)bManual, fLag, fNow);
 		}
 	}
 
