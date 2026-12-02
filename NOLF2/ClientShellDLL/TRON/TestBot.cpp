@@ -829,7 +829,7 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 				}
 				if (!sBlocked.empty())
 				{
-					std::string sLeg = Format("the walk to (%.0f %.0f %.0f): %s", p.vPos.x, p.vPos.y, p.vPos.z, sBlocked.c_str());
+					std::string sLeg = Format("the walk from (%.0f %.0f %.0f) to (%.0f %.0f %.0f): %s", vPrev.x, vPrev.y, vPrev.z, p.vPos.x, p.vPos.y, p.vPos.z, sBlocked.c_str());
 					if (p.sLink != "-" && move.nAIPlans < kMaxAIPlans)
 					{
 						move.aExclude.push_back(p.sLink);
