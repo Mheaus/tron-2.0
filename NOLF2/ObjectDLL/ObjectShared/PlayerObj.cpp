@@ -1388,7 +1388,12 @@ bool CPlayerObj::OnTrigger(HOBJECT hSender, const CParsedMsg &cMsg)
 	}
 	else if (cMsg.GetArg(0) == s_cTok_ResetInventory)
 	{
+#ifdef _TRONBUILD
+		// Retail 0x10078c12: the level command keeps the gear and resets the primitives.
+		ResetInventory(LTFALSE, LTTRUE);
+#else
 		ResetInventory(LTFALSE);
+#endif
 		bRet = true;
 	}
 	else if (cMsg.GetArg(0) == s_cTok_AcquireWeapon)
@@ -4660,7 +4665,11 @@ void CPlayerObj::ResetHealth(LTBOOL bMaxOnly, float fHealthPercent, float fArmor
 //
 // ----------------------------------------------------------------------- //
 
+#ifdef _TRONBUILD
+void CPlayerObj::ResetInventory(LTBOOL bRemoveGear, LTBOOL bResetPrimitives)
+#else
 void CPlayerObj::ResetInventory(LTBOOL bRemoveGear)
+#endif
 {
 	if (!m_pPlayerAttachments) return;
 
@@ -4683,7 +4692,12 @@ void CPlayerObj::ResetInventory(LTBOOL bRemoveGear)
 		cMsg.Writeuint8(MID_PLAYER_INFOCHANGE);
 		cMsg.Writeuint8(IC_RESET_INVENTORY_ID);
 		cMsg.Writeuint8(bRemoveGear);
+#ifdef _TRONBUILD
+		// Retail 0x1009ce5e: the client keeps only the hands primitive.
+		cMsg.Writeuint8(bResetPrimitives);
+#else
 		cMsg.Writeuint8(0);
+#endif
 		cMsg.Writefloat(0.0f);
 		g_pLTServer->SendToClient(cMsg.Read( ), GetClient( ), MESSAGE_GUARANTEED);
 	}

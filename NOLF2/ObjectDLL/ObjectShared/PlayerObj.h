@@ -328,7 +328,11 @@ class CPlayerObj : public CCharacter
 
         void ResetPlayer( ); // Reset the player
 		void ResetHealth(LTBOOL bMaxOnly = LTFALSE, float fHealthPercent = 1.0f, float fArmorPercent = 1.0f);
+#ifdef _TRONBUILD
+		void ResetInventory(LTBOOL bRemoveGear=LTTRUE, LTBOOL bResetPrimitives=LTFALSE);
+#else
 		void ResetInventory(LTBOOL bRemoveGear=LTTRUE);
+#endif
 		void ResetModel();
 
 		void TweakCameraOffset();

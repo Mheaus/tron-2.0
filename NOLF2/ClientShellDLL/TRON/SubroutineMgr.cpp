@@ -1338,6 +1338,16 @@ void CSubroutineMgr::GivePlayerPrimitive(char * name)
 	}
 }
 
+// Retail 0x10094140: the level command RESETINVENTORY leaves only the hands primitive.
+void CSubroutineMgr::ResetPrimitives()
+{
+	for (PrimitiveArray::iterator iter = m_PrimitiveArray.begin(); iter != m_PrimitiveArray.end(); ++iter)
+	{
+		(*iter)->bPlayerHasThis = !stricmp((*iter)->szName, "hands");
+	}
+	g_pLTClient->CPrint("ResetPrimitives: the player keeps only the hands primitive.");
+}
+
 bool CSubroutineMgr::DoesPlayerHavePrimitive(char * name)
 {
 	PrimitiveArray::iterator iter = m_PrimitiveArray.begin();
