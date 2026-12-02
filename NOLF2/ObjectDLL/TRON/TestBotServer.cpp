@@ -537,6 +537,20 @@ namespace
 			SendReply(hClient, nId, true, LTNULL, sOut);
 			return;
 		}
+		if (sVerb == "seen")
+		{
+			// seen [why] <x y z> [...]: one line for each floor point. "why" adds the sight data of each AI.
+			bool bWhy = strncmp(szArgs, "why ", 4) == 0;
+			if (bWhy) szArgs += 4;
+			LTVector vAt;
+			int nUsed = 0;
+			for (const char* sz = szArgs; sscanf(sz, "%f %f %f%n", &vAt.x, &vAt.y, &vAt.z, &nUsed) == 3; sz += nUsed)
+			{
+				sOut += TestBotThreats::DescribeSeen(pPlayer, vAt, bWhy) + "\n";
+			}
+			SendReply(hClient, nId, true, LTNULL, sOut);
+			return;
+		}
 		if (sVerb == "aivolumes")
 		{
 			// aivolumes <x y z> <radius>: one line per AI volume near the point: name type min max neighbors.

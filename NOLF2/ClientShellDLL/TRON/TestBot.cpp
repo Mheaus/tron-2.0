@@ -72,6 +72,9 @@ namespace
 		return duration<double>(steady_clock::now().time_since_epoch()).count();
 	}
 	const float kDamageWait			= 8.0f;		// game seconds to wait for a damage volume ahead to turn off
+	const float kSneakAhead			= 320.0f;	// sneak: the length of the way ahead that no AI must see
+	const float kSneakStep			= 64.0f;
+	const float kSneakEvery			= 0.2f;
 	const int kMaxAIPlans			= 6;		// the AI volume paths for one goal: each new one excludes a link that the player box cannot pass
 	const float kCoverReach			= 500.0f;	// the fight takes cover only at a node this near
 	const float kMaxThrowWait		= 2.5f;		// the longest wait for the disc of an IC to fly before the next throw
@@ -92,6 +95,7 @@ namespace
 	const float kLineHoldMax		= 2.0f;		// the longest hold of the throws for a line that the server sees as not clear
 	const float kGuardQuiet		= 3.0f;		// a fight without chase ends after this time with nothing that can shoot the player
 	const float kGuardNoTarget		= 10.0f;	// a fight without chase ends after this time without a target
+	const float kNoLineCover		= 4.0f;		// an enemy that can shoot the player this long without a line of fire back: take cover
 	const char* const kWeaponClassNames[] = { "none", "disc: block", "area: no block, keep moving", "hitscan: break the line of sight", "melee: keep away", "projectile: dodge" };
 
 	std::string Format(const char* szFormat, ...)
@@ -270,6 +274,7 @@ CTestBot::CTestBot()
 	m_bWasDead = false;
 	m_bRun = false;
 	m_bCrouch = false;
+	m_bSneak = false;
 	m_bGuard = false;
 	m_fGuardRadius = 1500.0f;
 	m_bGuardNoRezzer = false;
@@ -865,6 +870,9 @@ void CTestBot::StartMove(Mover& move, const LTVector& vGoal, float fRadius, Move
 	move.nDropReplans = 0;
 	move.bLegReplanned = false;
 	move.nNext = 0;
+	move.sSeenHere.clear();
+	move.sSeenAhead.clear();
+	move.fSneakWait = -1.0f;
 	move.nStuck = 0;
 	move.fActionUntil = 0.0f;
 	move.nAction = 0;
@@ -998,6 +1006,78 @@ bool CTestBot::UpdateDamageVolumes(Mover& move, float fEvery)
 		move.fHazardTime = fNow;
 	}
 	return bAnswer;
+}
+
+namespace
+{
+	// The names of a "seen" reply line that block a sneak walk.
+	std::string SneakBlockers(const std::string& sLine)
+	{
+		std::string sOut, sWord;
+		std::istringstream in(sLine);
+		while (in >> sWord)
+		{
+			if (sWord == "-") continue;
+			sOut += (sOut.empty() ? "" : " ") + sWord;
+		}
+		return sOut;
+	}
+}
+
+// A sneak walk waits while an AI or a Finder would see the player on the next part of the path. It does not wait while
+// an AI sees the player already: a stop does not help then. True while the walk waits.
+bool CTestBot::UpdateSneak(Mover& move, const LTVector& vPos, float fFeet)
+{
+	if (!m_bSneak || m_bGuardFight || !m_bCurrent || m_Current.sVerb == "fight") return false;
+	float fNow = Now();
+	if (move.nSeenRequest)
+	{
+		const Reply* pReply = GetReply(move.nSeenRequest);
+		if (pReply && pReply->bDone)
+		{
+			move.nSeenRequest = 0;
+			std::istringstream in(pReply->sText);
+			std::string sLine;
+			std::getline(in, sLine);
+			std::string sHere = SneakBlockers(sLine);
+			if (!sHere.empty() && sHere != move.sSeenHere) Log(m_Current.sId, "info", Format("sneak: seen at (%.0f %.0f %.0f) by %s", vPos.x, fFeet, vPos.z, sHere.c_str()));
+			move.sSeenHere = sHere;
+			move.sSeenAhead.clear();
+			while (move.sSeenAhead.empty() && std::getline(in, sLine)) move.sSeenAhead = SneakBlockers(sLine);
+		}
+	}
+	if (!move.nSeenRequest && fNow - move.fSeenTime >= kSneakEvery)
+	{
+		move.fSeenTime = fNow;
+		std::string sRequest = Format("seen %.0f %.0f %.0f", vPos.x, fFeet, vPos.z);
+		LTVector vAt(vPos.x, fFeet, vPos.z);
+		float fWalked = 0.0f, fSample = kSneakStep;
+		for (size_t n = move.nNext; n < move.aPoints.size() && fSample <= kSneakAhead; ++n)
+		{
+			const LTVector& w = move.aPoints[n].vPos;
+			float fLeg = FlatDist(vAt, w);
+			for (; fSample <= fWalked + fLeg && fSample <= kSneakAhead; fSample += kSneakStep)
+			{
+				LTVector v = vAt + (w - vAt) * ((fSample - fWalked) / fLeg);
+				sRequest += Format(" %.0f %.0f %.0f", v.x, v.y, v.z);
+			}
+			fWalked += fLeg;
+			vAt = w;
+		}
+		move.nSeenRequest = SendRequest(sRequest);
+	}
+	bool bWait = move.sSeenHere.empty() && !move.sSeenAhead.empty();
+	if (bWait && move.fSneakWait < 0.0f)
+	{
+		move.fSneakWait = fNow;
+		Log(m_Current.sId, "info", Format("sneak: wait at (%.0f %.0f %.0f), the way ahead is in the view of %s", vPos.x, fFeet, vPos.z, move.sSeenAhead.c_str()));
+	}
+	else if (!bWait && move.fSneakWait >= 0.0f)
+	{
+		Log(m_Current.sId, "info", Format("sneak: go after %.1f s", fNow - move.fSneakWait));
+		move.fSneakWait = -1.0f;
+	}
+	return bWait;
 }
 
 CTestBot::Mover::State CTestBot::UpdateMove(Mover& move)
@@ -1243,6 +1323,11 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 		return move.eState;
 	}
 	move.fHazardWait = -1.0f;
+	if (bOnGround && !point.bJump && UpdateSneak(move, vPos, fFeet))
+	{
+		move.fCheckDist = -1.0f;
+		return move.eState;
+	}
 	bool bEdgeOfJump = move.nNext + 1 < move.aPoints.size() && move.aPoints[move.nNext + 1].bJump && fDist < 48.0f;
 	bool bDropAhead = bOnGround && !point.bJump && point.cKind != 'd' && !bEdgeOfJump && fDist > 24.0f
 		&& !HasFloorAhead(vAheadDir, LTMAX(320.0f, fFeet - (bLast ? w.y : LTMIN(w.y, move.aPoints[move.nNext + 1].vPos.y)) + 32.0f));
@@ -1696,6 +1781,28 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		}
 		sResult = m_bRun ? "the bot runs" : m_bCrouch ? "the bot walks crouched" : "the bot walks";
 		return kOk;
+	}
+	if (v == "sneak")
+	{
+		if (!a.empty()) m_bSneak = Lower(a[0]) == "on";
+		sResult = m_bSneak ? "sneak on" : "sneak off";
+		return kOk;
+	}
+	if (v == "seen")
+	{
+		// seen [why] [<x> <y> <z> ...]: the AIs and the Finders that would see the player on each floor point (default: the feet).
+		if (!cmd.nRequest)
+		{
+			LTVector vPos, vDims;
+			GetPlayerPos(vPos, vDims);
+			bool bWhy = !a.empty() && a[0] == "why";
+			cmd.nRequest = SendRequest(a.size() >= 3 ? "seen " + cmd.sRest : Format("seen %s%.0f %.0f %.0f", bWhy ? "why " : "", vPos.x, vPos.y - vDims.y, vPos.z));
+		}
+		const Reply* pReply = GetReply(cmd.nRequest);
+		if (!pReply || !pReply->bDone) return kRunning;
+		sResult = pReply->sText;
+		std::replace(sResult.begin(), sResult.end(), '\n', ';');
+		return pReply->bOk ? kOk : kFail;
 	}
 	if (v == "guard")
 	{
@@ -3299,7 +3406,8 @@ bool CTestBot::IsFrom(const LevelMsg& msg, const std::string& sName)
 CTestBot::Mover::Mover()
 	: eState(kIdle), eMode(kVolumes), nNext(0), vGoal(0.0f, 0.0f, 0.0f), vFrom(0.0f, 0.0f, 0.0f), vLast(0.0f, 0.0f, 0.0f),
 	  fRadius(0.0f), bWalk(false), bFloorGoal(false), bJumpDone(false), fJumpTime(0.0f), bRunUp(false), nJumps(0), bLegReplanned(false), nRequest(0), fCheckTime(0.0f),
-	  fCheckDist(-1.0f), fCheckY(0.0f), nStuck(0), fActionUntil(0.0f), nAction(0), nReplans(0), nDropReplans(0), nHazardRequest(0), fHazardTime(0.0f), fHazardWait(-1.0f), nAIPlans(0), bNoStraight(false)
+	  fCheckDist(-1.0f), fCheckY(0.0f), nStuck(0), fActionUntil(0.0f), nAction(0), nReplans(0), nDropReplans(0), nHazardRequest(0), fHazardTime(0.0f), fHazardWait(-1.0f), nAIPlans(0), bNoStraight(false),
+	  nSeenRequest(0), fSeenTime(-100.0f), fSneakWait(-1.0f)
 {
 }
 
@@ -4167,8 +4275,10 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		Log(cmd.sId, "info", Format("fight at (%.0f %.0f %.0f): health %u of %u, %d enemies on the server (%d can shoot), %d in the line of fire, %d projectiles, %u core dumps, %u cover nodes", vPos.x, vPos.y - vDims.y, vPos.z, nHealth, nMax,
 			nServerEnemies, nShooters, hBest ? 1 : 0, (int)m_Fight.aProjectiles.size(), (unsigned)m_Fight.aHealth.size(), (unsigned)m_Fight.aCover.size()));
 	}
-	// Under fire at low health without a core dump: hide at a near cover node that no AI sees, for a few seconds.
-	if (fNow >= m_Fight.fCoverUntil && fHealth < fRetreat && nShooters > 0 && !m_Fight.aCover.empty())
+	// Under fire at low health without a core dump, or under fire with no line of fire back (an area weapon over a ledge):
+	// hide at a near cover node that no AI sees, for a few seconds.
+	bool bNoLineBack = nShooters > 0 && !hBest && !bFinderTarget && fNow - m_Fight.fLastTarget > kNoLineCover;
+	if (fNow >= m_Fight.fCoverUntil && (fHealth < fRetreat || bNoLineBack) && nShooters > 0 && !m_Fight.aCover.empty())
 	{
 		size_t nCover = 0;
 		for (size_t i = 1; i < m_Fight.aCover.size(); ++i)
@@ -4180,7 +4290,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 			m_Fight.vCover = m_Fight.aCover[nCover];
 			m_Fight.fCoverUntil = fNow + 5.0f;
 			m_Fight.nRetreats++;
-			Log(cmd.sId, "info", Format("health %u of %u: take cover at (%.0f %.0f %.0f)", nHealth, nMax, m_Fight.vCover.x, m_Fight.vCover.y, m_Fight.vCover.z));
+			Log(cmd.sId, "info", Format("health %u of %u%s: take cover at (%.0f %.0f %.0f)", nHealth, nMax, fHealth < fRetreat ? "" : ", no line of fire back", m_Fight.vCover.x, m_Fight.vCover.y, m_Fight.vCover.z));
 			StartMove(cmd.move, m_Fight.vCover, 24.0f, Mover::kVolumes, false, true);
 		}
 	}
