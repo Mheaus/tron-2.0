@@ -13,6 +13,7 @@ namespace
 	const float kCell		= 32.0f;
 	const float kMaxStep	= 22.0f;	// the player walks up a step this high
 	const float kMaxDrop	= 320.0f;	// the player walks off a ledge this high
+	const float kBelowLeg	= 128.0f;	// a walk can pass this far under the lower end of its leg: the floor of a stairs point is not exact
 	const float kKnee		= 30.0f;
 	const float kChest		= 72.0f;
 	const float kHeadRoom	= 110.0f;	// from the feet to the top of the head, with a margin
@@ -429,7 +430,7 @@ std::string TestBotNav::DamageVolumeAt(float x, float fFloor, float z)
 	for (size_t i = 0; i < g_aDamageVolumes.size(); ++i)
 	{
 		const DamageVolume& v = g_aDamageVolumes[i];
-		if (v.bOn && x > v.vMin.x - kMargin && x < v.vMax.x + kMargin && z > v.vMin.z - kMargin && z < v.vMax.z + kMargin
+		if (!v.bPad && v.bOn && x > v.vMin.x - kMargin && x < v.vMax.x + kMargin && z > v.vMin.z - kMargin && z < v.vMax.z + kMargin
 			&& fFloor < v.vMax.y && fFloor + kHeadRoom > v.vMin.y)
 		{
 			return v.sName;
@@ -645,10 +646,10 @@ std::string TestBotNav::CheckLeg(const LTVector& vFrom, const LTVector& vTo, con
 			return sz;
 		}
 		// On the way down to the lower end of the leg, the player can step off a ledge, as the walker does.
-		float fFallMax = LTMAX(fStair + 48.0f, LTMIN(vAt.y - (fLow - 48.0f), kMaxDrop));
+		float fFallMax = LTMAX(fStair + 48.0f, LTMIN(vAt.y - (fLow - kBelowLeg), kMaxDrop));
 		LTVector vDown = mover.Fall(fFallMax);
 		bool bDeep = vAt.y - vDown.y > fStair + 48.0f;
-		if (vDown.y >= fLow - 48.0f && vDown.y > vAt.y - fFallMax + 1.0f && !(bDeep && IsHazard(vDown.x, vDown.y, vDown.z, false)))
+		if (vDown.y >= fLow - kBelowLeg && vDown.y > vAt.y - fFallMax + 1.0f && !(bDeep && IsHazard(vDown.x, vDown.y, vDown.z, false)))
 		{
 			vFeet = vDown;
 			vEnd = vFeet;
@@ -681,4 +682,14 @@ std::string TestBotNav::CheckLeg(const LTVector& vFrom, const LTVector& vTo, con
 	}
 	LTSNPrintF(sz, sizeof(sz), "no end of the walk near (%.0f %.0f %.0f)", vFeet.x, vFeet.y, vFeet.z);
 	return sz;
+}
+
+bool TestBotNav::PadAt(float x, float fFloor, float z)
+{
+	for (size_t i = 0; i < g_aDamageVolumes.size(); ++i)
+	{
+		const DamageVolume& v = g_aDamageVolumes[i];
+		if (v.bPad && x > v.vMin.x && x < v.vMax.x && z > v.vMin.z && z < v.vMax.z && fFloor > v.vMin.y && fFloor < v.vMax.y) return true;
+	}
+	return false;
 }

@@ -15,6 +15,8 @@
 #include "Projectile.h"
 #include "Weapon.h"
 #include "FXButeMgr.h"
+#include "CoreDump.h"
+#include "PatchRoutine.h"
 #include "ServerUtilities.h"
 #include <stdarg.h>
 #include <stdio.h>
@@ -147,14 +149,15 @@ std::string TestBotThreats::Describe(CPlayerObj* pPlayer, float fRadius)
 		const WEAPON* pData = pWeapon ? pWeapon->GetWeaponData() : LTNULL;
 		const AMMO* pAmmo = pWeapon ? pWeapon->GetAmmoData() : LTNULL;
 		int nRangeStatus = pAI->HasTarget() && pAI->GetBrain() && pData ? (int)pAI->GetBrain()->GetRangeStatus((EnumAIWeaponType)pData->nAIWeaponType) : -1;
-		AppendF(s, "E %s %.0f %.0f %.0f %.0f %.0f %.0f %.0f %.0f %d %d %d %.0f %.0f %.0f %.0f %s %d %d %.0f %.0f %.0f %.2f %.2f %d %s\n", NameOf(pAI->m_hObject).c_str(),
+		AppendF(s, "E %s %.0f %.0f %.0f %.0f %.0f %.0f %.0f %.0f %d %d %d %.0f %.0f %.0f %.0f %s %d %d %.0f %.0f %.0f %.2f %.2f %d %d %d %s\n", NameOf(pAI->m_hObject).c_str(),
 			vPos.x, vPos.y, vPos.z, vVel.x, vVel.y, vVel.z, vDims.y, vPos.Dist(vPlayer),
 			ClearLine(aHostiles[i].vEye, vPlayer, pPlayer->m_hObject) ? 1 : 0, bTargetsPlayer ? 1 : 0, bCanShoot ? 1 : 0,
 			pAI->GetDestructible()->GetHitPoints(), pAI->GetDestructible()->GetMaxHitPoints(),
 			pBrain ? pBrain->fAttackRangedRangeMin : 0.0f, pBrain ? pBrain->fAttackRangedRangeMax : 0.0f, szWeapon[0] ? szWeapon : "-",
 			pData ? pData->nAIWeaponType : -1, nRangeStatus, pBrain ? pBrain->fAttackThrownRangeMin : 0.0f, pBrain ? pBrain->fAttackThrownRangeMax : 0.0f,
 			pBrain ? pBrain->fAttackMeleeRangeMax : 0.0f, pData ? pData->fAIMinBurstInterval : 0.0f, pData ? pData->fAIMaxBurstInterval : 0.0f,
-			pAmmo ? pAmmo->nInstDamage : 0, pAI->GetState() ? pAI->GetState()->GetName() : "-");
+			pAmmo ? pAmmo->nInstDamage : 0, pAmmo ? pAmmo->nAreaDamageRadius : 0,
+			pAmmo && pAmmo->pProjectileFX ? pAmmo->pProjectileFX->nVelocity : 0, pAI->GetState() ? pAI->GetState()->GetName() : "-");
 	}
 
 	static HCLASS s_hProjectile = g_pLTServer->GetClass("CProjectile");
@@ -186,7 +189,18 @@ std::string TestBotThreats::Describe(CPlayerObj* pPlayer, float fRadius)
 			LTVector vPos;
 			g_pLTServer->GetObjectPos(aObjects[i], &vPos);
 			if (vPos.Dist(vPlayer) > LTMAX(fRadius, 1500.0f)) continue;
-			AppendF(s, "H %s %.0f %.0f %.0f %s\n", NameOf(aObjects[i]).c_str(), vPos.x, vPos.y, vPos.z, aszHealth[n]);
+			float fHealth = -1.0f, fEnergy = -1.0f;
+			if (n == 0)
+			{
+				CoreDump* pDump = (CoreDump*)g_pLTServer->HandleToObject(aObjects[i]);
+				if (pDump) fHealth = pDump->GetHitPoints(), fEnergy = pDump->GetEnergy();
+			}
+			else
+			{
+				PatchRoutine* pPatch = (PatchRoutine*)g_pLTServer->HandleToObject(aObjects[i]);
+				if (pPatch) fHealth = (float)pPatch->GetHealth(), fEnergy = (float)pPatch->GetEnergy();
+			}
+			AppendF(s, "H %s %.0f %.0f %.0f %s %.0f %.0f\n", NameOf(aObjects[i]).c_str(), vPos.x, vPos.y, vPos.z, aszHealth[n], fHealth, fEnergy);
 		}
 	}
 	return s;

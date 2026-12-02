@@ -549,7 +549,8 @@ namespace
 		}
 		if (sVerb == "hazards")
 		{
-			// One line per volume brush that damages, near the player: name x0 y0 z0 x1 y1 z1 on|off.
+			// One line per volume brush that damages, near the player: name x0 y0 z0 x1 y1 z1 on|off; then one line per teleport pad.
+			const float kPadHalfWidth = 96.0f;
 			float fRadius = (float)atof(szArgs);
 			LTVector vPos(0.0f, 0.0f, 0.0f);
 			if (pPlayer) g_pLTServer->GetObjectPos(pPlayer->m_hObject, &vPos);
@@ -569,6 +570,21 @@ namespace
 					AppendF(sOut, "%s %.0f %.0f %.0f %.0f %.0f %.0f %s\n", GetName(hObj).empty() ? "-" : GetName(hObj).c_str(),
 						vObj.x - vDims.x, vObj.y - vDims.y, vObj.z - vDims.z, vObj.x + vDims.x, vObj.y + vDims.y, vObj.z + vDims.z,
 						pVolume->GetHidden() ? "off" : "on");
+				}
+			}
+			// The data stream pads stand on their TeleportPoint: a fight must not step onto one. State "pad".
+			HCLASS hTeleportClass = g_pLTServer->GetClass("TeleportPoint");
+			for (int nList = 0; nList < 2 && hTeleportClass; ++nList)
+			{
+				HOBJECT hObj = LTNULL;
+				while ((hObj = (nList == 0 ? g_pLTServer->GetNextObject(hObj) : g_pLTServer->GetNextInactiveObject(hObj))) != LTNULL)
+				{
+					if (!g_pLTServer->IsKindOf(g_pLTServer->GetObjectClass(hObj), hTeleportClass)) continue;
+					LTVector vObj;
+					g_pLTServer->GetObjectPos(hObj, &vObj);
+					if (fRadius > 0.0f && vObj.Dist(vPos) > fRadius) continue;
+					AppendF(sOut, "%s %.0f %.0f %.0f %.0f %.0f %.0f pad\n", GetName(hObj).empty() ? "-" : GetName(hObj).c_str(),
+						vObj.x - kPadHalfWidth, vObj.y - 160.0f, vObj.z - kPadHalfWidth, vObj.x + kPadHalfWidth, vObj.y + 60.0f, vObj.z + kPadHalfWidth);
 				}
 			}
 			SendReply(hClient, nId, true, LTNULL, sOut);

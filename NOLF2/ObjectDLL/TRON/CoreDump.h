@@ -34,6 +34,8 @@ class CoreDump : public GameBase
 		~CoreDump();
 
 		void SetInventory(GEN_INVENTORY_LIST& lst) { m_lstInventory = lst; }
+		float GetHitPoints() const { return m_fCurrentHitPoints; }
+		float GetEnergy() const { return m_fCurrentEnergy; }
 		void SetTronItems(const TronItemArray& aItems);
 		// Call it after SetInventory and SetTronItems: it shows the core dump with one tetra for each item.
 		void Init(float fEnergy, float fHitPoints);

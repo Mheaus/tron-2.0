@@ -78,6 +78,7 @@ class CTestBot
 			float		fHazardWait;	// the start of a wait for a damage volume ahead to turn off, or -1
 			std::vector<std::string>	aExclude;	// the AI volume links that the player box cannot pass, for this goal
 			int			nAIPlans;	// the AI volume paths asked for this goal
+			bool		bNoStraight;	// without a path on the AI volumes or the grid, the walk fails: no straight line (a fight walk)
 			std::string	sNote;
 		};
 
@@ -134,10 +135,11 @@ class CTestBot
 			float		fRangeMin, fRangeMax;	// AttackRangedRange of the AI brain
 			std::string	sWeapon;
 			// The retail AI data: the AI weapon type (1 ranged, 2 melee, 3 thrown), the range status of the brain for it
-			// (0 ok, 1 too close, 2 too far, -1 no target), the thrown and melee ranges, the burst interval and the ammo damage.
+			// (0 ok, 1 too close, 2 too far, -1 no target), the thrown and melee ranges, the burst interval, the ammo damage,
+			// the area damage radius and the projectile speed (0 for a vector or melee weapon).
 			int			nAIWeaponType, nRangeStatus;
 			float		fThrownMin, fThrownMax, fMeleeMax, fBurstMin, fBurstMax;
-			int			nDamage;
+			int			nDamage, nAreaRadius, nProjectileSpeed;
 			std::string	sState;
 		};
 		struct Projectile
@@ -155,6 +157,7 @@ class CTestBot
 			std::vector<ThreatInfo>	aEnemies;
 			std::vector<Projectile>	aProjectiles;
 			std::vector<std::pair<std::string, LTVector> >	aHealth;	// core dumps and patch routines
+			std::vector<float>	aHealthGives;	// the health that each item of aHealth gives now, -1 for a patch without end
 			std::vector<LTVector>	aCover;
 			std::map<HOBJECT, std::pair<LTVector, float> >	mapLast;	// the last position and time of each target
 			std::map<HOBJECT, LTVector>	mapVel;
@@ -180,6 +183,8 @@ class CTestBot
 			int			nRetreatFails;
 			float		fLastHealth;
 			float		fBigHit;	// the largest loss of health in one hit, as a fraction of the maximum
+			float		fNoChaseUntil;	// no chase before this time: the last chase had no path
+			LTVector	vStart;	// the player position at the start of the fight
 		};
 		FightData	m_Fight;
 		Status	UpdateFight(Command& cmd, std::string& sResult);
@@ -188,6 +193,12 @@ class CTestBot
 		// The point to aim at on the hit box of a character, with the lead for the projectile speed. False if no point of
 		// the hit box has a clear line of fire: a wall or another character is in the way.
 		bool	FindAimPoint(HOBJECT hTarget, LTVector& vAim);
+		// The distance from an AI with an area damage projectile (a ball): the projectile flies long enough for the player
+		// to run out of the area radius. 0 for another weapon.
+		float	AreaKeepDistance(const ThreatInfo* pThreat, float fPlayerRadius) const;
+		// True if a step in the direction stays within kLeash of the start of the fight, or comes back toward it, and does
+		// not lead onto a teleport pad.
+		bool	InLeash(const LTVector& vDir) const;
 		bool	HasLineOfFire(const LTVector& vFrom, const LTVector& vTo, HOBJECT hTarget) const;
 		void	ReadCommandFile();
 		void	AddCommand(const std::string& sLine);
@@ -228,7 +239,7 @@ class CTestBot
 		bool	GetPlayerPos(LTVector& vPos, LTVector& vDims) const;
 		LTVector	GetEyePos() const;
 		bool	HasLineOfSight(const LTVector& vFrom, const LTVector& vTo, HOBJECT hTarget) const;
-		bool	HasFloorAhead(const LTVector& vDir, float fDrop = 64.0f) const;
+		bool	HasFloorAhead(const LTVector& vDir, float fDrop = 64.0f, float fAhead = 40.0f) const;
 		HOBJECT	FindEnemy(float fRadius, int& nHidden, LTVector& vAim) const;
 		bool	ParseTarget(Command& cmd, size_t nArg);
 		Status	ResolveTarget(Command& cmd, std::string& sResult);

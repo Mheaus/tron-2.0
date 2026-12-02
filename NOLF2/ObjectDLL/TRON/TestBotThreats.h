@@ -9,9 +9,10 @@ class CPlayerObj;
 //  E <name> <x y z> <vx vy vz> <half height> <distance> <los> <targets the player> <can shoot the player>
 //    <health> <max health> <attack ranged min> <attack ranged max> <weapon>
 //    <AI weapon type: 1 ranged, 2 melee, 3 thrown> <range status of the brain for that weapon: 0 ok, 1 too close, 2 too far, -1 no target>
-//    <attack thrown min> <attack thrown max> <attack melee max> <AI burst interval min> <max> <ammo damage> <AI state>
+//    <attack thrown min> <attack thrown max> <attack melee max> <AI burst interval min> <max> <ammo damage>
+//    <ammo area damage radius> <projectile speed, 0 for a vector or melee weapon> <AI state>
 //  P <x y z> <vx vy vz> <firer> <weapon>    a projectile of an AI near the player
-//  H <name> <x y z> <class>                 a core dump or a patch routine
+//  H <name> <x y z> <class> <health> <energy>  a core dump or a patch routine, with what it gives now (-1: no end)
 //  C <name> <x y z>                         a cover node that no hostile AI sees (Cover request only)
 namespace TestBotThreats
 {
