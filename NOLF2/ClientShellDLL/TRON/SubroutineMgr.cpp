@@ -871,6 +871,31 @@ void CSubroutineMgr::AddPlayerSubroutine(PlayerSubroutine * pSub)
 }
 
 
+// Retail 10094245: the player keeps one copy of a subroutine. A foreign copy only replaces a foreign copy.
+void CSubroutineMgr::RemoveOwnedCopy(const TronSubroutine *pTemplate, bool bForeign, int &nSlot, SubVersion &eVersion)
+{
+	for (PlayerSubroutineArray::iterator iter = m_PlayerSubroutineArray.begin(); iter != m_PlayerSubroutineArray.end(); ++iter)
+	{
+		PlayerSubroutine *pOld = *iter;
+		if (pOld->pTronSubroutine != pTemplate || (pOld->eState == SUBSTATE_FOREIGN) != bForeign)
+			continue;
+
+		if (Procedural *pProc = WhoHookedToSub(pOld))
+			pProc->pSub = LTNULL;
+		if (pOld->nSlot >= 0 && pOld->nSlot < 100)
+		{
+			nSlot = pOld->nSlot;
+			eVersion = pOld->eVersion;
+		}
+		g_pLTClient->CPrint("CSubroutineMgr: the new copy of %s replaces the owned copy (build %d, slot %d).",
+			pTemplate->szName, pOld->eVersion, pOld->nSlot);
+		debug_delete(pOld);
+		m_PlayerSubroutineArray.erase(iter);
+		g_pHUDMgr->QueueUpdate(kHUDChooser);
+		return;
+	}
+}
+
 void CSubroutineMgr::GivePlayerSubroutine(char * name, char * state, char * condition)
 {
 	// Get a pointer to the subroutine template, if any
@@ -880,20 +905,18 @@ void CSubroutineMgr::GivePlayerSubroutine(char * name, char * state, char * cond
 		g_pLTClient->CPrint("CSubroutineMgr: unknown subroutine %s. The player does not get it.", name);
 		return;
 	}
-/* DUPLICATE subs are now allowed 3/28/02
-	// iterate through player's subroutines and make sure that they don't already have it
-	PlayerSubroutineArray::iterator playerIter = m_PlayerSubroutineArray.begin();
-	while (playerIter != m_PlayerSubroutineArray.end())
+	// Retail 100941f9.
+	if (pSub->eFunction == FUNCTION_BADBLOCK || pSub->eFunction == FUNCTION_BASECODE)
 	{
-		if ((*playerIter)->pTronSubroutine == pSub)
-		{
-			// send a message to screen that the player already has this sub
-			g_pLTClient->CPrint("Player already has '%s'.\n");
-			return;
-		}
-		playerIter++;
+		g_pLTClient->CPrint("CSubroutineMgr: %s is a system block. The player does not get it.", name);
+		return;
 	}
-*/
+
+	const bool bNewForeign = !stricmp(condition, "foreign") || !stricmp(condition, "noncompatible");
+	int nReplacedSlot = -1;
+	SubVersion eReplacedVersion = VERSION_ALPHA;
+	RemoveOwnedCopy(pSub, bNewForeign, nReplacedSlot, eReplacedVersion);
+
 	// Create a new PlayerSubroutine and link it to the TronSubroutine
 	PlayerSubroutine *pPlayerSub = debug_new(PlayerSubroutine);
 	pPlayerSub->pTronSubroutine		= pSub;
@@ -920,6 +943,9 @@ void CSubroutineMgr::GivePlayerSubroutine(char * name, char * state, char * cond
 		g_pLTClient->CPrint("CSubroutineMgr: unknown condition %s of subroutine %s. It is normal.", condition, name);
 
 	pPlayerSub->nSlot				= -1;
+	// Retail 100943b9: a clean copy of the same or a higher build takes the slot of the installed copy.
+	if (nReplacedSlot >= 0 && pPlayerSub->eState != SUBSTATE_CORRUPT && pPlayerSub->eVersion >= eReplacedVersion)
+		pPlayerSub->nSlot = nReplacedSlot;
 
 	m_PlayerSubroutineArray.push_back(pPlayerSub);
 
@@ -945,6 +971,9 @@ void CSubroutineMgr::GivePlayerSubroutine(char * name, char * state, char * cond
 		TextColorRuns runs;
 		g_pPickupMsgs->AddMessage(StripTextColorTags(szMsg, runs).c_str(), "");
 		((CTronHUDMgr*)g_pHUDMgr)->GetPings()->AddPing("subroutines");
+
+		// Retail 100944e1: the change of the installed set takes effect at once.
+		Compile();
 	}
 /*
 	char szName[64];
