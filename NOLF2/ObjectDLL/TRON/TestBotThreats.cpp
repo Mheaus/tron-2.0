@@ -10,6 +10,7 @@
 #include "AIGoalMgr.h"
 #include "AIGoalButeMgr.h"
 #include "AIState.h"
+#include "AnimationMgr.h"
 #include "CharacterMgr.h"
 #include "CharacterAlignment.h"
 #include "Projectile.h"
@@ -151,7 +152,13 @@ std::string TestBotThreats::Describe(CPlayerObj* pPlayer, float fRadius)
 		const WEAPON* pData = pWeapon ? pWeapon->GetWeaponData() : LTNULL;
 		const AMMO* pAmmo = pWeapon ? pWeapon->GetAmmoData() : LTNULL;
 		int nRangeStatus = pAI->HasTarget() && pAI->GetBrain() && pData ? (int)pAI->GetBrain()->GetRangeStatus((EnumAIWeaponType)pData->nAIWeaponType) : -1;
-		AppendF(s, "E %s %.0f %.0f %.0f %.0f %.0f %.0f %.0f %.0f %d %d %d %.0f %.0f %.0f %.0f %s %d %d %.0f %.0f %.0f %.2f %.2f %d %d %d %s\n", NameOf(pAI->m_hObject).c_str(),
+		// A locked fire animation keeps the shot along the torso forward if the player is more than 30 degrees off it
+		// (CAIHumanStrategyShootBurst::UpdateFiring).
+		CAnimationContext* pAnim = pAI->GetAnimationContext();
+		EnumAnimProp eAction = pAnim ? pAnim->GetCurrentProp(kAPG_WeaponAction) : kAP_None;
+		bool bFireLocked = pAnim && pAnim->IsLocked() && (eAction == kAP_Fire || eAction == kAP_FireSecondary);
+		LTVector vTorso = pAI->GetTorsoForward();
+		AppendF(s, "E %s %.0f %.0f %.0f %.0f %.0f %.0f %.0f %.0f %d %d %d %.0f %.0f %.0f %.0f %s %d %d %.0f %.0f %.0f %.2f %.2f %d %d %d %s %d %.3f %.3f\n", NameOf(pAI->m_hObject).c_str(),
 			vPos.x, vPos.y, vPos.z, vVel.x, vVel.y, vVel.z, vDims.y, vPos.Dist(vPlayer),
 			ClearLine(aHostiles[i].vEye, vPlayer, pPlayer->m_hObject) ? 1 : 0, bTargetsPlayer ? 1 : 0, bCanShoot ? 1 : 0,
 			pAI->GetDestructible()->GetHitPoints(), pAI->GetDestructible()->GetMaxHitPoints(),
@@ -159,7 +166,8 @@ std::string TestBotThreats::Describe(CPlayerObj* pPlayer, float fRadius)
 			pData ? pData->nAIWeaponType : -1, nRangeStatus, pBrain ? pBrain->fAttackThrownRangeMin : 0.0f, pBrain ? pBrain->fAttackThrownRangeMax : 0.0f,
 			pBrain ? pBrain->fAttackMeleeRangeMax : 0.0f, pData ? pData->fAIMinBurstInterval : 0.0f, pData ? pData->fAIMaxBurstInterval : 0.0f,
 			pAmmo ? pAmmo->nInstDamage : 0, pAmmo ? pAmmo->nAreaDamageRadius : 0,
-			pAmmo && pAmmo->pProjectileFX ? pAmmo->pProjectileFX->nVelocity : 0, pAI->GetState() ? pAI->GetState()->GetName() : "-");
+			pAmmo && pAmmo->pProjectileFX ? pAmmo->pProjectileFX->nVelocity : 0, pAI->GetState() ? pAI->GetState()->GetName() : "-",
+			bFireLocked ? 1 : 0, vTorso.x, vTorso.z);
 	}
 
 	static HCLASS s_hProjectile = g_pLTServer->GetClass("CProjectile");

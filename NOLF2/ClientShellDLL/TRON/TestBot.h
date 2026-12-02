@@ -142,6 +142,8 @@ class CTestBot
 			int			nDamage, nAreaRadius, nProjectileSpeed;
 			std::string	sState;
 			LTVector	vVel;	// the velocity of the AI on the server
+			bool		bFireLocked;	// a locked fire animation: the shot goes along vTorso if the player is more than 30 degrees off it
+			LTVector	vTorso;		// the flat torso forward of the AI
 		};
 		struct Projectile
 		{
@@ -220,6 +222,11 @@ class CTestBot
 			int			nSwitchTo;	// the weapon of the last change, or -1
 			std::map<int, bool>	mapBadWeapons;	// the weapons that a change did not select
 			bool		bWeaponsLogged;
+			int			nConeDodges;	// the locked throws that the bot ran out of the fire cone of
+			int			nBallEscapes;	// the balls that the bot ran out of the area of
+			float		fLastEscape;
+			std::map<std::string, float>	mapLocked;	// the start of the locked fire animation of each AI in one
+			std::map<std::string, int>	mapFlying;	// the projectiles of each AI in the air
 		};
 		FightData	m_Fight;
 		float		m_fAreaKeepMax;	// the most that this fight backs off from an area damage projectile (fight areakeep <units>)
@@ -236,6 +243,15 @@ class CTestBot
 		// True if a step in the direction stays within kLeash of the start of the fight, or comes back toward it, and does
 		// not lead onto a teleport pad.
 		bool	InLeash(const LTVector& vDir) const;
+		// A locked throw goes along the torso of the AI if the player is more than 30 degrees off it. If an AI that can hit
+		// the player is in a locked throw, this holds the moves that take the player out of its fire cone, and returns true.
+		bool	DodgeFireCone(const std::string& sId, const LTVector& vPos, float fRadius);
+		// A ball of a Z-Lot lies on the floor and explodes about 1.8 s after the throw. If the player is in the area radius of
+		// a ball that lies still, this holds the moves that take the player out, and returns true.
+		bool	EscapeAreaProjectiles(const std::string& sId);
+		bool		m_bConeDodge;	// fight nocone: no run out of the fire cone (an A/B of the dodge)
+		// Holds the moves that walk the player in a flat world direction.
+		void	HoldDirection(const LTVector& vDir);
 		bool	HasLineOfFire(const LTVector& vFrom, const LTVector& vTo, HOBJECT hTarget) const;
 		// The weapons of the player with their retail data, one per line.
 		std::string	DescribeWeapons() const;

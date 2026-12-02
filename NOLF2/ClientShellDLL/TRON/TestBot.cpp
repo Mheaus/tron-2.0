@@ -72,6 +72,10 @@ namespace
 	const float kCoverReach			= 500.0f;	// the fight takes cover only at a node this near
 	const float kMaxThrowWait		= 2.5f;		// the longest wait for the disc of an IC to fly before the next throw
 	const float kBlockArc			= 2.8f;		// 160 degrees: the shooters must stay in the front half that the held block covers
+	const float kConeDodgeCos		= 0.766f;	// cos 40 degrees: a margin out of the 30 degree fire cone of a locked AI throw
+	const float kRestingSpeed		= 100.0f;	// a ball slower than this lies on the floor and waits for its explosion
+	const float kAreaMargin		= 48.0f;	// the distance that the bot keeps out of the area radius of a ball
+	const float kEscapeWalk		= 240.0f;	// the walk that the escape from a ball tests for walls
 	const float kRezzerReach		= 1200.0f;	// the fight goes to disable a security rezzer this near
 
 	std::string Format(const char* szFormat, ...)
@@ -2989,11 +2993,13 @@ void CTestBot::ReadThreats()
 			if (sLine[0] == 'E')
 			{
 				ThreatInfo t;
-				int nLos = 0, nTargets = 0, nShoot = 0;
-				if (sscanf(sLine.c_str(), "E %127s %f %f %f %f %f %f %f %f %d %d %d %f %f %f %f %63s %d %d %f %f %f %f %f %d %d %d %63s", szName, &t.vPos.x, &t.vPos.y, &t.vPos.z,
+				int nLos = 0, nTargets = 0, nShoot = 0, nFireLocked = 0;
+				t.vTorso = LTVector(0.0f, 0.0f, 0.0f);
+				if (sscanf(sLine.c_str(), "E %127s %f %f %f %f %f %f %f %f %d %d %d %f %f %f %f %63s %d %d %f %f %f %f %f %d %d %d %63s %d %f %f", szName, &t.vPos.x, &t.vPos.y, &t.vPos.z,
 					&vVel.x, &vVel.y, &vVel.z, &t.fHalfHeight, &t.fDist, &nLos, &nTargets, &nShoot, &t.fHealth, &t.fMaxHealth,
 					&t.fRangeMin, &t.fRangeMax, szWeapon, &t.nAIWeaponType, &t.nRangeStatus, &t.fThrownMin, &t.fThrownMax, &t.fMeleeMax, &t.fBurstMin, &t.fBurstMax,
-					&t.nDamage, &t.nAreaRadius, &t.nProjectileSpeed, szState) != 28) continue;
+					&t.nDamage, &t.nAreaRadius, &t.nProjectileSpeed, szState, &nFireLocked, &t.vTorso.x, &t.vTorso.z) < 28) continue;
+				t.bFireLocked = nFireLocked != 0;
 				t.sState = szState;
 				t.vVel = vVel;
 				t.sName = szName;
@@ -3144,6 +3150,9 @@ CTestBot::Status CTestBot::UpdateFight(Command& cmd, std::string& sResult)
 	Status eStatus = UpdateFightStep(cmd, sResult);
 	// A block stops only a disc that hits the front of the player.
 	if (eStatus == kRunning && m_Fight.bBlockNow) AimAt(m_Fight.vBlockAt);
+	bool bEscape = eStatus == kRunning && EscapeAreaProjectiles(cmd.sId);
+	// The held block slows the player and does not stop a ball.
+	if (bEscape && !m_Fight.bBlockNow) m_abHeld[COMMAND_ID_DEFEND] = false;
 	if (eStatus == kRunning && (cmd.move.eState == Mover::kIdle || cmd.move.eState == Mover::kArrived))
 	{
 		// The view turns during the fight (a block, the aim off the target), and the player slides on its speed: each move
@@ -3171,7 +3180,7 @@ CTestBot::Status CTestBot::UpdateFight(Command& cmd, std::string& sResult)
 			LTVector vDir(sinf(fDirYaw), 0.0f, cosf(fDirYaw));
 			if (!HasFloorAhead(vDir, 64.0f, kEdgeMargin)) vAway -= vDir;
 		}
-		if (vAway.MagSqr() > 0.01f)
+		if (!bEscape && vAway.MagSqr() > 0.01f)
 		{
 			float fRel = atan2f(vAway.x, vAway.z) - m_fYaw;
 			float fFwd = cosf(fRel), fRight = sinf(fRel);
@@ -3213,6 +3222,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 			if (Lower(a[i]) == "areakeep") m_fAreaKeepMax = (float)atof(a[i + 1].c_str());
 			if (Lower(a[i]) == "lead") m_bLeadRelease = Lower(a[i + 1]) != "flight";
 		}
+		m_bConeDodge = std::find(a.begin(), a.end(), std::string("nocone")) == a.end();
 		cmd.nStage = 1;
 		HOBJECT hNone = LTNULL;
 		m_Fight = FightData();
@@ -3241,7 +3251,21 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		m_Fight.nSwitchTo = -1;
 		m_Fight.fStrafeFor = 2.0f;
 	}
-	if (g_pPlayerStats->GetHealth() < m_Fight.nLastHealthPoints) m_Fight.fHealthLost += (float)(m_Fight.nLastHealthPoints - g_pPlayerStats->GetHealth());
+	if (g_pPlayerStats->GetHealth() < m_Fight.nLastHealthPoints)
+	{
+		m_Fight.fHealthLost += (float)(m_Fight.nLastHealthPoints - g_pPlayerStats->GetHealth());
+		LTVector vHitPos, vHitDims;
+		GetPlayerPos(vHitPos, vHitDims);
+		float fNearest = -1.0f;
+		std::string sNearest = "-";
+		for (size_t p = 0; p < m_Fight.aProjectiles.size(); ++p)
+		{
+			if (fNearest >= 0.0f && m_Fight.aProjectiles[p].vPos.Dist(vHitPos) >= fNearest) continue;
+			fNearest = m_Fight.aProjectiles[p].vPos.Dist(vHitPos);
+			sNearest = m_Fight.aProjectiles[p].sFirer;
+		}
+		Log(cmd.sId, "info", Format("hit: %u health lost, %u left, the nearest projectile (%s) at %.0f", m_Fight.nLastHealthPoints - g_pPlayerStats->GetHealth(), g_pPlayerStats->GetHealth(), sNearest.c_str(), fNearest));
+	}
 	m_Fight.nLastHealthPoints = g_pPlayerStats->GetHealth();
 	std::string sCounts = FightCounts();
 	if (g_pPlayerMgr->IsPlayerDead())
@@ -3737,6 +3761,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 			}
 			if (fDist > fWeaponRange * 0.7f) Hold(COMMAND_ID_FORWARD);
 			if (fDist <= fWeaponRange * 1.2f && bOverReserve) Hold(COMMAND_ID_FIRING);
+			DodgeFireCone(cmd.sId, vPos, fRadius);
 			sResult = Format("fighting at close range, %d enemies hidden", nHidden);
 			return kRunning;
 		}
@@ -3792,6 +3817,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 			if (HasFloorAhead(LTVector(sinf(fSide), 0.0f, cosf(fSide))) && InLeash(LTVector(sinf(fSide), 0.0f, cosf(fSide)))) Hold(m_Fight.nDodgeSide < 0 ? COMMAND_ID_STRAFE_LEFT : COMMAND_ID_STRAFE_RIGHT);
 			else m_Fight.nDodgeSide = -m_Fight.nDodgeSide;
 		}
+		if (!bBlock) DodgeFireCone(cmd.sId, vPos, fRadius);
 		if (!bBlock && !bSwitching)
 		{
 			if (pDisc)
@@ -3864,8 +3890,8 @@ std::string CTestBot::FightCounts() const
 	float fRelease = m_Fight.nReleases ? m_Fight.fReleaseSum / (float)m_Fight.nReleases : 0.0f;
 	float fAimError = m_Fight.nReleases ? m_Fight.fAimErrorSum / (float)m_Fight.nReleases : 0.0f;
 	return Format("%d target changes, %d shots, %d hits, %.0f damage dealt, %.0f health lost, %.0f s, release %.2f s, aim error %.0f, "
-		"%d waits, %d blocks, %d dodges, %d retreats, %d rezzers disabled", m_Fight.nTargetChanges, m_Fight.nShots, m_Fight.nHits, m_Fight.fDamageDealt,
-		m_Fight.fHealthLost, Now() - m_Fight.fStartTime, fRelease, fAimError, m_Fight.nWaits, m_Fight.nBlocks, m_Fight.nDodges, m_Fight.nRetreats, m_Fight.nRezzers);
+		"%d waits, %d blocks, %d dodges, %d retreats, %d rezzers disabled, %d cone dodges, %d ball escapes", m_Fight.nTargetChanges, m_Fight.nShots, m_Fight.nHits, m_Fight.fDamageDealt,
+		m_Fight.fHealthLost, Now() - m_Fight.fStartTime, fRelease, fAimError, m_Fight.nWaits, m_Fight.nBlocks, m_Fight.nDodges, m_Fight.nRetreats, m_Fight.nRezzers, m_Fight.nConeDodges, m_Fight.nBallEscapes);
 }
 
 const CTestBot::ThreatInfo* CTestBot::ThreatOf(HOBJECT hObj) const
@@ -3943,4 +3969,130 @@ bool CTestBot::InLeash(const LTVector& vDir) const
 	if (TestBotNav::PadAt(vPadCheck.x, vPos.y - vDims.y, vPadCheck.z)) return false;
 	float fNext = FlatDist(vNext, m_Fight.vStart);
 	return fNext < kLeash || fNext < FlatDist(vPos, m_Fight.vStart);
+}
+
+void CTestBot::HoldDirection(const LTVector& vDir)
+{
+	static const int s_anMoves[4] = { COMMAND_ID_FORWARD, COMMAND_ID_REVERSE, COMMAND_ID_STRAFE_LEFT, COMMAND_ID_STRAFE_RIGHT };
+	for (int i = 0; i < 4; ++i) m_abHeld[s_anMoves[i]] = false;
+	float fRel = atan2f(vDir.x, vDir.z) - m_fYaw;
+	float fFwd = cosf(fRel), fRight = sinf(fRel);
+	if (fabsf(fFwd) > 0.38f) Hold(fFwd > 0.0f ? COMMAND_ID_FORWARD : COMMAND_ID_REVERSE);
+	if (fabsf(fRight) > 0.38f) Hold(fRight > 0.0f ? COMMAND_ID_STRAFE_RIGHT : COMMAND_ID_STRAFE_LEFT);
+}
+
+bool CTestBot::DodgeFireCone(const std::string& sId, const LTVector& vPos, float fRadius)
+{
+	const ThreatInfo* pLocked = LTNULL;
+	LTVector vAway(0.0f, 0.0f, 0.0f);
+	float fBestCos = kConeDodgeCos;
+	std::map<std::string, float> mapLocked;
+	std::map<std::string, int> mapFlying;
+	for (size_t i = 0; i < m_Fight.aProjectiles.size(); ++i) mapFlying[m_Fight.aProjectiles[i].sFirer]++;
+	for (size_t i = 0; i < m_Fight.aEnemies.size(); ++i)
+	{
+		const ThreatInfo& e = m_Fight.aEnemies[i];
+		std::map<std::string, float>::const_iterator itLock = m_Fight.mapLocked.find(e.sName);
+		if (!e.bFireLocked || !e.bTargetsPlayer || e.fDist > fRadius || !Contains(e.sWeapon, "disc")) continue;
+		LTVector vTo = vPos - e.vPos, vTorso = e.vTorso;
+		vTo.y = vTorso.y = 0.0f;
+		if (vTo.MagSqr() < 1.0f || vTorso.MagSqr() < 0.01f) continue;
+		vTo.Normalize();
+		vTorso.Normalize();
+		float fCos = vTo.Dot(vTorso);
+		float fDegrees = acosf(LTCLAMP(fCos, -1.0f, 1.0f)) * 180.0f / MATH_PI;
+		mapLocked[e.sName] = itLock == m_Fight.mapLocked.end() ? Now() : itLock->second;
+		if (itLock == m_Fight.mapLocked.end())
+		{
+			Log(sId, "info", Format("locked throw of %s at %.0f, the player %.0f degrees off its torso", e.sName.c_str(), e.fDist, fDegrees));
+			if (fCos > kConeDodgeCos) m_Fight.nConeDodges++;
+		}
+		if (mapFlying[e.sName] > m_Fight.mapFlying[e.sName])
+		{
+			std::string sShot;
+			for (size_t p = 0; p < m_Fight.aProjectiles.size(); ++p)
+			{
+				const Projectile& pr = m_Fight.aProjectiles[p];
+				if (pr.sFirer != e.sName) continue;
+				LTVector vToPlayer = vPos - pr.vPos, vFlat = pr.vVel;
+				vToPlayer.y = vFlat.y = 0.0f;
+				if (vToPlayer.MagSqr() < 1.0f || vFlat.MagSqr() < 1.0f) continue;
+				sShot += Format(", projectile speed %.0f (up %.0f), %.0f degrees off the player", pr.vVel.Mag(), pr.vVel.y, acosf(LTCLAMP(vToPlayer.Unit().Dot(vFlat.Unit()), -1.0f, 1.0f)) * 180.0f / MATH_PI);
+			}
+			Log(sId, "info", Format("release of %s after %.2f s, the player %.0f degrees off its torso", e.sName.c_str(), Now() - mapLocked[e.sName], fDegrees) + sShot);
+		}
+		if (fCos <= fBestCos) continue;
+		fBestCos = fCos;
+		pLocked = &e;
+		// Away from the torso axis, on the side where the player is already; on the axis, to the left of the AI.
+		vAway = vTo - vTorso * fCos;
+		if (vAway.MagSqr() < 0.0004f) vAway = LTVector(-vTorso.z, 0.0f, vTorso.x);
+		vAway.Normalize();
+	}
+	m_Fight.mapLocked = mapLocked;
+	m_Fight.mapFlying = mapFlying;
+	if (!pLocked || !m_bConeDodge) return false;
+	if (!HasFloorAhead(vAway) || !InLeash(vAway))
+	{
+		vAway = -vAway;
+		if (!HasFloorAhead(vAway) || !InLeash(vAway)) return false;
+	}
+	HoldDirection(vAway);
+	return true;
+}
+
+bool CTestBot::EscapeAreaProjectiles(const std::string& sId)
+{
+	LTVector vPos, vDims;
+	if (!GetPlayerPos(vPos, vDims)) return false;
+	std::vector<std::pair<LTVector, float> > aBalls;
+	for (size_t i = 0; i < m_Fight.aProjectiles.size(); ++i)
+	{
+		const Projectile& p = m_Fight.aProjectiles[i];
+		if (p.bDisc || p.vVel.MagSqr() > kRestingSpeed * kRestingSpeed) continue;
+		float fArea = 0.0f;
+		for (size_t t = 0; t < m_Fight.aEnemies.size(); ++t)
+		{
+			if (m_Fight.aEnemies[t].sName == p.sFirer) fArea = (float)m_Fight.aEnemies[t].nAreaRadius;
+		}
+		float fClear = fArea + vDims.x + kAreaMargin;
+		if (fArea > 0.0f && p.vPos.Dist(vPos) < fClear) aBalls.push_back(std::make_pair(p.vPos, fClear));
+	}
+	if (aBalls.empty()) return false;
+	if (Now() - m_Fight.fLastEscape > 1.0f)
+	{
+		m_Fight.nBallEscapes++;
+		Log(sId, "info", "run out of the area of a ball");
+	}
+	m_Fight.fLastEscape = Now();
+	// A wall can be behind the player: each direction counts only the walk that it has room for.
+	int nBest = -1;
+	float fBestScore = 0.0f;
+	LTVector vBest;
+	for (int nDir = 0; nDir < 16; ++nDir)
+	{
+		float fYaw = (float)nDir * MATH_CIRCLE / 16.0f;
+		LTVector vDir(sinf(fYaw), 0.0f, cosf(fYaw));
+		LTVector vPad = vPos + vDir * 96.0f;
+		if (!HasFloorAhead(vDir) || TestBotNav::PadAt(vPad.x, vPos.y - vDims.y, vPad.z)) continue;
+		IntersectQuery query;
+		IntersectInfo info;
+		query.m_From = vPos;
+		query.m_To = vPos + vDir * kEscapeWalk;
+		query.m_Flags = IGNORE_NONSOLID | INTERSECT_HPOLY;
+		query.m_FilterFn = IgnorePlayerFilter;
+		float fRoom = g_pLTClient->IntersectSegment(&query, &info) ? LTMAX(0.0f, info.m_Point.Dist(vPos) - vDims.x) : kEscapeWalk;
+		LTVector vEnd = vPos + vDir * fRoom;
+		float fScore = 0.0f;
+		for (size_t i = 0; i < aBalls.size(); ++i) fScore += LTMAX(0.0f, aBalls[i].second - vEnd.Dist(aBalls[i].first));
+		if (nBest < 0 || fScore < fBestScore)
+		{
+			nBest = nDir;
+			fBestScore = fScore;
+			vBest = vDir;
+		}
+	}
+	if (nBest < 0) return false;
+	HoldDirection(vBest);
+	return true;
 }
