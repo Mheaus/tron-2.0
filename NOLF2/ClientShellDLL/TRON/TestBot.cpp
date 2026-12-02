@@ -1595,7 +1595,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 	}
 	if (v == "subs")
 	{
-		// The subroutines of the player (name, build, state, slot, corrupt cells; slot -1 is the library), then the procedurals.
+		// The subroutines of the player (name, build, state, slot, corrupt cells; slot -1 is the library), then the procedurals and the primitives.
 		static const char* const s_aBuilds[] = { "alpha", "beta", "gold" };
 		static const char* const s_aStates[] = { "okay", "foreign", "corrupt", "unusable", "deleted" };
 		const PlayerSubroutineArray& subs = g_pSubroutineMgr->GetPlayerSubroutines();
@@ -1615,6 +1615,15 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			if (!pProc->bPlayerHasThis) continue;
 			sResult += Format("%s%s", bFirstProc ? "" : ", ", pProc->szName);
 			bFirstProc = false;
+		}
+		sResult += "]";
+		sResult += " prims [";
+		bool bFirstPrim = true;
+		for (PrimitiveArray::const_iterator it = g_pSubroutineMgr->GetPrimitives().begin(); it != g_pSubroutineMgr->GetPrimitives().end(); ++it)
+		{
+			if (!(*it)->bPlayerHasThis) continue;
+			sResult += Format("%s%s", bFirstPrim ? "" : ", ", (*it)->szName);
+			bFirstPrim = false;
 		}
 		sResult += "]";
 		return kOk;

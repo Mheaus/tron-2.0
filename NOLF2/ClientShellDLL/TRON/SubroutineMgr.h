@@ -196,6 +196,7 @@ public:
 	Procedural *		GetProcedural(const char * name);
 	Procedural *		GetProcedural(int iProcNum) {return m_ProceduralArray[iProcNum];}
 	int					GetNumProcedurals() const {return (int)m_ProceduralArray.size();}
+	const PrimitiveArray &	GetPrimitives() const {return m_PrimitiveArray;}
 	
 	// Subroutine functions
 	void				ClearPlayerSubroutines();
