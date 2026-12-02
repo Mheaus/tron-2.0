@@ -25,7 +25,8 @@ namespace TestBotNav
 	// A ledge up to fMaxClimb or a gap up to fMaxGap adds a take-off point and a landing point (bJump) to aJumps.
 	// A corner on the line adds a walk point to the side.
 	// A character does not block it. The empty string if the walk is open, else the reason. vEnd gets the feet at the end of the dry run.
-	// If bDoor is true, the leg passes a door of the AI volumes: a world model that stops the box does not block the leg.
+	// A world model that stops the box (a door, a gate, a platform that the level moves) does not block the leg: the real walk
+	// tests it. If bDoor is true, the leg passes a door, and the box passes a world model before it tries a jump.
 	std::string	CheckLeg(const LTVector& vFrom, const LTVector& vTo, const LTVector& vPlayerDims, bool bDoor, float fMaxClimb, float fMaxGap,
 					std::vector<PathPoint>& aJumps, LTVector& vEnd);
 

@@ -2942,7 +2942,18 @@ CTestBot::Status CTestBot::UpdateFight(Command& cmd, std::string& sResult)
 	m_Fight.bBlockNow = false;
 	Status eStatus = UpdateFightStep(cmd, sResult);
 	// A block stops only a disc that hits the front of the player.
-	if (eStatus == kRunning && m_Fight.bBlockNow) AimAt(m_Fight.vBlockAt);
+	if (eStatus == kRunning && m_Fight.bBlockNow)
+	{
+		AimAt(m_Fight.vBlockAt);
+		// The moves were chosen for the view before the block: each one must still have a floor in the new view.
+		static const int s_anMoves[4] = { COMMAND_ID_FORWARD, COMMAND_ID_REVERSE, COMMAND_ID_STRAFE_LEFT, COMMAND_ID_STRAFE_RIGHT };
+		static const float s_afTurn[4] = { 0.0f, MATH_PI, -MATH_HALFPI, MATH_HALFPI };
+		for (int i = 0; i < 4; ++i)
+		{
+			float fYaw = m_fYaw + s_afTurn[i];
+			if (m_abHeld[s_anMoves[i]] && !HasFloorAhead(LTVector(sinf(fYaw), 0.0f, cosf(fYaw)))) m_abHeld[s_anMoves[i]] = false;
+		}
+	}
 	return eStatus;
 }
 

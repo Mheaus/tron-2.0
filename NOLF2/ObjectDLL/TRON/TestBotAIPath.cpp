@@ -233,6 +233,32 @@ namespace
 		LTVector	v;
 		std::string	sLink;
 	};
+
+	bool DoorsOnly(HOBJECT hObj, void* /*pUserData*/)
+	{
+		static HCLASS s_hDoor = g_pLTServer->GetClass("Door");
+		return s_hDoor && g_pLTServer->IsKindOf(g_pLTServer->GetObjectClass(hObj), s_hDoor);
+	}
+
+	// A door that the walk from vFrom to vTo crosses, and that is not locked for the player: it opens when the player comes near.
+	// The AI volume data marks only some of these doors.
+	bool CrossesDoor(const LTVector& vFrom, const LTVector& vTo, HOBJECT hPlayer)
+	{
+		for (int nHeight = 0; nHeight < 2; ++nHeight)
+		{
+			LTVector vUp(0.0f, nHeight ? 72.0f : 30.0f, 0.0f);
+			IntersectQuery query;
+			IntersectInfo info;
+			query.m_From = vFrom + vUp;
+			query.m_To = vTo + vUp;
+			query.m_Flags = INTERSECT_OBJECTS;
+			query.m_FilterFn = DoorsOnly;
+			if (!g_pLTServer->IntersectSegment(&query, &info) || !info.m_hObject) continue;
+			Door* pDoor = (Door*)g_pLTServer->HandleToObject(info.m_hObject);
+			if (pDoor && (!pDoor->IsLockedForCharacter(hPlayer) || pDoor->GetState() == DOORSTATE_OPEN)) return true;
+		}
+		return false;
+	}
 }
 
 bool TestBotAIPath::Find(HOBJECT hPlayer, const Request& req, std::string& sOut)
@@ -448,6 +474,10 @@ bool TestBotAIPath::Find(HOBJECT hPlayer, const Request& req, std::string& sOut)
 	pEnd.sLink = "-";
 	aPoints.push_back(pEnd);
 
+	for (size_t i = 0; i < aPoints.size(); ++i)
+	{
+		if (aPoints[i].cKind == 'm' && CrossesDoor(i ? aPoints[i - 1].v : req.vFrom, aPoints[i].v, hPlayer)) aPoints[i].cKind = 'r';
+	}
 	AppendF(sOut, "%u", (unsigned)aPoints.size());
 	for (size_t i = 0; i < aPoints.size(); ++i)
 	{

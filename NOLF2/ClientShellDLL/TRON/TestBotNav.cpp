@@ -632,11 +632,23 @@ std::string TestBotNav::CheckLeg(const LTVector& vFrom, const LTVector& vTo, con
 				}
 			}
 			if (bAround) continue;
+			// A world model can be a door, a gate or a platform that the level moves: the real walk tests it. If it stays
+			// closed, the walk makes no progress and excludes the link.
+			if (IsWorldModelAhead(vAt, vTo, vPlayerDims.x + 24.0f))
+			{
+				mover.PlaceAt(vWant);
+				vFeet = mover.Fall(fStair + 48.0f);
+				vEnd = vFeet;
+				continue;
+			}
 			LTSNPrintF(sz, sizeof(sz), "the player box stops at (%.0f %.0f %.0f)", vAt.x, vAt.y, vAt.z);
 			return sz;
 		}
-		LTVector vDown = mover.Fall(fStair + 48.0f);
-		if (vDown.y >= fLow - 48.0f && vDown.y > vAt.y - fStair - 47.0f)
+		// On the way down to the lower end of the leg, the player can step off a ledge, as the walker does.
+		float fFallMax = LTMAX(fStair + 48.0f, LTMIN(vAt.y - (fLow - 48.0f), kMaxDrop));
+		LTVector vDown = mover.Fall(fFallMax);
+		bool bDeep = vAt.y - vDown.y > fStair + 48.0f;
+		if (vDown.y >= fLow - 48.0f && vDown.y > vAt.y - fFallMax + 1.0f && !(bDeep && IsHazard(vDown.x, vDown.y, vDown.z, false)))
 		{
 			vFeet = vDown;
 			vEnd = vFeet;
