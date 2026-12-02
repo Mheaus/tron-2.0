@@ -5981,6 +5981,15 @@ void CPlayerObj::HandleGameRestore()
 {
 	if (!g_pWeaponMgr) return;
 
+#ifdef _TRONBUILD
+	if( m_nSaveVersion < CVersionMgr::kSaveVersion__TronAllPlayerWeapons )
+	{
+		g_pLTServer->CPrint( "HandleGameRestore: save version %u is older than %u. The arsenal gets every player weapon, as a retail reset does.",
+			m_nSaveVersion, (uint32)CVersionMgr::kSaveVersion__TronAllPlayerWeapons );
+		ObtainAllPlayerWeapons( );
+	}
+#endif
+
 
 	// Make sure we are using the correct model/skin...
 
