@@ -14,6 +14,7 @@
 //                      The logs must be in the repository (default: <build dir>/bot-<script name>).
 //
 // The game runs silent (ALSOFT_DRIVERS=null) and behind the other windows (LT_NO_RAISE=1).
+// ALSOFT_DRIVERS=wave in the environment records the sound to the file of ALSOFT_CONF ([wave] file=...) instead.
 // A script line is a bot command (see docs/macos.md), or one of these driver lines:
 //   wait-for log <regex> [timeout <s>]   wait for a new line of the game log
 //   expect <regex>                       the text of the last result must match
@@ -72,7 +73,7 @@ if (!opts.attach) {
   for (const f of [cmdFile, botLog, cmdFile + ".reading"]) rmSync(f, { force: true });
   const env = {
     ...process.env,
-    ALSOFT_DRIVERS: "null", LT_NO_RAISE: "1", LT_CONSOLE_STDERR: "1", LT_TESTBOT: cmdFile,
+    ALSOFT_DRIVERS: process.env.ALSOFT_DRIVERS === "wave" ? "wave" : "null", LT_NO_RAISE: "1", LT_CONSOLE_STDERR: "1", LT_TESTBOT: cmdFile,
   };
   const args = ["-rez", "GameDLL.rez", "-rez", "Gamep3.rez", "-rez", "Gamep4.rez", "-rez", "gamep5.rez", "-rez", "gamep6.rez",
     "+TimeScale", opts.timescale];
