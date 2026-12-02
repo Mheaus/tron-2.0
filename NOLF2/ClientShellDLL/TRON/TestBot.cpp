@@ -2220,7 +2220,9 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			}
 			else if (cmd.move.eState == Mover::kIdle)
 			{
-				if (FlatDist(vPos, cmd.vTarget) <= fReach && bHeightOk)
+				// The reticle can target the object out of this reach: a character behind a counter.
+				bool bOnTarget = cmd.hTarget && pTargetMgr->GetTargetObject() == cmd.hTarget && pTargetMgr->CanActivateTarget();
+				if ((FlatDist(vPos, cmd.vTarget) <= fReach && bHeightOk) || bOnTarget)
 				{
 					cmd.nStage = 2;
 					cmd.fStageTime = fNow;
