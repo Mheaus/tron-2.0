@@ -150,6 +150,10 @@ class CVersionMgr
 
 		void			SetCurrentSaveVersion( TSaveVersion nCurrentSaveVersion ) { m_nCurrentSaveVersion = nCurrentSaveVersion; }
 		TSaveVersion	GetCurrentSaveVersion( ) const;
+#ifdef _TRONBUILD
+		// The version that the last loaded object read from its save, for any load flags.
+		TSaveVersion	GetLoadedSaveVersion( ) const { return m_nCurrentSaveVersion; }
+#endif
 
 		void			SetLGFlags( uint8 nLGFlags ) { m_nLastLGFlags = nLGFlags; }
 		uint8			GetLGFlags( ) const { return m_nLastLGFlags; }

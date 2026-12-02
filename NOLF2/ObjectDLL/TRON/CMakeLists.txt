@@ -9,6 +9,7 @@ endif(LINUX)
 
 add_library(${PROJECT_NAME} SHARED
     ../../Shared/TRON/TronVersionMgr.cpp
+    TronSaveProvenance.cpp
     ../../Shared/TRON/TronMissionButeMgr.cpp
     ../../Shared/ActivateTypeMgr.cpp
     ../ObjectShared/ActiveWorldModel.cpp
