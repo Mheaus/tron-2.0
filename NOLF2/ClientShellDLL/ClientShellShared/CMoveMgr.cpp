@@ -103,6 +103,9 @@ VarTrack	g_vtCamLandPitchTime2;
 VarTrack	g_vtSlideToStopTime;
 
 VarTrack	g_vtMaxPushYVelocity;
+#ifdef _TRONBUILD
+VarTrack	g_vtBunnyHopping;
+#endif
 
 
 LTBOOL g_bJumpRequested  = LTFALSE;
@@ -195,6 +198,7 @@ LTBOOL CMoveMgr::Init()
 	g_vtFallDamageMin.Init(g_pLTClient, "FallDamageMin", LTNULL, 1.0f);
 	g_vtFallDamageMax.Init(g_pLTClient, "FallDamageMax", LTNULL, 400.0f);
 	g_vtUseJumpHeightInFallDamage.Init(g_pLTClient, "UseJumpHeightInFallDamage", LTNULL, 0.0f);
+	g_vtBunnyHopping.Init(g_pLTClient, "BunnyHopping", LTNULL, 0.0f);
 #else
  	g_vtFallDamageMinHeight.Init(g_pLTClient, "FallDamageMinHeight", LTNULL, 300.0f);
     g_vtFallDamageMaxHeight.Init(g_pLTClient, "FallDamageMaxHeight", LTNULL, 500.0f);
@@ -589,6 +593,10 @@ void CMoveMgr::UpdateNormalControlFlags()
 	if ((m_dwControlFlags & BC_CFLG_JUMP) &&
 		!(m_dwLastControlFlags & BC_CFLG_JUMP))
 	{
+#ifdef _TRONBUILD
+		// Retail ignores a jump press in the air unless BunnyHopping is set.
+		if (g_vtBunnyHopping.GetFloat() != 0.0f || !m_bJumped)
+#endif
         g_bJumpRequested = LTTRUE;
 	}
 }
