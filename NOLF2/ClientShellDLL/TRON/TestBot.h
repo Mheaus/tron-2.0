@@ -185,6 +185,7 @@ class CTestBot
 			std::vector<Finder>	aFinders;
 			int			nFinderShots;	// the throws at a Finder
 			float		fLastThreat;	// the last time an enemy or a Finder could shoot the player, or an enemy was in the line of fire
+			float		fLastTarget;	// the last time the fight had a target
 			std::string	sRezzerTo;	// the rezzer that the fight walks to, to disable it
 			float		fRezzerStart;
 			float		fAtRezzer;
@@ -306,6 +307,7 @@ class CTestBot
 		uint32		m_nGuardRequest;
 		float		m_fGuardPoll;
 		float		m_fGuardQuietUntil;
+		uint32		m_nGuardHealth;	// the health at the last guard poll
 		bool		m_bGuardFight;
 		Command		m_GuardCmd;
 		float		m_fEnergyReserve;	// reserve <energy>: the fight keeps this energy for the level (a binary bit)
