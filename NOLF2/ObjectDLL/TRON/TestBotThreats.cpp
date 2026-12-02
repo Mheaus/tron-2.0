@@ -19,6 +19,7 @@
 #include "CoreDump.h"
 #include "PatchRoutine.h"
 #include "SecRezzer.h"
+#include "Prop.h"
 #include "TronPlayerObj.h"
 #include "ServerUtilities.h"
 #include "SurfaceFunctions.h"
@@ -226,6 +227,22 @@ std::string TestBotThreats::Describe(CPlayerObj* pPlayer, float fRadius)
 		const WEAPON* pProjectileWeapon = ProjectileData::Weapon(pProjectile);
 		AppendF(s, "P %.0f %.0f %.0f %.0f %.0f %.0f %s %s\n", vPos.x, vPos.y, vPos.z, vVel.x, vVel.y, vVel.z, NameOf(hFirer).c_str(),
 			pProjectileWeapon && pProjectileWeapon->szName[0] ? pProjectileWeapon->szName : "-");
+	}
+
+	// A Finder is a hitscan sentry, not an AI: it hits each 0.75 s while it sees the player (Finder::Fire).
+	static HCLASS s_hFinder = g_pLTServer->GetClass("Finder");
+	aObjects.clear();
+	if (s_hFinder) ForEachObject(s_hFinder, aObjects);
+	for (size_t i = 0; i < aObjects.size(); ++i)
+	{
+		Prop* pFinder = (Prop*)g_pLTServer->HandleToObject(aObjects[i]);
+		if (!pFinder || !IsVisible(aObjects[i])) continue;
+		LTVector vPos;
+		g_pLTServer->GetObjectPos(aObjects[i], &vPos);
+		if (vPos.Dist(vPlayer) > LTMAX(fRadius, 1500.0f)) continue;
+		CDestructible* pDamage = pFinder->GetDestructible();
+		AppendF(s, "F %s %.0f %.0f %.0f %d %.0f %.0f\n", NameOf(aObjects[i]).c_str(), vPos.x, vPos.y, vPos.z, ClearLine(vPos, vPlayer, pPlayer->m_hObject) ? 1 : 0,
+			pDamage ? pDamage->GetHitPoints() : -1.0f, pDamage ? pDamage->GetMaxHitPoints() : -1.0f);
 	}
 
 	// A security rezzer brings ICs until the player disables it: with an activation while it is idle (it needs the

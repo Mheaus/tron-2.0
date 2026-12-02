@@ -13,6 +13,7 @@ class CPlayerObj;
 //    <attack thrown min> <attack thrown max> <attack melee max> <AI burst interval min> <max> <ammo damage>
 //    <ammo area damage radius> <projectile speed, 0 for a vector or melee weapon> <AI state>
 //  P <x y z> <vx vy vz> <firer> <weapon>    a projectile of an AI near the player
+//  F <name> <x y z> <clear line to the player> <hit points> <max hit points>  a Finder sentry (hitscan)
 //  H <name> <x y z> <class> <health> <energy>  a core dump or a patch routine, with what it gives now (-1: no end)
 //  C <name> <x y z>                         a cover node that no hostile AI sees (Cover request only)
 //  L <name> <damage type> <damage>          the last damager of the player

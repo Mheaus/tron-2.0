@@ -155,6 +155,13 @@ class CTestBot
 			bool		bDisc;	// a disc: the disc of the player blocks it. A ball or a mortar must be dodged.
 			std::string	sFirer;
 		};
+		struct Finder
+		{
+			std::string	sName;
+			LTVector	vPos;
+			bool		bSees;		// a clear line from the Finder to the player: it can fire
+			float		fHealth;
+		};
 		struct Rezzer
 		{
 			std::string	sName;
@@ -175,6 +182,9 @@ class CTestBot
 			std::vector<float>	aEnergyGives;	// the energy that each item of aHealth gives now, -1 if unknown
 			std::vector<LTVector>	aCover;
 			std::vector<Rezzer>	aRezzers;
+			std::vector<Finder>	aFinders;
+			int			nFinderShots;	// the throws at a Finder
+			float		fLastThreat;	// the last time an enemy or a Finder could shoot the player, or an enemy was in the line of fire
 			std::string	sRezzerTo;	// the rezzer that the fight walks to, to disable it
 			float		fRezzerStart;
 			float		fAtRezzer;
