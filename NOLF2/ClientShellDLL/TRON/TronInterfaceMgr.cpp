@@ -269,7 +269,9 @@ LTBOOL CTronInterfaceMgr::OnMessage(uint8 messageID, ILTMessage_Read *pMsg)
 				}
 			}
 
-			m_SubroutineMgr.GivePlayerSubroutine(pName, pState, pCondition);
+			// Retail 1009e820 queues the subroutine. UpdatePlayingState gives it.
+			PendingSubroutine sub = { pName, pState, pCondition };
+			m_aPendingSubs.push_back(sub);
             return LTTRUE;
 		}
 
@@ -450,6 +452,13 @@ void CTronInterfaceMgr::UpdatePlayingState()
 	if (m_hOptimizer)
 		SendOptimizerReply();
 	g_pSubroutineMgr->Update();
+	// Retail 1009de5e: one queued subroutine for each frame, the last one first.
+	if (!m_aPendingSubs.empty() && !IsDuplicateDialogOpen())
+	{
+		PendingSubroutine sub = m_aPendingSubs.back();
+		m_aPendingSubs.pop_back();
+		OnSubroutineObtained(sub);
+	}
 	CInterfaceMgr::UpdatePlayingState();
 	ShowNextEmail();
 }
@@ -489,6 +498,40 @@ void CTronInterfaceMgr::SendOptimizerReply()
 }
 
 
+// Retail 1009e960.
+void CTronInterfaceMgr::OnSubroutineObtained(PendingSubroutine &sub)
+{
+	char* pName = &sub.sName[0];
+	char* pState = &sub.sState[0];
+	char* pCondition = &sub.sCondition[0];
+
+	const PlayerSubroutine* pOwned = LTNULL;
+	for (const PlayerSubroutine* pSub : m_SubroutineMgr.GetPlayerSubroutines())
+	{
+		if (pSub->pTronSubroutine && pSub->eState != SUBSTATE_FOREIGN && !stricmp(pSub->pTronSubroutine->szName, pName))
+		{
+			pOwned = pSub;
+			break;
+		}
+	}
+
+	SubVersion eVersion = VERSION_ALPHA;
+	if (!stricmp(pState, "beta"))
+		eVersion = VERSION_BETA;
+	else if (!stricmp(pState, "gold"))
+		eVersion = VERSION_GOLD;
+	const bool bForeign = !stricmp(pCondition, "foreign") || !stricmp(pCondition, "noncompatible");
+	const bool bInfected = !stricmp(pCondition, "infected");
+
+	if (!pOwned || bForeign || (eVersion > pOwned->eVersion && !bInfected))
+	{
+		m_SubroutineMgr.GivePlayerSubroutine(pName, pState, pCondition);
+		return;
+	}
+
+	OpenDuplicateDialog(pOwned, sub);
+}
+
 void CTronInterfaceMgr::OnNoteObtained(const char* pszName, bool bHelpPing)
 {
 	// Retail plays the build note sound also for a build note that the player has.
@@ -515,4 +558,15 @@ void CTronInterfaceMgr::ShowNextEmail()
 	CTronNoteList::Note note = m_aPendingEmails.back();
 	m_aPendingEmails.pop_back();
 	ShowPopup((uint32)note.nTextId, (uint8)note.nType, note.sImage.c_str(), true);
+}
+
+bool CTronInterfaceMgr::IsDuplicateDialogOpen() const
+{
+	return false;
+}
+
+void CTronInterfaceMgr::OpenDuplicateDialog(const PlayerSubroutine* pOwned, const PendingSubroutine &sub)
+{
+	g_pLTClient->CPrint("CTronInterfaceMgr: the player has %s (build %d). The new copy (%s %s) is dropped: the duplicate dialog is missing.",
+		sub.sName.c_str(), pOwned->eVersion, sub.sState.c_str(), sub.sCondition.c_str());
 }

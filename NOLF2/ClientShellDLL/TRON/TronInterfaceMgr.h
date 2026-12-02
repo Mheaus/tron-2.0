@@ -61,6 +61,16 @@ protected:
 	void			OpenOptimizer(HOBJECT hOptimizer);
 	void			SendOptimizerReply();
 
+	struct PendingSubroutine
+	{
+		std::string	sName;
+		std::string	sState;
+		std::string	sCondition;
+	};
+	void			OnSubroutineObtained(PendingSubroutine &sub);
+	void			OpenDuplicateDialog(const PlayerSubroutine* pOwned, const PendingSubroutine &sub);
+	bool			IsDuplicateDialogOpen() const;
+
 private:
 	CTronHUDMgr			m_HUD;					// Heads-Up Display
 	CTronScreenMgr		m_ScreenMgr;
@@ -76,5 +86,7 @@ private:
 	bool				m_bOptimizerUsed;
 
 	CIOCamera			m_IOCamera;
+
+	std::vector<PendingSubroutine>	m_aPendingSubs;
 };
 #endif // __TRONINTERFACE_MGR_H__
