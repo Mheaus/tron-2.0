@@ -3480,7 +3480,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 	for (size_t i = 0; i < m_Fight.aFinders.size() && pDisc && !bRezzerTarget && !m_bClassic; ++i)
 	{
 		const Finder& fi = m_Fight.aFinders[i];
-		if (!fi.bSees || fi.fHealth <= 0.0f || fi.vPos.Dist(vEye) > kRezzerReach) continue;
+		if (!fi.bSees || fi.fHealth <= 0.0f || fi.vPos.Dist(vEye) > fRadius) continue;
 		IntersectQuery query;
 		IntersectInfo info;
 		query.m_From = vEye;
