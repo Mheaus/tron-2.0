@@ -917,6 +917,14 @@ void CClientWeaponMgr::ToggleHolster( bool bPlayDeselect )
 		// the weapon to change without the deselect animation
 		if ( m_nDefaultWeaponId == m_pCurrentWeapon->GetWeaponId() )
 		{
+#ifdef _TRONBUILD
+			// The arsenal has every player weapon: the holstered weapon must still be available.
+			if ( !g_pTronPlayerStats->IsWeaponSelectable( (uint8)m_nHolsterWeaponId ) )
+			{
+				g_pLTClient->CPrint( "ToggleHolster: weapon %d is not selectable. It stays holstered.", m_nHolsterWeaponId );
+				return;
+			}
+#endif
 			// the current weapon is the default, get out the holstered weapon
 			ChangeWeapon( m_nHolsterWeaponId, WMGR_INVALID_ID, -1, bPlayDeselect );
 			m_nHolsterWeaponId = WMGR_INVALID_ID;
@@ -942,6 +950,14 @@ void CClientWeaponMgr::LastWeapon()
 {
 	if (!WeaponsEnabled()) return;
 
+#ifdef _TRONBUILD
+	// The arsenal has every player weapon: the last weapon must still be available.
+	if ( !g_pTronPlayerStats->IsWeaponSelectable( (uint8)m_nLastWeaponId ) )
+	{
+		g_pLTClient->CPrint( "LastWeapon: weapon %d is not selectable.", m_nLastWeaponId );
+		return;
+	}
+#endif
 	ChangeWeapon( m_nLastWeaponId, WMGR_INVALID_ID, -1, true );
 }
 	
