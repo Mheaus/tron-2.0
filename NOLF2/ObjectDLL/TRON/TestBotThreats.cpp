@@ -21,6 +21,9 @@
 #include "SecRezzer.h"
 #include "TronPlayerObj.h"
 #include "ServerUtilities.h"
+#include "SurfaceFunctions.h"
+#include "CharacterHitBox.h"
+#include <map>
 #include <stdarg.h>
 #include <stdio.h>
 #include <vector>
@@ -111,6 +114,44 @@ namespace
 			h.vEye = h.pAI->GetEyePosition();
 			aOut.push_back(h);
 		}
+	}
+
+
+	struct DiscImpacts
+	{
+		int			nThrows, nWall, nEnemy, nCharacter, nOther;
+		LTVector	vLastWall;
+		std::map<HOBJECT, bool>	mapImpacted;	// the discs of the player in the air: true after their first impact
+	};
+
+	DiscImpacts& Impacts()
+	{
+		static DiscImpacts s_Impacts = { 0, 0, 0, 0, 0, LTVector(0.0f, 0.0f, 0.0f), std::map<HOBJECT, bool>() };
+		return s_Impacts;
+	}
+
+	HOBJECT ModelOf(HOBJECT hObj)
+	{
+		if (hObj && IsCharacterHitBox(hObj))
+		{
+			CCharacterHitBox* pHitBox = (CCharacterHitBox*)g_pLTServer->HandleToObject(hObj);
+			if (pHitBox) return pHitBox->GetModelObject();
+		}
+		return hObj;
+	}
+
+	// CProjectile::HandleTouch: a projectile hits the world, an object that is solid or takes rays, and not the player
+	// that throws it, another projectile or an object that ignores projectiles.
+	bool StopsPlayerDisc(HOBJECT hObj, void* pUserData)
+	{
+		static HCLASS s_hProjectile = g_pLTServer->GetClass("CProjectile");
+		if (IsMainWorld(hObj)) return true;
+		if (ModelOf(hObj) == (HOBJECT)pUserData) return false;
+		if (s_hProjectile && g_pLTServer->IsKindOf(g_pLTServer->GetObjectClass(hObj), s_hProjectile)) return false;
+		uint32 dwFlags = 0, dwUser = 0;
+		g_pCommonLT->GetObjectFlags(hObj, OFT_Flags, dwFlags);
+		g_pCommonLT->GetObjectFlags(hObj, OFT_User, dwUser);
+		return (dwFlags & (FLAG_SOLID | FLAG_RAYHIT)) && !(dwUser & USRFLG_IGNORE_PROJECTILES);
 	}
 
 	void ForEachObject(HCLASS hClass, std::vector<HOBJECT>& aOut)
@@ -207,6 +248,12 @@ std::string TestBotThreats::Describe(CPlayerObj* pPlayer, float fRadius)
 		AppendF(s, "Z %s %.0f %.0f %.0f %d %d %d %d %d %d\n", NameOf(aObjects[i]).c_str(), vPos.x, vPos.y, vPos.z, pRezzer->IsDisabled() ? 1 : 0,
 			bCanDisable ? 1 : 0, pRezzer->IsSpawning() ? 1 : 0, (int)pRezzer->GetPSets(), (int)nPlayerSets, (dwUser & USRFLG_CAN_ACTIVATE) ? 1 : 0);
 	}
+
+	// The last damage of the player: the fight gives each loss of health to the AI that did it.
+	CDestructible* pPlayerDamage = pPlayer->GetDestructible();
+	if (pPlayerDamage) AppendF(s, "L %s %d %.1f\n", NameOf(pPlayerDamage->GetLastDamager()).c_str(), (int)pPlayerDamage->GetLastDamageType(), pPlayerDamage->GetLastDamage());
+	const DiscImpacts& d = Impacts();
+	AppendF(s, "S %d %d %d %d %d %.0f %.0f %.0f\n", d.nThrows, d.nWall, d.nEnemy, d.nCharacter, d.nOther, d.vLastWall.x, d.vLastWall.y, d.vLastWall.z);
 
 	const char* const aszHealth[] = { "CoreDump", "PatchRoutine" };
 	for (int n = 0; n < 2; ++n)
@@ -310,4 +357,95 @@ std::string TestBotThreats::DescribeAIData(CPlayerObj* pPlayer, float fRadius)
 		s += "\n";
 	}
 	return s;
+}
+
+void TestBotThreats::NoteDiscThrow(HOBJECT hFirer, HOBJECT hDisc)
+{
+	if (!hFirer || !IsPlayer(hFirer)) return;
+	DiscImpacts& d = Impacts();
+	// The engine can give the handle of a removed disc to a new one: a throw starts its entry again.
+	if (d.mapImpacted.size() > 64) d.mapImpacted.clear();
+	d.mapImpacted[hDisc] = false;
+	d.nThrows++;
+}
+
+void TestBotThreats::NoteDiscImpact(HOBJECT hFirer, HOBJECT hDisc, HOBJECT hObj)
+{
+	if (!hFirer || !IsPlayer(hFirer)) return;
+	DiscImpacts& d = Impacts();
+	std::map<HOBJECT, bool>::iterator it = d.mapImpacted.find(hDisc);
+	if (it == d.mapImpacted.end() || it->second) return;
+	HOBJECT hModel = ModelOf(hObj);
+	if (hModel && (IsMainWorld(hModel) || GetObjectType(hModel) == OT_WORLDMODEL))
+	{
+		// CProjectile::HandleTouch: a projectile goes through an invisible surface and a world model that is not solid.
+		CollisionInfo info;
+		g_pLTServer->GetLastCollision(&info);
+		if (info.m_hPoly != INVALID_HPOLY && GetSurfaceType(info.m_hPoly) == ST_INVISIBLE) return;
+		uint32 dwFlags = 0;
+		g_pCommonLT->GetObjectFlags(hModel, OFT_Flags, dwFlags);
+		if (!IsMainWorld(hModel) && !(dwFlags & (FLAG_SOLID | FLAG_RAYHIT))) return;
+	}
+	it->second = true;
+	if (!hModel) d.nOther++;
+	else if (IsMainWorld(hModel) || GetObjectType(hModel) == OT_WORLDMODEL)
+	{
+		d.nWall++;
+		g_pLTServer->GetObjectPos(hDisc, &d.vLastWall);
+	}
+	else if (IsCharacter(hModel))
+	{
+		CCharacter* pFirer = (CCharacter*)g_pLTServer->HandleToObject(hFirer);
+		CCharacter* pHit = (CCharacter*)g_pLTServer->HandleToObject(hModel);
+		if (pFirer && pHit && GetRelativeAlignment(pFirer->GetRelationSet(), pHit->GetRelationData()) == BAD) d.nEnemy++;
+		else d.nCharacter++;
+	}
+	else d.nOther++;
+}
+
+std::string TestBotThreats::DescribeFireLine(CPlayerObj* pPlayer, const LTVector& vFrom, const LTVector& vTo)
+{
+	std::string s;
+	LTVector vDir = vTo - vFrom;
+	float fLength = vDir.Mag();
+	if (fLength < 1.0f) return "clear 0";
+	vDir /= fLength;
+	LTVector vStart = vFrom;
+	// The aim point is inside the box of the target, or near it with the lead: the line goes on a little to touch it.
+	LTVector vEnd = vTo + vDir * 32.0f;
+	for (int nPass = 0; nPass < 8; ++nPass)
+	{
+		IntersectQuery query;
+		IntersectInfo info;
+		query.m_From = vStart;
+		query.m_To = vEnd;
+		query.m_Flags = INTERSECT_OBJECTS | INTERSECT_HPOLY;
+		query.m_FilterFn = StopsPlayerDisc;
+		query.m_pUserData = pPlayer ? pPlayer->m_hObject : LTNULL;
+		if (!g_pLTServer->IntersectSegment(&query, &info)) return "clear 0";
+		float fAt = info.m_Point.Dist(vFrom);
+		HOBJECT hModel = ModelOf(info.m_hObject);
+		if (!hModel || IsMainWorld(hModel) || GetObjectType(hModel) == OT_WORLDMODEL)
+		{
+			// CProjectile::HandleTouch: a projectile goes through an invisible surface.
+			if (info.m_hPoly != INVALID_HPOLY && GetSurfaceType(info.m_hPoly) == ST_INVISIBLE)
+			{
+				vStart = info.m_Point + vDir * 2.0f;
+				continue;
+			}
+			AppendF(s, "wall %.0f %s", fAt, hModel && !IsMainWorld(hModel) ? NameOf(hModel).c_str() : "world");
+			return s;
+		}
+		if (IsCharacter(hModel))
+		{
+			// The disc hurts each enemy on the line: only a character that is not hostile is in the way.
+			CCharacter* pHit = (CCharacter*)g_pLTServer->HandleToObject(hModel);
+			if (pPlayer && pHit && GetRelativeAlignment(pPlayer->GetRelationSet(), pHit->GetRelationData()) == BAD) return "clear 0";
+			AppendF(s, "character %.0f %s", fAt, NameOf(hModel).c_str());
+			return s;
+		}
+		AppendF(s, "object %.0f %s", fAt, NameOf(hModel).c_str());
+		return s;
+	}
+	return "clear 0";
 }
