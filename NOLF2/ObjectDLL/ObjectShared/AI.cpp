@@ -6097,9 +6097,12 @@ LTFLOAT CAI::ComputeDamageModifier(ModelNode eModelNode)
 {
     LTFLOAT fModifier = CCharacter::ComputeDamageModifier(eModelNode);
 
+	// Retail Tron 0x10134e10 does not cap the node factor of an alert AI.
 	if ( IsAlert() )
 	{
+#ifndef _TRONBUILD
         fModifier = Min<LTFLOAT>(2.0f, fModifier);
+#endif
 	}
 	else
 	{
