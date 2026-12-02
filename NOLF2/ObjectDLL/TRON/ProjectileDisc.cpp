@@ -175,7 +175,7 @@ void CDisc::HandleTouchSky( HOBJECT hObj )
 		{
 			g_pLTServer->CPrint( "LTDISC sky t=%.3f", g_pLTServer->GetTime() );
 		}
-		EnterReturnMode( false );
+		EnterReturnMode( LTNULL );
 	}
 }
 
@@ -829,7 +829,7 @@ uint32 CDisc::ObjectMessageFn( HOBJECT hSender, ILTMessage_Read *pMsg )
 		{
 			if ( DISC_STATE_RETURNING != m_eDiscState )
 			{
-				EnterReturnMode( false );
+				EnterReturnMode( LTNULL );
 			}
 		}
 		break;
@@ -1094,7 +1094,7 @@ bool CDisc::UpdateDisc()
 		if ( DISC_STATE_RETURNING != m_eDiscState &&
 			 !( std::isfinite( vPos.x ) && std::isfinite( vPos.y ) && std::isfinite( vPos.z ) ) )
 		{
-			EnterReturnMode( false );
+			EnterReturnMode( LTNULL );
 		}
 	}
 #endif
@@ -1393,10 +1393,10 @@ void CDisc::HandleImpact( HOBJECT hObj )
 		}
 		return;
 	}
-	EnterReturnMode( LTNULL != hObj );
+	EnterReturnMode( hObj );
 #else
 	// Do the state change to the Disc's returning state
-	EnterReturnMode( true );
+	EnterReturnMode( hObj );
 #endif
 }
 
@@ -1608,8 +1608,9 @@ void CDisc::SmiteObject( HOBJECT hObj )
 //
 //----------------------------------------------------------------------------
 
-void CDisc::EnterReturnMode( bool bImpact )
+void CDisc::EnterReturnMode( HOBJECT hObj )
 {
+	bool const bImpact = ( LTNULL != hObj );
 	UBER_ASSERT( m_eDiscState!=DISC_STATE_RETURNING, "Disc already entered return mode." );
 #ifdef _TRONBUILD
 	// Retail 0x10039759: a disc that does not return goes away in flight.
@@ -1806,7 +1807,7 @@ void CDisc::ProcessCollisions()
 		// Retail EnterReturnMode (0x1003974c) does nothing for a disc that returns.
 		if ( DISC_STATE_RETURNING != m_eDiscState )
 		{
-			EnterReturnMode( false );
+			EnterReturnMode( LTNULL );
 		}
 		return;
 	}
@@ -2039,7 +2040,7 @@ bool CDisc::HandleCollision( CollisionRecord const& rec )
 		DISCCLASSDATA const *pDiscData = GetDiscClassData();
 		if ( pDiscData && pDiscData->bReturnToOwner )
 		{
-			EnterReturnMode( LTNULL != hObj );
+			EnterReturnMode( hObj );
 		}
 		else if ( !hObj )
 		{
@@ -2826,7 +2827,7 @@ bool CDisc::UpdateStateDeflecting()
 		{
 			g_pLTServer->CPrint( "LTDISC deflect end t=%.2f", g_pLTServer->GetTime() );
 		}
-		EnterReturnMode( false );
+		EnterReturnMode( LTNULL );
 	}
 	return true;
 #else
