@@ -37,6 +37,9 @@ cmake -S . -B build-macos -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TRON=ON -D
 ninja -C build-macos
 ```
 
+The build logs its git commit at start and writes it next to each save. To add a save version,
+append one line to `NOLF2/Shared/TRON/TronSaveVersionList.h`. Read `docs/save-versions.md`.
+
 ## Run
 
 Link the build and the retail data into a run dir. The script makes links and copies the
