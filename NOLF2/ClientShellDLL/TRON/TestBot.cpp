@@ -3461,6 +3461,21 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 	// The disc in the hand blocks the IC discs: no change of weapon while an IC disc can hit the player.
 	bool bDiscThreat = false;
 	for (size_t t = 0; t < m_Fight.aEnemies.size(); ++t) bDiscThreat = bDiscThreat || (m_Fight.aEnemies[t].bCanShoot && Contains(m_Fight.aEnemies[t].sWeapon, "disc"));
+	// A locked IC throw comes at the player within 0.2 s of its release, less than one answer of the server. The held
+	// block stops it only from the front: a walk to a core dump or to cover stops, faces the shooter and blocks.
+	const ThreatInfo* pLockedDisc = LTNULL;
+	for (size_t t = 0; t < m_Fight.aEnemies.size(); ++t)
+	{
+		const ThreatInfo& e = m_Fight.aEnemies[t];
+		if (e.nClass != kWeaponDisc || !e.bFireLocked || !e.bTargetsPlayer || !e.bCanShoot || e.fDist > fRadius) continue;
+		if (!pLockedDisc || e.fDist < pLockedDisc->fDist) pLockedDisc = &e;
+	}
+	bool bFaceLock = pLockedDisc && bDiscReady && !m_bClassic;
+	if (bFaceLock && !m_Fight.mapLogged["lock block " + pLockedDisc->sName + Format(" %.0f", m_Fight.mapLocked[pLockedDisc->sName])])
+	{
+		m_Fight.mapLogged["lock block " + pLockedDisc->sName + Format(" %.0f", m_Fight.mapLocked[pLockedDisc->sName])] = true;
+		m_Fight.nLockBlocks++;
+	}
 	if (hBest && !bSwitching && !(pDisc && bDiscThreat) && fNow - m_Fight.fLastSwitch > 1.5f && (!pDisc || bDiscReady))
 	{
 		int nWant = ChooseWeapon(vEye.Dist(vBestAim), pBestThreat && pBestThreat->bCanShoot);
@@ -3593,6 +3608,12 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 			if (bOnItem && pTargetMgr->IsTargetInRange() && fNow - m_Fight.fActivateTime > 0.4f) m_Fight.fActivateTime = fNow;
 			if (fNow - m_Fight.fActivateTime < 0.15f) Hold(COMMAND_ID_ACTIVATE);
 		}
+		else if (bFaceLock)
+		{
+			m_Fight.bBlockNow = true;
+			m_Fight.vBlockAt = pLockedDisc->vPos;
+			Hold(COMMAND_ID_DEFEND);
+		}
 		else
 		{
 			Mover::State eMove = UpdateMove(cmd.move);
@@ -3636,7 +3657,13 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 	}
 	if (fNow < m_Fight.fCoverUntil)
 	{
-		Mover::State eMove = cmd.move.eState == Mover::kArrived ? Mover::kArrived : UpdateMove(cmd.move);
+		Mover::State eMove = cmd.move.eState == Mover::kArrived || bFaceLock ? cmd.move.eState : UpdateMove(cmd.move);
+		if (bFaceLock)
+		{
+			m_Fight.bBlockNow = true;
+			m_Fight.vBlockAt = pLockedDisc->vPos;
+			Hold(COMMAND_ID_DEFEND);
+		}
 		if (eMove == Mover::kFailed) m_Fight.fCoverUntil = fNow;
 		if (eMove == Mover::kArrived) Hold(COMMAND_ID_DUCK);
 		if (bDiscReady && !bBlock && (bDiscThreat || m_bClassic)) Hold(COMMAND_ID_DEFEND);
@@ -3954,9 +3981,9 @@ std::string CTestBot::FightCounts() const
 	float fRelease = m_Fight.nReleases ? m_Fight.fReleaseSum / (float)m_Fight.nReleases : 0.0f;
 	float fAimError = m_Fight.nReleases ? m_Fight.fAimErrorSum / (float)m_Fight.nReleases : 0.0f;
 	return Format("%d target changes, %d shots, %d hits, %.0f damage dealt, %.0f health lost, %.0f s, release %.2f s, aim error %.0f, "
-		"%d waits, %d blocks, %d dodges, %d retreats, %d rezzers disabled, %d cone dodges, %d ball escapes, %d disc impacts: %d wall, %d enemy, %d other character, %d releases, %d throws held for the line, health lost to: %s", m_Fight.nTargetChanges, m_Fight.nShots, m_Fight.nHits, m_Fight.fDamageDealt,
+		"%d waits, %d blocks, %d dodges, %d retreats, %d rezzers disabled, %d cone dodges, %d ball escapes, %d disc impacts: %d wall, %d enemy, %d other character, %d releases, %d throws held for the line, %d lock blocks, health lost to: %s", m_Fight.nTargetChanges, m_Fight.nShots, m_Fight.nHits, m_Fight.fDamageDealt,
 		m_Fight.fHealthLost, Now() - m_Fight.fStartTime, fRelease, fAimError, m_Fight.nWaits, m_Fight.nBlocks, m_Fight.nDodges, m_Fight.nRetreats, m_Fight.nRezzers, m_Fight.nConeDodges, m_Fight.nBallEscapes,
-		m_Fight.aImpacts[0] - m_Fight.aImpactBase[0], m_Fight.aImpacts[1] - m_Fight.aImpactBase[1], m_Fight.aImpacts[2] - m_Fight.aImpactBase[2], m_Fight.aImpacts[3] - m_Fight.aImpactBase[3], m_Fight.nReleases, m_Fight.nLineHeld, sLostTo.empty() ? "-" : sLostTo.c_str());
+		m_Fight.aImpacts[0] - m_Fight.aImpactBase[0], m_Fight.aImpacts[1] - m_Fight.aImpactBase[1], m_Fight.aImpacts[2] - m_Fight.aImpactBase[2], m_Fight.aImpacts[3] - m_Fight.aImpactBase[3], m_Fight.nReleases, m_Fight.nLineHeld, m_Fight.nLockBlocks, sLostTo.empty() ? "-" : sLostTo.c_str());
 }
 
 const CTestBot::ThreatInfo* CTestBot::ThreatOf(HOBJECT hObj) const

@@ -228,6 +228,7 @@ class CTestBot
 			bool		bWeaponsLogged;
 			int			nConeDodges;	// the locked throws that the bot ran out of the fire cone of
 			int			nBallEscapes;	// the balls that the bot ran out of the area of
+			int			nLockBlocks;	// the locked IC throws at the player while the disc was in the hand: a walk stops for them, to block
 			float		fLastEscape;
 			std::map<std::string, float>	mapLocked;	// the start of the locked fire animation of each AI in one
 			std::map<std::string, int>	mapFlying;	// the projectiles of each AI in the air
