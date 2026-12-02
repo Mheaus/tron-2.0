@@ -852,6 +852,16 @@ void CDisc::HandleTouch( HOBJECT hObj )
 	{
 		case DISC_STATE_FLYING:
 		{
+#ifdef _TRONBUILD
+			// After a ricochet, our engine touches the same wall again in the same update.
+			// Retail queues the touches of a move and handles only the earliest one; a handled touch drops the others (0x1011ee60).
+			// Without this test, the second touch after the last ricochet turns the disc back at that wall.
+			if ( m_nLastRicochetUpdateNum == m_nUpdateNum &&
+				 ( IsMainWorld( hObj ) || OT_WORLDMODEL == GetObjectType( hObj ) ) )
+			{
+				break;
+			}
+#endif
 			CProjectile::HandleTouch( hObj );
 
 			// base class will call our HandleImpact
