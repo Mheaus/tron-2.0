@@ -252,6 +252,17 @@ LTBOOL CTronInterfaceMgr::OnMessage(uint8 messageID, ILTMessage_Read *pMsg)
 			pMsg->ReadString(pState,64);
   			pMsg->ReadString(pCondition,64);
 
+			// Retail 1009e820: an installed Gold Virus_scan disinfects the subroutine during the download.
+			if (!stricmp(pCondition, "infected"))
+			{
+				const PlayerSubroutine* pScan = m_SubroutineMgr.FindInstalledSubroutine("virus_scan");
+				if (pScan && pScan->eVersion == VERSION_GOLD)
+				{
+					g_pLTClient->CPrint("The Gold Virus_scan disinfects the downloaded subroutine %s.", pName);
+					SAFE_STRCPY(pCondition, "normal");
+				}
+			}
+
 			m_SubroutineMgr.GivePlayerSubroutine(pName, pState, pCondition);
             return LTTRUE;
 		}
