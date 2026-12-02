@@ -119,6 +119,9 @@ class CPlayerObj : public CCharacter
 
 		// Call to setup the player for new mission.
 		bool SetupForNewMission( );
+#ifdef _TRONBUILD
+		void ObtainKeptWeapons( bool const* abKept, int nCount );
+#endif
 
 		virtual CAttachments*	TransferAttachments( bool bRemove ); // Responsibility of call to delete attachments
 		virtual void			TransferWeapons(Body* pBody, bool bRemove);

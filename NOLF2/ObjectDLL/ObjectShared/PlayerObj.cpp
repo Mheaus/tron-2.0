@@ -4243,6 +4243,18 @@ bool CPlayerObj::SetupForNewMission( )
 		if( !pMission )
 			return false;
 
+#ifdef _TRONBUILD
+		// Not in retail. Retail 0x1007e000 resets the weapons at each new mission, and no
+		// world after m02 gives them again (m05-02 gives the Blaster with acquireprim only).
+		// The retail path that gives them back is not found, so the port keeps them.
+		bool abKeptWeapons[256] = {};
+		bool bKeepWeapons = pMission->bResetPlayer && g_pGameServerShell->GetLGFlags( ) != LOAD_NEW_GAME;
+		if( bKeepWeapons )
+		{
+			for( int i = 0; i < g_pWeaponMgr->GetNumWeapons( ) && i < 256; ++i )
+				abKeptWeapons[i] = g_pWeaponMgr->IsPlayerWeapon( (uint8)i ) && m_pPlayerAttachments->GetWeapon( (uint8)i );
+		}
+#endif
 		// Reset the player if told or if this is a new game.
 		if( pMission->bResetPlayer || g_pGameServerShell->GetLGFlags( ) == LOAD_NEW_GAME )
 		{
@@ -4260,10 +4272,49 @@ bool CPlayerObj::SetupForNewMission( )
 		// Get the mission and lefel defaults...
 		if( !AcquireCurrentLevelDefaults() )
 			return false;
+
+#ifdef _TRONBUILD
+		if( bKeepWeapons )
+			ObtainKeptWeapons( abKeptWeapons, ARRAY_LEN( abKeptWeapons ));
+#endif
 	}
 
 	return true;
 }
+
+#ifdef _TRONBUILD
+// ----------------------------------------------------------------------- //
+//
+//	ROUTINE:	CPlayerObj::ObtainKeptWeapons()
+//
+//	PURPOSE:	Give back the weapons that the player had before the reset
+//				of a new mission.
+//
+// ----------------------------------------------------------------------- //
+
+void CPlayerObj::ObtainKeptWeapons( bool const* abKept, int nCount )
+{
+	std::string sKept;
+	for( int i = 0; i < nCount && i < g_pWeaponMgr->GetNumWeapons( ); ++i )
+	{
+		if( !abKept[i] || m_pPlayerAttachments->GetWeapon( (uint8)i ))
+			continue;
+
+		WEAPON const* pWeaponData = g_pWeaponMgr->GetWeapon( i );
+		AMMO const* pAmmoData = pWeaponData ? g_pWeaponMgr->GetAmmo( pWeaponData->nDefaultAmmoId ) : LTNULL;
+		if( !pWeaponData || !pAmmoData )
+		{
+			g_pLTServer->CPrint( "ObtainKeptWeapons: weapon %d has no weapon or ammo data. It is lost.", i );
+			continue;
+		}
+
+		m_pPlayerAttachments->ObtainWeapon( i, pWeaponData->nDefaultAmmoId, pAmmoData->nSelectionAmount, LTTRUE );
+		sKept += sKept.empty( ) ? "" : ", ";
+		sKept += pWeaponData->szName;
+	}
+	g_pLTServer->CPrint( "ObtainKeptWeapons: the new mission keeps the weapons [%s] (not in retail).", sKept.c_str( ));
+}
+#endif
 
 // ----------------------------------------------------------------------- //
 //
