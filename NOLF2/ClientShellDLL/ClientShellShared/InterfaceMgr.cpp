@@ -1105,7 +1105,21 @@ void CInterfaceMgr::UpdateExitingLevelState()
 	// Check if screen is done fading out or is fading in at all.
 	if( ScreenFadedOut( ) || FadingScreenIn( ))
 	{
-		if (g_pMissionMgr->IsExitingMission())
+		bool bShowEndMissionScreen = g_pMissionMgr->IsExitingMission();
+#ifdef _TRONBUILD
+		// Retail single player shows no end mission screen (CSHELL 0x100c83a5): it goes to the main screen
+		// at the game end, else to the preload screen as at a level exit.
+		if (bShowEndMissionScreen && g_pGameClientShell->GetGameType() == eGameTypeSingle)
+		{
+			if (g_pMissionMgr->IsGameOver())
+			{
+				SwitchToScreen(SCREEN_ID_MAIN);
+				return;
+			}
+			bShowEndMissionScreen = false;
+		}
+#endif
+		if (bShowEndMissionScreen)
 		{
 			switch( g_pGameClientShell->GetGameType( ))
 			{
