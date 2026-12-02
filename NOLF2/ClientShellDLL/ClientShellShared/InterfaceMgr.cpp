@@ -3271,6 +3271,17 @@ LTBOOL CInterfaceMgr::Draw()
 		m_PopupText.Draw();
 	}
 
+#ifdef _TRONBUILD
+	if (IsGameDialogOpen())
+	{
+		g_pLTClient->Start3D();
+		g_pLTClient->StartOptimized2D();
+		DrawGameDialog();
+		g_pLTClient->EndOptimized2D();
+		g_pLTClient->End3D(END3D_CANDRAWCONSOLE);
+	}
+#endif
+
 	//this should be last so it is always on top.
 	if (m_MessageBox.IsVisible())
 	{
@@ -4473,6 +4484,13 @@ void CInterfaceMgr::OnLButtonDown(int x, int y)
 		m_MessageBox.OnLButtonDown(x,y);
 		return;
 	}
+#ifdef _TRONBUILD
+	if (IsGameDialogOpen())
+	{
+		OnGameDialogMouse(x, y, true);
+		return;
+	}
+#endif
 	switch (m_eGameState)
 	{
 		case GS_SCREEN:
@@ -4677,6 +4695,13 @@ void CInterfaceMgr::OnMouseMove(int x, int y)
 		m_MessageBox.OnMouseMove(x,y);
 		return;
 	}
+#ifdef _TRONBUILD
+	if (IsGameDialogOpen())
+	{
+		OnGameDialogMouse(x, y, false);
+		return;
+	}
+#endif
 
 	switch (m_eGameState)
 	{

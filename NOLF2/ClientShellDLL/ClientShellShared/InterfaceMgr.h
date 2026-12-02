@@ -222,6 +222,12 @@ class CInterfaceMgr
 		void OnRButtonDblClick(int x, int y);
 		void OnMouseMove(int x, int y);
 		void OnChar(unsigned char c);
+#ifdef _TRONBUILD
+		// A Tron dialog over the game. While it is open, it takes the mouse.
+		virtual bool	IsGameDialogOpen() const { return false; }
+		virtual void	OnGameDialogMouse(int x, int y, bool bClick) {}
+		virtual void	DrawGameDialog() {}
+#endif
 
         LTBOOL   PreUpdate();
         LTBOOL   Update();
