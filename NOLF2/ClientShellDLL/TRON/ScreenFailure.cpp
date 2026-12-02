@@ -17,6 +17,7 @@
 #include "GameClientShell.h"
 #include "ClientSaveLoadMgr.h"
 #include "MissionMgr.h"
+#include "RetailStrings.h"
 
 
 namespace
@@ -111,9 +112,10 @@ void CScreenFailure::OnFocus(LTBOOL bFocus)
 		g_fDuration = 0.0f;
 		if (m_pString)
 		{
+			// The fail IDs (deaths, light cycles, level MISSIONFAILED commands) are retail CRES strings.
 			CUIFormattedPolyString *pStr = m_pString->GetString();
 			if (pStr)
-				pStr->SetText(LoadTempString(g_pInterfaceMgr->GetFailStringID()));
+				pStr->SetText(RetailString(g_pInterfaceMgr->GetFailStringID()).c_str());
 		}
 	}
 	else

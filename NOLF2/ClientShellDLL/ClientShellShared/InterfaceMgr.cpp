@@ -58,6 +58,10 @@ static enum MovieOrderEnum
 //hack to track whether we are trying to host/join a LAN only or an internet game
 bool g_bLAN = false;
 
+#ifdef _TRONBUILD
+#include "../TRON/SubroutineMgr.h"
+#endif
+
 static MovieOrderEnum gMovieOrder[] =
 {
 	eSierra, eFox, eMonolith, eLithTech
@@ -1166,6 +1170,16 @@ void CInterfaceMgr::UpdateLoadingLevelState()
 		g_pGameClientShell->PostLevelLoadFirstUpdate();
 		// Turn off the loading screen
 		m_LoadingScreen.Hide();
+
+#ifdef _TRONBUILD
+		// Retail CSHELL 1009dd60: in single player, compile after each level load,
+		// before the client tells the server that it is loaded. The server then sets the
+		// health and energy maxima from the ratings before the start command of the level.
+		if (!IsMultiplayerGame())
+		{
+			g_pSubroutineMgr->Compile();
+		}
+#endif
 
 
 		if (IsTeamGameType() && !g_pClientMultiplayerMgr->HasSelectedTeam())

@@ -76,7 +76,7 @@ if (!opts.attach) {
     ALSOFT_DRIVERS: process.env.ALSOFT_DRIVERS === "wave" ? "wave" : "null", LT_NO_RAISE: "1", LT_CONSOLE_STDERR: "1", LT_TESTBOT: cmdFile,
   };
   const args = ["-rez", "GameDLL.rez", "-rez", "Gamep3.rez", "-rez", "Gamep4.rez", "-rez", "gamep5.rez", "-rez", "gamep6.rez",
-    "+TimeScale", opts.timescale];
+    "+TimeScale", opts.timescale, "+DisableMovies", "1"];
   if (opts.world) args.push("+runworld", "worlds/retailsingleplayer/" + opts.world);
   const logFd = openSync(gameLog, "w");
   let [exe, ...exeArgs] = opts.exe.split(" ");

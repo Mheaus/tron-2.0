@@ -22,6 +22,7 @@ CLightCycleButeMgr::CLightCycleButeMgr()
 	memset(m_aGameSpeedScalars, 0, sizeof(m_aGameSpeedScalars));
 	memset(m_aTrailLengthValues, 0, sizeof(m_aTrailLengthValues));
 	m_fSpeedScalar = 1.0f;
+	m_bColorMods = false;
 	m_fTrailLength = 0.0f;
 }
 
@@ -59,6 +60,11 @@ void CLightCycleButeMgr::Term()
 	m_Mods.clear();
 	m_Colors.clear();
 	CGameButeMgr::Term();
+}
+
+float CLightCycleButeMgr::ReadModFactor(const char* szTag, const char* szKey)
+{
+	return m_buteMgr.Exist(szTag, szKey) ? ReadFloat(szTag, szKey) : 1.0f;
 }
 
 float CLightCycleButeMgr::ReadFloat(const char* szTag, const char* szKey)
@@ -163,14 +169,17 @@ LTBOOL CLightCycleButeMgr::Init(const char* szAttributeFile)
 		if (!m_buteMgr.Exist(szTag)) break;
 
 		LIGHTCYCLE_MOD* pMod = debug_new(LIGHTCYCLE_MOD);
-		pMod->fBaseSpeed		= ReadFloat(szTag, "BaseSpeed");
-		pMod->fMinSpeed			= ReadFloat(szTag, "MinSpeed");
-		pMod->fMaxTurboSpeed	= ReadFloat(szTag, "MaxTurboSpeed");
-		pMod->fTurboAccelRate	= ReadFloat(szTag, "TurboAccelRate");
-		pMod->fBrakeDecelRate	= ReadFloat(szTag, "BrakeDecelRate");
-		pMod->fNormalAccelRate	= ReadFloat(szTag, "NormalAccelRate");
-		pMod->fNormalDecelRate	= ReadFloat(szTag, "NormalDecelRate");
-		pMod->fMaxWallAccelRate	= ReadFloat(szTag, "MaxWallAccelRate");
+		pMod->fBaseSpeed			= ReadModFactor(szTag, "BaseSpeed");
+		pMod->fMinSpeed				= ReadModFactor(szTag, "MinSpeed");
+		pMod->fMaxManualSpeedAdd	= ReadModFactor(szTag, "MaxManualSpeedAdd");
+		pMod->fMaxExternalSpeedAdd	= ReadModFactor(szTag, "MaxExternalSpeedAdd");
+		pMod->fMaxTurboSpeed		= ReadModFactor(szTag, "MaxTurboSpeed");
+		pMod->fTurboAccelRate		= ReadModFactor(szTag, "TurboAccelRate");
+		pMod->fBrakeDecelRate		= ReadModFactor(szTag, "BrakeDecelRate");
+		pMod->fNormalAccelRate		= ReadModFactor(szTag, "NormalAccelRate");
+		pMod->fNormalDecelRate		= ReadModFactor(szTag, "NormalDecelRate");
+		pMod->fMaxWallAccelRate		= ReadModFactor(szTag, "MaxWallAccelRate");
+		pMod->fTurnSpeedLossPercent	= ReadModFactor(szTag, "TurnSpeedLossPercent");
 		m_Mods.push_back(pMod);
 	}
 
@@ -336,7 +345,7 @@ const LIGHTCYCLE_MOD* CLightCycleButeMgr::GetMod(int nId) const
 bool CLightCycleButeMgr::GetSpeeds(const LIGHTCYCLE_COLOR* pColor, LIGHTCYCLE_SPEEDS& speeds) const
 {
 	const LIGHTCYCLE_TYPE* pType = pColor ? GetType(pColor->nCycleType) : NULL;
-	const LIGHTCYCLE_MOD* pMod = pColor ? GetMod(pColor->nCycleMod) : NULL;
+	const LIGHTCYCLE_MOD* pMod = pColor ? GetMod(m_bColorMods ? pColor->nCycleMod : LIGHTCYCLE_CAMPAIGN_MOD) : NULL;
 	if (!pType || !pMod)
 	{
 		g_pLTBase->CPrint("LightCycleButeMgr: the color %s names a missing cycle type or mod.", pColor ? pColor->szName : "(none)");
@@ -345,15 +354,15 @@ bool CLightCycleButeMgr::GetSpeeds(const LIGHTCYCLE_COLOR* pColor, LIGHTCYCLE_SP
 
 	speeds.fBaseSpeed			= pType->fBaseSpeed * pMod->fBaseSpeed * m_fSpeedScalar;
 	speeds.fMinSpeed			= pType->fMinSpeed * pMod->fMinSpeed * m_fSpeedScalar;
-	speeds.fMaxManualSpeedAdd	= pType->fMaxManualSpeedAdd * m_fSpeedScalar;
-	speeds.fMaxExternalSpeedAdd	= pType->fMaxExternalSpeedAdd;
-	speeds.fMaxTurboSpeed		= pType->fMaxTurboSpeed * pMod->fMaxTurboSpeed;
+	speeds.fMaxManualSpeedAdd	= pType->fMaxManualSpeedAdd * pMod->fMaxManualSpeedAdd;
+	speeds.fMaxExternalSpeedAdd	= pType->fMaxExternalSpeedAdd * pMod->fMaxExternalSpeedAdd;
+	speeds.fMaxTurboSpeed		= pType->fMaxTurboSpeed * pMod->fMaxTurboSpeed * m_fSpeedScalar;
 	speeds.fTurboAccelRate		= pType->fTurboAccelRate * pMod->fTurboAccelRate;
 	speeds.fBrakeDecelRate		= pType->fBrakeDecelRate * pMod->fBrakeDecelRate;
 	speeds.fNormalAccelRate		= pType->fNormalAccelRate * pMod->fNormalAccelRate;
 	speeds.fNormalDecelRate		= pType->fNormalDecelRate * pMod->fNormalDecelRate;
 	speeds.fMaxWallAccelRate	= pType->fMaxWallAccelRate * pMod->fMaxWallAccelRate;
-	speeds.fTurnSpeedLossPercent = pType->fTurnSpeedLossPercent;
+	speeds.fTurnSpeedLossPercent = pType->fTurnSpeedLossPercent * pMod->fTurnSpeedLossPercent;
 	speeds.fMaxWallDist			= pType->fMaxWallDist;
 	return true;
 }

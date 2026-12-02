@@ -45,6 +45,10 @@ class CGrenade : public CProjectile
         virtual void ResetRotationVel(LTVector* pvNewVel=LTNULL, SURFACE* pSurf=LTNULL);
 		virtual void RotateToRest();
 		virtual void Detonate(HOBJECT hObj);
+#ifdef _TRONBUILD
+		// Retail CGrenade::HandleCollision (0x1011cac0) is not ported: the touches are handled at once.
+		virtual bool UsesCollisionQueue() const { return false; }
+#endif
 
         virtual void Save(ILTMessage_Write *pMsg, uint32 dwSaveFlags);
         virtual void Load(ILTMessage_Read *pMsg, uint32 dwLoadFlags);
