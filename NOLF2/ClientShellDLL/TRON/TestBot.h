@@ -107,6 +107,7 @@ class CTestBot
 			float		fValue;
 			double		fReal;		// a real time or a file time
 			int			nValue;
+			int			nChosenSlot;	// the slot that a download chose, or -1. A guard fight does not reset it.
 			std::string	sValue;
 			size_t		nMsgSeen;
 			Mover		move;
@@ -185,6 +186,7 @@ class CTestBot
 			std::vector<Finder>	aFinders;
 			int			nFinderShots;	// the throws at a Finder
 			float		fLastThreat;	// the last time an enemy or a Finder could shoot the player, or an enemy was in the line of fire
+			float		fLastTarget;	// the last time the fight had a target
 			std::string	sRezzerTo;	// the rezzer that the fight walks to, to disable it
 			float		fRezzerStart;
 			float		fAtRezzer;
@@ -266,6 +268,7 @@ class CTestBot
 		bool		m_bLeadRelease;	// fight lead flight: the lead covers the flight only, not the release delay
 		Status	UpdateFight(Command& cmd, std::string& sResult);
 		Status	UpdateFightStep(Command& cmd, std::string& sResult);
+		bool	ThrowPending(class CClientWeaponDisc* pDisc);
 		void	ReadThreats();
 		// The point to aim at on the hit box of a character, with the lead for the projectile speed. False if no point of
 		// the hit box has a clear line of fire: a wall or another character is in the way.
@@ -305,6 +308,7 @@ class CTestBot
 		uint32		m_nGuardRequest;
 		float		m_fGuardPoll;
 		float		m_fGuardQuietUntil;
+		uint32		m_nGuardHealth;	// the health at the last guard poll
 		bool		m_bGuardFight;
 		Command		m_GuardCmd;
 		float		m_fEnergyReserve;	// reserve <energy>: the fight keeps this energy for the level (a binary bit)

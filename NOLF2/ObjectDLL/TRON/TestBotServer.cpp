@@ -12,6 +12,7 @@
 #include "AIVolume.h"
 #include "AIVolumeNeighbor.h"
 #include "Trigger.h"
+#include "CoreDump.h"
 #include "CharacterMgr.h"
 #include "VolumeBrush.h"
 #include "TestBotAIPath.h"
@@ -186,6 +187,11 @@ namespace
 		{
 			AppendF(s, ",\"locked\":%s,\"playerTrigger\":%s", pTrigger->IsLocked() ? "true" : "false", pTrigger->IsPlayerTriggerable() ? "true" : "false");
 		}
+		if (GetClass(hObj) == "CoreDump")
+		{
+			CoreDump* pDump = (CoreDump*)g_pLTServer->HandleToObject(hObj);
+			if (pDump) AppendF(s, ",\"items\":%d", pDump->GetNumItems());
+		}
 		CCharacter* pChar = GetCharacter(hObj);
 		if (pChar)
 		{
@@ -252,7 +258,7 @@ namespace
 			}
 		}
 		std::sort(aNear.begin(), aNear.end());
-		if (aNear.size() > 80) aNear.resize(80);
+		if (aNear.size() > 150) aNear.resize(150);
 		s += ",\"nearby\":[";
 		for (size_t i = 0; i < aNear.size(); ++i)
 		{

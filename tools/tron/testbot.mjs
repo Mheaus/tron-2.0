@@ -234,20 +234,21 @@ for (let n = 0; n < lines.length && !failed; n++) {
     continue;
   }
   const id = `s${n + 1}`;
-  if ((m = line.match(/^use-dumps(?: (\d+))?$/))) {
+  if ((m = line.match(/^use-dumps(?: (\d+))?( items)?$/))) {
     // Use the core dumps near the player, the nearest first: they give back health and energy.
+    // With "items", only the core dumps that hold items (the permission set that a dead AI drops), farther away.
     const st = await runBot(`${id}a`, `state ${m[1] ?? 600}`);
     if (!st) break;
     let dumps = [];
     try {
       const state = JSON.parse(readFileSync(cmdFile + ".state.json", "utf8"));
-      dumps = state.server.nearby.filter((o) => o.class === "CoreDump").sort((a, b) => a.dist - b.dist);
+      dumps = state.server.nearby.filter((o) => o.class === "CoreDump" && (!m[2] || o.items > 0)).sort((a, b) => a.dist - b.dist);
     } catch (e) {
       say(`[${t}] ${line} -> no state: ${e.message}`);
     }
     say(`[${t}] ${line} -> ${dumps.length} core dumps${dumps.map((o) => " " + o.name).join("")}`);
     for (const [i, o] of dumps.entries()) {
-      if (!(await runBot(`${id}u${i}`, `use ${o.name} timeout 20`))) break;
+      if (!(await runBot(`${id}u${i}`, `use ${o.name} timeout ${m[2] ? 120 : 20}`))) break;
     }
     lastFailed = false;
     continue;

@@ -72,6 +72,9 @@ namespace
 	const int kMaxAIPlans			= 6;		// the AI volume paths for one goal: each new one excludes a link that the player box cannot pass
 	const float kCoverReach			= 500.0f;	// the fight takes cover only at a node this near
 	const float kMaxThrowWait		= 2.5f;		// the longest wait for the disc of an IC to fly before the next throw
+	const float kPressMax			= 1.0f;		// the longest hold of the fire key for one throw
+	const float kRunJumpLength		= 200.0f;	// about the length of a running jump without a YAmp
+	const float kTakeMax			= 10.0f;	// the longest time in the item window of a used object: a permission set downloads in about 8 s
 	const float kBlockArc			= 2.8f;		// 160 degrees: the shooters must stay in the front half that the held block covers
 	const float kConeDodgeCos		= 0.766f;	// cos 40 degrees: a margin out of the 30 degree fire cone of a locked AI throw
 	const float kRestingSpeed		= 100.0f;	// a ball slower than this lies on the floor and waits for its explosion
@@ -82,6 +85,7 @@ namespace
 	const float kLineStep			= 80.0f;	// the side step that the fight tests for a clear line of the disc
 	const float kLineHoldMax		= 2.0f;		// the longest hold of the throws for a line that the server sees as not clear
 	const float kGuardQuiet		= 3.0f;		// a fight without chase ends after this time with nothing that can shoot the player
+	const float kGuardNoTarget		= 10.0f;	// a fight without chase ends after this time without a target
 	const char* const kWeaponClassNames[] = { "none", "disc: block", "area: no block, keep moving", "hitscan: break the line of sight", "melee: keep away", "projectile: dodge" };
 
 	std::string Format(const char* szFormat, ...)
@@ -263,6 +267,7 @@ CTestBot::CTestBot()
 	m_fGuardRadius = 1500.0f;
 	m_nGuardRequest = 0;
 	m_fGuardPoll = m_fGuardQuietUntil = -100.0f;
+	m_nGuardHealth = 0;
 	m_bGuardFight = false;
 	m_fEnergyReserve = 0.0f;
 }
@@ -351,7 +356,7 @@ void CTestBot::Update()
 			{
 				Log(m_GuardCmd.sId, eFight == kOk ? "ok" : "fail", sFight);
 				m_bGuardFight = false;
-				m_fGuardQuietUntil = Now() + 4.0f;
+				m_fGuardQuietUntil = Now() + (sFight.compare(0, 9, "no target") == 0 ? 12.0f : 4.0f);
 				if (eFight == kFail)
 				{
 					eStatus = kFail;
@@ -398,9 +403,12 @@ void CTestBot::UpdateGuard()
 {
 	const std::string& v = m_Current.sVerb;
 	bool bWalk = v == "goto" || v == "enter" || v == "use" || v == "talk" || v == "download";
+	// A guard fight starts the walk again: a take of items in an open window must end first.
+	if (v == "use" && m_Current.nStage == 7) bWalk = false;
 	if (!m_bGuard || m_bGuardFight || !bWalk || !IsPlaying() || g_pPlayerMgr->IsPlayerDead())
 	{
 		m_nGuardRequest = 0;
+		m_nGuardHealth = 0;
 		return;
 	}
 	const Reply* pReply = m_nGuardRequest ? GetReply(m_nGuardRequest) : LTNULL;
@@ -409,13 +417,23 @@ void CTestBot::UpdateGuard()
 		m_nGuardRequest = 0;
 		std::istringstream in(pReply->sText);
 		std::string sLine, sShooter;
-		while (std::getline(in, sLine) && sShooter.empty())
+		uint32 nHealth = g_pPlayerStats->GetHealth();
+		bool bHurt = m_nGuardHealth > 0 && nHealth < m_nGuardHealth;
+		uint32 nLost = bHurt ? m_nGuardHealth - nHealth : 0;
+		m_nGuardHealth = nHealth;
+		while (std::getline(in, sLine))
 		{
 			char szName[128] = "";
+			int nType = 0;
+			if (bHurt && sscanf(sLine.c_str(), "L %127s %d", szName, &nType) == 2)
+			{
+				Log(m_Current.sId, "info", Format("%u health lost on the walk, last damager %s, damage type %d", nLost, szName, nType));
+				bHurt = false;
+			}
 			LTVector vPos, vVel;
 			float fHalf = 0.0f, fDist = 0.0f;
 			int nLos = 0, nTargets = 0, nShoot = 0;
-			if (sscanf(sLine.c_str(), "E %127s %f %f %f %f %f %f %f %f %d %d %d", szName, &vPos.x, &vPos.y, &vPos.z, &vVel.x, &vVel.y, &vVel.z,
+			if (sShooter.empty() && sscanf(sLine.c_str(), "E %127s %f %f %f %f %f %f %f %f %d %d %d", szName, &vPos.x, &vPos.y, &vPos.z, &vVel.x, &vVel.y, &vVel.z,
 				&fHalf, &fDist, &nLos, &nTargets, &nShoot) == 12 && nShoot && fDist < m_fGuardRadius)
 			{
 				sShooter = Format("%s at %.0f", szName, fDist);
@@ -1219,8 +1237,12 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 				// Jump over the gap only if a floor is in reach on the far side: never into a void.
 				float fFar = 0.0f;
 				LTVector vFar = vPos + vDir * LTMIN(m_fMaxGap, fDist);
+				// A running jump goes farther than the gap: the floor must also be under its landing.
+				float fLand = 0.0f;
+				LTVector vLand = vPos + vDir * LTMIN(kRunJumpLength, fDist);
 				if (!g_pLTClient->IntersectSegment(&query, &info)
-					&& TestBotNav::FloorUnder(vFar.x, vFar.z, fFeet + 40.0f, fFar) && fFar > fFeet - 48.0f)
+					&& TestBotNav::FloorUnder(vFar.x, vFar.z, fFeet + 40.0f, fFar) && fFar > fFeet - 48.0f
+					&& TestBotNav::FloorUnder(vLand.x, vLand.z, fFeet + 40.0f, fLand) && fLand > fFeet - 48.0f)
 				{
 					bJump = true;
 				}
@@ -2051,10 +2073,16 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			if (eStatus != kOk) return eStatus;
 			cmd.nStage = 1;
 			// A bin window that is open already needs no walk: the bin can stand where the path search fails.
-			if (v == "download" && g_pDecision && g_pDecision->IsVisible() && g_pDecision->IsArchiveBin())
+			if (v == "download" && g_pDecision && g_pDecision->IsVisible() && g_pDecision->IsArchiveBin() && g_pDecision->GetArchiveBin().GetObject() == cmd.hTarget)
 			{
 				cmd.nStage = 5;
 				cmd.fStageTime = fNow;
+			}
+			// A core dump opens the same window as a bin. A window of another object stays open after its use.
+			else if (g_pDecision && g_pDecision->IsVisible() && g_pDecision->IsArchiveBin())
+			{
+				Log(cmd.sId, "info", "close the item window of another object");
+				g_pDecision->Choose(MAX_DECISION_CHOICES);
 			}
 		}
 		float fRange = 90.0f;
@@ -2218,17 +2246,48 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 				Hold(COMMAND_ID_ACTIVATE);
 				return kRunning;
 			}
-			if (v != "download")
-			{
-				sResult = "activated " + (cmd.sTarget.empty() ? std::string("the target") : cmd.sTarget) + (cmd.sValue.empty() ? "" : " (" + cmd.sValue + ")");
-				return kOk;
-			}
-			cmd.nStage = 5;
+			cmd.nStage = v == "download" ? 5 : 7;
+			cmd.fValue = (float)g_pPlayerStats->GetHealth();
 			cmd.fStageTime = fNow;
+		}
+		// A core dump can open an item window (a permission set, for example): the bot takes each item, then closes it.
+		if (cmd.nStage == 7)
+		{
+			bool bOpen = g_pDecision && g_pDecision->IsVisible() && g_pDecision->IsArchiveBin() && cmd.hTarget && g_pDecision->GetArchiveBin().GetObject() == cmd.hTarget;
+			if (bOpen)
+			{
+				const CHUDArchiveBin& bin = g_pDecision->GetArchiveBin();
+				bool bBusy = false;
+				int nNext = -1;
+				for (int i = 0; i < ARCHIVEBIN_SLOTS; ++i)
+				{
+					const char* pszItem = LTNULL;
+					bool bDownloading, bDone, bHave;
+					if (!bin.GetSlot(i, pszItem, bDownloading, bDone, bHave)) continue;
+					bBusy = bBusy || bDownloading;
+					if (nNext < 0 && !bDone && !bHave && !bDownloading && (cmd.nValue & (1 << i)) == 0) nNext = i;
+				}
+				// The player stands still in the window: a loss of health or a long download ends the take.
+				bool bHurt = (float)g_pPlayerStats->GetHealth() < cmd.fValue;
+				if (bHurt) Log(cmd.sId, "info", "health falls: close the item window");
+				if (bBusy && !bHurt && fNow - cmd.fStageTime < kTakeMax) return kRunning;
+				if (nNext >= 0 && !bHurt && fNow - cmd.fStageTime < kTakeMax)
+				{
+					cmd.nValue |= 1 << nNext;
+					SendCommandOn(COMMAND_ID_CHOOSE_1 + nNext);
+					SendCommandOff(COMMAND_ID_CHOOSE_1 + nNext);
+					Log(cmd.sId, "info", Format("take item %d of the window of %s", nNext + 1, cmd.sTarget.c_str()));
+					return kRunning;
+				}
+				g_pDecision->Choose(MAX_DECISION_CHOICES);
+			}
+			else if (fNow - cmd.fStageTime < 0.5f) return kRunning;
+			sResult = "activated " + (cmd.sTarget.empty() ? std::string("the target") : cmd.sTarget) + (cmd.sValue.empty() ? "" : " (" + cmd.sValue + ")");
+			return kOk;
 		}
 		if (cmd.nStage == 5)
 		{
-			if (!g_pDecision || !g_pDecision->IsVisible() || !g_pDecision->IsArchiveBin())
+			if (!g_pDecision || !g_pDecision->IsVisible() || !g_pDecision->IsArchiveBin() || g_pDecision->GetArchiveBin().GetObject() != cmd.hTarget)
 			{
 				// An activation in a landing or a turn can open no window: aim and press again.
 				if (fNow - cmd.fStageTime > 3.0f && cmd.nPresses < 2)
@@ -2259,10 +2318,17 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			}
 			if (nSlot < 0)
 			{
+				if (cmd.nChosenSlot >= 0 && IsNumber(sItem) && atoi(sItem.c_str()) == cmd.nChosenSlot + 1)
+				{
+					sResult = Format("downloaded slot %d from %s before a guard fight", cmd.nChosenSlot + 1, cmd.sTarget.c_str());
+					g_pDecision->Choose(MAX_DECISION_CHOICES);
+					return kOk;
+				}
 				sResult = "the bin has no slot '" + sItem + "'. Slots: " + sList;
 				return kFail;
 			}
 			cmd.nValue = nSlot;
+			cmd.nChosenSlot = nSlot;
 			SendCommandOn(COMMAND_ID_CHOOSE_1 + nSlot);
 			SendCommandOff(COMMAND_ID_CHOOSE_1 + nSlot);
 			cmd.nStage = 6;
@@ -2273,7 +2339,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		{
 			const char* pszItem = LTNULL;
 			bool bDownloading = false, bDone = false, bHave = false;
-			bool bOpen = g_pDecision->IsVisible() && g_pDecision->IsArchiveBin();
+			bool bOpen = g_pDecision->IsVisible() && g_pDecision->IsArchiveBin() && g_pDecision->GetArchiveBin().GetObject() == cmd.hTarget;
 			if (bOpen && g_pDecision->GetArchiveBin().GetSlot(cmd.nValue, pszItem, bDownloading, bDone, bHave))
 			{
 				if (bDone)
@@ -2960,7 +3026,7 @@ CTestBot::Mover::Mover()
 CTestBot::Command::Command()
 	: fStart(0.0f), fTimeout(0.0f), nStage(0), fStageTime(0.0f), nRequest(0), hTarget(LTNULL), vTarget(0.0f, 0.0f, 0.0f),
 	  vDims(0.0f, 0.0f, 0.0f), vAim(0.0f, 0.0f, 0.0f), vStand(0.0f, 0.0f, 0.0f), nTries(0), nPresses(0), bTarget(false), fValue(0.0f),
-	  fReal(0.0), nValue(0), nMsgSeen(0)
+	  fReal(0.0), nValue(0), nChosenSlot(-1), nMsgSeen(0)
 {
 }
 
@@ -3230,6 +3296,11 @@ void CTestBot::ReadThreats()
 	}
 }
 
+bool CTestBot::ThrowPending(CClientWeaponDisc* pDisc)
+{
+	return m_Fight.fPressTime >= 0.0f && Now() - m_Fight.fPressTime < kPressMax && !DiscState::IsAway(pDisc);
+}
+
 // The fight follows the retail AI goals: a target by threat and visibility (CAITarget), a distance that fits the
 // weapons (AttackRangedRange of the AI brain), a block or a side step before a projectile (the dodge states), and a
 // retreat to a core dump or a cover node at low health.
@@ -3239,6 +3310,15 @@ CTestBot::Status CTestBot::UpdateFight(Command& cmd, std::string& sResult)
 	Status eStatus = UpdateFightStep(cmd, sResult);
 	// A block stops only a disc that hits the front of the player.
 	if (eStatus == kRunning && m_Fight.bBlockNow) AimAt(m_Fight.vBlockAt);
+	// The pre-fire animation starts only after the block or the last post-fire animation ends (up to 0.4 s), and it
+	// throws only if the fire key is still down at its end (CClientWeaponDisc::PlayFireAnimation). The defend key
+	// stops it. So a press holds the fire key until the disc leaves the hand.
+	CClientWeaponDisc* pDisc = dynamic_cast<CClientWeaponDisc*>(GetCurrentWeapon());
+	if (eStatus == kRunning && pDisc && ThrowPending(pDisc) && !m_Fight.bBlockNow)
+	{
+		m_abHeld[COMMAND_ID_FIRING] = true;
+		m_abHeld[COMMAND_ID_DEFEND] = false;
+	}
 	bool bEscape = eStatus == kRunning && EscapeAreaProjectiles(cmd.sId);
 	// The held block does not stop a ball.
 	if (bEscape && !m_Fight.bBlockNow) m_abHeld[COMMAND_ID_DEFEND] = false;
@@ -3332,6 +3412,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		m_Fight.fCoverUntil = -100.0f;
 		m_Fight.fLastSeen = fNow;
 		m_Fight.fStartTime = fNow;
+		m_Fight.fLastTarget = fNow;
 		m_Fight.nHits = m_Fight.nReleases = m_Fight.nWaits = 0;
 		m_Fight.fDamageDealt = m_Fight.fHealthLost = m_Fight.fReleaseSum = m_Fight.fAimErrorSum = 0.0f;
 		m_Fight.nLastHealthPoints = g_pPlayerStats->GetHealth();
@@ -3597,6 +3678,13 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		sResult = Format("nothing can shoot the player for %.0f s (%d enemies on the server; %s)", kGuardQuiet, nServerEnemies, sCounts.c_str());
 		return kOk;
 	}
+	// An AI at the edge of its sight can shoot the player in turn with no line of fire back: the walk goes on.
+	if (hBest || bFinderTarget) m_Fight.fLastTarget = fNow;
+	if (!bChase && !m_Fight.bRetreat && fNow - m_Fight.fLastTarget > kGuardNoTarget)
+	{
+		sResult = Format("no target for %.0f s (%d enemies on the server; %s)", kGuardNoTarget, nServerEnemies, sCounts.c_str());
+		return kOk;
+	}
 
 	// The defence comes first: block a projectile with the disc, else step aside.
 	bool bBlock = false;
@@ -3838,7 +3926,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		m_Fight.fLastSeen = fNow;
 		cmd.fStageTime = fNow;
 		float fThrowGap = fHealth < 0.6f && nShooters > 0 ? 1.2f : 0.6f;
-		bool bThrowNow = pDisc && !bBlock && bDiscReady && fNow - m_Fight.fLastShot > fThrowGap;
+		bool bThrowNow = pDisc && !bBlock && bDiscReady && !ThrowPending(pDisc) && fNow - m_Fight.fLastShot > fThrowGap;
 		// An IC throws its disc and must wait for it to come back. The held block stops a disc that comes from the front
 		// (CTronPlayerObj::GetDefensePercentage). So the bot throws while the discs of the ICs that can hit it fly.
 		int nReadyDiscs = 0, nDiscShooters = 0;
