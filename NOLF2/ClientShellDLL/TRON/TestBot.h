@@ -149,6 +149,11 @@ class CTestBot
 			bool		bFireLocked;	// a locked fire animation: the shot goes along vTorso if the player is more than 30 degrees off it
 			LTVector	vTorso;		// the flat torso forward of the AI
 			int			nClass;		// EWeaponClass of the weapon of the AI
+			// The ammo in the clip of the primary weapon (-1: none), and the block of the AI. An IC blocks a disc only with a disc
+			// in its clip (CAIGoalDeflect::HandleGoalSenseTrigger): its disc is out between its throw and its catch.
+			int			nClip;
+			bool		bDefending;
+			bool		bStuckBlock;	// see mapStuckBlock
 		};
 		struct Projectile
 		{
@@ -162,6 +167,7 @@ class CTestBot
 			LTVector	vPos;
 			bool		bSees;		// a clear line from the Finder to the player: it can fire
 			float		fHealth;
+			LTVector	vVel;
 		};
 		struct Rezzer
 		{
@@ -230,6 +236,12 @@ class CTestBot
 			int			nReleases;
 			float		fAimErrorSum;	// the distance from the aim point to the target at each release
 			int			nWaits;		// the throws that waited for the disc of an IC to fly
+			int			nClipHolds;	// the throws that waited while the target held its disc (its block was ready)
+			float		fLastClipHold;
+			bool		bDiscAway;
+			int			nImpactsAtPress;	// the disc impacts on the server at the last press
+			float		fLastRecall;
+			int			nRecalls;
 			float		fApproachUntil;
 			float		fLastWait;
 			float		fLastSwitch;
@@ -262,6 +274,10 @@ class CTestBot
 			std::map<std::string, float>	mapDamageBy;	// the health that each AI took from the player in this fight
 			float		fPendingDamage;	// the health lost since the last answer of the server, for the next last damager
 			std::map<std::string, float>	mapDamageByWeapon;
+			// The AIs that keep the block on after the deflect state, without a disc in the clip: the time since then.
+			// A disc does no damage to them. After kStuckBlockTime the fight leaves them.
+			std::map<std::string, float>	mapStuckBlock;
+			std::map<std::string, std::pair<LTVector, float> >	mapFinderLast;	// the last position of each Finder, and its time
 		};
 		FightData	m_Fight;
 		float		m_fAreaKeepMax;	// the most that this fight backs off from an area damage projectile (fight areakeep <units>)
@@ -300,9 +316,13 @@ class CTestBot
 		// The best weapon of the player for a target at this distance: -1 if no weapon fits.
 		int		ChooseWeapon(float fDist, bool bThreat) const;
 		const ThreatInfo*	ThreatOf(HOBJECT hObj) const;
+		bool					BlocksDisc(const ThreatInfo& t) const;
+		int						DiscImpacts() const;
+		std::string				ClipText(const std::string& sName) const;
 		std::string	FightCounts() const;
 		// guard on: a walk stops while an enemy can shoot the player, and the fight runs first.
 		void	UpdateGuard();
+		void	UpdateHurtLog();
 		bool		m_bGuard;
 		float		m_fGuardRadius;
 		bool		m_bGuardNoRezzer;	// "guard on <radius> norezzer": the guard fights go to no security rezzer
@@ -310,6 +330,9 @@ class CTestBot
 		float		m_fGuardPoll;
 		float		m_fGuardQuietUntil;
 		uint32		m_nGuardHealth;	// the health at the last guard poll
+		uint32		m_nHurtHealth;	// the health at the last frame, outside a fight
+		uint32		m_nHurtLost;
+		int			m_nHurtRequest;
 		bool		m_bGuardFight;
 		Command		m_GuardCmd;
 		float		m_fEnergyReserve;	// reserve <energy>: the fight keeps this energy for the level (a binary bit)
