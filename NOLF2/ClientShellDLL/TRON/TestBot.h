@@ -76,6 +76,8 @@ class CTestBot
 			uint32		nHazardRequest;	// the request for the damage volumes
 			float		fHazardTime;
 			float		fHazardWait;	// the start of a wait for a damage volume ahead to turn off, or -1
+			std::vector<std::string>	aExclude;	// the AI volume links that the player box cannot pass, for this goal
+			int			nAIPlans;	// the AI volume paths asked for this goal
 			std::string	sNote;
 		};
 
@@ -139,8 +141,17 @@ class CTestBot
 
 		void	StartMove(Mover& move, const LTVector& vGoal, float fRadius, Mover::Mode eMode, bool bWalk, bool bFloorGoal);
 		void	SetPath(Mover& move, const std::vector<TestBotNav::PathPoint>& aPath);
+		// Asks the server for a path on the AI volumes, without the excluded links.
+		void	RequestAIPath(Mover& move);
+		// A grid path where the AI volume path does not serve: it logs the reason and counts it.
+		bool	FallBackToGrid(Mover& move, const std::string& sWhy, std::vector<TestBotNav::PathPoint>& aPath);
+		// Excludes the link of the current point and asks the server again. False if the link is unknown or after too many tries.
+		bool	AvoidLink(Mover& move, const std::string& sWhy);
+		// The log prefix of a grid plan for one leg. On an AI volume path it is a fallback: it counts it.
+		std::string	LegFallback(Mover& move, const std::string& sWhy);
 		bool	PlanGrid(Mover& move, const LTVector& vGoal, bool bFloorGoal, std::vector<TestBotNav::PathPoint>& aPath);
 		Mover::State	UpdateMove(Mover& move);
+		Mover::State	UpdateMoveStep(Mover& move);
 		// Asks the server for the damage volumes now and then, and gives the answer to TestBotNav. True after an answer.
 		bool	UpdateDamageVolumes(Mover& move, float fEvery);
 
@@ -193,6 +204,11 @@ class CTestBot
 		float		m_fMaxClimb;	// the highest ledge that a jump reaches: the planner climbs it
 		float		m_fMaxGap;		// the longest jump over a gap: the planner jumps it
 		bool		m_bRun;			// "speed run": the player runs, whatever the "Always run" option
+		int			m_nAIPaths;		// the AI volume paths that the bot walked
+		int			m_nFallbacks;	// the grid paths where the AI volume path did not serve
+		int			m_nPathFails;	// the walks that failed
+		int			m_nDeaths;
+		bool		m_bWasDead;
 };
 
 #endif

@@ -14,6 +14,7 @@
 #include "Trigger.h"
 #include "CharacterMgr.h"
 #include "VolumeBrush.h"
+#include "TestBotAIPath.h"
 #include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -474,6 +475,56 @@ namespace
 			}
 			bool bOk = FindPath(vFrom, vTo, sOut);
 			SendReply(hClient, nId, bOk, LTNULL, sOut);
+			return;
+		}
+		if (sVerb == "aipath")
+		{
+			// aipath <from x y z> <to x y z> <floor 0|1> <climb> <gap> [<excluded link>...]
+			TestBotAIPath::Request req;
+			int nFloor = 0, nArgsUsed = 0;
+			if (sscanf(szArgs, "%f %f %f %f %f %f %d %f %f%n", &req.vFrom.x, &req.vFrom.y, &req.vFrom.z, &req.vTo.x, &req.vTo.y, &req.vTo.z,
+				&nFloor, &req.fClimb, &req.fGap, &nArgsUsed) != 9)
+			{
+				SendReply(hClient, nId, false, LTNULL, "aipath needs two points, floor, climb and gap");
+				return;
+			}
+			req.bFloorGoal = nFloor != 0;
+			char szLink[256];
+			int nLinkUsed = 0;
+			for (const char* sz = szArgs + nArgsUsed; sscanf(sz, "%255s%n", szLink, &nLinkUsed) == 1; sz += nLinkUsed) req.aExclude.push_back(szLink);
+			bool bOk = TestBotAIPath::Find(pPlayer ? pPlayer->m_hObject : LTNULL, req, sOut);
+			SendReply(hClient, nId, bOk, LTNULL, sOut);
+			return;
+		}
+		if (sVerb == "aivolumes")
+		{
+			// aivolumes <x y z> <radius>: one line per AI volume near the point: name type min max neighbors.
+			LTVector vAt;
+			float fRadius = 500.0f;
+			if (sscanf(szArgs, "%f %f %f %f", &vAt.x, &vAt.y, &vAt.z, &fRadius) < 3)
+			{
+				SendReply(hClient, nId, false, LTNULL, "aivolumes needs a point");
+				return;
+			}
+			std::vector<PathVolume> aVolumes;
+			std::map<AIVolume*, int> mapIndex;
+			GetVolumes(aVolumes, mapIndex);
+			for (size_t i = 0; i < aVolumes.size(); ++i)
+			{
+				const PathVolume& vol = aVolumes[i];
+				LTVector vNear(LTCLAMP(vAt.x, vol.vMin.x, vol.vMax.x), LTCLAMP(vAt.y, vol.vMin.y, vol.vMax.y), LTCLAMP(vAt.z, vol.vMin.z, vol.vMax.z));
+				if (vNear.Dist(vAt) > fRadius) continue;
+				AppendF(sOut, "%s %.0f %.0f %.0f %.0f %.0f %.0f", ::ToString(vol.pVolume->GetName()),
+					vol.vMin.x, vol.vMin.y, vol.vMin.z, vol.vMax.x, vol.vMax.y, vol.vMax.z);
+				AppendF(sOut, " type=%u w=%.1f doors=%d ->", (unsigned)vol.pVolume->GetVolumeType(), vol.pVolume->GetPathWeight(LTTRUE, LTFALSE), vol.pVolume->HasDoors() ? 1 : 0);
+				for (uint32 n = 0; n < vol.pVolume->GetNumNeighbors(); ++n)
+				{
+					AIVolumeNeighbor* pNeighbor = vol.pVolume->GetNeighborByIndex(n);
+					if (pNeighbor && pNeighbor->GetVolume()) AppendF(sOut, " %s", ::ToString(pNeighbor->GetVolume()->GetName()));
+				}
+				sOut += "\n";
+			}
+			SendReply(hClient, nId, true, LTNULL, sOut);
 			return;
 		}
 		if (sVerb == "state")

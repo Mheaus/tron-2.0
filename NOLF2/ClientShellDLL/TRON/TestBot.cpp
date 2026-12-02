@@ -60,6 +60,7 @@ namespace
 		return duration<double>(steady_clock::now().time_since_epoch()).count();
 	}
 	const float kDamageWait			= 8.0f;		// game seconds to wait for a damage volume ahead to turn off
+	const int kMaxAIPlans			= 6;		// the AI volume paths for one goal: each new one excludes a link that the player box cannot pass
 
 	std::string Format(const char* szFormat, ...)
 	{
@@ -228,6 +229,11 @@ CTestBot::CTestBot()
 	m_fYaw = m_fPitch = 0.0f;
 	m_fMaxClimb = 70.0f;
 	m_fMaxGap = 64.0f;
+	m_nAIPaths = 0;
+	m_nFallbacks = 0;
+	m_nPathFails = 0;
+	m_nDeaths = 0;
+	m_bWasDead = false;
 	m_bRun = false;
 }
 
@@ -278,6 +284,13 @@ void CTestBot::Update()
 		m_sWorld = szWorld;
 		m_Talkers.clear();
 	}
+	bool bDead = IsPlaying() && g_pPlayerMgr->IsPlayerDead();
+	if (bDead && !m_bWasDead)
+	{
+		m_nDeaths++;
+		Log(m_bCurrent ? m_Current.sId : "-", "info", Format("death %d", m_nDeaths));
+	}
+	m_bWasDead = bDead;
 	ReadCommandFile();
 	memset(m_abHeld, 0, sizeof(m_abHeld));
 	m_bSetView = false;
@@ -586,6 +599,11 @@ void CTestBot::StartMove(Mover& move, const LTVector& vGoal, float fRadius, Move
 {
 	LTVector vPos, vDims;
 	GetPlayerPos(vPos, vDims);
+	if (move.vGoal.Dist(vGoal) > 32.0f || move.eState == Mover::kIdle)
+	{
+		move.aExclude.clear();
+		move.nAIPlans = 0;
+	}
 	move.eMode = eMode;
 	move.bFloorGoal = bFloorGoal;
 	move.vGoal = vGoal;
@@ -613,11 +631,53 @@ void CTestBot::StartMove(Mover& move, const LTVector& vGoal, float fRadius, Move
 	{
 		move.nHazardRequest = SendRequest("hazards 4000");
 		move.fHazardTime = Now();
-		move.nRequest = SendRequest(Format("path %.1f %.1f %.1f %.1f %.1f %.1f", vPos.x, vPos.y - vDims.y, vPos.z, vGoal.x, vGoal.y, vGoal.z));
-		move.eState = Mover::kWaitPath;
+		RequestAIPath(move);
 		return;
 	}
+	if (eMode == Mover::kGrid) Log(m_bCurrent ? m_Current.sId : "-", "info", "grid path asked by the script: " + move.sNote);
 	SetPath(move, aPath);
+}
+
+void CTestBot::RequestAIPath(Mover& move)
+{
+	LTVector vPos, vDims;
+	GetPlayerPos(vPos, vDims);
+	std::string sRequest = Format("aipath %.1f %.1f %.1f %.1f %.1f %.1f %d %.0f %.0f", vPos.x, vPos.y - vDims.y, vPos.z,
+		move.vGoal.x, move.vGoal.y, move.vGoal.z, move.bFloorGoal ? 1 : 0, m_fMaxClimb, m_fMaxGap);
+	for (size_t i = 0; i < move.aExclude.size(); ++i) sRequest += " " + move.aExclude[i];
+	move.nRequest = SendRequest(sRequest);
+	move.nAIPlans++;
+	move.eMode = Mover::kVolumes;
+	move.eState = Mover::kWaitPath;
+}
+
+bool CTestBot::FallBackToGrid(Mover& move, const std::string& sWhy, std::vector<TestBotNav::PathPoint>& aPath)
+{
+	m_nFallbacks++;
+	bool bOk = PlanGrid(move, move.vGoal, move.bFloorGoal, aPath);
+	Log(m_bCurrent ? m_Current.sId : "-", "info", "fallback to the grid: " + sWhy + "; " + move.sNote);
+	if (bOk) move.eMode = Mover::kGrid;
+	return bOk;
+}
+
+std::string CTestBot::LegFallback(Mover& move, const std::string& sWhy)
+{
+	if (move.eMode != Mover::kVolumes) return sWhy + ": ";
+	m_nFallbacks++;
+	return "fallback to the grid for one leg: " + sWhy + ": ";
+}
+
+bool CTestBot::AvoidLink(Mover& move, const std::string& sWhy)
+{
+	if (move.eMode != Mover::kVolumes || move.nNext >= move.aPoints.size() || move.nAIPlans >= kMaxAIPlans) return false;
+	const std::string& sLink = move.aPoints[move.nNext].sLink;
+	if (sLink.empty() || sLink == "-") return false;
+	move.aExclude.push_back(sLink);
+	Log(m_bCurrent ? m_Current.sId : "-", "info", "AI volume link " + sLink + " excluded: " + sWhy);
+	move.nStuck = 0;
+	move.bLegReplanned = false;
+	RequestAIPath(move);
+	return true;
 }
 
 void CTestBot::SetPath(Mover& move, const std::vector<TestBotNav::PathPoint>& aPath)
@@ -637,7 +697,7 @@ void CTestBot::SetPath(Mover& move, const std::vector<TestBotNav::PathPoint>& aP
 	std::string sPoints;
 	for (size_t i = 0; i < aPath.size() && i < 40; ++i)
 	{
-		sPoints += Format(" %s(%.0f %.0f %.0f)", aPath[i].bJump ? "jump " : "", aPath[i].vPos.x, aPath[i].vPos.y, aPath[i].vPos.z);
+		sPoints += Format(" %s%s(%.0f %.0f %.0f)", aPath[i].bJump ? "jump " : "", aPath[i].cKind == 'd' ? "drop " : (aPath[i].cKind == 'r' ? "door " : (aPath[i].cKind == 'l' ? "ladder " : "")), aPath[i].vPos.x, aPath[i].vPos.y, aPath[i].vPos.z);
 	}
 	Log(m_bCurrent ? m_Current.sId : "-", "info", Format("path of %u points:%s%s", (unsigned)aPath.size(), sPoints.c_str(), aPath.size() > 40 ? " ..." : ""));
 }
@@ -688,96 +748,105 @@ bool CTestBot::UpdateDamageVolumes(Mover& move, float fEvery)
 
 CTestBot::Mover::State CTestBot::UpdateMove(Mover& move)
 {
+	Mover::State eBefore = move.eState;
+	Mover::State eState = UpdateMoveStep(move);
+	if (eState == Mover::kFailed && eBefore != Mover::kFailed)
+	{
+		m_nPathFails++;
+		Log(m_bCurrent ? m_Current.sId : "-", "info", "path failure: " + move.sNote);
+	}
+	return eState;
+}
+
+CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
+{
 	if (move.eState == Mover::kWaitPath)
 	{
 		if (move.nHazardRequest && !UpdateDamageVolumes(move, 1.0f)) return move.eState;
 		const Reply* pReply = GetReply(move.nRequest);
 		if (!pReply || !pReply->bDone) return move.eState;
-		if (!pReply->bOk)
-		{
-			move.sNote = pReply->sText;
-			move.eState = Mover::kFailed;
-			return move.eState;
-		}
-		const char* sz = pReply->sText.c_str();
-		int nPoints = 0, nUsed = 0;
-		sscanf(sz, "%d%n", &nPoints, &nUsed);
-		sz += nUsed;
 		std::vector<TestBotNav::PathPoint> aPath;
-		for (int i = 0; i < nPoints; ++i)
+		std::string sWhyNot = pReply->bOk ? "" : pReply->sText;
+		std::string sServerNote;
+		LTVector vPos, vDims;
+		GetPlayerPos(vPos, vDims);
+		if (pReply->bOk)
 		{
-			TestBotNav::PathPoint p;
-			p.bJump = false;
-			if (sscanf(sz, " %f %f %f%n", &p.vPos.x, &p.vPos.y, &p.vPos.z, &nUsed) != 3) break;
+			const char* szNote = strchr(pReply->sText.c_str(), ';');
+			sServerNote = szNote ? szNote + 1 : "";
+			std::string sPoints = pReply->sText.substr(0, pReply->sText.find(';'));
+			const char* sz = sPoints.c_str();
+			int nPoints = 0, nUsed = 0;
+			sscanf(sz, "%d%n", &nPoints, &nUsed);
 			sz += nUsed;
-			aPath.push_back(p);
-		}
-		const char* szNote = strchr(pReply->sText.c_str(), ';');
-		std::string sServerNote = szNote ? szNote + 1 : "";
-		// The server snaps a start off the volumes to a volume up to 400 units away, maybe across a gap.
-		// Then a grid path to the goal is better, if the grid finds one.
-		LTVector vStart, vStartDims;
-		GetPlayerPos(vStart, vStartDims);
-		// An AI volume path can cross a gap that the AIs jump (AIVolumeJumpOver): the grid plans the jumps.
-		bool bGapOnPath = false;
-		for (size_t i = 0; i + 1 < aPath.size() && !bGapOnPath; ++i)
-		{
-			const LTVector& a = aPath[i].vPos;
-			const LTVector& b = aPath[i + 1].vPos;
-			int nSteps = (int)(FlatDist(a, b) / 32.0f);
-			for (int n = 1; n < nSteps && !bGapOnPath; ++n)
+			for (int i = 0; i < nPoints; ++i)
 			{
-				LTVector p = a + (b - a) * ((float)n / (float)nSteps);
-				float fFloor = 0.0f;
-				bGapOnPath = !TestBotNav::FloorUnder(p.x, p.z, p.y + 40.0f, fFloor) || fFloor < LTMIN(a.y, b.y) - 96.0f;
+				TestBotNav::PathPoint p;
+				char cKind = 'm', szLink[256];
+				if (sscanf(sz, " %c %f %f %f %255s%n", &cKind, &p.vPos.x, &p.vPos.y, &p.vPos.z, szLink, &nUsed) != 5) break;
+				sz += nUsed;
+				p.cKind = cKind;
+				p.bJump = cKind == 'u' || cKind == 'o';
+				p.sLink = szLink;
+				aPath.push_back(p);
+			}
+			// The AIs pass where the player cannot: a player blocker, a glass case, a gap that the AIs do not see,
+			// a damage volume that the level turns on for the player. Each walk is tested with the player box.
+			LTVector vPrev(vPos.x, vPos.y - vDims.y, vPos.z);
+			for (size_t i = 0; i < aPath.size() && sWhyNot.empty(); ++i)
+			{
+				const TestBotNav::PathPoint& p = aPath[i];
+				bool bLast = i + 1 == aPath.size();
+				std::string sBlocked;
+				if ((p.cKind == 'm' || p.cKind == 'r') && !(bLast && !move.bFloorGoal))
+				{
+					sBlocked = TestBotNav::CheckLeg(vPrev, p.vPos, vDims);
+					int nSteps = LTMAX(1, (int)(FlatDist(vPrev, p.vPos) / 32.0f));
+					for (int n = 0; n <= nSteps && sBlocked.empty(); ++n)
+					{
+						LTVector v = vPrev + (p.vPos - vPrev) * ((float)n / (float)nSteps);
+						std::string sDamage = TestBotNav::DamageVolumeAt(v.x, v.y, v.z);
+						if (!sDamage.empty()) sBlocked = "the damage volume " + sDamage;
+					}
+				}
+				if (!sBlocked.empty())
+				{
+					std::string sLeg = Format("the walk to (%.0f %.0f %.0f): %s", p.vPos.x, p.vPos.y, p.vPos.z, sBlocked.c_str());
+					if (p.sLink != "-" && move.nAIPlans < kMaxAIPlans)
+					{
+						move.aExclude.push_back(p.sLink);
+						Log(m_bCurrent ? m_Current.sId : "-", "info", "AI volume link " + p.sLink + " excluded: " + sLeg);
+						RequestAIPath(move);
+						return move.eState;
+					}
+					// The last walk to a floor goal: the goal can stand against a wall. The walk tries it.
+					if (p.sLink == "-") Log(m_bCurrent ? m_Current.sId : "-", "info", "the last walk is not clear: " + sLeg);
+					else sWhyNot = sLeg;
+				}
+				vPrev = p.vPos;
 			}
 		}
-		// The AIs can cross a damage volume that the level turns on for the player (a power stream): the grid avoids it.
-		std::string sDamage;
-		for (size_t i = 0; i + 1 < aPath.size() && sDamage.empty(); ++i)
+		if (!sWhyNot.empty())
 		{
-			const LTVector& a = aPath[i].vPos;
-			const LTVector& b = aPath[i + 1].vPos;
-			int nSteps = LTMAX(1, (int)(FlatDist(a, b) / 32.0f));
-			for (int n = 0; n <= nSteps && sDamage.empty(); ++n)
+			aPath.clear();
+			if (!FallBackToGrid(move, sWhyNot, aPath))
 			{
-				LTVector p = a + (b - a) * ((float)n / (float)nSteps);
-				sDamage = TestBotNav::DamageVolumeAt(p.x, p.y, p.z);
-			}
-		}
-		if (aPath.size() > 1 && (bGapOnPath || !sDamage.empty() || FlatDist(vStart, aPath[0].vPos) > 96.0f))
-		{
-			std::vector<TestBotNav::PathPoint> aGrid;
-			if (PlanGrid(move, move.vGoal, move.bFloorGoal, aGrid))
-			{
-				aPath = aGrid;
-				move.eMode = Mover::kGrid;
-				std::string sWhy = bGapOnPath ? "a gap on the volume path, " : (sDamage.empty() ? "off the volumes, " : "the damage volume " + sDamage + " on the volume path, ");
-				sServerNote = sWhy + move.sNote;
-			}
-		}
-		// Off the AI volumes, the grid of TestBotNav finds the way.
-		if (move.eMode != Mover::kGrid && (sServerNote.compare(0, 6, "direct") == 0 || aPath.empty()))
-		{
-			std::vector<TestBotNav::PathPoint> aGrid;
-			if (PlanGrid(move, move.vGoal, move.bFloorGoal, aGrid))
-			{
-				aPath = aGrid;
-				move.eMode = Mover::kGrid;
-				sServerNote = move.sNote;
+				sServerNote = sWhyNot + "; " + move.sNote + "; straight line";
+				move.eMode = Mover::kStraight;
 			}
 			else
 			{
-				sServerNote += "; " + move.sNote + "; straight line";
-				Log(m_bCurrent ? m_Current.sId : "-", "info", move.sNote);
-				move.eMode = Mover::kStraight;
+				sServerNote = "grid path (" + sWhyNot + "), " + move.sNote;
 			}
+		}
+		else
+		{
+			m_nAIPaths++;
 		}
 		if (aPath.empty())
 		{
 			TestBotNav::PathPoint p;
 			p.vPos = move.vGoal;
-			p.bJump = false;
 			aPath.push_back(p);
 		}
 		move.sNote = sServerNote;
@@ -853,7 +922,8 @@ CTestBot::Mover::State CTestBot::UpdateMove(Mover& move)
 
 	LTVector vDir = w - vPos;
 	vDir.y = 0.0f;
-	SetView(Yaw(vDir), 0.0f);
+	// On a ladder, the view pitch sets the climb direction.
+	SetView(Yaw(vDir), point.cKind == 'l' ? (w.y > fFeet ? -1.0f : 1.0f) : 0.0f);
 
 	// Never walk off a ledge into a pit: a drop deeper than the grid allows, or under the next point, needs a planned jump.
 	LTVector vAheadDir = vDir;
@@ -874,10 +944,11 @@ CTestBot::Mover::State CTestBot::UpdateMove(Mover& move)
 			move.fCheckTime = fNow;
 			return move.eState;
 		}
+		if (AvoidLink(move, "the damage volume " + sDamageAhead + " stays on")) return move.eState;
 		std::vector<TestBotNav::PathPoint> aLeg;
 		if (!move.bLegReplanned && PlanGrid(move, bLast ? move.vGoal : w, !bLast || move.bFloorGoal, aLeg))
 		{
-			Log(m_bCurrent ? m_Current.sId : "-", "info", "the damage volume " + sDamageAhead + " stays on: the grid plans the leg again, " + move.sNote);
+			Log(m_bCurrent ? m_Current.sId : "-", "info", LegFallback(move, "the damage volume " + sDamageAhead + " stays on") + "the grid plans the leg again, " + move.sNote);
 			aLeg.insert(aLeg.end(), move.aPoints.begin() + move.nNext + 1, move.aPoints.end());
 			SetPath(move, aLeg);
 			move.eMode = Mover::kGrid;
@@ -891,7 +962,7 @@ CTestBot::Mover::State CTestBot::UpdateMove(Mover& move)
 	}
 	move.fHazardWait = -1.0f;
 	bool bEdgeOfJump = move.nNext + 1 < move.aPoints.size() && move.aPoints[move.nNext + 1].bJump && fDist < 48.0f;
-	bool bDropAhead = bOnGround && !point.bJump && !bEdgeOfJump && fDist > 24.0f
+	bool bDropAhead = bOnGround && !point.bJump && point.cKind != 'd' && !bEdgeOfJump && fDist > 24.0f
 		&& !HasFloorAhead(vAheadDir, LTMAX(320.0f, fFeet - (bLast ? w.y : LTMIN(w.y, move.aPoints[move.nNext + 1].vPos.y)) + 32.0f));
 	if (bDropAhead)
 	{
@@ -901,10 +972,11 @@ CTestBot::Mover::State CTestBot::UpdateMove(Mover& move)
 			move.eState = Mover::kArrived;
 			return move.eState;
 		}
+		if (AvoidLink(move, Format("a drop ahead at (%.0f %.0f %.0f)", vPos.x, fFeet, vPos.z))) return move.eState;
 		std::vector<TestBotNav::PathPoint> aLeg;
 		if (move.nDropReplans++ < 3 && PlanGrid(move, bLast ? move.vGoal : w, !bLast || move.bFloorGoal, aLeg))
 		{
-			Log(m_bCurrent ? m_Current.sId : "-", "info", "a drop ahead: the grid plans the leg again, " + move.sNote);
+			Log(m_bCurrent ? m_Current.sId : "-", "info", LegFallback(move, "a drop ahead") + "the grid plans the leg again, " + move.sNote);
 			aLeg.insert(aLeg.end(), move.aPoints.begin() + move.nNext + 1, move.aPoints.end());
 			SetPath(move, aLeg);
 			move.eMode = Mover::kGrid;
@@ -1028,12 +1100,13 @@ CTestBot::Mover::State CTestBot::UpdateMove(Mover& move)
 			move.nStuck++;
 			if (!move.bLegReplanned)
 			{
+				if (AvoidLink(move, Format("no progress at (%.0f %.0f %.0f)", vPos.x, fFeet, vPos.z))) return move.eState;
 				std::vector<TestBotNav::PathPoint> aLeg;
 				bool bLegFloor = !bLast || move.bFloorGoal;
 				Mover::Mode eMode = move.eMode;
 				if (PlanGrid(move, bLast ? move.vGoal : w, bLegFloor, aLeg))
 				{
-					Log(m_bCurrent ? m_Current.sId : "-", "info", "no progress: the grid plans the leg again, " + move.sNote);
+					Log(m_bCurrent ? m_Current.sId : "-", "info", LegFallback(move, "no progress") + "the grid plans the leg again, " + move.sNote);
 					aLeg.insert(aLeg.end(), move.aPoints.begin() + move.nNext + 1, move.aPoints.end());
 					SetPath(move, aLeg);
 					move.eMode = eMode == Mover::kStraight ? Mover::kGrid : eMode;
@@ -1230,8 +1303,14 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		sResult = pReply->sText;
 		return pReply->bOk ? kOk : kFail;
 	}
-	if (v == "hazards")
+	if (v == "hazards" || v == "aivolumes")
 	{
+		if (!cmd.nRequest && v == "aivolumes")
+		{
+			LTVector vPos, vDims;
+			GetPlayerPos(vPos, vDims);
+			cmd.nRequest = SendRequest(a.size() >= 3 ? "aivolumes " + cmd.sRest : Format("aivolumes %.0f %.0f %.0f %s", vPos.x, vPos.y - vDims.y, vPos.z, a.empty() ? "500" : a[0].c_str()));
+		}
 		if (!cmd.nRequest) cmd.nRequest = SendRequest("hazards " + (a.empty() ? std::string("3000") : a[0]));
 		const Reply* pReply = GetReply(cmd.nRequest);
 		if (!pReply || !pReply->bDone) return kRunning;
@@ -2637,6 +2716,7 @@ std::string CTestBot::DescribeClient()
 	}
 	s += "]";
 	s += Format(",\"queued\":%u", (unsigned)m_Queue.size());
+	s += Format(",\"nav\":{\"aiPaths\":%d,\"fallbacks\":%d,\"pathFails\":%d,\"deaths\":%d}", m_nAIPaths, m_nFallbacks, m_nPathFails, m_nDeaths);
 	if (!m_sLastResult.empty()) s += ",\"last\":" + m_sLastResult;
 	return s + "}";
 }
@@ -2689,7 +2769,7 @@ bool CTestBot::HasFloorAhead(const LTVector& vDir, float fDrop) const
 	LTVector vAhead = vPos + vDir * 40.0f;
 	float fFeet = vPos.y - vDims.y;
 	float fFloor = 0.0f;
-	return TestBotNav::FloorUnder(vAhead.x, vAhead.z, fFeet + 80.0f, fFloor) && fFloor >= fFeet - fDrop
+	return TestBotNav::BoxFloorUnder(vAhead.x, vAhead.z, fFeet + 80.0f, vDims.x, fFloor) && fFloor >= fFeet - fDrop
 		&& (!TestBotNav::IsHazard(vAhead.x, fFloor, vAhead.z, false) || TestBotNav::IsHazard(vPos.x, fFeet, vPos.z, false));
 }
 
@@ -2725,7 +2805,7 @@ bool CTestBot::IsFrom(const LevelMsg& msg, const std::string& sName)
 CTestBot::Mover::Mover()
 	: eState(kIdle), eMode(kVolumes), nNext(0), vGoal(0.0f, 0.0f, 0.0f), vFrom(0.0f, 0.0f, 0.0f), vLast(0.0f, 0.0f, 0.0f),
 	  fRadius(0.0f), bWalk(false), bFloorGoal(false), bJumpDone(false), fJumpTime(0.0f), bRunUp(false), nJumps(0), bLegReplanned(false), nRequest(0), fCheckTime(0.0f),
-	  fCheckDist(-1.0f), fCheckY(0.0f), nStuck(0), fActionUntil(0.0f), nAction(0), nReplans(0), nDropReplans(0), nHazardRequest(0), fHazardTime(0.0f), fHazardWait(-1.0f)
+	  fCheckDist(-1.0f), fCheckY(0.0f), nStuck(0), fActionUntil(0.0f), nAction(0), nReplans(0), nDropReplans(0), nHazardRequest(0), fHazardTime(0.0f), fHazardWait(-1.0f), nAIPlans(0)
 {
 }
 
