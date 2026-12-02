@@ -16,8 +16,8 @@ tools=$(cd "$(dirname "$0")" && pwd)
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 
-# dyld resolves @executable_path through the links, so ANGLE loads from the build dir.
-for f in Lithtech libEGL.dylib libGLESv2.dylib; do
+# dyld resolves @executable_path through the links, so ANGLE and FFmpeg load from the build dir.
+for f in Lithtech libEGL.dylib libGLESv2.dylib $(cd "$build/OUT" && ls libav*.dylib 2>/dev/null); do
   ln -s "$build/OUT/$f" "$app/Contents/MacOS/$f"
 done
 

@@ -44,3 +44,10 @@ RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-ins
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
       pulseaudio pulseaudio-utils \
     && rm -rf /var/lib/apt/lists/*
+
+# Startup movies: FFmpeg with the Bink decoders only (LGPL, shared libraries) in /opt/ffmpeg-bink.
+COPY ffmpeg-bink.sh /tmp/
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends curl xz-utils \
+    && rm -rf /var/lib/apt/lists/* \
+    && /tmp/ffmpeg-bink.sh /opt/ffmpeg-bink /tmp/ffmpeg-bink-build \
+    && rm -rf /tmp/ffmpeg-bink-build /tmp/ffmpeg-bink.sh

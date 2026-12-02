@@ -24,6 +24,9 @@ The first CMake run downloads pinned files and checks their SHA-256 (`cmake/maco
 - the Khronos GL ES 3 and KHR headers, at fixed commits;
 - ANGLE (`libEGL.dylib`, `libGLESv2.dylib`) from the Electron v43.8.12 darwin-arm64 release.
   CMake copies both files to `build-macos/OUT`, next to `Lithtech`.
+- the FFmpeg 9.1 source (`ffmpeg.org`), for the startup movies. CMake builds it once with
+  `docker/linux/ffmpeg-bink.sh` (a few minutes) into `build-macos/_deps/ffmpeg-bink`, and copies
+  `libavformat`, `libavcodec` and `libavutil` to `build-macos/OUT`. See [Startup movies](#startup-movies).
 
 ## Build
 
@@ -49,6 +52,9 @@ To start a level directly, add `+runworld worlds/retailsingleplayer/m01-01`.
 
 At start, the game window comes to the front. Set `LT_NO_RAISE=1` to keep it behind the other
 windows, for example in test runs that must not take the focus.
+
+The run dir links the retail `Movies` folder for the startup movies. A run dir made before this
+link plays no movie: run `tron-rundir.sh` again.
 
 ### Application bundle
 
@@ -296,6 +302,30 @@ Objects are level object names (`DS1.End`, `Byte`), or `<x> <y> <z>`.
 A trigger sends its commands with the player as sender: the bot reads the trigger as the owner of the
 message. The talk icons and the walk-in triggers come from level messages, so a load starts both lists
 again empty.
+
+## Startup movies
+
+At start, the game plays the three retail logo movies in order: `Movies\DisnLogo.bik`,
+`Movies\lithLogo.bik` and `Movies\nvidia.bik` (Bink 1, 640x480, about 27 s together), then
+the main menu shows. One key or one left or right mouse click skips the current movie.
+`+DisableMovies 1` turns them off. `+runworld` and `+skiptitle 1` do not play them.
+
+The decoder is FFmpeg 9.1 (LGPL 2.1 or later), built with the Bink demuxer and the Bink video
+and audio decoders only, and no GPL part (`docker/linux/ffmpeg-bink.sh`). The engine links the
+three shared libraries. `Lithtech` finds them next to itself through its `@executable_path`
+rpath. The rpath list also has `/opt/homebrew/lib`, where Homebrew can have an FFmpeg of the same
+version with GPL parts, so keep the three files in `build-macos/OUT`.
+
+- The picture goes to a Direct3D 9 render target texture, and `StretchRect` scales it to the
+  screen with the aspect ratio of the movie. A blit needs no shader. A fixed-function quad needs a
+  new program, and at start that program waits behind the program warm-up for about 20 s.
+- The sound goes to the OpenAL context of the sound driver. The played sound sets the movie
+  clock. Without sound, the clock follows the real time but stops during a game frame longer
+  than 0.25 s.
+- If a movie file is missing, the game logs `Video: <name> not found` and goes to the main menu,
+  as retail does when a movie does not start.
+- The log has one line when each movie starts, stops (skip) or ends, with the frames, the sound
+  and the play time.
 
 ## Program warm-up
 
