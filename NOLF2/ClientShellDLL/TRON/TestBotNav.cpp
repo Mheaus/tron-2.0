@@ -93,7 +93,7 @@ namespace
 	class PlayerProbe
 	{
 	public:
-		PlayerProbe(const LTVector& vHalfDims, bool bOn) : m_hObject(LTNULL), m_vHalfDims(vHalfDims), m_fStair(kMaxStep), m_bDoorsOpen(false)
+		PlayerProbe(const LTVector& vHalfDims, bool bOn) : m_hObject(LTNULL), m_vHalfDims(vHalfDims), m_fStair(kMaxStep), m_bDoorsOpen(false), m_bCharactersOpen(false)
 		{
 			if (!bOn) return;
 			g_pPhysicsLT->GetStairHeight(m_fStair);
@@ -124,15 +124,17 @@ namespace
 			g_pLTClient->GetObjectPos(m_hObject, &vAt);
 			float fWant = (vEnd - vStart).Mag(), fGot = (vAt - vStart).Mag();
 			if (fGot >= fWant - 2.0f) return true;
-			return m_bDoorsOpen && (IsWorldModelAhead(vAt, vEnd) || IsCharacterNear(vAt));
+			return (m_bDoorsOpen && IsWorldModelAhead(vAt, vEnd)) || (m_bCharactersOpen && IsCharacterNear(vAt));
 		}
 		// A door is a world model that opens when the player comes near: CheckLeg lets the box pass it.
 		void SetDoorsOpen(bool bOpen) { m_bDoorsOpen = bOpen; }
+		void SetCharactersOpen(bool bOpen) { m_bCharactersOpen = bOpen; }
 	private:
 		HOBJECT		m_hObject;
 		LTVector	m_vHalfDims;
 		float		m_fStair;	// the stair height of the player mover
 		bool		m_bDoorsOpen;
+		bool		m_bCharactersOpen;
 		// A character stops the box too, but it moves away.
 		bool IsCharacterNear(const LTVector& vAt) const
 		{
@@ -436,10 +438,11 @@ std::string TestBotNav::DamageVolumeAt(float x, float fFloor, float z)
 	return std::string();
 }
 
-std::string TestBotNav::CheckLeg(const LTVector& vFrom, const LTVector& vTo, const LTVector& vPlayerDims)
+std::string TestBotNav::CheckLeg(const LTVector& vFrom, const LTVector& vTo, const LTVector& vPlayerDims, bool bDoor)
 {
 	PlayerProbe probe(vPlayerDims, true);
-	probe.SetDoorsOpen(true);
+	probe.SetDoorsOpen(bDoor);
+	probe.SetCharactersOpen(true);
 	float fStair = kMaxStep;
 	g_pPhysicsLT->GetStairHeight(fStair);
 	// The heights of the path points are not exact: take the floors under the player box.
@@ -457,7 +460,10 @@ std::string TestBotNav::CheckLeg(const LTVector& vFrom, const LTVector& vTo, con
 		float fLine = fFromFloor + (fToFloor - fFromFloor) * t;
 		float fFloor = 0.0f;
 		char sz[128];
-		if (!BoxFloorUnder(x, z, LTMAX(fLine, fPrevFloor) + fStair + 4.0f, vPlayerDims.x, fFloor) || fFloor < fLow - 48.0f)
+		bool bFloor = BoxFloorUnder(x, z, LTMAX(fLine, fPrevFloor) + fStair + 4.0f, vPlayerDims.x, fFloor) && fFloor >= fLow - 48.0f;
+		// On stairs the floor can rise over the start of the ray: the ray then passes under it. Try again from the head.
+		if (!bFloor) bFloor = BoxFloorUnder(x, z, LTMAX(fLine, fPrevFloor) + vPlayerDims.y * 2.0f, vPlayerDims.x, fFloor) && fFloor >= fLow - 48.0f;
+		if (!bFloor)
 		{
 			LTSNPrintF(sz, sizeof(sz), "a gap at (%.0f %.0f)", x, z);
 			return sz;

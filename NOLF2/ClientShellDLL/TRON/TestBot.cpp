@@ -801,7 +801,7 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 				std::string sBlocked;
 				if ((p.cKind == 'm' || p.cKind == 'r') && !(bLast && !move.bFloorGoal))
 				{
-					sBlocked = TestBotNav::CheckLeg(vPrev, p.vPos, vDims);
+					sBlocked = TestBotNav::CheckLeg(vPrev, p.vPos, vDims, p.cKind == 'r');
 					int nSteps = LTMAX(1, (int)(FlatDist(vPrev, p.vPos) / 32.0f));
 					for (int n = 0; n <= nSteps && sBlocked.empty(); ++n)
 					{
@@ -2994,6 +2994,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		if (e.bCanShoot) nShooters++;
 		if (!pNearest || e.fDist < pNearest->fDist) pNearest = &e;
 	}
+	if (nServerEnemies > 0) m_Fight.fLastSeen = fNow;
 
 	// The defence comes first: block a projectile with the disc, else step aside.
 	bool bBlock = false;
@@ -3199,7 +3200,6 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		sResult = Format("chasing, %d enemies on the server", nServerEnemies);
 		return kRunning;
 	}
-	if (nServerEnemies > 0) m_Fight.fLastSeen = fNow;
 	if (m_Fight.bThreatAnswer && fNow - m_Fight.fLastSeen > 2.5f)
 	{
 		sResult = Format("no enemy left within %.0f (%d hidden, %d on the server; %s)", fRadius, nHidden, nServerEnemies, sCounts.c_str());
