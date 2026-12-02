@@ -11,8 +11,8 @@
 #include "Character.h"
 #include "AI.h"
 #include "AIUtils.h"
+#include "AIGoalMgr.h"
 #include "PlayerObj.h"
-#include "Weapon.h"
 #include "ModelButeMgr.h"
 #include "MsgIDs.h"
 #include "UtilitySubroutineState.h"
@@ -69,10 +69,15 @@ namespace
 		std::map<std::string, std::pair<int, int> >	m_Ranges;
 	};
 
-	// Retail picks the name of a character in the range of its model once, and saves it.
-	// The port picks it from the object name, so the same character keeps its name without a save.
+	// Retail uses the NameId property of the level. Without it, retail picks a name in the range of
+	// the model once, and saves it. The port picks it from the object name, so the character keeps
+	// its name without a save.
 	uint16 CharacterNameId( CCharacter *pCharacter )
 	{
+		if ( pCharacter->GetProfileNameId() )
+		{
+			return pCharacter->GetProfileNameId();
+		}
 		static CModelNameButes s_Butes;
 		static bool s_bLoaded = false;
 		if ( !s_bLoaded )
@@ -95,21 +100,22 @@ namespace
 		return (uint16)( nFirst + (int)( nHash % (uint32)( nLast - nFirst + 1 ) ) );
 	}
 
+	// Retail truncates the points.
 	uint16 PointsToWord( float fPoints )
 	{
-		return ( fPoints > 0.0f ) ? (uint16)LTMIN( ceilf( fPoints ), 65534.0f ) : (uint16)0;
+		return ( fPoints > 0.0f ) ? (uint16)LTMIN( fPoints, 65534.0f ) : (uint16)0;
 	}
 
-	// The weapon id + 1, or 0 without a weapon.
-	uint16 WeaponMarker( CCharacter *pCharacter )
+	// Retail OBJECT.LTO 0x10129805: the health is 0xffff ("Health: ERROR" on the client) only for an AI
+	// with the FCon Monster goal. Retail does not test CanDamage.
+	bool IsHealthHidden( CCharacter *pCharacter )
 	{
 		if ( !IsAI( pCharacter->m_hObject ) )
 		{
-			return 0;
+			return false;
 		}
-		CWeapon *pWeapon = static_cast<CAI*>( pCharacter )->GetCurrentWeapon();
-		const WEAPON *pData = pWeapon ? pWeapon->GetWeaponData() : LTNULL;
-		return pData ? (uint16)( pData->nId + 1 ) : (uint16)0;
+		CAIGoalMgr *pGoalMgr = static_cast<CAI*>( pCharacter )->GetGoalMgr();
+		return pGoalMgr && pGoalMgr->FindGoalByType( kGoal_FConMonster );
 	}
 
 	// Retail item types: 0 is a subroutine (its NameId), 3 a permission set (its number).
@@ -160,12 +166,11 @@ bool HandleProfileQuery( CCharacter *pCharacter, HOBJECT hSender, ILTMessage_Rea
 	CAutoMessage cProfile;
 	cProfile.Writeuint8( TARGET_PROP_PROFILE );
 	cProfile.Writeuint16( CharacterNameId( pCharacter ) );
-	// Retail sends 0xffff when the character cannot take damage: the client shows "Health: ERROR".
-	cProfile.Writeuint16( pDamage->GetCanDamage() ? PointsToWord( pDamage->GetHitPoints() ) : (uint16)0xffff );
+	cProfile.Writeuint16( IsHealthHidden( pCharacter ) ? (uint16)0xffff : PointsToWord( pDamage->GetHitPoints() ) );
 	cProfile.Writeuint16( PointsToWord( pDamage->GetMaxHitPoints() ) );
 	cProfile.Writeuint16( PointsToWord( pDamage->GetArmorPoints() ) );
 	cProfile.Writeuint16( PointsToWord( pDamage->GetMaxArmorPoints() ) );
-	cProfile.Writeuint16( WeaponMarker( pCharacter ) );
+	cProfile.Writeuint16( pCharacter->GetProfileTriviaId() );
 
 	const TronItemArray &aItems = pCharacter->GetTronItems();
 	for ( int i = 0; i < kMaxCharacterTronItems; ++i )

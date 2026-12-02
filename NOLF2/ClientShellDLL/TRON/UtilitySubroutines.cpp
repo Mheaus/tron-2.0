@@ -233,7 +233,7 @@ void UtilitySubroutines::ReadProfile( HOBJECT hTarget, ILTMessage_Read *pMsg )
 	const uint16 nMaxHealth = pMsg->Readuint16();
 	const uint16 nArmor = pMsg->Readuint16();
 	const uint16 nMaxArmor = pMsg->Readuint16();
-	const uint16 nWeaponMarker = pMsg->Readuint16();
+	const uint16 nTriviaId = pMsg->Readuint16();
 	uint16 aItemTypes[3];
 	uint16 aItemIds[3];
 	for ( int i = 0; i < 3; ++i )
@@ -278,11 +278,11 @@ void UtilitySubroutines::ReadProfile( HOBJECT hTarget, ILTMessage_Read *pMsg )
 		{
 			AppendRetail( strText, 3291, LTNULL, nArmor, nMaxArmor );
 		}
-		// Retail formats the weapon line with CRES 3296, which is "Points" and has no
-		// insert, not with "Weapon: %1!s!" (3292). So the line shows only "Points".
-		if ( nWeaponMarker )
+		// Retail CSHELL.DLL 0x100aed75 formats the TriviaId string with CRES 3296. That string is
+		// "Points" and has no insert, so the line shows only "Points".
+		if ( nTriviaId )
 		{
-			AppendRetail( strText, 3296, "", 0, 0 );
+			AppendRetail( strText, 3296, RetailText( nTriviaId ).c_str(), 0, 0 );
 		}
 	}
 	if ( pProfiler->eVersion >= VERSION_GOLD )
