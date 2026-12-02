@@ -286,6 +286,7 @@ Objects are level object names (`DS1.End`, `Byte`), or `<x> <y> <z>`.
 | `wait-for still [s]` | The player does not move for `s` seconds, for example at the end of a lift. |
 | `wait-for objective <id> [done\|current\|optional]`, `wait-for object <name> gone\|exists\|dead\|alive\|hidden\|visible\|near <d>` | Server state. |
 | `wait-for decision\|bin\|playing\|idle`, `wait-for world <name>`, `wait-for screen <name>` | Client state. |
+| `newgame [easy\|normal\|hard\|insane]` | On the main menu, picks New Game and the difficulty (default `normal`) with the commands of the menu items, as a click does. It ends when the player plays in the first world, `intro`. The intro then asks to continue or skip the basic training (`answer 2` skips it, then `enter Exit_Trigger` goes to m01-01). Start the driver without `--world`. |
 | `save <slot>`, `load <slot>`, `quicksave`, `quickload` | The same calls as the menus and the keys. `save` waits until the game accepts a save (not during a cutscene). `load` ends when the player is in the world again. A save of the macOS build loads in the Linux build. |
 | `state [radius]` | Writes `<file>.state.json`: the status, and from the server the player (health, energy, permission sets), the objectives, and the objects near the player (name, class, position, distance, line of sight, alignment, health, trigger lock). |
 | `ride-route <file>` | Light cycles: rides the next race with the autopilot on a route file of `LT_LC_ROUTE`, and ends with the race. A crash fails it. |

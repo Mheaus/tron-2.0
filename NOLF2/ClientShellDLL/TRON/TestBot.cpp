@@ -26,6 +26,7 @@
 #include "ScreenSubroutines.h"
 #include "SubroutineMgr.h"
 #include "TRONScreenMgr.h"
+#include "ScreenCommands.h"
 #include <algorithm>
 #include <chrono>
 #include <math.h>
@@ -1401,6 +1402,10 @@ void CTestBot::StartCommand(Command& cmd)
 	{
 		cmd.fTimeout = LTMAX(cmd.fTimeout, 180.0f);
 	}
+	else if (v == "newgame")
+	{
+		cmd.fTimeout = LTMAX(cmd.fTimeout, 300.0f);
+	}
 	else if (v == "load" || v == "quickload")
 	{
 		cmd.fTimeout = LTMAX(cmd.fTimeout, 120.0f);
@@ -1800,6 +1805,35 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		if (!IsPlaying()) return kRunning;
 		sResult = cmd.sValue;
 		return cmd.bTarget ? kOk : kFail;
+	}
+	if (v == "newgame")
+	{
+		// newgame [easy|normal|hard|insane]: on the main menu, pick New Game and the difficulty as a click does.
+		CScreenMgr* pScreenMgr = g_pInterfaceMgr->GetScreenMgr();
+		if (cmd.nStage == 0)
+		{
+			static const char* const s_aDiff[] = { "easy", "normal", "hard", "insane" };
+			static const uint32 s_aCmd[] = { CMD_EASY, CMD_MEDIUM, CMD_HARD, CMD_INSANE };
+			std::string sDiff = a.empty() ? "normal" : a[0];
+			cmd.nValue = -1;
+			for (int i = 0; i < 4; i++)
+				if (sDiff == s_aDiff[i]) cmd.nValue = (int)s_aCmd[i];
+			if (cmd.nValue < 0)
+			{
+				sResult = "unknown difficulty " + sDiff;
+				return kFail;
+			}
+			if (g_pInterfaceMgr->GetGameState() != GS_SCREEN || pScreenMgr->GetCurrentScreenID() != SCREEN_ID_MAIN) return kRunning;
+			pScreenMgr->SetCurrentScreen(SCREEN_ID_SINGLE);
+			CBaseScreen* pSingle = pScreenMgr->GetScreenFromID(SCREEN_ID_SINGLE);
+			pSingle->OnCommand(CMD_NEW_GAME, 0, 0);
+			pSingle->OnCommand((uint32)cmd.nValue, 0, 0);
+			cmd.nStage = 1;
+			return kRunning;
+		}
+		if (!IsPlaying()) return kRunning;
+		sResult = Format("playing %s", g_pMissionMgr->GetCurrentWorldName());
+		return kOk;
 	}
 	if (v == "install" || v == "optimize" || v == "escape")
 	{
