@@ -161,6 +161,7 @@ bool CLightCycleMgr::AddCyclist(HOBJECT hObj, ILightCycleRider* pRider, uint8 nC
 	pCyclist->fSendTime = g_pLTServer->GetTime() + kAddDelay;
 	pCyclist->bSent = false;
 	pCyclist->bRezInPending = false;
+	pCyclist->bAwaitClientStart = !bTestCrashes;
 	pCyclist->fLastCornerTime = pCyclist->fSampleTime = g_pLTServer->GetTime();
 	pCyclist->vLastCorner = pCyclist->vSamplePoint = vStart;
 	m_Cyclists.push_back(pCyclist);
@@ -500,7 +501,11 @@ void CLightCycleMgr::Update()
 			if (pCyclist->bRezInPending) RequestRezIn(pCyclist->hObject);
 		}
 
-		if (!pCyclist->bCrashed)
+		if (!pCyclist->bCrashed && pCyclist->bAwaitClientStart)
+		{
+			pCyclist->vLastPoint = GetFloorPoint(pCyclist->hObject);
+		}
+		else if (!pCyclist->bCrashed)
 		{
 			LTVector vPoint = GetFloorPoint(pCyclist->hObject);
 			LTVector vMove = vPoint - pCyclist->vLastPoint;
@@ -627,8 +632,17 @@ void CLightCycleMgr::HandleClientMessage(HCLIENT hSender, ILTMessage_Read* pMsg)
 	switch (nSubMsg)
 	{
 		case LCI_TRAIL_START:
-			RestartTrail(hPlayer, pMsg->ReadLTVector());
-			break;
+		{
+			LTVector vStart = pMsg->ReadLTVector();
+			if (m_bDebug && pCyclist->bAwaitClientStart && pCyclist->vLastPoint.DistSqr(vStart) > 100.0f * 100.0f)
+			{
+				g_pLTServer->CPrint("LTCYCLE the server point of %s was (%.0f %.0f), the client starts at (%.0f %.0f)", ObjName(hPlayer).szName,
+					pCyclist->vLastPoint.x, pCyclist->vLastPoint.z, vStart.x, vStart.z);
+			}
+			pCyclist->bAwaitClientStart = false;
+			RestartTrail(hPlayer, vStart);
+		}
+		break;
 
 		case LCI_TRAIL_CORNER:
 			AddCorner(hPlayer, pMsg->ReadLTVector());

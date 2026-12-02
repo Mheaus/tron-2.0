@@ -137,6 +137,8 @@ class CLightCycleMgr
 			bool				bSent;
 			// LCI_REZ_IN waits for the add message.
 			bool				bRezInPending;
+			// A cycle that its client moves waits for LCI_TRAIL_START: before it, the server position can be stale.
+			bool				bAwaitClientStart;
 			// LT_DEBUG_LIGHTCYCLE: the last corner and the speed sample.
 			float				fLastCornerTime;
 			LTVector			vLastCorner;
