@@ -4,7 +4,7 @@
 
 #include "bdefs.h"
 #include "videomgr.h"
-#include "render.h"
+#include "renderstruct.h"
 
 #include <AL/al.h>
 #include <AL/alc.h>
@@ -25,6 +25,9 @@ extern "C" {
 #include <deque>
 #include <string>
 #include <vector>
+
+// render.h defines R_OK, which unistd.h also defines.
+extern RenderStruct g_Render;
 
 namespace {
 
@@ -199,6 +202,7 @@ private:
 
     bool m_bStarted = false;
     bool m_bFinished = false;
+    std::chrono::steady_clock::time_point m_FirstTick;
     std::chrono::steady_clock::time_point m_LastTick;
     double m_fClock = 0.0;
 
@@ -404,8 +408,9 @@ void FFmpegVideoInst::Finish(const char *pReason)
     if (m_bFinished)
         return;
     m_bFinished = true;
-    dsi_ConsolePrint("Video: end %s (%s), %d frames, %d of them not drawn, %.2f s of sound, %d sound underruns",
-        m_Name.c_str(), pReason, m_nFramesShown, m_nFramesDropped,
+    double played = std::chrono::duration<double>(std::chrono::steady_clock::now() - m_FirstTick).count();
+    dsi_ConsolePrint("Video: end %s (%s) after %.2f s, %d frames, %d of them not drawn, %.2f s of sound, %d sound underruns",
+        m_Name.c_str(), pReason, played, m_nFramesShown, m_nFramesDropped,
         m_nSampleRate ? (double)m_nSamplesQueued / m_nSampleRate : 0.0, m_nUnderruns);
 }
 
@@ -585,7 +590,7 @@ LTRESULT FFmpegVideoInst::DrawVideo()
     if (!m_bStarted)
     {
         m_bStarted = true;
-        m_LastTick = std::chrono::steady_clock::now();
+        m_FirstTick = m_LastTick = std::chrono::steady_clock::now();
     }
     if (!m_bFinished)
     {
@@ -593,9 +598,9 @@ LTRESULT FFmpegVideoInst::DrawVideo()
         UpdateAudio();
     }
 
-    if (!r_IsRenderInitted())
+    if (!g_Render.m_bInitted)
         return LT_OK;
-    IDirect3DDevice9 *pDevice = r_GetRenderStruct()->GetD3DDevice();
+    IDirect3DDevice9 *pDevice = g_Render.GetD3DDevice();
     if (!pDevice || !m_pShown)
         return LT_OK;
     if (m_pTextureDevice != pDevice)
@@ -646,7 +651,7 @@ bool FFmpegVideoInst::UploadFrame(IDirect3DDevice9 *pDevice)
 
 void FFmpegVideoInst::DrawFrame(IDirect3DDevice9 *pDevice)
 {
-    RenderStruct *pRender = r_GetRenderStruct();
+    RenderStruct *pRender = &g_Render;
     if (!pRender->IsIn3D() && pRender->Start3D())
     {
         LTRGBColor black;
