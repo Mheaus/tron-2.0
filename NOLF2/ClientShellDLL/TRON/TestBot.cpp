@@ -401,6 +401,8 @@ void CTestBot::UpdateGuard()
 {
 	const std::string& v = m_Current.sVerb;
 	bool bWalk = v == "goto" || v == "enter" || v == "use" || v == "talk" || v == "download";
+	// A guard fight starts the walk again: a download or a take of items in an open window must end first.
+	if ((v == "download" && m_Current.nStage >= 5) || (v == "use" && m_Current.nStage == 7)) bWalk = false;
 	if (!m_bGuard || m_bGuardFight || !bWalk || !IsPlaying() || g_pPlayerMgr->IsPlayerDead())
 	{
 		m_nGuardRequest = 0;
