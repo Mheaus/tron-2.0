@@ -1104,9 +1104,14 @@ void CMoveMgr::HandleFallLand(LTFLOAT fDistFell)
 			if (bPlaySound)
 			{
 				const char* pNormalSounds[] = { "Chars\\Snd\\player\\landing1.wav", "Chars\\Snd\\player\\landing2.wav" };
+#ifdef _TRONBUILD
+				// Retail CSHELL 0x100f5bb1 plays the player landing on a vehicle too.
+				const char** pSounds = pNormalSounds;
+#else
 				const char* pVehicleSounds[] = { "Snd\\vehicle\\snowmobile\\landing1.wav", "Snd\\vehicle\\snowmobile\\landing2.wav" };
 				const char** pSounds = (m_pVehicleMgr->IsVehiclePhysics() ? pVehicleSounds : pNormalSounds);
-				
+#endif
+
 				g_pClientSoundMgr->PlaySoundLocal(pSounds[GetRandom(0,1)], SOUNDPRIORITY_PLAYER_HIGH);
 			}
 		}
