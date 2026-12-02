@@ -123,7 +123,7 @@ LTBOOL CClusterDisc::Setup( CWeapon const *pWeapon, WeaponFireInfo const &info )
 			g_pLTServer->CPrint( "CClusterDisc: no ammo %s, the burst makes no explosion", strAmmo.c_str() );
 		}
 	}
-	else
+	else if ( IsPlayer( info.hFiredFrom ) )
 	{
 		g_pLTServer->CPrint( "CClusterDisc: the shot has no Cluster subroutine version, the burst makes no explosion" );
 	}
