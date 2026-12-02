@@ -56,6 +56,10 @@ CAIHumanStateDeflect::CAIHumanStateDeflect()
 	m_eAnimProp1 = kAP_None;
 	m_eAnimProp2 = kAP_None;
 	m_eAnimProp3 = kAP_None;
+#ifdef _TRONBUILD
+	m_eHoldPosture = kAP_None;
+	m_eHoldDirection = kAP_None;
+#endif
 
 	// By default, there are no special stop conditions
 	m_eStopCondition = DEFLECT_NONE;
@@ -263,8 +267,16 @@ void CAIHumanStateDeflect::Update(void)
 				GetAI()->GetTarget()->SetPushSpeed( GetAI()->GetSpeed() * 2.f );
 			}
 
+#ifdef _TRONBUILD
+			// Retail has no start and end props: the animation table plays the
+			// transitions into and out of HoldDeflect.
+			ChooseHoldProps();
+			SetupDeflection();
+			m_eStateStatus = kSStat_TriplePhaseTwo;
+#else
 			// Advance to the first phase..
 			m_eStateStatus = kSStat_TriplePhaseOne;
+#endif
 		}
 		break;
 
@@ -314,8 +326,12 @@ void CAIHumanStateDeflect::Update(void)
 				// previous phase
 				GetAnimationContext()->SetAnimRate( 1.f );
 				
+#ifdef _TRONBUILD
+				m_eStateStatus = kSStat_StateComplete;
+#else
 				// Advance to the last phase..
 				m_eStateStatus = kSStat_TriplePhaseThree;
+#endif
 			}
 		}
 		break;
@@ -436,6 +452,25 @@ void CAIHumanStateDeflect::UpdateAnimation(void)
 {
 	super::UpdateAnimation();
 
+#ifdef _TRONBUILD
+	if( m_eHoldPosture == kAP_None || m_eHoldDirection == kAP_None )
+	{
+		ChooseHoldProps();
+	}
+	GetAnimationContext()->SetProp( kAPG_Posture, m_eHoldPosture );
+	GetAnimationContext()->SetProp( kAPG_WeaponPosition, kAP_Up );
+	if( m_eStateStatus == kSStat_TriplePhaseTwo )
+	{
+		GetAnimationContext()->SetRandomSeed( m_iAnimRandomSeed );
+		GetAnimationContext()->SetProp( kAPG_WeaponAction, m_eAnimProp2 );
+		GetAnimationContext()->SetProp( kAPG_Direction, m_eHoldDirection );
+	}
+	else
+	{
+		GetAnimationContext()->SetProp( kAPG_WeaponAction, kAP_Aim );
+	}
+	GetAnimationContext()->Lock();
+#else
 	// Set the common flags..
 	GetAnimationContext()->SetProp( kAPG_Posture, kAP_Stand );
 	GetAnimationContext()->SetProp( kAPG_WeaponPosition, kAP_Up );
@@ -470,4 +505,22 @@ void CAIHumanStateDeflect::UpdateAnimation(void)
 	// Always lock the animation.  Let the caller handle unlocking later
 	// if the animation ends.
 	GetAnimationContext()->Lock();
+#endif
 }
+
+#ifdef _TRONBUILD
+void CAIHumanStateDeflect::ChooseHoldProps()
+{
+	m_eHoldPosture = GetAnimationContext()->GetCurrentProp( kAPG_Posture );
+	if( m_eHoldPosture == kAP_None || m_eHoldPosture == kAP_Any )
+	{
+		m_eHoldPosture = kAP_Stand;
+	}
+
+	m_eHoldDirection = GetAnimationContext()->GetCurrentProp( kAPG_Direction );
+	if( m_eHoldDirection == kAP_None || m_eHoldDirection == kAP_Any )
+	{
+		m_eHoldDirection = ( GetRandom( 0.0f, 1.0f ) > 0.5f ) ? kAP_Left : kAP_Right;
+	}
+}
+#endif
