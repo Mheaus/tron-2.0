@@ -244,8 +244,8 @@ class CTestBot
 			float		fLastEscape;
 			std::map<std::string, float>	mapLocked;	// the start of the locked fire animation of each AI in one
 			std::map<std::string, int>	mapFlying;	// the projectiles of each AI in the air
-			// The first impact of each disc of the player, from the server: throws, wall, enemy, other character, other.
-			int			aImpacts[5], aImpactBase[5];
+			// The first impact of each disc of the player, from the server: throws, wall, enemy, other character, other, enemy blocked.
+			int			aImpacts[6], aImpactBase[6];
 			bool		bImpactBase;
 			// The server test of the line of the next throw (fireline): the aim point, the answer for the eye and for one step
 			// to each side (0 clear, 1 in the way), and its time.
