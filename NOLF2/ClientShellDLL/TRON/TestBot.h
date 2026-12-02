@@ -305,6 +305,7 @@ class CTestBot
 		void	UpdateGuard();
 		bool		m_bGuard;
 		float		m_fGuardRadius;
+		bool		m_bGuardNoRezzer;	// "guard on <radius> norezzer": the guard fights go to no security rezzer
 		uint32		m_nGuardRequest;
 		float		m_fGuardPoll;
 		float		m_fGuardQuietUntil;
@@ -403,6 +404,7 @@ class CTestBot
 		float		m_fMaxClimb;	// the highest ledge that a jump reaches: the planner climbs it
 		float		m_fMaxGap;		// the longest jump over a gap: the planner jumps it
 		bool		m_bRun;			// "speed run": the player runs, whatever the "Always run" option
+		bool		m_bCrouch;		// "speed crouch": the player walks crouched, with the lowest footstep volume
 		int			m_nAIPaths;		// the AI volume paths that the bot walked
 		int			m_nFallbacks;	// the grid paths where the AI volume path did not serve
 		int			m_nPathFails;	// the walks that failed
