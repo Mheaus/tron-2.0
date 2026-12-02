@@ -4,7 +4,8 @@
 // Environment:
 //   PLAYWRIGHT_DIR   folder that holds node_modules/playwright (default /opt/pw/, the Docker image)
 //   BROWSER_CDP      path of a Chrome binary: start it headed in the background (macOS `open -g`, so it
-//                    does not take the focus) with BROWSER_PROFILE, and connect over CDP
+//                    does not take the focus) with BROWSER_PROFILE, and connect over CDP;
+//                    HOST_WINDOW=<w>,<h> sets its window size (default 1100,900)
 //   BROWSER_FIREFOX  1: the installed Firefox over WebDriver BiDi (Playwright channel moz-firefox), with
 //                    BROWSER_PROFILE; HEADLESS=1 hides its window
 import { createRequire } from 'node:module';
@@ -36,7 +37,7 @@ async function connectBackgroundChrome(binary) {
   const app = binary.replace(/\/Contents\/MacOS\/.*$/, '');
   console.log(process.env.HOST_AUDIO === '1' ? 'harness: HOST_AUDIO=1, the page sound is on' : 'harness: Chrome starts with --mute-audio');
   execFileSync('open', ['-g', '-n', '-a', app, '--args', `--remote-debugging-port=${port}`, `--user-data-dir=${userDataDir}`,
-    '--window-size=1100,900', ...HEADED_ARGS, ...launchArgs, 'about:blank']);
+    `--window-size=${process.env.HOST_WINDOW || '1100,900'}`, ...HEADED_ARGS, ...launchArgs, 'about:blank']);
   for (let i = 0; i < 100; i++) {
     try {
       const browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`);
@@ -50,7 +51,7 @@ async function connectBackgroundChrome(binary) {
 
 // CPU profile of the engine Worker for ms milliseconds, over the browser's CDP endpoint (BROWSER_CDP only).
 // Playwright gives no CDP session for a Worker, so this attaches to the Worker target directly.
-async function profileWorker(ms, top = 40) {
+async function browserCdp(onEvent = () => {}) {
   const port = Number(process.env.CDP_PORT || 39222);
   const { webSocketDebuggerUrl } = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json();
   const ws = new WebSocket(webSocketDebuggerUrl);
@@ -59,12 +60,17 @@ async function profileWorker(ms, top = 40) {
   const pending = new Map();
   ws.onmessage = ({ data }) => {
     const m = JSON.parse(data);
-    if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); }
+    if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); } else if (m.method) onEvent(m);
   };
   const send = (method, params = {}, sessionId) => new Promise((r) => {
     pending.set(++id, r);
     ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
   });
+  return { ws, send };
+}
+
+async function profileWorker(ms, top = 40) {
+  const { ws, send } = await browserCdp();
   const { result: { targetInfos } } = await send('Target.getTargets');
   const target = targetInfos.find((t) => t.type === 'worker' && t.url.includes('engine-worker'));
   if (!target) throw new Error('no engine worker target');
@@ -90,6 +96,78 @@ async function profileWorker(ms, top = 40) {
     record(`profile: ${(100 * n / total).toFixed(1).padStart(5)}%  ${name}`);
   }
   return profile;
+}
+
+// Chrome trace of the whole browser for ms milliseconds (BROWSER_CDP only). Logs the busy time of each
+// thread and the slowest event names of the GPU process, and writes the trace for chrome://tracing.
+async function traceBrowser(ms, file, top = 25) {
+  const events = [];
+  let done;
+  const finished = new Promise((r) => { done = r; });
+  const { ws, send } = await browserCdp((m) => {
+    if (m.method === 'Tracing.dataCollected') events.push(...m.params.value);
+    if (m.method === 'Tracing.tracingComplete') done();
+  });
+  const categories = ['toplevel', 'gpu', 'gpu.angle', 'gpu.service', 'viz', 'cc', 'blink', 'v8',
+    'disabled-by-default-gpu.service', 'disabled-by-default-devtools.timeline'];
+  await send('Tracing.start', { transferMode: 'ReportEvents', traceConfig: { includedCategories: categories } });
+  await new Promise((r) => setTimeout(r, ms));
+  await send('Tracing.end');
+  await finished;
+  ws.close();
+  fs.writeFileSync(file, JSON.stringify({ traceEvents: events }));
+  const names = new Map();
+  for (const e of events) {
+    if (e.ph === 'M' && e.name === 'thread_name') names.set(`${e.pid}:${e.tid}`, e.args.name);
+    if (e.ph === 'M' && e.name === 'process_name') names.set(`${e.pid}`, e.args.name);
+  }
+  // Busy time of a thread: the sum of its outermost complete events.
+  const byThread = new Map();
+  for (const e of events.filter((x) => x.ph === 'X' && x.dur).sort((a, b) => a.ts - b.ts)) {
+    const key = `${e.pid}:${e.tid}`;
+    const t = byThread.get(key) ?? { end: 0, busy: 0, byName: new Map() };
+    if (e.ts >= t.end) { t.busy += e.dur; t.end = e.ts + e.dur; }
+    t.byName.set(e.name, (t.byName.get(e.name) ?? 0) + e.dur);
+    byThread.set(key, t);
+  }
+  record(`trace: ${events.length} events over ${ms} ms, busy time per thread:`);
+  const threads = [...byThread].sort((a, b) => b[1].busy - a[1].busy).slice(0, 8);
+  for (const [key, t] of threads) {
+    const label = `${names.get(key.split(':')[0]) ?? '?'}/${names.get(key) ?? key}`;
+    record(`trace: ${(100 * t.busy / 1000 / ms).toFixed(1).padStart(5)}%  ${label}`);
+  }
+  for (const [key, t] of threads.slice(0, 3)) {
+    const label = `${names.get(key.split(':')[0]) ?? '?'}/${names.get(key) ?? key}`;
+    for (const [name, us] of [...t.byName].sort((a, b) => b[1] - a[1]).slice(0, top)) {
+      record(`trace: ${label} ${(us / 1000).toFixed(0).padStart(7)} ms  ${name}`);
+    }
+  }
+}
+
+// CPU time per frame of each browser process type, over `windows` frame loop reports (BROWSER_CDP only).
+// A software renderer runs in the GPU process. Its CPU time per frame still grows with the load of the
+// machine (contended worker threads), so compare runs made at the same time.
+async function cpuPerFrame(windows) {
+  const { ws, send } = await browserCdp();
+  const sample = async () => {
+    const { result } = await send('SystemInfo.getProcessInfo');
+    const byType = {};
+    for (const p of result.processInfo) byType[p.type] = (byType[p.type] ?? 0) + p.cpuTime;
+    return byType;
+  };
+  const frameCount = (line) => Number(/frame loop: (\d+) frames/.exec(line)[1]);
+  let line = await waitFor(/frame loop: \d+ frames/, 30000, lines.length);
+  let before = await sample();
+  for (let i = 0; i < windows; i++) {
+    const next = await waitFor(/frame loop: \d+ frames/, 30000, lines.length);
+    const after = await sample();
+    const frames = frameCount(next) - frameCount(line);
+    const parts = Object.keys(after).sort().map((t) => `${t} ${(1000 * (after[t] - (before[t] ?? 0)) / frames).toFixed(1)}`);
+    record(`cpu: ${frames} frames, CPU ms per frame: ${parts.join(', ')}`);
+    line = next;
+    before = after;
+  }
+  ws.close();
 }
 
 let context;
@@ -226,6 +304,8 @@ for (const step of scenario.steps) {
       const profile = await profileWorker(step.profile);
       fs.writeFileSync(path.join(shotsDir, 'worker.cpuprofile'), JSON.stringify(profile));
     }
+    if (step.cpu) await cpuPerFrame(step.cpu);
+    if (step.trace) await traceBrowser(step.trace, path.join(shotsDir, 'browser.trace.json'));
     if (step.exec) record(`harness: exec ${step.exec.join(' ')}: ${execFileSync(step.exec[0], step.exec.slice(1)).toString().trim()}`);
     if (step.eval) {
       const value = await page.evaluate(step.eval);

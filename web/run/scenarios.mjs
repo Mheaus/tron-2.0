@@ -300,10 +300,40 @@ export const SCENARIOS = {
     steps: [{ waitFor: /input: the engine wants the pointer/, timeout: 120000 }],
   },
 
+  // CPU time per frame of each Chrome process (BROWSER_CDP only), over three 10 s windows after 15 s.
+  'menu-cpu': {
+    steps: [{ waitFor: /screen: ScreenMain/ }, { wait: 15000, cpu: 3 }],
+  },
+  'm0101-cpu': {
+    query: '?arg=%2Brunworld&arg=worlds/retailsingleplayer/m01-01',
+    steps: [{ waitFor: /input: the engine wants the pointer/, timeout: 180000 }, { wait: 15000, cpu: 3 }],
+  },
+  'm0102-cpu': {
+    query: '?arg=%2Brunworld&arg=worlds/retailsingleplayer/m01-02',
+    steps: [{ waitFor: /input: the engine wants the pointer/, timeout: 180000 }, { wait: 15000, cpu: 3 }],
+  },
+
+  // A 5 s Chrome trace (BROWSER_CDP only) in the menu, m01-01 and m01-02: busy time of each browser
+  // thread and the slowest GPU process events. For a software renderer, see web/README.md.
+  'menu-trace': {
+    runFull: true,
+    steps: [{ waitFor: /screen: ScreenMain/ }, { wait: 20000, trace: 5000 }],
+  },
+  'm0101-trace': {
+    query: '?arg=%2Brunworld&arg=worlds/retailsingleplayer/m01-01',
+    runFull: true,
+    steps: [{ waitFor: /input: the engine wants the pointer/, timeout: 180000 }, { wait: 20000, trace: 5000 }],
+  },
+  'm0102-trace': {
+    query: '?arg=%2Brunworld&arg=worlds/retailsingleplayer/m01-02',
+    runFull: true,
+    steps: [{ waitFor: /input: the engine wants the pointer/, timeout: 180000 }, { wait: 20000, trace: 5000 }],
+  },
+
   'm0102-perf': {
     query: '?arg=%2Brunworld&arg=worlds/retailsingleplayer/m01-02',
     runFull: true,
-    steps: [{ waitFor: /input: the engine wants the pointer/, timeout: 120000 }, { wait: 15000, shot: 'm0102' }],
+    steps: [{ waitFor: /input: the engine wants the pointer/, timeout: 180000 }, { wait: 15000, shot: 'm0102' }],
   },
 
   // m01-01: F1 opens the subroutines screen (default binding of the Subroutines action), Escape goes back,
