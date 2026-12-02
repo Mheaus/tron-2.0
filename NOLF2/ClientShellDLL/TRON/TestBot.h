@@ -189,6 +189,7 @@ class CTestBot
 			bool		bNotPlayingLogged;
 		};
 		FightData	m_Fight;
+		float		m_fAreaKeepMax;	// the most that this fight backs off from an area damage projectile (fight areakeep <units>)
 		Status	UpdateFight(Command& cmd, std::string& sResult);
 		Status	UpdateFightStep(Command& cmd, std::string& sResult);
 		void	ReadThreats();

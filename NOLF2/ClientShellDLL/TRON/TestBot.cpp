@@ -50,6 +50,7 @@ namespace
 	const int kAIWeaponMelee		= 2;		// kAIWeap_Melee of the server
 	const float kAreaKeepMax		= 600.0f;	// the most that the fight backs off from an area damage projectile
 	const float kLeash				= 500.0f;	// the fight backs off and strafes only this far from its start: a pad or a ledge can be behind
+	const float kEdgeMargin			= 80.0f;	// in a fight, a drop nearer than this makes the player step away from the edge
 	const float kStepUp				= 40.0f;	// a waypoint higher than the feet by this is a climb: the bot jumps
 	const float kGapDrop			= 160.0f;	// no floor this far under the next step is a gap: the bot jumps
 	const int kUseStands			= 4;		// use: the faces of the object that it tries to aim from
@@ -236,6 +237,7 @@ CTestBot::CTestBot()
 	m_bSetView = false;
 	m_fYaw = m_fPitch = 0.0f;
 	m_fMaxClimb = 70.0f;
+	m_fAreaKeepMax = kAreaKeepMax;
 	m_fMaxGap = 64.0f;
 	m_nAIPaths = 0;
 	m_nFallbacks = 0;
@@ -3001,6 +3003,22 @@ CTestBot::Status CTestBot::UpdateFight(Command& cmd, std::string& sResult)
 			LTVector vPad = vPos + LTVector(sinf(fYaw), 0.0f, cosf(fYaw)) * (fAhead + 56.0f);
 			if (m_abHeld[s_anMoves[i]] && TestBotNav::PadAt(vPad.x, vPos.y - vDims.y, vPad.z)) m_abHeld[s_anMoves[i]] = false;
 		}
+		// A hit pushes the player: near an edge, the fight first steps away from it.
+		LTVector vAway(0.0f, 0.0f, 0.0f);
+		for (int nDir = 0; nDir < 8; ++nDir)
+		{
+			float fDirYaw = (float)nDir * MATH_PI / 4.0f;
+			LTVector vDir(sinf(fDirYaw), 0.0f, cosf(fDirYaw));
+			if (!HasFloorAhead(vDir, 64.0f, kEdgeMargin)) vAway -= vDir;
+		}
+		if (vAway.MagSqr() > 0.01f)
+		{
+			float fRel = atan2f(vAway.x, vAway.z) - m_fYaw;
+			float fFwd = cosf(fRel), fRight = sinf(fRel);
+			for (int i = 0; i < 4; ++i) m_abHeld[s_anMoves[i]] = false;
+			if (fabsf(fFwd) > 0.38f) Hold(fFwd > 0.0f ? COMMAND_ID_FORWARD : COMMAND_ID_REVERSE);
+			if (fabsf(fRight) > 0.38f) Hold(fRight > 0.0f ? COMMAND_ID_STRAFE_RIGHT : COMMAND_ID_STRAFE_LEFT);
+		}
 		if (fSpeed > 50.0f && !HasFloorAhead(vVel / fSpeed, 64.0f, fAhead))
 		{
 			// Brake: hold the move against the speed.
@@ -3028,6 +3046,11 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 	}
 	if (cmd.nStage == 0)
 	{
+		m_fAreaKeepMax = kAreaKeepMax;
+		for (size_t i = 0; i + 1 < a.size(); ++i)
+		{
+			if (Lower(a[i]) == "areakeep") m_fAreaKeepMax = (float)atof(a[i + 1].c_str());
+		}
 		cmd.nStage = 1;
 		HOBJECT hNone = LTNULL;
 		m_Fight = FightData();
@@ -3428,7 +3451,7 @@ float CTestBot::AreaKeepDistance(const ThreatInfo* pThreat, float fPlayerRadius)
 	if (fRun < 1.0f) return 0.0f;
 	// The threats come 5 times a second: the bot sees a projectile up to 0.2 s after the shot.
 	float fFlight = ((float)pThreat->nAreaRadius + fPlayerRadius) / fRun + 0.2f;
-	return LTMIN((float)pThreat->nProjectileSpeed * fFlight, kAreaKeepMax);
+	return LTMIN((float)pThreat->nProjectileSpeed * fFlight, m_fAreaKeepMax);
 }
 
 bool CTestBot::InLeash(const LTVector& vDir) const
