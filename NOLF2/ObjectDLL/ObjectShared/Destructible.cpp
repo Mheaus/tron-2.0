@@ -522,7 +522,43 @@ void CDestructible::Update()
 	{
 		UpdateProgressiveDamage();
 	}
+
+#ifdef _TRONBUILD
+	KeepPlainWorldModelUpdating();
+#endif
 }
+
+#ifdef _TRONBUILD
+// A plain WorldModel never updates, so its progressive damage never ticks.
+// The m02-02 note 8192 says the PRod, which does only progressive damage, destroys the Encryption Keys.
+void CDestructible::KeepPlainWorldModelUpdating()
+{
+	if (!m_hObject) return;
+
+	char szClass[32];
+	HCLASS hClass = g_pLTServer->GetObjectClass(m_hObject);
+	if (!hClass || g_pLTServer->GetClassName(hClass, szClass, sizeof(szClass)) != LT_OK ||
+		strcmp(szClass, "WorldModel") != 0)
+	{
+		return;
+	}
+
+	bool bActive = false;
+	for (int i=0; i < MAX_PROGRESSIVE_DAMAGE; i++)
+	{
+		if (m_ProgressiveDamage[i].fDuration > 0.0f)
+		{
+			bActive = true;
+			break;
+		}
+	}
+
+	// As GameBase::SetNextUpdate: an object without updates is inactive.
+	bActive = bActive && !m_bDead;
+	g_pLTServer->SetNextUpdate(m_hObject, bActive ? UPDATE_NEXT_FRAME : UPDATE_NEVER);
+	g_pLTServer->SetObjectState(m_hObject, bActive ? OBJSTATE_ACTIVE : OBJSTATE_INACTIVE);
+}
+#endif
 
 // ----------------------------------------------------------------------- //
 //
@@ -1092,6 +1128,9 @@ void CDestructible::HandleDamage(LPBASECLASS pObject, HOBJECT hSender, ILTMessag
 	if (damage.fDuration > 0.0f)
 	{
 		AddProgressiveDamage(damage);
+#ifdef _TRONBUILD
+		KeepPlainWorldModelUpdating();
+#endif
 	}
 	else
 	{

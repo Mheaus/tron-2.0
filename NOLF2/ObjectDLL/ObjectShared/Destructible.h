@@ -198,6 +198,9 @@ class CDestructible : public IAggregate
 		void ClearProgressiveDamage( DamageFlags nDamageFlags );
 		LTBOOL IsTakingProgressiveDamage( DamageType DT );
 #ifdef _TRONBUILD
+		void KeepPlainWorldModelUpdating();
+#endif
+#ifdef _TRONBUILD
 		bool IsTakingProgressiveDamageFrom( DamageType DT, HOBJECT hDamager );
 #endif
 

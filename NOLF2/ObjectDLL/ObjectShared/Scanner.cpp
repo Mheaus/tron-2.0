@@ -263,6 +263,13 @@ CScanner::CScanner() : Prop()
 
 CScanner::~CScanner()
 {
+#ifdef _TRONBUILD
+	// A "remove" message deletes the object without a death: leave the sensing list here.
+	if (g_pLTServer && g_pAIStimulusMgr && m_bSensing)
+	{
+		EnableSensing(LTFALSE);
+	}
+#endif
 	FREE_HSTRING(m_hstrDestroyedFilename);
 	FREE_HSTRING(m_hstrDestroyedSkin);
 	FREE_HSTRING(m_hstrSpotCommand);

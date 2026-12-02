@@ -81,6 +81,9 @@ VarTrack	g_vtFallDamageMinHeight;
 VarTrack	g_vtFallDamageMaxHeight;
 VarTrack	g_vtFallDamageMin;
 VarTrack	g_vtFallDamageMax;
+#ifdef _TRONBUILD
+VarTrack	g_vtUseJumpHeightInFallDamage;
+#endif
 
 VarTrack	g_vtCamLandMoveDist;
 VarTrack	g_vtCamLandDownTime;
@@ -183,10 +186,19 @@ LTBOOL CMoveMgr::Init()
 {
 	m_CV_SpectatorSpeedMul.Init(g_pLTClient, "SpectatorSpeedMul", NULL, 1.0f);
 
+#ifdef _TRONBUILD
+	// Retail Tron CSHELL defaults.
+	g_vtFallDamageMinHeight.Init(g_pLTClient, "FallDamageMinHeight", LTNULL, 300.0f);
+	g_vtFallDamageMaxHeight.Init(g_pLTClient, "FallDamageMaxHeight", LTNULL, 620.0f);
+	g_vtFallDamageMin.Init(g_pLTClient, "FallDamageMin", LTNULL, 1.0f);
+	g_vtFallDamageMax.Init(g_pLTClient, "FallDamageMax", LTNULL, 400.0f);
+	g_vtUseJumpHeightInFallDamage.Init(g_pLTClient, "UseJumpHeightInFallDamage", LTNULL, 0.0f);
+#else
  	g_vtFallDamageMinHeight.Init(g_pLTClient, "FallDamageMinHeight", LTNULL, 300.0f);
     g_vtFallDamageMaxHeight.Init(g_pLTClient, "FallDamageMaxHeight", LTNULL, 500.0f);
     g_vtFallDamageMin.Init(g_pLTClient, "FallDamageMin", LTNULL, 5.0f);
     g_vtFallDamageMax.Init(g_pLTClient, "FallDamageMax", LTNULL, 500.0f);
+#endif
 
     g_vtCamLandMinHeight.Init(g_pLTClient, "CamLandMinHeight", LTNULL, 50.0f);
     g_vtCamLandMoveDist.Init(g_pLTClient, "CamLandMoveDist", LTNULL, -15.0f);
@@ -816,6 +828,13 @@ void CMoveMgr::UpdateOnGround()
 
         LTFLOAT fDistFell = m_fLastOnGroundY - vPos.y;
 		m_fLastOnGroundY = vPos.y;
+#ifdef _TRONBUILD
+		// Retail: the landing of a jump always gives the camera bob.
+		if (m_bJumped && fDistFell < g_vtCamLandMinHeight.GetFloat())
+		{
+			fDistFell = g_vtCamLandMinHeight.GetFloat();
+		}
+#endif
 
 		if (fDistFell > 1.0f && !m_bBodyOnLadder)
 		{
@@ -867,7 +886,13 @@ void CMoveMgr::UpdateOnGround()
 			// If we're moving up (i.e., jumping, on a lift, etc.), update
 			// our last on ground y pos...
 
+#ifdef _TRONBUILD
+			// Retail: by default, the rise of a jump does not add to the fall height.
+			bool bCountRise = (g_vtUseJumpHeightInFallDamage.GetFloat() != 0.0f) || !m_bJumped;
+			if (bCountRise && vPos.y > m_fLastOnGroundY)
+#else
 			if (vPos.y > m_fLastOnGroundY)
+#endif
 			{
 				m_fLastOnGroundY = vPos.y;
 			}
@@ -995,7 +1020,11 @@ void CMoveMgr::HandleFallLand(LTFLOAT fDistFell)
 	float fFallDamageMin = g_vtFallDamageMin.GetFloat();
 	float fFallDamageMax = g_vtFallDamageMax.GetFloat();
 
+#ifdef _TRONBUILD
+	if (fDistFell >= fMinLandHeight)
+#else
 	if (fDistFell > fMinLandHeight)
+#endif
 	{
 		// Adjust camera...
 
@@ -1011,7 +1040,11 @@ void CMoveMgr::HandleFallLand(LTFLOAT fDistFell)
 		{
 			float fHeightRange = fDamageMaxHeight - fDamageMinHeight;
 			float fDamageRange = fFallDamageMax - fFallDamageMin;
+#ifdef _TRONBUILD
+			float fDamage = fFallDamageMin + fDamageRange * WaveFn_SlowOn((fDistFell - fDamageMinHeight) / fHeightRange);
+#else
 			float fDamage = fFallDamageMin + fDamageRange * (fDistFell - fDamageMinHeight) / fHeightRange;
+#endif
 
 			// Send damage message to server...
 
