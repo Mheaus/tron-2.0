@@ -126,6 +126,8 @@ class CVersionMgr
 		static const TSaveVersion	kSaveVersion__TronWeaponLock;
 		// Tron port saves from this version on store the Corrode damage of a projectile.
 		static const TSaveVersion	kSaveVersion__TronProjectileCorrode;
+		// Tron port saves from this version on store the fly time of an exploded body.
+		static const TSaveVersion	kSaveVersion__TronBodyExplodeFlyTime;
 #endif
 	private:
 		static const TSaveVersion	kSaveVersion__CurrentBuild;
