@@ -86,7 +86,11 @@ const char* g_szArrowBackDeath = "DArrowBack";
 static const char* s_szArrowBackSlump = "arrowfallBack";
 
 CVarTrack g_vtBodyExplosionVelMultiplier;
+#ifdef _TRONBUILD
+float g_kfDefaultBodyExplosionVelocity = 1.0f;
+#else
 float g_kfDefaultBodyExplosionVelocity = 3.0f;
+#endif
 
 // ----------------------------------------------------------------------- //
 //
