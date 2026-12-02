@@ -78,6 +78,7 @@ void CLightCycleSinglePlayerMissionMgr::SetWave(uint8 nWave)
 		}
 	}
 	pButes->SetGameSettings(pButes->GetGameSpeedScalar(nSpeedId), pButes->GetTrailLengthValue(nTrailId));
+	pButes->SetColorMods(m_nMode != kLCGameMode_None);
 	g_pLTServer->CPrint("LightCycleGame: wave %d of %d, speed %d (x%.2f), trail %d (%.0f)", (int)nWave + 1, (int)m_nWaveCount,
 		nSpeedId, pButes->GetSpeedScalar(), nTrailId, pButes->GetTrailLengthValue(nTrailId));
 }

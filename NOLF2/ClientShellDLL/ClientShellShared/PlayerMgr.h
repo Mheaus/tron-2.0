@@ -319,6 +319,11 @@ protected:
 
 
 	void	HandleRespawn();
+#ifdef _TRONBUILD
+	void	StartDeathFX();
+	void	StopDeathFX();
+	void	UpdateDead();
+#endif
 
 	virtual void InitTargetMgr();
 
@@ -447,6 +452,10 @@ protected:
 
     float       m_fEarliestRespawnTime;
 	bool		m_bCancelRevive;
+#ifdef _TRONBUILD
+	// The ClientButes.txt [Player] DeathFX. The death lasts until this effect ends.
+	CLIENTFX_LINK	m_DeathFXLink;
+#endif
 
     uint16      m_nPlayerInfoChangeFlags;
     float		m_fPlayerInfoLastSendTime;

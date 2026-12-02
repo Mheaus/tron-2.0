@@ -41,7 +41,7 @@ const env = {
   LT_GL_DUMP: frame, LT_GL_DUMP_EVERY: process.env.DUMP_EVERY ?? "10",
 };
 const args = ["-rez", "GameDLL.rez", "-rez", "Gamep3.rez", "-rez", "Gamep4.rez", "-rez", "gamep5.rez",
-  "-rez", "gamep6.rez", "+TimeScale", process.env.TS ?? "4"];
+  "-rez", "gamep6.rez", "+TimeScale", process.env.TS ?? "4", "+DisableMovies", "1"];
 if (world.startsWith("load:")) args.push("+load", world.slice(5));
 else args.push("+runworld", "worlds/retailsingleplayer/" + world);
 

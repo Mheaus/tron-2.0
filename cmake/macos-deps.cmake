@@ -91,3 +91,24 @@ foreach(_f libEGL.dylib libGLESv2.dylib)
   endif()
 endforeach()
 set(ANGLE_GLESV2_LIBRARY "${_angle_out}/libGLESv2.dylib")
+
+# FFmpeg with the Bink decoders only (LGPL 2.1 or later, shared libraries), for the startup movies.
+# docker/linux/ffmpeg-bink.sh downloads the pinned release, checks it and builds it.
+set(FFMPEG_BINK_PREFIX "${LT_DEPS_DIR}/ffmpeg-bink" CACHE PATH "Install folder of the FFmpeg Bink build")
+if(NOT EXISTS "${FFMPEG_BINK_PREFIX}/lib/libavformat.dylib")
+  message(STATUS "Building FFmpeg (Bink decoders only) in ${FFMPEG_BINK_PREFIX}")
+  execute_process(COMMAND bash "${CMAKE_SOURCE_DIR}/docker/linux/ffmpeg-bink.sh"
+      "${FFMPEG_BINK_PREFIX}" "${LT_DEPS_DIR}/ffmpeg-bink-build"
+    RESULT_VARIABLE _r OUTPUT_FILE "${LT_DEPS_DIR}/ffmpeg-bink-build.log" ERROR_FILE "${LT_DEPS_DIR}/ffmpeg-bink-build.log")
+  if(NOT _r EQUAL 0)
+    message(FATAL_ERROR "FFmpeg build failed, see ${LT_DEPS_DIR}/ffmpeg-bink-build.log")
+  endif()
+endif()
+# The dylibs have the install name @rpath/libX.N.dylib. Lithtech finds them next to itself.
+file(GLOB _ffmpeg_dylibs "${FFMPEG_BINK_PREFIX}/lib/libav*.[0-9]*.dylib")
+foreach(_f ${_ffmpeg_dylibs})
+  get_filename_component(_n "${_f}" NAME)
+  if(_n MATCHES "^libav[a-z]+\\.[0-9]+\\.dylib$")
+    configure_file("${_f}" "${_angle_out}/${_n}" COPYONLY)
+  endif()
+endforeach()

@@ -587,7 +587,13 @@ bool CMissionMgr::HandleMissionFailed()
 	// [KLS 7/28/02] - Interface mgr handles forcing screen fading in
 	// if necessary, doing it here may cause problems...
 	///g_pInterfaceMgr->ForceScreenFadeIn(g_vtScreenFadeInTime.GetFloat());
+#ifdef _TRONBUILD
+	// Retail 0x100eb170: the single player death is the retail string 1011 "END OF LINE.".
+	const int kEndOfLineStringId = 1011;
+	g_pInterfaceMgr->MissionFailed(kEndOfLineStringId);
+#else
 	g_pInterfaceMgr->MissionFailed(IDS_YOUWEREKILLED);
+#endif
 
 	return true;
 }

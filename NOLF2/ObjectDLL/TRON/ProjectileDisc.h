@@ -68,6 +68,10 @@ protected:
 	virtual bool        UpdateDisc();
 
 	virtual void        Detonate( HOBJECT );
+	virtual bool        CanCollide( HOBJECT hObj );
+	virtual void        ProcessCollisions();
+	virtual bool        HandleCollision( CollisionRecord const& rec );
+	bool                DeadlyHit( HOBJECT hObj );
 
 	LTVector			GetReturnToPosition(const LTVector& vOffset);
 

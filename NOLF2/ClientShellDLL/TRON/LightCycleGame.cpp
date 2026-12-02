@@ -393,6 +393,7 @@ void CLightCycleGame::OnGameSettings(ILTMessage_Read* pMsg)
 	m_nWave = pMsg->Readuint8();
 	m_nWaveCount = pMsg->Readuint8();
 	CLightCycleButeMgr::Instance()->SetGameSettings(fScalar, fTrail);
+	CLightCycleButeMgr::Instance()->SetColorMods(GetMode() != kLCGameMode_None);
 	m_nSpeedId = FindValueId(fScalar, true);
 	m_nTrailId = FindValueId(fTrail, false);
 	m_fWaveStartTime = g_pLTClient->GetTime();
@@ -400,6 +401,7 @@ void CLightCycleGame::OnGameSettings(ILTMessage_Read* pMsg)
 
 void CLightCycleGame::OnEnterWorld()
 {
+	CLightCycleButeMgr::Instance()->SetColorMods(GetMode() != kLCGameMode_None);
 	if (GetMode() == kLCGameMode_None)
 	{
 		CLightCycleButeMgr::Instance()->SetGameSettings(1.0f, 0.0f);

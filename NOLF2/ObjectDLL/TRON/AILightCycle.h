@@ -146,6 +146,7 @@ class AILightCycle : public GameBase, public ILightCycleRider
 		float				m_fHeldTime;
 		bool				m_bSideToggle;
 		float				m_fCurSpeed;
+		float				m_fNextThink;
 };
 
 #endif // __AI_LIGHT_CYCLE_H__
