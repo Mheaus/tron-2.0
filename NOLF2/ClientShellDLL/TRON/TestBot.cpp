@@ -48,8 +48,9 @@ namespace
 	const float kRetreatReach		= 900.0f;	// the fight retreats only to a core dump this near: a far one leaves the enemies at the back
 	const float kMinItemHealth		= 5.0f;		// the fight retreats only to a core dump that gives this much health or more
 	const int kAIWeaponMelee		= 2;		// kAIWeap_Melee of the server
-	const float kAreaKeepMax		= 800.0f;	// the most that the fight backs off from an area damage projectile
+	const float kAreaKeepMax		= 600.0f;	// the most that the fight backs off from an area damage projectile
 	const float kLeash				= 500.0f;	// the fight backs off and strafes only this far from its start: a pad or a ledge can be behind
+	const float kChaseLeash			= 1200.0f;	// the fight chases only an enemy this near its start, as an AI guards its post
 	const float kStepUp				= 40.0f;	// a waypoint higher than the feet by this is a climb: the bot jumps
 	const float kGapDrop			= 160.0f;	// no floor this far under the next step is a gap: the bot jumps
 	const int kUseStands			= 4;		// use: the faces of the object that it tries to aim from
@@ -864,8 +865,7 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 			aPath.clear();
 			if (!FallBackToGrid(move, sWhyNot, aPath))
 			{
-				// Two parts of the AI volume graph: a force field or a disabled volume closes the way now. A straight line crosses it.
-				if (move.bNoStraight || sWhyNot.find("two parts of the AI volume graph") != std::string::npos)
+				if (move.bNoStraight)
 				{
 					move.sNote = sWhyNot + "; " + move.sNote;
 					move.eState = Mover::kFailed;
@@ -3017,6 +3017,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		LTVector vStartPos, vStartDims;
 		GetPlayerPos(vStartPos, vStartDims);
 		m_Fight.vStart = vStartPos;
+		m_Fight.fNotPlaying = -1.0f;
 		m_Fight.nThreatRequest = m_Fight.nCoverRequest = 0;
 		m_Fight.fThreatTime = m_Fight.fCoverTime = -100.0f;
 		m_Fight.bThreatAnswer = false;
@@ -3041,7 +3042,17 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		sResult = Format("low health %u of %u (%s)", nHealth, nMax, sCounts.c_str());
 		return kFail;
 	}
-	if (!IsPlaying()) return kRunning;
+	if (!IsPlaying())
+	{
+		if (m_Fight.fNotPlaying < 0.0f) m_Fight.fNotPlaying = fNow;
+		if (fNow - m_Fight.fNotPlaying > 3.0f && !m_Fight.bNotPlayingLogged)
+		{
+			m_Fight.bNotPlayingLogged = true;
+			Log(cmd.sId, "info", "the game is not in play: " + DescribeClient());
+		}
+		return kRunning;
+	}
+	m_Fight.fNotPlaying = -1.0f;
 	ReadThreats();
 	UpdateDamageVolumes(cmd.move, 2.0f);
 	float fHealth = nMax ? (float)nHealth / (float)nMax : 1.0f;
@@ -3131,6 +3142,8 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 	{
 		const ThreatInfo& e = m_Fight.aEnemies[t];
 		if (e.fDist > fRadius) continue;
+		// An enemy far from the post of the fight that cannot shoot the player does not hold the fight.
+		if (!e.bCanShoot && FlatDist(e.vPos, m_Fight.vStart) >= kChaseLeash) continue;
 		nServerEnemies++;
 		if (e.bCanShoot) nShooters++;
 		if (!pNearest || e.fDist < pNearest->fDist) pNearest = &e;
@@ -3366,7 +3379,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 	}
 
 	// The client lists only the characters near it. The server lists each hostile AI: walk to the nearest one.
-	if (pNearest && bChase && fNow >= m_Fight.fNoChaseUntil)
+	if (pNearest && bChase && fNow >= m_Fight.fNoChaseUntil && FlatDist(pNearest->vPos, m_Fight.vStart) < kChaseLeash)
 	{
 		if (cmd.move.eState == Mover::kIdle || cmd.move.eState == Mover::kFailed || cmd.move.eState == Mover::kArrived
 			|| cmd.move.vGoal.Dist(pNearest->vPos) > 200.0f)

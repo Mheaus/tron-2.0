@@ -185,6 +185,8 @@ class CTestBot
 			float		fBigHit;	// the largest loss of health in one hit, as a fraction of the maximum
 			float		fNoChaseUntil;	// no chase before this time: the last chase had no path
 			LTVector	vStart;	// the player position at the start of the fight
+			float		fNotPlaying;	// the start of a time out of play (a window, a cinematic), or -1
+			bool		bNotPlayingLogged;
 		};
 		FightData	m_Fight;
 		Status	UpdateFight(Command& cmd, std::string& sResult);
