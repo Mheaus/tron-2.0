@@ -3453,6 +3453,9 @@ CLUSTERDISCCLASSDATA::CLUSTERDISCCLASSDATA()
 	, nShardsTotalPerturbMin( 0 )
 	, nShardsTotalPerturbMax( 0 )
 	, nShardsTotalPerturbSurge( 0 )
+#ifdef _TRONBUILD
+	, fInitialExplosionSuppressTime( 0.0f )
+#endif
 {
 	szShardWeaponName[ 0 ] = '\0';
 
@@ -3512,6 +3515,10 @@ LTBOOL CLUSTERDISCCLASSDATA::Init( CButeMgr &buteMgr, char *aTagName )
 	nShardsTotalPerturbMin        = buteMgr.GetInt( aTagName, FXBMGR_CLUSTERDISCCLASS_SHARDSTOTALPERTURBMIN );
 	nShardsTotalPerturbMax        = buteMgr.GetInt( aTagName, FXBMGR_CLUSTERDISCCLASS_SHARDSTOTALPERTURBMAX );
 	nShardsTotalPerturbSurge      = buteMgr.GetInt( aTagName, FXBMGR_CLUSTERDISCCLASS_SHARDSTOTALPERTURBSURGE );
+
+#ifdef _TRONBUILD
+	fInitialExplosionSuppressTime = static_cast< LTFLOAT >( buteMgr.GetDouble( aTagName, "InitialExplosionSuppressTime", 0.0 ) );
+#endif
 
 	return LTTRUE;
 }

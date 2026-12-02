@@ -303,6 +303,11 @@ struct CLUSTERDISCCLASSDATA : public DISCCLASSDATA
 	int				nShardsTotalPerturbMin;
 	int				nShardsTotalPerturbMax;
 	int				nShardsTotalPerturbSurge;
+
+#ifdef _TRONBUILD
+	// Retail InitialExplosionSuppressTime: without a hit object, the disc bursts only after this time of flight.
+	float			fInitialExplosionSuppressTime;
+#endif
 };
 
 struct CLUSTERAUTOBURSTDISCCLASSDATA : public CLUSTERDISCCLASSDATA
