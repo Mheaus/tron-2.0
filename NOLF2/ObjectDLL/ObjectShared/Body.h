@@ -212,6 +212,9 @@ class Body : public Prop, public IHitBoxUser
 		void CapNumberOfBodies( );
 
 		void CreateSpecialFX();
+#ifdef _TRONBUILD
+		void ReplaceNonRetailBodyState();
+#endif
 
 	protected :
 
