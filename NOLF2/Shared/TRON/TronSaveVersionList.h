@@ -4,3 +4,4 @@
 TRON_SAVE_VERSION(RezInChase)
 TRON_SAVE_VERSION(BallProximity)
 TRON_SAVE_VERSION(DisplayTimerLoad)
+TRON_SAVE_VERSION(SubDuplicates)

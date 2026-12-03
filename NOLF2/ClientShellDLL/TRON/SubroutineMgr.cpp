@@ -896,6 +896,75 @@ void CSubroutineMgr::RemoveOwnedCopy(const TronSubroutine *pTemplate, bool bFore
 	}
 }
 
+namespace
+{
+	// The copy that the duplicate rule keeps: a clean copy before an infected one, then the highest build, then the installed one.
+	bool IsBetterCopy(const PlayerSubroutine *pA, const PlayerSubroutine *pB)
+	{
+		const bool bCleanA = pA->eState != SUBSTATE_CORRUPT;
+		const bool bCleanB = pB->eState != SUBSTATE_CORRUPT;
+		if (bCleanA != bCleanB)
+			return bCleanA;
+		if (pA->eVersion != pB->eVersion)
+			return pA->eVersion > pB->eVersion;
+		const bool bInstalledA = pA->nSlot >= 0 && pA->nSlot < 100;
+		const bool bInstalledB = pB->nSlot >= 0 && pB->nSlot < 100;
+		return bInstalledA && !bInstalledB;
+	}
+}
+
+// Saves made before the duplicate rule of 0x1009e960 can hold several copies of one subroutine.
+// Retail never holds two, so the load keeps one copy of each subroutine and foreign class. A deleted copy stays.
+void CSubroutineMgr::RemoveDuplicateCopies()
+{
+	static const char* const s_aBuilds[] = { "alpha", "beta", "gold" };
+	for (size_t i = 0; i < m_PlayerSubroutineArray.size(); ++i)
+	{
+		PlayerSubroutine *const pFirst = m_PlayerSubroutineArray[i];
+		PlayerSubroutine *pKeep = pFirst;
+		if (pKeep->eState == SUBSTATE_UNUSABLE || pKeep->eState == SUBSTATE_DELETED)
+			continue;
+		const bool bForeign = pKeep->eState == SUBSTATE_FOREIGN;
+		std::vector<PlayerSubroutine*> copies;
+		for (size_t j = i; j < m_PlayerSubroutineArray.size(); ++j)
+		{
+			PlayerSubroutine *pOther = m_PlayerSubroutineArray[j];
+			if (pOther->pTronSubroutine == pKeep->pTronSubroutine && pOther->eState != SUBSTATE_DELETED && (pOther->eState == SUBSTATE_FOREIGN) == bForeign)
+				copies.push_back(pOther);
+		}
+		if (copies.size() < 2)
+			continue;
+		for (PlayerSubroutine *pCopy : copies)
+		{
+			if (IsBetterCopy(pCopy, pKeep))
+				pKeep = pCopy;
+		}
+		const bool bKeepInstalled = pKeep->nSlot >= 0 && pKeep->nSlot < 100;
+		for (PlayerSubroutine *pDrop : copies)
+		{
+			if (pDrop == pKeep)
+				continue;
+			// Retail 100943b9: a clean copy of the same or a higher build takes the slot of the installed copy.
+			if (!bKeepInstalled && pDrop->nSlot >= 0 && pDrop->nSlot < 100 && pKeep->eState != SUBSTATE_CORRUPT && pKeep->eVersion >= pDrop->eVersion)
+			{
+				pKeep->nSlot = pDrop->nSlot;
+				pKeep->bActive = pDrop->bActive;
+			}
+			if (Procedural *pProc = WhoHookedToSub(pDrop))
+				pProc->pSub = LTNULL;
+			g_pLTClient->CPrint("CSubroutineMgr: the save is older than save version %d and holds more than one copy of %s. The load drops the copy %s %s slot %d and keeps %s %s slot %d.",
+				(int)CVersionMgr::kSaveVersion__TronSubDuplicates, pDrop->pTronSubroutine->szName,
+				s_aBuilds[pDrop->eVersion], pDrop->eState == SUBSTATE_CORRUPT ? "corrupt" : "clean", pDrop->nSlot,
+				s_aBuilds[pKeep->eVersion], pKeep->eState == SUBSTATE_CORRUPT ? "corrupt" : "clean", pKeep->nSlot);
+			m_PlayerSubroutineArray.erase(std::find(m_PlayerSubroutineArray.begin(), m_PlayerSubroutineArray.end(), pDrop));
+			debug_delete(pDrop);
+		}
+		// The copies come from index i on. If the copy at i is gone, look at its new occupant.
+		if (pKeep != pFirst)
+			--i;
+	}
+}
+
 void CSubroutineMgr::GivePlayerSubroutine(char * name, char * state, char * condition)
 {
 	// Get a pointer to the subroutine template, if any
@@ -1836,6 +1905,8 @@ void CSubroutineMgr::LoadInventory(ILTMessage_Read *pMsg)
 		g_pLTClient->CPrint("CSubroutineMgr::LoadInventory: the save is older than save version %d and has no system blocks. The mission sets them again.",
 			(int)CVersionMgr::kSaveVersion__TronSystemBlocks);
 	}
+	if (g_pVersionMgr->GetCurrentSaveVersion() < CVersionMgr::kSaveVersion__TronSubDuplicates)
+		RemoveDuplicateCopies();
 	if (bOldCorrupt)
 		g_pLTClient->CPrint("CSubroutineMgr::LoadInventory: the save is older than save version 16 and has no corruption cells. Its corrupt subroutines are fully corrupt.");
 

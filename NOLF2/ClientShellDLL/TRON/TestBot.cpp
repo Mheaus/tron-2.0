@@ -28,9 +28,11 @@
 #include "ScreenSubroutines.h"
 #include "SubroutineMgr.h"
 #include "TRONScreenMgr.h"
+#include "TronHUDMgr.h"
 #include "ScreenCommands.h"
 #include <algorithm>
 #include <set>
+#include <map>
 #include <chrono>
 #include <math.h>
 #include <stdarg.h>
@@ -1866,6 +1868,64 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			bFirstPrim = false;
 		}
 		sResult += "]";
+		return kOk;
+	}
+	if (v == "ratings")
+	{
+		// The build level (Jet version), the unspent rating points and each rating with its maximum.
+		CRatingMgr& ratings = g_pTronPlayerStats->GetRatingMgr();
+		uint16 nVersion = 0;
+		g_pTronPlayerStats->GetJetVersion(nVersion);
+		std::string sRatings;
+		for (int i = 0; i < NUM_RATINGS; ++i)
+			sRatings += Format("%s%d/%d", i ? " " : "", ratings.GetRating((PerformanceRating)i), ratings.GetMaxRating((PerformanceRating)i));
+		sResult = Format("version %u points %d ratings [%s]", nVersion, ratings.GetPoints(), sRatings.c_str());
+		return kOk;
+	}
+	if (v == "notes")
+	{
+		// notes: the count of each type, the build notes of each mission-level, and the build note count of this level as the HUD shows it.
+		// notes <m>-<l>: the notes that the player got in this mission-level (indices from 0), with their types.
+		const CTronNoteList* pNotes = g_pTronPlayerStats->GetNoteList();
+		const int nHereMission = g_pMissionMgr->GetCurrentMission();
+		const int nHereLevel = g_pMissionMgr->GetCurrentLevel();
+		if (!a.empty())
+		{
+			int nWantMission = -1, nWantLevel = -1;
+			if (sscanf(a[0].c_str(), "%d-%d", &nWantMission, &nWantLevel) != 2)
+			{
+				sResult = "notes <mission>-<level>";
+				return kFail;
+			}
+			std::string sNotes;
+			for (uint32 i = 0; i < pNotes->GetCount(); ++i)
+			{
+				uint8 nMission = 0, nLevel = 0;
+				pNotes->GetPlace(i, nMission, nLevel);
+				if (nMission != nWantMission || nLevel != nWantLevel) continue;
+				sNotes += Format("%s%s t%d", sNotes.empty() ? "" : ", ", pNotes->Get(i)->sName.c_str(), pNotes->Get(i)->nType);
+			}
+			sResult = Format("notes %d-%d [%s]", nWantMission, nWantLevel, sNotes.c_str());
+			return kOk;
+		}
+		std::map<int, int> buildNotesByPlace;
+		uint32 nEmails = 0, nBuildNotes = 0, nHelp = 0;
+		for (uint32 i = 0; i < pNotes->GetCount(); ++i)
+		{
+			const int nType = pNotes->Get(i)->nType;
+			if (nType == CTronNoteList::kTypeEmail) ++nEmails;
+			else if (nType == CTronNoteList::kTypeBuildNote) ++nBuildNotes;
+			else ++nHelp;
+			if (nType != CTronNoteList::kTypeBuildNote) continue;
+			uint8 nMission = 0, nLevel = 0;
+			pNotes->GetPlace(i, nMission, nLevel);
+			++buildNotesByPlace[nMission * 256 + nLevel];
+		}
+		std::string sPlaces;
+		for (std::map<int, int>::const_iterator it = buildNotesByPlace.begin(); it != buildNotesByPlace.end(); ++it)
+			sPlaces += Format("%s%d-%d:%d", sPlaces.empty() ? "" : " ", it->first / 256, it->first % 256, it->second);
+		sResult = Format("notes %u emails %u buildnotes %u help %u; buildnotes by level [%s]; here %d-%d %u hud %s", pNotes->GetCount(), nEmails, nBuildNotes, nHelp,
+			sPlaces.c_str(), nHereMission, nHereLevel, pNotes->CountType(CTronNoteList::kTypeBuildNote, (uint8)nHereMission, (uint8)nHereLevel), ((CTronHUDMgr*)g_pHUDMgr)->GetBuildNoteCount()->GetText());
 		return kOk;
 	}
 	if (v == "weapons")

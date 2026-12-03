@@ -51,6 +51,8 @@ public:
 
 	uint32		GetCount() const { return (uint32)m_aAcquired.size(); }
 	const Note*	Get(uint32 nIndex) const;
+	// The mission and level where the player got the note. kUnknownPlace for a note of an old save.
+	void		GetPlace(uint32 nIndex, uint8& nMission, uint8& nLevel) const;
 
 	// Retail note byte +7: the player opened the note in the Help Files menu.
 	bool		IsRead(uint32 nIndex) const;
