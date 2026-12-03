@@ -96,6 +96,7 @@ namespace
 	const float kGuardQuiet		= 3.0f;		// a fight without chase ends after this time with nothing that can shoot the player
 	const float kGuardNoTarget		= 10.0f;	// a fight without chase ends after this time without a target
 	const float kNoLineCover		= 4.0f;		// an enemy that can shoot the player this long without a line of fire back: take cover
+	const float kNoLineFinderCover	= 1.5f;		// the same for a Finder that hits the player
 	const char* const kWeaponClassNames[] = { "none", "disc: block", "area: no block, keep moving", "hitscan: break the line of sight", "melee: keep away", "projectile: dodge" };
 
 	std::string Format(const char* szFormat, ...)
@@ -381,6 +382,11 @@ void CTestBot::Update()
 				if (eFight == kFail)
 				{
 					eStatus = kFail;
+					sResult = "guard fight: " + sFight;
+				}
+				else if (sFight.compare(0, 17, "the world changed") == 0)
+				{
+					eStatus = kOk;
 					sResult = "guard fight: " + sFight;
 				}
 				else
@@ -3816,6 +3822,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		LTVector vStartPos, vStartDims;
 		GetPlayerPos(vStartPos, vStartDims);
 		m_Fight.vStart = vStartPos;
+		m_Fight.sWorld = g_pMissionMgr->GetCurrentWorldName() ? g_pMissionMgr->GetCurrentWorldName() : "";
 		m_Fight.fNotPlaying = -1.0f;
 		m_Fight.nThreatRequest = m_Fight.nCoverRequest = 0;
 		m_Fight.fThreatTime = m_Fight.fCoverTime = -100.0f;
@@ -3873,6 +3880,12 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 	{
 		sResult = Format("low health %u of %u (%s)", nHealth, nMax, sCounts.c_str());
 		return kFail;
+	}
+	const char* szWorldNow = g_pMissionMgr->GetCurrentWorldName();
+	if (szWorldNow && !m_Fight.sWorld.empty() && m_Fight.sWorld != szWorldNow)
+	{
+		sResult = Format("the world changed to %s (%s)", szWorldNow, sCounts.c_str());
+		return kOk;
 	}
 	if (!IsPlaying())
 	{
@@ -4294,8 +4307,9 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 	}
 	// Under fire at low health without a core dump, or under fire with no line of fire back (an area weapon over a ledge):
 	// hide at a near cover node that no AI sees, for a few seconds.
-	bool bNoLineBack = nShooters > 0 && !hBest && !bFinderTarget && fNow - m_Fight.fLastTarget > kNoLineCover;
-	if (fNow >= m_Fight.fCoverUntil && (fHealth < fRetreat || bNoLineBack) && nShooters > 0 && !m_Fight.aCover.empty())
+	// A Finder hits each 0.75 s: with no line back to it, the cover comes sooner than for an AI.
+	bool bNoLineBack = (nShooters > 0 || bFinderSees) && !hBest && !bFinderTarget && fNow - m_Fight.fLastTarget > (nShooters > 0 ? kNoLineCover : kNoLineFinderCover);
+	if (fNow >= m_Fight.fCoverUntil && (fHealth < fRetreat || bNoLineBack) && (nShooters > 0 || bFinderSees) && !m_Fight.aCover.empty())
 	{
 		size_t nCover = 0;
 		for (size_t i = 1; i < m_Fight.aCover.size(); ++i)

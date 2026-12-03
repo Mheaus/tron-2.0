@@ -182,6 +182,7 @@ class CTestBot
 		};
 		struct FightData
 		{
+			std::string	sWorld;
 			uint32		nThreatRequest;
 			float		fThreatTime;
 			bool		bThreatAnswer;
