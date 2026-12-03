@@ -3,3 +3,4 @@
 // The line position gives the number: the first line is 72. Read docs/save-versions.md.
 TRON_SAVE_VERSION(RezInChase)
 TRON_SAVE_VERSION(BallProximity)
+TRON_SAVE_VERSION(SubDuplicates)
