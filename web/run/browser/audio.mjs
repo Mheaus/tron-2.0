@@ -27,6 +27,19 @@ export function createAudioStateBuffer() {
   return new SharedArrayBuffer(2 * MAX_SOURCES * 4);
 }
 
+const FADE_IN_SECONDS = 0.005;
+
+function fadeIn(buffer) {
+  const out = new AudioBuffer({ numberOfChannels: buffer.numberOfChannels, length: buffer.length, sampleRate: buffer.sampleRate });
+  const n = Math.min(buffer.length, Math.ceil(FADE_IN_SECONDS * buffer.sampleRate));
+  for (let c = 0; c < buffer.numberOfChannels; c++) {
+    const data = buffer.getChannelData(c).slice();
+    for (let i = 0; i < n; i++) data[i] *= i / n;
+    out.copyToChannel(data, c);
+  }
+  return out;
+}
+
 // Worker side: Module.webAudio for the EM_JS functions of web_al.cpp.
 export function makeAudioBridge(stateBuffer, post) {
   const ended = new Int32Array(stateBuffer, 0, MAX_SOURCES);
@@ -156,9 +169,11 @@ export class AudioPlayer {
     return s.panner;
   }
 
-  // A stream plays its buffers one after the other, without a gap.
+  // A stream plays its buffers one after the other, without a gap. A buffer that starts the stream,
+  // or starts it again after an underrun, fades in, so the start does not click.
   scheduleStream(id, s, buffer, serial, relative) {
-    const node = new AudioBufferSourceNode(this.ctx, { buffer });
+    const starts = s.stream.end <= this.ctx.currentTime;
+    const node = new AudioBufferSourceNode(this.ctx, { buffer: starts ? fadeIn(buffer) : buffer });
     node.onended = () => {
       s.stream.nodes.delete(node);
       // Keep the highest serial: the value only grows.

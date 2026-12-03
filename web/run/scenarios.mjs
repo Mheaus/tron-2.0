@@ -88,6 +88,32 @@ export const SCENARIOS = {
     },
   },
 
+  // The movies on a second visit, as a player starts them: Chrome's default autoplay policy, the OPFS
+  // copy of an earlier run, and a real click on Play (the user gesture that starts the page audio).
+  'movies-click': {
+    movies: true,
+    noPick: true,
+    noAutoplay: true,
+    query: '?audiotrace&env=LT_CONSOLE_STDERR=1',
+    runFull: true,
+    steps: [
+      { waitFor: /an OPFS copy of the game files exists/, timeout: 10000 },
+      { clickSelector: '#resume' },
+      { waitFor: /Video: start .*DisnLogo/i, timeout: 60000 },
+      { waitFor: /screen: ScreenMain/, timeout: 60000 },
+    ],
+    checks: (text) => {
+      const ends = [...text.matchAll(/Video: end \S+ \(last frame\) after [\d.]+ s, \d+ frames, (\d+) of them not drawn, [\d.]+ s of sound, (\d+) sound underruns/g)];
+      return {
+        soundOn: (text.match(/Video: start .*sound OpenAL/g) ?? []).length === 3,
+        threeEnds: ends.length === 3,
+        allFramesDrawn: ends.every((m) => m[1] === '0'),
+        noUnderrun: ends.every((m) => m[2] === '0'),
+        noStreamGap: !/audio trace: stream .*\(gap\)/.test(text),
+      };
+    },
+  },
+
   // Sound in the main menu: music and the menu sounds must reach the output.
   'menu-sound': {
     query: '?audiotrace',
