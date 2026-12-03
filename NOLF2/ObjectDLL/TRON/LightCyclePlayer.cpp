@@ -261,7 +261,7 @@ void CLightCyclePlayer::Save(ILTMessage_Write* pMsg)
 	pMsg->WriteString(m_sRaceTriggerNo.c_str());
 }
 
-void CLightCyclePlayer::Load(ILTMessage_Read* pMsg)
+void CLightCyclePlayer::Load(ILTMessage_Read* pMsg, uint32 dwLoadFlags)
 {
 	m_bRiding = pMsg->Readbool();
 	m_bSuper = pMsg->Readbool();
@@ -271,6 +271,18 @@ void CLightCyclePlayer::Load(ILTMessage_Read* pMsg)
 	m_sRaceTrigger = szName;
 	pMsg->ReadString(szName, sizeof(szName));
 	m_sRaceTriggerNo = szName;
+
+	// Retail keeps the ride in the physics model of the player. At a level change, Respawn takes the
+	// physics model of the start point, so the player arrives on foot (m05-03 exits on the cycle).
+	if (m_bRiding && dwLoadFlags != LOAD_RESTORE_GAME)
+	{
+		g_pLTServer->CPrint("LightCyclePlayer: the player rode a light cycle at the level change (load flags %u). The player arrives on foot.",
+			dwLoadFlags);
+		m_bRiding = false;
+		m_bSuper = false;
+		m_sRaceTrigger.clear();
+		m_sRaceTriggerNo.clear();
+	}
 
 	// The pending start puts the player on a new cycle at the next update, without the IntroFX: the riders also ride at once after a load.
 	m_bPendingRezIn = false;

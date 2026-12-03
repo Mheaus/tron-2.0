@@ -456,7 +456,7 @@ void CTronPlayerObj::Load(ILTMessage_Read *pMsg, uint32 dwLoadFlags)
 
 	if( g_pVersionMgr->GetCurrentSaveVersion( ) >= CVersionMgr::kSaveVersion__TronLightCycle )
 	{
-		m_LightCyclePlayer.Load(pMsg);
+		m_LightCyclePlayer.Load(pMsg, dwLoadFlags);
 	}
 
 	if( g_pVersionMgr->GetCurrentSaveVersion( ) >= CVersionMgr::kSaveVersion__TronRatings )
