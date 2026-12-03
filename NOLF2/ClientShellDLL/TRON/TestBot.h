@@ -12,7 +12,7 @@
 // The bot reads command lines from the file (the same rename-then-read pattern as LT_DEBUG_INPUTFILE), runs
 // them one after the other, and writes one result line per command to <file>.log. It drives the player with
 // the game commands (forward, jump, fire, activate...) and the view angles, so the normal movement, weapon
-// and activation code runs. docs/macos.md lists the commands.
+// and activation code runs. docs/test-bot.md lists the commands.
 class CTestBot
 {
 	public :

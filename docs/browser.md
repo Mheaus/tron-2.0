@@ -57,7 +57,7 @@ The three logos (`Movies/*.bik`) play before the main menu, as in retail Tron.
 - The page copies `Movies/*.bik` (6 MB) into OPFS with the archives. Without them, the game goes to the menu and the log says so.
 - `OUT/libffmpeg-bink.so` decodes them. It is a separate side module that the engine loads from its own folder, so it can be replaced: the engine wasm holds no FFmpeg code. Ship `OUT/libffmpeg-bink.COPYING.LGPLv2.1` beside it, and point to the FFmpeg source: the tarball URL and checksum in `docker/linux/ffmpeg-bink.sh`.
 - Sound: `web_al.cpp` streams the queued buffers to the page, which plays them one after the other. Before a user gesture the page audio does not run, so the movies play silent.
-- On WebGL, the GL shim's `StretchRect` draws instead of `glBlitFramebuffer`: Chrome on ANGLE Metal lost a blit into the back buffer at the next `Present`. `env=LT_GL_BLIT=1` uses the blit again; the repro and the bug text are in `ANGLE-BLIT-BUG.md`.
+- On WebGL, the GL shim's `StretchRect` draws instead of `glBlitFramebuffer`: Chrome on ANGLE Metal lost a blit into the back buffer at the next `Present`. `env=LT_GL_BLIT=1` uses the blit again; the repro and the bug text are in [`web/ANGLE-BLIT-BUG.md`](../web/ANGLE-BLIT-BUG.md).
 - The harness starts every scenario with `+DisableMovies 1`, except `movies`.
 
 ## Run
@@ -109,7 +109,7 @@ WEB_BUILD_VOLUME=web-engine-build-null web/run/boot-node.sh 75
   so do not measure frame rates with it (it costs about 18 ms per frame in `m01-01`).
 
 Tests that need a person (Safari, a real mouse, headphones, a weak GPU, the native build) are in
-[`MANUAL-TESTS.md`](MANUAL-TESTS.md). `web/run/serve-host.sh [port]` serves the build on 127.0.0.1 for them.
+[`browser-manual-tests.md`](browser-manual-tests.md). `web/run/serve-host.sh [port]` serves the build on 127.0.0.1 for them.
 
 ### On the Mac GPU (host browsers)
 
