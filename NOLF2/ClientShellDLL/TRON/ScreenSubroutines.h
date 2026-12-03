@@ -25,6 +25,7 @@
 #include "RatingCtrl.h"
 #include "SubroutineMgr.h"
 #include "ClientUtilities.h"
+#include "DuplicateSubDialog.h"
 
 const int NUM_SECTORS = 24;
 const int PRIMS_PER_SECTOR = 3;
@@ -76,6 +77,10 @@ public:
 	int			GetRatingValue(int iRating) const { return m_RatingCtrl[iRating].GetValue(); }
 	int			GetBuildPoints() const { return m_PointsBar.GetPoints(); }
 	bool		OptimizeByName(const char* pszName);
+	// Test bot: drop the subroutine on the procedural that can work on it, as the mouse does.
+	bool		HookProceduralByName(const char* pszProc, const char* pszSub);
+	const CDuplicateSubDialog&	GetDuplicateDialog() const { return m_DuplicateDlg; }
+	bool		IsIntroDone() const { return m_bDoneIntro; }
 
 	// Retail 1007da90: the screen shows this help once, at the end of its next intro.
 	void		SetPendingHelp(uint32 nTextId, uint8 nPopupId, const char* pszImage);
@@ -205,6 +210,12 @@ protected:
 
 	SubCursorMode	m_eCursorMode;
 	PlayerSubroutineArray m_SubArray;
+	// Retail +0x445c, +0x4460 and +0x3cec: the first two clean copies of one subroutine, and their dialog.
+	PlayerSubroutine *	m_pDuplicateOwned;
+	PlayerSubroutine *	m_pDuplicateNew;
+	CDuplicateSubDialog	m_DuplicateDlg;
+	void		NoteDuplicate(PlayerSubroutine * pSub);
+	void		OnDuplicateClick(int x, int y);
 	ProceduralArray m_ProcArray;
 
 	CArcCtrl	m_SystemMemoryCtrl;

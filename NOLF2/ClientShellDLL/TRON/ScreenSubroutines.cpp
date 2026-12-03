@@ -33,6 +33,7 @@
 #include "TronMissionButeMgr.h"
 #include "ClientSoundMgr.h"
 #include "TronInterfaceMgr.h"
+#include <algorithm>
 
 extern CGameClientShell* g_pGameClientShell;
 
@@ -154,6 +155,8 @@ namespace
 
 CScreenSubroutines::CScreenSubroutines()
 {
+	m_pDuplicateOwned = LTNULL;
+	m_pDuplicateNew = LTNULL;
 	m_bRatingsCreated = false;
 	m_pHotRating = LTNULL;
 	m_bPointsBarHot = false;
@@ -660,6 +663,9 @@ void CScreenSubroutines::UpdateMenuPieces()
 		for (int i = 0; i < NUM_RATINGS; i++)
 			m_RatingCtrl[i].ShowText();
 	}
+	// Retail 1007ea86: the duplicate dialog opens at the end of the intro.
+	if (m_pDuplicateOwned && m_pDuplicateNew)
+		m_DuplicateDlg.Open(m_pDuplicateOwned, m_pDuplicateNew->eVersion, m_pDuplicateNew->eState == SUBSTATE_CORRUPT);
 	if (m_nPendingHelpId)
 	{
 		m_HelpPopup.Show(m_nPendingHelpId, m_nPendingHelpPopup, m_sPendingHelpImage.c_str());
@@ -761,6 +767,7 @@ LTBOOL CScreenSubroutines::Render(HSURFACE hDestSurf)
 		m_HelpPopup.Update();
 		m_HelpPopup.Draw();
 	}
+	m_DuplicateDlg.Render();
 
     return lResult;
 }
@@ -777,6 +784,13 @@ LTBOOL CScreenSubroutines::OnMouseMove(int x, int y)
 {
 	m_nMouseX = x;
 	m_nMouseY = y;
+
+	// Retail 1007f149: the open duplicate dialog takes the mouse.
+	if (m_DuplicateDlg.IsOpen())
+	{
+		m_DuplicateDlg.OnMouseMove(x, y);
+		return LTTRUE;
+	}
 
 	// Retail 1007f050: nothing is hot during the intro.
 	if (!m_bDoneIntro)
@@ -974,6 +988,9 @@ void CScreenSubroutines::ClearScreen()
 	m_DefenseCtrl.Build();
 	m_UtilityCtrl.Build();
 
+	m_DuplicateDlg.Close();
+	m_pDuplicateOwned = LTNULL;
+	m_pDuplicateNew = LTNULL;
 	m_SubArray.clear();
 	m_ProcArray.clear();
 	for (int i = 0; i < 5; i++)
@@ -993,6 +1010,7 @@ void CScreenSubroutines::ClearScreen()
 
 void CScreenSubroutines::AddSubroutine(PlayerSubroutine * pSubroutine)
 {
+	NoteDuplicate(pSubroutine);
 	m_SubArray.push_back(pSubroutine);
 	pSubroutine->nTempSlot = pSubroutine->nSlot;
 
@@ -1609,6 +1627,11 @@ LTBOOL CScreenSubroutines::OnLButtonDown(int x, int y)
 {
 	if (!m_bDoneIntro || ClosePendingHelp())
 		return LTTRUE;
+	if (m_DuplicateDlg.IsOpen())
+	{
+		OnDuplicateClick(x, y);
+		return LTTRUE;
+	}
 
 	// Retail 10080bf0: a click on a rating row goes to the row first.
 	if (m_pHotRating)
@@ -1665,7 +1688,7 @@ LTBOOL CScreenSubroutines::OnLButtonDown(int x, int y)
 
 LTBOOL CScreenSubroutines::OnRButtonDown(int x, int y)
 {
-	if (!m_bDoneIntro || ClosePendingHelp())
+	if (!m_bDoneIntro || ClosePendingHelp() || m_DuplicateDlg.IsOpen())
 		return LTTRUE;
 
 	switch (m_eCursorMode)
@@ -2969,6 +2992,85 @@ bool CScreenSubroutines::OptimizeByName(const char* pszName)
 		PutSubroutineBack(true);
 		SetCursorMode(CursorPickup);
 		return true;
+	}
+	return false;
+}
+
+// Retail 1007fa10: each open of the screen notes the first two clean copies of one subroutine.
+// A foreign copy, a bad block and the base code do not count. The port also leaves out a deleted copy.
+void CScreenSubroutines::NoteDuplicate(PlayerSubroutine * pSub)
+{
+	if (m_pDuplicateOwned || !pSub->pTronSubroutine)
+		return;
+	const SubFunction eFunction = pSub->pTronSubroutine->eFunction;
+	if (eFunction == FUNCTION_BADBLOCK || eFunction == FUNCTION_BASECODE)
+		return;
+	if (pSub->eState == SUBSTATE_FOREIGN || pSub->eState == SUBSTATE_DELETED)
+		return;
+	for (PlayerSubroutine * pOld : m_SubArray)
+	{
+		if (pOld->pTronSubroutine != pSub->pTronSubroutine || pOld->eState == SUBSTATE_FOREIGN || pOld->eState == SUBSTATE_DELETED)
+			continue;
+		m_pDuplicateOwned = pOld;
+		m_pDuplicateNew = pSub;
+		g_pLTClient->CPrint("ScreenSubroutines: the player has two copies of %s (build %d slot %d, build %d slot %d).",
+			pSub->pTronSubroutine->szName, pOld->eVersion, pOld->nSlot, pSub->eVersion, pSub->nSlot);
+		return;
+	}
+}
+
+// Retail 100809d0: the player keeps one copy. The other copy leaves the screen and the inventory.
+void CScreenSubroutines::OnDuplicateClick(int x, int y)
+{
+	const CDuplicateSubDialog::Choice eChoice = m_DuplicateDlg.OnClick(x, y);
+	if (eChoice == CDuplicateSubDialog::kNoChoice)
+		return;
+
+	PlayerSubroutine * pKeep = eChoice == CDuplicateSubDialog::kKeepNew ? m_pDuplicateNew : m_pDuplicateOwned;
+	PlayerSubroutine * pDrop = eChoice == CDuplicateSubDialog::kKeepNew ? m_pDuplicateOwned : m_pDuplicateNew;
+	m_DuplicateDlg.Close();
+	m_pDuplicateOwned = LTNULL;
+	m_pDuplicateNew = LTNULL;
+	if (!pKeep || !pDrop)
+		return;
+
+	g_pLTClient->CPrint("ScreenSubroutines: the player keeps %s build %d slot %d and drops build %d slot %d.",
+		pKeep->pTronSubroutine->szName, pKeep->eVersion, pKeep->nTempSlot, pDrop->eVersion, pDrop->nTempSlot);
+
+	for (int i = 0; i < 5; i++)
+	{
+		if (m_ProcCtrl[i].GetSub() == pDrop)
+			m_ProcCtrl[i].RemoveSub();
+	}
+	m_pHotSub = LTNULL;
+	KillHotInfo();
+
+	const int nSlot = pDrop->nTempSlot;
+	m_SubArray.erase(std::find(m_SubArray.begin(), m_SubArray.end(), pDrop));
+	if (nSlot >= 0 && nSlot < 100)
+		m_SystemMemoryCtrl.ClearSegment(nSlot);
+	else if (nSlot >= 100 && nSlot < 400)
+		RefreshLibrary(pDrop->pTronSubroutine->eFunction);
+	g_pSubroutineMgr->RemoveSubroutine(pDrop);
+}
+
+bool CScreenSubroutines::HookProceduralByName(const char* pszProc, const char* pszSub)
+{
+	Procedural * pProc = g_pSubroutineMgr->GetProcedural(pszProc);
+	if (!pProc || !m_bDoneIntro || m_DuplicateDlg.IsOpen())
+		return false;
+	for (PlayerSubroutine * pSub : m_SubArray)
+	{
+		if (stricmp(pSub->pTronSubroutine->szName, pszSub) != 0 || !g_pSubroutineMgr->CanProcHookSub(pProc, pSub))
+			continue;
+		// The same steps as a drag of the subroutine and a drop on the procedural.
+		m_pHotSub = pSub;
+		PickupSubroutine(pSub);
+		m_pHotSub = LTNULL;
+		m_pHotProc = pProc;
+		OnSubroutineClick(0, 0);
+		m_pHotProc = LTNULL;
+		return pProc->pSub == pSub;
 	}
 	return false;
 }
