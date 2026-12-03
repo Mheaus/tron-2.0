@@ -21,7 +21,7 @@ Write down for each step: pass or fail, and the console lines that the step name
 
 | Step | Do | Expected |
 |---|---|---|
-| 1.1 | Open `http://127.0.0.1:38790/index.html`, click the folder button, pick `~/games/tron2` | Copy progress, then the main menu. Console: `opfs: copy done`, `screen: ScreenMain` |
+| 1.1 | Open `http://127.0.0.1:38790/index.html`, click the folder button, pick `~/games/tron2` | Copy progress (a copy from an earlier build copies only the three movies), then the Disney, LithTech and NVIDIA logos with sound (a key or a click skips one), then the main menu. Console: `opfs: copy done`, three `video: start`, `screen: ScreenMain` |
 | 1.2 | Listen in the main menu | Music plays. Console: `audio: playing a long buffer (music)` |
 | 1.3 | Single Player > New Game | The intro plays with sound and subtitles |
 | 1.4 | In `m01-01`, click the game | Pointer lock. Console: `input: pointer locked`. The mouse turns the view |

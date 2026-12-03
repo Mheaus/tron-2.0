@@ -24,6 +24,7 @@ web/build.sh clean      # empty the build tree first
   - The Emscripten cache is in `web-engine-emcache`, the dependencies in `web-engine-deps`.
 - **Dependencies:** `web/scripts/container-build.sh` builds them once:
   - mpg123 1.33.7 for wasm (see `web/spikes/mp3-decode`);
+  - FFmpeg 9.1 with the Bink decoders only, as one side module (`docker/linux/ffmpeg-bink.sh --wasm`, see the movies below);
   - the Direct3D 9 headers of dxvk-native `native-1.9.2b` (headers only, sha256 checked).
 - **Options** (environment variables of `web/build.sh`):
 
@@ -45,9 +46,19 @@ Outputs in `/build` (release `-O3`):
 |---|---|---|---|---|
 | `OUT/Lithtech.wasm` | engine, `MAIN_MODULE=2`, with CRes, `LIB_D3DRender` and the GL ES shim | 3.01 MB | 992 KB | 744 KB |
 | `OUT/Lithtech.mjs` | ES module, factory `createLithtech()` | 357 KB | 78 KB | 66 KB |
+| `OUT/libffmpeg-bink.so` | side module: FFmpeg, Bink demuxer and decoders (LGPL 2.1 or later) | 1.15 MB | – | 345 KB |
 | `NOLF2/ClientShellDLL/TRON/libCShell.so` | side module | 3.16 MB | 919 KB | 673 KB |
 | `NOLF2/ObjectDLL/TRON/libObject.lto` | side module | 4.39 MB | 1.22 MB | 870 KB |
 | `NOLF2/ClientFxDLL/libClientFx.fxd` | side module | 255 KB | 70 KB | 54 KB |
+
+## Startup movies
+
+The three logos (`Movies/*.bik`) play before the main menu, as in retail Tron.
+- The page copies `Movies/*.bik` (6 MB) into OPFS with the archives. Without them, the game goes to the menu and the log says so.
+- `OUT/libffmpeg-bink.so` decodes them. It is a separate side module that the engine loads from its own folder, so it can be replaced: the engine wasm holds no FFmpeg code. Ship `OUT/libffmpeg-bink.COPYING.LGPLv2.1` beside it, and point to the FFmpeg source: the tarball URL and checksum in `docker/linux/ffmpeg-bink.sh`.
+- Sound: `web_al.cpp` streams the queued buffers to the page, which plays them one after the other. Before a user gesture the page audio does not run, so the movies play silent.
+- On WebGL, the GL shim's `StretchRect` draws instead of `glBlitFramebuffer`: Chrome on ANGLE Metal lost a blit into the back buffer at the next `Present`.
+- The harness starts every scenario with `+DisableMovies 1`, except `movies`.
 
 ## Run
 
