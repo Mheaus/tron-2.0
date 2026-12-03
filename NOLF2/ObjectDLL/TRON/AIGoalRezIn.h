@@ -2,18 +2,20 @@
 //
 // MODULE  : AIGoalRezIn.h
 //
-// PURPOSE : The Tron AI goal that plays the rez-in animation of a new AI.
+// PURPOSE : The Tron AI goal that plays the rez-in animation of a new AI,
+//           then chases the player.
 //
 // ----------------------------------------------------------------------- //
 
 #ifndef __AIGOAL_REZIN_H__
 #define __AIGOAL_REZIN_H__
 
-#include "AIGoalAbstract.h"
+#include "AIGoalChase.h"
 
-class CAIGoalRezIn : public CAIGoalAbstract
+// As in retail, the goal is a chase goal that seeks the player and keeps the AI alert.
+class CAIGoalRezIn : public CAIGoalChase
 {
-	typedef CAIGoalAbstract super;
+	typedef CAIGoalChase super;
 
 	public:
 
@@ -26,12 +28,15 @@ class CAIGoalRezIn : public CAIGoalAbstract
 		virtual void	Load(ILTMessage_Read *pMsg);
 
 		virtual void	ActivateGoal();
+		virtual void	DeactivateGoal();
 		virtual void	UpdateGoal();
 
 	protected:
 
+		void			HandleStateRezIn();
 		void			StartRezIn();
-		void			Finish();
+		void			FinishRezIn();
+		void			ShowAI();
 
 	protected:
 

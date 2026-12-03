@@ -2,7 +2,8 @@
 //
 // MODULE  : AIGoalRezIn.cpp
 //
-// PURPOSE : The Tron AI goal that plays the rez-in animation of a new AI.
+// PURPOSE : The Tron AI goal that plays the rez-in animation of a new AI,
+//           then chases the player.
 //
 // ----------------------------------------------------------------------- //
 
@@ -13,6 +14,7 @@
 #include "AIHuman.h"
 #include "AIUtils.h"
 #include "AnimationMgr.h"
+#include "VersionMgr.h"
 
 DEFINE_AI_FACTORY_CLASS_SPECIFIC(Goal, CAIGoalRezIn, kGoal_RezIn);
 
@@ -20,8 +22,12 @@ DEFINE_AI_FACTORY_CLASS_SPECIFIC(Goal, CAIGoalRezIn, kGoal_RezIn);
 // The other models have an animation with this name and a REZINFX key.
 static const char* const s_szRezInAnim = "RezIn";
 
+// Retail importance of the goal after the rez-in, above the Chase template (20).
+static const LTFLOAT s_fChaseImportance = 21.f;
+
 CAIGoalRezIn::CAIGoalRezIn()
 {
+	m_bSeekTarget = LTTRUE;
 	m_bStarted = false;
 	m_bHidAI = false;
 	m_hstrAnim = LTNULL;
@@ -41,32 +47,52 @@ void CAIGoalRezIn::Save(ILTMessage_Write *pMsg)
 
 void CAIGoalRezIn::Load(ILTMessage_Read *pMsg)
 {
-	super::Load(pMsg);
+	// Before this version, the goal was not a chase goal and saved no chase data.
+	if( g_pVersionMgr->GetCurrentSaveVersion() >= CVersionMgr::kSaveVersion__TronRezInChase )
+	{
+		super::Load(pMsg);
+	}
+	else
+	{
+		CAIGoalAbstract::Load(pMsg);
+	}
 	LOAD_BOOL( m_bStarted );
 	LOAD_BOOL( m_bHidAI );
 }
 
 void CAIGoalRezIn::ActivateGoal()
 {
-	super::ActivateGoal();
+	CAIGoalAbstractSearch::ActivateGoal();
 
 	m_pGoalMgr->LockGoal(this);
 	m_pAI->SetState( kState_HumanAnimate );
 	m_bStarted = false;
 	m_bHidAI = false;
+	m_pAI->SetAwareness( kAware_Alert );
+}
+
+void CAIGoalRezIn::DeactivateGoal()
+{
+	ShowAI();
+	super::DeactivateGoal();
 }
 
 void CAIGoalRezIn::UpdateGoal()
 {
-	CAIState* pState = m_pAI->GetState();
-	if( pState->GetStateType() != kState_HumanAnimate )
+	m_pAI->SetAwareness( kAware_Alert );
+
+	if( m_pAI->GetState()->GetStateType() == kState_HumanAnimate )
 	{
-		g_pLTServer->CPrint("AI %s: the RezIn goal lost its animate state. The goal ends.", m_pAI->GetName());
-		Finish();
+		HandleStateRezIn();
 		return;
 	}
 
-	switch( pState->GetStateStatus() )
+	super::UpdateGoal();
+}
+
+void CAIGoalRezIn::HandleStateRezIn()
+{
+	switch( m_pAI->GetState()->GetStateStatus() )
 	{
 		case kSStat_Initialized:
 			if( !m_bStarted )
@@ -76,7 +102,7 @@ void CAIGoalRezIn::UpdateGoal()
 			break;
 
 		case kSStat_StateComplete:
-			Finish();
+			FinishRezIn();
 			break;
 
 		default:
@@ -113,10 +139,32 @@ void CAIGoalRezIn::StartRezIn()
 
 	g_pLTServer->CPrint("AI %s: the model has no rez-in animation. Only the rez-in effect plays.", m_pAI->GetName());
 	m_pAI->PlayRezInFX();
-	Finish();
+	FinishRezIn();
 }
 
-void CAIGoalRezIn::Finish()
+void CAIGoalRezIn::FinishRezIn()
+{
+	// After the first call, the goal is unlocked. Retail then keeps importance 1 for an AI without a weapon.
+	if( !m_pGoalMgr->IsGoalLocked(this) )
+	{
+		return;
+	}
+
+	ShowAI();
+	m_pGoalMgr->UnlockGoal(this);
+
+	if( !m_pAI->GetPrimaryWeapon() && !m_pAI->HasHolsterString() )
+	{
+		g_pLTServer->CPrint("AI %s: no weapon after the rez-in. The AI does not chase.", m_pAI->GetName());
+		m_fCurImportance = 1.f;
+		return;
+	}
+
+	m_fCurImportance = s_fChaseImportance;
+	super::ActivateGoal();
+}
+
+void CAIGoalRezIn::ShowAI()
 {
 	uint32 dwFlags = 0;
 	g_pCommonLT->GetObjectFlags( m_pAI->m_hObject, OFT_Flags, dwFlags );
@@ -125,7 +173,5 @@ void CAIGoalRezIn::Finish()
 		g_pLTServer->CPrint("AI %s: the rez-in animation did not show the AI. The goal shows it.", m_pAI->GetName());
 		SendTriggerMsgToObject( m_pAI, m_pAI->m_hObject, LTFALSE, "HIDDEN 0" );
 	}
-
-	m_pGoalMgr->UnlockGoal(this);
-	m_fCurImportance = 0.f;
+	m_bHidAI = false;
 }
