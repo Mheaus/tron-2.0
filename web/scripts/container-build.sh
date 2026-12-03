@@ -19,6 +19,13 @@ if [ ! -f /deps/mpg123/lib/libmpg123.a ]; then
      && emmake make -s -j"$JOBS" && emmake make -s install) >/dev/null 2>&1
 fi
 
+# The startup movies: FFmpeg with the Bink decoders, one side module (LGPL 2.1 or later).
+if [ ! -f /deps/ffmpeg-bink/lib/libffmpeg-bink.so ]; then
+  rm -rf /deps/ffmpeg-bink
+  bash "$ROOT/docker/linux/ffmpeg-bink.sh" --wasm /deps/ffmpeg-bink /tmp/ffmpeg-bink-build >/tmp/ffmpeg-bink-build.log 2>&1 \
+    || { tail -30 /tmp/ffmpeg-bink-build.log; exit 1; }
+fi
+
 # Direct3D 9 headers only, from the dxvk-native tag the Linux image builds (2021, zlib licence).
 DXVK_TGZ=/deps/dxvk-native-1.9.2b.tar.gz
 if [ ! -d /deps/dxvk-native/include ]; then
@@ -34,8 +41,12 @@ if [ ! -f $BUILD/CMakeCache.txt ]; then
     -C "$ROOT/web/cmake/web-cache.cmake" -DMPG123_PREFIX=/deps/mpg123 -DDXVK_NATIVE_PREFIX=/deps/dxvk-native \
     -DCMAKE_BUILD_TYPE=Release -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
 fi
-cmake -DWEB_SAFE_HEAP=${WEB_SAFE_HEAP:-OFF} -DWEB_LINE_TABLES=${WEB_LINE_TABLES:-OFF} \
+cmake -DFFMPEG_BINK_PREFIX=/deps/ffmpeg-bink -DWEB_SAFE_HEAP=${WEB_SAFE_HEAP:-OFF} -DWEB_LINE_TABLES=${WEB_LINE_TABLES:-OFF} \
   -DENABLE_NULL_RENDER=${WEB_NULL_RENDER:-OFF} -DWEB_WASM_EXCEPTIONS=${WEB_WASM_EXCEPTIONS:-ON} \
   -DWEB_DEBUG=${WEB_DEBUG:-OFF} -DWEB_OPT=${WEB_OPT:-O3} $BUILD >/dev/null
 emmake make -C $BUILD -j"$JOBS" "$@"
+# The engine loads the side module from its own folder. Ship the licence text beside it.
+mkdir -p $BUILD/OUT
+cp /deps/ffmpeg-bink/lib/libffmpeg-bink.so $BUILD/OUT/
+cp /deps/ffmpeg-bink/share/ffmpeg/COPYING.LGPLv2.1 $BUILD/OUT/libffmpeg-bink.COPYING.LGPLv2.1
 node "$ROOT/web/scripts/brotli.mjs" $BUILD

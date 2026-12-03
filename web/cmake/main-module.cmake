@@ -6,9 +6,13 @@ set(_side_files)
 foreach(_t IN LISTS WEB_SIDE_MODULES)
   list(APPEND _side_files "$<TARGET_FILE:${_t}>")
 endforeach()
+# The FFmpeg side module of the movies is linked to the engine; the engine must export its imports too.
+if(LT_VIDEO_FFMPEG)
+  list(APPEND _side_files ${FFMPEG_BINK_LIBRARIES})
+endif()
 add_custom_command(OUTPUT "${WEB_MAIN_EXPORTS}"
   COMMAND python3 "${LITHTECH_WEB_DIR}/../scripts/side_imports.py" --exports "${WEB_MAIN_EXPORTS}" ${_side_files}
-  DEPENDS ${WEB_SIDE_MODULES} "${LITHTECH_WEB_DIR}/../scripts/side_imports.py"
+  DEPENDS ${WEB_SIDE_MODULES} ${FFMPEG_BINK_LIBRARIES} "${LITHTECH_WEB_DIR}/../scripts/side_imports.py"
   COMMENT "Listing the symbols that the side modules import")
 add_custom_target(web_main_exports DEPENDS "${WEB_MAIN_EXPORTS}")
 add_dependencies(EXE_Lithtech web_main_exports)
