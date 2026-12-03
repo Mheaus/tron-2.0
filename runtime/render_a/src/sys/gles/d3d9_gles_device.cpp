@@ -1351,6 +1351,9 @@ bool Device::StretchByDraw(Surface *pSrc, const RECT &s, Surface *pDst, const RE
         m_stretchRectLoc = glGetUniformLocation(prog, "uRect");
         glGenVertexArrays(1, &m_stretchVAO);
     }
+    // The draw samples the texture, so the multisampled draws must reach it first.
+    if (pSrc == m_pBackBuffer)
+        ResolveMultisample();
     const GLint kd = (GLint)pDst->m_nScale;
     glBindFramebuffer(GL_FRAMEBUFFER, FramebufferFor(pDst, nullptr));
     glViewport(d.left * kd, d.top * kd, (d.right - d.left) * kd, (d.bottom - d.top) * kd);
