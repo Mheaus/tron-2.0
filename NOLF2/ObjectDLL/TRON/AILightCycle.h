@@ -69,6 +69,7 @@ class AILightCycle : public GameBase, public ILightCycleRider
 		void		Update();
 		// A load starts the ride again without the rez-in.
 		void		Start(bool bRezIn);
+		void		CountRates(float fNow, bool bThink);
 
 		float		GetBaseSpeed() const;
 		LTVector	GetDir(int nHeading) const;
@@ -152,6 +153,14 @@ class AILightCycle : public GameBase, public ILightCycleRider
 		bool				m_bSideToggle;
 		float				m_fCurSpeed;
 		float				m_fNextThink;
+		// The time of the last think, or -1, and the time between the last two thinks.
+		float				m_fLastThink;
+		float				m_fThinkStep;
+		// LT_DEBUG_LIGHTCYCLE: the distance of the front sensor hit in this think, or -1.
+		float				m_fFrontDist;
+		// LT_DEBUG_LIGHTCYCLE: the counts of updates, thinks, decisions and turns since m_fRateStart.
+		float				m_fRateStart;
+		int					m_aRateCounts[4];
 };
 
 #endif // __AI_LIGHT_CYCLE_H__

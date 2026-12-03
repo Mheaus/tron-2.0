@@ -36,6 +36,9 @@ class CLightCycleClientMgr
 
 		bool	IsLocalRiding() const { return m_bLocalOn; }
 		bool	IsLocalCrashed() const { return m_bLocalCrashed; }
+		// Retail CSHELL 0x1011c3c0 and 0x1011cb50: from the change to the cycle physics to the end of the IntroFX of the
+		// player, the local cycle does not move or turn.
+		bool	IsLocalHeld() const { return m_fLocalHoldLimit >= 0.0f || m_fLocalAddLimit >= 0.0f; }
 
 		// Speed of the local cycle in units per second. The vehicle manager moves the player at this speed.
 		float	GetLocalSpeed() const { return m_bLocalCrashed ? 0.0f : m_Speed.GetSpeed(); }
@@ -118,6 +121,8 @@ class CLightCycleClientMgr
 		void		HandleRezIn(ILTMessage_Read* pMsg);
 		void		UpdateRezIn();
 		void		StopIntroFX(Cyclist& cyclist);
+		void		HoldLocalForRezIn();
+		void		ReleaseLocalAfterRezIn();
 		void		StopActiveFX(Cyclist& cyclist);
 		void		ClearPowerupFX();
 		void		ShowRetailText(int nStringId, uint32 nNameId = 0);
@@ -128,6 +133,7 @@ class CLightCycleClientMgr
 		void		SaveCameraToProfile();
 		void		UpdateLocalModel();
 		void		CreateLocalModel(const LIGHTCYCLE_COLOR* pColor);
+		void		CreateRiderFX();
 		void		SetRiderDims();
 		void		RemoveLocalModel();
 		void		LocalCrash(const LTVector& vPoint);
@@ -161,6 +167,10 @@ class CLightCycleClientMgr
 		LTVector				m_vLastFloorPoint;
 		HOBJECT					m_hLocalModel;
 		CLIENTFX_LINK			m_RiderFX;
+		// The time limit of the hold for the IntroFX, or -1 if the local cycle is not held.
+		float					m_fLocalHoldLimit;
+		// The time limit of the hold until the add message of the local cycle, or -1. The IntroFX message comes with it.
+		float					m_fLocalAddLimit;
 		float					m_fRetryTime;
 		bool					m_bRaceSkip;
 		float					m_fCamYaw;

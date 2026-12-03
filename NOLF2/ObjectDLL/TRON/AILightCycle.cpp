@@ -128,6 +128,11 @@ AILightCycle::AILightCycle() : GameBase(OT_MODEL)
 	m_bSideToggle = false;
 	m_fCurSpeed = 0.0f;
 	m_fNextThink = 0.0f;
+	m_fLastThink = -1.0f;
+	m_fThinkStep = 0.0f;
+	m_fFrontDist = -1.0f;
+	m_fRateStart = -1.0f;
+	memset(m_aRateCounts, 0, sizeof(m_aRateCounts));
 }
 
 AILightCycle::~AILightCycle()
@@ -799,9 +804,10 @@ void AILightCycle::Turn(bool bRight, const char* szWhy)
 	int nNewHeading = (m_nHeading + (bRight ? 1 : 3)) & 3;
 	if (s_bDebug)
 	{
-		g_pLTServer->CPrint("LTCYCLE ai %s turn %s %d -> %d at (%.0f %.0f) state %d (%s) speed %.0f", GetObjectName(m_hObject), bRight ? "right" : "left",
-			m_nHeading, nNewHeading, vCorner.x, vCorner.z, (int)m_eState, szWhy, m_fCurSpeed);
+		g_pLTServer->CPrint("LTCYCLE ai %s turn %s %d -> %d at (%.0f %.0f) state %d (%s) speed %.0f front %.0f step %.4f", GetObjectName(m_hObject),
+			bRight ? "right" : "left", m_nHeading, nNewHeading, vCorner.x, vCorner.z, (int)m_eState, szWhy, m_fCurSpeed, m_fFrontDist, m_fThinkStep);
 	}
+	m_aRateCounts[3]++;
 	SetHeading(nNewHeading);
 	m_Speed.OnTurn();
 	if (m_pType && m_pType->szTurnSound[0])
@@ -999,7 +1005,7 @@ void AILightCycle::Decide(float fNow, float fMove, const SensorHit& R, const Sen
 		{
 			if (view.bInSight)
 			{
-				LTVector vTarget = view.vPoint + view.vDir * (fHalfLength + view.fSpeed * g_pLTServer->GetFrameTime());
+				LTVector vTarget = view.vPoint + view.vDir * (fHalfLength + view.fSpeed * m_fThinkStep);
 				int nDirT = HeadingTo(vTarget);
 				bool bAheadT = IsAhead(vTarget);
 				bool bLeftT = IsLeft(vTarget);
@@ -1155,7 +1161,12 @@ void AILightCycle::Update()
 		OnLightCycleRezInDone();
 	}
 
-	if (!m_bRunning || m_bPaused || m_bCrashed || m_bRezIn || !g_pLightCycleMgr) return;
+	if (!m_bRunning || m_bPaused || m_bCrashed || m_bRezIn || !g_pLightCycleMgr)
+	{
+		m_fRateStart = -1.0f;
+		m_fLastThink = -1.0f;
+		return;
+	}
 
 	float fFrameTime = g_pLTServer->GetFrameTime();
 	LTVector vCurPos;
@@ -1169,6 +1180,7 @@ void AILightCycle::Update()
 	// Retail GoForward (OBJECT.LTO 0x100046b0) only rides ahead: the cycle never turns.
 	bool bThink = fNow >= m_fNextThink;
 	if (bThink) m_fNextThink = fNow + kThinkInterval;
+	if (s_bDebug) CountRates(fNow, bThink);
 	if (!m_bGoForward && m_pType && bThink)
 	{
 		// Retail 0x10004c04: a cycle that did not move since the last update is stuck and crashes.
@@ -1181,11 +1193,15 @@ void AILightCycle::Update()
 		}
 		m_vLastUpdatePos = vCurPos;
 
-		float fMove = fSpeed * fFrameTime;
+		// Retail decides once per server frame up to 100 fps (OBJECT.LTO 0x10001def, SetNextUpdate 0.01): its move is the distance between two decisions.
+		m_fThinkStep = m_fLastThink >= 0.0f ? fNow - m_fLastThink : fFrameTime;
+		m_fLastThink = fNow;
+		float fMove = fSpeed * m_fThinkStep;
 		SensorHit R = Sense(m_nHeading + 1, m_pType->fRightSensorDist);
 		SensorHit L = Sense(m_nHeading + 3, m_pType->fLeftSensorDist);
 		SensorHit F = Sense(m_nHeading, 2.0f * fMove);
 		if (!F.nKind) F = Sense(m_nHeading, 2.0f * fMove);
+		m_fFrontDist = F.nKind ? F.fDist : -1.0f;
 		SensorHit LFar = Sense(m_nHeading + 3, m_pType->fFrontSensorDist * kFarSensorScale);
 		SensorHit RFar = Sense(m_nHeading + 1, m_pType->fFrontSensorDist * kFarSensorScale);
 
@@ -1202,6 +1218,7 @@ void AILightCycle::Update()
 		bool bMayTurn = fSinceCorner >= GetDifficultyFactor() * m_fHalfLength && fNow - m_fDelayStart >= m_fDelay;
 		if (bMayTurn || F.nKind)
 		{
+			m_aRateCounts[2]++;
 			Decide(fNow, fMove, R, L, F, LFar, RFar, view, bUsedPowerup);
 			if (m_bCrashed) return;
 			// Retail end of the decision (0x10006dbf): a held powerup ends a powerup ride, else look for one.
@@ -1233,6 +1250,21 @@ void AILightCycle::Update()
 	}
 
 	g_pLTServer->SetObjectPos(m_hObject, &vNewPos);
+}
+
+// The engine updates the server once per client frame: the updates per second are the server frame rate.
+void AILightCycle::CountRates(float fNow, bool bThink)
+{
+	const float kRatePeriod = 5.0f;
+	if (m_fRateStart < 0.0f || fNow < m_fRateStart) m_fRateStart = fNow;
+	m_aRateCounts[0]++;
+	if (bThink) m_aRateCounts[1]++;
+	float fSpan = fNow - m_fRateStart;
+	if (fSpan < kRatePeriod) return;
+	g_pLTServer->CPrint("LTCYCLE ai %s rates per s: updates %.1f thinks %.1f decisions %.1f turns %.2f over %.1f s t=%.2f", GetObjectName(m_hObject),
+		m_aRateCounts[0] / fSpan, m_aRateCounts[1] / fSpan, m_aRateCounts[2] / fSpan, m_aRateCounts[3] / fSpan, fSpan, fNow);
+	m_fRateStart = fNow;
+	memset(m_aRateCounts, 0, sizeof(m_aRateCounts));
 }
 
 void AILightCycle::OnLightCycleRezInDone()

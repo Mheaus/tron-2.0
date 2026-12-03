@@ -16,6 +16,10 @@ namespace
 	const float kAddDelay = 0.2f;
 	// A client sends its trail start at once; a longer wait is logged.
 	const float kClientStartWarning = 2.0f;
+	// LT_DEBUG_LIGHTCYCLE: a step longer than this in one frame is a teleport. A cycle that goes this far from its last
+	// point of rest rides.
+	const float kFirstMoveMaxStep = 500.0f;
+	const float kFirstMoveDist = 64.0f;
 
 	const float kMissileHeight = 24.0f;
 	const float kSpikeGap = 48.0f;
@@ -165,6 +169,10 @@ bool CLightCycleMgr::AddCyclist(HOBJECT hObj, ILightCycleRider* pRider, uint8 nC
 	pCyclist->bRezInPending = false;
 	pCyclist->bAwaitClientStart = !bTestCrashes;
 	pCyclist->fAddTime = g_pLTServer->GetTime();
+	pCyclist->fStartTime = pCyclist->fAddTime;
+	pCyclist->bMoveLogged = false;
+	pCyclist->vRestPoint = vStart;
+	pCyclist->fRestTime = pCyclist->fAddTime;
 	pCyclist->fLastCornerTime = pCyclist->fSampleTime = g_pLTServer->GetTime();
 	pCyclist->vLastCorner = pCyclist->vSamplePoint = vStart;
 	m_Cyclists.push_back(pCyclist);
@@ -504,6 +512,11 @@ void CLightCycleMgr::Update()
 			if (pCyclist->bRezInPending) RequestRezIn(pCyclist->hObject);
 		}
 
+		if (m_bDebug && !pCyclist->bMoveLogged && !pCyclist->bCrashed)
+		{
+			LogFirstMove(pCyclist, fNow);
+		}
+
 		if (!pCyclist->bCrashed && pCyclist->bAwaitClientStart)
 		{
 			pCyclist->vLastPoint = GetFloorPoint(pCyclist->hObject);
@@ -562,6 +575,24 @@ void CLightCycleMgr::Update()
 	}
 }
 
+void CLightCycleMgr::LogFirstMove(Cyclist* pCyclist, float fNow)
+{
+	LTVector vPoint = GetFloorPoint(pCyclist->hObject);
+	LTVector vStep = vPoint - pCyclist->vLastPoint;
+	float fStep = sqrtf(vStep.x * vStep.x + vStep.z * vStep.z);
+	if (fStep < 0.5f || fStep > kFirstMoveMaxStep)
+	{
+		pCyclist->vRestPoint = vPoint;
+		pCyclist->fRestTime = fNow;
+		return;
+	}
+	LTVector vRun = vPoint - pCyclist->vRestPoint;
+	if (vRun.x * vRun.x + vRun.z * vRun.z < kFirstMoveDist * kFirstMoveDist) return;
+	pCyclist->bMoveLogged = true;
+	g_pLTServer->CPrint("LTCYCLE first move %s t=%.2f, %.2f s after its add, from (%.0f %.0f) to (%.0f %.0f) at t=%.2f", ObjName(pCyclist->hObject).szName, pCyclist->fRestTime,
+		pCyclist->fRestTime - pCyclist->fStartTime, pCyclist->vRestPoint.x, pCyclist->vRestPoint.z, vPoint.x, vPoint.z, fNow);
+}
+
 void CLightCycleMgr::RequestRezIn(HOBJECT hObj)
 {
 	Cyclist* pCyclist = FindCyclist(hObj);
@@ -614,7 +645,7 @@ void CLightCycleMgr::HandleClientMessage(HCLIENT hSender, ILTMessage_Read* pMsg)
 	uint8 nSubMsg = pMsg->Readuint8();
 	if (nSubMsg == LCI_REZ_IN_DONE)
 	{
-		// The riders rez in before the player rides.
+		// The client holds the player for its own IntroFX: only an AI rider waits for this message.
 		uint16 nId = pMsg->Readuint16();
 		for (uint32 i = 0; i < m_Cyclists.size(); i++)
 		{
