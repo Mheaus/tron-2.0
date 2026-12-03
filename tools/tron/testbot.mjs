@@ -21,6 +21,8 @@
 //   shot <name>                          copy the last frame dump to <out>/<name>.png (needs LT_GL_DUMP and ImageMagick)
 //   grab <regex>                         keep the groups of the regex on the last result as $1 to $9 for the next lines.
 //                                        After a failed command, grab fails, and a line with an empty $n is skipped.
+//   grab-all <regex>                     as grab, but it also fails if a line failed since the last grab or grab-all:
+//                                        the check at the end of a stage of optional lines
 //   $<n> <line>                          runs the line only if $<n> has a value
 //   !$<n> <line>                         runs the line only if $<n> has no value, for example a retry after a failure
 //   ?<command>                           a failure of this command does not stop the script
@@ -143,6 +145,7 @@ const pollGame = () => {
 let lastResult = "";
 let vars = [];
 let lastFailed = false;
+let failedSinceGrab = false;
 let failed = false;
 // Sends one bot command and waits for its result. Null if the game stopped or did not answer.
 async function runBot(id, line) {
@@ -219,20 +222,23 @@ for (let n = 0; n < lines.length && !failed; n++) {
     }
     lastResult = hit ?? "";
     lastFailed = !hit;
+    if (!hit) failedSinceGrab = true;
     say(`[${t}] ${line} -> ${hit ? "ok " + hit.trim() : "fail timeout"}`);
     if (!hit && !optional) failed = true;
     continue;
   }
   if ((m = line.match(/^expect (.*)$/))) {
     const ok = new RegExp(m[1]).test(lastResult);
+    if (!ok) failedSinceGrab = true;
     say(`[${t}] ${line} -> ${ok ? "ok" : "fail: " + lastResult}`);
     if (!ok && !optional) failed = true;
     continue;
   }
-  if ((m = line.match(/^grab (.*)$/))) {
-    const g = lastFailed ? null : lastResult.match(new RegExp(m[1], "i"));
+  if ((m = line.match(/^grab(-all)? (.*)$/))) {
+    const g = lastFailed || (m[1] && failedSinceGrab) ? null : lastResult.match(new RegExp(m[2], "i"));
+    failedSinceGrab = false;
     vars = g ? g.slice(1) : [];
-    say(`[${t}] ${line} -> ${g ? "ok " + vars.join(" ") : "fail: " + lastResult}`);
+    say(`[${t}] ${line} -> ${g ? "ok " + vars.join(" ") : "fail: " + (lastFailed || !m[1] ? lastResult : "a line failed since the last grab")}`);
     if (!g && !optional) failed = true;
     continue;
   }
@@ -307,6 +313,7 @@ for (let n = 0; n < lines.length && !failed; n++) {
   }
   const result = await runBot(id, line);
   if (!result) break;
+  if (result[1] === "fail") failedSinceGrab = true;
   if (result[1] === "fail" && !optional) failed = true;
 }
 say(failed ? "RESULT fail" : "RESULT ok");
