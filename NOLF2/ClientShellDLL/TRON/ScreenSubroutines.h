@@ -210,7 +210,7 @@ protected:
 
 	SubCursorMode	m_eCursorMode;
 	PlayerSubroutineArray m_SubArray;
-	// Retail +0x445c, +0x4460 and +0x3cec: the first two clean copies of one subroutine, and their dialog.
+	// Retail +0x445c, +0x4460 and +0x3cec: the first two copies of one subroutine that are not foreign, and their dialog.
 	PlayerSubroutine *	m_pDuplicateOwned;
 	PlayerSubroutine *	m_pDuplicateNew;
 	CDuplicateSubDialog	m_DuplicateDlg;

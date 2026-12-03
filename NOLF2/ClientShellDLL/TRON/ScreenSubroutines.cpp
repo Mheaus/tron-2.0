@@ -2996,8 +2996,8 @@ bool CScreenSubroutines::OptimizeByName(const char* pszName)
 	return false;
 }
 
-// Retail 1007fa10: each open of the screen notes the first two clean copies of one subroutine.
-// A foreign copy, a bad block and the base code do not count. The port also leaves out a deleted copy.
+// Retail 1007fa10: each open of the screen notes the first two copies of one subroutine that are not foreign.
+// A corrupt copy counts. A bad block and the base code do not count. The port also leaves out a deleted copy.
 void CScreenSubroutines::NoteDuplicate(PlayerSubroutine * pSub)
 {
 	if (m_pDuplicateOwned || !pSub->pTronSubroutine)
