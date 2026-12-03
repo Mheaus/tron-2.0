@@ -15,6 +15,7 @@ add_library(${PROJECT_NAME} STATIC
 	d3d9_gles.cpp
 	d3d9_gles_device.cpp
 	d3d9_gles_ffp.cpp
+	d3d9_gles_ps.cpp
 	d3d9_gles_resources.cpp)
 
 target_include_directories(${PROJECT_NAME} PRIVATE ${GEN_DIR} ${DXVK_INCLUDE_DIRS} ${GLES3_INCLUDE_DIR} ${SDL2_INCLUDE_DIRS})

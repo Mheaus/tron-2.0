@@ -149,6 +149,7 @@ Device::~Device()
             m_tex[i]->Release();
     if (m_pStream) m_pStream->Release();
     if (m_pIndices) m_pIndices->Release();
+    if (m_pPixelShader) m_pPixelShader->Release();
     if (m_pRenderTarget) m_pRenderTarget->Release();
     if (m_pDepthStencil) m_pDepthStencil->Release();
     m_pRenderTarget = m_pDepthStencil = nullptr;
@@ -1467,10 +1468,56 @@ HRESULT STDMETHODCALLTYPE Device::SetVertexShader(IDirect3DVertexShader9 *pShade
     return D3D_OK;
 }
 
+HRESULT STDMETHODCALLTYPE Device::CreatePixelShader(const DWORD *pFunction, IDirect3DPixelShader9 **ppShader)
+{
+    *ppShader = nullptr;
+    PSTranslation t;
+    if (!pFunction || !TranslatePixelShader(pFunction, t))
+    {
+        Log("unsupported pixel shader (version 0x%08x): %s. CreatePixelShader fails, so the engine takes its fallback",
+            pFunction ? (unsigned)pFunction[0] : 0u, t.error.c_str());
+        return D3DERR_INVALIDCALL;
+    }
+    if (TraceEnabled())
+        Log("pixel shader %08x (version 0x%08x):\n%s", t.hash, (unsigned)t.version, t.body.c_str());
+    *ppShader = new PixelShader(this, t, pFunction);
+    return D3D_OK;
+}
+
 HRESULT STDMETHODCALLTYPE Device::SetPixelShader(IDirect3DPixelShader9 *pShader)
 {
-    if (pShader)
-        LogOnce("ps", "unsupported pixel shader: the shim draws with the fixed-function pipeline");
+    PixelShader *p = static_cast<PixelShader *>(pShader);
+    if (p == m_pPixelShader)
+        return D3D_OK;
+    if (p)
+        p->AddRef();
+    if (m_pPixelShader)
+        m_pPixelShader->Release();
+    m_pPixelShader = p;
+    return D3D_OK;
+}
+
+HRESULT STDMETHODCALLTYPE Device::GetPixelShader(IDirect3DPixelShader9 **ppShader)
+{
+    *ppShader = m_pPixelShader;
+    if (m_pPixelShader)
+        m_pPixelShader->AddRef();
+    return D3D_OK;
+}
+
+HRESULT STDMETHODCALLTYPE Device::SetPixelShaderConstantF(UINT StartRegister, const float *pConstantData, UINT Vector4fCount)
+{
+    if (StartRegister + Vector4fCount > 32)
+        return D3DERR_INVALIDCALL;
+    memcpy(m_psConst[StartRegister], pConstantData, Vector4fCount * 4 * sizeof(float));
+    return D3D_OK;
+}
+
+HRESULT STDMETHODCALLTYPE Device::GetPixelShaderConstantF(UINT StartRegister, float *pConstantData, UINT Vector4fCount)
+{
+    if (StartRegister + Vector4fCount > 32)
+        return D3DERR_INVALIDCALL;
+    memcpy(pConstantData, m_psConst[StartRegister], Vector4fCount * 4 * sizeof(float));
     return D3D_OK;
 }
 
@@ -1687,6 +1734,35 @@ bool Device::BuildKey(const VertexLayout &l, FFPKey &k)
             k.fogMode = 4;
     }
 
+    if (m_pPixelShader)
+    {
+        // A ps 1.x shader reads the texture coordinates of stage n in t<n>, after the fixed-function texture transform.
+        const PSTranslation &t = m_pPixelShader->m_translation;
+        k.psHash = t.hash;
+        k.bSpecularEnable = 0;
+        int stages = 0;
+        for (int i = 0; i < 4; ++i)
+        {
+            if (!((t.samplerMask | t.coordMask) & (1u << i)))
+                continue;
+            const DWORD *ts = m_tss[i];
+            GLTextureObject *tex = m_texObj[i];
+            k.texType[i] = (tex && tex->m_glTex) ? (tex->m_glTarget == GL_TEXTURE_CUBE_MAP ? 2 : 1) : 0;
+            if (!k.texType[i] && (t.coordMask & (1u << i)))
+                LogOnce("pscoord", "unsupported texcoord or texkill in a pixel shader on a stage without a texture: the coordinates are 0");
+            k.texCoordIndex[i] = (uint8_t)(ts[D3DTSS_TEXCOORDINDEX] & 0xFFFF);
+            k.texGen[i] = l.bRHW ? 0 : (uint8_t)(ts[D3DTSS_TEXCOORDINDEX] >> 16);
+            k.texTransform[i] = (uint8_t)(ts[D3DTSS_TEXTURETRANSFORMFLAGS] & 0xFF);
+            if (ts[D3DTSS_TEXTURETRANSFORMFLAGS] & D3DTTFF_PROJECTED)
+                k.texTransform[i] |= D3DTTFF_PROJECTED;
+            stages = i + 1;
+        }
+        k.numStages = (uint8_t)stages;
+        if (rs[D3DRS_ALPHATESTENABLE] && rs[D3DRS_ALPHAFUNC] != D3DCMP_ALWAYS)
+            k.alphaFunc = (uint8_t)rs[D3DRS_ALPHAFUNC];
+        return true;
+    }
+
     int stages = 0;
     for (; stages < 8; ++stages)
     {
@@ -1836,6 +1912,9 @@ void Device::SetUniforms(FFPProgram *p, const FFPKey &k)
         SetVec(p, p->uFogColor, 4, v);
         SetVec4(p, p->uFogParams, DW2F(m_rs[D3DRS_FOGSTART]), DW2F(m_rs[D3DRS_FOGEND]), DW2F(m_rs[D3DRS_FOGDENSITY]), 0.0f);
     }
+    if (k.psHash)
+        for (int i = 0; i < 8; ++i)
+            SetVec(p, p->uPSConst[i], 4, m_psConst[i]);
     for (int i = 0; i < k.numStages; ++i)
     {
         SetMat(p, p->uTexMatrix[i], m_texMat[i]);

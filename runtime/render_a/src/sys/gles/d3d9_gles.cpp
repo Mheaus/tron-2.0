@@ -491,7 +491,8 @@ void FillCaps(D3DCAPS9 &c)
     c.MaxStreams = 1;
     c.MaxStreamStride = 1024;
     c.VertexShaderVersion = 0;
-    c.PixelShaderVersion = 0;
+    c.PixelShaderVersion = D3DPS_VERSION(1, 3);
+    c.PixelShader1xMaxValue = 8.0f;
     c.DevCaps2 = D3DDEVCAPS2_STREAMOFFSET;
     c.NumberOfAdaptersInGroup = 1;
     c.NumSimultaneousRTs = 1;
