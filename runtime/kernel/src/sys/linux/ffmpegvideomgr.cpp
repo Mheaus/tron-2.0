@@ -330,6 +330,8 @@ LTRESULT FFmpegVideoInst::Open(const std::string &path)
         }
     }
 
+    // The browser page shows the game canvas when it reads this line or a "screen:" line.
+    fprintf(stderr, "video: start %s\n", m_Name.c_str());
     dsi_ConsolePrint("Video: start %s, %dx%d, %.3f fps, %lld frames, sound %s", m_Name.c_str(),
         m_pVideoCodec->width, m_pVideoCodec->height, 1.0 / m_fFrameDuration, (long long)m_nTotalFrames,
         m_Source ? "OpenAL" : (m_pAudioCodec ? "off (no OpenAL context)" : "none"));

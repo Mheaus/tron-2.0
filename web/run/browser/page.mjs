@@ -97,7 +97,7 @@ let worker = null;
 // The engine log tells the page when the game is ready, and when it fails.
 function watchEngineLine(line) {
   if (line.startsWith('run dir ready')) setPhase('world');
-  else if (/screen: Screen\w+|input: the engine wants the pointer/.test(line)) finishLoading();
+  else if (/screen: Screen\w+|input: the engine wants the pointer|^video: start /.test(line)) finishLoading();
   else if (/^engine aborted|^engine exited with code [1-9]/.test(line)) {
     showProblem('The game stopped.', 'Reload the page to start again. The engine log below has the details.');
   } else if (/emscripten_webgl_create_context\(.*\) failed/.test(line)) {
