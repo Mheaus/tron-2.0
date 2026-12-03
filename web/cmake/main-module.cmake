@@ -11,8 +11,8 @@ if(LT_VIDEO_FFMPEG)
   list(APPEND _side_files ${FFMPEG_BINK_LIBRARIES})
 endif()
 add_custom_command(OUTPUT "${WEB_MAIN_EXPORTS}"
-  COMMAND python3 "${LITHTECH_WEB_DIR}/../scripts/side_imports.py" --exports "${WEB_MAIN_EXPORTS}" ${_side_files}
-  DEPENDS ${WEB_SIDE_MODULES} ${FFMPEG_BINK_LIBRARIES} "${LITHTECH_WEB_DIR}/../scripts/side_imports.py"
+  COMMAND ${NODE_EXECUTABLE} "${LITHTECH_WEB_DIR}/../scripts/side-imports.mjs" --exports "${WEB_MAIN_EXPORTS}" ${_side_files}
+  DEPENDS ${WEB_SIDE_MODULES} ${FFMPEG_BINK_LIBRARIES} "${LITHTECH_WEB_DIR}/../scripts/side-imports.mjs"
   COMMENT "Listing the symbols that the side modules import")
 add_custom_target(web_main_exports DEPENDS "${WEB_MAIN_EXPORTS}")
 add_dependencies(EXE_Lithtech web_main_exports)

@@ -166,7 +166,7 @@ These environment variables go to the game in `tron-play.sh` and `tron-session.s
   too (set `LT_DEBUG_CMDFILE` in the environment of `Lithtech`), where a test must not take the focus.
 
 On arm64, `tron-session.sh bt` reads the core file with gdb. On amd64 under Rosetta, gdb cannot
-read the core, and `rosetta-core-frames.py` reads it instead.
+read the core, and `rosetta-core-frames.mjs` reads it instead.
 
 ## dxvk-native patches
 

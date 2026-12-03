@@ -15,7 +15,7 @@ The same subset is meant to run on WebGL 2 later, so it uses the WebGL 2 subset 
   nb install cmake ninja pkg-config sdl2 openal-soft mpg123
   ```
 
-- Python 3: the build generates the Direct3D 9 base classes of the subset from `d3d9.h`.
+- Node.js: the build generates the Direct3D 9 base classes of the subset from `d3d9.h`, and the string table of `CRes`.
 - The retail Tron 2.0 data, for example in `~/games/tron2`. The build never copies it.
 
 The first CMake run downloads pinned files and checks their SHA-256 (`cmake/macos-deps.cmake`):
@@ -71,7 +71,7 @@ open build-macos/Tron.app
 The bundle holds links to the build, a launcher that starts the game in the run dir, and an icon
 that the script makes from the retail data with `sips` and `iconutil`. The 16 and 32 pixel sizes use
 the 32x32 icon of `Tron.exe`. The larger sizes use the disc of the help image `HelpImg_Disc.dtx`
-in `Game.rez` (`tools/macos/rez-dtx.py`).
+in `Game.rez` (`tools/macos/rez-dtx.mjs`).
 Nothing of the retail data goes into the repository. Make the bundle again if you move the run dir.
 Arguments after `open build-macos/Tron.app --args` go to the game.
 

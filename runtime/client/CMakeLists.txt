@@ -381,9 +381,9 @@ if(ENABLE_D3D)
 		endif()
 		set(null_d3d9_device ${CMAKE_CURRENT_BINARY_DIR}/nullrender/null_d3d9device.h)
 		add_custom_command(OUTPUT ${null_d3d9_device}
-			COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/../render_a/src/sys/nulldib/gen_null_d3d9.py
+			COMMAND ${NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/../render_a/src/sys/nulldib/gen-null-d3d9.mjs
 				${D3D9_HEADER} ${null_d3d9_device} IDirect3DDevice9 NullD3DDevice9
-			DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/../render_a/src/sys/nulldib/gen_null_d3d9.py ${D3D9_HEADER})
+			DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/../render_a/src/sys/nulldib/gen-null-d3d9.mjs ${CMAKE_CURRENT_SOURCE_DIR}/../render_a/src/sys/gles/d3d9-header.mjs ${D3D9_HEADER})
 		include_directories(${CMAKE_CURRENT_BINARY_DIR}/nullrender)
 		set(exec_src ${exec_src}
 			../render_a/src/sys/nulldib/nullrender.cpp
