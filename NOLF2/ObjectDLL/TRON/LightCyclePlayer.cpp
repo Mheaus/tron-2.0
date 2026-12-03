@@ -26,6 +26,7 @@ CLightCyclePlayer::CLightCyclePlayer()
 	m_bPendingStart = false;
 	m_bPendingSuper = false;
 	m_bPendingEnd = false;
+	m_bPendingRezIn = false;
 	m_bRiding = false;
 	m_bSuper = false;
 	m_nHeldPowerup = kLCPowerup_None;
@@ -107,10 +108,12 @@ bool CLightCyclePlayer::OnTrigger(const CParsedMsg& cMsg)
 		else if (cCommand == s_cTok_Super)
 		{
 			m_bPendingSuper = true;
+			m_bPendingRezIn = true;
 		}
 		else
 		{
 			m_bPendingStart = true;
+			m_bPendingRezIn = true;
 		}
 		return true;
 	}
@@ -156,17 +159,18 @@ void CLightCyclePlayer::Update()
 
 	if (m_bPendingStart)
 	{
-		Start(false);
+		Start(false, m_bPendingRezIn);
 	}
 	else if (m_bPendingSuper)
 	{
-		Start(true);
+		Start(true, m_bPendingRezIn);
 	}
 	m_bPendingStart = false;
 	m_bPendingSuper = false;
+	m_bPendingRezIn = false;
 }
 
-void CLightCyclePlayer::Start(bool bSuper)
+void CLightCyclePlayer::Start(bool bSuper, bool bRezIn)
 {
 	if (!m_pPlayer || !g_pLightCycleMgr) return;
 
@@ -196,6 +200,11 @@ void CLightCyclePlayer::Start(bool bSuper)
 	m_pPlayer->SetLightCyclePhysics(true);
 	g_pLightCycleMgr->AddCyclist(m_pPlayer->m_hObject, this, pColor->nId, CLightCycleMgr::GetFloorPoint(m_pPlayer->m_hObject), false, kPlayerNameId,
 		LIGHTCYCLE_PLAYER_SIZE, LIGHTCYCLE_PLAYER_SIZE);
+	// Retail CSHELL 0x1011c3c0: the client plays the IntroFX and holds the cycle until the FX ends.
+	if (bRezIn)
+	{
+		g_pLightCycleMgr->RequestRezIn(m_pPlayer->m_hObject);
+	}
 }
 
 void CLightCyclePlayer::End()
@@ -263,7 +272,8 @@ void CLightCyclePlayer::Load(ILTMessage_Read* pMsg)
 	pMsg->ReadString(szName, sizeof(szName));
 	m_sRaceTriggerNo = szName;
 
-	// The pending start puts the player on a new cycle at the next update.
+	// The pending start puts the player on a new cycle at the next update, without the IntroFX: the riders also ride at once after a load.
+	m_bPendingRezIn = false;
 	if (m_bRiding)
 	{
 		m_bRiding = false;

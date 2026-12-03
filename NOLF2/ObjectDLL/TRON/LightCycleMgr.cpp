@@ -645,7 +645,7 @@ void CLightCycleMgr::HandleClientMessage(HCLIENT hSender, ILTMessage_Read* pMsg)
 	uint8 nSubMsg = pMsg->Readuint8();
 	if (nSubMsg == LCI_REZ_IN_DONE)
 	{
-		// The riders rez in before the player rides.
+		// The client holds the player for its own IntroFX: only an AI rider waits for this message.
 		uint16 nId = pMsg->Readuint16();
 		for (uint32 i = 0; i < m_Cyclists.size(); i++)
 		{

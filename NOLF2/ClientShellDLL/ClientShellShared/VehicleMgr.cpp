@@ -4203,6 +4203,15 @@ void CVehicleMgr::UpdateLightCycleMotion()
 	vMoveVel = rot.Forward();
 
 #ifdef _TRONBUILD
+	// Retail CSHELL 0x100a6c2a: the cycle stays still and keeps its speed until the IntroFX of the player ends.
+	if (CLightCycleClientMgr::Instance().IsLocalHeld())
+	{
+		g_pPhysicsLT->SetAcceleration(hObj, &vZero);
+		g_pPhysicsLT->SetVelocity(hObj, &vZero);
+		g_pLTClient->SetObjectRotation(hObj, &rot);
+		return;
+	}
+
 	CLightCycleClientMgr::Instance().UpdateLocalSpeed(g_pGameClientShell->GetFrameTime(),
 		g_pLTClient->IsCommandOn(COMMAND_ID_FORWARD) != LTFALSE || CLightCycleAutopilot::IsEnabled(),
 		g_pLTClient->IsCommandOn(COMMAND_ID_REVERSE) != LTFALSE);
@@ -4264,7 +4273,8 @@ LTBOOL CVehicleMgr::OnCommandOn(int command)
 			{
 				cycleMgr.ToggleCameraView();
 			}
-			if ((bLeft || bRight) && !cycleMgr.IsLocalCrashed())
+			// Retail CSHELL 0x10120e2c: no turn until the IntroFX of the player ends.
+			if ((bLeft || bRight) && !cycleMgr.IsLocalCrashed() && !cycleMgr.IsLocalHeld())
 			{
 				LTVector vPos, vDims;
 				g_pLTClient->GetObjectPos(g_pMoveMgr->GetObject(), &vPos);

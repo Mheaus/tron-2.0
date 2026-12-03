@@ -32,6 +32,10 @@ namespace
 
 	// A jump of the player larger than this is a teleport: the trail starts again.
 	const float kTeleportDist = 512.0f;
+	// The retail IntroFX lasts about 4 s. If the FX does not end by this time, the local cycle rides.
+	const float kLocalHoldMax = 10.0f;
+	// The server sends the add message 0.2 s after the start of the ride.
+	const float kLocalAddMax = 2.0f;
 
 	const float kTopEdgeHeight = 4.0f;
 
@@ -124,6 +128,8 @@ CLightCycleClientMgr::CLightCycleClientMgr()
 	m_nLocalColorId = 0;
 	m_vLastFloorPoint.Init();
 	m_hLocalModel = LTNULL;
+	m_fLocalHoldLimit = -1.0f;
+	m_fLocalAddLimit = -1.0f;
 	m_fRetryTime = -1.0f;
 	m_bRaceSkip = false;
 	m_bDebug = getenv("LT_DEBUG_LIGHTCYCLE") != NULL;
@@ -177,6 +183,8 @@ void CLightCycleClientMgr::RemoveCyclist(uint16 nId)
 				m_bLocalTrailStarted = false;
 				RemoveLocalModel();
 				m_fRetryTime = -1.0f;
+				// A race reset ends and starts the ride in one server update: the cycle physics stays on.
+				if (m_bLocalOn) m_fLocalAddLimit = g_pLTClient->GetTime() + kLocalAddMax;
 			}
 			if (m_bDebug)
 			{
@@ -221,6 +229,7 @@ void CLightCycleClientMgr::ClearPowerupFX()
 void CLightCycleClientMgr::OnEnterWorld()
 {
 	ClearCyclists();
+	m_fLocalAddLimit = -1.0f;
 	m_LooseWalls.Clear();
 	m_Missiles.clear();
 	ClearPowerupFX();
@@ -742,6 +751,8 @@ void CLightCycleClientMgr::OnLocalCycleOn(bool bOn)
 	if (bOn)
 	{
 		m_bLocalCrashed = false;
+		// Retail CSHELL 0x1011c3c0: the hold starts with the cycle physics, before the add message of the server.
+		if (!FindCyclist(g_pLTClient->GetClientObject())) m_fLocalAddLimit = g_pLTClient->GetTime() + kLocalAddMax;
 		g_pPlayerMgr->SetExternalCamera(LTTRUE);
 		m_fCamYaw = g_pPlayerMgr->GetPlayerYaw();
 		m_fCamGlideStart = g_pLTClient->GetTime();
@@ -754,6 +765,7 @@ void CLightCycleClientMgr::OnLocalCycleOn(bool bOn)
 		g_pPlayerMgr->GetMoveMgr()->SetDimsOverride(LTNULL);
 		SendPoint(LCI_RIDER_DIMS, LTVector(0.0f, 0.0f, 0.0f));
 		m_fRetryTime = -1.0f;
+		m_fLocalAddLimit = -1.0f;
 		SaveCameraToProfile();
 	}
 }
@@ -1115,16 +1127,21 @@ void CLightCycleClientMgr::CreateLocalModel(const LIGHTCYCLE_COLOR* pColor)
 	}
 	UpdateLocalModel();
 	SetRiderDims();
+	CreateRiderFX();
+}
 
-	// The super cycle is open: RiderFX shows the rider on it.
-	if (pColor->szRiderFX[0])
+// The super cycle is open: RiderFX shows the rider on it.
+void CLightCycleClientMgr::CreateRiderFX()
+{
+	const LIGHTCYCLE_COLOR* pColor = CLightCycleButeMgr::Instance()->GetColor(m_nLocalColorId);
+	if (!pColor || !pColor->szRiderFX[0] || !m_hLocalModel) return;
+	if (m_RiderFX.IsValid()) g_pClientFXMgr->ShutdownClientFX(&m_RiderFX);
+
+	CLIENTFX_CREATESTRUCT fxInit(pColor->szRiderFX, FXFLAG_LOOP, m_hLocalModel);
+	g_pClientFXMgr->CreateClientFX(&m_RiderFX, fxInit, LTTRUE);
+	if (!m_RiderFX.IsValid())
 	{
-		CLIENTFX_CREATESTRUCT fxInit(pColor->szRiderFX, FXFLAG_LOOP, m_hLocalModel);
-		g_pClientFXMgr->CreateClientFX(&m_RiderFX, fxInit, LTTRUE);
-		if (!m_RiderFX.IsValid())
-		{
-			g_pLTClient->CPrint("LightCycleClientMgr: cannot create the rider FX %s", pColor->szRiderFX);
-		}
+		g_pLTClient->CPrint("LightCycleClientMgr: cannot create the rider FX %s", pColor->szRiderFX);
 	}
 }
 
@@ -1163,6 +1180,17 @@ void CLightCycleClientMgr::Update()
 	{
 		m_bLocalOn = false;
 		OnLocalCycleOn(true);
+	}
+	if (!bCyclePhysics) m_fLocalAddLimit = -1.0f;
+	// The messages of this frame came before this update: the IntroFX message comes with the add message.
+	if (m_fLocalAddLimit >= 0.0f && FindCyclist(g_pLTClient->GetClientObject()))
+	{
+		m_fLocalAddLimit = -1.0f;
+	}
+	else if (m_fLocalAddLimit >= 0.0f && g_pLTClient->GetTime() >= m_fLocalAddLimit)
+	{
+		g_pLTClient->CPrint("LightCycleClientMgr: the server added no cycle for the player in %.0f s. The cycle rides now.", kLocalAddMax);
+		m_fLocalAddLimit = -1.0f;
 	}
 
 	if (m_bLocalOn && !m_bLocalTrailStarted && FindCyclist(g_pLTClient->GetClientObject()))
@@ -1203,7 +1231,7 @@ void CLightCycleClientMgr::Update()
 	m_LooseWalls.Update(fNow, g_pGameClientShell->GetFrameTime());
 
 	// After the trail heads of the riders moved to their positions of this frame.
-	if (m_bLocalOn && m_bLocalTrailStarted && !m_bLocalCrashed && CLightCycleAutopilot::IsEnabled())
+	if (m_bLocalOn && m_bLocalTrailStarted && !m_bLocalCrashed && !IsLocalHeld() && CLightCycleAutopilot::IsEnabled())
 	{
 		m_Autopilot.Update(*this);
 	}
@@ -1622,6 +1650,24 @@ void CLightCycleClientMgr::StopIntroFX(Cyclist& cyclist)
 {
 	if (cyclist.IntroFX.IsValid()) g_pClientFXMgr->ShutdownClientFX(&cyclist.IntroFX);
 	cyclist.bRezIn = false;
+	// The callers remove the local model or make a new IntroFX. The local model stays as it is.
+	if (cyclist.bLocal) m_fLocalHoldLimit = -1.0f;
+}
+
+// Retail CSHELL 0x1011c3c0 and 0x1011cb50: the cycle model is hidden and the RiderFX waits for the end of the IntroFX.
+void CLightCycleClientMgr::HoldLocalForRezIn()
+{
+	m_fLocalHoldLimit = g_pLTClient->GetTime() + kLocalHoldMax;
+	if (m_RiderFX.IsValid()) g_pClientFXMgr->ShutdownClientFX(&m_RiderFX);
+	if (m_hLocalModel) g_pCommonLT->SetObjectFlags(m_hLocalModel, OFT_Flags, 0, FLAG_VISIBLE);
+}
+
+// Retail CSHELL 0x1011cbc9..0x1011cdd3: at the end of the IntroFX the cycle shows, its RiderFX starts and it may move.
+void CLightCycleClientMgr::ReleaseLocalAfterRezIn()
+{
+	m_fLocalHoldLimit = -1.0f;
+	if (m_hLocalModel) g_pCommonLT->SetObjectFlags(m_hLocalModel, OFT_Flags, FLAG_VISIBLE, FLAG_VISIBLE);
+	CreateRiderFX();
 }
 
 void CLightCycleClientMgr::HandleRezIn(ILTMessage_Read* pMsg)
@@ -1636,33 +1682,47 @@ void CLightCycleClientMgr::HandleRezIn(ILTMessage_Read* pMsg)
 	StopIntroFX(*pCyclist);
 	pCyclist->bRezIn = true;
 	const LIGHTCYCLE_COLOR* pColor = CLightCycleButeMgr::Instance()->GetColor(pCyclist->nColorId);
-	if (pColor && pColor->szIntroFX[0] && pCyclist->hObject)
+	// Retail puts the IntroFX of the player on the object of the move manager (CSHELL 0x1011c4a2).
+	HOBJECT hParent = pCyclist->bLocal ? g_pPlayerMgr->GetMoveMgr()->GetObject() : pCyclist->hObject;
+	if (pColor && pColor->szIntroFX[0] && hParent)
 	{
-		CLIENTFX_CREATESTRUCT fxInit(pColor->szIntroFX, 0, pCyclist->hObject);
+		CLIENTFX_CREATESTRUCT fxInit(pColor->szIntroFX, 0, hParent);
 		g_pClientFXMgr->CreateClientFX(&pCyclist->IntroFX, fxInit, LTTRUE);
 	}
 	if (!pCyclist->IntroFX.IsValid())
 	{
 		g_pLTClient->CPrint("LightCycleClientMgr: cyclist %d has no IntroFX to play. It rides at once.", (int)nId);
 	}
-	if (m_bDebug) g_pLTClient->CPrint("LTCYCLE client: rider %d rezzes in, FX %s", (int)nId, pColor ? pColor->szIntroFX : "?");
+	else if (pCyclist->bLocal)
+	{
+		HoldLocalForRezIn();
+	}
+	if (m_bDebug) g_pLTClient->CPrint("LTCYCLE client: %s %d rezzes in, FX %s t=%.2f", pCyclist->bLocal ? "player" : "rider", (int)nId,
+		pColor ? pColor->szIntroFX : "?", g_pLTClient->GetTime());
 }
 
-// The retail rider rides after object message 1000 sub id 15 (OBJECT.LTO 0x10002086). Its sender is not decoded:
-// the port sends it at the end of the IntroFX.
+// Retail clients send MID_LIGHT_CYCLE_INFO sub id 15 at the end of the IntroFX: CSHELL 0x1012c26a for a rider,
+// 0x1011cbf0 for the player. The retail rider rides after it (OBJECT.LTO 0x10002086).
 void CLightCycleClientMgr::UpdateRezIn()
 {
 	for (uint32 i = 0; i < m_Cyclists.size(); i++)
 	{
 		Cyclist* pCyclist = m_Cyclists[i];
+		if (pCyclist->bLocal && pCyclist->bRezIn && IsLocalHeld() && g_pLTClient->GetTime() >= m_fLocalHoldLimit)
+		{
+			g_pLTClient->CPrint("LightCycleClientMgr: the IntroFX of the player lasts more than %.0f s. The player rides now.", kLocalHoldMax);
+			g_pClientFXMgr->ShutdownClientFX(&pCyclist->IntroFX);
+		}
 		if (!pCyclist->bRezIn || pCyclist->IntroFX.IsValid()) continue;
 		pCyclist->bRezIn = false;
+		if (pCyclist->bLocal) ReleaseLocalAfterRezIn();
 		CAutoMessage cMsg;
 		cMsg.Writeuint8(MID_LIGHT_CYCLE_INFO);
 		cMsg.Writeuint8(LCI_REZ_IN_DONE);
 		cMsg.Writeuint16(pCyclist->nId);
 		g_pLTClient->SendToServer(cMsg.Read(), MESSAGE_GUARANTEED);
-		if (m_bDebug) g_pLTClient->CPrint("LTCYCLE client: rider %d rez-in done t=%.2f", (int)pCyclist->nId, g_pLTClient->GetTime());
+		if (m_bDebug) g_pLTClient->CPrint("LTCYCLE client: %s %d rez-in done t=%.2f", pCyclist->bLocal ? "player" : "rider", (int)pCyclist->nId,
+			g_pLTClient->GetTime());
 	}
 }
 

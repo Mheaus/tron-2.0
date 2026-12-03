@@ -44,7 +44,8 @@ class CLightCyclePlayer : public ILightCycleRider
 
 	private :
 
-		void	Start(bool bSuper);
+		// A start from a trigger plays the IntroFX of the player cycle. The start after a load does not.
+		void	Start(bool bSuper, bool bRezIn);
 		void	End();
 		void	SendRaceSkip();
 		void	SendSubMsg(uint8 nSubMsg, int nByte, float fValue);
@@ -53,6 +54,7 @@ class CLightCyclePlayer : public ILightCycleRider
 		bool		m_bPendingStart;
 		bool		m_bPendingSuper;
 		bool		m_bPendingEnd;
+		bool		m_bPendingRezIn;
 		bool		m_bRiding;
 		bool		m_bSuper;
 		std::string	m_sRaceTrigger;
