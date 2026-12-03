@@ -589,8 +589,8 @@ void CLightCycleMgr::LogFirstMove(Cyclist* pCyclist, float fNow)
 	LTVector vRun = vPoint - pCyclist->vRestPoint;
 	if (vRun.x * vRun.x + vRun.z * vRun.z < kFirstMoveDist * kFirstMoveDist) return;
 	pCyclist->bMoveLogged = true;
-	g_pLTServer->CPrint("LTCYCLE first move %s t=%.2f, %.2f s after its add", ObjName(pCyclist->hObject).szName, pCyclist->fRestTime,
-		pCyclist->fRestTime - pCyclist->fStartTime);
+	g_pLTServer->CPrint("LTCYCLE first move %s t=%.2f, %.2f s after its add, from (%.0f %.0f) to (%.0f %.0f) at t=%.2f", ObjName(pCyclist->hObject).szName, pCyclist->fRestTime,
+		pCyclist->fRestTime - pCyclist->fStartTime, pCyclist->vRestPoint.x, pCyclist->vRestPoint.z, vPoint.x, vPoint.z, fNow);
 }
 
 void CLightCycleMgr::RequestRezIn(HOBJECT hObj)
