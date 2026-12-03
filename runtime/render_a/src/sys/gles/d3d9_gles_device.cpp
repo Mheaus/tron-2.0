@@ -1280,7 +1280,16 @@ HRESULT STDMETHODCALLTYPE Device::StretchRect(IDirect3DSurface9 *pSourceSurface,
     RECT s = pSourceRect ? *pSourceRect : RECT{0, 0, (LONG)pSrc->m_nWidth, (LONG)pSrc->m_nHeight};
     RECT d = pDestRect ? *pDestRect : RECT{0, 0, (LONG)pDst->m_nWidth, (LONG)pDst->m_nHeight};
 #ifdef __EMSCRIPTEN__
-    if (StretchByDraw(pSrc, s, pDst, d, Filter == D3DTEXF_POINT || Filter == D3DTEXF_NONE ? GL_NEAREST : GL_LINEAR))
+    // LT_GL_BLIT=1 uses glBlitFramebuffer, to test a Chrome that fixes the bug in web/ANGLE-BLIT-BUG.md.
+    static const bool s_bBlit = []
+    {
+        const char *p = getenv("LT_GL_BLIT");
+        const bool b = p && strcmp(p, "1") == 0;
+        if (b)
+            Log("LT_GL_BLIT=1: StretchRect uses glBlitFramebuffer (Chrome on ANGLE Metal can lose it, see web/ANGLE-BLIT-BUG.md)");
+        return b;
+    }();
+    if (!s_bBlit && StretchByDraw(pSrc, s, pDst, d, Filter == D3DTEXF_POINT || Filter == D3DTEXF_NONE ? GL_NEAREST : GL_LINEAR))
     {
         BackBufferWritten(pDst);
         CheckGL("StretchRect");
