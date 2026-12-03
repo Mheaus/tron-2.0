@@ -33,7 +33,7 @@ The first CMake run downloads pinned files and checks their SHA-256 (`cmake/maco
 From the repository root:
 
 ```sh
-cmake -S . -B build-macos -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TRON=ON -DBUILD_NOLF2=OFF
+cmake -S . -B build-macos -G Ninja -DCMAKE_BUILD_TYPE=Release
 ninja -C build-macos
 ```
 

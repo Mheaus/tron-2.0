@@ -67,7 +67,7 @@ from the host, else the build logs a CMake warning and the commit is `unknown`:
 
 ```sh
 docker run --rm --platform linux/arm64 -e LT_GIT_COMMIT="$(tools/tron/git-commit.sh)" -v "$PWD":/src -w /src \
-  lithtech-tron-build:arm64 bash -c 'cmake -S . -B build-tron-arm64 -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TRON=ON -DBUILD_NOLF2=OFF && ninja -C build-tron-arm64'
+  lithtech-tron-build:arm64 bash -c 'cmake -S . -B build-tron-arm64 -G Ninja -DCMAKE_BUILD_TYPE=Release && ninja -C build-tron-arm64'
 ```
 
 ### The `.build` file
