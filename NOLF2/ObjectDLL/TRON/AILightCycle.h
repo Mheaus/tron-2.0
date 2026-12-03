@@ -152,6 +152,9 @@ class AILightCycle : public GameBase, public ILightCycleRider
 		bool				m_bSideToggle;
 		float				m_fCurSpeed;
 		float				m_fNextThink;
+		// The time of the last think, or -1, and the time between the last two thinks.
+		float				m_fLastThink;
+		float				m_fThinkStep;
 };
 
 #endif // __AI_LIGHT_CYCLE_H__

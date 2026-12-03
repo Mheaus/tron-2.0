@@ -128,6 +128,8 @@ AILightCycle::AILightCycle() : GameBase(OT_MODEL)
 	m_bSideToggle = false;
 	m_fCurSpeed = 0.0f;
 	m_fNextThink = 0.0f;
+	m_fLastThink = -1.0f;
+	m_fThinkStep = 0.0f;
 }
 
 AILightCycle::~AILightCycle()
@@ -999,7 +1001,7 @@ void AILightCycle::Decide(float fNow, float fMove, const SensorHit& R, const Sen
 		{
 			if (view.bInSight)
 			{
-				LTVector vTarget = view.vPoint + view.vDir * (fHalfLength + view.fSpeed * g_pLTServer->GetFrameTime());
+				LTVector vTarget = view.vPoint + view.vDir * (fHalfLength + view.fSpeed * m_fThinkStep);
 				int nDirT = HeadingTo(vTarget);
 				bool bAheadT = IsAhead(vTarget);
 				bool bLeftT = IsLeft(vTarget);
@@ -1155,7 +1157,11 @@ void AILightCycle::Update()
 		OnLightCycleRezInDone();
 	}
 
-	if (!m_bRunning || m_bPaused || m_bCrashed || m_bRezIn || !g_pLightCycleMgr) return;
+	if (!m_bRunning || m_bPaused || m_bCrashed || m_bRezIn || !g_pLightCycleMgr)
+	{
+		m_fLastThink = -1.0f;
+		return;
+	}
 
 	float fFrameTime = g_pLTServer->GetFrameTime();
 	LTVector vCurPos;
@@ -1181,7 +1187,10 @@ void AILightCycle::Update()
 		}
 		m_vLastUpdatePos = vCurPos;
 
-		float fMove = fSpeed * fFrameTime;
+		// Retail decides once per server frame up to 100 fps (OBJECT.LTO 0x10001def, SetNextUpdate 0.01): its move is the distance between two decisions.
+		m_fThinkStep = m_fLastThink >= 0.0f ? fNow - m_fLastThink : fFrameTime;
+		m_fLastThink = fNow;
+		float fMove = fSpeed * m_fThinkStep;
 		SensorHit R = Sense(m_nHeading + 1, m_pType->fRightSensorDist);
 		SensorHit L = Sense(m_nHeading + 3, m_pType->fLeftSensorDist);
 		SensorHit F = Sense(m_nHeading, 2.0f * fMove);
