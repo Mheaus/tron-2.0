@@ -262,6 +262,49 @@ for (let n = 0; n < lines.length && !failed; n++) {
     lastFailed = false;
     continue;
   }
+  if ((m = line.match(/^refill(?: (\d+))?((?: (?:energy|health)(?: \d+)?)*)$/))) {
+    // Uses the patch routines and the core dumps near the player, the nearest first, while the energy or the health
+    // is under its target (without a number: the maximum). Without a target, it refills the energy.
+    const want = {};
+    for (const w of (m[2] || " energy").trim().matchAll(/(energy|health)(?: (\d+))?/g)) want[w[1]] = w[2] ? Number(w[2]) : Infinity;
+    const used = new Set();
+    let stopped = false;
+    for (let k = 0; k < 6 && !stopped; ++k) {
+      const t = ((Date.now() - start) / 1000).toFixed(1);
+      const st = await runBot(`${id}a${k}`, `state ${m[1] ?? 1200}`);
+      if (!st) { stopped = true; break; }
+      let state;
+      try {
+        state = JSON.parse(readFileSync(cmdFile + ".state.json", "utf8"));
+      } catch (e) {
+        say(`[${t}] ${line} -> no state: ${e.message}`);
+        break;
+      }
+      const p = state.server.player;
+      const need = [];
+      if (want.energy !== undefined && p.energy < Math.min(want.energy, p.maxEnergy)) need.push(1);
+      if (want.health !== undefined && p.health < Math.min(want.health, p.maxHealth)) need.push(0);
+      if (!need.length) {
+        say(`[${t}] ${line} -> health ${p.health} of ${p.maxHealth}, energy ${p.energy} of ${p.maxEnergy}: enough`);
+        break;
+      }
+      const gives = (o, i) => o.gives && (o.gives[i] < 0 || o.gives[i] >= 5);
+      const items = state.server.nearby
+        .filter((o) => (o.class === "PatchRoutine" || o.class === "CoreDump") && !used.has(o.name) && need.some((i) => gives(o, i)))
+        .sort((a, b) => a.dist - b.dist);
+      if (!items.length) {
+        say(`[${t}] ${line} -> health ${p.health} of ${p.maxHealth}, energy ${p.energy} of ${p.maxEnergy}: no item left`);
+        break;
+      }
+      const o = items[0];
+      used.add(o.name);
+      say(`[${t}] ${line} -> health ${p.health}, energy ${p.energy}: use ${o.class} ${o.name} (gives health ${o.gives[0]}, energy ${o.gives[1]}) at ${o.dist}`);
+      if (!(await runBot(`${id}u${k}`, `use ${o.name} timeout 30`))) stopped = true;
+    }
+    if (stopped && exited) break;
+    lastFailed = false;
+    continue;
+  }
   const result = await runBot(id, line);
   if (!result) break;
   if (result[1] === "fail" && !optional) failed = true;
