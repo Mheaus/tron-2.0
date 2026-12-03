@@ -2754,15 +2754,63 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		}
 		return kRunning;
 	}
+	// The duplicate dialog of the subroutines screen while the screen is open, else the one of the game.
+	CScreenMgr* pDupScreenMgr = g_pInterfaceMgr->GetScreenMgr();
+	const bool bSubScreen = g_pInterfaceMgr->GetGameState() == GS_SCREEN && pDupScreenMgr->GetCurrentScreenID() == SCREEN_ID_SUBROUTINES;
+	CScreenSubroutines* pSubScreen = (CScreenSubroutines*)pDupScreenMgr->GetScreenFromID(SCREEN_ID_SUBROUTINES);
+	const CDuplicateSubDialog& dupDlg = bSubScreen ? pSubScreen->GetDuplicateDialog() : static_cast<CTronInterfaceMgr*>(g_pInterfaceMgr)->GetDuplicateDialog();
 	if (v == "dialog")
 	{
-		sResult = "duplicate dialog " + static_cast<CTronInterfaceMgr*>(g_pInterfaceMgr)->GetDuplicateDialog().Describe();
+		sResult = std::string(bSubScreen ? "screen " : "") + "duplicate dialog " + dupDlg.Describe();
+		return kOk;
+	}
+	if (v == "subscreen")
+	{
+		// subscreen: open the subroutines screen and wait for the end of its intro.
+		if (cmd.nStage == 0)
+		{
+			if (!bSubScreen)
+			{
+				SendCommandOn(COMMAND_ID_SUBROUTINE_MENU);
+				SendCommandOff(COMMAND_ID_SUBROUTINE_MENU);
+			}
+			cmd.nStage = 1;
+			cmd.fStageTime = fNow;
+			return kRunning;
+		}
+		if (!bSubScreen || !pSubScreen->IsIntroDone())
+		{
+			sResult = "the subroutines screen does not open";
+			return fNow - cmd.fStageTime > 10.0f ? kFail : kRunning;
+		}
+		sResult = "subroutines screen open, duplicate dialog " + dupDlg.Describe();
+		return kOk;
+	}
+	if (v == "hookproc")
+	{
+		// hookproc <procedural> <sub>: in the open subroutines screen, drop the subroutine on the procedural.
+		if (a.size() < 2)
+		{
+			sResult = "needs a procedural and a subroutine";
+			return kFail;
+		}
+		if (!bSubScreen)
+		{
+			sResult = "the subroutines screen is not open: use subscreen first";
+			return kFail;
+		}
+		if (!pSubScreen->HookProceduralByName(a[0].c_str(), a[1].c_str()))
+		{
+			sResult = "the procedural " + a[0] + " does not take " + a[1];
+			return kFail;
+		}
+		sResult = a[0] + " works on " + a[1];
 		return kOk;
 	}
 	if (v == "keep")
 	{
 		// keep owned|new: waits for the duplicate dialog, then clicks its KEEP button.
-		const CDuplicateSubDialog& dlg = static_cast<CTronInterfaceMgr*>(g_pInterfaceMgr)->GetDuplicateDialog();
+		const CDuplicateSubDialog& dlg = dupDlg;
 		bool bNew = !a.empty() && Lower(a[0]) == "new";
 		if (a.empty() || (!bNew && Lower(a[0]) != "owned"))
 		{
