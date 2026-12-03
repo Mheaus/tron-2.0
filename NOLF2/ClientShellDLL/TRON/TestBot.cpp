@@ -4037,9 +4037,10 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		break;
 	}
 	// A Finder hits at once and without a miss while it sees the player (hitscan): the bot cannot dodge it, and the disc
-	// can destroy it. It comes before the AIs.
+	// can destroy it. It comes before the AIs. With another weapon in the hand, the fight changes to the disc first.
 	bool bFinderTarget = false;
-	for (size_t i = 0; i < m_Fight.aFinders.size() && pDisc && !bRezzerTarget && !m_bClassic; ++i)
+	float fFinderNeedsDisc = -1.0f;
+	for (size_t i = 0; i < m_Fight.aFinders.size() && !bRezzerTarget && !m_bClassic; ++i)
 	{
 		const Finder& fi = m_Fight.aFinders[i];
 		if (!fi.bSees || fi.fHealth <= 0.0f || fi.vPos.Dist(vEye) > fRadius) continue;
@@ -4049,7 +4050,21 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		query.m_To = fi.vPos;
 		query.m_Flags = INTERSECT_OBJECTS | IGNORE_NONSOLID | INTERSECT_HPOLY;
 		query.m_FilterFn = IgnorePlayerFilter;
-		if (g_pLTClient->IntersectSegment(&query, &info) && info.m_Point.Dist(fi.vPos) > 72.0f) continue;
+		if (g_pLTClient->IntersectSegment(&query, &info) && info.m_Point.Dist(fi.vPos) > 72.0f)
+		{
+			std::string sKey = "no line to " + fi.sName;
+			if (!m_Fight.mapLogged[sKey])
+			{
+				m_Fight.mapLogged[sKey] = true;
+				Log(cmd.sId, "info", Format("no line to the Finder %s: the ray stops at (%.0f %.0f %.0f), %.0f from it", fi.sName.c_str(), info.m_Point.x, info.m_Point.y, info.m_Point.z, info.m_Point.Dist(fi.vPos)));
+			}
+			continue;
+		}
+		if (!pDisc)
+		{
+			fFinderNeedsDisc = fi.vPos.Dist(vEye);
+			break;
+		}
 		if (!m_Fight.mapLogged["shoot " + fi.sName])
 		{
 			m_Fight.mapLogged["shoot " + fi.sName] = true;
@@ -4094,9 +4109,11 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 			m_Fight.nLockBlocks++;
 		}
 	}
-	if (hBest && !bSwitching && !(pDisc && bDiscThreat) && fNow - m_Fight.fLastSwitch > 1.5f && (!pDisc || bDiscReady))
+	bool bForFinder = fFinderNeedsDisc >= 0.0f;
+	if ((hBest || bForFinder) && !bSwitching && !(pDisc && bDiscThreat) && fNow - m_Fight.fLastSwitch > 1.5f && (!pDisc || bDiscReady))
 	{
-		int nWant = ChooseWeapon(vEye.Dist(vBestAim), pBestThreat && pBestThreat->bCanShoot);
+		int nWant = bForFinder ? ChooseWeapon(fFinderNeedsDisc, false) : -1;
+		if (nWant < 0 && hBest) nWant = ChooseWeapon(vEye.Dist(vBestAim), pBestThreat && pBestThreat->bCanShoot);
 		if (nWant >= 0 && pWeapon && pWeapon->GetWeaponId() != nWant)
 		{
 			m_Fight.fLastSwitch = fNow;
