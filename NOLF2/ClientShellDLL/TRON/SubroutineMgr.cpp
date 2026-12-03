@@ -896,6 +896,22 @@ void CSubroutineMgr::RemoveOwnedCopy(const TronSubroutine *pTemplate, bool bFore
 	}
 }
 
+// Retail 10094500: the duplicate dialog of the subroutines screen drops the copy that the player does not keep.
+void CSubroutineMgr::RemoveSubroutine(PlayerSubroutine *pSub)
+{
+	PlayerSubroutineArray::iterator iter = std::find(m_PlayerSubroutineArray.begin(), m_PlayerSubroutineArray.end(), pSub);
+	if (iter == m_PlayerSubroutineArray.end())
+	{
+		g_pLTClient->CPrint("CSubroutineMgr: RemoveSubroutine gets a subroutine that the player does not have. Nothing changes.");
+		return;
+	}
+	if (Procedural *pProc = WhoHookedToSub(pSub))
+		pProc->pSub = LTNULL;
+	m_PlayerSubroutineArray.erase(iter);
+	debug_delete(pSub);
+	g_pHUDMgr->QueueUpdate(kHUDChooser);
+}
+
 namespace
 {
 	// The copy that the duplicate rule keeps: a clean copy before an infected one, then the highest build, then the installed one.

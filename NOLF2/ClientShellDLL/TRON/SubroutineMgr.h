@@ -204,6 +204,7 @@ public:
 	void				GivePlayerSubroutine(char * name, char * state, char * condition);
 	void				RemoveOwnedCopy(const TronSubroutine *pTemplate, bool bForeign, int &nSlot, SubVersion &eVersion);
 	void				RemoveDuplicateCopies();
+	void				RemoveSubroutine(PlayerSubroutine *pSub);
 	void				PopulateSubroutineScreen();
 
 	// Utility Subroutine Functions
