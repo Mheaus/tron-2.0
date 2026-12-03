@@ -8,8 +8,8 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 SECONDS_TO_RUN=${1:-90}
 SCENARIO=${2:-boot}
 GAME_DIR=${TRON_GAME_DIR:-$HOME/games/tron2}
-IMAGE=web-browser-spikes:1.65.1-2
-docker image inspect "$IMAGE" >/dev/null 2>&1 || docker build -t "$IMAGE" "$ROOT/web/spikes/common"
+IMAGE=tron-web-browser:1.65.1-2
+docker image inspect "$IMAGE" >/dev/null 2>&1 || docker build -t "$IMAGE" "$ROOT/web/docker/browser"
 mkdir -p "$ROOT/web/run/out/$SCENARIO"
 docker run --rm --init --name "web-engine-browser-$$" --shm-size=2g -e CHROMIUM_ARGS -e BROWSER_PROFILE -e PAGE_PORT -e PAGE_QUERY -e DEBUG \
   -v "$ROOT/web/run":/src/web/run -v "${WEB_BUILD_VOLUME:-web-engine-build}":/build:ro -v "$GAME_DIR":/game:ro \

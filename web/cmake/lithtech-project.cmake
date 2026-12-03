@@ -1,7 +1,7 @@
 # Runs right after project(Lithtech).
 
 # Emscripten's toolchain turns SHARED libraries into static ones. The game modules must stay
-# separate side modules (see web/spikes/emscripten-modules), so allow shared libraries again.
+# separate side modules, so allow shared libraries again.
 set_property(GLOBAL PROPERTY TARGET_SUPPORTS_SHARED_LIBS TRUE)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 set(CMAKE_SHARED_LIBRARY_SUFFIX ".so")
@@ -47,7 +47,7 @@ cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL include "${LITHTECH_WE
 
 # pkg-config files for the OpenAL headers (web/engine/web_al.cpp implements the functions) and the wasm build of mpg123.
 if(NOT MPG123_PREFIX)
-  message(FATAL_ERROR "Set MPG123_PREFIX to a wasm build of mpg123 (see web/spikes/mp3-decode).")
+  message(FATAL_ERROR "Set MPG123_PREFIX to a wasm build of mpg123 (see web/scripts/container-build.sh).")
 endif()
 configure_file("${LITHTECH_WEB_DIR}/pkgconfig/openal.pc.in" "${CMAKE_BINARY_DIR}/pkgconfig/openal.pc" @ONLY)
 configure_file("${LITHTECH_WEB_DIR}/pkgconfig/libmpg123.pc.in" "${CMAKE_BINARY_DIR}/pkgconfig/libmpg123.pc" @ONLY)

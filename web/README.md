@@ -23,7 +23,7 @@ web/build.sh clean      # empty the build tree first
   - The build tree is in the Docker volume `web-engine-build` (`/build`), or in `WEB_BUILD_VOLUME`.
   - The Emscripten cache is in `web-engine-emcache`, the dependencies in `web-engine-deps`.
 - **Dependencies:** `web/scripts/container-build.sh` builds them once:
-  - mpg123 1.33.7 for wasm (see `web/spikes/mp3-decode`);
+  - mpg123 1.33.7 for wasm (`web/scripts/fetch-mpg123.sh`);
   - FFmpeg 9.1 with the Bink decoders only, as one side module (`docker/linux/ffmpeg-bink.sh --wasm`, see the movies below);
   - the Direct3D 9 headers of dxvk-native `native-1.9.2b` (headers only, sha256 checked).
 - **Options** (environment variables of `web/build.sh`):
