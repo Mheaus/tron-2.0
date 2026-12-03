@@ -46,6 +46,8 @@ class CLightCycleClientMgr
 
 		// Speed of the local cycle in units per second. The vehicle manager moves the player at this speed.
 		float	GetLocalSpeed() const { return m_bLocalCrashed ? 0.0f : m_Speed.GetSpeed(); }
+		// Retail OBJECT.LTO 0x100bd027 and 0x100bd0e7: the record flags bit 1 (Turbo) and bit 5 (Turbo Curse).
+		bool	IsLocalTurboOrCursed() const { return !m_bLocalCrashed && (m_Speed.IsTurbo() || m_Speed.IsTurboCursed()); }
 
 		// Updates the speed of the local cycle by the keys of this frame.
 		void	UpdateLocalSpeed(float fFrameTime, bool bAccel, bool bBrake);

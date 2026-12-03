@@ -17,6 +17,7 @@ namespace
 	const uint32 kTextColor = 0xFFFFFFFF;
 	// A rider that crashed stays in the roster, dimmed. Not taken from retail.
 	const uint32 kCrashedColor = 0x60FFFFFF;
+	const uint32 kBoostedSpeedColor = 0xFFFF0000;
 
 	// Retail CRES string IDs of the circuit intro.
 	enum
@@ -224,6 +225,10 @@ void CHUDLightCycle::Render()
 
 	if (m_pSpeedStr)
 	{
+		// Retail CSHELL 0x1002fd71: red under Turbo or a Turbo Curse, white during the IntroFX. Retail also draws it
+		// red if the light cycle manager +0xec is 0x14 or 0x15. That value is not decoded.
+		bool bBoosted = !cycleMgr.IsLocalHeld() && cycleMgr.IsLocalTurboOrCursed();
+		m_pSpeedStr->SetColor(bBoosted ? kBoostedSpeedColor : kTextColor);
 		float fTextW = m_pSpeedStr->GetWidth();
 		float l = m_SpeedPos.x * fX;
 		float t = m_SpeedPos.y * fY;
