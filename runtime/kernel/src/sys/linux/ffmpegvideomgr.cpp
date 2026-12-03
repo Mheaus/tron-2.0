@@ -5,6 +5,7 @@
 #include "bdefs.h"
 #include "videomgr.h"
 #include "renderstruct.h"
+#include "soundmgr.h"
 
 #include <AL/al.h>
 #include <AL/alc.h>
@@ -36,6 +37,8 @@ const double kAudioLead = 0.5;
 // Without sound, the movie clock follows the real time but stops during a long game frame.
 const double kMaxClockStep = 0.25;
 const size_t kMaxQueuedFrames = 90;
+// After an underrun, the sound starts again only with this much sound queued, so it does not stutter.
+const double kAudioRestart = 0.25;
 
 // Windows opens a file without case. The retail movie files have lower case names,
 // but the game asks for "Movies\DisnLogo.bik".
@@ -157,6 +160,7 @@ public:
 private:
     ~FFmpegVideoInst() override;
 
+    static float GameSoundGain();
     double Clock();
     void Pump(double now);
     bool ReadPacket();
@@ -201,6 +205,7 @@ private:
     bool m_bVideoDone = false;
 
     bool m_bStarted = false;
+    bool m_bPrimed = false;
     bool m_bFinished = false;
     std::chrono::steady_clock::time_point m_FirstTick;
     std::chrono::steady_clock::time_point m_LastTick;
@@ -211,6 +216,7 @@ private:
     IDirect3DTexture9 *m_pTexture = nullptr;
 
     ALuint m_Source = 0;
+    float m_fGain = 1.0f;
     std::vector<ALuint> m_FreeBuffers;
     std::vector<int16_t> m_Samples;
     int m_nSampleRate = 0;
@@ -322,7 +328,8 @@ LTRESULT FFmpegVideoInst::Open(const std::string &path)
         {
             alSourcei(m_Source, AL_SOURCE_RELATIVE, AL_TRUE);
             alSource3f(m_Source, AL_POSITION, 0.0f, 0.0f, 0.0f);
-            alSourcef(m_Source, AL_GAIN, 1.0f);
+            m_fGain = GameSoundGain();
+            alSourcef(m_Source, AL_GAIN, m_fGain);
         }
         else
         {
@@ -333,6 +340,8 @@ LTRESULT FFmpegVideoInst::Open(const std::string &path)
     dsi_ConsolePrint("Video: start %s, %dx%d, %.3f fps, %lld frames, sound %s", m_Name.c_str(),
         m_pVideoCodec->width, m_pVideoCodec->height, 1.0 / m_fFrameDuration, (long long)m_nTotalFrames,
         m_Source ? "OpenAL" : (m_pAudioCodec ? "off (no OpenAL context)" : "none"));
+    if (m_Source)
+        dsi_ConsolePrint("Video: sound gain %.2f (the game sound volume)", m_fGain);
     return LT_OK;
 }
 
@@ -379,6 +388,19 @@ void FFmpegVideoInst::Release()
     if (m_pMgr->m_Videos.FindElement(this) != BAD_INDEX)
         m_pMgr->m_Videos.RemoveAt(&m_Link);
     delete this;
+}
+
+// The movies follow the sound volume of the game, as a sound at full volume does.
+float FFmpegVideoInst::GameSoundGain()
+{
+    float fGain = 1.0f;
+    CSoundMgr *pSoundMgr = GetClientILTSoundMgrImpl();
+    if (!pSoundMgr || pSoundMgr->GetVolumeMultiplier(fGain) != LT_OK)
+    {
+        dsi_ConsolePrint("Video: no game sound volume, the movie sound plays at full volume");
+        return 1.0f;
+    }
+    return std::clamp(fGain, 0.0f, 1.0f);
 }
 
 // The played sound sets the clock, so a long game frame cannot move the picture away from the sound.
@@ -552,7 +574,12 @@ void FFmpegVideoInst::UpdateAudio()
     if (queued > 0 && state != AL_PLAYING)
     {
         if (state == AL_STOPPED)
+        {
+            const double buffered = (double)(m_nSamplesQueued - m_nSamplesPlayed) / m_nSampleRate;
+            if (buffered < kAudioRestart && !m_bInputDone)
+                return;
             ++m_nUnderruns;
+        }
         alSourcePlay(m_Source);
     }
 }
@@ -592,10 +619,27 @@ LTRESULT FFmpegVideoInst::DrawVideo()
         m_bStarted = true;
         m_FirstTick = m_LastTick = std::chrono::steady_clock::now();
     }
+    // The first call decodes and draws the first frame only. The first draw and its present can stall
+    // (texture creation, program compile), so the clock and the sound start at the next call.
+    if (!m_bPrimed && !m_bFinished && (m_pShown || m_bInputDone))
+    {
+        m_bPrimed = true;
+        auto now = std::chrono::steady_clock::now();
+        dsi_ConsolePrint("Video: first frame ready after %.0f ms, the clock and the sound start now",
+            std::chrono::duration<double, std::milli>(now - m_FirstTick).count());
+        m_FirstTick = m_LastTick = now;
+    }
     if (!m_bFinished)
     {
-        Pump(Clock());
-        UpdateAudio();
+        if (m_bPrimed)
+        {
+            Pump(Clock());
+            UpdateAudio();
+        }
+        else
+        {
+            Pump(0.0);
+        }
     }
 
     if (!g_Render.m_bInitted)
