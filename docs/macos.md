@@ -258,7 +258,7 @@ node tools/tron/testbot.mjs --rundir /tmp/run --world m01-01 --out /tmp/out scri
 to `<build dir>/bot-<script name>`). To start from a save, start a world and use `load`. On Linux with
 lavapipe (about 15 fps), use TimeScale 1: at 2, a lift ride can drop the player. The script also takes the driver lines `wait-for log <regex>`,
 `use-dumps [radius] [items]` (uses each core dump in the radius, default 600, the nearest first: a core dump gives back health and energy that decay with time; with `items`, only the core dumps that hold items, as the permission set that a dead AI drops), `refill [radius] [energy [<n>]] [health [<n>]]` (while the energy or the health is under `n`, default the maximum, uses the patch routines and the core dumps that give it, the nearest first, default radius 1200; the transcript gives each use with the health and the energy before and after; without a target it refills the energy), `grab <regex>` (the groups on the last result become `$1` to `$9`; after a failed command `grab` fails, and a
-line with an empty `$n` is skipped), `!$<n> <line>` (runs the line only if `$n` is empty: a retry after a failed `ride-route`), `expect <regex>`, `shot <name>` (with
+line with an empty `$n` is skipped), `grab-all <regex>` (as `grab`, but it fails also if a line failed since the last `grab` or `grab-all`: the check at the end of a stage of `?` lines that a load retries), `!$<n> <line>` (runs the line only if `$n` is empty: a retry after a failed `ride-route`), `expect <regex>`, `shot <name>` (with
 `LT_GL_DUMP`) and `?<command>` (a failure does not stop the script). The transcript is `<out>/run.txt`.
 
 ### Commands

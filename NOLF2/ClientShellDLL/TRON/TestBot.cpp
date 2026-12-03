@@ -54,6 +54,7 @@ namespace
 	const float kRetreatReach		= 900.0f;	// the fight retreats only to a core dump this near: a far one leaves the enemies at the back
 	const float kMinItemHealth		= 5.0f;		// the fight retreats only to a core dump that gives this much health or more
 	const float kPatchPause			= 0.5f;		// a patch routine gives 40 each second: a pause this long means that it is empty or the player is full
+	const float kTransferStart		= 1.5f;		// the server starts the energy transfer of a bit some frames after the press
 	const int kAIWeaponMelee		= 2;		// kAIWeap_Melee of the server
 	const float kAreaKeepMax		= 600.0f;	// the most that the fight backs off from an area damage projectile
 	const float kLeash				= 500.0f;	// the fight backs off and strafes only this far from its start: a pad or a ledge can be behind
@@ -1587,6 +1588,7 @@ CTestBot::Status CTestBot::ResolveTarget(Command& cmd, std::string& sResult)
 	}
 	cmd.hTarget = pReply->hObject;
 	cmd.sValue = szClass;
+	cmd.sClass = szClass;
 	cmd.bTarget = true;
 	return kOk;
 }
@@ -1599,6 +1601,8 @@ void CTestBot::StartCommand(Command& cmd)
 	cmd.fStageTime = cmd.fStart;
 	cmd.nRequest = 0;
 	cmd.hTarget = LTNULL;
+	cmd.hPress = LTNULL;
+	cmd.sClass.clear();
 	cmd.bTarget = false;
 	cmd.nTries = 0;
 	cmd.fValue = 0.0f;
@@ -2541,10 +2545,8 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			bool bOnTarget = hTarget && hTarget == cmd.hTarget;
 			// A visible part can pass its activation to the object (AllowParentActivateOwnership): a switch shows
 			// its Active and Inactive world models. Accept an object at the same place, but not a character.
-			// An object that takes energy (a binary bit) must take the activation itself: its socket does not pass it.
-			uint32 dwWantedFlags = 0;
-			if (cmd.hTarget) g_pCommonLT->GetObjectFlags(cmd.hTarget, OFT_User, dwWantedFlags);
-			if (hTarget && !bOnTarget && !(dwWantedFlags & USRFLG_REQUIRES_ENERGY) && pTargetMgr->CanActivateTarget() && cmd.sValue.find("CAI") == std::string::npos
+			// A binary bit must take the activation itself, also in its socket: the socket does not pass it.
+			if (hTarget && !bOnTarget && cmd.sClass != "BinaryBit" && pTargetMgr->CanActivateTarget() && cmd.sValue.find("CAI") == std::string::npos
 				&& !g_pGameClientShell->GetSFXMgr()->FindSpecialFX(SFX_CHARACTER_ID, hTarget))
 			{
 				LTVector vHit;
@@ -2562,6 +2564,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			if (bOnTarget && fAimTime > 0.1f)
 			{
 				cmd.nStage = 3;
+				cmd.hPress = hTarget;
 				cmd.fStageTime = fNow;
 				cmd.sValue = pTargetMgr->GetTargetString();
 			}
@@ -2569,6 +2572,15 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		}
 		if (cmd.nStage == 3)
 		{
+			// The press goes to the activation target, which can differ from the reticle target: a socket in front of its bit.
+			HOBJECT hActivate = pTargetMgr->GetActivationData().m_hTarget;
+			if (cmd.hPress && !g_pLTClient->IsCommandOn(COMMAND_ID_ACTIVATE) && hActivate != cmd.hPress)
+			{
+				Log(cmd.sId, "info", Format("the press would go to %s, not to %s: aim again", hActivate ? "another object" : "nothing", cmd.sTarget.c_str()));
+				cmd.nStage = 2;
+				cmd.fStageTime = fNow;
+				return kRunning;
+			}
 			if (cmd.hTarget) g_pLTClient->GetObjectPos(cmd.hTarget, &cmd.vTarget);
 			if (cmd.bTarget) AimAt(cmd.vAim);
 			if (cmd.nUseHealth < 0)
@@ -2599,7 +2611,20 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			if (nSum > cmd.nUseLast) cmd.fRiseTime = fNow;
 			cmd.nUseLast = nSum;
 			bool bDrain = bPatch && fNow - cmd.fRiseTime < kPatchPause;
-			if (bTransfer || bDrain || fNow - cmd.fStageTime < fHold)
+			cmd.bTransferSeen = cmd.bTransferSeen || bTransfer;
+			uint32 dwBitFlags = 0;
+			if (cmd.hTarget) g_pCommonLT->GetObjectFlags(cmd.hTarget, OFT_User, dwBitFlags);
+			bool bWaitTransfer = !cmd.bTransferSeen && (dwBitFlags & USRFLG_REQUIRES_ENERGY) && pTargetMgr->GetTargetObject() == cmd.hTarget;
+			// A release before the transfer starts takes no energy: press again.
+			if (bWaitTransfer && fNow - cmd.fStageTime >= kTransferStart && cmd.nPresses < 2)
+			{
+				cmd.nPresses++;
+				Log(cmd.sId, "info", Format("no energy transfer %.1f s after the press on %s: press again", kTransferStart, cmd.sTarget.c_str()));
+				cmd.nStage = 2;
+				cmd.fStageTime = fNow;
+				return kRunning;
+			}
+			if (bTransfer || bDrain || fNow - cmd.fStageTime < fHold || (bWaitTransfer && fNow - cmd.fStageTime < kTransferStart))
 			{
 				if (cmd.bTarget) AimAt(cmd.vAim);
 				Hold(COMMAND_ID_ACTIVATE);
@@ -3578,9 +3603,9 @@ CTestBot::Mover::Mover()
 }
 
 CTestBot::Command::Command()
-	: fStart(0.0f), fTimeout(0.0f), nStage(0), fStageTime(0.0f), nRequest(0), hTarget(LTNULL), vTarget(0.0f, 0.0f, 0.0f),
+	: fStart(0.0f), fTimeout(0.0f), nStage(0), fStageTime(0.0f), nRequest(0), hTarget(LTNULL), hPress(LTNULL), vTarget(0.0f, 0.0f, 0.0f),
 	  vDims(0.0f, 0.0f, 0.0f), vAim(0.0f, 0.0f, 0.0f), vStand(0.0f, 0.0f, 0.0f), nTries(0), nPresses(0), bTarget(false), fValue(0.0f),
-	  fReal(0.0), nValue(0), nChosenSlot(-1), nUseHealth(-1), nUseEnergy(-1), nUseLast(0), fRiseTime(0.0f), nMsgSeen(0)
+	  fReal(0.0), nValue(0), nChosenSlot(-1), nUseHealth(-1), nUseEnergy(-1), nUseLast(0), fRiseTime(0.0f), bTransferSeen(false), nMsgSeen(0)
 {
 }
 

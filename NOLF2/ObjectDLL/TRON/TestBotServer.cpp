@@ -20,6 +20,7 @@
 #include "TestBotAIPath.h"
 #include "TestBotThreats.h"
 #include "ActiveWorldModel.h"
+#include "Door.h"
 #include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -189,6 +190,12 @@ namespace
 		if (pTrigger)
 		{
 			AppendF(s, ",\"locked\":%s,\"playerTrigger\":%s", pTrigger->IsLocked() ? "true" : "false", pTrigger->IsPlayerTriggerable() ? "true" : "false");
+		}
+		static HCLASS s_hDoor = g_pLTServer->GetClass("Door");
+		if (s_hDoor && g_pLTServer->IsKindOf(g_pLTServer->GetObjectClass(hObj), s_hDoor))
+		{
+			Door* pDoor = (Door*)g_pLTServer->HandleToObject(hObj);
+			if (pDoor && pPlayer) AppendF(s, ",\"doorLocked\":%s,\"doorState\":%d", pDoor->IsLockedForCharacter(pPlayer->m_hObject) ? "true" : "false", pDoor->GetState());
 		}
 		if (GetClass(hObj) == "CoreDump")
 		{
