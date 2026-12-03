@@ -2940,10 +2940,60 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		}
 		if (sKind == "enemy")
 		{
-			// wait-for enemy near|far <d> from <x> <y> <z> [within <r>]: a hostile AI within 5000 of the player (and within r
-			// of the point) is near the point, or each one is far from it. Without a hostile AI, both conditions are true.
+			// wait-for enemy [finder] near|far <d> from <x> <y> <z> [within <r>] [and ...]: a hostile AI within 5000 of the player (and
+			// within r of the point) is near the point, or each one is far from it. Without a hostile AI within 5000, a clause is true. With
+			// "and", all the clauses must be true in the same reply (for example two patrols at their points). "finder" tests
+			// the Finders (within 1500 of the player, or 5000) instead of the AIs. "since <s>": the clause was true in a reply
+			// of the last s seconds (a patrol left its point less than s seconds ago). "for <s>": the clause held for s seconds
+			// (a patrol stayed at its point).
 			// An AI name changes from run to run; a patrol point does not.
-			if (a.size() < 7 || (Lower(a[1]) != "near" && Lower(a[1]) != "far") || Lower(a[3]) != "from")
+			struct EnemyClause { char cKind; bool bNear; float fWant; LTVector vFrom; float fWithin; float fSince; float fFor; };
+			std::vector<EnemyClause> aClauses;
+			for (size_t i = 1; i < a.size();)
+			{
+				const bool bFinder = Lower(a[i]) == "finder";
+				if (bFinder) ++i;
+				if (i + 5 >= a.size() || (Lower(a[i]) != "near" && Lower(a[i]) != "far") || Lower(a[i + 2]) != "from")
+				{
+					sResult = "needs [finder] near|far <d> from <x> <y> <z> [within <r>] [for <s>] [since <s>] [and ...]";
+					return kFail;
+				}
+				EnemyClause c;
+				c.cKind = bFinder ? 'F' : 'E';
+				c.bNear = Lower(a[i]) == "near";
+				c.fWant = (float)atof(a[i + 1].c_str());
+				c.vFrom = LTVector((float)atof(a[i + 3].c_str()), (float)atof(a[i + 4].c_str()), (float)atof(a[i + 5].c_str()));
+				c.fWithin = 1.0e9f;
+				c.fSince = -1.0f;
+				c.fFor = 0.0f;
+				i += 6;
+				if (i + 1 < a.size() && Lower(a[i]) == "within")
+				{
+					c.fWithin = (float)atof(a[i + 1].c_str());
+					i += 2;
+				}
+				if (i + 1 < a.size() && Lower(a[i]) == "for")
+				{
+					c.fFor = (float)atof(a[i + 1].c_str());
+					i += 2;
+				}
+				if (i + 1 < a.size() && Lower(a[i]) == "since")
+				{
+					c.fSince = (float)atof(a[i + 1].c_str());
+					i += 2;
+				}
+				aClauses.push_back(c);
+				if (i < a.size())
+				{
+					if (Lower(a[i]) != "and" || i + 1 >= a.size())
+					{
+						sResult = "needs [finder] near|far <d> from <x> <y> <z> [within <r>] [for <s>] [since <s>] [and ...]";
+						return kFail;
+					}
+					++i;
+				}
+			}
+			if (aClauses.empty())
 			{
 				sResult = "needs near|far <d> from <x> <y> <z>";
 				return kFail;
@@ -2952,32 +3002,46 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			{
 				if (cmd.nRequest)
 				{
-					bool bNear = Lower(a[1]) == "near";
-					float fWant = (float)atof(a[2].c_str());
-					LTVector vFrom((float)atof(a[4].c_str()), (float)atof(a[5].c_str()), (float)atof(a[6].c_str()));
-					float fWithin = a.size() >= 9 && Lower(a[7]) == "within" ? (float)atof(a[8].c_str()) : 1.0e9f;
-					std::istringstream in(GetReply(cmd.nRequest)->sText);
-					std::string sLine, sList;
-					bool bAnyNear = false;
-					while (std::getline(in, sLine))
+					bool bAll = true;
+					std::string sAll;
+					cmd.aClauseTimes.resize(2 * aClauses.size(), -1.0e9f);
+					for (size_t k = 0; k < aClauses.size(); ++k)
 					{
-						char szName[128] = "";
-						LTVector vPos;
-						if (sscanf(sLine.c_str(), "E %127s %f %f %f", szName, &vPos.x, &vPos.y, &vPos.z) != 4) continue;
-						float fDist = vPos.Dist(vFrom);
-						if (fDist > fWithin) continue;
-						if (fDist <= fWant) bAnyNear = true;
-						sList += Format("%s%s (%.0f %.0f %.0f) at %.0f", sList.empty() ? "" : ", ", szName, vPos.x, vPos.y, vPos.z, fDist);
+						const EnemyClause& c = aClauses[k];
+						std::istringstream in(GetReply(cmd.nRequest)->sText);
+						std::string sLine, sList;
+						bool bAnyNear = false;
+						bool bAnyEnemy = false;
+						while (std::getline(in, sLine))
+						{
+							char cLine = 0;
+							char szName[128] = "";
+							LTVector vPos;
+							if (sscanf(sLine.c_str(), "%c %127s %f %f %f", &cLine, szName, &vPos.x, &vPos.y, &vPos.z) != 5 || cLine != c.cKind) continue;
+							bAnyEnemy = true;
+							float fDist = vPos.Dist(c.vFrom);
+							if (fDist > c.fWithin) continue;
+							if (fDist <= c.fWant) bAnyNear = true;
+							sList += Format("%s%s (%.0f %.0f %.0f) at %.0f", sList.empty() ? "" : ", ", szName, vPos.x, vPos.y, vPos.z, fDist);
+						}
+						float& fHeldFrom = cmd.aClauseTimes[2 * k];
+						float& fLastTrue = cmd.aClauseTimes[2 * k + 1];
+						const bool bTrue = !(c.bNear ? !bAnyNear && bAnyEnemy : bAnyNear);
+						if (!bTrue) fHeldFrom = -1.0e9f;
+						else if (fHeldFrom < -1.0e8f) fHeldFrom = fNow;
+						if (bTrue && fNow - fHeldFrom >= c.fFor) fLastTrue = fNow;
+						if (fNow - fLastTrue > LTMAX(c.fSince, 0.0f)) bAll = false;
+						sAll += (sAll.empty() ? "" : "; ") + (sList.empty() ? std::string("no enemy") : sList);
 					}
-					if (bNear == bAnyNear || sList.empty())
+					if (bAll)
 					{
-						sResult = sList.empty() ? std::string("no enemy") : sList;
+						sResult = sAll;
 						return kOk;
 					}
 					if (fNow - cmd.fValue >= 2.0f)
 					{
 						cmd.fValue = fNow;
-						Log(cmd.sId, "info", sList.empty() ? std::string("no enemy") : sList);
+						Log(cmd.sId, "info", sAll);
 					}
 				}
 				cmd.nRequest = SendRequest("threats 5000");

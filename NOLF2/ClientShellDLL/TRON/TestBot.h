@@ -115,6 +115,7 @@ class CTestBot
 			int			nChosenSlot;	// the slot that a download chose, or -1. A guard fight does not reset it.
 			std::string	sValue;
 			size_t		nMsgSeen;
+			std::vector<float>	aClauseTimes;	// wait-for enemy: the last time that each clause was true
 			Mover		move;
 		};
 
