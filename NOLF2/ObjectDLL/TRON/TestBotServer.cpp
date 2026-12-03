@@ -528,7 +528,7 @@ namespace
 		{
 			float fRadius = (float)atof(szArgs);
 			if (fRadius <= 0.0f) fRadius = 2000.0f;
-			SendReply(hClient, nId, true, LTNULL, sVerb == "threats" ? TestBotThreats::Describe(pPlayer, fRadius) : TestBotThreats::DescribeCover(pPlayer, fRadius));
+			SendReply(hClient, nId, true, LTNULL, sVerb == "threats" ? TestBotThreats::Describe(pPlayer, fRadius) : TestBotThreats::DescribeCover(pPlayer, fRadius, strstr(szArgs, "finders") != LTNULL));
 			return;
 		}
 		if (sVerb == "fireline")

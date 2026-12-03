@@ -3782,7 +3782,7 @@ void CTestBot::ReadThreats()
 	}
 	if (!m_Fight.nCoverRequest && Now() - m_Fight.fCoverTime >= 2.0f)
 	{
-		m_Fight.nCoverRequest = SendRequest("cover 1200");
+		m_Fight.nCoverRequest = SendRequest(HasDisc() ? "cover 1200" : "cover 1200 finders");
 		m_Fight.fCoverTime = Now();
 	}
 	// The velocity of each character, from its positions on the client.

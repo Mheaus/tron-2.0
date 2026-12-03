@@ -307,7 +307,7 @@ std::string TestBotThreats::Describe(CPlayerObj* pPlayer, float fRadius)
 	return s;
 }
 
-std::string TestBotThreats::DescribeCover(CPlayerObj* pPlayer, float fRadius)
+std::string TestBotThreats::DescribeCover(CPlayerObj* pPlayer, float fRadius, bool bFinders)
 {
 	std::string s;
 	if (!pPlayer) return s;
@@ -320,7 +320,7 @@ std::string TestBotThreats::DescribeCover(CPlayerObj* pPlayer, float fRadius)
 	if (hCover) ForEachObject(hCover, aNodes);
 	static HCLASS s_hFinder = g_pLTServer->GetClass("Finder");
 	std::vector<HOBJECT> aFinders;
-	if (s_hFinder) ForEachObject(s_hFinder, aFinders);
+	if (s_hFinder && bFinders) ForEachObject(s_hFinder, aFinders);
 	for (size_t i = 0; i < aNodes.size(); ++i)
 	{
 		AINode* pNode = (AINode*)g_pLTServer->HandleToObject(aNodes[i]);
