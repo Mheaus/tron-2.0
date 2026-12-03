@@ -190,6 +190,11 @@ std::string GenVertexShader(const FFPKey &k)
         case D3DTSS_TCI_CAMERASPACEREFLECTIONVECTOR >> 16:
             tc = "vec4(reflect(normalize(P), N), 1.0)";
             break;
+        case D3DTSS_TCI_SPHEREMAP >> 16:
+            s += "  vec3 sr" + S(i) + " = reflect(normalize(P), N);\n";
+            s += "  float sm" + S(i) + " = 2.0 * length(sr" + S(i) + " + vec3(0.0, 0.0, 1.0));\n";
+            tc = "vec4(sr" + S(i) + ".xy / sm" + S(i) + " + 0.5, 0.0, 1.0)";
+            break;
         default:
             LogOnce("texgen" + S(k.texGen[i]), "unsupported texture coordinate generation %d: the stage uses the camera-space normal", k.texGen[i]);
             tc = "vec4(N, 1.0)";
