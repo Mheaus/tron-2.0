@@ -168,6 +168,11 @@ These environment variables go to the game in `tron-play.sh` and `tron-session.s
 On arm64, `tron-session.sh bt` reads the core file with gdb. On amd64 under Rosetta, gdb cannot
 read the core, and `rosetta-core-frames.mjs` reads it instead.
 
+Where gdb cannot attach, `tron-run.sh` preloads a crash tracer if `CRASHTRACE` gives its path. On a fatal
+signal it prints the stack of the faulting thread; `CRASHTRACE_MODULES=1` also prints the load address of
+each module, for addr2line. Build it in the container:
+`gcc -shared -fPIC -o build-tron-arm64/crashtrace.so docker/linux/crashtrace.c`.
+
 ## dxvk-native patches
 
 The `Dockerfile` applies every `dxvk-native-*.patch` to dxvk-native:
