@@ -17,7 +17,7 @@ else()
     else()
         set(commit "unknown")
         message(WARNING "TronGitCommit: git cannot read ${SOURCE_DIR}, the build commit is 'unknown'. "
-            "Give it with LT_GIT_COMMIT=$(tools/tron/git-commit.sh) in the environment of the build.")
+            "Give it with LT_GIT_COMMIT=$(tools/build/git-commit.sh) in the environment of the build.")
     endif()
 endif()
 

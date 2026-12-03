@@ -156,7 +156,6 @@ include_directories(src
 
 
 if(NOT MSVC)	# FIXME: this is a hack for geomroutines.h:309
-	include_directories(../../tools/PreProcessor)
 endif(NOT MSVC)
 
 if(WIN32)

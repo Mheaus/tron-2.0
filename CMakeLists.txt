@@ -20,13 +20,6 @@ elseif(NOT WIN32)
 endif()
 
 option(BUILD_ENGINE "Build engine" ON)
-option(BUILD_NOLF2 "Build No One Lives Forever 2 game code" ON)
-option(BUILD_TRON "Build Tron 2.0 game code" OFF)
-option(BUILD_BLOOD2 "Build Blood II game code" OFF)
-option(BUILD_FEAR "Build F.E.A.R. game code" OFF)
-option(BUILD_NOLF "Build No One Lives Forever game code" OFF)
-option(BUILD_SHOGO "Build Shogo game code" OFF)
-option(BUILD_TOOLS "Build tools" OFF)
 if(WIN32)
 option(ENABLE_D3D "Enable Direct3D" ON)
 option(ENABLE_DIRECTX "Enable DirectX" ON)
@@ -47,6 +40,12 @@ option(USE_INTERNAL_FREETYPE "Use bundled freetype" ON)	# eventually want defaul
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/OUT")
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED 17)
+
+# The build generates sources with Node.js scripts (the string table of CRes, the D3D9 shim base classes).
+find_program(NODE_EXECUTABLE NAMES node nodejs NO_CMAKE_FIND_ROOT_PATH)
+if(NOT NODE_EXECUTABLE)
+    message(FATAL_ERROR "Node.js not found: the build needs node to generate sources")
+endif()
 
 # The code assumes a signed char, as on x86. arm64 makes char unsigned by default.
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
@@ -187,72 +186,32 @@ if(BUILD_ENGINE)
     endif(WIN32)
 endif(BUILD_ENGINE)
 
-if(BUILD_NOLF2)
-    add_subdirectory(libs/MFCStub)						# LIB_MFCStub
-    add_subdirectory(libs/ButeMgr)						# LIB_ButeMgr
-    add_subdirectory(libs/CryptMgr)						# LIB_CryptMgr
-    add_subdirectory(libs/RegMgr)						# LIB_RegMgr
-    add_subdirectory(libs/LTGUIMgr)						# LIB_LTGUIMgr
-    add_subdirectory(libs/ServerDir)					# ServerDir
-    add_subdirectory(libs/WONAPI)						# LIB_WONAPI
-    add_subdirectory(NOLF2/ClientFxDLL)					# ClientFXDLL
-    add_subdirectory(NOLF2/ClientRes/TO2)				# ClientRes
-    add_subdirectory(NOLF2/ClientShellDLL/TO2)			# ClientShellDLL
-    add_subdirectory(NOLF2/ObjectDLL/TO2)				# ObjectDLL
-    add_subdirectory(NOLF2/ServerRes/TO2)				# ServerRes
-endif(BUILD_NOLF2)
-
-if(BUILD_FEAR)
-    if(NOT BUILD_NOLF2)
-        add_subdirectory(libs/MFCStub)						# LIB_MFCStub
-        add_subdirectory(libs/ButeMgr)						# LIB_ButeMgr
-        add_subdirectory(libs/CryptMgr)						# LIB_CryptMgr
-        add_subdirectory(libs/RegMgr)						# LIB_RegMgr
-        add_subdirectory(libs/LTGUIMgr)						# LIB_LTGUIMgr
-        add_subdirectory(libs/ServerDir)					# ServerDir
-        add_subdirectory(libs/WONAPI)						# LIB_WONAPI
-    endif(NOT BUILD_NOLF2)
-    add_subdirectory(FEAR/ClientFxDLL)					# ClientFXDLL
-#	add_subdirectory(NOLF2/ClientRes/TO2)				# ClientRes
-    add_subdirectory(FEAR/ClientShellDLL)				# ClientShellDLL
-#	add_subdirectory(NOLF2/ObjectDLL/TO2)				# ObjectDLL
-#	add_subdirectory(NOLF2/ServerRes/TO2)				# ServerRes
-endif(BUILD_FEAR)
-
-if(BUILD_TRON)
-    # TronVersionMgr.cpp logs the commit of the build and writes it next to each save.
-    set(TRON_GIT_COMMIT_DIR "${CMAKE_BINARY_DIR}/generated/TronGitCommit")
-    add_custom_target(TronGitCommit
-        COMMAND ${CMAKE_COMMAND} -DSOURCE_DIR=${CMAKE_SOURCE_DIR} -DOUTPUT=${TRON_GIT_COMMIT_DIR}/TronGitCommit.h
-            -P ${CMAKE_SOURCE_DIR}/cmake/TronGitCommit.cmake
-        BYPRODUCTS ${TRON_GIT_COMMIT_DIR}/TronGitCommit.h
-        VERBATIM)
-    if(NOT BUILD_NOLF2)
-        add_subdirectory(libs/MFCStub)
-        add_subdirectory(libs/ButeMgr)
-        add_subdirectory(libs/CryptMgr)
-        add_subdirectory(libs/RegMgr)
-        add_subdirectory(libs/LTGUIMgr)
-        if(EMSCRIPTEN)
-            add_subdirectory(web/stubs/ServerDir)
-        elseif(APPLE)
-            add_subdirectory(libs/ServerDir/stub)
-        else()
-            add_subdirectory(libs/ServerDir)
-            add_subdirectory(libs/WONAPI)
-        endif()
-        add_subdirectory(NOLF2/ClientFxDLL)		# ClientFXDLL
-    endif(NOT BUILD_NOLF2)
-    add_subdirectory(NOLF2/ClientRes/TRON)		# ClientRes
-    add_subdirectory(NOLF2/ClientShellDLL/TRON)	# ClientShellDLL
-    add_subdirectory(NOLF2/ObjectDLL/TRON)		# ObjectDLL
-    add_subdirectory(NOLF2/ServerRes/TRON)		# ServerRes
-endif(BUILD_TRON)
-
-if(BUILD_TOOLS)
-    add_subdirectory(tools/DtxView)			# TOOLS_DtxView
-    add_subdirectory(tools/LithRez)			# TOOLS_LithRez
-endif(BUILD_TOOLS)
+# Tron 2.0 game code. It lives in NOLF2/ and compiles with _TRONBUILD.
+# TronVersionMgr.cpp logs the commit of the build and writes it next to each save.
+set(TRON_GIT_COMMIT_DIR "${CMAKE_BINARY_DIR}/generated/TronGitCommit")
+add_custom_target(TronGitCommit
+    COMMAND ${CMAKE_COMMAND} -DSOURCE_DIR=${CMAKE_SOURCE_DIR} -DOUTPUT=${TRON_GIT_COMMIT_DIR}/TronGitCommit.h
+        -P ${CMAKE_SOURCE_DIR}/cmake/TronGitCommit.cmake
+    BYPRODUCTS ${TRON_GIT_COMMIT_DIR}/TronGitCommit.h
+    VERBATIM)
+add_subdirectory(libs/MFCStub)
+add_subdirectory(libs/ButeMgr)
+add_subdirectory(libs/CryptMgr)
+add_subdirectory(libs/RegMgr)
+add_subdirectory(libs/LTGUIMgr)
+if(EMSCRIPTEN)
+    add_subdirectory(web/stubs/ServerDir)
+elseif(APPLE)
+    add_subdirectory(libs/ServerDir/stub)
+else()
+    add_subdirectory(libs/ServerDir)
+    add_subdirectory(libs/WONAPI)
+endif()
+add_subdirectory(NOLF2/ClientFxDLL)		# ClientFXDLL
+add_subdirectory(NOLF2/ClientRes/TRON)		# ClientRes
+add_subdirectory(NOLF2/ClientShellDLL/TRON)	# ClientShellDLL
+add_subdirectory(NOLF2/ObjectDLL/TRON)		# ObjectDLL
+add_subdirectory(NOLF2/ServerRes/TRON)		# ServerRes
 
 if(NOT WIN32 AND NOT APPLE AND NOT EMSCRIPTEN)
 add_subdirectory(tests/RegMgr)

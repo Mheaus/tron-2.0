@@ -51,9 +51,9 @@ EOF
 # The larger sizes use the disc of the retail help image HelpImg_Disc.dtx (196x196 pixels).
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-python3 -I "$tools/pe-icon.py" "$game/Tron.exe" "$work/tron.ico"
+node "$tools/pe-icon.mjs" "$game/Tron.exe" "$work/tron.ico"
 sips -s format png "$work/tron.ico" --out "$work/small.png" >/dev/null
-python3 -I "$tools/rez-dtx.py" "$game/Game.rez" Interface/HUD/HelpImages/HelpImg_Disc.dtx "$work/disc.tga"
+node "$tools/rez-dtx.mjs" "$game/Game.rez" Interface/HUD/HelpImages/HelpImg_Disc.dtx "$work/disc.tga"
 sips -s format png "$work/disc.tga" --out "$work/disc.png" >/dev/null
 sips -c 196 196 --cropOffset 30 15 "$work/disc.png" --out "$work/large.png" >/dev/null
 mkdir "$work/Tron.iconset"

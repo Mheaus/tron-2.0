@@ -426,7 +426,7 @@ export const SCENARIOS = {
   },
 
   // A 5 s Chrome trace (BROWSER_CDP only) in the menu, m01-01 and m01-02: busy time of each browser
-  // thread and the slowest GPU process events. For a software renderer, see web/README.md.
+  // thread and the slowest GPU process events. For a software renderer, see docs/browser.md.
   'menu-trace': {
     runFull: true,
     steps: [{ waitFor: /screen: ScreenMain/ }, { wait: 20000, trace: 5000 }],

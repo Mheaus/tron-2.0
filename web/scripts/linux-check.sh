@@ -7,5 +7,5 @@ docker run --rm --name "web-engine-linux-$$" --platform linux/amd64 -v "$ROOT":/
   -w /src lithtech-tron-build bash -c '
     set -e
     [ -f /build/CMakeCache.txt ] || cmake -S /src -B /build -G Ninja -DCMAKE_BUILD_TYPE=Release \
-      -DBUILD_NOLF2=OFF -DBUILD_TRON=ON -DJSON_BuildTests=OFF >/dev/null
+      -DJSON_BuildTests=OFF >/dev/null
     ninja -C /build -k 0'

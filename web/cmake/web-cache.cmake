@@ -1,6 +1,4 @@
 # Initial cache for the browser build (cmake -C).
-set(BUILD_NOLF2 OFF CACHE BOOL "")
-set(BUILD_TRON ON CACHE BOOL "")
 set(ENABLE_OPENGL OFF CACHE BOOL "")
 set(ENABLE_VULKAN OFF CACHE BOOL "")
 # The D3D9 code path (USE_DXVK) is the one that runs Tron on Linux. The browser build compiles it

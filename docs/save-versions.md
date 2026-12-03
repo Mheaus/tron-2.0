@@ -41,8 +41,8 @@ if( g_pVersionMgr->GetCurrentSaveVersion( ) >= CVersionMgr::kSaveVersion__TronCl
    `tron-linux` then get other numbers. After a sync, and before you ask for a merge, run:
 
    ```sh
-   tools/tron/check-save-versions.sh            # base tron-linux; prints the numbers
-   tools/tron/check-save-versions.sh --fix      # moves your lines after the lines of tron-linux
+   tools/build/check-save-versions.sh            # base tron-linux; prints the numbers
+   tools/build/check-save-versions.sh --fix      # moves your lines after the lines of tron-linux
    ```
 
 The number of a new version is final only when the branch merges into `tron-linux`. Before
@@ -66,8 +66,8 @@ In Docker, git cannot read the `.git` of a worktree (it points to a path of the 
 from the host, else the build logs a CMake warning and the commit is `unknown`:
 
 ```sh
-docker run --rm --platform linux/arm64 -e LT_GIT_COMMIT="$(tools/tron/git-commit.sh)" -v "$PWD":/src -w /src \
-  lithtech-tron-build:arm64 bash -c 'cmake -S . -B build-tron-arm64 -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TRON=ON -DBUILD_NOLF2=OFF && ninja -C build-tron-arm64'
+docker run --rm --platform linux/arm64 -e LT_GIT_COMMIT="$(tools/build/git-commit.sh)" -v "$PWD":/src -w /src \
+  lithtech-tron-build:arm64 bash -c 'cmake -S . -B build-tron-arm64 -G Ninja -DCMAKE_BUILD_TYPE=Release && ninja -C build-tron-arm64'
 ```
 
 ### The `.build` file

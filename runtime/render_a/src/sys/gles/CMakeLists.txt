@@ -1,6 +1,5 @@
 project(LIB_D3D9GLES)
 
-find_package(Python3 REQUIRED COMPONENTS Interpreter)
 if(EMSCRIPTEN)
 	# Emscripten has the GLES3 headers and the WebGL 2 implementation; the d3d9.h header comes
 	# from the dxvk-native headers (see web/scripts/container-build.sh).
@@ -14,8 +13,8 @@ endif()
 set(GEN_DIR ${CMAKE_CURRENT_BINARY_DIR}/gen)
 set(GEN_HEADER ${GEN_DIR}/d3d9_unsupported.h)
 add_custom_command(OUTPUT ${GEN_HEADER}
-	COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/gen_d3d9_unsupported.py ${D3D9_HEADER} ${GEN_HEADER}
-	DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/gen_d3d9_unsupported.py ${D3D9_HEADER}
+	COMMAND ${NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/gen-d3d9-unsupported.mjs ${D3D9_HEADER} ${GEN_HEADER}
+	DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/gen-d3d9-unsupported.mjs ${CMAKE_CURRENT_SOURCE_DIR}/d3d9-header.mjs ${D3D9_HEADER}
 	COMMENT "Generating the D3D9 unsupported-method base classes")
 
 add_library(${PROJECT_NAME} STATIC

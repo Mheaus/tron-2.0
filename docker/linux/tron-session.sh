@@ -58,7 +58,7 @@ case "${1:-}" in
       run "gdb -batch -q -ex 'bt ${2:-40}' ./Lithtech core 2>&1 | grep '^#'"
       exit
     fi
-    python3 "$repo/docker/linux/rosetta-core-frames.py" "$repo/$tron_build/rundir/core" "${2:-40}" |
+    node "$repo/docker/linux/rosetta-core-frames.mjs" "$repo/$tron_build/rundir/core" "${2:-40}" |
       while read -r file offset; do
         case "$file" in
           /*) printf '%s %s ' "${file##*/}" "$offset"

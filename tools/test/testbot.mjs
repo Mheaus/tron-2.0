@@ -10,12 +10,12 @@
 //   --keep             keep the game running at the end
 //   --cmd-timeout <s>  the real-time limit of one command (default 900): a frozen game does not hang the driver
 //   --exe <cmd>        the command that starts the game (default ./Lithtech)
-//   --docker <arch>    run the Linux build (arm64 or amd64) in its Docker image (docker/linux/README.md).
+//   --docker <arch>    run the Linux build (arm64 or amd64) in its Docker image (docs/linux.md).
 //                      The logs must be in the repository (default: <build dir>/bot-<script name>).
 //
 // The game runs silent (ALSOFT_DRIVERS=null) and behind the other windows (LT_NO_RAISE=1).
 // ALSOFT_DRIVERS=wave in the environment records the sound to the file of ALSOFT_CONF ([wave] file=...) instead.
-// A script line is a bot command (see docs/macos.md), or one of these driver lines:
+// A script line is a bot command (see docs/test-bot.md), or one of these driver lines:
 //   wait-for log <regex> [timeout <s>]   wait for a new line of the game log
 //   expect <regex>                       the text of the last result must match
 //   shot <name>                          copy the last frame dump to <out>/<name>.png (needs LT_GL_DUMP and ImageMagick)

@@ -1,6 +1,11 @@
-[Bb]uild
+# Build folders and logs (build-macos, build-tron, build-tron-arm64, ...)
+/[Bb]uild/
+/build-*/
+*.log
+.cache/
+.vscode/
+.claude/
+.DS_Store
+# Retail game data never goes into the repository.
 Rez
 *.REZ
-.vscode
-codeblocks
-.cache

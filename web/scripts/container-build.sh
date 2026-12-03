@@ -11,9 +11,9 @@ if ! command -v pkg-config >/dev/null; then
 fi
 
 if [ ! -f /deps/mpg123/lib/libmpg123.a ]; then
-  "$ROOT/web/spikes/mp3-decode/fetch.sh" >/dev/null
+  "$ROOT/web/scripts/fetch-mpg123.sh" /tmp/mpg123-src
   rm -rf /tmp/mpg123 && mkdir -p /tmp/mpg123
-  tar xjf "$ROOT/web/spikes/mp3-decode/out/src/mpg123-1.33.7.tar.bz2" -C /tmp/mpg123 --strip-components=1
+  tar xjf /tmp/mpg123-src/mpg123-1.33.7.tar.bz2 -C /tmp/mpg123 --strip-components=1
   (cd /tmp/mpg123 && emconfigure ./configure -q --host=wasm32-unknown-emscripten --prefix=/deps/mpg123 \
      --with-cpu=generic --disable-shared --enable-static --disable-components --enable-libmpg123 CFLAGS="-O2 -fPIC" \
      && emmake make -s -j"$JOBS" && emmake make -s install) >/dev/null 2>&1

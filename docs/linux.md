@@ -37,9 +37,9 @@ Run these commands from the repository root.
 2. Build the engine and Tron:
 
    ```sh
-   docker run --rm --platform linux/arm64 -e LT_GIT_COMMIT="$(tools/tron/git-commit.sh)" -v "$PWD":/src -w /src \
+   docker run --rm --platform linux/arm64 -e LT_GIT_COMMIT="$(tools/build/git-commit.sh)" -v "$PWD":/src -w /src \
      lithtech-tron-build:arm64 bash -c '
-     cmake -S . -B build-tron-arm64 -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TRON=ON -DBUILD_NOLF2=OFF &&
+     cmake -S . -B build-tron-arm64 -G Ninja -DCMAKE_BUILD_TYPE=Release &&
      ninja -C build-tron-arm64'
    ```
 
@@ -166,7 +166,12 @@ These environment variables go to the game in `tron-play.sh` and `tron-session.s
   too (set `LT_DEBUG_CMDFILE` in the environment of `Lithtech`), where a test must not take the focus.
 
 On arm64, `tron-session.sh bt` reads the core file with gdb. On amd64 under Rosetta, gdb cannot
-read the core, and `rosetta-core-frames.py` reads it instead.
+read the core, and `rosetta-core-frames.mjs` reads it instead.
+
+Where gdb cannot attach, `tron-run.sh` preloads a crash tracer if `CRASHTRACE` gives its path. On a fatal
+signal it prints the stack of the faulting thread; `CRASHTRACE_MODULES=1` also prints the load address of
+each module, for addr2line. Build it in the container:
+`gcc -shared -fPIC -o build-tron-arm64/crashtrace.so docker/linux/crashtrace.c`.
 
 ## dxvk-native patches
 
