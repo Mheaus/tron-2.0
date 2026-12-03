@@ -276,6 +276,7 @@ LTRESULT CSoundMgr::Init(InitSoundInfo &soundInit)
     // For NT debugging..
     if (g_CV_ForceNoSound)
     {
+        fprintf(stderr, "sound: ForceNoSound is set, no sound\n");
         return LT_OK;
     }
 
@@ -336,11 +337,13 @@ LTRESULT CSoundMgr::Init(InitSoundInfo &soundInit)
 	// on an access violation
 	if(!GetSoundSys(false))
 	{
+		fprintf(stderr, "sound: no sound system, no sound\n");
 		return LT_ERROR;
 	}
 
     if ( g_pSoundSys->Startup() != LT_OK )
 	{
+        fprintf(stderr, "sound: the sound system did not start, no sound\n");
         Term();
         return LT_UNABLETOINITSOUND;
 	}
@@ -366,6 +369,7 @@ LTRESULT CSoundMgr::Init(InitSoundInfo &soundInit)
     // Open the wave device
     if ( g_pSoundSys->WaveOutOpen(&m_hDigDriver, 0, WAVE_MAPPER, ( WAVEFORMAT* )&m_PrimaryBufferWaveFormat) != LS_OK )
     {
+        fprintf(stderr, "sound: the output device did not open, no sound\n");
         Term();
         return LT_UNABLETOINITSOUND;
     }
@@ -422,6 +426,7 @@ LTRESULT CSoundMgr::Init(InitSoundInfo &soundInit)
 
         if (!m_h3DListener)
         {
+            fprintf(stderr, "sound: the 3D listener did not open, no sound\n");
             Term();
             return LT_NO3DSOUNDPROVIDER;
         }
@@ -1076,6 +1081,12 @@ CSoundBuffer *CSoundMgr::CreateBuffer(FileIdentifier &fileIdent)
 
     if (!m_bValid)
     {
+        static bool s_bLogged = false;
+        if (!s_bLogged)
+        {
+            s_bLogged = true;
+            fprintf(stderr, "sound: no sound buffer, the sound manager is not initialized\n");
+        }
         return LTNULL;
     }
 

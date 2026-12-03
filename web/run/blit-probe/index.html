@@ -1,0 +1,51 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>WebGL 2 blitFramebuffer into a texture, then to the canvas</title>
+<style>body { font: 13px sans-serif; background: #444; color: #eee } figure { display: inline-block; margin: 6px }
+canvas { width: 160px; height: 120px; display: block; background: #f0f }</style>
+<p>Each canvas should be red. Black means the scaled blit into the texture framebuffer was lost before the blit to the canvas.</p>
+<div id="out"></div>
+<pre id="log"></pre>
+<script type="module">
+import { ATTRIBS, setup, frame } from './blit.mjs';
+const VARIANTS = [
+  { name: 'worker-scaled-linear', worker: true },
+  { name: 'worker-scaled-nearest', worker: true, nearest: true },
+  { name: 'worker-same-size', worker: true, sameSize: true },
+  { name: 'worker-read-between', worker: true, readBetween: true },
+  { name: 'worker-flush-between', worker: true, flush: true },
+  { name: 'main-scaled-linear' },
+  { name: 'main-read-between', readBetween: true },
+  { name: 'main-no-clear', noClear: true },
+  { name: 'main-second-blit-to-texture', toTexture: true },
+];
+const FRAMES = 30;
+const results = {};
+const log = (s) => { document.getElementById('log').textContent += s + '\n'; console.log(s); };
+await Promise.all(VARIANTS.map((v) => new Promise((resolve) => {
+  const fig = document.createElement('figure');
+  const canvas = document.createElement('canvas');
+  canvas.width = 320; canvas.height = 240; canvas.id = v.name;
+  fig.append(canvas, Object.assign(document.createElement('figcaption'), { textContent: v.name }));
+  document.getElementById('out').append(fig);
+  const done = (r) => { results[v.name] = r; log(`${v.name}: pixel read after the canvas blit ${r.px.join(',')}, gl error ${r.error}`); resolve(); };
+  if (v.worker) {
+    const off = canvas.transferControlToOffscreen();
+    const w = new Worker('./worker.mjs', { type: 'module' });
+    w.onmessage = ({ data }) => done(data);
+    w.postMessage({ canvas: off, opts: v, frames: FRAMES }, [off]);
+  } else {
+    const gl = canvas.getContext('webgl2', ATTRIBS);
+    const st = setup(gl, v);
+    let n = 0;
+    const step = () => { const px = frame(gl, st); if (++n < FRAMES) requestAnimationFrame(step); else done({ px, error: gl.getError() }); };
+    requestAnimationFrame(step);
+  }
+})));
+const gl = document.createElement('canvas').getContext('webgl2');
+const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+log(`renderer: ${dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)}`);
+log(`user agent: ${navigator.userAgent}`);
+window.blitProbe = results;
+document.title += ' (done)';
+</script>

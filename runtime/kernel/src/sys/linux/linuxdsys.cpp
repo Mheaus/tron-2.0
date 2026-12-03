@@ -2,7 +2,12 @@
 // This module implements all the dsi_interface functions.
 
 #include <cstdarg>
+#ifdef __EMSCRIPTEN__
+#include <dlfcn.h>
+#include <emscripten.h>
+#else
 #include <execinfo.h>
+#endif
 #include <cstdio>
 #include <cstdlib>
 #include <iostream>
@@ -120,9 +125,13 @@ LTRESULT dsi_SetupMessage(char *pMsg, int maxMsgLen, LTRESULT dResult, va_list m
 
     if (getenv("LT_DEBUG_ERRORS"))
     {
+#ifdef __EMSCRIPTEN__
+        emscripten_log(EM_LOG_ERROR | EM_LOG_C_STACK, "LTERROR code=0x%x", (unsigned)dResult);
+#else
         void *frames[48];
         fprintf(stderr, "LTERROR code=0x%x\n", (unsigned)dResult);
         backtrace_symbols_fd(frames, backtrace(frames, 48), 2);
+#endif
     }
     std::cerr << "Error : " << pMsg << '\n';
     return LT_OK;
@@ -386,6 +395,15 @@ LTRESULT dsi_InitClientShellDE()
         g_pClientMgr->SetupError(LT_INVALIDSHELLDLL, clientlib);
         RETURN_ERROR_PARAM(1, InitClientShellDE, LT_INVALIDSHELLDLL, clientlib);
 	}
+
+#ifdef __EMSCRIPTEN__
+    // The browser build links CRes into the engine. dlsym on the engine handle finds LoadString.
+    g_pClientMgr->m_hClientResourceModule = bm_CreateHandleBinding("", dlopen(nullptr, RTLD_NOW));
+    if (instance_handle_client != nullptr) {
+        instance_handle_client->SetInstanceHandle(g_pClientMgr->m_hShellModule);
+    }
+    return LT_OK;
+#endif
 
     copied = false;
     memset(filename, 0, MAX_PATH);

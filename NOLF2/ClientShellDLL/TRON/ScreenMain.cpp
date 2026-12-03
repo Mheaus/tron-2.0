@@ -143,6 +143,8 @@ void CScreenMain::OnFocus(LTBOOL bFocus)
 		// Always assume sp save/load when in the main screen.  This is so the 
 		// "continue game" assumes sp.
 		g_pClientSaveLoadMgr->SetUseMultiplayerFolders( false );
+		// F9 and the Load screen start the server from this request. Without it, a quick load from a fresh start fails.
+		g_pClientMultiplayerMgr->SetupServerSinglePlayer( );
 
 		// Setup continue game selection.
 			m_pResume->SetHelpID(IDS_HELP_CONTINUE_GAME);

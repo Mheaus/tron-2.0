@@ -373,8 +373,8 @@ target_include_directories(${PROJECT_NAME} PRIVATE ${TRON_GIT_COMMIT_DIR})
 
 target_link_libraries(${PROJECT_NAME}
     LIB_MFCStub
-    LIB_StdLith
     LIB_ButeMgr
+    LIB_StdLith
     LIB_CryptMgr
     LIB_Lith
     LIB_RegMgr

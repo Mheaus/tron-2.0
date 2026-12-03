@@ -1,11 +1,14 @@
 #include "d3d9_gles.h"
 
-#include <SDL.h>
+#include "d3d9_gles_platform.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <map>
+#include <string>
+#include <vector>
 
 namespace d3dgl
 {
@@ -131,9 +134,93 @@ bool PrimitiveInfo(D3DPRIMITIVETYPE type, UINT count, GLenum &mode, GLsizei &ver
     default: return false;
     }
 }
+
+// LT_DEBUG_GL_DRAWCOST=<frames>: wait for the GPU before and after each draw, clear and Present, and log
+// the GPU time per kind of draw every <frames> frames. A 1x1 glReadPixels is the wait. The time of an
+// empty wait is subtracted. This makes each frame many times slower: use it to compare costs only.
+struct DrawCostBucket
+{
+    double ms = 0;
+    int n = 0;
+};
+
+struct DrawCost
+{
+    int nFrames = 0;
+    int nDone = 0;
+    double fStart = 0;
+    double fOverhead = 0;
+    double fOverheadSum = 0;
+    std::string label;
+    std::map<std::string, DrawCostBucket> buckets;
+};
+
+DrawCost &TheDrawCost()
+{
+    static DrawCost s_cost = [] {
+        DrawCost c;
+        const char *p = getenv("LT_DEBUG_GL_DRAWCOST");
+        c.nFrames = p ? std::max(1, atoi(p)) : 0;
+        if (c.nFrames)
+            Log("LT_DEBUG_GL_DRAWCOST: the shim waits for the GPU after each draw and logs the cost every %d frames", c.nFrames);
+        return c;
+    }();
+    return s_cost;
+}
+
+void WaitForGPU()
+{
+    uint8_t px[4];
+    glReadPixels(0, 0, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, px);
+}
+
+void DrawCostBegin()
+{
+    DrawCost &c = TheDrawCost();
+    if (!c.nFrames)
+        return;
+    WaitForGPU();
+    const double a = NowMs();
+    WaitForGPU();
+    c.fStart = NowMs();
+    c.fOverhead = c.fStart - a;
+    c.fOverheadSum += c.fOverhead;
+}
+
+void DrawCostEnd(const std::string &label)
+{
+    DrawCost &c = TheDrawCost();
+    if (!c.nFrames)
+        return;
+    WaitForGPU();
+    DrawCostBucket &b = c.buckets[label];
+    b.ms += std::max(0.0, NowMs() - c.fStart - c.fOverhead);
+    ++b.n;
+}
+
+void DrawCostFrameDone()
+{
+    DrawCost &c = TheDrawCost();
+    if (!c.nFrames || ++c.nDone < c.nFrames)
+        return;
+    std::vector<std::pair<std::string, DrawCostBucket>> v(c.buckets.begin(), c.buckets.end());
+    std::sort(v.begin(), v.end(), [](const auto &a, const auto &b) { return a.second.ms > b.second.ms; });
+    double total = 0;
+    for (const auto &e : v)
+        total += e.second.ms;
+    const double k = 1.0 / c.nDone;
+    Log("draw cost over %d frames: %.2f ms per frame on the GPU, %zu kinds, wait overhead %.2f ms per frame (subtracted)", c.nDone,
+        total * k, v.size(), c.fOverheadSum * k);
+    for (size_t i = 0; i < v.size() && i < 20; ++i)
+        Log("draw cost %6.2f ms %5.1f%% %5.1f calls: %s", v[i].second.ms * k, total > 0 ? 100.0 * v[i].second.ms / total : 0.0,
+            v[i].second.n * k, v[i].first.c_str());
+    c.buckets.clear();
+    c.nDone = 0;
+    c.fOverheadSum = 0;
+}
 } // namespace
 
-Device::Device(Direct3D9 *pD3D, SDL_Window *pWindow, const D3DPRESENT_PARAMETERS &pp, DWORD behavior)
+Device::Device(Direct3D9 *pD3D, void *pWindow, const D3DPRESENT_PARAMETERS &pp, DWORD behavior)
     : m_pD3D(pD3D), m_pWindow(pWindow), m_pp(pp), m_behavior(behavior)
 {
     m_pD3D->AddRef();
@@ -143,6 +230,11 @@ Device::Device(Direct3D9 *pD3D, SDL_Window *pWindow, const D3DPRESENT_PARAMETERS
 
 Device::~Device()
 {
+    if (!m_glContext)
+    {
+        m_pD3D->Release();
+        return;
+    }
     MakeCurrent();
     for (int i = 0; i < 8; ++i)
         if (m_tex[i])
@@ -161,34 +253,38 @@ Device::~Device()
     glDeleteSamplers(8, m_samplers);
     glDeleteBuffers(1, &m_upVBO);
     glDeleteBuffers(1, &m_upIBO);
+    for (UpPool &pool : m_upPools)
+        if (!pool.buffers.empty())
+            glDeleteBuffers((GLsizei)pool.buffers.size(), pool.buffers.data());
     glDeleteVertexArrays(1, &m_vao);
     if (m_gammaProg) glDeleteProgram(m_gammaProg);
     if (m_msCopyProg) glDeleteProgram(m_msCopyProg);
     if (m_msCopyVAO) glDeleteVertexArrays(1, &m_msCopyVAO);
+#ifdef __EMSCRIPTEN__
+    if (m_stretchProg) glDeleteProgram(m_stretchProg);
+    if (m_stretchVAO) glDeleteVertexArrays(1, &m_stretchVAO);
+#endif
     if (m_gammaVAO) glDeleteVertexArrays(1, &m_gammaVAO);
     if (m_gammaLUT) glDeleteTextures(1, &m_gammaLUT);
     if (m_scaledCopyFBO) glDeleteFramebuffers(1, &m_scaledCopyFBO);
     if (m_scaledCopyTex) glDeleteTextures(1, &m_scaledCopyTex);
     if (m_glContext)
-    {
-        SDL_GL_MakeCurrent(m_pWindow, nullptr);
-        SDL_GL_DeleteContext((SDL_GLContext)m_glContext);
-    }
+        platform::DeleteContext(m_pWindow, m_glContext);
     m_pD3D->Release();
 }
 
 void Device::MakeCurrent()
 {
-    if (m_glContext && SDL_GL_GetCurrentContext() != m_glContext)
-        SDL_GL_MakeCurrent(m_pWindow, (SDL_GLContext)m_glContext);
+    if (m_glContext)
+        platform::MakeCurrent(m_pWindow, m_glContext);
 }
 
 bool Device::Init()
 {
-    m_glContext = SDL_GL_CreateContext(m_pWindow);
+    m_glContext = platform::CreateContext(m_pWindow);
     if (!m_glContext)
     {
-        Log("SDL_GL_CreateContext failed: %s", SDL_GetError());
+        Log("no GL context");
         return false;
     }
     MakeCurrent();
@@ -224,17 +320,17 @@ void Device::ApplySwapInterval()
 {
     const char *p = getenv("LT_GL_SWAP_INTERVAL");
     int interval = p ? atoi(p) : (m_pp.PresentationInterval == D3DPRESENT_INTERVAL_IMMEDIATE ? 0 : 1);
-    SDL_GL_SetSwapInterval(interval);
+    platform::SetSwapInterval(interval);
 }
 
-static UINT MeasureHiDPIScale(SDL_Window *pWindow);
+static UINT MeasureHiDPIScale(void *pWindow);
 
 bool Device::CreateBackBuffer()
 {
     if (!m_pp.BackBufferWidth || !m_pp.BackBufferHeight)
     {
         int w, h;
-        SDL_GetWindowSize(m_pWindow, &w, &h);
+        platform::GetWindowSize(m_pWindow, w, h);
         m_pp.BackBufferWidth = w;
         m_pp.BackBufferHeight = h;
     }
@@ -242,6 +338,7 @@ bool Device::CreateBackBuffer()
         m_pp.BackBufferFormat = D3DFMT_X8R8G8B8;
     if (!m_nHiDPIScale)
         m_nHiDPIScale = MeasureHiDPIScale(m_pWindow);
+    Log("back buffer %ux%u, %u pixels per point", m_pp.BackBufferWidth, m_pp.BackBufferHeight, m_nHiDPIScale);
     m_pBackBuffer = new Surface(this, Surface::kBackBuffer, m_pp.BackBufferWidth, m_pp.BackBufferHeight,
                                 m_pp.BackBufferFormat, D3DPOOL_DEFAULT, D3DUSAGE_RENDERTARGET, m_nHiDPIScale);
     glGenTextures(1, &m_pBackBuffer->m_glRenderTex);
@@ -495,7 +592,7 @@ HRESULT STDMETHODCALLTYPE Device::Reset(D3DPRESENT_PARAMETERS *pPP)
     m_pRenderTarget = m_pDepthStencil = nullptr;
     DestroyBackBuffer();
     m_pp = *pPP;
-    SDL_SetWindowSize(m_pWindow, m_pp.BackBufferWidth, m_pp.BackBufferHeight);
+    platform::SetWindowSize(m_pWindow, m_pp.BackBufferWidth, m_pp.BackBufferHeight);
     ApplySwapInterval();
     if (!CreateBackBuffer())
         return D3DERR_INVALIDCALL;
@@ -548,40 +645,9 @@ static void DumpBackBuffer(uint64_t frame, GLint w, GLint h)
     rename(tmp.c_str(), s_pPath);
 }
 
-// SDL reports an EGL window in points. On a Retina display, ANGLE makes
-// the surface in pixels, so the EGL surface gives the real size.
-static void GetDrawableSize(SDL_Window *pWindow, int *pW, int *pH)
-{
-    SDL_GL_GetDrawableSize(pWindow, pW, pH);
-#ifdef __APPLE__
-    typedef void *(*GetCurrentDisplayFn)();
-    typedef void *(*GetCurrentSurfaceFn)(int32_t);
-    typedef unsigned (*QuerySurfaceFn)(void *, void *, int32_t, int32_t *);
-    static auto pGetDisplay = (GetCurrentDisplayFn)SDL_GL_GetProcAddress("eglGetCurrentDisplay");
-    static auto pGetSurface = (GetCurrentSurfaceFn)SDL_GL_GetProcAddress("eglGetCurrentSurface");
-    static auto pQuery = (QuerySurfaceFn)SDL_GL_GetProcAddress("eglQuerySurface");
-    if (!pGetDisplay || !pGetSurface || !pQuery)
-    {
-        LogOnce("eglsize", "EGL surface query not found: the shim uses the SDL drawable size");
-        return;
-    }
-    const int32_t kEglHeight = 0x3056, kEglWidth = 0x3057, kEglDraw = 0x3059;
-    void *pDisplay = pGetDisplay();
-    void *pSurface = pGetSurface(kEglDraw);
-    int32_t w = 0, h = 0;
-    if (pDisplay && pSurface && pQuery(pDisplay, pSurface, kEglWidth, &w) && pQuery(pDisplay, pSurface, kEglHeight, &h) && w > 0 && h > 0)
-    {
-        if (w != *pW || h != *pH)
-            LogOnce("eglscale", "EGL surface is larger than the SDL drawable (Retina): the shim presents to the full surface");
-        *pW = w;
-        *pH = h;
-    }
-#endif
-}
-
 // The back buffer and its depth buffer get the pixel size of the window (HiDPI), so the picture is sharp.
 // The engine keeps its sizes in points. LT_GL_NO_HIDPI=1 keeps the back buffer at the size in points.
-static UINT MeasureHiDPIScale(SDL_Window *pWindow)
+static UINT MeasureHiDPIScale(void *pWindow)
 {
     if (getenv("LT_GL_NO_HIDPI"))
     {
@@ -589,8 +655,8 @@ static UINT MeasureHiDPIScale(SDL_Window *pWindow)
         return 1;
     }
     int ww = 0, wh = 0, dw = 0, dh = 0;
-    SDL_GetWindowSize(pWindow, &ww, &wh);
-    GetDrawableSize(pWindow, &dw, &dh);
+    platform::GetWindowSize(pWindow, ww, wh);
+    platform::GetDrawableSize(pWindow, dw, dh);
     if (ww <= 0 || wh <= 0 || dw <= ww)
         return 1;
     UINT nScale = (UINT)((dw + ww / 2) / ww);
@@ -653,13 +719,13 @@ HRESULT STDMETHODCALLTYPE Device::Present(const RECT *, const RECT *pDestRect, H
     const double fPresentStart = NowMs();
     MakeCurrent();
     int dw = 0, dh = 0;
-    GetDrawableSize(m_pWindow, &dw, &dh);
+    platform::GetDrawableSize(m_pWindow, dw, dh);
     // The destination rect is in window points, with the origin at the top left.
     int dx0 = 0, dy0 = 0, dx1 = dw, dy1 = dh;
     if (pDestRect)
     {
         int ww = 0, wh = 0;
-        SDL_GetWindowSize(m_pWindow, &ww, &wh);
+        platform::GetWindowSize(m_pWindow, ww, wh);
         if (ww > 0 && wh > 0)
         {
             dx0 = (int)((int64_t)pDestRect->left * dw / ww);
@@ -681,10 +747,17 @@ HRESULT STDMETHODCALLTYPE Device::Present(const RECT *, const RECT *pDestRect, H
     GLint w = m_pBackBuffer->PixelWidth(), h = m_pBackBuffer->PixelHeight();
     DumpBackBuffer(m_nFrame, w, h);
     const int rw = dx1 - dx0, rh = dy1 - dy0;
+    DrawCostBegin();
     if (!m_bGammaIdentity && CreateGammaPass())
         PresentWithGamma(dx0, dy0, rw, rh);
     else // The back buffer holds rows top to bottom. The window holds them bottom to top.
         glBlitFramebuffer(0, 0, w, h, dx0, dy1, dx1, dy0, GL_COLOR_BUFFER_BIT, (w == rw && h == rh) ? GL_NEAREST : GL_LINEAR);
+    if (TheDrawCost().nFrames)
+    {
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+        DrawCostEnd(m_bGammaIdentity ? "Present: blit to the window" : "Present: gamma pass to the window");
+        DrawCostFrameDone();
+    }
     DumpWindow(m_nFrame, dw, dh);
     CheckGL("Present");
     // Benchmark switch: the display sync caps the frame rate, so wait for the GPU and show nothing.
@@ -695,10 +768,11 @@ HRESULT STDMETHODCALLTYPE Device::Present(const RECT *, const RECT *pDestRect, H
         glFinish();
     }
     else
-        SDL_GL_SwapWindow(m_pWindow);
+        platform::Swap(m_pWindow);
     CurrentFrameStats().fPresentMs = NowMs() - fPresentStart;
     LogHitch();
     ++m_nFrame;
+    m_upPools[m_nFrame % kUpPoolFrames].next = 0;
     CheckTraceTrigger(m_nFrame);
     ApplyRenderTarget();
     m_bFixedStateDirty = true;
@@ -714,9 +788,10 @@ void Device::LogHitch()
     FrameStats &stats = CurrentFrameStats();
     if (m_fLastPresentMs > 0 && fNow - m_fLastPresentMs >= fThreshold)
         Log("hitch frame %llu: %.1f ms, %d programs in %.1f ms, %d draws in %.1f ms, %d texture uploads (%zu KB) in %.1f ms, "
-            "buffers %zu KB, present %.1f ms",
+            "buffers %zu KB, %d user-pointer draws (%d indexed, %zu KB of vertices), present %.1f ms",
             (unsigned long long)m_nFrame, fNow - m_fLastPresentMs, stats.nPrograms, stats.fProgramMs, stats.nDraws, stats.fDrawMs,
-            stats.nUploads, stats.nUploadBytes / 1024, stats.fUploadMs, stats.nBufferBytes / 1024, stats.fPresentMs);
+            stats.nUploads, stats.nUploadBytes / 1024, stats.fUploadMs, stats.nBufferBytes / 1024, stats.nUpDraws,
+            stats.nUpIndexed, stats.nUpBytes / 1024, stats.fPresentMs);
     m_fLastPresentMs = fNow;
     stats = FrameStats();
 }
@@ -970,6 +1045,7 @@ void Device::CopyBackBufferToMultisample()
 
 void Device::PresentWithGamma(int x, int y, int dw, int dh)
 {
+    LogOnce("gammapass", "the gamma ramp is not the identity: Present draws through the gamma lookup texture");
     glViewport(x, y, dw, dh);
     glDisable(GL_DEPTH_TEST);
     glDisable(GL_STENCIL_TEST);
@@ -993,12 +1069,24 @@ void Device::PresentWithGamma(int x, int y, int dw, int dh)
     m_curProgram = m_gammaProg;
     m_boundSampler[0] = m_boundSampler[1] = 0;
     CheckGL("PresentWithGamma");
+    // LT_DEBUG_GAMMA: compare the centre pixel before and after the gamma pass, once after 300 frames.
+    static const bool s_bDebugGamma = getenv("LT_DEBUG_GAMMA") != nullptr;
+    if (s_bDebugGamma && m_nFrame == 300)
+    {
+        uint8_t src[4] = {}, dst[4] = {};
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+        glReadPixels(dw / 2, dh / 2, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, dst);
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, FramebufferFor(m_pBackBuffer, nullptr));
+        glReadPixels(m_pBackBuffer->m_nWidth / 2, m_pBackBuffer->m_nHeight / 2, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, src);
+        Log("gamma pass: centre pixel %d %d %d in the back buffer, %d %d %d on the window", src[0], src[1], src[2], dst[0], dst[1], dst[2]);
+    }
 }
 
 void STDMETHODCALLTYPE Device::SetGammaRamp(UINT, DWORD, const D3DGAMMARAMP *pRamp)
 {
     if (pRamp != &m_gammaRamp)
         m_gammaRamp = *pRamp;
+    const bool bWasIdentity = m_bGammaIdentity;
     m_bGammaIdentity = true;
     uint8_t lut[256 * 4];
     for (int i = 0; i < 256; ++i)
@@ -1013,6 +1101,9 @@ void STDMETHODCALLTYPE Device::SetGammaRamp(UINT, DWORD, const D3DGAMMARAMP *pRa
         }
         lut[i * 4 + 3] = 255;
     }
+    if (bWasIdentity != m_bGammaIdentity)
+        Log("gamma ramp: %s (entry 128 maps to %d %d %d)", m_bGammaIdentity ? "identity, Present skips the gamma pass" : "not the identity",
+            lut[128 * 4], lut[128 * 4 + 1], lut[128 * 4 + 2]);
     if (!m_gammaLUT)
         return;
     MakeCurrent();
@@ -1188,6 +1279,24 @@ HRESULT STDMETHODCALLTYPE Device::StretchRect(IDirect3DSurface9 *pSourceSurface,
     MakeCurrent();
     RECT s = pSourceRect ? *pSourceRect : RECT{0, 0, (LONG)pSrc->m_nWidth, (LONG)pSrc->m_nHeight};
     RECT d = pDestRect ? *pDestRect : RECT{0, 0, (LONG)pDst->m_nWidth, (LONG)pDst->m_nHeight};
+#ifdef __EMSCRIPTEN__
+    // LT_GL_BLIT=1 uses glBlitFramebuffer, to test a Chrome that fixes the bug in web/ANGLE-BLIT-BUG.md.
+    static const bool s_bBlit = []
+    {
+        const char *p = getenv("LT_GL_BLIT");
+        const bool b = p && strcmp(p, "1") == 0;
+        if (b)
+            Log("LT_GL_BLIT=1: StretchRect uses glBlitFramebuffer (Chrome on ANGLE Metal can lose it, see web/ANGLE-BLIT-BUG.md)");
+        return b;
+    }();
+    if (!s_bBlit && StretchByDraw(pSrc, s, pDst, d, Filter == D3DTEXF_POINT || Filter == D3DTEXF_NONE ? GL_NEAREST : GL_LINEAR))
+    {
+        BackBufferWritten(pDst);
+        CheckGL("StretchRect");
+        ApplyRenderTarget();
+        return D3D_OK;
+    }
+#endif
     glBindFramebuffer(GL_READ_FRAMEBUFFER, FramebufferFor(pSrc, nullptr));
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, FramebufferFor(pDst, nullptr));
     glDisable(GL_SCISSOR_TEST);
@@ -1200,6 +1309,90 @@ HRESULT STDMETHODCALLTYPE Device::StretchRect(IDirect3DSurface9 *pSourceSurface,
     m_bFixedStateDirty = true;
     return D3D_OK;
 }
+
+#ifdef __EMSCRIPTEN__
+// Chrome on ANGLE Metal: after a glBlitFramebuffer into the back buffer, the Present blit reads the back buffer
+// without that write, so the startup movies showed black. A draw into the back buffer has no such problem.
+bool Device::StretchByDraw(Surface *pSrc, const RECT &s, Surface *pDst, const RECT &d, GLenum filter)
+{
+    if (!m_stretchProg)
+    {
+        static const char *kVS =
+            "#version 300 es\n"
+            "uniform highp vec4 uRect;\n"
+            "out highp vec2 vUV;\n"
+            "void main() {\n"
+            "  vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));\n"
+            "  vUV = mix(uRect.xy, uRect.zw, p);\n"
+            "  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);\n"
+            "}\n";
+        static const char *kFS =
+            "#version 300 es\n"
+            "precision highp float;\n"
+            "uniform sampler2D uSrc;\n"
+            "in highp vec2 vUV;\n"
+            "out vec4 fragColor;\n"
+            "void main() { fragColor = texture(uSrc, vUV); }\n";
+        GLuint v = CompileGammaShader(GL_VERTEX_SHADER, kVS), f = CompileGammaShader(GL_FRAGMENT_SHADER, kFS);
+        GLuint prog = (v && f) ? glCreateProgram() : 0;
+        if (prog)
+        {
+            glAttachShader(prog, v);
+            glAttachShader(prog, f);
+            glLinkProgram(prog);
+            GLint ok = 0;
+            glGetProgramiv(prog, GL_LINK_STATUS, &ok);
+            if (!ok)
+            {
+                glDeleteProgram(prog);
+                prog = 0;
+            }
+        }
+        if (v) glDeleteShader(v);
+        if (f) glDeleteShader(f);
+        if (!prog)
+        {
+            LogOnce("stretchdraw", "the StretchRect program failed: StretchRect uses glBlitFramebuffer");
+            return false;
+        }
+        m_stretchProg = prog;
+        glUseProgram(prog);
+        glUniform1i(glGetUniformLocation(prog, "uSrc"), 0);
+        m_stretchRectLoc = glGetUniformLocation(prog, "uRect");
+        glGenVertexArrays(1, &m_stretchVAO);
+    }
+    // The draw samples the texture, so the multisampled draws must reach it first.
+    if (pSrc == m_pBackBuffer)
+        ResolveMultisample();
+    const GLint kd = (GLint)pDst->m_nScale;
+    glBindFramebuffer(GL_FRAMEBUFFER, FramebufferFor(pDst, nullptr));
+    glViewport(d.left * kd, d.top * kd, (d.right - d.left) * kd, (d.bottom - d.top) * kd);
+    glDisable(GL_SCISSOR_TEST);
+    glDisable(GL_DEPTH_TEST);
+    glDisable(GL_STENCIL_TEST);
+    glDisable(GL_BLEND);
+    glDisable(GL_CULL_FACE);
+    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    glUseProgram(m_stretchProg);
+    const float w = (float)pSrc->m_nWidth, h = (float)pSrc->m_nHeight;
+    glUniform4f(m_stretchRectLoc, s.left / w, s.top / h, s.right / w, s.bottom / h);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, pSrc->m_glRenderTex);
+    glBindSampler(0, 0);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glBindVertexArray(m_stretchVAO);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    glBindVertexArray(m_vao);
+    glViewport(ToPixels(m_viewport.X), ToPixels(m_viewport.Y), ToPixels(m_viewport.Width), ToPixels(m_viewport.Height));
+    m_curProgram = m_stretchProg;
+    m_boundSampler[0] = 0;
+    m_bFixedStateDirty = true;
+    return true;
+}
+#endif
 
 HRESULT STDMETHODCALLTYPE Device::ColorFill(IDirect3DSurface9 *pSurface, const RECT *pRect, D3DCOLOR color)
 {
@@ -1315,6 +1508,7 @@ HRESULT STDMETHODCALLTYPE Device::Clear(DWORD Count, const D3DRECT *pRects, DWOR
     glEnable(GL_SCISSOR_TEST);
     // Direct3D clips the clear to the viewport.
     RECT vp = {(LONG)m_viewport.X, (LONG)m_viewport.Y, (LONG)(m_viewport.X + m_viewport.Width), (LONG)(m_viewport.Y + m_viewport.Height)};
+    DrawCostBegin();
     if (!Count || !pRects)
     {
         glScissor(ToPixels(vp.left), ToPixels(vp.top), ToPixels(vp.right - vp.left), ToPixels(vp.bottom - vp.top));
@@ -1332,6 +1526,7 @@ HRESULT STDMETHODCALLTYPE Device::Clear(DWORD Count, const D3DRECT *pRects, DWOR
             glClear(mask);
         }
     }
+    DrawCostEnd("Clear " + std::to_string(mask));
     CheckGL("Clear");
     m_bFixedStateDirty = true;
     return D3D_OK;
@@ -2199,6 +2394,18 @@ bool Device::PrepareDraw(const VertexLayout &l, GLuint vbo, size_t base)
             (int)std::count(m_lightOn.begin(), m_lightOn.end(), true), key.fogMode, key.alphaFunc, (unsigned)m_rs[D3DRS_ALPHAREF],
             (unsigned)m_rs[D3DRS_TEXTUREFACTOR], st.c_str());
     }
+    if (TheDrawCost().nFrames)
+    {
+        std::string ops;
+        for (int i = 0; i < key.numStages; ++i)
+            ops += " " + std::to_string(key.colorOp[i]) + "/" + std::to_string(key.alphaOp[i]) + (key.texType[i] ? "t" : "");
+        char buf[256];
+        snprintf(buf, sizeof(buf), "rt %ux%u%s stages%s, blend %u %u>%u, z %u/%u, atest %u, fog %u, light %u",
+                 m_pRenderTarget->m_nWidth, m_pRenderTarget->m_nHeight, l.bRHW ? " rhw" : "", ops.c_str(),
+                 (unsigned)m_rs[D3DRS_ALPHABLENDENABLE], (unsigned)m_rs[D3DRS_SRCBLEND], (unsigned)m_rs[D3DRS_DESTBLEND],
+                 (unsigned)m_rs[D3DRS_ZENABLE], (unsigned)m_rs[D3DRS_ZWRITEENABLE], key.alphaFunc, key.fogMode, key.bLighting);
+        TheDrawCost().label = buf;
+    }
     FFPProgram *p = m_ffp.Get(key);
     if (!p)
         return false;
@@ -2249,7 +2456,9 @@ HRESULT STDMETHODCALLTYPE Device::DrawPrimitive(D3DPRIMITIVETYPE PrimitiveType, 
     l.stride = stride;
     if (!PrepareDraw(l, m_pStream->m_glBuffer, m_streamOffset + (size_t)StartVertex * stride))
         return D3DERR_INVALIDCALL;
+    DrawCostBegin();
     glDrawArrays(mode, 0, count);
+    DrawCostEnd(TheDrawCost().label);
     CheckGL("DrawPrimitive");
     return D3D_OK;
 }
@@ -2282,9 +2491,50 @@ HRESULT STDMETHODCALLTYPE Device::DrawIndexedPrimitive(D3DPRIMITIVETYPE Primitiv
             v[0], v[1], v[2], c[0], c[1], c[2], c[3], m_pStream->m_data.size(), m_pIndices->m_data.size());
     }
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_pIndices->m_glBuffer);
+    DrawCostBegin();
     glDrawElements(mode, count, b32 ? GL_UNSIGNED_INT : GL_UNSIGNED_SHORT, (const void *)(size_t)(startIndex * (b32 ? 4 : 2)));
+    DrawCostEnd(TheDrawCost().label);
     CheckGL("DrawIndexedPrimitive");
     return D3D_OK;
+}
+
+GLuint Device::UploadToPool(const void *pData, size_t size)
+{
+    UpPool &pool = m_upPools[m_nFrame % kUpPoolFrames];
+    if (pool.next == pool.buffers.size())
+    {
+        GLuint buffer = 0;
+        glGenBuffers(1, &buffer);
+        pool.buffers.push_back(buffer);
+        pool.capacities.push_back(0);
+    }
+    const GLuint buffer = pool.buffers[pool.next];
+    size_t &capacity = pool.capacities[pool.next];
+    ++pool.next;
+    glBindBuffer(GL_ARRAY_BUFFER, buffer);
+    if (size > capacity)
+    {
+        capacity = (size + 4095) & ~(size_t)4095;
+        glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)capacity, nullptr, GL_STREAM_DRAW);
+    }
+    glBufferSubData(GL_ARRAY_BUFFER, 0, (GLsizeiptr)size, pData);
+    FrameStats &stats = CurrentFrameStats();
+    ++stats.nUpDraws;
+    stats.nUpBytes += size;
+    return buffer;
+}
+
+GLuint Device::UploadUpVertices(const void *pData, size_t size, size_t &base)
+{
+    base = 0;
+    // Benchmark switch: the old path, one glBufferData per user-pointer draw.
+    static const bool s_bNoPool = getenv("LT_GL_NO_UP_POOL") != nullptr;
+    if (!s_bNoPool)
+        return UploadToPool(pData, size);
+    LogOnce("noUpPool", "LT_GL_NO_UP_POOL: each user-pointer draw allocates its vertex buffer with glBufferData");
+    glBindBuffer(GL_ARRAY_BUFFER, m_upVBO);
+    glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)size, pData, GL_STREAM_DRAW);
+    return m_upVBO;
 }
 
 HRESULT STDMETHODCALLTYPE Device::DrawPrimitiveUP(D3DPRIMITIVETYPE PrimitiveType, UINT PrimitiveCount,
@@ -2298,11 +2548,13 @@ HRESULT STDMETHODCALLTYPE Device::DrawPrimitiveUP(D3DPRIMITIVETYPE PrimitiveType
         return D3DERR_INVALIDCALL;
     l.stride = VertexStreamZeroStride;
     MakeCurrent();
-    glBindBuffer(GL_ARRAY_BUFFER, m_upVBO);
-    glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)count * VertexStreamZeroStride, pVertexStreamZeroData, GL_STREAM_DRAW);
-    if (!PrepareDraw(l, m_upVBO, 0))
+    size_t base;
+    GLuint vbo = UploadUpVertices(pVertexStreamZeroData, (size_t)count * VertexStreamZeroStride, base);
+    if (!PrepareDraw(l, vbo, base))
         return D3DERR_INVALIDCALL;
+    DrawCostBegin();
     glDrawArrays(mode, 0, count);
+    DrawCostEnd(TheDrawCost().label + ", user pointer");
     CheckGL("DrawPrimitiveUP");
     // Direct3D resets the stream source after a UP draw.
     SetStreamSource(0, nullptr, 0, 0);
@@ -2321,14 +2573,19 @@ HRESULT STDMETHODCALLTYPE Device::DrawIndexedPrimitiveUP(D3DPRIMITIVETYPE Primit
         return D3DERR_INVALIDCALL;
     l.stride = VertexStreamZeroStride;
     MakeCurrent();
-    glBindBuffer(GL_ARRAY_BUFFER, m_upVBO);
-    glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(MinVertexIndex + NumVertices) * VertexStreamZeroStride, pVertexStreamZeroData, GL_STREAM_DRAW);
-    if (!PrepareDraw(l, m_upVBO, 0))
+    size_t base;
+    GLuint vbo = UploadUpVertices(pVertexStreamZeroData, (size_t)(MinVertexIndex + NumVertices) * VertexStreamZeroStride, base);
+    if (!PrepareDraw(l, vbo, base))
         return D3DERR_INVALIDCALL;
+    ++CurrentFrameStats().nUpIndexed;
+    // Indices stay out of a ring: in Chrome on ANGLE Metal, a sub-update of an index buffer stalled
+    // the GPU process (m01-02 fell from 120 to 78 fps).
     bool b32 = IndexDataFormat == D3DFMT_INDEX32;
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_upIBO);
     glBufferData(GL_ELEMENT_ARRAY_BUFFER, (GLsizeiptr)count * (b32 ? 4 : 2), pIndexData, GL_STREAM_DRAW);
+    DrawCostBegin();
     glDrawElements(mode, count, b32 ? GL_UNSIGNED_INT : GL_UNSIGNED_SHORT, nullptr);
+    DrawCostEnd(TheDrawCost().label + ", user pointer");
     CheckGL("DrawIndexedPrimitiveUP");
     SetStreamSource(0, nullptr, 0, 0);
     SetIndices(nullptr);

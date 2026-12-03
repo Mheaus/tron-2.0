@@ -1,6 +1,9 @@
 #include "d3d9_gles.h"
+#include "d3d9_gles_platform.h"
 
+#ifndef __EMSCRIPTEN__
 #include <SDL.h>
+#endif
 #include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
@@ -37,7 +40,7 @@ double HitchThresholdMs()
 
 double NowMs()
 {
-    return (double)SDL_GetPerformanceCounter() * 1000.0 / (double)SDL_GetPerformanceFrequency();
+    return platform::NowMs();
 }
 
 FrameStats &CurrentFrameStats()
@@ -111,7 +114,8 @@ bool HasS3TC()
         for (GLint i = 0; i < n; ++i)
         {
             const char *e = (const char *)glGetStringi(GL_EXTENSIONS, i);
-            if (!strcmp(e, "GL_EXT_texture_compression_s3tc"))
+            // WebGL names the extension WEBGL_compressed_texture_s3tc; Emscripten adds "GL_".
+            if (!strcmp(e, "GL_EXT_texture_compression_s3tc") || !strcmp(e, "GL_WEBGL_compressed_texture_s3tc"))
                 dxt1 = dxt3 = dxt5 = true;
             if (!strcmp(e, "GL_EXT_texture_compression_dxt1"))
                 dxt1 = true;
@@ -387,12 +391,12 @@ HRESULT Direct3D9::EnumAdapterModes(UINT, D3DFORMAT Format, UINT Mode, D3DDISPLA
 
 HRESULT Direct3D9::GetAdapterDisplayMode(UINT, D3DDISPLAYMODE *pMode)
 {
-    SDL_DisplayMode mode;
-    if (SDL_GetDesktopDisplayMode(0, &mode) != 0)
-        mode.w = 1920, mode.h = 1080, mode.refresh_rate = 60;
-    pMode->Width = mode.w;
-    pMode->Height = mode.h;
-    pMode->RefreshRate = mode.refresh_rate;
+    int w = 1920, h = 1080, hz = 60;
+    if (!platform::GetDesktopMode(w, h, hz))
+        LogOnce("desktopmode", "no desktop display mode, reporting %dx%d at %d Hz", w, h, hz);
+    pMode->Width = w;
+    pMode->Height = h;
+    pMode->RefreshRate = hz;
     pMode->Format = D3DFMT_X8R8G8B8;
     return D3D_OK;
 }
@@ -418,7 +422,7 @@ HRESULT Direct3D9::CheckDeviceFormat(UINT, D3DDEVTYPE, D3DFORMAT, DWORD Usage, D
     if (CheckFormat == D3DFMT_DXT1 || CheckFormat == D3DFMT_DXT3 || CheckFormat == D3DFMT_DXT5)
     {
         // The answer needs a GL context. Before the device exists, ANGLE has all three.
-        if (!SDL_GL_GetCurrentContext())
+        if (!platform::HasCurrentContext())
             return D3D_OK;
         return HasS3TC() ? D3D_OK : D3DERR_NOTAVAILABLE;
     }
@@ -432,7 +436,7 @@ HRESULT Direct3D9::CheckDeviceMultiSampleType(UINT, D3DDEVTYPE, D3DFORMAT, BOOL,
         *pQualityLevels = 1;
     // As DXVK: a power of two up to the sample count of the GPU. Before the device exists, ANGLE on Metal has 4.
     GLint nMax = 4;
-    if (SDL_GL_GetCurrentContext())
+    if (platform::HasCurrentContext())
         glGetIntegerv(GL_MAX_SAMPLES, &nMax);
     const int n = (int)MultiSampleType;
     if (n >= 2 && n <= nMax && (n & (n - 1)) == 0)
@@ -536,8 +540,8 @@ HRESULT Direct3D9::CreateDevice(UINT, D3DDEVTYPE DeviceType, HWND hFocusWindow, 
     *ppDevice = nullptr;
     if (DeviceType != D3DDEVTYPE_HAL)
         return D3DERR_NOTAVAILABLE;
-    SDL_Window *pWindow = (SDL_Window *)(pPP->hDeviceWindow ? pPP->hDeviceWindow : hFocusWindow);
-    if (!pWindow)
+    void *pWindow = (void *)(pPP->hDeviceWindow ? pPP->hDeviceWindow : hFocusWindow);
+    if (!pWindow && platform::NeedsWindow())
     {
         Log("CreateDevice: no window");
         return D3DERR_INVALIDCALL;
@@ -559,6 +563,7 @@ extern "C" IDirect3D9 *WINAPI Direct3DCreate9(UINT)
     return new d3dgl::Direct3D9();
 }
 
+#ifndef __EMSCRIPTEN__
 // Call before the first window: it selects ANGLE and the GL ES 3 context in SDL.
 extern "C" void d3dgl_ConfigureSDL()
 {
@@ -581,3 +586,4 @@ extern "C" void d3dgl_ConfigureSDL()
     SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 0);
     SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 0);
 }
+#endif

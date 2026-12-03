@@ -15,8 +15,6 @@
 #include <vector>
 #include "d3d9_unsupported.h"
 
-struct SDL_Window;
-
 namespace d3dgl
 {
 bool TraceEnabled();
@@ -37,6 +35,9 @@ struct FrameStats
     size_t nUploadBytes = 0;
     double fUploadMs = 0;
     size_t nBufferBytes = 0;
+    int nUpDraws = 0;
+    int nUpIndexed = 0;
+    size_t nUpBytes = 0;
     int nDraws = 0;
     double fDrawMs = 0; // includes the program builds
     double fPresentMs = 0;
@@ -394,7 +395,7 @@ namespace d3dgl
 class Device final : public D3D9UnsupportedDirect3DDevice9
 {
 public:
-    Device(Direct3D9 *pD3D, SDL_Window *pWindow, const D3DPRESENT_PARAMETERS &pp, DWORD behavior);
+    Device(Direct3D9 *pD3D, void *pWindow, const D3DPRESENT_PARAMETERS &pp, DWORD behavior);
     ~Device() override;
     bool Init();
 
@@ -514,10 +515,22 @@ private:
     bool BuildKey(const VertexLayout &layout, FFPKey &key);
     void SetUniforms(FFPProgram *pProg, const FFPKey &key);
     bool PrepareDraw(const VertexLayout &layout, GLuint vbo, size_t vboOffset);
+    // Each user-pointer draw gets its own buffer from the pool of its frame. A pool is used again
+    // kUpPoolFrames frames later, when the GPU no longer reads it.
+    static constexpr int kUpPoolFrames = 4;
+    struct UpPool
+    {
+        std::vector<GLuint> buffers;
+        std::vector<size_t> capacities;
+        size_t next = 0;
+    };
+    GLuint UploadToPool(const void *pData, size_t size);
+    // Returns the buffer that holds the vertices, and their offset in base.
+    GLuint UploadUpVertices(const void *pData, size_t size, size_t &base);
     void LogUnsupportedState(D3DRENDERSTATETYPE State, DWORD Value);
 
     Direct3D9 *m_pD3D;
-    SDL_Window *m_pWindow;
+    void *m_pWindow;
     void *m_glContext = nullptr;
     D3DPRESENT_PARAMETERS m_pp;
     DWORD m_behavior;
@@ -552,6 +565,7 @@ private:
 
     GLuint m_vao = 0;
     GLuint m_upVBO = 0, m_upIBO = 0;
+    UpPool m_upPools[kUpPoolFrames];
     GLuint m_samplers[8] = {};
     // State caches. Code that changes this GL state outside the draw path must reset the cache.
     GLuint m_curProgram = 0;
@@ -585,6 +599,11 @@ private:
     void DestroyMultisampleBuffers();
     void ResolveMultisample();
     void CopyBackBufferToMultisample();
+#ifdef __EMSCRIPTEN__
+    GLuint m_stretchProg = 0, m_stretchVAO = 0;
+    GLint m_stretchRectLoc = -1;
+    bool StretchByDraw(Surface *pSrc, const RECT &s, Surface *pDst, const RECT &d, GLenum filter);
+#endif
     GLuint FramebufferForPair(Surface *pColor, Surface *pDepth);
     void MarkDraw() { if (m_msFBO && m_pRenderTarget == m_pBackBuffer) m_bMSDirty = true; }
 };
