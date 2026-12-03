@@ -372,7 +372,7 @@ export const SCENARIOS = {
   },
 
   // m01-01: F1 opens the subroutines screen (default binding of the Subroutines action), Escape goes back,
-  // then a quick save (F6) and a quick load (F9) in the level.
+  // then a quick save (F5) and a quick load (F9) in the level.
   'play-session': {
     query: '?arg=%2Brunworld&arg=worlds/retailsingleplayer/m01-01&env=LT_CONSOLE_STDERR=1',
     steps: [
@@ -383,7 +383,7 @@ export const SCENARIOS = {
       { wait: 3000, shot: 'play-1-subroutines' },
       { mark: true, press: 'Escape' },
       { waitFor: /input: the engine wants the pointer/, since: 'mark', timeout: 10000 },
-      { wait: 3000, mark: true, press: 'F6' },
+      { wait: 3000, mark: true, press: 'F5' },
       { waitFor: /persist: page wrote \/persist\/Save\/Player\/SinglePlayer\/Quick\.sav/, since: 'mark', timeout: 20000 },
       { wait: 3000, shot: 'play-2-saved', mark: true, press: 'F9' },
       { waitFor: /input: the engine frees the pointer/, since: 'mark', timeout: 10000 },
@@ -409,7 +409,7 @@ export const SCENARIOS = {
   },
 
   // Three game sessions in one page, with an Object module reset between them:
-  // 1. m01-01 from the command line, quick save (F6), leave;
+  // 1. m01-01 from the command line, quick save (F5), leave;
   // 2. load the quick save with F9 from the main menu, leave;
   // 3. new game (intro).
   // ClientFx stays loaded: the client frees it only at exit (CClientFXDB::Term), as on Windows.
@@ -418,7 +418,7 @@ export const SCENARIOS = {
     steps: [
       { waitFor: /input: the engine wants the pointer/, timeout: 120000 },
       { wait: 12000, clickOverlay: true, optional: true },
-      { wait: 2000, mark: true, press: 'F6' },
+      { wait: 2000, mark: true, press: 'F5' },
       { waitFor: /persist: page wrote \/persist\/Save\/.*Quick\.sav/, since: 'mark', timeout: 20000 },
       { wait: 2000, shot: 'rs-1-saved' },
       { mark: true, press: 'Escape' },
@@ -464,7 +464,7 @@ export const SCENARIOS = {
     steps: [
       { waitFor: /input: the engine wants the pointer/, timeout: 180000 },
       { wait: 12000, clickOverlay: true, optional: true },
-      { wait: 2000, mark: true, press: 'F6' },
+      { wait: 2000, mark: true, press: 'F5' },
       { waitFor: /persist: page wrote \/persist\/Save\//, since: 'mark', timeout: 20000, closePage: true },
     ],
   },
@@ -638,7 +638,7 @@ export const SCENARIOS = {
     query: '?arg=%2Brunworld&arg=worlds/retailsingleplayer/m01-01&env=LT_CONSOLE_STDERR=1',
     steps: [
       { waitFor: /input: the engine wants the pointer/, timeout: 120000 },
-      { wait: 8000, mark: true, press: 'F6' },
+      { wait: 8000, mark: true, press: 'F5' },
       { waitFor: /persist: page wrote \/persist\/Save\/.*Quick\.sav/, since: 'mark', timeout: 20000 },
       { wait: 3000, mark: true, press: 'F9' },
       { waitFor: /input: the engine frees the pointer/, since: 'mark', timeout: 10000 },
@@ -646,7 +646,7 @@ export const SCENARIOS = {
       { wait: 1000, click: [0.459, 0.538], hold: 400 },
       { waitFor: /screen: ScreenPreload/, since: 'mark', timeout: 20000 },
       { waitFor: /input: the engine wants the pointer/, since: 'mark', timeout: 120000 },
-      { wait: 5000, mark: true, press: 'F6' },
+      { wait: 5000, mark: true, press: 'F5' },
       { waitFor: /persist: page wrote \/persist\/Save\/.*Quick\.sav/, since: 'mark', timeout: 20000 },
       { wait: 3000, mark: true, eval: () => self.lithtechPersistCheck() },
       { waitFor: /persist check: /, since: 'mark', timeout: 10000 },

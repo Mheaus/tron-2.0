@@ -132,7 +132,7 @@ node web/run/probe-host.mjs Safari 2600               # what a browser offers, n
 | `intro-gpu` | New game from the main menu: the `intro` scene and its frame rate |
 | `menu-shot`, `gamma-menu`, `gamma-m0101`, `gamma-perf` | the gamma pass: the same menu at gamma 1.0 and 1.6, its pixels (`LT_DEBUG_GAMMA=1`) and its cost |
 | `m0102-perf` | `m01-02` frame rate |
-| `play-session` | `m01-01`: F1 subroutines screen, F6 quick save, F9 quick load with the "Yes" click |
+| `play-session` | `m01-01`: F1 subroutines screen, F5 quick save, F9 quick load with the "Yes" click |
 | `keys-layout` | the Configure screen with the key names of the layout (French AZERTY keydowns where the browser has no layout map) |
 | `profile-name`, `host-name` | text input: a new profile name; the host session name with an `é`; Join and Join LAN open with no server directory |
 | `persist-ops` | quick save, quick load, quick save, then `lithtechPersistCheck()`: IndexedDB must match the Worker |

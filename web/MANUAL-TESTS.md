@@ -27,7 +27,7 @@ Write down for each step: pass or fail, and the console lines that the step name
 | 1.4 | In `m01-01`, click the game | Pointer lock. Console: `input: pointer locked`. The mouse turns the view |
 | 1.5 | Walk with the keys of your layout (Z Q S D on AZERTY), jump, fire | The player moves as the keys say |
 | 1.6 | Press Escape | Safari leaves pointer lock (no Keyboard Lock in Safari); the game menu opens |
-| 1.7 | Resume, press F6 (quick save), reload the page, click Play (it starts from the copy of the earlier visit), then F9 | The save loads. Console: `persist: page wrote /persist/Save/...Quick.sav` before the reload |
+| 1.7 | Resume, press F5 (quick save, as retail Tron; the page keeps F5 from reloading), reload the page, click Play (it starts from the copy of the earlier visit), then F9 | The save loads. Console: `persist: page wrote /persist/Save/...Quick.sav` before the reload |
 | 1.8 | Fullscreen button, then Escape | Fullscreen ends and the game menu opens |
 | 1.9 | Leave the page open in `m01-01` for 1 minute | Console every 10 s: `frame loop: ... fps`. Write down the fps and the `work median` |
 
