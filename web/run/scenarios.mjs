@@ -23,11 +23,18 @@ const playLevel = (world, steps, folder = 'retailsingleplayer') => ({
   }),
 });
 
+// The GL shim logs these lines when a GLSL ES program or a pixel shader fails.
+const shaderChecks = (text) => ({
+  noShaderCompileError: !/shader compile failed|program link failed/.test(text),
+  noUnsupportedPixelShader: !/unsupported pixel shader|no pixel shader with the hash/.test(text),
+  noGLError: !/GL error 0x/.test(text),
+});
+
 export const SCENARIOS = {
   boot: {
     runFull: true,
     steps: [{ waitFor: /screen: ScreenMain/ }],
-    checks: bootChecks,
+    checks: (text, lastFrame) => ({ ...bootChecks(text, lastFrame), ...shaderChecks(text) }),
   },
 
   // Sound in the main menu: music and the menu sounds must reach the output.
@@ -298,6 +305,7 @@ export const SCENARIOS = {
     query: '?arg=%2Brunworld&arg=worlds/retailsingleplayer/m01-01',
     runFull: true,
     steps: [{ waitFor: /input: the engine wants the pointer/, timeout: 120000 }],
+    checks: (text) => shaderChecks(text),
   },
 
   // CPU time per frame of each Chrome process (BROWSER_CDP only), over three 10 s windows after 15 s.
@@ -334,6 +342,33 @@ export const SCENARIOS = {
     query: '?arg=%2Brunworld&arg=worlds/retailsingleplayer/m01-02',
     runFull: true,
     steps: [{ waitFor: /input: the engine wants the pointer/, timeout: 180000 }, { wait: 15000, shot: 'm0102' }],
+    checks: (text) => shaderChecks(text),
+  },
+
+  // m02-01, the light cycle race start: the rez-in holds the cycle 4 s. Shots during and after it.
+  // The screen glow draws with the ps.1.1 blur shader translated to GLSL ES 3.00.
+  'm0201-perf': {
+    query: '?arg=%2Brunworld&arg=worlds/retailsingleplayer/m02-01',
+    runFull: true,
+    steps: [
+      { waitFor: /input: the engine wants the pointer/, timeout: 180000 },
+      { wait: 1000, shot: 'm0201-1-rezin' },
+      { wait: 4000, shot: 'm0201-2-after-rezin' },
+      { wait: 15000, shot: 'm0201-3-race' },
+    ],
+    checks: (text) => shaderChecks(text),
+  },
+
+  // The profile turns the glow off at load, so the console turns it on in the level.
+  'm0201-glow': {
+    query: '?arg=%2Brunworld&arg=worlds/retailsingleplayer/m02-01',
+    runFull: true,
+    steps: [
+      { waitFor: /input: the engine wants the pointer/, timeout: 180000 },
+      { eval: "lithtechConsole('ScreenGlowEnable 1'); document.getElementById('overlay').hidden = true" },
+      ...Array.from({ length: 25 }, (_, i) => ({ wait: 1000, shot: `glow-${String(i + 1).padStart(2, '0')}` })),
+    ],
+    checks: (text) => ({ ...shaderChecks(text), glowOn: !/cannot load the glow pixel shader/.test(text) }),
   },
 
   // m01-01: F1 opens the subroutines screen (default binding of the Subroutines action), Escape goes back,
