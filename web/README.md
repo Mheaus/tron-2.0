@@ -57,7 +57,7 @@ The three logos (`Movies/*.bik`) play before the main menu, as in retail Tron.
 - The page copies `Movies/*.bik` (6 MB) into OPFS with the archives. Without them, the game goes to the menu and the log says so.
 - `OUT/libffmpeg-bink.so` decodes them. It is a separate side module that the engine loads from its own folder, so it can be replaced: the engine wasm holds no FFmpeg code. Ship `OUT/libffmpeg-bink.COPYING.LGPLv2.1` beside it, and point to the FFmpeg source: the tarball URL and checksum in `docker/linux/ffmpeg-bink.sh`.
 - Sound: `web_al.cpp` streams the queued buffers to the page, which plays them one after the other. Before a user gesture the page audio does not run, so the movies play silent.
-- On WebGL, the GL shim's `StretchRect` draws instead of `glBlitFramebuffer`: Chrome on ANGLE Metal lost a blit into the back buffer at the next `Present`.
+- On WebGL, the GL shim's `StretchRect` draws instead of `glBlitFramebuffer`: Chrome on ANGLE Metal lost a blit into the back buffer at the next `Present`. `env=LT_GL_BLIT=1` uses the blit again; the repro and the bug text are in `ANGLE-BLIT-BUG.md`.
 - The harness starts every scenario with `+DisableMovies 1`, except `movies`.
 
 ## Run
