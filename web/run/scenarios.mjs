@@ -37,6 +37,34 @@ export const SCENARIOS = {
     checks: (text, lastFrame) => ({ ...bootChecks(text, lastFrame), ...shaderChecks(text) }),
   },
 
+  // The three startup movies (FFmpeg side module, sound through Web Audio), then the main menu.
+  movies: {
+    movies: true,
+    query: '?env=LT_CONSOLE_STDERR=1',
+    runFull: true,
+    steps: [
+      { waitFor: /Video: start .*DisnLogo/i, timeout: 180000 },
+      { wait: 2000, shot: 'movie-1-disney' },
+      { waitFor: /Video: start .*lithLogo/i, timeout: 20000 },
+      { wait: 9000, shot: 'movie-2-lithtech' },
+      { waitFor: /Video: start .*nvidia/i, timeout: 30000 },
+      { wait: 2500, shot: 'movie-3-nvidia' },
+      { waitFor: /screen: ScreenMain/, timeout: 20000 },
+      { wait: 3000, shot: 'movie-4-menu' },
+    ],
+    checks: (text) => {
+      const ends = [...text.matchAll(/Video: end \S+ \(last frame\) after ([\d.]+) s/g)].map((m) => Number(m[1]));
+      return {
+        moduleLoaded: !/libffmpeg-bink\.so.*(failed|not found)|no movie player/i.test(text),
+        threeStarts: (text.match(/Video: start /g) ?? []).length === 3,
+        soundOn: (text.match(/Video: start .*sound OpenAL/g) ?? []).length === 3,
+        lengths: ends.length === 3 && Math.abs(ends[0] - 4.0) < 0.5 && Math.abs(ends[1] - 18.1) < 1 && Math.abs(ends[2] - 5.0) < 0.5,
+        soundReachedOutput: /audio: .*output rms max 0\.0*[1-9]/.test(text),
+        ...shaderChecks(text),
+      };
+    },
+  },
+
   // Sound in the main menu: music and the menu sounds must reach the output.
   'menu-sound': {
     query: '?audiotrace',

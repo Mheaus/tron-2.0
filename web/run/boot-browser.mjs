@@ -214,7 +214,9 @@ function waitFor(re, timeoutMs, from = 0) {
 record(`browser ${await page.evaluate(() => navigator.userAgent)}, ${origin}, scenario ${scenarioName}`);
 // PAGE_QUERY adds parameters to the scenario's query, for example `env=LT_GL_NO_UP_RING=1`.
 const extraQuery = process.env.PAGE_QUERY ?? '';
-const query = [scenario.query ?? '', extraQuery].filter(Boolean).join('&').replace(/^[?&]?/, '?');
+// The startup movies add about 27 s to each boot; only the scenarios with movies: true play them.
+const noMovies = scenario.movies ? '' : 'arg=%2BDisableMovies&arg=1';
+const query = [scenario.query ?? '', noMovies, extraQuery].filter(Boolean).join('&').replace(/^[?&]?/, '?');
 if (extraQuery) console.log(`harness: PAGE_QUERY adds ${extraQuery}`);
 // NET_THROTTLE=<download kbit/s>,<latency ms>: Chrome's DevTools network throttling, set before the page loads.
 if (process.env.NET_THROTTLE) {
