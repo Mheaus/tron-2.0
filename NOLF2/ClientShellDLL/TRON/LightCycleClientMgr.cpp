@@ -130,6 +130,7 @@ CLightCycleClientMgr::CLightCycleClientMgr()
 	m_hLocalModel = LTNULL;
 	m_fLocalHoldLimit = -1.0f;
 	m_fLocalAddLimit = -1.0f;
+	m_fCountdownStart = -1.0f;
 	m_fRetryTime = -1.0f;
 	m_bRaceSkip = false;
 	m_bDebug = getenv("LT_DEBUG_LIGHTCYCLE") != NULL;
@@ -230,6 +231,7 @@ void CLightCycleClientMgr::OnEnterWorld()
 {
 	ClearCyclists();
 	m_fLocalAddLimit = -1.0f;
+	m_fCountdownStart = -1.0f;
 	m_LooseWalls.Clear();
 	m_Missiles.clear();
 	ClearPowerupFX();
@@ -1651,7 +1653,11 @@ void CLightCycleClientMgr::StopIntroFX(Cyclist& cyclist)
 	if (cyclist.IntroFX.IsValid()) g_pClientFXMgr->ShutdownClientFX(&cyclist.IntroFX);
 	cyclist.bRezIn = false;
 	// The callers remove the local model or make a new IntroFX. The local model stays as it is.
-	if (cyclist.bLocal) m_fLocalHoldLimit = -1.0f;
+	if (cyclist.bLocal)
+	{
+		m_fLocalHoldLimit = -1.0f;
+		m_fCountdownStart = -1.0f;
+	}
 }
 
 // Retail CSHELL 0x1011c3c0 and 0x1011cb50: the cycle model is hidden and the RiderFX waits for the end of the IntroFX.
@@ -1660,12 +1666,22 @@ void CLightCycleClientMgr::HoldLocalForRezIn()
 	m_fLocalHoldLimit = g_pLTClient->GetTime() + kLocalHoldMax;
 	if (m_RiderFX.IsValid()) g_pClientFXMgr->ShutdownClientFX(&m_RiderFX);
 	if (m_hLocalModel) g_pCommonLT->SetObjectFlags(m_hLocalModel, OFT_Flags, 0, FLAG_VISIBLE);
+
+	// Retail CSHELL 0x1011c50e..0x1011c55a: the HUD countdown starts with the IntroFX, if the console variable
+	// LCCountdown is absent or 1, and the game is not a circuit.
+	HCONSOLEVAR hVar = g_pLTClient->GetConsoleVar("LCCountdown");
+	bool bCountdown = !hVar || g_pLTClient->GetVarValueFloat(hVar) == 1.0f;
+	if (bCountdown && CLightCycleGame::Instance().GetMode() != kLCGameMode_Circuit)
+	{
+		m_fCountdownStart = g_pLTClient->GetTime();
+	}
 }
 
 // Retail CSHELL 0x1011cbc9..0x1011cdd3: at the end of the IntroFX the cycle shows, its RiderFX starts and it may move.
 void CLightCycleClientMgr::ReleaseLocalAfterRezIn()
 {
 	m_fLocalHoldLimit = -1.0f;
+	m_fCountdownStart = -1.0f;
 	if (m_hLocalModel) g_pCommonLT->SetObjectFlags(m_hLocalModel, OFT_Flags, FLAG_VISIBLE, FLAG_VISIBLE);
 	CreateRiderFX();
 }

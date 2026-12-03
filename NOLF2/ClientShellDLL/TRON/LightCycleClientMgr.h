@@ -40,6 +40,10 @@ class CLightCycleClientMgr
 		// player, the local cycle does not move or turn.
 		bool	IsLocalHeld() const { return m_fLocalHoldLimit >= 0.0f || m_fLocalAddLimit >= 0.0f; }
 
+		// The start time of the countdown of the ride start, or -1. Retail CSHELL interface +0xf98c.
+		float	GetCountdownStart() const { return m_fCountdownStart; }
+		void	StopCountdown() { m_fCountdownStart = -1.0f; }
+
 		// Speed of the local cycle in units per second. The vehicle manager moves the player at this speed.
 		float	GetLocalSpeed() const { return m_bLocalCrashed ? 0.0f : m_Speed.GetSpeed(); }
 
@@ -171,6 +175,7 @@ class CLightCycleClientMgr
 		float					m_fLocalHoldLimit;
 		// The time limit of the hold until the add message of the local cycle, or -1. The IntroFX message comes with it.
 		float					m_fLocalAddLimit;
+		float					m_fCountdownStart;
 		float					m_fRetryTime;
 		bool					m_bRaceSkip;
 		float					m_fCamYaw;

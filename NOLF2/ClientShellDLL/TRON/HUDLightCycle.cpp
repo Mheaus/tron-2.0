@@ -237,6 +237,7 @@ void CHUDLightCycle::Render()
 	RenderRoster(fX, fY);
 	RenderLives(fX, fY);
 	RenderIntro(fX, fY);
+	RenderCountdown(fX, fY);
 
 	uint8 nPowerup = cycleMgr.GetLocalPowerup();
 	if (nPowerup < kLCPowerup_Count && m_ahIcons[nPowerup])
@@ -439,4 +440,48 @@ void CHUDLightCycle::RenderIntro(float fX, float fY)
 		}
 		fLine += (m_nIntroEntryHeight + m_nIntroEntrySpace) * fY;
 	}
+}
+
+// Retail CSHELL 0x100cf6f0: the countdown 3, 2, 1, 0 of the ride start. Each number shows for a quarter of the
+// time and fades out. Retail draws it in the circuit, custom and multiplayer light cycle games only.
+void CHUDLightCycle::RenderCountdown(float fX, float fY)
+{
+	const float kCountdownTime = 4.0f;
+	CLightCycleClientMgr& cycleMgr = CLightCycleClientMgr::Instance();
+	float fStart = cycleMgr.GetCountdownStart();
+	if (fStart < 0.0f || CLightCycleGame::Instance().GetMode() == kLCGameMode_None) return;
+
+	float fElapsed = g_pLTClient->GetTime() - fStart;
+	if (fElapsed > kCountdownTime)
+	{
+		cycleMgr.StopCountdown();
+		return;
+	}
+
+	float fStep = kCountdownTime * 0.25f;
+	int nStep = LTCLAMP((int)(fElapsed / fStep), 0, 3);
+	char szTex[64];
+	LTSNPrintF(szTex, sizeof(szTex), "interface\\hud\\tronnumber_%d.dtx", 3 - nStep);
+	HTEXTURE hTex = g_pInterfaceResMgr->GetTexture(szTex);
+	if (!hTex)
+	{
+		g_pLTClient->CPrint("HUDLightCycle: the countdown texture %s is missing", szTex);
+		cycleMgr.StopCountdown();
+		return;
+	}
+
+	float fAlpha = 1.0f - (fElapsed - nStep * fStep) / fStep;
+	uint32 w = 0, h = 0;
+	float fU = 0.0f, fV = 0.0f;
+	if (g_pTexInterface->GetTextureDims(hTex, w, h) == LT_OK && w && h)
+	{
+		fU = 0.5f / w;
+		fV = 0.5f / h;
+	}
+	LT_POLYFT4 poly;
+	g_pDrawPrim->SetXYWH(&poly, 256.0f * fX, 20.0f * fY, 128.0f * fX, 128.0f * fY);
+	g_pDrawPrim->SetUVWH(&poly, fU, fV, 1.0f - 2.0f * fU, 1.0f - 2.0f * fV);
+	g_pDrawPrim->SetRGBA(&poly, ((uint32)(LTCLAMP(fAlpha, 0.0f, 1.0f) * 255.0f) << 24) | 0x00FFFFFF);
+	g_pDrawPrim->SetTexture(hTex);
+	g_pDrawPrim->DrawPrim(&poly);
 }
