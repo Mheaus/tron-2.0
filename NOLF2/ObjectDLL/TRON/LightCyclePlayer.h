@@ -25,7 +25,7 @@ class CLightCyclePlayer : public ILightCycleRider
 		bool	IsRiding() const { return m_bRiding; }
 
 		void	Save(ILTMessage_Write* pMsg);
-		void	Load(ILTMessage_Read* pMsg);
+		void	Load(ILTMessage_Read* pMsg, uint32 dwLoadFlags);
 
 		// Sends the state to the client after a load.
 		void	SendToClient();

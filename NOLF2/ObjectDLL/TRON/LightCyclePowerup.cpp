@@ -35,8 +35,9 @@ namespace
 	// A new object reaches the clients after this frame.
 	const float kSendDelay = 0.2f;
 	// The body of a cycle and its rider above the floor. The levels put powerups at the height of the cycle
-	// spawn points: 64 above the floor in m02-01, 128 in m06-03, 192 in the light cycle game worlds LC_01S01 and LC_01S02.
-	const float kRiderHeight = 192.0f;
+	// spawn points or above: 64 above the floor in m02-01, 128 in m06-03, 192 in the light cycle game worlds LC_01S01 and LC_01S02,
+	// 256 in m05-03.
+	const float kRiderHeight = 256.0f;
 }
 
 LightCyclePowerup::LightCyclePowerup() : GameBase(OT_NORMAL)
@@ -105,6 +106,7 @@ uint32 LightCyclePowerup::EngineMessageFn(uint32 messageID, void *pData, LTFLOAT
 		case MID_INITIALUPDATE:
 		{
 			uint32 dwRet = GameBase::EngineMessageFn(messageID, pData, fData);
+			SendObjectToClients();
 			m_fSendTime = g_pLTServer->GetTime() + kSendDelay;
 			SetNextUpdate(UPDATE_NEXT_FRAME);
 			return dwRet;
@@ -173,6 +175,12 @@ bool LightCyclePowerup::OnTrigger(HOBJECT hSender, const CParsedMsg &cMsg)
 		return true;
 	}
 	return GameBase::OnTrigger(hSender, cMsg);
+}
+
+void LightCyclePowerup::SendObjectToClients()
+{
+	// The client draws the powerup FX at this object. Saves of older builds do not have the flag.
+	g_pCommonLT->SetObjectFlags(m_hObject, OFT_Flags, FLAG_FORCECLIENTUPDATE, FLAG_FORCECLIENTUPDATE);
 }
 
 bool LightCyclePowerup::IsAllowed() const
@@ -310,5 +318,6 @@ void LightCyclePowerup::Load(ILTMessage_Read *pMsg)
 	m_bShown = false;
 	m_bSent = false;
 	m_fSendTime = g_pLTServer->GetTime() + kSendDelay;
+	SendObjectToClients();
 	SetNextUpdate(UPDATE_NEXT_FRAME);
 }

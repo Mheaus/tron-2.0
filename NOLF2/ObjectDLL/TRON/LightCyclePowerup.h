@@ -30,6 +30,7 @@ class LightCyclePowerup : public GameBase
 		void	ReadProp();
 		void	Update();
 		void	SetShown(bool bShown);
+		void	SendObjectToClients();
 		bool	IsAllowed() const;
 		void	SendShown(HCLIENT hClient);
 		HOBJECT	FindRider() const;
