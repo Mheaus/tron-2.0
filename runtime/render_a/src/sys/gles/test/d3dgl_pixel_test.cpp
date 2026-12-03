@@ -1,6 +1,7 @@
 // Pixel test of the Direct3D 9 subset: draws known textures through the device and reads the back buffer.
 // Usage: d3dgl_pixel_test. Exit code 0 if all checks pass. It opens a hidden window.
 #include <d3d9.h>
+#include <GLES3/gl3.h>
 #include <SDL.h>
 
 #include <cmath>
@@ -365,12 +366,44 @@ int EdgeMixedPixels(IDirect3DDevice9 *pDevice)
             ++n;
     return n;
 }
+const char *const kWindowDump = "/tmp/d3dgl_pixel_test_window.ppm";
+
+// Presents the frame, then counts the pixels of the window (LT_GL_DUMP_WINDOW) that are neither black nor
+// white, and the GL errors since the last call. Returns -1 if the window has no dump.
+int PresentMixedPixels(IDirect3DDevice9 *pDevice, int &nErrors)
+{
+    remove(kWindowDump);
+    pDevice->Present(nullptr, nullptr, nullptr, nullptr);
+    nErrors = 0;
+    while (glGetError() != GL_NO_ERROR)
+        ++nErrors;
+    FILE *f = fopen(kWindowDump, "rb");
+    if (!f)
+        return -1;
+    int w = 0, h = 0, maxv = 0;
+    int n = -1;
+    if (fscanf(f, "P6 %d %d %d", &w, &h, &maxv) == 3 && fgetc(f) != EOF)
+    {
+        std::vector<uint8_t> rgb((size_t)w * h * 3);
+        if (fread(rgb.data(), 1, rgb.size(), f) == rgb.size())
+        {
+            n = 0;
+            for (size_t i = 1; i < rgb.size(); i += 3)
+                if (rgb[i] > 16 && rgb[i] < 240)
+                    ++n;
+        }
+    }
+    fclose(f);
+    return n;
+}
 } // namespace
 
 int main(int, char **)
 {
     setenv("LT_GL_NO_HIDPI", "1", 1);
     setenv("LT_GL_PROGRAM_LIST", "0", 1);
+    setenv("LT_GL_DUMP_WINDOW", kWindowDump, 1);
+    setenv("LT_GL_DUMP_EVERY", "1", 1);
     // As the engine: SDL_Init first, then the GL ES attributes.
     if (SDL_Init(SDL_INIT_VIDEO) != 0)
     {
@@ -392,16 +425,24 @@ int main(int, char **)
     TestSphereMap(pDevice);
     TestAnisotropic(pDevice);
     const int nSingle = EdgeMixedPixels(pDevice);
+    int nErrors = 0;
+    const int nSingleWindow = PresentMixedPixels(pDevice, nErrors);
     pDevice->Release();
+    char buf[128];
+    snprintf(buf, sizeof(buf), "%d GL errors, %d mixed edge pixels in the window", nErrors, nSingleWindow);
+    Check(nErrors == 0 && nSingleWindow >= 0, "present, 1 sample", buf);
 
     Check(SUCCEEDED(pD3D->CheckDeviceMultiSampleType(0, D3DDEVTYPE_HAL, D3DFMT_X8R8G8B8, TRUE, D3DMULTISAMPLE_4_SAMPLES, nullptr)) &&
               FAILED(pD3D->CheckDeviceMultiSampleType(0, D3DDEVTYPE_HAL, D3DFMT_X8R8G8B8, TRUE, D3DMULTISAMPLE_3_SAMPLES, nullptr)),
           "multisample types", "4 yes, 3 no (power of two, as DXVK)");
     pDevice = CreateDevice(pD3D, pWindow, D3DMULTISAMPLE_4_SAMPLES);
     const int nMulti = pDevice ? EdgeMixedPixels(pDevice) : 0;
-    char buf[128];
     snprintf(buf, sizeof(buf), "edge pixels between black and white: 1 sample %d, 4 samples %d", nSingle, nMulti);
     Check(nSingle == 0 && nMulti >= 32, "multisampling", buf);
+    const int nMultiWindow = pDevice ? PresentMixedPixels(pDevice, nErrors) : -1;
+    snprintf(buf, sizeof(buf), "%d GL errors, %d mixed edge pixels in the window", nErrors, nMultiWindow);
+    // The window can be larger than the back buffer (Retina), so Present scales it and both counts include filtered pixels.
+    Check(nErrors == 0 && nMultiWindow > nSingleWindow + 32, "present, 4 samples", buf);
     if (pDevice)
         pDevice->Release();
     pD3D->Release();
