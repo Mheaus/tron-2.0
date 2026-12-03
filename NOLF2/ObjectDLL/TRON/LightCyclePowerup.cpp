@@ -105,6 +105,7 @@ uint32 LightCyclePowerup::EngineMessageFn(uint32 messageID, void *pData, LTFLOAT
 		case MID_INITIALUPDATE:
 		{
 			uint32 dwRet = GameBase::EngineMessageFn(messageID, pData, fData);
+			SendObjectToClients();
 			m_fSendTime = g_pLTServer->GetTime() + kSendDelay;
 			SetNextUpdate(UPDATE_NEXT_FRAME);
 			return dwRet;
@@ -173,6 +174,12 @@ bool LightCyclePowerup::OnTrigger(HOBJECT hSender, const CParsedMsg &cMsg)
 		return true;
 	}
 	return GameBase::OnTrigger(hSender, cMsg);
+}
+
+void LightCyclePowerup::SendObjectToClients()
+{
+	// The client draws the powerup FX at this object. Saves of older builds do not have the flag.
+	g_pCommonLT->SetObjectFlags(m_hObject, OFT_Flags, FLAG_FORCECLIENTUPDATE, FLAG_FORCECLIENTUPDATE);
 }
 
 bool LightCyclePowerup::IsAllowed() const
@@ -310,5 +317,6 @@ void LightCyclePowerup::Load(ILTMessage_Read *pMsg)
 	m_bShown = false;
 	m_bSent = false;
 	m_fSendTime = g_pLTServer->GetTime() + kSendDelay;
+	SendObjectToClients();
 	SetNextUpdate(UPDATE_NEXT_FRAME);
 }

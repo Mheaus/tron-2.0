@@ -1002,7 +1002,12 @@ void CLightCycleClientMgr::HandlePowerupShow(ILTMessage_Read* pMsg)
 	HOBJECT hObj = pMsg->ReadObject();
 	uint8 nType = pMsg->Readuint8();
 	bool bShown = pMsg->Readbool();
-	if (!hObj || nType >= kLCPowerup_Count) return;
+	if (!hObj)
+	{
+		g_pLTClient->CPrint("LightCycleClientMgr: the powerup object (type %d) is not on the client. The powerup is not drawn.", (int)nType);
+		return;
+	}
+	if (nType >= kLCPowerup_Count) return;
 
 	PowerupFX* pFX = NULL;
 	for (uint32 i = 0; i < m_PowerupFX.size(); i++)
