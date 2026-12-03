@@ -1,6 +1,6 @@
 # Build folders and logs (build-macos, build-tron, build-tron-arm64, ...)
-[Bb]uild/
-build-*/
+/[Bb]uild/
+/build-*/
 *.log
 .cache/
 .vscode/
