@@ -81,6 +81,7 @@ void CHUDBuildNoteCount::Update()
 		sprintf(szText, "%u/%d", nGot, nAll);
 	}
 	m_pString->SetText(szText);
+	m_sText = szText;
 	Place();
 }
 

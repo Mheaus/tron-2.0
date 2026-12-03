@@ -72,6 +72,7 @@ public:
 	LTBOOL		Init();
 	void		Render();
 	CHUDPings*	GetPings() { return &m_Pings; }
+	const CHUDBuildNoteCount*	GetBuildNoteCount() const { return &m_BuildNoteCount; }
 	CHUDProcedurals*	GetProcedurals() { return &m_Procedurals; }
 	CHUDArmor*	GetArmor() { return &m_Armor; }
 

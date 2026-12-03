@@ -17,6 +17,7 @@ public:
 	void		Update();
 
 	void		UpdateLayout();
+	const char*	GetText() const { return m_sText.c_str(); }
 
 private:
 	void		Place();
@@ -29,6 +30,7 @@ private:
 	float			m_fSpacer;
 	uint32			m_nColor;
 	CUIPolyString*	m_pString;
+	std::string		m_sText;
 	LT_POLYFT4		m_IconPoly;
 };
 

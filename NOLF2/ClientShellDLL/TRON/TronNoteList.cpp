@@ -100,6 +100,15 @@ const CTronNoteList::Note* CTronNoteList::Get(uint32 nIndex) const
 	return &m_aNotes[m_aAcquired[nIndex].nIndex];
 }
 
+void CTronNoteList::GetPlace(uint32 nIndex, uint8& nMission, uint8& nLevel) const
+{
+	nMission = nLevel = kUnknownPlace;
+	if (nIndex >= m_aAcquired.size())
+		return;
+	nMission = m_aAcquired[nIndex].nMission;
+	nLevel = m_aAcquired[nIndex].nLevel;
+}
+
 bool CTronNoteList::IsRead(uint32 nIndex) const
 {
 	return nIndex < m_aAcquired.size() && m_aAcquired[nIndex].bRead;
