@@ -504,6 +504,9 @@ private:
     bool CreateBackBuffer();
     void DestroyBackBuffer();
     void ApplyRenderTarget();
+    // SetRenderTarget and SetDepthStencilSurface bind the pair at the next Clear or draw. Between the two
+    // calls the pair can have two sizes, which WebGL 2 calls incomplete.
+    void BindDirtyRenderTarget() { if (m_bRenderTargetDirty) ApplyRenderTarget(); }
     void ApplyFixedState();
     void ApplySwapInterval();
     bool CreateGammaPass();
@@ -558,6 +561,7 @@ private:
     Surface *m_pDepthStencil = nullptr;
     std::map<std::pair<Surface *, Surface *>, GLuint> m_fbos;
     bool m_bFixedStateDirty = true;
+    bool m_bRenderTargetDirty = false;
 
     GLuint m_vao = 0;
     GLuint m_upVBO = 0, m_upIBO = 0;
