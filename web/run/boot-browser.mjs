@@ -23,7 +23,9 @@ if (!scenario) throw new Error(`unknown scenario ${scenarioName}: ${Object.keys(
 
 const { server, origin } = await serve({ '/build/': buildDir, '/run/': here, '/': path.join(here, 'browser') }, Number(process.env.PAGE_PORT || 0));
 const userDataDir = process.env.BROWSER_PROFILE || '';
-const launchArgs = ['--autoplay-policy=no-user-gesture-required', ...(process.env.CHROMIUM_ARGS || '').split(' ').filter(Boolean)];
+// A scenario with noAutoplay keeps Chrome's default policy: Web Audio waits for a user gesture.
+const launchArgs = [...(scenario.noAutoplay ? [] : ['--autoplay-policy=no-user-gesture-required']),
+  ...(process.env.CHROMIUM_ARGS || '').split(' ').filter(Boolean)];
 
 // A background window is occluded, and Chrome then slows its frames. These flags keep the frame rate real.
 // The headed Chrome plays on the Mac speakers, so it is muted unless HOST_AUDIO=1. Web Audio still runs.

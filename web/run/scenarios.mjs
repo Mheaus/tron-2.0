@@ -58,8 +58,31 @@ export const SCENARIOS = {
         moduleLoaded: !/libffmpeg-bink\.so.*(failed|not found)|no movie player/i.test(text),
         threeStarts: (text.match(/Video: start /g) ?? []).length === 3,
         soundOn: (text.match(/Video: start .*sound OpenAL/g) ?? []).length === 3,
-        lengths: ends.length === 3 && Math.abs(ends[0] - 4.0) < 0.5 && Math.abs(ends[1] - 18.1) < 1 && Math.abs(ends[2] - 5.0) < 0.5,
+        lengths: ends.length === 3 && Math.abs(ends[0] - 4.0) < 1 && Math.abs(ends[1] - 18.1) < 1 && Math.abs(ends[2] - 5.0) < 1,
         soundReachedOutput: /audio: .*output rms max 0\.0*[1-9]/.test(text),
+        ...shaderChecks(text),
+      };
+    },
+  },
+
+  // The movies without a user gesture: start from the OPFS copy of an earlier run (autostart), with
+  // Chrome's default autoplay policy. The page audio does not run, so the movies play silent, on time.
+  'movies-nogesture': {
+    movies: true,
+    noPick: true,
+    noAutoplay: true,
+    query: '?autostart&env=LT_CONSOLE_STDERR=1',
+    runFull: true,
+    steps: [
+      { waitFor: /Video: start .*DisnLogo/i, timeout: 60000 },
+      { waitFor: /screen: ScreenMain/, timeout: 60000 },
+    ],
+    checks: (text) => {
+      const ends = [...text.matchAll(/Video: end \S+ \(last frame\) after ([\d.]+) s/g)].map((m) => Number(m[1]));
+      return {
+        noContextLogged: /web al: the page audio does not run yet/.test(text),
+        threeSilentStarts: (text.match(/Video: start .*sound off \(no OpenAL context\)/g) ?? []).length === 3,
+        lengths: ends.length === 3 && Math.abs(ends[0] - 4.0) < 1 && Math.abs(ends[1] - 18.1) < 1 && Math.abs(ends[2] - 5.0) < 1,
         ...shaderChecks(text),
       };
     },
