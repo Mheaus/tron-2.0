@@ -140,6 +140,9 @@ class CLightCycleMgr
 			// A cycle that its client moves waits for LCI_TRAIL_START: before it, the server position can be stale.
 			bool				bAwaitClientStart;
 			float				fAddTime;
+			// LT_DEBUG_LIGHTCYCLE: the time of the add, and the first move after it.
+			float				fStartTime;
+			bool				bMoveLogged;
 			// LT_DEBUG_LIGHTCYCLE: the last corner and the speed sample.
 			float				fLastCornerTime;
 			LTVector			vLastCorner;
@@ -156,6 +159,7 @@ class CLightCycleMgr
 		bool			IsInvulnerable(const Cyclist* pCyclist) const;
 		// LT_DEBUG_LIGHTCYCLE: logs a rider move that crosses the trail of the player.
 		void			LogPlayerTrailCrossing(const Cyclist* pRider, const LTVector& vTo) const;
+		void			LogFirstMove(Cyclist* pCyclist, float fNow);
 		HOBJECT			GetPlayerCyclist() const;
 		HOBJECT			FindNearestAI(const LTVector& vPoint) const;
 

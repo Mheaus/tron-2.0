@@ -16,6 +16,8 @@ namespace
 	const float kAddDelay = 0.2f;
 	// A client sends its trail start at once; a longer wait is logged.
 	const float kClientStartWarning = 2.0f;
+	// LT_DEBUG_LIGHTCYCLE: a step longer than this in one frame is a teleport, not the first move.
+	const float kFirstMoveMaxStep = 500.0f;
 
 	const float kMissileHeight = 24.0f;
 	const float kSpikeGap = 48.0f;
@@ -165,6 +167,8 @@ bool CLightCycleMgr::AddCyclist(HOBJECT hObj, ILightCycleRider* pRider, uint8 nC
 	pCyclist->bRezInPending = false;
 	pCyclist->bAwaitClientStart = !bTestCrashes;
 	pCyclist->fAddTime = g_pLTServer->GetTime();
+	pCyclist->fStartTime = pCyclist->fAddTime;
+	pCyclist->bMoveLogged = false;
 	pCyclist->fLastCornerTime = pCyclist->fSampleTime = g_pLTServer->GetTime();
 	pCyclist->vLastCorner = pCyclist->vSamplePoint = vStart;
 	m_Cyclists.push_back(pCyclist);
@@ -504,6 +508,11 @@ void CLightCycleMgr::Update()
 			if (pCyclist->bRezInPending) RequestRezIn(pCyclist->hObject);
 		}
 
+		if (m_bDebug && !pCyclist->bMoveLogged && !pCyclist->bCrashed)
+		{
+			LogFirstMove(pCyclist, fNow);
+		}
+
 		if (!pCyclist->bCrashed && pCyclist->bAwaitClientStart)
 		{
 			pCyclist->vLastPoint = GetFloorPoint(pCyclist->hObject);
@@ -560,6 +569,16 @@ void CLightCycleMgr::Update()
 		}
 		i++;
 	}
+}
+
+void CLightCycleMgr::LogFirstMove(Cyclist* pCyclist, float fNow)
+{
+	LTVector vStep = GetFloorPoint(pCyclist->hObject) - pCyclist->vLastPoint;
+	float fStep = sqrtf(vStep.x * vStep.x + vStep.z * vStep.z);
+	if (fStep < 0.5f || fStep > kFirstMoveMaxStep) return;
+	pCyclist->bMoveLogged = true;
+	g_pLTServer->CPrint("LTCYCLE first move %s t=%.2f, %.2f s after its add", ObjName(pCyclist->hObject).szName, fNow,
+		fNow - pCyclist->fStartTime);
 }
 
 void CLightCycleMgr::RequestRezIn(HOBJECT hObj)
