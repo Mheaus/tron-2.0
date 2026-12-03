@@ -57,6 +57,8 @@ export function makeRunDir(FS, dataDir, modules, log, { persistDir = null, persi
   FS.mkdir('/run/Game');
   for (const [link, target] of Object.entries(REZ_LINKS)) FS.symlink(`${dataDir}/${target}`, `/run/${link}`);
   for (const [path, key] of Object.entries(MODULE_FILES)) FS.writeFile(`/run/${path}`, modules[key]);
+  if (exists(FS, `${dataDir}/Movies`)) FS.symlink(`${dataDir}/Movies`, '/run/Movies');
+  else log('run dir: the retail files have no Movies folder, the game starts without the startup movies');
   const retailProfiles = exists(FS, `${dataDir}/Profiles`);
   if (!retailProfiles) log('run dir: the retail files have no Profiles/Default.prf, so the game cannot make its first profile');
   if (persistDir) {

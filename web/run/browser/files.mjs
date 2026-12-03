@@ -10,8 +10,8 @@
 const MANIFEST = 'manifest.json';
 const COPY_CHUNK = 8 * 1024 * 1024;
 
-// Only the top folder and Profiles are needed to run.
-export const wanted = (p) => !p.includes('/') || p.startsWith('Profiles/');
+// Only the top folder and Profiles are needed to run. The startup movies are optional.
+export const wanted = (p) => !p.includes('/') || p.startsWith('Profiles/') || /^Movies\/[^/]+\.bik$/i.test(p);
 
 async function opfsDir() {
   const root = await navigator.storage.getDirectory();
@@ -93,8 +93,13 @@ export async function prepareArchives(entries, log, progress = () => {}, storage
     if (!sameManifest || damaged.length) {
       let toCopy = entries;
       if (!manifest) log('opfs: no copy yet, copying the picked folder');
-      else if (!sameManifest) log('opfs: the copy differs from the picked folder, copying again');
-      else {
+      else if (!sameManifest) {
+        // Copy only the changed files: an older copy without the movies needs only the movies.
+        const same = (e) => JSON.stringify(manifest[e.name]) === JSON.stringify(wantedManifest[e.name]);
+        const { missing } = await checkCopy();
+        toCopy = entries.filter((e) => !same(e) || missing.includes(e.name));
+        log(`opfs: the copy differs from the picked folder, copying ${toCopy.length} of ${entries.length} files again`);
+      } else {
         log(`opfs: ${damaged.length} files of the copy are missing or cut, copying them again: ${damaged.join(' ')}`);
         toCopy = entries.filter((e) => damaged.includes(e.name));
       }
