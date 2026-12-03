@@ -1651,6 +1651,10 @@ void CLightCycleClientMgr::StopActiveFX(Cyclist& cyclist)
 void CLightCycleClientMgr::StopIntroFX(Cyclist& cyclist)
 {
 	if (cyclist.IntroFX.IsValid()) g_pClientFXMgr->ShutdownClientFX(&cyclist.IntroFX);
+	if (cyclist.bRezIn && !cyclist.bLocal && cyclist.hObject)
+	{
+		g_pCommonLT->SetObjectFlags(cyclist.hObject, OFT_Flags, FLAG_VISIBLE, FLAG_VISIBLE);
+	}
 	cyclist.bRezIn = false;
 	// The callers remove the local model or make a new IntroFX. The local model stays as it is.
 	if (cyclist.bLocal)
@@ -1729,16 +1733,31 @@ void CLightCycleClientMgr::UpdateRezIn()
 			g_pLTClient->CPrint("LightCycleClientMgr: the IntroFX of the player lasts more than %.0f s. The player rides now.", kLocalHoldMax);
 			g_pClientFXMgr->ShutdownClientFX(&pCyclist->IntroFX);
 		}
-		if (!pCyclist->bRezIn || pCyclist->IntroFX.IsValid()) continue;
+		if (!pCyclist->bRezIn) continue;
+		// Retail CSHELL 0x1012c1ed hides the rider object in each frame of its IntroFX.
+		if (pCyclist->IntroFX.IsValid())
+		{
+			if (!pCyclist->bLocal && pCyclist->hObject) g_pCommonLT->SetObjectFlags(pCyclist->hObject, OFT_Flags, 0, FLAG_VISIBLE);
+			continue;
+		}
 		pCyclist->bRezIn = false;
-		if (pCyclist->bLocal) ReleaseLocalAfterRezIn();
+		uint32 nHiddenFlags = 0;
+		if (pCyclist->bLocal)
+		{
+			ReleaseLocalAfterRezIn();
+		}
+		else if (pCyclist->hObject)
+		{
+			g_pCommonLT->GetObjectFlags(pCyclist->hObject, OFT_Flags, nHiddenFlags);
+			g_pCommonLT->SetObjectFlags(pCyclist->hObject, OFT_Flags, FLAG_VISIBLE, FLAG_VISIBLE);
+		}
 		CAutoMessage cMsg;
 		cMsg.Writeuint8(MID_LIGHT_CYCLE_INFO);
 		cMsg.Writeuint8(LCI_REZ_IN_DONE);
 		cMsg.Writeuint16(pCyclist->nId);
 		g_pLTClient->SendToServer(cMsg.Read(), MESSAGE_GUARANTEED);
-		if (m_bDebug) g_pLTClient->CPrint("LTCYCLE client: %s %d rez-in done t=%.2f", pCyclist->bLocal ? "player" : "rider", (int)pCyclist->nId,
-			g_pLTClient->GetTime());
+		if (m_bDebug) g_pLTClient->CPrint("LTCYCLE client: %s %d rez-in done t=%.2f, visible before the end %d", pCyclist->bLocal ? "player" : "rider",
+			(int)pCyclist->nId, g_pLTClient->GetTime(), pCyclist->bLocal ? -1 : ((nHiddenFlags & FLAG_VISIBLE) ? 1 : 0));
 	}
 }
 
