@@ -20,7 +20,6 @@ elseif(NOT WIN32)
 endif()
 
 option(BUILD_ENGINE "Build engine" ON)
-option(BUILD_TOOLS "Build tools" OFF)
 if(WIN32)
 option(ENABLE_D3D "Enable Direct3D" ON)
 option(ENABLE_DIRECTX "Enable DirectX" ON)
@@ -210,11 +209,6 @@ add_subdirectory(NOLF2/ClientRes/TRON)		# ClientRes
 add_subdirectory(NOLF2/ClientShellDLL/TRON)	# ClientShellDLL
 add_subdirectory(NOLF2/ObjectDLL/TRON)		# ObjectDLL
 add_subdirectory(NOLF2/ServerRes/TRON)		# ServerRes
-
-if(BUILD_TOOLS)
-    add_subdirectory(tools/DtxView)			# TOOLS_DtxView
-    add_subdirectory(tools/LithRez)			# TOOLS_LithRez
-endif(BUILD_TOOLS)
 
 if(NOT WIN32 AND NOT APPLE AND NOT EMSCRIPTEN)
 add_subdirectory(tests/RegMgr)

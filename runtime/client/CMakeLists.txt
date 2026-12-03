@@ -274,7 +274,6 @@ include_directories(src
 	../../libs/lith
 	../../libs/RandomGen/src
 	../../libs/LTGUIMgr
-	../../tools/PreProcessor
 	../shared/src
 	../kernel/src
 	../kernel/mem/src
