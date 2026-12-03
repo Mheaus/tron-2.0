@@ -201,6 +201,7 @@ CSoundMgr::CSoundMgr()
     m_bConvert16to8 = false;
 
     m_fDistanceFactor = 1.0f;
+    m_nGlobalSoundVolume = 100;
 
     m_bSWReverb = false;
     m_b3DReverb = false;
