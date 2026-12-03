@@ -401,6 +401,7 @@ void Device::BindFramebufferFor(Surface *pColor)
 
 void Device::ApplyRenderTarget()
 {
+    m_bRenderTargetDirty = false;
     Surface *pDepth = m_pDepthStencil;
     // GL needs the depth buffer and the color buffer to have the same size.
     if (pDepth && m_pRenderTarget && (pDepth->PixelWidth() < m_pRenderTarget->PixelWidth() || pDepth->PixelHeight() < m_pRenderTarget->PixelHeight()))
@@ -1241,7 +1242,7 @@ HRESULT STDMETHODCALLTYPE Device::SetRenderTarget(DWORD RenderTargetIndex, IDire
     if (m_pRenderTarget)
         m_pRenderTarget->Release();
     m_pRenderTarget = s;
-    ApplyRenderTarget();
+    m_bRenderTargetDirty = true;
     D3DVIEWPORT9 vp = {0, 0, s->m_nWidth, s->m_nHeight, 0.0f, 1.0f};
     SetViewport(&vp);
     m_scissor = {0, 0, (LONG)s->m_nWidth, (LONG)s->m_nHeight};
@@ -1270,7 +1271,7 @@ HRESULT STDMETHODCALLTYPE Device::SetDepthStencilSurface(IDirect3DSurface9 *pNew
     if (m_pDepthStencil)
         m_pDepthStencil->Release();
     m_pDepthStencil = s;
-    ApplyRenderTarget();
+    m_bRenderTargetDirty = true;
     return D3D_OK;
 }
 
@@ -1286,6 +1287,7 @@ HRESULT STDMETHODCALLTYPE Device::GetDepthStencilSurface(IDirect3DSurface9 **ppZ
 HRESULT STDMETHODCALLTYPE Device::Clear(DWORD Count, const D3DRECT *pRects, DWORD Flags, D3DCOLOR Color, float Z, DWORD Stencil)
 {
     MakeCurrent();
+    BindDirtyRenderTarget();
     MarkDraw();
     GLbitfield mask = 0;
     if (Flags & D3DCLEAR_TARGET)
@@ -2176,6 +2178,7 @@ static void CheckTraceTrigger(uint64_t nextFrame)
 bool Device::PrepareDraw(const VertexLayout &l, GLuint vbo, size_t base)
 {
     MakeCurrent();
+    BindDirtyRenderTarget();
     MarkDraw();
     ApplyFixedState();
     FFPKey key;
