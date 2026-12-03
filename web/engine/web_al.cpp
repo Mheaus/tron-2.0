@@ -76,6 +76,8 @@ std::unordered_map<ALuint, Source> g_sources;
 std::vector<ALuint> g_freeSources;
 ALuint g_nextSource = 1;
 int g_nextSerial = 1;
+// Unique for the run, as the serials: a reused source id must not read the "ended" value of its old source.
+int g_nextGeneration = 1;
 std::unordered_set<ALenum> g_loggedEnums;
 int g_device = 0;
 int g_context = 0;
@@ -230,7 +232,7 @@ static void Play(ALuint id, Source &s, ALint offset)
 	const Buffer &b = it->second;
 	const int frameBytes = b.channels * b.bits / 8;
 	s.state = AL_PLAYING;
-	s.generation++;
+	s.generation = g_nextGeneration++;
 	s.startOffset = offset;
 	s.startMs = emscripten_get_now();
 	web_al_cmd(kPlay, static_cast<int>(id), s.buffer, static_cast<double>(offset / frameBytes) / b.frequency,
@@ -397,8 +399,8 @@ void alSourcePlay(ALuint source)
 void alSourceStop(ALuint source)
 {
 	if (Source *s = FindSource(source)) {
-		if (s->state == AL_PLAYING || !s->queue.empty())
-			web_al_cmd(kStop, static_cast<int>(source), 0, 0, 0, 0, 0, 0);
+		// The page can still play a node that the state here calls stopped, so always send the stop.
+		web_al_cmd(kStop, static_cast<int>(source), 0, 0, 0, 0, 0, 0);
 		// OpenAL: a stop marks every queued buffer as processed.
 		if (!s->queue.empty())
 			s->stoppedSerial = s->queue.back().serial;
