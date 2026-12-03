@@ -351,6 +351,8 @@ is still in the build. The game logs `program warm-up: <n> programs started`.
 - The list grows with each program that a game session needs for the first time.
 - A list with another format (header or key size) is replaced by a new list. The game logs it.
 - The first start without a list builds each program at its first draw, as before.
+- A program with a pixel shader is not in the list: the shader exists only after the engine creates it.
+- A new key format (this version adds the pixel shader to the key) replaces the old list once.
 
 The subset always logs, once each, the Direct3D methods, states and formats that it does not
 support (lines that start with `d3dgl: unsupported`). It does not hide a missing feature.
@@ -361,25 +363,55 @@ support (lines that start with `d3dgl: unsupported`). It does not hide a missing
   states stored and read back, Direct3D default states.
 - Render targets: an off-screen back buffer in Direct3D row order (flipped once in `Present`),
   render target textures, depth-stencil surfaces, `StretchRect`, `ColorFill`, read back with `LockRect`.
+- Multisampling: `MultiSampleType` 2, 4 or 8 (powers of two up to the GPU limit, as DXVK; ANGLE on
+  Metal has 4). Draws to the back buffer go to multisampled render buffers. Each read of the back
+  buffer (`Present`, `LockRect`, `StretchRect`) resolves them first. The game turns it on with the
+  console variable `AntiAliasFSOverSample` (for example `+AntiAliasFSOverSample 4`); no menu sets it.
+  Render target textures keep one sample.
 - Textures: 2D and cube, all mip levels, DXT1/3/5 through the S3TC extensions,
-  A8R8G8B8, X8R8G8B8, R5G6B5, A1R5G5B5, X1R5G5B5, A4R4G4B4, A8, L8, A8L8 (converted on the CPU).
+  A8R8G8B8, X8R8G8B8, R5G6B5, A1R5G5B5, X1R5G5B5, A4R4G4B4, A8, L8, A8L8 (converted on the CPU),
+  and the bump formats V8U8, Q8W8V8U8 and X8L8V8U8 (signed U and V, unsigned L, as DXVK).
+- Filters: point, linear, anisotropic (`EXT_texture_filter_anisotropic`, up to 16 samples, only
+  with an anisotropic min or mag filter, as DXVK).
 - Buffers: vertex and index buffers with a CPU copy, uploaded on `Unlock`; 16-bit and 32-bit indices.
 - Draws: `DrawPrimitive`, `DrawIndexedPrimitive` (the base vertex moves the attribute offsets),
   `DrawPrimitiveUP`, `DrawIndexedPrimitiveUP`, all six primitive types.
 - Fixed-function pipeline, generated as GLSL from a hashed state key:
   `XYZRHW` and transformed vertices, the Direct3D half-pixel offset, vertex blending with up to
   4 matrices, lighting (directional, point, spot, material sources), texture coordinate
-  generation (camera-space normal, position, reflection vector), texture transforms and projection,
-  8 texture stages with all texture ops except the bump-map ops and `PREMODULATE`, `TEMP` result,
-  mip LOD bias, alpha test, vertex and table fog, specular add.
+  generation (camera-space normal, position, reflection vector, sphere map), texture transforms and
+  projection, 8 texture stages with all texture ops except `PREMODULATE` (the bump env-map ops offset
+  the coordinates of the next stage, as DXVK), `TEMP` result, mip LOD bias, alpha test, vertex and
+  table fog, specular add.
+- Pixel shaders 1.0 to 1.3, translated from the byte code to GLSL: `tex`, `texcoord`, `texkill`,
+  the arithmetic instructions, `def`, coissue, modifiers. The vertex part stays fixed-function, and
+  fog and alpha test apply after the shader. Retail Tron has one shader in use, `ps\screenglow.ps`
+  (the blur of the screen glow). Another version fails `CreatePixelShader` with a log line, so the
+  engine takes its fallback.
 - Gamma ramp (the brightness slider): `Present` draws the back buffer through a 256-entry lookup
   texture. With the identity ramp (gamma 1.0), `Present` does a plain blit and the pass costs nothing.
   The shader always normalizes normals, so `D3DRS_NORMALIZENORMALS` has no effect.
 
-Not supported (logged): vertex and pixel shaders, vertex declarations, streams other than 0,
-bump-map texture ops, sphere-map texture coordinates, user clip planes, point sprites, indexed vertex
-blending, wireframe, anisotropic filtering, two-sided stencil, border and mirror-once addressing,
-automatic mipmaps, sRGB, multisampling, queries other than events.
+Not supported (logged): vertex shaders, pixel shaders 1.4 and later, vertex declarations, streams
+other than 0, `PREMODULATE`, user clip planes, point sprites, indexed vertex blending, wireframe,
+two-sided stencil, border and mirror-once addressing, automatic mipmaps, sRGB, multisampled render
+target textures, queries other than events.
 The device caps report these features as missing, so the engine takes its own fallbacks.
-For example, the screen glow uses its fixed-function blur. The retail profile turns the glow off:
-set `ScreenGlowEnable = 1` in `Profiles/Player.txt` of the run dir, or use the performance menu.
+The retail data has no vertex shader in use: the `.vsh` files of the render styles are in `Game.rez`,
+but the game code never registers them, on any platform.
+
+The caps follow DXVK, so the engine takes the same paths on the Mac as on Linux:
+
+- `VertexTextureFilterCaps` has no anisotropic filter. The engine tests this field before it sets an
+  anisotropic filter, so the option "Anisotropic" of the Performance screen filters linear on both.
+- The PolyGrid water uses the cube environment map and the Fresnel alpha, as on Linux. Its bump path
+  needs `ps\envbumpmap.ps`, which no retail rez has, so no platform draws it.
+- The option "Environment bump mapping" writes `envbumpmapenable`, which the engine does not read.
+  No retail texture has an `EnvBumpMap` command.
+
+The retail profile turns the glow off: set `ScreenGlowEnable = 1` in `Profiles/Player.txt` of the run
+dir, or use the performance menu.
+
+`build-macos/OUT/d3dgl_pixel_test` checks the pixel shaders, the bump env-map stages, the sphere map,
+anisotropy and multisampling: it draws known textures in a hidden window, reads the back buffer and
+prints one PASS or FAIL line for each check.
