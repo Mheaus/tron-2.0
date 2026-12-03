@@ -1,10 +1,13 @@
 // Sound for the engine Worker. The Worker keeps the OpenAL state (web/engine/web_al.cpp) and sends the
 // commands of each frame in one message; the page plays them with Web Audio. When a sound ends, the
 // page writes its play generation into a SharedArrayBuffer, which the blocked Worker can read.
+// The same buffer holds, per source, the serial of the last queued buffer that ended (a stream, as the
+// movie player uses), and in slot 0 whether the AudioContext runs.
 
 export const OP = {
   play: 1, stop: 2, gain: 3, loop: 4, position: 5, referenceDistance: 6, maxDistance: 7,
   listenerPosition: 8, listenerOrientation: 9, deleteSource: 10, deleteBuffer: 11, pitch: 12,
+  queue: 13, playQueue: 14,
 };
 const MAX_SOURCES = 1024;
 const CMD_SIZE = 8;
@@ -21,12 +24,13 @@ export function clampToMaxDistance(listener, position, max) {
 }
 
 export function createAudioStateBuffer() {
-  return new SharedArrayBuffer(MAX_SOURCES * 4);
+  return new SharedArrayBuffer(2 * MAX_SOURCES * 4);
 }
 
 // Worker side: Module.webAudio for the EM_JS functions of web_al.cpp.
 export function makeAudioBridge(stateBuffer, post) {
-  const ended = new Int32Array(stateBuffer);
+  const ended = new Int32Array(stateBuffer, 0, MAX_SOURCES);
+  const processed = new Int32Array(stateBuffer, MAX_SOURCES * 4, MAX_SOURCES);
   let cmds = [];
   let buffers = [];
   let transfer = [];
@@ -47,6 +51,12 @@ export function makeAudioBridge(stateBuffer, post) {
     ended(id) {
       return Atomics.load(ended, id);
     },
+    processed(id) {
+      return Atomics.load(processed, id);
+    },
+    running() {
+      return Atomics.load(ended, 0);
+    },
     flush() {
       if (!cmds.length && !buffers.length) return;
       post({ type: 'audio', t: performance.timeOrigin + performance.now(), cmds: new Float64Array(cmds), buffers }, transfer);
@@ -63,7 +73,8 @@ export function makeAudioBridge(stateBuffer, post) {
 export class AudioPlayer {
   constructor(stateBuffer, log) {
     this.log = log;
-    this.ended = new Int32Array(stateBuffer);
+    this.ended = new Int32Array(stateBuffer, 0, MAX_SOURCES);
+    this.processed = new Int32Array(stateBuffer, MAX_SOURCES * 4, MAX_SOURCES);
     this.ctx = new AudioContext({ latencyHint: 'interactive' });
     this.master = this.ctx.createGain();
     this.analyser = this.ctx.createAnalyser();
@@ -77,7 +88,12 @@ export class AudioPlayer {
     this.loggedLong = new Set();
     this.trace = new URLSearchParams(location.search).has('audiotrace');
     this.panningModel = 'equalpower';
-    this.ctx.onstatechange = () => log(`audio: context ${this.ctx.state}`);
+    const publishState = () => Atomics.store(this.ended, 0, this.ctx.state === 'running' ? 1 : 0);
+    publishState();
+    this.ctx.onstatechange = () => {
+      publishState();
+      log(`audio: context ${this.ctx.state}`);
+    };
     this.sample = new Float32Array(this.analyser.fftSize);
     setInterval(() => this.measure(), 100);
     setInterval(() => this.report(), 10000);
@@ -114,7 +130,8 @@ export class AudioPlayer {
   source(id) {
     let s = this.sources.get(id);
     if (!s) {
-      s = { node: null, gain: this.ctx.createGain(), panner: null, loop: false, position: [0, 0, 0], ref: 1, max: 1e9 };
+      s = { node: null, gain: this.ctx.createGain(), panner: null, loop: false, position: [0, 0, 0], ref: 1, max: 1e9,
+        stream: { playing: false, pending: [], nodes: new Set(), end: 0 } };
       s.gain.connect(this.master);
       this.sources.set(id, s);
     }
@@ -136,7 +153,33 @@ export class AudioPlayer {
     return s.panner;
   }
 
+  // A stream plays its buffers one after the other, without a gap.
+  scheduleStream(id, s, buffer, serial, relative) {
+    const node = new AudioBufferSourceNode(this.ctx, { buffer });
+    node.onended = () => {
+      s.stream.nodes.delete(node);
+      // Keep the highest serial: the value only grows.
+      let old = Atomics.load(this.processed, id);
+      while (old < serial) old = Atomics.compareExchange(this.processed, id, old, serial) === old ? serial : Atomics.load(this.processed, id);
+    };
+    node.connect(buffer.numberOfChannels === 1 && !relative ? this.panner(s) : s.gain);
+    const at = Math.max(this.ctx.currentTime, s.stream.end);
+    node.start(at);
+    s.stream.end = at + buffer.duration;
+    s.stream.nodes.add(node);
+  }
+
+  stopStream(s) {
+    for (const node of s.stream.nodes) {
+      node.onended = null;
+      try { node.stop(); } catch { /* not started */ }
+      node.disconnect();
+    }
+    s.stream = { playing: false, pending: [], nodes: new Set(), end: 0 };
+  }
+
   stopNode(s) {
+    this.stopStream(s);
     if (s.node) {
       try { s.node.stop(); } catch { /* not started */ }
       s.node.disconnect();
@@ -172,6 +215,21 @@ export class AudioPlayer {
         break;
       }
       case OP.stop: this.stopNode(this.source(id)); break;
+      case OP.queue: {
+        const s = this.source(id);
+        const buffer = this.buffers.get(a);
+        if (!buffer) { this.log(`audio: queue of unknown buffer ${a}`); break; }
+        if (s.stream.playing) this.scheduleStream(id, s, buffer, b, c === 1);
+        else s.stream.pending.push({ buffer, serial: b, relative: c === 1 });
+        break;
+      }
+      case OP.playQueue: {
+        const s = this.source(id);
+        s.stream.playing = true;
+        for (const p of s.stream.pending) this.scheduleStream(id, s, p.buffer, p.serial, p.relative);
+        s.stream.pending = [];
+        break;
+      }
       case OP.pitch: {
         const s = this.source(id);
         if (s.node) s.node.playbackRate.value = a;

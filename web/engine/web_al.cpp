@@ -6,8 +6,10 @@
 #include <AL/alc.h>
 #include <emscripten.h>
 
+#include <algorithm>
 #include <cfloat>
 #include <cstdio>
+#include <deque>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -30,6 +32,8 @@ enum Op {
 	kDeleteSource = 10,
 	kDeleteBuffer = 11,
 	kPitch = 12,
+	kQueue = 13,
+	kPlayQueue = 14,
 };
 
 // The page keeps one "ended" slot per source id.
@@ -42,8 +46,20 @@ struct Buffer {
 	int bits = 0;
 };
 
+// A buffer in the stream of a source (alSourceQueueBuffers). The serial is unique for the run, so
+// the "processed" value that the page writes cannot match a buffer of an older source with the same id.
+struct Queued {
+	ALuint buffer;
+	int serial;
+};
+
 struct Source {
 	ALuint buffer = 0;
+	std::deque<Queued> queue;
+	int stoppedSerial = 0;
+	double queueClockMs = 0;
+	int queueClockProcessed = 0;
+	bool relative = false;
 	bool looping = false;
 	ALint state = AL_INITIAL;
 	int generation = 0;
@@ -59,9 +75,11 @@ ALuint g_nextBuffer = 1;
 std::unordered_map<ALuint, Source> g_sources;
 std::vector<ALuint> g_freeSources;
 ALuint g_nextSource = 1;
+int g_nextSerial = 1;
 std::unordered_set<ALenum> g_loggedEnums;
 int g_device = 0;
 int g_context = 0;
+bool g_contextCreated = false;
 
 void SetError(ALenum error)
 {
@@ -106,6 +124,14 @@ EM_JS(int, web_al_ended, (int id), {
 	return Module.webAudio ? Module.webAudio.ended(id) : 0;
 });
 
+EM_JS(int, web_al_processed, (int id), {
+	return Module.webAudio ? Module.webAudio.processed(id) : 0;
+});
+
+EM_JS(int, web_al_running, (), {
+	return Module.webAudio ? Module.webAudio.running() : 0;
+});
+
 EM_JS(void, web_al_flush_js, (), {
 	if (Module.webAudio) Module.webAudio.flush();
 });
@@ -120,10 +146,52 @@ static Source *FindSource(ALuint id)
 	return &it->second;
 }
 
+static int ProcessedCount(ALuint id, Source &s)
+{
+	const int done = std::max(web_al_processed(static_cast<int>(id)), s.stoppedSerial);
+	int n = 0;
+	for (const Queued &q : s.queue) {
+		if (q.serial > done)
+			break;
+		++n;
+	}
+	return n;
+}
+
 static void UpdateState(ALuint id, Source &s)
 {
-	if (s.state == AL_PLAYING && web_al_ended(static_cast<int>(id)) == s.generation)
+	if (s.state != AL_PLAYING)
+		return;
+	if (!s.queue.empty() || s.buffer == 0) {
+		if (ProcessedCount(id, s) == static_cast<int>(s.queue.size()))
+			s.state = AL_STOPPED;
+	} else if (web_al_ended(static_cast<int>(id)) == s.generation) {
 		s.state = AL_STOPPED;
+	}
+}
+
+// The page plays the stream; the worker knows only which buffers ended. Inside the current buffer,
+// the offset follows the real time since the last buffer ended.
+static ALint QueueSampleOffset(ALuint id, Source &s)
+{
+	UpdateState(id, s);
+	if (s.state != AL_PLAYING)
+		return 0;
+	const int processed = ProcessedCount(id, s);
+	const double now = emscripten_get_now();
+	if (processed != s.queueClockProcessed) {
+		s.queueClockProcessed = processed;
+		s.queueClockMs = now;
+	}
+	if (processed >= static_cast<int>(s.queue.size()))
+		return 0;
+	auto it = g_buffers.find(s.queue[processed].buffer);
+	if (it == g_buffers.end() || it->second.size == 0)
+		return 0;
+	const Buffer &b = it->second;
+	const long long frames = b.size / (b.channels * b.bits / 8);
+	const long long offset = static_cast<long long>((now - s.queueClockMs) * b.frequency / 1000.0);
+	return static_cast<ALint>(std::min(offset, frames - 1));
 }
 
 static ALint CurrentOffset(ALuint id, Source &s)
@@ -147,6 +215,13 @@ static ALint CurrentOffset(ALuint id, Source &s)
 
 static void Play(ALuint id, Source &s, ALint offset)
 {
+	if (!s.queue.empty()) {
+		s.state = AL_PLAYING;
+		s.queueClockProcessed = ProcessedCount(id, s);
+		s.queueClockMs = emscripten_get_now();
+		web_al_cmd(kPlayQueue, static_cast<int>(id), 0, 0, 0, 0, 0, 0);
+		return;
+	}
 	auto it = g_buffers.find(s.buffer);
 	if (it == g_buffers.end()) {
 		SetError(AL_INVALID_OPERATION);
@@ -185,11 +260,28 @@ ALCboolean alcCloseDevice(ALCdevice *)
 
 ALCcontext *alcCreateContext(ALCdevice *device, const ALCint *)
 {
-	return device ? reinterpret_cast<ALCcontext *>(&g_context) : nullptr;
+	if (!device)
+		return nullptr;
+	g_contextCreated = true;
+	return reinterpret_cast<ALCcontext *>(&g_context);
 }
 
 void alcDestroyContext(ALCcontext *)
 {
+	g_contextCreated = false;
+}
+
+// Only the movie player asks. Until a user gesture starts the page audio, the queued sound would not
+// play and the movie clock would stop, so the movie plays without sound.
+ALCcontext *alcGetCurrentContext(void)
+{
+	if (!g_contextCreated)
+		return nullptr;
+	if (!web_al_running()) {
+		printf("web al: the page audio does not run yet (no user gesture), no current context\n");
+		return nullptr;
+	}
+	return reinterpret_cast<ALCcontext *>(&g_context);
 }
 
 ALCboolean alcMakeContextCurrent(ALCcontext *)
@@ -305,8 +397,11 @@ void alSourcePlay(ALuint source)
 void alSourceStop(ALuint source)
 {
 	if (Source *s = FindSource(source)) {
-		if (s->state == AL_PLAYING)
+		if (s->state == AL_PLAYING || !s->queue.empty())
 			web_al_cmd(kStop, static_cast<int>(source), 0, 0, 0, 0, 0, 0);
+		// OpenAL: a stop marks every queued buffer as processed.
+		if (!s->queue.empty())
+			s->stoppedSerial = s->queue.back().serial;
 		s->state = AL_STOPPED;
 		s->pendingOffset = 0;
 	}
@@ -324,6 +419,9 @@ void alSourcei(ALuint source, ALenum param, ALint value)
 			return;
 		}
 		s->buffer = static_cast<ALuint>(value);
+		break;
+	case AL_SOURCE_RELATIVE:
+		s->relative = value != AL_FALSE;
 		break;
 	case AL_LOOPING:
 		s->looping = value != AL_FALSE;
@@ -419,10 +517,57 @@ void alGetSourcei(ALuint source, ALenum param, ALint *value)
 	case AL_BUFFER:
 		*value = static_cast<ALint>(s->buffer);
 		break;
+	case AL_BUFFERS_QUEUED:
+		*value = static_cast<ALint>(s->queue.size());
+		break;
+	case AL_BUFFERS_PROCESSED:
+		*value = ProcessedCount(source, *s);
+		break;
+	case AL_SAMPLE_OFFSET:
+		*value = QueueSampleOffset(source, *s);
+		break;
 	default:
 		LogEnumOnce("alGetSourcei", param);
 		SetError(AL_INVALID_ENUM);
 	}
+}
+
+void alSourceQueueBuffers(ALuint source, ALsizei n, const ALuint *buffers)
+{
+	Source *s = FindSource(source);
+	if (!s)
+		return;
+	if (s->buffer) {
+		SetError(AL_INVALID_OPERATION);
+		return;
+	}
+	for (ALsizei i = 0; i < n; ++i) {
+		if (!g_buffers.count(buffers[i])) {
+			SetError(AL_INVALID_NAME);
+			return;
+		}
+	}
+	for (ALsizei i = 0; i < n; ++i) {
+		const int serial = g_nextSerial++;
+		s->queue.push_back({buffers[i], serial});
+		web_al_cmd(kQueue, static_cast<int>(source), buffers[i], serial, s->relative ? 1 : 0, 0, 0, 0);
+	}
+}
+
+void alSourceUnqueueBuffers(ALuint source, ALsizei n, ALuint *buffers)
+{
+	Source *s = FindSource(source);
+	if (!s)
+		return;
+	if (n > ProcessedCount(source, *s)) {
+		SetError(AL_INVALID_VALUE);
+		return;
+	}
+	for (ALsizei i = 0; i < n; ++i) {
+		buffers[i] = s->queue.front().buffer;
+		s->queue.pop_front();
+	}
+	s->queueClockProcessed -= n;
 }
 
 void alListener3f(ALenum param, ALfloat x, ALfloat y, ALfloat z)
