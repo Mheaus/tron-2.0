@@ -914,7 +914,7 @@ namespace
 }
 
 // Saves made before the duplicate rule of 0x1009e960 can hold several copies of one subroutine.
-// Retail never holds two, so the load keeps one copy of each subroutine and foreign class.
+// Retail never holds two, so the load keeps one copy of each subroutine and foreign class. A deleted copy stays.
 void CSubroutineMgr::RemoveDuplicateCopies()
 {
 	static const char* const s_aBuilds[] = { "alpha", "beta", "gold" };
@@ -922,14 +922,14 @@ void CSubroutineMgr::RemoveDuplicateCopies()
 	{
 		PlayerSubroutine *const pFirst = m_PlayerSubroutineArray[i];
 		PlayerSubroutine *pKeep = pFirst;
-		if (pKeep->eState == SUBSTATE_UNUSABLE)
+		if (pKeep->eState == SUBSTATE_UNUSABLE || pKeep->eState == SUBSTATE_DELETED)
 			continue;
 		const bool bForeign = pKeep->eState == SUBSTATE_FOREIGN;
 		std::vector<PlayerSubroutine*> copies;
 		for (size_t j = i; j < m_PlayerSubroutineArray.size(); ++j)
 		{
 			PlayerSubroutine *pOther = m_PlayerSubroutineArray[j];
-			if (pOther->pTronSubroutine == pKeep->pTronSubroutine && (pOther->eState == SUBSTATE_FOREIGN) == bForeign)
+			if (pOther->pTronSubroutine == pKeep->pTronSubroutine && pOther->eState != SUBSTATE_DELETED && (pOther->eState == SUBSTATE_FOREIGN) == bForeign)
 				copies.push_back(pOther);
 		}
 		if (copies.size() < 2)
