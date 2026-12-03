@@ -592,8 +592,8 @@ void CTestBot::FinishCommand(Status eStatus, const std::string& sResult)
 {
 	Log(m_Current.sId, eStatus == kOk ? "ok" : "fail", sResult);
 	if (m_Current.sVerb == "ride") CLightCycleAutopilot::SetBotRide(false);
-	m_sLastResult = Format("{\"id\":%s,\"ok\":%s,\"text\":%s}", JsonString(m_Current.sId.c_str()).c_str(),
-		eStatus == kOk ? "true" : "false", JsonString(sResult.c_str()).c_str());
+	m_sLastResult = "{\"id\":" + JsonString(m_Current.sId.c_str()) + ",\"ok\":" + (eStatus == kOk ? "true" : "false") +
+		",\"text\":" + JsonString(sResult.c_str()) + "}";
 	m_bCurrent = false;
 	// A failed command stops the queue: the next commands expect its result.
 	if (eStatus == kFail && !m_Queue.empty())
