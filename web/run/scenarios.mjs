@@ -103,6 +103,33 @@ export const SCENARIOS = {
     }),
   },
 
+  // The level loops (ambient drones, Byte) must stop when the player leaves m01-01 for the main menu.
+  // audiotrace logs the live Web Audio nodes each second (audio.mjs); the last line is in the menu.
+  'sound-leave': {
+    query: '?audiotrace&arg=%2Brunworld&arg=worlds/retailsingleplayer/m01-01',
+    steps: [
+      { waitFor: /input: the engine wants the pointer/, timeout: 120000 },
+      { wait: 12000, clickOverlay: true, optional: true },
+      { waitFor: /audio level: .* \d+ live: .*loop/, timeout: 10000 },
+      { wait: 2000, mark: true, press: 'Escape' },
+      { wait: 4000, move: [0.5875, 0.34] },
+      { wait: 1000, click: [0.5875, 0.34], hold: 400 },
+      { wait: 3000, move: [0.459, 0.538] },
+      { wait: 1000, click: [0.459, 0.538], hold: 400 },
+      { waitFor: /screen: ScreenMain/, since: 'mark', timeout: 30000 },
+      { wait: 15000, shot: 'sl-menu' },
+    ],
+    checks: (text) => {
+      const menu = text.slice(text.lastIndexOf('screen: ScreenMain'));
+      const levels = [...menu.matchAll(/audio level: .*/g)].map((m) => m[0]);
+      return {
+        levelLoopsBefore: /audio level: .*loop/.test(text.slice(0, text.lastIndexOf('screen: ScreenMain'))),
+        menuLevelLines: levels.length >= 10,
+        noLoopInMenu: levels.slice(-5).every((l) => !/ loop /.test(l)),
+      };
+    },
+  },
+
   // Persistence, run 1: pick the folder (copy into OPFS), quit from the main menu so that the engine
   // writes its config and registry, then let IDBFS sync.
   'persist-1': {

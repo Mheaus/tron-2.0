@@ -22,6 +22,19 @@ const scenario = SCENARIOS[scenarioName];
 if (!scenario) throw new Error(`unknown scenario ${scenarioName}: ${Object.keys(SCENARIOS).join(', ')}`);
 
 const { server, origin } = await serve({ '/build/': buildDir, '/run/': here, '/': path.join(here, 'browser') }, Number(process.env.PAGE_PORT || 0));
+// The page sends the output capture of ?audiocapture=<s> (audio.mjs) here.
+server.prependListener('request', (req, res) => {
+  if (req.method !== 'POST' || req.url !== '/capture') return;
+  req.dontServe = true;
+  const parts = [];
+  req.on('data', (d) => parts.push(d));
+  req.on('end', () => {
+    fs.mkdirSync(shotsDir, { recursive: true });
+    fs.writeFileSync(path.join(shotsDir, 'audio-capture.wav'), Buffer.concat(parts));
+    console.log(`harness: wrote ${path.join(shotsDir, 'audio-capture.wav')}`);
+    res.writeHead(204).end();
+  });
+});
 const userDataDir = process.env.BROWSER_PROFILE || '';
 // A scenario with noAutoplay keeps Chrome's default policy: Web Audio waits for a user gesture.
 const launchArgs = [...(scenario.noAutoplay ? [] : ['--autoplay-policy=no-user-gesture-required']),

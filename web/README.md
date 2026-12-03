@@ -90,7 +90,10 @@ WEB_BUILD_VOLUME=web-engine-build-null web/run/boot-node.sh 75
 - Page query parameters:
   - `arg=<engine argument>` (repeat it);
   - `env=NAME=value` for engine environment variables, for example `env=LT_DEBUG_GL=1`;
-  - `audiotrace` to log each long sound;
+  - `audiotrace` to log each long sound, the lead of each streamed buffer, and each second the
+    output level per channel and the live Web Audio nodes (`sample` or `stream`, loop, gain, age);
+  - `audiocapture=<s>`: the first seconds of the output as a WAV file. The harness writes it as
+    `audio-capture.wav` beside the shots;
   - `mouse=adjusted`: pointer lock with the OS acceleration (the default asks for raw motion);
   - test hooks: `autostart` (start from the OPFS copy without a click), `logpost` (post the log to the
     test server).

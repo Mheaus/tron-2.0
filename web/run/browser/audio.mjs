@@ -86,7 +86,10 @@ export class AudioPlayer {
     this.stats = { batches: 0, cmds: 0, plays: 0, latencies: [], peak: 0, rmsMax: 0, clamped: 0 };
     this.listenerPosition = [0, 0, 0];
     this.loggedLong = new Set();
-    this.trace = new URLSearchParams(location.search).has('audiotrace');
+    const params = new URLSearchParams(location.search);
+    this.trace = params.has('audiotrace');
+    this.captureSeconds = Number(params.get('audiocapture')) || 0;
+    if (this.trace || this.captureSeconds) this.startTap();
     this.panningModel = 'equalpower';
     const publishState = () => Atomics.store(this.ended, 0, this.ctx.state === 'running' ? 1 : 0);
     publishState();
@@ -131,7 +134,7 @@ export class AudioPlayer {
     let s = this.sources.get(id);
     if (!s) {
       s = { node: null, gain: this.ctx.createGain(), panner: null, loop: false, position: [0, 0, 0], ref: 1, max: 1e9,
-        stream: { playing: false, pending: [], nodes: new Set(), end: 0 } };
+        stream: { playing: false, pending: [], nodes: new Set(), end: 0, count: 0 } };
       s.gain.connect(this.master);
       this.sources.set(id, s);
     }
@@ -163,7 +166,11 @@ export class AudioPlayer {
       while (old < serial) old = Atomics.compareExchange(this.processed, id, old, serial) === old ? serial : Atomics.load(this.processed, id);
     };
     node.connect(buffer.numberOfChannels === 1 && !relative ? this.panner(s) : s.gain);
+    const lead = s.stream.end - this.ctx.currentTime;
     const at = Math.max(this.ctx.currentTime, s.stream.end);
+    if (this.trace && (s.stream.count++ < 30 || lead < 0)) {
+      this.log(`audio trace: stream ${id} buffer ${serial} (${(buffer.duration * 1000).toFixed(0)} ms) queued ${(lead * 1000).toFixed(0)} ms ahead${s.stream.end && lead < 0 ? ' (gap)' : ''}`);
+    }
     node.start(at);
     s.stream.end = at + buffer.duration;
     s.stream.nodes.add(node);
@@ -175,7 +182,7 @@ export class AudioPlayer {
       try { node.stop(); } catch { /* not started */ }
       node.disconnect();
     }
-    s.stream = { playing: false, pending: [], nodes: new Set(), end: 0 };
+    s.stream = { playing: false, pending: [], nodes: new Set(), end: 0, count: 0 };
   }
 
   stopNode(s) {
@@ -197,7 +204,10 @@ export class AudioPlayer {
         if (!buffer) { this.log(`audio: play of unknown buffer ${a}`); break; }
         const node = new AudioBufferSourceNode(this.ctx, { buffer, loop: d === 1, playbackRate: e || 1 });
         const generation = c;
+        const live = { started: this.ctx.currentTime, buffer: a, ended: false };
+        node.live = live;
         node.onended = () => {
+          live.ended = true;
           Atomics.store(this.ended, id, generation);
           if (this.trace && buffer.duration > 10) this.log(`audio trace: source ${id} buffer ${a} ended at ${this.ctx.currentTime.toFixed(2)}`);
         };
@@ -300,6 +310,73 @@ export class AudioPlayer {
         this.apply(cmds[k + 1], cmds[k], cmds[k + 2], cmds[k + 3], cmds[k + 4], cmds[k + 5], cmds[k + 6], cmds[k + 7]);
       }
     }
+  }
+
+  // A tap on the output for the traces: per-channel levels each second, and with ?audiocapture=<s>
+  // the first seconds of the output as a WAV file, sent to the harness server.
+  startTap() {
+    const tap = this.ctx.createScriptProcessor(4096, 2, 2);
+    const split = { sum: [0, 0], peak: [0, 0], n: 0 };
+    const capture = this.captureSeconds ? [new Float32Array(this.captureSeconds * this.ctx.sampleRate), new Float32Array(this.captureSeconds * this.ctx.sampleRate)] : null;
+    let captured = 0;
+    let captureStart = -1;
+    tap.onaudioprocess = (e) => {
+      for (let c = 0; c < 2; c++) {
+        const d = e.inputBuffer.getChannelData(c);
+        for (let i = 0; i < d.length; i++) { split.sum[c] += d[i] * d[i]; split.peak[c] = Math.max(split.peak[c], Math.abs(d[i])); }
+      }
+      split.n += e.inputBuffer.length;
+      if (capture && captured < capture[0].length && this.ctx.state === 'running') {
+        if (captureStart < 0) {
+          captureStart = performance.now();
+          this.log(`audio capture: starts at page time ${(captureStart / 1000).toFixed(3)} s, ${this.ctx.sampleRate} Hz`);
+        }
+        const n = Math.min(e.inputBuffer.length, capture[0].length - captured);
+        for (let c = 0; c < 2; c++) capture[c].set(e.inputBuffer.getChannelData(c).subarray(0, n), captured);
+        captured += n;
+        if (captured === capture[0].length) this.sendCapture(capture, this.ctx.sampleRate);
+      }
+    };
+    this.master.connect(tap);
+    tap.connect(this.ctx.destination);
+    this.tapNode = tap;
+    setInterval(() => {
+      if (!split.n) return;
+      const rms = split.sum.map((v) => Math.sqrt(v / split.n));
+      this.log(`audio level: L rms ${rms[0].toFixed(4)} peak ${split.peak[0].toFixed(4)}, R rms ${rms[1].toFixed(4)} peak ${split.peak[1].toFixed(4)}, ${this.liveList()}`);
+      split.sum = [0, 0]; split.peak = [0, 0]; split.n = 0;
+    }, 1000);
+  }
+
+  liveList() {
+    const out = [];
+    for (const [id, s] of this.sources) {
+      if (s.node?.live && !s.node.live.ended) {
+        const b = s.node.buffer;
+        out.push(`${id}:sample buf ${s.node.live.buffer} ${b.duration.toFixed(2)} s ${b.numberOfChannels} ch${s.node.loop ? ' loop' : ''} gain ${s.gain.gain.value.toFixed(3)} age ${(this.ctx.currentTime - s.node.live.started).toFixed(1)} s`);
+      }
+      if (s.stream.nodes.size) out.push(`${id}:stream ${s.stream.nodes.size} buffers ${((s.stream.end - this.ctx.currentTime) * 1000).toFixed(0)} ms ahead gain ${s.gain.gain.value.toFixed(3)}`);
+    }
+    return `${out.length} live: ${out.join('; ')}`;
+  }
+
+  sendCapture(capture, rate) {
+    const frames = capture[0].length;
+    const wav = new DataView(new ArrayBuffer(44 + frames * 4));
+    const str = (o, t) => [...t].forEach((ch, i) => wav.setUint8(o + i, ch.charCodeAt(0)));
+    str(0, 'RIFF'); wav.setUint32(4, 36 + frames * 4, true); str(8, 'WAVE'); str(12, 'fmt ');
+    wav.setUint32(16, 16, true); wav.setUint16(20, 1, true); wav.setUint16(22, 2, true); wav.setUint32(24, rate, true);
+    wav.setUint32(28, rate * 4, true); wav.setUint16(32, 4, true); wav.setUint16(34, 16, true); str(36, 'data'); wav.setUint32(40, frames * 4, true);
+    let clipped = 0;
+    for (let i = 0; i < frames; i++) {
+      for (let c = 0; c < 2; c++) {
+        const v = capture[c][i];
+        if (Math.abs(v) > 1) clipped++;
+        wav.setInt16(44 + i * 4 + c * 2, Math.max(-32768, Math.min(32767, Math.round(v * 32767))), true);
+      }
+    }
+    this.log(`audio capture: ${(frames / rate).toFixed(1)} s done, ${clipped} samples above 1.0, sending`);
+    fetch('/capture', { method: 'POST', body: wav.buffer }).then((r) => this.log(`audio capture: sent, ${r.status}`), (e) => this.log(`audio capture: send failed ${e.message}`));
   }
 
   measure() {
