@@ -23,7 +23,7 @@ class CPlayerObj;
 namespace TestBotThreats
 {
 	std::string	Describe(CPlayerObj* pPlayer, float fRadius);
-	std::string	DescribeCover(CPlayerObj* pPlayer, float fRadius);
+	std::string	DescribeCover(CPlayerObj* pPlayer, float fRadius, bool bFinders);
 	// The retail data of each hostile AI: template, brain (attack ranges, dodge, block, cover times), weapon, ammo, goal set and goals.
 	std::string	DescribeAIData(CPlayerObj* pPlayer, float fRadius);
 	// The first impact of a disc that the player throws: the fight counts the throws that hit a wall.

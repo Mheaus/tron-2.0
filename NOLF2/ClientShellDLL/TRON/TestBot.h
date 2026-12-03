@@ -229,6 +229,7 @@ class CTestBot
 			float		fRetreatStart;
 			float		fAtItem;	// the time the player came in reach of the core dump, or -1
 			float		fCoverUntil;	// the end of the stay at a cover node
+			float		fLastFinderHit;	// the time of the last Finder hit on the player
 			LTVector	vCover;
 			bool		bBlockNow;
 			LTVector	vBlockAt;	// the projectile that the block faces

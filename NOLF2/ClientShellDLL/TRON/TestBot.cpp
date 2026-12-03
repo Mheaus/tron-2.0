@@ -3312,7 +3312,13 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			fclose(pFile);
 			CLightCycleAutopilot::SetBotRoute(a[0].c_str());
 			cmd.nStage = cycles.IsLocalRiding() ? 2 : 1;
-			if (cmd.nStage == 2) Log(cmd.sId, "info", "the ride runs already: the route starts at the next ride");
+			// After "answer yes" the retry ride starts at once, but the cycle waits for its rez-in at the start point.
+			if (cmd.nStage == 2 && cycles.IsLocalHeld())
+			{
+				cycles.RestartAutopilot();
+				Log(cmd.sId, "info", "the ride waits for its rez-in: the route starts now");
+			}
+			else if (cmd.nStage == 2) Log(cmd.sId, "info", "the ride runs already: the route starts at the next ride");
 			return kRunning;
 		}
 		if (cmd.nStage == 1)
@@ -3697,6 +3703,7 @@ void CTestBot::ReadThreats()
 					for (size_t t = 0; t < m_Fight.aEnemies.size(); ++t) if (m_Fight.aEnemies[t].sName == szName) sWeapon = m_Fight.aEnemies[t].sWeapon;
 					m_Fight.mapDamageBy[szName] += m_Fight.fPendingDamage;
 					m_Fight.mapDamageByWeapon[sWeapon] += m_Fight.fPendingDamage;
+					for (size_t f = 0; f < m_Fight.aFinders.size(); ++f) if (m_Fight.aFinders[f].sName == szName) m_Fight.fLastFinderHit = Now();
 					Log(m_bCurrent ? m_Current.sId : "-", "info", Format("%.0f health lost to %s (%s)", m_Fight.fPendingDamage, szName, sWeapon.c_str()));
 					m_Fight.fPendingDamage = 0.0f;
 				}
@@ -3781,7 +3788,7 @@ void CTestBot::ReadThreats()
 	}
 	if (!m_Fight.nCoverRequest && Now() - m_Fight.fCoverTime >= 2.0f)
 	{
-		m_Fight.nCoverRequest = SendRequest("cover 1200");
+		m_Fight.nCoverRequest = SendRequest(HasDisc() ? "cover 1200" : "cover 1200 finders");
 		m_Fight.fCoverTime = Now();
 	}
 	// The velocity of each character, from its positions on the client.
@@ -3928,7 +3935,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		m_Fight.fItemRise = -100.0f;
 		m_Fight.fLastShot = m_Fight.fDodgeUntil = m_Fight.fActivateTime = -100.0f;
 		m_Fight.nDodgeSide = 1;
-		m_Fight.fCoverUntil = -100.0f;
+		m_Fight.fCoverUntil = m_Fight.fLastFinderHit = -100.0f;
 		m_Fight.fLastSeen = fNow;
 		m_Fight.fStartTime = fNow;
 		m_Fight.fLastTarget = fNow;
@@ -4432,7 +4439,9 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 	// hide at a near cover node that no AI sees, for a few seconds.
 	// A Finder hits each 0.75 s: with no line back to it, the cover comes sooner than for an AI.
 	bool bNoLineBack = (nShooters > 0 || bFinderSees) && !hBest && !bFinderTarget && fNow - m_Fight.fLastTarget > (nShooters > 0 ? kNoLineCover : kNoLineFinderCover);
-	if (fNow >= m_Fight.fCoverUntil && (fHealth < fRetreat || bNoLineBack) && (nShooters > 0 || bFinderSees) && !m_Fight.aCover.empty())
+	// Only the disc destroys a Finder: without it, a Finder that hits sends the player to cover, also while an IC is the target.
+	bool bFinderHits = !HasDisc() && fNow - m_Fight.fLastFinderHit < kNoLineFinderCover;
+	if (fNow >= m_Fight.fCoverUntil && (fHealth < fRetreat || bNoLineBack || bFinderHits) && (nShooters > 0 || bFinderSees || bFinderHits) && !m_Fight.aCover.empty())
 	{
 		size_t nCover = 0;
 		for (size_t i = 1; i < m_Fight.aCover.size(); ++i)
@@ -4444,7 +4453,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 			m_Fight.vCover = m_Fight.aCover[nCover];
 			m_Fight.fCoverUntil = fNow + 5.0f;
 			m_Fight.nRetreats++;
-			Log(cmd.sId, "info", Format("health %u of %u%s: take cover at (%.0f %.0f %.0f)", nHealth, nMax, fHealth < fRetreat ? "" : ", no line of fire back", m_Fight.vCover.x, m_Fight.vCover.y, m_Fight.vCover.z));
+			Log(cmd.sId, "info", Format("health %u of %u%s: take cover at (%.0f %.0f %.0f)", nHealth, nMax, fHealth < fRetreat ? "" : bFinderHits ? ", a Finder hits and the player has no disc" : ", no line of fire back", m_Fight.vCover.x, m_Fight.vCover.y, m_Fight.vCover.z));
 			StartMove(cmd.move, m_Fight.vCover, 24.0f, Mover::kVolumes, false, true);
 		}
 	}
