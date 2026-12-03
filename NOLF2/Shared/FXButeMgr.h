@@ -425,6 +425,10 @@ struct PROJECTILEFX
 	LTFLOAT     fFireOffset;
 	LTFLOAT     fLifeTime;
 	LTFLOAT     fGravityOverride;
+#ifdef _TRONBUILD
+	// Retail ProjectileFX +0x1f0: the grenade bounce multiplies the surface dampen by it.
+	LTFLOAT     fElasticity;
+#endif
 	int         nFlags;
 	LTVector    vLightColor;
 	int         nLightRadius;

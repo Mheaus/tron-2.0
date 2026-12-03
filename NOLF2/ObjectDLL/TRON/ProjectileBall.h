@@ -7,11 +7,34 @@ struct BALLCLASSDATA;
 struct CORRUPTICDIMSCLASSDATA;
 
 
+// Retail CProjectileBall: a grenade. A ball that hits a wall soon after the throw sticks
+// to it and becomes a proximity bomb.
 class CProjectileBall : public CGrenade
 {
 	public :
 
+		CProjectileBall();
+
 		virtual LTBOOL	Setup( CWeapon const* pWeapon, WeaponFireInfo const& info );
+
+	protected :
+
+		uint32 EngineMessageFn( uint32 messageID, void *pData, LTFLOAT fData );
+		virtual bool HandleCollision( CollisionRecord const& rec );
+
+		virtual void Save( ILTMessage_Write *pMsg, uint32 dwSaveFlags );
+		virtual void Load( ILTMessage_Read *pMsg, uint32 dwLoadFlags );
+
+	private :
+
+		BALLCLASSDATA const* GetClassData() const;
+		void BecomeProximityBomb( CollisionRecord const& rec );
+		void UpdateProximityBomb();
+		bool CanSee( HOBJECT hCharacter, LTVector const& vPos ) const;
+
+		bool	m_bProximityBomb;
+		bool	m_bArmed;
+		CTimer	m_ArmTimer;
 };
 
 // Flies along a line at a constant speed and jumps at random inside a cylinder

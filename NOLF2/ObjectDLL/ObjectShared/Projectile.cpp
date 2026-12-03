@@ -1192,6 +1192,12 @@ bool CProjectile::CollisionSegmentFilterFn( HOBJECT hObj, void *pUserData )
 // Retail 0x1011e4f0: the segment adds a record for each hit box that it hits, and goes on.
 bool CProjectile::SegmentHitsObject( HOBJECT hObj )
 {
+	// Port deviation: retail does not skip the projectile itself. In this engine the segment ends at the
+	// centre of the projectile and hits its own box if it keeps FLAG_RAYHIT (the ball does, the disc does not).
+	if ( hObj == m_hObject )
+	{
+		return false;
+	}
 	if ( IsFiredFromObject( hObj ) )
 	{
 		return false;

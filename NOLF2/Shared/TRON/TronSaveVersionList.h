@@ -2,3 +2,4 @@
 // To add a save version, append one line TRON_SAVE_VERSION(Name) at the end. Never write a number.
 // The line position gives the number: the first line is 72. Read docs/save-versions.md.
 TRON_SAVE_VERSION(RezInChase)
+TRON_SAVE_VERSION(BallProximity)

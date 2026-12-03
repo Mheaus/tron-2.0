@@ -101,6 +101,9 @@ extern CGameClientShell* g_pGameClientShell;
 #define FXBMGR_PROJECTILEFX_LIGHTRADIUS           "LightRadius"
 #define FXBMGR_PROJECTILEFX_GRAVITY               "Gravity"
 #define FXBMGR_PROJECTILEFX_GRAVITYOVERRIDE       "GravityOverride"
+#ifdef _TRONBUILD
+#define FXBMGR_PROJECTILEFX_ELASTICITY            "Elasticity"
+#endif
 #define FXBMGR_PROJECTILEFX_LIFETIME              "Lifetime"
 #define FXBMGR_PROJECTILEFX_VELOCITY              "Velocity"
 #define FXBMGR_PROJECTILEFX_ALTVELOCITY           "AltVelocity"
@@ -2509,6 +2512,9 @@ PROJECTILEFX::PROJECTILEFX()
 	fFireOffset            = 0.0f;
 	fLifeTime              = 0.0f;
 	fGravityOverride       = 0.0f;
+#ifdef _TRONBUILD
+	fElasticity            = 0.0f;
+#endif
 	nFlags                 = 0;
 	vLightColor.Init();
 	nLightRadius           = 0;
@@ -2587,6 +2593,9 @@ LTBOOL PROJECTILEFX::Init(CButeMgr & buteMgr, char* aTagName)
 	nSoundRadius         = buteMgr.GetInt(aTagName, FXBMGR_PROJECTILEFX_SOUNDRADIUS);
 	fLifeTime            = static_cast< LTFLOAT >( buteMgr.GetDouble(aTagName, FXBMGR_PROJECTILEFX_LIFETIME) );
 	fGravityOverride     = static_cast< LTFLOAT >( buteMgr.GetDouble(aTagName, FXBMGR_PROJECTILEFX_GRAVITYOVERRIDE) );
+#ifdef _TRONBUILD
+	fElasticity          = static_cast< LTFLOAT >( buteMgr.GetDouble(aTagName, FXBMGR_PROJECTILEFX_ELASTICITY) );
+#endif
 	fFlareScale          = static_cast< LTFLOAT >( buteMgr.GetDouble(aTagName, FXBMGR_PROJECTILEFX_FLARESCALE) );
 
 	vLightColor      = buteMgr.GetVector(aTagName, FXBMGR_PROJECTILEFX_LIGHTCOLOR);
