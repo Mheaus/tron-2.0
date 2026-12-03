@@ -211,8 +211,9 @@ void CHUDLightCycle::Render()
 
 	SetRenderState();
 
-	// Retail prints the speed of the cycle with %d, and 0 after a crash.
-	int nSpeed = cycleMgr.IsLocalCrashed() ? 0 : (int)cycleMgr.GetLocalSpeed();
+	// Retail CSHELL 0x1002fca9 prints the speed of the cycle with %d. It prints "0" after a crash and while the
+	// IntroFX of the player plays.
+	int nSpeed = (cycleMgr.IsLocalCrashed() || cycleMgr.IsLocalHeld()) ? 0 : (int)cycleMgr.GetLocalSpeed();
 	if (m_pSpeedStr && nSpeed != m_nShownSpeed)
 	{
 		char szSpeed[16];
