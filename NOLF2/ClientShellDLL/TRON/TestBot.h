@@ -334,6 +334,7 @@ class CTestBot
 		int						DiscImpacts() const;
 		std::string				ClipText(const std::string& sName) const;
 		std::string				UseGainText(const Command& cmd) const;
+		bool					HasDisc() const;
 		std::string	FightCounts() const;
 		// guard on: a walk stops while an enemy can shoot the player, and the fight runs first.
 		void	UpdateGuard();

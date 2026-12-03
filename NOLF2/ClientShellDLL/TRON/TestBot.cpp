@@ -501,7 +501,8 @@ void CTestBot::UpdateGuard()
 			}
 			float fHealth = 0.0f;
 			int nSees = 0;
-			if (sShooter.empty() && sscanf(sLine.c_str(), "F %127s %f %f %f %d %f", szName, &vPos.x, &vPos.y, &vPos.z, &nSees, &fHealth) == 6 && nSees && fHealth > 0.0f)
+			// Only the disc destroys a Finder: without it, a stop under its fire only adds hits.
+			if (sShooter.empty() && sscanf(sLine.c_str(), "F %127s %f %f %f %d %f", szName, &vPos.x, &vPos.y, &vPos.z, &nSees, &fHealth) == 6 && nSees && fHealth > 0.0f && HasDisc())
 			{
 				LTVector vPlayer, vPlayerDims;
 				GetPlayerPos(vPlayer, vPlayerDims);
@@ -5093,4 +5094,14 @@ std::string CTestBot::UseGainText(const Command& cmd) const
 	int nHealth = (int)g_pPlayerStats->GetHealth(), nEnergy = (int)g_pPlayerStats->GetEnergy();
 	if (nHealth == cmd.nUseHealth && nEnergy == cmd.nUseEnergy) return "";
 	return Format(": health %d -> %d, energy %d -> %d", cmd.nUseHealth, nHealth, cmd.nUseEnergy, nEnergy);
+}
+
+bool CTestBot::HasDisc() const
+{
+	for (int i = 0; i < g_pWeaponMgr->GetNumWeapons(); ++i)
+	{
+		const WEAPON* w = g_pWeaponMgr->GetWeapon(i);
+		if (w && !strcmp(w->szName, "Disc") && g_pPlayerStats->HaveWeapon((uint8)i) && g_pTronPlayerStats->IsWeaponAvailable((uint8)i)) return true;
+	}
+	return false;
 }
