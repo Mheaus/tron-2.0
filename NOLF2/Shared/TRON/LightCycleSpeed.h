@@ -28,7 +28,8 @@ class CLightCycleSpeed
 		// LightCycles.txt: a zone overrides the other speeds; manual accel, wall accel and brake add together.
 		float	Update(float fFrameTime, bool bAccel, bool bBrake, bool bNearWall, LightCycleZone eZone);
 
-		// A turn costs a part of the speed above the base speed.
+		// Retail OBJECT.LTO 0x100bc987 and CSHELL 0x100ff197: a turn cuts TurnSpeedLossPercent of the speed above
+		// MinSpeed. A cycle under a Turbo Curse or in a zone keeps its speed.
 		void	OnTurn();
 
 		// The turbo powerup: MaxTurboSpeed at TurboAccelRate for fDuration seconds.
@@ -51,6 +52,8 @@ class CLightCycleSpeed
 		float				m_fTurboLeft;
 		float				m_fCurseLeft;
 		float				m_fSpeed;
+		float				m_fTurnSub;
+		LightCycleZone		m_eZone;
 };
 
 #endif // __LIGHT_CYCLE_SPEED_H__

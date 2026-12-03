@@ -371,8 +371,12 @@ void AILightCycle::Start(bool bRezIn)
 
 	if (s_bDebug)
 	{
-		g_pLTServer->CPrint("LTCYCLE ai %s start color=%s level behavior=%d goforward=%d speed=%.0f heading=%d half length=%.1f", GetObjectName(m_hObject),
-			pColor ? pColor->szName : "?", (int)m_nLevelBehavior, (int)m_bGoForward, m_Speed.GetValues().fBaseSpeed, m_nHeading, m_fHalfLength);
+		int nDifficulty = g_pGameServerShell ? (int)g_pGameServerShell->GetDifficulty() : -1;
+		g_pLTServer->CPrint("LTCYCLE ai %s start color=%s level behavior=%d goforward=%d speed=%.0f min=%.0f turn loss=%.2f heading=%d half length=%.1f"
+			" difficulty=%d factor=%.2f gate=%.1f", GetObjectName(m_hObject),
+			pColor ? pColor->szName : "?", (int)m_nLevelBehavior, (int)m_bGoForward, m_Speed.GetValues().fBaseSpeed, m_Speed.GetValues().fMinSpeed,
+			m_Speed.GetValues().fTurnSpeedLossPercent, m_nHeading, m_fHalfLength, nDifficulty, GetDifficultyFactor(),
+			GetDifficultyFactor() * m_fHalfLength);
 	}
 }
 

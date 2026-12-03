@@ -30,13 +30,15 @@ LightCycleZone GetLightCycleZone(ILTCSBase* pBase, const LTVector& vPoint)
 CLightCycleSpeed::CLightCycleSpeed()
 {
 	memset(&m_Values, 0, sizeof(m_Values));
-	m_fManualAdd = m_fWallAdd = m_fBrakeSub = m_fZoneAdd = m_fTurboAdd = m_fTurboLeft = m_fCurseLeft = m_fSpeed = 0.0f;
+	m_fManualAdd = m_fWallAdd = m_fBrakeSub = m_fZoneAdd = m_fTurboAdd = m_fTurboLeft = m_fCurseLeft = m_fSpeed = m_fTurnSub = 0.0f;
+	m_eZone = kLightCycleZone_None;
 }
 
 void CLightCycleSpeed::Init(const LIGHTCYCLE_SPEEDS& speeds)
 {
 	m_Values = speeds;
-	m_fManualAdd = m_fWallAdd = m_fBrakeSub = m_fZoneAdd = m_fTurboAdd = m_fTurboLeft = m_fCurseLeft = 0.0f;
+	m_fManualAdd = m_fWallAdd = m_fBrakeSub = m_fZoneAdd = m_fTurboAdd = m_fTurboLeft = m_fCurseLeft = m_fTurnSub = 0.0f;
+	m_eZone = kLightCycleZone_None;
 	m_fSpeed = m_Values.fBaseSpeed;
 }
 
@@ -71,7 +73,15 @@ float CLightCycleSpeed::Update(float fFrameTime, bool bAccel, bool bBrake, bool 
 	}
 	fNormal += m_fTurboAdd;
 
+	// Retail has one speed: after a turn it climbs back at the rate of the speed update (OBJECT.LTO 0x100bc9c1..0x100bcc51).
+	float fRecoverRate = (bAccel ? m_Values.fTurboAccelRate : 0.0f) + (bNearWall ? m_Values.fMaxWallAccelRate : 0.0f);
+	if (m_fTurboLeft > 0.0f) fRecoverRate = m_Values.fTurboAccelRate;
+	if (fRecoverRate <= 0.0f) fRecoverRate = m_Values.fNormalAccelRate;
+	m_fTurnSub = LTMAX(0.0f, m_fTurnSub - fRecoverRate * fFrameTime);
+	fNormal = LTMAX(LTMIN(fNormal, m_Values.fMinSpeed), fNormal - m_fTurnSub);
+
 	// The zone adds the difference to the zone speed. Out of the zone, the normal rates bring the cycle back.
+	m_eZone = eZone;
 	const LIGHTCYCLE_GLOBALS& globals = CLightCycleButeMgr::Instance()->GetGlobals();
 	if (eZone == kLightCycleZone_Speed)
 	{
@@ -92,11 +102,7 @@ float CLightCycleSpeed::Update(float fFrameTime, bool bAccel, bool bBrake, bool 
 
 void CLightCycleSpeed::OnTurn()
 {
-	float fKeep = 1.0f - m_Values.fTurnSpeedLossPercent;
-	m_fManualAdd *= fKeep;
-	m_fWallAdd *= fKeep;
-	if (m_fZoneAdd > 0.0f)
-	{
-		m_fZoneAdd *= fKeep;
-	}
+	if (m_fCurseLeft > 0.0f || m_eZone != kLightCycleZone_None) return;
+	float fAboveMin = m_fSpeed - m_Values.fMinSpeed;
+	if (fAboveMin > 0.0f) m_fTurnSub += fAboveMin * m_Values.fTurnSpeedLossPercent;
 }

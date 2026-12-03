@@ -4274,7 +4274,8 @@ LTBOOL CVehicleMgr::OnCommandOn(int command)
 				cycleMgr.ToggleCameraView();
 			}
 			// Retail CSHELL 0x10120e2c: no turn until the IntroFX of the player ends.
-			if ((bLeft || bRight) && !cycleMgr.IsLocalCrashed() && !cycleMgr.IsLocalHeld())
+			// Retail 0x10120def: one turn per frame. The move of the next frame clears m_bTurned.
+			if ((bLeft || bRight) && !m_bTurned && !cycleMgr.IsLocalCrashed() && !cycleMgr.IsLocalHeld())
 			{
 				LTVector vPos, vDims;
 				g_pLTClient->GetObjectPos(g_pMoveMgr->GetObject(), &vPos);
