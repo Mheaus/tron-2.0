@@ -126,8 +126,13 @@ void CProjectileBall::BecomeProximityBomb( CollisionRecord const& rec )
 	{
 		LTVector vPos;
 		g_pLTServer->GetObjectPos( m_hObject, &vPos );
-		g_pLTServer->CPrint( "LTGRENADE stick pos=(%.0f %.0f %.0f) n=(%.2f %.2f %.2f) flight=%.3f arm=%.1f fx=%s t=%.3f",
-			vPos.x, vPos.y, vPos.z, vNormal.x, vNormal.y, vNormal.z, g_pLTServer->GetTime() - m_fStartTime,
+		char szName[ 64 ] = "";
+		if( rec.hObject )
+		{
+			g_pLTServer->GetObjectName( rec.hObject, szName, sizeof( szName ));
+		}
+		g_pLTServer->CPrint( "LTGRENADE stick obj=%s pos=(%.0f %.0f %.0f) n=(%.2f %.2f %.2f) flight=%.3f arm=%.1f fx=%s t=%.3f",
+			szName, vPos.x, vPos.y, vPos.z, vNormal.x, vNormal.y, vNormal.z, g_pLTServer->GetTime() - m_fStartTime,
 			pData->fProximitySecondsToArm, pData->szProximityBombEffectName, g_pLTServer->GetTime() );
 	}
 }
