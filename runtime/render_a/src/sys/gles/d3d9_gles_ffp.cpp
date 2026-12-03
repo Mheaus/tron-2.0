@@ -303,17 +303,26 @@ bool OpReadsMissingTexture(int op, int arg0, int arg1, int arg2)
 }
 
 // The texture read of stage i with the coordinates of the stage, or the Direct3D value of a stage without a texture.
+bool IsBumpOp(int op) { return op == D3DTOP_BUMPENVMAP || op == D3DTOP_BUMPENVMAPLUMINANCE; }
+
+// After a bump env-map stage, DXVK projects the coordinates first, then adds the bump offset (bump<n-1>).
 std::string SampleExpr(const FFPKey &k, int i)
 {
     const std::string n = S(i);
+    const bool bAfterBump = i > 0 && k.numStages > i - 1 && IsBumpOp(k.colorOp[i - 1]) && !k.psHash;
+    const std::string offset = bAfterBump ? " + vec2(dot(uBumpMat" + S(i - 1) + ".xy, bump" + S(i - 1) + ".xy), dot(uBumpMat" + S(i - 1) + ".zw, bump" + S(i - 1) + ".xy))" : "";
     if (k.texType[i] == 2)
+    {
+        if (bAfterBump)
+            return "texture(uSampler" + n + ", vec3(vTex" + n + ".xy" + offset + ", vTex" + n + ".z), uLodBias" + n + ")";
         return "texture(uSampler" + n + ", vTex" + n + ".xyz, uLodBias" + n + ")";
+    }
     if (k.texType[i] == 1)
     {
         const int count = k.texTransform[i] & 0xFF;
         if ((k.texTransform[i] & D3DTTFF_PROJECTED) && count >= 2)
-            return "texture(uSampler" + n + ", vTex" + n + ".xy / vTex" + n + "[" + S(count - 1) + "], uLodBias" + n + ")";
-        return "texture(uSampler" + n + ", vTex" + n + ".xy, uLodBias" + n + ")";
+            return "texture(uSampler" + n + ", vTex" + n + ".xy / vTex" + n + "[" + S(count - 1) + "]" + offset + ", uLodBias" + n + ")";
+        return "texture(uSampler" + n + ", vTex" + n + ".xy" + offset + ", uLodBias" + n + ")";
     }
     return "vec4(0.0, 0.0, 0.0, 1.0)";
 }
@@ -399,6 +408,8 @@ std::string GenFragmentShader(const FFPKey &k)
     for (int i = 0; i < k.numStages; ++i)
     {
         s += "uniform vec4 uConst" + S(i) + ";\n";
+        if (IsBumpOp(k.colorOp[i]))
+            s += "uniform vec4 uBumpMat" + S(i) + ";\nuniform vec2 uBumpLum" + S(i) + ";\n";
         if (k.texType[i])
         {
             s += "in vec4 vTex" + S(i) + ";\n";
@@ -412,9 +423,22 @@ std::string GenFragmentShader(const FFPKey &k)
     for (int i = 0; i < k.numStages; ++i)
     {
         std::string n = S(i);
-        if (StageUsesTexture(k, i))
-            s += "  vec4 tex" + n + " = " + SampleExpr(k, i) + ";\n";
         int cop = k.colorOp[i], aop = k.alphaOp[i];
+        if (StageUsesTexture(k, i) || IsBumpOp(cop))
+            s += "  vec4 tex" + n + " = " + SampleExpr(k, i) + ";\n";
+        if (i > 0 && k.colorOp[i - 1] == D3DTOP_BUMPENVMAPLUMINANCE && (StageUsesTexture(k, i) || IsBumpOp(cop)))
+            s += "  tex" + n + " *= clamp(bump" + S(i - 1) + ".z * uBumpLum" + S(i - 1) + ".x + uBumpLum" + S(i - 1) + ".y, 0.0, 1.0);\n";
+        if (IsBumpOp(cop))
+        {
+            // As DXVK: the bump stage keeps the colour of current (or temp) and gives its texture to the next stage.
+            s += "  vec4 bump" + n + " = tex" + n + ";\n";
+            if (aop == D3DTOP_DISABLE || IsBumpOp(aop))
+                continue;
+            const std::string dst = k.resultArg[i] == D3DTA_TEMP ? "temp" : "current";
+            s += "  " + dst + ".a = clamp(" + OpExpr(aop, i, ArgAlpha(k.alphaArg0[i], i), ArgAlpha(k.alphaArg1[i], i), ArgAlpha(k.alphaArg2[i], i),
+                                                   ArgAlpha(k.alphaArg1[i], i), false) + ", 0.0, 1.0);\n";
+            continue;
+        }
         // Without a texture, a channel whose op reads the texture passes current through, as Wine does
         // (MSDN: the missing texture argument defaults to D3DTA_DIFFUSE). A colour-only GUI quad keeps its colour.
         bool bColorPass = !k.texType[i] && OpReadsMissingTexture(cop, k.colorArg0[i], k.colorArg1[i], k.colorArg2[i]);
@@ -569,6 +593,8 @@ bool FFPCache::Finish(FFPProgram *p, const FFPKey &key)
         p->uTexStageConst[i] = loc("uConst" + n);
         p->uLodBias[i] = loc("uLodBias" + n);
         p->uPSConst[i] = loc("uPsC[" + n + "]");
+        p->uBumpMat[i] = loc("uBumpMat" + n);
+        p->uBumpLum[i] = loc("uBumpLum" + n);
         p->uLightDiffuse[i] = loc("uLightDiffuse" + n);
         p->uLightSpecular[i] = loc("uLightSpecular" + n);
         p->uLightAmbient[i] = loc("uLightAmbient" + n);

@@ -1444,7 +1444,7 @@ HRESULT STDMETHODCALLTYPE Device::ValidateDevice(DWORD *pNumPasses)
     for (int i = 0; i < 8 && m_tss[i][D3DTSS_COLOROP] != D3DTOP_DISABLE; ++i)
     {
         DWORD cop = m_tss[i][D3DTSS_COLOROP], aop = m_tss[i][D3DTSS_ALPHAOP];
-        if (cop == D3DTOP_BUMPENVMAP || cop == D3DTOP_BUMPENVMAPLUMINANCE || cop == D3DTOP_PREMODULATE)
+        if (cop == D3DTOP_PREMODULATE)
             return D3DERR_UNSUPPORTEDCOLOROPERATION;
         if (aop == D3DTOP_BUMPENVMAP || aop == D3DTOP_BUMPENVMAPLUMINANCE || aop == D3DTOP_PREMODULATE)
             return D3DERR_UNSUPPORTEDALPHAOPERATION;
@@ -1933,6 +1933,14 @@ void Device::SetUniforms(FFPProgram *p, const FFPKey &k)
         SetMat(p, p->uTexMatrix[i], m_texMat[i]);
         const float lodBias = DW2F(m_samp[i][D3DSAMP_MIPMAPLODBIAS]);
         SetVec(p, p->uLodBias[i], 1, &lodBias);
+        if (p->uBumpMat[i] >= 0)
+        {
+            const DWORD *t = m_tss[i];
+            SetVec4(p, p->uBumpMat[i], DW2F(t[D3DTSS_BUMPENVMAT00]), DW2F(t[D3DTSS_BUMPENVMAT10]), DW2F(t[D3DTSS_BUMPENVMAT01]),
+                    DW2F(t[D3DTSS_BUMPENVMAT11]));
+            const float lum[2] = {DW2F(t[D3DTSS_BUMPENVLSCALE]), DW2F(t[D3DTSS_BUMPENVLOFFSET])};
+            SetVec(p, p->uBumpLum[i], 2, lum);
+        }
         if (p->uTexStageConst[i] >= 0)
         {
             ColorToVec(m_tss[i][D3DTSS_CONSTANT], v);

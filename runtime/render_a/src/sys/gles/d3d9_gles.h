@@ -325,7 +325,7 @@ struct FFPProgram
     GLint uTFactor, uAlphaRef, uFogColor, uFogParams, uTexStageConst[8];
     GLint uGlobalAmbient, uMatDiffuse, uMatAmbient, uMatSpecular, uMatEmissive, uMatPower;
     GLint uLightDiffuse[8], uLightSpecular[8], uLightAmbient[8], uLightPos[8], uLightDir[8], uLightAtt[8], uLightSpot[8];
-    GLint uBumpEnv[8];
+    GLint uBumpMat[8], uBumpLum[8];
     GLint uLodBias[8];
     GLint uPSConst[8];
     GLint uInvViewport;

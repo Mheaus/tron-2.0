@@ -168,6 +168,21 @@ void Surface::Upload(const RECT *pRect)
         else
             glTexSubImage2D(m_glTexTarget, m_nLevel, 0, 0, m_nWidth, m_nHeight, GL_RGBA, GL_UNSIGNED_BYTE, rgba.data());
     }
+    else if (m_format == D3DFMT_X8L8V8U8)
+    {
+        std::vector<float> uvl((size_t)m_nWidth * m_nHeight * 4);
+        for (UINT y = 0; y < m_nHeight; ++y)
+            for (UINT x = 0; x < m_nWidth; ++x)
+            {
+                const uint8_t *s = &m_data[(size_t)y * m_nPitch + x * 4];
+                float *d = &uvl[((size_t)y * m_nWidth + x) * 4];
+                d[0] = std::max((int8_t)s[0] / 127.0f, -1.0f);
+                d[1] = std::max((int8_t)s[1] / 127.0f, -1.0f);
+                d[2] = s[2] / 255.0f;
+                d[3] = 1.0f;
+            }
+        glTexSubImage2D(m_glTexTarget, m_nLevel, 0, 0, m_nWidth, m_nHeight, GL_RGBA, GL_FLOAT, uvl.data());
+    }
     else
     {
         glTexSubImage2D(m_glTexTarget, m_nLevel, 0, 0, m_nWidth, m_nHeight, info.format, info.type, m_data.data());
