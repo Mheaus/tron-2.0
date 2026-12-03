@@ -318,6 +318,9 @@ std::string TestBotThreats::DescribeCover(CPlayerObj* pPlayer, float fRadius)
 	HCLASS hCover = g_pLTServer->GetClass("AINodeCover");
 	std::vector<HOBJECT> aNodes;
 	if (hCover) ForEachObject(hCover, aNodes);
+	static HCLASS s_hFinder = g_pLTServer->GetClass("Finder");
+	std::vector<HOBJECT> aFinders;
+	if (s_hFinder) ForEachObject(s_hFinder, aFinders);
 	for (size_t i = 0; i < aNodes.size(); ++i)
 	{
 		AINode* pNode = (AINode*)g_pLTServer->HandleToObject(aNodes[i]);
@@ -327,6 +330,14 @@ std::string TestBotThreats::DescribeCover(CPlayerObj* pPlayer, float fRadius)
 		vHead.y += 24.0f;
 		bool bSeen = false;
 		for (size_t h = 0; h < aHostiles.size() && !bSeen; ++h) bSeen = ClearLine(aHostiles[h].vEye, vHead, pPlayer->m_hObject);
+		for (size_t f = 0; f < aFinders.size() && !bSeen; ++f)
+		{
+			CScanner* pFinder = (CScanner*)g_pLTServer->HandleToObject(aFinders[f]);
+			if (!pFinder || !IsVisible(aFinders[f]) || pFinder->GetDestructible()->IsDead()) continue;
+			LTVector vFinder;
+			g_pLTServer->GetObjectPos(aFinders[f], &vFinder);
+			bSeen = vFinder.Dist(vHead) < pFinder->GetSenseDistance(kSense_SeeEnemy) && ClearLine(vFinder, vHead, aFinders[f]);
+		}
 		if (!bSeen) AppendF(s, "C %s %.0f %.0f %.0f\n", NameOf(aNodes[i]).c_str(), pNode->GetPos().x, pNode->GetPos().y, pNode->GetPos().z);
 	}
 	return s;
