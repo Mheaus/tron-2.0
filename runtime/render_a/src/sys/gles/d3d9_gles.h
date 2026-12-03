@@ -495,6 +495,8 @@ public:
     void ForgetSurface(Surface *pSurface);
     void ForgetTexture(GLTextureObject *pTexture);
     void UnbindBuffer(VertexBuffer *pVB, IndexBuffer *pIB);
+    // A write to the back buffer texture outside a draw: the next draw copies it to the multisampled buffer.
+    void BackBufferWritten(Surface *pSurface) { if (m_msFBO && pSurface == m_pBackBuffer) m_bMSStale = true; }
 
 private:
     void SetDefaultStates();
@@ -567,6 +569,20 @@ private:
     GLuint m_scaledCopyTex = 0, m_scaledCopyFBO = 0;
     UINT m_scaledCopyW = 0, m_scaledCopyH = 0;
     void ScaledCopyTarget(UINT w, UINT h);
+
+    // MSAA: with a MultiSampleType of 2 or more, draws to the back buffer go to multisampled render buffers.
+    // A read of the back buffer texture resolves them first (FramebufferFor).
+    GLsizei m_nSamples = 0;
+    GLuint m_msColorRB = 0, m_msDepthRB = 0, m_msFBO = 0, m_msFBONoDepth = 0;
+    bool m_bMSDirty = false; // the multisampled buffer has draws that the texture lacks
+    bool m_bMSStale = false; // the texture has writes that the multisampled buffer lacks
+    GLuint m_msCopyProg = 0, m_msCopyVAO = 0;
+    bool CreateMultisampleBuffers();
+    void DestroyMultisampleBuffers();
+    void ResolveMultisample();
+    void CopyBackBufferToMultisample();
+    GLuint FramebufferForPair(Surface *pColor, Surface *pDepth);
+    void MarkDraw() { if (m_msFBO && m_pRenderTarget == m_pBackBuffer) m_bMSDirty = true; }
 };
 
 GLTextureObject *AsGLTexture(IDirect3DBaseTexture9 *pTexture);

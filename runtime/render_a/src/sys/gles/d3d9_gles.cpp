@@ -430,6 +430,13 @@ HRESULT Direct3D9::CheckDeviceMultiSampleType(UINT, D3DDEVTYPE, D3DFORMAT, BOOL,
 {
     if (pQualityLevels)
         *pQualityLevels = 1;
+    // As DXVK: a power of two up to the sample count of the GPU. Before the device exists, ANGLE on Metal has 4.
+    GLint nMax = 4;
+    if (SDL_GL_GetCurrentContext())
+        glGetIntegerv(GL_MAX_SAMPLES, &nMax);
+    const int n = (int)MultiSampleType;
+    if (n >= 2 && n <= nMax && (n & (n - 1)) == 0)
+        return D3D_OK;
     return MultiSampleType == D3DMULTISAMPLE_NONE ? D3D_OK : D3DERR_NOTAVAILABLE;
 }
 

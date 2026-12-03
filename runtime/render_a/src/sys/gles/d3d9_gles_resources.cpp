@@ -187,6 +187,7 @@ void Surface::Upload(const RECT *pRect)
     {
         glTexSubImage2D(m_glTexTarget, m_nLevel, 0, 0, m_nWidth, m_nHeight, info.format, info.type, m_data.data());
     }
+    m_pDevice->BackBufferWritten(this);
     CheckGL("Surface::Upload");
     FrameStats &stats = CurrentFrameStats();
     ++stats.nUploads;
