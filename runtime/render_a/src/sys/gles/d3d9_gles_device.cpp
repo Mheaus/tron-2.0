@@ -855,8 +855,7 @@ bool Device::CreateMultisampleBuffers()
         return false;
     }
     Log("multisampling: %d samples on a %dx%d back buffer", (int)m_nSamples, (int)w, (int)h);
-    m_bMSDirty = false;
-    m_bMSStale = true;
+    m_bMSDirty = m_bMSStale = false;
     return true;
 }
 
@@ -876,11 +875,18 @@ void Device::ResolveMultisample()
 {
     if (!m_msFBO || !m_bMSDirty)
         return;
+    // The callers bind the other framebuffer target before they call FramebufferFor, so keep both bindings.
+    GLint prevDraw = 0, prevRead = 0;
+    glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &prevDraw);
+    glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &prevRead);
+    const GLuint texFBO = FramebufferForPair(m_pBackBuffer, nullptr);
     const GLsizei w = m_pBackBuffer->PixelWidth(), h = m_pBackBuffer->PixelHeight();
     glBindFramebuffer(GL_READ_FRAMEBUFFER, m_msFBONoDepth);
-    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, FramebufferForPair(m_pBackBuffer, nullptr));
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, texFBO);
     glDisable(GL_SCISSOR_TEST);
     glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, (GLuint)prevDraw);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, (GLuint)prevRead);
     m_bMSDirty = false;
     m_bFixedStateDirty = true;
     CheckGL("ResolveMultisample");
