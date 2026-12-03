@@ -4312,6 +4312,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		}
 	}
 	// A patch routine gives while the activate key is down and stays in the list: the retreat holds the key until it stops.
+	// It stops when it is empty (it then leaves the list) or when the player is full: the fight can use it again later.
 	bool bFilling = false;
 	if (m_Fight.bRetreat && m_Fight.fAtItem >= 0.0f)
 	{
@@ -4322,7 +4323,6 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		if (!bFilling && m_Fight.fItemRise >= m_Fight.fAtItem)
 		{
 			Log(cmd.sId, "info", Format("used %s: health %d -> %u of %u, energy %d -> %u", m_Fight.sRetreatTo.c_str(), m_Fight.nItemHealth, nHealth, nMax, m_Fight.nItemEnergy, g_pPlayerStats->GetEnergy()));
-			m_Fight.mapBadItems[m_Fight.sRetreatTo] = true;
 			m_Fight.bRetreat = false;
 			cmd.move.eState = Mover::kIdle;
 		}
