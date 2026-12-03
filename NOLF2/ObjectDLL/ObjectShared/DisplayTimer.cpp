@@ -187,10 +187,14 @@ uint32 DisplayTimer::EngineMessageFn(uint32 messageID, void *pData, LTFLOAT fDat
 
 			uint32 dwRet = BaseClass::EngineMessageFn(messageID, pData, fData);
 
+			// Retail Tron sends the time only from Load, and only for a timer with a duration.
+			// The HUD has one timer: a send from an idle timer clears the time of a running timer.
+#ifndef _TRONBUILD
 			// We need to reset our sfx message since values
 			// could have changed across save versions.
 			
 			UpdateClients( );
+#endif
 			
 			return dwRet;
 		}
