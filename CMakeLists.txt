@@ -42,7 +42,10 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED 17)
 
 # The build generates sources with Node.js scripts (the string table of CRes, the D3D9 shim base classes).
-find_program(NODE_EXECUTABLE NAMES node nodejs REQUIRED NO_CMAKE_FIND_ROOT_PATH)
+find_program(NODE_EXECUTABLE NAMES node nodejs NO_CMAKE_FIND_ROOT_PATH)
+if(NOT NODE_EXECUTABLE)
+    message(FATAL_ERROR "Node.js not found: the build needs node to generate sources")
+endif()
 
 # The code assumes a signed char, as on x86. arm64 makes char unsigned by default.
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
