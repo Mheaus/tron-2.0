@@ -2580,6 +2580,12 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 					cmd.fStageTime = fNow;
 					return kRunning;
 				}
+				// A bin opens no window after its last download.
+				if (fNow - cmd.fStageTime > 8.0f && cmd.nChosenSlot >= 0)
+				{
+					sResult = Format("downloaded slot %d from %s before a guard fight; the bin opens no window now", cmd.nChosenSlot + 1, cmd.sTarget.c_str());
+					return kOk;
+				}
 				if (fNow - cmd.fStageTime > 8.0f)
 				{
 					sResult = "no archive bin window after the activation of " + cmd.sTarget;
