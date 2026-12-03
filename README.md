@@ -56,11 +56,11 @@ Read [docs/building.md](docs/building.md) first. Short version:
 
 ## Licences
 
-- **Engine and game code.** The source comes from the LithTech Jupiter Extended source release
-  (PC Enterprise Edition, build 69) that Touchdown Entertainment published. That release included
-  the game code of Tron 2.0 and No One Lives Forever 2. The release was described as a GPL release;
-  the repository has no other licence file for this code. `sdk/Legal.txt` holds the original notices.
-  LithTech is a trademark of LithTech, Inc. Tron is a trademark of Disney.
+- **Engine and game code.** The source comes from what the earlier fork called "the apparent GPL
+  release of the Jupiter Ex engine before Touchdown Entertainment disappeared": the PC Enterprise
+  Edition, build 69, with the game code of Tron 2.0 and No One Lives Forever 2. The repository has no
+  licence file for this code. `sdk/Legal.txt` holds the original notices. LithTech is a
+  trademark of LithTech, Inc. Tron is a trademark of Disney.
 - **FFmpeg.** The startup movies use FFmpeg 9.1 with the Bink decoders only, under the LGPL 2.1 or
   later, built as shared libraries without `--enable-gpl` or `--enable-nonfree`
   (`docker/linux/ffmpeg-bink.sh`). The build downloads the release tarball and checks its hash; the
