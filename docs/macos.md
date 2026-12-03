@@ -246,11 +246,11 @@ except with `setpos`.
 
 ### Driver
 
-`tools/tron/testbot.mjs` starts a silent game (`ALSOFT_DRIVERS=null`, `LT_NO_RAISE=1`), sends a script of
+`tools/test/testbot.mjs` starts a silent game (`ALSOFT_DRIVERS=null`, `LT_NO_RAISE=1`), sends a script of
 commands and waits for the result of each one. It stops at the first failure and stops the game at the end. The command file appears whole, by a rename, after the bot took the last one: a line appended while the bot reads the file would be lost.
 
 ```sh
-node tools/tron/testbot.mjs --rundir /tmp/run --world m01-01 --out /tmp/out script.txt
+node tools/test/testbot.mjs --rundir /tmp/run --world m01-01 --out /tmp/out script.txt
 ```
 
 `--attach <command file>` drives a game that runs already, `--timescale <n>` speeds the game up, and

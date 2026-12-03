@@ -1,7 +1,7 @@
 #!/bin/bash
 # Usage (in the container): tron-bot.sh <run dir> [Lithtech arguments...]
 # Starts the game on a virtual X display with Mesa software Vulkan (lavapipe), for the test bot driver:
-#   node tools/tron/testbot.mjs --docker arm64|amd64 ...
+#   node tools/test/testbot.mjs --docker arm64|amd64 ...
 # The driver passes LT_TESTBOT and the other variables, and mounts the repository at its host path.
 set -uo pipefail
 rundir=$1

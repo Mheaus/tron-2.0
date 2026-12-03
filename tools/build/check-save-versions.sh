@@ -1,5 +1,5 @@
 #!/bin/bash
-# Usage: tools/tron/check-save-versions.sh [base ref] [--fix]
+# Usage: tools/build/check-save-versions.sh [base ref] [--fix]
 # Checks that the save version list of the base ref (default tron-linux) is the start of the list
 # in the working tree, so that the versions of the base keep their numbers. Prints the numbers.
 # A "git merge tron-linux" into a branch puts the lines of the branch before the new lines of
@@ -44,7 +44,7 @@ prefix=$(printf '%s\n' "$head_lines" | grep . | awk -v n="$n_base" 'NR <= n')
 if [ "$prefix" != "$base_lines" ]; then
     if [ "$fix" = 0 ]; then
         echo "error: the entries of $base are not first in $list: the numbers of $base change." >&2
-        echo "Run: tools/tron/check-save-versions.sh $base --fix" >&2
+        echo "Run: tools/build/check-save-versions.sh $base --fix" >&2
         exit 1
     fi
     {
