@@ -512,9 +512,9 @@ void CGrenade::BounceFromRecord( CollisionRecord const& rec )
 
 	if ( GrenadeDebug() )
 	{
-		g_pLTServer->CPrint( "LTGRENADE bounce obj=%s surf=%d n=(%.2f %.2f %.2f) pos=(%.0f %.0f %.0f) vel=(%.0f %.0f %.0f) rest=%d t=%.3f",
+		g_pLTServer->CPrint( "LTGRENADE bounce obj=%s surf=%d n=(%.2f %.2f %.2f) pos=(%.0f %.0f %.0f) vel=(%.0f %.0f %.0f) rest=%d flight=%.3f t=%.3f",
 			GrenadeObjectName( hObj ), (int)m_eLastHitSurface, vNormal.x, vNormal.y, vNormal.z, vPos.x, vPos.y, vPos.z,
-			vVel.x, vVel.y, vVel.z, bRest ? 1 : 0, g_pLTServer->GetTime() );
+			vVel.x, vVel.y, vVel.z, bRest ? 1 : 0, g_pLTServer->GetTime() - m_fStartTime, g_pLTServer->GetTime() );
 	}
 }
 
