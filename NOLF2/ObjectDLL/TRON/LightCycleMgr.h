@@ -143,6 +143,8 @@ class CLightCycleMgr
 			// LT_DEBUG_LIGHTCYCLE: the time of the add, and the first move after it.
 			float				fStartTime;
 			bool				bMoveLogged;
+			LTVector			vRestPoint;
+			float				fRestTime;
 			// LT_DEBUG_LIGHTCYCLE: the last corner and the speed sample.
 			float				fLastCornerTime;
 			LTVector			vLastCorner;
