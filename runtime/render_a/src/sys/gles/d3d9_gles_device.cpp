@@ -199,6 +199,10 @@ bool Device::Init()
     glGenBuffers(1, &m_upIBO);
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_upIBO);
     glGenSamplers(8, m_samplers);
+    if (HasExtension("GL_EXT_texture_filter_anisotropic"))
+        glGetFloatv(GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT, &m_fMaxAnisotropy);
+    else
+        Log("no GL_EXT_texture_filter_anisotropic: an anisotropic filter samples linear");
     // Direct3D front faces are clockwise with y up. The shim negates y, so GL sees them counter-clockwise.
     glFrontFace(GL_CCW);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
@@ -1805,8 +1809,12 @@ void Device::ApplySamplers(const FFPKey &k)
         glBindTexture(tex->m_glTarget, tex->m_glTex);
         const DWORD *s = m_samp[i];
         GLuint smp = m_samplers[i];
-        if (s[D3DSAMP_MINFILTER] > D3DTEXF_LINEAR || s[D3DSAMP_MAGFILTER] > D3DTEXF_LINEAR)
-            LogOnce("filter", "unsupported anisotropic or other filter: the shim filters linear");
+        if (s[D3DSAMP_MINFILTER] > D3DTEXF_ANISOTROPIC || s[D3DSAMP_MAGFILTER] > D3DTEXF_ANISOTROPIC)
+            LogOnce("filter", "unsupported pyramidal or gaussian filter: the shim filters linear");
+        // As DXVK: an anisotropic min or mag filter samples linear with MAXANISOTROPY (1 to 16) samples.
+        const bool bAniso = s[D3DSAMP_MINFILTER] == D3DTEXF_ANISOTROPIC || s[D3DSAMP_MAGFILTER] == D3DTEXF_ANISOTROPIC;
+        float aniso = bAniso ? (float)std::min<DWORD>(std::max<DWORD>(s[D3DSAMP_MAXANISOTROPY], 1), 16) : 1.0f;
+        aniso = std::min(aniso, std::max(m_fMaxAnisotropy, 1.0f));
         bool linMin = s[D3DSAMP_MINFILTER] >= D3DTEXF_LINEAR, linMag = s[D3DSAMP_MAGFILTER] >= D3DTEXF_LINEAR;
         GLenum minf;
         if (tex->m_nLevels <= 1 || s[D3DSAMP_MIPFILTER] == D3DTEXF_NONE)
@@ -1828,6 +1836,11 @@ void Device::ApplySamplers(const FFPKey &k)
         setParam(st.wrapS, GL_TEXTURE_WRAP_S, AddressMode(s[D3DSAMP_ADDRESSU]));
         setParam(st.wrapT, GL_TEXTURE_WRAP_T, AddressMode(s[D3DSAMP_ADDRESSV]));
         setParam(st.wrapR, GL_TEXTURE_WRAP_R, AddressMode(s[D3DSAMP_ADDRESSW]));
+        if (m_fMaxAnisotropy > 0.0f && st.aniso != aniso)
+        {
+            glSamplerParameterf(smp, GL_TEXTURE_MAX_ANISOTROPY_EXT, aniso);
+            st.aniso = aniso;
+        }
         float minLod = s[D3DSAMP_MAXMIPLEVEL] ? (float)s[D3DSAMP_MAXMIPLEVEL] : -1000.0f;
         if (st.minLod != minLod)
         {

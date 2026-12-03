@@ -551,7 +551,8 @@ private:
     GLuint m_curProgram = 0;
     uint32_t m_attribMask = 0;
     GLuint m_boundSampler[8] = {};
-    struct SamplerState { GLenum minf = 0, magf = 0, wrapS = 0, wrapT = 0, wrapR = 0; float minLod = -1.0f; } m_samplerState[8];
+    struct SamplerState { GLenum minf = 0, magf = 0, wrapS = 0, wrapT = 0, wrapR = 0; float minLod = -1.0f, aniso = 0.0f; } m_samplerState[8];
+    float m_fMaxAnisotropy = 0.0f; // 0 without EXT_texture_filter_anisotropic
     FFPCache m_ffp;
     uint64_t m_nFrame = 0;
     double m_fLastPresentMs = 0;
