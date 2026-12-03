@@ -7109,6 +7109,10 @@ void CAIHumanStateAttackFromVantage::UpdateAttacking()
 	// Never exit the state if an attack animation is in progress. 
 
 	LTBOOL bAnimLocked = GetAI()->GetAnimationContext()->IsLocked();
+#ifdef _TRONBUILD
+	// Retail 0x101ee0e4: a transition counts as a locked animation.
+	bAnimLocked = bAnimLocked || GetAI()->GetAnimationContext()->IsTransitioning();
+#endif
 
 	// Check to see if our vantage is still valid
 
@@ -7122,7 +7126,13 @@ void CAIHumanStateAttackFromVantage::UpdateAttacking()
 
 	EnumNodeStatus eVantageStatus = m_pVantageNode->GetStatus(GetAI()->GetPosition(), GetAI()->GetTarget()->GetObject());
 
-	if( ( kStatus_ThreatInsideRadius == eVantageStatus ) && 
+#ifdef _TRONBUILD
+	// Retail 0x101ee13a: the AI also leaves the node if the threat is outside the node FOV.
+	const bool bLeaveNode = ( kStatus_ThreatInsideRadius == eVantageStatus ) || ( kStatus_ThreatOutsideFOV == eVantageStatus );
+#else
+	const bool bLeaveNode = ( kStatus_ThreatInsideRadius == eVantageStatus );
+#endif
+	if( bLeaveNode && 
 		( !bAnimLocked ) &&
 		( !GetAI()->GetAIMovement()->IsMovementLocked() ) )
 	{
@@ -7135,6 +7145,13 @@ void CAIHumanStateAttackFromVantage::UpdateAttacking()
 	// Face target if hit tracking limit.
 
 	LTBOOL bFacingTarget = GetAI()->EnableNodeTracking( kTrack_AimAt, GetAI()->GetTarget()->GetObject() );
+#ifdef _TRONBUILD
+	// Retail 0x101ee185: at the limit of the node tracking, the AI turns its body to the target.
+	if( GetAI()->IsNodeTrackingAtLimit() )
+	{
+		GetAI()->FaceTarget();
+	}
+#endif
 
 	if ( m_pStrategyShoot->IsReloading() )
 	{
