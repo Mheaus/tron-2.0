@@ -15,6 +15,9 @@
 #include "AIUtils.h"
 #include "AnimationMgr.h"
 #include "VersionMgr.h"
+#include "CharacterMgr.h"
+#include "PlayerObj.h"
+#include "RelationMgr.h"
 
 DEFINE_AI_FACTORY_CLASS_SPECIFIC(Goal, CAIGoalRezIn, kGoal_RezIn);
 
@@ -65,6 +68,16 @@ void CAIGoalRezIn::ActivateGoal()
 	CAIGoalAbstractSearch::ActivateGoal();
 
 	m_pGoalMgr->LockGoal(this);
+
+	// Retail 0x101f3e40: without relation data for the player, the goal stays locked at importance 0.
+	CPlayerObj* pPlayer = g_pCharacterMgr->FindRandomPlayer();
+	if( pPlayer && !CRelationMgr::GetGlobalRelationMgr()->GetObjectRelationMgr( pPlayer->m_hObject ) )
+	{
+		g_pLTServer->CPrint("AI %s: the player has no relation data. The rez-in goal stops at importance 0.", m_pAI->GetName());
+		m_fCurImportance = 0.f;
+		return;
+	}
+
 	m_pAI->SetState( kState_HumanAnimate );
 	m_bStarted = false;
 	m_bHidAI = false;
@@ -161,7 +174,8 @@ void CAIGoalRezIn::FinishRezIn()
 	}
 
 	m_fCurImportance = s_fChaseImportance;
-	super::ActivateGoal();
+	AITRACE( AIShowGoals, ( m_pAI->m_hObject, "RezIn done: chase (%.2f)", m_fCurImportance ) );
+	ActivateChase();
 }
 
 void CAIGoalRezIn::ShowAI()
