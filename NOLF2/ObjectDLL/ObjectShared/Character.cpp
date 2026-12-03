@@ -4140,6 +4140,9 @@ void CCharacter::Load(ILTMessage_Read *pMsg)
 	LOAD_FLOAT(m_fFallVel);
     LOAD_BOOL(m_bUsingHitDetection);
 	m_pRelationMgr->Load(pMsg);
+#ifdef _TRONBUILD
+	m_pRelationMgr->LinkOwnerAfterLoad( m_hObject );
+#endif
 	LOAD_BYTE_CAST(m_ccCrosshair, CharacterClass);
 	LOAD_DWORD(m_dwFlags);
 	LOAD_TIME(m_fLastPainTime);
