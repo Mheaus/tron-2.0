@@ -3070,6 +3070,14 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			}
 			return m_Talkers.empty() ? kRunning : kOk;
 		}
+		if (sKind == "health")
+		{
+			const uint32 nWant = a.size() >= 2 ? (uint32)atoi(a[1].c_str()) : 1;
+			const uint32 nHealth = g_pPlayerStats->GetHealth();
+			if (nHealth < nWant) return kRunning;
+			sResult = Format("health %u", nHealth);
+			return kOk;
+		}
 		if (sKind == "still")
 		{
 			// The player stops moving, for example at the end of a lift ride.
