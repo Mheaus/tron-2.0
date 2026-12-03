@@ -446,6 +446,7 @@ export const SCENARIOS = {
       { wait: 2000, mark: true, click: [0.40, 0.337], hold: 400 },
       { waitFor: /screen: ScreenSingle/, since: 'mark', timeout: 10000 },
       { wait: 1000, press: ['ArrowDown', 'ArrowUp', 'Enter'] },
+      { wait: 1500, shot: 'rs-4a-difficulty', press: 'Enter' },
       { waitFor: /web reload: libObject.lto: relocations applied/, since: 'mark', timeout: 60000 },
       { waitFor: /input: the engine wants the pointer/, since: 'mark', timeout: 120000 },
       { wait: 30000, shot: 'rs-4-session3' },
