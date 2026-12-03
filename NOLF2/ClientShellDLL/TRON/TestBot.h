@@ -113,6 +113,10 @@ class CTestBot
 			double		fReal;		// a real time or a file time
 			int			nValue;
 			int			nChosenSlot;	// the slot that a download chose, or -1. A guard fight does not reset it.
+			int			nUseHealth;	// use: the health and the energy before the activation, for the result
+			int			nUseEnergy;
+			int			nUseLast;	// use: the health plus the energy at the last frame
+			float		fRiseTime;	// use: the last rise of the health or the energy
 			std::string	sValue;
 			size_t		nMsgSeen;
 			std::vector<float>	aClauseTimes;	// wait-for enemy: the last time that each clause was true
@@ -211,6 +215,9 @@ class CTestBot
 			int			nBlocks, nDodges, nRetreats, nShots;
 			bool		bRetreat;
 			std::string	sRetreatTo;
+			int			nItemHealth, nItemEnergy;	// the health and the energy at the start of the retreat, for the log
+			int			nItemLast;	// the health plus the energy at the last frame at the item
+			float		fItemRise;	// the last rise of the health or the energy at the item
 			float		fLastShot;
 			float		fDodgeUntil;
 			int			nDodgeSide;
@@ -326,6 +333,7 @@ class CTestBot
 		bool					BlocksDisc(const ThreatInfo& t) const;
 		int						DiscImpacts() const;
 		std::string				ClipText(const std::string& sName) const;
+		std::string				UseGainText(const Command& cmd) const;
 		std::string	FightCounts() const;
 		// guard on: a walk stops while an enemy can shoot the player, and the fight runs first.
 		void	UpdateGuard();

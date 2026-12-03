@@ -283,7 +283,10 @@ std::string TestBotThreats::Describe(CPlayerObj* pPlayer, float fRadius)
 		if (hClass) ForEachObject(hClass, aObjects);
 		for (size_t i = 0; i < aObjects.size(); ++i)
 		{
-			if (!IsVisible(aObjects[i])) continue;
+			// A patch routine has no model: it is not visible. Its use flag goes off when it is empty.
+			uint32 dwUser = 0;
+			g_pCommonLT->GetObjectFlags(aObjects[i], OFT_User, dwUser);
+			if (n == 0 ? !IsVisible(aObjects[i]) : !(dwUser & USRFLG_CAN_ACTIVATE)) continue;
 			LTVector vPos;
 			g_pLTServer->GetObjectPos(aObjects[i], &vPos);
 			if (vPos.Dist(vPlayer) > LTMAX(fRadius, 1500.0f)) continue;

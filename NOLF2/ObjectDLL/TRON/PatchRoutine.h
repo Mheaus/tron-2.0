@@ -25,9 +25,9 @@ class PatchRoutine : public GameBase
 
 		PatchRoutine();
 		~PatchRoutine();
-		// -1 if the patch never runs out.
-		int GetHealth() const { return m_bInfinite ? -1 : m_nCurrentHealth; }
-		int GetEnergy() const { return m_bInfinite ? -1 : m_nCurrentEnergy; }
+		// -1 if the patch never runs out. A patch gives health or energy, never both.
+		int GetHealth() const { return m_bInfinite && m_nTotalHealth ? -1 : m_nCurrentHealth; }
+		int GetEnergy() const { return m_bInfinite && m_nTotalEnergy ? -1 : m_nCurrentEnergy; }
 
 	protected :
 

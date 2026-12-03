@@ -51,6 +51,7 @@ namespace
 	const float kOffAim				= 0.44f;	// 25 degrees in radians: out of the 18 degree cone of CAIBrain::CharacterIsAimingAtMe
 	const float kRetreatReach		= 900.0f;	// the fight retreats only to a core dump this near: a far one leaves the enemies at the back
 	const float kMinItemHealth		= 5.0f;		// the fight retreats only to a core dump that gives this much health or more
+	const float kPatchPause			= 0.5f;		// a patch routine gives 40 each second: a pause this long means that it is empty or the player is full
 	const int kAIWeaponMelee		= 2;		// kAIWeap_Melee of the server
 	const float kAreaKeepMax		= 600.0f;	// the most that the fight backs off from an area damage projectile
 	const float kLeash				= 500.0f;	// the fight backs off and strafes only this far from its start: a pad or a ledge can be behind
@@ -2509,10 +2510,17 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		{
 			if (cmd.hTarget) g_pLTClient->GetObjectPos(cmd.hTarget, &cmd.vTarget);
 			if (cmd.bTarget) AimAt(cmd.vAim);
+			if (cmd.nUseHealth < 0)
+			{
+				cmd.nUseHealth = (int)g_pPlayerStats->GetHealth();
+				cmd.nUseEnergy = (int)g_pPlayerStats->GetEnergy();
+			}
 			Hold(COMMAND_ID_ACTIVATE);
 			if (fNow - cmd.fStageTime < 0.15f) return kRunning;
 			cmd.nStage = 4;
 			cmd.fStageTime = fNow;
+			cmd.nUseLast = (int)(g_pPlayerStats->GetHealth() + g_pPlayerStats->GetEnergy());
+			cmd.fRiseTime = fNow;
 			if (cmd.sValue.empty() && pTargetMgr->GetTargetObject()) cmd.sValue = pTargetMgr->GetTargetString();
 		}
 		if (cmd.nStage == 4)
@@ -2523,7 +2531,14 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 				if (Lower(a[i]) == "hold") fHold = (float)atof(a[i + 1].c_str());
 			}
 			bool bTransfer = g_pTronPlayerMgr && g_pTronPlayerMgr->IsTransferringEnergy();
-			if (bTransfer || fNow - cmd.fStageTime < fHold)
+			// A patch routine gives while the key is down: hold until its health or energy stops.
+			HOBJECT hDownload = g_pTronPlayerMgr ? g_pTronPlayerMgr->GetTronTargetMgr()->GetDownloadTarget() : LTNULL;
+			bool bPatch = hDownload && hDownload == pTargetMgr->GetTargetObject();
+			int nSum = (int)(g_pPlayerStats->GetHealth() + g_pPlayerStats->GetEnergy());
+			if (nSum > cmd.nUseLast) cmd.fRiseTime = fNow;
+			cmd.nUseLast = nSum;
+			bool bDrain = bPatch && fNow - cmd.fRiseTime < kPatchPause;
+			if (bTransfer || bDrain || fNow - cmd.fStageTime < fHold)
 			{
 				if (cmd.bTarget) AimAt(cmd.vAim);
 				Hold(COMMAND_ID_ACTIVATE);
@@ -2565,7 +2580,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 				g_pDecision->Choose(MAX_DECISION_CHOICES);
 			}
 			else if (fNow - cmd.fStageTime < 0.5f) return kRunning;
-			sResult = "activated " + (cmd.sTarget.empty() ? std::string("the target") : cmd.sTarget) + (cmd.sValue.empty() ? "" : " (" + cmd.sValue + ")");
+			sResult = "activated " + (cmd.sTarget.empty() ? std::string("the target") : cmd.sTarget) + (cmd.sValue.empty() ? "" : " (" + cmd.sValue + ")") + UseGainText(cmd);
 			return kOk;
 		}
 		if (cmd.nStage == 5)
@@ -3498,7 +3513,7 @@ CTestBot::Mover::Mover()
 CTestBot::Command::Command()
 	: fStart(0.0f), fTimeout(0.0f), nStage(0), fStageTime(0.0f), nRequest(0), hTarget(LTNULL), vTarget(0.0f, 0.0f, 0.0f),
 	  vDims(0.0f, 0.0f, 0.0f), vAim(0.0f, 0.0f, 0.0f), vStand(0.0f, 0.0f, 0.0f), nTries(0), nPresses(0), bTarget(false), fValue(0.0f),
-	  fReal(0.0), nValue(0), nChosenSlot(-1), nMsgSeen(0)
+	  fReal(0.0), nValue(0), nChosenSlot(-1), nUseHealth(-1), nUseEnergy(-1), nUseLast(0), fRiseTime(0.0f), nMsgSeen(0)
 {
 }
 
@@ -3908,6 +3923,8 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		m_Fight.hTarget = hNone;
 		m_Fight.nTargetChanges = m_Fight.nBlocks = m_Fight.nDodges = m_Fight.nRetreats = m_Fight.nShots = 0;
 		m_Fight.bRetreat = false;
+		m_Fight.nItemHealth = m_Fight.nItemEnergy = m_Fight.nItemLast = 0;
+		m_Fight.fItemRise = -100.0f;
 		m_Fight.fLastShot = m_Fight.fDodgeUntil = m_Fight.fActivateTime = -100.0f;
 		m_Fight.nDodgeSide = 1;
 		m_Fight.fCoverUntil = -100.0f;
@@ -4287,7 +4304,23 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		for (size_t i = 0; i < m_Fight.aHealth.size(); ++i) bListed = bListed || m_Fight.aHealth[i].first == m_Fight.sRetreatTo;
 		if (!bListed)
 		{
-			Log(cmd.sId, "info", Format("used %s: health %u of %u", m_Fight.sRetreatTo.c_str(), nHealth, nMax));
+			Log(cmd.sId, "info", Format("used %s: health %d -> %u of %u, energy %d -> %u", m_Fight.sRetreatTo.c_str(), m_Fight.nItemHealth, nHealth, nMax, m_Fight.nItemEnergy, g_pPlayerStats->GetEnergy()));
+			m_Fight.mapBadItems[m_Fight.sRetreatTo] = true;
+			m_Fight.bRetreat = false;
+			cmd.move.eState = Mover::kIdle;
+		}
+	}
+	// A patch routine gives while the activate key is down and stays in the list: the retreat holds the key until it stops.
+	bool bFilling = false;
+	if (m_Fight.bRetreat && m_Fight.fAtItem >= 0.0f)
+	{
+		int nSum = (int)(g_pPlayerStats->GetHealth() + g_pPlayerStats->GetEnergy());
+		if (nSum > m_Fight.nItemLast) m_Fight.fItemRise = fNow;
+		m_Fight.nItemLast = nSum;
+		bFilling = fNow - m_Fight.fItemRise < kPatchPause;
+		if (!bFilling && m_Fight.fItemRise >= m_Fight.fAtItem)
+		{
+			Log(cmd.sId, "info", Format("used %s: health %d -> %u of %u, energy %d -> %u", m_Fight.sRetreatTo.c_str(), m_Fight.nItemHealth, nHealth, nMax, m_Fight.nItemEnergy, g_pPlayerStats->GetEnergy()));
 			m_Fight.mapBadItems[m_Fight.sRetreatTo] = true;
 			m_Fight.bRetreat = false;
 			cmd.move.eState = Mover::kIdle;
@@ -4305,10 +4338,11 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		// A core dump loses its energy and its health with time (CoreDump::Update): an old one gives nothing.
 		bool bHealthLeft = m_Fight.aHealthGives[i] < 0.0f || m_Fight.aHealthGives[i] >= kMinItemHealth;
 		bool bEnergyLeft = m_Fight.aEnergyGives[i] < 0.0f || m_Fight.aEnergyGives[i] >= kMinItemHealth;
+		if (bFilling && m_Fight.aHealth[i].first == m_Fight.sRetreatTo) { nItem = (int)i; break; }
 		if (!(bNeedHealth && bHealthLeft) && !(bNeedEnergy && bEnergyLeft)) continue;
 		if (nItem < 0 || m_Fight.aHealth[i].second.Dist(vPos) < m_Fight.aHealth[nItem].second.Dist(vPos)) nItem = (int)i;
 	}
-	if ((bNeedHealth || bNeedEnergy) && nItem >= 0)
+	if ((bNeedHealth || bNeedEnergy || bFilling) && nItem >= 0)
 	{
 		const LTVector& vItem = m_Fight.aHealth[nItem].second;
 		if (!m_Fight.bRetreat || m_Fight.sRetreatTo != m_Fight.aHealth[nItem].first)
@@ -4319,6 +4353,8 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 			m_Fight.fAtItem = -1.0f;
 			m_Fight.nRetreatFails = 0;
 			m_Fight.nRetreats++;
+			m_Fight.nItemHealth = (int)nHealth;
+			m_Fight.nItemEnergy = (int)g_pPlayerStats->GetEnergy();
 			Log(cmd.sId, "info", Format("health %u of %u, energy %u: retreat to %s at (%.0f %.0f %.0f)", nHealth, nMax, g_pPlayerStats->GetEnergy(), m_Fight.sRetreatTo.c_str(), vItem.x, vItem.y, vItem.z));
 			StartMove(cmd.move, vItem, 48.0f, Mover::kVolumes, false, false);
 		}
@@ -4333,7 +4369,12 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		}
 		if (FlatDist(vPos, vItem) < 100.0f || vEye.Dist(vItem) < 110.0f)
 		{
-			if (m_Fight.fAtItem < 0.0f) m_Fight.fAtItem = fNow;
+			if (m_Fight.fAtItem < 0.0f)
+			{
+				m_Fight.fAtItem = fNow;
+				m_Fight.nItemLast = (int)(g_pPlayerStats->GetHealth() + g_pPlayerStats->GetEnergy());
+				m_Fight.fItemRise = -100.0f;
+			}
 			float fAt = fNow - m_Fight.fAtItem;
 			// As the use command: the reticle must target the core dump in reach. The model can float over the centre.
 			static const float s_afPitch[] = { 0.0f, 0.2f, -0.2f, 0.4f, -0.4f };
@@ -4342,7 +4383,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 			bool bOnItem = pTargetMgr->GetTargetObject() && pTargetMgr->CanActivateTarget();
 			if (!bOnItem) SetView(m_fYaw, m_fPitch + s_afPitch[(int)(fAt / 0.15f) % 5]);
 			else if (!pTargetMgr->IsTargetInRange()) Hold(COMMAND_ID_FORWARD);
-			if (fAt > 3.0f)
+			if (fAt > 3.0f && m_Fight.fItemRise < m_Fight.fAtItem)
 			{
 				Log(cmd.sId, "info", Format("cannot use %s: health %u of %u", m_Fight.sRetreatTo.c_str(), nHealth, nMax));
 				m_Fight.mapBadItems[m_Fight.sRetreatTo] = true;
@@ -4352,6 +4393,8 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 			}
 			if (bOnItem && pTargetMgr->IsTargetInRange() && fNow - m_Fight.fActivateTime > 0.4f) m_Fight.fActivateTime = fNow;
 			if (fNow - m_Fight.fActivateTime < 0.15f) Hold(COMMAND_ID_ACTIVATE);
+			HOBJECT hDownload = g_pTronPlayerMgr ? g_pTronPlayerMgr->GetTronTargetMgr()->GetDownloadTarget() : LTNULL;
+			if (bOnItem && pTargetMgr->IsTargetInRange() && hDownload && hDownload == pTargetMgr->GetTargetObject()) Hold(COMMAND_ID_ACTIVATE);
 		}
 		else if (bFaceLock)
 		{
@@ -4373,6 +4416,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 	}
 	if (m_Fight.bRetreat)
 	{
+		if (m_Fight.fAtItem >= 0.0f) Log(cmd.sId, "info", Format("leave %s: health %d -> %u of %u, energy %d -> %u", m_Fight.sRetreatTo.c_str(), m_Fight.nItemHealth, nHealth, nMax, m_Fight.nItemEnergy, g_pPlayerStats->GetEnergy()));
 		m_Fight.bRetreat = false;
 		cmd.move.eState = Mover::kIdle;
 	}
@@ -5041,4 +5085,12 @@ void CTestBot::UpdateFireLine(const LTVector& vEye, const LTVector& vAim)
 	m_Fight.vLineAimAsked = vAim;
 	m_Fight.nLineRequest = SendRequest(Format("fireline %.1f %.1f %.1f %.1f %.1f %.1f %.1f %.1f %.1f %.1f %.1f %.1f %.1f %.1f %.1f %.1f %.1f %.1f",
 		vEye.x, vEye.y, vEye.z, vAim.x, vAim.y, vAim.z, vRight.x, vRight.y, vRight.z, vAim.x, vAim.y, vAim.z, vLeft.x, vLeft.y, vLeft.z, vAim.x, vAim.y, vAim.z));
+}
+
+std::string CTestBot::UseGainText(const Command& cmd) const
+{
+	if (cmd.nUseHealth < 0 || !g_pPlayerStats) return "";
+	int nHealth = (int)g_pPlayerStats->GetHealth(), nEnergy = (int)g_pPlayerStats->GetEnergy();
+	if (nHealth == cmd.nUseHealth && nEnergy == cmd.nUseEnergy) return "";
+	return Format(": health %d -> %d, energy %d -> %d", cmd.nUseHealth, nHealth, cmd.nUseEnergy, nEnergy);
 }

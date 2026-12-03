@@ -13,6 +13,7 @@
 #include "AIVolumeNeighbor.h"
 #include "Trigger.h"
 #include "CoreDump.h"
+#include "PatchRoutine.h"
 #include "Camera.h"
 #include "CharacterMgr.h"
 #include "VolumeBrush.h"
@@ -192,7 +193,12 @@ namespace
 		if (GetClass(hObj) == "CoreDump")
 		{
 			CoreDump* pDump = (CoreDump*)g_pLTServer->HandleToObject(hObj);
-			if (pDump) AppendF(s, ",\"items\":%d", pDump->GetNumItems());
+			if (pDump) AppendF(s, ",\"items\":%d,\"gives\":[%.0f,%.0f]", pDump->GetNumItems(), pDump->GetHitPoints(), pDump->GetEnergy());
+		}
+		if (GetClass(hObj) == "PatchRoutine")
+		{
+			PatchRoutine* pPatch = (PatchRoutine*)g_pLTServer->HandleToObject(hObj);
+			if (pPatch) AppendF(s, ",\"gives\":[%d,%d]", pPatch->GetHealth(), pPatch->GetEnergy());
 		}
 		CCharacter* pChar = GetCharacter(hObj);
 		if (pChar)
