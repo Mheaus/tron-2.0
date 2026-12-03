@@ -96,6 +96,8 @@ class CLightCycleMgr
 
 		// The clients play the IntroFX of the cycle colour on the cycle and tell the rider at its end.
 		void	RequestRezIn(HOBJECT hObj);
+		// The IntroFX of the cycle ended (retail OBJECT.LTO 0x10051136, MID_LIGHT_CYCLE_INFO sub id 15).
+		void	EndRezIn(HOBJECT hObj);
 
 		void	HandleClientMessage(HCLIENT hSender, ILTMessage_Read* pMsg);
 
@@ -137,6 +139,9 @@ class CLightCycleMgr
 			bool				bSent;
 			// LCI_REZ_IN waits for the add message.
 			bool				bRezInPending;
+			// Retail record +0x10: from the rez-in request to its end, the server does not test the cycle (0x1004ff87).
+			bool				bRezzing;
+			float				fRezInLimit;
 			// A cycle that its client moves waits for LCI_TRAIL_START: before it, the server position can be stale.
 			bool				bAwaitClientStart;
 			float				fAddTime;

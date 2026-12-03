@@ -1271,6 +1271,7 @@ void AILightCycle::OnLightCycleRezInDone()
 {
 	if (!m_bRezIn) return;
 	m_bRezIn = false;
+	if (g_pLightCycleMgr) g_pLightCycleMgr->EndRezIn(m_hObject);
 	m_vLastUpdatePos.Init(FLT_MAX, FLT_MAX, FLT_MAX);
 	if (s_bDebug) g_pLTServer->CPrint("LTCYCLE ai %s rides after its rez-in t=%.2f", GetObjectName(m_hObject), g_pLTServer->GetTime());
 	if (!m_sRezInFXDoneCmd.empty())

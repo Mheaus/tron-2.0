@@ -16,6 +16,8 @@ namespace
 	const float kAddDelay = 0.2f;
 	// A client sends its trail start at once; a longer wait is logged.
 	const float kClientStartWarning = 2.0f;
+	// The clients end a rez-in after 10 s at most. This limit is only for a client that does not answer.
+	const float kServerRezInMax = 12.0f;
 	// LT_DEBUG_LIGHTCYCLE: a step longer than this in one frame is a teleport. A cycle that goes this far from its last
 	// point of rest rides.
 	const float kFirstMoveMaxStep = 500.0f;
@@ -167,6 +169,8 @@ bool CLightCycleMgr::AddCyclist(HOBJECT hObj, ILightCycleRider* pRider, uint8 nC
 	pCyclist->fSendTime = g_pLTServer->GetTime() + kAddDelay;
 	pCyclist->bSent = false;
 	pCyclist->bRezInPending = false;
+	pCyclist->bRezzing = false;
+	pCyclist->fRezInLimit = -1.0f;
 	pCyclist->bAwaitClientStart = !bTestCrashes;
 	pCyclist->fAddTime = g_pLTServer->GetTime();
 	pCyclist->fStartTime = pCyclist->fAddTime;
@@ -517,10 +521,17 @@ void CLightCycleMgr::Update()
 			LogFirstMove(pCyclist, fNow);
 		}
 
-		if (!pCyclist->bCrashed && pCyclist->bAwaitClientStart)
+		if (!pCyclist->bCrashed && pCyclist->bRezzing && fNow >= pCyclist->fRezInLimit)
+		{
+			g_pLTServer->CPrint("LightCycleMgr: no client ended the rez-in of %s in %.0f s. The server tests this cycle now.",
+				ObjName(pCyclist->hObject).szName, kServerRezInMax);
+			pCyclist->bRezzing = false;
+		}
+
+		if (!pCyclist->bCrashed && (pCyclist->bAwaitClientStart || pCyclist->bRezzing))
 		{
 			pCyclist->vLastPoint = GetFloorPoint(pCyclist->hObject);
-			if (pCyclist->fAddTime >= 0.0f && fNow - pCyclist->fAddTime > kClientStartWarning)
+			if (pCyclist->bAwaitClientStart && pCyclist->fAddTime >= 0.0f && fNow - pCyclist->fAddTime > kClientStartWarning)
 			{
 				pCyclist->fAddTime = -1.0f;
 				g_pLTServer->CPrint("LightCycleMgr: %s has no trail start from its client after %.0f s. The server does not test this cycle.",
@@ -597,6 +608,8 @@ void CLightCycleMgr::RequestRezIn(HOBJECT hObj)
 {
 	Cyclist* pCyclist = FindCyclist(hObj);
 	if (!pCyclist) return;
+	pCyclist->bRezzing = true;
+	pCyclist->fRezInLimit = g_pLTServer->GetTime() + kServerRezInMax;
 	if (!pCyclist->bSent)
 	{
 		pCyclist->bRezInPending = true;
@@ -609,6 +622,14 @@ void CLightCycleMgr::RequestRezIn(HOBJECT hObj)
 	cMsg.Writeuint16(pCyclist->nId);
 	g_pLTServer->SendToClient(cMsg.Read(), LTNULL, MESSAGE_GUARANTEED);
 	if (m_bDebug) g_pLTServer->CPrint("LTCYCLE %s rezzes in t=%.2f", ObjName(hObj).szName, g_pLTServer->GetTime());
+}
+
+void CLightCycleMgr::EndRezIn(HOBJECT hObj)
+{
+	Cyclist* pCyclist = FindCyclist(hObj);
+	if (!pCyclist || !pCyclist->bRezzing) return;
+	pCyclist->bRezzing = false;
+	if (m_bDebug) g_pLTServer->CPrint("LTCYCLE %s rez-in done, the server tests it t=%.2f", ObjName(hObj).szName, g_pLTServer->GetTime());
 }
 
 void CLightCycleMgr::GetRidingObjects(std::vector<HOBJECT>& objects) const
@@ -645,11 +666,14 @@ void CLightCycleMgr::HandleClientMessage(HCLIENT hSender, ILTMessage_Read* pMsg)
 	uint8 nSubMsg = pMsg->Readuint8();
 	if (nSubMsg == LCI_REZ_IN_DONE)
 	{
-		// The client holds the player for its own IntroFX: only an AI rider waits for this message.
 		uint16 nId = pMsg->Readuint16();
 		for (uint32 i = 0; i < m_Cyclists.size(); i++)
 		{
-			if (m_Cyclists[i]->nId == nId && m_Cyclists[i]->pRider) m_Cyclists[i]->pRider->OnLightCycleRezInDone();
+			Cyclist* pDone = m_Cyclists[i];
+			if (pDone->nId != nId || pDone->bCrashed) continue;
+			EndRezIn(pDone->hObject);
+			if (pDone->pRider) pDone->pRider->OnLightCycleRezInDone();
+			break;
 		}
 		return;
 	}
