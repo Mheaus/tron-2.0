@@ -39,6 +39,8 @@ class CLightCycleClientMgr
 		// Retail CSHELL 0x1011c3c0 and 0x1011cb50: from the change to the cycle physics to the end of the IntroFX of the
 		// player, the local cycle does not move or turn.
 		bool	IsLocalHeld() const { return m_fLocalHoldLimit >= 0.0f || m_fLocalAddLimit >= 0.0f; }
+		// The test bot: a route given during the hold of a ride starts at once.
+		void	RestartAutopilot() { m_Autopilot.Reset(); }
 
 		// Speed of the local cycle in units per second. The vehicle manager moves the player at this speed.
 		float	GetLocalSpeed() const { return m_bLocalCrashed ? 0.0f : m_Speed.GetSpeed(); }

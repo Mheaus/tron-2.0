@@ -3312,7 +3312,13 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			fclose(pFile);
 			CLightCycleAutopilot::SetBotRoute(a[0].c_str());
 			cmd.nStage = cycles.IsLocalRiding() ? 2 : 1;
-			if (cmd.nStage == 2) Log(cmd.sId, "info", "the ride runs already: the route starts at the next ride");
+			// After "answer yes" the retry ride starts at once, but the cycle waits for its rez-in at the start point.
+			if (cmd.nStage == 2 && cycles.IsLocalHeld())
+			{
+				cycles.RestartAutopilot();
+				Log(cmd.sId, "info", "the ride waits for its rez-in: the route starts now");
+			}
+			else if (cmd.nStage == 2) Log(cmd.sId, "info", "the ride runs already: the route starts at the next ride");
 			return kRunning;
 		}
 		if (cmd.nStage == 1)
