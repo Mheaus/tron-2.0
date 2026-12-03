@@ -18,6 +18,7 @@
 #include "TronLayoutMgr.h"
 #include "HUDWeapon.h"
 #include "SubroutineMgr.h"
+#include "TRONPlayerStats.h"
 #include "WeaponChooser.h"
 
 namespace
@@ -174,8 +175,7 @@ uint8 CHUDWpnChooser::FindWeaponClass(uint8 nWeaponID) const
 // always has energy. CHUDWeapon logs this at start.
 void CHUDWpnChooser::GetWeaponStatus(uint8 nWeaponID, bool& bHave, bool& bCorrupt, bool& bHasEnergy) const
 {
-	bHave = g_pPlayerStats->HaveWeapon(nWeaponID) &&
-		g_pPlayerMgr->GetClientWeaponMgr()->CanChangeToWeapon(nWeaponID);
+	bHave = g_pTronPlayerStats->IsWeaponAvailable(nWeaponID);
 	bCorrupt = false;
 	bHasEnergy = true;
 

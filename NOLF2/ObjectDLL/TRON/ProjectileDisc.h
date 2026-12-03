@@ -59,6 +59,7 @@ protected:
 	virtual void Save( ILTMessage_Write *pMsg, uint32 dwSaveFlags );
 	virtual void Load( ILTMessage_Read *pMsg, uint32 dwLoadFlags );
 	void         SendBlockedMessage( HOBJECT hBlocker, IMPACT_TYPE eImpactType );
+	void         RegisterBlockStimuli( HOBJECT hBlocker, LTVector const &vPos );
 	void         DestroyInFlight();
 	// Retail 0x1003bf41..0x1003c14f: the turn step and the new direction of a steered disc.
 	void         SteerToward( LTVector const &vDiscPos, LTVector const &vDiscDir, LTVector const &vDesiredDir );
@@ -68,6 +69,10 @@ protected:
 	virtual bool        UpdateDisc();
 
 	virtual void        Detonate( HOBJECT );
+	virtual bool        CanCollide( HOBJECT hObj );
+	virtual void        ProcessCollisions();
+	virtual bool        HandleCollision( CollisionRecord const& rec );
+	bool                DeadlyHit( HOBJECT hObj );
 
 	LTVector			GetReturnToPosition(const LTVector& vOffset);
 
@@ -80,7 +85,7 @@ protected:
 	bool				IsDiscReturning();
 
 	// code to handle state changing information on ReturnMode
-	virtual void        EnterReturnMode( bool bImpact );
+	virtual void        EnterReturnMode( HOBJECT hObj );
 
 	// handles everything necessary to send request to the owner
 	// to stop or start sending projectile messages

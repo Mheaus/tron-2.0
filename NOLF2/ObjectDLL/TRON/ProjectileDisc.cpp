@@ -22,11 +22,14 @@
 #include "FxDefs.h"
 #include "FXButeMgr.h"
 #include "CharacterHitBox.h"
+#include "PowerArmor.h"
 #ifdef _TRONBUILD
 #include "CVarTrack.h"
 #include <cmath>
 #include "TeamMgr.h"
 #include "VersionMgr.h"
+#include "TestBotServer.h"
+#include "TestBotThreats.h"
 static void InitDiscHomingVars();
 static bool DiscDebug();
 static float DiscReturnVelocityScale();
@@ -172,7 +175,7 @@ void CDisc::HandleTouchSky( HOBJECT hObj )
 		{
 			g_pLTServer->CPrint( "LTDISC sky t=%.3f", g_pLTServer->GetTime() );
 		}
-		EnterReturnMode( false );
+		EnterReturnMode( LTNULL );
 	}
 }
 
@@ -185,6 +188,26 @@ void CDisc::CatchDisc( char const *pszReason )
 	}
 	SendReturnedMessages();
 	RemoveObject();
+}
+
+// Retail 0x1003b6d5: the AIs hear a block as a weapon fire of the blocker.
+void CDisc::RegisterBlockStimuli( HOBJECT hBlocker, LTVector const &vPos )
+{
+	if ( !g_pAIStimulusMgr )
+	{
+		return;
+	}
+	EnumAIStimulusType const aeTypes[] = { kStim_EnemyWeaponFireSound, kStim_AllyWeaponFireSound, kStim_ProhibitedWeaponFireSound };
+	int anIDs[3];
+	for ( int i = 0; i < 3; ++i )
+	{
+		anIDs[i] = g_pAIStimulusMgr->RegisterStimulus( aeTypes[i], hBlocker, vPos, 2000.0f, 1.0f );
+	}
+	if ( DiscDebug() )
+	{
+		g_pLTServer->CPrint( "LTDISC block stimuli source=%s pos=(%.0f %.0f %.0f) ids=%d %d %d", GetObjectName( hBlocker ), VEC_EXPAND( vPos ),
+			anIDs[0], anIDs[1], anIDs[2] );
+	}
 }
 
 // Retail 0x1003967a: the blocker gets the impact type of the block. Only a player uses it, for its view effect.
@@ -450,6 +473,12 @@ LTBOOL CDisc::Setup( CWeapon const *pWeapon, WeaponFireInfo const &info )
 {
 	// setup the base class
 	LTBOOL bResult = CProjectile::Setup( pWeapon, info );
+#ifdef _TRONBUILD
+	if ( bResult && TestBotServer::IsEnabled() )
+	{
+		TestBotThreats::NoteDiscThrow( info.hFiredFrom, m_hObject );
+	}
+#endif
 
 	// get the ammo data
 	AMMO const *pAmmo = g_pWeaponMgr->GetAmmo( m_nAmmoId );
@@ -679,6 +708,15 @@ uint32 CDisc::EngineMessageFn(uint32 messageID, void *pData, LTFLOAT fData)
 			// update the update counter manually since we don't call the base class
 			++m_nUpdateNum;
 
+#ifdef _TRONBUILD
+			// Retail 0x100379e0: the base update handles the touches and stores the last move, then UpdateDisc runs.
+			if ( CollisionQueueOn() )
+			{
+				RunCollisionQueue();
+				StoreLastMove();
+			}
+#endif
+
 			if ( true == UpdateDisc() )
 			{
 				// we handled the message, keep it away from the CProjectile base
@@ -811,7 +849,7 @@ uint32 CDisc::ObjectMessageFn( HOBJECT hSender, ILTMessage_Read *pMsg )
 		{
 			if ( DISC_STATE_RETURNING != m_eDiscState )
 			{
-				EnterReturnMode( false );
+				EnterReturnMode( LTNULL );
 			}
 		}
 		break;
@@ -860,6 +898,10 @@ void CDisc::HandleTouch( HOBJECT hObj )
 				 ( IsMainWorld( hObj ) || OT_WORLDMODEL == GetObjectType( hObj ) ) )
 			{
 				break;
+			}
+			if ( TestBotServer::IsEnabled() && ( IsMainWorld( hObj ) || OT_WORLDMODEL == GetObjectType( hObj ) ) )
+			{
+				TestBotThreats::NoteDiscImpact( m_hFiredFrom, m_hObject, hObj );
 			}
 #endif
 			CProjectile::HandleTouch( hObj );
@@ -1072,7 +1114,7 @@ bool CDisc::UpdateDisc()
 		if ( DISC_STATE_RETURNING != m_eDiscState &&
 			 !( std::isfinite( vPos.x ) && std::isfinite( vPos.y ) && std::isfinite( vPos.z ) ) )
 		{
-			EnterReturnMode( false );
+			EnterReturnMode( LTNULL );
 		}
 	}
 #endif
@@ -1181,6 +1223,10 @@ void CDisc::HandleImpact( HOBJECT hObj )
 	if ( hObj && bBlockable )
 	{
 		eBlock = GetBlockType( hObj, fDeadlyDamage, fDeadlyVelocity, vDeadlyDir );
+	}
+	if ( hObj && bBlockable && TestBotServer::IsEnabled() )
+	{
+		TestBotThreats::NoteDiscImpact( m_hFiredFrom, m_hObject, hObj );
 	}
 	if ( kDiscBlock_None != eBlock )
 	{
@@ -1367,10 +1413,10 @@ void CDisc::HandleImpact( HOBJECT hObj )
 		}
 		return;
 	}
-	EnterReturnMode( LTNULL != hObj );
+	EnterReturnMode( hObj );
 #else
 	// Do the state change to the Disc's returning state
-	EnterReturnMode( true );
+	EnterReturnMode( hObj );
 #endif
 }
 
@@ -1496,14 +1542,25 @@ void CDisc::EnterDeadlyDeflectMode( HOBJECT hBlocker, float fDamage, float fVelo
 
 	m_bDeadlyDeflect = true;
 	m_fDeadlyDamage = fDamage;
+	// Retail 0x10039a43: the deflected disc can hit the character that threw it. Retail never clears this flag.
+	m_bCanTouchFiredFromObj = LTTRUE;
 
 	LTVector vVel = vDir;
 	if ( vVel.MagSqr() > MATH_EPSILON )
 	{
 		vVel.Normalize();
 	}
+	m_vDir = vVel;
 	vVel *= fVelocity;
 	g_pPhysicsLT->SetVelocity( m_hObject, &vVel );
+
+	CTronPlayerObj *pPlayer = dynamic_cast< CTronPlayerObj* >( g_pLTServer->HandleToObject( hBlocker ) );
+	if ( pPlayer )
+	{
+		LTVector const vStart = pPlayer->GetShieldPrismStartPos();
+		g_pLTServer->TeleportObject( m_hObject, const_cast< LTVector* >( &vStart ) );
+		m_vFirePos = vStart;
+	}
 
 	DISCCLASSDATA const *pDiscData = GetDiscClassData();
 	if ( pDiscData && pDiscData->szDeadlyDeflectAttachedFXName[0] )
@@ -1513,7 +1570,9 @@ void CDisc::EnterDeadlyDeflectMode( HOBJECT hBlocker, float fDamage, float fVelo
 
 	if ( getenv( "LT_DEBUG_DISC" ) )
 	{
-		g_pLTServer->CPrint( "LTDISC deadly damage=%.1f vel=(%.0f %.0f %.0f)", fDamage, vVel.x, vVel.y, vVel.z );
+		LTVector vPos;
+		g_pLTServer->GetObjectPos( m_hObject, &vPos );
+		g_pLTServer->CPrint( "LTDISC deadly damage=%.1f vel=(%.0f %.0f %.0f) pos=(%.0f %.0f %.0f)", fDamage, vVel.x, vVel.y, vVel.z, vPos.x, vPos.y, vPos.z );
 	}
 }
 
@@ -1533,8 +1592,10 @@ void CDisc::SmiteObject( HOBJECT hObj )
 	damage.hDamager = m_hDeflector ? (HOBJECT)m_hDeflector : m_hObject;
 	damage.vDir     = m_vDir;
 	damage.nAmmoId  = m_nAmmoId;
-	damage.eType    = ( DT_UNSPECIFIED != m_eInstDamageType ) ? m_eInstDamageType : DT_UNSPECIFIED;
+	damage.eType    = DT_POWERBLOCK;
 	damage.fDamage  = m_fDeadlyDamage;
+	CCharacter *pTarget = IsCharacter( hObj ) ? dynamic_cast< CCharacter* >( g_pLTServer->HandleToObject( hObj ) ) : LTNULL;
+	float const fHealthBefore = pTarget ? pTarget->GetDestructible()->GetHitPoints() : 0.0f;
 	damage.DoDamage( this, hObj );
 
 	LTVector vPos;
@@ -1549,7 +1610,8 @@ void CDisc::SmiteObject( HOBJECT hObj )
 
 	if ( getenv( "LT_DEBUG_DISC" ) )
 	{
-		g_pLTServer->CPrint( "LTDISC smite type=%d damage=%.1f", (int)damage.eType, m_fDeadlyDamage );
+		g_pLTServer->CPrint( "LTDISC smite type=%d damage=%.1f target=%s health %.1f -> %.1f", (int)damage.eType, m_fDeadlyDamage, GetObjectName( hObj ),
+			fHealthBefore, pTarget ? pTarget->GetDestructible()->GetHitPoints() : 0.0f );
 	}
 
 	m_bDeadlyDeflect = false;
@@ -1566,8 +1628,9 @@ void CDisc::SmiteObject( HOBJECT hObj )
 //
 //----------------------------------------------------------------------------
 
-void CDisc::EnterReturnMode( bool bImpact )
+void CDisc::EnterReturnMode( HOBJECT hObj )
 {
+	bool const bImpact = ( LTNULL != hObj );
 	UBER_ASSERT( m_eDiscState!=DISC_STATE_RETURNING, "Disc already entered return mode." );
 #ifdef _TRONBUILD
 	// Retail 0x10039759: a disc that does not return goes away in flight.
@@ -1729,6 +1792,303 @@ void CDisc::Detonate( HOBJECT hObj )
 {
 //	HandleImpact( hObj );
 }
+
+#ifdef _TRONBUILD
+// ----------------------------------------------------------------------- //
+//
+//	ROUTINE:	CDisc::CanCollide()
+//
+//	PURPOSE:	Retail 0x10038ce0: a deadly deflected disc touches every character.
+//
+// ----------------------------------------------------------------------- //
+
+bool CDisc::CanCollide( HOBJECT hObj )
+{
+	if ( DISC_STATE_DEFLECTING == m_eDiscState && m_bDeadlyDeflect )
+	{
+		return true;
+	}
+	return CProjectile::CanCollide( hObj );
+}
+
+// ----------------------------------------------------------------------- //
+//
+//	ROUTINE:	CDisc::ProcessCollisions()
+//
+//	PURPOSE:	Retail 0x1003abb0: a touch without a point and without a
+//				missed hit box sends the disc back.
+//
+// ----------------------------------------------------------------------- //
+
+void CDisc::ProcessCollisions()
+{
+	if ( m_Collisions.empty() && !m_bHitBoxMissed && m_bTouchWithoutPoint )
+	{
+		// Retail EnterReturnMode (0x1003974c) does nothing for a disc that returns.
+		if ( DISC_STATE_RETURNING != m_eDiscState )
+		{
+			EnterReturnMode( LTNULL );
+		}
+		return;
+	}
+	CProjectile::ProcessCollisions();
+}
+
+// ----------------------------------------------------------------------- //
+//
+//	ROUTINE:	CDisc::DeadlyHit()
+//
+//	PURPOSE:	Retail 0x1003abf0: a deadly deflected disc smites the first
+//				character, hit box or Finder that it touches. A touch of
+//				another solid object ends the deadly deflection.
+//
+// ----------------------------------------------------------------------- //
+
+bool CDisc::DeadlyHit( HOBJECT hObj )
+{
+	// Retail 0x1003abfe: a record of a character becomes its hit box. The hit box test gives the model, and a model can be non-solid.
+	if ( IsCharacter( hObj ) )
+	{
+		CCharacter *pCharacter = dynamic_cast< CCharacter* >( g_pLTServer->HandleToObject( hObj ) );
+		if ( pCharacter && pCharacter->GetHitBox() )
+		{
+			hObj = pCharacter->GetHitBox();
+		}
+	}
+	HOBJECT hTarget = hObj;
+	if ( IsCharacterHitBox( hObj ) )
+	{
+		CCharacterHitBox *pHitBox = dynamic_cast< CCharacterHitBox* >( g_pLTServer->HandleToObject( hObj ) );
+		if ( pHitBox )
+		{
+			hTarget = pHitBox->GetModelObject();
+		}
+	}
+	if ( !hTarget || hTarget == m_hDeflector )
+	{
+		return false;
+	}
+
+	uint32 dwFlags = 0;
+	g_pCommonLT->GetObjectFlags( hObj, OFT_Flags, dwFlags );
+	bool const bHitBox = !!IsCharacterHitBox( hObj );
+	bool bSmite = bHitBox;
+	if ( !bSmite && ( dwFlags & FLAG_SOLID ) )
+	{
+		bSmite = IsCharacter( hTarget ) || IsKindOf( hTarget, "Finder" );
+		if ( !bSmite )
+		{
+			m_bDeadlyDeflect = false;
+			return false;
+		}
+	}
+	if ( !bSmite )
+	{
+		return false;
+	}
+	SmiteObject( hTarget );
+	return true;
+}
+
+// ----------------------------------------------------------------------- //
+//
+//	ROUTINE:	CDisc::HandleCollision()
+//
+//	PURPOSE:	Retail 0x1003ad60: the disc handles the nearest touch of
+//				its last move. The ricochet uses the point, the normal and
+//				the velocity of the record.
+//
+// ----------------------------------------------------------------------- //
+
+bool CDisc::HandleCollision( CollisionRecord const& rec )
+{
+	bool const bFlying = ( DISC_STATE_FLYING == m_eDiscState );
+	bool const bResult = CProjectile::HandleCollision( rec );
+	if ( !m_hFiredFrom )
+	{
+		return bResult;
+	}
+
+	HOBJECT hObj = rec.hObject;
+	CollisionInfo cInfo = rec.cInfo;
+	SurfaceType eSurface = GetSurfaceType( cInfo );
+	if ( ST_INVISIBLE == eSurface )
+	{
+		uint32 dwFlags = 0;
+		g_pCommonLT->GetObjectFlags( hObj, OFT_Flags, dwFlags );
+		if ( dwFlags & FLAG_SOLID )
+		{
+			return bResult;
+		}
+	}
+
+	bool bDeadlyHit = false;
+	if ( DISC_STATE_RETURNING == m_eDiscState )
+	{
+		if ( hObj == m_hFiredFrom )
+		{
+			CatchDisc( "owner touch" );
+			return true;
+		}
+		if ( IsCharacter( hObj ) )
+		{
+			CCharacter *pCharacter = dynamic_cast< CCharacter* >( g_pLTServer->HandleToObject( hObj ) );
+			if ( pCharacter && pCharacter->IsDefending() )
+			{
+				EnterDeflectMode( hObj );
+				SendBlockedMessage( hObj, IMPACT_TYPE_BLOCKED );
+			}
+		}
+	}
+	else if ( DISC_STATE_DEFLECTING == m_eDiscState && m_bDeadlyDeflect )
+	{
+		bDeadlyHit = DeadlyHit( hObj );
+	}
+
+	LTVector vPoint = rec.iInfo.m_Point;
+	LTVector vNormal( 0.0f, 1.0f, 0.0f );
+	IMPACT_TYPE eImpactType = IMPACT_TYPE_IMPACT;
+	float fDeadlyDamage = 0.0f;
+	float fDeadlyVelocity = 0.0f;
+	LTVector vDeadlyDir( 0.0f, 0.0f, 1.0f );
+
+	if ( !hObj )
+	{
+		eSurface = ST_AIR;
+	}
+	else
+	{
+		if ( IsCharacter( hObj ) )
+		{
+			CCharacter *pCharacter = dynamic_cast< CCharacter* >( g_pLTServer->HandleToObject( hObj ) );
+			if ( pCharacter && pCharacter->IsDefending() && m_bTestReturnPath )
+			{
+				CTronPlayerObj *pPlayer = IsPlayer( hObj ) ? dynamic_cast< CTronPlayerObj* >( pCharacter ) : LTNULL;
+				if ( !IsPlayer( hObj ) )
+				{
+					eImpactType = IMPACT_TYPE_BLOCKED;
+				}
+				else if ( pPlayer && pPlayer->GetDefensePercentage( &m_vDir ) > 0.95f )
+				{
+					eImpactType = pPlayer->GetShieldPrism( fDeadlyDamage, fDeadlyVelocity, vDeadlyDir )
+						? IMPACT_TYPE_DEADLY_BLOCKED : IMPACT_TYPE_BLOCKED;
+				}
+			}
+		}
+		else if ( dynamic_cast< ShellArmor* >( g_pLTServer->HandleToObject( hObj ) ) )
+		{
+			eImpactType = IMPACT_TYPE_BLOCKED;
+		}
+
+		AMMO const *pAmmo = m_pAmmoData;
+		bool const bWorld = IsMainWorld( hObj ) || OT_WORLDMODEL == GetObjectType( hObj );
+		// Retail 0x10039a29: after a deadly deflection, the disc ricochets at each angle, with no limit.
+		bool const bAfterDeadlyDeflect = !!m_bCanTouchFiredFromObj;
+		LTFLOAT const fMaxRicochetAngle = bAfterDeadlyDeflect ? MATH_PI : ( pAmmo && pAmmo->pProjectileFX ? pAmmo->pProjectileFX->fMaxRicochetAngle : 0.0f );
+		if ( bWorld && pAmmo && pAmmo->pProjectileFX &&
+		     fMaxRicochetAngle > 0.0f &&
+		     ( bAfterDeadlyDeflect || pAmmo->pProjectileFX->nMaxRicochets > m_nTotalRicochets ) )
+		{
+			LTVector vDir = rec.vLastVel;
+			vDir.Normalize();
+			LTVector const vImpact = rec.iInfo.m_Point - vDir;
+			IntersectInfo iInfo = rec.iInfo;
+			SurfaceType const eRicochetSurface = GetSurfaceType( iInfo );
+			LTVector const vPlaneNormal = rec.iInfo.m_Plane.m_Normal;
+			LTFLOAT const fAngleFromNormal = ltacosf( VEC_DOT( -vPlaneNormal, vDir ) );
+			if ( ( MATH_HALFPI - fAngleFromNormal ) < fMaxRicochetAngle )
+			{
+				++m_nTotalRicochets;
+
+				LTVector vReflected = vDir - vPlaneNormal * ( 2.0f * VEC_DOT( vDir, vPlaneNormal ) );
+				LTVector vNewVel = vReflected * static_cast< LTFLOAT >( pAmmo->pProjectileFX->nVelocity );
+				m_nLastRicochetUpdateNum = m_nUpdateNum;
+				g_pPhysicsLT->SetVelocity( m_hObject, &vNewVel );
+
+				if ( bFlying && TestBotServer::IsEnabled() )
+				{
+					TestBotThreats::NoteDiscCollision( m_hFiredFrom, m_hObject, hObj, false, false );
+				}
+				m_vFirePos = vImpact;
+				m_vDir = vReflected;
+				AddImpact( hObj, m_vFlashPos, vImpact, vPlaneNormal, eRicochetSurface, IMPACT_TYPE_RICOCHET );
+
+				if ( !bDeadlyHit && m_bTestReturnPath )
+				{
+					ImpactDamageObject( m_hFiredFrom, hObj );
+				}
+
+				// Retail 0x1003b51a: the disc goes back out of the surface by the length of its dims.
+				LTVector vDims;
+				g_pPhysicsLT->GetObjectDims( m_hObject, &vDims );
+				LTVector vNewPos = rec.iInfo.m_Point - vDir * vDims.Mag();
+				g_pLTServer->TeleportObject( m_hObject, &vNewPos );
+				return bResult;
+			}
+		}
+
+		if ( ST_UNKNOWN == eSurface )
+		{
+			eSurface = GetSurfaceType( hObj );
+		}
+	}
+
+	AddImpact( hObj, m_vFlashPos, vPoint, vNormal, eSurface, eImpactType );
+
+	bool const bBlocked = ( IMPACT_TYPE_BLOCKED == eImpactType || IMPACT_TYPE_DEADLY_BLOCKED == eImpactType );
+	if ( bFlying && hObj && TestBotServer::IsEnabled() )
+	{
+		TestBotThreats::NoteDiscCollision( m_hFiredFrom, m_hObject, hObj, ST_INVISIBLE == eSurface, bBlocked );
+	}
+	if ( hObj && m_bTestReturnPath && !bDeadlyHit && ( !bBlocked || IsPlayer( hObj ) ) )
+	{
+		HOBJECT hDamager = m_hFiredFrom ? (HOBJECT)m_hFiredFrom : m_hObject;
+		ImpactDamageObject( hDamager, hObj );
+	}
+
+	if ( DISC_STATE_RETURNING == m_eDiscState || DISC_STATE_DEFLECTING == m_eDiscState )
+	{
+		return bResult;
+	}
+
+	if ( !bBlocked )
+	{
+		if ( DiscDebug() )
+		{
+			g_pLTServer->CPrint( "LTDISC impact obj=%s", hObj ? GetObjectName( hObj ) : "none" );
+		}
+		DISCCLASSDATA const *pDiscData = GetDiscClassData();
+		if ( pDiscData && pDiscData->bReturnToOwner )
+		{
+			EnterReturnMode( hObj );
+		}
+		else if ( !hObj )
+		{
+			DestroyInFlight();
+		}
+		else
+		{
+			RemoveObject();
+		}
+		return bResult;
+	}
+
+	if ( IsCharacter( hObj ) )
+	{
+		RegisterBlockStimuli( hObj, rec.vLastPos );
+	}
+	if ( IMPACT_TYPE_DEADLY_BLOCKED == eImpactType )
+	{
+		EnterDeadlyDeflectMode( hObj, fDeadlyDamage, fDeadlyVelocity, vDeadlyDir );
+	}
+	else
+	{
+		EnterDeflectMode( hObj );
+	}
+	SendBlockedMessage( hObj, eImpactType );
+	return bResult;
+}
+#endif
 
 
 #ifdef _TRONBUILD
@@ -2491,7 +2851,7 @@ bool CDisc::UpdateStateDeflecting()
 		{
 			g_pLTServer->CPrint( "LTDISC deflect end t=%.2f", g_pLTServer->GetTime() );
 		}
-		EnterReturnMode( false );
+		EnterReturnMode( LTNULL );
 	}
 	return true;
 #else

@@ -36,9 +36,18 @@ class CLightCycleClientMgr
 
 		bool	IsLocalRiding() const { return m_bLocalOn; }
 		bool	IsLocalCrashed() const { return m_bLocalCrashed; }
+		// Retail CSHELL 0x1011c3c0 and 0x1011cb50: from the change to the cycle physics to the end of the IntroFX of the
+		// player, the local cycle does not move or turn.
+		bool	IsLocalHeld() const { return m_fLocalHoldLimit >= 0.0f || m_fLocalAddLimit >= 0.0f; }
+
+		// The start time of the countdown of the ride start, or -1. Retail CSHELL interface +0xf98c.
+		float	GetCountdownStart() const { return m_fCountdownStart; }
+		void	StopCountdown() { m_fCountdownStart = -1.0f; }
 
 		// Speed of the local cycle in units per second. The vehicle manager moves the player at this speed.
 		float	GetLocalSpeed() const { return m_bLocalCrashed ? 0.0f : m_Speed.GetSpeed(); }
+		// Retail OBJECT.LTO 0x100bd027 and 0x100bd0e7: the record flags bit 1 (Turbo) and bit 5 (Turbo Curse).
+		bool	IsLocalTurboOrCursed() const { return !m_bLocalCrashed && (m_Speed.IsTurbo() || m_Speed.IsTurboCursed()); }
 
 		// Updates the speed of the local cycle by the keys of this frame.
 		void	UpdateLocalSpeed(float fFrameTime, bool bAccel, bool bBrake);
@@ -94,6 +103,11 @@ class CLightCycleClientMgr
 			bool				bCrashed;
 			LTVector			vLastHead;		// for the speed estimate of the autopilot
 			float				fSpeed;
+			// The FX of a powerup that this cycle uses. The shield FX loops until the shield is gone.
+			CLIENTFX_LINK		ActiveFX;
+			// LCI_REZ_IN: the IntroFX of the colour. At its end the client sends LCI_REZ_IN_DONE.
+			CLIENTFX_LINK		IntroFX;
+			bool				bRezIn;
 		};
 
 		Cyclist*	FindCyclist(HOBJECT hObj);
@@ -101,11 +115,21 @@ class CLightCycleClientMgr
 		void		RemoveCyclist(uint16 nId);
 		void		ClearCyclists();
 
+		// LT_DEBUG_LIGHTCYCLE: logs a rider move that crosses the local trail as this client draws it.
+		void		LogLocalTrailCrossing(const Cyclist& rider, const LTVector& vTo) const;
 		void		HandleAdd(ILTMessage_Read* pMsg);
 		void		HandleCorner(ILTMessage_Read* pMsg);
 		void		HandleDerez(ILTMessage_Read* pMsg);
 		void		HandlePowerupShow(ILTMessage_Read* pMsg);
 		void		HandlePowerupGive(ILTMessage_Read* pMsg);
+		void		HandleCyclePowerup(ILTMessage_Read* pMsg);
+		void		HandleShieldOff(ILTMessage_Read* pMsg);
+		void		HandleRezIn(ILTMessage_Read* pMsg);
+		void		UpdateRezIn();
+		void		StopIntroFX(Cyclist& cyclist);
+		void		HoldLocalForRezIn();
+		void		ReleaseLocalAfterRezIn();
+		void		StopActiveFX(Cyclist& cyclist);
 		void		ClearPowerupFX();
 		void		ShowRetailText(int nStringId, uint32 nNameId = 0);
 		void		ShowKindText(ELightCycleTextKind eKind, uint32 nNameId = 0);
@@ -115,6 +139,7 @@ class CLightCycleClientMgr
 		void		SaveCameraToProfile();
 		void		UpdateLocalModel();
 		void		CreateLocalModel(const LIGHTCYCLE_COLOR* pColor);
+		void		CreateRiderFX();
 		void		SetRiderDims();
 		void		RemoveLocalModel();
 		void		LocalCrash(const LTVector& vPoint);
@@ -148,6 +173,11 @@ class CLightCycleClientMgr
 		LTVector				m_vLastFloorPoint;
 		HOBJECT					m_hLocalModel;
 		CLIENTFX_LINK			m_RiderFX;
+		// The time limit of the hold for the IntroFX, or -1 if the local cycle is not held.
+		float					m_fLocalHoldLimit;
+		// The time limit of the hold until the add message of the local cycle, or -1. The IntroFX message comes with it.
+		float					m_fLocalAddLimit;
+		float					m_fCountdownStart;
 		float					m_fRetryTime;
 		bool					m_bRaceSkip;
 		float					m_fCamYaw;
@@ -158,6 +188,7 @@ class CLightCycleClientMgr
 		float					m_fCamMaxZoom;
 		float					m_fCamLookTime;
 		float					m_fCamPitchOffset;	// degrees, manual camera only
+		float					m_fCamLogTime;		// LT_DEBUG_LIGHTCYCLE: the last camera log
 
 		// Powerups: the pickup FX of each powerup object, and the powerup of the local cycle.
 		struct PowerupFX
@@ -169,6 +200,13 @@ class CLightCycleClientMgr
 		uint8					m_nLocalPowerup;
 		bool					m_bLocalShield;
 		CLIENTFX_LINK			m_ActiveFX;
+		// The trails that the local shield broke before the server tells it: the sever message of the server skips them.
+		struct LocalSever
+		{
+			uint16		nId;
+			LTVector	vPoint;
+		};
+		std::vector<LocalSever>	m_LocalSevers;
 
 		// Missiles in flight: the server decides the hits, the client moves the FX.
 		struct ClientMissile

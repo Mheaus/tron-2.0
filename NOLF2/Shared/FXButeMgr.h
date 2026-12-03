@@ -303,6 +303,11 @@ struct CLUSTERDISCCLASSDATA : public DISCCLASSDATA
 	int				nShardsTotalPerturbMin;
 	int				nShardsTotalPerturbMax;
 	int				nShardsTotalPerturbSurge;
+
+#ifdef _TRONBUILD
+	// Retail InitialExplosionSuppressTime: without a hit object, the disc bursts only after this time of flight.
+	float			fInitialExplosionSuppressTime;
+#endif
 };
 
 struct CLUSTERAUTOBURSTDISCCLASSDATA : public CLUSTERDISCCLASSDATA
@@ -420,6 +425,10 @@ struct PROJECTILEFX
 	LTFLOAT     fFireOffset;
 	LTFLOAT     fLifeTime;
 	LTFLOAT     fGravityOverride;
+#ifdef _TRONBUILD
+	// Retail ProjectileFX +0x1f0: the grenade bounce multiplies the surface dampen by it.
+	LTFLOAT     fElasticity;
+#endif
 	int         nFlags;
 	LTVector    vLightColor;
 	int         nLightRadius;
@@ -530,6 +539,15 @@ struct FIREFX
 
 	int			nFlags;
     LTVector    vShellScale;
+
+#ifdef _TRONBUILD
+	enum { kMaxOldStyleBeams = 3 };
+
+	void		InitOldStyleBeams(CButeMgr & buteMgr, const char* aTagName, CFXButeMgr & fxButeMgr);
+
+	int			nNumOldStyleBeams;
+	BEAMFX*		apOldStyleBeams[kMaxOldStyleBeams];
+#endif
 };
 
 typedef CTList<FIREFX*> FireFXList;

@@ -15,6 +15,9 @@
 
 #include "ltbasetypes.h"
 #include "regmgr.h"
+#ifdef _TRONBUILD
+#include "TRON/TronSaveVersions.h"
+#endif
 
 extern LTGUID GAMEGUID;
 
@@ -126,6 +129,20 @@ class CVersionMgr
 		static const TSaveVersion	kSaveVersion__TronWeaponLock;
 		// Tron port saves from this version on store the Corrode damage of a projectile.
 		static const TSaveVersion	kSaveVersion__TronProjectileCorrode;
+		// Tron port saves from this version on store the fly time of an exploded body.
+		static const TSaveVersion	kSaveVersion__TronBodyExplodeFlyTime;
+		// Tron port saves from this version on store the touch queue of a projectile.
+		static const TSaveVersion	kSaveVersion__TronProjectileCollisions;
+		// Tron port saves from this version on store the NameId and TriviaId properties of a character.
+		static const TSaveVersion	kSaveVersion__TronProfileIds;
+		// Tron port saves from this version on have every player weapon in the arsenal.
+		static const TSaveVersion	kSaveVersion__TronAllPlayerWeapons;
+		// Tron port saves from this version on store the burst times of a cluster disc.
+		static const TSaveVersion	kSaveVersion__TronClusterBurst;
+		// The versions 1 to 71 above are frozen. Append new versions to TRON/TronSaveVersionList.h only.
+#define TRON_SAVE_VERSION(Name) static constexpr TSaveVersion kSaveVersion__Tron##Name = kTronSaveVersion_##Name;
+#include "TRON/TronSaveVersionList.h"
+#undef TRON_SAVE_VERSION
 #endif
 	private:
 		static const TSaveVersion	kSaveVersion__CurrentBuild;
@@ -133,6 +150,10 @@ class CVersionMgr
 
 		void			SetCurrentSaveVersion( TSaveVersion nCurrentSaveVersion ) { m_nCurrentSaveVersion = nCurrentSaveVersion; }
 		TSaveVersion	GetCurrentSaveVersion( ) const;
+#ifdef _TRONBUILD
+		// The version that the last loaded object read from its save, for any load flags.
+		TSaveVersion	GetLoadedSaveVersion( ) const { return m_nCurrentSaveVersion; }
+#endif
 
 		void			SetLGFlags( uint8 nLGFlags ) { m_nLastLGFlags = nLGFlags; }
 		uint8			GetLGFlags( ) const { return m_nLastLGFlags; }

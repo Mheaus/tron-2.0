@@ -36,6 +36,7 @@ class CLightCycleSpeed
 		void	StartTurbo(float fDuration) { m_fTurboLeft = fDuration; m_fCurseLeft = 0.0f; }
 		void	StartTurboCurse(float fDuration) { m_fCurseLeft = fDuration; }
 		bool	IsTurbo() const { return m_fTurboLeft > 0.0f; }
+		bool	IsTurboCursed() const { return m_fCurseLeft > 0.0f; }
 
 		float	GetSpeed() const { return m_fSpeed; }
 

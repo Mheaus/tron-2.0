@@ -51,6 +51,8 @@ CTronGameServerShell::~CTronGameServerShell()
 LTRESULT CTronGameServerShell::OnServerInitialized()
 {
 	LTRESULT res = CGameServerShell::OnServerInitialized();
+
+	g_pLTServer->CPrint( "Tron server: commit %s, save version %u", CTronVersionMgr::GetBuildCommit( ), m_VersionMgr.GetSaveVersion( ));
 	
 	m_LightCycleMgr.Init();
 

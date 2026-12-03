@@ -14,16 +14,19 @@
 //                      The logs must be in the repository (default: <build dir>/bot-<script name>).
 //
 // The game runs silent (ALSOFT_DRIVERS=null) and behind the other windows (LT_NO_RAISE=1).
+// ALSOFT_DRIVERS=wave in the environment records the sound to the file of ALSOFT_CONF ([wave] file=...) instead.
 // A script line is a bot command (see docs/macos.md), or one of these driver lines:
 //   wait-for log <regex> [timeout <s>]   wait for a new line of the game log
 //   expect <regex>                       the text of the last result must match
 //   shot <name>                          copy the last frame dump to <out>/<name>.png (needs LT_GL_DUMP and ImageMagick)
 //   grab <regex>                         keep the groups of the regex on the last result as $1 to $9 for the next lines.
 //                                        After a failed command, grab fails, and a line with an empty $n is skipped.
+//   $<n> <line>                          runs the line only if $<n> has a value
+//   !$<n> <line>                         runs the line only if $<n> has no value, for example a retry after a failure
 //   ?<command>                           a failure of this command does not stop the script
 // Each bot command gets the id s<line number>. The script stops at the first failure.
 import { spawn, spawnSync } from "node:child_process";
-import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -72,10 +75,10 @@ if (!opts.attach) {
   for (const f of [cmdFile, botLog, cmdFile + ".reading"]) rmSync(f, { force: true });
   const env = {
     ...process.env,
-    ALSOFT_DRIVERS: "null", LT_NO_RAISE: "1", LT_CONSOLE_STDERR: "1", LT_TESTBOT: cmdFile,
+    ALSOFT_DRIVERS: process.env.ALSOFT_DRIVERS === "wave" ? "wave" : "null", LT_NO_RAISE: "1", LT_CONSOLE_STDERR: "1", LT_TESTBOT: cmdFile,
   };
   const args = ["-rez", "GameDLL.rez", "-rez", "Gamep3.rez", "-rez", "Gamep4.rez", "-rez", "gamep5.rez", "-rez", "gamep6.rez",
-    "+TimeScale", opts.timescale];
+    "+TimeScale", opts.timescale, "+DisableMovies", "1"];
   if (opts.world) args.push("+runworld", "worlds/retailsingleplayer/" + opts.world);
   const logFd = openSync(gameLog, "w");
   let [exe, ...exeArgs] = opts.exe.split(" ");
@@ -144,7 +147,13 @@ let failed = false;
 // Sends one bot command and waits for its result. Null if the game stopped or did not answer.
 async function runBot(id, line) {
   const t = ((Date.now() - start) / 1000).toFixed(1);
-  appendFileSync(cmdFile, `@${id} ${line}\n`);
+  // The bot renames the command file, reads it and removes it. A line appended between the rename and the read
+  // goes into the removed file. So the command file appears only whole, by a rename, after the bot took the last one.
+  const waitUntil = Date.now() + 5000;
+  while (existsSync(cmdFile) && Date.now() < waitUntil) await sleep(0.05);
+  const pending = existsSync(cmdFile) ? readFileSync(cmdFile, "utf8") : "";
+  writeFileSync(cmdFile + ".new", `${pending}@${id} ${line}\n`);
+  renameSync(cmdFile + ".new", cmdFile);
   let result = null;
   const cap = Date.now() + Number(opts["cmd-timeout"] ?? 900) * 1000;
   while (!result && !exited && Date.now() < cap) {
@@ -173,6 +182,13 @@ for (let n = 0; n < lines.length && !failed; n++) {
   const optional = line.startsWith("?");
   if (optional) line = line.slice(1).trim();
   let missing = false;
+  const guard = line.match(/^(!?)\$(\d) (.*)$/);
+  if (guard) {
+    const v = vars[Number(guard[2]) - 1];
+    const empty = v === undefined || v === "";
+    if (guard[1] ? !empty : empty) missing = true;
+    line = guard[3];
+  }
   line = line.replace(/\$(\d)/g, (_, d) => {
     const v = vars[Number(d) - 1];
     if (v === undefined || v === "") missing = true;
@@ -227,21 +243,65 @@ for (let n = 0; n < lines.length && !failed; n++) {
     continue;
   }
   const id = `s${n + 1}`;
-  if ((m = line.match(/^use-dumps(?: (\d+))?$/))) {
+  if ((m = line.match(/^use-dumps(?: (\d+))?( items)?$/))) {
     // Use the core dumps near the player, the nearest first: they give back health and energy.
+    // With "items", only the core dumps that hold items (the permission set that a dead AI drops), farther away.
     const st = await runBot(`${id}a`, `state ${m[1] ?? 600}`);
     if (!st) break;
     let dumps = [];
     try {
       const state = JSON.parse(readFileSync(cmdFile + ".state.json", "utf8"));
-      dumps = state.server.nearby.filter((o) => o.class === "CoreDump").sort((a, b) => a.dist - b.dist);
+      dumps = state.server.nearby.filter((o) => o.class === "CoreDump" && (!m[2] || o.items > 0)).sort((a, b) => a.dist - b.dist);
     } catch (e) {
       say(`[${t}] ${line} -> no state: ${e.message}`);
     }
     say(`[${t}] ${line} -> ${dumps.length} core dumps${dumps.map((o) => " " + o.name).join("")}`);
     for (const [i, o] of dumps.entries()) {
-      if (!(await runBot(`${id}u${i}`, `use ${o.name} timeout 20`))) break;
+      if (!(await runBot(`${id}u${i}`, `use ${o.name} timeout ${m[2] ? 120 : 20}`))) break;
     }
+    lastFailed = false;
+    continue;
+  }
+  if ((m = line.match(/^refill(?: (\d+))?((?: (?:energy|health)(?: \d+)?)*)$/))) {
+    // Uses the patch routines and the core dumps near the player, the nearest first, while the energy or the health
+    // is under its target (without a number: the maximum). Without a target, it refills the energy.
+    const want = {};
+    for (const w of (m[2] || " energy").trim().matchAll(/(energy|health)(?: (\d+))?/g)) want[w[1]] = w[2] ? Number(w[2]) : Infinity;
+    const used = new Set();
+    let stopped = false;
+    for (let k = 0; k < 6 && !stopped; ++k) {
+      const t = ((Date.now() - start) / 1000).toFixed(1);
+      const st = await runBot(`${id}a${k}`, `state ${m[1] ?? 1200}`);
+      if (!st) { stopped = true; break; }
+      let state;
+      try {
+        state = JSON.parse(readFileSync(cmdFile + ".state.json", "utf8"));
+      } catch (e) {
+        say(`[${t}] ${line} -> no state: ${e.message}`);
+        break;
+      }
+      const p = state.server.player;
+      const need = [];
+      if (want.energy !== undefined && p.energy < Math.min(want.energy, p.maxEnergy)) need.push(1);
+      if (want.health !== undefined && p.health < Math.min(want.health, p.maxHealth)) need.push(0);
+      if (!need.length) {
+        say(`[${t}] ${line} -> health ${p.health} of ${p.maxHealth}, energy ${p.energy} of ${p.maxEnergy}: enough`);
+        break;
+      }
+      const gives = (o, i) => o.gives && (o.gives[i] < 0 || o.gives[i] >= 5);
+      const items = state.server.nearby
+        .filter((o) => (o.class === "PatchRoutine" || o.class === "CoreDump") && !used.has(o.name) && need.some((i) => gives(o, i)))
+        .sort((a, b) => a.dist - b.dist);
+      if (!items.length) {
+        say(`[${t}] ${line} -> health ${p.health} of ${p.maxHealth}, energy ${p.energy} of ${p.maxEnergy}: no item left`);
+        break;
+      }
+      const o = items[0];
+      used.add(o.name);
+      say(`[${t}] ${line} -> health ${p.health}, energy ${p.energy}: use ${o.class} ${o.name} (gives health ${o.gives[0]}, energy ${o.gives[1]}) at ${o.dist}`);
+      if (!(await runBot(`${id}u${k}`, `use ${o.name} timeout 30`))) stopped = true;
+    }
+    if (stopped && exited) break;
     lastFailed = false;
     continue;
   }

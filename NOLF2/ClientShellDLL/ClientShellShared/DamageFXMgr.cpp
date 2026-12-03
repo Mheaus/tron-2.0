@@ -745,6 +745,14 @@ LTBOOL DAMAGEFX::Init( CButeMgr &ButeMgr, char *aTagName )
 	return LTTRUE;
 }
 
+// With LT_DEBUG_DAMAGEFX set, logs the start and the stop of each DamageFX of the local player.
+static void TraceDamageFX( const char* szEvent, const char* szName )
+{
+	static const bool s_bTrace = getenv( "LT_DEBUG_DAMAGEFX" ) != LTNULL;
+	if( s_bTrace )
+		g_pLTClient->CPrint( "LT_DEBUG_DAMAGEFX %.2f %s %s", g_pLTClient->GetTime(), szEvent, szName );
+}
+
 // ----------------------------------------------------------------------- //
 //
 //  ROUTINE:	DAMAGEFX::Start
@@ -759,6 +767,7 @@ void DAMAGEFX::Start( )
 		return;
 
 	m_bActive = LTTRUE;
+	TraceDamageFX( "start", m_szName );
 
 	// Add ourselves to the global active list
 
@@ -833,6 +842,7 @@ void DAMAGEFX::Stop( LTBOOL bFade /* = LTTRUE  */ )
 
 	m_bActive = LTFALSE;
 	m_bUpdateSoundAndVisuals = LTFALSE;
+	TraceDamageFX( "stop", m_szName );
 	
 	if( !m_bAnimationControlsFX || g_pPlayerMgr->IsPlayerDead() || g_pMoveMgr->IsBodyOnLadder() )
 	{
@@ -885,6 +895,16 @@ void DAMAGEFX::Update( float fElapsedTime )
 	m_fElapsedTime += fElapsedTime;
 
 	// ABM 5/6/02 Quick check on non-looping FX to see if they need to terminate
+#ifdef _TRONBUILD
+	// The ClientFX manager deletes an effect in the update where it ends, and the delete clears the link.
+	// So IsDone() is never true through the link. A link that is gone also tells that the effect ended.
+	// Without this, the screen tint of the DamageFX pulses until the player dies.
+	if (m_bInstantEffect && m_bActive && m_bUpdateSoundAndVisuals && m_szFXName[0] && !m_DamageFXInstance.IsValid())
+	{
+		Stop();
+		return;
+	}
+#endif
 	if (m_bInstantEffect && m_DamageFXInstance.IsValid())
 	{
 		if (m_DamageFXInstance.GetInstance()->IsDone())
@@ -1385,6 +1405,8 @@ void DAMAGEFX::StartSoundAndVisuals()
 #endif
 		CLIENTFX_CREATESTRUCT	fxInit( m_szFXName, dwFXFlags, LTVector(0,0,0) ); 
 		g_pClientFXMgr->CreateClientFX(&m_DamageFXInstance, fxInit, LTTRUE );
+		if( !m_DamageFXInstance.IsValid() )
+			TraceDamageFX( "nofx", m_szFXName );
 	}
 }
 

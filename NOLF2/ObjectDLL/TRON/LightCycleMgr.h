@@ -33,6 +33,9 @@ class ILightCycleRider
 		virtual void	ForceLightCyclePowerupUse() {}
 		virtual void	StartLightCycleTurboCurse(float /*fDuration*/) {}
 		virtual void	ResetLightCycleTrail() {}
+
+		// A client played the IntroFX of the cycle to its end (LCI_REZ_IN_DONE).
+		virtual void	OnLightCycleRezInDone() {}
 };
 
 class CLightCycleMgr
@@ -88,6 +91,14 @@ class CLightCycleMgr
 		// and 0x10051824): wall extender, turbo curse, grab, wall reset, force use, random.
 		void	UsePowerup(HOBJECT hUser, uint8 nType);
 
+		// Tells the clients that a cycle uses a powerup: they play its FX on the cycle (retail CSHELL 0x10014a40).
+		void	SendPowerupUsed(HOBJECT hUser, uint8 nType);
+
+		// The clients play the IntroFX of the cycle colour on the cycle and tell the rider at its end.
+		void	RequestRezIn(HOBJECT hObj);
+		// The IntroFX of the cycle ended (retail OBJECT.LTO 0x10051136, MID_LIGHT_CYCLE_INFO sub id 15).
+		void	EndRezIn(HOBJECT hObj);
+
 		void	HandleClientMessage(HCLIENT hSender, ILTMessage_Read* pMsg);
 
 		// Sends all the cyclists and trails to a client that comes in late, for example after a load.
@@ -126,6 +137,24 @@ class CLightCycleMgr
 			// A new object reaches the clients after this frame: the add message waits.
 			float				fSendTime;
 			bool				bSent;
+			// LCI_REZ_IN waits for the add message.
+			bool				bRezInPending;
+			// Retail record +0x10: from the rez-in request to its end, the server does not test the cycle (0x1004ff87).
+			bool				bRezzing;
+			float				fRezInLimit;
+			// A cycle that its client moves waits for LCI_TRAIL_START: before it, the server position can be stale.
+			bool				bAwaitClientStart;
+			float				fAddTime;
+			// LT_DEBUG_LIGHTCYCLE: the time of the add, and the first move after it.
+			float				fStartTime;
+			bool				bMoveLogged;
+			LTVector			vRestPoint;
+			float				fRestTime;
+			// LT_DEBUG_LIGHTCYCLE: the last corner and the speed sample.
+			float				fLastCornerTime;
+			LTVector			vLastCorner;
+			float				fSampleTime;
+			LTVector			vSamplePoint;
 		};
 
 		Cyclist*		FindCyclist(HOBJECT hObj) const;
@@ -135,6 +164,9 @@ class CLightCycleMgr
 		// The body test of a move (retail 0x100bbba0). Returns true if the mover crashes.
 		bool			TestBodies(Cyclist* pMover, const LTVector& vFrom, const LTVector& vTo);
 		bool			IsInvulnerable(const Cyclist* pCyclist) const;
+		// LT_DEBUG_LIGHTCYCLE: logs a rider move that crosses the trail of the player.
+		void			LogPlayerTrailCrossing(const Cyclist* pRider, const LTVector& vTo) const;
+		void			LogFirstMove(Cyclist* pCyclist, float fNow);
 		HOBJECT			GetPlayerCyclist() const;
 		HOBJECT			FindNearestAI(const LTVector& vPoint) const;
 
@@ -149,6 +181,9 @@ class CLightCycleMgr
 
 		void			UpdateMissiles(float fFrameTime);
 		void			SeverTrail(Cyclist* pCyclist, const LTVector& vPoint);
+		// The shield of pMover took a hit on the trail of pHit at vPoint (retail 0x100bb805): the trail
+		// breaks there and the shield is gone. The mover rides on.
+		void			BreakTrailWithShield(Cyclist* pMover, Cyclist* pHit, const LTVector& vPoint);
 		void			EndMissile(uint32 i, const LTVector& vPoint);
 
 		std::vector<Cyclist*>	m_Cyclists;

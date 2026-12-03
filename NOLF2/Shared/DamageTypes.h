@@ -44,6 +44,8 @@ const int kNumTronDamageTypes = 63;
 // Retail DAMAGETYPES.TXT [PranksterBit] and the implosion type of the bit.
 const DamageType DT_PRANKSTERBIT = (DamageType)46;
 const DamageType DT_PRANKSTERBITIMPLODE = (DamageType)55;
+// Retail DAMAGETYPES.TXT [PowerBlock]: the damage of a disc that Shield_prism deflects.
+const DamageType DT_POWERBLOCK = (DamageType)56;
 #endif
 
 static const char* pDTNames[kNumDamageTypes] =

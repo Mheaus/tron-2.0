@@ -18,6 +18,7 @@
 #include "TronHUDMgr.h"
 #include "ClientWeaponBase.h"
 #include "ClientWeaponMgr.h"
+#include "ClientWeapon.h"
 #include "MissionMgr.h"
 #include "KeyMgr.h"
 #include "SubroutineMgr.h"
@@ -1285,6 +1286,33 @@ LTBOOL CTronPlayerStats::HaveWeapon(uint8 nWeaponId) const
 	 return m_pbHaveWeapon[nWeaponId];
 }
 
+bool CTronPlayerStats::IsWeaponAvailable(uint8 nWeaponId) const
+{
+	const WEAPON* pWeapon = g_pWeaponMgr->GetWeapon(nWeaponId);
+	if (!pWeapon)
+		return false;
+	if (IsMultiplayerGame() || !g_pSubroutineMgr)
+		return HaveWeapon(nWeaponId) != LTFALSE;
+	if (!pWeapon->szPrimitiveType || !pWeapon->szPrimitiveType[0] ||
+		!g_pSubroutineMgr->DoesPlayerHavePrimitive(pWeapon->szPrimitiveType))
+		return false;
+	if (!pWeapon->szSubroutineNeeded || !pWeapon->szSubroutineNeeded[0])
+		return true;
+	return g_pSubroutineMgr->FindInstalledSubroutine(pWeapon->szSubroutineNeeded) != LTNULL;
+}
+
+bool CTronPlayerStats::IsWeaponSelectable(uint8 nWeaponId) const
+{
+	const WEAPON* pNoWeapon = g_pWeaponMgr->GetWeapon("NoWeapon");
+	if (pNoWeapon && pNoWeapon->nId == nWeaponId)
+		return true;
+	if (!IsWeaponAvailable(nWeaponId))
+		return false;
+	CClientWeaponMgr* pWeaponMgr = g_pPlayerMgr ? g_pPlayerMgr->GetClientWeaponMgr() : LTNULL;
+	const CClientWeapon* pWeapon = pWeaponMgr ? dynamic_cast<const CClientWeapon*>(pWeaponMgr->GetClientWeapon(nWeaponId)) : LTNULL;
+	return pWeapon && pWeapon->HasEnoughEnergy();
+}
+
 // --------------------------------------------------------------------------- //
 //
 //	ROUTINE:	CTronPlayerStats::CanUseWeapon
@@ -1592,15 +1620,20 @@ void CTronPlayerStats::ResetObjectives()
 	}
 }
 
+// Retail 100eb5c0: a new mission keeps the subroutines, procedurals, primitives and notes.
 void CTronPlayerStats::ClearMissionInfo()
 {
-	g_pSubroutineMgr->ResetPlayerInventory();
-	m_NoteList.Clear();
 	ResetMissionStats();
 	ResetObjectives();
 	m_nDamage = 0;
 	m_Keys.Clear();
 	m_IntelList.Clear();
+}
+
+void CTronPlayerStats::ClearInventory()
+{
+	g_pSubroutineMgr->ResetPlayerInventory();
+	m_NoteList.Clear();
 }
 
 float CTronPlayerStats::GetSkillModifier(eSkill skl, uint8 nMod)

@@ -16,6 +16,9 @@
 #include "GameBase.h"
 #include "ModelButeMgr.h"
 #include "TemplateList.h"
+#ifdef _TRONBUILD
+#include <vector>
+#endif
 
 class CProjectile;
 class CAttachments;
@@ -95,6 +98,8 @@ class CCharacterHitBox : public GameBase
 #ifdef _TRONBUILD
 		ModelNode FindNearestNode( LTVector const& vDir, LTVector const& vFrom, LTFLOAT& fEntry );
 		ModelNode FindOccludedHitNode( LTVector const& vDir, LTVector const& vFrom );
+		void InitOBBs();
+		ModelNode FindOBBHitNode( LTVector const& vDir, LTVector const& vFrom );
 #endif
 
         LTBOOL  HandleVectorImpact(CProjectile* pProj, IntersectInfo& iInfo, LTVector& vDir,
@@ -114,6 +119,9 @@ class CCharacterHitBox : public GameBase
 #ifdef _TRONBUILD
 		LTObjRef		m_hImpactObject;
 		IHitBoxUser*	m_pImpactUser;
+		// The collision boxes of the model, and the skeleton node of each box.
+		std::vector<ModelOBB>	m_aOBBs;
+		std::vector<ModelNode>	m_aOBBNodes;
 #endif
 
 	private :

@@ -2,6 +2,7 @@
 #define __TEST_BOT_THREATS_H__
 
 #include <string>
+#include "ltbasetypes.h"
 
 class CPlayerObj;
 
@@ -12,14 +13,31 @@ class CPlayerObj;
 //    <attack thrown min> <attack thrown max> <attack melee max> <AI burst interval min> <max> <ammo damage>
 //    <ammo area damage radius> <projectile speed, 0 for a vector or melee weapon> <AI state>
 //  P <x y z> <vx vy vz> <firer> <weapon>    a projectile of an AI near the player
+//  F <name> <x y z> <clear line to the player> <hit points> <max hit points>  a Finder sentry (hitscan)
 //  H <name> <x y z> <class> <health> <energy>  a core dump or a patch routine, with what it gives now (-1: no end)
 //  C <name> <x y z>                         a cover node that no hostile AI sees (Cover request only)
+//  L <name> <damage type> <damage>          the last damager of the player
+//  S <throws> <wall> <enemy> <other character> <other>  the throws of the player and the first impact of each disc, since the start
+//    of the server (a disc that hits nothing counts only as a throw), then the point of the last wall impact,
+//    the enemy impacts that a block stopped and the enemy of the last enemy impact
 namespace TestBotThreats
 {
 	std::string	Describe(CPlayerObj* pPlayer, float fRadius);
 	std::string	DescribeCover(CPlayerObj* pPlayer, float fRadius);
 	// The retail data of each hostile AI: template, brain (attack ranges, dodge, block, cover times), weapon, ammo, goal set and goals.
 	std::string	DescribeAIData(CPlayerObj* pPlayer, float fRadius);
+	// The first impact of a disc that the player throws: the fight counts the throws that hit a wall.
+	void		NoteDiscThrow(HOBJECT hFirer, HOBJECT hDisc);
+	void		NoteDiscImpact(HOBJECT hFirer, HOBJECT hDisc, HOBJECT hObj);
+	// The touch queue of the disc gives the surface and the block result.
+	void		NoteDiscCollision(HOBJECT hFirer, HOBJECT hDisc, HOBJECT hObj, bool bInvisibleSurface, bool bBlocked);
+	// The line of a disc throw, with the rules of the projectile: a point that passes the invisible surfaces and stops at
+	// the world, a solid world model or the box of a character. One word: clear, or the first thing in the way.
+	std::string	DescribeFireLine(CPlayerObj* pPlayer, const LTVector& vFrom, const LTVector& vTo);
+	// The hostile AIs that would see the player if it stood at the floor point now (the retail sight test of each AI),
+	// and the Finders in range with a clear line. Each item: " <name>:<distance>", a "~" before a Finder that does not face
+	// the point now: it still counts. " -" if none.
+	std::string	DescribeSeen(CPlayerObj* pPlayer, const LTVector& vFeet, bool bWhy);
 }
 
 #endif

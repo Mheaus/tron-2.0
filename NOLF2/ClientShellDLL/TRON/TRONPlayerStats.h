@@ -79,6 +79,8 @@ public:
 	void		OnObjectivesDataMessage(ILTMessage_Read *pMsg);
 
 	void		ClearMissionInfo();
+	// A new game or a load starts without subroutines, procedurals, primitives and notes.
+	void		ClearInventory();
 	void		ClearMissionDamage()	{m_nDamage = 0;}
 	int			GetMissionDamage()		{return m_nDamage;}
 
@@ -98,6 +100,12 @@ public:
     LTBOOL       HaveGear(uint8 nGearId) const;
 
     LTBOOL       CanUseWeapon(uint8 nWeaponId) const;
+
+	// Retail 0x100ab970: the player has the primitive of the weapon, and the subroutine
+	// that the weapon needs is installed. Multiplayer keeps HaveWeapon.
+	bool		IsWeaponAvailable(uint8 nWeaponId) const;
+	// Retail 0x100ab9e0: the empty hand, or an available weapon with enough energy.
+	bool		IsWeaponSelectable(uint8 nWeaponId) const;
     LTBOOL       CanUseAmmo(uint8 nAmmoId) const;
     LTBOOL       CanUseMod(uint8 nModId) const;
     LTBOOL       CanUseGear(uint8 nGearId) const;

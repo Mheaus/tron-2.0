@@ -12,10 +12,14 @@
 #include "AIVolume.h"
 #include "AIVolumeNeighbor.h"
 #include "Trigger.h"
+#include "CoreDump.h"
+#include "PatchRoutine.h"
+#include "Camera.h"
 #include "CharacterMgr.h"
 #include "VolumeBrush.h"
 #include "TestBotAIPath.h"
 #include "TestBotThreats.h"
+#include "ActiveWorldModel.h"
 #include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -186,6 +190,16 @@ namespace
 		{
 			AppendF(s, ",\"locked\":%s,\"playerTrigger\":%s", pTrigger->IsLocked() ? "true" : "false", pTrigger->IsPlayerTriggerable() ? "true" : "false");
 		}
+		if (GetClass(hObj) == "CoreDump")
+		{
+			CoreDump* pDump = (CoreDump*)g_pLTServer->HandleToObject(hObj);
+			if (pDump) AppendF(s, ",\"items\":%d,\"gives\":[%.0f,%.0f]", pDump->GetNumItems(), pDump->GetHitPoints(), pDump->GetEnergy());
+		}
+		if (GetClass(hObj) == "PatchRoutine")
+		{
+			PatchRoutine* pPatch = (PatchRoutine*)g_pLTServer->HandleToObject(hObj);
+			if (pPatch) AppendF(s, ",\"gives\":[%d,%d]", pPatch->GetHealth(), pPatch->GetEnergy());
+		}
 		CCharacter* pChar = GetCharacter(hObj);
 		if (pChar)
 		{
@@ -252,7 +266,7 @@ namespace
 			}
 		}
 		std::sort(aNear.begin(), aNear.end());
-		if (aNear.size() > 80) aNear.resize(80);
+		if (aNear.size() > 150) aNear.resize(150);
 		s += ",\"nearby\":[";
 		for (size_t i = 0; i < aNear.size(); ++i)
 		{
@@ -463,6 +477,13 @@ namespace
 			g_pLTServer->GetObjectPos(hObj, &vPos);
 			g_pPhysicsLT->GetObjectDims(hObj, &vDims);
 			AppendF(sOut, "%s %.1f %.1f %.1f %.1f %.1f %.1f", GetClass(hObj).c_str(), vPos.x, vPos.y, vPos.z, vDims.x, vDims.y, vDims.z);
+			static HCLASS s_hActiveWorldModel = g_pLTServer->GetClass("ActiveWorldModel");
+			if (pPlayer && g_pLTServer->IsKindOf(g_pLTServer->GetObjectClass(hObj), s_hActiveWorldModel))
+			{
+				uint8 nNeeds = ((ActiveWorldModel*)g_pLTServer->HandleToObject(hObj))->GetPermissionSets();
+				if ((pPlayer->GetPermissionSet() & nNeeds) != nNeeds)
+					AppendF(sOut, " refused: the player has permission sets 0x%02x, the object needs 0x%02x", pPlayer->GetPermissionSet(), nNeeds);
+			}
 			SendReply(hClient, nId, true, hObj, sOut);
 			return;
 		}
@@ -508,6 +529,32 @@ namespace
 			float fRadius = (float)atof(szArgs);
 			if (fRadius <= 0.0f) fRadius = 2000.0f;
 			SendReply(hClient, nId, true, LTNULL, sVerb == "threats" ? TestBotThreats::Describe(pPlayer, fRadius) : TestBotThreats::DescribeCover(pPlayer, fRadius));
+			return;
+		}
+		if (sVerb == "fireline")
+		{
+			// fireline <from x y z> <to x y z> [...]: one line for each pair.
+			LTVector vFrom, vTo;
+			int nPairUsed = 0;
+			for (const char* sz = szArgs; sscanf(sz, "%f %f %f %f %f %f%n", &vFrom.x, &vFrom.y, &vFrom.z, &vTo.x, &vTo.y, &vTo.z, &nPairUsed) == 6; sz += nPairUsed)
+			{
+				sOut += TestBotThreats::DescribeFireLine(pPlayer, vFrom, vTo) + "\n";
+			}
+			SendReply(hClient, nId, true, LTNULL, sOut);
+			return;
+		}
+		if (sVerb == "seen")
+		{
+			// seen [why] <x y z> [...]: one line for each floor point. "why" adds the sight data of each AI.
+			bool bWhy = strncmp(szArgs, "why ", 4) == 0;
+			if (bWhy) szArgs += 4;
+			LTVector vAt;
+			int nUsed = 0;
+			for (const char* sz = szArgs; sscanf(sz, "%f %f %f%n", &vAt.x, &vAt.y, &vAt.z, &nUsed) == 3; sz += nUsed)
+			{
+				sOut += TestBotThreats::DescribeSeen(pPlayer, vAt, bWhy) + "\n";
+			}
+			SendReply(hClient, nId, true, LTNULL, sOut);
 			return;
 		}
 		if (sVerb == "aivolumes")
@@ -586,6 +633,19 @@ namespace
 					AppendF(sOut, "%s %.0f %.0f %.0f %.0f %.0f %.0f pad\n", GetName(hObj).empty() ? "-" : GetName(hObj).c_str(),
 						vObj.x - kPadHalfWidth, vObj.y - 160.0f, vObj.z - kPadHalfWidth, vObj.x + kPadHalfWidth, vObj.y + 60.0f, vObj.z + kPadHalfWidth);
 				}
+			}
+			SendReply(hClient, nId, true, LTNULL, sOut);
+			return;
+		}
+		if (sVerb == "cameras")
+		{
+			// One line for each Camera that is on: name and whether the player can skip it.
+			for (HOBJECT hObj = g_pLTServer->GetNextObject(LTNULL); hObj; hObj = g_pLTServer->GetNextObject(hObj))
+			{
+				if (!IsKindOf(hObj, "Camera")) continue;
+				Camera* pCamera = (Camera*)g_pLTServer->HandleToObject(hObj);
+				if (!pCamera || !pCamera->IsOn()) continue;
+				AppendF(sOut, "%s %d\n", GetName(hObj).empty() ? "-" : GetName(hObj).c_str(), pCamera->CanSkip() ? 1 : 0);
 			}
 			SendReply(hClient, nId, true, LTNULL, sOut);
 			return;

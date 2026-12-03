@@ -190,6 +190,11 @@ std::string GenVertexShader(const FFPKey &k)
         case D3DTSS_TCI_CAMERASPACEREFLECTIONVECTOR >> 16:
             tc = "vec4(reflect(normalize(P), N), 1.0)";
             break;
+        case D3DTSS_TCI_SPHEREMAP >> 16:
+            s += "  vec3 sr" + S(i) + " = reflect(normalize(P), N);\n";
+            s += "  float sm" + S(i) + " = 2.0 * length(sr" + S(i) + " + vec3(0.0, 0.0, 1.0));\n";
+            tc = "vec4(sr" + S(i) + ".xy / sm" + S(i) + " + 0.5, 0.0, 1.0)";
+            break;
         default:
             LogOnce("texgen" + S(k.texGen[i]), "unsupported texture coordinate generation %d: the stage uses the camera-space normal", k.texGen[i]);
             tc = "vec4(N, 1.0)";
@@ -297,65 +302,35 @@ bool OpReadsMissingTexture(int op, int arg0, int arg1, int arg2)
     return tex(arg0) && (op == D3DTOP_MULTIPLYADD || op == D3DTOP_LERP);
 }
 
-std::string GenFragmentShader(const FFPKey &k)
+// The texture read of stage i with the coordinates of the stage, or the Direct3D value of a stage without a texture.
+bool IsBumpOp(int op) { return op == D3DTOP_BUMPENVMAP || op == D3DTOP_BUMPENVMAPLUMINANCE; }
+
+// After a bump env-map stage, DXVK projects the coordinates first, then adds the bump offset (bump<n-1>).
+std::string SampleExpr(const FFPKey &k, int i)
 {
-    std::string s = "#version 300 es\nprecision highp float;\n";
-    std::string flat = k.shadeFlat ? "flat " : "";
-    s += flat + "in vec4 vDiffuse;\n" + flat + "in vec4 vSpecular;\nin float vFog;\n";
-    s += "uniform vec4 uTFactor, uFogColor, uFogParams;\nuniform float uAlphaRef;\n";
-    for (int i = 0; i < k.numStages; ++i)
+    const std::string n = S(i);
+    const bool bAfterBump = i > 0 && k.numStages > i - 1 && IsBumpOp(k.colorOp[i - 1]) && !k.psHash;
+    const std::string offset = bAfterBump ? " + vec2(dot(uBumpMat" + S(i - 1) + ".xy, bump" + S(i - 1) + ".xy), dot(uBumpMat" + S(i - 1) + ".zw, bump" + S(i - 1) + ".xy))" : "";
+    if (k.texType[i] == 2)
     {
-        s += "uniform vec4 uConst" + S(i) + ";\n";
-        if (k.texType[i])
-        {
-            s += "in vec4 vTex" + S(i) + ";\n";
-            s += std::string("uniform ") + (k.texType[i] == 2 ? "samplerCube" : "sampler2D") + " uSampler" + S(i) + ";\n";
-            s += "uniform float uLodBias" + S(i) + ";\n";
-        }
+        if (bAfterBump)
+            return "texture(uSampler" + n + ", vec3(vTex" + n + ".xy" + offset + ", vTex" + n + ".z), uLodBias" + n + ")";
+        return "texture(uSampler" + n + ", vTex" + n + ".xyz, uLodBias" + n + ")";
     }
-    s += "out vec4 fragColor;\n";
-    s += "void main() {\n";
-    s += "  vec4 diffuse = vDiffuse, specular = vSpecular, current = diffuse, temp = vec4(0.0);\n";
-    for (int i = 0; i < k.numStages; ++i)
+    if (k.texType[i] == 1)
     {
-        std::string n = S(i);
-        if (StageUsesTexture(k, i))
-        {
-            if (k.texType[i] == 2)
-                s += "  vec4 tex" + n + " = texture(uSampler" + n + ", vTex" + n + ".xyz, uLodBias" + n + ");\n";
-            else if (k.texType[i] == 1)
-            {
-                int count = k.texTransform[i] & 0xFF;
-                if ((k.texTransform[i] & D3DTTFF_PROJECTED) && count >= 2)
-                    s += "  vec4 tex" + n + " = texture(uSampler" + n + ", vTex" + n + ".xy / vTex" + n + "[" + S(count - 1) + "], uLodBias" + n + ");\n";
-                else
-                    s += "  vec4 tex" + n + " = texture(uSampler" + n + ", vTex" + n + ".xy, uLodBias" + n + ");\n";
-            }
-            else
-                s += "  vec4 tex" + n + " = vec4(0.0, 0.0, 0.0, 1.0);\n";
-        }
-        int cop = k.colorOp[i], aop = k.alphaOp[i];
-        // Without a texture, a channel whose op reads the texture passes current through, as Wine does
-        // (MSDN: the missing texture argument defaults to D3DTA_DIFFUSE). A colour-only GUI quad keeps its colour.
-        bool bColorPass = !k.texType[i] && OpReadsMissingTexture(cop, k.colorArg0[i], k.colorArg1[i], k.colorArg2[i]);
-        bool bAlphaPass = !k.texType[i] && OpReadsMissingTexture(aop, k.alphaArg0[i], k.alphaArg1[i], k.alphaArg2[i]);
-        std::string c = bColorPass ? std::string("current.rgb") : OpExpr(cop, i, ArgColor(k.colorArg0[i], i), ArgColor(k.colorArg1[i], i), ArgColor(k.colorArg2[i], i),
-                               ArgAlpha(k.colorArg1[i], i), true);
-        std::string a;
-        if (cop == D3DTOP_DOTPRODUCT3 && !bColorPass)
-            a = "res.r";
-        else if (aop == D3DTOP_DISABLE || bAlphaPass)
-            a = "current.a";
-        else
-            a = OpExpr(aop, i, ArgAlpha(k.alphaArg0[i], i), ArgAlpha(k.alphaArg1[i], i), ArgAlpha(k.alphaArg2[i], i),
-                       ArgAlpha(k.alphaArg1[i], i), false);
-        s += "  { vec3 res = clamp(" + c + ", 0.0, 1.0);\n";
-        s += "    float resA = clamp(" + a + ", 0.0, 1.0);\n";
-        s += std::string("    ") + (k.resultArg[i] == D3DTA_TEMP ? "temp" : "current") + " = vec4(res, resA); }\n";
+        const int count = k.texTransform[i] & 0xFF;
+        if ((k.texTransform[i] & D3DTTFF_PROJECTED) && count >= 2)
+            return "texture(uSampler" + n + ", vTex" + n + ".xy / vTex" + n + "[" + S(count - 1) + "]" + offset + ", uLodBias" + n + ")";
+        return "texture(uSampler" + n + ", vTex" + n + ".xy" + offset + ", uLodBias" + n + ")";
     }
-    s += "  vec4 color = current;\n";
-    if (k.bSpecularEnable)
-        s += "  color.rgb = clamp(color.rgb + specular.rgb, 0.0, 1.0);\n";
+    return "vec4(0.0, 0.0, 0.0, 1.0)";
+}
+
+// Alpha test and fog: Direct3D 9 applies both after the texture stages or after a ps 1.x shader.
+std::string GenFragmentTail(const FFPKey &k)
+{
+    std::string s;
     if (k.alphaFunc)
     {
         static const char *const ops[] = {"", "false", "<", "==", "<=", ">", "!=", ">=", "true"};
@@ -384,6 +359,108 @@ std::string GenFragmentShader(const FFPKey &k)
         s += "  color = vec4(1.0, 0.0, 1.0, 1.0);\n";
     s += "  fragColor = color;\n}\n";
     return s;
+}
+
+std::string GenPixelShaderProgram(const FFPKey &k)
+{
+    std::string s = "#version 300 es\nprecision highp float;\n";
+    std::string flat = k.shadeFlat ? "flat " : "";
+    s += flat + "in vec4 vDiffuse;\n" + flat + "in vec4 vSpecular;\nin float vFog;\n";
+    s += "uniform vec4 uFogColor, uFogParams;\nuniform float uAlphaRef;\nuniform vec4 uPsC[8];\n";
+    for (int i = 0; i < 4; ++i)
+    {
+        const std::string n = S(i);
+        if (i < k.numStages && k.texType[i])
+        {
+            s += "in vec4 vTex" + n + ";\n";
+            s += std::string("uniform ") + (k.texType[i] == 2 ? "samplerCube" : "sampler2D") + " uSampler" + n + ";\n";
+            s += "uniform float uLodBias" + n + ";\n";
+            s += "vec4 PsSample" + n + "() { return " + SampleExpr(k, i) + "; }\n";
+            s += "vec4 PsCoord" + n + "() { return vTex" + n + "; }\n";
+        }
+        else
+        {
+            s += "vec4 PsSample" + n + "() { return vec4(0.0, 0.0, 0.0, 1.0); }\n";
+            s += "vec4 PsCoord" + n + "() { return vec4(0.0); }\n";
+        }
+    }
+    s += "out vec4 fragColor;\n";
+    s += "void main() {\n";
+    s += "  vec4 r0 = vec4(0.0), r1 = vec4(0.0), t0 = vec4(0.0), t1 = vec4(0.0), t2 = vec4(0.0), t3 = vec4(0.0);\n";
+    s += "  vec4 c0 = uPsC[0], c1 = uPsC[1], c2 = uPsC[2], c3 = uPsC[3], c4 = uPsC[4], c5 = uPsC[5], c6 = uPsC[6], c7 = uPsC[7];\n";
+    const PSTranslation *t = FindPixelShader(k.psHash);
+    if (t)
+        s += t->body;
+    else
+        Log("no pixel shader with the hash %08x: the program draws black", k.psHash);
+    s += "  vec4 color = clamp(r0, 0.0, 1.0);\n";
+    return s + GenFragmentTail(k);
+}
+
+std::string GenFragmentShader(const FFPKey &k)
+{
+    if (k.psHash)
+        return GenPixelShaderProgram(k);
+    std::string s = "#version 300 es\nprecision highp float;\n";
+    std::string flat = k.shadeFlat ? "flat " : "";
+    s += flat + "in vec4 vDiffuse;\n" + flat + "in vec4 vSpecular;\nin float vFog;\n";
+    s += "uniform vec4 uTFactor, uFogColor, uFogParams;\nuniform float uAlphaRef;\n";
+    for (int i = 0; i < k.numStages; ++i)
+    {
+        s += "uniform vec4 uConst" + S(i) + ";\n";
+        if (IsBumpOp(k.colorOp[i]))
+            s += "uniform vec4 uBumpMat" + S(i) + ";\nuniform vec2 uBumpLum" + S(i) + ";\n";
+        if (k.texType[i])
+        {
+            s += "in vec4 vTex" + S(i) + ";\n";
+            s += std::string("uniform ") + (k.texType[i] == 2 ? "samplerCube" : "sampler2D") + " uSampler" + S(i) + ";\n";
+            s += "uniform float uLodBias" + S(i) + ";\n";
+        }
+    }
+    s += "out vec4 fragColor;\n";
+    s += "void main() {\n";
+    s += "  vec4 diffuse = vDiffuse, specular = vSpecular, current = diffuse, temp = vec4(0.0);\n";
+    for (int i = 0; i < k.numStages; ++i)
+    {
+        std::string n = S(i);
+        int cop = k.colorOp[i], aop = k.alphaOp[i];
+        if (StageUsesTexture(k, i) || IsBumpOp(cop))
+            s += "  vec4 tex" + n + " = " + SampleExpr(k, i) + ";\n";
+        if (i > 0 && k.colorOp[i - 1] == D3DTOP_BUMPENVMAPLUMINANCE && (StageUsesTexture(k, i) || IsBumpOp(cop)))
+            s += "  tex" + n + " *= clamp(bump" + S(i - 1) + ".z * uBumpLum" + S(i - 1) + ".x + uBumpLum" + S(i - 1) + ".y, 0.0, 1.0);\n";
+        if (IsBumpOp(cop))
+        {
+            // As DXVK: the bump stage keeps the colour of current (or temp) and gives its texture to the next stage.
+            s += "  vec4 bump" + n + " = tex" + n + ";\n";
+            if (aop == D3DTOP_DISABLE || IsBumpOp(aop))
+                continue;
+            const std::string dst = k.resultArg[i] == D3DTA_TEMP ? "temp" : "current";
+            s += "  " + dst + ".a = clamp(" + OpExpr(aop, i, ArgAlpha(k.alphaArg0[i], i), ArgAlpha(k.alphaArg1[i], i), ArgAlpha(k.alphaArg2[i], i),
+                                                   ArgAlpha(k.alphaArg1[i], i), false) + ", 0.0, 1.0);\n";
+            continue;
+        }
+        // Without a texture, a channel whose op reads the texture passes current through, as Wine does
+        // (MSDN: the missing texture argument defaults to D3DTA_DIFFUSE). A colour-only GUI quad keeps its colour.
+        bool bColorPass = !k.texType[i] && OpReadsMissingTexture(cop, k.colorArg0[i], k.colorArg1[i], k.colorArg2[i]);
+        bool bAlphaPass = !k.texType[i] && OpReadsMissingTexture(aop, k.alphaArg0[i], k.alphaArg1[i], k.alphaArg2[i]);
+        std::string c = bColorPass ? std::string("current.rgb") : OpExpr(cop, i, ArgColor(k.colorArg0[i], i), ArgColor(k.colorArg1[i], i), ArgColor(k.colorArg2[i], i),
+                               ArgAlpha(k.colorArg1[i], i), true);
+        std::string a;
+        if (cop == D3DTOP_DOTPRODUCT3 && !bColorPass)
+            a = "res.r";
+        else if (aop == D3DTOP_DISABLE || bAlphaPass)
+            a = "current.a";
+        else
+            a = OpExpr(aop, i, ArgAlpha(k.alphaArg0[i], i), ArgAlpha(k.alphaArg1[i], i), ArgAlpha(k.alphaArg2[i], i),
+                       ArgAlpha(k.alphaArg1[i], i), false);
+        s += "  { vec3 res = clamp(" + c + ", 0.0, 1.0);\n";
+        s += "    float resA = clamp(" + a + ", 0.0, 1.0);\n";
+        s += std::string("    ") + (k.resultArg[i] == D3DTA_TEMP ? "temp" : "current") + " = vec4(res, resA); }\n";
+    }
+    s += "  vec4 color = current;\n";
+    if (k.bSpecularEnable)
+        s += "  color.rgb = clamp(color.rgb + specular.rgb, 0.0, 1.0);\n";
+    return s + GenFragmentTail(k);
 }
 
 GLuint Compile(GLenum type, const std::string &src)
@@ -515,6 +592,9 @@ bool FFPCache::Finish(FFPProgram *p, const FFPKey &key)
         p->uSampler[i] = loc("uSampler" + n);
         p->uTexStageConst[i] = loc("uConst" + n);
         p->uLodBias[i] = loc("uLodBias" + n);
+        p->uPSConst[i] = loc("uPsC[" + n + "]");
+        p->uBumpMat[i] = loc("uBumpMat" + n);
+        p->uBumpLum[i] = loc("uBumpLum" + n);
         p->uLightDiffuse[i] = loc("uLightDiffuse" + n);
         p->uLightSpecular[i] = loc("uLightSpecular" + n);
         p->uLightAmbient[i] = loc("uLightAmbient" + n);
@@ -600,7 +680,8 @@ void FFPCache::OpenKeyList(std::vector<FFPKey> &keys)
 
 void FFPCache::Remember(const FFPKey &key)
 {
-    if (!m_pKeyList)
+    // A pixel shader exists only after the engine creates it, so the warm-up at start cannot build its programs.
+    if (!m_pKeyList || key.psHash)
         return;
     fwrite(&key, sizeof(key), 1, m_pKeyList);
     fflush(m_pKeyList);

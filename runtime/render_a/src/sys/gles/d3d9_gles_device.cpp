@@ -241,6 +241,7 @@ Device::~Device()
             m_tex[i]->Release();
     if (m_pStream) m_pStream->Release();
     if (m_pIndices) m_pIndices->Release();
+    if (m_pPixelShader) m_pPixelShader->Release();
     if (m_pRenderTarget) m_pRenderTarget->Release();
     if (m_pDepthStencil) m_pDepthStencil->Release();
     m_pRenderTarget = m_pDepthStencil = nullptr;
@@ -257,6 +258,8 @@ Device::~Device()
             glDeleteBuffers((GLsizei)pool.buffers.size(), pool.buffers.data());
     glDeleteVertexArrays(1, &m_vao);
     if (m_gammaProg) glDeleteProgram(m_gammaProg);
+    if (m_msCopyProg) glDeleteProgram(m_msCopyProg);
+    if (m_msCopyVAO) glDeleteVertexArrays(1, &m_msCopyVAO);
     if (m_gammaVAO) glDeleteVertexArrays(1, &m_gammaVAO);
     if (m_gammaLUT) glDeleteTextures(1, &m_gammaLUT);
     if (m_scaledCopyFBO) glDeleteFramebuffers(1, &m_scaledCopyFBO);
@@ -290,6 +293,10 @@ bool Device::Init()
     glGenBuffers(1, &m_upIBO);
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_upIBO);
     glGenSamplers(8, m_samplers);
+    if (HasExtension("GL_EXT_texture_filter_anisotropic"))
+        glGetFloatv(GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT, &m_fMaxAnisotropy);
+    else
+        Log("no GL_EXT_texture_filter_anisotropic: an anisotropic filter samples linear");
     // Direct3D front faces are clockwise with y up. The shim negates y, so GL sees them counter-clockwise.
     glFrontFace(GL_CCW);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
@@ -338,6 +345,8 @@ bool Device::CreateBackBuffer()
     if (m_pp.EnableAutoDepthStencil)
         m_pAutoDepth = new Surface(this, Surface::kDepthStencil, m_pp.BackBufferWidth, m_pp.BackBufferHeight,
                                    m_pp.AutoDepthStencilFormat, D3DPOOL_DEFAULT, D3DUSAGE_DEPTHSTENCIL, m_nHiDPIScale);
+    if (m_pp.MultiSampleType >= D3DMULTISAMPLE_2_SAMPLES && !CreateMultisampleBuffers())
+        Log("multisampling with %d samples failed: the back buffer has one sample", (int)m_pp.MultiSampleType);
     m_pRenderTarget = m_pBackBuffer;
     m_pRenderTarget->AddRef();
     m_pDepthStencil = m_pAutoDepth;
@@ -360,6 +369,7 @@ void Device::DestroyBackBuffer()
         m_pDepthStencil->Release();
         m_pDepthStencil = nullptr;
     }
+    DestroyMultisampleBuffers();
     Surface *pBack = m_pBackBuffer, *pDepth = m_pAutoDepth;
     m_pBackBuffer = m_pAutoDepth = nullptr;
     if (pBack) pBack->Release();
@@ -444,6 +454,13 @@ void Device::SetDefaultStates()
 
 GLuint Device::FramebufferFor(Surface *pColor, Surface *pDepth)
 {
+    if (pColor && pColor == m_pBackBuffer)
+        ResolveMultisample();
+    return FramebufferForPair(pColor, pDepth);
+}
+
+GLuint Device::FramebufferForPair(Surface *pColor, Surface *pDepth)
+{
     std::pair<Surface *, Surface *> key(pColor, pDepth);
     auto it = m_fbos.find(key);
     if (it != m_fbos.end())
@@ -483,6 +500,15 @@ void Device::ApplyRenderTarget()
     {
         LogOnce("dssize", "depth buffer smaller than the render target: the shim renders without depth");
         pDepth = nullptr;
+    }
+    if (m_msFBO && m_pRenderTarget == m_pBackBuffer)
+    {
+        if (m_bMSStale)
+            CopyBackBufferToMultisample();
+        if (pDepth && pDepth != m_pAutoDepth)
+            LogOnce("msdepth", "the multisampled back buffer with another depth buffer: the shim uses its multisampled depth");
+        glBindFramebuffer(GL_FRAMEBUFFER, pDepth ? m_msFBO : m_msFBONoDepth);
+        return;
     }
     glBindFramebuffer(GL_FRAMEBUFFER, FramebufferFor(m_pRenderTarget, pDepth));
 }
@@ -678,6 +704,7 @@ void Device::UploadScaled(Surface *pSurface, const uint8_t *pRGBA, const RECT &r
     const GLint k = (GLint)pSurface->m_nScale;
     glBlitFramebuffer(rect.left, rect.top, rect.right, rect.bottom, rect.left * k, rect.top * k, rect.right * k, rect.bottom * k,
                       GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    BackBufferWritten(pSurface);
     RestoreRenderTarget();
     CheckGL("UploadScaled");
 }
@@ -869,6 +896,148 @@ bool Device::CreateGammaPass()
 }
 
 // The caller binds the default framebuffer. The draws after Present set their own program, textures, samplers and VAO.
+bool Device::CreateMultisampleBuffers()
+{
+    GLint nMax = 0;
+    glGetIntegerv(GL_MAX_SAMPLES, &nMax);
+    m_nSamples = std::min((GLsizei)m_pp.MultiSampleType, (GLsizei)nMax);
+    if (m_nSamples < 2)
+        return false;
+    const GLsizei w = m_pBackBuffer->PixelWidth(), h = m_pBackBuffer->PixelHeight();
+    glGenRenderbuffers(1, &m_msColorRB);
+    glBindRenderbuffer(GL_RENDERBUFFER, m_msColorRB);
+    glRenderbufferStorageMultisample(GL_RENDERBUFFER, m_nSamples, GL_RGBA8, w, h);
+    glGenRenderbuffers(1, &m_msDepthRB);
+    glBindRenderbuffer(GL_RENDERBUFFER, m_msDepthRB);
+    glRenderbufferStorageMultisample(GL_RENDERBUFFER, m_nSamples, GL_DEPTH24_STENCIL8, w, h);
+    glGenFramebuffers(1, &m_msFBO);
+    glBindFramebuffer(GL_FRAMEBUFFER, m_msFBO);
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, m_msColorRB);
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, m_msDepthRB);
+    const GLenum status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
+    glGenFramebuffers(1, &m_msFBONoDepth);
+    glBindFramebuffer(GL_FRAMEBUFFER, m_msFBONoDepth);
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, m_msColorRB);
+    CheckGL("CreateMultisampleBuffers");
+    if (status != GL_FRAMEBUFFER_COMPLETE || glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+    {
+        Log("multisampled framebuffer incomplete 0x%04x", status);
+        DestroyMultisampleBuffers();
+        return false;
+    }
+    Log("multisampling: %d samples on a %dx%d back buffer", (int)m_nSamples, (int)w, (int)h);
+    m_bMSDirty = m_bMSStale = false;
+    return true;
+}
+
+void Device::DestroyMultisampleBuffers()
+{
+    if (m_msFBO) glDeleteFramebuffers(1, &m_msFBO);
+    if (m_msFBONoDepth) glDeleteFramebuffers(1, &m_msFBONoDepth);
+    if (m_msColorRB) glDeleteRenderbuffers(1, &m_msColorRB);
+    if (m_msDepthRB) glDeleteRenderbuffers(1, &m_msDepthRB);
+    m_msFBO = m_msFBONoDepth = m_msColorRB = m_msDepthRB = 0;
+    m_nSamples = 0;
+    m_bMSDirty = m_bMSStale = false;
+}
+
+// GL ES 3.0 resolves only between rects of the same size, so the back buffer texture has the size of the render buffers.
+void Device::ResolveMultisample()
+{
+    if (!m_msFBO || !m_bMSDirty)
+        return;
+    // The callers bind the other framebuffer target before they call FramebufferFor, so keep both bindings.
+    GLint prevDraw = 0, prevRead = 0;
+    glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &prevDraw);
+    glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &prevRead);
+    const GLuint texFBO = FramebufferForPair(m_pBackBuffer, nullptr);
+    const GLsizei w = m_pBackBuffer->PixelWidth(), h = m_pBackBuffer->PixelHeight();
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, m_msFBONoDepth);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, texFBO);
+    glDisable(GL_SCISSOR_TEST);
+    glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, (GLuint)prevDraw);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, (GLuint)prevRead);
+    m_bMSDirty = false;
+    m_bFixedStateDirty = true;
+    CheckGL("ResolveMultisample");
+}
+
+// GL ES 3.0 cannot blit into a multisampled buffer, so a full-screen triangle copies the texture.
+void Device::CopyBackBufferToMultisample()
+{
+    if (!m_msCopyProg)
+    {
+        static const char *kVS =
+            "#version 300 es\n"
+            "out highp vec2 vUV;\n"
+            "void main() {\n"
+            "  vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));\n"
+            "  vUV = p;\n"
+            "  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);\n"
+            "}\n";
+        static const char *kFS =
+            "#version 300 es\n"
+            "precision highp float;\n"
+            "uniform sampler2D uSrc;\n"
+            "in highp vec2 vUV;\n"
+            "out vec4 fragColor;\n"
+            "void main() { fragColor = texture(uSrc, vUV); }\n";
+        GLuint v = CompileGammaShader(GL_VERTEX_SHADER, kVS), f = CompileGammaShader(GL_FRAGMENT_SHADER, kFS);
+        GLuint prog = (v && f) ? glCreateProgram() : 0;
+        if (prog)
+        {
+            glAttachShader(prog, v);
+            glAttachShader(prog, f);
+            glLinkProgram(prog);
+            GLint ok = 0;
+            glGetProgramiv(prog, GL_LINK_STATUS, &ok);
+            if (!ok)
+            {
+                glDeleteProgram(prog);
+                prog = 0;
+            }
+        }
+        if (v) glDeleteShader(v);
+        if (f) glDeleteShader(f);
+        if (!prog)
+        {
+            Log("the multisample copy program failed: a write to the back buffer outside a draw is lost");
+            m_bMSStale = false;
+            return;
+        }
+        m_msCopyProg = prog;
+        glUseProgram(prog);
+        glUniform1i(glGetUniformLocation(prog, "uSrc"), 0);
+        glGenVertexArrays(1, &m_msCopyVAO);
+    }
+    const GLsizei w = m_pBackBuffer->PixelWidth(), h = m_pBackBuffer->PixelHeight();
+    glBindFramebuffer(GL_FRAMEBUFFER, m_msFBONoDepth);
+    glViewport(0, 0, w, h);
+    glDisable(GL_SCISSOR_TEST);
+    glDisable(GL_DEPTH_TEST);
+    glDisable(GL_STENCIL_TEST);
+    glDisable(GL_BLEND);
+    glDisable(GL_CULL_FACE);
+    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    glUseProgram(m_msCopyProg);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, m_pBackBuffer->m_glRenderTex);
+    glBindSampler(0, 0);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glBindVertexArray(m_msCopyVAO);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    glBindVertexArray(m_vao);
+    glViewport(ToPixels(m_viewport.X), ToPixels(m_viewport.Y), ToPixels(m_viewport.Width), ToPixels(m_viewport.Height));
+    m_curProgram = m_msCopyProg;
+    m_boundSampler[0] = 0;
+    m_bMSStale = false;
+    m_bMSDirty = false;
+    m_bFixedStateDirty = true;
+    CheckGL("CopyBackBufferToMultisample");
+}
+
 void Device::PresentWithGamma(int x, int y, int dw, int dh)
 {
     LogOnce("gammapass", "the gamma ramp is not the identity: Present draws through the gamma lookup texture");
@@ -1111,6 +1280,7 @@ HRESULT STDMETHODCALLTYPE Device::StretchRect(IDirect3DSurface9 *pSourceSurface,
     const GLint ks = (GLint)pSrc->m_nScale, kd = (GLint)pDst->m_nScale;
     glBlitFramebuffer(s.left * ks, s.top * ks, s.right * ks, s.bottom * ks, d.left * kd, d.top * kd, d.right * kd, d.bottom * kd, GL_COLOR_BUFFER_BIT,
                       Filter == D3DTEXF_POINT || Filter == D3DTEXF_NONE ? GL_NEAREST : GL_LINEAR);
+    BackBufferWritten(pDst);
     CheckGL("StretchRect");
     ApplyRenderTarget();
     m_bFixedStateDirty = true;
@@ -1136,6 +1306,7 @@ HRESULT STDMETHODCALLTYPE Device::ColorFill(IDirect3DSurface9 *pSurface, const R
     glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
     glClearColor(c[0], c[1], c[2], c[3]);
     glClear(GL_COLOR_BUFFER_BIT);
+    BackBufferWritten(s);
     ApplyRenderTarget();
     m_bFixedStateDirty = true;
     return D3D_OK;
@@ -1202,6 +1373,7 @@ HRESULT STDMETHODCALLTYPE Device::GetDepthStencilSurface(IDirect3DSurface9 **ppZ
 HRESULT STDMETHODCALLTYPE Device::Clear(DWORD Count, const D3DRECT *pRects, DWORD Flags, D3DCOLOR Color, float Z, DWORD Stencil)
 {
     MakeCurrent();
+    MarkDraw();
     GLbitfield mask = 0;
     if (Flags & D3DCLEAR_TARGET)
     {
@@ -1528,7 +1700,7 @@ HRESULT STDMETHODCALLTYPE Device::ValidateDevice(DWORD *pNumPasses)
     for (int i = 0; i < 8 && m_tss[i][D3DTSS_COLOROP] != D3DTOP_DISABLE; ++i)
     {
         DWORD cop = m_tss[i][D3DTSS_COLOROP], aop = m_tss[i][D3DTSS_ALPHAOP];
-        if (cop == D3DTOP_BUMPENVMAP || cop == D3DTOP_BUMPENVMAPLUMINANCE || cop == D3DTOP_PREMODULATE)
+        if (cop == D3DTOP_PREMODULATE)
             return D3DERR_UNSUPPORTEDCOLOROPERATION;
         if (aop == D3DTOP_BUMPENVMAP || aop == D3DTOP_BUMPENVMAPLUMINANCE || aop == D3DTOP_PREMODULATE)
             return D3DERR_UNSUPPORTEDALPHAOPERATION;
@@ -1556,10 +1728,56 @@ HRESULT STDMETHODCALLTYPE Device::SetVertexShader(IDirect3DVertexShader9 *pShade
     return D3D_OK;
 }
 
+HRESULT STDMETHODCALLTYPE Device::CreatePixelShader(const DWORD *pFunction, IDirect3DPixelShader9 **ppShader)
+{
+    *ppShader = nullptr;
+    PSTranslation t;
+    if (!pFunction || !TranslatePixelShader(pFunction, t))
+    {
+        Log("unsupported pixel shader (version 0x%08x): %s. CreatePixelShader fails, so the engine takes its fallback",
+            pFunction ? (unsigned)pFunction[0] : 0u, t.error.c_str());
+        return D3DERR_INVALIDCALL;
+    }
+    if (TraceEnabled())
+        Log("pixel shader %08x (version 0x%08x):\n%s", t.hash, (unsigned)t.version, t.body.c_str());
+    *ppShader = new PixelShader(this, t, pFunction);
+    return D3D_OK;
+}
+
 HRESULT STDMETHODCALLTYPE Device::SetPixelShader(IDirect3DPixelShader9 *pShader)
 {
-    if (pShader)
-        LogOnce("ps", "unsupported pixel shader: the shim draws with the fixed-function pipeline");
+    PixelShader *p = static_cast<PixelShader *>(pShader);
+    if (p == m_pPixelShader)
+        return D3D_OK;
+    if (p)
+        p->AddRef();
+    if (m_pPixelShader)
+        m_pPixelShader->Release();
+    m_pPixelShader = p;
+    return D3D_OK;
+}
+
+HRESULT STDMETHODCALLTYPE Device::GetPixelShader(IDirect3DPixelShader9 **ppShader)
+{
+    *ppShader = m_pPixelShader;
+    if (m_pPixelShader)
+        m_pPixelShader->AddRef();
+    return D3D_OK;
+}
+
+HRESULT STDMETHODCALLTYPE Device::SetPixelShaderConstantF(UINT StartRegister, const float *pConstantData, UINT Vector4fCount)
+{
+    if (StartRegister + Vector4fCount > 32)
+        return D3DERR_INVALIDCALL;
+    memcpy(m_psConst[StartRegister], pConstantData, Vector4fCount * 4 * sizeof(float));
+    return D3D_OK;
+}
+
+HRESULT STDMETHODCALLTYPE Device::GetPixelShaderConstantF(UINT StartRegister, float *pConstantData, UINT Vector4fCount)
+{
+    if (StartRegister + Vector4fCount > 32)
+        return D3DERR_INVALIDCALL;
+    memcpy(pConstantData, m_psConst[StartRegister], Vector4fCount * 4 * sizeof(float));
     return D3D_OK;
 }
 
@@ -1776,6 +1994,35 @@ bool Device::BuildKey(const VertexLayout &l, FFPKey &k)
             k.fogMode = 4;
     }
 
+    if (m_pPixelShader)
+    {
+        // A ps 1.x shader reads the texture coordinates of stage n in t<n>, after the fixed-function texture transform.
+        const PSTranslation &t = m_pPixelShader->m_translation;
+        k.psHash = t.hash;
+        k.bSpecularEnable = 0;
+        int stages = 0;
+        for (int i = 0; i < 4; ++i)
+        {
+            if (!((t.samplerMask | t.coordMask) & (1u << i)))
+                continue;
+            const DWORD *ts = m_tss[i];
+            GLTextureObject *tex = m_texObj[i];
+            k.texType[i] = (tex && tex->m_glTex) ? (tex->m_glTarget == GL_TEXTURE_CUBE_MAP ? 2 : 1) : 0;
+            if (!k.texType[i] && (t.coordMask & (1u << i)))
+                LogOnce("pscoord", "unsupported texcoord or texkill in a pixel shader on a stage without a texture: the coordinates are 0");
+            k.texCoordIndex[i] = (uint8_t)(ts[D3DTSS_TEXCOORDINDEX] & 0xFFFF);
+            k.texGen[i] = l.bRHW ? 0 : (uint8_t)(ts[D3DTSS_TEXCOORDINDEX] >> 16);
+            k.texTransform[i] = (uint8_t)(ts[D3DTSS_TEXTURETRANSFORMFLAGS] & 0xFF);
+            if (ts[D3DTSS_TEXTURETRANSFORMFLAGS] & D3DTTFF_PROJECTED)
+                k.texTransform[i] |= D3DTTFF_PROJECTED;
+            stages = i + 1;
+        }
+        k.numStages = (uint8_t)stages;
+        if (rs[D3DRS_ALPHATESTENABLE] && rs[D3DRS_ALPHAFUNC] != D3DCMP_ALWAYS)
+            k.alphaFunc = (uint8_t)rs[D3DRS_ALPHAFUNC];
+        return true;
+    }
+
     int stages = 0;
     for (; stages < 8; ++stages)
     {
@@ -1818,8 +2065,12 @@ void Device::ApplySamplers(const FFPKey &k)
         glBindTexture(tex->m_glTarget, tex->m_glTex);
         const DWORD *s = m_samp[i];
         GLuint smp = m_samplers[i];
-        if (s[D3DSAMP_MINFILTER] > D3DTEXF_LINEAR || s[D3DSAMP_MAGFILTER] > D3DTEXF_LINEAR)
-            LogOnce("filter", "unsupported anisotropic or other filter: the shim filters linear");
+        if (s[D3DSAMP_MINFILTER] > D3DTEXF_ANISOTROPIC || s[D3DSAMP_MAGFILTER] > D3DTEXF_ANISOTROPIC)
+            LogOnce("filter", "unsupported pyramidal or gaussian filter: the shim filters linear");
+        // As DXVK: an anisotropic min or mag filter samples linear with MAXANISOTROPY (1 to 16) samples.
+        const bool bAniso = s[D3DSAMP_MINFILTER] == D3DTEXF_ANISOTROPIC || s[D3DSAMP_MAGFILTER] == D3DTEXF_ANISOTROPIC;
+        float aniso = bAniso ? (float)std::min<DWORD>(std::max<DWORD>(s[D3DSAMP_MAXANISOTROPY], 1), 16) : 1.0f;
+        aniso = std::min(aniso, std::max(m_fMaxAnisotropy, 1.0f));
         bool linMin = s[D3DSAMP_MINFILTER] >= D3DTEXF_LINEAR, linMag = s[D3DSAMP_MAGFILTER] >= D3DTEXF_LINEAR;
         GLenum minf;
         if (tex->m_nLevels <= 1 || s[D3DSAMP_MIPFILTER] == D3DTEXF_NONE)
@@ -1841,6 +2092,11 @@ void Device::ApplySamplers(const FFPKey &k)
         setParam(st.wrapS, GL_TEXTURE_WRAP_S, AddressMode(s[D3DSAMP_ADDRESSU]));
         setParam(st.wrapT, GL_TEXTURE_WRAP_T, AddressMode(s[D3DSAMP_ADDRESSV]));
         setParam(st.wrapR, GL_TEXTURE_WRAP_R, AddressMode(s[D3DSAMP_ADDRESSW]));
+        if (m_fMaxAnisotropy > 0.0f && st.aniso != aniso)
+        {
+            glSamplerParameterf(smp, GL_TEXTURE_MAX_ANISOTROPY_EXT, aniso);
+            st.aniso = aniso;
+        }
         float minLod = s[D3DSAMP_MAXMIPLEVEL] ? (float)s[D3DSAMP_MAXMIPLEVEL] : -1000.0f;
         if (st.minLod != minLod)
         {
@@ -1925,11 +2181,22 @@ void Device::SetUniforms(FFPProgram *p, const FFPKey &k)
         SetVec(p, p->uFogColor, 4, v);
         SetVec4(p, p->uFogParams, DW2F(m_rs[D3DRS_FOGSTART]), DW2F(m_rs[D3DRS_FOGEND]), DW2F(m_rs[D3DRS_FOGDENSITY]), 0.0f);
     }
+    if (k.psHash)
+        for (int i = 0; i < 8; ++i)
+            SetVec(p, p->uPSConst[i], 4, m_psConst[i]);
     for (int i = 0; i < k.numStages; ++i)
     {
         SetMat(p, p->uTexMatrix[i], m_texMat[i]);
         const float lodBias = DW2F(m_samp[i][D3DSAMP_MIPMAPLODBIAS]);
         SetVec(p, p->uLodBias[i], 1, &lodBias);
+        if (p->uBumpMat[i] >= 0)
+        {
+            const DWORD *t = m_tss[i];
+            SetVec4(p, p->uBumpMat[i], DW2F(t[D3DTSS_BUMPENVMAT00]), DW2F(t[D3DTSS_BUMPENVMAT10]), DW2F(t[D3DTSS_BUMPENVMAT01]),
+                    DW2F(t[D3DTSS_BUMPENVMAT11]));
+            const float lum[2] = {DW2F(t[D3DTSS_BUMPENVLSCALE]), DW2F(t[D3DTSS_BUMPENVLOFFSET])};
+            SetVec(p, p->uBumpLum[i], 2, lum);
+        }
         if (p->uTexStageConst[i] >= 0)
         {
             ColorToVec(m_tss[i][D3DTSS_CONSTANT], v);
@@ -1998,6 +2265,7 @@ static void CheckTraceTrigger(uint64_t nextFrame)
 bool Device::PrepareDraw(const VertexLayout &l, GLuint vbo, size_t base)
 {
     MakeCurrent();
+    MarkDraw();
     ApplyFixedState();
     FFPKey key;
     BuildKey(l, key);

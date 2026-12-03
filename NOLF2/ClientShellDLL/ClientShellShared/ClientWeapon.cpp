@@ -36,6 +36,7 @@
 #include "../TRON/RatingMgr.h"
 #include "../TRON/SubroutineMgr.h"
 #include "../TRON/UtilitySubroutines.h"
+#include "../TRON/TRONPlayerStats.h"
 #include "CheatMgr.h"
 #endif
 
@@ -4908,25 +4909,10 @@ bool CClientWeapon::IsFireBlockedByEnergy() const
 	return !IsStateFreeOfEnergyBlock( true );
 }
 
-// Retail 0x100ab970 (slot 97): the player has the primitive of the weapon, and the subroutine that the
-// weapon needs is installed. No level gives primitives in multiplayer, and the retail flag that skips
-// the test (player stats +0x2404) is not traced, so multiplayer keeps HaveWeapon.
+// Retail slot 97 calls 0x100ab970 of the player stats.
 bool CClientWeapon::IsWeaponAvailable() const
 {
-	if ( IsMultiplayerGame() || !m_pWeapon || !g_pSubroutineMgr )
-	{
-		return g_pPlayerStats && g_pPlayerStats->HaveWeapon( (uint8)m_nWeaponId );
-	}
-	if ( !m_pWeapon->szPrimitiveType || !m_pWeapon->szPrimitiveType[0] ||
-		!g_pSubroutineMgr->DoesPlayerHavePrimitive( m_pWeapon->szPrimitiveType ) )
-	{
-		return false;
-	}
-	if ( !m_pWeapon->szSubroutineNeeded || !m_pWeapon->szSubroutineNeeded[0] )
-	{
-		return true;
-	}
-	return g_pSubroutineMgr->FindInstalledSubroutine( m_pWeapon->szSubroutineNeeded ) != LTNULL;
+	return g_pTronPlayerStats && g_pTronPlayerStats->IsWeaponAvailable( (uint8)m_nWeaponId );
 }
 
 // The retail state numbers differ from the port enum: retail has no

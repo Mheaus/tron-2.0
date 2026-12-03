@@ -27,11 +27,15 @@
 #define LCI_TRAIL_RESET				20	// S->C a wall reset: the player trail starts again under the cycle
 #define LCI_CYCLE_DIALOG			21	// S->C dialogue sound id, local to player, rider point, radius: a rider voice line
 #define LCI_GRAB_RESULT				22	// S->C ELightCycleGrab, name id of the cycle that lost its powerup
-#define LCI_SHIELD_GONE				23	// C->S the shield of the player took a trail hit
+#define LCI_SHIELD_GONE				23	// C->S point: the shield of the player took a hit on a trail there (the server severs the trail)
 #define LCI_GAME_SETTINGS			24	// S->C speed scalar, trail length (0: cycle type), wave, wave count: the light cycle game
 #define LCI_MAX_ZOOM				25	// S->C float: MAXZOOM, the largest zoom of the cycle camera
 #define LCI_CAMERA_VIEW				26	// S->C bool: 3PCAM (true) or 1PCAM (false)
 #define LCI_RIDER_DIMS				27	// C->S vector: the dims of the rider, or 0 0 0 at the end of the ride (the player dims again)
+#define LCI_CYCLE_POWERUP			28	// S->C cyclist id, powerup type: a cycle uses a powerup (the clients play its FX on the cycle)
+#define LCI_SHIELD_OFF				29	// S->C cyclist id: the shield of a cycle took a trail hit and is gone
+#define LCI_REZ_IN					30	// S->C cyclist id: the clients play the IntroFX of the cycle colour on the cycle
+#define LCI_REZ_IN_DONE				31	// C->S cyclist id: the IntroFX of the cycle ended on this client (retail object message 1000, sub id 15)
 
 enum ELightCycleGrab
 {
@@ -75,6 +79,9 @@ static const char* const g_aszLCPowerupNames[kLCPowerup_Count] =
 
 // The half width of a cycle body across its heading in the crash tests (retail 0x100bbcc0).
 #define LIGHTCYCLE_BODY_HALF_WIDTH	16.0f
+
+// A sever leaves this gap on each side of the cut point (retail OBJECT.LTO 0x1028fcc8).
+#define LIGHTCYCLE_SEVER_GAP		64.0f
 
 // Container codes of LightCycleSpeedZone and LightCycleSlowZone, above the codes of ContainerCodes.h.
 const ContainerCode CC_LIGHTCYCLE_SPEEDZONE	= (ContainerCode)100;

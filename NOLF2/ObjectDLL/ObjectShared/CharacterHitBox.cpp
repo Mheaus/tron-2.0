@@ -24,6 +24,10 @@
 #include "PowerArmor.h"
 #endif
 #include "GameServerShell.h"
+#ifdef _TRONBUILD
+#include <algorithm>
+#include <cfloat>
+#endif
 
 LINKFROM_MODULE( CharacterHitBox );
 
@@ -107,6 +111,9 @@ LTBOOL CCharacterHitBox::Init(HOBJECT hModel, IHitBoxUser* pUser)
 
 	m_hModel = hModel;
 	m_pHitBoxUser = pUser;
+#ifdef _TRONBUILD
+	InitOBBs();
+#endif
 
 	// Set my flags...
 
@@ -185,6 +192,17 @@ uint32 CCharacterHitBox::EngineMessageFn(uint32 messageID, void *pData, LTFLOAT 
 			Load((ILTMessage_Read*)pData);
 		}
 		break;
+
+#ifdef _TRONBUILD
+		case MID_ALLOBJECTSCREATED:
+		{
+			if( m_hModel )
+			{
+				InitOBBs();
+			}
+		}
+		break;
+#endif
 
 		default : break;
 	}
@@ -462,6 +480,111 @@ ModelNode CCharacterHitBox::FindNearestNode( LTVector const& vDir, LTVector cons
 			fEntry = fNodeEntry;
 		}
 	}
+	return eModelNode;
+}
+
+// ----------------------------------------------------------------------- //
+//
+//	ROUTINE:	CCharacterHitBox::InitOBBs()
+//
+//	PURPOSE:	Retail Tron (0x101381a0): copy the collision boxes of the
+//				model and find the skeleton node of each box.
+//
+// ----------------------------------------------------------------------- //
+
+void CCharacterHitBox::InitOBBs()
+{
+	m_aOBBs.clear();
+	m_aOBBNodes.clear();
+
+	uint32 nNumOBBs = 0;
+	if( !m_hModel || !m_pHitBoxUser || g_pModelLT->GetNumModelOBBs( m_hModel, nNumOBBs ) != LT_OK || nNumOBBs == 0 )
+	{
+		return;
+	}
+
+	m_aOBBs.resize( nNumOBBs );
+	if( g_pModelLT->GetModelOBBCopy( m_hModel, &m_aOBBs[0] ) != LT_OK )
+	{
+		g_pLTServer->CPrint( "CCharacterHitBox: cannot copy the %u collision boxes of %s. The hit test uses the nodes.", nNumOBBs, GetObjectName( m_hModel ) );
+		m_aOBBs.clear();
+		return;
+	}
+
+	ModelSkeleton eModelSkeleton = m_pHitBoxUser->GetModelSkeleton();
+	m_aOBBNodes.resize( nNumOBBs, eModelNodeInvalid );
+	for( uint32 iOBB = 0; iOBB < nNumOBBs; ++iOBB )
+	{
+		char szNodeName[256];
+		if( g_pModelLT->GetNodeName( m_hModel, (HMODELNODE)m_aOBBs[iOBB].m_iNode, szNodeName, sizeof( szNodeName ) ) == LT_OK )
+		{
+			m_aOBBNodes[iOBB] = g_pModelButeMgr->GetSkeletonNode( eModelSkeleton, szNodeName );
+		}
+	}
+}
+
+// Retail Tron (0x101378f0): the distance along vDir where the ray enters the box.
+static bool RayEntersOBB( ModelOBB const& obb, LTVector const& vFrom, LTVector const& vDir, LTFLOAT& fEntry )
+{
+	const LTVector vToBox = obb.m_Pos - vFrom;
+	LTFLOAT fNear = -FLT_MAX;
+	LTFLOAT fFar = FLT_MAX;
+	for( int iAxis = 0; iAxis < 3; ++iAxis )
+	{
+		const LTVector& vAxis = obb.m_Basis[iAxis];
+		const LTFLOAT fHalfSize = obb.m_Size[iAxis] * 0.5f;
+		const LTFLOAT fCenter = vAxis.Dot( vToBox );
+		const LTFLOAT fSpeed = vAxis.Dot( vDir );
+		if( (LTFLOAT)fabs( fSpeed ) > 1.0e-6f )
+		{
+			LTFLOAT fIn = ( fCenter - fHalfSize ) / fSpeed;
+			LTFLOAT fOut = ( fCenter + fHalfSize ) / fSpeed;
+			if( fIn > fOut )
+			{
+				std::swap( fIn, fOut );
+			}
+			fNear = LTMAX( fNear, fIn );
+			fFar = LTMIN( fFar, fOut );
+			if( fNear > fFar || fFar < 0.0f )
+			{
+				return false;
+			}
+		}
+		else if( -fCenter - fHalfSize > 0.0f || -fCenter + fHalfSize < 0.0f )
+		{
+			return false;
+		}
+	}
+
+	fEntry = ( fNear > 0.0f ) ? fNear : fFar;
+	return true;
+}
+
+// ----------------------------------------------------------------------- //
+//
+//	ROUTINE:	CCharacterHitBox::FindOBBHitNode()
+//
+//	PURPOSE:	Retail Tron (0x10138bc0): the node of the nearest collision
+//				box on the ray. A box without a skeleton node takes no hit.
+//
+// ----------------------------------------------------------------------- //
+
+ModelNode CCharacterHitBox::FindOBBHitNode( LTVector const& vDir, LTVector const& vFrom )
+{
+	g_pModelLT->UpdateModelOBB( m_hModel, &m_aOBBs[0] );
+
+	ModelNode eModelNode = eModelNodeInvalid;
+	LTFLOAT fNearest = FLT_MAX;
+	for( size_t iOBB = 0; iOBB < m_aOBBs.size(); ++iOBB )
+	{
+		LTFLOAT fEntry = 0.0f;
+		if( m_aOBBNodes[iOBB] == eModelNodeInvalid || !RayEntersOBB( m_aOBBs[iOBB], vFrom, vDir, fEntry ) || fEntry > fNearest )
+		{
+			continue;
+		}
+		eModelNode = m_aOBBNodes[iOBB];
+		fNearest = fEntry;
+	}
 
 	return eModelNode;
 }
@@ -480,6 +603,11 @@ ModelNode CCharacterHitBox::FindOccludedHitNode( LTVector const& vDir, LTVector 
 {
 	m_pImpactUser = m_pHitBoxUser;
 	m_hImpactObject = m_hModel;
+
+	if( !m_aOBBs.empty() )
+	{
+		return FindOBBHitNode( vDir, vFrom );
+	}
 
 	std::vector<IHitBoxUser*> aOccluders;
 	m_pHitBoxUser->GetOccluders( aOccluders );

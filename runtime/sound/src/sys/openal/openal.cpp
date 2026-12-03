@@ -145,49 +145,57 @@ int adpcm_decode_block (int16_t *outbuf, const uint8_t *inbuf, size_t inbufsize,
     return samples;
 }
 
-static char* adpcm_decode_data(void* p, int num_channels,
-	size_t num_samples, int block_size)
+// Decodes an IMA ADPCM data chunk to 16-bit PCM. A short last block decodes its whole chunks.
+// The fact sample count cuts the padding of the last block. The caller frees the result with delete [].
+static char* DecodeIMAADPCM( const WAVEFORMATEX* pFormat, const void* pData, uint32 uiDataSize,
+	uint32 uiFactSamples, uint32& uiPCMSize )
 {
-    int samples_per_block = (block_size - num_channels * 4) * (num_channels ^ 3) + 1;
-    char* pcm_block = new char[num_samples * num_channels * 2];
-    unsigned char* adpcm_block = new unsigned char[block_size];
-    int ret_samples;
-    char* pcm_ptr = pcm_block;
+	const int nChannels = pFormat->nChannels;
+	const uint32 uiBlockSize = pFormat->nBlockAlign;
+	if( pData == NULL || ( nChannels != 1 && nChannels != 2 ) || uiBlockSize < ( uint32 )nChannels * 4 )
+		return NULL;
 
-    if (!pcm_block || !adpcm_block)
-    {
-        return NULL;
-    }
+	const uint32 uiSamplesPerBlock = ( uiBlockSize - nChannels * 4 ) * ( nChannels ^ 3 ) + 1;
+	const uint32 uiBlocks = ( uiDataSize + uiBlockSize - 1 ) / uiBlockSize;
+	char* pPCM = new char[ ( size_t )uiBlocks * uiSamplesPerBlock * nChannels * 2 ];
+	int16_t* pOut = ( int16_t* )pPCM;
+	const uint8_t* pIn = ( const uint8_t* )pData;
+	uint32 uiSamples = 0;
 
-    while (num_samples)
-    {
-		int this_block_adpcm_samples = samples_per_block;
-		int this_block_pcm_samples = samples_per_block;
+	for( uint32 uiLeft = uiDataSize; uiLeft > 0; )
+	{
+		uint32 uiThisBlock = uiLeft < uiBlockSize ? uiLeft : uiBlockSize;
+		int nDecoded = adpcm_decode_block( pOut + ( size_t )uiSamples * nChannels, pIn, uiThisBlock, nChannels );
+		if( nDecoded <= 0 )
+			break;
+		uiSamples += nDecoded;
+		pIn += uiThisBlock;
+		uiLeft -= uiThisBlock;
+	}
 
-		if (this_block_adpcm_samples > num_samples)
-		{
-			this_block_adpcm_samples = ((num_samples + 6) & ~7) + 1;
-			block_size = (this_block_adpcm_samples - 1) / (num_channels ^ 3) + (num_channels * 4);
-			this_block_pcm_samples = num_samples;
-		}
+	if( uiFactSamples > 0 && uiFactSamples < uiSamples )
+		uiSamples = uiFactSamples;
+	if( uiSamples == 0 )
+	{
+		delete [] pPCM;
+		return NULL;
+	}
 
-		memcpy(adpcm_block, p, block_size);
-		p = (char*)p + block_size;
+	uiPCMSize = uiSamples * nChannels * 2;
+	return pPCM;
+}
 
-		ret_samples = adpcm_decode_block ((int16_t*)pcm_ptr,
-			(uint8_t*)adpcm_block, block_size, num_channels);
-		if (ret_samples != this_block_adpcm_samples)
-		{
-			return NULL;
-		}
-
-		pcm_ptr += (this_block_pcm_samples * 2);
-		num_samples -= this_block_pcm_samples;
-
-    }
-
-    delete [] adpcm_block;
-    return (char*)pcm_block;
+static WAVEFORMATEX PCMFormatOfADPCM( const WAVEFORMATEX* pADPCMFormat )
+{
+	WAVEFORMATEX pcmFormat;
+	memset( &pcmFormat, 0, sizeof( pcmFormat ));
+	pcmFormat.wFormatTag = WAVE_FORMAT_PCM;
+	pcmFormat.nChannels = pADPCMFormat->nChannels;
+	pcmFormat.nSamplesPerSec = pADPCMFormat->nSamplesPerSec;
+	pcmFormat.wBitsPerSample = 16;
+	pcmFormat.nBlockAlign = pcmFormat.nChannels * 2;
+	pcmFormat.nAvgBytesPerSec = pcmFormat.nBlockAlign * pcmFormat.nSamplesPerSec;
+	return pcmFormat;
 }
 
 #define OUTBUFF 1024
@@ -1788,12 +1796,17 @@ static bool ParseWaveFile( void* pWaveFileBlock, void*& rpWaveFormat, uint32& ru
 
 	ruiSampleDataSize = ruiWaveFormatSize = 0;
 	rpSampleData = rpWaveFormat = NULL;
+	if( pWaveFileBlock == NULL )
+		return false;
 
 	uint8* pucFileBlock = ( uint8* )pWaveFileBlock;
+	const uint8* pucFileEnd = NULL;
 
 	bool bFinished = false;
 	while( !bFinished )
 	{
+		if( pucFileEnd != NULL && pucFileBlock + 2 * sizeof( uint32 ) > pucFileEnd )
+			return false;
 
 		uint32 uiChunkId = *( ( uint32* )pucFileBlock );
 		pucFileBlock += sizeof( uint32 );
@@ -1804,6 +1817,7 @@ static bool ParseWaveFile( void* pWaveFileBlock, void*& rpWaveFormat, uint32& ru
 			{
 				uint32 uiRiffSize = *( ( uint32* )pucFileBlock );
 				pucFileBlock += sizeof( uint32 );
+				pucFileEnd = pucFileBlock + uiRiffSize;
 				break;
 			}
 
@@ -1864,7 +1878,13 @@ static bool ParseWaveFile( void* pWaveFileBlock, void*& rpWaveFormat, uint32& ru
 
 			default:
 			{
-				return false;
+				if( pucFileEnd == NULL )
+					return false;
+
+				// Skip the chunks that the driver does not use, for example LIST before data.
+				uint32 uiSkipSize = *( ( uint32* )pucFileBlock );
+				pucFileBlock += sizeof( uint32 ) + uiSkipSize + ( uiSkipSize & 1 );
+				break;
 			}
 		}
 	}
@@ -1921,22 +1941,12 @@ sint32	COpenALSoundSys::Init3DSampleFromFile( LH3DSAMPLE hS, void* pFile_image,
 	}
 	else if (pWaveFormatEx->wFormatTag == WAVE_FORMAT_IMA_ADPCM)
 	{
-		uint32 dwSamplesPerBlock = 4 << ( pWaveFormatEx->nChannels / 2 );
-		uint32 dwSamples;
-		dwSamplesPerBlock = 1 + ( pWaveFormatEx->nBlockAlign - dwSamplesPerBlock ) * 8 / dwSamplesPerBlock;
-		dwSamples = (( uiSampleDataSize + pWaveFormatEx->nBlockAlign - 1 ) /
-			pWaveFormatEx->nBlockAlign ) * dwSamplesPerBlock;
+		WAVEFORMATEX pcmFormat = PCMFormatOfADPCM( pWaveFormatEx );
+		PCM = DecodeIMAADPCM( pWaveFormatEx, pSampleData, uiSampleDataSize, num_fact_samples, uiSampleDataSize );
+		if( PCM == NULL )
+			return LTFALSE;
 
-		PCM = adpcm_decode_data(pSampleData, pWaveFormatEx->nChannels, dwSamples, pWaveFormatEx->nBlockAlign);
-		pWaveFormatEx->wBitsPerSample = 16;
-		if (num_fact_samples < dwSamples && num_fact_samples > dwSamples - dwSamplesPerBlock)
-		{
-			dwSamples = num_fact_samples;
-		}
-		uiSampleDataSize = dwSamples * 2 * pWaveFormatEx->nChannels;
-		pSampleData = PCM;
-
-		if ( !Init3DSampleFromAddress( hS, pSampleData, uiSampleDataSize, pWaveFormatEx, siPlaybackRate, pFilterData ) )
+		if ( !Init3DSampleFromAddress( hS, PCM, uiSampleDataSize, &pcmFormat, siPlaybackRate, pFilterData ) )
 		{
 			delete [] PCM;
 			return LTFALSE;
@@ -1967,6 +1977,7 @@ sint32	COpenALSoundSys::Init3DSampleFromFile( LH3DSAMPLE hS, void* pFile_image,
 	else
 	{
 		printf("error in Init3DSampleFromFile - format tag %i not handled yet!\n", pWaveFormatEx->wFormatTag);
+		return LTFALSE;
 	}
 
 	return LTTRUE;
@@ -2076,8 +2087,19 @@ void COpenALSoundSys::Set3DSampleLoop( LH3DSAMPLE hS, bool bLoop )
 }
 
 
+// Retail SndDrv.dll ignores obstruction and occlusion (vtable 0x1000c1e0, slots 64 to 67: ret 8, and fld 0.0).
+static void LogIgnoredOcclusion( const char* pszKind, float fLevel )
+{
+	static bool s_bLogged = false;
+	if( fLevel == 0.0f || s_bLogged )
+		return;
+	s_bLogged = true;
+	printf( "OpenAL: sound %s %.2f ignored, as in the retail driver\n", pszKind, fLevel );
+}
+
 void COpenALSoundSys::Set3DSampleObstruction( LH3DSAMPLE hS, float fObstruction )
 {
+	LogIgnoredOcclusion( "obstruction", fObstruction );
 }
 
 float COpenALSoundSys::Get3DSampleObstruction( LH3DSAMPLE hS )
@@ -2087,6 +2109,7 @@ float COpenALSoundSys::Get3DSampleObstruction( LH3DSAMPLE hS )
 
 void COpenALSoundSys::Set3DSampleOcclusion( LH3DSAMPLE hS, float fOcclusion )
 {
+	LogIgnoredOcclusion( "occlusion", fOcclusion );
 }
 
 float COpenALSoundSys::Get3DSampleOcclusion( LH3DSAMPLE hS )
@@ -2361,7 +2384,10 @@ LHSTREAM COpenALSoundSys::OpenStream( char* sFilename, uint32 nOffset, LHDIGDRIV
 			}
 			else if (pWaveFormatEx->wFormatTag == WAVE_FORMAT_IMA_ADPCM)
 			{
-				printf("error in OpenStream for %s - ADPCM not handled yet!\n", sFilename);
+				PCM = DecodeIMAADPCM( pWaveFormatEx, pSampleData, uiSampleDataSize, num_fact_samples, uncompressedSize );
+				m_WaveStream[i].m_wfmt = PCMFormatOfADPCM( pWaveFormatEx );
+				if( PCM == NULL )
+					printf("error in OpenStream for %s - ADPCM file has no valid data\n", sFilename);
 			}
 			else
 			{
@@ -2639,23 +2665,12 @@ sint32 COpenALSoundSys::InitSampleFromFile( LHSAMPLE hS, void* pFile_image, sint
 	}
 	else if (pWaveFormatEx->wFormatTag == WAVE_FORMAT_IMA_ADPCM)
 	{
-		uint32 dwSamplesPerBlock = 4 << ( pWaveFormatEx->nChannels / 2 );
-		uint32 dwSamples;
-		dwSamplesPerBlock = 1 + ( pWaveFormatEx->nBlockAlign - dwSamplesPerBlock ) * 8 / dwSamplesPerBlock;
-		dwSamples = (( uiSampleDataSize + pWaveFormatEx->nBlockAlign - 1 ) /
-			pWaveFormatEx->nBlockAlign ) * dwSamplesPerBlock;
+		WAVEFORMATEX pcmFormat = PCMFormatOfADPCM( pWaveFormatEx );
+		PCM = DecodeIMAADPCM( pWaveFormatEx, pSampleData, uiSampleDataSize, num_fact_samples, uiSampleDataSize );
+		if( PCM == NULL )
+			return LTFALSE;
 
-		PCM = adpcm_decode_data(pSampleData, pWaveFormatEx->nChannels, dwSamples, pWaveFormatEx->nBlockAlign);
-
-		pWaveFormatEx->wBitsPerSample = 16;
-		if (num_fact_samples < dwSamples && num_fact_samples > dwSamples - dwSamplesPerBlock)
-		{
-			dwSamples = num_fact_samples;
-		}
-		uiSampleDataSize = dwSamples * 2 * pWaveFormatEx->nChannels;
-		pSampleData = PCM;
-
-		if ( !InitSampleFromAddress( hS, pSampleData, uiSampleDataSize, pWaveFormatEx, siPlaybackRate, pFilterData ) )
+			if ( !InitSampleFromAddress( hS, PCM, uiSampleDataSize, &pcmFormat, siPlaybackRate, pFilterData ) )
 		{
 			delete [] PCM;
 			return LTFALSE;

@@ -196,11 +196,13 @@ public:
 	Procedural *		GetProcedural(const char * name);
 	Procedural *		GetProcedural(int iProcNum) {return m_ProceduralArray[iProcNum];}
 	int					GetNumProcedurals() const {return (int)m_ProceduralArray.size();}
+	const PrimitiveArray &	GetPrimitives() const {return m_PrimitiveArray;}
 	
 	// Subroutine functions
 	void				ClearPlayerSubroutines();
 	void				AddPlayerSubroutine(PlayerSubroutine *pSub);
 	void				GivePlayerSubroutine(char * name, char * state, char * condition);
+	void				RemoveOwnedCopy(const TronSubroutine *pTemplate, bool bForeign, int &nSlot, SubVersion &eVersion);
 	void				PopulateSubroutineScreen();
 
 	// Utility Subroutine Functions
@@ -209,6 +211,7 @@ public:
 	float				GetActiveSubroutineCorruption(char * name);
 	// The first subroutine of the player with this name, installed or in a library. Foreign ones do not count.
 	const PlayerSubroutine*	FindOwnedSubroutine(const char *pszName) const;
+	const PlayerSubroutineArray&	GetPlayerSubroutines() const { return m_PlayerSubroutineArray; }
 	// The installed subroutine with that name (slot 0 to 99), or LTNULL.
 	const PlayerSubroutine*	FindInstalledSubroutine(const char *pszName) const;
 
@@ -238,6 +241,7 @@ public:
 
 	// Primitive functions
 	void				GivePlayerPrimitive(char * name);
+	void				ResetPrimitives();
 	bool				DoesPlayerHavePrimitive(char * name);
 
 	// Gameplay-specific functions
@@ -269,6 +273,7 @@ protected:
 	void				CleanArrays();
 	void				RemoveSystemBlocks();
 	void				RemoveUserSubroutines();
+	void				MoveUserSubroutinesToLibrary();
 	static bool			IsSystemBlock(const PlayerSubroutine *pSub);
 
 	void				ProceduralFinished(Procedural * pProc); // clean up a procedural operation

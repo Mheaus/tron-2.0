@@ -87,6 +87,24 @@ if(ENABLE_D3D)
     add_definitions(-D__D3D -D__D3DREND)
 endif(ENABLE_D3D)
 
+# Startup movies: FFmpeg with the Bink decoders only, from docker/linux/ffmpeg-bink.sh.
+# Without it, the game logs a line and goes to the menu.
+if(ENABLE_DXVK)
+	set(FFMPEG_BINK_PREFIX "/opt/ffmpeg-bink" CACHE PATH "Install folder of the FFmpeg Bink build")
+	find_path(FFMPEG_BINK_INCLUDE_DIR libavformat/avformat.h PATHS "${FFMPEG_BINK_PREFIX}/include" NO_DEFAULT_PATH)
+	set(FFMPEG_BINK_LIBRARIES)
+	foreach(_lib avformat avcodec avutil)
+		find_library(FFMPEG_BINK_${_lib} ${_lib} PATHS "${FFMPEG_BINK_PREFIX}/lib" NO_DEFAULT_PATH)
+		list(APPEND FFMPEG_BINK_LIBRARIES ${FFMPEG_BINK_${_lib}})
+	endforeach()
+	if(FFMPEG_BINK_INCLUDE_DIR AND FFMPEG_BINK_avformat AND FFMPEG_BINK_avcodec AND FFMPEG_BINK_avutil)
+		set(LT_VIDEO_FFMPEG ON)
+		message(STATUS "Movies: FFmpeg from ${FFMPEG_BINK_PREFIX}")
+	else()
+		message(STATUS "Movies: no FFmpeg in ${FFMPEG_BINK_PREFIX}, the game does not play them")
+	endif()
+endif()
+
 
 if(WIN32)
     add_definitions(-D_WINDOWS)
@@ -192,6 +210,13 @@ if(BUILD_FEAR)
 endif(BUILD_FEAR)
 
 if(BUILD_TRON)
+    # TronVersionMgr.cpp logs the commit of the build and writes it next to each save.
+    set(TRON_GIT_COMMIT_DIR "${CMAKE_BINARY_DIR}/generated/TronGitCommit")
+    add_custom_target(TronGitCommit
+        COMMAND ${CMAKE_COMMAND} -DSOURCE_DIR=${CMAKE_SOURCE_DIR} -DOUTPUT=${TRON_GIT_COMMIT_DIR}/TronGitCommit.h
+            -P ${CMAKE_SOURCE_DIR}/cmake/TronGitCommit.cmake
+        BYPRODUCTS ${TRON_GIT_COMMIT_DIR}/TronGitCommit.h
+        VERBATIM)
     if(NOT BUILD_NOLF2)
         add_subdirectory(libs/MFCStub)
         add_subdirectory(libs/ButeMgr)

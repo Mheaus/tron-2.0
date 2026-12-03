@@ -101,6 +101,9 @@ extern CGameClientShell* g_pGameClientShell;
 #define FXBMGR_PROJECTILEFX_LIGHTRADIUS           "LightRadius"
 #define FXBMGR_PROJECTILEFX_GRAVITY               "Gravity"
 #define FXBMGR_PROJECTILEFX_GRAVITYOVERRIDE       "GravityOverride"
+#ifdef _TRONBUILD
+#define FXBMGR_PROJECTILEFX_ELASTICITY            "Elasticity"
+#endif
 #define FXBMGR_PROJECTILEFX_LIFETIME              "Lifetime"
 #define FXBMGR_PROJECTILEFX_VELOCITY              "Velocity"
 #define FXBMGR_PROJECTILEFX_ALTVELOCITY           "AltVelocity"
@@ -722,6 +725,9 @@ LTBOOL CFXButeMgr::Init(const char* szAttributeFile)
 		if (pFFX && pFFX->Init(m_buteMgr, s_aTagName))
 		{
 			pFFX->nId = nNum;
+#ifdef _TRONBUILD
+			pFFX->InitOldStyleBeams(m_buteMgr, s_aTagName, *this);
+#endif
 			m_FireFXList.AddTail(pFFX);
 		}
 		else
@@ -2351,6 +2357,11 @@ FIREFX::FIREFX()
 	nFlags			( 0 ),
 	vShellScale		( 1, 1, 1 )
 {
+#ifdef _TRONBUILD
+	nNumOldStyleBeams = 0;
+	for (BEAMFX*& pBeam : apOldStyleBeams)
+		pBeam = LTNULL;
+#endif
 
 }
 
@@ -2407,6 +2418,31 @@ LTBOOL FIREFX::Init(CButeMgr & buteMgr, char* aTagName)
 
 	return LTTRUE;
 }
+
+#ifdef _TRONBUILD
+// Retail Tron FX.TXT gives the beam of a fire FX as OldStyleBeamName0..2, the names of BeamFX records.
+void FIREFX::InitOldStyleBeams(CButeMgr & buteMgr, const char* aTagName, CFXButeMgr & fxButeMgr)
+{
+	char szKey[32];
+	char szBeam[FXBMGR_MAX_NAME_LENGTH];
+	for (int i = 0; i < kMaxOldStyleBeams; ++i)
+	{
+		sprintf(szKey, "OldStyleBeamName%d", i);
+		if (!buteMgr.Exist(aTagName, szKey))
+			break;
+
+		szBeam[0] = '\0';
+		buteMgr.GetString(aTagName, szKey, "", szBeam, ARRAY_LEN(szBeam));
+		BEAMFX* pBeam = szBeam[0] ? fxButeMgr.GetBeamFX(szBeam) : LTNULL;
+		if (!pBeam)
+		{
+			g_pLTBase->CPrint("FXButeMgr: %s %s names the beam %s, which does not exist", aTagName, szKey, szBeam);
+			continue;
+		}
+		apOldStyleBeams[nNumOldStyleBeams++] = pBeam;
+	}
+}
+#endif
 
 // ----------------------------------------------------------------------- //
 //
@@ -2476,6 +2512,9 @@ PROJECTILEFX::PROJECTILEFX()
 	fFireOffset            = 0.0f;
 	fLifeTime              = 0.0f;
 	fGravityOverride       = 0.0f;
+#ifdef _TRONBUILD
+	fElasticity            = 0.0f;
+#endif
 	nFlags                 = 0;
 	vLightColor.Init();
 	nLightRadius           = 0;
@@ -2554,6 +2593,9 @@ LTBOOL PROJECTILEFX::Init(CButeMgr & buteMgr, char* aTagName)
 	nSoundRadius         = buteMgr.GetInt(aTagName, FXBMGR_PROJECTILEFX_SOUNDRADIUS);
 	fLifeTime            = static_cast< LTFLOAT >( buteMgr.GetDouble(aTagName, FXBMGR_PROJECTILEFX_LIFETIME) );
 	fGravityOverride     = static_cast< LTFLOAT >( buteMgr.GetDouble(aTagName, FXBMGR_PROJECTILEFX_GRAVITYOVERRIDE) );
+#ifdef _TRONBUILD
+	fElasticity          = static_cast< LTFLOAT >( buteMgr.GetDouble(aTagName, FXBMGR_PROJECTILEFX_ELASTICITY) );
+#endif
 	fFlareScale          = static_cast< LTFLOAT >( buteMgr.GetDouble(aTagName, FXBMGR_PROJECTILEFX_FLARESCALE) );
 
 	vLightColor      = buteMgr.GetVector(aTagName, FXBMGR_PROJECTILEFX_LIGHTCOLOR);
@@ -3453,6 +3495,9 @@ CLUSTERDISCCLASSDATA::CLUSTERDISCCLASSDATA()
 	, nShardsTotalPerturbMin( 0 )
 	, nShardsTotalPerturbMax( 0 )
 	, nShardsTotalPerturbSurge( 0 )
+#ifdef _TRONBUILD
+	, fInitialExplosionSuppressTime( 0.0f )
+#endif
 {
 	szShardWeaponName[ 0 ] = '\0';
 
@@ -3512,6 +3557,10 @@ LTBOOL CLUSTERDISCCLASSDATA::Init( CButeMgr &buteMgr, char *aTagName )
 	nShardsTotalPerturbMin        = buteMgr.GetInt( aTagName, FXBMGR_CLUSTERDISCCLASS_SHARDSTOTALPERTURBMIN );
 	nShardsTotalPerturbMax        = buteMgr.GetInt( aTagName, FXBMGR_CLUSTERDISCCLASS_SHARDSTOTALPERTURBMAX );
 	nShardsTotalPerturbSurge      = buteMgr.GetInt( aTagName, FXBMGR_CLUSTERDISCCLASS_SHARDSTOTALPERTURBSURGE );
+
+#ifdef _TRONBUILD
+	fInitialExplosionSuppressTime = static_cast< LTFLOAT >( buteMgr.GetDouble( aTagName, "InitialExplosionSuppressTime", 0.0 ) );
+#endif
 
 	return LTTRUE;
 }

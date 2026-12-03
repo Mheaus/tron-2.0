@@ -163,7 +163,7 @@ void CClusterAutoBurstDisc::Load( ILTMessage_Read *pMsg, uint32 dwLoadFlags )
 		{
 			if ( IInfo.m_hObject != m_hFiredFrom )
 			{
-				EnterReturnMode(false);
+				EnterReturnMode( LTNULL );
 			}
 		}
 	}

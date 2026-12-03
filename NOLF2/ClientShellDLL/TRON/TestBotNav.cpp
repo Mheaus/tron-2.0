@@ -14,6 +14,7 @@ namespace
 	const float kMaxStep	= 22.0f;	// the player walks up a step this high
 	const float kMaxDrop	= 320.0f;	// the player walks off a ledge this high
 	const float kBelowLeg	= 128.0f;	// a walk can pass this far under the lower end of its leg: the floor of a stairs point is not exact
+	const float kGapJumpRise = 40.0f;	// a jump over a gap can land this much higher: a running jump rises 82
 	const float kKnee		= 30.0f;
 	const float kChest		= 72.0f;
 	const float kHeadRoom	= 110.0f;	// from the feet to the top of the head, with a margin
@@ -674,10 +675,10 @@ std::string TestBotNav::CheckLeg(const LTVector& vFrom, const LTVector& vTo, con
 		{
 			if (d > fLeft + 16.0f) break;
 			float fStep = LTMIN(d, fLeft);
-			mover.PlaceAt(LTVector(vFeet.x + vDir.x * fStep, vFeet.y + 24.0f, vFeet.z + vDir.z * fStep));
-			LTVector vLand = mover.Fall(72.0f);
+			mover.PlaceAt(LTVector(vFeet.x + vDir.x * fStep, vFeet.y + kGapJumpRise + 24.0f, vFeet.z + vDir.z * fStep));
+			LTVector vLand = mover.Fall(kGapJumpRise + 72.0f);
 			float fFloor = 0.0f;
-			if (vLand.y > vFeet.y - 48.0f && vLand.y < vFeet.y + 23.0f && IsFirm(vLand.x, vLand.z, vLand.y))
+			if (vLand.y > vFeet.y - 48.0f && vLand.y < vFeet.y + kGapJumpRise && IsFirm(vLand.x, vLand.z, vLand.y))
 			{
 				// The jump starts at the edge, on the side of the last floor.
 				LTVector vEdge = vFeet;

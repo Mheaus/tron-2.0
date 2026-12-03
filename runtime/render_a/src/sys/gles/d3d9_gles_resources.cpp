@@ -159,7 +159,22 @@ void Surface::Upload(const RECT *pRect)
         glCompressedTexSubImage2D(m_glTexTarget, m_nLevel, 0, 0, m_nWidth, m_nHeight, info.internalFormat,
                                   (GLsizei)(m_nPitch * rows), m_data.data());
     }
-    else if (info.format == GL_RGBA && (m_kind == kRenderTarget || m_kind == kBackBuffer || info.nBlockBytes != 4 || m_format != D3DFMT_A8B8G8R8))
+    else if (m_format == D3DFMT_X8L8V8U8)
+    {
+        std::vector<float> uvl((size_t)m_nWidth * m_nHeight * 4);
+        for (UINT y = 0; y < m_nHeight; ++y)
+            for (UINT x = 0; x < m_nWidth; ++x)
+            {
+                const uint8_t *s = &m_data[(size_t)y * m_nPitch + x * 4];
+                float *d = &uvl[((size_t)y * m_nWidth + x) * 4];
+                d[0] = std::max((int8_t)s[0] / 127.0f, -1.0f);
+                d[1] = std::max((int8_t)s[1] / 127.0f, -1.0f);
+                d[2] = s[2] / 255.0f;
+                d[3] = 1.0f;
+            }
+        glTexSubImage2D(m_glTexTarget, m_nLevel, 0, 0, m_nWidth, m_nHeight, GL_RGBA, GL_FLOAT, uvl.data());
+    }
+    else if (info.format == GL_RGBA && info.type == GL_UNSIGNED_BYTE && (m_kind == kRenderTarget || m_kind == kBackBuffer || info.nBlockBytes != 4 || m_format != D3DFMT_A8B8G8R8))
     {
         std::vector<uint8_t> rgba((size_t)m_nWidth * m_nHeight * 4);
         ConvertToGL(m_format, m_data.data(), m_nPitch, rgba.data(), m_nWidth, m_nHeight);
@@ -172,6 +187,7 @@ void Surface::Upload(const RECT *pRect)
     {
         glTexSubImage2D(m_glTexTarget, m_nLevel, 0, 0, m_nWidth, m_nHeight, info.format, info.type, m_data.data());
     }
+    m_pDevice->BackBufferWritten(this);
     CheckGL("Surface::Upload");
     FrameStats &stats = CurrentFrameStats();
     ++stats.nUploads;

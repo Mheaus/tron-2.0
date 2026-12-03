@@ -86,7 +86,11 @@ const char* g_szArrowBackDeath = "DArrowBack";
 static const char* s_szArrowBackSlump = "arrowfallBack";
 
 CVarTrack g_vtBodyExplosionVelMultiplier;
+#ifdef _TRONBUILD
+float g_kfDefaultBodyExplosionVelocity = 1.0f;
+#else
 float g_kfDefaultBodyExplosionVelocity = 3.0f;
+#endif
 
 // ----------------------------------------------------------------------- //
 //
@@ -1146,6 +1150,37 @@ CBodyState* Body::AI_FACTORY_NEW_State(EnumAIStateType eStateType)
 	return LTNULL;
 }
 
+#ifdef _TRONBUILD
+// ----------------------------------------------------------------------- //
+//
+//	ROUTINE:	Body::ReplaceNonRetailBodyState()
+//
+//	PURPOSE:	A save of an older build can hold a body in the stairs or
+//				ledge state, which retail does not have. That body shows the
+//				bind pose. It gets the normal state and the default death
+//				animation of its skeleton, whose DEATHFX key derezzes it.
+//
+// ----------------------------------------------------------------------- //
+
+void Body::ReplaceNonRetailBodyState()
+{
+	SetState( kState_BodyNormal, LTTRUE );
+
+	const char* szAni = g_pModelButeMgr->GetSkeletonDefaultFrontDeathAni( m_eModelSkeleton );
+	HMODELANIM hAni = szAni ? g_pLTServer->GetAnimIndex( m_hObject, const_cast< char* >( szAni )) : INVALID_ANI;
+	if ( INVALID_ANI == hAni )
+	{
+		g_pLTServer->CPrint( "Body %s: the saved body state is not in retail, and the model has no death animation %s. The body keeps its pose.",
+			GetObjectName( m_hObject ), szAni ? szAni : "(none)" );
+		return;
+	}
+
+	g_pLTServer->CPrint( "Body %s: the saved body state is not in retail. The body plays %s.", GetObjectName( m_hObject ), szAni );
+	g_pLTServer->SetModelLooping( m_hObject, LTFALSE );
+	g_pLTServer->SetModelAnimation( m_hObject, hAni );
+}
+#endif
+
 // ----------------------------------------------------------------------- //
 //
 //	ROUTINE:	Body::SetState()
@@ -1858,6 +1893,13 @@ void Body::Load(ILTMessage_Read *pMsg, uint32 dwLoadFlags)
 	{
 		m_pState->Load(pMsg);
 	}
+
+#ifdef _TRONBUILD
+	if ( kState_BodyStairs == m_eBodyState || kState_BodyLedge == m_eBodyState )
+	{
+		ReplaceNonRetailBodyState();
+	}
+#endif
 
 	LTBOOL bAttachments;
 	LOAD_BOOL(bAttachments);

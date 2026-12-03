@@ -2238,6 +2238,28 @@ void CLayoutMgr::GetMaskSkin(eOverlayMask eMask, char *pBuf, int nBufLen)
 }
 
 
+#ifdef _TRONBUILD
+void CLayoutMgr::GetMaskAnim(eOverlayMask eMask, char *pBuf, int nBufLen)
+{
+	pBuf[0] = LTNULL;
+	if (eMask == OVM_NONE)
+		return;
+	sprintf(s_aAttName,"Anim%d",(uint8)eMask);
+	if (m_buteMgr.Exist(LO_MASK_TAG, s_aAttName))
+		GetString(LO_MASK_TAG, s_aAttName, pBuf, nBufLen);
+}
+
+void CLayoutMgr::GetMaskRenderStyle(eOverlayMask eMask, char *pBuf, int nBufLen)
+{
+	pBuf[0] = LTNULL;
+	if (eMask == OVM_NONE)
+		return;
+	sprintf(s_aAttName,"Renderstyle%d",(uint8)eMask);
+	if (m_buteMgr.Exist(LO_MASK_TAG, s_aAttName))
+		GetString(LO_MASK_TAG, s_aAttName, pBuf, nBufLen);
+}
+#endif
+
 LTFLOAT CLayoutMgr::GetMaskScale(eOverlayMask eMask)
 {
 	if (eMask == OVM_NONE)

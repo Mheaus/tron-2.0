@@ -183,6 +183,7 @@ CTronPlayerObj::CTronPlayerObj()
 	m_nBuildPoints = 100; // Start the player off with 100 of these, so sayeth Andy.
 	m_nOldBuildPoints = 100;
 	m_bSendPings = false;
+	m_bSendPSets = false;
 	m_bShieldPrismActive = false;
 	m_nShieldPrismVersion = 0;
 	m_bShieldPrismCorrupt = false;
@@ -436,8 +437,9 @@ void CTronPlayerObj::Load(ILTMessage_Read *pMsg, uint32 dwLoadFlags)
 	}
 	LOAD_BYTE(m_iPermissionSet);
 	LOAD_BYTE(m_byOldPSets);
-	// The client starts a loaded game with no permission sets. Send them again.
-	m_byOldPSets = (uint8)~m_iPermissionSet;
+	// A loaded game starts the client with no sets, and a level change keeps the sets of the last level.
+	// Send the sets again, also if Respawn does not change them.
+	m_bSendPSets = true;
 	LOAD_BYTE(m_nArmorPercentage);
 	// Before save version 8 this byte held a part of a float, not a percentage.
 	if( g_pVersionMgr->GetCurrentSaveVersion( ) < CVersionMgr::kSaveVersion__TronCharacterItems )
@@ -718,9 +720,10 @@ void CTronPlayerObj::UpdateInterface( bool bForceUpdate )
 	}
 
 	// See if the psets have changed...
-	if(m_iPermissionSet != m_byOldPSets)
+	if(m_iPermissionSet != m_byOldPSets || m_bSendPSets)
 	{
 		m_byOldPSets = m_iPermissionSet;
+		m_bSendPSets = false;
 
 		CAutoMessage cMsg;
 		cMsg.Writeuint8(MID_PLAYER_INFOCHANGE);
@@ -1408,14 +1411,19 @@ bool CTronPlayerObj::GetShieldPrism( float &fDamage, float &fVelocity, LTVector 
 	float fMax = s_Butes.GetValue( "DamageMax", m_bShieldPrismCorrupt, m_nShieldPrismVersion );
 	fDamage = GetRandom( fMin, fMax );
 	fVelocity = s_Butes.GetValue( "Velocity", m_bShieldPrismCorrupt, m_nShieldPrismVersion );
-	// The full rotation is identity when the client sends only the yaw.
-	LTRotation rRot = m_rFullPlayerRot;
-	if ( rRot.IsIdentity() )
-	{
-		g_pLTServer->GetObjectRotation( m_hObject, &rRot );
-	}
+	// Retail 0x1008d900: the rotation of the object, then the pitch of the view about its right axis.
+	LTRotation rRot;
+	g_pLTServer->GetObjectRotation( m_hObject, &rRot );
+	rRot.Rotate( rRot.Right(), m_fPitch );
 	vDir = rRot.Forward();
 	return true;
+}
+
+LTVector CTronPlayerObj::GetShieldPrismStartPos() const
+{
+	LTVector vPos;
+	g_pLTServer->GetObjectPos( m_hObject, &vPos );
+	return vPos + m_vClientCameraOffset;
 }
 
 
@@ -1805,26 +1813,7 @@ bool CTronPlayerObj::AcquireProcedural(char const* pName)
 // --------------------------------------------------------------------------- //
 bool CTronPlayerObj::AcquirePrimitive(char const* pName)
 {
-	// The primitive is the base weapon of a family. Its weapon has IsPlayerPrimitive and the same PrimitiveType.
-	WEAPON const* pPrimitiveWeapon = LTNULL;
-	for (int i = 0; i < g_pWeaponMgr->GetNumWeapons(); ++i)
-	{
-		WEAPON const* pWeapon = g_pWeaponMgr->GetWeapon(i);
-		if (pWeapon && pWeapon->bIsPlayerPrimitive && pWeapon->szPrimitiveType && !stricmp(pWeapon->szPrimitiveType, pName))
-		{
-			pPrimitiveWeapon = pWeapon;
-			break;
-		}
-	}
-	if (pPrimitiveWeapon)
-	{
-		AcquireWeapon(pPrimitiveWeapon->szName);
-	}
-	else
-	{
-		g_pLTServer->CPrint("ACQUIREPRIM: no player primitive weapon has the type %s.", pName);
-	}
-
+	// The arsenal already has the weapons of the primitive (CPlayerObj::ObtainAllPlayerWeapons).
 	SendPrimitiveObtained(pName);
 	return true;
 }

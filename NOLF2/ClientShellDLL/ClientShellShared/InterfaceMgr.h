@@ -174,6 +174,9 @@ class CInterfaceMgr
 			m_fTotalFadeTime = fFadeTime;
 			m_bFadeIn = LTTRUE;
 		}
+#ifdef _TRONBUILD
+		void    StartScreenFadeOut(LTFLOAT fFadeTime);
+#else
         void    StartScreenFadeOut(LTFLOAT fFadeTime)
 		{
 			m_bFadeInitialized = LTFALSE;
@@ -181,6 +184,7 @@ class CInterfaceMgr
 			m_fTotalFadeTime = fFadeTime;
 			m_bFadeIn = LTFALSE;
 		}
+#endif
 
 		void	ForceScreenFadeIn(LTFLOAT fFadeTime)
 		{
@@ -222,6 +226,12 @@ class CInterfaceMgr
 		void OnRButtonDblClick(int x, int y);
 		void OnMouseMove(int x, int y);
 		void OnChar(unsigned char c);
+#ifdef _TRONBUILD
+		// A Tron dialog over the game. While it is open, it takes the mouse.
+		virtual bool	IsGameDialogOpen() const { return false; }
+		virtual void	OnGameDialogMouse(int x, int y, bool bClick) {}
+		virtual void	DrawGameDialog() {}
+#endif
 
         LTBOOL   PreUpdate();
         LTBOOL   Update();

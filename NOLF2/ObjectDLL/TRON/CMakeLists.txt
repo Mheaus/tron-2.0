@@ -9,6 +9,7 @@ endif(LINUX)
 
 add_library(${PROJECT_NAME} SHARED
     ../../Shared/TRON/TronVersionMgr.cpp
+    TronSaveProvenance.cpp
     ../../Shared/TRON/TronMissionButeMgr.cpp
     ../../Shared/ActivateTypeMgr.cpp
     ../ObjectShared/ActiveWorldModel.cpp
@@ -423,6 +424,9 @@ include_directories(./
     ../../../libs/ServerDir
     ../../Shared
     ../../Shared/TRON)
+
+add_dependencies(${PROJECT_NAME} TronGitCommit)
+target_include_directories(${PROJECT_NAME} PRIVATE ${TRON_GIT_COMMIT_DIR})
 
 target_link_libraries(${PROJECT_NAME}
     LIB_LTMem

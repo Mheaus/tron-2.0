@@ -14,6 +14,7 @@ add_library(${PROJECT_NAME} SHARED
     RetailStrings.cpp
     ArchiveBinItemText.cpp
     HUDArchiveBin.cpp
+    DuplicateSubDialog.cpp
     ../ClientShellShared/ActivateObjectFX.cpp
     ../../Shared/ActivateTypeMgr.cpp
     ../../Shared/Animator.cpp
@@ -366,6 +367,9 @@ include_directories(../ClientShellShared
     ../../ClientRes/Shared
     ${SDL2_INCLUDE_DIRS}
     ../../ClientRes/TRON)
+
+add_dependencies(${PROJECT_NAME} TronGitCommit)
+target_include_directories(${PROJECT_NAME} PRIVATE ${TRON_GIT_COMMIT_DIR})
 
 target_link_libraries(${PROJECT_NAME}
     LIB_MFCStub

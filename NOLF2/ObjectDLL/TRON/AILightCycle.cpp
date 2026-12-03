@@ -39,9 +39,12 @@ namespace
 	const float kSensorHeight = 24.0f;
 
 	const float kRemoveDelay = 3.0f;
-	const float kRezInDuration = 1.0f;
+	// If no client ends the IntroFX by then, the rider starts anyway. The longest retail IntroFX lasts about 4 s.
+	const float kRezInTimeout = 10.0f;
 	// Retail InitialUpdate (OBJECT.LTO 0x100025f0) starts the cycle at the first update, 0.5 s later.
 	const float kStartDelay = 0.5f;
+	// Retail sets the update interval of the AI to 0.01 s (OBJECT.LTO 0x10001def). The port moves the cycle each frame.
+	const float kThinkInterval = 0.01f;
 
 	// Retail constants of the AI update (OBJECT.LTO 0x10004a10).
 	const float kDifficultyFactor[4] = { 1.0f, 0.75f, 0.5f, 0.25f };	// 0x1028f2c0
@@ -101,7 +104,8 @@ AILightCycle::AILightCycle() : GameBase(OT_MODEL)
 	m_bCrashed = false;
 	m_nHeading = 0;
 	m_fRemoveTime = -1.0f;
-	m_fRezInDoneTime = -1.0f;
+	m_bRezIn = false;
+	m_fRezInTimeout = 0.0f;
 	m_fStartTime = -1.0f;
 	m_vLastUpdatePos.Init(FLT_MAX, FLT_MAX, FLT_MAX);
 	m_bShield = false;
@@ -123,6 +127,12 @@ AILightCycle::AILightCycle() : GameBase(OT_MODEL)
 	m_fHeldTime = 0.0f;
 	m_bSideToggle = false;
 	m_fCurSpeed = 0.0f;
+	m_fNextThink = 0.0f;
+	m_fLastThink = -1.0f;
+	m_fThinkStep = 0.0f;
+	m_fFrontDist = -1.0f;
+	m_fRateStart = -1.0f;
+	memset(m_aRateCounts, 0, sizeof(m_aRateCounts));
 }
 
 AILightCycle::~AILightCycle()
@@ -255,11 +265,12 @@ void AILightCycle::SetHeading(int nHeading)
 	g_pLTServer->SetObjectRotation(m_hObject, &rRot);
 }
 
-void AILightCycle::InitialUpdate()
+// Retail (OBJECT.LTO 0x100026e7 -> LightCycle 0x10025240) sets the object dims to the animation dims of the
+// model before AddCyclist, which reads them as the size. The decisions use this half length (turn gate, lead,
+// ride alongside). The port keeps kDims for the object: its floor and wall code needs them. The size is not
+// saved: a load reads it again from the model.
+void AILightCycle::ReadAnimSize()
 {
-	// Retail (OBJECT.LTO 0x100026e7 -> LightCycle 0x10025240) sets the object dims to the animation dims of the
-	// model before AddCyclist, which reads them as the size. The decisions use this half length (turn gate, lead,
-	// ride alongside). The port keeps kDims for the object: its floor and wall code needs them.
 	LTVector vAnimDims(0.0f, 0.0f, 0.0f);
 	if (g_pCommonLT->GetModelAnimUserDims(m_hObject, &vAnimDims, g_pLTServer->GetModelAnimation(m_hObject)) != LT_OK || vAnimDims.z <= 0.0f)
 	{
@@ -268,7 +279,6 @@ void AILightCycle::InitialUpdate()
 	}
 	m_fHalfLength = vAnimDims.z;
 	m_fHalfWidth = vAnimDims.x;
-	g_pPhysicsLT->SetObjectDims(m_hObject, const_cast<LTVector*>(&kDims), 0);
 
 	// Test hook: LT_DEBUG_LC_HALFLENGTH=<units> replaces the half length, to measure its effect on the races.
 	const char* szHalfLength = getenv("LT_DEBUG_LC_HALFLENGTH");
@@ -277,6 +287,12 @@ void AILightCycle::InitialUpdate()
 		m_fHalfLength = (float)atof(szHalfLength);
 		g_pLTServer->CPrint("LTCYCLE ai %s: test half length %.1f", GetObjectName(m_hObject), m_fHalfLength);
 	}
+}
+
+void AILightCycle::InitialUpdate()
+{
+	ReadAnimSize();
+	g_pPhysicsLT->SetObjectDims(m_hObject, const_cast<LTVector*>(&kDims), 0);
 
 	if (!m_bColorValid)
 	{
@@ -318,7 +334,7 @@ void AILightCycle::InitialUpdate()
 	}
 }
 
-void AILightCycle::Start()
+void AILightCycle::Start(bool bRezIn)
 {
 	if (m_bRunning || m_bCrashed || !g_pLightCycleMgr) return;
 	m_bRunning = true;
@@ -332,15 +348,22 @@ void AILightCycle::Start()
 		m_fHalfLength, m_fHalfWidth);
 
 	const LIGHTCYCLE_COLOR* pColor = CLightCycleButeMgr::Instance()->GetColor(m_nColorId);
-	if (pColor && pColor->szIntroFX[0])
+	// Retail (OBJECT.LTO 0x10006ef3, 0x10002086): after the start the rider waits, without updates, for object message
+	// 1000 sub id 15. The sender is not decoded; the port takes it as the end of the IntroFX on a client.
+	if (bRezIn && pColor && pColor->szIntroFX[0])
 	{
-		PlayClientFX(const_cast<char*>(pColor->szIntroFX), m_hObject);
+		m_bRezIn = true;
+		m_fRezInTimeout = fNow + kRezInTimeout;
+		g_pLightCycleMgr->RequestRezIn(m_hObject);
 	}
 	if (pColor && pColor->szRiderFX[0])
 	{
 		PlayClientFX(const_cast<char*>(pColor->szRiderFX), m_hObject, LTNULL, LTNULL, FXFLAG_LOOP);
 	}
-	m_fRezInDoneTime = fNow + kRezInDuration;
+	if (bRezIn && !m_bRezIn && !m_sRezInFXDoneCmd.empty())
+	{
+		g_pCmdMgr->Process(m_sRezInFXDoneCmd.c_str(), m_hObject, m_hObject);
+	}
 	if (m_pType && m_pType->szIntroSound[0])
 	{
 		g_pServerSoundMgr->PlaySoundFromObject(m_hObject, m_pType->szIntroSound);
@@ -362,7 +385,7 @@ bool AILightCycle::OnTrigger(HOBJECT hSender, const CParsedMsg &cMsg)
 
 	if (cMsg.GetArg(0) == s_cTok_Start)
 	{
-		Start();
+		Start(true);
 		return true;
 	}
 	if (cMsg.GetArg(0) == s_cTok_Pause)
@@ -763,7 +786,7 @@ void AILightCycle::FollowPowerupPath(float fMove)
 	}
 	if (Dist2D(m_PowerupPath.front(), GetPos()) > fMove) return;
 	m_PowerupPath.erase(m_PowerupPath.begin());
-	if (!m_PowerupPath.empty()) Turn(!IsLeft(m_PowerupPath.front()));
+	if (!m_PowerupPath.empty()) Turn(!IsLeft(m_PowerupPath.front()), "powerup path");
 }
 
 // The retail ids of the AI update (OBJECT.LTO 0x10004a10) are the ELightCycleDialog kinds.
@@ -772,7 +795,7 @@ void AILightCycle::Say(int nKind)
 	g_pLightCycleMgr->RequestDialog(m_hObject, nKind);
 }
 
-void AILightCycle::Turn(bool bRight)
+void AILightCycle::Turn(bool bRight, const char* szWhy)
 {
 	LTVector vCorner = GetPos();
 	g_pLightCycleMgr->AddCorner(m_hObject, vCorner);
@@ -781,9 +804,10 @@ void AILightCycle::Turn(bool bRight)
 	int nNewHeading = (m_nHeading + (bRight ? 1 : 3)) & 3;
 	if (s_bDebug)
 	{
-		g_pLTServer->CPrint("LTCYCLE ai %s turn %s %d -> %d at (%.0f %.0f) state %d", GetObjectName(m_hObject), bRight ? "right" : "left",
-			m_nHeading, nNewHeading, vCorner.x, vCorner.z, (int)m_eState);
+		g_pLTServer->CPrint("LTCYCLE ai %s turn %s %d -> %d at (%.0f %.0f) state %d (%s) speed %.0f front %.0f step %.4f", GetObjectName(m_hObject),
+			bRight ? "right" : "left", m_nHeading, nNewHeading, vCorner.x, vCorner.z, (int)m_eState, szWhy, m_fCurSpeed, m_fFrontDist, m_fThinkStep);
 	}
+	m_aRateCounts[3]++;
 	SetHeading(nNewHeading);
 	m_Speed.OnTurn();
 	if (m_pType && m_pType->szTurnSound[0])
@@ -917,8 +941,8 @@ void AILightCycle::Decide(float fNow, float fMove, const SensorHit& R, const Sen
 	int nRight = (m_nHeading + 1) & 3, nLeft = (m_nHeading + 3) & 3, nBack = (m_nHeading + 2) & 3;
 
 	// Front blocked: turn to the free side without a check of the other side.
-	if (L.nKind && F.nKind) { Turn(true); SetState(kState_Ride); return; }
-	if (R.nKind && F.nKind) { Turn(false); SetState(kState_Ride); return; }
+	if (L.nKind && F.nKind) { Turn(true, "front+left blocked"); SetState(kState_Ride); return; }
+	if (R.nKind && F.nKind) { Turn(false, "front+right blocked"); SetState(kState_Ride); return; }
 
 	if (F.nKind)
 	{
@@ -952,7 +976,7 @@ void AILightCycle::Decide(float fNow, float fMove, const SensorHit& R, const Sen
 		if (!RFar.nKind && m_aHistory[0] == 0) nRightScore += 10;
 		if (!LFar.nKind && m_aHistory[0] == 1) nLeftScore += 10;
 		if (bUsedPowerup) return;
-		Turn(nRightScore > nLeftScore);
+		Turn(nRightScore > nLeftScore, "front blocked, score");
 		return;
 	}
 
@@ -967,7 +991,7 @@ void AILightCycle::Decide(float fNow, float fMove, const SensorHit& R, const Sen
 		if (view.bInSight && IsLeft(view.vPoint) == bRightSide)
 		{
 			SetState(kState_Chase);
-			Turn(!bRightSide);
+			Turn(!bRightSide, "player trail beside, chase");
 		}
 		if (view.bInSight) Say(kLCDialog_WallFollowingPlayerInSight);
 		// Retail asks for this line on the right side only (0x10005be6).
@@ -981,7 +1005,7 @@ void AILightCycle::Decide(float fNow, float fMove, const SensorHit& R, const Sen
 		{
 			if (view.bInSight)
 			{
-				LTVector vTarget = view.vPoint + view.vDir * (fHalfLength + view.fSpeed * g_pLTServer->GetFrameTime());
+				LTVector vTarget = view.vPoint + view.vDir * (fHalfLength + view.fSpeed * m_fThinkStep);
 				int nDirT = HeadingTo(vTarget);
 				bool bAheadT = IsAhead(vTarget);
 				bool bLeftT = IsLeft(vTarget);
@@ -1007,12 +1031,12 @@ void AILightCycle::Decide(float fNow, float fMove, const SensorHit& R, const Sen
 				float fNear = 2.0f * fMove + fHalfLength;
 				bool bRightNear = RFar.nKind && RFar.fDist < fNear;
 				bool bLeftNear = LFar.nKind && LFar.fDist < fNear;
-				if (nDirT == nRight && !bRightNear) Turn(true);
-				else if (nDirT == nLeft && !bLeftNear) Turn(false);
+				if (nDirT == nRight && !bRightNear) Turn(true, "chase");
+				else if (nDirT == nLeft && !bLeftNear) Turn(false, "chase");
 				else if (nDirT == nBack)
 				{
-					if (bLeftT) { if (!L.nKind) Turn(false); }
-					else if (!R.nKind) Turn(true);
+					if (bLeftT) { if (!L.nKind) Turn(false, "chase"); }
+					else if (!R.nKind) Turn(true, "chase");
 				}
 				return;
 			}
@@ -1041,16 +1065,16 @@ void AILightCycle::Decide(float fNow, float fMove, const SensorHit& R, const Sen
 				if (vLevel.x != vSeek.x || vLevel.z != vSeek.z) vSeek = vLevel + GetDir(m_nHeading) * fMove;
 			}
 			int nDirS = HeadingTo(vSeek);
-			if (nDirS == nRight && !bRightNear) Turn(true);
-			else if (nDirS == nLeft && !bLeftNear) Turn(false);
+			if (nDirS == nRight && !bRightNear) Turn(true, "chase last seen");
+			else if (nDirS == nLeft && !bLeftNear) Turn(false, "chase last seen");
 			return;
 		}
 
 		case kState_TurnToSide:
 		{
 			// The state stays 2 after the turn, as retail (no SetState at 0x10006527).
-			if (m_nSide == 3) Turn(false);
-			else if (m_nSide == 1) Turn(true);
+			if (m_nSide == 3) Turn(false, "turn to side");
+			else if (m_nSide == 1) Turn(true, "turn to side");
 			return;
 		}
 
@@ -1094,17 +1118,17 @@ void AILightCycle::Decide(float fNow, float fMove, const SensorHit& R, const Sen
 				int nDir = HeadingTo(vTarget);
 				if (nDir == nRight && !R.nKind)
 				{
-					if (m_aHistory[0] != 1) Turn(true);
+					if (m_aHistory[0] != 1) Turn(true, "homing");
 				}
 				else if (nDir == nLeft && !L.nKind && m_aHistory[0] != 0)
 				{
-					Turn(false);
+					Turn(false, "homing");
 				}
 				return;
 			}
 			float fRand = GetRandom(0.0f, 1.0f);
-			if (fRand < kWanderChance) Turn(L.nKind != kHit_None);
-			else if (fRand > 1.0f - kWanderChance) Turn(R.nKind == kHit_None);
+			if (fRand < kWanderChance) Turn(L.nKind != kHit_None, "wander");
+			else if (fRand > 1.0f - kWanderChance) Turn(R.nKind == kHit_None, "wander");
 			return;
 		}
 	}
@@ -1125,22 +1149,24 @@ void AILightCycle::Update()
 		return;
 	}
 
-	if (m_fRezInDoneTime >= 0.0f && fNow >= m_fRezInDoneTime)
-	{
-		m_fRezInDoneTime = -1.0f;
-		if (!m_sRezInFXDoneCmd.empty())
-		{
-			g_pCmdMgr->Process(m_sRezInFXDoneCmd.c_str(), m_hObject, m_hObject);
-		}
-	}
-
 	if (m_fStartTime >= 0.0f && fNow >= m_fStartTime)
 	{
 		m_fStartTime = -1.0f;
-		Start();
+		Start(true);
 	}
 
-	if (!m_bRunning || m_bPaused || m_bCrashed || !g_pLightCycleMgr) return;
+	if (m_bRezIn && fNow >= m_fRezInTimeout)
+	{
+		g_pLTServer->CPrint("AILightCycle %s: no client ended the IntroFX in %.0f s. The rider starts.", GetObjectName(m_hObject), kRezInTimeout);
+		OnLightCycleRezInDone();
+	}
+
+	if (!m_bRunning || m_bPaused || m_bCrashed || m_bRezIn || !g_pLightCycleMgr)
+	{
+		m_fRateStart = -1.0f;
+		m_fLastThink = -1.0f;
+		return;
+	}
 
 	float fFrameTime = g_pLTServer->GetFrameTime();
 	LTVector vCurPos;
@@ -1152,7 +1178,10 @@ void AILightCycle::Update()
 	m_fCurSpeed = fSpeed;
 
 	// Retail GoForward (OBJECT.LTO 0x100046b0) only rides ahead: the cycle never turns.
-	if (!m_bGoForward && m_pType)
+	bool bThink = fNow >= m_fNextThink;
+	if (bThink) m_fNextThink = fNow + kThinkInterval;
+	if (s_bDebug) CountRates(fNow, bThink);
+	if (!m_bGoForward && m_pType && bThink)
 	{
 		// Retail 0x10004c04: a cycle that did not move since the last update is stuck and crashes.
 		// A frame without time (the first frame after a load) does not count.
@@ -1164,11 +1193,15 @@ void AILightCycle::Update()
 		}
 		m_vLastUpdatePos = vCurPos;
 
-		float fMove = fSpeed * fFrameTime;
+		// Retail decides once per server frame up to 100 fps (OBJECT.LTO 0x10001def, SetNextUpdate 0.01): its move is the distance between two decisions.
+		m_fThinkStep = m_fLastThink >= 0.0f ? fNow - m_fLastThink : fFrameTime;
+		m_fLastThink = fNow;
+		float fMove = fSpeed * m_fThinkStep;
 		SensorHit R = Sense(m_nHeading + 1, m_pType->fRightSensorDist);
 		SensorHit L = Sense(m_nHeading + 3, m_pType->fLeftSensorDist);
 		SensorHit F = Sense(m_nHeading, 2.0f * fMove);
 		if (!F.nKind) F = Sense(m_nHeading, 2.0f * fMove);
+		m_fFrontDist = F.nKind ? F.fDist : -1.0f;
 		SensorHit LFar = Sense(m_nHeading + 3, m_pType->fFrontSensorDist * kFarSensorScale);
 		SensorHit RFar = Sense(m_nHeading + 1, m_pType->fFrontSensorDist * kFarSensorScale);
 
@@ -1185,6 +1218,7 @@ void AILightCycle::Update()
 		bool bMayTurn = fSinceCorner >= GetDifficultyFactor() * m_fHalfLength && fNow - m_fDelayStart >= m_fDelay;
 		if (bMayTurn || F.nKind)
 		{
+			m_aRateCounts[2]++;
 			Decide(fNow, fMove, R, L, F, LFar, RFar, view, bUsedPowerup);
 			if (m_bCrashed) return;
 			// Retail end of the decision (0x10006dbf): a held powerup ends a powerup ride, else look for one.
@@ -1218,6 +1252,34 @@ void AILightCycle::Update()
 	g_pLTServer->SetObjectPos(m_hObject, &vNewPos);
 }
 
+// The engine updates the server once per client frame: the updates per second are the server frame rate.
+void AILightCycle::CountRates(float fNow, bool bThink)
+{
+	const float kRatePeriod = 5.0f;
+	if (m_fRateStart < 0.0f || fNow < m_fRateStart) m_fRateStart = fNow;
+	m_aRateCounts[0]++;
+	if (bThink) m_aRateCounts[1]++;
+	float fSpan = fNow - m_fRateStart;
+	if (fSpan < kRatePeriod) return;
+	g_pLTServer->CPrint("LTCYCLE ai %s rates per s: updates %.1f thinks %.1f decisions %.1f turns %.2f over %.1f s t=%.2f", GetObjectName(m_hObject),
+		m_aRateCounts[0] / fSpan, m_aRateCounts[1] / fSpan, m_aRateCounts[2] / fSpan, m_aRateCounts[3] / fSpan, fSpan, fNow);
+	m_fRateStart = fNow;
+	memset(m_aRateCounts, 0, sizeof(m_aRateCounts));
+}
+
+void AILightCycle::OnLightCycleRezInDone()
+{
+	if (!m_bRezIn) return;
+	m_bRezIn = false;
+	if (g_pLightCycleMgr) g_pLightCycleMgr->EndRezIn(m_hObject);
+	m_vLastUpdatePos.Init(FLT_MAX, FLT_MAX, FLT_MAX);
+	if (s_bDebug) g_pLTServer->CPrint("LTCYCLE ai %s rides after its rez-in t=%.2f", GetObjectName(m_hObject), g_pLTServer->GetTime());
+	if (!m_sRezInFXDoneCmd.empty())
+	{
+		g_pCmdMgr->Process(m_sRezInFXDoneCmd.c_str(), m_hObject, m_hObject);
+	}
+}
+
 void AILightCycle::ResetLightCycleTrail()
 {
 	LTVector vPos = GetPos();
@@ -1242,6 +1304,7 @@ void AILightCycle::UsePowerup()
 	uint8 nType = m_nHeldPowerup;
 	m_nHeldPowerup = kLCPowerup_None;
 	if (nType >= kLCPowerup_Count) return;
+	g_pLightCycleMgr->SendPowerupUsed(m_hObject, nType);
 	if (s_bDebug)
 	{
 		g_pLTServer->CPrint("LTCYCLE ai %s uses %s in state %d", GetObjectName(m_hObject), g_aszLCPowerupNames[nType], (int)m_eState);
@@ -1354,6 +1417,7 @@ void AILightCycle::Load(ILTMessage_Read *pMsg)
 	m_pType = CLightCycleButeMgr::Instance()->GetType(pColor->nCycleType);
 	m_Speed.Init(m_Speeds);
 	m_Speed.SetBaseSpeed(GetBaseSpeed());
+	ReadAnimSize();
 
 	SetNextUpdate(UPDATE_NEXT_FRAME);
 
@@ -1364,6 +1428,6 @@ void AILightCycle::Load(ILTMessage_Read *pMsg)
 	}
 	else if (bRunning)
 	{
-		Start();
+		Start(false);
 	}
 }

@@ -100,6 +100,10 @@ class ActiveWorldModel : public WorldModel
 		ActiveWorldModel( );
 		virtual ~ActiveWorldModel( );
 
+#ifdef _TRONBUILD
+		uint8	GetPermissionSets( ) const { return m_byPSets; }
+#endif
+
 
 	protected: // Members...
 

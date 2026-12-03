@@ -323,6 +323,9 @@ class CCharacter : public GameBase, public IHitBoxUser, public IPlayerTrackerRec
 		GEN_INVENTORY_LIST&	GetInventory() { return m_lstInventory; }
 #ifdef _TRONBUILD
 		const TronItemArray&	GetTronItems() const { return m_aTronItems; }
+		// The NameId and TriviaId properties of the level, or 0. The Profiler shows them.
+		uint16			GetProfileNameId() const { return m_nProfileNameId; }
+		uint16			GetProfileTriviaId() const { return m_nProfileTriviaId; }
 
 		// The Prankster Bit gives these values before the implosion damage kills the character.
 		void			SetPranksterImplode( const LTVector &vBitPos, LTFLOAT fSpeed, LTFLOAT fDeathRadius );
@@ -626,6 +629,8 @@ class CCharacter : public GameBase, public IHitBoxUser, public IPlayerTrackerRec
 #ifdef _TRONBUILD
 		// The Type<n> items of the level. The core dump of the character gives them.
 		TronItemArray		m_aTronItems;
+		uint16				m_nProfileNameId;
+		uint16				m_nProfileTriviaId;
 
 		// Not saved: the implosion kills the character in the same update.
 		PranksterImplodeInfo	m_PranksterImplode;

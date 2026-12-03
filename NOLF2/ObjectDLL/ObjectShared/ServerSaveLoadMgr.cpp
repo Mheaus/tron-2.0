@@ -22,6 +22,9 @@
 #include "PlayerObj.h"
 #include "WorldProperties.h"
 #include "ServerMissionMgr.h"
+#ifdef _TRONBUILD
+#include "TronSaveProvenance.h"
+#endif
 
 // 
 // Globals...
@@ -727,6 +730,9 @@ bool CServerSaveLoadMgr::SaveKeepAlives( char const* pszFilename )
 		ASSERT( !"CServerSaveLoadMgr::SaveKeepAlives: Could not save objects." );
 		return false;
 	}
+#ifdef _TRONBUILD
+	TronWriteSaveProvenance( pszFilename );
+#endif
 
 	// Free the list.
 	g_pLTServer->RelinquishList( pKeepAliveList );
@@ -757,7 +763,13 @@ bool CServerSaveLoadMgr::RestoreObjectsFromSaveFile( char const* pszFilename, bo
 	int nFlags = ( bKeepAlives ) ? 0 : RESTOREOBJECTS_RESTORETIME;
 
 	// Restore objects from file.
+#ifdef _TRONBUILD
+	TronLogSaveBeforeRestore( pszFilename );
+#endif
     LTRESULT dResult = g_pLTServer->RestoreObjects(( char* )pszFilename, g_pGameServerShell->GetLGFlags( ), nFlags );
+#ifdef _TRONBUILD
+	TronLogSaveAfterRestore( pszFilename, dResult == LT_OK );
+#endif
 	if (dResult != LT_OK)
 	{
 		ASSERT( !"CServerSaveLoadMgr::RestoreObjectsFromSaveFile: Could not restore objects." );
@@ -1250,6 +1262,12 @@ bool CServerSaveLoadMgr::FinishSaveGame( )
             ASSERT( !"CGameServerShell::FinishSaveGame: Couldn't save objects!" );
 			bRet = false;
 		}
+#ifdef _TRONBUILD
+		else
+		{
+			TronWriteSaveProvenance( m_sSaveGameFile );
+		}
+#endif
 	}
 
     g_pLTServer->RelinquishList( pSaveList );

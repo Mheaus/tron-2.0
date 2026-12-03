@@ -14,6 +14,14 @@ CLightCycleMgr* g_pLightCycleMgr = NULL;
 namespace
 {
 	const float kAddDelay = 0.2f;
+	// A client sends its trail start at once; a longer wait is logged.
+	const float kClientStartWarning = 2.0f;
+	// The clients end a rez-in after 10 s at most. This limit is only for a client that does not answer.
+	const float kServerRezInMax = 12.0f;
+	// LT_DEBUG_LIGHTCYCLE: a step longer than this in one frame is a teleport. A cycle that goes this far from its last
+	// point of rest rides.
+	const float kFirstMoveMaxStep = 500.0f;
+	const float kFirstMoveDist = 64.0f;
 
 	const float kMissileHeight = 24.0f;
 	const float kSpikeGap = 48.0f;
@@ -41,6 +49,7 @@ bool CLightCycleMgr::Init()
 	m_bDebug = getenv("LT_DEBUG_LIGHTCYCLE") != NULL;
 	// The light cycle game sets the wave settings after this. Other games keep the defaults.
 	CLightCycleButeMgr::Instance()->SetGameSettings(1.0f, 0.0f);
+	CLightCycleButeMgr::Instance()->SetColorMods(false);
 	return true;
 }
 
@@ -159,12 +168,23 @@ bool CLightCycleMgr::AddCyclist(HOBJECT hObj, ILightCycleRider* pRider, uint8 nC
 	pCyclist->Trail.Start(vStart);
 	pCyclist->fSendTime = g_pLTServer->GetTime() + kAddDelay;
 	pCyclist->bSent = false;
+	pCyclist->bRezInPending = false;
+	pCyclist->bRezzing = false;
+	pCyclist->fRezInLimit = -1.0f;
+	pCyclist->bAwaitClientStart = !bTestCrashes;
+	pCyclist->fAddTime = g_pLTServer->GetTime();
+	pCyclist->fStartTime = pCyclist->fAddTime;
+	pCyclist->bMoveLogged = false;
+	pCyclist->vRestPoint = vStart;
+	pCyclist->fRestTime = pCyclist->fAddTime;
+	pCyclist->fLastCornerTime = pCyclist->fSampleTime = g_pLTServer->GetTime();
+	pCyclist->vLastCorner = pCyclist->vSamplePoint = vStart;
 	m_Cyclists.push_back(pCyclist);
 
 	if (m_bDebug)
 	{
-		g_pLTServer->CPrint("LTCYCLE add %s color=%s start=(%.0f %.0f %.0f) size=%.1f/%.1f", ObjName(hObj).szName,
-			pColor ? pColor->szName : "?", vStart.x, vStart.y, vStart.z, fLength, fWidth);
+		g_pLTServer->CPrint("LTCYCLE add %s color=%s start=(%.0f %.0f %.0f) size=%.1f/%.1f t=%.2f", ObjName(hObj).szName,
+			pColor ? pColor->szName : "?", vStart.x, vStart.y, vStart.z, fLength, fWidth, g_pLTServer->GetTime());
 	}
 
 	// Retail (OBJECT.LTO 0x100507f2): a new AI rider speaks at once.
@@ -274,6 +294,15 @@ void CLightCycleMgr::AddCorner(HOBJECT hObj, const LTVector& vPoint)
 		}
 	}
 
+	if (m_bDebug)
+	{
+		float fNow = g_pLTServer->GetTime();
+		LTVector vGap = vPoint - pCyclist->vLastCorner;
+		g_pLTServer->CPrint("LTCYCLE corner %s at (%.0f %.0f) t=%.3f gap %.3f s %.0f units", ObjName(hObj).szName, vPoint.x, vPoint.z, fNow,
+			fNow - pCyclist->fLastCornerTime, sqrtf(vGap.x * vGap.x + vGap.z * vGap.z));
+		pCyclist->fLastCornerTime = fNow;
+		pCyclist->vLastCorner = vPoint;
+	}
 	pCyclist->Trail.AddCorner(vPoint);
 	pCyclist->vLastPoint = vPoint;
 	SendPoint(LCI_TRAIL_CORNER, pCyclist, vPoint);
@@ -426,6 +455,20 @@ bool CLightCycleMgr::TestBodies(Cyclist* pMover, const LTVector& vFrom, const LT
 	return false;
 }
 
+void CLightCycleMgr::LogPlayerTrailCrossing(const Cyclist* pRider, const LTVector& vTo) const
+{
+	HOBJECT hPlayer = GetPlayerCyclist();
+	if (!hPlayer || pRider->hObject == hPlayer) return;
+	const Cyclist* pPlayer = FindCyclist(hPlayer);
+	if (!pPlayer || pPlayer->Trail.IsDerezzing()) return;
+	LTVector vHit;
+	if (!pPlayer->Trail.Sweep(pRider->vLastPoint, vTo, false, &vHit)) return;
+	bool bShield = pRider->bShield || (pRider->pRider && pRider->pRider->HasLightCycleShield());
+	g_pLTServer->CPrint("LTCYCLE cross %s crosses the player trail at (%.0f %.0f) from (%.0f %.0f) to (%.0f %.0f) shield=%d test=%d t=%.2f",
+		ObjName(pRider->hObject).szName, vHit.x, vHit.z, pRider->vLastPoint.x, pRider->vLastPoint.z, vTo.x, vTo.z, (int)bShield,
+		(int)pRider->bTestCrashes, g_pLTServer->GetTime());
+}
+
 float CLightCycleMgr::GetWallDistance(HOBJECT hObj, const LTVector& vPoint) const
 {
 	float fBest = -1.0f;
@@ -470,9 +513,32 @@ void CLightCycleMgr::Update()
 		{
 			pCyclist->bSent = true;
 			SendAdd(pCyclist, LTNULL);
+			if (pCyclist->bRezInPending) RequestRezIn(pCyclist->hObject);
 		}
 
-		if (!pCyclist->bCrashed)
+		if (m_bDebug && !pCyclist->bMoveLogged && !pCyclist->bCrashed)
+		{
+			LogFirstMove(pCyclist, fNow);
+		}
+
+		if (!pCyclist->bCrashed && pCyclist->bRezzing && fNow >= pCyclist->fRezInLimit)
+		{
+			g_pLTServer->CPrint("LightCycleMgr: no client ended the rez-in of %s in %.0f s. The server tests this cycle now.",
+				ObjName(pCyclist->hObject).szName, kServerRezInMax);
+			pCyclist->bRezzing = false;
+		}
+
+		if (!pCyclist->bCrashed && (pCyclist->bAwaitClientStart || pCyclist->bRezzing))
+		{
+			pCyclist->vLastPoint = GetFloorPoint(pCyclist->hObject);
+			if (pCyclist->bAwaitClientStart && pCyclist->fAddTime >= 0.0f && fNow - pCyclist->fAddTime > kClientStartWarning)
+			{
+				pCyclist->fAddTime = -1.0f;
+				g_pLTServer->CPrint("LightCycleMgr: %s has no trail start from its client after %.0f s. The server does not test this cycle.",
+					ObjName(pCyclist->hObject).szName, kClientStartWarning);
+			}
+		}
+		else if (!pCyclist->bCrashed)
 		{
 			LTVector vPoint = GetFloorPoint(pCyclist->hObject);
 			LTVector vMove = vPoint - pCyclist->vLastPoint;
@@ -480,6 +546,15 @@ void CLightCycleMgr::Update()
 			else if (vMove.z != 0.0f) pCyclist->vDir = LTVector(0.0f, 0.0f, vMove.z > 0.0f ? 1.0f : -1.0f);
 
 			// Retail tests the bodies for each cycle, the player too (0x1005009f and 0x100502f7).
+			if (m_bDebug) LogPlayerTrailCrossing(pCyclist, vPoint);
+			if (m_bDebug && fNow - pCyclist->fSampleTime >= 1.0f)
+			{
+				LTVector vRun = vPoint - pCyclist->vSamplePoint;
+				g_pLTServer->CPrint("LTCYCLE speed %s %.0f t=%.2f", ObjName(pCyclist->hObject).szName,
+					sqrtf(vRun.x * vRun.x + vRun.z * vRun.z) / LTMAX(fNow - pCyclist->fSampleTime, 0.001f), fNow);
+				pCyclist->fSampleTime = fNow;
+				pCyclist->vSamplePoint = vPoint;
+			}
 			if (TestBodies(pCyclist, pCyclist->vLastPoint, vPoint))
 			{
 				i++;
@@ -501,6 +576,7 @@ void CLightCycleMgr::Update()
 						i++;
 						continue;
 					}
+					BreakTrailWithShield(pCyclist, m_hLastHitOwner ? FindCyclist(m_hLastHitOwner) : NULL, vHit);
 				}
 			}
 			pCyclist->Trail.SetHead(vPoint);
@@ -508,6 +584,52 @@ void CLightCycleMgr::Update()
 		}
 		i++;
 	}
+}
+
+void CLightCycleMgr::LogFirstMove(Cyclist* pCyclist, float fNow)
+{
+	LTVector vPoint = GetFloorPoint(pCyclist->hObject);
+	LTVector vStep = vPoint - pCyclist->vLastPoint;
+	float fStep = sqrtf(vStep.x * vStep.x + vStep.z * vStep.z);
+	if (fStep < 0.5f || fStep > kFirstMoveMaxStep)
+	{
+		pCyclist->vRestPoint = vPoint;
+		pCyclist->fRestTime = fNow;
+		return;
+	}
+	LTVector vRun = vPoint - pCyclist->vRestPoint;
+	if (vRun.x * vRun.x + vRun.z * vRun.z < kFirstMoveDist * kFirstMoveDist) return;
+	pCyclist->bMoveLogged = true;
+	g_pLTServer->CPrint("LTCYCLE first move %s t=%.2f, %.2f s after its add, from (%.0f %.0f) to (%.0f %.0f) at t=%.2f", ObjName(pCyclist->hObject).szName, pCyclist->fRestTime,
+		pCyclist->fRestTime - pCyclist->fStartTime, pCyclist->vRestPoint.x, pCyclist->vRestPoint.z, vPoint.x, vPoint.z, fNow);
+}
+
+void CLightCycleMgr::RequestRezIn(HOBJECT hObj)
+{
+	Cyclist* pCyclist = FindCyclist(hObj);
+	if (!pCyclist) return;
+	pCyclist->bRezzing = true;
+	pCyclist->fRezInLimit = g_pLTServer->GetTime() + kServerRezInMax;
+	if (!pCyclist->bSent)
+	{
+		pCyclist->bRezInPending = true;
+		return;
+	}
+	pCyclist->bRezInPending = false;
+	CAutoMessage cMsg;
+	cMsg.Writeuint8(MID_LIGHT_CYCLE_INFO);
+	cMsg.Writeuint8(LCI_REZ_IN);
+	cMsg.Writeuint16(pCyclist->nId);
+	g_pLTServer->SendToClient(cMsg.Read(), LTNULL, MESSAGE_GUARANTEED);
+	if (m_bDebug) g_pLTServer->CPrint("LTCYCLE %s rezzes in t=%.2f", ObjName(hObj).szName, g_pLTServer->GetTime());
+}
+
+void CLightCycleMgr::EndRezIn(HOBJECT hObj)
+{
+	Cyclist* pCyclist = FindCyclist(hObj);
+	if (!pCyclist || !pCyclist->bRezzing) return;
+	pCyclist->bRezzing = false;
+	if (m_bDebug) g_pLTServer->CPrint("LTCYCLE %s rez-in done, the server tests it t=%.2f", ObjName(hObj).szName, g_pLTServer->GetTime());
 }
 
 void CLightCycleMgr::GetRidingObjects(std::vector<HOBJECT>& objects) const
@@ -542,6 +664,19 @@ void CLightCycleMgr::HandleClientMessage(HCLIENT hSender, ILTMessage_Read* pMsg)
 	}
 
 	uint8 nSubMsg = pMsg->Readuint8();
+	if (nSubMsg == LCI_REZ_IN_DONE)
+	{
+		uint16 nId = pMsg->Readuint16();
+		for (uint32 i = 0; i < m_Cyclists.size(); i++)
+		{
+			Cyclist* pDone = m_Cyclists[i];
+			if (pDone->nId != nId || pDone->bCrashed) continue;
+			EndRezIn(pDone->hObject);
+			if (pDone->pRider) pDone->pRider->OnLightCycleRezInDone();
+			break;
+		}
+		return;
+	}
 	if (nSubMsg == LCI_RIDER_DIMS)
 	{
 		// The end of the ride can come after the remove of the cyclist.
@@ -561,8 +696,17 @@ void CLightCycleMgr::HandleClientMessage(HCLIENT hSender, ILTMessage_Read* pMsg)
 	switch (nSubMsg)
 	{
 		case LCI_TRAIL_START:
-			RestartTrail(hPlayer, pMsg->ReadLTVector());
-			break;
+		{
+			LTVector vStart = pMsg->ReadLTVector();
+			if (m_bDebug && pCyclist->bAwaitClientStart && pCyclist->vLastPoint.DistSqr(vStart) > 100.0f * 100.0f)
+			{
+				g_pLTServer->CPrint("LTCYCLE the server point of %s was (%.0f %.0f), the client starts at (%.0f %.0f)", ObjName(hPlayer).szName,
+					pCyclist->vLastPoint.x, pCyclist->vLastPoint.z, vStart.x, vStart.z);
+			}
+			pCyclist->bAwaitClientStart = false;
+			RestartTrail(hPlayer, vStart);
+		}
+		break;
 
 		case LCI_TRAIL_CORNER:
 			AddCorner(hPlayer, pMsg->ReadLTVector());
@@ -579,6 +723,7 @@ void CLightCycleMgr::HandleClientMessage(HCLIENT hSender, ILTMessage_Read* pMsg)
 			LTVector vDir = pMsg->ReadLTVector();
 			// The player holds nothing now. Grab and random can give a new powerup after this.
 			if (pCyclist->pRider) pCyclist->pRider->OnLightCyclePowerupUsed();
+			SendPowerupUsed(hPlayer, nType);
 			// The client applies the turbo and the shield itself. The server keeps the shield for the body test.
 			if (nType == kLCPowerup_Missile) FireMissile(hPlayer, vPoint, vDir);
 			else if (nType == kLCPowerup_TrailSpike) UseTrailSpike(hPlayer, vPoint, vDir);
@@ -588,8 +733,17 @@ void CLightCycleMgr::HandleClientMessage(HCLIENT hSender, ILTMessage_Read* pMsg)
 		break;
 
 		case LCI_SHIELD_GONE:
-			pCyclist->bShield = false;
-			break;
+		{
+			uint16 nHitId = pMsg->Readuint16();
+			LTVector vPoint = pMsg->ReadLTVector();
+			Cyclist* pHit = NULL;
+			for (uint32 i = 0; i < m_Cyclists.size(); i++)
+			{
+				if (m_Cyclists[i]->nId == nHitId) pHit = m_Cyclists[i];
+			}
+			BreakTrailWithShield(pCyclist, pHit, vPoint);
+		}
+		break;
 
 		case LCI_RACE_REPLY:
 			if (pCyclist->pRider)
@@ -674,8 +828,37 @@ void CLightCycleMgr::SeverTrail(Cyclist* pCyclist, const LTVector& vPoint)
 
 	if (m_bDebug)
 	{
-		g_pLTServer->CPrint("LTCYCLE missile severs the trail of %s at (%.0f %.0f)", ObjName(pCyclist->hObject).szName, vPoint.x, vPoint.z);
+		g_pLTServer->CPrint("LTCYCLE sever the trail of %s at (%.0f %.0f)", ObjName(pCyclist->hObject).szName, vPoint.x, vPoint.z);
 	}
+}
+
+void CLightCycleMgr::BreakTrailWithShield(Cyclist* pMover, Cyclist* pHit, const LTVector& vPoint)
+{
+	pMover->bShield = false;
+	if (m_bDebug)
+	{
+		g_pLTServer->CPrint("LTCYCLE the shield of %s breaks the trail of %s at (%.0f %.0f)", ObjName(pMover->hObject).szName,
+			pHit ? ObjName(pHit->hObject).szName : "a loose wall", vPoint.x, vPoint.z);
+	}
+	if (pHit) SeverTrail(pHit, vPoint);
+
+	CAutoMessage cMsg;
+	cMsg.Writeuint8(MID_LIGHT_CYCLE_INFO);
+	cMsg.Writeuint8(LCI_SHIELD_OFF);
+	cMsg.Writeuint16(pMover->nId);
+	g_pLTServer->SendToClient(cMsg.Read(), LTNULL, MESSAGE_GUARANTEED);
+}
+
+void CLightCycleMgr::SendPowerupUsed(HOBJECT hUser, uint8 nType)
+{
+	const Cyclist* pUser = FindCyclist(hUser);
+	if (!pUser || !pUser->bSent || nType >= kLCPowerup_Count) return;
+	CAutoMessage cMsg;
+	cMsg.Writeuint8(MID_LIGHT_CYCLE_INFO);
+	cMsg.Writeuint8(LCI_CYCLE_POWERUP);
+	cMsg.Writeuint16(pUser->nId);
+	cMsg.Writeuint8(nType);
+	g_pLTServer->SendToClient(cMsg.Read(), LTNULL, MESSAGE_GUARANTEED);
 }
 
 void CLightCycleMgr::EndMissile(uint32 i, const LTVector& vPoint)

@@ -270,13 +270,26 @@ bool CLightCycleTrail::SeverAt(const LTVector& vPoint, std::vector<LTVector>& rC
 		}
 	}
 
-	LTVector vCut(vPoint.x, m_Points[nBest].y, vPoint.z);
+	// Retail OBJECT.LTO 0x100bd7f0 moves each new end LIGHTCYCLE_SEVER_GAP units away from the cut point.
+	LTVector vA, vB;
+	GetSegment(nBest, vA, vB);
+	LTVector vDir(vB.x - vA.x, 0.0f, vB.z - vA.z);
+	float fLength = vDir.Mag();
+	float fAt = 0.0f;
+	if (fLength > 0.0f)
+	{
+		vDir /= fLength;
+		fAt = LTCLAMP((vPoint.x - vA.x) * vDir.x + (vPoint.z - vA.z) * vDir.z, 0.0f, fLength);
+	}
+	float fCutEnd = LTMAX(0.0f, fAt - LIGHTCYCLE_SEVER_GAP);
+	float fKeepStart = LTMIN(fLength, fAt + LIGHTCYCLE_SEVER_GAP);
+
 	rCut.assign(m_Points.begin(), m_Points.begin() + nBest + 1);
-	rCut.push_back(vCut);
+	if (fCutEnd > 0.0f) rCut.push_back(vA + vDir * fCutEnd);
 
 	std::vector<LTVector> rest(m_Points.begin() + nBest + 1, m_Points.end());
 	m_Points.clear();
-	m_Points.push_back(vCut);
+	if (fKeepStart < fLength || rest.empty()) m_Points.push_back(vA + vDir * fKeepStart);
 	m_Points.insert(m_Points.end(), rest.begin(), rest.end());
 	return true;
 }

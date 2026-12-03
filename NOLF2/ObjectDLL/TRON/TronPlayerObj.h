@@ -81,6 +81,8 @@ class CTronPlayerObj : public CPlayerObj
 		// Retail Shield_prism: values of the deadly block for the current hold block,
 		// and the view direction of the player. It returns false if the subroutine is not active.
 		bool	GetShieldPrism( float &fDamage, float &fVelocity, LTVector &vDir ) const;
+		// Retail 0x10039d71: the deadly deflected disc starts at the camera of the player.
+		LTVector	GetShieldPrismStartPos() const;
 
 		// damage filtering
 		virtual bool	FilterDamage( DamageStruct *pDamageStruct );
@@ -134,7 +136,7 @@ class CTronPlayerObj : public CPlayerObj
 		bool AcquireProcedural(char const* pName);
 		bool AcquirePrimitive(char const* pName);
 		void SendPrimitiveObtained(char const* pName);
-		void AcquireWeaponPrerequisites(char const* pWeaponName);
+		virtual void AcquireWeaponPrerequisites(char const* pWeaponName);
 
 		// Retail 0x10084d30, 0x10084f20, 0x100850c0, 0x10085200: the Ideal* loadout of the current level.
 		enum EIdealPart { kIdeal_Weapons = 1, kIdeal_Subroutines = 2, kIdeal_Procedurals = 4, kIdeal_BuildPoints = 8, kIdeal_All = 15 };
@@ -166,6 +168,7 @@ class CTronPlayerObj : public CPlayerObj
 		// Retail player +0x3218: the pings that are on. A load sends them to the client again.
 		std::vector<std::string>	m_aPings;
 		bool	m_bSendPings;
+		bool	m_bSendPSets;
 		void	SetPing(const char* pszName, bool bOn);
 		void	SendPing(const char* pszName, bool bOn);
 

@@ -25,6 +25,7 @@ class CHUDLightCycle : public CHUDItem
 		// The light cycle game: the lives of the player, and the circuit intro at the start of a wave.
 		void	RenderLives(float fX, float fY);
 		void	RenderIntro(float fX, float fY);
+		void	RenderCountdown(float fX, float fY);
 		void	ClearIntro();
 		CUIPolyString*	CreateText(const char* szText, int nHeight, float fY);
 
