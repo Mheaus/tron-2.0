@@ -760,30 +760,35 @@ void CClientMgr::TermConsole()
 }
 
 
-void cm_HandleMaxFPS(uint32 frameTicks)
+// Retail registers MaxFPS but does not read it. The port reads it in all builds as a test tool, and the
+// default 0 keeps the retail behaviour. The frame counters of this port are stubs (cnt_NumTicksPerSecond
+// returns 0), so the cap uses a fixed schedule of frame starts. With vsync, a cap from the end of the last
+// frame adds the wait for the display to each frame and gives a lower rate.
+void cm_HandleMaxFPS()
 {
-    float frameSeconds, wantedSeconds, startTime, curTime;
-    uint32 i;
+    static float s_fNextFrame = -1.0f;
 
     if (g_CV_MaxFPS == 0.0f)
+    {
+        s_fNextFrame = -1.0f;
         return;
+    }
 
     g_CV_MaxFPS = LTCLAMP(g_CV_MaxFPS, 1.0f, 200.0f);
 
-    wantedSeconds = 1.0f / g_CV_MaxFPS;
-    frameSeconds = (float)frameTicks / cnt_NumTicksPerSecond();
-    if (frameSeconds < wantedSeconds)
+    float wantedSeconds = 1.0f / g_CV_MaxFPS;
+    float curTime = time_GetTime();
+    if (s_fNextFrame < 0.0f || curTime > s_fNextFrame + wantedSeconds || curTime < s_fNextFrame - 2.0f * wantedSeconds)
     {
-        startTime = time_GetTime();
-        for (i=0; i < 500; i++)
-        {
-            curTime = time_GetTime();
-            if ((curTime - startTime) > (wantedSeconds - frameSeconds))
-                break;
-
-            dsi_ClientSleep(1); // Sleep for 1 millisecond.
-        }
+        s_fNextFrame = curTime + wantedSeconds;
+        return;
     }
+    for (uint32 i = 0; i < 500 && curTime < s_fNextFrame; i++)
+    {
+        dsi_ClientSleep(1);
+        curTime = time_GetTime();
+    }
+    s_fNextFrame += wantedSeconds;
 }
 
 uint32 sdl2_keycode_to_vkey(SDL_Keycode key)
@@ -1313,9 +1318,9 @@ LTRESULT CClientMgr::Update()
     // For debugging...
     MaybeDrawConsole();
 
-    cm_HandleMaxFPS(frameTicks);                    // Lock framerate if they want.
-
 #endif
+
+    cm_HandleMaxFPS();
 
     GraphicsBenchmarkingUpdate();  // Update the benchmark mgr
 
