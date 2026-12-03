@@ -271,9 +271,26 @@ struct VertexLayout
 };
 bool ParseFVF(DWORD fvf, VertexLayout &layout);
 
+// A pixel shader 1.x translated to GLSL. The body uses r0, r1, t0 to t3, c0 to c7, vDiffuse and vSpecular,
+// and calls PsSample<n>() and PsCoord<n>(), which the program generator defines.
+struct PSTranslation
+{
+    bool bOk = false;
+    std::string error;
+    std::string body;
+    DWORD version = 0;
+    size_t tokens = 0;
+    uint32_t hash = 0;
+    uint32_t samplerMask = 0, coordMask = 0, constMask = 0, defMask = 0;
+};
+bool TranslatePixelShader(const DWORD *pCode, PSTranslation &out);
+// Returns the translation of a shader that TranslatePixelShader accepted, or null.
+const PSTranslation *FindPixelShader(uint32_t hash);
+
 // The fixed-function state that selects one generated GL program.
 struct FFPKey
 {
+    uint32_t psHash;      // pixel shader, 0 = fixed-function texture stages
     // Vertex part
     uint8_t bRHW, numWeights, bNormal, bDiffuse, bSpecular, numTex;
     uint8_t texSize[8];
@@ -308,8 +325,9 @@ struct FFPProgram
     GLint uTFactor, uAlphaRef, uFogColor, uFogParams, uTexStageConst[8];
     GLint uGlobalAmbient, uMatDiffuse, uMatAmbient, uMatSpecular, uMatEmissive, uMatPower;
     GLint uLightDiffuse[8], uLightSpecular[8], uLightAmbient[8], uLightPos[8], uLightDir[8], uLightAtt[8], uLightSpot[8];
-    GLint uBumpEnv[8];
+    GLint uBumpMat[8], uBumpLum[8];
     GLint uLodBias[8];
+    GLint uPSConst[8];
     GLint uInvViewport;
 
     // The last value of each uniform location, so a draw sends only the uniforms that change.
@@ -335,6 +353,19 @@ private:
     void Remember(const FFPKey &key);
     std::unordered_map<FFPKey, FFPProgram *, FFPKeyHash> m_programs;
     FILE *m_pKeyList = nullptr;
+};
+
+class PixelShader final : public D3D9UnsupportedDirect3DPixelShader9
+{
+public:
+    PixelShader(Device *pDevice, const PSTranslation &t, const DWORD *pCode);
+    ~PixelShader() override;
+    HRESULT STDMETHODCALLTYPE GetDevice(IDirect3DDevice9 **ppDevice) override;
+    HRESULT STDMETHODCALLTYPE GetFunction(void *pData, UINT *pSizeOfData) override;
+
+    Device *m_pDevice;
+    PSTranslation m_translation;
+    std::vector<DWORD> m_code;
 };
 
 class Direct3D9 final : public D3D9UnsupportedDirect3D9
@@ -437,8 +468,11 @@ public:
     HRESULT STDMETHODCALLTYPE GetFVF(DWORD *pFVF) override { *pFVF = m_fvf; return D3D_OK; }
     HRESULT STDMETHODCALLTYPE SetVertexShader(IDirect3DVertexShader9 *pShader) override;
     HRESULT STDMETHODCALLTYPE GetVertexShader(IDirect3DVertexShader9 **ppShader) override { *ppShader = nullptr; return D3D_OK; }
+    HRESULT STDMETHODCALLTYPE CreatePixelShader(const DWORD *pFunction, IDirect3DPixelShader9 **ppShader) override;
     HRESULT STDMETHODCALLTYPE SetPixelShader(IDirect3DPixelShader9 *pShader) override;
-    HRESULT STDMETHODCALLTYPE GetPixelShader(IDirect3DPixelShader9 **ppShader) override { *ppShader = nullptr; return D3D_OK; }
+    HRESULT STDMETHODCALLTYPE GetPixelShader(IDirect3DPixelShader9 **ppShader) override;
+    HRESULT STDMETHODCALLTYPE SetPixelShaderConstantF(UINT StartRegister, const float *pConstantData, UINT Vector4fCount) override;
+    HRESULT STDMETHODCALLTYPE GetPixelShaderConstantF(UINT StartRegister, float *pConstantData, UINT Vector4fCount) override;
     HRESULT STDMETHODCALLTYPE SetVertexDeclaration(IDirect3DVertexDeclaration9 *pDecl) override;
     HRESULT STDMETHODCALLTYPE GetVertexDeclaration(IDirect3DVertexDeclaration9 **ppDecl) override { *ppDecl = nullptr; return D3D_OK; }
     HRESULT STDMETHODCALLTYPE SetStreamSource(UINT StreamNumber, IDirect3DVertexBuffer9 *pStreamData, UINT OffsetInBytes, UINT Stride) override;
@@ -461,6 +495,8 @@ public:
     void ForgetSurface(Surface *pSurface);
     void ForgetTexture(GLTextureObject *pTexture);
     void UnbindBuffer(VertexBuffer *pVB, IndexBuffer *pIB);
+    // A write to the back buffer texture outside a draw: the next draw copies it to the multisampled buffer.
+    void BackBufferWritten(Surface *pSurface) { if (m_msFBO && pSurface == m_pBackBuffer) m_bMSStale = true; }
 
 private:
     void SetDefaultStates();
@@ -497,6 +533,8 @@ private:
     std::vector<bool> m_lightOn;
     float m_clipPlanes[6][4] = {};
     DWORD m_fvf = 0;
+    PixelShader *m_pPixelShader = nullptr;
+    float m_psConst[32][4] = {};
     VertexBuffer *m_pStream = nullptr;
     UINT m_streamOffset = 0, m_streamStride = 0;
     IndexBuffer *m_pIndices = nullptr;
@@ -515,7 +553,8 @@ private:
     GLuint m_curProgram = 0;
     uint32_t m_attribMask = 0;
     GLuint m_boundSampler[8] = {};
-    struct SamplerState { GLenum minf = 0, magf = 0, wrapS = 0, wrapT = 0, wrapR = 0; float minLod = -1.0f; } m_samplerState[8];
+    struct SamplerState { GLenum minf = 0, magf = 0, wrapS = 0, wrapT = 0, wrapR = 0; float minLod = -1.0f, aniso = 0.0f; } m_samplerState[8];
+    float m_fMaxAnisotropy = 0.0f; // 0 without EXT_texture_filter_anisotropic
     FFPCache m_ffp;
     uint64_t m_nFrame = 0;
     double m_fLastPresentMs = 0;
@@ -530,6 +569,20 @@ private:
     GLuint m_scaledCopyTex = 0, m_scaledCopyFBO = 0;
     UINT m_scaledCopyW = 0, m_scaledCopyH = 0;
     void ScaledCopyTarget(UINT w, UINT h);
+
+    // MSAA: with a MultiSampleType of 2 or more, draws to the back buffer go to multisampled render buffers.
+    // A read of the back buffer texture resolves them first (FramebufferFor).
+    GLsizei m_nSamples = 0;
+    GLuint m_msColorRB = 0, m_msDepthRB = 0, m_msFBO = 0, m_msFBONoDepth = 0;
+    bool m_bMSDirty = false; // the multisampled buffer has draws that the texture lacks
+    bool m_bMSStale = false; // the texture has writes that the multisampled buffer lacks
+    GLuint m_msCopyProg = 0, m_msCopyVAO = 0;
+    bool CreateMultisampleBuffers();
+    void DestroyMultisampleBuffers();
+    void ResolveMultisample();
+    void CopyBackBufferToMultisample();
+    GLuint FramebufferForPair(Surface *pColor, Surface *pDepth);
+    void MarkDraw() { if (m_msFBO && m_pRenderTarget == m_pBackBuffer) m_bMSDirty = true; }
 };
 
 GLTextureObject *AsGLTexture(IDirect3DBaseTexture9 *pTexture);
