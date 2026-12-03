@@ -102,6 +102,8 @@ class CTestBot
 			uint32		nRequest;
 			HOBJECT		hTarget;
 			std::string	sTarget;
+			std::string	sClass;		// use: the server class of the target
+			HOBJECT		hPress;		// use: the object that the press must reach
 			LTVector	vTarget;
 			LTVector	vDims;
 			LTVector	vAim;
@@ -117,6 +119,7 @@ class CTestBot
 			int			nUseEnergy;
 			int			nUseLast;	// use: the health plus the energy at the last frame
 			float		fRiseTime;	// use: the last rise of the health or the energy
+			bool		bTransferSeen;	// use: an energy transfer started after the press
 			std::string	sValue;
 			size_t		nMsgSeen;
 			std::vector<float>	aClauseTimes;	// wait-for enemy: the last time that each clause was true
