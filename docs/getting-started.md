@@ -13,6 +13,8 @@ The port has no game data. It runs with the files of your own copy of the game.
 You need Tron 2.0 for Windows (PC), updated to version **1.042**. The port was tested with the 1.042
 update. Install the game on a Windows PC, or with Wine, then apply the 1.042 patch.
 
+Here's the link to the game's steam page : https://store.steampowered.com/app/327740/TRON_20
+
 Copy these files from the installation folder to one folder on your computer, for example `~/games/tron2`:
 
 | File | Note |
