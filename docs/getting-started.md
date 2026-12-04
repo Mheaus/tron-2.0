@@ -89,7 +89,15 @@ The AppImage keeps the folder, the saves and the settings in `~/.local/share/tro
 - The AppImage mounts itself with FUSE: it holds its own FUSE library, but it needs the `fusermount3` or
   `fusermount` program (package `fuse3`, on most desktops already). Without FUSE (some containers), add
   `--appimage-extract-and-run`: it unpacks the AppImage in `/tmp` and starts it from there.
-- With an NVIDIA GPU, install the NVIDIA driver; otherwise `mesa-vulkan-drivers` (Debian, Ubuntu).
+- With an NVIDIA GPU, install the NVIDIA driver; otherwise `mesa-vulkan-drivers` (Debian, Ubuntu, Fedora).
+- A desktop has the libraries already. On a minimal system, these packages are enough (a GPU driver from the
+  distribution or the GPU maker can replace the Mesa Vulkan driver):
+
+  | Distribution | Packages |
+  |---|---|
+  | Debian 12, Ubuntu 22.04 and later | `libvulkan1 mesa-vulkan-drivers libgpg-error0 libgbm1 libwayland-client0 libx11-xcb1 libasound2` (`libasound2t64` on Debian 13, Ubuntu 24.04) |
+  | Fedora | `vulkan-loader mesa-vulkan-drivers libgpg-error mesa-libgbm libwayland-client libX11-xcb alsa-lib` |
+  | Arch Linux (x86_64) | `vulkan-icd-loader libgpg-error mesa wayland libx11 alsa-lib` and the Vulkan driver of the GPU: `vulkan-radeon`, `vulkan-intel`, `nvidia-utils`, or `vulkan-swrast` (software) |
 
 ### Linux release
 
