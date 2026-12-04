@@ -53,6 +53,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # Publishing a draft creates its tag, and the tag push runs this workflow again.
+          if gh release view "$VERSION" >/dev/null 2>&1; then
+            echo "The release $VERSION exists already: this run does not change it."
+            exit 0
+          fi
           cd "dist/$VERSION"
           gh release create "$VERSION" --draft --target "$GITHUB_SHA" \
             --title "Tron 2.0 port $VERSION" --notes-file RELEASE_NOTES.md \
