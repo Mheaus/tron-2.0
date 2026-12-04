@@ -13,11 +13,18 @@ version 1.042. Read the guide: [Getting started](@GUIDE@).
 | `tron2-@VERSION@-macos-arm64.zip` | macOS @MACOS_MIN@ or later on Apple Silicon. `Tron.app`, not signed: see the guide for the first start. |
 | `tron2-@VERSION@-linux-x86_64.tar.gz` | Linux x86_64, glibc @GLIBC_X86_64@ and libstdc++ of GCC 13.2 or later, Vulkan |
 | `tron2-@VERSION@-linux-arm64.tar.gz` | Linux arm64, glibc @GLIBC_ARM64@ and libstdc++ of GCC 13.2 or later, Vulkan |
+| `tron2-@VERSION@-linux-x86_64.AppImage` | Linux x86_64, one file for most distributions: glibc @GLIBC_APPIMAGE_X86_64@ or later (Ubuntu 22.04, Debian 12, Fedora 36 and newer), Vulkan |
+| `tron2-@VERSION@-linux-arm64.AppImage` | Linux arm64, the same: glibc @GLIBC_APPIMAGE_ARM64@ or later, Vulkan |
 | `tron2-@VERSION@-web.zip` | Chrome, Firefox or Safari, with a small local server (Node.js) |
 | `SHA256SUMS` | the SHA-256 of each file |
 
 On Debian 13 (trixie) and its derivatives, the Linux build needs these packages:
 `@DEBIAN_PACKAGES@`, and a Vulkan driver (`mesa-vulkan-drivers` for most GPUs).
+
+The AppImage holds its libraries (built on @APPIMAGE_BASE@). It takes these from the system:
+`@APPIMAGE_HOST_LIBRARIES@`. A desktop system has them; it also needs a Vulkan driver.
+Make it executable and start it: `chmod +x tron2-@VERSION@-linux-x86_64.AppImage`. At the first start, it asks for
+your Tron 2.0 folder. Without FUSE (some containers), add `--appimage-extract-and-run`.
 
 ## What works
 
@@ -71,7 +78,8 @@ The `LICENSES` folder of each archive holds the texts.
   - Linux: `@FFMPEG_LINUX@`
   - Browser: `@FFMPEG_WEB@`
 - **SDL2** (zlib licence), **OpenAL Soft** (LGPL 2 or later) and **mpg123** (LGPL 2.1) are in `Tron.app` as
-  unchanged Homebrew libraries. On Linux they come from the system. The browser build links mpg123 1.33.7 into
+  unchanged Homebrew libraries. The Linux archives take them from the system; the AppImages hold the Ubuntu 22.04 libraries, with the
+  licence text of each library in `LICENSES`. The browser build links mpg123 1.33.7 into
   `Lithtech.wasm`: the source of the port and its build scripts are in the repository, so you can link it
   again with another mpg123.
 - **ANGLE** (BSD licence) runs OpenGL ES on Metal in `Tron.app`. The libraries come unchanged from the

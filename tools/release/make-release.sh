@@ -1,24 +1,40 @@
 #!/bin/bash
 # Usage: tools/release/make-release.sh <version>
-# Builds the release archives of Tron 2.0 into dist/<version>/ on an Apple Silicon Mac:
-#   tron2-<version>-macos-arm64.zip     a self-contained Tron.app
-#   tron2-<version>-linux-x86_64.tar.gz the Linux build (Docker image lithtech-tron-build)
-#   tron2-<version>-linux-arm64.tar.gz  the Linux build (Docker image lithtech-tron-build:arm64)
-#   tron2-<version>-web.zip             the browser build and a small local server
+# Builds the release archives of Tron 2.0 into dist/<version>/:
+#   tron2-<version>-macos-arm64.zip        a self-contained Tron.app (on an Apple Silicon Mac)
+#   tron2-<version>-linux-x86_64.tar.gz    the Linux build (Docker image $LINUX_IMAGE_X86_64)
+#   tron2-<version>-linux-arm64.tar.gz     the Linux build (Docker image $LINUX_IMAGE_ARM64)
+#   tron2-<version>-linux-x86_64.AppImage  one file for Linux with glibc 2.35 or later (Docker image $APPIMAGE_IMAGE_X86_64)
+#   tron2-<version>-linux-arm64.AppImage   the same for arm64 (Docker image $APPIMAGE_IMAGE_ARM64)
+#   tron2-<version>-web.zip                the browser build and a small local server
 #   SHA256SUMS, RELEASE_NOTES.md
-# First it brings each build up to date (ninja, in Docker for Linux and the browser).
-# At the end it checks that no archive holds retail data (check-retail.sh), and that no archive and
-# not RELEASE_NOTES.md holds a path or the name of the build machine (check-paths.sh). It fails if one does.
+# Each target first brings its build up to date (ninja, in Docker for Linux and the browser).
 # No archive holds retail data: the player brings their own Tron 2.0 files.
 #
+# RELEASE_STEP:
+#   all (default)  build and package RELEASE_TARGETS, then finish. One machine makes the whole release.
+#   parts          build and package RELEASE_TARGETS into dist/<version>/, with their metadata in dist/<version>/meta/.
+#                  Each runner of .github/workflows/release.yml does this step for its own platform.
+#   finish         write RELEASE_NOTES.md and SHA256SUMS from the archives and the metadata in dist/<version>/.
+#                  The archives of all parts must come from the same commit.
+# Each step ends with two checks of its files. It fails if one fails:
+#   check-retail.sh: no archive holds retail data (the SHA-256 list $RETAIL_SHA256, no retail data needed);
+#   check-paths.sh: no file holds a path or the name of the build machine.
+#
 # Environment:
-#   MACOS_BUILD, LINUX_ARM64_BUILD, LINUX_X86_64_BUILD  the build dirs (build-macos-release, build-tron-arm64, build-tron)
+#   RELEASE_TARGETS      the archives to make (default: "macos-arm64 linux-x86_64 linux-arm64 appimage-x86_64
+#                        appimage-arm64 web")
+#   MACOS_BUILD          the macOS build dir (build-macos-release)
 #   MACOS_MIN            the oldest macOS that the app supports (26.0, as the Homebrew libraries that it holds)
+#   LINUX_X86_64_BUILD, LINUX_ARM64_BUILD        the Linux build dirs (build-tron, build-tron-arm64)
+#   APPIMAGE_X86_64_BUILD, APPIMAGE_ARM64_BUILD  the AppImage build dirs (build-appimage, build-appimage-arm64)
+#   LINUX_IMAGE_X86_64, LINUX_IMAGE_ARM64        the images of docker/linux (lithtech-tron-build, lithtech-tron-build:arm64)
+#   APPIMAGE_IMAGE_X86_64, APPIMAGE_IMAGE_ARM64  the images of docker/appimage (lithtech-tron-appimage[:arm64])
 #   WEB_BUILD_VOLUME     the Docker volume of the browser build (web-engine-build)
-#   TRON_GAME_DIR        the retail Tron 2.0 folder for the retail data check (~/games/tron2)
-#   RELEASE_TARGETS      the archives to make (default: "macos-arm64 linux-x86_64 linux-arm64 web")
+#   RETAIL_SHA256        the SHA-256 list of the retail files (tools/release/retail-sha256.txt), or a retail folder
+#   RELEASE_PATH_STRINGS more strings for check-paths.sh, separated by spaces (for example the home folders of other runners)
 #   RELEASE_NO_BUILD=1   package the build dirs as they are
-#   RELEASE_VIDEO        an MP4 to add to the release as tron2-<version>-gameplay.mp4
+#   RELEASE_VIDEO        an MP4 to add to the release as tron2-<version>-gameplay.mp4 (finish)
 #   RELEASE_ALLOW_DIRTY=1  allow uncommitted changes (the archives then do not match a commit)
 set -euo pipefail
 
@@ -26,30 +42,51 @@ version=${1:?usage: make-release.sh <version>}
 root=$(cd "$(dirname "$0")/../.." && pwd)
 here="$root/tools/release"
 cd "$root"
+step=${RELEASE_STEP:-all}
 macos_build=${MACOS_BUILD:-build-macos-release}
 macos_min=${MACOS_MIN:-26.0}
-arm64_build=${LINUX_ARM64_BUILD:-build-tron-arm64}
-x86_64_build=${LINUX_X86_64_BUILD:-build-tron}
 web_volume=${WEB_BUILD_VOLUME:-web-engine-build}
-game_dir=${TRON_GAME_DIR:-$HOME/games/tron2}
-targets=${RELEASE_TARGETS:-macos-arm64 linux-x86_64 linux-arm64 web}
+retail_sha256=${RETAIL_SHA256:-$here/retail-sha256.txt}
+targets=${RELEASE_TARGETS:-macos-arm64 linux-x86_64 linux-arm64 appimage-x86_64 appimage-arm64 web}
+emsdk_image=emscripten/emsdk:7.0.1-arm64
 dist="$root/dist/$version"
+meta="$dist/meta"
 
 say() { echo "make-release: $*"; }
 die() { echo "make-release: $*" >&2; exit 1; }
 wants() { [[ " $targets " == *" $1 "* ]]; }
 
-[ -d "$game_dir" ] || die "no retail folder $game_dir for the retail data check (set TRON_GAME_DIR)"
+case "$step" in all|parts|finish) ;; *) die "RELEASE_STEP must be all, parts or finish, not $step" ;; esac
 if [ -n "$(git status --porcelain --untracked-files=no)" ] && [ "${RELEASE_ALLOW_DIRTY:-}" != 1 ]; then
   die "the work tree has uncommitted changes: commit them first, or set RELEASE_ALLOW_DIRTY=1"
 fi
+[ -e "$retail_sha256" ] || die "no retail SHA-256 list $retail_sha256 (tools/release/retail-sha256.sh writes it)"
 commit=$(tools/build/git-commit.sh)
-say "version $version, commit $commit, targets: $targets"
+say "version $version, commit $commit, step $step, targets: $targets"
 
-rm -rf "$dist"
-mkdir -p "$dist"
+if [ "$step" != finish ]; then
+  rm -rf "$dist"
+fi
+mkdir -p "$dist" "$meta"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
+
+# On a Linux host, the containers run as the user: the files that they write in the work tree stay the user's.
+docker_user=()
+[ "$(uname -s)" != Linux ] || docker_user=(--user "$(id -u):$(id -g)" -e HOME=/tmp)
+
+sha256() { if command -v sha256sum >/dev/null; then sha256sum "$@"; else shasum -a 256 "$@"; fi; }
+
+# A .tar.gz of one folder, with root as the owner of each file and no macOS metadata.
+tar_root() {
+  local archive=$1 dir=$2 name=$3
+  if tar --version 2>/dev/null | grep -q 'GNU tar'; then
+    tar -czf "$archive" --owner=root:0 --group=root:0 --no-xattrs -C "$dir" "$name"
+  else
+    COPYFILE_DISABLE=1 tar -czf "$archive" --no-xattrs --no-mac-metadata --uid 0 --gid 0 --uname root --gname root \
+      -C "$dir" "$name"
+  fi
+}
 
 # install_name_tool, with its error text on a failure. It always warns that the signature breaks: codesign runs later.
 int() {
@@ -94,9 +131,17 @@ angle_licence() {
   unzip -p "$zip" LICENSE > "$1/Electron-LICENSE"
 }
 
+# The dxvk-native licence, from the source tarball of the tag that the Linux images build.
+# The macOS build downloads that tarball too; without it, the function downloads it.
 dxvk_licence() {
   local tarball="$macos_build/_deps/dxvk-native-1.9.2b.tar.gz"
-  [ -f "$tarball" ] || die "no $tarball: configure the macOS build first"
+  if [ ! -f "$tarball" ]; then
+    tarball="$work/dxvk-native-1.9.2b.tar.gz"
+    [ -f "$tarball" ] ||
+      curl -fsSL -o "$tarball" https://github.com/Joshua-Ashton/dxvk-native/archive/refs/tags/native-1.9.2b.tar.gz
+  fi
+  echo "cc8779310632793f8ef3e9111584bcf3260d82f447ebed83dee91acf5af7ae71  $tarball" | sha256 -c - >/dev/null ||
+    die "$tarball does not have the SHA-256 of dxvk-native native-1.9.2b"
   tar -xzOf "$tarball" dxvk-native-native-1.9.2b/LICENSE > "$1/dxvk-native-LICENSE"
 }
 
@@ -105,33 +150,58 @@ macho_minos() {
   vtool -show-build "$1" 2>/dev/null | awk '$1 == "minos" { print $2; exit }'
 }
 
-
-linux_image() { [ "$1" = arm64 ] && echo lithtech-tron-build:arm64 || echo lithtech-tron-build; }
+linux_image() { if [ "$1" = arm64 ]; then echo "${LINUX_IMAGE_ARM64:-lithtech-tron-build:arm64}"; else echo "${LINUX_IMAGE_X86_64:-lithtech-tron-build}"; fi; }
+appimage_image() { if [ "$1" = arm64 ]; then echo "${APPIMAGE_IMAGE_ARM64:-lithtech-tron-appimage:arm64}"; else echo "${APPIMAGE_IMAGE_X86_64:-lithtech-tron-appimage}"; fi; }
 linux_platform() { [ "$1" = arm64 ] && echo linux/arm64 || echo linux/amd64; }
+linux_build() { if [ "$1" = arm64 ]; then echo "${LINUX_ARM64_BUILD:-build-tron-arm64}"; else echo "${LINUX_X86_64_BUILD:-build-tron}"; fi; }
+appimage_build() { if [ "$1" = arm64 ]; then echo "${APPIMAGE_ARM64_BUILD:-build-appimage-arm64}"; else echo "${APPIMAGE_X86_64_BUILD:-build-appimage}"; fi; }
 
-if [ "${RELEASE_NO_BUILD:-}" != 1 ]; then
-  if wants macos-arm64; then
-    say "build macOS ($macos_build)"
-    # The FFmpeg build of CMake reads the target from the environment.
-    export MACOSX_DEPLOYMENT_TARGET=$macos_min
-    [ -f "$macos_build/build.ninja" ] ||
-      cmake -S . -B "$macos_build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_DEPLOYMENT_TARGET="$macos_min"
-    ninja -C "$macos_build"
-  fi
-  for arch in x86_64 arm64; do
-    wants "linux-$arch" || continue
-    build=$arm64_build
-    [ "$arch" = arm64 ] || build=$x86_64_build
-    say "build Linux $arch ($build)"
-    docker run --rm --platform "$(linux_platform $arch)" -e LT_GIT_COMMIT="$commit" -v "$root":/src -w /src \
-      "$(linux_image $arch)" bash -c "[ -f $build/build.ninja ] || cmake -S . -B $build -G Ninja -DCMAKE_BUILD_TYPE=Release
-        ninja -C $build"
-  done
-  if wants web; then
-    say "build the browser version (volume $web_volume)"
-    WEB_BUILD_VOLUME=$web_volume platform/web/build.sh
-  fi
-fi
+guide="https://github.com/Mheaus/tron-2.0/blob/$version/docs/getting-started.md"
+
+readme() {
+  cat <<EOF
+Tron 2.0 port $version ($1), commit $commit
+
+This archive holds no Tron 2.0 game data. You need your own copy of Tron 2.0 for Windows,
+updated to version 1.042. The guide tells you what to do, step by step:
+$guide
+
+The LICENSES folder holds the licence texts of the code in this archive.
+Source: https://github.com/Mheaus/tron-2.0
+EOF
+}
+
+
+build_macos() {
+  say "build macOS ($macos_build)"
+  # The FFmpeg build of CMake reads the target from the environment.
+  export MACOSX_DEPLOYMENT_TARGET=$macos_min
+  [ -f "$macos_build/build.ninja" ] ||
+    cmake -S . -B "$macos_build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_DEPLOYMENT_TARGET="$macos_min"
+  ninja -C "$macos_build"
+}
+
+build_linux() {
+  local arch=$1 build
+  build=$(linux_build "$arch")
+  say "build Linux $arch ($build)"
+  docker run --rm --platform "$(linux_platform "$arch")" ${docker_user[@]+"${docker_user[@]}"} -e LT_GIT_COMMIT="$commit" -v "$root":/src -w /src \
+    "$(linux_image "$arch")" bash -c "[ -f $build/build.ninja ] || cmake -S . -B $build -G Ninja -DCMAKE_BUILD_TYPE=Release
+      ninja -C $build"
+}
+
+build_appimage() {
+  local arch=$1 build
+  build=$(appimage_build "$arch")
+  say "build the AppImage $arch ($build)"
+  docker run --rm --platform "$(linux_platform "$arch")" ${docker_user[@]+"${docker_user[@]}"} -e LT_GIT_COMMIT="$commit" -v "$root":/src -w /src \
+    "$(appimage_image "$arch")" tools/release/appimage-build.sh "$build"
+}
+
+build_web() {
+  say "build the browser version (volume $web_volume)"
+  WEB_BUILD_VOLUME=$web_volume platform/web/build.sh
+}
 
 
 make_macos() {
@@ -209,7 +279,7 @@ make_macos() {
     [ "$(printf '%s\n%s\n' "$minos" "$m" | sort -V | tail -1)" = "$minos" ] || minos=$m
   done
   [ "$minos" = "$macos_min" ] || die "the app needs macOS $minos, not $macos_min: build $macos_build with MACOS_MIN"
-  echo "$minos" > "$work/macos-minos"
+  echo "$minos" > "$meta/macos-minos"
   say "macOS: minimum version $minos"
 
   cat > "$app/Contents/Info.plist" <<EOF
@@ -233,7 +303,7 @@ EOF
   cp "$macos_build/_deps/ffmpeg-bink/share/ffmpeg/COPYING.LGPLv2.1" "$top/LICENSES/FFmpeg-COPYING.LGPLv2.1"
   angle_licence "$top/LICENSES"
   common_licences "$top/LICENSES"
-  grep -a -o -- '--prefix=[^[:cntrl:]]*' "$macos"/libavutil.*.dylib | head -1 | sed 's/^[^:]*://' > "$work/macos-ffmpeg"
+  grep -a -o -- '--prefix=[^[:cntrl:]]*' "$macos"/libavutil.*.dylib | head -1 | sed 's/^[^:]*://' > "$meta/macos-ffmpeg"
   readme macos > "$top/README.txt"
 
   # EXE_Lithtech compiles with -g, so the linker writes a debug map with the absolute path of each object file.
@@ -252,108 +322,165 @@ EOF
 }
 
 
+# The licence texts and the README of a Linux archive or AppImage.
+linux_extras() {
+  local arch=$1 kind=$2 to=$3
+  mkdir -p "$to/LICENSES"
+  docker run --rm --platform "$(linux_platform "$arch")" "$4" \
+    cat /opt/ffmpeg-bink/share/ffmpeg/COPYING.LGPLv2.1 > "$to/LICENSES/FFmpeg-COPYING.LGPLv2.1"
+  dxvk_licence "$to/LICENSES"
+  common_licences "$to/LICENSES"
+  readme "$kind" > "$to/README.txt"
+}
+
 make_linux() {
-  local arch=$1 build=$2 top
+  local arch=$1 top
   top="$work/linux-$arch/tron2-$version-linux-$arch"
   say "Linux $arch: assemble $top"
-  mkdir -p "$top/LICENSES"
-  docker run --rm --platform "$(linux_platform "$arch")" -v "$root":/src:ro -v "$work/linux-$arch":/out \
-    "$(linux_image "$arch")" bash /src/tools/release/linux-collect.sh "/src/$build" "/out/tron2-$version-linux-$arch"
+  mkdir -p "$work/linux-$arch"
+  docker run --rm --platform "$(linux_platform "$arch")" ${docker_user[@]+"${docker_user[@]}"} -v "$root":/src:ro -v "$work/linux-$arch":/out \
+    "$(linux_image "$arch")" bash /src/tools/release/linux-collect.sh "/src/$(linux_build "$arch")" "/out/tron2-$version-linux-$arch"
   cp "$here/linux-launcher.sh" "$top/tron2"
   chmod 755 "$top/tron2"
   cp "$here/retail-files.sh" "$top/share/"
-  docker run --rm --platform "$(linux_platform "$arch")" "$(linux_image "$arch")" \
-    cat /opt/ffmpeg-bink/share/ffmpeg/COPYING.LGPLv2.1 > "$top/LICENSES/FFmpeg-COPYING.LGPLv2.1"
-  dxvk_licence "$top/LICENSES"
-  common_licences "$top/LICENSES"
-  readme "linux-$arch" > "$top/README.txt"
-  COPYFILE_DISABLE=1 tar -czf "$dist/tron2-$version-linux-$arch.tar.gz" --no-xattrs --no-mac-metadata --uid 0 --gid 0 --uname root --gname root \
-    -C "$work/linux-$arch" "tron2-$version-linux-$arch"
+  linux_extras "$arch" "linux-$arch" "$top" "$(linux_image "$arch")"
+  cp "$top/share/build-info.txt" "$meta/build-info-linux-$arch.txt"
+  tar_root "$dist/tron2-$version-linux-$arch.tar.gz" "$work/linux-$arch" "tron2-$version-linux-$arch"
 }
 
+make_appimage() {
+  local arch=$1 dir="$work/appimage-$arch" file="tron2-$version-linux-$arch.AppImage"
+  say "AppImage $arch: assemble $dir/AppDir"
+  mkdir -p "$dir/extra"
+  linux_extras "$arch" "linux-$arch AppImage" "$dir/extra" "$(appimage_image "$arch")"
+  docker run --rm --platform "$(linux_platform "$arch")" ${docker_user[@]+"${docker_user[@]}"} -v "$root":/src:ro -v "$dir":/out -w /src \
+    "$(appimage_image "$arch")" bash tools/release/appimage.sh "$(appimage_build "$arch")" /out/AppDir /out/extra "/out/$file"
+  cp "$dir/AppDir/share/build-info.txt" "$meta/build-info-appimage-$arch.txt"
+  mv "$dir/$file" "$dist/$file"
+}
 
 make_web() {
   local top="$work/web/tron2-$version-web"
   say "web: assemble $top"
   mkdir -p "$top/build" "$top/run" "$top/site" "$top/LICENSES"
-  docker run --rm -v "$web_volume":/build:ro -v "$top/build":/out emscripten/emsdk:7.0.1-arm64 bash -c '
+  docker run --rm ${docker_user[@]+"${docker_user[@]}"} -v "$web_volume":/build:ro -v "$top/build":/out -v "$root":/src:ro "$emsdk_image" bash -c '
+    set -e
     cd /build && for f in OUT/Lithtech.mjs OUT/Lithtech.wasm OUT/libffmpeg-bink.so OUT/libffmpeg-bink.COPYING.LGPLv2.1 \
       game/client/libCShell.so game/server/libObject.lto game/clientfx/libClientFx.fxd; do
       [ -f "$f" ] || { echo "no $f in the web build" >&2; exit 1; }
       cp -p --parents "$f" /out/; [ ! -f "$f.br" ] || cp -p --parents "$f.br" /out/
     done
-    grep -a -o -- "--prefix=[^[:cntrl:]]*" OUT/libffmpeg-bink.so | head -1 > /out/ffmpeg-configure.txt'
-  mv "$top/build/ffmpeg-configure.txt" "$work/web-ffmpeg"
+    grep -a -o -- "--prefix=[^[:cntrl:]]*" OUT/libffmpeg-bink.so | head -1 > /out/ffmpeg-configure.txt
+    # The web build links mpg123 into Lithtech.wasm: its licence text comes from the same source tarball.
+    /src/platform/web/scripts/fetch-mpg123.sh /tmp/mpg123
+    tar -xjOf /tmp/mpg123/mpg123-1.33.7.tar.bz2 mpg123-1.33.7/COPYING > /out/mpg123-COPYING'
+  mv "$top/build/ffmpeg-configure.txt" "$meta/web-ffmpeg"
+  mv "$top/build/mpg123-COPYING" "$top/LICENSES/mpg123-COPYING"
   cp platform/web/run/browser/* "$top/site/"
   cp platform/web/run/rundir.mjs platform/web/run/serve.mjs "$top/run/"
   cp "$here/web-serve.mjs" "$top/serve.mjs"
   mv "$top/build/OUT/libffmpeg-bink.COPYING.LGPLv2.1" "$top/LICENSES/FFmpeg-COPYING.LGPLv2.1"
-  # The web build links mpg123 into Lithtech.wasm. Its licence text comes from the mpg123 that the macOS build links.
-  local mpg123
-  mpg123=$(otool -L "$macos_build/OUT/Lithtech" | awk '/libmpg123/ { print $1 }')
-  [ -n "$mpg123" ] || die "the macOS build links no mpg123: its licence text is needed for the web archive"
-  keg_licences "$mpg123" "$top/LICENSES" mpg123
   common_licences "$top/LICENSES"
   readme web > "$top/README.txt"
   (cd "$work/web" && zip -q -r -X "$dist/tron2-$version-web.zip" "tron2-$version-web")
 }
 
 
-guide="https://github.com/Mheaus/tron-2.0/blob/$version/docs/getting-started.md"
-
-readme() {
-  cat <<EOF
-Tron 2.0 port $version ($1), commit $commit
-
-This archive holds no Tron 2.0 game data. You need your own copy of Tron 2.0 for Windows,
-updated to version 1.042. The guide tells you what to do, step by step:
-$guide
-
-The LICENSES folder holds the licence texts of the code in this archive.
-Source: https://github.com/Mheaus/tron-2.0
-EOF
+# The checks of the release files: no retail data, no path or name of the build machine.
+check_files() {
+  local archives=() files=() f build strings
+  for f in "$@"; do
+    case "$f" in *.zip|*.tar.gz|*.AppImage) archives+=("$f") ;; esac
+    files+=("$f")
+  done
+  if [ ${#archives[@]} -gt 0 ]; then
+    say "retail data check against $retail_sha256"
+    "$here/check-retail.sh" "$retail_sha256" "${archives[@]}"
+  fi
+  say "build machine path check"
+  strings=(-s "$HOME" -s "$(id -un)" -s "$root")
+  for build in "$macos_build" "$(linux_build x86_64)" "$(linux_build arm64)" "$(appimage_build x86_64)" "$(appimage_build arm64)"; do
+    [ ! -d "$build" ] || strings+=(-s "$(cd "$build" && pwd -P)")
+  done
+  [ "$(pwd -P)" = "$root" ] || strings+=(-s "$(pwd -P)")
+  for f in ${RELEASE_PATH_STRINGS:-}; do strings+=(-s "$f"); done
+  "$here/check-paths.sh" "${strings[@]}" "${files[@]}"
 }
 
 
-archives=()
-if wants macos-arm64; then make_macos; archives+=("$dist/tron2-$version-macos-arm64.zip"); fi
-if wants linux-x86_64; then make_linux x86_64 "$x86_64_build"; archives+=("$dist/tron2-$version-linux-x86_64.tar.gz"); fi
-if wants linux-arm64; then make_linux arm64 "$arm64_build"; archives+=("$dist/tron2-$version-linux-arm64.tar.gz"); fi
-if wants web; then make_web; archives+=("$dist/tron2-$version-web.zip"); fi
+if [ "$step" != finish ]; then
+  produced=()
+  if wants macos-arm64; then
+    [ "${RELEASE_NO_BUILD:-}" = 1 ] || build_macos
+    make_macos
+    produced+=("$dist/tron2-$version-macos-arm64.zip")
+  fi
+  for arch in x86_64 arm64; do
+    if wants "linux-$arch"; then
+      [ "${RELEASE_NO_BUILD:-}" = 1 ] || build_linux "$arch"
+      make_linux "$arch"
+      produced+=("$dist/tron2-$version-linux-$arch.tar.gz")
+    fi
+    if wants "appimage-$arch"; then
+      [ "${RELEASE_NO_BUILD:-}" = 1 ] || build_appimage "$arch"
+      make_appimage "$arch"
+      produced+=("$dist/tron2-$version-linux-$arch.AppImage")
+    fi
+  done
+  if wants web; then
+    [ "${RELEASE_NO_BUILD:-}" = 1 ] || build_web
+    make_web
+    produced+=("$dist/tron2-$version-web.zip")
+  fi
+  [ ${#produced[@]} -gt 0 ] || die "no known target in RELEASE_TARGETS: $targets"
+  echo "$commit" > "$meta/commit-$(echo "$targets" | tr ' ' '\n' | grep . | head -1)"
+  if [ "$step" = parts ]; then
+    check_files "${produced[@]}"
+    say "done: $dist"
+    ls -l "$dist"
+    exit 0
+  fi
+fi
+
+
+# finish: the release notes and SHA256SUMS of every archive in $dist.
+shopt -s nullglob
+archives=("$dist"/*.zip "$dist"/*.tar.gz "$dist"/*.AppImage)
+shopt -u nullglob
+[ ${#archives[@]} -gt 0 ] || die "no archive in $dist"
+for f in "$meta"/commit-*; do
+  [ "$(cat "$f")" = "$commit" ] || die "$(basename "$f") was made from commit $(cat "$f"), not $commit"
+done
 
 if [ -n "${RELEASE_VIDEO:-}" ]; then
   cp "$RELEASE_VIDEO" "$dist/tron2-$version-gameplay.mp4"
 fi
 
 say "release notes"
-build_info() { sed -n "s/^$2: //p" "$work/linux-$1/tron2-$version-linux-$1/share/build-info.txt" 2>/dev/null || echo "not built"; }
+info() { sed -n "s/^$2: //p" "$meta/build-info-$1.txt" 2>/dev/null | grep . || echo "not built"; }
+value() { cat "$meta/$1" 2>/dev/null | grep . || echo "not built"; }
 notes=$(cat "$here/RELEASE_NOTES.md.in")
 notes=${notes//@VERSION@/$version}
 notes=${notes//@COMMIT@/$commit}
 notes=${notes//@GUIDE@/$guide}
-notes=${notes//@MACOS_MIN@/$(cat "$work/macos-minos" 2>/dev/null || echo "not built")}
-notes=${notes//@GLIBC_ARM64@/$(build_info arm64 glibc)}
-notes=${notes//@GLIBC_X86_64@/$(build_info x86_64 glibc)}
-notes=${notes//@DEBIAN_PACKAGES@/$(build_info arm64 debian-packages)}
-notes=${notes//@FFMPEG_MACOS@/$(cat "$work/macos-ffmpeg" 2>/dev/null || echo "not built")}
-notes=${notes//@FFMPEG_LINUX@/$(build_info arm64 ffmpeg-configure)}
-notes=${notes//@FFMPEG_WEB@/$(cat "$work/web-ffmpeg" 2>/dev/null || echo "not built")}
+notes=${notes//@MACOS_MIN@/$(value macos-minos)}
+notes=${notes//@GLIBC_ARM64@/$(info linux-arm64 glibc)}
+notes=${notes//@GLIBC_X86_64@/$(info linux-x86_64 glibc)}
+notes=${notes//@GLIBC_APPIMAGE_ARM64@/$(info appimage-arm64 glibc)}
+notes=${notes//@GLIBC_APPIMAGE_X86_64@/$(info appimage-x86_64 glibc)}
+notes=${notes//@APPIMAGE_BASE@/$(info appimage-x86_64 base)}
+notes=${notes//@APPIMAGE_HOST_LIBRARIES@/$(info appimage-x86_64 host-libraries)}
+notes=${notes//@DEBIAN_PACKAGES@/$(info linux-arm64 debian-packages)}
+notes=${notes//@FFMPEG_MACOS@/$(value macos-ffmpeg)}
+notes=${notes//@FFMPEG_LINUX@/$(info linux-arm64 ffmpeg-configure)}
+notes=${notes//@FFMPEG_WEB@/$(value web-ffmpeg)}
 printf '%s\n' "$notes" > "$dist/RELEASE_NOTES.md"
 
-(cd "$dist" && shopt -s nullglob && shasum -a 256 -- *.zip *.tar.gz *.mp4 > SHA256SUMS)
+(cd "$dist" && shopt -s nullglob && sha256 -- *.zip *.tar.gz *.AppImage *.mp4 > SHA256SUMS)
 
-say "retail data check against $game_dir"
-"$here/check-retail.sh" "$game_dir" "${archives[@]}"
-
-say "build machine path check"
-path_strings=(-s "$HOME" -s "$(id -un)" -s "$root")
-for build in "$macos_build" "$arm64_build" "$x86_64_build"; do
-  [ ! -d "$build" ] || path_strings+=(-s "$(cd "$build" && pwd -P)")
-done
-[ "$(pwd -P)" = "$root" ] || path_strings+=(-s "$(pwd -P)")
 checked=("${archives[@]}" "$dist/RELEASE_NOTES.md" "$dist/SHA256SUMS")
 [ ! -f "$dist/tron2-$version-gameplay.mp4" ] || checked+=("$dist/tron2-$version-gameplay.mp4")
-"$here/check-paths.sh" "${path_strings[@]}" "${checked[@]}"
+check_files "${checked[@]}"
 
 say "done: $dist"
 ls -l "$dist"
