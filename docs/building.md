@@ -55,8 +55,8 @@ harness scenarios and the known limits.
 ## Linux AppImage
 
 The AppImage builds in its own image, `docker/appimage/Dockerfile` (Ubuntu 22.04, so the AppImage runs with
-glibc 2.35 and later). `tools/release/appimage-build.sh` configures the build with the defaults of the Debian
-compiler (the Ubuntu compiler adds `-Wformat` and `_FORTIFY_SOURCE`, which stop `-Werror` on old code):
+glibc 2.35 and later). `tools/release/appimage-build.sh` configures and builds
+the game with the defaults of the Ubuntu compiler (`-Wformat`, `_FORTIFY_SOURCE=2`) and `-Werror`:
 
 ```sh
 docker build --platform linux/arm64 -t lithtech-tron-appimage:arm64 -f docker/appimage/Dockerfile docker
