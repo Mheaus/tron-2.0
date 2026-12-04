@@ -333,6 +333,7 @@ class CTestBot
 			std::vector<std::string>	aUsed, aFailed;
 			std::string	sObjectivesStart;
 			std::map<std::string, int>	mapTalks;	// the talks that the walk started with each character
+			int			nOffTries;	// the walks to volumes off the graph
 		};
 		ExploreData	m_Explore;
 		Command		m_ExploreSub;

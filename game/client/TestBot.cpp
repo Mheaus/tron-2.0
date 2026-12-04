@@ -99,6 +99,7 @@ namespace
 	const float kLineHoldMax		= 2.0f;		// the longest hold of the throws for a line that the server sees as not clear
 	const float kGuardQuiet		= 3.0f;		// a fight without chase ends after this time with nothing that can shoot the player
 	const float kGuardNoTarget		= 10.0f;	// a fight without chase ends after this time without a target
+	const int kExploreOffTries		= 8;	// explore: the most walks to volumes that the graph does not reach
 	const float kShooterChaseTime	= 12.0f;	// a fight without chase walks this long to a shooter that it cannot target
 	const int kShooterChases		= 2;
 	const float kGuardHurtRadius	= 5000.0f;	// the guard looks this far for the AI that hurt the player
@@ -5412,8 +5413,8 @@ std::string CTestBot::ExploreReport() const
 	}
 	std::string sUsed;
 	for (size_t i = 0; i < m_Explore.aUsed.size(); ++i) sUsed += (i ? ", " : "") + m_Explore.aUsed[i];
-	return Format("visited %d of %d reachable volumes (%u in the level, %d exit, %d not reachable on the graph from volume %d); %d volumes failed%s%s; used: %s; not used: %s",
-		nVisited, nReachable, (unsigned)m_Explore.aVolumes.size(), nExit, nOff, m_Explore.nStart, nFailed, nFailed ? ": " : "", sFailed.c_str(),
+	return Format("visited %d of %d reachable volumes (%u in the level, %d exit, %d not reachable on the graph from volume %d; %d walks off the graph); %d volumes failed%s%s; used: %s; not used: %s",
+		nVisited, nReachable, (unsigned)m_Explore.aVolumes.size(), nExit, nOff, m_Explore.nStart, m_Explore.nOffTries, nFailed, nFailed ? ": " : "", sFailed.c_str(),
 		sUsed.empty() ? "-" : sUsed.c_str(), sNotUsed.empty() ? "-" : sNotUsed.c_str());
 }
 
@@ -5452,6 +5453,7 @@ CTestBot::Status CTestBot::UpdateExplore(Command& cmd, std::string& sResult)
 			m_Explore.bSub = false;
 			m_Explore.nSubObject = -1;
 			m_Explore.nSubs = 0;
+			m_Explore.nOffTries = 0;
 			cmd.nRequest = SendRequest("explore 0");
 			cmd.nValue = SendRequest("state 1");
 			cmd.nStage = 1;
@@ -5602,6 +5604,11 @@ CTestBot::Status CTestBot::UpdateExplore(Command& cmd, std::string& sResult)
 		if (!bDone && eMove == Mover::kArrived)
 		{
 			m_Explore.aVolumes[m_Explore.nTarget].bVisited = true;
+			if (!m_Explore.aVolumes[m_Explore.nTarget].bReachable)
+			{
+				int nNew = ExploreExpand(m_Explore.nTarget);
+				Log(cmd.sId, "info", Format("reached volume %d off the graph: %d more volumes", m_Explore.nTarget, nNew));
+			}
 			bDone = true;
 		}
 		if (!bDone && eMove == Mover::kFailed)
@@ -5700,6 +5707,38 @@ CTestBot::Status CTestBot::UpdateExplore(Command& cmd, std::string& sResult)
 			nBest = (int)i;
 			fBest = fCost;
 		}
+	}
+	// The graph has gaps (a jump, a lift, a door): after the graph, try the nearest volumes off it with the walk.
+	bool bOffGraph = false;
+	for (size_t i = 0; nBest < 0 && m_Explore.nOffTries < kExploreOffTries && i < m_Explore.aVolumes.size(); ++i)
+	{
+		const ExploreVolume& vol = m_Explore.aVolumes[i];
+		if (vol.bReachable || vol.bExit || vol.nFails > 0) continue;
+		LTVector vCenter((vol.vMin.x + vol.vMax.x) / 2.0f, vol.vMax.y, (vol.vMin.z + vol.vMax.z) / 2.0f);
+		if (fRadius > 0.0f && FlatDist(vCenter, cmd.vStand) > fRadius && FlatDist(vCenter, vPos) > fRadius) continue;
+		LTVector vNear(LTCLAMP(vFeet.x, vol.vMin.x, vol.vMax.x), LTCLAMP(vFeet.y, vol.vMin.y, vol.vMax.y), LTCLAMP(vFeet.z, vol.vMin.z, vol.vMax.z));
+		float fCost = FlatDist(vNear, vFeet) + 2.0f * fabsf(vNear.y - vFeet.y);
+		if (!bOffGraph || fCost < fBest)
+		{
+			bOffGraph = true;
+			fBest = fCost;
+		}
+	}
+	if (bOffGraph)
+	{
+		for (size_t i = 0; i < m_Explore.aVolumes.size(); ++i)
+		{
+			const ExploreVolume& vol = m_Explore.aVolumes[i];
+			if (vol.bReachable || vol.bExit || vol.nFails > 0) continue;
+			LTVector vNear(LTCLAMP(vFeet.x, vol.vMin.x, vol.vMax.x), LTCLAMP(vFeet.y, vol.vMin.y, vol.vMax.y), LTCLAMP(vFeet.z, vol.vMin.z, vol.vMax.z));
+			if (FlatDist(vNear, vFeet) + 2.0f * fabsf(vNear.y - vFeet.y) <= fBest)
+			{
+				nBest = (int)i;
+				break;
+			}
+		}
+		m_Explore.nOffTries++;
+		Log(cmd.sId, "info", Format("the graph has no more volumes: try volume %d off the graph (%d of %d)", nBest, m_Explore.nOffTries, kExploreOffTries));
 	}
 	if (nBest < 0)
 	{
