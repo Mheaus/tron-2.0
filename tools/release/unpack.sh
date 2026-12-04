@@ -14,7 +14,7 @@ appimage_offset() {
 }
 
 unpack() {
-  local file=$1 dir=$2 offset abs
+  local file=$1 dir=$2 offset abs user
   mkdir -p "$dir"
   case "$file" in
     *.zip)
@@ -28,7 +28,9 @@ unpack() {
         unsquashfs -q -n -f -o "$offset" -d "$dir" "$file" >/dev/null
       else
         abs=$(cd "$(dirname "$file")" && pwd)/$(basename "$file")
-        docker run --rm -v "$abs":/in.AppImage:ro -v "$(cd "$dir" && pwd)":/out \
+        user=()
+        [ "$(uname -s)" != Linux ] || user=(--user "$(id -u):$(id -g)")
+        docker run --rm ${user[@]+"${user[@]}"} -v "$abs":/in.AppImage:ro -v "$(cd "$dir" && pwd)":/out \
           "${UNSQUASHFS_IMAGE:-lithtech-tron-appimage:arm64}" \
           unsquashfs -q -n -f -o "$offset" -d /out /in.AppImage >/dev/null
       fi
