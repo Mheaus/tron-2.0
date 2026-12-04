@@ -65,6 +65,32 @@ To give the folder from Terminal, or to pick another folder later:
 Other game arguments follow the folder, for example `+runworld worlds/retailsingleplayer/m01-01`
 to start the first level.
 
+### Linux AppImage (most distributions)
+
+`tron2-<version>-linux-x86_64.AppImage` and `tron2-<version>-linux-arm64.AppImage` are one file each. They hold
+the game and its libraries (SDL2, OpenAL Soft, mpg123, FFmpeg, dxvk-native), built on Ubuntu 22.04. They need
+**glibc 2.35** and the C++ library of GCC 12 (`GLIBCXX_3.4.30`) or later: Ubuntu 22.04, Debian 12, Fedora 36 and
+later. They also need a Vulkan driver and the libraries that every desktop has: X11 or Wayland, ALSA, libdrm,
+libgbm, libgpg-error.
+
+1. Make the file executable and start it:
+
+   ```sh
+   chmod +x tron2-v0.2.0-linux-x86_64.AppImage
+   ./tron2-v0.2.0-linux-x86_64.AppImage
+   ```
+
+2. At the first start, it asks for the folder of your game files: a folder dialog (with `zenity` or
+   `kdialog`), else a question in the terminal. You can also give the folder:
+   `./tron2-v0.2.0-linux-x86_64.AppImage --game-dir ~/games/tron2`.
+
+The AppImage keeps the folder, the saves and the settings in `~/.local/share/tron2`, as the archive does.
+
+- The AppImage mounts itself with FUSE: it holds its own FUSE library, but it needs the `fusermount3` or
+  `fusermount` program (package `fuse3`, on most desktops already). Without FUSE (some containers), add
+  `--appimage-extract-and-run`: it unpacks the AppImage in `/tmp` and starts it from there.
+- With an NVIDIA GPU, install the NVIDIA driver; otherwise `mesa-vulkan-drivers` (Debian, Ubuntu).
+
 ### Linux release
 
 `tron2-<version>-linux-x86_64.tar.gz` and `tron2-<version>-linux-arm64.tar.gz` need glibc 2.38 and the
@@ -86,7 +112,8 @@ C++ library of GCC 13.2 or later (Debian 13, Ubuntu 24.04, Fedora 39 and later),
    ./tron2 --game-dir ~/games/tron2
    ```
 
-The launcher keeps the folder. The next time, start it with `./tron2`.
+The launcher keeps the folder. The next time, start it with `./tron2`. Without `--game-dir`, the first start
+asks for the folder (a folder dialog, or a question in the terminal).
 
 ### Browser release
 
@@ -198,7 +225,7 @@ Open <http://127.0.0.1:8080/index.html> and pick the folder of your game files, 
 | Version | Folder |
 |---|---|
 | macOS release | `~/Library/Application Support/Tron2` |
-| Linux release | `~/.local/share/tron2` (or `$XDG_DATA_HOME/tron2`) |
+| Linux release and AppImage | `~/.local/share/tron2` (or `$XDG_DATA_HOME/tron2`) |
 | From source | the run dir, for example `build-macos/rundir` |
 | Browser | the storage of the browser, for the address of the page |
 
@@ -224,7 +251,12 @@ The folder misses the files of the list. Check the folder against [the table](#1
 The `Gamep*.rez` files come from the 1.042 update.
 
 **"no Tron 2.0 folder yet"**
-Start once with `--game-dir <folder>`.
+Start once with `--game-dir <folder>`. The Linux launcher asks for the folder only with a folder dialog
+(`zenity` or `kdialog`) or in a terminal.
+
+**AppImage: "error while loading shared libraries: lib….so"**
+The system lacks a library that the AppImage takes from the host. Install it with the package manager; the list
+is in [Linux AppImage](#linux-appimage-most-distributions). In a container, also add `--appimage-extract-and-run`.
 
 **macOS: "Tron is damaged" or "Apple could not verify"**
 Remove the quarantine mark: see [macOS release](#macos-release).
