@@ -186,7 +186,7 @@ if(BUILD_ENGINE)
     endif(WIN32)
 endif(BUILD_ENGINE)
 
-# Tron 2.0 game code. It lives in NOLF2/ and compiles with _TRONBUILD.
+# Tron 2.0 game code. It lives in NOLF2/.
 # TronVersionMgr.cpp logs the commit of the build and writes it next to each save.
 set(TRON_GIT_COMMIT_DIR "${CMAKE_BINARY_DIR}/generated/TronGitCommit")
 add_custom_target(TronGitCommit

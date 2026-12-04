@@ -1,7 +1,7 @@
 # Building the Tron 2.0 port
 
 One CMake project builds the LithTech engine and the Tron 2.0 game code for three platforms.
-Tron is the only game target. Its code is in `NOLF2/` and compiles with `_TRONBUILD`.
+Tron is the only game target. Its code is in `NOLF2/`.
 
 | Platform | Renderer | Where it builds | Details |
 |---|---|---|---|

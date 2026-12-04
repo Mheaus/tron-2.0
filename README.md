@@ -46,7 +46,7 @@ Read [docs/building.md](docs/building.md) first. Short version:
 |---|---|
 | `runtime/`, `libs/`, `sdk/inc/` | The LithTech engine, its libraries and its SDK headers |
 | `runtime/render_a/src/sys/gles/` | The Direct3D 9 subset on OpenGL ES 3 (macOS and WebGL 2) |
-| `NOLF2/` | The Tron game code: `*/TRON/` folders and the shared game code, built with `_TRONBUILD` |
+| `NOLF2/` | The Tron game code: `*/TRON/` folders and the shared game code |
 | `docker/linux/` | The Linux image, its dxvk-native patches and the run scripts |
 | `web/` | The browser port: engine glue, CMake toolchain, page and test harness |
 | `tools/build/` | Build helpers: the git commit of a build, the save version check |
