@@ -4673,6 +4673,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 			m_Fight.bRetreat = true;
 			m_Fight.sRetreatTo = m_Fight.aHealth[nItem].first;
 			m_Fight.fRetreatStart = fNow;
+			m_Fight.fRetreatLimit = 10.0f + FlatDist(vItem, vPos) / 250.0f;
 			m_Fight.fAtItem = -1.0f;
 			m_Fight.nRetreatFails = 0;
 			m_Fight.nRetreats++;
@@ -4681,8 +4682,8 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 			Log(cmd.sId, "info", Format("health %u of %u, energy %u: retreat to %s at (%.0f %.0f %.0f)", nHealth, nMax, g_pPlayerStats->GetEnergy(), m_Fight.sRetreatTo.c_str(), vItem.x, vItem.y, vItem.z));
 			StartMove(cmd.move, vItem, 48.0f, Mover::kVolumes, false, false);
 		}
-		// A core dump on a ledge or behind a blocker: after 10 s or 3 failed walks, the fight goes on without it.
-		if (fNow - m_Fight.fRetreatStart > 10.0f || m_Fight.nRetreatFails > 3)
+		// A core dump on a ledge or behind a blocker: after the time limit or 3 failed walks, the fight goes on without it.
+		if (fNow - m_Fight.fRetreatStart > m_Fight.fRetreatLimit || m_Fight.nRetreatFails > 3)
 		{
 			Log(cmd.sId, "info", "cannot reach " + m_Fight.sRetreatTo + ": the fight goes on");
 			m_Fight.mapBadItems[m_Fight.sRetreatTo] = true;

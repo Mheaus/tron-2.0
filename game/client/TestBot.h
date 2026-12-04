@@ -243,6 +243,7 @@ class CTestBot
 			uint32		nDataRequest;	// the retail data of the AIs (aidata), asked when a new AI type comes
 			std::map<std::string, bool>	mapBadItems;	// the core dumps that the bot cannot reach
 			float		fRetreatStart;
+			float		fRetreatLimit;	// seconds: a retreat walk stops after this time
 			float		fAtItem;	// the time the player came in reach of the core dump, or -1
 			float		fCoverUntil;	// the end of the stay at a cover node
 			float		fLastFinderHit;	// the time of the last Finder hit on the player
