@@ -1,6 +1,6 @@
 # Tron 2.0 on Linux, macOS and the browser
 
-![Tron 2.0 on macOS: the first level, with the HUD](docs/media/m01-01-hud.jpg)
+![The Tron 2.0 logo over the City Hub of the Internet mission (m06-01), on macOS](docs/media/hero.jpg)
 
 **To play, read [Getting started](docs/getting-started.md).** You need your own copy of Tron 2.0 for
 Windows. Download a release for macOS, Linux or the browser, or build from source.
@@ -19,9 +19,11 @@ The port keeps the retail behaviour: the same data files, saves, menus, light cy
 
 ## Screenshots
 
-The macOS build at 1280×720, from the game's own frames. The video of the release
-([tron2-v0.1.0-gameplay.mp4](https://github.com/Mheaus/tron-2.0/releases/download/v0.1.0/tron2-v0.1.0-gameplay.mp4),
-78 s) shows the menu, the first level, a fight and two light cycle races.
+The macOS build, from the game's own frames.
+
+![The City Hub of the Internet mission (m06-01)](docs/media/internet-hub.jpg)
+
+![The first level (m01-01), with the HUD](docs/media/m01-01-hud.jpg)
 
 | | |
 |---|---|
