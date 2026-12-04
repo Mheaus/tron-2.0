@@ -88,6 +88,50 @@ TestBotPose::RayResult TestBotPose::TestRay(const Target& target, const LTVector
 	return r;
 }
 
+int TestBotPose::FindAim(const Target& target, const LTVector& vEye, LTVector& vAim, RayResult& ray, HOBJECT& hMiss)
+{
+	LTVector aAims[5];
+	aAims[0] = ClampToBox(vEye, target.vCenter, target.vDims, 2.0f);
+	aAims[0].x = target.vCenter.x + (aAims[0].x - target.vCenter.x) * 0.5f;
+	aAims[0].z = target.vCenter.z + (aAims[0].z - target.vCenter.z) * 0.5f;
+	aAims[1] = target.vCenter;
+	aAims[2] = target.vCenter + LTVector(0.0f, target.vDims.y * 0.5f, 0.0f);
+	aAims[3] = target.vCenter - LTVector(0.0f, target.vDims.y * 0.5f, 0.0f);
+	aAims[4] = ClampToBox(vEye, target.vCenter, target.vDims, 2.0f);
+	hMiss = LTNULL;
+	for (int i = 0; i < 5; ++i)
+	{
+		RayResult r = TestRay(target, vEye, aAims[i]);
+		if (!r.bOk)
+		{
+			if (!hMiss && r.hHit && r.hHit != target.hObject) hMiss = r.hHit;
+			continue;
+		}
+		vAim = aAims[i];
+		ray = r;
+		return i;
+	}
+	// A visible part of the object: a lattice over its box.
+	int nAim = 5;
+	for (int dy = -1; dy <= 1; ++dy)
+	{
+		for (int dx = -1; dx <= 1; ++dx)
+		{
+			for (int dz = -1; dz <= 1; ++dz, ++nAim)
+			{
+				if (!dx && !dy && !dz) continue;
+				LTVector vPoint = target.vCenter + LTVector(target.vDims.x * 0.6f * dx, target.vDims.y * 0.6f * dy, target.vDims.z * 0.6f * dz);
+				RayResult r = TestRay(target, vEye, vPoint);
+				if (!r.bOk) continue;
+				vAim = vPoint;
+				ray = r;
+				return nAim;
+			}
+		}
+	}
+	return -1;
+}
+
 void TestBotPose::Find(const Target& target, const LTVector& vPlayerFeet, const LTVector& vPlayerDims, float fEyeHeight,
 	std::vector<Pose>& aPoses, std::string& sNote)
 {
@@ -149,39 +193,28 @@ void TestBotPose::Find(const Target& target, const LTVector& vPlayerFeet, const 
 				++nHazard;
 				continue;
 			}
-			// Aim points: the near side of the object at the eye height, its centre, then up and down its height.
 			LTVector vEye = vFeet + LTVector(0.0f, fEyeHeight, 0.0f);
-			LTVector aAims[5];
-			aAims[0] = ClampToBox(vEye, target.vCenter, target.vDims, 2.0f);
-			aAims[0].x = target.vCenter.x + (aAims[0].x - target.vCenter.x) * 0.5f;
-			aAims[0].z = target.vCenter.z + (aAims[0].z - target.vCenter.z) * 0.5f;
-			aAims[1] = target.vCenter;
-			aAims[2] = target.vCenter + LTVector(0.0f, target.vDims.y * 0.5f, 0.0f);
-			aAims[3] = target.vCenter - LTVector(0.0f, target.vDims.y * 0.5f, 0.0f);
-			aAims[4] = ClampToBox(vEye, target.vCenter, target.vDims, 2.0f);
-			bool bFound = false;
-			for (int i = 0; i < 5 && !bFound; ++i)
+			LTVector vAim;
+			RayResult r;
+			HOBJECT hMiss = LTNULL;
+			int nAim = FindAim(target, vEye, vAim, r, hMiss);
+			if (nAim < 0)
 			{
-				RayResult r = TestRay(target, vEye, aAims[i]);
-				if (!r.bOk)
-				{
-					if (sMiss.empty() && r.hHit && r.hHit != target.hObject) sMiss = "another object";
-					continue;
-				}
-				Pose p;
-				p.vFeet = vFeet;
-				p.vAim = aAims[i];
-				p.fRayDist = r.fDist;
-				p.fRange = r.fRange;
-				// Near the player and on its floor height; a short ray keeps a margin to the range.
-				LTVector vFlat = vFeet - vPlayerFeet;
-				float fClimb = fabsf(vFlat.y);
-				vFlat.y = 0.0f;
-				p.fCost = vFlat.Mag() + fClimb * 3.0f + LTMAX(r.fDist - r.fRange * 0.8f, 0.0f) * 4.0f + (float)i * 4.0f;
-				aPoses.push_back(p);
-				bFound = true;
+				if (sMiss.empty() && hMiss) sMiss = "another object";
+				++nNoRay;
+				continue;
 			}
-			if (!bFound) ++nNoRay;
+			Pose p;
+			p.vFeet = vFeet;
+			p.vAim = vAim;
+			p.fRayDist = r.fDist;
+			p.fRange = r.fRange;
+			// Near the player and on its floor height; a short ray keeps a margin to the range.
+			LTVector vFlat = vFeet - vPlayerFeet;
+			float fClimb = fabsf(vFlat.y);
+			vFlat.y = 0.0f;
+			p.fCost = vFlat.Mag() + fClimb * 3.0f + LTMAX(r.fDist - r.fRange * 0.8f, 0.0f) * 4.0f + (float)nAim * 4.0f;
+			aPoses.push_back(p);
 		}
 	}
 	std::sort(aPoses.begin(), aPoses.end(), [](const Pose& a, const Pose& b) { return a.fCost < b.fCost; });

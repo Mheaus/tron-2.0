@@ -41,6 +41,10 @@ namespace TestBotPose
 	// target that is not a character and not bOwnHit, an object that can be activated at the same place.
 	RayResult	TestRay(const Target& target, const LTVector& vEye, const LTVector& vAim);
 
+	// The first aim point with an activation ray from vEye: the near side of the object at the eye height, its
+	// centre, up and down its height, then a lattice over its box. Returns the index of the aim point, or -1. hMiss gets another object that a ray hits.
+	int			FindAim(const Target& target, const LTVector& vEye, LTVector& vAim, RayResult& ray, HOBJECT& hMiss);
+
 	// The poses around the target, best first (near the player, on the floor height of the player). fEyeHeight is the
 	// camera height over the feet. sNote tells how many places were tested and why they failed.
 	void		Find(const Target& target, const LTVector& vPlayerFeet, const LTVector& vPlayerDims, float fEyeHeight,

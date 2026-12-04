@@ -5926,12 +5926,14 @@ void CTestBot::PlanPoses(Command& cmd)
 	GetPlayerPos(vPos, vDims);
 	LTVector vFeet = vPos - LTVector(0.0f, vDims.y, 0.0f);
 	LTVector vEye = GetEyePos();
-	TestBotPose::RayResult ray = TestBotPose::TestRay(target, vEye, cmd.vTarget);
-	if (ray.bOk)
+	TestBotPose::RayResult ray;
+	LTVector vHereAim;
+	HOBJECT hMiss = LTNULL;
+	if (TestBotPose::FindAim(target, vEye, vHereAim, ray, hMiss) >= 0)
 	{
 		TestBotPose::Pose pose;
 		pose.vFeet = vFeet;
-		pose.vAim = cmd.vTarget;
+		pose.vAim = vHereAim;
 		pose.fRayDist = ray.fDist;
 		pose.fRange = ray.fRange;
 		pose.fCost = 0.0f;
