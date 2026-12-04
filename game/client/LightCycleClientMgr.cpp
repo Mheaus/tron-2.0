@@ -657,6 +657,20 @@ void CLightCycleClientMgr::GetPlanWalls(float fRiderTime, float fOwnSkip, std::v
 	}
 }
 
+void CLightCycleClientMgr::GetShownPowerups(std::vector<ArenaPowerup>& aPowerups) const
+{
+	aPowerups.clear();
+	for (uint32 i = 0; i < m_PowerupFX.size(); i++)
+	{
+		const PowerupFX* pFX = m_PowerupFX[i];
+		if (!pFX->bShown || !pFX->hObject) continue;
+		ArenaPowerup powerup;
+		g_pLTClient->GetObjectPos(pFX->hObject, &powerup.vPos);
+		powerup.nType = pFX->nType;
+		aPowerups.push_back(powerup);
+	}
+}
+
 void CLightCycleClientMgr::GetArenaInfo(std::vector<ArenaCycle>& aCycles, std::vector< std::vector<LTVector> >& aWalls) const
 {
 	aCycles.clear();
@@ -1065,6 +1079,8 @@ void CLightCycleClientMgr::HandlePowerupShow(ILTMessage_Read* pMsg)
 		m_PowerupFX.push_back(pFX);
 	}
 
+	pFX->nType = nType;
+	pFX->bShown = bShown;
 	if (pFX->Link.IsValid()) g_pClientFXMgr->ShutdownClientFX(&pFX->Link);
 	if (bShown)
 	{

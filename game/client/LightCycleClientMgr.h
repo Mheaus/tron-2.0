@@ -98,6 +98,12 @@ class CLightCycleClientMgr
 			bool		bLocal;
 		};
 		void	GetArenaInfo(std::vector<ArenaCycle>& aCycles, std::vector< std::vector<LTVector> >& aWalls) const;
+		struct ArenaPowerup
+		{
+			LTVector	vPos;
+			uint8		nType;
+		};
+		void	GetShownPowerups(std::vector<ArenaPowerup>& aPowerups) const;
 
 	private :
 
@@ -207,6 +213,8 @@ class CLightCycleClientMgr
 		{
 			HOBJECT			hObject;
 			CLIENTFX_LINK	Link;
+			uint8			nType;
+			bool			bShown;
 		};
 		std::vector<PowerupFX*>	m_PowerupFX;
 		uint8					m_nLocalPowerup;
