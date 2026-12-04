@@ -18,7 +18,7 @@
 #include "MsgIDs.h"
 #include "ClientWeaponMgr.h"
 #include "ClientWeaponAllocator.h"
-#include "../TRON/TRONPlayerStats.h"
+#include "../TRONPlayerStats.h"
 
 //
 // Defines

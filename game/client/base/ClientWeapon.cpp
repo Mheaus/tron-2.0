@@ -32,10 +32,10 @@
 #include "ClientResShared.h"
 #include "PlayerViewAttachmentMgr.h"
 #include "GadgetTargetFX.h"
-#include "../TRON/RatingMgr.h"
-#include "../TRON/SubroutineMgr.h"
-#include "../TRON/UtilitySubroutines.h"
-#include "../TRON/TRONPlayerStats.h"
+#include "../RatingMgr.h"
+#include "../SubroutineMgr.h"
+#include "../UtilitySubroutines.h"
+#include "../TRONPlayerStats.h"
 #include "CheatMgr.h"
 
 //

@@ -17,7 +17,7 @@
 #include "LayoutMgr.h"
 #include "ClientWeaponBase.h"
 #include "ClientWeaponMgr.h"
-#include "../TRON/TRONPlayerStats.h"
+#include "../TRONPlayerStats.h"
 
 extern CGameClientShell* g_pGameClientShell;
 

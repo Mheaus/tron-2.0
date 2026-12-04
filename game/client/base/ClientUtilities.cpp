@@ -19,7 +19,7 @@
 #include "WeaponMgr.h"
 #include "ClientServerShared.h"
 #include "ClientMultiplayerMgr.h"
-#include "../TRON/RetailStrings.h"
+#include "../RetailStrings.h"
 
 //-------------------------------------------------------------------------------------------
 // CropSurface

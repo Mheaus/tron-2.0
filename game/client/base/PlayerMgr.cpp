@@ -43,8 +43,8 @@
 #include "PlayerViewAttachmentMgr.h"
 #include "LTEulerAngles.h"
 #include "DoomsdayPieceFX.h"
-#include "../TRON/LightCycleClientMgr.h"
-#include "../TRON/TRONPlayerStats.h"
+#include "../LightCycleClientMgr.h"
+#include "../TRONPlayerStats.h"
 
 CPlayerMgr* g_pPlayerMgr = NULL;
 

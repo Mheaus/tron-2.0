@@ -32,7 +32,7 @@
 #include "ClientWeaponBase.h"
 #include "ClientWeaponMgr.h"
 #include "ClientFXDB.h"
-#include "../TRON/UtilitySubroutines.h"
+#include "../UtilitySubroutines.h"
 
 
 extern CGameClientShell* g_pGameClientShell;

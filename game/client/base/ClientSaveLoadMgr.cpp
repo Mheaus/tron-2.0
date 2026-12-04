@@ -22,7 +22,7 @@
 #include "ClientMultiplayerMgr.h"
 #include "CMoveMgr.h"
 #include "ClientResShared.h"
-#include "../TRON/RetailStrings.h"
+#include "../RetailStrings.h"
 
 // 
 // Globals...

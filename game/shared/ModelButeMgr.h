@@ -16,7 +16,7 @@
 #include "GameButeMgr.h"
 #include "ClientServerShared.h"
 #include "SurfaceDefs.h"
-#include "../Shared/ButeListReader.h"
+#include "ButeListReader.h"
 #include "DebugNew.h"
 #include <string>
 #include <vector>

@@ -19,7 +19,7 @@
 #include "MenuKeys.h"
 #include "MenuIntel.h"
 #include "MenuPlayer.h"
-#include "../TRON/MenuNotes.h"
+#include "../MenuNotes.h"
 
 
 // These flags are used in CMenuMgr::EnableMenuBar and need to correspond to each

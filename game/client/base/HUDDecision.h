@@ -13,7 +13,7 @@
 
 #include "HUDItem.h"
 #include "ClientServerShared.h"
-#include "../TRON/HUDArchiveBin.h"
+#include "../HUDArchiveBin.h"
 
 //******************************************************************************************
 //** HUD Message Queue

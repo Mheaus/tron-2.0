@@ -12,9 +12,9 @@
 
 #include "StdAfx.h"
 #include "GameClientShell.h"
-#include "../TRON/TronInterfaceMgr.h"
-#include "../TRON/RetailStrings.h"
-#include "../TRON/SubroutineMgr.h"
+#include "../TronInterfaceMgr.h"
+#include "../RetailStrings.h"
+#include "../SubroutineMgr.h"
 #include "InterfaceMgr.h"
 #include "PlayerMgr.h"
 #include "AssertMgr.h"
@@ -57,7 +57,7 @@
 #include "PerformanceTest.h"
 #include "ScmdConsole.h"
 #include "ScmdConsoleDriver_CShell.h"
-#include "../TRON/TestBot.h"
+#include "../TestBot.h"
 
 #ifndef __LINUX
 #include "mmsystem.h"

@@ -18,7 +18,7 @@
 #include "GameClientShell.h"
 #include "Credits.h"
 #ifndef _WIN32
-#include "../TRON/RetailStrings.h"
+#include "../RetailStrings.h"
 #endif
 #include "VKDefs.h"
 #include <stdio.h>

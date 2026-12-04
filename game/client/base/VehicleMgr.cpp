@@ -12,7 +12,7 @@
 
 #include "StdAfx.h"
 #include "VehicleMgr.h"
-#include "../TRON/LightCycleClientMgr.h"
+#include "../LightCycleClientMgr.h"
 #include "VarTrack.h"
 #include "MsgIDs.h"
 #include "CharacterFX.h"

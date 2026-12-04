@@ -15,7 +15,7 @@
 
 #include "ltbasetypes.h"
 #include "regmgr.h"
-#include "TRON/TronSaveVersions.h"
+#include "TronSaveVersions.h"
 
 extern LTGUID GAMEGUID;
 
@@ -138,7 +138,7 @@ class CVersionMgr
 		static const TSaveVersion	kSaveVersion__TronClusterBurst;
 		// The versions 1 to 71 above are frozen. Append new versions to TRON/TronSaveVersionList.h only.
 #define TRON_SAVE_VERSION(Name) static constexpr TSaveVersion kSaveVersion__Tron##Name = kTronSaveVersion_##Name;
-#include "TRON/TronSaveVersionList.h"
+#include "TronSaveVersionList.h"
 #undef TRON_SAVE_VERSION
 	private:
 		static const TSaveVersion	kSaveVersion__CurrentBuild;

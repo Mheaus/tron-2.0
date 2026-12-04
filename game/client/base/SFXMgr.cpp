@@ -72,9 +72,9 @@
 #include "TriggerFX.h"
 #include "RadarObjectFX.h"
 #include "ActivateObjectFX.h"
-#include "../TRON/ClientFXAndActivateTypeFX.h"
-#include "../TRON/ClientFxUserFX.h"
-#include "../TRON/SpectatorObjectFX.h"
+#include "../ClientFXAndActivateTypeFX.h"
+#include "../ClientFxUserFX.h"
+#include "../SpectatorObjectFX.h"
 #include <cmath>
 
 // NOTE:  These indexes should map EXACTLY to the SFX ids defined

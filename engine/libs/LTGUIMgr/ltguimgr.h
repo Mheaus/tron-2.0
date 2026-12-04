@@ -17,7 +17,7 @@
 #include "iltfontmanager.h"
 
 //TO2 specific 
-#include "../../NOLF2/Shared/DebugNew.h"
+#include "../../../game/shared/DebugNew.h"
 
 #pragma warning( disable : 4786 )
 #include <vector>

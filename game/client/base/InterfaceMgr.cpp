@@ -32,7 +32,7 @@
 #include "ScreenPostload.h"
 #include "Timer.h"
 #include "WaveFn.h"
-#include "../TRON/TRONPlayerStats.h"
+#include "../TRONPlayerStats.h"
 
 CInterfaceMgr*  g_pInterfaceMgr = LTNULL;
 
@@ -59,7 +59,7 @@ static enum MovieOrderEnum
 //hack to track whether we are trying to host/join a LAN only or an internet game
 bool g_bLAN = false;
 
-#include "../TRON/SubroutineMgr.h"
+#include "../SubroutineMgr.h"
 
 static MovieOrderEnum gMovieOrder[] =
 {

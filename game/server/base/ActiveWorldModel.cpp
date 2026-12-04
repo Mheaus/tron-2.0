@@ -24,7 +24,7 @@
 	#include "KeyMgr.h"
 	#include "AIUtils.h"
 	#include "AIStimulusMgr.h"
-	#include "../TRON/PSets.h"
+	#include "../PSets.h"
 	#include "Character.h"
 
 	extern CAIStimulusMgr* g_pAIStimulusMgr;
