@@ -1,7 +1,9 @@
 name: CI
 
+# A tag push runs release.yml only. A push to a branch with an open pull request runs both events.
 on:
   push:
+    branches: ["**"]
   pull_request:
 
 concurrency:
