@@ -1,4 +1,14 @@
 cmake_minimum_required(VERSION 3.16)
+# The oldest macOS of the build: -DCMAKE_OSX_DEPLOYMENT_TARGET, else MACOSX_DEPLOYMENT_TARGET, else 15.0.
+# It must be set before project(). The FFmpeg build of cmake/macos-deps.cmake uses it too.
+if(NOT CMAKE_OSX_DEPLOYMENT_TARGET)
+	if(DEFINED ENV{MACOSX_DEPLOYMENT_TARGET})
+		set(_osx_min "$ENV{MACOSX_DEPLOYMENT_TARGET}")
+	else()
+		set(_osx_min "15.0")
+	endif()
+	set(CMAKE_OSX_DEPLOYMENT_TARGET "${_osx_min}" CACHE STRING "The oldest macOS of the build" FORCE)
+endif()
 project(Lithtech)
 
 foreach(submodule json cppcodec)
