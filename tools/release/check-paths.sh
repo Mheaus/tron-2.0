@@ -1,13 +1,14 @@
 #!/bin/bash
 # Checks that no release file holds a path or a name of the build machine.
 #   check-paths.sh -s <string> [-s <string>]... <file>...
-# A <file> is an archive (.zip, .tar.gz) or any other file (RELEASE_NOTES.md, an MP4).
+# A <file> is an archive (.zip, .tar.gz, .AppImage) or any other file (RELEASE_NOTES.md, an MP4).
 # It unpacks each archive and searches every file, binaries included (grep -a), for each <string>.
 # It also searches the names of the files and the Brotli files (*.br) after decompression.
 # It fails if a <string> is found. The release script gives $HOME, the user name and the
 # absolute source and build folders.
 set -euo pipefail
 
+. "$(cd "$(dirname "$0")" && pwd)/unpack.sh"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 : > "$work/strings"
@@ -41,11 +42,7 @@ for file in "$@"; do
   i=$((i + 1))
   dir="$work/$i"
   mkdir -p "$dir"
-  case "$file" in
-    *.zip) ditto -x -k "$file" "$dir" ;;
-    *.tar.gz) tar -xzf "$file" -C "$dir" ;;
-    *) cp "$file" "$dir/" ;;
-  esac
+  unpack "$file" "$dir"
   # grep cannot read compressed text: add the decompressed copy of each .br file.
   find "$dir" -type f -name '*.br' -print0 | xargs -0 -r -n 50 node -e '
     const fs = require("fs"), zlib = require("zlib");
