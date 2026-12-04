@@ -7,7 +7,8 @@
 #   tron2-<version>-web.zip             the browser build and a small local server
 #   SHA256SUMS, RELEASE_NOTES.md
 # First it brings each build up to date (ninja, in Docker for Linux and the browser).
-# At the end it checks that no archive holds retail data (check-retail.sh) and fails if one does.
+# At the end it checks that no archive holds retail data (check-retail.sh), and that no archive and
+# not RELEASE_NOTES.md holds a path or the name of the build machine (check-paths.sh). It fails if one does.
 # No archive holds retail data: the player brings their own Tron 2.0 files.
 #
 # Environment:
@@ -235,6 +236,12 @@ EOF
   grep -a -o -- '--prefix=[^[:cntrl:]]*' "$macos"/libavutil.*.dylib | head -1 | sed 's/^[^:]*://' > "$work/macos-ffmpeg"
   readme macos > "$top/README.txt"
 
+  # EXE_Lithtech compiles with -g, so the linker writes a debug map with the absolute path of each object file.
+  # The release has no object files: remove the debug map. Keep it in the build folder for lldb.
+  for f in "$macos"/Lithtech "$res"/game/*.so "$res"/game/Game/*; do
+    strip -S "$f"
+  done
+
   # install_name_tool breaks the ad hoc signature, and arm64 macOS stops a binary with a broken signature.
   for f in "$macos"/Lithtech "$macos"/*.dylib "$res"/game/*.so "$res"/game/Game/*; do
     codesign --force -s - "$f" 2>/dev/null
@@ -337,6 +344,16 @@ printf '%s\n' "$notes" > "$dist/RELEASE_NOTES.md"
 
 say "retail data check against $game_dir"
 "$here/check-retail.sh" "$game_dir" "${archives[@]}"
+
+say "build machine path check"
+path_strings=(-s "$HOME" -s "$(id -un)" -s "$root")
+for build in "$macos_build" "$arm64_build" "$x86_64_build"; do
+  [ ! -d "$build" ] || path_strings+=(-s "$(cd "$build" && pwd -P)")
+done
+[ "$(pwd -P)" = "$root" ] || path_strings+=(-s "$(pwd -P)")
+checked=("${archives[@]}" "$dist/RELEASE_NOTES.md" "$dist/SHA256SUMS")
+[ ! -f "$dist/tron2-$version-gameplay.mp4" ] || checked+=("$dist/tron2-$version-gameplay.mp4")
+"$here/check-paths.sh" "${path_strings[@]}" "${checked[@]}"
 
 say "done: $dist"
 ls -l "$dist"
