@@ -501,11 +501,14 @@ LTBOOL SpecialFXPlugin::ParseFCF( const char *szFcfPath, char **aszStrings, uint
 
 	char szBinTest[64] = {0};
 	
-	fread( szBinTest, 9, 1, pFxFile );
+	const bool bReadTest = fread( szBinTest, 9, 1, pFxFile ) == 1;
 	
 	// We got what we need now close it... 
 
 	fclose( pFxFile );
+
+	if( !bReadTest )
+		return LTFALSE;
 
 	// Are we looking at a text or a binary file...
 
@@ -517,51 +520,39 @@ LTBOOL SpecialFXPlugin::ParseFCF( const char *szFcfPath, char **aszStrings, uint
 		char szTag[64] = {0};
 		char sTmp[256] = {0};
 
-		// Read in Number of Tree Heads
-		
-		int nNumHeads;
-		fscanf( pFxFile, "%s %i", szTag, &nNumHeads );
-		
-		if( nNumHeads == 0 )
+		auto ReadTag = [&]() { return fscanf( pFxFile, "%63s", szTag ) == 1; };
+		auto ReadTagInt = [&]( int &nValue ) { return fscanf( pFxFile, "%63s %i", szTag, &nValue ) == 2; };
+		auto ReadTagUint = [&]( uint32 &nValue ) { return fscanf( pFxFile, "%63s %u", szTag, &nValue ) == 2; };
+		auto ReadLine = [&]( char *szLine, int nSize )
+		{
+			fseek( pFxFile, 1, SEEK_CUR );
+			if( !fgets( szLine, nSize, pFxFile ) )
+				return false;
+			int iStrSize = (int)strlen( szLine );
+			if( (iStrSize > 0) && (szLine[iStrSize - 1] == '\n') )
+				szLine[iStrSize - 1] = LTNULL;
+			return true;
+		};
+
+		// Read in Number of Tree Heads, the name, the image data, the children flag and the state.
+		int nNumHeads = 0;
+		int iDummy, bChildren;
+		uint32 dwDummy;
+		if( !ReadTagInt( nNumHeads ) || nNumHeads == 0 ||
+			!ReadTag( ) || !ReadLine( sTmp, ARRAY_LEN(sTmp) ) ||
+			!ReadTagInt( iDummy ) || !ReadTagInt( iDummy ) ||
+			!ReadTagInt( bChildren ) || !ReadTagUint( dwDummy ) )
 		{
 			fclose( pFxFile );
 			return LTFALSE;
 		}
 
-		// Read the name...
-
-		fscanf( pFxFile, "%s", szTag );
-		fseek( pFxFile, 1, SEEK_CUR );
-		fgets(sTmp, ARRAY_LEN(sTmp), pFxFile );
-		int iStrSize = (int)strlen( sTmp );
-		if( (iStrSize > 0) && (sTmp[iStrSize - 1] == '\n') )
-			sTmp[iStrSize - 1] = LTNULL;
-
-		// Seek past the image data
-		int	iDummy;
-		fscanf( pFxFile, "%s %i", szTag, &iDummy );
-		fscanf( pFxFile, "%s %i", szTag, &iDummy );
-		
-		// Check to see if there are any children
-
-		BOOL bChildren;
-		fscanf( pFxFile, "%s %i", szTag, &bChildren );
-		 
-
-		// Seek past the state
-		uint32 dwDummy;
-		fscanf( pFxFile, "%s %u", szTag, &dwDummy );
-		
 		if( bChildren )
 		{
 			// We have some Group FX in this file...
 			
-			// Read in how many
-		
-			int nNumGroups;
-			fscanf( pFxFile, "%s %u", szTag, &nNumGroups );
-			
-			if( nNumGroups == 0 )
+			uint32 nNumGroups = 0;
+			if( !ReadTagUint( nNumGroups ) || nNumGroups == 0 )
 			{
 				fclose( pFxFile );
 				return LTFALSE;
@@ -569,31 +560,27 @@ LTBOOL SpecialFXPlugin::ParseFCF( const char *szFcfPath, char **aszStrings, uint
 
 			char	szName[_MAX_FNAME];
 			
-			for( int i = 0; i < nNumGroups; i++ )
+			for( uint32 i = 0; i < nNumGroups; i++ )
 			{
 				// Read in the GroupFX Name
 				
-				fscanf( pFxFile, "%s", szTag );
-				fseek( pFxFile, 1, SEEK_CUR );
-				fgets(szName, ARRAY_LEN(szName), pFxFile );
-				int iStrSize = (int)strlen( szName );
-				if( (iStrSize > 0) && (szName[iStrSize - 1] == '\n') )
-					szName[iStrSize - 1] = LTNULL;
-				
-				if( (*pcStrings) == cMaxStrings )
+				if( !ReadTag( ) || !ReadLine( szName, ARRAY_LEN(szName) ) ||
+					(*pcStrings) == cMaxStrings )
 				{
 					fclose( pFxFile );
 					return LTFALSE;
 				}
 
 				// Set this as a valid FxName selection
-				strcpy( aszStrings[(*pcStrings)++], szName );
+				LTStrCpy( aszStrings[(*pcStrings)++], szName, cMaxStringLength );
 
 				// Skip everything else
-				fscanf( pFxFile, "%s %i", szTag, &iDummy );
-				fscanf( pFxFile, "%s %i", szTag, &iDummy );
-				fscanf( pFxFile, "%s %i", szTag, &bChildren );
-				fscanf( pFxFile, "%s %u", szTag, &dwDummy );
+				if( !ReadTagInt( iDummy ) || !ReadTagInt( iDummy ) ||
+					!ReadTagInt( bChildren ) || !ReadTagUint( dwDummy ) )
+				{
+					fclose( pFxFile );
+					return LTFALSE;
+				}
 			}
 		}
 
@@ -603,22 +590,18 @@ LTBOOL SpecialFXPlugin::ParseFCF( const char *szFcfPath, char **aszStrings, uint
 	{
 		pFxFile = fopen( szFcfPath, "rb" );
 		if( !pFxFile ) return LTFALSE;
-		
-		// Read in Number of Tree Heads
-		
-		int nNumHeads;
-		fread( &nNumHeads, sizeof( int ), 1, pFxFile );
 
-		if( nNumHeads == 0 )
+		auto ReadInt = [&]( int &nValue ) { return fread( &nValue, sizeof( int ), 1, pFxFile ) == 1; };
+		
+		// Read in Number of Tree Heads and the Tree Head name length.
+		int nNumHeads = 0;
+		int nLen = 0;
+		BOOL bChildren = 0;
+		if( !ReadInt( nNumHeads ) || nNumHeads == 0 || !ReadInt( nLen ) )
 		{
 			fclose( pFxFile );
 			return LTFALSE;
 		}
-
-		// Read in the Tree Head name length...
-		
-		int		nLen;
-		fread( &nLen, sizeof( int ), 1, pFxFile );
 
 		// Seek past the name
 		fseek( pFxFile, sizeof( char) * nLen, SEEK_CUR );
@@ -628,8 +611,11 @@ LTBOOL SpecialFXPlugin::ParseFCF( const char *szFcfPath, char **aszStrings, uint
 
 		// Check to see if there are any children
 
-		BOOL bChildren;
-		fread( &bChildren, sizeof( BOOL ), 1, pFxFile ); 
+		if( fread( &bChildren, sizeof( BOOL ), 1, pFxFile ) != 1 )
+		{
+			fclose( pFxFile );
+			return LTFALSE;
+		}
 
 		// Seek past the state
 		fseek( pFxFile, sizeof( UINT ), SEEK_CUR );
@@ -638,42 +624,41 @@ LTBOOL SpecialFXPlugin::ParseFCF( const char *szFcfPath, char **aszStrings, uint
 		{
 			// We have some Group FX in this file...
 			
-			// Read in how many
-		
-			int nNumGroups;
-			fread( &nNumGroups, sizeof( int ), 1, pFxFile );
-
-			if( nNumGroups == 0 )
+			int nNumGroups = 0;
+			if( !ReadInt( nNumGroups ) || nNumGroups == 0 )
 			{
 				fclose( pFxFile );
 				return LTFALSE;
 			}
 
-			uint	nLen;
+			uint	nNameLen;
 			char	szName[_MAX_FNAME];
 			
 			for( int i = 0; i < nNumGroups; i++ )
 			{
 				// Read in the GroupFX Name
 		
-				fread( &nLen, sizeof( uint ), 1, pFxFile );
+				bool bRead = fread( &nNameLen, sizeof( uint ), 1, pFxFile ) == 1;
 
-				if( nLen > cMaxStringLength )
+				if( bRead && (nNameLen > cMaxStringLength || nNameLen >= sizeof( szName )) )
 				{
 					LTStrCpy( szName, "<error> - FxName too long!", sizeof(szName) );
-					fseek( pFxFile, sizeof( char) * nLen, SEEK_CUR );
+					fseek( pFxFile, sizeof( char) * nNameLen, SEEK_CUR );
 				}
-				else
-					fread( &szName, sizeof( char ), nLen, pFxFile );
+				else if( bRead )
+				{
+					bRead = fread( szName, sizeof( char ), nNameLen, pFxFile ) == nNameLen;
+					szName[nNameLen] = LTNULL;
+				}
 
-				if( (*pcStrings) == cMaxStrings )
+				if( !bRead || (*pcStrings) == cMaxStrings )
 				{
 					fclose( pFxFile );
 					return LTFALSE;
 				}
 
 				// Set this as a valid FxName selection
-				strcpy( aszStrings[(*pcStrings)++], szName );
+				LTStrCpy( aszStrings[(*pcStrings)++], szName, cMaxStringLength );
 
 				// Skip everything else
 				fseek( pFxFile, (sizeof( int ) * 2) + (sizeof( BOOL )) + (sizeof( UINT )), SEEK_CUR ); 
