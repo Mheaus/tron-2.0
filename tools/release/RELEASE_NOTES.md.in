@@ -11,8 +11,8 @@ version 1.042. Read the guide: [Getting started](@GUIDE@).
 | File | Platform |
 |---|---|
 | `tron2-@VERSION@-macos-arm64.zip` | macOS @MACOS_MIN@ or later on Apple Silicon. `Tron.app`, not signed: see the guide for the first start. |
-| `tron2-@VERSION@-linux-x86_64.tar.gz` | Linux x86_64, glibc @GLIBC_X86_64@ or later, Vulkan |
-| `tron2-@VERSION@-linux-arm64.tar.gz` | Linux arm64, glibc @GLIBC_ARM64@ or later, Vulkan |
+| `tron2-@VERSION@-linux-x86_64.tar.gz` | Linux x86_64, glibc @GLIBC_X86_64@ and libstdc++ of GCC 13.2 or later, Vulkan |
+| `tron2-@VERSION@-linux-arm64.tar.gz` | Linux arm64, glibc @GLIBC_ARM64@ and libstdc++ of GCC 13.2 or later, Vulkan |
 | `tron2-@VERSION@-web.zip` | Chrome, Firefox or Safari, with a small local server (Node.js) |
 | `SHA256SUMS` | the SHA-256 of each file |
 

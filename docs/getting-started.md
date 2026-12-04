@@ -65,8 +65,8 @@ to start the first level.
 
 ### Linux release
 
-`tron2-<version>-linux-x86_64.tar.gz` and `tron2-<version>-linux-arm64.tar.gz` need glibc 2.38 or later
-(Debian 13, Ubuntu 24.04, Fedora 39 and later) and a Vulkan driver.
+`tron2-<version>-linux-x86_64.tar.gz` and `tron2-<version>-linux-arm64.tar.gz` need glibc 2.38 and the
+C++ library of GCC 13.2 or later (Debian 13, Ubuntu 24.04, Fedora 39 and later), and a Vulkan driver.
 
 1. Install the libraries. On Debian 13 (trixie) and Ubuntu 24.04 or later:
 
@@ -124,6 +124,7 @@ You need an Apple Silicon Mac, the Xcode command line tools, [Homebrew](https://
 ```sh
 xcode-select --install          # if clang is not installed yet
 brew install cmake ninja pkg-config sdl2 openal-soft mpg123 node
+export PKG_CONFIG_PATH="$(brew --prefix openal-soft)/lib/pkgconfig"   # Homebrew does not link openal-soft
 cmake -S . -B build-macos -G Ninja -DCMAKE_BUILD_TYPE=Release
 ninja -C build-macos
 ```
