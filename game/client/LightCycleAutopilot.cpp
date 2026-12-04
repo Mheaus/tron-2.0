@@ -59,6 +59,7 @@ namespace
 {
 	std::string s_sBotRoute;
 	bool s_bBotRide = false;
+	bool s_bBotFight = false;
 	int s_nBotRoute = 0;
 }
 
@@ -79,6 +80,11 @@ void CLightCycleAutopilot::SetBotRide(bool bOn)
 	s_bBotRide = bOn;
 }
 
+void CLightCycleAutopilot::SetBotFight(bool bOn)
+{
+	s_bBotFight = bOn;
+}
+
 const char* CLightCycleAutopilot::GetRouteFile()
 {
 	return s_sBotRoute.empty() ? getenv("LT_LC_ROUTE") : s_sBotRoute.c_str();
@@ -88,6 +94,7 @@ void CLightCycleAutopilot::Reset()
 {
 	m_fLastTurnTime = -1.0f;
 	m_fNextWanderTime = -1.0f;
+	m_Arena.Reset();
 	if (!IsEnabled()) return;
 	// A new ride (a race or a retry) has its exit locked again: the test sets the goal after the unlock.
 	g_pLTClient->RunConsoleString("LTAutopilotGoal \"\"");
@@ -128,7 +135,19 @@ void CLightCycleAutopilot::Update(CLightCycleClientMgr& cycleMgr)
 	float fNow = g_pLTClient->GetTime();
 	if (m_fNextWanderTime < 0.0f) m_fNextWanderTime = fNow + GetRandom(kWanderMin, kWanderMax);
 
-	if (cycleMgr.GetLocalPowerup() != kLCPowerup_None) cycleMgr.ActivatePowerup();
+	if (s_bBotFight && m_nLeg < 0)
+	{
+		int nTurn = 0;
+		std::string sWhy;
+		bool bTurnOk = m_fLastTurnTime < 0.0f || fNow - m_fLastTurnTime >= kMinTurnGap;
+		if (m_Arena.Update(cycleMgr, bTurnOk, nTurn, sWhy))
+		{
+			if (nTurn) Turn(cycleMgr, nTurn > 0, sWhy.c_str());
+			return;
+		}
+		// The grid of the arena is not ready: the sensor rules steer, and a powerup waits.
+	}
+	else if (cycleMgr.GetLocalPowerup() != kLCPowerup_None) cycleMgr.ActivatePowerup();
 
 	float fSpeed = cycleMgr.GetLocalSpeed();
 	float fMove = fSpeed * g_pGameClientShell->GetFrameTime();

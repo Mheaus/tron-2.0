@@ -1,0 +1,102 @@
+#ifndef __LIGHT_CYCLE_ARENA_H__
+#define __LIGHT_CYCLE_ARENA_H__
+
+#include "ltbasetypes.h"
+#include <map>
+#include <string>
+#include <vector>
+
+class CLightCycleClientMgr;
+
+// The fight mode of the light cycle autopilot (a test tool, "ride fight" of the test bot). It needs no route:
+// - At the start of a ride it builds a grid of the arena (cells of kArenaCell) with rays from the start point: the floor
+//   of each cell and the walls between cells. The build runs over some frames.
+// - Each update it puts the trails on the grid and tracks each rider: head, heading, speed.
+// - For each move (on, left, right) a flood fill with time gives the cells that the local cycle reaches before
+//   every rider (a Voronoi split of the free space). A move is unsafe if a rider can reach a cell of its road
+//   before the local cycle plus a margin. The best safe move has the most own cells less the cells of the riders,
+//   and a move with fewer own cells than the riders is taken only without another one.
+// - A race end (a player trigger of the test bot list, on the grid) that is unlocked, or any of them after the last rider
+//   crashed, makes it ride the shortest free way there.
+// - Without a powerup and with a safe move, it rides to a shown powerup in the open that it reaches first in a few seconds.
+// - Turbo: to win a race to a cell against a rider, or on a long free road to the goal. Shield: when a rider can cut
+//   the road. The other powerups: when a rider is ahead.
+class CLightCycleArena
+{
+	public :
+
+		struct Goal
+		{
+			std::string	sName;
+			float		x0, z0, x1, z1;
+			bool		bLocked;
+		};
+
+		// The test bot gives the player triggers near the cycle.
+		static void	SetGoals(const std::vector<Goal>& aGoals);
+
+		CLightCycleArena();
+
+		void	Reset();
+
+		// One frame of the ride. Returns -1 (turn left), 0 or 1 (turn right). bTurnOk: the time since the last turn
+		// allows a turn that is not forced. Returns false while the grid is not ready: the caller steers.
+		bool	Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, int& nTurn, std::string& sWhy);
+
+	private :
+
+		struct Rider
+		{
+			LTVector	vLast;
+			float		fLastTime;
+			float		fSpeed;
+			int			nHeading;
+			bool		bSeen;
+		};
+
+		int		CellAt(float x, float z) const;
+		// All cells within nRadius cells are free floor without a trail.
+		bool	IsInOpen(int nCell, int nRadius) const;
+		bool	IsOpen(int nCell, int nHeading) const;
+		int		Neighbor(int nCell, int nHeading) const;
+		void	BuildStep(int nRayBudget);
+		bool	TestEdge(int nCell, int nHeading);
+		void	MarkWalls(const std::vector< std::vector<LTVector> >& aWalls);
+		// Time flood fill from nStart (reached at fStart), with no step back to nBack. aTime gets seconds per cell.
+		void	Flood(int nStart, int nBack, float fStart, float fSpeed, std::vector<float>& aTime) const;
+		void	GoalCells(const Goal& goal, std::vector<int>& aCells) const;
+		void	GoalField(std::vector<int>& aDist) const;
+		void	UsePowerup(CLightCycleClientMgr& cycleMgr, float fMinMargin, float fFront, bool bRiderAhead, bool bGoal);
+
+		// The grid
+		int		m_nX, m_nZ;
+		float	m_fOX, m_fOZ, m_fFloor;
+		std::vector<unsigned char>	m_aCell;	// 0 unknown, 1 free, 2 no floor
+		std::vector<unsigned char>	m_aEdge;	// bit h: the way to the neighbor at heading h is tested; bit 4 + h: it is open
+		std::vector<int>	m_aQueue;
+		size_t	m_nQueueNext;
+		int		m_nFree;
+		bool	m_bStarted;
+		bool	m_bReady;
+		float	m_fBuildStart;
+
+		// The live state
+		std::vector<unsigned char>	m_aBlocked;
+		std::map<int, Rider>	m_mapRiders;
+		bool	m_bRidersSeen;
+		bool	m_bRidersDown;
+		std::string	m_sMode;
+		std::string	m_sGoal;
+		std::vector<int>	m_aGoalCells;
+		std::string	m_sOffGrid;		// the race ends that the log shows off the grid
+		float	m_fLastDecision;
+		float	m_fLastReport;
+		int		m_nLastChoice;
+		int		m_nLastTurn;	// -1 left, 1 right, 0 none
+		LTVector	m_vLastTurn;
+		int		m_nPowerupCell;
+		std::vector<float>	m_aRiderTime;
+		std::vector<float>	m_aOwnTime[3];
+};
+
+#endif
