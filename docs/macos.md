@@ -40,6 +40,28 @@ ninja -C build-macos
 The build logs its git commit at start and writes it next to each save. To add a save version,
 append one line to `game/shared/TronSaveVersionList.h`. Read `docs/save-versions.md`.
 
+### Move a build dir to the layout of 2026-12-04
+
+On 2026-12-04 the code moved from `NOLF2/`, `runtime/`, `libs/`, `sdk/` and `web/` to `engine/`, `game/` and
+`platform/`. A build dir made before the move keeps its cache, its downloads and its run dir. Run these commands from
+the repository root:
+
+```sh
+cmake -S . -B build-macos -G Ninja -DCMAKE_BUILD_TYPE=Release
+ninja -C build-macos
+platform/macos/tron-rundir.sh build-macos ~/games/tron2 build-macos/rundir
+platform/macos/tron-app.sh build-macos ~/games/tron2 build-macos/rundir   # only if you use Tron.app
+rm -rf build-macos/NOLF2 build-macos/runtime build-macos/libs
+```
+
+- CMake uses the old cache. The downloads in `build-macos/_deps` and the FFmpeg build stay.
+- The modules are now in `build-macos/game/`. **The old modules stay on disk**, and the links of the run dir
+  still point to them: without `tron-rundir.sh`, the game starts the old build with no error. `tron-rundir.sh`
+  changes only the links. The saves, `autoexec.cfg`, `display.cfg` and `Profiles` stay.
+- The last line removes the old modules, so a forgotten link fails at start and does not run old code.
+- To check the links: `ls -l build-macos/rundir build-macos/rundir/Game | grep -- '->'`. Each module link must
+  point into `build-macos/game/`.
+
 ## Run
 
 Link the build and the retail data into a run dir. The script makes links and copies the

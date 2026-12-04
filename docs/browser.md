@@ -19,6 +19,10 @@ platform/web/build.sh            # configure on the first run, then build
 platform/web/build.sh clean      # empty the build tree first
 ```
 
+A build tree made before the move of `web/` to `platform/web/` (2026-12-04) caches the old toolchain path. CMake then
+fails with "include could not find requested file: /src/web/cmake/emscripten-toolchain.cmake". Run
+`platform/web/build.sh clean` once.
+
 - **Image and volumes:** `emscripten/emsdk:7.0.1-arm64`.
   - The build tree is in the Docker volume `web-engine-build` (`/build`), or in `WEB_BUILD_VOLUME`.
   - The Emscripten cache is in `web-engine-emcache`, the dependencies in `web-engine-deps`.
