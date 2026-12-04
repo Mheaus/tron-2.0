@@ -85,7 +85,7 @@ commands and waits for the result of each one. It stops at the first failure and
 node tools/test/testbot.mjs --rundir /tmp/run --world m01-01 --out /tmp/out script.txt
 ```
 
-`--attach <command file>` drives a game that runs already, `--rez <folder>` mounts one more resource tree (a sandbox world of `tools/world`, with `--world worlds/sandbox/box`), `--timescale <n>` speeds the game up, and
+A script with a header of `@` lines is a sandbox scenario: the driver builds or derives its world first (`docs/sandbox.md`). `--attach <command file>` drives a game that runs already, `--rez <folder>` mounts one more resource tree (a sandbox world of `tools/world`, with `--world worlds/sandbox/box`), `--timescale <n>` speeds the game up, and
 `--docker arm64|amd64` runs the Linux build in its Docker image (`platform/linux/tron-bot.sh`; the logs go
 to `<build dir>/bot-<script name>`). To start from a save, start a world and use `load`. On Linux with
 lavapipe (about 15 fps), use TimeScale 1: at 2, a lift ride can drop the player. The script also takes the driver lines `wait-for log <regex>`,
@@ -132,7 +132,7 @@ Objects are level object names (`DS1.End`, `Byte`), or `<x> <y> <z>`.
 | `save <slot>`, `load <slot>`, `quicksave`, `quickload` | The same calls as the menus and the keys. `save` waits until the game accepts a save (not during a cutscene). `load` ends when the player is in the world again. A save of the macOS build loads in the Linux build. |
 | `state [radius]` | Writes `<file>.state.json`: the status, and from the server the player (health, energy, permission sets), the objectives, and the objects near the player (name, class, position, distance, line of sight, alignment, health, trigger lock, the item count of a core dump). |
 | `ride-route <file>` | Light cycles: rides the next race (or a race that waits for the rez-in of the player, as after `answer yes`) with the autopilot on a route file of `LT_LC_ROUTE`, and ends with the race. A crash fails it. |
-| `ride [goal <x> <z> ...] [after <text>]` | Light cycles without a route: the autopilot rides the next race (or the race that runs) with its sensors. After a level message with the text (at once without `after`), it rides to the goal points (`LTAutopilotGoal`). It ends with the race; a crash fails it (then `answer yes` retries). |
+| `ride [goal <x> <z> ...] [for <s>] [after <text>]` | Light cycles without a route: the autopilot rides the next race (or the race that runs) with its sensors. After a level message with the text (at once without `after`), it rides to the goal points (`LTAutopilotGoal`). It ends with the race; a crash fails it (then `answer yes` retries). With `for <s>` it ends well after `s` seconds on the cycle (a sandbox has no race end); the autopilot keeps riding after it. The result gives the time on the cycle. |
 | `drop <units>` | Debug: moves the player up by the units, in the air, without the floor snap of `setpos`. A fall test measures the landing from there. |
 | `seen [why] [<x> <y> <z> ...]` | Debug: for each floor point (default: the feet), the hostile AIs that would see the player there now, with the retail sight test of each AI (`CAI::IsObjectPositionVisibleFromEye`: the SeeEnemy sense distance, the FOV of 140 degrees, 180 when alert, the see-through filters, on a 3 by 3 grid of the body), and each Finder in range with a clear line (`~`: the Finder does not face the point now; it still counts). One `;`-separated item for each point, `-` if none. `why` adds the sight data of each AI for the feet: range, facing, alert, the first object on the centre ray, target and state. In m02-02, an IC that walks past a security rezzer gets the player as its target at the first sample (0.4 s) where `seen` finds a clear ray: the rezzer blocks the sight, and the sense agrees with `seen`. Keep a command line under 4096 characters. |
 | `hazards [radius]` | Debug: the damage volumes that the server knows, with their boxes and `on`/`off`, and the teleport pads (`pad`, a box around each TeleportPoint). |
@@ -142,6 +142,7 @@ Objects are level object names (`DS1.End`, `Byte`), or `<x> <y> <z>`.
 | `checkleg <x0> <y0> <z0> <x1> <y1> <z1>` | Debug: the dry run of one walk (see `goto`), with each step in the log: the result, the end point and the points that the dry run adds. |
 | `scan <x0> <z0> <x1> <z1> <step> [top]`, `string <id>` | Debug: a map of floor heights in the log; the text of a string id. |
 | `console <command>`, `cmd <level command>`, `asplayer <level command>`, `setpos <x> <y> <z>` | Escapes that skip the rules of play. Do not use them in a proof. |
+| `spawn`, `give`, `god`, `health`, `energy`, `remove`, `reset`, `timescale` | Sandbox test commands, also escapes: see `docs/sandbox.md`. |
 
 A trigger sends its commands with the player as sender: the bot reads the trigger as the owner of the
 message. The talk icons and the walk-in triggers come from level messages, so a load starts both lists

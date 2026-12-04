@@ -1,0 +1,113 @@
+# Sandbox playground (test tool)
+
+The sandbox is a set of worlds and test commands for the test bot (`docs/test-bot.md`): an AI, a weapon or a
+light cycle race in a known place, from one command, with a pass or fail result. The repository holds no retail
+data: the tools read the player's game data at run time and write the worlds outside git.
+
+## Run a scenario
+
+```sh
+node tools/test/testbot.mjs --rundir <run dir> tools/sandbox/box-ic.txt
+node tools/test/testbot.mjs --docker arm64 tools/sandbox/box-ic.txt
+```
+
+The driver builds or derives the world of the scenario, starts the game in it, waits until the player plays,
+runs the script and ends with `RESULT ok` or `RESULT fail` (exit code 0 or 1). The world goes to `<out>/rez`
+(`/tmp/testbot-<name>/rez`, or `<build dir>/bot-<name>/rez` with `--docker`: the container sees only the
+repository), unless `--rez` or `@rez` gives another folder.
+
+| Scenario | World | What it checks |
+|---|---|---|
+| `box-ic.txt` | Our box world (`box-arena.json`: one room, one AI volume) | An IC walks on our AI volume, hurts the player, and the bot kills it |
+| `m02-03-arena.txt` | m02-03, derived (`m02-03-arena.json`) | The bot fights ICs from the level templates and the Finders of the level at the cover of the courtyard |
+| `m01-02-corridor.txt` | m01-02, derived (`m01-02-corridor.json`) | The bot walks the corridors on the AI path, and fights an IC in a corridor |
+| `lc-arena.txt` | m02-01, derived (`lc-arena.json`: the grid of race 1 with its powerups and speed zones) | The bot rides 60 s against two wandering AI riders (race 1 templates) |
+| `lc-chasers.txt` | the same | Three rides against three aggressive riders (race 2 templates), each from a fresh start: a measure of the light cycle AI of the bot (time on the cycle, crashes) |
+
+## Scenario file
+
+A scenario is a test bot script with a header of `@` lines. The header lines can be anywhere, but each script
+line keeps its id `s<line number>`. The driver runs `s0 wait-for playing` first.
+
+| Header line | Meaning |
+|---|---|
+| `@world box <description.json>` | Builds our own world with `tools/world/ltworld-build.mjs`. The path is relative to the scenario file |
+| `@world derived <retail world> <filter.json>` | Derives a world from a retail world (`m02-03`, or a path `worlds/...`) with `tools/world/ltworld-derive.mjs` |
+| `@world retail <world>` | The retail world as it is |
+| `@name <name>` | The file name of the world (default: the scenario file name). The world path is `worlds/sandbox/<name>` |
+| `@rez <folder>` | The resource folder of the world (relative to the scenario file) |
+| `@timescale <n>` | The speed, if the driver gets no `--timescale` |
+| `@define <alias> <template or class> [Prop value; ...]` | An alias for `spawn` |
+| `@spawn <alias, template or class> [at x y z] [yaw d] [name n] [Prop value; ...]` | A `spawn` line at this place of the script |
+
+A `spawn` line of the script can also use an alias: `spawn ic at 0 0 600 name IC1` becomes
+`spawn CAIHuman at 0 0 600 name IC1 ModelTemplate IC_Regular; ...`. The properties of the line come after the
+properties of the alias, so they win.
+
+The checks are the lines of the script: a failed command (not a `?` line) fails the scenario, and `expect`,
+`grab` and `wait-for` test the results. For example:
+
+```
+aidata 4000
+grab pos=(-?\d+),(-?\d+),(-?\d+)
+wait-for object IC1 far 40 from $1 $2 $3 timeout 30
+```
+
+## Test commands of the sandbox
+
+They are bot commands (`docs/test-bot.md`). The server answers them only with `LT_TESTBOT`, and it logs each use
+with `LTSANDBOX` in the game log. They skip the rules of play: use them to set up a test, not as a step of a
+level proof.
+
+| Command | What it does |
+|---|---|
+| `spawn <template or class> [at x y z] [yaw d] [name n] [Prop value; ...]` | Creates an object as the `Spawner` objects do: from a template of the world (an object with `Template` set), else from a class. Without `at`, 200 units in front of the player. The name must be free (default `Sandbox<n>`). The result gives the position after the floor snap |
+| `give [weapon\|sub\|proc\|prim\|add] <name> [version] [condition]` | Sends the player the level message of the retail levels: `ACQUIREWEAPON` (with its primitive and subroutine), `ACQUIRESUB`, `ACQUIREPROC`, `ACQUIREPRIM`, `ACQUIREADD`. Without a kind, a weapon name or a subroutine name. A subroutine that the player has opens the duplicate dialog, which pauses the game: answer it with `keep owned` or `keep new` |
+| `give pset <1-8>`, `give buildpoints <n>`, `give ideal [weapons\|subroutines\|procedurals\|buildpoints]` | `ACQUIREPSET`, `ADDBUILDPOINTS`, `IDEALLOADOUT`. A sandbox world has no mission, so `give ideal` gives nothing there (the log says so) |
+| `god on\|off`, `health [n]`, `energy [n]` | God mode; sets the health or the energy (at most the maximum). Without an argument, they report |
+| `remove <name>` | Removes an object (not the player) |
+| `reset` | Starts the current world again, as `+runworld` does |
+| `timescale [n]` | Sets the `TimeScale` console variable (more than 0, at most 16) |
+
+`aidata` gives the position and the current AI volume of each AI (`pos=x,y,z volume=<name>`): an AI that walks
+on the AI volumes has a volume name, an AI off the volumes has `-` and cannot move.
+
+## Our own worlds (`tools/world/ltworld-build.mjs`)
+
+A description is a JSON file: one box room seen from inside (`room.min`, `room.max`, retail texture names, a
+vertex light) and a list of objects (class and typed properties). An `AIVolume` object makes the floor walkable
+for the AI. See `tools/world/README.md`.
+
+## Derived worlds (`tools/world/ltworld-derive.mjs`)
+
+A derived world keeps the geometry, the render data, the light grid and the blockers of a retail world byte for
+byte, and rewrites only its object section with a filter:
+
+- `keepTemplates`, then `dropNames`, `keepNames`, `dropClasses`, `keepClasses`, then `default`: the first rule
+  that matches decides. Names and classes are exact, globs (`AI*`) or `/regex/`.
+- `set`: changes properties of kept objects, for example the position of `GameStartPoint0`.
+- `add`: more objects, in the format of the builder.
+- `include`: another filter first. `tools/sandbox/retail-base.json` keeps the world models (doors, switches,
+  moving parts), their key framers, the lights, the AI volumes, regions and nodes, the sky and the sounds, and
+  the templates; it drops the characters, the scripts, the triggers, the cameras and the items.
+
+The tool reads the retail world from the `.rez` files of the game data (`TRON_GAME_DIR`, default
+`~/games/tron2`) in the mount order of the game: the last file that has it wins (m02-03 comes from
+`gamep5.rez`). A door that a dropped trigger opened stays closed.
+
+Round trip test (each retail world: read, write with no change, compare the bytes; once with the raw objects,
+once with each property decoded and encoded again):
+
+```sh
+node tools/world/ltworld-derive.mjs --roundtrip m01-01 m01-02 m02-01 m02-02 m02-03
+```
+
+## Light cycles
+
+A derived light cycle world keeps the `LightCycle*` objects (powerups, speed and slow zones) and the rider
+templates (`AILightCycle` with `Template` set). The scenario puts the player on a cycle with the level message of
+the retail pit triggers, `cmd msg player (startlightcycle)` (`startsupercycle` for the super cycle), and spawns the
+riders from the templates (`Behavior` `wander` in race 1, `aggressive` in races 2 and 3; `CycleColor` changes the
+color). A crashed rider derezzes; its `CrashCmd` goes to a dropped counter and only logs. `ride for <s>` rides with
+the autopilot of the bot, and `reset` starts the next try from the start. With `LT_DEBUG_LIGHTCYCLE=1` the game log
+gives each crash and its cause (`body of Player touches R2`, a trail, a wall).
