@@ -1,5 +1,5 @@
 # FIXME: Looks like the code in Engine/clientfx is newer
-project(NOLF2_ClientFXDLL)
+project(TRON_ClientFXDLL)
 cmake_minimum_required(VERSION 3.16)
 
 find_package(SDL2 REQUIRED)
