@@ -66,7 +66,7 @@ jobs:
           key: ccache-${{ matrix.kind }}-${{ matrix.arch }}-${{ github.sha }}
           restore-keys: ccache-${{ matrix.kind }}-${{ matrix.arch }}-
       - name: Zero the compiler cache statistics
-        run: docker run --rm --user "$(id -u):$(id -g)" -e CCACHE_DIR -v "$PWD":/src "$IMAGE" ccache -z
+        run: docker run --rm --user "$(id -u):$(id -g)" -e CCACHE_DIR -e CCACHE_MAXSIZE -v "$PWD":/src "$IMAGE" ccache -z
       - name: Build and package, then the retail and path checks
         env:
           VERSION: ${{ inputs.version }}
@@ -81,7 +81,7 @@ jobs:
           fi
           RELEASE_STEP=parts tools/release/make-release.sh "$VERSION"
       - name: Compiler cache statistics
-        run: docker run --rm --user "$(id -u):$(id -g)" -e CCACHE_DIR -v "$PWD":/src "$IMAGE" ccache -s
+        run: docker run --rm --user "$(id -u):$(id -g)" -e CCACHE_DIR -e CCACHE_MAXSIZE -v "$PWD":/src "$IMAGE" ccache -s
       - name: Unit tests
         env:
           KIND: ${{ matrix.kind }}
