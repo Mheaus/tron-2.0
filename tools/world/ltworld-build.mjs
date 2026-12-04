@@ -72,30 +72,48 @@ function writePhysicsBsp(w, room, faces, textures) {
   w.u32(0);
 }
 
+export const PROP_TYPES = PT;
+
+// One property as the world file stores it: name, type code, flags, data length, data.
+export function encodeProp(name, type, value, flags = 0) {
+  const pw = new Writer();
+  const code = PT[type];
+  if (code === undefined) throw new Error(`${name}: unknown property type ${type}`);
+  if (type === "string") pw.str(value);
+  else if (type === "vector" || type === "color") pw.vec(value);
+  else if (type === "real") pw.f32(value);
+  else if (type === "flags") pw.u32(value);
+  else if (type === "longint") pw.f32(value);
+  else if (type === "bool") pw.u8(value ? 1 : 0);
+  else if (type === "rotation") value.forEach((x) => pw.f32(x));
+  const data = pw.buffer();
+  const w = new Writer();
+  w.str(name); w.u8(code); w.u32(flags); w.u16(data.length); w.raw(data);
+  return w.buffer();
+}
+
+// One object: its length, class name, property count and properties (encoded already).
+export function encodeObjectRaw(cls, propChunks) {
+  const ow = new Writer();
+  ow.str(cls);
+  ow.u32(propChunks.length);
+  propChunks.forEach((c) => ow.raw(c));
+  const data = ow.buffer();
+  if (data.length > 0xffff) throw new Error(`object ${cls}: ${data.length} bytes, the format takes 65535`);
+  const w = new Writer();
+  w.u16(data.length); w.raw(data);
+  return w.buffer();
+}
+
+export function encodeObject(o) {
+  return encodeObjectRaw(o.class, Object.entries(o.props).map(([name, [type, value]]) => {
+    try { return encodeProp(name, type, value); } catch (e) { throw new Error(`${o.class}.${e.message}`); }
+  }));
+}
+
 function writeObjects(w, objects) {
   w.u32(objects.length);
-  for (const o of objects) {
-    const ow = new Writer();
-    ow.str(o.class);
-    const props = Object.entries(o.props);
-    ow.u32(props.length);
-    for (const [name, [type, value]] of props) {
-      const pw = new Writer();
-      const code = PT[type];
-      if (code === undefined) throw new Error(`${o.class}.${name}: unknown property type ${type}`);
-      if (type === "string") pw.str(value);
-      else if (type === "vector" || type === "color") pw.vec(value);
-      else if (type === "real") pw.f32(value);
-      else if (type === "flags") pw.u32(value);
-      else if (type === "longint") pw.f32(value);
-      else if (type === "bool") pw.u8(value ? 1 : 0);
-      else if (type === "rotation") value.forEach((x) => pw.f32(x));
-      const data = pw.buffer();
-      ow.str(name); ow.u8(code); ow.u32(0); ow.u16(data.length); ow.raw(data);
-    }
-    const data = ow.buffer();
-    w.u16(data.length); w.raw(data);
-  }
+  for (const o of objects) w.raw(encodeObject(o));
 }
 
 function vertexColor(light, n) {

@@ -62,18 +62,19 @@ export function readWorld(buf, opts = {}) {
   for (let i = 0; i < nObj; i++) {
     const len = r.u16(), start = r.p, cls = r.str(), nProps = r.u32(), props = {};
     for (let k = 0; k < nProps; k++) {
-      const name = r.str(), code = r.u8(), flags = r.u32(), plen = r.u16(), ps = r.p;
+      const at = r.p, name = r.str(), code = r.u8(), flags = r.u32(), plen = r.u16(), ps = r.p;
       let v;
       if (code === 0) v = r.str();
       else if (code === 1 || code === 2) v = r.vec();
       else if (code === 3) v = r.f32();
-      else if (code === 4 || code === 6) v = r.u32();
+      else if (code === 4) v = r.u32();
+      else if (code === 6) v = r.f32();
       else if (code === 5) v = r.u8();
       else if (code === 7) v = [r.f32(), r.f32(), r.f32(), r.f32()];
-      r.p = ps + plen; props[name] = { code, flags, v };
+      r.p = ps + plen; props[name] = { code, flags, v, at, dataAt: ps, end: r.p };
     }
     if (r.p - start !== len) throw new Error(`object ${i} ${cls}: length ${r.p - start} != ${len}`);
-    w.objects.push({ cls, props });
+    w.objects.push({ cls, props, start: start - 2, end: r.p });
   }
   section(w, "blind", h.blindObjectDataPos, r.p);
   r.p = h.blindObjectDataPos;
