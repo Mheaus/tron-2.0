@@ -22,4 +22,7 @@ std::string GetSubroutineVersionString( const char *pszSubroutine, const char *p
 // and gives the component of the version. Returns false, with a log line, if the value does not exist.
 bool GetSubroutineVersionFloat( const char *pszSubroutine, const char *pszKey, uint8 nVersion, bool bCorrupt, float &fValue );
 
+// True if SUBROUTINES.TXT has a subroutine with this name.
+bool IsSubroutineName( const char *pszName );
+
 #endif // __SUBROUTINE_BUTES_H__

@@ -21,6 +21,7 @@
 #include "TestBotThreats.h"
 #include "ActiveWorldModel.h"
 #include "Door.h"
+#include "TestBotSandbox.h"
 #include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -760,6 +761,15 @@ namespace
 			g_pCmdMgr->Process(szArgs, pSender, (ILTBaseClass*)LTNULL);
 			SendReply(hClient, nId, true, LTNULL, "");
 			return;
+		}
+		{
+			bool bOk = false;
+			HOBJECT hObj = LTNULL;
+			if (TestBotSandbox::Handle(sVerb, szArgs, pPlayer, bOk, sOut, hObj))
+			{
+				SendReply(hClient, nId, bOk, hObj, sOut);
+				return;
+			}
 		}
 		if (sVerb == "setpos")
 		{

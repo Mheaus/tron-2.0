@@ -132,3 +132,8 @@ bool GetSubroutineVersionFloat( const char *pszSubroutine, const char *pszKey, u
 	}
 	return true;
 }
+
+bool IsSubroutineName( const char *pszName )
+{
+	return pszName && !GetButes().FindTag( pszName ).empty();
+}

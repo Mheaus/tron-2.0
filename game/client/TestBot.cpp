@@ -417,7 +417,7 @@ void CTestBot::Update()
 			eStatus = UpdateCommand(m_Current, sResult);
 		}
 		const std::string& v = m_Current.sVerb;
-		bool bDeathOk = v == "load" || v == "quickload" || v == "state" || v == "log" || v == "wait";
+		bool bDeathOk = v == "load" || v == "quickload" || v == "reset" || v == "state" || v == "log" || v == "wait";
 		if (eStatus == kRunning && !bDeathOk && g_pPlayerMgr->IsPlayerDead())
 		{
 			eStatus = kFail;
@@ -1654,7 +1654,7 @@ void CTestBot::StartCommand(Command& cmd)
 	{
 		cmd.fTimeout = LTMAX(cmd.fTimeout, 300.0f);
 	}
-	else if (v == "load" || v == "quickload")
+	else if (v == "load" || v == "quickload" || v == "reset")
 	{
 		cmd.fTimeout = LTMAX(cmd.fTimeout, 120.0f);
 	}
@@ -1705,7 +1705,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		sResult = m_sStateFile;
 		return kOk;
 	}
-	if (v == "cmd" || v == "asplayer" || v == "setpos")
+	if (v == "cmd" || v == "asplayer" || v == "setpos" || v == "spawn" || v == "give" || v == "god" || v == "health" || v == "energy" || v == "remove")
 	{
 		if (!cmd.nRequest) cmd.nRequest = SendRequest(v + " " + cmd.sRest);
 		const Reply* pReply = GetReply(cmd.nRequest);
@@ -1981,6 +1981,24 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 	if (v == "console")
 	{
 		g_pLTClient->RunConsoleString(cmd.sRest.c_str());
+		return kOk;
+	}
+	if (v == "timescale")
+	{
+		// Sandbox: the TimeScale console variable, which the client and the server read (at most 16).
+		if (!a.empty())
+		{
+			float fScale = (float)atof(a[0].c_str());
+			if (!(fScale > 0.0f) || fScale > 16.0f)
+			{
+				sResult = "timescale needs a number over 0, at most 16";
+				return kFail;
+			}
+			g_pLTClient->CPrint("LTSANDBOX timescale %s", a[0].c_str());
+			g_pLTClient->RunConsoleString(Format("TimeScale %s", a[0].c_str()).c_str());
+		}
+		HCONSOLEVAR hVar = g_pLTClient->GetConsoleVar("TimeScale");
+		sResult = Format("timescale %g", hVar ? g_pLTClient->GetVarValueFloat(hVar) : 1.0f);
 		return kOk;
 	}
 	if (v == "press" || v == "move")
@@ -3360,8 +3378,25 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		}
 		return kRunning;
 	}
-	if (v == "load" || v == "quickload")
+	if (v == "load" || v == "quickload" || v == "reset")
 	{
+		if (cmd.nStage == 0 && v == "reset")
+		{
+			ReleaseAll();
+			// Sandbox: start the current world again from its start, as +runworld does.
+			std::string sWorld = g_pMissionMgr->GetCurrentWorldName() ? g_pMissionMgr->GetCurrentWorldName() : "";
+			g_pLTClient->CPrint("LTSANDBOX reset %s", sWorld.c_str());
+			if (sWorld.empty() || !g_pMissionMgr->StartGameFromLevel(sWorld.c_str()))
+			{
+				sResult = "the game refuses to start the world " + sWorld;
+				return kFail;
+			}
+			cmd.nStage = 1;
+			cmd.fStageTime = fNow;
+			cmd.fReal = RealTime();
+			cmd.nValue = m_nWorldEntries;
+			return kRunning;
+		}
 		if (cmd.nStage == 0)
 		{
 			ReleaseAll();
