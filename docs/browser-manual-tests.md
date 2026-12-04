@@ -5,8 +5,8 @@ lock, synthetic mouse events carry no raw motion, and nobody listens to a muted 
 
 ## Set-up (once per session)
 
-1. Build: `web/build.sh`.
-2. Serve: `web/run/serve-host.sh` (port 38790, 127.0.0.1 only). Keep the terminal open; Ctrl+C stops it.
+1. Build: `platform/web/build.sh`.
+2. Serve: `platform/web/run/serve-host.sh` (port 38790, 127.0.0.1 only). Keep the terminal open; Ctrl+C stops it.
 3. Open the page in the browser under test. To start in a level, add the query
    `?arg=%2Brunworld&arg=worlds/retailsingleplayer/m01-01`.
 4. Open the console of the page: the engine writes its log there.

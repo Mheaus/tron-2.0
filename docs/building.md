@@ -1,7 +1,7 @@
 # Building the Tron 2.0 port
 
 One CMake project builds the LithTech engine and the Tron 2.0 game code for three platforms.
-Tron is the only game target. Its code is in `NOLF2/`.
+Tron is the only game target. Its code is in `game/`; the engine is in `engine/` and the platform code in `platform/`.
 
 | Platform | Renderer | Where it builds | Details |
 |---|---|---|---|
@@ -10,8 +10,8 @@ Tron is the only game target. Its code is in `NOLF2/`.
 | Browser (WebAssembly) | the same GL ES 3 shim, on WebGL 2 | the pinned `emscripten/emsdk` Docker image | [browser.md](browser.md) |
 
 All builds need the git submodules (`json`, `cppcodec`) and Node.js: the build generates the string
-table of `CRes` (`libs/DynRes/rc-parser.mjs`) and the Direct3D 9 base classes of the shim
-(`runtime/render_a/src/sys/gles/gen-d3d9-unsupported.mjs`) with Node.js scripts.
+table of `CRes` (`engine/libs/DynRes/rc-parser.mjs`) and the Direct3D 9 base classes of the shim
+(`platform/gles/gen-d3d9-unsupported.mjs`) with Node.js scripts.
 
 ```sh
 git submodule update --init --recursive
@@ -45,8 +45,8 @@ application bundle and the options.
 ## Browser
 
 ```sh
-web/build.sh
-web/run/boot-browser.sh 75 boot
+platform/web/build.sh
+platform/web/run/boot-browser.sh 75 boot
 ```
 
 The toolchain runs in Docker. [browser.md](browser.md) has the build options, the page, the
@@ -55,7 +55,7 @@ harness scenarios and the known limits.
 ## Rules for changes
 
 - The build keeps `-Werror` where the CMake files set it. Do not add `-fpermissive`.
-- A change to the save format adds a line to `NOLF2/Shared/TRON/TronSaveVersionList.h`:
+- A change to the save format adds a line to `game/shared/TronSaveVersionList.h`:
   read [save-versions.md](save-versions.md).
 - The game logs the git commit of the build and writes it next to each save. A Docker build
   gets the commit from `tools/build/git-commit.sh`, because git in the container cannot read

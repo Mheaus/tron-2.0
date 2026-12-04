@@ -6,7 +6,7 @@ The driver of the test bot is `tools/test/testbot.mjs`.
 
 ## Light cycle autopilot (test tool)
 
-The autopilot rides the local light cycle without a person at the keys, so a test can run a light cycle level to its end. It is off by default. The class is `CLightCycleAutopilot` (`NOLF2/ClientShellDLL/TRON/LightCycleAutopilot.h`). Other tools (for example a `ride-route` command of a test bot) build on it: keep its interface and the route file format below stable. Add new route features only as new optional parts, so that old route files load without a change.
+The autopilot rides the local light cycle without a person at the keys, so a test can run a light cycle level to its end. It is off by default. The class is `CLightCycleAutopilot` (`game/client/LightCycleAutopilot.h`). Other tools (for example a `ride-route` command of a test bot) build on it: keep its interface and the route file format below stable. Add new route features only as new optional parts, so that old route files load without a change.
 
 | Variable | Effect |
 |---|---|
@@ -86,7 +86,7 @@ node tools/test/testbot.mjs --rundir /tmp/run --world m01-01 --out /tmp/out scri
 ```
 
 `--attach <command file>` drives a game that runs already, `--timescale <n>` speeds the game up, and
-`--docker arm64|amd64` runs the Linux build in its Docker image (`docker/linux/tron-bot.sh`; the logs go
+`--docker arm64|amd64` runs the Linux build in its Docker image (`platform/linux/tron-bot.sh`; the logs go
 to `<build dir>/bot-<script name>`). To start from a save, start a world and use `load`. On Linux with
 lavapipe (about 15 fps), use TimeScale 1: at 2, a lift ride can drop the player. The script also takes the driver lines `wait-for log <regex>`,
 `use-dumps [radius] [items]` (uses each core dump in the radius, default 600, the nearest first: a core dump gives back health and energy that decay with time; with `items`, only the core dumps that hold items, as the permission set that a dead AI drops), `refill [radius] [energy [<n>]] [health [<n>]]` (while the energy or the health is under `n`, default the maximum, uses the patch routines and the core dumps that give it, the nearest first, default radius 1200; the transcript gives each use with the health and the energy before and after; without a target it refills the energy), `grab <regex>` (the groups on the last result become `$1` to `$9`; after a failed command `grab` fails, and a

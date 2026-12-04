@@ -8,14 +8,14 @@ if( g_pVersionMgr->GetCurrentSaveVersion( ) >= CVersionMgr::kSaveVersion__TronCl
 	LOAD_FLOAT( m_fBurstTime );
 ```
 
-`CClusterDisc::Load` in `NOLF2/ObjectDLL/TRON/ProjectileClusterDisc.cpp` is an example.
+`CClusterDisc::Load` in `game/server/ProjectileClusterDisc.cpp` is an example.
 
 ## Numbers
 
-- The versions 1 to 71 are frozen: `NOLF2/Shared/VersionMgr.h` declares them and
-  `NOLF2/Shared/TRON/TronVersionMgr.cpp` gives their numbers. Saves exist at these numbers.
+- The versions 1 to 71 are frozen: `game/shared/VersionMgr.h` declares them and
+  `game/shared/TronVersionMgr.cpp` gives their numbers. Saves exist at these numbers.
   Do not change them and do not add a version there.
-- Each version after 71 is one line of `NOLF2/Shared/TRON/TronSaveVersionList.h`. The line
+- Each version after 71 is one line of `game/shared/TronSaveVersionList.h`. The line
   position gives the number: the first line is 72, the next line 73, and so on.
 - The current save version (`s_nSaveVersion`) is the number of the last line, or 71 if the list is empty.
 - `.gitattributes` merges the list with `merge=union`. Two branches that each append a line merge
@@ -25,7 +25,7 @@ if( g_pVersionMgr->GetCurrentSaveVersion( ) >= CVersionMgr::kSaveVersion__TronCl
 
 ### Add a save version
 
-1. Append one line at the end of `NOLF2/Shared/TRON/TronSaveVersionList.h`:
+1. Append one line at the end of `game/shared/TronSaveVersionList.h`:
 
    ```cpp
    TRON_SAVE_VERSION(DiscTrail)

@@ -15,7 +15,7 @@ set -euo pipefail
 name=${TRON_SESSION:-tron-session}
 repo=$(cd "$(dirname "$0")/../.." && pwd)
 game_dir=${TRON_GAME_DIR:-$HOME/games/tron2}
-. "$repo/docker/linux/tron-arch.sh"
+. "$repo/platform/linux/tron-arch.sh"
 run() { docker exec "$name" bash -c "export DISPLAY=:99; $1"; }
 
 case "${1:-}" in
@@ -58,7 +58,7 @@ case "${1:-}" in
       run "gdb -batch -q -ex 'bt ${2:-40}' ./Lithtech core 2>&1 | grep '^#'"
       exit
     fi
-    node "$repo/docker/linux/rosetta-core-frames.mjs" "$repo/$tron_build/rundir/core" "${2:-40}" |
+    node "$repo/platform/linux/rosetta-core-frames.mjs" "$repo/$tron_build/rundir/core" "${2:-40}" |
       while read -r file offset; do
         case "$file" in
           /*) printf '%s %s ' "${file##*/}" "$offset"

@@ -1,4 +1,4 @@
-// Sound for the engine Worker. The Worker keeps the OpenAL state (web/engine/web_al.cpp) and sends the
+// Sound for the engine Worker. The Worker keeps the OpenAL state (platform/web/engine/web_al.cpp) and sends the
 // commands of each frame in one message; the page plays them with Web Audio. When a sound ends, the
 // page writes its play generation into a SharedArrayBuffer, which the blocked Worker can read.
 // The same buffer holds, per source, the serial of the last queued buffer that ended (a stream, as the

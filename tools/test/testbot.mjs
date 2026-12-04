@@ -91,7 +91,7 @@ if (!opts.attach) {
     exe = "docker";
     exeArgs = ["run", "--rm", "--init", "--platform", `linux/${opts.docker}`, ...[...names].flatMap((k) => ["-e", k]),
       "-v", `${REPO}:${REPO}`, "-v", `${REPO}:/src`, "-v", `${gameDir}:/game:ro`, image,
-      "/src/docker/linux/tron-bot.sh", `/src/${DOCKER_BUILD}/rundir`];
+      "/src/platform/linux/tron-bot.sh", `/src/${DOCKER_BUILD}/rundir`];
   }
   game = spawn(exe, [...exeArgs, ...args], { cwd: RUN, env, stdio: ["ignore", logFd, logFd] });
   closeSync(logFd);

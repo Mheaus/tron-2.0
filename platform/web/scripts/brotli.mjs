@@ -1,12 +1,12 @@
 // Writes a brotli copy (quality 11) next to each file that the page loads, if the copy is older.
 // The page server sends the copy with Content-Encoding: br. Retail files never get a copy.
-//   node web/scripts/brotli.mjs <build dir>
+//   node platform/web/scripts/brotli.mjs <build dir>
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 
-export const PAGE_FILES = ['OUT/Lithtech.mjs', 'OUT/Lithtech.wasm', 'OUT/libffmpeg-bink.so', 'NOLF2/ClientShellDLL/TRON/libCShell.so',
-  'NOLF2/ObjectDLL/TRON/libObject.lto', 'NOLF2/ClientFxDLL/libClientFx.fxd'];
+export const PAGE_FILES = ['OUT/Lithtech.mjs', 'OUT/Lithtech.wasm', 'OUT/libffmpeg-bink.so', 'game/client/libCShell.so',
+  'game/server/libObject.lto', 'game/clientfx/libClientFx.fxd'];
 
 const build = process.argv[2];
 for (const name of PAGE_FILES) {

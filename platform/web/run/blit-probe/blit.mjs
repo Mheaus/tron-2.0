@@ -3,7 +3,7 @@
 //   2. glBlitFramebuffer a red source texture into it (scaled, LINEAR), as StretchRect did;
 //   3. optionally read one pixel of the back buffer (the read that hid the bug);
 //   4. glBlitFramebuffer the back buffer to the default framebuffer, as Present does.
-// Expected: the canvas shows red. Seen on Chrome with ANGLE Metal: see web/ANGLE-BLIT-BUG.md.
+// Expected: the canvas shows red. Seen on Chrome with ANGLE Metal: see platform/web/ANGLE-BLIT-BUG.md.
 export const ATTRIBS = { alpha: false, depth: false, stencil: false, antialias: false, premultipliedAlpha: false, powerPreference: 'high-performance' };
 
 function target(gl, w, h) {

@@ -3,7 +3,7 @@
 The macOS build runs the engine, the Tron client and the server modules as native arm64 code.
 SDL2 gives the window, the input and the OpenGL ES context. OpenAL gives the sound.
 The Direct3D 9 renderer draws through an in-tree Direct3D 9 subset on OpenGL ES 3.0
-(`runtime/render_a/src/sys/gles`). ANGLE translates GL ES to Metal.
+(`platform/gles`). ANGLE translates GL ES to Metal.
 The same subset is meant to run on WebGL 2 later, so it uses the WebGL 2 subset of GL ES 3.0 only.
 
 ## Requirements
@@ -38,7 +38,7 @@ ninja -C build-macos
 ```
 
 The build logs its git commit at start and writes it next to each save. To add a save version,
-append one line to `NOLF2/Shared/TRON/TronSaveVersionList.h`. Read `docs/save-versions.md`.
+append one line to `game/shared/TronSaveVersionList.h`. Read `docs/save-versions.md`.
 
 ## Run
 
@@ -46,7 +46,7 @@ Link the build and the retail data into a run dir. The script makes links and co
 configuration files only:
 
 ```sh
-tools/macos/tron-rundir.sh build-macos ~/games/tron2 build-macos/rundir
+platform/macos/tron-rundir.sh build-macos ~/games/tron2 build-macos/rundir
 cd build-macos/rundir
 ./Lithtech -rez GameDLL.rez -rez Gamep3.rez -rez Gamep4.rez -rez gamep5.rez -rez gamep6.rez
 ```
@@ -64,14 +64,14 @@ link plays no movie: run `tron-rundir.sh` again.
 To start the game from the Finder or the Dock, make a `Tron.app` after the run dir:
 
 ```sh
-tools/macos/tron-app.sh build-macos ~/games/tron2 build-macos/rundir
+platform/macos/tron-app.sh build-macos ~/games/tron2 build-macos/rundir
 open build-macos/Tron.app
 ```
 
 The bundle holds links to the build, a launcher that starts the game in the run dir, and an icon
 that the script makes from the retail data with `sips` and `iconutil`. The 16 and 32 pixel sizes use
 the 32x32 icon of `Tron.exe`. The larger sizes use the disc of the help image `HelpImg_Disc.dtx`
-in `Game.rez` (`tools/macos/rez-dtx.mjs`).
+in `Game.rez` (`platform/macos/rez-dtx.mjs`).
 Nothing of the retail data goes into the repository. Make the bundle again if you move the run dir.
 Arguments after `open build-macos/Tron.app --args` go to the game.
 

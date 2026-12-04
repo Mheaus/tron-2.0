@@ -40,7 +40,7 @@ export function serve(mounts, port = 0, host = '127.0.0.1') {
       'Cross-Origin-Resource-Policy': 'same-origin',
       'Cache-Control': 'no-store',
     };
-    // A brotli copy that the build wrote (web/scripts/brotli.mjs), if it is not older than the file.
+    // A brotli copy that the build wrote (platform/web/scripts/brotli.mjs), if it is not older than the file.
     const br = `${file}.br`;
     if (process.env.SERVE_NO_BR === '1' && fs.existsSync(br)) {
       logEncoding(file, 'identity (SERVE_NO_BR=1)', fs.statSync(file).size);

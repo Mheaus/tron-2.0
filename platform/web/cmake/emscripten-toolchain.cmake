@@ -1,5 +1,5 @@
 # Toolchain for the browser build. It chains Emscripten's toolchain and leaves the engine's CMake files unchanged.
-#   cmake -S . -B build-web -DCMAKE_TOOLCHAIN_FILE=web/cmake/emscripten-toolchain.cmake -C web/cmake/web-cache.cmake \
+#   cmake -S . -B build-web -DCMAKE_TOOLCHAIN_FILE=platform/web/cmake/emscripten-toolchain.cmake -C platform/web/cmake/web-cache.cmake \
 #         -DMPG123_PREFIX=<wasm mpg123 install>
 if(NOT DEFINED ENV{EMSDK})
   message(FATAL_ERROR "EMSDK is not set. Use the emscripten/emsdk image.")

@@ -1,5 +1,5 @@
 // Checks, without a user gesture, what the web build needs from a browser, and posts the result to the
-// probe server (web/run/probe-host.mjs). ?quota=<MB> also writes that much into OPFS from a Worker,
+// probe server (platform/web/run/probe-host.mjs). ?quota=<MB> also writes that much into OPFS from a Worker,
 // then removes it.
 const result = { userAgent: navigator.userAgent, page: {} };
 const p = result.page;

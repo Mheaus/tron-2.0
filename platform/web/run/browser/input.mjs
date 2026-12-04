@@ -1,5 +1,5 @@
 // Input from the page to the engine Worker. A blocked Worker gets no messages, so the page writes into
-// a SharedArrayBuffer and the engine drains it once per frame (web/engine/web_input.cpp).
+// a SharedArrayBuffer and the engine drains it once per frame (platform/web/engine/web_input.cpp).
 //
 // Layout (Int32Array):
 //   [0] events written, [1] events read

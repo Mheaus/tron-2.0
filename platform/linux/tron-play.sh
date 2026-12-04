@@ -12,7 +12,7 @@ repo=$(cd "$(dirname "$0")/../.." && pwd)
 game_dir=${TRON_GAME_DIR:-$HOME/games/tron2}
 port=${TRON_PLAY_PORT:-6080}
 audio_port=${TRON_AUDIO_PORT:-6081}
-. "$repo/docker/linux/tron-arch.sh"
+. "$repo/platform/linux/tron-arch.sh"
 run() { docker exec "$name" bash -c "export DISPLAY=:99; $1"; }
 
 case "${1:-}" in
@@ -41,7 +41,7 @@ case "${1:-}" in
 <script>const a=document.getElementById("a");a.src="http://"+location.hostname+":'"$audio_port"'/sound.mp3";a.onerror=()=>setTimeout(()=>{a.src=a.src.split("?")[0]+"?"+Date.now();a.play()},1500);</script>
 </body>
 EOF'
-    # VNC sends absolute pointer positions: see LT_MOUSE_ABSOLUTE in runtime/kernel/src/sys/linux/client.cpp.
+    # VNC sends absolute pointer positions: see LT_MOUSE_ABSOLUTE in engine/runtime/kernel/src/sys/linux/client.cpp.
     run 'export VK_ICD_FILENAMES=$(ls /usr/share/vulkan/icd.d/lvp_icd*.json | head -1) SDL_AUDIODRIVER=pulseaudio ALSOFT_DRIVERS=pulse LT_MOUSE_ABSOLUTE=1 LT_CONSOLE_STDERR=1 LT_DEBUG_ERRORS=1;
          nohup ./Lithtech -rez GameDLL.rez -rez Gamep3.rez -rez Gamep4.rez -rez gamep5.rez -rez gamep6.rez +ScreenGlowEnable 1 '"${TRON_ARGS:-}"' > lithtech.log 2>&1 &'
     url="http://localhost:$port/vnc.html?autoconnect=1&resize=scale"

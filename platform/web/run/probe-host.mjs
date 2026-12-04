@@ -1,4 +1,4 @@
-// Serves the browser probe (web/run/probe/) on 127.0.0.1 with COOP and COEP, opens it in a macOS
+// Serves the browser probe (platform/web/run/probe/) on 127.0.0.1 with COOP and COEP, opens it in a macOS
 // browser in the background, prints the result that the page posts, and exits.
 //   node probe-host.mjs <Safari|Google Chrome|Firefox> [quota MB]
 import { execFileSync } from 'node:child_process';

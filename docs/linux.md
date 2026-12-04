@@ -50,23 +50,23 @@ Run these commands from the repository root.
 
    ```sh
    docker run --rm --platform linux/arm64 -v "$PWD":/src -v "$HOME/games/tron2":/game:ro \
-     lithtech-tron-build:arm64 /src/docker/linux/tron-rundir.sh
+     lithtech-tron-build:arm64 /src/platform/linux/tron-rundir.sh
    ```
 
 4. Play in the browser:
 
    ```sh
-   docker/linux/tron-play.sh start
+   platform/linux/tron-play.sh start
    ```
 
    The script opens the picture at <http://localhost:6080/vnc.html> and the sound at
    <http://localhost:6080/sound.html>. The sound is about 1-2 s behind the picture.
-   Stop the game with `docker/linux/tron-play.sh stop`.
+   Stop the game with `platform/linux/tron-play.sh stop`.
 
 To start a level directly, add game arguments with `TRON_ARGS`:
 
 ```sh
-TRON_ARGS="+runworld worlds/retailsingleplayer/m01-01" docker/linux/tron-play.sh start
+TRON_ARGS="+runworld worlds/retailsingleplayer/m01-01" platform/linux/tron-play.sh start
 ```
 
 ## Speed up the game for play tests
@@ -76,8 +76,8 @@ HUD timers and sounds (higher pitch). It is off by default. Give it on the comma
 `LT_TIMESCALE`, which `tron-play.sh` and `tron-session.sh` pass to the game:
 
 ```sh
-TRON_ARGS="+TimeScale 4 +runworld worlds/retailsingleplayer/m01-01" docker/linux/tron-play.sh start
-LT_TIMESCALE=2 docker/linux/tron-session.sh start
+TRON_ARGS="+TimeScale 4 +runworld worlds/retailsingleplayer/m01-01" platform/linux/tron-play.sh start
+LT_TIMESCALE=2 platform/linux/tron-session.sh start
 ```
 
 The details are in `docs/macos.md`. With lavapipe, the frame takes about 60 ms: the game limits the
@@ -92,8 +92,8 @@ The game uses the retail console variable `Windowed` (1 = window, the default; 0
 display mode). Details are in `docs/macos.md`.
 
 ```sh
-TRON_ARGS="+windowed 0" docker/linux/tron-play.sh start
-TRON_ARGS="+windowed 0 +BorderlessFullscreen 0" docker/linux/tron-play.sh start
+TRON_ARGS="+windowed 0" platform/linux/tron-play.sh start
+TRON_ARGS="+windowed 0 +BorderlessFullscreen 0" platform/linux/tron-play.sh start
 ```
 
 - Alt+Enter switches between the window and fullscreen at run time. The game saves the choice in
@@ -131,7 +131,7 @@ The amd64 build stays available, for example under Rosetta on a Mac or on an x86
 
 ```sh
 docker build --platform linux/amd64 -t lithtech-tron-build docker/linux
-TRON_ARCH=amd64 docker/linux/tron-play.sh start
+TRON_ARCH=amd64 platform/linux/tron-play.sh start
 ```
 
 ## Debug traces
@@ -148,7 +148,7 @@ These environment variables go to the game in `tron-play.sh` and `tron-session.s
   `msg player (TELEPORT x,y,z)` moves the player.
 - `LT_DEBUG_INPUTFILE=<file>` (`tron-session.sh` only) reads input events and console lines from `<file>`, then deletes
   the file. The path is relative to the run dir. Example: `echo 'console LTAutopilotLeg "gate5"' > build-tron-arm64/rundir/in.txt`
-  with `LT_DEBUG_INPUTFILE=in.txt`. The line format is in `runtime/client/src/clientmgr.cpp`.
+  with `LT_DEBUG_INPUTFILE=in.txt`. The line format is in `engine/runtime/client/src/clientmgr.cpp`.
 - `LT_DEBUG_DAMAGE=1` (`tron-session.sh` only) logs each damage to a destructible object:
   `LTDMG Player <- zA type=42 dmg=23.7 ...`, then the final damage and the hit points.
 - `LT_DEBUG_AI=<names>` (`tron-session.sh` only) turns on AI traces by name, separated by commas,
@@ -171,7 +171,7 @@ read the core, and `rosetta-core-frames.mjs` reads it instead.
 Where gdb cannot attach, `tron-run.sh` preloads a crash tracer if `CRASHTRACE` gives its path. On a fatal
 signal it prints the stack of the faulting thread; `CRASHTRACE_MODULES=1` also prints the load address of
 each module, for addr2line. Build it in the container:
-`gcc -shared -fPIC -o build-tron-arm64/crashtrace.so docker/linux/crashtrace.c`.
+`gcc -shared -fPIC -o build-tron-arm64/crashtrace.so platform/linux/crashtrace.c`.
 
 ## dxvk-native patches
 

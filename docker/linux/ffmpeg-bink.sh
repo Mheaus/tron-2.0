@@ -4,7 +4,7 @@
 # libavutil, with only the Bink demuxer and the Bink video and audio decoders.
 # The result is LGPL 2.1 or later: no --enable-gpl, no --enable-nonfree, shared libraries only.
 # The Dockerfile and cmake/macos-deps.cmake use this script.
-# --wasm (in the emsdk image, web/scripts/container-build.sh): one Emscripten side module,
+# --wasm (in the emsdk image, platform/web/scripts/container-build.sh): one Emscripten side module,
 # <prefix>/lib/libffmpeg-bink.so, which the browser engine loads as a separate file.
 set -euo pipefail
 

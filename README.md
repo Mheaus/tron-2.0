@@ -25,9 +25,9 @@ Read [docs/building.md](docs/building.md) first. Short version:
 
 | Platform | Build | Run |
 |---|---|---|
-| Linux (Docker) | `docker build` of `docker/linux`, then CMake and Ninja in the container | `docker/linux/tron-play.sh start`, then <http://localhost:6080/vnc.html> |
-| macOS | `cmake -S . -B build-macos -G Ninja -DCMAKE_BUILD_TYPE=Release && ninja -C build-macos` | `tools/macos/tron-rundir.sh`, then `./Lithtech` in the run dir, or `tools/macos/tron-app.sh` for a `Tron.app` |
-| Browser | `web/build.sh` | `web/run/serve-host.sh`, or the headless harness `web/run/boot-browser.sh` |
+| Linux (Docker) | `docker build` of `docker/linux`, then CMake and Ninja in the container | `platform/linux/tron-play.sh start`, then <http://localhost:6080/vnc.html> |
+| macOS | `cmake -S . -B build-macos -G Ninja -DCMAKE_BUILD_TYPE=Release && ninja -C build-macos` | `platform/macos/tron-rundir.sh`, then `./Lithtech` in the run dir, or `platform/macos/tron-app.sh` for a `Tron.app` |
+| Browser | `platform/web/build.sh` | `platform/web/run/serve-host.sh`, or the headless harness `platform/web/run/boot-browser.sh` |
 
 ## Documentation
 
@@ -44,14 +44,19 @@ Read [docs/building.md](docs/building.md) first. Short version:
 
 | Folder | Content |
 |---|---|
-| `runtime/`, `libs/`, `sdk/inc/` | The LithTech engine, its libraries and its SDK headers |
-| `runtime/render_a/src/sys/gles/` | The Direct3D 9 subset on OpenGL ES 3 (macOS and WebGL 2) |
-| `NOLF2/` | The Tron game code: `*/TRON/` folders and the shared game code |
-| `docker/linux/` | The Linux image, its dxvk-native patches and the run scripts |
-| `web/` | The browser port: engine glue, CMake toolchain, page and test harness |
+| `engine/runtime/`, `engine/libs/`, `engine/sdk/` | The LithTech engine, its libraries and its SDK headers |
+| `game/shared/` | Game code of the client and the server modules, the save version list |
+| `game/client/`, `game/client/base/` | The client module (`libCShell`): the Tron code, and in `base/` the NOLF2 classes it builds on |
+| `game/server/`, `game/server/base/` | The server module (`libObject`): the Tron code, and in `base/` the NOLF2 classes it builds on |
+| `game/clientfx/` | The ClientFX module (`libClientFx`) |
+| `game/res/` | The string tables of the client and server resource modules (`libCRes`, `libSRes`) |
+| `platform/gles/` | The Direct3D 9 subset on OpenGL ES 3 (macOS and WebGL 2) |
+| `platform/linux/` | The Linux run scripts (in the Docker image) and the crash tracer |
+| `platform/macos/` | The macOS run dir and application bundle |
+| `platform/web/` | The browser port: engine glue, CMake toolchain, page and test harness |
+| `docker/linux/` | The Linux build image, its dxvk-native patches and the FFmpeg build script |
 | `tools/build/` | Build helpers: the git commit of a build, the save version check |
 | `tools/test/` | The test bot driver and the animation checks |
-| `tools/macos/` | The macOS run dir and application bundle |
 | `tests/` | Unit tests of the Linux build (string tables, registry, random numbers) |
 
 ## Licences
@@ -59,13 +64,13 @@ Read [docs/building.md](docs/building.md) first. Short version:
 - **Engine and game code.** The source comes from what the earlier fork called "the apparent GPL
   release of the Jupiter Ex engine before Touchdown Entertainment disappeared": the PC Enterprise
   Edition, build 69, with the game code of Tron 2.0 and No One Lives Forever 2. The repository has no
-  licence file for this code. `sdk/Legal.txt` holds the original notices. LithTech is a
+  licence file for this code. `engine/sdk/Legal.txt` holds the original notices. LithTech is a
   trademark of LithTech, Inc. Tron is a trademark of Disney.
 - **FFmpeg.** The startup movies use FFmpeg 9.1 with the Bink decoders only, under the LGPL 2.1 or
   later, built as shared libraries without `--enable-gpl` or `--enable-nonfree`
   (`docker/linux/ffmpeg-bink.sh`). The build downloads the release tarball and checks its hash; the
   repository holds no FFmpeg code. Ship its `COPYING.LGPLv2.1` with the libraries.
-- **Other code.** zlib and FreeType 2.0.1 (`libs/zlib`, `runtime/ui/src/freetype-2.0.1`) keep their
+- **Other code.** zlib and FreeType 2.0.1 (`engine/libs/zlib`, `engine/runtime/ui/src/freetype-2.0.1`) keep their
   own licences. The submodules nlohmann/json and cppcodec are MIT. The builds download the
   dxvk-native headers (zlib licence), the Khronos headers and ANGLE (BSD) at pinned versions.
 
@@ -74,7 +79,7 @@ Read [docs/building.md](docs/building.md) first. Short version:
 - **Monolith Productions** made Tron 2.0 and the LithTech engine.
 - **James Lacey** put the engine and game sources of the LithTech release on CMake.
 - **Rene "Katana Steel" Kjellerup** ported the engine to Linux (the `Katana-Steel/lithtech` fork:
-  the JSON registry, the string tables of `libs/DynRes`, the Linux stubs).
+  the JSON registry, the string tables of `engine/libs/DynRes`, the Linux stubs).
 - **Rohit Nirmal** made the Direct3D 9 renderer run on dxvk-native.
 - **Kyle "MWisBest" Repinski** worked on the NOLF2 data and the engine.
 - This repository (`Mheaus/tron-2.0`) continues that fork as a port of Tron 2.0 only. The git history keeps all of

@@ -11,16 +11,16 @@ on WebGL, `StretchRect` draws a full-screen triangle instead (`73158ef8`). `LT_G
 `env=LT_GL_BLIT=1`) puts the blit back, to test a Chrome fix:
 
 ```sh
-PAGE_QUERY='env=LT_GL_BLIT=1' web/run/boot-host.sh 40 movies   # the movie shots are black while the bug exists
+PAGE_QUERY='env=LT_GL_BLIT=1' platform/web/run/boot-host.sh 40 movies   # the movie shots are black while the bug exists
 ```
 
 ## Repro
 
-- Page: `web/run/blit-probe/` (no game data). Runner: `web/run/blit-probe-host.mjs`, which starts the installed
+- Page: `platform/web/run/blit-probe/` (no game data). Runner: `platform/web/run/blit-probe-host.mjs`, which starts the installed
   Chrome in the background with its own profile. It prints, per variant, the pixel that `readPixels` returns
   from the canvas, and the colour of an element screenshot:
   ```sh
-  PLAYWRIGHT_DIR=<folder above node_modules/playwright>/ node web/run/blit-probe-host.mjs
+  PLAYWRIGHT_DIR=<folder above node_modules/playwright>/ node platform/web/run/blit-probe-host.mjs
   ```
 - The page can also be opened by hand from any static server: each canvas must be red.
 
@@ -82,4 +82,4 @@ read framebuffer (ANGLE Metal)
 
 So the blit to the default framebuffer seems to read `back` without the pending write of the first blit.
 
-Attached: a page with the variants (the content of `web/run/blit-probe/`).
+Attached: a page with the variants (the content of `platform/web/run/blit-probe/`).

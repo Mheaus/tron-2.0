@@ -45,14 +45,14 @@ endif()
 set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY BOTH)
 cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL include "${LITHTECH_WEB_DIR}/main-module.cmake")
 
-# pkg-config files for the OpenAL headers (web/engine/web_al.cpp implements the functions) and the wasm build of mpg123.
+# pkg-config files for the OpenAL headers (platform/web/engine/web_al.cpp implements the functions) and the wasm build of mpg123.
 if(NOT MPG123_PREFIX)
-  message(FATAL_ERROR "Set MPG123_PREFIX to a wasm build of mpg123 (see web/scripts/container-build.sh).")
+  message(FATAL_ERROR "Set MPG123_PREFIX to a wasm build of mpg123 (see platform/web/scripts/container-build.sh).")
 endif()
 configure_file("${LITHTECH_WEB_DIR}/pkgconfig/openal.pc.in" "${CMAKE_BINARY_DIR}/pkgconfig/openal.pc" @ONLY)
 configure_file("${LITHTECH_WEB_DIR}/pkgconfig/libmpg123.pc.in" "${CMAKE_BINARY_DIR}/pkgconfig/libmpg123.pc" @ONLY)
 if(NOT DXVK_NATIVE_PREFIX)
-  message(FATAL_ERROR "Set DXVK_NATIVE_PREFIX to the dxvk-native source tree (see web/scripts/container-build.sh).")
+  message(FATAL_ERROR "Set DXVK_NATIVE_PREFIX to the dxvk-native source tree (see platform/web/scripts/container-build.sh).")
 endif()
 configure_file("${LITHTECH_WEB_DIR}/pkgconfig/dxvk-d3d9.pc.in" "${CMAKE_BINARY_DIR}/pkgconfig/dxvk-d3d9.pc" @ONLY)
 set(ENV{PKG_CONFIG_PATH} "${CMAKE_BINARY_DIR}/pkgconfig")

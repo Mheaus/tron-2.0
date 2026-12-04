@@ -1,4 +1,4 @@
-// Dev only (web/run/safari-host.mjs): fills OPFS as a folder pick does, from the 127.0.0.1 server,
+// Dev only (platform/web/run/safari-host.mjs): fills OPFS as a folder pick does, from the 127.0.0.1 server,
 // for a browser that no script can drive through the folder picker. Then it opens ?next.
 //   ?remove removes the copy and the IndexedDB player data instead.
 const query = new URLSearchParams(location.search);

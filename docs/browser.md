@@ -15,18 +15,18 @@ Playwright that `PLAYWRIGHT_DIR` points to.
 ## Build
 
 ```sh
-web/build.sh            # configure on the first run, then build
-web/build.sh clean      # empty the build tree first
+platform/web/build.sh            # configure on the first run, then build
+platform/web/build.sh clean      # empty the build tree first
 ```
 
 - **Image and volumes:** `emscripten/emsdk:7.0.1-arm64`.
   - The build tree is in the Docker volume `web-engine-build` (`/build`), or in `WEB_BUILD_VOLUME`.
   - The Emscripten cache is in `web-engine-emcache`, the dependencies in `web-engine-deps`.
-- **Dependencies:** `web/scripts/container-build.sh` builds them once:
-  - mpg123 1.33.7 for wasm (`web/scripts/fetch-mpg123.sh`);
+- **Dependencies:** `platform/web/scripts/container-build.sh` builds them once:
+  - mpg123 1.33.7 for wasm (`platform/web/scripts/fetch-mpg123.sh`);
   - FFmpeg 9.1 with the Bink decoders only, as one side module (`docker/linux/ffmpeg-bink.sh --wasm`, see the movies below);
   - the Direct3D 9 headers of dxvk-native `native-1.9.2b` (headers only, sha256 checked).
-- **Options** (environment variables of `web/build.sh`):
+- **Options** (environment variables of `platform/web/build.sh`):
 
   | Variable | Default | Effect |
   |---|---|---|
@@ -37,7 +37,7 @@ web/build.sh clean      # empty the build tree first
   | `WEB_SAFE_HEAP` | `OFF` | `-sSAFE_HEAP=2`: stops on null and out-of-bounds accesses |
   | `WEB_LINE_TABLES` | `OFF` | DWARF line tables for `emsymbolizer` |
 
-- **Native check:** `web/scripts/linux-check.sh` builds the Linux version (DXVK) in the
+- **Native check:** `platform/web/scripts/linux-check.sh` builds the Linux version (DXVK) in the
   `lithtech-tron-build` image, in the volume `web-engine-linux-build`.
 
 Outputs in `/build` (release `-O3`):
@@ -47,9 +47,9 @@ Outputs in `/build` (release `-O3`):
 | `OUT/Lithtech.wasm` | engine, `MAIN_MODULE=2`, with CRes, `LIB_D3DRender` and the GL ES shim | 3.01 MB | 992 KB | 744 KB |
 | `OUT/Lithtech.mjs` | ES module, factory `createLithtech()` | 357 KB | 78 KB | 66 KB |
 | `OUT/libffmpeg-bink.so` | side module: FFmpeg, Bink demuxer and decoders (LGPL 2.1 or later) | 1.15 MB | – | 345 KB |
-| `NOLF2/ClientShellDLL/TRON/libCShell.so` | side module | 3.16 MB | 919 KB | 673 KB |
-| `NOLF2/ObjectDLL/TRON/libObject.lto` | side module | 4.39 MB | 1.22 MB | 870 KB |
-| `NOLF2/ClientFxDLL/libClientFx.fxd` | side module | 255 KB | 70 KB | 54 KB |
+| `game/client/libCShell.so` | side module | 3.16 MB | 919 KB | 673 KB |
+| `game/server/libObject.lto` | side module | 4.39 MB | 1.22 MB | 870 KB |
+| `game/clientfx/libClientFx.fxd` | side module | 255 KB | 70 KB | 54 KB |
 
 ## Startup movies
 
@@ -57,22 +57,22 @@ The three logos (`Movies/*.bik`) play before the main menu, as in retail Tron.
 - The page copies `Movies/*.bik` (6 MB) into OPFS with the archives. Without them, the game goes to the menu and the log says so.
 - `OUT/libffmpeg-bink.so` decodes them. It is a separate side module that the engine loads from its own folder, so it can be replaced: the engine wasm holds no FFmpeg code. Ship `OUT/libffmpeg-bink.COPYING.LGPLv2.1` beside it, and point to the FFmpeg source: the tarball URL and checksum in `docker/linux/ffmpeg-bink.sh`.
 - Sound: `web_al.cpp` streams the queued buffers to the page, which plays them one after the other. Before a user gesture the page audio does not run, so the movies play silent.
-- On WebGL, the GL shim's `StretchRect` draws instead of `glBlitFramebuffer`: Chrome on ANGLE Metal lost a blit into the back buffer at the next `Present`. `env=LT_GL_BLIT=1` uses the blit again; the repro and the bug text are in [`web/ANGLE-BLIT-BUG.md`](../web/ANGLE-BLIT-BUG.md).
+- On WebGL, the GL shim's `StretchRect` draws instead of `glBlitFramebuffer`: Chrome on ANGLE Metal lost a blit into the back buffer at the next `Present`. `env=LT_GL_BLIT=1` uses the blit again; the repro and the bug text are in [`platform/web/ANGLE-BLIT-BUG.md`](../platform/web/ANGLE-BLIT-BUG.md).
 - The harness starts every scenario with `+DisableMovies 1`, except `movies`.
 
 ## Run
 
 ```sh
-web/run/boot-browser.sh 75 [scenario]   # headless Chromium, engine in a module Worker
+platform/web/run/boot-browser.sh 75 [scenario]   # headless Chromium, engine in a module Worker
 # Node has no WebGL: build the null renderer in its own volume, then boot it.
-WEB_NULL_RENDER=ON WEB_BUILD_VOLUME=web-engine-build-null web/build.sh
-WEB_BUILD_VOLUME=web-engine-build-null web/run/boot-node.sh 75
+WEB_NULL_RENDER=ON WEB_BUILD_VOLUME=web-engine-build-null platform/web/build.sh
+WEB_BUILD_VOLUME=web-engine-build-null platform/web/run/boot-node.sh 75
 ```
 
 - The retail install is `~/games/tron2` (set `TRON_GAME_DIR` to change it). It is mounted
   read-only. The page server listens on 127.0.0.1 inside the container; no port is published.
-- `boot-browser.mjs` runs a scenario from `web/run/scenarios.mjs`. A step waits for a log line, presses keys, clicks a point of the canvas or the overlay, or takes a screenshot.
-- The log and the screenshots go to `web/run/out/<scenario>/`.
+- `boot-browser.mjs` runs a scenario from `platform/web/run/scenarios.mjs`. A step waits for a log line, presses keys, clicks a point of the canvas or the overlay, or takes a screenshot.
+- The log and the screenshots go to `platform/web/run/out/<scenario>/`.
 
 | Scenario | What it shows |
 |---|---|
@@ -109,16 +109,16 @@ WEB_BUILD_VOLUME=web-engine-build-null web/run/boot-node.sh 75
   so do not measure frame rates with it (it costs about 18 ms per frame in `m01-01`).
 
 Tests that need a person (Safari, a real mouse, headphones, a weak GPU, the native build) are in
-[`browser-manual-tests.md`](browser-manual-tests.md). `web/run/serve-host.sh [port]` serves the build on 127.0.0.1 for them.
+[`browser-manual-tests.md`](browser-manual-tests.md). `platform/web/run/serve-host.sh [port]` serves the build on 127.0.0.1 for them.
 
 ### On the Mac GPU (host browsers)
 
 ```sh
 export PLAYWRIGHT_DIR=<folder above node_modules/playwright>/   # Playwright 1.63.0; keep the last slash
-web/run/boot-host.sh 60 m0101-perf                    # installed Chrome, headed, in the background
-HOST_BROWSER=firefox web/run/boot-host.sh 60 menu-gl  # installed Firefox over WebDriver BiDi
-node web/run/safari-host.mjs /tmp/web-engine-host-build ~/games/tron2 75 /tmp/safari.log
-node web/run/probe-host.mjs Safari 2600               # what a browser offers, no gesture needed
+platform/web/run/boot-host.sh 60 m0101-perf                    # installed Chrome, headed, in the background
+HOST_BROWSER=firefox platform/web/run/boot-host.sh 60 menu-gl  # installed Firefox over WebDriver BiDi
+node platform/web/run/safari-host.mjs /tmp/web-engine-host-build ~/games/tron2 75 /tmp/safari.log
+node platform/web/run/probe-host.mjs Safari 2600               # what a browser offers, no gesture needed
 ```
 
 - `boot-host.sh` copies the build out of the volume to `/tmp/web-engine-host-build` and serves it on
@@ -126,7 +126,7 @@ node web/run/probe-host.mjs Safari 2600               # what a browser offers, n
   - Chrome starts with `open -g` and its own profile (`/tmp/web-engine-chrome-profile`), so it does not take the focus. It starts with `--mute-audio` unless `HOST_AUDIO=1`.
   - Firefox takes the focus unless `HEADLESS=1`. Headless Firefox on a Mac still uses the GPU.
   - WebDriver BiDi has no folder upload, so for Firefox the harness picks the files one by one.
-- `safari-host.mjs` fills Safari's OPFS from the 11 needed retail files (`web/run/dev/seed.html`), because
+- `safari-host.mjs` fills Safari's OPFS from the 11 needed retail files (`platform/web/run/dev/seed.html`), because
   no script can use Safari's folder picker. At the end it sends the game tab to the cleanup page,
   which removes the copy and the player data.
 - A window without focus gets no pointer lock. Scenarios that play need the screen
@@ -162,9 +162,9 @@ node web/run/probe-host.mjs Safari 2600               # what a browser offers, n
 
 ```sh
 CHROMIUM_ARGS='--use-angle=swiftshader --enable-unsafe-swiftshader --force-device-scale-factor=1' \
-  HOST_WINDOW=800,600 BROWSER_PROFILE=/tmp/web-engine-chrome-sw web/run/boot-host.sh 150 m0101-cpu
+  HOST_WINDOW=800,600 BROWSER_PROFILE=/tmp/web-engine-chrome-sw platform/web/run/boot-host.sh 150 m0101-cpu
 # Two Chromes at the same time, one per setting (profiles /tmp/web-engine-chrome-ab-{a,b}):
-CHROMIUM_ARGS=... web/run/ab-host.sh 150 m0101-cpu '' 'env=LT_GL_NO_UP_POOL=1'
+CHROMIUM_ARGS=... platform/web/run/ab-host.sh 150 m0101-cpu '' 'env=LT_GL_NO_UP_POOL=1'
 ```
 
 - The log names the renderer: `d3dgl: GPU ... SwiftShader Device ...`.
@@ -184,7 +184,7 @@ CHROMIUM_ARGS=... web/run/ab-host.sh 150 m0101-cpu '' 'env=LT_GL_NO_UP_POOL=1'
 `SERVE_NO_BR=1` makes the server ignore the brotli copies. The `load-time` scenario stops at the main menu.
 
 `PAGE_QUERY` adds parameters to the scenario's query, for example
-`PAGE_QUERY='env=LT_DEBUG_GL=1' web/run/boot-host.sh 60 m0102-perf`.
+`PAGE_QUERY='env=LT_DEBUG_GL=1' platform/web/run/boot-host.sh 60 m0102-perf`.
 
 Test hooks, each logged: `self.lithtechPersistCheck()` (compares the Worker's `/persist` with IndexedDB),
 `self.lithtechConsole('<command>')` (the engine runs a console command before its next frame), `?syncmodules`,
@@ -194,15 +194,15 @@ The build writes a brotli copy (`.br`) of each page file; `serve.mjs` sends it w
 
 ## How it works
 
-**Page and Worker** (`web/run/browser/`):
+**Page and Worker** (`platform/web/run/browser/`):
 - **Start:** `page.mjs` transfers the canvas to `engine-worker.mjs` and starts the Worker. It starts from the folder pick, or from the "Start with the files copied on an earlier visit" button.
-- **Input** (`input.mjs`, `web/engine/web_input.cpp`):
+- **Input** (`input.mjs`, `platform/web/engine/web_input.cpp`):
   - A ring carries keys (SDL scancodes from `KeyboardEvent.code`, so by physical position, as the engine binds them), text, buttons with their position, and "release all".
   - It also carries the character of each key position on the player's layout. The engine puts it in SDL's keymap, so the Configure screen shows the layout's key names (`Z`, `Q`, `M`, `Ù` on French AZERTY). Chrome gives the whole layout with `navigator.keyboard.getLayoutMap()`; other browsers learn a key at its first unshifted press. The digit row stays digits. Mouse motion and the wheel are summed in accumulators.
   - The engine drains it once per frame into SDL's event queue (`SDL_SendKeyboardKey`, `SDL_PushEvent`).
   - The engine asks for pointer lock when `CursorCenter` is 1 (play) and frees it in menus. A "Click to resume" overlay shows while the lock is wanted and missing.
   - The page prevents the browser keys while the game has focus. Ctrl+W can only be asked about (`beforeunload`).
-- **Sound** (`audio.mjs`, `web/engine/web_al.cpp`):
+- **Sound** (`audio.mjs`, `platform/web/engine/web_al.cpp`):
   - The 21 OpenAL functions that the engine uses are implemented in the Worker. Each frame, their commands go to the page in one message.
   - The page plays them with Web Audio. It reports ended sounds through a SharedArrayBuffer.
   - Without the page bridge (Node), there is no sound device.
@@ -212,13 +212,13 @@ The build writes a brotli copy (`.br`) of each page file; `serve.mjs` sends it w
   - **Registry:** in the browser build it is written after each change, because the static destructors never run.
 
 **Engine:**
-- **Render path:** the D3D9 code path (`USE_DXVK`), compiled against the dxvk-native headers. `LIB_D3DRender` runs on the GL ES 3 shim of `runtime/render_a/src/sys/gles` (the macOS renderer). Its platform seam has a WebGL 2 version, `d3d9_gles_platform_web.cpp`.
+- **Render path:** the D3D9 code path (`USE_DXVK`), compiled against the dxvk-native headers. `LIB_D3DRender` runs on the GL ES 3 shim of `platform/gles` (the macOS renderer). Its platform seam has a WebGL 2 version, `d3d9_gles_platform_web.cpp`.
   - The Worker maps `#canvas` to the `OffscreenCanvas` with `specialHTMLTargets`.
   - The browser shows a frame when the Worker returns from `emscripten_set_main_loop`.
 - **Modules:**
   - CShell, Object and ClientFx are side modules, linked with `-Wl,-Bsymbolic`. Each library appears once on a side module's link line, because Emscripten links them with `--whole-archive`.
-  - The engine is a `MAIN_MODULE=2`. Its export list (`/build/web/main-exports.json`, from `web/scripts/side_imports.py`) holds what the side modules import, plus `__stack_pointer`. Without it, `wasm-metadce` drops that export in a release link.
-- **Module reset** (`web/engine/web_reload.*`, `linux/ltlibraryloader.cpp`): `dlclose` does nothing in Emscripten, so at the last close of a side module the loader does what a native `dlclose`/`dlopen` does:
+  - The engine is a `MAIN_MODULE=2`. Its export list (`/build/platform/web/main-exports.json`, from `platform/web/scripts/side-imports.mjs`) holds what the side modules import, plus `__stack_pointer`. Without it, `wasm-metadce` drops that export in a release link.
+- **Module reset** (`platform/web/engine/web_reload.*`, `linux/ltlibraryloader.cpp`): `dlclose` does nothing in Emscripten, so at the last close of a side module the loader does what a native `dlclose`/`dlopen` does:
   1. it runs the module's static destructors (`__cxa_atexit` entries recorded per `__dso_handle`);
   2. it restores the module's data segments and zeroes its bss;
   3. at the next open, it applies the data relocations and runs the constructors again.

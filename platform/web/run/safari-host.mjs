@@ -3,7 +3,7 @@
 //   PAGE_PORT=<port> node safari-host.mjs --cleanup
 // - serves the build, the page and, for the dev seed only, the 11 retail files that the engine needs,
 //   on 127.0.0.1;
-// - opens Safari in the background on web/run/dev/seed.html, which copies them into OPFS and then
+// - opens Safari in the background on platform/web/run/dev/seed.html, which copies them into OPFS and then
 //   opens the game page with ?autostart&logpost;
 // - writes what the pages post to /log; at the end its /log answer sends the game tab to the cleanup
 //   page, which removes the OPFS copy and the player data. That tab stays open on the cleanup page.

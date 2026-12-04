@@ -6,7 +6,7 @@
 # tron-linux. --fix moves the lines that the base does not have to the end.
 set -uo pipefail
 cd "$(dirname "$0")/../.." || exit 1
-list=NOLF2/Shared/TRON/TronSaveVersionList.h
+list=game/shared/TronSaveVersionList.h
 first=72
 base=tron-linux
 fix=0

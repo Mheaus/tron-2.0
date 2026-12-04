@@ -364,7 +364,7 @@ export const SCENARIOS = {
   },
 
   // Host only (boot-host.sh), and it needs the screen for about a minute: real OS input in m01-01.
-  // - pointer lock with mouse deltas from web/run/mac/mouse-delta (built to /tmp/web-engine-mouse-delta);
+  // - pointer lock with mouse deltas from platform/web/run/mac/mouse-delta (built to /tmp/web-engine-mouse-delta);
   // - Cmd+W must show the beforeunload prompt;
   // - fullscreen: a control without Keyboard Lock (Escape must leave), then the page button
   //   (Escape must stay with the game).
