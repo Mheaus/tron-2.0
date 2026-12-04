@@ -26,7 +26,9 @@ The first CMake run downloads pinned files and checks their SHA-256 (`cmake/maco
   CMake copies both files to `build-macos/OUT`, next to `Lithtech`.
 - the FFmpeg 9.1 source (`ffmpeg.org`), for the startup movies. CMake builds it once with
   `docker/linux/ffmpeg-bink.sh` (a few minutes) into `build-macos/_deps/ffmpeg-bink`, and copies
-  `libavformat`, `libavcodec` and `libavutil` to `build-macos/OUT`. See [Startup movies](#startup-movies).
+  `libavformat`, `libavcodec` and `libavutil` to `build-macos/OUT`. FFmpeg keeps its configure line in the
+  libraries, so the build uses the neutral `--prefix=/opt/ffmpeg-bink` and installs with a `DESTDIR`. A build folder
+  from before this change builds FFmpeg again once. See [Startup movies](#startup-movies).
 
 ## Build
 

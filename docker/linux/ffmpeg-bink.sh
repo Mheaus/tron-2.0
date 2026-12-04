@@ -4,6 +4,9 @@
 # libavutil, with only the Bink demuxer and the Bink video and audio decoders.
 # The result is LGPL 2.1 or later: no --enable-gpl, no --enable-nonfree, shared libraries only.
 # The Dockerfile and cmake/macos-deps.cmake use this script.
+# With FFMPEG_BINK_DESTDIR set, "make install" copies the files to $FFMPEG_BINK_DESTDIR<prefix>.
+# FFmpeg keeps its configure line, with <prefix>, in the libraries (avutil_configuration()).
+# A build in a personal folder must use a neutral <prefix> and FFMPEG_BINK_DESTDIR.
 # --wasm (in the emsdk image, platform/web/scripts/container-build.sh): one Emscripten side module,
 # <prefix>/lib/libffmpeg-bink.so, which the browser engine loads as a separate file.
 set -euo pipefail
@@ -72,6 +75,6 @@ esac
   --enable-demuxer=bink --enable-decoder=bink,binkaudio_rdft,binkaudio_dct \
   "${extra[@]}"
 make -j"$(getconf _NPROCESSORS_ONLN)"
-make install
-mkdir -p "$prefix/share/ffmpeg"
-cp COPYING.LGPLv2.1 "$prefix/share/ffmpeg/COPYING.LGPLv2.1"
+make install DESTDIR="${FFMPEG_BINK_DESTDIR:-}"
+mkdir -p "${FFMPEG_BINK_DESTDIR:-}$prefix/share/ffmpeg"
+cp COPYING.LGPLv2.1 "${FFMPEG_BINK_DESTDIR:-}$prefix/share/ffmpeg/COPYING.LGPLv2.1"

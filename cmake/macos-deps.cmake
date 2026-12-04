@@ -94,15 +94,29 @@ set(ANGLE_GLESV2_LIBRARY "${_angle_out}/libGLESv2.dylib")
 
 # FFmpeg with the Bink decoders only (LGPL 2.1 or later, shared libraries), for the startup movies.
 # docker/linux/ffmpeg-bink.sh downloads the pinned release, checks it and builds it.
+# The libraries keep the configure line, so FFmpeg is configured with the neutral prefix of the
+# Linux image and installed with a DESTDIR. The stamp file marks an install of this kind:
+# without it, CMake builds FFmpeg again.
 set(FFMPEG_BINK_PREFIX "${LT_DEPS_DIR}/ffmpeg-bink" CACHE PATH "Install folder of the FFmpeg Bink build")
-if(NOT EXISTS "${FFMPEG_BINK_PREFIX}/lib/libavformat.dylib")
+set(_ffmpeg_configure_prefix "/opt/ffmpeg-bink")
+set(_ffmpeg_stamp "${FFMPEG_BINK_PREFIX}/share/ffmpeg/configure-prefix")
+if(NOT EXISTS "${FFMPEG_BINK_PREFIX}/lib/libavformat.dylib" OR NOT EXISTS "${_ffmpeg_stamp}")
   message(STATUS "Building FFmpeg (Bink decoders only) in ${FFMPEG_BINK_PREFIX}")
-  execute_process(COMMAND bash "${CMAKE_SOURCE_DIR}/docker/linux/ffmpeg-bink.sh"
-      "${FFMPEG_BINK_PREFIX}" "${LT_DEPS_DIR}/ffmpeg-bink-build"
+  string(FIND "${FFMPEG_BINK_PREFIX}/" "${LT_DEPS_DIR}/" _in_deps)
+  if(EXISTS "${FFMPEG_BINK_PREFIX}" AND NOT _in_deps EQUAL 0)
+    message(FATAL_ERROR "${FFMPEG_BINK_PREFIX} has no ${_ffmpeg_stamp}: remove the folder or build FFmpeg there with docker/linux/ffmpeg-bink.sh")
+  endif()
+  set(_ffmpeg_destdir "${LT_DEPS_DIR}/ffmpeg-bink-destdir")
+  file(REMOVE_RECURSE "${_ffmpeg_destdir}" "${FFMPEG_BINK_PREFIX}")
+  execute_process(COMMAND ${CMAKE_COMMAND} -E env "FFMPEG_BINK_DESTDIR=${_ffmpeg_destdir}"
+      bash "${CMAKE_SOURCE_DIR}/docker/linux/ffmpeg-bink.sh" "${_ffmpeg_configure_prefix}" "${LT_DEPS_DIR}/ffmpeg-bink-build"
     RESULT_VARIABLE _r OUTPUT_FILE "${LT_DEPS_DIR}/ffmpeg-bink-build.log" ERROR_FILE "${LT_DEPS_DIR}/ffmpeg-bink-build.log")
   if(NOT _r EQUAL 0)
     message(FATAL_ERROR "FFmpeg build failed, see ${LT_DEPS_DIR}/ffmpeg-bink-build.log")
   endif()
+  file(RENAME "${_ffmpeg_destdir}${_ffmpeg_configure_prefix}" "${FFMPEG_BINK_PREFIX}")
+  file(REMOVE_RECURSE "${_ffmpeg_destdir}")
+  file(WRITE "${_ffmpeg_stamp}" "${_ffmpeg_configure_prefix}\n")
 endif()
 # The dylibs have the install name @rpath/libX.N.dylib. Lithtech finds them next to itself.
 file(GLOB _ffmpeg_dylibs "${FFMPEG_BINK_PREFIX}/lib/libav*.[0-9]*.dylib")
