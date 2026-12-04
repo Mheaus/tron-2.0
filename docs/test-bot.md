@@ -85,7 +85,7 @@ commands and waits for the result of each one. It stops at the first failure and
 node tools/test/testbot.mjs --rundir /tmp/run --world m01-01 --out /tmp/out script.txt
 ```
 
-`--attach <command file>` drives a game that runs already, `--timescale <n>` speeds the game up, and
+`--attach <command file>` drives a game that runs already, `--rez <folder>` mounts one more resource tree (a sandbox world of `tools/world`, with `--world worlds/sandbox/box`), `--timescale <n>` speeds the game up, and
 `--docker arm64|amd64` runs the Linux build in its Docker image (`platform/linux/tron-bot.sh`; the logs go
 to `<build dir>/bot-<script name>`). To start from a save, start a world and use `load`. On Linux with
 lavapipe (about 15 fps), use TimeScale 1: at 2, a lift ride can drop the player. The script also takes the driver lines `wait-for log <regex>`,

@@ -4,7 +4,9 @@
 // usage: testbot.mjs [options] <script.txt>
 //   --rundir <dir>     the run dir of the game (default: LT_RUNDIR, else build-macos/rundir of this repository)
 //   --out <dir>        the directory of the logs (default: /tmp/testbot-<script name>)
-//   --world <name>     start this world of retailsingleplayer, for example m01-01
+//   --world <name>     start this world of retailsingleplayer, for example m01-01, or a world path with a "/"
+//                      (for example worlds/sandbox/box)
+//   --rez <dir>        one more resource tree after the retail ones: a .rez file or a folder (a sandbox world)
 //   --attach <file>    do not start a game: send the commands to the command file of a running bot
 //   --timescale <n>    +TimeScale (default 1)
 //   --keep             keep the game running at the end
@@ -81,7 +83,8 @@ if (!opts.attach) {
   };
   const args = ["-rez", "GameDLL.rez", "-rez", "Gamep3.rez", "-rez", "Gamep4.rez", "-rez", "gamep5.rez", "-rez", "gamep6.rez",
     "+TimeScale", opts.timescale, "+DisableMovies", "1"];
-  if (opts.world) args.push("+runworld", "worlds/retailsingleplayer/" + opts.world);
+  if (opts.rez) args.splice(10, 0, "-rez", resolve(opts.rez));
+  if (opts.world) args.push("+runworld", opts.world.includes("/") ? opts.world : "worlds/retailsingleplayer/" + opts.world);
   const logFd = openSync(gameLog, "w");
   let [exe, ...exeArgs] = opts.exe.split(" ");
   if (DOCKER_BUILD) {
