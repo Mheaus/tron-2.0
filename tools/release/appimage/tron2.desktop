@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Tron 2.0
+Comment=Tron 2.0 port. It needs your own Tron 2.0 game files.
+Exec=tron2
+Icon=tron2
+Terminal=false
+Categories=Game;ActionGame;
