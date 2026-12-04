@@ -7,6 +7,8 @@
 set -uo pipefail
 cd "$(dirname "$0")/../.." || exit 1
 list=game/shared/TronSaveVersionList.h
+# The path of the list before the move to game/ (2026-12-04), for a base ref older than the move.
+old_list=NOLF2/Shared/TRON/TronSaveVersionList.h
 first=72
 base=tron-linux
 fix=0
@@ -20,7 +22,7 @@ done
 # Prints the entries of the list on stdin, one per line, without spaces at the end.
 entries() { grep -E '^[[:space:]]*TRON_SAVE_VERSION\(' | sed -E 's/[[:space:]]+$//'; }
 
-if ! base_file=$(git show "$base:$list" 2>/dev/null); then
+if ! base_file=$(git show "$base:$list" 2>/dev/null) && ! base_file=$(git show "$base:$old_list" 2>/dev/null); then
     echo "error: $base has no $list" >&2
     exit 1
 fi
