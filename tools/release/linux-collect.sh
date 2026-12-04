@@ -9,6 +9,7 @@ set -euo pipefail
 build=$1
 out=$2
 mkdir -p "$out/bin" "$out/game/Game" "$out/lib" "$out/share"
+out=$(cd "$out" && pwd)
 cp "$build/OUT/Lithtech" "$out/bin/"
 cp "$build/game/res/client/libCRes.so" "$build/game/res/server/libSRes.so" "$build/game/client/libCShell.so" \
   "$build/engine/libs/ServerDir/libServerDir.so" "$out/game/"
