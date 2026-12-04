@@ -6,6 +6,7 @@
 #include "AIButeMgr.h"
 #include "AITarget.h"
 #include "AINode.h"
+#include "AIVolume.h"
 #include "AIGoalAbstract.h"
 #include "AIGoalMgr.h"
 #include "AIGoalButeMgr.h"
@@ -360,6 +361,9 @@ std::string TestBotThreats::DescribeAIData(CPlayerObj* pPlayer, float fRadius)
 		const AMMO* a = pWeapon ? pWeapon->GetAmmoData() : LTNULL;
 		AppendF(s, "AI %s template=%s brain=%s state=%s", NameOf(pAI->m_hObject).c_str(), t ? t->szName : "-", b ? b->szName : "-",
 			pAI->GetState() ? pAI->GetState()->GetName() : "-");
+		LTVector vAI;
+		g_pLTServer->GetObjectPos(pAI->m_hObject, &vAI);
+		AppendF(s, " pos=%.0f,%.0f,%.0f volume=%s", vAI.x, vAI.y, vAI.z, pAI->GetCurrentVolume() ? ::ToString(pAI->GetCurrentVolume()->GetName()) : "-");
 		if (t) AppendF(s, " accuracy=%.2f defense=%.2f hp=%.0f run=%.0f", t->fAccuracy, t->fDefensePercentage, t->fHitPoints, t->fRunSpeed);
 		if (b)
 		{
