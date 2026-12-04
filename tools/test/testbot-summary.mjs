@@ -5,7 +5,8 @@
 // usage: testbot-summary.mjs <out dir>...
 //
 // Columns: result, game time at the end, deaths, path failures, grid fallbacks, hits on walks (count and health),
-// fights (count and health lost), the end reasons of the guard fights, cycle crashes and wins, and the failed lines.
+// fights (count and health lost), the end reasons of the guard fights, cycle crashes and wins, the use and download lines that
+// activated and how many of them did it on the first approach (no new stand, no failed pose), and the failed lines.
 import { existsSync, readFileSync } from "node:fs";
 
 const read = (p) => (existsSync(p) ? readFileSync(p, "utf8") : "");
@@ -34,6 +35,18 @@ function summarize(dir) {
   s.crashes = rides.filter((l) => /-> fail the cycle crashed/.test(l)).length;
   s.rides = rides.length;
   const fails = [...drv.matchAll(/^\[[\d.]+\] (s\S+) .*?-> fail (.*)$/gm)].map((m) => `${m[1]}: ${m[2].slice(0, 70)}`);
+  // A use is on the first approach if its command id logs no new stand of the aim sweep and no failed pose.
+  const uses = new Map();
+  for (const m of log.matchAll(/LTBOT (s\S+) start (use|download) /g)) uses.set(m[1], { ok: false, retry: false });
+  for (const m of log.matchAll(/LTBOT (s\S+) (info|ok) (.*)$/gm)) {
+    const u = uses.get(m[1]);
+    if (!u) continue;
+    if (m[2] === "ok" && /^(activated|downloaded)/.test(m[3])) u.ok = true;
+    if (/^(no target: try|pose \d+ fails|no activation pose left)/.test(m[3])) u.retry = true;
+  }
+  const done = [...uses.values()].filter((u) => u.ok);
+  s.uses = done.length;
+  s.firstApproach = done.filter((u) => !u.retry).length;
   s.fails = fails.length;
   s.lastFail = fails.length ? fails[fails.length - 1] : "";
   return s;
@@ -45,7 +58,7 @@ if (!dirs.length) {
   process.exit(2);
 }
 const rows = dirs.map((d) => summarize(d.replace(/\/$/, "").replace(/\.drv$/, "")));
-const cols = ["run", "result", "time", "deaths", "pathFails", "fallbacks", "walkHits", "walkHealth", "fights", "fightHealth", "shooterWalks", "crashes", "rides", "fails", "guard"];
+const cols = ["run", "result", "time", "deaths", "pathFails", "fallbacks", "walkHits", "walkHealth", "fights", "fightHealth", "shooterWalks", "crashes", "rides", "uses", "firstApproach", "fails", "guard"];
 console.log("| " + cols.join(" | ") + " |");
 console.log("|" + cols.map(() => "---").join("|") + "|");
 for (const r of rows) console.log("| " + cols.map((c) => r[c]).join(" | ") + " |");
