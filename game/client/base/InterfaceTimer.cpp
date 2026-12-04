@@ -17,8 +17,6 @@
 #include "iltclient.h"
 #include "InterfaceResMgr.h"
 
-static void BuildTimeString(char* aBuffer, int nTime);
-
 CInterfaceTimer::CInterfaceTimer() 
 {
 	m_fTime		= 0.0f;
@@ -57,18 +55,13 @@ void CInterfaceTimer::Draw()
 	// Draw the string to the surface...
 
 	int nMinutes = int(fCountDownTime) / 60;
-	int nSeconds = fCountDownTime > 60.0 ? int(fCountDownTime) % 60 : int(fCountDownTime);
+	int nSeconds = int(fCountDownTime) % 60;
 
-	char aBuffer[8];
-	char aMinutes[3];
-	char aSeconds[3];
-	BuildTimeString(aMinutes, nMinutes);
-	BuildTimeString(aSeconds, nSeconds);
+	char aBuffer[16];
+	snprintf(aBuffer, sizeof(aBuffer), "%02d:%02d", nMinutes, nSeconds);
 	uint8 nFont = 0;
 	LTVector vColor;
 
-	sprintf(aBuffer, "%s:%s", aMinutes, aSeconds);
-	
  	if (!m_pTimeStr)
  	{
 		switch( m_nTeamId )
@@ -128,16 +121,4 @@ void CInterfaceTimer::Draw()
 	m_pTimeStr->SetPosition( x, y );
 	m_pTimeStr->SetColor(m_nColor);
 	m_pTimeStr->Render();
-}
-
-static void BuildTimeString(char* aBuffer, int nTime)
-{
-	if (nTime > 9)
-	{
-		sprintf(aBuffer, "%d", nTime);
-	}
-	else
-	{
-		sprintf(aBuffer, "0%d", nTime);
-	}
 }
