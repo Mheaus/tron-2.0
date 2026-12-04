@@ -33,6 +33,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isScenario, prepareScenario } from "../world/scenario.mjs";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const opts = { timescale: "1", exe: "./Lithtech" };
@@ -63,6 +64,22 @@ if (DOCKER_BUILD && !OUT.startsWith(REPO + "/")) {
   process.exit(2);
 }
 mkdirSync(OUT, { recursive: true });
+// A scenario file (a header of "@" lines, docs/sandbox.md) gives the world, the resource folder and the speed.
+let scriptLines = readFileSync(scriptPath, "utf8").split("\n");
+let scenario = null;
+const scenarioLog = [];
+if (isScenario(scriptLines)) {
+  try {
+    scenario = prepareScenario(scriptPath, { rez: opts.rez, defaultRez: join(OUT, "rez"), log: (l) => scenarioLog.push(l) });
+  } catch (e) {
+    console.error(`scenario: ${e.message}`);
+    process.exit(2);
+  }
+  scriptLines = scenario.lines;
+  opts.world = opts.world ?? scenario.world;
+  if (scenario.rez) opts.rez = scenario.rez;
+  if (scenario.timescale && !argv.includes("--timescale")) opts.timescale = scenario.timescale;
+}
 const cmdFile = opts.attach ? resolve(opts.attach) : join(OUT, "bot.cmd");
 const botLog = cmdFile + ".log";
 const gameLog = join(OUT, "game.log");
@@ -72,6 +89,7 @@ const say = (line) => {
   console.log(line);
   appendFileSync(transcript, line + "\n");
 };
+scenarioLog.forEach(say);
 
 let game = null;
 let exited = false;
@@ -180,8 +198,13 @@ async function runBot(id, line) {
   return result;
 }
 
-const lines = readFileSync(scriptPath, "utf8").split("\n");
+const lines = scriptLines;
 const start = Date.now();
+// A scenario starts when the player plays in its world.
+if (scenario) {
+  const r = await runBot("s0", "wait-for playing timeout 120");
+  if (!r || r[1] !== "ok") failed = true;
+}
 for (let n = 0; n < lines.length && !failed; n++) {
   let line = lines[n].trim();
   if (!line || line.startsWith("#")) continue;
