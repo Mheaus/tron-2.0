@@ -95,8 +95,8 @@ The AppImage keeps the folder, the saves and the settings in `~/.local/share/tro
 
   | Distribution | Packages |
   |---|---|
-  | Debian 12, Ubuntu 22.04 and later | `libvulkan1 mesa-vulkan-drivers libgpg-error0 libgbm1 libwayland-client0 libx11-xcb1 libasound2` (`libasound2t64` on Debian 13, Ubuntu 24.04) |
-  | Fedora | `vulkan-loader mesa-vulkan-drivers libgpg-error mesa-libgbm libwayland-client libX11-xcb alsa-lib` |
+  | Debian 12, Ubuntu 22.04 and later | `libvulkan1 mesa-vulkan-drivers libgpg-error0 libgbm1 libwayland-client0 libx11-6 libx11-xcb1 libasound2` (`libasound2t64` on Debian 13, Ubuntu 24.04) |
+  | Fedora | `vulkan-loader mesa-vulkan-drivers libgpg-error mesa-libgbm libwayland-client libX11 libX11-xcb alsa-lib` |
   | Arch Linux (x86_64) | `vulkan-icd-loader libgpg-error mesa wayland libx11 alsa-lib` and the Vulkan driver of the GPU: `vulkan-radeon`, `vulkan-intel`, `nvidia-utils`, or `vulkan-swrast` (software) |
 
 ### Linux release
