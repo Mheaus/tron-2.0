@@ -1,0 +1,61 @@
+name: Release
+
+# Builds the release archives on the runner of each platform (build.yml), then writes the release notes and
+# SHA256SUMS, runs the retail data and path checks on all files, and uploads them to a draft GitHub release.
+# A person publishes the draft. A draft creates no tag: the tag comes at the publication.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version of the draft release, for example v0.2.0
+        required: true
+        type: string
+
+concurrency:
+  group: release-${{ inputs.version || github.ref_name }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build
+    uses: ./.github/workflows/build.yml
+    with:
+      version: ${{ inputs.version || github.ref_name }}
+
+  publish:
+    name: Draft release
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ inputs.version || github.ref_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: part-*
+          path: dist
+          merge-multiple: true
+      - name: Release notes, SHA256SUMS, retail and path checks
+        env:
+          RELEASE_STEP: finish
+          # The macOS archive comes from a runner with another home folder.
+          RELEASE_PATH_STRINGS: /Users/runner /home/runner
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends squashfs-tools >/dev/null
+          tools/release/make-release.sh "$VERSION"
+      - name: Upload to a draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "dist/$VERSION"
+          gh release create "$VERSION" --draft --target "$GITHUB_SHA" \
+            --title "Tron 2.0 port $VERSION" --notes-file RELEASE_NOTES.md \
+            ./*.zip ./*.tar.gz ./*.AppImage SHA256SUMS
