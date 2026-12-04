@@ -17,7 +17,7 @@ ARG EXCLUDELIST_SHA256=50db0f894f34b169c47a5cbc0c17dbab61e9edebca5bc8269a1e6ac1b
 
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
       build-essential cmake ninja-build meson pkg-config git ca-certificates curl xz-utils file \
-      glslang-tools libvulkan-dev libsdl2-dev libopenal-dev libmpg123-dev squashfs-tools patchelf \
+      glslang-tools libvulkan-dev libsdl2-dev libopenal-dev libmpg123-dev squashfs-tools patchelf ccache \
     && rm -rf /var/lib/apt/lists/*
 
 RUN case "$(uname -m)" in \
