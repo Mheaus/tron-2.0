@@ -28,7 +28,7 @@ docker run --rm --name "tron-appimage-test-$$" --platform "$platform" \
 set -euo pipefail
 . /etc/os-release
 echo "system: $PRETTY_NAME, $(ldd --version | head -1)" | tee /out/system.txt
-pkgs="libvulkan1 mesa-vulkan-drivers libgbm1 libwayland-client0 libx11-xcb1 xvfb xauth x11-apps imagemagick"
+pkgs="libvulkan1 mesa-vulkan-drivers libgpg-error0 libgbm1 libwayland-client0 libx11-xcb1 xvfb xauth x11-apps imagemagick"
 apt-get update -qq
 if apt-cache show libasound2t64 >/dev/null 2>&1; then pkgs="$pkgs libasound2t64"; else pkgs="$pkgs libasound2"; fi
 DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends $pkgs >/dev/null
