@@ -6033,6 +6033,12 @@ void CTestBot::UpdatePoseWalk(Command& cmd)
 		NextPose(cmd, "the walk fails: " + cmd.move.sNote);
 		return;
 	}
+	// A stuck walk without a grid path to the pose does not get there: the next pose is better than the retries.
+	if (cmd.move.nStuck > 0 && cmd.move.sNote.compare(0, 12, "no walk path") == 0)
+	{
+		NextPose(cmd, "no walk path to the pose: " + cmd.move.sNote);
+		return;
+	}
 	if (eMove == Mover::kArrived)
 	{
 		if (fFlat > 24.0f)
