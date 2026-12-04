@@ -1661,6 +1661,8 @@ void CTestBot::StartCommand(Command& cmd)
 	else if (v == "ride-route" || v == "ride")
 	{
 		cmd.fTimeout = LTMAX(cmd.fTimeout, 600.0f);
+		for (size_t i = 0; v == "ride" && i + 1 < cmd.aArgs.size(); ++i)
+			if (Lower(cmd.aArgs[i]) == "for") cmd.fTimeout = LTMAX(cmd.fTimeout, (float)atof(cmd.aArgs[i + 1].c_str()) + 120.0f);
 	}
 	else if (v == "wait" && !cmd.aArgs.empty())
 	{
@@ -3436,15 +3438,23 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 	}
 	if (v == "ride")
 	{
-		// ride [goal <x> <z> ...] [after <text>]: the autopilot rides the next race (or this one) without a route.
+		// ride [goal <x> <z> ...] [for <s>] [after <text>]: the autopilot rides the next race (or this one) without a route.
 		// After a level message with the text (at once without "after"), it rides to the goal points.
+		// With "for", the ride ends well after <s> game seconds on the cycle (a sandbox has no race end).
 		CLightCycleClientMgr& cycles = CLightCycleClientMgr::Instance();
 		if (cmd.nStage == 0)
 		{
 			std::string sGoal, sAfter;
+			cmd.fValue = 0.0f;
 			bool bGoal = false, bAfter = false;
 			for (size_t i = 0; i < a.size(); ++i)
 			{
+				if (!bAfter && Lower(a[i]) == "for" && i + 1 < a.size())
+				{
+					cmd.fValue = (float)atof(a[++i].c_str());
+					bGoal = false;
+					continue;
+				}
 				if (!bAfter && Lower(a[i]) == "goal") bGoal = true;
 				else if (Lower(a[i]) == "after") bAfter = true;
 				else if (bAfter) sAfter += (sAfter.empty() ? "" : " ") + a[i];
@@ -3455,11 +3465,16 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			cmd.bTarget = sGoal.empty();
 			CLightCycleAutopilot::SetBotRide(true);
 			cmd.nStage = cycles.IsLocalRiding() ? 2 : 1;
+			cmd.fStageTime = fNow;
 			return kRunning;
 		}
 		if (cmd.nStage == 1)
 		{
-			if (cycles.IsLocalRiding()) cmd.nStage = 2;
+			if (cycles.IsLocalRiding())
+			{
+				cmd.nStage = 2;
+				cmd.fStageTime = fNow;
+			}
 			return kRunning;
 		}
 		if (!cmd.bTarget)
@@ -3477,9 +3492,16 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 				cmd.bTarget = true;
 			}
 		}
+		const float fRidden = fNow - cmd.fStageTime;
+		if (cmd.fValue > 0.0f && fRidden >= cmd.fValue && cycles.IsLocalRiding() && !cycles.IsLocalCrashed())
+		{
+			// The autopilot keeps the cycle on its way: the cycle does not stop at the end of the command.
+			sResult = Format("rode %.0f s without a crash", fRidden);
+			return kOk;
+		}
 		if (cycles.IsLocalRiding() && !cycles.IsLocalCrashed()) return kRunning;
 		CLightCycleAutopilot::SetBotRide(false);
-		sResult = cycles.IsLocalCrashed() ? "the cycle crashed" : "the ride ended";
+		sResult = Format("%s after %.0f s on the cycle", cycles.IsLocalCrashed() ? "the cycle crashed" : "the ride ended", fRidden);
 		return cycles.IsLocalCrashed() ? kFail : kOk;
 	}
 	if (v == "ride-route")
