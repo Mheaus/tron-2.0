@@ -116,9 +116,9 @@ if (!opts.attach) {
       "-v", `${REPO}:${REPO}`, "-v", `${REPO}:/src`, "-v", `${gameDir}:/game:ro`, image,
       "/src/platform/linux/tron-bot.sh", `/src/${DOCKER_BUILD}/rundir`];
   }
-  game = spawn(exe, [...exeArgs, ...args], { cwd: RUN, env, stdio: ["ignore", logFd, logFd] });
+  game = spawn(exe, [...exeArgs, ...args], { cwd: DOCKER_BUILD ? REPO : RUN, env, stdio: ["ignore", logFd, logFd] });
   closeSync(logFd);
-  say(`game pid ${game.pid}, run dir ${RUN}, logs ${OUT}`);
+  say(`game pid ${game.pid}, run dir ${DOCKER_BUILD ? `${DOCKER_BUILD}/rundir (Docker)` : RUN}, logs ${OUT}`);
   game.on("exit", (code, signal) => {
     exited = true;
     say(`game exit ${code ?? signal}`);
