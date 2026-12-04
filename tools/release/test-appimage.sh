@@ -37,9 +37,12 @@ mkdir -p "$HOME"
 Xvfb :99 -screen 0 1024x768x24 >/dev/null 2>&1 &
 xvfb=$!
 sleep 2
+# A downloaded release file has no exec bit: the player runs chmod +x, so the test does too.
+cp /test/tron2.AppImage /tmp/tron2.AppImage
+chmod +x /tmp/tron2.AppImage
 echo "wait-for playing timeout 300" > /tmp/bot.txt
 start=$(date +%s)
-/test/tron2.AppImage --appimage-extract-and-run --game-dir /game +TimeScale 1 +runworld "$TEST_LEVEL" > /out/game.log 2>&1 &
+/tmp/tron2.AppImage --appimage-extract-and-run --game-dir /game +TimeScale 1 +runworld "$TEST_LEVEL" > /out/game.log 2>&1 &
 game=$!
 result=""
 while [ $(( $(date +%s) - start )) -lt "$TEST_TIMEOUT" ] && kill -0 "$game" 2>/dev/null; do
