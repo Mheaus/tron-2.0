@@ -1,6 +1,13 @@
 cmake_minimum_required(VERSION 3.16)
 project(Lithtech)
 
+foreach(submodule json cppcodec)
+    if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${submodule}/CMakeLists.txt")
+        message(FATAL_ERROR "The git submodule '${submodule}' is empty. Run: git submodule update --init --recursive")
+    endif()
+endforeach()
+
+
 if(APPLE)
   # The D3D9 renderer runs on the in-tree GL ES 3 shim (platform/gles) over ANGLE.
   find_package(PkgConfig)
