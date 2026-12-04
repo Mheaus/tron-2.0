@@ -45,11 +45,9 @@ void CAIGoalAttackFromRandomVantage::SetStateAttack()
 
 	CAIHumanStateAttackFromVantage* pAttackState = (CAIHumanStateAttackFromVantage*)m_pAI->GetState();
 	pAttackState->IgnoreVisibility( LTTRUE );
-#ifdef _TRONBUILD
 	// Retail Tron: the boss keeps its vantage node when it takes damage or when the target blocks the path.
 	pAttackState->IgnoreDamage( true );
 	pAttackState->IgnoreThreatBlockingPath( true );
-#endif
 }
 
 // ----------------------------------------------------------------------- //

@@ -238,13 +238,11 @@ void CSearchable::InitialUpdate(LPBASECLASS pObject)
 	CalcSearchTime();
 }
 
-#ifdef _TRONBUILD
 bool CSearchable::IsTriggerVerb(const char* szVerb)
 {
 	return stricmp(szVerb, "SEARCH") == 0 ||
 		stricmp(szVerb, "UPDATE") == 0;
 }
-#endif
 
 // ----------------------------------------------------------------------- //
 //

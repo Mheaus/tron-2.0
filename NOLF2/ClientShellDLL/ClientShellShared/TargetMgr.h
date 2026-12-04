@@ -15,12 +15,8 @@
 #include "DamageTypes.h"
 
 
-#ifdef _TRONBUILD
 // The retail Tron InfoString texts are longer than 64 characters.
 const uint16	kMaxTargetStringLen = 256;
-#else
-const uint8	kMaxTargetStringLen = 64;
-#endif
 const uint16 kMaxDebugStringLen = 1024;
 
 class CTargetMgr 
@@ -74,9 +70,7 @@ protected:
 	
 	HOBJECT		m_hLockedTarget;
 	float		m_fTargetRange;
-#ifdef _TRONBUILD
 	float		m_fActivationRange;
-#endif
 
 	uint8		m_nTargetTeam;
 

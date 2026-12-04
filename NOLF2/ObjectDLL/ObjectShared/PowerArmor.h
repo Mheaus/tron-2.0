@@ -26,11 +26,9 @@
 #include "IHitBoxUser.h"
 
 // Forward declarations
-#ifdef _TRONBUILD
 class CProjectile;
 class CAttachmentPosition;
 class CAttachments;
-#endif
 
 // Globals
 
@@ -59,13 +57,11 @@ class PowerArmor : public Prop
 		PowerArmor();
 		virtual ~PowerArmor();
 
-#ifdef _TRONBUILD
 		// Returns false if the attachment at pPosition must not handle the projectile impact.
 		static bool HandleProjectileImpact(CProjectile* pProjectile, CAttachmentPosition* pPosition,
 			HOBJECT hCharacter, ModelSkeleton eModelSkeleton, ModelNode eModelNode);
 		static void HandleProjectileImpact(CProjectile* pProjectile, CAttachments* pAttachments,
 			HOBJECT hCharacter, ModelSkeleton eModelSkeleton, ModelNode eModelNode);
-#endif
 		
 
 	protected:
@@ -76,14 +72,12 @@ class PowerArmor : public Prop
 		virtual uint32  ObjectMessageFn(HOBJECT hSender, ILTMessage_Read *pMsg);
 		virtual void Save(ILTMessage_Write *pMsg);
 		virtual void Load(ILTMessage_Read *pMsg);
-#ifdef _TRONBUILD
 		virtual bool OnTrigger(HOBJECT hSender, const CParsedMsg &cMsg);
 		void ReadProp(ObjectCreateStruct *pStruct);
 		void TurnOn();
 		void TurnOff();
 		bool AbsorbProjectileDamage(CProjectile* pProjectile, CAttachmentPosition* pPosition);
 		void Break(CAttachmentPosition* pPosition);
-#endif
 
 		void Update(void);
 
@@ -112,7 +106,6 @@ class PowerArmor : public Prop
 		ePA_State	m_eState;		// What is the armor doing?
 		LTBOOL		m_bDisabled;	// Does this armor function?
 
-#ifdef _TRONBUILD
 		enum ePA_Lock
 		{
 			kPA_LockedOn,
@@ -126,7 +119,6 @@ class PowerArmor : public Prop
 		float		m_fHitPoints;
 		float		m_fMaxHitPoints;
 		bool		m_bCanDamage;
-#endif
 };
 
 
@@ -163,9 +155,7 @@ class ShellArmor : public Prop, public IHitBoxUser
 		virtual LTFLOAT ComputeDamageModifier(ModelNode eModelNode);
 		virtual float GetNodeRadius( ModelSkeleton eModelSkeleton, ModelNode eModelNode );
 		virtual void UpdateClientHitBox() {};
-#ifdef _TRONBUILD
 		virtual HOBJECT GetHitBoxObject() const { return m_hHitBox; }
-#endif
 
 	protected:
 		enum eShieldState
@@ -187,9 +177,7 @@ class ShellArmor : public Prop, public IHitBoxUser
 
 		LTBOOL	CanDamage() const;
 
-#ifdef _TRONBUILD
 		HOBJECT	GetParentObject() const { return m_hParentObject; }
-#endif
 
 	private:
 		// Private members

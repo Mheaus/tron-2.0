@@ -80,7 +80,6 @@ LTBOOL CMenuPlayer::Init()
 
 	int nNameWidth = g_pLayoutMgr->GetMenuCustomInt(m_MenuID,"NameWidth");
 	int nLevelWidth = g_pLayoutMgr->GetMenuCustomInt(m_MenuID,"LevelWidth");
-#ifdef _TRONBUILD
 	{
 		// Retail Tron has no text for these labels, so the retail NameWidth does not fit them.
 		// AddColumn takes half the font size from each column width.
@@ -104,7 +103,6 @@ LTBOOL CMenuPlayer::Init()
 			nNameWidth = nLabelWidth;
 		}
 	}
-#endif
 	int nUpgradeWidth = s_Size.x - ( (m_Indent.x * 2) + nNameWidth + nLevelWidth);
 
 
@@ -196,16 +194,10 @@ LTBOOL CMenuPlayer::Init()
 	g_pInterfaceMgr->GetMenuMgr()->RegisterCommand(COMMAND_ID_STATUS,MENU_ID_PLAYER);
 
 	//Rank control
-#ifdef _TRONBUILD
 	// Retail SKILLS.TXT names rank strings 2800-2802, but the retail CRES.DLL
 	// has no strings with these IDs. Hide the row.
 	m_pRank = LTNULL;
 	g_pLTClient->CPrint("CMenuPlayer: the retail data has no rank strings, the Rank row is hidden");
-#else
-	m_pRank = AddColumnCtrl();
-	m_pRank->AddColumn(LoadTempString(IDS_RANK),nNameWidth);
-	m_pRank->AddColumn("Novice",nNameWidth);
-#endif
 
 	//Total points control
 	m_pTotal = AddColumnCtrl();

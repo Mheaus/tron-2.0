@@ -73,13 +73,10 @@ typedef struct
 	AISenseDistanceMap mapSenseDistance;
 
 	uint32 iUseableVolumesMask;
-#ifdef _TRONBUILD
 	int nWeaponSetID;
-#endif
 }
 AIBM_Template;
 
-#ifdef _TRONBUILD
 // One weapon of an AIButes.txt [WeaponSetN] section: the fire animation locks.
 struct AIBM_WeaponSetWeapon
 {
@@ -95,7 +92,6 @@ struct AIBM_WeaponSet
 	std::string							sName;
 	std::vector<AIBM_WeaponSetWeapon>	aWeapons;
 };
-#endif
 
 
 //
@@ -206,9 +202,7 @@ typedef struct
 	LTBOOL	bCanLipSync;
 
 	int     nDamageMaskID;
-#ifdef _TRONBUILD
 	bool	bOnlyDamagedByPlayer;
-#endif
 
 	// Mask of ammo IDs which this AI should not regenerate.  256 was an 
 	// arbitrarily high number.  If a higher count is needed, an assert will
@@ -317,10 +311,8 @@ class CAIButeMgr : public CGameButeMgr
 		int GetNumTemplates() { return m_cTemplateID; }
 		AIBM_Template* GetTemplate(int iTemplate) { return &m_aTemplates[iTemplate]; }
 
-#ifdef _TRONBUILD
 		// Weapon sets. Returns NULL if the set of the template does not list the weapon.
 		const AIBM_WeaponSetWeapon* GetWeaponSetWeapon(const AIBM_Template* pTemplate, const char* szWeapon) const;
-#endif
 
 		// Brains
 
@@ -370,9 +362,7 @@ class CAIButeMgr : public CGameButeMgr
 
 		int 					m_cTemplateID;
 		AIBM_Template*			m_aTemplates;
-#ifdef _TRONBUILD
 		std::vector<AIBM_WeaponSet>	m_aWeaponSets;
-#endif
 
 		int 					m_cBrainID;
 		AIBM_Brain* 			m_aBrains;

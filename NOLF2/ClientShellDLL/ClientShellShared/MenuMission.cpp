@@ -58,9 +58,6 @@ LTBOOL CMenuMission::Init()
 	m_pLevelCtrl->SetFixedWidth(nWidth);
 
 	// The retail Tron menu is 240 units high. Tron drops this blank line, so that a long first objective fits on page 1.
-#ifndef _TRONBUILD
-	AddControl(" ",0,LTTRUE);
-#endif
 
 	nObjSize = GetFontSize("ObjectiveFontSize");
 
@@ -121,7 +118,6 @@ void CMenuMission::Term()
 // Retail Tron data has no [MenuMission] section. A missing size gives text of height 0.
 uint8 CMenuMission::GetFontSize(const char* pszAttribute)
 {
-#ifdef _TRONBUILD
 	const char* pszTag = g_pInterfaceMgr->GetMenuMgr()->GetMenuName(m_MenuID);
 	if (!g_pLayoutMgr->HasValue(pszTag, pszAttribute))
 	{
@@ -135,7 +131,6 @@ uint8 CMenuMission::GetFontSize(const char* pszAttribute)
 		g_pLTClient->CPrint("CMenuMission: [%s] has no %s, using the menu font size %d", pszTag, pszAttribute, m_FontSize);
 		return m_FontSize;
 	}
-#endif
 	return (uint8)g_pLayoutMgr->GetMenuCustomInt(m_MenuID, pszAttribute);
 }
 

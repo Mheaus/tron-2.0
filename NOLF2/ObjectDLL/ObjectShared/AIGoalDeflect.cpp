@@ -260,33 +260,9 @@ LTBOOL CAIGoalDeflect::HandleGoalSenseTrigger(AISenseRecord* pSenseRecord)
 		return LTFALSE;
 	}
 
-#ifdef _TRONBUILD
 	// Retail 0x10208c90 has no time to impact test and no facing test.
 	// With them, an AI did not block a disc thrown from less than about 1200 units.
 	return LTTRUE;
-#else
-	LTVector vVel, vObjectOrigin;
-	g_pPhysicsLT->GetVelocity( pSenseRecord->hLastStimulusTarget, &vVel );
-	g_pLTServer->GetObjectPos( pSenseRecord->hLastStimulusTarget, &vObjectOrigin);
-
-	// Make sure the object isn't already 'too close' to deflect
-	// Assume the animation takes .3 seconds to start the block (bute this later?)
-	float flDist = (m_pAI->GetPosition() - vObjectOrigin).Mag();
-	float flTime = flDist / vVel.Mag(); // Time = Distance / Rate
-	if ( flTime < 0.4 )
-	{
-		return LTFALSE;
-	}
-
-	// Make sure that the disc is actually coming at us before blocking
-	vVel.Normalize();
-	if ( m_pAI->GetForwardVector().Dot(vVel) > -0.95 )
-	{
-		return LTFALSE;
-	}
-
-	return LTTRUE;
-#endif
 }
 
 	

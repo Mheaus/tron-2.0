@@ -297,7 +297,6 @@ class CAI : public CCharacter, public IAISensing
         LTBOOL HasWeapon(EnumAIWeaponType eWeaponType);
         LTBOOL HasDangerousWeapon();
 
-#ifdef _TRONBUILD
 		const AIBM_Template* GetTronAITemplate() const { return m_pAITemplate; }
 
 		// Retail Tron attack sides, from the AttackLeftMaxDist, AttackRightMaxDist and
@@ -306,7 +305,6 @@ class CAI : public CCharacter, public IAISensing
 		bool HasAttackSides() const { return !m_aAttackSides.empty(); }
 		// If bKeepSide is false, the AI first moves to its next enabled side.
 		LTVector GetAttackSideCheckPosition( bool bKeepSide );
-#endif
 
 		virtual void SetDeflecting( float fDuration );
 
@@ -552,9 +550,7 @@ class CAI : public CCharacter, public IAISensing
         CString		m_sQueuedCommands;			// Our queued commands
 		LTBOOL		m_bInitializedAttachments;
 		bool		m_bIsCinematicAI;			// Are an AI in a cinematic
-#ifdef _TRONBUILD
 		char		m_szAlignmentOverride[64];	// World Alignment property, used instead of the template alignment
-#endif
 
 		// Sound
 
@@ -578,7 +574,6 @@ class CAI : public CCharacter, public IAISensing
 		int						m_cDroppedWeapons;
 		DroppedWeapon			m_aDroppedWeapons[AI_MAX_WEAPONS];		// Array of weapons we've dropped.
 
-#ifdef _TRONBUILD
 		enum EnumAttackSide
 		{
 			kAttackSide_None,
@@ -601,7 +596,6 @@ class CAI : public CCharacter, public IAISensing
 		AttackSide				m_CurAttackSide;
 		// SelectWeaponBasedOnVisibility: the weapon follows the attack side.
 		bool					m_bWeaponFollowsSide;
-#endif
 
 		// Objects
 
@@ -708,7 +702,6 @@ class CAI : public CCharacter, public IAISensing
 		bool		m_bCanTalk;					// Are we allowed to be activated? If false, the AI can't be activated regardless of other settings
         LTBOOL      m_bActivated;               // Is our activation ON or OFF
 		LTBOOL		m_bAlwaysActivate;			// Do we always activate regardless of our state
-#ifdef _TRONBUILD
 		// Tron levels show an ask, listen or say icon on an AI that the player can talk to now.
 		// One icon at a time, as retail. The values are the retail icon types.
 		enum { kTalkIcon_None = 0, kTalkIcon_Ask = 1, kTalkIcon_Say = 2, kTalkIcon_Listen = 3 };
@@ -718,7 +711,6 @@ class CAI : public CCharacter, public IAISensing
 		void		TalkIconOn(uint8 nIcon, uint32 nStringId);
 		void		SendTalkIconProperty(HOBJECT hSender, ILTMessage_Read *pMsg);
 		void		TalkIconOff();
-#endif
 		LTBOOL		m_bPreserveActiveCmds;		// Should we not delete our active cmd's when used?
 		bool		m_bUnconscious;
 

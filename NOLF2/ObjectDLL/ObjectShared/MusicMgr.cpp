@@ -318,12 +318,10 @@ void CMusicMgr::DoEvent(Event eEvent)
 
 bool CMusicMgr::SetMood( Mood eMood )
 {
-#ifdef _TRONBUILD
     if ( eMood == m_eLastMood )
     {
         return false;
     }
-#endif
 
     if ( m_acMoods[eMood] == 0 )
     {

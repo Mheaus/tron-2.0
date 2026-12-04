@@ -12,11 +12,7 @@
 #include <set>
 #include <string>
 
-#ifdef _TRONBUILD
 static const char* const s_szSpecialFallback = "its current animation";
-#else
-static const char* const s_szSpecialFallback = "DXBLoop";
-#endif
 
 // Logs once for each object and animation. The AIASSERTs are empty in the _FINAL build.
 void LogMissingAnimation( HOBJECT hObject, const char* szAnimation, const char* szFallback )
@@ -141,12 +137,10 @@ void CAnimationProps::Save(ILTMessage_Write *pMsg)
 void CAnimationProps::Load(ILTMessage_Read *pMsg)
 {
 	uint32 cGroups = kAPG_Count;
-#ifdef _TRONBUILD
 	if( g_pVersionMgr->GetCurrentSaveVersion( ) < CVersionMgr::kSaveVersion__TronAnimDirection )
 	{
 		cGroups = kAPG_Direction;
 	}
-#endif
 	for ( uint32 iProp = 0 ; iProp < cGroups ; iProp++ )
 	{
 		m_aProps[iProp].Load(pMsg);
@@ -727,13 +721,6 @@ void CAnimationContext::Update()
 
 		case eStateStartSpecial:
 		{
-#ifndef _TRONBUILD
-			if( m_haniSpecial == INVALID_MODEL_ANIM )
-			{
-				// Play ExplosionDeath when animation not found, to make problem very obvious.
-				m_haniSpecial = g_pLTServer->GetAnimIndex(m_hObject, "DXBLoop");
-			}
-#endif
 
             g_pLTServer->SetModelAnimation(m_hObject, m_haniSpecial);
             g_pLTServer->SetModelLooping(m_hObject, LTFALSE);
@@ -747,13 +734,6 @@ void CAnimationContext::Update()
 
 		case eStateStartSpecialLinger:
 		{
-#ifndef _TRONBUILD
-			if( m_haniSpecial == INVALID_MODEL_ANIM )
-			{
-				// Play ExplosionDeath when animation not found, to make problem very obvious.
-				m_haniSpecial = g_pLTServer->GetAnimIndex(m_hObject, "DXBLoop");
-			}
-#endif
 
             g_pLTServer->SetModelAnimation(m_hObject, m_haniSpecial);
             g_pLTServer->SetModelLooping(m_hObject, LTFALSE);
@@ -767,13 +747,6 @@ void CAnimationContext::Update()
 
 		case eStateStartSpecialLoop:
 		{
-#ifndef _TRONBUILD
-			if( m_haniSpecial == INVALID_MODEL_ANIM )
-			{
-				// Play ExplosionDeath when animation not found, to make problem very obvious.
-				m_haniSpecial = g_pLTServer->GetAnimIndex(m_hObject, "DXBLoop");
-			}
-#endif
 
             g_pLTServer->SetModelAnimation(m_hObject, m_haniSpecial);
             g_pLTServer->SetModelLooping(m_hObject, LTTRUE);
@@ -1433,7 +1406,6 @@ const CAnimation& CAnimationMgr::FindAnimation(const CAnimationProps& Props,
 		return m_aAnimations[*piCachedAnimation];
 	}
 
-#ifdef _TRONBUILD
 	if( ( *piCachedAnimation != INVALID_MODEL_ANIM ) && ( Props.Get(kAPG_Direction) == kAP_None ) )
 	{
 		CAnimationProps propsAnyDirection = Props;
@@ -1444,7 +1416,6 @@ const CAnimation& CAnimationMgr::FindAnimation(const CAnimationProps& Props,
 			return m_aAnimations[*piCachedAnimation];
 		}
 	}
-#endif
 
 	CAnimationProps props = Props;
 
@@ -1476,7 +1447,6 @@ const CAnimation& CAnimationMgr::FindAnimation(const CAnimationProps& Props,
 		}
 	}
 
-#ifdef _TRONBUILD
 	// The AI code does not set the Direction prop. Some retail animations exist only
 	// for a direction, so a request with no direction takes a random direction.
 	if( (cAnims == 0) && (props.Get(kAPG_Direction) == kAP_None) )
@@ -1505,7 +1475,6 @@ const CAnimation& CAnimationMgr::FindAnimation(const CAnimationProps& Props,
 			cAnims = (uint32)(m_mapAnimationProps.count(props));
 		}
 	}
-#endif
 
 	ANIM_PROP_MAP::iterator it;
 

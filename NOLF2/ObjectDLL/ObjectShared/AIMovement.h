@@ -41,10 +41,8 @@ class CAIMovement
 		void SetSpeed( LTFLOAT fSpeed ) { m_fSetSpeed = fSpeed; }
 		void FaceDest( LTBOOL bFaceDest ) { m_bFaceDest = bFaceDest; }
 		void IgnoreVolumes(LTBOOL bIgnoreVolumes) { m_bIgnoreVolumes = bIgnoreVolumes; }
-#ifdef _TRONBUILD
 		void LockIgnoreVolumes(bool bLocked) { m_bIgnoreVolumesLocked = bLocked; }
 		bool IsIgnoreVolumesLocked() const { return m_bIgnoreVolumesLocked; }
-#endif
 
 		void	LockMovement();
 		void	LockMovement(LTBOOL bLockRotation);
@@ -103,9 +101,7 @@ class CAIMovement
 		LTBOOL				m_bFaceDest;
 		LTFLOAT				m_fSetSpeed;
 		LTBOOL				m_bIgnoreVolumes;
-#ifdef _TRONBUILD
 		bool				m_bIgnoreVolumesLocked;
-#endif
 		EnumAnimMovement	m_eLastMovementType;
 		LTFLOAT				m_fAnimRate;
 		LTBOOL				m_bMovementLocked;

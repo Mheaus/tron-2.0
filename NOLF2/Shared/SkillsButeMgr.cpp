@@ -15,9 +15,7 @@
 #ifdef _CLIENTBUILD
 
 #include "ClientResShared.h"
-#ifdef _TRONBUILD
 #include "ClientRes.h"
-#endif
 #include "ClientUtilities.h"
 
 int GetSkillNameId(eSkill skl)
@@ -31,9 +29,7 @@ int GetSkillNameId(eSkill skl)
 		IDS_SKILL_ARMOR,
 		IDS_SKILL_WEAPON,
 		IDS_SKILL_GADGET,
-#ifdef _TRONBUILD
 		IDS_SKILL_ENERGY,
-#endif
 		IDS_SKILL_SEARCH
 	};
 
@@ -54,9 +50,7 @@ int GetSkillDescriptionId(eSkill skl)
 		IDS_SKILL_ARMOR_DESC,
 		IDS_SKILL_WEAPON_DESC,
 		IDS_SKILL_GADGET_DESC,
-#ifdef _TRONBUILD
 		IDS_SKILL_ENERGY_DESC,
-#endif
 		IDS_SKILL_SEARCH_DESC
 	};
 
@@ -89,9 +83,7 @@ static uint16 nModNames[kNumSkills][kMaxModifiers] =
 	{	IDS_SKILL_2123,	IDS_SKILL_2124,	0,				0,				0				},
 	{	IDS_SKILL_2125,	IDS_SKILL_2126,	0,				0,				0				},
 	{	IDS_SKILL_2127,	IDS_SKILL_2128,	0,				0,				0				},
-#ifdef _TRONBUILD
 	{	IDS_SKILL_MAXENERGY,	0,		0,				0,				0				},
-#endif
 	{	IDS_SKILL_2129,	IDS_SKILL_2130,	0,				0,				0				}
 
 };
@@ -105,9 +97,7 @@ static uint16 nModDesc[kNumSkills][kMaxModifiers] =
 	{	IDS_SKILL_HELP_2163,	IDS_SKILL_HELP_2164,	0,						0,						0					},
 	{	IDS_SKILL_HELP_2165,	IDS_SKILL_HELP_2166,	0,						0,						0					},
 	{	IDS_SKILL_HELP_2167,	IDS_SKILL_HELP_2168,	0,						0,						0					},
-#ifdef _TRONBUILD
 	{	IDS_SKILL_HELP_MAXENERGY,	0,					0,						0,						0					},
-#endif
 	{	IDS_SKILL_HELP_2169,	IDS_SKILL_HELP_2170,	0,						0,						0					}
 };
 
@@ -133,9 +123,7 @@ namespace
 		"Armor",
 		"Weapon",
 		"Gadget",
-#ifdef _TRONBUILD
 		"Energy",
-#endif
 		"Search",
 	};
 
@@ -290,13 +278,11 @@ LTBOOL CSkillsButeMgr::Init(const char* szAttributeFile)
 			m_Gadget[lvl].fModifier[GadgetModifiers::eSelect] = (float)m_buteMgr.GetDouble(s_aTagName,"Select",1.0);
 		}
 
-#ifdef _TRONBUILD
 		sprintf(s_aTagName, "Energy%d", lvl);
 		if (m_buteMgr.Exist(s_aTagName))
 		{
 			m_Energy[lvl].fModifier[EnergyModifiers::eMaxEnergy] = (float)m_buteMgr.GetDouble(s_aTagName,"MaxEnergy",1.0);
 		}
-#endif
 
 		sprintf(s_aTagName, "Search%d", lvl);
 		if (m_buteMgr.Exist(s_aTagName))
@@ -381,10 +367,8 @@ const SkillModifiers* CSkillsButeMgr::GetModifiers(eSkill skl, eSkillLevel lvl)
 			return &m_Weapon[lvl];
 		case SKL_GADGET:
 			return &m_Gadget[lvl];
-#ifdef _TRONBUILD
 		case SKL_ENERGY:
 			return &m_Energy[lvl];
-#endif
 		case SKL_SEARCH:
 			return &m_Search[lvl];
 		default: break;
@@ -456,10 +440,8 @@ uint8 CSkillsButeMgr::GetNumModifiers(eSkill skl)
 			return WeaponModifiers::kNumModifiers;
 		case SKL_GADGET:
 			return GadgetModifiers::kNumModifiers;
-#ifdef _TRONBUILD
 		case SKL_ENERGY:
 			return EnergyModifiers::kNumModifiers;
-#endif
 		case SKL_SEARCH:
 			return SearchModifiers::kNumModifiers;
 		default: break;

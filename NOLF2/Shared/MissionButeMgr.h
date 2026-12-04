@@ -37,7 +37,6 @@
 #define MMGR_MISSION_TAG				"Mission"
 #define MMGR_GENERAL_TAG				"General"
 
-#ifdef _TRONBUILD
 // The Ideal* keys of a mission or of a level: what the player has at its start in the retail design.
 struct IDEALLOADOUT
 {
@@ -49,7 +48,6 @@ struct IDEALLOADOUT
 	std::string sProcedurals;
 	int nBuildPoints;
 };
-#endif
 
 
 struct LEVEL
@@ -72,9 +70,7 @@ struct LEVEL
 	int		nNumDefaultMods;
 	int		aDefaultMods[MMGR_MAX_MODS];
 
-#ifdef _TRONBUILD
 	IDEALLOADOUT	cIdeal;
-#endif
 };
 struct REWARD
 {
@@ -111,9 +107,7 @@ struct MISSION
 	int		nNumDefaultMods;
 	int		aDefaultMods[MMGR_MAX_MODS];
 
-#ifdef _TRONBUILD
 	IDEALLOADOUT	cIdeal;
-#endif
 
 	int		nNumLevels;
 	LEVEL	aLevels[MMGR_MAX_MISSION_LEVELS];

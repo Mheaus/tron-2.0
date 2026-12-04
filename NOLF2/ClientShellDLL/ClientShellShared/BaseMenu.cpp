@@ -203,13 +203,11 @@ LTBOOL CBaseMenu::Init()
 	m_Resume.Create(LoadTempString(IDS_RESUME),MC_CLOSE,0,pFont,m_TitleFontSize,this);
 	m_Resume.SetColors(m_SelectedColor,m_NonSelectedColor,m_DisabledColor);
 	int nResumeY = 12;
-#ifdef _TRONBUILD
 	// This menu bar has six tabs, and the retail bar had four. The wider bar reaches the
 	// Resume position, so Resume goes below the bar and the title goes below Resume.
 	m_Resume.SetScale(1.0f);
 	nResumeY = g_pLayoutMgr->GetPoint("Menu","BarSize").y + 4;
 	pos.y = std::max<int>(pos.y, nResumeY + m_Resume.GetBaseHeight() + 2);
-#endif
 
     if (!m_Title.Create("X", LTNULL, LTNULL, pFont, m_TitleFontSize, this))
 	{

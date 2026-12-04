@@ -76,14 +76,9 @@
 #define COMMAND_ID_NEXT_VISMODE		90
 #define COMMAND_ID_PREV_VISMODE		91
 #define COMMAND_ID_DUCKLOCK			92
-#ifdef _TRONBUILD
 // The retail Tron autoexec.cfg declares "SendTeamMessage" as 93. Retail Tron has no last weapon action.
 #define COMMAND_ID_TEAM_MESSAGE		93
 #define COMMAND_ID_LASTWEAPON		94
-#else
-#define COMMAND_ID_LASTWEAPON		93
-#define COMMAND_ID_TEAM_MESSAGE		94
-#endif
 
 // TO2-specific commands should be moved to the 101-150 range of ID numbers
 #define FIRST_TO2_COMMAND			101
@@ -111,7 +106,6 @@
 #define COMMAND_ID_VIEW_HELP		161
 // The retail autoexec.cfg binds "ToggleMatches" to 162.
 #define COMMAND_ID_TOGGLE_MATCHES	162
-#ifdef _TRONBUILD
 // Retail autoexec.cfg declares these actions, but retail CSHELL.DLL has no handler and no
 // control row for them. Thus the profile keys (".", ",", "L") are not bound.
 // The first three IDs are the same as ViewEmail, ViewHelp and ToggleMatches.
@@ -120,15 +114,12 @@
 #define COMMAND_ID_PREV_UTILITY		162
 #define COMMAND_ID_TOGGLE_UTILITY	163
 #define COMMAND_ID_TOGGLE_DATALOG	164
-#endif
 // The retail autoexec.cfg binds "Defend" to 190 and "DiscAttackModifier" to 191.
 #define COMMAND_ID_DEFEND			190
 #define COMMAND_ID_DEFEND_MODIFIER	191
-#ifdef _TRONBUILD
 // The retail autoexec.cfg declares "ManualLCCam" as 70 and "ToggleLightCycleCamera" as 192.
 #define COMMAND_ID_MANUAL_LC_CAM	70
 #define COMMAND_ID_TOGGLE_LC_CAMERA	192
-#endif
 
 // Special command ids...
 

@@ -148,10 +148,8 @@ void CInterfaceResMgr::Term()
 		}
 		m_FontArray.clear();
 	}
-#ifdef _TRONBUILD
 	m_TronFontTables.clear();
 	m_TronFontMaps.clear();
-#endif
 
 	// Release any textures that the InterfaceResMgr has.
 	for (TextureSet::iterator iter = m_TextureSet.begin(); iter != m_TextureSet.end(); iter++)
@@ -311,7 +309,6 @@ LTBOOL CInterfaceResMgr::InitFonts()
 		if (!nPtSize)
 			nPtSize = 24;
 		CUIFont *pFont = LTNULL;
-#ifdef _TRONBUILD
 		char szTronFont[_MAX_PATH];
 		g_pLayoutMgr->GetTronFontFile( i, szTronFont, sizeof( szTronFont ));
 		size_t nLen = strlen(szTronFont);
@@ -322,7 +319,6 @@ LTBOOL CInterfaceResMgr::InitFonts()
 				g_pLTClient->CPrint("ERROR: cannot read the bitmap font %s, using %s", szTronFont, szFontName);
 		}
 		if (!pFont)
-#endif
 		pFont = CreateFont( szFontName, szFontFace, nPtSize );
 		if (pFont)
 			m_FontArray.push_back(pFont);
@@ -631,7 +627,6 @@ HTEXTURE CInterfaceResMgr::GetTexture(const char *szTexName)
 	return hTex;
 }
 
-#ifdef _TRONBUILD
 namespace
 {
 	// One glyph of a Triton .ffb font: its width and position in the first texture page.
@@ -751,4 +746,3 @@ CUIFont* CInterfaceResMgr::CreateTronBitmapFont(char const* pszFontFile)
 	g_pLTClient->CPrint("Created font <%s> from the bitmap %s (%ux%u, height %u). Codes 0x20-0x7E and 0xA0-0xFF have glyphs; 0x85 and 0x91-0x97 use ASCII glyphs; other codes draw nothing.", pszFontFile, sTexture.c_str(), nTexW, nTexH, nCharH);
 	return pFont;
 }
-#endif

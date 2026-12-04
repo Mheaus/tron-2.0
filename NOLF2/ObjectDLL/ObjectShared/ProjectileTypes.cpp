@@ -40,11 +40,7 @@
 LINKFROM_MODULE( ProjectileTypes );
 
 
-#ifdef _TRONBUILD
 #define DEFAULT_GRENADE_DAMPEN_PERCENT	1.0f
-#else
-#define DEFAULT_GRENADE_DAMPEN_PERCENT	0.35f
-#endif
 #define DEFAULT_GRENADE_MIN_VELOCITY	10.0f
 
 #define DEFAULT_TIMEBOMB_DEFUSETIME		5.0f
@@ -218,16 +214,8 @@ void CGrenade::HandleImpact(HOBJECT hObj)
 
 	if ( IsCharacter(hObj) || IsCharacterHitBox(hObj) || IsBody(hObj))
 	{
-#ifdef _TRONBUILD
 		Detonate(hObj);
 		return;
-#else
-		if( g_vtNetFriendlyFire.GetFloat() > 0.0f || !IsMyTeam( hObj ))
-		{
-			Detonate(hObj);
-			return;
-		}
-#endif
 	}
 
 
@@ -382,7 +370,6 @@ void CGrenade::HandleImpact(HOBJECT hObj)
 	m_cBounces++;
 }
 
-#ifdef _TRONBUILD
 
 static bool GrenadeDebug()
 {
@@ -518,7 +505,6 @@ void CGrenade::BounceFromRecord( CollisionRecord const& rec )
 	}
 }
 
-#endif
 
 // ----------------------------------------------------------------------- //
 
@@ -569,7 +555,6 @@ void CGrenade::UpdateGrenade()
 
             LTRotation rRot(m_fPitch, m_fYaw, m_fRoll);
 			g_pLTServer->SetObjectRotation(m_hObject, &rRot);
-#ifdef _TRONBUILD
 			// Retail keeps the impact direction along the flight of a spinning grenade.
 			LTVector vVel;
 			g_pPhysicsLT->GetVelocity(m_hObject, &vVel);
@@ -578,7 +563,6 @@ void CGrenade::UpdateGrenade()
 				m_vDir = vVel;
 				m_vDir.Normalize();
 			}
-#endif
 		}
 	}
 

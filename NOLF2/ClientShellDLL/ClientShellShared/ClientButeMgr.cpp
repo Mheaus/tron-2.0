@@ -269,12 +269,10 @@ void CClientButeMgr::GetGameAttributeString(const char* pAttribute, char *pBuf, 
 	m_buteMgr.GetString(CBMGR_GAME_TAG, pAttribute, "", pBuf, nBufLen);
 }
 
-#ifdef _TRONBUILD
 void CClientButeMgr::GetPlayerAttributeString(const char* pAttribute, char *pBuf, uint16 nBufLen)
 {
 	m_buteMgr.GetString("Player", pAttribute, "", pBuf, nBufLen);
 }
-#endif
 
 
 /////////////////////////////////////////////////////////////////////////////

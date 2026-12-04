@@ -32,13 +32,11 @@
 #include "ClientResShared.h"
 #include "PlayerViewAttachmentMgr.h"
 #include "GadgetTargetFX.h"
-#ifdef _TRONBUILD
 #include "../TRON/RatingMgr.h"
 #include "../TRON/SubroutineMgr.h"
 #include "../TRON/UtilitySubroutines.h"
 #include "../TRON/TRONPlayerStats.h"
 #include "CheatMgr.h"
-#endif
 
 //
 // Externs
@@ -195,10 +193,8 @@ CClientWeapon::CClientWeapon() :
 	, m_nTracerNumber( 0 )
 	, m_bAutoSwitchEnabled( true )
 	, m_bAutoSwitch( false )
-#ifdef _TRONBUILD
 	, m_bFireValuesCached( false )
 	, m_fCachedEnergyUseMultiplier( 0.0f )
-#endif
 	, m_fLastPitch( 0.0f )
 	, m_fLastYaw( 0.0f )
 	, m_KeyframedClientFX()
@@ -1042,14 +1038,12 @@ WeaponState CClientWeapon::Update( bool bFire, FireType eFireType /*=FT_NORMAL_F
 		return W_IDLE;
 	}
 
-#ifdef _TRONBUILD
 	// Retail 0x10096940: with too little energy, the weapon does not update
 	// and asks for an other weapon, also without the fire key.
 	if ( IsFireBlockedByEnergy() )
 	{
 		return W_AUTO_SWITCH;
 	}
-#endif
 
 	// If the player is trying to fire and
 	// we are allowed to set the last fire
@@ -1153,13 +1147,8 @@ WeaponState CClientWeapon::Update( bool bFire, FireType eFireType /*=FT_NORMAL_F
 	// Handle Auto Ammo/Weapon switching...
 	if ( m_bAutoSwitchEnabled && m_bAutoSwitch )
 	{
-#ifdef _TRONBUILD
 		// Retail 0x1012f854: the energy, not the ammo, decides.
 		if ( !HasEnoughEnergy() )
-#else
-		// We only auto-switch if we are out of ammo...
-		if (g_pPlayerStats->GetAmmoCount(m_nAmmoId) <= 0)
-#endif
 		{
 			// Tell the client weapon mgr to switch to a different weapon...
 			eState = W_AUTO_SWITCH;
@@ -2230,10 +2219,8 @@ void CClientWeapon::ResetData()
 
     m_bFireKeyDownLastUpdate    = false;
 	m_bAutoSwitch				= false;
-#ifdef _TRONBUILD
 	m_bFireValuesCached			= false;
 	m_SubroutineFire.Clear();
-#endif
 
 	m_bControllingFlashLight	= false;
 
@@ -3239,14 +3226,12 @@ void CClientWeapon::PlayAnimation( uint32 dwAni, bool bReset /*= true*/,
 		fRate = nsfOverrideRate;
 	}
 
-#ifdef _TRONBUILD
 	if ( IsFireAni( dwAni ) )
 	{
 		m_bFireValuesCached = true;
 		m_fCachedEnergyUseMultiplier = GetEnergyUseMultiplier();
 		CacheSubroutineFireData();
 	}
-#endif
 
 	g_pModelLT->SetPlaying( m_hObject, MAIN_TRACKER, true );
 	g_pModelLT->SetLooping( m_hObject, MAIN_TRACKER, bLooping );
@@ -3614,10 +3599,8 @@ bool CClientWeapon::PlayFireAnimation( bool bResetAni )
 	{
 		fRate *= m_pWeapon->fFireAnimRateScale;
 	}
-#ifdef _TRONBUILD
 	// Retail LOL and BallLauncher (0x1001aed0, 0x10017d00): the subroutine version speeds up the fire.
 	fRate *= GetWeaponSubroutineValue( "FireAnimationRateMultiplier", 1.0f );
-#endif
 
 	// KLS 4/26/02 - Re-wrote this logic to fix some bugs and to make things
 	// a bit clearer.
@@ -3689,12 +3672,8 @@ bool CClientWeapon::PlayFireAnimation( bool bResetAni )
 			// is true and we have ammo (i.e., they are holding down the fire key).  
 			// Else, if we have a post-fire ani, play it...
 		
-#ifdef _TRONBUILD
 			// Retail 0x10096e80: the energy, not the ammo, decides.
 			if ( bResetAni && HasEnoughEnergy() )
-#else
-			if ( bResetAni && g_pPlayerStats->GetAmmoCount(m_nAmmoId) > 0 )
-#endif
 			{
 				PlayAnimation( dwFireAni, true, fRate );
 				return true;
@@ -3710,28 +3689,12 @@ bool CClientWeapon::PlayFireAnimation( bool bResetAni )
 			// We just finished playing the post-fire ani, start the cycle again if bResetAni
 			// is true and we have ammo (i.e., they are holding down the fire key).  
 			
-#ifdef _TRONBUILD
 			// Retail 0x10097048: the pre-fire starts again, but this fire ends,
 			// so the end of Update() can switch the weapon if the energy is too low.
 			if( bResetAni && bHasPreFireAni )
 			{
 				PlayAnimation( dwPreFireAni, true, fRate );
 			}
-#else
-			if( bResetAni && g_pPlayerStats->GetAmmoCount(m_nAmmoId) > 0  )
-			{
-				if( bHasPreFireAni )
-				{
-					PlayAnimation( dwPreFireAni, true, fRate );
-					return true;
-				}
-				else if( bHasFireAni )
-				{
-					PlayAnimation( dwFireAni, true, fRate );
-					return true;
-				}
-			}
-#endif
 
 		}
 	}
@@ -4682,9 +4645,7 @@ void CClientWeapon::Fire( bool bFire )
 		// factor the modifier into the perturb
 		fPerturb *= fPerturbX;
 
-#ifdef _TRONBUILD
 	fPerturb *= GetWeaponSubroutineValue( "PerturbMultiplier", 1.0f );
-#endif
 
 	// fire position/direction information
 	LTVector vU, vR, vF, vFirePos;
@@ -4714,11 +4675,7 @@ void CClientWeapon::Fire( bool bFire )
 	LTVector vObjectImpactPos;
 	HOBJECT hObjectImpact = INVALID_HOBJECT;
 
-#ifdef _TRONBUILD
 	const int nVectorsPerRound = GetVectorsPerRound();
-#else
-	const int nVectorsPerRound = m_pWeapon->nVectorsPerRound;
-#endif
 	for (int i=0; i < nVectorsPerRound; i++)
 	{
 		wp.vPath = vF;
@@ -4748,17 +4705,14 @@ void CClientWeapon::Fire( bool bFire )
 	// send a fire message to the server
 	SendFireMessage( bFire, fPerturb, vFirePos, vF, vObjectImpactPos, hObjectImpact );
 
-#ifdef _TRONBUILD
 	if ( UsesEnergyPerShot() )
 	{
 		UseEnergy( GetEnergyCost() );
 	}
 	m_bFireValuesCached = false;
 	m_SubroutineFire.Clear();
-#endif
 }
 
-#ifdef _TRONBUILD
 // ----------------------------------------------------------------------- //
 //
 //	ROUTINE:	CClientWeapon::GetEnergyCost()
@@ -4945,7 +4899,6 @@ void CClientWeapon::UseEnergy( float fAmount )
 	cMsg.Writefloat( fAmount );
 	g_pLTClient->SendToServer( cMsg.Read(), MESSAGE_GUARANTEED );
 }
-#endif
 
 
 // ----------------------------------------------------------------------- //
@@ -5014,7 +4967,6 @@ void CClientWeapon::SendFireMessage( bool bFire,
 	// time the weapon fired, in microseconds
 	cMsg.Writeint32( static_cast< int >( g_pLTClient->GetTime() * 1000.0f ) );
 
-#ifdef _TRONBUILD
 	// CTronPlayerObj::GetExtraFireMessageInfo reads these first.
 	cMsg.Writefloat( GetWeaponSubroutineValue( "DamageMultiplier", 1.0f ) );
 	cMsg.Writeuint8( (uint8)LTCLAMP( GetVectorsPerRound(), 0, 255 ) );
@@ -5027,16 +4979,13 @@ void CClientWeapon::SendFireMessage( bool bFire,
 		cMsg.Writebool( pSub && pSub->eState == SUBSTATE_CORRUPT );
 	}
 	cMsg.Writefloat( GetVectorRange() );
-#endif
 
 	// add any extra info needed for the fire message
 	// (this function primarily for derived classes)
 	AddExtraFireMessageInfo( bFire, cMsg );
 
-#ifdef _TRONBUILD
 	// Retail 0x10133581: the subroutine part comes after the weapon part.
 	m_SubroutineFire.Write( cMsg );
-#endif
 
 	// Object that was hit (optional)
 	bool bWriteObject = ( hObject != INVALID_HOBJECT );
@@ -5412,11 +5361,7 @@ void CClientWeapon::DoVector( LTVector const &vPath, LTVector const &vFirePos, L
 
 	// compute the vector end points
 	LTVector vTemp;
-	#ifdef _TRONBUILD
 	VEC_MULSCALAR( vTemp, vPath, GetVectorRange() );
-#else
-	VEC_MULSCALAR( vTemp, vPath, m_pWeapon->nRange );
-#endif
 	VEC_ADD( vEndPos, vFirePos, vTemp );
 
 	// filter information
@@ -5809,14 +5754,12 @@ bool CClientWeapon::SpecialOverrideFire()
 		return false;
 	}
 
-#ifdef _TRONBUILD
 	// Retail 0x10097210: without enough energy, a press of the fire key does
 	// nothing, except with the god mode cheat.
 	if ( g_pCheatMgr && !g_pCheatMgr->IsCheatActive( CHEAT_GOD ) && !HasEnoughEnergy() )
 	{
 		return false;
 	}
-#endif
 
 	// Currently  only the TimeBomb has specifc area it can be placed...
 	if( DT_GADGET_TIME_BOMB == m_pAmmo->eInstDamageType )

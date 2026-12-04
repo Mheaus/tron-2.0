@@ -246,7 +246,6 @@ ADD_ANIM_PROP(FireSecondaryStream)		//  kAP_FireSecondaryStream
 ADD_ANIM_PROP(FireStreamEnd)			//  kAP_FireStreamEnd
 ADD_ANIM_PROP(FireSecondaryStreamEnd)	//  kAP_FireSecondaryStreamEnd
 
-#ifdef _TRONBUILD
 // Tron props. They stay after the NOLF2 props so that the saved values do not change.
 ADD_ANIM_PROP(ActivateHigh)
 ADD_ANIM_PROP(ActivateMedium)
@@ -277,4 +276,3 @@ ADD_ANIM_PROP(RezIn)
 ADD_ANIM_PROP(Right)
 ADD_ANIM_PROP(SmashFront)
 ADD_ANIM_PROP(Talk)
-#endif

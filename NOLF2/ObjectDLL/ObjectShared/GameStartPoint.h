@@ -18,9 +18,7 @@
 #include "ModelButeMgr.h"
 #include "SharedMovement.h"
 #include "CommandMgr.h"
-#ifdef _TRONBUILD
 #include <string>
-#endif
 
 LINKTO_MODULE( GameStartPoint );
 
@@ -56,10 +54,8 @@ class GameStartPoint : public GameBase
 		bool		IsStartPoint()		const { return m_bStartPoint; }
 		bool		IsSpawnPoint()		const { return m_bSpawnPoint; }
 
-#ifdef _TRONBUILD
 		// The retail game type of the start point. A saved game does not keep it, so it can be empty.
 		const std::string&	GetGameType()	const { return m_sGameType; }
-#endif
 
 	protected :
 
@@ -91,9 +87,7 @@ class GameStartPoint : public GameBase
 		bool		m_bStartPoint;	// Can this start point be used as an initial start point?
 		bool		m_bSpawnPoint;	// Can this start point be used as a respawn point?
 
-#ifdef _TRONBUILD
 		std::string	m_sGameType;
-#endif
 };
 
 

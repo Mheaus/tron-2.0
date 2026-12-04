@@ -32,9 +32,7 @@
 #include "ClientWeaponBase.h"
 #include "ClientWeaponMgr.h"
 #include "ClientFXDB.h"
-#ifdef _TRONBUILD
 #include "../TRON/UtilitySubroutines.h"
-#endif
 
 
 extern CGameClientShell* g_pGameClientShell;
@@ -296,12 +294,10 @@ CCharacterFX::~CCharacterFX()
 	{
 		g_pClientFXMgr->ShutdownClientFX( &m_linkChatFX );
 	}
-#ifdef _TRONBUILD
 	if( m_linkTalkIconFX.IsValid() )
 	{
 		g_pClientFXMgr->ShutdownClientFX( &m_linkTalkIconFX );
 	}
-#endif
 
 	CharFXList::iterator iter = m_lstPlayersInGame.begin();
 	while( iter != m_lstPlayersInGame.end() )
@@ -553,7 +549,6 @@ LTBOOL CCharacterFX::Update()
 		RemoveFlashLightFX();
 	}
 
-#ifdef _TRONBUILD
 	if ( m_cs.byFXFlags & CHARCREATESTRUCT::eTalkIcon )
 	{
 		ShowTalkIconFX();
@@ -562,7 +557,6 @@ LTBOOL CCharacterFX::Update()
 	{
 		HideTalkIconFX();
 	}
-#endif
 
 	// Update node controller...
 
@@ -685,13 +679,9 @@ void CCharacterFX::UpdateDamageFX()
 		return;
 	}
 
-#ifdef _TRONBUILD
 	// As retail CSHELL.DLL: an instant damage also starts the DamageFX of the local player,
 	// and only a progressive flag that goes away stops a DamageFX.
 	const DamageFlags nPrevDamageFlags = m_nLastDamageFlags;
-#else
-	const DamageFlags nStartFlags = m_cs.nDamageFlags;
-#endif
 	m_nLastDamageFlags = m_cs.nDamageFlags;
    	
 	DAMAGEFX *pDamageFX = g_pDamageFXMgr->GetFirstDamageFX();
@@ -699,10 +689,8 @@ void CCharacterFX::UpdateDamageFX()
 	{
 		// Test the damage flags against the DamageFX...
 
-#ifdef _TRONBUILD
 		// A DamageFX that is not instant does not stop by itself, so an instant damage starts only an instant DamageFX.
 		const DamageFlags nStartFlags = pDamageFX->m_bInstantEffect ? (m_cs.nDamageFlags | m_nInstantDamageFlags) : m_cs.nDamageFlags;
-#endif
 		if( nStartFlags & pDamageFX->m_nDamageFlag || pDamageFX->m_vtTestFX.GetFloat() > 0.0f )
 		{
 			// Start this DamageFX if necessary
@@ -730,11 +718,7 @@ void CCharacterFX::UpdateDamageFX()
 		{
 			// Stop any current DamageFX
 			
-#ifdef _TRONBUILD
 			if( !bPlayingAni && (nPrevDamageFlags & pDamageFX->m_nDamageFlag) )
-#else
-			if( !bPlayingAni )
-#endif
 			{
 				if( bLocal )
 				{
@@ -1133,7 +1117,6 @@ void CCharacterFX::RemoveZzzFX()
 	}
 }
 
-#ifdef _TRONBUILD
 // Retail creates the looped FX once and then only shows or hides it.
 // It puts the icon 10 units above the top of the character dims.
 void CCharacterFX::ShowTalkIconFX()
@@ -1166,7 +1149,6 @@ void CCharacterFX::HideTalkIconFX()
 		m_linkTalkIconFX.GetInstance()->Hide();
 	}
 }
-#endif
 
 
 // ----------------------------------------------------------------------- //
@@ -1779,12 +1761,10 @@ void CCharacterFX::PlayMovementSound(LTVector vPos, SurfaceType eSurface,
 			nVolume = ( int )((( float )nVolume * g_vtQuietMovementVolumeFactor.GetFloat( )) + 0.5f );
 		}
 
-#ifdef _TRONBUILD
 		if ( bIsLocalClient )
 		{
 			nVolume = UtilitySubroutines::ScaleFootstepVolume( nVolume );
 		}
-#endif
 
 		g_pClientSoundMgr->PlaySoundFromPos(vPos, pSound, FOOTSTEP_SOUND_RADIUS, ePriority, dwFlags, nVolume);
 	}
@@ -2318,7 +2298,6 @@ LTBOOL CCharacterFX::OnServerMessage(ILTMessage_Read *pMsg)
 		}
 		break;
 
-#ifdef _TRONBUILD
 		case CFX_TALKICON_ON:
 		{
 			m_cs.byFXFlags |= CHARCREATESTRUCT::eTalkIcon;
@@ -2330,7 +2309,6 @@ LTBOOL CCharacterFX::OnServerMessage(ILTMessage_Read *pMsg)
 			m_cs.byFXFlags &= ~CHARCREATESTRUCT::eTalkIcon;
 		}
 		break;
-#endif
 
 		case CFX_ZZZ_CREATE_MSG:
 		{

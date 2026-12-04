@@ -20,14 +20,10 @@
 #include "MsgIDs.h"
 #include "ObjectMsgs.h"
 #include "Attachments.h"
-#ifdef _TRONBUILD
 #include "PowerArmor.h"
-#endif
 #include "GameServerShell.h"
-#ifdef _TRONBUILD
 #include <algorithm>
 #include <cfloat>
-#endif
 
 LINKFROM_MODULE( CharacterHitBox );
 
@@ -73,9 +69,7 @@ CCharacterHitBox::CCharacterHitBox() : GameBase(OT_NORMAL)
 	m_bAnimControlsDims = false;
 	m_bAnimControlsOffset = false;
 	m_hControllingAnim = INVALID_ANI;
-#ifdef _TRONBUILD
 	m_pImpactUser = NULL;
-#endif
 
     m_NodeRadiusList.Init(LTTRUE);
 }
@@ -111,9 +105,7 @@ LTBOOL CCharacterHitBox::Init(HOBJECT hModel, IHitBoxUser* pUser)
 
 	m_hModel = hModel;
 	m_pHitBoxUser = pUser;
-#ifdef _TRONBUILD
 	InitOBBs();
-#endif
 
 	// Set my flags...
 
@@ -193,7 +185,6 @@ uint32 CCharacterHitBox::EngineMessageFn(uint32 messageID, void *pData, LTFLOAT 
 		}
 		break;
 
-#ifdef _TRONBUILD
 		case MID_ALLOBJECTSCREATED:
 		{
 			if( m_hModel )
@@ -202,7 +193,6 @@ uint32 CCharacterHitBox::EngineMessageFn(uint32 messageID, void *pData, LTFLOAT 
 			}
 		}
 		break;
-#endif
 
 		default : break;
 	}
@@ -305,9 +295,7 @@ LTBOOL CCharacterHitBox::HandleImpact(CProjectile* pProj, IntersectInfo& iInfo, 
 		bHitSomething = LTTRUE;
 		iInfo.m_hObject = m_hModel;
 		eModelNode = (ModelNode)0;
-#ifdef _TRONBUILD
 		m_pImpactUser = m_pHitBoxUser;
-#endif
 	}
 	else
 	{
@@ -324,22 +312,14 @@ LTBOOL CCharacterHitBox::HandleImpact(CProjectile* pProj, IntersectInfo& iInfo, 
 
 		if (eModelNode != eModelNodeInvalid)
 		{
-#ifdef _TRONBUILD
 			IHitBoxUser* pHitUser = m_pImpactUser ? m_pImpactUser : m_pHitBoxUser;
-#else
-			IHitBoxUser* pHitUser = m_pHitBoxUser;
-#endif
 			pHitUser->SetModelNodeLastHit(eModelNode);
 
 			// Don't adjust damage on players (unless it is
 			// multiplayer?)...
 
-#ifdef _TRONBUILD
 			// Retail 0x101391ee: the node damage factor is for an AI in a single player game only.
 			if( IsCharacter( iInfo.m_hObject ) && !IsMultiplayerGame() && !IsPlayer( iInfo.m_hObject ))
-#else
-			if( IsCharacter( iInfo.m_hObject ))
-#endif
 			{
 				pProj->AdjustDamage( pHitUser->ComputeDamageModifier( eModelNode ));
 			}
@@ -437,7 +417,6 @@ ModelNode CCharacterHitBox::FindHitNode( LTVector const& vDir, LTVector const& v
 	return eModelNode;
 }
 
-#ifdef _TRONBUILD
 // ----------------------------------------------------------------------- //
 //
 //	ROUTINE:	CCharacterHitBox::FindNearestNode()
@@ -642,7 +621,6 @@ ModelNode CCharacterHitBox::FindOccludedHitNode( LTVector const& vDir, LTVector 
 
 	return eModelNode;
 }
-#endif
 
 // ----------------------------------------------------------------------- //
 //
@@ -657,15 +635,9 @@ ModelNode CCharacterHitBox::FindOccludedHitNode( LTVector const& vDir, LTVector 
 LTBOOL CCharacterHitBox::HandleVectorImpact(CProjectile* pProj, IntersectInfo& iInfo, LTVector& vDir, LTVector& vFrom, ModelNode& eModelNode)
 {
 	// See if we hit any nodes.
-#ifdef _TRONBUILD
 	eModelNode = FindOccludedHitNode( vDir, iInfo.m_Point );
 	IHitBoxUser* pHitUser = m_pImpactUser;
 	HOBJECT hHitObject = m_hImpactObject;
-#else
-	eModelNode = FindHitNode( vDir, iInfo.m_Point );
-	IHitBoxUser* pHitUser = m_pHitBoxUser;
-	HOBJECT hHitObject = m_hModel;
-#endif
 
 	// Did we hit something?
 
@@ -752,23 +724,16 @@ LTBOOL CCharacterHitBox::DidProjectileImpact(CProjectile* pProjectile)
 
 	// AI can always hit the player in singleplayer.  You don't
 	// need hit detection.
-#ifdef _TRONBUILD
 	m_hImpactObject = m_hModel;
 	m_pImpactUser = m_pHitBoxUser;
-#endif
 	if (!IsMultiplayerGame() && IsPlayer(m_hModel))
 	{
 		return LTTRUE;
 	}
 
 	// See if we hit a node.
-#ifdef _TRONBUILD
 	ModelNode eModelNode = FindOccludedHitNode( pProjectile->GetFireDir(), pProjectile->GetFirePos() );
 	IHitBoxUser* pHitUser = m_pImpactUser;
-#else
-	ModelNode eModelNode = FindHitNode( pProjectile->GetFireDir(), pProjectile->GetFirePos() );
-	IHitBoxUser* pHitUser = m_pHitBoxUser;
-#endif
 
 	// Did we hit something?
 
@@ -783,13 +748,11 @@ LTBOOL CCharacterHitBox::DidProjectileImpact(CProjectile* pProjectile)
 
 		pHitUser->SetModelNodeLastHit(eModelNode);
 
-#ifdef _TRONBUILD
 		if ( pHitUser->GetAttachments() )
 		{
 			PowerArmor::HandleProjectileImpact( pProjectile, pHitUser->GetAttachments(), m_hImpactObject,
 				pHitUser->GetModelSkeleton(), eModelNode );
 		}
-#endif
 
 		// Adjust damage
 		pProjectile->AdjustDamage( pHitUser->ComputeDamageModifier(eModelNode) );
@@ -1058,15 +1021,9 @@ LTBOOL CCharacterHitBox::GetNodeTransform( const char* const pszNodeName, LTrans
 			return LTFALSE;
 		}
 
-#ifdef _TRONBUILD
 		// Retail Tron (0x10137bf0) takes the node of the attached model, not a socket of the parent.
 		HMODELNODE hSocket;
 		ltResult = g_pModelLT->GetNode(hChild, const_cast<char*>(pszNodeName), hSocket);
-#else
-		// Get the Parents socket where this attachment is attached.
-		HMODELSOCKET hSocket;
-		ltResult = g_pModelLT->GetSocket(hParent, const_cast<char*>(pszNodeName), hSocket);
-#endif
 //		UBER_ASSERT1( ltResult == LT_OK, "Unable to find Socket %s", pszNodeName );
 		if ( ltResult != LT_OK )
 		{

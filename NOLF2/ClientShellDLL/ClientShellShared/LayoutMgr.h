@@ -161,10 +161,8 @@ public:
 	int			GetNumFonts()			{return m_nNumFonts;}
 	void		GetFontName(int nFont, char* pszFontFile, int nFontFileBufLen, 
 						char* pszFontFace, int nFontFaceBufLen );
-#ifdef _TRONBUILD
 	void		GetTronFontName(int nFont, char* pszFontFile, int nFontFileBufLen, char* pszFontFace, int nFontFaceBufLen);
 	void		GetTronFontFile(int nFont, char* pszFontFile, int nFontFileBufLen);
-#endif
 	uint8		GetFontSize(int nFont);
 
 
@@ -295,10 +293,8 @@ public:
 	void		GetMaskSkin(eOverlayMask eMask, char *pBuf, int nBufLen);
     LTFLOAT     GetMaskScale(eOverlayMask eMask);
     LTFLOAT     GetMaskAlpha(eOverlayMask eMask);
-#ifdef _TRONBUILD
 	void		GetMaskAnim(eOverlayMask eMask, char *pBuf, int nBufLen);
 	void		GetMaskRenderStyle(eOverlayMask eMask, char *pBuf, int nBufLen);
-#endif
 
 	void		GetDialogFrame(char *pBuf, int nBufLen);
 	uint8		GetDialogFontFace();

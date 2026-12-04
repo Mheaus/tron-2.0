@@ -119,11 +119,9 @@ class CPlayerObj : public CCharacter
 
 		// Call to setup the player for new mission.
 		bool SetupForNewMission( );
-#ifdef _TRONBUILD
 		// Retail slot 128: the primitive (and subroutine) that a weapon needs.
 		virtual void AcquireWeaponPrerequisites( char const* /*pWeaponName*/ ) {}
 		void ObtainAllPlayerWeapons( );
-#endif
 
 		virtual CAttachments*	TransferAttachments( bool bRemove ); // Responsibility of call to delete attachments
 		virtual void			TransferWeapons(Body* pBody, bool bRemove);
@@ -328,11 +326,7 @@ class CPlayerObj : public CCharacter
 
         void ResetPlayer( ); // Reset the player
 		void ResetHealth(LTBOOL bMaxOnly = LTFALSE, float fHealthPercent = 1.0f, float fArmorPercent = 1.0f);
-#ifdef _TRONBUILD
 		void ResetInventory(LTBOOL bRemoveGear=LTTRUE, LTBOOL bResetPrimitives=LTFALSE);
-#else
-		void ResetInventory(LTBOOL bRemoveGear=LTTRUE);
-#endif
 		void ResetModel();
 
 		void TweakCameraOffset();

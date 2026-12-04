@@ -21,10 +21,8 @@
 #include "MusicMgr.h"
 
 const static LTFLOAT s_fPerturbScale = 4.0f;
-#ifdef _TRONBUILD
 // Retail 0x10296664: cos(30 degrees), the fire cone of an AI around its torso.
 const static LTFLOAT kfTronFireCosine = 0.8660254f;
-#endif
 static CVarTrack g_ShowAIPath;
 static CVarTrack g_ShowAIRemainingPath;
 
@@ -4044,7 +4042,6 @@ void CAIHumanStrategyShoot::Update(HOBJECT hTarget /* = LTNULL */)
 			}
 
 			UpdateFiring(hTarget, vTargetPos, pWeapon);
-#ifdef _TRONBUILD
 			// Retail 0x10222c56: an evasive fire animation can stop its lock after the shot.
 			if( GetAnimationContext()->GetCurrentProp( kAPG_Evasive ) != kAP_None &&
 				IsFireAnimationLocked( true ) &&
@@ -4055,7 +4052,6 @@ void CAIHumanStrategyShoot::Update(HOBJECT hTarget /* = LTNULL */)
 				m_bFirstUpdate = LTFALSE;
 				return;
 			}
-#endif
 		}
 		else
 		{
@@ -4116,7 +4112,6 @@ LTBOOL CAIHumanStrategyShoot::UpdateAnimation()
 		{
 			if(!GetAnimationContext()->IsLocked())
 			{
-#ifdef _TRONBUILD
 				// Retail 0x10222e1d: the weapon set of the AI decides if the fire animation plays to its end.
 				// The lock to use depends on whether the current animation moves.
 				const bool bLock = IsFireAnimationLocked( false );
@@ -4134,7 +4129,6 @@ LTBOOL CAIHumanStrategyShoot::UpdateAnimation()
 					GetAnimationContext()->ClearLock();
 					GetAnimationContext()->Lock();
 				}
-#endif
 				// Fire with primary or secondary weapon.
 
 				if( GetAI()->GetCurrentWeapon() == GetAI()->GetPrimaryWeapon() )
@@ -4145,23 +4139,6 @@ LTBOOL CAIHumanStrategyShoot::UpdateAnimation()
 					GetAnimationContext()->SetProp(kAPG_WeaponAction, kAP_FireSecondary);
 				}
 				GetAnimationContext()->SetProp(kAPG_WeaponPosition, kAP_Up);
-#ifndef _TRONBUILD
-	
-				// AIs who cannot attack while moving need to play their
-				// attacks all the way through.
-				// (e.g. fancy ninja and supersoldier attacks)
-				// Secondary attacks always play all the way through
-				// (e.g. shuriken and headbutts. )
-
-				if( ( !GetAI()->GetBrain()->AttacksWhileMoving() ) ||
-					( GetAI()->GetCurrentWeapon() != GetAI()->GetPrimaryWeapon() ) )
-				{
-					// ClearLock is necessary to allow the same locked animation
-					// to be played consecutively.
-					GetAnimationContext()->ClearLock();
-					GetAnimationContext()->Lock();
-				}
-#endif
 			}
 		}
 		break;
@@ -4482,7 +4459,6 @@ void CAIHumanStrategyShootBurst::UpdateFiring(HOBJECT hTarget, const LTVector& v
 
 	// Get our firing vector
 
-#ifdef _TRONBUILD
 	// Retail 0x10223677: the torso forward takes the pitch of the target direction. If the
 	// target is more than 30 degrees off this torso forward, or the AI shoots blind, the shot goes along it.
 	LTVector vDir = vTargetPos - vFirePos;
@@ -4498,9 +4474,6 @@ void CAIHumanStrategyShootBurst::UpdateFiring(HOBJECT hTarget, const LTVector& v
 			vDir = vTorso;
 		}
 	}
-#else
-	LTVector vDir = !IsBlind() ? vTargetPos - vFirePos : GetAI()->GetTorsoForward();
-#endif
 
 	// Now fire the weapon
 
@@ -4618,14 +4591,12 @@ void CAIHumanStrategyShootBurst::CalculateBurst()
 
 void CAIHumanStrategyShootBurst::UpdateAiming(HOBJECT hTarget)
 {
-#ifdef _TRONBUILD
 	// Retail 0x10223fc0: no shot on the first update or during an animation transition.
 	if ( m_bFirstUpdate || GetAnimationContext()->IsTransitioning() )
 	{
 		Aim();
 	}
 	else
-#endif
 	if ( m_bUseIntervals && ( m_nBurstShots <= 0 ) )
 	{
 		// Don't calculate new burst until finished firing animation.
@@ -4642,7 +4613,6 @@ void CAIHumanStrategyShootBurst::UpdateAiming(HOBJECT hTarget)
 		
 		Aim();
 	}
-#ifdef _TRONBUILD
 	// Retail 0x10223fc0: no shot with an empty clip. At the limit of the node tracking
 	// the AI only aims. Without node tracking, it fires within 30 degrees.
 	else if ( m_bNeedsReload )
@@ -4672,39 +4642,8 @@ void CAIHumanStrategyShootBurst::UpdateAiming(HOBJECT hTarget)
 	{
 		Aim();
 	}
-#else
-	else
-	{
-		// We're done waiting, fire if we're at a reasonable angle
-		// If we are not using node tracking, IsNodeTrackingAtLimit will return true.
-
-		if ( m_bIgnoreFOV || IsBlind() || ( !GetAI()->IsNodeTrackingAtLimit() ) )
-		{
-			Fire();
-		}
-		else
-		{
-			LTVector vTargetPos;
-			g_pLTServer->GetObjectPos(hTarget, &vTargetPos);
-
-			LTVector vDir = vTargetPos - GetAI()->GetPosition();
-			vDir.y = 0.0f;
-			vDir.Normalize();
-
-			if ( vDir.Dot(GetAI()->GetTorsoForward()) < 0.70f )
-			{
-				Aim();
-			}
-			else
-			{
-				Fire();
-			}
-		}
-	}
-#endif
 }
 
-#ifdef _TRONBUILD
 bool CAIHumanStrategyShoot::IsFireAnimationLocked( bool bUnlockPostFire )
 {
 	CWeapon* pWeapon = GetAI()->GetCurrentWeapon();
@@ -4742,7 +4681,6 @@ bool CAIHumanStrategyShootBurst::IsInTronFireCone( HOBJECT hTarget )
 	}
 	return vDir.Unit().Dot( vForward.Unit() ) >= kfTronFireCosine;
 }
-#endif
 
 // ----------------------------------------------------------------------- //
 //

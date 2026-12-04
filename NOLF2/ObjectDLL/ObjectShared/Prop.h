@@ -132,9 +132,7 @@ class Prop : public GameBase
 		
 		bool						m_bCanTransition;
 
-#ifdef _TRONBUILD
 		void	UpdateFade();
-#endif
 
 	private :
 
@@ -161,9 +159,6 @@ class Prop : public GameBase
 
 		void	HandleAttachmentTouch( HOBJECT hToucher );
 
-#ifndef _TRONBUILD
-		void	UpdateFade();
-#endif
 		void	Update();
 };
 

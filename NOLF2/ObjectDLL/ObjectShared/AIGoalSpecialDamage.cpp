@@ -42,7 +42,6 @@ DEFINE_AI_FACTORY_CLASS_SPECIFIC(Goal, CAIGoalSpecialDamage, kGoal_SpecialDamage
 #define SMART_OBJECT_CHOKING			"Choke"
 #define SMART_OBJECT_POISONING			"Poison"
 #define SMART_OBJECT_ELECTROCUTE		"Electrocute"
-#ifdef _TRONBUILD
 #define SMART_OBJECT_PRANKSTERED		"Prankstered"
 #define SMART_OBJECT_PRODED				"PRod"
 #define SMART_OBJECT_PRODED_CROUCH		"PRodCrouch"
@@ -59,7 +58,6 @@ static bool IsHeldByContinuousFire( DamageType eType )
 {
 	return eType == s_eDamagePRod || eType == s_eDamageEnergyClaw;
 }
-#endif
 
 // ----------------------------------------------------------------------- //
 //
@@ -82,9 +80,7 @@ CAIGoalSpecialDamage::CAIGoalSpecialDamage()
 	m_fRelaxTime = 0.f;
 	m_bInfinite = LTFALSE;
 	m_bNeedsClearState = false;
-#ifdef _TRONBUILD
 	m_bContinuousFireReleased = false;
-#endif
 }
 
 // ----------------------------------------------------------------------- //
@@ -127,9 +123,7 @@ void CAIGoalSpecialDamage::Load(ILTMessage_Read *pMsg)
 	LOAD_TIME( m_fRelaxTime );
 	LOAD_BOOL( m_bInfinite );
 	LOAD_bool( m_bNeedsClearState );
-#ifdef _TRONBUILD
 	m_bContinuousFireReleased = false;
-#endif
 }
 
 // ----------------------------------------------------------------------- //
@@ -148,9 +142,7 @@ void CAIGoalSpecialDamage::ActivateGoal()
 
 	m_bFleeing = LTFALSE;
 	m_bIncapacitated = LTTRUE;
-#ifdef _TRONBUILD
 	m_bContinuousFireReleased = false;
-#endif
 	m_pAI->SetCurSenseFlags( kSense_None ); 
 
 	// Get the SmartObject corresponding to the damage type.
@@ -244,7 +236,6 @@ void CAIGoalSpecialDamage::ActivateGoal()
 			m_bProgressiveDamage = LTTRUE;
 			break;
 
-#ifdef _TRONBUILD
 		// Retail case 0x10192ac8. The retail sound DamagePrankstered has no SOUNDBUTES.TXT entry.
 		case DT_PRANKSTERBIT:
 			pSmartObject = g_pAIGoalButeMgr->GetSmartObjectTemplate( SMART_OBJECT_PRANKSTERED );
@@ -266,7 +257,6 @@ void CAIGoalSpecialDamage::ActivateGoal()
 				eSound = kAIS_None;
 			}
 			break;
-#endif
 		default: break;
 	}
 
@@ -369,11 +359,7 @@ void CAIGoalSpecialDamage::ActivateGoal()
 	{
 		pStateUseObject->SetLoopingSound( eSound );
 	}
-#ifdef _TRONBUILD
 	else if( eSound != kAIS_None ) {
-#else
-	else {
-#endif
 		m_pAI->PlaySound( eSound, LTTRUE );
 	}
 
@@ -800,19 +786,11 @@ void CAIGoalSpecialDamage::HandleStateUseObject()
 			// animating when progressive damage stops.
 			// Animate for a minimal amount of time, regardless of progressive damage.
 
-#ifdef _TRONBUILD
 			else if( m_bProgressiveDamage || IsHeldByContinuousFire( m_eDamageType ) )
 			{
 				CDestructible* pDamage = m_pAI->GetDestructible();
 				if( ( m_bContinuousFireReleased || !pDamage->IsTakingProgressiveDamage( m_eDamageType ) ) &&
 					( !m_bProgressiveDamage || ( m_fProgressiveMinTime < g_pLTServer->GetTime() ) ) )
-#else
-			else if( m_bProgressiveDamage )
-			{
-				CDestructible* pDamage = m_pAI->GetDestructible();
-				if( ( !pDamage->IsTakingProgressiveDamage( m_eDamageType ) ) &&
-					( m_fProgressiveMinTime < g_pLTServer->GetTime() ) )
-#endif
 				{
 					RestoreAwareness();
 
@@ -919,11 +897,9 @@ LTBOOL CAIGoalSpecialDamage::HandleDamage(const DamageStruct& damage)
 			case DT_POISON:
 			case DT_ASSS:
 			case DT_GLUE:
-#ifdef _TRONBUILD
 			case DT_PRANKSTERBIT:
 			case s_eDamagePRod:
 			case s_eDamageEnergyClaw:
-#endif
 				break;
 
 			case DT_SLIPPERY:
@@ -1343,7 +1319,6 @@ LTBOOL CAIGoalSpecialDamage::HandleNameValuePair(const char *szName, const char 
 		return LTTRUE;
 	}
 
-#ifdef _TRONBUILD
 	// Retail 0x10191225: the fire helper of the player sends this when the fire key goes up.
 	if ( !stricmp(szName, "CONTINUOUSFIRERELEASE") )
 	{
@@ -1353,7 +1328,6 @@ LTBOOL CAIGoalSpecialDamage::HandleNameValuePair(const char *szName, const char 
 		}
 		return LTTRUE;
 	}
-#endif
 
 	return LTFALSE;
 }

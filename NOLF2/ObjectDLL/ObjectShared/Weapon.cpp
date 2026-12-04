@@ -210,7 +210,6 @@ WeaponState CWeapon::UpdateWeapon(WeaponFireInfo & fireInfo, LTBOOL bFire)
 	return eRet;
 }
 
-#ifdef _TRONBUILD
 // Retail 0x101215a0 and 0x101215c0: MegaHurtz, and Primitive_charge on a player
 // primitive, multiply the instant and progressive damage. The area damage stays.
 static LTFLOAT GetUtilityDamageMultiplier( const WeaponFireInfo &info, const WEAPON *pWeaponData )
@@ -232,7 +231,6 @@ static LTFLOAT GetUtilityDamageMultiplier( const WeaponFireInfo &info, const WEA
 	}
 	return fMultiplier;
 }
-#endif
 
 // ----------------------------------------------------------------------- //
 //
@@ -362,7 +360,6 @@ WeaponState CWeapon::Fire(WeaponFireInfo & info)
 			// Create a projectile for every vector...
 
 			int nVectorsPerShot = m_pWeaponData->nVectorsPerRound;
-#ifdef _TRONBUILD
 			if ( info.nVectorsPerRound > 0 )
 			{
 				nVectorsPerShot = info.nVectorsPerRound;
@@ -375,7 +372,6 @@ WeaponState CWeapon::Fire(WeaponFireInfo & info)
 				LTFLOAT &rFactor; LTFLOAT fValue;
 				~RestoreDamageFactor() { rFactor = fValue; }
 			} cRestoreDamageFactor = { m_fDamageFactor, fDamageFactor };
-#endif
 
 			//uint8 nNewRandomSeed = GetRandom(2, 255);
 

@@ -45,10 +45,8 @@ class CGrenade : public CProjectile
         virtual void ResetRotationVel(LTVector* pvNewVel=LTNULL, SURFACE* pSurf=LTNULL);
 		virtual void RotateToRest();
 		virtual void Detonate(HOBJECT hObj);
-#ifdef _TRONBUILD
 		virtual bool HandleCollision( CollisionRecord const& rec );
 		void BounceFromRecord( CollisionRecord const& rec );
-#endif
 
         virtual void Save(ILTMessage_Write *pMsg, uint32 dwSaveFlags);
         virtual void Load(ILTMessage_Read *pMsg, uint32 dwLoadFlags);
@@ -97,10 +95,8 @@ class CLipstickProx : public CGrenade
 		virtual void UpdateGrenade();
 		virtual void HandleImpact(HOBJECT hObj);
 		virtual void RotateToRest();
-#ifdef _TRONBUILD
 		// Not a retail Tron class: it keeps the NOLF2 touch handler.
 		virtual bool UsesCollisionQueue() const { return false; }
-#endif
 
         virtual void Save(ILTMessage_Write *pMsg, uint32 dwSaveFlags);
         virtual void Load(ILTMessage_Read *pMsg, uint32 dwLoadFlags);
@@ -127,10 +123,8 @@ class CGrenadeImpact : public CGrenade
 		{
 			CProjectile::HandleImpact(hObj);
 		}
-#ifdef _TRONBUILD
 		// Not a retail Tron class: it keeps the NOLF2 touch handler.
 		virtual bool UsesCollisionQueue() const { return false; }
-#endif
 };
 
 class CSpear : public CProjectile
@@ -174,10 +168,8 @@ class CCoin : public CGrenade
 
 		virtual LTBOOL CanSetLastFireInfo() { return LTFALSE; }
 		virtual void RotateToRest();
-#ifdef _TRONBUILD
 		// Not a retail Tron class: it keeps the NOLF2 touch handler.
 		virtual bool UsesCollisionQueue() const { return false; }
-#endif
 };
 
 class CKitty : public CProjectile
@@ -267,10 +259,8 @@ class CBanana : CGrenade
 		
 		virtual void	HandleImpact( HOBJECT hObj );
 		virtual void	Detonate( HOBJECT hObj );
-#ifdef _TRONBUILD
 		// Not a retail Tron class: it keeps the NOLF2 touch handler.
 		virtual bool UsesCollisionQueue() const { return false; }
-#endif
 
 		virtual LTBOOL ShouldPlayBounceSound(SURFACE* pSurface);
 		virtual const char* GetBounceSound(SURFACE* pSurface);

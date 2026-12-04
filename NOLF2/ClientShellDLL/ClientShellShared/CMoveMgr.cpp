@@ -33,9 +33,7 @@
 #include "TargetMgr.h"
 #include "GadgetDisabler.h"
 #include "VolumeBrushFX.h"
-#ifdef _TRONBUILD
 #include "WaveFn.h"
-#endif
 
 #define SPECTATOR_ACCELERATION			100000.0f
 #define MIN_ONGROUND_Y					-10000000.0f
@@ -84,9 +82,7 @@ VarTrack	g_vtFallDamageMinHeight;
 VarTrack	g_vtFallDamageMaxHeight;
 VarTrack	g_vtFallDamageMin;
 VarTrack	g_vtFallDamageMax;
-#ifdef _TRONBUILD
 VarTrack	g_vtUseJumpHeightInFallDamage;
-#endif
 
 VarTrack	g_vtCamLandMoveDist;
 VarTrack	g_vtCamLandDownTime;
@@ -103,9 +99,7 @@ VarTrack	g_vtCamLandPitchTime2;
 VarTrack	g_vtSlideToStopTime;
 
 VarTrack	g_vtMaxPushYVelocity;
-#ifdef _TRONBUILD
 VarTrack	g_vtBunnyHopping;
-#endif
 
 
 LTBOOL g_bJumpRequested  = LTFALSE;
@@ -128,11 +122,9 @@ CMoveMgr::CMoveMgr()
 	g_pMoveMgr = this;
 
 	m_vWantedDims.Init(1, 1, 1);
-#ifdef _TRONBUILD
 	m_vAnimDims.Init(1, 1, 1);
 	m_vDimsOverride.Init(1, 1, 1);
 	m_bDimsOverride = false;
-#endif
 
     m_hObject = LTNULL;
 
@@ -192,19 +184,12 @@ LTBOOL CMoveMgr::Init()
 {
 	m_CV_SpectatorSpeedMul.Init(g_pLTClient, "SpectatorSpeedMul", NULL, 1.0f);
 
-#ifdef _TRONBUILD
 	g_vtFallDamageMinHeight.Init(g_pLTClient, "FallDamageMinHeight", LTNULL, 300.0f);
 	g_vtFallDamageMaxHeight.Init(g_pLTClient, "FallDamageMaxHeight", LTNULL, 620.0f);
 	g_vtFallDamageMin.Init(g_pLTClient, "FallDamageMin", LTNULL, 1.0f);
 	g_vtFallDamageMax.Init(g_pLTClient, "FallDamageMax", LTNULL, 400.0f);
 	g_vtUseJumpHeightInFallDamage.Init(g_pLTClient, "UseJumpHeightInFallDamage", LTNULL, 0.0f);
 	g_vtBunnyHopping.Init(g_pLTClient, "BunnyHopping", LTNULL, 0.0f);
-#else
- 	g_vtFallDamageMinHeight.Init(g_pLTClient, "FallDamageMinHeight", LTNULL, 300.0f);
-    g_vtFallDamageMaxHeight.Init(g_pLTClient, "FallDamageMaxHeight", LTNULL, 500.0f);
-    g_vtFallDamageMin.Init(g_pLTClient, "FallDamageMin", LTNULL, 5.0f);
-    g_vtFallDamageMax.Init(g_pLTClient, "FallDamageMax", LTNULL, 500.0f);
-#endif
 
     g_vtCamLandMinHeight.Init(g_pLTClient, "CamLandMinHeight", LTNULL, 50.0f);
     g_vtCamLandMoveDist.Init(g_pLTClient, "CamLandMoveDist", LTNULL, -15.0f);
@@ -593,10 +578,8 @@ void CMoveMgr::UpdateNormalControlFlags()
 	if ((m_dwControlFlags & BC_CFLG_JUMP) &&
 		!(m_dwLastControlFlags & BC_CFLG_JUMP))
 	{
-#ifdef _TRONBUILD
 		// Retail ignores a jump press in the air unless BunnyHopping is set.
 		if (g_vtBunnyHopping.GetFloat() != 0.0f || !m_bJumped)
-#endif
         g_bJumpRequested = LTTRUE;
 	}
 }
@@ -839,13 +822,11 @@ void CMoveMgr::UpdateOnGround()
         LTFLOAT fDistFell = m_fLastOnGroundY - vPos.y;
 		m_fLastOnGroundY = vPos.y;
 
-#ifdef _TRONBUILD
 		// Retail: a landing after a jump always gives the landing camera.
 		if (m_bJumped && fDistFell < g_vtCamLandMinHeight.GetFloat())
 		{
 			fDistFell = g_vtCamLandMinHeight.GetFloat();
 		}
-#endif
 
 		if (fDistFell > 1.0f && !m_bBodyOnLadder)
 		{
@@ -897,13 +878,9 @@ void CMoveMgr::UpdateOnGround()
 			// If we're moving up (i.e., jumping, on a lift, etc.), update
 			// our last on ground y pos...
 
-#ifdef _TRONBUILD
 			// Retail: the height of a jump does not count as a fall.
 			bool bCountRise = (g_vtUseJumpHeightInFallDamage.GetFloat() != 0.0f) || !m_bJumped;
 			if (bCountRise && vPos.y > m_fLastOnGroundY)
-#else
-			if (vPos.y > m_fLastOnGroundY)
-#endif
 			{
 				m_fLastOnGroundY = vPos.y;
 			}
@@ -1031,11 +1008,7 @@ void CMoveMgr::HandleFallLand(LTFLOAT fDistFell)
 	float fFallDamageMin = g_vtFallDamageMin.GetFloat();
 	float fFallDamageMax = g_vtFallDamageMax.GetFloat();
 
-#ifdef _TRONBUILD
 	if (fDistFell >= fMinLandHeight)
-#else
-	if (fDistFell > fMinLandHeight)
-#endif
 	{
 		// Adjust camera...
 
@@ -1052,13 +1025,11 @@ void CMoveMgr::HandleFallLand(LTFLOAT fDistFell)
 			float fHeightRange = fDamageMaxHeight - fDamageMinHeight;
 			float fDamageRange = fFallDamageMax - fFallDamageMin;
 			float fDamage = fFallDamageMin + fDamageRange * (fDistFell - fDamageMinHeight) / fHeightRange;
-#ifdef _TRONBUILD
 			// Retail prints the linear value, then uses the slow-on curve.
 			float fHeightRatio = (fDistFell - fDamageMinHeight) / fHeightRange;
 			g_pLTClient->CPrint("LINEAR DAMAGE: %.2f", fDamage);
 			fDamage = fFallDamageMin + fDamageRange * WaveFn_SlowOn(fHeightRatio);
 			g_pLTClient->CPrint("SLOW ON DAMAGE: %.2f", fDamage);
-#endif
 
 			// Send damage message to server...
 
@@ -1104,13 +1075,8 @@ void CMoveMgr::HandleFallLand(LTFLOAT fDistFell)
 			if (bPlaySound)
 			{
 				const char* pNormalSounds[] = { "Chars\\Snd\\player\\landing1.wav", "Chars\\Snd\\player\\landing2.wav" };
-#ifdef _TRONBUILD
 				// Retail CSHELL 0x100f5bb1 plays the player landing on a vehicle too.
 				const char** pSounds = pNormalSounds;
-#else
-				const char* pVehicleSounds[] = { "Snd\\vehicle\\snowmobile\\landing1.wav", "Snd\\vehicle\\snowmobile\\landing2.wav" };
-				const char** pSounds = (m_pVehicleMgr->IsVehiclePhysics() ? pVehicleSounds : pNormalSounds);
-#endif
 
 				g_pClientSoundMgr->PlaySoundLocal(pSounds[GetRandom(0,1)], SOUNDPRIORITY_PLAYER_HIGH);
 			}
@@ -1892,11 +1858,9 @@ void CMoveMgr::UpdatePlayerAnimation()
 		oldDims = m_vWantedDims;
 		m_vWantedDims.Init(1.0f, 1.0f, 1.0f);
 		g_pCommonLT->GetModelAnimUserDims(m_hObject, &m_vWantedDims, modelAnim);
-#ifdef _TRONBUILD
 		m_vAnimDims = m_vWantedDims;
 		if (m_bDimsOverride)
 			m_vWantedDims = m_vDimsOverride;
-#endif
 
 		// Figure out a position offset.
 		LTVector offset;
@@ -3072,7 +3036,6 @@ float CMoveMgr::GetCurrentHeightDifference( ) const
 
 	return (m_vStandDims.y - vDims.y);
 }
-#ifdef _TRONBUILD
 // The bottom of the mover stays on the floor when the height changes.
 void CMoveMgr::SetDimsOverride(const LTVector* pDims)
 {
@@ -3101,4 +3064,3 @@ void CMoveMgr::SetDimsOverride(const LTVector* pDims)
 	vOffset.y -= 0.01f;
 	ResetDims(&vOffset);
 }
-#endif

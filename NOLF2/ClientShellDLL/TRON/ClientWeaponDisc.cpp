@@ -20,10 +20,8 @@
 #include "RatingMgr.h"
 #include "FXButeMgr.h"
 #include "ImpactType.h"
-#ifdef _TRONBUILD
 #include "SubroutineMgr.h"
 #include "ProfileMgr.h"
-#endif
 
 
 //
@@ -685,7 +683,6 @@ bool CClientWeaponDisc::HandleMessageProjectile( uint8 messageID,
 
 		case MPROJ_BLOCKED:
 		{
-#ifdef _TRONBUILD
 			// Retail 0x10019340 and 0x1001a2f0: the server gives the impact type of the block.
 			uint8 nImpactType = pMsg->Readuint8( );
 			m_bPlayImpactHoldAnimation = true;
@@ -710,69 +707,6 @@ bool CClientWeaponDisc::HandleMessageProjectile( uint8 messageID,
 					clientFXLink.GetInstance()->m_bPlayerView = LTTRUE;
 				}
 			}
-#else
-			// play a clientfx based on the defense type
-
-			// get the type of defense
-			uint8 nDefendType = pMsg->Readuint8( );
-
-			// get the damage percentage
-			float fDefendPercentage = pMsg->Readfloat( );
-
-			DISCCLASSDATA const *pDiscData = dynamic_cast< DISCCLASSDATA const * >( m_pAmmo->pProjectileFX->pClassData );
-
-			// no arm defense using the disc
-			ASSERT( MPROJ_START_ARM_BLOCK != nDefendType );
-
-			CLIENTFX_LINK clientFXLink;
-			uint32 dwFXFlags = FXFLAG_REALLYCLOSE;
-			if ( MPROJ_START_SWAT_BLOCK == nDefendType )
-			{
-				if ( pDiscData->fSwatCriticalDefendThreshold <= fDefendPercentage )
-				{
-					// create the critical defense effect
-					CLIENTFX_CREATESTRUCT fxInit( pDiscData->szSwatCriticalDefendPVFXName, dwFXFlags, m_hObject );
-
-					// create the client fx
-					g_pClientFXMgr->CreateClientFX( &clientFXLink, fxInit, LTTRUE );
-					if ( clientFXLink.GetInstance() ) 
-					{
-						// setup the flags
-						clientFXLink.GetInstance()->m_bPlayerView = LTFALSE;
-					}
-				}
-				else
-				{
-					// create the normal defense effect
-					CLIENTFX_CREATESTRUCT fxInit( pDiscData->szSwatDefendPVFXName, dwFXFlags, m_hObject );
-
-					// create the client fx
-					g_pClientFXMgr->CreateClientFX( &clientFXLink, fxInit, LTTRUE );
-					if ( clientFXLink.GetInstance() ) 
-					{
-						// setup the flags
-						clientFXLink.GetInstance()->m_bPlayerView = LTTRUE;
-					}
-				}
-			}
-			else
-			{
-				// create the hold defense effect
-				CLIENTFX_CREATESTRUCT fxInit( pDiscData->szHoldDefendPVFXName, dwFXFlags, m_hObject );
-
-				// set this flag and during the next animation update the hold impact
-				// animation will play
-				m_bPlayImpactHoldAnimation = true;
-
-				// create the client fx
-				g_pClientFXMgr->CreateClientFX( &clientFXLink, fxInit, LTTRUE );
-				if ( clientFXLink.GetInstance() ) 
-				{
-					// setup the flags
-					clientFXLink.GetInstance()->m_bPlayerView = LTTRUE;
-				}
-			}
-#endif
 		}
 		break;
 
@@ -1404,7 +1338,6 @@ void CClientWeaponDisc::SendDefendMessage( uint8 cBlockMsgType, uint32 nAni ) co
 	// write the length
 	cMsg.Writeuint32( nLength );
 
-#ifdef _TRONBUILD
 	// Retail: a hold block with the Shield_prism subroutine active sends a blocked disc back.
 	if ( MPROJ_START_HOLD_BLOCK == cBlockMsgType )
 	{
@@ -1414,7 +1347,6 @@ void CClientWeaponDisc::SendDefendMessage( uint8 cBlockMsgType, uint32 nAni ) co
 		cMsg.Writeuint8( bActive ? static_cast< uint8 >( pPrism->eVersion ) : 0 );
 		cMsg.Writeuint8( ( bActive && SUBSTATE_CORRUPT == pPrism->eState ) ? 1 : 0 );
 	}
-#endif
 
 	// send the message
 	ltResult =
@@ -1783,12 +1715,8 @@ void CClientWeaponDisc::IncrementAmmo( int nAmount /*=1*/ )
 	int nNewAmmoAmount = g_pPlayerStats->GetAmmoCount( m_nAmmoId );
 
 	// if we have more ammo than before and the clip is not full
-#ifdef _TRONBUILD
 	// Retail 0x1001a010 refills the clip also when the count reaches the maximum.
 	if ( ( nAmmo <= nNewAmmoAmount ) &&
-#else
-	if ( ( nAmmo < nNewAmmoAmount ) &&
-#endif
 	     ( m_nAmmoInClip < m_pWeapon->nShotsPerClip ) )
 	{
 		// add ammo to the clip

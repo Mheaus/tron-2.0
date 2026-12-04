@@ -754,11 +754,7 @@ CMDMGR_END_REGISTER_CLASS( CPlayerObj, CCharacter )
 // How far off the player can be between the server and client
 #define DEFAULT_LEASHLEN					16.0f
 // How far out to let it interpolate the position
-#ifdef _TRONBUILD
 #define DEFAULT_LEASHSPRING					150.0f
-#else
-#define DEFAULT_LEASHSPRING					50.0f
-#endif
 // How fast to interpolate between the postions (higher = faster)
 #define	DEFAULT_LEASHSPRINGRATE				0.3f
 
@@ -1084,14 +1080,6 @@ void CPlayerObj::HandleDamage(const DamageStruct& damage)
 	// If hit by a tracking device just be completely oblivious to the actual damage and begin tracking... 
 
 	// Tron has no tracker: its damage type 33 is the PRod.
-#ifndef _TRONBUILD
-	if( damage.eType == DT_GADGET_TRACKER )
-	{
-		// Send message to begin tracking...
-		SetTracking( true );
-		return;
-	}
-#endif
 
 	if ( !m_damage.IsCantDamageType(damage.eType) )
 	{
@@ -1388,12 +1376,8 @@ bool CPlayerObj::OnTrigger(HOBJECT hSender, const CParsedMsg &cMsg)
 	}
 	else if (cMsg.GetArg(0) == s_cTok_ResetInventory)
 	{
-#ifdef _TRONBUILD
 		// Retail 0x10078c12: the level command keeps the gear and resets the primitives.
 		ResetInventory(LTFALSE, LTTRUE);
-#else
-		ResetInventory(LTFALSE);
-#endif
 		bRet = true;
 	}
 	else if (cMsg.GetArg(0) == s_cTok_AcquireWeapon)
@@ -4270,7 +4254,6 @@ bool CPlayerObj::SetupForNewMission( )
 	return true;
 }
 
-#ifdef _TRONBUILD
 // Retail 0x1007e317: after the default weapon, AcquireDefaultWeapon gives every player weapon in the
 // weapon order, without its prerequisites. The client offers only the weapons with their primitive
 // and installed subroutine (CTronPlayerStats::IsWeaponAvailable).
@@ -4287,7 +4270,6 @@ void CPlayerObj::ObtainAllPlayerWeapons( )
 		AcquireWeapon( const_cast< char* >( pWeaponData->szName ));
 	}
 }
-#endif
 
 // ----------------------------------------------------------------------- //
 //
@@ -4321,9 +4303,7 @@ void CPlayerObj::AcquireDefaultWeapon()
 	if( !m_pPlayerAttachments )
 		return;
 
-#ifdef _TRONBUILD
 	AcquireWeaponPrerequisites( pWeaponData->szName );
-#endif
 	m_pPlayerAttachments->ObtainWeapon(pWeaponData->nId, pAmmoData->nId, pAmmoData->nSpawnedAmount, LTTRUE);
 	nNewWeapon = g_pWeaponMgr->GetCommandId(pWeaponData->nId);
 	if( nNewWeapon < 0)
@@ -4340,9 +4320,7 @@ void CPlayerObj::AcquireDefaultWeapon()
 	cClientMsg.Writefloat(0.0f);
 	g_pLTServer->SendToClient(cClientMsg.Read( ), GetClient( ), MESSAGE_GUARANTEED);
 
-#ifdef _TRONBUILD
 	ObtainAllPlayerWeapons( );
-#endif
 }
 
 // ----------------------------------------------------------------------- //
@@ -4446,12 +4424,8 @@ void CPlayerObj::ChangeToWeapon(const char* pWeaponName)
 	CWeapon* pWeapon = m_pPlayerAttachments->GetWeapon(pWeaponData->nId);
 	if (pWeapon && pWeapon->Have())
 	{
-#ifdef _TRONBUILD
 		// Retail 0x1007e624: bAuto 1. The client changes only if AutoWeaponSwitch is on and the weapon is available.
 		ChangeWeapon(g_pWeaponMgr->GetCommandId(pWeaponData->nId), LTTRUE);
-#else
-		ChangeWeapon(g_pWeaponMgr->GetCommandId(pWeaponData->nId));
-#endif
 	}
 	else
 	{
@@ -4665,11 +4639,7 @@ void CPlayerObj::ResetHealth(LTBOOL bMaxOnly, float fHealthPercent, float fArmor
 //
 // ----------------------------------------------------------------------- //
 
-#ifdef _TRONBUILD
 void CPlayerObj::ResetInventory(LTBOOL bRemoveGear, LTBOOL bResetPrimitives)
-#else
-void CPlayerObj::ResetInventory(LTBOOL bRemoveGear)
-#endif
 {
 	if (!m_pPlayerAttachments) return;
 
@@ -4692,12 +4662,8 @@ void CPlayerObj::ResetInventory(LTBOOL bRemoveGear)
 		cMsg.Writeuint8(MID_PLAYER_INFOCHANGE);
 		cMsg.Writeuint8(IC_RESET_INVENTORY_ID);
 		cMsg.Writeuint8(bRemoveGear);
-#ifdef _TRONBUILD
 		// Retail 0x1009ce5e: the client keeps only the hands primitive.
 		cMsg.Writeuint8(bResetPrimitives);
-#else
-		cMsg.Writeuint8(0);
-#endif
 		cMsg.Writefloat(0.0f);
 		g_pLTServer->SendToClient(cMsg.Read( ), GetClient( ), MESSAGE_GUARANTEED);
 	}
@@ -5981,14 +5947,12 @@ void CPlayerObj::HandleGameRestore()
 {
 	if (!g_pWeaponMgr) return;
 
-#ifdef _TRONBUILD
 	if( m_nSaveVersion < CVersionMgr::kSaveVersion__TronAllPlayerWeapons )
 	{
 		g_pLTServer->CPrint( "HandleGameRestore: save version %u is older than %u. The arsenal gets every player weapon, as a retail reset does.",
 			m_nSaveVersion, (uint32)CVersionMgr::kSaveVersion__TronAllPlayerWeapons );
 		ObtainAllPlayerWeapons( );
 	}
-#endif
 
 
 	// Make sure we are using the correct model/skin...
@@ -8420,11 +8384,9 @@ END HACK - for DM testing */
 	{
 		int nWeaponId = pMission->aDefaultWeapons[i];
 
-#ifdef _TRONBUILD
 		// Retail 0x10084ab0: each default weapon gives its prerequisites, even if the arsenal has it.
 		if( WEAPON const* pPrereqWeapon = g_pWeaponMgr->GetWeapon( nWeaponId ))
 			AcquireWeaponPrerequisites( pPrereqWeapon->szName );
-#endif
 	
 		// Check if we already have this weapon.
 		CWeapon* pWeapon = m_pPlayerAttachments->GetWeapon( nWeaponId );
@@ -8463,11 +8425,9 @@ END HACK - for DM testing */
 	{
 		int nWeaponId = pLevel->aDefaultWeapons[i];
 
-#ifdef _TRONBUILD
 		// Retail 0x10084ab0: each default weapon gives its prerequisites, even if the arsenal has it.
 		if( WEAPON const* pPrereqWeapon = g_pWeaponMgr->GetWeapon( nWeaponId ))
 			AcquireWeaponPrerequisites( pPrereqWeapon->szName );
-#endif
 
 		// Check if we already have this weapon.
 		CWeapon* pWeapon = m_pPlayerAttachments->GetWeapon( nWeaponId );

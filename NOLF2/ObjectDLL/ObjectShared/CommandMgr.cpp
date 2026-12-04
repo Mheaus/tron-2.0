@@ -25,9 +25,7 @@
 #include "AIVolumeMgr.h"
 #include "AIVolume.h"
 #include "AIVolumeNeighbor.h"
-#ifdef _TRONBUILD
 #include "TestBotServer.h"
-#endif
 
 CCommandMgr* g_pCmdMgr = LTNULL;
 
@@ -1123,9 +1121,7 @@ LTBOOL CCommandMgr::ProcessMsg(ConParse & parse, int nCmdIndex, bool bObjVar)
 	{
 		g_pLTServer->CPrint("LTMSG %s %s", pObjectNames, pMsg);
 	}
-#ifdef _TRONBUILD
 	TestBotServer::OnLevelMsg(m_pActiveSender, m_pActiveTarget, pObjectNames, pMsg);
-#endif
 
 	ConParse parse2;
 	parse2.Init(pObjectNames);

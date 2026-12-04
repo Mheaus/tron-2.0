@@ -734,15 +734,11 @@ bool CBodyFX::HandleDeathFXKey( HLOCALOBJ hObj, ArgList* pArgList )
 	g_pLTClient->GetModelLT()->GetModelDBFilename(m_hServerObject, szModelPath, sizeof(szModelPath));
 
 	std::string sFX = "DEATHFX_" + GetFileBaseName( szModelPath ) + "_";
-#ifdef _TRONBUILD
 	// The retail key argument is a placeholder ("DEATHFX junkstring"). The Tron effects
 	// are named after the model and its first skin, for example DEATHFX_IC_Regular_IC_Torso.
 	char szSkinPath[512] = "";
 	g_pLTClient->GetModelLT()->GetSkinFilename(m_hServerObject, 0, szSkinPath, sizeof(szSkinPath));
 	sFX += GetFileBaseName( szSkinPath );
-#else
-	sFX += pArgList->argv[1];
-#endif
 
 	CLIENTFX_CREATESTRUCT fxCS( sFX.c_str(), 0, m_hServerObject );
 	g_pLTClient->GetObjectPos(m_hServerObject,&fxCS.m_vPos);

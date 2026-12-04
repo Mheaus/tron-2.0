@@ -65,12 +65,8 @@ static char s_szBuffer[1024];
 	#define	MODELBMGR_MODEL_DEFAULT_MODELFILE					CString("chars\\models\\hero_action.ltb")
 	#define	MODELBMGR_MODEL_DEFAULT_HANDSSKIN					CString("guns\\skins_pv\\actionHands_pv.dtx")
 	#define	MODELBMGR_MODEL_DEFAULT_ANIMATION					CString("Attributes\\AnimationsHuman.txt")
-#ifdef _TRONBUILD
 	// Tron has no "Hero" template. Retail models without AIName are story characters.
 	#define	MODELBMGR_MODEL_DEFAULT_AINAME						CString("UnarmedPlayerAlly")
-#else
-	#define	MODELBMGR_MODEL_DEFAULT_AINAME						CString("Hero")
-#endif
 	#define	MODELBMGR_MODEL_DEFAULT_AIONLY						LTTRUE
 	#define MODELBMGR_MODEL_DEFAULT_CANBECARRIED				LTTRUE
 	#define MODELBMGR_MODEL_DEFAULT_AIIGNOREBODY				LTFALSE
@@ -88,18 +84,11 @@ static char s_szBuffer[1024];
 
 #define MODELBMGR_SKELETON				"Skeleton"
 
-#ifdef _TRONBUILD
 	// The Tron skeletons number their death and recoil animations. The retail data only has number 0.
 	#define MODELBMGR_SKELETON_DEFAULT_FRONT_DEATH_ANI			"DefaultFrontDeathAni0"
 	#define MODELBMGR_SKELETON_DEFAULT_BACK_DEATH_ANI			"DefaultBackDeathAni0"
 	#define MODELBMGR_SKELETON_DEFAULT_FRONT_SHORTRECOIL_ANI	"DefaultFrontShortRecoilAni0"
 	#define MODELBMGR_SKELETON_DEFAULT_BACK_SHORTRECOIL_ANI		"DefaultBackShortRecoilAni0"
-#else
-	#define MODELBMGR_SKELETON_DEFAULT_FRONT_DEATH_ANI			"DefaultFrontDeathAni"
-	#define MODELBMGR_SKELETON_DEFAULT_BACK_DEATH_ANI			"DefaultBackDeathAni"
-	#define MODELBMGR_SKELETON_DEFAULT_FRONT_SHORTRECOIL_ANI	"DefaultFrontShortRecoilAni"
-	#define MODELBMGR_SKELETON_DEFAULT_BACK_SHORTRECOIL_ANI		"DefaultBackShortRecoilAni"
-#endif
 	#define MODELBMGR_SKELETON_DEFAULT_HIT_NODE					"DefaultHitNode"
 
 	#define MODELBMGR_SKELETON_TRACKING_NODES_LOOK_AT			"LookAtTrackingNodes"
@@ -107,17 +96,10 @@ static char s_szBuffer[1024];
 
 	#define MODELBMGR_SKELETON_NODE_NAME						"Node%dName"
 	#define MODELBMGR_SKELETON_NODE_FLAGS						"Node%dFlags"
-#ifdef _TRONBUILD
 	#define MODELBMGR_SKELETON_NODE_FRONT_DEATH_ANI				"Node%dFrontDeathAni0"
 	#define MODELBMGR_SKELETON_NODE_BACK_DEATH_ANI				"Node%dBackDeathAni0"
 	#define MODELBMGR_SKELETON_NODE_FRONT_SHORTRECOIL_ANI		"Node%dFrontShortRecoilAni0"
 	#define MODELBMGR_SKELETON_NODE_BACK_SHORTRECOIL_ANI		"Node%dBackShortRecoilAni0"
-#else
-	#define MODELBMGR_SKELETON_NODE_FRONT_DEATH_ANI				"Node%dFrontDeathAni"
-	#define MODELBMGR_SKELETON_NODE_BACK_DEATH_ANI				"Node%dBackDeathAni"
-	#define MODELBMGR_SKELETON_NODE_FRONT_SHORTRECOIL_ANI		"Node%dFrontShortRecoilAni"
-	#define MODELBMGR_SKELETON_NODE_BACK_SHORTRECOIL_ANI		"Node%dBackShortRecoilAni"
-#endif
 	#define MODELBMGR_SKELETON_NODE_DAMAGE_FACTOR				"Node%dDamageFactor"
 	#define MODELBMGR_SKELETON_NODE_PARENT						"Node%dParent"
 	#define MODELBMGR_SKELETON_NODE_LOCATION					"Node%dLocation"
@@ -594,10 +576,8 @@ LTBOOL CModelButeMgr::Init(const char* szAttributeFile)
 
 		m_buteMgr.GetString(s_aTagName, MODELBMGR_MODEL_NAME,m_aModels[iModel].m_szName,MAX_MODELBMGR_NAME_LEN);
  		m_buteMgr.GetString(s_aTagName, MODELBMGR_MODEL_SOUND_TEMPLATE,m_aModels[iModel].m_szSoundTemplate,MAX_MODELBMGR_NAME_LEN);
-#ifdef _TRONBUILD
 		m_buteMgr.GetString(s_aTagName, "RezInFX", "", m_aModels[iModel].m_szRezInFX, MAX_MODELBMGR_NAME_LEN);
 		m_aModels[iModel].m_fHitpointsDropped = (float)m_buteMgr.GetDouble(s_aTagName, "HitpointsDropped", 0.0);
-#endif
         m_aModels[iModel].m_eModelSkeleton = (ModelSkeleton)(uint8)m_buteMgr.GetInt(s_aTagName, MODELBMGR_MODEL_SKELETON);
         m_aModels[iModel].m_eModelType = (ModelType)(uint8)m_buteMgr.GetInt(s_aTagName, MODELBMGR_MODEL_TYPE);
         m_aModels[iModel].m_fModelMass = (LTFLOAT)m_buteMgr.GetDouble(s_aTagName, MODELBMGR_MODEL_MASS);
@@ -795,9 +775,7 @@ LTBOOL CModelButeMgr::Init(const char* szAttributeFile)
 		m_aTeamDefaults[iTeam] = m_buteMgr.GetInt(MODELBMGR_TEAM_DEFAULT, s_aAttName, 0);
 	}
 
-#ifdef _TRONBUILD
 	ReadTronMPModels();
-#endif
 
 
 
@@ -816,7 +794,6 @@ LTBOOL CModelButeMgr::Init(const char* szAttributeFile)
 //
 // ----------------------------------------------------------------------- //
 
-#ifdef _TRONBUILD
 // The retail [MultiplayerModels] keys: ColorNameId<c>, Model<m>Name, Model<m>NameId, Model<m>Color<c>Skin<k>.
 void CModelButeMgr::ReadTronMPModels()
 {
@@ -876,7 +853,6 @@ int CModelButeMgr::GetTronMPColorNameId(int nColor) const
 		return 0;
 	return m_aTronMPColorNameIds[nColor];
 }
-#endif
 
 void CModelButeMgr::Term()
 {
@@ -988,7 +964,6 @@ const char* CModelButeMgr::GetModelName(ModelId eModelId)
 	return LTNULL;
 }
 
-#ifdef _TRONBUILD
 const char* CModelButeMgr::GetModelRezInFX(ModelId eModelId)
 {
 	if(eModelId >= 0 && eModelId < m_cModels)
@@ -1008,7 +983,6 @@ float CModelButeMgr::GetModelHitpointsDropped(ModelId eModelId)
 
 	return 0.0f;
 }
-#endif
 
 const char* CModelButeMgr::GetModelSoundTemplate(ModelId eModelId)
 {

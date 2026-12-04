@@ -304,11 +304,9 @@ LTBOOL CAISenseRecorderTools::ComplexVisibilityCheck(AISenseRecord* pSenseRecord
 					}
 				}
 
-#ifdef _TRONBUILD
 				// Retail 0x101d6015: this branch falls through to the instant sight below.
 				// A visible enemy is seen at once at any distance, in light or in the dark.
 				*pfRateModifier = 99999999.0f;
-#endif
 			}
 
 			//

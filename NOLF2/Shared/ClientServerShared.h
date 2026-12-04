@@ -170,12 +170,10 @@ enum DDPieceType
 #define USRFLG_ATTACH_HIDE1				(1<<3)
 #define USRFLG_ATTACH_HIDE1SHOW3		(1<<4)
 
-#ifdef _TRONBUILD
 // Retail Tron: with USRFLG_CAN_ACTIVATE, this bit gives the target the ActivationDistanceLong range.
 #define USRFLG_LONG_ACTIVATION			USRFLG_ATTACH_HIDE1SHOW3
 // Retail Tron: the target shows the permission ring around the reticle, also if it needs no permission set.
 #define USRFLG_PSET_RING				(1<<1)
-#endif
 
 // Used with player attachments (specifically spears) to indicate that this attachment
 // should not be shown on low-violence clients
@@ -244,10 +242,8 @@ enum DDPieceType
 #define USRFLG_PSET_7					(1<<19)
 #define USRFLG_PSET_8					(1<<20)
 
-#ifdef _TRONBUILD
 // The object has a string that replaces the target prompt: the client asks for TARGET_PROP_STRING_OVERRIDE.
 #define USRFLG_INFO_STRING				(1<<9)
-#endif
 
 
 #define USRFLG_GADGET_CAN_DISABLE	(USRFLG_GADGET_BOMBABLE | USRFLG_GADGET_INVISIBLE_INK |  \
@@ -314,7 +310,6 @@ enum DDPieceType
 
 #define MAX_DECISION_CHOICES		6
 
-#ifdef _TRONBUILD
 // Tron MID_DECISION show messages name the retail decision window ([DecisionWindowN] in LAYOUT.TXT).
 // The archive bin and core dump windows have text rows in place of string IDs.
 enum DecisionWindowType
@@ -331,7 +326,6 @@ enum ArchiveBinCloseCode
 	kArchiveBinCloseOutOfRange	= 0xfe,
 	kArchiveBinClose			= 0xff,
 };
-#endif
 
 typedef std::vector<HSTRING> HStringArray;
 

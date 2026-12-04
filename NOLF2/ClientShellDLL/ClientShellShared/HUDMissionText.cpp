@@ -47,11 +47,7 @@ void CHUDMissionText::Term()
 
 void CHUDMissionText::Render()
 {
-#ifdef _TRONBUILD
 	if (!IsVisible()) return;
-#else
-	if (!m_bVisible) return;
-#endif
 	m_Text.Render();
 }
 
@@ -78,12 +74,8 @@ void CHUDMissionText::Start(char *pszString)
 {
 
 	ASSERT(m_pText);
-#ifdef _TRONBUILD
 	TextColorRuns runs;
 	m_pText->SetText(StripTextColorTags(pszString, runs).c_str());
-#else
-	m_pText->SetText(pszString);
-#endif
 	m_bVisible = LTTRUE;
 	m_bPause = LTFALSE;
 
@@ -91,9 +83,7 @@ void CHUDMissionText::Start(char *pszString)
 
 	// Set up the timed text and start it off
 	m_Text.Init( m_Format );
-#ifdef _TRONBUILD
 	m_Text.SetColorRuns( runs );
-#endif
 	m_Text.Start();
 	m_Text.Show();
 	
@@ -150,14 +140,12 @@ void CHUDMissionText::UpdateLayout()
 		return;
 
 	m_nWidth = (uint16)g_pLayoutMgr->GetInt(pTag,"Width");
-#ifdef _TRONBUILD
 	if (!g_pLayoutMgr->HasValue(pTag,"Width"))
 	{
 		// Retail Tron data has no Width. Keep the same margin on the right as on the left.
 		m_nWidth = (uint16)std::max(0, 640 - 2 * m_BasePos.x);
 		g_pLTClient->CPrint("CHUDMissionText: [MissionText] has no Width, wrap at %d", m_nWidth);
 	}
-#endif
 	m_pText->SetWrapWidth(m_nWidth);
 
 	m_Format.text = m_pText;

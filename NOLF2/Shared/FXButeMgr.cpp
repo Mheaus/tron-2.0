@@ -101,9 +101,7 @@ extern CGameClientShell* g_pGameClientShell;
 #define FXBMGR_PROJECTILEFX_LIGHTRADIUS           "LightRadius"
 #define FXBMGR_PROJECTILEFX_GRAVITY               "Gravity"
 #define FXBMGR_PROJECTILEFX_GRAVITYOVERRIDE       "GravityOverride"
-#ifdef _TRONBUILD
 #define FXBMGR_PROJECTILEFX_ELASTICITY            "Elasticity"
-#endif
 #define FXBMGR_PROJECTILEFX_LIFETIME              "Lifetime"
 #define FXBMGR_PROJECTILEFX_VELOCITY              "Velocity"
 #define FXBMGR_PROJECTILEFX_ALTVELOCITY           "AltVelocity"
@@ -217,7 +215,6 @@ extern CGameClientShell* g_pGameClientShell;
 #define FXBMGR_CLUSTERDISCCLASS_SHARDSTOTALPERTURBMAX			"ShardsTotalPerturbMax"
 #define FXBMGR_CLUSTERDISCCLASS_SHARDSTOTALPERTURBSURGE			"ShardsTotalPerturbSurge"
 
-#ifdef _TRONBUILD
 template< class T >
 static bool ReadTronClassData( CButeMgr &buteMgr, char const* szTag, ProjClassDataList &list )
 {
@@ -237,7 +234,6 @@ static bool ReadTronClassData( CButeMgr &buteMgr, char const* szTag, ProjClassDa
 		list.AddTail( pPCD );
 	}
 }
-#endif
 
 const char FXBMGR_CLUSTERAUTOBURSTDISCCLASS_TAG[] = 			"ClusterAutoBurstDiscClassData";
 const char FXBMGR_CLUSTERAUTOBURSTCLASS_MINBURSTDIST[] =		"AutoBurstMinDist";
@@ -654,14 +650,12 @@ LTBOOL CFXButeMgr::Init(const char* szAttributeFile)
 		sprintf( s_aTagName, "%s%d", FXBMGR_CLUSTERAUTOBURSTDISCCLASS_TAG, nNum );
 	}	
 
-#ifdef _TRONBUILD
 	if( !ReadTronClassData< BALLCLASSDATA >( m_buteMgr, "BALLCLASSDATA", m_ProjClassDataList ) ||
 		!ReadTronClassData< CORRUPTICDIMSCLASSDATA >( m_buteMgr, "CorrupticDimsClassData", m_ProjClassDataList ) ||
 		!ReadTronClassData< PRANKSTERCLASSDATA >( m_buteMgr, "PRANKSTERCLASSDATA", m_ProjClassDataList ))
 	{
 		return LTFALSE;
 	}
-#endif
 
 	// Read in the properties for each projectile fx type...
 
@@ -725,9 +719,7 @@ LTBOOL CFXButeMgr::Init(const char* szAttributeFile)
 		if (pFFX && pFFX->Init(m_buteMgr, s_aTagName))
 		{
 			pFFX->nId = nNum;
-#ifdef _TRONBUILD
 			pFFX->InitOldStyleBeams(m_buteMgr, s_aTagName, *this);
-#endif
 			m_FireFXList.AddTail(pFFX);
 		}
 		else
@@ -2357,11 +2349,9 @@ FIREFX::FIREFX()
 	nFlags			( 0 ),
 	vShellScale		( 1, 1, 1 )
 {
-#ifdef _TRONBUILD
 	nNumOldStyleBeams = 0;
 	for (BEAMFX*& pBeam : apOldStyleBeams)
 		pBeam = LTNULL;
-#endif
 
 }
 
@@ -2419,7 +2409,6 @@ LTBOOL FIREFX::Init(CButeMgr & buteMgr, char* aTagName)
 	return LTTRUE;
 }
 
-#ifdef _TRONBUILD
 // Retail Tron FX.TXT gives the beam of a fire FX as OldStyleBeamName0..2, the names of BeamFX records.
 void FIREFX::InitOldStyleBeams(CButeMgr & buteMgr, const char* aTagName, CFXButeMgr & fxButeMgr)
 {
@@ -2442,7 +2431,6 @@ void FIREFX::InitOldStyleBeams(CButeMgr & buteMgr, const char* aTagName, CFXBute
 		apOldStyleBeams[nNumOldStyleBeams++] = pBeam;
 	}
 }
-#endif
 
 // ----------------------------------------------------------------------- //
 //
@@ -2512,9 +2500,7 @@ PROJECTILEFX::PROJECTILEFX()
 	fFireOffset            = 0.0f;
 	fLifeTime              = 0.0f;
 	fGravityOverride       = 0.0f;
-#ifdef _TRONBUILD
 	fElasticity            = 0.0f;
-#endif
 	nFlags                 = 0;
 	vLightColor.Init();
 	nLightRadius           = 0;
@@ -2593,9 +2579,7 @@ LTBOOL PROJECTILEFX::Init(CButeMgr & buteMgr, char* aTagName)
 	nSoundRadius         = buteMgr.GetInt(aTagName, FXBMGR_PROJECTILEFX_SOUNDRADIUS);
 	fLifeTime            = static_cast< LTFLOAT >( buteMgr.GetDouble(aTagName, FXBMGR_PROJECTILEFX_LIFETIME) );
 	fGravityOverride     = static_cast< LTFLOAT >( buteMgr.GetDouble(aTagName, FXBMGR_PROJECTILEFX_GRAVITYOVERRIDE) );
-#ifdef _TRONBUILD
 	fElasticity          = static_cast< LTFLOAT >( buteMgr.GetDouble(aTagName, FXBMGR_PROJECTILEFX_ELASTICITY) );
-#endif
 	fFlareScale          = static_cast< LTFLOAT >( buteMgr.GetDouble(aTagName, FXBMGR_PROJECTILEFX_FLARESCALE) );
 
 	vLightColor      = buteMgr.GetVector(aTagName, FXBMGR_PROJECTILEFX_LIGHTCOLOR);
@@ -3193,7 +3177,6 @@ DISCCLASSDATA::DISCCLASSDATA( )
 	fHoldDefendOrientationDeadZone( 0.0f ),
 	fHoldDefendOrientationMaxZone( 0.0f ),
 	bClusterDiscInfo( false )
-#ifdef _TRONBUILD
 	, fDeflectTotalTime( 0.0f )
 	, fMPDeflectTotalTime( 0.0f )
 	, fTargetAngleTrackThreshold( 0.0f )
@@ -3203,16 +3186,13 @@ DISCCLASSDATA::DISCCLASSDATA( )
 	, fMagneticMiddleInfluence( 0.0f )
 	, fMagneticEdgeInfluence( 0.0f )
 	, fMagneticAngleMax( 0.0f )
-#endif
 {
 	szReturnFXName[ 0 ] = '\0';
-#ifdef _TRONBUILD
 	szDeflectAttachedFXName[ 0 ] = '\0';
 	szDeadlyDeflectAttachedFXName[ 0 ] = '\0';
 	szDeadlyDeflectSmiteFXName[ 0 ] = '\0';
 	szDestroyedInFlightFXName[ 0 ] = '\0';
 	szDeadlyBlockedPVFXName[ 0 ] = '\0';
-#endif
 	szSwatDefendPVFXName[ 0 ] = '\0';
 	szSwatCriticalDefendPVFXName[ 0 ] = '\0';
 	szHoldDefendPVFXName[ 0 ] = '\0';
@@ -3241,7 +3221,6 @@ DISCCLASSDATA::~DISCCLASSDATA()
 //
 // ----------------------------------------------------------------------- //
 
-#ifdef _TRONBUILD
 #include <string>
 
 // Retail Tron data gives one value (for example "TurnRate") where this source reads
@@ -3263,9 +3242,7 @@ static void ReadDiscRatingDegrees( CButeMgr &buteMgr, char const *aTagName, char
 	}
 	fMin = fMax = fSurge = DegreesToRadians( static_cast< LTFLOAT >( buteMgr.GetDouble( aTagName, szBase, 0.0 ) ) );
 }
-#endif
 
-#ifdef _TRONBUILD
 BALLCLASSDATA::BALLCLASSDATA()
 :	fMinThrowTime( 0.0f ),
 	fMaxThrowTime( 0.0f ),
@@ -3349,57 +3326,31 @@ LTBOOL CORRUPTICDIMSCLASSDATA::Init( CButeMgr &buteMgr, char *aTagName )
 
 	return LTTRUE;
 }
-#endif
 
 LTBOOL DISCCLASSDATA::Init( CButeMgr &buteMgr, char *aTagName )
 {
 	if (!aTagName) return LTFALSE;
 	if (!PROJECTILECLASSDATA::Init(buteMgr, aTagName)) return LTFALSE;
 
-#ifdef _TRONBUILD
 	ReadDiscRatingDegrees( buteMgr, aTagName, "InitialAngle", fInitialAngleMin, fInitialAngleMax, fInitialAngleSurge );
-#else
-	fInitialAngleMin                      = DegreesToRadians( static_cast< LTFLOAT >( buteMgr.GetDouble( aTagName, FXBMGR_DISCCLASS_INITIALANGLEMIN ) ) );
-	fInitialAngleMax                      = DegreesToRadians( static_cast< LTFLOAT >( buteMgr.GetDouble( aTagName, FXBMGR_DISCCLASS_INITIALANGLEMAX ) ) );
-	fInitialAngleSurge                    = DegreesToRadians( static_cast< LTFLOAT >( buteMgr.GetDouble( aTagName, FXBMGR_DISCCLASS_INITIALANGLESURGE ) ) );
-#endif
 
 	fReturnVelocity                       = static_cast< LTFLOAT >( buteMgr.GetDouble( aTagName, FXBMGR_DISCCLASS_RETURNVELOCITY ) );
 	fReturnHeightOffset                   = static_cast< LTFLOAT >( buteMgr.GetDouble( aTagName, FXBMGR_DISCCLASS_RETURNHEIGHTOFFSET ) );
 	buteMgr.GetString( aTagName, FXBMGR_DISCCLASS_RETURNFXNAME, szReturnFXName, ARRAY_LEN( szReturnFXName ) );
 
 	// NOTE: the angles are specified in DEGREES/SEC, convert to RADIANS/SEC
-#ifdef _TRONBUILD
 	ReadDiscRatingDegrees( buteMgr, aTagName, "TurnRate", fTurnRateMin, fTurnRateMax, fTurnRateSurge );
-#else
-	fTurnRateMin                          = DegreesToRadians( static_cast< LTFLOAT >( buteMgr.GetDouble( aTagName, FXBMGR_DISCCLASS_TURNRATEMIN ) ) );
-	fTurnRateMax                          = DegreesToRadians( static_cast< LTFLOAT >( buteMgr.GetDouble( aTagName, FXBMGR_DISCCLASS_TURNRATEMAX ) ) );
-	fTurnRateSurge                        = DegreesToRadians( static_cast< LTFLOAT >( buteMgr.GetDouble( aTagName, FXBMGR_DISCCLASS_TURNRATESURGE ) ) );
-#endif
 
 	// NOTE: the angles are specified in DEGREES, convert to RADIANS
-#ifdef _TRONBUILD
 	ReadDiscRatingDegrees( buteMgr, aTagName, "IncidentAngleToControlLine", fIncidentAngleToControlLineMin, fIncidentAngleToControlLineMax, fIncidentAngleToControlLineSurge );
-#else
-	fIncidentAngleToControlLineMin        = DegreesToRadians( static_cast< LTFLOAT >( buteMgr.GetDouble( aTagName, FXBMGR_DISCCLASS_INCIDENTANGLETOCONTROLLINEMIN ) ) );
-	fIncidentAngleToControlLineMax        = DegreesToRadians( static_cast< LTFLOAT >( buteMgr.GetDouble( aTagName, FXBMGR_DISCCLASS_INCIDENTANGLETOCONTROLLINEMAX ) ) );
-	fIncidentAngleToControlLineSurge      = DegreesToRadians( static_cast< LTFLOAT >( buteMgr.GetDouble( aTagName, FXBMGR_DISCCLASS_INCIDENTANGLETOCONTROLLINESURGE ) ) );
-#endif
 
 	// NOTE: the angles are specified in DEGREES/SEC, convert to RADIANS/SEC
-#ifdef _TRONBUILD
 	ReadDiscRatingDegrees( buteMgr, aTagName, "IncidentAngleToControlLineDecay", fIncidentAngleToControlLineDecayMin, fIncidentAngleToControlLineDecayMax, fIncidentAngleToControlLineDecaySurge );
-#else
-	fIncidentAngleToControlLineDecayMin   = DegreesToRadians( static_cast< LTFLOAT >( buteMgr.GetDouble( aTagName, FXBMGR_DISCCLASS_INCIDENTANGLETOCONTROLLINEDECAYMIN ) ) );
-	fIncidentAngleToControlLineDecayMax   = DegreesToRadians( static_cast< LTFLOAT >( buteMgr.GetDouble( aTagName, FXBMGR_DISCCLASS_INCIDENTANGLETOCONTROLLINEDECAYMAX ) ) );
-	fIncidentAngleToControlLineDecaySurge = DegreesToRadians( static_cast< LTFLOAT >( buteMgr.GetDouble( aTagName, FXBMGR_DISCCLASS_INCIDENTANGLETOCONTROLLINEDECAYSURGE ) ) );
-#endif
 
 	buteMgr.GetString( aTagName, FXBMGR_DISCCLASS_SWATDEFENDPVFXNAME, szSwatDefendPVFXName, ARRAY_LEN( szSwatDefendPVFXName ) );
 	buteMgr.GetString( aTagName, FXBMGR_DISCCLASS_SWATCRITICALDEFENDPVFXNAME, szSwatCriticalDefendPVFXName, ARRAY_LEN( szSwatCriticalDefendPVFXName ) );
 	fSwatCriticalDefendThreshold          = static_cast< LTFLOAT >( buteMgr.GetDouble( aTagName, FXBMGR_DISCCLASS_SWATCRITICALDEFENDTHRESHOLD ) );
 	
-#ifdef _TRONBUILD
 	// Retail Tron names the first person effect of a block BlockedPVFXName.
 	buteMgr.GetString( aTagName, "BlockedPVFXName", "", szHoldDefendPVFXName, ARRAY_LEN( szHoldDefendPVFXName ) );
 
@@ -3417,9 +3368,6 @@ LTBOOL DISCCLASSDATA::Init( CButeMgr &buteMgr, char *aTagName )
 	fMagneticMiddleInfluence   = static_cast< float >( buteMgr.GetDouble( aTagName, "MagneticMiddleInfluence", 0.0 ) );
 	fMagneticEdgeInfluence     = static_cast< float >( buteMgr.GetDouble( aTagName, "MagneticEdgeInfluence", 0.0 ) );
 	fMagneticAngleMax          = DegreesToRadians( static_cast< float >( buteMgr.GetDouble( aTagName, "MagneticAngleMax", 0.0 ) ) );
-#else
-	buteMgr.GetString( aTagName, FXBMGR_DISCCLASS_HOLDDEFENDPVFXNAME, szHoldDefendPVFXName, ARRAY_LEN( szHoldDefendPVFXName ) );
-#endif
 	
 	buteMgr.GetString( aTagName, FXBMGR_DISCCLASS_ARMDEFENDPVFXNAME, szArmDefendPVFXName, ARRAY_LEN( szArmDefendPVFXName ) );
 	
@@ -3495,9 +3443,7 @@ CLUSTERDISCCLASSDATA::CLUSTERDISCCLASSDATA()
 	, nShardsTotalPerturbMin( 0 )
 	, nShardsTotalPerturbMax( 0 )
 	, nShardsTotalPerturbSurge( 0 )
-#ifdef _TRONBUILD
 	, fInitialExplosionSuppressTime( 0.0f )
-#endif
 {
 	szShardWeaponName[ 0 ] = '\0';
 
@@ -3558,9 +3504,7 @@ LTBOOL CLUSTERDISCCLASSDATA::Init( CButeMgr &buteMgr, char *aTagName )
 	nShardsTotalPerturbMax        = buteMgr.GetInt( aTagName, FXBMGR_CLUSTERDISCCLASS_SHARDSTOTALPERTURBMAX );
 	nShardsTotalPerturbSurge      = buteMgr.GetInt( aTagName, FXBMGR_CLUSTERDISCCLASS_SHARDSTOTALPERTURBSURGE );
 
-#ifdef _TRONBUILD
 	fInitialExplosionSuppressTime = static_cast< LTFLOAT >( buteMgr.GetDouble( aTagName, "InitialExplosionSuppressTime", 0.0 ) );
-#endif
 
 	return LTTRUE;
 }

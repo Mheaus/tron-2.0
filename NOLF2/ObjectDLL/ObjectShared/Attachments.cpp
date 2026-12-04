@@ -20,9 +20,7 @@
 #include "PlayerObj.h"
 #include "PlayerButes.h"
 #include "Weapon.h"
-#ifdef _TRONBUILD
 #include "PowerArmor.h"
-#endif
 #include "AIUtils.h"
 #include "CharacterMgr.h"
 
@@ -591,10 +589,8 @@ void CAttachments::CreateObjectAttachment(CAttachmentPosition *pAttachmentPositi
 		char szError[512];
 		sprintf(szError, "CreateObjectAttachment: No object with class: %s found", szClass );
 		UBER_ASSERT( 0, szError );
-#ifdef _TRONBUILD
 		g_pLTServer->CPrint( "CreateObjectAttachment: no class %s for the attachment %d. The attachment is not created.", szClass, nAttachmentID );
 		return;
-#endif
 	}
 
 	if(g_pAttachButeMgr->GetAttachmentTranslcuent(nAttachmentID))
@@ -1009,7 +1005,6 @@ LTBOOL CAttachments::HandleProjectileImpact(CProjectile* pProjectile, IntersectI
 		if ( !pPosition->HasAttachment() ) continue;
 
 		CAttachment* pAttachment = pPosition->GetAttachment();
-#ifdef _TRONBUILD
 		if ( pAttachment->GetType() == ATTACHMENT_TYPE_OBJECT && IsKindOf( pAttachment->GetModel(), "PowerArmor" ) )
 		{
 			if ( !PowerArmor::HandleProjectileImpact( pProjectile, pPosition, m_hObject, eModelSkeleton, eModelNode ) ||
@@ -1018,7 +1013,6 @@ LTBOOL CAttachments::HandleProjectileImpact(CProjectile* pProjectile, IntersectI
 				continue;
 			}
 		}
-#endif
 		if ( pAttachment->HandleProjectileImpact(pProjectile, pPosition, iInfo, vDir, vFrom, eModelSkeleton, eModelNode) )
 		{
 			return LTTRUE;

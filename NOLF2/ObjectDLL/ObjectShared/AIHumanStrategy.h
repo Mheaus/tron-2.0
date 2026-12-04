@@ -791,10 +791,8 @@ class CAIHumanStrategyShoot : public CAIHumanStrategy
 		// Reload
 
 		LTBOOL	NeedsReload() { return m_bNeedsReload; }// Clip Empty?
-#ifdef _TRONBUILD
 		// Retail weapon set: the fire animation lock, or the unlock after the shot.
 		bool	IsFireAnimationLocked( bool bUnlockPostFire );
-#endif
 		LTBOOL	CanReload();							// Do we have a Reserve, or can we generate?
 
 		LTBOOL	IsOutOfAmmo() { return m_bOutOfAmmo; }	// Ammo in Reserves?
@@ -857,9 +855,7 @@ class CAIHumanStrategyShootBurst : public CAIHumanStrategyShoot
 
 		virtual void UpdateFiring(HOBJECT hTarget, const LTVector& vTargetPos, CWeapon* pWeapon);
 		virtual void UpdateAiming(HOBJECT hTarget);
-#ifdef _TRONBUILD
 		bool IsInTronFireCone(HOBJECT hTarget);
-#endif
 
 		// Aim/Fire
 

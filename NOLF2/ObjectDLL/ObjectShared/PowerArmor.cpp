@@ -25,14 +25,12 @@
 #include "Attachments.h"
 #include "ModelButeMgr.h"
 #include "CharacterHitBox.h"
-#ifdef _TRONBUILD
 #include "ParsedMsg.h"
 #include "VersionMgr.h"
 #include "CVarTrack.h"
 #include "Projectile.h"
 #include "GameServerShell.h"
 #include "ServerUtilities.h"
-#endif
 
 // Forward declarations
 
@@ -42,7 +40,6 @@
 
 LINKFROM_MODULE( PowerArmor );
 
-#ifdef _TRONBUILD
 // Retail Prop console variables, with the retail Tron defaults.
 static CVarTrack s_vtArmorFadeDelay;
 static CVarTrack s_vtArmorFadeDuration;
@@ -58,7 +55,6 @@ static void InitArmorFadeVars()
 		s_vtArmorFadeDuration.Init( g_pLTServer, "AttachmentFadeDuration", LTNULL, 1.0f );
 	}
 }
-#endif
 
 BEGIN_CLASS(PowerArmor)
 	ADD_DESTRUCTIBLE_MODEL_AGGREGATE(PF_GROUP(1), PF_HIDDEN)
@@ -77,14 +73,12 @@ PowerArmor::PowerArmor()
 {
 	m_eState = kPA_TurningOff;
 	m_bDisabled = LTFALSE;
-#ifdef _TRONBUILD
 	m_eState = kPA_Off;
 	m_eLock = kPA_Unlocked;
 	m_bPresent = true;
 	m_fHitPoints = 20.0f;
 	m_fMaxHitPoints = 20.0f;
 	m_bCanDamage = true;
-#endif
 }
 
 //----------------------------------------------------------------------------
@@ -117,12 +111,10 @@ PowerArmor::~PowerArmor()
 
 		case MID_PRECREATE:
 		{
-#ifdef _TRONBUILD
 			if (fData == PRECREATE_WORLDFILE || fData == PRECREATE_STRINGPROP)
 			{
 				ReadProp((ObjectCreateStruct*)pData);
 			}
-#endif
             uint32 dwRet = Prop::EngineMessageFn(messageID, pData, fData);
 			
 			return dwRet;
@@ -165,12 +157,10 @@ PowerArmor::~PowerArmor()
 		if (fData != INITIALUPDATE_SAVEGAME)
 		{
 			g_pCommonLT->SetObjectFlags( m_hObject, OFT_Flags, 0, FLAG_TOUCH_NOTIFY );
-#ifdef _TRONBUILD
 			m_eState = kPA_Off;
 			float r, g, b, a;
 			g_pLTServer->GetObjectColor( m_hObject, &r, &g, &b, &a );
 			g_pLTServer->SetObjectColor( m_hObject, r, g, b, 0.0f );
-#endif
 		}
 	}
 
@@ -189,7 +179,6 @@ PowerArmor::~PowerArmor()
 	pMsg->SeekTo(0);
 	uint32 messageID = pMsg->Readuint32();
 
-#ifdef _TRONBUILD
 	// Retail: the armor ignores damage messages. The level messages reach OnTrigger.
 	if ( messageID == MID_DAMAGE )
 	{
@@ -197,7 +186,6 @@ PowerArmor::~PowerArmor()
 	}
 	pMsg->SeekTo(0);
 	return Prop::ObjectMessageFn(hSender, pMsg);
-#endif
 
 	switch(messageID)
 	{
@@ -251,9 +239,6 @@ PowerArmor::~PowerArmor()
 //----------------------------------------------------------------------------
 void PowerArmor::Update(void)
 {
-#ifndef _TRONBUILD
-	SetNextUpdate(UPDATE_NEVER);
-#endif
 
 	uint32 flags;
 	g_pCommonLT->GetObjectFlags( m_hObject, OFT_Flags, flags );
@@ -292,14 +277,12 @@ void PowerArmor::Update(void)
 //----------------------------------------------------------------------------
 void PowerArmor::HandleOff()
 {
-#ifdef _TRONBUILD
 	UpdateFade();
 	if ( !m_bFading )
 	{
 		g_pCommonLT->SetObjectFlags( m_hObject, OFT_Flags, 0, FLAG_VISIBLE );
 		SetNextUpdate(UPDATE_NEVER);
 	}
-#endif
 }
 
 //----------------------------------------------------------------------------
@@ -311,14 +294,12 @@ void PowerArmor::HandleOff()
 //----------------------------------------------------------------------------
 void PowerArmor::HandleOn()
 {
-#ifdef _TRONBUILD
 	UpdateFade();
 	g_pCommonLT->SetObjectFlags( m_hObject, OFT_Flags, FLAG_VISIBLE, FLAG_VISIBLE );
 	if ( !m_bFading )
 	{
 		SetNextUpdate(UPDATE_NEVER);
 	}
-#endif
 }
 
 //----------------------------------------------------------------------------
@@ -330,14 +311,12 @@ void PowerArmor::HandleOn()
 //----------------------------------------------------------------------------
 void PowerArmor::HandleTurningOn()
 {
-#ifdef _TRONBUILD
 	InitArmorFadeVars();
 	m_eState = kPA_On;
 	StartFade( s_vtArmorFadeDuration.GetFloat(), s_vtArmorFadeDelay.GetFloat(), 1.0f, false );
 	m_fStartAlpha = 0.0f;
 	m_fEndAlpha = 1.0f;
 	return;
-#endif
 	if ( m_bDisabled == LTTRUE )
 	{
 		m_eState = kPA_Off;
@@ -357,13 +336,11 @@ void PowerArmor::HandleTurningOn()
 //----------------------------------------------------------------------------
 void PowerArmor::HandleTurningOff()
 {
-#ifdef _TRONBUILD
 	// Retail: if the armor still fades in, StartFade does nothing and the Off state hides it at the end.
 	InitArmorFadeVars();
 	m_eState = kPA_Off;
 	StartFade( s_vtArmorFadeDuration.GetFloat(), s_vtArmorFadeDelay.GetFloat(), 0.0f, false );
 	return;
-#endif
 	g_pCommonLT->SetObjectFlags( m_hObject, OFT_Flags, 0, FLAG_VISIBLE );
 	m_eState = kPA_Off;
 }
@@ -379,16 +356,12 @@ void PowerArmor::HandleTurningOff()
 {
 	UBER_ASSERT( pMsg, "PowerArmor::Save: NULL pMsg" );
 	SAVE_DWORD(m_eState);
-#ifdef _TRONBUILD
 	SAVE_DWORD(m_eLock);
 	SAVE_bool(m_bPresent);
 	pMsg->WriteString(m_sOnDestroyFX.c_str());
 	SAVE_FLOAT(m_fHitPoints);
 	SAVE_FLOAT(m_fMaxHitPoints);
 	SAVE_bool(m_bCanDamage);
-#else
-	SAVE_BOOL(m_bDisabled);
-#endif
 }
 
 //----------------------------------------------------------------------------
@@ -402,7 +375,6 @@ void PowerArmor::HandleTurningOff()
 {
 	UBER_ASSERT( pMsg, "PowerArmor::Load: NULL pMsg" );
 	LOAD_DWORD_CAST(m_eState, ePA_State);
-#ifdef _TRONBUILD
 	if ( g_pVersionMgr->GetCurrentSaveVersion( ) < CVersionMgr::kSaveVersion__TronPowerArmor )
 	{
 		LOAD_BOOL(m_bDisabled);
@@ -417,12 +389,8 @@ void PowerArmor::HandleTurningOff()
 	LOAD_FLOAT(m_fHitPoints);
 	LOAD_FLOAT(m_fMaxHitPoints);
 	LOAD_bool(m_bCanDamage);
-#else
-	LOAD_BOOL(m_bDisabled);
-#endif
 }
 
-#ifdef _TRONBUILD
 void PowerArmor::ReadProp(ObjectCreateStruct *pStruct)
 {
 	GenericProp genProp;
@@ -617,7 +585,6 @@ bool PowerArmor::OnTrigger(HOBJECT hSender, const CParsedMsg &cMsg)
 
 	return true;
 }
-#endif
 
 
 BEGIN_CLASS(ShellArmor)

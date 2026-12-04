@@ -30,9 +30,7 @@ class CHUDItem
 {
 public:
 	CHUDItem() {m_UpdateFlags = 0; m_eLevel = kHUDRenderFull;
-#ifdef _TRONBUILD
 		m_bVisible = true;
-#endif
 	}
 	virtual ~CHUDItem() {Term();}
 	
@@ -51,18 +49,14 @@ public:
 
 	virtual void		SetRenderState();
 
-#ifdef _TRONBUILD
 	// Retail CHUDItem +0xc (vtable +0x2c). The light cycle HUD switch (100a7db0) hides items.
 	void				Show(bool bShow) { m_bVisible = bShow; }
 	bool				IsVisible() const { return m_bVisible; }
-#endif
 
 protected:
 	uint32				m_UpdateFlags;
 	eHUDRenderLevel		m_eLevel;
-#ifdef _TRONBUILD
 	bool				m_bVisible;
-#endif
 
 };
 

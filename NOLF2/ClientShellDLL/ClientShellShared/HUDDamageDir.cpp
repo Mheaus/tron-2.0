@@ -45,11 +45,7 @@ LTBOOL CHUDDamageDir::Init()
 		SetupQuadUVs(m_Poly[i], m_hArrow, 0.0f,0.0f,1.0f,1.0f);
 	}
 
-#ifdef _TRONBUILD
 	g_vtDamageMinAlpha.Init(g_pLTClient, "DamageMinAlpha", NULL, 0.5f);
-#else
-	g_vtDamageMinAlpha.Init(g_pLTClient, "DamageMinAlpha", NULL, 0.25f);
-#endif
 	g_vtDamageMaxAlpha.Init(g_pLTClient, "DamageMaxAlpha", NULL, 0.9f);
 	g_vtDamageShowAll.Init(g_pLTClient, "DamageShowAll", NULL, 0.0f);
 

@@ -21,9 +21,7 @@
 #include "ModelButeMgr.h"
 #include "ltobjref.h"
 #include "ImpactType.h"
-#ifdef _TRONBUILD
 #include <list>
-#endif
 
 LINKTO_MODULE( Projectile );
 
@@ -42,11 +40,9 @@ class CProjectile : public GameBase
         void			SetLifeTime(LTFLOAT fTime) { m_fLifeTime = fTime; }
 
 		void			AdjustDamage(LTFLOAT fModifier);
-#ifdef _TRONBUILD
 		DamageType		GetInstDamageType() const { return m_eInstDamageType; }
 		LTFLOAT			GetInstDamage() const { return m_fInstDamage; }
 		void			SetInstDamage(LTFLOAT fDamage) { m_fInstDamage = fDamage; }
-#endif
 
 		HOBJECT          GetFiredFrom() const   { return m_hFiredFrom; }
 		const LTVector&  GetFirePos() const     { return m_vFirePos; }
@@ -131,7 +127,6 @@ class CProjectile : public GameBase
 		LTFLOAT         m_fRange;               // Vector weapon range
 
 		LTObjRef		m_hFiredFrom;			// Who fired us
-#ifdef _TRONBUILD
 		// ExplosionDamageMultiplier of the subroutine of the shot (retail Explosion message 0x3f3).
 		// Not saved: a loaded projectile explodes with the ammo damage.
 		LTFLOAT			m_fExplosionDamageMultiplier;
@@ -140,7 +135,6 @@ class CProjectile : public GameBase
 		bool			m_bCorrode;
 		LTFLOAT			m_fCorrodeDamage;
 		LTFLOAT			m_fCorrodeDuration;
-#endif
 
 		uint8			m_nTeamId;				// The team the projectile is associated with.
 
@@ -182,7 +176,6 @@ class CProjectile : public GameBase
 		LTVector		m_vClientObjImpactPos;
 		HOBJECT			m_hClientObjImpact;
 
-#ifdef _TRONBUILD
 		// Retail 0x101219e0: the vector test from vFrom to vTo. It returns true if it hit something.
 		bool DoVector( LTVector vFrom, LTVector vTo );
 
@@ -246,7 +239,6 @@ class CProjectile : public GameBase
 		bool			m_bHitBoxMissed;
 		LTVector		m_vLastPos;
 		LTVector		m_vLastVel;
-#endif
 
 	private :
 

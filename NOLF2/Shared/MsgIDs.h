@@ -76,10 +76,8 @@
 	#define MWEAPFIRE_VECTOR              0
 	#define MWEAPFIRE_PROJECTILE          1
 	#define MWEAPFIRE_DISC                2
-#ifdef _TRONBUILD
 	#define MWEAPFIRE_BALL                3
 	#define MWEAPFIRE_SUFFUSION           4
-#endif
 
 ///////////////////////////////////////////
 // Light cycle messages for TRON
@@ -109,12 +107,10 @@
 	#define MPROJ_START_HOLD_BLOCK               11
 	#define MPROJ_END_HOLD_BLOCK                 12
 	#define MPROJ_START_ARM_BLOCK                13
-#ifdef _TRONBUILD
 	#define MPROJ_STOP_CONTROL                   14 // Client to Server- the fire key is up, the disc stops following the control line (retail)
 	#define MPROJ_DESTROY                       150 // Server to projectile- the owner gets the DestroyProjectile command, the disc goes away in flight (retail)
 	#define MPROJ_PRANKSTER_REMOVED             201 // Server to Client- the Prankster Bit is removed, the weapon can fire again (retail)
 	#define MPROJ_PRANKSTER_DETONATE            202 // Client to Server- the fire key is up, the Prankster Bit detonates (retail)
-#endif
 	// types of Disc tracking
 	#define MPROJ_DISC_TRACKING_HOMING          100
 	#define MPROJ_DISC_TRACKING_STEADY          101
@@ -134,11 +130,9 @@ enum SwitchingWorldsState
 
 #define MID_CLIENT_READY_FOR_AUTOLOAD			141	// Client to Server- Lets server know the client is ready to begin an automatic load.
 
-#ifdef _TRONBUILD
 // Client to Server: the swat block hits with the SwatWeapon of SERVERBUTES.TXT.
 // Retail uses 142, which is MID_DOOMSDAY_MESSAGE here.
 #define MID_SWAT_MELEE_ATTACK					143
-#endif
 
 // Info on doomsday objects...
 #define MID_DOOMSDAY_MESSAGE					142 // Server -> Client
@@ -167,7 +161,6 @@ enum SwitchingWorldsState
 // Target Property ID's:
 	#define TARGET_PROP_ENERGY_REQUIRED			1
 	#define TARGET_PROP_HEALTH					2
-#ifdef _TRONBUILD
 	// Retail CSHELL.DLL ids: the prompt is "Download Energy" (2) or "Download Health" (3).
 	#define TARGET_PROP_DOWNLOAD_ENERGY			2
 	#define TARGET_PROP_DOWNLOAD_HEALTH			3
@@ -177,7 +170,6 @@ enum SwitchingWorldsState
 	#define TARGET_PROP_STRING_OVERRIDE			8
 	// The Profiler subroutine asks a character for its name, health, armor, weapon and items.
 	#define TARGET_PROP_PROFILE					9
-#endif
 
 #define MID_OBJECT_MESSAGE						159 // Client -> Server
 	
@@ -192,7 +184,6 @@ enum SwitchingWorldsState
 #define MID_PROCEDURAL_OBTAINED					174
 #define MID_PRIMITIVE_OBTAINED					175
 #define MID_NOTE_OBTAINED						176	// Tron: an email, a build note or a help file (Attributes\Inventory.txt)
-#ifdef _TRONBUILD
 #define MID_OPTIMIZER							177	// Server to client: open the subroutines screen for an optimizer (HOBJECT)
 #define MID_OPTIMIZE							178	// Object message to the optimizer when the screen closes (1 bit: used)
 #define MID_IOCAM								179	// Server to client: the I/O node camera (uint8 on; if on: position, rotation, target HOBJECT)
@@ -216,7 +207,6 @@ enum SwitchingWorldsState
 #define MID_CONTINUOUS_FIRE_RELEASE				195	// Client to player object (object message): the fire key of a continuous fire weapon goes up. uint8 damage type. Retail id 140.
 #define MID_HIT_BY_CORRUPTION					196	// Server to client: infected ammo hits the player, or TESTHITBYCORRUPTION. No data. Retail id 151.
 #define MID_TESTBOT							220	// Both ways: the test bot (LT_TESTBOT). Not in retail.
-#endif
 
 #define MID_SAVE_GAME                           181
 

@@ -15,9 +15,7 @@
 
 #include "ltbasetypes.h"
 #include "regmgr.h"
-#ifdef _TRONBUILD
 #include "TRON/TronSaveVersions.h"
-#endif
 
 extern LTGUID GAMEGUID;
 
@@ -64,7 +62,6 @@ class CVersionMgr
 		static const TSaveVersion	kSaveVersion__1_1;
 		static const TSaveVersion	kSaveVersion__1_2;
 		static const TSaveVersion	kSaveVersion__1_3;
-#ifdef _TRONBUILD
 		// Tron port saves from this version on store the AI talk icons.
 		static const TSaveVersion	kSaveVersion__TronTalkIcons;
 		// Tron port saves from this version on store the Direction animation prop group.
@@ -143,17 +140,14 @@ class CVersionMgr
 #define TRON_SAVE_VERSION(Name) static constexpr TSaveVersion kSaveVersion__Tron##Name = kTronSaveVersion_##Name;
 #include "TRON/TronSaveVersionList.h"
 #undef TRON_SAVE_VERSION
-#endif
 	private:
 		static const TSaveVersion	kSaveVersion__CurrentBuild;
 	public:
 
 		void			SetCurrentSaveVersion( TSaveVersion nCurrentSaveVersion ) { m_nCurrentSaveVersion = nCurrentSaveVersion; }
 		TSaveVersion	GetCurrentSaveVersion( ) const;
-#ifdef _TRONBUILD
 		// The version that the last loaded object read from its save, for any load flags.
 		TSaveVersion	GetLoadedSaveVersion( ) const { return m_nCurrentSaveVersion; }
-#endif
 
 		void			SetLGFlags( uint8 nLGFlags ) { m_nLastLGFlags = nLGFlags; }
 		uint8			GetLGFlags( ) const { return m_nLastLGFlags; }

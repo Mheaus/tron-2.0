@@ -2137,14 +2137,12 @@ void CAIHumanStateUseObject::Update()
 {
 	super::Update();
 
-#ifdef _TRONBUILD
 	if( m_bReapplyChildModels && m_pUseNode )
 	{
 		m_bReapplyChildModels = false;
 		m_pUseNode->ApplyChildModels( GetAI()->m_hObject );
 		GetAI()->GetAnimationContext()->Reset( GetAI()->m_hObject );
 	}
-#endif
 
 	if( m_eStateStatus == kSStat_Paused )
 	{
@@ -2787,13 +2785,11 @@ void CAIHumanStateUseObject::HandleModelString(ArgList* pArgList)
 			m_pStrategyShoot->ForceFire( m_hObject );
 		}
 	}
-#ifdef _TRONBUILD
 	// The IC_SecRezzer alarm animation turns on the SecRezzer of the node.
 	else if ( !stricmp(szKey, c_szKeyTurnOn) && m_hObject )
 	{
 		SendTriggerMsgToObject(GetAI(), m_hObject, LTFALSE, "ON");
 	}
-#endif
 }
 
 // ----------------------------------------------------------------------- //
@@ -2884,9 +2880,7 @@ void CAIHumanStateUseObject::Load(ILTMessage_Read *pMsg)
 	LOAD_BOOL(m_bVulnerable);
 	LOAD_BOOL(m_bPlayedFirstSound);
 	LOAD_BOOL(m_bAlertFirst);
-#ifdef _TRONBUILD
 	m_bReapplyChildModels = true;
-#endif
 }
 
 // ----------------------------------------------------------------------- //
@@ -5584,7 +5578,6 @@ void CAIHumanStateAttack::Update()
 	}
 	else {
 		GetAI()->EnableNodeTracking( kTrack_AimAt, hTarget );
-#ifdef _TRONBUILD
 		// Retail 0x101ec567: near the target the AI stops the node tracking. At the limit of the
 		// tracking, or without it, the AI turns its body to the target.
 		const LTFLOAT fNear = 2.0f * GetAI()->GetDims().y;
@@ -5596,7 +5589,6 @@ void CAIHumanStateAttack::Update()
 		{
 			GetAI()->FaceTarget();
 		}
-#endif
 	}
 
 	// Reload if we should
@@ -6861,10 +6853,8 @@ CAIHumanStateAttackFromVantage::CAIHumanStateAttackFromVantage()
 
 	m_bPlayFirstSound = LTTRUE;
 	m_bIgnoreVisibility = LTFALSE;
-#ifdef _TRONBUILD
 	m_bIgnoreDamage = false;
 	m_bIgnoreThreatBlockingPath = false;
-#endif
 }
 
 CAIHumanStateAttackFromVantage::~CAIHumanStateAttackFromVantage()
@@ -7059,9 +7049,7 @@ void CAIHumanStateAttackFromVantage::UpdateMoving()
 	{
 		EnumNodeStatus eVantageStatus = m_pVantageNode->GetStatus(GetAI()->GetPosition(), GetAI()->GetTarget()->GetObject());
 		if( ( kStatus_ThreatBlockingPath == eVantageStatus ) &&
-#ifdef _TRONBUILD
 			!m_bIgnoreThreatBlockingPath &&
-#endif
 			( !GetAI()->GetAIMovement()->IsMovementLocked() ) )
 		{
 			m_eStateStatus = kSStat_FailedComplete;
@@ -7109,10 +7097,8 @@ void CAIHumanStateAttackFromVantage::UpdateAttacking()
 	// Never exit the state if an attack animation is in progress. 
 
 	LTBOOL bAnimLocked = GetAI()->GetAnimationContext()->IsLocked();
-#ifdef _TRONBUILD
 	// Retail 0x101ee0e4: a transition counts as a locked animation.
 	bAnimLocked = bAnimLocked || GetAI()->GetAnimationContext()->IsTransitioning();
-#endif
 
 	// Check to see if our vantage is still valid
 
@@ -7126,12 +7112,8 @@ void CAIHumanStateAttackFromVantage::UpdateAttacking()
 
 	EnumNodeStatus eVantageStatus = m_pVantageNode->GetStatus(GetAI()->GetPosition(), GetAI()->GetTarget()->GetObject());
 
-#ifdef _TRONBUILD
 	// Retail 0x101ee13a: the AI also leaves the node if the threat is outside the node FOV.
 	const bool bLeaveNode = ( kStatus_ThreatInsideRadius == eVantageStatus ) || ( kStatus_ThreatOutsideFOV == eVantageStatus );
-#else
-	const bool bLeaveNode = ( kStatus_ThreatInsideRadius == eVantageStatus );
-#endif
 	if( bLeaveNode && 
 		( !bAnimLocked ) &&
 		( !GetAI()->GetAIMovement()->IsMovementLocked() ) )
@@ -7145,13 +7127,11 @@ void CAIHumanStateAttackFromVantage::UpdateAttacking()
 	// Face target if hit tracking limit.
 
 	LTBOOL bFacingTarget = GetAI()->EnableNodeTracking( kTrack_AimAt, GetAI()->GetTarget()->GetObject() );
-#ifdef _TRONBUILD
 	// Retail 0x101ee185: at the limit of the node tracking, the AI turns its body to the target.
 	if( GetAI()->IsNodeTrackingAtLimit() )
 	{
 		GetAI()->FaceTarget();
 	}
-#endif
 
 	if ( m_pStrategyShoot->IsReloading() )
 	{
@@ -7253,12 +7233,10 @@ void CAIHumanStateAttackFromVantage::HandleDamage(const DamageStruct& damage)
 {
 	super::HandleDamage(damage);
 
-#ifdef _TRONBUILD
 	if( m_bIgnoreDamage )
 	{
 		return;
 	}
-#endif
 
 	if ( m_eStateStatus == kSStat_Attacking  )
 	{

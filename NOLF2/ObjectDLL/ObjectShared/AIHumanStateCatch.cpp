@@ -29,9 +29,7 @@
 
 #ifndef __AI_TARGET_H__
 #include "AITarget.h"
-#ifdef _TRONBUILD
 #include "TrackedNodeContext.h"
-#endif
 #endif
 
 // Forward declarations
@@ -60,10 +58,8 @@ CAIHumanStateCatch::CAIHumanStateCatch()
 	m_eAnimProp1 = kAP_None;
 	m_eAnimProp2 = kAP_None;
 	m_eAnimProp3 = kAP_None;
-#ifdef _TRONBUILD
 	m_eHoldPosture = kAP_None;
 	m_eHoldDirection = kAP_None;
-#endif
 
 	// Reset the state tracking 
 	m_bCaughtNamedObject = LTFALSE;
@@ -158,7 +154,6 @@ void CAIHumanStateCatch::Update(void)
 	// over the course of this run.
 	EnumAIStateStatus eEntryStatus = m_eStateStatus;
 
-#ifdef _TRONBUILD
 	if( m_bCaughtNamedObject )
 	{
 		GetAI()->DisableNodeTracking();
@@ -167,7 +162,6 @@ void CAIHumanStateCatch::Update(void)
 	{
 		GetAI()->EnableNodeTracking( kTrack_AimAt, m_hObjectToCatch );
 	}
-#endif
 
 	switch( m_eStateStatus )
 	{
@@ -216,7 +210,6 @@ void CAIHumanStateCatch::UpdateAnimation(void)
 {
 	CAIHumanState::UpdateAnimation();
 
-#ifdef _TRONBUILD
 	// Retail has no start and end props: the animation table plays the
 	// transitions into and out of HoldCatch.
 	if( m_eHoldPosture == kAP_None || m_eHoldDirection == kAP_None )
@@ -234,40 +227,6 @@ void CAIHumanStateCatch::UpdateAnimation(void)
 	{
 		GetAnimationContext()->SetProp( kAPG_WeaponAction, kAP_Aim );
 	}
-#else
-
-	// Set the common flags..
-	GetAnimationContext()->SetProp( kAPG_Posture, kAP_Stand );
-	GetAnimationContext()->SetProp( kAPG_WeaponPosition, kAP_Up );
-
-	switch( m_eStateStatus )
-	{
-		case kSStat_TriplePhaseOne:
-		{
-			GetAnimationContext()->SetProp( kAPG_WeaponAction, m_eAnimProp1 );
-			break;
-		}
-		case kSStat_TriplePhaseTwo:
-		{
-			GetAnimationContext()->SetProp( kAPG_WeaponAction, m_eAnimProp2 );
-			break;
-		}
-		case kSStat_TriplePhaseThree:
-		{
-			GetAnimationContext()->SetProp( kAPG_WeaponAction, m_eAnimProp3 );
-			break;
-		}
-		case kSStat_StateComplete:
-		{
-			break;
-		}
-		default: break;
-	}
-
-	// Always lock the animation.  Let the caller handle unlocking later
-	// if the animation ends.
-	GetAnimationContext()->Lock();
-#endif
 }
 
 //----------------------------------------------------------------------------
@@ -332,16 +291,10 @@ void CAIHumanStateCatch::HandleSetupCatch()
 		GetAI()->GetTarget()->SetPushSpeed( GetAI()->GetSpeed() * 2.f );
 	}
 
-#ifdef _TRONBUILD
 	ChooseHoldProps();
 	m_eStateStatus = ShouldDropCatch() ? kSStat_StateComplete : kSStat_TriplePhaseTwo;
-#else
-	// Advance to the first phase..
-	m_eStateStatus = kSStat_TriplePhaseOne;
-#endif
 }
 
-#ifdef _TRONBUILD
 void CAIHumanStateCatch::ChooseHoldProps()
 {
 	m_eHoldPosture = GetAnimationContext()->GetCurrentProp( kAPG_Posture );
@@ -356,7 +309,6 @@ void CAIHumanStateCatch::ChooseHoldProps()
 		m_eHoldDirection = ( GetRandom( 0.0f, 1.0f ) > 0.5f ) ? kAP_Left : kAP_Right;
 	}
 }
-#endif
 
 //----------------------------------------------------------------------------
 //              
@@ -421,12 +373,7 @@ void CAIHumanStateCatch::HandleHoldCatch()
 	// to hold the catch for the animations duration
 	if( ShouldDropCatch() )
 	{
-#ifdef _TRONBUILD
 		m_eStateStatus = kSStat_StateComplete;
-#else
-		// Advance to the last phase..
-		m_eStateStatus = kSStat_TriplePhaseThree;
-#endif
 	}
 }
 

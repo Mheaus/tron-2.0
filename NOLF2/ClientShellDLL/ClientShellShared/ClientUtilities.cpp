@@ -19,9 +19,7 @@
 #include "WeaponMgr.h"
 #include "ClientServerShared.h"
 #include "ClientMultiplayerMgr.h"
-#ifdef _TRONBUILD
 #include "../TRON/RetailStrings.h"
-#endif
 
 //-------------------------------------------------------------------------------------------
 // CropSurface
@@ -473,12 +471,10 @@ static void FormatMessage(int flags, char* source, int message_id, int language_
 static uint32 LoadResString(HMODULE hModule, int messageCode, char* pBuf, int nBufLen)
 {
 	uint32 nBytes = LoadString(hModule, messageCode, pBuf, nBufLen);
-#ifdef _TRONBUILD
 	if (!nBytes)
 	{
 		nBytes = LoadRetailString(messageCode, pBuf, nBufLen);
 	}
-#endif
 	return nBytes;
 }
 

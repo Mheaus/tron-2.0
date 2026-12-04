@@ -582,7 +582,6 @@ void CAIGoalButeMgr::ReadSmartObjectTemplate(uint32 nID)
 
 			// load it here.
 			{
-#ifdef _TRONBUILD
 				AIChildModelInfo info(hmodeldb, "");
 				const char* pszFile = szCMFilename;
 				const char* pszSeparator = strchr(szCMFilename, ';');
@@ -596,9 +595,6 @@ void CAIGoalButeMgr::ReadSmartObjectTemplate(uint32 nID)
 					++pszFile;
 				}
 				info.sFilename = pszFile;
-#else
-				AIChildModelInfo info(hmodeldb, szCMFilename);			
-#endif
 				pSmartObject->addchildmodels.push_back(info);
 			}
 

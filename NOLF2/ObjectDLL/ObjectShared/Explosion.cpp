@@ -21,9 +21,7 @@
 #include "SharedFXStructs.h"
 #include "SFXMsgIds.h"
 #include "Character.h"
-#ifdef _TRONBUILD
 #include "CharacterHitBox.h"
-#endif
 
 #define MIN_RADIUS_PERCENT				0.25f
 
@@ -93,10 +91,8 @@ Explosion::Explosion() : GameBase()
 	m_vPos.Init();
 
 	m_nImpactFXId			= FXBMGR_INVALID_ID;
-#ifdef _TRONBUILD
 	m_bIgnoreOwner			= false;
 	m_fDamageMultiplier		= 1.0f;
-#endif
 }
 
 // ----------------------------------------------------------------------- //
@@ -125,16 +121,13 @@ void Explosion::Setup(HOBJECT hFiredFrom, uint8 nAmmoId)
 	m_fProgDamage			= pAmmo->fProgDamage;
 	m_fProgDamageDuration	= pAmmo->fProgDamageDuration;
 	m_eProgDamageType		= pAmmo->eProgDamageType;
-#ifdef _TRONBUILD
 	m_bIgnoreOwner			= pAmmo->bAreaDamageIgnoreOwner;
 	m_fMaxDamage			*= m_fDamageMultiplier;
 	m_fProgDamage			*= m_fDamageMultiplier;
-#endif
 
 	Start(hFiredFrom);
 }
 
-#ifdef _TRONBUILD
 void Explosion::SetupWithImpactFX(HOBJECT hFiredFrom, uint8 nAmmoType)
 {
 	AMMO const *pAmmo = g_pWeaponMgr->GetAmmo(nAmmoType);
@@ -145,7 +138,6 @@ void Explosion::SetupWithImpactFX(HOBJECT hFiredFrom, uint8 nAmmoType)
 
 	Setup(hFiredFrom, nAmmoType);
 }
-#endif
 
 
 // ----------------------------------------------------------------------- //
@@ -374,9 +366,7 @@ void Explosion::AreaDamageObject(HOBJECT hObj)
 
 	HOBJECT hDamager = m_hFiredFrom ? (HOBJECT)m_hFiredFrom : m_hObject;
 
-#ifdef _TRONBUILD
 	if (m_bIgnoreOwner && IsOwnerOrOwnerHitBox(hObj)) return;
-#endif
 
     LTVector vObjPos;
 	g_pLTServer->GetObjectPos(hObj, &vObjPos);
@@ -385,14 +375,12 @@ void Explosion::AreaDamageObject(HOBJECT hObj)
     LTFLOAT fCentreDist = vDir.Mag();
     LTFLOAT fDist = fCentreDist;
 
-#ifdef _TRONBUILD
 	// Retail measures the falloff distance to the edge of the object box, not to its centre.
 	{
 		LTVector vDims;
 		g_pPhysicsLT->GetObjectDims(hObj, &vDims);
 		fDist = LTMAX(1.0f, fCentreDist - LTMAX(vDims.x, LTMAX(vDims.y, vDims.z)));
 	}
-#endif
 
 	if (fDist <= m_fDamageRadius)
 	{
@@ -472,9 +460,7 @@ void Explosion::ProgDamageObject(HOBJECT hObj)
 
 	HOBJECT hDamager = m_hFiredFrom ? (HOBJECT)m_hFiredFrom : m_hObject;
 
-#ifdef _TRONBUILD
 	if (m_bIgnoreOwner && IsOwnerOrOwnerHitBox(hObj)) return;
-#endif
 
     LTVector vObjPos;
 	g_pLTServer->GetObjectPos(hObj, &vObjPos);
@@ -554,7 +540,6 @@ void Explosion::ProgDamageObjectsInSphere()
     g_pLTServer->RelinquishList(pList);
 }
 
-#ifdef _TRONBUILD
 bool Explosion::IsOwnerOrOwnerHitBox(HOBJECT hObj) const
 {
 	if (!m_hFiredFrom) return false;
@@ -563,7 +548,6 @@ bool Explosion::IsOwnerOrOwnerHitBox(HOBJECT hObj) const
 	CCharacterHitBox* pHitBox = static_cast<CCharacterHitBox*>(g_pLTServer->HandleToObject(hObj));
 	return pHitBox && pHitBox->GetModelObject() == m_hFiredFrom;
 }
-#endif
 
 // ----------------------------------------------------------------------- //
 //

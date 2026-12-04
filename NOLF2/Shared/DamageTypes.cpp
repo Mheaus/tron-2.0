@@ -121,7 +121,6 @@ DamageType DamageFlagToType(DamageFlags nDamageFlag)
 		}
 	}
 
-#ifdef _TRONBUILD
 	for (int i=kNumDamageTypes; i < kNumTronDamageTypes; i++)
 	{
 		if (nDamageFlag == ( ( uint64 )1 << i ))
@@ -129,7 +128,6 @@ DamageType DamageFlagToType(DamageFlags nDamageFlag)
 			return (DamageType)i;
 		}
 	}
-#endif
 
 	return DT_INVALID;
 }
@@ -152,12 +150,10 @@ DamageFlags DamageTypeToFlag(DamageType eType)
 		}
 	}
 
-#ifdef _TRONBUILD
 	if (eType >= kNumDamageTypes && eType < kNumTronDamageTypes)
 	{
 		return ( ( uint64 )1 << eType );
 	}
-#endif
 
 	return 0;
 }

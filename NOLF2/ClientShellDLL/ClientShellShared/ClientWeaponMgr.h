@@ -103,13 +103,11 @@ public:
 	
 	void			ResetWeapons();
 
-#ifdef _TRONBUILD
 	// The level commands LOCKWEAPON and UNLOCKWEAPON: no weapon change while locked.
 	void			SetWeaponsLocked( bool bLocked ) { m_bWeaponsLocked = bLocked; }
 	bool			AreWeaponsLocked() const { return m_bWeaponsLocked; }
 	// Retail 0x10167a40. Null if the weapon has no client weapon.
 	IClientWeaponBase* GetClientWeapon( uint8 nWeaponId ) const;
-#endif
 
 	// Change to the next logical ammo type / weapon (called by ClientWeapon)
 	void            AutoSelectWeapon();
@@ -146,10 +144,8 @@ private:
 	// true if all weapons are visible
 	bool             m_bWeaponsVisible;
 
-#ifdef _TRONBUILD
 	bool             m_bWeaponsLocked;
 	bool             m_bLoggedNoDiscForAutoSelect;
-#endif
 
 	// default weapon to switch to when holstering weapons
 	// or there is nothing else to switch to

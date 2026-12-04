@@ -65,11 +65,7 @@ LTBOOL CHUDMessage::Create(MsgCreate &mc)
 			return LTFALSE;
 	}
 
-#ifdef _TRONBUILD
 	m_pText->SetText(StripTextColorTags(mc.sString.c_str(), m_ColorRuns).c_str());
-#else
-	m_pText->SetText(mc.sString.c_str());
-#endif
 
 
 	m_nFontSize = mc.nFontSize;
@@ -238,9 +234,7 @@ void CHUDMessage::Render()
 			m_pText->SetPosition(px,py);
 			
 		}
-#ifdef _TRONBUILD
 		ApplyTextColorRuns(m_pText, m_ColorRuns);
-#endif
 		m_pText->Render();
 		
 	}

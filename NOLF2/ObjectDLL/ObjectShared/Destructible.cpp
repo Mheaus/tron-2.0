@@ -28,9 +28,7 @@
 #include "AI.h"
 #include "ServerMissionMgr.h"
 #include "DoomsDayDevice.h"
-#ifdef _TRONBUILD
 #include "VersionMgr.h"
-#endif
 
 #define TRIGGER_MSG_DESTROY	"DESTROY"
 #define TRIGGER_MSG_RESET	"RESET"
@@ -158,11 +156,9 @@ CDestructible::CDestructible() : IAggregate()
     m_bCanHeal                  = LTTRUE;
     m_bCanRepair                = LTTRUE;
     m_bCanDamage                = LTTRUE;
-#ifdef _TRONBUILD
 	m_bOnlyDamagedByPlayer		= false;
 	m_fDamageScalar				= 1.0f;
 	m_fMinHitPoints				= 0.0f;
-#endif
     m_bNeverDestroy             = LTFALSE;
 
 	// damage filter function
@@ -523,12 +519,9 @@ void CDestructible::Update()
 		UpdateProgressiveDamage();
 	}
 
-#ifdef _TRONBUILD
 	KeepPlainWorldModelUpdating();
-#endif
 }
 
-#ifdef _TRONBUILD
 // A plain WorldModel never updates, so its progressive damage never ticks.
 // The m02-02 note 8192 says the PRod, which does only progressive damage, destroys the Encryption Keys.
 void CDestructible::KeepPlainWorldModelUpdating()
@@ -558,7 +551,6 @@ void CDestructible::KeepPlainWorldModelUpdating()
 	g_pLTServer->SetNextUpdate(m_hObject, bActive ? UPDATE_NEXT_FRAME : UPDATE_NEVER);
 	g_pLTServer->SetObjectState(m_hObject, bActive ? OBJSTATE_ACTIVE : OBJSTATE_INACTIVE);
 }
-#endif
 
 // ----------------------------------------------------------------------- //
 //
@@ -594,11 +586,7 @@ void CDestructible::ClearProgressiveDamage( DamageType DT /*= DT_INVALID*/, bool
 
 void CDestructible::ClearProgressiveDamage( DamageFlags nDamageFlag )
 {
-#ifdef _TRONBUILD
 	const int nNumTypes = kNumTronDamageTypes;
-#else
-	const int nNumTypes = kNumDamageTypes;
-#endif
 	for ( DamageType i = static_cast< DamageType >( DT_INVALID + 1 );
 	      i < nNumTypes;
 	      i = static_cast< DamageType >( i + 1 ) )
@@ -731,7 +719,6 @@ void CDestructible::AddProgressiveDamage(DamageStruct & damage)
 		}
 	}
 
-#ifdef _TRONBUILD
 	// Retail 0x100e7fb4: PRod (33), Corrode (34) and Energy Claw (35) keep one slot per type,
 	// whatever the damager. A new hit renews that slot if it lasts longer, so these do not stack.
 	if ( damage.eType == 33 || damage.eType == 34 || damage.eType == 35 )
@@ -748,7 +735,6 @@ void CDestructible::AddProgressiveDamage(DamageStruct & damage)
 			}
 		}
 	}
-#endif
 
 	if (IsScoreTagType(damage.eType) && IsPlayer(hDamager) && m_bIsPlayer && !IsTakingProgressiveDamage(damage.eType))
 	{
@@ -865,7 +851,6 @@ LTBOOL CDestructible::IsTakingProgressiveDamage( DamageType DT )
 	return LTFALSE;
 }
 
-#ifdef _TRONBUILD
 bool CDestructible::IsTakingProgressiveDamageFrom( DamageType DT, HOBJECT hDamager )
 {
 	for (int i=0; i < MAX_PROGRESSIVE_DAMAGE; i++)
@@ -880,7 +865,6 @@ bool CDestructible::IsTakingProgressiveDamageFrom( DamageType DT, HOBJECT hDamag
 
 	return false;
 }
-#endif
 
 // ----------------------------------------------------------------------- //
 //
@@ -1128,9 +1112,7 @@ void CDestructible::HandleDamage(LPBASECLASS pObject, HOBJECT hSender, ILTMessag
 	if (damage.fDuration > 0.0f)
 	{
 		AddProgressiveDamage(damage);
-#ifdef _TRONBUILD
 		KeepPlainWorldModelUpdating();
-#endif
 	}
 	else
 	{
@@ -1169,14 +1151,12 @@ void CDestructible::DoDamage(DamageStruct & damage)
 	if (m_bDead) 
 		return;
 
-#ifdef _TRONBUILD
 	if (m_bOnlyDamagedByPlayer && !IsPlayer(hDamager))
 	{
 		if( DebugDamage() )
 			g_pLTServer->CPrint( "LTDMG %s: only a player can damage it", GetObjectName( m_hObject ) ? GetObjectName( m_hObject ) : "-" );
 		return;
 	}
-#endif
 
 
 	// See if this type of damage applies to us...
@@ -1196,9 +1176,7 @@ void CDestructible::DoDamage(DamageStruct & damage)
 
 	// Adjust the damage based on difficulty, who I am and who I damaged...
 
-#ifdef _TRONBUILD
 	fDamage *= m_fDamageScalar;
-#endif
 	fDamage = AdjustDamage(fDamage, hDamager);
 	
 
@@ -1308,12 +1286,10 @@ void CDestructible::DoDamage(DamageStruct & damage)
 		}
 
 		m_fHitPoints -= fDamage;
-#ifdef _TRONBUILD
 		if (m_fMinHitPoints != 0.0f && m_fHitPoints < m_fMinHitPoints)
 		{
 			m_fHitPoints = LTMIN(m_fMinHitPoints, GetMaxHitPoints());
 		}
-#endif
 
 		if ( m_nDamageTriggerCounter > 0 )
 		{
@@ -1866,7 +1842,6 @@ void CDestructible::Reset(LTFLOAT fHitPts, LTFLOAT fArmorPts, LTFLOAT fEnergy)
 }
 
 
-#ifdef _TRONBUILD
 bool CDestructible::IsTriggerVerb(const char* szVerb)
 {
 	return stricmp(szVerb, TRIGGER_MSG_DESTROY) == 0 ||
@@ -1874,7 +1849,6 @@ bool CDestructible::IsTriggerVerb(const char* szVerb)
 		stricmp(szVerb, "DAMAGESCALAR") == 0 ||
 		stricmp(szVerb, "MINHITPOINTS") == 0;
 }
-#endif
 
 // ----------------------------------------------------------------------- //
 //
@@ -1915,7 +1889,6 @@ void CDestructible::HandleTrigger(LPBASECLASS pObject, HOBJECT hSender, ILTMessa
 		Reset(GetMaxHitPoints(), GetMaxArmorPoints(), GetMaxEnergy());
 	}
 
-#ifdef _TRONBUILD
 	ConParse parse;
 	parse.Init(szMsg);
 	if (g_pCommonLT->Parse(&parse) == LT_OK && parse.m_nArgs > 0)
@@ -1933,7 +1906,6 @@ void CDestructible::HandleTrigger(LPBASECLASS pObject, HOBJECT hSender, ILTMessa
 			m_fMinHitPoints = (parse.m_nArgs < 2) ? 0.0f : LTMAX(0.0f, (LTFLOAT)atof(parse.m_Args[1]));
 		}
 	}
-#endif
 }
 
 
@@ -2222,11 +2194,9 @@ void CDestructible::Save(ILTMessage_Write *pMsg, uint8 nType)
     SAVE_DWORD(m_nDamageTriggerCounter);
     SAVE_DWORD(m_nDamageTriggerNumSends);
     SAVE_QWORD(m_nCantDamageFlags);
-#ifdef _TRONBUILD
 	SAVE_bool(m_bOnlyDamagedByPlayer);
 	SAVE_FLOAT(m_fDamageScalar);
 	SAVE_FLOAT(m_fMinHitPoints);
-#endif
 	
 	SAVE_CHARSTRING( m_sDamageCommand.c_str() );
     SAVE_CHARSTRING( m_sDamagerMessage.c_str() );
@@ -2291,7 +2261,6 @@ void CDestructible::Load(ILTMessage_Read *pMsg, uint8 nType)
     LOAD_DWORD(m_nDamageTriggerCounter);
     LOAD_DWORD(m_nDamageTriggerNumSends);
     LOAD_QWORD(m_nCantDamageFlags);
-#ifdef _TRONBUILD
 	if( g_pVersionMgr->GetCurrentSaveVersion( ) >= CVersionMgr::kSaveVersion__TronOnlyDamagedByPlayer )
 	{
 		LOAD_bool(m_bOnlyDamagedByPlayer);
@@ -2301,7 +2270,6 @@ void CDestructible::Load(ILTMessage_Read *pMsg, uint8 nType)
 		LOAD_FLOAT(m_fDamageScalar);
 		LOAD_FLOAT(m_fMinHitPoints);
 	}
-#endif
 
 	char szString[1024] = {0};
 	LOAD_CHARSTRING( szString, ARRAY_LEN( szString ));

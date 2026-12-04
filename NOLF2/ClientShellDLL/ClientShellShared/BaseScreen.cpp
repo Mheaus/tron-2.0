@@ -226,11 +226,9 @@ LTBOOL CBaseScreen::Init(int nScreenID)
 	m_nAlignment = g_pLayoutMgr->GetScreenItemAlign((eScreenID)nScreenID);
 
 
-#ifdef _TRONBUILD
 	m_HelpRect = s_HelpRect;
 	if (g_pLayoutMgr->HasCustomValue((eScreenID)nScreenID, "HelpRect"))
 		m_HelpRect = g_pLayoutMgr->GetScreenCustomRect((eScreenID)nScreenID, "HelpRect");
-#endif
 
 	m_SelectedColor		= g_pLayoutMgr->GetScreenSelectedColor((eScreenID)nScreenID);
 	m_NonSelectedColor	= g_pLayoutMgr->GetScreenNonSelectedColor((eScreenID)nScreenID);
@@ -1585,10 +1583,8 @@ void CBaseScreen::OnFocus(LTBOOL bFocus)
 
 		
 		ForceMouseUpdate();
-#ifdef _TRONBUILD
 		// The help text is shared by all screens. Place it in the HelpRect of this one.
 		m_dwCurrHelpID = 0;
-#endif
 		UpdateHelpText();
 		m_pScreenMgr->GetTransitionFXMgr()->EnterScreen(m_nScreenID);
 		CreateInterfaceSFX();

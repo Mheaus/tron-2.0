@@ -200,7 +200,6 @@ void CObjectRelationMgr::Init(HOBJECT hObject, const char* const szKey)
 	}
 }
 
-#ifdef _TRONBUILD
 void CObjectRelationMgr::LinkOwnerAfterLoad(HOBJECT hObject)
 {
 	CRelationMgr::GetGlobalRelationMgr()->RemoveObjectRelationMgr(this);
@@ -209,7 +208,6 @@ void CObjectRelationMgr::LinkOwnerAfterLoad(HOBJECT hObject)
 	m_hOwner.SetReceiver( *this );
 	m_hOwner = hObject;
 }
-#endif
 
 //----------------------------------------------------------------------------
 //

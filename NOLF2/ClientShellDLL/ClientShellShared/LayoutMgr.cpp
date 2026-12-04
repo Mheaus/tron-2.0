@@ -508,7 +508,6 @@ LTBOOL CLayoutMgr::Init(const char* szAttributeFile)
 		sprintf(s_aAttName, "FontFace%d", m_nNumFonts);
 	}
 
-#ifdef _TRONBUILD
 	if (m_nNumFonts == 0)
 	{
 		sprintf(s_aAttName, "Font0");
@@ -518,7 +517,6 @@ LTBOOL CLayoutMgr::Init(const char* szAttributeFile)
 			sprintf(s_aAttName, "Font%d", m_nNumFonts);
 		}
 	}
-#endif
 
 	return LTTRUE;
 }
@@ -1033,21 +1031,18 @@ INT_CHAINFX* CLayoutMgr::GetChainFX(unsigned int iChainNum)
 void CLayoutMgr::GetFontName(int nFont, char* pszFontFile, int nFontFileBufLen, 
 						char* pszFontFace, int nFontFaceBufLen )
 {
-#ifdef _TRONBUILD
 	sprintf(s_aAttName, "FontFace%d", nFont);
 	if (!m_buteMgr.Exist("Fonts", s_aAttName))
 	{
 		GetTronFontName(nFont, pszFontFile, nFontFileBufLen, pszFontFace, nFontFaceBufLen);
 		return;
 	}
-#endif
 	sprintf(s_aAttName, "FontFile%d", nFont);
 	GetString("Fonts", s_aAttName, pszFontFile, nFontFileBufLen);
 	sprintf(s_aAttName, "FontFace%d", nFont);
 	GetString("Fonts", s_aAttName, pszFontFace, nFontFaceBufLen);
 }
 
-#ifdef _TRONBUILD
 void CLayoutMgr::GetTronFontFile(int nFont, char* pszFontFile, int nFontFileBufLen)
 {
 	sprintf(s_aAttName, "Font%d", nFont);
@@ -1085,7 +1080,6 @@ void CLayoutMgr::GetTronFontName(int nFont, char* pszFontFile, int nFontFileBufL
 		}
 	}
 }
-#endif
 
 uint8 CLayoutMgr::GetFontSize(int nFont)
 {
@@ -2238,7 +2232,6 @@ void CLayoutMgr::GetMaskSkin(eOverlayMask eMask, char *pBuf, int nBufLen)
 }
 
 
-#ifdef _TRONBUILD
 void CLayoutMgr::GetMaskAnim(eOverlayMask eMask, char *pBuf, int nBufLen)
 {
 	pBuf[0] = LTNULL;
@@ -2258,7 +2251,6 @@ void CLayoutMgr::GetMaskRenderStyle(eOverlayMask eMask, char *pBuf, int nBufLen)
 	if (m_buteMgr.Exist(LO_MASK_TAG, s_aAttName))
 		GetString(LO_MASK_TAG, s_aAttName, pBuf, nBufLen);
 }
-#endif
 
 LTFLOAT CLayoutMgr::GetMaskScale(eOverlayMask eMask)
 {
@@ -2608,7 +2600,6 @@ uint32 CLayoutMgr::GetMenuDisabledColor(eMenuID menuId)
 // is hard to read. Tron uses the colours of the retail [Menu] section instead.
 LTVector CLayoutMgr::GetMenuDefaultColor(const char *pAttribute)
 {
-#ifdef _TRONBUILD
 	if (m_buteMgr.Exist(LO_MENU_TAG, pAttribute))
 	{
 		static bool s_bLogged = false;
@@ -2619,7 +2610,6 @@ LTVector CLayoutMgr::GetMenuDefaultColor(const char *pAttribute)
 		}
 		return m_buteMgr.GetVector(LO_MENU_TAG, pAttribute);
 	}
-#endif
 	return m_buteMgr.GetVector(LO_DEFAULT_MENU_TAG, pAttribute);
 }
 

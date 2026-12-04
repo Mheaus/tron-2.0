@@ -15,9 +15,7 @@
 #include "NetDefs.h"
 #include "TeamMgr.h"
 #include <string>
-#ifdef _TRONBUILD
 #include "LightCycleGameOptions.h"
-#endif
 
 class CButeMgr;
 
@@ -228,10 +226,8 @@ class ServerGameOptions
 		TeamDMGameOptions&		GetTeamDeathmatch() { return m_TeamDM; }
 		DoomsdayGameOptions&	GetDoomsday() { return m_DD; }
 
-#ifdef _TRONBUILD
 		// Unsaved data: the single player light cycle game.
 		LightCycleGameOptions	m_LightCycle;
-#endif
 
 	private:
 

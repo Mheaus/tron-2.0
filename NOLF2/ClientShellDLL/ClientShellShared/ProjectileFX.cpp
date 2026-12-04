@@ -80,41 +80,11 @@ LTBOOL CProjectileFX::Init(SFXCREATESTRUCT* psfxCreateStruct)
 	m_nFX = m_pProjectileFX->nFlags;
 
 	ASSERT( 0 != m_pProjectileFX );
-#ifdef _TRONBUILD
 	StartClientFX( m_pProjectileFX->szFXName );
-#else
-	// the fx associated with this projectile fx
-	if ( '\0' != m_pProjectileFX->szFXName[ 0 ] )
-	{
-		// get the flags for this ClientFX
-		uint32 dwFlags = m_pProjectileFX->dwFXFlags;
-
-		// prepare the create struct
-		CLIENTFX_CREATESTRUCT fxInit
-			(
-				m_pProjectileFX->szFXName,
-				dwFlags,
-				pCS->hServerObj
-			);
-
-		// get in initial position for the effect
-		g_pLTClient->GetObjectPos( pCS->hServerObj, &fxInit.m_vPos );
-
-		// create the client fx
-		CLIENTFX_LINK tmpClientFXLink;
-		g_pClientFXMgr->CreateClientFX
-			(
-				&tmpClientFXLink,
-				fxInit,
-				true
-			);
-	}
-#endif
 
     return LTTRUE;
 }
 
-#ifdef _TRONBUILD
 // Retail 0x1019d7d0: the effect loops and follows the projectile. A new start stops the effect before it.
 // An empty name only stops the effect: the Prankster Bit sends one when it hides.
 void CProjectileFX::StartClientFX(char const *pszFXName)
@@ -147,7 +117,6 @@ LTBOOL CProjectileFX::OnServerMessage(ILTMessage_Read *pMsg)
 	}
 	return LTTRUE;
 }
-#endif
 
 
 // ----------------------------------------------------------------------- //

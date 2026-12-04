@@ -20,15 +20,11 @@
 #include "ClientServerShared.h"
 #include "ParsedMsg.h"
 #include "ObjectTemplateMgr.h"
-#ifdef _TRONBUILD
 #include "Destructible.h"
 #include "Editable.h"
 #include "Searchable.h"
-#endif
 #include "PlayerObj.h"
-#ifdef _TRONBUILD
 #include "Attachments.h"
-#endif
 
 extern CVarTrack g_ShowDimsTrack;
 
@@ -232,7 +228,6 @@ uint32 GameBase::ObjectMessageFn(HOBJECT hSender, ILTMessage_Read *pMsg)
 	return BaseClass::ObjectMessageFn(hSender, pMsg);
 }
 
-#ifdef _TRONBUILD
 // The aggregates of the object get the same MID_TRIGGER after TriggerMsg.
 bool GameBase::AggregateTakesTrigger(const CParsedMsg &cMsg) const
 {
@@ -248,7 +243,6 @@ bool GameBase::AggregateTakesTrigger(const CParsedMsg &cMsg) const
 	}
 	return false;
 }
-#endif
 
 // --------------------------------------------------------------------------- //
 //
@@ -273,7 +267,6 @@ void GameBase::TriggerMsg(HOBJECT hSender, const char* szMsg)
 			continue;
 
 		CParsedMsg cCurMsg(parse.m_nArgs, parse.m_Args);
-#ifdef _TRONBUILD
 		// CAttachments sends a bare ATTACH to each attached object as a notice. Most classes do not use it.
 		static CParsedMsg::CToken s_cTok_AttachNotice(KEY_ATTACH);
 		bool bAttachNotice = cCurMsg.GetArgCount() == 1 && cCurMsg.GetArg(0) == s_cTok_AttachNotice;
@@ -285,9 +278,6 @@ void GameBase::TriggerMsg(HOBJECT hSender, const char* szMsg)
 			cCurMsg.ReCreateMsg(szText, sizeof(szText), 0);
 			g_pLTServer->CPrint("GameBase: %s '%s' does not handle the message '%s'. It is ignored.", szClass, szName, szText);
 		}
-#else
-		OnTrigger(hSender, cCurMsg);
-#endif
 	}
 }
 

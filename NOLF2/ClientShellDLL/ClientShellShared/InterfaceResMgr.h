@@ -130,9 +130,7 @@ protected:
 
     LTBOOL              InitFonts();
 	CUIFont*			CreateFont(char const* pszFontFile, char const* pszFontFace, uint8 ptSize);
-#ifdef _TRONBUILD
 	CUIFont*			CreateTronBitmapFont(char const* pszFontFile);
-#endif
 
 protected:
     LTBOOL				m_bEnglish;             // True if the resource file has English as the specified language
@@ -141,11 +139,9 @@ protected:
 	std::set<std::string>	m_MissingTextures;
 
 	FontArray			m_FontArray;
-#ifdef _TRONBUILD
 	// The bitmap fonts use these tables and maps but do not own them.
 	std::vector< std::vector<uint16> >	m_TronFontTables;
 	std::vector< std::vector<uint8> >	m_TronFontMaps;
-#endif
 
 	HSURFACE			m_hSurfCursor;			// The software cursor surface
 

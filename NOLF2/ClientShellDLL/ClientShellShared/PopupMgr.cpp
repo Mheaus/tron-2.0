@@ -36,10 +36,8 @@ POPUP::POPUP()
 	nFontSize = 0;
 	nTextWidth = 0;
 	argbTextColor = argbBlack;
-#ifdef _TRONBUILD
 	sImageOffset.x = sImageOffset.y = 0;
 	sImageSize.x = sImageSize.y = 0;
-#endif
 }
 
 //////////////////////////////////////////////////////////////////////
@@ -98,7 +96,6 @@ LTBOOL CPopupMgr::Init(const char* szAttributeFile)
 		pNew->sTextOffset.y = tmp.y;
 
 		pNew->nTextWidth = (uint16)m_buteMgr.GetInt(s_aTagName,POPUP_TEXTWIDTH,0);
-#ifdef _TRONBUILD
 		if (m_buteMgr.Exist(s_aTagName, "ImageSize"))
 		{
 			CPoint ptImage = m_buteMgr.GetPoint(s_aTagName, "ImageOffset", zero);
@@ -108,7 +105,6 @@ LTBOOL CPopupMgr::Init(const char* szAttributeFile)
 			pNew->sImageSize.x = ptImage.x;
 			pNew->sImageSize.y = ptImage.y;
 		}
-#endif
 
 	
 	    LTVector vColor = m_buteMgr.GetVector(s_aTagName, POPUP_TEXTCOLOR);

@@ -4,9 +4,7 @@
 
 
 #include "MsgIDs.h"
-#ifdef _TRONBUILD
 #include "SubroutineFireFlags.h"
-#endif
 
 
 struct WeaponFireInfo
@@ -36,7 +34,6 @@ struct WeaponFireInfo
 		, fHorizontalPerturb( 0.0f )
 		, fVerticalSpread( 0.0f )
 		, nNumberOfShards( 0 )
-#ifdef _TRONBUILD
 		, fDamageMultiplier( 1.0f )
 		, nVectorsPerRound( 0 )
 		, nSubroutineVersion( 0xff )
@@ -44,7 +41,6 @@ struct WeaponFireInfo
 		, fRange( 0.0f )
 		, fChargeDamageMultiplier( 1.0f )
 		, bDiscAutoAim( false )
-#endif
 	{
 	}
 
@@ -109,7 +105,6 @@ struct WeaponFireInfo
 	// the number of shards
 	uint8 nNumberOfShards;
 
-#ifdef _TRONBUILD
 	// The subroutine of a player weapon changes its damage and, for some
 	// weapons, the number of vectors (0: the value of the weapon).
 	float fDamageMultiplier;
@@ -127,7 +122,6 @@ struct WeaponFireInfo
 	bool  bDiscAutoAim;
 	// Retail fire info +0x68: the subroutine part of the fire message.
 	SubroutineFireData subroutineFire;
-#endif
 };
 
 

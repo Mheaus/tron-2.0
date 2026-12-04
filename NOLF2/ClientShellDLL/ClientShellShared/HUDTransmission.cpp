@@ -71,7 +71,6 @@ void CHUDTransmission::Show(const char *pszString)
 void CHUDTransmission::UpdateLayout()
 {
 	const char *pTag = "Transmission";
-#ifdef _TRONBUILD
 	// Retail Tron reads the "DiscMP" keys in the game types 5 and 6 (the disc games of
 	// the multiplayer patch). The port has no such game type yet.
 	const int nGameType = (int)g_pGameClientShell->GetGameType();
@@ -84,9 +83,6 @@ void CHUDTransmission::UpdateLayout()
 		LTSNPrintF(szKey, sizeof(szKey), "DiscMP%s", pszName);
 		return szKey;
 	};
-#else
-	auto LayoutKey = [](const char *pszName) { return pszName; };
-#endif
 	m_BasePos = g_pLayoutMgr->GetPoint(pTag,LayoutKey("BasePos"));
 
 	uint8 nFont = (uint8)g_pLayoutMgr->GetInt(pTag,LayoutKey("Font"));

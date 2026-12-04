@@ -47,7 +47,6 @@ protected:
 	virtual void		HandleOwnerDeath();
 
 	virtual void RemoveObject();
-#ifdef _TRONBUILD
 	virtual void HandleTouchSky( HOBJECT hObj );
 	void         CatchDisc( char const *pszReason );
 	virtual void AddImpact( HOBJECT hObj, const LTVector &vFirePos, const LTVector &vImpactPos,
@@ -64,7 +63,6 @@ protected:
 	// Retail 0x1003bf41..0x1003c14f: the turn step and the new direction of a steered disc.
 	void         SteerToward( LTVector const &vDiscPos, LTVector const &vDiscDir, LTVector const &vDesiredDir );
 	bool         ApplyMagneticPull( LTVector &vDir ) const;
-#endif
 
 	virtual bool        UpdateDisc();
 
@@ -162,7 +160,6 @@ protected:
 	// time at which the deflection started
 	int                 m_nDeflectServerTimeStart;
 
-#ifdef _TRONBUILD
 	// Retail deflection after a blocked hit (a normal block, or a deadly block with Shield_prism).
 	enum EDiscBlock
 	{
@@ -197,7 +194,6 @@ protected:
 	bool                m_bTestReturnPath;
 	// Retail +0xa14: the disc position at the end of the last return update.
 	LTVector            m_vLastReturnPos;
-#endif
 };
 
 

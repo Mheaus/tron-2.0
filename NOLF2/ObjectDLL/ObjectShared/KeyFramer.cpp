@@ -251,9 +251,7 @@ CMDMGR_BEGIN_REGISTER_CLASS( KeyFramer )
 	CMDMGR_ADD_MSG( REVERSE,	1,			NULL,					"REVERSE" )
 	CMDMGR_ADD_MSG( TOGGLEDIR,	1,			NULL,					"TOGGLEDIR" )
 	CMDMGR_ADD_MSG( GOTO,		2,			ValidateGotoMsg,		"GOTO <key>" )
-#ifdef _TRONBUILD
 	CMDMGR_ADD_MSG( RESETPATH,	1,			NULL,		"RESETPATH" )
-#endif
 	CMDMGR_ADD_MSG( MOVETO,		-1,			ValidateMoveToMsg,		"MOVETO <key> [destination cmd]" )
 	CMDMGR_ADD_MSG( TARGET,		2,			ValidateTargetMsg,		"TARGET <object>" )
 	CMDMGR_ADD_MSG( CLEARTARGET, 1,			NULL,					"CLEARTARGET" )
@@ -999,9 +997,7 @@ bool KeyFramer::OnTrigger(HOBJECT hSender, const CParsedMsg &cMsg)
 	static CParsedMsg::CToken s_cTok_Reverse("REVERSE");
 	static CParsedMsg::CToken s_cTok_ToggleDir("TOGGLEDIR");
 	static CParsedMsg::CToken s_cTok_Goto("GOTO");
-#ifdef _TRONBUILD
 	static CParsedMsg::CToken s_cTok_ResetPath("RESETPATH");
-#endif
 	static CParsedMsg::CToken s_cTok_MoveTo("MOVETO");
 	static CParsedMsg::CToken s_cTok_Target("TARGET");
 	static CParsedMsg::CToken s_cTok_ClearTarget("CLEARTARGET");
@@ -1043,7 +1039,6 @@ bool KeyFramer::OnTrigger(HOBJECT hSender, const CParsedMsg &cMsg)
 	{
 		ToggleDir();
 	}
-#ifdef _TRONBUILD
 	else if (cMsg.GetArg(0) == s_cTok_ResetPath)
 	{
 		if (m_bFirstUpdate)
@@ -1059,7 +1054,6 @@ bool KeyFramer::OnTrigger(HOBJECT hSender, const CParsedMsg &cMsg)
 			g_pLTServer->CPrint("KeyFramer %s: RESETPATH with no keys.", GetObjectName(m_hObject));
 		}
 	}
-#endif
 	else if (cMsg.GetArg(0) == s_cTok_Goto)
 	{
 		if (m_bFirstUpdate)

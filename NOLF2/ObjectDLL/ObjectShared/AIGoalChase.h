@@ -80,10 +80,8 @@ class CAIGoalChase : public CAIGoalAbstractSearch
 		void			GiveUpChase(LTBOOL bSearch);
 		void			AwareOnce();
 
-#ifdef _TRONBUILD
 		// The body of ActivateGoal, without the activation of the base goal.
 		void			ActivateChase();
-#endif
 
 		// Junction Volume Handling.
 

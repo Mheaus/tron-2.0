@@ -57,14 +57,9 @@ LTBOOL CSkillCtrl::Create (eSkill skl, uint32 nCommandID, CUIFont *pFont, uint8 
 
 	if (!m_hChecked)
 	{
-#ifdef _TRONBUILD
 		// Tron data has no skill_full.dtx or skill_empty.dtx.
 		const char *szChecked = "interface\\hud\\circle_full.dtx";
 		const char *szUnchecked = "interface\\hud\\circle_empty.dtx";
-#else
-		const char *szChecked = "interface\\hud\\skill_full.dtx";
-		const char *szUnchecked = "interface\\hud\\skill_empty.dtx";
-#endif
 		m_hChecked = g_pInterfaceResMgr->GetTexture(szChecked);
 		m_hUnchecked = g_pInterfaceResMgr->GetTexture(szUnchecked);
 		if (!m_hChecked)

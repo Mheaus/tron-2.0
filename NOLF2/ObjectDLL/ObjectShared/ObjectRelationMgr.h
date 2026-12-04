@@ -56,10 +56,8 @@ public:
 
 	// Initialization
 	void Init( HOBJECT, const char* const );
-#ifdef _TRONBUILD
 	// Retail 0x1010ab78: after a load, the relation data is linked again to its owner.
 	void LinkOwnerAfterLoad( HOBJECT hObject );
-#endif
 
 	// Updating functions:
 

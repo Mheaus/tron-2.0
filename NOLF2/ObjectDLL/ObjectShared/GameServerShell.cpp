@@ -32,11 +32,9 @@
 #include "AIGoalAbstract.h"
 #include "GadgetTarget.h"
 #include "DecisionObject.h"
-#ifdef _TRONBUILD
 #include "ArchiveBin.h"
 #include "CoreDump.h"
 #include "LightCycleSinglePlayerMissionMgr.h"
-#endif
 #include "DebugLineSystem.h"
 #include "AIVolumeMgr.h"
 #include "AIInformationVolumeMgr.h"
@@ -2410,7 +2408,6 @@ void CGameServerShell::HandleDecision(HCLIENT hSender, ILTMessage_Read *pMsg)
 	HOBJECT hObj = pMsg->ReadObject();
 	uint8 nChoice = pMsg->Readuint8();
 
-#ifdef _TRONBUILD
 	if( hObj && IsKindOf( hObj, "ArchiveBin" ))
 	{
 		ArchiveBin *pBin = (ArchiveBin*)g_pLTServer->HandleToObject( hObj );
@@ -2425,7 +2422,6 @@ void CGameServerShell::HandleDecision(HCLIENT hSender, ILTMessage_Read *pMsg)
 			pCoreDump->HandleChoose( nChoice );
 		return;
 	}
-#endif
 
 	if( !hObj )
 	{
@@ -2484,7 +2480,6 @@ void CGameServerShell::HandleProjectileMessage( HCLIENT hSender, ILTMessage_Read
 
 	if ( pPlayer )
 	{
-#ifdef _TRONBUILD
 		// The client message has an 8-bit id, but the object message readers
 		// (CTronPlayerObj, CWeapons, CDisc) read a 32-bit id first.
 		CAutoMessage cForward;
@@ -2496,14 +2491,6 @@ void CGameServerShell::HandleProjectileMessage( HCLIENT hSender, ILTMessage_Read
 			g_pLTServer->ObjectToHandle( pPlayer ),
 			MESSAGE_GUARANTEED
 		);
-#else
-		ltResult = g_pLTServer->SendToObject(
-			pMsg,
-			LTNULL,
-				g_pLTServer->ObjectToHandle( pPlayer ),
-			MESSAGE_GUARANTEED
-		);
-#endif
 		ASSERT( LT_OK == ltResult );
 	}
 }
@@ -2941,12 +2928,10 @@ GameStartPoint* CGameServerShell::FindStartPoint(CPlayerObj* pPlayer)
 		++iter;
 	}
 
-#ifdef _TRONBUILD
 	if( GetGameType() == eGameTypeSingle )
 	{
 		FilterStartPointsByGameType( lstValidStartPts, m_ServerGameOptions.m_LightCycle.nMode );
 	}
-#endif
 
 	// Sort the list based on last time used...
 
@@ -3098,12 +3083,8 @@ GameStartPoint* CGameServerShell::FindStartPoint(CPlayerObj* pPlayer)
 	{
 		// We know there is at least one valid start point.
 		
-#ifdef _TRONBUILD
 		// The only valid start point, not the first start point of the world.
 		pStartPt = nCount ? lstValidStartPts[ 0 ] : GameStartPoint::GetStartPointList()[ 0 ];
-#else
-		pStartPt = GameStartPoint::GetStartPointList()[ 0 ];
-#endif
 	}
 
 	if (pStartPt)
@@ -3979,13 +3960,11 @@ bool CGameServerShell::InitGameType()
 	switch( m_ServerGameOptions.m_eGameType )
 	{
 		case eGameTypeSingle:
-#ifdef _TRONBUILD
 			if( m_ServerGameOptions.m_LightCycle.nMode != kLCGameMode_None )
 			{
 				m_pServerMissionMgr = debug_new( CLightCycleSinglePlayerMissionMgr );
 				break;
 			}
-#endif
 			m_pServerMissionMgr = debug_new( CSinglePlayerMissionMgr );
 			break;
 		case eGameTypeCooperative:

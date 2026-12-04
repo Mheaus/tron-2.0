@@ -28,10 +28,8 @@ class Spawner : public GameBase
 
 		void	Setup( );
 
-#ifdef _TRONBUILD
 		// The light cycle game spawns its opponents at the spawner and sends this command.
 		const std::string&	GetInitialCommand( ) const { return m_sInitialCommand; }
-#endif
 
 	protected :
 

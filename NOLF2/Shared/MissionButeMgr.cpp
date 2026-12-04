@@ -273,9 +273,7 @@ LTBOOL MISSION::Init(CButeMgr & buteMgr, const char* aTagName)
 	sPhoto = szStr;
 
 
-#ifdef _TRONBUILD
 	cIdeal.Read( buteMgr, aTagName, "" );
-#endif
 
 	nNumLevels = 0;
 
@@ -317,10 +315,8 @@ LTBOOL MISSION::Init(CButeMgr & buteMgr, const char* aTagName)
 		aLevels[nNumLevels].nNumDefaultMods = BuildModsList( szStr, aLevels[nNumLevels].aDefaultMods,
 															 ARRAY_LEN(aLevels[nNumLevels].aDefaultMods) );
 
-#ifdef _TRONBUILD
 		sprintf( aAttName, "%s%d", MMGR_MISSION_LEVEL, nNumLevels );
 		aLevels[nNumLevels].cIdeal.Read( buteMgr, aTagName, aAttName );
-#endif
 
 		nNumLevels++;
 	}
@@ -534,7 +530,6 @@ int MISSION::BuildModsList(char *pszStr, int* pArray, int nArrayLen)
 //
 // ----------------------------------------------------------------------- //
 
-#ifdef _TRONBUILD
 // Retail OBJECT.LTO 0x1015db7a: the lists stay strings. Each item is "name [version] [condition]".
 void IDEALLOADOUT::Read( CButeMgr &buteMgr, const char* pszTagName, const char* pszKeyPrefix )
 {
@@ -556,7 +551,6 @@ void IDEALLOADOUT::Read( CButeMgr &buteMgr, const char* pszTagName, const char* 
 	LTSNPrintF( szKey, sizeof( szKey ), "%sIdealBuildPoints", pszKeyPrefix );
 	nBuildPoints = buteMgr.GetInt( pszTagName, szKey, 0 );
 }
-#endif
 
 LEVEL::LEVEL()
 { 

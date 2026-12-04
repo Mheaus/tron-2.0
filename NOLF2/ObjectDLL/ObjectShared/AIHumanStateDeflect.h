@@ -59,9 +59,7 @@ class CAIHumanStateDeflect : public CAIHumanState
 		DECLARE_AI_FACTORY_CLASS_SPECIFIC(State, CAIHumanStateDeflect, kState_HumanDeflect);
 
 		CAIHumanStateDeflect( );
-#ifdef _TRONBUILD
 		virtual ~CAIHumanStateDeflect( );
-#endif
 
 		// Ctors/dtors/etc
 
@@ -120,7 +118,6 @@ class CAIHumanStateDeflect : public CAIHumanState
 		EnumAnimProp	m_eAnimProp2;
 		EnumAnimProp	m_eAnimProp3;
 
-#ifdef _TRONBUILD
 		// Retail holds the block with the posture and the direction of the block start.
 		EnumAnimProp	m_eHoldPosture;
 		EnumAnimProp	m_eHoldDirection;
@@ -131,7 +128,6 @@ class CAIHumanStateDeflect : public CAIHumanState
 
 		void ChooseHoldProps();
 		bool ShouldEndHold();
-#endif
 
 		// Random seed is used to insure that events are replicatable
 		// for debugging reasons.

@@ -54,13 +54,10 @@
 #include "ServerMissionMgr.h"
 #include "ActiveWorldModel.h"
 #include "VersionMgr.h"
-#ifdef _TRONBUILD
 #include "CharacterProfile.h"
-#endif
 
 LINKFROM_MODULE( Character );
 
-#ifdef _TRONBUILD
 // Retail reads these ids as string properties: an empty string gives 0.
 static uint16 ReadIdProp( const char *pszName )
 {
@@ -71,7 +68,6 @@ static uint16 ReadIdProp( const char *pszName )
 	}
 	return (uint16)atoi( genProp.m_String );
 }
-#endif
 
 BEGIN_CLASS(CCharacter)
 	ADD_DESTRUCTIBLE_AGGREGATE(PF_GROUP(1), 0)
@@ -432,10 +428,8 @@ CCharacter::CCharacter() : GameBase(OT_MODEL)
 	m_nInstantDamageFlags		= 0;
 
 	m_iPermissionSet			= 255; // Full permission set (uint8)
-#ifdef _TRONBUILD
 	m_nProfileNameId			= 0;
 	m_nProfileTriviaId			= 0;
-#endif
 
 	// Create the relation Mgr
 	m_pRelationMgr				= debug_new( CObjectRelationMgr );
@@ -736,7 +730,6 @@ uint32 CCharacter::ObjectMessageFn(HOBJECT hSender, ILTMessage_Read *pMsg)
 		}
 		break;
 
-#ifdef _TRONBUILD
 		case MID_QUERY_TARGET_PROPERTIES:
 		{
 			if ( HandleProfileQuery( this, hSender, pMsg ) )
@@ -745,7 +738,6 @@ uint32 CCharacter::ObjectMessageFn(HOBJECT hSender, ILTMessage_Read *pMsg)
 			}
 		}
 		break;
-#endif
 	}
 
 	return GameBase::ObjectMessageFn(hSender, pMsg);
@@ -913,7 +905,6 @@ LTBOOL CCharacter::ReadProp(ObjectCreateStruct *pStruct)
 		}
 	}
 
-#ifdef _TRONBUILD
 	m_aTronItems.clear();
 	for (int nItem = 1; nItem <= kMaxCharacterTronItems; ++nItem)
 	{
@@ -923,7 +914,6 @@ LTBOOL CCharacter::ReadProp(ObjectCreateStruct *pStruct)
 	}
 	m_nProfileNameId = ReadIdProp( "NameId" );
 	m_nProfileTriviaId = ReadIdProp( "TriviaId" );
-#endif
 
     return LTTRUE;
 }
@@ -1040,7 +1030,6 @@ bool CCharacter::OnTrigger(HOBJECT hSender, const CParsedMsg &cMsg)
 	else if ( cMsg.GetArg(0) == s_cTok_Remove )
 	{
 		AITRACE( AIShowCharacters, ( m_hObject, "Received Remove command." ) );
-#ifdef _TRONBUILD
 		// The engine removes the object at the end of the frame. Remove the
 		// attachments that go at death now, so that a damage aura cannot hit
 		// an object in this frame.
@@ -1049,7 +1038,6 @@ bool CCharacter::OnTrigger(HOBJECT hSender, const CParsedMsg &cMsg)
 			m_pAttachments->HandleDeath();
 			RemoveArmor();
 		}
-#endif
 		// Intentionally falling through.
 	}
 	else if ( cMsg.GetArg(0) == s_cTok_Crosshair )
@@ -1211,7 +1199,6 @@ void CCharacter::ProcessDamageMsg(ILTMessage_Read *pMsg)
 	DamageStruct damage;
 	damage.InitFromMessage(pMsg);
 
-#ifdef _TRONBUILD
 	// Retail (OBJECT.LTO 0x1008bc30): a blocked hit gives no pain and plays no damage sound.
 	// A player blocks it with a defense above 0.95 from the damage direction.
 	bool bBlocked = IsDefending();
@@ -1221,9 +1208,6 @@ void CCharacter::ProcessDamageMsg(ILTMessage_Read *pMsg)
 	}
 
 	if ( !bBlocked && !m_damage.IsCantDamageType(damage.eType) && m_damage.GetCanDamage() )
-#else
-	if ( !m_damage.IsCantDamageType(damage.eType) && m_damage.GetCanDamage() )
-#endif
 	{
 		// Set our pain information
 
@@ -1885,11 +1869,9 @@ void CCharacter::DestroyArmor()
 	m_bArmored = LTFALSE;
 }
 
-#ifdef _TRONBUILD
 void CCharacter::RemoveArmor()
 {
 }
-#endif
 
 
 // ----------------------------------------------------------------------- //
@@ -2312,7 +2294,6 @@ void CCharacter::HandleShortRecoil()
 //
 // ----------------------------------------------------------------------- //
 
-#ifdef _TRONBUILD
 void CCharacter::PlayRezInFX()
 {
 	const char* szFX = g_pModelButeMgr->GetModelRezInFX( m_eModelId );
@@ -2325,7 +2306,6 @@ void CCharacter::PlayRezInFX()
 	LTStrCpy( szFXName, szFX, sizeof(szFXName) );
 	PlayClientFX( szFXName, m_hObject );
 }
-#endif
 
 void CCharacter::HandleModelString(ArgList* pArgList)
 {
@@ -2351,13 +2331,11 @@ void CCharacter::HandleModelString(ArgList* pArgList)
 
 	CParsedMsg::CToken tok( pKey );
 
-#ifdef _TRONBUILD
 	if( !stricmp( pKey, "REZINFX" ) )
 	{
 		PlayRezInFX();
 		return;
 	}
-#endif
 
 	// Only update the footstep info if we are on the ground...(NOTE:  The
 	// character footstep sounds are now played on the client. see CCharacterFX
@@ -2383,9 +2361,7 @@ void CCharacter::HandleModelString(ArgList* pArgList)
 			// Adjust the footstep volume by our stealth modifier...
 
 			fVolume *= m_damage.GetStealthModifier();
-#ifdef _TRONBUILD
 			fVolume *= GetFootstepStimulusScale();
-#endif
 
 			SURFACE* pSurf = g_pSurfaceMgr->GetSurface(m_eStandingOnSurface);
 			_ASSERT(pSurf);
@@ -2475,7 +2451,6 @@ void CCharacter::HandleModelString(ArgList* pArgList)
 	}
 	else if ( tok == s_cTok_KEY_SET_DIMS )
 	{
-#ifdef _TRONBUILD
 		// Retail Tron: SETDIMS without a value takes the user dims of the current animation.
 		// The Seeker uses it to go from 160 260 160 to 30 30 30 when it moves under the ground.
 		if( pArgList->argc < 2 )
@@ -2491,9 +2466,6 @@ void CCharacter::HandleModelString(ArgList* pArgList)
 			SetDims( &vAnimDims );
 			return;
 		}
-#else
-		if (pArgList->argc < 2) return;
-#endif
 
 		// Set up so we can set one or more dims...
 
@@ -3410,14 +3382,12 @@ void CCharacter::SetupBody(Body* pProp)
 	pProp->Init(bi);
 }
 
-#ifdef _TRONBUILD
 void CCharacter::SetPranksterImplode( const LTVector &vBitPos, LTFLOAT fSpeed, LTFLOAT fDeathRadius )
 {
 	m_PranksterImplode.vBitPos = vBitPos;
 	m_PranksterImplode.fSpeed = fSpeed;
 	m_PranksterImplode.fDeathRadius = fDeathRadius;
 }
-#endif
 
 // ----------------------------------------------------------------------- //
 //
@@ -3437,12 +3407,10 @@ EnumAIStateType CCharacter::GetBodyState()
 	{
 		return kState_BodyExplode;
 	}
-#ifdef _TRONBUILD
 	else if ( m_damage.GetLastDamageType() == DT_PRANKSTERBITIMPLODE )
 	{
 		return kState_BodyPranksterImplode;
 	}
-#endif
 	else if ( m_damage.GetLastDamageType() == DT_BURN )
 	{
 		return kState_BodyAcid;
@@ -3462,22 +3430,10 @@ EnumAIStateType CCharacter::GetBodyState()
 	else if ( HasLastVolume() )
 	{
 		AIVolume* pVolume = GetLastVolume();
-#ifdef _TRONBUILD
 		// Retail 0x10090b70 has no stairs or ledge body state. The Tron models have no
 		// FallDownStairs or ledge animations, so these states replace the death animation
 		// (and its derez) with the bind pose.
 		if ( pVolume->GetVolumeType() == AIVolume::kVolumeType_Ladder )
-#else
-		if ( pVolume->GetVolumeType() == AIVolume::kVolumeType_Stairs )
-		{
-			return kState_BodyStairs;
-		}
-		else if ( pVolume->GetVolumeType() == AIVolume::kVolumeType_Ledge )
-		{
-			return kState_BodyLedge;
-		}
-		else if ( pVolume->GetVolumeType() == AIVolume::kVolumeType_Ladder )
-#endif
 		{
 			return kState_BodyLadder;
 		}
@@ -3502,10 +3458,8 @@ EnumAIStateType CCharacter::GetPriorityBodyState(EnumAIStateType bs1, EnumAIStat
 {
 	switch ( bs1 )
 	{
-#ifdef _TRONBUILD
 		case kState_BodyPranksterImplode:
 			return bs1;
-#endif
 		case kState_BodyArrow:
 			return bs1;
 		case kState_BodyExplode:
@@ -3611,7 +3565,6 @@ LTBOOL CCharacter::SetDims(LTVector* pvDims, LTBOOL bSetLargest)
 	}
 
 
-#ifdef _TRONBUILD
 	// Retail Tron keeps the older dims rule: move by the change of the Y dim only.
 	// A drop to the floor puts a hovering character, for example Byte, under its place.
 
@@ -3632,39 +3585,6 @@ LTBOOL CCharacter::SetDims(LTVector* pvDims, LTBOOL bSetLargest)
 		g_pLTServer->SetObjectPos( m_hObject, &vPos );
 	}
 
-#else
-	// [RP] 2/25/03 - MoveObjectToFloor() teleports the object to the floor.  We care about bounding box
-	//				  collisions here so this block of code is exactly the same as MoveObjectToFloor() with 
-	//				  the exception of calling MoveObject() rather than SetObjectPos().
-
-	LTVector vPos, vDims;
-	g_pLTServer->GetObjectPos( m_hObject, &vPos );
-	g_pPhysicsLT->GetObjectDims( m_hObject, &vDims );
-
-	IntersectQuery IQuery;
-	IntersectInfo IInfo;
-
-	IQuery.m_From	= vPos;
-	IQuery.m_To		= vPos + LTVector(0.0f, -10000.0f, 0.0f);
-	IQuery.m_Flags	= IGNORE_NONSOLID | INTERSECT_OBJECTS | INTERSECT_HPOLY;
-	
-    if( g_pLTServer->IntersectSegment( &IQuery, &IInfo ))
-	{
-        float fDist = vPos.y - IInfo.m_Point.y;
-		if( fDist > vDims.y )
-		{
-			vPos.y -= (fDist - (vDims.y + 0.1f));
-			g_pLTServer->MoveObject( m_hObject, &vPos );
-		}
-	}
-
-	// This forces the client to move to the server's position because it's teleporting.
-	
-	g_pLTServer->GetObjectPos( m_hObject, &vPos );
-	g_pLTServer->SetObjectPos( m_hObject, &vPos );
-
-
-#endif
 
 	// Update the dims of our hit box...
 
@@ -4057,11 +3977,9 @@ void CCharacter::Save(ILTMessage_Write *pMsg)
 	
 	m_Keys.Save(pMsg);
 
-#ifdef _TRONBUILD
 	SaveTronItems(pMsg, m_aTronItems);
 	SAVE_WORD(m_nProfileNameId);
 	SAVE_WORD(m_nProfileTriviaId);
-#endif
 
 	SAVE_bool(m_bMakeBody);
 	SAVE_bool(m_bPermanentBody);
@@ -4140,9 +4058,7 @@ void CCharacter::Load(ILTMessage_Read *pMsg)
 	LOAD_FLOAT(m_fFallVel);
     LOAD_BOOL(m_bUsingHitDetection);
 	m_pRelationMgr->Load(pMsg);
-#ifdef _TRONBUILD
 	m_pRelationMgr->LinkOwnerAfterLoad( m_hObject );
-#endif
 	LOAD_BYTE_CAST(m_ccCrosshair, CharacterClass);
 	LOAD_DWORD(m_dwFlags);
 	LOAD_TIME(m_fLastPainTime);
@@ -4202,7 +4118,6 @@ void CCharacter::Load(ILTMessage_Read *pMsg)
 
 	m_Keys.Load( pMsg );
 
-#ifdef _TRONBUILD
 	if( g_pVersionMgr->GetCurrentSaveVersion( ) >= CVersionMgr::kSaveVersion__TronCharacterItems )
 		LoadTronItems(pMsg, m_aTronItems);
 	if( g_pVersionMgr->GetCurrentSaveVersion( ) >= CVersionMgr::kSaveVersion__TronProfileIds )
@@ -4219,7 +4134,6 @@ void CCharacter::Load(ILTMessage_Read *pMsg)
 			g_pLTServer->CPrint( "CCharacter: the save has no NameId and TriviaId; the Profiler uses the model names" );
 		}
 	}
-#endif
 
 	LOAD_bool(m_bMakeBody);
 	LOAD_bool(m_bPermanentBody);

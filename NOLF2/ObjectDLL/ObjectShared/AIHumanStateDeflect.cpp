@@ -56,12 +56,10 @@ CAIHumanStateDeflect::CAIHumanStateDeflect()
 	m_eAnimProp1 = kAP_None;
 	m_eAnimProp2 = kAP_None;
 	m_eAnimProp3 = kAP_None;
-#ifdef _TRONBUILD
 	m_eHoldPosture = kAP_None;
 	m_eHoldDirection = kAP_None;
 	m_fHoldEndTime = 0.0f;
 	m_fHoldDefendTime = 0.0f;
-#endif
 
 	// By default, there are no special stop conditions
 	m_eStopCondition = DEFLECT_NONE;
@@ -73,7 +71,6 @@ CAIHumanStateDeflect::CAIHumanStateDeflect()
 	m_hObjectToDeflect = NULL;
 }
 
-#ifdef _TRONBUILD
 // Retail 0x10227dc0: a goal can replace this state during the hold.
 // Without this, the AI keeps the block in all its other states.
 CAIHumanStateDeflect::~CAIHumanStateDeflect()
@@ -83,7 +80,6 @@ CAIHumanStateDeflect::~CAIHumanStateDeflect()
 		m_pAI->SetDefending( false );
 	}
 }
-#endif
 
 //----------------------------------------------------------------------------
 //              
@@ -161,11 +157,9 @@ LTBOOL CAIHumanStateDeflect::Init(CAIHuman* pAIHuman)
 	UBER_ASSERT( m_fMaxDeflectorDuration > 0.0000001,
 		"SetupDeflection: MaxDeflectorDuration not set" );
 
-#ifdef _TRONBUILD
 	// Retail compares the half duration with the game time, as written here.
 	m_fHoldDefendTime = m_fMaxDeflectorDuration * 0.5f;
 	m_fHoldEndTime = g_pLTServer->GetTime() + m_fMaxDeflectorDuration;
-#endif
 
 	// Set the incoming position to a position 48 units in front of the AI.
 	m_vIncomingPosition = 
@@ -287,16 +281,11 @@ void CAIHumanStateDeflect::Update(void)
 				GetAI()->GetTarget()->SetPushSpeed( GetAI()->GetSpeed() * 2.f );
 			}
 
-#ifdef _TRONBUILD
 			// Retail has no start and end props: the animation table plays the
 			// transitions into and out of HoldDeflect.
 			ChooseHoldProps();
 			SetupDeflection();
 			m_eStateStatus = kSStat_TriplePhaseTwo;
-#else
-			// Advance to the first phase..
-			m_eStateStatus = kSStat_TriplePhaseOne;
-#endif
 		}
 		break;
 
@@ -340,22 +329,13 @@ void CAIHumanStateDeflect::Update(void)
 		{
 			// Decide if we ought to abort this phase -- we might not want 
 			// to hold the block for the animations duration
-#ifdef _TRONBUILD
 			if( ShouldEndHold() )
-#else
-			if( ShouldDropDeflection() )
-#endif
 			{
 				// Reset the animation rate which was changed in the 
 				// previous phase
 				GetAnimationContext()->SetAnimRate( 1.f );
 				
-#ifdef _TRONBUILD
 				m_eStateStatus = kSStat_StateComplete;
-#else
-				// Advance to the last phase..
-				m_eStateStatus = kSStat_TriplePhaseThree;
-#endif
 			}
 		}
 		break;
@@ -476,7 +456,6 @@ void CAIHumanStateDeflect::UpdateAnimation(void)
 {
 	super::UpdateAnimation();
 
-#ifdef _TRONBUILD
 	if( m_eHoldPosture == kAP_None || m_eHoldDirection == kAP_None )
 	{
 		ChooseHoldProps();
@@ -493,45 +472,8 @@ void CAIHumanStateDeflect::UpdateAnimation(void)
 	{
 		GetAnimationContext()->SetProp( kAPG_WeaponAction, kAP_Aim );
 	}
-#else
-	// Set the common flags..
-	GetAnimationContext()->SetProp( kAPG_Posture, kAP_Stand );
-	GetAnimationContext()->SetProp( kAPG_WeaponPosition, kAP_Up );
-
-	switch( m_eStateStatus )
-	{
-		case kSStat_TriplePhaseOne:
-		{
-			GetAnimationContext()->SetProp( kAPG_WeaponAction, m_eAnimProp1 );
-			break;
-		}
-		case kSStat_TriplePhaseTwo:
-		{
-			// Set the seed generated earlier to keep sync between the 
-			// animation and and the earlier selected frame rate
-			GetAnimationContext()->SetRandomSeed( m_iAnimRandomSeed );
-			GetAnimationContext()->SetProp( kAPG_WeaponAction, m_eAnimProp2 );
-			break;
-		}
-		case kSStat_TriplePhaseThree:
-		{
-			GetAnimationContext()->SetProp( kAPG_WeaponAction, m_eAnimProp3 );
-			break;
-		}
-		case kSStat_StateComplete:
-		{
-			break;
-		}
-		default: break;
-	}
-
-	// Always lock the animation.  Let the caller handle unlocking later
-	// if the animation ends.
-	GetAnimationContext()->Lock();
-#endif
 }
 
-#ifdef _TRONBUILD
 bool CAIHumanStateDeflect::ShouldEndHold()
 {
 	if( GetAnimationContext()->IsTransitioning() )
@@ -563,4 +505,3 @@ void CAIHumanStateDeflect::ChooseHoldProps()
 		m_eHoldDirection = ( GetRandom( 0.0f, 1.0f ) > 0.5f ) ? kAP_Left : kAP_Right;
 	}
 }
-#endif

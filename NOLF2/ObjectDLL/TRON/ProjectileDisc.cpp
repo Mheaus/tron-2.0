@@ -23,7 +23,6 @@
 #include "FXButeMgr.h"
 #include "CharacterHitBox.h"
 #include "PowerArmor.h"
-#ifdef _TRONBUILD
 #include "CVarTrack.h"
 #include <cmath>
 #include "TeamMgr.h"
@@ -33,7 +32,6 @@
 static void InitDiscHomingVars();
 static bool DiscDebug();
 static float DiscReturnVelocityScale();
-#endif
 
 //
 // LithTech Macros
@@ -138,12 +136,10 @@ namespace
 //----------------------------------------------------------------------------
 void CDisc::RemoveObject()
 {
-#ifdef _TRONBUILD
 	if ( DiscDebug() )
 	{
 		g_pLTServer->CPrint( "LTDISC remove state=%d sent=%d t=%.3f", (int)m_eDiscState, m_bSentReturnedMsg ? 1 : 0, g_pLTServer->GetTime() );
 	}
-#endif
 	// The engine removes a disc that leaves the world. Without this message
 	// the thrower never gets the disc back.
 	if ( m_bSentReturnedMsg == LTFALSE && m_hFiredFrom )
@@ -154,7 +150,6 @@ void CDisc::RemoveObject()
 	CProjectile::RemoveObject();
 }
 
-#ifdef _TRONBUILD
 // Retail 0x10038df0: a disc that touches the sky flies back to the owner.
 void CDisc::HandleTouchSky( HOBJECT hObj )
 {
@@ -378,7 +373,6 @@ void CDisc::SteerToward( LTVector const &vDiscPos, LTVector const &vDiscDir, LTV
 		m_vDir = vNewDir;
 	}
 }
-#endif
 
 
 // ----------------------------------------------------------------------- //
@@ -410,7 +404,6 @@ CDisc::CDisc() :
 	, m_fIncidentAngleToControlLineDecay( 0.0f )
 	, m_bSentReturnedMsg( LTFALSE )
 	, m_nDeflectServerTimeStart( 0 )
-#ifdef _TRONBUILD
 	, m_fDeflectStartTime( 0.0f )
 	, m_fDeflectTotalTime( 0.0f )
 	, m_hDeflector( LTNULL )
@@ -423,7 +416,6 @@ CDisc::CDisc() :
 	, m_fCosTargetAngleTrack( 1.0f )
 	, m_bTestReturnPath( false )
 	, m_vLastReturnPos()
-#endif
 {
 	// Construct
 }
@@ -473,12 +465,10 @@ LTBOOL CDisc::Setup( CWeapon const *pWeapon, WeaponFireInfo const &info )
 {
 	// setup the base class
 	LTBOOL bResult = CProjectile::Setup( pWeapon, info );
-#ifdef _TRONBUILD
 	if ( bResult && TestBotServer::IsEnabled() )
 	{
 		TestBotThreats::NoteDiscThrow( info.hFiredFrom, m_hObject );
 	}
-#endif
 
 	// get the ammo data
 	AMMO const *pAmmo = g_pWeaponMgr->GetAmmo( m_nAmmoId );
@@ -662,7 +652,6 @@ LTBOOL CDisc::Setup( CWeapon const *pWeapon, WeaponFireInfo const &info )
 
 	};
 
-#ifdef _TRONBUILD
 	InitDiscHomingVars();
 	m_fReturnVelocity = DiscReturnVelocityScale() * pDiscClassData->fReturnVelocity;
 	m_bAutoAim = info.bDiscAutoAim;
@@ -672,7 +661,6 @@ LTBOOL CDisc::Setup( CWeapon const *pWeapon, WeaponFireInfo const &info )
 	{
 		m_bSentReturnedMsg = LTTRUE;
 	}
-#endif
 
 	// we want messages, tell who shot us to send them along
 	RequestStartSendingMessages();
@@ -683,9 +671,7 @@ LTBOOL CDisc::Setup( CWeapon const *pWeapon, WeaponFireInfo const &info )
 	ASSERT( m_eDiscBlockableStimID == kStimID_Unset );
 	m_eDiscBlockableStimID = g_pAIStimulusMgr->RegisterStimulus(kStim_ProjectileVisible,
 		m_hFiredFrom, m_hObject, CAIStimulusRecord::kDynamicPos_TrackTarget, LTVector(0,0,0), 1.0f );
-#ifdef _TRONBUILD
 	m_bTestReturnPath = true;
-#endif
 
 	return bResult;
 }
@@ -708,14 +694,12 @@ uint32 CDisc::EngineMessageFn(uint32 messageID, void *pData, LTFLOAT fData)
 			// update the update counter manually since we don't call the base class
 			++m_nUpdateNum;
 
-#ifdef _TRONBUILD
 			// Retail 0x100379e0: the base update handles the touches and stores the last move, then UpdateDisc runs.
 			if ( CollisionQueueOn() )
 			{
 				RunCollisionQueue();
 				StoreLastMove();
 			}
-#endif
 
 			if ( true == UpdateDisc() )
 			{
@@ -830,12 +814,10 @@ uint32 CDisc::ObjectMessageFn( HOBJECT hSender, ILTMessage_Read *pMsg )
 
 		case MPROJ_STOP_CONTROL:
 		{
-#ifdef _TRONBUILD
 			if ( getenv( "LT_DEBUG_DISC" ) )
 			{
 				g_pLTServer->CPrint( "LTDISC stop control received state=%d t=%.2f", (int)m_eDiscState, g_pLTServer->GetTime() );
 			}
-#endif
 			// Retail: the disc stops following the control line and flies straight.
 			if ( DISC_STATE_RETURNING != m_eDiscState )
 			{
@@ -854,7 +836,6 @@ uint32 CDisc::ObjectMessageFn( HOBJECT hSender, ILTMessage_Read *pMsg )
 		}
 		break;
 
-#ifdef _TRONBUILD
 		// Retail 0x10037cb7: 0x1003d160, then 0x1003cc50.
 		case MPROJ_DESTROY:
 		{
@@ -862,7 +843,6 @@ uint32 CDisc::ObjectMessageFn( HOBJECT hSender, ILTMessage_Read *pMsg )
 			SendReturnedMessages();
 		}
 		break;
-#endif
 
 		default:
 		{
@@ -890,7 +870,6 @@ void CDisc::HandleTouch( HOBJECT hObj )
 	{
 		case DISC_STATE_FLYING:
 		{
-#ifdef _TRONBUILD
 			// After a ricochet, our engine touches the same wall again in the same update.
 			// Retail queues the touches of a move and handles only the earliest one; a handled touch drops the others (0x1011ee60).
 			// Without this test, the second touch after the last ricochet turns the disc back at that wall.
@@ -903,7 +882,6 @@ void CDisc::HandleTouch( HOBJECT hObj )
 			{
 				TestBotThreats::NoteDiscImpact( m_hFiredFrom, m_hObject, hObj );
 			}
-#endif
 			CProjectile::HandleTouch( hObj );
 
 			// base class will call our HandleImpact
@@ -913,7 +891,6 @@ void CDisc::HandleTouch( HOBJECT hObj )
 
 		case DISC_STATE_DEFLECTING:
 		{
-#ifdef _TRONBUILD
 			// Retail (0x100387d8): ignore the touches of the update that started the deflection, and the blocker.
 			if ( m_nUpdateNum == m_nDeflectUpdateNum )
 			{
@@ -942,7 +919,6 @@ void CDisc::HandleTouch( HOBJECT hObj )
 
 			// A deflected disc hits other objects with an impact effect only.
 			CProjectile::HandleTouch( hObj );
-#endif
 		};
 		break;
 
@@ -951,12 +927,10 @@ void CDisc::HandleTouch( HOBJECT hObj )
 			// check if we have returned to the owner
 			if ( hObj == m_hFiredFrom )
 			{
-#ifdef _TRONBUILD
 				if ( DiscDebug() )
 				{
 					g_pLTServer->CPrint( "LTDISC caught (owner touch) t=%.3f", g_pLTServer->GetTime() );
 				}
-#endif
 				SendReturnedMessages();
 
 //				// play a sound saying that it was caught
@@ -1093,7 +1067,6 @@ bool CDisc::UpdateDisc()
 	// setup the next update
 	g_pLTServer->SetNextUpdate( m_hObject, CDISC_UPDATE_DELTA );
 
-#ifdef _TRONBUILD
 	if ( DiscDebug() )
 	{
 		LTVector vPos, vVel;
@@ -1104,9 +1077,7 @@ bool CDisc::UpdateDisc()
 		g_pLTServer->CPrint( "LTDISC pos state=%d p=(%.0f %.0f %.0f) v=%.0f owner=%.0f t=%.3f", (int)m_eDiscState,
 			vPos.x, vPos.y, vPos.z, vVel.Mag(), ( vOwner - vPos ).Mag(), g_pLTServer->GetTime() );
 	}
-#endif
 
-#ifdef _TRONBUILD
 	// Retail 0x10038d34: a disc with a position that is not finite goes back to the owner.
 	{
 		LTVector vPos;
@@ -1117,7 +1088,6 @@ bool CDisc::UpdateDisc()
 			EnterReturnMode( LTNULL );
 		}
 	}
-#endif
 
 	// the disc does very different things depending on its state
 	switch ( m_eDiscState )
@@ -1175,11 +1145,7 @@ void CDisc::HandleOwnerDeath()
 	// No owner, so no message needs to be sent
 	m_bSentReturnedMsg = LTTRUE;
 	
-#ifdef _TRONBUILD
 	DestroyInFlight();
-#else
-	RemoveObject();
-#endif
 }
 
 
@@ -1213,7 +1179,6 @@ void CDisc::HandleImpact( HOBJECT hObj )
 	// setup the default impact type
 	IMPACT_TYPE eImpactType = IMPACT_TYPE_IMPACT;
 
-#ifdef _TRONBUILD
 	// Retail (0x10038e10): only a flying disc can be blocked, and a blocked disc hurts only a player, whose filter cancels the damage.
 	bool const bBlockable = ( DISC_STATE_FLYING == m_eDiscState );
 	EDiscBlock eBlock = kDiscBlock_None;
@@ -1235,33 +1200,12 @@ void CDisc::HandleImpact( HOBJECT hObj )
 		vNormal.Normalize();
 		vNormal = -vNormal;
 	}
-#endif
 
 	// if hObj in non-null, it is detonating on something
 	if (hObj)
 	{
 		// projectile is impacting against something
 
-#ifndef _TRONBUILD
-		if ( IsCharacter( hObj ) )
-		{
-			// determine if the character is defending
-			CCharacter *pCharacter = dynamic_cast< CCharacter * >(
-					g_pLTServer->HandleToObject( hObj )
-				);
-			ASSERT( 0 != pCharacter );
-
-			if ( pCharacter->IsDefending() )
-			{
-				eImpactType = IMPACT_TYPE_BLOCKED;
-
-				// make the normal go contrary to the velocity
-				g_pPhysicsLT->GetVelocity( m_hObject, &vNormal );
-				vNormal.Normalize();
-				vNormal = -vNormal;
-			}
-		}
-#endif
 
 		if (IsMainWorld(hObj) || GetObjectType(hObj) == OT_WORLDMODEL)
 		{
@@ -1363,17 +1307,12 @@ void CDisc::HandleImpact( HOBJECT hObj )
 	AddImpact(hObj, m_vFlashPos, vPos, vNormal, eSurfaceType, eImpactType);
 
 	// Handle impact damage...
-#ifdef _TRONBUILD
 	if ( hObj && bBlockable && ( kDiscBlock_None == eBlock || IsPlayer( hObj ) ) )
-#else
-	if (hObj)
-#endif
 	{
 		HOBJECT hDamager = m_hFiredFrom ? (HOBJECT)m_hFiredFrom : m_hObject;
 		ImpactDamageObject(hDamager, hObj);
 	}
 
-#ifdef _TRONBUILD
 	if ( !bBlockable )
 	{
 		return;
@@ -1390,15 +1329,11 @@ void CDisc::HandleImpact( HOBJECT hObj )
 		SendBlockedMessage( hObj, eImpactType );
 		return;
 	}
-#endif
 
-#ifdef _TRONBUILD
 	if ( getenv( "LT_DEBUG_DISC" ) )
 	{
 		g_pLTServer->CPrint( "LTDISC impact obj=%s", hObj ? GetObjectName( hObj ) : "none" );
 	}
-#endif
-#ifdef _TRONBUILD
 	// Retail 0x100395f9: a disc that does not return goes away. Only a disc that hits nothing plays its effect.
 	DISCCLASSDATA const *pDiscData = GetDiscClassData();
 	if ( pDiscData && !pDiscData->bReturnToOwner )
@@ -1414,13 +1349,8 @@ void CDisc::HandleImpact( HOBJECT hObj )
 		return;
 	}
 	EnterReturnMode( hObj );
-#else
-	// Do the state change to the Disc's returning state
-	EnterReturnMode( hObj );
-#endif
 }
 
-#ifdef _TRONBUILD
 // ----------------------------------------------------------------------- //
 //
 //	ROUTINE:	CDisc::GetDiscClassData()
@@ -1617,7 +1547,6 @@ void CDisc::SmiteObject( HOBJECT hObj )
 	m_bDeadlyDeflect = false;
 	m_hDeflector = LTNULL;
 }
-#endif
 
 
 //----------------------------------------------------------------------------
@@ -1632,7 +1561,6 @@ void CDisc::EnterReturnMode( HOBJECT hObj )
 {
 	bool const bImpact = ( LTNULL != hObj );
 	UBER_ASSERT( m_eDiscState!=DISC_STATE_RETURNING, "Disc already entered return mode." );
-#ifdef _TRONBUILD
 	// Retail 0x10039759: a disc that does not return goes away in flight.
 	DISCCLASSDATA const *pReturnDiscData = GetDiscClassData();
 	if ( pReturnDiscData && !pReturnDiscData->bReturnToOwner )
@@ -1645,7 +1573,6 @@ void CDisc::EnterReturnMode( HOBJECT hObj )
 		g_pLTServer->CPrint( "LTDISC return impact=%d ricochets=%d flight=%.2f t=%.2f", bImpact ? 1 : 0,
 			m_nTotalRicochets, g_pLTServer->GetTime() - m_fStartTime, g_pLTServer->GetTime() );
 	}
-#endif
 
 	// Add the catchable stimulus so that if thrown by an AI, it will attempt 
 	// to catch it.
@@ -1655,15 +1582,6 @@ void CDisc::EnterReturnMode( HOBJECT hObj )
 			m_hFiredFrom, m_hObject, CAIStimulusRecord::kDynamicPos_TrackTarget, LTVector(0,0,0), 1.0f );
 	}
 
-#ifndef _TRONBUILD
-	// Remove the discs blockability (it flies through walls and all.. 
-	// blocking wouldn't be effective!) 
-	if ( m_eDiscBlockableStimID != kStimID_Unset )
-	{
-		g_pAIStimulusMgr->RemoveStimulus( m_eDiscBlockableStimID );
-		m_eDiscBlockableStimID = kStimID_Unset;
-	}
-#endif
 
 	// Retail logs "Invalid position specified for FX" here: PlayClientFX gets no rotation, so disc_return never plays.
 	// if we didn't impact anything, play the return effect
@@ -1702,9 +1620,7 @@ void CDisc::EnterReturnMode( HOBJECT hObj )
 	                               FLAG_GOTHRUWORLD |
 	                               FLAG_FULLPOSITIONRES ) );
 
-#ifdef _TRONBUILD
 	RestartClientFX();
-#endif
 
 	// let owner know that we don't want any messages anymore
 	RequestStopSendingMessages();
@@ -1712,7 +1628,6 @@ void CDisc::EnterReturnMode( HOBJECT hObj )
 	// Mark the disc as returning
 	m_eDiscState = DISC_STATE_RETURNING;
 
-#ifdef _TRONBUILD
 	g_pLTServer->GetObjectPos( m_hObject, &m_vLastReturnPos );
 
 	// Retail 0x1003a140: only the disc of an AI stops to be blockable and to hit the objects on its return path.
@@ -1720,10 +1635,8 @@ void CDisc::EnterReturnMode( HOBJECT hObj )
 	{
 		StopBlockable();
 	}
-#endif
 }
 
-#ifdef _TRONBUILD
 // Retail 0x10039844: the clients start the trail effect of the projectile again.
 void CDisc::RestartClientFX()
 {
@@ -1777,7 +1690,6 @@ void CDisc::AddImpact( HOBJECT hObj, const LTVector &vFirePos, const LTVector &v
 	}
 	CProjectile::AddImpact( hObj, vFirePos, vImpactPos, vNormal, eSurfaceType, eImpactType, bDeflected );
 }
-#endif
 
 
 // ----------------------------------------------------------------------- //
@@ -1793,7 +1705,6 @@ void CDisc::Detonate( HOBJECT hObj )
 //	HandleImpact( hObj );
 }
 
-#ifdef _TRONBUILD
 // ----------------------------------------------------------------------- //
 //
 //	ROUTINE:	CDisc::CanCollide()
@@ -2088,10 +1999,8 @@ bool CDisc::HandleCollision( CollisionRecord const& rec )
 	SendBlockedMessage( hObj, eImpactType );
 	return bResult;
 }
-#endif
 
 
-#ifdef _TRONBUILD
 
 // Retail server console variables (0x10036b70).
 static CVarTrack g_vtDiscAutoAimRadius;
@@ -2562,7 +2471,6 @@ bool CDisc::UpdateHoming()
 	return true;
 }
 
-#endif // _TRONBUILD
 
 // ----------------------------------------------------------------------- //
 //
@@ -2579,7 +2487,6 @@ bool CDisc::UpdateStateFlying()
 	ASSERT( 0 != g_pLTServer );
 	ASSERT( 0 != g_pPhysicsLT );
 
-#ifdef _TRONBUILD
 	if ( m_bAutoAim && IsPlayer( m_hFiredFrom ) && DISC_TRACKING_MODE_STEADY == m_eTrackingMode )
 	{
 		UpdateAutoAimTarget();
@@ -2588,7 +2495,6 @@ bool CDisc::UpdateStateFlying()
 	{
 		return UpdateHoming();
 	}
-#endif
 
 	// this will become more refined as time progresses
 	// for now, only compute this stuff if the point is new
@@ -2745,63 +2651,9 @@ bool CDisc::UpdateStateFlying()
 
 			// renormalize the result to eliminate the skew
 			vDesiredDirection.Normalize();
-#ifdef _TRONBUILD
 			ApplyMagneticPull( vDesiredDirection );
-#endif
 
-#ifdef _TRONBUILD
 			SteerToward( vDiscPos, vDiscDirection, vDesiredDirection );
-#else
-			//
-			// determine the angle between the disc's current direction
-			// and the desired direction
-			//
-
-			// change the dot product equation around to get the angle
-			// NOTE: these should both be unit vectors
-			LTFLOAT vDirectionAngle;
-			ASSERT( DISC_EPSILON > ( 1.0f - vDesiredDirection.Mag() ) );
-			ASSERT( DISC_EPSILON > ( 1.0f - vDiscDirection.Mag() ) );
-			vDirectionAngle = ltacosf( vDesiredDirection.Dot( vDiscDirection ) );
-
-			//
-			// determine how much time has passed since the last update
-			//
-			LTFLOAT fTimeSinceLastUpdate;
-			fTimeSinceLastUpdate = g_pLTServer->GetTime() - m_fLastUpdateTime;
-
-			//
-			// interpolate the vector's current direction toward the
-			// desired direction
-			//
-
-			// determine how much to interpolate
-			LTFLOAT fInterpolation = m_fTurnRate * fTimeSinceLastUpdate;
-
-			// don't interpolate more that we're supposed to
-			if ( 1.0f < fInterpolation )
-			{
-				fInterpolation = 1.0f;
-			}
-
-			// interpolate the current and desired directions to
-			// determine the new direction to go
-			LTVector vNewDirection;
-			VEC_LERP(
-					vNewDirection,
-					vDiscDirection,
-					vDesiredDirection,
-					( m_fTurnRate * fTimeSinceLastUpdate )
-				);
-
-			// scale the new direction to the disc's travelling velocity
-			vNewDirection.Normalize();
-			LTVector vNewVelocity = vNewDirection;
-			vNewVelocity *= m_fVelocity;
-
-			// set the new velocity
-			g_pPhysicsLT->SetVelocity( m_hObject, &vNewVelocity );
-#endif
 
 			//
 			// orient the disc 
@@ -2843,7 +2695,6 @@ bool CDisc::UpdateStateFlying()
 
 bool CDisc::UpdateStateDeflecting()
 {
-#ifdef _TRONBUILD
 	// Retail (0x1003c490): at the end of the deflection, the disc returns.
 	if ( g_pLTServer->GetTime() - m_fDeflectStartTime >= m_fDeflectTotalTime )
 	{
@@ -2854,24 +2705,6 @@ bool CDisc::UpdateStateDeflecting()
 		EnterReturnMode( LTNULL );
 	}
 	return true;
-#else
-
-	// [kml] 4/2/02 Commenting this out as per DanO's request
-	// get the current time
-	/*int nCurrentServerTime =
-		static_cast< int >( g_pLTServer->GetTime() * 1000.0f );
-
-	// get the length of the deflection
-	int nDeflectDuration = 1000;
-
-	if ( nCurrentServerTime > ( m_nDeflectServerTimeStart + nDeflectDuration ) )
-	{
-		EnterReturnMode();
-		return true;
-	}*/
-
-	return true;
-#endif
 }
 
 
@@ -3022,7 +2855,6 @@ bool CDisc::UpdateStateReturning()
 	// find a vector from the disc and its target
 	vSelfToTarget = vReturnToPos - vSelfPos;
 
-#ifdef _TRONBUILD
 	LTVector const vOldVel = vVel;
 	LTFLOAT const fDist = vSelfToTarget.Mag();
 	if ( fDist < DISC_EPSILON )
@@ -3032,14 +2864,6 @@ bool CDisc::UpdateStateReturning()
 	}
 	vSelfToTarget /= fDist;
 	vVel = vSelfToTarget * m_fReturnVelocity;
-#else
-	// get the direction
-	vSelfToTarget.Normalize();
-
-	// scale the direction to the desired velocity
-	vVel = vSelfToTarget;
-	vVel *= pDiscClassData->fReturnVelocity;
-#endif
 
 	// set the velocity
 	ltResult = g_pPhysicsLT->SetVelocity( m_hObject, &vVel );
@@ -3052,7 +2876,6 @@ bool CDisc::UpdateStateReturning()
 	LTRotation rotNewDiscRotation( vSelfToTarget, vUp );
 	g_pLTServer->SetObjectRotation( m_hObject, &rotNewDiscRotation );
 
-#ifdef _TRONBUILD
 	// Retail 0x1003cad9: the disc is caught if it is too far to come back in
 	// 10 seconds, or if it passes the return position in this frame.
 	if ( !std::isfinite( fDist ) )
@@ -3069,7 +2892,6 @@ bool CDisc::UpdateStateReturning()
 	}
 
 	TestReturnPath();
-#endif
 
 	// we handled it
 	return true;

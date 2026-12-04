@@ -24,10 +24,8 @@
 	#include "KeyMgr.h"
 	#include "AIUtils.h"
 	#include "AIStimulusMgr.h"
-#ifdef _TRONBUILD
 	#include "../TRON/PSets.h"
 	#include "Character.h"
-#endif
 
 	extern CAIStimulusMgr* g_pAIStimulusMgr;
 
@@ -100,9 +98,7 @@ BEGIN_CLASS( ActiveWorldModel )
 
 	ADD_LONGINTPROP_FLAG(ActivateAlarmLevel, 0, PF_GROUP(6))
 
-#ifdef _TRONBUILD
 	ADD_PSETS_PROP(PF_GROUP(7))
-#endif
 	
 
 	// Add the movement properties...
@@ -306,9 +302,7 @@ ActiveWorldModel::ActiveWorldModel( )
 	m_hstrPowerOnCmd( LTNULL ),
 	m_hstrPowerOffCmd( LTNULL ),
 	m_hstrLockedCmd( LTNULL ),
-#ifdef _TRONBUILD
 	m_byPSets( 0 ),
-#endif
 	m_nActivateAlarmLevel( 0 ),
 	m_eStimID( EnumAIStimulusID::kStimID_Unset ),
 	m_bSearchedForNode( LTFALSE ),
@@ -380,9 +374,7 @@ void ActiveWorldModel::ReadProps( ObjectCreateStruct *pOCS )
 		m_nAWMType = (uint8)nType;
 	}
 
-#ifdef _TRONBUILD
 	HANDLE_READ_PSETS_PROPS(m_byPSets);
-#endif
 
 	// Develop Property option flags...
 
@@ -662,15 +654,11 @@ void ActiveWorldModel::OnObjectCreated( )
 		dwUsrFlags |= USRFLG_CANT_CRUSH;
 	}
 
-#ifdef _TRONBUILD
 	// The client reads the permission sets from these flags to draw the ring around the reticle.
 	// A save keeps the user flags, so OnLoad gets the sets back from them.
 	const uint32 dwPSetMask = 0xffu << 13;
 	dwUsrFlags = (dwUsrFlags & ~dwPSetMask) | ((uint32)m_byPSets << 13);
 	g_pCommonLT->SetObjectFlags( m_hObject, OFT_User, dwUsrFlags, USRFLG_MOVEABLE | USRFLG_CAN_ACTIVATE | USRFLG_CANT_CRUSH | dwPSetMask );
-#else
-	g_pCommonLT->SetObjectFlags( m_hObject, OFT_User, dwUsrFlags, USRFLG_MOVEABLE | USRFLG_CAN_ACTIVATE | USRFLG_CANT_CRUSH );
-#endif
 
 	g_pLTServer->GetObjectPos( m_hObject, &m_vOriginalPos );
 
@@ -2039,7 +2027,6 @@ void ActiveWorldModel::Activate( HOBJECT hObj )
 
 	if( !bAIActivated && !(m_dwPropFlags & AWM_PROP_PLAYERACTIVATE) ) return;
 
-#ifdef _TRONBUILD
 	// Retail: a character without all the permission sets of the object cannot activate it.
 	CCharacter* pChar = dynamic_cast<CCharacter*>( g_pLTServer->HandleToObject( hObj ) );
 	if( m_byPSets && pChar && (pChar->GetPermissionSet() & m_byPSets) != m_byPSets )
@@ -2048,7 +2035,6 @@ void ActiveWorldModel::Activate( HOBJECT hObj )
 			GetObjectName( m_hObject ), pChar->GetPermissionSet(), m_byPSets );
 		return;
 	}
-#endif
 
 	SetActiveObj( hObj );
 
@@ -2395,11 +2381,9 @@ void ActiveWorldModel::OnLoad( ILTMessage_Read *pMsg, uint32 dwSaveFlags )
 	LOAD_HSTRING( m_hstrPowerOffCmd );
 	LOAD_HSTRING( m_hstrLockedCmd );
 
-#ifdef _TRONBUILD
 	uint32 dwUsrFlags = 0;
 	g_pCommonLT->GetObjectFlags( m_hObject, OFT_User, dwUsrFlags );
 	m_byPSets = (uint8)((dwUsrFlags >> 13) & 0xff);
-#endif
 
 
 	// Start playing sounds if we are supposed to

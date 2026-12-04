@@ -157,9 +157,7 @@ public:
 	void		ApplyMultiplayer(bool bLAN);
 
 	void		ApplyGameOptions();
-#ifdef _TRONBUILD
 	void		ApplyLightCycleOptions();
-#endif
 	void		ApplyCrosshair();
 
 	void		ApplySound();
@@ -182,9 +180,7 @@ public:
 	void		SetMultiplayer();
 
 	void		SetGameOptions();
-#ifdef _TRONBUILD
 	void		SetLightCycleOptions();
-#endif
 	void		SetCrosshair();
 
 	void		SetSound();
@@ -231,11 +227,9 @@ public:
 	std::string		m_sPlayerGuid;
 	uint8			m_nCPPlayerModel;
 	uint8			m_nDMPlayerModel;
-#ifdef _TRONBUILD
 	uint8			m_nPlayerColor;
 	// The retail name of the host server configuration (a file in ServerData).
 	std::string		m_sServerConfig;
-#endif
 	uint8			m_nPlayerSkills[kNumSkills];
 	uint8			m_nBandwidthClient;
 	uint16			m_nBandwidthClientCustom;
@@ -250,9 +244,7 @@ public:
     bool				m_bGore;
 	uint8				m_nDifficulty;
 	LTBOOL				m_bAlwaysRun;
-#ifdef _TRONBUILD
 	LTBOOL				m_bAlwaysShowToolTip;	// subroutines screen: tooltips always, or only with TAB
-#endif
 	uint8				m_nLayout;
 	int					m_nHeadBob;
 	int					m_nWeaponSway;
@@ -261,7 +253,6 @@ public:
 	LTBOOL				m_bAutoWeaponSwitch;
 	LTBOOL				m_bLoadScreenTips;
 	LTBOOL				m_bVehicleContour;
-#ifdef _TRONBUILD
 	LTBOOL				m_bObjMessages;
 
 	// Light cycle options: the retail [Game] keys LC*, and InvertLCMouse in [Controls].
@@ -282,7 +273,6 @@ public:
 	// [WeaponBindings] WeaponN: the command of the weapon in slot N of the weapon HUD.
 	enum { kNumWeaponSlots = 10 };
 	uint8				m_nWpnActions[kNumWeaponSlots];
-#endif
 
 	//crosshair
     LTBOOL				m_bCrosshair;
@@ -300,10 +290,8 @@ public:
 	int		m_nMusicVolume;
     LTBOOL  m_bSoundQuality;
     LTBOOL  m_bMusicQuality;
-#ifdef _TRONBUILD
 	// The retail "Enable EAX" option. It sets the SoundFilters console variable.
 	LTBOOL	m_bSoundFilters;
-#endif
 	float	m_fDefaultSoundMultiplier;
 	float	m_fWeaponsSoundMultiplier;
 	float	m_fSpeechSoundMultiplier;

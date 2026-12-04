@@ -105,9 +105,7 @@ void CHUDSubtitles::Render()
 	//render normal
 	m_pText->SetPosition(x,y);
 	m_pText->SetColor(m_nTextColor);
-#ifdef _TRONBUILD
 	ApplyTextColorRuns(m_pText, m_ColorRuns);
-#endif
 
 	if (m_bOverflow)
 		m_pText->RenderClipped(&m_DisplayRect);
@@ -223,11 +221,7 @@ LTBOOL CHUDSubtitles::Show(int nStringId, LTVector vSpeakerPos, LTFLOAT fRadius,
 	
 	
 	
-#ifdef _TRONBUILD
 	m_pText->SetText(StripTextColorTags(pStr, m_ColorRuns).c_str());
-#else
-	m_pText->SetText(pStr);
-#endif
 
 	m_bVisible = LTTRUE;
 	m_bSubtitlePriority = bSubtitlePriority;
@@ -306,9 +300,7 @@ void CHUDSubtitles::Clear()
 	m_bVisible = LTFALSE;
 	if (m_pText)
 		m_pText->SetText(" ");
-#ifdef _TRONBUILD
 	m_ColorRuns.clear();
-#endif
 
 	//reset our elapsed time as well, just to be safe
 	m_fElapsedTime = 0.0f;

@@ -12,9 +12,7 @@
 
 #include "StdAfx.h"
 #include "VehicleMgr.h"
-#ifdef _TRONBUILD
 #include "../TRON/LightCycleClientMgr.h"
-#endif
 #include "VarTrack.h"
 #include "MsgIDs.h"
 #include "CharacterFX.h"
@@ -225,28 +223,12 @@ LTBOOL CVehicleMgr::Init()
 	g_vtLightCycleVel.Init(g_pLTClient, "LightCycleVel", NULL, 800.0f);
 	g_vtLightCycleGridSize.Init(g_pLTClient, "LightCycleGridSize", NULL, 1.0f);
 
-#ifdef _TRONBUILD
 	g_vtSnowmobileAccel.Init(g_pLTClient, "SnowmobileAccel", NULL, 4000.0f);
-#else
-	g_vtSnowmobileAccel.Init(g_pLTClient, "SnowmobileAccel", NULL, 3000.0f);
-#endif
 	g_vtSnowmobileAccelTime.Init(g_pLTClient, "SnowmobileAccelTime", NULL, 3.0f);
-#ifdef _TRONBUILD
 	g_vtSnowmobileMaxDecel.Init(g_pLTClient, "SnowmobileDecelMax", LTNULL, 30.0f);
-#else
-	g_vtSnowmobileMaxDecel.Init(g_pLTClient, "SnowmobileDecelMax", LTNULL, 22.5f);
-#endif
-#ifdef _TRONBUILD
 	g_vtSnowmobileDecel.Init(g_pLTClient, "SnowmobileDecel", LTNULL, 50.0f);
-#else
-	g_vtSnowmobileDecel.Init(g_pLTClient, "SnowmobileDecel", LTNULL, 37.5f);
-#endif
     g_vtSnowmobileDecelTime.Init(g_pLTClient, "SnowmobileDecelTime", LTNULL, 0.5f);
-#ifdef _TRONBUILD
 	g_vtSnowmobileMaxBrake.Init(g_pLTClient, "SnowmobileBrakeMax", LTNULL, 150.0f);
-#else
-	g_vtSnowmobileMaxBrake.Init(g_pLTClient, "SnowmobileBrakeMax", LTNULL, 112.5f);
-#endif
     g_vtSnowmobileBrakeTime.Init(g_pLTClient, "SnowmobileBrakeTime", LTNULL, 1.0f);
 
     g_vtSnowmobileMinTurnAccel.Init(g_pLTClient, "SnowmobileMinTurnAccel", LTNULL, 0.0f);
@@ -300,16 +282,8 @@ LTBOOL CVehicleMgr::Init()
 	g_vtVehicleTurnRate.Init(g_pLTClient, "VehicleTurnRate", NULL, 3.5f);
  	g_vtVehicleInitialTurnRate.Init(g_pLTClient, "VehicleInitialTurnRate", NULL, 1.0f);
 
-#ifdef _TRONBUILD
 	g_vtVehicleMouseMinYawBuffer.Init(g_pLTClient, "VehicleMouseMinYawBuffer", NULL, 5.0f);
-#else
-	g_vtVehicleMouseMinYawBuffer.Init(g_pLTClient, "VehicleMouseMinYawBuffer", NULL, 2.0f);
-#endif
-#ifdef _TRONBUILD
 	g_vtVehicleMouseMaxYawBuffer.Init(g_pLTClient, "VehicleMouseMaxYawBuffer", NULL, 45.0f);
-#else
-	g_vtVehicleMouseMaxYawBuffer.Init(g_pLTClient, "VehicleMouseMaxYawBuffer", NULL, 35.0f);
-#endif
 
 	g_vtVehicleMaxHeadOffsetX.Init(g_pLTClient, "VehicleHeadMaxOffsetX", NULL, 0.0f);
 	g_vtVehicleMaxHeadOffsetY.Init(g_pLTClient, "VehicleHeadMaxOffsetY", NULL, 0.0f);
@@ -330,16 +304,8 @@ LTBOOL CVehicleMgr::Init()
 	g_vtVehicleCamContourExtraDimsX.Init( g_pLTClient, "VehicleCamCountourExtraDimsX", LTNULL, 48.0f );
 	g_vtVehicleCamContourExtraDimsZ.Init( g_pLTClient, "VehicleCamCountourExtraDimsZ", LTNULL, 64.0f );
 	g_vtVehicleContourMaxRotation.Init( g_pLTClient, "VehicleContourMaxRotation", LTNULL, 65.0f );
-#ifdef _TRONBUILD
 	g_vtVehicleCamContourMaxRotation.Init( g_pLTClient, "VehicleCamContourMaxRotation", LTNULL, 5.0f );
-#else
-	g_vtVehicleCamContourMaxRotation.Init( g_pLTClient, "VehicleCamContourMaxRotation", LTNULL, 3.5f );
-#endif
-#ifdef _TRONBUILD
 	g_vtVehicleContourRate.Init( g_pLTClient, "VehicleContourRate", LTNULL, 0.3f );
-#else
-	g_vtVehicleContourRate.Init( g_pLTClient, "VehicleContourRate", LTNULL, 0.4f );
-#endif
 	g_vtVehicleContour.Init( g_pLTClient, "VehicleContour", LTNULL, 1.0f );
 
 	m_VehicleModelOffsetMgr.Init();
@@ -1510,9 +1476,7 @@ void CVehicleMgr::SetPhysicsModel(PlayerPhysicsModel eModel, LTBOOL bDoPreSet)
 
 	m_ePPhysicsModel = eModel;
 
-#ifdef _TRONBUILD
 	CLightCycleClientMgr::Instance().OnLocalCycleOn(eModel == PPM_LIGHTCYCLE);
-#endif
 
  	switch (eModel)
 	{
@@ -2010,11 +1974,7 @@ LTFLOAT CVehicleMgr::GetMaxVelMag(LTFLOAT fMult) const
 
 		case PPM_LIGHTCYCLE:
 		{
-#ifdef _TRONBUILD
 			fMaxVel = CLightCycleClientMgr::Instance().GetLocalSpeed();
-#else
-			fMaxVel = g_vtLightCycleVel.GetFloat();
-#endif
 		}
 		break;
 
@@ -4202,7 +4162,6 @@ void CVehicleMgr::UpdateLightCycleMotion()
 	LTRotation rot(0.0f, fYaw, 0.0f);
 	vMoveVel = rot.Forward();
 
-#ifdef _TRONBUILD
 	// Retail CSHELL 0x100a6c2a: the cycle stays still and keeps its speed until the IntroFX of the player ends.
 	if (CLightCycleClientMgr::Instance().IsLocalHeld())
 	{
@@ -4215,7 +4174,6 @@ void CVehicleMgr::UpdateLightCycleMotion()
 	CLightCycleClientMgr::Instance().UpdateLocalSpeed(g_pGameClientShell->GetFrameTime(),
 		g_pLTClient->IsCommandOn(COMMAND_ID_FORWARD) != LTFALSE || CLightCycleAutopilot::IsEnabled(),
 		g_pLTClient->IsCommandOn(COMMAND_ID_REVERSE) != LTFALSE);
-#endif
 
 	LTFLOAT fMaxVel    = GetMaxVelMag();
 
@@ -4225,10 +4183,8 @@ void CVehicleMgr::UpdateLightCycleMotion()
 	g_pPhysicsLT->SetAcceleration(g_pMoveMgr->GetObject(), &vZero);
 	g_pPhysicsLT->SetVelocity(hObj, &vMoveVel);
 
-#ifdef _TRONBUILD
 	// The chase camera follows the rotation of this object.
 	g_pLTClient->SetObjectRotation(hObj, &rot);
-#endif
 }
 
 // ----------------------------------------------------------------------- //
@@ -4241,13 +4197,11 @@ void CVehicleMgr::UpdateLightCycleMotion()
 void CVehicleMgr::CalculateLightCycleRotation(LTVector & vPlayerPYR,
 										   LTVector & vPYR )
 {
-#ifdef _TRONBUILD
 	// The camera looks where the cycle goes. Only OnCommandOn turns the cycle.
 	vPlayerPYR.x = 0.0f;
 	vPlayerPYR.z = 0.0f;
 	vPYR.y = vPlayerPYR.y;
 	vPYR.z = 0.0f;
-#endif
 }
 
 LTBOOL CVehicleMgr::OnCommandOn(int command)
@@ -4256,7 +4210,6 @@ LTBOOL CVehicleMgr::OnCommandOn(int command)
 	{
 		case PPM_LIGHTCYCLE:
 		{
-#ifdef _TRONBUILD
 			// Retail turns with the strafe keys and with the turn keys.
 			bool bLeft = (command == COMMAND_ID_STRAFE_LEFT || command == COMMAND_ID_LEFT);
 			bool bRight = (command == COMMAND_ID_STRAFE_RIGHT || command == COMMAND_ID_RIGHT);
@@ -4285,20 +4238,6 @@ LTBOOL CVehicleMgr::OnCommandOn(int command)
 				m_bTurned = true;
 				cycleMgr.OnLocalTurn(vPos);
 			}
-#else
-			if(command == COMMAND_ID_STRAFE_LEFT)
-			{
-				// Rotate the player 90 degrees to the left
-				g_pPlayerMgr->SetPlayerYaw(g_pPlayerMgr->GetPlayerYaw()-MATH_HALFPI);
-				m_bTurned = true;
-			}
-			else if(command == COMMAND_ID_STRAFE_RIGHT)
-			{
-				// Rotate the player 90 degrees to the right
-				g_pPlayerMgr->SetPlayerYaw(g_pPlayerMgr->GetPlayerYaw()+MATH_HALFPI);
-				m_bTurned = true;
-			}
-#endif
 			return LTTRUE;
 		}
 		break;
@@ -4357,7 +4296,6 @@ bool CVehicleMgr::MoveLightCycle()
 
 		pPhysics->MoveObject(hObj, &newPos, 0);
 
-#ifdef _TRONBUILD
 		LTVector vMovedPos;
 		g_pLTClient->GetObjectPos(hObj, &vMovedPos);
 		if (CLightCycleClientMgr::Instance().OnLocalMove(curPos, vMovedPos, newPos))
@@ -4365,12 +4303,9 @@ bool CVehicleMgr::MoveLightCycle()
 			LTVector vZero(0.0f, 0.0f, 0.0f);
 			g_pPhysicsLT->SetVelocity(hObj, &vZero);
 		}
-#endif
 	}
 
-#ifdef _TRONBUILD
 	CLightCycleClientMgr::Instance().OnLocalMoved();
-#endif
 	return true;
 }
 

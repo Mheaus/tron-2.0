@@ -67,7 +67,6 @@ void CAIGoalFollow::Load(ILTMessage_Read *pMsg)
 	LOAD_FLOAT(m_fRangeTime);
 	LOAD_FLOAT(m_fRangeSqr);
 
-#ifdef _TRONBUILD
 	// Each retail Follow goal comes with ACTIVATE. A port save from before ACTIVATE can hold
 	// a Follow goal that never activated: the goal sets its target only when it activates.
 	if( !m_hTarget && m_fCurImportance <= 0.f )
@@ -76,7 +75,6 @@ void CAIGoalFollow::Load(ILTMessage_Read *pMsg)
 		g_pLTServer->CPrint( "AI %s: the save holds a Follow goal that never activated. It gets its base importance, as ACTIVATE gives.",
 			m_pAI->GetName() );
 	}
-#endif
 }
 
 // ----------------------------------------------------------------------- //
@@ -241,7 +239,6 @@ LTBOOL CAIGoalFollow::HandleNameValuePair(const char *szName, const char *szValu
 		return LTTRUE;
 	}
 
-#ifdef _TRONBUILD
 	// Retail Tron: the goal gets its base importance at once. The goal cannot wait for a
 	// sense of its target, because the target is set only after the goal activates.
 	if ( !stricmp(szName, "ACTIVATE") )
@@ -249,7 +246,6 @@ LTBOOL CAIGoalFollow::HandleNameValuePair(const char *szName, const char *szValu
 		SetCurToBaseImportance();
 		return LTTRUE;
 	}
-#endif
 
 	if ( !stricmp(szName, "PANICCANACTIVATE") )
 	{

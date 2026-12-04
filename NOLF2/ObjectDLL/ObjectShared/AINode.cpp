@@ -1340,7 +1340,6 @@ void AINodeUseObject::ReadProp(ObjectCreateStruct* pocs)
 						g_pAINodeMgr->AddNode(eNodeType, this);
 					}
 				}
-#ifdef _TRONBUILD
 				for(uint32 iNodeType = kNode_BeginTronUseObject + 1; iNodeType < kNode_EndTronUseObject; ++iNodeType)
 				{
 					EnumAINodeType eNodeType = (EnumAINodeType)iNodeType;
@@ -1349,7 +1348,6 @@ void AINodeUseObject::ReadProp(ObjectCreateStruct* pocs)
 						g_pAINodeMgr->AddNode(eNodeType, this);
 					}
 				}
-#endif
 			}
 		}
 	}
@@ -1599,19 +1597,15 @@ void AINodeUseObject::ApplyChildModels( HOBJECT hObj )
 		
 	// go through the requested childmodels. If some of them cannot be loaded
 	// then remove them from the list.
-#ifdef _TRONBUILD
 	CCharacter* pCharacter = dynamic_cast<CCharacter*>(g_pLTServer->HandleToObject(hObj));
-#endif
 	for( itr = pSmartObject->addchildmodels.begin() ;
 		 itr != pSmartObject->addchildmodels.end() ;
 		 itr++	)
 	{
-#ifdef _TRONBUILD
 			if( (*itr).nSkeleton >= 0 && ( !pCharacter || (*itr).nSkeleton != (int32)pCharacter->GetModelSkeleton() ) )
 			{
 				continue;
 			}
-#endif
 			g_pModelLT->AddChildModelDB( hObj, (*itr).hmodeldb);
 	}			
 }
