@@ -504,7 +504,7 @@ void CTestBot::UpdateGuard()
 				&fHalf, &fDist, &nLos, &nTargets, &nShoot) == 12)
 			{
 				mapEnemyDist[szName] = fDist;
-				if (sShooter.empty() && nShoot && fDist < m_fGuardRadius) sShooter = Format("%s at %.0f", szName, fDist);
+				if (sShooter.empty() && nShoot && fDist < m_fGuardRadius) sShooter = Format("%s at %.0f can shoot the player", szName, fDist);
 			}
 			float fHealth = 0.0f;
 			int nSees = 0;
@@ -513,7 +513,7 @@ void CTestBot::UpdateGuard()
 			{
 				LTVector vPlayer, vPlayerDims;
 				GetPlayerPos(vPlayer, vPlayerDims);
-				if (vPos.Dist(vPlayer) < m_fGuardRadius) sShooter = Format("the Finder %s at %.0f", szName, vPos.Dist(vPlayer));
+				if (vPos.Dist(vPlayer) < m_fGuardRadius) sShooter = Format("the Finder %s at %.0f sees the player", szName, vPos.Dist(vPlayer));
 			}
 		}
 		// An enemy that hurts the player ends the quiet time after a guard fight, also if the server says that it cannot shoot,
@@ -541,7 +541,7 @@ void CTestBot::UpdateGuard()
 			m_GuardCmd.fTimeout = 120.0f;
 			m_GuardCmd.fStageTime = m_GuardCmd.fStart;
 			m_bGuardFight = true;
-			Log(m_GuardCmd.sId, "start", m_GuardCmd.sLine + " (guard: " + sShooter + " can shoot the player)");
+			Log(m_GuardCmd.sId, "start", m_GuardCmd.sLine + " (guard: " + sShooter + ")");
 		}
 	}
 	if (!m_nGuardRequest && Now() - m_fGuardPoll >= 0.25f)
