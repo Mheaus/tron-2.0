@@ -54,7 +54,9 @@ elif command -v dnf >/dev/null; then
   dnf install -y -q $libs xorg-x11-server-Xvfb xwd ImageMagick >/dev/null
 elif command -v pacman >/dev/null; then
   libs="vulkan-icd-loader vulkan-swrast libgpg-error mesa wayland libx11 alsa-lib"
-  pacman -Syu --noconfirm --needed -q $libs xorg-server-xvfb xorg-xwd imagemagick >/dev/null
+  # The download sandbox of pacman needs seccomp, which Docker under Rosetta refuses (error 22).
+  echo "pacman: --disable-sandbox" | tee -a /out/system.txt
+  pacman -Syu --noconfirm --needed -q --disable-sandbox $libs xorg-server-xvfb xorg-xwd imagemagick >/dev/null
 else
   echo "test-appimage: no apt-get, dnf or pacman in this image" >&2
   exit 1
