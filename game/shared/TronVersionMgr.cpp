@@ -14,8 +14,9 @@
 #include "TronVersionMgr.h"
 #include "TronGitCommit.h"
 
-static const char* s_szVersion		= "TRON Build 20 (05/09/02) DO NOT DISTRIBUTE";
-static const char* s_szBuild		= "Build 20 (05/09/02)";
+// The retail 1.042 update shows these strings (its client module in gamep5.rez).
+static const char* s_szVersion		= "v1.042";
+static const char* s_szBuild		= "Build 76";
 static const uint32 s_nSaveVersion  = kTronSaveVersion_Current;
 static const char* s_szNetVersion	= "1.0.0.0";
 // The retail game uses this name for the GameSpy server list.
