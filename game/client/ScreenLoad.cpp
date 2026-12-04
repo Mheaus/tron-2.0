@@ -243,16 +243,19 @@ void CScreenLoad::ParseSaveString(char const* pszWorldName, char const* pszTitle
 				int missionId = pMission->nNameId;
 				char szMission[64];
 				LoadString(missionId,szMission,sizeof(szMission));
+				int nLength;
 				if (level <= 0)
 				{
-					sprintf(pSG->szUserName,"%s",szMission);
+					nLength = snprintf(pSG->szUserName, sizeof(pSG->szUserName), "%s", szMission);
 				}
 				else
 				{
 					char szScene[64];
 					FormatString(IDS_SCENENUMBER, szScene, sizeof(szScene), level + 1);
-					sprintf(pSG->szUserName,"%s, %s",szMission,szScene);
+					nLength = snprintf(pSG->szUserName, sizeof(pSG->szUserName), "%s, %s", szMission, szScene);
 				}
+				if (nLength >= (int)sizeof(pSG->szUserName))
+					g_pLTClient->CPrint("ScreenLoad: the save name \"%s\" is cut to %d characters.", pSG->szUserName, (int)sizeof(pSG->szUserName) - 1);
 			}
 		}
 		else

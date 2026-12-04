@@ -301,7 +301,7 @@ LTBOOL CScreenSave::HandleKeyDown(int key, int rep)
 
 void CScreenSave::NameSaveGame(uint32 slot, int index)
 {
-	sprintf(m_szSaveName,"%s", g_pMissionMgr->GetCurrentWorldName());
+	snprintf(m_szSaveName, sizeof(m_szSaveName),"%s", g_pMissionMgr->GetCurrentWorldName());
 
 	if (!g_pMissionMgr->IsCustomLevel())
 	{
@@ -313,16 +313,19 @@ void CScreenSave::NameSaveGame(uint32 slot, int index)
 			int missionId = pMission->nNameId;
 			char szMission[64];
 			LoadString(missionId,szMission,sizeof(szMission));
+			int nLength;
 			if (sceneNum <= 0)
 			{
-				sprintf(m_szSaveName,"%s",szMission);
+				nLength = snprintf(m_szSaveName, sizeof(m_szSaveName), "%s", szMission);
 			}
 			else
 			{
 				char szScene[64];
 				FormatString(IDS_SCENENUMBER, szScene, sizeof(szScene), sceneNum + 1);
-				sprintf(m_szSaveName,"%s, %s",szMission,szScene);
+				nLength = snprintf(m_szSaveName, sizeof(m_szSaveName), "%s, %s", szMission, szScene);
 			}
+			if (nLength >= (int)sizeof(m_szSaveName))
+				g_pLTClient->CPrint("ScreenSave: the save name \"%s\" is cut to %d characters.", m_szSaveName, (int)sizeof(m_szSaveName) - 1);
 		}
 	}
 
