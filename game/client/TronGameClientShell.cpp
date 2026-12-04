@@ -136,6 +136,7 @@ void CTronGameClientShell::PauseGame(bool bPause, bool bPauseSound)
 	// start with the base "pause" function
 	CGameClientShell::PauseGame(bPause, bPauseSound);
 
-	g_pSubroutineMgr->Pause(bPause);	
-	g_pTronPlayerMgr->Pause(bPause);
+	// At shutdown, the player manager ends before the world unloads. An open duplicate dialog then unpauses here.
+	if (g_pSubroutineMgr) g_pSubroutineMgr->Pause(bPause);
+	if (g_pTronPlayerMgr) g_pTronPlayerMgr->Pause(bPause);
 }
