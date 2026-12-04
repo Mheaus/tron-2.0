@@ -134,6 +134,7 @@ class CTestBot
 			float		fPoseBestTime;
 			int			nAimFlips;	// use: the changes of the reticle between on and off the target at a pose
 			bool		bAimOn;
+			bool		bLiveAim;	// use: the aim point of the pose comes from the live eye
 			int			nAimAgain;	// use: the presses that would go to another object
 			Mover		move;
 		};
@@ -356,6 +357,8 @@ class CTestBot
 		void	PlanPoses(Command& cmd);
 		void	NextPose(Command& cmd, const std::string& sWhy);
 		void	UpdatePoseWalk(Command& cmd);
+		// Finds an aim point with an activation ray from the live eye, when the eye is not at the pose eye.
+		bool	AimFromLiveEye(Command& cmd);
 		void	UpdatePoseAim(Command& cmd);
 		std::string	PoseText(const Command& cmd) const;
 		bool	ParseExplore(const std::string& sText, uint32& nNext);

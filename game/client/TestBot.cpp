@@ -3750,7 +3750,7 @@ CTestBot::Command::Command()
 	: fStart(0.0f), fTimeout(0.0f), nStage(0), fStageTime(0.0f), nRequest(0), hTarget(LTNULL), hPress(LTNULL), vTarget(0.0f, 0.0f, 0.0f),
 	  vDims(0.0f, 0.0f, 0.0f), vAim(0.0f, 0.0f, 0.0f), vStand(0.0f, 0.0f, 0.0f), nTries(0), nPresses(0), bTarget(false), fValue(0.0f),
 	  fReal(0.0), nValue(0), nChosenSlot(-1), nUseHealth(-1), nUseEnergy(-1), nUseLast(0), fRiseTime(0.0f), bTransferSeen(false), nMsgSeen(0),
-	  nPose(-2), nApproach(0), fPoseBest(0.0f), fPoseBestTime(0.0f), nAimFlips(0), bAimOn(false), nAimAgain(0)
+	  nPose(-2), nApproach(0), fPoseBest(0.0f), fPoseBestTime(0.0f), nAimFlips(0), bAimOn(false), bLiveAim(false), nAimAgain(0)
 {
 }
 
@@ -6017,6 +6017,7 @@ void CTestBot::UpdatePoseWalk(Command& cmd)
 			cmd.fStageTime = fNow;
 			cmd.nAimFlips = 0;
 			cmd.bAimOn = false;
+			cmd.bLiveAim = false;
 			return;
 		}
 		StartMove(cmd.move, pose.vFeet, 10.0f, Mover::kVolumes, false, true);
@@ -6041,6 +6042,7 @@ void CTestBot::UpdatePoseWalk(Command& cmd)
 		cmd.fStageTime = fNow;
 		cmd.nAimFlips = 0;
 		cmd.bAimOn = false;
+		cmd.bLiveAim = false;
 		return;
 	}
 	// Near the pose, a walk that turns back and forth and comes no nearer is an oscillation.
@@ -6053,6 +6055,31 @@ void CTestBot::UpdatePoseWalk(Command& cmd)
 	{
 		NextPose(cmd, Format("oscillation: no progress for 4 s at %.0f from the pose", fFlat));
 	}
+}
+
+bool CTestBot::AimFromLiveEye(Command& cmd)
+{
+	TestBotPose::Pose& pose = cmd.aPoses[cmd.nPose];
+	TestBotPose::Target target;
+	target.hObject = cmd.hTarget;
+	target.vCenter = cmd.vTarget;
+	target.vDims = cmd.vDims;
+	target.bOwnHit = cmd.sClass == "BinaryBit";
+	target.bCharacter = false;
+	const LTVector vEye = GetEyePos();
+	const float fUp = LTMIN(cmd.vDims.y * 0.6f, 24.0f);
+	const LTVector aAims[] = { pose.vAim, cmd.vTarget, cmd.vTarget + LTVector(0.0f, fUp, 0.0f), cmd.vTarget - LTVector(0.0f, fUp, 0.0f),
+		pose.vAim + LTVector(0.0f, 8.0f, 0.0f), pose.vAim - LTVector(0.0f, 8.0f, 0.0f) };
+	for (size_t i = 0; i < sizeof(aAims) / sizeof(aAims[0]); ++i)
+	{
+		TestBotPose::RayResult ray = TestBotPose::TestRay(target, vEye, aAims[i]);
+		if (!ray.bOk) continue;
+		Log(cmd.sId, "info", Format("no target after 1 s of aim: aim point %d from the live eye at (%.0f %.0f %.0f), %.0f from the pose eye, ray %.0f of %.0f",
+			(int)i + 1, vEye.x, vEye.y, vEye.z, vEye.Dist(pose.vFeet) , ray.fDist, ray.fRange));
+		pose.vAim = aAims[i];
+		return true;
+	}
+	return false;
 }
 
 void CTestBot::UpdatePoseAim(Command& cmd)
@@ -6094,6 +6121,14 @@ void CTestBot::UpdatePoseAim(Command& cmd)
 		cmd.fStageTime = fNow;
 		cmd.sValue = pTargetMgr->GetTargetString();
 		Log(cmd.sId, "info", Format("press after %.1f s of aim,", fAimTime) + PoseText(cmd));
+		return;
+	}
+	if (fAimTime > 1.0f && !cmd.bLiveAim && AimFromLiveEye(cmd))
+	{
+		cmd.bLiveAim = true;
+		cmd.fStageTime = fNow;
+		cmd.nAimFlips = 0;
+		cmd.bAimOn = false;
 		return;
 	}
 	if (fAimTime > 1.0f)
