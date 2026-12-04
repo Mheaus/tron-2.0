@@ -1,9 +1,11 @@
 # Tron 2.0 on Linux, macOS and the browser
 
+[![CI](https://github.com/Mheaus/tron-2.0/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Mheaus/tron-2.0/actions/workflows/ci.yml)
+
 ![The Tron 2.0 logo over the City Hub of the Internet mission (m06-01), on macOS](docs/media/hero.jpg)
 
 **To play, read [Getting started](docs/getting-started.md).** You need your own copy of Tron 2.0 for
-Windows. Download a release for macOS, Linux or the browser, or build from source.
+Windows. Download a release for macOS, Linux (an AppImage for most distributions) or the browser, or build from source.
 
 A source port of Tron 2.0 (Monolith Productions, 2003). The LithTech engine and the Tron game code
 build with CMake and run with the retail game data on:
