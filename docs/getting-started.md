@@ -33,14 +33,15 @@ Download the archive for your system from the
 [releases page](https://github.com/Mheaus/tron-2.0/releases). `SHA256SUMS` has the checksum of each file:
 
 ```sh
-shasum -a 256 -c SHA256SUMS --ignore-missing
+shasum -a 256 -c SHA256SUMS --ignore-missing   # macOS
+sha256sum -c SHA256SUMS --ignore-missing        # Linux
 ```
 
 ### macOS release
 
 `tron2-<version>-macos-arm64.zip` holds `Tron.app`, for Apple Silicon Macs with macOS 26 or later.
 
-1. Unzip the archive and move `Tron.app` to `Applications`.
+1. Unzip the archive. Move `Tron.app` from the folder `tron2-<version>-macos-arm64` to `Applications`.
 2. The app is not signed by Apple, so macOS stops it at the first start ("Apple could not verify…").
    Remove the quarantine mark once, in Terminal:
 
