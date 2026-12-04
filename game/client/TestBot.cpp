@@ -1833,6 +1833,12 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		sResult = m_bSkipCinematics ? "the bot skips the cinematics" : "the bot plays the cinematics";
 		return kOk;
 	}
+	if (v == "hud")
+	{
+		if (!a.empty()) g_pHUDMgr->Show(Lower(a[0]) != "off");
+		sResult = g_pHUDMgr->IsShown() ? "the HUD shows" : "the HUD is hidden";
+		return kOk;
+	}
 	if (v == "reserve")
 	{
 		if (!a.empty()) m_fEnergyReserve = (float)atof(a[0].c_str());
