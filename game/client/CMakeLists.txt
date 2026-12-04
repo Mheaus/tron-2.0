@@ -88,7 +88,6 @@ add_library(${PROJECT_NAME} SHARED
     base/HUDDamageDir.cpp
     base/HUDDecision.cpp
     base/HUDDisplayMeter.cpp
-    base/HUDDistance.cpp
     base/HUDMessage.cpp
     base/HUDMessageQueue.cpp
     base/HUDMeter.cpp
@@ -109,7 +108,6 @@ add_library(${PROJECT_NAME} SHARED
     base/IpMgr.cpp
     base/JumpVolumeFX.cpp
     ../shared/KeyMgr.cpp
-    base/LaserBeam.cpp
     base/LaserTriggerFX.cpp
     base/LayoutMgr.cpp
     base/LeanMgr.cpp
@@ -169,7 +167,6 @@ add_library(${PROJECT_NAME} SHARED
     base/ProfileMgr.cpp
     ../shared/ProfileUtils.cpp
     base/ProjectileFX.cpp
-    base/PVFXMgr.cpp
     base/RadarObjectFX.cpp
     ../shared/RadarTypeMgr.cpp
     base/RagDoll.cpp

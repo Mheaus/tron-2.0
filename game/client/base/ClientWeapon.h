@@ -16,7 +16,6 @@
 // stl vector
 #include <vector>
 
-#include "PVFXMgr.h"
 #include "ClientFXMgr.h"
 #include "MsgIDs.h"
 #include "ClientWeaponBase.h"
