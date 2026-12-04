@@ -36,7 +36,8 @@ void HTTPGetOp::ReadProxyHostFile(bool force)
 
 	char aProxyBuf[512];
 	aProxyBuf[0] = '\0';
-	fgets(aProxyBuf,500,aFile);
+	if(fgets(aProxyBuf,500,aFile)==NULL)
+		aProxyBuf[0] = '\0';
 	fclose(aFile);
 
 	char *aPtr = strchr(aProxyBuf,'\n');

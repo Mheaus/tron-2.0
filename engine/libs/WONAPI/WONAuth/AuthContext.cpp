@@ -761,10 +761,15 @@ bool AuthContext::LoadSecretList()
 	while(!feof(aFile) && i<aNumSecrets)
 	{
 		time_t aTime = 0;
-		fread(&aTime, sizeof(time_t), 1, aFile);
+		if(fread(&aTime, sizeof(time_t), 1, aFile)!=1)
+			break;
 
 		char *aBuf = new char[SECRET_SIZE];
-		fread(aBuf,1,SECRET_SIZE,aFile);
+		if(fread(aBuf,1,SECRET_SIZE,aFile)!=SECRET_SIZE)
+		{
+			delete[] aBuf;
+			break;
+		}
 		mSecretList.push_back(SecretData(aTime,new ByteBuffer(aBuf,SECRET_SIZE,true)));
 
 		i++;
