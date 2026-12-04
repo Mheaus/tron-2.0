@@ -24,9 +24,6 @@ extern CGameClientShell* g_pGameClientShell;
 
 namespace
 {
-	const int kLastAmmo = 1;
-	const int kCurrWeapon = 1;
-	const int kCurrAmmo = 0;
 	// Retail Tron CSHELL.DLL 100af829: the weapon chooser stays open 333 s.
 	const float kfDelayTime	= 333.0f;
 	VarTrack	g_vtChooserAutoSwitchTime;

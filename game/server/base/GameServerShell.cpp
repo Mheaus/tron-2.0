@@ -609,52 +609,6 @@ void CGameServerShell::OnRemoveClient(HCLIENT hClient)
 	}
 }
 
-// --------------------------------------------------------------------------- //
-//
-//	ROUTINE:	CreateClientName
-//	ROUTINE:	GetIpStringFromClientName
-//	ROUTINE:	GetClientGivenPlayerNameFromClientName
-//
-//	PURPOSE:	Creates a clientname based on the ip and client given player name.
-//
-// --------------------------------------------------------------------------- //
-
-static void CreateClientName( HCLIENT hClient, char const* pszClientGivenPlayerName, char* pszClientName, 
-						   int nSize )
-{
-	uint8 aTcpIp[4];
-	uint16 nPort;
-	g_pLTServer->GetClientAddr( hClient, aTcpIp, &nPort );
-
-	snprintf( pszClientName, nSize, "%d.%d.%d.%d:%d#%s", aTcpIp[0], aTcpIp[1], aTcpIp[2], aTcpIp[3], nPort,
-		pszClientGivenPlayerName );
-	pszClientName[nSize-1] = 0;
-}
-
-static void GetIpStringFromClientName( char const* pszClientName, char* pszIpString, int nSize )
-{
-	CString sCopy = pszClientName;
-	int nSeperator = sCopy.Find( "#" );
-	if( nSeperator == -1 )
-	{
-		pszIpString[0] = 0;
-		return;
-	}
-
-	strncpy( pszIpString, sCopy.Left( nSeperator ), nSize );
-	pszIpString[nSize-1] = 0;
-}
-
-static void GetClientGivenPlayerNameFromClientName( char const* pszClientName, 
-												   char* pszClientGivenPlayerName, int nSize )
-{
-	CString sCopy = pszClientName;
-	int nSeperator = sCopy.Find( "#" );
-
-	strncpy( pszClientGivenPlayerName, sCopy.Mid( nSeperator + 1 ), nSize );
-	pszClientGivenPlayerName[nSize-1] = 0;
-}
-
 // ----------------------------------------------------------------------- //
 //
 //	ROUTINE:	CGameServerShell::OnClientEnterWorld()

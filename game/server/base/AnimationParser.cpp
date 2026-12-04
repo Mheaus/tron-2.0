@@ -10,8 +10,6 @@
 
 using namespace Animation;
 
-const uint32 animodDislocates = 0x01;
-
 #define Output Debug
 
 CAnimationParser* g_pParser = NULL;
