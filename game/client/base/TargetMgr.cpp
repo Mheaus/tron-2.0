@@ -611,12 +611,6 @@ void CTargetMgr::Update()
 
 void CTargetMgr::CheckForIntersect(float &fDistAway)
 {
-	m_hTarget = LTNULL;
-	m_ActivationData.Init();
-
-	uint32 dwUsrFlags = 0;
-	const float fMaxDist = 100000.0f;
-
 	// Cast ray from the camera to see if there is an object to activate...
 
     LTRotation rRot;
@@ -625,6 +619,38 @@ void CTargetMgr::CheckForIntersect(float &fDistAway)
 	HLOCALOBJ hCamera = g_pPlayerMgr->GetCamera();
 	g_pLTClient->GetObjectPos(hCamera, &vPos);
 	g_pLTClient->GetObjectRotation(hCamera, &rRot);
+	CheckForIntersectFrom(vPos, rRot, fDistAway);
+}
+
+HOBJECT CTargetMgr::ProbeActivation(const LTVector& vPos, const LTRotation& rRot, float& fDistAway)
+{
+	HOBJECT hOldTarget = m_hTarget;
+	CActivationData oldData = m_ActivationData;
+	CActivationData oldFallback = g_adFallbackActivationObject;
+
+	fDistAway = 10000.0f;
+	CheckForIntersectFrom(vPos, rRot, fDistAway);
+	HOBJECT hHit = m_hTarget;
+	if (hHit)
+	{
+		CBodyFX* pBody = g_pGameClientShell->GetSFXMgr()->GetBodyFromHitBox(hHit);
+		CCharacterFX* pCharacter = g_pGameClientShell->GetSFXMgr()->GetCharacterFromHitBox(hHit);
+		if (pBody) hHit = pBody->GetServerObj();
+		else if (pCharacter) hHit = pCharacter->GetServerObj();
+	}
+
+	m_hTarget = hOldTarget;
+	m_ActivationData = oldData;
+	g_adFallbackActivationObject = oldFallback;
+	return hHit;
+}
+
+void CTargetMgr::CheckForIntersectFrom(const LTVector& vPos, const LTRotation& rRot, float &fDistAway)
+{
+	m_hTarget = LTNULL;
+	m_ActivationData.Init();
+
+	const float fMaxDist = 100000.0f;
 
  	m_ActivationData.m_vPos = vPos;
 	m_ActivationData.m_rRot = rRot;
