@@ -1,5 +1,10 @@
 # Tron 2.0 on Linux, macOS and the browser
 
+![Tron 2.0 on macOS: the first level, with the HUD](docs/media/m01-01-hud.jpg)
+
+**To play, read [Getting started](docs/getting-started.md).** You need your own copy of Tron 2.0 for
+Windows. Download a release for macOS, Linux or the browser, or build from source.
+
 A source port of Tron 2.0 (Monolith Productions, 2003). The LithTech engine and the Tron game code
 build with CMake and run with the retail game data on:
 
@@ -11,6 +16,24 @@ build with CMake and run with the retail game data on:
   player's own retail files from local storage.
 
 The port keeps the retail behaviour: the same data files, saves, menus, light cycle levels and AI.
+
+## Screenshots
+
+The macOS build at 1280×720, from the game's own frames. The video of the release
+([tron2-v0.1.0-gameplay.mp4](https://github.com/Mheaus/tron-2.0/releases/download/v0.1.0/tron2-v0.1.0-gameplay.mp4),
+78 s) shows the menu, the first level, a fight and two light cycle races.
+
+| | |
+|---|---|
+| ![The main menu](docs/media/main-menu.jpg) | ![A disc hits an enemy and derezzes it](docs/media/disc-fight.jpg) |
+| ![The subroutine screen](docs/media/subroutines.jpg) | ![A light cycle race in m02-01](docs/media/light-cycle-race.jpg) |
+
+![The browser version in a Chrome tab](docs/media/browser.jpg)
+
+A light cycle race in `m02-01`, and a disc throw:
+
+![A light cycle race](docs/media/light-cycle-race.gif)
+![A disc throw and a derez](docs/media/disc-throw.gif)
 
 ## Game data
 
@@ -33,6 +56,7 @@ Read [docs/building.md](docs/building.md) first. Short version:
 
 | Topic | File |
 |---|---|
+| Play: game files, releases, builds from source, saves, troubleshooting | [docs/getting-started.md](docs/getting-started.md) |
 | Build on each platform | [docs/building.md](docs/building.md) |
 | Linux in Docker: run, play, debug traces | [docs/linux.md](docs/linux.md) |
 | macOS: run dir, app bundle, window, debug traces, the Direct3D 9 subset | [docs/macos.md](docs/macos.md) |
