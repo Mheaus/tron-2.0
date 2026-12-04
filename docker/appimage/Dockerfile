@@ -1,5 +1,5 @@
 # The build image of the Linux AppImage (tools/release/appimage.sh).
-# Ubuntu 22.04 gives glibc 2.35 and the GCC 11 runtime: the AppImage runs on that system and newer ones.
+# Ubuntu 22.04 gives glibc 2.35 and the libstdc++ of GCC 12: the AppImage runs on that system and newer ones.
 # The image of docker/linux (Debian trixie) stays the development image.
 FROM ubuntu:22.04@sha256:b000e69a50ff940390233025e7a337fb8469b509e2334fa4d018ac30f3e18cdb
 
