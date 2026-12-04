@@ -20,6 +20,14 @@ on:
 permissions:
   contents: read
 
+# The compiler cache: ccache through the CMAKE_<LANG>_COMPILER_LAUNCHER variables (CMake reads them at the first
+# configure). Each job saves its cache under a key of the commit and starts from the newest cache of its kind.
+# The Docker builds see the checkout as /src, so CCACHE_DIR is in the checkout.
+env:
+  CCACHE_MAXSIZE: 1G
+  CMAKE_C_COMPILER_LAUNCHER: ccache
+  CMAKE_CXX_COMPILER_LAUNCHER: ccache
+
 jobs:
   linux:
     name: Linux ${{ matrix.kind }} ${{ matrix.arch }}
@@ -35,6 +43,8 @@ jobs:
           - { kind: appimage, arch: arm64, runner: ubuntu-24.04-arm, context: docker, dockerfile: docker/appimage/Dockerfile }
     env:
       IMAGE: tron-${{ matrix.kind }}-build:${{ matrix.arch }}
+      CCACHE_DIR: /src/.ccache
+      CCACHE_BASEDIR: /src
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -49,6 +59,14 @@ jobs:
           load: true
           cache-from: type=gha,scope=${{ matrix.kind }}-${{ matrix.arch }}
           cache-to: type=gha,mode=max,scope=${{ matrix.kind }}-${{ matrix.arch }}
+      - name: Restore the compiler cache
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: .ccache
+          key: ccache-${{ matrix.kind }}-${{ matrix.arch }}-${{ github.sha }}
+          restore-keys: ccache-${{ matrix.kind }}-${{ matrix.arch }}-
+      - name: Zero the compiler cache statistics
+        run: docker run --rm --user "$(id -u):$(id -g)" -e CCACHE_DIR -v "$PWD":/src "$IMAGE" ccache -z
       - name: Build and package, then the retail and path checks
         env:
           VERSION: ${{ inputs.version }}
@@ -62,6 +80,8 @@ jobs:
             export RELEASE_TARGETS=appimage-$ARCH "APPIMAGE_IMAGE_$upper=$IMAGE" UNSQUASHFS_IMAGE=$IMAGE
           fi
           RELEASE_STEP=parts tools/release/make-release.sh "$VERSION"
+      - name: Compiler cache statistics
+        run: docker run --rm --user "$(id -u):$(id -g)" -e CCACHE_DIR -v "$PWD":/src "$IMAGE" ccache -s
       - name: Unit tests
         env:
           KIND: ${{ matrix.kind }}
@@ -83,25 +103,36 @@ jobs:
     timeout-minutes: 60
     env:
       MACOS_MIN: ${{ inputs.macos-min }}
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_BASEDIR: ${{ github.workspace }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: recursive
       - name: Install the libraries
         run: |
-          brew install ninja pkg-config sdl2 openal-soft mpg123
+          brew install ninja pkg-config sdl2 openal-soft mpg123 ccache
           echo "PKG_CONFIG_PATH=$(brew --prefix openal-soft)/lib/pkgconfig" >> "$GITHUB_ENV"
       - name: Cache the downloads and the FFmpeg build
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: build-macos-release/_deps
           key: macos-deps-${{ inputs.macos-min }}-${{ hashFiles('cmake/macos-deps.cmake', 'docker/linux/ffmpeg-bink.sh') }}
+      - name: Restore the compiler cache
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: .ccache
+          key: ccache-macos-arm64-${{ github.sha }}
+          restore-keys: ccache-macos-arm64-
+      - run: ccache -z
       - name: Build and package, then the retail and path checks
         env:
           VERSION: ${{ inputs.version }}
           RELEASE_STEP: parts
           RELEASE_TARGETS: macos-arm64
         run: tools/release/make-release.sh "$VERSION"
+      - name: Compiler cache statistics
+        run: ccache -s
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: part-macos-arm64
@@ -113,10 +144,19 @@ jobs:
     # platform/web/build.sh uses the arm64 emsdk image.
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 60
+    env:
+      CCACHE_DIR: /src/.ccache
+      CCACHE_BASEDIR: /src
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: recursive
+      - name: Restore the compiler cache
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: .ccache
+          key: ccache-web-${{ github.sha }}
+          restore-keys: ccache-web-
       - name: Build and package, then the retail and path checks
         env:
           VERSION: ${{ inputs.version }}

@@ -77,6 +77,8 @@ trap 'rm -rf "$work"' EXIT
 # On a Linux host, the containers run as the user: the files that they write in the work tree stay the user's.
 docker_user=()
 [ "$(uname -s)" != Linux ] || docker_user=(--user "$(id -u):$(id -g)" -e HOME=/tmp)
+# The compiler cache of CI (.github/workflows/build.yml). An unset variable stays unset in the container.
+ccache_env=(-e CCACHE_DIR -e CCACHE_BASEDIR -e CCACHE_MAXSIZE -e CMAKE_C_COMPILER_LAUNCHER -e CMAKE_CXX_COMPILER_LAUNCHER)
 
 sha256() { if command -v sha256sum >/dev/null; then sha256sum "$@"; else shasum -a 256 "$@"; fi; }
 
@@ -199,7 +201,7 @@ build_linux() {
   local arch=$1 build
   build=$(linux_build "$arch")
   say "build Linux $arch ($build)"
-  docker run --rm --platform "$(linux_platform "$arch")" ${docker_user[@]+"${docker_user[@]}"} -e LT_GIT_COMMIT="$commit" -v "$root":/src -w /src \
+  docker run --rm --platform "$(linux_platform "$arch")" ${docker_user[@]+"${docker_user[@]}"} "${ccache_env[@]}" -e LT_GIT_COMMIT="$commit" -v "$root":/src -w /src \
     "$(linux_image "$arch")" bash -c "[ -f $build/build.ninja ] || cmake -S . -B $build -G Ninja -DCMAKE_BUILD_TYPE=Release
       ninja -C $build"
 }
@@ -208,7 +210,7 @@ build_appimage() {
   local arch=$1 build
   build=$(appimage_build "$arch")
   say "build the AppImage $arch ($build)"
-  docker run --rm --platform "$(linux_platform "$arch")" ${docker_user[@]+"${docker_user[@]}"} -e LT_GIT_COMMIT="$commit" -v "$root":/src -w /src \
+  docker run --rm --platform "$(linux_platform "$arch")" ${docker_user[@]+"${docker_user[@]}"} "${ccache_env[@]}" -e LT_GIT_COMMIT="$commit" -v "$root":/src -w /src \
     "$(appimage_image "$arch")" tools/release/appimage-build.sh "$build"
 }
 

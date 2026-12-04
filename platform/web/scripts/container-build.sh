@@ -9,6 +9,11 @@ JOBS=${JOBS:-$(nproc)}
 if ! command -v pkg-config >/dev/null; then
   (apt-get -qq update && DEBIAN_FRONTEND=noninteractive apt-get -qq install -y pkgconf=1.8.1-2build1) >/dev/null 2>&1
 fi
+# The compiler cache of CI (.github/workflows/build.yml). ccache 4.9.1-1 is the Ubuntu 24.04 release version.
+if [ "${CMAKE_CXX_COMPILER_LAUNCHER:-}" = ccache ] && ! command -v ccache >/dev/null; then
+  (apt-get -qq update && DEBIAN_FRONTEND=noninteractive apt-get -qq install -y ccache=4.9.1-1) >/dev/null 2>&1
+fi
+if [ "${CMAKE_CXX_COMPILER_LAUNCHER:-}" = ccache ]; then ccache -z >/dev/null; fi
 
 if [ ! -f /deps/mpg123/lib/libmpg123.a ]; then
   "$ROOT/platform/web/scripts/fetch-mpg123.sh" /tmp/mpg123-src
@@ -50,3 +55,4 @@ mkdir -p $BUILD/OUT
 cp /deps/ffmpeg-bink/lib/libffmpeg-bink.so $BUILD/OUT/
 cp /deps/ffmpeg-bink/share/ffmpeg/COPYING.LGPLv2.1 $BUILD/OUT/libffmpeg-bink.COPYING.LGPLv2.1
 node "$ROOT/platform/web/scripts/brotli.mjs" $BUILD
+if [ "${CMAKE_CXX_COMPILER_LAUNCHER:-}" = ccache ]; then ccache -s; fi
