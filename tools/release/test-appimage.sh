@@ -41,27 +41,47 @@ docker run --rm --name "tron-appimage-test-$$" --platform "$platform" \
 set -euo pipefail
 . /etc/os-release
 echo "system: $PRETTY_NAME ($(uname -m)), $(ldd --version | head -1)" | tee /out/system.txt
-# The host libraries of docs/getting-started.md, then the test tools (Xvfb, xwd, ImageMagick).
+# The host libraries of docs/getting-started.md first, alone.
 if command -v apt-get >/dev/null; then
   apt-get update -qq
   asound=libasound2
   if apt-cache show libasound2t64 >/dev/null 2>&1; then asound=libasound2t64; fi
-  libs="libvulkan1 mesa-vulkan-drivers libgpg-error0 libgbm1 libwayland-client0 libx11-xcb1 $asound"
-  DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends $libs \
-    xvfb xauth x11-apps imagemagick >/dev/null
+  libs="libvulkan1 mesa-vulkan-drivers libgpg-error0 libgbm1 libwayland-client0 libx11-6 libx11-xcb1 $asound"
+  tools="xvfb xauth x11-apps imagemagick"
+  install() { DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends "$@" >/dev/null; }
 elif command -v dnf >/dev/null; then
-  libs="vulkan-loader mesa-vulkan-drivers libgpg-error mesa-libgbm libwayland-client libX11-xcb alsa-lib"
-  dnf install -y -q $libs xorg-x11-server-Xvfb xwd ImageMagick >/dev/null
+  libs="vulkan-loader mesa-vulkan-drivers libgpg-error mesa-libgbm libwayland-client libX11 libX11-xcb alsa-lib"
+  tools="xorg-x11-server-Xvfb xwd ImageMagick"
+  install() { dnf install -y -q "$@" >/dev/null; }
 elif command -v pacman >/dev/null; then
   libs="vulkan-icd-loader vulkan-swrast libgpg-error mesa wayland libx11 alsa-lib"
+  tools="xorg-server-xvfb xorg-xwd imagemagick"
   # The download sandbox of pacman needs seccomp, which Docker under Rosetta refuses (error 22).
   echo "pacman: --disable-sandbox" | tee -a /out/system.txt
-  pacman -Syu --noconfirm --needed -q --disable-sandbox $libs xorg-server-xvfb xorg-xwd imagemagick >/dev/null
+  install() { pacman -Syu --noconfirm --needed -q --disable-sandbox "$@" >/dev/null; }
 else
   echo "test-appimage: no apt-get, dnf or pacman in this image" >&2
   exit 1
 fi
+install $libs
 echo "host packages: $libs" | tee -a /out/system.txt
+# Before the test tools come in: each ELF file of the AppImage must find its libraries (ldd).
+# A library that the game opens with dlopen shows only in the boot below.
+cp /test/tron2.AppImage /tmp/check.AppImage
+chmod +x /tmp/check.AppImage
+(cd /tmp && ./check.AppImage --appimage-extract >/dev/null)
+missing=$(find /tmp/squashfs-root -type f | while read -r f; do
+  [ "$(head -c 4 "$f" | od -An -c | tr -d " ")" = "177ELF" ] || continue
+  LD_LIBRARY_PATH=/tmp/squashfs-root/lib ldd "$f" 2>/dev/null | grep "not found" | sed "s|^|${f#/tmp/squashfs-root/}: |" || true
+done | sort -u)
+rm -rf /tmp/squashfs-root /tmp/check.AppImage
+if [ -n "$missing" ]; then
+  echo "test-appimage: libraries missing with the host packages only:" | tee -a /out/system.txt
+  echo "$missing" | tee -a /out/system.txt
+  exit 1
+fi
+echo "ldd: every ELF file of the AppImage finds its libraries with the host packages only" | tee -a /out/system.txt
+install $tools
 export HOME=/tmp/home DISPLAY=:99 ALSOFT_DRIVERS=null LT_TESTBOT=/tmp/bot.txt
 mkdir -p "$HOME"
 if [ -d /test/saves ]; then
