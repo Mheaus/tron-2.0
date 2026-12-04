@@ -252,7 +252,7 @@ void CArcSector::Build(int iNum, LTIntPt pt, float r1, float r2, float fTheta1, 
 	if (m_eArcType == ARC_TYPE_SYSTEM_MEMORY)
 		SystemSocketName(m_szBlockSocket, iNum, 1);
 	else if (m_eArcType == ARC_TYPE_LIBRARY)
-		sprintf(m_szBlockSocket, "skt_lib_%d", 6 - iNum);
+		snprintf(m_szBlockSocket, sizeof(m_szBlockSocket), "skt_lib_%d", 6 - iNum);
 	else
 		m_szBlockSocket[0] = 0;
 }

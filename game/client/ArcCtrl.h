@@ -118,7 +118,7 @@ private:
 
 	// Sockets of the retail hub and browser models: one for a single block,
 	// one for the subroutine that starts on this block.
-	char			m_szBlockSocket[16];
+	char			m_szBlockSocket[32];
 	char			m_szSubSocket[16];
 	CBaseScaleFX *	m_pHotFX;
 	bool			m_bHotOnSub;		// the highlight is on the socket of the subroutine

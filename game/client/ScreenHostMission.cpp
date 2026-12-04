@@ -547,7 +547,7 @@ void CScreenHostMission::NewCampaign(const std::string& campaignName)
 
 
 	char szString[256];
-	char szNum[4];
+	char szNum[12];
 
 	CWinUtil::WinWritePrivateProfileString( "MissionList", "LoopMissions", "0", fn.c_str());
 
@@ -555,8 +555,8 @@ void CScreenHostMission::NewCampaign(const std::string& campaignName)
 
 	for (int n = 0; n < g_pMissionButeMgr->GetNumMissions(); n++)
 	{
-		sprintf(szString,"Mission%d",n);
-		sprintf(szNum,"%d",n);
+		snprintf(szString, sizeof(szString), "Mission%d", n);
+		snprintf(szNum, sizeof(szNum), "%d", n);
 		CWinUtil::WinWritePrivateProfileString( "MissionList", szString, szNum, fn.c_str());
 	}
 

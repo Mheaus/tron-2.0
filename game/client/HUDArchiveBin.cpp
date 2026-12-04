@@ -309,8 +309,8 @@ void CHUDArchiveBin::SetRow(int nSlot, const char* pszType, const char* pszName,
 	row.fCost = fCost;
 	row.fTime = TransferTime(pszType, nBuild);
 
-	char szNumber[8];
-	sprintf(szNumber, "%d", nSlot + 1);
+	char szNumber[12];
+	snprintf(szNumber, sizeof(szNumber), "%d", nSlot + 1);
 	row.pNumber->SetText(szNumber);
 	row.pNumber->SetColor(argbWhite);
 
