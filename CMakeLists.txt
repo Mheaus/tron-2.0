@@ -57,6 +57,10 @@ endif()
 # The code assumes a signed char, as on x86. arm64 makes char unsigned by default.
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     add_compile_options(-fsigned-char)
+    # __FILE__ and the debug info get paths relative to the source or build folder.
+    # The binaries must not hold the absolute path of the build machine. The build map comes last
+    # because the build folder can be inside the source folder.
+    add_compile_options("-ffile-prefix-map=${CMAKE_SOURCE_DIR}/=" "-ffile-prefix-map=${CMAKE_BINARY_DIR}/=")
 endif()
 
 if(APPLE)
