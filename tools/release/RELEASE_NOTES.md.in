@@ -1,0 +1,83 @@
+# Tron 2.0 port @VERSION@
+
+A source port of Tron 2.0 (Monolith Productions, 2003) to macOS, Linux and the browser.
+Commit `@COMMIT@`.
+
+**These archives hold no game data.** You need your own copy of Tron 2.0 for Windows, updated to
+version 1.042. Read the guide: [Getting started](@GUIDE@).
+
+## Downloads
+
+| File | Platform |
+|---|---|
+| `tron2-@VERSION@-macos-arm64.zip` | macOS @MACOS_MIN@ or later on Apple Silicon. `Tron.app`, not signed: see the guide for the first start. |
+| `tron2-@VERSION@-linux-x86_64.tar.gz` | Linux x86_64, glibc @GLIBC_X86_64@ or later, Vulkan |
+| `tron2-@VERSION@-linux-arm64.tar.gz` | Linux arm64, glibc @GLIBC_ARM64@ or later, Vulkan |
+| `tron2-@VERSION@-web.zip` | Chrome, Firefox or Safari, with a small local server (Node.js) |
+| `SHA256SUMS` | the SHA-256 of each file |
+
+On Debian 13 (trixie) and its derivatives, the Linux build needs these packages:
+`@DEBIAN_PACKAGES@`, and a Vulkan driver (`mesa-vulkan-drivers` for most GPUs).
+
+## What works
+
+- The single player campaign with the retail data, saves and menus. A test bot plays the first levels
+  (`m01-01` to `m02-03`, with the light cycle races of `m02-01`) to their end on macOS.
+- The startup movies (Bink, decoded by FFmpeg), the sound (OpenAL), the screen glow.
+- A window or fullscreen: Alt+Enter, or Command+Enter on a Mac, switches between them.
+- Retina displays on macOS: the picture has the pixel size of the window.
+- A save of the macOS build loads in the Linux build.
+- The browser version runs the main menu, a new game and levels such as `m01-01` and `m02-01`. It reads the
+  player's files from the browser storage.
+
+## Known issues
+
+- Multiplayer is not tested.
+- macOS: the first start builds the shaders as the game needs them, so the first minutes can stutter.
+  The next starts build them in advance.
+- macOS: the app is not signed or notarized. Gatekeeper stops the first start: the guide gives the step.
+- Linux: dxvk-native does not scale the picture. In borderless fullscreen, a resolution smaller than the
+  screen shows in the middle with black bars. Pick the screen resolution in the display menu.
+- Browser: Safari has no Keyboard Lock, so Escape always leaves fullscreen and the pointer lock.
+  Sound, input and saves were not tested in Safari.
+- Browser: the startup movies play silent, because the page has no sound before the first click.
+- Browser: no Doppler effect.
+
+## Credits
+
+- **Monolith Productions** made Tron 2.0 and the LithTech engine.
+- **James Lacey** put the engine and game sources of the LithTech release on CMake.
+- **Rene "Katana Steel" Kjellerup** ported the engine to Linux (the `Katana-Steel/lithtech` fork).
+- **Rohit Nirmal** made the Direct3D 9 renderer run on dxvk-native.
+- **Kyle "MWisBest" Repinski** worked on the NOLF2 data and the engine.
+- This port (`Mheaus/tron-2.0`) continues that fork. The git history keeps all of their work.
+
+## Licences
+
+The `LICENSES` folder of each archive holds the texts.
+
+- **Engine and game code.** The source comes from what the earlier fork called "the apparent GPL release of
+  the Jupiter Ex engine before Touchdown Entertainment disappeared": the PC Enterprise Edition, build 69, with
+  the game code of Tron 2.0 and No One Lives Forever 2. The repository has no licence file for this code.
+  `LithTech-Legal.txt` holds the original notices. LithTech is a trademark of LithTech, Inc. Tron is a
+  trademark of Disney.
+- **FFmpeg 9.1** (LGPL 2.1 or later) decodes the startup movies. It is built with the Bink demuxer and
+  decoders only, as shared libraries, without `--enable-gpl` or `--enable-nonfree`
+  (`docker/linux/ffmpeg-bink.sh`). Source: <https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz>; the build checks its
+  SHA-256, which `docker/linux/ffmpeg-bink.sh` holds. You can replace the libraries with your own build:
+  `Tron.app/Contents/MacOS/libav*.dylib`, `lib/libav*.so.*` on Linux, `build/OUT/libffmpeg-bink.so` in the browser.
+  Configure lines of this release:
+  - macOS: `@FFMPEG_MACOS@`
+  - Linux: `@FFMPEG_LINUX@`
+  - Browser: `@FFMPEG_WEB@`
+- **SDL2** (zlib licence), **OpenAL Soft** (LGPL 2 or later) and **mpg123** (LGPL 2.1) are in `Tron.app` as
+  unchanged Homebrew libraries. On Linux they come from the system. The browser build links mpg123 1.33.7 into
+  `Lithtech.wasm`: the source of the port and its build scripts are in the repository, so you can link it
+  again with another mpg123.
+- **ANGLE** (BSD licence) runs OpenGL ES on Metal in `Tron.app`. The libraries come unchanged from the
+  Electron v43.8.12 release for darwin-arm64.
+- **dxvk-native** `native-1.9.2b` (zlib licence) runs Direct3D 9 on Vulkan on Linux. This release changes it with
+  the patches in `docker/linux/` (arm64 support, two memory leaks with lavapipe).
+- **FreeType 2.0.1** (FreeType License): portions of this software are copyright © 1996-2000 The FreeType
+  Project (www.freetype.org). All rights reserved.
+- **nlohmann/json** and **cppcodec** (MIT licence).
