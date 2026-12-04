@@ -125,6 +125,7 @@ class CTestBot
 			std::string	sValue;
 			size_t		nMsgSeen;
 			std::vector<float>	aClauseTimes;	// wait-for enemy: the last time that each clause was true
+			std::string	sSeen;		// ride fight: the race end candidates that the log shows already
 			std::vector<TestBotPose::Pose>	aPoses;	// use: the activation poses, best first
 			std::vector<LTVector>	aTriedPoses;	// use: the feet of the poses that failed
 			int			nPose;		// use: the pose of the walk; -1 without a pose plan, -2 before the plan

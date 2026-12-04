@@ -609,7 +609,11 @@ void CTestBot::UpdateCinematic()
 void CTestBot::FinishCommand(Status eStatus, const std::string& sResult)
 {
 	Log(m_Current.sId, eStatus == kOk ? "ok" : "fail", sResult);
-	if (m_Current.sVerb == "ride") CLightCycleAutopilot::SetBotRide(false);
+	if (m_Current.sVerb == "ride")
+	{
+		CLightCycleAutopilot::SetBotRide(false);
+		CLightCycleAutopilot::SetBotFight(false);
+	}
 	m_sLastResult = "{\"id\":" + JsonString(m_Current.sId.c_str()) + ",\"ok\":" + (eStatus == kOk ? "true" : "false") +
 		",\"text\":" + JsonString(sResult.c_str()) + "}";
 	m_bCurrent = false;
@@ -3427,8 +3431,9 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 	}
 	if (v == "ride")
 	{
-		// ride [goal <x> <z> ...] [after <text>]: the autopilot rides the next race (or this one) without a route.
+		// ride [fight] [goal <x> <z> ...] [after <text>]: the autopilot rides the next race (or this one) without a route.
 		// After a level message with the text (at once without "after"), it rides to the goal points.
+		// fight: the fight mode of the autopilot (CLightCycleArena); the bot gives it the race end triggers near the cycle.
 		CLightCycleClientMgr& cycles = CLightCycleClientMgr::Instance();
 		if (cmd.nStage == 0)
 		{
@@ -3436,7 +3441,8 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			bool bGoal = false, bAfter = false;
 			for (size_t i = 0; i < a.size(); ++i)
 			{
-				if (!bAfter && Lower(a[i]) == "goal") bGoal = true;
+				if (!bAfter && !bGoal && Lower(a[i]) == "fight") cmd.nValue = 1;
+				else if (!bAfter && Lower(a[i]) == "goal") bGoal = true;
 				else if (Lower(a[i]) == "after") bAfter = true;
 				else if (bAfter) sAfter += (sAfter.empty() ? "" : " ") + a[i];
 				else if (bGoal) sGoal += (sGoal.empty() ? "" : " ") + a[i];
@@ -3445,6 +3451,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			cmd.sTarget = sAfter;
 			cmd.bTarget = sGoal.empty();
 			CLightCycleAutopilot::SetBotRide(true);
+			CLightCycleAutopilot::SetBotFight(cmd.nValue == 1);
 			cmd.nStage = cycles.IsLocalRiding() ? 2 : 1;
 			return kRunning;
 		}
@@ -3468,8 +3475,48 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 				cmd.bTarget = true;
 			}
 		}
+		if (cmd.nValue == 1 && cycles.IsLocalRiding())
+		{
+			const Reply* pReply = cmd.nRequest ? GetReply(cmd.nRequest) : LTNULL;
+			if (pReply && pReply->bDone)
+			{
+				std::vector<CLightCycleArena::Goal> aGoals;
+				std::istringstream in(pReply->sText);
+				std::string sLine;
+				while (std::getline(in, sLine))
+				{
+					char szName[128] = "";
+					float x, y, z, dx, dy, dz;
+					int nLocked = 0, nEnd = 0;
+					if (sscanf(sLine.c_str(), "T %127s %f %f %f %f %f %f %d %d", szName, &x, &y, &z, &dx, &dy, &dz, &nLocked, &nEnd) != 9 || !nEnd) continue;
+					CLightCycleArena::Goal goal;
+					goal.sName = szName;
+					goal.x0 = x - dx;
+					goal.x1 = x + dx;
+					goal.z0 = z - dz;
+					goal.z1 = z + dz;
+					goal.bLocked = nLocked != 0;
+					aGoals.push_back(goal);
+					std::string sKey = goal.sName + (goal.bLocked ? " locked" : " unlocked");
+					if (cmd.sSeen.find("[" + sKey + "]") == std::string::npos)
+					{
+						Log(cmd.sId, "info", Format("race end candidate %s at (%.0f %.0f), %.0f x %.0f, %s", szName, x, z, dx * 2.0f, dz * 2.0f, goal.bLocked ? "locked" : "unlocked"));
+						cmd.sSeen += "[" + sKey + "]";
+					}
+				}
+				CLightCycleArena::SetGoals(aGoals);
+				cmd.nRequest = 0;
+			}
+			if (!cmd.nRequest && fNow - cmd.fValue >= 1.0f)
+			{
+				LTVector vCycle = cycles.GetLocalFloorPoint();
+				cmd.nRequest = SendRequest(Format("triggers %.0f %.0f 70000 0", vCycle.x, vCycle.z));
+				cmd.fValue = fNow;
+			}
+		}
 		if (cycles.IsLocalRiding() && !cycles.IsLocalCrashed()) return kRunning;
 		CLightCycleAutopilot::SetBotRide(false);
+		CLightCycleAutopilot::SetBotFight(false);
 		sResult = cycles.IsLocalCrashed() ? "the cycle crashed" : "the ride ended";
 		return cycles.IsLocalCrashed() ? kFail : kOk;
 	}
