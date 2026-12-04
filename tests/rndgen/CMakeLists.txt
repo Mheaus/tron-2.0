@@ -6,7 +6,7 @@ set(exec_src
 set(libs
 	LIB_Random)
 
-include_directories(${CMAKE_SOURCE_DIR}/libs/RandomGen/src)
+include_directories(${CMAKE_SOURCE_DIR}/engine/libs/RandomGen/src)
 
 add_executable(${PROJECT_NAME} ${exec_src})
 set_target_properties(${PROJECT_NAME}

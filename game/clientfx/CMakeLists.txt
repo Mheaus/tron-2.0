@@ -18,15 +18,15 @@ add_library(${PROJECT_NAME} SHARED
 	clientfx.cpp
 	CreateFX.cpp
 	cycletimer.cpp
-	../Shared/DebugNew.cpp
+	../shared/DebugNew.cpp
 	dynalightfx.cpp
 	fallingstufffx.cpp
 	FlareSpriteFX.cpp
 	lightningfx.cpp
 	LTBbouncychunkfx.cpp
 	ltbmodelfx.cpp
-	../../sdk/inc/ltmodule.cpp
-	../../sdk/inc/ltquatbase.cpp
+	../../engine/sdk/inc/ltmodule.cpp
+	../../engine/sdk/inc/ltquatbase.cpp
 	nullfx.cpp
 	ParticleSystemFX.cpp
 	playrandomsoundfx.cpp
@@ -43,12 +43,12 @@ set_target_properties(${PROJECT_NAME}
 
 add_definitions(-DNOPS2 -DMEMTRACK_CLIENTFX)
 
-include_directories(../Shared
-	../../sdk/inc
-	../../libs/MFCStub
-	../../libs/RandomGen/src
+include_directories(../shared
+	../../engine/sdk/inc
+	../../engine/libs/MFCStub
+	../../engine/libs/RandomGen/src
 	${SDL2_INCLUDE_DIRS}
-	../../libs/stdlith)
+	../../engine/libs/stdlith)
 
 if(LINUX)
     set_target_properties(${PROJECT_NAME} PROPERTIES COMPILE_FLAGS "-fPIC -fpermissive")

@@ -11,16 +11,16 @@ set(libs
 	${SDL2_LIBRARIES}
 	LIB_Lith)
 
-include_directories(../../sdk/inc
+include_directories(../../engine/sdk/inc
 	${SDL2_INCLUDE_DIRS}
-	../../libs/MFCStub
-	../../libs/stdlith
-	../../libs/ButeMgr
-	../../libs/CryptMgr
-	../../libs/lith
-	../../libs/RegMgr
-	../../libs/LTGUIMgr
-	../../libs/ServerDir
+	../../engine/libs/MFCStub
+	../../engine/libs/stdlith
+	../../engine/libs/ButeMgr
+	../../engine/libs/CryptMgr
+	../../engine/libs/lith
+	../../engine/libs/RegMgr
+	../../engine/libs/LTGUIMgr
+	../../engine/libs/ServerDir
 )
 
 add_library(${PROJECT_NAME} SHARED ${exec_src})

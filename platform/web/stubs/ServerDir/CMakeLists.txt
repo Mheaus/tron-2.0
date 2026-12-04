@@ -2,4 +2,4 @@
 # so this static library only gives the factory, which returns NULL.
 project(ServerDir)
 add_library(${PROJECT_NAME} STATIC serverdir_stub.cpp)
-target_include_directories(${PROJECT_NAME} PRIVATE ../../../sdk/inc ../../../libs/ServerDir ${DXVK_INCLUDE_DIRS})
+target_include_directories(${PROJECT_NAME} PRIVATE ../../../../engine/sdk/inc ../../../../engine/libs/ServerDir ${DXVK_INCLUDE_DIRS})

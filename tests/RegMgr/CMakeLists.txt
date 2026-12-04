@@ -6,8 +6,8 @@ set(exec_src
 set(libs
 	LIB_RegMgr)
 
-include_directories(${CMAKE_SOURCE_DIR}/libs/RegMgr
-    ${CMAKE_SOURCE_DIR}/libs/lith
+include_directories(${CMAKE_SOURCE_DIR}/engine/libs/RegMgr
+    ${CMAKE_SOURCE_DIR}/engine/libs/lith
     ${CMAKE_SOURCE_DIR}/json/single_include)
 
 add_executable(${PROJECT_NAME} ${exec_src})

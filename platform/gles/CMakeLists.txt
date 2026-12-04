@@ -2,7 +2,7 @@ project(LIB_D3D9GLES)
 
 if(EMSCRIPTEN)
 	# Emscripten has the GLES3 headers and the WebGL 2 implementation; the d3d9.h header comes
-	# from the dxvk-native headers (see web/scripts/container-build.sh).
+	# from the dxvk-native headers (see platform/web/scripts/container-build.sh).
 	find_file(D3D9_HEADER d3d9.h PATHS ${DXVK_INCLUDE_DIRS} NO_DEFAULT_PATH NO_CMAKE_FIND_ROOT_PATH)
 	set(PLATFORM_SRC d3d9_gles_platform_web.cpp)
 else()

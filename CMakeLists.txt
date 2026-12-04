@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.16)
 project(Lithtech)
 
 if(APPLE)
-  # The D3D9 renderer runs on the in-tree GL ES 3 shim (render_a/src/sys/gles) over ANGLE.
+  # The D3D9 renderer runs on the in-tree GL ES 3 shim (platform/gles) over ANGLE.
   find_package(PkgConfig)
   include(${CMAKE_SOURCE_DIR}/cmake/macos-deps.cmake)
   set(GL OFF)
@@ -135,7 +135,7 @@ endif(DEBUG)
 
 if(USE_INTERNAL_ZLIB)
     #set zlib vars
-    add_subdirectory(libs/zlib)							# LIB_ZLib
+    add_subdirectory(engine/libs/zlib)							# LIB_ZLib
 else(USE_INTERNAL_ZLIB)
     find_package(ZLIB)
 endif(USE_INTERNAL_ZLIB)
@@ -148,45 +148,45 @@ else(USE_INTERNAL_FREETYPE)
 endif(USE_INTERNAL_FREETYPE)
 
 
-add_subdirectory(libs/lith)								# LIB_Lith
-add_subdirectory(libs/stdlith)							# LIB_StdLith
-add_subdirectory(libs/ltmem)							# LIB_LTMem
-add_subdirectory(libs/rezmgr)							# LIB_RezMgr
-add_subdirectory(libs/RandomGen)                        # LIB_Random
+add_subdirectory(engine/libs/lith)								# LIB_Lith
+add_subdirectory(engine/libs/stdlith)							# LIB_StdLith
+add_subdirectory(engine/libs/ltmem)							# LIB_LTMem
+add_subdirectory(engine/libs/rezmgr)							# LIB_RezMgr
+add_subdirectory(engine/libs/RandomGen)                        # LIB_Random
 
 if(LINUX)
     set(JSON_BuildTests off)
-    add_subdirectory(libs/DynRes)
+    add_subdirectory(engine/libs/DynRes)
     add_subdirectory(json)
 endif(LINUX)
 
 if(BUILD_ENGINE)
-    add_subdirectory(runtime/ui)						# LIB_UI
-    add_subdirectory(runtime/info)						# LIB_Info
-    add_subdirectory(runtime/sound)						# LIB_ILTSound
-    add_subdirectory(runtime/server)					# DLL_Server
-    add_subdirectory(runtime/client)					# EXE_Lithtech
+    add_subdirectory(engine/runtime/ui)						# LIB_UI
+    add_subdirectory(engine/runtime/info)						# LIB_Info
+    add_subdirectory(engine/runtime/sound)						# LIB_ILTSound
+    add_subdirectory(engine/runtime/server)					# DLL_Server
+    add_subdirectory(engine/runtime/client)					# EXE_Lithtech
 
 	if(ENABLE_D3D AND NOT ENABLE_NULL_RENDER)
-		add_subdirectory(runtime/render_a/src/sys/d3d)	# LIB_D3DRender
+		add_subdirectory(engine/runtime/render_a/src/sys/d3d)	# LIB_D3DRender
 		if(APPLE OR EMSCRIPTEN)
-			add_subdirectory(runtime/render_a/src/sys/gles)	# LIB_D3D9GLES
+			add_subdirectory(platform/gles)	# LIB_D3D9GLES
 		endif()
 	endif()
 	 if(WIN32)
         if(NOT ENABLE_OPENAL)
-            add_subdirectory(runtime/sound/src/sys/s_dx8)	# DLL_SndDrvDX8
+            add_subdirectory(engine/runtime/sound/src/sys/s_dx8)	# DLL_SndDrvDX8
         endif(NOT ENABLE_OPENAL)
 
         if(ENABLE_DIRECTSHOW)
-            add_subdirectory(libs/dshow)					# LIB_DShow
+            add_subdirectory(engine/libs/dshow)					# LIB_DShow
         endif(ENABLE_DIRECTSHOW)
 
-        add_subdirectory(runtime/winbuild/ltmsg)		# DLL_LTMsg
+        add_subdirectory(engine/runtime/winbuild/ltmsg)		# DLL_LTMsg
     endif(WIN32)
 endif(BUILD_ENGINE)
 
-# Tron 2.0 game code. It lives in NOLF2/.
+# Tron 2.0 game code. It lives in game/.
 # TronVersionMgr.cpp logs the commit of the build and writes it next to each save.
 set(TRON_GIT_COMMIT_DIR "${CMAKE_BINARY_DIR}/generated/TronGitCommit")
 add_custom_target(TronGitCommit
@@ -194,24 +194,24 @@ add_custom_target(TronGitCommit
         -P ${CMAKE_SOURCE_DIR}/cmake/TronGitCommit.cmake
     BYPRODUCTS ${TRON_GIT_COMMIT_DIR}/TronGitCommit.h
     VERBATIM)
-add_subdirectory(libs/MFCStub)
-add_subdirectory(libs/ButeMgr)
-add_subdirectory(libs/CryptMgr)
-add_subdirectory(libs/RegMgr)
-add_subdirectory(libs/LTGUIMgr)
+add_subdirectory(engine/libs/MFCStub)
+add_subdirectory(engine/libs/ButeMgr)
+add_subdirectory(engine/libs/CryptMgr)
+add_subdirectory(engine/libs/RegMgr)
+add_subdirectory(engine/libs/LTGUIMgr)
 if(EMSCRIPTEN)
-    add_subdirectory(web/stubs/ServerDir)
+    add_subdirectory(platform/web/stubs/ServerDir)
 elseif(APPLE)
-    add_subdirectory(libs/ServerDir/stub)
+    add_subdirectory(engine/libs/ServerDir/stub)
 else()
-    add_subdirectory(libs/ServerDir)
-    add_subdirectory(libs/WONAPI)
+    add_subdirectory(engine/libs/ServerDir)
+    add_subdirectory(engine/libs/WONAPI)
 endif()
-add_subdirectory(NOLF2/ClientFxDLL)		# ClientFXDLL
-add_subdirectory(NOLF2/ClientRes/TRON)		# ClientRes
-add_subdirectory(NOLF2/ClientShellDLL/TRON)	# ClientShellDLL
-add_subdirectory(NOLF2/ObjectDLL/TRON)		# ObjectDLL
-add_subdirectory(NOLF2/ServerRes/TRON)		# ServerRes
+add_subdirectory(game/clientfx)		# ClientFXDLL
+add_subdirectory(game/res/client)		# ClientRes
+add_subdirectory(game/client)	# ClientShellDLL
+add_subdirectory(game/server)		# ObjectDLL
+add_subdirectory(game/res/server)		# ServerRes
 
 if(NOT WIN32 AND NOT APPLE AND NOT EMSCRIPTEN)
 add_subdirectory(tests/RegMgr)

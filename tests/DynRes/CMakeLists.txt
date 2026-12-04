@@ -7,7 +7,7 @@ set(libs
 	LIB_DynRes
     dl)
 
-include_directories(../../libs/DynRes
+include_directories(../../engine/libs/DynRes
     ../DynResDLL/src)
 
 add_executable(${PROJECT_NAME} ${exec_src})

@@ -1,7 +1,7 @@
 project(Test_DynResDLL)
 
 include_directories(./
-    ${CMAKE_SOURCE_DIR}/libs/DynRes)
+    ${CMAKE_SOURCE_DIR}/engine/libs/DynRes)
 
 set(exec_src
     src/resources.h
@@ -9,7 +9,7 @@ set(exec_src
     src/main.cpp)
 
 add_custom_command(OUTPUT myres.rc.cpp
-    COMMAND ${NODE_EXECUTABLE} ${CMAKE_SOURCE_DIR}/libs/DynRes/rc-parser.mjs ${CMAKE_SOURCE_DIR}/tests/DynResDLL/src/myres.rc)
+    COMMAND ${NODE_EXECUTABLE} ${CMAKE_SOURCE_DIR}/engine/libs/DynRes/rc-parser.mjs ${CMAKE_SOURCE_DIR}/tests/DynResDLL/src/myres.rc)
 
 
 add_library(${PROJECT_NAME} SHARED ${exec_src})
