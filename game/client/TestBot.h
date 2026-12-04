@@ -334,6 +334,7 @@ class CTestBot
 			std::string	sObjectivesStart;
 			std::map<std::string, int>	mapTalks;	// the talks that the walk started with each character
 			int			nOffTries;	// the walks to volumes off the graph
+			float		fWalkStart;	// the start of the walk to the target volume
 		};
 		ExploreData	m_Explore;
 		Command		m_ExploreSub;

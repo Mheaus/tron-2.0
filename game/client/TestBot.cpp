@@ -100,6 +100,7 @@ namespace
 	const float kGuardQuiet		= 3.0f;		// a fight without chase ends after this time with nothing that can shoot the player
 	const float kGuardNoTarget		= 10.0f;	// a fight without chase ends after this time without a target
 	const int kExploreOffTries		= 8;	// explore: the most walks to volumes that the graph does not reach
+	const float kExploreWalkTime	= 60.0f;	// explore: a walk to one volume fails after this time
 	const float kShooterChaseTime	= 12.0f;	// a fight without chase walks this long to a shooter that it cannot target
 	const int kShooterChases		= 2;
 	const float kGuardHurtRadius	= 5000.0f;	// the guard looks this far for the AI that hurt the player
@@ -5454,6 +5455,7 @@ CTestBot::Status CTestBot::UpdateExplore(Command& cmd, std::string& sResult)
 			m_Explore.nSubObject = -1;
 			m_Explore.nSubs = 0;
 			m_Explore.nOffTries = 0;
+			m_Explore.fWalkStart = 0.0f;
 			cmd.nRequest = SendRequest("explore 0");
 			cmd.nValue = SendRequest("state 1");
 			cmd.nStage = 1;
@@ -5611,12 +5613,13 @@ CTestBot::Status CTestBot::UpdateExplore(Command& cmd, std::string& sResult)
 			}
 			bDone = true;
 		}
-		if (!bDone && eMove == Mover::kFailed)
+		bool bTooLong = !bDone && Now() - m_Explore.fWalkStart > kExploreWalkTime;
+		if (!bDone && (eMove == Mover::kFailed || bTooLong))
 		{
 			ExploreVolume& vol = m_Explore.aVolumes[m_Explore.nTarget];
 			vol.nFails++;
-			Log(cmd.sId, "info", Format("cannot reach volume %d (%.0f %.0f %.0f), try %d", m_Explore.nTarget, (vol.vMin.x + vol.vMax.x) / 2.0f, vol.vMin.y,
-				(vol.vMin.z + vol.vMax.z) / 2.0f, vol.nFails));
+			Log(cmd.sId, "info", Format("cannot reach volume %d (%.0f %.0f %.0f), try %d%s", m_Explore.nTarget, (vol.vMin.x + vol.vMax.x) / 2.0f, vol.vMin.y,
+				(vol.vMin.z + vol.vMax.z) / 2.0f, vol.nFails, bTooLong ? Format(": no arrival after %.0f s", kExploreWalkTime).c_str() : ""));
 			bDone = true;
 		}
 		if (!bDone)
@@ -5750,6 +5753,7 @@ CTestBot::Status CTestBot::UpdateExplore(Command& cmd, std::string& sResult)
 	LTVector vGoal((vol.vMin.x + vol.vMax.x) / 2.0f, vol.vMax.y, (vol.vMin.z + vol.vMax.z) / 2.0f);
 	float fGoalRadius = LTMAX(24.0f, LTMIN(96.0f, LTMIN(vol.vMax.x - vol.vMin.x, vol.vMax.z - vol.vMin.z) / 2.0f - 24.0f));
 	StartMove(cmd.move, vGoal, fGoalRadius, Mover::kVolumes, false, true);
+	m_Explore.fWalkStart = Now();
 	cmd.nStage = 4;
 	sResult = Format("explore: walk to volume %d", nBest);
 	return kRunning;
