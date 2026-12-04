@@ -76,7 +76,7 @@ class CSaveLoadMgr
 		char const* const GetSlotSaveKey( uint32 nSlot )
 		{
 			static char szKey[SLMGR_MAX_INIKEY_LEN] = {0};
-			sprintf( szKey, "%s%02d", SLOTSAVE_INIKEY, nSlot );
+			FormatBounded( szKey, sizeof( szKey ), "%s%02u", SLOTSAVE_INIKEY, nSlot );
 
 			return szKey;
 		}
@@ -93,7 +93,7 @@ class CSaveLoadMgr
 		{
 			static char szSavePath[MAX_PATH];
 			char const* pszProfileName = pProfile ? pProfile : GetProfileName( );
-			sprintf( szSavePath, "%s%s%s", SAVE_DIR, PSEP, pszProfileName );
+			FormatBounded( szSavePath, sizeof( szSavePath ), "%s%s%s", SAVE_DIR, PSEP, pszProfileName );
 
 			return szSavePath;
 		}
@@ -102,7 +102,7 @@ class CSaveLoadMgr
 		{
 			static char szSavePath[MAX_PATH];
 			char const* pszGameType = m_bUseMultiplayerFolders ? MULTIPLAYER_FOLDER : SINGLEPLAYER_FOLDER;
-			sprintf( szSavePath, "%s%s%s", GetProfileSaveDir( ), PSEP, pszGameType );
+			FormatBounded( szSavePath, sizeof( szSavePath ), "%s%s%s", GetProfileSaveDir( ), PSEP, pszGameType );
 
 			return szSavePath;
 		}
@@ -110,7 +110,7 @@ class CSaveLoadMgr
 		char const* const GetSaveINIFile( const char *pProfile = NULL ) const
 		{
 			static char szSaveINIPath[MAX_PATH];
-			sprintf( szSaveINIPath, "%s%s%s", GetRootSaveDir( pProfile ), PSEP, SAVEGAMEINI_FILENAME );
+			FormatBounded( szSaveINIPath, sizeof( szSaveINIPath ), "%s%s%s", GetRootSaveDir( pProfile ), PSEP, SAVEGAMEINI_FILENAME );
 
 			return szSaveINIPath;
 		}
@@ -118,7 +118,7 @@ class CSaveLoadMgr
 		char const* const GetSaveWorkingDir( const char *pProfile = NULL ) const
 		{
 			static char szWorkingPath[MAX_PATH];
-			sprintf( szWorkingPath, "%s%s%s", GetRootSaveDir( pProfile ), PSEP, WORKING_DIR );
+			FormatBounded( szWorkingPath, sizeof( szWorkingPath ), "%s%s%s", GetRootSaveDir( pProfile ), PSEP, WORKING_DIR );
 
 			return szWorkingPath;
 		}
@@ -126,7 +126,7 @@ class CSaveLoadMgr
 		char const* const GetQuickSaveDir( const char *pProfile = NULL ) const
 		{
 			static char szQSavePath[MAX_PATH];
-			sprintf( szQSavePath, "%s%s%s", GetRootSaveDir( pProfile ), PSEP, QUICKSAVE_DIR );
+			FormatBounded( szQSavePath, sizeof( szQSavePath ), "%s%s%s", GetRootSaveDir( pProfile ), PSEP, QUICKSAVE_DIR );
 
 			return szQSavePath;
 		}
@@ -134,7 +134,7 @@ class CSaveLoadMgr
 		char const* const GetQuickSaveFile( const char *pProfile = NULL ) const
 		{
 			static char szQSaveFile[MAX_PATH];
-			sprintf( szQSaveFile, "%s%s%s", GetRootSaveDir( pProfile ), PSEP, QUICKSAVE_FILENAME );
+			FormatBounded( szQSaveFile, sizeof( szQSaveFile ), "%s%s%s", GetRootSaveDir( pProfile ), PSEP, QUICKSAVE_FILENAME );
 
 			return szQSaveFile;
 		}
@@ -142,7 +142,7 @@ class CSaveLoadMgr
 		char const* const GetSlotSaveDir( uint32 nSlot, const char *pProfile = NULL ) const
 		{
 			static char szSlotSavePath[MAX_PATH];
-			sprintf( szSlotSavePath, "%s%s%s%02d", GetRootSaveDir( pProfile ), PSEP, SLOTSAVE_BASE, nSlot );
+			FormatBounded( szSlotSavePath, sizeof( szSlotSavePath ), "%s%s%s%02u", GetRootSaveDir( pProfile ), PSEP, SLOTSAVE_BASE, nSlot );
 
 			return szSlotSavePath;
 		}
@@ -150,7 +150,7 @@ class CSaveLoadMgr
 		char const* const GetSlotSaveFile( uint32 nSlot, const char *pProfile = NULL ) const
 		{
 			static char szSlotSaveFile[MAX_PATH];
-			sprintf( szSlotSaveFile, "%s%s%s%02d.sav", GetSlotSaveDir( nSlot, pProfile ), PSEP, SLOTSAVE_BASE, nSlot );
+			FormatBounded( szSlotSaveFile, sizeof( szSlotSaveFile ), "%s%s%s%02u.sav", GetSlotSaveDir( nSlot, pProfile ), PSEP, SLOTSAVE_BASE, nSlot );
 
 			return szSlotSaveFile;
 		}
@@ -158,7 +158,7 @@ class CSaveLoadMgr
 		char const* const GetReloadLevelDir( const char *pProfile = NULL ) const
 		{
 			static char szReloadSavePath[MAX_PATH];
-			sprintf( szReloadSavePath, "%s%s%s", GetRootSaveDir( pProfile ), PSEP, RELOADLEVEL_DIR );
+			FormatBounded( szReloadSavePath, sizeof( szReloadSavePath ), "%s%s%s", GetRootSaveDir( pProfile ), PSEP, RELOADLEVEL_DIR );
 
 			return szReloadSavePath;
 		}
@@ -166,7 +166,7 @@ class CSaveLoadMgr
 		char const* const GetReloadLevelFile( const char *pProfile = NULL ) const
 		{
 			static char szReloadSaveFile[MAX_PATH];
-			sprintf( szReloadSaveFile, "%s%s%s", GetRootSaveDir( pProfile ), PSEP, RELOADLEVEL_FILENAME );
+			FormatBounded( szReloadSaveFile, sizeof( szReloadSaveFile ), "%s%s%s", GetRootSaveDir( pProfile ), PSEP, RELOADLEVEL_FILENAME );
 
 			return szReloadSaveFile;
 		}
@@ -174,7 +174,7 @@ class CSaveLoadMgr
 		char const* const GetKeepAliveFile( const char *pProfile = NULL ) const
 		{
 			static char szSaveFile[MAX_PATH];
-			sprintf( szSaveFile, "%s%s%s", GetRootSaveDir( pProfile ), PSEP, KEEPALIVE_FILENAME );
+			FormatBounded( szSaveFile, sizeof( szSaveFile ), "%s%s%s", GetRootSaveDir( pProfile ), PSEP, KEEPALIVE_FILENAME );
 
 			return szSaveFile;
 		}
@@ -182,7 +182,7 @@ class CSaveLoadMgr
 		char const* const GetTransitionFile( const char *pProfile = NULL ) const
 		{
 			static char szSaveFile[MAX_PATH];
-			sprintf( szSaveFile, "%s%s%s", GetRootSaveDir( pProfile ), PSEP, TRANSITION_FILENAME );
+			FormatBounded( szSaveFile, sizeof( szSaveFile ), "%s%s%s", GetRootSaveDir( pProfile ), PSEP, TRANSITION_FILENAME );
 
 			return szSaveFile;
 		}
@@ -201,7 +201,7 @@ class CSaveLoadMgr
 			const char *fname = strFileName.c_str();
 #endif
 			// Create a save file name based on the world title.
-			sprintf( szSavePath, "%s%s%s", GetSaveWorkingDir(), PSEP, fname );
+			FormatBounded( szSavePath, sizeof( szSavePath ), "%s%s%s", GetSaveWorkingDir(), PSEP, fname );
 
 			return szSavePath;
 		}
@@ -220,6 +220,13 @@ class CSaveLoadMgr
 		void	WriteContinueINI( char const* pszSaveKey, char const* pszSaveDir, char const* pszSaveFile );
 
 	private:
+
+		// Writes at most nSize bytes and logs a truncated result.
+		static void	FormatBounded( char* pszBuffer, size_t nSize, char const* pszFormat, ... )
+#ifdef __GNUC__
+			__attribute__(( format( printf, 3, 4 ) ))
+#endif
+			;
 
 		CString		m_sProfileName;
 		bool		m_bUseMultiplayerFolders;

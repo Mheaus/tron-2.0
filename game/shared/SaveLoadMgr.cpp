@@ -49,6 +49,17 @@ CSaveLoadMgr::~CSaveLoadMgr( )
 	Term( );
 }
 
+void CSaveLoadMgr::FormatBounded( char* pszBuffer, size_t nSize, char const* pszFormat, ... )
+{
+	va_list args;
+	va_start( args, pszFormat );
+	int nLength = vsnprintf( pszBuffer, nSize, pszFormat, args );
+	va_end( args );
+
+	if( nLength < 0 || (size_t)nLength >= nSize )
+		g_pLTBase->CPrint( "SaveLoadMgr: \"%s\" is cut to %u bytes.", pszBuffer, (unsigned)nSize - 1 );
+}
+
 
 // ----------------------------------------------------------------------- //
 //
