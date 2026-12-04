@@ -144,7 +144,7 @@ bool CRegMgr::Set(const char* sKey, DWORD nValue){
 
 /*
  * returns the string through sBuf, and creates the key with sDef if it doesn't exist.
- * based on usage in NOLF2 VersionMgr.cpp VersionMgr constructor
+ * based on the use in the CVersionMgr constructor (game/shared/VersionMgr.cpp)
  */
 const char* CRegMgr::Get(const char* sKey, char* sBuf, UINT32& nBufSize, const char* sDef){
     if((*m_jCurKey)[sKey].is_string()) {

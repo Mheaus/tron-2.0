@@ -46,8 +46,8 @@ Read [docs/building.md](docs/building.md) first. Short version:
 |---|---|
 | `engine/runtime/`, `engine/libs/`, `engine/sdk/` | The LithTech engine, its libraries and its SDK headers |
 | `game/shared/` | Game code of the client and the server modules, the save version list |
-| `game/client/`, `game/client/base/` | The client module (`libCShell`): the Tron code, and in `base/` the NOLF2 classes it builds on |
-| `game/server/`, `game/server/base/` | The server module (`libObject`): the Tron code, and in `base/` the NOLF2 classes it builds on |
+| `game/client/`, `game/client/base/` | The client module (`libCShell`): the Tron code, and in `base/` the base classes that it builds on |
+| `game/server/`, `game/server/base/` | The server module (`libObject`): the Tron code, and in `base/` the base classes that it builds on |
 | `game/clientfx/` | The ClientFX module (`libClientFx`) |
 | `game/res/` | The string tables of the client and server resource modules (`libCRes`, `libSRes`) |
 | `platform/gles/` | The Direct3D 9 subset on OpenGL ES 3 (macOS and WebGL 2) |
