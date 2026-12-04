@@ -120,6 +120,17 @@ keg_licences() {
   [ "$found" = 1 ] || die "no licence file in $keg for $dylib"
 }
 
+# SDL3 for sdl2-compat, as Contents/MacOS/libSDL3.dylib: sdl2-compat looks for @loader_path/libSDL3.dylib first.
+bundle_sdl3() {
+  local to=$1 licences=$2 sdl3
+  sdl3="$(brew --prefix sdl3 2>/dev/null)/lib/libSDL3.0.dylib"
+  [ -f "$sdl3" ] || die "sdl2-compat needs SDL3, and there is no $sdl3 (brew install sdl3)"
+  cp -L "$sdl3" "$to/libSDL3.dylib"
+  chmod 644 "$to/libSDL3.dylib"
+  int -id @rpath/libSDL3.dylib "$to/libSDL3.dylib"
+  keg_licences "$sdl3" "$licences" SDL3
+}
+
 # The ANGLE licence, from the Electron release that the macOS build downloads.
 angle_licence() {
   local zip="$macos_build/_deps/electron-v43.8.12-darwin-arm64.zip"
@@ -237,7 +248,15 @@ make_macos() {
           chmod 644 "$macos/$base"
           int -id "@rpath/$base" "$macos/$base"
           case "$base" in
-            libSDL2*) keg_licences "$dep" "$top/LICENSES" SDL2 ;;
+            libSDL2*)
+              keg_licences "$dep" "$top/LICENSES" SDL2
+              # The Homebrew sdl2 is sdl2-compat: it opens SDL3 with dlopen at start, so otool does not show SDL3.
+              # Without SDL3 the app stops at start with an SDL error dialog.
+              if grep -q sdl2-compat "$dep"; then
+                say "macOS: $base is sdl2-compat, so the bundle also gets SDL3"
+                bundle_sdl3 "$macos" "$top/LICENSES"
+              fi
+              ;;
             libopenal*) keg_licences "$dep" "$top/LICENSES" OpenAL-Soft ;;
             libmpg123*) keg_licences "$dep" "$top/LICENSES" mpg123 ;;
             *) die "no licence rule for $base: add one to make-release.sh" ;;
