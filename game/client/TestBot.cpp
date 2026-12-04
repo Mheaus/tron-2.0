@@ -404,6 +404,9 @@ void CTestBot::Update()
 					m_Current.fStart += Now() - m_GuardCmd.fStart;
 					m_Current.nStage = 0;
 					m_Current.nTries = m_Current.nPresses = 0;
+					m_Current.nPose = -2;
+					m_Current.aTriedPoses.clear();
+					m_Current.nApproach = 0;
 					m_Current.fStageTime = Now();
 					m_Current.fValue = 0.0f;
 					m_Current.nValue = 0;
@@ -2452,6 +2455,18 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 				g_pDecision->Choose(MAX_DECISION_CHOICES);
 			}
 		}
+		// A use walks to an activation pose and aims from there. Without a pose, it walks at the object and sweeps the aim.
+		if (cmd.nStage == 1 && cmd.nPose == -2 && v != "talk") PlanPoses(cmd);
+		if (cmd.nStage == 1 && cmd.nPose >= 0)
+		{
+			UpdatePoseWalk(cmd);
+			return kRunning;
+		}
+		if (cmd.nStage == 2 && cmd.nPose >= 0)
+		{
+			UpdatePoseAim(cmd);
+			return kRunning;
+		}
 		float fRange = 90.0f;
 		if (cmd.nStage == 1)
 		{
@@ -2537,6 +2552,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 					float fSign = cmd.nTries % 2 == 0 ? 1.0f : -1.0f;
 					cmd.vStand = cmd.vTarget + vAxis * (fSign * (fRange * 0.6f + LTMIN(cmd.vDims.x, cmd.vDims.z)));
 					cmd.nTries++;
+					cmd.nApproach++;
 					cmd.nStage = 1;
 					cmd.move.eState = Mover::kIdle;
 					Log(cmd.sId, "info", Format("no target: try %d from (%.0f %.0f %.0f)", cmd.nTries, cmd.vStand.x, cmd.vStand.y, cmd.vStand.z));
@@ -2587,6 +2603,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 				cmd.hPress = hTarget;
 				cmd.fStageTime = fNow;
 				cmd.sValue = pTargetMgr->GetTargetString();
+				Log(cmd.sId, "info", "press" + PoseText(cmd));
 			}
 			return kRunning;
 		}
@@ -2597,6 +2614,11 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			if (cmd.hPress && !g_pLTClient->IsCommandOn(COMMAND_ID_ACTIVATE) && hActivate != cmd.hPress)
 			{
 				Log(cmd.sId, "info", Format("the press would go to %s, not to %s: aim again", hActivate ? "another object" : "nothing", cmd.sTarget.c_str()));
+				if (cmd.nPose >= 0 && ++cmd.nAimAgain > 2)
+				{
+					NextPose(cmd, "the press would go to another object 3 times");
+					return kRunning;
+				}
 				cmd.nStage = 2;
 				cmd.fStageTime = fNow;
 				return kRunning;
@@ -2686,7 +2708,8 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 				g_pDecision->Choose(MAX_DECISION_CHOICES);
 			}
 			else if (fNow - cmd.fStageTime < 0.5f) return kRunning;
-			sResult = "activated " + (cmd.sTarget.empty() ? std::string("the target") : cmd.sTarget) + (cmd.sValue.empty() ? "" : " (" + cmd.sValue + ")") + UseGainText(cmd);
+			sResult = "activated " + (cmd.sTarget.empty() ? std::string("the target") : cmd.sTarget) + (cmd.sValue.empty() ? "" : " (" + cmd.sValue + ")") + UseGainText(cmd)
+				+ (cmd.nApproach > 0 ? ";" + PoseText(cmd) : "");
 			return kOk;
 		}
 		if (cmd.nStage == 5)
@@ -2756,7 +2779,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			{
 				if (bDone)
 				{
-					sResult = Format("downloaded slot %d (%s) from %s%s", cmd.nValue + 1, pszItem, cmd.sTarget.c_str(), cmd.sValue.c_str());
+					sResult = Format("downloaded slot %d (%s) from %s%s", cmd.nValue + 1, pszItem, cmd.sTarget.c_str(), cmd.sValue.c_str()) + (cmd.nApproach > 0 ? ";" + PoseText(cmd) : "");
 					// Close the window as the Escape key does.
 					g_pDecision->Choose(MAX_DECISION_CHOICES);
 					return kOk;
@@ -2769,7 +2792,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 				return kRunning;
 			}
 			// The window closes after the last download.
-			sResult = Format("downloaded slot %d from %s; the bin window closed%s", cmd.nValue + 1, cmd.sTarget.c_str(), cmd.sValue.c_str());
+			sResult = Format("downloaded slot %d from %s; the bin window closed%s", cmd.nValue + 1, cmd.sTarget.c_str(), cmd.sValue.c_str()) + (cmd.nApproach > 0 ? ";" + PoseText(cmd) : "");
 			return kOk;
 		}
 		return kRunning;
@@ -3674,7 +3697,8 @@ CTestBot::Mover::Mover()
 CTestBot::Command::Command()
 	: fStart(0.0f), fTimeout(0.0f), nStage(0), fStageTime(0.0f), nRequest(0), hTarget(LTNULL), hPress(LTNULL), vTarget(0.0f, 0.0f, 0.0f),
 	  vDims(0.0f, 0.0f, 0.0f), vAim(0.0f, 0.0f, 0.0f), vStand(0.0f, 0.0f, 0.0f), nTries(0), nPresses(0), bTarget(false), fValue(0.0f),
-	  fReal(0.0), nValue(0), nChosenSlot(-1), nUseHealth(-1), nUseEnergy(-1), nUseLast(0), fRiseTime(0.0f), bTransferSeen(false), nMsgSeen(0)
+	  fReal(0.0), nValue(0), nChosenSlot(-1), nUseHealth(-1), nUseEnergy(-1), nUseLast(0), fRiseTime(0.0f), bTransferSeen(false), nMsgSeen(0),
+	  nPose(-2), nApproach(0), fPoseBest(0.0f), fPoseBestTime(0.0f), nAimFlips(0), bAimOn(false), nAimAgain(0)
 {
 }
 
@@ -5757,4 +5781,217 @@ CTestBot::Status CTestBot::UpdateExplore(Command& cmd, std::string& sResult)
 	cmd.nStage = 4;
 	sResult = Format("explore: walk to volume %d", nBest);
 	return kRunning;
+}
+
+std::string CTestBot::PoseText(const Command& cmd) const
+{
+	if (cmd.nPose < 0 || cmd.nPose >= (int)cmd.aPoses.size())
+		return Format(" without a pose, approach %d", cmd.nApproach);
+	const TestBotPose::Pose& pose = cmd.aPoses[cmd.nPose];
+	LTVector vDir = pose.vAim - (pose.vFeet + LTVector(0.0f, GetEyePos().y - pose.vFeet.y, 0.0f));
+	return Format(" from pose %d at (%.0f %.0f %.0f), yaw %.0f, pitch %.0f, ray %.0f of %.0f, approach %d", cmd.nPose + 1,
+		pose.vFeet.x, pose.vFeet.y, pose.vFeet.z, MATH_RADIANS_TO_DEGREES(Yaw(vDir)), MATH_RADIANS_TO_DEGREES(Pitch(vDir)), pose.fRayDist, pose.fRange, cmd.nApproach);
+}
+
+void CTestBot::PlanPoses(Command& cmd)
+{
+	cmd.aPoses.clear();
+	cmd.nPose = -1;
+	cmd.move = Mover();
+	cmd.nApproach++;
+	if (!cmd.hTarget)
+	{
+		Log(cmd.sId, "info", "no activation pose: the object is not on the client; walk at it and aim with the sweep");
+		return;
+	}
+	if (g_pGameClientShell->GetSFXMgr()->FindSpecialFX(SFX_CHARACTER_ID, cmd.hTarget))
+	{
+		Log(cmd.sId, "info", "no activation pose for a character: walk at it and aim with the sweep");
+		return;
+	}
+	g_pLTClient->GetObjectPos(cmd.hTarget, &cmd.vTarget);
+	TestBotPose::Target target;
+	target.hObject = cmd.hTarget;
+	target.vCenter = cmd.vTarget;
+	target.vDims = cmd.vDims;
+	target.bOwnHit = cmd.sClass == "BinaryBit";
+	target.bCharacter = false;
+	LTVector vPos, vDims;
+	GetPlayerPos(vPos, vDims);
+	LTVector vFeet = vPos - LTVector(0.0f, vDims.y, 0.0f);
+	LTVector vEye = GetEyePos();
+	TestBotPose::RayResult ray = TestBotPose::TestRay(target, vEye, cmd.vTarget);
+	if (ray.bOk)
+	{
+		TestBotPose::Pose pose;
+		pose.vFeet = vFeet;
+		pose.vAim = cmd.vTarget;
+		pose.fRayDist = ray.fDist;
+		pose.fRange = ray.fRange;
+		pose.fCost = 0.0f;
+		cmd.aPoses.push_back(pose);
+		cmd.nPose = 0;
+		Log(cmd.sId, "info", "the player stands at an activation pose:" + PoseText(cmd));
+		return;
+	}
+	std::string sNote;
+	TestBotPose::Find(target, vFeet, vDims, vEye.y - vFeet.y, cmd.aPoses, sNote);
+	for (size_t i = 0; i < cmd.aPoses.size();)
+	{
+		bool bTried = false;
+		for (size_t j = 0; j < cmd.aTriedPoses.size() && !bTried; ++j) bTried = FlatDist(cmd.aPoses[i].vFeet, cmd.aTriedPoses[j]) < 40.0f;
+		if (bTried) cmd.aPoses.erase(cmd.aPoses.begin() + i);
+		else ++i;
+	}
+	if (cmd.aPoses.empty())
+	{
+		Log(cmd.sId, "info", "no activation pose: " + sNote + "; walk at the object and aim with the sweep");
+		return;
+	}
+	cmd.nPose = 0;
+	Log(cmd.sId, "info", Format("activation pose 1 of %u:", (unsigned)cmd.aPoses.size()) + PoseText(cmd) + "; " + sNote);
+}
+
+void CTestBot::NextPose(Command& cmd, const std::string& sWhy)
+{
+	Log(cmd.sId, "info", Format("pose %d fails: ", cmd.nPose + 1) + sWhy);
+	cmd.aTriedPoses.push_back(cmd.aPoses[cmd.nPose].vFeet);
+	cmd.move = Mover();
+	cmd.nStage = 1;
+	cmd.fStageTime = Now();
+	cmd.nAimFlips = 0;
+	cmd.nAimAgain = 0;
+	cmd.bAimOn = false;
+	const size_t kMaxPoses = 6;
+	if (cmd.aTriedPoses.size() < kMaxPoses)
+	{
+		for (size_t i = (size_t)cmd.nPose + 1; i < cmd.aPoses.size(); ++i)
+		{
+			bool bNear = false;
+			for (size_t j = 0; j < cmd.aTriedPoses.size() && !bNear; ++j) bNear = FlatDist(cmd.aPoses[i].vFeet, cmd.aTriedPoses[j]) < 40.0f;
+			if (bNear) continue;
+			cmd.nPose = (int)i;
+			cmd.nApproach++;
+			Log(cmd.sId, "info", Format("activation pose %d of %u:", cmd.nPose + 1, (unsigned)cmd.aPoses.size()) + PoseText(cmd));
+			return;
+		}
+	}
+	Log(cmd.sId, "info", Format("no activation pose left after %u tries: walk at the object and aim with the sweep", (unsigned)cmd.aTriedPoses.size()));
+	cmd.nPose = -1;
+	cmd.nTries = 0;
+	cmd.nApproach++;
+}
+
+void CTestBot::UpdatePoseWalk(Command& cmd)
+{
+	const TestBotPose::Pose& pose = cmd.aPoses[cmd.nPose];
+	float fNow = Now();
+	LTVector vPos, vDims;
+	GetPlayerPos(vPos, vDims);
+	LTVector vFeet = vPos - LTVector(0.0f, vDims.y, 0.0f);
+	float fFlat = FlatDist(vFeet, pose.vFeet);
+	if (cmd.hTarget)
+	{
+		LTVector vNow;
+		g_pLTClient->GetObjectPos(cmd.hTarget, &vNow);
+		if (vNow.Dist(cmd.vTarget) > 24.0f)
+		{
+			Log(cmd.sId, "info", Format("the object moved %.0f: plan the poses again", vNow.Dist(cmd.vTarget)));
+			cmd.nApproach--;
+			PlanPoses(cmd);
+			return;
+		}
+	}
+	bool bAtPose = fFlat <= 14.0f && fabsf(vFeet.y - pose.vFeet.y) < 30.0f;
+	if (cmd.move.eState == Mover::kIdle)
+	{
+		if (bAtPose)
+		{
+			cmd.nStage = 2;
+			cmd.fStageTime = fNow;
+			cmd.nAimFlips = 0;
+			cmd.bAimOn = false;
+			return;
+		}
+		StartMove(cmd.move, pose.vFeet, 10.0f, Mover::kVolumes, false, true);
+		cmd.fPoseBest = fFlat;
+		cmd.fPoseBestTime = fNow;
+		return;
+	}
+	Mover::State eMove = UpdateMove(cmd.move);
+	if (eMove == Mover::kFailed)
+	{
+		NextPose(cmd, "the walk fails: " + cmd.move.sNote);
+		return;
+	}
+	if (eMove == Mover::kArrived)
+	{
+		if (fFlat > 24.0f)
+		{
+			NextPose(cmd, Format("the walk ends %.0f from the pose", fFlat));
+			return;
+		}
+		cmd.nStage = 2;
+		cmd.fStageTime = fNow;
+		cmd.nAimFlips = 0;
+		cmd.bAimOn = false;
+		return;
+	}
+	// Near the pose, a walk that turns back and forth and comes no nearer is an oscillation.
+	if (fFlat < cmd.fPoseBest - 8.0f)
+	{
+		cmd.fPoseBest = fFlat;
+		cmd.fPoseBestTime = fNow;
+	}
+	else if (fFlat < 160.0f && fNow - cmd.fPoseBestTime > 4.0f)
+	{
+		NextPose(cmd, Format("oscillation: no progress for 4 s at %.0f from the pose", fFlat));
+	}
+}
+
+void CTestBot::UpdatePoseAim(Command& cmd)
+{
+	const TestBotPose::Pose& pose = cmd.aPoses[cmd.nPose];
+	float fNow = Now();
+	float fAimTime = fNow - cmd.fStageTime;
+	CTargetMgr* pTargetMgr = g_pPlayerMgr->GetTargetMgr();
+	cmd.vAim = pose.vAim;
+	AimAt(cmd.vAim);
+	HOBJECT hTarget = pTargetMgr->GetTargetObject();
+	bool bOnTarget = hTarget && hTarget == cmd.hTarget;
+	if (hTarget && !bOnTarget && cmd.sClass != "BinaryBit" && pTargetMgr->CanActivateTarget()
+		&& !g_pGameClientShell->GetSFXMgr()->FindSpecialFX(SFX_CHARACTER_ID, hTarget))
+	{
+		LTVector vHit;
+		g_pLTClient->GetObjectPos(hTarget, &vHit);
+		bOnTarget = vHit.Dist(cmd.vTarget) <= cmd.vDims.Mag() + 24.0f;
+	}
+	if (fAimTime < 0.1f) return;
+	if (bOnTarget != cmd.bAimOn)
+	{
+		cmd.bAimOn = bOnTarget;
+		if (++cmd.nAimFlips >= 5)
+		{
+			NextPose(cmd, "oscillation: the reticle goes on and off the object");
+			return;
+		}
+	}
+	if (bOnTarget)
+	{
+		if (!pTargetMgr->IsTargetInRange())
+		{
+			NextPose(cmd, Format("the reticle targets the object at %.0f, out of the range", pTargetMgr->GetTargetRange()));
+			return;
+		}
+		cmd.nStage = 3;
+		cmd.hPress = hTarget;
+		cmd.fStageTime = fNow;
+		cmd.sValue = pTargetMgr->GetTargetString();
+		Log(cmd.sId, "info", Format("press after %.1f s of aim,", fAimTime) + PoseText(cmd));
+		return;
+	}
+	if (fAimTime > 1.0f)
+	{
+		NextPose(cmd, Format("the reticle targets %s after 1 s of aim", hTarget ? (pTargetMgr->GetTargetString()[0] ? pTargetMgr->GetTargetString() : "an object without a prompt") : "nothing"));
+	}
 }

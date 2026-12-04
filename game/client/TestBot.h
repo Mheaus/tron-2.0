@@ -3,6 +3,7 @@
 
 #include "ltbasetypes.h"
 #include "TestBotNav.h"
+#include "TestBotPose.h"
 #include <deque>
 #include <map>
 #include <string>
@@ -123,6 +124,15 @@ class CTestBot
 			std::string	sValue;
 			size_t		nMsgSeen;
 			std::vector<float>	aClauseTimes;	// wait-for enemy: the last time that each clause was true
+			std::vector<TestBotPose::Pose>	aPoses;	// use: the activation poses, best first
+			std::vector<LTVector>	aTriedPoses;	// use: the feet of the poses that failed
+			int			nPose;		// use: the pose of the walk; -1 without a pose plan, -2 before the plan
+			int			nApproach;	// use: the approaches (each pose, each stand of the aim sweep)
+			float		fPoseBest;	// use: the nearest flat distance to the pose, and the time when it last fell
+			float		fPoseBestTime;
+			int			nAimFlips;	// use: the changes of the reticle between on and off the target at a pose
+			bool		bAimOn;
+			int			nAimAgain;	// use: the presses that would go to another object
 			Mover		move;
 		};
 
@@ -339,6 +349,11 @@ class CTestBot
 		ExploreData	m_Explore;
 		Command		m_ExploreSub;
 		Status	UpdateExplore(Command& cmd, std::string& sResult);
+		void	PlanPoses(Command& cmd);
+		void	NextPose(Command& cmd, const std::string& sWhy);
+		void	UpdatePoseWalk(Command& cmd);
+		void	UpdatePoseAim(Command& cmd);
+		std::string	PoseText(const Command& cmd) const;
 		bool	ParseExplore(const std::string& sText, uint32& nNext);
 		int		ExploreVolumeAt(const LTVector& vFeet) const;
 		int		ExploreExpand(int nSeed);	// marks the volumes that the graph reaches from the seed; returns the new ones
