@@ -1,7 +1,7 @@
-// The OpenAL subset that runtime/sound/src/sys/openal/openal.cpp uses, for the browser build.
+// The OpenAL subset that engine/runtime/sound/src/sys/openal/openal.cpp uses, for the browser build.
 // The engine runs in a Worker, which has no AudioContext. The state and every read-back stay here;
 // the commands of one frame go to the page in one message (web_al_flush), where Web Audio plays them
-// (web/run/browser/audio.mjs). The page reports the end of a sound through a SharedArrayBuffer.
+// (platform/web/run/browser/audio.mjs). The page reports the end of a sound through a SharedArrayBuffer.
 #include <AL/al.h>
 #include <AL/alc.h>
 #include <emscripten.h>
@@ -18,7 +18,7 @@
 
 namespace {
 
-// Keep in step with OP in web/run/browser/audio.mjs.
+// Keep in step with OP in platform/web/run/browser/audio.mjs.
 enum Op {
 	kPlay = 1,
 	kStop = 2,

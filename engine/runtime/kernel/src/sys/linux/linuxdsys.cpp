@@ -68,7 +68,7 @@ namespace
         const char *pFormat;
     };
 
-    // The English strings of runtime/winbuild/ltmsg/Lang/EN/ltmsg.rc, with printf arguments.
+    // The English strings of engine/runtime/winbuild/ltmsg/Lang/EN/ltmsg.rc, with printf arguments.
     const ErrorFormat g_ErrorFormats[] =
     {
         { LT_SERVERERROR,             "Server error: %s." },

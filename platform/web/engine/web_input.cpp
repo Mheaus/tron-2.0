@@ -1,4 +1,4 @@
-// Input from the page. The page writes events into a SharedArrayBuffer ring (web/run/browser/input.mjs),
+// Input from the page. The page writes events into a SharedArrayBuffer ring (platform/web/run/browser/input.mjs),
 // and the Worker drains it once per frame into SDL's event queue. The engine then reads SDL as on Linux.
 #include "web_input.h"
 
@@ -19,7 +19,7 @@ extern "C" void SDL_SetKeymap(int start, const SDL_Keycode *keys, int length, SD
 
 namespace {
 
-// Keep in step with EVENT in web/run/browser/input.mjs.
+// Keep in step with EVENT in platform/web/run/browser/input.mjs.
 enum WebEventType : int32_t {
 	kKeyDown = 1,
 	kKeyUp = 2,
