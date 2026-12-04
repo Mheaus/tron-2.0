@@ -398,7 +398,14 @@ check_files() {
     "$here/check-retail.sh" "$retail_sha256" "${archives[@]}"
   fi
   say "build machine path check"
-  strings=(-s "$HOME" -s "$(id -un)" -s "$root")
+  strings=(-s "$HOME" -s "$root")
+  if [ "${GITHUB_ACTIONS:-}" = true ] && [ "$(id -un)" = runner ]; then
+    # Emscripten code holds "MainLoop.runner". The home folders of the runners cover their user name.
+    say "GitHub runner: the check looks for /home/runner and /Users/runner, not for the user name runner"
+    strings+=(-s /home/runner -s /Users/runner)
+  else
+    strings+=(-s "$(id -un)")
+  fi
   for build in "$macos_build" "$(linux_build x86_64)" "$(linux_build arm64)" "$(appimage_build x86_64)" "$(appimage_build arm64)"; do
     [ ! -d "$build" ] || strings+=(-s "$(cd "$build" && pwd -P)")
   done

@@ -46,8 +46,6 @@ jobs:
       - name: Release notes, SHA256SUMS, retail and path checks
         env:
           RELEASE_STEP: finish
-          # The macOS archive comes from a runner with another home folder.
-          RELEASE_PATH_STRINGS: /Users/runner /home/runner
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends squashfs-tools >/dev/null
           tools/release/make-release.sh "$VERSION"
