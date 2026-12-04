@@ -88,6 +88,16 @@ class CLightCycleClientMgr
 		// behind the cycle. aRiders gets the rider heads.
 		void	GetPlanWalls(float fRiderTime, float fOwnSkip, std::vector<LCPlanWall>& aWalls, std::vector<LCPlanRider>& aRiders, const CLightCyclePlanner& planner);
 		bool	IsDebug() const { return m_bDebug; }
+		// The test autopilot (LightCycleArena): the cycles that ride (head, flat heading, local or not) and the walls as point
+		// lists (the trails that do not derez, the loose walls).
+		struct ArenaCycle
+		{
+			uint16		nId;
+			LTVector	vHead;
+			LTVector	vDir;
+			bool		bLocal;
+		};
+		void	GetArenaInfo(std::vector<ArenaCycle>& aCycles, std::vector< std::vector<LTVector> >& aWalls) const;
 
 	private :
 

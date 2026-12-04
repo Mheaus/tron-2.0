@@ -657,6 +657,50 @@ void CLightCycleClientMgr::GetPlanWalls(float fRiderTime, float fOwnSkip, std::v
 	}
 }
 
+void CLightCycleClientMgr::GetArenaInfo(std::vector<ArenaCycle>& aCycles, std::vector< std::vector<LTVector> >& aWalls) const
+{
+	aCycles.clear();
+	aWalls.clear();
+	std::vector<LTVector> aPoints;
+	for (uint32 i = 0; i < m_Cyclists.size(); i++)
+	{
+		const Cyclist* pCyclist = m_Cyclists[i];
+		const CLightCycleTrail& trail = pCyclist->Trail;
+		if (!trail.IsEmpty() && !trail.IsDerezzing())
+		{
+			GetTrailPoints(trail, aPoints);
+			aWalls.push_back(aPoints);
+		}
+		if (pCyclist->bCrashed || !pCyclist->hObject) continue;
+		ArenaCycle cycle;
+		cycle.nId = pCyclist->nId;
+		cycle.bLocal = pCyclist->bLocal;
+		if (pCyclist->bLocal) cycle.vHead = GetLocalFloorPoint();
+		else g_pLTClient->GetObjectPos(pCyclist->hObject, &cycle.vHead);
+		cycle.vDir = LTVector(0.0f, 0.0f, 0.0f);
+		if (aWalls.size() && !trail.IsEmpty() && !trail.IsDerezzing())
+		{
+			const std::vector<LTVector>& aTrail = aWalls.back();
+			for (size_t k = aTrail.size(); k >= 2 && cycle.vDir.MagSqr() < 1.0f; k--) cycle.vDir = aTrail[k - 1] - aTrail[k - 2];
+		}
+		if (cycle.vDir.MagSqr() < 1.0f)
+		{
+			LTRotation rRot;
+			g_pLTClient->GetObjectRotation(pCyclist->hObject, &rRot);
+			cycle.vDir = rRot.Forward();
+		}
+		cycle.vDir.y = 0.0f;
+		aCycles.push_back(cycle);
+	}
+	for (uint32 w = 0; w < m_LooseWalls.GetNumWalls(); w++)
+	{
+		const CLightCycleTrail& trail = m_LooseWalls.GetWall(w).Trail;
+		if (trail.IsGone(g_pLTClient->GetTime())) continue;
+		GetTrailPoints(trail, aPoints);
+		aWalls.push_back(aPoints);
+	}
+}
+
 float CLightCycleClientMgr::SenseLocal(const LTVector& vDir, float fDist) const
 {
 	LTVector vFrom = GetLocalFloorPoint();
