@@ -25,7 +25,10 @@
 #   RELEASE_TARGETS      the archives to make (default: "macos-arm64 linux-x86_64 linux-arm64 appimage-x86_64
 #                        appimage-arm64 web")
 #   MACOS_BUILD          the macOS build dir (build-macos-release)
-#   MACOS_MIN            the oldest macOS that the app supports (26.0, as the Homebrew libraries that it holds)
+#   MACOS_MIN            the oldest macOS that the app supports (15.0). Every Mach-O of the app must have this
+#                        minos, the Homebrew libraries too. The CI release meets it (Homebrew of the macos-15
+#                        runner). Homebrew built on a newer Mac gives a newer minos: use MACOS_MIN=<that version>
+#                        for a local test package only.
 #   LINUX_X86_64_BUILD, LINUX_ARM64_BUILD        the Linux build dirs (build-tron, build-tron-arm64)
 #   APPIMAGE_X86_64_BUILD, APPIMAGE_ARM64_BUILD  the AppImage build dirs (build-appimage, build-appimage-arm64)
 #   LINUX_IMAGE_X86_64, LINUX_IMAGE_ARM64        the images of docker/linux (lithtech-tron-build, lithtech-tron-build:arm64)
@@ -44,7 +47,7 @@ here="$root/tools/release"
 cd "$root"
 step=${RELEASE_STEP:-all}
 macos_build=${MACOS_BUILD:-build-macos-release}
-macos_min=${MACOS_MIN:-26.0}
+macos_min=${MACOS_MIN:-15.0}
 web_volume=${WEB_BUILD_VOLUME:-web-engine-build}
 retail_sha256=${RETAIL_SHA256:-$here/retail-sha256.txt}
 targets=${RELEASE_TARGETS:-macos-arm64 linux-x86_64 linux-arm64 appimage-x86_64 appimage-arm64 web}
@@ -292,11 +295,16 @@ make_macos() {
   done
 
   minos=11.0
+  local newer=()
   for f in "$macos"/Lithtech "$macos"/*.dylib "$res"/game/*.so "$res"/game/Game/*; do
     m=$(macho_minos "$f")
     [ -n "$m" ] || die "no minimum macOS version in $f"
     [ "$(printf '%s\n%s\n' "$minos" "$m" | sort -V | tail -1)" = "$minos" ] || minos=$m
+    [ "$(printf '%s\n%s\n' "$macos_min" "$m" | sort -V | tail -1)" = "$macos_min" ] || newer+=("$(basename "$f") ($m)")
   done
+  if [ ${#newer[@]} -gt 0 ]; then
+    die "these files need a macOS newer than $macos_min: ${newer[*]}. Homebrew libraries built on this Mac follow its macOS: the official macOS app comes from the release workflow, or set MACOS_MIN=$minos for a local test package"
+  fi
   [ "$minos" = "$macos_min" ] || die "the app needs macOS $minos, not $macos_min: build $macos_build with MACOS_MIN"
   echo "$minos" > "$meta/macos-minos"
   say "macOS: minimum version $minos"

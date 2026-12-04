@@ -92,7 +92,11 @@ are in `.github/workflows/build.yml`. A new push cancels the run of the same bra
 `.github/workflows/release.yml` runs on a pushed tag `v*`, or by hand (Actions → Release → Run workflow, with a
 version). It runs the same build jobs, then `make-release.sh` with `RELEASE_STEP=finish` (release notes, `SHA256SUMS`,
 the checks of all files), and uploads everything to a **draft** release. Publish the draft by hand.
-The macOS app of the workflow needs macOS 15 or later (the Homebrew libraries of the `macos-15` runner).
+The macOS app needs macOS 15 or later. CMake builds for macOS 15 by default (`CMAKE_OSX_DEPLOYMENT_TARGET`, FFmpeg
+too), and the Homebrew libraries of the `macos-15` runner have the same floor. Homebrew on a newer Mac builds its
+libraries for that Mac (nanobrew on macOS 26 gives SDL2, SDL3, OpenAL Soft and mpg123 with minos 26.0):
+`make-release.sh` then stops and names them. The official macOS app comes from the release workflow;
+`MACOS_MIN=26.0` makes a local test package.
 
 The retail hash list changes only with the retail files: `tools/release/retail-sha256.sh ~/games/tron2 >
 tools/release/retail-sha256.txt`. It holds hashes only, no file names.

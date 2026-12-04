@@ -41,7 +41,7 @@ sha256sum -c SHA256SUMS --ignore-missing        # Linux
 
 ### macOS release
 
-`tron2-<version>-macos-arm64.zip` holds `Tron.app`, for Apple Silicon Macs with macOS 26 or later.
+`tron2-<version>-macos-arm64.zip` holds `Tron.app`, for Apple Silicon Macs with macOS 15 or later.
 
 1. Unzip the archive. Move `Tron.app` from the folder `tron2-<version>-macos-arm64` to `Applications`.
 2. The app is not signed by Apple, so macOS stops it at the first start ("Apple could not verify…").
