@@ -9,3 +9,5 @@
 # Retail game data never goes into the repository.
 Rez
 *.REZ
+# Release archives (tools/release/make-release.sh)
+/dist/
