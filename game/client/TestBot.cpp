@@ -3495,7 +3495,6 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		const float fRidden = fNow - cmd.fStageTime;
 		if (cmd.fValue > 0.0f && fRidden >= cmd.fValue && cycles.IsLocalRiding() && !cycles.IsLocalCrashed())
 		{
-			// The autopilot keeps the cycle on its way: the cycle does not stop at the end of the command.
 			sResult = Format("rode %.0f s without a crash", fRidden);
 			return kOk;
 		}
