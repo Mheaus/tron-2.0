@@ -2,6 +2,8 @@
 // Drive the Tron test bot (LT_TESTBOT) with a script of commands and wait for the result of each one.
 //
 // usage: testbot.mjs [options] <script.txt>
+//   A script with a header of "@" lines is a sandbox scenario (docs/sandbox.md): the driver builds or derives
+//   its world, mounts the folder and starts the world, then runs "wait-for playing" before the script.
 //   --rundir <dir>     the run dir of the game (default: LT_RUNDIR, else build-macos/rundir of this repository)
 //   --out <dir>        the directory of the logs (default: /tmp/testbot-<script name>)
 //   --world <name>     start this world of retailsingleplayer, for example m01-01, or a world path with a "/"
