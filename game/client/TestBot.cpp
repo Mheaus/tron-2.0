@@ -99,6 +99,9 @@ namespace
 	const float kLineHoldMax		= 2.0f;		// the longest hold of the throws for a line that the server sees as not clear
 	const float kGuardQuiet		= 3.0f;		// a fight without chase ends after this time with nothing that can shoot the player
 	const float kGuardNoTarget		= 10.0f;	// a fight without chase ends after this time without a target
+	const float kShooterChaseTime	= 12.0f;	// a fight without chase walks this long to a shooter that it cannot target
+	const int kShooterChases		= 2;
+	const float kGuardHurtRadius	= 5000.0f;	// the guard looks this far for the AI that hurt the player
 	const float kNoLineCover		= 4.0f;		// an enemy that can shoot the player this long without a line of fire back: take cover
 	const float kNoLineFinderCover	= 1.5f;		// the same for a Finder that hits the player
 	const char* const kWeaponClassNames[] = { "none", "disc: block", "area: no block, keep moving", "hitscan: break the line of sight", "melee: keep away", "projectile: dodge" };
@@ -482,7 +485,7 @@ void CTestBot::UpdateGuard()
 		uint32 nLost = bHurt ? m_nGuardHealth - nHealth : 0;
 		m_nGuardHealth = nHealth;
 		std::string sDamager;
-		std::set<std::string> setEnemies;
+		std::map<std::string, float> mapEnemyDist;
 		while (std::getline(in, sLine))
 		{
 			char szName[128] = "";
@@ -496,11 +499,11 @@ void CTestBot::UpdateGuard()
 			LTVector vPos, vVel;
 			float fHalf = 0.0f, fDist = 0.0f;
 			int nLos = 0, nTargets = 0, nShoot = 0;
-			if (sscanf(sLine.c_str(), "E %127s %f %f %f", szName, &vPos.x, &vPos.y, &vPos.z) == 4) setEnemies.insert(szName);
-			if (sShooter.empty() && sscanf(sLine.c_str(), "E %127s %f %f %f %f %f %f %f %f %d %d %d", szName, &vPos.x, &vPos.y, &vPos.z, &vVel.x, &vVel.y, &vVel.z,
-				&fHalf, &fDist, &nLos, &nTargets, &nShoot) == 12 && nShoot && fDist < m_fGuardRadius)
+			if (sscanf(sLine.c_str(), "E %127s %f %f %f %f %f %f %f %f %d %d %d", szName, &vPos.x, &vPos.y, &vPos.z, &vVel.x, &vVel.y, &vVel.z,
+				&fHalf, &fDist, &nLos, &nTargets, &nShoot) == 12)
 			{
-				sShooter = Format("%s at %.0f", szName, fDist);
+				mapEnemyDist[szName] = fDist;
+				if (sShooter.empty() && nShoot && fDist < m_fGuardRadius) sShooter = Format("%s at %.0f", szName, fDist);
 			}
 			float fHealth = 0.0f;
 			int nSees = 0;
@@ -512,10 +515,14 @@ void CTestBot::UpdateGuard()
 				if (vPos.Dist(vPlayer) < m_fGuardRadius) sShooter = Format("the Finder %s at %.0f", szName, vPos.Dist(vPlayer));
 			}
 		}
-		// An enemy that hurts the player ends the quiet time after a guard fight, also if the server says that it cannot shoot.
-		if (!sDamager.empty() && setEnemies.count(sDamager))
+		// An enemy that hurts the player ends the quiet time after a guard fight, also if the server says that it cannot shoot,
+		// and also from beyond the guard radius (an IC disc flies 5000): the fight radius then takes it in.
+		float fFightRadius = m_fGuardRadius;
+		if (!sDamager.empty() && mapEnemyDist.count(sDamager))
 		{
-			if (sShooter.empty()) sShooter = sDamager + " hurt the player";
+			float fDamagerDist = mapEnemyDist[sDamager];
+			if (sShooter.empty()) sShooter = Format("%s at %.0f hurt the player", sDamager.c_str(), fDamagerDist);
+			if (fDamagerDist + 200.0f > fFightRadius) fFightRadius = fDamagerDist + 200.0f;
 			m_fGuardQuietUntil = Now();
 		}
 		if (!sShooter.empty() && Now() >= m_fGuardQuietUntil)
@@ -523,7 +530,7 @@ void CTestBot::UpdateGuard()
 			m_GuardCmd = Command();
 			m_GuardCmd.sId = m_Current.sId + "g";
 			m_GuardCmd.sVerb = "fight";
-			m_GuardCmd.aArgs.push_back(Format("%.0f", m_fGuardRadius));
+			m_GuardCmd.aArgs.push_back(Format("%.0f", fFightRadius));
 			m_GuardCmd.aArgs.push_back("nochase");
 			m_GuardCmd.aArgs.push_back("minhealth");
 			m_GuardCmd.aArgs.push_back("10");
@@ -538,7 +545,7 @@ void CTestBot::UpdateGuard()
 	}
 	if (!m_nGuardRequest && Now() - m_fGuardPoll >= 0.25f)
 	{
-		m_nGuardRequest = SendRequest(Format("threats %.0f", m_fGuardRadius));
+		m_nGuardRequest = SendRequest(Format("threats %.0f", LTMAX(m_fGuardRadius, kGuardHurtRadius)));
 		m_fGuardPoll = Now();
 	}
 }
@@ -4093,6 +4100,9 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		m_Fight.fStrafeFor = 2.0f;
 		m_Fight.fLineHeldSince = -1.0f;
 		m_Fight.fLineTime = m_Fight.fLineAsked = m_Fight.fLastLineHeld = -100.0f;
+		m_Fight.fShooterChaseUntil = -100.0f;
+		m_Fight.nShooterChases = 0;
+		m_Fight.sShooterChase.clear();
 	}
 	if (g_pPlayerStats->GetHealth() < m_Fight.nLastHealthPoints)
 	{
@@ -4403,10 +4413,38 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 	}
 	// An AI at the edge of its sight can shoot the player in turn with no line of fire back: the walk goes on.
 	if (hBest || bFinderTarget) m_Fight.fLastTarget = fNow;
-	if (!bChase && !m_Fight.bRetreat && fNow - m_Fight.fLastTarget > kGuardNoTarget)
+	// An enemy that can still shoot the player keeps the fight: the walk would go on under its fire. The fight walks
+	// toward the nearest shooter until it is a target, at most kShooterChaseTime and kShooterChases times.
+	const ThreatInfo* pShooter = LTNULL;
+	for (size_t t = 0; t < m_Fight.aEnemies.size(); ++t)
 	{
-		sResult = Format("no target for %.0f s (%d enemies on the server; %s)", kGuardNoTarget, nServerEnemies, sCounts.c_str());
-		return kOk;
+		const ThreatInfo& e = m_Fight.aEnemies[t];
+		if (e.fDist > fRadius || e.bStuckBlock || !e.bCanShoot) continue;
+		if (!pShooter || e.fDist < pShooter->fDist) pShooter = &e;
+	}
+	if (fNow >= m_Fight.fShooterChaseUntil && m_Fight.fShooterChaseUntil > 0.0f)
+	{
+		Log(cmd.sId, "info", Format("the walk to %s ends after %.0f s without a line of fire", m_Fight.sShooterChase.c_str(), kShooterChaseTime));
+		m_Fight.fShooterChaseUntil = -100.0f;
+		cmd.move.eState = Mover::kIdle;
+	}
+	if (!bChase && !m_Fight.bRetreat && fNow - m_Fight.fLastTarget > kGuardNoTarget && m_Fight.fShooterChaseUntil < 0.0f)
+	{
+		if (pShooter && m_Fight.nShooterChases < kShooterChases)
+		{
+			m_Fight.nShooterChases++;
+			m_Fight.fShooterChaseUntil = fNow + kShooterChaseTime;
+			m_Fight.sShooterChase = pShooter->sName;
+			m_Fight.fLastTarget = fNow;
+			cmd.move.eState = Mover::kIdle;
+			Log(cmd.sId, "info", Format("no target for %.0f s, but %s at %.0f can shoot the player: walk to it for a line of fire (%.0f s at most, try %d)",
+				kGuardNoTarget, pShooter->sName.c_str(), pShooter->fDist, kShooterChaseTime, m_Fight.nShooterChases));
+		}
+		else
+		{
+			sResult = Format("no target for %.0f s (%d enemies on the server, %d can shoot; %s)", kGuardNoTarget, nServerEnemies, nShooters, sCounts.c_str());
+			return kOk;
+		}
 	}
 
 	// The defence comes first: block a projectile with the disc, else step aside.
@@ -4896,12 +4934,25 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 	}
 
 	// The client lists only the characters near it. The server lists each hostile AI: walk to the nearest one.
-	if (pNearest && bChase && fNow >= m_Fight.fNoChaseUntil)
+	const ThreatInfo* pChase = bChase ? pNearest : LTNULL;
+	if (!bChase && m_Fight.fShooterChaseUntil > fNow)
+	{
+		for (size_t t = 0; t < m_Fight.aEnemies.size(); ++t)
+		{
+			if (m_Fight.aEnemies[t].sName == m_Fight.sShooterChase) pChase = &m_Fight.aEnemies[t];
+		}
+		if (!pChase)
+		{
+			Log(cmd.sId, "info", Format("%s is gone: the walk to it ends", m_Fight.sShooterChase.c_str()));
+			m_Fight.fShooterChaseUntil = -100.0f;
+		}
+	}
+	if (pChase && fNow >= m_Fight.fNoChaseUntil)
 	{
 		if (cmd.move.eState == Mover::kIdle || cmd.move.eState == Mover::kFailed || cmd.move.eState == Mover::kArrived
-			|| cmd.move.vGoal.Dist(pNearest->vPos) > 200.0f)
+			|| cmd.move.vGoal.Dist(pChase->vPos) > 200.0f)
 		{
-			StartMove(cmd.move, pNearest->vPos, 150.0f, Mover::kVolumes, false, false);
+			StartMove(cmd.move, pChase->vPos, 150.0f, Mover::kVolumes, false, false);
 		}
 		if (UpdateMove(cmd.move) == Mover::kFailed)
 		{
