@@ -595,6 +595,79 @@ namespace
 			SendReply(hClient, nId, true, LTNULL, sOut);
 			return;
 		}
+		if (sVerb == "explore")
+		{
+			// explore <first volume>: the AI volume graph and the objects that a walk can use, for the explore command.
+			// "V <index> <min> <max> <neighbor indices>", then "O <class> <name> <pos> <dims> <a> <b>" (a core dump: items and
+			// health; a patch routine: health and energy; a switch: its permission sets and 1 if the player has them).
+			// "M <next index>" ends a page that the reply size cuts.
+			int nFirst = atoi(szArgs);
+			std::vector<PathVolume> aVolumes;
+			std::map<AIVolume*, int> mapIndex;
+			GetVolumes(aVolumes, mapIndex);
+			const size_t kPageLimit = kTestBotMaxText - 2048;
+			for (size_t i = (size_t)LTMAX(nFirst, 0); i < aVolumes.size(); ++i)
+			{
+				if (sOut.size() > kPageLimit)
+				{
+					AppendF(sOut, "M %u\n", (unsigned)i);
+					SendReply(hClient, nId, true, LTNULL, sOut);
+					return;
+				}
+				const PathVolume& vol = aVolumes[i];
+				AppendF(sOut, "V %u %.0f %.0f %.0f %.0f %.0f %.0f", (unsigned)i, vol.vMin.x, vol.vMin.y, vol.vMin.z, vol.vMax.x, vol.vMax.y, vol.vMax.z);
+				for (uint32 n = 0; n < vol.pVolume->GetNumNeighbors(); ++n)
+				{
+					AIVolumeNeighbor* pNeighbor = vol.pVolume->GetNeighborByIndex(n);
+					std::map<AIVolume*, int>::const_iterator it = pNeighbor ? mapIndex.find(pNeighbor->GetVolume()) : mapIndex.end();
+					if (it != mapIndex.end()) AppendF(sOut, " %d", it->second);
+				}
+				sOut += "\n";
+			}
+			static HCLASS s_hSwitch = g_pLTServer->GetClass("Switch");
+			static HCLASS s_hExit = g_pLTServer->GetClass("ExitTrigger");
+			for (int nList = 0; nList < 2 && pPlayer; ++nList)
+			{
+				HOBJECT hObj = LTNULL;
+				while ((hObj = (nList == 0 ? g_pLTServer->GetNextObject(hObj) : g_pLTServer->GetNextInactiveObject(hObj))) != LTNULL)
+				{
+					HCLASS hClass = g_pLTServer->GetObjectClass(hObj);
+					std::string sClass = GetClass(hObj);
+					int nA = 0, nB = 0;
+					if (sClass == "CoreDump")
+					{
+						CoreDump* pDump = (CoreDump*)g_pLTServer->HandleToObject(hObj);
+						if (!pDump) continue;
+						nA = pDump->GetNumItems();
+						nB = (int)pDump->GetHitPoints();
+					}
+					else if (sClass == "PatchRoutine")
+					{
+						PatchRoutine* pPatch = (PatchRoutine*)g_pLTServer->HandleToObject(hObj);
+						if (!pPatch) continue;
+						nA = pPatch->GetHealth();
+						nB = pPatch->GetEnergy();
+					}
+					else if (s_hSwitch && g_pLTServer->IsKindOf(hClass, s_hSwitch))
+					{
+						nA = ((ActiveWorldModel*)g_pLTServer->HandleToObject(hObj))->GetPermissionSets();
+						nB = (pPlayer->GetPermissionSet() & nA) == nA ? 1 : 0;
+					}
+					else if (!(s_hExit && g_pLTServer->IsKindOf(hClass, s_hExit)) && sClass != "ArchiveBin")
+					{
+						continue;
+					}
+					if (sOut.size() > kTestBotMaxText - 256) break;
+					LTVector vPos, vDims;
+					g_pLTServer->GetObjectPos(hObj, &vPos);
+					g_pPhysicsLT->GetObjectDims(hObj, &vDims);
+					AppendF(sOut, "O %s %s %.0f %.0f %.0f %.0f %.0f %.0f %d %d\n", (s_hExit && g_pLTServer->IsKindOf(hClass, s_hExit)) ? "ExitTrigger" : sClass.c_str(),
+						GetName(hObj).empty() ? "-" : GetName(hObj).c_str(), vPos.x, vPos.y, vPos.z, vDims.x, vDims.y, vDims.z, nA, nB);
+				}
+			}
+			SendReply(hClient, nId, true, LTNULL, sOut);
+			return;
+		}
 		if (sVerb == "state")
 		{
 			float fRadius = (float)atof(szArgs);

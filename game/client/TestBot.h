@@ -303,6 +303,44 @@ class CTestBot
 		FightData	m_Fight;
 		float		m_fAreaKeepMax;	// the most that this fight backs off from an area damage projectile (fight areakeep <units>)
 		bool		m_bLeadRelease;	// fight lead flight: the lead covers the flight only, not the release delay
+		// explore: the AI volume graph of the level, the objects that the walk can use, and what the walk did.
+		struct ExploreVolume
+		{
+			LTVector	vMin, vMax;
+			std::vector<int>	aNeighbors;
+			bool		bReachable, bVisited, bExit;
+			int			nFails;
+		};
+		struct ExploreObject
+		{
+			std::string	sClass, sName;
+			LTVector	vPos, vDims;
+			int			nA, nB;		// see the "explore" request of the server
+			int			nTries;
+			bool		bUsed;
+		};
+		struct ExploreData
+		{
+			std::string	sWorld;		// the world of the graph: a load of another world asks for it again
+			std::vector<ExploreVolume>	aVolumes;
+			std::vector<ExploreObject>	aObjects;
+			bool		bLoaded;
+			int			nTarget;	// the volume of the walk, or -1
+			int			nStart;		// the volume where the reachable set starts
+			bool		bSub;		// a "use" runs in sub
+			int			nSubObject;
+			int			nSubs;
+			std::vector<std::string>	aUsed, aFailed;
+			std::string	sObjectivesStart;
+			std::map<std::string, int>	mapTalks;	// the talks that the walk started with each character
+		};
+		ExploreData	m_Explore;
+		Command		m_ExploreSub;
+		Status	UpdateExplore(Command& cmd, std::string& sResult);
+		bool	ParseExplore(const std::string& sText, uint32& nNext);
+		int		ExploreVolumeAt(const LTVector& vFeet) const;
+		int		ExploreExpand(int nSeed);	// marks the volumes that the graph reaches from the seed; returns the new ones
+		std::string	ExploreReport() const;
 		Status	UpdateFight(Command& cmd, std::string& sResult);
 		Status	UpdateFightStep(Command& cmd, std::string& sResult);
 		bool	ThrowPending(class CClientWeaponDisc* pDisc);

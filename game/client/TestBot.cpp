@@ -465,9 +465,10 @@ void CTestBot::UpdateHurtLog()
 void CTestBot::UpdateGuard()
 {
 	const std::string& v = m_Current.sVerb;
-	bool bWalk = v == "goto" || v == "enter" || v == "use" || v == "talk" || v == "download";
+	bool bWalk = v == "goto" || v == "enter" || v == "use" || v == "talk" || v == "download" || v == "explore";
 	// A guard fight starts the walk again: a take of items in an open window must end first.
 	if (v == "use" && m_Current.nStage == 7) bWalk = false;
+	if (v == "explore" && m_Explore.bSub && m_ExploreSub.nStage == 7) bWalk = false;
 	if (!m_bGuard || m_bGuardFight || !bWalk || !IsPlaying() || g_pPlayerMgr->IsPlayerDead())
 	{
 		m_nGuardRequest = 0;
@@ -1642,6 +1643,10 @@ void CTestBot::StartCommand(Command& cmd)
 	else if (v == "fight")
 	{
 		cmd.fTimeout = LTMAX(cmd.fTimeout, 180.0f);
+	}
+	else if (v == "explore")
+	{
+		cmd.fTimeout = LTMAX(cmd.fTimeout, 900.0f);
 	}
 	else if (v == "newgame")
 	{
@@ -3009,6 +3014,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		return kOk;
 	}
 	if (v == "fight") return UpdateFight(cmd, sResult);
+	if (v == "explore") return UpdateExplore(cmd, sResult);
 	if (v == "wait-for")
 	{
 		std::string sKind = a.empty() ? "" : Lower(a[0]);
@@ -5303,4 +5309,409 @@ bool CTestBot::HasDisc() const
 		if (w && !strcmp(w->szName, "Disc") && g_pPlayerStats->HaveWeapon((uint8)i) && g_pTronPlayerStats->IsWeaponAvailable((uint8)i)) return true;
 	}
 	return false;
+}
+
+bool CTestBot::ParseExplore(const std::string& sText, uint32& nNext)
+{
+	nNext = 0;
+	std::istringstream in(sText);
+	std::string sLine;
+	while (std::getline(in, sLine))
+	{
+		if (sLine.size() < 2) continue;
+		if (sLine[0] == 'M')
+		{
+			nNext = (uint32)atoi(sLine.c_str() + 2);
+		}
+		else if (sLine[0] == 'V')
+		{
+			std::istringstream vin(sLine.substr(2));
+			unsigned nIndex = 0;
+			ExploreVolume vol;
+			vin >> nIndex >> vol.vMin.x >> vol.vMin.y >> vol.vMin.z >> vol.vMax.x >> vol.vMax.y >> vol.vMax.z;
+			int nNeighbor = 0;
+			while (vin >> nNeighbor) vol.aNeighbors.push_back(nNeighbor);
+			vol.bReachable = vol.bVisited = vol.bExit = false;
+			vol.nFails = 0;
+			if (nIndex != m_Explore.aVolumes.size()) return false;
+			m_Explore.aVolumes.push_back(vol);
+		}
+		else if (sLine[0] == 'O')
+		{
+			char szClass[64] = "", szName[128] = "";
+			ExploreObject obj;
+			if (sscanf(sLine.c_str(), "O %63s %127s %f %f %f %f %f %f %d %d", szClass, szName, &obj.vPos.x, &obj.vPos.y, &obj.vPos.z,
+				&obj.vDims.x, &obj.vDims.y, &obj.vDims.z, &obj.nA, &obj.nB) != 10) continue;
+			obj.sClass = szClass;
+			obj.sName = szName;
+			obj.nTries = 0;
+			obj.bUsed = false;
+			m_Explore.aObjects.push_back(obj);
+		}
+	}
+	return true;
+}
+
+int CTestBot::ExploreExpand(int nSeed)
+{
+	if (nSeed < 0 || m_Explore.aVolumes[nSeed].bReachable) return 0;
+	int nNew = 1;
+	m_Explore.aVolumes[nSeed].bReachable = true;
+	std::deque<int> aOpen(1, nSeed);
+	while (!aOpen.empty())
+	{
+		int n = aOpen.front();
+		aOpen.pop_front();
+		const std::vector<int>& aNext = m_Explore.aVolumes[n].aNeighbors;
+		for (size_t k = 0; k < aNext.size(); ++k)
+		{
+			if (aNext[k] < 0 || aNext[k] >= (int)m_Explore.aVolumes.size() || m_Explore.aVolumes[aNext[k]].bReachable) continue;
+			m_Explore.aVolumes[aNext[k]].bReachable = true;
+			nNew++;
+			aOpen.push_back(aNext[k]);
+		}
+	}
+	return nNew;
+}
+
+int CTestBot::ExploreVolumeAt(const LTVector& vFeet) const
+{
+	for (size_t i = 0; i < m_Explore.aVolumes.size(); ++i)
+	{
+		const ExploreVolume& vol = m_Explore.aVolumes[i];
+		if (vFeet.x >= vol.vMin.x && vFeet.x <= vol.vMax.x && vFeet.z >= vol.vMin.z && vFeet.z <= vol.vMax.z
+			&& vFeet.y >= vol.vMin.y - 24.0f && vFeet.y <= vol.vMax.y + 24.0f)
+			return (int)i;
+	}
+	return -1;
+}
+
+std::string CTestBot::ExploreReport() const
+{
+	int nReachable = 0, nVisited = 0, nExit = 0, nOff = 0;
+	std::string sFailed;
+	int nFailed = 0;
+	for (size_t i = 0; i < m_Explore.aVolumes.size(); ++i)
+	{
+		const ExploreVolume& vol = m_Explore.aVolumes[i];
+		if (vol.bExit) nExit++;
+		if (!vol.bReachable) nOff++;
+		if (!vol.bReachable || vol.bExit) continue;
+		nReachable++;
+		if (vol.bVisited) nVisited++;
+		else if (vol.nFails > 0 && ++nFailed <= 12)
+			sFailed += Format("%s%u (%.0f %.0f %.0f)", sFailed.empty() ? "" : ", ", (unsigned)i, (vol.vMin.x + vol.vMax.x) / 2.0f, vol.vMax.y, (vol.vMin.z + vol.vMax.z) / 2.0f);
+	}
+	std::string sNotUsed;
+	for (size_t i = 0; i < m_Explore.aObjects.size(); ++i)
+	{
+		const ExploreObject& obj = m_Explore.aObjects[i];
+		if (obj.bUsed || obj.sClass == "ExitTrigger") continue;
+		if (obj.sClass == "CoreDump" && obj.nA == 0 && obj.nB == 0) continue;
+		sNotUsed += (sNotUsed.empty() ? "" : ", ") + obj.sName + (obj.sClass == "ArchiveBin" ? " (bin)" : obj.nTries ? " (failed)" : "");
+	}
+	std::string sUsed;
+	for (size_t i = 0; i < m_Explore.aUsed.size(); ++i) sUsed += (i ? ", " : "") + m_Explore.aUsed[i];
+	return Format("visited %d of %d reachable volumes (%u in the level, %d exit, %d not reachable on the graph from volume %d); %d volumes failed%s%s; used: %s; not used: %s",
+		nVisited, nReachable, (unsigned)m_Explore.aVolumes.size(), nExit, nOff, m_Explore.nStart, nFailed, nFailed ? ": " : "", sFailed.c_str(),
+		sUsed.empty() ? "-" : sUsed.c_str(), sNotUsed.empty() ? "-" : sNotUsed.c_str());
+}
+
+// explore [radius <r>] [nouse]: walks the level alone. It visits each AI volume that the volume graph reaches from the player,
+// the nearest first, and uses the switches, core dumps and patch routines on its way. It never walks into a volume of an
+// ExitTrigger. It ends when no volume is left, when the world changes, or at the timeout.
+CTestBot::Status CTestBot::UpdateExplore(Command& cmd, std::string& sResult)
+{
+	const std::vector<std::string>& a = cmd.aArgs;
+	float fRadius = -1.0f;
+	bool bUse = true;
+	for (size_t i = 0; i < a.size(); ++i)
+	{
+		if (Lower(a[i]) == "radius" && i + 1 < a.size()) fRadius = (float)atof(a[i + 1].c_str());
+		if (Lower(a[i]) == "nouse") bUse = false;
+	}
+	const char* szWorld = g_pMissionMgr->GetCurrentWorldName();
+	std::string sWorld = szWorld ? szWorld : "";
+	LTVector vPos, vDims;
+	GetPlayerPos(vPos, vDims);
+	LTVector vFeet(vPos.x, vPos.y - vDims.y, vPos.z);
+
+	if (cmd.nStage == 0)
+	{
+		m_Explore.bSub = false;
+		if (m_Explore.bLoaded && m_Explore.sWorld == sWorld)
+		{
+			cmd.nStage = 2;
+		}
+		else
+		{
+			m_Explore = ExploreData();
+			m_Explore.sWorld = sWorld;
+			m_Explore.bLoaded = false;
+			m_Explore.nTarget = m_Explore.nStart = -1;
+			m_Explore.bSub = false;
+			m_Explore.nSubObject = -1;
+			m_Explore.nSubs = 0;
+			cmd.nRequest = SendRequest("explore 0");
+			cmd.nValue = SendRequest("state 1");
+			cmd.nStage = 1;
+		}
+		cmd.sValue = sWorld;
+		cmd.vStand = vPos;
+	}
+	if (cmd.nStage == 1)
+	{
+		const Reply* pReply = GetReply(cmd.nRequest);
+		if (!pReply || !pReply->bDone) return kRunning;
+		uint32 nNext = 0;
+		if (!pReply->bOk || !ParseExplore(pReply->sText, nNext))
+		{
+			sResult = "the server sent no volume graph: " + pReply->sText.substr(0, 200);
+			return kFail;
+		}
+		if (nNext)
+		{
+			cmd.nRequest = SendRequest(Format("explore %u", nNext));
+			return kRunning;
+		}
+		if (m_Explore.aVolumes.empty())
+		{
+			sResult = "the level has no AI volume";
+			return kFail;
+		}
+		for (size_t o = 0; o < m_Explore.aObjects.size(); ++o)
+		{
+			const ExploreObject& obj = m_Explore.aObjects[o];
+			if (obj.sClass != "ExitTrigger") continue;
+			LTVector vMin = obj.vPos - obj.vDims - LTVector(32.0f, 32.0f, 32.0f), vMax = obj.vPos + obj.vDims + LTVector(32.0f, 32.0f, 32.0f);
+			for (size_t i = 0; i < m_Explore.aVolumes.size(); ++i)
+			{
+				ExploreVolume& vol = m_Explore.aVolumes[i];
+				if (vol.vMin.x <= vMax.x && vol.vMax.x >= vMin.x && vol.vMin.y <= vMax.y && vol.vMax.y >= vMin.y && vol.vMin.z <= vMax.z && vol.vMax.z >= vMin.z)
+					vol.bExit = true;
+			}
+		}
+		int nStart = ExploreVolumeAt(vFeet);
+		if (nStart < 0)
+		{
+			float fBest = -1.0f;
+			for (size_t i = 0; i < m_Explore.aVolumes.size(); ++i)
+			{
+				const ExploreVolume& vol = m_Explore.aVolumes[i];
+				LTVector vNear(LTCLAMP(vFeet.x, vol.vMin.x, vol.vMax.x), LTCLAMP(vFeet.y, vol.vMin.y, vol.vMax.y), LTCLAMP(vFeet.z, vol.vMin.z, vol.vMax.z));
+				if (fBest < 0.0f || vNear.Dist(vFeet) < fBest)
+				{
+					fBest = vNear.Dist(vFeet);
+					nStart = (int)i;
+				}
+			}
+		}
+		m_Explore.nStart = nStart;
+		// The player can stand next to a small volume without links: each volume within 300 starts the reachable set.
+		ExploreExpand(nStart);
+		for (size_t i = 0; i < m_Explore.aVolumes.size(); ++i)
+		{
+			const ExploreVolume& vol = m_Explore.aVolumes[i];
+			LTVector vNear(LTCLAMP(vFeet.x, vol.vMin.x, vol.vMax.x), LTCLAMP(vFeet.y, vol.vMin.y, vol.vMax.y), LTCLAMP(vFeet.z, vol.vMin.z, vol.vMax.z));
+			if (vNear.Dist(vFeet) < 300.0f) ExploreExpand((int)i);
+		}
+		// A start on a lone volume (a transport, an IO node): the nearest volume with links starts the set too.
+		int nReachStart = 0;
+		for (size_t i = 0; i < m_Explore.aVolumes.size(); ++i) nReachStart += m_Explore.aVolumes[i].bReachable ? 1 : 0;
+		if (nReachStart < 3)
+		{
+			int nNearest = -1;
+			float fNearest = 0.0f;
+			for (size_t i = 0; i < m_Explore.aVolumes.size(); ++i)
+			{
+				const ExploreVolume& vol = m_Explore.aVolumes[i];
+				if (vol.bReachable || vol.aNeighbors.empty()) continue;
+				LTVector vNear(LTCLAMP(vFeet.x, vol.vMin.x, vol.vMax.x), LTCLAMP(vFeet.y, vol.vMin.y, vol.vMax.y), LTCLAMP(vFeet.z, vol.vMin.z, vol.vMax.z));
+				if (nNearest < 0 || vNear.Dist(vFeet) < fNearest)
+				{
+					nNearest = (int)i;
+					fNearest = vNear.Dist(vFeet);
+				}
+			}
+			if (nNearest >= 0)
+			{
+				Log(cmd.sId, "info", Format("the start volume has no links: the set starts also at volume %d, %.0f away", nNearest, fNearest));
+				ExploreExpand(nNearest);
+			}
+		}
+		const Reply* pState = GetReply(cmd.nValue);
+		if (pState && pState->bDone)
+		{
+			size_t nAt = pState->sText.find("\"objectives\":");
+			size_t nEnd = nAt == std::string::npos ? nAt : pState->sText.find('}', nAt);
+			if (nEnd != std::string::npos) m_Explore.sObjectivesStart = pState->sText.substr(nAt + 13, nEnd - nAt - 12);
+		}
+		int nReach = 0, nExit = 0;
+		for (size_t i = 0; i < m_Explore.aVolumes.size(); ++i)
+		{
+			nReach += m_Explore.aVolumes[i].bReachable ? 1 : 0;
+			nExit += m_Explore.aVolumes[i].bExit ? 1 : 0;
+		}
+		Log(cmd.sId, "info", Format("explore %s: %u volumes, %d reachable from volume %d, %d at an exit, %u objects; objectives %s",
+			sWorld.c_str(), (unsigned)m_Explore.aVolumes.size(), nReach, nStart, nExit, (unsigned)m_Explore.aObjects.size(), m_Explore.sObjectivesStart.c_str()));
+		m_Explore.bLoaded = true;
+		cmd.nStage = 2;
+	}
+	if (sWorld != m_Explore.sWorld)
+	{
+		sResult = "the world changed to " + sWorld + "; " + ExploreReport();
+		return kOk;
+	}
+	int nHere = ExploreVolumeAt(vFeet);
+	if (nHere >= 0 && !m_Explore.aVolumes[nHere].bVisited)
+	{
+		m_Explore.aVolumes[nHere].bVisited = true;
+		// A volume that the graph does not reach, but the player stands in: the graph missed a link (a jump, a lift).
+		if (!m_Explore.aVolumes[nHere].bReachable)
+		{
+			int nNew = ExploreExpand(nHere);
+			Log(cmd.sId, "info", Format("in volume %d, which the graph does not reach from volume %d: %d more volumes", nHere, m_Explore.nStart, nNew));
+		}
+	}
+	if (cmd.nStage == 3)
+	{
+		std::string sSub;
+		Status eSub = UpdateCommand(m_ExploreSub, sSub);
+		if (eSub == kRunning && Now() - m_ExploreSub.fStart > m_ExploreSub.fTimeout)
+		{
+			eSub = kFail;
+			sSub = Format("timeout after %.0f s: %s", m_ExploreSub.fTimeout, sSub.c_str());
+		}
+		if (eSub == kRunning)
+		{
+			sResult = "explore: " + sSub;
+			return kRunning;
+		}
+		Log(m_ExploreSub.sId, eSub == kOk ? "ok" : "fail", sSub);
+		std::string sSubName = m_ExploreSub.aArgs.empty() ? "" : m_ExploreSub.aArgs[0];
+		if (m_Explore.nSubObject >= 0 && eSub == kOk) m_Explore.aObjects[m_Explore.nSubObject].bUsed = true;
+		if (eSub == kOk) m_Explore.aUsed.push_back(m_ExploreSub.sVerb == "talk" ? "talk " + sSubName : sSubName);
+		m_Explore.bSub = false;
+		ReleaseAll();
+		cmd.nStage = 2;
+	}
+	if (cmd.nStage == 4)
+	{
+		Mover::State eMove = UpdateMove(cmd.move);
+		bool bDone = m_Explore.nTarget < 0 || m_Explore.aVolumes[m_Explore.nTarget].bVisited;
+		if (!bDone && eMove == Mover::kArrived)
+		{
+			m_Explore.aVolumes[m_Explore.nTarget].bVisited = true;
+			bDone = true;
+		}
+		if (!bDone && eMove == Mover::kFailed)
+		{
+			ExploreVolume& vol = m_Explore.aVolumes[m_Explore.nTarget];
+			vol.nFails++;
+			Log(cmd.sId, "info", Format("cannot reach volume %d (%.0f %.0f %.0f), try %d", m_Explore.nTarget, (vol.vMin.x + vol.vMax.x) / 2.0f, vol.vMin.y,
+				(vol.vMin.z + vol.vMax.z) / 2.0f, vol.nFails));
+			bDone = true;
+		}
+		if (!bDone)
+		{
+			sResult = Format("explore: walk to volume %d", m_Explore.nTarget);
+			return kRunning;
+		}
+		cmd.move.eState = Mover::kIdle;
+		ReleaseAll();
+		cmd.nStage = 2;
+	}
+	if (cmd.nStage != 2) return kRunning;
+
+	// A decision window blocks the play: the walk takes choice 1.
+	if (g_pDecision && g_pDecision->IsVisible() && !g_pDecision->IsArchiveBin())
+	{
+		m_ExploreSub = Command();
+		m_ExploreSub.sId = Format("%sa%d", cmd.sId.c_str(), m_Explore.nSubs++);
+		m_ExploreSub.sVerb = "answer";
+		m_ExploreSub.aArgs.push_back("1");
+		m_ExploreSub.sLine = "answer 1";
+		StartCommand(m_ExploreSub);
+		m_ExploreSub.fTimeout = 10.0f;
+		Log(m_ExploreSub.sId, "start", m_ExploreSub.sLine + " (explore: a decision window is open)");
+		m_Explore.bSub = true;
+		m_Explore.nSubObject = -1;
+		cmd.nStage = 3;
+		return kRunning;
+	}
+	// A character with a talk icon first: the story levels open their doors after a talk.
+	std::string sTalker = FirstTalker();
+	if (bUse && !sTalker.empty() && m_Explore.mapTalks[sTalker] < 2)
+	{
+		m_Explore.mapTalks[sTalker]++;
+		m_ExploreSub = Command();
+		m_ExploreSub.sId = Format("%st%d", cmd.sId.c_str(), m_Explore.nSubs++);
+		m_ExploreSub.sVerb = "talk";
+		m_ExploreSub.aArgs.push_back(sTalker);
+		m_ExploreSub.sLine = "talk " + sTalker;
+		StartCommand(m_ExploreSub);
+		m_ExploreSub.fTimeout = 60.0f;
+		Log(m_ExploreSub.sId, "start", m_ExploreSub.sLine + " (explore: a talk icon)");
+		m_Explore.bSub = true;
+		m_Explore.nSubObject = -1;
+		cmd.nStage = 3;
+		return kRunning;
+	}
+	// The objects near the player next.
+	if (bUse)
+	{
+		uint32 nHealth = g_pPlayerStats->GetHealth(), nMaxHealth = g_pPlayerStats->GetMaxHealth();
+		uint32 nEnergy = g_pPlayerStats->GetEnergy(), nMaxEnergy = g_pPlayerStats->GetMaxEnergy();
+		for (size_t o = 0; o < m_Explore.aObjects.size(); ++o)
+		{
+			ExploreObject& obj = m_Explore.aObjects[o];
+			if (obj.bUsed || obj.nTries >= 2 || FlatDist(obj.vPos, vPos) > 500.0f || fabsf(obj.vPos.y - vFeet.y) > 200.0f) continue;
+			bool bWant = (obj.sClass == "CoreDump" && (obj.nA > 0 || nHealth < nMaxHealth || nEnergy < nMaxEnergy))
+				|| (obj.sClass == "PatchRoutine" && ((obj.nA > 0 && nHealth < nMaxHealth) || (obj.nB > 0 && nEnergy < nMaxEnergy)))
+				|| (obj.sClass != "CoreDump" && obj.sClass != "PatchRoutine" && obj.sClass != "ArchiveBin" && obj.sClass != "ExitTrigger" && obj.nB == 1);
+			if (!bWant) continue;
+			obj.nTries++;
+			m_ExploreSub = Command();
+			m_ExploreSub.sId = Format("%su%d", cmd.sId.c_str(), m_Explore.nSubs++);
+			m_ExploreSub.sVerb = "use";
+			m_ExploreSub.aArgs.push_back(obj.sName);
+			m_ExploreSub.sLine = "use " + obj.sName;
+			StartCommand(m_ExploreSub);
+			m_ExploreSub.fTimeout = 60.0f;
+			Log(m_ExploreSub.sId, "start", m_ExploreSub.sLine + Format(" (explore: a %s within %.0f)", obj.sClass.c_str(), FlatDist(obj.vPos, vPos)));
+			m_Explore.bSub = true;
+			m_Explore.nSubObject = (int)o;
+			cmd.nStage = 3;
+			return kRunning;
+		}
+	}
+	int nBest = -1;
+	float fBest = 0.0f;
+	for (size_t i = 0; i < m_Explore.aVolumes.size(); ++i)
+	{
+		const ExploreVolume& vol = m_Explore.aVolumes[i];
+		if (!vol.bReachable || vol.bVisited || vol.bExit || vol.nFails >= 2) continue;
+		LTVector vCenter((vol.vMin.x + vol.vMax.x) / 2.0f, vol.vMax.y, (vol.vMin.z + vol.vMax.z) / 2.0f);
+		if (fRadius > 0.0f && FlatDist(vCenter, cmd.vStand) > fRadius && FlatDist(vCenter, vPos) > fRadius) continue;
+		LTVector vNear(LTCLAMP(vFeet.x, vol.vMin.x, vol.vMax.x), LTCLAMP(vFeet.y, vol.vMin.y, vol.vMax.y), LTCLAMP(vFeet.z, vol.vMin.z, vol.vMax.z));
+		float fCost = FlatDist(vNear, vFeet) + 2.0f * fabsf(vNear.y - vFeet.y) + 400.0f * (float)vol.nFails;
+		if (nBest < 0 || fCost < fBest)
+		{
+			nBest = (int)i;
+			fBest = fCost;
+		}
+	}
+	if (nBest < 0)
+	{
+		sResult = ExploreReport();
+		return kOk;
+	}
+	m_Explore.nTarget = nBest;
+	const ExploreVolume& vol = m_Explore.aVolumes[nBest];
+	LTVector vGoal((vol.vMin.x + vol.vMax.x) / 2.0f, vol.vMax.y, (vol.vMin.z + vol.vMax.z) / 2.0f);
+	float fGoalRadius = LTMAX(24.0f, LTMIN(96.0f, LTMIN(vol.vMax.x - vol.vMin.x, vol.vMax.z - vol.vMin.z) / 2.0f - 24.0f));
+	StartMove(cmd.move, vGoal, fGoalRadius, Mover::kVolumes, false, true);
+	cmd.nStage = 4;
+	sResult = Format("explore: walk to volume %d", nBest);
+	return kRunning;
 }
