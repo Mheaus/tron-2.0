@@ -68,6 +68,7 @@ class CTestBot
 			uint32		nRequest;
 			float		fCheckTime;
 			float		fCheckDist;
+			float		fBestDist;	// the nearest distance to the current point: a step back and forth is no progress
 			float		fCheckY;
 			int			nStuck;
 			float		fActionUntil;

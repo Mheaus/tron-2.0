@@ -1477,6 +1477,7 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 	if (move.fCheckDist < 0.0f)
 	{
 		move.fCheckDist = fDist;
+		move.fBestDist = fDist;
 		move.fCheckTime = fNow;
 		move.fCheckY = vPos.y;
 	}
@@ -1491,7 +1492,9 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 	{
 		// In the air, the player can hang on an edge: no progress and no fall is a stop too.
 		bool bFalling = fabsf(vPos.y - move.fCheckY) > 8.0f;
-		if (move.fCheckDist - fDist < kStuckProgress && (bOnGround || !bFalling))
+		float fBase = LTMIN(move.fCheckDist, move.fBestDist);
+		move.fBestDist = LTMIN(move.fBestDist, fDist);
+		if (fBase - fDist < kStuckProgress && (bOnGround || !bFalling))
 		{
 			move.nStuck++;
 			if (!move.bLegReplanned)
@@ -1533,7 +1536,7 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 			move.nAction = s_aActions[move.nStuck - 1];
 			move.fActionUntil = fNow + (move.nAction >= 3 ? 0.5f : 0.25f);
 		}
-		else if (move.fCheckDist - fDist >= kStuckProgress)
+		else if (fBase - fDist >= kStuckProgress)
 		{
 			move.nStuck = 0;
 		}
@@ -3689,7 +3692,7 @@ bool CTestBot::IsFrom(const LevelMsg& msg, const std::string& sName)
 CTestBot::Mover::Mover()
 	: eState(kIdle), eMode(kVolumes), nNext(0), vGoal(0.0f, 0.0f, 0.0f), vFrom(0.0f, 0.0f, 0.0f), vLast(0.0f, 0.0f, 0.0f),
 	  fRadius(0.0f), bWalk(false), bFloorGoal(false), bJumpDone(false), fJumpTime(0.0f), bRunUp(false), nJumps(0), bLegReplanned(false), nRequest(0), fCheckTime(0.0f),
-	  fCheckDist(-1.0f), fCheckY(0.0f), nStuck(0), fActionUntil(0.0f), nAction(0), nReplans(0), nDropReplans(0), nHazardRequest(0), fHazardTime(0.0f), fHazardWait(-1.0f), nAIPlans(0), bNoStraight(false),
+	  fCheckDist(-1.0f), fBestDist(-1.0f), fCheckY(0.0f), nStuck(0), fActionUntil(0.0f), nAction(0), nReplans(0), nDropReplans(0), nHazardRequest(0), fHazardTime(0.0f), fHazardWait(-1.0f), nAIPlans(0), bNoStraight(false),
 	  nSeenRequest(0), fSeenTime(-100.0f), fSneakWait(-1.0f)
 {
 }
