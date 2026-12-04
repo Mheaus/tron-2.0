@@ -255,6 +255,8 @@ class CTestBot
 			float		fShooterChaseUntil;	// a fight without chase walks to a shooter that it cannot target until this time
 			int			nShooterChases;
 			std::string	sShooterChase;	// the name of that shooter
+			int			nFloorRetreat;	// under the health floor of the walk to a shooter: 1 retreat to a health item (also a far one), 2 on the way
+			bool		bQuietFloorDone;	// the end of a guard fight retreats under the health floor once
 			LTVector	vStart;	// the player position at the start of the fight
 			float		fNotPlaying;	// the start of a time out of play (a window, a cinematic), or -1
 			bool		bNotPlayingLogged;
@@ -362,6 +364,8 @@ class CTestBot
 		std::string	ExploreReport() const;
 		Status	UpdateFight(Command& cmd, std::string& sResult);
 		Status	UpdateFightStep(Command& cmd, std::string& sResult);
+		// The nearest health item for a retreat under the health floor, or -1.
+		int		FindFloorRetreatItem(const LTVector& vPos);
 		bool	ThrowPending(class CClientWeaponDisc* pDisc);
 		void	ReadThreats();
 		// The point to aim at on the hit box of a character, with the lead for the projectile speed. False if no point of

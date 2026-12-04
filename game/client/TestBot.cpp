@@ -103,6 +103,8 @@ namespace
 	const float kExploreWalkTime	= 60.0f;	// explore: a walk to one volume fails after this time
 	const float kShooterChaseTime	= 12.0f;	// a fight without chase walks this long to a shooter that it cannot target
 	const int kShooterChases		= 2;
+	const float kShooterWalkHealth	= 0.5f;		// under this part of the health, a fight does not walk to a shooter: it retreats
+	const float kFloorRetreatReach	= 3000.0f;	// the retreat under that floor goes to a health item this near
 	const float kGuardHurtRadius	= 5000.0f;	// the guard looks this far for the AI that hurt the player
 	const float kNoLineCover		= 4.0f;		// an enemy that can shoot the player this long without a line of fire back: take cover
 	const float kNoLineFinderCover	= 1.5f;		// the same for a Finder that hits the player
@@ -4117,6 +4119,19 @@ CTestBot::Status CTestBot::UpdateFight(Command& cmd, std::string& sResult)
 	return eStatus;
 }
 
+int CTestBot::FindFloorRetreatItem(const LTVector& vPos)
+{
+	int nItem = -1;
+	for (size_t i = 0; i < m_Fight.aHealth.size(); ++i)
+	{
+		if (m_Fight.mapBadItems[m_Fight.aHealth[i].first]) continue;
+		if (m_Fight.aHealthGives[i] >= 0.0f && m_Fight.aHealthGives[i] < kMinItemHealth) continue;
+		if (FlatDist(m_Fight.aHealth[i].second, vPos) > kFloorRetreatReach || fabsf(m_Fight.aHealth[i].second.y - vPos.y) > 250.0f) continue;
+		if (nItem < 0 || m_Fight.aHealth[i].second.Dist(vPos) < m_Fight.aHealth[nItem].second.Dist(vPos)) nItem = (int)i;
+	}
+	return nItem;
+}
+
 CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 {
 	const std::vector<std::string>& a = cmd.aArgs;
@@ -4185,6 +4200,8 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		m_Fight.fShooterChaseUntil = -100.0f;
 		m_Fight.nShooterChases = 0;
 		m_Fight.sShooterChase.clear();
+		m_Fight.nFloorRetreat = 0;
+		m_Fight.bQuietFloorDone = false;
 	}
 	if (g_pPlayerStats->GetHealth() < m_Fight.nLastHealthPoints)
 	{
@@ -4488,7 +4505,22 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 	bool bFinderSees = false;
 	for (size_t i = 0; i < m_Fight.aFinders.size(); ++i) bFinderSees = bFinderSees || (m_Fight.aFinders[i].bSees && m_Fight.aFinders[i].fHealth > 0.0f && m_Fight.aFinders[i].vPos.Dist(vPos) < fRadius);
 	if (nShooters > 0 || hBest || bFinderSees || fNow - m_Fight.fStartTime < kGuardQuiet) m_Fight.fLastThreat = fNow;
-	if (!bChase && m_Fight.bThreatAnswer && !m_Fight.bRetreat && fNow - m_Fight.fLastThreat > kGuardQuiet)
+	if (!bChase && m_Fight.bThreatAnswer && !m_Fight.bRetreat && fNow - m_Fight.fLastThreat > kGuardQuiet && nServerEnemies > 0 &&
+		!m_Fight.nFloorRetreat && !m_Fight.bQuietFloorDone && fHealth < kShooterWalkHealth)
+	{
+		m_Fight.bQuietFloorDone = true;
+		// The walk after the fight goes on near the same enemies: under the health floor it can die there.
+		int nItem = FindFloorRetreatItem(vPos);
+		if (nItem >= 0)
+		{
+			m_Fight.nFloorRetreat = 1;
+			cmd.move.eState = Mover::kIdle;
+			Log(cmd.sId, "info", Format("nothing can shoot the player for %.0f s, but %d enemies are near and the health %.0f %% is under the floor %.0f %%: retreat to %s at %.0f before the walk",
+				kGuardQuiet, nServerEnemies, fHealth * 100.0f, kShooterWalkHealth * 100.0f, m_Fight.aHealth[nItem].first.c_str(), m_Fight.aHealth[nItem].second.Dist(vPos)));
+		}
+		else Log(cmd.sId, "info", Format("the health %.0f %% is under the floor %.0f %%, but no health item is in reach: the walk goes on", fHealth * 100.0f, kShooterWalkHealth * 100.0f));
+	}
+	if (!bChase && m_Fight.bThreatAnswer && !m_Fight.bRetreat && !m_Fight.nFloorRetreat && fNow - m_Fight.fLastThreat > kGuardQuiet)
 	{
 		sResult = Format("nothing can shoot the player for %.0f s (%d enemies on the server; %s)", kGuardQuiet, nServerEnemies, sCounts.c_str());
 		return kOk;
@@ -4512,7 +4544,24 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 	}
 	if (!bChase && !m_Fight.bRetreat && fNow - m_Fight.fLastTarget > kGuardNoTarget && m_Fight.fShooterChaseUntil < 0.0f)
 	{
-		if (pShooter && m_Fight.nShooterChases < kShooterChases)
+		// Under the health floor, a walk under fire is worse than a retreat (round 1: a walk at 17 health, then the death).
+		if (pShooter && m_Fight.nShooterChases < kShooterChases && fHealth < kShooterWalkHealth && !m_Fight.nFloorRetreat)
+		{
+			int nPatch = FindFloorRetreatItem(vPos);
+			if (nPatch < 0)
+			{
+				sResult = Format("no target for %.0f s; %s at %.0f can shoot the player, but the health %u of %u is under the floor %.0f %% and no health item is in reach: no walk under its fire (%s)",
+					kGuardNoTarget, pShooter->sName.c_str(), pShooter->fDist, nHealth, nMax, kShooterWalkHealth * 100.0f, sCounts.c_str());
+				return kOk;
+			}
+			m_Fight.nFloorRetreat = 1;
+			m_Fight.nShooterChases++;
+			m_Fight.fLastTarget = fNow;
+			cmd.move.eState = Mover::kIdle;
+			Log(cmd.sId, "info", Format("no target for %.0f s; %s at %.0f can shoot the player, but the health %u of %u is under the floor %.0f %%: retreat to %s at %.0f instead of a walk to it",
+				kGuardNoTarget, pShooter->sName.c_str(), pShooter->fDist, nHealth, nMax, kShooterWalkHealth * 100.0f, m_Fight.aHealth[nPatch].first.c_str(), m_Fight.aHealth[nPatch].second.Dist(vPos)));
+		}
+		else if (pShooter && m_Fight.nShooterChases < kShooterChases && !m_Fight.nFloorRetreat)
 		{
 			m_Fight.nShooterChases++;
 			m_Fight.fShooterChaseUntil = fNow + kShooterChaseTime;
@@ -4595,13 +4644,14 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 	}
 	// A weapon that needs energy (the PRod) and no energy over the reserve: a core dump gives energy too.
 	bool bNeedEnergy = pWeaponData && !pDisc && fWeaponRange > 0.0f && fWeaponRange < kFightDistance && (float)g_pPlayerStats->GetEnergy() <= m_fEnergyReserve + 1.0f;
-	bool bNeedHealth = fHealth < fRetreat;
+	if (m_Fight.nFloorRetreat == 2 && !m_Fight.bRetreat) m_Fight.nFloorRetreat = 0;
+	bool bNeedHealth = fHealth < fRetreat || m_Fight.nFloorRetreat == 1;
 	int nItem = -1;
 	for (size_t i = 0; i < m_Fight.aHealth.size(); ++i)
 	{
 		if (m_Fight.mapBadItems[m_Fight.aHealth[i].first]) continue;
 		const LTVector& vHere = m_Fight.aHealth[i].second;
-		if (FlatDist(vHere, vPos) > kRetreatReach || fabsf(vHere.y - vPos.y) > 250.0f) continue;
+		if (FlatDist(vHere, vPos) > (m_Fight.nFloorRetreat ? kFloorRetreatReach : kRetreatReach) || fabsf(vHere.y - vPos.y) > 250.0f) continue;
 		// A core dump loses its energy and its health with time (CoreDump::Update): an old one gives nothing.
 		bool bHealthLeft = m_Fight.aHealthGives[i] < 0.0f || m_Fight.aHealthGives[i] >= kMinItemHealth;
 		bool bEnergyLeft = m_Fight.aEnergyGives[i] < 0.0f || m_Fight.aEnergyGives[i] >= kMinItemHealth;
@@ -4609,8 +4659,14 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		if (!(bNeedHealth && bHealthLeft) && !(bNeedEnergy && bEnergyLeft)) continue;
 		if (nItem < 0 || m_Fight.aHealth[i].second.Dist(vPos) < m_Fight.aHealth[nItem].second.Dist(vPos)) nItem = (int)i;
 	}
+	if (m_Fight.nFloorRetreat == 1 && nItem < 0)
+	{
+		Log(cmd.sId, "info", "no health item in reach for the retreat under the health floor");
+		m_Fight.nFloorRetreat = 0;
+	}
 	if ((bNeedHealth || bNeedEnergy || bFilling) && nItem >= 0)
 	{
+		if (m_Fight.nFloorRetreat == 1) m_Fight.nFloorRetreat = 2;
 		const LTVector& vItem = m_Fight.aHealth[nItem].second;
 		if (!m_Fight.bRetreat || m_Fight.sRetreatTo != m_Fight.aHealth[nItem].first)
 		{
