@@ -4645,7 +4645,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 	// A weapon that needs energy (the PRod) and no energy over the reserve: a core dump gives energy too.
 	bool bNeedEnergy = pWeaponData && !pDisc && fWeaponRange > 0.0f && fWeaponRange < kFightDistance && (float)g_pPlayerStats->GetEnergy() <= m_fEnergyReserve + 1.0f;
 	if (m_Fight.nFloorRetreat == 2 && !m_Fight.bRetreat) m_Fight.nFloorRetreat = 0;
-	bool bNeedHealth = fHealth < fRetreat || m_Fight.nFloorRetreat == 1;
+	bool bNeedHealth = fHealth < fRetreat || m_Fight.nFloorRetreat != 0;
 	int nItem = -1;
 	for (size_t i = 0; i < m_Fight.aHealth.size(); ++i)
 	{
