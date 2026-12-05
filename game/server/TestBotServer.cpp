@@ -451,6 +451,31 @@ namespace
 		return true;
 	}
 
+	// The player triggers with a box of at least fMinSize on one flat side, within fRadius of (x, z):
+	// "T <name> <x> <y> <z> <dx> <dy> <dz> <locked> <race end>" per line. A race end trigger ends the light cycles of the
+	// player (a command with "endlightcycle"): the light cycle autopilot rides there.
+	std::string DescribeTriggers(float x, float z, float fRadius, float fMinSize)
+	{
+		std::string s;
+		for (int nList = 0; nList < 2; ++nList)
+		{
+			HOBJECT hObj = LTNULL;
+			while ((hObj = (nList == 0 ? g_pLTServer->GetNextObject(hObj) : g_pLTServer->GetNextInactiveObject(hObj))) != LTNULL)
+			{
+				Trigger* pTrigger = GetTrigger(hObj);
+				if (!pTrigger || !pTrigger->IsPlayerTriggerable()) continue;
+				LTVector vPos, vDims;
+				g_pLTServer->GetObjectPos(hObj, &vPos);
+				g_pPhysicsLT->GetObjectDims(hObj, &vDims);
+				if (LTMAX(vDims.x, vDims.z) * 2.0f < fMinSize) continue;
+				if ((vPos.x - x) * (vPos.x - x) + (vPos.z - z) * (vPos.z - z) > fRadius * fRadius) continue;
+				AppendF(s, "T %s %.0f %.0f %.0f %.0f %.0f %.0f %d %d\n", GetName(hObj).c_str(), vPos.x, vPos.y, vPos.z, vDims.x, vDims.y, vDims.z, pTrigger->IsLocked() ? 1 : 0,
+					pTrigger->CommandContains("endlightcycle") ? 1 : 0);
+			}
+		}
+		return s;
+	}
+
 	void HandleRequest(HCLIENT hClient, uint32 nId, const char* szRequest)
 	{
 		char szVerb[32] = "";
@@ -673,6 +698,13 @@ namespace
 		{
 			float fRadius = (float)atof(szArgs);
 			SendReply(hClient, nId, true, LTNULL, DescribeState(fRadius > 0.0f ? fRadius : 1500.0f));
+			return;
+		}
+		if (sVerb == "triggers")
+		{
+			float x = 0.0f, z = 0.0f, fRadius = 0.0f, fMinSize = 0.0f;
+			sscanf(szArgs, "%f %f %f %f", &x, &z, &fRadius, &fMinSize);
+			SendReply(hClient, nId, true, LTNULL, DescribeTriggers(x, z, fRadius, fMinSize));
 			return;
 		}
 		if (sVerb == "hazards")

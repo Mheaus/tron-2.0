@@ -320,8 +320,10 @@ add_library(${PROJECT_NAME} SHARED
     HUDLightCycle.cpp
     ../shared/LightCycleLooseWalls.cpp
     LightCycleAutopilot.cpp
+    LightCycleArena.cpp
     TestBot.cpp
     TestBotNav.cpp
+    TestBotPose.cpp
     SpectatorObjectFX.cpp
     LightCyclePlanner.cpp
     ../shared/CircuitButeMgr.cpp

@@ -37,6 +37,15 @@ class Trigger : public GameBase
 		// The test bot reads them.
 		LTBOOL IsLocked() const				{ return m_bLocked; }
 		LTBOOL IsPlayerTriggerable() const	{ return m_bPlayerTriggerable; }
+		bool CommandContains(const char* szText) const
+		{
+			for (int i = 0; i < MAX_NUM_COMMANDS; ++i)
+			{
+				const char* szCmd = m_hstrCommand[i] ? g_pLTServer->GetStringData(m_hstrCommand[i]) : LTNULL;
+				if (szCmd && strstr(szCmd, szText)) return true;
+			}
+			return false;
+		}
 
 	protected :
 

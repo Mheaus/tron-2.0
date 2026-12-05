@@ -57,12 +57,17 @@ public:
 	virtual void LockTarget(HOBJECT hTarget) { m_hLockedTarget = hTarget; }
 	virtual HOBJECT GetLockedTarget()	const	{return m_hLockedTarget;}
 
+	// The test bot asks what the activation ray from a camera pose hits: the same ray, filters and fallback
+	// as Update. The target state does not change. The result is the press target (a character or a body for a hitbox).
+	HOBJECT		ProbeActivation(const LTVector& vPos, const LTRotation& rRot, float& fDistAway);
+
 protected:
 	
 	HOBJECT		m_hTarget;
 	char		m_szString[kMaxTargetStringLen];
 
 	void		CheckForIntersect(float &fDistAway);
+	void		CheckForIntersectFrom(const LTVector& vPos, const LTRotation& rRot, float &fDistAway);
 
 	void		SetTargetStringID(uint16 nID);
 	void		SetGadgetTarget( bool bDisabling );

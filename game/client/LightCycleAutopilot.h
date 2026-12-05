@@ -3,6 +3,7 @@
 
 #include "ltbasetypes.h"
 #include "LightCyclePlanner.h"
+#include "LightCycleArena.h"
 #include <string>
 #include <vector>
 
@@ -29,6 +30,8 @@ class CLightCycleAutopilot
 		static const char*	GetRouteFile();
 		// The test bot turns the autopilot on without a route: it rides with sensors and to LTAutopilotGoal.
 		static void	SetBotRide(bool bOn);
+		// The test bot rides in the fight mode (CLightCycleArena) instead of the sensor rules.
+		static void	SetBotFight(bool bOn);
 
 		// The race of the local cycle starts again: forget the last turn.
 		void	Reset();
@@ -65,6 +68,7 @@ class CLightCycleAutopilot
 		bool	m_bRidersSeen;
 		bool	m_bRidersDownDone;
 		CLightCycleDriver	m_Driver;
+		CLightCycleArena	m_Arena;
 		std::vector<LCPlanWall>		m_aWalls;
 		std::vector<LCPlanRider>	m_aRiders;
 

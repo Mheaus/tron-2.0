@@ -3,6 +3,7 @@
 
 #include "ltbasetypes.h"
 #include "TestBotNav.h"
+#include "TestBotPose.h"
 #include <deque>
 #include <map>
 #include <string>
@@ -67,6 +68,7 @@ class CTestBot
 			uint32		nRequest;
 			float		fCheckTime;
 			float		fCheckDist;
+			float		fBestDist;	// the nearest distance to the current point: a step back and forth is no progress
 			float		fCheckY;
 			int			nStuck;
 			float		fActionUntil;
@@ -123,6 +125,17 @@ class CTestBot
 			std::string	sValue;
 			size_t		nMsgSeen;
 			std::vector<float>	aClauseTimes;	// wait-for enemy: the last time that each clause was true
+			std::string	sSeen;		// ride fight: the race end candidates that the log shows already
+			std::vector<TestBotPose::Pose>	aPoses;	// use: the activation poses, best first
+			std::vector<LTVector>	aTriedPoses;	// use: the feet of the poses that failed
+			int			nPose;		// use: the pose of the walk; -1 without a pose plan, -2 before the plan
+			int			nApproach;	// use: the approaches (each pose, each stand of the aim sweep)
+			float		fPoseBest;	// use: the nearest flat distance to the pose, and the time when it last fell
+			float		fPoseBestTime;
+			int			nAimFlips;	// use: the changes of the reticle between on and off the target at a pose
+			bool		bAimOn;
+			bool		bLiveAim;	// use: the aim point of the pose comes from the live eye
+			int			nAimAgain;	// use: the presses that would go to another object
 			Mover		move;
 		};
 
@@ -230,6 +243,7 @@ class CTestBot
 			uint32		nDataRequest;	// the retail data of the AIs (aidata), asked when a new AI type comes
 			std::map<std::string, bool>	mapBadItems;	// the core dumps that the bot cannot reach
 			float		fRetreatStart;
+			float		fRetreatLimit;	// seconds: a retreat walk stops after this time
 			float		fAtItem;	// the time the player came in reach of the core dump, or -1
 			float		fCoverUntil;	// the end of the stay at a cover node
 			float		fLastFinderHit;	// the time of the last Finder hit on the player
@@ -243,6 +257,8 @@ class CTestBot
 			float		fShooterChaseUntil;	// a fight without chase walks to a shooter that it cannot target until this time
 			int			nShooterChases;
 			std::string	sShooterChase;	// the name of that shooter
+			int			nFloorRetreat;	// under the health floor of the walk to a shooter: 1 retreat to a health item (also a far one), 2 on the way
+			bool		bQuietFloorDone;	// the end of a guard fight retreats under the health floor once
 			LTVector	vStart;	// the player position at the start of the fight
 			float		fNotPlaying;	// the start of a time out of play (a window, a cinematic), or -1
 			bool		bNotPlayingLogged;
@@ -339,12 +355,21 @@ class CTestBot
 		ExploreData	m_Explore;
 		Command		m_ExploreSub;
 		Status	UpdateExplore(Command& cmd, std::string& sResult);
+		void	PlanPoses(Command& cmd);
+		void	NextPose(Command& cmd, const std::string& sWhy);
+		void	UpdatePoseWalk(Command& cmd);
+		// Finds an aim point with an activation ray from the live eye, when the eye is not at the pose eye.
+		bool	AimFromLiveEye(Command& cmd);
+		void	UpdatePoseAim(Command& cmd);
+		std::string	PoseText(const Command& cmd) const;
 		bool	ParseExplore(const std::string& sText, uint32& nNext);
 		int		ExploreVolumeAt(const LTVector& vFeet) const;
 		int		ExploreExpand(int nSeed);	// marks the volumes that the graph reaches from the seed; returns the new ones
 		std::string	ExploreReport() const;
 		Status	UpdateFight(Command& cmd, std::string& sResult);
 		Status	UpdateFightStep(Command& cmd, std::string& sResult);
+		// The nearest health item for a retreat under the health floor, or -1.
+		int		FindFloorRetreatItem(const LTVector& vPos);
 		bool	ThrowPending(class CClientWeaponDisc* pDisc);
 		void	ReadThreats();
 		// The point to aim at on the hit box of a character, with the lead for the projectile speed. False if no point of
