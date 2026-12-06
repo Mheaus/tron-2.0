@@ -912,6 +912,7 @@ void CAIButeMgr::SetRules()
 	m_Rules.bEnableMeleeRepathing			= CButeTools::GetValidatedBool(m_buteMgr, "Rules", "EnableDeltaRepathing");
 	m_Rules.bKeepInvalidNodeHistory			= CButeTools::GetValidatedBool(m_buteMgr, "Rules", "KeepInvalidNodeHistory");
 	m_Rules.bUseTrueWeaponPosition			= CButeTools::GetValidatedBool(m_buteMgr, "Rules", "UseTrueWeaponPosition");
+	m_Rules.fTalkToPlayerCleanupDist		= (LTFLOAT)CButeTools::GetValidatedDouble(m_buteMgr, "Rules", "TalkToPlayerCleanupDist");
 }
 
 void CAIButeMgr::SetAttract()

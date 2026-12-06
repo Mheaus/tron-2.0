@@ -291,6 +291,7 @@ typedef struct
 	LTBOOL bEnableMeleeRepathing;
 	LTBOOL bKeepInvalidNodeHistory;
 	LTBOOL bUseTrueWeaponPosition;
+	LTFLOAT fTalkToPlayerCleanupDist;
 }
 AIBM_Rules;
 
