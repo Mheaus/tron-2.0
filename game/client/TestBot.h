@@ -419,6 +419,11 @@ class CTestBot
 		bool					HasDisc() const;
 		// The client copy of the permission sets of the player (IC_PSETS_ID), set 1 to 8.
 		bool					PlayerHasPSet(int nPSet) const;
+		// subs auto: the procedurals, the system memory and the ratings in the open subroutines screen. Returns the summary.
+		std::string				ApplySubsPlan(class CScreenSubroutines* pScreen, int eProfile, const std::string& sId);
+		std::string				InstalledSubsText() const;
+		// The energy of one shot of the weapon now, with its subroutines.
+		float					ShotEnergy(int nWeapon) const;
 		std::string	FightCounts() const;
 		// guard on: a walk stops while an enemy can shoot the player, and the fight runs first.
 		void	UpdateGuard();

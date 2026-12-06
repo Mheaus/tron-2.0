@@ -30,6 +30,8 @@
 #include "TRONScreenMgr.h"
 #include "TronHUDMgr.h"
 #include "ScreenCommands.h"
+#include "TestBotSubs.h"
+#include "DuplicateSubDialog.h"
 #include <algorithm>
 #include <set>
 #include <map>
@@ -2006,9 +2008,128 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 	}
 	if (v == "reserve")
 	{
+		// reserve auto: two shots of the costliest energy weapon of the player, with its subroutines now.
+		if (!a.empty() && Lower(a[0]) == "auto")
+		{
+			std::string sWeapon = "none";
+			m_fEnergyReserve = 0.0f;
+			for (int i = 0; i < g_pWeaponMgr->GetNumWeapons(); ++i)
+			{
+				if (!g_pPlayerStats->HaveWeapon((uint8)i) || !g_pTronPlayerStats->IsWeaponSelectable((uint8)i)) continue;
+				const float fShot = ShotEnergy(i);
+				if (2.0f * fShot <= m_fEnergyReserve) continue;
+				m_fEnergyReserve = 2.0f * fShot;
+				sWeapon = Format("%s %.1f a shot", g_pWeaponMgr->GetWeapon(i)->szName, fShot);
+			}
+			sResult = Format("the fights keep %.0f energy: two shots of %s", m_fEnergyReserve, sWeapon.c_str());
+			return kOk;
+		}
 		if (!a.empty()) m_fEnergyReserve = (float)atof(a[0].c_str());
 		sResult = Format("the fights keep %.0f energy", m_fEnergyReserve);
 		return kOk;
+	}
+	if (v == "subs" && !a.empty())
+	{
+		// subs auto [combat|stealth] [wait]: in the subroutines screen, as the player does with the mouse:
+		// keep the better copy in the duplicate dialog, start the procedurals, choose the memory, spend the build
+		// points, then compile. With wait, the bot waits for the procedurals and does it again.
+		TestBotSubs::Profile eProfile = TestBotSubs::kCombat;
+		bool bWait = false;
+		for (size_t i = 1; i < a.size(); ++i)
+		{
+			if (Lower(a[i]) == "wait")
+				bWait = true;
+			else if (!TestBotSubs::ParseProfile(a[i], eProfile))
+			{
+				sResult = "unknown profile " + a[i] + ": needs combat or stealth";
+				return kFail;
+			}
+		}
+		if (Lower(a[0]) != "auto")
+		{
+			sResult = "needs auto";
+			return kFail;
+		}
+		CScreenMgr* pScreenMgr = g_pInterfaceMgr->GetScreenMgr();
+		const bool bScreen = g_pInterfaceMgr->GetGameState() == GS_SCREEN && pScreenMgr->GetCurrentScreenID() == SCREEN_ID_SUBROUTINES;
+		CScreenSubroutines* pScreen = (CScreenSubroutines*)pScreenMgr->GetScreenFromID(SCREEN_ID_SUBROUTINES);
+		const CDuplicateSubDialog& dlg = bScreen ? pScreen->GetDuplicateDialog() : static_cast<CTronInterfaceMgr*>(g_pInterfaceMgr)->GetDuplicateDialog();
+		if (dlg.IsOpen() && cmd.nStage <= 1)
+		{
+			if (fNow - cmd.fValue < 1.0f) return kRunning;
+			typedef CDuplicateSubDialog D;
+			const bool bNewClean = !dlg.IsCorrupt(D::kKeepNew), bOwnedClean = !dlg.IsCorrupt(D::kKeepOwned);
+			const bool bNew = bNewClean != bOwnedClean ? bNewClean : dlg.GetVersion(D::kKeepNew) > dlg.GetVersion(D::kKeepOwned);
+			int x = 0, y = 0;
+			if (!dlg.GetKeepCenter(bNew ? D::kKeepNew : D::kKeepOwned, x, y)) return kRunning;
+			Log(cmd.sId, "info", Format("subs: duplicate %s: keep the %s copy", dlg.Describe().c_str(), bNew ? "new" : "owned"));
+			g_pInterfaceMgr->OnMouseMove(x, y);
+			g_pInterfaceMgr->OnLButtonDown(x, y);
+			g_pInterfaceMgr->OnLButtonUp(x, y);
+			cmd.fValue = fNow;
+			return kRunning;
+		}
+		if (cmd.nStage == 0)
+		{
+			if (!bScreen)
+			{
+				if (!IsPlaying()) return kRunning;
+				SendCommandOn(COMMAND_ID_SUBROUTINE_MENU);
+				SendCommandOff(COMMAND_ID_SUBROUTINE_MENU);
+			}
+			cmd.nStage = 1;
+			cmd.fStageTime = fNow;
+			return kRunning;
+		}
+		if (cmd.nStage == 1)
+		{
+			if (!bScreen || !pScreen->IsIntroDone())
+			{
+				sResult = "the subroutines screen does not open";
+				return fNow - cmd.fStageTime > 10.0f ? kFail : kRunning;
+			}
+			std::string sPlan = ApplySubsPlan(pScreen, (int)eProfile, cmd.sId);
+			cmd.sValue += (cmd.sValue.empty() ? "" : "; then ") + sPlan;
+			pScreen->Escape();
+			cmd.nStage = 2;
+			cmd.fStageTime = fNow;
+			return kRunning;
+		}
+		if (cmd.nStage == 2)
+		{
+			if (!IsPlaying())
+			{
+				if (fNow - cmd.fStageTime > 0.5f && bScreen)
+				{
+					pScreen->Escape();
+					cmd.fStageTime = fNow;
+				}
+				return kRunning;
+			}
+			bool bBusy = false;
+			for (int i = 0; i < g_pSubroutineMgr->GetNumProcedurals(); ++i)
+				bBusy = bBusy || (g_pSubroutineMgr->GetProcedural(i)->bPlayerHasThis && g_pSubroutineMgr->GetProcedural(i)->pSub);
+			if (!bWait || !bBusy || cmd.nValue >= 3)
+			{
+				sResult = Format("%s; after the compile: %s", cmd.sValue.c_str(), InstalledSubsText().c_str());
+				return kOk;
+			}
+			cmd.nStage = 3;
+			cmd.fStageTime = fNow;
+			return kRunning;
+		}
+		bool bBusy = false;
+		for (int i = 0; i < g_pSubroutineMgr->GetNumProcedurals(); ++i)
+			bBusy = bBusy || (g_pSubroutineMgr->GetProcedural(i)->bPlayerHasThis && g_pSubroutineMgr->GetProcedural(i)->pSub);
+		if (bBusy)
+		{
+			sResult = "the procedurals work";
+			return fNow - cmd.fStageTime > 120.0f ? kFail : kRunning;
+		}
+		Log(cmd.sId, "info", Format("subs: the procedurals are done after %.0f s", fNow - cmd.fStageTime));
+		++cmd.nValue;
+		cmd.nStage = 0;
+		return kRunning;
 	}
 	if (v == "subs")
 	{
@@ -5510,7 +5631,7 @@ int CTestBot::ChooseWeapon(float fDist, bool bThreat) const
 		const AMMO* pAmmo = w ? g_pWeaponMgr->GetAmmo(w->nDefaultAmmoId) : LTNULL;
 		if (!w || !pAmmo || pAmmo->nInstDamage + pAmmo->nAreaDamage <= 0 || (float)w->nRange < fDist) continue;
 		float fDamage = (float)(pAmmo->nInstDamage + pAmmo->nAreaDamage);
-		float fCost = LTMAX(pAmmo->fEnergyRequiredMin, pAmmo->fEnergyRequiredMax);
+		float fCost = ShotEnergy(i);
 		if (fCost <= 0.0f)
 		{
 			if (nFree < 0 || fDamage > fBestFree)
@@ -5732,6 +5853,145 @@ std::string CTestBot::UseGainText(const Command& cmd) const
 bool CTestBot::PlayerHasPSet(int nPSet) const
 {
 	return nPSet >= 1 && nPSet <= 8 && g_pTronPlayerStats && g_pTronPlayerStats->HasPermissionSet((uint8)(1 << (nPSet - 1)));
+}
+
+std::string CTestBot::InstalledSubsText() const
+{
+	std::string s;
+	int nUsed = 0;
+	for (const PlayerSubroutine* pSub : g_pSubroutineMgr->GetPlayerSubroutines())
+	{
+		if (pSub->nSlot < 0 || pSub->nSlot >= 100) continue;
+		nUsed += TestBotSubs::Size(pSub);
+		if (TestBotSubs::IsFixed(pSub)) continue;
+		s += (s.empty() ? "" : ", ") + TestBotSubs::Describe(pSub);
+	}
+	return Format("memory [%s], %d of 24 blocks used", s.c_str(), nUsed);
+}
+
+std::string CTestBot::ApplySubsPlan(CScreenSubroutines* pScreen, int nProfile, const std::string& sId)
+{
+	using namespace TestBotSubs;
+	const Profile eProfile = (Profile)nProfile;
+	const PlayerSubroutineArray& aSubs = pScreen->GetScreenSubroutines();
+	int nMoves = 0;
+
+	std::vector<PlayerSubroutine*> aWant;
+	PlanLoadout(aSubs, eProfile, aWant);
+	std::vector<PlayerSubroutine*> aTargets;
+	OptimizerTargets(aWant, eProfile, aTargets);
+	for (PlayerSubroutine* pSub : aTargets)
+	{
+		const std::string sBefore = Describe(pSub);
+		if (!pScreen->OptimizeSub(pSub)) continue;
+		Log(sId, "info", "subs: the optimizer raises " + sBefore + " to " + Describe(pSub));
+		break;
+	}
+
+	std::vector<Hook> aHooks;
+	std::vector<std::string> aNotes;
+	PlanHooks(aSubs, eProfile, aHooks, aNotes);
+	for (const std::string& sNote : aNotes)
+		Log(sId, "info", "subs: " + sNote);
+	for (PlayerSubroutine* pSub : aSubs)
+	{
+		if (pSub->eState != SUBSTATE_CORRUPT || !InMemory(pSub) || pSub->bWorking) continue;
+		if (std::any_of(aHooks.begin(), aHooks.end(), [pSub](const Hook& h) { return h.pSub == pSub; })) continue;
+		if (pScreen->UninstallSub(pSub))
+		{
+			++nMoves;
+			Log(sId, "info", "subs: " + Describe(pSub) + " leaves system memory: no procedural is free to fix it, and it spreads");
+		}
+	}
+	std::string sProcs;
+	for (const Hook& hook : aHooks)
+	{
+		const bool bDone = pScreen->HookProcedural(hook.pProc, hook.pSub);
+		Log(sId, bDone ? "info" : "warn", Format("subs: %s %s %s (%s)", hook.pProc->szName, bDone ? "works on" : "does not take",
+			Describe(hook.pSub).c_str(), hook.sWhy.c_str()));
+		if (bDone) sProcs += (sProcs.empty() ? "" : ", ") + std::string(hook.pProc->szName) + " on " + hook.pSub->pTronSubroutine->szName;
+	}
+
+	// The optimizer and the procedurals change the builds and the states: plan the memory again.
+	aWant.clear();
+	PlanLoadout(aSubs, eProfile, aWant);
+	for (PlayerSubroutine* pSub : aSubs)
+	{
+		if (!InMemory(pSub) || IsFixed(pSub) || std::find(aWant.begin(), aWant.end(), pSub) != aWant.end()) continue;
+		if (pScreen->UninstallSub(pSub))
+		{
+			++nMoves;
+			Log(sId, "info", Format("subs: uninstall %s, score %.1f", Describe(pSub).c_str(), Score(pSub, eProfile)));
+		}
+	}
+	std::vector<PlayerSubroutine*> aInstall;
+	for (PlayerSubroutine* pSub : aWant)
+		if (!InMemory(pSub)) aInstall.push_back(pSub);
+	std::stable_sort(aInstall.begin(), aInstall.end(), [](const PlayerSubroutine* a, const PlayerSubroutine* b) { return Size(a) > Size(b); });
+	std::vector<PlayerSubroutine*> aFailed;
+	for (PlayerSubroutine* pSub : aInstall)
+	{
+		if (pScreen->InstallSub(pSub))
+		{
+			++nMoves;
+			Log(sId, "info", Format("subs: install %s, score %.1f", Describe(pSub).c_str(), Score(pSub, eProfile)));
+		}
+		else
+			aFailed.push_back(pSub);
+	}
+	if (!aFailed.empty())
+	{
+		// The free blocks are in short runs: take the chosen subroutines out, then put them back, the largest first.
+		Log(sId, "info", Format("subs: %d subroutines find no free run of memory: the bot packs the memory again", (int)aFailed.size()));
+		for (PlayerSubroutine* pSub : aWant)
+			if (InMemory(pSub)) pScreen->UninstallSub(pSub);
+		aInstall = aWant;
+		std::stable_sort(aInstall.begin(), aInstall.end(), [](const PlayerSubroutine* a, const PlayerSubroutine* b) { return Size(a) > Size(b); });
+		for (PlayerSubroutine* pSub : aInstall)
+		{
+			if (InMemory(pSub) || pScreen->InstallSub(pSub)) continue;
+			Log(sId, "warn", "subs: " + Describe(pSub) + " finds no free run of memory");
+		}
+	}
+
+	std::string sRatings;
+	const std::vector<int>& aOrder = RatingOrder(eProfile);
+	int aRaised[NUM_RATINGS] = {};
+	for (bool bRaised = true; bRaised && pScreen->GetBuildPoints() > 0;)
+	{
+		bRaised = false;
+		for (int iRating : aOrder)
+		{
+			if (pScreen->GetBuildPoints() <= 0 || !pScreen->RaiseRating(iRating)) continue;
+			++aRaised[iRating];
+			bRaised = true;
+		}
+	}
+	static const char* const s_aRatings[] = { "health", "energy", "weapon efficiency", "transfer rate", "processor" };
+	for (int i = 0; i < NUM_RATINGS; ++i)
+		if (aRaised[i]) sRatings += Format("%s%s +%d", sRatings.empty() ? "" : ", ", s_aRatings[i], aRaised[i]);
+	if (!sRatings.empty())
+		Log(sId, "info", Format("subs: build points: %s, %d left", sRatings.c_str(), pScreen->GetBuildPoints()));
+
+	std::string sWant;
+	for (const PlayerSubroutine* pSub : aWant)
+		sWant += (sWant.empty() ? "" : ", ") + Describe(pSub) + (InMemory(pSub) ? "" : " (not in memory)");
+	return Format("%s profile: want [%s]; %d moves; procedurals [%s]; ratings [%s]", ProfileName(eProfile), sWant.c_str(), nMoves,
+		sProcs.c_str(), sRatings.c_str());
+}
+
+float CTestBot::ShotEnergy(int nWeapon) const
+{
+	const WEAPON* w = g_pWeaponMgr->GetWeapon(nWeapon);
+	const AMMO* pAmmo = w ? g_pWeaponMgr->GetAmmo(w->nDefaultAmmoId) : LTNULL;
+	if (!pAmmo) return 0.0f;
+	CClientWeaponMgr* pWeaponMgr = g_pPlayerMgr->GetClientWeaponMgr();
+	CClientWeapon* pWeapon = pWeaponMgr ? dynamic_cast<CClientWeapon*>(pWeaponMgr->GetClientWeapon((uint8)nWeapon)) : LTNULL;
+	if (pWeapon) return pWeapon->GetEnergyCost();
+	static std::set<int> s_Logged;
+	if (s_Logged.insert(nWeapon).second)
+		g_pLTClient->CPrint("TestBot: no client weapon for %s: the shot energy comes from the ammo data, without the subroutines", w->szName);
+	return LTMAX(pAmmo->fEnergyRequiredMin, pAmmo->fEnergyRequiredMax);
 }
 
 bool CTestBot::HasDisc() const
