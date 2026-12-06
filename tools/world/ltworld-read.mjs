@@ -1,5 +1,7 @@
 // Reads a LithTech Jupiter world file (version 85) as the engine loader does, and prints its sections.
 // Usage: node ltworld-read.mjs <world.dat> [--objects] [--class <name>]
+// readWorld(buf, { renderGeometry: true }) also keeps the vertex positions, vertex normals and triangle indices
+// of the render blocks. Each blind object entry keeps its data offset (at).
 // It checks that each section ends where the header says that the next one starts.
 import { readFileSync } from "node:fs";
 
@@ -79,7 +81,7 @@ export function readWorld(buf, opts = {}) {
   section(w, "blind", h.blindObjectDataPos, r.p);
   r.p = h.blindObjectDataPos;
   const nBlind = r.u32(); w.blind = [];
-  for (let i = 0; i < nBlind; i++) { const size = r.u32(), id = r.u32(); r.skip(size); w.blind.push({ size, id }); }
+  for (let i = 0; i < nBlind; i++) { const size = r.u32(), id = r.u32(); w.blind.push({ size, id, at: r.p }); r.skip(size); }
   section(w, "lightgrid", h.lightGridPos, r.p);
   r.p = h.lightGridPos;
   w.lightGrid = { base: r.vec(), size: r.vec(), dims: [r.i32(), r.i32(), r.i32()], compressed: r.u32() };
@@ -117,8 +119,22 @@ function readRenderWorld(r, opts) {
       sec.lmW = r.u32(); sec.lmH = r.u32(); sec.lmSize = r.u32(); r.skip(sec.lmSize);
       b.sections.push(sec);
     }
-    b.nVerts = r.u32(); r.skip(b.nVerts * 44);
-    b.nTris = r.u32(); r.skip(b.nTris * 16);
+    b.nVerts = r.u32();
+    // SRBVertex: position, two UV pairs, colour, normal (44 bytes). The triangles follow in section order.
+    if (opts.renderGeometry) {
+      b.positions = new Float32Array(b.nVerts * 3); b.normals = new Float32Array(b.nVerts * 3);
+      for (let k = 0; k < b.nVerts; k++) {
+        const at = r.p + k * 44;
+        for (let c = 0; c < 3; c++) { b.positions[k * 3 + c] = r.b.readFloatLE(at + c * 4); b.normals[k * 3 + c] = r.b.readFloatLE(at + 32 + c * 4); }
+      }
+    }
+    r.skip(b.nVerts * 44);
+    b.nTris = r.u32();
+    if (opts.renderGeometry) {
+      b.indices = new Uint32Array(b.nTris * 3);
+      for (let k = 0; k < b.nTris; k++) for (let c = 0; c < 3; c++) b.indices[k * 3 + c] = r.b.readUInt32LE(r.p + k * 16 + c * 4);
+    }
+    r.skip(b.nTris * 16);
     const nSky = r.u32(); for (let k = 0; k < nSky; k++) { const n = r.u8(); r.skip(n * 12 + 16); }
     const nOcc = r.u32(); for (let k = 0; k < nOcc; k++) { const n = r.u8(); r.skip(n * 12 + 16 + 4); }
     b.nSky = nSky; b.nOcc = nOcc;

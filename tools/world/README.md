@@ -5,6 +5,7 @@ retail data.
 
 - `ltworld-read.mjs <world.dat> [--objects] [--class <name>]` reads a world as the engine loader does and prints
   its sections. It checks that each section ends where the header says that the next one starts.
+  `readWorld(buf, { renderGeometry: true })` also keeps the vertices and triangles of the render blocks.
 - `ltworld-build.mjs <description.json> <out.dat>` writes a world of one box room seen from inside, with optional solid
   blocks inside it (`blocks`, in the main world or as world models): the physics BSP,
   render data with vertex colors (no lightmap), a light grid of one cell, and the objects of the description
@@ -15,7 +16,9 @@ retail data.
 - `ltworld-map.mjs --out <dir> <world>... | --all` draws a top-down SVG map of retail worlds from the player's data
   (floors shaded by height, walls, AI volumes, start, exits, switches, archive bins, I/O nodes, light cycle riders)
   and prints one JSON line per world (bounds, height bands, labelled markers, the share of AI volumes on a drawn
-  floor). `--legend` prints the legend. Write the maps outside the repository: they come from retail data.
+  floor). The frame is the played area (AI volumes, markers near them, the floors that hold or join them); walls are clipped
+  to the floors they stand on. World models that a `KeyFramer` moves into the play heights are drawn at their key
+  positions. If the physics floors hold few AI volumes, the render floors are tried. `--legend` prints the legend. Write the maps outside the repository: they come from retail data.
 - `rez.mjs` finds a resource in the `.rez` files of the game data, in the mount order of the game.
 - `scenario.mjs` reads the header of a scenario file for `tools/test/testbot.mjs`.
 - `sandbox-box.json` is the smallest description that the game loads.
