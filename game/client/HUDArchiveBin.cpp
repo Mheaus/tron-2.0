@@ -273,6 +273,7 @@ void CHUDArchiveBin::ClearRow(Row &row)
 	row.bWarn = false;
 	row.fY = row.fHeight = 0.0f;
 	row.szItem[0] = 0;
+	row.nPSet = 0;
 }
 
 void CHUDArchiveBin::Read(ILTMessage_Read *pMsg)
@@ -362,6 +363,7 @@ void CHUDArchiveBin::SetRow(int nSlot, const char* pszType, const char* pszName,
 	}
 	else if (stricmp(pszType, "Permission Set") == 0)
 	{
+		row.nPSet = nPSet;
 		FormatString(IDS_BIN_PERMISSION_N, szName, sizeof(szName), nPSet);
 		LoadString(IDS_BIN_PERMISSION, szType, sizeof(szType));
 		snprintf(szIcon, sizeof(szIcon), "interface\\hud\\pset_icon_%d.dtx", nPSet);

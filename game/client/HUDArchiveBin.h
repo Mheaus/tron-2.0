@@ -57,6 +57,8 @@ public:
 	float	GetRadius() const { return m_fRadius; }
 	// The test bot reads what the virus scan shows: the corruption line and the marked rows.
 	bool	ShowsCorruption() const { return m_bCorruption; }
+	// The test bot reads the permission set (1 to 8) of a slot, or 0 for another item.
+	int		GetSlotPSet(int nSlot) const { return nSlot >= 0 && nSlot < ARCHIVEBIN_SLOTS && m_Rows[nSlot].bValid ? m_Rows[nSlot].nPSet : 0; }
 	bool	IsSlotWarned(int nSlot) const { return nSlot >= 0 && nSlot < ARCHIVEBIN_SLOTS && m_Rows[nSlot].bValid && m_Rows[nSlot].bWarn; }
 
 private:
@@ -82,6 +84,7 @@ private:
 		float			fY;
 		float			fHeight;
 		char			szItem[64];
+		int				nPSet;
 	};
 
 	void	Init();

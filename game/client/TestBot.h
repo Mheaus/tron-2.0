@@ -117,6 +117,8 @@ class CTestBot
 			double		fReal;		// a real time or a file time
 			int			nValue;
 			int			nChosenSlot;	// the slot that a download chose, or -1. A guard fight does not reset it.
+			std::string	sSkipped;	// use: the items of a window that the bot did not take, for the result
+			std::vector<int>	aSlotPSets;	// download: the permission set of each bin slot on the server (0: another item)
 			int			nUseHealth;	// use: the health and the energy before the activation, for the result
 			int			nUseEnergy;
 			int			nUseLast;	// use: the health plus the energy at the last frame
@@ -407,6 +409,8 @@ class CTestBot
 		std::string				ClipText(const std::string& sName) const;
 		std::string				UseGainText(const Command& cmd) const;
 		bool					HasDisc() const;
+		// The client copy of the permission sets of the player (IC_PSETS_ID), set 1 to 8.
+		bool					PlayerHasPSet(int nPSet) const;
 		std::string	FightCounts() const;
 		// guard on: a walk stops while an enemy can shoot the player, and the fight runs first.
 		void	UpdateGuard();

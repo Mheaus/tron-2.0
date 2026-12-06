@@ -1608,6 +1608,18 @@ CTestBot::Status CTestBot::ResolveTarget(Command& cmd, std::string& sResult)
 		sResult = cmd.sTarget + pReply->sText.substr(nRefused);
 		return kFail;
 	}
+	cmd.aSlotPSets.clear();
+	size_t nPSets = pReply->sText.find(" psets ");
+	if (nPSets != std::string::npos)
+	{
+		const char* p = pReply->sText.c_str() + nPSets + 7;
+		while (*p >= '0' && *p <= '9')
+		{
+			cmd.aSlotPSets.push_back(atoi(p));
+			while (*p >= '0' && *p <= '9') ++p;
+			if (*p == ',') ++p;
+		}
+	}
 	cmd.hTarget = pReply->hObject;
 	cmd.sValue = szClass;
 	cmd.sClass = szClass;
@@ -2471,6 +2483,15 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			Status eStatus = ResolveTarget(cmd, sResult);
 			if (eStatus != kOk) return eStatus;
 			cmd.nStage = 1;
+			// A permission set that the player has already is no reason to walk to the bin.
+			int nSlotArg = v == "download" && a.size() >= 2 && IsNumber(a[1]) ? atoi(a[1].c_str()) - 1 : -1;
+			int nOwnedPSet = nSlotArg >= 0 && nSlotArg < (int)cmd.aSlotPSets.size() ? cmd.aSlotPSets[nSlotArg] : 0;
+			if (nOwnedPSet > 0 && PlayerHasPSet(nOwnedPSet))
+			{
+				sResult = Format("skipped slot %d of %s: the player has permission set %d already", nSlotArg + 1, cmd.sTarget.c_str(), nOwnedPSet);
+				Log(cmd.sId, "info", "permission: " + sResult);
+				return kOk;
+			}
 			// A bin window that is open already needs no walk: the bin can stand where the path search fails.
 			if (v == "download" && g_pDecision && g_pDecision->IsVisible() && g_pDecision->IsArchiveBin() && g_pDecision->GetArchiveBin().GetObject() == cmd.hTarget)
 			{
@@ -2720,7 +2741,18 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 					bool bDownloading, bDone, bHave;
 					if (!bin.GetSlot(i, pszItem, bDownloading, bDone, bHave)) continue;
 					bBusy = bBusy || bDownloading;
-					if (nNext < 0 && !bDone && !bHave && !bDownloading && (cmd.nValue & (1 << i)) == 0) nNext = i;
+					if (nNext < 0 && !bDone && !bHave && !bDownloading && (cmd.nValue & (1 << i)) == 0)
+					{
+						int nPSet = bin.GetSlotPSet(i);
+						if (nPSet > 0 && PlayerHasPSet(nPSet))
+						{
+							cmd.nValue |= 1 << i;
+							cmd.sSkipped += Format("; skipped item %d: the player has permission set %d already", i + 1, nPSet);
+							Log(cmd.sId, "info", Format("permission: skip item %d of the window of %s: the player has permission set %d already", i + 1, cmd.sTarget.c_str(), nPSet));
+							continue;
+						}
+						nNext = i;
+					}
 				}
 				// The player stands still in the window: a loss of health or a long download ends the take.
 				bool bHurt = (float)g_pPlayerStats->GetHealth() < cmd.fValue;
@@ -2737,7 +2769,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 				g_pDecision->Choose(MAX_DECISION_CHOICES);
 			}
 			else if (fNow - cmd.fStageTime < 0.5f) return kRunning;
-			sResult = "activated " + (cmd.sTarget.empty() ? std::string("the target") : cmd.sTarget) + (cmd.sValue.empty() ? "" : " (" + cmd.sValue + ")") + UseGainText(cmd)
+			sResult = "activated " + (cmd.sTarget.empty() ? std::string("the target") : cmd.sTarget) + (cmd.sValue.empty() ? "" : " (" + cmd.sValue + ")") + UseGainText(cmd) + cmd.sSkipped
 				+ (cmd.nApproach > 0 ? ";" + PoseText(cmd) : "");
 			return kOk;
 		}
@@ -2788,6 +2820,14 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 				}
 				sResult = "the bin has no slot '" + sItem + "'. Slots: " + sList;
 				return kFail;
+			}
+			int nSlotPSet = bin.GetSlotPSet(nSlot);
+			if (nSlotPSet > 0 && PlayerHasPSet(nSlotPSet))
+			{
+				sResult = Format("skipped slot %d of %s: the player has permission set %d already", nSlot + 1, cmd.sTarget.c_str(), nSlotPSet);
+				Log(cmd.sId, "info", "permission: " + sResult);
+				g_pDecision->Choose(MAX_DECISION_CHOICES);
+				return kOk;
 			}
 			cmd.nValue = nSlot;
 			cmd.nChosenSlot = nSlot;
@@ -5489,6 +5529,11 @@ std::string CTestBot::UseGainText(const Command& cmd) const
 	int nHealth = (int)g_pPlayerStats->GetHealth(), nEnergy = (int)g_pPlayerStats->GetEnergy();
 	if (nHealth == cmd.nUseHealth && nEnergy == cmd.nUseEnergy) return "";
 	return Format(": health %d -> %d, energy %d -> %d", cmd.nUseHealth, nHealth, cmd.nUseEnergy, nEnergy);
+}
+
+bool CTestBot::PlayerHasPSet(int nPSet) const
+{
+	return nPSet >= 1 && nPSet <= 8 && g_pTronPlayerStats && g_pTronPlayerStats->HasPermissionSet((uint8)(1 << (nPSet - 1)));
 }
 
 bool CTestBot::HasDisc() const
