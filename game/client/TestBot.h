@@ -88,6 +88,17 @@ class CTestBot
 			bool		bFixedAsDoor;	// the dry run passes a fixed world model as a door
 			int			nAIPlans;	// the AI volume paths asked for this goal
 			bool		bNoStraight;	// without a path on the AI volumes or the grid, the walk fails: no straight line (a fight walk)
+			bool		bVolumes;	// the walk asks the AI volume paths: a replan asks one again
+			int			nOffPlan;	// the replans for this goal after the player left the plan (a fall, a push, a failed jump)
+			bool		bGround;	// vGround holds the feet at the last frame on the ground
+			LTVector	vGround;
+			LTVector	vJumpFrom;	// the feet at the start of the last jump
+			bool		bDropWalk;	// the walk slowed down beside a drop
+			float		fMapCheck;	// the game time of the last check of the path ahead against the perception map
+			// The passages (x0, z0, x1, z1) that made a replan of this goal: the check does not stop at them again. The planner
+			// and the check can read the passage at two heights (a floor over a floor), and then the new plan uses it again.
+			struct CellLine { float x0, z0, x1, z1; };
+			std::vector<CellLine>	aMapClosed;
 			uint32		nSeenRequest;	// sneak: the request for the AIs that see the way
 			float		fSeenTime;
 			std::string	sSeenHere;	// sneak: the AIs that see the player position, and the way ahead
@@ -520,6 +531,15 @@ class CTestBot
 		bool	FallBackToGrid(Mover& move, const std::string& sWhy, std::vector<TestBotNav::PathPoint>& aPath);
 		// Excludes the link of the current point and asks the server again. False if the link is unknown or after too many tries.
 		bool	AvoidLink(Mover& move, const std::string& sWhy);
+		// The player is not where the plan expects (a fall, a push, a failed jump): a new plan from the feet, with the perception map
+		// and the learned facts. False after too many replans for the goal: the walk then fails.
+		bool	Replan(Mover& move, const std::string& sWhy);
+		// The AI volume links of jumps that failed twice in this world: each AI path request excludes them.
+		void	AddFailedLink(const std::string& sLink);
+		// Senses the cells around the player for the perception map, in each frame, and logs its state now and then.
+		void	UpdatePercept();
+		// The first passage of the grid path ahead that the perception map holds as closed, or an empty string.
+		std::string	ClosedPassageAhead(const Mover& move, Mover::CellLine& passage) const;
 		// The log prefix of a grid plan for one leg. On an AI volume path it is a fallback: it counts it.
 		std::string	LegFallback(Mover& move, const std::string& sWhy);
 		bool	PlanGrid(Mover& move, const LTVector& vGoal, bool bFloorGoal, std::vector<TestBotNav::PathPoint>& aPath);
@@ -587,6 +607,10 @@ class CTestBot
 		int			m_nAIPaths;		// the AI volume paths that the bot walked
 		int			m_nFallbacks;	// the grid paths where the AI volume path did not serve
 		int			m_nPathFails;	// the walks that failed
+		int			m_nReplans;		// the plans again from the feet after the player left the plan
+		std::vector<std::string>	m_aFailedLinks;	// see AddFailedLink
+		bool		m_bPercept;		// the perception map senses the cells around the player in each frame
+		float		m_fPerceptLog;	// the game time of the last perception log line
 		int			m_nDeaths;
 		bool		m_bWasDead;
 };
