@@ -7,6 +7,7 @@
 #include <math.h>
 #include <map>
 #include <queue>
+#include <climits>
 
 namespace
 {
@@ -189,41 +190,57 @@ namespace
 	}
 }
 
-bool TestBotNav::Plan(const LTVector& vFrom, const LTVector& vTo, const LTVector& vPlayerDims, float fRadius, bool bFloorGoal, float fMaxClimb,
-	float fMaxGap, bool bProbe, std::vector<PathPoint>& aPath, std::string& sNote)
+struct TestBotNav::Search::Impl
 {
-	aPath.clear();
-	PlayerProbe probe(vPlayerDims, bProbe);
-	float fStartY = vFrom.y;
-	FloorAt(vFrom.x, vFrom.z, vFrom.y + 20.0f, vFrom.y - 100.0f, fStartY);
-
-	float fFlat = (float)sqrt((vTo.x - vFrom.x) * (vTo.x - vFrom.x) + (vTo.z - vFrom.z) * (vTo.z - vFrom.z));
-	int nBound = LTMIN((int)(fFlat / kCell) + 40, 160);
-	float fGoalRadius = LTMAX(fRadius, kCell * 0.75f);
-	int nMaxGapCells = LTMAX(2, (int)(fMaxGap / kCell));
-
-	std::vector<Node> aNodes;
-	std::map<long long, int> mapIndex;
 	typedef std::pair<float, int> Entry;
-	std::priority_queue<Entry, std::vector<Entry>, std::greater<Entry> > open;
+	Impl(const LTVector& vFromIn, const LTVector& vToIn, const LTVector& vPlayerDims, float fRadius, bool bFloorGoalIn, float fMaxClimbIn, float fMaxGap, bool bProbeIn)
+		: vDims(vPlayerDims), bProbe(bProbeIn), vFrom(vFromIn), vTo(vToIn), bFloorGoal(bFloorGoalIn), fMaxClimb(fMaxClimbIn), nGoal(-1), nClosest(0), bExhausted(false)
+	{
+		fStartY = vFrom.y;
+		FloorAt(vFrom.x, vFrom.z, vFrom.y + 20.0f, vFrom.y - 100.0f, fStartY);
+		fFlat = (float)sqrt((vTo.x - vFrom.x) * (vTo.x - vFrom.x) + (vTo.z - vFrom.z) * (vTo.z - vFrom.z));
+		nBound = LTMIN((int)(fFlat / kCell) + 40, 160);
+		fGoalRadius = LTMAX(fRadius, kCell * 0.75f);
+		nMaxGapCells = LTMAX(2, (int)(fMaxGap / kCell));
+		fClosest = fFlat;
+		Node start;
+		start.ix = start.iz = 0;
+		start.y = fStartY;
+		start.g = 0.0f;
+		start.nParent = -1;
+		start.bJump = false;
+		start.bClosed = false;
+		aNodes.push_back(start);
+		mapIndex[Key(0, 0, fStartY)] = 0;
+		open.push(Entry(fFlat, 0));
+	}
+	Search::Result Step(int nBudget);
+	bool Finish(std::vector<PathPoint>& aPath, std::string& sNote) const;
 
-	Node start;
-	start.ix = start.iz = 0;
-	start.y = fStartY;
-	start.g = 0.0f;
-	start.nParent = -1;
-	start.bJump = false;
-	start.bClosed = false;
-	aNodes.push_back(start);
-	mapIndex[Key(0, 0, fStartY)] = 0;
-	open.push(Entry(fFlat, 0));
+	// The probe is a solid object: each Step makes it and removes it, so it never stays in the world between frames.
+	LTVector	vDims;
+	bool		bProbe;
+	LTVector	vFrom, vTo;
+	bool		bFloorGoal;
+	float		fMaxClimb;
+	float		fStartY, fFlat, fGoalRadius, fClosest;
+	int			nBound, nMaxGapCells;
+	int			nGoal, nClosest;
+	bool		bExhausted;
+	std::vector<Node>	aNodes;
+	std::map<long long, int>	mapIndex;
+	std::priority_queue<Entry, std::vector<Entry>, std::greater<Entry> >	open;
+};
 
-	int nGoal = -1;
-	int nClosest = 0;
-	float fClosest = fFlat;
+TestBotNav::Search::Result TestBotNav::Search::Impl::Step(int nBudget)
+{
+	if (nGoal >= 0) return kFound;
+	PlayerProbe probe(vDims, bProbe);
 	while (!open.empty() && (int)aNodes.size() < kMaxNodes)
 	{
+		if (nBudget-- <= 0) return kRunning;
 		int nCur = open.top().second;
+
 		open.pop();
 		if (aNodes[nCur].bClosed) continue;
 		aNodes[nCur].bClosed = true;
@@ -241,7 +258,7 @@ bool TestBotNav::Plan(const LTVector& vFrom, const LTVector& vTo, const LTVector
 		if (fGoalFlat <= fGoalRadius && bHeightOk)
 		{
 			nGoal = nCur;
-			break;
+			return kFound;
 		}
 
 		for (int dx = -1; dx <= 1; ++dx)
@@ -343,6 +360,13 @@ bool TestBotNav::Plan(const LTVector& vFrom, const LTVector& vTo, const LTVector
 		}
 	}
 
+	bExhausted = open.empty();
+	return kNoPath;
+}
+
+bool TestBotNav::Search::Impl::Finish(std::vector<PathPoint>& aPath, std::string& sNote) const
+{
+	aPath.clear();
 	if (nGoal < 0)
 	{
 		const Node& near = aNodes[nClosest];
@@ -404,6 +428,46 @@ bool TestBotNav::Plan(const LTVector& vFrom, const LTVector& vTo, const LTVector
 	snprintf(szNote, sizeof(szNote), "grid path, %u cells searched", (unsigned)aNodes.size());
 	sNote = szNote;
 	return true;
+}
+
+TestBotNav::Search::Search(const LTVector& vFrom, const LTVector& vTo, const LTVector& vPlayerDims, float fRadius, bool bFloorGoal, float fMaxClimb,
+	float fMaxGap, bool bProbe)
+	: m_p(new Impl(vFrom, vTo, vPlayerDims, fRadius, bFloorGoal, fMaxClimb, fMaxGap, bProbe)), m_eResult(kRunning)
+{
+}
+
+TestBotNav::Search::~Search()
+{
+	delete m_p;
+}
+
+TestBotNav::Search::Result TestBotNav::Search::Step(int nBudget)
+{
+	if (m_eResult == kRunning) m_eResult = m_p->Step(nBudget);
+	return m_eResult;
+}
+
+bool TestBotNav::Search::Exhausted() const
+{
+	return m_p->bExhausted;
+}
+
+int TestBotNav::Search::Cells() const
+{
+	return (int)m_p->aNodes.size();
+}
+
+bool TestBotNav::Search::GetPath(std::vector<PathPoint>& aPath, std::string& sNote) const
+{
+	return m_p->Finish(aPath, sNote);
+}
+
+bool TestBotNav::Plan(const LTVector& vFrom, const LTVector& vTo, const LTVector& vPlayerDims, float fRadius, bool bFloorGoal, float fMaxClimb,
+	float fMaxGap, bool bProbe, std::vector<PathPoint>& aPath, std::string& sNote)
+{
+	Search search(vFrom, vTo, vPlayerDims, fRadius, bFloorGoal, fMaxClimb, fMaxGap, bProbe);
+	search.Step(INT_MAX);
+	return search.GetPath(aPath, sNote);
 }
 
 bool TestBotNav::IsHazard(float x, float fFloor, float z, bool bPlainVolumes)

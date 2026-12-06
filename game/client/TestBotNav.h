@@ -65,6 +65,27 @@ namespace TestBotNav
 	// The highest floor under the box of the player (half width fHalfWidth) at the point: the player stands on it.
 	bool	BoxFloorUnder(float x, float z, float fTop, float fHalfWidth, float& fFloor);
 
+	// The grid search of Plan, some cells at a time: Step expands at most nBudget cells, so a long search can run
+	// over frames. GetPath gives the path and the note of Plan after Step returns kFound or kNoPath.
+	class Search
+	{
+	public:
+		enum Result { kRunning, kFound, kNoPath };
+		Search(const LTVector& vFrom, const LTVector& vTo, const LTVector& vPlayerDims, float fRadius, bool bFloorGoal, float fMaxClimb, float fMaxGap, bool bProbe);
+		~Search();
+		Result	Step(int nBudget);
+		// kNoPath and no cell left to expand: the goal is not on the grid of the start. Else the cell limit stopped the search.
+		bool	Exhausted() const;
+		int		Cells() const;
+		bool	GetPath(std::vector<PathPoint>& aPath, std::string& sNote) const;
+	private:
+		struct Impl;
+		Impl*	m_p;
+		Result	m_eResult;
+		Search(const Search&);
+		Search& operator=(const Search&);
+	};
+
 	// vFrom is the feet of the player. If bFloorGoal is false, vTo is the centre of an object: a floor
 	// from 250 under it to 200 over it is a goal. False if no path is found; sNote then tells why.
 	// fMaxClimb is the highest ledge that a jump reaches. fMaxGap is the longest jump, from cell to cell.
