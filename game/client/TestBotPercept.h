@@ -45,6 +45,8 @@ namespace TestBotPercept
 	void	Reset(const std::string& sWhy);
 	// Senses cells inside the budget of a frame. aRoute is the rest of the walk (floor points), first the next point.
 	void	Update(const LTVector& vFeet, const LTVector& vHalfDims, const std::vector<LTVector>& aRoute);
+	// All that the map sensed is old: call it after an activation, which can show, hide or move a world model anywhere.
+	void	MarkWorldChanged();
 	// The cells within fRadius of the point are old: Update senses them again first.
 	void	MarkDirty(const LTVector& vPos, float fRadius);
 

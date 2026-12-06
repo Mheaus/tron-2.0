@@ -3340,6 +3340,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 				{
 					cmd.nPresses++;
 					cmd.nStage = 2;
+			TestBotPercept::MarkWorldChanged();
 					cmd.fStageTime = fNow;
 					return kRunning;
 				}

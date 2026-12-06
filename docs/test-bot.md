@@ -157,8 +157,9 @@ each passage to a next cell the body layers that a ray finds blocked: feet (just
 (50), chest (72) and head (just under the top of the player box), the result of a player box sweep, and whether a
 world model that is not in the fixed list (a door, a platform) stops it. In each frame it senses for at most 1.2 ms:
 first the cells of the walk ahead (1200 units), then rings around the player (passages within 512, floors within 1500),
-then the old cells again. A cell or a passage lives 60 s, or 1 s if a world model that can move stops it; a block or a
-fall marks the cells near it to sense again first. A new world or a load clears the map. The log has a `perception:`
+then the old cells again. A cell or a passage lives 60 s, or 1 s if a world model that can move stops it; a floor ray
+answer lives 2 s (a bridge or a platform can appear). A block or a fall marks the cells near it to sense again first, and
+an activation (a `use`) makes all that the map sensed old, for 3 s after it: a switch can show a bridge far away. A new world or a load clears the map. The log has a `perception:`
 line each 60 s with the longest frame of sensing.
 
 - **The grid search uses the map.** Its floor rays and passages at the cell centres go through the map, so a second

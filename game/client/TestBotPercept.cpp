@@ -20,6 +20,9 @@ namespace
 	const float kBandDown		= 640.0f;	// and go this far under them
 	const float kStaticLife		= 60.0f;	// game seconds before the map senses a cell or a passage again
 	const float kMoverLife		= 1.0f;		// the same, for a passage that a world model that can move stops
+	// A floor ray answer. A world model that the game moves or shows (a bridge, a platform) changes it without a mark.
+	const float kSpanLife		= 2.0f;
+	const float kWorldChangeTime	= 3.0f;
 	const float kBlockedLife	= 30.0f;	// a walk that a block stopped
 	const float kJumpRegion		= 1024.0f;	// a jump up that failed twice: the jumps as high from take-offs this near fail too
 	const double kFrameBudget	= 0.0012;	// real seconds of sensing in a frame
@@ -104,6 +107,7 @@ namespace
 	struct Span
 	{
 		float	fTop, fBottom, fFloor;
+		float	fTime;
 		bool	bHit;
 	};
 
@@ -180,7 +184,7 @@ namespace
 
 	struct Map
 	{
-		Map() : vFeet(0.0f, 0.0f, 0.0f), vDims(24.0f, 48.0f, 24.0f), vRingCentre(0.0f, 0.0f, 0.0f), nRing(0), nRingIndex(0), fRingStart(-100.0f) {}
+		Map() : vFeet(0.0f, 0.0f, 0.0f), vDims(24.0f, 48.0f, 24.0f), vRingCentre(0.0f, 0.0f, 0.0f), nRing(0), nRingIndex(0), fRingStart(-100.0f), fWorldChange(-1.0f) {}
 		std::unordered_map<long long, Column>	mapColumns;
 		std::unordered_map<long long, std::vector<Span> >	mapSpans;
 		std::unordered_map<PassageKey, PassageEntry, PassageHash>	mapPassages;
@@ -192,6 +196,7 @@ namespace
 		LTVector	vRingCentre;
 		int			nRing, nRingIndex;
 		float		fRingStart;
+		float		fWorldChange;	// the map answers sensed before this game time are old
 	};
 	Map g_Map;
 
@@ -212,7 +217,7 @@ namespace
 	{
 		if (fTime < 0.0f) return true;
 		float fNow = GameNow();
-		if (fNow - fTime > fLife || fNow < fTime) return true;
+		if (fNow - fTime > fLife || fNow < fTime || fTime <= g_Map.fWorldChange) return true;
 		return LastDirty(x, z, fTime) > 0.0f;
 	}
 
@@ -397,7 +402,16 @@ void TestBotPercept::Reset(const std::string& /*sWhy*/)
 	g_Map.nRing = 0;
 	g_Map.nRingIndex = 0;
 	g_Map.fRingStart = -100.0f;
+	g_Map.fWorldChange = -1.0f;
 	g_Stats = Stats();
+}
+
+void TestBotPercept::MarkWorldChanged()
+{
+	// A world model can take some seconds to move: what the map senses in that time is old too.
+	g_Map.fWorldChange = GameNow() + kWorldChangeTime;
+	g_Map.nRing = 0;
+	g_Map.nRingIndex = 0;
 }
 
 void TestBotPercept::MarkDirty(const LTVector& vPos, float fRadius)
@@ -416,9 +430,15 @@ void TestBotPercept::MarkDirty(const LTVector& vPos, float fRadius)
 bool TestBotPercept::FloorIn(float x, float z, float fTop, float fBottom, float& fFloor)
 {
 	std::vector<Span>& aSpans = g_Map.mapSpans[PointKey(x, z)];
-	for (size_t i = 0; i < aSpans.size(); ++i)
+	for (size_t i = 0; i < aSpans.size(); )
 	{
 		const Span& s = aSpans[i];
+		if (IsStale(s.fTime, kSpanLife, x, z))
+		{
+			aSpans.erase(aSpans.begin() + i);
+			continue;
+		}
+		++i;
 		// The span has no floor from its top down to its floor (or its bottom): a ray that starts inside it finds the same floor.
 		float fLow = s.bHit ? s.fFloor : s.fBottom;
 		if (fTop > s.fTop + 0.01f || fTop < fLow - 0.01f) continue;
@@ -438,6 +458,7 @@ bool TestBotPercept::FloorIn(float x, float z, float fTop, float fBottom, float&
 	Span s;
 	s.fTop = fTop;
 	s.fBottom = fBottom;
+	s.fTime = GameNow();
 	s.bHit = RawFloor(x, z, fTop, fBottom, s.fFloor);
 	if (aSpans.size() >= (size_t)kMaxSpans) aSpans.erase(aSpans.begin());
 	aSpans.push_back(s);
