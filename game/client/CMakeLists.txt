@@ -323,6 +323,7 @@ add_library(${PROJECT_NAME} SHARED
     LightCycleArena.cpp
     TestBot.cpp
     TestBotNav.cpp
+    TestBotPercept.cpp
     TestBotPose.cpp
     TestBotSubs.cpp
     TestBotAlarms.cpp
