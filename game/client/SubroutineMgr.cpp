@@ -587,7 +587,7 @@ void CSubroutineMgr::InfectSlot(int nSlot, int nDir, const PlayerSubroutine *pSo
 		else if (pTron->eFunction == FUNCTION_UTILITY)
 		{
 			g_pHUDMgr->QueueUpdate(kHUDChooser);
-			// Retail 100a6e30: the server gets the utility state again, now without corruption.
+			// Retail 10093064: the server gets the new corrupt state of the utility.
 			UtilitySubroutines::MarkDirty();
 		}
 	}
@@ -651,9 +651,10 @@ void CSubroutineMgr::HitByCorruption()
 		return;
 
 	const int nSector = anSectors[GetRandom(0, nSectors - 1)];
+	// Retail calls 10092ec0 with the spread direction 1 for a hit.
 	if (FindSubroutineAtSlot(nSector))
 	{
-		InfectSlot(nSector, 0, LTNULL);
+		InfectSlot(nSector, 1, LTNULL);
 		return;
 	}
 	if (m_abSlotDone[nSector])
