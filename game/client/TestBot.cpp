@@ -2017,15 +2017,6 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		sResult = m_bGuard ? Format("guard on within %.0f%s", m_fGuardRadius, m_bGuardNoRezzer ? ", no rezzer" : "") : std::string("guard off");
 		return kOk;
 	}
-	if (v == "notes")
-	{
-		// notes on|off [radius]: take the build notes near the walks.
-		if (!a.empty()) m_bNotes = Lower(a[0]) == "on";
-		if (a.size() >= 2 && IsNumber(a[1])) m_fNotesRadius = (float)atof(a[1].c_str());
-		sResult = m_bNotes ? Format("notes on within %.0f; %d taken, %d failed", m_fNotesRadius, m_nNotesTaken, m_nNotesFailed)
-			: Format("notes off; %d taken, %d failed", m_nNotesTaken, m_nNotesFailed);
-		return kOk;
-	}
 	if (v == "alarms") return SetAlarms(a, sResult);
 	if (v == "cinematics")
 	{
@@ -2237,8 +2228,19 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 	}
 	if (v == "notes")
 	{
-		// notes: the count of each type, the build notes of each mission-level, and the build note count of this level as the HUD shows it.
+		// notes on|off [radius]: take the build notes near the walks.
+		// notes: the walk detours for build notes, the count of each note type, the build notes of each mission-level, and the
+		// build note count of this level as the HUD shows it.
 		// notes <m>-<l>: the notes that the player got in this mission-level (indices from 0), with their types.
+		auto WalkText = [this]() { return m_bNotes ? Format("notes on within %.0f; %d taken, %d failed", m_fNotesRadius, m_nNotesTaken, m_nNotesFailed)
+			: Format("notes off; %d taken, %d failed", m_nNotesTaken, m_nNotesFailed); };
+		if (!a.empty() && (Lower(a[0]) == "on" || Lower(a[0]) == "off"))
+		{
+			m_bNotes = Lower(a[0]) == "on";
+			if (a.size() >= 2 && IsNumber(a[1])) m_fNotesRadius = (float)atof(a[1].c_str());
+			sResult = WalkText();
+			return kOk;
+		}
 		const CTronNoteList* pNotes = g_pTronPlayerStats->GetNoteList();
 		const int nHereMission = g_pMissionMgr->GetCurrentMission();
 		const int nHereLevel = g_pMissionMgr->GetCurrentLevel();
@@ -2247,7 +2249,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			int nWantMission = -1, nWantLevel = -1;
 			if (sscanf(a[0].c_str(), "%d-%d", &nWantMission, &nWantLevel) != 2)
 			{
-				sResult = "notes <mission>-<level>";
+				sResult = "notes on|off [radius], notes, or notes <mission>-<level>";
 				return kFail;
 			}
 			std::string sNotes;
@@ -2277,7 +2279,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		std::string sPlaces;
 		for (std::map<int, int>::const_iterator it = buildNotesByPlace.begin(); it != buildNotesByPlace.end(); ++it)
 			sPlaces += Format("%s%d-%d:%d", sPlaces.empty() ? "" : " ", it->first / 256, it->first % 256, it->second);
-		sResult = Format("notes %u emails %u buildnotes %u help %u; buildnotes by level [%s]; here %d-%d %u hud %s", pNotes->GetCount(), nEmails, nBuildNotes, nHelp,
+		sResult = WalkText() + Format("; notes %u emails %u buildnotes %u help %u; buildnotes by level [%s]; here %d-%d %u hud %s", pNotes->GetCount(), nEmails, nBuildNotes, nHelp,
 			sPlaces.c_str(), nHereMission, nHereLevel, pNotes->CountType(CTronNoteList::kTypeBuildNote, (uint8)nHereMission, (uint8)nHereLevel), ((CTronHUDMgr*)g_pHUDMgr)->GetBuildNoteCount()->GetText());
 		return kOk;
 	}
