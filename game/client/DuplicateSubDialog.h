@@ -31,6 +31,8 @@ public:
 	// The test bot reads the dialog and clicks its buttons.
 	bool	GetKeepCenter(Choice eChoice, int &x, int &y) const;
 	std::string	Describe() const;
+	SubVersion	GetVersion(Choice eChoice) const { return eChoice == kKeepNew ? m_New.eVersion : m_Owned.eVersion; }
+	bool		IsCorrupt(Choice eChoice) const { return eChoice == kKeepNew ? m_New.bCorrupt : m_Owned.bCorrupt; }
 
 private:
 	struct Side

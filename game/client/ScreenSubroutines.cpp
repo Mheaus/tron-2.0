@@ -2962,38 +2962,57 @@ bool CScreenSubroutines::InstallByName(const char* pszName)
 	for (PlayerSubroutineArray::iterator iter = m_SubArray.begin(); iter != m_SubArray.end(); ++iter)
 	{
 		PlayerSubroutine* pSub = *iter;
-		if (pSub->nTempSlot >= 100 && pSub->nTempSlot < 400 && stricmp(pSub->pTronSubroutine->szName, pszName) == 0)
+		if (pSub->nTempSlot >= 100 && pSub->nTempSlot < 400 && pSub->eState != SUBSTATE_FOREIGN && stricmp(pSub->pTronSubroutine->szName, pszName) == 0)
 		{
-			return InstallInFreeMemory(pSub);
+			return InstallSub(pSub);
 		}
 	}
 	return false;
 }
 
+bool CScreenSubroutines::InstallSub(PlayerSubroutine* pSub)
+{
+	if (!pSub || pSub->nTempSlot < 100 || pSub->nTempSlot >= 400 || pSub->eState == SUBSTATE_FOREIGN || pSub->eState == SUBSTATE_DELETED)
+		return false;
+	return InstallInFreeMemory(pSub);
+}
+
+bool CScreenSubroutines::UninstallSub(PlayerSubroutine* pSub)
+{
+	// The right click on a subroutine that a procedural works on stops the procedural, so it does not move.
+	if (!pSub || pSub->nTempSlot < 0 || pSub->nTempSlot >= 100 || g_pSubroutineMgr->WhoHookedToSub(pSub) ||
+		pSub->pTronSubroutine->eFunction == FUNCTION_BADBLOCK || pSub->pTronSubroutine->eFunction == FUNCTION_BASECODE)
+		return false;
+	UninstallToLibrary(pSub);
+	return true;
+}
+
 bool CScreenSubroutines::OptimizeByName(const char* pszName)
 {
-	if (!m_OptimizerCtrl.IsActive())
-		return false;
 	for (PlayerSubroutineArray::iterator iter = m_SubArray.begin(); iter != m_SubArray.end(); ++iter)
 	{
 		PlayerSubroutine* pSub = *iter;
-		if (pSub->nTempSlot < 0 || pSub->nTempSlot >= 400 || stricmp(pSub->pTronSubroutine->szName, pszName) != 0)
-			continue;
-		if (!m_OptimizerCtrl.CanAccept(pSub))
-			return false;
-		// The same steps as a drag from the slot and a drop on the optimizer. The pickup reads the hovered
-		// subroutine, as the mouse is over it.
-		m_pHotSub = pSub;
-		PickupSubroutine(pSub);
-		m_pHotSub = LTNULL;
-		g_pClientSoundMgr->PlaySoundLocal("dropinto");
-		m_OptimizerCtrl.Optimize(m_pCursorSub);
-		((CTronInterfaceMgr*)g_pInterfaceMgr)->SetOptimizerUsed();
-		PutSubroutineBack(true);
-		SetCursorMode(CursorPickup);
-		return true;
+		if (pSub->nTempSlot >= 0 && pSub->nTempSlot < 400 && stricmp(pSub->pTronSubroutine->szName, pszName) == 0)
+			return OptimizeSub(pSub);
 	}
 	return false;
+}
+
+bool CScreenSubroutines::OptimizeSub(PlayerSubroutine* pSub)
+{
+	if (!m_OptimizerCtrl.IsActive() || !pSub || pSub->nTempSlot < 0 || pSub->nTempSlot >= 400 || !m_OptimizerCtrl.CanAccept(pSub))
+		return false;
+	// The same steps as a drag from the slot and a drop on the optimizer. The pickup reads the hovered
+	// subroutine, as the mouse is over it.
+	m_pHotSub = pSub;
+	PickupSubroutine(pSub);
+	m_pHotSub = LTNULL;
+	g_pClientSoundMgr->PlaySoundLocal("dropinto");
+	m_OptimizerCtrl.Optimize(m_pCursorSub);
+	((CTronInterfaceMgr*)g_pInterfaceMgr)->SetOptimizerUsed();
+	PutSubroutineBack(true);
+	SetCursorMode(CursorPickup);
+	return true;
 }
 
 // Retail 1007fa10: each open of the screen notes the first two copies of one subroutine that are not foreign.
@@ -3061,16 +3080,22 @@ bool CScreenSubroutines::HookProceduralByName(const char* pszProc, const char* p
 		return false;
 	for (PlayerSubroutine * pSub : m_SubArray)
 	{
-		if (stricmp(pSub->pTronSubroutine->szName, pszSub) != 0 || !g_pSubroutineMgr->CanProcHookSub(pProc, pSub))
-			continue;
-		// The same steps as a drag of the subroutine and a drop on the procedural.
-		m_pHotSub = pSub;
-		PickupSubroutine(pSub);
-		m_pHotSub = LTNULL;
-		m_pHotProc = pProc;
-		OnSubroutineClick(0, 0);
-		m_pHotProc = LTNULL;
-		return pProc->pSub == pSub;
+		if (stricmp(pSub->pTronSubroutine->szName, pszSub) == 0 && g_pSubroutineMgr->CanProcHookSub(pProc, pSub))
+			return HookProcedural(pProc, pSub);
 	}
 	return false;
+}
+
+bool CScreenSubroutines::HookProcedural(Procedural* pProc, PlayerSubroutine* pSub)
+{
+	if (!pProc || !pSub || !pProc->bPlayerHasThis || !m_bDoneIntro || m_DuplicateDlg.IsOpen() || !g_pSubroutineMgr->CanProcHookSub(pProc, pSub))
+		return false;
+	// The same steps as a drag of the subroutine and a drop on the procedural.
+	m_pHotSub = pSub;
+	PickupSubroutine(pSub);
+	m_pHotSub = LTNULL;
+	m_pHotProc = pProc;
+	OnSubroutineClick(0, 0);
+	m_pHotProc = LTNULL;
+	return pProc->pSub == pSub;
 }
