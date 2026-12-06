@@ -176,7 +176,9 @@ line each 60 s with the longest frame of sensing.
   the player leaves the plan: a fall (the feet land more than 40 under the last ground and under the leg, not on a
   planned drop), a push (more than 160 from the line of the leg), the feet under a jump up that the climb does not
   reach, a jump that failed twice, or a block that the map senses on the grid path ahead (`the world differs from the
-  plan`). An AI volume walk asks the server again; a grid walk searches again. 8 replans for a goal at most.
+  plan`; twice for a goal at most, and never twice for one passage: the search can read a passage at another floor
+  height and plan it again). An AI volume walk asks the server again; a grid walk searches again. 8 replans for a goal
+  at most.
 - **Checks of the AI path.** The server does not start a path on a volume more than 24 over the feet if another
   volume is near (after a fall beside a ledge, the ledge volume was the start). The dry run adds a jump where the box
   ends under a point by more than a step and less than 200 (a ledge beside the point), or blocks the leg if the ledge is

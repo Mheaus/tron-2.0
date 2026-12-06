@@ -94,6 +94,7 @@ namespace
 	const float kPerceptLogEvery	= 60.0f;	// game seconds between two perception log lines
 	const float kMapCheckEvery		= 0.25f;	// game seconds between two checks of the grid path ahead against the map
 	const float kMapCheckAhead		= 384.0f;
+	const int kMaxMapReplans		= 2;		// the replans for one goal because the map senses a closed passage ahead
 	const float kCoverReach			= 500.0f;	// the fight takes cover only at a node this near
 	const float kMaxThrowWait		= 2.5f;		// the longest wait for the disc of an IC to fly before the next throw
 	const float kMaxClipHold		= 5.0f;		// the longest wait for a target IC to throw its disc: with it in the clip, it blocks
@@ -1024,6 +1025,7 @@ void CTestBot::StartMove(Mover& move, const LTVector& vGoal, float fRadius, Move
 		move.bFixedAsDoor = false;
 		move.nAIPlans = 0;
 		move.nOffPlan = 0;
+		move.aMapClosed.clear();
 	}
 	move.bVolumes = eMode == Mover::kVolumes;
 	move.bGround = false;
@@ -1160,7 +1162,7 @@ bool CTestBot::Replan(Mover& move, const std::string& sWhy)
 	return true;
 }
 
-std::string CTestBot::ClosedPassageAhead(const Mover& move) const
+std::string CTestBot::ClosedPassageAhead(const Mover& move, Mover::CellLine& passage) const
 {
 	const float kCell = TestBotPercept::kCell;
 	float fAhead = 0.0f;
@@ -1183,8 +1185,16 @@ std::string CTestBot::ClosedPassageAhead(const Mover& move) const
 			float y0 = a.vPos.y + (b.vPos.y - a.vPos.y) * (float)k / (float)n;
 			float y1 = a.vPos.y + (b.vPos.y - a.vPos.y) * (float)(k + 1) / (float)n;
 			float x0 = a.vPos.x + sx * kCell * k, z0 = a.vPos.z + sz * kCell * k;
-			if (TestBotPercept::PeekClosed(x0, z0, x0 + sx * kCell, z0 + sz * kCell, LTMAX(y0, y1)))
+			Mover::CellLine line = { x0, z0, x0 + sx * kCell, z0 + sz * kCell };
+			bool bKnown = false;
+			for (size_t j = 0; j < move.aMapClosed.size() && !bKnown; ++j)
 			{
+				const Mover::CellLine& c = move.aMapClosed[j];
+				bKnown = c.x0 == line.x0 && c.z0 == line.z0 && c.x1 == line.x1 && c.z1 == line.z1;
+			}
+			if (!bKnown && TestBotPercept::PeekClosed(x0, z0, x0 + sx * kCell, z0 + sz * kCell, LTMAX(y0, y1)))
+			{
+				passage = line;
 				return Format("the passage from (%.0f %.0f %.0f) to (%.0f %.0f) is closed: ", x0, y0, z0, x0 + sx * kCell, z0 + sz * kCell)
 					+ TestBotPercept::DescribeAt(x0, z0);
 			}
@@ -1651,12 +1661,14 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 		}
 	}
 	// The world differs from the plan: the map sensed a passage of the grid path ahead, and it is closed.
-	if (move.eMode == Mover::kGrid && (fNow - move.fMapCheck > kMapCheckEvery || fNow < move.fMapCheck))
+	if (move.eMode == Mover::kGrid && move.aMapClosed.size() < (size_t)kMaxMapReplans && (fNow - move.fMapCheck > kMapCheckEvery || fNow < move.fMapCheck))
 	{
 		move.fMapCheck = fNow;
-		std::string sBlock = ClosedPassageAhead(move);
+		Mover::CellLine passage;
+		std::string sBlock = ClosedPassageAhead(move, passage);
 		if (!sBlock.empty())
 		{
+			move.aMapClosed.push_back(passage);
 			Replan(move, "the world differs from the plan: " + sBlock);
 			return move.eState;
 		}

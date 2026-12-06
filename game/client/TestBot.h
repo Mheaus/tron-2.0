@@ -95,6 +95,10 @@ class CTestBot
 			LTVector	vJumpFrom;	// the feet at the start of the last jump
 			bool		bDropWalk;	// the walk slowed down beside a drop
 			float		fMapCheck;	// the game time of the last check of the path ahead against the perception map
+			// The passages (x0, z0, x1, z1) that made a replan of this goal: the check does not stop at them again. The planner
+			// and the check can read the passage at two heights (a floor over a floor), and then the new plan uses it again.
+			struct CellLine { float x0, z0, x1, z1; };
+			std::vector<CellLine>	aMapClosed;
 			uint32		nSeenRequest;	// sneak: the request for the AIs that see the way
 			float		fSeenTime;
 			std::string	sSeenHere;	// sneak: the AIs that see the player position, and the way ahead
@@ -535,7 +539,7 @@ class CTestBot
 		// Senses the cells around the player for the perception map, in each frame, and logs its state now and then.
 		void	UpdatePercept();
 		// The first passage of the grid path ahead that the perception map holds as closed, or an empty string.
-		std::string	ClosedPassageAhead(const Mover& move) const;
+		std::string	ClosedPassageAhead(const Mover& move, Mover::CellLine& passage) const;
 		// The log prefix of a grid plan for one leg. On an AI volume path it is a fallback: it counts it.
 		std::string	LegFallback(Mover& move, const std::string& sWhy);
 		bool	PlanGrid(Mover& move, const LTVector& vGoal, bool bFloorGoal, std::vector<TestBotNav::PathPoint>& aPath);
