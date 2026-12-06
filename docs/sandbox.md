@@ -24,6 +24,7 @@ repository), unless `--rez` or `@rez` gives another folder.
 | `halfheight-grid.txt` | Our box world (`halfheight-grid.json`: a low wall, a chest-height wall, a crate and a glass pane that are world models) | A grid walk east jumps the low wall and walks around the rest, without a stop |
 | `halfheight-ai.txt` | Our box world (`halfheight-ai.json`: two AI volumes over the crate and the glass pane) | The dry run of the AI path stops at the glass pane (a world model that never moves), and the walk plans that leg on the grid, without a stop |
 | `build-notes.txt` | Our box world (`box-arena.json`), three build notes spawned by class | With `notes on`, a walk takes the two notes near it and leaves the far one |
+| `head-aim.txt` | Our box world (`box-arena.json`), four ICs one after the other | A/B of the aim on one build: two fights with `aimchest`, two with the head aim; the result lines give the shots and hits for each kill |
 | `perm-bins.txt` | m02-02, derived (`perm-bins.json`: `ArchiveBin01` and `ArchiveBin02`) | The bot downloads permission set 4 once, then skips it, skips set 3 after `give pset 3`, and skips the set 3 item of an item window |
 | `lc-arena.txt` | m02-01, derived (`lc-arena.json`: the grid of race 1 with its powerups and speed zones) | The bot rides 60 s against two wandering AI riders (race 1 templates) |
 | `lc-chasers.txt` | the same | Three rides against three aggressive riders (race 2 templates), each from a fresh start: a measure of the light cycle AI of the bot (time on the cycle, crashes) |
