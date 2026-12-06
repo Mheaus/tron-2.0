@@ -1791,7 +1791,7 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 		// Jump at the edge: when the player stands at the last point. Jump again after a failed jump.
 		LTVector vEdge = move.nNext ? move.aPoints[move.nNext - 1].vPos : move.vFrom;
 		bool bAtEdge = fDist <= FlatDist(vEdge, w) + 8.0f;
-		// A high climb needs a run-up: back up, run, then jump, as a player does. After 5 jumps the walk fails.
+		// A high climb needs a run-up: back up, run, then jump, as a player does. After two failed tries the walk plans again.
 		bool bHighClimb = w.y - fFeet > LTMAX(60.0f, m_fMaxClimb - 30.0f);
 		if (point.bJump && bAtEdge && !bStopAtEdge && !move.bRunUp && (!move.bJumpDone || fNow - move.fJumpTime > 1.0f))
 		{
