@@ -464,6 +464,27 @@ class CTestBot
 		std::set<std::string>	m_NotesTried;	// the notes of this world that a detour took or failed
 		int			m_nNotesTaken;
 		int			m_nNotesFailed;
+		// alarms on (the default): a walk stops near a security rezzer that the player can disable, and a use disables it.
+		void	UpdateAlarms();
+		Status	UpdateAlarmDetour(std::string& sResult);
+		void	EndAlarmDetour();
+		Status	SetAlarms(const std::vector<std::string>& aArgs, std::string& sResult);
+		void	LogAlarm(const std::string& sRezzer, const std::string& sState, const std::string& sText);
+		bool		m_bAlarms = true;
+		float		m_fAlarmRadius = 1000.0f;
+		uint32		m_nAlarmRequest = 0;
+		float		m_fAlarmPoll = -1.0f;
+		bool		m_bAlarmDetour = false;
+		Command		m_AlarmCmd;
+		std::string	m_sAlarmOwner;	// the id of the walk that the detour stopped
+		int			m_nAlarmDetours = 0;
+		std::string	m_sAlarmWorld;
+		std::map<std::string, std::string>	m_mapAlarmState;	// the last state of each rezzer in the log
+		std::map<std::string, int>			m_mapAlarmFails;
+		std::map<std::string, std::string>	m_mapAlarmPressed;	// rezzer -> the id of the detour that pressed it
+		uint32		m_nAlarmSeenRequest = 0;	// the AIs and the Finders that would see the player at the rezzer
+		std::string	m_sAlarmSeenFor;
+		float		m_fAlarmPatrolTime = -1000.0f;	// the last frame of a "wait-for enemy" command
 		float		m_fEnergyReserve;	// reserve <energy>: the fight keeps this energy for the level (a binary bit)
 		// cinematics off (the default): the bot presses Space, as a player does, while a Camera that can skip is on.
 		void	UpdateCinematic();

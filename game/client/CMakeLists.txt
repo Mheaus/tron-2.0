@@ -325,6 +325,7 @@ add_library(${PROJECT_NAME} SHARED
     TestBotNav.cpp
     TestBotPose.cpp
     TestBotSubs.cpp
+    TestBotAlarms.cpp
     SpectatorObjectFX.cpp
     LightCyclePlanner.cpp
     ../shared/CircuitButeMgr.cpp
