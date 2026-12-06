@@ -233,6 +233,8 @@ class CTestBot
 			HOBJECT		hTarget;
 			int			nTargetChanges;
 			int			nBlocks, nDodges, nRetreats, nShots;
+			int			nHeadShots;	// the throws aimed at the head
+			std::map<HOBJECT, bool>	mapHeadAim;	// the last aim point of each enemy was its head
 			bool		bRetreat;
 			std::string	sRetreatTo;
 			int			nItemHealth, nItemEnergy;	// the health and the energy at the start of the retreat, for the log
@@ -322,6 +324,10 @@ class CTestBot
 		};
 		FightData	m_Fight;
 		float		m_fAreaKeepMax;	// the most that this fight backs off from an area damage projectile (fight areakeep <units>)
+		bool		m_bAimChest;	// fight aimchest: the aim takes the chest first, as before the head aim (an A/B)
+		// The point between the Head and the Neck nodes of the model: both take the highest damage factor of the
+		// retail skeleton (10, the torso 5). pWhy gets the factors.
+		bool		HeadAimPoint(HOBJECT hTarget, LTVector& vHead, std::string* pWhy = LTNULL) const;
 		bool		m_bLeadRelease;	// fight lead flight: the lead covers the flight only, not the release delay
 		// explore: the AI volume graph of the level, the objects that the walk can use, and what the walk did.
 		struct ExploreVolume

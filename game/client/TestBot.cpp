@@ -281,6 +281,7 @@ CTestBot::CTestBot()
 	m_fMaxClimb = 70.0f;
 	m_fAreaKeepMax = kAreaKeepMax;
 	m_bLeadRelease = true;
+	m_bAimChest = false;
 	m_fMaxGap = 64.0f;
 	m_nAIPaths = 0;
 	m_nFallbacks = 0;
@@ -4040,10 +4041,18 @@ bool CTestBot::FindAimPoint(HOBJECT hTarget, LTVector& vAim)
 	if (pWeapon && pWeapon->GetAmmo() && pWeapon->GetAmmo()->pProjectileFX) fSpeed = (float)pWeapon->GetAmmo()->pProjectileFX->nVelocity;
 	// The disc leaves the hand at a key of the throw animation, after the press: the lead covers that delay too.
 	float fRelease = m_bLeadRelease && m_Fight.nReleases > 0 ? m_Fight.fReleaseSum / (float)m_Fight.nReleases : 0.0f;
-	for (size_t i = 0; i < sizeof(s_aHeights) / sizeof(s_aHeights[0]); ++i)
+	// A disc that hits the head or the neck of an AI does twice the damage of a hit in the torso (CCharacterHitBox, the
+	// node factors of the model butes). The head comes first while the line of fire to it is clear.
+	LTVector vHead;
+	std::string sFactors;
+	bool bHead = !m_bAimChest && HeadAimPoint(hTarget, vHead, &sFactors) && HasLineOfFire(vEye, vHead, hTarget);
+	if (bHead && !m_Fight.mapHeadAim.count(hTarget))
+		Log(m_bCurrent ? (m_bGuardFight ? m_GuardCmd.sId : m_Current.sId) : "-", "info", "aim at the head between the Head and Neck nodes (" + sFactors + ")");
+	m_Fight.mapHeadAim[hTarget] = bHead;
+	for (int i = bHead ? -1 : 0; i < (int)(sizeof(s_aHeights) / sizeof(s_aHeights[0])); ++i)
 	{
-		LTVector vPoint = vPos + LTVector(0.0f, vDims.y * s_aHeights[i], 0.0f);
-		if (!HasLineOfFire(vEye, vPoint, hTarget)) continue;
+		LTVector vPoint = i < 0 ? vHead : vPos + LTVector(0.0f, vDims.y * s_aHeights[i], 0.0f);
+		if (i >= 0 && !HasLineOfFire(vEye, vPoint, hTarget)) continue;
 		vAim = vPoint;
 		// Lead a moving target: the projectile flies for distance / speed seconds.
 		if (fSpeed > 1.0f)
@@ -4056,6 +4065,38 @@ bool CTestBot::FindAimPoint(HOBJECT hTarget, LTVector& vAim)
 		return true;
 	}
 	return false;
+}
+
+bool CTestBot::HeadAimPoint(HOBJECT hTarget, LTVector& vHead, std::string* pWhy) const
+{
+	CCharacterFX* pFX = g_pGameClientShell->GetSFXMgr()->GetCharacterFX(hTarget);
+	if (!pFX) return false;
+	ModelSkeleton eSkeleton = g_pModelButeMgr->GetModelSkeleton(pFX->GetModelId());
+	ModelNode eHead = g_pModelButeMgr->GetSkeletonNode(eSkeleton, "Head");
+	ModelNode eNeck = g_pModelButeMgr->GetSkeletonNode(eSkeleton, "Neck");
+	if (eHead == eModelNodeInvalid) return false;
+	LTVector aPos[2];
+	int nFound = 0;
+	const ModelNode aNodes[2] = { eHead, eNeck };
+	for (int i = 0; i < 2; ++i)
+	{
+		if (aNodes[i] == eModelNodeInvalid) continue;
+		HMODELNODE hNode;
+		if (g_pModelLT->GetNode(hTarget, const_cast<char*>(g_pModelButeMgr->GetSkeletonNodeName(eSkeleton, aNodes[i])), hNode) != LT_OK) continue;
+		LTransform transform;
+		if (g_pModelLT->GetNodeTransform(hTarget, hNode, transform, LTTRUE) != LT_OK) continue;
+		aPos[nFound++] = transform.m_Pos;
+	}
+	if (!nFound) return false;
+	vHead = nFound == 2 ? (aPos[0] + aPos[1]) * 0.5f : aPos[0];
+	if (pWhy)
+	{
+		ModelNode eTorso = g_pModelButeMgr->GetSkeletonNode(eSkeleton, "Torso");
+		*pWhy = Format("damage factor head %.0f, neck %.0f, torso %.0f", g_pModelButeMgr->GetSkeletonNodeDamageFactor(eSkeleton, eHead),
+			eNeck != eModelNodeInvalid ? g_pModelButeMgr->GetSkeletonNodeDamageFactor(eSkeleton, eNeck) : 0.0f,
+			eTorso != eModelNodeInvalid ? g_pModelButeMgr->GetSkeletonNodeDamageFactor(eSkeleton, eTorso) : 0.0f);
+	}
+	return true;
 }
 
 void CTestBot::ReadThreats()
@@ -4411,6 +4452,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		}
 		m_bConeDodge = std::find(a.begin(), a.end(), std::string("nocone")) == a.end();
 		m_bClassic = std::find(a.begin(), a.end(), std::string("classic")) != a.end();
+		m_bAimChest = m_bClassic || std::find(a.begin(), a.end(), std::string("aimchest")) != a.end();
 		cmd.nStage = 1;
 		HOBJECT hNone = LTNULL;
 		m_Fight = FightData();
@@ -5303,6 +5345,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 					m_Fight.fPressTime = fNow;
 					m_Fight.nImpactsAtPress = DiscImpacts();
 					m_Fight.nShots++;
+					if (m_Fight.mapHeadAim.count(m_Fight.hTarget) && m_Fight.mapHeadAim[m_Fight.hTarget]) m_Fight.nHeadShots++;
 					if (bFinderTarget) m_Fight.nFinderShots++;
 					if (pBestThreat && pBestThreat->nClass == kWeaponDisc) Log(cmd.sId, "info", Format("throw at %s: clip %d, block %d", pBestThreat->sName.c_str(), pBestThreat->nClip, pBestThreat->bDefending ? 1 : 0));
 					Hold(COMMAND_ID_FIRING);
@@ -5381,9 +5424,9 @@ std::string CTestBot::FightCounts() const
 	float fRelease = m_Fight.nReleases ? m_Fight.fReleaseSum / (float)m_Fight.nReleases : 0.0f;
 	float fAimError = m_Fight.nReleases ? m_Fight.fAimErrorSum / (float)m_Fight.nReleases : 0.0f;
 	return Format("%d target changes, %d shots, %d hits, %.0f damage dealt, %.0f health lost, %.0f s, release %.2f s, aim error %.0f, "
-		"%d waits, %d holds for a ready block, %d blocks, %d dodges, %d retreats, %d rezzers disabled, %d cone dodges, %d ball escapes, %d disc impacts: %d wall, %d enemy (%d blocked), %d other character, %d releases, %d throws held for the line, %d lock blocks, %d throws at a Finder, %d recalls, health lost to: %s", m_Fight.nTargetChanges, m_Fight.nShots, m_Fight.nHits, m_Fight.fDamageDealt,
+		"%d waits, %d holds for a ready block, %d blocks, %d dodges, %d retreats, %d rezzers disabled, %d cone dodges, %d ball escapes, %d disc impacts: %d wall, %d enemy (%d blocked), %d other character, %d releases, %d throws held for the line, %d lock blocks, %d throws at a Finder, %d recalls, health lost to: %s, %d throws at the head", m_Fight.nTargetChanges, m_Fight.nShots, m_Fight.nHits, m_Fight.fDamageDealt,
 		m_Fight.fHealthLost, Now() - m_Fight.fStartTime, fRelease, fAimError, m_Fight.nWaits, m_Fight.nClipHolds, m_Fight.nBlocks, m_Fight.nDodges, m_Fight.nRetreats, m_Fight.nRezzers, m_Fight.nConeDodges, m_Fight.nBallEscapes,
-		m_Fight.aImpacts[0] - m_Fight.aImpactBase[0], m_Fight.aImpacts[1] - m_Fight.aImpactBase[1], m_Fight.aImpacts[2] - m_Fight.aImpactBase[2], m_Fight.aImpacts[5] - m_Fight.aImpactBase[5], m_Fight.aImpacts[3] - m_Fight.aImpactBase[3], m_Fight.nReleases, m_Fight.nLineHeld, m_Fight.nLockBlocks, m_Fight.nFinderShots, m_Fight.nRecalls, sLostTo.empty() ? "-" : sLostTo.c_str());
+		m_Fight.aImpacts[0] - m_Fight.aImpactBase[0], m_Fight.aImpacts[1] - m_Fight.aImpactBase[1], m_Fight.aImpacts[2] - m_Fight.aImpactBase[2], m_Fight.aImpacts[5] - m_Fight.aImpactBase[5], m_Fight.aImpacts[3] - m_Fight.aImpactBase[3], m_Fight.nReleases, m_Fight.nLineHeld, m_Fight.nLockBlocks, m_Fight.nFinderShots, m_Fight.nRecalls, sLostTo.empty() ? "-" : sLostTo.c_str(), m_Fight.nHeadShots);
 }
 
 std::string CTestBot::ClipText(const std::string& sName) const
