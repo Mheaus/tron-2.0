@@ -19,6 +19,9 @@ namespace
 	// patrol to turn away before a walk.
 	const float kAlarmEnemyReach	= 1500.0f;
 	const float kAlarmUseTimeout	= 60.0f;
+	// A "wait-for enemy" command times the next walks to a patrol. The m02-02 script needs about 65 s from that
+	// point to its next safe place, and a detour of 3 s in that time makes the patrol catch the player.
+	const float kAlarmPatrolHold	= 90.0f;
 	const int	kAlarmMaxFails	= 2;
 
 	std::string AlarmFormat(const char* szFormat, ...)
@@ -94,6 +97,7 @@ void CTestBot::UpdateAlarms()
 	}
 
 	const std::string& v = m_Current.sVerb;
+	if (v == "wait-for" && !m_Current.aArgs.empty() && m_Current.aArgs[0] == "enemy") m_fAlarmPatrolTime = Now();
 	bool bWalk = v == "goto" || v == "enter" || v == "use" || v == "talk" || v == "download" || v == "explore";
 	// An item window must close first, as for a guard fight. A use of a rezzer by the script needs no detour.
 	if (v == "use" && (m_Current.nStage == 7 || m_Current.sClass == "SecRezzer")) bWalk = bWalk && m_bAlarmDetour;
@@ -176,8 +180,15 @@ void CTestBot::UpdateAlarms()
 			}
 			m_mapAlarmPressed.erase(r.sName);
 		}
-		if (fDist > m_fAlarmRadius || fabsf(r.vPos.y - vPlayer.y) > kAlarmBand) continue;
-		if ((r.nPlayerSets & r.nSets) != r.nSets)
+		const bool bHasSets = (r.nPlayerSets & r.nSets) == r.nSets;
+		if (fDist > m_fAlarmRadius || fabsf(r.vPos.y - vPlayer.y) > kAlarmBand)
+		{
+			if (bHasSets && r.nCanDisable && m_mapAlarmFails[r.sName] < kAlarmMaxFails)
+				LogAlarm(r.sName, "far", AlarmFormat("%s, %.0f up or down: the player can switch it off, but it is out of the radius %.0f or the band %.0f: no detour",
+					sAt.c_str(), fabsf(r.vPos.y - vPlayer.y), m_fAlarmRadius, kAlarmBand));
+			continue;
+		}
+		if (!bHasSets)
 		{
 			LogAlarm(r.sName, AlarmFormat("no sets %d", r.nPlayerSets), AlarmFormat("%s: skip, the player lacks the permission sets %s (the rezzer needs %s, the player has %s)",
 				sAt.c_str(), SetNumbers(r.nSets & ~r.nPlayerSets).c_str(), SetNumbers(r.nSets).c_str(), SetNumbers(r.nPlayerSets).c_str()));
@@ -216,6 +227,12 @@ void CTestBot::UpdateAlarms()
 		return;
 	}
 	if (!pBest) return;
+	if (Now() - m_fAlarmPatrolTime < kAlarmPatrolHold)
+	{
+		LogAlarm(pBest->sName, "deferred patrol", AlarmFormat("can be switched off, deferred: the script timed this walk to a patrol (wait-for enemy %.0f s ago)",
+			Now() - m_fAlarmPatrolTime));
+		return;
+	}
 	if (m_bSneak)
 	{
 		LogAlarm(pBest->sName, "deferred sneak", "can be switched off, deferred: sneak on (a detour can walk into the view of a patrol)");

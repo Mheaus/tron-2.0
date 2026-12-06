@@ -443,6 +443,7 @@ class CTestBot
 		std::map<std::string, std::string>	m_mapAlarmPressed;	// rezzer -> the id of the detour that pressed it
 		uint32		m_nAlarmSeenRequest = 0;	// the AIs and the Finders that would see the player at the rezzer
 		std::string	m_sAlarmSeenFor;
+		float		m_fAlarmPatrolTime = -1000.0f;	// the last frame of a "wait-for enemy" command
 		float		m_fEnergyReserve;	// reserve <energy>: the fight keeps this energy for the level (a binary bit)
 		// cinematics off (the default): the bot presses Space, as a player does, while a Camera that can skip is on.
 		void	UpdateCinematic();
