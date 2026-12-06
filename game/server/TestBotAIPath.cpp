@@ -23,6 +23,8 @@ namespace
 	// A start or a goal off the volumes snaps to a volume this near, on the floor plane.
 	const float kStartSnap = 600.0f;
 	const float kGoalSnap = 600.0f;
+	// The feet can stand this far under the bottom of the start volume: a stair step and a margin.
+	const float kStartUnder = 24.0f;
 	// A start or a goal farther off goes to the nearest volume within this, and walks the rest off the volumes.
 	const float kFarSnap = 2500.0f;
 	const float kFarHeight = 400.0f;
@@ -302,7 +304,10 @@ bool TestBotAIPath::Find(HOBJECT hPlayer, const Request& req, std::string& sOut)
 		}
 	}
 	std::vector<Candidate> aStarts, aGoals;
-	FindVolumes(aVolumes, req.vFrom, 48.0f, 48.0f, kStartSnap, aStarts);
+	// The feet stand on the floor of the start volume: a volume over the feet by more than a step (a ledge beside the player after
+	// a fall) is a start only if no other volume is near.
+	FindVolumes(aVolumes, req.vFrom, kStartUnder, 48.0f, kStartSnap, aStarts);
+	if (aStarts.empty()) FindVolumes(aVolumes, req.vFrom, 48.0f, 48.0f, kStartSnap, aStarts);
 	if (req.bFloorGoal) FindVolumes(aVolumes, req.vTo, 48.0f, 48.0f, kGoalSnap, aGoals);
 	else FindVolumes(aVolumes, req.vTo, 64.0f, kObjectAbove, kGoalSnap, aGoals);
 	// Off the volumes, the path goes to the nearest volume. The walk off the volumes is the first or the last leg.
