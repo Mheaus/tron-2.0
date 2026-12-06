@@ -96,6 +96,7 @@ class CLightCycleClientMgr
 			LTVector	vHead;
 			LTVector	vDir;
 			bool		bLocal;
+			bool		bShield;	// a rider that uses a shield: its body crashes the other cycle
 		};
 		void	GetArenaInfo(std::vector<ArenaCycle>& aCycles, std::vector< std::vector<LTVector> >& aWalls) const;
 		struct ArenaPowerup
@@ -123,6 +124,7 @@ class CLightCycleClientMgr
 			float				fSpeed;
 			// The FX of a powerup that this cycle uses. The shield FX loops until the shield is gone.
 			CLIENTFX_LINK		ActiveFX;
+			bool				bShield;
 			// LCI_REZ_IN: the IntroFX of the colour. At its end the client sends LCI_REZ_IN_DONE.
 			CLIENTFX_LINK		IntroFX;
 			bool				bRezIn;

@@ -1,6 +1,7 @@
 #include "Stdafx.h"
 #include "LightCycleClientMgr.h"
 #include "LightCycleGame.h"
+#include "LightCycleArena.h"
 #include "CommandIDs.h"
 #include "LightCycleShared.h"
 #include "GameClientShell.h"
@@ -405,6 +406,7 @@ void CLightCycleClientMgr::HandleAdd(ILTMessage_Read* pMsg)
 		pCyclist->nId = nId;
 		pCyclist->nNameId = 0;
 		pCyclist->bRezIn = false;
+		pCyclist->bShield = false;
 		m_Cyclists.push_back(pCyclist);
 	}
 	pCyclist->hObject = hObj;
@@ -495,6 +497,7 @@ void CLightCycleClientMgr::HandleDerez(ILTMessage_Read* pMsg)
 
 	if (pCyclist->bLocal)
 	{
+		if (!m_bLocalCrashed) LightCycleTrace("\"k\":\"crash\",\"what\":\"server\",\"rider\":-1,\"hx\":%.1f,\"hz\":%.1f", vPoint.x, vPoint.z);
 		if (!m_bLocalCrashed && m_bDebug)
 		{
 			g_pLTClient->CPrint("LTCYCLE local crash by the server at (%.0f %.0f %.0f) t=%.2f", vPoint.x, vPoint.y, vPoint.z, g_pLTClient->GetTime());
@@ -689,6 +692,7 @@ void CLightCycleClientMgr::GetArenaInfo(std::vector<ArenaCycle>& aCycles, std::v
 		ArenaCycle cycle;
 		cycle.nId = pCyclist->nId;
 		cycle.bLocal = pCyclist->bLocal;
+		cycle.bShield = pCyclist->bShield;
 		if (pCyclist->bLocal) cycle.vHead = GetLocalFloorPoint();
 		else g_pLTClient->GetObjectPos(pCyclist->hObject, &cycle.vHead);
 		cycle.vDir = LTVector(0.0f, 0.0f, 0.0f);
@@ -975,6 +979,7 @@ bool CLightCycleClientMgr::OnLocalMove(const LTVector& vFrom, const LTVector& vT
 	if (bHit)
 	{
 		if (m_bDebug) g_pLTClient->CPrint("LTCYCLE local hit: %s %d", szHitWhat, nHitRider);
+		LightCycleTrace("\"k\":\"crash\",\"what\":\"%s\",\"rider\":%d,\"hx\":%.1f,\"hz\":%.1f,\"fx\":%.1f,\"fz\":%.1f,\"tx\":%.1f,\"tz\":%.1f", szHitWhat, nHitRider, vHit.x, vHit.z, vFrom.x, vFrom.z, vWanted.x, vWanted.z);
 		LocalCrash(vHit);
 		return true;
 	}
@@ -1710,6 +1715,7 @@ void CLightCycleClientMgr::HandleDialog(ILTMessage_Read* pMsg)
 
 void CLightCycleClientMgr::StopActiveFX(Cyclist& cyclist)
 {
+	cyclist.bShield = false;
 	if (cyclist.ActiveFX.IsValid()) g_pClientFXMgr->ShutdownClientFX(&cyclist.ActiveFX);
 }
 
@@ -1836,6 +1842,7 @@ void CLightCycleClientMgr::HandleCyclePowerup(ILTMessage_Read* pMsg)
 	if (!pCyclist || pCyclist->bLocal || pCyclist->bCrashed || !pCyclist->hObject || nType >= kLCPowerup_Count) return;
 
 	StopActiveFX(*pCyclist);
+	pCyclist->bShield = nType == kLCPowerup_Shield;
 	char szFX[64];
 	LTSNPrintF(szFX, sizeof(szFX), "WORLDS_LCPowerup_%s_active", g_aszLCPowerupNames[nType]);
 	CLIENTFX_CREATESTRUCT fxInit(szFX, nType == kLCPowerup_Shield ? FXFLAG_LOOP : 0, pCyclist->hObject);
