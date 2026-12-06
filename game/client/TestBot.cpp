@@ -374,6 +374,7 @@ void CTestBot::Update()
 	{
 		std::string sResult;
 		UpdateGuard();
+		UpdateAlarms();
 		UpdateHurtLog();
 		Status eStatus = kRunning;
 		if (m_bGuardFight)
@@ -417,6 +418,10 @@ void CTestBot::Update()
 				}
 			}
 		}
+		else if (m_bAlarmDetour)
+		{
+			eStatus = UpdateAlarmDetour(sResult);
+		}
 		else
 		{
 			eStatus = UpdateCommand(m_Current, sResult);
@@ -428,7 +433,7 @@ void CTestBot::Update()
 			eStatus = kFail;
 			sResult = "the player is dead";
 		}
-		if (eStatus == kRunning && !m_bGuardFight && Now() - m_Current.fStart > m_Current.fTimeout)
+		if (eStatus == kRunning && !m_bGuardFight && !m_bAlarmDetour && Now() - m_Current.fStart > m_Current.fTimeout)
 		{
 			eStatus = kFail;
 			sResult = Format("timeout after %.0f s%s%s", m_Current.fTimeout, sResult.empty() ? "" : ": ", sResult.c_str());
@@ -1854,6 +1859,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		sResult = m_bGuard ? Format("guard on within %.0f%s", m_fGuardRadius, m_bGuardNoRezzer ? ", no rezzer" : "") : std::string("guard off");
 		return kOk;
 	}
+	if (v == "alarms") return SetAlarms(a, sResult);
 	if (v == "cinematics")
 	{
 		// cinematics on|off: on plays the in-engine cinematics, off (the default) skips each one that can skip.
