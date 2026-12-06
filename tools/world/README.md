@@ -11,6 +11,10 @@ retail data.
   textures from the player's data.
 - `ltworld-derive.mjs <world.dat | retail name> <filter.json> <out.dat>` rewrites the object section of a retail
   world with a filter and keeps the other sections byte for byte. `--roundtrip <world>...` is its test.
+- `ltworld-map.mjs --out <dir> <world>... | --all` draws a top-down SVG map of retail worlds from the player's data
+  (floors shaded by height, walls, AI volumes, start, exits, switches, archive bins, I/O nodes, light cycle riders)
+  and prints one JSON line per world (bounds, height bands, marker counts). `--legend` prints the legend. Write
+  the maps outside the repository: they come from retail data.
 - `rez.mjs` finds a resource in the `.rez` files of the game data, in the mount order of the game.
 - `scenario.mjs` reads the header of a scenario file for `tools/test/testbot.mjs`.
 - `sandbox-box.json` is the smallest description that the game loads.
