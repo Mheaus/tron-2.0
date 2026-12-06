@@ -206,7 +206,7 @@ bool DecisionObject::OnTrigger(HOBJECT hSender, const CParsedMsg &cMsg)
 		(cMsg.GetArg(0) == s_cTok_On)
 		)
 	{
-		HandleShow();
+		HandleShow( cMsg.GetArgCount() == 2 ? (const char*)cMsg.GetArg(1) : LTNULL );
 	}
 	else if ((cMsg.GetArg(0) == s_cTok_Stop) ||
 		(cMsg.GetArg(0) == s_cTok_Off)
@@ -344,13 +344,29 @@ void DecisionObject::Update()
 //
 // --------------------------------------------------------------------------- //
 
-void DecisionObject::HandleShow()
+// As retail, "On <name>" measures the window range from the named object, for example the character who talks.
+void DecisionObject::HandleShow(const char* szRangeObject)
 {
 	if( m_bLock )
 		return;
 
-	// Send message to clients telling them about the DecisionObject...
-	Show(true);
+	HOBJECT hRangeObject = LTNULL;
+	if( szRangeObject && szRangeObject[0] )
+	{
+		ObjArray<HOBJECT, 1> objArray;
+		g_pLTServer->FindNamedObjects( szRangeObject, objArray );
+		if( objArray.NumObjects() == 1 )
+		{
+			hRangeObject = objArray.GetObject( 0 );
+		}
+		else
+		{
+			g_pLTServer->CPrint( "DecisionObject %s: %d objects named \"%s\". The range is from the decision object.",
+				GetObjectName( m_hObject ), objArray.NumObjects(), szRangeObject );
+		}
+	}
+
+	Show(true, false, hRangeObject);
 
 }
 
@@ -439,7 +455,7 @@ void DecisionObject::HandleAbort(bool bNotifyClient)
 //
 // --------------------------------------------------------------------------- //
 
-void DecisionObject::Show(bool bShow, bool bForceShow)
+void DecisionObject::Show(bool bShow, bool bForceShow, HOBJECT hRangeObject)
 {
 	if( m_bLock )
 		return;
@@ -463,6 +479,7 @@ void DecisionObject::Show(bool bShow, bool bForceShow)
 			cMsg.Writeuint32(m_ChoiceData[i].nStringID);
 		}
 		cMsg.WriteObject(m_hObject);
+		cMsg.WriteObject(hRangeObject ? hRangeObject : m_hObject);
 		cMsg.Writefloat(m_fRadius);
 		cMsg.Writeuint8(m_bEscapable ? 1 : 0);
 	}

@@ -84,9 +84,9 @@ class DecisionObject : public GameBase
 		void	InitialUpdate();
 		void	Update();
 
-        void    HandleShow();
+        void    HandleShow(const char* szRangeObject);
         void    HandleAbort(bool bNotifyClient = false);
-		void	Show(bool bShow, bool bForceShow = false);
+		void	Show(bool bShow, bool bForceShow = false, HOBJECT hRangeObject = LTNULL);
 
 		void	Save(ILTMessage_Write *pMsg);
 		void	Load(ILTMessage_Read *pMsg);
