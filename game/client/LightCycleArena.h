@@ -23,6 +23,7 @@ void LightCycleTrace(const char* szFormat, ...);
 //   later), with each rider moved by the retail chase rule and the exact trails. A plan that crashes scores by the time
 //   of its crash. A plan that lives scores the cells that the cycle reaches before a rider at its end (a rider claims
 //   cells for 0.8 s only), more for each rider that crashes, less for each turn and for riders near.
+// - Hunt: after kHuntAfter without a rider crash, the most own cells choose the move again (it fights near the riders).
 // - A race end (a player trigger of the test bot list, on the grid) that is unlocked, or any of them after the last rider
 //   crashed, makes it ride the shortest free way there.
 // - Without a powerup and with a safe move, it rides to a shown powerup in the open that it reaches first in a few seconds.
@@ -165,6 +166,11 @@ class CLightCycleArena
 		std::vector<int>	m_aStamp;		// the cells of the trails of a plan
 		std::vector<int>	m_aSeen;		// the cells that the end score reached
 		int		m_nStamp;
+		// Hunt: no rider crashed for kHuntAfter. The look-ahead keeps away from the riders, so a race that ends only with
+		// the riders down can last for ever; the hunt takes the move of the most own cells, which fights near the riders.
+		bool	m_bHunt;
+		float	m_fCalmStart;
+		int		m_nLastRiders;
 		float	m_fMaxSpeed;
 };
 

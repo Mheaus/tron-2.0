@@ -38,8 +38,10 @@ namespace
 	const int	kPowerupCost	= 10;		// the way to a powerup can lose this part of the free space in own cells
 	const float	kNever			= 1.0e9f;
 	const float	kLongSense		= 20000.0f;
-	const float	kPowerupScoreLoss	= 150.0f;
-	const float	kDeathScore		= -100000.0f;	// the look-ahead score of a plan that crashes, plus 1000 a second before the crash	// the way to a powerup can lose this much of the look-ahead score
+	// Longer than the rides of the sandbox measures (lc-fight-*: 60 s), which thus measure the look-ahead alone.
+	const float	kHuntAfter		= 65.0f;
+	const float	kPowerupScoreLoss	= 150.0f;	// the way to a powerup can lose this much of the look-ahead score
+	const float	kDeathScore		= -100000.0f;	// the look-ahead score of a plan that crashes, plus 1000 a second before the crash
 
 	std::vector<CLightCycleArena::Goal> s_aGoals;
 
@@ -150,6 +152,9 @@ void CLightCycleArena::Reset()
 	m_aStamp.clear();
 	m_aSeen.clear();
 	m_nStamp = 0;
+	m_bHunt = false;
+	m_fCalmStart = -1.0f;
+	m_nLastRiders = 0;
 	m_fMaxSpeed = 0.0f;
 }
 
@@ -445,6 +450,15 @@ bool CLightCycleArena::Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, int&
 		r.nHeading = HeadingOf(aCycles[i].vDir);
 	}
 	if (nRiders > 0) m_bRidersSeen = true;
+	if (m_fCalmStart < 0.0f || nRiders < m_nLastRiders) m_fCalmStart = fNow;
+	m_nLastRiders = nRiders;
+	const bool bHunt = nRiders > 0 && fNow - m_fCalmStart > kHuntAfter;
+	if (bHunt != m_bHunt)
+	{
+		m_bHunt = bHunt;
+		if (bHunt) g_pLTClient->CPrint("LTCYCLE arena: hunt: no rider crashed for %.0f s, the most own cells choose the move", kHuntAfter);
+		else g_pLTClient->CPrint("LTCYCLE arena: the hunt ends");
+	}
 	// A level can bring new riders later: the state follows the riders that ride now.
 	bool bDown = m_bRidersSeen && nRiders == 0;
 	if (bDown != m_bRidersDown)
@@ -655,7 +669,7 @@ bool CLightCycleArena::Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, int&
 	SearchResult search;
 	search.bDone = false;
 	bool bSearchForce = false;
-	if (!bGoalMode)
+	if (!bGoalMode && !m_bHunt)
 	{
 		if (m_aStamp.size() != m_aCell.size())
 		{
