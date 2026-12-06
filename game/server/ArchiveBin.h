@@ -19,6 +19,8 @@ class ArchiveBin : public Prop
 
 		// Handles a reply of the download window (MID_DECISION): a finished slot, or a close code.
 		void	HandleChoose(uint8 nCode);
+		// The test bot reads the permission set (1 to 8) that a slot gives or gave, else 0.
+		int		GetSlotPSet(int nSlot) const;
 
 	protected :
 

@@ -138,6 +138,7 @@ for (const signal of ["SIGINT", "SIGTERM"]) {
 }
 
 const sleep = (s) => new Promise((r) => setTimeout(r, s * 1000));
+const bitCount = (n) => { let c = 0; for (; n; n &= n - 1) c++; return c; };
 // Reads the new lines of a growing file.
 function tail(path, fromEnd = false) {
   let pos = fromEnd && existsSync(path) ? statSync(path).size : 0;
@@ -285,7 +286,14 @@ for (let n = 0; n < lines.length && !failed; n++) {
     let dumps = [];
     try {
       const state = JSON.parse(readFileSync(cmdFile + ".state.json", "utf8"));
-      dumps = state.server.nearby.filter((o) => o.class === "CoreDump" && (!m[2] || o.items > 0)).sort((a, b) => a.dist - b.dist);
+      // A permission set that the player has already is not an item to walk for.
+      const owned = state.server.player?.psets ?? 0;
+      const newItems = (o) => o.items - bitCount((o.psetItems ?? 0) & owned);
+      for (const o of state.server.nearby) {
+        if (m[2] && o.class === "CoreDump" && o.items > 0 && newItems(o) <= 0)
+          say(`[${t}] ${line}: permission: skip ${o.name}: its items are permission sets that the player has (0x${(o.psetItems & owned).toString(16)})`);
+      }
+      dumps = state.server.nearby.filter((o) => o.class === "CoreDump" && (!m[2] || newItems(o) > 0)).sort((a, b) => a.dist - b.dist);
     } catch (e) {
       say(`[${t}] ${line} -> no state: ${e.message}`);
     }

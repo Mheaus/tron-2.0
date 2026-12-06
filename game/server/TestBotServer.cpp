@@ -22,6 +22,9 @@
 #include "ActiveWorldModel.h"
 #include "Door.h"
 #include "TestBotSandbox.h"
+#include "ArchiveBin.h"
+#include "KeyFramer.h"
+#include <set>
 #include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -201,7 +204,7 @@ namespace
 		if (GetClass(hObj) == "CoreDump")
 		{
 			CoreDump* pDump = (CoreDump*)g_pLTServer->HandleToObject(hObj);
-			if (pDump) AppendF(s, ",\"items\":%d,\"gives\":[%.0f,%.0f]", pDump->GetNumItems(), pDump->GetHitPoints(), pDump->GetEnergy());
+			if (pDump) AppendF(s, ",\"items\":%d,\"psetItems\":%u,\"gives\":[%.0f,%.0f]", pDump->GetNumItems(), (unsigned)pDump->GetPSetItems(), pDump->GetHitPoints(), pDump->GetEnergy());
 		}
 		if (GetClass(hObj) == "PatchRoutine")
 		{
@@ -517,6 +520,12 @@ namespace
 				if ((pPlayer->GetPermissionSet() & nNeeds) != nNeeds)
 					AppendF(sOut, " refused: the player has permission sets 0x%02x, the object needs 0x%02x", pPlayer->GetPermissionSet(), nNeeds);
 			}
+			if (GetClass(hObj) == "ArchiveBin")
+			{
+				ArchiveBin* pBin = (ArchiveBin*)g_pLTServer->HandleToObject(hObj);
+				sOut += " psets";
+				for (int i = 0; i < ARCHIVEBIN_MAX_ITEMS; ++i) AppendF(sOut, "%s%d", i ? "," : " ", pBin ? pBin->GetSlotPSet(i) : 0);
+			}
 			SendReply(hClient, nId, true, hObj, sOut);
 			return;
 		}
@@ -664,7 +673,11 @@ namespace
 					{
 						CoreDump* pDump = (CoreDump*)g_pLTServer->HandleToObject(hObj);
 						if (!pDump) continue;
-						nA = pDump->GetNumItems();
+						// The items that the player lacks: a permission set that it has already gives nothing.
+						uint8 nOwned = pDump->GetPSetItems() & pPlayer->GetPermissionSet();
+						int nOwnedCount = 0;
+						for (; nOwned; nOwned &= (uint8)(nOwned - 1)) ++nOwnedCount;
+						nA = pDump->GetNumItems() - nOwnedCount;
 						nB = (int)pDump->GetHitPoints();
 					}
 					else if (sClass == "PatchRoutine")
@@ -691,6 +704,80 @@ namespace
 						GetName(hObj).empty() ? "-" : GetName(hObj).c_str(), vPos.x, vPos.y, vPos.z, vDims.x, vDims.y, vDims.z, nA, nB);
 				}
 			}
+			SendReply(hClient, nId, true, LTNULL, sOut);
+			return;
+		}
+		if (sVerb == "notes")
+		{
+			// The build notes that the player can take within the radius: "N <name> x y z <distance> <line of sight>".
+			float fRadius = (float)atof(szArgs);
+			if (fRadius <= 0.0f) fRadius = 400.0f;
+			static HCLASS s_hNote = g_pLTServer->GetClass("BuildNote");
+			LTVector vEye = pPlayer ? GetEyePos(pPlayer) : LTVector(0.0f, 0.0f, 0.0f);
+			// A build note has no update: it is in the list of the inactive objects.
+			for (int nList = 0; nList < 2 && pPlayer && s_hNote; ++nList)
+			{
+			HOBJECT hObj = LTNULL;
+			while ((hObj = (nList == 0 ? g_pLTServer->GetNextObject(hObj) : g_pLTServer->GetNextInactiveObject(hObj))) != LTNULL)
+			{
+				if (!g_pLTServer->IsKindOf(g_pLTServer->GetObjectClass(hObj), s_hNote)) continue;
+				uint32 dwUser = 0;
+				g_pCommonLT->GetObjectFlags(hObj, OFT_User, dwUser);
+				if (!(dwUser & USRFLG_CAN_ACTIVATE)) continue;
+				LTVector vPos;
+				g_pLTServer->GetObjectPos(hObj, &vPos);
+				float fDist = vEye.Dist(vPos);
+				if (fDist > fRadius) continue;
+				AppendF(sOut, "N %s %.0f %.0f %.0f %.0f %d\n", GetName(hObj).c_str(), vPos.x, vPos.y, vPos.z, fDist, HasLineOfSight(vEye, hObj, pPlayer->m_hObject) ? 1 : 0);
+			}
+			}
+			SendReply(hClient, nId, true, LTNULL, sOut);
+			return;
+		}
+		if (sVerb == "staticwm")
+		{
+			// The world models that never move: class WorldModel and no key framer moves them. A crate, a rail or a glass
+			// pane at mid height blocks the walk as a wall does. One line each: "<name> x y z dx dy dz".
+			static HCLASS s_hKeyFramer = g_pLTServer->GetClass("KeyFramer");
+			std::set<HOBJECT> moved;
+			for (int nList = 0; nList < 2; ++nList)
+			{
+				HOBJECT hObj = LTNULL;
+				while ((hObj = (nList == 0 ? g_pLTServer->GetNextObject(hObj) : g_pLTServer->GetNextInactiveObject(hObj))) != LTNULL)
+				{
+					if (!s_hKeyFramer || !g_pLTServer->IsKindOf(g_pLTServer->GetObjectClass(hObj), s_hKeyFramer)) continue;
+					ConParse parse;
+					parse.Init(((KeyFramer*)g_pLTServer->HandleToObject(hObj))->GetObjectNames());
+					while (g_pCommonLT->Parse(&parse) == LT_OK)
+					{
+						if (parse.m_nArgs < 1 || !parse.m_Args[0]) continue;
+						ObjArray<HOBJECT, MAX_OBJECT_ARRAY_SIZE> objArray;
+						g_pLTServer->FindNamedObjects(parse.m_Args[0], objArray);
+						for (uint32 i = 0; i < objArray.NumObjects(); ++i) moved.insert(objArray.GetObject(i));
+					}
+				}
+			}
+			int nCount = 0;
+			for (int nList = 0; nList < 2; ++nList)
+			{
+				HOBJECT hObj = LTNULL;
+				while ((hObj = (nList == 0 ? g_pLTServer->GetNextObject(hObj) : g_pLTServer->GetNextInactiveObject(hObj))) != LTNULL)
+				{
+					uint32 nType = OT_NORMAL;
+					g_pCommonLT->GetObjectType(hObj, &nType);
+					if (nType != OT_WORLDMODEL || GetClass(hObj) != "WorldModel" || moved.count(hObj)) continue;
+					uint32 dwFlags = 0;
+					g_pCommonLT->GetObjectFlags(hObj, OFT_Flags, dwFlags);
+					if (!(dwFlags & FLAG_SOLID)) continue;
+					if (sOut.size() > kTestBotMaxText - 128) break;
+					LTVector vPos, vDims;
+					g_pLTServer->GetObjectPos(hObj, &vPos);
+					g_pPhysicsLT->GetObjectDims(hObj, &vDims);
+					AppendF(sOut, "%s %.1f %.1f %.1f %.1f %.1f %.1f\n", GetName(hObj).empty() ? "-" : GetName(hObj).c_str(), vPos.x, vPos.y, vPos.z, vDims.x, vDims.y, vDims.z);
+					++nCount;
+				}
+			}
+			AppendF(sOut, "count %d, moved by a key framer %d\n", nCount, (int)moved.size());
 			SendReply(hClient, nId, true, LTNULL, sOut);
 			return;
 		}

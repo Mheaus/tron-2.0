@@ -25,6 +25,11 @@ namespace
 	const float	kTurnRoadTime	= 0.3f;
 	// A second turn to the same side this near the last one makes a lane narrower than the cells of the grid.
 	const float	kUTurnGap		= 3.0f * 128.0f;
+	// A move is a trap if its free space is less than this part of the best move, or less than kTrapTime of ride.
+	const int	kTrapPart		= 3;
+	const float	kTrapTime		= 4.0f;
+	// A second turn to the same side this soon after the last one needs more gain: a spiral into the own trail.
+	const float	kSpiralTime		= 2.5f;
 	const float	kPowerupReach	= 2.5f;		// seconds: the fight rides to a powerup that it reaches first in this time
 	const int	kPowerupCost	= 10;		// the way to a powerup can lose this part of the free space in own cells
 	const float	kNever			= 1.0e9f;
@@ -100,6 +105,9 @@ void CLightCycleArena::Reset()
 	m_fLastReport = -1.0f;
 	m_nLastChoice = 0;
 	m_nLastTurn = 0;
+	m_fLastTurnTime = -100.0f;
+	m_nLastPowerup = kLCPowerup_None;
+	m_sTrap.clear();
 	m_vLastTurn.Init();
 	m_nPowerupCell = -1;
 }
@@ -302,7 +310,17 @@ void CLightCycleArena::GoalField(std::vector<int>& aDist) const
 	}
 }
 
-void CLightCycleArena::UsePowerup(CLightCycleClientMgr& cycleMgr, float fMinMargin, float fFront, bool bRiderAhead, bool bGoal)
+// The own cells less the cells of the riders, less a cost for a turn: a turn must gain more than a little over the
+// straight move, and a second turn to the same side soon must gain more again (a spiral into the own trail).
+int CLightCycleArena::TurnScore(int nScore, int nMove, float fNow) const
+{
+	if (nMove == 0) return nScore;
+	int nCost = 8 + abs(nScore) / 30;
+	if ((nMove == 1 ? -1 : 1) == m_nLastTurn && fNow - m_fLastTurnTime < kSpiralTime) nCost *= 2;
+	return nScore - nCost;
+}
+
+void CLightCycleArena::UsePowerup(CLightCycleClientMgr& cycleMgr, const PowerupCase& pc)
 {
 	uint8 nPowerup = cycleMgr.GetLocalPowerup();
 	if (nPowerup == kLCPowerup_None) return;
@@ -310,15 +328,17 @@ void CLightCycleArena::UsePowerup(CLightCycleClientMgr& cycleMgr, float fMinMarg
 	const char* szWhy = LTNULL;
 	if (nPowerup == kLCPowerup_Shield)
 	{
-		if (fMinMargin < kSafeMargin) szWhy = "a rider can cut the road";
-		else if (fFront < fSpeed * kOnRoadTime) szWhy = "a wall is near ahead and no move is free";
+		if (pc.fMargin < kSafeMargin) szWhy = "a rider can cut the road";
+		else if (pc.fFront < fSpeed * kOnRoadTime) szWhy = "a wall is near ahead and no move is free";
+		else if (pc.bBoxed) szWhy = "boxed in: each move is a trap";
 	}
 	else if (nPowerup == kLCPowerup_Turbo)
 	{
-		if (bGoal && fFront > fSpeed * 1.5f) szWhy = "a long free road to the goal";
-		else if (!bGoal && fMinMargin >= 0.0f && fMinMargin < 0.6f && fFront > fSpeed * 1.2f) szWhy = "win the race to a cell of the road against a rider";
+		if (pc.bGoal && pc.fFront > fSpeed * 1.5f) szWhy = "a long free road to the goal";
+		else if (!pc.bGoal && pc.fMargin >= 0.0f && pc.fMargin < 0.6f && pc.fFront > fSpeed * 1.2f) szWhy = "win the race to a cell of the road against a rider";
+		else if (!pc.bAnySafe && pc.fFront > fSpeed * 1.2f) szWhy = "escape: a rider can reach every road first";
 	}
-	else if (bRiderAhead)
+	else if (pc.bRiderAhead)
 	{
 		szWhy = "a rider is ahead";
 	}
@@ -429,6 +449,13 @@ bool CLightCycleArena::Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, int&
 	}
 	if (!pGoal) m_sGoal.clear();
 
+	const uint8 nPowerup = cycleMgr.GetLocalPowerup();
+	if (nPowerup != m_nLastPowerup)
+	{
+		if (nPowerup != kLCPowerup_None)
+			g_pLTClient->CPrint("LTCYCLE arena: picked up powerup %s", nPowerup < kLCPowerup_Count ? g_aszLCPowerupNames[nPowerup] : "?");
+		m_nLastPowerup = nPowerup;
+	}
 	if (m_fLastDecision >= 0.0f && fNow - m_fLastDecision < kDecisionGap) return true;
 	m_fLastDecision = fNow;
 	MarkWalls(aWalls);
@@ -514,6 +541,36 @@ bool CLightCycleArena::Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, int&
 		if (!aMoves[m].bValid) continue;
 		if (aMoves[m].fMargin >= kSafeMargin) bAnySafe = true;
 	}
+	// Traps: a move into a small part of the free space. It stays valid only if each move is a trap.
+	int nMaxSpace = 0;
+	for (int m = 0; m < 3; ++m)
+		if (aMoves[m].bValid && (!bAnySafe || aMoves[m].fMargin >= kSafeMargin)) nMaxSpace = LTMAX(nMaxSpace, aMoves[m].nSpace);
+	const int nTrapCells = (int)(fSpeed * kTrapTime / kCell);
+	bool aTrap[3] = { false, false, false };
+	bool bAnyOpen = false;
+	for (int m = 0; m < 3; ++m)
+	{
+		const Move& mv = aMoves[m];
+		if (!mv.bValid || (bAnySafe && mv.fMargin < kSafeMargin)) continue;
+		aTrap[m] = mv.nSpace * kTrapPart < nMaxSpace || mv.nSpace < nTrapCells;
+		bAnyOpen = bAnyOpen || !aTrap[m];
+	}
+	std::string sTrap;
+	static const char* const s_aMoveNames[] = { "on", "left", "right" };
+	for (int m = 0; m < 3; ++m)
+	{
+		if (!aTrap[m] || !bAnyOpen) continue;
+		aMoves[m].bValid = false;
+		char sz[96];
+		snprintf(sz, sizeof(sz), "%s%s %d cells", sTrap.empty() ? "" : ", ", s_aMoveNames[m], aMoves[m].nSpace);
+		sTrap += sz;
+	}
+	if (sTrap != m_sTrap)
+	{
+		if (!sTrap.empty()) g_pLTClient->CPrint("LTCYCLE arena: avoid a trap: %s, the best move has %d cells", sTrap.c_str(), nMaxSpace);
+		m_sTrap = sTrap;
+	}
+	const bool bBoxed = !bAnyOpen;
 	for (int m = 0; m < 3; ++m)
 	{
 		if (aMoves[m].bValid && (!bAnySafe || aMoves[m].fMargin >= kSafeMargin) && aMoves[m].nMine >= aMoves[m].nTheirs) bAnyEven = true;
@@ -540,10 +597,7 @@ bool CLightCycleArena::Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, int&
 		}
 		if (bAnyEven && mv.nMine < mv.nTheirs) continue;
 		if (bAnyEven && best.nMine < best.nTheirs) { nBest = m; continue; }
-		// A turn must gain more than a little over the straight move.
-		int nScore = mv.nMine - mv.nTheirs, nBestScore = best.nMine - best.nTheirs;
-		int nGain = nBest == 0 ? 8 + abs(nBestScore) / 30 : 0;
-		if (nScore > nBestScore + nGain) nBest = m;
+		if (TurnScore(aMoves[m].nMine - aMoves[m].nTheirs, m, fNow) > TurnScore(best.nMine - best.nTheirs, nBest, fNow)) nBest = m;
 	}
 	if (nBest < 0)
 	{
@@ -619,7 +673,8 @@ bool CLightCycleArena::Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, int&
 			aMoves[2].nMine, aMoves[2].nTheirs, aMoves[2].nSpace, chosen.fMargin >= kNever ? 99.0f : chosen.fMargin, sRiders.empty() ? " none" : sRiders.c_str());
 	}
 
-	UsePowerup(cycleMgr, chosen.fMargin, chosen.fFront, bRiderAhead, bGoalMode);
+	PowerupCase pc = { chosen.fMargin, chosen.fFront, bRiderAhead, bGoalMode, bBoxed || !chosen.bValid, bAnySafe };
+	UsePowerup(cycleMgr, pc);
 
 	if (nBest != 0 && (bTurnOk || !aMoves[0].bValid))
 	{
@@ -627,6 +682,7 @@ bool CLightCycleArena::Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, int&
 		sWhy = szWhy;
 		if (!bStrict) sWhy += " (a tight turn: no other move)";
 		m_nLastTurn = nTurn;
+		m_fLastTurnTime = fNow;
 		m_vLastTurn = vPos;
 	}
 	m_nLastChoice = nBest;

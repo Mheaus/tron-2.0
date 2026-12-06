@@ -21,8 +21,17 @@ repository), unless `--rez` or `@rez` gives another folder.
 | `box-ic.txt` | Our box world (`box-arena.json`: one room, one AI volume) | An IC walks on our AI volume, hurts the player, and the bot kills it |
 | `m02-03-arena.txt` | m02-03, derived (`m02-03-arena.json`) | The bot fights ICs from the level templates and the Finders of the level at the cover of the courtyard |
 | `m01-02-corridor.txt` | m01-02, derived (`m01-02-corridor.json`) | The bot walks the corridors on the AI path, and fights an IC in a corridor |
+| `halfheight-grid.txt` | Our box world (`halfheight-grid.json`: a low wall, a chest-height wall, a crate and a glass pane that are world models) | A grid walk east jumps the low wall and walks around the rest, without a stop |
+| `halfheight-ai.txt` | Our box world (`halfheight-ai.json`: two AI volumes over the crate and the glass pane) | The dry run of the AI path stops at the glass pane (a world model that never moves), and the walk plans that leg on the grid, without a stop |
+| `build-notes.txt` | Our box world (`box-arena.json`), three build notes spawned by class | With `notes on`, a walk takes the two notes near it and leaves the far one |
+| `head-aim.txt` | Our box world (`box-arena.json`), four ICs one after the other | A/B of the aim on one build: two fights with `aimchest`, two with the head aim; the result lines give the shots and hits for each kill |
+| `perm-bins.txt` | m02-02, derived (`perm-bins.json`: `ArchiveBin01` and `ArchiveBin02`) | The bot downloads permission set 4 once, then skips it, skips set 3 after `give pset 3`, and skips the set 3 item of an item window |
+| `subs.txt` | Our box world (`box-arena.json`) | `subs auto combat wait`: the duplicate dialog keeps the clean owned Cluster and not the infected gold copy; disinfect fixes the infected mithril and port the foreign MegaHurtz, the foreign Sequencer beta stays (the player has Sequencer gold); the memory then holds Sequencer, Cluster, mithril and MegaHurtz, not YAmp; the build points go to the ratings; `reserve auto` keeps two shots of the Cluster with its subroutines |
+| `health-floor.txt` | Our box world (`health-floor.json`): a full-height wall between two halves, a closed cell with an IC, three AI volumes | Under 50 % health (`health 45`), the `fight ... nochase` ends quiet with the IC on the server: the bot retreats to the patch routine P1 behind the wall before the walk. The walk around the wall (5050 units) takes more than the old limits (10 s; 10 s plus the straight distance), and the retreat goes on at 45 %, over the 40 % of the plain low-health retreat. Pass: P1 used, health 95 |
 | `lc-arena.txt` | m02-01, derived (`lc-arena.json`: the grid of race 1 with its powerups and speed zones) | The bot rides 60 s against two wandering AI riders (race 1 templates) |
 | `lc-chasers.txt` | the same | Three rides against three aggressive riders (race 2 templates), each from a fresh start: a measure of the light cycle AI of the bot (time on the cycle, crashes) |
+| `lc-fight-chasers.txt` | the same | Five rides of `ride fight` (the fight mode of the campaign races) against the three chasers, each after `reset`, then `?wait-for object R<n> gone` for each rider. The measure of the fight mode: `testbot-summary.mjs` counts the rides, the crashes and the wins (no crash, then no rider left) |
+| `lc-fight-arena.txt` | the same | As `lc-fight-chasers`, against the two wandering riders of race 1 |
 
 ## Scenario file
 
@@ -75,7 +84,9 @@ on the AI volumes has a volume name, an AI off the volumes has `-` and cannot mo
 ## Our own worlds (`tools/world/ltworld-build.mjs`)
 
 A description is a JSON file: one box room seen from inside (`room.min`, `room.max`, retail texture names, a
-vertex light) and a list of objects (class and typed properties). An `AIVolume` object makes the floor walkable
+vertex light) and a list of objects (class and typed properties). `blocks` adds solid boxes inside the room
+(`min`, `max`; the texture `room.textures.block`): a block is part of the main world, or, with `"worldModel": "<name>"`,
+a world model and a `WorldModel` object of that name that does not move. An `AIVolume` object makes the floor walkable
 for the AI. See `tools/world/README.md`.
 
 ## Derived worlds (`tools/world/ltworld-derive.mjs`)

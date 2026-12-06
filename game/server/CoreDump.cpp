@@ -638,3 +638,14 @@ void CoreDump::LoadOldFormat(ILTMessage_Read *pMsg, float fTotalEnergy)
 	m_ActivateTypeHandler.SetActivateType( "Open Coredump" );
 	Show();
 }
+
+uint8 CoreDump::GetPSetItems() const
+{
+	uint8 nSets = 0;
+	for( const TronItem& item : m_aTronItems )
+	{
+		if( !item.IsEmpty() && stricmp(item.sType.c_str(), "Permission Set") == 0 && item.nPSet >= 1 && item.nPSet <= 8 )
+			nSets |= (uint8)(1 << (item.nPSet - 1));
+	}
+	return nSets;
+}

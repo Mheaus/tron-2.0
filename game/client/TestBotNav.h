@@ -27,8 +27,9 @@ namespace TestBotNav
 	// A character does not block it. The empty string if the walk is open, else the reason. vEnd gets the feet at the end of the dry run.
 	// A world model that stops the box (a door, a gate, a platform that the level moves) does not block the leg: the real walk
 	// tests it. If bDoor is true, the leg passes a door, and the box passes a world model before it tries a jump.
+	// A fixed world model blocks the leg, but if bFixedAsDoor is true, the box passes it as a door.
 	std::string	CheckLeg(const LTVector& vFrom, const LTVector& vTo, const LTVector& vPlayerDims, bool bDoor, float fMaxClimb, float fMaxGap,
-					std::vector<PathPoint>& aJumps, LTVector& vEnd, std::string* pTrace = LTNULL);
+					std::vector<PathPoint>& aJumps, LTVector& vEnd, std::string* pTrace = LTNULL, bool bFixedAsDoor = false);
 
 	// True if a damage volume is over the floor: a pus pit, a fall, a fire. Plain volume brushes (CC_VOLUME) can
 	// damage too, but most of them do not: bPlainVolumes adds them.
@@ -44,6 +45,17 @@ namespace TestBotNav
 		bool		bPad;	// a teleport pad (a data stream), not a damage volume
 	};
 	void	SetDamageVolumes(const std::vector<DamageVolume>& aVolumes);
+
+	// The world models that never move, from the server: a crate, a rail or a glass pane. A walk does not pass them as
+	// it passes a door. The client matches an object by its position and dims.
+	struct FixedWorldModel
+	{
+		std::string	sName;
+		LTVector	vPos, vDims;
+	};
+	void	SetFixedWorldModels(const std::vector<FixedWorldModel>& aModels);
+	// The name of the fixed world model of the object, or an empty string.
+	std::string	FixedWorldModelName(HOBJECT hObj);
 	// The name of a damage volume that is on, over the floor point, or an empty string.
 	std::string	DamageVolumeAt(float x, float fFloor, float z);
 	// True if the floor point is on a teleport pad of the server list.
@@ -53,6 +65,27 @@ namespace TestBotNav
 	bool	FloorUnder(float x, float z, float fTop, float& fFloor);
 	// The highest floor under the box of the player (half width fHalfWidth) at the point: the player stands on it.
 	bool	BoxFloorUnder(float x, float z, float fTop, float fHalfWidth, float& fFloor);
+
+	// The grid search of Plan, some cells at a time: Step expands at most nBudget cells, so a long search can run
+	// over frames. GetPath gives the path and the note of Plan after Step returns kFound or kNoPath.
+	class Search
+	{
+	public:
+		enum Result { kRunning, kFound, kNoPath };
+		Search(const LTVector& vFrom, const LTVector& vTo, const LTVector& vPlayerDims, float fRadius, bool bFloorGoal, float fMaxClimb, float fMaxGap, bool bProbe);
+		~Search();
+		Result	Step(int nBudget);
+		// kNoPath and no cell left to expand: the goal is not on the grid of the start. Else the cell limit stopped the search.
+		bool	Exhausted() const;
+		int		Cells() const;
+		bool	GetPath(std::vector<PathPoint>& aPath, std::string& sNote) const;
+	private:
+		struct Impl;
+		Impl*	m_p;
+		Result	m_eResult;
+		Search(const Search&);
+		Search& operator=(const Search&);
+	};
 
 	// vFrom is the feet of the player. If bFloorGoal is false, vTo is the centre of an object: a floor
 	// from 250 under it to 200 over it is a goal. False if no path is found; sNote then tells why.

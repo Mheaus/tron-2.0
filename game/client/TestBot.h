@@ -6,6 +6,8 @@
 #include "TestBotPose.h"
 #include <deque>
 #include <map>
+#include <memory>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -65,6 +67,8 @@ class CTestBot
 			bool		bRunUp;		// backing up before a jump
 			int			nJumps;		// the jumps to the current point
 			bool		bLegReplanned;	// the grid planned the current leg again after a stop
+			bool		bLastBlocked;	// the dry run of the last walk of the plan stops before the goal
+			LTVector	vLastLegFrom;	// the start of that last walk
 			uint32		nRequest;
 			float		fCheckTime;
 			float		fCheckDist;
@@ -74,11 +78,14 @@ class CTestBot
 			float		fActionUntil;
 			int			nAction;
 			int			nReplans;
+			int			nStops;		// the progress checks without progress since the command started
 			int			nDropReplans;	// the grid plans after a drop ahead, during this walk
 			uint32		nHazardRequest;	// the request for the damage volumes
 			float		fHazardTime;
 			float		fHazardWait;	// the start of a wait for a damage volume ahead to turn off, or -1
 			std::vector<std::string>	aExclude;	// the AI volume links that the player box cannot pass, for this goal
+			std::vector<std::string>	aFixedExcluded;	// the links in aExclude that only a fixed world model blocks
+			bool		bFixedAsDoor;	// the dry run passes a fixed world model as a door
 			int			nAIPlans;	// the AI volume paths asked for this goal
 			bool		bNoStraight;	// without a path on the AI volumes or the grid, the walk fails: no straight line (a fight walk)
 			uint32		nSeenRequest;	// sneak: the request for the AIs that see the way
@@ -117,6 +124,8 @@ class CTestBot
 			double		fReal;		// a real time or a file time
 			int			nValue;
 			int			nChosenSlot;	// the slot that a download chose, or -1. A guard fight does not reset it.
+			std::string	sSkipped;	// use: the items of a window that the bot did not take, for the result
+			std::vector<int>	aSlotPSets;	// download: the permission set of each bin slot on the server (0: another item)
 			int			nUseHealth;	// use: the health and the energy before the activation, for the result
 			int			nUseEnergy;
 			int			nUseLast;	// use: the health plus the energy at the last frame
@@ -136,6 +145,10 @@ class CTestBot
 			bool		bAimOn;
 			bool		bLiveAim;	// use: the aim point of the pose comes from the live eye
 			int			nAimAgain;	// use: the presses that would go to another object
+			std::shared_ptr<TestBotNav::Search>	pPoseSearch;	// use: the grid check of the pose that runs over frames
+			int			nPoseChecked;	// use: the pose of the last grid check, or -1
+			int			nPoseCheckFrames;
+			double		fPoseCheckMs, fPoseCheckMaxMs;
 			Mover		move;
 		};
 
@@ -229,6 +242,8 @@ class CTestBot
 			HOBJECT		hTarget;
 			int			nTargetChanges;
 			int			nBlocks, nDodges, nRetreats, nShots;
+			int			nHeadShots;	// the throws aimed at the head
+			std::map<HOBJECT, bool>	mapHeadAim;	// the last aim point of each enemy was its head
 			bool		bRetreat;
 			std::string	sRetreatTo;
 			int			nItemHealth, nItemEnergy;	// the health and the energy at the start of the retreat, for the log
@@ -244,6 +259,7 @@ class CTestBot
 			std::map<std::string, bool>	mapBadItems;	// the core dumps that the bot cannot reach
 			float		fRetreatStart;
 			float		fRetreatLimit;	// seconds: a retreat walk stops after this time
+			bool		bRetreatPathTimed;	// the limit follows the length of the walk path
 			float		fAtItem;	// the time the player came in reach of the core dump, or -1
 			float		fCoverUntil;	// the end of the stay at a cover node
 			float		fLastFinderHit;	// the time of the last Finder hit on the player
@@ -318,6 +334,10 @@ class CTestBot
 		};
 		FightData	m_Fight;
 		float		m_fAreaKeepMax;	// the most that this fight backs off from an area damage projectile (fight areakeep <units>)
+		bool		m_bAimChest;	// fight aimchest: the aim takes the chest first, as before the head aim (an A/B)
+		// The point between the Head and the Neck nodes of the model: both take the highest damage factor of the
+		// retail skeleton (10, the torso 5). pWhy gets the factors.
+		bool		HeadAimPoint(HOBJECT hTarget, LTVector& vHead, std::string* pWhy = LTNULL) const;
 		bool		m_bLeadRelease;	// fight lead flight: the lead covers the flight only, not the release delay
 		// explore: the AI volume graph of the level, the objects that the walk can use, and what the walk did.
 		struct ExploreVolume
@@ -356,8 +376,9 @@ class CTestBot
 		Command		m_ExploreSub;
 		Status	UpdateExplore(Command& cmd, std::string& sResult);
 		void	PlanPoses(Command& cmd);
-		void	NextPose(Command& cmd, const std::string& sWhy);
+		void	NextPose(Command& cmd, const std::string& sWhy, bool bApproached = true);
 		void	UpdatePoseWalk(Command& cmd);
+		bool	UpdatePoseCheck(Command& cmd);
 		// Finds an aim point with an activation ray from the live eye, when the eye is not at the pose eye.
 		bool	AimFromLiveEye(Command& cmd);
 		void	UpdatePoseAim(Command& cmd);
@@ -407,6 +428,13 @@ class CTestBot
 		std::string				ClipText(const std::string& sName) const;
 		std::string				UseGainText(const Command& cmd) const;
 		bool					HasDisc() const;
+		// The client copy of the permission sets of the player (IC_PSETS_ID), set 1 to 8.
+		bool					PlayerHasPSet(int nPSet) const;
+		// subs auto: the procedurals, the system memory and the ratings in the open subroutines screen. Returns the summary.
+		std::string				ApplySubsPlan(class CScreenSubroutines* pScreen, int eProfile, const std::string& sId);
+		std::string				InstalledSubsText() const;
+		// The energy of one shot of the weapon now, with its subroutines.
+		float					ShotEnergy(int nWeapon) const;
 		std::string	FightCounts() const;
 		// guard on: a walk stops while an enemy can shoot the player, and the fight runs first.
 		void	UpdateGuard();
@@ -423,6 +451,19 @@ class CTestBot
 		int			m_nHurtRequest;
 		bool		m_bGuardFight;
 		Command		m_GuardCmd;
+		// notes on: a walk stops near a build note, and the bot takes it (a use), then walks on.
+		void	UpdateNotes();
+		bool	IsWalkStage(const Command& cmd) const;
+		void	RestartWalk(float fPausedSince);
+		bool		m_bNotes;
+		float		m_fNotesRadius;
+		uint32		m_nNotesRequest;
+		float		m_fNotesPoll;
+		bool		m_bNoteDetour;
+		Command		m_NoteCmd;
+		std::set<std::string>	m_NotesTried;	// the notes of this world that a detour took or failed
+		int			m_nNotesTaken;
+		int			m_nNotesFailed;
 		float		m_fEnergyReserve;	// reserve <energy>: the fight keeps this energy for the level (a binary bit)
 		// cinematics off (the default): the bot presses Space, as a player does, while a Camera that can skip is on.
 		void	UpdateCinematic();
@@ -501,6 +542,10 @@ class CTestBot
 		void	TrackWalkIn(const LevelMsg& msg);
 		std::string	m_sWorld;
 		int			m_nWorldEntries;
+		// The fixed world models of the server (staticwm), asked again after each world entry.
+		uint32		m_nFixedWMRequest;
+		int			m_nFixedWMEntry;
+		void	UpdateFixedWorldModels();
 		size_t		m_nLastStartMsgs;	// the message count at the start of the last action command
 		void	TrackTalkIcon(const LevelMsg& msg);
 		std::string	FirstTalker();

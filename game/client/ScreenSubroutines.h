@@ -79,6 +79,12 @@ public:
 	bool		OptimizeByName(const char* pszName);
 	// Test bot: drop the subroutine on the procedural that can work on it, as the mouse does.
 	bool		HookProceduralByName(const char* pszProc, const char* pszSub);
+	bool		HookProcedural(Procedural* pProc, PlayerSubroutine* pSub);
+	// Test bot: a right click on a subroutine moves it between a library and system memory.
+	bool		InstallSub(PlayerSubroutine* pSub);
+	bool		UninstallSub(PlayerSubroutine* pSub);
+	bool		OptimizeSub(PlayerSubroutine* pSub);
+	const PlayerSubroutineArray&	GetScreenSubroutines() const { return m_SubArray; }
 	const CDuplicateSubDialog&	GetDuplicateDialog() const { return m_DuplicateDlg; }
 	bool		IsIntroDone() const { return m_bDoneIntro; }
 
