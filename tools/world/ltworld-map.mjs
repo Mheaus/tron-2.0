@@ -15,8 +15,7 @@ const MIN_FLOOR_AREA = 16 * 16;
 const MIN_WALL_LENGTH = 32;
 const MIN_WALL_HEIGHT = 40;
 const MAX_BYTES = 400 * 1024;
-// Below this count of visible floors, the world keeps its floor only in the render data (for example m11-01).
-// The map then also draws the invisible solid floors of the physics data.
+// Below this count of visible floors, the map also draws the invisible solid floors of the physics data.
 // A test on the floor support does not work as the trigger: in m05-03 it picks a big invisible slab over the level.
 const MIN_VISIBLE_FLOORS = 200;
 // A drawn floor holds a point if it is at most this far below or above the point. The output reports the share of
@@ -208,17 +207,59 @@ function playCore(w) {
   return { vols, core, isFar: (x, y) => vols.length > 0 && boxDistance(core, x, y) > reach };
 }
 
+// The frame holds the floors connected to a held floor: a floor joins if its box touches the box of a joined floor
+// (at most CONNECT_GAP away) and their heights are at most CONNECT_STEP apart. A room without an AI volume then stays
+// whole, but floating decor around the level (the shards of m07-04) stays out. The frame stays inside the old
+// frame: the AI volumes and the markers with a margin of max(4096, 25 %).
+const CONNECT_GAP = 256, CONNECT_STEP = 256;
+const FRAME_CAP_MIN = 4096, FRAME_CAP_SHARE = 0.25;
+
 function frameBox(w, floors, markers) {
   const { vols, core, isFar } = playCore(w);
   const inFrame = markers.filter((m) => !isFar(m.x, m.y)), far = markers.filter((m) => isFar(m.x, m.y));
   const box = { ...core };
   for (const m of inFrame) grow(box, m.x, m.y);
   const held = [...vols.map((o) => o.props.Pos.v), ...inFrame.map((m) => [m.x, m.h, -m.y])];
-  for (const f of floors) {
-    if (!held.some(([x, y, z]) => f.yMax >= y - SUPPORT_BELOW && f.yMin <= y + SUPPORT_ABOVE && insidePolygon(f.pts, x, z))) continue;
-    for (const [x, , z] of f.pts) grow(box, x, -z);
+  const boxes = floors.map((f) => {
+    const b = emptyBox();
+    for (const [x, , z] of f.pts) grow(b, x, -z);
+    return b;
+  });
+  const seeds = floors.map((f, i) => i).filter((i) => held.some(([x, y, z]) => floors[i].yMax >= y - SUPPORT_BELOW && floors[i].yMin <= y + SUPPORT_ABOVE && insidePolygon(floors[i].pts, x, z)));
+  for (const i of seeds) grow(box, boxes[i].minX, boxes[i].minY, boxes[i].maxX, boxes[i].maxY);
+  if (!Number.isFinite(box.minX)) for (const b of boxes) grow(box, b.minX, b.minY, b.maxX, b.maxY);
+  const reach = Math.max(FRAME_CAP_MIN, FRAME_CAP_SHARE * Math.max(box.maxX - box.minX, box.maxY - box.minY));
+  const cap = { minX: box.minX - reach, minY: box.minY - reach, maxX: box.maxX + reach, maxY: box.maxY + reach };
+  const cell = Math.max(256, Math.max(cap.maxX - cap.minX, cap.maxY - cap.minY) / 200);
+  const cellsOf = (b, gap) => {
+    const out = [];
+    const i0 = Math.floor((Math.max(b.minX - gap, cap.minX) - cap.minX) / cell), i1 = Math.floor((Math.min(b.maxX + gap, cap.maxX) - cap.minX) / cell);
+    const j0 = Math.floor((Math.max(b.minY - gap, cap.minY) - cap.minY) / cell), j1 = Math.floor((Math.min(b.maxY + gap, cap.maxY) - cap.minY) / cell);
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) out.push(j * 100000 + i);
+    return out;
+  };
+  const hash = new Map();
+  boxes.forEach((b, i) => { for (const k of cellsOf(b, 0)) { if (!hash.has(k)) hash.set(k, []); hash.get(k).push(i); } });
+  const joined = new Set(seeds), queue = [...seeds];
+  while (queue.length) {
+    const i = queue.pop(), bi = boxes[i], fi = floors[i];
+    grow(box, Math.max(cap.minX, bi.minX), Math.max(cap.minY, bi.minY), Math.min(cap.maxX, bi.maxX), Math.min(cap.maxY, bi.maxY));
+    for (const k of cellsOf(bi, CONNECT_GAP)) for (const j of hash.get(k) ?? []) {
+      if (joined.has(j)) continue;
+      const bj = boxes[j], fj = floors[j];
+      if (bj.minX > bi.maxX + CONNECT_GAP || bj.maxX < bi.minX - CONNECT_GAP || bj.minY > bi.maxY + CONNECT_GAP || bj.maxY < bi.minY - CONNECT_GAP) continue;
+      if (fj.yMin > fi.yMax + CONNECT_STEP || fj.yMax < fi.yMin - CONNECT_STEP) continue;
+      joined.add(j); queue.push(j);
+    }
   }
-  if (!Number.isFinite(box.minX)) for (const f of floors) for (const [x, , z] of f.pts) grow(box, x, -z);
+  // One pass, not repeated: a floor that the frame cuts (margin included) extends the frame. A repeated pass would
+  // chain through the floating decor of m07-04.
+  const m = Math.max(FRAME_MARGIN_MIN, FRAME_MARGIN_SHARE * Math.max(box.maxX - box.minX, box.maxY - box.minY));
+  const test = { minX: box.minX - m, minY: box.minY - m, maxX: box.maxX + m, maxY: box.maxY + m };
+  for (const b of boxes) {
+    if (b.maxX <= test.minX || b.minX >= test.maxX || b.maxY <= test.minY || b.minY >= test.maxY) continue;
+    grow(box, Math.max(cap.minX, b.minX), Math.max(cap.minY, b.minY), Math.min(cap.maxX, b.maxX), Math.min(cap.maxY, b.maxY));
+  }
   const margin = Math.max(FRAME_MARGIN_MIN, FRAME_MARGIN_SHARE * Math.max(box.maxX - box.minX, box.maxY - box.minY));
   return { minX: box.minX - margin, minY: box.minY - margin, maxX: box.maxX + margin, maxY: box.maxY + margin, far };
 }
@@ -374,7 +415,8 @@ function floorGrid(floors, frame, cell) {
     }
     return false;
   };
-  return { standsOnFloor, cell };
+  const hasFloor = (x, y) => cells.has(Math.floor((y - frame.minY) / cell) * nx + Math.floor((x - frame.minX) / cell));
+  return { standsOnFloor, hasFloor, cell };
 }
 
 // Liang-Barsky: the part of the segment inside the frame, or null.
@@ -589,6 +631,13 @@ function render(id, w, buf, opts) {
   // One pixel of the 1200-pixel-wide image, in world units.
   const pixel = (view.maxX - view.minX) / 1200;
   const grid = floorGrid(floors, view, Math.max(64, span / 400));
+  // The share of each frame edge that crosses a floor: a high share means the frame cuts a room.
+  const edgeShare = (pts) => Math.round((100 * pts.filter(([x, y]) => grid.hasFloor(x, y)).length) / pts.length) / 100;
+  const along = (n, f) => Array.from({ length: n + 1 }, (_, k) => f(k / n));
+  const frameEdgeFloor = {
+    west: edgeShare(along(100, (t) => [minX, minY + t * (maxY - minY)])), east: edgeShare(along(100, (t) => [maxX, minY + t * (maxY - minY)])),
+    north: edgeShare(along(100, (t) => [minX + t * (maxX - minX), minY])), south: edgeShare(along(100, (t) => [minX + t * (maxX - minX), maxY])),
+  };
   const segs = wallSegments(walls, Math.max(opts.minWall, opts.minWallPixels * pixel), Math.max(4, pixel), view, grid);
   const wallD = segs.map(([x1, y1, x2, y2]) => `M${x1} ${y1}l${x2 - x1} ${y2 - y1}`).join("");
   const vols = aiVolumes(w);
@@ -607,7 +656,7 @@ function render(id, w, buf, opts) {
     `<g fill="${WALL_COLOR}" stroke="${WALL_COLOR}" font-family="sans-serif" font-size="${fs}"><path stroke-width="${sw * 2}" fill="none" d="M${sx} ${sy - fs / 2}v${fs / 2}h${scaleLen}v${-fs / 2}"/><text stroke="none" x="${sx + scaleLen + fs / 2}" y="${sy}">${scaleLen} unités</text></g>`,
     `</svg>`,
   ].join("\n");
-  return { svg, invisibleFloors, support, physicsSupport, renderFloorCount, placed: sources.length - drawableModels(w).length, edges, segs: segs.length, floors: floors.length, vols: vols.length, markers, bounds: { minX: Math.round(minX), maxX: Math.round(maxX), minZ: Math.round(-maxY), maxZ: Math.round(-minY), minY: edges[0], maxY: edges.at(-1) }, scaleLen };
+  return { svg, frameEdgeFloor, invisibleFloors, support, physicsSupport, renderFloorCount, placed: sources.length - drawableModels(w).length, edges, segs: segs.length, floors: floors.length, vols: vols.length, markers, bounds: { minX: Math.round(minX), maxX: Math.round(maxX), minZ: Math.round(-maxY), maxZ: Math.round(-minY), minY: edges[0], maxY: edges.at(-1) }, scaleLen };
 }
 
 function mapWorld(id) {
@@ -631,7 +680,7 @@ function mapWorld(id) {
   for (const m of res.markers) counts[m.kind] = (counts[m.kind] ?? 0) + 1;
   return {
     id, map: file, source: found.file.split("/").pop(), size: Buffer.byteLength(res.svg), bounds: res.bounds, heights: res.edges,
-    scaleBar: res.scaleLen, invisibleFloors: res.invisibleFloors, floorSupport: { ...res.support, share: Math.round(res.support.share * 100) / 100 }, physicsFloorShare: Math.round(res.physicsSupport.share * 100) / 100, renderFloorTriangles: res.renderFloorCount, keyframedPlacements: res.placed, wallMinLength: used.minWall, aiVolumes: used.aiVolumes ? res.vols : 0, floorPolygons: res.floors, wallSegments: res.segs, counts,
+    scaleBar: res.scaleLen, invisibleFloors: res.invisibleFloors, floorSupport: { ...res.support, share: Math.round(res.support.share * 100) / 100 }, physicsFloorShare: Math.round(res.physicsSupport.share * 100) / 100, renderFloorTriangles: res.renderFloorCount, keyframedPlacements: res.placed, frameEdgeFloor: res.frameEdgeFloor, wallMinLength: used.minWall, aiVolumes: used.aiVolumes ? res.vols : 0, floorPolygons: res.floors, wallSegments: res.segs, counts,
     markers: res.markers.map(({ kind, tag, label, x, y, h }) => ({ tag, kind, label, x, z: -y, y: h })),
   };
 }
