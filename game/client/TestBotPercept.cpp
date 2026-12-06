@@ -40,9 +40,11 @@ namespace
 		return g_pLTClient->GetTime();
 	}
 
+	HOBJECT g_hProbe = LTNULL;
+
 	bool Filter(HOBJECT hObj, void* /*pUserData*/)
 	{
-		if (hObj == g_pLTClient->GetClientObject() || hObj == g_pPlayerMgr->GetMoveMgr()->GetObject()) return false;
+		if (hObj == g_pLTClient->GetClientObject() || hObj == g_pPlayerMgr->GetMoveMgr()->GetObject() || TestBotPercept::IsProbe(hObj)) return false;
 		CSFXMgr* pSFXMgr = g_pGameClientShell->GetSFXMgr();
 		return !pSFXMgr->GetCharacterFromHitBox(hObj) && !pSFXMgr->FindSpecialFX(SFX_CHARACTER_ID, hObj);
 	}
@@ -348,13 +350,21 @@ TestBotPercept::BoxProbe::BoxProbe(const LTVector& vHalfDims, bool bOn) : m_hObj
 	g_pLTClient->GetObjectPos(g_pPlayerMgr->GetMoveMgr()->GetObject(), &ocs.m_Pos);
 	m_hObject = g_pLTClient->CreateObject(&ocs);
 	if (!m_hObject) return;
+	g_hProbe = m_hObject;
 	m_vHalfDims.y = LTMAX(m_vHalfDims.y - m_fStair * 0.5f - 1.0f, 8.0f);
 	g_pPhysicsLT->SetObjectDims(m_hObject, &m_vHalfDims, 0);
 }
 
 TestBotPercept::BoxProbe::~BoxProbe()
 {
-	if (m_hObject) g_pLTClient->RemoveObject(m_hObject);
+	if (!m_hObject) return;
+	if (g_hProbe == m_hObject) g_hProbe = LTNULL;
+	g_pLTClient->RemoveObject(m_hObject);
+}
+
+bool TestBotPercept::IsProbe(HOBJECT hObj)
+{
+	return hObj && hObj == g_hProbe;
 }
 
 // The probe must be solid to stop at the world. FLAG2_SPECIALNONSOLID lets it pass through the player.

@@ -37,6 +37,10 @@ namespace TestBotPercept
 		BoxProbe& operator=(const BoxProbe&);
 	};
 
+	// True for the object of the probe that exists now. Each ray filter must skip it: the object is solid, and the
+	// sweeps leave it on the passages that the rays of the same frame test.
+	bool	IsProbe(HOBJECT hObj);
+
 	// The height of each body layer over the floor, for the player dims of the last Update.
 	float	LayerHeight(int nLayer);
 	const char*	LayerName(int nLayer);
