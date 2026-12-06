@@ -990,6 +990,8 @@ void CTestBot::StartMove(Mover& move, const LTVector& vGoal, float fRadius, Move
 	if (move.vGoal.Dist(vGoal) > 32.0f || move.eState == Mover::kIdle)
 	{
 		move.aExclude.clear();
+		move.aFixedExcluded.clear();
+		move.bFixedAsDoor = false;
 		move.nAIPlans = 0;
 	}
 	move.eMode = eMode;
@@ -1272,7 +1274,7 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 				LTVector vEnd = p.vPos;
 				if ((p.cKind == 'm' || p.cKind == 'r') && !(bLast && !move.bFloorGoal))
 				{
-					sBlocked = TestBotNav::CheckLeg(vPrev, p.vPos, vDims, p.cKind == 'r', m_fMaxClimb, m_fMaxGap, aJumps, vEnd);
+					sBlocked = TestBotNav::CheckLeg(vPrev, p.vPos, vDims, p.cKind == 'r', m_fMaxClimb, m_fMaxGap, aJumps, vEnd, LTNULL, move.bFixedAsDoor);
 					// The point of a stairs volume is at the bottom of the volume: the dry run finds the floor of the stairs.
 					if (sBlocked.empty() && FlatDist(vEnd, p.vPos) < 48.0f) p.vPos.y = vEnd.y;
 					int nSteps = LTMAX(1, (int)(FlatDist(vPrev, p.vPos) / 32.0f));
@@ -1289,6 +1291,7 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 					if (p.sLink != "-" && move.nAIPlans < kMaxAIPlans)
 					{
 						move.aExclude.push_back(p.sLink);
+						if (sBlocked.find(" at the fixed world model ") != std::string::npos) move.aFixedExcluded.push_back(p.sLink);
 						Log(m_bCurrent ? m_Current.sId : "-", "info", "AI volume link " + p.sLink + " excluded: " + sLeg);
 						RequestAIPath(move);
 						return move.eState;
@@ -1322,6 +1325,22 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 				aPath.swap(aChecked);
 				if (nAddedJumps) sServerNote += Format("; %d jumps added by the dry run", nAddedJumps);
 			}
+		}
+		// A world model that never moves can still turn off: a level turns a force field off with a message. With no
+		// other AI path, the walk tries the links at these world models, as it tries a door.
+		if (!pReply->bOk && !move.aFixedExcluded.empty() && !move.bFixedAsDoor)
+		{
+			std::string sLinks;
+			for (const std::string& sLink : move.aFixedExcluded)
+			{
+				move.aExclude.erase(std::remove(move.aExclude.begin(), move.aExclude.end(), sLink), move.aExclude.end());
+				sLinks += (sLinks.empty() ? "" : " ") + sLink;
+			}
+			move.aFixedExcluded.clear();
+			move.bFixedAsDoor = true;
+			Log(m_bCurrent ? m_Current.sId : "-", "info", "no AI volume path without the links at fixed world models (" + sLinks + "): " + sWhyNot + "; the walk tries these world models as doors");
+			RequestAIPath(move);
+			return move.eState;
 		}
 		if (!sWhyNot.empty())
 		{
@@ -4124,7 +4143,7 @@ bool CTestBot::IsFrom(const LevelMsg& msg, const std::string& sName)
 CTestBot::Mover::Mover()
 	: eState(kIdle), eMode(kVolumes), nNext(0), vGoal(0.0f, 0.0f, 0.0f), vFrom(0.0f, 0.0f, 0.0f), vLast(0.0f, 0.0f, 0.0f),
 	  fRadius(0.0f), bWalk(false), bFloorGoal(false), bJumpDone(false), fJumpTime(0.0f), bRunUp(false), nJumps(0), bLegReplanned(false), bLastBlocked(false), vLastLegFrom(0.0f, 0.0f, 0.0f), nRequest(0), fCheckTime(0.0f),
-	  fCheckDist(-1.0f), fBestDist(-1.0f), fCheckY(0.0f), nStuck(0), fActionUntil(0.0f), nAction(0), nReplans(0), nStops(0), nDropReplans(0), nHazardRequest(0), fHazardTime(0.0f), fHazardWait(-1.0f), nAIPlans(0), bNoStraight(false),
+	  fCheckDist(-1.0f), fBestDist(-1.0f), fCheckY(0.0f), nStuck(0), fActionUntil(0.0f), nAction(0), nReplans(0), nStops(0), nDropReplans(0), nHazardRequest(0), fHazardTime(0.0f), fHazardWait(-1.0f), nAIPlans(0), bFixedAsDoor(false), bNoStraight(false),
 	  nSeenRequest(0), fSeenTime(-100.0f), fSneakWait(-1.0f)
 {
 }

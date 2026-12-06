@@ -84,6 +84,8 @@ class CTestBot
 			float		fHazardTime;
 			float		fHazardWait;	// the start of a wait for a damage volume ahead to turn off, or -1
 			std::vector<std::string>	aExclude;	// the AI volume links that the player box cannot pass, for this goal
+			std::vector<std::string>	aFixedExcluded;	// the links in aExclude that only a fixed world model blocks
+			bool		bFixedAsDoor;	// the dry run passes a fixed world model as a door
 			int			nAIPlans;	// the AI volume paths asked for this goal
 			bool		bNoStraight;	// without a path on the AI volumes or the grid, the walk fails: no straight line (a fight walk)
 			uint32		nSeenRequest;	// sneak: the request for the AIs that see the way

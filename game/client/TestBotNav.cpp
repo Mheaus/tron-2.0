@@ -660,7 +660,7 @@ namespace
 }
 
 std::string TestBotNav::CheckLeg(const LTVector& vFrom, const LTVector& vTo, const LTVector& vPlayerDims, bool bDoor, float fMaxClimb, float fMaxGap,
-	std::vector<PathPoint>& aJumps, LTVector& vEnd, std::string* pTrace)
+	std::vector<PathPoint>& aJumps, LTVector& vEnd, std::string* pTrace, bool bFixedAsDoor)
 {
 	aJumps.clear();
 	DryMover mover(vPlayerDims);
@@ -750,7 +750,7 @@ std::string TestBotNav::CheckLeg(const LTVector& vFrom, const LTVector& vTo, con
 			// A world model can be a door, a gate or a platform that the level moves: the real walk tests it. If it stays
 			// closed, the walk makes no progress and excludes the link.
 			std::string sFixed;
-			if (IsWorldModelAhead(vAt, vTo, vPlayerDims.x + 24.0f, &sFixed))
+			if (IsWorldModelAhead(vAt, vTo, vPlayerDims.x + 24.0f, &sFixed) || (bFixedAsDoor && !sFixed.empty()))
 			{
 				mover.PlaceAt(vWant);
 				vFeet = mover.Fall(fStair + 48.0f);
