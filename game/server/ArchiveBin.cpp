@@ -610,3 +610,11 @@ void ArchiveBin::Load(ILTMessage_Read *pMsg)
 			GetObjectName(m_hObject));
 	}
 }
+
+int ArchiveBin::GetSlotPSet(int nSlot) const
+{
+	if (nSlot < 0 || nSlot >= ARCHIVEBIN_MAX_ITEMS) return 0;
+	const Item &item = m_aItems[nSlot];
+	if (stricmp(item.sType.c_str(), "Permission Set") != 0) return 0;
+	return item.nPSet;
+}

@@ -22,6 +22,7 @@
 #include "ActiveWorldModel.h"
 #include "Door.h"
 #include "TestBotSandbox.h"
+#include "ArchiveBin.h"
 #include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -201,7 +202,7 @@ namespace
 		if (GetClass(hObj) == "CoreDump")
 		{
 			CoreDump* pDump = (CoreDump*)g_pLTServer->HandleToObject(hObj);
-			if (pDump) AppendF(s, ",\"items\":%d,\"gives\":[%.0f,%.0f]", pDump->GetNumItems(), pDump->GetHitPoints(), pDump->GetEnergy());
+			if (pDump) AppendF(s, ",\"items\":%d,\"psetItems\":%u,\"gives\":[%.0f,%.0f]", pDump->GetNumItems(), (unsigned)pDump->GetPSetItems(), pDump->GetHitPoints(), pDump->GetEnergy());
 		}
 		if (GetClass(hObj) == "PatchRoutine")
 		{
@@ -517,6 +518,12 @@ namespace
 				if ((pPlayer->GetPermissionSet() & nNeeds) != nNeeds)
 					AppendF(sOut, " refused: the player has permission sets 0x%02x, the object needs 0x%02x", pPlayer->GetPermissionSet(), nNeeds);
 			}
+			if (GetClass(hObj) == "ArchiveBin")
+			{
+				ArchiveBin* pBin = (ArchiveBin*)g_pLTServer->HandleToObject(hObj);
+				sOut += " psets";
+				for (int i = 0; i < ARCHIVEBIN_MAX_ITEMS; ++i) AppendF(sOut, "%s%d", i ? "," : " ", pBin ? pBin->GetSlotPSet(i) : 0);
+			}
 			SendReply(hClient, nId, true, hObj, sOut);
 			return;
 		}
@@ -664,7 +671,11 @@ namespace
 					{
 						CoreDump* pDump = (CoreDump*)g_pLTServer->HandleToObject(hObj);
 						if (!pDump) continue;
-						nA = pDump->GetNumItems();
+						// The items that the player lacks: a permission set that it has already gives nothing.
+						uint8 nOwned = pDump->GetPSetItems() & pPlayer->GetPermissionSet();
+						int nOwnedCount = 0;
+						for (; nOwned; nOwned &= (uint8)(nOwned - 1)) ++nOwnedCount;
+						nA = pDump->GetNumItems() - nOwnedCount;
 						nB = (int)pDump->GetHitPoints();
 					}
 					else if (sClass == "PatchRoutine")

@@ -37,6 +37,8 @@ class CoreDump : public GameBase
 		float GetHitPoints() const { return m_fCurrentHitPoints; }
 		float GetEnergy() const { return m_fCurrentEnergy; }
 		int GetNumItems() const;
+		// The test bot reads the permission sets that the items give, one bit for each set.
+		uint8 GetPSetItems() const;
 		void SetTronItems(const TronItemArray& aItems);
 		// Call it after SetInventory and SetTronItems: it shows the core dump with one tetra for each item.
 		void Init(float fEnergy, float fHitPoints);
