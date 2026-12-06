@@ -1257,6 +1257,7 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 			// a damage volume that the level turns on for the player. A dry run of the player mover tests each walk.
 			// A ledge or a gap that the player can jump adds jump points to the walk.
 			LTVector vPrev(vPos.x, vPos.y - vDims.y, vPos.z);
+			move.bLastBlocked = false;
 			std::vector<TestBotNav::PathPoint> aChecked;
 			int nAddedJumps = 0;
 			for (size_t i = 0; i < aPath.size() && sWhyNot.empty(); ++i)
@@ -1293,6 +1294,11 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 					// far from the goal, an obstacle stands on the way: the walk plans this leg on the grid when it starts.
 					bool bObstacle = FlatDist(vEnd, p.vPos) > kObstacleGap;
 					if (p.sLink == "-" && bObstacle) p.cKind = 'g';
+					if (p.sLink == "-")
+					{
+						move.bLastBlocked = true;
+						move.vLastLegFrom = vPrev;
+					}
 					if (p.sLink == "-") Log(m_bCurrent ? m_Current.sId : "-", "info", "the last walk is not clear: " + sLeg + (bObstacle ? "; the walk plans it on the grid" : ""));
 					else sWhyNot = sLeg;
 				}
@@ -4114,7 +4120,7 @@ bool CTestBot::IsFrom(const LevelMsg& msg, const std::string& sName)
 
 CTestBot::Mover::Mover()
 	: eState(kIdle), eMode(kVolumes), nNext(0), vGoal(0.0f, 0.0f, 0.0f), vFrom(0.0f, 0.0f, 0.0f), vLast(0.0f, 0.0f, 0.0f),
-	  fRadius(0.0f), bWalk(false), bFloorGoal(false), bJumpDone(false), fJumpTime(0.0f), bRunUp(false), nJumps(0), bLegReplanned(false), nRequest(0), fCheckTime(0.0f),
+	  fRadius(0.0f), bWalk(false), bFloorGoal(false), bJumpDone(false), fJumpTime(0.0f), bRunUp(false), nJumps(0), bLegReplanned(false), bLastBlocked(false), vLastLegFrom(0.0f, 0.0f, 0.0f), nRequest(0), fCheckTime(0.0f),
 	  fCheckDist(-1.0f), fBestDist(-1.0f), fCheckY(0.0f), nStuck(0), fActionUntil(0.0f), nAction(0), nReplans(0), nStops(0), nDropReplans(0), nHazardRequest(0), fHazardTime(0.0f), fHazardWait(-1.0f), nAIPlans(0), bNoStraight(false),
 	  nSeenRequest(0), fSeenTime(-100.0f), fSneakWait(-1.0f)
 {
@@ -4124,7 +4130,8 @@ CTestBot::Command::Command()
 	: fStart(0.0f), fTimeout(0.0f), nStage(0), fStageTime(0.0f), nRequest(0), hTarget(LTNULL), hPress(LTNULL), vTarget(0.0f, 0.0f, 0.0f),
 	  vDims(0.0f, 0.0f, 0.0f), vAim(0.0f, 0.0f, 0.0f), vStand(0.0f, 0.0f, 0.0f), nTries(0), nPresses(0), bTarget(false), fValue(0.0f),
 	  fReal(0.0), nValue(0), nChosenSlot(-1), nUseHealth(-1), nUseEnergy(-1), nUseLast(0), fRiseTime(0.0f), bTransferSeen(false), nMsgSeen(0),
-	  nPose(-2), nApproach(0), fPoseBest(0.0f), fPoseBestTime(0.0f), nAimFlips(0), bAimOn(false), bLiveAim(false), nAimAgain(0)
+	  nPose(-2), nApproach(0), fPoseBest(0.0f), fPoseBestTime(0.0f), nAimFlips(0), bAimOn(false), bLiveAim(false), nAimAgain(0),
+	  nPoseChecked(-1), nPoseCheckFrames(0), fPoseCheckMs(0.0), fPoseCheckMaxMs(0.0)
 {
 }
 
@@ -6464,6 +6471,8 @@ void CTestBot::PlanPoses(Command& cmd)
 {
 	cmd.aPoses.clear();
 	cmd.nPose = -1;
+	cmd.nPoseChecked = -1;
+	cmd.pPoseSearch.reset();
 	cmd.move = Mover();
 	cmd.nApproach++;
 	if (!cmd.hTarget)
@@ -6521,9 +6530,9 @@ void CTestBot::PlanPoses(Command& cmd)
 	Log(cmd.sId, "info", Format("activation pose 1 of %u:", (unsigned)cmd.aPoses.size()) + PoseText(cmd) + "; " + sNote);
 }
 
-void CTestBot::NextPose(Command& cmd, const std::string& sWhy)
+void CTestBot::NextPose(Command& cmd, const std::string& sWhy, bool bApproached)
 {
-	Log(cmd.sId, "info", Format("pose %d fails: ", cmd.nPose + 1) + sWhy);
+	Log(cmd.sId, "info", Format(bApproached ? "pose %d fails: " : "pose %d skipped before the approach: ", cmd.nPose + 1) + sWhy);
 	cmd.aTriedPoses.push_back(cmd.aPoses[cmd.nPose].vFeet);
 	cmd.move = Mover();
 	cmd.nStage = 1;
@@ -6540,7 +6549,7 @@ void CTestBot::NextPose(Command& cmd, const std::string& sWhy)
 			for (size_t j = 0; j < cmd.aTriedPoses.size() && !bNear; ++j) bNear = FlatDist(cmd.aPoses[i].vFeet, cmd.aTriedPoses[j]) < 40.0f;
 			if (bNear) continue;
 			cmd.nPose = (int)i;
-			cmd.nApproach++;
+			if (bApproached) cmd.nApproach++;
 			Log(cmd.sId, "info", Format("activation pose %d of %u:", cmd.nPose + 1, (unsigned)cmd.aPoses.size()) + PoseText(cmd));
 			return;
 		}
@@ -6594,6 +6603,7 @@ void CTestBot::UpdatePoseWalk(Command& cmd)
 		NextPose(cmd, "the walk fails: " + cmd.move.sNote);
 		return;
 	}
+	if (eMove == Mover::kMoving && UpdatePoseCheck(cmd)) return;
 	// A stuck walk without a grid path to the pose does not get there: the next pose is better than the retries.
 	if (cmd.move.nStuck > 0 && cmd.move.sNote.compare(0, 12, "no walk path") == 0)
 	{
@@ -6624,6 +6634,50 @@ void CTestBot::UpdatePoseWalk(Command& cmd)
 	{
 		NextPose(cmd, Format("oscillation: no progress for 4 s at %.0f from the pose", fFlat));
 	}
+}
+
+// If the dry run of the walk plan stops before the pose, a grid search from the start of the last walk tells before
+// the approach whether the pose is on the grid of the way. It runs some cells each frame, while the walk goes on.
+// It tests each step with the player box, as the grid plan of a walk without progress does.
+// Returns true if the pose is skipped.
+bool CTestBot::UpdatePoseCheck(Command& cmd)
+{
+	const int kCellsPerFrame = 150;
+	if (!cmd.move.bLastBlocked) return false;
+	if (!cmd.pPoseSearch)
+	{
+		if (cmd.nPoseChecked == cmd.nPose) return false;
+		LTVector vPos, vDims;
+		GetPlayerPos(vPos, vDims);
+		cmd.pPoseSearch = std::make_shared<TestBotNav::Search>(cmd.move.vLastLegFrom, cmd.aPoses[cmd.nPose].vFeet, vDims, 24.0f, true, m_fMaxClimb, m_fMaxGap, true);
+		cmd.nPoseChecked = cmd.nPose;
+		cmd.nPoseCheckFrames = 0;
+		cmd.fPoseCheckMs = cmd.fPoseCheckMaxMs = 0.0;
+	}
+	double fStart = RealTime();
+	TestBotNav::Search::Result eResult = cmd.pPoseSearch->Step(kCellsPerFrame);
+	double fMs = (RealTime() - fStart) * 1000.0;
+	cmd.fPoseCheckMs += fMs;
+	cmd.fPoseCheckMaxMs = LTMAX(cmd.fPoseCheckMaxMs, fMs);
+	++cmd.nPoseCheckFrames;
+	if (eResult == TestBotNav::Search::kRunning) return false;
+	std::shared_ptr<TestBotNav::Search> pSearch = cmd.pPoseSearch;
+	cmd.pPoseSearch.reset();
+	const LTVector& vFrom = cmd.move.vLastLegFrom;
+	std::string sStats = Format("%d cells in %d frames, %.0f ms, at most %.1f ms in a frame", pSearch->Cells(), cmd.nPoseCheckFrames,
+		cmd.fPoseCheckMs, cmd.fPoseCheckMaxMs);
+	if (eResult == TestBotNav::Search::kFound)
+	{
+		Log(cmd.sId, "info", Format("pose %d: the grid reaches it from (%.0f %.0f %.0f), the start of the last walk (", cmd.nPose + 1, vFrom.x, vFrom.y, vFrom.z) + sStats + ")");
+		return false;
+	}
+	if (!pSearch->Exhausted())
+	{
+		Log(cmd.sId, "info", Format("pose %d: the grid check stops at the cell limit (", cmd.nPose + 1) + sStats + "): the walk goes on");
+		return false;
+	}
+	NextPose(cmd, Format("no walk path on the grid from (%.0f %.0f %.0f), the start of the last walk (", vFrom.x, vFrom.y, vFrom.z) + sStats + ")", false);
+	return true;
 }
 
 bool CTestBot::AimFromLiveEye(Command& cmd)

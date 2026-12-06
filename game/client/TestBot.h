@@ -6,6 +6,7 @@
 #include "TestBotPose.h"
 #include <deque>
 #include <map>
+#include <memory>
 #include <set>
 #include <string>
 #include <vector>
@@ -66,6 +67,8 @@ class CTestBot
 			bool		bRunUp;		// backing up before a jump
 			int			nJumps;		// the jumps to the current point
 			bool		bLegReplanned;	// the grid planned the current leg again after a stop
+			bool		bLastBlocked;	// the dry run of the last walk of the plan stops before the goal
+			LTVector	vLastLegFrom;	// the start of that last walk
 			uint32		nRequest;
 			float		fCheckTime;
 			float		fCheckDist;
@@ -140,6 +143,10 @@ class CTestBot
 			bool		bAimOn;
 			bool		bLiveAim;	// use: the aim point of the pose comes from the live eye
 			int			nAimAgain;	// use: the presses that would go to another object
+			std::shared_ptr<TestBotNav::Search>	pPoseSearch;	// use: the grid check of the pose that runs over frames
+			int			nPoseChecked;	// use: the pose of the last grid check, or -1
+			int			nPoseCheckFrames;
+			double		fPoseCheckMs, fPoseCheckMaxMs;
 			Mover		move;
 		};
 
@@ -366,8 +373,9 @@ class CTestBot
 		Command		m_ExploreSub;
 		Status	UpdateExplore(Command& cmd, std::string& sResult);
 		void	PlanPoses(Command& cmd);
-		void	NextPose(Command& cmd, const std::string& sWhy);
+		void	NextPose(Command& cmd, const std::string& sWhy, bool bApproached = true);
 		void	UpdatePoseWalk(Command& cmd);
+		bool	UpdatePoseCheck(Command& cmd);
 		// Finds an aim point with an activation ray from the live eye, when the eye is not at the pose eye.
 		bool	AimFromLiveEye(Command& cmd);
 		void	UpdatePoseAim(Command& cmd);
