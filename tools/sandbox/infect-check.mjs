@@ -98,7 +98,6 @@ function defences() {
   }
   push();
   for (const r of rows) console.log(`| ${r.step} | ${r.armor.join(", ") || "-"} | ${r.hud.join("; ") || "-"} | ${r.dmg.slice(0, 3).join("; ") || "-"} |`);
-  const last = (p) => { const r = rows.filter((r) => r.step === p).pop(); return r && r.armor.length ? r.armor[r.armor.length - 1] : undefined; };
   // submask 10 + truncate_plate 20 + peripheral_seal 7 + support_safeguard 8 + base_damping 5 (Gold) = 50 %.
   // Corrupt submask and truncate_plate count half: 5 + 10 + 7 + 8 + 5 = 35 %.
   const clean = rows.find((r) => r.step === "compile" && r.armor.includes(50));
@@ -107,7 +106,10 @@ function defences() {
   const hudCorrupt = rows.some((r) => r.hud.some((h) => /piece 0 have 1 corrupt 1/.test(h)));
   const hudClean = rows.some((r) => /^disinfect/.test(r.step) && r.hud.some((h) => /piece 0 have 1 corrupt 0/.test(h)));
   console.log(`HUD piece 0 corrupt after the infect: ${check(hudCorrupt, "HUD piece 0 not corrupt")}; clean after the disinfect: ${check(hudClean, "HUD piece 0 not clean again")}`);
-  void last;
+  // The armour takes its percentage of each hit: after = before x (1 - armour).
+  const hits = [...lines.join("\n").matchAll(/LTARMOR type=\d+ armor=(\d+) damage ([\d.]+) -> ([\d.]+)/g)].map((x) => [+x[1], +x[2], +x[3]]);
+  const okHit = (a) => hits.some((h) => h[0] === a) && hits.filter((h) => h[0] === a).every((h) => near(h[2], h[1] * (1 - a / 100), 0.06));
+  console.log(`hits through 50 %: ${check(okHit(50), "no correct hit through 50 %")}; hits through 35 %: ${check(okHit(35), "no correct hit through 35 %")}`);
 }
 
 function utilities() {
