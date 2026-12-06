@@ -1,6 +1,7 @@
 #include "Stdafx.h"
 #include "TestBot.h"
 #include "TestBotShared.h"
+#include "TestBotPercept.h"
 #include "MsgIDs.h"
 #include "CommandIDs.h"
 #include "GameClientShell.h"
@@ -83,6 +84,15 @@ namespace
 	const float kSneakStep			= 64.0f;
 	const float kSneakEvery			= 0.2f;
 	const int kMaxAIPlans			= 6;		// the AI volume paths for one goal: each new one excludes a link that the player box cannot pass
+	const int kMaxOffPlan			= 8;		// the replans for one goal after the player left the plan
+	const float kFallHeight			= 40.0f;	// a landing this far under the last ground and under the leg is a fall
+	const float kLandReach			= 48.0f;	// a jump that lands this near its point, at its height or over it, reaches it
+	const float kLedgeMax			= 200.0f;	// a dry run that ends under its point by more than a step and less than this ends at a ledge
+	const float kPushDist			= 160.0f;	// the player this far from the line of the leg, on the ground, left the plan
+	const float kDropSlow			= 40.0f;	// the walk does not run with a drop this near
+	const float kPerceptLogEvery	= 60.0f;	// game seconds between two perception log lines
+	const float kMapCheckEvery		= 0.25f;	// game seconds between two checks of the grid path ahead against the map
+	const float kMapCheckAhead		= 384.0f;
 	const float kCoverReach			= 500.0f;	// the fight takes cover only at a node this near
 	const float kMaxThrowWait		= 2.5f;		// the longest wait for the disc of an IC to fly before the next throw
 	const float kMaxClipHold		= 5.0f;		// the longest wait for a target IC to throw its disc: with it in the clip, it blocks
@@ -291,6 +301,9 @@ CTestBot::CTestBot()
 	m_nAIPaths = 0;
 	m_nFallbacks = 0;
 	m_nPathFails = 0;
+	m_nReplans = 0;
+	m_bPercept = true;
+	m_fPerceptLog = 0.0f;
 	m_nDeaths = 0;
 	m_bWasDead = false;
 	m_bRun = false;
@@ -374,6 +387,7 @@ void CTestBot::Update()
 	}
 	m_bWasDead = bDead;
 	UpdateFixedWorldModels();
+	UpdatePercept();
 	ReadCommandFile();
 	memset(m_abHeld, 0, sizeof(m_abHeld));
 	m_bSetView = false;
@@ -998,7 +1012,11 @@ void CTestBot::StartMove(Mover& move, const LTVector& vGoal, float fRadius, Move
 		move.aFixedExcluded.clear();
 		move.bFixedAsDoor = false;
 		move.nAIPlans = 0;
+		move.nOffPlan = 0;
 	}
+	move.bVolumes = eMode == Mover::kVolumes;
+	move.bGround = false;
+	move.bDropWalk = false;
 	move.eMode = eMode;
 	move.bFloorGoal = bFloorGoal;
 	move.vGoal = vGoal;
@@ -1043,6 +1061,10 @@ void CTestBot::RequestAIPath(Mover& move)
 	std::string sRequest = Format("aipath %.1f %.1f %.1f %.1f %.1f %.1f %d %.0f %.0f", vPos.x, vPos.y - vDims.y, vPos.z,
 		move.vGoal.x, move.vGoal.y, move.vGoal.z, move.bFloorGoal ? 1 : 0, m_fMaxClimb, m_fMaxGap);
 	for (size_t i = 0; i < move.aExclude.size(); ++i) sRequest += " " + move.aExclude[i];
+	for (size_t i = 0; i < m_aFailedLinks.size(); ++i)
+	{
+		if (std::find(move.aExclude.begin(), move.aExclude.end(), m_aFailedLinks[i]) == move.aExclude.end()) sRequest += " " + m_aFailedLinks[i];
+	}
 	move.nRequest = SendRequest(sRequest);
 	move.nAIPlans++;
 	move.eMode = Mover::kVolumes;
@@ -1078,6 +1100,108 @@ bool CTestBot::AvoidLink(Mover& move, const std::string& sWhy)
 	move.bLegReplanned = false;
 	RequestAIPath(move);
 	return true;
+}
+
+void CTestBot::AddFailedLink(const std::string& sLink)
+{
+	if (sLink.empty() || sLink == "-" || std::find(m_aFailedLinks.begin(), m_aFailedLinks.end(), sLink) != m_aFailedLinks.end()) return;
+	m_aFailedLinks.push_back(sLink);
+}
+
+bool CTestBot::Replan(Mover& move, const std::string& sWhy)
+{
+	LTVector vPos, vDims;
+	GetPlayerPos(vPos, vDims);
+	LTVector vFeet(vPos.x, vPos.y - vDims.y, vPos.z);
+	const std::string& sId = m_bCurrent ? m_Current.sId : "-";
+	if (++move.nOffPlan > kMaxOffPlan)
+	{
+		move.sNote = Format("%s; %d replans for this goal already", sWhy.c_str(), kMaxOffPlan);
+		move.eState = Mover::kFailed;
+		return false;
+	}
+	m_nReplans++;
+	TestBotPercept::MarkDirty(vFeet, 256.0f);
+	move.nStuck = 0;
+	move.nJumps = 0;
+	move.bJumpDone = false;
+	move.bRunUp = false;
+	move.bLegReplanned = false;
+	move.fActionUntil = 0.0f;
+	move.bGround = false;
+	if (move.bVolumes && move.nAIPlans < kMaxAIPlans + kMaxOffPlan)
+	{
+		Log(sId, "info", Format("replan %d from (%.0f %.0f %.0f): %s; ask the AI volume path again", move.nOffPlan, vFeet.x, vFeet.y, vFeet.z, sWhy.c_str()));
+		RequestAIPath(move);
+		return true;
+	}
+	std::vector<TestBotNav::PathPoint> aPath;
+	move.nReplans = LTMAX(move.nReplans, 1);
+	if (!PlanGrid(move, move.vGoal, move.bFloorGoal, aPath))
+	{
+		move.sNote = sWhy + "; replan on the grid: " + move.sNote;
+		move.eState = Mover::kFailed;
+		return false;
+	}
+	Log(sId, "info", Format("replan %d from (%.0f %.0f %.0f): %s; the grid plans the walk again, ", move.nOffPlan, vFeet.x, vFeet.y, vFeet.z, sWhy.c_str()) + move.sNote);
+	move.eMode = Mover::kGrid;
+	SetPath(move, aPath);
+	return true;
+}
+
+std::string CTestBot::ClosedPassageAhead(const Mover& move) const
+{
+	const float kCell = TestBotPercept::kCell;
+	float fAhead = 0.0f;
+	for (size_t i = LTMAX(move.nNext, (size_t)1); i < move.aPoints.size() && fAhead < kMapCheckAhead; ++i)
+	{
+		const TestBotNav::PathPoint& a = move.aPoints[i - 1];
+		const TestBotNav::PathPoint& b = move.aPoints[i];
+		float dx = b.vPos.x - a.vPos.x, dz = b.vPos.z - a.vPos.z;
+		fAhead += sqrtf(dx * dx + dz * dz);
+		if (b.bJump) continue;
+		// The grid path walks from cell centre to cell centre, on the axes and the diagonals.
+		float fx = a.vPos.x / kCell, fz = a.vPos.z / kCell;
+		if (fabsf(fx - floorf(fx + 0.5f)) > 0.01f || fabsf(fz - floorf(fz + 0.5f)) > 0.01f) continue;
+		int nx = (int)floorf(dx / kCell + 0.5f), nz = (int)floorf(dz / kCell + 0.5f);
+		int n = LTMAX(abs(nx), abs(nz));
+		if (n == 0 || (nx && nz && abs(nx) != abs(nz)) || fabsf(nx * kCell - dx) > 0.5f || fabsf(nz * kCell - dz) > 0.5f) continue;
+		int sx = nx / n, sz = nz / n;
+		for (int k = 0; k < n; ++k)
+		{
+			float y0 = a.vPos.y + (b.vPos.y - a.vPos.y) * (float)k / (float)n;
+			float y1 = a.vPos.y + (b.vPos.y - a.vPos.y) * (float)(k + 1) / (float)n;
+			float x0 = a.vPos.x + sx * kCell * k, z0 = a.vPos.z + sz * kCell * k;
+			if (TestBotPercept::PeekClosed(x0, z0, x0 + sx * kCell, z0 + sz * kCell, LTMAX(y0, y1)))
+			{
+				return Format("the passage from (%.0f %.0f %.0f) to (%.0f %.0f) is closed: ", x0, y0, z0, x0 + sx * kCell, z0 + sz * kCell)
+					+ TestBotPercept::DescribeAt(x0, z0);
+			}
+		}
+	}
+	return std::string();
+}
+
+void CTestBot::UpdatePercept()
+{
+	LTVector vPos, vDims;
+	if (!m_bPercept || !IsPlaying() || g_pPlayerMgr->IsPlayerDead() || CLightCycleClientMgr::Instance().IsLocalRiding() || !GetPlayerPos(vPos, vDims)) return;
+	std::vector<LTVector> aRoute;
+	const Mover* pMove = m_bCurrent ? &m_Current.move : LTNULL;
+	if (m_bNoteDetour) pMove = &m_NoteCmd.move;
+	if (pMove && pMove->eState == Mover::kMoving)
+	{
+		for (size_t i = pMove->nNext; i < pMove->aPoints.size(); ++i) aRoute.push_back(pMove->aPoints[i].vPos);
+	}
+	TestBotPercept::Update(LTVector(vPos.x, vPos.y - vDims.y, vPos.z), vDims, aRoute);
+	if (Now() - m_fPerceptLog > kPerceptLogEvery || Now() < m_fPerceptLog)
+	{
+		m_fPerceptLog = Now();
+		int nQueries = 0;
+		float fLongest = TestBotPercept::TakeLongestFrame(&nQueries);
+		Log(m_bCurrent ? m_Current.sId : "-", "info", Format("perception: longest frame of sensing %.2f ms (%d queries) in the last %.0f s; ", fLongest, nQueries, kPerceptLogEvery)
+			+ TestBotPercept::Describe());
+	}
 }
 
 void CTestBot::SetPath(Mover& move, const std::vector<TestBotNav::PathPoint>& aPath)
@@ -1280,8 +1404,27 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 				if ((p.cKind == 'm' || p.cKind == 'r') && !(bLast && !move.bFloorGoal))
 				{
 					sBlocked = TestBotNav::CheckLeg(vPrev, p.vPos, vDims, p.cKind == 'r', m_fMaxClimb, m_fMaxGap, aJumps, vEnd, LTNULL, move.bFixedAsDoor);
+					// The dry run ends near a point that is higher than the box: a ledge beside the point. A jump climbs it, if it can.
+					// A box far under the point fell through a floor that the dry run does not see (a bridge that the level moves): the
+					// real walk tests that leg.
+					float fUnder = p.vPos.y - vEnd.y;
+					if (sBlocked.empty() && fUnder > kStepUp && fUnder < kLedgeMax && FlatDist(vEnd, p.vPos) < 64.0f && aJumps.empty())
+					{
+						if (p.vPos.y - vEnd.y <= m_fMaxClimb)
+						{
+							TestBotNav::PathPoint take;
+							take.vPos = vEnd;
+							aJumps.push_back(take);
+							p.bJump = true;
+							nAddedJumps++;
+						}
+						else
+						{
+							sBlocked = Format("the player box ends %.0f under the point, higher than the climb", p.vPos.y - vEnd.y);
+						}
+					}
 					// The point of a stairs volume is at the bottom of the volume: the dry run finds the floor of the stairs.
-					if (sBlocked.empty() && FlatDist(vEnd, p.vPos) < 48.0f) p.vPos.y = vEnd.y;
+					else if (sBlocked.empty() && FlatDist(vEnd, p.vPos) < 48.0f) p.vPos.y = vEnd.y;
 					int nSteps = LTMAX(1, (int)(FlatDist(vPrev, p.vPos) / 32.0f));
 					for (int n = 0; n <= nSteps && sBlocked.empty(); ++n)
 					{
@@ -1320,10 +1463,32 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 						aJumps[j].sLink = p.sLink;
 						aChecked.push_back(aJumps[j]);
 					}
-					nAddedJumps += (int)aJumps.size() / 2;
+					if (!p.bJump) nAddedJumps += (int)aJumps.size() / 2;
 				}
 				aChecked.push_back(p);
 				vPrev = sBlocked.empty() ? vEnd : p.vPos;
+			}
+			// A jump that failed twice in this world, or a jump up higher than the climb from its take-off (the plan can start
+			// on a volume over the feet): the link goes out, and the server plans again.
+			for (size_t i = 0; i < aChecked.size() && sWhyNot.empty(); ++i)
+			{
+				const TestBotNav::PathPoint& p = aChecked[i];
+				if (!p.bJump) continue;
+				LTVector vTake = i ? aChecked[i - 1].vPos : LTVector(vPos.x, vPos.y - vDims.y, vPos.z);
+				std::string sJump;
+				if (TestBotPercept::FailedJumps(vTake, p.vPos) >= 2) sJump = "the jump failed twice";
+				else if (p.vPos.y - vTake.y > m_fMaxClimb + 12.0f) sJump = Format("the jump up is %.0f, higher than the climb", p.vPos.y - vTake.y);
+				if (sJump.empty()) continue;
+				std::string sLeg = Format("the jump from (%.0f %.0f %.0f) to (%.0f %.0f %.0f): %s", vTake.x, vTake.y, vTake.z, p.vPos.x, p.vPos.y, p.vPos.z, sJump.c_str());
+				if (p.sLink != "-" && move.nAIPlans < kMaxAIPlans + kMaxOffPlan)
+				{
+					move.aExclude.push_back(p.sLink);
+					if (TestBotPercept::FailedJumps(vTake, p.vPos) >= 2) AddFailedLink(p.sLink);
+					Log(m_bCurrent ? m_Current.sId : "-", "info", "AI volume link " + p.sLink + " excluded: " + sLeg);
+					RequestAIPath(move);
+					return move.eState;
+				}
+				sWhyNot = sLeg;
 			}
 			if (sWhyNot.empty())
 			{
@@ -1418,12 +1583,15 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 		// A fast frame can carry the player past a 14-unit edge before the jump: take the step length into account.
 		float fReach = bEdge ? LTMAX(14.0f, LTMIN(fStep, 24.0f)) : fStep;
 		// A higher point is reached only with the feet up there: a failed jump must not skip it.
-		bool bAbove = fFeet > w.y - kStepUp && (!move.aPoints[move.nNext].bJump || bOnGround);
+		// A point over a step is reached only on the ground: a jump in the air does not reach it.
+		bool bAbove = fFeet > w.y - kStepUp && ((!move.aPoints[move.nNext].bJump && w.y <= fFeet + kStepUp * 0.5f) || bOnGround);
 		// A much lower point is reached only after the drop: the next points can be under the ledge.
 		bool bDown = fFeet < w.y + 100.0f;
 		// "Past the point" counts only near it: far to the side, a straight line to the next point can cut a corner.
 		bool bPast = vSeg.MagSqr() > 1.0f && vSeg.Dot(vPast) > 0.0f && FlatDist(vPos, w) < 64.0f;
-		if (bAbove && bDown && (FlatDist(vPos, w) < fReach || bPast))
+		// A jump lands near its point, not on it: on the ground at its height or over it, near it, the jump is done.
+		bool bLanded = move.aPoints[move.nNext].bJump && bOnGround && fFeet > w.y - 8.0f && FlatDist(vPos, w) < kLandReach;
+		if (bAbove && bDown && (FlatDist(vPos, w) < fReach || bPast || bLanded))
 		{
 			move.nNext++;
 			move.bJumpDone = false;
@@ -1433,6 +1601,54 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 			continue;
 		}
 		break;
+	}
+
+	// The player left the plan: a fall under the leg, a push away from it, or the feet under the take-off of a jump up
+	// that the climb does not reach. The walk plans again from the feet.
+	{
+		const TestBotNav::PathPoint& p = move.aPoints[move.nNext];
+		LTVector vPrev = move.nNext ? move.aPoints[move.nNext - 1].vPos : move.vFrom;
+		LTVector vFeet(vPos.x, fFeet, vPos.z);
+		std::string sOff;
+		if (bOnGround && move.bGround && p.cKind != 'd' && move.vGround.y - fFeet > kFallHeight && fFeet < LTMIN(vPrev.y, p.vPos.y) - kFallHeight)
+		{
+			TestBotPercept::RecordFall(move.vGround, vFeet);
+			sOff = Format("a fall of %.0f from (%.0f %.0f %.0f)", move.vGround.y - fFeet, move.vGround.x, move.vGround.y, move.vGround.z);
+		}
+		else if (bOnGround && p.bJump && p.vPos.y - fFeet > m_fMaxClimb + 12.0f && FlatDist(vPos, p.vPos) < 160.0f)
+		{
+			sOff = Format("the feet are %.0f under the jump to (%.0f %.0f %.0f), higher than the climb", p.vPos.y - fFeet, p.vPos.x, p.vPos.y, p.vPos.z);
+		}
+		else if (bOnGround && move.eMode != Mover::kStraight)
+		{
+			LTVector vSeg = p.vPos - vPrev, vRel = vPos - vPrev;
+			vSeg.y = vRel.y = 0.0f;
+			float fLen = vSeg.Mag();
+			float t = fLen > 1.0f ? LTCLAMP(vRel.Dot(vSeg) / (fLen * fLen), 0.0f, 1.0f) : 0.0f;
+			LTVector vOff = vRel - vSeg * t;
+			if (vOff.Mag() > kPushDist && FlatDist(vPos, p.vPos) > kPushDist) sOff = Format("%.0f from the line of the walk", vOff.Mag());
+		}
+		if (bOnGround)
+		{
+			move.vGround = vFeet;
+			move.bGround = true;
+		}
+		if (!sOff.empty())
+		{
+			Replan(move, "the player left the plan: " + sOff);
+			return move.eState;
+		}
+	}
+	// The world differs from the plan: the map sensed a passage of the grid path ahead, and it is closed.
+	if (move.eMode == Mover::kGrid && (fNow - move.fMapCheck > kMapCheckEvery || fNow < move.fMapCheck))
+	{
+		move.fMapCheck = fNow;
+		std::string sBlock = ClosedPassageAhead(move);
+		if (!sBlock.empty())
+		{
+			Replan(move, "the world differs from the plan: " + sBlock);
+			return move.eState;
+		}
 	}
 
 	if (move.aPoints[move.nNext].cKind == 'g' && !move.bLegReplanned)
@@ -1551,7 +1767,21 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 	else if (!bBackingUp && !bStopAtEdge) Hold(COMMAND_ID_FORWARD);
 	// The run key inverts the "Always run" option of the profile. With "speed walk" (the default), the bot
 	// holds it as the first scripts were made: with "Always run" on, the player walks.
-	bool bHoldRun = m_bRun ? move.bWalk == !!g_pPlayerMgr->GetMoveMgr()->RunLock() : !move.bWalk;
+	// Beside a drop (a narrow ledge), the bot walks: a run carries the player past a turn and off the ledge. A jump keeps the run.
+	bool bDropWalk = false;
+	if (m_bRun && bOnGround && !point.bJump && !(move.nNext + 1 < move.aPoints.size() && move.aPoints[move.nNext + 1].bJump))
+	{
+		float fLanding = 0.0f;
+		float fDrop = TestBotPercept::DropNear(LTVector(vPos.x, fFeet, vPos.z), kDropSlow, &fLanding);
+		bDropWalk = fDrop > kFallHeight;
+		if (bDropWalk && !move.bDropWalk)
+		{
+			Log(m_bCurrent ? m_Current.sId : "-", "info", Format("walk, not run, at (%.0f %.0f %.0f): a drop of %.0f beside the way%s", vPos.x, fFeet, vPos.z, fDrop,
+				fLanding < -1.0e8f ? " into a void" : ""));
+		}
+		move.bDropWalk = move.bDropWalk || bDropWalk;
+	}
+	bool bHoldRun = m_bRun ? (move.bWalk || bDropWalk) == !!g_pPlayerMgr->GetMoveMgr()->RunLock() : !move.bWalk;
 	if (bHoldRun) Hold(COMMAND_ID_RUN);
 	if (m_bCrouch && !point.bJump) Hold(COMMAND_ID_DUCK);
 
@@ -1565,12 +1795,21 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 		bool bHighClimb = w.y - fFeet > LTMAX(60.0f, m_fMaxClimb - 30.0f);
 		if (point.bJump && bAtEdge && !bStopAtEdge && !move.bRunUp && (!move.bJumpDone || fNow - move.fJumpTime > 1.0f))
 		{
-			if (++move.nJumps > 5)
+			// The last jump did not reach the point: the map learns it. The same jump is never tried more than twice.
+			LTVector vFeet(vPos.x, fFeet, vPos.z);
+			// The feet are still under the point: the last jump failed.
+			if (move.bJumpDone && fFeet < w.y - kStepUp * 0.5f) TestBotPercept::RecordFailedJump(move.vJumpFrom, w);
+			++move.nJumps;
+			if (TestBotPercept::FailedJumps(vFeet, w) >= 2 || (move.bJumpDone && TestBotPercept::FailedJumps(move.vJumpFrom, w) >= 2))
 			{
-				move.sNote = Format("the jump to (%.0f %.0f %.0f) fails", w.x, w.y, w.z);
-				move.eState = Mover::kFailed;
+				std::string sJump = Format("the jump from (%.0f %.0f %.0f) to (%.0f %.0f %.0f) failed twice", move.vJumpFrom.x, move.vJumpFrom.y, move.vJumpFrom.z, w.x, w.y, w.z);
+				if (move.eMode == Mover::kVolumes) AddFailedLink(point.sLink);
+				if (!Replan(move, sJump) && move.sNote.find("the jump") == std::string::npos) move.sNote = sJump + "; " + move.sNote;
 				return move.eState;
 			}
+			move.vJumpFrom = vFeet;
+			Log(m_bCurrent ? m_Current.sId : "-", "info", Format("jump try %d to (%.0f %.0f %.0f) from (%.0f %.0f %.0f), %d failed tries of this jump before%s", move.nJumps, w.x, w.y, w.z,
+				vFeet.x, vFeet.y, vFeet.z, TestBotPercept::FailedJumps(vFeet, w), bHighClimb || move.bJumpDone ? ", with a run-up" : ""));
 			if (bHighClimb || move.bJumpDone)
 			{
 				move.bRunUp = true;
@@ -1653,6 +1892,7 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 		{
 			move.nStuck++;
 			move.nStops++;
+			TestBotPercept::RecordBlocked(LTVector(vPos.x, fFeet, vPos.z), w);
 			if (!move.bLegReplanned)
 			{
 				if (AvoidLink(move, Format("no progress at (%.0f %.0f %.0f)", vPos.x, fFeet, vPos.z))) return move.eState;
@@ -2294,6 +2534,18 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			sAvailable += Format("%s%s", sAvailable.empty() ? "" : ", ", w->szName);
 		}
 		sResult = Format("energy %u: available [%s]; %s", g_pPlayerStats->GetEnergy(), sAvailable.c_str(), DescribeWeapons().c_str());
+		return kOk;
+	}
+	if (v == "percept")
+	{
+		// percept [on|off]: the state of the perception map; percept at <x> <z>: one cell.
+		if (!a.empty() && (Lower(a[0]) == "on" || Lower(a[0]) == "off")) m_bPercept = Lower(a[0]) == "on";
+		if (a.size() >= 3 && Lower(a[0]) == "at")
+		{
+			sResult = TestBotPercept::DescribeAt((float)atof(a[1].c_str()), (float)atof(a[2].c_str()));
+			return kOk;
+		}
+		sResult = Format("perception %s; %d replans, %d failed links; ", m_bPercept ? "on" : "off", m_nReplans, (int)m_aFailedLinks.size()) + TestBotPercept::Describe();
 		return kOk;
 	}
 	if (v == "climb")
@@ -4055,7 +4307,7 @@ std::string CTestBot::DescribeClient()
 	}
 	s += "]";
 	s += Format(",\"queued\":%u", (unsigned)m_Queue.size());
-	s += Format(",\"nav\":{\"aiPaths\":%d,\"fallbacks\":%d,\"pathFails\":%d,\"deaths\":%d}", m_nAIPaths, m_nFallbacks, m_nPathFails, m_nDeaths);
+	s += Format(",\"nav\":{\"aiPaths\":%d,\"fallbacks\":%d,\"pathFails\":%d,\"deaths\":%d,\"replans\":%d}", m_nAIPaths, m_nFallbacks, m_nPathFails, m_nDeaths, m_nReplans);
 	if (!m_sLastResult.empty()) s += ",\"last\":" + m_sLastResult;
 	return s + "}";
 }
@@ -4145,6 +4397,8 @@ void CTestBot::UpdateFixedWorldModels()
 void CTestBot::OnEnterWorld()
 {
 	m_nWorldEntries++;
+	TestBotPercept::Reset("world entry");
+	m_aFailedLinks.clear();
 	// A load restores the talk icons without level messages: the list starts again empty.
 	m_Talkers.clear();
 	m_WalkIns.clear();
@@ -4174,7 +4428,8 @@ bool CTestBot::IsFrom(const LevelMsg& msg, const std::string& sName)
 CTestBot::Mover::Mover()
 	: eState(kIdle), eMode(kVolumes), nNext(0), vGoal(0.0f, 0.0f, 0.0f), vFrom(0.0f, 0.0f, 0.0f), vLast(0.0f, 0.0f, 0.0f),
 	  fRadius(0.0f), bWalk(false), bFloorGoal(false), bJumpDone(false), fJumpTime(0.0f), bRunUp(false), nJumps(0), bLegReplanned(false), bLastBlocked(false), vLastLegFrom(0.0f, 0.0f, 0.0f), nRequest(0), fCheckTime(0.0f),
-	  fCheckDist(-1.0f), fBestDist(-1.0f), fCheckY(0.0f), nStuck(0), fActionUntil(0.0f), nAction(0), nReplans(0), nStops(0), nDropReplans(0), nHazardRequest(0), fHazardTime(0.0f), fHazardWait(-1.0f), nAIPlans(0), bFixedAsDoor(false), bNoStraight(false),
+	  fCheckDist(-1.0f), fBestDist(-1.0f), fCheckY(0.0f), nStuck(0), fActionUntil(0.0f), nAction(0), nReplans(0), nStops(0), nDropReplans(0), nHazardRequest(0), fHazardTime(0.0f), fHazardWait(-1.0f), nAIPlans(0), bFixedAsDoor(false), bNoStraight(false), bVolumes(false), nOffPlan(0), bGround(false),
+	  vGround(0.0f, 0.0f, 0.0f), vJumpFrom(0.0f, 0.0f, 0.0f), bDropWalk(false), fMapCheck(-100.0f),
 	  nSeenRequest(0), fSeenTime(-100.0f), fSneakWait(-1.0f)
 {
 }
