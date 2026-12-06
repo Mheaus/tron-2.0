@@ -449,15 +449,14 @@ LTBOOL Dialogue::NotifySpeakers( )
 						}
 					}
 				}
-				else {
+				else
+				{
+					// Retail returns false here and keeps the object (OBJECT.LTO 0x10264066).
+					// The next ON starts the dialogue again.
+					// m06-02 turns ComeForwardDO on before its speaker cinjet spawns.
 
-					// Return false if a participant does not exist 
-					// (so an AI does not have a conversation with his dead buddy).
-
-					ResetTalkGoals();
-
-					HandleOff();
-
+					if( DebugDialogue() )
+						g_pLTServer->CPrint( "LTDLG %s: speaker '%s' does not exist", GetObjectName( m_hObject ), cpDialogue.m_Args[1] );
 					return LTFALSE;
 				}
 			}
