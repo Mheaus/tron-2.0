@@ -157,9 +157,18 @@ void CTestBot::UpdateAlarms()
 		}
 		if (bPressed && !(m_bAlarmDetour && m_AlarmCmd.aArgs[0] == r.sName))
 		{
-			Log(m_Current.sId, "info", "alarm " + r.sName + ": the press of " + m_mapAlarmPressed[r.sName] + " did not disable it");
+			// A load can bring back a rezzer that the server said disabled: that is not a failed press.
+			if (m_mapAlarmState[r.sName].compare(0, 3, "off") == 0)
+			{
+				Log(m_Current.sId, "info", "alarm " + r.sName + " is on again (a load): the server said disabled after " + m_mapAlarmPressed[r.sName]);
+				m_mapAlarmState.erase(r.sName);
+			}
+			else
+			{
+				Log(m_Current.sId, "info", "alarm " + r.sName + ": the press of " + m_mapAlarmPressed[r.sName] + " did not disable it");
+				m_mapAlarmFails[r.sName]++;
+			}
 			m_mapAlarmPressed.erase(r.sName);
-			m_mapAlarmFails[r.sName]++;
 		}
 		if (fDist > m_fAlarmRadius || fabsf(r.vPos.y - vPlayer.y) > kAlarmBand) continue;
 		if ((r.nPlayerSets & r.nSets) != r.nSets)
@@ -209,6 +218,38 @@ void CTestBot::UpdateAlarms()
 	if (!sShooter.empty())
 	{
 		LogAlarm(pBest->sName, "deferred enemy", "can be switched off, deferred: " + sShooter + " can shoot the player");
+		return;
+	}
+	// The detour must not show the player to an enemy: the server tests the retail sight of each AI and each Finder
+	// at the floor next to the rezzer, on the side of the player. The answer comes before the next poll.
+	const Reply* pSeen = m_nAlarmSeenRequest ? GetReply(m_nAlarmSeenRequest) : LTNULL;
+	bool bSeenReady = pSeen && pSeen->bDone && m_sAlarmSeenFor == pBest->sName;
+	std::string sSeen = bSeenReady ? pSeen->sText : std::string();
+	m_nAlarmSeenRequest = 0;
+	if (!bSeenReady)
+	{
+		LTVector vSide = vPlayer - pBest->vPos;
+		vSide.y = 0.0f;
+		if (vSide.MagSqr() > 1.0f) vSide.Normalize();
+		LTVector vNear = pBest->vPos + vSide * 80.0f;
+		IntersectQuery query;
+		IntersectInfo info;
+		query.m_From = vNear + LTVector(0.0f, 20.0f, 0.0f);
+		query.m_To = vNear - LTVector(0.0f, 400.0f, 0.0f);
+		query.m_Flags = INTERSECT_HPOLY | IGNORE_NONSOLID;
+		float fFloor = g_pLTClient->IntersectSegment(&query, &info) ? info.m_Point.y : vPlayer.y - vDims.y;
+		m_nAlarmSeenRequest = SendRequest(AlarmFormat("seen %.0f %.0f %.0f", vNear.x, fFloor, vNear.z));
+		m_sAlarmSeenFor = pBest->sName;
+		return;
+	}
+	while (!sSeen.empty() && (sSeen[0] == ' ' || sSeen[sSeen.size() - 1] == '\n' || sSeen[sSeen.size() - 1] == ' '))
+		sSeen = sSeen[0] == ' ' ? sSeen.substr(1) : sSeen.substr(0, sSeen.size() - 1);
+	if (!pSeen->bOk || sSeen != "-")
+	{
+		std::string sNames;
+		std::istringstream names(sSeen);
+		for (std::string sItem; names >> sItem; ) sNames += " " + sItem.substr(0, sItem.find(':'));
+		LogAlarm(pBest->sName, "deferred seen" + sNames, "can be switched off, deferred: at the rezzer the player would be in the view of " + (pSeen->bOk ? sSeen : std::string("? (no answer)")));
 		return;
 	}
 
