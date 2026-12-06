@@ -1,16 +1,16 @@
 #!/bin/bash
 # Usage: tools/build/check-save-versions.sh [base ref] [--fix]
-# Checks that the save version list of the base ref (default tron-linux) is the start of the list
+# Checks that the save version list of the base ref (default main) is the start of the list
 # in the working tree, so that the versions of the base keep their numbers. Prints the numbers.
-# A "git merge tron-linux" into a branch puts the lines of the branch before the new lines of
-# tron-linux. --fix moves the lines that the base does not have to the end.
+# A "git merge main" into a branch puts the lines of the branch before the new lines of
+# main. --fix moves the lines that the base does not have to the end.
 set -uo pipefail
 cd "$(dirname "$0")/../.." || exit 1
 list=game/shared/TronSaveVersionList.h
 # The path of the list before the move to game/ (2026-12-04), for a base ref older than the move.
 old_list=NOLF2/Shared/TRON/TronSaveVersionList.h
 first=72
-base=tron-linux
+base=main
 fix=0
 for arg in "$@"; do
     case "$arg" in
