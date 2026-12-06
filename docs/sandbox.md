@@ -26,6 +26,7 @@ repository), unless `--rez` or `@rez` gives another folder.
 | `build-notes.txt` | Our box world (`box-arena.json`), three build notes spawned by class | With `notes on`, a walk takes the two notes near it and leaves the far one |
 | `head-aim.txt` | Our box world (`box-arena.json`), four ICs one after the other | A/B of the aim on one build: two fights with `aimchest`, two with the head aim; the result lines give the shots and hits for each kill |
 | `perm-bins.txt` | m02-02, derived (`perm-bins.json`: `ArchiveBin01` and `ArchiveBin02`) | The bot downloads permission set 4 once, then skips it, skips set 3 after `give pset 3`, and skips the set 3 item of an item window |
+| `subs.txt` | Our box world (`box-arena.json`) | `subs auto combat wait`: the duplicate dialog keeps the clean owned Cluster and not the infected gold copy; disinfect fixes the infected mithril and port the foreign MegaHurtz, the foreign Sequencer beta stays (the player has Sequencer gold); the memory then holds Sequencer, Cluster, mithril and MegaHurtz, not YAmp; the build points go to the ratings; `reserve auto` keeps two shots of the Cluster with its subroutines |
 | `lc-arena.txt` | m02-01, derived (`lc-arena.json`: the grid of race 1 with its powerups and speed zones) | The bot rides 60 s against two wandering AI riders (race 1 templates) |
 | `lc-chasers.txt` | the same | Three rides against three aggressive riders (race 2 templates), each from a fresh start: a measure of the light cycle AI of the bot (time on the cycle, crashes) |
 
