@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { defaultGameDir, findRetailWorld, listRez, REZ_ORDER } from "./rez.mjs";
 import { readWorld } from "./ltworld-read.mjs";
 
-const SURF_SOLID = 1 << 0, SURF_INVISIBLE = 1 << 2, SURF_SKY = 1 << 4;
+const SURF_SOLID = 1 << 0, SURF_NONEXISTENT = 1 << 1, SURF_INVISIBLE = 1 << 2, SURF_SKY = 1 << 4;
 const FLOOR_MIN_NY = 0.7;
 const WALL_MAX_NY = 0.3;
 const MIN_FLOOR_AREA = 16 * 16;
@@ -16,8 +16,12 @@ const MIN_WALL_LENGTH = 32;
 const MIN_WALL_HEIGHT = 40;
 const MAX_BYTES = 400 * 1024;
 // Below this count of visible floors, the world keeps its floor only in the render data (for example m11-01).
-// The map then draws the invisible solid floors of the physics data.
+// The map then also draws the invisible solid floors of the physics data.
+// A test on the floor support does not work as the trigger: in m05-03 it picks a big invisible slab over the level.
 const MIN_VISIBLE_FLOORS = 200;
+// A drawn floor holds a point if it is at most this far below or above the point. The output reports the share of
+// AI volumes that a drawn floor holds, as a check of the map.
+const SUPPORT_BELOW = 256, SUPPORT_ABOVE = 64;
 // Floors and walls further than this above or below the AI volumes and the markers are decor, for example a backdrop slab.
 const PLAY_HEIGHT_MARGIN = 2048;
 
@@ -29,13 +33,13 @@ const LEGEND = {
   floor: { color: FLOOR_RAMP, label: "Sol praticable, du plus bas (clair) au plus haut (foncé)" },
   wall: { color: WALL_COLOR, label: "Murs" },
   aiVolume: { color: AI_VOLUME_COLOR, label: "Volumes de l'IA (AIVolume)" },
-  start: { color: "#16a34a", shape: "triangle", label: "Départ du joueur (GameStartPoint)" },
-  exit: { color: "#dc2626", shape: "square", label: "Sortie ou changement de niveau (ExitTrigger)" },
-  switch: { color: "#d97706", shape: "diamond", label: "Interrupteur (SlidingSwitch, RotatingSwitch)" },
-  archiveBin: { color: "#2563eb", shape: "circle", label: "Archive bin" },
-  permission: { color: "#7c3aed", shape: "circle", label: "Archive bin avec un permission set" },
-  ioNode: { color: "#db2777", shape: "circle", label: "I/O node (IONode)" },
-  lightCycle: { color: "#ea580c", shape: "triangle", label: "Light cycle de l'IA (AILightCycle)" },
+  start: { color: "#16a34a", shape: "triangle", tag: "D", label: "Départ du joueur (GameStartPoint)" },
+  exit: { color: "#dc2626", shape: "square", tag: "S", label: "Sortie ou changement de niveau (ExitTrigger)" },
+  switch: { color: "#d97706", shape: "diamond", tag: "I", label: "Interrupteur (SlidingSwitch, RotatingSwitch)" },
+  archiveBin: { color: "#2563eb", shape: "circle", tag: "A", label: "Archive bin" },
+  permission: { color: "#7c3aed", shape: "circle", tag: "P", label: "Archive bin avec un permission set" },
+  ioNode: { color: "#db2777", shape: "circle", tag: "N", label: "I/O node (IONode)" },
+  lightCycle: { color: "#ea580c", shape: "triangle", tag: "C", label: "Light cycle de l'IA (AILightCycle)" },
 };
 
 const args = process.argv.slice(2);
@@ -72,7 +76,9 @@ function drawableModels(w) {
 
 function drawnSolid(m, p, withInvisible) {
   const s = m.surfaces[p.surface];
-  if (!(s.flags & SURF_SOLID) || s.flags & SURF_SKY) return false;
+  // The retail physics data keeps floors with SURF_NONEXISTENT and without SURF_SOLID, for example the light cycle
+  // grids of m05-03 and the bridges of m09-02. The map draws them.
+  if (!(s.flags & (SURF_SOLID | SURF_NONEXISTENT)) || s.flags & SURF_SKY) return false;
   if (!withInvisible && s.flags & SURF_INVISIBLE) return false;
   // Sprite textures are effects drawn on a surface, for example a pulsing crack or a noise floor.
   return !(withInvisible ? /blocker|occluder|sky|\.spr$/i : /invisible|blocker|occluder|sky|\.spr$/i).test(m.textures[s.texture] ?? "");
@@ -114,7 +120,8 @@ function collectGeometry(w, withInvisible) {
         if (area < MIN_FLOOR_AREA) continue;
         const y = pts.reduce((s, q) => s + q[1], 0) / pts.length;
         if (y < yLo || y > yHi) continue;
-        floors.push({ key: `${w.models.indexOf(m)}`, verts: p.verts, pts, y, area });
+        const ys = pts.map((q) => q[1]);
+        floors.push({ key: `${w.models.indexOf(m)}`, verts: p.verts, pts, y, area, yMin: Math.min(...ys), yMax: Math.max(...ys) });
       } else if (Math.abs(ny) < WALL_MAX_NY) {
         const ys = pts.map((q) => q[1]);
         if (Math.max(...ys) - Math.min(...ys) < MIN_WALL_HEIGHT || Math.max(...ys) < yLo || Math.min(...ys) > yHi) continue;
@@ -257,14 +264,39 @@ function markerKind(o) {
 }
 
 function markersOf(w) {
-  const out = [];
+  const out = [], n = {};
   for (const o of w.objects) {
     const kind = markerKind(o);
     if (!kind || !o.props.Pos) continue;
     const p = props(o);
-    out.push({ kind, x: Math.round(p.Pos[0]), y: Math.round(-p.Pos[2]), h: Math.round(p.Pos[1]), label: p.Name });
+    n[kind] = (n[kind] ?? 0) + 1;
+    out.push({ kind, tag: `${LEGEND[kind].tag}${n[kind]}`, x: Math.round(p.Pos[0]), y: Math.round(-p.Pos[2]), h: Math.round(p.Pos[1]), label: p.Name });
   }
   return out;
+}
+
+function insidePolygon(pts, x, z) {
+  let inside = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const [xi, , zi] = pts[i], [xj, , zj] = pts[j];
+    if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+const hasFloorUnder = (floors, [x, y, z]) =>
+  floors.some((f) => f.yMax >= y - SUPPORT_BELOW && f.yMin <= y + SUPPORT_ABOVE && insidePolygon(f.pts, x, z));
+
+// The AI volume centres and the player start: the points that must stand on a drawn floor.
+function supportPoints(w) {
+  return w.objects.filter((o) => (o.cls.startsWith("AIVolume") && o.props.Dims) || o.cls === "GameStartPoint").map((o) => ({ start: o.cls === "GameStartPoint", p: o.props.Pos.v }));
+}
+
+function floorSupport(floors, points) {
+  const vols = points.filter((q) => !q.start);
+  const held = vols.filter((q) => hasFloorUnder(floors, q.p)).length;
+  const start = points.find((q) => q.start);
+  return { share: vols.length ? held / vols.length : 1, held, volumes: vols.length, startOnFloor: start ? hasFloorUnder(floors, start.p) : null };
 }
 
 function aiVolumes(w) {
@@ -279,11 +311,13 @@ const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replac
 function markerShape(m, r) {
   const { color, shape } = LEGEND[m.kind];
   const a = `fill="${color}" stroke="#ffffff" stroke-width="${r / 4}"`;
-  const t = `<title>${esc(`${m.kind} ${m.label} (y ${m.h})`)}</title>`;
-  if (shape === "square") return `<rect x="${m.x - r}" y="${m.y - r}" width="${2 * r}" height="${2 * r}" ${a}>${t}</rect>`;
-  if (shape === "diamond") return `<path d="M${m.x} ${m.y - r}l${r} ${r}l${-r} ${r}l${-r} ${-r}z" ${a}>${t}</path>`;
-  if (shape === "triangle") return `<path d="M${m.x} ${m.y - r}l${r} ${2 * r}h${-2 * r}z" ${a}>${t}</path>`;
-  return `<circle cx="${m.x}" cy="${m.y}" r="${r}" ${a}>${t}</circle>`;
+  const t = `<title>${esc(`${m.tag} ${m.kind} ${m.label} (y ${m.h})`)}</title>`;
+  let shapeSvg;
+  if (shape === "square") shapeSvg = `<rect x="${m.x - r}" y="${m.y - r}" width="${2 * r}" height="${2 * r}" ${a}>${t}</rect>`;
+  else if (shape === "diamond") shapeSvg = `<path d="M${m.x} ${m.y - r}l${r} ${r}l${-r} ${r}l${-r} ${-r}z" ${a}>${t}</path>`;
+  else if (shape === "triangle") shapeSvg = `<path d="M${m.x} ${m.y - r}l${r} ${2 * r}h${-2 * r}z" ${a}>${t}</path>`;
+  else shapeSvg = `<circle cx="${m.x}" cy="${m.y}" r="${r}" ${a}>${t}</circle>`;
+  return `${shapeSvg}<text x="${m.x + r * 1.3}" y="${m.y + r * 0.5}">${m.tag}</text>`;
 }
 
 function niceScale(span) {
@@ -294,6 +328,7 @@ function niceScale(span) {
 }
 
 function render(id, w, opts) {
+  const points = supportPoints(w);
   let geometry = collectGeometry(w, false);
   const invisibleFloors = geometry.floors.length < MIN_VISIBLE_FLOORS;
   if (invisibleFloors) {
@@ -301,6 +336,7 @@ function render(id, w, opts) {
     geometry = collectGeometry(w, true);
   }
   const { floors, walls } = geometry;
+  const support = floorSupport(floors, points);
   const edges = heightBands(floors, FLOOR_RAMP.length);
   const nBands = Math.max(1, edges.length - 1);
   const byBand = Array.from({ length: nBands }, () => new Map());
@@ -336,11 +372,11 @@ function render(id, w, opts) {
     `</g>`,
     opts.aiVolumes ? `<g fill="none" stroke="${AI_VOLUME_COLOR}" stroke-width="${sw / 2}" stroke-opacity="0.8">${vols.map((v) => `<rect x="${v[0]}" y="${v[1]}" width="${v[2]}" height="${v[3]}"/>`).join("")}</g>` : "",
     `<path fill="none" stroke="${WALL_COLOR}" stroke-width="${sw}" stroke-linecap="round" d="${wallD}"/>`,
-    `<g>${markers.map((m) => markerShape(m, r)).join("")}</g>`,
+    `<g font-family="sans-serif" font-weight="bold" font-size="${Math.round(r * 1.5)}" fill="#1f2937" stroke="#ffffff" stroke-width="${r / 3}" paint-order="stroke">${markers.map((m) => markerShape(m, r)).join("")}</g>`,
     `<g fill="${WALL_COLOR}" stroke="${WALL_COLOR}" font-family="sans-serif" font-size="${fs}"><path stroke-width="${sw * 2}" fill="none" d="M${sx} ${sy - fs / 2}v${fs / 2}h${scaleLen}v${-fs / 2}"/><text stroke="none" x="${sx + scaleLen + fs / 2}" y="${sy}">${scaleLen} unités</text></g>`,
     `</svg>`,
   ].join("\n");
-  return { svg, invisibleFloors, edges, segs: segs.length, floors: floors.length, vols: vols.length, markers, bounds: { minX: Math.round(minX), maxX: Math.round(maxX), minZ: Math.round(-maxY), maxZ: Math.round(-minY), minY: edges[0], maxY: edges.at(-1) }, scaleLen };
+  return { svg, invisibleFloors, support, edges, segs: segs.length, floors: floors.length, vols: vols.length, markers, bounds: { minX: Math.round(minX), maxX: Math.round(maxX), minZ: Math.round(-maxY), maxZ: Math.round(-minY), minY: edges[0], maxY: edges.at(-1) }, scaleLen };
 }
 
 function mapWorld(id) {
@@ -351,15 +387,21 @@ function mapWorld(id) {
   if (bad.length) throw new Error(`${id}: sections out of place: ${bad.map((s) => s.name).join(", ")}`);
   const tries = [{ minWall: MIN_WALL_LENGTH, aiVolumes: true }, { minWall: MIN_WALL_LENGTH * 2, aiVolumes: true }, { minWall: MIN_WALL_LENGTH * 4, aiVolumes: true }, { minWall: MIN_WALL_LENGTH * 4, aiVolumes: false }];
   let res, used;
-  for (const t of tries) { res = render(id, w, t); used = t; if (Buffer.byteLength(res.svg) <= MAX_BYTES) break; }
+  for (const t of tries) {
+    res = render(id, w, t);
+    used = t;
+    if (Buffer.byteLength(res.svg) <= MAX_BYTES) break;
+    console.error(`${id}: ${Buffer.byteLength(res.svg)} bytes with walls of ${t.minWall} or more${t.aiVolumes ? "" : " and no AI volume"}, over ${MAX_BYTES}`);
+  }
+  if (used !== tries[0]) console.error(`${id}: map drawn with walls of ${used.minWall} or more${used.aiVolumes ? "" : " and no AI volume"} to fit the size limit`);
   const file = `${id}.svg`;
   writeFileSync(join(outDir, file), res.svg);
   const counts = {};
   for (const m of res.markers) counts[m.kind] = (counts[m.kind] ?? 0) + 1;
   return {
     id, map: file, source: found.file.split("/").pop(), size: Buffer.byteLength(res.svg), bounds: res.bounds, heights: res.edges,
-    scaleBar: res.scaleLen, invisibleFloors: res.invisibleFloors, wallMinLength: used.minWall, aiVolumes: used.aiVolumes ? res.vols : 0, floorPolygons: res.floors, wallSegments: res.segs, counts,
-    markers: res.markers.map(({ kind, label, x, y, h }) => ({ kind, label, x, z: -y, y: h })),
+    scaleBar: res.scaleLen, invisibleFloors: res.invisibleFloors, floorSupport: { ...res.support, share: Math.round(res.support.share * 100) / 100 }, wallMinLength: used.minWall, aiVolumes: used.aiVolumes ? res.vols : 0, floorPolygons: res.floors, wallSegments: res.segs, counts,
+    markers: res.markers.map(({ kind, tag, label, x, y, h }) => ({ tag, kind, label, x, z: -y, y: h })),
   };
 }
 
