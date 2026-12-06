@@ -120,6 +120,42 @@ bool CTronPlayerMgr::HandleTriangulateZoom(int command)
 
 // ----------------------------------------------------------------------- //
 //
+//	ROUTINE:	CTronPlayerMgr::OnTriangulateStateChange()
+//
+//	PURPOSE:	Retail 0x100a6f7f: the Triangulate state changes during a
+//				Triangulate zoom. If Triangulate is not installed now, the
+//				zoom ends. If the zoom started corrupt, the loop overlay
+//				follows the new state. A zoom that started clean keeps its
+//				overlays.
+//
+// ----------------------------------------------------------------------- //
+
+void CTronPlayerMgr::OnTriangulateStateChange( bool bInstalled, bool bCorrupt )
+{
+	if ( !m_bZoomTriangulate )
+	{
+		return;
+	}
+	if ( DebugLog() )
+	{
+		g_pLTClient->CPrint( "LTUTIL triangulate state installed=%d corrupt=%d during zoom %d (corrupt zoom %d)", (int)bInstalled, (int)bCorrupt,
+			m_nZoomView, (int)m_bZoomTriangulateCorrupt );
+	}
+	if ( !bInstalled )
+	{
+		HandleZoomChange( LTTRUE );
+		return;
+	}
+	if ( !m_bZoomTriangulateCorrupt )
+	{
+		return;
+	}
+	g_pInterfaceMgr->RemoveOverlay( bCorrupt ? OVM_TRIANGULATE_LOOP : OVM_TRIANGULATE_CORRUPT_LOOP );
+	g_pInterfaceMgr->CreateOverlay( bCorrupt ? OVM_TRIANGULATE_CORRUPT_LOOP : OVM_TRIANGULATE_LOOP );
+}
+
+// ----------------------------------------------------------------------- //
+//
 //	ROUTINE:	CTronPlayerMgr::GetCameraSwayScales()
 //
 //	PURPOSE:	Retail 0x100a4a4f: Triangulate scales the zoom sway by

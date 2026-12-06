@@ -666,8 +666,8 @@ void CTronPlayerObj::GetExtraFireMessageInfo( uint8 nWeaponType,
 			szFlags[i * 2 + 1] = rData.abCorrupt[i] ? '1' : '0';
 		}
 		szFlags[kNumSubroutineFireSlots * 2] = '\0';
-		g_pLTServer->CPrint( "LTFIRE subroutines=%s megahurtz=%.2f corrode=%.2f/%.2f primcharge=%.2f",
-			szFlags, rData.fMegaHurtzDamageMultiplier, rData.fCorrodeAmount, rData.fCorrodeDuration,
+		g_pLTServer->CPrint( "LTFIRE damage=%.2f version=%d corrupt=%d subroutines=%s megahurtz=%.2f corrode=%.2f/%.2f primcharge=%.2f",
+			pInfo->fDamageMultiplier, (int)pInfo->nSubroutineVersion, (int)pInfo->bSubroutineCorrupt, szFlags, rData.fMegaHurtzDamageMultiplier, rData.fCorrodeAmount, rData.fCorrodeDuration,
 			rData.fPrimitiveChargeDamageMultiplier );
 	}
 }

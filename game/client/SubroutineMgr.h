@@ -97,6 +97,8 @@ struct TronSubroutine
 	uint8		nDeflection[3];
 	uint8		nAntivirus[3];
 	uint8		nArmorPiece;
+	char		szArmorTex[SUBROUTINE_MAX_FILE_PATH];	// HUD piece of a clean copy
+	char		szCorruptTex[SUBROUTINE_MAX_FILE_PATH];	// HUD piece of a corrupt copy
 
 	// utility-specific fields
 	float		fContinuousEnergyDrain;		// steady drainage in units per second while active
@@ -249,6 +251,10 @@ public:
 	// Gameplay-specific functions
 	void				ComputeArmorCoverage();
 	bool				HaveArmorPiece(int iPiece);
+	// Retail 10094a30: the first installed defense copy for this armor piece.
+	const PlayerSubroutine*	FindInstalledArmorPiece(int iPiece) const;
+	// Retail 10094a80: the first defense record for this armor piece. Its textures draw the piece.
+	const TronSubroutine*	GetArmorPieceRecord(int iPiece) const;
 
 	void				Compile();
 
@@ -257,6 +263,10 @@ public:
 	void				AddBadBlock(int iSectorNumber);
 	// Retail 10092df0: infected ammo hits the player (message MID_HIT_BY_CORRUPTION).
 	void				HitByCorruption();	// create a subroutine that's unusable
+	// Test bot only: a hit by corruption on the sector of the installed copy, and an instant
+	// disinfect through the completion of the disinfect procedural.
+	bool				TestInfectInstalled(const char *pszName);
+	bool				TestDisinfectInstalled(const char *pszName);
 	void				AddBaseCodeBlock(int iSectorNumber, bool bPrev, bool bNext); // create a subroutine that's unusable
 
 	// Inventory of the player: subroutines, procedurals and primitives.

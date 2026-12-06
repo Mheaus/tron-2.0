@@ -1908,6 +1908,29 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		sResult += "]";
 		return kOk;
 	}
+	if (v == "infect" || v == "disinfect")
+	{
+		// Escapes: a hit by corruption on the sector of the installed subroutine, or an instant disinfect.
+		if (a.empty())
+		{
+			sResult = "usage: " + v + " <installed subroutine>";
+			return kFail;
+		}
+		const bool bDone = v == "infect" ? g_pSubroutineMgr->TestInfectInstalled(a[0].c_str()) : g_pSubroutineMgr->TestDisinfectInstalled(a[0].c_str());
+		const PlayerSubroutine* pSub = g_pSubroutineMgr->FindInstalledSubroutine(a[0].c_str());
+		g_pLTClient->CPrint("LTSANDBOX %s %s: %s", v.c_str(), a[0].c_str(), bDone ? "done" : "no change");
+		sResult = Format("%s %s%s", a[0].c_str(), pSub ? (pSub->eState == SUBSTATE_CORRUPT ? "corrupt" : "clean") : "not installed",
+			pSub ? Format(" c%d slot %d", pSub->nCorruptCells, pSub->nSlot).c_str() : "");
+		return bDone ? kOk : kFail;
+	}
+	if (v == "compile")
+	{
+		// Escape: the compile of the subroutines screen (armor, utilities and ratings to the server).
+		g_pSubroutineMgr->Compile();
+		g_pLTClient->CPrint("LTSANDBOX compile");
+		sResult = "compiled";
+		return kOk;
+	}
 	if (v == "ratings")
 	{
 		// The build level (Jet version), the unspent rating points and each rating with its maximum.

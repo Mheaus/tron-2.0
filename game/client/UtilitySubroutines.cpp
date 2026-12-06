@@ -13,12 +13,15 @@
 #include "HUDMgr.h"
 #include "RetailStrings.h"
 #include "ClientServerShared.h"
+#include "TronPlayerMgr.h"
 #include <string>
 
 namespace
 {
 	bool	s_bDirty = true;
 	HOBJECT	s_hSentTo = LTNULL;
+	// The Triangulate state of the last send. Retail 100a6e30 updates the zoom with each new state.
+	int		s_nTriangulateState = -1;
 
 	bool DebugLog()
 	{
@@ -46,6 +49,16 @@ namespace
 		if ( DebugLog() && bActive )
 		{
 			g_pLTClient->CPrint( "LTUTIL send %s active=1 corrupt=%d version=%d", pRecord->szName, (int)bCorrupt, (int)nVersion );
+		}
+
+		const int nState = ( bActive ? 1 : 0 ) | ( bCorrupt ? 2 : 0 );
+		if ( !stricmp( pRecord->szName, "Triangulate" ) && nState != s_nTriangulateState )
+		{
+			s_nTriangulateState = nState;
+			if ( g_pTronPlayerMgr )
+			{
+				g_pTronPlayerMgr->OnTriangulateStateChange( bActive, bCorrupt );
+			}
 		}
 	}
 }

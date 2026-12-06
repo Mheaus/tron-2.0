@@ -36,13 +36,18 @@ private:
 	float		m_fScale;
 	float		m_fTop;
 
+	void		LoadPieceTextures();
+
 	bool		m_bHavePiece[8];
+	bool		m_bCorruptPiece[8];
+	bool		m_bPieceTexLoaded;
 
 	LT_POLYFT4	m_Base;
 	LT_POLYFT4	m_ArmorPiece[8];
 
 	HTEXTURE	m_hBaseTex;
 	HTEXTURE	m_hArmorPieceTex[8];
+	HTEXTURE	m_hCorruptPieceTex[8];
 };
 
 #endif

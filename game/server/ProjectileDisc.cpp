@@ -29,6 +29,8 @@
 #include "VersionMgr.h"
 #include "TestBotServer.h"
 #include "TestBotThreats.h"
+#include "SubroutineButes.h"
+#include "Weapon.h"
 static void InitDiscHomingVars();
 static bool DiscDebug();
 static float DiscReturnVelocityScale();
@@ -652,6 +654,8 @@ LTBOOL CDisc::Setup( CWeapon const *pWeapon, WeaponFireInfo const &info )
 
 	};
 
+	ApplyDiscResponsiveness( pWeapon, info );
+
 	InitDiscHomingVars();
 	m_fReturnVelocity = DiscReturnVelocityScale() * pDiscClassData->fReturnVelocity;
 	m_bAutoAim = info.bDiscAutoAim;
@@ -674,6 +678,42 @@ LTBOOL CDisc::Setup( CWeapon const *pWeapon, WeaponFireInfo const &info )
 	m_bTestReturnPath = true;
 
 	return bResult;
+}
+
+
+// ----------------------------------------------------------------------- //
+//
+//	ROUTINE:	CDisc::ApplyDiscResponsiveness()
+//
+//	PURPOSE:	Retail 0x100377ae: a shot of the Sequencer or the Cluster
+//				multiplies the turn rate and the control line angles by
+//				DiscResponsivenessMultiplier of the subroutine (its corrupt
+//				row when the subroutine is corrupt).
+//
+// ----------------------------------------------------------------------- //
+
+void CDisc::ApplyDiscResponsiveness( CWeapon const *pWeapon, WeaponFireInfo const &info )
+{
+	const char *pszSubroutine = pWeapon ? pWeapon->GetWeaponData()->szSubroutineNeeded : LTNULL;
+	if ( kSubroutineVersionNone == info.nSubroutineVersion || !pszSubroutine ||
+		( stricmp( pszSubroutine, "Sequencer" ) && stricmp( pszSubroutine, "Cluster" ) ) )
+	{
+		return;
+	}
+	float fMultiplier = 1.0f;
+	if ( !GetSubroutineVersionFloat( pszSubroutine, "DiscResponsivenessMultiplier", info.nSubroutineVersion, info.bSubroutineCorrupt, fMultiplier ) )
+	{
+		return;
+	}
+	m_fTurnRate *= fMultiplier;
+	m_fIncidentAngleToControlLine *= fMultiplier;
+	m_fIncidentAngleToControlLineDecay *= fMultiplier;
+	if ( getenv( "LT_DEBUG_DAMAGE" ) )
+	{
+		g_pLTServer->CPrint( "LTDISC responsiveness %s version=%d corrupt=%d x%.2f turn=%.2f angle=%.3f decay=%.3f", pszSubroutine,
+			(int)info.nSubroutineVersion, (int)info.bSubroutineCorrupt, fMultiplier, m_fTurnRate, m_fIncidentAngleToControlLine,
+			m_fIncidentAngleToControlLineDecay );
+	}
 }
 
 

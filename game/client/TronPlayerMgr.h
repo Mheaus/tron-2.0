@@ -47,6 +47,7 @@ public:
 
 	// Retail Triangulate (0x100a3d30, 0x100a4a4f): zoom levels by version and the sway scales.
 	bool	HandleTriangulateZoom(int command);
+	void	OnTriangulateStateChange(bool bInstalled, bool bCorrupt);
 	virtual void	GetCameraSwayScales(float &fAmount, float &fSpeed);
 
 	virtual void DoActivate();

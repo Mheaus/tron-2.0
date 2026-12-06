@@ -110,6 +110,8 @@ TronSubroutine::TronSubroutine()
 	memset(nDeflection, 0, sizeof(nDeflection));
 	memset(nAntivirus, 0, sizeof(nAntivirus));
 	nArmorPiece		= -1;
+	szArmorTex[0]	= 0;
+	szCorruptTex[0]	= 0;
 
 	// Utility-only fields
 	fContinuousEnergyDrain = 0.0f;
@@ -293,6 +295,8 @@ LTBOOL CSubroutineMgr::Init(const char* szAttributeFile)
 				iTemp = m_buteMgr.GetInt(s_aTagName, SUBROUTINE_ARMORPIECE, 0);
 				if (iTemp >= 0 && iTemp <= 100)
 					pNew->nArmorPiece = (uint8)iTemp;
+				m_buteMgr.GetString(s_aTagName, "ArmorTex", "", pNew->szArmorTex, sizeof(pNew->szArmorTex));
+				m_buteMgr.GetString(s_aTagName, "CorruptTex", "", pNew->szCorruptTex, sizeof(pNew->szCorruptTex));
 			}
 			else if (pNew->eFunction == FUNCTION_UTILITY)
 			{
@@ -583,7 +587,7 @@ void CSubroutineMgr::InfectSlot(int nSlot, int nDir, const PlayerSubroutine *pSo
 		else if (pTron->eFunction == FUNCTION_UTILITY)
 		{
 			g_pHUDMgr->QueueUpdate(kHUDChooser);
-			// Retail 100a6e30: the server gets the utility state again, now without corruption.
+			// Retail 10093064: the server gets the new corrupt state of the utility.
 			UtilitySubroutines::MarkDirty();
 		}
 	}
@@ -647,9 +651,10 @@ void CSubroutineMgr::HitByCorruption()
 		return;
 
 	const int nSector = anSectors[GetRandom(0, nSectors - 1)];
+	// Retail calls 10092ec0 with the spread direction 1 for a hit.
 	if (FindSubroutineAtSlot(nSector))
 	{
-		InfectSlot(nSector, 0, LTNULL);
+		InfectSlot(nSector, 1, LTNULL);
 		return;
 	}
 	if (m_abSlotDone[nSector])
@@ -675,6 +680,27 @@ void CSubroutineMgr::HitByCorruption()
 	TextColorRuns runs;
 	g_pChatMsgs->AddMessage(StripTextColorTags(szMsg, runs).c_str());
 	g_pLTClient->CPrint("CSubroutineMgr: a hit by corruption makes a bad block in sector %d.", nSector);
+}
+
+bool CSubroutineMgr::TestInfectInstalled(const char *pszName)
+{
+	const PlayerSubroutine *pSub = FindInstalledSubroutine(pszName);
+	if (!pSub)
+		return false;
+	m_abSlotDone[pSub->nSlot] = false;
+	InfectSlot(pSub->nSlot, 1, LTNULL);
+	return pSub->eState == SUBSTATE_CORRUPT;
+}
+
+bool CSubroutineMgr::TestDisinfectInstalled(const char *pszName)
+{
+	PlayerSubroutine *pSub = const_cast<PlayerSubroutine*>(FindInstalledSubroutine(pszName));
+	Procedural *pProc = GetProcedural("disinfect");
+	if (!pSub || !pProc || pSub->eState != SUBSTATE_CORRUPT)
+		return false;
+	HookProcToSub(pProc, pSub);
+	ProceduralFinished(pProc);
+	return pSub->eState == SUBSTATE_OKAY;
 }
 
 // ----------------------------------------------------------------------- //
@@ -1376,7 +1402,9 @@ void CSubroutineMgr::ComputeArmorCoverage()
 //---------------------------------
 				float fWeight = 0.0f;
 				int nVersion = LTCLAMP((int)(*iter)->eVersion, (int)VERSION_ALPHA, (int)VERSION_GOLD);
-				float fDeflect = (float)pTronSub->nDeflection[nVersion] / 100.0f;
+				// Retail 10094980: a corrupt piece gives half its Deflection and Antivirus.
+				const float fCondition = ((*iter)->eState == SUBSTATE_CORRUPT) ? 0.5f : 1.0f;
+				float fDeflect = fCondition * (float)pTronSub->nDeflection[nVersion] / 100.0f;
 
 				// Percentage of damage converted to energy drain
 				fArmorCoverage += fDeflect;
@@ -1392,7 +1420,7 @@ void CSubroutineMgr::ComputeArmorCoverage()
 				fArmorScalar += fDeflect * fWeight;
 
 				// Virus coverage
-				fVirusCoverage += (float)pTronSub->nAntivirus[nVersion] / 100.0f;
+				fVirusCoverage += fCondition * (float)pTronSub->nAntivirus[nVersion] / 100.0f;
 //---------------------------------
 			}
 		}
@@ -1406,23 +1434,29 @@ void CSubroutineMgr::ComputeArmorCoverage()
 
 bool CSubroutineMgr::HaveArmorPiece(int iPiece)
 {
-	PlayerSubroutineArray::iterator iter = m_PlayerSubroutineArray.begin();
-	while (iter != m_PlayerSubroutineArray.end())
+	return FindInstalledArmorPiece(iPiece) != LTNULL;
+}
+
+const PlayerSubroutine* CSubroutineMgr::FindInstalledArmorPiece(int iPiece) const
+{
+	for (const PlayerSubroutine *pSub : m_PlayerSubroutineArray)
 	{
-		if ((*iter)->nSlot >= 0 && (*iter)->nSlot < 100)
-		{
-			TronSubroutine *pTronSub = (*iter)->pTronSubroutine;
-			if (pTronSub->eFunction == FUNCTION_DEFENSE)
-			{
-				if (pTronSub->nArmorPiece == iPiece)
-				{
-					return true;
-				}
-			}
-		}
-		iter++;
+		const TronSubroutine *pTronSub = pSub->pTronSubroutine;
+		if (pSub->nSlot >= 0 && pSub->nSlot < 100 && pTronSub && pTronSub->eFunction == FUNCTION_DEFENSE &&
+			pTronSub->nArmorPiece == iPiece)
+			return pSub;
 	}
-	return false;
+	return LTNULL;
+}
+
+const TronSubroutine* CSubroutineMgr::GetArmorPieceRecord(int iPiece) const
+{
+	for (const TronSubroutine *pTronSub : m_SubroutineArray)
+	{
+		if (pTronSub->eFunction == FUNCTION_DEFENSE && pTronSub->nArmorPiece == iPiece)
+			return pTronSub;
+	}
+	return LTNULL;
 }
 
 void CSubroutineMgr::GivePlayerPrimitive(char * name)

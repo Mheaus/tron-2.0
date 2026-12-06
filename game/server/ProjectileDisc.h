@@ -37,6 +37,7 @@ public:
 protected:
 	// setup the disc (called externally)
 	virtual LTBOOL      Setup( CWeapon const*, WeaponFireInfo const& );
+	void                ApplyDiscResponsiveness( CWeapon const *pWeapon, WeaponFireInfo const &info );
 
 	// message functions
 	virtual uint32      EngineMessageFn( uint32, void*, LTFLOAT );
