@@ -682,6 +682,27 @@ void CSubroutineMgr::HitByCorruption()
 	g_pLTClient->CPrint("CSubroutineMgr: a hit by corruption makes a bad block in sector %d.", nSector);
 }
 
+bool CSubroutineMgr::TestInfectInstalled(const char *pszName)
+{
+	const PlayerSubroutine *pSub = FindInstalledSubroutine(pszName);
+	if (!pSub)
+		return false;
+	m_abSlotDone[pSub->nSlot] = false;
+	InfectSlot(pSub->nSlot, 1, LTNULL);
+	return pSub->eState == SUBSTATE_CORRUPT;
+}
+
+bool CSubroutineMgr::TestDisinfectInstalled(const char *pszName)
+{
+	PlayerSubroutine *pSub = const_cast<PlayerSubroutine*>(FindInstalledSubroutine(pszName));
+	Procedural *pProc = GetProcedural("disinfect");
+	if (!pSub || !pProc || pSub->eState != SUBSTATE_CORRUPT)
+		return false;
+	HookProcToSub(pProc, pSub);
+	ProceduralFinished(pProc);
+	return pSub->eState == SUBSTATE_OKAY;
+}
+
 // ----------------------------------------------------------------------- //
 //
 //	ROUTINE:	CSubroutineMgr::ProceduralFinished()

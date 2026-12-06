@@ -263,6 +263,10 @@ public:
 	void				AddBadBlock(int iSectorNumber);
 	// Retail 10092df0: infected ammo hits the player (message MID_HIT_BY_CORRUPTION).
 	void				HitByCorruption();	// create a subroutine that's unusable
+	// Test bot only: a hit by corruption on the sector of the installed copy, and an instant
+	// disinfect through the completion of the disinfect procedural.
+	bool				TestInfectInstalled(const char *pszName);
+	bool				TestDisinfectInstalled(const char *pszName);
 	void				AddBaseCodeBlock(int iSectorNumber, bool bPrev, bool bNext); // create a subroutine that's unusable
 
 	// Inventory of the player: subroutines, procedurals and primitives.
