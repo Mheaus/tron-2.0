@@ -5116,6 +5116,7 @@ void CAI::Save(ILTMessage_Write *pMsg, uint32 dwSaveFlags)
 	SAVE_BYTE(m_CurAttackSide.eSide);
 	SAVE_FLOAT(m_CurAttackSide.fOffset);
 	SAVE_bool(m_CurAttackSide.bEnabled);
+	SAVE_bool(m_bTalkLock);
 
 	SAVE_bool(m_bUnconscious);
 
@@ -5336,6 +5337,18 @@ void CAI::Load(ILTMessage_Read *pMsg, uint32 dwLoadFlags)
 		LOAD_FLOAT(m_CurAttackSide.fOffset);
 		LOAD_bool(m_CurAttackSide.bEnabled);
 	}
+	if( g_pVersionMgr->GetCurrentSaveVersion( ) >= CVersionMgr::kSaveVersion__TronTalkLock )
+	{
+		LOAD_bool(m_bTalkLock);
+	}
+	else if ( !m_bCanTalk && ( m_hstrCmdActivateOn || m_hstrCmdActivateOff ) )
+	{
+		// Older builds cleared CanTalk on "TalkLock 1". No level clears CanTalk, and each AI of the levels
+		// with activate commands has CanTalk 1.
+		m_bCanTalk = true;
+		g_pLTServer->CPrint( "AI %s: a save before TalkLock had CanTalk off. CanTalk is on again.", GetName() );
+	}
+
 	LOAD_bool(m_bUnconscious);
 
 	LOAD_BOOL(m_bFirstUpdate);
