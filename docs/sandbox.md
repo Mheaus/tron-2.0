@@ -21,6 +21,7 @@ repository), unless `--rez` or `@rez` gives another folder.
 | `box-ic.txt` | Our box world (`box-arena.json`: one room, one AI volume) | An IC walks on our AI volume, hurts the player, and the bot kills it |
 | `m02-03-arena.txt` | m02-03, derived (`m02-03-arena.json`) | The bot fights ICs from the level templates and the Finders of the level at the cover of the courtyard |
 | `m01-02-corridor.txt` | m01-02, derived (`m01-02-corridor.json`) | The bot walks the corridors on the AI path, and fights an IC in a corridor |
+| `m01-02-alarm.txt` | m01-02, derived (`m01-02-alarm.json`: the retail base, the security rezzers, their rez points and their `Alarm`s) | Without the permission sets the bot leaves the rezzer SR05 on and logs why; with them, after the alarm sounds (setup `cmd msg SR05.SecRezzer ON`), a walk switches it off |
 | `lc-arena.txt` | m02-01, derived (`lc-arena.json`: the grid of race 1 with its powerups and speed zones) | The bot rides 60 s against two wandering AI riders (race 1 templates) |
 | `lc-chasers.txt` | the same | Three rides against three aggressive riders (race 2 templates), each from a fresh start: a measure of the light cycle AI of the bot (time on the cycle, crashes) |
 
