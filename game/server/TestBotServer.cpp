@@ -707,6 +707,33 @@ namespace
 			SendReply(hClient, nId, true, LTNULL, sOut);
 			return;
 		}
+		if (sVerb == "notes")
+		{
+			// The build notes that the player can take within the radius: "N <name> x y z <distance> <line of sight>".
+			float fRadius = (float)atof(szArgs);
+			if (fRadius <= 0.0f) fRadius = 400.0f;
+			static HCLASS s_hNote = g_pLTServer->GetClass("BuildNote");
+			LTVector vEye = pPlayer ? GetEyePos(pPlayer) : LTVector(0.0f, 0.0f, 0.0f);
+			// A build note has no update: it is in the list of the inactive objects.
+			for (int nList = 0; nList < 2 && pPlayer && s_hNote; ++nList)
+			{
+			HOBJECT hObj = LTNULL;
+			while ((hObj = (nList == 0 ? g_pLTServer->GetNextObject(hObj) : g_pLTServer->GetNextInactiveObject(hObj))) != LTNULL)
+			{
+				if (!g_pLTServer->IsKindOf(g_pLTServer->GetObjectClass(hObj), s_hNote)) continue;
+				uint32 dwUser = 0;
+				g_pCommonLT->GetObjectFlags(hObj, OFT_User, dwUser);
+				if (!(dwUser & USRFLG_CAN_ACTIVATE)) continue;
+				LTVector vPos;
+				g_pLTServer->GetObjectPos(hObj, &vPos);
+				float fDist = vEye.Dist(vPos);
+				if (fDist > fRadius) continue;
+				AppendF(sOut, "N %s %.0f %.0f %.0f %.0f %d\n", GetName(hObj).c_str(), vPos.x, vPos.y, vPos.z, fDist, HasLineOfSight(vEye, hObj, pPlayer->m_hObject) ? 1 : 0);
+			}
+			}
+			SendReply(hClient, nId, true, LTNULL, sOut);
+			return;
+		}
 		if (sVerb == "staticwm")
 		{
 			// The world models that never move: class WorldModel and no key framer moves them. A crate, a rail or a glass
