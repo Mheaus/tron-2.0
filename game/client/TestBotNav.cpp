@@ -1,5 +1,6 @@
 #include "Stdafx.h"
 #include "TestBotNav.h"
+#include "TestBotPercept.h"
 #include "GameClientShell.h"
 #include "PlayerMgr.h"
 #include "CMoveMgr.h"
@@ -23,6 +24,7 @@ namespace
 	const float kHalfWidth	= 20.0f;	// the half width of the player, a bit less than its hit box
 	const int	kMaxNodes	= 8000;
 	const float kHazardCost	= 2000.0f;
+	const float kVoidEdgeCost = 160.0f;	// a cell beside a fall into a void or a damage volume
 	const float kJumpCost	= 96.0f;	// a jump fails more often than a walk: a walk around of three cells costs less	// a cell in a damage volume: the path crosses one only if no other way exists
 
 	bool NavFilter(HOBJECT hObj, void* /*pUserData*/)
@@ -45,9 +47,17 @@ namespace
 		return true;
 	}
 
+	bool IsCellCentre(float v)
+	{
+		float f = v / TestBotPercept::kCell;
+		return fabsf(f - floorf(f + 0.5f)) < 0.001f;
+	}
+
 	// A ray can slip through the seam between two floor triangles. Two rays a few units apart keep the higher hit.
+	// At a cell centre, the perception map answers: it keeps the answers of these rays.
 	bool FloorAt(float x, float z, float fTop, float fBottom, float& fFloor)
 	{
+		if (IsCellCentre(x) && IsCellCentre(z)) return TestBotPercept::FloorIn(x, z, fTop, fBottom, fFloor);
 		LTVector vHit;
 		bool bHit = false;
 		for (int i = 0; i < 2; ++i)
@@ -74,105 +84,6 @@ namespace
 		return true;
 	}
 
-	// The player is wider than a ray: test the passage at the centre and at each side, at knee and chest height.
-	bool IsPassage(const LTVector& vFrom, const LTVector& vTo)
-	{
-		LTVector vDir = vTo - vFrom;
-		vDir.y = 0.0f;
-		vDir.Normalize();
-		LTVector vSide(-vDir.z * kHalfWidth, 0.0f, vDir.x * kHalfWidth);
-		for (int nSide = -1; nSide <= 1; ++nSide)
-		{
-			for (int nHeight = 0; nHeight < 2; ++nHeight)
-			{
-				LTVector vUp(0.0f, nHeight ? kChest : kKnee, 0.0f);
-				if (Ray(vFrom + vUp + vSide * (float)nSide, vTo + vUp + vSide * (float)nSide, LTNULL)) return false;
-			}
-		}
-		return true;
-	}
-
-	// The player is a cylinder that also collides with the player blockers, which rays do not see. A probe with the
-	// player flags and dims slides from cell to cell over the steps: the passage is closed if it stops short.
-	class PlayerProbe
-	{
-	public:
-		PlayerProbe(const LTVector& vHalfDims, bool bOn) : m_hObject(LTNULL), m_vHalfDims(vHalfDims), m_fStair(kMaxStep), m_bDoorsOpen(false), m_bCharactersOpen(false)
-		{
-			if (!bOn) return;
-			g_pPhysicsLT->GetStairHeight(m_fStair);
-			ObjectCreateStruct ocs;
-			INIT_OBJECTCREATESTRUCT(ocs);
-			ocs.m_ObjectType = OT_NORMAL;
-			ocs.m_Flags = FLAG_SOLID;
-			ocs.m_Flags2 = FLAG2_PLAYERCOLLIDE | FLAG2_SPECIALNONSOLID;
-			g_pLTClient->GetObjectPos(g_pPlayerMgr->GetMoveMgr()->GetObject(), &ocs.m_Pos);
-			m_hObject = g_pLTClient->CreateObject(&ocs);
-			if (!m_hObject) return;
-			m_vHalfDims.y = LTMAX(m_vHalfDims.y - m_fStair * 0.5f - 1.0f, 8.0f);
-			g_pPhysicsLT->SetObjectDims(m_hObject, &m_vHalfDims, 0);
-		}
-		~PlayerProbe()
-		{
-			if (m_hObject) g_pLTClient->RemoveObject(m_hObject);
-		}
-		// The probe must be solid to stop at the world. FLAG2_SPECIALNONSOLID lets it pass through the player.
-		// fFloor is the higher floor of the two cells.
-		bool IsOpen(float x0, float z0, float x1, float z1, float fFloor) const
-		{
-			if (!m_hObject) return true;
-			float y = fFloor + m_fStair + 1.0f + m_vHalfDims.y;
-			LTVector vStart(x0, y, z0), vEnd(x1, y, z1), vAt;
-			g_pPhysicsLT->MoveObject(m_hObject, &vStart, MOVEOBJECT_TELEPORT);
-			g_pPhysicsLT->MoveObject(m_hObject, &vEnd, 0);
-			g_pLTClient->GetObjectPos(m_hObject, &vAt);
-			float fWant = (vEnd - vStart).Mag(), fGot = (vAt - vStart).Mag();
-			if (fGot >= fWant - 2.0f) return true;
-			return (m_bDoorsOpen && IsWorldModelAhead(vAt, vEnd)) || (m_bCharactersOpen && IsCharacterNear(vAt));
-		}
-		// A door is a world model that opens when the player comes near: CheckLeg lets the box pass it.
-		void SetDoorsOpen(bool bOpen) { m_bDoorsOpen = bOpen; }
-		void SetCharactersOpen(bool bOpen) { m_bCharactersOpen = bOpen; }
-	private:
-		HOBJECT		m_hObject;
-		LTVector	m_vHalfDims;
-		float		m_fStair;	// the stair height of the player mover
-		bool		m_bDoorsOpen;
-		bool		m_bCharactersOpen;
-		// A character stops the box too, but it moves away.
-		bool IsCharacterNear(const LTVector& vAt) const
-		{
-			CSpecialFXList* pList = g_pGameClientShell->GetSFXMgr()->GetFXList(SFX_CHARACTER_ID);
-			for (int i = 0; pList && i < pList->GetSize(); ++i)
-			{
-				CSpecialFX* pFX = (*pList)[i];
-				if (!pFX || !pFX->GetServerObj() || pFX->GetServerObj() == g_pLTClient->GetClientObject()) continue;
-				LTVector vPos;
-				g_pLTClient->GetObjectPos(pFX->GetServerObj(), &vPos);
-				float dx = vPos.x - vAt.x, dz = vPos.z - vAt.z;
-				if (dx * dx + dz * dz < (m_vHalfDims.x * 2.0f + 40.0f) * (m_vHalfDims.x * 2.0f + 40.0f) && fabsf(vPos.y - vAt.y) < 120.0f) return true;
-			}
-			return false;
-		}
-		bool IsWorldModelAhead(const LTVector& vAt, const LTVector& vEnd) const
-		{
-			LTVector vDir = vEnd - vAt;
-			vDir.y = 0.0f;
-			if (vDir.MagSqr() < 1.0f) return false;
-			vDir.Normalize();
-			IntersectQuery query;
-			IntersectInfo info;
-			query.m_From = vAt;
-			query.m_To = vAt + vDir * (m_vHalfDims.x * 1.5f + 8.0f);
-			query.m_Flags = INTERSECT_OBJECTS | IGNORE_NONSOLID;
-			query.m_FilterFn = NavFilter;
-			if (!g_pLTClient->IntersectSegment(&query, &info) || !info.m_hObject) return false;
-			uint32 nType = OT_NORMAL;
-			g_pCommonLT->GetObjectType(info.m_hObject, &nType);
-			return nType == OT_WORLDMODEL && !IsMainWorld(info.m_hObject);
-		}
-	};
-
 	struct Node
 	{
 		int		ix, iz;
@@ -196,6 +107,8 @@ struct TestBotNav::Search::Impl
 	Impl(const LTVector& vFromIn, const LTVector& vToIn, const LTVector& vPlayerDims, float fRadius, bool bFloorGoalIn, float fMaxClimbIn, float fMaxGap, bool bProbeIn)
 		: vDims(vPlayerDims), bProbe(bProbeIn), vFrom(vFromIn), vTo(vToIn), bFloorGoal(bFloorGoalIn), fMaxClimb(fMaxClimbIn), nGoal(-1), nClosest(0), bExhausted(false)
 	{
+		// The cells are aligned to the world, so that the perception map keeps the floors and the passages from search to search.
+		vOrigin = LTVector(floorf(vFrom.x / kCell + 0.5f) * kCell, vFrom.y, floorf(vFrom.z / kCell + 0.5f) * kCell);
 		fStartY = vFrom.y;
 		FloorAt(vFrom.x, vFrom.z, vFrom.y + 20.0f, vFrom.y - 100.0f, fStartY);
 		fFlat = (float)sqrt((vTo.x - vFrom.x) * (vTo.x - vFrom.x) + (vTo.z - vFrom.z) * (vTo.z - vFrom.z));
@@ -221,6 +134,7 @@ struct TestBotNav::Search::Impl
 	LTVector	vDims;
 	bool		bProbe;
 	LTVector	vFrom, vTo;
+	LTVector	vOrigin;	// the centre of the start cell
 	bool		bFloorGoal;
 	float		fMaxClimb;
 	float		fStartY, fFlat, fGoalRadius, fClosest;
@@ -235,7 +149,7 @@ struct TestBotNav::Search::Impl
 TestBotNav::Search::Result TestBotNav::Search::Impl::Step(int nBudget)
 {
 	if (nGoal >= 0) return kFound;
-	PlayerProbe probe(vDims, bProbe);
+	TestBotPercept::BoxProbe probe(vDims, bProbe);
 	while (!open.empty() && (int)aNodes.size() < kMaxNodes)
 	{
 		if (nBudget-- <= 0) return kRunning;
@@ -245,7 +159,7 @@ TestBotNav::Search::Result TestBotNav::Search::Impl::Step(int nBudget)
 		if (aNodes[nCur].bClosed) continue;
 		aNodes[nCur].bClosed = true;
 		Node cur = aNodes[nCur];
-		float cx = vFrom.x + cur.ix * kCell, cz = vFrom.z + cur.iz * kCell;
+		float cx = vOrigin.x + cur.ix * kCell, cz = vOrigin.z + cur.iz * kCell;
 		float fGoalFlat = (float)sqrt((vTo.x - cx) * (vTo.x - cx) + (vTo.z - cz) * (vTo.z - cz));
 		if (fGoalFlat < fClosest)
 		{
@@ -267,11 +181,13 @@ TestBotNav::Search::Result TestBotNav::Search::Impl::Step(int nBudget)
 			{
 				if (!dx && !dz) continue;
 				float fStepLen = (dx && dz) ? 1.41421f : 1.0f;
-				for (int k = 1; k <= nMaxGapCells; ++k)
+				// A jump over a low obstacle can need one cell more than a gap: the player box cannot stand next to the obstacle.
+				bool bOver = false;
+				for (int k = 1; k <= (bOver ? LTMAX(nMaxGapCells, 3) : nMaxGapCells); ++k)
 				{
 					int nx = cur.ix + dx * k, nz = cur.iz + dz * k;
 					if (abs(nx) > nBound || abs(nz) > nBound) break;
-					float tx = vFrom.x + nx * kCell, tz = vFrom.z + nz * kCell;
+					float tx = vOrigin.x + nx * kCell, tz = vOrigin.z + nz * kCell;
 					float fFloor = 0.0f;
 					bool bGap = k > 1;
 					// A short gap can also rise: the jump has height to spare over two or three cells.
@@ -296,9 +212,25 @@ TestBotNav::Search::Result TestBotNav::Search::Impl::Step(int nBudget)
 						}
 					}
 					float fHigh = LTMAX(cur.y, fFloor) + (bGap ? 18.0f : 0.0f);
-					if (!IsPassage(LTVector(cx, fHigh, cz), LTVector(tx, fHigh, tz))) break;
-					if (!probe.IsOpen(cx, cz, tx, tz, fHigh)) break;
+					// The passage at five body layers (feet to head), and the player box with the probe. An obstacle that blocks only
+					// the feet and the knee, or only the box (a thin rail), is not a landing: a jump over it lands farther on the line.
+					TestBotPercept::Passage passage = TestBotPercept::GetPassage(cx, cz, tx, tz, fHigh, &probe);
+					if (!passage.IsOpen())
+					{
+						const unsigned nLow = (1u << TestBotPercept::kFeet) | (1u << TestBotPercept::kKnee);
+						if (k <= 2 && !(passage.nBlocked & ~nLow) && !(dx && dz))
+						{
+							bOver = true;
+							continue;
+						}
+						break;
+					}
+					LTVector vCellFrom(cx, cur.y, cz), vCellTo(tx, fFloor, tz);
+					// A walk that a block stopped on this line, a short time ago.
+					if (TestBotPercept::IsBlocked(vCellFrom, vCellTo)) break;
 					bool bJump = bGap || dy > kMaxStep;
+					// A jump that failed twice: the walks found that the player cannot make it.
+					if (bJump && TestBotPercept::FailedJumps(vCellFrom, vCellTo) >= 2) continue;
 					// A jump goes straight at a face: a jump across a corner hits the edge.
 					if (bJump && dx && dz) break;
 					// A beam over the take-off stops the head before the feet rise over the ledge.
@@ -338,6 +270,13 @@ TestBotNav::Search::Result TestBotNav::Search::Impl::Step(int nBudget)
 						aNodes.push_back(next);
 						mapIndex[nKey] = nNext;
 						if (bNearWall) fCost += 24.0f;
+						// The map tells what a fall from this cell leads to: a void or a damage volume costs more than a long walk around.
+						float fLanding = 0.0f;
+						if (TestBotPercept::DropNear(LTVector(tx, fFloor, tz), kCell, &fLanding) > kMaxDrop
+							&& (fLanding < -1.0e8f || TestBotNav::IsHazard(tx, fLanding, tz, false)))
+						{
+							fCost += kVoidEdgeCost;
+						}
 					}
 					else
 					{
@@ -372,7 +311,7 @@ bool TestBotNav::Search::Impl::Finish(std::vector<PathPoint>& aPath, std::string
 		const Node& near = aNodes[nClosest];
 		char szNote[256];
 		snprintf(szNote, sizeof(szNote), "no walk path on the grid (%u cells); nearest reach (%.0f %.0f %.0f), %.0f from the goal",
-			(unsigned)aNodes.size(), vFrom.x + near.ix * kCell, near.y, vFrom.z + near.iz * kCell, fClosest);
+			(unsigned)aNodes.size(), vOrigin.x + near.ix * kCell, near.y, vOrigin.z + near.iz * kCell, fClosest);
 		sNote = szNote;
 		return false;
 	}
@@ -381,7 +320,7 @@ bool TestBotNav::Search::Impl::Finish(std::vector<PathPoint>& aPath, std::string
 	for (int n = nGoal; n >= 0; n = aNodes[n].nParent)
 	{
 		PathPoint p;
-		p.vPos = LTVector(vFrom.x + aNodes[n].ix * kCell, aNodes[n].y, vFrom.z + aNodes[n].iz * kCell);
+		p.vPos = LTVector(vOrigin.x + aNodes[n].ix * kCell, aNodes[n].y, vOrigin.z + aNodes[n].iz * kCell);
 		p.bJump = aNodes[n].bJump;
 		aRaw.push_back(p);
 	}
