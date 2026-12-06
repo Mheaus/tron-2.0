@@ -23,7 +23,12 @@ const MIN_VISIBLE_FLOORS = 200;
 // AI volumes that a drawn floor holds, as a check of the map.
 const SUPPORT_BELOW = 256, SUPPORT_ABOVE = 64;
 // Floors and walls further than this above or below the AI volumes and the markers are decor, for example a backdrop slab.
-const PLAY_HEIGHT_MARGIN = 2048;
+// The margin is the height span of the AI volumes, from PLAY_HEIGHT_MARGIN_MIN to PLAY_HEIGHT_MARGIN. In a flat level
+// such as m07-04 the coils 2000 units above and below the core then do not cover it.
+const PLAY_HEIGHT_MARGIN = 2048, PLAY_HEIGHT_MARGIN_MIN = 512;
+// Below this share of AI volumes on a physics floor, the map adds the up-facing triangles of the render data.
+// It keeps them only if the share then rises.
+const LOW_FLOOR_SUPPORT = 0.8;
 
 // Floors are a teal ramp, light for low and dark for high. Each colour has contrast on white and on near-black.
 const FLOOR_RAMP = ["#6cc9bf", "#61bcb3", "#55afa6", "#4aa29a", "#3f968e", "#348982", "#287c75", "#1d6f69"];
@@ -74,6 +79,103 @@ function drawableModels(w) {
   return w.models.filter((m) => m.flags !== 2 || !(skyNames.has(m.name) || /sky|occluder|endlessfall|blocker/i.test(m.name)));
 }
 
+// A KeyFramer moves its world model so that the box centre goes to each key position (blind data, KeyData::Copy).
+// Some worlds build the play area at run time from world models kept far away, for example the arenas of m11-01.
+// For a world model outside the play heights, the map draws it also at the first and the last key positions that
+// are inside the play heights: the end of an assemble path or the start of a disassemble path.
+function readKeys(buf, entry) {
+  let p = entry.at;
+  const n = buf.readUInt32LE(p), keys = [];
+  p += 4;
+  for (let i = 0; i < n; i++) {
+    const control = buf.readUInt16LE(p), soundLen = buf[p + 2], commandLen = buf[p + 3];
+    p += 4;
+    const f = Array.from({ length: 8 }, (_, k) => buf.readFloatLE(p + 4 * k));
+    p += 32 + soundLen + commandLen + (control & 1 ? 12 : 0) + (control & 2 ? 12 : 0);
+    keys.push({ pos: f.slice(0, 3), pitchYawRoll: f.slice(3, 6) });
+  }
+  if (p !== entry.at + entry.size) throw new Error(`key data of ${n} keys ends at ${p - entry.at}, the entry has ${entry.size} bytes`);
+  return keys;
+}
+
+function keyframedPlacements(id, w, buf, [yLo, yHi]) {
+  const byName = new Map(w.models.map((m) => [m.name, m]));
+  const placements = new Map();
+  let rotated = 0;
+  for (const o of w.objects) {
+    if (o.cls !== "KeyFramer" || o.props.KeyDataIndex === undefined) continue;
+    const m = byName.get(o.props.ObjectName?.v);
+    const entry = w.blind[Math.trunc(o.props.KeyDataIndex.v)];
+    if (!m || !entry || (m.max[1] >= yLo && m.min[1] <= yHi)) continue;
+    const keys = readKeys(buf, entry);
+    if (!keys.length) continue;
+    const centre = m.min.map((v, i) => (v + m.max[i]) / 2);
+    for (const k of [keys[0], keys.at(-1)]) {
+      if (k.pos[1] < yLo || k.pos[1] > yHi) continue;
+      if (k.pitchYawRoll.some((a) => Math.abs(a) > 1e-4)) { rotated++; continue; }
+      const off = k.pos.map((v, i) => v - centre[i]);
+      const list = placements.get(m.name) ?? [];
+      if (!list.some((q) => q.every((v, i) => Math.abs(v - off[i]) < 1))) list.push(off);
+      placements.set(m.name, list);
+    }
+  }
+  const n = [...placements.values()].reduce((a, l) => a + l.length, 0);
+  if (n) console.error(`${id}: ${n} key positions of ${placements.size} keyframed world models drawn in the play heights`);
+  if (rotated) console.error(`${id}: ${rotated} key positions with a rotation not drawn`);
+  return placements;
+}
+
+// The polygon sources of the map: each drawable model, and each keyframed position of it.
+function polygonSources(w, placements) {
+  const out = [];
+  for (const m of drawableModels(w)) {
+    const i = w.models.indexOf(m);
+    out.push({ key: `${i}`, m, points: m.points });
+    for (const [k, o] of (placements.get(m.name) ?? []).entries()) out.push({ key: `${i}@${k}`, m, points: m.points.map((p) => p.map((v, c) => v + o[c])) });
+  }
+  return out;
+}
+
+const DRAWN_TEXTURE = /invisible|blocker|occluder|sky|\.spr$/i;
+
+// The up-facing triangles of the render blocks, of the main world and of the drawable world models.
+// The render vertices are split per section, so the map welds them by rounded position.
+function renderFloors(w, placements, [yLo, yHi]) {
+  const index = new Map(), points = [], floors = [];
+  const weld = (x, y, z) => {
+    const k = `${Math.round(x)},${Math.round(y)},${Math.round(z)}`;
+    if (!index.has(k)) { index.set(k, points.length); points.push([x, y, z]); }
+    return index.get(k);
+  };
+  const drawnNames = new Set(drawableModels(w).map((m) => m.name));
+  const sets = [{ blocks: w.render.blocks, offsets: [[0, 0, 0]] }];
+  for (const wm of w.render.worldModels) if (drawnNames.has(wm.name)) sets.push({ blocks: wm.blocks, offsets: [[0, 0, 0], ...(placements.get(wm.name) ?? [])] });
+  for (const { blocks, offsets } of sets) for (const b of blocks) {
+    let t = 0;
+    for (const sec of b.sections) {
+      const end = t + sec.tris;
+      if (DRAWN_TEXTURE.test(sec.tex[0])) { t = end; continue; }
+      for (; t < end; t++) {
+        const ids = [0, 1, 2].map((c) => b.indices[t * 3 + c]);
+        const ny = ids.reduce((a, k) => a + b.normals[k * 3 + 1], 0) / 3;
+        if (ny <= FLOOR_MIN_NY) continue;
+        for (const o of offsets) {
+          const pts = ids.map((k) => [0, 1, 2].map((c) => b.positions[k * 3 + c] + o[c]));
+          const y = (pts[0][1] + pts[1][1] + pts[2][1]) / 3;
+          if (y < yLo || y > yHi) continue;
+          const verts = pts.map((p) => weld(...p));
+          if (new Set(verts).size < 3) continue;
+          const area = Math.abs(polyArea2D(pts));
+          if (area < 1) continue;
+          const ys = pts.map((q) => q[1]);
+          floors.push({ key: "render", verts, pts, y, area, yMin: Math.min(...ys), yMax: Math.max(...ys) });
+        }
+      }
+    }
+  }
+  return { floors, points };
+}
+
 function drawnSolid(m, p, withInvisible) {
   const s = m.surfaces[p.surface];
   // The retail physics data keeps floors with SURF_NONEXISTENT and without SURF_SOLID, for example the light cycle
@@ -81,51 +183,74 @@ function drawnSolid(m, p, withInvisible) {
   if (!(s.flags & (SURF_SOLID | SURF_NONEXISTENT)) || s.flags & SURF_SKY) return false;
   if (!withInvisible && s.flags & SURF_INVISIBLE) return false;
   // Sprite textures are effects drawn on a surface, for example a pulsing crack or a noise floor.
-  return !(withInvisible ? /blocker|occluder|sky|\.spr$/i : /invisible|blocker|occluder|sky|\.spr$/i).test(m.textures[s.texture] ?? "");
+  return !(withInvisible ? /blocker|occluder|sky|\.spr$/i : DRAWN_TEXTURE).test(m.textures[s.texture] ?? "");
 }
 
-// The frame of the map: the floors, cut to the AI volumes and the markers with a margin.
-// A few long decor polygons (for example the rail of m04-01) then do not shrink the level.
+// The frame of the map is the played area: the AI volume boxes, the markers near them, and the floors that hold an
+// AI volume or a marker. Long decor (the rail of m04-01, the hull of m10-04) and far floors then do not shrink it.
+// A marker further than FAR_MARKER_MIN, or 4 times the size of the AI volume box, from that box stays out of the frame,
+// for example the start of m11-01 and of m07-04. The map draws it on the frame edge.
+const FAR_MARKER_MIN = 8192, FAR_MARKER_SHARE = 4;
+const FRAME_MARGIN_MIN = 512, FRAME_MARGIN_SHARE = 0.04;
+
+function grow(box, x0, y0, x1 = x0, y1 = y0) {
+  box.minX = Math.min(box.minX, x0); box.minY = Math.min(box.minY, y0); box.maxX = Math.max(box.maxX, x1); box.maxY = Math.max(box.maxY, y1);
+}
+const emptyBox = () => ({ minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity });
+const boxDistance = (b, x, y) => Math.hypot(Math.max(b.minX - x, 0, x - b.maxX), Math.max(b.minY - y, 0, y - b.maxY));
+
+// The box of the AI volumes, and a test for a point far from it.
+function playCore(w) {
+  const vols = w.objects.filter((o) => o.cls.startsWith("AIVolume") && o.props.Dims);
+  const core = emptyBox();
+  for (const o of vols) { const [x, , z] = o.props.Pos.v, [dx, , dz] = o.props.Dims.v; grow(core, x - dx, -z - dz, x + dx, -z + dz); }
+  const reach = Math.max(FAR_MARKER_MIN, FAR_MARKER_SHARE * Math.max(core.maxX - core.minX, core.maxY - core.minY));
+  return { vols, core, isFar: (x, y) => vols.length > 0 && boxDistance(core, x, y) > reach };
+}
+
 function frameBox(w, floors, markers) {
-  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-  for (const f of floors) for (const [x, , z] of f.pts) { minX = Math.min(minX, x); maxX = Math.max(maxX, x); minY = Math.min(minY, -z); maxY = Math.max(maxY, -z); }
-  const pos = w.objects.filter((o) => (o.cls.startsWith("AIVolume") || markerKind(o)) && o.props.Pos).map((o) => o.props.Pos.v);
-  if (pos.length) {
-    const px = pos.map((p) => p[0]), py = pos.map((p) => -p[2]);
-    const [pMinX, pMaxX, pMinY, pMaxY] = [Math.min(...px), Math.max(...px), Math.min(...py), Math.max(...py)];
-    const margin = Math.max(4096, 0.25 * Math.max(pMaxX - pMinX, pMaxY - pMinY));
-    minX = Math.max(minX, pMinX - margin); maxX = Math.min(maxX, pMaxX + margin);
-    minY = Math.max(minY, pMinY - margin); maxY = Math.min(maxY, pMaxY + margin);
+  const { vols, core, isFar } = playCore(w);
+  const inFrame = markers.filter((m) => !isFar(m.x, m.y)), far = markers.filter((m) => isFar(m.x, m.y));
+  const box = { ...core };
+  for (const m of inFrame) grow(box, m.x, m.y);
+  const held = [...vols.map((o) => o.props.Pos.v), ...inFrame.map((m) => [m.x, m.h, -m.y])];
+  for (const f of floors) {
+    if (!held.some(([x, y, z]) => f.yMax >= y - SUPPORT_BELOW && f.yMin <= y + SUPPORT_ABOVE && insidePolygon(f.pts, x, z))) continue;
+    for (const [x, , z] of f.pts) grow(box, x, -z);
   }
-  for (const m of markers) { minX = Math.min(minX, m.x); maxX = Math.max(maxX, m.x); minY = Math.min(minY, m.y); maxY = Math.max(maxY, m.y); }
-  return { minX, minY, maxX, maxY };
+  if (!Number.isFinite(box.minX)) for (const f of floors) for (const [x, , z] of f.pts) grow(box, x, -z);
+  const margin = Math.max(FRAME_MARGIN_MIN, FRAME_MARGIN_SHARE * Math.max(box.maxX - box.minX, box.maxY - box.minY));
+  return { minX: box.minX - margin, minY: box.minY - margin, maxX: box.maxX + margin, maxY: box.maxY + margin, far };
 }
 
 function playHeights(w) {
-  const ys = w.objects.filter((o) => (o.cls.startsWith("AIVolume") || markerKind(o)) && o.props.Pos).map((o) => o.props.Pos.v[1]);
+  const { vols, isFar } = playCore(w);
+  const ys = w.objects.filter((o) => (o.cls.startsWith("AIVolume") || markerKind(o)) && o.props.Pos && !isFar(o.props.Pos.v[0], -o.props.Pos.v[2])).map((o) => o.props.Pos.v[1]);
   if (!ys.length) return [-Infinity, Infinity];
-  return [Math.min(...ys) - PLAY_HEIGHT_MARGIN, Math.max(...ys) + PLAY_HEIGHT_MARGIN];
+  const volYs = vols.map((o) => o.props.Pos.v[1]);
+  const spread = volYs.length ? Math.max(...volYs) - Math.min(...volYs) : PLAY_HEIGHT_MARGIN;
+  const margin = Math.min(PLAY_HEIGHT_MARGIN, Math.max(PLAY_HEIGHT_MARGIN_MIN, spread));
+  return [Math.min(...ys) - margin, Math.max(...ys) + margin];
 }
 
-function collectGeometry(w, withInvisible) {
+function collectGeometry(sources, [yLo, yHi], withInvisible) {
   const floors = [], walls = [];
-  const [yLo, yHi] = playHeights(w);
-  for (const m of drawableModels(w)) {
+  for (const { key, m, points } of sources) {
     for (const p of m.polies) {
       if (p.verts.length < 3 || !drawnSolid(m, p, withInvisible)) continue;
       const ny = m.planes[p.plane][1];
-      const pts = p.verts.map((i) => m.points[i]);
+      const pts = p.verts.map((i) => points[i]);
       if (ny > FLOOR_MIN_NY) {
         const area = Math.abs(polyArea2D(pts));
         if (area < MIN_FLOOR_AREA) continue;
         const y = pts.reduce((s, q) => s + q[1], 0) / pts.length;
         if (y < yLo || y > yHi) continue;
         const ys = pts.map((q) => q[1]);
-        floors.push({ key: `${w.models.indexOf(m)}`, verts: p.verts, pts, y, area, yMin: Math.min(...ys), yMax: Math.max(...ys) });
+        floors.push({ key, verts: p.verts, pts, y, area, yMin: Math.min(...ys), yMax: Math.max(...ys) });
       } else if (Math.abs(ny) < WALL_MAX_NY) {
         const ys = pts.map((q) => q[1]);
         if (Math.max(...ys) - Math.min(...ys) < MIN_WALL_HEIGHT || Math.max(...ys) < yLo || Math.min(...ys) > yHi) continue;
-        walls.push(pts);
+        walls.push({ pts, yMin: Math.min(...ys), yMax: Math.max(...ys) });
       }
     }
   }
@@ -215,10 +340,73 @@ function pathData(loops) {
   return d;
 }
 
-// Walls become 2D segments. Collinear segments on one line merge into intervals.
-function wallSegments(walls, minLength) {
+// A grid of the floor heights in the frame. A wall is drawn only where it stands on a floor or hangs down to one, at
+// most WALL_FLOOR_GAP above the floor, in the cell of the wall or a cell next to it. This drops the walls of the
+// hull and of a funnel that pass far above or far around the played floors.
+const WALL_FLOOR_GAP = 64;
+
+function floorGrid(floors, frame, cell) {
+  const nx = Math.ceil((frame.maxX - frame.minX) / cell) + 1, ny = Math.ceil((frame.maxY - frame.minY) / cell) + 1;
+  const cells = new Map();
+  const mark = (i, j, f) => {
+    if (i < 0 || j < 0 || i >= nx || j >= ny) return;
+    const k = j * nx + i, list = cells.get(k);
+    if (!list) cells.set(k, [[f.yMin, f.yMax]]);
+    else if (!list.some((q) => q[0] <= f.yMin + 16 && q[1] >= f.yMax - 16)) list.push([f.yMin, f.yMax]);
+  };
+  for (const f of floors) {
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (const [x, , z] of f.pts) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, -z); y1 = Math.max(y1, -z); }
+    if (x1 < frame.minX || x0 > frame.maxX || y1 < frame.minY || y0 > frame.maxY) continue;
+    const i0 = Math.floor((x0 - frame.minX) / cell), i1 = Math.floor((x1 - frame.minX) / cell);
+    const j0 = Math.floor((y0 - frame.minY) / cell), j1 = Math.floor((y1 - frame.minY) / cell);
+    let any = false;
+    for (let j = Math.max(0, j0); j <= Math.min(ny - 1, j1); j++) for (let i = Math.max(0, i0); i <= Math.min(nx - 1, i1); i++) {
+      if (insidePolygon(f.pts, frame.minX + (i + 0.5) * cell, -(frame.minY + (j + 0.5) * cell))) { mark(i, j, f); any = true; }
+    }
+    if (!any) mark(Math.floor(((x0 + x1) / 2 - frame.minX) / cell), Math.floor(((y0 + y1) / 2 - frame.minY) / cell), f);
+  }
+  const standsOnFloor = (x, y, yMin, yMax) => {
+    const i = Math.floor((x - frame.minX) / cell), j = Math.floor((y - frame.minY) / cell);
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+      const list = cells.get((j + dj) * nx + i + di);
+      if (i + di >= 0 && i + di < nx && list?.some(([lo, hi]) => hi >= yMin - WALL_FLOOR_GAP && lo <= yMax)) return true;
+    }
+    return false;
+  };
+  return { standsOnFloor, cell };
+}
+
+// Liang-Barsky: the part of the segment inside the frame, or null.
+function clipToFrame([ax, ay], [bx, by], f) {
+  let t0 = 0, t1 = 1;
+  const dx = bx - ax, dy = by - ay;
+  for (const [p, q] of [[-dx, ax - f.minX], [dx, f.maxX - ax], [-dy, ay - f.minY], [dy, f.maxY - ay]]) {
+    if (p === 0) { if (q < 0) return null; continue; }
+    const t = q / p;
+    if (p < 0) { if (t > t1) return null; t0 = Math.max(t0, t); } else { if (t < t0) return null; t1 = Math.min(t1, t); }
+  }
+  return [[ax + t0 * dx, ay + t0 * dy], [ax + t1 * dx, ay + t1 * dy]];
+}
+
+// Walls become 2D segments, clipped to the frame and to the floor grid. Segments on one line merge into intervals.
+// The line key rounds the offset to the merge tolerance (about one pixel), so the two faces of a thin wall merge.
+function wallSegments(walls, minLength, tolerance, frame, grid) {
   const lines = new Map();
-  for (const pts of walls) {
+  const add = (a, b) => {
+    let ang = Math.atan2(b[1] - a[1], b[0] - a[0]);
+    if (ang < 0) ang += Math.PI;
+    if (ang >= Math.PI) ang -= Math.PI;
+    const ux = Math.cos(ang), uy = Math.sin(ang);
+    const off = -uy * a[0] + ux * a[1];
+    const qOff = Math.round(off / tolerance);
+    const key = `${Math.round(ang * 180)},${qOff}`;
+    let t0 = ux * a[0] + uy * a[1], t1 = ux * b[0] + uy * b[1];
+    if (t0 > t1) [t0, t1] = [t1, t0];
+    if (!lines.has(key)) lines.set(key, { ux, uy, off: qOff * tolerance, iv: [] });
+    lines.get(key).iv.push([t0, t1]);
+  };
+  for (const { pts, yMin, yMax } of walls) {
     const xs = pts.map((p) => [p[0], -p[2]]);
     let best = null, len = 0;
     for (let i = 0; i < xs.length; i++) for (let j = i + 1; j < xs.length; j++) {
@@ -226,17 +414,22 @@ function wallSegments(walls, minLength) {
       if (l > len) { len = l; best = [xs[i], xs[j]]; }
     }
     if (len < minLength) continue;
-    let [a, b] = best;
-    let ang = Math.atan2(b[1] - a[1], b[0] - a[0]);
-    if (ang < 0) ang += Math.PI;
-    if (ang >= Math.PI) ang -= Math.PI;
-    const ux = Math.cos(ang), uy = Math.sin(ang);
-    const off = -uy * a[0] + ux * a[1];
-    const key = `${Math.round(ang * 180)},${Math.round(off / 4)}`;
-    let t0 = ux * a[0] + uy * a[1], t1 = ux * b[0] + uy * b[1];
-    if (t0 > t1) [t0, t1] = [t1, t0];
-    if (!lines.has(key)) lines.set(key, { ux, uy, off, iv: [] });
-    lines.get(key).iv.push([t0, t1]);
+    const clipped = clipToFrame(best[0], best[1], frame);
+    if (!clipped) continue;
+    const [a, b] = clipped;
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const n = Math.max(1, Math.ceil(l / (grid.cell / 2)));
+    let runStart = null;
+    for (let k = 0; k <= n; k++) {
+      const t = k / n, x = a[0] + t * (b[0] - a[0]), y = a[1] + t * (b[1] - a[1]);
+      const on = grid.standsOnFloor(x, y, yMin, yMax);
+      if (on && runStart === null) runStart = t;
+      if ((!on || k === n) && runStart !== null) {
+        const tEnd = on ? t : (k - 1) / n;
+        if ((tEnd - runStart) * l >= minLength) add([a[0] + runStart * (b[0] - a[0]), a[1] + runStart * (b[1] - a[1])], [a[0] + tEnd * (b[0] - a[0]), a[1] + tEnd * (b[1] - a[1])]);
+        runStart = null;
+      }
+    }
   }
   const segs = [];
   for (const { ux, uy, off, iv } of lines.values()) {
@@ -244,7 +437,7 @@ function wallSegments(walls, minLength) {
     let cur = null;
     const flush = () => { if (cur && cur[1] - cur[0] >= minLength) segs.push([cur[0] * ux - off * uy, cur[0] * uy + off * ux, cur[1] * ux - off * uy, cur[1] * uy + off * ux].map(Math.round)); };
     for (const s of iv) {
-      if (cur && s[0] <= cur[1] + 2) cur[1] = Math.max(cur[1], s[1]);
+      if (cur && s[0] <= cur[1] + tolerance) cur[1] = Math.max(cur[1], s[1]);
       else { flush(); cur = [...s]; }
     }
     flush();
@@ -317,7 +510,16 @@ function markerShape(m, r) {
   else if (shape === "diamond") shapeSvg = `<path d="M${m.x} ${m.y - r}l${r} ${r}l${-r} ${r}l${-r} ${-r}z" ${a}>${t}</path>`;
   else if (shape === "triangle") shapeSvg = `<path d="M${m.x} ${m.y - r}l${r} ${2 * r}h${-2 * r}z" ${a}>${t}</path>`;
   else shapeSvg = `<circle cx="${m.x}" cy="${m.y}" r="${r}" ${a}>${t}</circle>`;
-  return `${shapeSvg}<text x="${m.x + r * 1.3}" y="${m.y + r * 0.5}">${m.tag}</text>`;
+  const d = m.pointer && Math.hypot(...m.pointer);
+  const pointer = d ? `<path fill="none" stroke="${color}" stroke-width="${r / 3}" stroke-dasharray="${r / 2}" d="M${m.x} ${m.y}l${Math.round((m.pointer[0] / d) * r * 4)} ${Math.round((m.pointer[1] / d) * r * 4)}"/>` : "";
+  return `${pointer}${shapeSvg}<text x="${m.x + r * 1.3}" y="${m.y + r * 0.5}">${m.tag}</text>`;
+}
+
+// A marker outside the frame is drawn on the frame edge, with a line that points to its real position.
+function pinToView(m, f) {
+  if (!f.far.includes(m)) return m;
+  const x = Math.min(Math.max(m.x, f.minX), f.maxX), y = Math.min(Math.max(m.y, f.minY), f.maxY);
+  return { ...m, x, y, pointer: [m.x - x, m.y - y], label: `${m.label}, hors cadre à ${Math.round(Math.hypot(m.x - x, m.y - y))} unités` };
 }
 
 function niceScale(span) {
@@ -327,16 +529,35 @@ function niceScale(span) {
   return pow;
 }
 
-function render(id, w, opts) {
+function render(id, w, buf, opts) {
   const points = supportPoints(w);
-  let geometry = collectGeometry(w, false);
+  const heights = playHeights(w);
+  const placements = keyframedPlacements(id, w, buf, heights);
+  const sources = polygonSources(w, placements);
+  let geometry = collectGeometry(sources, heights, false);
   const invisibleFloors = geometry.floors.length < MIN_VISIBLE_FLOORS;
   if (invisibleFloors) {
     console.error(`${id}: ${geometry.floors.length} visible floors, the map also draws the invisible solid floors`);
-    geometry = collectGeometry(w, true);
+    geometry = collectGeometry(sources, heights, true);
   }
-  const { floors, walls } = geometry;
-  const support = floorSupport(floors, points);
+  const { walls } = geometry;
+  let floors = geometry.floors;
+  // If no drawn floor holds the start, the map adds the invisible solid floors that hold it (the start pad of m11-01).
+  const startPoint = points.find((q) => q.start);
+  if (!invisibleFloors && startPoint && !hasFloorUnder(floors, startPoint.p)) {
+    const under = collectGeometry(sources, heights, true).floors.filter((f) => hasFloorUnder([f], startPoint.p));
+    if (under.length) { console.error(`${id}: no visible floor holds the start, the map adds ${under.length} invisible floors under it`); floors = [...floors, ...under]; }
+  }
+  let support = floorSupport(floors, points);
+  const physicsSupport = support;
+  let renderFloorCount = 0, renderPoints = [];
+  if (support.share < LOW_FLOOR_SUPPORT) {
+    const extra = renderFloors(w, placements, heights);
+    const withRender = floorSupport([...floors, ...extra.floors], points);
+    const keep = withRender.share > support.share;
+    console.error(`${id}: physics floors hold ${support.held}/${support.volumes} AI volumes, with ${extra.floors.length} render triangles ${withRender.held}/${withRender.volumes}: ${keep ? "the map adds the render floors" : "the map keeps the physics floors only"}`);
+    if (keep) { floors = [...floors, ...extra.floors]; support = withRender; renderFloorCount = extra.floors.length; renderPoints = extra.points; }
+  }
   const edges = heightBands(floors, FLOOR_RAMP.length);
   const nBands = Math.max(1, edges.length - 1);
   const byBand = Array.from({ length: nBands }, () => new Map());
@@ -345,20 +566,30 @@ function render(id, w, opts) {
     if (!byBand[b].has(f.key)) byBand[b].set(f.key, []);
     byBand[b].get(f.key).push(f.verts);
   }
-  const modelPoints = (key) => w.models[Number(key)].points;
-  const bandPaths = byBand.map((models) => {
-    const loops = [];
-    for (const [key, polys] of models) for (const l of unionLoops(polys, modelPoints(key))) { const q = simplifyLoop(l); if (q) loops.push(q); }
-    return pathData(loops);
-  });
+  const sourcePoints = new Map(sources.map((s) => [s.key, s.points]));
+  sourcePoints.set("render", renderPoints);
+  const modelPoints = (key) => sourcePoints.get(key);
   const markers = markersOf(w);
-  const { minX, minY, maxX, maxY } = frameBox(w, floors, markers);
+  const frame = frameBox(w, floors, markers);
+  const { minX, minY, maxX, maxY } = frame;
   const span = Math.max(maxX - minX, maxY - minY);
   const pad = Math.round(span * 0.03);
+  const view = { minX: minX - pad, minY: minY - pad, maxX: maxX + pad, maxY: maxY + pad };
+  const loopInView = (q) => q.some(([x, y]) => x >= view.minX && x <= view.maxX && y >= view.minY && y <= view.maxY) ||
+    (Math.min(...q.map((p) => p[0])) < view.maxX && Math.max(...q.map((p) => p[0])) > view.minX && Math.min(...q.map((p) => p[1])) < view.maxY && Math.max(...q.map((p) => p[1])) > view.minY);
+  const bandPaths = byBand.map((models) => {
+    const loops = [];
+    for (const [key, polys] of models) for (const l of unionLoops(polys, modelPoints(key))) { const q = simplifyLoop(l); if (q && loopInView(q)) loops.push(q); }
+    return pathData(loops);
+  });
+  if (frame.far.length) console.error(`${id}: ${frame.far.map((m) => m.tag).join(", ")} far from the AI volumes, drawn on the frame edge`);
   const scaleLen = niceScale(maxX - minX);
   const vb = [Math.floor(minX - pad), Math.floor(minY - pad), Math.ceil(maxX - minX + 2 * pad), Math.ceil(maxY - minY + 2 * pad + span * 0.06)];
   const sw = Math.max(2, Math.round(span / 900));
-  const segs = wallSegments(walls, opts.minWall);
+  // One pixel of the 1200-pixel-wide image, in world units.
+  const pixel = (view.maxX - view.minX) / 1200;
+  const grid = floorGrid(floors, view, Math.max(64, span / 400));
+  const segs = wallSegments(walls, Math.max(opts.minWall, opts.minWallPixels * pixel), Math.max(4, pixel), view, grid);
   const wallD = segs.map(([x1, y1, x2, y2]) => `M${x1} ${y1}l${x2 - x1} ${y2 - y1}`).join("");
   const vols = aiVolumes(w);
   const r = Math.max(8, Math.round(span / 140));
@@ -372,23 +603,23 @@ function render(id, w, opts) {
     `</g>`,
     opts.aiVolumes ? `<g fill="none" stroke="${AI_VOLUME_COLOR}" stroke-width="${sw / 2}" stroke-opacity="0.8">${vols.map((v) => `<rect x="${v[0]}" y="${v[1]}" width="${v[2]}" height="${v[3]}"/>`).join("")}</g>` : "",
     `<path fill="none" stroke="${WALL_COLOR}" stroke-width="${sw}" stroke-linecap="round" d="${wallD}"/>`,
-    `<g font-family="sans-serif" font-weight="bold" font-size="${Math.round(r * 1.5)}" fill="#1f2937" stroke="#ffffff" stroke-width="${r / 3}" paint-order="stroke">${markers.map((m) => markerShape(m, r)).join("")}</g>`,
+    `<g font-family="sans-serif" font-weight="bold" font-size="${Math.round(r * 1.5)}" fill="#1f2937" stroke="#ffffff" stroke-width="${r / 3}" paint-order="stroke">${markers.map((m) => markerShape(pinToView(m, frame), r)).join("")}</g>`,
     `<g fill="${WALL_COLOR}" stroke="${WALL_COLOR}" font-family="sans-serif" font-size="${fs}"><path stroke-width="${sw * 2}" fill="none" d="M${sx} ${sy - fs / 2}v${fs / 2}h${scaleLen}v${-fs / 2}"/><text stroke="none" x="${sx + scaleLen + fs / 2}" y="${sy}">${scaleLen} unités</text></g>`,
     `</svg>`,
   ].join("\n");
-  return { svg, invisibleFloors, support, edges, segs: segs.length, floors: floors.length, vols: vols.length, markers, bounds: { minX: Math.round(minX), maxX: Math.round(maxX), minZ: Math.round(-maxY), maxZ: Math.round(-minY), minY: edges[0], maxY: edges.at(-1) }, scaleLen };
+  return { svg, invisibleFloors, support, physicsSupport, renderFloorCount, placed: sources.length - drawableModels(w).length, edges, segs: segs.length, floors: floors.length, vols: vols.length, markers, bounds: { minX: Math.round(minX), maxX: Math.round(maxX), minZ: Math.round(-maxY), maxZ: Math.round(-minY), minY: edges[0], maxY: edges.at(-1) }, scaleLen };
 }
 
 function mapWorld(id) {
   const found = findRetailWorld(gameDir, id);
   if (!found) throw new Error(`${id}: not found in ${gameDir}`);
-  const w = readWorld(found.data);
+  const w = readWorld(found.data, { renderGeometry: true });
   const bad = w.sections.filter((s) => !s.ok);
   if (bad.length) throw new Error(`${id}: sections out of place: ${bad.map((s) => s.name).join(", ")}`);
-  const tries = [{ minWall: MIN_WALL_LENGTH, aiVolumes: true }, { minWall: MIN_WALL_LENGTH * 2, aiVolumes: true }, { minWall: MIN_WALL_LENGTH * 4, aiVolumes: true }, { minWall: MIN_WALL_LENGTH * 4, aiVolumes: false }];
+  const tries = [{ minWall: MIN_WALL_LENGTH, minWallPixels: 2, aiVolumes: true }, { minWall: MIN_WALL_LENGTH * 2, minWallPixels: 4, aiVolumes: true }, { minWall: MIN_WALL_LENGTH * 4, minWallPixels: 8, aiVolumes: true }, { minWall: MIN_WALL_LENGTH * 4, minWallPixels: 8, aiVolumes: false }];
   let res, used;
   for (const t of tries) {
-    res = render(id, w, t);
+    res = render(id, w, found.data, t);
     used = t;
     if (Buffer.byteLength(res.svg) <= MAX_BYTES) break;
     console.error(`${id}: ${Buffer.byteLength(res.svg)} bytes with walls of ${t.minWall} or more${t.aiVolumes ? "" : " and no AI volume"}, over ${MAX_BYTES}`);
@@ -400,7 +631,7 @@ function mapWorld(id) {
   for (const m of res.markers) counts[m.kind] = (counts[m.kind] ?? 0) + 1;
   return {
     id, map: file, source: found.file.split("/").pop(), size: Buffer.byteLength(res.svg), bounds: res.bounds, heights: res.edges,
-    scaleBar: res.scaleLen, invisibleFloors: res.invisibleFloors, floorSupport: { ...res.support, share: Math.round(res.support.share * 100) / 100 }, wallMinLength: used.minWall, aiVolumes: used.aiVolumes ? res.vols : 0, floorPolygons: res.floors, wallSegments: res.segs, counts,
+    scaleBar: res.scaleLen, invisibleFloors: res.invisibleFloors, floorSupport: { ...res.support, share: Math.round(res.support.share * 100) / 100 }, physicsFloorShare: Math.round(res.physicsSupport.share * 100) / 100, renderFloorTriangles: res.renderFloorCount, keyframedPlacements: res.placed, wallMinLength: used.minWall, aiVolumes: used.aiVolumes ? res.vols : 0, floorPolygons: res.floors, wallSegments: res.segs, counts,
     markers: res.markers.map(({ kind, tag, label, x, y, h }) => ({ tag, kind, label, x, z: -y, y: h })),
   };
 }
