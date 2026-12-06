@@ -21,6 +21,7 @@ repository), unless `--rez` or `@rez` gives another folder.
 | `box-ic.txt` | Our box world (`box-arena.json`: one room, one AI volume) | An IC walks on our AI volume, hurts the player, and the bot kills it |
 | `m02-03-arena.txt` | m02-03, derived (`m02-03-arena.json`) | The bot fights ICs from the level templates and the Finders of the level at the cover of the courtyard |
 | `m01-02-corridor.txt` | m01-02, derived (`m01-02-corridor.json`) | The bot walks the corridors on the AI path, and fights an IC in a corridor |
+| `perm-bins.txt` | m02-02, derived (`perm-bins.json`: `ArchiveBin01` and `ArchiveBin02`) | The bot downloads permission set 4 once, then skips it, skips set 3 after `give pset 3`, and skips the set 3 item of an item window |
 | `lc-arena.txt` | m02-01, derived (`lc-arena.json`: the grid of race 1 with its powerups and speed zones) | The bot rides 60 s against two wandering AI riders (race 1 templates) |
 | `lc-chasers.txt` | the same | Three rides against three aggressive riders (race 2 templates), each from a fresh start: a measure of the light cycle AI of the bot (time on the cycle, crashes) |
 
