@@ -497,6 +497,7 @@ class CAI : public CCharacter, public IAISensing
 
 		virtual void HandleTeleport(const LTVector& vPos);
 		virtual void HandleTeleport(TeleportPoint* pTeleportPoint);
+		virtual void UpdateTeleport();
 		virtual void HandleDamage(const DamageStruct& damage);
 		virtual void HandleTouch(HOBJECT hObj);
 		virtual void HandleModelString(ArgList* pArgList);
@@ -745,6 +746,7 @@ class CAI : public CCharacter, public IAISensing
 		HMODELANIM	m_hHintAnim;
 		LTBOOL		m_bUseMovementEncoding;
 		LTBOOL		m_bTimeToUpdate;
+		LTBOOL		m_bTeleportSeenByUpdate;
 		uint32		m_dwBaseValidVolumeTypes;
 		uint32		m_dwCurValidVolumeTypes;
 

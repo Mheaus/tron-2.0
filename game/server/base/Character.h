@@ -408,7 +408,7 @@ class CCharacter : public GameBase, public IHitBoxUser, public IPlayerTrackerRec
 		virtual void	HandleAttach() {}
 		virtual void	HandleDetach() {}
 
-		void			UpdateTeleport( );
+		virtual void	UpdateTeleport( );
 		virtual void	HandleTeleport(const LTVector& vPos) { };
 		virtual void	HandleTeleport(TeleportPoint* pTeleportPoint) {}
 

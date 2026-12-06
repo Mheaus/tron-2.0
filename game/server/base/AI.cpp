@@ -712,6 +712,7 @@ CAI::CAI() : CCharacter()
 	m_hHintAnim = INVALID_MODEL_ANIM;
 	m_bUseMovementEncoding = LTFALSE;
 	m_bTimeToUpdate = LTFALSE;
+	m_bTeleportSeenByUpdate = LTFALSE;
 
 	m_pAIMovement = debug_new( CAIMovement );
 
@@ -3838,6 +3839,32 @@ void CAI::Update()
 	// Post update
 
 	TIME(PostUpdate());
+
+	m_bTeleportSeenByUpdate = ( m_eTeleportTriggerState != eTeleporTriggerStateNone );
+}
+
+// ----------------------------------------------------------------------- //
+//
+//	ROUTINE:	CAI::UpdateTeleport()
+//
+//	PURPOSE:	Do a queued teleport after the AI update that follows it
+//
+// ----------------------------------------------------------------------- //
+
+void CAI::UpdateTeleport()
+{
+	// Port change: the engine sends MID_TRANSFORMHINT before MID_UPDATE. With movement
+	// encoding, Update() runs from the hint. If a frame is shorter than c_fUpdateDelta,
+	// a teleport can start before the goals of the same command batch. Retail has the
+	// same order. Wait for one Update() after the message.
+
+	if( !m_bTeleportSeenByUpdate )
+	{
+		return;
+	}
+
+	CCharacter::UpdateTeleport();
+	m_bTeleportSeenByUpdate = LTFALSE;
 }
 
 // ----------------------------------------------------------------------- //
