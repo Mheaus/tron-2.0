@@ -383,8 +383,12 @@ float CTronPlayerMgr::GetJumpVelocity(float fJumpVel, float fSuperJumpVel)
 	if(g_pSubroutineMgr->IsUtilitySubroutineActive("YAmp"))
 	{
 		float fDelta = fSuperJumpVel - fJumpVel;
-		
-		// Check the state of it
+
+		// Retail 100a66a0: a corrupt YAmp gives half the extra jump.
+		const PlayerSubroutine *pYAmp = g_pSubroutineMgr->FindInstalledSubroutine("YAmp");
+		if (pYAmp && pYAmp->eState == SUBSTATE_CORRUPT)
+			fDelta *= 0.5f;
+
 		switch(g_pSubroutineMgr->GetActiveSubroutineVersion("YAmp"))
 		{
 			case VERSION_ALPHA:
@@ -397,7 +401,7 @@ float CTronPlayerMgr::GetJumpVelocity(float fJumpVel, float fSuperJumpVel)
 			}
 			case VERSION_GOLD:
 			{
-				return(fSuperJumpVel);
+				return(fJumpVel + fDelta);
 			}
 			default:
 				break;
