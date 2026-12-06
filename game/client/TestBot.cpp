@@ -90,6 +90,7 @@ namespace
 	const float kLedgeMax			= 200.0f;	// a dry run that ends under its point by more than a step and less than this ends at a ledge
 	const float kPushDist			= 160.0f;	// the player this far from the line of the leg, on the ground, left the plan
 	const float kDropSlow			= 40.0f;	// the walk does not run with a drop this near
+	const float kTurnSlow			= 96.0f;	// and a turn this near
 	const float kPerceptLogEvery	= 60.0f;	// game seconds between two perception log lines
 	const float kMapCheckEvery		= 0.25f;	// game seconds between two checks of the grid path ahead against the map
 	const float kMapCheckAhead		= 384.0f;
@@ -158,6 +159,16 @@ namespace
 	bool Contains(const std::string& sText, const std::string& sPart)
 	{
 		return Lower(sText).find(Lower(sPart)) != std::string::npos;
+	}
+
+	// True if the way turns by more than 30 degrees at the point w.
+	bool IsTurn(const LTVector& vFrom, const LTVector& w, const LTVector& vNext)
+	{
+		LTVector vIn = w - vFrom, vOut = vNext - w;
+		vIn.y = vOut.y = 0.0f;
+		float fIn = vIn.Mag(), fOut = vOut.Mag();
+		if (fIn < 1.0f || fOut < 1.0f) return false;
+		return vIn.Dot(vOut) < 0.866f * fIn * fOut;
 	}
 
 	bool IsNumber(const std::string& s)
@@ -1767,9 +1778,11 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 	else if (!bBackingUp && !bStopAtEdge) Hold(COMMAND_ID_FORWARD);
 	// The run key inverts the "Always run" option of the profile. With "speed walk" (the default), the bot
 	// holds it as the first scripts were made: with "Always run" on, the player walks.
-	// Beside a drop (a narrow ledge), the bot walks: a run carries the player past a turn and off the ledge. A jump keeps the run.
+	// Before a turn beside a drop (a narrow ledge), the bot walks: a run carries the player past the turn and off the ledge.
+	// A jump keeps the run. A straight way keeps it too: a walk makes the player an easy target.
 	bool bDropWalk = false;
-	if (m_bRun && bOnGround && !point.bJump && !(move.nNext + 1 < move.aPoints.size() && move.aPoints[move.nNext + 1].bJump))
+	if (m_bRun && bOnGround && !point.bJump && move.nNext + 1 < move.aPoints.size() && !move.aPoints[move.nNext + 1].bJump
+		&& fDist < kTurnSlow && IsTurn(vPos, w, move.aPoints[move.nNext + 1].vPos))
 	{
 		float fLanding = 0.0f;
 		float fDrop = TestBotPercept::DropNear(LTVector(vPos.x, fFeet, vPos.z), kDropSlow, &fLanding);
@@ -3327,6 +3340,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 				g_pDecision->Choose(MAX_DECISION_CHOICES);
 			}
 			else if (fNow - cmd.fStageTime < 0.5f) return kRunning;
+			TestBotPercept::MarkWorldChanged();
 			sResult = "activated " + (cmd.sTarget.empty() ? std::string("the target") : cmd.sTarget) + (cmd.sValue.empty() ? "" : " (" + cmd.sValue + ")") + UseGainText(cmd) + cmd.sSkipped
 				+ (cmd.nApproach > 0 ? ";" + PoseText(cmd) : "");
 			return kOk;
@@ -3340,7 +3354,6 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 				{
 					cmd.nPresses++;
 					cmd.nStage = 2;
-			TestBotPercept::MarkWorldChanged();
 					cmd.fStageTime = fNow;
 					return kRunning;
 				}

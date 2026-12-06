@@ -181,8 +181,9 @@ line each 60 s with the longest frame of sensing.
   volume is near (after a fall beside a ledge, the ledge volume was the start). The dry run adds a jump where the box
   ends under a point by more than a step and less than 200 (a ledge beside the point), or blocks the leg if the ledge is
   higher than the climb. A jump that failed twice, or a jump up higher than the climb from its take-off, excludes its link.
-- **Ledges.** With `speed run`, the walk does not run where the map has a drop of more than 40 within 40 units, except
-  before a jump (`walk, not run, at (...): a drop of <n> beside the way`). A point over a step is reached only on the
+- **Ledges.** With `speed run`, the walk does not run within 96 units of a turn of more than 30 degrees where the map has
+  a drop of more than 40 within 40 units, except before a jump (`walk, not run, at (...): a drop of <n> beside the way`).
+  On a straight way it runs: a walk makes the player an easy target. A point over a step is reached only on the
   ground, and a jump that lands within 48 of its point, at its height or over it, has reached it.
 
 A trigger sends its commands with the player as sender: the bot reads the trigger as the owner of the
