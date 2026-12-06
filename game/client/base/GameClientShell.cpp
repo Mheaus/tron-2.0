@@ -4054,11 +4054,12 @@ void CGameClientShell::RestoreMusic()
 
 			m_Music.RestoreMusicState(musicState);
 		}
-		else if (m_Music.IsLevelInitialized() && g_pLTClient->IsConnected())
+		else if (m_Music.IsLevelInitialized() && g_pLTClient->IsConnected() && !IsMultiplayerGame())
 		{
-			// A world without a music control file has no music (retail m06-02).
+			// A single player world without a music control file has no music (retail m06-02, FIN).
 			// Without this, the music of the menu or of a level before a load keeps playing.
-			// Retail gets the same silence by accident: see CMusicMgr::SetMood on the server.
+			// Retail gets the same silence from the zero intensity of CMusicMgr::SetMood on the server.
+			// Multiplayer has no server music: there, retail keeps the menu music (DiscArena01).
 			g_pLTClient->CPrint("Music: the world has no MusicControlFile, so the music of %s stops.", m_Music.GetMusicState()->szControlFile);
 			m_Music.Stop(LTDMEnactImmediately);
 			m_Music.TermLevel();
