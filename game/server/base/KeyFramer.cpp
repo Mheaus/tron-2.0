@@ -2585,3 +2585,8 @@ void KeyFramer::Load(ILTMessage_Read *pMsg, uint32 dwLoadFlags)
 		m_bPausedOnLoad = LTTRUE;
 	}
 }
+const char* KeyFramer::GetObjectNames() const
+{
+	const char* pNames = m_hstrObjectName ? g_pLTServer->GetStringData(m_hstrObjectName) : LTNULL;
+	return pNames ? pNames : "";
+}

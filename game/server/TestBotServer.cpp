@@ -23,6 +23,8 @@
 #include "Door.h"
 #include "TestBotSandbox.h"
 #include "ArchiveBin.h"
+#include "KeyFramer.h"
+#include <set>
 #include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -702,6 +704,53 @@ namespace
 						GetName(hObj).empty() ? "-" : GetName(hObj).c_str(), vPos.x, vPos.y, vPos.z, vDims.x, vDims.y, vDims.z, nA, nB);
 				}
 			}
+			SendReply(hClient, nId, true, LTNULL, sOut);
+			return;
+		}
+		if (sVerb == "staticwm")
+		{
+			// The world models that never move: class WorldModel and no key framer moves them. A crate, a rail or a glass
+			// pane at mid height blocks the walk as a wall does. One line each: "<name> x y z dx dy dz".
+			static HCLASS s_hKeyFramer = g_pLTServer->GetClass("KeyFramer");
+			std::set<HOBJECT> moved;
+			for (int nList = 0; nList < 2; ++nList)
+			{
+				HOBJECT hObj = LTNULL;
+				while ((hObj = (nList == 0 ? g_pLTServer->GetNextObject(hObj) : g_pLTServer->GetNextInactiveObject(hObj))) != LTNULL)
+				{
+					if (!s_hKeyFramer || !g_pLTServer->IsKindOf(g_pLTServer->GetObjectClass(hObj), s_hKeyFramer)) continue;
+					ConParse parse;
+					parse.Init(((KeyFramer*)g_pLTServer->HandleToObject(hObj))->GetObjectNames());
+					while (g_pCommonLT->Parse(&parse) == LT_OK)
+					{
+						if (parse.m_nArgs < 1 || !parse.m_Args[0]) continue;
+						ObjArray<HOBJECT, MAX_OBJECT_ARRAY_SIZE> objArray;
+						g_pLTServer->FindNamedObjects(parse.m_Args[0], objArray);
+						for (uint32 i = 0; i < objArray.NumObjects(); ++i) moved.insert(objArray.GetObject(i));
+					}
+				}
+			}
+			int nCount = 0;
+			for (int nList = 0; nList < 2; ++nList)
+			{
+				HOBJECT hObj = LTNULL;
+				while ((hObj = (nList == 0 ? g_pLTServer->GetNextObject(hObj) : g_pLTServer->GetNextInactiveObject(hObj))) != LTNULL)
+				{
+					uint32 nType = OT_NORMAL;
+					g_pCommonLT->GetObjectType(hObj, &nType);
+					if (nType != OT_WORLDMODEL || GetClass(hObj) != "WorldModel" || moved.count(hObj)) continue;
+					uint32 dwFlags = 0;
+					g_pCommonLT->GetObjectFlags(hObj, OFT_Flags, dwFlags);
+					if (!(dwFlags & FLAG_SOLID)) continue;
+					if (sOut.size() > kTestBotMaxText - 128) break;
+					LTVector vPos, vDims;
+					g_pLTServer->GetObjectPos(hObj, &vPos);
+					g_pPhysicsLT->GetObjectDims(hObj, &vDims);
+					AppendF(sOut, "%s %.1f %.1f %.1f %.1f %.1f %.1f\n", GetName(hObj).empty() ? "-" : GetName(hObj).c_str(), vPos.x, vPos.y, vPos.z, vDims.x, vDims.y, vDims.z);
+					++nCount;
+				}
+			}
+			AppendF(sOut, "count %d, moved by a key framer %d\n", nCount, (int)moved.size());
 			SendReply(hClient, nId, true, LTNULL, sOut);
 			return;
 		}

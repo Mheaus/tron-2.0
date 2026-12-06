@@ -81,6 +81,9 @@ class KeyFramer : public GameBase
 		KeyFramer();
 		virtual ~KeyFramer();
 
+		// The test bot reads the names of the objects that the key framer moves ("name1;name2").
+		const char*	GetObjectNames() const;
+
 	protected :
 
 		enum		KFDirection { KFD_FORWARD, KFD_BACKWARD };
