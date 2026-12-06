@@ -1326,8 +1326,8 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 				if (nAddedJumps) sServerNote += Format("; %d jumps added by the dry run", nAddedJumps);
 			}
 		}
-		// A world model that never moves can still turn off: a level turns a force field off with a message. With no
-		// other AI path, the walk tries the links at these world models, as it tries a door.
+		// The player can pass a world model that never moves: in m01-01, the player walks through FF10. With no other
+		// AI path, the walk tries the links at these world models, as it tries a door.
 		if (!pReply->bOk && !move.aFixedExcluded.empty() && !move.bFixedAsDoor)
 		{
 			std::string sLinks;
