@@ -5,7 +5,7 @@
 // usage: testbot-summary.mjs <out dir>...
 //
 // Columns: result, game time at the end, deaths, path failures, grid fallbacks, hits on walks (count and health),
-// fights (count and health lost), the end reasons of the guard fights, cycle crashes and wins, the use and download lines that
+// fights (count and health lost), the end reasons of the guard fights, cycle crashes, rides and wins (no crash, then each `wait-for object <rider> gone` line before the next ride is ok), the use and download lines that
 // activated and how many of them did it on the first approach (no new stand, no failed pose), and the failed lines.
 import { existsSync, readFileSync } from "node:fs";
 
@@ -34,6 +34,12 @@ function summarize(dir) {
   const rides = drv.match(/^\[[\d.]+\] s\S+ ride(-route)? .*-> .*$/gm) || [];
   s.crashes = rides.filter((l) => /-> fail the cycle crashed/.test(l)).length;
   s.rides = rides.length;
+  // A win: a ride without a crash, then each "wait-for object <rider> gone" line before the next ride is ok.
+  s.wins = 0;
+  for (const part of drv.split(/^(?=\[[\d.]+\] s\S+ ride(?:-route)? )/m).slice(1)) {
+    const gone = part.match(/^\[[\d.]+\] s\S+ \??wait-for object \S+ gone .*$/gm) || [];
+    if (!/^[^\n]*-> fail/.test(part) && gone.length && gone.every((l) => /-> ok/.test(l))) s.wins++;
+  }
   const fails = [...drv.matchAll(/^\[[\d.]+\] (s\S+) .*?-> fail (.*)$/gm)].map((m) => `${m[1]}: ${m[2].slice(0, 70)}`);
   // A use is on the first approach if its command id logs no new stand of the aim sweep and no failed pose.
   const uses = new Map();
@@ -58,7 +64,7 @@ if (!dirs.length) {
   process.exit(2);
 }
 const rows = dirs.map((d) => summarize(d.replace(/\/$/, "").replace(/\.drv$/, "")));
-const cols = ["run", "result", "time", "deaths", "pathFails", "fallbacks", "walkHits", "walkHealth", "fights", "fightHealth", "shooterWalks", "crashes", "rides", "uses", "firstApproach", "fails", "guard"];
+const cols = ["run", "result", "time", "deaths", "pathFails", "fallbacks", "walkHits", "walkHealth", "fights", "fightHealth", "shooterWalks", "crashes", "rides", "wins", "uses", "firstApproach", "fails", "guard"];
 console.log("| " + cols.join(" | ") + " |");
 console.log("|" + cols.map(() => "---").join("|") + "|");
 for (const r of rows) console.log("| " + cols.map((c) => r[c]).join(" | ") + " |");
