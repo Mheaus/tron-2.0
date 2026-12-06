@@ -711,6 +711,12 @@ class CAI : public CCharacter, public IAISensing
 		void		TalkIconOn(uint8 nIcon, uint32 nStringId);
 		void		SendTalkIconProperty(HOBJECT hSender, ILTMessage_Read *pMsg);
 		void		TalkIconOff();
+		// Retail TalkLock: the AI looks at the player while the player stays near. The AI can still talk.
+		bool		m_bTalkLock;
+		void		SetTalkLock(bool bLock);
+		void		UpdateTalkLock();
+		void		LookAtPlayer();
+		void		StopTriggerNodeTracking();
 		LTBOOL		m_bPreserveActiveCmds;		// Should we not delete our active cmd's when used?
 		bool		m_bUnconscious;
 

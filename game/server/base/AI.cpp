@@ -782,6 +782,7 @@ CAI::CAI() : CCharacter()
 	m_nTalkIcons = 0;
 	m_nTalkIconStringId = 0;
 	m_bCanTalk = true;
+	m_bTalkLock = false;
 
 	m_bUnconscious = false;
 
@@ -2004,13 +2005,7 @@ bool CAI::OnTrigger(HOBJECT hSender, const CParsedMsg &cMsg)
 
 	else if( cMsg.GetArg(0) == s_cTok_TrackLookAt )
 	{
-		CPlayerObj *pPlayer = g_pCharacterMgr->FindPlayer();
-		if ( pPlayer )
-		{
-			m_pTrackedNodeContext->SetTrackedTarget( kTrack_LookAt, pPlayer->m_hObject, "Head", LTVector(0.f, 0.f, 0.f) );
-			m_pTrackedNodeContext->SetActiveTrackingGroup( kTrack_LookAt );
-			m_eTriggerNodeTrackingGroup = kTrack_LookAt;
-		}
+		LookAtPlayer();
 		return true;
 	}
 
@@ -2028,8 +2023,7 @@ bool CAI::OnTrigger(HOBJECT hSender, const CParsedMsg &cMsg)
 
 	else if( cMsg.GetArg(0) == s_cTok_TrackNone )
 	{
-		m_pTrackedNodeContext->SetActiveTrackingGroup( kTrack_None );
-		m_eTriggerNodeTrackingGroup = kTrack_None;
+		StopTriggerNodeTracking();
 		return true;
 	}
 
@@ -2085,6 +2079,11 @@ void CAI::Activate()
 {
 	if (m_bCanTalk && CanActivateNow())
 	{
+		if ( m_nTalkIcons )
+		{
+			SetTalkLock( true );
+		}
+
 		m_bActivated = !m_bActivated;
 
 		if ( m_bActivated && m_hstrCmdActivateOn )
@@ -2241,6 +2240,71 @@ void CAI::SendTalkIconProperty(HOBJECT hSender, ILTMessage_Read *pMsg)
 bool CAI::CanActivateNow()
 {
 	return m_nTalkIcons || m_bAlwaysActivate;
+}
+
+void CAI::LookAtPlayer()
+{
+	CPlayerObj *pPlayer = g_pCharacterMgr->FindPlayer();
+	if ( pPlayer )
+	{
+		m_pTrackedNodeContext->SetTrackedTarget( kTrack_LookAt, pPlayer->m_hObject, "Head", LTVector(0.f, 0.f, 0.f) );
+		m_pTrackedNodeContext->SetActiveTrackingGroup( kTrack_LookAt );
+		m_eTriggerNodeTrackingGroup = kTrack_LookAt;
+	}
+}
+
+void CAI::StopTriggerNodeTracking()
+{
+	m_pTrackedNodeContext->SetActiveTrackingGroup( kTrack_None );
+	m_eTriggerNodeTrackingGroup = kTrack_None;
+}
+
+void CAI::SetTalkLock(bool bLock)
+{
+	if ( bLock == m_bTalkLock )
+	{
+		return;
+	}
+
+	m_bTalkLock = bLock;
+	if ( bLock )
+	{
+		LookAtPlayer();
+	}
+	else
+	{
+		StopTriggerNodeTracking();
+	}
+}
+
+// As retail: the lock ends when the player goes away and no dialogue uses the AI.
+void CAI::UpdateTalkLock()
+{
+	if ( !m_bTalkLock )
+	{
+		return;
+	}
+
+	LTFLOAT fNearest = FLT_MAX;
+	for ( CPlayerObj* pPlayer : CPlayerObj::GetPlayerObjList() )
+	{
+		LTVector vPlayerPos;
+		g_pLTServer->GetObjectPos( pPlayer->m_hObject, &vPlayerPos );
+		fNearest = LTMIN( fNearest, vPlayerPos.Dist( GetPosition() ) );
+	}
+
+	if ( fNearest <= g_pAIButeMgr->GetRules()->fTalkToPlayerCleanupDist )
+	{
+		LookAtPlayer();
+	}
+	else if ( !IsPlayingDialogSound() && !m_hDialogueObject )
+	{
+		SetTalkLock( false );
+	}
+	else
+	{
+		StopTriggerNodeTracking();
+	}
 }
 
 void CAI::UpdateUserFlagCanActivate()
@@ -2704,11 +2768,9 @@ bool CAI::HandleCommand(const CParsedMsg &cMsg)
 			return true;
 		}
 	}
-	// Tron dialogues send "TalkLock 1" when they start and "TalkLock 0" when they end.
 	if ( cMsg.GetArg(0) == s_cTok_TalkLock )
 	{
-		m_bCanTalk = !( cMsg.GetArgCount() > 1 && IsTrueChar(*cMsg.GetArg(1)) );
-		UpdateUserFlagCanActivate();
+		SetTalkLock( cMsg.GetArgCount() > 1 && IsTrueChar(*cMsg.GetArg(1)) );
 		return true;
 	}
 	if ( cMsg.GetArg(0) == s_cTok_CanTalk )
@@ -3744,6 +3806,8 @@ void CAI::Update()
 		{
 			HandleTargetDied();
 		}
+
+		UpdateTalkLock();
 	}
 /*
 	// Update animator
@@ -5052,6 +5116,7 @@ void CAI::Save(ILTMessage_Write *pMsg, uint32 dwSaveFlags)
 	SAVE_BYTE(m_CurAttackSide.eSide);
 	SAVE_FLOAT(m_CurAttackSide.fOffset);
 	SAVE_bool(m_CurAttackSide.bEnabled);
+	SAVE_bool(m_bTalkLock);
 
 	SAVE_bool(m_bUnconscious);
 
@@ -5271,6 +5336,17 @@ void CAI::Load(ILTMessage_Read *pMsg, uint32 dwLoadFlags)
 		LOAD_BYTE_CAST(m_CurAttackSide.eSide, EnumAttackSide);
 		LOAD_FLOAT(m_CurAttackSide.fOffset);
 		LOAD_bool(m_CurAttackSide.bEnabled);
+	}
+	if( g_pVersionMgr->GetCurrentSaveVersion( ) >= CVersionMgr::kSaveVersion__TronTalkLock )
+	{
+		LOAD_bool(m_bTalkLock);
+	}
+	else if ( !m_bCanTalk && ( m_hstrCmdActivateOn || m_hstrCmdActivateOff ) )
+	{
+		// Older builds cleared CanTalk on "TalkLock 1". No level clears CanTalk, and each AI of the levels
+		// with activate commands has CanTalk 1.
+		m_bCanTalk = true;
+		g_pLTServer->CPrint( "AI %s: a save before TalkLock had CanTalk off. CanTalk is on again.", GetName() );
 	}
 
 	LOAD_bool(m_bUnconscious);
@@ -5707,7 +5783,7 @@ void CAI::PlaySound(EnumAISoundType eSound, LTBOOL bInterrupt)
 
 	// Do not interrupt currently playing AISound, unless instructed.
 
-	if( ( !bInterrupt ) && IsPlayingDialogSound() )
+	if( ( !bInterrupt ) && ( m_bTalkLock || IsPlayingDialogSound() ) )
 	{
 		return;
 	}

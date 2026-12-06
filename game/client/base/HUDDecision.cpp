@@ -118,6 +118,7 @@ void CHUDDecision::Hide()
 void CHUDDecision::Show(ILTMessage_Read *pMsg)
 {
 	HOBJECT hObj = LTNULL;
+	HOBJECT hRangeObj = LTNULL;
 	float	fRad = 0.0f;
 	uint32  nID[MAX_DECISION_CHOICES];
 	memset(nID,0,sizeof(nID));
@@ -142,6 +143,7 @@ void CHUDDecision::Show(ILTMessage_Read *pMsg)
 		{
 			m_ArchiveBin.Read(pMsg);
 			hObj = m_ArchiveBin.GetObject();
+			hRangeObj = hObj;
 			fRad = m_ArchiveBin.GetRadius();
 		}
 		else
@@ -152,6 +154,12 @@ void CHUDDecision::Show(ILTMessage_Read *pMsg)
 			}
 
 			hObj = pMsg->ReadObject();
+			hRangeObj = pMsg->ReadObject();
+			if (!hRangeObj && hObj)
+			{
+				g_pLTClient->CPrint("CHUDDecision::Show() : the client does not have the range object. The range is from the window object.");
+				hRangeObj = hObj;
+			}
 			fRad = pMsg->Readfloat();
 			m_bEscapable = (pMsg->Readuint8() != 0);
 			for (int i = 0; i < MAX_DECISION_CHOICES; i++)
@@ -173,8 +181,8 @@ void CHUDDecision::Show(ILTMessage_Read *pMsg)
 			Hide();
 		}
 
-		g_pLTClient->GetObjectPos(hObj, &m_vObjPos);
-		if (!hObj)
+		g_pLTClient->GetObjectPos(hRangeObj, &m_vObjPos);
+		if (!hRangeObj)
 		{
 			g_pLTClient->CPrint("CHUDDecision::Show() : the client does not have the object of the window. The range check is off.");
 		}
