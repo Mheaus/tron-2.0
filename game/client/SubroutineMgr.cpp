@@ -1376,7 +1376,9 @@ void CSubroutineMgr::ComputeArmorCoverage()
 //---------------------------------
 				float fWeight = 0.0f;
 				int nVersion = LTCLAMP((int)(*iter)->eVersion, (int)VERSION_ALPHA, (int)VERSION_GOLD);
-				float fDeflect = (float)pTronSub->nDeflection[nVersion] / 100.0f;
+				// Retail 10094980: a corrupt piece gives half its Deflection and Antivirus.
+				const float fCondition = ((*iter)->eState == SUBSTATE_CORRUPT) ? 0.5f : 1.0f;
+				float fDeflect = fCondition * (float)pTronSub->nDeflection[nVersion] / 100.0f;
 
 				// Percentage of damage converted to energy drain
 				fArmorCoverage += fDeflect;
@@ -1392,7 +1394,7 @@ void CSubroutineMgr::ComputeArmorCoverage()
 				fArmorScalar += fDeflect * fWeight;
 
 				// Virus coverage
-				fVirusCoverage += (float)pTronSub->nAntivirus[nVersion] / 100.0f;
+				fVirusCoverage += fCondition * (float)pTronSub->nAntivirus[nVersion] / 100.0f;
 //---------------------------------
 			}
 		}
