@@ -1499,8 +1499,10 @@ LTBOOL CInterfaceMgr::SetupMusic()
 
 
 	// Use the current level's music if we have a level loaded...
+	// Retail CSHELL 100c8bd5: a player who leaves the game for the main menu gets the menu music,
+	// though the client is still connected for a moment.
 
-	if ( g_pLTClient->IsConnected() )
+	if ( g_pLTClient->IsConnected() && !m_bIntentionalDisconnect )
 	{
 		// Re-initialize music if necessary...
 
@@ -1550,7 +1552,7 @@ LTBOOL CInterfaceMgr::SetupMusic()
 		}
 	}
 
-	if (!pMusic->IsLevelInitialized())
+	if (!pMusic->IsLevelInitialized() || m_bIntentionalDisconnect)
 	{
 		char szDir[128] = "";
 		g_pClientButeMgr->GetInterfaceAttributeString("MenuMusicDir",szDir,sizeof(szDir));
@@ -3379,6 +3381,13 @@ LTBOOL CInterfaceMgr::PostScreenState(GameState eNewState)
 	// Reset fog value...
 
 	WriteConsoleInt("FogEnable", (int) g_bInGameFogEnabled);
+
+	// Retail CSHELL 100cae3c: a load from the screens stops the menu or level music.
+	// The world that loads starts its own music.
+	if (eNewState == GS_LOADINGLEVEL)
+	{
+		g_pGameClientShell->GetMusic()->Stop();
+	}
 
 	m_bSuppressNextFlip = true;
 

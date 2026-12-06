@@ -143,6 +143,8 @@ uint32 CMenuSystem::OnCommand(uint32 nCommand, uintptr_t nParam1, uint32 nParam2
 				g_pInterfaceMgr->SetIntentionalDisconnect( true );
 				g_pClientMultiplayerMgr->ForceDisconnect();
 			}
+			// Retail CSHELL 101c4149: stop the level music. SetupMusic then starts the menu music.
+			g_pGameClientShell->GetMusic()->Stop();
 			g_pInterfaceMgr->SwitchToScreen(SCREEN_ID_MAIN);
 
 		}
