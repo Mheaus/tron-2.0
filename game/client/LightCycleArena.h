@@ -19,8 +19,11 @@ class CLightCycleClientMgr;
 // - A race end (a player trigger of the test bot list, on the grid) that is unlocked, or any of them after the last rider
 //   crashed, makes it ride the shortest free way there.
 // - Without a powerup and with a safe move, it rides to a shown powerup in the open that it reaches first in a few seconds.
-// - Turbo: to win a race to a cell against a rider, or on a long free road to the goal. Shield: when a rider can cut
-//   the road. The other powerups: when a rider is ahead.
+// - A trap: a move whose free space is less than a third of the best move, or less than 4 s of ride. It is taken
+//   only without another move. A second turn to the same side within 2.5 s needs more gain (no spiral into the trail).
+// - Turbo: to win a race to a cell against a rider, on a long free road to the goal, or to escape when a rider can
+//   reach every road first. Shield: when a rider can cut the road, or when each move is a trap. The other
+//   powerups: when a rider is ahead. The log gives each pickup and each use.
 class CLightCycleArena
 {
 	public :
@@ -66,7 +69,17 @@ class CLightCycleArena
 		void	Flood(int nStart, int nBack, float fStart, float fSpeed, std::vector<float>& aTime) const;
 		void	GoalCells(const Goal& goal, std::vector<int>& aCells) const;
 		void	GoalField(std::vector<int>& aDist) const;
-		void	UsePowerup(CLightCycleClientMgr& cycleMgr, float fMinMargin, float fFront, bool bRiderAhead, bool bGoal);
+		struct PowerupCase
+		{
+			float	fMargin;
+			float	fFront;
+			bool	bRiderAhead;
+			bool	bGoal;
+			bool	bBoxed;		// each move is a trap, or no move is free
+			bool	bAnySafe;
+		};
+		void	UsePowerup(CLightCycleClientMgr& cycleMgr, const PowerupCase& pc);
+		int		TurnScore(int nScore, int nMove, float fNow) const;
 
 		// The grid
 		int		m_nX, m_nZ;
@@ -93,6 +106,9 @@ class CLightCycleArena
 		float	m_fLastReport;
 		int		m_nLastChoice;
 		int		m_nLastTurn;	// -1 left, 1 right, 0 none
+		float	m_fLastTurnTime;
+		unsigned char	m_nLastPowerup;
+		std::string	m_sTrap;		// the trap that the log shows now
 		LTVector	m_vLastTurn;
 		int		m_nPowerupCell;
 		std::vector<float>	m_aRiderTime;
