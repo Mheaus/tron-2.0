@@ -15,7 +15,9 @@ namespace
 {
 	const float kAlarmPoll		= 1.0f;		// game seconds between two polls of the server
 	const float kAlarmBand		= 250.0f;	// the bot stops only for a rezzer at most this much higher or lower
-	const float kAlarmShootReach	= 1500.0f;	// an enemy this near that can shoot the player defers the detour
+	// A live hostile AI this near defers the detour: the detour costs a few seconds, and a script can wait for a
+	// patrol to turn away before a walk.
+	const float kAlarmEnemyReach	= 1500.0f;
 	const float kAlarmUseTimeout	= 60.0f;
 	const int	kAlarmMaxFails	= 2;
 
@@ -107,7 +109,7 @@ void CTestBot::UpdateAlarms()
 	{
 		if (!m_nAlarmRequest && (m_fAlarmPoll < 0.0f || Now() - m_fAlarmPoll >= kAlarmPoll))
 		{
-			m_nAlarmRequest = SendRequest(AlarmFormat("threats %.0f", LTMAX(m_fAlarmRadius, kAlarmShootReach)));
+			m_nAlarmRequest = SendRequest(AlarmFormat("threats %.0f", LTMAX(m_fAlarmRadius, kAlarmEnemyReach)));
 			m_fAlarmPoll = Now();
 		}
 		return;
@@ -117,7 +119,8 @@ void CTestBot::UpdateAlarms()
 	LTVector vPlayer, vDims;
 	GetPlayerPos(vPlayer, vDims);
 	std::vector<AlarmRezzer> aRezzers;
-	std::string sShooter;
+	std::string sEnemy;
+	float fEnemyDist = kAlarmEnemyReach;
 	std::istringstream in(pReply->sText);
 	std::string sLine;
 	while (std::getline(in, sLine))
@@ -134,9 +137,12 @@ void CTestBot::UpdateAlarms()
 		LTVector vPos, vVel;
 		float fHalf = 0.0f, fDist = 0.0f;
 		int nLos = 0, nTargets = 0, nShoot = 0;
-		if (sShooter.empty() && sscanf(sLine.c_str(), "E %127s %f %f %f %f %f %f %f %f %d %d %d", szName, &vPos.x, &vPos.y, &vPos.z, &vVel.x, &vVel.y,
-			&vVel.z, &fHalf, &fDist, &nLos, &nTargets, &nShoot) == 12 && nShoot && fDist < kAlarmShootReach)
-			sShooter = AlarmFormat("%s at %.0f", szName, fDist);
+		if (sscanf(sLine.c_str(), "E %127s %f %f %f %f %f %f %f %f %d %d %d", szName, &vPos.x, &vPos.y, &vPos.z, &vVel.x, &vVel.y,
+			&vVel.z, &fHalf, &fDist, &nLos, &nTargets, &nShoot) == 12 && fDist < fEnemyDist)
+		{
+			fEnemyDist = fDist;
+			sEnemy = AlarmFormat("%s at %.0f %s", szName, fDist, nShoot ? "can shoot the player" : "lives within 1500");
+		}
 	}
 
 	const AlarmRezzer* pBest = LTNULL;
@@ -215,9 +221,9 @@ void CTestBot::UpdateAlarms()
 		LogAlarm(pBest->sName, "deferred sneak", "can be switched off, deferred: sneak on (a detour can walk into the view of a patrol)");
 		return;
 	}
-	if (!sShooter.empty())
+	if (!sEnemy.empty())
 	{
-		LogAlarm(pBest->sName, "deferred enemy", "can be switched off, deferred: " + sShooter + " can shoot the player");
+		LogAlarm(pBest->sName, "deferred " + sEnemy.substr(0, sEnemy.find(' ')), "can be switched off, deferred: " + sEnemy);
 		return;
 	}
 	// The detour must not show the player to an enemy: the server tests the retail sight of each AI and each Finder
