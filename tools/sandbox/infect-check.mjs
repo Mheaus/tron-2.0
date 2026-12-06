@@ -113,15 +113,47 @@ function defences() {
 }
 
 function utilities() {
-  const rows = [];
-  let step = "start";
-  for (const l of lines) {
+  // Each measure goes to the clean or corrupt column of its utility: the state that the last infect or disinfect gave.
+  const m = {};
+  const put = (name, corrupt, v) => ((m[name] ??= { clean: [], corrupt: [] })[corrupt ? "corrupt" : "clean"].push(v));
+  const rises = { none: [], clean: [], corrupt: [] };
+  let yamp = false;
+  let jump = false;
+  phases((l, w, corrupt) => {
     let x;
-    if ((x = l.match(/LTBOT (\S+) start (.*)/))) step = x[2];
-    else if ((x = l.match(/LTBOT (\S+) ok (.*)/)) && /^jump|^drop/.test(step)) rows.push([step, x[2]]);
-    else if ((x = l.match(/(LTUTIL (?:server|footstep|triangulate|zoom).*|LTFIRE .*|LTCORRODE .*)/))) rows.push([step, x[1]]);
+    if (/LTBOT \S+ ok YAmp installed/.test(l)) yamp = true;
+    if ((x = l.match(/LTBOT \S+ start (.*)/))) jump = /^press jump/.test(x[1]);
+    if (jump && (x = l.match(/LTBOT \S+ ok rise (\d+)/))) rises[!yamp ? "none" : corrupt.yamp ? "corrupt" : "clean"].push(+x[1]);
+    else if ((x = l.match(/LTFIRE .*megahurtz=([\d.]+) corrode=[\d.]+\/([\d.]+) primcharge=([\d.]+)/))) {
+      put("MegaHurtz damage", corrupt.megahurtz, +x[1]);
+      put("Corrode duration", corrupt.corrode, +x[2]);
+      put("Primitive_charge damage", corrupt.primitive_charge, +x[3]);
+    } else if ((x = l.match(/LTCORRODE damage=[\d.]+ duration=([\d.]+)/))) put("Corrode duration on the target", corrupt.corrode, +x[1]);
+    else if ((x = l.match(/LTUTIL footstep stimulus scale ([\d.]+)/))) put("Fuzzy_signature AI sound scale", corrupt.fuzzy_signature, +x[1]);
+    else if ((x = l.match(/LTUTIL footstep volume (\d+) -> (\d+)/))) put("Fuzzy_signature footstep volume ratio", corrupt.fuzzy_signature, +x[2] / +x[1]);
+  });
+  // [clean, corrupt, tolerance]: Gold values of SUBROUTINES.TXT. The footstep volume is an integer.
+  const want = {
+    "MegaHurtz damage": [1.6, 1.8],
+    "Corrode duration": [15, 1],
+    "Corrode duration on the target": [15, 1],
+    "Primitive_charge damage": [2.0, 0.8],
+    "Fuzzy_signature AI sound scale": [0.25, 0.625],
+    "Fuzzy_signature footstep volume ratio": [0.25, 0.625, 0.02],
+  };
+  console.log("| Measure | Clean | Corrupt | Data clean / corrupt | Check |");
+  console.log("|---|---|---|---|---|");
+  for (const [k, [c, k2, tol]] of Object.entries(want)) {
+    const r = m[k] ?? { clean: [], corrupt: [] };
+    const ok = r.clean.length > 0 && r.corrupt.length > 0 && r.clean.every((v) => near(v, c, tol)) && r.corrupt.every((v) => near(v, k2, tol));
+    const show = (v) => [...new Set(v.map((x) => fmt(x, 3)))].join(", ") || "-";
+    console.log(`| ${k} | ${show(r.clean)} | ${show(r.corrupt)} | ${c} / ${k2} | ${check(ok, `${k}: clean ${r.clean} corrupt ${r.corrupt}`)} |`);
   }
-  for (const [s, t] of rows) console.log(`${s}\t${t}`);
+  // The rise of a jump is v^2 / 2g. A corrupt YAmp gives half the extra speed, so its root is the mean of the two others.
+  const [n, c, k] = [mean(rises.none), mean(rises.clean), mean(rises.corrupt)];
+  const mid = (Math.sqrt(n) + Math.sqrt(c)) / 2;
+  const okJump = n !== undefined && c !== undefined && k !== undefined && Math.abs(Math.sqrt(k) - mid) <= 0.03 * mid;
+  console.log(`| YAmp jump rise (no YAmp / clean / corrupt) | ${fmt(n, 0)} / ${fmt(c, 0)} | ${fmt(k, 0)} | sqrt(corrupt) = ${fmt(mid, 2)} | ${check(okJump, `YAmp rises ${n} ${c} ${k}`)} (sqrt ${fmt(k === undefined ? undefined : Math.sqrt(k), 2)}) |`);
 }
 
 if (group === "weapons") weapons();
