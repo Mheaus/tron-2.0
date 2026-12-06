@@ -74,6 +74,7 @@ class CTestBot
 			float		fActionUntil;
 			int			nAction;
 			int			nReplans;
+			int			nStops;		// the progress checks without progress since the command started
 			int			nDropReplans;	// the grid plans after a drop ahead, during this walk
 			uint32		nHazardRequest;	// the request for the damage volumes
 			float		fHazardTime;
@@ -505,6 +506,10 @@ class CTestBot
 		void	TrackWalkIn(const LevelMsg& msg);
 		std::string	m_sWorld;
 		int			m_nWorldEntries;
+		// The fixed world models of the server (staticwm), asked again after each world entry.
+		uint32		m_nFixedWMRequest;
+		int			m_nFixedWMEntry;
+		void	UpdateFixedWorldModels();
 		size_t		m_nLastStartMsgs;	// the message count at the start of the last action command
 		void	TrackTalkIcon(const LevelMsg& msg);
 		std::string	FirstTalker();

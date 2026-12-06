@@ -57,6 +57,7 @@ namespace
 	const float kTransferStart		= 1.5f;		// the server starts the energy transfer of a bit some frames after the press
 	const int kAIWeaponMelee		= 2;		// kAIWeap_Melee of the server
 	const float kAreaKeepMax		= 600.0f;	// the most that the fight backs off from an area damage projectile
+	const float kObstacleGap		= 64.0f;	// a dry run that stops farther than this from the goal of the last walk meets an obstacle
 	const float kLeash				= 500.0f;	// the fight backs off and strafes only this far from its start: a pad or a ledge can be behind
 	const float kEdgeMargin			= 80.0f;	// in a fight, a drop nearer than this makes the player step away from the edge
 	const float kStepUp				= 40.0f;	// a waypoint higher than the feet by this is a climb: the bot jumps
@@ -267,6 +268,8 @@ CTestBot::CTestBot()
 	m_fNextStatus = 0.0;
 	m_nNextRequest = 1;
 	m_nWorldEntries = 0;
+	m_nFixedWMRequest = 0;
+	m_nFixedWMEntry = -1;
 	m_nLastStartMsgs = 0;
 	m_nMsgTotal = 0;
 	m_nLastActionTotal = 0;
@@ -357,6 +360,7 @@ void CTestBot::Update()
 		Log(m_bCurrent ? m_Current.sId : "-", "info", Format("death %d", m_nDeaths));
 	}
 	m_bWasDead = bDead;
+	UpdateFixedWorldModels();
 	ReadCommandFile();
 	memset(m_abHeld, 0, sizeof(m_abHeld));
 	m_bSetView = false;
@@ -1190,8 +1194,11 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 						RequestAIPath(move);
 						return move.eState;
 					}
-					// The last walk to a floor goal: the goal can stand against a wall. The walk tries it.
-					if (p.sLink == "-") Log(m_bCurrent ? m_Current.sId : "-", "info", "the last walk is not clear: " + sLeg);
+					// The last walk to a floor goal: the goal can stand against a wall. The walk tries it. If the box stops
+					// far from the goal, an obstacle stands on the way: the walk plans this leg on the grid when it starts.
+					bool bObstacle = FlatDist(vEnd, p.vPos) > kObstacleGap;
+					if (p.sLink == "-" && bObstacle) p.cKind = 'g';
+					if (p.sLink == "-") Log(m_bCurrent ? m_Current.sId : "-", "info", "the last walk is not clear: " + sLeg + (bObstacle ? "; the walk plans it on the grid" : ""));
 					else sWhyNot = sLeg;
 				}
 				else
@@ -1300,6 +1307,20 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 		break;
 	}
 
+	if (move.aPoints[move.nNext].cKind == 'g' && !move.bLegReplanned)
+	{
+		std::vector<TestBotNav::PathPoint> aLeg;
+		bool bLegLast = move.nNext + 1 == move.aPoints.size();
+		move.bLegReplanned = true;
+		if (PlanGrid(move, move.aPoints[move.nNext].vPos, !bLegLast || move.bFloorGoal, aLeg))
+		{
+			Log(m_bCurrent ? m_Current.sId : "-", "info", LegFallback(move, "an obstacle on the leg") + "the grid plans the leg, " + move.sNote);
+			aLeg.insert(aLeg.end(), move.aPoints.begin() + move.nNext + 1, move.aPoints.end());
+			SetPath(move, aLeg);
+			return move.eState;
+		}
+		Log(m_bCurrent ? m_Current.sId : "-", "info", "an obstacle on the leg, no grid path: " + move.sNote);
+	}
 	const TestBotNav::PathPoint& point = move.aPoints[move.nNext];
 	const LTVector& w = point.vPos;
 	bool bLast = move.nNext + 1 == move.aPoints.size();
@@ -1503,6 +1524,7 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 		if (fBase - fDist < kStuckProgress && (bOnGround || !bFalling))
 		{
 			move.nStuck++;
+			move.nStops++;
 			if (!move.bLegReplanned)
 			{
 				if (AvoidLink(move, Format("no progress at (%.0f %.0f %.0f)", vPos.x, fFeet, vPos.z))) return move.eState;
@@ -1648,6 +1670,7 @@ void CTestBot::StartCommand(Command& cmd)
 	if (bAction) m_nLastStartMsgs = m_LevelMsgs.size();
 	cmd.move.eState = Mover::kIdle;
 	cmd.move.nReplans = 0;
+	cmd.move.nStops = 0;
 	// "timeout <s>" at the end of any command sets its timeout in game seconds.
 	float fExplicitTimeout = -1.0f;
 	if (cmd.aArgs.size() >= 2 && Lower(cmd.aArgs[cmd.aArgs.size() - 2]) == "timeout" && IsNumber(cmd.aArgs.back()))
@@ -2152,6 +2175,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		{
 			sResult = Format("at (%.0f %.0f %.0f), %.0f from %s, %u points%s%s", vPos.x, vPos.y, vPos.z, FlatDist(vPos, cmd.vTarget),
 				cmd.sTarget.c_str(), (unsigned)cmd.move.aPoints.size(), cmd.move.sNote.empty() ? "" : ", ", cmd.move.sNote.c_str());
+			if (cmd.move.nStops > 0) sResult += Format("; %d stops without progress", cmd.move.nStops);
 			return kOk;
 		}
 		if (eMove == Mover::kFailed)
@@ -3806,6 +3830,36 @@ bool CTestBot::HasFloorAhead(const LTVector& vDir, float fDrop, float fAhead) co
 		&& (!TestBotNav::IsHazard(vAhead.x, fFloor, vAhead.z, false) || TestBotNav::IsHazard(vPos.x, fFeet, vPos.z, false));
 }
 
+void CTestBot::UpdateFixedWorldModels()
+{
+	if (m_nFixedWMRequest)
+	{
+		const Reply* pReply = GetReply(m_nFixedWMRequest);
+		if (!pReply || !pReply->bDone) return;
+		m_nFixedWMRequest = 0;
+		std::vector<TestBotNav::FixedWorldModel> aModels;
+		const char* sz = pReply->sText.c_str();
+		char szName[128];
+		TestBotNav::FixedWorldModel m;
+		int nUsed = 0;
+		while (sscanf(sz, " %127s %f %f %f %f %f %f%n", szName, &m.vPos.x, &m.vPos.y, &m.vPos.z, &m.vDims.x, &m.vDims.y, &m.vDims.z, &nUsed) == 7)
+		{
+			m.sName = szName;
+			aModels.push_back(m);
+			sz += nUsed;
+		}
+		TestBotNav::SetFixedWorldModels(aModels);
+		const char* szCount = strstr(sz, "count ");
+		Log(m_bCurrent ? m_Current.sId : "-", "info", "fixed world models (a walk does not pass them as doors): " + std::string(szCount ? szCount : "none"));
+		return;
+	}
+	if (m_nFixedWMEntry != m_nWorldEntries && IsPlaying())
+	{
+		m_nFixedWMEntry = m_nWorldEntries;
+		m_nFixedWMRequest = SendRequest("staticwm");
+	}
+}
+
 void CTestBot::OnEnterWorld()
 {
 	m_nWorldEntries++;
@@ -3838,7 +3892,7 @@ bool CTestBot::IsFrom(const LevelMsg& msg, const std::string& sName)
 CTestBot::Mover::Mover()
 	: eState(kIdle), eMode(kVolumes), nNext(0), vGoal(0.0f, 0.0f, 0.0f), vFrom(0.0f, 0.0f, 0.0f), vLast(0.0f, 0.0f, 0.0f),
 	  fRadius(0.0f), bWalk(false), bFloorGoal(false), bJumpDone(false), fJumpTime(0.0f), bRunUp(false), nJumps(0), bLegReplanned(false), nRequest(0), fCheckTime(0.0f),
-	  fCheckDist(-1.0f), fBestDist(-1.0f), fCheckY(0.0f), nStuck(0), fActionUntil(0.0f), nAction(0), nReplans(0), nDropReplans(0), nHazardRequest(0), fHazardTime(0.0f), fHazardWait(-1.0f), nAIPlans(0), bNoStraight(false),
+	  fCheckDist(-1.0f), fBestDist(-1.0f), fCheckY(0.0f), nStuck(0), fActionUntil(0.0f), nAction(0), nReplans(0), nStops(0), nDropReplans(0), nHazardRequest(0), fHazardTime(0.0f), fHazardWait(-1.0f), nAIPlans(0), bNoStraight(false),
 	  nSeenRequest(0), fSeenTime(-100.0f), fSneakWait(-1.0f)
 {
 }

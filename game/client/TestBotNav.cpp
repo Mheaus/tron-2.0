@@ -21,7 +21,8 @@ namespace
 	const float kWallGap	= 22.0f;	// a cell with a wall nearer than this costs more
 	const float kHalfWidth	= 20.0f;	// the half width of the player, a bit less than its hit box
 	const int	kMaxNodes	= 8000;
-	const float kHazardCost	= 2000.0f;	// a cell in a damage volume: the path crosses one only if no other way exists
+	const float kHazardCost	= 2000.0f;
+	const float kJumpCost	= 96.0f;	// a jump fails more often than a walk: a walk around of three cells costs less	// a cell in a damage volume: the path crosses one only if no other way exists
 
 	bool NavFilter(HOBJECT hObj, void* /*pUserData*/)
 	{
@@ -60,14 +61,14 @@ namespace
 		return bHit;
 	}
 
-	// True if the floor is also under four points around the centre of the cell.
-	bool IsFirm(float x, float z, float fFloor)
+	// True if the floor is also under four points around the centre of the cell, fReach from it on each axis.
+	bool IsFirm(float x, float z, float fFloor, float fReach = 10.0f)
 	{
-		static const float s_aOffsets[4][2] = { { 10.0f, 10.0f }, { -10.0f, 10.0f }, { 10.0f, -10.0f }, { -10.0f, -10.0f } };
+		static const float s_aOffsets[4][2] = { { 1.0f, 1.0f }, { -1.0f, 1.0f }, { 1.0f, -1.0f }, { -1.0f, -1.0f } };
 		for (int i = 0; i < 4; ++i)
 		{
 			float fHere = 0.0f;
-			if (!FloorAt(x + s_aOffsets[i][0], z + s_aOffsets[i][1], fFloor + 12.0f, fFloor - 12.0f, fHere)) return false;
+			if (!FloorAt(x + s_aOffsets[i][0] * fReach, z + s_aOffsets[i][1] * fReach, fFloor + 12.0f, fFloor - 12.0f, fHere)) return false;
 		}
 		return true;
 	}
@@ -285,11 +286,13 @@ bool TestBotNav::Plan(const LTVector& vFrom, const LTVector& vTo, const LTVector
 					if (bJump && dx && dz) break;
 					// A beam over the take-off stops the head before the feet rise over the ledge.
 					if (bJump && Ray(LTVector(cx, cur.y + kChest, cz), LTVector(cx, cur.y + LTMAX(dy, 0.0f) + 24.0f + kHeadRoom, cz), LTNULL)) break;
-					float fCost = kCell * k * fStepLen * (bGap ? 1.6f : 1.0f) + (bJump ? 48.0f : 0.0f) + (dy < -64.0f ? 32.0f : 0.0f);
+					float fCost = kCell * k * fStepLen * (bGap ? 1.6f : 1.0f) + (bJump ? kJumpCost : 0.0f) + (dy < -64.0f ? 32.0f : 0.0f);
 					if (TestBotNav::IsHazard(tx, fFloor, tz, true)) fCost += kHazardCost;
 					// A jump must land on a cell with a floor all around its centre: the edge of a block is no landing.
 					bool bFirm = IsFirm(tx, tz, fFloor);
 					if (bJump && !bFirm) continue;
+					// A jump up lands with the whole player box on the top: a narrow top (a low wall, a rail) is jumped over.
+					if (bJump && !bGap && !IsFirm(tx, tz, fFloor, kHalfWidth + 2.0f)) continue;
 					if (!bFirm) fCost += 32.0f;
 					// A landing far under the take-off is often the narrow top of a part in a pit: prefer a level landing farther on.
 					if (bGap && dy < -24.0f) fCost += -dy * 6.0f;
@@ -360,6 +363,24 @@ bool TestBotNav::Plan(const LTVector& vFrom, const LTVector& vTo, const LTVector
 	}
 	std::reverse(aRaw.begin(), aRaw.end());
 
+	// The centre of a take-off cell can lie nearer to the face of the obstacle than the player box can come. The take-off
+	// moves back on the line of the jump to where the box stands.
+	for (size_t i = 1; i + 1 < aRaw.size(); ++i)
+	{
+		if (!aRaw[i + 1].bJump) continue;
+		LTVector vDir = aRaw[i + 1].vPos - aRaw[i].vPos;
+		vDir.y = 0.0f;
+		if (vDir.MagSqr() < 1.0f) continue;
+		vDir.Normalize();
+		const float fKeep = kHalfWidth + 8.0f;
+		LTVector vKnee = aRaw[i].vPos + LTVector(0.0f, kKnee, 0.0f), vHit;
+		if (!Ray(vKnee, vKnee + vDir * fKeep, &vHit)) continue;
+		float fFace = (vHit - vKnee).Mag();
+		LTVector vBack = aRaw[i].vPos - vDir * (fKeep - fFace);
+		float fFloor = 0.0f;
+		if (FloorAt(vBack.x, vBack.z, aRaw[i].vPos.y + 12.0f, aRaw[i].vPos.y - 12.0f, fFloor)) aRaw[i].vPos = LTVector(vBack.x, fFloor, vBack.z);
+	}
+
 	// Keep the turns, the jumps and the height changes. The first point is the start cell.
 	for (size_t i = 1; i < aRaw.size(); ++i)
 	{
@@ -418,6 +439,25 @@ bool TestBotNav::BoxFloorUnder(float x, float z, float fTop, float fHalfWidth, f
 namespace
 {
 	std::vector<TestBotNav::DamageVolume> g_aDamageVolumes;
+	std::vector<TestBotNav::FixedWorldModel> g_aFixedWorldModels;
+}
+
+void TestBotNav::SetFixedWorldModels(const std::vector<FixedWorldModel>& aModels)
+{
+	g_aFixedWorldModels = aModels;
+}
+
+std::string TestBotNav::FixedWorldModelName(HOBJECT hObj)
+{
+	LTVector vPos, vDims;
+	g_pLTClient->GetObjectPos(hObj, &vPos);
+	g_pPhysicsLT->GetObjectDims(hObj, &vDims);
+	for (size_t i = 0; i < g_aFixedWorldModels.size(); ++i)
+	{
+		const FixedWorldModel& m = g_aFixedWorldModels[i];
+		if ((m.vPos - vPos).MagSqr() < 4.0f && (m.vDims - vDims).MagSqr() < 4.0f) return m.sName;
+	}
+	return std::string();
 }
 
 void TestBotNav::SetDamageVolumes(const std::vector<DamageVolume>& aVolumes)
@@ -520,7 +560,8 @@ namespace
 		return false;
 	}
 
-	bool IsWorldModelAhead(const LTVector& vFeet, const LTVector& vTo, float fReach)
+	// A fixed world model (a crate, a rail) is not a door: it does not count, and pFixed gets its name.
+	bool IsWorldModelAhead(const LTVector& vFeet, const LTVector& vTo, float fReach, std::string* pFixed = LTNULL)
 	{
 		LTVector vDir = vTo - vFeet;
 		vDir.y = 0.0f;
@@ -537,7 +578,10 @@ namespace
 			if (!g_pLTClient->IntersectSegment(&query, &info) || !info.m_hObject) continue;
 			uint32 nType = OT_NORMAL;
 			g_pCommonLT->GetObjectType(info.m_hObject, &nType);
-			if (nType == OT_WORLDMODEL && !IsMainWorld(info.m_hObject)) return true;
+			if (nType != OT_WORLDMODEL || IsMainWorld(info.m_hObject)) continue;
+			std::string sFixed = TestBotNav::FixedWorldModelName(info.m_hObject);
+			if (sFixed.empty()) return true;
+			if (pFixed) *pFixed = sFixed;
 		}
 		return false;
 	}
@@ -641,14 +685,15 @@ std::string TestBotNav::CheckLeg(const LTVector& vFrom, const LTVector& vTo, con
 			if (bAround) continue;
 			// A world model can be a door, a gate or a platform that the level moves: the real walk tests it. If it stays
 			// closed, the walk makes no progress and excludes the link.
-			if (IsWorldModelAhead(vAt, vTo, vPlayerDims.x + 24.0f))
+			std::string sFixed;
+			if (IsWorldModelAhead(vAt, vTo, vPlayerDims.x + 24.0f, &sFixed))
 			{
 				mover.PlaceAt(vWant);
 				vFeet = mover.Fall(fStair + 48.0f);
 				vEnd = vFeet;
 				continue;
 			}
-			LTSNPrintF(sz, sizeof(sz), "the player box stops at (%.0f %.0f %.0f)", vAt.x, vAt.y, vAt.z);
+			LTSNPrintF(sz, sizeof(sz), "the player box stops at (%.0f %.0f %.0f)%s%s", vAt.x, vAt.y, vAt.z, sFixed.empty() ? "" : " at the fixed world model ", sFixed.c_str());
 			return sz;
 		}
 		// On the way down to the lower end of the leg, the player can step off a ledge, as the walker does.

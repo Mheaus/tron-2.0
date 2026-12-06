@@ -44,6 +44,17 @@ namespace TestBotNav
 		bool		bPad;	// a teleport pad (a data stream), not a damage volume
 	};
 	void	SetDamageVolumes(const std::vector<DamageVolume>& aVolumes);
+
+	// The world models that never move, from the server: a crate, a rail or a glass pane. A walk does not pass them as
+	// it passes a door. The client matches an object by its position and dims.
+	struct FixedWorldModel
+	{
+		std::string	sName;
+		LTVector	vPos, vDims;
+	};
+	void	SetFixedWorldModels(const std::vector<FixedWorldModel>& aModels);
+	// The name of the fixed world model of the object, or an empty string.
+	std::string	FixedWorldModelName(HOBJECT hObj);
 	// The name of a damage volume that is on, over the floor point, or an empty string.
 	std::string	DamageVolumeAt(float x, float fFloor, float z);
 	// True if the floor point is on a teleport pad of the server list.
