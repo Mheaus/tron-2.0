@@ -4249,19 +4249,10 @@ void CAIHumanStrategyShoot::Aim()
 //
 // ----------------------------------------------------------------------- //
 
+// Retail 0x10223060 only sets the state. The melee push is in UpdateFiring (retail 0x10223e8f),
+// because a shot can remove the current weapon: for example, the splash of the shot kills the AI.
 void CAIHumanStrategyShoot::Fire()
 {
-	// Melee weapons push targets back.
-
-	AIASSERT( GetAI()->GetCurrentWeapon() && GetAI()->GetCurrentWeapon()->GetWeaponData(), GetAI()->m_hObject, "CAIHumanStrategyShoot::Fire: No weapon or weapon data.");
-
-	CWeapon* pWeapon = GetAI()->GetCurrentWeapon();
-	if ( pWeapon->GetWeaponData()->nAIWeaponType == kAIWeap_Melee )
-	{
-		GetAI()->GetTarget()->SetPushSpeed(800.f);
-		GetAI()->GetTarget()->SetPushMinDist( GetAI()->GetBrain()->GetAIData( kAIData_MeleeKnockBackDist ) );
-	}
-	
 	m_eState = eStateFiring;
 }
 
@@ -4533,6 +4524,14 @@ void CAIHumanStrategyShootBurst::UpdateFiring(HOBJECT hTarget, const LTVector& v
 		// Keep firing
 
 		Fire();
+	}
+
+	// Retail 0x10223e8f: melee weapons push targets back, with the weapon of this update.
+
+	if ( pWeapon->GetWeaponData() && pWeapon->GetWeaponData()->nAIWeaponType == kAIWeap_Melee )
+	{
+		GetAI()->GetTarget()->SetPushSpeed(800.f);
+		GetAI()->GetTarget()->SetPushMinDist( GetAI()->GetBrain()->GetAIData( kAIData_MeleeKnockBackDist ) );
 	}
 }
 

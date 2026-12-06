@@ -254,6 +254,12 @@ namespace
 			}
 			bool bGod = a[0] == "on";
 			if (bGod == !!pDamage->GetCanDamage()) pPlayer->ToggleGodMode();
+			// After a load, SetClientLoaded turns damage on but keeps the saved god flag. Then one toggle only syncs them.
+			if (bGod == !!pDamage->GetCanDamage())
+			{
+				g_pLTServer->CPrint("LTSANDBOX god: god flag and damage flag were out of sync, toggled again");
+				pPlayer->ToggleGodMode();
+			}
 		}
 		sOut = pDamage->GetCanDamage() ? "god off" : "god on";
 		return true;
