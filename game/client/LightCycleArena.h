@@ -19,6 +19,10 @@ void LightCycleTrace(const char* szFormat, ...);
 //   every rider (a Voronoi split of the free space). A move is unsafe if a rider can reach a cell of its road
 //   before the local cycle plus a margin. The best safe move has the most own cells less the cells of the riders,
 //   and a move with fewer own cells than the riders is taken only without another one.
+// - Without a goal, a look-ahead chooses the move (Search): 1.6 s of each plan (a first move now, at most one more turn
+//   later), with each rider moved by the retail chase rule and the exact trails. A plan that crashes scores by the time
+//   of its crash. A plan that lives scores the cells that the cycle reaches before a rider at its end (a rider claims
+//   cells for 0.8 s only), more for each rider that crashes, less for each turn and for riders near.
 // - A race end (a player trigger of the test bot list, on the grid) that is unlocked, or any of them after the last rider
 //   crashed, makes it ride the shortest free way there.
 // - Without a powerup and with a safe move, it rides to a shown powerup in the open that it reaches first in a few seconds.
@@ -48,6 +52,11 @@ class CLightCycleArena
 		// One frame of the ride. Returns -1 (turn left), 0 or 1 (turn right). bTurnOk: the time since the last turn
 		// allows a turn that is not forced. Returns false while the grid is not ready: the caller steers.
 		bool	Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, int& nTurn, std::string& sWhy);
+
+		struct Segment
+		{
+			float	x0, z0, x1, z1;
+		};
 
 	private :
 
@@ -82,6 +91,39 @@ class CLightCycleArena
 			bool	bAnySafe;
 		};
 		void	UsePowerup(CLightCycleClientMgr& cycleMgr, const PowerupCase& pc);
+
+		// The look-ahead of the fight mode. Each plan is a first move now and at most one more turn later. The
+		// search moves the local cycle on the plan and each rider with a model of the retail chase rule
+		// (AILightCycle::Decide), on the exact trail segments, and scores the end state.
+		struct SimCycle
+		{
+			int		nId;
+			float	x, z;
+			int		nHeading;
+			float	fSpeed, fMaxSpeed;
+			float	fCornerX, fCornerZ;
+			bool	bDead;
+			bool	bShield;
+			std::vector<Segment>	aPath;	// the trail that the plan adds, the last part ends at the head
+		};
+		struct SearchResult
+		{
+			bool	bDone;
+			float	aScore[3];		// the best plan of each first move
+			float	aDeath[3];		// the death time of that plan (-1: it lives)
+			int		nMove;			// the first move of the best plan
+			int		nTurnStep;		// the step of the second turn of the best plan (-1: none)
+			int		nSecondMove;
+			int		nPlans;
+			float	fMs;
+			float	aPredict[8][3];	// rider id, x, z after kPredictTime on the best plan
+			int		nPredict;
+		};
+		void	BuildSegments(const std::vector< std::vector<LTVector> >& aWalls);
+		float	CastAxis(float x, float z, int nHeading, float fDist, const std::vector<SimCycle>& aSim, bool bEdges) const;
+		bool	SimulatePlan(std::vector<SimCycle>& aSim, int nMove, int nTurnStep, int nSecondMove, const float aFront[3], float& fScore, float& fDeath, float aPredict[8][3], int& nPredict);
+		float	ScoreEnd(const std::vector<SimCycle>& aSim);
+		void	Search(const std::vector<SimCycle>& aStart, const float aFront[3], bool bTurnOk, SearchResult& result);
 		int		TurnScore(int nScore, int nMove, float fNow) const;
 
 		// The grid
@@ -116,6 +158,14 @@ class CLightCycleArena
 		int		m_nPowerupCell;
 		std::vector<float>	m_aRiderTime;
 		std::vector<float>	m_aOwnTime[3];
+
+		std::vector<Segment>	m_aSegments;
+		std::vector<int>	m_aSegStart;	// the segments of cell c: m_aSegList[m_aSegStart[c] .. m_aSegStart[c + 1]]
+		std::vector<int>	m_aSegList;
+		std::vector<int>	m_aStamp;		// the cells of the trails of a plan
+		std::vector<int>	m_aSeen;		// the cells that the end score reached
+		int		m_nStamp;
+		float	m_fMaxSpeed;
 };
 
 #endif
