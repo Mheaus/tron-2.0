@@ -30,6 +30,8 @@ repository), unless `--rez` or `@rez` gives another folder.
 | `health-floor.txt` | Our box world (`health-floor.json`): a full-height wall between two halves, a closed cell with an IC, three AI volumes | Under 50 % health (`health 45`), the `fight ... nochase` ends quiet with the IC on the server: the bot retreats to the patch routine P1 behind the wall before the walk. The walk around the wall (5050 units) takes more than the old limits (10 s; 10 s plus the straight distance), and the retreat goes on at 45 %, over the 40 % of the plain low-health retreat. Pass: P1 used, health 95 |
 | `lc-arena.txt` | m02-01, derived (`lc-arena.json`: the grid of race 1 with its powerups and speed zones) | The bot rides 60 s against two wandering AI riders (race 1 templates) |
 | `lc-chasers.txt` | the same | Three rides against three aggressive riders (race 2 templates), each from a fresh start: a measure of the light cycle AI of the bot (time on the cycle, crashes) |
+| `lc-fight-chasers.txt` | the same | Five rides of `ride fight` (the fight mode of the campaign races) against the three chasers, each after `reset`, then `?wait-for object R<n> gone` for each rider. The measure of the fight mode: `testbot-summary.mjs` counts the rides, the crashes and the wins (no crash, then no rider left) |
+| `lc-fight-arena.txt` | the same | As `lc-fight-chasers`, against the two wandering riders of race 1 |
 
 ## Scenario file
 
