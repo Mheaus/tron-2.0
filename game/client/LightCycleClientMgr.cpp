@@ -1,6 +1,7 @@
 #include "Stdafx.h"
 #include "LightCycleClientMgr.h"
 #include "LightCycleGame.h"
+#include "LightCycleArena.h"
 #include "CommandIDs.h"
 #include "LightCycleShared.h"
 #include "GameClientShell.h"
@@ -495,6 +496,7 @@ void CLightCycleClientMgr::HandleDerez(ILTMessage_Read* pMsg)
 
 	if (pCyclist->bLocal)
 	{
+		if (!m_bLocalCrashed) LightCycleTrace("\"k\":\"crash\",\"what\":\"server\",\"rider\":-1,\"hx\":%.1f,\"hz\":%.1f", vPoint.x, vPoint.z);
 		if (!m_bLocalCrashed && m_bDebug)
 		{
 			g_pLTClient->CPrint("LTCYCLE local crash by the server at (%.0f %.0f %.0f) t=%.2f", vPoint.x, vPoint.y, vPoint.z, g_pLTClient->GetTime());
@@ -975,6 +977,7 @@ bool CLightCycleClientMgr::OnLocalMove(const LTVector& vFrom, const LTVector& vT
 	if (bHit)
 	{
 		if (m_bDebug) g_pLTClient->CPrint("LTCYCLE local hit: %s %d", szHitWhat, nHitRider);
+		LightCycleTrace("\"k\":\"crash\",\"what\":\"%s\",\"rider\":%d,\"hx\":%.1f,\"hz\":%.1f,\"fx\":%.1f,\"fz\":%.1f,\"tx\":%.1f,\"tz\":%.1f", szHitWhat, nHitRider, vHit.x, vHit.z, vFrom.x, vFrom.z, vWanted.x, vWanted.z);
 		LocalCrash(vHit);
 		return true;
 	}

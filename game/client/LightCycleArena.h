@@ -8,6 +8,9 @@
 
 class CLightCycleClientMgr;
 
+// LT_LC_TRACE=<file>: one JSON line per call (the time first), for the analysis of the fight mode.
+void LightCycleTrace(const char* szFormat, ...);
+
 // The fight mode of the light cycle autopilot (a test tool, "ride fight" of the test bot). It needs no route:
 // - At the start of a ride it builds a grid of the arena (cells of kArenaCell) with rays from the start point: the floor
 //   of each cell and the walls between cells. The build runs over some frames.

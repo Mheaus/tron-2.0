@@ -246,6 +246,10 @@ bool CLightCycleAutopilot::GetGoal(const LTVector& vPos, LTVector& vGoal)
 void CLightCycleAutopilot::Turn(CLightCycleClientMgr& cycleMgr, bool bRight, const char* szReason)
 {
 	m_fLastTurnTime = g_pLTClient->GetTime();
+	{
+		LTVector vP = cycleMgr.GetLocalFloorPoint();
+		LightCycleTrace("\"k\":\"turn\",\"x\":%.1f,\"z\":%.1f,\"dir\":%d,\"v\":%.0f,\"why\":\"%s\"", vP.x, vP.z, bRight ? 1 : -1, cycleMgr.GetLocalSpeed(), szReason);
+	}
 	if (cycleMgr.IsDebug())
 	{
 		LTVector vPoint = cycleMgr.GetLocalFloorPoint();

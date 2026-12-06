@@ -7,6 +7,8 @@
 #include <algorithm>
 #include <math.h>
 #include <stdio.h>
+#include <stdarg.h>
+#include <stdlib.h>
 
 namespace
 {
@@ -71,6 +73,32 @@ namespace
 	}
 }
 
+static FILE* TraceFile()
+{
+	static FILE* s_pFile = LTNULL;
+	static bool s_bOpened = false;
+	if (!s_bOpened)
+	{
+		s_bOpened = true;
+		const char* sz = getenv("LT_LC_TRACE");
+		if (sz && *sz) s_pFile = fopen(sz, "a");
+	}
+	return s_pFile;
+}
+
+void LightCycleTrace(const char* szFormat, ...)
+{
+	FILE* pFile = TraceFile();
+	if (!pFile) return;
+	va_list args;
+	va_start(args, szFormat);
+	fprintf(pFile, "{\"t\":%.3f,", g_pLTClient->GetTime());
+	vfprintf(pFile, szFormat, args);
+	fprintf(pFile, "}\n");
+	va_end(args);
+	fflush(pFile);
+}
+
 void CLightCycleArena::SetGoals(const std::vector<Goal>& aGoals)
 {
 	s_aGoals = aGoals;
@@ -78,11 +106,13 @@ void CLightCycleArena::SetGoals(const std::vector<Goal>& aGoals)
 
 CLightCycleArena::CLightCycleArena()
 {
+	m_bStarted = false;
 	Reset();
 }
 
 void CLightCycleArena::Reset()
 {
+	if (m_bStarted) LightCycleTrace("\"k\":\"reset\"");
 	m_nX = m_nZ = 0;
 	m_fOX = m_fOZ = m_fFloor = 0.0f;
 	m_aCell.clear();
@@ -673,6 +703,28 @@ bool CLightCycleArena::Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, int&
 			aMoves[2].nMine, aMoves[2].nTheirs, aMoves[2].nSpace, chosen.fMargin >= kNever ? 99.0f : chosen.fMargin, sRiders.empty() ? " none" : sRiders.c_str());
 	}
 
+	if (TraceFile())
+	{
+		std::string sRid;
+		for (size_t i = 0; i < aCycles.size(); ++i)
+		{
+			if (aCycles[i].bLocal) continue;
+			const Rider& r = m_mapRiders[aCycles[i].nId];
+			char sz[128];
+			snprintf(sz, sizeof(sz), "%s[%d,%.0f,%.0f,%d,%.0f]", sRid.empty() ? "" : ",", aCycles[i].nId, aCycles[i].vHead.x, aCycles[i].vHead.z, r.nHeading, r.fSpeed);
+			sRid += sz;
+		}
+		std::string sMv;
+		for (int m = 0; m < 3; ++m)
+		{
+			const Move& mv = aMoves[m];
+			char sz[160];
+			snprintf(sz, sizeof(sz), "%s[%d,%d,%.0f,%.2f,%d,%d,%d,%d]", m ? "," : "", (int)mv.bValid, (int)mv.bStrict, LTMIN(mv.fFront, 99999.0f), LTMIN(mv.fMargin, 99.0f), mv.nMine, mv.nTheirs, mv.nSpace, (int)aTrap[m]);
+			sMv += sz;
+		}
+		LightCycleTrace("\"k\":\"d\",\"ft\":%.4f,\"x\":%.0f,\"z\":%.0f,\"h\":%d,\"v\":%.0f,\"c\":%d,\"best\":%d,\"ok\":%d,\"why\":\"%s\",\"mv\":[%s],\"r\":[%s]",
+			g_pGameClientShell->GetFrameTime(), vPos.x, vPos.z, nHeading, fSpeed, nCur, nBest, (int)bTurnOk, szWhy, sMv.c_str(), sRid.c_str());
+	}
 	PowerupCase pc = { chosen.fMargin, chosen.fFront, bRiderAhead, bGoalMode, bBoxed || !chosen.bValid, bAnySafe };
 	UsePowerup(cycleMgr, pc);
 
