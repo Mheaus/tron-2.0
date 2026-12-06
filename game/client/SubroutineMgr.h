@@ -97,6 +97,8 @@ struct TronSubroutine
 	uint8		nDeflection[3];
 	uint8		nAntivirus[3];
 	uint8		nArmorPiece;
+	char		szArmorTex[SUBROUTINE_MAX_FILE_PATH];	// HUD piece of a clean copy
+	char		szCorruptTex[SUBROUTINE_MAX_FILE_PATH];	// HUD piece of a corrupt copy
 
 	// utility-specific fields
 	float		fContinuousEnergyDrain;		// steady drainage in units per second while active
@@ -249,6 +251,10 @@ public:
 	// Gameplay-specific functions
 	void				ComputeArmorCoverage();
 	bool				HaveArmorPiece(int iPiece);
+	// Retail 10094a30: the first installed defense copy for this armor piece.
+	const PlayerSubroutine*	FindInstalledArmorPiece(int iPiece) const;
+	// Retail 10094a80: the first defense record for this armor piece. Its textures draw the piece.
+	const TronSubroutine*	GetArmorPieceRecord(int iPiece) const;
 
 	void				Compile();
 

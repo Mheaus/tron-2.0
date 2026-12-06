@@ -110,6 +110,8 @@ TronSubroutine::TronSubroutine()
 	memset(nDeflection, 0, sizeof(nDeflection));
 	memset(nAntivirus, 0, sizeof(nAntivirus));
 	nArmorPiece		= -1;
+	szArmorTex[0]	= 0;
+	szCorruptTex[0]	= 0;
 
 	// Utility-only fields
 	fContinuousEnergyDrain = 0.0f;
@@ -293,6 +295,8 @@ LTBOOL CSubroutineMgr::Init(const char* szAttributeFile)
 				iTemp = m_buteMgr.GetInt(s_aTagName, SUBROUTINE_ARMORPIECE, 0);
 				if (iTemp >= 0 && iTemp <= 100)
 					pNew->nArmorPiece = (uint8)iTemp;
+				m_buteMgr.GetString(s_aTagName, "ArmorTex", "", pNew->szArmorTex, sizeof(pNew->szArmorTex));
+				m_buteMgr.GetString(s_aTagName, "CorruptTex", "", pNew->szCorruptTex, sizeof(pNew->szCorruptTex));
 			}
 			else if (pNew->eFunction == FUNCTION_UTILITY)
 			{
@@ -1408,23 +1412,29 @@ void CSubroutineMgr::ComputeArmorCoverage()
 
 bool CSubroutineMgr::HaveArmorPiece(int iPiece)
 {
-	PlayerSubroutineArray::iterator iter = m_PlayerSubroutineArray.begin();
-	while (iter != m_PlayerSubroutineArray.end())
+	return FindInstalledArmorPiece(iPiece) != LTNULL;
+}
+
+const PlayerSubroutine* CSubroutineMgr::FindInstalledArmorPiece(int iPiece) const
+{
+	for (const PlayerSubroutine *pSub : m_PlayerSubroutineArray)
 	{
-		if ((*iter)->nSlot >= 0 && (*iter)->nSlot < 100)
-		{
-			TronSubroutine *pTronSub = (*iter)->pTronSubroutine;
-			if (pTronSub->eFunction == FUNCTION_DEFENSE)
-			{
-				if (pTronSub->nArmorPiece == iPiece)
-				{
-					return true;
-				}
-			}
-		}
-		iter++;
+		const TronSubroutine *pTronSub = pSub->pTronSubroutine;
+		if (pSub->nSlot >= 0 && pSub->nSlot < 100 && pTronSub && pTronSub->eFunction == FUNCTION_DEFENSE &&
+			pTronSub->nArmorPiece == iPiece)
+			return pSub;
 	}
-	return false;
+	return LTNULL;
+}
+
+const TronSubroutine* CSubroutineMgr::GetArmorPieceRecord(int iPiece) const
+{
+	for (const TronSubroutine *pTronSub : m_SubroutineArray)
+	{
+		if (pTronSub->eFunction == FUNCTION_DEFENSE && pTronSub->nArmorPiece == iPiece)
+			return pTronSub;
+	}
+	return LTNULL;
 }
 
 void CSubroutineMgr::GivePlayerPrimitive(char * name)

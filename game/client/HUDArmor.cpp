@@ -14,20 +14,12 @@
 #include "TronInterfaceMgr.h"
 #include "TronLayoutMgr.h"
 
-// Retail SUBROUTINES.TXT gives armor piece N the texture INTERFACE/HUD/ARMOR_N.DTX.
-// Each piece is an overlay on the same 64x128 canvas as ARMOR_BG.DTX.
+// Retail 10022200: armor piece N draws the ArmorTex of the first defense record with ArmorPiece N,
+// or its CorruptTex when the installed copy is corrupt. Each piece is an overlay on the same
+// 64x128 canvas as ARMOR_BG.DTX.
 namespace
 {
 	const char *szBaseTex = "interface\\hud\\armor_bg.dtx";
-	const char *szPieceTex[] =
-	{
-		"interface\\hud\\armor_0.dtx",
-		"interface\\hud\\armor_1.dtx",
-		"interface\\hud\\armor_2.dtx",
-		"interface\\hud\\armor_3.dtx",
-		"interface\\hud\\armor_4.dtx",
-		"interface\\hud\\armor_5.dtx",
-	};
 	const float kArmorWidth = 64.0f;
 	const float kArmorHeight = 128.0f;
 
@@ -37,6 +29,16 @@ namespace
 		if (!hTex)
 			g_pLTClient->CPrint("ERROR CHUDArmor: cannot load %s", szName);
 		return hTex;
+	}
+
+	HTEXTURE LoadPieceTexture(int iPiece, const char *szName, const char *szKey)
+	{
+		if (!szName || !szName[0])
+		{
+			g_pLTClient->CPrint("CHUDArmor: armor piece %d has no %s. The piece is not drawn in that state.", iPiece, szKey);
+			return LTNULL;
+		}
+		return LoadArmorTexture(szName);
 	}
 }
 
@@ -56,7 +58,11 @@ CHUDArmor::CHUDArmor()
 	for (int i = 0; i < 6; i++)
 	{
 		m_hArmorPieceTex[i] = LTNULL;
+		m_hCorruptPieceTex[i] = LTNULL;
+		m_bHavePiece[i] = false;
+		m_bCorruptPiece[i] = false;
 	}
+	m_bPieceTexLoaded = false;
 	m_fScale = 0.0f;
 }
 
@@ -74,10 +80,27 @@ LTBOOL CHUDArmor::Init()
 	{
 		g_pDrawPrim->SetRGBA(&m_ArmorPiece[i],argbWhite);
 		g_pDrawPrim->SetUVWH( &m_ArmorPiece[i], 0.0f, 0.0f, 1.0f, 1.0f );
-
-		m_hArmorPieceTex[i] = LoadArmorTexture(szPieceTex[i]);
 	}
+	LoadPieceTextures();
 	return LTTRUE;
+}
+
+void CHUDArmor::LoadPieceTextures()
+{
+	if (m_bPieceTexLoaded || !g_pSubroutineMgr)
+		return;
+	m_bPieceTexLoaded = true;
+	for (int i = 0; i < 6; i++)
+	{
+		const TronSubroutine *pRecord = g_pSubroutineMgr->GetArmorPieceRecord(i);
+		if (!pRecord)
+		{
+			g_pLTClient->CPrint("CHUDArmor: no defense subroutine has armor piece %d.", i);
+			continue;
+		}
+		m_hArmorPieceTex[i] = LoadPieceTexture(i, pRecord->szArmorTex, "ArmorTex");
+		m_hCorruptPieceTex[i] = LoadPieceTexture(i, pRecord->szCorruptTex, "CorruptTex");
+	}
 }
 
 void CHUDArmor::Term()
@@ -101,11 +124,12 @@ void CHUDArmor::Render()
 	// Render the correct pieces
 	for (int i = 0; i < 6; i++)
 	{
-		// Do we have it?
-		if (m_bHavePiece[i] && m_hArmorPieceTex[i])
+		if (!m_bHavePiece[i] || !m_hArmorPieceTex[i])
+			continue;
+		HTEXTURE hTex = m_bCorruptPiece[i] ? m_hCorruptPieceTex[i] : m_hArmorPieceTex[i];
+		if (hTex)
 		{
-			// Render the piece
-			g_pDrawPrim->SetTexture(m_hArmorPieceTex[i]);
+			g_pDrawPrim->SetTexture(hTex);
 			g_pDrawPrim->DrawPrim(&m_ArmorPiece[i]);
 		}
 	}
@@ -113,9 +137,15 @@ void CHUDArmor::Render()
 
 void CHUDArmor::Update()
 {
+	LoadPieceTextures();
 	for(int i = 0; i < 6; i++)
 	{
-		m_bHavePiece[i] = g_pSubroutineMgr->HaveArmorPiece(i);
+		const PlayerSubroutine *pSub = g_pSubroutineMgr->FindInstalledArmorPiece(i);
+		const bool bCorrupt = pSub && pSub->eState == SUBSTATE_CORRUPT;
+		if (getenv("LT_DEBUG_UTILITY") && (m_bHavePiece[i] != (pSub != LTNULL) || m_bCorruptPiece[i] != bCorrupt))
+			g_pLTClient->CPrint("LTARMORHUD piece %d have=%d corrupt=%d", i, (int)(pSub != LTNULL), (int)bCorrupt);
+		m_bHavePiece[i] = pSub != LTNULL;
+		m_bCorruptPiece[i] = bCorrupt;
 	}
 
 	if (m_fScale != g_pInterfaceResMgr->GetXRatio())
