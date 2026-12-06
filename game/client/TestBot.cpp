@@ -1825,7 +1825,7 @@ void CTestBot::StartCommand(Command& cmd)
 	{
 		cmd.fTimeout = LTMAX(cmd.fTimeout, 900.0f);
 	}
-	else if (v == "newgame")
+	else if (v == "newgame" || v == "continue")
 	{
 		cmd.fTimeout = LTMAX(cmd.fTimeout, 300.0f);
 	}
@@ -2565,6 +2565,26 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			CBaseScreen* pSingle = pScreenMgr->GetScreenFromID(SCREEN_ID_SINGLE);
 			pSingle->OnCommand(CMD_NEW_GAME, 0, 0);
 			pSingle->OnCommand((uint32)cmd.nValue, 0, 0);
+			cmd.nStage = 1;
+			return kRunning;
+		}
+		if (!IsPlaying()) return kRunning;
+		sResult = Format("playing %s", g_pMissionMgr->GetCurrentWorldName());
+		return kOk;
+	}
+	if (v == "continue")
+	{
+		// continue: on the main menu, pick Continue (load the latest save) as a click does.
+		CScreenMgr* pScreenMgr = g_pInterfaceMgr->GetScreenMgr();
+		if (cmd.nStage == 0)
+		{
+			if (g_pInterfaceMgr->GetGameState() != GS_SCREEN || pScreenMgr->GetCurrentScreenID() != SCREEN_ID_MAIN) return kRunning;
+			if (!g_pClientSaveLoadMgr->CanContinueGame())
+			{
+				sResult = "no save to continue";
+				return kFail;
+			}
+			pScreenMgr->GetScreenFromID(SCREEN_ID_MAIN)->OnCommand(CMD_CONTINUE_GAME, 0, 0);
 			cmd.nStage = 1;
 			return kRunning;
 		}
@@ -3779,9 +3799,19 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		{
 			ReleaseAll();
 			// The same calls as the load screen and the quick load key: they start the game again from the save.
-			int nSlot = a.empty() ? 1 : atoi(a[0].c_str());
+			// With "screen", the bot opens the load screen and picks the save as a click does.
+			bool bScreen = std::find(a.begin(), a.end(), std::string("screen")) != a.end();
+			int nSlot = a.empty() || a[0] == "screen" ? 1 : atoi(a[0].c_str());
 			bool bExists = v == "load" ? g_pClientSaveLoadMgr->SlotSaveExists(nSlot) : g_pClientSaveLoadMgr->QuickSaveExists();
-			bool bOk = bExists && (v == "load" ? g_pMissionMgr->StartGameFromSaveSlot(nSlot) : g_pMissionMgr->StartGameFromQuickSave());
+			CScreenMgr* pScreenMgr = g_pInterfaceMgr->GetScreenMgr();
+			if (bExists && bScreen && (g_pInterfaceMgr->GetGameState() != GS_SCREEN || pScreenMgr->GetCurrentScreenID() != SCREEN_ID_LOAD))
+			{
+				g_pInterfaceMgr->SwitchToScreen(SCREEN_ID_LOAD);
+				return kRunning;
+			}
+			uint32 nLoadCmd = v == "load" ? CMD_CUSTOM + 1 + (uint32)nSlot : CMD_CUSTOM;
+			bool bOk = bExists && (bScreen ? pScreenMgr->GetScreenFromID(SCREEN_ID_LOAD)->OnCommand(nLoadCmd, 0, 0) != 0
+				: (v == "load" ? g_pMissionMgr->StartGameFromSaveSlot(nSlot) : g_pMissionMgr->StartGameFromQuickSave()));
 			if (!bOk)
 			{
 				sResult = "the game refuses to load (no save or not now)";
