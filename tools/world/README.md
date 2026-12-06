@@ -5,7 +5,8 @@ retail data.
 
 - `ltworld-read.mjs <world.dat> [--objects] [--class <name>]` reads a world as the engine loader does and prints
   its sections. It checks that each section ends where the header says that the next one starts.
-- `ltworld-build.mjs <description.json> <out.dat>` writes a world of one box room seen from inside: the physics BSP,
+- `ltworld-build.mjs <description.json> <out.dat>` writes a world of one box room seen from inside, with optional solid
+  blocks inside it (`blocks`, in the main world or as world models): the physics BSP,
   render data with vertex colors (no lightmap), a light grid of one cell, and the objects of the description
   (for example `WorldProperties`, `GameStartPoint`, `AIVolume`). Texture names are retail names: the game loads the
   textures from the player's data.
