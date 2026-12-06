@@ -108,6 +108,9 @@ namespace
 	const int kShooterChases		= 2;
 	const float kShooterWalkHealth	= 0.5f;		// under this part of the health, a fight does not walk to a shooter: it retreats
 	const float kFloorRetreatReach	= 3000.0f;	// the retreat under that floor goes to a health item this near
+	// The time limit of a retreat walk: 10 s plus the way at this speed. The default "speed walk" moves the player at
+	// about 137 units a second (the health-floor sandbox), "speed run" faster.
+	const float kRetreatSpeed		= 120.0f;
 	const float kGuardHurtRadius	= 5000.0f;	// the guard looks this far for the AI that hurt the player
 	const float kNoLineCover		= 4.0f;		// an enemy that can shoot the player this long without a line of fire back: take cover
 	const float kNoLineFinderCover	= 1.5f;		// the same for a Finder that hits the player
@@ -5095,7 +5098,8 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 			m_Fight.bRetreat = true;
 			m_Fight.sRetreatTo = m_Fight.aHealth[nItem].first;
 			m_Fight.fRetreatStart = fNow;
-			m_Fight.fRetreatLimit = 10.0f + FlatDist(vItem, vPos) / 250.0f;
+			m_Fight.fRetreatLimit = 10.0f + FlatDist(vItem, vPos) / kRetreatSpeed;
+			m_Fight.bRetreatPathTimed = false;
 			m_Fight.fAtItem = -1.0f;
 			m_Fight.nRetreatFails = 0;
 			m_Fight.nRetreats++;
@@ -5103,6 +5107,24 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 			m_Fight.nItemEnergy = (int)g_pPlayerStats->GetEnergy();
 			Log(cmd.sId, "info", Format("health %u of %u, energy %u: retreat to %s at (%.0f %.0f %.0f)", nHealth, nMax, g_pPlayerStats->GetEnergy(), m_Fight.sRetreatTo.c_str(), vItem.x, vItem.y, vItem.z));
 			StartMove(cmd.move, vItem, 48.0f, Mover::kVolumes, false, false);
+		}
+		// The way around a wall is longer than the straight line: the limit follows the first walk path.
+		if (!m_Fight.bRetreatPathTimed && cmd.move.eState == Mover::kMoving && !cmd.move.aPoints.empty())
+		{
+			m_Fight.bRetreatPathTimed = true;
+			float fLength = 0.0f;
+			LTVector vFrom = vPos;
+			for (size_t i = cmd.move.nNext; i < cmd.move.aPoints.size(); ++i)
+			{
+				fLength += FlatDist(vFrom, cmd.move.aPoints[i].vPos);
+				vFrom = cmd.move.aPoints[i].vPos;
+			}
+			const float fLimit = 10.0f + fLength / kRetreatSpeed + (fNow - m_Fight.fRetreatStart);
+			if (fLimit > m_Fight.fRetreatLimit)
+			{
+				Log(cmd.sId, "info", Format("the retreat path to %s is %.0f long: the walk can take %.0f s", m_Fight.sRetreatTo.c_str(), fLength, fLimit));
+				m_Fight.fRetreatLimit = fLimit;
+			}
 		}
 		// A core dump on a ledge or behind a blocker: after the time limit or 3 failed walks, the fight goes on without it.
 		if (fNow - m_Fight.fRetreatStart > m_Fight.fRetreatLimit || m_Fight.nRetreatFails > 3)

@@ -257,6 +257,7 @@ class CTestBot
 			std::map<std::string, bool>	mapBadItems;	// the core dumps that the bot cannot reach
 			float		fRetreatStart;
 			float		fRetreatLimit;	// seconds: a retreat walk stops after this time
+			bool		bRetreatPathTimed;	// the limit follows the length of the walk path
 			float		fAtItem;	// the time the player came in reach of the core dump, or -1
 			float		fCoverUntil;	// the end of the stay at a cover node
 			float		fLastFinderHit;	// the time of the last Finder hit on the player
