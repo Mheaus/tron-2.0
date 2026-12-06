@@ -76,6 +76,8 @@ void CAIGoalCover::ActivateGoal()
 	// Ignore senses other than SeeEnemy.
 	m_pAI->SetCurSenseFlags( kSense_SeeEnemy | kSense_SeeDangerousProjectile | kSense_SeeCatchableProjectile );
 
+	m_pAI->Target( m_hStimulusSource );
+
 	m_pGoalMgr->LockGoal(this);
 
 	m_pAI->SetState( kState_HumanCover );
@@ -227,9 +229,11 @@ AINode* CAIGoalCover::HandleGoalAttractors()
 				pNode = g_pAINodeMgr->FindNearestNodeFromThreat(m_pAI, kNode_Cover, m_pAI->GetPosition(), m_hStimulusSource, fSearchFactor);
 				if(pNode != LTNULL)	
 				{
+					// Retail Tron (0x10209ab0) sets no target here: ActivateGoal
+					// (0x10209900) targets the stimulus source that is left then.
+					// The threat can be an ally whose area damage hit this AI.
 					m_hNodeCover = pNode->m_hObject;
 					SetCurToBaseImportance();
-					m_pAI->Target(m_hStimulusSource);
 					m_hStimulusSource = LTNULL;
 				}
 				else {
