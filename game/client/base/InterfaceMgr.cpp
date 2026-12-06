@@ -3380,6 +3380,13 @@ LTBOOL CInterfaceMgr::PostScreenState(GameState eNewState)
 
 	WriteConsoleInt("FogEnable", (int) g_bInGameFogEnabled);
 
+	// Retail CSHELL 100cae3c: a load from the screens stops the menu or level music.
+	// The world that loads starts its own music.
+	if (eNewState == GS_LOADINGLEVEL)
+	{
+		g_pGameClientShell->GetMusic()->Stop();
+	}
+
 	m_bSuppressNextFlip = true;
 
 	// Match the pause from PreScreeState...
