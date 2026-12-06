@@ -6,6 +6,7 @@
 #include "TestBotPose.h"
 #include <deque>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -428,6 +429,19 @@ class CTestBot
 		int			m_nHurtRequest;
 		bool		m_bGuardFight;
 		Command		m_GuardCmd;
+		// notes on: a walk stops near a build note, and the bot takes it (a use), then walks on.
+		void	UpdateNotes();
+		bool	IsWalkStage(const Command& cmd) const;
+		void	RestartWalk(float fPausedSince);
+		bool		m_bNotes;
+		float		m_fNotesRadius;
+		uint32		m_nNotesRequest;
+		float		m_fNotesPoll;
+		bool		m_bNoteDetour;
+		Command		m_NoteCmd;
+		std::set<std::string>	m_NotesTried;	// the notes of this world that a detour took or failed
+		int			m_nNotesTaken;
+		int			m_nNotesFailed;
 		float		m_fEnergyReserve;	// reserve <energy>: the fight keeps this energy for the level (a binary bit)
 		// cinematics off (the default): the bot presses Space, as a player does, while a Camera that can skip is on.
 		void	UpdateCinematic();

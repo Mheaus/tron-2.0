@@ -299,6 +299,13 @@ CTestBot::CTestBot()
 	m_nHurtHealth = m_nHurtLost = 0;
 	m_nHurtRequest = 0;
 	m_bGuardFight = false;
+	m_bNotes = false;
+	m_fNotesRadius = 300.0f;
+	m_nNotesRequest = 0;
+	m_fNotesPoll = 0.0f;
+	m_bNoteDetour = false;
+	m_nNotesTaken = 0;
+	m_nNotesFailed = 0;
 	m_fEnergyReserve = 0.0f;
 	m_bSkipCinematics = true;
 	m_nCameraRequest = 0;
@@ -378,6 +385,7 @@ void CTestBot::Update()
 	{
 		std::string sResult;
 		UpdateGuard();
+		if (!m_bGuardFight) UpdateNotes();
 		UpdateHurtLog();
 		Status eStatus = kRunning;
 		if (m_bGuardFight)
@@ -406,19 +414,27 @@ void CTestBot::Update()
 				}
 				else
 				{
-					// The walk starts again from where the fight left the player. The fight time does not count.
-					m_Current.fStart += Now() - m_GuardCmd.fStart;
-					m_Current.nStage = 0;
-					m_Current.nTries = m_Current.nPresses = 0;
-					m_Current.nPose = -2;
-					m_Current.aTriedPoses.clear();
-					m_Current.nApproach = 0;
-					m_Current.fStageTime = Now();
-					m_Current.fValue = 0.0f;
-					m_Current.nValue = 0;
-					if (m_Current.bTarget) m_Current.nRequest = 0;
-					m_Current.move = Mover();
+					RestartWalk(m_GuardCmd.fStart);
 				}
+			}
+		}
+		else if (m_bNoteDetour)
+		{
+			std::string sNote;
+			Status eNote = UpdateCommand(m_NoteCmd, sNote);
+			if (eNote == kRunning && Now() - m_NoteCmd.fStart > m_NoteCmd.fTimeout)
+			{
+				eNote = kFail;
+				sNote = "timeout: " + sNote;
+			}
+			if (eNote != kRunning)
+			{
+				ReleaseAll();
+				if (eNote == kOk) m_nNotesTaken++;
+				else m_nNotesFailed++;
+				Log(m_NoteCmd.sId, eNote == kOk ? "ok" : "fail", "build note " + m_NoteCmd.sTarget + ": " + sNote);
+				m_bNoteDetour = false;
+				RestartWalk(m_NoteCmd.fStart);
 			}
 		}
 		else
@@ -559,6 +575,82 @@ void CTestBot::UpdateGuard()
 	{
 		m_nGuardRequest = SendRequest(Format("threats %.0f", LTMAX(m_fGuardRadius, kGuardHurtRadius)));
 		m_fGuardPoll = Now();
+	}
+}
+
+bool CTestBot::IsWalkStage(const Command& cmd) const
+{
+	const std::string& v = cmd.sVerb;
+	if (v == "goto") return true;
+	if (v == "enter" || v == "use" || v == "talk" || v == "download") return cmd.nStage == 1 && cmd.nPose < 0;
+	return false;
+}
+
+void CTestBot::RestartWalk(float fPausedSince)
+{
+	// The walk starts again from where the break left the player. The time of the break does not count.
+	m_Current.fStart += Now() - fPausedSince;
+	m_Current.nStage = 0;
+	m_Current.nTries = m_Current.nPresses = 0;
+	m_Current.nPose = -2;
+	m_Current.aTriedPoses.clear();
+	m_Current.nApproach = 0;
+	m_Current.fStageTime = Now();
+	m_Current.fValue = 0.0f;
+	m_Current.nValue = 0;
+	if (m_Current.bTarget) m_Current.nRequest = 0;
+	m_Current.move = Mover();
+}
+
+void CTestBot::UpdateNotes()
+{
+	if (!m_bNotes || m_bNoteDetour || !IsWalkStage(m_Current) || !IsPlaying() || g_pPlayerMgr->IsPlayerDead())
+	{
+		m_nNotesRequest = 0;
+		return;
+	}
+	const Reply* pReply = m_nNotesRequest ? GetReply(m_nNotesRequest) : LTNULL;
+	if (pReply && pReply->bDone)
+	{
+		m_nNotesRequest = 0;
+		std::istringstream in(pReply->sText);
+		std::string sLine;
+		LTVector vPlayer, vDims;
+		GetPlayerPos(vPlayer, vDims);
+		while (std::getline(in, sLine))
+		{
+			char szName[128] = "";
+			LTVector vPos;
+			float fDist = 0.0f;
+			int nLos = 0;
+			if (sscanf(sLine.c_str(), "N %127s %f %f %f %f %d", szName, &vPos.x, &vPos.y, &vPos.z, &fDist, &nLos) != 6) continue;
+			std::string sKey = m_sWorld + "/" + szName;
+			if (m_NotesTried.count(sKey) || Lower(szName) == Lower(m_Current.sTarget)) continue;
+			// A note on another floor or behind a wall needs a long way: the route does not leave for it.
+			if (!nLos || fabsf(vPos.y - (vPlayer.y - vDims.y)) > 120.0f) continue;
+			m_NotesTried.insert(sKey);
+			m_NoteCmd = Command();
+			m_NoteCmd.sId = m_Current.sId + "n";
+			m_NoteCmd.sVerb = "use";
+			m_NoteCmd.aArgs.push_back(szName);
+			m_NoteCmd.aArgs.push_back("timeout");
+			m_NoteCmd.aArgs.push_back("15");
+			m_NoteCmd.sLine = Format("use %s timeout 15", szName);
+			// The detour is not an action of the script: a wait-for after the walk sees the messages since the walk started.
+			uint32 nLastActionTotal = m_nLastActionTotal;
+			size_t nLastStartMsgs = m_nLastStartMsgs;
+			StartCommand(m_NoteCmd);
+			m_nLastActionTotal = nLastActionTotal;
+			m_nLastStartMsgs = nLastStartMsgs;
+			m_bNoteDetour = true;
+			Log(m_NoteCmd.sId, "start", Format("%s (build note at %.0f from the player, on the walk of %s)", m_NoteCmd.sLine.c_str(), fDist, m_Current.sId.c_str()));
+			return;
+		}
+	}
+	if (!m_nNotesRequest && Now() - m_fNotesPoll >= 0.5f)
+	{
+		m_nNotesRequest = SendRequest(Format("notes %.0f", m_fNotesRadius));
+		m_fNotesPoll = Now();
 	}
 }
 
@@ -1887,6 +1979,15 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		if (a.size() >= 2 && IsNumber(a[1])) m_fGuardRadius = (float)atof(a[1].c_str());
 		m_bGuardNoRezzer = std::find(a.begin(), a.end(), std::string("norezzer")) != a.end();
 		sResult = m_bGuard ? Format("guard on within %.0f%s", m_fGuardRadius, m_bGuardNoRezzer ? ", no rezzer" : "") : std::string("guard off");
+		return kOk;
+	}
+	if (v == "notes")
+	{
+		// notes on|off [radius]: take the build notes near the walks.
+		if (!a.empty()) m_bNotes = Lower(a[0]) == "on";
+		if (a.size() >= 2 && IsNumber(a[1])) m_fNotesRadius = (float)atof(a[1].c_str());
+		sResult = m_bNotes ? Format("notes on within %.0f; %d taken, %d failed", m_fNotesRadius, m_nNotesTaken, m_nNotesFailed)
+			: Format("notes off; %d taken, %d failed", m_nNotesTaken, m_nNotesFailed);
 		return kOk;
 	}
 	if (v == "cinematics")
