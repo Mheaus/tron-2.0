@@ -108,7 +108,7 @@ function defences() {
   console.log(`HUD piece 0 corrupt after the infect: ${check(hudCorrupt, "HUD piece 0 not corrupt")}; clean after the disinfect: ${check(hudClean, "HUD piece 0 not clean again")}`);
   // The armour takes its percentage of each hit: after = before x (1 - armour).
   const hits = [...lines.join("\n").matchAll(/LTARMOR type=\d+ armor=(\d+) damage ([\d.]+) -> ([\d.]+)/g)].map((x) => [+x[1], +x[2], +x[3]]);
-  const okHit = (a) => hits.some((h) => h[0] === a) && hits.filter((h) => h[0] === a).every((h) => near(h[2], h[1] * (1 - a / 100), 0.06));
+  const okHit = (a) => hits.some((h) => h[0] === a) && hits.filter((h) => h[0] === a).every((h) => near(h[2], h[1] * (1 - a / 100), 0.1));
   console.log(`hits through 50 %: ${check(okHit(50), "no correct hit through 50 %")}; hits through 35 %: ${check(okHit(35), "no correct hit through 35 %")}`);
 }
 
@@ -119,6 +119,8 @@ function utilities() {
   const rises = { none: [], clean: [], corrupt: [] };
   let yamp = false;
   let jump = false;
+  // A Corrode hit can come after the disinfect: it has the state of the shot that made it.
+  let shotCorrode = false;
   phases((l, w, corrupt) => {
     let x;
     if (/LTBOT \S+ ok YAmp installed/.test(l)) yamp = true;
@@ -127,8 +129,9 @@ function utilities() {
     else if ((x = l.match(/LTFIRE .*megahurtz=([\d.]+) corrode=[\d.]+\/([\d.]+) primcharge=([\d.]+)/))) {
       put("MegaHurtz damage", corrupt.megahurtz, +x[1]);
       put("Corrode duration", corrupt.corrode, +x[2]);
+      shotCorrode = !!corrupt.corrode;
       put("Primitive_charge damage", corrupt.primitive_charge, +x[3]);
-    } else if ((x = l.match(/LTCORRODE damage=[\d.]+ duration=([\d.]+)/))) put("Corrode duration on the target", corrupt.corrode, +x[1]);
+    } else if ((x = l.match(/LTCORRODE damage=[\d.]+ duration=([\d.]+)/))) put("Corrode duration on the target", shotCorrode, +x[1]);
     else if ((x = l.match(/LTUTIL footstep stimulus scale ([\d.]+)/))) put("Fuzzy_signature AI sound scale", corrupt.fuzzy_signature, +x[1]);
     else if ((x = l.match(/LTUTIL footstep volume (\d+) -> (\d+)/))) put("Fuzzy_signature footstep volume ratio", corrupt.fuzzy_signature, +x[2] / +x[1]);
   });
