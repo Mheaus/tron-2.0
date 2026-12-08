@@ -19,7 +19,7 @@ namespace
 #include <string>
 
 BEGIN_CLASS(LightCyclePowerup)
-	ADD_STRINGPROP(Type, "Shield")
+	ADD_STRINGPROP(Type, "")
 	ADD_REALPROP(RespawnTime, -1.0f)
 	ADD_BOOLPROP(AllowInCustom, LTTRUE)
 	ADD_VECTORPROP_VAL_FLAG(Dims, 97.0f, 32.0f, 97.0f, PF_HIDDEN | PF_DIMS)
@@ -44,7 +44,7 @@ namespace
 LightCyclePowerup::LightCyclePowerup() : GameBase(OT_NORMAL)
 {
 	s_Powerups.push_back(this);
-	m_nType = kLCPowerup_Shield;
+	m_nType = kLCPowerup_Random;
 	m_fRespawnTime = -1.0f;
 	m_vDims = kTouchDims;
 	m_bPlaceOnFloor = false;
@@ -146,22 +146,27 @@ uint32 LightCyclePowerup::EngineMessageFn(uint32 messageID, void *pData, LTFLOAT
 
 void LightCyclePowerup::ReadProp()
 {
+	// Retail OBJECT.LTO 0x1002b1a0 keeps the default of a prop that is empty, 0 or false: an empty or unknown Type
+	// is Random, a RespawnTime of 0 is -1 (no respawn), and AllowInCustom stays true.
 	GenericProp genProp;
-	if (g_pLTServer->GetPropGeneric("Type", &genProp) == LT_OK)
+	if (g_pLTServer->GetPropGeneric("Type", &genProp) == LT_OK && genProp.m_String[0])
 	{
-		m_nType = kLCPowerup_None;
+		uint8 nType = kLCPowerup_None;
 		for (uint8 i = 0; i < kLCPowerup_Count; i++)
 		{
-			if (stricmp(genProp.m_String, g_aszLCPowerupNames[i]) == 0) m_nType = i;
+			if (stricmp(genProp.m_String, g_aszLCPowerupNames[i]) == 0) nType = i;
 		}
-		if (m_nType == kLCPowerup_None)
+		if (nType == kLCPowerup_None)
 		{
-			g_pLTServer->CPrint("LightCyclePowerup: unknown Type %s. The powerup is a Shield.", genProp.m_String);
-			m_nType = kLCPowerup_Shield;
+			g_pLTServer->CPrint("LightCyclePowerup: unknown Type %s. The powerup is Random.", genProp.m_String);
+		}
+		else
+		{
+			m_nType = nType;
 		}
 	}
-	if (g_pLTServer->GetPropGeneric("RespawnTime", &genProp) == LT_OK) m_fRespawnTime = genProp.m_Float;
-	if (g_pLTServer->GetPropGeneric("AllowInCustom", &genProp) == LT_OK) m_bAllowInCustom = genProp.m_Bool != LTFALSE;
+	if (g_pLTServer->GetPropGeneric("RespawnTime", &genProp) == LT_OK && genProp.m_Float != 0.0f) m_fRespawnTime = genProp.m_Float;
+	if (g_pLTServer->GetPropGeneric("AllowInCustom", &genProp) == LT_OK && genProp.m_Bool) m_bAllowInCustom = true;
 }
 
 void LightCyclePowerup::PlaceOnFloor()
@@ -271,8 +276,7 @@ HOBJECT LightCyclePowerup::FindRider() const
 
 void LightCyclePowerup::Give(HOBJECT hRider)
 {
-	// Retail 0x1002b406: RespawnTime 0 keeps the powerup on the grid.
-	m_bTaken = m_fRespawnTime != 0.0f;
+	m_bTaken = true;
 	m_fRespawnAt = (m_fRespawnTime > 0.0f) ? g_pLTServer->GetTime() + m_fRespawnTime : -1.0f;
 
 	char szFX[64];
@@ -324,7 +328,7 @@ void LightCyclePowerup::Update()
 	if (hRider)
 	{
 		Give(hRider);
-		SetShown(!m_bTaken);
+		SetShown(false);
 	}
 }
 
