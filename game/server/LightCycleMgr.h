@@ -61,6 +61,10 @@ class CLightCycleMgr
 		// The objects of the cyclists that ride and have not crashed.
 		void	GetRidingObjects(std::vector<HOBJECT>& objects) const;
 
+		// The box of the cycle of hObj, as retail sets the object dims (OBJECT.LTO 0x100bcd60): the size of the
+		// cyclist, its half width across the heading, and the height of the object. Returns false for no cyclist.
+		bool	GetRiderBox(HOBJECT hObj, LTVector& vMin, LTVector& vMax) const;
+
 		// The trail of the cyclist restarts at vStart.
 		void	RestartTrail(HOBJECT hObj, const LTVector& vStart);
 		void	AddCorner(HOBJECT hObj, const LTVector& vPoint);
@@ -83,7 +87,7 @@ class CLightCycleMgr
 		void	FireMissile(HOBJECT hOwner, const LTVector& vFloorPoint, const LTVector& vDir);
 		void	UseTrailSpike(HOBJECT hOwner, const LTVector& vFloorPoint, const LTVector& vDir);
 
-		// Gives a powerup to the rider of hObj.
+		// Gives a powerup to the rider of hObj. A Random powerup becomes one of the allowed types (retail 0x10051530).
 		void	GivePowerup(HOBJECT hObj, uint8 nType);
 		uint8	GetHeldPowerup(HOBJECT hObj) const;
 
@@ -115,6 +119,7 @@ class CLightCycleMgr
 	private :
 
 		void	SetRiderDims(class CPlayerObj* pPlayer, const LTVector& vDims);
+		static uint8	PickRandomPowerup();
 
 		struct Cyclist
 		{

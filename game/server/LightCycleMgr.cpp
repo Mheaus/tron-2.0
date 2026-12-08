@@ -643,6 +643,20 @@ void CLightCycleMgr::GetRidingObjects(std::vector<HOBJECT>& objects) const
 	}
 }
 
+bool CLightCycleMgr::GetRiderBox(HOBJECT hObj, LTVector& vMin, LTVector& vMax) const
+{
+	const Cyclist* pCyclist = FindCyclist(hObj);
+	if (!pCyclist) return false;
+	LTVector vPos, vDims;
+	g_pLTServer->GetObjectPos(hObj, &vPos);
+	g_pPhysicsLT->GetObjectDims(hObj, &vDims);
+	bool bAlongZ = pCyclist->vDir.x == 0.0f;
+	LTVector vHalf(bAlongZ ? pCyclist->fWidth : pCyclist->fLength, vDims.y, bAlongZ ? pCyclist->fLength : pCyclist->fWidth);
+	vMin = vPos - vHalf;
+	vMax = vPos + vHalf;
+	return true;
+}
+
 void CLightCycleMgr::SendAll(HCLIENT hClient)
 {
 	for (uint32 i = 0; i < m_Cyclists.size(); i++)
@@ -951,7 +965,29 @@ void CLightCycleMgr::GivePowerup(HOBJECT hObj, uint8 nType)
 {
 	Cyclist* pCyclist = FindCyclist(hObj);
 	if (!pCyclist || !pCyclist->pRider || nType >= kLCPowerup_Count) return;
+	if (nType == kLCPowerup_Random)
+	{
+		nType = PickRandomPowerup();
+		if (nType >= kLCPowerup_Count) return;
+	}
 	pCyclist->pRider->GiveLightCyclePowerup(nType);
+}
+
+uint8 CLightCycleMgr::PickRandomPowerup()
+{
+	// Retail OBJECT.LTO 0x1002b810: one of the allowed types.
+	uint16 nAllowed = CLightCycleSinglePlayerMissionMgr::GetAllowedPowerups();
+	std::vector<uint8> types;
+	for (uint8 i = 0; i < kLCPowerup_Random; i++)
+	{
+		if (nAllowed & (1 << i)) types.push_back(i);
+	}
+	if (types.empty())
+	{
+		g_pLTServer->CPrint("LightCycleMgr: no powerup type is allowed. The random powerup gives nothing.");
+		return kLCPowerup_None;
+	}
+	return types[GetRandom(0, (int)types.size() - 1)];
 }
 
 uint8 CLightCycleMgr::GetHeldPowerup(HOBJECT hObj) const
@@ -1067,20 +1103,9 @@ void CLightCycleMgr::UsePowerup(HOBJECT hUser, uint8 nType)
 
 		case kLCPowerup_Random:
 		{
-			// Retail OBJECT.LTO 0x1002b810: the random powerup is one of the allowed types.
-			uint16 nAllowed = CLightCycleSinglePlayerMissionMgr::GetAllowedPowerups();
-			std::vector<uint8> types;
-			for (uint8 i = 0; i < kLCPowerup_Random; i++)
-			{
-				if (nAllowed & (1 << i)) types.push_back(i);
-			}
-			if (types.empty())
-			{
-				g_pLTServer->CPrint("LightCycleMgr: no powerup type is allowed. The random powerup gives nothing.");
-				break;
-			}
-			uint8 nRandom = types[GetRandom(0, (int)types.size() - 1)];
-			if (pUser->pRider) pUser->pRider->GiveLightCyclePowerup(nRandom);
+			// Only a save of an older build holds a Random powerup: retail resolves it at the pickup.
+			uint8 nRandom = PickRandomPowerup();
+			if (nRandom < kLCPowerup_Count && pUser->pRider) pUser->pRider->GiveLightCyclePowerup(nRandom);
 		}
 		break;
 
