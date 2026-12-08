@@ -204,7 +204,16 @@ const record = (s) => {
   lines.push(s);
   console.log(s);
   for (const w of [...waiters]) if (w.re.test(s)) { waiters.splice(waiters.indexOf(w), 1); w.resolve(s); }
+  if (/screen: ScreenPostload/.test(s) && !scenario.postloadManual) passPostload();
 };
+// Each single player load ends on the post-load screen ("Press any key to continue."), as in retail. The harness
+// presses Space after 1.5 s, unless the scenario sets postloadManual and presses the key in its own steps.
+function passPostload() {
+  setTimeout(() => {
+    record('harness: post-load screen, press Space');
+    page.keyboard.press('Space').catch((e) => record(`harness: post-load key failed: ${e.message}`));
+  }, 1500);
+}
 page.on('console', (m) => record(m.text()));
 page.on('pageerror', (e) => record(`pageerror: ${e.message}`));
 page.on('crash', () => record('page crashed'));
