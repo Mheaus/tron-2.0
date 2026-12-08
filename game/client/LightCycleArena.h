@@ -78,6 +78,8 @@ class CLightCycleArena
 		bool	IsInOpen(int nCell, int nRadius) const;
 		bool	IsOpen(int nCell, int nHeading) const;
 		bool	WorldFree(int nCell, int nHeading, float fDist) const;
+		// The free cells from nCell to the first world wall along nHeading, at most nMax.
+		int		WorldCells(int nCell, int nHeading, int nMax) const;
 		int		Neighbor(int nCell, int nHeading) const;
 		void	BuildStep(int nRayBudget);
 		bool	TestEdge(int nCell, int nHeading);
@@ -153,7 +155,8 @@ class CLightCycleArena
 			int		nPredict;
 		};
 		void	BuildSegments(const std::vector< std::vector<LTVector> >& aWalls);
-		float	CastAxis(float x, float z, int nHeading, float fDist, const std::vector<SimCycle>& aSim, bool bEdges) const;
+		// With bSkipOwn, the trail of the local cycle (m_nOwnWall and the path of aSim[0]) is not a hit.
+		float	CastAxis(float x, float z, int nHeading, float fDist, const std::vector<SimCycle>& aSim, bool bEdges, bool bSkipOwn = false) const;
 		struct PlanResult
 		{
 			float	fScore;
@@ -233,6 +236,8 @@ class CLightCycleArena
 		std::vector<float>	m_aOwnTime[3];
 
 		std::vector<Segment>	m_aSegments;
+		std::vector<int>	m_aSegWall;		// the index in aWalls of each segment
+		int		m_nOwnWall;		// the index in aWalls of the trail of the local cycle (-1: none)
 		std::vector<unsigned char>	m_aEdgeDist;	// cells to the nearest cell that is not free floor (capped)
 		// The plan of the last decision that kills a rider: its second turn at an absolute time. The next decision checks
 		// its rest first, so that a kill does not fall apart between two decisions.

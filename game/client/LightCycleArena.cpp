@@ -151,6 +151,7 @@ void CLightCycleArena::Reset()
 	m_sOffGrid.clear();
 	m_fLastDecision = -1.0f;
 	m_fLastFrame = -1.0f;
+	m_nOwnWall = -1;
 	m_fLastReport = -1.0f;
 	m_nLastChoice = 0;
 	m_nLastTurn = 0;
@@ -605,6 +606,18 @@ bool CLightCycleArena::WorldFree(int nCell, int nHeading, float fDist) const
 	return true;
 }
 
+int CLightCycleArena::WorldCells(int nCell, int nHeading, int nMax) const
+{
+	int n = 0;
+	while (n < nMax && nCell >= 0 && IsOpen(nCell, nHeading))
+	{
+		nCell = Neighbor(nCell, nHeading);
+		if (nCell < 0 || m_aCell[nCell] != 1) break;
+		++n;
+	}
+	return n;
+}
+
 bool CLightCycleArena::Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, int& nTurn, std::string& sWhy)
 {
 	nTurn = 0;
@@ -951,6 +964,8 @@ bool CLightCycleArena::Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, int&
 	if (!bGoalMode && !m_bHunt)
 	{
 		BuildSegments(aWalls);
+		m_nOwnWall = -1;
+		for (size_t i = 0; i < aCycles.size(); ++i) if (aCycles[i].bLocal) m_nOwnWall = aCycles[i].nWall;
 		std::vector<SimCycle> aStart;
 		SimCycle bot;
 		bot.nId = -1;
@@ -1232,6 +1247,10 @@ namespace
 	// trails do) and riders pin the cycle there.
 	const int	kEdgeCells		= 2;
 	const float	kEdgeCost		= 150.0f;
+	// The same cost for a plan that ends in a lane along a world wall (a wall within kLaneCells at a side) that runs into a
+	// world wall within kCornerCells: riders seal such a lane against the corner.
+	const int	kLaneCells		= 4;
+	const int	kCornerCells	= 24;
 	// A shield hit this near (Manhattan) to a rider head: the body of the rider is next.
 	const float	kShieldBodyGap	= 400.0f;
 	const float	kPickReach		= 97.0f + 4.0f - 6.0f;
@@ -1287,6 +1306,7 @@ namespace
 void CLightCycleArena::BuildSegments(const std::vector< std::vector<LTVector> >& aWalls)
 {
 	m_aSegments.clear();
+	m_aSegWall.clear();
 	for (size_t w = 0; w < aWalls.size(); ++w)
 	{
 		for (size_t k = 0; k + 1 < aWalls[w].size(); ++k)
@@ -1296,6 +1316,7 @@ void CLightCycleArena::BuildSegments(const std::vector< std::vector<LTVector> >&
 			if (fabsf(a.x - b.x) + fabsf(a.z - b.z) < 0.5f) continue;
 			Segment s = { a.x, a.z, b.x, b.z };
 			m_aSegments.push_back(s);
+			m_aSegWall.push_back((int)w);
 		}
 	}
 	const int nCells = m_nX * m_nZ;
@@ -1333,7 +1354,7 @@ void CLightCycleArena::BuildSegments(const std::vector< std::vector<LTVector> >&
 
 // The free distance along a heading, up to fDist: the trails, the trails of the plan, and with bEdges the walls of the
 // grid. Returns -1 if nothing is hit.
-float CLightCycleArena::CastAxis(float x, float z, int nHeading, float fDist, const std::vector<SimCycle>& aSim, bool bEdges) const
+float CLightCycleArena::CastAxis(float x, float z, int nHeading, float fDist, const std::vector<SimCycle>& aSim, bool bEdges, bool bSkipOwn) const
 {
 	const LTVector d = HeadingDir(nHeading);
 	const float ex = x + d.x * fDist, ez = z + d.z * fDist;
@@ -1353,6 +1374,7 @@ float CLightCycleArena::CastAxis(float x, float z, int nHeading, float fDist, co
 	{
 		for (int k = m_aSegStart[c]; k < m_aSegStart[c + 1]; ++k)
 		{
+			if (bSkipOwn && m_nOwnWall >= 0 && m_aSegWall[m_aSegList[k]] == m_nOwnWall) continue;
 			const Segment& s = m_aSegments[m_aSegList[k]];
 			float t;
 			if (!CrossSegment(x, z, ex, ez, s.x0, s.z0, s.x1, s.z1, t)) continue;
@@ -1372,7 +1394,7 @@ float CLightCycleArena::CastAxis(float x, float z, int nHeading, float fDist, co
 		c = n;
 		fEdge += kCell;
 	}
-	for (size_t i = 0; i < aSim.size(); ++i)
+	for (size_t i = bSkipOwn ? 1 : 0; i < aSim.size(); ++i)
 	{
 		const std::vector<Segment>& aPath = aSim[i].aPath;
 		for (size_t k = 0; k < aPath.size(); ++k)
@@ -1599,9 +1621,10 @@ bool CLightCycleArena::SimulatePlan(std::vector<SimCycle>& aSim, int nMove, int 
 			}
 			if (i == 0 && c.bShield && fHit >= 0.0f)
 			{
-				// The shield takes one trail hit (not a world wall): the cycle rides through. The body test comes after the
-				// trail hit, without the shield: a rider body near the hit crashes the cycle.
-				const float fTrail = CastAxis(c.x, c.z, c.nHeading, fStep + 10.0f, aSim, false);
+				// The shield takes one hit of a rider trail (not a world wall): the cycle rides through. A plan does not
+				// spend it on the own trail: that closes a loop. The body test comes after the trail hit, without the
+				// shield: a rider body near the hit crashes the cycle.
+				const float fTrail = CastAxis(c.x, c.z, c.nHeading, fStep + 10.0f, aSim, false, true);
 				bool bBodyNear = false;
 				for (size_t j = 1; j < aSim.size() && !bBodyNear; ++j)
 					bBodyNear = !aSim[j].bDead && fabsf(aSim[j].x - c.x) + fabsf(aSim[j].z - c.z) < kShieldBodyGap;
@@ -1736,6 +1759,9 @@ bool CLightCycleArena::SimulatePlan(std::vector<SimCycle>& aSim, int nMove, int 
 	float fEdge = 0.0f;
 	const int nEnd = CellAt(bot.x, bot.z);
 	if (nEnd >= 0 && m_aEdgeDist.size() == m_aCell.size() && m_aEdgeDist[nEnd] <= kEdgeCells) fEdge = kEdgeCost;
+	else if (nEnd >= 0 && LTMIN(WorldCells(nEnd, (bot.nHeading + 1) & 3, kLaneCells), WorldCells(nEnd, (bot.nHeading + 3) & 3, kLaneCells)) < kLaneCells
+		&& WorldCells(nEnd, bot.nHeading, kCornerCells) < kCornerCells)
+		fEdge = kEdgeCost;
 	const float fPowerup = plan.nPowerup >= 0 ? m_aSimPowerups[plan.nPowerup].fValue : 0.0f;
 	plan.fScore = ScoreEnd(aSim, m_nPlanPocket, m_bPlanSealable) + plan.fKillValue + fPowerup - (plan.bShieldSpent ? kShieldSpend : 0.0f)
 		- kTurnCost * (float)nTurns - kNearCost * fNear
