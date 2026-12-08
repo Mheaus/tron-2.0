@@ -95,6 +95,8 @@ namespace TestBotPercept
 	std::string	DescribeAt(float x, float z);
 	// The time of the longest frame of sensing since the last call, in ms, and the queries in that frame.
 	float	TakeLongestFrame(int* pQueries = LTNULL);
+	// The percentiles of the sensing time of a frame since the game started, and the frames over the budget.
+	std::string	FrameCost();
 }
 
 #endif

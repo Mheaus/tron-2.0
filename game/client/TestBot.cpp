@@ -1225,7 +1225,7 @@ void CTestBot::UpdatePercept()
 		int nQueries = 0;
 		float fLongest = TestBotPercept::TakeLongestFrame(&nQueries);
 		Log(m_bCurrent ? m_Current.sId : "-", "info", Format("perception: longest frame of sensing %.2f ms (%d queries) in the last %.0f s; ", fLongest, nQueries, kPerceptLogEvery)
-			+ TestBotPercept::Describe());
+			+ TestBotPercept::FrameCost() + "; " + TestBotPercept::Describe());
 	}
 }
 
@@ -2574,7 +2574,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			sResult = TestBotPercept::DescribeAt((float)atof(a[1].c_str()), (float)atof(a[2].c_str()));
 			return kOk;
 		}
-		sResult = Format("perception %s; %d replans, %d failed links; ", m_bPercept ? "on" : "off", m_nReplans, (int)m_aFailedLinks.size()) + TestBotPercept::Describe();
+		sResult = Format("perception %s; %d replans, %d failed links; ", m_bPercept ? "on" : "off", m_nReplans, (int)m_aFailedLinks.size()) + TestBotPercept::FrameCost() + "; " + TestBotPercept::Describe();
 		return kOk;
 	}
 	if (v == "climb")

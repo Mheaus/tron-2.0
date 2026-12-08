@@ -8,6 +8,7 @@
 #include <math.h>
 #include <chrono>
 #include <unordered_map>
+#include <algorithm>
 
 namespace
 {
@@ -61,6 +62,8 @@ namespace
 		int		nCacheMisses;
 	};
 	Stats g_Stats;
+	// The sensing time of each frame since the game started, in ms. A world entry does not clear it.
+	std::vector<float> g_aFrameMs;
 
 	bool Ray(const LTVector& vFrom, const LTVector& vTo, LTVector* pHit, HOBJECT* phObj = LTNULL)
 	{
@@ -597,6 +600,7 @@ void TestBotPercept::Update(const LTVector& vFeet, const LTVector& vHalfDims, co
 	float fMs = (float)((RealNow() - fStart) * 1000.0);
 	g_Stats.nFrames++;
 	g_Stats.fTotalMs += fMs;
+	g_aFrameMs.push_back(fMs);
 	if (fMs > g_Stats.fLongestMs)
 	{
 		g_Stats.fLongestMs = fMs;
@@ -872,4 +876,24 @@ bool TestBotPercept::KnownFloorNear(float x, float z, float y, float fBand, floa
 	if (n < 0) return false;
 	fFloor = c->aLevels[n].y;
 	return true;
+}
+
+std::string TestBotPercept::FrameCost()
+{
+	if (g_aFrameMs.empty()) return "no frame of sensing";
+	std::vector<float> a = g_aFrameMs;
+	size_t n50 = a.size() / 2, n99 = LTMIN(a.size() - 1, a.size() * 99 / 100);
+	std::nth_element(a.begin(), a.begin() + n50, a.end());
+	float f50 = a[n50];
+	std::nth_element(a.begin(), a.begin() + n99, a.end());
+	float f99 = a[n99];
+	float fMax = *std::max_element(a.begin(), a.end());
+	size_t nOver = 0;
+	for (size_t i = 0; i < a.size(); ++i)
+	{
+		if (a[i] > kFrameBudget * 1000.0) nOver++;
+	}
+	char sz[192];
+	LTSNPrintF(sz, sizeof(sz), "sensing cost of %u frames: p50 %.3f ms, p99 %.3f ms, max %.2f ms, %u over %.1f ms", (unsigned)a.size(), f50, f99, fMax, (unsigned)nOver, kFrameBudget * 1000.0);
+	return sz;
 }
