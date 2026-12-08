@@ -6,7 +6,8 @@
 # (`LTCYCLE powerup <lane>_<p|m><offset> Shield taken by <rider> offset (x y z)`).
 # The player rides two times with no key pressed: lane P64, then lane P256 after a reset.
 # Retail reach across the heading: 97 + the half width of the rider (player 4: 101; AI 19: 116).
-# Pass: the riders take the powerups at 98 (player) and 114 (AI) on both heights.
+# Pass: the riders take the powerups at 98 (player) and 114 (AI) on both heights. Run it at TimeScale 1: the checks
+# wait for the log lines in the order of the rides.
 @world box lc-powerup-box.json
 @define straight AILightCycle GoForward 1; CycleColor LightCycleYellow
 spawn straight at -600 0 -1600 yaw 90 name A1
