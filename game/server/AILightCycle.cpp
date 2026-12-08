@@ -593,13 +593,19 @@ void AILightCycle::LookAtPlayer(PlayerView& view)
 	view.bClose = m_pType && view.fDist < m_pType->fPlayerNoticeDist * kCloseFraction;
 }
 
-// Trail crossings of the ray ahead, nearest first; a world hit ends the list (retail 0x10003080).
+// Retail 0x10003080: the nearest crossing of the ray ahead with the trail of each cyclist, and the world hit, nearest
+// first. A trail behind the world hit stays in the list.
 uint32 AILightCycle::TrailHitsAhead(float fRange, LTVector* aHits, uint8* aKinds, uint32 nMax)
 {
+	const uint32 kMaxHits = 32;
 	LTVector vPos = GetPos();
-	LTVector vDir = GetDir(m_nHeading);
-	LTVector vEnd = vPos + vDir * fRange;
-	float fWorld = FLT_MAX;
+	LTVector vEnd = vPos + GetDir(m_nHeading) * fRange;
+	LTVector aAll[kMaxHits + 1];
+	HOBJECT aOwners[kMaxHits];
+	uint8 aAllKinds[kMaxHits + 1];
+	uint32 n = g_pLightCycleMgr->CollectTrailHits(m_hObject, vPos, vEnd, aAll, aOwners, kMaxHits);
+	for (uint32 i = 0; i < n; i++) aAllKinds[i] = ClassifyTrail(aOwners[i]);
+
 	IntersectQuery IQuery;
 	IntersectInfo IInfo;
 	IQuery.m_From = vPos + LTVector(0.0f, kSensorHeight, 0.0f);
@@ -607,29 +613,26 @@ uint32 AILightCycle::TrailHitsAhead(float fRange, LTVector* aHits, uint8* aKinds
 	IQuery.m_Flags = INTERSECT_HPOLY | IGNORE_NONSOLID;
 	if (g_pLTServer->IntersectSegment(&IQuery, &IInfo))
 	{
-		fWorld = Dist2D(vPos, IInfo.m_Point);
+		aAll[n] = LTVector(IInfo.m_Point.x, vPos.y, IInfo.m_Point.z);
+		aAllKinds[n] = kHit_World;
+		n++;
 	}
 
-	uint32 n = 0;
-	LTVector vFrom = vPos;
-	while (n < nMax)
+	uint32 nOut = 0;
+	bool aUsed[kMaxHits + 1] = { false };
+	while (nOut < nMax && nOut < n)
 	{
-		LTVector vHit;
-		if (!g_pLightCycleMgr->TestMove(m_hObject, vFrom, vEnd, &vHit)) break;
-		float fHit = Dist2D(vPos, vHit);
-		if (fHit >= fWorld) break;
-		aHits[n] = vHit;
-		aKinds[n] = ClassifyTrail(g_pLightCycleMgr->GetLastHitOwner());
-		n++;
-		vFrom = vHit + vDir * 1.0f;
+		uint32 nBest = n;
+		for (uint32 i = 0; i < n; i++)
+		{
+			if (!aUsed[i] && (nBest == n || Dist2D(vPos, aAll[i]) < Dist2D(vPos, aAll[nBest]))) nBest = i;
+		}
+		aUsed[nBest] = true;
+		aHits[nOut] = aAll[nBest];
+		aKinds[nOut] = aAllKinds[nBest];
+		nOut++;
 	}
-	if (n < nMax && fWorld < FLT_MAX)
-	{
-		aHits[n] = vPos + vDir * fWorld;
-		aKinds[n] = kHit_World;
-		n++;
-	}
-	return n;
+	return nOut;
 }
 
 bool AILightCycle::IsLeft(const LTVector& vPoint) const

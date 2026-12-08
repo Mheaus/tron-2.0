@@ -418,6 +418,22 @@ bool CLightCycleMgr::TestSensorRay(HOBJECT hObj, const LTVector& vFrom, const LT
 	return false;
 }
 
+uint32 CLightCycleMgr::CollectTrailHits(HOBJECT hObj, const LTVector& vFrom, const LTVector& vTo, LTVector* aHits, HOBJECT* aOwners, uint32 nMax) const
+{
+	uint32 n = 0;
+	for (uint32 i = 0; i < m_Cyclists.size() && n < nMax; i++)
+	{
+		const Cyclist* pOther = m_Cyclists[i];
+		if (pOther->Trail.IsDerezzing()) continue;
+		if (pOther->Trail.Sweep(vFrom, vTo, pOther->hObject == hObj, &aHits[n]))
+		{
+			aOwners[n] = pOther->hObject;
+			n++;
+		}
+	}
+	return n;
+}
+
 bool CLightCycleMgr::IsInvulnerable(const Cyclist* pCyclist) const
 {
 	if (pCyclist->hObject != GetPlayerCyclist()) return false;
