@@ -25,6 +25,7 @@ class AILightCycle : public GameBase, public ILightCycleRider
 		virtual void	TakeLightCyclePowerup(uint32 /*nTakerNameId*/) { m_nHeldPowerup = kLCPowerup_None; }
 		virtual void	ForceLightCyclePowerupUse() { UsePowerup(); }
 		virtual void	StartLightCycleTurboCurse(float fDuration) { m_Speed.StartTurboCurse(fDuration); }
+		virtual void	StopLightCycleTurbo() { m_Speed.StopTurbo(); }
 		virtual void	ResetLightCycleTrail();
 		virtual void	OnLightCycleRezInDone();
 
