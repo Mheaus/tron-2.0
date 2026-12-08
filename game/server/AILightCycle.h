@@ -117,6 +117,8 @@ class AILightCycle : public GameBase, public ILightCycleRider
 		bool		IsTrappedWalk(WalkState walk, float fStop, int nBranches, int* pnLegs, int* pnClosed) const;
 		bool		AddWalkTurn(WalkState& walk, int nSide, const LTVector& vFrom, const LTVector& vTo) const;
 		bool		IsClosedByOtherTrail(const LTVector& vFrom, int nHeading) const;
+		void		AddTrackPoint(float fNow);
+		bool		IsLapMove(int nHeading, int nSide) const;
 		bool		IsLoopMove(int nHeading, int nSide, int nOtherHeading, int nOtherSide, const char* szWhy) const;
 		void		ChoiceTurn(bool bRight, const char* szWhy);
 		void		Say(int nKind);
@@ -187,6 +189,15 @@ class AILightCycle : public GameBase, public ILightCycleRider
 		// The anti-loop rule kept the rider from a turn to this heading until this time (not saved).
 		int					m_nVetoHeading;
 		float				m_fVetoUntil;
+		// The anti-loop rule: the net turns of the ride (+1 right, -1 left) and its track, a ring of the last points
+		// of the ride. Not saved: a load starts them again.
+		int					m_nRotation;
+		struct TrackPoint { LTVector vPos; float fTime; int nHeading; int nRotation; };
+		enum { kTrackSize = 320 };
+		TrackPoint			m_aTrack[kTrackSize];
+		uint32				m_nTrackCount;
+		uint32				m_nTrackNext;
+		float				m_fNextTrack;
 		// LT_DEBUG_LIGHTCYCLE: the counts of updates, thinks, decisions and turns since m_fRateStart.
 		float				m_fRateStart;
 		int					m_aRateCounts[4];
