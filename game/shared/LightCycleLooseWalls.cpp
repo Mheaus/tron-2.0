@@ -118,6 +118,15 @@ bool CLightCycleLooseWalls::Sweep(const LTVector& vFrom, const LTVector& vTo, LT
 	return bHit;
 }
 
+int CLightCycleLooseWalls::SideGap(const LTVector& vFrom, const LTVector& vTo, int nHalfWidth, int nBest) const
+{
+	for (uint32 i = 0; i < m_Walls.size(); i++)
+	{
+		nBest = m_Walls[i]->Trail.SideGap(vFrom, vTo, nHalfWidth, false, nBest);
+	}
+	return nBest;
+}
+
 float CLightCycleLooseWalls::Distance(const LTVector& vPoint) const
 {
 	float fBest = -1.0f;

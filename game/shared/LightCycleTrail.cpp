@@ -1,6 +1,7 @@
 #include "StdAfx.h"
 #include "LightCycleTrail.h"
 #include "LightCycleShared.h"
+#include <stdlib.h>
 
 namespace
 {
@@ -292,6 +293,45 @@ bool CLightCycleTrail::SeverAt(const LTVector& vPoint, std::vector<LTVector>& rC
 	if (fKeepStart < fLength || rest.empty()) m_Points.push_back(vA + vDir * fKeepStart);
 	m_Points.insert(m_Points.end(), rest.begin(), rest.end());
 	return true;
+}
+
+int CLightCycleTrail::SideGap(const LTVector& vFrom, const LTVector& vTo, int nHalfWidth, bool bOwnTrail, int nBest) const
+{
+	uint32 nSegments = GetNumSegments();
+	if (bOwnTrail)
+	{
+		nSegments = (nSegments > 2) ? nSegments - 2 : 0;
+	}
+
+	const int w = nHalfWidth;
+	const int fx = (int)vFrom.x, fz = (int)vFrom.z, tx = (int)vTo.x, tz = (int)vTo.z;
+	for (uint32 i = 0; i < nSegments; i++)
+	{
+		LTVector vA, vB;
+		GetSegment(i, vA, vB);
+		if (fabsf(vA.y - vFrom.y) > LIGHTCYCLE_WALL_LEVEL_DIFF) continue;
+
+		const int ax = (int)vA.x, az = (int)vA.z, bx = (int)vB.x, bz = (int)vB.z;
+		int nLine, nAt, nMoveMin, nMoveMax, nSegMin, nSegMax;
+		if (ax == bx && fx == tx)
+		{
+			nLine = ax; nAt = tx;
+			nMoveMin = LTMIN(fz, tz); nMoveMax = LTMAX(fz, tz); nSegMin = LTMIN(az, bz); nSegMax = LTMAX(az, bz);
+		}
+		else if (az == bz && fz == tz)
+		{
+			nLine = az; nAt = tz;
+			nMoveMin = LTMIN(fx, tx); nMoveMax = LTMAX(fx, tx); nSegMin = LTMIN(ax, bx); nSegMax = LTMAX(ax, bx);
+		}
+		else continue;
+
+		if (nAt - w <= nLine && nAt + w >= nLine) continue;
+		const int nGap = LTMIN(abs(nAt - w - nLine), abs(nAt + w - nLine));
+		if (nGap >= nBest) continue;
+		if (nMoveMin >= nSegMax || nMoveMax <= nSegMin) continue;
+		nBest = nGap;
+	}
+	return nBest;
 }
 
 float CLightCycleTrail::Distance(const LTVector& vPoint, bool bOwnTrail) const

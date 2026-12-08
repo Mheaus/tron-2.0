@@ -8,6 +8,7 @@
 #include "LightCyclePowerup.h"
 #include "LightCycleSinglePlayerMissionMgr.h"
 #include <stdlib.h>
+#include <climits>
 
 CLightCycleMgr* g_pLightCycleMgr = NULL;
 
@@ -565,6 +566,22 @@ float CLightCycleMgr::GetWallDistance(HOBJECT hObj, const LTVector& vPoint) cons
 	float fLoose = m_LooseWalls.Distance(vPoint);
 	if (fLoose >= 0.0f && (fBest < 0.0f || fLoose < fBest)) fBest = fLoose;
 	return fBest;
+}
+
+int CLightCycleMgr::GetWallGap(HOBJECT hObj, const LTVector& vPoint) const
+{
+	const Cyclist* pSelf = FindCyclist(hObj);
+	if (!pSelf) return -1;
+	const int kNone = INT_MAX;
+	int nBest = kNone;
+	for (uint32 i = 0; i < m_Cyclists.size(); i++)
+	{
+		const Cyclist* pOther = m_Cyclists[i];
+		if (pOther->Trail.IsDerezzing()) continue;
+		nBest = pOther->Trail.SideGap(pSelf->vLastPoint, vPoint, (int)pSelf->fWidth, pOther == pSelf, nBest);
+	}
+	nBest = m_LooseWalls.SideGap(pSelf->vLastPoint, vPoint, (int)pSelf->fWidth, nBest);
+	return nBest == kNone ? -1 : nBest;
 }
 
 void CLightCycleMgr::Update()

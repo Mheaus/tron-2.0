@@ -51,6 +51,11 @@ class CLightCycleTrail
 		// Distance on the XZ plane from a point to the nearest wall segment, or a negative value if there is none.
 		float	Distance(const LTVector& vPoint, bool bOwnTrail) const;
 
+		// The wall distance of the speed boost, as retail OBJECT.LTO 0x100bbf75 and CSHELL 0x100fe7f9: the gap
+		// between the side of the move (nHalfWidth units from its line) and a wall segment that is parallel to the
+		// move and overlaps it. Integer coordinates. Returns the smaller of nBest and the gaps found.
+		int		SideGap(const LTVector& vFrom, const LTVector& vTo, int nHalfWidth, bool bOwnTrail, int nBest) const;
+
 	private :
 
 		void	Trim();
