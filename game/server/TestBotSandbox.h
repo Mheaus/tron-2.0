@@ -6,7 +6,7 @@
 
 class CPlayerObj;
 
-// Sandbox test commands of the test bot (LT_TESTBOT): spawn, give, god, health, energy.
+// Sandbox test commands of the test bot (LT_TESTBOT): spawn, give, god, health, energy, remove, push.
 // They skip the rules of play. The server logs each use with the prefix "LTSANDBOX".
 namespace TestBotSandbox
 {

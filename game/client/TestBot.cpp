@@ -2151,7 +2151,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		sResult = m_sStateFile;
 		return kOk;
 	}
-	if (v == "cmd" || v == "asplayer" || v == "setpos" || v == "spawn" || v == "give" || v == "god" || v == "health" || v == "energy" || v == "remove")
+	if (v == "cmd" || v == "asplayer" || v == "setpos" || v == "spawn" || v == "give" || v == "god" || v == "health" || v == "energy" || v == "remove" || v == "push")
 	{
 		if (!cmd.nRequest) cmd.nRequest = SendRequest(v + " " + cmd.sRest);
 		const Reply* pReply = GetReply(cmd.nRequest);
