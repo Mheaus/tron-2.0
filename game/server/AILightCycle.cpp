@@ -131,6 +131,7 @@ AILightCycle::AILightCycle() : GameBase(OT_MODEL)
 	m_fLastThink = -1.0f;
 	m_fThinkStep = 0.0f;
 	m_fFrontDist = -1.0f;
+	m_szSense[0] = 0;
 	m_fRateStart = -1.0f;
 	memset(m_aRateCounts, 0, sizeof(m_aRateCounts));
 }
@@ -808,8 +809,9 @@ void AILightCycle::Turn(bool bRight, const char* szWhy)
 	int nNewHeading = (m_nHeading + (bRight ? 1 : 3)) & 3;
 	if (s_bDebug)
 	{
-		g_pLTServer->CPrint("LTCYCLE ai %s turn %s %d -> %d at (%.0f %.0f) state %d (%s) speed %.0f front %.0f step %.4f", GetObjectName(m_hObject),
-			bRight ? "right" : "left", m_nHeading, nNewHeading, vCorner.x, vCorner.z, (int)m_eState, szWhy, m_fCurSpeed, m_fFrontDist, m_fThinkStep);
+		g_pLTServer->CPrint("LTCYCLE ai %s turn %s %d -> %d at (%.0f %.0f) state %d (%s) speed %.0f front %.0f step %.4f t=%.3f hist %d%d%d%d %s", GetObjectName(m_hObject),
+			bRight ? "right" : "left", m_nHeading, nNewHeading, vCorner.x, vCorner.z, (int)m_eState, szWhy, m_fCurSpeed, m_fFrontDist, m_fThinkStep,
+			g_pLTServer->GetTime(), (int)(int8)m_aHistory[0], (int)(int8)m_aHistory[1], (int)(int8)m_aHistory[2], (int)(int8)m_aHistory[3], m_szSense);
 	}
 	m_aRateCounts[3]++;
 	SetHeading(nNewHeading);
@@ -1211,6 +1213,12 @@ void AILightCycle::Update()
 
 		PlayerView view;
 		LookAtPlayer(view);
+		if (s_bDebug)
+		{
+			LTSNPrintF(m_szSense, sizeof(m_szSense), "L %d/%.0f R %d/%.0f F %d/%.0f LF %d/%.0f RF %d/%.0f player %d%d%d %.0f",
+				(int)L.nKind, L.fDist, (int)R.nKind, R.fDist, (int)F.nKind, F.fDist, (int)LFar.nKind, LFar.fDist, (int)RFar.nKind, RFar.fDist,
+				(int)view.bOnCycle, (int)view.bInSight, (int)view.bLastSeenVisible, view.fDist < FLT_MAX ? view.fDist : -1.0f);
+		}
 
 		if (L.nKind && R.nKind) Say(kLCDialog_GoingBetweenWalls);
 		if (m_ePrevState != kState_Chase && m_eState == kState_Chase && view.bInSight) Say(kLCDialog_HuntingPlayer);

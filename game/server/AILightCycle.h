@@ -158,6 +158,8 @@ class AILightCycle : public GameBase, public ILightCycleRider
 		float				m_fThinkStep;
 		// LT_DEBUG_LIGHTCYCLE: the distance of the front sensor hit in this think, or -1.
 		float				m_fFrontDist;
+		// LT_DEBUG_LIGHTCYCLE: the sensor values and the player sight of this think, for the turn log.
+		char				m_szSense[160];
 		// LT_DEBUG_LIGHTCYCLE: the counts of updates, thinks, decisions and turns since m_fRateStart.
 		float				m_fRateStart;
 		int					m_aRateCounts[4];
