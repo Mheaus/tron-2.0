@@ -29,6 +29,9 @@ void LightCycleTrace(const char* szFormat, ...);
 // - Without a powerup and with a safe move, it rides to a shown powerup in the open that it reaches first in a few seconds.
 // - A trap: a move whose free space is less than a third of the best move, or less than 4 s of ride. It is taken
 //   only without another move. A second turn to the same side within 2.5 s needs more gain (no spiral into the trail).
+// - Loops: the third turn to the same side in a row costs more, in the look-ahead and in the hunt. A plan that ends in a
+//   pocket with a narrow mouth that a rider can reach soon scores only the cells of the pocket (PocketCells); in the hunt,
+//   a move into such a pocket counts only its cells.
 // - Turbo: to win a race to a cell against a rider, on a long free road to the goal, or to escape when a rider can
 //   reach every road first. Shield: when a rider can cut the road, or when each move is a trap. The other
 //   powerups: when a rider is ahead. The log gives each pickup and each use.
@@ -118,14 +121,26 @@ class CLightCycleArena
 			int		nPlans;
 			float	fMs;
 			float	aPredict[8][3];	// rider id, x, z after kPredictTime on the best plan
+			int		nPocket;		// the pocket cells at the end of the best plan (-1: no pocket)
+			bool	bSealable;
 			int		nPredict;
 		};
 		void	BuildSegments(const std::vector< std::vector<LTVector> >& aWalls);
 		float	CastAxis(float x, float z, int nHeading, float fDist, const std::vector<SimCycle>& aSim, bool bEdges) const;
 		bool	SimulatePlan(std::vector<SimCycle>& aSim, int nMove, int nTurnStep, int nSecondMove, const float aFront[3], float& fScore, float& fDeath, float aPredict[8][3], int& nPredict);
-		float	ScoreEnd(const std::vector<SimCycle>& aSim);
+		float	ScoreEnd(const std::vector<SimCycle>& aSim, int& nPocket, bool& bSealable);
 		void	Search(const std::vector<SimCycle>& aStart, const float aFront[3], bool bTurnOk, SearchResult& result);
 		int		TurnScore(int nScore, int nMove, float fNow) const;
+		// The number of the last turns in a row to the side nDir (-1 left, 1 right), each less than kRunGap after the one before.
+		int		SameSideRun(int nDir, float fNow) const;
+		// Pockets. GrowObstacles marks each cell next to a wall or a trail (m_aGrown); a gap of 2 cells or less between
+		// obstacles is then closed. PocketCells floods from nStart over the free cells that are not grown (the cells next to
+		// nStart are exempt). If it finds at most kPocketCells cells and less than half of nRegion, the cycle is in a pocket
+		// with a narrow mouth: it returns the cells of the pocket, and bSealable tells if a rider can reach the pocket less
+		// than kSealTime after the cycle (fArrive: the time of the cycle at nStart). Else it returns -1.
+		void	GrowObstacles();
+		int		PocketCells(int nStart, float fArrive, int nRegion, bool& bSealable);
+		void	PrepareStamps();
 
 		// The grid
 		int		m_nX, m_nZ;
@@ -156,6 +171,21 @@ class CLightCycleArena
 		unsigned char	m_nLastPowerup;
 		std::string	m_sTrap;		// the trap that the log shows now
 		LTVector	m_vLastTurn;
+		struct TurnMark
+		{
+			float	fTime;
+			int		nDir;
+		};
+		std::vector<TurnMark>	m_aTurns;
+		int		m_nRunDir;		// the side of the last turns in a row, and their number (SameSideRun), for the look-ahead
+		int		m_nRunLen;
+		std::vector<unsigned char>	m_aGrown;
+		std::vector<int>	m_aGrownStamp;	// the cells next to the trails of a plan (m_nStamp)
+		std::vector<int>	m_aPocketSeen;
+		std::vector<int>	m_aPocketQueue;
+		int		m_nPocketStamp;
+		int		m_nPlanPocket;		// the pocket of the last plan that SimulatePlan scored
+		bool	m_bPlanSealable;
 		int		m_nPowerupCell;
 		std::vector<float>	m_aRiderTime;
 		std::vector<float>	m_aOwnTime[3];

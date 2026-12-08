@@ -97,6 +97,7 @@ class CLightCycleClientMgr
 			LTVector	vDir;
 			bool		bLocal;
 			bool		bShield;	// a rider that uses a shield: its body crashes the other cycle
+			float		fTrailMax;	// the length of the trail behind the cycle (0: no limit)
 		};
 		void	GetArenaInfo(std::vector<ArenaCycle>& aCycles, std::vector< std::vector<LTVector> >& aWalls) const;
 		struct ArenaPowerup
