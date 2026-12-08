@@ -16,6 +16,7 @@
 #include "ClientSoundMgr.h"
 #include "ProfileMgr.h"
 #include <stdlib.h>
+#include <climits>
 #include <math.h>
 
 namespace
@@ -128,6 +129,7 @@ CLightCycleClientMgr::CLightCycleClientMgr()
 	m_bLocalCrashed = false;
 	m_nLocalColorId = 0;
 	m_vLastFloorPoint.Init();
+	m_nLocalWallGap = -1;
 	m_hLocalModel = LTNULL;
 	m_fLocalHoldLimit = -1.0f;
 	m_fLocalAddLimit = -1.0f;
@@ -791,6 +793,7 @@ void CLightCycleClientMgr::StartLocalTrail()
 	LTVector vStart = GetLocalFloorPoint();
 	pCyclist->Trail.Start(vStart);
 	m_vLastFloorPoint = vStart;
+	m_nLocalWallGap = -1;
 	m_bLocalTrailStarted = true;
 	m_Autopilot.Reset();
 	SendPoint(LCI_TRAIL_START, vStart);
@@ -847,22 +850,11 @@ void CLightCycleClientMgr::UpdateLocalSpeed(float fFrameTime, bool bAccel, bool 
 {
 	if (m_bLocalCrashed || !m_bLocalTrailStarted) return;
 
-	bool bNearWall = false;
-	LTVector vPoint = GetLocalFloorPoint();
-	for (uint32 i = 0; i < m_Cyclists.size() && !bNearWall; i++)
-	{
-		const Cyclist* pOther = m_Cyclists[i];
-		if (pOther->Trail.IsDerezzing()) continue;
-		float fDist = pOther->Trail.Distance(vPoint, pOther->bLocal);
-		bNearWall = (fDist >= 0.0f && fDist <= m_Speed.GetValues().fMaxWallDist);
-	}
-	float fLoose = m_LooseWalls.Distance(vPoint);
-	bNearWall = bNearWall || (fLoose >= 0.0f && fLoose <= m_Speed.GetValues().fMaxWallDist);
 
 	LTVector vPos;
 	g_pLTClient->GetObjectPos(g_pPlayerMgr->GetMoveMgr()->GetObject(), &vPos);
 	LightCycleZone eZone = GetLightCycleZone(g_pLTClient, vPos);
-	m_Speed.Update(fFrameTime, bAccel, bBrake, bNearWall, eZone);
+	m_Speed.Update(fFrameTime, bAccel, bBrake, CLightCycleSpeed::WallRate(m_nLocalWallGap, m_Speed.GetValues().fMaxWallDist), eZone);
 
 	static LightCycleZone s_eLastZone = kLightCycleZone_None;
 	if (m_bDebug && eZone != s_eLastZone)
@@ -922,6 +914,15 @@ bool CLightCycleClientMgr::OnLocalMove(const LTVector& vFrom, const LTVector& vT
 			}
 		}
 	}
+
+	int nGap = INT_MAX;
+	for (uint32 i = 0; i < m_Cyclists.size(); i++)
+	{
+		const Cyclist* pOther = m_Cyclists[i];
+		if (!pOther->Trail.IsDerezzing()) nGap = pOther->Trail.SideGap(vFloorFrom, vFloorTo, (int)LIGHTCYCLE_PLAYER_SIZE, pOther->bLocal, nGap);
+	}
+	nGap = m_LooseWalls.SideGap(vFloorFrom, vFloorTo, (int)LIGHTCYCLE_PLAYER_SIZE, nGap);
+	m_nLocalWallGap = (nGap == INT_MAX) ? -1 : nGap;
 
 	LTVector vLooseHit;
 	if (m_LooseWalls.Sweep(vFloorFrom, vFloorTo, &vLooseHit) && (!bHit || vFloorFrom.DistSqr(vLooseHit) < fBest))

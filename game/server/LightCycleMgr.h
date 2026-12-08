@@ -92,8 +92,9 @@ class CLightCycleMgr
 		// The nearest crossing of the ray with the sensed piece of each cyclist, in the add order (retail 0x10003080).
 		// Retail adds the hit once for each piece of the cyclist. Returns the number of hits, at most nMax.
 		uint32	CollectTrailHits(HOBJECT hObj, const LTVector& vFrom, const LTVector& vTo, LTVector* aHits, HOBJECT* aOwners, uint32 nMax) const;
-		// Distance to the nearest trail, or a negative value if there is none.
-		float	GetWallDistance(HOBJECT hObj, const LTVector& vPoint) const;
+		// The retail wall gap of the speed boost (CLightCycleTrail::SideGap) for the move of the cycle from its last
+		// tested point to vPoint, over the trails and the loose walls. Returns a negative value if there is none.
+		int		GetWallGap(HOBJECT hObj, const LTVector& vPoint) const;
 
 		// Powerups. vFloorPoint is the floor point of the cycle, vDir its heading.
 		void	FireMissile(HOBJECT hOwner, const LTVector& vFloorPoint, const LTVector& vDir);

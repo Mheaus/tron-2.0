@@ -192,6 +192,8 @@ class CLightCycleClientMgr
 		uint8					m_nLocalColorId;
 		CLightCycleSpeed		m_Speed;
 		LTVector				m_vLastFloorPoint;
+		// The retail wall gap of the last local move (CLightCycleTrail::SideGap), or -1.
+		int						m_nLocalWallGap;
 		HOBJECT					m_hLocalModel;
 		CLIENTFX_LINK			m_RiderFX;
 		// The time limit of the hold for the IntroFX, or -1 if the local cycle is not held.

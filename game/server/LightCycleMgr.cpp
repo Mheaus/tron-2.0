@@ -8,6 +8,7 @@
 #include "LightCyclePowerup.h"
 #include "LightCycleSinglePlayerMissionMgr.h"
 #include <stdlib.h>
+#include <climits>
 
 CLightCycleMgr* g_pLightCycleMgr = NULL;
 
@@ -548,23 +549,20 @@ void CLightCycleMgr::LogPlayerTrailCrossing(const Cyclist* pRider, const LTVecto
 		(int)pRider->bTestCrashes, g_pLTServer->GetTime());
 }
 
-float CLightCycleMgr::GetWallDistance(HOBJECT hObj, const LTVector& vPoint) const
+int CLightCycleMgr::GetWallGap(HOBJECT hObj, const LTVector& vPoint) const
 {
-	float fBest = -1.0f;
+	const Cyclist* pSelf = FindCyclist(hObj);
+	if (!pSelf) return -1;
+	const int kNone = INT_MAX;
+	int nBest = kNone;
 	for (uint32 i = 0; i < m_Cyclists.size(); i++)
 	{
 		const Cyclist* pOther = m_Cyclists[i];
 		if (pOther->Trail.IsDerezzing()) continue;
-
-		float fDist = pOther->Trail.Distance(vPoint, pOther->hObject == hObj);
-		if (fDist >= 0.0f && (fBest < 0.0f || fDist < fBest))
-		{
-			fBest = fDist;
-		}
+		nBest = pOther->Trail.SideGap(pSelf->vLastPoint, vPoint, (int)pSelf->fWidth, pOther == pSelf, nBest);
 	}
-	float fLoose = m_LooseWalls.Distance(vPoint);
-	if (fLoose >= 0.0f && (fBest < 0.0f || fLoose < fBest)) fBest = fLoose;
-	return fBest;
+	nBest = m_LooseWalls.SideGap(pSelf->vLastPoint, vPoint, (int)pSelf->fWidth, nBest);
+	return nBest == kNone ? -1 : nBest;
 }
 
 void CLightCycleMgr::Update()
