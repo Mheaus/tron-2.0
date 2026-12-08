@@ -223,6 +223,69 @@ namespace
 	};
 	Map g_Map;
 
+	// The prune of the map: it forgets the cells and the passages far from the player (not the learned facts) and all
+	// the floor spans. A full prune of a big map takes up to 10 ms, so it walks a number of hash buckets in each unit of work.
+	// Only the bucket index stays between frames: a rehash between frames can skip or repeat some entries.
+	struct Prune
+	{
+		Prune() : bOn(false), nTable(0), nBucket(0), vCentre(0.0f, 0.0f, 0.0f) {}
+		bool		bOn;
+		int			nTable;
+		size_t		nBucket;
+		LTVector	vCentre;
+	};
+	Prune g_Prune;
+	const size_t kPruneBuckets = 1024;
+
+	// True after the last bucket of the table.
+	template <class Table, class Far>
+	bool PruneBuckets(Table& table, Far bFar)
+	{
+		std::vector<typename Table::key_type> aKeys;
+		size_t nEnd = LTMIN(g_Prune.nBucket + kPruneBuckets, table.bucket_count());
+		for (; g_Prune.nBucket < nEnd; ++g_Prune.nBucket)
+		{
+			for (typename Table::local_iterator it = table.begin(g_Prune.nBucket); it != table.end(g_Prune.nBucket); ++it)
+			{
+				if (bFar(*it)) aKeys.push_back(it->first);
+			}
+		}
+		for (size_t i = 0; i < aKeys.size(); ++i) table.erase(aKeys[i]);
+		return g_Prune.nBucket >= table.bucket_count();
+	}
+
+	bool IsFar(float x, float z)
+	{
+		const float fKeep = kRadius * 1.5f;
+		float dx = x - g_Prune.vCentre.x, dz = z - g_Prune.vCentre.z;
+		return dx * dx + dz * dz > fKeep * fKeep;
+	}
+
+	// One unit of the prune.
+	void PruneStep()
+	{
+		bool bDone = false;
+		if (g_Prune.nTable == 0)
+		{
+			bDone = PruneBuckets(g_Map.mapColumns, [](const std::pair<const long long, Column>& e)
+			{
+				int cx = (int)((e.first >> 22) - (1 << 20)), cz = (int)((e.first & ((1LL << 22) - 1)) - (1 << 20));
+				return IsFar(cx * TestBotPercept::kCell, cz * TestBotPercept::kCell);
+			});
+		}
+		else if (g_Prune.nTable == 1)
+		{
+			bDone = PruneBuckets(g_Map.mapPassages, [](const std::pair<const PassageKey, PassageEntry>& e) { return IsFar(e.second.x, e.second.z); });
+		}
+		else
+		{
+			bDone = PruneBuckets(g_Map.mapSpans, [](const std::pair<const long long, std::vector<Span> >&) { return true; });
+		}
+		if (!bDone) return;
+		g_Prune.nBucket = 0;
+		if (++g_Prune.nTable > 2) g_Prune.bOn = false;
+	}
+
 	float LastDirty(float x, float z, float fSince)
 	{
 		float fLast = -1.0f;
@@ -457,6 +520,7 @@ void TestBotPercept::Reset(const std::string& /*sWhy*/)
 	g_Map.nRingIndex = 0;
 	g_Map.fRingStart = -100.0f;
 	g_Map.fWorldChange = -1.0f;
+	g_Prune = Prune();
 	g_Stats = Stats();
 }
 
@@ -605,6 +669,18 @@ void TestBotPercept::Update(const LTVector& vFeet, const LTVector& vHalfDims, co
 		g_Map.nRingIndex = 0;
 		g_Map.fRingStart = fNow;
 	}
+	if (!g_Prune.bOn && (g_Map.mapColumns.size() > 30000 || g_Map.mapPassages.size() > 120000 || g_Map.mapSpans.size() > 60000))
+	{
+		g_Prune = Prune();
+		g_Prune.bOn = true;
+		g_Prune.vCentre = vFeet;
+	}
+	// The prune does one unit in each frame, and more up to half of the budget: the sensing goes on while it runs.
+	for (bool bFirst = true; g_Prune.bOn && (bFirst || HasTime(fStart + kFrameBudget * 0.5)); bFirst = false)
+	{
+		UnitTimer timer;
+		PruneStep();
+	}
 	BoxProbe probe(vHalfDims, true);
 	// The route first: the cells under the walk ahead and their passages.
 	LTVector vAt = vFeet;
@@ -645,24 +721,6 @@ void TestBotPercept::Update(const LTVector& vFeet, const LTVector& vHalfDims, co
 			g_Map.nRing = nRing;
 			g_Map.nRingIndex = nRingIndex;
 		}
-	}
-	// Forget the cells far from the player, but not the learned facts.
-	if (g_Map.mapColumns.size() > 30000 || g_Map.mapPassages.size() > 120000 || g_Map.mapSpans.size() > 60000)
-	{
-		const float fKeep = kRadius * 1.5f;
-		for (std::unordered_map<long long, Column>::iterator itc = g_Map.mapColumns.begin(); itc != g_Map.mapColumns.end();)
-		{
-			long long nKey = itc->first;
-			int cx = (int)((nKey >> 22) - (1 << 20)), cz = (int)((nKey & ((1LL << 22) - 1)) - (1 << 20));
-			float fx = cx * kCell - vFeet.x, fz = cz * kCell - vFeet.z;
-			itc = fx * fx + fz * fz > fKeep * fKeep ? g_Map.mapColumns.erase(itc) : ++itc;
-		}
-		for (std::unordered_map<PassageKey, PassageEntry, PassageHash>::iterator itp = g_Map.mapPassages.begin(); itp != g_Map.mapPassages.end();)
-		{
-			float fx = itp->second.x - vFeet.x, fz = itp->second.z - vFeet.z;
-			itp = fx * fx + fz * fz > fKeep * fKeep ? g_Map.mapPassages.erase(itp) : ++itp;
-		}
-		g_Map.mapSpans.clear();
 	}
 	float fMs = (float)((RealNow() - fStart) * 1000.0);
 	g_Stats.nFrames++;
