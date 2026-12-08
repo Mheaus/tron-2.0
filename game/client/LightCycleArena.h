@@ -32,7 +32,7 @@ void LightCycleTrace(const char* szFormat, ...);
 // - Loops: the third turn to the same side in a row costs more, in the look-ahead and in the hunt. A plan that ends in a
 //   pocket with a narrow mouth that a rider can reach soon scores only the cells of the pocket (PocketCells); in the hunt,
 //   a move into such a pocket counts only its cells.
-// - A follower (a faster rider behind on the same heading, a wall or a trail on the other side) can close the lane: the
+// - A follower (a faster rider behind on the same heading, a wall or a trail at a side) can close the lane: the
 //   look-ahead then prefers a turn now, and the third turn to the same side costs nothing more.
 // - Turbo: to win a race to a cell against a rider, on a long free road to the goal, or to escape when a rider can
 //   reach every road first. Shield: when a rider can cut the road, or when each move is a trap. The other

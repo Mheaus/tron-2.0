@@ -41,7 +41,7 @@ namespace
 	const int	kPocketCells	= 1500;
 	const float	kSealTime		= 2.0f;
 	// A follower: a faster rider behind the cycle on the same heading, less than kFollowSide to the side, with a wall or a
-	// trail on the other side of the cycle. It can pass on the inside and close the lane.
+	// trail at a side of the cycle. It can pass and close the lane.
 	const float	kFollowDist		= 2500.0f;
 	const float	kFollowSide		= 300.0f;
 	const float	kFollowGain		= 50.0f;
@@ -679,7 +679,7 @@ bool CLightCycleArena::Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, int&
 		float fAhead = vRel.Dot(HeadingDir(nHeading)), fSide = vRel.Dot(HeadingDir((nHeading + 1) & 3));
 		if (fAhead > 0.0f && fAhead < 3000.0f && fabsf(fSide) < 300.0f) bRiderAhead = true;
 		if (r.nHeading == nHeading && fAhead < 0.0f && fAhead > -kFollowDist && fabsf(fSide) < kFollowSide && r.fSpeed > fSpeed + kFollowGain
-			&& IsLaneSide(vPos, (nHeading + (fSide > 0.0f ? 3 : 1)) & 3)) m_bFollower = true;
+			&& (IsLaneSide(vPos, (nHeading + 1) & 3) || IsLaneSide(vPos, (nHeading + 3) & 3))) m_bFollower = true;
 	}
 
 	std::vector<int> aGoalDist;
