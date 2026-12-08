@@ -166,6 +166,20 @@ const pollGame = () => {
   for (const l of readGame()) gameLines.push(l);
 };
 
+// With LT_GL_DUMP, a copy of the frame dump 0.5 s after the post-load screen starts to wait for a key: <out>/postload-<n>.png.
+let postloadShots = 0;
+let postloadDue = 0;
+function watchPostload(l) {
+  if (/post-load screen waits for a key/.test(l)) postloadDue = Date.now() + 500;
+  if (!postloadDue || Date.now() < postloadDue) return;
+  postloadDue = 0;
+  const frame = process.env.LT_GL_DUMP;
+  if (!frame || !existsSync(frame)) return;
+  const name = `postload-${++postloadShots}`;
+  spawnSync("magick", [frame, join(OUT, `${name}.png`)]);
+  say(`shot ${name}`);
+}
+
 let lastResult = "";
 let vars = [];
 let lastFailed = false;
@@ -185,9 +199,11 @@ async function runBot(id, line) {
   const cap = Date.now() + Number(opts["cmd-timeout"] ?? 900) * 1000;
   while (!result && !exited && Date.now() < cap) {
     for (const l of readBot()) {
+      watchPostload(l);
       const r = l.match(new RegExp(`LTBOT ${id} (ok|fail) ?(.*)$`));
       if (r) result = r;
     }
+    watchPostload("");
     if (!result) await sleep(0.1);
   }
   if (!result) {
