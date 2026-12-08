@@ -267,6 +267,25 @@ void CLightCycleArena::BuildStep(int nRayBudget)
 		m_bReady = true;
 		g_pLTClient->CPrint("LTCYCLE arena: grid of %d free cells of %d units in a box of %d x %d cells from (%.0f %.0f), in %.1f s%s", m_nFree, (int)kCell,
 			m_nX, m_nZ, m_fOX, m_fOZ, g_pLTClient->GetTime() - m_fBuildStart, m_nFree >= kMaxFree ? "; the cell limit stops it" : "");
+		if (TraceFile())
+		{
+			// The free cells, as runs of each row: [row, first column, last column].
+			std::string sRuns;
+			for (int k = 0; k < m_nZ; ++k)
+			{
+				for (int i = 0; i < m_nX; ++i)
+				{
+					if (m_aCell[k * m_nX + i] != 1) continue;
+					int j = i;
+					while (j + 1 < m_nX && m_aCell[k * m_nX + j + 1] == 1) ++j;
+					char sz[48];
+					snprintf(sz, sizeof(sz), "%s[%d,%d,%d]", sRuns.empty() ? "" : ",", k, i, j);
+					sRuns += sz;
+					i = j;
+				}
+			}
+			LightCycleTrace("\"k\":\"grid\",\"ox\":%.0f,\"oz\":%.0f,\"cell\":%.0f,\"nx\":%d,\"nz\":%d,\"runs\":[%s]", m_fOX, m_fOZ, kCell, m_nX, m_nZ, sRuns.c_str());
+		}
 	}
 }
 
@@ -513,6 +532,7 @@ bool CLightCycleArena::Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, int&
 	}
 	if (m_fLastDecision >= 0.0f && fNow - m_fLastDecision < kDecisionGap) return true;
 	m_fLastDecision = fNow;
+	const std::chrono::steady_clock::time_point tDecision = std::chrono::steady_clock::now();
 	MarkWalls(aWalls);
 
 	float fSpeed = LTMAX(cycleMgr.GetLocalSpeed(), 100.0f);
@@ -817,8 +837,9 @@ bool CLightCycleArena::Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, int&
 			}
 			sSearch += "]}";
 		}
-		LightCycleTrace("\"k\":\"d\",\"ft\":%.4f,\"x\":%.0f,\"z\":%.0f,\"h\":%d,\"v\":%.0f,\"c\":%d,\"best\":%d,\"ok\":%d,\"why\":\"%s\",\"mv\":[%s],\"r\":[%s]%s",
-			g_pGameClientShell->GetFrameTime(), vPos.x, vPos.z, nHeading, fSpeed, nCur, nBest, (int)bTurnOk, szWhy, sMv.c_str(), sRid.c_str(), sSearch.c_str());
+		const float fDecisionMs = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - tDecision).count();
+		LightCycleTrace("\"k\":\"d\",\"ft\":%.4f,\"dms\":%.2f,\"x\":%.0f,\"z\":%.0f,\"h\":%d,\"v\":%.0f,\"c\":%d,\"best\":%d,\"ok\":%d,\"why\":\"%s\",\"mv\":[%s],\"r\":[%s]%s",
+			g_pGameClientShell->GetFrameTime(), fDecisionMs, vPos.x, vPos.z, nHeading, fSpeed, nCur, nBest, (int)bTurnOk, szWhy, sMv.c_str(), sRid.c_str(), sSearch.c_str());
 	}
 	PowerupCase pc = { chosen.fMargin, chosen.fFront, bRiderAhead, bGoalMode, bBoxed || !chosen.bValid, bAnySafe };
 	UsePowerup(cycleMgr, pc);
