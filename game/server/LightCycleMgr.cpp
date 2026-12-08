@@ -289,6 +289,11 @@ void CLightCycleMgr::AddCorner(HOBJECT hObj, const LTVector& vPoint)
 		LTVector vHit;
 		if (TestMove(hObj, pCyclist->vLastPoint, vPoint, &vHit, (int)pCyclist->fWidth))
 		{
+			if (m_bDebug)
+			{
+				g_pLTServer->CPrint("LTCYCLE %s hits the trail of %s at its corner", ObjName(hObj).szName,
+					m_hLastHitOwner ? ObjName(m_hLastHitOwner).szName : "?");
+			}
 			Crash(hObj, vHit);
 			return;
 		}
