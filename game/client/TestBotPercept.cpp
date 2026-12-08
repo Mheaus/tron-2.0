@@ -388,7 +388,10 @@ bool TestBotPercept::BoxProbe::IsOpen(float x0, float z0, float x1, float z1, fl
 	g_Stats.nFrameQueries++;
 	float y = fFloor + m_fStair + 1.0f + m_vHalfDims.y;
 	LTVector vStart(x0, y, z0), vEnd(x1, y, z1), vAt;
+	// A teleport of a solid player box into a wall runs the push out of the player mover: up to 3 ms. A box that is not solid only moves.
+	g_pCommonLT->SetObjectFlags(m_hObject, OFT_Flags, 0, FLAG_SOLID);
 	g_pPhysicsLT->MoveObject(m_hObject, &vStart, MOVEOBJECT_TELEPORT);
+	g_pCommonLT->SetObjectFlags(m_hObject, OFT_Flags, FLAG_SOLID, FLAG_SOLID);
 	g_pPhysicsLT->MoveObject(m_hObject, &vEnd, 0);
 	g_pLTClient->GetObjectPos(m_hObject, &vAt);
 	return (vAt - vStart).Mag() >= (vEnd - vStart).Mag() - 2.0f;
