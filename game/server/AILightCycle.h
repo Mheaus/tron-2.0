@@ -98,11 +98,24 @@ class AILightCycle : public GameBase, public ILightCycleRider
 		void		Turn(bool bRight, const char* szWhy);
 		// Beyond retail: the anti-loop rule of the choice turns.
 		struct WalkLeg { LTVector vFrom; LTVector vTo; };
+		// A walk of the anti-loop rule: its legs, its position and heading, and its run of turns to one side.
+		struct WalkState
+		{
+			std::vector<WalkLeg>	legs;
+			LTVector				vPos;
+			int						nDir;
+			int						nLastSide;
+			int						nRun;
+			LTVector				vRunMin;
+			LTVector				vRunMax;
+		};
 		float		WalkRay(const LTVector& vFrom, int nHeading, float fMax, const std::vector<WalkLeg>& legs) const;
 		bool		ClosesTurnRun(int nSide) const;
 		int			PriorRunTurns(int nSide, LTVector& vMin, LTVector& vMax) const;
 		bool		IsLoopPowerupTurn(bool bRight);
 		bool		IsTrappedMove(int nHeading, int nEntrySide, float fMove, int* pnLegs, int* pnClosed) const;
+		bool		IsTrappedWalk(WalkState walk, float fStop, int nBranches, int* pnLegs, int* pnClosed) const;
+		bool		AddWalkTurn(WalkState& walk, int nSide, const LTVector& vFrom, const LTVector& vTo) const;
 		bool		IsClosedByOtherTrail(const LTVector& vFrom, int nHeading) const;
 		bool		IsLoopMove(int nHeading, int nSide, int nOtherHeading, int nOtherSide, const char* szWhy) const;
 		void		ChoiceTurn(bool bRight, const char* szWhy);
