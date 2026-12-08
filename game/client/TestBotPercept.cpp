@@ -44,9 +44,7 @@ namespace
 
 	bool Filter(HOBJECT hObj, void* /*pUserData*/)
 	{
-		if (hObj == g_pLTClient->GetClientObject() || hObj == g_pPlayerMgr->GetMoveMgr()->GetObject() || TestBotPercept::IsProbe(hObj)) return false;
-		CSFXMgr* pSFXMgr = g_pGameClientShell->GetSFXMgr();
-		return !pSFXMgr->GetCharacterFromHitBox(hObj) && !pSFXMgr->FindSpecialFX(SFX_CHARACTER_ID, hObj);
+		return TestBotPercept::IsWalkObstacle(hObj);
 	}
 
 	struct Stats
@@ -365,6 +363,18 @@ TestBotPercept::BoxProbe::~BoxProbe()
 bool TestBotPercept::IsProbe(HOBJECT hObj)
 {
 	return hObj && hObj == g_hProbe;
+}
+
+bool TestBotPercept::IsWalkObstacle(HOBJECT hObj)
+{
+	if (hObj == g_pLTClient->GetClientObject() || hObj == g_pPlayerMgr->GetMoveMgr()->GetObject() || IsProbe(hObj)) return false;
+	// The player mover collides only with solid objects. A ray-hit object that is not solid (an InfoString panel, a body) is
+	// no floor and no wall: the floor rays read it as a floor over a floor.
+	uint32 nFlags = 0;
+	g_pCommonLT->GetObjectFlags(hObj, OFT_Flags, nFlags);
+	if (!(nFlags & FLAG_SOLID)) return false;
+	CSFXMgr* pSFXMgr = g_pGameClientShell->GetSFXMgr();
+	return !pSFXMgr->GetCharacterFromHitBox(hObj) && !pSFXMgr->FindSpecialFX(SFX_CHARACTER_ID, hObj);
 }
 
 // The probe must be solid to stop at the world. FLAG2_SPECIALNONSOLID lets it pass through the player.

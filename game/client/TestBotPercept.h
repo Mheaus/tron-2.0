@@ -40,6 +40,8 @@ namespace TestBotPercept
 	// True for the object of the probe that exists now. Each ray filter must skip it: the object is solid, and the
 	// sweeps leave it on the passages that the rays of the same frame test.
 	bool	IsProbe(HOBJECT hObj);
+	// True if a ray of the map or of the grid search must stop at the object: a solid object that is not the player, the probe or a character.
+	bool	IsWalkObstacle(HOBJECT hObj);
 
 	// The height of each body layer over the floor, for the player dims of the last Update.
 	float	LayerHeight(int nLayer);
