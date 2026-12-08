@@ -78,8 +78,6 @@ class CLightCycleArena
 		bool	IsInOpen(int nCell, int nRadius) const;
 		bool	IsOpen(int nCell, int nHeading) const;
 		bool	WorldFree(int nCell, int nHeading, float fDist) const;
-		// The free cells from nCell to the first world wall along nHeading, at most nMax.
-		int		WorldCells(int nCell, int nHeading, int nMax) const;
 		int		Neighbor(int nCell, int nHeading) const;
 		void	BuildStep(int nRayBudget);
 		bool	TestEdge(int nCell, int nHeading);
@@ -249,6 +247,13 @@ class CLightCycleArena
 			int		nRider;
 		};
 		Commit	m_commit;
+		// The attacks of this game process (not reset for each ride): an attack is a hit if its rider crashes before
+		// m_fAttackEnd. The kill value of the plans follows the part of hits, so a rider model that does not fit the
+		// riders of a level stops the attacks.
+		int		m_nAttacks, m_nAttackHits;
+		int		m_nAttackRider;		// the rider of the open attack (-1: none)
+		float	m_fAttackEnd;
+		float	m_fKillScale;
 		float	m_fNormalMax;	// the speed of the local cycle without the trail add
 		float	m_fAddUp, m_fAddDown, m_fNearDist;	// the trail add: its rates and the distance (LightCycles.txt)
 		float	m_fTurboMax, m_fTurboAccel;

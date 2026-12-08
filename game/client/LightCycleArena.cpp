@@ -24,6 +24,13 @@ namespace
 	const float	kDecisionGap	= 0.05f;
 	// A turbo held this long with no kill or escape for it: use it on a long free road. A held turbo blocks the slot.
 	const float	kTurboHold		= 8.0f;
+	// The part of hits that keeps the full kill value (the attacks of the fight sandboxes hit 39 %), the prior of the
+	// part (1 hit in 2 attacks), the least kill value, and the time after the predicted kill that still counts as a hit.
+	const float	kAttackPart		= 0.35f;
+	const int	kAttackPriorHits	= 1;
+	const int	kAttackPriorRuns	= 2;
+	const float	kKillScaleMin	= 0.2f;
+	const float	kAttackGrace	= 1.0f;
 	const float	kRoadTime		= 0.8f;		// the road of a move that a rider must not reach first
 	const float	kSafeMargin		= 0.25f;	// seconds before a rider that the cycle must pass a cell of its road
 	// A speed zone can make the cycle faster just after a turn. A turn thus needs more free road than the straight move.
@@ -125,6 +132,10 @@ void CLightCycleArena::SetGoals(const std::vector<Goal>& aGoals)
 CLightCycleArena::CLightCycleArena()
 {
 	m_bStarted = false;
+	m_nAttacks = m_nAttackHits = 0;
+	m_nAttackRider = -1;
+	m_fAttackEnd = 0.0f;
+	m_fKillScale = 1.0f;
 	Reset();
 }
 
@@ -606,18 +617,6 @@ bool CLightCycleArena::WorldFree(int nCell, int nHeading, float fDist) const
 	return true;
 }
 
-int CLightCycleArena::WorldCells(int nCell, int nHeading, int nMax) const
-{
-	int n = 0;
-	while (n < nMax && nCell >= 0 && IsOpen(nCell, nHeading))
-	{
-		nCell = Neighbor(nCell, nHeading);
-		if (nCell < 0 || m_aCell[nCell] != 1) break;
-		++n;
-	}
-	return n;
-}
-
 bool CLightCycleArena::Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, int& nTurn, std::string& sWhy)
 {
 	nTurn = 0;
@@ -649,6 +648,20 @@ bool CLightCycleArena::Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, int&
 	std::vector<CLightCycleClientMgr::ArenaCycle> aCycles;
 	std::vector< std::vector<LTVector> > aWalls;
 	cycleMgr.GetArenaInfo(aCycles, aWalls);
+	if (m_nAttackRider >= 0)
+	{
+		bool bAlive = false;
+		for (size_t i = 0; i < aCycles.size(); ++i) bAlive = bAlive || (!aCycles[i].bLocal && aCycles[i].nId == m_nAttackRider);
+		if (!bAlive || fNow > m_fAttackEnd)
+		{
+			if (!bAlive) ++m_nAttackHits;
+			m_nAttackRider = -1;
+			const float fPart = (float)(m_nAttackHits + kAttackPriorHits) / (float)(m_nAttacks + kAttackPriorRuns);
+			m_fKillScale = LTCLAMP(fPart / kAttackPart, kKillScaleMin, 1.0f);
+			g_pLTClient->CPrint("LTCYCLE arena: attack %s: %d hits of %d attacks, the kill value is %.0f %%", bAlive ? "missed" : "hit",
+				m_nAttackHits, m_nAttacks, m_fKillScale * 100.0f);
+		}
+	}
 
 	// Track the riders.
 	int nRiders = 0;
@@ -1191,7 +1204,15 @@ bool CLightCycleArena::Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, int&
 	if (bKillPlan)
 	{
 		if (!m_commit.bOn || m_commit.nRider != search.nKillRider)
+		{
 			g_pLTClient->CPrint("LTCYCLE arena: attack rider %d: a kill in %.2f s, chance %.0f %%", search.nKillRider, search.fKillTime, search.fKillChance * 100.0f);
+			if (m_nAttackRider < 0)
+			{
+				++m_nAttacks;
+				m_nAttackRider = search.nKillRider;
+				m_fAttackEnd = fNow + search.fKillTime + kAttackGrace;
+			}
+		}
 		m_commit.bOn = true;
 		m_commit.fTurnTime = search.fTurnAt;
 		m_commit.nSecondMove = search.nSecondMove;
@@ -1247,10 +1268,6 @@ namespace
 	// trails do) and riders pin the cycle there.
 	const int	kEdgeCells		= 2;
 	const float	kEdgeCost		= 150.0f;
-	// The same cost for a plan that ends in a lane along a world wall (a wall within kLaneCells at a side) that runs into a
-	// world wall within kCornerCells: riders seal such a lane against the corner.
-	const int	kLaneCells		= 4;
-	const int	kCornerCells	= 24;
 	// A shield hit this near (Manhattan) to a rider head: the body of the rider is next.
 	const float	kShieldBodyGap	= 400.0f;
 	const float	kPickReach		= 97.0f + 4.0f - 6.0f;
@@ -1748,7 +1765,7 @@ bool CLightCycleArena::SimulatePlan(std::vector<SimCycle>& aSim, int nMove, int 
 		{
 			const SimCycle& r = aSim[i];
 			if (!r.bDead || r.fKillTime < 0.0f) continue;
-			plan.fKillValue += kKillValue + kKillEarly * (1.0f - r.fKillTime / fHorizon);
+			plan.fKillValue += (kKillValue + kKillEarly * (1.0f - r.fKillTime / fHorizon)) * m_fKillScale;
 			if (plan.nKillRider < 0 || r.fKillTime < plan.fKillTime)
 			{
 				plan.nKillRider = r.nId;
@@ -1759,9 +1776,6 @@ bool CLightCycleArena::SimulatePlan(std::vector<SimCycle>& aSim, int nMove, int 
 	float fEdge = 0.0f;
 	const int nEnd = CellAt(bot.x, bot.z);
 	if (nEnd >= 0 && m_aEdgeDist.size() == m_aCell.size() && m_aEdgeDist[nEnd] <= kEdgeCells) fEdge = kEdgeCost;
-	else if (nEnd >= 0 && LTMIN(WorldCells(nEnd, (bot.nHeading + 1) & 3, kLaneCells), WorldCells(nEnd, (bot.nHeading + 3) & 3, kLaneCells)) < kLaneCells
-		&& WorldCells(nEnd, bot.nHeading, kCornerCells) < kCornerCells)
-		fEdge = kEdgeCost;
 	const float fPowerup = plan.nPowerup >= 0 ? m_aSimPowerups[plan.nPowerup].fValue : 0.0f;
 	plan.fScore = ScoreEnd(aSim, m_nPlanPocket, m_bPlanSealable) + plan.fKillValue + fPowerup - (plan.bShieldSpent ? kShieldSpend : 0.0f)
 		- kTurnCost * (float)nTurns - kNearCost * fNear
