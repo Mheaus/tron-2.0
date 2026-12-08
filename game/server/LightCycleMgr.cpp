@@ -291,6 +291,11 @@ void CLightCycleMgr::AddCorner(HOBJECT hObj, const LTVector& vPoint)
 		LTVector vHit;
 		if (TestMove(hObj, pCyclist->vLastPoint, vPoint, &vHit, (int)pCyclist->fWidth))
 		{
+			if (m_bDebug)
+			{
+				g_pLTServer->CPrint("LTCYCLE %s hits the trail of %s at its corner", ObjName(hObj).szName,
+					m_hLastHitOwner ? ObjName(m_hLastHitOwner).szName : "?");
+			}
 			Crash(hObj, vHit);
 			return;
 		}
@@ -393,6 +398,42 @@ bool CLightCycleMgr::TestMove(HOBJECT hObj, const LTVector& vFrom, const LTVecto
 		}
 	}
 	return bHit;
+}
+
+bool CLightCycleMgr::TestSensorRay(HOBJECT hObj, const LTVector& vFrom, const LTVector& vTo, LTVector* pvHit) const
+{
+	for (uint32 i = 0; i < m_Cyclists.size(); i++)
+	{
+		const Cyclist* pOther = m_Cyclists[i];
+		if (pOther->Trail.IsDerezzing()) continue;
+		if (pOther->Trail.Sweep(vFrom, vTo, pOther->hObject == hObj, pvHit))
+		{
+			m_hLastHitOwner = pOther->hObject;
+			return true;
+		}
+	}
+	if (m_LooseWalls.Sweep(vFrom, vTo, pvHit))
+	{
+		m_hLastHitOwner = LTNULL;
+		return true;
+	}
+	return false;
+}
+
+uint32 CLightCycleMgr::CollectTrailHits(HOBJECT hObj, const LTVector& vFrom, const LTVector& vTo, LTVector* aHits, HOBJECT* aOwners, uint32 nMax) const
+{
+	uint32 n = 0;
+	for (uint32 i = 0; i < m_Cyclists.size() && n < nMax; i++)
+	{
+		const Cyclist* pOther = m_Cyclists[i];
+		if (pOther->Trail.IsDerezzing()) continue;
+		if (pOther->Trail.Sweep(vFrom, vTo, pOther->hObject == hObj, &aHits[n]))
+		{
+			aOwners[n] = pOther->hObject;
+			n++;
+		}
+	}
+	return n;
 }
 
 bool CLightCycleMgr::IsInvulnerable(const Cyclist* pCyclist) const

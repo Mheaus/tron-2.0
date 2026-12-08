@@ -83,6 +83,12 @@ class CLightCycleMgr
 		// Tests a move of the cycle of hObj against all the trails. With nHalfWidth >= 0, the test is the crash
 		// test of retail, with a move of that half width (see CLightCycleTrail::SweepWide).
 		bool	TestMove(HOBJECT hObj, const LTVector& vFrom, const LTVector& vTo, LTVector* pvHit, int nHalfWidth = -1) const;
+		// The trail test of the AI sensors (retail 0x10002980): the first cyclist in the add order whose trail the
+		// ray crosses gives the hit, the nearest crossing of that trail. Loose walls come after the cyclists.
+		bool	TestSensorRay(HOBJECT hObj, const LTVector& vFrom, const LTVector& vTo, LTVector* pvHit) const;
+		// The nearest crossing of the ray with the trail of each cyclist, in the add order (retail 0x10003080).
+		// Returns the number of hits, at most nMax.
+		uint32	CollectTrailHits(HOBJECT hObj, const LTVector& vFrom, const LTVector& vTo, LTVector* aHits, HOBJECT* aOwners, uint32 nMax) const;
 		// Distance to the nearest trail, or a negative value if there is none.
 		float	GetWallDistance(HOBJECT hObj, const LTVector& vPoint) const;
 

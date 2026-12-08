@@ -79,7 +79,7 @@ class AILightCycle : public GameBase, public ILightCycleRider
 
 		SensorHit	Sense(int nHeading, float fDist);
 		uint8		ClassifyTrail(HOBJECT hOwner) const;
-		bool		IsSegmentBlocked(const LTVector& vFrom, const LTVector& vTo, LTVector* pvHit, float* pfDist) const;
+		bool		IsSegmentBlocked(const LTVector& vFrom, const LTVector& vTo, LTVector* pvHit, float* pfDist, bool bWholeOwnTrail = false) const;
 		void		LookAtPlayer(PlayerView& view);
 		uint32		TrailHitsAhead(float fRange, LTVector* aHits, uint8* aKinds, uint32 nMax);
 
@@ -96,6 +96,13 @@ class AILightCycle : public GameBase, public ILightCycleRider
 		void		PushHistory(uint8 nValue);
 		void		SetState(State eState);
 		void		Turn(bool bRight, const char* szWhy);
+		// Beyond retail: the anti-loop rule of the choice turns.
+		struct WalkLeg { LTVector vFrom; LTVector vTo; };
+		float		WalkRay(const LTVector& vFrom, int nHeading, float fMax, const std::vector<WalkLeg>& legs) const;
+		bool		ClosesTurnRun(int nSide) const;
+		bool		IsTrappedMove(int nHeading, int nEntrySide, float fMove, int* pnLegs) const;
+		bool		IsLoopMove(int nHeading, int nSide, int nOtherHeading, int nOtherSide, const char* szWhy) const;
+		void		ChoiceTurn(bool bRight, const char* szWhy);
 		void		Say(int nKind);
 		void		SeekPowerup(const PlayerView& view);
 		bool		BuildPowerupPath(const LTVector& vTarget);
@@ -159,6 +166,11 @@ class AILightCycle : public GameBase, public ILightCycleRider
 		float				m_fThinkStep;
 		// LT_DEBUG_LIGHTCYCLE: the distance of the front sensor hit in this think, or -1.
 		float				m_fFrontDist;
+		// LT_DEBUG_LIGHTCYCLE: the sensor values and the player sight of this think, for the turn log.
+		char				m_szSense[160];
+		// The anti-loop rule kept the rider from a turn to this heading until this time (not saved).
+		int					m_nVetoHeading;
+		float				m_fVetoUntil;
 		// LT_DEBUG_LIGHTCYCLE: the counts of updates, thinks, decisions and turns since m_fRateStart.
 		float				m_fRateStart;
 		int					m_aRateCounts[4];
