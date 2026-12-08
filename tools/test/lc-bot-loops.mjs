@@ -312,7 +312,8 @@ function analyzeRide(ride, result) {
   const samples = findPockets(path, riders, G);
   const t0 = path.ds[0].t, t1 = path.pts[path.pts.length - 1].t;
   const crashed = result ? result.crashed : !!path.crash;
-  const crashT = path.crash ? path.crash.t : null;
+  // The trace can have a crash line after the end of the ride (the reset): only a crashed ride has a crash.
+  const crashT = crashed && path.crash ? path.crash.t : null;
   const out = {
     time: result ? result.time : t1 - t0, crashed, win: result ? result.win : null, loops: loops.length, tightLoops: loops.filter((l) => l.tight).length,
     turns: path.turns.length, loopList: loops,
@@ -343,7 +344,7 @@ function analyzeRide(ride, result) {
     out.crashInOwnPocket = crashT != null && samples.some((s) => s.own && s.t >= crashT - kAfterPocket && s.t <= crashT);
   }
   out.crashAfterLoop = crashT != null && loops.some((l) => l.t <= crashT && crashT - l.t <= kAfterLoop);
-  out.crashWhat = path.crash ? path.crash.what : null;
+  out.crashWhat = crashT != null ? path.crash.what : null;
   out.path = path;
   out.riders = riders;
   out.G = G;
@@ -393,7 +394,7 @@ function svg(r, file) {
   const p0 = r.path.pts[0];
   s += `<circle cx="${X(p0.x)}" cy="${Z(p0.z)}" r="5" fill="#3cf"/>`;
   for (const l of r.loopList) s += `<circle cx="${X(l.x)}" cy="${Z(l.z)}" r="9" fill="none" stroke="#fff" stroke-width="2"/>`;
-  if (r.path.crash) { const c = r.path.crash; s += `<text x="${X(c.hx)}" y="${Z(c.hz)}" fill="#fff" font-size="22" text-anchor="middle" dominant-baseline="middle">✕</text>`; }
+  if (r.crashed && r.path.crash) { const c = r.path.crash; s += `<text x="${X(c.hx)}" y="${Z(c.hz)}" fill="#fff" font-size="22" text-anchor="middle" dominant-baseline="middle">✕</text>`; }
   s += `<text x="8" y="${+H + 26}" fill="#ddd" font-family="sans-serif" font-size="15">bot (blue), riders; white circles: loops (${r.loops}); ${r.crashed ? `crash (${r.crashWhat})` : "no crash"} after ${r.time.toFixed(0)} s; own pockets entered: ${r.ownPockets ?? "-"}</text>`;
   s += "</svg>\n";
   writeFileSync(file, s);
