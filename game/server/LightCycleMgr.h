@@ -49,6 +49,8 @@ class CLightCycleMgr
 
 		bool	Init();
 		void	Term();
+		// The loose walls and the missiles have no object: a new world must clear them, as the client does.
+		void	ClearWorld();
 		void	Update();
 
 		// hObj is the object that rides the cycle. vStart is a floor point (see GetFloorPoint).

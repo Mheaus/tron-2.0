@@ -54,6 +54,16 @@ bool CLightCycleMgr::Init()
 	return true;
 }
 
+void CLightCycleMgr::ClearWorld()
+{
+	if (m_bDebug && (m_LooseWalls.GetNumWalls() || !m_Missiles.empty()))
+	{
+		g_pLTServer->CPrint("LTCYCLE new world: clear %u loose walls and %u missiles", m_LooseWalls.GetNumWalls(), (uint32)m_Missiles.size());
+	}
+	m_LooseWalls.Clear();
+	m_Missiles.clear();
+}
+
 void CLightCycleMgr::KillAllAI()
 {
 	std::vector<HOBJECT> riders;

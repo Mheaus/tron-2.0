@@ -34,6 +34,7 @@ class CTronGameServerShell : public CGameServerShell
 		virtual void OnMessage(HCLIENT hSender, ILTMessage_Read *pMsg);
 
 		virtual void Update(LTFLOAT timeElapsed);
+		virtual void PreStartWorld(bool bSwitchingWorlds);
 
 		// Tron specific MID_ messages
 		void HandlePlayerCompile(HCLIENT hSender, ILTMessage_Read *pMsg);

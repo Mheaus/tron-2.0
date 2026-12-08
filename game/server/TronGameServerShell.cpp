@@ -59,6 +59,12 @@ LTRESULT CTronGameServerShell::OnServerInitialized()
 	return res;
 }
 
+void CTronGameServerShell::PreStartWorld(bool bSwitchingWorlds)
+{
+	CGameServerShell::PreStartWorld(bSwitchingWorlds);
+	m_LightCycleMgr.ClearWorld();
+}
+
 // ----------------------------------------------------------------------- //
 //
 //	ROUTINE:	CTronGameServerShell::CreatePlayer()
