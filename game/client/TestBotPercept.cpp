@@ -43,6 +43,26 @@ namespace
 
 	HOBJECT g_hProbe = LTNULL;
 
+	// The longest recent time of one unit of sensing (a column, or a passage with the column of its next cell), in real seconds.
+	// A unit starts only if it can end inside the budget of the frame.
+	// A unit with a box sweep or a new column takes up to about 0.2 ms.
+	const double kMinUnitCost = 0.00015;
+	double g_fUnitCost = kMinUnitCost;
+
+	bool HasTime(double fEnd)
+	{
+		return RealNow() + g_fUnitCost <= fEnd;
+	}
+
+	class UnitTimer
+	{
+	public:
+		UnitTimer() : m_fStart(RealNow()) {}
+		~UnitTimer() { g_fUnitCost = LTMAX(RealNow() - m_fStart, LTMAX(g_fUnitCost * 0.999, kMinUnitCost)); }
+	private:
+		double m_fStart;
+	};
+
 	bool Filter(HOBJECT hObj, void* /*pUserData*/)
 	{
 		return TestBotPercept::IsWalkObstacle(hObj);
@@ -271,10 +291,15 @@ namespace
 	}
 
 	// The passages from a cell to its eight neighbours, at each floor of the cell near the feet.
-	void SensePassages(int ix, int iz, const TestBotPercept::BoxProbe& probe, double fEnd)
+	// False if the budget of the frame ends first.
+	bool SensePassages(int ix, int iz, const TestBotPercept::BoxProbe& probe, double fEnd)
 	{
-		Column* pCell = GetColumn(ix, iz, true);
-		if (!pCell) return;
+		Column* pCell = LTNULL;
+		{
+			UnitTimer timer;
+			pCell = GetColumn(ix, iz, true);
+		}
+		if (!pCell) return true;
 		for (int l = 0; l < pCell->nLevels; ++l)
 		{
 			float y = pCell->aLevels[l].y;
@@ -283,7 +308,9 @@ namespace
 			{
 				for (int dz = -1; dz <= 1; ++dz)
 				{
-					if ((!dx && !dz) || RealNow() > fEnd) continue;
+					if (!dx && !dz) continue;
+					if (!HasTime(fEnd)) return false;
+					UnitTimer timer;
 					Column* pNext = GetColumn(ix + dx, iz + dz, true);
 					if (!pNext) continue;
 					// The floor of the next cell that a walk or a jump up reaches, else the floor of a drop.
@@ -299,6 +326,7 @@ namespace
 				}
 			}
 		}
+		return true;
 	}
 
 	// The next cell of the ring walk around the player: first the near rings with their passages, then the far rings with
@@ -562,6 +590,8 @@ void TestBotPercept::Update(const LTVector& vFeet, const LTVector& vHalfDims, co
 {
 	double fStart = RealNow();
 	double fEnd = fStart + kFrameBudget;
+	// At least one unit runs in each frame: a slow unit must not stop the sensing.
+	g_fUnitCost = LTMAX(LTMIN(g_fUnitCost * 0.9, kFrameBudget * 0.5), kMinUnitCost);
 	g_Stats.nFrameQueries = 0;
 	g_Map.vFeet = vFeet;
 	g_Map.vDims = vHalfDims;
@@ -579,35 +609,42 @@ void TestBotPercept::Update(const LTVector& vFeet, const LTVector& vHalfDims, co
 	// The route first: the cells under the walk ahead and their passages.
 	LTVector vAt = vFeet;
 	float fAlong = 0.0f;
-	for (size_t i = 0; i < aRoute.size() && fAlong < kRouteAhead && RealNow() < fEnd; ++i)
+	bool bTime = true;
+	for (size_t i = 0; i < aRoute.size() && fAlong < kRouteAhead && bTime; ++i)
 	{
 		LTVector vSeg = aRoute[i] - vAt;
 		vSeg.y = 0.0f;
 		float fLen = vSeg.Mag();
 		int nSteps = LTMAX(1, (int)(fLen / kCell));
-		for (int n = 1; n <= nSteps && RealNow() < fEnd; ++n)
+		for (int n = 1; n <= nSteps && bTime; ++n)
 		{
 			LTVector v = vAt + (aRoute[i] - vAt) * ((float)n / (float)nSteps);
-			SensePassages(CellOf(v.x), CellOf(v.z), probe, fEnd);
+			bTime = HasTime(fEnd) && SensePassages(CellOf(v.x), CellOf(v.z), probe, fEnd);
 		}
 		fAlong += fLen;
 		vAt = aRoute[i];
 	}
 	int ix = 0, iz = 0;
 	bool bPassages = false;
-	while (RealNow() < fEnd && NextRingCell(ix, iz, bPassages))
+	while (bTime && HasTime(fEnd))
 	{
-		if (bPassages) SensePassages(ix, iz, probe, fEnd);
-		else GetColumn(ix, iz, true);
-	}
-	float fMs = (float)((RealNow() - fStart) * 1000.0);
-	g_Stats.nFrames++;
-	g_Stats.fTotalMs += fMs;
-	g_aFrameMs.push_back(fMs);
-	if (fMs > g_Stats.fLongestMs)
-	{
-		g_Stats.fLongestMs = fMs;
-		g_Stats.nLongestQueries = g_Stats.nFrameQueries;
+		// A cell that the budget cuts is sensed again first in the next frame.
+		int nRing = g_Map.nRing, nRingIndex = g_Map.nRingIndex;
+		if (!NextRingCell(ix, iz, bPassages)) break;
+		if (bPassages)
+		{
+			bTime = SensePassages(ix, iz, probe, fEnd);
+		}
+		else
+		{
+			UnitTimer timer;
+			GetColumn(ix, iz, true);
+		}
+		if (!bTime)
+		{
+			g_Map.nRing = nRing;
+			g_Map.nRingIndex = nRingIndex;
+		}
 	}
 	// Forget the cells far from the player, but not the learned facts.
 	if (g_Map.mapColumns.size() > 30000 || g_Map.mapPassages.size() > 120000 || g_Map.mapSpans.size() > 60000)
@@ -626,6 +663,15 @@ void TestBotPercept::Update(const LTVector& vFeet, const LTVector& vHalfDims, co
 			itp = fx * fx + fz * fz > fKeep * fKeep ? g_Map.mapPassages.erase(itp) : ++itp;
 		}
 		g_Map.mapSpans.clear();
+	}
+	float fMs = (float)((RealNow() - fStart) * 1000.0);
+	g_Stats.nFrames++;
+	g_Stats.fTotalMs += fMs;
+	g_aFrameMs.push_back(fMs);
+	if (fMs > g_Stats.fLongestMs)
+	{
+		g_Stats.fLongestMs = fMs;
+		g_Stats.nLongestQueries = g_Stats.nFrameQueries;
 	}
 }
 
