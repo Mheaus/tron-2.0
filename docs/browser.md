@@ -63,6 +63,7 @@ The three logos (`Movies/*.bik`) play before the main menu, as in retail Tron.
 - Sound: `web_al.cpp` streams the queued buffers to the page, which plays them one after the other. Before a user gesture the page audio does not run, so the movies play silent.
 - On WebGL, the GL shim's `StretchRect` draws instead of `glBlitFramebuffer`: Chrome on ANGLE Metal lost a blit into the back buffer at the next `Present`. `env=LT_GL_BLIT=1` uses the blit again; the repro and the bug text are in [`platform/web/ANGLE-BLIT-BUG.md`](../platform/web/ANGLE-BLIT-BUG.md).
 - The harness starts every scenario with `+DisableMovies 1`, except `movies`.
+- Each single player load ends on the post-load screen ("Press any key to continue.", as in retail). The harness presses Space 1.5 s after the `screen: ScreenPostload` line (log `harness: post-load screen, press Space`). A scenario with `postloadManual: true` presses the key in its own steps: `postload` does, with a shot of the screen. The first frames of the screen come 2 to 4 s after that line in headless Chromium.
 
 ## Run
 
