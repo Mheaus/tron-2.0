@@ -174,8 +174,12 @@ function watchPostload(l) {
   if (!postloadDue || Date.now() < postloadDue) return;
   postloadDue = 0;
   const frame = process.env.LT_GL_DUMP;
-  if (!frame || !existsSync(frame)) return;
+  if (!frame) return;
   const name = `postload-${++postloadShots}`;
+  if (!existsSync(frame)) {
+    say(`shot ${name} skipped: no frame dump at ${frame}`);
+    return;
+  }
   spawnSync("magick", [frame, join(OUT, `${name}.png`)]);
   say(`shot ${name}`);
 }
