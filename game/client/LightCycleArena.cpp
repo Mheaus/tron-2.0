@@ -40,11 +40,6 @@ namespace
 	const int	kRunTurns		= 2;
 	const int	kPocketCells	= 1500;
 	const float	kSealTime		= 2.0f;
-	// A follower: a faster rider behind the cycle on the same heading, less than kFollowSide to the side, with a wall or a
-	// trail on the other side of the cycle. It can pass on the inside and close the lane.
-	const float	kFollowDist		= 2500.0f;
-	const float	kFollowSide		= 300.0f;
-	const float	kFollowGain		= 50.0f;
 	const float	kPowerupReach	= 2.5f;		// seconds: the fight rides to a powerup that it reaches first in this time
 	const int	kPowerupCost	= 10;		// the way to a powerup can lose this part of the free space in own cells
 	const float	kNever			= 1.0e9f;
@@ -174,21 +169,9 @@ void CLightCycleArena::Reset()
 	m_aSeen.clear();
 	m_nStamp = 0;
 	m_bHunt = false;
-	m_bFollower = false;
 	m_fCalmStart = -1.0f;
 	m_nLastRiders = 0;
 	m_fMaxSpeed = 0.0f;
-}
-
-bool CLightCycleArena::IsLaneSide(const LTVector& vPos, int nSide) const
-{
-	for (int k = 1; k <= 2; ++k)
-	{
-		const LTVector v = vPos + HeadingDir(nSide) * (kCell * (float)k);
-		const int c = CellAt(v.x, v.z);
-		if (c < 0 || m_aCell[c] != 1 || m_aBlocked[c]) return true;
-	}
-	return false;
 }
 
 bool CLightCycleArena::IsInOpen(int nCell, int nRadius) const
@@ -662,7 +645,6 @@ bool CLightCycleArena::Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, int&
 
 	// The time when the first rider can be at each cell.
 	m_aRiderTime.assign(m_aCell.size(), kNever);
-	m_bFollower = false;
 	std::vector<float> aOne;
 	bool bRiderAhead = false;
 	for (size_t i = 0; i < aCycles.size(); ++i)
@@ -675,8 +657,6 @@ bool CLightCycleArena::Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, int&
 		LTVector vRel = aCycles[i].vHead - vPos;
 		float fAhead = vRel.Dot(HeadingDir(nHeading)), fSide = vRel.Dot(HeadingDir((nHeading + 1) & 3));
 		if (fAhead > 0.0f && fAhead < 3000.0f && fabsf(fSide) < 300.0f) bRiderAhead = true;
-		if (r.nHeading == nHeading && fAhead < 0.0f && fAhead > -kFollowDist && fabsf(fSide) < kFollowSide && r.fSpeed > fSpeed + kFollowGain
-			&& IsLaneSide(vPos, (nHeading + (fSide > 0.0f ? 3 : 1)) & 3)) m_bFollower = true;
 	}
 
 	std::vector<int> aGoalDist;
@@ -975,8 +955,8 @@ bool CLightCycleArena::Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, int&
 		const float fDecisionMs = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - tDecision).count();
 		float fTrailMax = 0.0f;
 		for (size_t i = 0; i < aCycles.size(); ++i) if (aCycles[i].bLocal) fTrailMax = aCycles[i].fTrailMax;
-		LightCycleTrace("\"k\":\"d\",\"ft\":%.4f,\"dms\":%.2f,\"fo\":%d,\"tm\":%.0f,\"x\":%.0f,\"z\":%.0f,\"h\":%d,\"v\":%.0f,\"c\":%d,\"best\":%d,\"ok\":%d,\"why\":\"%s\",\"mv\":[%s],\"r\":[%s]%s",
-			g_pGameClientShell->GetFrameTime(), fDecisionMs, (int)m_bFollower, fTrailMax, vPos.x, vPos.z, nHeading, fSpeed, nCur, nBest, (int)bTurnOk, szWhy, sMv.c_str(), sRid.c_str(), sSearch.c_str());
+		LightCycleTrace("\"k\":\"d\",\"ft\":%.4f,\"dms\":%.2f,\"tm\":%.0f,\"x\":%.0f,\"z\":%.0f,\"h\":%d,\"v\":%.0f,\"c\":%d,\"best\":%d,\"ok\":%d,\"why\":\"%s\",\"mv\":[%s],\"r\":[%s]%s",
+			g_pGameClientShell->GetFrameTime(), fDecisionMs, fTrailMax, vPos.x, vPos.z, nHeading, fSpeed, nCur, nBest, (int)bTurnOk, szWhy, sMv.c_str(), sRid.c_str(), sSearch.c_str());
 	}
 	PowerupCase pc = { chosen.fMargin, chosen.fFront, bRiderAhead, bGoalMode, bBoxed || !chosen.bValid, bAnySafe };
 	UsePowerup(cycleMgr, pc);
@@ -1033,8 +1013,6 @@ namespace
 	const float	kRunCostMax		= 900.0f;
 	// A plan that ends in a pocket that no rider can seal soon: a cost, so that open space wins a tie.
 	const float	kPocketOpenCost	= 150.0f;
-	// With a follower (m_bFollower), a plan that goes on now costs this and turns have no run cost: the cycle leaves the lane.
-	const float	kFollowerCost	= 300.0f;
 	// Between plans of equal score, the plan whose first turn (now or later) goes to the other side than the last turn
 	// wins. Without it, a tie goes to the first plan of the search, a left turn: the cycle circles to the left.
 	const float	kOtherSideBonus	= 5.0f;
@@ -1412,10 +1390,8 @@ bool CLightCycleArena::SimulatePlan(std::vector<SimCycle>& aSim, int nMove, int 
 		const int nRun2 = nSide2 == nSide1 ? (nRun1 + 1) : (nSide1 == 0 && nSide2 == m_nRunDir ? m_nRunLen : 0);
 		if (nRun2 >= kRunTurns) fRunCost += kRunCost * (float)(nRun2 - kRunTurns + 1);
 	}
-	if (m_bFollower) fRunCost = 0.0f;
-	const float fFollowCost = m_bFollower && nMove == 0 ? kFollowerCost : 0.0f;
 	fScore = ScoreEnd(aSim, m_nPlanPocket, m_bPlanSealable) + (fRunCost > 0.0f ? 0.0f : kRiderKill * (float)nKills) - kTurnCost * (float)nTurns - kNearCost * fNear
-		- LTMIN(fRunCost, kRunCostMax) - fFollowCost + (nFirstSide != 0 && m_nRunDir != 0 && nFirstSide != m_nRunDir ? kOtherSideBonus : 0.0f);
+		- LTMIN(fRunCost, kRunCostMax) + (nFirstSide != 0 && m_nRunDir != 0 && nFirstSide != m_nRunDir ? kOtherSideBonus : 0.0f);
 	return true;
 }
 

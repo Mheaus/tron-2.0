@@ -32,8 +32,6 @@ void LightCycleTrace(const char* szFormat, ...);
 // - Loops: the third turn to the same side in a row costs more, in the look-ahead and in the hunt. A plan that ends in a
 //   pocket with a narrow mouth that a rider can reach soon scores only the cells of the pocket (PocketCells); in the hunt,
 //   a move into such a pocket counts only its cells.
-// - A follower (a faster rider behind on the same heading, a wall or a trail on the other side) can close the lane: the
-//   look-ahead then prefers a turn now, and the third turn to the same side costs nothing more.
 // - Turbo: to win a race to a cell against a rider, on a long free road to the goal, or to escape when a rider can
 //   reach every road first. Shield: when a rider can cut the road, or when each move is a trap. The other
 //   powerups: when a rider is ahead. The log gives each pickup and each use.
@@ -78,8 +76,6 @@ class CLightCycleArena
 		int		CellAt(float x, float z) const;
 		// All cells within nRadius cells are free floor without a trail.
 		bool	IsInOpen(int nCell, int nRadius) const;
-		// A wall or a trail at most 2 cells from vPos to the side nSide (a heading).
-		bool	IsLaneSide(const LTVector& vPos, int nSide) const;
 		bool	IsOpen(int nCell, int nHeading) const;
 		int		Neighbor(int nCell, int nHeading) const;
 		void	BuildStep(int nRayBudget);
@@ -203,7 +199,6 @@ class CLightCycleArena
 		// Hunt: no rider crashed for kHuntAfter. The look-ahead keeps away from the riders, so a race that ends only with
 		// the riders down can last for ever; the hunt takes the move of the most own cells, which fights near the riders.
 		bool	m_bHunt;
-		bool	m_bFollower;	// a rider can close the lane of the cycle from behind (see kFollowDist)
 		float	m_fCalmStart;
 		int		m_nLastRiders;
 		float	m_fMaxSpeed;
