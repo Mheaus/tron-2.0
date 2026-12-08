@@ -139,6 +139,7 @@ CLightCycleClientMgr::CLightCycleClientMgr()
 	m_bDebug = getenv("LT_DEBUG_LIGHTCYCLE") != NULL;
 	m_nLocalPowerup = kLCPowerup_None;
 	m_bLocalShield = false;
+	m_bLocalNearTrail = false;
 	m_fCamYaw = 0.0f;
 	m_fCamGlideStart = -1.0f;
 	m_vCamPos.Init();
@@ -240,6 +241,7 @@ void CLightCycleClientMgr::OnEnterWorld()
 	ClearPowerupFX();
 	m_nLocalPowerup = kLCPowerup_None;
 	m_bLocalShield = false;
+	m_bLocalNearTrail = false;
 	m_bLocalOn = false;
 	m_bLocalCrashed = false;
 	m_hCanvas = LTNULL;
@@ -696,6 +698,7 @@ void CLightCycleClientMgr::GetArenaInfo(std::vector<ArenaCycle>& aCycles, std::v
 		cycle.bLocal = pCyclist->bLocal;
 		cycle.bShield = pCyclist->bShield;
 		cycle.fTrailMax = trail.GetMaxLength();
+		cycle.nWall = (!trail.IsEmpty() && !trail.IsDerezzing()) ? (int)aWalls.size() - 1 : -1;
 		if (pCyclist->bLocal) cycle.vHead = GetLocalFloorPoint();
 		else g_pLTClient->GetObjectPos(pCyclist->hObject, &cycle.vHead);
 		cycle.vDir = LTVector(0.0f, 0.0f, 0.0f);
@@ -854,7 +857,9 @@ void CLightCycleClientMgr::UpdateLocalSpeed(float fFrameTime, bool bAccel, bool 
 	LTVector vPos;
 	g_pLTClient->GetObjectPos(g_pPlayerMgr->GetMoveMgr()->GetObject(), &vPos);
 	LightCycleZone eZone = GetLightCycleZone(g_pLTClient, vPos);
-	m_Speed.Update(fFrameTime, bAccel, bBrake, CLightCycleSpeed::WallRate(m_nLocalWallGap, m_Speed.GetValues().fMaxWallDist), eZone);
+	const float fWallRate = CLightCycleSpeed::WallRate(m_nLocalWallGap, m_Speed.GetValues().fMaxWallDist);
+	m_Speed.Update(fFrameTime, bAccel, bBrake, fWallRate, eZone);
+	m_bLocalNearTrail = fWallRate > 0.0f;
 
 	static LightCycleZone s_eLastZone = kLightCycleZone_None;
 	if (m_bDebug && eZone != s_eLastZone)
