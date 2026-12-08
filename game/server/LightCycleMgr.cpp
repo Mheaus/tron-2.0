@@ -164,6 +164,7 @@ bool CLightCycleMgr::AddCyclist(HOBJECT hObj, ILightCycleRider* pRider, uint8 nC
 	pCyclist->vDir = (fabsf(vF.x) > fabsf(vF.z)) ? LTVector(vF.x > 0.0f ? 1.0f : -1.0f, 0.0f, 0.0f)
 		: LTVector(0.0f, 0.0f, vF.z >= 0.0f ? 1.0f : -1.0f);
 	pCyclist->vLastPoint = vStart;
+	pCyclist->vPrevPoint = vStart;
 	pCyclist->Trail.SetMaxLength(CLightCycleButeMgr::Instance()->GetMaxTrailLength(pType));
 	pCyclist->Trail.Start(vStart);
 	pCyclist->fSendTime = g_pLTServer->GetTime() + kAddDelay;
@@ -272,6 +273,7 @@ void CLightCycleMgr::RestartTrail(HOBJECT hObj, const LTVector& vStart)
 
 	pCyclist->Trail.Start(vStart);
 	pCyclist->vLastPoint = vStart;
+	pCyclist->vPrevPoint = vStart;
 	pCyclist->bShield = false;
 	if (pCyclist->bSent)
 	{
@@ -531,6 +533,7 @@ void CLightCycleMgr::Update()
 		if (!pCyclist->bCrashed && (pCyclist->bAwaitClientStart || pCyclist->bRezzing))
 		{
 			pCyclist->vLastPoint = GetFloorPoint(pCyclist->hObject);
+			pCyclist->vPrevPoint = pCyclist->vLastPoint;
 			if (pCyclist->bAwaitClientStart && pCyclist->fAddTime >= 0.0f && fNow - pCyclist->fAddTime > kClientStartWarning)
 			{
 				pCyclist->fAddTime = -1.0f;
@@ -580,6 +583,7 @@ void CLightCycleMgr::Update()
 				}
 			}
 			pCyclist->Trail.SetHead(vPoint);
+			pCyclist->vPrevPoint = pCyclist->vLastPoint;
 			pCyclist->vLastPoint = vPoint;
 		}
 		i++;
@@ -654,6 +658,20 @@ bool CLightCycleMgr::GetRiderBox(HOBJECT hObj, LTVector& vMin, LTVector& vMax) c
 	LTVector vHalf(bAlongZ ? pCyclist->fWidth : pCyclist->fLength, vDims.y, bAlongZ ? pCyclist->fLength : pCyclist->fWidth);
 	vMin = vPos - vHalf;
 	vMax = vPos + vHalf;
+
+	// A jump (a restart, a teleport) is not a move.
+	const float kMaxSweep = 600.0f;
+	const LTVector aPoints[2] = { pCyclist->vPrevPoint, pCyclist->vLastPoint };
+	for (int i = 0; i < 2; i++)
+	{
+		float fDX = aPoints[i].x - vPos.x;
+		float fDZ = aPoints[i].z - vPos.z;
+		if (fDX * fDX + fDZ * fDZ > kMaxSweep * kMaxSweep) continue;
+		vMin.x = LTMIN(vMin.x, aPoints[i].x - vHalf.x);
+		vMin.z = LTMIN(vMin.z, aPoints[i].z - vHalf.z);
+		vMax.x = LTMAX(vMax.x, aPoints[i].x + vHalf.x);
+		vMax.z = LTMAX(vMax.z, aPoints[i].z + vHalf.z);
+	}
 	return true;
 }
 

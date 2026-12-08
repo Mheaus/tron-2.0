@@ -62,7 +62,8 @@ class CLightCycleMgr
 		void	GetRidingObjects(std::vector<HOBJECT>& objects) const;
 
 		// The box of the cycle of hObj, as retail sets the object dims (OBJECT.LTO 0x100bcd60): the size of the
-		// cyclist, its half width across the heading, and the height of the object. Returns false for no cyclist.
+		// cyclist, its half width across the heading, and the height of the object. The box covers the move of the
+		// last frame, as the engine touch tests the move. Returns false for no cyclist.
 		bool	GetRiderBox(HOBJECT hObj, LTVector& vMin, LTVector& vMax) const;
 
 		// The trail of the cyclist restarts at vStart.
@@ -139,6 +140,8 @@ class CLightCycleMgr
 			float				fWidth;
 			// The heading on the XZ plane, a unit vector on an axis.
 			LTVector			vDir;
+			// The floor point before vLastPoint: the pickup of a powerup tests the move between the two (engine touch).
+			LTVector			vPrevPoint;
 			// A new object reaches the clients after this frame: the add message waits.
 			float				fSendTime;
 			bool				bSent;
