@@ -36,7 +36,7 @@ namespace
 	const float	kSpiralTime		= 2.5f;
 	// Turns to the same side in a row, each this soon after the one before, make a run. A third turn of a run costs
 	// more: the cycle turns in a circle and closes itself in.
-	const float	kRunGap			= 6.0f;
+	const float	kRunGap			= 10.0f;
 	const int	kRunTurns		= 2;
 	const int	kPocketCells	= 1500;
 	const float	kSealTime		= 2.0f;
@@ -868,6 +868,7 @@ bool CLightCycleArena::Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, int&
 			{
 				const Move& mv = aMoves[m];
 				if (!mv.bValid || mv.fMargin < kSafeMargin) continue;
+				if (m != 0 && SameSideRun(m == 1 ? -1 : 1, fNow) >= kRunTurns) continue;
 				if (mv.nMine - mv.nTheirs < best.nMine - best.nTheirs - best.nSpace / kPowerupCost) continue;
 				float fTime = m_aOwnTime[m][nCell];
 				if (search.bDone && (search.aDeath[m] >= 0.0f || search.aScore[m] < search.aScore[nBest] - kPowerupScoreLoss)) continue;
@@ -1006,9 +1007,10 @@ namespace
 	const float	kNearCost		= 4.0f;
 	const float	kHitEps			= 0.5f;
 	// A turn that makes the third (or later) turn of a run (SameSideRun) costs this for each turn of the run after the
-	// second. It changes near ties only: the end scores are hundreds or thousands of cells, a crash -100000.
-	const float	kRunCost		= 100.0f;
-	const float	kRunCostMax		= 300.0f;
+	// second. It is more than kPocketOpenCost, and a plan with a run cost gets no kRiderKill: a predicted kill does not
+	// pay for a circle. A crash (-100000) or a much smaller space still costs more.
+	const float	kRunCost		= 300.0f;
+	const float	kRunCostMax		= 900.0f;
 	// A plan that ends in a pocket that no rider can seal soon: a cost, so that open space wins a tie.
 	const float	kPocketOpenCost	= 150.0f;
 	// Between plans of equal score, the plan whose first turn (now or later) goes to the other side than the last turn
@@ -1388,7 +1390,7 @@ bool CLightCycleArena::SimulatePlan(std::vector<SimCycle>& aSim, int nMove, int 
 		const int nRun2 = nSide2 == nSide1 ? (nRun1 + 1) : (nSide1 == 0 && nSide2 == m_nRunDir ? m_nRunLen : 0);
 		if (nRun2 >= kRunTurns) fRunCost += kRunCost * (float)(nRun2 - kRunTurns + 1);
 	}
-	fScore = ScoreEnd(aSim, m_nPlanPocket, m_bPlanSealable) + kRiderKill * (float)nKills - kTurnCost * (float)nTurns - kNearCost * fNear
+	fScore = ScoreEnd(aSim, m_nPlanPocket, m_bPlanSealable) + (fRunCost > 0.0f ? 0.0f : kRiderKill * (float)nKills) - kTurnCost * (float)nTurns - kNearCost * fNear
 		- LTMIN(fRunCost, kRunCostMax) + (nFirstSide != 0 && m_nRunDir != 0 && nFirstSide != m_nRunDir ? kOtherSideBonus : 0.0f);
 	return true;
 }
