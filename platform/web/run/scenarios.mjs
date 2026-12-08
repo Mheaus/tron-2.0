@@ -38,6 +38,7 @@ export const SCENARIOS = {
     steps: [
       { waitFor: /screen: ScreenPostload/, timeout: 180000 },
       { wait: 2000, shot: 'postload-1-screen' },
+      { wait: 4000, shot: 'postload-1b-screen' },
       { mark: true, press: 'Space' },
       { waitFor: /input: the engine wants the pointer/, since: 'mark', timeout: 30000 },
       { wait: 3000, shot: 'postload-2-game' },
