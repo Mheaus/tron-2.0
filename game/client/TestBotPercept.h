@@ -73,6 +73,8 @@ namespace TestBotPercept
 	Passage	GetPassage(float x0, float z0, float x1, float z1, float fHigh, const BoxProbe* pProbe);
 	// True if the map holds a fresh answer for that passage and the passage is closed. It senses nothing.
 	bool	PeekClosed(float x0, float z0, float x1, float z1, float fHigh);
+	// The floor of the cell at (x, z) that the map knows nearest to the height y, within fBand. False if the map has none.
+	bool	KnownFloorNear(float x, float z, float y, float fBand, float& fFloor);
 
 	// The drop beside a floor point: the deepest fall within fRadius (0 if none), from the cells that the map knows.
 	// pLanding gets the floor under the deepest fall, or no floor (-1e9) for a fall into a void.

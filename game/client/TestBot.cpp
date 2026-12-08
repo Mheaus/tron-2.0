@@ -1192,6 +1192,10 @@ std::string CTestBot::ClosedPassageAhead(const Mover& move, Mover::CellLine& pas
 				const Mover::CellLine& c = move.aMapClosed[j];
 				bKnown = c.x0 == line.x0 && c.z0 == line.z0 && c.x1 == line.x1 && c.z1 == line.z1;
 			}
+			// The search keys a passage by the floors of its two cells. A height between two path points can lie between two
+			// floors of a cell, or read the passage of the other floor.
+			TestBotPercept::KnownFloorNear(x0, z0, y0, kStepUp, y0);
+			TestBotPercept::KnownFloorNear(x0 + sx * kCell, z0 + sz * kCell, y1, kStepUp, y1);
 			if (!bKnown && TestBotPercept::PeekClosed(x0, z0, x0 + sx * kCell, z0 + sz * kCell, LTMAX(y0, y1)))
 			{
 				passage = line;

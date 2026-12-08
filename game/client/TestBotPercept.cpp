@@ -864,3 +864,12 @@ float TestBotPercept::TakeLongestFrame(int* pQueries)
 	g_Stats.nLongestQueries = 0;
 	return f;
 }
+
+bool TestBotPercept::KnownFloorNear(float x, float z, float y, float fBand, float& fFloor)
+{
+	const Column* c = FindColumn(CellOf(x), CellOf(z));
+	int n = c ? LevelNear(*c, y, fBand) : -1;
+	if (n < 0) return false;
+	fFloor = c->aLevels[n].y;
+	return true;
+}
