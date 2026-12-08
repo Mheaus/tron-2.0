@@ -16,6 +16,7 @@
 //   the obstacles grown by one cell (all gaps of 2 cells and less closed, the cells near the bot exempt) cut the region
 //   to kMouthMin..kPocketCells cells and to less than half. "Pockets" counts both kinds. An own pocket has at least
 //   half of its border on the bot's own trail. "Entered" counts each start of a pocket.
+// - A trail keeps only its last part (kTrailLength, or the length that the trace gives), as in the game.
 // - A crash after a loop: within kAfterLoop s of a loop. A crash in a pocket: within kAfterPocket s of a pocket.
 import { readFileSync, existsSync, writeFileSync } from "node:fs";
 
@@ -28,6 +29,8 @@ const kPocketGap = 1.0;
 const kAfterLoop = 10.0;
 const kAfterPocket = 3.0;
 const kCell = 128;
+// The trail length of the cycles (MaxTrailLength) when the trace does not give it ("tm" and the 6th rider value).
+const kTrailLength = 30000;
 
 const DIR = [[1, 0], [0, 1], [-1, 0], [0, -1]];
 const headingOf = (dx, dz) => (Math.abs(dx) >= Math.abs(dz) ? (dx >= 0 ? 0 : 2) : dz >= 0 ? 1 : 3);
@@ -85,7 +88,8 @@ function botPath(ev) {
   }
   const end = crash ? { x: crash.hx, z: crash.hz, t: crash.t } : { x: ds[ds.length - 1].x, z: ds[ds.length - 1].z, t: ds[ds.length - 1].t };
   pts.push(end);
-  return { pts, turns, crash, ds };
+  const tm = ds.find((d) => d.tm != null);
+  return { pts, turns, crash, ds, trailLength: tm ? tm.tm : kTrailLength };
 }
 
 // Axis-aligned segments of the riders, from the samples of the decisions: a heading change makes an L.
@@ -97,7 +101,7 @@ function riderPaths(ds) {
       const [id, x, z, h] = r;
       seen.add(id);
       let p = paths.get(id);
-      if (!p || p.gone != null) { p = { id, pts: [{ x, z, t: d.t }], h, gone: null }; paths.set(id, p); continue; }
+      if (!p || p.gone != null) { p = { id, pts: [{ x, z, t: d.t }], h, gone: null, L: r[5] != null ? r[5] : kTrailLength }; paths.set(id, p); continue; }
       const a = p.pts[p.pts.length - 1];
       if (h !== p.h) {
         const c = p.h === 0 || p.h === 2 ? { x, z: a.z, t: d.t } : { x: a.x, z, t: d.t };
@@ -161,10 +165,25 @@ function wallDist(G, x, z, h) {
   return Infinity;
 }
 
+// The trail at time t: the points laid up to t, then the head, cut to the last L units. Each segment keeps the time of
+// its later point.
+function trailSegments(points, t, head, L) {
+  const pts = points.filter((p) => p.t <= t);
+  pts.push({ x: head.x, z: head.z, t });
+  const out = [];
+  let left = L > 0 ? L : Infinity;
+  for (let i = pts.length - 1; i > 0 && left > 0; i--) {
+    const a = pts[i - 1], b = pts[i];
+    const len = Math.hypot(b.x - a.x, b.z - a.z);
+    if (len <= left) out.push({ x0: a.x, z0: a.z, x1: b.x, z1: b.z, t: b.t });
+    else { const f = left / len; out.push({ x0: b.x + (a.x - b.x) * f, z0: b.z + (a.z - b.z) * f, x1: b.x, z1: b.z, t: b.t }); }
+    left -= len;
+  }
+  return out;
+}
+
 function findLoops(path, G) {
   const { pts, turns } = path;
-  const segs = [];
-  for (let i = 0; i + 1 < pts.length; i++) segs.push({ x0: pts[i].x, z0: pts[i].z, x1: pts[i + 1].x, z1: pts[i + 1].z, end: i + 1 });
   // the heading of the leg after each turn, from the points
   const legH = (idx) => headingOf(pts[idx + 1].x - pts[idx].x, pts[idx + 1].z - pts[idx].z);
   const loops = [];
@@ -175,8 +194,8 @@ function findLoops(path, G) {
     if (k - runStart < 2 || inLoop) continue;
     const t = turns[k];
     const h = legH(t.idx);
-    // the own trail before the turn two turns earlier
-    const old = segs.filter((s) => s.end <= turns[k - 2].idx);
+    // the own trail (as it is at the turn) laid before the turn two turns earlier
+    const old = trailSegments(pts, t.t, t, path.trailLength).filter((s) => s.t <= turns[k - 2].t);
     const fHit = rayHit(t.x, t.z, h, old);
     if (!(fHit < wallDist(G, t.x, t.z, h))) continue;
     const hx = t.x + DIR[h][0] * fHit, hz = t.z + DIR[h][1] * fHit;
@@ -204,10 +223,6 @@ function findPockets(path, riders, G) {
     }
   };
   const ds = path.ds;
-  const own = path.pts;
-  let ownNext = 1; // the next path point to stamp
-  const rNext = new Map(riders.map((r) => [r.id, 1]));
-  const derezzed = new Set();
   const seen = new Int32Array(N);
   const grown = new Int32Array(N);
   let stamp = 0;
@@ -251,20 +266,17 @@ function findPockets(path, riders, G) {
   const samples = [];
   let nextT = -1;
   for (const d of ds) {
-    // stamp the trails up to the time of the decision
-    while (ownNext < own.length && own[ownNext].t <= d.t) { stampLine(own[ownNext - 1], own[ownNext], -1); ownNext++; }
-    if (ownNext < own.length) stampLine(own[ownNext - 1], { x: d.x, z: d.z }, -1);
-    for (const r of riders) {
-      if (r.gone != null && r.gone <= d.t) {
-        if (!derezzed.has(r.id)) { derezzed.add(r.id); for (let c = 0; c < N; c++) if (owner[c] === r.id + 1) owner[c] = 0; }
-        continue;
-      }
-      let k = rNext.get(r.id);
-      while (k < r.pts.length && r.pts[k].t <= d.t) { stampLine(r.pts[k - 1], r.pts[k], r.id + 1); k++; }
-      rNext.set(r.id, k);
-    }
     if (d.t < nextT) continue;
     nextT = d.t + kPocketStep;
+    // the trails at the time of the decision
+    owner.fill(0);
+    for (const sg of trailSegments(path.pts, d.t, d, path.trailLength)) stampLine({ x: sg.x0, z: sg.z0 }, { x: sg.x1, z: sg.z1 }, -1);
+    for (const r of riders) {
+      if (r.gone != null && r.gone <= d.t) continue;
+      const laid = r.pts.filter((p) => p.t <= d.t);
+      if (!laid.length) continue;
+      for (const sg of trailSegments(laid.slice(0, -1), d.t, laid[laid.length - 1], r.L)) stampLine({ x: sg.x0, z: sg.z0 }, { x: sg.x1, z: sg.z1 }, r.id + 1);
+    }
     const h = d.best === 1 ? (d.h + 1) & 3 : d.best === 2 ? (d.h + 3) & 3 : d.h;
     const c0 = cellAt(G, d.x, d.z);
     if (c0 < 0) continue;
