@@ -1024,6 +1024,7 @@ void CTestBot::StartMove(Mover& move, const LTVector& vGoal, float fRadius, Move
 		move.aFixedExcluded.clear();
 		move.bFixedAsDoor = false;
 		move.nAIPlans = 0;
+		move.bDoorStop = false;
 		move.nOffPlan = 0;
 		move.aMapClosed.clear();
 	}
@@ -1047,6 +1048,7 @@ void CTestBot::StartMove(Mover& move, const LTVector& vGoal, float fRadius, Move
 	move.fActionUntil = 0.0f;
 	move.nAction = 0;
 	move.sNote.clear();
+	move.nDoorTried = -1;
 	std::vector<TestBotNav::PathPoint> aPath;
 	if (eMode == Mover::kStraight || (eMode == Mover::kGrid && !PlanGrid(move, vGoal, bFloorGoal, aPath)))
 	{
@@ -1100,6 +1102,15 @@ std::string CTestBot::LegFallback(Mover& move, const std::string& sWhy)
 	if (move.eMode != Mover::kVolumes) return sWhy + ": ";
 	m_nFallbacks++;
 	return "fallback to the grid for one leg: " + sWhy + ": ";
+}
+
+int CTestBot::DoorAhead(const Mover& move, const LTVector& vPos) const
+{
+	for (size_t i = move.nNext; i < move.aPoints.size() && i <= move.nNext + 1; ++i)
+	{
+		if (move.aPoints[i].cKind == 'r' && FlatDist(vPos, move.aPoints[i].vPos) < 96.0f) return (int)i;
+	}
+	return -1;
 }
 
 bool CTestBot::AvoidLink(Mover& move, const std::string& sWhy)
@@ -1922,44 +1933,58 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 			move.nStuck++;
 			move.nStops++;
 			TestBotPercept::RecordBlocked(LTVector(vPos.x, fFeet, vPos.z), w);
-			if (!move.bLegReplanned)
+			int nDoor = DoorAhead(move, vPos);
+			if (nDoor >= 0) move.bDoorStop = true;
+			if (nDoor >= 0 && move.nDoorTried != nDoor)
 			{
-				if (AvoidLink(move, Format("no progress at (%.0f %.0f %.0f)", vPos.x, fFeet, vPos.z))) return move.eState;
-				std::vector<TestBotNav::PathPoint> aLeg;
-				bool bLegFloor = !bLast || move.bFloorGoal;
-				Mover::Mode eMode = move.eMode;
-				if (PlanGrid(move, bLast ? move.vGoal : w, bLegFloor, aLeg))
+				move.nDoorTried = nDoor;
+				move.nStuck = 0;
+				move.nAction = 2;
+				move.fActionUntil = fNow + 0.25f;
+				const LTVector& d = move.aPoints[nDoor].vPos;
+				Log(m_bCurrent ? m_Current.sId : "-", "info", Format("no progress at the door (%.0f %.0f %.0f): the activate key", d.x, d.y, d.z));
+			}
+			else
+			{
+				if (!move.bLegReplanned)
 				{
-					Log(m_bCurrent ? m_Current.sId : "-", "info", LegFallback(move, "no progress") + "the grid plans the leg again, " + move.sNote);
-					aLeg.insert(aLeg.end(), move.aPoints.begin() + move.nNext + 1, move.aPoints.end());
-					SetPath(move, aLeg);
-					move.eMode = eMode == Mover::kStraight ? Mover::kGrid : eMode;
+					if (AvoidLink(move, Format("no progress at (%.0f %.0f %.0f)", vPos.x, fFeet, vPos.z))) return move.eState;
+					std::vector<TestBotNav::PathPoint> aLeg;
+					bool bLegFloor = !bLast || move.bFloorGoal;
+					Mover::Mode eMode = move.eMode;
+					if (PlanGrid(move, bLast ? move.vGoal : w, bLegFloor, aLeg))
+					{
+						Log(m_bCurrent ? m_Current.sId : "-", "info", LegFallback(move, "no progress") + "the grid plans the leg again, " + move.sNote);
+						aLeg.insert(aLeg.end(), move.aPoints.begin() + move.nNext + 1, move.aPoints.end());
+						SetPath(move, aLeg);
+						move.eMode = eMode == Mover::kStraight ? Mover::kGrid : eMode;
+						move.bLegReplanned = true;
+						move.nStuck = 0;
+						return move.eState;
+					}
+					Log(m_bCurrent ? m_Current.sId : "-", "info", "no progress: " + move.sNote);
 					move.bLegReplanned = true;
-					move.nStuck = 0;
-					return move.eState;
 				}
-				Log(m_bCurrent ? m_Current.sId : "-", "info", "no progress: " + move.sNote);
-				move.bLegReplanned = true;
-			}
-			static const int s_aActions[] = { 1, 2, 3, 1, 4, 1 };
-			const int nActions = (int)(sizeof(s_aActions) / sizeof(s_aActions[0]));
-			if (move.nStuck > nActions)
-			{
-				if (move.eMode != Mover::kStraight && move.nReplans < 2)
+				static const int s_aActions[] = { 1, 2, 3, 1, 4, 1 };
+				const int nActions = (int)(sizeof(s_aActions) / sizeof(s_aActions[0]));
+				if (move.nStuck > nActions)
 				{
-					move.nReplans++;
-					int nReplans = move.nReplans;
-					StartMove(move, move.vGoal, move.fRadius, Mover::kVolumes, move.bWalk, move.bFloorGoal);
-					move.nReplans = nReplans;
+					if (move.eMode != Mover::kStraight && move.nReplans < 2)
+					{
+						move.nReplans++;
+						int nReplans = move.nReplans;
+						StartMove(move, move.vGoal, move.fRadius, Mover::kVolumes, move.bWalk, move.bFloorGoal);
+						move.nReplans = nReplans;
+						return move.eState;
+					}
+					move.sNote = Format("stuck at (%.0f %.0f %.0f), %.0f from the point %u (%.0f %.0f %.0f)", vPos.x, fFeet, vPos.z, fDist,
+						(unsigned)move.nNext, w.x, w.y, w.z);
+					move.eState = Mover::kFailed;
 					return move.eState;
 				}
-				move.sNote = Format("stuck at (%.0f %.0f %.0f), %.0f from the point %u (%.0f %.0f %.0f)", vPos.x, fFeet, vPos.z, fDist,
-					(unsigned)move.nNext, w.x, w.y, w.z);
-				move.eState = Mover::kFailed;
-				return move.eState;
+				move.nAction = s_aActions[move.nStuck - 1];
+				move.fActionUntil = fNow + (move.nAction >= 3 ? 0.5f : 0.25f);
 			}
-			move.nAction = s_aActions[move.nStuck - 1];
-			move.fActionUntil = fNow + (move.nAction >= 3 ? 0.5f : 0.25f);
 		}
 		else if (fBase - fDist >= kStuckProgress)
 		{
@@ -2717,6 +2742,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 	{
 		Status eStatus = ResolveTarget(cmd, sResult);
 		if (eStatus != kOk) return eStatus;
+		if (cmd.fValue > fNow) return kRunning;
 		if (cmd.move.eState == Mover::kIdle)
 		{
 			Mover::Mode eMode = Mover::kVolumes;
@@ -2744,7 +2770,11 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		if (eMove == Mover::kFailed)
 		{
 			sResult = "cannot reach " + cmd.sTarget + ": " + cmd.move.sNote;
-			return kFail;
+			if (!cmd.move.bDoorStop || fElapsed + 4.0f > cmd.fTimeout) return kFail;
+			Log(cmd.sId, "info", sResult + "; a closed door stopped the walk: wait 2 s and plan again");
+			cmd.move.eState = Mover::kIdle;
+			cmd.fValue = fNow + 2.0f;
+			return kRunning;
 		}
 		if (g_pPlayerMgr->IsPlayerDead())
 		{
@@ -4488,7 +4518,7 @@ bool CTestBot::IsFrom(const LevelMsg& msg, const std::string& sName)
 CTestBot::Mover::Mover()
 	: eState(kIdle), eMode(kVolumes), nNext(0), vGoal(0.0f, 0.0f, 0.0f), vFrom(0.0f, 0.0f, 0.0f), vLast(0.0f, 0.0f, 0.0f),
 	  fRadius(0.0f), bWalk(false), bFloorGoal(false), bJumpDone(false), fJumpTime(0.0f), bRunUp(false), nJumps(0), bLegReplanned(false), bLastBlocked(false), vLastLegFrom(0.0f, 0.0f, 0.0f), nRequest(0), fCheckTime(0.0f),
-	  fCheckDist(-1.0f), fBestDist(-1.0f), fCheckY(0.0f), nStuck(0), fActionUntil(0.0f), nAction(0), nReplans(0), nStops(0), nDropReplans(0), nHazardRequest(0), fHazardTime(0.0f), fHazardWait(-1.0f), nAIPlans(0), bFixedAsDoor(false), bNoStraight(false), bVolumes(false), nOffPlan(0), bGround(false),
+	  fCheckDist(-1.0f), fBestDist(-1.0f), fCheckY(0.0f), nStuck(0), fActionUntil(0.0f), nAction(0), nReplans(0), nStops(0), nDropReplans(0), nHazardRequest(0), fHazardTime(0.0f), fHazardWait(-1.0f), nAIPlans(0), bFixedAsDoor(false), nDoorTried(-1), bDoorStop(false), bNoStraight(false), bVolumes(false), nOffPlan(0), bGround(false),
 	  vGround(0.0f, 0.0f, 0.0f), vJumpFrom(0.0f, 0.0f, 0.0f), bDropWalk(false), fMapCheck(-100.0f),
 	  nSeenRequest(0), fSeenTime(-100.0f), fSneakWait(-1.0f)
 {
