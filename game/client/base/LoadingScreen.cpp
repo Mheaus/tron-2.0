@@ -1047,13 +1047,3 @@ void CLoadingScreen::UpdateMissionInfo()
 
 	// LeaveCriticalSection(&m_MissionUpdate);
 }
-
-bool CLoadingScreen::NeedsPostLoadScreen() const
-{
-	// Always go to postload screen if in mp.  We may need to wait there for other players.
-	if( IsMultiplayerGame( ))
-		return true;
-
-	// Only go to postload if we had a briefing for sp.
-	return ( !m_briefing.empty( ));
-}

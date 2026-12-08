@@ -36,6 +36,7 @@ CMusic::CMusic( )
 	m_bLevelInitialized = FALSE;
 	m_bHighQuality = true;
 	m_bUseSavedState = false;
+	m_bHold = false;
 
 	m_nMenuVolume	= 0;
 	m_nTriggerVolume	= 0;
@@ -490,6 +491,7 @@ void CMusic::Play(int32 nIntensity /* = -1 */, int32 nStart /* = LTDMEnactDefaul
 	if (!IsInitialized()) return;
 	if (!IsLevelInitialized()) return;
 	if (m_pMusicMgr == NULL) return;
+	if (m_bHold) return;
 
 	if ( !m_State.bPlaying )
 	{
@@ -666,7 +668,13 @@ void CMusic::ChangeIntensity(const int nIntensity, const LTDMEnactTypes nStart)
 	if (!IsLevelInitialized()) return;
 	if (m_pMusicMgr == NULL) return;
 
-	// Just set our intensity back to whatever it was...
+	// Retail CSHELL 10172c07: the intensity is kept during the hold, for the Play at its end.
+	if (m_bHold)
+	{
+		m_State.nIntensity		= nIntensity;
+		m_State.nIntensityEnact = nStart;
+		return;
+	}
 
 	Play(nIntensity, nStart);
 }

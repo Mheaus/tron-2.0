@@ -31,6 +31,21 @@ const shaderChecks = (text) => ({
 });
 
 export const SCENARIOS = {
+  // The post-load screen after +runworld: the mission picture and "Press any key to continue.", then Space.
+  postload: {
+    query: '?arg=%2Brunworld&arg=worlds/retailsingleplayer/m01-01&env=LT_CONSOLE_STDERR=1',
+    postloadManual: true,
+    steps: [
+      { waitFor: /screen: ScreenPostload/, timeout: 180000 },
+      { wait: 2000, shot: 'postload-1-screen' },
+      { wait: 4000, shot: 'postload-1b-screen' },
+      { mark: true, press: 'Space' },
+      { waitFor: /input: the engine wants the pointer/, since: 'mark', timeout: 30000 },
+      { wait: 3000, shot: 'postload-2-game' },
+    ],
+    checks: (text) => ({ postloadShown: text.includes('screen: ScreenPostload'), noCrash: !/RuntimeError|page crashed/.test(text) }),
+  },
+
   boot: {
     runFull: true,
     steps: [{ waitFor: /screen: ScreenMain/ }],

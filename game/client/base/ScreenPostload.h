@@ -35,19 +35,18 @@ public:
 	// used by Load Screen to synchronize layout info
 	void SetLayout(const char *pszLayout) { m_layout = pszLayout;}
 
+	// True while the single player screen waits for a key.
+	bool IsWaitingForKey() const { return m_bPressAnyKey; }
+
 
 protected:
 
 	virtual void	CreateInterfaceSFX();
 
-	std::string		m_missionname;
-	std::string		m_levelname;
 	std::string		m_layout;
 	std::string		m_briefing;
 	std::string		m_help;
 
-	CUIFormattedPolyString 	*m_pMissionNameStr;
-	CUIFormattedPolyString 	*m_pLevelNameStr;
 	CUIFormattedPolyString 	*m_pBriefingStr;
 	CUIFormattedPolyString 	*m_pHelpStr;
 	CUIFormattedPolyString 	*m_pContinueStr;
@@ -55,14 +54,6 @@ protected:
 
 	//layout info
 	bool	m_bReadLayout;
-	LTIntPt m_DefaultTitlePos;
-	uint8	m_nDefaultTitleFont;
-	uint8	m_nDefaultTitleFontSize;
-	uint32	m_nDefaultTitleColor;
-	LTIntPt m_DefaultLevelPos;
-	uint8	m_nDefaultLevelFont;
-	uint8	m_nDefaultLevelFontSize;
-	uint32	m_nDefaultLevelColor;
 	LTIntPt m_DefaultBriefingPos;
 	uint16	m_nDefaultBriefingWidth;
 	uint8	m_nDefaultBriefingFont;

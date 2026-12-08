@@ -504,6 +504,11 @@ class CTestBot
 		float		m_fCameraPoll;
 		float		m_fCinematicStart;
 		std::string	m_sCinematicLogged;
+		// The post-load screen after each single player load (TestBotPostload.cpp).
+		void	UpdatePostload();
+		Status	SetPostload(const std::vector<std::string>& aArgs, std::string& sResult);
+		float		m_fPostloadDwell = 1.0f;	// seconds before the key; negative: no key
+		float		m_fPostloadSeen = -1.0f;
 		void	ReadCommandFile();
 		void	AddCommand(const std::string& sLine);
 		void	StartCommand(Command& cmd);

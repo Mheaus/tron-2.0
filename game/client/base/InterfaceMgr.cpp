@@ -1184,12 +1184,19 @@ void CInterfaceMgr::UpdateLoadingLevelState()
 		{
 			SwitchToScreen(SCREEN_ID_PLAYER_TEAM);
 		}
-		else if (m_LoadingScreen.NeedsPostLoadScreen() && GetConsoleInt("LoadScreenWait",1) )
+		// Retail CSHELL 1009de0b and 100c8464: every load shows the post-load screen, unless LoadScreenWait is 0.
+		else if (GetConsoleInt("LoadScreenWait",1))
 		{
 			SwitchToScreen( m_ePostLoadScreenID );
 		}
-		else 
+		else
 		{
+			// Retail keeps the hold here, so the level stays silent. The port releases it.
+			if (g_pGameClientShell->GetMusic()->IsHeld())
+			{
+				ReleaseMusicHold("LoadScreenWait is 0");
+			}
+
 			// Tell the client we're ready to play.
 			g_pGameClientShell->SendClientLoadedMessage( );
 
@@ -1200,6 +1207,13 @@ void CInterfaceMgr::UpdateLoadingLevelState()
 	{
 		m_bLoadFailed = LTFALSE;
 		m_LoadingScreen.Hide();
+
+		// Retail keeps the hold after a failed load, so the menus stay silent. The port releases it
+		// before the switch: SetupMusic of the next screen then starts the menu music.
+		if (g_pGameClientShell->GetMusic()->IsHeld())
+		{
+			ReleaseMusicHold("the load failed", false);
+		}
 
 		// We joined using the command line, we need to visit the main screen before
 		// any other screen, since we didn't go through the normal screen
@@ -1473,6 +1487,17 @@ void CInterfaceMgr::UpdateDemoScreenState()
 
     g_pLTClient->EndOptimized2D();
     g_pLTClient->End3D(END3D_CANDRAWCONSOLE);
+}
+
+void CInterfaceMgr::ReleaseMusicHold(const char* szWhy, bool bPlay)
+{
+	CMusic* pMusic = g_pGameClientShell->GetMusic();
+	pMusic->SetHold(false);
+	g_pLTClient->CPrint("Music: the hold ends (%s)%s.", szWhy, bPlay ? ", so the music plays" : "");
+	if (bPlay)
+	{
+		pMusic->Play();
+	}
 }
 
 // ----------------------------------------------------------------------- //
@@ -3382,11 +3407,18 @@ LTBOOL CInterfaceMgr::PostScreenState(GameState eNewState)
 
 	WriteConsoleInt("FogEnable", (int) g_bInGameFogEnabled);
 
-	// Retail CSHELL 100cae3c: a load from the screens stops the menu or level music.
-	// The world that loads starts its own music.
+	// Retail CSHELL 100cae3c: a load from the screens stops the menu or level music and holds it.
+	// The player who leaves the post-load screen releases the hold, and the level music starts.
+	CMusic* pMusic = g_pGameClientShell->GetMusic();
 	if (eNewState == GS_LOADINGLEVEL)
 	{
-		g_pGameClientShell->GetMusic()->Stop();
+		pMusic->Stop();
+		pMusic->SetHold(true);
+		g_pLTClient->CPrint("Music: a load starts, so the music stops and holds until the post-load screen ends.");
+	}
+	else if (pMusic->IsHeld())
+	{
+		ReleaseMusicHold("the screens end");
 	}
 
 	m_bSuppressNextFlip = true;

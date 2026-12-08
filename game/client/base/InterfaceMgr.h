@@ -263,6 +263,7 @@ class CInterfaceMgr
 		void	ClearAllScreenBuffers();
 
         LTBOOL   SetupMusic();
+		void	ReleaseMusicHold(const char* szWhy, bool bPlay = true);
         LTBOOL   RestoreGameMusic();
 
 		CGameSettings*	GetSettings()		{ return &m_Settings; }
