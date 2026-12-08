@@ -26,6 +26,11 @@ repository), unless `--rez` or `@rez` gives another folder.
 | `nav-halfheight.txt` | Our box world (`nav-halfheight.json`: a thin rail 28 high over the whole width, a bar at the waist (40 to 64), a bar at the head (80 to 104), a slot 44 wide in a wall, no AI volume) | The obstacles that the knee and chest rays of the first grid miss: a grid walk east jumps the rail, walks around the bars and does not take the slot (the map senses it closed with the box and the walk plans again), without a stop; `percept at` shows the rail at the feet, the bars at the waist and the head |
 | `nav-ledge.txt` | Our box world (`nav-ledge.json`: a walkway 48 high and 56 wide whose AI volume is wider than it, stairs, a platform 64 over the walkway) | The player steps off the walkway to the floor beside it, under the walkway volume (the m02-03 ledge of round 3), then walks to the platform: the AI path starts on the floor volume, climbs back on the walkway and jumps to the platform, without a jump from the floor |
 | `nav-failjump.txt` | Our box world (`nav-failjump.json`: a platform 112 high, stairs far east and a bridge back) | With `climb 130` the grid plans the jump up the platform; it fails twice (a running jump rises about 100), the map learns it, and the walk plans again and takes the stairs and the bridge. Pass: on the platform, `learned: 2 failed jumps`, no third try |
+| `nav-stacked.txt` | Our box world (`nav-stacked.json`: a mezzanine slab 176 high over the middle of the room, stairs up at its west end, five `InfoString` panels that take rays but are not solid, three of them under the mezzanine) | Walks on the lower floor through the panels, up the stairs and on the mezzanine. `percept at` shows two floors under the mezzanine and open passages through the panels. Pass: `0 replans` |
+| `nav-door-closed.txt` | Our box world (`nav-doors.json`: a full-height wall with `Door1`, a `SlidingDoor` that the player opens, and a gap far north with `GapDoor`; triggers that lock or open `Door1`) | `Door1` is closed on the AI path: the walk stops at it, presses the activate key and walks through |
+| `nav-door-locked.txt` | Our box world (`nav-doors.json`) | `LockTrigger` locks `Door1` after the plan: the activate key fails, the walk excludes the door link and walks through the gap |
+| `nav-door-late.txt` | Our box world (`nav-doors.json`) | `Door1` is locked and `GapDoor` closes the gap; `LateTrigger` opens `Door1` 8 s later. The `goto` fails at the closed doors, waits 2 s and plans again until `Door1` is open, then walks through |
+| `nav-push.txt` | Our box world (`nav-doors.json`) | The two pushes of the game (`push`): an AI in melee pushes the player 160 off the walk, and the walk plans again from the feet; a door push in the doorway stops the walk, which walks on. Pass: the walks arrive, at least 1 replan |
 | `build-notes.txt` | Our box world (`box-arena.json`), three build notes spawned by class | With `notes on`, a walk takes the two notes near it and leaves the far one |
 | `head-aim.txt` | Our box world (`box-arena.json`), four ICs one after the other | A/B of the aim on one build: two fights with `aimchest`, two with the head aim; the result lines give the shots and hits for each kill |
 | `perm-bins.txt` | m02-02, derived (`perm-bins.json`: `ArchiveBin01` and `ArchiveBin02`) | The bot downloads permission set 4 once, then skips it, skips set 3 after `give pset 3`, and skips the set 3 item of an item window |
@@ -80,6 +85,7 @@ level proof.
 | `give pset <1-8>`, `give buildpoints <n>`, `give ideal [weapons\|subroutines\|procedurals\|buildpoints]` | `ACQUIREPSET`, `ADDBUILDPOINTS`, `IDEALLOADOUT`. A sandbox world has no mission, so `give ideal` gives nothing there (the log says so) |
 | `god on\|off`, `health [n]`, `energy [n]` | God mode; sets the health or the energy (at most the maximum). Without an argument, they report |
 | `remove <name>` | Removes an object (not the player) |
+| `push <x y z> [radius r] [delay s] [for s] [strength n]` | The push of the game (`CPlayerObj::PushCharacter`, as an AI in melee or a door that an AI opens) from that point: while the player is within the radius, the client pushes it away. Defaults: radius 200, delay 0, 1 s, strength 800. A moving world model does not push the player (the player moves on the client) |
 | `reset` | Starts the current world again, as `+runworld` does |
 | `timescale [n]` | Sets the `TimeScale` console variable (more than 0, at most 16) |
 
@@ -91,7 +97,9 @@ on the AI volumes has a volume name, an AI off the volumes has `-` and cannot mo
 A description is a JSON file: one box room seen from inside (`room.min`, `room.max`, retail texture names, a
 vertex light) and a list of objects (class and typed properties). `blocks` adds solid boxes inside the room
 (`min`, `max`; the texture `room.textures.block`): a block is part of the main world, or, with `"worldModel": "<name>"`,
-a world model and a `WorldModel` object of that name that does not move. An `AIVolume` object makes the floor walkable
+a world model and a `WorldModel` object of that name that does not move. With `"object": {"class", "props"}` the object has another class and more
+properties (a `SlidingDoor`; it must set `"AWMType": ["longint", 1]`, a hidden property that DEdit writes, or it does
+not move). An `AIVolume` object makes the floor walkable
 for the AI. See `tools/world/README.md`.
 
 ## Derived worlds (`tools/world/ltworld-derive.mjs`)

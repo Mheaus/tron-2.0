@@ -29,9 +29,7 @@ namespace
 
 	bool NavFilter(HOBJECT hObj, void* /*pUserData*/)
 	{
-		if (hObj == g_pLTClient->GetClientObject() || hObj == g_pPlayerMgr->GetMoveMgr()->GetObject() || TestBotPercept::IsProbe(hObj)) return false;
-		CSFXMgr* pSFXMgr = g_pGameClientShell->GetSFXMgr();
-		return !pSFXMgr->GetCharacterFromHitBox(hObj) && !pSFXMgr->FindSpecialFX(SFX_CHARACTER_ID, hObj);
+		return TestBotPercept::IsWalkObstacle(hObj);
 	}
 
 	bool Ray(const LTVector& vFrom, const LTVector& vTo, LTVector* pHit)

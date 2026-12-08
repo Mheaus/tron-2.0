@@ -40,6 +40,8 @@ namespace TestBotPercept
 	// True for the object of the probe that exists now. Each ray filter must skip it: the object is solid, and the
 	// sweeps leave it on the passages that the rays of the same frame test.
 	bool	IsProbe(HOBJECT hObj);
+	// True if a ray of the map or of the grid search must stop at the object: a solid object that is not the player, the probe or a character.
+	bool	IsWalkObstacle(HOBJECT hObj);
 
 	// The height of each body layer over the floor, for the player dims of the last Update.
 	float	LayerHeight(int nLayer);
@@ -71,6 +73,8 @@ namespace TestBotPercept
 	Passage	GetPassage(float x0, float z0, float x1, float z1, float fHigh, const BoxProbe* pProbe);
 	// True if the map holds a fresh answer for that passage and the passage is closed. It senses nothing.
 	bool	PeekClosed(float x0, float z0, float x1, float z1, float fHigh);
+	// The floor of the cell at (x, z) that the map knows nearest to the height y, within fBand. False if the map has none.
+	bool	KnownFloorNear(float x, float z, float y, float fBand, float& fFloor);
 
 	// The drop beside a floor point: the deepest fall within fRadius (0 if none), from the cells that the map knows.
 	// pLanding gets the floor under the deepest fall, or no floor (-1e9) for a fall into a void.
@@ -91,6 +95,8 @@ namespace TestBotPercept
 	std::string	DescribeAt(float x, float z);
 	// The time of the longest frame of sensing since the last call, in ms, and the queries in that frame.
 	float	TakeLongestFrame(int* pQueries = LTNULL);
+	// The percentiles of the sensing time of a frame since the game started, and the frames over the budget.
+	std::string	FrameCost();
 }
 
 #endif

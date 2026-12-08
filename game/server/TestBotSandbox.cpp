@@ -265,6 +265,36 @@ namespace
 		return true;
 	}
 
+	// push <x> <y> <z> [radius <r>] [delay <s>] [for <s>] [strength <n>]: the push of the game (CPlayerObj::PushCharacter, as an AI
+	// in melee or a door does) from that point. The client pushes the player away while the player is within the radius.
+	bool Push(const char* szArgs, CPlayerObj* pPlayer, std::string& sOut)
+	{
+		std::vector<std::string> a = Split(szArgs);
+		if (a.size() < 3 || !IsNumber(a[0]) || !IsNumber(a[1]) || !IsNumber(a[2]))
+		{
+			sOut = "push needs <x> <y> <z> [radius <r>] [delay <s>] [for <s>] [strength <n>]";
+			return false;
+		}
+		LTVector vPos((float)atof(a[0].c_str()), (float)atof(a[1].c_str()), (float)atof(a[2].c_str()));
+		float fRadius = 200.0f, fDelay = 0.0f, fDuration = 1.0f, fStrength = 800.0f;
+		for (size_t i = 3; i + 1 < a.size(); i += 2)
+		{
+			float f = (float)atof(a[i + 1].c_str());
+			if (a[i] == "radius") fRadius = f;
+			else if (a[i] == "delay") fDelay = f;
+			else if (a[i] == "for") fDuration = f;
+			else if (a[i] == "strength") fStrength = f;
+			else
+			{
+				sOut = "push: unknown option " + a[i];
+				return false;
+			}
+		}
+		pPlayer->PushCharacter(vPos, fRadius, fDelay, fDuration, fStrength);
+		sOut = Format("push from (%.0f %.0f %.0f), radius %.0f, after %.1f s, for %.1f s, strength %.0f", vPos.x, vPos.y, vPos.z, fRadius, fDelay, fDuration, fStrength);
+		return true;
+	}
+
 	bool Remove(const char* szArgs, std::string& sOut)
 	{
 		std::vector<std::string> a = Split(szArgs);
@@ -292,7 +322,7 @@ namespace
 
 bool TestBotSandbox::Handle(const std::string& sVerb, const char* szArgs, CPlayerObj* pPlayer, bool& bOk, std::string& sOut, HOBJECT& hObj)
 {
-	if (sVerb != "spawn" && sVerb != "give" && sVerb != "god" && sVerb != "health" && sVerb != "energy" && sVerb != "remove") return false;
+	if (sVerb != "spawn" && sVerb != "give" && sVerb != "god" && sVerb != "health" && sVerb != "energy" && sVerb != "remove" && sVerb != "push") return false;
 	g_pLTServer->CPrint("LTSANDBOX %s %s", sVerb.c_str(), szArgs);
 	hObj = LTNULL;
 	if (!pPlayer && sVerb != "spawn" && sVerb != "remove")
@@ -304,6 +334,7 @@ bool TestBotSandbox::Handle(const std::string& sVerb, const char* szArgs, CPlaye
 	else if (sVerb == "give") bOk = Give(szArgs, sOut);
 	else if (sVerb == "god") bOk = God(szArgs, pPlayer, sOut);
 	else if (sVerb == "health" || sVerb == "energy") bOk = SetPoints(sVerb == "health", szArgs, pPlayer, sOut);
+	else if (sVerb == "push") bOk = Push(szArgs, pPlayer, sOut);
 	else bOk = Remove(szArgs, sOut);
 	g_pLTServer->CPrint("LTSANDBOX %s %s: %s", sVerb.c_str(), bOk ? "ok" : "fail", sOut.c_str());
 	return true;

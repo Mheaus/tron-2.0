@@ -7,7 +7,8 @@ retail data.
   its sections. It checks that each section ends where the header says that the next one starts.
   `readWorld(buf, { renderGeometry: true })` also keeps the vertices and triangles of the render blocks.
 - `ltworld-build.mjs <description.json> <out.dat>` writes a world of one box room seen from inside, with optional solid
-  blocks inside it (`blocks`, in the main world or as world models): the physics BSP,
+  blocks inside it (`blocks`, in the main world or as world models; a world model block can have another object class
+  and more properties with `object`, for example a `SlidingDoor`, which needs `AWMType` 1): the physics BSP,
   render data with vertex colors (no lightmap), a light grid of one cell, and the objects of the description
   (for example `WorldProperties`, `GameStartPoint`, `AIVolume`). Texture names are retail names: the game loads the
   textures from the player's data.

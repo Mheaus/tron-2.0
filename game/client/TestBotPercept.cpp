@@ -8,6 +8,7 @@
 #include <math.h>
 #include <chrono>
 #include <unordered_map>
+#include <algorithm>
 
 namespace
 {
@@ -42,11 +43,29 @@ namespace
 
 	HOBJECT g_hProbe = LTNULL;
 
+	// The longest recent time of one unit of sensing (a column, or a passage with the column of its next cell), in real seconds.
+	// A unit starts only if it can end inside the budget of the frame.
+	// A unit with a box sweep or a new column takes up to about 0.2 ms.
+	const double kMinUnitCost = 0.00015;
+	double g_fUnitCost = kMinUnitCost;
+
+	bool HasTime(double fEnd)
+	{
+		return RealNow() + g_fUnitCost <= fEnd;
+	}
+
+	class UnitTimer
+	{
+	public:
+		UnitTimer() : m_fStart(RealNow()) {}
+		~UnitTimer() { g_fUnitCost = LTMAX(RealNow() - m_fStart, LTMAX(g_fUnitCost * 0.999, kMinUnitCost)); }
+	private:
+		double m_fStart;
+	};
+
 	bool Filter(HOBJECT hObj, void* /*pUserData*/)
 	{
-		if (hObj == g_pLTClient->GetClientObject() || hObj == g_pPlayerMgr->GetMoveMgr()->GetObject() || TestBotPercept::IsProbe(hObj)) return false;
-		CSFXMgr* pSFXMgr = g_pGameClientShell->GetSFXMgr();
-		return !pSFXMgr->GetCharacterFromHitBox(hObj) && !pSFXMgr->FindSpecialFX(SFX_CHARACTER_ID, hObj);
+		return TestBotPercept::IsWalkObstacle(hObj);
 	}
 
 	struct Stats
@@ -63,6 +82,8 @@ namespace
 		int		nCacheMisses;
 	};
 	Stats g_Stats;
+	// The sensing time of each frame since the game started, in ms. A world entry does not clear it.
+	std::vector<float> g_aFrameMs;
 
 	bool Ray(const LTVector& vFrom, const LTVector& vTo, LTVector* pHit, HOBJECT* phObj = LTNULL)
 	{
@@ -202,6 +223,69 @@ namespace
 	};
 	Map g_Map;
 
+	// The prune of the map: it forgets the cells and the passages far from the player (not the learned facts) and all
+	// the floor spans. A full prune of a big map takes up to 10 ms, so it walks a number of hash buckets in each unit of work.
+	// Only the bucket index stays between frames: a rehash between frames can skip or repeat some entries.
+	struct Prune
+	{
+		Prune() : bOn(false), nTable(0), nBucket(0), vCentre(0.0f, 0.0f, 0.0f) {}
+		bool		bOn;
+		int			nTable;
+		size_t		nBucket;
+		LTVector	vCentre;
+	};
+	Prune g_Prune;
+	const size_t kPruneBuckets = 1024;
+
+	// True after the last bucket of the table.
+	template <class Table, class Far>
+	bool PruneBuckets(Table& table, Far bFar)
+	{
+		std::vector<typename Table::key_type> aKeys;
+		size_t nEnd = LTMIN(g_Prune.nBucket + kPruneBuckets, table.bucket_count());
+		for (; g_Prune.nBucket < nEnd; ++g_Prune.nBucket)
+		{
+			for (typename Table::local_iterator it = table.begin(g_Prune.nBucket); it != table.end(g_Prune.nBucket); ++it)
+			{
+				if (bFar(*it)) aKeys.push_back(it->first);
+			}
+		}
+		for (size_t i = 0; i < aKeys.size(); ++i) table.erase(aKeys[i]);
+		return g_Prune.nBucket >= table.bucket_count();
+	}
+
+	bool IsFar(float x, float z)
+	{
+		const float fKeep = kRadius * 1.5f;
+		float dx = x - g_Prune.vCentre.x, dz = z - g_Prune.vCentre.z;
+		return dx * dx + dz * dz > fKeep * fKeep;
+	}
+
+	// One unit of the prune.
+	void PruneStep()
+	{
+		bool bDone = false;
+		if (g_Prune.nTable == 0)
+		{
+			bDone = PruneBuckets(g_Map.mapColumns, [](const std::pair<const long long, Column>& e)
+			{
+				int cx = (int)((e.first >> 22) - (1 << 20)), cz = (int)((e.first & ((1LL << 22) - 1)) - (1 << 20));
+				return IsFar(cx * TestBotPercept::kCell, cz * TestBotPercept::kCell);
+			});
+		}
+		else if (g_Prune.nTable == 1)
+		{
+			bDone = PruneBuckets(g_Map.mapPassages, [](const std::pair<const PassageKey, PassageEntry>& e) { return IsFar(e.second.x, e.second.z); });
+		}
+		else
+		{
+			bDone = PruneBuckets(g_Map.mapSpans, [](const std::pair<const long long, std::vector<Span> >&) { return true; });
+		}
+		if (!bDone) return;
+		g_Prune.nBucket = 0;
+		if (++g_Prune.nTable > 2) g_Prune.bOn = false;
+	}
+
 	float LastDirty(float x, float z, float fSince)
 	{
 		float fLast = -1.0f;
@@ -270,10 +354,15 @@ namespace
 	}
 
 	// The passages from a cell to its eight neighbours, at each floor of the cell near the feet.
-	void SensePassages(int ix, int iz, const TestBotPercept::BoxProbe& probe, double fEnd)
+	// False if the budget of the frame ends first.
+	bool SensePassages(int ix, int iz, const TestBotPercept::BoxProbe& probe, double fEnd)
 	{
-		Column* pCell = GetColumn(ix, iz, true);
-		if (!pCell) return;
+		Column* pCell = LTNULL;
+		{
+			UnitTimer timer;
+			pCell = GetColumn(ix, iz, true);
+		}
+		if (!pCell) return true;
 		for (int l = 0; l < pCell->nLevels; ++l)
 		{
 			float y = pCell->aLevels[l].y;
@@ -282,7 +371,9 @@ namespace
 			{
 				for (int dz = -1; dz <= 1; ++dz)
 				{
-					if ((!dx && !dz) || RealNow() > fEnd) continue;
+					if (!dx && !dz) continue;
+					if (!HasTime(fEnd)) return false;
+					UnitTimer timer;
 					Column* pNext = GetColumn(ix + dx, iz + dz, true);
 					if (!pNext) continue;
 					// The floor of the next cell that a walk or a jump up reaches, else the floor of a drop.
@@ -298,6 +389,7 @@ namespace
 				}
 			}
 		}
+		return true;
 	}
 
 	// The next cell of the ring walk around the player: first the near rings with their passages, then the far rings with
@@ -367,6 +459,18 @@ bool TestBotPercept::IsProbe(HOBJECT hObj)
 	return hObj && hObj == g_hProbe;
 }
 
+bool TestBotPercept::IsWalkObstacle(HOBJECT hObj)
+{
+	if (hObj == g_pLTClient->GetClientObject() || hObj == g_pPlayerMgr->GetMoveMgr()->GetObject() || IsProbe(hObj)) return false;
+	// The player mover collides only with solid objects. A ray-hit object that is not solid (an InfoString panel, a body) is
+	// no floor and no wall: the floor rays read it as a floor over a floor.
+	uint32 nFlags = 0;
+	g_pCommonLT->GetObjectFlags(hObj, OFT_Flags, nFlags);
+	if (!(nFlags & FLAG_SOLID)) return false;
+	CSFXMgr* pSFXMgr = g_pGameClientShell->GetSFXMgr();
+	return !pSFXMgr->GetCharacterFromHitBox(hObj) && !pSFXMgr->FindSpecialFX(SFX_CHARACTER_ID, hObj);
+}
+
 // The probe must be solid to stop at the world. FLAG2_SPECIALNONSOLID lets it pass through the player.
 bool TestBotPercept::BoxProbe::IsOpen(float x0, float z0, float x1, float z1, float fFloor) const
 {
@@ -375,7 +479,10 @@ bool TestBotPercept::BoxProbe::IsOpen(float x0, float z0, float x1, float z1, fl
 	g_Stats.nFrameQueries++;
 	float y = fFloor + m_fStair + 1.0f + m_vHalfDims.y;
 	LTVector vStart(x0, y, z0), vEnd(x1, y, z1), vAt;
+	// A teleport of a solid player box into a wall runs the push out of the player mover: up to 3 ms. A box that is not solid only moves.
+	g_pCommonLT->SetObjectFlags(m_hObject, OFT_Flags, 0, FLAG_SOLID);
 	g_pPhysicsLT->MoveObject(m_hObject, &vStart, MOVEOBJECT_TELEPORT);
+	g_pCommonLT->SetObjectFlags(m_hObject, OFT_Flags, FLAG_SOLID, FLAG_SOLID);
 	g_pPhysicsLT->MoveObject(m_hObject, &vEnd, 0);
 	g_pLTClient->GetObjectPos(m_hObject, &vAt);
 	return (vAt - vStart).Mag() >= (vEnd - vStart).Mag() - 2.0f;
@@ -413,6 +520,7 @@ void TestBotPercept::Reset(const std::string& /*sWhy*/)
 	g_Map.nRingIndex = 0;
 	g_Map.fRingStart = -100.0f;
 	g_Map.fWorldChange = -1.0f;
+	g_Prune = Prune();
 	g_Stats = Stats();
 }
 
@@ -546,6 +654,8 @@ void TestBotPercept::Update(const LTVector& vFeet, const LTVector& vHalfDims, co
 {
 	double fStart = RealNow();
 	double fEnd = fStart + kFrameBudget;
+	// At least one unit runs in each frame: a slow unit must not stop the sensing.
+	g_fUnitCost = LTMAX(LTMIN(g_fUnitCost * 0.9, kFrameBudget * 0.5), kMinUnitCost);
 	g_Stats.nFrameQueries = 0;
 	g_Map.vFeet = vFeet;
 	g_Map.vDims = vHalfDims;
@@ -559,56 +669,67 @@ void TestBotPercept::Update(const LTVector& vFeet, const LTVector& vHalfDims, co
 		g_Map.nRingIndex = 0;
 		g_Map.fRingStart = fNow;
 	}
+	if (!g_Prune.bOn && (g_Map.mapColumns.size() > 30000 || g_Map.mapPassages.size() > 120000 || g_Map.mapSpans.size() > 60000))
+	{
+		g_Prune = Prune();
+		g_Prune.bOn = true;
+		g_Prune.vCentre = vFeet;
+	}
+	// The prune does one unit in each frame, and more up to half of the budget: the sensing goes on while it runs.
+	for (bool bFirst = true; g_Prune.bOn && (bFirst || HasTime(fStart + kFrameBudget * 0.5)); bFirst = false)
+	{
+		UnitTimer timer;
+		PruneStep();
+	}
 	BoxProbe probe(vHalfDims, true);
 	// The route first: the cells under the walk ahead and their passages.
 	LTVector vAt = vFeet;
 	float fAlong = 0.0f;
-	for (size_t i = 0; i < aRoute.size() && fAlong < kRouteAhead && RealNow() < fEnd; ++i)
+	bool bTime = true;
+	for (size_t i = 0; i < aRoute.size() && fAlong < kRouteAhead && bTime; ++i)
 	{
 		LTVector vSeg = aRoute[i] - vAt;
 		vSeg.y = 0.0f;
 		float fLen = vSeg.Mag();
 		int nSteps = LTMAX(1, (int)(fLen / kCell));
-		for (int n = 1; n <= nSteps && RealNow() < fEnd; ++n)
+		for (int n = 1; n <= nSteps && bTime; ++n)
 		{
 			LTVector v = vAt + (aRoute[i] - vAt) * ((float)n / (float)nSteps);
-			SensePassages(CellOf(v.x), CellOf(v.z), probe, fEnd);
+			bTime = HasTime(fEnd) && SensePassages(CellOf(v.x), CellOf(v.z), probe, fEnd);
 		}
 		fAlong += fLen;
 		vAt = aRoute[i];
 	}
 	int ix = 0, iz = 0;
 	bool bPassages = false;
-	while (RealNow() < fEnd && NextRingCell(ix, iz, bPassages))
+	while (bTime && HasTime(fEnd))
 	{
-		if (bPassages) SensePassages(ix, iz, probe, fEnd);
-		else GetColumn(ix, iz, true);
+		// A cell that the budget cuts is sensed again first in the next frame.
+		int nRing = g_Map.nRing, nRingIndex = g_Map.nRingIndex;
+		if (!NextRingCell(ix, iz, bPassages)) break;
+		if (bPassages)
+		{
+			bTime = SensePassages(ix, iz, probe, fEnd);
+		}
+		else
+		{
+			UnitTimer timer;
+			GetColumn(ix, iz, true);
+		}
+		if (!bTime)
+		{
+			g_Map.nRing = nRing;
+			g_Map.nRingIndex = nRingIndex;
+		}
 	}
 	float fMs = (float)((RealNow() - fStart) * 1000.0);
 	g_Stats.nFrames++;
 	g_Stats.fTotalMs += fMs;
+	g_aFrameMs.push_back(fMs);
 	if (fMs > g_Stats.fLongestMs)
 	{
 		g_Stats.fLongestMs = fMs;
 		g_Stats.nLongestQueries = g_Stats.nFrameQueries;
-	}
-	// Forget the cells far from the player, but not the learned facts.
-	if (g_Map.mapColumns.size() > 30000 || g_Map.mapPassages.size() > 120000 || g_Map.mapSpans.size() > 60000)
-	{
-		const float fKeep = kRadius * 1.5f;
-		for (std::unordered_map<long long, Column>::iterator itc = g_Map.mapColumns.begin(); itc != g_Map.mapColumns.end();)
-		{
-			long long nKey = itc->first;
-			int cx = (int)((nKey >> 22) - (1 << 20)), cz = (int)((nKey & ((1LL << 22) - 1)) - (1 << 20));
-			float fx = cx * kCell - vFeet.x, fz = cz * kCell - vFeet.z;
-			itc = fx * fx + fz * fz > fKeep * fKeep ? g_Map.mapColumns.erase(itc) : ++itc;
-		}
-		for (std::unordered_map<PassageKey, PassageEntry, PassageHash>::iterator itp = g_Map.mapPassages.begin(); itp != g_Map.mapPassages.end();)
-		{
-			float fx = itp->second.x - vFeet.x, fz = itp->second.z - vFeet.z;
-			itp = fx * fx + fz * fz > fKeep * fKeep ? g_Map.mapPassages.erase(itp) : ++itp;
-		}
-		g_Map.mapSpans.clear();
 	}
 }
 
@@ -853,4 +974,33 @@ float TestBotPercept::TakeLongestFrame(int* pQueries)
 	g_Stats.fLongestMs = 0.0f;
 	g_Stats.nLongestQueries = 0;
 	return f;
+}
+
+bool TestBotPercept::KnownFloorNear(float x, float z, float y, float fBand, float& fFloor)
+{
+	const Column* c = FindColumn(CellOf(x), CellOf(z));
+	int n = c ? LevelNear(*c, y, fBand) : -1;
+	if (n < 0) return false;
+	fFloor = c->aLevels[n].y;
+	return true;
+}
+
+std::string TestBotPercept::FrameCost()
+{
+	if (g_aFrameMs.empty()) return "no frame of sensing";
+	std::vector<float> a = g_aFrameMs;
+	size_t n50 = a.size() / 2, n99 = LTMIN(a.size() - 1, a.size() * 99 / 100);
+	std::nth_element(a.begin(), a.begin() + n50, a.end());
+	float f50 = a[n50];
+	std::nth_element(a.begin(), a.begin() + n99, a.end());
+	float f99 = a[n99];
+	float fMax = *std::max_element(a.begin(), a.end());
+	size_t nOver = 0;
+	for (size_t i = 0; i < a.size(); ++i)
+	{
+		if (a[i] > kFrameBudget * 1000.0) nOver++;
+	}
+	char sz[192];
+	LTSNPrintF(sz, sizeof(sz), "sensing cost of %u frames: p50 %.3f ms, p99 %.3f ms, max %.2f ms, %u over %.1f ms", (unsigned)a.size(), f50, f99, fMax, (unsigned)nOver, kFrameBudget * 1000.0);
+	return sz;
 }

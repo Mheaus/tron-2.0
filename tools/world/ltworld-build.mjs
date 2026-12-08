@@ -6,6 +6,8 @@
 // - one convex room (an axis-aligned box seen from inside), as the PhysicsBSP world model;
 // - optional blocks inside the room ("blocks": [{ "min", "max" }]): solid boxes in the PhysicsBSP, or, with
 //   "worldModel": "<name>", a separate world model and a WorldModel object of that name (a crate that does not move);
+//   "object": { "class", "props" } gives that object another class and more properties. A SlidingDoor must set
+//   "AWMType": ["longint", 1], a hidden property that DEdit writes: without it, the door does not move;
 // - render data: one render block, Gouraud sections with vertex colors (no lightmap);
 // - a light grid of one cell, no blind data, no blockers, no vis data;
 // - the objects of the description (class, properties).
@@ -110,14 +112,14 @@ function writeBlockModel(w, block, faces, textures) {
 // The WorldModel object of a block model, with the properties of a retail world model that does not move.
 function blockObject(block) {
   const center = block.min.map((x, i) => (x + block.max[i]) / 2);
-  return { class: "WorldModel", props: {
+  return { class: block.object?.class ?? "WorldModel", props: {
     Name: ["string", block.worldModel], Pos: ["vector", center], Rotation: ["rotation", [0, 0, 0, 0]],
     RenderGroup: ["longint", 0], Template: ["bool", false], DebrisType: ["string", "Nothing"], SurfaceOverride: ["string", "Unknown"],
     Visible: ["bool", true], Solid: ["bool", true], Rayhit: ["bool", true], Gravity: ["bool", false], BlendMode: ["string", "None"],
     BlockLight: ["bool", false], BoxPhysics: ["bool", false], FogDisable: ["bool", false], IsKeyframed: ["bool", false],
     StartHidden: ["bool", false], Alpha: ["real", 1], Attachments: ["string", ""], RemoveAttachments: ["bool", true],
     AttachDir: ["vector", [0, 200, 0]], HitPoints: ["real", 100], MaxHitPoints: ["real", 100], CanDamage: ["bool", false],
-    NeverDestroy: ["bool", true], Mass: ["real", 2000] } };
+    NeverDestroy: ["bool", true], Mass: ["real", 2000], ...(block.object?.props ?? {}) } };
 }
 
 export const PROP_TYPES = PT;
