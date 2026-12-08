@@ -17,8 +17,6 @@
 #include "InterfaceMgr.h"
 #include "GameClientShell.h"
 #include "MissionMgr.h"
-#include "ClientMultiplayerMgr.h"
-#include "WinUtil.h"
 
 
 namespace
@@ -37,15 +35,10 @@ CScreenPostload::CScreenPostload()
 {
 	m_bReadLayout = false;
 	
-	m_pMissionNameStr = LTNULL;
-	m_pLevelNameStr = LTNULL;
 	m_pBriefingStr = LTNULL;
 	m_pHelpStr = LTNULL;
 	m_pContinueStr = LTNULL;
 
-	m_nDefaultTitleFont = 0;
-	m_nDefaultTitleFontSize = 0;
-	m_nDefaultTitleColor = 0;
 	m_nDefaultBriefingWidth = 0;
 	m_nDefaultBriefingFont = 0;
 	m_nDefaultBriefingFontSize = 0;
@@ -62,16 +55,6 @@ CScreenPostload::CScreenPostload()
 
 CScreenPostload::~CScreenPostload()
 {
-	if (m_pMissionNameStr)
-	{
-		g_pFontManager->DestroyPolyString(m_pMissionNameStr);
-		m_pMissionNameStr = LTNULL;
-	}
-	if (m_pLevelNameStr)
-	{
-		g_pFontManager->DestroyPolyString(m_pLevelNameStr);
-		m_pLevelNameStr = LTNULL;
-	}
 	if (m_pBriefingStr)
 	{
 		g_pFontManager->DestroyPolyString(m_pBriefingStr);
@@ -103,21 +86,17 @@ void CScreenPostload::OnFocus(LTBOOL bFocus)
 		// [KLS 6/23/02] - Turn the cursor off until everything is loaded...
 		g_pInterfaceMgr->UseCursor(LTFALSE, LTFALSE);
 
-		// Assume we won't be showing the press any key text.
-		m_bPressAnyKey = false;
-
-		// Check if we have a mission entry.
-		bool bGotMission = false;
+		// Retail Tron (CSHELL 1016a220) leaves the mission name and the level name of this screen empty.
+		// The layout shows the mission picture (PostScale).
+		m_layout = "LoadScreenDefault";
+		m_briefing = "";
+		m_help = "";
 		if( !g_pMissionMgr->IsCustomLevel( ))
 		{
-			int nCurMission = g_pMissionMgr->GetCurrentMission( );
-			MISSION* pMission = g_pMissionButeMgr->GetMission( nCurMission );
-
+			MISSION* pMission = g_pMissionButeMgr->GetMission( g_pMissionMgr->GetCurrentMission( ));
 			if( pMission )
 			{
-				m_missionname = LoadTempString(pMission->nNameId);
 				int nCurLevel = g_pMissionMgr->GetCurrentLevel( );
-				m_levelname = LoadTempString( pMission->aLevels[nCurLevel].nNameId );
 				m_layout = pMission->szLayout;
 				
 				// Show a briefing for this level if it exists.  Also, only
@@ -128,73 +107,12 @@ void CScreenPostload::OnFocus(LTBOOL bFocus)
 					m_briefing = LoadTempString( nBriefingId );
 					m_layout = pMission->szBriefLayout;
 				}
-				else
-					m_briefing = "";
 
 				// Show help text for this level if it exists.
 				int nHelpId = pMission->aLevels[nCurLevel].nHelpId;
 				if( nHelpId >= 0)
 					m_help = LoadTempString( nHelpId );
-				else
-					m_help = "";
-				bGotMission = true;
 			}
-		}
-
-
-		// If we were unsuccessful in getting info from the mission, then just
-		// use defaults.
-		if( !bGotMission )
-		{
-			// If connecting to a remote server, set our mission descriptor to 
-			// the ip we're connecting to.
-			if( g_pClientMultiplayerMgr->IsConnectedToRemoteServer( ))
-			{
-				// Make a loading string using the IP to be joined.
-				char szLoadingString[8192];
-				if (strlen(g_pClientMultiplayerMgr->GetStartGameRequest( ).m_HostInfo.m_sName))
-				{
-					sprintf( szLoadingString, "%s:  %s", LoadTempString(IDS_CONNECTING_TO_SERVER), 
-						g_pClientMultiplayerMgr->GetStartGameRequest( ).m_HostInfo.m_sName );
-				}
-				else
-				{
-					sprintf( szLoadingString, "%s", LoadTempString(IDS_CONNECTING_TO_SERVER));
-				}
-				m_missionname = szLoadingString;
-
-				sprintf( szLoadingString, "    (%s)", g_pClientMultiplayerMgr->GetStartGameRequest( ).m_TCPAddress );
-
-				m_levelname = szLoadingString;
-			}
-			// Local game, set the mission descriptor to the level name.
-			else
-			{
-
-				if (g_pGameClientShell->IsRunningPerformanceTest())
-				{
-					m_missionname = LoadTempString( IDS_TITLE_PERFORMANCE_TEST );
-					m_levelname = "";
-				}
-				else
-				{
-					m_missionname = LoadTempString( IDS_CUSTOM_LEVEL );
-					// Split the worldname up into parts so we can get the load string.
-					char const* pszWorldName = g_pMissionMgr->GetCurrentWorldName( );
-					char szWorldTitle[MAX_PATH] = "";
-#ifndef __LINUX
-					_splitpath( pszWorldName, NULL, NULL, szWorldTitle, NULL );
-#else
-					getLevelName(pszWorldName, szWorldTitle);
-#endif
-					m_levelname = szWorldTitle;
-
-				}
-
-			}
-
-			m_layout = "LoadScreenDefault";
-			m_briefing = "";
 		}
 
 		char szTagName[30];
@@ -204,30 +122,6 @@ void CScreenPostload::OnFocus(LTBOOL bFocus)
 
 			SAFE_STRCPY(szTagName,"LoadScreenDefault");
 
-			//default layout info title string
-			m_DefaultTitlePos = g_pLayoutMgr->GetPoint(szTagName,"TitlePos");
-			m_nDefaultTitleFont = (uint8)g_pLayoutMgr->GetInt(szTagName,"TitleFont");
-			m_nDefaultTitleFontSize = (uint8)g_pLayoutMgr->GetInt(szTagName,"TitleSize");
-
-			LTVector vColor = g_pLayoutMgr->GetVector(szTagName, "TitleColor");
-			uint8 nR = (uint8)vColor.x;
-			uint8 nG = (uint8)vColor.y;
-			uint8 nB = (uint8)vColor.z;
-
-			m_nDefaultTitleColor = SET_ARGB(0xFF,nR,nG,nB);
-
-			//default layout info level string
-			m_DefaultLevelPos = g_pLayoutMgr->GetPoint(szTagName,"LevelPos");
-			m_nDefaultLevelFont = (uint8)g_pLayoutMgr->GetInt(szTagName,"LevelFont");
-			m_nDefaultLevelFontSize = (uint8)g_pLayoutMgr->GetInt(szTagName,"LevelSize");
-
-			vColor = g_pLayoutMgr->GetVector(szTagName, "LevelColor");
-			nR = (uint8)vColor.x;
-			nG = (uint8)vColor.y;
-			nB = (uint8)vColor.z;
-
-			m_nDefaultLevelColor = SET_ARGB(0xFF,nR,nG,nB);
-
 			//default layout info mission briefing string
 			LTRect rect = g_pLayoutMgr->GetRect(szTagName,"BriefingRect");
 			m_DefaultBriefingPos = LTIntPt(rect.left,rect.top);
@@ -236,10 +130,10 @@ void CScreenPostload::OnFocus(LTBOOL bFocus)
 			m_nDefaultBriefingFont = (uint8)g_pLayoutMgr->GetInt(szTagName,"BriefingFont");
 			m_nDefaultBriefingFontSize = (uint8)g_pLayoutMgr->GetInt(szTagName,"BriefingSize");
 
-			vColor = g_pLayoutMgr->GetVector(szTagName, "BriefingColor");
-			nR = (uint8)vColor.x;
-			nG = (uint8)vColor.y;
-			nB = (uint8)vColor.z;
+			LTVector vColor = g_pLayoutMgr->GetVector(szTagName, "BriefingColor");
+			uint8 nR = (uint8)vColor.x;
+			uint8 nG = (uint8)vColor.y;
+			uint8 nB = (uint8)vColor.z;
 
 			m_nDefaultBriefingColor = SET_ARGB(0xFF,nR,nG,nB);
 
@@ -272,90 +166,8 @@ void CScreenPostload::OnFocus(LTBOOL bFocus)
 
 		}
 
-		//Setup title string
-		LTIntPt TitlePos			= m_DefaultTitlePos;
-		uint8	TitleFont			= m_nDefaultTitleFont;
-		uint8	TitleFontSize		= m_nDefaultTitleFontSize;
-		uint32	TitleColor			= m_nDefaultTitleColor;
-		LTIntPt LevelPos			= m_DefaultLevelPos;
-		uint8	LevelFont			= m_nDefaultLevelFont;
-		uint8	LevelFontSize		= m_nDefaultLevelFontSize;
-		uint32	LevelColor			= m_nDefaultLevelColor;
-
-		//look for override values
-		SAFE_STRCPY(szTagName,m_layout.c_str());
-		if (g_pLayoutMgr->Exist(szTagName))
-		{
-			//override layout info title string
-			if (g_pLayoutMgr->HasValue(szTagName,"TitlePos"))
-				TitlePos = g_pLayoutMgr->GetPoint(szTagName,"TitlePos");
-
-			if (g_pLayoutMgr->HasValue(szTagName,"TitleFont"))
-				TitleFont = (uint8)g_pLayoutMgr->GetInt(szTagName,"TitleFont");
-
-			if (g_pLayoutMgr->HasValue(szTagName,"TitleSize"))
-				TitleFontSize = (uint8)g_pLayoutMgr->GetInt(szTagName,"TitleSize");
-
-			if (g_pLayoutMgr->HasValue(szTagName,"TitleColor"))
-			{
-				LTVector vColor = g_pLayoutMgr->GetVector(szTagName, "TitleColor");
-				uint8 nR = (uint8)vColor.x;
-				uint8 nG = (uint8)vColor.y;
-				uint8 nB = (uint8)vColor.z;
-
-				TitleColor = SET_ARGB(0xFF,nR,nG,nB);
-			}
-
-			//override layout info Level string
-			if (g_pLayoutMgr->HasValue(szTagName,"LevelPos"))
-				LevelPos = g_pLayoutMgr->GetPoint(szTagName,"LevelPos");
-
-			if (g_pLayoutMgr->HasValue(szTagName,"LevelFont"))
-				LevelFont = (uint8)g_pLayoutMgr->GetInt(szTagName,"LevelFont");
-
-			if (g_pLayoutMgr->HasValue(szTagName,"LevelSize"))
-				LevelFontSize = (uint8)g_pLayoutMgr->GetInt(szTagName,"LevelSize");
-
-			if (g_pLayoutMgr->HasValue(szTagName,"LevelColor"))
-			{
-				LTVector vColor = g_pLayoutMgr->GetVector(szTagName, "LevelColor");
-				uint8 nR = (uint8)vColor.x;
-				uint8 nG = (uint8)vColor.y;
-				uint8 nB = (uint8)vColor.z;
-
-				LevelColor = SET_ARGB(0xFF,nR,nG,nB);
-			}
-		}
-
-		uint8 nFontSize = (uint8)((float)TitleFontSize * g_pInterfaceResMgr->GetYRatio());
-		CUIFont *pFont = g_pInterfaceResMgr->GetFont(TitleFont);
-
-		if (!m_pMissionNameStr)
-		{
-			m_pMissionNameStr = g_pFontManager->CreateFormattedPolyString(pFont,"");
-		}
-		m_pMissionNameStr->SetColor(TitleColor);
-		m_pMissionNameStr->SetText(m_missionname.c_str());
-		m_pMissionNameStr->SetCharScreenHeight(nFontSize);
-		float x = ((float)TitlePos.x * g_pInterfaceResMgr->GetYRatio()) + g_pInterfaceResMgr->Get4x3Offset();
-		float y = (float)TitlePos.y * g_pInterfaceResMgr->GetYRatio();
-		m_pMissionNameStr->SetPosition(x,y);
-
-		nFontSize = (uint8)((float)LevelFontSize * g_pInterfaceResMgr->GetYRatio());
-		pFont = g_pInterfaceResMgr->GetFont(LevelFont);
-
-		if (!m_pLevelNameStr)
-		{
-			m_pLevelNameStr = g_pFontManager->CreateFormattedPolyString(pFont,"");
-		}
-		m_pLevelNameStr->SetColor(LevelColor);
-		m_pLevelNameStr->SetText(m_levelname.c_str());
-		m_pLevelNameStr->SetCharScreenHeight(nFontSize);
-		x = ((float)LevelPos.x * g_pInterfaceResMgr->GetYRatio()) + g_pInterfaceResMgr->Get4x3Offset();
-		y = (float)LevelPos.y * g_pInterfaceResMgr->GetYRatio();
-		m_pLevelNameStr->SetPosition(x,y);
-
 		//Setup briefing string
+		SAFE_STRCPY(szTagName,m_layout.c_str());
 		LTIntPt BriefingPos			= m_DefaultBriefingPos;
 		uint16	BriefingWidth		= m_nDefaultBriefingWidth;
 		uint8	BriefingFont		= m_nDefaultBriefingFont;
@@ -391,8 +203,8 @@ void CScreenPostload::OnFocus(LTBOOL bFocus)
 
 		}
 
-		nFontSize = (uint8)((float)BriefingFontSize * g_pInterfaceResMgr->GetYRatio());
-		pFont = g_pInterfaceResMgr->GetFont(BriefingFont);
+		uint8 nFontSize = (uint8)((float)BriefingFontSize * g_pInterfaceResMgr->GetYRatio());
+		CUIFont *pFont = g_pInterfaceResMgr->GetFont(BriefingFont);
 
 		if (!m_pBriefingStr)
 		{
@@ -402,8 +214,8 @@ void CScreenPostload::OnFocus(LTBOOL bFocus)
 		m_pBriefingStr->SetText(m_briefing.c_str());
 		m_pBriefingStr->SetColor(BriefingColor);
 		m_pBriefingStr->SetCharScreenHeight(nFontSize);
-		x = ((float)BriefingPos.x * g_pInterfaceResMgr->GetYRatio()) + g_pInterfaceResMgr->Get4x3Offset();
-		y = (float)BriefingPos.y * g_pInterfaceResMgr->GetYRatio();
+		float x = ((float)BriefingPos.x * g_pInterfaceResMgr->GetYRatio()) + g_pInterfaceResMgr->Get4x3Offset();
+		float y = (float)BriefingPos.y * g_pInterfaceResMgr->GetYRatio();
 		m_pBriefingStr->SetPosition(x,y);
 		m_pBriefingStr->SetWrapWidth((uint16)(g_pInterfaceResMgr->GetYRatio() * (float)BriefingWidth));
 
@@ -521,22 +333,24 @@ void CScreenPostload::OnFocus(LTBOOL bFocus)
 			m_pContinueStr = g_pFontManager->CreateFormattedPolyString(pFont,"");
 		}
 
-		// If we have a briefing, then post the press any key.
-		if( m_briefing.length( ) > 0 )
+		s_nFlashColor = (m_nContinueColor ^ 0x00FFFFFF);
+
+		// Retail Tron (CSHELL 1016b667): single player always waits for a key, with or without a briefing.
+		if( !IsMultiplayerGame( ))
 		{
 			m_bPressAnyKey = true;
 			m_pContinueStr->SetText( LoadTempString( IDS_PRESS_ANY_KEY ));
+			m_pContinueStr->SetColor(m_nContinueColor);
 		}
-		// Otherwise show the "waiting for other players".
 		else
 		{
 			m_bPressAnyKey = false;
 			m_pContinueStr->SetText( LoadTempString( IDS_WAITINGFOROTHERPLAYERS ));
+			m_pContinueStr->SetColor(s_nFlashColor);
 
 			g_pGameClientShell->SendClientLoadedMessage( );
 		}
 
-		m_pContinueStr->SetColor(m_nContinueColor);
 		m_pContinueStr->SetCharScreenHeight(nFontSize);
 		// We need to expand the width of our 640x480 to whatever aspect ratio we're using.
 		int offset = g_pInterfaceResMgr->Get4x3Offset();
@@ -549,10 +363,6 @@ void CScreenPostload::OnFocus(LTBOOL bFocus)
 
 		s_bFlash = false;
 		s_fFlashTime = g_pLTClient->GetTime() + 0.333f;
-
-		s_nFlashColor = (m_nContinueColor ^ 0x00FFFFFF);
-
-		g_pClientSoundMgr->PlayInterfaceSound("Interface\\Snd\\pressanykey.wav");
 	}
 
 	CBaseScreen::OnFocus(bFocus);
@@ -597,7 +407,9 @@ bool CScreenPostload::UpdateInterfaceSFX()
 			s_fFlashTime = fTime + 0.333f;
 			if (s_bFlash)
 			{
+				// Retail CSHELL 1016ba51: the sound plays at each flash, not once.
 				m_pContinueStr->SetColor(s_nFlashColor);
+				g_pClientSoundMgr->PlayInterfaceSound("Interface\\Snd\\pressanykey.wav");
 			}
 			else
 			{
@@ -710,10 +522,6 @@ LTBOOL CScreenPostload::Render(HSURFACE hDestSurf)
 		}
 	}
 
-	if (m_pMissionNameStr)
-		m_pMissionNameStr->Render();
-	if (m_pLevelNameStr)
-		m_pLevelNameStr->Render();
 	if (m_pBriefingStr)
 		m_pBriefingStr->Render();
 	if (m_pHelpStr)
