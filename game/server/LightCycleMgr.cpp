@@ -164,6 +164,7 @@ bool CLightCycleMgr::AddCyclist(HOBJECT hObj, ILightCycleRider* pRider, uint8 nC
 	pCyclist->vDir = (fabsf(vF.x) > fabsf(vF.z)) ? LTVector(vF.x > 0.0f ? 1.0f : -1.0f, 0.0f, 0.0f)
 		: LTVector(0.0f, 0.0f, vF.z >= 0.0f ? 1.0f : -1.0f);
 	pCyclist->vLastPoint = vStart;
+	pCyclist->vPrevPoint = vStart;
 	pCyclist->Trail.SetMaxLength(CLightCycleButeMgr::Instance()->GetMaxTrailLength(pType));
 	pCyclist->Trail.Start(vStart);
 	pCyclist->fSendTime = g_pLTServer->GetTime() + kAddDelay;
@@ -272,6 +273,7 @@ void CLightCycleMgr::RestartTrail(HOBJECT hObj, const LTVector& vStart)
 
 	pCyclist->Trail.Start(vStart);
 	pCyclist->vLastPoint = vStart;
+	pCyclist->vPrevPoint = vStart;
 	pCyclist->bShield = false;
 	if (pCyclist->bSent)
 	{
@@ -531,6 +533,7 @@ void CLightCycleMgr::Update()
 		if (!pCyclist->bCrashed && (pCyclist->bAwaitClientStart || pCyclist->bRezzing))
 		{
 			pCyclist->vLastPoint = GetFloorPoint(pCyclist->hObject);
+			pCyclist->vPrevPoint = pCyclist->vLastPoint;
 			if (pCyclist->bAwaitClientStart && pCyclist->fAddTime >= 0.0f && fNow - pCyclist->fAddTime > kClientStartWarning)
 			{
 				pCyclist->fAddTime = -1.0f;
@@ -580,6 +583,7 @@ void CLightCycleMgr::Update()
 				}
 			}
 			pCyclist->Trail.SetHead(vPoint);
+			pCyclist->vPrevPoint = pCyclist->vLastPoint;
 			pCyclist->vLastPoint = vPoint;
 		}
 		i++;
@@ -641,6 +645,34 @@ void CLightCycleMgr::GetRidingObjects(std::vector<HOBJECT>& objects) const
 			objects.push_back(m_Cyclists[i]->hObject);
 		}
 	}
+}
+
+bool CLightCycleMgr::GetRiderBox(HOBJECT hObj, LTVector& vMin, LTVector& vMax) const
+{
+	const Cyclist* pCyclist = FindCyclist(hObj);
+	if (!pCyclist) return false;
+	LTVector vPos, vDims;
+	g_pLTServer->GetObjectPos(hObj, &vPos);
+	g_pPhysicsLT->GetObjectDims(hObj, &vDims);
+	bool bAlongZ = pCyclist->vDir.x == 0.0f;
+	LTVector vHalf(bAlongZ ? pCyclist->fWidth : pCyclist->fLength, vDims.y, bAlongZ ? pCyclist->fLength : pCyclist->fWidth);
+	vMin = vPos - vHalf;
+	vMax = vPos + vHalf;
+
+	// A jump (a restart, a teleport) is not a move.
+	const float kMaxSweep = 600.0f;
+	const LTVector aPoints[2] = { pCyclist->vPrevPoint, pCyclist->vLastPoint };
+	for (int i = 0; i < 2; i++)
+	{
+		float fDX = aPoints[i].x - vPos.x;
+		float fDZ = aPoints[i].z - vPos.z;
+		if (fDX * fDX + fDZ * fDZ > kMaxSweep * kMaxSweep) continue;
+		vMin.x = LTMIN(vMin.x, aPoints[i].x - vHalf.x);
+		vMin.z = LTMIN(vMin.z, aPoints[i].z - vHalf.z);
+		vMax.x = LTMAX(vMax.x, aPoints[i].x + vHalf.x);
+		vMax.z = LTMAX(vMax.z, aPoints[i].z + vHalf.z);
+	}
+	return true;
 }
 
 void CLightCycleMgr::SendAll(HCLIENT hClient)
@@ -951,7 +983,29 @@ void CLightCycleMgr::GivePowerup(HOBJECT hObj, uint8 nType)
 {
 	Cyclist* pCyclist = FindCyclist(hObj);
 	if (!pCyclist || !pCyclist->pRider || nType >= kLCPowerup_Count) return;
+	if (nType == kLCPowerup_Random)
+	{
+		nType = PickRandomPowerup();
+		if (nType >= kLCPowerup_Count) return;
+	}
 	pCyclist->pRider->GiveLightCyclePowerup(nType);
+}
+
+uint8 CLightCycleMgr::PickRandomPowerup()
+{
+	// Retail OBJECT.LTO 0x1002b810: one of the allowed types.
+	uint16 nAllowed = CLightCycleSinglePlayerMissionMgr::GetAllowedPowerups();
+	std::vector<uint8> types;
+	for (uint8 i = 0; i < kLCPowerup_Random; i++)
+	{
+		if (nAllowed & (1 << i)) types.push_back(i);
+	}
+	if (types.empty())
+	{
+		g_pLTServer->CPrint("LightCycleMgr: no powerup type is allowed. The random powerup gives nothing.");
+		return kLCPowerup_None;
+	}
+	return types[GetRandom(0, (int)types.size() - 1)];
 }
 
 uint8 CLightCycleMgr::GetHeldPowerup(HOBJECT hObj) const
@@ -991,7 +1045,9 @@ void CLightCycleMgr::UsePowerup(HOBJECT hUser, uint8 nType)
 
 		case kLCPowerup_TurboCurse:
 		{
-			// Retail gives the curse to every cycle, the user too (0x100bd0d3; CRES help text "you and all other opponents").
+			// Retail stops the turbo of the user (0x100bd0bc), then gives the curse to every cycle, the user too
+			// (0x100bd0d3; CRES help text "you and all other opponents").
+			if (pUser->pRider) pUser->pRider->StopLightCycleTurbo();
 			for (uint32 i = 0; i < m_Cyclists.size(); i++)
 			{
 				Cyclist* pOther = m_Cyclists[i];
@@ -1067,20 +1123,9 @@ void CLightCycleMgr::UsePowerup(HOBJECT hUser, uint8 nType)
 
 		case kLCPowerup_Random:
 		{
-			// Retail OBJECT.LTO 0x1002b810: the random powerup is one of the allowed types.
-			uint16 nAllowed = CLightCycleSinglePlayerMissionMgr::GetAllowedPowerups();
-			std::vector<uint8> types;
-			for (uint8 i = 0; i < kLCPowerup_Random; i++)
-			{
-				if (nAllowed & (1 << i)) types.push_back(i);
-			}
-			if (types.empty())
-			{
-				g_pLTServer->CPrint("LightCycleMgr: no powerup type is allowed. The random powerup gives nothing.");
-				break;
-			}
-			uint8 nRandom = types[GetRandom(0, (int)types.size() - 1)];
-			if (pUser->pRider) pUser->pRider->GiveLightCyclePowerup(nRandom);
+			// Only a save of an older build holds a Random powerup: retail resolves it at the pickup.
+			uint8 nRandom = PickRandomPowerup();
+			if (nRandom < kLCPowerup_Count && pUser->pRider) pUser->pRider->GiveLightCyclePowerup(nRandom);
 		}
 		break;
 

@@ -28,6 +28,8 @@ class LightCyclePowerup : public GameBase
 	private :
 
 		void	ReadProp();
+		// Retail INITIALUPDATE: the touch box, on the floor under the object.
+		void	PlaceOnFloor();
 		void	Update();
 		void	SetShown(bool bShown);
 		void	SendObjectToClients();
@@ -41,8 +43,10 @@ class LightCyclePowerup : public GameBase
 		uint8		m_nType;
 		float		m_fRespawnTime;		// Negative: no respawn
 		LTVector	m_vDims;
+		bool		m_bPlaceOnFloor;
 		bool		m_bOn;
 		// Custom play shows the powerup only if this is true. Only custom play reads it, and it has no saves.
+		// The world prop cannot make it false (retail 0x1002b2a2).
 		bool		m_bAllowInCustom;
 		bool		m_bTaken;
 		bool		m_bShown;

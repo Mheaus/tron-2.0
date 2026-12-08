@@ -36,6 +36,7 @@ repository), unless `--rez` or `@rez` gives another folder.
 | `lc-chasers.txt` | the same | Three rides against three aggressive riders (race 2 templates), each from a fresh start: a measure of the light cycle AI of the bot (time on the cycle, crashes) |
 | `lc-fight-chasers.txt` | the same | Five rides of `ride fight` (the fight mode of the campaign races) against the three chasers, each after `reset`, then `?wait-for object R<n> gone` for each rider. The measure of the fight mode: `testbot-summary.mjs` counts the rides, the crashes and the wins (no crash, then no rider left) |
 | `lc-fight-arena.txt` | the same | As `lc-fight-chasers`, against the two wandering riders of race 1 |
+| `lc-powerup-reach.txt` | Our box world (`lc-powerup-box.json`: four straight lanes, 15 Shield powerups on each at lateral offsets 0 to 125, floating 64 or 256 over the floor) | Run with `LT_DEBUG_LIGHTCYCLE=1`. The player (two rides, no key) and two straight AI riders (`GoForward`) cross the rows; the log gives each pickup with the offset of the rider. Pass: the player takes the powerups at 98 and the AI at 114 (retail reach 101 and 116) |
 
 ## Scenario file
 

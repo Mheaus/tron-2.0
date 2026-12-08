@@ -36,6 +36,7 @@ class CLightCycleSpeed
 		// A turbo stops a turbo curse, as retail (OBJECT.LTO 0x100bd027).
 		void	StartTurbo(float fDuration) { m_fTurboLeft = fDuration; m_fCurseLeft = 0.0f; }
 		void	StartTurboCurse(float fDuration) { m_fCurseLeft = fDuration; }
+		void	StopTurbo() { m_fTurboLeft = 0.0f; }
 		bool	IsTurbo() const { return m_fTurboLeft > 0.0f; }
 		bool	IsTurboCursed() const { return m_fCurseLeft > 0.0f; }
 
