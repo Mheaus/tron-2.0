@@ -28,6 +28,8 @@ class LightCyclePowerup : public GameBase
 	private :
 
 		void	ReadProp();
+		// Retail INITIALUPDATE: the touch box, on the floor under the object.
+		void	PlaceOnFloor();
 		void	Update();
 		void	SetShown(bool bShown);
 		void	SendObjectToClients();
@@ -39,8 +41,9 @@ class LightCyclePowerup : public GameBase
 		void	Load(ILTMessage_Read *pMsg);
 
 		uint8		m_nType;
-		float		m_fRespawnTime;		// Negative: no respawn
+		float		m_fRespawnTime;		// Negative: no respawn. 0: the powerup stays after a pickup
 		LTVector	m_vDims;
+		bool		m_bPlaceOnFloor;
 		bool		m_bOn;
 		// Custom play shows the powerup only if this is true. Only custom play reads it, and it has no saves.
 		bool		m_bAllowInCustom;

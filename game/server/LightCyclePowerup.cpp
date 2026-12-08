@@ -20,9 +20,9 @@ namespace
 
 BEGIN_CLASS(LightCyclePowerup)
 	ADD_STRINGPROP(Type, "Shield")
-	ADD_REALPROP(RespawnTime, 15.0f)
+	ADD_REALPROP(RespawnTime, -1.0f)
 	ADD_BOOLPROP(AllowInCustom, LTTRUE)
-	ADD_VECTORPROP_VAL(Dims, 47.0f, 47.0f, 47.0f)
+	ADD_VECTORPROP_VAL_FLAG(Dims, 97.0f, 32.0f, 97.0f, PF_HIDDEN | PF_DIMS)
 END_CLASS_DEFAULT_FLAGS(LightCyclePowerup, GameBase, NULL, NULL, 0)
 
 CMDMGR_BEGIN_REGISTER_CLASS( LightCyclePowerup )
@@ -34,18 +34,20 @@ namespace
 {
 	// A new object reaches the clients after this frame.
 	const float kSendDelay = 0.2f;
-	// The body of a cycle and its rider above the floor. The levels put powerups at the height of the cycle
-	// spawn points or above: 64 above the floor in m02-01, 128 in m06-03, 192 in the light cycle game worlds LC_01S01 and LC_01S02,
-	// 256 in m05-03.
-	const float kRiderHeight = 256.0f;
+	// Retail OBJECT.LTO 0x1002aef2..0x1002b05b: the touch box, and the gap between the box and the floor. The `Dims`
+	// of the world objects (47) only draw a box in the editor.
+	const LTVector kTouchDims(97.0f, 32.0f, 97.0f);
+	const float kFloorGap = 0.1f;
+	const float kFloorSearch = 10000.0f;
 }
 
 LightCyclePowerup::LightCyclePowerup() : GameBase(OT_NORMAL)
 {
 	s_Powerups.push_back(this);
 	m_nType = kLCPowerup_Shield;
-	m_fRespawnTime = 15.0f;
-	m_vDims.Init(47.0f, 47.0f, 47.0f);
+	m_fRespawnTime = -1.0f;
+	m_vDims = kTouchDims;
+	m_bPlaceOnFloor = false;
 	m_bOn = true;
 	m_bAllowInCustom = true;
 	m_bTaken = false;
@@ -99,6 +101,7 @@ uint32 LightCyclePowerup::EngineMessageFn(uint32 messageID, void *pData, LTFLOAT
 			if (fData == PRECREATE_WORLDFILE || fData == PRECREATE_STRINGPROP)
 			{
 				ReadProp();
+				m_bPlaceOnFloor = true;
 			}
 			break;
 		}
@@ -106,6 +109,11 @@ uint32 LightCyclePowerup::EngineMessageFn(uint32 messageID, void *pData, LTFLOAT
 		case MID_INITIALUPDATE:
 		{
 			uint32 dwRet = GameBase::EngineMessageFn(messageID, pData, fData);
+			if (m_bPlaceOnFloor)
+			{
+				m_bPlaceOnFloor = false;
+				PlaceOnFloor();
+			}
 			SendObjectToClients();
 			m_fSendTime = g_pLTServer->GetTime() + kSendDelay;
 			SetNextUpdate(UPDATE_NEXT_FRAME);
@@ -154,7 +162,27 @@ void LightCyclePowerup::ReadProp()
 	}
 	if (g_pLTServer->GetPropGeneric("RespawnTime", &genProp) == LT_OK) m_fRespawnTime = genProp.m_Float;
 	if (g_pLTServer->GetPropGeneric("AllowInCustom", &genProp) == LT_OK) m_bAllowInCustom = genProp.m_Bool != LTFALSE;
-	if (g_pLTServer->GetPropGeneric("Dims", &genProp) == LT_OK) m_vDims = genProp.m_Vec;
+}
+
+void LightCyclePowerup::PlaceOnFloor()
+{
+	m_vDims = kTouchDims;
+	g_pPhysicsLT->SetObjectDims(m_hObject, &m_vDims, 0);
+
+	LTVector vPos;
+	g_pLTServer->GetObjectPos(m_hObject, &vPos);
+	IntersectQuery IQuery;
+	IntersectInfo IInfo;
+	IQuery.m_From = vPos;
+	IQuery.m_To = vPos - LTVector(0.0f, kFloorSearch, 0.0f);
+	IQuery.m_Flags = INTERSECT_OBJECTS | IGNORE_NONSOLID | INTERSECT_HPOLY;
+	if (!g_pLTServer->IntersectSegment(&IQuery, &IInfo))
+	{
+		g_pLTServer->CPrint("LightCyclePowerup %s: no floor under the powerup. It stays at its height.", GetObjectName(m_hObject));
+		return;
+	}
+	vPos.y = IInfo.m_Point.y + m_vDims.y + kFloorGap;
+	g_pLTServer->SetObjectPos(m_hObject, &vPos);
 }
 
 bool LightCyclePowerup::OnTrigger(HOBJECT hSender, const CParsedMsg &cMsg)
@@ -220,23 +248,22 @@ HOBJECT LightCyclePowerup::FindRider() const
 	LTVector vPos;
 	g_pLTServer->GetObjectPos(m_hObject, &vPos);
 
-	std::vector<HOBJECT> candidates;
-	g_pLightCycleMgr->GetRidingObjects(candidates);
-	uint32 nCandidates = (uint32)candidates.size();
-	HOBJECT* ahCandidates = nCandidates ? &candidates[0] : NULL;
+	std::vector<HOBJECT> riders;
+	g_pLightCycleMgr->GetRidingObjects(riders);
 
-	// A rider is a body of kRiderHeight on its floor point. The AI cycles have flat dims, so their
-	// object box alone does not reach a powerup that floats above the floor.
-	for (uint32 i = 0; i < nCandidates; i++)
+	// Retail takes the pickup from the engine touch of the cycle box (0x1002ae43). The AI cycles of the port move
+	// with SetObjectPos and have no touch flags, so the powerup tests the same boxes itself.
+	LTVector vMin = vPos - m_vDims;
+	LTVector vMax = vPos + m_vDims;
+	for (uint32 i = 0; i < riders.size(); i++)
 	{
-		LTVector vOtherDims;
-		LTVector vFloor = CLightCycleMgr::GetFloorPoint(ahCandidates[i]);
-		g_pPhysicsLT->GetObjectDims(ahCandidates[i], &vOtherDims);
-		if (fabsf(vFloor.x - vPos.x) <= m_vDims.x + vOtherDims.x &&
-			fabsf(vFloor.z - vPos.z) <= m_vDims.z + vOtherDims.z &&
-			vFloor.y <= vPos.y + m_vDims.y && vFloor.y + kRiderHeight >= vPos.y - m_vDims.y)
+		LTVector vRiderMin, vRiderMax;
+		if (!g_pLightCycleMgr->GetRiderBox(riders[i], vRiderMin, vRiderMax)) continue;
+		if (vRiderMin.x < vMax.x && vRiderMax.x > vMin.x &&
+			vRiderMin.y < vMax.y && vRiderMax.y > vMin.y &&
+			vRiderMin.z < vMax.z && vRiderMax.z > vMin.z)
 		{
-			return ahCandidates[i];
+			return riders[i];
 		}
 	}
 	return LTNULL;
@@ -244,8 +271,9 @@ HOBJECT LightCyclePowerup::FindRider() const
 
 void LightCyclePowerup::Give(HOBJECT hRider)
 {
-	m_bTaken = true;
-	m_fRespawnAt = (m_fRespawnTime >= 0.0f) ? g_pLTServer->GetTime() + m_fRespawnTime : -1.0f;
+	// Retail 0x1002b406: RespawnTime 0 keeps the powerup on the grid.
+	m_bTaken = m_fRespawnTime != 0.0f;
+	m_fRespawnAt = (m_fRespawnTime > 0.0f) ? g_pLTServer->GetTime() + m_fRespawnTime : -1.0f;
 
 	char szFX[64];
 	LTSNPrintF(szFX, sizeof(szFX), "WORLDS_LCPowerup_%s_touch", g_aszLCPowerupNames[m_nType]);
@@ -263,7 +291,11 @@ void LightCyclePowerup::Give(HOBJECT hRider)
 	if (getenv("LT_DEBUG_LIGHTCYCLE"))
 	{
 		std::string sName = GetObjectName(m_hObject);
-		g_pLTServer->CPrint("LTCYCLE powerup %s %s taken by %s", sName.c_str(), g_aszLCPowerupNames[m_nType], GetObjectName(hRider));
+		LTVector vRider;
+		g_pLTServer->GetObjectPos(hRider, &vRider);
+		LTVector vOffset = vRider - vPos;
+		g_pLTServer->CPrint("LTCYCLE powerup %s %s taken by %s offset (%.1f %.1f %.1f)", sName.c_str(), g_aszLCPowerupNames[m_nType],
+			GetObjectName(hRider), vOffset.x, vOffset.y, vOffset.z);
 	}
 }
 
@@ -292,7 +324,7 @@ void LightCyclePowerup::Update()
 	if (hRider)
 	{
 		Give(hRider);
-		SetShown(false);
+		SetShown(!m_bTaken);
 	}
 }
 
@@ -315,6 +347,12 @@ void LightCyclePowerup::Load(ILTMessage_Read *pMsg)
 	m_bTaken = pMsg->Readbool();
 	float fLeft = pMsg->Readfloat();
 	m_fRespawnAt = (fLeft >= 0.0f) ? g_pLTServer->GetTime() + fLeft : -1.0f;
+	if (m_vDims != kTouchDims)
+	{
+		// A save of an older build: the powerup floats at its world height with the editor dims.
+		g_pLTServer->CPrint("LightCyclePowerup %s: a save of an older build. The powerup goes on the floor with the retail box.", GetObjectName(m_hObject));
+		PlaceOnFloor();
+	}
 	m_bShown = false;
 	m_bSent = false;
 	m_fSendTime = g_pLTServer->GetTime() + kSendDelay;
