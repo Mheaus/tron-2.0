@@ -56,7 +56,6 @@ public:
 	inline LTBOOL IsVisible() const { return ((m_eCurState == STATE_ACTIVE) || (m_eCurState == STATE_SHOW)); };
 
 	//is loading a new mission?
-	bool	NeedsPostLoadScreen() const;
 
 	void	UpdateMissionInfo();
 

@@ -135,6 +135,11 @@ class CMusic
 
 		CMusicState* GetMusicState() { return &m_State; }
 
+		// Retail Tron CMusic+0x28c: while the hold is on, Play does nothing. A load from a screen
+		// sets it, and the player who leaves the post-load screen clears it.
+		void SetHold(bool bHold) { m_bHold = bHold; }
+		bool IsHeld() const { return m_bHold; }
+
 	private:
 
 		// private functions
@@ -173,6 +178,7 @@ class CMusic
 
 		bool				m_bUseSavedState;
 		CMusicState			m_SavedState;
+		bool				m_bHold;
 };
 
 #endif // __MUSIC_H__
