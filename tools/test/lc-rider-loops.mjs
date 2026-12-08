@@ -362,7 +362,7 @@ const lapRunsAll = results.flatMap((r) => r.laps);
 const lapCount = lapRunsAll.reduce((a, l) => a + l.laps, 0);
 const ridden = results.reduce((a, r) => a + r.survival, 0);
 const summary = { rides: n, loops, ownLoops, boxedLoops: loops - ownLoops, entries, ridesWithLoop, loopsPerRide: n ? loops / n : 0, selfCrashLoops, crashes: crashes.length, ownTrailCrashes: own,
-  circlingSeconds: +circ.toFixed(1), lapRuns: lapRunsAll.length, laps: lapCount, ridesWithLaps: results.filter((r) => r.laps.length).length,
+  circlingSeconds: +circ.toFixed(1), lapRuns: lapRunsAll.length, roomLapRuns: lapRunsAll.filter((l) => l.size >= opt.box).length, laps: lapCount, ridesWithLaps: results.filter((r) => r.laps.length).length,
   lappingSeconds: +lapping.toFixed(1), lappingShare: ridden ? lapping / ridden : 0, riddenSeconds: +ridden.toFixed(1), circlingShare: ridden ? circ / ridden : 0,
   meanSurvival: n ? ridden / n : 0, causes: Object.fromEntries([...new Set(crashes.map((r) => r.cause))].map((c) => [c, crashes.filter((r) => r.cause === c).length])) };
 if (opt.json) {
@@ -379,5 +379,5 @@ if (opt.json) {
   console.log(`loop entries: ${JSON.stringify(entries)}`);
   console.log(`crashes ${crashes.length}, own trail ${own}; causes ${JSON.stringify(summary.causes)}`);
   console.log(`circling ${summary.circlingSeconds} s of ${summary.riddenSeconds} s ridden (${(100 * summary.circlingShare).toFixed(1)} %), mean survival ${summary.meanSurvival.toFixed(1)} s`);
-console.log(`lap runs ${summary.lapRuns} (${summary.ridesWithLaps} rides with one, ${lapCount} laps), lapping ${summary.lappingSeconds} s (${(100 * summary.lappingShare).toFixed(1)} %)`);
+console.log(`lap runs ${summary.lapRuns} (${summary.roomLapRuns} room laps of ${opt.box} units or more, ${summary.ridesWithLaps} rides with one, ${lapCount} laps), lapping ${summary.lappingSeconds} s (${(100 * summary.lappingShare).toFixed(1)} %)`);
 }
