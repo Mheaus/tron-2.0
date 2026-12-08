@@ -404,6 +404,7 @@ void CTestBot::Update()
 	memset(m_abHeld, 0, sizeof(m_abHeld));
 	m_bSetView = false;
 	UpdateCinematic();
+	UpdatePostload();
 
 	if (!m_bCurrent && !m_Queue.empty())
 	{
@@ -2283,6 +2284,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		return kOk;
 	}
 	if (v == "alarms") return SetAlarms(a, sResult);
+	if (v == "postload") return SetPostload(a, sResult);
 	if (v == "cinematics")
 	{
 		// cinematics on|off: on plays the in-engine cinematics, off (the default) skips each one that can skip.
