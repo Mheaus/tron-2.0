@@ -889,7 +889,7 @@ float AILightCycle::WalkRay(const LTVector& vFrom, int nHeading, float fMax, con
 // - both sides free: the rider has a choice there, and the walk stops;
 // - both sides blocked: a dead end.
 // The move is trapped if the walk finds a dead end, or kWalkLoopTurns turns to the same side in a row inside a box of
-// kWalkLoopBox. A leg of kWalkFreeLeg reaches open ground: free.
+// kWalkLoopBox (the last turns of the rider to that side count). A leg of kWalkFreeLeg reaches open ground: free.
 // nEntrySide is the side of the turn to nHeading: 1 right, 0 left, -1 no turn.
 bool AILightCycle::IsTrappedMove(int nHeading, int nEntrySide, float fMove, int* pnLegs) const
 {
@@ -898,7 +898,7 @@ bool AILightCycle::IsTrappedMove(int nHeading, int nEntrySide, float fMove, int*
 	int nDir = nHeading & 3;
 	int nLastSide = nEntrySide;
 	LTVector vRunMin = vPos, vRunMax = vPos;
-	int nRun = nEntrySide >= 0 ? 1 : 0;
+	int nRun = nEntrySide >= 0 ? 1 + PriorRunTurns(nEntrySide, vRunMin, vRunMax) : 0;
 	float fStop = LTMAX(2.0f * fMove, 1.0f);
 	*pnLegs = 0;
 	for (int k = 0; k < kWalkMaxLegs; k++)
@@ -929,6 +929,23 @@ bool AILightCycle::IsTrappedMove(int nHeading, int nEntrySide, float fMove, int*
 		vPos = leg.vTo;
 	}
 	return false;
+}
+
+// Beyond retail: the number of the last turns in a row to nSide (1 right, 0 left) with legs shorter than kWalkLongLeg,
+// at most kWalkLoopTurns - 1. The box grows to hold their corners.
+int AILightCycle::PriorRunTurns(int nSide, LTVector& vMin, LTVector& vMax) const
+{
+	int nTurns = 0;
+	LTVector vFrom = GetPos();
+	while (nTurns < kWalkLoopTurns - 1 && nTurns < (int)m_nCorners && m_aHistory[nTurns] == nSide)
+	{
+		const LTVector& vCorner = m_aCorners[m_nCorners - 1 - nTurns];
+		if (Dist2D(vFrom, vCorner) >= kWalkLongLeg) break;
+		GrowBox(vMin, vMax, vCorner);
+		vFrom = vCorner;
+		nTurns++;
+	}
+	return nTurns;
 }
 
 // Beyond retail: a turn to nSide (1 right, 0 left) is the third turn in a row to that side, and the two legs
