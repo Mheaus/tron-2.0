@@ -77,6 +77,7 @@ class CLightCycleArena
 		// All cells within nRadius cells are free floor without a trail.
 		bool	IsInOpen(int nCell, int nRadius) const;
 		bool	IsOpen(int nCell, int nHeading) const;
+		bool	WorldFree(int nCell, int nHeading, float fDist) const;
 		int		Neighbor(int nCell, int nHeading) const;
 		void	BuildStep(int nRayBudget);
 		bool	TestEdge(int nCell, int nHeading);
@@ -93,8 +94,17 @@ class CLightCycleArena
 			bool	bGoal;
 			bool	bBoxed;		// each move is a trap, or no move is free
 			bool	bAnySafe;
+			bool	bSearch;		// the look-ahead chose the move
+			bool	bAllCrash;		// each plan of the look-ahead crashes
+			bool	bTurbo;			// the look-ahead wants the turbo now
+			const char*	szTurboWhy;
+			bool	bMissileLine;	// a rider will be on the line of a missile
+			bool	bRiderBeside;	// a rider rides beside the cycle (a trail spike)
+			float	fHeld;			// the time since the pickup
 		};
 		void	UsePowerup(CLightCycleClientMgr& cycleMgr, const PowerupCase& pc);
+		// A held powerup that the look-ahead can replace: none, or one of no use to the bot.
+		static bool	IsFreeSlot(uint8 nPowerup);
 
 		// The look-ahead of the fight mode. Each plan is a first move now and at most one more turn later. The
 		// search moves the local cycle on the plan and each rider with a model of the retail chase rule
@@ -106,6 +116,12 @@ class CLightCycleArena
 			int		nHeading;
 			float	fSpeed, fMaxSpeed;
 			float	fCornerX, fCornerZ;
+			int		nLastSide;	// the side of the last turn: -1 left, 1 right, 0 not known
+			float	fAdd;		// the speed add near a trail (LightCycles.txt MaxExternalSpeedAdd), in the speed
+			float	fAddMax;
+			float	fAccel;		// the local cycle: its speed comes back at this rate (a turbo: TurboAccelRate)
+			bool	bNear;		// within MaxWallDist of a trail at this step
+			float	fKillTime;	// the time of its crash in the plan, or -1
 			bool	bDead;
 			bool	bShield;
 			std::vector<Segment>	aPath;	// the trail that the plan adds, the last part ends at the head
@@ -122,17 +138,41 @@ class CLightCycleArena
 			float	fMs;
 			float	aPredict[8][3];	// rider id, x, z after kPredictTime on the best plan
 			int		nPocket;		// the pocket cells at the end of the best plan (-1: no pocket)
+			float	fKillValue;		// the kill value of the best plan after the variants, and its kill chance
+			float	fKillChance;
+			int		nKillRider;		// the first rider that the best plan kills (-1: none), and when
+			float	fKillTime;
+			int		nVariants;		// the plans checked with the rider variants
+			bool	bCommit;		// the best plan is the rest of the plan of the last decision
+			float	fTurnAt;		// the absolute time of the second turn of the best plan
+			int		nPowerup;		// the powerup that the best plan takes (index in m_aSimPowerups, -1: none)
+			bool	bShieldSpent;	// the best plan breaks a trail with the shield
+			bool	bTurbo;			// the best plan needs the turbo now (a held turbo makes a kill or an escape)
+			const char*	szTurboWhy;
 			bool	bSealable;
 			int		nPredict;
 		};
 		void	BuildSegments(const std::vector< std::vector<LTVector> >& aWalls);
 		float	CastAxis(float x, float z, int nHeading, float fDist, const std::vector<SimCycle>& aSim, bool bEdges) const;
-		bool	SimulatePlan(std::vector<SimCycle>& aSim, int nMove, int nTurnStep, int nSecondMove, const float aFront[3], float& fScore, float& fDeath, float aPredict[8][3], int& nPredict);
+		struct PlanResult
+		{
+			float	fScore;
+			float	fDeath;		// the crash time of the local cycle (-1: it lives)
+			float	fKillValue;	// the part of fScore that the kills give
+			int		nKillRider;	// the first rider that crashes (-1: none)
+			float	fKillTime;
+			int		nPowerup;	// the index in m_aSimPowerups that the local cycle takes first (-1: none)
+			float	fMinRider;	// the least distance of the local cycle to a rider
+			bool	bShieldSpent;
+		};
+		bool	SimulatePlan(std::vector<SimCycle>& aSim, int nMove, int nTurnStep, int nSecondMove, const float aFront[3], PlanResult& plan, float aPredict[8][3], int& nPredict);
 		float	ScoreEnd(const std::vector<SimCycle>& aSim, int& nPocket, bool& bSealable);
-		void	Search(const std::vector<SimCycle>& aStart, const float aFront[3], bool bTurnOk, SearchResult& result);
+		void	BuildEdgeDist();
+		void	Search(std::vector<SimCycle>& aStart, const float aFront[3], bool bTurnOk, float fNow, SearchResult& result);
 		int		TurnScore(int nScore, int nMove, float fNow) const;
 		// The number of the last turns in a row to the side nDir (-1 left, 1 right), each less than kRunGap after the one before.
 		int		SameSideRun(int nDir, float fNow) const;
+		void	RecordTurn(int nTurn, const LTVector& vPos, float fNow);
 		// Pockets. GrowObstacles marks each cell next to a wall or a trail (m_aGrown); a gap of 2 cells or less between
 		// obstacles is then closed. PocketCells floods from nStart over the free cells that are not grown (the cells next to
 		// nStart are exempt). If it finds at most kPocketCells cells and less than half of nRegion, the cycle is in a pocket
@@ -164,11 +204,13 @@ class CLightCycleArena
 		std::vector<int>	m_aGoalCells;
 		std::string	m_sOffGrid;		// the race ends that the log shows off the grid
 		float	m_fLastDecision;
+		float	m_fLastFrame;
 		float	m_fLastReport;
 		int		m_nLastChoice;
 		int		m_nLastTurn;	// -1 left, 1 right, 0 none
 		float	m_fLastTurnTime;
 		unsigned char	m_nLastPowerup;
+		float	m_fPickTime;
 		std::string	m_sTrap;		// the trap that the log shows now
 		LTVector	m_vLastTurn;
 		struct TurnMark
@@ -191,6 +233,29 @@ class CLightCycleArena
 		std::vector<float>	m_aOwnTime[3];
 
 		std::vector<Segment>	m_aSegments;
+		std::vector<unsigned char>	m_aEdgeDist;	// cells to the nearest cell that is not free floor (capped)
+		// The plan of the last decision that kills a rider: its second turn at an absolute time. The next decision checks
+		// its rest first, so that a kill does not fall apart between two decisions.
+		struct Commit
+		{
+			bool	bOn;
+			float	fTurnTime;
+			int		nSecondMove;
+			int		nRider;
+		};
+		Commit	m_commit;
+		float	m_fNormalMax;	// the speed of the local cycle without the trail add
+		float	m_fAddUp, m_fAddDown, m_fNearDist;	// the trail add: its rates and the distance (LightCycles.txt)
+		float	m_fTurboMax, m_fTurboAccel;
+		bool	m_bHoldTurbo;
+		struct SimPowerup
+		{
+			float	x, z;
+			uint8	nType;
+			float	fValue;
+		};
+		std::vector<SimPowerup>	m_aSimPowerups;	// the shown powerups that the local cycle wants now
+		int		m_nPlanPowerup;	// the powerup of the last chosen plan, for the log
 		std::vector<int>	m_aSegStart;	// the segments of cell c: m_aSegList[m_aSegStart[c] .. m_aSegStart[c + 1]]
 		std::vector<int>	m_aSegList;
 		std::vector<int>	m_aStamp;		// the cells of the trails of a plan
