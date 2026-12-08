@@ -86,7 +86,7 @@ level proof.
 | `god on\|off`, `health [n]`, `energy [n]` | God mode; sets the health or the energy (at most the maximum). Without an argument, they report |
 | `remove <name>` | Removes an object (not the player) |
 | `push <x y z> [radius r] [delay s] [for s] [strength n]` | The push of the game (`CPlayerObj::PushCharacter`, as an AI in melee or a door that an AI opens) from that point: while the player is within the radius, the client pushes it away. Defaults: radius 200, delay 0, 1 s, strength 800. A moving world model does not push the player (the player moves on the client) |
-| `reset` | Starts the current world again, as `+runworld` does |
+| `reset` | Starts the current world again, as `+runworld` does. An open message box gets Enter first (`docs/test-bot.md`, `load`) |
 | `timescale [n]` | Sets the `TimeScale` console variable (more than 0, at most 16) |
 
 `aidata` gives the position and the current AI volume of each AI (`pos=x,y,z volume=<name>`): an AI that walks
