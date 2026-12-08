@@ -142,6 +142,13 @@ CLightCycleArena::CLightCycleArena()
 void CLightCycleArena::Reset()
 {
 	if (m_bStarted) LightCycleTrace("\"k\":\"reset\"");
+	// The rider ids change with each ride: an open attack ends here as a miss.
+	if (m_nAttackRider >= 0)
+	{
+		m_nAttackRider = -1;
+		m_fKillScale = LTCLAMP((float)(m_nAttackHits + kAttackPriorHits) / (float)(m_nAttacks + kAttackPriorRuns) / kAttackPart, kKillScaleMin, 1.0f);
+		g_pLTClient->CPrint("LTCYCLE arena: attack missed (the ride ended): %d hits of %d attacks, the kill value is %.0f %%", m_nAttackHits, m_nAttacks, m_fKillScale * 100.0f);
+	}
 	m_nX = m_nZ = 0;
 	m_fOX = m_fOZ = m_fFloor = 0.0f;
 	m_aCell.clear();
