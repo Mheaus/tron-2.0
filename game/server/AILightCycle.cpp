@@ -1020,8 +1020,8 @@ bool AILightCycle::IsClosedByOtherTrail(const LTVector& vFrom, int nHeading) con
 	return true;
 }
 
-// Beyond retail: the number of the last turns in a row to nSide (1 right, 0 left) whose corners stay in a loop box
-// (see IsLoopBox) with the box, at most kWalkLoopTurns - 1. The box grows to hold their corners.
+// Beyond retail: the number of the last turns in a row to nSide (1 right, 0 left), at most kWalkLoopTurns - 1.
+// The box vMin..vMax grows to hold their corners. The count stops before a corner that makes it more than a loop box (see IsLoopBox).
 int AILightCycle::PriorRunTurns(int nSide, LTVector& vMin, LTVector& vMax) const
 {
 	int nTurns = 0;
