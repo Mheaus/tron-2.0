@@ -467,7 +467,7 @@ AILightCycle::SensorHit AILightCycle::Sense(int nHeading, float fDist)
 
 	// Retail tests the trails first: a trail hit wins over a nearer world hit.
 	LTVector vHit;
-	if (g_pLightCycleMgr->TestMove(m_hObject, vFrom, vTo, &vHit))
+	if (g_pLightCycleMgr->TestSensorRay(m_hObject, vFrom, vTo, &vHit))
 	{
 		hit.nKind = ClassifyTrail(g_pLightCycleMgr->GetLastHitOwner());
 		hit.vPoint = vHit;
