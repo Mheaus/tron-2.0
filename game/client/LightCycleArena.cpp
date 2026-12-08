@@ -925,7 +925,7 @@ bool CLightCycleArena::Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, int&
 			if (aCycles[i].bLocal) continue;
 			const Rider& r = m_mapRiders[aCycles[i].nId];
 			char sz[128];
-			snprintf(sz, sizeof(sz), "%s[%d,%.0f,%.0f,%d,%.0f]", sRid.empty() ? "" : ",", aCycles[i].nId, aCycles[i].vHead.x, aCycles[i].vHead.z, r.nHeading, r.fSpeed);
+			snprintf(sz, sizeof(sz), "%s[%d,%.0f,%.0f,%d,%.0f,%.0f]", sRid.empty() ? "" : ",", aCycles[i].nId, aCycles[i].vHead.x, aCycles[i].vHead.z, r.nHeading, r.fSpeed, aCycles[i].fTrailMax);
 			sRid += sz;
 		}
 		std::string sMv;
@@ -952,8 +952,10 @@ bool CLightCycleArena::Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, int&
 			sSearch += "]}";
 		}
 		const float fDecisionMs = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - tDecision).count();
-		LightCycleTrace("\"k\":\"d\",\"ft\":%.4f,\"dms\":%.2f,\"x\":%.0f,\"z\":%.0f,\"h\":%d,\"v\":%.0f,\"c\":%d,\"best\":%d,\"ok\":%d,\"why\":\"%s\",\"mv\":[%s],\"r\":[%s]%s",
-			g_pGameClientShell->GetFrameTime(), fDecisionMs, vPos.x, vPos.z, nHeading, fSpeed, nCur, nBest, (int)bTurnOk, szWhy, sMv.c_str(), sRid.c_str(), sSearch.c_str());
+		float fTrailMax = 0.0f;
+		for (size_t i = 0; i < aCycles.size(); ++i) if (aCycles[i].bLocal) fTrailMax = aCycles[i].fTrailMax;
+		LightCycleTrace("\"k\":\"d\",\"ft\":%.4f,\"dms\":%.2f,\"tm\":%.0f,\"x\":%.0f,\"z\":%.0f,\"h\":%d,\"v\":%.0f,\"c\":%d,\"best\":%d,\"ok\":%d,\"why\":\"%s\",\"mv\":[%s],\"r\":[%s]%s",
+			g_pGameClientShell->GetFrameTime(), fDecisionMs, fTrailMax, vPos.x, vPos.z, nHeading, fSpeed, nCur, nBest, (int)bTurnOk, szWhy, sMv.c_str(), sRid.c_str(), sSearch.c_str());
 	}
 	PowerupCase pc = { chosen.fMargin, chosen.fFront, bRiderAhead, bGoalMode, bBoxed || !chosen.bValid, bAnySafe };
 	UsePowerup(cycleMgr, pc);

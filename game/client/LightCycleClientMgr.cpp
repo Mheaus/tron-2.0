@@ -693,6 +693,7 @@ void CLightCycleClientMgr::GetArenaInfo(std::vector<ArenaCycle>& aCycles, std::v
 		cycle.nId = pCyclist->nId;
 		cycle.bLocal = pCyclist->bLocal;
 		cycle.bShield = pCyclist->bShield;
+		cycle.fTrailMax = trail.GetMaxLength();
 		if (pCyclist->bLocal) cycle.vHead = GetLocalFloorPoint();
 		else g_pLTClient->GetObjectPos(pCyclist->hObject, &cycle.vHead);
 		cycle.vDir = LTVector(0.0f, 0.0f, 0.0f);
