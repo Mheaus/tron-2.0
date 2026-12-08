@@ -49,6 +49,8 @@ class CLightCycleMgr
 
 		bool	Init();
 		void	Term();
+		// The loose walls and the missiles have no object: a new world must clear them, as the client does.
+		void	ClearWorld();
 		void	Update();
 
 		// hObj is the object that rides the cycle. vStart is a floor point (see GetFloorPoint).
@@ -83,11 +85,12 @@ class CLightCycleMgr
 		// Tests a move of the cycle of hObj against all the trails. With nHalfWidth >= 0, the test is the crash
 		// test of retail, with a move of that half width (see CLightCycleTrail::SweepWide).
 		bool	TestMove(HOBJECT hObj, const LTVector& vFrom, const LTVector& vTo, LTVector* pvHit, int nHalfWidth = -1) const;
-		// The trail test of the AI sensors (retail 0x10002980): the first cyclist in the add order whose trail the
-		// ray crosses gives the hit, the nearest crossing of that trail. Loose walls come after the cyclists.
+		// The trail test of the AI sensors (retail 0x10002980): the first cyclist in the add order whose sensed piece
+		// (see GetSensedPiece) the ray crosses gives the hit, the nearest crossing of that piece. The sensors do not
+		// test the other pieces.
 		bool	TestSensorRay(HOBJECT hObj, const LTVector& vFrom, const LTVector& vTo, LTVector* pvHit) const;
-		// The nearest crossing of the ray with the trail of each cyclist, in the add order (retail 0x10003080).
-		// Returns the number of hits, at most nMax.
+		// The nearest crossing of the ray with the sensed piece of each cyclist, in the add order (retail 0x10003080).
+		// Retail adds the hit once for each piece of the cyclist. Returns the number of hits, at most nMax.
 		uint32	CollectTrailHits(HOBJECT hObj, const LTVector& vFrom, const LTVector& vTo, LTVector* aHits, HOBJECT* aOwners, uint32 nMax) const;
 		// Distance to the nearest trail, or a negative value if there is none.
 		float	GetWallDistance(HOBJECT hObj, const LTVector& vPoint) const;
@@ -171,7 +174,15 @@ class CLightCycleMgr
 			LTVector			vLastCorner;
 			float				fSampleTime;
 			LTVector			vSamplePoint;
+			// The order of the live trail in the pieces of the cyclist (see GetSensedPiece).
+			uint32				nTrailPiece;
 		};
+
+		// Retail keeps the trail of a cyclist as a list of pieces. A sever keeps the old part in its place and
+		// adds the live part at the end (0x100bd1a0). A trail spike adds its two walls at the end (0x100bdac0).
+		// A piece leaves the list at the end of its derez. The AI sensors read only the first piece of the list.
+		// The port keeps the cut parts and the spike walls as loose walls with their owner and order.
+		const CLightCycleTrail*	GetSensedPiece(const Cyclist* pCyclist, uint32* pnPieces) const;
 
 		Cyclist*		FindCyclist(HOBJECT hObj) const;
 		void			SendAdd(const Cyclist* pCyclist, HCLIENT hClient);
@@ -210,6 +221,7 @@ class CLightCycleMgr
 		// ENABLELCDIALOG: the riders speak only when it is on (retail default: on).
 		bool					m_bDialogEnabled;
 		uint16					m_nNextId;
+		uint32					m_nNextPiece;
 		bool					m_bDebug;
 		mutable HOBJECT			m_hLastHitOwner;
 };

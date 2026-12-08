@@ -11,12 +11,14 @@ void CLightCycleLooseWalls::Clear()
 	m_Walls.clear();
 }
 
-void CLightCycleLooseWalls::AddSevered(uint8 nColorId, const std::vector<LTVector>& points, float fNow)
+void CLightCycleLooseWalls::AddSevered(uint8 nColorId, const std::vector<LTVector>& points, float fNow, int32 nOwnerId, uint32 nPiece)
 {
 	if (points.size() < 2) return;
 
 	Wall* pWall = debug_new(Wall);
 	pWall->nColorId = nColorId;
+	pWall->nOwnerId = nOwnerId;
+	pWall->nPiece = nPiece;
 	pWall->bGrowing = false;
 	pWall->vGrowTo = points.back();
 	pWall->Trail.Start(points[0]);
@@ -29,10 +31,12 @@ void CLightCycleLooseWalls::AddSevered(uint8 nColorId, const std::vector<LTVecto
 	m_Walls.push_back(pWall);
 }
 
-void CLightCycleLooseWalls::AddSpike(uint8 nColorId, const LTVector& vFrom, const LTVector& vTo)
+void CLightCycleLooseWalls::AddSpike(uint8 nColorId, const LTVector& vFrom, const LTVector& vTo, int32 nOwnerId, uint32 nPiece)
 {
 	Wall* pWall = debug_new(Wall);
 	pWall->nColorId = nColorId;
+	pWall->nOwnerId = nOwnerId;
+	pWall->nPiece = nPiece;
 	pWall->bGrowing = true;
 	pWall->vGrowTo = vTo;
 	pWall->Trail.Start(vFrom);
@@ -48,6 +52,14 @@ void CLightCycleLooseWalls::StopSpikes(uint8 nColorId, float fNow)
 		if (pWall->nColorId != nColorId || !pWall->bGrowing) continue;
 		pWall->bGrowing = false;
 		pWall->Trail.StartDerez(fNow, globals.fTrailSpikeDelay, globals.fTrailDerezTime);
+	}
+}
+
+void CLightCycleLooseWalls::Disown(int32 nOwnerId)
+{
+	for (uint32 i = 0; i < m_Walls.size(); i++)
+	{
+		if (m_Walls[i]->nOwnerId == nOwnerId) m_Walls[i]->nOwnerId = -1;
 	}
 }
 

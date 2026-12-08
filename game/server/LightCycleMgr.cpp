@@ -39,6 +39,7 @@ CLightCycleMgr::CLightCycleMgr()
 	m_bDialogEnabled = true;
 	m_hLastHitOwner = LTNULL;
 	m_nNextId = 0;
+	m_nNextPiece = 0;
 	m_nNextMissileId = 0;
 }
 
@@ -51,6 +52,16 @@ bool CLightCycleMgr::Init()
 	CLightCycleButeMgr::Instance()->SetGameSettings(1.0f, 0.0f);
 	CLightCycleButeMgr::Instance()->SetColorMods(false);
 	return true;
+}
+
+void CLightCycleMgr::ClearWorld()
+{
+	if (m_bDebug && (m_LooseWalls.GetNumWalls() || !m_Missiles.empty()))
+	{
+		g_pLTServer->CPrint("LTCYCLE new world: clear %u loose walls and %u missiles", m_LooseWalls.GetNumWalls(), (uint32)m_Missiles.size());
+	}
+	m_LooseWalls.Clear();
+	m_Missiles.clear();
 }
 
 void CLightCycleMgr::KillAllAI()
@@ -167,6 +178,7 @@ bool CLightCycleMgr::AddCyclist(HOBJECT hObj, ILightCycleRider* pRider, uint8 nC
 	pCyclist->vPrevPoint = vStart;
 	pCyclist->Trail.SetMaxLength(CLightCycleButeMgr::Instance()->GetMaxTrailLength(pType));
 	pCyclist->Trail.Start(vStart);
+	pCyclist->nTrailPiece = m_nNextPiece++;
 	pCyclist->fSendTime = g_pLTServer->GetTime() + kAddDelay;
 	pCyclist->bSent = false;
 	pCyclist->bRezInPending = false;
@@ -272,6 +284,9 @@ void CLightCycleMgr::RestartTrail(HOBJECT hObj, const LTVector& vStart)
 	if (!pCyclist || pCyclist->bCrashed) return;
 
 	pCyclist->Trail.Start(vStart);
+	pCyclist->nTrailPiece = m_nNextPiece++;
+	// Retail 0x100baef0 deletes all the pieces of the old trail.
+	m_LooseWalls.Disown(pCyclist->nId);
 	pCyclist->vLastPoint = vStart;
 	pCyclist->vPrevPoint = vStart;
 	pCyclist->bShield = false;
@@ -400,22 +415,38 @@ bool CLightCycleMgr::TestMove(HOBJECT hObj, const LTVector& vFrom, const LTVecto
 	return bHit;
 }
 
+const CLightCycleTrail* CLightCycleMgr::GetSensedPiece(const Cyclist* pCyclist, uint32* pnPieces) const
+{
+	const CLightCycleTrail* pFirst = &pCyclist->Trail;
+	uint32 nFirst = pCyclist->nTrailPiece;
+	uint32 nPieces = 1;
+	for (uint32 i = 0; i < m_LooseWalls.GetNumWalls(); i++)
+	{
+		const CLightCycleLooseWalls::Wall& wall = m_LooseWalls.GetWall(i);
+		if (wall.nOwnerId != (int32)pCyclist->nId) continue;
+		nPieces++;
+		if (wall.nPiece < nFirst)
+		{
+			nFirst = wall.nPiece;
+			pFirst = &wall.Trail;
+		}
+	}
+	if (pnPieces) *pnPieces = nPieces;
+	return pFirst;
+}
+
 bool CLightCycleMgr::TestSensorRay(HOBJECT hObj, const LTVector& vFrom, const LTVector& vTo, LTVector* pvHit) const
 {
 	for (uint32 i = 0; i < m_Cyclists.size(); i++)
 	{
 		const Cyclist* pOther = m_Cyclists[i];
 		if (pOther->Trail.IsDerezzing()) continue;
-		if (pOther->Trail.Sweep(vFrom, vTo, pOther->hObject == hObj, pvHit))
+		const CLightCycleTrail* pPiece = GetSensedPiece(pOther, NULL);
+		if (pPiece->Sweep(vFrom, vTo, pPiece == &pOther->Trail && pOther->hObject == hObj, pvHit))
 		{
 			m_hLastHitOwner = pOther->hObject;
 			return true;
 		}
-	}
-	if (m_LooseWalls.Sweep(vFrom, vTo, pvHit))
-	{
-		m_hLastHitOwner = LTNULL;
-		return true;
 	}
 	return false;
 }
@@ -427,8 +458,13 @@ uint32 CLightCycleMgr::CollectTrailHits(HOBJECT hObj, const LTVector& vFrom, con
 	{
 		const Cyclist* pOther = m_Cyclists[i];
 		if (pOther->Trail.IsDerezzing()) continue;
-		if (pOther->Trail.Sweep(vFrom, vTo, pOther->hObject == hObj, &aHits[n]))
+		uint32 nPieces = 1;
+		const CLightCycleTrail* pPiece = GetSensedPiece(pOther, &nPieces);
+		LTVector vHit;
+		if (!pPiece->Sweep(vFrom, vTo, pPiece == &pOther->Trail && pOther->hObject == hObj, &vHit)) continue;
+		for (uint32 k = 0; k < nPieces && n < nMax; k++)
 		{
+			aHits[n] = vHit;
 			aOwners[n] = pOther->hObject;
 			n++;
 		}
@@ -874,7 +910,7 @@ void CLightCycleMgr::UseTrailSpike(HOBJECT hOwner, const LTVector& vFloorPoint, 
 	{
 		LTVector vFrom = vFloorPoint + vRight * (kSpikeGap * (float)nSide);
 		LTVector vTo = vFloorPoint + vRight * (LTMAX(fDist, kSpikeGap) * (float)nSide);
-		m_LooseWalls.AddSpike(pOwner->nColorId, vFrom, vTo);
+		m_LooseWalls.AddSpike(pOwner->nColorId, vFrom, vTo, pOwner->nId, m_nNextPiece++);
 
 		CAutoMessage cMsg;
 		cMsg.Writeuint8(MID_LIGHT_CYCLE_INFO);
@@ -896,7 +932,8 @@ void CLightCycleMgr::SeverTrail(Cyclist* pCyclist, const LTVector& vPoint)
 {
 	std::vector<LTVector> cut;
 	if (!pCyclist->Trail.SeverAt(vPoint, cut)) return;
-	m_LooseWalls.AddSevered(pCyclist->nColorId, cut, g_pLTServer->GetTime());
+	m_LooseWalls.AddSevered(pCyclist->nColorId, cut, g_pLTServer->GetTime(), pCyclist->nId, pCyclist->nTrailPiece);
+	pCyclist->nTrailPiece = m_nNextPiece++;
 	SendPoint(LCI_TRAIL_SEVER, pCyclist, vPoint);
 
 	if (m_bDebug)
