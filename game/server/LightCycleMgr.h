@@ -32,6 +32,8 @@ class ILightCycleRider
 		virtual void	OnLightCyclePowerupUsed() {}
 		virtual void	ForceLightCyclePowerupUse() {}
 		virtual void	StartLightCycleTurboCurse(float /*fDuration*/) {}
+		// The rider used a turbo curse: its own turbo stops. The client stops the turbo of the player.
+		virtual void	StopLightCycleTurbo() {}
 		virtual void	ResetLightCycleTrail() {}
 
 		// A client played the IntroFX of the cycle to its end (LCI_REZ_IN_DONE).

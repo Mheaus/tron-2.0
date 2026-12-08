@@ -1128,6 +1128,11 @@ void CLightCycleClientMgr::ActivatePowerup()
 	{
 		m_bLocalShield = true;
 	}
+	else if (nType == kLCPowerup_TurboCurse)
+	{
+		// Retail OBJECT.LTO 0x100bd0bc: the user of a turbo curse loses its turbo.
+		m_Speed.StopTurbo();
+	}
 
 	// The server does the powerups that touch other cycles or the trails. For the turbo and the shield,
 	// the message only tells the server that the player holds nothing now.
