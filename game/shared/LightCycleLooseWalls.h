@@ -42,7 +42,6 @@ class CLightCycleLooseWalls
 		void	Update(float fNow, float fFrameTime);
 
 		bool	Sweep(const LTVector& vFrom, const LTVector& vTo, LTVector* pvHit) const;
-		float	Distance(const LTVector& vPoint) const;
 		int		SideGap(const LTVector& vFrom, const LTVector& vTo, int nHalfWidth, int nBest) const;
 
 		uint32		GetNumWalls() const { return (uint32)m_Walls.size(); }

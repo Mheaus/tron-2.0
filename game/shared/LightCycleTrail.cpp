@@ -333,23 +333,3 @@ int CLightCycleTrail::SideGap(const LTVector& vFrom, const LTVector& vTo, int nH
 	}
 	return nBest;
 }
-
-float CLightCycleTrail::Distance(const LTVector& vPoint, bool bOwnTrail) const
-{
-	uint32 nSegments = GetNumSegments();
-	if (bOwnTrail)
-	{
-		nSegments = (nSegments > 2) ? nSegments - 2 : 0;
-	}
-
-	float fBest = -1.0f;
-	for (uint32 i = 0; i < nSegments; i++)
-	{
-		LTVector vA, vB;
-		GetSegment(i, vA, vB);
-		if (fabsf(vA.y - vPoint.y) > LIGHTCYCLE_WALL_LEVEL_DIFF) continue;
-		float fDist = DistanceXZ(vPoint, vA, vB);
-		if (fBest < 0.0f || fDist < fBest) fBest = fDist;
-	}
-	return fBest;
-}
