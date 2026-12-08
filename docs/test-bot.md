@@ -157,12 +157,17 @@ The bot keeps a map of the cells around the player (`game/client/TestBotPercept.
 world, the floors of each cell (a cell can have a floor over a floor) with their head room and damage volumes, and for
 each passage to a next cell the body layers that a ray finds blocked: feet (just over a stair step), knee (30), waist
 (50), chest (72) and head (just under the top of the player box), the result of a player box sweep, and whether a
-world model that is not in the fixed list (a door, a platform) stops it. In each frame it senses for at most 1.2 ms:
-first the cells of the walk ahead (1200 units), then rings around the player (passages within 512, floors within 1500),
-then the old cells again. A cell or a passage lives 60 s, or 1 s if a world model that can move stops it; a floor ray
+world model that is not in the fixed list (a door, a platform) stops it. The rays stop only at solid objects
+(`FLAG_SOLID`), as the player mover does: an object that only takes rays (an `InfoString` panel, a body) is no floor and
+no wall. In each frame it senses for at most 1.2 ms: first the cells of the walk ahead (1200 units), then rings around
+the player (passages within 512, floors within 1500), then the old cells again. Each unit of work (the floors of a
+cell, one passage) starts only if it ends inside the budget, by an estimate: the slowest recent unit, at least
+0.15 ms. A cell that the budget cuts starts again in the next frame. The box probe moves to the start of each sweep while
+it is not solid: a teleport of a solid player box into a wall runs the push out of the player mover (up to 3 ms). A cell or a passage lives 60 s, or 1 s if a world model that can move stops it; a floor ray
 answer lives 2 s (a bridge or a platform can appear). A block or a fall marks the cells near it to sense again first, and
 an activation (a `use`) makes all that the map sensed old, for 3 s after it: a switch can show a bridge far away. A new world or a load clears the map. The log has a `perception:`
-line each 60 s with the longest frame of sensing.
+line each 60 s with the longest frame of sensing and the cost of all frames since the start (`sensing cost of <n>
+frames: p50, p99, max, <k> over 1.2 ms`; `percept` gives it too).
 
 - **The grid search uses the map.** Its floor rays and passages at the cell centres go through the map, so a second
   search reads what the first one sensed. A passage is open only if no layer is blocked (the first grid tested the knee
@@ -180,6 +185,13 @@ line each 60 s with the longest frame of sensing.
   reach, a jump that failed twice, or a block that the map senses on the grid path ahead (`the world differs from the
   plan`; twice for a goal at most, and never twice for one passage: the search can read a passage at another floor
   height and plan it again). An AI volume walk asks the server again; a grid walk searches again. 8 replans for a goal
+  at most. The check reads each end of a passage at the floor that the map knows for that cell nearest to the path
+  height (within a step), so it reads the same key as the search.
+- **Doors and characters.** A stop within 96 units of a door point presses the activate key first (`no progress at the
+  door (x y z): the activate key`); only a second stop at that door excludes the link. If a closed door stopped a
+  `goto` and the walk fails, the `goto` waits 2 s and plans again until its timeout (`a closed door stopped the walk:
+  wait 2 s and plan again`): a door can open later. A stop with a character within 80 units ahead on the line keeps the
+  link and the map open (a character moves) and steps aside (`a character blocks the way at (x y z)`), 3 times a walk
   at most.
 - **Checks of the AI path.** The server does not start a path on a volume more than 24 over the feet if another
   volume is near (after a fall beside a ledge, the ledge volume was the start). The dry run adds a jump where the box
