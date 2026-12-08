@@ -88,6 +88,7 @@ class CTestBot
 			bool		bFixedAsDoor;	// the dry run passes a fixed world model as a door
 			int			nDoorTried;	// the point where the walk pressed the activate key at a door, or -1
 			bool		bDoorStop;	// a closed door stopped this walk: a goto waits for it to open
+			int			nCharStops;	// the stops of this walk with a character in the way
 			int			nAIPlans;	// the AI volume paths asked for this goal
 			bool		bNoStraight;	// without a path on the AI volumes or the grid, the walk fails: no straight line (a fight walk)
 			bool		bVolumes;	// the walk asks the AI volume paths: a replan asks one again
@@ -535,6 +536,8 @@ class CTestBot
 		bool	AvoidLink(Mover& move, const std::string& sWhy);
 		// The index of a door point (the next point or the one after it) within 96 units of the player, or -1.
 		int		DoorAhead(const Mover& move, const LTVector& vPos) const;
+		// True if a character (not the player) stands within 80 units ahead of vPos, within 40 units of the line to vTo.
+		bool	CharacterInWay(const LTVector& vPos, const LTVector& vTo, LTVector& vChar) const;
 		// The player is not where the plan expects (a fall, a push, a failed jump): a new plan from the feet, with the perception map
 		// and the learned facts. False after too many replans for the goal: the walk then fails.
 		bool	Replan(Mover& move, const std::string& sWhy);

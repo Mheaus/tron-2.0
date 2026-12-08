@@ -1049,6 +1049,7 @@ void CTestBot::StartMove(Mover& move, const LTVector& vGoal, float fRadius, Move
 	move.nAction = 0;
 	move.sNote.clear();
 	move.nDoorTried = -1;
+	move.nCharStops = 0;
 	std::vector<TestBotNav::PathPoint> aPath;
 	if (eMode == Mover::kStraight || (eMode == Mover::kGrid && !PlanGrid(move, vGoal, bFloorGoal, aPath)))
 	{
@@ -1102,6 +1103,30 @@ std::string CTestBot::LegFallback(Mover& move, const std::string& sWhy)
 	if (move.eMode != Mover::kVolumes) return sWhy + ": ";
 	m_nFallbacks++;
 	return "fallback to the grid for one leg: " + sWhy + ": ";
+}
+
+bool CTestBot::CharacterInWay(const LTVector& vPos, const LTVector& vTo, LTVector& vChar) const
+{
+	LTVector vDir = vTo - vPos;
+	vDir.y = 0.0f;
+	if (vDir.MagSqr() < 1.0f) return false;
+	vDir.Normalize();
+	CSpecialFXList* pList = g_pGameClientShell->GetSFXMgr()->GetFXList(SFX_CHARACTER_ID);
+	for (int i = 0; pList && i < pList->GetSize(); ++i)
+	{
+		CCharacterFX* pChar = (CCharacterFX*)(*pList)[i];
+		if (!pChar || pChar->m_cs.bIsPlayer || !pChar->GetServerObj()) continue;
+		LTVector vOther;
+		g_pLTClient->GetObjectPos(pChar->GetServerObj(), &vOther);
+		LTVector vRel = vOther - vPos;
+		if (fabsf(vRel.y) > 96.0f) continue;
+		vRel.y = 0.0f;
+		float fAhead = vRel.Dot(vDir);
+		if (fAhead <= 0.0f || fAhead > 80.0f || (vRel - vDir * fAhead).Mag() > 40.0f) continue;
+		vChar = vOther;
+		return true;
+	}
+	return false;
 }
 
 int CTestBot::DoorAhead(const Mover& move, const LTVector& vPos) const
@@ -1932,10 +1957,22 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 		{
 			move.nStuck++;
 			move.nStops++;
-			TestBotPercept::RecordBlocked(LTVector(vPos.x, fFeet, vPos.z), w);
-			int nDoor = DoorAhead(move, vPos);
+			LTVector vChar;
+			bool bChar = move.nCharStops < 3 && CharacterInWay(vPos, w, vChar);
+			int nDoor = bChar ? -1 : DoorAhead(move, vPos);
+			if (!bChar) TestBotPercept::RecordBlocked(LTVector(vPos.x, fFeet, vPos.z), w);
 			if (nDoor >= 0) move.bDoorStop = true;
-			if (nDoor >= 0 && move.nDoorTried != nDoor)
+			if (bChar)
+			{
+				// A character moves: the link and the map stay open. Step aside and walk on.
+				move.nCharStops++;
+				move.nStuck = 0;
+				move.nAction = (move.nCharStops & 1) ? 3 : 4;
+				move.fActionUntil = fNow + 0.5f;
+				Log(m_bCurrent ? m_Current.sId : "-", "info", Format("no progress: a character blocks the way at (%.0f %.0f %.0f), %.0f ahead: a side step",
+					vChar.x, vChar.y, vChar.z, FlatDist(vPos, vChar)));
+			}
+			else if (nDoor >= 0 && move.nDoorTried != nDoor)
 			{
 				move.nDoorTried = nDoor;
 				move.nStuck = 0;
@@ -4518,7 +4555,7 @@ bool CTestBot::IsFrom(const LevelMsg& msg, const std::string& sName)
 CTestBot::Mover::Mover()
 	: eState(kIdle), eMode(kVolumes), nNext(0), vGoal(0.0f, 0.0f, 0.0f), vFrom(0.0f, 0.0f, 0.0f), vLast(0.0f, 0.0f, 0.0f),
 	  fRadius(0.0f), bWalk(false), bFloorGoal(false), bJumpDone(false), fJumpTime(0.0f), bRunUp(false), nJumps(0), bLegReplanned(false), bLastBlocked(false), vLastLegFrom(0.0f, 0.0f, 0.0f), nRequest(0), fCheckTime(0.0f),
-	  fCheckDist(-1.0f), fBestDist(-1.0f), fCheckY(0.0f), nStuck(0), fActionUntil(0.0f), nAction(0), nReplans(0), nStops(0), nDropReplans(0), nHazardRequest(0), fHazardTime(0.0f), fHazardWait(-1.0f), nAIPlans(0), bFixedAsDoor(false), nDoorTried(-1), bDoorStop(false), bNoStraight(false), bVolumes(false), nOffPlan(0), bGround(false),
+	  fCheckDist(-1.0f), fBestDist(-1.0f), fCheckY(0.0f), nStuck(0), fActionUntil(0.0f), nAction(0), nReplans(0), nStops(0), nDropReplans(0), nHazardRequest(0), fHazardTime(0.0f), fHazardWait(-1.0f), nAIPlans(0), bFixedAsDoor(false), nDoorTried(-1), bDoorStop(false), nCharStops(0), bNoStraight(false), bVolumes(false), nOffPlan(0), bGround(false),
 	  vGround(0.0f, 0.0f, 0.0f), vJumpFrom(0.0f, 0.0f, 0.0f), bDropWalk(false), fMapCheck(-100.0f),
 	  nSeenRequest(0), fSeenTime(-100.0f), fSneakWait(-1.0f)
 {
