@@ -182,14 +182,11 @@ void CLightCycleArena::Reset()
 
 bool CLightCycleArena::IsLaneSide(const LTVector& vPos, int nSide) const
 {
-	for (int n = 1; n <= 2; ++n)
+	for (int k = 1; k <= 2; ++k)
 	{
-		const LTVector v = vPos + HeadingDir(nSide) * (kCell * (float)n);
+		const LTVector v = vPos + HeadingDir(nSide) * (kCell * (float)k);
 		const int c = CellAt(v.x, v.z);
 		if (c < 0 || m_aCell[c] != 1 || m_aBlocked[c]) return true;
-		// The cells at the grid edge can be free but lie past the arena wall (GrowObstacles treats them as walls too).
-		const int i = c % m_nX, k = c / m_nX;
-		if (i == 0 || k == 0 || i == m_nX - 1 || k == m_nZ - 1) return true;
 	}
 	return false;
 }
