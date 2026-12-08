@@ -1356,9 +1356,8 @@ void AILightCycle::Update()
 	LTVector vCurPos;
 	g_pLTServer->GetObjectPos(m_hObject, &vCurPos);
 	m_Speed.SetBaseSpeed(GetBaseSpeed());
-	float fWallDist = g_pLightCycleMgr->GetWallDistance(m_hObject, vCurPos - LTVector(0.0f, kDims.y, 0.0f));
-	bool bNearWall = fWallDist >= 0.0f && fWallDist <= m_Speed.GetValues().fMaxWallDist;
-	float fSpeed = m_Speed.Update(fFrameTime, false, false, bNearWall, GetLightCycleZone(g_pLTServer, vCurPos + LTVector(0.0f, kSensorHeight, 0.0f)));
+	const int nWallGap = g_pLightCycleMgr->GetWallGap(m_hObject, vCurPos - LTVector(0.0f, kDims.y, 0.0f));
+	float fSpeed = m_Speed.Update(fFrameTime, false, false, CLightCycleSpeed::WallRate(nWallGap, m_Speed.GetValues().fMaxWallDist), GetLightCycleZone(g_pLTServer, vCurPos + LTVector(0.0f, kSensorHeight, 0.0f)));
 	m_fCurSpeed = fSpeed;
 
 	// Retail GoForward (OBJECT.LTO 0x100046b0) only rides ahead: the cycle never turns.

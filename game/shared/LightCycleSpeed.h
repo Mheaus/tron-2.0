@@ -26,7 +26,12 @@ class CLightCycleSpeed
 		void	SetBaseSpeed(float fBase) { m_Values.fBaseSpeed = fBase; }
 
 		// LightCycles.txt: a zone overrides the other speeds; manual accel, wall accel and brake add together.
-		float	Update(float fFrameTime, bool bAccel, bool bBrake, bool bNearWall, LightCycleZone eZone);
+		// fWallRate is the share of MaxWallAccelRate near a wall (WallRate).
+		float	Update(float fFrameTime, bool bAccel, bool bBrake, float fWallRate, LightCycleZone eZone);
+
+		// Retail OBJECT.LTO 0x100bcd10 and CSHELL 0x100ff520: a wall gap less than MaxWallDist gives
+		// 1 - (gap - 1) / (MaxWallDist - 1) of MaxWallAccelRate. A negative gap is no wall.
+		static float WallRate(int nGap, float fMaxWallDist);
 
 		// Retail OBJECT.LTO 0x100bc987 and CSHELL 0x100ff197: a turn cuts TurnSpeedLossPercent of the speed above
 		// MinSpeed. A cycle under a Turbo Curse or in a zone keeps its speed.

@@ -42,14 +42,22 @@ void CLightCycleSpeed::Init(const LIGHTCYCLE_SPEEDS& speeds)
 	m_fSpeed = m_Values.fBaseSpeed;
 }
 
-float CLightCycleSpeed::Update(float fFrameTime, bool bAccel, bool bBrake, bool bNearWall, LightCycleZone eZone)
+float CLightCycleSpeed::WallRate(int nGap, float fMaxWallDist)
+{
+	const int nMax = (int)fMaxWallDist;
+	if (nGap < 0 || nGap >= nMax) return 0.0f;
+	if (nMax <= 1) return 1.0f;
+	return 1.0f - (float)(nGap - 1) / (float)(nMax - 1);
+}
+
+float CLightCycleSpeed::Update(float fFrameTime, bool bAccel, bool bBrake, float fWallRate, LightCycleZone eZone)
 {
 	m_fManualAdd = Approach(m_fManualAdd, bAccel ? m_Values.fMaxManualSpeedAdd : 0.0f,
 		m_Values.fNormalAccelRate, m_Values.fNormalDecelRate, fFrameTime);
 	m_fBrakeSub = Approach(m_fBrakeSub, bBrake ? (m_Values.fBaseSpeed - m_Values.fMinSpeed) : 0.0f,
 		m_Values.fBrakeDecelRate, m_Values.fNormalAccelRate, fFrameTime);
-	m_fWallAdd = Approach(m_fWallAdd, bNearWall ? m_Values.fMaxExternalSpeedAdd : 0.0f,
-		m_Values.fMaxWallAccelRate, m_Values.fNormalDecelRate, fFrameTime);
+	m_fWallAdd = Approach(m_fWallAdd, fWallRate > 0.0f ? m_Values.fMaxExternalSpeedAdd : 0.0f,
+		fWallRate * m_Values.fMaxWallAccelRate, m_Values.fNormalDecelRate, fFrameTime);
 
 	float fNormal = LTMAX(m_Values.fMinSpeed, m_Values.fBaseSpeed + m_fManualAdd + m_fWallAdd - m_fBrakeSub);
 
@@ -74,7 +82,7 @@ float CLightCycleSpeed::Update(float fFrameTime, bool bAccel, bool bBrake, bool 
 	fNormal += m_fTurboAdd;
 
 	// Retail has one speed: after a turn it climbs back at the rate of the speed update (OBJECT.LTO 0x100bc9c1..0x100bcc51).
-	float fRecoverRate = (bAccel ? m_Values.fTurboAccelRate : 0.0f) + (bNearWall ? m_Values.fMaxWallAccelRate : 0.0f);
+	float fRecoverRate = (bAccel ? m_Values.fTurboAccelRate : 0.0f) + fWallRate * m_Values.fMaxWallAccelRate;
 	if (m_fTurboLeft > 0.0f) fRecoverRate = m_Values.fTurboAccelRate;
 	if (fRecoverRate <= 0.0f) fRecoverRate = m_Values.fNormalAccelRate;
 	m_fTurnSub = LTMAX(0.0f, m_fTurnSub - fRecoverRate * fFrameTime);
