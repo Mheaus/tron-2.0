@@ -4131,6 +4131,21 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 	}
 	if (v == "load" || v == "quickload" || v == "reset")
 	{
+		// A message box pauses the game and takes each key, so a player answers it before a load can start.
+		// A box left open stays over the post-load screen of the new world and takes the key of the bot.
+		if (cmd.nStage == 0 && g_pInterfaceMgr->IsMessageBoxVisible())
+		{
+			if (cmd.nPresses >= 3)
+			{
+				sResult = "a message box stays open after 3 presses of Enter";
+				return kFail;
+			}
+			cmd.nPresses++;
+			Log(cmd.sId, "info", "a message box is open (for example \"Retry light cycles?\" after a crash); the bot presses Enter, "
+				"its default answer, before the " + v);
+			g_pInterfaceMgr->OnKeyDown(SDLK_RETURN, 0);
+			return kRunning;
+		}
 		if (cmd.nStage == 0 && v == "reset")
 		{
 			ReleaseAll();

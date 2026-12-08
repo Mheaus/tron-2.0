@@ -39,6 +39,7 @@ void CTestBot::UpdatePostload()
 	}
 	if (m_fPostloadDwell < 0.0f || Now() - m_fPostloadSeen < m_fPostloadDwell) return;
 	Log(sId, "info", DwellText("post-load screen: press Space after", Now() - m_fPostloadSeen));
+	if (g_pInterfaceMgr->IsMessageBoxVisible()) Log(sId, "info", "post-load screen: a message box is open and takes the key");
 	g_pInterfaceMgr->OnKeyDown(SDLK_SPACE, 0);
 	m_fPostloadSeen = Now();
 }
