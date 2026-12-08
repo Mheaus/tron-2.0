@@ -64,8 +64,19 @@ namespace
 	// Anti-loop rule (beyond retail): the walk limits, the turns in a row that make a loop and the time that a veto holds.
 	const int kWalkMaxLegs = 12;
 	const float kWalkLongLeg = 3000.0f;
+	// A walk leg this long reaches open ground: the move is free.
+	const float kWalkFreeLeg = 8000.0f;
 	const int kWalkLoopTurns = 4;
+	// A run of kWalkLoopTurns turns closes a loop only inside a box of this size (a ride along the outer walls of an
+	// arena is not a loop).
+	const float kWalkLoopBox = 5000.0f;
 	const float kVetoHold = 0.15f;
+
+	void GrowBox(LTVector& vMin, LTVector& vMax, const LTVector& v)
+	{
+		vMin.x = LTMIN(vMin.x, v.x); vMin.z = LTMIN(vMin.z, v.z);
+		vMax.x = LTMAX(vMax.x, v.x); vMax.z = LTMAX(vMax.z, v.z);
+	}
 
 	float Dist2D(const LTVector& a, const LTVector& b)
 	{
@@ -877,7 +888,8 @@ float AILightCycle::WalkRay(const LTVector& vFrom, int nHeading, float fMax, con
 // - one side blocked: the forced turn to the other side, and the walk goes on;
 // - both sides free: the rider has a choice there, and the walk stops;
 // - both sides blocked: a dead end.
-// The move is trapped if the walk finds a dead end or kWalkLoopTurns turns to the same side in a row.
+// The move is trapped if the walk finds a dead end, or kWalkLoopTurns turns to the same side in a row inside a box of
+// kWalkLoopBox. A leg of kWalkFreeLeg reaches open ground: free.
 // nEntrySide is the side of the turn to nHeading: 1 right, 0 left, -1 no turn.
 bool AILightCycle::IsTrappedMove(int nHeading, int nEntrySide, float fMove, int* pnLegs) const
 {
@@ -885,13 +897,14 @@ bool AILightCycle::IsTrappedMove(int nHeading, int nEntrySide, float fMove, int*
 	LTVector vPos = GetPos();
 	int nDir = nHeading & 3;
 	int nLastSide = nEntrySide;
+	LTVector vRunMin = vPos, vRunMax = vPos;
 	int nRun = nEntrySide >= 0 ? 1 : 0;
 	float fStop = LTMAX(2.0f * fMove, 1.0f);
 	*pnLegs = 0;
 	for (int k = 0; k < kWalkMaxLegs; k++)
 	{
-		float fDist = WalkRay(vPos, nDir, kWalkLongLeg, legs);
-		if (fDist >= kWalkLongLeg) return false;
+		float fDist = WalkRay(vPos, nDir, kWalkFreeLeg, legs);
+		if (fDist >= kWalkFreeLeg) return false;
 		WalkLeg leg;
 		leg.vFrom = vPos;
 		leg.vTo = vPos + GetDir(nDir) * LTMAX(fDist - fStop, 0.0f);
@@ -902,9 +915,16 @@ bool AILightCycle::IsTrappedMove(int nHeading, int nEntrySide, float fMove, int*
 		if (bLeftBlocked && bRightBlocked) return true;
 		if (!bLeftBlocked && !bRightBlocked) return false;
 		int nSide = bLeftBlocked ? 1 : 0;
-		nRun = (nSide == nLastSide) ? nRun + 1 : 1;
+		if (nSide != nLastSide)
+		{
+			nRun = 0;
+			vRunMin = vRunMax = leg.vTo;
+		}
+		nRun++;
 		nLastSide = nSide;
-		if (nRun >= kWalkLoopTurns) return true;
+		GrowBox(vRunMin, vRunMax, leg.vFrom);
+		GrowBox(vRunMin, vRunMax, leg.vTo);
+		if (nRun >= kWalkLoopTurns && vRunMax.x - vRunMin.x < kWalkLoopBox && vRunMax.z - vRunMin.z < kWalkLoopBox) return true;
 		nDir = (nDir + (nSide ? 1 : 3)) & 3;
 		vPos = leg.vTo;
 	}
