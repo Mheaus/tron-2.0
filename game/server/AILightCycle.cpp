@@ -70,6 +70,8 @@ namespace
 	// A run of kWalkLoopTurns turns closes a loop only inside a box of this size (a ride along the outer walls of an
 	// arena is not a loop).
 	const float kWalkLoopBox = 5000.0f;
+	// A side of the walk with no wall in sensor range is closed if the trail of another cyclist is this near on that side.
+	const float kWalkClosedSide = 3000.0f;
 	const float kVetoHold = 0.15f;
 
 	void GrowBox(LTVector& vMin, LTVector& vMax, const LTVector& v)
@@ -903,7 +905,8 @@ float AILightCycle::WalkRay(const LTVector& vFrom, int nHeading, float fMax, con
 // The move is trapped if the walk finds a dead end, or kWalkLoopTurns turns to the same side in a row inside a box of
 // kWalkLoopBox (the last turns of the rider to that side count). A leg of kWalkFreeLeg reaches open ground: free.
 // nEntrySide is the side of the turn to nHeading: 1 right, 0 left, -1 no turn.
-bool AILightCycle::IsTrappedMove(int nHeading, int nEntrySide, float fMove, int* pnLegs) const
+// With both sides free, a side that the trail of another cyclist closes (IsClosedByOtherTrail) counts as blocked.
+bool AILightCycle::IsTrappedMove(int nHeading, int nEntrySide, float fMove, int* pnLegs, int* pnClosed) const
 {
 	std::vector<WalkLeg> legs;
 	LTVector vPos = GetPos();
@@ -913,6 +916,7 @@ bool AILightCycle::IsTrappedMove(int nHeading, int nEntrySide, float fMove, int*
 	int nRun = nEntrySide >= 0 ? 1 + PriorRunTurns(nEntrySide, vRunMin, vRunMax) : 0;
 	float fStop = LTMAX(2.0f * fMove, 1.0f);
 	*pnLegs = 0;
+	*pnClosed = 0;
 	for (int k = 0; k < kWalkMaxLegs; k++)
 	{
 		float fDist = WalkRay(vPos, nDir, kWalkFreeLeg, legs);
@@ -925,7 +929,13 @@ bool AILightCycle::IsTrappedMove(int nHeading, int nEntrySide, float fMove, int*
 		bool bLeftBlocked = WalkRay(leg.vTo, nDir + 3, m_pType->fLeftSensorDist, legs) < m_pType->fLeftSensorDist;
 		bool bRightBlocked = WalkRay(leg.vTo, nDir + 1, m_pType->fRightSensorDist, legs) < m_pType->fRightSensorDist;
 		if (bLeftBlocked && bRightBlocked) return true;
-		if (!bLeftBlocked && !bRightBlocked) return false;
+		if (!bLeftBlocked && !bRightBlocked)
+		{
+			bLeftBlocked = IsClosedByOtherTrail(leg.vTo, nDir + 3);
+			bRightBlocked = IsClosedByOtherTrail(leg.vTo, nDir + 1);
+			if (bLeftBlocked == bRightBlocked) return false;
+			(*pnClosed)++;
+		}
 		int nSide = bLeftBlocked ? 1 : 0;
 		if (nSide != nLastSide)
 		{
@@ -941,6 +951,22 @@ bool AILightCycle::IsTrappedMove(int nHeading, int nEntrySide, float fMove, int*
 		vPos = leg.vTo;
 	}
 	return false;
+}
+
+// Beyond retail: the trail of another cyclist (a rider or the player) is the first hit of a ray of kWalkClosedSide
+// units from vFrom to nHeading. A loose wall or a world wall first is not.
+bool AILightCycle::IsClosedByOtherTrail(const LTVector& vFrom, int nHeading) const
+{
+	LTVector vDir = GetDir(nHeading);
+	LTVector vStart = vFrom + vDir;
+	LTVector vEnd = vFrom + vDir * kWalkClosedSide;
+	LTVector vHit;
+	if (!g_pLightCycleMgr->TestMove(LTNULL, vStart, vEnd, &vHit)) return false;
+	HOBJECT hOwner = g_pLightCycleMgr->GetLastHitOwner();
+	if (!hOwner || hOwner == m_hObject) return false;
+	float fWorld;
+	if (IsSegmentBlocked(vStart, vHit, NULL, &fWorld, true) && fWorld < Dist2D(vStart, vHit) - 1.0f) return false;
+	return true;
 }
 
 // Beyond retail: the number of the last turns in a row to nSide (1 right, 0 left) with legs shorter than kWalkLongLeg,
@@ -977,17 +1003,17 @@ bool AILightCycle::IsLoopMove(int nHeading, int nSide, int nOtherHeading, int nO
 {
 	std::chrono::steady_clock::time_point tStart = std::chrono::steady_clock::now();
 	float fMove = m_fCurSpeed * m_fThinkStep;
-	int nLegs = 0, nOtherLegs = 0;
+	int nLegs = 0, nOtherLegs = 0, nClosed = 0, nOtherClosed = 0;
 	bool bRun = ClosesTurnRun(nSide);
-	bool bTrapped = bRun || IsTrappedMove(nHeading, nSide, fMove, &nLegs);
-	bool bOtherTrapped = bTrapped && (ClosesTurnRun(nOtherSide) || IsTrappedMove(nOtherHeading, nOtherSide, fMove, &nOtherLegs));
+	bool bTrapped = bRun || IsTrappedMove(nHeading, nSide, fMove, &nLegs, &nClosed);
+	bool bOtherTrapped = bTrapped && (ClosesTurnRun(nOtherSide) || IsTrappedMove(nOtherHeading, nOtherSide, fMove, &nOtherLegs, &nOtherClosed));
 	bool bLoop = bTrapped && !bOtherTrapped;
 	if (s_bDebug)
 	{
 		double fMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - tStart).count();
-		g_pLTServer->CPrint("LTCYCLE ai %s anti-loop %s: heading %d %s (%d legs), heading %d %s (%d legs): %s (%.2f ms) t=%.3f",
+		g_pLTServer->CPrint("LTCYCLE ai %s anti-loop %s: heading %d %s (%d legs), heading %d %s (%d legs): %s (%.2f ms) t=%.3f closed %d/%d",
 			GetObjectName(m_hObject), szWhy, nHeading & 3, bRun ? "run" : (bTrapped ? "trapped" : "free"), nLegs, nOtherHeading & 3,
-			bOtherTrapped ? "trapped" : (bTrapped ? "free" : "-"), nOtherLegs, bLoop ? "avoid" : "keep", fMs, g_pLTServer->GetTime());
+			bOtherTrapped ? "trapped" : (bTrapped ? "free" : "-"), nOtherLegs, bLoop ? "avoid" : "keep", fMs, g_pLTServer->GetTime(), nClosed, nOtherClosed);
 	}
 	return bLoop;
 }
