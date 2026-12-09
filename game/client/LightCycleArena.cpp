@@ -1547,7 +1547,11 @@ namespace
 	// The body boxes of CLightCycleMgr::TestBodies (rider half length x body half width; the player is 4 long),
 	// with a margin for the error of the model.
 	const float	kBodyAlong		= 76.6f + 4.0f + 24.0f;
-	const float	kBodyAcross		= 16.0f + 16.0f + 24.0f;
+	// Across the rider, the box is as long as along it: a rider that turns to the cycle beside it turns its box too.
+	const float	kBodyAcross		= kBodyAlong;
+	// Over kBodyFastSpeed (a speed zone, a turbo), the speed error of the model moves the bodies more: a larger box.
+	const float	kBodyFastSpeed	= 2500.0f;
+	const float	kBodyFastTime	= 0.04f;
 	// The end score: the cells that the local cycle reaches before a rider. A rider claims cells only up to this time,
 	// so open space far from the riders counts.
 	const float	kRiderReach		= 0.8f;
@@ -2386,7 +2390,8 @@ bool CLightCycleArena::SimulatePlan(std::vector<SimCycle>& aSim, int nMove, int 
 			const float rx = bot.x - r.x, rz = bot.z - r.z;
 			const LTVector vAlong = HeadingDir(r.nHeading);
 			const float fAlong = fabsf(Dot2(rx, rz, vAlong)), fAcross = fabsf(Dot2(rx, rz, HeadingDir((r.nHeading + 1) & 3)));
-			if (fAlong < kBodyAlong && fAcross < kBodyAcross)
+			const float fFast = kBodyFastTime * LTMAX(0.0f, LTMAX(bot.fSpeed, r.fSpeed) - kBodyFastSpeed);
+			if (fAlong < kBodyAlong + fFast && fAcross < kBodyAcross + fFast)
 			{
 				// A shield crashes the other cycle (the server rule); a rider with a shield too: the local cycle crashes.
 				if (bot.bShield && !r.bShield)
