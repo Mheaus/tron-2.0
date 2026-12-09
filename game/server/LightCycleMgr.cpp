@@ -549,6 +549,16 @@ void CLightCycleMgr::LogPlayerTrailCrossing(const Cyclist* pRider, const LTVecto
 		(int)pRider->bTestCrashes, g_pLTServer->GetTime());
 }
 
+uint32 CLightCycleMgr::GetTrailCorners(HOBJECT hObj, LTVector* aCorners, uint32 nMax) const
+{
+	const Cyclist* pCyclist = FindCyclist(hObj);
+	if (!pCyclist) return 0;
+	const uint32 nPoints = pCyclist->Trail.GetNumPoints();
+	const uint32 n = LTMIN(nPoints, nMax);
+	for (uint32 i = 0; i < n; i++) aCorners[i] = pCyclist->Trail.GetPoint(nPoints - n + i);
+	return n;
+}
+
 int CLightCycleMgr::GetWallGap(HOBJECT hObj, const LTVector& vPoint) const
 {
 	const Cyclist* pSelf = FindCyclist(hObj);

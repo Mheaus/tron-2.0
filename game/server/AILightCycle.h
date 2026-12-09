@@ -143,8 +143,6 @@ class AILightCycle : public GameBase, public ILightCycleRider
 		float				m_fHalfLength;		// retail: z of the object dims at AddCyclist
 		float				m_fHalfWidth;		// retail: x of the object dims at AddCyclist
 		uint8				m_aHistory[4];		// last turns, newest first: 1 right, 0 left, 0xff powerup or no turn
-		LTVector			m_aCorners[5];		// last trail corners, newest last
-		uint32				m_nCorners;
 		float				m_fDelayStart;
 		float				m_fDelay;
 		uint8				m_nHeldPowerup;

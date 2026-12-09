@@ -125,7 +125,6 @@ AILightCycle::AILightCycle() : GameBase(OT_MODEL)
 	m_fHalfWidth = 1.0f;
 	// Retail 0x10001e03: no turn yet.
 	memset(m_aHistory, 0xff, sizeof(m_aHistory));
-	m_nCorners = 0;
 	m_fDelayStart = 0.0f;
 	m_fDelay = 0.0f;
 	m_nHeldPowerup = kLCPowerup_None;
@@ -346,8 +345,6 @@ void AILightCycle::Start(bool bRezIn)
 
 	float fNow = g_pLTServer->GetTime();
 	SetState(kState_Ride);
-	m_nCorners = 0;
-	m_aCorners[m_nCorners++] = CLightCycleMgr::GetFloorPoint(m_hObject);
 
 	g_pLightCycleMgr->AddCyclist(m_hObject, this, m_nColorId, CLightCycleMgr::GetFloorPoint(m_hObject), true, m_nNameId,
 		m_fHalfLength, m_fHalfWidth);
@@ -660,12 +657,12 @@ int AILightCycle::HeadingTo(const LTVector& vPoint) const
 	return dx > 0.0f ? 1 : 3;
 }
 
-// Retail 0x100071e0: the last trail part is shorter than the part two corners before it.
+// Retail 0x100071e0: the last trail part is shorter than the part two corners before it. Retail reads the points of
+// the growing wall, the head included.
 bool AILightCycle::IsTrailLoop() const
 {
-	if (m_nCorners < 4) return false;
 	LTVector aPts[5];
-	for (uint32 i = 0; i < 4; i++) aPts[i] = m_aCorners[m_nCorners - 4 + i];
+	if (g_pLightCycleMgr->GetTrailCorners(m_hObject, aPts, 4) < 4) return false;
 	aPts[4] = GetPos();
 	float fLen1 = Dist2D(aPts[1], aPts[2]);
 	float fLen2 = Dist2D(aPts[3], aPts[4]);
@@ -830,12 +827,6 @@ void AILightCycle::Turn(bool bRight, const char* szWhy)
 
 	m_nSide = -1;
 	PushHistory(bRight ? 1 : 0);
-	if (m_nCorners == sizeof(m_aCorners) / sizeof(m_aCorners[0]))
-	{
-		for (uint32 i = 1; i < m_nCorners; i++) m_aCorners[i - 1] = m_aCorners[i];
-		m_nCorners--;
-	}
-	m_aCorners[m_nCorners++] = vCorner;
 }
 
 // Retail powerup use of the AI (0x10004f2f..0x100055e7). Returns true if a powerup use blocks the turn.
@@ -1233,7 +1224,9 @@ void AILightCycle::Update()
 		bool bUsedPowerup = UsePowerupRules(fNow, fMove, R, L, F, view, bLoop);
 
 		// A turn needs a part of a cycle length since the last corner and the end of the delay, except with the front blocked.
-		float fSinceCorner = m_nCorners ? Dist2D(GetPos(), m_aCorners[m_nCorners - 1]) : 0.0f;
+		// Retail 0x10004700: the distance from the last corner of the growing wall.
+		LTVector vLastCorner;
+		float fSinceCorner = g_pLightCycleMgr->GetTrailCorners(m_hObject, &vLastCorner, 1) ? Dist2D(GetPos(), vLastCorner) : 0.0f;
 		bool bMayTurn = fSinceCorner >= GetDifficultyFactor() * m_fHalfLength && fNow - m_fDelayStart >= m_fDelay;
 		if (bMayTurn || F.nKind)
 		{
@@ -1303,8 +1296,6 @@ void AILightCycle::ResetLightCycleTrail()
 {
 	LTVector vPos = GetPos();
 	g_pLightCycleMgr->RestartTrail(m_hObject, vPos);
-	m_nCorners = 0;
-	m_aCorners[m_nCorners++] = vPos;
 }
 
 void AILightCycle::GiveLightCyclePowerup(uint8 nType)
