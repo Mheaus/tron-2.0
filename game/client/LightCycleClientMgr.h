@@ -54,6 +54,8 @@ class CLightCycleClientMgr
 		// The trail add of the local cycle now, the speed that its last turns cut, and its gap to the nearest parallel trail (-1: none).
 		float	GetLocalWallAdd() const { return m_Speed.GetWallAdd(); }
 		float	GetLocalTurnSub() const { return m_Speed.GetTurnSub(); }
+		float	GetLocalZoneAdd() const { return m_Speed.GetZoneAdd(); }
+		LightCycleZone	GetLocalZone() const { return m_Speed.GetZone(); }
 		int		GetLocalWallGap() const { return m_nLocalWallGap; }
 		bool	IsLocalShield() const { return !m_bLocalCrashed && m_bLocalShield; }
 		bool	IsLocalTurbo() const { return !m_bLocalCrashed && m_Speed.IsTurbo(); }
