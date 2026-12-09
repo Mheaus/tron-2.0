@@ -48,6 +48,7 @@ namespace
 
 	// Retail constants of the AI update (OBJECT.LTO 0x10004a10).
 	const float kDifficultyFactor[4] = { 1.0f, 0.75f, 0.5f, 0.25f };	// 0x1028f2c0
+	const float kSensorRayStart = 1.0f;
 	const float kForwardRayOffset = 10.0f;		// 0x10002980: the front ray starts 10 units to a side
 	const float kFarSensorScale = 10.0f;		// far side sensors: FrontSensorDist * 10
 	const float kCloseFraction = 0.2f;			// close: nearer than PlayerNoticeDist * 0.2
@@ -460,6 +461,8 @@ AILightCycle::SensorHit AILightCycle::Sense(int nHeading, float fDist)
 		s_bFrontRayLeft = !s_bFrontRayLeft;
 	}
 	LTVector vTo = vFrom + GetDir(nHeading) * fDist;
+	// Retail 0x10002c80: the ray starts 1 unit ahead, so a trail that touches the rider is not seen.
+	vFrom += GetDir(nHeading) * kSensorRayStart;
 
 	SensorHit hit;
 	hit.nKind = kHit_None;
