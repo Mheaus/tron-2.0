@@ -961,11 +961,6 @@ bool AILightCycle::AddWalkTurn(WalkState& walk, int nSide, const LTVector& vFrom
 	return walk.nRun >= kWalkLoopTurns && IsLoopBox(walk.vRunMin, walk.vRunMax);
 }
 
-bool AILightCycle::IsWalkSideBlocked(const WalkState& walk, const LTVector& vTo, const LTVector& vNear, int nHeading, float fRange) const
-{
-	return WalkRay(vTo, nHeading, fRange, walk.legs) < fRange || WalkRay(vNear, nHeading, fRange, walk.legs) < fRange;
-}
-
 bool AILightCycle::IsTrappedWalk(WalkState walk, float fStop, int nBranches, int* pnLegs, int* pnClosed) const
 {
 	while ((int)walk.legs.size() < kWalkMaxLegs)
@@ -977,10 +972,8 @@ bool AILightCycle::IsTrappedWalk(WalkState walk, float fStop, int nBranches, int
 		leg.vTo = walk.vPos + GetDir(walk.nDir) * LTMAX(fDist - fStop, 0.0f);
 		walk.legs.push_back(leg);
 		(*pnLegs)++;
-		// The rider turns somewhere between leg.vTo and the hit: a side is blocked if it is blocked at either end.
-		LTVector vNear = walk.vPos + GetDir(walk.nDir) * LTMAX(fDist - 0.25f * fStop, 0.0f);
-		bool bLeftBlocked = IsWalkSideBlocked(walk, leg.vTo, vNear, walk.nDir + 3, m_pType->fLeftSensorDist);
-		bool bRightBlocked = IsWalkSideBlocked(walk, leg.vTo, vNear, walk.nDir + 1, m_pType->fRightSensorDist);
+		bool bLeftBlocked = WalkRay(leg.vTo, walk.nDir + 3, m_pType->fLeftSensorDist, walk.legs) < m_pType->fLeftSensorDist;
+		bool bRightBlocked = WalkRay(leg.vTo, walk.nDir + 1, m_pType->fRightSensorDist, walk.legs) < m_pType->fRightSensorDist;
 		if (bLeftBlocked && bRightBlocked) return true;
 		if (!bLeftBlocked && !bRightBlocked)
 		{
