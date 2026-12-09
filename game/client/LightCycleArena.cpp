@@ -62,6 +62,8 @@ namespace
 	// Longer than the rides of the sandbox measures (lc-fight-*: 60 s), which thus measure the look-ahead alone.
 	const float	kHuntAfter		= 65.0f;
 	const float	kPowerupScoreLoss	= 150.0f;	// the way to a powerup can lose this much of the look-ahead score
+	// A turn back within this time of the last turn rides a step to the side (see kBackCost).
+	const float	kNoBackTime		= 0.5f;
 	const float	kDeathScore		= -100000.0f;	// the look-ahead score of a plan that crashes, plus 1000 a second before the crash
 	// The value of a powerup that a plan takes (the local cycle holds none): a shield is one more trail hit and a ram,
 	// a turbo or a missile a kill, a trail reset an escape. A turbo curse speeds the local cycle too, a force use makes
@@ -1336,7 +1338,7 @@ bool CLightCycleArena::Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, floa
 		Search(aStart, aFront, bTurnOk, fNow, search);
 		nBest = search.nMove;
 		bSearchForce = nBest != 0 && search.aDeath[0] >= 0.0f;
-		if (search.aScore[nBest] > kDeathScore + 1.0e4f) szWhy = "look-ahead";
+		if (search.aScore[nBest] > kDeathScore + 1.0e4f) szWhy = search.nRawMove != nBest ? "look-ahead: the turn rules" : "look-ahead";
 		else if (search.bRoute) szWhy = "look-ahead: each plan crashes, the route out";
 		else szWhy = search.bRide ? "look-ahead: each plan crashes, the longest ride" : "look-ahead: each plan crashes, the latest crash";
 	}
@@ -1474,7 +1476,8 @@ bool CLightCycleArena::Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, floa
 				search.aTerms[0][0], search.aTerms[0][1], search.aTerms[0][2], search.aTerms[0][3], search.aTerms[1][0], search.aTerms[1][1], search.aTerms[1][2], search.aTerms[1][3],
 				search.aTerms[2][0], search.aTerms[2][1], search.aTerms[2][2], search.aTerms[2][3], search.aPlanRide[0], search.aPlanRide[1], search.aPlanRide[2], search.fPlanRideMs, search.nRideCut);
 			sSearch += sz;
-			snprintf(sz, sizeof(sz), "\"fp\":[%d,%d,%d,%d],", m_nFineLower, m_aFineEnd[0], m_aFineEnd[1], m_aFineEnd[2]);
+			snprintf(sz, sizeof(sz), "\"fp\":[%d,%d,%d,%d],\"ru\":[%d,%d,%d],", m_nFineLower, m_aFineEnd[0], m_aFineEnd[1], m_aFineEnd[2],
+				search.nRawMove, search.nBackPlans, (int)search.bMargin);
 			sSearch += sz;
 			sSearch += "\"pr\":[";
 			for (int i = 0; i < search.nPredict; ++i)
@@ -1668,6 +1671,12 @@ namespace
 	// up to kRideCutCost: the own lanes of the next seconds close the region.
 	const float	kRideShort		= 2.0f;
 	const float	kRideCutCost	= 1000.0f;
+	// A living plan that turns back within kNoBackTime of a turn (the last turn of the cycle, or the first turn of the plan)
+	// loses kBackCost: the cycle rides a step to the side, and the step gains near nothing. A turn now must score
+	// kTurnMargin more than the best plan of the straight move, unless that plan makes the same turn within kNoBackTime. Plans that kill
+	// keep their score.
+	const float	kBackCost		= 600.0f;
+	const float	kTurnMargin		= 75.0f;
 	const int	s_aRideDI[4]	= { 1, 0, -1, 0 };
 	const int	s_aRideDK[4]	= { 0, 1, 0, -1 };
 	// Hug plans: ride on, then turn kHugDist before the trail of another cycle ahead (nTurnStep kHugTurn), so the
@@ -3148,6 +3157,9 @@ void CLightCycleArena::Search(std::vector<SimCycle>& aStart, const float aFront[
 	result.bRide = false;
 	result.fPlanRideMs = 0.0f;
 	result.nRideCut = 0;
+	result.nRawMove = -1;
+	result.nBackPlans = 0;
+	result.bMargin = false;
 	for (int m = 0; m < 3; ++m)
 	{
 		result.aPlanRide[m] = -1.0f;
@@ -3303,6 +3315,27 @@ void CLightCycleArena::Search(std::vector<SimCycle>& aStart, const float aFront[
 		cand.plan.fKillValue = fMean;
 		cand.nKillRuns = nKillRuns;
 	}
+	std::vector<float> aRule(aCand.size(), 0.0f);
+	{
+		const int nLastSide = m_aTurns.empty() ? 0 : m_aTurns.back().nDir;
+		const float fSinceTurn = m_aTurns.empty() ? kNever : fNow - m_aTurns.back().fTime;
+		for (size_t i = 0; i < aCand.size(); ++i)
+		{
+			const Candidate& cand = aCand[i];
+			if (cand.plan.fDeath >= 0.0f || cand.plan.nKillRider >= 0) continue;
+			const int nSide1 = cand.nMove == 0 ? 0 : (cand.nMove == 1 ? -1 : 1);
+			const bool bSecond = cand.nTurnStep >= 0 && cand.nTurnStep != kHugTurn && cand.nSecond != 0;
+			const int nSide2 = bSecond ? (cand.nSecond == 1 ? -1 : 1) : 0;
+			const float fSecond = bSecond ? (float)cand.nTurnStep * kSimStep : kNever;
+			const bool bBack = (nSide1 != 0 && nSide1 == -nLastSide && fSinceTurn < kNoBackTime)
+				|| (nSide1 != 0 && nSide2 == -nSide1 && fSecond < kNoBackTime)
+				|| (nSide1 == 0 && nSide2 != 0 && nSide2 == -nLastSide && fSinceTurn + fSecond < kNoBackTime);
+			if (!bBack) continue;
+			aRule[i] += kBackCost;
+			++result.nBackPlans;
+		}
+		for (size_t i = 0; i < aCand.size(); ++i) aCand[i].plan.fScore -= aRule[i];
+	}
 	// Each plan crashes: a turn costs speed, and a new turn each decision turns the cycle in circles. A turn now must
 	// crash kEmergencyKeep later than the straight move, and a turn that continues a run of turns kEmergencyRun later.
 	// The run cost counts here too, as crash time: without it the cycle turns to one side again and again (an inward spiral).
@@ -3353,6 +3386,23 @@ void CLightCycleArena::Search(std::vector<SimCycle>& aStart, const float aFront[
 			for (size_t i = 0; i < aCand.size(); ++i) if (aCand[i].nMove == m) aCand[i].plan.fScore -= fCut;
 		}
 		result.fPlanRideMs = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - tRide).count();
+		int nStraight = -1;
+		for (size_t i = 0; i < aCand.size(); ++i)
+			if (aCand[i].nMove == 0 && aCand[i].plan.fDeath < 0.0f && (nStraight < 0 || aCand[i].plan.fScore > aCand[nStraight].plan.fScore)) nStraight = (int)i;
+		if (nStraight >= 0)
+		{
+			const Candidate& on = aCand[nStraight];
+			const bool bTurnsSoon = on.nTurnStep >= 0 && on.nTurnStep != kHugTurn && on.nSecond != 0 && (float)on.nTurnStep * kSimStep <= kNoBackTime;
+			for (size_t i = 0; i < aCand.size(); ++i)
+			{
+				Candidate& cand = aCand[i];
+				if (cand.nMove == 0 || cand.plan.fDeath >= 0.0f || cand.plan.nKillRider >= 0) continue;
+				if (bTurnsSoon && on.nSecond == cand.nMove) continue;
+				cand.plan.fScore -= kTurnMargin;
+				aRule[i] += kTurnMargin;
+				result.bMargin = true;
+			}
+		}
 	}
 	m_route.bDone = false;
 	m_ride.bDone = false;
@@ -3388,12 +3438,17 @@ void CLightCycleArena::Search(std::vector<SimCycle>& aStart, const float aFront[
 			}
 		}
 	}
-	float fBest = -1.0e9f;
+	float fBest = -1.0e9f, fRawBest = -1.0e9f;
 	int nBest = -1;
 	for (size_t i = 0; i < aCand.size(); ++i)
 	{
 		const Candidate& cand = aCand[i];
 		const int m = cand.nMove;
+		if (cand.plan.fScore + aRule[i] > fRawBest)
+		{
+			fRawBest = cand.plan.fScore + aRule[i];
+			result.nRawMove = m;
+		}
 		if (cand.plan.fScore > result.aScore[m])
 		{
 			result.aScore[m] = cand.plan.fScore;

@@ -214,6 +214,9 @@ class CLightCycleArena
 			float	aPlanRide[3];	// the best living plan of each first move: the ride after its end in seconds (PlanRide, -1: none)
 			float	fPlanRideMs;
 			int		nRideCut;		// the moves whose plans lose points for a short ride after the end (bits)
+			int		nRawMove;		// the first move of the best plan without the turn rules (kBackCost, kTurnMargin)
+			int		nBackPlans;		// the plans that lose kBackCost
+			bool	bMargin;		// kTurnMargin applies to the turns now
 		};
 		// Each plan crashes: a drivable route out of the lanes (RouteOut). Cells of kRouteCell in a window around the cycle:
 		// a cell is closed by the walls of the grid, the exact trails and the road of each rider for kRouteRiderTime. A cell
