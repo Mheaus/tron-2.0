@@ -210,6 +210,8 @@ void CLightCycleArena::Reset()
 	m_bHoldMissile = false;
 	m_nMissileHeading = -1;
 	m_bFastLogged = false;
+	m_fTurnWait = 0.0f;
+	m_fTurnGap = 0.0f;
 	m_fMissileEnd = 0.0f;
 	m_szMissileWhy = "";
 	m_fMissileSpeed = 9000.0f;
@@ -640,9 +642,11 @@ bool CLightCycleArena::WorldFree(int nCell, int nHeading, float fDist) const
 	return true;
 }
 
-bool CLightCycleArena::Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, int& nTurn, std::string& sWhy)
+bool CLightCycleArena::Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, float fTurnWait, float fTurnGap, int& nTurn, std::string& sWhy)
 {
 	nTurn = 0;
+	m_fTurnWait = fTurnWait;
+	m_fTurnGap = fTurnGap;
 	float fNow = g_pLTClient->GetTime();
 	const float fFrame = m_fLastFrame >= 0.0f && fNow > m_fLastFrame ? LTMIN(fNow - m_fLastFrame, 0.1f) : 0.0f;
 	m_fLastFrame = fNow;
@@ -1532,6 +1536,12 @@ void CLightCycleArena::MoveMissile(std::vector<SimCycle>& aSim, float fNow)
 	if (fWall >= 0.0f) m.bOn = false;
 }
 
+int CLightCycleArena::MinSecondStep(int nMove) const
+{
+	const float fWait = nMove != 0 ? m_fTurnGap : m_fTurnWait;
+	return (int)ceilf(fWait / kSimStep - 0.001f);
+}
+
 void CLightCycleArena::FireCommittedTurn(CLightCycleClientMgr& cycleMgr, float fNow, float fFrame, bool bTurnOk, const LTVector& vPos, int& nTurn, std::string& sWhy)
 {
 	if (!m_commit.bOn || !bTurnOk) return;
@@ -1893,6 +1903,9 @@ bool CLightCycleArena::SimulatePlan(std::vector<SimCycle>& aSim, int nMove, int 
 	plan.nPowerup = -1;
 	plan.fMinRider = 1.0e9f;
 	plan.bShieldSpent = false;
+	// The cycle cannot turn again before the turn gap: a second turn comes at its step or after the gap.
+	const int nMinStep = MinSecondStep(nMove);
+	if (nTurnStep >= 0 && nTurnStep != kHugTurn && nTurnStep < nMinStep) nTurnStep = nMinStep;
 	plan.fTurnTime = nTurnStep >= 0 && nTurnStep < kSimSteps && nSecondMove != 0 ? (float)nTurnStep * kSimStep : -1.0f;
 	plan.fAddValue = 0.0f;
 	bool aTaken[16];
@@ -1933,7 +1946,7 @@ bool CLightCycleArena::SimulatePlan(std::vector<SimCycle>& aSim, int nMove, int 
 	{
 		const float fNow = (float)(nStep + 1) * kSimStep;
 		if (m_simMissile.bOn) MoveMissile(aSim, fNow);
-		if (nTurnStep == kHugTurn && nSecondMove != 0 && plan.fTurnTime < 0.0f)
+		if (nTurnStep == kHugTurn && nSecondMove != 0 && plan.fTurnTime < 0.0f && nStep >= nMinStep)
 		{
 			// The hug turn: at kHugDist before the trail of another cycle ahead, so the cycle rides along it near.
 			const float fStep = bot.fSpeed * kSimStep;
@@ -2301,13 +2314,16 @@ void CLightCycleArena::Search(std::vector<SimCycle>& aStart, const float aFront[
 		result.aDeath[m] = -1.0f;
 		if (aFront[m] < 16.0f) continue;
 		const int nTurnPlans = (int)(sizeof(kTurnSteps) / sizeof(kTurnSteps[0]));
+		const int nMinStep = MinSecondStep(m);
 		for (int k = -1; k < nTurnPlans; ++k)
 		{
+			// The steps before the turn gap give one plan at the first step that the gap allows.
+			if (k >= 0 && k + 1 < nTurnPlans && kTurnSteps[k + 1] <= nMinStep) continue;
 			for (int nSecond = (k < 0 ? 0 : 1); nSecond <= (k < 0 ? 0 : 2); ++nSecond)
 			{
 				Candidate cand;
 				cand.nMove = m;
-				cand.nTurnStep = k < 0 ? -1 : kTurnSteps[k];
+				cand.nTurnStep = k < 0 ? -1 : LTMAX(kTurnSteps[k], nMinStep);
 				cand.nSecond = nSecond;
 				cand.bCommit = false;
 				cand.nKillRuns = -1;

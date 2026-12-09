@@ -55,8 +55,9 @@ class CLightCycleArena
 		void	Reset();
 
 		// One frame of the ride. Returns -1 (turn left), 0 or 1 (turn right). bTurnOk: the time since the last turn
-		// allows a turn that is not forced. Returns false while the grid is not ready: the caller steers.
-		bool	Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, int& nTurn, std::string& sWhy);
+		// allows a turn that is not forced; fTurnWait: the time until it does; fTurnGap: the time between two turns that
+		// are not forced. Returns false while the grid is not ready: the caller steers.
+		bool	Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, float fTurnWait, float fTurnGap, int& nTurn, std::string& sWhy);
 
 		struct Segment
 		{
@@ -318,6 +319,8 @@ class CLightCycleArena
 		// crosses (a gap of LIGHTCYCLE_SEVER_GAP to each side, CLightCycleMgr::SeverTrail). CastAxis rides through the cuts.
 		bool	m_bHoldMissile;
 		bool	m_bFastLogged;
+		float	m_fTurnWait, m_fTurnGap;	// the turn gap of the caller (Update): a second turn of a plan comes no earlier
+		int		MinSecondStep(int nMove) const;
 		int		m_nMissileHeading;	// a shot that waits for the cycle to turn to this heading (-1: none)
 		float	m_fMissileEnd;
 		const char*	m_szMissileWhy;

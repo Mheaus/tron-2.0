@@ -139,8 +139,8 @@ void CLightCycleAutopilot::Update(CLightCycleClientMgr& cycleMgr)
 	{
 		int nTurn = 0;
 		std::string sWhy;
-		bool bTurnOk = m_fLastTurnTime < 0.0f || fNow - m_fLastTurnTime >= kMinTurnGap;
-		if (m_Arena.Update(cycleMgr, bTurnOk, nTurn, sWhy))
+		const float fTurnWait = m_fLastTurnTime < 0.0f ? 0.0f : LTMAX(kMinTurnGap - (fNow - m_fLastTurnTime), 0.0f);
+		if (m_Arena.Update(cycleMgr, fTurnWait <= 0.0f, fTurnWait, kMinTurnGap, nTurn, sWhy))
 		{
 			if (nTurn) Turn(cycleMgr, nTurn > 0, sWhy.c_str());
 			return;
