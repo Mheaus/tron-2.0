@@ -23,6 +23,7 @@ namespace
 	const float	kWallHigh		= 64.0f;
 	const float	kFloorBand		= 64.0f;	// a floor this far from the start floor is the arena floor
 	const float	kDecisionGap	= 0.05f;
+	const float	kNearTurnTime	= 0.2f;
 	const float	kMissileWait	= 0.1f;		// the time for the turn of a plan before its shot
 	const float	kSpeedSlack		= 100.0f;
 	// A turbo held this long with no kill or escape for it: use it on a long free road. A held turbo blocks the slot.
@@ -1277,7 +1278,10 @@ bool CLightCycleArena::Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, int&
 	const bool bKillPlan = search.bDone && search.nKillRider >= 0 && nBest == search.nMove && (nBest == 0 || bTurnNow) && search.fTurnAt > fNow;
 	// Keep a hug plan: its turn comes when the trail ahead is kHugDist away.
 	const bool bHugPlan = search.bDone && search.bHug && search.nMove == 0 && nBest == 0;
-	if (bKillPlan || bHugPlan)
+	// Keep a second turn that comes before the next decisions can make it: the plan can need it next to a trail.
+	const bool bNearSecond = search.bDone && !search.bHug && search.nSecondMove != 0 && nBest == search.nMove && (nBest == 0 || bTurnNow)
+		&& search.fTurnAt > fNow && search.fTurnAt - fNow < kNearTurnTime;
+	if (bKillPlan || bHugPlan || bNearSecond)
 	{
 		if (bKillPlan && (!m_commit.bOn || m_commit.nRider != search.nKillRider))
 		{
@@ -1303,7 +1307,7 @@ bool CLightCycleArena::Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, int&
 		if (!bStrict) sWhy += " (a tight turn: no other move)";
 		RecordTurn(nTurn, vPos, fNow);
 	}
-	else if (m_commit.bOn && m_commit.bHug) FireCommittedTurn(cycleMgr, fNow, fFrame, bTurnOk, vPos, nTurn, sWhy);
+	else if (m_commit.bOn) FireCommittedTurn(cycleMgr, fNow, fFrame, bTurnOk, vPos, nTurn, sWhy);
 	m_nLastChoice = nBest;
 	return true;
 }
@@ -1551,21 +1555,22 @@ void CLightCycleArena::FireCommittedTurn(CLightCycleClientMgr& cycleMgr, float f
 	if (cycleMgr.SenseLocal(HeadingDir(nNew), kLongSense) >= LTMAX(fSpeedNow * kTurnRoadTime, 400.0f))
 	{
 		nTurn = m_commit.nSecondMove == 2 ? 1 : -1;
-		sWhy = m_commit.bHug ? "look-ahead: the hug turn along the trail ahead" : "look-ahead: the turn of the attack plan at its time";
+		sWhy = m_commit.bHug ? "look-ahead: the hug turn along the trail ahead" : (m_commit.nRider >= 0 ? "look-ahead: the turn of the attack plan at its time" : "look-ahead: the second turn of the plan at its time");
 		RecordTurn(nTurn, vPos, fNow);
 	}
-	else if (m_commit.bHug)
+	else if (m_commit.bHug || cycleMgr.SenseLocal(HeadingDir(nHeadingNow), kLongSense) < fSpeedNow * kDecisionGap * 2.0f)
 	{
-		// The trail ahead is kHugDist away: a hug that stops here crashes before the next decision.
+		// The trail ahead is near: a plan that stops here crashes before the next decision.
 		const int nOther = m_commit.nSecondMove == 1 ? (nHeadingNow + 3) & 3 : (nHeadingNow + 1) & 3;
 		const float fPlanned = cycleMgr.SenseLocal(HeadingDir(nNew), kLongSense), fOther = cycleMgr.SenseLocal(HeadingDir(nOther), kLongSense);
 		const bool bOther = fOther > fPlanned;
 		nTurn = (m_commit.nSecondMove == 2) != bOther ? 1 : -1;
-		sWhy = "look-ahead: the hug turn, to the side with the longer road";
+		sWhy = "look-ahead: the second turn of the plan, to the side with the longer road";
 		RecordTurn(nTurn, vPos, fNow);
-		g_pLTClient->CPrint("LTCYCLE arena: hug: the road along the trail is short (%.0f, other side %.0f), the cycle turns to the %s side", fPlanned, fOther, bOther ? "other" : "planned");
+		g_pLTClient->CPrint("LTCYCLE arena: %s: the road of the second turn is short (%.0f, other side %.0f) and the front is near, the cycle turns to the %s side", m_commit.bHug ? "hug" : "plan", fPlanned, fOther, bOther ? "other" : "planned");
 	}
-	else g_pLTClient->CPrint("LTCYCLE arena: attack rider %d: the road of the second turn is not free, the plan stops", m_commit.nRider);
+	else if (m_commit.nRider >= 0) g_pLTClient->CPrint("LTCYCLE arena: attack rider %d: the road of the second turn is not free, the plan stops", m_commit.nRider);
+	else g_pLTClient->CPrint("LTCYCLE arena: the road of the second turn of the plan is not free, the plan stops");
 }
 
 void CLightCycleArena::RiderSpeeds(uint8 nColorId, const LIGHTCYCLE_SPEEDS& local, SimCycle& c)
@@ -2324,7 +2329,7 @@ void CLightCycleArena::Search(std::vector<SimCycle>& aStart, const float aFront[
 		cand.nKillRuns = -1;
 		aCand.push_back(cand);
 	}
-	// The rest of the last committed plan (a kill or a hug): ride on, then its second turn.
+	// The rest of the last committed plan (a kill, a hug or a near second turn): ride on, then its second turn.
 	if (m_commit.bOn && m_commit.bHug && bHugAhead)
 	{
 		Candidate cand;
