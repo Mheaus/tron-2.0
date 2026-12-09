@@ -1414,7 +1414,7 @@ namespace
 	const float	kMissileGain	= 250.0f;
 	const int	kMissilePlans	= 6;
 	const float	kAddValue		= 0.4f;
-	const float	kChaseValue		= 200.0f;	// the points of a plan that ends at a rider, down to 0 at kChaseRange
+	const float	kChaseValue		= 400.0f;	// the points of a plan that ends at a rider, down to 0 at kChaseRange
 	const float	kChaseRange		= 6000.0f;
 
 	// The segment a-b against the segment s, which is 2 units longer at each end. t: the part of a-b to the cross.
