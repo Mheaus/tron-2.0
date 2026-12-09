@@ -64,6 +64,8 @@ namespace
 	const float	kPowerupScoreLoss	= 150.0f;	// the way to a powerup can lose this much of the look-ahead score
 	// A turn back within this time of the last turn rides a step to the side (see kBackCost).
 	const float	kNoBackTime		= 0.5f;
+	// The way to a powerup turns only if the turn reaches it this much sooner than the straight move.
+	const float	kPowerupTurnTime	= 0.3f;
 	const float	kDeathScore		= -100000.0f;	// the look-ahead score of a plan that crashes, plus 1000 a second before the crash
 	// The value of a powerup that a plan takes (the local cycle holds none): a shield is one more trail hit and a ram,
 	// a turbo or a missile a kill, a trail reset an escape. A turbo curse speeds the local cycle too, a force use makes
@@ -1371,7 +1373,8 @@ bool CLightCycleArena::Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, floa
 		std::vector<CLightCycleClientMgr::ArenaPowerup> aPowerups;
 		cycleMgr.GetShownPowerups(aPowerups);
 		const Move& best = aMoves[nBest];
-		float fFirst = kPowerupReach;
+		float fFirst = kPowerupReach, fFirstOn = kPowerupReach;
+		int nOnCell = -1;
 		for (size_t p = 0; p < aPowerups.size(); ++p)
 		{
 			const uint8 nShownType = aPowerups[p].nType < kLCPowerup_Count ? aPowerups[p].nType : (uint8)kLCPowerup_Random;
@@ -1383,9 +1386,15 @@ bool CLightCycleArena::Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, floa
 				const Move& mv = aMoves[m];
 				if (!mv.bValid || mv.fMargin < kSafeMargin) continue;
 				if (m != 0 && SameSideRun(m == 1 ? -1 : 1, fNow) >= kRunTurns) continue;
+				if (m != 0 && (m == 1 ? -1 : 1) == -m_nLastTurn && fNow - m_fLastTurnTime < kNoBackTime) continue;
 				if (mv.nMine - mv.nTheirs < best.nMine - best.nTheirs - best.nSpace / kPowerupCost) continue;
 				float fTime = m_aOwnTime[m][nCell];
 				if (search.bDone && (search.aDeath[m] >= 0.0f || search.aScore[m] < search.aScore[nBest] - kPowerupScoreLoss)) continue;
+				if (m == 0 && fTime < fFirstOn && fTime + kSafeMargin < m_aRiderTime[nCell])
+				{
+					fFirstOn = fTime;
+					nOnCell = nCell;
+				}
 				if (fTime < fFirst && fTime + kSafeMargin < m_aRiderTime[nCell])
 				{
 					fFirst = fTime;
@@ -1393,6 +1402,11 @@ bool CLightCycleArena::Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, floa
 					nPowerupCell = nCell;
 				}
 			}
+		}
+		if (nPowerupMove > 0 && nOnCell >= 0 && fFirstOn < fFirst + kPowerupTurnTime)
+		{
+			nPowerupMove = 0;
+			nPowerupCell = nOnCell;
 		}
 		if (nPowerupMove >= 0)
 		{
