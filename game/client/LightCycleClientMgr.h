@@ -51,6 +51,10 @@ class CLightCycleClientMgr
 		const LIGHTCYCLE_SPEEDS&	GetLocalSpeedValues() const { return m_Speed.GetValues(); }
 		// The local cycle is within MaxWallDist of a trail or a loose wall: the speed add of LightCycles.txt grows.
 		bool	IsLocalNearTrail() const { return m_bLocalNearTrail; }
+		// The trail add of the local cycle now, the speed that its last turns cut, and its gap to the nearest parallel trail (-1: none).
+		float	GetLocalWallAdd() const { return m_Speed.GetWallAdd(); }
+		float	GetLocalTurnSub() const { return m_Speed.GetTurnSub(); }
+		int		GetLocalWallGap() const { return m_nLocalWallGap; }
 		bool	IsLocalShield() const { return !m_bLocalCrashed && m_bLocalShield; }
 		bool	IsLocalTurbo() const { return !m_bLocalCrashed && m_Speed.IsTurbo(); }
 		// Retail OBJECT.LTO 0x100bd027 and 0x100bd0e7: the record flags bit 1 (Turbo) and bit 5 (Turbo Curse).
@@ -104,6 +108,7 @@ class CLightCycleClientMgr
 			bool		bShield;	// a rider that uses a shield: its body crashes the other cycle
 			float		fTrailMax;	// the length of the trail behind the cycle (0: no limit)
 			int			nWall;		// the index of its trail in aWalls, or -1
+			uint8		nColorId;
 		};
 		void	GetArenaInfo(std::vector<ArenaCycle>& aCycles, std::vector< std::vector<LTVector> >& aWalls) const;
 		struct ArenaPowerup

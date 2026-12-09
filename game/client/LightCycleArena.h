@@ -7,6 +7,7 @@
 #include <vector>
 
 class CLightCycleClientMgr;
+struct LIGHTCYCLE_SPEEDS;
 
 // LT_LC_TRACE=<file>: one JSON line per call (the time first), for the analysis of the fight mode.
 void LightCycleTrace(const char* szFormat, ...);
@@ -54,8 +55,9 @@ class CLightCycleArena
 		void	Reset();
 
 		// One frame of the ride. Returns -1 (turn left), 0 or 1 (turn right). bTurnOk: the time since the last turn
-		// allows a turn that is not forced. Returns false while the grid is not ready: the caller steers.
-		bool	Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, int& nTurn, std::string& sWhy);
+		// allows a turn that is not forced; fTurnWait: the time until it does; fTurnGap: the time between two turns that
+		// are not forced. Returns false while the grid is not ready: the caller steers.
+		bool	Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, float fTurnWait, float fTurnGap, int& nTurn, std::string& sWhy);
 
 		struct Segment
 		{
@@ -71,6 +73,17 @@ class CLightCycleArena
 			float		fSpeed;
 			int			nHeading;
 			bool		bSeen;
+			// The view of the rider (AILightCycle::LookAtPlayer): the player is in sight if no trail and no world wall
+			// cuts the line between the two cycles. Without sight the rider rides to the point of its last sighting.
+			bool		bSight;
+			bool		bSeenOnce;
+			float		fSeenX, fSeenZ;
+			// AILightCycle state 3: the trail of the player was beside the rider (-1 left, 1 right, 0 no), at this point.
+			int			nAlong;
+			float		fAlongX, fAlongZ;
+			int			nViewHeading;
+			bool		bModelLogged;
+			bool		bOffGrid;
 		};
 
 		int		CellAt(float x, float z) const;
@@ -98,6 +111,8 @@ class CLightCycleArena
 			bool	bAllCrash;		// each plan of the look-ahead crashes
 			bool	bTurbo;			// the look-ahead wants the turbo now
 			const char*	szTurboWhy;
+			bool	bMissile;		// the look-ahead wants the missile now
+			const char*	szMissileWhy;
 			bool	bMissileLine;	// a rider will be on the line of a missile
 			bool	bRiderBeside;	// a rider rides beside the cycle (a trail spike)
 			float	fHeld;			// the time since the pickup
@@ -117,10 +132,26 @@ class CLightCycleArena
 			float	fSpeed, fMaxSpeed;
 			float	fCornerX, fCornerZ;
 			int		nLastSide;	// the side of the last turn: -1 left, 1 right, 0 not known
-			float	fAdd;		// the speed add near a trail (LightCycles.txt MaxExternalSpeedAdd), in the speed
+			// The speed (CLightCycleSpeed): max(fMin, fBase + fAdd - fTurnSub). fAdd is the trail add: it grows at the
+			// wall rate (WallRate of the gap to a parallel trail) x fWallUp up to fAddMax, and falls at fAddDown away from
+			// trails. A turn adds fLoss x (speed - fMin) to fTurnSub, which comes back at fRecover: with bAccel (the
+			// local cycle holds the accelerator) plus the wall rate x fWallUp, else at the wall rate alone near a trail.
+			float	fAdd;
 			float	fAddMax;
-			float	fAccel;		// the local cycle: its speed comes back at this rate (a turbo: TurboAccelRate)
-			bool	bNear;		// within MaxWallDist of a trail at this step
+			float	fBase, fMin, fLoss, fTurnSub, fRecover, fWallUp, fAddDown;
+			bool	bAccel;
+			float	fHalfWidth;	// the half width of the cycle for the wall gap
+			bool	bNear;		// a trail within MaxWallDist at this step
+			float	fWallRate;
+			// Riders: the view and the state 3 of AILightCycle (see Rider), and the time without sight in the plan.
+			bool	bSight;
+			float	fSeenX, fSeenZ;
+			int		nAlong;
+			float	fAlongX, fAlongZ;
+			float	fBlind;
+			// A rider on a cell that is not free floor of the grid, or closed ahead and behind (a part that the grid does not
+			// hold): it rides on in the plans, with no crash and no decision.
+			bool	bOffGrid;
 			float	fKillTime;	// the time of its crash in the plan, or -1
 			bool	bDead;
 			bool	bShield;
@@ -149,12 +180,34 @@ class CLightCycleArena
 			bool	bShieldSpent;	// the best plan breaks a trail with the shield
 			bool	bTurbo;			// the best plan needs the turbo now (a held turbo makes a kill or an escape)
 			const char*	szTurboWhy;
+			bool	bMissile;		// the best plan fires the held missile (a kill, or a cut through the trail ahead)
+			const char*	szMissileWhy;
+			int		nMissileHeading;	// the heading of the shot: after the first turn of the plan if it turns
 			bool	bSealable;
 			int		nPredict;
+			bool	bHug;			// the best plan is a hug plan with its turn in the horizon (fTurnAt)
 		};
 		void	BuildSegments(const std::vector< std::vector<LTVector> >& aWalls);
 		// With bSkipOwn, the trail of the local cycle (m_nOwnWall and the path of aSim[0]) is not a hit.
-		float	CastAxis(float x, float z, int nHeading, float fDist, const std::vector<SimCycle>& aSim, bool bEdges, bool bSkipOwn = false) const;
+		// With pbPlayer, it tells if the nearest hit is the trail of the local cycle.
+		float	CastAxis(float x, float z, int nHeading, float fDist, const std::vector<SimCycle>& aSim, bool bEdges, bool bSkipOwn = false, bool* pbPlayer = LTNULL) const;
+		// The line of sight of a rider (AILightCycle::LookAtPlayer): no trail and no wall of the grid cuts the segment.
+		bool	SightClear(float x0, float z0, float x1, float z1, const std::vector<SimCycle>& aSim) const;
+		// The wall rate of a cycle: CLightCycleSpeed::WallRate of the gap between its side and the nearest trail beside it.
+		float	SideWallRate(const SimCycle& c, const std::vector<SimCycle>& aSim) const;
+		// The free distance along a heading to a wall of the grid (no trail), up to fDist; -1 if none.
+		float	WorldAxis(float x, float z, int nHeading, float fDist) const;
+		// A hit at (x, z) is in a cut of a missile of the plan.
+		bool	InCut(float x, float z) const;
+		// One step of the missile of a plan: the rider bodies, the world, the trail cuts.
+		void	MoveMissile(std::vector<SimCycle>& aSim, float fNow);
+		// The speed values of a rider from its color and the difficulty (AILightCycle::GetBaseSpeed).
+		void	RiderSpeeds(uint8 nColorId, const LIGHTCYCLE_SPEEDS& local, SimCycle& c);
+		// The view and the state 3 of a rider at this decision, for the start of the plans.
+		void	TrackRiderView(Rider& r, const SimCycle& c, const SimCycle& bot, const std::vector<SimCycle>& aNone);
+		// The second turn of the committed plan, between two decisions: at its time, or for a hug plan at kHugDist before the trail.
+		void	FireCommittedTurn(CLightCycleClientMgr& cycleMgr, float fNow, float fFrame, bool bTurnOk, const LTVector& vPos, int& nTurn, std::string& sWhy);
+		void	FirePendingMissile(CLightCycleClientMgr& cycleMgr, float fNow);
 		struct PlanResult
 		{
 			float	fScore;
@@ -165,6 +218,8 @@ class CLightCycleArena
 			int		nPowerup;	// the index in m_aSimPowerups that the local cycle takes first (-1: none)
 			float	fMinRider;	// the least distance of the local cycle to a rider
 			bool	bShieldSpent;
+			float	fTurnTime;	// the time of the second turn in the plan (-1: none)
+			float	fAddValue;	// the part of fScore that the trail add at the end gives
 		};
 		bool	SimulatePlan(std::vector<SimCycle>& aSim, int nMove, int nTurnStep, int nSecondMove, const float aFront[3], PlanResult& plan, float aPredict[8][3], int& nPredict);
 		float	ScoreEnd(const std::vector<SimCycle>& aSim, int& nPocket, bool& bSealable);
@@ -245,6 +300,7 @@ class CLightCycleArena
 			float	fTurnTime;
 			int		nSecondMove;
 			int		nRider;
+			bool	bHug;		// the second turn comes at kHugDist before the trail ahead, not at fTurnTime
 		};
 		Commit	m_commit;
 		// The attacks of this game process (not reset for each ride): an attack is a hit if its rider crashes before
@@ -258,6 +314,26 @@ class CLightCycleArena
 		float	m_fAddUp, m_fAddDown, m_fNearDist;	// the trail add: its rates and the distance (LightCycles.txt)
 		float	m_fTurboMax, m_fTurboAccel;
 		bool	m_bHoldTurbo;
+		// A held missile: the plans can fire it now. In a plan the missile flies MissileSpeed along the heading of the
+		// fire, crashes the first rider whose body box it crosses, ends at a world wall, and cuts each trail that it
+		// crosses (a gap of LIGHTCYCLE_SEVER_GAP to each side, CLightCycleMgr::SeverTrail). CastAxis rides through the cuts.
+		bool	m_bHoldMissile;
+		bool	m_bFastLogged;
+		float	m_fTurnWait, m_fTurnGap;	// the turn gap of the caller (Update): a second turn of a plan comes no earlier
+		int		MinSecondStep(int nMove) const;
+		int		m_nMissileHeading;	// a shot that waits for the cycle to turn to this heading (-1: none)
+		float	m_fMissileEnd;
+		const char*	m_szMissileWhy;
+		float	m_fMissileSpeed;
+		struct SimMissile
+		{
+			bool	bOn;
+			float	x, z;
+			int		nHeading;
+			int		nVictim;	// the rider that the missile hit (-1: none)
+		};
+		SimMissile	m_simMissile;
+		std::vector<Segment>	m_aCuts;	// x0, z0: the cut point
 		struct SimPowerup
 		{
 			float	x, z;
@@ -277,6 +353,7 @@ class CLightCycleArena
 		float	m_fCalmStart;
 		int		m_nLastRiders;
 		float	m_fMaxSpeed;
+		bool	m_bColorWarned;
 };
 
 #endif

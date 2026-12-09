@@ -46,6 +46,8 @@ class CLightCycleSpeed
 		bool	IsTurboCursed() const { return m_fCurseLeft > 0.0f; }
 
 		float	GetSpeed() const { return m_fSpeed; }
+		float	GetWallAdd() const { return m_fWallAdd; }
+		float	GetTurnSub() const { return m_fTurnSub; }
 
 	private :
 
