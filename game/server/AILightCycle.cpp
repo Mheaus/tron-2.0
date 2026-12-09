@@ -208,7 +208,6 @@ AILightCycle::AILightCycle() : GameBase(OT_MODEL)
 	m_nSide = -1;
 	m_vSavedPos.Init();
 	m_vLastSeen.Init();
-	m_fLastSeenDist = FLT_MAX;
 	m_bSeenOnce = false;
 	m_fHalfLength = 1.0f;
 	m_fHalfWidth = 1.0f;
@@ -658,10 +657,10 @@ void AILightCycle::LookAtPlayer(PlayerView& view)
 	float fDist;
 	if (!m_bSeenOnce)
 	{
-		// Before the first sighting retail reads stack values that it never set. Use the true player point.
+		// Retail sets the point of the last sighting only at a sighting: before the first one it reads a member that
+		// it never set. Use the true player point.
 		m_bSeenOnce = true;
 		m_vLastSeen = vTo;
-		m_fLastSeenDist = Dist2D(vFrom, vTo);
 		if (s_bDebug)
 		{
 			g_pLTServer->CPrint("LTCYCLE ai %s: no sighting yet, the player point is the true position", GetObjectName(m_hObject));
@@ -669,9 +668,10 @@ void AILightCycle::LookAtPlayer(PlayerView& view)
 	}
 	if (IsSegmentBlocked(vFrom, vTo, &vHit, &fDist))
 	{
-		// Retail 0x100034c0 leaves the player point and distance as they were: the values of the last sighting.
-		view.vPoint = m_vLastSeen;
-		view.fDist = m_fLastSeenDist;
+		// Retail 0x10003640 gives the nearest point that blocks the line and its distance; the rules then read them as
+		// the player point and distance.
+		view.vPoint = vHit;
+		view.fDist = fDist;
 	}
 	else
 	{
@@ -679,7 +679,6 @@ void AILightCycle::LookAtPlayer(PlayerView& view)
 		view.vPoint = vTo;
 		view.fDist = Dist2D(vFrom, vTo);
 		m_vLastSeen = vTo;
-		m_fLastSeenDist = view.fDist;
 	}
 
 	if (!view.bInSight && m_pType && Dist2D(m_vLastSeen, vPos) < m_pType->fPlayerNoticeDist)

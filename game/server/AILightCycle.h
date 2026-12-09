@@ -137,8 +137,7 @@ class AILightCycle : public GameBase, public ILightCycleRider
 		bool				m_bPrevInSight;
 		int					m_nSide;			// retail +0x80: 1 right, 3 left, -1 none
 		LTVector			m_vSavedPos;
-		LTVector			m_vLastSeen;
-		float				m_fLastSeenDist;	// retail keeps the player point and distance of the last sighting
+		LTVector			m_vLastSeen;		// retail +0x9c: the player point of the last sighting
 		bool				m_bSeenOnce;
 		float				m_fHalfLength;		// retail: z of the object dims at AddCyclist
 		float				m_fHalfWidth;		// retail: x of the object dims at AddCyclist
