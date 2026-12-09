@@ -193,6 +193,10 @@ void CLightCycleArena::Reset()
 	m_vLastTurn.Init();
 	m_aTurns.clear();
 	m_route.bDone = false;
+	m_ride.bDone = false;
+	m_nRideStamp = m_nRideSeenStamp = 0;
+	m_aRideMine.clear();
+	m_aRideSeen.clear();
 	m_nRouteW = m_nRouteI0 = m_nRouteK0 = m_nRouteG = 0;
 	m_nFineI0 = m_nFineK0 = m_nFineStamp = m_nFineLower = m_aFineEnd[0] = m_aFineEnd[1] = m_aFineEnd[2] = 0;
 	m_aFineBlock.clear();
@@ -1333,12 +1337,13 @@ bool CLightCycleArena::Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, floa
 		nBest = search.nMove;
 		bSearchForce = nBest != 0 && search.aDeath[0] >= 0.0f;
 		if (search.aScore[nBest] > kDeathScore + 1.0e4f) szWhy = "look-ahead";
-		else szWhy = search.bRoute ? "look-ahead: each plan crashes, the route out" : "look-ahead: each plan crashes, the latest crash";
+		else if (search.bRoute) szWhy = "look-ahead: each plan crashes, the route out";
+		else szWhy = search.bRide ? "look-ahead: each plan crashes, the longest ride" : "look-ahead: each plan crashes, the latest crash";
 	}
 	const bool bAllCrash = search.bDone && search.aScore[search.nMove] <= kDeathScore + 1.0e4f;
 	// Each plan crashes: no second turn within the turn gap while the front has a turn gap of ride. Turns 0.05 s apart make
-	// lanes narrower than the grid, and the cycle zig-zags into a dead end.
-	if (bAllCrash && nBest != 0 && !bTurnOk && aMoves[0].fFront >= fSpeed * fTurnGap)
+	// lanes narrower than the grid, and the cycle zig-zags into a dead end. A turn that rides much longer (RideOut) does not wait.
+	if (bAllCrash && nBest != 0 && !bTurnOk && aMoves[0].fFront >= fSpeed * fTurnGap && !search.bRide)
 	{
 		nBest = 0;
 		szWhy = "look-ahead: each plan crashes, the turn waits for the turn gap";
@@ -1460,6 +1465,15 @@ bool CLightCycleArena::Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, floa
 					m_route.nMove, m_route.nStates, m_route.fMs, (int)search.bRoute);
 				sSearch += sz;
 			}
+			if (m_ride.bDone)
+			{
+				snprintf(sz, sizeof(sz), "\"rd\":[%.1f,%.1f,%.1f,%d,%.2f,%d],", m_ride.aSec[0], m_ride.aSec[1], m_ride.aSec[2], m_ride.nMove, m_ride.fMs, (int)search.bRide);
+				sSearch += sz;
+			}
+			snprintf(sz, sizeof(sz), "\"tm\":[[%.0f,%.0f,%.0f,%.2f],[%.0f,%.0f,%.0f,%.2f],[%.0f,%.0f,%.0f,%.2f]],\"prd\":[%.1f,%.1f,%.1f,%.2f,%d],",
+				search.aTerms[0][0], search.aTerms[0][1], search.aTerms[0][2], search.aTerms[0][3], search.aTerms[1][0], search.aTerms[1][1], search.aTerms[1][2], search.aTerms[1][3],
+				search.aTerms[2][0], search.aTerms[2][1], search.aTerms[2][2], search.aTerms[2][3], search.aPlanRide[0], search.aPlanRide[1], search.aPlanRide[2], search.fPlanRideMs, search.nRideCut);
+			sSearch += sz;
 			snprintf(sz, sizeof(sz), "\"fp\":[%d,%d,%d,%d],", m_nFineLower, m_aFineEnd[0], m_aFineEnd[1], m_aFineEnd[2]);
 			sSearch += sz;
 			sSearch += "\"pr\":[";
@@ -1496,9 +1510,9 @@ bool CLightCycleArena::Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, floa
 	// Keep a hug plan: its turn comes when the trail ahead is kHugDist away.
 	const bool bHugPlan = search.bDone && search.bHug && search.nMove == 0 && nBest == 0;
 	// Keep a second turn that comes before the next decisions can make it: the plan can need it next to a trail.
-	// Not when each plan crashes and a route out ranks the moves: the next decisions follow the route, not the plan.
+	// Not when each plan crashes and a route out or a ride ranks the moves: the next decisions follow them, not the plan.
 	const bool bNearSecond = search.bDone && !search.bHug && search.nSecondMove != 0 && nBest == search.nMove && (nBest == 0 || bTurnNow)
-		&& search.fTurnAt > fNow && search.fTurnAt - fNow < kNearTurnTime && !(bAllCrash && search.bRoute);
+		&& search.fTurnAt > fNow && search.fTurnAt - fNow < kNearTurnTime && !(bAllCrash && (search.bRoute || search.bRide));
 	if (bKillPlan || bHugPlan || bNearSecond)
 	{
 		if (bKillPlan && (!m_commit.bOn || m_commit.nRider != search.nKillRider))
@@ -1607,7 +1621,7 @@ namespace
 	const int	kTurboPlans		= 4;
 	const float	kRiderBodyAlong	= 76.6f * 2.0f;
 	const float	kRiderBodyAcross	= 16.0f * 2.0f;
-	const float	kTurnCost		= 15.0f;
+	const float	kTurnCost		= 40.0f;
 	const float	kNearDist		= 300.0f;
 	const float	kNearCost		= 4.0f;
 	const float	kHitEps			= 0.5f;
@@ -1640,6 +1654,22 @@ namespace
 	// less than kFineTime of ride (a lane of kCell) scores only that region.
 	const int	kFineHalf		= 256;
 	const float	kFineTime		= 8.0f;
+	// RideOut: a ride of at most kRideTime. When each plan crashes, the move of the longest ride wins if it rides kRideMargin
+	// longer than the move that the plans choose, and no route out ranks the moves.
+	const float	kRideTime		= 10.0f;
+	const float	kRideMargin		= 1.0f;
+	// The end of a plan: up to kOpenNearValue for the free part of the cells within kOpenNear (in kRouteCell), and up to
+	// kOpenFarValue within kOpenFar. The end space (kSpaceCap) is the same in a wide region and in a long lane; this is not.
+	const int	kOpenNear		= 16;
+	const int	kOpenFar		= 48;
+	const float	kOpenNearValue	= 150.0f;
+	const float	kOpenFarValue	= 250.0f;
+	// A living plan whose ride after its end (PlanRide) is kRideShort shorter than the ride of another living move loses
+	// up to kRideCutCost: the own lanes of the next seconds close the region.
+	const float	kRideShort		= 2.0f;
+	const float	kRideCutCost	= 1000.0f;
+	const int	s_aRideDI[4]	= { 1, 0, -1, 0 };
+	const int	s_aRideDK[4]	= { 0, 1, 0, -1 };
 	// Hug plans: ride on, then turn kHugDist before the trail of another cycle ahead (nTurnStep kHugTurn), so the
 	// cycle rides along that trail with a small gap (the wall rate falls with the gap). kAddValue: points for each unit
 	// of trail add at the end of a plan.
@@ -2252,6 +2282,7 @@ bool CLightCycleArena::SimulatePlan(std::vector<SimCycle>& aSim, int nMove, int 
 	if (nTurnStep >= 0 && nTurnStep != kHugTurn && nTurnStep < nMinStep) nTurnStep = nMinStep;
 	plan.fTurnTime = nTurnStep >= 0 && nTurnStep < kSimSteps && nSecondMove != 0 ? (float)nTurnStep * kSimStep : -1.0f;
 	plan.fAddValue = 0.0f;
+	plan.fSpace = plan.fChase = plan.fEdge = plan.fOpen = 0.0f;
 	bool aTaken[16];
 	const int nPowerups = LTMIN((int)m_aSimPowerups.size(), 16);
 	for (int p = 0; p < nPowerups; ++p) aTaken[p] = false;
@@ -2618,7 +2649,13 @@ bool CLightCycleArena::SimulatePlan(std::vector<SimCycle>& aSim, int nMove, int 
 		fChase = LTMAX(fChase, kChaseValue * ChaseWeight(CruiseSpeed(r) / LTMAX(CruiseSpeed(bot), 100.0f)) * LTMAX(1.0f - fDist / kChaseRange, 0.0f));
 	}
 	const float fPowerup = plan.nPowerup >= 0 ? m_aSimPowerups[plan.nPowerup].fValue : 0.0f;
-	plan.fScore = ScoreEnd(aSim, m_nPlanPocket, m_bPlanSealable) + plan.fKillValue + fPowerup + plan.fAddValue + fChase - (plan.bShieldSpent ? kShieldSpend : 0.0f)
+	plan.fSpace = ScoreEnd(aSim, m_nPlanPocket, m_bPlanSealable);
+	plan.fChase = fChase;
+	plan.fEdge = fEdge;
+	const float fOpenNear = OpenPart(bot.x, bot.z, kOpenNear), fOpenFar = OpenPart(bot.x, bot.z, kOpenFar);
+	plan.fOpen = 0.5f * (fOpenNear + fOpenFar);
+	plan.fScore = plan.fSpace + plan.fKillValue + fPowerup + plan.fAddValue + fChase - (plan.bShieldSpent ? kShieldSpend : 0.0f)
+		+ kOpenNearValue * fOpenNear + kOpenFarValue * fOpenFar
 		- kTurnCost * (float)nTurns - kNearCost * fNear
 		- LTMIN(fRunCost, kRunCostMax) - fEdge + (nFirstSide != 0 && m_nRunDir != 0 && nFirstSide != m_nRunDir ? kOtherSideBonus : 0.0f);
 	return true;
@@ -2858,10 +2895,234 @@ int CLightCycleArena::RouteFlood(int nMove, int nHeading, int nGap, int nAhead, 
 	return nGoal < 0 ? -1 : aNode[nGoal * 2 + 1];
 }
 
+void CLightCycleArena::RideOut(const std::vector<SimCycle>& aStart, const float aFront[3], RideResult& ride)
+{
+	const std::chrono::steady_clock::time_point tStart = std::chrono::steady_clock::now();
+	const int W = 2 * kFineHalf + 1;
+	ride.bDone = false;
+	ride.nMove = -1;
+	ride.aSec[0] = ride.aSec[1] = ride.aSec[2] = -1.0f;
+	ride.fMs = 0.0f;
+	if (m_aFineBlock.size() != (size_t)(W * W)) return;
+	if (m_aRideBlock.size() != m_aFineBlock.size()) BuildRideBlock(aStart);
+	const SimCycle& bot = aStart[0];
+	const float fSpeed = LTMAX(bot.fSpeed, 500.0f);
+	const int G = LTMAX(1, (int)ceilf(fSpeed * m_fTurnGap / kRouteCell));
+	const float fSince = m_fTurnWait > 0.0f ? LTMAX(m_fTurnGap - m_fTurnWait, 0.0f) : m_fTurnGap;
+	const int nGapNow = m_fTurnWait > 0.0f ? LTMIN(G - 1, (int)(fSince * fSpeed / kRouteCell)) : G;
+	const int nMax = LTMAX(2, (int)(kRideTime * fSpeed / kRouteCell));
+	const int c0 = kFineHalf * W + kFineHalf;
+	for (int m = 0; m < 3; ++m)
+	{
+		if (aFront[m] < 16.0f) continue;
+		const int h = m == 0 ? bot.nHeading : (m == 1 ? (bot.nHeading + 1) & 3 : (bot.nHeading + 3) & 3);
+		const int i = kFineHalf + s_aRideDI[h], k = kFineHalf + s_aRideDK[h];
+		int nBest = 0;
+		if (!m_aRideBlock[k * W + i])
+		{
+			for (int p = 0; p < 3; ++p)
+			{
+				++m_nRideStamp;
+				m_aRideMine[c0] = m_nRideStamp;
+				m_aRideMine[k * W + i] = m_nRideStamp;
+				nBest = LTMAX(nBest, 1 + RideSteps(i, k, h, m == 0 ? LTMIN(G, nGapNow + 1) : 1, G, nMax - 1, p));
+				if (nBest >= nMax) break;
+			}
+		}
+		ride.aSec[m] = (float)nBest * kRouteCell / fSpeed;
+		// The longest ride wins; on a tie the straight move.
+		if (ride.nMove < 0 || ride.aSec[m] > ride.aSec[ride.nMove] + 0.01f) ride.nMove = m;
+	}
+	ride.bDone = true;
+	ride.fMs = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - tStart).count();
+}
+
+void CLightCycleArena::BuildRideBlock(const std::vector<SimCycle>& aStart)
+{
+	const int W = 2 * kFineHalf + 1;
+	m_aRideBlock = m_aFineBlock;
+	if (m_aRideMine.size() != m_aFineBlock.size() || m_nRideStamp > 0x3fffffff || m_nRideSeenStamp > 0x3fffffff)
+	{
+		m_aRideMine.assign(m_aFineBlock.size(), 0);
+		m_aRideSeen.assign(m_aFineBlock.size(), 0);
+		m_nRideStamp = m_nRideSeenStamp = 0;
+	}
+	const auto CloseAt = [&](float x, float z)
+	{
+		const int i = (int)floorf((x - m_fOX) / kRouteCell) - m_nFineI0, k = (int)floorf((z - m_fOZ) / kRouteCell) - m_nFineK0;
+		if (i >= 0 && k >= 0 && i < W && k < W) m_aRideBlock[k * W + i] = 1;
+	};
+	for (size_t r = 1; r < aStart.size(); ++r)
+	{
+		const SimCycle& c = aStart[r];
+		if (c.bDead) continue;
+		const LTVector d = HeadingDir(c.nHeading), side = HeadingDir((c.nHeading + 1) & 3);
+		const float fRoad = LTMAX(c.fSpeed, 800.0f) * kRouteRiderTime;
+		for (float f = -kRouteCell; f <= fRoad; f += kRouteCell * 0.5f)
+			for (int w = -1; w <= 1; ++w) CloseAt(c.x + d.x * f + side.x * kRouteCell * (float)w, c.z + d.z * f + side.z * kRouteCell * (float)w);
+	}
+}
+
+float CLightCycleArena::PlanRide(const std::vector<SimCycle>& aSim, float fSince)
+{
+	const int W = 2 * kFineHalf + 1;
+	if (m_aRideBlock.size() != (size_t)(W * W) || m_aRideMine.size() != m_aRideBlock.size()) return -1.0f;
+	const SimCycle& bot = aSim[0];
+	const float fSpeed = LTMAX(bot.fSpeed, 500.0f);
+	const int i = (int)floorf((bot.x - m_fOX) / kRouteCell) - m_nFineI0, k = (int)floorf((bot.z - m_fOZ) / kRouteCell) - m_nFineK0;
+	if (i <= 0 || k <= 0 || i >= W - 1 || k >= W - 1) return kRideTime;
+	const int G = LTMAX(1, (int)ceilf(fSpeed * m_fTurnGap / kRouteCell));
+	const int nGap = LTMIN(G, (int)(fSince * fSpeed / kRouteCell));
+	const int nMax = LTMAX(2, (int)(kRideTime * fSpeed / kRouteCell));
+	int nBest = 0;
+	for (int p = 0; p < 3 && nBest < nMax; ++p)
+	{
+		const int nStamp = ++m_nRideStamp;
+		for (size_t c = 0; c < aSim.size(); ++c)
+		{
+			for (size_t s = 0; s < aSim[c].aPath.size(); ++s)
+			{
+				const Segment& g = aSim[c].aPath[s];
+				const float dx = g.x1 - g.x0, dz = g.z1 - g.z0;
+				const int nSteps = (int)((fabsf(dx) + fabsf(dz)) / (kRouteCell * 0.5f)) + 1;
+				for (int j = 0; j <= nSteps; ++j)
+				{
+					const int ci = (int)floorf((g.x0 + dx * (float)j / (float)nSteps - m_fOX) / kRouteCell) - m_nFineI0;
+					const int ck = (int)floorf((g.z0 + dz * (float)j / (float)nSteps - m_fOZ) / kRouteCell) - m_nFineK0;
+					if (ci >= 0 && ck >= 0 && ci < W && ck < W) m_aRideMine[ck * W + ci] = nStamp;
+				}
+			}
+		}
+		m_aRideMine[k * W + i] = nStamp;
+		nBest = LTMAX(nBest, RideSteps(i, k, bot.nHeading, nGap, G, nMax, p));
+	}
+	return (float)nBest * kRouteCell / fSpeed;
+}
+
+float CLightCycleArena::OpenPart(float fX, float fZ, int nHalf) const
+{
+	const int W = 2 * kFineHalf + 1;
+	if (m_aFineSum.size() != (size_t)((W + 1) * (W + 1))) return 1.0f;
+	const int i = (int)floorf((fX - m_fOX) / kRouteCell) - m_nFineI0, k = (int)floorf((fZ - m_fOZ) / kRouteCell) - m_nFineK0;
+	const int i0 = LTMAX(i - nHalf, 0), k0 = LTMAX(k - nHalf, 0), i1 = LTMIN(i + nHalf + 1, W), k1 = LTMIN(k + nHalf + 1, W);
+	const int nAll = (2 * nHalf + 1) * (2 * nHalf + 1);
+	if (i1 <= i0 || k1 <= k0) return 0.0f;
+	const int nClosed = m_aFineSum[k1 * (W + 1) + i1] - m_aFineSum[k0 * (W + 1) + i1] - m_aFineSum[k1 * (W + 1) + i0] + m_aFineSum[k0 * (W + 1) + i0];
+	const int nFree = (i1 - i0) * (k1 - k0) - nClosed;
+	return (float)nFree / (float)nAll;
+}
+
+int CLightCycleArena::RideSteps(int i, int k, int nHeading, int nGap, int nGapFull, int nMax, int nPolicy)
+{
+	const int W = 2 * kFineHalf + 1;
+	const int nStamp = m_nRideStamp;
+	const auto Free = [&](int ci, int ck)
+	{
+		return ci >= 0 && ck >= 0 && ci < W && ck < W && !m_aRideBlock[ck * W + ci] && m_aRideMine[ck * W + ci] != nStamp;
+	};
+	int h = nHeading, g = nGap;
+	for (int n = 1; n <= nMax; ++n)
+	{
+		// The window edge: open space.
+		if (i <= 0 || k <= 0 || i >= W - 1 || k >= W - 1) return nMax;
+		const int hL = (h + 1) & 3, hR = (h + 3) & 3;
+		const bool bOn = Free(i + s_aRideDI[h], k + s_aRideDK[h]);
+		const bool bTurn = g >= nGapFull;
+		const bool bL = bTurn && Free(i + s_aRideDI[hL], k + s_aRideDK[hL]);
+		const bool bR = bTurn && Free(i + s_aRideDI[hR], k + s_aRideDK[hR]);
+		if (!bOn && !bL && !bR) return n - 1;
+		int nh = bOn ? h : (bL ? hL : hR);
+		if ((int)bOn + (int)bL + (int)bR > 1)
+		{
+			const bool bAhead2 = bOn && Free(i + 2 * s_aRideDI[h], k + 2 * s_aRideDK[h]);
+			if (nPolicy == 0)
+			{
+				// To the most free cells: tested when the road ahead ends and each turn gap; else straight on.
+				if (!bAhead2 || n % nGapFull == 0)
+				{
+					int nMost = -1;
+					const int aH[3] = { h, hL, hR };
+					const bool aOk[3] = { bOn, bL, bR };
+					for (int t = 0; t < 3; ++t)
+					{
+						if (!aOk[t]) continue;
+						const int f = RideFlood(i + s_aRideDI[aH[t]], k + s_aRideDK[aH[t]], nMax - n + 2);
+						if (f > nMost)
+						{
+							nMost = f;
+							nh = aH[t];
+						}
+					}
+				}
+			}
+			else
+			{
+				// A wall on side hS: the front closes, turn to the other side; the wall ends, turn to hS.
+				const int hS = nPolicy == 1 ? hL : hR, hO = nPolicy == 1 ? hR : hL;
+				const bool bS = nPolicy == 1 ? bL : bR, bO = nPolicy == 1 ? bR : bL;
+				if (!bAhead2) nh = bO ? hO : (bS ? hS : h);
+				else if (bS && !Free(i + s_aRideDI[hS] - s_aRideDI[h], k + s_aRideDK[hS] - s_aRideDK[h])
+					&& Free(i + 2 * s_aRideDI[hS], k + 2 * s_aRideDK[hS])) nh = hS;
+				else nh = h;
+			}
+		}
+		g = nh == h ? LTMIN(g + 1, nGapFull) : 1;
+		h = nh;
+		i += s_aRideDI[h];
+		k += s_aRideDK[h];
+		m_aRideMine[k * W + i] = nStamp;
+	}
+	return nMax;
+}
+
+int CLightCycleArena::RideFlood(int i, int k, int nCap)
+{
+	const int W = 2 * kFineHalf + 1;
+	const int nStamp = m_nRideStamp, nSeen = ++m_nRideSeenStamp;
+	std::vector<int>& aQueue = m_aRideQueue;
+	aQueue.clear();
+	aQueue.push_back(k * W + i);
+	m_aRideSeen[k * W + i] = nSeen;
+	for (size_t q = 0; q < aQueue.size() && (int)aQueue.size() < nCap; ++q)
+	{
+		const int c = aQueue[q], ci = c % W, ck = c / W;
+		if (ci == 0 || ck == 0 || ci == W - 1 || ck == W - 1) return nCap;
+		const int aN[4] = { c + 1, c - 1, c + W, c - W };
+		for (int d = 0; d < 4; ++d)
+		{
+			const int n = aN[d];
+			if (m_aRideBlock[n] || m_aRideMine[n] == nStamp || m_aRideSeen[n] == nSeen) continue;
+			m_aRideSeen[n] = nSeen;
+			aQueue.push_back(n);
+		}
+	}
+	return LTMIN((int)aQueue.size(), nCap);
+}
+
 void CLightCycleArena::Search(std::vector<SimCycle>& aStart, const float aFront[3], bool bTurnOk, float fNow, SearchResult& result)
 {
 	const std::chrono::steady_clock::time_point tStart = std::chrono::steady_clock::now();
 	RasterTrails(aStart[0].x, aStart[0].z, kFineHalf, m_aFineBlock, m_nFineI0, m_nFineK0);
+	{
+		const int W = 2 * kFineHalf + 1;
+		m_aFineSum.resize((size_t)((W + 1) * (W + 1)));
+		std::fill(m_aFineSum.begin(), m_aFineSum.begin() + W + 1, 0);
+		if (m_aFineBlock.size() != (size_t)(W * W)) m_aFineSum.clear();
+		else
+		{
+			for (int k = 0; k < W; ++k)
+			{
+				int nRow = 0;
+				m_aFineSum[(k + 1) * (W + 1)] = 0;
+				for (int i = 0; i < W; ++i)
+				{
+					nRow += m_aFineBlock[k * W + i] ? 1 : 0;
+					m_aFineSum[(k + 1) * (W + 1) + i + 1] = m_aFineSum[k * (W + 1) + i + 1] + nRow;
+				}
+			}
+		}
+		m_aRideBlock.clear();
+	}
 	m_nFineLower = m_aFineEnd[0] = m_aFineEnd[1] = m_aFineEnd[2] = 0;
 	result.bDone = true;
 	result.nPlans = 0;
@@ -2884,6 +3145,14 @@ void CLightCycleArena::Search(std::vector<SimCycle>& aStart, const float aFront[
 	result.szTurboWhy = "";
 	result.bHug = false;
 	result.bRoute = false;
+	result.bRide = false;
+	result.fPlanRideMs = 0.0f;
+	result.nRideCut = 0;
+	for (int m = 0; m < 3; ++m)
+	{
+		result.aPlanRide[m] = -1.0f;
+		for (int t = 0; t < 4; ++t) result.aTerms[m][t] = 0.0f;
+	}
 	result.bMissile = false;
 	result.nMissileHeading = -1;
 	result.szMissileWhy = "";
@@ -3040,8 +3309,54 @@ void CLightCycleArena::Search(std::vector<SimCycle>& aStart, const float aFront[
 	// Then, out of room, each move other than the first move of the route out (RouteOut) loses kRouteMiss.
 	bool bAllCrash = true;
 	for (size_t i = 0; i < aCand.size() && bAllCrash; ++i) bAllCrash = aCand[i].plan.fScore <= kDeathScore + 1.0e4f;
+	if (!bAllCrash)
+	{
+		const std::chrono::steady_clock::time_point tRide = std::chrono::steady_clock::now();
+		BuildRideBlock(aStart);
+		int aBest[3] = { -1, -1, -1 };
+		for (size_t i = 0; i < aCand.size(); ++i)
+		{
+			const int m = aCand[i].nMove;
+			if (aCand[i].plan.fDeath < 0.0f && (aBest[m] < 0 || aCand[i].plan.fScore > aCand[aBest[m]].plan.fScore)) aBest[m] = (int)i;
+		}
+		const auto RideOf = [&](int m)
+		{
+			const Candidate& cand = aCand[aBest[m]];
+			RawPlan(cand);
+			const float fHorizon = (float)kSimSteps * kSimStep;
+			const float fSince = cand.nTurnStep >= 0 && cand.nTurnStep != kHugTurn && cand.nSecond != 0 ? fHorizon - (float)cand.nTurnStep * kSimStep : fHorizon;
+			result.aPlanRide[m] = PlanRide(aSim, fSince);
+		};
+		// The move of the best plan first: if it rides long enough, a cut of another move changes nothing.
+		int nTop = -1;
+		for (int m = 0; m < 3; ++m) if (aBest[m] >= 0 && (nTop < 0 || aCand[aBest[m]].plan.fScore > aCand[aBest[nTop]].plan.fScore)) nTop = m;
+		float fLongest = -1.0f;
+		if (nTop >= 0)
+		{
+			RideOf(nTop);
+			fLongest = result.aPlanRide[nTop];
+			if (fLongest < kRideTime - kRideShort)
+			{
+				for (int m = 0; m < 3; ++m)
+				{
+					if (m == nTop || aBest[m] < 0) continue;
+					RideOf(m);
+					fLongest = LTMAX(fLongest, result.aPlanRide[m]);
+				}
+			}
+		}
+		for (int m = 0; m < 3; ++m)
+		{
+			if (result.aPlanRide[m] < 0.0f || result.aPlanRide[m] > fLongest - kRideShort) continue;
+			result.nRideCut |= 1 << m;
+			const float fCut = kRideCutCost * (kRideTime - result.aPlanRide[m]) / kRideTime;
+			for (size_t i = 0; i < aCand.size(); ++i) if (aCand[i].nMove == m) aCand[i].plan.fScore -= fCut;
+		}
+		result.fPlanRideMs = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - tRide).count();
+	}
 	m_route.bDone = false;
-	bool aRoute[3] = { false, false, false };
+	m_ride.bDone = false;
+	bool aRoute[3] = { false, false, false }, aRide[3] = { false, false, false };
 	if (bAllCrash)
 	{
 		float aDeath[3] = { -1.0f, -1.0f, -1.0f };
@@ -3060,6 +3375,18 @@ void CLightCycleArena::Search(std::vector<SimCycle>& aStart, const float aFront[
 			aRoute[nRoute] = true;
 			for (size_t i = 0; i < aCand.size(); ++i) if (aCand[i].nMove != nRoute) aCand[i].plan.fScore -= kRouteMiss;
 		}
+		else
+		{
+			RideOut(aStart, aFront, m_ride);
+			int nNow = -1;
+			for (size_t i = 0; i < aCand.size(); ++i) if (nNow < 0 || aCand[i].plan.fScore > aCand[nNow].plan.fScore) nNow = (int)i;
+			const int nRide = m_ride.nMove;
+			if (m_ride.bDone && nNow >= 0 && nRide >= 0 && nRide != aCand[nNow].nMove && m_ride.aSec[nRide] >= m_ride.aSec[aCand[nNow].nMove] + kRideMargin)
+			{
+				aRide[nRide] = true;
+				for (size_t i = 0; i < aCand.size(); ++i) if (aCand[i].nMove != nRide) aCand[i].plan.fScore -= kRouteMiss;
+			}
+		}
 	}
 	float fBest = -1.0e9f;
 	int nBest = -1;
@@ -3071,6 +3398,10 @@ void CLightCycleArena::Search(std::vector<SimCycle>& aStart, const float aFront[
 		{
 			result.aScore[m] = cand.plan.fScore;
 			result.aDeath[m] = cand.plan.fDeath;
+			result.aTerms[m][0] = cand.plan.fSpace;
+			result.aTerms[m][1] = cand.plan.fChase;
+			result.aTerms[m][2] = cand.plan.fEdge;
+			result.aTerms[m][3] = cand.plan.fOpen;
 		}
 		if (cand.plan.fScore > fBest)
 		{
@@ -3195,6 +3526,7 @@ void CLightCycleArena::Search(std::vector<SimCycle>& aStart, const float aFront[
 		result.fTurnAt = cand.plan.fTurnTime >= 0.0f ? fNow + cand.plan.fTurnTime : -1.0f;
 		result.bHug = cand.nTurnStep == kHugTurn && cand.plan.fTurnTime >= 0.0f;
 		result.bRoute = aRoute[cand.nMove];
+		result.bRide = aRide[cand.nMove];
 		result.nKillRider = cand.plan.nKillRider;
 		result.fKillTime = cand.plan.fKillTime;
 		result.fKillValue = cand.plan.fKillValue;
