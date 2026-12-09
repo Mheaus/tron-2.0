@@ -94,6 +94,8 @@ class CLightCycleArena
 		// All cells within nRadius cells are free floor without a trail.
 		bool	IsInOpen(int nCell, int nRadius) const;
 		bool	IsOpen(int nCell, int nHeading) const;
+		// The run cost of a plan: its turns that make the third (or later) turn of a run (SameSideRun).
+		float	PlanRunCost(int nMove, int nTurnStep, int nSecondMove) const;
 		bool	WorldFree(int nCell, int nHeading, float fDist) const;
 		// The speed zones of the grid (GetLightCycleZone at the floor), sampled at 4 points of each free cell after the build.
 		// Returns kLightCycleZone_None, _Speed or _Slow.
@@ -206,7 +208,25 @@ class CLightCycleArena
 			bool	bSealable;
 			int		nPredict;
 			bool	bHug;			// the best plan is a hug plan with its turn in the horizon (fTurnAt)
+			bool	bRoute;			// each plan crashes, and the move is the first move of the route out (RouteOut)
 		};
+		// Each plan crashes: a drivable route out of the lanes (RouteOut). Cells of kRouteCell in a window around the cycle:
+		// a cell is closed by the walls of the grid, the exact trails and the road of each rider for kRouteRiderTime. A cell
+		// is clear if no closed cell touches it. A region of clear cells is room if it holds kRouteRoomTime of ride or touches
+		// the edge of the window. For each first move a flood with the turn gap (a state is a cell, a heading and the cells
+		// since the last turn) finds the cheapest way to room: a cell next to a closed cell costs more, so the route keeps to
+		// the middle of a lane.
+		struct RouteResult
+		{
+			bool	bDone;
+			bool	bInRoom;		// the straight move reaches room within kRouteSlack: no route needed
+			int		aCost[3];		// the cost of the route of each move (-1: no route, -2: the move is not possible now)
+			int		nMove;			// the move of the cheapest route (-1: none)
+			int		nStates;
+			float	fMs;
+		};
+		void	RouteOut(const std::vector<SimCycle>& aStart, const float aFront[3], RouteResult& route);
+		int		RouteFlood(int nMove, int nHeading, int nGap, int nAhead, int& nStates);
 		void	BuildSegments(const std::vector< std::vector<LTVector> >& aWalls);
 		// With bSkipOwn, the trail of the local cycle (m_nOwnWall and the path of aSim[0]) is not a hit.
 		// With pbPlayer, it tells if the nearest hit is the trail of the local cycle.
@@ -243,6 +263,12 @@ class CLightCycleArena
 		};
 		bool	SimulatePlan(std::vector<SimCycle>& aSim, int nMove, int nTurnStep, int nSecondMove, const float aFront[3], PlanResult& plan, float aPredict[8][4], int& nPredict);
 		float	ScoreEnd(const std::vector<SimCycle>& aSim, int& nPocket, bool& bSealable);
+		// The cells of kRouteCell that the plan end reaches past the trails and the plan paths, or -1 if the region is open
+		// (it reaches the window edge or kFineTime of ride). The 128-unit cells do not see a pocket in a maze of narrow lanes.
+		int		FinePocket(const std::vector<SimCycle>& aSim);
+		// The cells of kRouteCell in a window of nHalf cells to each side of (fX, fZ), first cell nI0, nK0: 1 for a cell
+		// outside the grid floor or on a trail.
+		void	RasterTrails(float fX, float fZ, int nHalf, std::vector<unsigned char>& aBlock, int& nI0, int& nK0) const;
 		void	BuildEdgeDist();
 		void	Search(std::vector<SimCycle>& aStart, const float aFront[3], bool bTurnOk, float fNow, SearchResult& result);
 		int		TurnScore(int nScore, int nMove, float fNow) const;
@@ -378,6 +404,24 @@ class CLightCycleArena
 		// Hunt: no rider crashed for kHuntAfter. The look-ahead keeps away from the riders, so a race that ends only with
 		// the riders down can last for ever; the hunt takes the move of the most own cells, which fights near the riders.
 		bool	m_bHunt;
+		// RouteOut: the window (m_nRouteW cells on each side, first cell m_nRouteI0, m_nRouteK0 of the cells of kRouteCell
+		// from m_fOX, m_fOZ): 1 for a closed cell; 1 for a cell of room; the best gap of each cell and heading; the nodes of
+		// the flood (cell and heading, gap, cost) and its cost buckets.
+		RouteResult	m_route;
+		int		m_nRouteW, m_nRouteI0, m_nRouteK0, m_nRouteG;
+		std::vector<unsigned char>	m_aRouteBlock;
+		std::vector<unsigned char>	m_aRouteRoom;
+		std::vector<unsigned char>	m_aRouteBest;
+		std::vector<int>	m_aRouteLabel;
+		std::vector<int>	m_aRouteNodes;
+		std::vector<int>	m_aRouteBucket[4];
+		// FinePocket: the window of the search (RasterTrails), a stamp for each cell (the plan paths, the flood), the queue.
+		std::vector<unsigned char>	m_aFineBlock;
+		std::vector<int>	m_aFineSeen;
+		std::vector<int>	m_aFineQueue;
+		int		m_nFineI0, m_nFineK0, m_nFineStamp;
+		int		m_aFineEnd[3];	// the plans of the last search whose FinePocket flood reached the window edge, the cap, or a closed end
+		int		m_nFineLower;	// the plans of the last search with a lower end score by FinePocket
 		float	m_fCalmStart;
 		int		m_nLastRiders;
 		float	m_fMaxSpeed;
