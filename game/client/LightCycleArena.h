@@ -217,6 +217,7 @@ class CLightCycleArena
 			int		nRawMove;		// the first move of the best plan without the turn rules (kBackCost, kTurnMargin)
 			int		nBackPlans;		// the plans that lose kBackCost
 			bool	bMargin;		// kTurnMargin applies to the turns now
+			int		nRideVeto;		// the moves that lose kRideVeto (bits)
 		};
 		// Each plan crashes: a drivable route out of the lanes (RouteOut). Cells of kRouteCell in a window around the cycle:
 		// a cell is closed by the walls of the grid, the exact trails and the road of each rider for kRouteRiderTime. A cell
@@ -345,6 +346,8 @@ class CLightCycleArena
 		float	m_fLastFrame;
 		float	m_fLastReport;
 		int		m_nLastChoice;
+		int		m_nLastRideCut;		// the ride cut bits of the last decision (SearchResult::nRideCut), and its heading
+		int		m_nLastCutHeading;
 		int		m_nLastTurn;	// -1 left, 1 right, 0 none
 		float	m_fLastTurnTime;
 		unsigned char	m_nLastPowerup;
