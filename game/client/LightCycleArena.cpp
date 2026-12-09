@@ -1548,7 +1548,11 @@ namespace
 	// with a margin for the error of the model.
 	const float	kBodyAlong		= 76.6f + 4.0f + 24.0f;
 	// Across the rider, the box is as long as along it: a rider that turns to the cycle beside it turns its box too.
+	// A rider that is in this box at the start of a plan uses kBodyBeside for kBesideTime: else each plan crashes at once and
+	// no move is better. A plan that gets away from the rider in that time then scores more than a plan that stays beside it.
 	const float	kBodyAcross		= kBodyAlong;
+	const float	kBodyBeside		= 16.0f + 16.0f + 24.0f;
+	const float	kBesideTime		= 0.25f;
 	// Over kBodyFastSpeed (a speed zone, a turbo), the speed error of the model moves the bodies more: a larger box.
 	const float	kBodyFastSpeed	= 2500.0f;
 	const float	kBodyFastTime	= 0.04f;
@@ -2021,6 +2025,14 @@ float CLightCycleArena::CruiseSpeed(const SimCycle& c)
 	return LTMAX(0.0f, LTMAX(c.fMin, c.fBase + c.fAdd) + c.fZoneAdd);
 }
 
+bool CLightCycleArena::BodyTouch(const SimCycle& bot, const SimCycle& r, float fAcrossBox)
+{
+	const float rx = bot.x - r.x, rz = bot.z - r.z;
+	const float fAlong = fabsf(Dot2(rx, rz, HeadingDir(r.nHeading))), fAcross = fabsf(Dot2(rx, rz, HeadingDir((r.nHeading + 1) & 3)));
+	const float fFast = kBodyFastTime * LTMAX(0.0f, LTMAX(bot.fSpeed, r.fSpeed) - kBodyFastSpeed);
+	return fAlong < kBodyAlong + fFast && fAcross < fAcrossBox + fFast;
+}
+
 float CLightCycleArena::SideWallRate(const SimCycle& c, const std::vector<SimCycle>& aSim) const
 {
 	const float fReach = m_fNearDist + c.fHalfWidth;
@@ -2143,6 +2155,8 @@ bool CLightCycleArena::SimulatePlan(std::vector<SimCycle>& aSim, int nMove, int 
 	m_nPlanPocket = -1;
 	m_bPlanSealable = false;
 	const int nPredictStep = (int)(kPredictTime / kSimStep + 0.5f);
+	bool aBeside[16];
+	for (size_t i = 1; i < aSim.size() && i < 16; ++i) aBeside[i] = !aSim[i].bDead && BodyTouch(bot, aSim[i], kBodyAcross);
 	const float fLeg1Limit = aFront[nMove] - 8.0f;
 	const float fHorizon = kSimSteps * kSimStep;
 	float fLeg1 = 0.0f;
@@ -2389,9 +2403,7 @@ bool CLightCycleArena::SimulatePlan(std::vector<SimCycle>& aSim, int nMove, int 
 			if (r.bDead) continue;
 			const float rx = bot.x - r.x, rz = bot.z - r.z;
 			const LTVector vAlong = HeadingDir(r.nHeading);
-			const float fAlong = fabsf(Dot2(rx, rz, vAlong)), fAcross = fabsf(Dot2(rx, rz, HeadingDir((r.nHeading + 1) & 3)));
-			const float fFast = kBodyFastTime * LTMAX(0.0f, LTMAX(bot.fSpeed, r.fSpeed) - kBodyFastSpeed);
-			if (fAlong < kBodyAlong + fFast && fAcross < kBodyAcross + fFast)
+			if (BodyTouch(bot, r, i < 16 && aBeside[i] && fNow <= kBesideTime ? kBodyBeside : kBodyAcross))
 			{
 				// A shield crashes the other cycle (the server rule); a rider with a shield too: the local cycle crashes.
 				if (bot.bShield && !r.bShield)

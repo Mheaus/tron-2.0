@@ -175,6 +175,8 @@ class CLightCycleArena
 		};
 		// The speed of a cycle without the loss of its last turns: the speed that it rides at in the next seconds.
 		static float	CruiseSpeed(const SimCycle& c);
+		// A touch of the local cycle and the body box of a rider in the plans, with fAcrossBox across the rider.
+		static bool	BodyTouch(const SimCycle& bot, const SimCycle& r, float fAcrossBox);
 		struct SearchResult
 		{
 			bool	bDone;
