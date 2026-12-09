@@ -604,15 +604,16 @@ uint32 AILightCycle::TrailHitsAhead(float fRange, LTVector* aHits, uint8* aKinds
 	const uint32 kMaxHits = 32;
 	LTVector vPos = GetPos();
 	LTVector vEnd = vPos + GetDir(m_nHeading) * fRange;
+	LTVector vFrom = vPos + GetDir(m_nHeading) * kSensorRayStart;
 	LTVector aAll[kMaxHits + 1];
 	HOBJECT aOwners[kMaxHits];
 	uint8 aAllKinds[kMaxHits + 1];
-	uint32 n = g_pLightCycleMgr->CollectTrailHits(m_hObject, vPos, vEnd, aAll, aOwners, kMaxHits);
+	uint32 n = g_pLightCycleMgr->CollectTrailHits(m_hObject, vFrom, vEnd, aAll, aOwners, kMaxHits);
 	for (uint32 i = 0; i < n; i++) aAllKinds[i] = ClassifyTrail(aOwners[i]);
 
 	IntersectQuery IQuery;
 	IntersectInfo IInfo;
-	IQuery.m_From = vPos + LTVector(0.0f, kSensorHeight, 0.0f);
+	IQuery.m_From = vFrom + LTVector(0.0f, kSensorHeight, 0.0f);
 	IQuery.m_To = vEnd + LTVector(0.0f, kSensorHeight, 0.0f);
 	IQuery.m_Flags = INTERSECT_HPOLY | IGNORE_NONSOLID;
 	if (g_pLTServer->IntersectSegment(&IQuery, &IInfo))
