@@ -26,6 +26,8 @@ namespace
 	const float	kNearTurnTime	= 0.2f;
 	const float	kMissileWait	= 0.1f;		// the time for the turn of a plan before its shot
 	const float	kSpeedSlack		= 100.0f;
+	const float	kZoneHeight		= 24.0f;		// the zone test point over the floor (the sensor height of AILightCycle)
+	const int	kZoneSamples	= 16000;	// zone tests for each frame after the grid build
 	// A turbo held this long with no kill or escape for it: use it on a long free road. A held turbo blocks the slot.
 	const float	kTurboHold		= 8.0f;
 	// The part of hits that keeps the full kill value (the attacks of the fight sandboxes hit 39 %), the prior of the
@@ -67,6 +69,13 @@ namespace
 	const float	kPowerupValue[kLCPowerup_Count] = { 500.0f, 300.0f, 100.0f, 250.0f, 100.0f, 0.0f, 250.0f, 200.0f, 0.0f, 250.0f };
 
 	std::vector<CLightCycleArena::Goal> s_aGoals;
+
+	float ApproachRate(float fValue, float fTarget, float fUpRate, float fDownRate, float fTime)
+	{
+		if (fValue < fTarget) return LTMIN(fTarget, fValue + fUpRate * fTime);
+		if (fValue > fTarget) return LTMAX(fTarget, fValue - fDownRate * fTime);
+		return fValue;
+	}
 
 	LTVector HeadingDir(int h)
 	{
@@ -193,6 +202,15 @@ void CLightCycleArena::Reset()
 	m_nPlanPocket = -1;
 	m_bPlanSealable = false;
 	m_nPowerupCell = -1;
+	m_aZone.clear();
+	m_aCellZone.clear();
+	m_nZoneNext = 0;
+	m_bZonesReady = false;
+	m_nZoneCells = 0;
+	m_fZoneMax = 4000.0f;
+	m_fZoneAccel = 3000.0f;
+	m_fSlowMin = 1000.0f;
+	m_fSlowDecel = 3000.0f;
 	m_aSegments.clear();
 	m_aEdgeDist.clear();
 	m_commit.bOn = false;
@@ -415,15 +433,64 @@ void CLightCycleArena::MarkWalls(const std::vector< std::vector<LTVector> >& aWa
 	}
 }
 
-void CLightCycleArena::Flood(int nStart, int nBack, float fStart, float fSpeed, std::vector<float>& aTime) const
+void CLightCycleArena::Flood(int nStart, int nBack, float fStart, float fSpeed, std::vector<float>& aTime, float fBase, float fDown) const
 {
 	aTime.assign(m_aCell.size(), kNever);
 	if (nStart < 0) return;
-	float fStep = kCell / LTMAX(fSpeed, 100.0f);
 	std::vector<int> aQueue;
 	aQueue.reserve(4096);
 	aTime[nStart] = fStart;
 	aQueue.push_back(nStart);
+	if (m_nZoneCells > 0 && fBase > 0.0f)
+	{
+		// A bucket queue on the time (Dial): a bucket is shorter than the step of a cell at the zone speed, so each cell
+		// leaves the queue at its earliest time, with the speed of that path.
+		std::vector<float>& aSpeed = m_aFloodSpeed;
+		aSpeed.assign(m_aCell.size(), 0.0f);
+		aSpeed[nStart] = LTMAX(fSpeed, 100.0f);
+		const float fBucket = 0.5f * kCell / LTMAX(m_fZoneMax, 1000.0f);
+		std::vector< std::vector<int> >& aBuckets = m_aFloodBuckets;
+		for (size_t b = 0; b < aBuckets.size(); ++b) aBuckets[b].clear();
+		size_t nNow = 0;
+		const size_t nFirst = (size_t)(fStart / fBucket);
+		if (aBuckets.size() <= nFirst) aBuckets.resize(nFirst + 1);
+		aBuckets[nFirst].push_back(nStart);
+		nNow = nFirst;
+		size_t nLeft = 1;
+		for (; nLeft > 0 && nNow < aBuckets.size(); ++nNow)
+		{
+			for (size_t q = 0; q < aBuckets[nNow].size(); ++q)
+			{
+				const int nCell = aBuckets[nNow][q];
+				--nLeft;
+				if ((size_t)(aTime[nCell] / fBucket) != nNow) continue;
+				const float v = aSpeed[nCell];
+				const float fStep = kCell / v;
+				for (int h = 0; h < 4; ++h)
+				{
+					if (!IsOpen(nCell, h)) continue;
+					const int nNext = Neighbor(nCell, h);
+					if (nNext < 0 || nNext == nBack || m_aBlocked[nNext]) continue;
+					const int nZone = m_aCellZone[nNext];
+					float v1;
+					if (nZone == kLightCycleZone_Speed) v1 = ApproachRate(v, m_fZoneMax, m_fZoneAccel, m_fZoneAccel, fStep);
+					else if (nZone == kLightCycleZone_Slow) v1 = ApproachRate(v, m_fSlowMin, m_fSlowDecel, m_fSlowDecel, fStep);
+					else v1 = ApproachRate(v, fBase, 2.0f * fDown, fDown, fStep);
+					v1 = LTMAX(v1, 100.0f);
+					const float t = aTime[nCell] + 2.0f * kCell / (v + v1);
+					if (aTime[nNext] <= t) continue;
+					aTime[nNext] = t;
+					aSpeed[nNext] = v1;
+					const size_t nB = (size_t)(t / fBucket);
+					if (aBuckets.size() <= nB) aBuckets.resize(nB + 1);
+					aBuckets[nB].push_back(nNext);
+					++nLeft;
+				}
+			}
+		}
+		return;
+	}
+	float fStep = kCell / LTMAX(fSpeed, 100.0f);
 	for (size_t q = 0; q < aQueue.size(); ++q)
 	{
 		int nCell = aQueue[q];
@@ -642,6 +709,95 @@ bool CLightCycleArena::WorldFree(int nCell, int nHeading, float fDist) const
 	return true;
 }
 
+int CLightCycleArena::ZoneAt(float x, float z) const
+{
+	if (m_nZoneCells == 0) return kLightCycleZone_None;
+	const float fi = (x - m_fOX) / kCell, fk = (z - m_fOZ) / kCell;
+	const int i = (int)floorf(fi), k = (int)floorf(fk);
+	if (i < 0 || k < 0 || i >= m_nX || k >= m_nZ) return kLightCycleZone_None;
+	const unsigned char nBits = m_aZone[(size_t)(k * m_nX + i)];
+	if (!nBits) return kLightCycleZone_None;
+	const int q = (fi - (float)i >= 0.5f ? 1 : 0) + (fk - (float)k >= 0.5f ? 2 : 0);
+	if (nBits & (1 << q)) return kLightCycleZone_Speed;
+	if (nBits & (16 << q)) return kLightCycleZone_Slow;
+	return kLightCycleZone_None;
+}
+
+int CLightCycleArena::CellZone(int nCell) const
+{
+	if (m_nZoneCells == 0 || nCell < 0) return kLightCycleZone_None;
+	const unsigned char nBits = m_aZone[nCell];
+	int nSpeed = 0, nSlow = 0;
+	for (int q = 0; q < 4; ++q)
+	{
+		nSpeed += (nBits >> q) & 1;
+		nSlow += (nBits >> (4 + q)) & 1;
+	}
+	if (nSpeed >= 2) return kLightCycleZone_Speed;
+	if (nSlow >= 2) return kLightCycleZone_Slow;
+	return kLightCycleZone_None;
+}
+
+void CLightCycleArena::SampleZones(int nBudget)
+{
+	if (m_aZone.size() != m_aCell.size())
+	{
+		m_aZone.assign(m_aCell.size(), 0);
+		m_nZoneNext = 0;
+		m_nZoneCells = 0;
+	}
+	const int nCells = m_nX * m_nZ;
+	int nSamples = 0;
+	for (; m_nZoneNext < nCells && nSamples < nBudget; ++m_nZoneNext)
+	{
+		const int c = m_nZoneNext;
+		if (m_aCell[c] != 1) continue;
+		const float x0 = m_fOX + (float)(c % m_nX) * kCell, z0 = m_fOZ + (float)(c / m_nX) * kCell;
+		unsigned char nBits = 0;
+		for (int q = 0; q < 4; ++q)
+		{
+			const LTVector vPoint(x0 + kCell * ((q & 1) ? 0.75f : 0.25f), m_fFloor + kZoneHeight, z0 + kCell * ((q & 2) ? 0.75f : 0.25f));
+			const LightCycleZone eZone = GetLightCycleZone(g_pLTClient, vPoint);
+			if (eZone == kLightCycleZone_Speed) nBits |= (unsigned char)(1 << q);
+			else if (eZone == kLightCycleZone_Slow) nBits |= (unsigned char)(16 << q);
+		}
+		nSamples += 4;
+		m_aZone[c] = nBits;
+	}
+	if (m_nZoneNext < nCells) return;
+	m_bZonesReady = true;
+	int nSpeed = 0, nSlow = 0;
+	m_aCellZone.assign(m_aCell.size(), (unsigned char)kLightCycleZone_None);
+	for (int c = 0; c < nCells; ++c)
+	{
+		if (!m_aZone[c]) continue;
+		++m_nZoneCells;
+		m_aCellZone[c] = (unsigned char)CellZone(c);
+		if (m_aCellZone[c] == kLightCycleZone_Speed) ++nSpeed;
+		else if (m_aCellZone[c] == kLightCycleZone_Slow) ++nSlow;
+	}
+	const LIGHTCYCLE_GLOBALS& globals = CLightCycleButeMgr::Instance()->GetGlobals();
+	m_fZoneMax = globals.fMaxSpeedZoneSpeed;
+	m_fZoneAccel = globals.fSpeedZoneAccelRate;
+	m_fSlowMin = globals.fMinSlowZoneSpeed;
+	m_fSlowDecel = globals.fSlowZoneDecelRate;
+	g_pLTClient->CPrint("LTCYCLE arena: zones: %d cells with a zone (%d speed, %d slow), speed zone %.0f at %.0f, slow zone %.0f at %.0f, in %.1f s", m_nZoneCells, nSpeed, nSlow,
+		m_fZoneMax, m_fZoneAccel, m_fSlowMin, m_fSlowDecel, g_pLTClient->GetTime() - m_fBuildStart);
+	if (TraceFile() && m_nZoneCells > 0)
+	{
+		// The zone cells: [cell, bits].
+		std::string sZones;
+		for (int c = 0; c < nCells; ++c)
+		{
+			if (!m_aZone[c]) continue;
+			char sz[32];
+			snprintf(sz, sizeof(sz), "%s[%d,%d]", sZones.empty() ? "" : ",", c, (int)m_aZone[c]);
+			sZones += sz;
+		}
+		LightCycleTrace("\"k\":\"zones\",\"cells\":[%s]", sZones.c_str());
+	}
+}
+
 bool CLightCycleArena::Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, float fTurnWait, float fTurnGap, int& nTurn, std::string& sWhy)
 {
 	nTurn = 0;
@@ -669,6 +825,11 @@ bool CLightCycleArena::Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, floa
 	if (!m_bReady)
 	{
 		BuildStep(kBuildRays);
+		return false;
+	}
+	if (!m_bZonesReady)
+	{
+		SampleZones(kZoneSamples);
 		return false;
 	}
 
@@ -711,6 +872,10 @@ bool CLightCycleArena::Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, floa
 			r.nViewHeading = -1;
 			r.bModelLogged = false;
 			r.bOffGrid = false;
+			r.fZoneAdd = 0.0f;
+			r.fNormal = 0.0f;
+			r.fZoneUp = 200.0f;
+			r.fZoneDown = 100.0f;
 		}
 		float dt = fNow - r.fLastTime;
 		if (dt >= 0.05f)
@@ -719,6 +884,17 @@ bool CLightCycleArena::Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, floa
 			d.y = 0.0f;
 			float fSpeed = d.Mag() / dt;
 			if (fSpeed < 10000.0f) r.fSpeed = r.fSpeed > 0.0f ? 0.6f * r.fSpeed + 0.4f * fSpeed : fSpeed;
+			// The zone add of the server (CLightCycleSpeed::Update) from the zone of the rider and its speed without the zone add.
+			if (m_nZoneCells > 0)
+			{
+				const int nZone = ZoneAt(aCycles[i].vHead.x, aCycles[i].vHead.z);
+				// In a zone the measured speed lags behind the zone add: the speed without it stays the one from before the zone.
+				if (nZone == kLightCycleZone_None || r.fNormal <= 0.0f) r.fNormal = LTMAX(r.fSpeed - r.fZoneAdd, 0.0f);
+				const float fNormal = r.fNormal;
+				if (nZone == kLightCycleZone_Speed) r.fZoneAdd = ApproachRate(r.fZoneAdd, m_fZoneMax - fNormal, m_fZoneAccel, m_fZoneAccel, dt);
+				else if (nZone == kLightCycleZone_Slow) r.fZoneAdd = ApproachRate(r.fZoneAdd, m_fSlowMin - fNormal, m_fSlowDecel, m_fSlowDecel, dt);
+				else r.fZoneAdd = ApproachRate(r.fZoneAdd, 0.0f, r.fZoneUp, r.fZoneDown, dt);
+			}
 			r.vLast = aCycles[i].vHead;
 			r.fLastTime = fNow;
 		}
@@ -827,7 +1003,7 @@ bool CLightCycleArena::Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, floa
 		if (aCycles[i].bLocal) continue;
 		const Rider& r = m_mapRiders[aCycles[i].nId];
 		int nCell = CellAt(aCycles[i].vHead.x, aCycles[i].vHead.z);
-		Flood(nCell, Neighbor(nCell, (r.nHeading + 2) & 3), 0.0f, LTMAX(r.fSpeed, 1000.0f), aOne);
+		Flood(nCell, Neighbor(nCell, (r.nHeading + 2) & 3), 0.0f, LTMAX(r.fSpeed, 1000.0f), aOne, LTMAX(r.fSpeed - r.fZoneAdd, 1000.0f), r.fZoneDown);
 		for (size_t c = 0; c < aOne.size(); ++c) if (aOne[c] < m_aRiderTime[c]) m_aRiderTime[c] = aOne[c];
 		LTVector vRel = aCycles[i].vHead - vPos;
 		float fAhead = vRel.Dot(HeadingDir(nHeading)), fSide = vRel.Dot(HeadingDir((nHeading + 1) & 3));
@@ -1017,6 +1193,10 @@ bool CLightCycleArena::Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, floa
 		bot.fAddDown = speeds.fNormalDecelRate;
 		bot.fAddMax = speeds.fMaxExternalSpeedAdd;
 		bot.fAdd = cycleMgr.GetLocalWallAdd();
+		bot.fZoneAdd = cycleMgr.GetLocalZoneAdd();
+		bot.fZoneUp = speeds.fNormalAccelRate;
+		bot.fZoneDown = speeds.fNormalDecelRate;
+		bot.nZone = cycleMgr.GetLocalZone();
 		bot.fHalfWidth = LIGHTCYCLE_PLAYER_SIZE;
 		bot.bNear = cycleMgr.IsLocalNearTrail();
 		bot.fWallRate = 0.0f;
@@ -1042,8 +1222,8 @@ bool CLightCycleArena::Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, floa
 			bot.fBase = m_fTurboMax;
 			bot.fRecover = m_fTurboAccel;
 		}
-		// A speed over the model (a turbo curse, a speed zone): the plans keep the measured speed.
-		const float fModel = bot.fBase + bot.fAdd - bot.fTurnSub;
+		// A speed over the model (a turbo curse, a zone that the grid misses): the plans keep the measured speed.
+		const float fModel = LTMAX(bot.fMin, bot.fBase + bot.fAdd - bot.fTurnSub) + bot.fZoneAdd;
 		if (fSpeed > fModel + kSpeedSlack)
 		{
 			if (!m_bFastLogged) g_pLTClient->CPrint("LTCYCLE arena: speed %.0f over the model %.0f, the plans use the measured speed", fSpeed, fModel);
@@ -1105,10 +1285,21 @@ bool CLightCycleArena::Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, floa
 			c.fHalfWidth = LIGHTCYCLE_BODY_HALF_WIDTH;
 			c.fWallRate = 0.0f;
 			c.bNear = false;
-			// The measured speed over the base speed is the trail add, under it the loss of the last turns (or a turbo).
-			if (c.fSpeed > c.fBase + c.fAddMax + 100.0f) c.fBase = c.fSpeed;
-			c.fAdd = LTCLAMP(c.fSpeed - c.fBase, 0.0f, c.fAddMax);
-			c.fTurnSub = LTMAX(c.fBase - c.fSpeed, 0.0f);
+			r.fZoneUp = c.fZoneUp;
+			r.fZoneDown = c.fZoneDown;
+			c.nZone = ZoneAt(c.x, c.z);
+			c.fZoneAdd = m_nZoneCells > 0 ? r.fZoneAdd : 0.0f;
+			float fNormal = c.fSpeed - c.fZoneAdd;
+			if (c.nZone != kLightCycleZone_None && r.fNormal > 0.0f)
+			{
+				fNormal = r.fNormal;
+				c.fSpeed = LTMAX(fNormal + c.fZoneAdd, 800.0f);
+			}
+			// The measured speed without the zone add: over the base speed it is the trail add, under it the loss of the last
+			// turns (or a turbo).
+			if (fNormal > c.fBase + c.fAddMax + 100.0f) c.fBase = fNormal;
+			c.fAdd = LTCLAMP(fNormal - c.fBase, 0.0f, c.fAddMax);
+			c.fTurnSub = LTMAX(c.fBase - fNormal, 0.0f);
 			c.fKillTime = -1.0f;
 			c.bDead = false;
 			c.bShield = aCycles[i].bShield;
@@ -1229,7 +1420,8 @@ bool CLightCycleArena::Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, floa
 			if (aCycles[i].bLocal) continue;
 			const Rider& r = m_mapRiders[aCycles[i].nId];
 			char sz[128];
-			snprintf(sz, sizeof(sz), "%s[%d,%.0f,%.0f,%d,%.0f,%.0f,%d,%d]", sRid.empty() ? "" : ",", aCycles[i].nId, aCycles[i].vHead.x, aCycles[i].vHead.z, r.nHeading, r.fSpeed, aCycles[i].fTrailMax, (int)r.bSight, r.nAlong);
+			snprintf(sz, sizeof(sz), "%s[%d,%.0f,%.0f,%d,%.0f,%.0f,%d,%d,%.0f,%d]", sRid.empty() ? "" : ",", aCycles[i].nId, aCycles[i].vHead.x, aCycles[i].vHead.z, r.nHeading, r.fSpeed, aCycles[i].fTrailMax, (int)r.bSight, r.nAlong,
+				r.fZoneAdd, ZoneAt(aCycles[i].vHead.x, aCycles[i].vHead.z));
 			sRid += sz;
 		}
 		std::string sMv;
@@ -1251,7 +1443,7 @@ bool CLightCycleArena::Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, floa
 			sSearch = sz;
 			for (int i = 0; i < search.nPredict; ++i)
 			{
-				snprintf(sz, sizeof(sz), "%s[%.0f,%.0f,%.0f]", i ? "," : "", search.aPredict[i][0], search.aPredict[i][1], search.aPredict[i][2]);
+				snprintf(sz, sizeof(sz), "%s[%.0f,%.0f,%.0f,%.0f]", i ? "," : "", search.aPredict[i][0], search.aPredict[i][1], search.aPredict[i][2], search.aPredict[i][3]);
 				sSearch += sz;
 			}
 			sSearch += "]}";
@@ -1259,8 +1451,8 @@ bool CLightCycleArena::Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, floa
 		const float fDecisionMs = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - tDecision).count();
 		float fTrailMax = 0.0f;
 		for (size_t i = 0; i < aCycles.size(); ++i) if (aCycles[i].bLocal) fTrailMax = aCycles[i].fTrailMax;
-		LightCycleTrace("\"k\":\"d\",\"ft\":%.4f,\"dms\":%.2f,\"nt\":%d,\"wa\":%.0f,\"wg\":%d,\"tm\":%.0f,\"x\":%.0f,\"z\":%.0f,\"h\":%d,\"v\":%.0f,\"c\":%d,\"best\":%d,\"ok\":%d,\"why\":\"%s\",\"mv\":[%s],\"r\":[%s]%s",
-			g_pGameClientShell->GetFrameTime(), fDecisionMs, (int)cycleMgr.IsLocalNearTrail(), cycleMgr.GetLocalWallAdd(), cycleMgr.GetLocalWallGap(), fTrailMax, vPos.x, vPos.z, nHeading, fSpeed, nCur, nBest, (int)bTurnOk, szWhy, sMv.c_str(), sRid.c_str(), sSearch.c_str());
+		LightCycleTrace("\"k\":\"d\",\"za\":%.0f,\"zn\":%d,\"ft\":%.4f,\"dms\":%.2f,\"nt\":%d,\"wa\":%.0f,\"wg\":%d,\"tm\":%.0f,\"x\":%.0f,\"z\":%.0f,\"h\":%d,\"v\":%.0f,\"c\":%d,\"best\":%d,\"ok\":%d,\"why\":\"%s\",\"mv\":[%s],\"r\":[%s]%s",
+			cycleMgr.GetLocalZoneAdd(), (int)cycleMgr.GetLocalZone(), g_pGameClientShell->GetFrameTime(), fDecisionMs, (int)cycleMgr.IsLocalNearTrail(), cycleMgr.GetLocalWallAdd(), cycleMgr.GetLocalWallGap(), fTrailMax, vPos.x, vPos.z, nHeading, fSpeed, nCur, nBest, (int)bTurnOk, szWhy, sMv.c_str(), sRid.c_str(), sSearch.c_str());
 	}
 	// A missile goes through trails and cuts them. Only a world wall before the rider stops it.
 	if (bMissileLine) bMissileLine = WorldFree(nCur, nHeading, fMissileRider);
@@ -1355,7 +1547,15 @@ namespace
 	// The body boxes of CLightCycleMgr::TestBodies (rider half length x body half width; the player is 4 long),
 	// with a margin for the error of the model.
 	const float	kBodyAlong		= 76.6f + 4.0f + 24.0f;
-	const float	kBodyAcross		= 16.0f + 16.0f + 24.0f;
+	// Across the rider, the box is as long as along it: a rider that turns to the cycle beside it turns its box too.
+	// A rider that is in this box at the start of a plan uses kBodyBeside for kBesideTime: else each plan crashes at once and
+	// no move is better. A plan that gets away from the rider in that time then scores more than a plan that stays beside it.
+	const float	kBodyAcross		= kBodyAlong;
+	const float	kBodyBeside		= 16.0f + 16.0f + 24.0f;
+	const float	kBesideTime		= 0.25f;
+	// Over kBodyFastSpeed (a speed zone, a turbo), the speed error of the model moves the bodies more: a larger box.
+	const float	kBodyFastSpeed	= 2500.0f;
+	const float	kBodyFastTime	= 0.04f;
 	// The end score: the cells that the local cycle reaches before a rider. A rider claims cells only up to this time,
 	// so open space far from the riders counts.
 	const float	kRiderReach		= 0.8f;
@@ -1414,8 +1614,18 @@ namespace
 	const float	kMissileGain	= 250.0f;
 	const int	kMissilePlans	= 6;
 	const float	kAddValue		= 0.4f;
-	const float	kChaseValue		= 200.0f;	// the points of a plan that ends at a rider, down to 0 at kChaseRange
+	const float	kChaseValue		= 400.0f;	// the points of a plan that ends at a rider, down to 0 at kChaseRange
 	const float	kChaseRange		= 6000.0f;
+	// The near-rider points: all of kChaseValue up to a rider kChaseFullPart as fast as the cycle, none from kChaseNonePart.
+	const float	kChaseFullPart	= 1.25f;
+	const float	kChaseNonePart	= 1.6f;
+	// A rider this many times faster than the cycle, or more, floods the end score faster (ScoreEnd).
+	const float	kFastPart		= 1.15f;
+
+	float ChaseWeight(float fPart)
+	{
+		return LTCLAMP((kChaseNonePart - fPart) / (kChaseNonePart - kChaseFullPart), 0.0f, 1.0f);
+	}
 
 	// The segment a-b against the segment s, which is 2 units longer at each end. t: the part of a-b to the cross.
 	bool CrossSegment(float ax, float az, float bx, float bz, float sx0, float sz0, float sx1, float sz1, float& t)
@@ -1607,6 +1817,8 @@ void CLightCycleArena::RiderSpeeds(uint8 nColorId, const LIGHTCYCLE_SPEEDS& loca
 	c.fWallUp = s.fMaxWallAccelRate;
 	c.fAddDown = s.fNormalDecelRate;
 	c.fAddMax = s.fMaxExternalSpeedAdd;
+	c.fZoneUp = s.fNormalAccelRate;
+	c.fZoneDown = s.fNormalDecelRate;
 }
 
 void CLightCycleArena::TrackRiderView(Rider& r, const SimCycle& c, const SimCycle& bot, const std::vector<SimCycle>& aNone)
@@ -1808,6 +2020,19 @@ bool CLightCycleArena::SightClear(float x0, float z0, float x1, float z1, const 
 	return true;
 }
 
+float CLightCycleArena::CruiseSpeed(const SimCycle& c)
+{
+	return LTMAX(0.0f, LTMAX(c.fMin, c.fBase + c.fAdd) + c.fZoneAdd);
+}
+
+bool CLightCycleArena::BodyTouch(const SimCycle& bot, const SimCycle& r, float fAcrossBox)
+{
+	const float rx = bot.x - r.x, rz = bot.z - r.z;
+	const float fAlong = fabsf(Dot2(rx, rz, HeadingDir(r.nHeading))), fAcross = fabsf(Dot2(rx, rz, HeadingDir((r.nHeading + 1) & 3)));
+	const float fFast = kBodyFastTime * LTMAX(0.0f, LTMAX(bot.fSpeed, r.fSpeed) - kBodyFastSpeed);
+	return fAlong < kBodyAlong + fFast && fAcross < fAcrossBox + fFast;
+}
+
 float CLightCycleArena::SideWallRate(const SimCycle& c, const std::vector<SimCycle>& aSim) const
 {
 	const float fReach = m_fNearDist + c.fHalfWidth;
@@ -1861,29 +2086,40 @@ float CLightCycleArena::ScoreEnd(const std::vector<SimCycle>& aSim, int& nPocket
 	m_aSeen[nStart] = nOwn;
 	aBot.push_back(nStart);
 	int nCount = 1;
-	const int nRiderLayers = (int)(fRiderSpeed * kRiderReach / kCell);
-	for (int nLayer = 1; !aBot.empty() && nCount < kSpaceCap; ++nLayer)
+	// A rider faster than the cycle (a speed zone, a turbo) floods up to fPart layers for each layer of the cycle, and claims
+	// cells fPart times longer: it can close the space of the cycle before the cycle fills it.
+	float fRiderCruise = 0.0f;
+	for (size_t i = 1; i < aSim.size(); ++i) if (!aSim[i].bDead) fRiderCruise = LTMAX(fRiderCruise, CruiseSpeed(aSim[i]));
+	const float fPart = LTMAX(1.0f, fRiderCruise / LTMAX(CruiseSpeed(aSim[0]), 100.0f) / kFastPart);
+	const int nRiderLayers = (int)(fRiderSpeed * kRiderReach * fPart / kCell);
+	float aSteps[2] = { 0.0f, 0.0f };
+	int aDone[2] = { 0, 0 };
+	while (!aBot.empty() && nCount < kSpaceCap)
 	{
 		for (int nSide = 0; nSide < 2; ++nSide)
 		{
 			std::vector<int>& aFront = nSide == 0 ? aRid : aBot;
-			if (nSide == 0 && nLayer > nRiderLayers) { aRid.clear(); continue; }
-			aNext.clear();
-			for (size_t q = 0; q < aFront.size(); ++q)
+			if (nSide == 0 && aDone[0] >= nRiderLayers) aRid.clear();
+			for (aSteps[nSide] += nSide == 0 ? fPart : 1.0f; (float)(aDone[nSide] + 1) <= aSteps[nSide] && !aFront.empty(); ++aDone[nSide])
 			{
-				const int c = aFront[q];
-				for (int h = 0; h < 4; ++h)
+				if (nSide == 0 && aDone[0] >= nRiderLayers) { aRid.clear(); break; }
+				aNext.clear();
+				for (size_t q = 0; q < aFront.size(); ++q)
 				{
-					if (!IsOpen(c, h)) continue;
-					const int n = Neighbor(c, h);
-					if (n < 0 || m_aCell[n] != 1 || m_aBlocked[n] || m_aStamp[n] == m_nStamp) continue;
-					if (m_aSeen[n] == nRider || m_aSeen[n] == nOwn) continue;
-					m_aSeen[n] = nSide == 0 ? nRider : nOwn;
-					aNext.push_back(n);
-					if (nSide == 1) ++nCount;
+					const int c = aFront[q];
+					for (int h = 0; h < 4; ++h)
+					{
+						if (!IsOpen(c, h)) continue;
+						const int n = Neighbor(c, h);
+						if (n < 0 || m_aCell[n] != 1 || m_aBlocked[n] || m_aStamp[n] == m_nStamp) continue;
+						if (m_aSeen[n] == nRider || m_aSeen[n] == nOwn) continue;
+						m_aSeen[n] = nSide == 0 ? nRider : nOwn;
+						aNext.push_back(n);
+						if (nSide == 1) ++nCount;
+					}
 				}
+				aFront.swap(aNext);
 			}
-			aFront.swap(aNext);
 		}
 	}
 	const float fSpace = (float)LTMIN(nCount, kSpaceCap);
@@ -1893,7 +2129,7 @@ float CLightCycleArena::ScoreEnd(const std::vector<SimCycle>& aSim, int& nPocket
 }
 
 bool CLightCycleArena::SimulatePlan(std::vector<SimCycle>& aSim, int nMove, int nTurnStep, int nSecondMove, const float aFront[3], PlanResult& plan,
-	float aPredict[8][3], int& nPredict)
+	float aPredict[8][4], int& nPredict)
 {
 	SimCycle& bot = aSim[0];
 	int nTurns = 0;
@@ -1917,6 +2153,8 @@ bool CLightCycleArena::SimulatePlan(std::vector<SimCycle>& aSim, int nMove, int 
 	m_nPlanPocket = -1;
 	m_bPlanSealable = false;
 	const int nPredictStep = (int)(kPredictTime / kSimStep + 0.5f);
+	bool aBeside[16];
+	for (size_t i = 1; i < aSim.size() && i < 16; ++i) aBeside[i] = !aSim[i].bDead && BodyTouch(bot, aSim[i], kBodyAcross);
 	const float fLeg1Limit = aFront[nMove] - 8.0f;
 	const float fHorizon = kSimSteps * kSimStep;
 	float fLeg1 = 0.0f;
@@ -1929,8 +2167,9 @@ bool CLightCycleArena::SimulatePlan(std::vector<SimCycle>& aSim, int nMove, int 
 			const int nOld = c.nHeading;
 			c.nHeading = nHeading & 3;
 			c.nLastSide = c.nHeading == ((nOld + 1) & 3) ? -1 : 1;
-			c.fTurnSub += LTMAX(c.fSpeed - c.fMin, 0.0f) * c.fLoss;
-			c.fSpeed = LTMAX(c.fMin, c.fBase + c.fAdd - c.fTurnSub);
+			// CLightCycleSpeed::OnTurn: a turn in a zone costs no speed.
+			if (c.nZone == kLightCycleZone_None) c.fTurnSub += LTMAX(c.fSpeed - c.fMin, 0.0f) * c.fLoss;
+			c.fSpeed = LTMAX(0.0f, LTMAX(c.fMin, c.fBase + c.fAdd - c.fTurnSub) + c.fZoneAdd);
 			c.fCornerX = c.x;
 			c.fCornerZ = c.z;
 			c.nAlong = 0;
@@ -2127,13 +2366,21 @@ bool CLightCycleArena::SimulatePlan(std::vector<SimCycle>& aSim, int nMove, int 
 			c.aPath.back().x1 = c.x;
 			c.aPath.back().z1 = c.z;
 			if (i == 0 && bLeg1) fLeg1 += fGo;
-			// CLightCycleSpeed::Update without zones.
+			// CLightCycleSpeed::Update.
 			const float fRate = c.fWallRate;
 			c.bNear = fRate > 0.0f;
 			c.fAdd = fRate > 0.0f ? LTMIN(c.fAddMax, c.fAdd + fRate * c.fWallUp * kSimStep) : LTMAX(0.0f, c.fAdd - c.fAddDown * kSimStep);
 			const float fRecover = c.bAccel ? c.fRecover + fRate * c.fWallUp : (fRate > 0.0f ? fRate * c.fWallUp : c.fRecover);
 			c.fTurnSub = LTMAX(0.0f, c.fTurnSub - fRecover * kSimStep);
-			c.fSpeed = LTMAX(c.fMin, c.fBase + c.fAdd - c.fTurnSub);
+			const float fNormal = LTMAX(c.fMin, c.fBase + c.fAdd - c.fTurnSub);
+			if (m_nZoneCells > 0)
+			{
+				c.nZone = ZoneAt(c.x, c.z);
+				if (c.nZone == kLightCycleZone_Speed) c.fZoneAdd = ApproachRate(c.fZoneAdd, m_fZoneMax - fNormal, m_fZoneAccel, m_fZoneAccel, kSimStep);
+				else if (c.nZone == kLightCycleZone_Slow) c.fZoneAdd = ApproachRate(c.fZoneAdd, m_fSlowMin - fNormal, m_fSlowDecel, m_fSlowDecel, kSimStep);
+				else c.fZoneAdd = ApproachRate(c.fZoneAdd, 0.0f, c.fZoneUp, c.fZoneDown, kSimStep);
+			}
+			c.fSpeed = LTMAX(0.0f, fNormal + c.fZoneAdd);
 			if (fHit < 0.0f) continue;
 			if (i != 0 && c.bShield)
 			{
@@ -2154,8 +2401,7 @@ bool CLightCycleArena::SimulatePlan(std::vector<SimCycle>& aSim, int nMove, int 
 			if (r.bDead) continue;
 			const float rx = bot.x - r.x, rz = bot.z - r.z;
 			const LTVector vAlong = HeadingDir(r.nHeading);
-			const float fAlong = fabsf(Dot2(rx, rz, vAlong)), fAcross = fabsf(Dot2(rx, rz, HeadingDir((r.nHeading + 1) & 3)));
-			if (fAlong < kBodyAlong && fAcross < kBodyAcross)
+			if (BodyTouch(bot, r, i < 16 && aBeside[i] && fNow <= kBesideTime ? kBodyBeside : kBodyAcross))
 			{
 				// A shield crashes the other cycle (the server rule); a rider with a shield too: the local cycle crashes.
 				if (bot.bShield && !r.bShield)
@@ -2206,6 +2452,15 @@ bool CLightCycleArena::SimulatePlan(std::vector<SimCycle>& aSim, int nMove, int 
 				aPredict[nPredict][0] = (float)aSim[i].nId;
 				aPredict[nPredict][1] = aSim[i].x;
 				aPredict[nPredict][2] = aSim[i].z;
+				aPredict[nPredict][3] = aSim[i].fSpeed;
+				++nPredict;
+			}
+			if (nPredict < 8)
+			{
+				aPredict[nPredict][0] = -1.0f;
+				aPredict[nPredict][1] = bot.x;
+				aPredict[nPredict][2] = bot.z;
+				aPredict[nPredict][3] = bot.fSpeed;
 				++nPredict;
 			}
 		}
@@ -2255,10 +2510,16 @@ bool CLightCycleArena::SimulatePlan(std::vector<SimCycle>& aSim, int nMove, int 
 		if (fR >= 0.0f || fL >= 0.0f) plan.fAddValue = kAddValue * bot.fAdd;
 	}
 	// The way to the riders: an attack needs a rider in the horizon, and a rider that does not see the cycle does not come.
-	float fRiderDist = kChaseRange;
+	// A rider faster than the cycle at the end of the plan (a speed zone, a turbo) wins each race to a cell, and a chase of it
+	// ends in a box: the points fall with the speed of the rider over the speed of the cycle (ChaseWeight).
+	float fChase = 0.0f;
 	for (size_t i = 1; i < aSim.size(); ++i)
-		if (!aSim[i].bDead && !aSim[i].bOffGrid) fRiderDist = LTMIN(fRiderDist, sqrtf((aSim[i].x - bot.x) * (aSim[i].x - bot.x) + (aSim[i].z - bot.z) * (aSim[i].z - bot.z)));
-	const float fChase = kChaseValue * (1.0f - fRiderDist / kChaseRange);
+	{
+		const SimCycle& r = aSim[i];
+		if (r.bDead || r.bOffGrid) continue;
+		const float fDist = sqrtf((r.x - bot.x) * (r.x - bot.x) + (r.z - bot.z) * (r.z - bot.z));
+		fChase = LTMAX(fChase, kChaseValue * ChaseWeight(CruiseSpeed(r) / LTMAX(CruiseSpeed(bot), 100.0f)) * LTMAX(1.0f - fDist / kChaseRange, 0.0f));
+	}
 	const float fPowerup = plan.nPowerup >= 0 ? m_aSimPowerups[plan.nPowerup].fValue : 0.0f;
 	plan.fScore = ScoreEnd(aSim, m_nPlanPocket, m_bPlanSealable) + plan.fKillValue + fPowerup + plan.fAddValue + fChase - (plan.bShieldSpent ? kShieldSpend : 0.0f)
 		- kTurnCost * (float)nTurns - kNearCost * fNear
@@ -2302,7 +2563,7 @@ void CLightCycleArena::Search(std::vector<SimCycle>& aStart, const float aFront[
 		int		nPocket;
 		bool	bSealable;
 		int		nPredict;
-		float	aPredict[8][3];
+		float	aPredict[8][4];
 	};
 	std::vector<Candidate> aCand;
 	aCand.reserve(48);
@@ -2410,9 +2671,10 @@ void CLightCycleArena::Search(std::vector<SimCycle>& aStart, const float aFront[
 				aSim[i].fSpeed *= 1.0f + kVariantSpeed * (float)s;
 				aSim[i].fAddMax *= 1.0f + kVariantSpeed * (float)s;
 				aSim[i].fBase *= 1.0f + kVariantSpeed * (float)s;
+				aSim[i].fZoneAdd *= 1.0f + kVariantSpeed * (float)s;
 			}
 			PlanResult p;
-			float aPredict[8][3];
+			float aPredict[8][4];
 			int nPredict;
 			SimulatePlan(aSim, cand.nMove, cand.nTurnStep, cand.nSecond, aFront, p, aPredict, nPredict);
 			++result.nPlans;
@@ -2425,7 +2687,7 @@ void CLightCycleArena::Search(std::vector<SimCycle>& aStart, const float aFront[
 		{
 			aSim = aStart;
 			PlanResult p;
-			float aPredict[8][3];
+			float aPredict[8][4];
 			int nPredict;
 			SimulatePlan(aSim, cand.nMove, cand.nTurnStep + kLateSteps, cand.nSecond, aFront, p, aPredict, nPredict);
 			++result.nPlans;

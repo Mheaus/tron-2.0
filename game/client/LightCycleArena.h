@@ -84,6 +84,10 @@ class CLightCycleArena
 			int			nViewHeading;
 			bool		bModelLogged;
 			bool		bOffGrid;
+			// The zone add of the rider (CLightCycleSpeed): tracked from its zone at each update, with the rates of its color.
+			float		fZoneAdd;
+			float		fNormal;	// the speed without the zone add
+			float		fZoneUp, fZoneDown;
 		};
 
 		int		CellAt(float x, float z) const;
@@ -91,12 +95,20 @@ class CLightCycleArena
 		bool	IsInOpen(int nCell, int nRadius) const;
 		bool	IsOpen(int nCell, int nHeading) const;
 		bool	WorldFree(int nCell, int nHeading, float fDist) const;
+		// The speed zones of the grid (GetLightCycleZone at the floor), sampled at 4 points of each free cell after the build.
+		// Returns kLightCycleZone_None, _Speed or _Slow.
+		int		ZoneAt(float x, float z) const;
+		int		CellZone(int nCell) const;
+		void	SampleZones(int nBudget);
 		int		Neighbor(int nCell, int nHeading) const;
 		void	BuildStep(int nRayBudget);
 		bool	TestEdge(int nCell, int nHeading);
 		void	MarkWalls(const std::vector< std::vector<LTVector> >& aWalls);
 		// Time flood fill from nStart (reached at fStart), with no step back to nBack. aTime gets seconds per cell.
-		void	Flood(int nStart, int nBack, float fStart, float fSpeed, std::vector<float>& aTime) const;
+		// With speed zones on the grid, the speed of the flood follows the zones: up to the zone speed in a speed zone, down to
+		// the slow zone speed in a slow zone, and back to fBase out of them: down at fDown, up at twice that (the turns of a path are
+		// not known).
+		void	Flood(int nStart, int nBack, float fStart, float fSpeed, std::vector<float>& aTime, float fBase = 0.0f, float fDown = 0.0f) const;
 		void	GoalCells(const Goal& goal, std::vector<int>& aCells) const;
 		void	GoalField(std::vector<int>& aDist) const;
 		struct PowerupCase
@@ -140,6 +152,10 @@ class CLightCycleArena
 			float	fAddMax;
 			float	fBase, fMin, fLoss, fTurnSub, fRecover, fWallUp, fAddDown;
 			bool	bAccel;
+			// The zone add (CLightCycleSpeed): in a zone it goes to the zone speed at the zone rate, out of it back to 0 at fZoneUp or
+			// fZoneDown. nZone: the zone at the last step; a turn in a zone costs no speed.
+			float	fZoneAdd, fZoneUp, fZoneDown;
+			int		nZone;
 			float	fHalfWidth;	// the half width of the cycle for the wall gap
 			bool	bNear;		// a trail within MaxWallDist at this step
 			float	fWallRate;
@@ -157,6 +173,10 @@ class CLightCycleArena
 			bool	bShield;
 			std::vector<Segment>	aPath;	// the trail that the plan adds, the last part ends at the head
 		};
+		// The speed of a cycle without the loss of its last turns: the speed that it rides at in the next seconds.
+		static float	CruiseSpeed(const SimCycle& c);
+		// A touch of the local cycle and the body box of a rider in the plans, with fAcrossBox across the rider.
+		static bool	BodyTouch(const SimCycle& bot, const SimCycle& r, float fAcrossBox);
 		struct SearchResult
 		{
 			bool	bDone;
@@ -167,7 +187,7 @@ class CLightCycleArena
 			int		nSecondMove;
 			int		nPlans;
 			float	fMs;
-			float	aPredict[8][3];	// rider id, x, z after kPredictTime on the best plan
+			float	aPredict[8][4];	// rider id, x, z, speed after kPredictTime on the best plan
 			int		nPocket;		// the pocket cells at the end of the best plan (-1: no pocket)
 			float	fKillValue;		// the kill value of the best plan after the variants, and its kill chance
 			float	fKillChance;
@@ -221,7 +241,7 @@ class CLightCycleArena
 			float	fTurnTime;	// the time of the second turn in the plan (-1: none)
 			float	fAddValue;	// the part of fScore that the trail add at the end gives
 		};
-		bool	SimulatePlan(std::vector<SimCycle>& aSim, int nMove, int nTurnStep, int nSecondMove, const float aFront[3], PlanResult& plan, float aPredict[8][3], int& nPredict);
+		bool	SimulatePlan(std::vector<SimCycle>& aSim, int nMove, int nTurnStep, int nSecondMove, const float aFront[3], PlanResult& plan, float aPredict[8][4], int& nPredict);
 		float	ScoreEnd(const std::vector<SimCycle>& aSim, int& nPocket, bool& bSealable);
 		void	BuildEdgeDist();
 		void	Search(std::vector<SimCycle>& aStart, const float aFront[3], bool bTurnOk, float fNow, SearchResult& result);
@@ -285,6 +305,14 @@ class CLightCycleArena
 		int		m_nPlanPocket;		// the pocket of the last plan that SimulatePlan scored
 		bool	m_bPlanSealable;
 		int		m_nPowerupCell;
+		std::vector<unsigned char>	m_aZone;	// bit q: point q of the cell is in a speed zone; bit 4 + q: in a slow zone
+		std::vector<unsigned char>	m_aCellZone;	// CellZone of each cell
+		mutable std::vector<float>	m_aFloodSpeed;
+		mutable std::vector< std::vector<int> >	m_aFloodBuckets;
+		int		m_nZoneNext;
+		bool	m_bZonesReady;
+		int		m_nZoneCells;
+		float	m_fZoneMax, m_fZoneAccel, m_fSlowMin, m_fSlowDecel;
 		std::vector<float>	m_aRiderTime;
 		std::vector<float>	m_aOwnTime[3];
 

@@ -48,6 +48,8 @@ class CLightCycleSpeed
 		float	GetSpeed() const { return m_fSpeed; }
 		float	GetWallAdd() const { return m_fWallAdd; }
 		float	GetTurnSub() const { return m_fTurnSub; }
+		float	GetZoneAdd() const { return m_fZoneAdd; }
+		LightCycleZone	GetZone() const { return m_eZone; }
 
 	private :
 
