@@ -1683,6 +1683,11 @@ namespace
 	const int	kOpenFar		= 48;
 	const float	kOpenNearValue	= 150.0f;
 	const float	kOpenFarValue	= 250.0f;
+	// Up to kOpenWideValue for the free part within kOpenWide: a plan that ends in the open middle of the arena scores more
+	// than a plan that ends in a corridor or a corner, where the next seconds need more turns. The part counts only the
+	// cells of the search window (a box that crosses the window edge is not closed there).
+	const int	kOpenWide		= 96;
+	const float	kOpenWideValue	= 300.0f;
 	// A living plan whose ride after its end (PlanRide) is kRideShort shorter than the ride of another living move loses
 	// up to kRideCutCost: the own lanes of the next seconds close the region.
 	const float	kRideShort		= 2.0f;
@@ -2683,7 +2688,7 @@ bool CLightCycleArena::SimulatePlan(std::vector<SimCycle>& aSim, int nMove, int 
 	const float fOpenNear = OpenPart(bot.x, bot.z, kOpenNear), fOpenFar = OpenPart(bot.x, bot.z, kOpenFar);
 	plan.fOpen = 0.5f * (fOpenNear + fOpenFar);
 	plan.fScore = plan.fSpace + plan.fKillValue + fPowerup + plan.fAddValue + fChase - (plan.bShieldSpent ? kShieldSpend : 0.0f)
-		+ kOpenNearValue * fOpenNear + kOpenFarValue * fOpenFar
+		+ kOpenNearValue * fOpenNear + kOpenFarValue * fOpenFar + kOpenWideValue * OpenPart(bot.x, bot.z, kOpenWide, true)
 		- kTurnCost * (float)nTurns - kNearCost * fNear
 		- LTMIN(fRunCost, kRunCostMax) - fEdge + (nFirstSide != 0 && m_nRunDir != 0 && nFirstSide != m_nRunDir ? kOtherSideBonus : 0.0f);
 	return true;
@@ -3027,14 +3032,14 @@ float CLightCycleArena::PlanRide(const std::vector<SimCycle>& aSim, float fSince
 	return (float)nBest * kRouteCell / fSpeed;
 }
 
-float CLightCycleArena::OpenPart(float fX, float fZ, int nHalf) const
+float CLightCycleArena::OpenPart(float fX, float fZ, int nHalf, bool bClipped) const
 {
 	const int W = 2 * kFineHalf + 1;
 	if (m_aFineSum.size() != (size_t)((W + 1) * (W + 1))) return 1.0f;
 	const int i = (int)floorf((fX - m_fOX) / kRouteCell) - m_nFineI0, k = (int)floorf((fZ - m_fOZ) / kRouteCell) - m_nFineK0;
 	const int i0 = LTMAX(i - nHalf, 0), k0 = LTMAX(k - nHalf, 0), i1 = LTMIN(i + nHalf + 1, W), k1 = LTMIN(k + nHalf + 1, W);
-	const int nAll = (2 * nHalf + 1) * (2 * nHalf + 1);
 	if (i1 <= i0 || k1 <= k0) return 0.0f;
+	const int nAll = bClipped ? (i1 - i0) * (k1 - k0) : (2 * nHalf + 1) * (2 * nHalf + 1);
 	const int nClosed = m_aFineSum[k1 * (W + 1) + i1] - m_aFineSum[k0 * (W + 1) + i1] - m_aFineSum[k1 * (W + 1) + i0] + m_aFineSum[k0 * (W + 1) + i0];
 	const int nFree = (i1 - i0) * (k1 - k0) - nClosed;
 	return (float)nFree / (float)nAll;
