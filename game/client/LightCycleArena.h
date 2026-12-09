@@ -94,6 +94,8 @@ class CLightCycleArena
 		// All cells within nRadius cells are free floor without a trail.
 		bool	IsInOpen(int nCell, int nRadius) const;
 		bool	IsOpen(int nCell, int nHeading) const;
+		// The run cost of a plan: its turns that make the third (or later) turn of a run (SameSideRun).
+		float	PlanRunCost(int nMove, int nTurnStep, int nSecondMove) const;
 		bool	WorldFree(int nCell, int nHeading, float fDist) const;
 		// The speed zones of the grid (GetLightCycleZone at the floor), sampled at 4 points of each free cell after the build.
 		// Returns kLightCycleZone_None, _Speed or _Slow.
@@ -206,7 +208,22 @@ class CLightCycleArena
 			bool	bSealable;
 			int		nPredict;
 			bool	bHug;			// the best plan is a hug plan with its turn in the horizon (fTurnAt)
+			bool	bRoute;			// each plan crashes, and the move keeps a drivable route out (RouteOut)
 		};
+		// Each plan crashes: is there a drivable route out of the lanes after each first move? A flood over cells of
+		// kRouteCell in a window around the cycle, on the exact trails and the walls of the grid, with the turn gap: a
+		// state is a cell, a heading and the cells since the last turn. A move keeps a route out if its flood reaches
+		// kRouteRoomTime of ride, or the edge of the window. The road of each rider for kRouteRiderTime is closed too.
+		struct RouteResult
+		{
+			bool	bDone;
+			bool	aEscape[3];
+			int		aReach[3];		// the cells that the flood of each move reached (-1: the move is not possible now)
+			int		nStates;
+			float	fMs;
+		};
+		void	RouteOut(const std::vector<SimCycle>& aStart, const float aFront[3], RouteResult& route);
+		int		RouteFlood(int nMove, int nHeading, int nGap, int nAhead, int nCap, bool& bEscape, int& nStates);
 		void	BuildSegments(const std::vector< std::vector<LTVector> >& aWalls);
 		// With bSkipOwn, the trail of the local cycle (m_nOwnWall and the path of aSim[0]) is not a hit.
 		// With pbPlayer, it tells if the nearest hit is the trail of the local cycle.
@@ -378,6 +395,15 @@ class CLightCycleArena
 		// Hunt: no rider crashed for kHuntAfter. The look-ahead keeps away from the riders, so a race that ends only with
 		// the riders down can last for ever; the hunt takes the move of the most own cells, which fights near the riders.
 		bool	m_bHunt;
+		// RouteOut: the window (m_nRouteW cells on each side, first cell m_nRouteI0, m_nRouteK0 of the cells of kRouteCell
+		// from m_fOX, m_fOZ), 1 for a closed cell; the best gap of each cell and heading; the reached stamp of each cell.
+		RouteResult	m_route;
+		int		m_nRouteW, m_nRouteI0, m_nRouteK0, m_nRouteG, m_nRouteStamp;
+		std::vector<unsigned char>	m_aRouteBlock;
+		std::vector<unsigned char>	m_aRouteBest;
+		std::vector<unsigned char>	m_aRouteOpen;	// for each cell of the grid in the window: 0 not known, 1 open (IsInOpen), 2 not
+		std::vector<int>	m_aRouteSeen;
+		std::vector<int>	m_aRouteQueue;
 		float	m_fCalmStart;
 		int		m_nLastRiders;
 		float	m_fMaxSpeed;
