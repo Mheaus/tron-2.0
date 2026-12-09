@@ -67,17 +67,31 @@ namespace
 	// A walk leg this long reaches open ground: the move is free.
 	const float kWalkFreeLeg = 8000.0f;
 	const int kWalkLoopTurns = 4;
-	// A run of kWalkLoopTurns turns closes a loop only inside a box of this size (a ride along the outer walls of an
-	// arena is not a loop).
-	const float kWalkLoopBox = 5000.0f;
+	// A run of kWalkLoopTurns turns closes a loop only inside a box with a width plus a height below this span. A ride
+	// along the outer walls of an arena is not a loop, but a lap of a long narrow room is.
+	const float kWalkLoopSpan = 10000.0f;
+	// The walk follows both sides of this many choice points in a row.
+	const int kWalkBranchDepth = 2;
 	// A side of the walk with no wall in sensor range is closed if the trail of another cyclist is this near on that side.
 	const float kWalkClosedSide = 3000.0f;
 	const float kVetoHold = 0.15f;
+	// The track of the anti-loop rule (beyond retail): a point of the ride each kTrackStep and at each turn. A move
+	// repeats a lap if the rider passed nearer than kLapNear with the same heading kLapMinAge to kLapMaxAge ago, and
+	// turned a net full turn since.
+	const float kTrackStep = 0.1f;
+	const float kLapNear = 400.0f;
+	const float kLapMinAge = 1.0f;
+	const float kLapMaxAge = 30.0f;
 
 	void GrowBox(LTVector& vMin, LTVector& vMax, const LTVector& v)
 	{
 		vMin.x = LTMIN(vMin.x, v.x); vMin.z = LTMIN(vMin.z, v.z);
 		vMax.x = LTMAX(vMax.x, v.x); vMax.z = LTMAX(vMax.z, v.z);
+	}
+
+	bool IsLoopBox(const LTVector& vMin, const LTVector& vMax)
+	{
+		return (vMax.x - vMin.x) + (vMax.z - vMin.z) < kWalkLoopSpan;
 	}
 
 	float Dist2D(const LTVector& a, const LTVector& b)
@@ -166,6 +180,10 @@ AILightCycle::AILightCycle() : GameBase(OT_MODEL)
 	m_szSense[0] = 0;
 	m_nVetoHeading = -1;
 	m_fVetoUntil = 0.0f;
+	m_nRotation = 0;
+	m_nTrackCount = 0;
+	m_nTrackNext = 0;
+	m_fNextTrack = 0.0f;
 	m_fRateStart = -1.0f;
 	memset(m_aRateCounts, 0, sizeof(m_aRateCounts));
 }
@@ -378,6 +396,10 @@ void AILightCycle::Start(bool bRezIn)
 	SetState(kState_Ride);
 	m_nCorners = 0;
 	m_aCorners[m_nCorners++] = CLightCycleMgr::GetFloorPoint(m_hObject);
+	m_nRotation = 0;
+	m_nTrackCount = 0;
+	m_nTrackNext = 0;
+	m_fNextTrack = fNow;
 
 	g_pLightCycleMgr->AddCyclist(m_hObject, this, m_nColorId, CLightCycleMgr::GetFloorPoint(m_hObject), true, m_nNameId,
 		m_fHalfLength, m_fHalfWidth);
@@ -872,6 +894,8 @@ void AILightCycle::Turn(bool bRight, const char* szWhy)
 
 	m_nSide = -1;
 	PushHistory(bRight ? 1 : 0);
+	m_nRotation += bRight ? 1 : -1;
+	AddTrackPoint(g_pLTServer->GetTime());
 	if (m_nCorners == sizeof(m_aCorners) / sizeof(m_aCorners[0]))
 	{
 		for (uint32 i = 1; i < m_nCorners; i++) m_aCorners[i - 1] = m_aCorners[i];
@@ -900,55 +924,82 @@ float AILightCycle::WalkRay(const LTVector& vFrom, int nHeading, float fMax, con
 // Beyond retail: the walk of the retail forced turns after a move to nHeading. The walk rides to the first hit,
 // then looks at the two sides with the sensor ranges:
 // - one side blocked: the forced turn to the other side, and the walk goes on;
-// - both sides free: the rider has a choice there, and the walk stops;
+// - both sides free: the rider has a choice there. The walk follows both sides, up to kWalkBranchDepth choice points
+//   in a row, and is trapped only if both sides are trapped;
 // - both sides blocked: a dead end.
-// The move is trapped if the walk finds a dead end, or kWalkLoopTurns turns to the same side in a row inside a box of
-// kWalkLoopBox (the last turns of the rider to that side count). A leg of kWalkFreeLeg reaches open ground: free.
+// A walk is trapped if it finds a dead end, or kWalkLoopTurns turns to the same side in a row inside a loop box
+// (see IsLoopBox; the last turns of the rider to that side count). A leg of kWalkFreeLeg reaches open ground: free.
 // nEntrySide is the side of the turn to nHeading: 1 right, 0 left, -1 no turn.
 // With both sides free, a side that the trail of another cyclist closes (IsClosedByOtherTrail) counts as blocked.
 bool AILightCycle::IsTrappedMove(int nHeading, int nEntrySide, float fMove, int* pnLegs, int* pnClosed) const
 {
-	std::vector<WalkLeg> legs;
-	LTVector vPos = GetPos();
-	int nDir = nHeading & 3;
-	int nLastSide = nEntrySide;
-	LTVector vRunMin = vPos, vRunMax = vPos;
-	int nRun = nEntrySide >= 0 ? 1 + PriorRunTurns(nEntrySide, vRunMin, vRunMax) : 0;
-	float fStop = LTMAX(2.0f * fMove, 1.0f);
+	WalkState walk;
+	walk.vPos = GetPos();
+	walk.nDir = nHeading & 3;
+	walk.nLastSide = nEntrySide;
+	walk.vRunMin = walk.vRunMax = walk.vPos;
+	walk.nRun = nEntrySide >= 0 ? 1 + PriorRunTurns(nEntrySide, walk.vRunMin, walk.vRunMax) : 0;
 	*pnLegs = 0;
 	*pnClosed = 0;
-	for (int k = 0; k < kWalkMaxLegs; k++)
+	return IsTrappedWalk(walk, LTMAX(2.0f * fMove, 1.0f), kWalkBranchDepth, pnLegs, pnClosed);
+}
+
+// Adds a turn to nSide at the end of the leg vFrom..vTo to the turn run of the walk. Returns true if the run closes a loop.
+bool AILightCycle::AddWalkTurn(WalkState& walk, int nSide, const LTVector& vFrom, const LTVector& vTo) const
+{
+	if (nSide != walk.nLastSide)
 	{
-		float fDist = WalkRay(vPos, nDir, kWalkFreeLeg, legs);
+		walk.nRun = 0;
+		walk.vRunMin = walk.vRunMax = vTo;
+	}
+	walk.nRun++;
+	walk.nLastSide = nSide;
+	GrowBox(walk.vRunMin, walk.vRunMax, vFrom);
+	GrowBox(walk.vRunMin, walk.vRunMax, vTo);
+	walk.nDir = (walk.nDir + (nSide ? 1 : 3)) & 3;
+	walk.vPos = vTo;
+	return walk.nRun >= kWalkLoopTurns && IsLoopBox(walk.vRunMin, walk.vRunMax);
+}
+
+bool AILightCycle::IsWalkSideBlocked(const WalkState& walk, const LTVector& vTo, const LTVector& vNear, int nHeading, float fRange) const
+{
+	return WalkRay(vTo, nHeading, fRange, walk.legs) < fRange || WalkRay(vNear, nHeading, fRange, walk.legs) < fRange;
+}
+
+bool AILightCycle::IsTrappedWalk(WalkState walk, float fStop, int nBranches, int* pnLegs, int* pnClosed) const
+{
+	while ((int)walk.legs.size() < kWalkMaxLegs)
+	{
+		float fDist = WalkRay(walk.vPos, walk.nDir, kWalkFreeLeg, walk.legs);
 		if (fDist >= kWalkFreeLeg) return false;
 		WalkLeg leg;
-		leg.vFrom = vPos;
-		leg.vTo = vPos + GetDir(nDir) * LTMAX(fDist - fStop, 0.0f);
-		legs.push_back(leg);
-		*pnLegs = k + 1;
-		bool bLeftBlocked = WalkRay(leg.vTo, nDir + 3, m_pType->fLeftSensorDist, legs) < m_pType->fLeftSensorDist;
-		bool bRightBlocked = WalkRay(leg.vTo, nDir + 1, m_pType->fRightSensorDist, legs) < m_pType->fRightSensorDist;
+		leg.vFrom = walk.vPos;
+		leg.vTo = walk.vPos + GetDir(walk.nDir) * LTMAX(fDist - fStop, 0.0f);
+		walk.legs.push_back(leg);
+		(*pnLegs)++;
+		// The rider turns somewhere between leg.vTo and the hit: a side is blocked if it is blocked at either end.
+		LTVector vNear = walk.vPos + GetDir(walk.nDir) * LTMAX(fDist - 0.25f * fStop, 0.0f);
+		bool bLeftBlocked = IsWalkSideBlocked(walk, leg.vTo, vNear, walk.nDir + 3, m_pType->fLeftSensorDist);
+		bool bRightBlocked = IsWalkSideBlocked(walk, leg.vTo, vNear, walk.nDir + 1, m_pType->fRightSensorDist);
 		if (bLeftBlocked && bRightBlocked) return true;
 		if (!bLeftBlocked && !bRightBlocked)
 		{
-			bLeftBlocked = IsClosedByOtherTrail(leg.vTo, nDir + 3);
-			bRightBlocked = IsClosedByOtherTrail(leg.vTo, nDir + 1);
-			if (bLeftBlocked == bRightBlocked) return false;
+			bLeftBlocked = IsClosedByOtherTrail(leg.vTo, walk.nDir + 3);
+			bRightBlocked = IsClosedByOtherTrail(leg.vTo, walk.nDir + 1);
+			if (bLeftBlocked == bRightBlocked)
+			{
+				if (nBranches <= 0) return false;
+				for (int nSide = 0; nSide < 2; nSide++)
+				{
+					WalkState branch = walk;
+					if (AddWalkTurn(branch, nSide, leg.vFrom, leg.vTo)) continue;
+					if (!IsTrappedWalk(branch, fStop, nBranches - 1, pnLegs, pnClosed)) return false;
+				}
+				return true;
+			}
 			(*pnClosed)++;
 		}
-		int nSide = bLeftBlocked ? 1 : 0;
-		if (nSide != nLastSide)
-		{
-			nRun = 0;
-			vRunMin = vRunMax = leg.vTo;
-		}
-		nRun++;
-		nLastSide = nSide;
-		GrowBox(vRunMin, vRunMax, leg.vFrom);
-		GrowBox(vRunMin, vRunMax, leg.vTo);
-		if (nRun >= kWalkLoopTurns && vRunMax.x - vRunMin.x < kWalkLoopBox && vRunMax.z - vRunMin.z < kWalkLoopBox) return true;
-		nDir = (nDir + (nSide ? 1 : 3)) & 3;
-		vPos = leg.vTo;
+		if (AddWalkTurn(walk, bLeftBlocked ? 1 : 0, leg.vFrom, leg.vTo)) return true;
 	}
 	return false;
 }
@@ -969,18 +1020,18 @@ bool AILightCycle::IsClosedByOtherTrail(const LTVector& vFrom, int nHeading) con
 	return true;
 }
 
-// Beyond retail: the number of the last turns in a row to nSide (1 right, 0 left) with legs shorter than kWalkLongLeg,
-// at most kWalkLoopTurns - 1. The box grows to hold their corners.
+// Beyond retail: the number of the last turns in a row to nSide (1 right, 0 left), at most kWalkLoopTurns - 1.
+// The box vMin..vMax grows to hold their corners. The count stops before a corner that makes it more than a loop box (see IsLoopBox).
 int AILightCycle::PriorRunTurns(int nSide, LTVector& vMin, LTVector& vMax) const
 {
 	int nTurns = 0;
-	LTVector vFrom = GetPos();
 	while (nTurns < kWalkLoopTurns - 1 && nTurns < (int)m_nCorners && m_aHistory[nTurns] == nSide)
 	{
-		const LTVector& vCorner = m_aCorners[m_nCorners - 1 - nTurns];
-		if (Dist2D(vFrom, vCorner) >= kWalkLongLeg) break;
-		GrowBox(vMin, vMax, vCorner);
-		vFrom = vCorner;
+		LTVector vNewMin = vMin, vNewMax = vMax;
+		GrowBox(vNewMin, vNewMax, m_aCorners[m_nCorners - 1 - nTurns]);
+		if (!IsLoopBox(vNewMin, vNewMax)) break;
+		vMin = vNewMin;
+		vMax = vNewMax;
 		nTurns++;
 	}
 	return nTurns;
@@ -996,9 +1047,39 @@ bool AILightCycle::ClosesTurnRun(int nSide) const
 		&& Dist2D(m_aCorners[m_nCorners - 1], m_aCorners[m_nCorners - 2]) < kWalkLongLeg;
 }
 
+void AILightCycle::AddTrackPoint(float fNow)
+{
+	TrackPoint& point = m_aTrack[m_nTrackNext];
+	point.vPos = GetPos();
+	point.fTime = fNow;
+	point.nHeading = m_nHeading;
+	point.nRotation = m_nRotation;
+	m_nTrackNext = (m_nTrackNext + 1) % kTrackSize;
+	if (m_nTrackCount < kTrackSize) m_nTrackCount++;
+	m_fNextTrack = fNow + kTrackStep;
+}
+
+// Beyond retail: the move to nHeading by a turn to nSide (1 right, 0 left, -1 no turn) rides a lap again: the track
+// holds a point near here with that heading, and the rider turned a net full turn to one side since that point.
+bool AILightCycle::IsLapMove(int nHeading, int nSide) const
+{
+	LTVector vPos = GetPos();
+	float fNow = g_pLTServer->GetTime();
+	int nRotation = m_nRotation + (nSide == 1 ? 1 : (nSide == 0 ? -1 : 0));
+	for (uint32 i = 0; i < m_nTrackCount; i++)
+	{
+		const TrackPoint& point = m_aTrack[i];
+		float fAge = fNow - point.fTime;
+		if (point.nHeading != (nHeading & 3) || fAge < kLapMinAge || fAge > kLapMaxAge) continue;
+		if (abs(nRotation - point.nRotation) >= 4 && Dist2D(vPos, point.vPos) < kLapNear) return true;
+	}
+	return false;
+}
+
 // Beyond retail (the owner, 2026-12-08: the riders must not choose to ride in circles). Retail riders take a
 // choice turn that their forced turns then close into a spiral, until they hit their own trail. The move to
 // nHeading is a loop move if it closes a turn run or its walk is trapped, and the move to nOtherHeading does neither.
+// A free move that rides a lap again (IsLapMove) is also a loop move if the other move is free and does not.
 bool AILightCycle::IsLoopMove(int nHeading, int nSide, int nOtherHeading, int nOtherSide, const char* szWhy) const
 {
 	std::chrono::steady_clock::time_point tStart = std::chrono::steady_clock::now();
@@ -1006,14 +1087,24 @@ bool AILightCycle::IsLoopMove(int nHeading, int nSide, int nOtherHeading, int nO
 	int nLegs = 0, nOtherLegs = 0, nClosed = 0, nOtherClosed = 0;
 	bool bRun = ClosesTurnRun(nSide);
 	bool bTrapped = bRun || IsTrappedMove(nHeading, nSide, fMove, &nLegs, &nClosed);
+	bool bOtherChecked = bTrapped;
 	bool bOtherTrapped = bTrapped && (ClosesTurnRun(nOtherSide) || IsTrappedMove(nOtherHeading, nOtherSide, fMove, &nOtherLegs, &nOtherClosed));
 	bool bLoop = bTrapped && !bOtherTrapped;
+	bool bLap = !bTrapped && IsLapMove(nHeading, nSide);
+	bool bOtherLap = bLap && IsLapMove(nOtherHeading, nOtherSide);
+	if (bLap && !bOtherLap)
+	{
+		bOtherChecked = true;
+		bOtherTrapped = ClosesTurnRun(nOtherSide) || IsTrappedMove(nOtherHeading, nOtherSide, fMove, &nOtherLegs, &nOtherClosed);
+		bLoop = !bOtherTrapped;
+	}
 	if (s_bDebug)
 	{
 		double fMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - tStart).count();
-		g_pLTServer->CPrint("LTCYCLE ai %s anti-loop %s: heading %d %s (%d legs), heading %d %s (%d legs): %s (%.2f ms) t=%.3f closed %d/%d",
+		g_pLTServer->CPrint("LTCYCLE ai %s anti-loop %s: heading %d %s (%d legs), heading %d %s (%d legs): %s (%.2f ms) t=%.3f closed %d/%d lap %d/%d",
 			GetObjectName(m_hObject), szWhy, nHeading & 3, bRun ? "run" : (bTrapped ? "trapped" : "free"), nLegs, nOtherHeading & 3,
-			bOtherTrapped ? "trapped" : (bTrapped ? "free" : "-"), nOtherLegs, bLoop ? "avoid" : "keep", fMs, g_pLTServer->GetTime(), nClosed, nOtherClosed);
+			bOtherChecked ? (bOtherTrapped ? "trapped" : "free") : "-", nOtherLegs, bLoop ? (bLap ? "avoid lap" : "avoid") : "keep", fMs,
+			g_pLTServer->GetTime(), nClosed, nOtherClosed, (int)bLap, (int)bOtherLap);
 	}
 	return bLoop;
 }
@@ -1443,6 +1534,8 @@ void AILightCycle::Update()
 			m_bPrevInSight = view.bInSight;
 		}
 	}
+
+	if (fNow >= m_fNextTrack) AddTrackPoint(fNow);
 
 	LTVector vPos;
 	g_pLTServer->GetObjectPos(m_hObject, &vPos);
