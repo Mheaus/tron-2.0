@@ -142,7 +142,8 @@ void TestBotSubs::PlanHooks(const PlayerSubroutineArray& aSubs, Profile eProfile
 			std::string sWhy;
 			if (pSub->eState == SUBSTATE_UNUSABLE)
 			{
-				if (!InMemory(pSub))
+				// Base code is unusable too, but the screen cannot pick it up, so defrag cannot take it.
+				if (!InMemory(pSub) || pSub->pTronSubroutine->eFunction == FUNCTION_BASECODE)
 					continue;
 				sWhy = "a bad block takes system memory";
 			}
