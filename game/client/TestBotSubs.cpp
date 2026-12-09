@@ -84,8 +84,20 @@ const char* TestBotSubs::ProfileName(Profile eProfile)
 	return eProfile == kStealth ? "stealth" : "combat";
 }
 
+namespace
+{
+	bool s_bKeepYAmp = false;
+}
+
+void TestBotSubs::SetKeepYAmp(bool bKeep)
+{
+	s_bKeepYAmp = bKeep;
+}
+
 float TestBotSubs::Worth(const char* pszName, Profile eProfile)
 {
+	if (s_bKeepYAmp && !stricmp(pszName, "YAmp"))
+		return 20.0f;
 	for (const WorthRow& row : s_aWorth)
 	{
 		if (!stricmp(row.pszName, pszName))

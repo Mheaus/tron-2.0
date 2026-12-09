@@ -16,6 +16,8 @@ namespace TestBotSubs
 
 	// The worth of a subroutine in memory for the profile. 0: the bot never installs it.
 	float		Worth(const char* pszName, Profile eProfile);
+	// With true, YAmp has the highest worth: a level with a gap that only a YAmp jump crosses.
+	void		SetKeepYAmp(bool bKeep);
 	int			Size(const PlayerSubroutine* pSub);
 	float		Score(const PlayerSubroutine* pSub, Profile eProfile);
 	bool		InMemory(const PlayerSubroutine* pSub);
