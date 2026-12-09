@@ -139,7 +139,9 @@ gives each crash and its cause (`body of Player touches R2`, a trail, a wall).
 
 The riders (`game/server/AILightCycle.cpp`) follow the retail AI update (OBJECT.LTO 0x10004a10) and nothing more: the
 sensors, the turn gate, the forced turns, the side scores with the +10 for the side opposite the last turn, the chase,
-the homing and wander turns, and the powerup rules. Retail has no rule against loops, so a rider can ride in circles
+the homing and wander turns, and the powerup rules. The sensors and the line of sight see the trails and the edges
+of the enabled AI volume boxes, not the level geometry, as retail (0x1000a6d0): a derived world must keep the
+`AIVolume` objects, or the riders see no wall. Retail has no rule against loops, so a rider can ride in circles
 and box itself in with its own trail, mostly in m06-03. When the last turns all go to one side and the last trail part
 is shorter than the part two corners before it, the rider says its "stuck" line, fires a held missile if a trail is
 ahead, and uses a held trail reset if the player is close, as retail does. `tools/test/lc-rider-loops.mjs` counts the loops, the circling and the laps of the riders in a

@@ -40,7 +40,7 @@ class AILightCycle : public GameBase, public ILightCycleRider
 		enum State { kState_Ride = 0, kState_Chase = 1, kState_TurnToSide = 2, kState_Alongside = 3, kState_Powerup = 4 };
 
 		// What a sensor ray hits, as the retail sensor 0x10002980 returns it.
-		enum HitKind { kHit_None = 0, kHit_Own = 2, kHit_Other = 4, kHit_Player = 8, kHit_World = 0x10 };
+		enum HitKind { kHit_None = 0, kHit_Own = 2, kHit_Other = 4, kHit_Player = 8, kHit_World = 0x10, kHit_InVolume = 0x20 };
 
 		struct SensorHit
 		{
@@ -137,8 +137,7 @@ class AILightCycle : public GameBase, public ILightCycleRider
 		bool				m_bPrevInSight;
 		int					m_nSide;			// retail +0x80: 1 right, 3 left, -1 none
 		LTVector			m_vSavedPos;
-		LTVector			m_vLastSeen;
-		float				m_fLastSeenDist;	// retail keeps the player point and distance of the last sighting
+		LTVector			m_vLastSeen;		// retail +0x9c: the player point of the last sighting
 		bool				m_bSeenOnce;
 		float				m_fHalfLength;		// retail: z of the object dims at AddCyclist
 		float				m_fHalfWidth;		// retail: x of the object dims at AddCyclist
