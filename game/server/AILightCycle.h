@@ -102,8 +102,7 @@ class AILightCycle : public GameBase, public ILightCycleRider
 		bool		ClosesTurnRun(int nSide) const;
 		int			PriorRunTurns(int nSide, LTVector& vMin, LTVector& vMax) const;
 		bool		IsLoopPowerupTurn(bool bRight);
-		bool		IsTrappedMove(int nHeading, int nEntrySide, float fMove, int* pnLegs, int* pnClosed) const;
-		bool		IsClosedByOtherTrail(const LTVector& vFrom, int nHeading) const;
+		bool		IsTrappedMove(int nHeading, int nEntrySide, float fMove, int* pnLegs) const;
 		bool		IsLoopMove(int nHeading, int nSide, int nOtherHeading, int nOtherSide, const char* szWhy) const;
 		void		ChoiceTurn(bool bRight, const char* szWhy);
 		void		Say(int nKind);
