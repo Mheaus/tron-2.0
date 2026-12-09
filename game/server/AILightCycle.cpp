@@ -1371,20 +1371,29 @@ void AILightCycle::Update()
 	g_pLTServer->SetObjectPos(m_hObject, &vNewPos);
 }
 
+// The engine does not link the cycle to its containers (GetObjectContainers stays empty), so the test reads the
+// containers of the four corners of the box. The zones are much larger than the box.
 LightCycleZone AILightCycle::GetZone() const
 {
-	HOBJECT aContainers[8];
-	const uint32 nContainers = LTMIN(g_pLTServer->GetObjectContainers(m_hObject, aContainers, 8), (uint32)8);
+	LTVector vPos, vDims;
+	g_pLTServer->GetObjectPos(m_hObject, &vPos);
+	g_pPhysicsLT->GetObjectDims(m_hObject, &vDims);
 	bool bSlow = false;
-	for (uint32 i = 0; i < nContainers; i++)
+	for (int nCorner = 0; nCorner < 4; nCorner++)
 	{
-		uint16 nCode = 0;
-		if (!g_pLTServer->GetContainerCode(aContainers[i], &nCode)) continue;
-		if (nCode != (uint16)CC_LIGHTCYCLE_SPEEDZONE && nCode != (uint16)CC_LIGHTCYCLE_SLOWZONE) continue;
-		const VolumeBrush* pZone = (const VolumeBrush*)g_pLTServer->HandleToObject(aContainers[i]);
-		if (pZone && pZone->GetHidden()) continue;
-		if (nCode == (uint16)CC_LIGHTCYCLE_SPEEDZONE) return kLightCycleZone_Speed;
-		bSlow = true;
+		const LTVector vCorner(vPos.x + ((nCorner & 1) ? vDims.x : -vDims.x), vPos.y, vPos.z + ((nCorner & 2) ? vDims.z : -vDims.z));
+		HOBJECT aContainers[8];
+		const uint32 nContainers = LTMIN(g_pLTServer->GetPointContainers(&vCorner, aContainers, 8), (uint32)8);
+		for (uint32 i = 0; i < nContainers; i++)
+		{
+			uint16 nCode = 0;
+			if (!g_pLTServer->GetContainerCode(aContainers[i], &nCode)) continue;
+			if (nCode != (uint16)CC_LIGHTCYCLE_SPEEDZONE && nCode != (uint16)CC_LIGHTCYCLE_SLOWZONE) continue;
+			const VolumeBrush* pZone = (const VolumeBrush*)g_pLTServer->HandleToObject(aContainers[i]);
+			if (pZone && pZone->GetHidden()) continue;
+			if (nCode == (uint16)CC_LIGHTCYCLE_SPEEDZONE) return kLightCycleZone_Speed;
+			bSlow = true;
+		}
 	}
 	return bSlow ? kLightCycleZone_Slow : kLightCycleZone_None;
 }
