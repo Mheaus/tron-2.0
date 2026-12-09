@@ -938,11 +938,12 @@ bool AILightCycle::UsePowerupRules(float fNow, float fMove, const SensorHit& R, 
 			default:
 				break;
 		}
+	}
 
-		if (m_nHeldPowerup != kLCPowerup_None && m_nHeldPowerup < kLCPowerup_Count && fNow - m_fHeldTime >= kHoldTime[m_nHeldPowerup])
-		{
-			UsePowerup();
-		}
+	// Retail 0x10005270: the hold time runs out in each branch, also while a shield is on.
+	if (m_nHeldPowerup != kLCPowerup_None && m_nHeldPowerup < kLCPowerup_Count && fNow - m_fHeldTime >= kHoldTime[m_nHeldPowerup])
+	{
+		UsePowerup();
 	}
 	return bBlockTurn;
 }
