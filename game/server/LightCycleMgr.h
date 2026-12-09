@@ -95,6 +95,9 @@ class CLightCycleMgr
 		// The retail wall gap of the speed boost (CLightCycleTrail::SideGap) for the move of the cycle from its last
 		// tested point to vPoint, over the trails and the loose walls. Returns a negative value if there is none.
 		int		GetWallGap(HOBJECT hObj, const LTVector& vPoint) const;
+		// The last corners of the live trail of hObj, oldest first, without the head. The live trail is the growing
+		// wall of retail: a sever starts it again at the cut. Returns the number of corners, at most nMax.
+		uint32	GetTrailCorners(HOBJECT hObj, LTVector* aCorners, uint32 nMax) const;
 
 		// Powerups. vFloorPoint is the floor point of the cycle, vDir its heading.
 		void	FireMissile(HOBJECT hOwner, const LTVector& vFloorPoint, const LTVector& vDir);

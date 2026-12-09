@@ -132,7 +132,15 @@ node tools/world/ltworld-derive.mjs --roundtrip m01-01 m01-02 m02-01 m02-02 m02-
 A derived light cycle world keeps the `LightCycle*` objects (powerups, speed and slow zones) and the rider
 templates (`AILightCycle` with `Template` set). The scenario puts the player on a cycle with the level message of
 the retail pit triggers, `cmd msg player (startlightcycle)` (`startsupercycle` for the super cycle), and spawns the
-riders from the templates (`Behavior` `wander` in race 1, `aggressive` in races 2 and 3; `CycleColor` changes the
-color). A crashed rider derezzes; its `CrashCmd` goes to a dropped counter and only logs. `ride for <s>` rides with
+riders from the templates (`Behavior` `wander` in race 1, `aggressive` in races 2 and 3, but the retail AI
+ignores `Behavior`; `CycleColor` changes the color). A crashed rider derezzes; its `CrashCmd` goes to a dropped counter and only logs. `ride for <s>` rides with
 the autopilot of the bot, and `reset` starts the next try from the start. With `LT_DEBUG_LIGHTCYCLE=1` the game log
 gives each crash and its cause (`body of Player touches R2`, a trail, a wall).
+
+The riders (`game/server/AILightCycle.cpp`) follow the retail AI update (OBJECT.LTO 0x10004a10) and nothing more: the
+sensors, the turn gate, the forced turns, the side scores with the +10 for the side opposite the last turn, the chase,
+the homing and wander turns, and the powerup rules. Retail has no rule against loops, so a rider can ride in circles
+and box itself in with its own trail, mostly in m06-03. When the last turns all go to one side and the last trail part
+is shorter than the part two corners before it, the rider says its "stuck" line, fires a held missile if a trail is
+ahead, and uses a held trail reset if the player is close, as retail does. `tools/test/lc-rider-loops.mjs` counts the loops, the circling and the laps of the riders in a
+game log written with `LT_DEBUG_LIGHTCYCLE=1`.
