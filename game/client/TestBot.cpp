@@ -4495,8 +4495,9 @@ std::string CTestBot::FirstTalker()
 	return sBest;
 }
 
-// True if a step in the direction keeps the player on a floor: no ledge, no pit, no new damage volume (not the plain ones). It uses the floor rays
-// of the grid search, so the walk and the plan agree.
+// True if a step in the direction keeps the player on a floor: no ledge, no pit, no new damage volume. It uses the floor rays
+// of the grid search, so the walk and the plan agree. A plain volume brush counts as the grid counts it: a pit of the
+// m02-04 kill volume UDead is a plain brush, and its server box does not hold all its parts.
 bool CTestBot::HasFloorAhead(const LTVector& vDir, float fDrop, float fAhead) const
 {
 	LTVector vPos, vDims;
@@ -4505,7 +4506,7 @@ bool CTestBot::HasFloorAhead(const LTVector& vDir, float fDrop, float fAhead) co
 	float fFeet = vPos.y - vDims.y;
 	float fFloor = 0.0f;
 	return TestBotNav::BoxFloorUnder(vAhead.x, vAhead.z, fFeet + 80.0f, vDims.x, fFloor) && fFloor >= fFeet - fDrop
-		&& (!TestBotNav::IsHazard(vAhead.x, fFloor, vAhead.z, false) || TestBotNav::IsHazard(vPos.x, fFeet, vPos.z, false));
+		&& (!TestBotNav::IsHazard(vAhead.x, fFloor, vAhead.z, true) || TestBotNav::IsHazard(vPos.x, fFeet, vPos.z, true));
 }
 
 void CTestBot::UpdateFixedWorldModels()
