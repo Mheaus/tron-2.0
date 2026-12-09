@@ -75,6 +75,8 @@ class AILightCycle : public GameBase, public ILightCycleRider
 		float		GetBaseSpeed() const;
 		LTVector	GetDir(int nHeading) const;
 		void		SetHeading(int nHeading);
+		void		SetBoxDims();
+		LightCycleZone	GetZone() const;
 		LTVector	GetPos() const;
 
 		SensorHit	Sense(int nHeading, float fDist);
@@ -130,6 +132,8 @@ class AILightCycle : public GameBase, public ILightCycleRider
 		float				m_fRezInTimeout;
 		float				m_fStartTime;
 		LTVector			m_vLastUpdatePos;
+		LTVector			m_vAnimDims;
+		LightCycleZone		m_eZone;
 		bool				m_bShield;
 
 		State				m_eState;

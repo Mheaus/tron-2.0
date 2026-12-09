@@ -11,6 +11,7 @@
 #include "LightCyclePowerup.h"
 #include "AIVolumeMgr.h"
 #include "AIVolume.h"
+#include "VolumeBrush.h"
 #include <stdlib.h>
 #include <float.h>
 #include <algorithm>
@@ -35,12 +36,8 @@ CMDMGR_END_REGISTER_CLASS( AILightCycle, GameBase )
 
 namespace
 {
-	// The object position is the floor point under the cycle: the model has its origin on the floor.
-	const LTVector kDims(24.0f, 1.0f, 60.0f);
-
-	// Height above the floor of the rays that look for the world walls.
-	const float kSensorHeight = 24.0f;
-
+	const float kBoxHalfHeight = 1.0f;
+	const float kWallTestHeight = 24.0f;
 	const float kRemoveDelay = 3.0f;
 	// If no client ends the IntroFX by then, the rider starts anyway. The longest retail IntroFX lasts about 4 s.
 	const float kRezInTimeout = 10.0f;
@@ -195,6 +192,8 @@ AILightCycle::AILightCycle() : GameBase(OT_MODEL)
 	m_bRunning = false;
 	m_bPaused = false;
 	m_bCrashed = false;
+	m_vAnimDims.Init();
+	m_eZone = kLightCycleZone_None;
 	m_nHeading = 0;
 	m_fRemoveTime = -1.0f;
 	m_bRezIn = false;
@@ -355,12 +354,24 @@ void AILightCycle::SetHeading(int nHeading)
 	m_nHeading = nHeading & 3;
 	LTRotation rRot(0.0f, m_nHeading * MATH_HALFPI, 0.0f);
 	g_pLTServer->SetObjectRotation(m_hObject, &rRot);
+	SetBoxDims();
+}
+
+// Retail 0x100bcd60: the object box is the animation box of the model, with its length along the heading. Retail
+// sets it again in each update of the cyclist (0x100bb640).
+// The port keeps a half height of kBoxHalfHeight, not the animation height: the model has its origin under the wheels,
+// and the floor snap puts the object point one half height above the floor. With the animation height, the model
+// floats 33 units above the floor.
+void AILightCycle::SetBoxDims()
+{
+	if (m_vAnimDims.x <= 0.0f || m_vAnimDims.z <= 0.0f) return;
+	LTVector vDims = (m_nHeading & 1) ? LTVector(m_vAnimDims.z, kBoxHalfHeight, m_vAnimDims.x) : LTVector(m_vAnimDims.x, kBoxHalfHeight, m_vAnimDims.z);
+	g_pPhysicsLT->SetObjectDims(m_hObject, &vDims, 0);
 }
 
 // Retail (OBJECT.LTO 0x100026e7 -> LightCycle 0x10025240) sets the object dims to the animation dims of the
 // model before AddCyclist, which reads them as the size. The decisions use this half length (turn gate, lead,
-// ride alongside). The port keeps kDims for the object: its floor and wall code needs them. The size is not
-// saved: a load reads it again from the model.
+// ride alongside). The size is not saved: a load reads it again from the model.
 void AILightCycle::ReadAnimSize()
 {
 	LTVector vAnimDims(0.0f, 0.0f, 0.0f);
@@ -369,6 +380,7 @@ void AILightCycle::ReadAnimSize()
 		g_pPhysicsLT->GetObjectDims(m_hObject, &vAnimDims);
 		g_pLTServer->CPrint("AILightCycle %s: no animation dims. The size comes from the object dims (%.1f %.1f).", GetObjectName(m_hObject), vAnimDims.x, vAnimDims.z);
 	}
+	m_vAnimDims = vAnimDims;
 	m_fHalfLength = vAnimDims.z;
 	m_fHalfWidth = vAnimDims.x;
 
@@ -384,7 +396,6 @@ void AILightCycle::ReadAnimSize()
 void AILightCycle::InitialUpdate()
 {
 	ReadAnimSize();
-	g_pPhysicsLT->SetObjectDims(m_hObject, const_cast<LTVector*>(&kDims), 0);
 
 	if (!m_bColorValid)
 	{
@@ -392,29 +403,21 @@ void AILightCycle::InitialUpdate()
 		return;
 	}
 
-	// Stand on the floor under the spawn point.
-	LTVector vPos;
-	g_pLTServer->GetObjectPos(m_hObject, &vPos);
-	IntersectQuery IQuery;
-	IntersectInfo IInfo;
-	IQuery.m_From = vPos + LTVector(0.0f, 100.0f, 0.0f);
-	IQuery.m_To = vPos - LTVector(0.0f, 10000.0f, 0.0f);
-	IQuery.m_Flags = INTERSECT_HPOLY | IGNORE_NONSOLID;
-	if (g_pLTServer->IntersectSegment(&IQuery, &IInfo))
-	{
-		vPos.y = IInfo.m_Point.y + kDims.y;
-		g_pLTServer->SetObjectPos(m_hObject, &vPos);
-	}
-	else
-	{
-		g_pLTServer->CPrint("AILightCycle %s: no floor under the spawn point.", GetObjectName(m_hObject));
-	}
-
 	LTRotation rRot;
 	g_pLTServer->GetObjectRotation(m_hObject, &rRot);
 	LTVector vF = rRot.Forward();
 	if (fabsf(vF.x) > fabsf(vF.z)) SetHeading(vF.x > 0.0f ? 1 : 3);
 	else SetHeading(vF.z >= 0.0f ? 0 : 2);
+
+	// Retail 0x10025240 -> 0x100ccd20: the box goes down onto the floor or the object under the spawn point. It does not
+	// go up, and it stays where it is if it finds nothing.
+	if (!MoveObjectToFloor(m_hObject, NULL, NULL) && s_bDebug)
+	{
+		LTVector vPos;
+		g_pLTServer->GetObjectPos(m_hObject, &vPos);
+		g_pLTServer->CPrint("LTCYCLE ai %s stays at its spawn point (%.0f %.0f %.0f): no floor more than its half height below",
+			GetObjectName(m_hObject), vPos.x, vPos.y, vPos.z);
+	}
 
 	m_Speed.Init(m_Speeds);
 	m_Speed.SetBaseSpeed(GetBaseSpeed());
@@ -467,10 +470,10 @@ void AILightCycle::Start(bool bRezIn)
 	{
 		int nDifficulty = g_pGameServerShell ? (int)g_pGameServerShell->GetDifficulty() : -1;
 		g_pLTServer->CPrint("LTCYCLE ai %s start color=%s level behavior=%d goforward=%d speed=%.0f min=%.0f turn loss=%.2f heading=%d half length=%.1f"
-			" difficulty=%d factor=%.2f gate=%.1f", GetObjectName(m_hObject),
+			" difficulty=%d factor=%.2f gate=%.1f box=(%.1f %.1f %.1f)", GetObjectName(m_hObject),
 			pColor ? pColor->szName : "?", (int)m_nLevelBehavior, (int)m_bGoForward, m_Speed.GetValues().fBaseSpeed, m_Speed.GetValues().fMinSpeed,
 			m_Speed.GetValues().fTurnSpeedLossPercent, m_nHeading, m_fHalfLength, nDifficulty, GetDifficultyFactor(),
-			GetDifficultyFactor() * m_fHalfLength);
+			GetDifficultyFactor() * m_fHalfLength, m_vAnimDims.x, m_vAnimDims.y, m_vAnimDims.z);
 	}
 }
 
@@ -1265,8 +1268,15 @@ void AILightCycle::Update()
 	LTVector vCurPos;
 	g_pLTServer->GetObjectPos(m_hObject, &vCurPos);
 	m_Speed.SetBaseSpeed(GetBaseSpeed());
-	const int nWallGap = g_pLightCycleMgr->GetWallGap(m_hObject, vCurPos - LTVector(0.0f, kDims.y, 0.0f));
-	float fSpeed = m_Speed.Update(fFrameTime, false, false, CLightCycleSpeed::WallRate(nWallGap, m_Speed.GetValues().fMaxWallDist), GetLightCycleZone(g_pLTServer, vCurPos + LTVector(0.0f, kSensorHeight, 0.0f)));
+	const int nWallGap = g_pLightCycleMgr->GetWallGap(m_hObject, GetPos());
+	// Retail 0x1002c430, 0x1002c490: a speed or slow zone acts on an AI cycle whose box is in it, a speed zone first.
+	const LightCycleZone eZone = GetZone();
+	if (eZone != m_eZone && s_bDebug)
+	{
+		g_pLTServer->CPrint("LTCYCLE ai %s zone %d -> %d at (%.0f %.0f)", GetObjectName(m_hObject), (int)m_eZone, (int)eZone, vCurPos.x, vCurPos.z);
+	}
+	m_eZone = eZone;
+	float fSpeed = m_Speed.Update(fFrameTime, false, false, CLightCycleSpeed::WallRate(nWallGap, m_Speed.GetValues().fMaxWallDist), eZone);
 	m_fCurSpeed = fSpeed;
 
 	// Retail GoForward (OBJECT.LTO 0x100046b0) only rides ahead: the cycle never turns.
@@ -1335,18 +1345,21 @@ void AILightCycle::Update()
 		}
 	}
 
+	// Retail 0x100bc810 sets the velocity and the engine moves the box of the cycle: a world wall stops it, and the stuck
+	// test of the next think crashes it. The port box is only kBoxHalfHeight high (see SetBoxDims), so it moves the
+	// cycle itself and crashes it on a world wall that a ray at kWallTestHeight above the floor meets.
 	LTVector vPos;
 	g_pLTServer->GetObjectPos(m_hObject, &vPos);
 	LTVector vNewPos = vPos + GetDir(m_nHeading) * (fSpeed * fFrameTime);
 
 	IntersectQuery IQuery;
 	IntersectInfo IInfo;
-	IQuery.m_From = vPos + LTVector(0.0f, kSensorHeight, 0.0f);
-	IQuery.m_To = vNewPos + LTVector(0.0f, kSensorHeight, 0.0f);
+	IQuery.m_From = vPos + LTVector(0.0f, kWallTestHeight, 0.0f);
+	IQuery.m_To = vNewPos + LTVector(0.0f, kWallTestHeight, 0.0f);
 	IQuery.m_Flags = INTERSECT_HPOLY | IGNORE_NONSOLID;
 	if (g_pLTServer->IntersectSegment(&IQuery, &IInfo))
 	{
-		LTVector vHit(IInfo.m_Point.x, vPos.y - kDims.y, IInfo.m_Point.z);
+		LTVector vHit(IInfo.m_Point.x, vPos.y - kBoxHalfHeight, IInfo.m_Point.z);
 		if (s_bDebug)
 		{
 			g_pLTServer->CPrint("LTCYCLE ai %s hits the world in state %d", GetObjectName(m_hObject), (int)m_eState);
@@ -1356,6 +1369,24 @@ void AILightCycle::Update()
 	}
 
 	g_pLTServer->SetObjectPos(m_hObject, &vNewPos);
+}
+
+LightCycleZone AILightCycle::GetZone() const
+{
+	HOBJECT aContainers[8];
+	const uint32 nContainers = LTMIN(g_pLTServer->GetObjectContainers(m_hObject, aContainers, 8), (uint32)8);
+	bool bSlow = false;
+	for (uint32 i = 0; i < nContainers; i++)
+	{
+		uint16 nCode = 0;
+		if (!g_pLTServer->GetContainerCode(aContainers[i], &nCode)) continue;
+		if (nCode != (uint16)CC_LIGHTCYCLE_SPEEDZONE && nCode != (uint16)CC_LIGHTCYCLE_SLOWZONE) continue;
+		const VolumeBrush* pZone = (const VolumeBrush*)g_pLTServer->HandleToObject(aContainers[i]);
+		if (pZone && pZone->GetHidden()) continue;
+		if (nCode == (uint16)CC_LIGHTCYCLE_SPEEDZONE) return kLightCycleZone_Speed;
+		bSlow = true;
+	}
+	return bSlow ? kLightCycleZone_Slow : kLightCycleZone_None;
 }
 
 // The engine updates the server once per client frame: the updates per second are the server frame rate.
