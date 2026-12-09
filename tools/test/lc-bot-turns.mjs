@@ -25,6 +25,7 @@ function reasonOf(why) {
   if (why.startsWith("look-ahead: each plan crashes, the route out")) return "all-crash route";
   if (why.startsWith("look-ahead: each plan crashes, the longest ride")) return "all-crash ride";
   if (why.startsWith("look-ahead: each plan crashes")) return "all-crash latest";
+  if (why.startsWith("look-ahead: the turn rules")) return "turn rules";
   if (why.startsWith("look-ahead")) return "look-ahead";
   if (why.startsWith("the way to a powerup")) return "powerup way";
   return why.replace(/ \(.*\)$/, "");
