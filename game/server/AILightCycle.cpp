@@ -9,8 +9,11 @@
 #include "CharacterMgr.h"
 #include "ServerSoundMgr.h"
 #include "LightCyclePowerup.h"
+#include "AIVolumeMgr.h"
+#include "AIVolume.h"
 #include <stdlib.h>
 #include <float.h>
+#include <algorithm>
 
 BEGIN_CLASS(AILightCycle)
 	ADD_STRINGPROP(CycleColor, "LightCycleRed")
@@ -77,18 +80,88 @@ namespace
 		return vDir.z < 0.0f ? 2 : 0;
 	}
 
-	// 2D intersection of the segments a0-a1 and b0-b1 in the XZ plane (retail 0x100073f0).
+	// Retail 0x100079f0: p is between the ends of the segment on x, or on z if the segment has no x extent.
+	bool BetweenEnds(const LTVector& p, const LTVector& s0, const LTVector& s1)
+	{
+		if (s0.x != s1.x) return (s0.x <= p.x && p.x <= s1.x) || (s0.x >= p.x && p.x >= s1.x);
+		return (s0.z <= p.z && p.z <= s1.z) || (s0.z >= p.z && p.z >= s1.z);
+	}
+
+	// Retail 0x100073f0: the crossing of the segments a0-a1 and b0-b1 in the XZ plane, both ends included. If the
+	// segments are on one line, vOut is the point of their overlap that is nearest to b0.
 	bool SegmentsCross(const LTVector& a0, const LTVector& a1, const LTVector& b0, const LTVector& b1, LTVector& vOut)
 	{
-		float rx = a1.x - a0.x, rz = a1.z - a0.z;
-		float sx = b1.x - b0.x, sz = b1.z - b0.z;
-		float fDen = rx * sz - rz * sx;
-		if (fabsf(fDen) <= 1e-8f) return false;
-		float t = ((b0.x - a0.x) * sz - (b0.z - a0.z) * sx) / fDen;
-		float u = ((b0.x - a0.x) * rz - (b0.z - a0.z) * rx) / fDen;
-		if (t < 0.0f || t > 1.0f || u < 0.0f || u > 1.0f) return false;
-		vOut = LTVector(a0.x + rx * t, a0.y, a0.z + rz * t);
+		const LTVector vA = a1 - a0, vB = b1 - b0, vC = a0 - b0;
+		float fDen = vA.x * vB.z - vA.z * vB.x;
+		if (fabsf(fDen) >= 1e-8f)
+		{
+			float t = (vC.z * vB.x - vC.x * vB.z) / fDen;
+			if (t < 0.0f || t > 1.0f) return false;
+			float u = (vC.z * vA.x - vC.x * vA.z) / fDen;
+			if (u < 0.0f || u > 1.0f) return false;
+			vOut = a0 + vA * t;
+			return true;
+		}
+		if (vA.x * vC.z - vA.z * vC.x != 0.0f || vC.z * vB.x - vB.z * vC.x != 0.0f) return false;
+		bool bPointA = vA.MagSqr() == 0.0f, bPointB = vB.MagSqr() == 0.0f;
+		if (bPointA)
+		{
+			if (bPointB ? !(a0 == b0) : !BetweenEnds(a0, b0, b1)) return false;
+			vOut = a0;
+			return true;
+		}
+		if (bPointB)
+		{
+			if (!BetweenEnds(b0, a0, a1)) return false;
+			vOut = b0;
+			return true;
+		}
+		float t0 = vB.x != 0.0f ? vC.x / vB.x : vC.z / vB.z;
+		float t1 = vB.x != 0.0f ? (a1.x - b0.x) / vB.x : (a1.z - b0.z) / vB.z;
+		if (t0 > t1) std::swap(t0, t1);
+		if (t0 > 1.0f || t1 < 0.0f) return false;
+		vOut = b0 + vB * LTMAX(t0, 0.0f);
 		return true;
+	}
+
+	// Retail 0x1000a590: the AI of the cycles reads every volume of the AI volume manager.
+	bool HasVolumes()
+	{
+		return g_pAIVolumeMgr && g_pAIVolumeMgr->IsInitialized() && g_pAIVolumeMgr->GetNumVolumes() > 0;
+	}
+
+	// Retail 0x1000a6d0: the nearest crossing of the ray with the top edges of the enabled AI volumes. In the light
+	// cycle levels these boxes are the walls that the AI sees: the sensors do not test the world geometry.
+	bool VolumeHit(const LTVector& vFrom, const LTVector& vTo, LTVector* pvHit, float* pfDist)
+	{
+		if (!HasVolumes()) return false;
+		const float fMinX = LTMIN(vFrom.x, vTo.x), fMaxX = LTMAX(vFrom.x, vTo.x);
+		const float fMinZ = LTMIN(vFrom.z, vTo.z), fMaxZ = LTMAX(vFrom.z, vTo.z);
+		float fBest = FLT_MAX;
+		for (uint32 i = 0; i < g_pAIVolumeMgr->GetNumVolumes(); i++)
+		{
+			const AIVolume* pVolume = g_pAIVolumeMgr->GetVolume(i);
+			if (!pVolume || !pVolume->IsVolumeEnabled()) continue;
+			const LTVector& vFL = pVolume->GetFrontTopLeft();
+			const LTVector& vFR = pVolume->GetFrontTopRight();
+			const LTVector& vBR = pVolume->GetBackTopRight();
+			const LTVector& vBL = pVolume->GetBackTopLeft();
+			if (vFR.x < fMinX || vFL.x > fMaxX || vFL.z < fMinZ || vBL.z > fMaxZ) continue;
+			const LTVector* aEdges[5] = { &vFL, &vFR, &vBR, &vBL, &vFL };
+			for (int e = 0; e < 4; e++)
+			{
+				LTVector vCross;
+				if (!SegmentsCross(vFrom, vTo, *aEdges[e], *aEdges[e + 1], vCross)) continue;
+				float fDist = (vCross - vFrom).Mag();
+				if (fDist < fBest)
+				{
+					fBest = fDist;
+					if (pvHit) *pvHit = vCross;
+				}
+			}
+		}
+		if (pfDist) *pfDist = fBest;
+		return fBest < FLT_MAX;
 	}
 
 	bool s_bDebug = false;
@@ -372,6 +445,10 @@ void AILightCycle::Start(bool bRezIn)
 		g_pServerSoundMgr->PlaySoundFromObject(m_hObject, m_pType->szIntroSound);
 	}
 
+	if (!HasVolumes())
+	{
+		g_pLTServer->CPrint("AILightCycle %s: the level has no AI volume. The rider sees no wall, as in retail.", GetObjectName(m_hObject));
+	}
 	if (s_bDebug)
 	{
 		int nDifficulty = g_pGameServerShell ? (int)g_pGameServerShell->GetDifficulty() : -1;
@@ -479,16 +556,14 @@ AILightCycle::SensorHit AILightCycle::Sense(int nHeading, float fDist)
 		return hit;
 	}
 
-	IntersectQuery IQuery;
-	IntersectInfo IInfo;
-	IQuery.m_From = vFrom + LTVector(0.0f, kSensorHeight, 0.0f);
-	IQuery.m_To = vTo + LTVector(0.0f, kSensorHeight, 0.0f);
-	IQuery.m_Flags = INTERSECT_HPOLY | IGNORE_NONSOLID;
-	if (g_pLTServer->IntersectSegment(&IQuery, &IInfo))
+	// Retail measures the distance of a wall hit from the start of the ray.
+	LTVector vWall;
+	float fWallDist;
+	if (VolumeHit(vFrom, vTo, &vWall, &fWallDist))
 	{
 		hit.nKind = kHit_World;
-		hit.vPoint = LTVector(IInfo.m_Point.x, vPos.y, IInfo.m_Point.z);
-		hit.fDist = Dist2D(vPos, hit.vPoint);
+		hit.vPoint = vWall;
+		hit.fDist = fWallDist;
 	}
 	return hit;
 }
@@ -504,15 +579,10 @@ bool AILightCycle::IsSegmentBlocked(const LTVector& vFrom, const LTVector& vTo, 
 		fBest = Dist2D(vFrom, vHit);
 		if (pvHit) *pvHit = vHit;
 	}
-	IntersectQuery IQuery;
-	IntersectInfo IInfo;
-	IQuery.m_From = vFrom + LTVector(0.0f, kSensorHeight, 0.0f);
-	IQuery.m_To = vTo + LTVector(0.0f, kSensorHeight, 0.0f);
-	IQuery.m_Flags = INTERSECT_HPOLY | IGNORE_NONSOLID;
-	if (g_pLTServer->IntersectSegment(&IQuery, &IInfo))
+	LTVector vWorld;
+	float fDist;
+	if (VolumeHit(vFrom, vTo, &vWorld, &fDist))
 	{
-		LTVector vWorld(IInfo.m_Point.x, vFrom.y, IInfo.m_Point.z);
-		float fDist = Dist2D(vFrom, vWorld);
 		if (fDist < fBest)
 		{
 			bHit = true;
@@ -611,14 +681,8 @@ uint32 AILightCycle::TrailHitsAhead(float fRange, LTVector* aHits, uint8* aKinds
 	uint32 n = g_pLightCycleMgr->CollectTrailHits(m_hObject, vFrom, vEnd, aAll, aOwners, kMaxHits);
 	for (uint32 i = 0; i < n; i++) aAllKinds[i] = ClassifyTrail(aOwners[i]);
 
-	IntersectQuery IQuery;
-	IntersectInfo IInfo;
-	IQuery.m_From = vFrom + LTVector(0.0f, kSensorHeight, 0.0f);
-	IQuery.m_To = vEnd + LTVector(0.0f, kSensorHeight, 0.0f);
-	IQuery.m_Flags = INTERSECT_HPOLY | IGNORE_NONSOLID;
-	if (g_pLTServer->IntersectSegment(&IQuery, &IInfo))
+	if (VolumeHit(vFrom, vEnd, &aAll[n], NULL))
 	{
-		aAll[n] = LTVector(IInfo.m_Point.x, vPos.y, IInfo.m_Point.z);
 		aAllKinds[n] = kHit_World;
 		n++;
 	}
