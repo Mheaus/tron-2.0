@@ -61,6 +61,10 @@ namespace
 	// Retail hold time of each powerup type before the AI uses it anyway (0x102d279c).
 	const float kHoldTime[kLCPowerup_Count] = { 15.0f, 15.0f, FLT_MAX, FLT_MAX, 15.0f, 15.0f, 15.0f, 40.0f, 15.0f, 15.0f };
 
+	// Retail 0x102d27c8: one side switch for all the riders. Each front ray starts on the other side from the last
+	// front ray of any rider. The first ray starts on the left.
+	bool s_bFrontRayLeft = true;
+
 	float Dist2D(const LTVector& a, const LTVector& b)
 	{
 		return sqrtf((a.x - b.x) * (a.x - b.x) + (a.z - b.z) * (a.z - b.z));
@@ -126,7 +130,6 @@ AILightCycle::AILightCycle() : GameBase(OT_MODEL)
 	m_fDelay = 0.0f;
 	m_nHeldPowerup = kLCPowerup_None;
 	m_fHeldTime = 0.0f;
-	m_bSideToggle = false;
 	m_fCurSpeed = 0.0f;
 	m_fNextThink = 0.0f;
 	m_fLastThink = -1.0f;
@@ -456,8 +459,8 @@ AILightCycle::SensorHit AILightCycle::Sense(int nHeading, float fDist)
 	LTVector vFrom = vPos;
 	if (nHeading == m_nHeading)
 	{
-		m_bSideToggle = !m_bSideToggle;
-		vFrom += GetDir(m_nHeading + (m_bSideToggle ? 3 : 1)) * kForwardRayOffset;
+		vFrom += GetDir(m_nHeading + (s_bFrontRayLeft ? 3 : 1)) * kForwardRayOffset;
+		s_bFrontRayLeft = !s_bFrontRayLeft;
 	}
 	LTVector vTo = vFrom + GetDir(nHeading) * fDist;
 

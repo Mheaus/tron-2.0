@@ -151,7 +151,6 @@ class AILightCycle : public GameBase, public ILightCycleRider
 		LTObjRef			m_hPowerupTarget;	// retail +0xf4 and the path +0xec of state 4
 		std::vector<LTVector>	m_PowerupPath;
 		float				m_fHeldTime;
-		bool				m_bSideToggle;
 		float				m_fCurSpeed;
 		float				m_fNextThink;
 		// The time of the last think, or -1, and the time between the last two thinks.
