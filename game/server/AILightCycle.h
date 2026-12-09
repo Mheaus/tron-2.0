@@ -91,7 +91,7 @@ class AILightCycle : public GameBase, public ILightCycleRider
 		void		Decide(float fNow, float fMove, const SensorHit& R, const SensorHit& L, const SensorHit& F,
 						const SensorHit& LFar, const SensorHit& RFar, const PlayerView& view, bool bUsedPowerup);
 		bool		UsePowerupRules(float fNow, float fMove, const SensorHit& R, const SensorHit& L, const SensorHit& F,
-						const PlayerView& view);
+						const PlayerView& view, bool bLoop);
 		void		UsePowerup();
 		void		PushHistory(uint8 nValue);
 		void		SetState(State eState);

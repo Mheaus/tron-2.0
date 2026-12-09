@@ -840,14 +840,10 @@ void AILightCycle::Turn(bool bRight, const char* szWhy)
 
 // Retail powerup use of the AI (0x10004f2f..0x100055e7). Returns true if a powerup use blocks the turn.
 bool AILightCycle::UsePowerupRules(float fNow, float fMove, const SensorHit& R, const SensorHit& L, const SensorHit& F,
-	const PlayerView& view)
+	const PlayerView& view, bool bLoop)
 {
 	bool bBlockTurn = false;
 	float fMySpeed = LTMAX(m_fCurSpeed, 1.0f);
-	bool bSameHistory = (m_aHistory[0] == m_aHistory[1] && m_aHistory[1] == m_aHistory[2] && m_aHistory[2] == m_aHistory[3]
-		&& m_aHistory[0] <= 1);
-	bool bLoop = bSameHistory && IsTrailLoop();
-	if (bLoop) Say(kLCDialog_Stuck);
 	LTVector vPos = GetPos();
 	float fPlayerTime = (view.bOnCycle && view.fSpeed > 0.0f) ? Dist2D(vPos, view.vPos) / view.fSpeed : FLT_MAX;
 	int nBack = (m_nHeading + 2) & 3, nRight = (m_nHeading + 1) & 3, nLeft = (m_nHeading + 3) & 3;
@@ -1228,9 +1224,13 @@ void AILightCycle::Update()
 		}
 
 		if (L.nKind && R.nKind) Say(kLCDialog_GoingBetweenWalls);
+		bool bSameHistory = (m_aHistory[0] == m_aHistory[1] && m_aHistory[1] == m_aHistory[2] && m_aHistory[2] == m_aHistory[3]
+			&& m_aHistory[0] <= 1);
+		bool bLoop = bSameHistory && IsTrailLoop();
+		if (bLoop) Say(kLCDialog_Stuck);
 		if (m_ePrevState != kState_Chase && m_eState == kState_Chase && view.bInSight) Say(kLCDialog_HuntingPlayer);
 
-		bool bUsedPowerup = UsePowerupRules(fNow, fMove, R, L, F, view);
+		bool bUsedPowerup = UsePowerupRules(fNow, fMove, R, L, F, view, bLoop);
 
 		// A turn needs a part of a cycle length since the last corner and the end of the delay, except with the front blocked.
 		float fSinceCorner = m_nCorners ? Dist2D(GetPos(), m_aCorners[m_nCorners - 1]) : 0.0f;
