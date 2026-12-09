@@ -1414,6 +1414,8 @@ namespace
 	const float	kMissileGain	= 250.0f;
 	const int	kMissilePlans	= 6;
 	const float	kAddValue		= 0.4f;
+	const float	kChaseValue		= 200.0f;	// the points of a plan that ends at a rider, down to 0 at kChaseRange
+	const float	kChaseRange		= 6000.0f;
 
 	// The segment a-b against the segment s, which is 2 units longer at each end. t: the part of a-b to the cross.
 	bool CrossSegment(float ax, float az, float bx, float bz, float sx0, float sz0, float sx1, float sz1, float& t)
@@ -2252,8 +2254,13 @@ bool CLightCycleArena::SimulatePlan(std::vector<SimCycle>& aSim, int nMove, int 
 		const float fL = CastAxis(bot.x, bot.z, (bot.nHeading + 1) & 3, fReach, aSim, false, true);
 		if (fR >= 0.0f || fL >= 0.0f) plan.fAddValue = kAddValue * bot.fAdd;
 	}
+	// The way to the riders: an attack needs a rider in the horizon, and a rider that does not see the cycle does not come.
+	float fRiderDist = kChaseRange;
+	for (size_t i = 1; i < aSim.size(); ++i)
+		if (!aSim[i].bDead && !aSim[i].bOffGrid) fRiderDist = LTMIN(fRiderDist, sqrtf((aSim[i].x - bot.x) * (aSim[i].x - bot.x) + (aSim[i].z - bot.z) * (aSim[i].z - bot.z)));
+	const float fChase = kChaseValue * (1.0f - fRiderDist / kChaseRange);
 	const float fPowerup = plan.nPowerup >= 0 ? m_aSimPowerups[plan.nPowerup].fValue : 0.0f;
-	plan.fScore = ScoreEnd(aSim, m_nPlanPocket, m_bPlanSealable) + plan.fKillValue + fPowerup + plan.fAddValue - (plan.bShieldSpent ? kShieldSpend : 0.0f)
+	plan.fScore = ScoreEnd(aSim, m_nPlanPocket, m_bPlanSealable) + plan.fKillValue + fPowerup + plan.fAddValue + fChase - (plan.bShieldSpent ? kShieldSpend : 0.0f)
 		- kTurnCost * (float)nTurns - kNearCost * fNear
 		- LTMIN(fRunCost, kRunCostMax) - fEdge + (nFirstSide != 0 && m_nRunDir != 0 && nFirstSide != m_nRunDir ? kOtherSideBonus : 0.0f);
 	return true;
