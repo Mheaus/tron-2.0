@@ -8,6 +8,7 @@
 #include "LightCyclePowerup.h"
 #include "LightCycleSinglePlayerMissionMgr.h"
 #include <stdlib.h>
+#include <float.h>
 #include <climits>
 
 CLightCycleMgr* g_pLightCycleMgr = NULL;
@@ -436,14 +437,14 @@ const CLightCycleTrail* CLightCycleMgr::GetSensedPiece(const Cyclist* pCyclist, 
 	return pFirst;
 }
 
-bool CLightCycleMgr::TestSensorRay(HOBJECT hObj, const LTVector& vFrom, const LTVector& vTo, LTVector* pvHit) const
+bool CLightCycleMgr::TestSensorRay(HOBJECT hObj, const LTVector& vFrom, const LTVector& vTo, LTVector* pvHit, float* pfDist) const
 {
 	for (uint32 i = 0; i < m_Cyclists.size(); i++)
 	{
 		const Cyclist* pOther = m_Cyclists[i];
 		if (pOther->Trail.IsDerezzing()) continue;
 		const CLightCycleTrail* pPiece = GetSensedPiece(pOther, NULL);
-		if (pPiece->Sweep(vFrom, vTo, pPiece == &pOther->Trail && pOther->hObject == hObj, pvHit))
+		if (pPiece->Sweep(vFrom, vTo, pPiece == &pOther->Trail && pOther->hObject == hObj, pvHit, pfDist))
 		{
 			m_hLastHitOwner = pOther->hObject;
 			return true;
@@ -452,7 +453,7 @@ bool CLightCycleMgr::TestSensorRay(HOBJECT hObj, const LTVector& vFrom, const LT
 	return false;
 }
 
-uint32 CLightCycleMgr::CollectTrailHits(HOBJECT hObj, const LTVector& vFrom, const LTVector& vTo, LTVector* aHits, HOBJECT* aOwners, uint32 nMax) const
+uint32 CLightCycleMgr::CollectTrailHits(HOBJECT hObj, const LTVector& vFrom, const LTVector& vTo, LTVector* aHits, float* aDists, HOBJECT* aOwners, uint32 nMax) const
 {
 	uint32 n = 0;
 	for (uint32 i = 0; i < m_Cyclists.size() && n < nMax; i++)
@@ -462,15 +463,44 @@ uint32 CLightCycleMgr::CollectTrailHits(HOBJECT hObj, const LTVector& vFrom, con
 		uint32 nPieces = 1;
 		const CLightCycleTrail* pPiece = GetSensedPiece(pOther, &nPieces);
 		LTVector vHit;
-		if (!pPiece->Sweep(vFrom, vTo, pPiece == &pOther->Trail && pOther->hObject == hObj, &vHit)) continue;
+		float fDist = 0.0f;
+		if (!pPiece->Sweep(vFrom, vTo, pPiece == &pOther->Trail && pOther->hObject == hObj, &vHit, &fDist)) continue;
 		for (uint32 k = 0; k < nPieces && n < nMax; k++)
 		{
 			aHits[n] = vHit;
+			aDists[n] = fDist;
 			aOwners[n] = pOther->hObject;
 			n++;
 		}
 	}
 	return n;
+}
+
+bool CLightCycleMgr::TestClearLine(HOBJECT hObj, const LTVector& vFrom, const LTVector& vTo, LTVector* pvHit, float* pfDist) const
+{
+	float fBest = FLT_MAX;
+	LTVector vHit;
+	float fDist = 0.0f;
+	for (uint32 i = 0; i < m_Cyclists.size(); i++)
+	{
+		const Cyclist* pOther = m_Cyclists[i];
+		if (pOther->Trail.IsDerezzing()) continue;
+		if (pOther->Trail.Sweep(vFrom, vTo, pOther->hObject == hObj, &vHit, &fDist) && fDist < fBest)
+		{
+			fBest = fDist;
+			if (pvHit) *pvHit = vHit;
+		}
+	}
+	for (uint32 i = 0; i < m_LooseWalls.GetNumWalls(); i++)
+	{
+		if (m_LooseWalls.GetWall(i).Trail.Sweep(vFrom, vTo, false, &vHit, &fDist) && fDist < fBest)
+		{
+			fBest = fDist;
+			if (pvHit) *pvHit = vHit;
+		}
+	}
+	if (pfDist) *pfDist = fBest;
+	return fBest < FLT_MAX;
 }
 
 bool CLightCycleMgr::IsInvulnerable(const Cyclist* pCyclist) const

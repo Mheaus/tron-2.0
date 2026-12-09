@@ -156,7 +156,7 @@ float CLightCycleTrail::GetHeightScale(float fNow) const
 	return LTMAX(0.0f, 1.0f - (fNow - m_fDerezStart) / m_fDerezDuration);
 }
 
-bool CLightCycleTrail::Sweep(const LTVector& vFrom, const LTVector& vTo, bool bOwnTrail, LTVector* pvHit) const
+bool CLightCycleTrail::Sweep(const LTVector& vFrom, const LTVector& vTo, bool bOwnTrail, LTVector* pvHit, float* pfLastDist) const
 {
 	uint32 nSegments = GetNumSegments();
 	if (bOwnTrail)
@@ -172,6 +172,7 @@ bool CLightCycleTrail::Sweep(const LTVector& vFrom, const LTVector& vTo, bool bO
 		if (fabsf(vA.y - vFrom.y) > LIGHTCYCLE_WALL_LEVEL_DIFF) continue;
 		if (!IntersectXZ(vFrom, vTo, vA, vB, &vHit)) continue;
 
+		if (pfLastDist) *pfLastDist = vFrom.Dist(vHit);
 		float fDist = vFrom.DistSqr(vHit);
 		if (fBest < 0.0f || fDist < fBest)
 		{

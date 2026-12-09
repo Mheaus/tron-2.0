@@ -37,7 +37,9 @@ class CLightCycleTrail
 
 		// Tests the move of a cycle from vFrom to vTo against the wall, on the XZ plane.
 		// For the trail of the moving cycle, set bOwnTrail: the test skips the two segments at the head.
-		bool	Sweep(const LTVector& vFrom, const LTVector& vTo, bool bOwnTrail, LTVector* pvHit) const;
+		// pvHit gets the nearest crossing. pfLastDist gets the distance from vFrom to the last crossing in the order
+		// of the segments, as the trail test of the retail AI (OBJECT.LTO 0x10001740).
+		bool	Sweep(const LTVector& vFrom, const LTVector& vTo, bool bOwnTrail, LTVector* pvHit, float* pfLastDist = NULL) const;
 
 		// The crash test of a cycle, as retail OBJECT.LTO 0x100bbba0: the coordinates are integers, and the
 		// move is nHalfWidth units wide on each side. A touch is a hit. bOwnTrail is as in Sweep.
