@@ -11,7 +11,6 @@
 #include "LightCyclePowerup.h"
 #include <stdlib.h>
 #include <float.h>
-#include <chrono>
 
 BEGIN_CLASS(AILightCycle)
 	ADD_STRINGPROP(CycleColor, "LightCycleRed")
@@ -61,28 +60,10 @@ namespace
 	const float kPowerupPlayerNear = 300.0f;	// 0x10004137: no powerup run with the player this near
 	// Retail hold time of each powerup type before the AI uses it anyway (0x102d279c).
 	const float kHoldTime[kLCPowerup_Count] = { 15.0f, 15.0f, FLT_MAX, FLT_MAX, 15.0f, 15.0f, 15.0f, 40.0f, 15.0f, 15.0f };
-	// Anti-loop rule (beyond retail): the walk limits, the turns in a row that make a loop and the time that a veto holds.
-	const int kWalkMaxLegs = 12;
-	const float kWalkLongLeg = 3000.0f;
-	const int kWalkLoopTurns = 4;
-	const float kVetoHold = 0.15f;
 
 	float Dist2D(const LTVector& a, const LTVector& b)
 	{
 		return sqrtf((a.x - b.x) * (a.x - b.x) + (a.z - b.z) * (a.z - b.z));
-	}
-
-	// The crossing of the segments PQ and AB in the XZ plane, as the fraction *pT of PQ. Parallel segments do not cross.
-	bool SegmentHitXZ(const LTVector& p, const LTVector& q, const LTVector& a, const LTVector& b, float* pT)
-	{
-		float rx = q.x - p.x, rz = q.z - p.z, sx = b.x - a.x, sz = b.z - a.z;
-		float fDen = rx * sz - rz * sx;
-		if (fabsf(fDen) < 1e-6f) return false;
-		float t = ((a.x - p.x) * sz - (a.z - p.z) * sx) / fDen;
-		float u = ((a.x - p.x) * rz - (a.z - p.z) * rx) / fDen;
-		if (t < 0.0f || t > 1.0f || u < 0.0f || u > 1.0f) return false;
-		*pT = t;
-		return true;
 	}
 
 	int HeadingOfDir(const LTVector& vDir)
@@ -151,8 +132,6 @@ AILightCycle::AILightCycle() : GameBase(OT_MODEL)
 	m_fThinkStep = 0.0f;
 	m_fFrontDist = -1.0f;
 	m_szSense[0] = 0;
-	m_nVetoHeading = -1;
-	m_fVetoUntil = 0.0f;
 	m_fRateStart = -1.0f;
 	memset(m_aRateCounts, 0, sizeof(m_aRateCounts));
 }
@@ -510,12 +489,12 @@ AILightCycle::SensorHit AILightCycle::Sense(int nHeading, float fDist)
 	return hit;
 }
 
-bool AILightCycle::IsSegmentBlocked(const LTVector& vFrom, const LTVector& vTo, LTVector* pvHit, float* pfDist, bool bWholeOwnTrail) const
+bool AILightCycle::IsSegmentBlocked(const LTVector& vFrom, const LTVector& vTo, LTVector* pvHit, float* pfDist) const
 {
 	bool bHit = false;
 	float fBest = FLT_MAX;
 	LTVector vHit;
-	if (g_pLightCycleMgr->TestMove(bWholeOwnTrail ? LTNULL : m_hObject, vFrom, vTo, &vHit))
+	if (g_pLightCycleMgr->TestMove(m_hObject, vFrom, vTo, &vHit))
 	{
 		bHit = true;
 		fBest = Dist2D(vFrom, vHit);
@@ -855,109 +834,6 @@ void AILightCycle::Turn(bool bRight, const char* szWhy)
 	m_aCorners[m_nCorners++] = vCorner;
 }
 
-// The distance from vFrom to the first trail (all of its own trail too), world wall or walk leg on the heading, up to fMax.
-float AILightCycle::WalkRay(const LTVector& vFrom, int nHeading, float fMax, const std::vector<WalkLeg>& legs) const
-{
-	LTVector vDir = GetDir(nHeading);
-	LTVector vStart = vFrom + vDir;
-	LTVector vEnd = vFrom + vDir * fMax;
-	float fDist = fMax;
-	float fHit;
-	if (IsSegmentBlocked(vStart, vEnd, NULL, &fHit, true)) fDist = LTMIN(fDist, 1.0f + fHit);
-	for (uint32 i = 0; i < legs.size(); i++)
-	{
-		float t;
-		if (SegmentHitXZ(vStart, vEnd, legs[i].vFrom, legs[i].vTo, &t)) fDist = LTMIN(fDist, 1.0f + t * (fMax - 1.0f));
-	}
-	return fDist;
-}
-
-// Beyond retail: the walk of the retail forced turns after a move to nHeading. The walk rides to the first hit,
-// then looks at the two sides with the sensor ranges:
-// - one side blocked: the forced turn to the other side, and the walk goes on;
-// - both sides free: the rider has a choice there, and the walk stops;
-// - both sides blocked: a dead end.
-// The move is trapped if the walk finds a dead end or kWalkLoopTurns turns to the same side in a row.
-// nEntrySide is the side of the turn to nHeading: 1 right, 0 left, -1 no turn.
-bool AILightCycle::IsTrappedMove(int nHeading, int nEntrySide, float fMove, int* pnLegs) const
-{
-	std::vector<WalkLeg> legs;
-	LTVector vPos = GetPos();
-	int nDir = nHeading & 3;
-	int nLastSide = nEntrySide;
-	int nRun = nEntrySide >= 0 ? 1 : 0;
-	float fStop = LTMAX(2.0f * fMove, 1.0f);
-	*pnLegs = 0;
-	for (int k = 0; k < kWalkMaxLegs; k++)
-	{
-		float fDist = WalkRay(vPos, nDir, kWalkLongLeg, legs);
-		if (fDist >= kWalkLongLeg) return false;
-		WalkLeg leg;
-		leg.vFrom = vPos;
-		leg.vTo = vPos + GetDir(nDir) * LTMAX(fDist - fStop, 0.0f);
-		legs.push_back(leg);
-		*pnLegs = k + 1;
-		bool bLeftBlocked = WalkRay(leg.vTo, nDir + 3, m_pType->fLeftSensorDist, legs) < m_pType->fLeftSensorDist;
-		bool bRightBlocked = WalkRay(leg.vTo, nDir + 1, m_pType->fRightSensorDist, legs) < m_pType->fRightSensorDist;
-		if (bLeftBlocked && bRightBlocked) return true;
-		if (!bLeftBlocked && !bRightBlocked) return false;
-		int nSide = bLeftBlocked ? 1 : 0;
-		nRun = (nSide == nLastSide) ? nRun + 1 : 1;
-		nLastSide = nSide;
-		if (nRun >= kWalkLoopTurns) return true;
-		nDir = (nDir + (nSide ? 1 : 3)) & 3;
-		vPos = leg.vTo;
-	}
-	return false;
-}
-
-// Beyond retail: a turn to nSide (1 right, 0 left) is the third turn in a row to that side, and the two legs
-// since the first of these turns are shorter than kWalkLongLeg. Such a turn closes a loop.
-bool AILightCycle::ClosesTurnRun(int nSide) const
-{
-	if (nSide < 0 || m_nCorners < 3) return false;
-	if (m_aHistory[0] != nSide || m_aHistory[1] != nSide) return false;
-	return Dist2D(GetPos(), m_aCorners[m_nCorners - 1]) < kWalkLongLeg
-		&& Dist2D(m_aCorners[m_nCorners - 1], m_aCorners[m_nCorners - 2]) < kWalkLongLeg;
-}
-
-// Beyond retail (the owner, 2026-12-08: the riders must not choose to ride in circles). Retail riders take a
-// choice turn that their forced turns then close into a spiral, until they hit their own trail. The move to
-// nHeading is a loop move if it closes a turn run or its walk is trapped, and the move to nOtherHeading does neither.
-bool AILightCycle::IsLoopMove(int nHeading, int nSide, int nOtherHeading, int nOtherSide, const char* szWhy) const
-{
-	std::chrono::steady_clock::time_point tStart = std::chrono::steady_clock::now();
-	float fMove = m_fCurSpeed * m_fThinkStep;
-	int nLegs = 0, nOtherLegs = 0;
-	bool bRun = ClosesTurnRun(nSide);
-	bool bTrapped = bRun || IsTrappedMove(nHeading, nSide, fMove, &nLegs);
-	bool bOtherTrapped = bTrapped && (ClosesTurnRun(nOtherSide) || IsTrappedMove(nOtherHeading, nOtherSide, fMove, &nOtherLegs));
-	bool bLoop = bTrapped && !bOtherTrapped;
-	if (s_bDebug)
-	{
-		double fMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - tStart).count();
-		g_pLTServer->CPrint("LTCYCLE ai %s anti-loop %s: heading %d %s (%d legs), heading %d %s (%d legs): %s (%.2f ms) t=%.3f",
-			GetObjectName(m_hObject), szWhy, nHeading & 3, bRun ? "run" : (bTrapped ? "trapped" : "free"), nLegs, nOtherHeading & 3,
-			bOtherTrapped ? "trapped" : (bTrapped ? "free" : "-"), nOtherLegs, bLoop ? "avoid" : "keep", fMs, g_pLTServer->GetTime());
-	}
-	return bLoop;
-}
-
-// A turn that the rider chooses (not a forced one): it rides on instead if the turn is a loop move.
-void AILightCycle::ChoiceTurn(bool bRight, const char* szWhy)
-{
-	int nNewHeading = (m_nHeading + (bRight ? 1 : 3)) & 3;
-	float fNow = g_pLTServer->GetTime();
-	if (nNewHeading == m_nVetoHeading && fNow < m_fVetoUntil) return;
-	if (IsLoopMove(nNewHeading, bRight ? 1 : 0, m_nHeading, -1, szWhy))
-	{
-		m_nVetoHeading = nNewHeading;
-		m_fVetoUntil = fNow + kVetoHold;
-		return;
-	}
-	Turn(bRight, szWhy);
-}
-
 // Retail powerup use of the AI (0x10004f2f..0x100055e7). Returns true if a powerup use blocks the turn.
 bool AILightCycle::UsePowerupRules(float fNow, float fMove, const SensorHit& R, const SensorHit& L, const SensorHit& F,
 	const PlayerView& view)
@@ -1109,9 +985,7 @@ void AILightCycle::Decide(float fNow, float fMove, const SensorHit& R, const Sen
 		if (!RFar.nKind && m_aHistory[0] == 0) nRightScore += 10;
 		if (!LFar.nKind && m_aHistory[0] == 1) nLeftScore += 10;
 		if (bUsedPowerup) return;
-		bool bRight = nRightScore > nLeftScore;
-		if (IsLoopMove(bRight ? nRight : nLeft, bRight ? 1 : 0, bRight ? nLeft : nRight, bRight ? 0 : 1, "front blocked, score")) bRight = !bRight;
-		Turn(bRight, "front blocked, score");
+		Turn(nRightScore > nLeftScore, "front blocked, score");
 		return;
 	}
 
@@ -1126,7 +1000,7 @@ void AILightCycle::Decide(float fNow, float fMove, const SensorHit& R, const Sen
 		if (view.bInSight && IsLeft(view.vPoint) == bRightSide)
 		{
 			SetState(kState_Chase);
-			ChoiceTurn(!bRightSide, "player trail beside, chase");
+			Turn(!bRightSide, "player trail beside, chase");
 		}
 		if (view.bInSight) Say(kLCDialog_WallFollowingPlayerInSight);
 		// Retail asks for this line on the right side only (0x10005be6).
@@ -1166,12 +1040,12 @@ void AILightCycle::Decide(float fNow, float fMove, const SensorHit& R, const Sen
 				float fNear = 2.0f * fMove + fHalfLength;
 				bool bRightNear = RFar.nKind && RFar.fDist < fNear;
 				bool bLeftNear = LFar.nKind && LFar.fDist < fNear;
-				if (nDirT == nRight && !bRightNear) ChoiceTurn(true, "chase");
-				else if (nDirT == nLeft && !bLeftNear) ChoiceTurn(false, "chase");
+				if (nDirT == nRight && !bRightNear) Turn(true, "chase");
+				else if (nDirT == nLeft && !bLeftNear) Turn(false, "chase");
 				else if (nDirT == nBack)
 				{
-					if (bLeftT) { if (!L.nKind) ChoiceTurn(false, "chase"); }
-					else if (!R.nKind) ChoiceTurn(true, "chase");
+					if (bLeftT) { if (!L.nKind) Turn(false, "chase"); }
+					else if (!R.nKind) Turn(true, "chase");
 				}
 				return;
 			}
@@ -1200,8 +1074,8 @@ void AILightCycle::Decide(float fNow, float fMove, const SensorHit& R, const Sen
 				if (vLevel.x != vSeek.x || vLevel.z != vSeek.z) vSeek = vLevel + GetDir(m_nHeading) * fMove;
 			}
 			int nDirS = HeadingTo(vSeek);
-			if (nDirS == nRight && !bRightNear) ChoiceTurn(true, "chase last seen");
-			else if (nDirS == nLeft && !bLeftNear) ChoiceTurn(false, "chase last seen");
+			if (nDirS == nRight && !bRightNear) Turn(true, "chase last seen");
+			else if (nDirS == nLeft && !bLeftNear) Turn(false, "chase last seen");
 			return;
 		}
 
@@ -1253,17 +1127,17 @@ void AILightCycle::Decide(float fNow, float fMove, const SensorHit& R, const Sen
 				int nDir = HeadingTo(vTarget);
 				if (nDir == nRight && !R.nKind)
 				{
-					if (m_aHistory[0] != 1) ChoiceTurn(true, "homing");
+					if (m_aHistory[0] != 1) Turn(true, "homing");
 				}
 				else if (nDir == nLeft && !L.nKind && m_aHistory[0] != 0)
 				{
-					ChoiceTurn(false, "homing");
+					Turn(false, "homing");
 				}
 				return;
 			}
 			float fRand = GetRandom(0.0f, 1.0f);
-			if (fRand < kWanderChance) ChoiceTurn(L.nKind != kHit_None, "wander");
-			else if (fRand > 1.0f - kWanderChance) ChoiceTurn(R.nKind == kHit_None, "wander");
+			if (fRand < kWanderChance) Turn(L.nKind != kHit_None, "wander");
+			else if (fRand > 1.0f - kWanderChance) Turn(R.nKind == kHit_None, "wander");
 			return;
 		}
 	}
