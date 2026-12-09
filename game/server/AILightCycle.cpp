@@ -826,19 +826,7 @@ void AILightCycle::FollowPowerupPath(float fMove)
 	}
 	if (Dist2D(m_PowerupPath.front(), GetPos()) > fMove) return;
 	m_PowerupPath.erase(m_PowerupPath.begin());
-	if (m_PowerupPath.empty()) return;
-	bool bRight = !IsLeft(m_PowerupPath.front());
-	if (IsLoopPowerupTurn(bRight)) return;
-	Turn(bRight, "powerup path");
-}
-
-// Beyond retail: a turn of the powerup path that is a loop move ends the powerup ride, and the rider rides on.
-bool AILightCycle::IsLoopPowerupTurn(bool bRight)
-{
-	int nNewHeading = (m_nHeading + (bRight ? 1 : 3)) & 3;
-	if (!IsLoopMove(nNewHeading, bRight ? 1 : 0, m_nHeading, -1, "powerup path")) return false;
-	AbandonPowerup();
-	return true;
+	if (!m_PowerupPath.empty()) Turn(!IsLeft(m_PowerupPath.front()), "powerup path");
 }
 
 // The retail ids of the AI update (OBJECT.LTO 0x10004a10) are the ELightCycleDialog kinds.
