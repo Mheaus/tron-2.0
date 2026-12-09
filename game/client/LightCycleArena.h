@@ -209,6 +209,11 @@ class CLightCycleArena
 			int		nPredict;
 			bool	bHug;			// the best plan is a hug plan with its turn in the horizon (fTurnAt)
 			bool	bRoute;			// each plan crashes, and the move is the first move of the route out (RouteOut)
+			bool	bRide;			// each plan crashes, and the move has the longest ride (RideOut)
+			float	aTerms[3][4];	// the best plan of each first move: fSpace, fChase, fEdge, fOpen
+			float	aPlanRide[3];	// the best living plan of each first move: the ride after its end in seconds (PlanRide, -1: none)
+			float	fPlanRideMs;
+			int		nRideCut;		// the moves whose plans lose points for a short ride after the end (bits)
 		};
 		// Each plan crashes: a drivable route out of the lanes (RouteOut). Cells of kRouteCell in a window around the cycle:
 		// a cell is closed by the walls of the grid, the exact trails and the road of each rider for kRouteRiderTime. A cell
@@ -227,6 +232,30 @@ class CLightCycleArena
 		};
 		void	RouteOut(const std::vector<SimCycle>& aStart, const float aFront[3], RouteResult& route);
 		int		RouteFlood(int nMove, int nHeading, int nGap, int nAhead, int& nStates);
+		// Each plan crashes: a ride of up to kRideTime for each first move, on the cells of the search window (RasterTrails)
+		// and with the turn gap. The ride lays its own trail. The road of each rider for kRouteRiderTime is closed. A ride
+		// is the best of three ways to ride: to the most free cells, with a wall on the left, with a wall on the right.
+		// A turn now does not need the turn gap: a quick second turn can be the only way out.
+		struct RideResult
+		{
+			bool	bDone;
+			float	aSec[3];		// the ride of each move in seconds (-1: the move is not possible)
+			int		nMove;		// the move of the longest ride
+			float	fMs;
+		};
+		void	RideOut(const std::vector<SimCycle>& aStart, const float aFront[3], RideResult& ride);
+		// The steps of one ride from cell (i, k) on heading nHeading, nGap steps after the last turn (nGapFull: the turn gap).
+		// nPolicy: 0 the most free cells, 1 a wall on the left, 2 a wall on the right.
+		int		RideSteps(int i, int k, int nHeading, int nGap, int nGapFull, int nMax, int nPolicy);
+		int		RideFlood(int i, int k, int nCap);
+		// The window of the search with the road of each rider for kRouteRiderTime closed (m_aRideBlock).
+		void	BuildRideBlock(const std::vector<SimCycle>& aStart);
+		// A ride of up to kRideTime from the end of a plan (aSim after SimulatePlan): its paths are closed. fSince: the time
+		// since the last turn of the local cycle at the plan end. Returns the seconds of the longest ride.
+		float	PlanRide(const std::vector<SimCycle>& aSim, float fSince);
+		// The free part (0 to 1) of the cells of kRouteCell in a square of nHalf cells to each side of (fX, fZ), on the
+		// window of the search (m_aFineSum). Cells out of the window are closed.
+		float	OpenPart(float fX, float fZ, int nHalf) const;
 		void	BuildSegments(const std::vector< std::vector<LTVector> >& aWalls);
 		// With bSkipOwn, the trail of the local cycle (m_nOwnWall and the path of aSim[0]) is not a hit.
 		// With pbPlayer, it tells if the nearest hit is the trail of the local cycle.
@@ -260,6 +289,10 @@ class CLightCycleArena
 			bool	bShieldSpent;
 			float	fTurnTime;	// the time of the second turn in the plan (-1: none)
 			float	fAddValue;	// the part of fScore that the trail add at the end gives
+			float	fSpace;		// ScoreEnd
+			float	fChase;		// the near-rider points
+			float	fEdge;		// the cost of an end near a world wall
+			float	fOpen;		// the free part of the cells around the end (OpenPart)
 		};
 		bool	SimulatePlan(std::vector<SimCycle>& aSim, int nMove, int nTurnStep, int nSecondMove, const float aFront[3], PlanResult& plan, float aPredict[8][4], int& nPredict);
 		float	ScoreEnd(const std::vector<SimCycle>& aSim, int& nPocket, bool& bSealable);
@@ -419,9 +452,17 @@ class CLightCycleArena
 		std::vector<unsigned char>	m_aFineBlock;
 		std::vector<int>	m_aFineSeen;
 		std::vector<int>	m_aFineQueue;
+		std::vector<int>	m_aFineSum;	// the closed cells of m_aFineBlock summed over each rectangle from the window corner
 		int		m_nFineI0, m_nFineK0, m_nFineStamp;
 		int		m_aFineEnd[3];	// the plans of the last search whose FinePocket flood reached the window edge, the cap, or a closed end
 		int		m_nFineLower;	// the plans of the last search with a lower end score by FinePocket
+		// RideOut: the window of the search with the rider roads, a stamp for the cells of each ride and of each flood.
+		RideResult	m_ride;
+		std::vector<unsigned char>	m_aRideBlock;
+		std::vector<int>	m_aRideMine;
+		std::vector<int>	m_aRideSeen;
+		std::vector<int>	m_aRideQueue;
+		int		m_nRideStamp, m_nRideSeenStamp;
 		float	m_fCalmStart;
 		int		m_nLastRiders;
 		float	m_fMaxSpeed;
