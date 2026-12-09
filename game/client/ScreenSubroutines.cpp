@@ -3094,6 +3094,8 @@ bool CScreenSubroutines::HookProcedural(Procedural* pProc, PlayerSubroutine* pSu
 	m_pHotSub = pSub;
 	PickupSubroutine(pSub);
 	m_pHotSub = LTNULL;
+	if (m_pCursorSub != pSub)
+		return false;
 	m_pHotProc = pProc;
 	OnSubroutineClick(0, 0);
 	m_pHotProc = LTNULL;
