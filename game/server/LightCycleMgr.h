@@ -87,11 +87,15 @@ class CLightCycleMgr
 		bool	TestMove(HOBJECT hObj, const LTVector& vFrom, const LTVector& vTo, LTVector* pvHit, int nHalfWidth = -1) const;
 		// The trail test of the AI sensors (retail 0x10002980): the first cyclist in the add order whose sensed piece
 		// (see GetSensedPiece) the ray crosses gives the hit, the nearest crossing of that piece. The sensors do not
-		// test the other pieces.
-		bool	TestSensorRay(HOBJECT hObj, const LTVector& vFrom, const LTVector& vTo, LTVector* pvHit) const;
-		// The nearest crossing of the ray with the sensed piece of each cyclist, in the add order (retail 0x10003080).
-		// Retail adds the hit once for each piece of the cyclist. Returns the number of hits, at most nMax.
-		uint32	CollectTrailHits(HOBJECT hObj, const LTVector& vFrom, const LTVector& vTo, LTVector* aHits, HOBJECT* aOwners, uint32 nMax) const;
+		// test the other pieces. pfDist gets the distance of the last crossing of that piece (see CLightCycleTrail::Sweep).
+		bool	TestSensorRay(HOBJECT hObj, const LTVector& vFrom, const LTVector& vTo, LTVector* pvHit, float* pfDist) const;
+		// The nearest crossing of the ray with the sensed piece of each cyclist, in the add order (retail 0x10003080),
+		// and the distance of the last crossing of that piece. Retail adds the hit once for each piece of the cyclist.
+		// Returns the number of hits, at most nMax.
+		uint32	CollectTrailHits(HOBJECT hObj, const LTVector& vFrom, const LTVector& vTo, LTVector* aHits, float* aDists, HOBJECT* aOwners, uint32 nMax) const;
+		// The trail part of the clear line test of the AI (retail 0x10003640): each piece of each cyclist gives the
+		// distance of its last crossing. The piece with the smallest distance gives pfDist and its nearest crossing.
+		bool	TestClearLine(HOBJECT hObj, const LTVector& vFrom, const LTVector& vTo, LTVector* pvHit, float* pfDist) const;
 		// The retail wall gap of the speed boost (CLightCycleTrail::SideGap) for the move of the cycle from its last
 		// tested point to vPoint, over the trails and the loose walls. Returns a negative value if there is none.
 		int		GetWallGap(HOBJECT hObj, const LTVector& vPoint) const;

@@ -560,13 +560,15 @@ AILightCycle::SensorHit AILightCycle::Sense(int nHeading, float fDist)
 	hit.fDist = fDist;
 	hit.vPoint = vTo;
 
-	// Retail tests the trails first: a trail hit wins over a nearer world hit.
+	// Retail tests the trails first: a trail hit wins over a nearer world hit. The distance of a trail hit is the one
+	// of the last crossing of the piece, from the start of the ray (0x10001740); the point is the nearest crossing.
 	LTVector vHit;
-	if (g_pLightCycleMgr->TestSensorRay(m_hObject, vFrom, vTo, &vHit))
+	float fTrailDist;
+	if (g_pLightCycleMgr->TestSensorRay(m_hObject, vFrom, vTo, &vHit, &fTrailDist))
 	{
 		hit.nKind = ClassifyTrail(g_pLightCycleMgr->GetLastHitOwner());
 		hit.vPoint = vHit;
-		hit.fDist = Dist2D(vPos, vHit);
+		hit.fDist = fTrailDist;
 		return hit;
 	}
 
@@ -591,15 +593,10 @@ AILightCycle::SensorHit AILightCycle::Sense(int nHeading, float fDist)
 
 bool AILightCycle::IsSegmentBlocked(const LTVector& vFrom, const LTVector& vTo, LTVector* pvHit, float* pfDist) const
 {
-	bool bHit = false;
 	float fBest = FLT_MAX;
 	LTVector vHit;
-	if (g_pLightCycleMgr->TestMove(m_hObject, vFrom, vTo, &vHit))
-	{
-		bHit = true;
-		fBest = Dist2D(vFrom, vHit);
-		if (pvHit) *pvHit = vHit;
-	}
+	bool bHit = g_pLightCycleMgr->TestClearLine(m_hObject, vFrom, vTo, &vHit, &fBest);
+	if (bHit && pvHit) *pvHit = vHit;
 	LTVector vWorld;
 	float fDist;
 	if (VolumeHit(vFrom, vTo, &vWorld, &fDist))
@@ -688,8 +685,9 @@ void AILightCycle::LookAtPlayer(PlayerView& view)
 	view.bClose = m_pType && view.fDist < m_pType->fPlayerNoticeDist * kCloseFraction;
 }
 
-// Retail 0x10003080: the nearest crossing of the ray ahead with the trail of each cyclist, and the world hit, nearest
-// first. A trail behind the world hit stays in the list.
+// Retail 0x10003080: the nearest crossing of the ray ahead with the trail of each cyclist, and the world hit. Retail
+// sorts them by the distance that 0x10001740 gives: the one of the last crossing of the piece. A trail behind the
+// world hit stays in the list.
 uint32 AILightCycle::TrailHitsAhead(float fRange, LTVector* aHits, uint8* aKinds, uint32 nMax)
 {
 	const uint32 kMaxHits = 32;
@@ -697,12 +695,13 @@ uint32 AILightCycle::TrailHitsAhead(float fRange, LTVector* aHits, uint8* aKinds
 	LTVector vEnd = vPos + GetDir(m_nHeading) * fRange;
 	LTVector vFrom = vPos + GetDir(m_nHeading) * kSensorRayStart;
 	LTVector aAll[kMaxHits + 1];
+	float aDists[kMaxHits + 1];
 	HOBJECT aOwners[kMaxHits];
 	uint8 aAllKinds[kMaxHits + 1];
-	uint32 n = g_pLightCycleMgr->CollectTrailHits(m_hObject, vFrom, vEnd, aAll, aOwners, kMaxHits);
+	uint32 n = g_pLightCycleMgr->CollectTrailHits(m_hObject, vFrom, vEnd, aAll, aDists, aOwners, kMaxHits);
 	for (uint32 i = 0; i < n; i++) aAllKinds[i] = ClassifyTrail(aOwners[i]);
 
-	if (VolumeHit(vFrom, vEnd, &aAll[n], NULL))
+	if (VolumeHit(vFrom, vEnd, &aAll[n], &aDists[n]))
 	{
 		aAllKinds[n] = kHit_World;
 		n++;
@@ -715,7 +714,7 @@ uint32 AILightCycle::TrailHitsAhead(float fRange, LTVector* aHits, uint8* aKinds
 		uint32 nBest = n;
 		for (uint32 i = 0; i < n; i++)
 		{
-			if (!aUsed[i] && (nBest == n || Dist2D(vPos, aAll[i]) < Dist2D(vPos, aAll[nBest]))) nBest = i;
+			if (!aUsed[i] && (nBest == n || aDists[i] < aDists[nBest])) nBest = i;
 		}
 		aUsed[nBest] = true;
 		aHits[nOut] = aAll[nBest];
@@ -937,7 +936,8 @@ bool AILightCycle::UsePowerupRules(float fNow, float fMove, const SensorHit& R, 
 			LTVector aHits[2];
 			uint8 aKinds[2];
 			uint32 n = TrailHitsAhead(1000.0f, aHits, aKinds, 2);
-			float fDelay = F.fDist / fMySpeed;
+			// Retail 0x1000541c: the time to the point of the front hit (0x100016c0), not the distance of the sensor.
+			float fDelay = (F.vPoint - vPos).Mag() / fMySpeed;
 			bBlockTurn = n > 0;
 			if (n >= 2)
 			{
@@ -1060,9 +1060,12 @@ void AILightCycle::Decide(float fNow, float fMove, const SensorHit& R, const Sen
 			}
 			Say(kLCDialog_StartWallFollow);
 		}
+		// Retail 0x10005921: the score reads the distance from the cycle to the hit point, not the distance of the sensor.
+		const LTVector vPos = GetPos();
 		float fFar = (m_pType ? m_pType->fFrontSensorDist : 160.0f) * kFarSensorScale;
-		if (RFar.nKind) nLeftScore += (int)((1.0f - (RFar.fDist / fFar) * (RFar.fDist / fFar)) * 20.0f);
-		if (LFar.nKind) nRightScore += (int)((1.0f - (LFar.fDist / fFar) * (LFar.fDist / fFar)) * 20.0f);
+		float fRFar = (RFar.vPoint - vPos).Mag() / fFar, fLFar = (LFar.vPoint - vPos).Mag() / fFar;
+		if (RFar.nKind) nLeftScore += (int)((1.0f - fRFar * fRFar) * 20.0f);
+		if (LFar.nKind) nRightScore += (int)((1.0f - fLFar * fLFar) * 20.0f);
 		if (!RFar.nKind && m_aHistory[0] == 0) nRightScore += 10;
 		if (!LFar.nKind && m_aHistory[0] == 1) nLeftScore += 10;
 		if (bUsedPowerup) return;
