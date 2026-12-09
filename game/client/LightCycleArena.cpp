@@ -1629,6 +1629,11 @@ namespace
 	// trails do) and riders pin the cycle there.
 	const int	kEdgeCells		= 2;
 	const float	kEdgeCost		= 150.0f;
+	// A rider kFastPart times faster than the cycle, or more, within kPinRange of a plan end near a world wall (kPinCells)
+	// can ride beside the cycle and pin it to the wall (m02-01 race 2): kPinCost.
+	const int	kPinCells		= 5;
+	const float	kPinRange		= 3000.0f;
+	const float	kPinCost		= 600.0f;
 	// A shield hit this near (Manhattan) to a rider head: the body of the rider is next.
 	const float	kShieldBodyGap	= 400.0f;
 	const float	kPickReach		= 97.0f + 4.0f - 6.0f;
@@ -2662,6 +2667,17 @@ bool CLightCycleArena::SimulatePlan(std::vector<SimCycle>& aSim, int nMove, int 
 	float fEdge = 0.0f;
 	const int nEnd = CellAt(bot.x, bot.z);
 	if (nEnd >= 0 && m_aEdgeDist.size() == m_aCell.size() && m_aEdgeDist[nEnd] <= kEdgeCells) fEdge = kEdgeCost;
+	if (nEnd >= 0 && m_aEdgeDist.size() == m_aCell.size() && m_aEdgeDist[nEnd] <= kPinCells)
+	{
+		for (size_t i = 1; i < aSim.size(); ++i)
+		{
+			const SimCycle& r = aSim[i];
+			if (r.bDead || CruiseSpeed(r) < kFastPart * CruiseSpeed(bot)) continue;
+			if ((r.x - bot.x) * (r.x - bot.x) + (r.z - bot.z) * (r.z - bot.z) > kPinRange * kPinRange) continue;
+			fEdge = kPinCost;
+			break;
+		}
+	}
 	// The trail add at the end: speed for the next seconds. Not along the own trail, and not with a run cost: that is a circle.
 	if (fRunCost <= 0.0f && bot.fAdd > 0.0f)
 	{
