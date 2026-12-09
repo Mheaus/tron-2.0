@@ -1611,6 +1611,8 @@ namespace
 	// The near-rider points: all of kChaseValue up to a rider kChaseFullPart as fast as the cycle, none from kChaseNonePart.
 	const float	kChaseFullPart	= 1.25f;
 	const float	kChaseNonePart	= 1.6f;
+	// A side of the end score this many times faster than the other side, or more, floods faster (ScoreEnd).
+	const float	kFastPart		= 1.15f;
 
 	float ChaseWeight(float fPart)
 	{
@@ -2068,29 +2070,42 @@ float CLightCycleArena::ScoreEnd(const std::vector<SimCycle>& aSim, int& nPocket
 	m_aSeen[nStart] = nOwn;
 	aBot.push_back(nStart);
 	int nCount = 1;
-	const int nRiderLayers = (int)(fRiderSpeed * kRiderReach / kCell);
-	for (int nLayer = 1; !aBot.empty() && nCount < kSpaceCap; ++nLayer)
+	// A cycle faster than the other side (a speed zone, a turbo) takes up to fPart layers for each layer of that side.
+	// A faster rider can close the space of the cycle before the cycle fills it; a faster cycle can cut off the rider.
+	float fRiderCruise = 0.0f;
+	for (size_t i = 1; i < aSim.size(); ++i) if (!aSim[i].bDead) fRiderCruise = LTMAX(fRiderCruise, CruiseSpeed(aSim[i]));
+	const float fBotCruise = LTMAX(CruiseSpeed(aSim[0]), 100.0f);
+	const float aPart[2] = { LTMAX(1.0f, fRiderCruise / fBotCruise / kFastPart), LTMAX(1.0f, fBotCruise / LTMAX(fRiderCruise, 100.0f) / kFastPart) };
+	const int nRiderLayers = (int)(fRiderSpeed * kRiderReach * aPart[0] / kCell);
+	float aSteps[2] = { 0.0f, 0.0f };
+	int aDone[2] = { 0, 0 };
+	while (!aBot.empty() && nCount < kSpaceCap)
 	{
 		for (int nSide = 0; nSide < 2; ++nSide)
 		{
 			std::vector<int>& aFront = nSide == 0 ? aRid : aBot;
-			if (nSide == 0 && nLayer > nRiderLayers) { aRid.clear(); continue; }
-			aNext.clear();
-			for (size_t q = 0; q < aFront.size(); ++q)
+			if (nSide == 0 && aDone[0] >= nRiderLayers) aRid.clear();
+			const float fPart = nSide == 1 && aRid.empty() ? 1.0f : aPart[nSide];
+			for (aSteps[nSide] += fPart; (float)(aDone[nSide] + 1) <= aSteps[nSide] && !aFront.empty(); ++aDone[nSide])
 			{
-				const int c = aFront[q];
-				for (int h = 0; h < 4; ++h)
+				if (nSide == 0 && aDone[0] >= nRiderLayers) { aRid.clear(); break; }
+				aNext.clear();
+				for (size_t q = 0; q < aFront.size(); ++q)
 				{
-					if (!IsOpen(c, h)) continue;
-					const int n = Neighbor(c, h);
-					if (n < 0 || m_aCell[n] != 1 || m_aBlocked[n] || m_aStamp[n] == m_nStamp) continue;
-					if (m_aSeen[n] == nRider || m_aSeen[n] == nOwn) continue;
-					m_aSeen[n] = nSide == 0 ? nRider : nOwn;
-					aNext.push_back(n);
-					if (nSide == 1) ++nCount;
+					const int c = aFront[q];
+					for (int h = 0; h < 4; ++h)
+					{
+						if (!IsOpen(c, h)) continue;
+						const int n = Neighbor(c, h);
+						if (n < 0 || m_aCell[n] != 1 || m_aBlocked[n] || m_aStamp[n] == m_nStamp) continue;
+						if (m_aSeen[n] == nRider || m_aSeen[n] == nOwn) continue;
+						m_aSeen[n] = nSide == 0 ? nRider : nOwn;
+						aNext.push_back(n);
+						if (nSide == 1) ++nCount;
+					}
 				}
+				aFront.swap(aNext);
 			}
-			aFront.swap(aNext);
 		}
 	}
 	const float fSpace = (float)LTMIN(nCount, kSpaceCap);
