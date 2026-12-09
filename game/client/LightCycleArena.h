@@ -327,6 +327,7 @@ class CLightCycleArena
 			bool	bOn;
 			float	x, z;
 			int		nHeading;
+			int		nVictim;	// the rider that the missile hit (-1: none)
 		};
 		SimMissile	m_simMissile;
 		std::vector<Segment>	m_aCuts;	// x0, z0: the cut point

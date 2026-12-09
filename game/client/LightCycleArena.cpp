@@ -213,6 +213,7 @@ void CLightCycleArena::Reset()
 	m_szMissileWhy = "";
 	m_fMissileSpeed = 9000.0f;
 	m_simMissile.bOn = false;
+	m_simMissile.nVictim = -1;
 	m_aCuts.clear();
 	m_aSimPowerups.clear();
 	m_nPlanPowerup = -1;
@@ -1492,6 +1493,7 @@ void CLightCycleArena::MoveMissile(std::vector<SimCycle>& aSim, float fNow)
 	{
 		aSim[nVictim].bDead = true;
 		aSim[nVictim].fKillTime = fNow;
+		m.nVictim = aSim[nVictim].nId;
 		m.bOn = false;
 		return;
 	}
@@ -2280,6 +2282,14 @@ void CLightCycleArena::Search(std::vector<SimCycle>& aStart, const float aFront[
 	std::vector<Candidate> aCand;
 	aCand.reserve(48);
 	std::vector<SimCycle> aSim;
+	// A plan again without its adjustments (commit bonus, variant mean, emergency rule): the base of a powerup test.
+	const auto RawPlan = [&](const Candidate& c)
+	{
+		Candidate t = c;
+		aSim = aStart;
+		SimulatePlan(aSim, t.nMove, t.nTurnStep, t.nSecond, aFront, t.plan, t.aPredict, t.nPredict);
+		return t.plan;
+	};
 	for (int m = 0; m < 3; ++m)
 	{
 		result.aScore[m] = -1.0e9f;
@@ -2433,8 +2443,7 @@ void CLightCycleArena::Search(std::vector<SimCycle>& aStart, const float aFront[
 	// A held turbo: the plans near a rider (or, if each plan crashes, the best ones) again with the turbo now.
 	if (m_bHoldTurbo && nBest >= 0)
 	{
-		const float fNormal = aCand[nBest].plan.fScore;
-		const bool bAllCrash = fNormal <= kDeathScore + 1.0e4f;
+		const bool bAllCrash = aCand[nBest].plan.fScore <= kDeathScore + 1.0e4f;
 		std::vector<int> aPick;
 		for (int k = 0; k < kTurboPlans; ++k)
 		{
@@ -2453,6 +2462,7 @@ void CLightCycleArena::Search(std::vector<SimCycle>& aStart, const float aFront[
 		for (size_t k = 0; k < aPick.size(); ++k)
 		{
 			Candidate cand = aCand[aPick[k]];
+			const PlanResult raw = RawPlan(cand);
 			aSim = aStart;
 			aSim[0].fBase = m_fTurboMax;
 			aSim[0].fRecover = m_fTurboAccel;
@@ -2462,7 +2472,7 @@ void CLightCycleArena::Search(std::vector<SimCycle>& aStart, const float aFront[
 			cand.nKillRuns = -1;
 			++result.nPlans;
 			if (cand.plan.fDeath >= 0.0f) continue;
-			const bool bGain = bAllCrash || (cand.plan.nKillRider >= 0 && cand.plan.fScore > fNormal + kTurboGain);
+			const bool bGain = bAllCrash ? raw.fDeath >= 0.0f : cand.plan.nKillRider >= 0 && cand.plan.fScore > raw.fScore + kTurboGain;
 			if (bGain && (nTurbo < 0 || cand.plan.fScore > turbo.plan.fScore))
 			{
 				nTurbo = aPick[k];
@@ -2480,8 +2490,7 @@ void CLightCycleArena::Search(std::vector<SimCycle>& aStart, const float aFront[
 	// A held missile: the best plans again with the missile fired along their first heading.
 	if (m_bHoldMissile && nBest >= 0 && !result.bTurbo)
 	{
-		const float fNormal = aCand[nBest].plan.fScore;
-		const bool bAllCrash = fNormal <= kDeathScore + 1.0e4f;
+		const bool bAllCrash = aCand[nBest].plan.fScore <= kDeathScore + 1.0e4f;
 		std::vector<int> aPick;
 		for (int k = 0; k < kMissilePlans; ++k)
 		{
@@ -2499,14 +2508,17 @@ void CLightCycleArena::Search(std::vector<SimCycle>& aStart, const float aFront[
 		for (size_t k = 0; k < aPick.size(); ++k)
 		{
 			Candidate cand = aCand[aPick[k]];
+			const PlanResult raw = RawPlan(cand);
 			aSim = aStart;
 			m_simMissile.bOn = true;
+			m_simMissile.nVictim = -1;
 			m_simMissile.x = aStart[0].x;
 			m_simMissile.z = aStart[0].z;
 			const int nShotHeading = cand.nMove == 0 ? aStart[0].nHeading : (cand.nMove == 1 ? aStart[0].nHeading + 1 : aStart[0].nHeading + 3) & 3;
 			m_simMissile.nHeading = nShotHeading;
 			m_aCuts.clear();
 			SimulatePlan(aSim, cand.nMove, cand.nTurnStep, cand.nSecond, aFront, cand.plan, cand.aPredict, cand.nPredict);
+			const bool bCut = !m_aCuts.empty();
 			m_simMissile.bOn = false;
 			m_aCuts.clear();
 			cand.nPocket = m_nPlanPocket;
@@ -2514,7 +2526,8 @@ void CLightCycleArena::Search(std::vector<SimCycle>& aStart, const float aFront[
 			cand.nKillRuns = -1;
 			++result.nPlans;
 			if (cand.plan.fDeath >= 0.0f) continue;
-			const bool bGain = bAllCrash || (cand.plan.nKillRider >= 0 && cand.plan.fScore > fNormal + kMissileGain);
+			// The shot must do the gain: the same plan without the missile crashes, or the missile hits the rider.
+			const bool bGain = bAllCrash ? raw.fDeath >= 0.0f && bCut : m_simMissile.nVictim >= 0 && cand.plan.fScore > raw.fScore + kMissileGain;
 			if (bGain && (nShot < 0 || cand.plan.fScore > shot.plan.fScore))
 			{
 				nShot = aPick[k];
