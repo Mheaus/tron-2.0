@@ -907,8 +907,8 @@ void AILightCycle::Say(int nKind)
 void AILightCycle::Turn(bool bRight, const char* szWhy)
 {
 	LTVector vCorner = GetPos();
+	// Retail 0x10005b68: a crashed rider turns too (rotation and velocity). Its trail gets no corner.
 	g_pLightCycleMgr->AddCorner(m_hObject, vCorner);
-	if (m_bCrashed) return;
 
 	int nNewHeading = (m_nHeading + (bRight ? 1 : 3)) & 3;
 	if (s_bDebug)
@@ -920,7 +920,7 @@ void AILightCycle::Turn(bool bRight, const char* szWhy)
 	m_aRateCounts[3]++;
 	SetHeading(nNewHeading);
 	m_Speed.OnTurn();
-	if (m_pType && m_pType->szTurnSound[0])
+	if (m_pType && m_pType->szTurnSound[0] && !m_bCrashed)
 	{
 		g_pServerSoundMgr->PlaySoundFromObject(m_hObject, m_pType->szTurnSound);
 	}
@@ -1302,7 +1302,6 @@ void AILightCycle::Update()
 		{
 			if (s_bDebug) g_pLTServer->CPrint("LTCYCLE ai %s is stuck in state %d at (%.0f %.0f)", GetObjectName(m_hObject), (int)m_eState, vCurPos.x, vCurPos.z);
 			g_pLightCycleMgr->Crash(m_hObject, GetPos());
-			return;
 		}
 		m_vLastUpdatePos = vCurPos;
 
@@ -1317,8 +1316,6 @@ void AILightCycle::Update()
 		m_fFrontDist = F.nKind ? F.fDist : -1.0f;
 		SensorHit LFar = Sense(m_nHeading + 3, m_pType->fFrontSensorDist * kFarSensorScale);
 		SensorHit RFar = Sense(m_nHeading + 1, m_pType->fFrontSensorDist * kFarSensorScale);
-		// A sensor ray in an AI volume crashed the rider. Retail goes on with the think; the port ends it, as after the stuck crash.
-		if (m_bCrashed) return;
 
 		PlayerView view;
 		LookAtPlayer(view);
@@ -1347,7 +1344,6 @@ void AILightCycle::Update()
 		{
 			m_aRateCounts[2]++;
 			Decide(fNow, fMove, R, L, F, LFar, RFar, view, bUsedPowerup);
-			if (m_bCrashed) return;
 			// Retail end of the decision (0x10006dbf): a held powerup ends a powerup ride, else look for one.
 			if (m_nHeldPowerup != kLCPowerup_None) AbandonPowerup();
 			else SeekPowerup(view);
