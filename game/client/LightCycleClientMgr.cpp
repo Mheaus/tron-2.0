@@ -695,6 +695,7 @@ void CLightCycleClientMgr::GetArenaInfo(std::vector<ArenaCycle>& aCycles, std::v
 		if (pCyclist->bCrashed || !pCyclist->hObject) continue;
 		ArenaCycle cycle;
 		cycle.nId = pCyclist->nId;
+		cycle.nColorId = pCyclist->nColorId;
 		cycle.bLocal = pCyclist->bLocal;
 		cycle.bShield = pCyclist->bShield;
 		cycle.fTrailMax = trail.GetMaxLength();
