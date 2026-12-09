@@ -51,6 +51,7 @@ namespace
 	const double kRequestTimeout	= 15.0;		// real seconds
 	const float kStuckCheck			= 0.6f;		// game seconds between two progress checks
 	const float kStuckProgress		= 12.0f;	// the progress of a check under this is no progress
+	const float kDoorOpenWait		= 1.2f;		// game seconds after the activate key at a door before the next check
 	const float kWaypointRadius		= 24.0f;
 	const float kFightDistance		= 320.0f;	// the fight backs off from a nearer enemy
 	const float kOffAim				= 0.44f;	// 25 degrees in radians: out of the 18 degree cone of CAIBrain::CharacterIsAimingAtMe
@@ -2030,7 +2031,8 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 		}
 		move.fCheckY = vPos.y;
 		move.fCheckDist = fDist;
-		move.fCheckTime = fNow;
+		// A sliding door opens in about 1 s: a check before that excludes a door that the key opens.
+		move.fCheckTime = (move.nAction == 2 && move.nStuck == 0 && move.nDoorTried >= 0 && fNow < move.fActionUntil) ? fNow + kDoorOpenWait : fNow;
 	}
 	if (fNow < move.fActionUntil)
 	{
