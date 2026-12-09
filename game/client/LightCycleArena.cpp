@@ -1619,7 +1619,7 @@ namespace
 	// The near-rider points: all of kChaseValue up to a rider kChaseFullPart as fast as the cycle, none from kChaseNonePart.
 	const float	kChaseFullPart	= 1.25f;
 	const float	kChaseNonePart	= 1.6f;
-	// A side of the end score this many times faster than the other side, or more, floods faster (ScoreEnd).
+	// A rider this many times faster than the cycle, or more, floods the end score faster (ScoreEnd).
 	const float	kFastPart		= 1.15f;
 
 	float ChaseWeight(float fPart)
@@ -2086,13 +2086,12 @@ float CLightCycleArena::ScoreEnd(const std::vector<SimCycle>& aSim, int& nPocket
 	m_aSeen[nStart] = nOwn;
 	aBot.push_back(nStart);
 	int nCount = 1;
-	// A cycle faster than the other side (a speed zone, a turbo) takes up to fPart layers for each layer of that side.
-	// A faster rider can close the space of the cycle before the cycle fills it; a faster cycle can cut off the rider.
+	// A rider faster than the cycle (a speed zone, a turbo) floods up to fPart layers for each layer of the cycle, and claims
+	// cells fPart times longer: it can close the space of the cycle before the cycle fills it.
 	float fRiderCruise = 0.0f;
 	for (size_t i = 1; i < aSim.size(); ++i) if (!aSim[i].bDead) fRiderCruise = LTMAX(fRiderCruise, CruiseSpeed(aSim[i]));
-	const float fBotCruise = LTMAX(CruiseSpeed(aSim[0]), 100.0f);
-	const float aPart[2] = { LTMAX(1.0f, fRiderCruise / fBotCruise / kFastPart), LTMAX(1.0f, fBotCruise / LTMAX(fRiderCruise, 100.0f) / kFastPart) };
-	const int nRiderLayers = (int)(fRiderSpeed * kRiderReach * aPart[0] / kCell);
+	const float fPart = LTMAX(1.0f, fRiderCruise / LTMAX(CruiseSpeed(aSim[0]), 100.0f) / kFastPart);
+	const int nRiderLayers = (int)(fRiderSpeed * kRiderReach * fPart / kCell);
 	float aSteps[2] = { 0.0f, 0.0f };
 	int aDone[2] = { 0, 0 };
 	while (!aBot.empty() && nCount < kSpaceCap)
@@ -2101,8 +2100,7 @@ float CLightCycleArena::ScoreEnd(const std::vector<SimCycle>& aSim, int& nPocket
 		{
 			std::vector<int>& aFront = nSide == 0 ? aRid : aBot;
 			if (nSide == 0 && aDone[0] >= nRiderLayers) aRid.clear();
-			const float fPart = nSide == 1 && aRid.empty() ? 1.0f : aPart[nSide];
-			for (aSteps[nSide] += fPart; (float)(aDone[nSide] + 1) <= aSteps[nSide] && !aFront.empty(); ++aDone[nSide])
+			for (aSteps[nSide] += nSide == 0 ? fPart : 1.0f; (float)(aDone[nSide] + 1) <= aSteps[nSide] && !aFront.empty(); ++aDone[nSide])
 			{
 				if (nSide == 0 && aDone[0] >= nRiderLayers) { aRid.clear(); break; }
 				aNext.clear();
