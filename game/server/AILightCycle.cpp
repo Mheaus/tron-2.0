@@ -119,7 +119,8 @@ AILightCycle::AILightCycle() : GameBase(OT_MODEL)
 	m_bSeenOnce = false;
 	m_fHalfLength = 1.0f;
 	m_fHalfWidth = 1.0f;
-	memset(m_aHistory, 0, sizeof(m_aHistory));
+	// Retail 0x10001e03: no turn yet.
+	memset(m_aHistory, 0xff, sizeof(m_aHistory));
 	m_nCorners = 0;
 	m_fDelayStart = 0.0f;
 	m_fDelay = 0.0f;
