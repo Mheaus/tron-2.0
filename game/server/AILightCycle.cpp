@@ -164,6 +164,21 @@ namespace
 		return fBest < FLT_MAX;
 	}
 
+	// Retail 0x1000a660: the point is in the XZ box of an enabled AI volume.
+	bool InsideVolume(const LTVector& vPoint)
+	{
+		if (!HasVolumes()) return false;
+		for (uint32 i = 0; i < g_pAIVolumeMgr->GetNumVolumes(); i++)
+		{
+			const AIVolume* pVolume = g_pAIVolumeMgr->GetVolume(i);
+			if (!pVolume || !pVolume->IsVolumeEnabled()) continue;
+			const LTVector& vFL = pVolume->GetFrontTopLeft();
+			if (vFL.x <= vPoint.x && vPoint.x <= pVolume->GetFrontTopRight().x
+				&& pVolume->GetBackTopLeft().z <= vPoint.z && vPoint.z <= vFL.z) return true;
+		}
+		return false;
+	}
+
 	bool s_bDebug = false;
 }
 
@@ -564,6 +579,13 @@ AILightCycle::SensorHit AILightCycle::Sense(int nHeading, float fDist)
 		hit.nKind = kHit_World;
 		hit.vPoint = vWall;
 		hit.fDist = fWallDist;
+	}
+	else if (InsideVolume(vFrom))
+	{
+		// Retail 0x10002fb7: a ray that starts in a box and crosses no edge crashes the rider with the call of the stuck test.
+		if (s_bDebug) g_pLTServer->CPrint("LTCYCLE ai %s starts a sensor ray in an AI volume and crashes", GetObjectName(m_hObject));
+		hit.nKind = kHit_InVolume;
+		g_pLightCycleMgr->Crash(m_hObject, vPos);
 	}
 	return hit;
 }
@@ -1272,6 +1294,8 @@ void AILightCycle::Update()
 		m_fFrontDist = F.nKind ? F.fDist : -1.0f;
 		SensorHit LFar = Sense(m_nHeading + 3, m_pType->fFrontSensorDist * kFarSensorScale);
 		SensorHit RFar = Sense(m_nHeading + 1, m_pType->fFrontSensorDist * kFarSensorScale);
+		// A sensor ray in an AI volume crashed the rider. Retail goes on with the think; the port ends it, as after the stuck crash.
+		if (m_bCrashed) return;
 
 		PlayerView view;
 		LookAtPlayer(view);
