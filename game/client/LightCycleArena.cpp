@@ -189,8 +189,6 @@ void CLightCycleArena::Reset()
 	m_nOwnWall = -1;
 	m_fLastReport = -1.0f;
 	m_nLastChoice = 0;
-	m_nLastRideCut = 0;
-	m_nLastCutHeading = -1;
 	m_nLastTurn = 0;
 	m_fLastTurnTime = -100.0f;
 	m_nLastPowerup = kLCPowerup_None;
@@ -1492,8 +1490,8 @@ bool CLightCycleArena::Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, floa
 				search.aTerms[0][0], search.aTerms[0][1], search.aTerms[0][2], search.aTerms[0][3], search.aTerms[1][0], search.aTerms[1][1], search.aTerms[1][2], search.aTerms[1][3],
 				search.aTerms[2][0], search.aTerms[2][1], search.aTerms[2][2], search.aTerms[2][3], search.aPlanRide[0], search.aPlanRide[1], search.aPlanRide[2], search.fPlanRideMs, search.nRideCut);
 			sSearch += sz;
-			snprintf(sz, sizeof(sz), "\"fp\":[%d,%d,%d,%d],\"ru\":[%d,%d,%d,%d],", m_nFineLower, m_aFineEnd[0], m_aFineEnd[1], m_aFineEnd[2],
-				search.nRawMove, search.nBackPlans, (int)search.bMargin, search.nRideVeto);
+			snprintf(sz, sizeof(sz), "\"fp\":[%d,%d,%d,%d],\"ru\":[%d,%d,%d],", m_nFineLower, m_aFineEnd[0], m_aFineEnd[1], m_aFineEnd[2],
+				search.nRawMove, search.nBackPlans, (int)search.bMargin);
 			sSearch += sz;
 			sSearch += "\"pr\":[";
 			for (int i = 0; i < search.nPredict; ++i)
@@ -1697,9 +1695,6 @@ namespace
 	// up to kRideCutCost: the own lanes of the next seconds close the region.
 	const float	kRideShort		= 2.0f;
 	const float	kRideCutCost	= 1000.0f;
-	// A move that the ride cuts in two decisions in a row with the same heading loses kRideVeto: more than a kill and the
-	// near-rider points. A cut in one decision only can be noise of the ride.
-	const float	kRideVeto		= 3000.0f;
 	// A living plan that turns back within kNoBackTime of a turn (the last turn of the cycle, or the first turn of the plan)
 	// loses kBackCost: the cycle rides a step to the side, and the step gains near nothing. A turn now must score
 	// kTurnMargin more than the best plan of the straight move, unless that plan makes the same turn within kNoBackTime. Plans that kill
@@ -3200,7 +3195,6 @@ void CLightCycleArena::Search(std::vector<SimCycle>& aStart, const float aFront[
 	result.nRawMove = -1;
 	result.nBackPlans = 0;
 	result.bMargin = false;
-	result.nRideVeto = 0;
 	for (int m = 0; m < 3; ++m)
 	{
 		result.aPlanRide[m] = -1.0f;
@@ -3423,14 +3417,10 @@ void CLightCycleArena::Search(std::vector<SimCycle>& aStart, const float aFront[
 		{
 			if (result.aPlanRide[m] < 0.0f || result.aPlanRide[m] > fLongest - kRideShort) continue;
 			result.nRideCut |= 1 << m;
-			const bool bVeto = (m_nLastRideCut & (1 << m)) != 0 && m_nLastCutHeading == aStart[0].nHeading;
-			if (bVeto) result.nRideVeto |= 1 << m;
-			const float fCut = bVeto ? kRideVeto : kRideCutCost * (kRideTime - result.aPlanRide[m]) / kRideTime;
+			const float fCut = kRideCutCost * (kRideTime - result.aPlanRide[m]) / kRideTime;
 			for (size_t i = 0; i < aCand.size(); ++i) if (aCand[i].nMove == m) aCand[i].plan.fScore -= fCut;
 		}
 		result.fPlanRideMs = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - tRide).count();
-		m_nLastRideCut = result.nRideCut;
-		m_nLastCutHeading = aStart[0].nHeading;
 		int nStraight = -1;
 		for (size_t i = 0; i < aCand.size(); ++i)
 			if (aCand[i].nMove == 0 && aCand[i].plan.fDeath < 0.0f && (nStraight < 0 || aCand[i].plan.fScore > aCand[nStraight].plan.fScore)) nStraight = (int)i;
@@ -3449,7 +3439,6 @@ void CLightCycleArena::Search(std::vector<SimCycle>& aStart, const float aFront[
 			}
 		}
 	}
-	if (bAllCrash) m_nLastRideCut = 0;
 	m_route.bDone = false;
 	m_ride.bDone = false;
 	bool aRoute[3] = { false, false, false }, aRide[3] = { false, false, false };
