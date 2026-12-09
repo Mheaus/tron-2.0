@@ -110,6 +110,8 @@ class CLightCycleArena
 			bool	bAllCrash;		// each plan of the look-ahead crashes
 			bool	bTurbo;			// the look-ahead wants the turbo now
 			const char*	szTurboWhy;
+			bool	bMissile;		// the look-ahead wants the missile now
+			const char*	szMissileWhy;
 			bool	bMissileLine;	// a rider will be on the line of a missile
 			bool	bRiderBeside;	// a rider rides beside the cycle (a trail spike)
 			float	fHeld;			// the time since the pickup
@@ -177,6 +179,9 @@ class CLightCycleArena
 			bool	bShieldSpent;	// the best plan breaks a trail with the shield
 			bool	bTurbo;			// the best plan needs the turbo now (a held turbo makes a kill or an escape)
 			const char*	szTurboWhy;
+			bool	bMissile;		// the best plan fires the held missile (a kill, or a cut through the trail ahead)
+			const char*	szMissileWhy;
+			int		nMissileHeading;	// the heading of the shot: after the first turn of the plan if it turns
 			bool	bSealable;
 			int		nPredict;
 			bool	bHug;			// the best plan is a hug plan with its turn in the horizon (fTurnAt)
@@ -189,12 +194,19 @@ class CLightCycleArena
 		bool	SightClear(float x0, float z0, float x1, float z1, const std::vector<SimCycle>& aSim) const;
 		// The wall rate of a cycle: CLightCycleSpeed::WallRate of the gap between its side and the nearest trail beside it.
 		float	SideWallRate(const SimCycle& c, const std::vector<SimCycle>& aSim) const;
+		// The free distance along a heading to a wall of the grid (no trail), up to fDist; -1 if none.
+		float	WorldAxis(float x, float z, int nHeading, float fDist) const;
+		// A hit at (x, z) is in a cut of a missile of the plan.
+		bool	InCut(float x, float z) const;
+		// One step of the missile of a plan: the rider bodies, the world, the trail cuts.
+		void	MoveMissile(std::vector<SimCycle>& aSim, float fNow);
 		// The speed values of a rider from its color and the difficulty (AILightCycle::GetBaseSpeed).
 		void	RiderSpeeds(uint8 nColorId, const LIGHTCYCLE_SPEEDS& local, SimCycle& c);
 		// The view and the state 3 of a rider at this decision, for the start of the plans.
 		void	TrackRiderView(Rider& r, const SimCycle& c, const SimCycle& bot, const std::vector<SimCycle>& aNone);
 		// The second turn of the committed plan, between two decisions: at its time, or for a hug plan at kHugDist before the trail.
 		void	FireCommittedTurn(CLightCycleClientMgr& cycleMgr, float fNow, float fFrame, bool bTurnOk, const LTVector& vPos, int& nTurn, std::string& sWhy);
+		void	FirePendingMissile(CLightCycleClientMgr& cycleMgr, float fNow);
 		struct PlanResult
 		{
 			float	fScore;
@@ -301,7 +313,23 @@ class CLightCycleArena
 		float	m_fAddUp, m_fAddDown, m_fNearDist;	// the trail add: its rates and the distance (LightCycles.txt)
 		float	m_fTurboMax, m_fTurboAccel;
 		bool	m_bHoldTurbo;
+		// A held missile: the plans can fire it now. In a plan the missile flies MissileSpeed along the heading of the
+		// fire, crashes the first rider whose body box it crosses, ends at a world wall, and cuts each trail that it
+		// crosses (a gap of LIGHTCYCLE_SEVER_GAP to each side, CLightCycleMgr::SeverTrail). CastAxis rides through the cuts.
+		bool	m_bHoldMissile;
 		bool	m_bFastLogged;
+		int		m_nMissileHeading;	// a shot that waits for the cycle to turn to this heading (-1: none)
+		float	m_fMissileEnd;
+		const char*	m_szMissileWhy;
+		float	m_fMissileSpeed;
+		struct SimMissile
+		{
+			bool	bOn;
+			float	x, z;
+			int		nHeading;
+		};
+		SimMissile	m_simMissile;
+		std::vector<Segment>	m_aCuts;	// x0, z0: the cut point
 		struct SimPowerup
 		{
 			float	x, z;

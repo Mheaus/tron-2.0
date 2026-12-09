@@ -23,6 +23,7 @@ namespace
 	const float	kWallHigh		= 64.0f;
 	const float	kFloorBand		= 64.0f;	// a floor this far from the start floor is the arena floor
 	const float	kDecisionGap	= 0.05f;
+	const float	kMissileWait	= 0.1f;		// the time for the turn of a plan before its shot
 	const float	kSpeedSlack		= 100.0f;
 	// A turbo held this long with no kill or escape for it: use it on a long free road. A held turbo blocks the slot.
 	const float	kTurboHold		= 8.0f;
@@ -205,7 +206,14 @@ void CLightCycleArena::Reset()
 	m_fTurboMax = 0.0f;
 	m_fTurboAccel = 0.0f;
 	m_bHoldTurbo = false;
+	m_bHoldMissile = false;
+	m_nMissileHeading = -1;
 	m_bFastLogged = false;
+	m_fMissileEnd = 0.0f;
+	m_szMissileWhy = "";
+	m_fMissileSpeed = 9000.0f;
+	m_simMissile.bOn = false;
+	m_aCuts.clear();
 	m_aSimPowerups.clear();
 	m_nPlanPowerup = -1;
 	m_aSegStart.clear();
@@ -597,7 +605,8 @@ void CLightCycleArena::UsePowerup(CLightCycleClientMgr& cycleMgr, const PowerupC
 			if (pc.bSearch ? pc.bAllCrash : pc.bBoxed) szWhy = "escape: each plan crashes, the reset removes all trails";
 			break;
 		case kLCPowerup_Missile:
-			if (pc.bMissileLine) szWhy = "a rider will be on the line of the missile";
+			if (pc.bMissile) szWhy = pc.szMissileWhy;
+			else if (pc.bMissileLine) szWhy = "a rider will be on the line of the missile";
 			break;
 		case kLCPowerup_TrailSpike:
 			if (pc.bRiderBeside) szWhy = "a rider rides beside the cycle";
@@ -777,6 +786,7 @@ bool CLightCycleArena::Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, int&
 		m_nLastPowerup = nPowerup;
 		m_fPickTime = fNow;
 	}
+	FirePendingMissile(cycleMgr, fNow);
 	if (m_fLastDecision >= 0.0f && fNow - m_fLastDecision < kDecisionGap)
 	{
 		FireCommittedTurn(cycleMgr, fNow, fFrame, bTurnOk, vPos, nTurn, sWhy);
@@ -1019,6 +1029,8 @@ bool CLightCycleArena::Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, int&
 		m_fTurboMax = speeds.fMaxTurboSpeed;
 		m_fTurboAccel = speeds.fTurboAccelRate;
 		m_bHoldTurbo = cycleMgr.GetLocalPowerup() == kLCPowerup_Turbo && m_fTurboMax > m_fNormalMax;
+		m_bHoldMissile = cycleMgr.GetLocalPowerup() == kLCPowerup_Missile;
+		m_fMissileSpeed = LTMAX(CLightCycleButeMgr::Instance()->GetGlobals().fMissileSpeed, 1000.0f);
 		if (cycleMgr.IsLocalTurbo() && m_fTurboMax > m_fNormalMax)
 		{
 			bot.fBase = m_fTurboMax;
@@ -1134,7 +1146,10 @@ bool CLightCycleArena::Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, int&
 	}
 	if (!search.bDone) m_nPlanPowerup = -1;
 	// The old way to a powerup: for powerups that the look-ahead does not reach.
-	if (bAnySafe && !bGoalMode && nBest >= 0 && aMoves[nBest].bValid && IsFreeSlot(cycleMgr.GetLocalPowerup()) && !(search.bDone && search.nPowerup >= 0))
+	// A held missile does not block the slot: a powerup worth more replaces it.
+	const uint8 nHeldNow = cycleMgr.GetLocalPowerup();
+	const float fHeldValue = IsFreeSlot(nHeldNow) ? 0.0f : kPowerupValue[nHeldNow < kLCPowerup_Count ? nHeldNow : kLCPowerup_Random];
+	if (bAnySafe && !bGoalMode && nBest >= 0 && aMoves[nBest].bValid && (IsFreeSlot(nHeldNow) || nHeldNow == kLCPowerup_Missile) && !(search.bDone && search.nPowerup >= 0))
 	{
 		std::vector<CLightCycleClientMgr::ArenaPowerup> aPowerups;
 		cycleMgr.GetShownPowerups(aPowerups);
@@ -1142,6 +1157,8 @@ bool CLightCycleArena::Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, int&
 		float fFirst = kPowerupReach;
 		for (size_t p = 0; p < aPowerups.size(); ++p)
 		{
+			const uint8 nShownType = aPowerups[p].nType < kLCPowerup_Count ? aPowerups[p].nType : (uint8)kLCPowerup_Random;
+			if (kPowerupValue[nShownType] <= fHeldValue) continue;
 			int nCell = CellAt(aPowerups[p].vPos.x, aPowerups[p].vPos.z);
 			if (nCell < 0 || !IsInOpen(nCell, 2)) continue;
 			for (int m = 0; m < 3; ++m)
@@ -1243,7 +1260,15 @@ bool CLightCycleArena::Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, int&
 	if (bMissileLine) bMissileLine = WorldFree(nCur, nHeading, fMissileRider);
 	const bool bAllCrash = search.bDone && search.aScore[search.nMove] <= kDeathScore + 1.0e4f;
 	PowerupCase pc = { chosen.fMargin, chosen.fFront, bRiderAhead, bGoalMode, bBoxed || !chosen.bValid, bAnySafe, search.bDone, bAllCrash,
-		search.bTurbo, search.szTurboWhy, bMissileLine, bRiderBeside, fNow - m_fPickTime };
+		search.bTurbo, search.szTurboWhy, search.bMissile, search.szMissileWhy, bMissileLine, bRiderBeside, fNow - m_fPickTime };
+	if (pc.bMissile && search.nMissileHeading != nHeading)
+	{
+		// The server fires along the heading of the cycle: the shot waits for the turn of the plan.
+		pc.bMissile = false;
+		m_nMissileHeading = search.nMissileHeading;
+		m_fMissileEnd = fNow + kMissileWait;
+		m_szMissileWhy = search.szMissileWhy;
+	}
 	UsePowerup(cycleMgr, pc);
 
 	const bool bTurnNow = nBest != 0 && (bTurnOk || !aMoves[0].bValid || bSearchForce);
@@ -1280,6 +1305,24 @@ bool CLightCycleArena::Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, int&
 	else if (m_commit.bOn && m_commit.bHug) FireCommittedTurn(cycleMgr, fNow, fFrame, bTurnOk, vPos, nTurn, sWhy);
 	m_nLastChoice = nBest;
 	return true;
+}
+
+void CLightCycleArena::FirePendingMissile(CLightCycleClientMgr& cycleMgr, float fNow)
+{
+	if (m_nMissileHeading < 0) return;
+	const int nHeadingNow = HeadingOf(LTVector(sinf(g_pPlayerMgr->GetPlayerYaw()), 0.0f, cosf(g_pPlayerMgr->GetPlayerYaw())));
+	const bool bHeld = cycleMgr.GetLocalPowerup() == kLCPowerup_Missile;
+	if (!bHeld || fNow > m_fMissileEnd)
+	{
+		g_pLTClient->CPrint("LTCYCLE arena: the shot after the turn stops: %s", bHeld ? "the turn did not come in time, the cycle keeps the missile" : "the missile is gone");
+		m_nMissileHeading = -1;
+		return;
+	}
+	if (nHeadingNow != m_nMissileHeading) return;
+	m_nMissileHeading = -1;
+	g_pLTClient->CPrint("LTCYCLE arena: use powerup Missile: %s (after the turn)", m_szMissileWhy);
+	LightCycleTrace("\"k\":\"pu\",\"ev\":\"use\",\"type\":\"Missile\",\"why\":\"%s (after the turn)\"", m_szMissileWhy);
+	cycleMgr.ActivatePowerup();
 }
 
 namespace
@@ -1355,6 +1398,12 @@ namespace
 	const int	kHugTurn		= 10000;
 	const float	kHugDist		= 32.0f;
 	const float	kHugLate		= 0.25f;
+	// A missile cut leaves LIGHTCYCLE_SEVER_GAP of trail out to each side of the cut point; a cycle rides through it within
+	// this distance of the point (the gap less the half width of a rider body). The missile is fired for a plan that
+	// kills kMissileGain better than the best plan without it, or that lives when each plan without it crashes.
+	const float	kCutPass		= LIGHTCYCLE_SEVER_GAP - LIGHTCYCLE_BODY_HALF_WIDTH;
+	const float	kMissileGain	= 250.0f;
+	const int	kMissilePlans	= 6;
 	const float	kAddValue		= 0.4f;
 
 	// The segment a-b against the segment s, which is 2 units longer at each end. t: the part of a-b to the cross.
@@ -1381,6 +1430,100 @@ namespace
 	{
 		return ax * d.x + az * d.z;
 	}
+}
+
+float CLightCycleArena::WorldAxis(float x, float z, int nHeading, float fDist) const
+{
+	int c = CellAt(x, z);
+	if (c < 0) return 0.0f;
+	const int ix = c % m_nX, iz = c / m_nX;
+	float fEdge;
+	switch (nHeading & 3)
+	{
+		case 0: fEdge = m_fOX + (float)(ix + 1) * kCell - x; break;
+		case 2: fEdge = x - (m_fOX + (float)ix * kCell); break;
+		case 1: fEdge = m_fOZ + (float)(iz + 1) * kCell - z; break;
+		default: fEdge = z - (m_fOZ + (float)iz * kCell); break;
+	}
+	while (fEdge < fDist)
+	{
+		const int n = Neighbor(c, nHeading);
+		if (!IsOpen(c, nHeading) || n < 0 || m_aCell[n] != 1) return LTMAX(fEdge, 0.0f);
+		c = n;
+		fEdge += kCell;
+	}
+	return -1.0f;
+}
+
+bool CLightCycleArena::InCut(float x, float z) const
+{
+	for (size_t i = 0; i < m_aCuts.size(); ++i)
+		if (fabsf(m_aCuts[i].x0 - x) + fabsf(m_aCuts[i].z0 - z) < kCutPass) return true;
+	return false;
+}
+
+void CLightCycleArena::MoveMissile(std::vector<SimCycle>& aSim, float fNow)
+{
+	SimMissile& m = m_simMissile;
+	const float fGo = m_fMissileSpeed * kSimStep;
+	const float fWall = WorldAxis(m.x, m.z, m.nHeading, fGo);
+	const float fLen = fWall >= 0.0f ? fWall : fGo;
+	const LTVector d = HeadingDir(m.nHeading);
+	const float ex = m.x + d.x * fLen, ez = m.z + d.z * fLen;
+	const float x0 = LTMIN(m.x, ex), x1 = LTMAX(m.x, ex), z0 = LTMIN(m.z, ez), z1 = LTMAX(m.z, ez);
+	// The first rider body on the way (CLightCycleMgr::UpdateMissiles): the box of the cycle, its half length along its heading.
+	int nVictim = -1;
+	float fVictim = 1.0e9f;
+	for (size_t i = 1; i < aSim.size(); ++i)
+	{
+		const SimCycle& r = aSim[i];
+		if (r.bDead) continue;
+		const bool bAlongX = (r.nHeading & 1) == 0;
+		const float hx = bAlongX ? kRiderHalfLength : LIGHTCYCLE_BODY_HALF_WIDTH, hz = bAlongX ? LIGHTCYCLE_BODY_HALF_WIDTH : kRiderHalfLength;
+		if (r.x + hx < x0 || r.x - hx > x1 || r.z + hz < z0 || r.z - hz > z1) continue;
+		const float fAt = Dot2(r.x - m.x, r.z - m.z, d);
+		if (fAt < fVictim)
+		{
+			fVictim = fAt;
+			nVictim = (int)i;
+		}
+	}
+	if (nVictim >= 0)
+	{
+		aSim[nVictim].bDead = true;
+		aSim[nVictim].fKillTime = fNow;
+		m.bOn = false;
+		return;
+	}
+	// The cuts: every trail that the move crosses.
+	int c = CellAt(m.x, m.z);
+	for (float f = 0.0f; c >= 0 && f <= fLen + kCell; f += kCell * 0.5f)
+	{
+		const int n = CellAt(m.x + d.x * LTMIN(f, fLen), m.z + d.z * LTMIN(f, fLen));
+		if (n < 0) break;
+		for (int k = m_aSegStart[n]; k < m_aSegStart[n + 1]; ++k)
+		{
+			const Segment& s = m_aSegments[m_aSegList[k]];
+			float t;
+			if (!CrossSegment(m.x, m.z, ex, ez, s.x0, s.z0, s.x1, s.z1, t)) continue;
+			const Segment cut = { m.x + (ex - m.x) * t, m.z + (ez - m.z) * t, 0.0f, 0.0f };
+			if (!InCut(cut.x0, cut.z0)) m_aCuts.push_back(cut);
+		}
+	}
+	for (size_t i = 1; i < aSim.size(); ++i)
+	{
+		const std::vector<Segment>& aPath = aSim[i].aPath;
+		for (size_t k = 0; k < aPath.size(); ++k)
+		{
+			float t;
+			if (!CrossSegment(m.x, m.z, ex, ez, aPath[k].x0, aPath[k].z0, aPath[k].x1, aPath[k].z1, t)) continue;
+			const Segment cut = { m.x + (ex - m.x) * t, m.z + (ez - m.z) * t, 0.0f, 0.0f };
+			if (!InCut(cut.x0, cut.z0)) m_aCuts.push_back(cut);
+		}
+	}
+	m.x = ex;
+	m.z = ez;
+	if (fWall >= 0.0f) m.bOn = false;
 }
 
 void CLightCycleArena::FireCommittedTurn(CLightCycleClientMgr& cycleMgr, float fNow, float fFrame, bool bTurnOk, const LTVector& vPos, int& nTurn, std::string& sWhy)
@@ -1556,6 +1699,7 @@ float CLightCycleArena::CastAxis(float x, float z, int nHeading, float fDist, co
 			float t;
 			if (!CrossSegment(x, z, ex, ez, s.x0, s.z0, s.x1, s.z1, t)) continue;
 			const float f = t * fDist;
+			if (!m_aCuts.empty() && InCut(x + d.x * f, z + d.z * f)) continue;
 			if (f > kHitEps && (fBest < 0.0f || f < fBest))
 			{
 				fBest = f;
@@ -1588,6 +1732,7 @@ float CLightCycleArena::CastAxis(float x, float z, int nHeading, float fDist, co
 			float t;
 			if (!CrossSegment(x, z, ex, ez, s.x0, s.z0, s.x1, s.z1, t)) continue;
 			const float f = t * fDist;
+			if (!m_aCuts.empty() && InCut(x + d.x * f, z + d.z * f)) continue;
 			if (f > kHitEps && (fBest < 0.0f || f < fBest))
 			{
 				fBest = f;
@@ -1780,6 +1925,7 @@ bool CLightCycleArena::SimulatePlan(std::vector<SimCycle>& aSim, int nMove, int 
 	for (int nStep = 0; nStep < kSimSteps && fDeath < 0.0f; ++nStep)
 	{
 		const float fNow = (float)(nStep + 1) * kSimStep;
+		if (m_simMissile.bOn) MoveMissile(aSim, fNow);
 		if (nTurnStep == kHugTurn && nSecondMove != 0 && plan.fTurnTime < 0.0f)
 		{
 			// The hug turn: at kHugDist before the trail of another cycle ahead, so the cycle rides along it near.
@@ -2116,6 +2262,9 @@ void CLightCycleArena::Search(std::vector<SimCycle>& aStart, const float aFront[
 	result.bTurbo = false;
 	result.szTurboWhy = "";
 	result.bHug = false;
+	result.bMissile = false;
+	result.nMissileHeading = -1;
+	result.szMissileWhy = "";
 
 	struct Candidate
 	{
@@ -2325,6 +2474,59 @@ void CLightCycleArena::Search(std::vector<SimCycle>& aStart, const float aFront[
 			result.bTurbo = true;
 			result.szTurboWhy = bAllCrash ? "escape: each plan crashes without the turbo, one lives with it" : "a kill with the turbo";
 			aCand.push_back(turbo);
+			nBest = (int)aCand.size() - 1;
+		}
+	}
+	// A held missile: the best plans again with the missile fired along their first heading.
+	if (m_bHoldMissile && nBest >= 0 && !result.bTurbo)
+	{
+		const float fNormal = aCand[nBest].plan.fScore;
+		const bool bAllCrash = fNormal <= kDeathScore + 1.0e4f;
+		std::vector<int> aPick;
+		for (int k = 0; k < kMissilePlans; ++k)
+		{
+			int nPick = -1;
+			for (size_t i = 0; i < aCand.size(); ++i)
+			{
+				if (std::find(aPick.begin(), aPick.end(), (int)i) != aPick.end()) continue;
+				if (nPick < 0 || aCand[i].plan.fScore > aCand[nPick].plan.fScore) nPick = (int)i;
+			}
+			if (nPick < 0) break;
+			aPick.push_back(nPick);
+		}
+		int nShot = -1;
+		Candidate shot;
+		for (size_t k = 0; k < aPick.size(); ++k)
+		{
+			Candidate cand = aCand[aPick[k]];
+			aSim = aStart;
+			m_simMissile.bOn = true;
+			m_simMissile.x = aStart[0].x;
+			m_simMissile.z = aStart[0].z;
+			const int nShotHeading = cand.nMove == 0 ? aStart[0].nHeading : (cand.nMove == 1 ? aStart[0].nHeading + 1 : aStart[0].nHeading + 3) & 3;
+			m_simMissile.nHeading = nShotHeading;
+			m_aCuts.clear();
+			SimulatePlan(aSim, cand.nMove, cand.nTurnStep, cand.nSecond, aFront, cand.plan, cand.aPredict, cand.nPredict);
+			m_simMissile.bOn = false;
+			m_aCuts.clear();
+			cand.nPocket = m_nPlanPocket;
+			cand.bSealable = m_bPlanSealable;
+			cand.nKillRuns = -1;
+			++result.nPlans;
+			if (cand.plan.fDeath >= 0.0f) continue;
+			const bool bGain = bAllCrash || (cand.plan.nKillRider >= 0 && cand.plan.fScore > fNormal + kMissileGain);
+			if (bGain && (nShot < 0 || cand.plan.fScore > shot.plan.fScore))
+			{
+				nShot = aPick[k];
+				shot = cand;
+				result.nMissileHeading = nShotHeading;
+			}
+		}
+		if (nShot >= 0)
+		{
+			result.bMissile = true;
+			result.szMissileWhy = bAllCrash ? "escape: each plan crashes, the missile cuts a way through the trails ahead" : "a kill with the missile";
+			aCand.push_back(shot);
 			nBest = (int)aCand.size() - 1;
 		}
 	}
