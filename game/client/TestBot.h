@@ -352,6 +352,31 @@ class CTestBot
 			std::map<std::string, std::pair<LTVector, float> >	mapFinderLast;	// the last position of each Finder, and its time
 		};
 		FightData	m_Fight;
+		// defend: the state of the defence of a point (UpdateDefend).
+		struct DefendData
+		{
+			LTVector	vNode;		// the point that the enemies run to
+			LTVector	vPatch;		// the patch routine that gives energy
+			bool		bPatch;
+			float		fFor;
+			HOBJECT		hTarget;
+			float		fAimSince;
+			float		fLastShot;
+			float		fFireUntil;
+			bool		bFilling;
+			float		fFillRise;
+			int			nFillLast;
+			int			nShots, nTargets, nRefills, nWeapon;
+			float		fNearest;	// the smallest distance of an enemy to vNode
+			bool		bScan;		// count the enemies that each point near the player sees (the choice of a post)
+			float		fScanTime;
+			std::vector<LTVector>	aSpots;
+			std::vector<int>		aSpotSeen;
+			int			nScans;
+			std::string	sLineSide;
+			float		fNotPlaying;	// the start of a time out of the playing state, or -1
+		};
+		DefendData	m_Defend;
 		float		m_fAreaKeepMax;	// the most that this fight backs off from an area damage projectile (fight areakeep <units>)
 		bool		m_bAimChest;	// fight aimchest: the aim takes the chest first, as before the head aim (an A/B)
 		// The point between the Head and the Neck nodes of the model: both take the highest damage factor of the
@@ -408,6 +433,9 @@ class CTestBot
 		std::string	ExploreReport() const;
 		Status	UpdateFight(Command& cmd, std::string& sResult);
 		Status	UpdateFightStep(Command& cmd, std::string& sResult);
+		Status	UpdateDefend(Command& cmd, std::string& sResult);
+		void	LogDefendScan(const std::string& sId);
+		HOBJECT	DefendTarget(const LTVector& vNode, float& fNodeDist) const;
 		// The nearest health item for a retreat under the health floor, or -1.
 		int		FindFloorRetreatItem(const LTVector& vPos);
 		bool	ThrowPending(class CClientWeaponDisc* pDisc);

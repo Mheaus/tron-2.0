@@ -2157,6 +2157,11 @@ void CTestBot::StartCommand(Command& cmd)
 	{
 		cmd.fTimeout = LTMAX(cmd.fTimeout, 180.0f);
 	}
+	else if (v == "defend")
+	{
+		for (size_t i = 0; i + 1 < cmd.aArgs.size(); ++i)
+			if (Lower(cmd.aArgs[i]) == "for") cmd.fTimeout = LTMAX(cmd.fTimeout, (float)atof(cmd.aArgs[i + 1].c_str()) + 30.0f);
+	}
 	else if (v == "explore")
 	{
 		cmd.fTimeout = LTMAX(cmd.fTimeout, 900.0f);
@@ -3805,6 +3810,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		return kOk;
 	}
 	if (v == "fight") return UpdateFight(cmd, sResult);
+	if (v == "defend") return UpdateDefend(cmd, sResult);
 	if (v == "explore") return UpdateExplore(cmd, sResult);
 	if (v == "wait-for")
 	{
@@ -6256,6 +6262,278 @@ bool CTestBot::IsShieldIC(const ThreatInfo& t) const
 {
 	// The weapon set ShieldWeapons of the template IC_Shield: RiotShield (melee) and the ICShieldDisc launchers.
 	return Contains(t.sWeapon, "ICShieldDisc") || Contains(t.sWeapon, "RiotShield");
+}
+
+void CTestBot::LogDefendScan(const std::string& sId)
+{
+	const DefendData& d = m_Defend;
+	if (!d.bScan) return;
+	std::vector<std::pair<int, size_t> > aRank;
+	for (size_t s = 0; s < d.aSpots.size(); ++s) aRank.push_back(std::make_pair(-d.aSpotSeen[s], s));
+	std::sort(aRank.begin(), aRank.end());
+	std::string sTop;
+	for (size_t r = 0; r < aRank.size() && r < 8; ++r)
+	{
+		const LTVector& v = d.aSpots[aRank[r].second];
+		sTop += Format("%s(%.0f %.0f %.0f) %d", r ? ", " : "", v.x, v.y, v.z, -aRank[r].first);
+	}
+	Log(sId, "info", Format("scan: the enemy sights of the best points in %d scans: %s", d.nScans, sTop.c_str()));
+}
+
+HOBJECT CTestBot::DefendTarget(const LTVector& vNode, float& fNodeDist) const
+{
+	// The enemy that is nearest to the defended point and in the line of fire of the player.
+	HOBJECT hBest = LTNULL;
+	fNodeDist = -1.0f;
+	LTVector vEye = GetEyePos();
+	CSpecialFXList* pList = g_pGameClientShell->GetSFXMgr()->GetFXList(SFX_CHARACTER_ID);
+	for (int i = 0; pList && i < pList->GetSize(); ++i)
+	{
+		CCharacterFX* pChar = (CCharacterFX*)(*pList)[i];
+		if (!pChar || pChar->m_cs.bIsPlayer || pChar->m_cs.eCrosshairCharacterClass != BAD) continue;
+		HOBJECT hObj = pChar->GetServerObj();
+		if (!hObj) continue;
+		uint32 dwFlags = 0;
+		g_pCommonLT->GetObjectFlags(hObj, OFT_Flags, dwFlags);
+		if (!(dwFlags & FLAG_VISIBLE)) continue;
+		LTVector vPos, vDims;
+		g_pLTClient->GetObjectPos(hObj, &vPos);
+		g_pPhysicsLT->GetObjectDims(hObj, &vDims);
+		float fDist = FlatDist(vPos, vNode);
+		if (fNodeDist < 0.0f || fDist < fNodeDist) fNodeDist = fDist;
+		if (!HasLineOfFire(vEye, vPos, hObj) && !HasLineOfFire(vEye, vPos + LTVector(0.0f, vDims.y * 0.3f, 0.0f), hObj)) continue;
+		if (hBest)
+		{
+			LTVector vBest;
+			g_pLTClient->GetObjectPos(hBest, &vBest);
+			if (FlatDist(vBest, vNode) <= fDist) continue;
+		}
+		hBest = hObj;
+	}
+	return hBest;
+}
+
+CTestBot::Status CTestBot::UpdateDefend(Command& cmd, std::string& sResult)
+{
+	// defend <x> <y> <z> [patch <x> <y> <z>] [for <s>]: the player stays in place and shoots the enemy nearest to the
+	// point with a vector weapon (no projectile: no lead, no block). The m04-03 waves run to a node and fail the mission there.
+	const std::vector<std::string>& a = cmd.aArgs;
+	float fNow = Now();
+	DefendData& d = m_Defend;
+	if (cmd.nStage == 0)
+	{
+		if (a.size() < 3)
+		{
+			sResult = "needs a point: defend <x> <y> <z> [patch <x> <y> <z>] [for <s>]";
+			return kFail;
+		}
+		d = DefendData();
+		d.vNode = LTVector((float)atof(a[0].c_str()), (float)atof(a[1].c_str()), (float)atof(a[2].c_str()));
+		d.fFor = 120.0f;
+		float fScanRadius = 480.0f;
+		for (size_t i = 3; i < a.size(); ++i)
+		{
+			if (Lower(a[i]) == "patch" && i + 3 < a.size())
+			{
+				d.vPatch = LTVector((float)atof(a[i + 1].c_str()), (float)atof(a[i + 2].c_str()), (float)atof(a[i + 3].c_str()));
+				d.bPatch = true;
+				i += 3;
+			}
+			else if (Lower(a[i]) == "for" && i + 1 < a.size())
+			{
+				d.fFor = (float)atof(a[++i].c_str());
+			}
+			else if (Lower(a[i]) == "scan")
+			{
+				d.bScan = true;
+				if (i + 1 < a.size() && IsNumber(a[i + 1])) fScanRadius = (float)atof(a[++i].c_str());
+			}
+		}
+		if (d.bScan)
+		{
+			// The points with a floor within the scan radius of the player, on a grid of 48, at the height of the eye.
+			LTVector vPos, vDims;
+			GetPlayerPos(vPos, vDims);
+			float fEyeUp = GetEyePos().y - (vPos.y - vDims.y);
+			for (float dx = -fScanRadius; dx <= fScanRadius; dx += 48.0f)
+			{
+				for (float dz = -fScanRadius; dz <= fScanRadius; dz += 48.0f)
+				{
+					float fFloor = 0.0f;
+					if (!TestBotNav::FloorUnder(vPos.x + dx, vPos.z + dz, vPos.y + 40.0f, fFloor) || fabsf(fFloor - (vPos.y - vDims.y)) > 48.0f) continue;
+					d.aSpots.push_back(LTVector(vPos.x + dx, fFloor + fEyeUp, vPos.z + dz));
+					d.aSpotSeen.push_back(0);
+				}
+			}
+			Log(cmd.sId, "info", Format("scan of %u points for a post", (unsigned)d.aSpots.size()));
+		}
+		d.fLastShot = -100.0f;
+		d.fFireUntil = -1.0f;
+		d.nWeapon = -1;
+		d.fNearest = -1.0f;
+		d.fNotPlaying = -1.0f;
+		cmd.nStage = 1;
+	}
+	if (!IsPlaying())
+	{
+		if (d.fNotPlaying < 0.0f) d.fNotPlaying = RealTime();
+		if (RealTime() - d.fNotPlaying < 3.0) return kRunning;
+		LogDefendScan(cmd.sId);
+		sResult = Format("the game left the playing state (a mission failure?) after %.0f s: %d targets, %d shots, nearest enemy %.0f from the point", fNow - cmd.fStart, d.nTargets, d.nShots, d.fNearest);
+		return kFail;
+	}
+	d.fNotPlaying = -1.0f;
+	float fElapsed = fNow - cmd.fStart;
+	if (d.bScan && fNow - d.fScanTime >= 1.0f)
+	{
+		d.fScanTime = fNow;
+		d.nScans++;
+		CSpecialFXList* pList = g_pGameClientShell->GetSFXMgr()->GetFXList(SFX_CHARACTER_ID);
+		for (int i = 0; pList && i < pList->GetSize(); ++i)
+		{
+			CCharacterFX* pChar = (CCharacterFX*)(*pList)[i];
+			if (!pChar || pChar->m_cs.bIsPlayer || pChar->m_cs.eCrosshairCharacterClass != BAD || !pChar->GetServerObj()) continue;
+			HOBJECT hObj = pChar->GetServerObj();
+			LTVector vPos;
+			g_pLTClient->GetObjectPos(hObj, &vPos);
+			for (size_t s = 0; s < d.aSpots.size(); ++s)
+			{
+				if (HasLineOfFire(d.aSpots[s], vPos, hObj)) d.aSpotSeen[s]++;
+			}
+		}
+	}
+	if (fElapsed >= d.fFor)
+	{
+		sResult = Format("defended %.0f s: %d targets, %d shots, %d refills, nearest enemy %.0f from the point", fElapsed, d.nTargets, d.nShots, d.nRefills, d.fNearest);
+		LogDefendScan(cmd.sId);
+		return kOk;
+	}
+	float fNodeDist = -1.0f;
+	HOBJECT hTarget = DefendTarget(d.vNode, fNodeDist);
+	if (fNodeDist >= 0.0f && (d.fNearest < 0.0f || fNodeDist < d.fNearest)) d.fNearest = fNodeDist;
+	if (cmd.nRequest)
+	{
+		const Reply* pLine = GetReply(cmd.nRequest);
+		if (pLine && pLine->bDone)
+		{
+			cmd.nRequest = 0;
+			std::string sLines = pLine->sText;
+			for (size_t p = 0; (p = sLines.find('\n', p)) != std::string::npos;) sLines.replace(p, 1, "; ");
+			Log(cmd.sId, "info", "defend lines of the server: " + sLines + d.sLineSide);
+		}
+	}
+	if (fNow - cmd.fValue >= 10.0f)
+	{
+		cmd.fValue = fNow;
+		if (!cmd.nRequest)
+		{
+			// The server line of fire to each enemy (through the invisible surfaces), next to the client line.
+			std::string sArgs;
+			d.sLineSide.clear();
+			LTVector vEye = GetEyePos();
+			CSpecialFXList* pList = g_pGameClientShell->GetSFXMgr()->GetFXList(SFX_CHARACTER_ID);
+			for (int i = 0; pList && i < pList->GetSize(); ++i)
+			{
+				CCharacterFX* pChar = (CCharacterFX*)(*pList)[i];
+				if (!pChar || pChar->m_cs.bIsPlayer || pChar->m_cs.eCrosshairCharacterClass != BAD || !pChar->GetServerObj()) continue;
+				LTVector vPos;
+				g_pLTClient->GetObjectPos(pChar->GetServerObj(), &vPos);
+				sArgs += Format(" %.0f %.0f %.0f %.0f %.0f %.0f", vEye.x, vEye.y, vEye.z, vPos.x, vPos.y, vPos.z);
+				d.sLineSide += Format(" | (%.0f %.0f %.0f) client %s", vPos.x, vPos.y, vPos.z, HasLineOfFire(vEye, vPos, pChar->GetServerObj()) ? "clear" : "blocked");
+			}
+			if (!sArgs.empty()) cmd.nRequest = SendRequest("fireline" + sArgs);
+		}
+		Log(cmd.sId, "info", Format("defend %.0f s: energy %u, %s, nearest enemy %.0f from the point, %d targets, %d shots, %d refills", fElapsed, g_pPlayerStats->GetEnergy(), hTarget ? "a target" : "no target", fNodeDist, d.nTargets, d.nShots, d.nRefills));
+	}
+	CClientWeapon* pWeapon = GetCurrentWeapon();
+	int nInHand = pWeapon ? pWeapon->GetWeaponId() : -1;
+	if (d.nWeapon < 0)
+	{
+		// The choice ignores the energy: the patch gives it back.
+		float fReserve = m_fEnergyReserve;
+		m_fEnergyReserve = -1000.0f;
+		d.nWeapon = ChooseHitscanWeapon(kFightDistance);
+		m_fEnergyReserve = fReserve;
+		if (d.nWeapon < 0)
+		{
+			sResult = "no vector weapon (as LOL): install one first";
+			return kFail;
+		}
+		Log(cmd.sId, "info", Format("defend (%.0f %.0f %.0f) with %s for %.0f s%s", d.vNode.x, d.vNode.y, d.vNode.z, WeaponName(d.nWeapon).c_str(), d.fFor, d.bPatch ? ", energy from the patch" : ""));
+	}
+	if (nInHand != d.nWeapon)
+	{
+		if (fNow - cmd.fStageTime > 2.0f)
+		{
+			g_pPlayerMgr->ChangeWeapon((uint8)d.nWeapon);
+			cmd.fStageTime = fNow;
+		}
+		return kRunning;
+	}
+	float fCost = ShotEnergy(d.nWeapon);
+	float fEnergy = (float)g_pPlayerStats->GetEnergy();
+	float fMaxEnergy = (float)g_pPlayerStats->GetMaxEnergy();
+	// Refill: with no energy for a shot, or with no target and not full. The patch gives while the activate key is down.
+	bool bLow = fEnergy < fCost;
+	if (d.bPatch && (bLow || (!hTarget && fEnergy < fMaxEnergy - 1.0f) || d.bFilling))
+	{
+		int nEnergy = (int)fEnergy;
+		if (!d.bFilling)
+		{
+			d.bFilling = true;
+			d.fFillRise = fNow;
+			d.nFillLast = nEnergy;
+			d.nRefills++;
+		}
+		if (nEnergy > d.nFillLast) d.fFillRise = fNow;
+		d.nFillLast = nEnergy;
+		bool bStop = fEnergy >= fMaxEnergy - 1.0f || fNow - d.fFillRise > 1.5f || (hTarget && fEnergy >= fCost * 2.0f);
+		if (!bStop)
+		{
+			AimAt(d.vPatch);
+			Hold(COMMAND_ID_ACTIVATE);
+			return kRunning;
+		}
+		d.bFilling = false;
+		if (bLow && fEnergy < fCost)
+		{
+			sResult = Format("the patch gives no energy (energy %.0f, a shot needs %.0f)", fEnergy, fCost);
+			return kFail;
+		}
+	}
+	if (!hTarget || fEnergy < fCost)
+	{
+		d.hTarget = LTNULL;
+		return kRunning;
+	}
+	if (hTarget != d.hTarget)
+	{
+		d.hTarget = hTarget;
+		d.fAimSince = fNow;
+		d.nTargets++;
+		LTVector vPos;
+		g_pLTClient->GetObjectPos(hTarget, &vPos);
+		Log(cmd.sId, "info", Format("target at (%.0f %.0f %.0f), %.0f from the point, energy %.0f", vPos.x, vPos.y, vPos.z, FlatDist(vPos, d.vNode), fEnergy));
+	}
+	LTVector vAim;
+	if (!FindAimPoint(hTarget, vAim)) g_pLTClient->GetObjectPos(hTarget, &vAim);
+	AimAt(vAim);
+	// The view needs two frames on the target before the press; a vector shot hits at once.
+	const float kHold = 0.15f;
+	float fGap = LTMAX(pWeapon->GetWeapon() ? (float)pWeapon->GetWeapon()->m_nFireDelay / 1000.0f : 0.0f, 0.35f);
+	if (fNow < d.fFireUntil)
+	{
+		Hold(COMMAND_ID_FIRING);
+		return kRunning;
+	}
+	if (fNow - d.fAimSince >= 0.1f && fNow - d.fLastShot >= fGap)
+	{
+		d.fLastShot = fNow;
+		d.fFireUntil = fNow + kHold;
+		d.nShots++;
+		Hold(COMMAND_ID_FIRING);
+	}
+	return kRunning;
 }
 
 int CTestBot::ChooseHitscanWeapon(float fDist) const
