@@ -175,7 +175,7 @@ namespace
 	}
 }
 
-std::string TestBotThreats::Describe(CPlayerObj* pPlayer, float fRadius)
+std::string TestBotThreats::Describe(CPlayerObj* pPlayer, float fRadius, const LTVector* pViewFrom)
 {
 	std::string s;
 	if (!pPlayer) return s;
@@ -249,8 +249,13 @@ std::string TestBotThreats::Describe(CPlayerObj* pPlayer, float fRadius)
 		// A Finder hits from its VisualRange, up to 6000 in m03-01 (Finder07, Finder08): the fight radius of the client chooses.
 		if (vPos.Dist(vPlayer) > LTMAX(fRadius, 6000.0f)) continue;
 		CDestructible* pDamage = pFinder->GetDestructible();
-		AppendF(s, "F %s %.0f %.0f %.0f %d %.0f %.0f\n", NameOf(aObjects[i]).c_str(), vPos.x, vPos.y, vPos.z, ClearLine(vPos, vPlayer, pPlayer->m_hObject) ? 1 : 0,
-			pDamage ? pDamage->GetHitPoints() : -1.0f, pDamage ? pDamage->GetMaxHitPoints() : -1.0f);
+		// The last field: the Finder would see the view point (default: the player) now, with the retail sight test.
+		const LTVector vView = pViewFrom ? *pViewFrom : vPlayer;
+		CScanner* pScanner = (CScanner*)pFinder;
+		const bool bWatches = vPos.Dist(vView) < pScanner->GetSenseDistance(kSense_SeeEnemy) && ClearLine(vPos, vView, aObjects[i]) &&
+			pScanner->CanSeePos(CAI::DefaultFilterFn, vView) != LTFALSE;
+		AppendF(s, "F %s %.0f %.0f %.0f %d %.0f %.0f %d\n", NameOf(aObjects[i]).c_str(), vPos.x, vPos.y, vPos.z, ClearLine(vPos, vPlayer, pPlayer->m_hObject) ? 1 : 0,
+			pDamage ? pDamage->GetHitPoints() : -1.0f, pDamage ? pDamage->GetMaxHitPoints() : -1.0f, bWatches ? 1 : 0);
 	}
 
 	// A security rezzer brings ICs until the player disables it: with an activation while it is idle (it needs the

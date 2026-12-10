@@ -22,7 +22,7 @@ class CPlayerObj;
 //    the enemy impacts that a block stopped and the enemy of the last enemy impact
 namespace TestBotThreats
 {
-	std::string	Describe(CPlayerObj* pPlayer, float fRadius);
+	std::string	Describe(CPlayerObj* pPlayer, float fRadius, const LTVector* pViewFrom = LTNULL);
 	std::string	DescribeCover(CPlayerObj* pPlayer, float fRadius, bool bFinders);
 	// The retail data of each hostile AI: template, brain (attack ranges, dodge, block, cover times), weapon, ammo, goal set and goals.
 	std::string	DescribeAIData(CPlayerObj* pPlayer, float fRadius);
