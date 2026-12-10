@@ -316,6 +316,8 @@ class CTestBot
 			float		fStrafeFor;	// the time of the strafe in one direction
 			bool		bReserveLogged;
 			int			nSwitchTo;	// the weapon of the last change, or -1
+			bool		bShieldWeapon;	// the shield rule chose the weapon in the hand (ShieldFightWeapon)
+			int			nShieldShots;
 			std::map<int, bool>	mapBadWeapons;	// the weapons that a change did not select
 			bool		bWeaponsLogged;
 			int			nConeDodges;	// the locked throws that the bot ran out of the fire cone of
@@ -439,6 +441,10 @@ class CTestBot
 		std::string	DescribeWeapons() const;
 		// The best weapon of the player for a target at this distance: -1 if no weapon fits.
 		int		ChooseWeapon(float fDist, bool bThreat) const;
+		// A shield IC (IC_Shield) blocks each disc: a hitscan weapon hits it.
+		bool	IsShieldIC(const ThreatInfo& t) const;
+		int		ChooseHitscanWeapon(float fDist) const;
+		int		ShieldFightWeapon(const std::string& sId, const ThreatInfo* pTarget, float fDist, int nInHand);
 		const ThreatInfo*	ThreatOf(HOBJECT hObj) const;
 		bool					BlocksDisc(const ThreatInfo& t) const;
 		int						DiscImpacts() const;

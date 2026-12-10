@@ -5111,6 +5111,8 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		m_Fight.fApproachUntil = -100.0f;
 		m_Fight.bWeaponsLogged = false;
 		m_Fight.nSwitchTo = -1;
+		m_Fight.bShieldWeapon = false;
+		m_Fight.nShieldShots = 0;
 		m_Fight.fStrafeFor = 2.0f;
 		m_Fight.fLineHeldSince = -1.0f;
 		m_Fight.fLineTime = m_Fight.fLineAsked = m_Fight.fLastLineHeld = -100.0f;
@@ -5418,7 +5420,18 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		}
 	}
 	bool bForFinder = fFinderNeedsDisc >= 0.0f;
-	if ((hBest || bForFinder) && !bSwitching && !(pDisc && bDiscThreat) && fNow - m_Fight.fLastSwitch > 1.5f && (!pDisc || bDiscReady))
+	int nShieldWant = bForFinder ? -1 : ShieldFightWeapon(cmd.sId, hBest ? pBestThreat : LTNULL, vEye.Dist(vBestAim), pWeapon ? pWeapon->GetWeaponId() : -1);
+	if (nShieldWant >= 0)
+	{
+		if (pWeapon && pWeapon->GetWeaponId() != nShieldWant && !bSwitching && fNow - m_Fight.fLastSwitch > 1.5f && (!pDisc || bDiscReady))
+		{
+			m_Fight.fLastSwitch = fNow;
+			m_Fight.nSwitchTo = nShieldWant;
+			g_pPlayerMgr->ChangeWeapon((uint8)nShieldWant);
+			Log(cmd.sId, "info", Format("weapon %s, energy %u, reserve %.0f (shield rule)", WeaponName(nShieldWant).c_str(), g_pPlayerStats->GetEnergy(), m_fEnergyReserve));
+		}
+	}
+	else if ((hBest || bForFinder) && !bSwitching && !(pDisc && bDiscThreat) && fNow - m_Fight.fLastSwitch > 1.5f && (!pDisc || bDiscReady))
 	{
 		int nWant = bForFinder ? ChooseWeapon(fFinderNeedsDisc, false) : -1;
 		if (nWant < 0 && hBest) nWant = ChooseWeapon(vEye.Dist(vBestAim), pBestThreat && pBestThreat->bCanShoot);
@@ -6029,6 +6042,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 			{
 				m_Fight.fLastShot = fNow;
 				m_Fight.nShots++;
+				if (m_Fight.bShieldWeapon) m_Fight.nShieldShots++;
 				Hold(COMMAND_ID_FIRING);
 			}
 		}
@@ -6093,9 +6107,9 @@ std::string CTestBot::FightCounts() const
 	float fRelease = m_Fight.nReleases ? m_Fight.fReleaseSum / (float)m_Fight.nReleases : 0.0f;
 	float fAimError = m_Fight.nReleases ? m_Fight.fAimErrorSum / (float)m_Fight.nReleases : 0.0f;
 	return Format("%d target changes, %d shots, %d hits, %.0f damage dealt, %.0f health lost, %.0f s, release %.2f s, aim error %.0f, "
-		"%d waits, %d holds for a ready block, %d blocks, %d dodges, %d retreats, %d rezzers disabled, %d cone dodges, %d ball escapes, %d disc impacts: %d wall, %d enemy (%d blocked), %d other character, %d releases, %d throws held for the line, %d lock blocks, %d throws at a Finder, %d recalls, health lost to: %s, %d throws at the head", m_Fight.nTargetChanges, m_Fight.nShots, m_Fight.nHits, m_Fight.fDamageDealt,
+		"%d waits, %d holds for a ready block, %d blocks, %d dodges, %d retreats, %d rezzers disabled, %d cone dodges, %d ball escapes, %d disc impacts: %d wall, %d enemy (%d blocked), %d other character, %d releases, %d throws held for the line, %d lock blocks, %d throws at a Finder, %d recalls, health lost to: %s, %d throws at the head, %d shield shots", m_Fight.nTargetChanges, m_Fight.nShots, m_Fight.nHits, m_Fight.fDamageDealt,
 		m_Fight.fHealthLost, Now() - m_Fight.fStartTime, fRelease, fAimError, m_Fight.nWaits, m_Fight.nClipHolds, m_Fight.nBlocks, m_Fight.nDodges, m_Fight.nRetreats, m_Fight.nRezzers, m_Fight.nConeDodges, m_Fight.nBallEscapes,
-		m_Fight.aImpacts[0] - m_Fight.aImpactBase[0], m_Fight.aImpacts[1] - m_Fight.aImpactBase[1], m_Fight.aImpacts[2] - m_Fight.aImpactBase[2], m_Fight.aImpacts[5] - m_Fight.aImpactBase[5], m_Fight.aImpacts[3] - m_Fight.aImpactBase[3], m_Fight.nReleases, m_Fight.nLineHeld, m_Fight.nLockBlocks, m_Fight.nFinderShots, m_Fight.nRecalls, sLostTo.empty() ? "-" : sLostTo.c_str(), m_Fight.nHeadShots);
+		m_Fight.aImpacts[0] - m_Fight.aImpactBase[0], m_Fight.aImpacts[1] - m_Fight.aImpactBase[1], m_Fight.aImpacts[2] - m_Fight.aImpactBase[2], m_Fight.aImpacts[5] - m_Fight.aImpactBase[5], m_Fight.aImpacts[3] - m_Fight.aImpactBase[3], m_Fight.nReleases, m_Fight.nLineHeld, m_Fight.nLockBlocks, m_Fight.nFinderShots, m_Fight.nRecalls, sLostTo.empty() ? "-" : sLostTo.c_str(), m_Fight.nHeadShots, m_Fight.nShieldShots);
 }
 
 std::string CTestBot::ClipText(const std::string& sName) const
@@ -6195,6 +6209,65 @@ int CTestBot::ChooseWeapon(float fDist, bool bThreat) const
 		}
 	}
 	return nEnergy >= 0 ? nEnergy : nFree;
+}
+
+bool CTestBot::IsShieldIC(const ThreatInfo& t) const
+{
+	// The weapon set ShieldWeapons of the template IC_Shield: RiotShield (melee) and the ICShieldDisc launchers.
+	return Contains(t.sWeapon, "ICShieldDisc") || Contains(t.sWeapon, "RiotShield");
+}
+
+int CTestBot::ChooseHitscanWeapon(float fDist) const
+{
+	// A vector weapon (ammo type VECTOR, as LOL) makes no projectile: no disc stimulus starts the deflect of the AI.
+	int nBest = -1;
+	float fBest = 0.0f;
+	float fEnergy = (float)g_pPlayerStats->GetEnergy();
+	for (int i = 0; i < g_pWeaponMgr->GetNumWeapons(); ++i)
+	{
+		if (!g_pPlayerStats->HaveWeapon((uint8)i) || !g_pTronPlayerStats->IsWeaponSelectable((uint8)i) || !g_pPlayerMgr->GetClientWeaponMgr()->CanChangeToWeapon((uint8)i)) continue;
+		std::map<int, bool>::const_iterator itBad = m_Fight.mapBadWeapons.find(i);
+		if (itBad != m_Fight.mapBadWeapons.end() && itBad->second) continue;
+		const WEAPON* w = g_pWeaponMgr->GetWeapon(i);
+		const AMMO* pAmmo = w ? g_pWeaponMgr->GetAmmo(w->nDefaultAmmoId) : LTNULL;
+		if (!w || !pAmmo || pAmmo->eType != VECTOR || pAmmo->nInstDamage <= 0) continue;
+		if ((float)w->nRange < LTMAX(fDist, kFightDistance)) continue;
+		float fCost = ShotEnergy(i);
+		if (fCost <= 0.0f || fEnergy - fCost < m_fEnergyReserve) continue;
+		float fValue = (float)pAmmo->nInstDamage / fCost;
+		if (nBest < 0 || fValue > fBest)
+		{
+			nBest = i;
+			fBest = fValue;
+		}
+	}
+	return nBest;
+}
+
+int CTestBot::ShieldFightWeapon(const std::string& sId, const ThreatInfo* pTarget, float fDist, int nInHand)
+{
+	// A shield IC holds a disc in its clip at all times (ICShieldDisc: 6 shots a clip): CAIGoalDeflect starts a block for
+	// each disc within its SeeDangerousProjectileDistance of 1000, and the block stops 100 % of the damage. The deflect
+	// stimulus comes only from a disc (CDisc), so a vector weapon hits the IC. Returns -1 if the rule does not choose.
+	if (pTarget && IsShieldIC(*pTarget))
+	{
+		int nWeapon = ChooseHitscanWeapon(fDist);
+		std::string sKey = "shield " + pTarget->sName + (nWeapon >= 0 ? " hitscan" : " none");
+		if (!m_Fight.mapLogged[sKey])
+		{
+			m_Fight.mapLogged[sKey] = true;
+			if (nWeapon >= 0) Log(sId, "info", Format("%s is a shield IC: it blocks each disc; fire %s (a vector weapon, no deflect)", pTarget->sName.c_str(), WeaponName(nWeapon).c_str()));
+			else Log(sId, "info", Format("%s is a shield IC, but no vector weapon has the energy (energy %u, reserve %.0f): the fight keeps its weapon rules", pTarget->sName.c_str(), g_pPlayerStats->GetEnergy(), m_fEnergyReserve));
+		}
+		if (nWeapon < 0) return -1;
+		m_Fight.bShieldWeapon = true;
+		return nWeapon;
+	}
+	if (!m_Fight.bShieldWeapon) return -1;
+	// The target is not a shield IC now: the disc comes back to the hand, its block stops the IC discs.
+	m_Fight.bShieldWeapon = false;
+	int nFree = ChooseWeapon(fDist, false);
+	return nFree != nInHand ? nFree : -1;
 }
 
 bool CTestBot::InLeash(const LTVector& vDir) const
