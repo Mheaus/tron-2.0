@@ -372,6 +372,7 @@ class CTestBot
 			float		fScanTime;
 			std::vector<LTVector>	aSpots;
 			std::vector<int>		aSpotSeen;
+			std::vector<int>		aSpotNear;	// the sights of the enemies within kDefendNear of the point
 			int			nScans;
 			std::string	sLineSide;
 			float		fNotPlaying;	// the start of a time out of the playing state, or -1

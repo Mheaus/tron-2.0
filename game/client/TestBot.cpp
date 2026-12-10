@@ -6265,20 +6265,26 @@ bool CTestBot::IsShieldIC(const ThreatInfo& t) const
 	return Contains(t.sWeapon, "ICShieldDisc") || Contains(t.sWeapon, "RiotShield");
 }
 
+static const float kDefendNear = 1200.0f;
+
 void CTestBot::LogDefendScan(const std::string& sId)
 {
 	const DefendData& d = m_Defend;
 	if (!d.bScan) return;
-	std::vector<std::pair<int, size_t> > aRank;
-	for (size_t s = 0; s < d.aSpots.size(); ++s) aRank.push_back(std::make_pair(-d.aSpotSeen[s], s));
-	std::sort(aRank.begin(), aRank.end());
-	std::string sTop;
-	for (size_t r = 0; r < aRank.size() && r < 8; ++r)
+	for (int nNear = 0; nNear < 2; ++nNear)
 	{
-		const LTVector& v = d.aSpots[aRank[r].second];
-		sTop += Format("%s(%.0f %.0f %.0f) %d", r ? ", " : "", v.x, v.y, v.z, -aRank[r].first);
+		const std::vector<int>& aSeen = nNear ? d.aSpotNear : d.aSpotSeen;
+		std::vector<std::pair<int, size_t> > aRank;
+		for (size_t s = 0; s < d.aSpots.size(); ++s) aRank.push_back(std::make_pair(-aSeen[s], s));
+		std::sort(aRank.begin(), aRank.end());
+		std::string sTop;
+		for (size_t r = 0; r < aRank.size() && r < 8; ++r)
+		{
+			const LTVector& v = d.aSpots[aRank[r].second];
+			sTop += Format("%s(%.0f %.0f %.0f) %d", r ? ", " : "", v.x, v.y, v.z, -aRank[r].first);
+		}
+		Log(sId, "info", Format("scan: the %s of the best points in %d scans: %s", nNear ? Format("sights of the enemies within %.0f of the point", kDefendNear).c_str() : "enemy sights", d.nScans, sTop.c_str()));
 	}
-	Log(sId, "info", Format("scan: the enemy sights of the best points in %d scans: %s", d.nScans, sTop.c_str()));
 }
 
 HOBJECT CTestBot::DefendTarget(const LTVector& vNode, float& fNodeDist) const
@@ -6364,6 +6370,7 @@ CTestBot::Status CTestBot::UpdateDefend(Command& cmd, std::string& sResult)
 					if (!TestBotNav::FloorUnder(vPos.x + dx, vPos.z + dz, vPos.y + 40.0f, fFloor) || fabsf(fFloor - (vPos.y - vDims.y)) > 48.0f) continue;
 					d.aSpots.push_back(LTVector(vPos.x + dx, fFloor + fEyeUp, vPos.z + dz));
 					d.aSpotSeen.push_back(0);
+					d.aSpotNear.push_back(0);
 				}
 			}
 			Log(cmd.sId, "info", Format("scan of %u points for a post", (unsigned)d.aSpots.size()));
@@ -6409,7 +6416,9 @@ CTestBot::Status CTestBot::UpdateDefend(Command& cmd, std::string& sResult)
 			g_pLTClient->GetObjectPos(hObj, &vPos);
 			for (size_t s = 0; s < d.aSpots.size(); ++s)
 			{
-				if (HasLineOfFire(d.aSpots[s], vPos, hObj)) d.aSpotSeen[s]++;
+				if (!HasLineOfFire(d.aSpots[s], vPos, hObj)) continue;
+				d.aSpotSeen[s]++;
+				if (FlatDist(vPos, d.vNode) < kDefendNear) d.aSpotNear[s]++;
 			}
 		}
 	}
@@ -6472,7 +6481,11 @@ CTestBot::Status CTestBot::UpdateDefend(Command& cmd, std::string& sResult)
 		}
 		Log(cmd.sId, "info", Format("defend (%.0f %.0f %.0f) with %s for %.0f s%s", d.vNode.x, d.vNode.y, d.vNode.z, WeaponName(d.nWeapon).c_str(), d.fFor, d.bPatch ? ", energy from the patch" : ""));
 	}
-	if (nInHand != d.nWeapon)
+	float fCost = ShotEnergy(d.nWeapon);
+	float fEnergy = (float)g_pPlayerStats->GetEnergy();
+	float fMaxEnergy = (float)g_pPlayerStats->GetMaxEnergy();
+	// With no energy for a shot, the game takes the weapon out of the hand: the refill comes first.
+	if (nInHand != d.nWeapon && fEnergy >= fCost)
 	{
 		if (fNow - cmd.fStageTime > 2.0f)
 		{
@@ -6481,9 +6494,6 @@ CTestBot::Status CTestBot::UpdateDefend(Command& cmd, std::string& sResult)
 		}
 		return kRunning;
 	}
-	float fCost = ShotEnergy(d.nWeapon);
-	float fEnergy = (float)g_pPlayerStats->GetEnergy();
-	float fMaxEnergy = (float)g_pPlayerStats->GetMaxEnergy();
 	// Refill: with no energy for a shot, or with no target and not full. The patch gives while the activate key is down.
 	// A patch out of the activation range: the player walks to it when the energy is low, and back to the post.
 	bool bLow = fEnergy < fCost;
@@ -6499,7 +6509,10 @@ CTestBot::Status CTestBot::UpdateDefend(Command& cmd, std::string& sResult)
 		cmd.move.eState = Mover::kIdle;
 		d.nLeg = 0;
 	}
-	bool bWantPatch = (bLow || (!hTarget && fEnergy < fMaxEnergy - 1.0f && (bPatchNear || fEnergy < fMaxEnergy * 0.5f))) && (bPatchNear || fNow >= d.fNoPatchUntil);
+	// With energy for a shot, no walk while an enemy is near the point: the walk takes the view off the last part of its way.
+	const float kDefendDanger = 1500.0f;
+	bool bDanger = fNodeDist >= 0.0f && fNodeDist < kDefendDanger;
+	bool bWantPatch = (bLow || (!hTarget && fEnergy < fMaxEnergy - 1.0f && (bPatchNear || (fEnergy < fMaxEnergy * 0.5f && !bDanger)))) && (bPatchNear || fNow >= d.fNoPatchUntil);
 	if (d.bPatch && !bPatchNear && !d.bFilling && (bWantPatch || d.nLeg == 1))
 	{
 		if (d.nLeg == 0)
@@ -6578,7 +6591,7 @@ CTestBot::Status CTestBot::UpdateDefend(Command& cmd, std::string& sResult)
 			return kRunning;
 		}
 	}
-	if (!hTarget || fEnergy < fCost)
+	if (!hTarget || fEnergy < fCost || nInHand != d.nWeapon)
 	{
 		d.hTarget = LTNULL;
 		return kRunning;
