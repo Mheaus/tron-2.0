@@ -36,6 +36,7 @@
 #define LCI_SHIELD_OFF				29	// S->C cyclist id: the shield of a cycle took a trail hit and is gone
 #define LCI_REZ_IN					30	// S->C cyclist id: the clients play the IntroFX of the cycle colour on the cycle
 #define LCI_REZ_IN_DONE				31	// C->S cyclist id: the IntroFX of the cycle ended on this client (retail object message 1000, sub id 15)
+#define LCI_AI_VOLUMES				32	// S->C count, then x0 z0 x1 z1 enabled for each AI volume (test bot only, not in retail)
 
 enum ELightCycleGrab
 {

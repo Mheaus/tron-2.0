@@ -123,6 +123,7 @@ CLightCycleClientMgr& CLightCycleClientMgr::Instance()
 
 CLightCycleClientMgr::CLightCycleClientMgr()
 {
+	m_nNextPiece = 0;
 	m_hCanvas = LTNULL;
 	m_bLocalOn = false;
 	m_bLocalTrailStarted = false;
@@ -136,6 +137,8 @@ CLightCycleClientMgr::CLightCycleClientMgr()
 	m_fCountdownStart = -1.0f;
 	m_fRetryTime = -1.0f;
 	m_bRaceSkip = false;
+	m_nAIBoxStamp = 0;
+	m_nAIBoxOn = 0;
 	m_bDebug = getenv("LT_DEBUG_LIGHTCYCLE") != NULL;
 	m_nLocalPowerup = kLCPowerup_None;
 	m_bLocalShield = false;
@@ -234,6 +237,9 @@ void CLightCycleClientMgr::ClearPowerupFX()
 void CLightCycleClientMgr::OnEnterWorld()
 {
 	ClearCyclists();
+	m_aAIBoxes.clear();
+	m_nAIBoxOn = 0;
+	++m_nAIBoxStamp;
 	m_fLocalAddLimit = -1.0f;
 	m_fCountdownStart = -1.0f;
 	m_LooseWalls.Clear();
@@ -315,6 +321,39 @@ void CLightCycleClientMgr::OnMessage(ILTMessage_Read* pMsg)
 		case LCI_CYCLE_POWERUP:		HandleCyclePowerup(pMsg);	break;
 		case LCI_SHIELD_OFF:		HandleShieldOff(pMsg);	break;
 		case LCI_REZ_IN:			HandleRezIn(pMsg);	break;
+
+		case LCI_AI_VOLUMES:
+		{
+			const uint16 nCount = pMsg->Readuint16();
+			std::vector<AIBox> aBoxes(nCount);
+			uint32 nOn = 0;
+			for (uint16 i = 0; i < nCount; ++i)
+			{
+				AIBox& box = aBoxes[i];
+				box.x0 = pMsg->Readfloat();
+				box.z0 = pMsg->Readfloat();
+				box.x1 = pMsg->Readfloat();
+				box.z1 = pMsg->Readfloat();
+				box.bOn = pMsg->Readuint8() != 0;
+				if (box.bOn) ++nOn;
+			}
+			bool bSame = aBoxes.size() == m_aAIBoxes.size();
+			for (size_t i = 0; bSame && i < aBoxes.size(); ++i)
+			{
+				const AIBox& a = aBoxes[i];
+				const AIBox& b = m_aAIBoxes[i];
+				bSame = a.x0 == b.x0 && a.z0 == b.z0 && a.x1 == b.x1 && a.z1 == b.z1 && a.bOn == b.bOn;
+			}
+			if (bSame) break;
+			if (nOn != m_nAIBoxOn || m_aAIBoxes.empty())
+			{
+				g_pLTClient->CPrint("LTCYCLE AI volumes: %u, %u enabled%s", (unsigned)nCount, (unsigned)nOn, nOn ? "" : ": the AI riders see no wall");
+			}
+			m_aAIBoxes.swap(aBoxes);
+			m_nAIBoxOn = nOn;
+			++m_nAIBoxStamp;
+		}
+		break;
 
 		case LCI_TURBO_CURSE:
 		{
@@ -411,6 +450,7 @@ void CLightCycleClientMgr::HandleAdd(ILTMessage_Read* pMsg)
 		pCyclist->nNameId = 0;
 		pCyclist->bRezIn = false;
 		pCyclist->bShield = false;
+		pCyclist->nTrailPiece = 0;
 		m_Cyclists.push_back(pCyclist);
 	}
 	pCyclist->hObject = hObj;
@@ -420,6 +460,7 @@ void CLightCycleClientMgr::HandleAdd(ILTMessage_Read* pMsg)
 	pCyclist->vLastHead.Init();
 	pCyclist->bLocal = (hObj == g_pLTClient->GetClientObject());
 	pCyclist->Trail.Reset();
+	NewTrailPiece(*pCyclist);
 
 	const LIGHTCYCLE_COLOR* pColor = CLightCycleButeMgr::Instance()->GetColor(nColorId);
 	const LIGHTCYCLE_TYPE* pType = pColor ? CLightCycleButeMgr::Instance()->GetType(pColor->nCycleType) : NULL;
@@ -678,10 +719,13 @@ void CLightCycleClientMgr::GetShownPowerups(std::vector<ArenaPowerup>& aPowerups
 	}
 }
 
-void CLightCycleClientMgr::GetArenaInfo(std::vector<ArenaCycle>& aCycles, std::vector< std::vector<LTVector> >& aWalls) const
+void CLightCycleClientMgr::GetArenaInfo(std::vector<ArenaCycle>& aCycles, std::vector< std::vector<LTVector> >& aWalls, std::vector<int>* paWallOwner,
+	std::vector<char>* paWallSensed) const
 {
 	aCycles.clear();
 	aWalls.clear();
+	std::vector<int> aOwner;
+	std::vector<uint32> aPiece;
 	std::vector<LTVector> aPoints;
 	for (uint32 i = 0; i < m_Cyclists.size(); i++)
 	{
@@ -691,6 +735,8 @@ void CLightCycleClientMgr::GetArenaInfo(std::vector<ArenaCycle>& aCycles, std::v
 		{
 			GetTrailPoints(trail, aPoints);
 			aWalls.push_back(aPoints);
+			aOwner.push_back((int)pCyclist->nId);
+			aPiece.push_back(pCyclist->nTrailPiece);
 		}
 		if (pCyclist->bCrashed || !pCyclist->hObject) continue;
 		ArenaCycle cycle;
@@ -723,6 +769,26 @@ void CLightCycleClientMgr::GetArenaInfo(std::vector<ArenaCycle>& aCycles, std::v
 		if (trail.IsGone(g_pLTClient->GetTime())) continue;
 		GetTrailPoints(trail, aPoints);
 		aWalls.push_back(aPoints);
+		aOwner.push_back(m_LooseWalls.GetWall(w).nOwnerId);
+		aPiece.push_back(m_LooseWalls.GetWall(w).nPiece);
+	}
+	if (paWallOwner) *paWallOwner = aOwner;
+	if (paWallSensed)
+	{
+		// The trail of a cyclist exists only while it does not derez: the server senses no piece of a derezzing cyclist.
+		paWallSensed->assign(aWalls.size(), 0);
+		for (uint32 i = 0; i < m_Cyclists.size(); i++)
+		{
+			const Cyclist* pCyclist = m_Cyclists[i];
+			if (pCyclist->Trail.IsDerezzing()) continue;
+			int nBest = -1;
+			for (size_t w = 0; w < aWalls.size(); w++)
+			{
+				if (aOwner[w] != (int)pCyclist->nId) continue;
+				if (nBest < 0 || aPiece[w] < aPiece[nBest]) nBest = (int)w;
+			}
+			if (nBest >= 0) (*paWallSensed)[nBest] = 1;
+		}
 	}
 }
 
@@ -796,6 +862,7 @@ void CLightCycleClientMgr::StartLocalTrail()
 
 	LTVector vStart = GetLocalFloorPoint();
 	pCyclist->Trail.Start(vStart);
+	NewTrailPiece(*pCyclist);
 	m_vLastFloorPoint = vStart;
 	m_nLocalWallGap = -1;
 	m_bLocalTrailStarted = true;
@@ -956,7 +1023,7 @@ bool CLightCycleClientMgr::OnLocalMove(const LTVector& vFrom, const LTVector& vT
 		std::vector<LTVector> cut;
 		if (pHit && pHit->Trail.SeverAt(vHit, cut))
 		{
-			m_LooseWalls.AddSevered(pHit->nColorId, cut, g_pLTClient->GetTime());
+			SeverOwned(*pHit, cut);
 			LocalSever sever = { pHit->nId, vHit };
 			m_LocalSevers.push_back(sever);
 		}
@@ -1877,6 +1944,18 @@ void CLightCycleClientMgr::HandleShieldOff(ILTMessage_Read* pMsg)
 	if (m_bDebug) g_pLTClient->CPrint("LTCYCLE client: the shield of rider %d is gone", (int)nId);
 }
 
+void CLightCycleClientMgr::NewTrailPiece(Cyclist& cyclist)
+{
+	cyclist.nTrailPiece = m_nNextPiece++;
+	m_LooseWalls.Disown((int32)cyclist.nId);
+}
+
+void CLightCycleClientMgr::SeverOwned(Cyclist& cyclist, const std::vector<LTVector>& cut)
+{
+	m_LooseWalls.AddSevered(cyclist.nColorId, cut, g_pLTClient->GetTime(), (int32)cyclist.nId, cyclist.nTrailPiece);
+	cyclist.nTrailPiece = m_nNextPiece++;
+}
+
 void CLightCycleClientMgr::HandleSever(ILTMessage_Read* pMsg)
 {
 	uint16 nId = pMsg->Readuint16();
@@ -1893,10 +1972,7 @@ void CLightCycleClientMgr::HandleSever(ILTMessage_Read* pMsg)
 	if (!pCyclist) return;
 
 	std::vector<LTVector> cut;
-	if (pCyclist->Trail.SeverAt(vPoint, cut))
-	{
-		m_LooseWalls.AddSevered(pCyclist->nColorId, cut, g_pLTClient->GetTime());
-	}
+	if (pCyclist->Trail.SeverAt(vPoint, cut)) SeverOwned(*pCyclist, cut);
 }
 
 void CLightCycleClientMgr::UpdateMissiles(float fFrameTime)

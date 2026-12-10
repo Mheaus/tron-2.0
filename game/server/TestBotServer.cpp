@@ -24,6 +24,8 @@
 #include "TestBotSandbox.h"
 #include "ArchiveBin.h"
 #include "KeyFramer.h"
+#include "LightCycleMgr.h"
+#include "LightCycleShared.h"
 #include <set>
 #include <math.h>
 #include <stdarg.h>
@@ -942,5 +944,46 @@ void TestBotServer::OnLevelMsg(ILTBaseClass* pSender, ILTBaseClass* pOwner, cons
 	cMsg.WriteString(szTargets ? szTargets : "");
 	cMsg.WriteString(szMsg ? szMsg : "");
 	cMsg.Writeuint8(IsWalkInUnlock(szTargets, szMsg) ? kTestBotLevelMsg_WalkIn : 0);
+	g_pLTServer->SendToClient(cMsg.Read(), LTNULL, MESSAGE_GUARANTEED);
+}
+
+void TestBotServer::Update()
+{
+	static float s_fLastSend = -1.0f;
+	static uint32 s_nLastSign = 0;
+	if (!IsEnabled() || !g_pLightCycleMgr || !g_pAIVolumeMgr || !g_pAIVolumeMgr->IsInitialized()) return;
+	CPlayerObj* pPlayer = GetPlayer();
+	if (!pPlayer || !g_pLightCycleMgr->IsCyclist(pPlayer->m_hObject))
+	{
+		s_fLastSend = -1.0f;
+		return;
+	}
+	const uint32 nVolumes = LTMIN(g_pAIVolumeMgr->GetNumVolumes(), (uint32)0xffff);
+	uint32 nSign = nVolumes * 2654435761u;
+	for (uint32 i = 0; i < nVolumes; ++i)
+	{
+		const AIVolume* pVolume = g_pAIVolumeMgr->GetVolume(i);
+		if (pVolume && pVolume->IsVolumeEnabled()) nSign = (nSign ^ (i + 1)) * 16777619u;
+	}
+	const float fNow = g_pLTServer->GetTime();
+	if (s_fLastSend >= 0.0f && fNow >= s_fLastSend && fNow - s_fLastSend < 1.0f && nSign == s_nLastSign) return;
+	s_fLastSend = fNow;
+	s_nLastSign = nSign;
+	// Retail 0x1000a6d0 and 0x1000a660 read the XZ box of the top corners: x from FrontTopLeft to FrontTopRight, z from BackTopLeft
+	// to FrontTopLeft.
+	CAutoMessage cMsg;
+	cMsg.Writeuint8(MID_LIGHT_CYCLE_INFO);
+	cMsg.Writeuint8(LCI_AI_VOLUMES);
+	cMsg.Writeuint16((uint16)nVolumes);
+	for (uint32 i = 0; i < nVolumes; ++i)
+	{
+		const AIVolume* pVolume = g_pAIVolumeMgr->GetVolume(i);
+		const bool bOn = pVolume && pVolume->IsVolumeEnabled();
+		cMsg.Writefloat(pVolume ? pVolume->GetFrontTopLeft().x : 0.0f);
+		cMsg.Writefloat(pVolume ? pVolume->GetBackTopLeft().z : 0.0f);
+		cMsg.Writefloat(pVolume ? pVolume->GetFrontTopRight().x : 0.0f);
+		cMsg.Writefloat(pVolume ? pVolume->GetFrontTopLeft().z : 0.0f);
+		cMsg.Writeuint8(bOn ? 1 : 0);
+	}
 	g_pLTServer->SendToClient(cMsg.Read(), LTNULL, MESSAGE_GUARANTEED);
 }

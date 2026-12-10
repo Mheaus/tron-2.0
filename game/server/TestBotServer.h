@@ -15,6 +15,9 @@ namespace TestBotServer
 	void	OnMessage(HCLIENT hSender, ILTMessage_Read* pMsg);
 	// pOwner is the default target of the command: for a Trigger, the trigger. Its sender is the object that touched it.
 	void	OnLevelMsg(ILTBaseClass* pSender, ILTBaseClass* pOwner, const char* szTargets, const char* szMsg);
+	// While the player rides a light cycle: the boxes of the AI volumes to the client (LCI_AI_VOLUMES), each second and at
+	// each enable change. The AI riders see these boxes as the walls; the rider model of the light cycle fight mode needs them.
+	void	Update();
 }
 
 #endif

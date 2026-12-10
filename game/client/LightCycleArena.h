@@ -66,6 +66,34 @@ class CLightCycleArena
 
 	private :
 
+		// What a rider knows (AILightCycle): the state of Decide (kRider_*), the side of states 2 and 3 (-1 left, 1 right,
+		// 0 none) and the point where state 3 last saw the trail of the player; the view of LookAtPlayer: in sight, the view
+		// point and its distance (the local cycle, or the point that blocks the line), the point of the last sighting and
+		// whether the rider can see it.
+		enum { kRider_Ride = 0, kRider_Chase = 1, kRider_TurnToSide = 2, kRider_Alongside = 3, kRider_Powerup = 4 };
+		// The cause of a crash in the plans. Only the first three are kills of the local cycle.
+		enum { kKill_None = 0, kKill_BotTrail = 1, kKill_BotBody = 2, kKill_Missile = 3, kKill_OtherTrail = 4, kKill_RiderBody = 5, kKill_Box = 6 };
+		static bool	BotKill(int nCause) { return nCause >= kKill_BotTrail && nCause <= kKill_Missile; }
+		// The part of the kill value for a kill of this cause: the hit rate of such kill plans in the game, over the best one.
+		static float	KillSureness(int nCause, bool bBlind);
+		struct RiderMind
+		{
+			int		nState;
+			int		nSide;
+			float	fSavedX, fSavedZ;
+			bool	bSight;
+			bool	bLastSeenVisible;
+			bool	bSeenOnce;
+			float	fViewX, fViewZ, fViewDist;
+			float	fSeenX, fSeenZ;
+			// State 4: the points of the ride to a powerup (the point of the line level with it, then the powerup), and the
+			// powerup. bHeld: the rider holds a powerup and looks for none.
+			int		nPath;
+			float	aPath[2][2];
+			float	fGoalX, fGoalZ;
+			bool	bHeld;
+		};
+
 		struct Rider
 		{
 			LTVector	vLast;
@@ -73,14 +101,8 @@ class CLightCycleArena
 			float		fSpeed;
 			int			nHeading;
 			bool		bSeen;
-			// The view of the rider (AILightCycle::LookAtPlayer): the player is in sight if no trail and no world wall
-			// cuts the line between the two cycles. Without sight the rider rides to the point of its last sighting.
-			bool		bSight;
-			bool		bSeenOnce;
-			float		fSeenX, fSeenZ;
-			// AILightCycle state 3: the trail of the player was beside the rider (-1 left, 1 right, 0 no), at this point.
-			int			nAlong;
-			float		fAlongX, fAlongZ;
+			// The mind of the rider, tracked at each decision (TrackRiderView), and its heading at the last decision.
+			RiderMind	mind;
 			int			nViewHeading;
 			bool		bModelLogged;
 			bool		bOffGrid;
@@ -88,6 +110,8 @@ class CLightCycleArena
 			float		fZoneAdd;
 			float		fNormal;	// the speed without the zone add
 			float		fZoneUp, fZoneDown;
+			// The client saw the rider take a powerup: it holds one up to this time (the retail hold time of most types).
+			float		fHeldUntil;
 		};
 
 		int		CellAt(float x, float z) const;
@@ -100,6 +124,9 @@ class CLightCycleArena
 		// The speed zones of the grid (GetLightCycleZone at the floor), sampled at 4 points of each free cell after the build.
 		// Returns kLightCycleZone_None, _Speed or _Slow.
 		int		ZoneAt(float x, float z) const;
+		// Retail 0x1002c430 and 0x1002c490: a zone acts on a rider whose box (the half length along the heading, kRiderHalfWidth
+		// across) is in it, a speed zone first.
+		int		RiderZone(float x, float z, int nHeading) const;
 		int		CellZone(int nCell) const;
 		void	SampleZones(int nBudget);
 		int		Neighbor(int nCell, int nHeading) const;
@@ -161,24 +188,39 @@ class CLightCycleArena
 			float	fHalfWidth;	// the half width of the cycle for the wall gap
 			bool	bNear;		// a trail within MaxWallDist at this step
 			float	fWallRate;
-			// Riders: the view and the state 3 of AILightCycle (see Rider), and the time without sight in the plan.
-			bool	bSight;
-			float	fSeenX, fSeenZ;
-			int		nAlong;
-			float	fAlongX, fAlongZ;
+			// Riders: the mind of AILightCycle::Decide (RiderMind), and the time of a homing turn that waits in the plan.
+			RiderMind	mind;
 			float	fBlind;
 			// A rider on a cell that is not free floor of the grid, or closed ahead and behind (a part that the grid does not
 			// hold): it rides on in the plans, with no crash and no decision.
 			bool	bOffGrid;
 			float	fKillTime;	// the time of its crash in the plan, or -1
+			int		nKillCause;	// kKill_*: what crashes it in the plan
+			int		nEscapes;	// a rider that the local cycle kills: its free sides (0 to 2) just before the crash
+			bool	bKillBlind;	// at its crash the rider sensors do not see the trail of the local cycle
 			bool	bDead;
 			bool	bShield;
+			// The rider sensors see its trail. A cut of the trail makes the cut part the piece that the sensors see, until it is gone
+			// (CLightCycleMgr::GetSensedPiece): a plan in which a rider shield breaks the trail of the local cycle hides its trail.
+			bool	bSensed;
+			// Riders: the sensor lengths of the cycle type (LightCycles.txt): side, far side (FrontSensorDist x 10).
+			float	fSideSensor, fFarSensor;
+			float	fNotice;	// PlayerNoticeDist
 			std::vector<Segment>	aPath;	// the trail that the plan adds, the last part ends at the head
 		};
 		// The speed of a cycle without the loss of its last turns: the speed that it rides at in the next seconds.
 		static float	CruiseSpeed(const SimCycle& c);
 		// A touch of the local cycle and the body box of a rider in the plans, with fAcrossBox across the rider.
 		static bool	BodyTouch(const SimCycle& bot, const SimCycle& r, float fAcrossBox);
+		// The cycles of a plan at the times of kPredictSteps: rider id (-1: the local cycle), x, z, speed, heading, crashed (1).
+		struct PredictSet
+		{
+			int		n[3];
+			float	a[3][8][6];
+			// The riders that crash in the plan: id, kKill_*, time.
+			int		nDead;
+			float	aDead[8][3];
+		};
 		struct SearchResult
 		{
 			bool	bDone;
@@ -189,12 +231,17 @@ class CLightCycleArena
 			int		nSecondMove;
 			int		nPlans;
 			float	fMs;
-			float	aPredict[8][4];	// rider id, x, z, speed after kPredictTime on the best plan
+			PredictSet	pred;		// the cycles of the best plan
+			int		nBoxNow;		// the riders that the sensor rule crashes at the start state, and their ids
+			int		aBoxNow[8];
 			int		nPocket;		// the pocket cells at the end of the best plan (-1: no pocket)
 			float	fKillValue;		// the kill value of the best plan after the variants, and its kill chance
 			float	fKillChance;
-			int		nKillRider;		// the first rider that the best plan kills (-1: none), and when
+			int		nKillRider;		// the first rider that the best plan kills (-1: none), when, how, and its free sides
 			float	fKillTime;
+			int		nKillCause;
+			int		nKillEscapes;
+			bool	bKillBlind;
 			int		nVariants;		// the plans checked with the rider variants
 			bool	bCommit;		// the best plan is the rest of the plan of the last decision
 			float	fTurnAt;		// the absolute time of the second turn of the best plan
@@ -206,7 +253,6 @@ class CLightCycleArena
 			const char*	szMissileWhy;
 			int		nMissileHeading;	// the heading of the shot: after the first turn of the plan if it turns
 			bool	bSealable;
-			int		nPredict;
 			bool	bHug;			// the best plan is a hug plan with its turn in the horizon (fTurnAt)
 			bool	bRoute;			// each plan crashes, and the move is the first move of the route out (RouteOut)
 			bool	bRide;			// each plan crashes, and the move has the longest ride (RideOut)
@@ -262,9 +308,35 @@ class CLightCycleArena
 		void	BuildSegments(const std::vector< std::vector<LTVector> >& aWalls);
 		// With bSkipOwn, the trail of the local cycle (m_nOwnWall and the path of aSim[0]) is not a hit.
 		// With pbPlayer, it tells if the nearest hit is the trail of the local cycle.
-		float	CastAxis(float x, float z, int nHeading, float fDist, const std::vector<SimCycle>& aSim, bool bEdges, bool bSkipOwn = false, bool* pbPlayer = LTNULL) const;
-		// The line of sight of a rider (AILightCycle::LookAtPlayer): no trail and no wall of the grid cuts the segment.
-		bool	SightClear(float x0, float z0, float x1, float z1, const std::vector<SimCycle>& aSim) const;
+		float	CastAxis(float x, float z, int nHeading, float fDist, const std::vector<SimCycle>& aSim, bool bEdges, bool bSkipOwn = false, bool* pbPlayer = LTNULL,
+			bool bSensor = false) const;
+		// The AI volume boxes of the riders (CLightCycleClientMgr::GetAIBoxes), the enabled ones, by cell of the grid.
+		void	BuildBoxIndex(const CLightCycleClientMgr& cycleMgr);
+		// Retail 0x1000a6d0 on an axis ray from (x, z): the distance to the nearest crossing with a top edge of an enabled
+		// AI volume box, or -1. pbInside: (x, z) is in such a box (retail 0x1000a660).
+		float	BoxAxis(float x, float z, int nHeading, float fDist, bool* pbInside) const;
+		// A sensor ray of a rider (AILightCycle::Sense): from (x, z), 1 unit out, to fDist along the heading; the trails
+		// first, then the AI volume boxes. Returns the distance from the start of the ray, or -1. bCrash: the ray starts
+		// in a box and hits nothing (retail 0x10002fb7: the rider crashes).
+		float	RiderRay(float x, float z, int nHeading, float fDist, const std::vector<SimCycle>& aSim, bool& bCrash, bool* pbPlayer = LTNULL, bool* pbTrail = LTNULL) const;
+		// The line of sight of a rider (AILightCycle::LookAtPlayer, retail 0x10003640): no trail and no AI volume box cuts the
+		// segment. If one does, pfBlock gets the part of the segment to the nearest cut.
+		bool	SightClear(float x0, float z0, float x1, float z1, const std::vector<SimCycle>& aSim, float* pfBlock = LTNULL) const;
+		// One think of a rider (AILightCycle::Update and Decide) on the model: the view (each kSightSteps with bSight), the
+		// sensors, the turn gate and the rules of its state. fDt is the time since the last think (for a homing turn).
+		// Returns the new heading, -1 for no turn, or -2 if a sensor ray in an AI volume box crashes the rider.
+		// The free sides (0 to 2) of a rider: its side rays of the side sensor length hit nothing.
+		// The sensor rule of RiderThink alone: a side ray or the front rays that start in a box crash the rider.
+		// The wall w of aWalls for the rider sensors: the piece that they see, and its cycle (if any) is not cut in the plan.
+		bool	WallSensed(int w, const std::vector<SimCycle>& aSim) const;
+		bool	SensorCrash(const SimCycle& r, const std::vector<SimCycle>& aSim) const;
+		int		FreeSides(const SimCycle& r, const std::vector<SimCycle>& aSim) const;
+		// AILightCycle::SeekPowerup on the heading nHeading: start state 4 to the nearest shown powerup.
+		void	RiderSeek(SimCycle& r, int nHeading, const SimCycle& bot, const std::vector<SimCycle>& aSim) const;
+		// The rules of AILightCycle::Decide. bDecided: the turn gate let the rider decide.
+		int		RiderDecide(SimCycle& r, const SimCycle& bot, const std::vector<SimCycle>& aSim, bool bSight, float fDt, bool& bDecided) const;
+		int		RiderThink(SimCycle& r, const SimCycle& bot, const std::vector<SimCycle>& aSim, bool bSight, float fDt) const;
+		static void	TurnCycle(SimCycle& c, int nHeading);
 		// The wall rate of a cycle: CLightCycleSpeed::WallRate of the gap between its side and the nearest trail beside it.
 		float	SideWallRate(const SimCycle& c, const std::vector<SimCycle>& aSim) const;
 		// The free distance along a heading to a wall of the grid (no trail), up to fDist; -1 if none.
@@ -276,7 +348,7 @@ class CLightCycleArena
 		// The speed values of a rider from its color and the difficulty (AILightCycle::GetBaseSpeed).
 		void	RiderSpeeds(uint8 nColorId, const LIGHTCYCLE_SPEEDS& local, SimCycle& c);
 		// The view and the state 3 of a rider at this decision, for the start of the plans.
-		void	TrackRiderView(Rider& r, const SimCycle& c, const SimCycle& bot, const std::vector<SimCycle>& aNone);
+		void	TrackRiderView(Rider& r, SimCycle& c, const SimCycle& bot, const std::vector<SimCycle>& aNone);
 		// The second turn of the committed plan, between two decisions: at its time, or for a hug plan at kHugDist before the trail.
 		void	FireCommittedTurn(CLightCycleClientMgr& cycleMgr, float fNow, float fFrame, bool bTurnOk, const LTVector& vPos, int& nTurn, std::string& sWhy);
 		void	FirePendingMissile(CLightCycleClientMgr& cycleMgr, float fNow);
@@ -285,8 +357,11 @@ class CLightCycleArena
 			float	fScore;
 			float	fDeath;		// the crash time of the local cycle (-1: it lives)
 			float	fKillValue;	// the part of fScore that the kills give
-			int		nKillRider;	// the first rider that crashes (-1: none)
+			int		nKillRider;	// the first rider that the local cycle kills (-1: none)
 			float	fKillTime;
+			int		nKillCause;	// kKill_* and the free sides of that rider
+			int		nKillEscapes;
+			bool	bKillBlind;	// the rider sensors do not see the trail of the local cycle at the kill
 			int		nPowerup;	// the index in m_aSimPowerups that the local cycle takes first (-1: none)
 			float	fMinRider;	// the least distance of the local cycle to a rider
 			bool	bShieldSpent;
@@ -297,7 +372,7 @@ class CLightCycleArena
 			float	fEdge;		// the cost of an end near a world wall
 			float	fOpen;		// the free part of the cells around the end (OpenPart)
 		};
-		bool	SimulatePlan(std::vector<SimCycle>& aSim, int nMove, int nTurnStep, int nSecondMove, const float aFront[3], PlanResult& plan, float aPredict[8][4], int& nPredict);
+		bool	SimulatePlan(std::vector<SimCycle>& aSim, int nMove, int nTurnStep, int nSecondMove, const float aFront[3], PlanResult& plan, PredictSet& pred);
 		float	ScoreEnd(const std::vector<SimCycle>& aSim, int& nPocket, bool& bSealable);
 		// The cells of kRouteCell that the plan end reaches past the trails and the plan paths, or -1 if the region is open
 		// (it reaches the window edge or kFineTime of ride). The 128-unit cells do not see a pocket in a maze of narrow lanes.
@@ -379,8 +454,17 @@ class CLightCycleArena
 		std::vector<float>	m_aOwnTime[3];
 
 		std::vector<Segment>	m_aSegments;
+		std::vector<Segment>	m_aBoxes;		// the enabled AI volume boxes: x0, z0 the low corner, x1, z1 the high corner
+		std::vector<int>	m_aBoxStart;	// the boxes of cell c: m_aBoxList[m_aBoxStart[c] .. m_aBoxStart[c + 1]]
+		std::vector<int>	m_aBoxList;
+		uint32	m_nBoxStamp;
 		std::vector<int>	m_aSegWall;		// the index in aWalls of each segment
 		int		m_nOwnWall;		// the index in aWalls of the trail of the local cycle (-1: none)
+		// For each wall of aWalls: the rider sensors see it (bSensor of CastAxis), it belongs to the local cycle, and the index in
+		// the plan cycles of the cycle whose trail it is (-1: a loose wall or no rider of the plans).
+		std::vector<char>	m_aWallSensed;
+		std::vector<char>	m_aWallLocal;
+		std::vector<int>	m_aWallSim;
 		std::vector<unsigned char>	m_aEdgeDist;	// cells to the nearest cell that is not free floor (capped)
 		// The plan of the last decision that kills a rider: its second turn at an absolute time. The next decision checks
 		// its rest first, so that a kill does not fall apart between two decisions.
@@ -409,6 +493,7 @@ class CLightCycleArena
 		// crosses (a gap of LIGHTCYCLE_SEVER_GAP to each side, CLightCycleMgr::SeverTrail). CastAxis rides through the cuts.
 		bool	m_bHoldMissile;
 		bool	m_bFastLogged;
+		float	m_fRiderGatePart;	// AILightCycle::GetDifficultyFactor: the turn gate of the riders in half lengths
 		float	m_fTurnWait, m_fTurnGap;	// the turn gap of the caller (Update): a second turn of a plan comes no earlier
 		int		MinSecondStep(int nMove) const;
 		int		m_nMissileHeading;	// a shot that waits for the cycle to turn to this heading (-1: none)
@@ -431,6 +516,10 @@ class CLightCycleArena
 			float	fValue;
 		};
 		std::vector<SimPowerup>	m_aSimPowerups;	// the shown powerups that the local cycle wants now
+		// All shown powerups for the riders (state 4), the ones that a cycle takes in the plan, and the last list for the pickups.
+		std::vector<SimPowerup>	m_aRiderPowerups;
+		mutable std::vector<char>	m_aRiderTaken;
+		std::vector<SimPowerup>	m_aLastShown;
 		int		m_nPlanPowerup;	// the powerup of the last chosen plan, for the log
 		std::vector<int>	m_aSegStart;	// the segments of cell c: m_aSegList[m_aSegStart[c] .. m_aSegStart[c + 1]]
 		std::vector<int>	m_aSegList;
