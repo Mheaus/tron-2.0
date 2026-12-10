@@ -4058,6 +4058,15 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			sResult = Format("still at (%.0f %.0f %.0f)", vPos.x, vPos.y - vDims.y, vPos.z);
 			return fNow - cmd.fStageTime >= fStill ? kOk : kRunning;
 		}
+		if (sKind == "floor" && a.size() >= 4)
+		{
+			// A platform that the level moves comes to a point, for example a slider at the end of its way.
+			const LTVector vPoint((float)atof(a[1].c_str()), (float)atof(a[2].c_str()), (float)atof(a[3].c_str()));
+			float fFloor = 0.0f;
+			if (!TestBotNav::FloorUnder(vPoint.x, vPoint.z, vPoint.y + 40.0f, fFloor) || fFloor < vPoint.y - 48.0f) return kRunning;
+			sResult = Format("a floor at (%.0f %.0f %.0f)", vPoint.x, fFloor, vPoint.z);
+			return kOk;
+		}
 		if (sKind == "walkin")
 		{
 			// Only the triggers that unlock after the start of the last action, the newest first.
