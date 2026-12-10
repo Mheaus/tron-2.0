@@ -6313,7 +6313,9 @@ int CTestBot::ShieldFightWeapon(const std::string& sId, const ThreatInfo* pTarge
 	}
 	if (!m_Fight.bShieldWeapon) return -1;
 	// A weapon change takes about 1.5 s: while a shield IC can still shoot the player, the vector weapon stays.
-	if (!bOtherRecent && ShieldShooterNear(3000.0f) && ChooseHitscanWeapon(fDist) == nInHand) return nInHand;
+	// The test takes the chosen vector weapon, not the weapon in the hand: during the change the hand still holds the disc.
+	int nVector = !bOtherRecent && ShieldShooterNear(3000.0f) ? ChooseHitscanWeapon(fDist) : -1;
+	if (nVector >= 0) return nVector;
 	// The disc comes back to the hand, its block stops the IC discs. The rule keeps the choice until the change is done:
 	// else the next frame the other weapon rules choose an energy weapon.
 	int nFree = ChooseWeapon(fDist, false);
