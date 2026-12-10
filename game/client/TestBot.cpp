@@ -2975,6 +2975,12 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		if (v == "escape")
 		{
 			if (IsPlaying()) return kOk;
+			// A key press closes a popup text (CInterfaceMgr::OnKeyDown, GS_POPUP).
+			if (g_pInterfaceMgr->GetGameState() == GS_POPUP && g_pInterfaceMgr->IsPopupVisible())
+			{
+				g_pInterfaceMgr->ClosePopup();
+				return kRunning;
+			}
 			// The first Escape can only close a help window of the screen: press it again until the game plays.
 			if (g_pInterfaceMgr->GetGameState() == GS_SCREEN && (cmd.nStage == 0 || fNow - cmd.fStageTime > 0.5f))
 			{
