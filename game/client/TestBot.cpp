@@ -103,7 +103,6 @@ namespace
 	const float kPlayerDiscSpeed	= 3000.0f;	// the projectile speed of DiscEnergy
 	const float kStuckBlockTime		= 6.0f;
 	const float kPressMax			= 1.0f;		// the longest hold of the fire key for one throw
-	const float kRunJumpLength		= 200.0f;	// about the length of a running jump without a YAmp
 	const float kTakeMax			= 10.0f;	// the longest time in the item window of a used object: a permission set downloads in about 8 s
 	const float kBlockArc			= 2.8f;		// 160 degrees: the shooters must stay in the front half that the held block covers
 	const float kConeDodgeCos		= 0.766f;	// cos 40 degrees: a margin out of the 30 degree fire cone of a locked AI throw
@@ -125,6 +124,10 @@ namespace
 	// The time limit of a retreat walk: 10 s plus the way at this speed. The default "speed walk" moves the player at
 	// about 137 units a second (the health-floor sandbox), "speed run" faster.
 	const float kRetreatSpeed		= 120.0f;
+	const float kSafeQuiet			= 3.0f;		// a spot where the player took no hit for this time is safe
+	const float kSafeRetreatHealth	= 0.5f;		// under this part of the health, a hit sends the player back to the last safe spot
+	const float kRetreatEvery		= 20.0f;
+	const float kRetreatMin			= 300.0f;	// the safe spot of a retreat is at least this far from the hits	// at most one such retreat in this time: the walk goes on after it
 	const float kGuardHurtRadius	= 5000.0f;	// the guard looks this far for the AI that hurt the player
 	const float kNoLineCover		= 4.0f;		// an enemy that can shoot the player this long without a line of fire back: take cover
 	const float kNoLineFinderCover	= 1.5f;		// the same for a Finder that hits the player
@@ -312,6 +315,9 @@ CTestBot::CTestBot()
 	m_bLeadRelease = true;
 	m_bAimChest = false;
 	m_fMaxGap = 64.0f;
+	m_bClimbAuto = m_bGapAuto = true;
+	m_nEdgeStops = 0;
+	m_fEdgeLog = -100.0f;
 	m_nAIPaths = 0;
 	m_nFallbacks = 0;
 	m_nPathFails = 0;
@@ -324,6 +330,11 @@ CTestBot::CTestBot()
 	m_bCrouch = false;
 	m_bSneak = false;
 	m_bGuard = false;
+	m_bReact = true;
+	m_bReactRetreat = false;
+	m_fLastHurt = m_fLastRetreat = -100.0f;
+	m_fMoveStepTime = -100.0f;
+	m_nSafeHealth = 0;
 	m_fGuardRadius = 1500.0f;
 	m_bGuardNoRezzer = false;
 	m_nGuardRequest = 0;
@@ -422,8 +433,9 @@ void CTestBot::Update()
 		std::string sResult;
 		UpdatePopup();
 		UpdateOutrun();
-		UpdateGuard();
-		if (!m_bGuardFight && !m_bAlarmDetour && !OutrunStopsFight()) UpdateNotes();
+		UpdateSafeSpot();
+		if (!m_bReactRetreat) UpdateGuard();
+		if (!m_bGuardFight && !m_bAlarmDetour && !m_bReactRetreat && !OutrunStopsFight()) UpdateNotes();
 		UpdateAlarms();
 		UpdateHurtLog();
 		Status eStatus = kRunning;
@@ -433,6 +445,17 @@ void CTestBot::Update()
 			Status eFight = kOk;
 			if (OutrunStopsFight()) sFight = OutrunText();
 			else eFight = UpdateFight(m_GuardCmd, sFight);
+			// A fight that lands no hit while the damager still hurts the player ends in a retreat, before the low health limit.
+			if (eFight == kRunning && !m_sGuardDamager.empty() && m_Fight.nHits == 0 && Now() - m_GuardCmd.fStart > 4.0f && Now() - m_fLastHurt < 1.0f)
+			{
+				m_bGuardFight = false;
+				if (StartReactRetreat(m_sGuardDamager))
+				{
+					ReleaseAll();
+					Log(m_GuardCmd.sId, "ok", Format("stopped without a hit, health %u, hurt by %s", g_pPlayerStats->GetHealth(), m_sGuardDamager.c_str()));
+				}
+				else m_bGuardFight = true;
+			}
 			if (eFight == kRunning && Now() - m_GuardCmd.fStart > m_GuardCmd.fTimeout)
 			{
 				eFight = kFail;
@@ -457,6 +480,23 @@ void CTestBot::Update()
 				{
 					RestartWalk(m_GuardCmd.fStart);
 				}
+			}
+		}
+		else if (m_bReactRetreat)
+		{
+			std::string sRetreat;
+			Status eRetreat = UpdateCommand(m_ReactCmd, sRetreat);
+			if (eRetreat == kRunning && Now() - m_ReactCmd.fStart > m_ReactCmd.fTimeout)
+			{
+				eRetreat = kFail;
+				sRetreat = "timeout: " + sRetreat;
+			}
+			if (eRetreat != kRunning)
+			{
+				ReleaseAll();
+				Log(m_ReactCmd.sId, eRetreat == kOk ? "ok" : "fail", "out of the line of fire: " + sRetreat);
+				m_bReactRetreat = false;
+				RestartWalk(m_ReactCmd.fStart);
 			}
 		}
 		else if (m_bNoteDetour)
@@ -501,6 +541,7 @@ void CTestBot::Update()
 		if (eStatus != kRunning) FinishCommand(eStatus, sResult);
 	}
 	if (m_bFireLatched) Hold(COMMAND_ID_FIRING);
+	if (m_bGuardFight || (m_bCurrent && m_Current.sVerb == "fight")) GuardFightEdge();
 	ApplyControls();
 	WriteStatus(false);
 }
@@ -509,7 +550,7 @@ void CTestBot::Update()
 void CTestBot::UpdateHurtLog()
 {
 	const std::string& v = m_Current.sVerb;
-	if (v == "fight" || m_bGuardFight || (m_bGuard && m_nGuardHealth > 0) || !IsPlaying() || g_pPlayerMgr->IsPlayerDead())
+	if (v == "fight" || m_bGuardFight || ((m_bGuard || m_bReact) && m_nGuardHealth > 0) || !IsPlaying() || g_pPlayerMgr->IsPlayerDead())
 	{
 		m_nHurtHealth = 0;
 		return;
@@ -534,6 +575,65 @@ void CTestBot::UpdateHurtLog()
 	}
 }
 
+void CTestBot::UpdateSafeSpot()
+{
+	if (!IsPlaying() || g_pPlayerMgr->IsPlayerDead())
+	{
+		m_nSafeHealth = 0;
+		return;
+	}
+	uint32 nHealth = g_pPlayerStats->GetHealth();
+	if (m_nSafeHealth > nHealth) m_fLastHurt = Now();
+	m_nSafeHealth = nHealth;
+	if (Now() - m_fLastHurt < kSafeQuiet || m_bGuardFight || m_bReactRetreat || !g_pPlayerMgr->GetMoveMgr()->IsOnGround()) return;
+	LTVector vPos, vDims;
+	GetPlayerPos(vPos, vDims);
+	LTVector vFeet(vPos.x, vPos.y - vDims.y, vPos.z);
+	if (!m_aSafe.empty() && FlatDist(m_aSafe.back(), vFeet) < 48.0f) return;
+	m_aSafe.push_back(vFeet);
+	if (m_aSafe.size() > 64) m_aSafe.erase(m_aSafe.begin());
+}
+
+bool CTestBot::StartReactRetreat(const std::string& sDamager)
+{
+	if (!m_bReact || m_aSafe.empty() || Now() - m_fLastRetreat < kRetreatEvery || OutrunStopsFight()) return false;
+	float fMax = (float)g_pPlayerStats->GetMaxHealth();
+	if (fMax <= 0.0f || (float)g_pPlayerStats->GetHealth() > fMax * kSafeRetreatHealth) return false;
+	LTVector vPos, vDims;
+	GetPlayerPos(vPos, vDims);
+	// The spot where the hits came was quiet for a time too, before the damager saw the player: go back to the newest safe
+	// spot that is far enough from it.
+	// A spot above the climb is often the ledge that the player dropped from: the walk cannot go back up.
+	float fFeet = vPos.y - vDims.y;
+	int nSafe = (int)m_aSafe.size() - 1;
+	while (nSafe >= 0 && (FlatDist(vPos, m_aSafe[nSafe]) < kRetreatMin || m_aSafe[nSafe].y > fFeet + m_fMaxClimb)) --nSafe;
+	if (nSafe < 0 || FlatDist(vPos, m_aSafe[nSafe]) > 1500.0f) return false;
+	m_vSafe = m_aSafe[nSafe];
+	float fDist = FlatDist(vPos, m_vSafe);
+	m_fLastRetreat = Now();
+	m_ReactCmd = Command();
+	m_ReactCmd.sId = m_Current.sId + "r";
+	m_ReactCmd.sVerb = "goto";
+	m_ReactCmd.aArgs.push_back(Format("%.0f", m_vSafe.x));
+	m_ReactCmd.aArgs.push_back(Format("%.0f", m_vSafe.y));
+	m_ReactCmd.aArgs.push_back(Format("%.0f", m_vSafe.z));
+	m_ReactCmd.aArgs.push_back("32");
+	// The walk under fire must not stand still: 3 s more than the way at the walk speed.
+	float fTimeout = LTMIN(15.0f, 3.0f + fDist / 120.0f);
+	m_ReactCmd.aArgs.push_back("timeout");
+	m_ReactCmd.aArgs.push_back(Format("%.0f", fTimeout));
+	m_ReactCmd.sLine = Format("goto %.0f %.0f %.0f 32 timeout %.0f", m_vSafe.x, m_vSafe.y, m_vSafe.z, fTimeout);
+	uint32 nLastActionTotal = m_nLastActionTotal;
+	size_t nLastStartMsgs = m_nLastStartMsgs;
+	StartCommand(m_ReactCmd);
+	m_nLastActionTotal = nLastActionTotal;
+	m_nLastStartMsgs = nLastStartMsgs;
+	m_bReactRetreat = true;
+	Log(m_ReactCmd.sId, "start", Format("%s (out of the line of fire of %s: health %u of %.0f, the last spot without a hit is %.0f away)", m_ReactCmd.sLine.c_str(),
+		sDamager.c_str(), g_pPlayerStats->GetHealth(), fMax, fDist));
+	return true;
+}
+
 void CTestBot::UpdateGuard()
 {
 	const std::string& v = m_Current.sVerb;
@@ -541,7 +641,9 @@ void CTestBot::UpdateGuard()
 	// A guard fight starts the walk again: a take of items in an open window must end first.
 	if (v == "use" && m_Current.nStage == 7) bWalk = false;
 	if (v == "explore" && m_Explore.bSub && m_ExploreSub.nStage == 7) bWalk = false;
-	if (!m_bGuard || m_bGuardFight || !bWalk || !IsPlaying() || g_pPlayerMgr->IsPlayerDead())
+	// Without "guard on", the walks and the waits still react to a hit: the fight goes to the AI or the Finder that hurt the player.
+	if (!m_bGuard && v == "wait") bWalk = true;
+	if ((!m_bGuard && !m_bReact) || m_bGuardFight || !bWalk || !IsPlaying() || g_pPlayerMgr->IsPlayerDead())
 	{
 		m_nGuardRequest = 0;
 		m_nGuardHealth = 0;
@@ -576,16 +678,17 @@ void CTestBot::UpdateGuard()
 				&fHalf, &fDist, &nLos, &nTargets, &nShoot) == 12)
 			{
 				mapEnemyDist[szName] = fDist;
-				if (sShooter.empty() && nShoot && fDist < m_fGuardRadius) sShooter = Format("%s at %.0f can shoot the player", szName, fDist);
+				if (m_bGuard && sShooter.empty() && nShoot && fDist < m_fGuardRadius) sShooter = Format("%s at %.0f can shoot the player", szName, fDist);
 			}
 			float fHealth = 0.0f;
 			int nSees = 0;
 			// Only the disc destroys a Finder: without it, a stop under its fire only adds hits.
-			if (sShooter.empty() && sscanf(sLine.c_str(), "F %127s %f %f %f %d %f", szName, &vPos.x, &vPos.y, &vPos.z, &nSees, &fHealth) == 6 && nSees && fHealth > 0.0f && HasDisc())
+			if (sscanf(sLine.c_str(), "F %127s %f %f %f %d %f", szName, &vPos.x, &vPos.y, &vPos.z, &nSees, &fHealth) == 6 && fHealth > 0.0f && HasDisc())
 			{
 				LTVector vPlayer, vPlayerDims;
 				GetPlayerPos(vPlayer, vPlayerDims);
-				if (vPos.Dist(vPlayer) < m_fGuardRadius) sShooter = Format("the Finder %s at %.0f sees the player", szName, vPos.Dist(vPlayer));
+				mapEnemyDist[szName] = vPos.Dist(vPlayer);
+				if (m_bGuard && sShooter.empty() && nSees && vPos.Dist(vPlayer) < m_fGuardRadius) sShooter = Format("the Finder %s at %.0f sees the player", szName, vPos.Dist(vPlayer));
 			}
 		}
 		// An enemy that hurts the player ends the quiet time after a guard fight, also if the server says that it cannot shoot,
@@ -594,14 +697,16 @@ void CTestBot::UpdateGuard()
 		if (!sDamager.empty() && mapEnemyDist.count(sDamager))
 		{
 			float fDamagerDist = mapEnemyDist[sDamager];
-			if (sShooter.empty()) sShooter = Format("%s at %.0f hurt the player", sDamager.c_str(), fDamagerDist);
+			if (sShooter.empty()) sShooter = Format("%s at %.0f hurt the player%s", sDamager.c_str(), fDamagerDist, m_bGuard ? "" : ", react");
 			if (fDamagerDist + 200.0f > fFightRadius) fFightRadius = fDamagerDist + 200.0f;
 			m_fGuardQuietUntil = Now();
 		}
+		if (!sDamager.empty() && StartReactRetreat(sDamager)) return;
 		if (!sShooter.empty() && Now() >= m_fGuardQuietUntil && !OutrunStopsFight())
 		{
 			m_GuardCmd = Command();
 			m_GuardCmd.sId = m_Current.sId + "g";
+			m_sGuardDamager = sDamager;
 			m_GuardCmd.sVerb = "fight";
 			m_GuardCmd.aArgs.push_back(Format("%.0f", fFightRadius));
 			m_GuardCmd.aArgs.push_back("nochase");
@@ -613,7 +718,7 @@ void CTestBot::UpdateGuard()
 			m_GuardCmd.fTimeout = 120.0f;
 			m_GuardCmd.fStageTime = m_GuardCmd.fStart;
 			m_bGuardFight = true;
-			Log(m_GuardCmd.sId, "start", m_GuardCmd.sLine + " (guard: " + sShooter + ")");
+			Log(m_GuardCmd.sId, "start", m_GuardCmd.sLine + (m_bGuard ? " (guard: " : " (") + sShooter + ")");
 		}
 	}
 	if (!m_nGuardRequest && Now() - m_fGuardPoll >= 0.25f)
@@ -793,6 +898,43 @@ void CTestBot::ReleaseAll()
 {
 	memset(m_abHeld, 0, sizeof(m_abHeld));
 	m_bFireLatched = false;
+}
+
+void CTestBot::GuardFightEdge()
+{
+	if (!IsPlaying() || g_pPlayerMgr->IsPlayerDead() || !g_pPlayerMgr->GetMoveMgr()->IsOnGround()) return;
+	// A walk of the fight (a chase, a walk to an item) follows a path that the planner checked, with its jumps and drops.
+	if (m_fMoveStepTime == Now()) return;
+	LTVector vFwd(sinf(m_fYaw), 0.0f, cosf(m_fYaw)), vRight(cosf(m_fYaw), 0.0f, -sinf(m_fYaw));
+	LTVector vKeys(0.0f, 0.0f, 0.0f);
+	if (m_abHeld[COMMAND_ID_FORWARD]) vKeys += vFwd;
+	if (m_abHeld[COMMAND_ID_REVERSE]) vKeys -= vFwd;
+	if (m_abHeld[COMMAND_ID_STRAFE_RIGHT]) vKeys += vRight;
+	if (m_abHeld[COMMAND_ID_STRAFE_LEFT]) vKeys -= vRight;
+	LTVector vVel = g_pPlayerMgr->GetMoveMgr()->GetVelocity();
+	vVel.y = 0.0f;
+	float fSpeed = vVel.Mag();
+	// The keys set the way; without keys, the speed carries the player on.
+	LTVector vDir = vKeys.MagSqr() > 0.01f ? vKeys : (fSpeed > 60.0f ? vVel : LTVector(0.0f, 0.0f, 0.0f));
+	if (vDir.MagSqr() < 0.01f) return;
+	vDir.Normalize();
+	// A fall deeper than the longest drop of a walk, into a void or into a damage volume: no plan of the walks takes it.
+	const float kVoidDrop = 320.0f;
+	float fAhead = 40.0f + fSpeed * 0.2f;
+	if (HasFloorAhead(vDir, kVoidDrop, 40.0f) && HasFloorAhead(vDir, kVoidDrop, fAhead)) return;
+	static const int s_anMoves[4] = { COMMAND_ID_FORWARD, COMMAND_ID_REVERSE, COMMAND_ID_STRAFE_LEFT, COMMAND_ID_STRAFE_RIGHT };
+	for (int i = 0; i < 4; ++i) m_abHeld[s_anMoves[i]] = false;
+	// The opposite keys brake the player before the edge.
+	HoldDirection(-vDir);
+	m_nEdgeStops++;
+	if (Now() - m_fEdgeLog > 1.0f)
+	{
+		m_fEdgeLog = Now();
+		LTVector vPos, vDims;
+		GetPlayerPos(vPos, vDims);
+		Log(m_bGuardFight ? m_GuardCmd.sId : m_Current.sId, "info", Format("edge guard: no floor within %.0f under the way %.0f ahead of (%.0f %.0f %.0f), or a damage volume: the fight move stops (%d stops)",
+			kVoidDrop, fAhead, vPos.x, vPos.y - vDims.y, vPos.z, m_nEdgeStops));
+	}
 }
 
 void CTestBot::ApplyControls()
@@ -1041,8 +1183,131 @@ HOBJECT CTestBot::FindEnemy(float fRadius, int& nHidden, LTVector& vAim) const
 	return hBest;
 }
 
+void CTestBot::UpdateJumpLimits()
+{
+	if (!IsPlaying() || (!m_bClimbAuto && !m_bGapAuto)) return;
+	TestBotNav::JumpModel model = TestBotNav::GetJumpModel();
+	// The jump speed comes from the server some frames after a load.
+	if (model.fJumpSpeed < 100.0f) return;
+	float fClimb = m_fMaxClimb, fGap = m_fMaxGap;
+	// The box must pass over the ledge near the top of the rise: keep a margin.
+	if (m_bClimbAuto) fClimb = floorf(TestBotNav::JumpRise(model) - 8.0f);
+	// The walk comes to a gap at the speed of its mode. A gap is from cell centre to cell centre; the box (48 wide) can take off
+	// and land over the edges, so 0.9 of the flight keeps a margin.
+	if (m_bGapAuto) fGap = floorf(LTMAX(64.0f, 0.9f * TestBotNav::JumpLength(model, m_bRun ? model.fRunSpeed : model.fWalkSpeed, 0.0f, m_bRun ? model.fRunSpeed : model.fWalkSpeed)));
+	if (fClimb == m_fMaxClimb && fGap == m_fMaxGap) return;
+	m_fMaxClimb = fClimb;
+	m_fMaxGap = fGap;
+	float fStair = -1.0f;
+	g_pPhysicsLT->GetStairHeight(fStair);
+	Log(m_bCurrent ? m_Current.sId : "-", "info", Format("jump model: speed %.0f, gravity %.0f, rise %.0f, run %.0f, walk %.0f, stair step %.1f: the planner climbs %.0f and jumps gaps of %.0f",
+		model.fJumpSpeed, model.fGravity, TestBotNav::JumpRise(model), model.fRunSpeed, model.fWalkSpeed, fStair, m_fMaxClimb, m_fMaxGap));
+}
+
+bool CTestBot::StraightGapJump(const LTVector& vPos, float fFeet, const LTVector& vDims, LTVector vDir, float fDist, float fSpeed) const
+{
+	vDir.y = 0.0f;
+	if (vDir.MagSqr() < 1.0f) return false;
+	vDir.Normalize();
+	// A slow player jumps nearer the edge: a jump from a stop flies short.
+	LTVector vAhead = vPos + vDir * LTCLAMP(fSpeed * 0.15f, 24.0f, 64.0f);
+	IntersectQuery query;
+	IntersectInfo info;
+	query.m_From = vAhead;
+	query.m_To = vAhead - LTVector(0.0f, vDims.y + kGapDrop, 0.0f);
+	query.m_Flags = INTERSECT_OBJECTS | IGNORE_NONSOLID | INTERSECT_HPOLY;
+	query.m_FilterFn = IgnorePlayerFilter;
+	if (g_pLTClient->IntersectSegment(&query, &info)) return false;
+	// Jump over the gap only if the floor on the far side is in the reach of the jump model at this speed: never into a void.
+	TestBotNav::JumpModel model = TestBotNav::GetJumpModel();
+	float fCap = m_bRun ? model.fRunSpeed : model.fWalkSpeed;
+	float fLength = LTMAX(64.0f, TestBotNav::JumpLength(model, fSpeed, 0.0f, fCap));
+	float fFar = 0.0f, fLand = 0.0f;
+	// The box lands with a part over the floor: the box test at 0.9 of the length keeps a margin.
+	LTVector vFar = vPos + vDir * LTMIN(fLength * 0.9f, fDist), vLand = vPos + vDir * LTMIN(fLength, fDist);
+	return TestBotNav::BoxFloorUnder(vFar.x, vFar.z, fFeet + 40.0f, vDims.x, fFar) && fFar > fFeet - 48.0f
+		&& TestBotNav::FloorUnder(vLand.x, vLand.z, fFeet + 40.0f, fLand) && fLand > fFeet - 48.0f;
+}
+
+std::string CTestBot::JumpTooShort(const LTVector& vPos, float fFeet, const LTVector& vLanding, float fSpeed) const
+{
+	TestBotNav::JumpModel model = TestBotNav::GetJumpModel();
+	float fCap = m_bRun ? model.fRunSpeed : model.fWalkSpeed;
+	float fRise = vLanding.y - fFeet;
+	// The box lands with its front half on the floor: the centre can come down short of the landing point by a half width.
+	float fNeed = FlatDist(vPos, vLanding) - kPlayerRadius;
+	float fCan = TestBotNav::JumpLength(model, fSpeed, fRise, fCap);
+	// A slow jump up starts against the face of the ledge: only the way over the top counts, and the box must come down a
+	// step onto the top (the edge of a bar or a pipe is round: m02-04, the bar at z 3450).
+	if (fRise > kStepUp && fSpeed < 40.0f && FaceAhead(vPos, fFeet, vLanding, kPlayerRadius + 12.0f))
+	{
+		fCan = TestBotNav::JumpLengthOverTop(model, fRise, fCap);
+		fNeed += 16.0f;
+	}
+	if (fCan < 0.0f || fCan >= fNeed) return std::string();
+	if (RunUpRoom(vPos, vLanding) <= 0.0f)
+	{
+		return Format("the jump to (%.0f %.0f %.0f) needs %.0f and the speed %.0f gives %.0f, but no floor for a run-up: jump", vLanding.x, vLanding.y, vLanding.z, fNeed, fSpeed, fCan);
+	}
+	return Format("the jump to (%.0f %.0f %.0f) needs %.0f, the speed %.0f gives %.0f (%.0f at full speed): a run-up first", vLanding.x, vLanding.y, vLanding.z,
+		fNeed, fSpeed, fCan, TestBotNav::JumpLength(model, fCap, fRise, fCap));
+}
+
+float CTestBot::RunUpRoom(const LTVector& vPos, const LTVector& vLanding) const
+{
+	LTVector vBack = vPos - vLanding;
+	vBack.y = 0.0f;
+	if (vBack.MagSqr() < 1.0f) return 0.0f;
+	vBack.Normalize();
+	// The centre of the box must stay over the floor: a box test passes with the centre over a void.
+	LTVector vDims;
+	LTVector vEye;
+	GetPlayerPos(vEye, vDims);
+	float fFeet = vEye.y - vDims.y;
+	float aRoom[3] = { 40.0f, 72.0f, 104.0f };
+	int nRoom = 0;
+	for (; nRoom < 3; ++nRoom)
+	{
+		LTVector v = vPos + vBack * aRoom[nRoom];
+		float fFloor = 0.0f;
+		if (!TestBotNav::FloorUnder(v.x, v.z, fFeet + 24.0f, fFloor) || fFloor < fFeet - kFallHeight) break;
+	}
+	return nRoom == 3 ? 96.0f : (nRoom >= 1 ? 32.0f : 0.0f);
+}
+
+bool CTestBot::FaceAhead(const LTVector& vPos, float fFeet, const LTVector& vLanding, float fWithin) const
+{
+	LTVector vDir = vLanding - vPos;
+	vDir.y = 0.0f;
+	if (vDir.MagSqr() < 1.0f) return false;
+	vDir.Normalize();
+	IntersectQuery query;
+	IntersectInfo info;
+	query.m_From = LTVector(vPos.x, fFeet + LTMIN(kStepUp, vLanding.y - fFeet - 4.0f), vPos.z);
+	query.m_To = query.m_From + vDir * fWithin;
+	query.m_Flags = INTERSECT_OBJECTS | IGNORE_NONSOLID | INTERSECT_HPOLY;
+	query.m_FilterFn = IgnorePlayerFilter;
+	return !!g_pLTClient->IntersectSegment(&query, &info);
+}
+
+bool CTestBot::RunUpAtTakeOff(const Mover& move, const LTVector& vPos, float fSpeed) const
+{
+	LTVector vTake = move.nNext ? move.aPoints[move.nNext - 1].vPos : move.vFrom;
+	LTVector vDir = move.aPoints[move.nNext].vPos - vTake, vRel = vPos - vTake;
+	vDir.y = vRel.y = 0.0f;
+	if (vDir.MagSqr() < 1.0f) return true;
+	vDir.Normalize();
+	// The player must run forward again: the back-up also passes the take-off point.
+	LTVector vVel = g_pPlayerMgr->GetMoveMgr()->GetVelocity();
+	vVel.y = 0.0f;
+	if (vVel.Dot(vDir) < fSpeed * 0.5f) return false;
+	float fLead = LTCLAMP(fSpeed * g_pGameClientShell->GetFrameTime() * 2.0f + 4.0f, 14.0f, 40.0f);
+	return vRel.Dot(vDir) >= -fLead;
+}
+
 void CTestBot::StartMove(Mover& move, const LTVector& vGoal, float fRadius, Mover::Mode eMode, bool bWalk, bool bFloorGoal)
 {
+	UpdateJumpLimits();
 	LTVector vPos, vDims;
 	GetPlayerPos(vPos, vDims);
 	if (move.vGoal.Dist(vGoal) > 32.0f || move.eState == Mover::kIdle)
@@ -1445,6 +1710,7 @@ CTestBot::Mover::State CTestBot::UpdateMove(Mover& move)
 
 CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 {
+	m_fMoveStepTime = Now();
 	if (move.eState == Mover::kWaitPath)
 	{
 		if (move.nHazardRequest && !UpdateDamageVolumes(move, 1.0f)) return move.eState;
@@ -1656,6 +1922,9 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 	}
 	float fNow = Now();
 	bool bOnGround = !!g_pPlayerMgr->GetMoveMgr()->IsOnGround();
+	LTVector vGroundVel = g_pPlayerMgr->GetMoveMgr()->GetVelocity();
+	vGroundVel.y = 0.0f;
+	float fGroundSpeed = vGroundVel.Mag();
 
 	// Skip the reached points: near, or past the plane of the point on the line from the last one.
 	// Before a jump, the player must stand on the point, at the edge.
@@ -1668,8 +1937,8 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 		LTVector vPast = vPos - w;
 		vPast.y = 0.0f;
 		bool bEdge = move.aPoints[move.nNext + 1].bJump;
-		// A fast frame can carry the player past a 14-unit edge before the jump: take the step length into account.
-		float fReach = bEdge ? LTMAX(14.0f, LTMIN(fStep, 24.0f)) : fStep;
+		// The jump key acts in the next frame: a fast player reaches the edge earlier, by two frames of its speed.
+		float fReach = bEdge ? LTCLAMP(fGroundSpeed * g_pGameClientShell->GetFrameTime() * 2.0f + 4.0f, 14.0f, 40.0f) : fStep;
 		// A higher point is reached only with the feet up there: a failed jump must not skip it.
 		// A point over a step is reached only on the ground: a jump in the air does not reach it.
 		bool bAbove = fFeet > w.y - kStepUp && ((!move.aPoints[move.nNext].bJump && w.y <= fFeet + kStepUp * 0.5f) || bOnGround);
@@ -1760,7 +2029,8 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 	bool bLast = move.nNext + 1 == move.aPoints.size();
 	float fDist = FlatDist(vPos, w);
 	// An object far under the feet is out of reach: the walk goes on down to it. A floor point is reached on the ground.
-	bool bHeightOk = move.bFloorGoal ? fabsf(fFeet - w.y) < 48.0f && bOnGround : fFeet - w.y < 200.0f;
+	// A player in the air has not arrived: a fall past the goal or a jump can still end far from it.
+	bool bHeightOk = bOnGround && (move.bFloorGoal ? fabsf(fFeet - w.y) < 48.0f : fFeet - w.y < 200.0f);
 	if (bLast && fDist <= LTMAX(move.fRadius, fStep * 0.5f) && bHeightOk)
 	{
 		move.eState = Mover::kArrived;
@@ -1814,8 +2084,10 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 		return move.eState;
 	}
 	bool bEdgeOfJump = move.nNext + 1 < move.aPoints.size() && move.aPoints[move.nNext + 1].bJump && fDist < 48.0f;
-	bool bDropAhead = bOnGround && !point.bJump && point.cKind != 'd' && !bEdgeOfJump && fDist > 24.0f
-		&& !HasFloorAhead(vAheadDir, LTMAX(320.0f, fFeet - (bLast ? w.y : LTMIN(w.y, move.aPoints[move.nNext + 1].vPos.y)) + 32.0f));
+	// A straight walk has no plan of its drops: it steps down only as far as a jump climbs back, or down to its goal.
+	float fDropOk = LTMAX(move.eMode == Mover::kStraight ? m_fMaxClimb : 320.0f, fFeet - (bLast ? w.y : LTMIN(w.y, move.aPoints[move.nNext + 1].vPos.y)) + 32.0f);
+	bool bDropAhead = bOnGround && !point.bJump && point.cKind != 'd' && !bEdgeOfJump && fDist > 24.0f && !HasFloorAhead(vAheadDir, fDropOk)
+		&& !(move.eMode == Mover::kStraight && fDist > 96.0f && w.y > fFeet - 100.0f && StraightGapJump(vPos, fFeet, vDims, vAheadDir, fDist, fGroundSpeed));
 	if (bDropAhead)
 	{
 		// Near the goal of a use or a talk, the edge is close enough: the target can stand lower.
@@ -1853,6 +2125,8 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 	vVel.y = 0.0f;
 	bool bStopAtEdge = bShortJump && bOnGround && fDist <= vToLanding.Mag() + 8.0f && vVel.Mag() > 40.0f;
 	if (bShortJump && !bOnGround) bAirBrake = fDist < 40.0f && !bPastLanding;
+	// Under the top of a jump up, a brake keeps the box against the face of the ledge: brake only with the feet over the top.
+	if (bAirBrake && fFeet < w.y - 4.0f) bAirBrake = false;
 	if (bAirBrake) Hold(COMMAND_ID_REVERSE);
 	else if (!bBackingUp && !bStopAtEdge) Hold(COMMAND_ID_FORWARD);
 	// The run key inverts the "Always run" option of the profile. With "speed walk" (the default), the bot
@@ -1902,11 +2176,22 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 			move.vJumpFrom = vFeet;
 			Log(m_bCurrent ? m_Current.sId : "-", "info", Format("jump try %d to (%.0f %.0f %.0f) from (%.0f %.0f %.0f), %d failed tries of this jump before%s", move.nJumps, w.x, w.y, w.z,
 				vFeet.x, vFeet.y, vFeet.z, TestBotPercept::FailedJumps(vFeet, w), bHighClimb || move.bJumpDone ? ", with a run-up" : ""));
-			if (bHighClimb || move.bJumpDone)
+			std::string sShort = JumpTooShort(vPos, fFeet, w, fGroundSpeed);
+			if (!sShort.empty()) Log(m_bCurrent ? m_Current.sId : "-", "info", sShort);
+			bool bRunUp = !sShort.empty() && sShort.find("a run-up first") != std::string::npos;
+			// A run-up backs up: on a narrow block or at the edge of a void, it walks off the floor.
+			float fRoom = RunUpRoom(vPos, w);
+			if ((bHighClimb || move.bJumpDone) && !bRunUp && fRoom <= 0.0f)
+			{
+				Log(m_bCurrent ? m_Current.sId : "-", "info", Format("no floor behind (%.0f %.0f %.0f) for a run-up: jump from here", vPos.x, fFeet, vPos.z));
+				bHighClimb = false;
+				move.bJumpDone = false;
+			}
+			if (bHighClimb || move.bJumpDone || bRunUp)
 			{
 				move.bRunUp = true;
 				move.nAction = 5;
-				move.fActionUntil = fNow + 0.5f;
+				move.fActionUntil = fNow + (fRoom >= 96.0f ? 0.5f : 0.15f);
 			}
 			else
 			{
@@ -1915,7 +2200,7 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 			move.bJumpDone = true;
 			move.fJumpTime = fNow;
 		}
-		else if (move.bRunUp && fNow - move.fJumpTime > 0.8f)
+		else if (move.bRunUp && (fNow - move.fJumpTime > 2.0f || RunUpAtTakeOff(move, vPos, fGroundSpeed)))
 		{
 			bJump = true;
 			move.bRunUp = false;
@@ -1928,34 +2213,15 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 			if (bFloorPoint && w.y - fFeet > kStepUp && fDist < 200.0f) bJump = true;
 			if (!bJump && fDist > 96.0f && w.y > fFeet - 100.0f)
 			{
-				vDir.Normalize();
-				// A slow player jumps nearer the edge: a jump from a stop flies short.
-				LTVector vAhead = vPos + vDir * LTCLAMP(vVel.Mag() * 0.15f, 24.0f, 64.0f);
-				IntersectQuery query;
-				IntersectInfo info;
-				query.m_From = vAhead;
-				query.m_To = vAhead - LTVector(0.0f, vDims.y + kGapDrop, 0.0f);
-				query.m_Flags = INTERSECT_OBJECTS | IGNORE_NONSOLID | INTERSECT_HPOLY;
-				query.m_FilterFn = IgnorePlayerFilter;
-				// Jump over the gap only if a floor is in reach on the far side: never into a void.
-				float fFar = 0.0f;
-				LTVector vFar = vPos + vDir * LTMIN(m_fMaxGap, fDist);
-				// A running jump goes farther than the gap: the floor must also be under its landing.
-				float fLand = 0.0f;
-				LTVector vLand = vPos + vDir * LTMIN(kRunJumpLength, fDist);
-				if (!g_pLTClient->IntersectSegment(&query, &info)
-					&& TestBotNav::FloorUnder(vFar.x, vFar.z, fFeet + 40.0f, fFar) && fFar > fFeet - 48.0f
-					&& TestBotNav::FloorUnder(vLand.x, vLand.z, fFeet + 40.0f, fLand) && fLand > fFeet - 48.0f)
-				{
-					bJump = true;
-				}
+				bJump = StraightGapJump(vPos, fFeet, vDims, vDir, fDist, fGroundSpeed);
 			}
 		}
 		if (bJump)
 		{
 			move.nAction = 1;
 			move.fActionUntil = fNow + 0.25f;
-			Log(m_bCurrent ? m_Current.sId : "-", "info", Format("jump at (%.0f %.0f %.0f) to (%.0f %.0f %.0f), speed %.0f", vPos.x, fFeet, vPos.z, w.x, w.y, w.z, vVel.Mag()));
+			Log(m_bCurrent ? m_Current.sId : "-", "info", Format("jump at (%.0f %.0f %.0f) to (%.0f %.0f %.0f), speed %.0f, frame %.0f ms", vPos.x, fFeet, vPos.z, w.x, w.y, w.z, vVel.Mag(),
+				g_pGameClientShell->GetFrameTime() * 1000.0f));
 		}
 	}
 
@@ -2383,6 +2649,13 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		sResult = m_bGuard ? Format("guard on within %.0f%s", m_fGuardRadius, m_bGuardNoRezzer ? ", no rezzer" : "") : std::string("guard off");
 		return kOk;
 	}
+	if (v == "react")
+	{
+		// react on|off: on (the default), a hit on a walk or a wait starts a fight against the AI or the Finder that hurt the player.
+		if (!a.empty()) m_bReact = Lower(a[0]) != "off";
+		sResult = m_bReact ? "the bot fights back when an enemy hurts it" : "react off";
+		return kOk;
+	}
 	if (v == "alarms") return SetAlarms(a, sResult);
 	if (v == "postload") return SetPostload(a, sResult);
 	if (v == "outrun") return SetOutrun(a, sResult);
@@ -2696,9 +2969,12 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 	}
 	if (v == "climb")
 	{
-		// climb <units> [gap <units>]
-		if (!a.empty()) m_fMaxClimb = (float)atof(a[0].c_str());
-		if (a.size() >= 3 && a[1] == "gap") m_fMaxGap = (float)atof(a[2].c_str());
+		// climb <units>|auto [gap <units>|auto]
+		if (!a.empty()) m_bClimbAuto = a[0] == "auto";
+		if (!a.empty() && !m_bClimbAuto) m_fMaxClimb = (float)atof(a[0].c_str());
+		if (a.size() >= 3 && a[1] == "gap") m_bGapAuto = a[2] == "auto";
+		if (a.size() >= 3 && a[1] == "gap" && !m_bGapAuto) m_fMaxGap = (float)atof(a[2].c_str());
+		UpdateJumpLimits();
 		sResult = Format("the planner climbs %.0f and jumps gaps of %.0f", m_fMaxClimb, m_fMaxGap);
 		return kOk;
 	}
@@ -2776,6 +3052,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			if (aCommands.size() == 1 && nCommand == COMMAND_ID_JUMP && cmd.fValue > 32.0f)
 			{
 				m_fMaxClimb = cmd.fValue - 6.0f;
+				m_bClimbAuto = false;
 				sResult += Format(", the planner climbs %.0f", m_fMaxClimb);
 			}
 			bool bRunningJump = std::find(aCommands.begin(), aCommands.end(), COMMAND_ID_JUMP) != aCommands.end()
@@ -2783,6 +3060,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			if (bRunningJump && cmd.nTries == 2 && cmd.fReal > 96.0f)
 			{
 				m_fMaxGap = cmd.fReal - 20.0f;
+				m_bGapAuto = false;
 				sResult += Format(", the planner jumps gaps of %.0f", m_fMaxGap);
 			}
 			return kOk;
@@ -4630,6 +4908,9 @@ void CTestBot::OnEnterWorld()
 	// A load restores the talk icons without level messages: the list starts again empty.
 	m_Talkers.clear();
 	m_WalkIns.clear();
+	// The safe spots of a retreat belong to the world and the try before the load.
+	m_aSafe.clear();
+	m_sGuardDamager.clear();
 }
 
 void CTestBot::TrackWalkIn(const LevelMsg& msg)

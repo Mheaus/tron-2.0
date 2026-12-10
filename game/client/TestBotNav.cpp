@@ -13,7 +13,7 @@
 namespace
 {
 	const float kCell		= 32.0f;
-	const float kMaxStep	= 22.0f;	// the player walks up a step this high
+	const float kMaxStep	= 16.5f;	// the player walks up a step this high: StairStepHeight 16, +0.5 in the mover (a step of 20 stops it)
 	const float kMaxDrop	= 320.0f;	// the player walks off a ledge this high
 	const float kBelowLeg	= 128.0f;	// a walk can pass this far under the lower end of its leg: the floor of a stairs point is not exact
 	const float kGapJumpRise = 40.0f;	// a jump over a gap can land this much higher: a running jump rises 82
@@ -82,9 +82,25 @@ namespace
 		return true;
 	}
 
+	// The middle of the floor top at the height fFloor, on one axis through (x, z), within fSpan of the point. False if no
+	// floor is under the point.
+	bool CentreOnTop(float& x, float& z, bool bAlongX, float fFloor, float fSpan)
+	{
+		const float kProbe = 4.0f;
+		float fLow = 0.0f, fHigh = 0.0f, fHere = 0.0f;
+		if (!FloorAt(x, z, fFloor + 12.0f, fFloor - 12.0f, fHere)) return false;
+		while (fLow > -fSpan && FloorAt(bAlongX ? x + fLow - kProbe : x, bAlongX ? z : z + fLow - kProbe, fFloor + 12.0f, fFloor - 12.0f, fHere)) fLow -= kProbe;
+		while (fHigh < fSpan && FloorAt(bAlongX ? x + fHigh + kProbe : x, bAlongX ? z : z + fHigh + kProbe, fFloor + 12.0f, fFloor - 12.0f, fHere)) fHigh += kProbe;
+		float fMid = (fLow + fHigh) * 0.5f;
+		if (bAlongX) x += fMid;
+		else z += fMid;
+		return true;
+	}
+
 	struct Node
 	{
 		int		ix, iz;
+		float	fx, fz;		// the landing of a jump up onto a narrow top: the offset from the cell centre
 		float	y;
 		float	g;
 		int		nParent;
@@ -112,10 +128,13 @@ struct TestBotNav::Search::Impl
 		fFlat = (float)sqrt((vTo.x - vFrom.x) * (vTo.x - vFrom.x) + (vTo.z - vFrom.z) * (vTo.z - vFrom.z));
 		nBound = LTMIN((int)(fFlat / kCell) + 40, 160);
 		fGoalRadius = LTMAX(fRadius, kCell * 0.75f);
-		nMaxGapCells = LTMAX(2, (int)(fMaxGap / kCell));
+		// fMaxGap is the flight of the box centre. The box takes off and lands over the edges, so the cell centres can be a
+		// half width farther apart.
+		nMaxGapCells = LTMAX(2, (int)((fMaxGap + kHalfWidth) / kCell));
 		fClosest = fFlat;
 		Node start;
 		start.ix = start.iz = 0;
+		start.fx = start.fz = 0.0f;
 		start.y = fStartY;
 		start.g = 0.0f;
 		start.nParent = -1;
@@ -235,11 +254,21 @@ TestBotNav::Search::Result TestBotNav::Search::Impl::Step(int nBudget)
 					if (bJump && Ray(LTVector(cx, cur.y + kChest, cz), LTVector(cx, cur.y + LTMAX(dy, 0.0f) + 24.0f + kHeadRoom, cz), LTNULL)) break;
 					float fCost = kCell * k * fStepLen * (bGap ? 1.6f : 1.0f) + (bJump ? kJumpCost : 0.0f) + (dy < -64.0f ? 32.0f : 0.0f);
 					if (TestBotNav::IsHazard(tx, fFloor, tz, true)) fCost += kHazardCost;
-					// A jump must land on a cell with a floor all around its centre: the edge of a block is no landing.
-					bool bFirm = IsFirm(tx, tz, fFloor);
-					if (bJump && !bFirm) continue;
 					// A jump up lands with the whole player box on the top: a narrow top (a low wall, a rail) is jumped over.
-					if (bJump && !bGap && !IsFirm(tx, tz, fFloor, kHalfWidth + 2.0f)) continue;
+					// The cell centre can miss the middle of a top that is wide enough (a block of 50 in m02-04): the landing
+					// moves to the middle of the top, within the cell.
+					float fLandX = tx, fLandZ = tz;
+					if (bJump && !bGap && !IsFirm(tx, tz, fFloor, kHalfWidth + 2.0f))
+					{
+						if (!CentreOnTop(fLandX, fLandZ, true, fFloor, kCell * 1.5f) || !CentreOnTop(fLandX, fLandZ, false, fFloor, kCell * 1.5f)
+							|| fabsf(fLandX - tx) > kCell * 0.75f || fabsf(fLandZ - tz) > kCell * 0.75f || !IsFirm(fLandX, fLandZ, fFloor, kHalfWidth + 2.0f))
+						{
+							continue;
+						}
+					}
+					// A jump must land on a cell with a floor all around its centre: the edge of a block is no landing.
+					bool bFirm = IsFirm(fLandX, fLandZ, fFloor);
+					if (bJump && !bFirm) continue;
 					if (!bFirm) fCost += 32.0f;
 					// A landing far under the take-off is often the narrow top of a part in a pit: prefer a level landing farther on.
 					if (bGap && dy < -24.0f) fCost += -dy * 6.0f;
@@ -259,6 +288,8 @@ TestBotNav::Search::Result TestBotNav::Search::Impl::Step(int nBudget)
 						Node next;
 						next.ix = nx;
 						next.iz = nz;
+						next.fx = fLandX - tx;
+						next.fz = fLandZ - tz;
 						next.y = fFloor;
 						next.g = -1.0f;
 						next.nParent = -1;
@@ -318,7 +349,7 @@ bool TestBotNav::Search::Impl::Finish(std::vector<PathPoint>& aPath, std::string
 	for (int n = nGoal; n >= 0; n = aNodes[n].nParent)
 	{
 		PathPoint p;
-		p.vPos = LTVector(vOrigin.x + aNodes[n].ix * kCell, aNodes[n].y, vOrigin.z + aNodes[n].iz * kCell);
+		p.vPos = LTVector(vOrigin.x + aNodes[n].ix * kCell + aNodes[n].fx, aNodes[n].y, vOrigin.z + aNodes[n].iz * kCell + aNodes[n].fz);
 		p.bJump = aNodes[n].bJump;
 		aRaw.push_back(p);
 	}
@@ -752,4 +783,47 @@ bool TestBotNav::PadAt(float x, float fFloor, float z)
 		if (v.bPad && x > v.vMin.x && x < v.vMax.x && z > v.vMin.z && z < v.vMax.z && fFloor > v.vMin.y && fFloor < v.vMax.y) return true;
 	}
 	return false;
+}
+
+TestBotNav::JumpModel TestBotNav::GetJumpModel()
+{
+	CMoveMgr* pMove = g_pPlayerMgr->GetMoveMgr();
+	JumpModel model;
+	model.fJumpSpeed = g_pPlayerMgr->GetJumpVelocity(pMove->GetJumpVel(), pMove->GetSuperJumpVel()) * pMove->GetJumpMultiplier();
+	model.fGravity = fabsf(pMove->GetGravity());
+	model.fRunSpeed = pMove->GetRunVel() * pMove->GetMoveMultiplier();
+	model.fWalkSpeed = pMove->GetWalkVel() * pMove->GetMoveMultiplier();
+	HCONSOLEVAR hAir = g_pLTClient->GetConsoleVar("InAirAccelMultiplier");
+	model.fAirAccel = hAir ? pMove->GetBaseMoveAccel() * pMove->GetMoveAccelMultiplier() * g_pLTClient->GetVarValueFloat(hAir) : 0.0f;
+	return model;
+}
+
+float TestBotNav::JumpRise(const JumpModel& model)
+{
+	if (model.fGravity < 1.0f) return 0.0f;
+	return model.fJumpSpeed * model.fJumpSpeed / (2.0f * model.fGravity);
+}
+
+float TestBotNav::JumpLength(const JumpModel& model, float fSpeed, float fRise, float fCap)
+{
+	float v = model.fJumpSpeed, g = model.fGravity;
+	if (g < 1.0f) return -1.0f;
+	float fRoot = v * v - 2.0f * g * fRise;
+	if (fRoot < 0.0f) return -1.0f;
+	float fTime = (v + sqrtf(fRoot)) / g;
+	// The forward key adds the air acceleration up to the cap.
+	float fStart = LTMIN(fSpeed, fCap);
+	float fCapTime = model.fAirAccel > 1.0f ? LTMIN(fTime, (fCap - fStart) / model.fAirAccel) : 0.0f;
+	return fStart * fTime + 0.5f * model.fAirAccel * fCapTime * fCapTime + model.fAirAccel * fCapTime * (fTime - fCapTime);
+}
+
+float TestBotNav::JumpLengthOverTop(const JumpModel& model, float fRise, float fCap)
+{
+	float v = model.fJumpSpeed, g = model.fGravity;
+	if (g < 1.0f) return -1.0f;
+	float fRoot = v * v - 2.0f * g * fRise;
+	if (fRoot < 0.0f) return -1.0f;
+	float fTime = 2.0f * sqrtf(fRoot) / g;
+	float fCapTime = model.fAirAccel > 1.0f ? LTMIN(fTime, fCap / model.fAirAccel) : 0.0f;
+	return 0.5f * model.fAirAccel * fCapTime * fCapTime + model.fAirAccel * fCapTime * (fTime - fCapTime);
 }

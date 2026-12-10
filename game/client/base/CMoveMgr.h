@@ -125,6 +125,13 @@ class CMoveMgr
 
 	LTFLOAT		GetMoveMultiplier()			const { return m_fMoveMultiplier; }
 	LTFLOAT		GetMoveAccelMultiplier()	const { return m_fMoveAccelMultiplier; }
+	float		GetJumpVel()				const { return m_fJumpVel; }
+	float		GetSuperJumpVel()			const { return m_fSuperJumpVel; }
+	float		GetJumpMultiplier()			const { return m_fJumpMultiplier; }
+	float		GetRunVel()				const { return m_fRunVel; }
+	float		GetWalkVel()				const { return m_fWalkVel; }
+	float		GetGravity()				const { return m_fGravity; }
+	float		GetBaseMoveAccel()			const { return m_fBaseMoveAccel; }
 	LTVector	GetTotalCurrent()			const { return m_vTotalCurrent; }
 	LTFLOAT		GetTotalViscosity()			const { return m_fTotalViscosity; }
 

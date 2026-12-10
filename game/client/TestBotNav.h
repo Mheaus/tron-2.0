@@ -93,6 +93,26 @@ namespace TestBotNav
 	// If bProbe is true, a probe with the player box also tests each walk: it is slower and stricter near walls.
 	bool	Plan(const LTVector& vFrom, const LTVector& vTo, const LTVector& vPlayerDims, float fRadius, bool bFloorGoal, float fMaxClimb, float fMaxGap, bool bProbe,
 				std::vector<PathPoint>& aPath, std::string& sNote);
+
+	// The jump physics of the local player, from the move manager: the jump speed (with the YAmp), the gravity and the
+	// speed caps. In the air the horizontal speed stays under the cap of the run or the walk.
+	struct JumpModel
+	{
+		float	fJumpSpeed;
+		float	fGravity;
+		float	fRunSpeed;
+		float	fWalkSpeed;
+		float	fAirAccel;	// the acceleration of the move keys after a jump
+	};
+	JumpModel	GetJumpModel();
+	// The highest rise of the feet.
+	float	JumpRise(const JumpModel& model);
+	// The horizontal length of a jump at fSpeed, with the forward key held, to a floor fRise higher (lower if negative), at the
+	// moment the feet come down to that floor. -1 if the feet do not rise so high.
+	// fCap is the speed cap of the move (run or walk): it also holds in the air.
+	float	JumpLength(const JumpModel& model, float fSpeed, float fRise, float fCap);
+	// A jump up from a stop against the face of a ledge fRise high: the horizontal way while the feet are over the top.
+	float	JumpLengthOverTop(const JumpModel& model, float fRise, float fCap);
 }
 
 #endif
