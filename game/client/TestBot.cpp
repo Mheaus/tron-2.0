@@ -5132,12 +5132,14 @@ void CTestBot::ParseFinderFightOptions(const std::vector<std::string>& a)
 	m_Fight.nUntilDownFrom = -1;
 	m_Fight.sWindowOf.clear();
 	m_Fight.fWindow = 0.0f;
+	m_Fight.sNeeds.clear();
 	for (size_t i = 0; i < a.size(); ++i)
 	{
 		if (Lower(a[i]) == "stillfinders") m_Fight.bStillFinders = true;
 		if (Lower(a[i]) == "peekreach" && i + 1 < a.size()) m_Fight.fPeekReach = (float)atof(a[i + 1].c_str());
 		if (Lower(a[i]) == "edge" && i + 1 < a.size()) m_Fight.fEdgeMargin = (float)atof(a[i + 1].c_str());
 		if (Lower(a[i]) == "untildown" && i + 1 < a.size()) m_Fight.sUntilDown = a[i + 1];
+		if (Lower(a[i]) == "needs" && i + 1 < a.size()) m_Fight.sNeeds = a[i + 1];
 		if (Lower(a[i]) == "window" && i + 2 < a.size())
 		{
 			m_Fight.sWindowOf = a[i + 1];
@@ -5170,11 +5172,22 @@ void CTestBot::NoteFinderDeaths(const std::string& sName, int nDeaths)
 	Log(m_bCurrent ? m_Current.sId : "-", "info", Format("Finder %s: death %d", sName.c_str(), nDeaths));
 }
 
-// fight untildown <finder> and window <finder> <s>. A Finder with a fake death (m03-01, bfin04 over the bridge) goes
+// fight untildown <finder>, window <finder> <s> and needs <finder> (the fight ends when the Finder is gone, so the
+// extra cycles of a script cost little after its death). A Finder with a fake death (m03-01, bfin04 over the bridge) goes
 // back to the start of its path and waits there (its DeathCommand: 10 s), out of sight. The player kills it from a
 // safe point (untildown), then fights from a stand point that it sees, and leaves before it comes back (window).
 bool CTestBot::FinderDeathEndsFight(std::string& sResult)
 {
+	if (!m_Fight.sNeeds.empty() && m_Fight.bThreatAnswer)
+	{
+		bool bThere = false;
+		for (size_t i = 0; i < m_Fight.aFinders.size(); ++i) bThere = bThere || Lower(m_Fight.aFinders[i].sName) == Lower(m_Fight.sNeeds);
+		if (!bThere)
+		{
+			sResult = Format("the Finder %s is gone", m_Fight.sNeeds.c_str());
+			return true;
+		}
+	}
 	if (!m_Fight.sUntilDown.empty())
 	{
 		std::map<std::string, std::pair<int, float> >::const_iterator it = m_mapFinderDeaths.find(m_Fight.sUntilDown);

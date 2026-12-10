@@ -291,6 +291,7 @@ class CTestBot
 			int			nUntilDownFrom;	// its death count at the first report of the fight, or -1
 			std::string	sWindowOf;		// fight window <finder> <s>: the fight ends s seconds after the last death of this Finder
 			float		fWindow;
+			std::string	sNeeds;			// fight needs <finder>: the fight ends when this Finder is gone (destroyed for good)
 			LTVector	vCover;
 			bool		bBlockNow;
 			LTVector	vBlockAt;	// the projectile that the block faces
