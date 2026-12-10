@@ -5616,7 +5616,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 	bool bFinderSees = false;
 	for (size_t i = 0; i < m_Fight.aFinders.size(); ++i) bFinderSees = bFinderSees || ((m_Fight.aFinders[i].bSees || FinderHitRecently(m_Fight.aFinders[i].sName)) && m_Fight.aFinders[i].fHealth > 0.0f && m_Fight.aFinders[i].vPos.Dist(vPos) < fRadius);
 	if (nShooters > 0 || hBest || bFinderSees || fNow - m_Fight.fStartTime < kGuardQuiet) m_Fight.fLastThreat = fNow;
-	if (PeekFindersLeft(fRadius)) m_Fight.fLastThreat = m_Fight.fLastSeen = fNow;
+	if (PeekFindersLeft(fRadius)) m_Fight.fLastThreat = m_Fight.fLastSeen = m_Fight.fLastTarget = fNow;
 	if (!bChase && m_Fight.bThreatAnswer && !m_Fight.bRetreat && fNow - m_Fight.fLastThreat > kGuardQuiet && nServerEnemies > 0 &&
 		!m_Fight.nFloorRetreat && !m_Fight.bQuietFloorDone && fHealth < kShooterWalkHealth)
 	{
