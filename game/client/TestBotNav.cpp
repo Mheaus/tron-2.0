@@ -82,9 +82,25 @@ namespace
 		return true;
 	}
 
+	// The middle of the floor top at the height fFloor, on one axis through (x, z), within fSpan of the point. False if no
+	// floor is under the point.
+	bool CentreOnTop(float& x, float& z, bool bAlongX, float fFloor, float fSpan)
+	{
+		const float kProbe = 4.0f;
+		float fLow = 0.0f, fHigh = 0.0f, fHere = 0.0f;
+		if (!FloorAt(x, z, fFloor + 12.0f, fFloor - 12.0f, fHere)) return false;
+		while (fLow > -fSpan && FloorAt(bAlongX ? x + fLow - kProbe : x, bAlongX ? z : z + fLow - kProbe, fFloor + 12.0f, fFloor - 12.0f, fHere)) fLow -= kProbe;
+		while (fHigh < fSpan && FloorAt(bAlongX ? x + fHigh + kProbe : x, bAlongX ? z : z + fHigh + kProbe, fFloor + 12.0f, fFloor - 12.0f, fHere)) fHigh += kProbe;
+		float fMid = (fLow + fHigh) * 0.5f;
+		if (bAlongX) x += fMid;
+		else z += fMid;
+		return true;
+	}
+
 	struct Node
 	{
 		int		ix, iz;
+		float	fx, fz;		// the landing of a jump up onto a narrow top: the offset from the cell centre
 		float	y;
 		float	g;
 		int		nParent;
@@ -116,6 +132,7 @@ struct TestBotNav::Search::Impl
 		fClosest = fFlat;
 		Node start;
 		start.ix = start.iz = 0;
+		start.fx = start.fz = 0.0f;
 		start.y = fStartY;
 		start.g = 0.0f;
 		start.nParent = -1;
@@ -235,11 +252,21 @@ TestBotNav::Search::Result TestBotNav::Search::Impl::Step(int nBudget)
 					if (bJump && Ray(LTVector(cx, cur.y + kChest, cz), LTVector(cx, cur.y + LTMAX(dy, 0.0f) + 24.0f + kHeadRoom, cz), LTNULL)) break;
 					float fCost = kCell * k * fStepLen * (bGap ? 1.6f : 1.0f) + (bJump ? kJumpCost : 0.0f) + (dy < -64.0f ? 32.0f : 0.0f);
 					if (TestBotNav::IsHazard(tx, fFloor, tz, true)) fCost += kHazardCost;
-					// A jump must land on a cell with a floor all around its centre: the edge of a block is no landing.
-					bool bFirm = IsFirm(tx, tz, fFloor);
-					if (bJump && !bFirm) continue;
 					// A jump up lands with the whole player box on the top: a narrow top (a low wall, a rail) is jumped over.
-					if (bJump && !bGap && !IsFirm(tx, tz, fFloor, kHalfWidth + 2.0f)) continue;
+					// The cell centre can miss the middle of a top that is wide enough (a block of 50 in m02-04): the landing
+					// moves to the middle of the top, within the cell.
+					float fLandX = tx, fLandZ = tz;
+					if (bJump && !bGap && !IsFirm(tx, tz, fFloor, kHalfWidth + 2.0f))
+					{
+						if (!CentreOnTop(fLandX, fLandZ, true, fFloor, kCell * 1.5f) || !CentreOnTop(fLandX, fLandZ, false, fFloor, kCell * 1.5f)
+							|| fabsf(fLandX - tx) > kCell * 0.75f || fabsf(fLandZ - tz) > kCell * 0.75f || !IsFirm(fLandX, fLandZ, fFloor, kHalfWidth + 2.0f))
+						{
+							continue;
+						}
+					}
+					// A jump must land on a cell with a floor all around its centre: the edge of a block is no landing.
+					bool bFirm = IsFirm(fLandX, fLandZ, fFloor);
+					if (bJump && !bFirm) continue;
 					if (!bFirm) fCost += 32.0f;
 					// A landing far under the take-off is often the narrow top of a part in a pit: prefer a level landing farther on.
 					if (bGap && dy < -24.0f) fCost += -dy * 6.0f;
@@ -259,6 +286,8 @@ TestBotNav::Search::Result TestBotNav::Search::Impl::Step(int nBudget)
 						Node next;
 						next.ix = nx;
 						next.iz = nz;
+						next.fx = fLandX - tx;
+						next.fz = fLandZ - tz;
 						next.y = fFloor;
 						next.g = -1.0f;
 						next.nParent = -1;
@@ -318,7 +347,7 @@ bool TestBotNav::Search::Impl::Finish(std::vector<PathPoint>& aPath, std::string
 	for (int n = nGoal; n >= 0; n = aNodes[n].nParent)
 	{
 		PathPoint p;
-		p.vPos = LTVector(vOrigin.x + aNodes[n].ix * kCell, aNodes[n].y, vOrigin.z + aNodes[n].iz * kCell);
+		p.vPos = LTVector(vOrigin.x + aNodes[n].ix * kCell + aNodes[n].fx, aNodes[n].y, vOrigin.z + aNodes[n].iz * kCell + aNodes[n].fz);
 		p.bJump = aNodes[n].bJump;
 		aRaw.push_back(p);
 	}

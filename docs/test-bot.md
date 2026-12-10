@@ -175,7 +175,9 @@ frames: p50, p99, max, <k> over 1.2 ms`; `percept` gives it too).
   search reads what the first one sensed. A passage is open only if no layer is blocked (the first grid tested the knee
   and the chest only: a rail under the knee, a bar at the waist or at the head passed). An obstacle that blocks only the
   feet and the knee, or only the box, is jumped over, one cell farther than a gap if the box cannot stand next to it. A
-  cell beside a fall into a void or a damage volume costs more (the map knows what the fall leads to).
+  cell beside a fall into a void or a damage volume costs more (the map knows what the fall leads to). A jump up lands
+  with the whole box on the top; if the cell centre misses the middle of a top that is wide enough (the 50-wide blocks of
+  the m02-04 stairs at z 3400), the landing moves to the middle of the top, up to 24 from the cell centre.
 - **The map keeps what the walks learned.** A jump that the walk tried and that did not take the feet up is a failed
   jump. A jump is never tried more than twice: after two failures the map holds it as failed, the grid search does
   not plan it, and a jump up as high or higher from the same floor within 1024 units counts as failed too. The AI
