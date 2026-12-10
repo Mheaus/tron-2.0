@@ -247,6 +247,17 @@ stop.
   planned path: chases, walks to items), planned jumps and drops, `press` and `move` are not touched. (m04-02 b20: a chase and a dodge took the player into `EndlessFall1`.)
 - **Air brake.** The brake near the landing of a short jump starts only with the feet over the top: under it, a brake
   keeps the box against the face of the ledge.
+- **Weapon memory.** The weapon choice of a fight takes an energy weapon only against an enemy that can shoot the player.
+  An enemy that could shoot the player in the last 3 s still counts (`ShooterRecently`, kept from one fight to the
+  next): the sight of an AI comes and goes from one server answer to the next, and each change of weapon takes about
+  1.5 s. (m02-04 barrier: the Disc and the Sequencer in turn for 30 s, 25 presses and no throw, then death.)
+- **Disc back in the hand.** If the energy of the Sequencer ends while its disc flies, the game puts `NoWeapon` in the
+  hand, and the weapon choice then refuses the disc too. With `NoWeapon` in the hand, a fight changes to the disc (log
+  `NoWeapon in the hand, energy <n>: change to the disc (available, selectable, can change)`). The PRod and the other
+  energy weapons keep their own rules for low energy.
+- **Wall beside a strafe.** The strafe of a fight turns to the other side at a wall beside the player (a ray 32 past the
+  side of the box), as at a drop: a strafe into a wall keeps the player in place under fire (m02-04 barrier: 4 s at the
+  corridor wall, 3 ball hits).
 
 ### Damage reaction
 

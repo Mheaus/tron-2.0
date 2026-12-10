@@ -674,6 +674,11 @@ class CTestBot
 			uint32		nHealthStart = 0;
 		};
 		Holdout		m_Holdout;
+		// Fight rules (TestBotFightKeep.cpp): the weapon choice remembers the shooters, and a strafe stops at a wall.
+		bool	ShooterRecently(const ThreatInfo* pThreat);
+		bool	WallBeside(const LTVector& vDir) const;
+		bool	RecoverDisc(const std::string& sId, class CClientWeapon* pWeapon, bool bSwitching);
+		std::map<std::string, float>	m_mapShooterSeen;
 		void	ReadCommandFile();
 		void	AddCommand(const std::string& sLine);
 		void	StartCommand(Command& cmd);
