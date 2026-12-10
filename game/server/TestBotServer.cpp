@@ -24,6 +24,7 @@
 #include "TestBotSandbox.h"
 #include "ArchiveBin.h"
 #include "KeyFramer.h"
+#include "BinaryBit.h"
 #include <set>
 #include <math.h>
 #include <stdarg.h>
@@ -200,6 +201,13 @@ namespace
 		{
 			Door* pDoor = (Door*)g_pLTServer->HandleToObject(hObj);
 			if (pDoor && pPlayer) AppendF(s, ",\"doorLocked\":%s,\"doorState\":%d", pDoor->IsLockedForCharacter(pPlayer->m_hObject) ? "true" : "false", pDoor->GetState());
+		}
+		if (GetClass(hObj) == "BinaryBit")
+		{
+			static const char* const s_aBitStates[] = { "powereddown", "goingtosocket", "on", "off" };
+			BinaryBit* pBit = (BinaryBit*)g_pLTServer->HandleToObject(hObj);
+			int nBitState = pBit ? (int)pBit->GetBitState() : -1;
+			if (pBit) AppendF(s, ",\"bit\":\"%s\",\"bitLocked\":%s", nBitState >= 0 && nBitState < 4 ? s_aBitStates[nBitState] : "?", pBit->IsBitLocked() ? "true" : "false");
 		}
 		if (GetClass(hObj) == "CoreDump")
 		{

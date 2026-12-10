@@ -33,6 +33,9 @@ class BinaryBit : public GameBase
 		BinaryBit();
 		virtual ~BinaryBit();
 
+		BinaryBitState	GetBitState() const { return m_eState; }
+		bool			IsBitLocked() const { return !!m_bLocked; }
+
 	protected :
 
         virtual	uint32 EngineMessageFn(uint32 messageID, void *pData, LTFLOAT fData);
