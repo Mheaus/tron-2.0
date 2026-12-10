@@ -2358,6 +2358,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		sResult = m_bSneak ? "sneak on" : "sneak off";
 		return kOk;
 	}
+	if (v == "leanprobe") return LeanProbe(cmd, a, sResult);
 	if (v == "seen")
 	{
 		// seen [why] [<x> <y> <z> ...]: the AIs and the Finders that would see the player on each floor point (default: the feet).
@@ -5253,6 +5254,7 @@ CTestBot::Status CTestBot::UpdateFight(Command& cmd, std::string& sResult)
 			if (fabsf(fRight) > 0.38f) Hold(fRight > 0.0f ? COMMAND_ID_STRAFE_LEFT : COMMAND_ID_STRAFE_RIGHT);
 		}
 	}
+	if (eStatus == kRunning) UpdateLean(cmd, bEscape);
 	return eStatus;
 }
 
@@ -5306,6 +5308,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		m_Fight.bPeek = m_Fight.bPeekHidden = false;
 		m_Fight.fPeekSince = -100.0f;
 		ParseFinderFightOptions(a);
+		ParseLeanOption(a);
 		for (size_t i = 0; i + 3 < a.size(); ++i)
 		{
 			if (Lower(a[i]) != "peek") continue;
@@ -5582,7 +5585,8 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 	{
 		const Finder& fi = m_Fight.aFinders[aFinderOrder[o].second];
 		// The server tests the line to the feet of the player. A Finder can see the head over a rail and still hit.
-		if ((!fi.bSees && !FinderHitRecently(fi.sName)) || fi.fHealth <= 0.0f || fi.vPos.Dist(vEye) > fRadius) continue;
+		// A lean hides the body from the Finder: the ray from the leaned eye below decides.
+		if ((!fi.bSees && !FinderHitRecently(fi.sName) && !m_Fight.bLeaning) || fi.fHealth <= 0.0f || fi.vPos.Dist(vEye) > fRadius) continue;
 		IntersectQuery query;
 		IntersectInfo info;
 		query.m_From = vEye;
@@ -6410,7 +6414,7 @@ std::string CTestBot::FightCounts() const
 	return Format("%d target changes, %d shots, %d hits, %.0f damage dealt, %.0f health lost, %.0f s, release %.2f s, aim error %.0f, "
 		"%d waits, %d holds for a ready block, %d blocks, %d dodges, %d retreats, %d rezzers disabled, %d cone dodges, %d ball escapes, %d disc impacts: %d wall, %d enemy (%d blocked), %d other character, %d releases, %d throws held for the line, %d lock blocks, %d throws at a Finder, %d recalls, health lost to: %s, %d throws at the head, %d shield shots", m_Fight.nTargetChanges, m_Fight.nShots, m_Fight.nHits, m_Fight.fDamageDealt,
 		m_Fight.fHealthLost, Now() - m_Fight.fStartTime, fRelease, fAimError, m_Fight.nWaits, m_Fight.nClipHolds, m_Fight.nBlocks, m_Fight.nDodges, m_Fight.nRetreats, m_Fight.nRezzers, m_Fight.nConeDodges, m_Fight.nBallEscapes,
-		m_Fight.aImpacts[0] - m_Fight.aImpactBase[0], m_Fight.aImpacts[1] - m_Fight.aImpactBase[1], m_Fight.aImpacts[2] - m_Fight.aImpactBase[2], m_Fight.aImpacts[5] - m_Fight.aImpactBase[5], m_Fight.aImpacts[3] - m_Fight.aImpactBase[3], m_Fight.nReleases, m_Fight.nLineHeld, m_Fight.nLockBlocks, m_Fight.nFinderShots, m_Fight.nRecalls, sLostTo.empty() ? "-" : sLostTo.c_str(), m_Fight.nHeadShots, m_Fight.nShieldShots);
+		m_Fight.aImpacts[0] - m_Fight.aImpactBase[0], m_Fight.aImpacts[1] - m_Fight.aImpactBase[1], m_Fight.aImpacts[2] - m_Fight.aImpactBase[2], m_Fight.aImpacts[5] - m_Fight.aImpactBase[5], m_Fight.aImpacts[3] - m_Fight.aImpactBase[3], m_Fight.nReleases, m_Fight.nLineHeld, m_Fight.nLockBlocks, m_Fight.nFinderShots, m_Fight.nRecalls, sLostTo.empty() ? "-" : sLostTo.c_str(), m_Fight.nHeadShots, m_Fight.nShieldShots) + LeanCounts();
 }
 
 std::string CTestBot::ClipText(const std::string& sName) const
