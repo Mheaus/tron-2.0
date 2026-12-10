@@ -287,6 +287,14 @@ class CTestBot
 			int			nLean = 0;		// fight lean left|right: 1 left, -1 right (eLeanDirection of CLeanMgr)
 			bool		bLeaning = false;
 			float		fLeanStart = 0.0f;	// the time of the last lean start
+			// The Finder wall rule (TestBotCover.cpp): the discs at a Finder that hit a wall short of it.
+			std::string	sFinderAim;		// the Finder that the aim takes in this frame, or empty
+			std::string	sFinderShot;	// the Finder of the last throw
+			LTVector	vFinderShotFrom;	// the player position at that throw
+			std::map<std::string, int>	mapFinderWallMisses;
+			std::map<std::string, LTVector>	mapFinderWalledFrom;	// the player position at the last wall miss
+			std::map<std::string, LTVector>	mapFinderWalledAt;		// the Finder position at the last wall miss
+			float		fFinderWalledSince = -1.0f;	// the time of the second wall miss, or -1
 			int			nLeanReleases = 0;	// the throws from the leaned eye
 			int			nLeanSeenReleases = 0;
 			float		fPeekSince;		// the time of the last hide, or of the last far Finder seen while hidden
@@ -491,6 +499,12 @@ class CTestBot
 		std::string	LeanCounts() const;
 		LTVector	LeanedEye(const LTVector& vEye, const LTVector& vToward, int nLean) const;
 		Status	LeanProbe(Command& cmd, const std::vector<std::string>& a, std::string& sResult);
+		// The Finder wall rule and the walk into a group (TestBotCover.cpp).
+		void	NoteFinderWallMiss(const LTVector& vImpact);
+		bool	FinderWalled(const std::string& sId, const Finder& fi, const LTVector& vPos);
+		std::string	WalledFinderHits() const;
+		bool	ShooterWalkIntoGroup(const std::string& sId, const ThreatInfo& shooter);
+		bool	HurtOnlyWait(const std::string& sVerb) const;
 		static bool	RayStopsOnGeometry(const IntersectInfo& info);
 		const Finder*	SecondPeekWatcher() const;
 		void	ReadThreats();
@@ -672,7 +686,7 @@ class CTestBot
 		// The last spot where the player took no hit for some time.
 		void	UpdateSafeSpot();
 		// Under half health after a hit: a walk back to the last safe spot, out of the line of fire. False if none.
-		bool	StartReactRetreat(const std::string& sDamager);
+		bool	StartReactRetreat(const std::string& sDamager, bool bAnyHealth = false);
 		// In a fight, the moves of the dodges, the strafes, the chases and the back-offs stop before a void, a fall deeper
 		// than 320 or a damage volume: the keys brake the player.
 		void	GuardFightEdge();
