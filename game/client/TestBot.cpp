@@ -311,6 +311,8 @@ CTestBot::CTestBot()
 	m_bAimChest = false;
 	m_fMaxGap = 64.0f;
 	m_bClimbAuto = m_bGapAuto = true;
+	m_nEdgeStops = 0;
+	m_fEdgeLog = -100.0f;
 	m_nAIPaths = 0;
 	m_nFallbacks = 0;
 	m_nPathFails = 0;
@@ -500,6 +502,7 @@ void CTestBot::Update()
 		if (eStatus != kRunning) FinishCommand(eStatus, sResult);
 	}
 	if (m_bFireLatched) Hold(COMMAND_ID_FIRING);
+	if (m_bGuardFight || (m_bCurrent && m_Current.sVerb == "fight")) GuardFightEdge();
 	ApplyControls();
 	WriteStatus(false);
 }
@@ -792,6 +795,41 @@ void CTestBot::ReleaseAll()
 {
 	memset(m_abHeld, 0, sizeof(m_abHeld));
 	m_bFireLatched = false;
+}
+
+void CTestBot::GuardFightEdge()
+{
+	if (!IsPlaying() || g_pPlayerMgr->IsPlayerDead() || !g_pPlayerMgr->GetMoveMgr()->IsOnGround()) return;
+	LTVector vFwd(sinf(m_fYaw), 0.0f, cosf(m_fYaw)), vRight(cosf(m_fYaw), 0.0f, -sinf(m_fYaw));
+	LTVector vKeys(0.0f, 0.0f, 0.0f);
+	if (m_abHeld[COMMAND_ID_FORWARD]) vKeys += vFwd;
+	if (m_abHeld[COMMAND_ID_REVERSE]) vKeys -= vFwd;
+	if (m_abHeld[COMMAND_ID_STRAFE_RIGHT]) vKeys += vRight;
+	if (m_abHeld[COMMAND_ID_STRAFE_LEFT]) vKeys -= vRight;
+	LTVector vVel = g_pPlayerMgr->GetMoveMgr()->GetVelocity();
+	vVel.y = 0.0f;
+	float fSpeed = vVel.Mag();
+	// The keys set the way; without keys, the speed carries the player on.
+	LTVector vDir = vKeys.MagSqr() > 0.01f ? vKeys : (fSpeed > 60.0f ? vVel : LTVector(0.0f, 0.0f, 0.0f));
+	if (vDir.MagSqr() < 0.01f) return;
+	vDir.Normalize();
+	// A fall deeper than the longest drop of a walk, into a void or into a damage volume: no plan of the walks takes it.
+	const float kVoidDrop = 320.0f;
+	float fAhead = 40.0f + fSpeed * 0.2f;
+	if (HasFloorAhead(vDir, kVoidDrop, 40.0f) && HasFloorAhead(vDir, kVoidDrop, fAhead)) return;
+	static const int s_anMoves[4] = { COMMAND_ID_FORWARD, COMMAND_ID_REVERSE, COMMAND_ID_STRAFE_LEFT, COMMAND_ID_STRAFE_RIGHT };
+	for (int i = 0; i < 4; ++i) m_abHeld[s_anMoves[i]] = false;
+	// The opposite keys brake the player before the edge.
+	HoldDirection(-vDir);
+	m_nEdgeStops++;
+	if (Now() - m_fEdgeLog > 1.0f)
+	{
+		m_fEdgeLog = Now();
+		LTVector vPos, vDims;
+		GetPlayerPos(vPos, vDims);
+		Log(m_bGuardFight ? m_GuardCmd.sId : m_Current.sId, "info", Format("edge guard: no floor within %.0f under the way %.0f ahead of (%.0f %.0f %.0f), or a damage volume: the fight move stops (%d stops)",
+			kVoidDrop, fAhead, vPos.x, vPos.y - vDims.y, vPos.z, m_nEdgeStops));
+	}
 }
 
 void CTestBot::ApplyControls()

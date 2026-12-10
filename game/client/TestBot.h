@@ -580,6 +580,9 @@ class CTestBot
 
 		void	StartMove(Mover& move, const LTVector& vGoal, float fRadius, Mover::Mode eMode, bool bWalk, bool bFloorGoal);
 		void	UpdateJumpLimits();
+		// In a fight, the moves of the dodges, the strafes, the chases and the back-offs stop before a void, a fall deeper
+		// than 320 or a damage volume: the keys brake the player.
+		void	GuardFightEdge();
 		// A straight walk without a plan: a gap ahead, and a floor on the far side in the reach of the jump at this speed.
 		bool	StraightGapJump(const LTVector& vPos, float fFeet, const LTVector& vDims, LTVector vDir, float fDist, float fSpeed) const;
 		// A planned jump that the speed of the player does not clear, by the jump model: the text for the log, or empty.
@@ -673,6 +676,8 @@ class CTestBot
 		float		m_fMaxGap;		// the longest jump over a gap: the planner jumps it
 		bool		m_bClimbAuto;	// the climb and the gap come from the jump model of the player, not from a script
 		bool		m_bGapAuto;
+		int			m_nEdgeStops;	// the fight moves that the edge guard stopped
+		float		m_fEdgeLog;
 		bool		m_bRun;			// "speed run": the player runs, whatever the "Always run" option
 		bool		m_bCrouch;		// "speed crouch": the player walks crouched, with the lowest footstep volume
 		bool		m_bSneak;		// "sneak on": a walk waits while an AI would see the next part of the path
