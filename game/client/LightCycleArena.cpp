@@ -1688,9 +1688,11 @@ namespace
 	const float	kOpenFarValue	= 250.0f;
 	// Up to kOpenWideValue for the free part within kOpenWide: a plan that ends in the open middle of the arena scores more
 	// than a plan that ends in a corridor or a corner, where the next seconds need more turns. The part counts only the
-	// cells of the search window (a box that crosses the window edge is not closed there).
+	// cells of the search window (a box that crosses the window edge is not closed there). A part of kOpenWideFull or more
+	// gets the full value: in an open arena the term does not pull the cycle to the exact middle (that makes loops).
 	const int	kOpenWide		= 96;
 	const float	kOpenWideValue	= 300.0f;
+	const float	kOpenWideFull	= 0.75f;
 	// A living plan whose ride after its end (PlanRide) is kRideShort shorter than the ride of another living move loses
 	// up to kRideCutCost: the own lanes of the next seconds close the region.
 	const float	kRideShort		= 2.0f;
@@ -2699,7 +2701,7 @@ bool CLightCycleArena::SimulatePlan(std::vector<SimCycle>& aSim, int nMove, int 
 	const float fOpenNear = OpenPart(bot.x, bot.z, kOpenNear), fOpenFar = OpenPart(bot.x, bot.z, kOpenFar);
 	plan.fOpen = 0.5f * (fOpenNear + fOpenFar);
 	plan.fScore = plan.fSpace + plan.fKillValue + fPowerup + plan.fAddValue + fChase - (plan.bShieldSpent ? kShieldSpend : 0.0f)
-		+ kOpenNearValue * fOpenNear + kOpenFarValue * fOpenFar + kOpenWideValue * OpenPart(bot.x, bot.z, kOpenWide, true)
+		+ kOpenNearValue * fOpenNear + kOpenFarValue * fOpenFar + kOpenWideValue * LTMIN(1.0f, OpenPart(bot.x, bot.z, kOpenWide, true) / kOpenWideFull)
 		- kTurnCost * (float)nTurns - kNearCost * fNear
 		- LTMIN(fRunCost, kRunCostMax) - fEdge + (nFirstSide != 0 && m_nRunDir != 0 && nFirstSide != m_nRunDir ? kOtherSideBonus : 0.0f);
 	return true;
