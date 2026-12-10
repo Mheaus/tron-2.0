@@ -87,6 +87,28 @@ namespace
 		return !g_pLTServer->IntersectSegment(&query, &info);
 	}
 
+	HOBJECT s_hSightSkip = LTNULL;
+
+	bool SightFilterWithoutPlayer(HOBJECT hObj, void* pUserData)
+	{
+		return hObj != s_hSightSkip && CAI::DefaultFilterFn(hObj, pUserData);
+	}
+
+	// CScanner::CanSeePos with the player removed from the line: the body of the player at the point must not block the test.
+	bool FinderSeesPoint(CScanner* pFinder, const LTVector& vPoint, HOBJECT hPlayer)
+	{
+		s_hSightSkip = hPlayer;
+		const bool bSees = pFinder->CanSeePos(SightFilterWithoutPlayer, vPoint) != LTFALSE;
+		s_hSightSkip = LTNULL;
+		return bSees;
+	}
+
+	// The point of a Finder shot: 0.66 of the half height above the centre of the target (retail Finder::Fire).
+	bool FinderShotClear(const LTVector& vFinder, const LTVector& vCentre, float fHalfHeight, HOBJECT hFinder)
+	{
+		return ClearLine(vFinder, LTVector(vCentre.x, vCentre.y + 0.66f * fHalfHeight, vCentre.z), hFinder);
+	}
+
 	bool IsVisible(HOBJECT hObj)
 	{
 		uint32 dwFlags = 0;
@@ -249,11 +271,13 @@ std::string TestBotThreats::Describe(CPlayerObj* pPlayer, float fRadius, const L
 		// A Finder hits from its VisualRange, up to 6000 in m03-01 (Finder07, Finder08): the fight radius of the client chooses.
 		if (vPos.Dist(vPlayer) > LTMAX(fRadius, 6000.0f)) continue;
 		CDestructible* pDamage = pFinder->GetDestructible();
-		// The last field: the Finder would see the view point (default: the player) now, with the retail sight test.
+		// The last field: the Finder would see the view point (default: the player) now, with the retail sight test, and its shot would reach it.
 		const LTVector vView = pViewFrom ? *pViewFrom : vPlayer;
+		LTVector vPlayerDims;
+		g_pPhysicsLT->GetObjectDims(pPlayer->m_hObject, &vPlayerDims);
 		CScanner* pScanner = (CScanner*)pFinder;
 		const bool bWatches = vPos.Dist(vView) < pScanner->GetSenseDistance(kSense_SeeEnemy) && ClearLine(vPos, vView, aObjects[i]) &&
-			pScanner->CanSeePos(CAI::DefaultFilterFn, vView) != LTFALSE;
+			FinderSeesPoint(pScanner, vView, pPlayer->m_hObject) && FinderShotClear(vPos, vView, vPlayerDims.y, aObjects[i]);
 		AppendF(s, "F %s %.0f %.0f %.0f %d %.0f %.0f %d\n", NameOf(aObjects[i]).c_str(), vPos.x, vPos.y, vPos.z, ClearLine(vPos, vPlayer, pPlayer->m_hObject) ? 1 : 0,
 			pDamage ? pDamage->GetHitPoints() : -1.0f, pDamage ? pDamage->GetMaxHitPoints() : -1.0f, bWatches ? 1 : 0);
 	}
@@ -571,8 +595,9 @@ std::string TestBotThreats::DescribeSeen(CPlayerObj* pPlayer, const LTVector& vF
 		for (int n = 0; n < 3; ++n)
 		{
 			if (vPos.Dist(aPoints[n]) >= fRange || !ClearLine(vPos, aPoints[n], aObjects[i])) continue;
-			bool bInView = pFinder->CanSeePos(CAI::DefaultFilterFn, aPoints[n]) != LTFALSE;
-			AppendF(s, " %s%s:%.0f", bInView ? "" : "~", NameOf(aObjects[i]).c_str(), vPos.Dist(aPoints[n]));
+			bool bInView = FinderSeesPoint(pFinder, aPoints[n], pPlayer->m_hObject);
+			const bool bShot = FinderShotClear(vPos, aPoints[1], vDims.y, aObjects[i]);
+			AppendF(s, " %s%s%s:%.0f", bInView ? "" : "~", bShot ? "" : "!", NameOf(aObjects[i]).c_str(), vPos.Dist(aPoints[n]));
 			break;
 		}
 	}
