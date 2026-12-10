@@ -112,7 +112,10 @@ class CLightCycleClientMgr
 			int			nWall;		// the index of its trail in aWalls, or -1
 			uint8		nColorId;
 		};
-		void	GetArenaInfo(std::vector<ArenaCycle>& aCycles, std::vector< std::vector<LTVector> >& aWalls) const;
+		// paWallOwner: the cyclist id of each wall (its trail, or a loose wall that it owns), -1 for none. paWallSensed: the AI sensors
+		// see the wall (CLightCycleMgr::GetSensedPiece: one piece for each cyclist, the oldest; no wall without an owner).
+		void	GetArenaInfo(std::vector<ArenaCycle>& aCycles, std::vector< std::vector<LTVector> >& aWalls, std::vector<int>* paWallOwner = LTNULL,
+			std::vector<char>* paWallSensed = LTNULL) const;
 		struct ArenaPowerup
 		{
 			LTVector	vPos;
@@ -151,6 +154,8 @@ class CLightCycleClientMgr
 			// LCI_REZ_IN: the IntroFX of the colour. At its end the client sends LCI_REZ_IN_DONE.
 			CLIENTFX_LINK		IntroFX;
 			bool				bRezIn;
+			// The order of the trail in the pieces of all cyclists, as the server keeps it: a cut and a new trail take a new number.
+			uint32				nTrailPiece;
 		};
 
 		Cyclist*	FindCyclist(HOBJECT hObj);
@@ -270,6 +275,10 @@ class CLightCycleClientMgr
 		};
 		std::vector<ClientMissile*>	m_Missiles;
 		CLightCycleLooseWalls		m_LooseWalls;
+		uint32						m_nNextPiece;
+		// A new trail of the cyclist: a new piece, and its loose walls have no owner (retail 0x100baef0).
+		void		NewTrailPiece(Cyclist& cyclist);
+		void		SeverOwned(Cyclist& cyclist, const std::vector<LTVector>& cut);
 		bool					m_bDebug;
 		CLightCycleAutopilot	m_Autopilot;
 };
