@@ -110,6 +110,9 @@ namespace
 			CCharacter* pChar = *ppChar;
 			if (!pChar || pChar->IsDead() || !IsAI(pChar->m_hObject)) continue;
 			if (GetRelativeAlignment(pPlayer->GetRelationSet(), pChar->GetRelationData()) != BAD) continue;
+			// Byte in m02-04 has the Zealot alignment, so the Z-Lots leave him alone, but no goal: he is not an enemy.
+			CAIGoalMgr* pGoals = ((CAI*)pChar)->GetGoalMgr();
+			if (pGoals && pGoals->BeginGoals() == pGoals->EndGoals()) continue;
 			LTVector vPos;
 			g_pLTServer->GetObjectPos(pChar->m_hObject, &vPos);
 			if (fRadius > 0.0f && vPos.Dist(vPlayer) > fRadius) continue;

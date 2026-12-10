@@ -5298,6 +5298,8 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 			if (m_Fight.aEnemies[t].vPos.Dist(vChar) < 96.0f && (!pThreat || m_Fight.aEnemies[t].vPos.Dist(vChar) < pThreat->vPos.Dist(vChar))) pThreat = &m_Fight.aEnemies[t];
 		}
 		if (pThreat && pThreat->bStuckBlock) continue;
+		// The server lists the hostile AIs within 3000 that have goals. Byte in m02-04 is BAD on the client too, but not an enemy.
+		if (!pThreat && (!m_Fight.bThreatAnswer || vChar.Dist(vPos) < 2800.0f)) continue;
 		float fScore = 1000.0f / (fDist + 100.0f);
 		if (pThreat)
 		{
