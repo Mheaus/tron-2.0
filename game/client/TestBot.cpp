@@ -5114,6 +5114,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		m_Fight.bDiscAway = false;
 		m_Fight.nImpactsAtPress = 0;
 		m_Fight.fLastRecall = -100.0f;
+		m_Fight.fShotDist = -1.0f;
 		m_Fight.nRecalls = 0;
 		m_Fight.fDamageDealt = m_Fight.fHealthLost = m_Fight.fReleaseSum = m_Fight.fAimErrorSum = 0.0f;
 		m_Fight.nLastHealthPoints = g_pPlayerStats->GetHealth();
@@ -5199,8 +5200,10 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		// DeflectTotalTime), or after a miss. Without the disc in the hand the player cannot block.
 		if (bAway && !m_bClassic && fNow - m_Fight.fLastShot > 0.3f && fNow - m_Fight.fLastRecall > 0.3f)
 		{
+			// A Finder target has no hTarget: the distance at the press times its flight.
 			float fFlight = 1.2f;
-			if (m_Fight.hTarget)
+			if (m_Fight.fShotDist > 0.0f) fFlight = 0.8f + m_Fight.fShotDist / kPlayerDiscSpeed;
+			else if (m_Fight.hTarget)
 			{
 				LTVector vTargetPos;
 				g_pLTClient->GetObjectPos(m_Fight.hTarget, &vTargetPos);
@@ -5390,8 +5393,8 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 			m_Fight.mapLogged["shoot " + fi.sName] = true;
 			Log(cmd.sId, "info", Format("shoot the Finder %s (hitscan), health %.0f", fi.sName.c_str(), fi.fHealth));
 		}
-		float fRelease = m_Fight.nReleases > 0 ? m_Fight.fReleaseSum / (float)m_Fight.nReleases : 0.3f;
-		vBestAim = fi.vPos + fi.vVel * (fi.vPos.Dist(vEye) / kPlayerDiscSpeed + fRelease);
+		// A Finder pauses its key framer when it senses the player (Finder::Update): no lead, the last report can still move.
+		vBestAim = fi.vPos;
 		bRezzerTarget = bFinderTarget = true;
 		break;
 	}
@@ -6025,6 +6028,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 					m_Fight.fLastShot = fNow;
 					m_Fight.fPressTime = fNow;
 					m_Fight.nImpactsAtPress = DiscImpacts();
+					m_Fight.fShotDist = vBestAim.Dist(vEye);
 					m_Fight.nShots++;
 					if (m_Fight.mapHeadAim.count(m_Fight.hTarget) && m_Fight.mapHeadAim[m_Fight.hTarget]) m_Fight.nHeadShots++;
 					if (bFinderTarget) m_Fight.nFinderShots++;

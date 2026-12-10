@@ -309,6 +309,7 @@ class CTestBot
 			bool		bDiscAway;
 			int			nImpactsAtPress;	// the disc impacts on the server at the last press
 			float		fLastRecall;
+			float		fShotDist;		// the distance to the aim point at the last press
 			int			nRecalls;
 			float		fApproachUntil;
 			float		fLastWait;
