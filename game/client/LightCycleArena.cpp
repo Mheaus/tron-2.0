@@ -1493,11 +1493,17 @@ bool CLightCycleArena::Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, floa
 			snprintf(sz, sizeof(sz), "\"fp\":[%d,%d,%d,%d],\"ru\":[%d,%d,%d],", m_nFineLower, m_aFineEnd[0], m_aFineEnd[1], m_aFineEnd[2],
 				search.nRawMove, search.nBackPlans, (int)search.bMargin);
 			sSearch += sz;
-			sSearch += "\"pr\":[";
-			for (int i = 0; i < search.nPredict; ++i)
+			sSearch += "\"pp\":[";
+			for (int t = 0; t < 3; ++t)
 			{
-				snprintf(sz, sizeof(sz), "%s[%.0f,%.0f,%.0f,%.0f]", i ? "," : "", search.aPredict[i][0], search.aPredict[i][1], search.aPredict[i][2], search.aPredict[i][3]);
-				sSearch += sz;
+				sSearch += t ? ",[" : "[";
+				for (int i = 0; i < search.pred.n[t]; ++i)
+				{
+					const float* p = search.pred.a[t][i];
+					snprintf(sz, sizeof(sz), "%s[%.0f,%.0f,%.0f,%.0f,%.0f,%.0f]", i ? "," : "", p[0], p[1], p[2], p[3], p[4], p[5]);
+					sSearch += sz;
+				}
+				sSearch += "]";
 			}
 			sSearch += "]}";
 		}
@@ -1584,7 +1590,7 @@ namespace
 	const float	kSimStep		= 0.02f;
 	const int	kSimSteps		= 80;		// 1.6 s
 	const int	kTurnSteps[]	= { 5, 10, 17, 25, 35, 47, 62 };	// the times of the second turn, in steps
-	const float	kPredictTime	= 0.5f;
+	const int	kPredictSteps[3]	= { 25, 50, 80 };	// 0.5, 1 and 1.6 s
 	// The retail rider AI (AILightCycle::Decide): its half length from the animation dims, a think each server frame,
 	// the turn gate at the Normal difficulty, the side and far sensors of LightCycles.txt.
 	const float	kRiderHalfLength	= 76.6f;
@@ -2298,7 +2304,7 @@ int CLightCycleArena::FinePocket(const std::vector<SimCycle>& aSim)
 }
 
 bool CLightCycleArena::SimulatePlan(std::vector<SimCycle>& aSim, int nMove, int nTurnStep, int nSecondMove, const float aFront[3], PlanResult& plan,
-	float aPredict[8][4], int& nPredict)
+	PredictSet& pred)
 {
 	SimCycle& bot = aSim[0];
 	int nTurns = 0;
@@ -2319,10 +2325,9 @@ bool CLightCycleArena::SimulatePlan(std::vector<SimCycle>& aSim, int nMove, int 
 	bool aTaken[16];
 	const int nPowerups = LTMIN((int)m_aSimPowerups.size(), 16);
 	for (int p = 0; p < nPowerups; ++p) aTaken[p] = false;
-	nPredict = 0;
+	pred.n[0] = pred.n[1] = pred.n[2] = 0;
 	m_nPlanPocket = -1;
 	m_bPlanSealable = false;
-	const int nPredictStep = (int)(kPredictTime / kSimStep + 0.5f);
 	bool aBeside[16];
 	for (size_t i = 1; i < aSim.size() && i < 16; ++i) aBeside[i] = !aSim[i].bDead && BodyTouch(bot, aSim[i], kBodyAcross);
 	const float fLeg1Limit = aFront[nMove] - 8.0f;
@@ -2615,23 +2620,19 @@ bool CLightCycleArena::SimulatePlan(std::vector<SimCycle>& aSim, int nMove, int 
 				break;
 			}
 		}
-		if (nStep + 1 == nPredictStep)
+		for (int t = 0; t < 3; ++t)
 		{
-			for (size_t i = 1; i < aSim.size() && nPredict < 8; ++i)
+			if (nStep + 1 != kPredictSteps[t]) continue;
+			for (size_t i = 0; i < aSim.size() && pred.n[t] < 8; ++i)
 			{
-				aPredict[nPredict][0] = (float)aSim[i].nId;
-				aPredict[nPredict][1] = aSim[i].x;
-				aPredict[nPredict][2] = aSim[i].z;
-				aPredict[nPredict][3] = aSim[i].fSpeed;
-				++nPredict;
-			}
-			if (nPredict < 8)
-			{
-				aPredict[nPredict][0] = -1.0f;
-				aPredict[nPredict][1] = bot.x;
-				aPredict[nPredict][2] = bot.z;
-				aPredict[nPredict][3] = bot.fSpeed;
-				++nPredict;
+				const SimCycle& c = aSim[(i + 1) % aSim.size()];
+				float* p = pred.a[t][pred.n[t]++];
+				p[0] = (float)c.nId;
+				p[1] = c.x;
+				p[2] = c.z;
+				p[3] = c.fSpeed;
+				p[4] = (float)c.nHeading;
+				p[5] = c.bDead ? 1.0f : 0.0f;
 			}
 		}
 	}
@@ -3173,7 +3174,7 @@ void CLightCycleArena::Search(std::vector<SimCycle>& aStart, const float aFront[
 	result.nMove = 0;
 	result.nTurnStep = -1;
 	result.nSecondMove = 0;
-	result.nPredict = 0;
+	result.pred.n[0] = result.pred.n[1] = result.pred.n[2] = 0;
 	result.nPocket = -1;
 	result.bSealable = false;
 	result.fKillValue = 0.0f;
@@ -3212,8 +3213,7 @@ void CLightCycleArena::Search(std::vector<SimCycle>& aStart, const float aFront[
 		PlanResult	plan;
 		int		nPocket;
 		bool	bSealable;
-		int		nPredict;
-		float	aPredict[8][4];
+		PredictSet	pred;
 	};
 	std::vector<Candidate> aCand;
 	aCand.reserve(48);
@@ -3223,7 +3223,7 @@ void CLightCycleArena::Search(std::vector<SimCycle>& aStart, const float aFront[
 	{
 		Candidate t = c;
 		aSim = aStart;
-		SimulatePlan(aSim, t.nMove, t.nTurnStep, t.nSecond, aFront, t.plan, t.aPredict, t.nPredict);
+		SimulatePlan(aSim, t.nMove, t.nTurnStep, t.nSecond, aFront, t.plan, t.pred);
 		return t.plan;
 	};
 	for (int m = 0; m < 3; ++m)
@@ -3292,7 +3292,7 @@ void CLightCycleArena::Search(std::vector<SimCycle>& aStart, const float aFront[
 	{
 		Candidate& cand = aCand[i];
 		aSim = aStart;
-		SimulatePlan(aSim, cand.nMove, cand.nTurnStep, cand.nSecond, aFront, cand.plan, cand.aPredict, cand.nPredict);
+		SimulatePlan(aSim, cand.nMove, cand.nTurnStep, cand.nSecond, aFront, cand.plan, cand.pred);
 		cand.nPocket = m_nPlanPocket;
 		cand.bSealable = m_bPlanSealable;
 		if (cand.bCommit && cand.plan.nKillRider >= 0) cand.plan.fScore += kCommitBonus;
@@ -3324,9 +3324,8 @@ void CLightCycleArena::Search(std::vector<SimCycle>& aStart, const float aFront[
 				aSim[i].fZoneAdd *= 1.0f + kVariantSpeed * (float)s;
 			}
 			PlanResult p;
-			float aPredict[8][4];
-			int nPredict;
-			SimulatePlan(aSim, cand.nMove, cand.nTurnStep, cand.nSecond, aFront, p, aPredict, nPredict);
+			PredictSet pred;
+			SimulatePlan(aSim, cand.nMove, cand.nTurnStep, cand.nSecond, aFront, p, pred);
 			++result.nPlans;
 			if (p.fDeath >= 0.0f) fWorst = LTMIN(fWorst, p.fScore);
 			fKill += p.fKillValue;
@@ -3337,9 +3336,8 @@ void CLightCycleArena::Search(std::vector<SimCycle>& aStart, const float aFront[
 		{
 			aSim = aStart;
 			PlanResult p;
-			float aPredict[8][4];
-			int nPredict;
-			SimulatePlan(aSim, cand.nMove, cand.nTurnStep + kLateSteps, cand.nSecond, aFront, p, aPredict, nPredict);
+			PredictSet pred;
+			SimulatePlan(aSim, cand.nMove, cand.nTurnStep + kLateSteps, cand.nSecond, aFront, p, pred);
 			++result.nPlans;
 			if (p.fDeath >= 0.0f) fWorst = LTMIN(fWorst, p.fScore);
 		}
@@ -3556,7 +3554,7 @@ void CLightCycleArena::Search(std::vector<SimCycle>& aStart, const float aFront[
 			aSim = aStart;
 			aSim[0].fBase = m_fTurboMax;
 			aSim[0].fRecover = m_fTurboAccel;
-			SimulatePlan(aSim, cand.nMove, cand.nTurnStep, cand.nSecond, aFront, cand.plan, cand.aPredict, cand.nPredict);
+			SimulatePlan(aSim, cand.nMove, cand.nTurnStep, cand.nSecond, aFront, cand.plan, cand.pred);
 			cand.nPocket = m_nPlanPocket;
 			cand.bSealable = m_bPlanSealable;
 			cand.nKillRuns = -1;
@@ -3607,7 +3605,7 @@ void CLightCycleArena::Search(std::vector<SimCycle>& aStart, const float aFront[
 			const int nShotHeading = cand.nMove == 0 ? aStart[0].nHeading : (cand.nMove == 1 ? aStart[0].nHeading + 1 : aStart[0].nHeading + 3) & 3;
 			m_simMissile.nHeading = nShotHeading;
 			m_aCuts.clear();
-			SimulatePlan(aSim, cand.nMove, cand.nTurnStep, cand.nSecond, aFront, cand.plan, cand.aPredict, cand.nPredict);
+			SimulatePlan(aSim, cand.nMove, cand.nTurnStep, cand.nSecond, aFront, cand.plan, cand.pred);
 			const bool bCut = !m_aCuts.empty();
 			m_simMissile.bOn = false;
 			m_aCuts.clear();
@@ -3652,8 +3650,7 @@ void CLightCycleArena::Search(std::vector<SimCycle>& aStart, const float aFront[
 		result.fKillTime = cand.plan.fKillTime;
 		result.fKillValue = cand.plan.fKillValue;
 		result.fKillChance = cand.nKillRuns >= 0 ? (float)cand.nKillRuns / 3.0f : (cand.plan.fKillValue > 0.0f ? 1.0f : 0.0f);
-		result.nPredict = cand.nPredict;
-		memcpy(result.aPredict, cand.aPredict, sizeof(result.aPredict));
+		result.pred = cand.pred;
 	}
 	// A turn soon after the last one waits while the straight move lives.
 	if (!bTurnOk && result.nMove != 0 && result.aDeath[0] < 0.0f && result.aScore[0] > -1.0e8f) result.nMove = 0;

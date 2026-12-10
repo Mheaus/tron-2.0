@@ -179,6 +179,12 @@ class CLightCycleArena
 		static float	CruiseSpeed(const SimCycle& c);
 		// A touch of the local cycle and the body box of a rider in the plans, with fAcrossBox across the rider.
 		static bool	BodyTouch(const SimCycle& bot, const SimCycle& r, float fAcrossBox);
+		// The cycles of a plan at the times of kPredictSteps: rider id (-1: the local cycle), x, z, speed, heading, crashed (1).
+		struct PredictSet
+		{
+			int		n[3];
+			float	a[3][8][6];
+		};
 		struct SearchResult
 		{
 			bool	bDone;
@@ -189,7 +195,7 @@ class CLightCycleArena
 			int		nSecondMove;
 			int		nPlans;
 			float	fMs;
-			float	aPredict[8][4];	// rider id, x, z, speed after kPredictTime on the best plan
+			PredictSet	pred;		// the cycles of the best plan
 			int		nPocket;		// the pocket cells at the end of the best plan (-1: no pocket)
 			float	fKillValue;		// the kill value of the best plan after the variants, and its kill chance
 			float	fKillChance;
@@ -206,7 +212,6 @@ class CLightCycleArena
 			const char*	szMissileWhy;
 			int		nMissileHeading;	// the heading of the shot: after the first turn of the plan if it turns
 			bool	bSealable;
-			int		nPredict;
 			bool	bHug;			// the best plan is a hug plan with its turn in the horizon (fTurnAt)
 			bool	bRoute;			// each plan crashes, and the move is the first move of the route out (RouteOut)
 			bool	bRide;			// each plan crashes, and the move has the longest ride (RideOut)
@@ -297,7 +302,7 @@ class CLightCycleArena
 			float	fEdge;		// the cost of an end near a world wall
 			float	fOpen;		// the free part of the cells around the end (OpenPart)
 		};
-		bool	SimulatePlan(std::vector<SimCycle>& aSim, int nMove, int nTurnStep, int nSecondMove, const float aFront[3], PlanResult& plan, float aPredict[8][4], int& nPredict);
+		bool	SimulatePlan(std::vector<SimCycle>& aSim, int nMove, int nTurnStep, int nSecondMove, const float aFront[3], PlanResult& plan, PredictSet& pred);
 		float	ScoreEnd(const std::vector<SimCycle>& aSim, int& nPocket, bool& bSealable);
 		// The cells of kRouteCell that the plan end reaches past the trails and the plan paths, or -1 if the region is open
 		// (it reaches the window edge or kFineTime of ride). The 128-unit cells do not see a pocket in a maze of narrow lanes.
