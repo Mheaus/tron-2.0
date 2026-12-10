@@ -253,7 +253,8 @@ the disc, the bot starts the guard fight against it (log: `<AI> at <distance> hu
 the health items as a guard fight does. With `guard on`, the guard starts the fights, and the retreat below works in both cases.
 
 The bot keeps the last 64 spots on its way where it took no hit for 3 s (48 apart, on the ground, out of fights). It
-leaves the line of fire to the newest of these spots that is 300 to 1500 away, at most once in 20 s. The health must be
+leaves the line of fire to the newest of these spots that is 300 to 1500 away and not higher than the climb above the
+feet (a ledge that the player dropped from), at most once in 20 s. The health must be
 under 50 %, and one of these must be true:
 
 - the damager hurts the player outside a fight, or
@@ -262,7 +263,7 @@ under 50 %, and one of these must be true:
 
 A load or a change of world clears the trail of spots.
 
-The retreat is a `goto` with id `<id>r` and a timeout of 15 s (log: `out of the line of fire of <damager>`). After
+The retreat is a `goto` with id `<id>r` and a timeout of 3 s plus the way at 120 a second (15 s at most) (log: `out of the line of fire of <damager>`). After
 it, the walk starts again. A script can still give orders: `react off` stops the reaction, and `fight` and `guard`
 work as before. m03-01 save 94, the wait under the Finders of the archive (`bfin04`, `bfin05`, damage type 54
 `FinderWeapon`): with `react off` the player dies in 39 s; with `react on` the fight lands no hit, the bot leaves

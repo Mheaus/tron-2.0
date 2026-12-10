@@ -602,8 +602,10 @@ bool CTestBot::StartReactRetreat(const std::string& sDamager)
 	GetPlayerPos(vPos, vDims);
 	// The spot where the hits came was quiet for a time too, before the damager saw the player: go back to the newest safe
 	// spot that is far enough from it.
+	// A spot above the climb is often the ledge that the player dropped from: the walk cannot go back up.
+	float fFeet = vPos.y - vDims.y;
 	int nSafe = (int)m_aSafe.size() - 1;
-	while (nSafe >= 0 && FlatDist(vPos, m_aSafe[nSafe]) < kRetreatMin) --nSafe;
+	while (nSafe >= 0 && (FlatDist(vPos, m_aSafe[nSafe]) < kRetreatMin || m_aSafe[nSafe].y > fFeet + m_fMaxClimb)) --nSafe;
 	if (nSafe < 0 || FlatDist(vPos, m_aSafe[nSafe]) > 1500.0f) return false;
 	m_vSafe = m_aSafe[nSafe];
 	float fDist = FlatDist(vPos, m_vSafe);
@@ -615,9 +617,11 @@ bool CTestBot::StartReactRetreat(const std::string& sDamager)
 	m_ReactCmd.aArgs.push_back(Format("%.0f", m_vSafe.y));
 	m_ReactCmd.aArgs.push_back(Format("%.0f", m_vSafe.z));
 	m_ReactCmd.aArgs.push_back("32");
+	// The walk under fire must not stand still: 3 s more than the way at the walk speed.
+	float fTimeout = LTMIN(15.0f, 3.0f + fDist / 120.0f);
 	m_ReactCmd.aArgs.push_back("timeout");
-	m_ReactCmd.aArgs.push_back("15");
-	m_ReactCmd.sLine = Format("goto %.0f %.0f %.0f 32 timeout 15", m_vSafe.x, m_vSafe.y, m_vSafe.z);
+	m_ReactCmd.aArgs.push_back(Format("%.0f", fTimeout));
+	m_ReactCmd.sLine = Format("goto %.0f %.0f %.0f 32 timeout %.0f", m_vSafe.x, m_vSafe.y, m_vSafe.z, fTimeout);
 	uint32 nLastActionTotal = m_nLastActionTotal;
 	size_t nLastStartMsgs = m_nLastStartMsgs;
 	StartCommand(m_ReactCmd);
