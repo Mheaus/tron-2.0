@@ -70,7 +70,7 @@ class CLightCycleArena
 		// 0 none) and the point where state 3 last saw the trail of the player; the view of LookAtPlayer: in sight, the view
 		// point and its distance (the local cycle, or the point that blocks the line), the point of the last sighting and
 		// whether the rider can see it.
-		enum { kRider_Ride = 0, kRider_Chase = 1, kRider_TurnToSide = 2, kRider_Alongside = 3 };
+		enum { kRider_Ride = 0, kRider_Chase = 1, kRider_TurnToSide = 2, kRider_Alongside = 3, kRider_Powerup = 4 };
 		// The cause of a crash in the plans. Only the first three are kills of the local cycle.
 		enum { kKill_None = 0, kKill_BotTrail = 1, kKill_BotBody = 2, kKill_Missile = 3, kKill_OtherTrail = 4, kKill_RiderBody = 5, kKill_Box = 6 };
 		static bool	BotKill(int nCause) { return nCause >= kKill_BotTrail && nCause <= kKill_Missile; }
@@ -84,6 +84,12 @@ class CLightCycleArena
 			bool	bSeenOnce;
 			float	fViewX, fViewZ, fViewDist;
 			float	fSeenX, fSeenZ;
+			// State 4: the points of the ride to a powerup (the point of the line level with it, then the powerup), and the
+			// powerup. bHeld: the rider holds a powerup and looks for none.
+			int		nPath;
+			float	aPath[2][2];
+			float	fGoalX, fGoalZ;
+			bool	bHeld;
 		};
 
 		struct Rider
@@ -102,6 +108,8 @@ class CLightCycleArena
 			float		fZoneAdd;
 			float		fNormal;	// the speed without the zone add
 			float		fZoneUp, fZoneDown;
+			// The client saw the rider take a powerup: it holds one up to this time (the retail hold time of most types).
+			float		fHeldUntil;
 		};
 
 		int		CellAt(float x, float z) const;
@@ -313,6 +321,10 @@ class CLightCycleArena
 		// The sensor rule of RiderThink alone: a side ray or the front rays that start in a box crash the rider.
 		bool	SensorCrash(const SimCycle& r, const std::vector<SimCycle>& aSim) const;
 		int		FreeSides(const SimCycle& r, const std::vector<SimCycle>& aSim) const;
+		// AILightCycle::SeekPowerup on the heading nHeading: start state 4 to the nearest shown powerup.
+		void	RiderSeek(SimCycle& r, int nHeading, const SimCycle& bot, const std::vector<SimCycle>& aSim) const;
+		// The rules of AILightCycle::Decide. bDecided: the turn gate let the rider decide.
+		int		RiderDecide(SimCycle& r, const SimCycle& bot, const std::vector<SimCycle>& aSim, bool bSight, float fDt, bool& bDecided) const;
 		int		RiderThink(SimCycle& r, const SimCycle& bot, const std::vector<SimCycle>& aSim, bool bSight, float fDt) const;
 		static void	TurnCycle(SimCycle& c, int nHeading);
 		// The wall rate of a cycle: CLightCycleSpeed::WallRate of the gap between its side and the nearest trail beside it.
@@ -488,6 +500,10 @@ class CLightCycleArena
 			float	fValue;
 		};
 		std::vector<SimPowerup>	m_aSimPowerups;	// the shown powerups that the local cycle wants now
+		// All shown powerups for the riders (state 4), the ones that a cycle takes in the plan, and the last list for the pickups.
+		std::vector<SimPowerup>	m_aRiderPowerups;
+		mutable std::vector<char>	m_aRiderTaken;
+		std::vector<LTVector>	m_aLastShown;
 		int		m_nPlanPowerup;	// the powerup of the last chosen plan, for the log
 		std::vector<int>	m_aSegStart;	// the segments of cell c: m_aSegList[m_aSegStart[c] .. m_aSegStart[c + 1]]
 		std::vector<int>	m_aSegList;

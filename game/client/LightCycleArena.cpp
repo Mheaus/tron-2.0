@@ -55,6 +55,8 @@ namespace
 	const int	kRunTurns		= 2;
 	const int	kPocketCells	= 1500;
 	const float	kSealTime		= 2.0f;
+	const float	kRiderPickReach	= 97.0f + 19.0f;
+	const float	kRiderHoldTime	= 15.0f;		// the retail hold time of most powerup types (0x102d279c)
 	const float	kPowerupReach	= 2.5f;		// seconds: the fight rides to a powerup that it reaches first in this time
 	const int	kPowerupCost	= 10;		// the way to a powerup can lose this part of the free space in own cells
 	const float	kNever			= 1.0e9f;
@@ -254,6 +256,9 @@ void CLightCycleArena::Reset()
 	m_simMissile.nVictim = -1;
 	m_aCuts.clear();
 	m_aSimPowerups.clear();
+	m_aRiderPowerups.clear();
+	m_aRiderTaken.clear();
+	m_aLastShown.clear();
 	m_nPlanPowerup = -1;
 	m_aSegStart.clear();
 	m_aSegList.clear();
@@ -891,6 +896,7 @@ bool CLightCycleArena::Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, floa
 			r.fNormal = 0.0f;
 			r.fZoneUp = 200.0f;
 			r.fZoneDown = 100.0f;
+			r.fHeldUntil = 0.0f;
 		}
 		float dt = fNow - r.fLastTime;
 		if (dt >= 0.05f)
@@ -1263,6 +1269,34 @@ bool CLightCycleArena::Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, floa
 				const SimPowerup pu = { aShown[p].vPos.x, aShown[p].vPos.z, nType, fValue };
 				m_aSimPowerups.push_back(pu);
 			}
+			// The riders see all shown powerups. A powerup that is gone near a rider: the rider holds it.
+			m_aRiderPowerups.clear();
+			for (size_t p = 0; p < aShown.size() && m_aRiderPowerups.size() < 16; ++p)
+			{
+				const SimPowerup pu = { aShown[p].vPos.x, aShown[p].vPos.z, aShown[p].nType, 0.0f };
+				m_aRiderPowerups.push_back(pu);
+			}
+			m_aRiderTaken.assign(m_aRiderPowerups.size(), 0);
+			for (size_t q = 0; q < m_aLastShown.size(); ++q)
+			{
+				bool bShown = false;
+				for (size_t p = 0; p < aShown.size() && !bShown; ++p) bShown = fabsf(aShown[p].vPos.x - m_aLastShown[q].x) + fabsf(aShown[p].vPos.z - m_aLastShown[q].z) < 1.0f;
+				if (bShown) continue;
+				int nTaker = -1;
+				float fNear = kRiderPickReach * 3.0f;
+				for (size_t i = 0; i < aCycles.size(); ++i)
+				{
+					const float f = fabsf(aCycles[i].vHead.x - m_aLastShown[q].x) + fabsf(aCycles[i].vHead.z - m_aLastShown[q].z);
+					if (f < fNear)
+					{
+						fNear = f;
+						nTaker = aCycles[i].bLocal ? -1 : (int)aCycles[i].nId;
+					}
+				}
+				if (nTaker >= 0) m_mapRiders[nTaker].fHeldUntil = fNow + kRiderHoldTime;
+			}
+			m_aLastShown.clear();
+			for (size_t p = 0; p < aShown.size(); ++p) m_aLastShown.push_back(aShown[p].vPos);
 		}
 		Segment seg = { vPos.x, vPos.z, vPos.x, vPos.z };
 		bot.aPath.push_back(seg);
@@ -1331,6 +1365,7 @@ bool CLightCycleArena::Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, floa
 				r.bOffGrid = c.bOffGrid;
 				g_pLTClient->CPrint("LTCYCLE arena: rider %d: %s the free grid at (%.0f, %.0f)", c.nId, c.bOffGrid ? "off" : "back on", c.x, c.z);
 			}
+			r.mind.bHeld = r.fHeldUntil > fNow;
 			TrackRiderView(r, c, bot, aNone);
 			Segment cs = { c.x, c.z, c.x, c.z };
 			c.aPath.push_back(cs);
@@ -1621,6 +1656,8 @@ namespace
 	// sighting by a 5 % chance each server frame (about kHomeDelay at 60 fps); state 3 rides kAlongLength past the trail.
 	const int	kSightSteps			= 10;
 	const float	kHomeDelay			= 0.25f;
+	const float	kPowerupOnLine		= 23.5f;	// retail 0x1028f3b0: a powerup this near to the line of the rider needs no corner
+	const float	kPowerupPlayerNear	= 300.0f;	// retail 0x10004137: no powerup ride with the player in sight this near
 	const float	kAlongLength		= 1.5f * 2.0f * 76.6f;
 	// The body boxes of CLightCycleMgr::TestBodies (rider half length x body half width; the player is 4 long),
 	// with a margin for the error of the model.
@@ -1660,7 +1697,6 @@ namespace
 	// A shield hit this near (Manhattan) to a rider head: the body of the rider is next.
 	const float	kShieldBodyGap	= 400.0f;
 	const float	kPickReach		= 97.0f + 4.0f - 6.0f;
-	const float	kRiderPickReach	= 97.0f + 19.0f;
 	// A plan that breaks a trail with the shield: the shield is one life.
 	const float	kShieldSpend	= 600.0f;
 	// The turbo is used for a plan that it makes this much better (a kill), or that lives when each plan without it crashes.
@@ -2353,6 +2389,84 @@ void CLightCycleArena::TurnCycle(SimCycle& c, int nHeading)
 
 int CLightCycleArena::RiderThink(SimCycle& r, const SimCycle& bot, const std::vector<SimCycle>& aSim, bool bSight, float fDt) const
 {
+	bool bDecided = false;
+	const int nTurn = RiderDecide(r, bot, aSim, bSight, fDt, bDecided);
+	if (nTurn == -2 || !bDecided) return nTurn;
+	// Retail end of the decision (0x10006dbf): a held powerup ends a powerup ride, else the rider looks for one. A new state
+	// ends the ride too (0x100072b0). The plans look only at the sight steps.
+	RiderMind& m = r.mind;
+	if (m.nState != kRider_Powerup || m.bHeld)
+	{
+		if (m.nState == kRider_Powerup) m.nState = kRider_Ride;
+		m.nPath = 0;
+	}
+	if (!m.bHeld && m.nState != kRider_Powerup && bSight) RiderSeek(r, nTurn >= 0 ? nTurn : r.nHeading, bot, aSim);
+	return nTurn;
+}
+
+void CLightCycleArena::RiderSeek(SimCycle& r, int nHeading, const SimCycle& bot, const std::vector<SimCycle>& aSim) const
+{
+	RiderMind& m = r.mind;
+	int nBest = -1;
+	float fBest = 0.0f;
+	for (size_t p = 0; p < m_aRiderPowerups.size(); ++p)
+	{
+		if (p < m_aRiderTaken.size() && m_aRiderTaken[p]) continue;
+		const float dx = m_aRiderPowerups[p].x - r.x, dz = m_aRiderPowerups[p].z - r.z, f = dx * dx + dz * dz;
+		if (nBest < 0 || f < fBest)
+		{
+			nBest = (int)p;
+			fBest = f;
+		}
+	}
+	if (nBest < 0) return;
+	const float px = m_aRiderPowerups[nBest].x, pz = m_aRiderPowerups[nBest].z;
+	// The nearest powerup only, if no other rider rides to it.
+	const auto Claims = [&](const RiderMind& o) { return o.nState == kRider_Powerup && fabsf(o.fGoalX - px) + fabsf(o.fGoalZ - pz) < 1.0f; };
+	if (aSim.empty())
+	{
+		for (std::map<int, Rider>::const_iterator it = m_mapRiders.begin(); it != m_mapRiders.end(); ++it)
+			if (it->first != r.nId && Claims(it->second.mind)) return;
+	}
+	for (size_t i = 1; i < aSim.size(); ++i)
+		if (aSim[i].nId != r.nId && !aSim[i].bDead && Claims(aSim[i].mind)) return;
+	const int h = nHeading & 3, nLeft = (h + 1) & 3, nRight = (h + 3) & 3;
+	const LTVector vMy = HeadingDir(h), vLeft = HeadingDir(nLeft);
+	if (Dot2(px - r.x, pz - r.z, vMy) <= 0.0f) return;
+	const float sx = r.x + vMy.x, sz = r.z + vMy.z;
+	if (!SightClear(sx, sz, px, pz, aSim)) return;
+	if (m.bSight)
+	{
+		if (m.fViewDist < kPowerupPlayerNear) return;
+		// The player rides across my path toward the side of the turn.
+		const bool bLeftV = Dot2(m.fViewX - r.x, m.fViewZ - r.z, vLeft) > 0.0f;
+		if (Dot2(m.fViewX - r.x, m.fViewZ - r.z, vMy) > 0.0f && ((bLeftV && bot.nHeading == nRight) || (!bLeftV && bot.nHeading == nLeft))) return;
+	}
+	float lx = r.x, lz = r.z;
+	if (vMy.x != 0.0f) lx = px;
+	else lz = pz;
+	if (fabsf(px - lx) + fabsf(pz - lz) < kPowerupOnLine)
+	{
+		m.nPath = 1;
+		m.aPath[0][0] = px;
+		m.aPath[0][1] = pz;
+	}
+	else if (SightClear(sx, sz, lx, lz, aSim) && SightClear(lx, lz, px, pz, aSim))
+	{
+		m.nPath = 2;
+		m.aPath[0][0] = lx;
+		m.aPath[0][1] = lz;
+		m.aPath[1][0] = px;
+		m.aPath[1][1] = pz;
+	}
+	else return;
+	m.fGoalX = px;
+	m.fGoalZ = pz;
+	m.nState = kRider_Powerup;
+}
+
+int CLightCycleArena::RiderDecide(SimCycle& r, const SimCycle& bot, const std::vector<SimCycle>& aSim, bool bSight, float fDt, bool& bDecided) const
+{
 	RiderMind& m = r.mind;
 	const int h = r.nHeading, nLeft = (h + 1) & 3, nRight = (h + 3) & 3, nBack = (h + 2) & 3;
 	const LTVector vMy = HeadingDir(h), vLeft = HeadingDir(nLeft), vBotDir = HeadingDir(bot.nHeading);
@@ -2401,6 +2515,7 @@ int CLightCycleArena::RiderThink(SimCycle& r, const SimCycle& bot, const std::ve
 	// The turn gate: a part of the half length since the last corner, unless the front is blocked.
 	const float fGate = m_fRiderGatePart * kRiderHalfLength;
 	if (!F && (r.x - r.fCornerX) * (r.x - r.fCornerX) + (r.z - r.fCornerZ) * (r.z - r.fCornerZ) < fGate * fGate) return -1;
+	bDecided = true;
 
 	const auto IsLeft = [&](float x, float z) { return Dot2(x - r.x, z - r.z, vLeft) > 0.0f; };
 	const auto IsAhead = [&](float x, float z) { return Dot2(x - r.x, z - r.z, vMy) > 0.0f; };
@@ -2514,6 +2629,50 @@ int CLightCycleArena::RiderThink(SimCycle& r, const SimCycle& bot, const std::ve
 			if (nDirS == nRight && SideFree(nRight, fNear)) return nRight;
 			if (nDirS == nLeft && SideFree(nLeft, fNear)) return nLeft;
 			return -1;
+		}
+
+		case kRider_Powerup:
+		{
+			// Retail state 4 (0x10006b5a): a blocked way ends the ride; at a point, turn toward the next one.
+			if (bSight)
+			{
+				bool bClear = m.nPath > 0;
+				float x0 = r.x + vMy.x, z0 = r.z + vMy.z;
+				for (int p = 0; p < m.nPath && bClear; ++p)
+				{
+					bClear = SightClear(x0, z0, m.aPath[p][0], m.aPath[p][1], aSim);
+					x0 = m.aPath[p][0];
+					z0 = m.aPath[p][1];
+				}
+				if (!bClear)
+				{
+					m.nState = kRider_Ride;
+					m.nPath = 0;
+					return -1;
+				}
+			}
+			if (m.nPath <= 0)
+			{
+				m.nState = kRider_Ride;
+				return -1;
+			}
+			// A plan step is longer than a retail think: the point is reached within the step. On the true state (fDt 0), the
+			// rider that already turned toward the powerup is past the point of its line.
+			const float fAlong = Dot2(m.aPath[0][0] - r.x, m.aPath[0][1] - r.z, vMy);
+			const float fAcross = fabsf(Dot2(m.aPath[0][0] - r.x, m.aPath[0][1] - r.z, vLeft));
+			bool bReached = fAcross < 2.0f * kPowerupOnLine && fAlong <= LTMAX(fMove, r.fSpeed * fDt);
+			if (!bReached && fDt <= 0.0f && m.nPath == 2 && HeadingTo(m.aPath[1][0], m.aPath[1][1]) == h)
+				bReached = Dot2(m.aPath[0][0] - r.x, m.aPath[0][1] - r.z, HeadingDir(h)) <= 0.0f;
+			if (!bReached) return -1;
+			m.aPath[0][0] = m.aPath[1][0];
+			m.aPath[0][1] = m.aPath[1][1];
+			if (--m.nPath <= 0)
+			{
+				m.nState = kRider_Ride;
+				return -1;
+			}
+			const int nDir = HeadingTo(m.aPath[0][0], m.aPath[0][1]);
+			return nDir == nLeft || nDir == nRight ? nDir : -1;
 		}
 
 		case kRider_TurnToSide:
@@ -2760,6 +2919,7 @@ bool CLightCycleArena::SimulatePlan(std::vector<SimCycle>& aSim, int nMove, int 
 	for (int p = 0; p < nPowerups; ++p) aTaken[p] = false;
 	pred.n[0] = pred.n[1] = pred.n[2] = 0;
 	pred.nDead = 0;
+	m_aRiderTaken.assign(m_aRiderPowerups.size(), 0);
 	m_nPlanPocket = -1;
 	m_bPlanSealable = false;
 	bool aBeside[16];
@@ -2923,6 +3083,20 @@ bool CLightCycleArena::SimulatePlan(std::vector<SimCycle>& aSim, int nMove, int 
 					r.nKillCause = kKill_RiderBody;
 					break;
 				}
+			}
+		}
+		// The powerups of the riders: a rider that takes one holds it.
+		for (size_t p = 0; p < m_aRiderTaken.size(); ++p)
+		{
+			if (m_aRiderTaken[p]) continue;
+			for (size_t i = 0; i < aSim.size(); ++i)
+			{
+				SimCycle& c = aSim[i];
+				const float fReach = i == 0 ? kPickReach : kRiderPickReach;
+				if (c.bDead || fabsf(c.x - m_aRiderPowerups[p].x) >= fReach || fabsf(c.z - m_aRiderPowerups[p].z) >= fReach) continue;
+				m_aRiderTaken[p] = 1;
+				if (i != 0) c.mind.bHeld = true;
+				break;
 			}
 		}
 		// The powerups: the first cycle whose box reaches one takes it.
