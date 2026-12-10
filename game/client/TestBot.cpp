@@ -4496,8 +4496,8 @@ std::string CTestBot::FirstTalker()
 }
 
 // True if a step in the direction keeps the player on a floor: no ledge, no pit, no new damage volume. It uses the floor rays
-// of the grid search, so the walk and the plan agree. A plain volume brush counts as the grid counts it: a pit of the
-// m02-04 kill volume UDead is a plain brush, and its server box does not hold all its parts.
+// of the grid search, so the walk and the plan agree. A plain volume brush counts as the grid counts it: the reformat wall
+// UDead of m02-04 is a plain brush.
 bool CTestBot::HasFloorAhead(const LTVector& vDir, float fDrop, float fAhead) const
 {
 	LTVector vPos, vDims;
