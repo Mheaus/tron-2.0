@@ -13,7 +13,7 @@
 namespace
 {
 	const float kCell		= 32.0f;
-	const float kMaxStep	= 22.0f;	// the player walks up a step this high
+	const float kMaxStep	= 16.5f;	// the player walks up a step this high: StairStepHeight 16, +0.5 in the mover (a step of 20 stops it)
 	const float kMaxDrop	= 320.0f;	// the player walks off a ledge this high
 	const float kBelowLeg	= 128.0f;	// a walk can pass this far under the lower end of its leg: the floor of a stairs point is not exact
 	const float kGapJumpRise = 40.0f;	// a jump over a gap can land this much higher: a running jump rises 82

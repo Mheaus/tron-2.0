@@ -171,6 +171,9 @@ an activation (a `use`) makes all that the map sensed old, for 3 s after it: a s
 line each 60 s with the longest frame of sensing and the cost of all frames since the start (`sensing cost of <n>
 frames: p50, p99, max, <k> over 1.2 ms`; `percept` gives it too).
 
+- **Step height.** The player walks up a step of 16 (`StairStepHeight` 16 of the server, +0.5 in the player mover; the
+  client reads 16 too: the `jump model` log line gives it). A step of 20 stops the player (`tools/sandbox/nav-jumps.txt`).
+  The grid plans a higher step as a jump (before, it planned steps up to 22 as walks).
 - **The grid search uses the map.** Its floor rays and passages at the cell centres go through the map, so a second
   search reads what the first one sensed. A passage is open only if no layer is blocked (the first grid tested the knee
   and the chest only: a rail under the knee, a bar at the waist or at the head passed). An obstacle that blocks only the
