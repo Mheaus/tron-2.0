@@ -202,7 +202,9 @@ frames: p50, p99, max, <k> over 1.2 ms`; `percept` gives it too).
 - **Ledges.** With `speed run`, the walk does not run within 96 units of a turn of more than 30 degrees where the map has
   a drop of more than 40 within 40 units, except before a jump (`walk, not run, at (...): a drop of <n> beside the way`).
   On a straight way it runs: a walk makes the player an easy target. A point over a step is reached only on the
-  ground, and a jump that lands within 48 of its point, at its height or over it, has reached it.
+  ground, and a jump that lands within 48 of its point, at its height or over it, has reached it. A walk arrives at its
+  goal only on the ground: a player that falls or jumps past the goal has not arrived (m04-02 b11 counted an arrival
+  78 under a moving block while the player fell).
 
 A trigger sends its commands with the player as sender: the bot reads the trigger as the owner of the
 message. The talk icons and the walk-in triggers come from level messages, so a load starts both lists

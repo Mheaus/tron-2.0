@@ -1759,7 +1759,8 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 	bool bLast = move.nNext + 1 == move.aPoints.size();
 	float fDist = FlatDist(vPos, w);
 	// An object far under the feet is out of reach: the walk goes on down to it. A floor point is reached on the ground.
-	bool bHeightOk = move.bFloorGoal ? fabsf(fFeet - w.y) < 48.0f && bOnGround : fFeet - w.y < 200.0f;
+	// A player in the air has not arrived: a fall past the goal or a jump can still end far from it.
+	bool bHeightOk = bOnGround && (move.bFloorGoal ? fabsf(fFeet - w.y) < 48.0f : fFeet - w.y < 200.0f);
 	if (bLast && fDist <= LTMAX(move.fRadius, fStep * 0.5f) && bHeightOk)
 	{
 		move.eState = Mover::kArrived;
