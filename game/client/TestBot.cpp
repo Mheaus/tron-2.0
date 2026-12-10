@@ -4856,14 +4856,15 @@ void CTestBot::ReadThreats()
 			else if (sLine[0] == 'F')
 			{
 				Finder fi;
-				int nSees = 0, nWatches = 1;
+				int nSees = 0, nWatches = 1, nDeaths = -1, nEyeLine = -1;
 				float fMaxHealth = 0.0f;
-				const int nFields = sscanf(sLine.c_str(), "F %127s %f %f %f %d %f %f %d", szName, &fi.vPos.x, &fi.vPos.y, &fi.vPos.z, &nSees, &fi.fHealth, &fMaxHealth, &nWatches);
+				const int nFields = sscanf(sLine.c_str(), "F %127s %f %f %f %d %f %f %d %d %d", szName, &fi.vPos.x, &fi.vPos.y, &fi.vPos.z, &nSees, &fi.fHealth, &fMaxHealth, &nWatches, &nDeaths, &nEyeLine);
 				if (nFields >= 6)
 				{
 					fi.sName = szName;
 					fi.bSees = nSees != 0;
 					fi.bWatches = nFields < 8 || nWatches != 0;
+					fi.nEyeLine = nFields >= 10 ? nEyeLine : -1;
 					// A Finder moves on a path: its velocity comes from the last report.
 					fi.vVel = LTVector(0.0f, 0.0f, 0.0f);
 					std::map<std::string, std::pair<LTVector, float> >::iterator itLast = m_Fight.mapFinderLast.find(fi.sName);
@@ -4872,6 +4873,7 @@ void CTestBot::ReadThreats()
 						fi.vVel = (fi.vPos - itLast->second.first) / (Now() - itLast->second.second);
 					}
 					m_Fight.mapFinderLast[fi.sName] = std::make_pair(fi.vPos, Now());
+					if (nFields >= 9) NoteFinderDeaths(fi.sName, nDeaths);
 					m_Fight.aFinders.push_back(fi);
 					std::string sKey = Format("Finder %s, clear line to the player %d", szName, nSees);
 					if (!m_Fight.mapLogged[sKey])
@@ -5054,7 +5056,9 @@ void CTestBot::UpdatePeek(Command& cmd)
 			Log(cmd.sId, "info", Format("peek: the Finder %s at %.0f would see the stand point: hide at (%.0f %.0f %.0f)", pWatcher->sName.c_str(),
 				pWatcher->vPos.Dist(m_Fight.vPeekFrom), m_Fight.vPeek.x, m_Fight.vPeek.y, m_Fight.vPeek.z));
 			m_Fight.vCover = m_Fight.vPeek;
-			StartMove(cmd.move, m_Fight.vPeek, 24.0f, Mover::kVolumes, false, true);
+			// The hide point can be a small safe spot: at (4011 -160), 21 from the hide point of m03-01, bfin04 and bfin05 hit.
+			const float kHideReach = 8.0f;
+			StartMove(cmd.move, m_Fight.vPeek, kHideReach, Mover::kVolumes, false, true);
 		}
 		m_Fight.fCoverUntil = fNow + 0.5f;
 		return;
@@ -5089,18 +5093,32 @@ const CTestBot::Finder* CTestBot::SecondPeekWatcher() const
 	return LTNULL;
 }
 
-// A Finder sees through glass (m03-01, bfin05 over the bridge): the disc stops on the glass, so the player hides from it.
+// The disc flies in the server world. The client world can have polygons that the server world does not have
+// (m03-01: a window over the bridge at (3460 -129 -289) stops the client ray, but not the disc or the shot of bfin05).
+// At the stand point the server line to the eye is known; elsewhere only the client ray from the stand point.
 bool CTestBot::DiscReachesFinder(const Finder& fi) const
 {
 	LTVector vPos, vDims;
 	GetPlayerPos(vPos, vDims);
+	const float kStandPointReach = 40.0f;
+	const bool bAtStandPoint = FlatDist(vPos, m_Fight.vPeekFrom) < kStandPointReach;
+	if (bAtStandPoint && fi.nEyeLine == 0) return false;
 	IntersectQuery query;
 	IntersectInfo info;
 	query.m_From = m_Fight.vPeekFrom + (GetEyePos() - vPos);
 	query.m_To = fi.vPos;
 	query.m_Flags = INTERSECT_OBJECTS | IGNORE_NONSOLID | INTERSECT_HPOLY;
 	query.m_FilterFn = IgnorePlayerFilter;
-	return !g_pLTClient->IntersectSegment(&query, &info) || info.m_Point.Dist(fi.vPos) <= 72.0f;
+	if (!g_pLTClient->IntersectSegment(&query, &info) || info.m_Point.Dist(fi.vPos) <= 72.0f) return true;
+	return bAtStandPoint && fi.nEyeLine == 1 && RayStopsOnGeometry(info);
+}
+
+// The server line ignores the characters: it can only overrule a client ray that stops on the world or a world model.
+bool CTestBot::RayStopsOnGeometry(const IntersectInfo& info)
+{
+	uint32 nType = OT_NORMAL;
+	if (info.m_hObject) g_pCommonLT->GetObjectType(info.m_hObject, &nType);
+	return nType == OT_WORLDMODEL;
 }
 
 // fight peekreach <r> (default 1500), stillfinders and edge <units> (default kEdgeMargin). A Finder that moves away can detect the player during the flight
@@ -5110,11 +5128,21 @@ void CTestBot::ParseFinderFightOptions(const std::vector<std::string>& a)
 	m_Fight.fPeekReach = 1500.0f;
 	m_Fight.fEdgeMargin = kEdgeMargin;
 	m_Fight.bStillFinders = false;
+	m_Fight.sUntilDown.clear();
+	m_Fight.nUntilDownFrom = -1;
+	m_Fight.sWindowOf.clear();
+	m_Fight.fWindow = 0.0f;
 	for (size_t i = 0; i < a.size(); ++i)
 	{
 		if (Lower(a[i]) == "stillfinders") m_Fight.bStillFinders = true;
 		if (Lower(a[i]) == "peekreach" && i + 1 < a.size()) m_Fight.fPeekReach = (float)atof(a[i + 1].c_str());
 		if (Lower(a[i]) == "edge" && i + 1 < a.size()) m_Fight.fEdgeMargin = (float)atof(a[i + 1].c_str());
+		if (Lower(a[i]) == "untildown" && i + 1 < a.size()) m_Fight.sUntilDown = a[i + 1];
+		if (Lower(a[i]) == "window" && i + 2 < a.size())
+		{
+			m_Fight.sWindowOf = a[i + 1];
+			m_Fight.fWindow = (float)atof(a[i + 2].c_str());
+		}
 	}
 }
 
@@ -5125,6 +5153,50 @@ bool CTestBot::PeekFindersLeft(float fRadius)
 	for (size_t i = 0; i < m_Fight.aFinders.size(); ++i)
 	{
 		if (m_Fight.aFinders[i].fHealth > 0.0f && m_Fight.aFinders[i].vPos.Dist(m_Fight.vPeekFrom) < fRadius) return true;
+	}
+	return false;
+}
+
+void CTestBot::NoteFinderDeaths(const std::string& sName, int nDeaths)
+{
+	std::map<std::string, std::pair<int, float> >::iterator it = m_mapFinderDeaths.find(sName);
+	if (it == m_mapFinderDeaths.end())
+	{
+		m_mapFinderDeaths[sName] = std::make_pair(nDeaths, -1000.0f);
+		return;
+	}
+	if (nDeaths <= it->second.first) return;
+	it->second = std::make_pair(nDeaths, Now());
+	Log(m_bCurrent ? m_Current.sId : "-", "info", Format("Finder %s: death %d", sName.c_str(), nDeaths));
+}
+
+// fight untildown <finder> and window <finder> <s>. A Finder with a fake death (m03-01, bfin04 over the bridge) goes
+// back to the start of its path and waits there (its DeathCommand: 10 s), out of sight. The player kills it from a
+// safe point (untildown), then fights from a stand point that it sees, and leaves before it comes back (window).
+bool CTestBot::FinderDeathEndsFight(std::string& sResult)
+{
+	if (!m_Fight.sUntilDown.empty())
+	{
+		std::map<std::string, std::pair<int, float> >::const_iterator it = m_mapFinderDeaths.find(m_Fight.sUntilDown);
+		if (it != m_mapFinderDeaths.end())
+		{
+			if (m_Fight.nUntilDownFrom < 0) m_Fight.nUntilDownFrom = it->second.first;
+			if (it->second.first > m_Fight.nUntilDownFrom)
+			{
+				sResult = Format("the Finder %s died (death %d)", m_Fight.sUntilDown.c_str(), it->second.first);
+				return true;
+			}
+		}
+	}
+	if (!m_Fight.sWindowOf.empty() && m_Fight.bThreatAnswer)
+	{
+		std::map<std::string, std::pair<int, float> >::const_iterator it = m_mapFinderDeaths.find(m_Fight.sWindowOf);
+		const float fSince = it == m_mapFinderDeaths.end() ? 1000.0f : Now() - it->second.second;
+		if (fSince >= m_Fight.fWindow)
+		{
+			sResult = Format("the window of %.1f s after the last death of the Finder %s is over (%.1f s)", m_Fight.fWindow, m_Fight.sWindowOf.c_str(), fSince);
+			return true;
+		}
 	}
 	return false;
 }
@@ -5537,13 +5609,34 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		query.m_To = fi.vPos;
 		query.m_Flags = INTERSECT_OBJECTS | IGNORE_NONSOLID | INTERSECT_HPOLY;
 		query.m_FilterFn = IgnorePlayerFilter;
-		if (g_pLTClient->IntersectSegment(&query, &info) && info.m_Point.Dist(fi.vPos) > 72.0f)
+		const bool bRayBlocked = g_pLTClient->IntersectSegment(&query, &info) && info.m_Point.Dist(fi.vPos) > 72.0f;
+		const bool bBlocked = fi.nEyeLine == 0 || (bRayBlocked && !(fi.nEyeLine == 1 && RayStopsOnGeometry(info)));
+		if (bBlocked && fi.nEyeLine == 0)
+		{
+			std::string sKey = "no server line to " + fi.sName;
+			if (!m_Fight.mapLogged[sKey])
+			{
+				m_Fight.mapLogged[sKey] = true;
+				Log(cmd.sId, "info", Format("no line to the Finder %s: the server line to the eye of the player is blocked", fi.sName.c_str()));
+			}
+			continue;
+		}
+		if (bBlocked)
 		{
 			std::string sKey = "no line to " + fi.sName;
 			if (!m_Fight.mapLogged[sKey])
 			{
 				m_Fight.mapLogged[sKey] = true;
-				Log(cmd.sId, "info", Format("no line to the Finder %s: the ray stops at (%.0f %.0f %.0f), %.0f from it", fi.sName.c_str(), info.m_Point.x, info.m_Point.y, info.m_Point.z, info.m_Point.Dist(fi.vPos)));
+				uint32 dwFlags = 0, dwUser = 0, nType = 0;
+				LTVector vHitObj(0.0f, 0.0f, 0.0f);
+				if (info.m_hObject)
+				{
+					g_pCommonLT->GetObjectType(info.m_hObject, &nType);
+					g_pLTClient->GetObjectPos(info.m_hObject, &vHitObj);
+					g_pCommonLT->GetObjectFlags(info.m_hObject, OFT_Flags, dwFlags);
+					g_pCommonLT->GetObjectFlags(info.m_hObject, OFT_User, dwUser);
+				}
+				Log(cmd.sId, "info", Format("no line to the Finder %s: the ray stops at (%.0f %.0f %.0f), %.0f from it, on an object of type %u at (%.0f %.0f %.0f), flags 0x%x, user flags 0x%x", fi.sName.c_str(), info.m_Point.x, info.m_Point.y, info.m_Point.z, info.m_Point.Dist(fi.vPos), nType, vHitObj.x, vHitObj.y, vHitObj.z, dwFlags, dwUser));
 			}
 			continue;
 		}
@@ -5666,6 +5759,8 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 	for (size_t i = 0; i < m_Fight.aFinders.size(); ++i) bFinderSees = bFinderSees || ((m_Fight.aFinders[i].bSees || FinderHitRecently(m_Fight.aFinders[i].sName)) && m_Fight.aFinders[i].fHealth > 0.0f && m_Fight.aFinders[i].vPos.Dist(vPos) < fRadius);
 	if (nShooters > 0 || hBest || bFinderSees || fNow - m_Fight.fStartTime < kGuardQuiet) m_Fight.fLastThreat = fNow;
 	if (PeekFindersLeft(fRadius)) m_Fight.fLastThreat = m_Fight.fLastSeen = m_Fight.fLastTarget = fNow;
+	if (FinderDeathEndsFight(sResult)) return kOk;
+	if (!m_Fight.sUntilDown.empty()) m_Fight.fLastThreat = m_Fight.fLastSeen = m_Fight.fLastTarget = fNow;
 	if (!bChase && m_Fight.bThreatAnswer && !m_Fight.bRetreat && fNow - m_Fight.fLastThreat > kGuardQuiet && nServerEnemies > 0 &&
 		!m_Fight.nFloorRetreat && !m_Fight.bQuietFloorDone && fHealth < kShooterWalkHealth)
 	{

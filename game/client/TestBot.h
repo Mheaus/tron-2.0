@@ -222,6 +222,7 @@ class CTestBot
 			bool		bWatches;	// the retail sight test: it would see the view point (the player, or the fight start of peek)
 			float		fHealth;
 			LTVector	vVel;
+			int			nEyeLine;	// the server line from the Finder to the eye of the player: 1 clear, 0 blocked, -1 not sent
 		};
 		struct Rezzer
 		{
@@ -286,6 +287,10 @@ class CTestBot
 			float		fPeekReach;		// fight peekreach <r>: a Finder farther than r from the stand point that would see it sends the player to hide
 			bool		bStillFinders;	// fight stillfinders: no lead throw at a Finder that moves
 			float		fEdgeMargin;	// fight edge <units>: a drop nearer than this makes the player step away from the edge
+			std::string	sUntilDown;		// fight untildown <finder>: the fight ends at the next death of this Finder
+			int			nUntilDownFrom;	// its death count at the first report of the fight, or -1
+			std::string	sWindowOf;		// fight window <finder> <s>: the fight ends s seconds after the last death of this Finder
+			float		fWindow;
 			LTVector	vCover;
 			bool		bBlockNow;
 			LTVector	vBlockAt;	// the projectile that the block faces
@@ -359,6 +364,9 @@ class CTestBot
 			std::map<std::string, float>	mapFinderHit;	// the time of the last hit of each Finder on the player
 		};
 		FightData	m_Fight;
+		// The death count of each Finder from the server, and the game time when the bot saw it go up. A fake death
+		// (FakeDeath) resets the health in the same frame: only the count shows it. Kept from one fight to the next.
+		std::map<std::string, std::pair<int, float> >	m_mapFinderDeaths;
 		float		m_fAreaKeepMax;	// the most that this fight backs off from an area damage projectile (fight areakeep <units>)
 		bool		m_bAimChest;	// fight aimchest: the aim takes the chest first, as before the head aim (an A/B)
 		// The point between the Head and the Neck nodes of the model: both take the highest damage factor of the
@@ -423,7 +431,10 @@ class CTestBot
 		void	UpdatePeek(Command& cmd);
 		void	ParseFinderFightOptions(const std::vector<std::string>& a);
 		bool	PeekFindersLeft(float fRadius);
+		void	NoteFinderDeaths(const std::string& sName, int nDeaths);
+		bool	FinderDeathEndsFight(std::string& sResult);
 		bool	DiscReachesFinder(const Finder& fi) const;
+		static bool	RayStopsOnGeometry(const IntersectInfo& info);
 		const Finder*	SecondPeekWatcher() const;
 		void	ReadThreats();
 		// The point to aim at on the hit box of a character, with the lead for the projectile speed. False if no point of
