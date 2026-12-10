@@ -1233,6 +1233,7 @@ bool CLightCycleArena::Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, floa
 		bot.fKillTime = -1.0f;
 		bot.nKillCause = kKill_None;
 		bot.nEscapes = 0;
+		bot.bKillBlind = false;
 		bot.fCornerX = vPos.x;
 		bot.fCornerZ = vPos.z;
 		bot.bDead = false;
@@ -1308,10 +1309,10 @@ bool CLightCycleArena::Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, floa
 						nTaker = aCycles[i].bLocal ? -1 : (int)aCycles[i].nId;
 					}
 				}
-				if (nTaker >= 0) m_mapRiders[nTaker].fHeldUntil = fNow + kRiderHoldTime;
+				// The riders use a shield at once (the game logs: 0 s); they hold the other types.
+				if (nTaker >= 0 && m_aLastShown[q].nType != kLCPowerup_Shield) m_mapRiders[nTaker].fHeldUntil = fNow + kRiderHoldTime;
 			}
-			m_aLastShown.clear();
-			for (size_t p = 0; p < aShown.size(); ++p) m_aLastShown.push_back(aShown[p].vPos);
+			m_aLastShown = m_aRiderPowerups;
 		}
 		Segment seg = { vPos.x, vPos.z, vPos.x, vPos.z };
 		bot.aPath.push_back(seg);
@@ -1369,6 +1370,7 @@ bool CLightCycleArena::Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, floa
 			c.fKillTime = -1.0f;
 			c.nKillCause = kKill_None;
 			c.nEscapes = 0;
+			c.bKillBlind = false;
 			c.bDead = false;
 			c.bShield = aCycles[i].bShield;
 			c.bSensed = true;
@@ -1701,6 +1703,8 @@ namespace
 	// the value counts the part of the speed variants that kill, and the plan takes the worst crash of all variants.
 	const float	kKillValue		= 800.0f;
 	const float	kKillEarly		= 600.0f;
+	const float	kSeenTrailKill	= 0.25f;
+	const float	kShieldRamKill	= 0.5f;
 	const float	kVariantSpeed	= 0.1f;
 	const int	kVariantPlans	= 3;
 	const int	kLateSteps		= 2;
@@ -2290,6 +2294,15 @@ float CLightCycleArena::RiderRay(float x, float z, int nHeading, float fDist, co
 	const float fBox = BoxAxis(sx, sz, nHeading, fLen, &bInside);
 	if (fBox < 0.0f && bInside) bCrash = true;
 	return fBox;
+}
+
+float CLightCycleArena::KillSureness(int nCause, bool bBlind)
+{
+	// Kill plans in the fight sets (batch G3, TimeScale 1): a trail kill while the riders do not see the trail hits 63 %, a ram
+	// with the shield 24 to 42 %, a trail kill that the riders see coming 11 %.
+	if (nCause == kKill_BotTrail) return bBlind ? 1.0f : kSeenTrailKill;
+	if (nCause == kKill_BotBody) return bBlind ? 1.0f : kShieldRamKill;
+	return 1.0f;
 }
 
 bool CLightCycleArena::WallSensed(int w, const std::vector<SimCycle>& aSim) const
@@ -3078,6 +3091,7 @@ bool CLightCycleArena::SimulatePlan(std::vector<SimCycle>& aSim, int nMove, int 
 			c.bDead = true;
 			c.fKillTime = fNow;
 			c.nKillCause = bBotTrail ? kKill_BotTrail : kKill_OtherTrail;
+			c.bKillBlind = !bot.bSensed;
 			if (i == 0) fDeath = fNow;
 		}
 		if (fDeath >= 0.0f) break;
@@ -3097,6 +3111,7 @@ bool CLightCycleArena::SimulatePlan(std::vector<SimCycle>& aSim, int nMove, int 
 					r.bDead = true;
 					r.fKillTime = fNow;
 					r.nKillCause = kKill_BotBody;
+					r.bKillBlind = !bot.bSensed;
 					continue;
 				}
 				fDeath = fNow;
@@ -3190,14 +3205,14 @@ bool CLightCycleArena::SimulatePlan(std::vector<SimCycle>& aSim, int nMove, int 
 		{
 			const SimCycle& r = aSim[i];
 			if (!r.bDead || r.fKillTime < 0.0f || !BotKill(r.nKillCause)) continue;
-			plan.fKillValue += (kKillValue + kKillEarly * (1.0f - r.fKillTime / fHorizon)) * m_fKillScale;
+			plan.fKillValue += (kKillValue + kKillEarly * (1.0f - r.fKillTime / fHorizon)) * KillSureness(r.nKillCause, r.bKillBlind) * m_fKillScale;
 			if (plan.nKillRider < 0 || r.fKillTime < plan.fKillTime)
 			{
 				plan.nKillRider = r.nId;
 				plan.fKillTime = r.fKillTime;
 				plan.nKillCause = r.nKillCause;
 				plan.nKillEscapes = r.nEscapes;
-				plan.bKillBlind = !bot.bSensed;
+				plan.bKillBlind = r.bKillBlind;
 			}
 		}
 	}

@@ -74,6 +74,8 @@ class CLightCycleArena
 		// The cause of a crash in the plans. Only the first three are kills of the local cycle.
 		enum { kKill_None = 0, kKill_BotTrail = 1, kKill_BotBody = 2, kKill_Missile = 3, kKill_OtherTrail = 4, kKill_RiderBody = 5, kKill_Box = 6 };
 		static bool	BotKill(int nCause) { return nCause >= kKill_BotTrail && nCause <= kKill_Missile; }
+		// The part of the kill value for a kill of this cause: the hit rate of such kill plans in the game, over the best one.
+		static float	KillSureness(int nCause, bool bBlind);
 		struct RiderMind
 		{
 			int		nState;
@@ -195,6 +197,7 @@ class CLightCycleArena
 			float	fKillTime;	// the time of its crash in the plan, or -1
 			int		nKillCause;	// kKill_*: what crashes it in the plan
 			int		nEscapes;	// a rider that the local cycle kills: its free sides (0 to 2) just before the crash
+			bool	bKillBlind;	// at its crash the rider sensors do not see the trail of the local cycle
 			bool	bDead;
 			bool	bShield;
 			// The rider sensors see its trail. A cut of the trail makes the cut part the piece that the sensors see, until it is gone
@@ -516,7 +519,7 @@ class CLightCycleArena
 		// All shown powerups for the riders (state 4), the ones that a cycle takes in the plan, and the last list for the pickups.
 		std::vector<SimPowerup>	m_aRiderPowerups;
 		mutable std::vector<char>	m_aRiderTaken;
-		std::vector<LTVector>	m_aLastShown;
+		std::vector<SimPowerup>	m_aLastShown;
 		int		m_nPlanPowerup;	// the powerup of the last chosen plan, for the log
 		std::vector<int>	m_aSegStart;	// the segments of cell c: m_aSegList[m_aSegStart[c] .. m_aSegStart[c + 1]]
 		std::vector<int>	m_aSegList;
