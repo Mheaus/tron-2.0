@@ -5620,6 +5620,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 	bool bNeedEnergy = pWeaponData && !pDisc && fWeaponRange > 0.0f && fWeaponRange < kFightDistance && (float)g_pPlayerStats->GetEnergy() <= m_fEnergyReserve + 1.0f;
 	if (m_Fight.nFloorRetreat == 2 && !m_Fight.bRetreat) m_Fight.nFloorRetreat = 0;
 	bool bNeedHealth = fHealth < fRetreat || m_Fight.nFloorRetreat != 0;
+	if (bNeedHealth && !m_Fight.bRetreat && fHealth > fMinHealth && ShieldShotBeforeRetreat(cmd.sId, pBestThreat, pWeapon ? pWeapon->GetWeaponId() : -1)) bNeedHealth = false;
 	int nItem = -1;
 	for (size_t i = 0; i < m_Fight.aHealth.size(); ++i)
 	{
@@ -6281,10 +6282,36 @@ int CTestBot::ShieldFightWeapon(const std::string& sId, const ThreatInfo* pTarge
 		return nWeapon;
 	}
 	if (!m_Fight.bShieldWeapon) return -1;
-	// The target is not a shield IC now: the disc comes back to the hand, its block stops the IC discs.
+	// A weapon change takes about 1.5 s: while a shield IC can still shoot the player, the vector weapon stays.
+	if (ShieldShooterNear(3000.0f) && ChooseHitscanWeapon(fDist) == nInHand) return nInHand;
+	// No shield IC can shoot the player: the disc comes back to the hand, its block stops the IC discs.
 	m_Fight.bShieldWeapon = false;
 	int nFree = ChooseWeapon(fDist, false);
 	return nFree != nInHand ? nFree : -1;
+}
+
+bool CTestBot::ShieldShooterNear(float fRadius) const
+{
+	for (size_t i = 0; i < m_Fight.aEnemies.size(); ++i)
+	{
+		const ThreatInfo& e = m_Fight.aEnemies[i];
+		if (e.bCanShoot && e.fDist <= fRadius && IsShieldIC(e)) return true;
+	}
+	return false;
+}
+
+bool CTestBot::ShieldShotBeforeRetreat(const std::string& sId, const ThreatInfo* pTarget, int nInHand)
+{
+	// One vector hit kills a shield IC. A walk to a core dump turns the back to it, and its riot shield hits 100 in melee.
+	if (!pTarget || !IsShieldIC(*pTarget) || !pTarget->bCanShoot || !pTarget->bLos || pTarget->fDist > 900.0f) return false;
+	if (nInHand < 0 || ChooseHitscanWeapon(pTarget->fDist) != nInHand) return false;
+	std::string sKey = "shield shot " + pTarget->sName;
+	if (!m_Fight.mapLogged[sKey])
+	{
+		m_Fight.mapLogged[sKey] = true;
+		Log(sId, "info", Format("low health, but %s (a shield IC at %.0f) is the target and the vector weapon is in the hand: shoot first, then retreat", pTarget->sName.c_str(), pTarget->fDist));
+	}
+	return true;
 }
 
 bool CTestBot::InLeash(const LTVector& vDir) const

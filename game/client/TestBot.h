@@ -446,6 +446,8 @@ class CTestBot
 		bool	IsShieldIC(const ThreatInfo& t) const;
 		int		ChooseHitscanWeapon(float fDist) const;
 		int		ShieldFightWeapon(const std::string& sId, const ThreatInfo* pTarget, float fDist, int nInHand);
+		bool	ShieldShooterNear(float fRadius) const;
+		bool	ShieldShotBeforeRetreat(const std::string& sId, const ThreatInfo* pTarget, int nInHand);
 		const ThreatInfo*	ThreatOf(HOBJECT hObj) const;
 		bool					BlocksDisc(const ThreatInfo& t) const;
 		int						DiscImpacts() const;
