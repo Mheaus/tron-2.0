@@ -173,6 +173,8 @@ class CLightCycleArena
 			float	fKillTime;	// the time of its crash in the plan, or -1
 			bool	bDead;
 			bool	bShield;
+			// Riders: the sensor lengths of the cycle type (LightCycles.txt): side, far side (FrontSensorDist x 10).
+			float	fSideSensor, fFarSensor;
 			std::vector<Segment>	aPath;	// the trail that the plan adds, the last part ends at the head
 		};
 		// The speed of a cycle without the loss of its last turns: the speed that it rides at in the next seconds.
@@ -268,8 +270,18 @@ class CLightCycleArena
 		// With bSkipOwn, the trail of the local cycle (m_nOwnWall and the path of aSim[0]) is not a hit.
 		// With pbPlayer, it tells if the nearest hit is the trail of the local cycle.
 		float	CastAxis(float x, float z, int nHeading, float fDist, const std::vector<SimCycle>& aSim, bool bEdges, bool bSkipOwn = false, bool* pbPlayer = LTNULL) const;
-		// The line of sight of a rider (AILightCycle::LookAtPlayer): no trail and no wall of the grid cuts the segment.
-		bool	SightClear(float x0, float z0, float x1, float z1, const std::vector<SimCycle>& aSim) const;
+		// The AI volume boxes of the riders (CLightCycleClientMgr::GetAIBoxes), the enabled ones, by cell of the grid.
+		void	BuildBoxIndex(const CLightCycleClientMgr& cycleMgr);
+		// Retail 0x1000a6d0 on an axis ray from (x, z): the distance to the nearest crossing with a top edge of an enabled
+		// AI volume box, or -1. pbInside: (x, z) is in such a box (retail 0x1000a660).
+		float	BoxAxis(float x, float z, int nHeading, float fDist, bool* pbInside) const;
+		// A sensor ray of a rider (AILightCycle::Sense): from (x, z), 1 unit out, to fDist along the heading; the trails
+		// first, then the AI volume boxes. Returns the distance from the start of the ray, or -1. bCrash: the ray starts
+		// in a box and hits nothing (retail 0x10002fb7: the rider crashes).
+		float	RiderRay(float x, float z, int nHeading, float fDist, const std::vector<SimCycle>& aSim, bool& bCrash, bool* pbPlayer = LTNULL, bool* pbTrail = LTNULL) const;
+		// The line of sight of a rider (AILightCycle::LookAtPlayer, retail 0x10003640): no trail and no AI volume box cuts the
+		// segment. If one does, pfBlock gets the part of the segment to the nearest cut.
+		bool	SightClear(float x0, float z0, float x1, float z1, const std::vector<SimCycle>& aSim, float* pfBlock = LTNULL) const;
 		// The wall rate of a cycle: CLightCycleSpeed::WallRate of the gap between its side and the nearest trail beside it.
 		float	SideWallRate(const SimCycle& c, const std::vector<SimCycle>& aSim) const;
 		// The free distance along a heading to a wall of the grid (no trail), up to fDist; -1 if none.
@@ -384,6 +396,10 @@ class CLightCycleArena
 		std::vector<float>	m_aOwnTime[3];
 
 		std::vector<Segment>	m_aSegments;
+		std::vector<Segment>	m_aBoxes;		// the enabled AI volume boxes: x0, z0 the low corner, x1, z1 the high corner
+		std::vector<int>	m_aBoxStart;	// the boxes of cell c: m_aBoxList[m_aBoxStart[c] .. m_aBoxStart[c + 1]]
+		std::vector<int>	m_aBoxList;
+		uint32	m_nBoxStamp;
 		std::vector<int>	m_aSegWall;		// the index in aWalls of each segment
 		int		m_nOwnWall;		// the index in aWalls of the trail of the local cycle (-1: none)
 		std::vector<unsigned char>	m_aEdgeDist;	// cells to the nearest cell that is not free floor (capped)
