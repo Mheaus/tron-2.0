@@ -128,7 +128,9 @@ struct TestBotNav::Search::Impl
 		fFlat = (float)sqrt((vTo.x - vFrom.x) * (vTo.x - vFrom.x) + (vTo.z - vFrom.z) * (vTo.z - vFrom.z));
 		nBound = LTMIN((int)(fFlat / kCell) + 40, 160);
 		fGoalRadius = LTMAX(fRadius, kCell * 0.75f);
-		nMaxGapCells = LTMAX(2, (int)(fMaxGap / kCell));
+		// fMaxGap is the flight of the box centre. The box takes off and lands over the edges, so the cell centres can be a
+		// half width farther apart.
+		nMaxGapCells = LTMAX(2, (int)((fMaxGap + kHalfWidth) / kCell));
 		fClosest = fFlat;
 		Node start;
 		start.ix = start.iz = 0;

@@ -1049,13 +1049,41 @@ void CTestBot::UpdateJumpLimits()
 	float fClimb = m_fMaxClimb, fGap = m_fMaxGap;
 	// The box must pass over the ledge near the top of the rise: keep a margin.
 	if (m_bClimbAuto) fClimb = floorf(TestBotNav::JumpRise(model) - 8.0f);
-	// The walk comes to a gap at the speed of its mode. A gap is from cell centre to cell centre: keep a margin for a late take-off.
-	if (m_bGapAuto) fGap = floorf(LTMAX(64.0f, 0.8f * TestBotNav::JumpLength(model, m_bRun ? model.fRunSpeed : model.fWalkSpeed, 0.0f, m_bRun ? model.fRunSpeed : model.fWalkSpeed)));
+	// The walk comes to a gap at the speed of its mode. A gap is from cell centre to cell centre; the box (48 wide) can take off
+	// and land over the edges, so 0.9 of the flight keeps a margin.
+	if (m_bGapAuto) fGap = floorf(LTMAX(64.0f, 0.9f * TestBotNav::JumpLength(model, m_bRun ? model.fRunSpeed : model.fWalkSpeed, 0.0f, m_bRun ? model.fRunSpeed : model.fWalkSpeed)));
 	if (fClimb == m_fMaxClimb && fGap == m_fMaxGap) return;
 	m_fMaxClimb = fClimb;
 	m_fMaxGap = fGap;
-	Log(m_bCurrent ? m_Current.sId : "-", "info", Format("jump model: speed %.0f, gravity %.0f, rise %.0f, run %.0f, walk %.0f: the planner climbs %.0f and jumps gaps of %.0f",
-		model.fJumpSpeed, model.fGravity, TestBotNav::JumpRise(model), model.fRunSpeed, model.fWalkSpeed, m_fMaxClimb, m_fMaxGap));
+	float fStair = -1.0f;
+	g_pPhysicsLT->GetStairHeight(fStair);
+	Log(m_bCurrent ? m_Current.sId : "-", "info", Format("jump model: speed %.0f, gravity %.0f, rise %.0f, run %.0f, walk %.0f, stair step %.1f: the planner climbs %.0f and jumps gaps of %.0f",
+		model.fJumpSpeed, model.fGravity, TestBotNav::JumpRise(model), model.fRunSpeed, model.fWalkSpeed, fStair, m_fMaxClimb, m_fMaxGap));
+}
+
+bool CTestBot::StraightGapJump(const LTVector& vPos, float fFeet, const LTVector& vDims, LTVector vDir, float fDist, float fSpeed) const
+{
+	vDir.y = 0.0f;
+	if (vDir.MagSqr() < 1.0f) return false;
+	vDir.Normalize();
+	// A slow player jumps nearer the edge: a jump from a stop flies short.
+	LTVector vAhead = vPos + vDir * LTCLAMP(fSpeed * 0.15f, 24.0f, 64.0f);
+	IntersectQuery query;
+	IntersectInfo info;
+	query.m_From = vAhead;
+	query.m_To = vAhead - LTVector(0.0f, vDims.y + kGapDrop, 0.0f);
+	query.m_Flags = INTERSECT_OBJECTS | IGNORE_NONSOLID | INTERSECT_HPOLY;
+	query.m_FilterFn = IgnorePlayerFilter;
+	if (g_pLTClient->IntersectSegment(&query, &info)) return false;
+	// Jump over the gap only if the floor on the far side is in the reach of the jump model at this speed: never into a void.
+	TestBotNav::JumpModel model = TestBotNav::GetJumpModel();
+	float fCap = m_bRun ? model.fRunSpeed : model.fWalkSpeed;
+	float fLength = LTMAX(64.0f, TestBotNav::JumpLength(model, fSpeed, 0.0f, fCap));
+	float fFar = 0.0f, fLand = 0.0f;
+	// The box lands with a part over the floor: the box test at 0.9 of the length keeps a margin.
+	LTVector vFar = vPos + vDir * LTMIN(fLength * 0.9f, fDist), vLand = vPos + vDir * LTMIN(fLength, fDist);
+	return TestBotNav::BoxFloorUnder(vFar.x, vFar.z, fFeet + 40.0f, vDims.x, fFar) && fFar > fFeet - 48.0f
+		&& TestBotNav::FloorUnder(vLand.x, vLand.z, fFeet + 40.0f, fLand) && fLand > fFeet - 48.0f;
 }
 
 std::string CTestBot::JumpTooShort(const LTVector& vPos, float fFeet, const LTVector& vLanding, float fSpeed) const
@@ -1912,8 +1940,10 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 		return move.eState;
 	}
 	bool bEdgeOfJump = move.nNext + 1 < move.aPoints.size() && move.aPoints[move.nNext + 1].bJump && fDist < 48.0f;
-	bool bDropAhead = bOnGround && !point.bJump && point.cKind != 'd' && !bEdgeOfJump && fDist > 24.0f
-		&& !HasFloorAhead(vAheadDir, LTMAX(320.0f, fFeet - (bLast ? w.y : LTMIN(w.y, move.aPoints[move.nNext + 1].vPos.y)) + 32.0f));
+	// A straight walk has no plan of its drops: it steps down only as far as a jump climbs back, or down to its goal.
+	float fDropOk = LTMAX(move.eMode == Mover::kStraight ? m_fMaxClimb : 320.0f, fFeet - (bLast ? w.y : LTMIN(w.y, move.aPoints[move.nNext + 1].vPos.y)) + 32.0f);
+	bool bDropAhead = bOnGround && !point.bJump && point.cKind != 'd' && !bEdgeOfJump && fDist > 24.0f && !HasFloorAhead(vAheadDir, fDropOk)
+		&& !(move.eMode == Mover::kStraight && fDist > 96.0f && w.y > fFeet - 100.0f && StraightGapJump(vPos, fFeet, vDims, vAheadDir, fDist, fGroundSpeed));
 	if (bDropAhead)
 	{
 		// Near the goal of a use or a talk, the edge is close enough: the target can stand lower.
@@ -2039,29 +2069,7 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 			if (bFloorPoint && w.y - fFeet > kStepUp && fDist < 200.0f) bJump = true;
 			if (!bJump && fDist > 96.0f && w.y > fFeet - 100.0f)
 			{
-				vDir.Normalize();
-				// A slow player jumps nearer the edge: a jump from a stop flies short.
-				LTVector vAhead = vPos + vDir * LTCLAMP(vVel.Mag() * 0.15f, 24.0f, 64.0f);
-				IntersectQuery query;
-				IntersectInfo info;
-				query.m_From = vAhead;
-				query.m_To = vAhead - LTVector(0.0f, vDims.y + kGapDrop, 0.0f);
-				query.m_Flags = INTERSECT_OBJECTS | IGNORE_NONSOLID | INTERSECT_HPOLY;
-				query.m_FilterFn = IgnorePlayerFilter;
-				// Jump over the gap only if a floor is in reach on the far side: never into a void.
-				float fFar = 0.0f;
-				LTVector vFar = vPos + vDir * LTMIN(m_fMaxGap, fDist);
-				// A running jump goes farther than the gap: the floor must also be under its landing.
-				float fLand = 0.0f;
-				TestBotNav::JumpModel model = TestBotNav::GetJumpModel();
-				float fCap = m_bRun ? model.fRunSpeed : model.fWalkSpeed;
-				LTVector vLand = vPos + vDir * LTMIN(LTMAX(64.0f, TestBotNav::JumpLength(model, fGroundSpeed, 0.0f, fCap)), fDist);
-				if (!g_pLTClient->IntersectSegment(&query, &info)
-					&& TestBotNav::FloorUnder(vFar.x, vFar.z, fFeet + 40.0f, fFar) && fFar > fFeet - 48.0f
-					&& TestBotNav::FloorUnder(vLand.x, vLand.z, fFeet + 40.0f, fLand) && fLand > fFeet - 48.0f)
-				{
-					bJump = true;
-				}
+				bJump = StraightGapJump(vPos, fFeet, vDims, vDir, fDist, fGroundSpeed);
 			}
 		}
 		if (bJump)

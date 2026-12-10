@@ -580,6 +580,8 @@ class CTestBot
 
 		void	StartMove(Mover& move, const LTVector& vGoal, float fRadius, Mover::Mode eMode, bool bWalk, bool bFloorGoal);
 		void	UpdateJumpLimits();
+		// A straight walk without a plan: a gap ahead, and a floor on the far side in the reach of the jump at this speed.
+		bool	StraightGapJump(const LTVector& vPos, float fFeet, const LTVector& vDims, LTVector vDir, float fDist, float fSpeed) const;
 		// A planned jump that the speed of the player does not clear, by the jump model: the text for the log, or empty.
 		std::string	JumpTooShort(const LTVector& vPos, float fFeet, const LTVector& vLanding, float fSpeed) const;
 		// The floor behind the player, away from the landing, for the back-up of a run-up: 96, 32 (a short back-up) or 0.
