@@ -318,6 +318,7 @@ class CTestBot
 			int			nSwitchTo;	// the weapon of the last change, or -1
 			bool		bShieldWeapon;	// the shield rule chose the weapon in the hand (ShieldFightWeapon)
 			int			nShieldShots;
+			float		fOtherDiscShooter;	// the last time that an IC other than a shield IC could throw a disc at the player
 			std::vector<LTVector>	aFriends;	// the characters that are not hostile, from the server (N lines)
 			std::map<int, bool>	mapBadWeapons;	// the weapons that a change did not select
 			bool		bWeaponsLogged;

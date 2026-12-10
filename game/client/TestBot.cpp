@@ -54,6 +54,7 @@ namespace
 	const float kDoorOpenWait		= 1.2f;		// game seconds after the activate key at a door before the next check
 	const float kWaypointRadius		= 24.0f;
 	const float kFightDistance		= 320.0f;	// the fight backs off from a nearer enemy
+	const float kShieldShotHold		= 0.3f;	// the fire key of a shot of the shield rule
 	const float kOffAim				= 0.44f;	// 25 degrees in radians: out of the 18 degree cone of CAIBrain::CharacterIsAimingAtMe
 	const float kRetreatReach		= 900.0f;	// the fight retreats only to a core dump this near: a far one leaves the enemies at the back
 	const float kMinItemHealth		= 5.0f;		// the fight retreats only to a core dump that gives this much health or more
@@ -4664,8 +4665,12 @@ bool CTestBot::FindAimPoint(HOBJECT hTarget, LTVector& vAim)
 	// The AI scans the hit box of its target from the top down until it sees a part (CAITarget). The bot takes the
 	// chest first: it is the widest part.
 	static const float s_aHeights[] = { 0.3f, 0.6f, 0.0f, -0.4f, 0.8f };
+	// The riot shield covers the head and the chest of a shield IC: a vector shot at them hits the shield.
+	static const float s_aShieldHeights[] = { 0.0f, -0.4f, 0.3f, 0.6f, 0.8f };
 	LTVector vVel(0.0f, 0.0f, 0.0f);
 	const ThreatInfo* pThreat = ThreatOf(hTarget);
+	bool bShieldShot = m_Fight.bShieldWeapon && pThreat && IsShieldIC(*pThreat);
+	const float* aHeights = bShieldShot ? s_aShieldHeights : s_aHeights;
 	std::map<HOBJECT, LTVector>::const_iterator itVel = m_Fight.mapVel.find(hTarget);
 	if (pThreat && pThreat->vVel.MagSqr() > 1.0f) vVel = pThreat->vVel;
 	else if (itVel != m_Fight.mapVel.end()) vVel = itVel->second;
@@ -4678,13 +4683,13 @@ bool CTestBot::FindAimPoint(HOBJECT hTarget, LTVector& vAim)
 	// node factors of the model butes). The head comes first while the line of fire to it is clear.
 	LTVector vHead;
 	std::string sFactors;
-	bool bHead = !m_bAimChest && HeadAimPoint(hTarget, vHead, &sFactors) && HasLineOfFire(vEye, vHead, hTarget);
+	bool bHead = !m_bAimChest && !bShieldShot && HeadAimPoint(hTarget, vHead, &sFactors) && HasLineOfFire(vEye, vHead, hTarget);
 	if (bHead && !m_Fight.mapHeadAim.count(hTarget))
 		Log(m_bCurrent ? (m_bGuardFight ? m_GuardCmd.sId : m_Current.sId) : "-", "info", "aim at the head between the Head and Neck nodes (" + sFactors + ")");
 	m_Fight.mapHeadAim[hTarget] = bHead;
 	for (int i = bHead ? -1 : 0; i < (int)(sizeof(s_aHeights) / sizeof(s_aHeights[0])); ++i)
 	{
-		LTVector vPoint = i < 0 ? vHead : vPos + LTVector(0.0f, vDims.y * s_aHeights[i], 0.0f);
+		LTVector vPoint = i < 0 ? vHead : vPos + LTVector(0.0f, vDims.y * aHeights[i], 0.0f);
 		if (i >= 0 && !HasLineOfFire(vEye, vPoint, hTarget)) continue;
 		vAim = vPoint;
 		// Lead a moving target: the projectile flies for distance / speed seconds.
@@ -5129,6 +5134,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		m_Fight.nSwitchTo = -1;
 		m_Fight.bShieldWeapon = false;
 		m_Fight.nShieldShots = 0;
+		m_Fight.fOtherDiscShooter = -100.0f;
 		m_Fight.aFriends.clear();
 		m_Fight.fStrafeFor = 2.0f;
 		m_Fight.fLineHeldSince = -1.0f;
@@ -5926,7 +5932,10 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		bool bReleasing = pDisc && fNow - m_Fight.fLastShot < 1.0f && !DiscState::IsAway(pDisc);
 		float fGunGap = pWeaponData ? LTMAX((float)pWeaponData->m_nFireDelay / 1000.0f, 0.35f) : 0.35f;
 		bool bGun = !pDisc && fWeaponRange >= kFightDistance;
-		bool bGunAim = bGun && (fNow - m_Fight.fLastShot > fGunGap - 0.1f || fNow - m_Fight.fLastShot < 0.1f);
+		// The shield rule spends energy on each shot: the view stays on the target, and the key stays down longer.
+		float fGunHold = m_Fight.bShieldWeapon ? kShieldShotHold : 0.1f;
+		if (m_Fight.bShieldWeapon) fGunGap = LTMAX(fGunGap, 2.0f * kShieldShotHold);
+		bool bGunAim = bGun && (m_Fight.bShieldWeapon || fNow - m_Fight.fLastShot > fGunGap - 0.1f || fNow - m_Fight.fLastShot < fGunHold);
 		if ((pDisc && !bThrowNow && !bReleasing) || (bGun && !bGunAim)) SetView(m_fYaw + kOffAim * (float)m_Fight.nDodgeSide, m_fPitch);
 		// The held block stops a disc only from the front half (OrientationMaxZone 90 degrees). Between two throws the view
 		// faces the middle of the ICs that throw discs at the player. If they spread wider than the front, the bot backs away
@@ -6053,7 +6062,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 				}
 				else if (bDiscReady && (bDiscThreat || (m_bClassic && nShooters > 0))) Hold(COMMAND_ID_DEFEND);
 			}
-			else if (fNow - m_Fight.fLastShot < 0.1f)
+			else if (fNow - m_Fight.fLastShot < fGunHold)
 			{
 				Hold(COMMAND_ID_FIRING);
 			}
@@ -6271,13 +6280,17 @@ int CTestBot::ShieldFightWeapon(const std::string& sId, const ThreatInfo* pTarge
 	// Without the disc in the hand the player holds no block: while another IC can throw a disc at the player, the disc
 	// stays, and the fight takes that IC first.
 	const ThreatInfo* pOther = OtherDiscShooter(3000.0f);
-	if (pTarget && IsShieldIC(*pTarget) && pOther)
+	if (pOther) m_Fight.fOtherDiscShooter = Now();
+	// The sight of an AI comes and goes: the vector weapon waits 2 s after the last other disc shooter.
+	bool bOtherRecent = Now() - m_Fight.fOtherDiscShooter < 2.0f;
+	if (pTarget && IsShieldIC(*pTarget) && bOtherRecent)
 	{
-		std::string sKey = "shield wait " + pTarget->sName + " " + pOther->sName;
+		std::string sOther = pOther ? pOther->sName : std::string("an IC");
+		std::string sKey = "shield wait " + pTarget->sName + " " + sOther;
 		if (!m_Fight.mapLogged[sKey])
 		{
 			m_Fight.mapLogged[sKey] = true;
-			Log(sId, "info", Format("%s is a shield IC, but %s can throw a disc at the player too: the disc stays in the hand for its block", pTarget->sName.c_str(), pOther->sName.c_str()));
+			Log(sId, "info", Format("%s is a shield IC, but %s can throw a disc at the player too: the disc stays in the hand for its block", pTarget->sName.c_str(), sOther.c_str()));
 		}
 	}
 	else if (pTarget && IsShieldIC(*pTarget))
@@ -6296,11 +6309,16 @@ int CTestBot::ShieldFightWeapon(const std::string& sId, const ThreatInfo* pTarge
 	}
 	if (!m_Fight.bShieldWeapon) return -1;
 	// A weapon change takes about 1.5 s: while a shield IC can still shoot the player, the vector weapon stays.
-	if (!pOther && ShieldShooterNear(3000.0f) && ChooseHitscanWeapon(fDist) == nInHand) return nInHand;
-	// No shield IC can shoot the player: the disc comes back to the hand, its block stops the IC discs.
-	m_Fight.bShieldWeapon = false;
+	if (!bOtherRecent && ShieldShooterNear(3000.0f) && ChooseHitscanWeapon(fDist) == nInHand) return nInHand;
+	// The disc comes back to the hand, its block stops the IC discs. The rule keeps the choice until the change is done:
+	// else the next frame the other weapon rules choose an energy weapon.
 	int nFree = ChooseWeapon(fDist, false);
-	return nFree != nInHand ? nFree : -1;
+	if (nFree < 0 || nFree == nInHand)
+	{
+		m_Fight.bShieldWeapon = false;
+		return -1;
+	}
+	return nFree;
 }
 
 const CTestBot::ThreatInfo* CTestBot::OtherDiscShooter(float fRadius) const
