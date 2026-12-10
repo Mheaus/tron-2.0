@@ -18,6 +18,9 @@ class Finder : public CScanner
 		Finder();
 		virtual ~Finder();
 
+		// The destroys of this Finder: with FakeDeath, it comes back and its health shows no death.
+		uint32	GetDeaths() const { return m_nDeaths; }
+
 	protected :
 
 		virtual uint32	EngineMessageFn(uint32 messageID, void *pData, LTFLOAT fData);
