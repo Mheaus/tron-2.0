@@ -4888,6 +4888,7 @@ void CTestBot::ReadThreats()
 					std::string sWeapon = "-";
 					for (size_t t = 0; t < m_Fight.aEnemies.size(); ++t) if (m_Fight.aEnemies[t].sName == szName) sWeapon = m_Fight.aEnemies[t].sWeapon;
 					m_Fight.mapDamageBy[szName] += m_Fight.fPendingDamage;
+					m_Fight.mapLastHitBy[szName] = Now();
 					m_Fight.mapDamageByWeapon[sWeapon] += m_Fight.fPendingDamage;
 					for (size_t f = 0; f < m_Fight.aFinders.size(); ++f) if (m_Fight.aFinders[f].sName == szName) m_Fight.fLastFinderHit = Now();
 					Log(m_bCurrent ? m_Current.sId : "-", "info", Format("%.0f health lost to %s (%s)", m_Fight.fPendingDamage, szName, sWeapon.c_str()));
@@ -5542,6 +5543,30 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		Log(cmd.sId, "info", Format("the walk to %s ends after %.0f s without a line of fire", m_Fight.sShooterChase.c_str(), kShooterChaseTime));
 		m_Fight.fShooterChaseUntil = -100.0f;
 		cmd.move.eState = Mover::kIdle;
+	}
+	// An AI that hits the player with no line of fire back (a disc off a wall) is not a shooter on the server:
+	// the fight walks to it after kHitNoTarget, not after kGuardNoTarget.
+	const float kHitRecent = 3.0f;
+	const float kHitNoTarget = 2.0f;
+	const ThreatInfo* pHitter = LTNULL;
+	for (size_t t = 0; t < m_Fight.aEnemies.size(); ++t)
+	{
+		const ThreatInfo& e = m_Fight.aEnemies[t];
+		std::map<std::string, float>::const_iterator itHit = m_Fight.mapLastHitBy.find(e.sName);
+		if (itHit == m_Fight.mapLastHitBy.end() || fNow - itHit->second > kHitRecent || e.fDist > fRadius || e.bStuckBlock) continue;
+		if (!pHitter || e.fDist < pHitter->fDist) pHitter = &e;
+	}
+	if (pHitter) m_Fight.fLastThreat = fNow;
+	if (!bChase && !m_Fight.bRetreat && pHitter && !hBest && !bFinderTarget && fNow - m_Fight.fLastTarget > kHitNoTarget && m_Fight.fShooterChaseUntil < 0.0f
+		&& m_Fight.nShooterChases < kShooterChases && !m_Fight.nFloorRetreat)
+	{
+		m_Fight.nShooterChases++;
+		m_Fight.fShooterChaseUntil = fNow + kShooterChaseTime;
+		m_Fight.sShooterChase = pHitter->sName;
+		m_Fight.fLastTarget = fNow;
+		cmd.move.eState = Mover::kIdle;
+		Log(cmd.sId, "info", Format("%s at %.0f hits the player with no line of fire back: walk to it for a line of fire (%.0f s at most, try %d)",
+			pHitter->sName.c_str(), pHitter->fDist, kShooterChaseTime, m_Fight.nShooterChases));
 	}
 	if (!bChase && !m_Fight.bRetreat && fNow - m_Fight.fLastTarget > kGuardNoTarget && m_Fight.fShooterChaseUntil < 0.0f)
 	{
@@ -6727,7 +6752,9 @@ bool CTestBot::ShieldShooterNear(float fRadius) const
 	for (size_t i = 0; i < m_Fight.aEnemies.size(); ++i)
 	{
 		const ThreatInfo& e = m_Fight.aEnemies[i];
-		if (e.bCanShoot && e.fDist <= fRadius && IsShieldIC(e)) return true;
+		// The sight of a near shield IC comes and goes: the weapon stays, else each change of 1.5 s stops the shots (m04-02 b10).
+		const float kShieldKeep = 1500.0f;
+		if ((e.bCanShoot || e.fDist <= kShieldKeep) && e.fDist <= fRadius && IsShieldIC(e)) return true;
 	}
 	return false;
 }

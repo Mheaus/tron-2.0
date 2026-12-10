@@ -344,6 +344,7 @@ class CTestBot
 			int			nLineHeld;	// the throws held because the line of the disc was not clear
 			float		fLastLineHeld;
 			std::map<std::string, float>	mapDamageBy;	// the health that each AI took from the player in this fight
+			std::map<std::string, float>	mapLastHitBy;	// the time of the last hit of each AI on the player
 			float		fPendingDamage;	// the health lost since the last answer of the server, for the next last damager
 			std::map<std::string, float>	mapDamageByWeapon;
 			// The AIs that keep the block on after the deflect state, without a disc in the clip: the time since then.
