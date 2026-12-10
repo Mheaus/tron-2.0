@@ -214,6 +214,9 @@ class CLightCycleArena
 			float	aPlanRide[3];	// the best living plan of each first move: the ride after its end in seconds (PlanRide, -1: none)
 			float	fPlanRideMs;
 			int		nRideCut;		// the moves whose plans lose points for a short ride after the end (bits)
+			int		nRawMove;		// the first move of the best plan without the turn rules (kBackCost, kTurnMargin)
+			int		nBackPlans;		// the plans that lose kBackCost
+			bool	bMargin;		// kTurnMargin applies to the turns now
 		};
 		// Each plan crashes: a drivable route out of the lanes (RouteOut). Cells of kRouteCell in a window around the cycle:
 		// a cell is closed by the walls of the grid, the exact trails and the road of each rider for kRouteRiderTime. A cell
@@ -255,7 +258,7 @@ class CLightCycleArena
 		float	PlanRide(const std::vector<SimCycle>& aSim, float fSince);
 		// The free part (0 to 1) of the cells of kRouteCell in a square of nHalf cells to each side of (fX, fZ), on the
 		// window of the search (m_aFineSum). Cells out of the window are closed.
-		float	OpenPart(float fX, float fZ, int nHalf) const;
+		float	OpenPart(float fX, float fZ, int nHalf, bool bClipped = false) const;
 		void	BuildSegments(const std::vector< std::vector<LTVector> >& aWalls);
 		// With bSkipOwn, the trail of the local cycle (m_nOwnWall and the path of aSim[0]) is not a hit.
 		// With pbPlayer, it tells if the nearest hit is the trail of the local cycle.
