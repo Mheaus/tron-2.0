@@ -5316,6 +5316,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 			if (m_bClassic) fScore *= pThreat->nAreaRadius > 0 ? 1.5f : 1.0f;
 			else fScore *= WeaponDanger(*pThreat);
 			if (!m_bClassic && BlocksDisc(*pThreat)) fScore *= 0.4f;
+			if (!m_bClassic && IsShieldIC(*pThreat) && OtherDiscShooter(3000.0f)) fScore *= 0.3f;
 		}
 		if (hObj == m_Fight.hTarget) fScore *= 2.0f;
 		if (!hBest || fScore > fBestScore)
@@ -6267,7 +6268,19 @@ int CTestBot::ShieldFightWeapon(const std::string& sId, const ThreatInfo* pTarge
 	// A shield IC holds a disc in its clip at all times (ICShieldDisc: 6 shots a clip): CAIGoalDeflect starts a block for
 	// each disc within its SeeDangerousProjectileDistance of 1000, and the block stops 100 % of the damage. The deflect
 	// stimulus comes only from a disc (CDisc), so a vector weapon hits the IC. Returns -1 if the rule does not choose.
-	if (pTarget && IsShieldIC(*pTarget))
+	// Without the disc in the hand the player holds no block: while another IC can throw a disc at the player, the disc
+	// stays, and the fight takes that IC first.
+	const ThreatInfo* pOther = OtherDiscShooter(3000.0f);
+	if (pTarget && IsShieldIC(*pTarget) && pOther)
+	{
+		std::string sKey = "shield wait " + pTarget->sName + " " + pOther->sName;
+		if (!m_Fight.mapLogged[sKey])
+		{
+			m_Fight.mapLogged[sKey] = true;
+			Log(sId, "info", Format("%s is a shield IC, but %s can throw a disc at the player too: the disc stays in the hand for its block", pTarget->sName.c_str(), pOther->sName.c_str()));
+		}
+	}
+	else if (pTarget && IsShieldIC(*pTarget))
 	{
 		int nWeapon = ChooseHitscanWeapon(fDist);
 		std::string sKey = "shield " + pTarget->sName + (nWeapon >= 0 ? " hitscan" : " none");
@@ -6283,11 +6296,21 @@ int CTestBot::ShieldFightWeapon(const std::string& sId, const ThreatInfo* pTarge
 	}
 	if (!m_Fight.bShieldWeapon) return -1;
 	// A weapon change takes about 1.5 s: while a shield IC can still shoot the player, the vector weapon stays.
-	if (ShieldShooterNear(3000.0f) && ChooseHitscanWeapon(fDist) == nInHand) return nInHand;
+	if (!pOther && ShieldShooterNear(3000.0f) && ChooseHitscanWeapon(fDist) == nInHand) return nInHand;
 	// No shield IC can shoot the player: the disc comes back to the hand, its block stops the IC discs.
 	m_Fight.bShieldWeapon = false;
 	int nFree = ChooseWeapon(fDist, false);
 	return nFree != nInHand ? nFree : -1;
+}
+
+const CTestBot::ThreatInfo* CTestBot::OtherDiscShooter(float fRadius) const
+{
+	for (size_t i = 0; i < m_Fight.aEnemies.size(); ++i)
+	{
+		const ThreatInfo& e = m_Fight.aEnemies[i];
+		if (e.bCanShoot && e.fDist <= fRadius && e.nClass == kWeaponDisc && !IsShieldIC(e)) return &e;
+	}
+	return LTNULL;
 }
 
 bool CTestBot::ShieldShooterNear(float fRadius) const
