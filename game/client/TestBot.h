@@ -480,6 +480,7 @@ class CTestBot
 		std::vector<LTVector>	m_aSafe;	// the feet on the way, where the player took no hit for kSafeQuiet before
 		LTVector	m_vSafe;			// the goal of the retreat
 		std::string	m_sGuardDamager;	// the damager that started the guard fight, or empty
+		float		m_fMoveStepTime;	// the game time of the last UpdateMoveStep
 		float		m_fLastHurt;
 		float		m_fLastRetreat;
 		uint32		m_nSafeHealth;

@@ -239,8 +239,8 @@ stop.
 - **Edge guard in fights.** In a `fight` and a guard fight, after the fight chose its keys (dodges, strafes, chases,
   back-offs, escapes from a ball), the bot tests the way of the keys (or of the speed, without keys) 40 and 40 + 0.2 x
   speed ahead: with no floor within 320 under it (a void, a fall that no walk plan takes) or a damage volume there, it
-  drops the move keys and brakes with the opposite keys (`edge guard: ...`). Walks, planned jumps and drops, `press`
-  and `move` are not touched. (m04-02 b20: a chase and a dodge took the player into `EndlessFall1`.)
+  drops the move keys and brakes with the opposite keys (`edge guard: ...`). Walks (also the walks of a fight on a
+  planned path: chases, walks to items), planned jumps and drops, `press` and `move` are not touched. (m04-02 b20: a chase and a dodge took the player into `EndlessFall1`.)
 - **Air brake.** The brake near the landing of a short jump starts only with the feet over the top: under it, a brake
   keeps the box against the face of the ledge.
 
@@ -253,11 +253,14 @@ the disc, the bot starts the guard fight against it (log: `<AI> at <distance> hu
 the health items as a guard fight does. With `guard on`, the guard starts the fights, and the retreat below works in both cases.
 
 The bot keeps the last 64 spots on its way where it took no hit for 3 s (48 apart, on the ground, out of fights). It
-leaves the line of fire to the newest of these spots that is 300 to 1500 away, at most once in 20 s, if:
+leaves the line of fire to the newest of these spots that is 300 to 1500 away, at most once in 20 s. The health must be
+under 50 %, and one of these must be true:
 
-- the player is hurt under 50 % health, or
-- a fight against the damager lands no hit in 4 s while the damager still hurts the player (log: `stopped without a
+- the damager hurts the player outside a fight, or
+- a fight against the damager lands no hit in 4 s and the damager still hurts the player (log: `stopped without a
   hit`).
+
+A load or a change of world clears the trail of spots.
 
 The retreat is a `goto` with id `<id>r` and a timeout of 15 s (log: `out of the line of fire of <damager>`). After
 it, the walk starts again. A script can still give orders: `react off` stops the reaction, and `fight` and `guard`

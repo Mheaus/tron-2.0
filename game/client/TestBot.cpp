@@ -332,6 +332,7 @@ CTestBot::CTestBot()
 	m_bReact = true;
 	m_bReactRetreat = false;
 	m_fLastHurt = m_fLastRetreat = -100.0f;
+	m_fMoveStepTime = -100.0f;
 	m_nSafeHealth = 0;
 	m_fGuardRadius = 1500.0f;
 	m_bGuardNoRezzer = false;
@@ -897,6 +898,8 @@ void CTestBot::ReleaseAll()
 void CTestBot::GuardFightEdge()
 {
 	if (!IsPlaying() || g_pPlayerMgr->IsPlayerDead() || !g_pPlayerMgr->GetMoveMgr()->IsOnGround()) return;
+	// A walk of the fight (a chase, a walk to an item) follows a path that the planner checked, with its jumps and drops.
+	if (m_fMoveStepTime == Now()) return;
 	LTVector vFwd(sinf(m_fYaw), 0.0f, cosf(m_fYaw)), vRight(cosf(m_fYaw), 0.0f, -sinf(m_fYaw));
 	LTVector vKeys(0.0f, 0.0f, 0.0f);
 	if (m_abHeld[COMMAND_ID_FORWARD]) vKeys += vFwd;
@@ -1702,6 +1705,7 @@ CTestBot::Mover::State CTestBot::UpdateMove(Mover& move)
 
 CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 {
+	m_fMoveStepTime = Now();
 	if (move.eState == Mover::kWaitPath)
 	{
 		if (move.nHazardRequest && !UpdateDamageVolumes(move, 1.0f)) return move.eState;
@@ -4869,6 +4873,9 @@ void CTestBot::OnEnterWorld()
 	// A load restores the talk icons without level messages: the list starts again empty.
 	m_Talkers.clear();
 	m_WalkIns.clear();
+	// The safe spots of a retreat belong to the world and the try before the load.
+	m_aSafe.clear();
+	m_sGuardDamager.clear();
 }
 
 void CTestBot::TrackWalkIn(const LevelMsg& msg)
