@@ -4617,6 +4617,33 @@ bool CTestBot::HasLineOfFire(const LTVector& vFrom, const LTVector& vTo, HOBJECT
 	return pChar && pChar->GetServerObj() == hTarget;
 }
 
+bool CTestBot::FriendNearShot(const LTVector& vFrom, const LTVector& vTo, LTVector& vFriend) const
+{
+	const float kFriendNearLine = 64.0f;
+	const float kFriendNearEnd = 160.0f;
+	LTVector vSeg = vTo - vFrom;
+	float fLen = vSeg.Mag();
+	CSpecialFXList* pList = g_pGameClientShell->GetSFXMgr()->GetFXList(SFX_CHARACTER_ID);
+	for (int i = 0; pList && fLen > 1.0f && i < pList->GetSize(); ++i)
+	{
+		CCharacterFX* pChar = (CCharacterFX*)(*pList)[i];
+		if (!pChar || pChar->m_cs.bIsPlayer || pChar->m_cs.eCrosshairCharacterClass == BAD || !pChar->GetServerObj()) continue;
+		HOBJECT hObj = pChar->GetServerObj();
+		uint32 dwFlags = 0;
+		g_pCommonLT->GetObjectFlags(hObj, OFT_Flags, dwFlags);
+		if (!(dwFlags & FLAG_VISIBLE)) continue;
+		LTVector vChar;
+		g_pLTClient->GetObjectPos(hObj, &vChar);
+		float t = LTCLAMP((vChar - vFrom).Dot(vSeg) / (fLen * fLen), 0.0f, 1.0f);
+		if ((vFrom + vSeg * t).Dist(vChar) < kFriendNearLine || vChar.Dist(vTo) < kFriendNearEnd)
+		{
+			vFriend = vChar;
+			return true;
+		}
+	}
+	return false;
+}
+
 bool CTestBot::FindAimPoint(HOBJECT hTarget, LTVector& vAim)
 {
 	LTVector vPos, vDims;
@@ -5072,7 +5099,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		m_Fight.fStartTime = fNow;
 		m_Fight.fLastTarget = fNow;
 		m_Fight.nHits = m_Fight.nReleases = m_Fight.nWaits = m_Fight.nClipHolds = 0;
-		m_Fight.fLastClipHold = -100.0f;
+		m_Fight.fLastClipHold = m_Fight.fFriendLog = -100.0f;
 		m_Fight.bDiscAway = false;
 		m_Fight.nImpactsAtPress = 0;
 		m_Fight.fLastRecall = -100.0f;
@@ -5240,6 +5267,18 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		if (!FindAimPoint(hObj, vAim))
 		{
 			nHidden++;
+			continue;
+		}
+		LTVector vFriend;
+		if (FriendNearShot(vEye, vAim, vFriend))
+		{
+			nHidden++;
+			if (fNow - m_Fight.fFriendLog > 2.0f)
+			{
+				m_Fight.fFriendLog = fNow;
+				Log(m_bGuardFight ? m_GuardCmd.sId : cmd.sId, "info", Format("no shot at (%.0f %.0f %.0f): a character that is not hostile at (%.0f %.0f %.0f) is near the shot",
+					vAim.x, vAim.y, vAim.z, vFriend.x, vFriend.y, vFriend.z));
+			}
 			continue;
 		}
 		const ThreatInfo* pThreat = LTNULL;
