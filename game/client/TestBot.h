@@ -138,6 +138,7 @@ class CTestBot
 			double		fReal;		// a real time or a file time
 			int			nValue;
 			int			nChosenSlot;	// the slot that a download chose, or -1. A guard fight does not reset it.
+			int			nChooseAgain;	// download: the presses of the slot after the first one
 			std::string	sSkipped;	// use: the items of a window that the bot did not take, for the result
 			std::vector<int>	aSlotPSets;	// download: the permission set of each bin slot on the server (0: another item)
 			int			nUseHealth;	// use: the health and the energy before the activation, for the result
@@ -506,6 +507,8 @@ class CTestBot
 		int		ShieldFightWeapon(const std::string& sId, const ThreatInfo* pTarget, float fDist, int nInHand);
 		bool	ShieldShooterNear(float fRadius) const;
 		bool	ShooterNear(float fRadius) const;
+		bool	DownloadChooseAgain(Command& cmd);
+		std::string	DownloadCostText(const Command& cmd) const;
 		float	ShieldTargetFactor(const ThreatInfo& t) const;
 		bool	ShieldShotHeld(const std::string& sId, const ThreatInfo* pTarget);
 		bool	ShieldShotBeforeRetreat(const std::string& sId, const ThreatInfo* pTarget, int nInHand);

@@ -3595,7 +3595,8 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 				}
 				if (!bDownloading && fNow - cmd.fStageTime > 2.0f)
 				{
-					sResult = Format("the download of slot %d (%s) did not start%s", cmd.nValue + 1, pszItem, bHave ? ": the player has it" : "");
+					if (DownloadChooseAgain(cmd)) return kRunning;
+					sResult = Format("the download of slot %d (%s) did not start%s", cmd.nValue + 1, pszItem, bHave ? ": the player has it" : DownloadCostText(cmd).c_str());
 					return kFail;
 				}
 				return kRunning;
@@ -4657,10 +4658,28 @@ CTestBot::Mover::Mover()
 {
 }
 
+bool CTestBot::DownloadChooseAgain(Command& cmd)
+{
+	// CHUDArchiveBin::Choose ignores a press while the energy is under the cost of the slot, and gives no reply to the bot.
+	const CHUDArchiveBin& bin = g_pDecision->GetArchiveBin();
+	if ((float)g_pPlayerStats->GetEnergy() < bin.GetSlotCost(cmd.nValue) || cmd.nChooseAgain >= 2) return false;
+	cmd.nChooseAgain++;
+	cmd.fStageTime = Now();
+	SendCommandOn(COMMAND_ID_CHOOSE_1 + cmd.nValue);
+	SendCommandOff(COMMAND_ID_CHOOSE_1 + cmd.nValue);
+	Log(cmd.sId, "info", Format("the download of slot %d did not start, energy %u for a cost of %.0f: press the slot again", cmd.nValue + 1, g_pPlayerStats->GetEnergy(), bin.GetSlotCost(cmd.nValue)));
+	return true;
+}
+
+std::string CTestBot::DownloadCostText(const Command& cmd) const
+{
+	return Format(": energy %u, the slot costs %.0f (the bin starts no download that the player cannot pay for)", g_pPlayerStats->GetEnergy(), g_pDecision->GetArchiveBin().GetSlotCost(cmd.nValue));
+}
+
 CTestBot::Command::Command()
 	: fStart(0.0f), fTimeout(0.0f), nStage(0), fStageTime(0.0f), nRequest(0), hTarget(LTNULL), hPress(LTNULL), vTarget(0.0f, 0.0f, 0.0f),
 	  vDims(0.0f, 0.0f, 0.0f), vAim(0.0f, 0.0f, 0.0f), vStand(0.0f, 0.0f, 0.0f), nTries(0), nPresses(0), bTarget(false), fValue(0.0f),
-	  fReal(0.0), nValue(0), nChosenSlot(-1), nUseHealth(-1), nUseEnergy(-1), nUseLast(0), fRiseTime(0.0f), bTransferSeen(false), nMsgSeen(0),
+	  fReal(0.0), nValue(0), nChosenSlot(-1), nChooseAgain(0), nUseHealth(-1), nUseEnergy(-1), nUseLast(0), fRiseTime(0.0f), bTransferSeen(false), nMsgSeen(0),
 	  nPose(-2), nApproach(0), fPoseBest(0.0f), fPoseBestTime(0.0f), nAimFlips(0), bAimOn(false), bLiveAim(false), nAimAgain(0),
 	  nPoseChecked(-1), nPoseCheckFrames(0), fPoseCheckMs(0.0), fPoseCheckMaxMs(0.0)
 {
