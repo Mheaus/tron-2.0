@@ -110,6 +110,9 @@ namespace
 			CCharacter* pChar = *ppChar;
 			if (!pChar || pChar->IsDead() || !IsAI(pChar->m_hObject)) continue;
 			if (GetRelativeAlignment(pPlayer->GetRelationSet(), pChar->GetRelationData()) != BAD) continue;
+			// Byte in m02-04 has the Zealot alignment, so the Z-Lots leave him alone, but no goal: he is not an enemy.
+			CAIGoalMgr* pGoals = ((CAI*)pChar)->GetGoalMgr();
+			if (pGoals && pGoals->BeginGoals() == pGoals->EndGoals()) continue;
 			LTVector vPos;
 			g_pLTServer->GetObjectPos(pChar->m_hObject, &vPos);
 			if (fRadius > 0.0f && vPos.Dist(vPlayer) > fRadius) continue;
@@ -243,7 +246,8 @@ std::string TestBotThreats::Describe(CPlayerObj* pPlayer, float fRadius)
 		if (!pFinder || !IsVisible(aObjects[i])) continue;
 		LTVector vPos;
 		g_pLTServer->GetObjectPos(aObjects[i], &vPos);
-		if (vPos.Dist(vPlayer) > LTMAX(fRadius, 1500.0f)) continue;
+		// A Finder hits from its VisualRange, up to 6000 in m03-01 (Finder07, Finder08): the fight radius of the client chooses.
+		if (vPos.Dist(vPlayer) > LTMAX(fRadius, 6000.0f)) continue;
 		CDestructible* pDamage = pFinder->GetDestructible();
 		AppendF(s, "F %s %.0f %.0f %.0f %d %.0f %.0f\n", NameOf(aObjects[i]).c_str(), vPos.x, vPos.y, vPos.z, ClearLine(vPos, vPlayer, pPlayer->m_hObject) ? 1 : 0,
 			pDamage ? pDamage->GetHitPoints() : -1.0f, pDamage ? pDamage->GetMaxHitPoints() : -1.0f);
