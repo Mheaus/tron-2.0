@@ -1698,7 +1698,7 @@ namespace
 	// A living plan that turns back within kNoBackTime of a turn (the last turn of the cycle, or the first turn of the plan)
 	// loses kBackCost: the cycle rides a step to the side, and the step gains near nothing. A turn now must score
 	// kTurnMargin more than the best plan of the straight move, unless that plan makes the same turn within kNoBackTime. Plans that kill
-	// keep their score.
+	// or take a powerup keep their score, and so do the plans of a move that escapes a region that the 10 s ride closes.
 	const float	kBackCost		= 600.0f;
 	const float	kTurnMargin		= 75.0f;
 	const int	s_aRideDI[4]	= { 1, 0, -1, 0 };
@@ -3350,14 +3350,20 @@ void CLightCycleArena::Search(std::vector<SimCycle>& aStart, const float aFront[
 		cand.plan.fKillValue = fMean;
 		cand.nKillRuns = nKillRuns;
 	}
+	// The turn rules (kBackCost, kTurnMargin) come after the ride cut.
 	std::vector<float> aRule(aCand.size(), 0.0f);
+	const auto RuleFree = [&](const Candidate& cand)
+	{
+		return cand.plan.fDeath >= 0.0f || cand.plan.nKillRider >= 0 || cand.plan.nPowerup >= 0;
+	};
+	const auto ApplyRules = [&]()
 	{
 		const int nLastSide = m_aTurns.empty() ? 0 : m_aTurns.back().nDir;
 		const float fSinceTurn = m_aTurns.empty() ? kNever : fNow - m_aTurns.back().fTime;
 		for (size_t i = 0; i < aCand.size(); ++i)
 		{
 			const Candidate& cand = aCand[i];
-			if (cand.plan.fDeath >= 0.0f || cand.plan.nKillRider >= 0) continue;
+			if (RuleFree(cand)) continue;
 			const int nSide1 = cand.nMove == 0 ? 0 : (cand.nMove == 1 ? -1 : 1);
 			const bool bSecond = cand.nTurnStep >= 0 && cand.nTurnStep != kHugTurn && cand.nSecond != 0;
 			const int nSide2 = bSecond ? (cand.nSecond == 1 ? -1 : 1) : 0;
@@ -3369,8 +3375,21 @@ void CLightCycleArena::Search(std::vector<SimCycle>& aStart, const float aFront[
 			aRule[i] += kBackCost;
 			++result.nBackPlans;
 		}
-		for (size_t i = 0; i < aCand.size(); ++i) aCand[i].plan.fScore -= aRule[i];
-	}
+		int nStraight = -1;
+		for (size_t i = 0; i < aCand.size(); ++i)
+			if (aCand[i].nMove == 0 && aCand[i].plan.fDeath < 0.0f && (nStraight < 0 || aCand[i].plan.fScore - aRule[i] > aCand[nStraight].plan.fScore - aRule[nStraight])) nStraight = (int)i;
+		if (nStraight < 0) return;
+		const Candidate& on = aCand[nStraight];
+		const bool bTurnsSoon = on.nTurnStep >= 0 && on.nTurnStep != kHugTurn && on.nSecond != 0 && (float)on.nTurnStep * kSimStep <= kNoBackTime;
+		for (size_t i = 0; i < aCand.size(); ++i)
+		{
+			const Candidate& cand = aCand[i];
+			if (cand.nMove == 0 || RuleFree(cand)) continue;
+			if (bTurnsSoon && on.nSecond == cand.nMove) continue;
+			aRule[i] += kTurnMargin;
+			result.bMargin = true;
+		}
+	};
 	// Each plan crashes: a turn costs speed, and a new turn each decision turns the cycle in circles. A turn now must
 	// crash kEmergencyKeep later than the straight move, and a turn that continues a run of turns kEmergencyRun later.
 	// The run cost counts here too, as crash time: without it the cycle turns to one side again and again (an inward spiral).
@@ -3413,31 +3432,43 @@ void CLightCycleArena::Search(std::vector<SimCycle>& aStart, const float aFront[
 				}
 			}
 		}
-		for (int m = 0; m < 3; ++m)
+		const auto CutRides = [&]()
 		{
-			if (result.aPlanRide[m] < 0.0f || result.aPlanRide[m] > fLongest - kRideShort) continue;
-			result.nRideCut |= 1 << m;
-			const float fCut = kRideCutCost * (kRideTime - result.aPlanRide[m]) / kRideTime;
-			for (size_t i = 0; i < aCand.size(); ++i) if (aCand[i].nMove == m) aCand[i].plan.fScore -= fCut;
-		}
-		result.fPlanRideMs = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - tRide).count();
-		int nStraight = -1;
-		for (size_t i = 0; i < aCand.size(); ++i)
-			if (aCand[i].nMove == 0 && aCand[i].plan.fDeath < 0.0f && (nStraight < 0 || aCand[i].plan.fScore > aCand[nStraight].plan.fScore)) nStraight = (int)i;
-		if (nStraight >= 0)
-		{
-			const Candidate& on = aCand[nStraight];
-			const bool bTurnsSoon = on.nTurnStep >= 0 && on.nTurnStep != kHugTurn && on.nSecond != 0 && (float)on.nTurnStep * kSimStep <= kNoBackTime;
-			for (size_t i = 0; i < aCand.size(); ++i)
+			for (int m = 0; m < 3; ++m)
 			{
-				Candidate& cand = aCand[i];
-				if (cand.nMove == 0 || cand.plan.fDeath >= 0.0f || cand.plan.nKillRider >= 0) continue;
-				if (bTurnsSoon && on.nSecond == cand.nMove) continue;
-				cand.plan.fScore -= kTurnMargin;
-				aRule[i] += kTurnMargin;
-				result.bMargin = true;
+				if ((result.nRideCut & (1 << m)) || result.aPlanRide[m] < 0.0f || result.aPlanRide[m] > fLongest - kRideShort) continue;
+				result.nRideCut |= 1 << m;
+				const float fCut = kRideCutCost * (kRideTime - result.aPlanRide[m]) / kRideTime;
+				for (size_t i = 0; i < aCand.size(); ++i) if (aCand[i].nMove == m) aCand[i].plan.fScore -= fCut;
 			}
+		};
+		CutRides();
+		ApplyRules();
+		// A turn that escapes a closing region pays no turn rule: if the rules change the move, the 10 s ride of each move
+		// decides, and the plans of a move that the ride does not cut, while it cuts another move, keep their score.
+		const auto TopMove = [&](bool bRules)
+		{
+			int nTop = -1;
+			for (size_t i = 0; i < aCand.size(); ++i)
+				if (nTop < 0 || aCand[i].plan.fScore - (bRules ? aRule[i] : 0.0f) > aCand[nTop].plan.fScore - (bRules ? aRule[nTop] : 0.0f)) nTop = (int)i;
+			return nTop < 0 ? -1 : aCand[nTop].nMove;
+		};
+		const int nRawTop = TopMove(false);
+		if (nRawTop >= 0 && nRawTop != TopMove(true))
+		{
+			for (int m = 0; m < 3; ++m)
+			{
+				if (aBest[m] < 0 || result.aPlanRide[m] >= 0.0f) continue;
+				RideOf(m);
+				fLongest = LTMAX(fLongest, result.aPlanRide[m]);
+			}
+			CutRides();
+			if (result.nRideCut != 0)
+				for (size_t i = 0; i < aCand.size(); ++i)
+					if (aRule[i] > 0.0f && !(result.nRideCut & (1 << aCand[i].nMove))) aRule[i] = 0.0f;
 		}
+		for (size_t i = 0; i < aCand.size(); ++i) aCand[i].plan.fScore -= aRule[i];
+		result.fPlanRideMs = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - tRide).count();
 	}
 	m_route.bDone = false;
 	m_ride.bDone = false;
