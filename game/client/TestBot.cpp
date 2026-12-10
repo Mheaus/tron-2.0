@@ -5030,13 +5030,14 @@ bool CTestBot::FinderTurnedAway(const Finder& fi, const LTVector& vEye, LTVector
 // Finder sees the fight start, then walks back. A near Finder stays a target: a disc comes before its lock ends.
 void CTestBot::UpdatePeek(Command& cmd)
 {
-	const float kPeekKillReach = 1500.0f;
+	const float kPeekKillReach = m_Fight.fPeekReach;
 	if (!m_Fight.bPeek || !m_Fight.bThreatAnswer) return;
 	const Finder* pWatcher = LTNULL;
 	for (size_t i = 0; i < m_Fight.aFinders.size(); ++i)
 	{
 		const Finder& fi = m_Fight.aFinders[i];
-		if (fi.bWatches && fi.fHealth > 0.0f && fi.vPos.Dist(m_Fight.vPeekFrom) > kPeekKillReach) pWatcher = &fi;
+		if (!fi.bWatches || fi.fHealth <= 0.0f) continue;
+		if (fi.vPos.Dist(m_Fight.vPeekFrom) > kPeekKillReach || !DiscReachesFinder(fi)) pWatcher = &fi;
 	}
 	const float kPeekHold = 1.5f;
 	const float fNow = Now();
@@ -5067,6 +5068,35 @@ void CTestBot::UpdatePeek(Command& cmd)
 		m_Fight.vCover = m_Fight.vPeekFrom;
 		StartMove(cmd.move, m_Fight.vPeekFrom, 24.0f, Mover::kVolumes, false, true);
 		m_Fight.fCoverUntil = fNow + 8.0f;
+	}
+}
+
+// A Finder sees through glass (m03-01, bfin05 over the bridge): the disc stops on the glass, so the player hides from it.
+bool CTestBot::DiscReachesFinder(const Finder& fi) const
+{
+	LTVector vPos, vDims;
+	GetPlayerPos(vPos, vDims);
+	IntersectQuery query;
+	IntersectInfo info;
+	query.m_From = m_Fight.vPeekFrom + (GetEyePos() - vPos);
+	query.m_To = fi.vPos;
+	query.m_Flags = INTERSECT_OBJECTS | IGNORE_NONSOLID | INTERSECT_HPOLY;
+	query.m_FilterFn = IgnorePlayerFilter;
+	return !g_pLTClient->IntersectSegment(&query, &info) || info.m_Point.Dist(fi.vPos) <= 72.0f;
+}
+
+// fight peekreach <r> (default 1500), stillfinders and edge <units> (default kEdgeMargin). A Finder that moves away can detect the player during the flight
+// of the disc and stop: a lead throw at it then flies past (m03-01, Finder04 at 1690, lead 68, Finder width 24).
+void CTestBot::ParseFinderFightOptions(const std::vector<std::string>& a)
+{
+	m_Fight.fPeekReach = 1500.0f;
+	m_Fight.fEdgeMargin = kEdgeMargin;
+	m_Fight.bStillFinders = false;
+	for (size_t i = 0; i < a.size(); ++i)
+	{
+		if (Lower(a[i]) == "stillfinders") m_Fight.bStillFinders = true;
+		if (Lower(a[i]) == "peekreach" && i + 1 < a.size()) m_Fight.fPeekReach = (float)atof(a[i + 1].c_str());
+		if (Lower(a[i]) == "edge" && i + 1 < a.size()) m_Fight.fEdgeMargin = (float)atof(a[i + 1].c_str());
 	}
 }
 
@@ -5138,7 +5168,7 @@ CTestBot::Status CTestBot::UpdateFight(Command& cmd, std::string& sResult)
 		{
 			float fDirYaw = (float)nDir * MATH_PI / 4.0f;
 			LTVector vDir(sinf(fDirYaw), 0.0f, cosf(fDirYaw));
-			if (!HasFloorAhead(vDir, 64.0f, kEdgeMargin)) vAway -= vDir;
+			if (!HasFloorAhead(vDir, 64.0f, m_Fight.fEdgeMargin)) vAway -= vDir;
 		}
 		if (!bEscape && vAway.MagSqr() > 0.01f)
 		{
@@ -5210,6 +5240,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		GetPlayerPos(vStartPos, vStartDims);
 		m_Fight.bPeek = m_Fight.bPeekHidden = false;
 		m_Fight.fPeekSince = -100.0f;
+		ParseFinderFightOptions(a);
 		for (size_t i = 0; i + 3 < a.size(); ++i)
 		{
 			if (Lower(a[i]) != "peek") continue;
@@ -5520,7 +5551,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		}
 		// A Finder on its path has not seen the player yet: it stops when it does, and only then fires (Finder::UpdateDetect).
 		LTVector vLeadAim;
-		if (fi.vVel.Mag() > 20.0f && !FinderHitRecently(fi.sName) && FinderTurnedAway(fi, vEye, vLeadAim))
+		if (fi.vVel.Mag() > 20.0f && !FinderHitRecently(fi.sName) && !m_Fight.bStillFinders && FinderTurnedAway(fi, vEye, vLeadAim))
 		{
 			if (!m_Fight.mapLogged["away " + fi.sName])
 			{

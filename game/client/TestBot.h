@@ -283,6 +283,9 @@ class CTestBot
 			LTVector	vPeekFrom;		// the fight start: the stand point of the throws
 			bool		bPeekHidden;
 			float		fPeekSince;		// the time of the last hide, or of the last far Finder seen while hidden
+			float		fPeekReach;		// fight peekreach <r>: a Finder farther than r from the stand point that would see it sends the player to hide
+			bool		bStillFinders;	// fight stillfinders: no lead throw at a Finder that moves
+			float		fEdgeMargin;	// fight edge <units>: a drop nearer than this makes the player step away from the edge
 			LTVector	vCover;
 			bool		bBlockNow;
 			LTVector	vBlockAt;	// the projectile that the block faces
@@ -418,7 +421,9 @@ class CTestBot
 		bool	FinderHitRecently(const std::string& sName);
 		bool	FinderTurnedAway(const Finder& fi, const LTVector& vEye, LTVector& vLeadAim);
 		void	UpdatePeek(Command& cmd);
+		void	ParseFinderFightOptions(const std::vector<std::string>& a);
 		bool	PeekFindersLeft(float fRadius);
+		bool	DiscReachesFinder(const Finder& fi) const;
 		void	ReadThreats();
 		// The point to aim at on the hit box of a character, with the lead for the projectile speed. False if no point of
 		// the hit box has a clear line of fire: a wall or another character is in the way.
