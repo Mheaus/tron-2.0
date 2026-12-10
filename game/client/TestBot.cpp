@@ -5462,8 +5462,9 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 			m_Fight.nLockBlocks++;
 		}
 	}
-	bool bForFinder = fFinderNeedsDisc >= 0.0f;
-	int nShieldWant = bForFinder ? -1 : ShieldFightWeapon(cmd.sId, hBest ? pBestThreat : LTNULL, vEye.Dist(vBestAim), pWeapon ? pWeapon->GetWeaponId() : -1);
+	// A shield IC near the player comes before a Finder: the Finder does not take the vector weapon out of the hand.
+	int nShieldWant = ShieldFightWeapon(cmd.sId, hBest ? pBestThreat : LTNULL, vEye.Dist(vBestAim), pWeapon ? pWeapon->GetWeaponId() : -1);
+	bool bForFinder = fFinderNeedsDisc >= 0.0f && nShieldWant < 0;
 	if (nShieldWant >= 0)
 	{
 		if (pWeapon && pWeapon->GetWeaponId() != nShieldWant && !bSwitching && fNow - m_Fight.fLastSwitch > 1.5f && (!pDisc || bDiscReady))
