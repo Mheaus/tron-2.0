@@ -71,6 +71,9 @@ class CLightCycleArena
 		// point and its distance (the local cycle, or the point that blocks the line), the point of the last sighting and
 		// whether the rider can see it.
 		enum { kRider_Ride = 0, kRider_Chase = 1, kRider_TurnToSide = 2, kRider_Alongside = 3 };
+		// The cause of a crash in the plans. Only the first three are kills of the local cycle.
+		enum { kKill_None = 0, kKill_BotTrail = 1, kKill_BotBody = 2, kKill_Missile = 3, kKill_OtherTrail = 4, kKill_RiderBody = 5, kKill_Box = 6 };
+		static bool	BotKill(int nCause) { return nCause >= kKill_BotTrail && nCause <= kKill_Missile; }
 		struct RiderMind
 		{
 			int		nState;
@@ -182,6 +185,8 @@ class CLightCycleArena
 			// hold): it rides on in the plans, with no crash and no decision.
 			bool	bOffGrid;
 			float	fKillTime;	// the time of its crash in the plan, or -1
+			int		nKillCause;	// kKill_*: what crashes it in the plan
+			int		nEscapes;	// a rider that the local cycle kills: its free sides (0 to 2) just before the crash
 			bool	bDead;
 			bool	bShield;
 			// Riders: the sensor lengths of the cycle type (LightCycles.txt): side, far side (FrontSensorDist x 10).
@@ -198,6 +203,9 @@ class CLightCycleArena
 		{
 			int		n[3];
 			float	a[3][8][6];
+			// The riders that crash in the plan: id, kKill_*, time.
+			int		nDead;
+			float	aDead[8][3];
 		};
 		struct SearchResult
 		{
@@ -210,11 +218,15 @@ class CLightCycleArena
 			int		nPlans;
 			float	fMs;
 			PredictSet	pred;		// the cycles of the best plan
+			int		nBoxNow;		// the riders that the sensor rule crashes at the start state, and their ids
+			int		aBoxNow[8];
 			int		nPocket;		// the pocket cells at the end of the best plan (-1: no pocket)
 			float	fKillValue;		// the kill value of the best plan after the variants, and its kill chance
 			float	fKillChance;
-			int		nKillRider;		// the first rider that the best plan kills (-1: none), and when
+			int		nKillRider;		// the first rider that the best plan kills (-1: none), when, how, and its free sides
 			float	fKillTime;
+			int		nKillCause;
+			int		nKillEscapes;
 			int		nVariants;		// the plans checked with the rider variants
 			bool	bCommit;		// the best plan is the rest of the plan of the last decision
 			float	fTurnAt;		// the absolute time of the second turn of the best plan
@@ -297,6 +309,10 @@ class CLightCycleArena
 		// One think of a rider (AILightCycle::Update and Decide) on the model: the view (each kSightSteps with bSight), the
 		// sensors, the turn gate and the rules of its state. fDt is the time since the last think (for a homing turn).
 		// Returns the new heading, -1 for no turn, or -2 if a sensor ray in an AI volume box crashes the rider.
+		// The free sides (0 to 2) of a rider: its side rays of the side sensor length hit nothing.
+		// The sensor rule of RiderThink alone: a side ray or the front rays that start in a box crash the rider.
+		bool	SensorCrash(const SimCycle& r, const std::vector<SimCycle>& aSim) const;
+		int		FreeSides(const SimCycle& r, const std::vector<SimCycle>& aSim) const;
 		int		RiderThink(SimCycle& r, const SimCycle& bot, const std::vector<SimCycle>& aSim, bool bSight, float fDt) const;
 		static void	TurnCycle(SimCycle& c, int nHeading);
 		// The wall rate of a cycle: CLightCycleSpeed::WallRate of the gap between its side and the nearest trail beside it.
@@ -319,8 +335,10 @@ class CLightCycleArena
 			float	fScore;
 			float	fDeath;		// the crash time of the local cycle (-1: it lives)
 			float	fKillValue;	// the part of fScore that the kills give
-			int		nKillRider;	// the first rider that crashes (-1: none)
+			int		nKillRider;	// the first rider that the local cycle kills (-1: none)
 			float	fKillTime;
+			int		nKillCause;	// kKill_* and the free sides of that rider
+			int		nKillEscapes;
 			int		nPowerup;	// the index in m_aSimPowerups that the local cycle takes first (-1: none)
 			float	fMinRider;	// the least distance of the local cycle to a rider
 			bool	bShieldSpent;

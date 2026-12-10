@@ -1217,6 +1217,8 @@ bool CLightCycleArena::Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, floa
 		bot.fWallRate = 0.0f;
 		bot.nLastSide = m_nLastTurn;
 		bot.fKillTime = -1.0f;
+		bot.nKillCause = kKill_None;
+		bot.nEscapes = 0;
 		bot.fCornerX = vPos.x;
 		bot.fCornerZ = vPos.z;
 		bot.bDead = false;
@@ -1316,6 +1318,8 @@ bool CLightCycleArena::Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, floa
 			c.fAdd = LTCLAMP(fNormal - c.fBase, 0.0f, c.fAddMax);
 			c.fTurnSub = LTMAX(c.fBase - fNormal, 0.0f);
 			c.fKillTime = -1.0f;
+			c.nKillCause = kKill_None;
+			c.nEscapes = 0;
 			c.bDead = false;
 			c.bShield = aCycles[i].bShield;
 			c.fBlind = 0.0f;
@@ -1467,10 +1471,10 @@ bool CLightCycleArena::Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, floa
 		if (search.bDone)
 		{
 			char sz[256];
-			snprintf(sz, sizeof(sz), ",\"s\":{\"sc\":[%.0f,%.0f,%.0f],\"de\":[%.2f,%.2f,%.2f],\"pl\":[%d,%d,%d],\"n\":%d,\"ms\":%.2f,\"pk\":[%d,%d],\"run\":%d,\"kv\":[%d,%.2f,%.0f,%.2f,%d,%d],\"hg\":%d,",
+			snprintf(sz, sizeof(sz), ",\"s\":{\"sc\":[%.0f,%.0f,%.0f],\"de\":[%.2f,%.2f,%.2f],\"pl\":[%d,%d,%d],\"n\":%d,\"ms\":%.2f,\"pk\":[%d,%d],\"run\":%d,\"kv\":[%d,%.2f,%.0f,%.2f,%d,%d,%d,%d],\"hg\":%d,",
 				LTMAX(search.aScore[0], -1.0e6f), LTMAX(search.aScore[1], -1.0e6f), LTMAX(search.aScore[2], -1.0e6f), search.aDeath[0], search.aDeath[1], search.aDeath[2],
 				search.nMove, search.nTurnStep, search.nSecondMove, search.nPlans, search.fMs, search.nPocket, (int)search.bSealable, m_nRunDir * m_nRunLen,
-				search.nKillRider, search.fKillTime, search.fKillValue, search.fKillChance, search.nVariants, (int)search.bCommit, (int)search.bHug);
+				search.nKillRider, search.fKillTime, search.fKillValue, search.fKillChance, search.nVariants, (int)search.bCommit, search.nKillCause, search.nKillEscapes, (int)search.bHug);
 			sSearch = sz;
 			if (m_route.bDone)
 			{
@@ -1490,6 +1494,19 @@ bool CLightCycleArena::Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, floa
 			snprintf(sz, sizeof(sz), "\"fp\":[%d,%d,%d,%d],\"ru\":[%d,%d,%d],", m_nFineLower, m_aFineEnd[0], m_aFineEnd[1], m_aFineEnd[2],
 				search.nRawMove, search.nBackPlans, (int)search.bMargin);
 			sSearch += sz;
+			sSearch += "\"kd\":[";
+			for (int i = 0; i < search.pred.nDead; ++i)
+			{
+				snprintf(sz, sizeof(sz), "%s[%.0f,%.0f,%.2f]", i ? "," : "", search.pred.aDead[i][0], search.pred.aDead[i][1], search.pred.aDead[i][2]);
+				sSearch += sz;
+			}
+			sSearch += "],\"bn\":[";
+			for (int i = 0; i < search.nBoxNow; ++i)
+			{
+				snprintf(sz, sizeof(sz), "%s%d", i ? "," : "", search.aBoxNow[i]);
+				sSearch += sz;
+			}
+			sSearch += "],";
 			sSearch += "\"pp\":[";
 			for (int t = 0; t < 3; ++t)
 			{
@@ -1836,6 +1853,7 @@ void CLightCycleArena::MoveMissile(std::vector<SimCycle>& aSim, float fNow)
 	{
 		aSim[nVictim].bDead = true;
 		aSim[nVictim].fKillTime = fNow;
+		aSim[nVictim].nKillCause = kKill_Missile;
 		m.nVictim = aSim[nVictim].nId;
 		m.bOn = false;
 		return;
@@ -2211,6 +2229,27 @@ float CLightCycleArena::RiderRay(float x, float z, int nHeading, float fDist, co
 	const float fBox = BoxAxis(sx, sz, nHeading, fLen, &bInside);
 	if (fBox < 0.0f && bInside) bCrash = true;
 	return fBox;
+}
+
+bool CLightCycleArena::SensorCrash(const SimCycle& r, const std::vector<SimCycle>& aSim) const
+{
+	const int h = r.nHeading;
+	const LTVector vLeft = HeadingDir((h + 1) & 3);
+	bool bCrash = false, bCrashA = false, bCrashB = false;
+	RiderRay(r.x, r.z, (h + 3) & 3, r.fSideSensor, aSim, bCrash);
+	RiderRay(r.x, r.z, (h + 1) & 3, r.fSideSensor, aSim, bCrash);
+	const float fFront = LTMAX(2.0f * r.fSpeed * kRiderThinkStep, r.fSpeed * kSimStep + 4.0f);
+	const float fFA = RiderRay(r.x + vLeft.x * kRiderFrontSide, r.z + vLeft.z * kRiderFrontSide, h, fFront, aSim, bCrashA);
+	const float fFB = RiderRay(r.x - vLeft.x * kRiderFrontSide, r.z - vLeft.z * kRiderFrontSide, h, fFront, aSim, bCrashB);
+	return bCrash || ((bCrashA || bCrashB) && fFA < 0.0f && fFB < 0.0f);
+}
+
+int CLightCycleArena::FreeSides(const SimCycle& r, const std::vector<SimCycle>& aSim) const
+{
+	bool bNo = false;
+	const int nFree = (RiderRay(r.x, r.z, (r.nHeading + 1) & 3, r.fSideSensor, aSim, bNo) < 0.0f ? 1 : 0)
+		+ (RiderRay(r.x, r.z, (r.nHeading + 3) & 3, r.fSideSensor, aSim, bNo) < 0.0f ? 1 : 0);
+	return bNo ? 0 : nFree;
 }
 
 bool CLightCycleArena::SightClear(float x0, float z0, float x1, float z1, const std::vector<SimCycle>& aSim, float* pfBlock) const
@@ -2705,6 +2744,8 @@ bool CLightCycleArena::SimulatePlan(std::vector<SimCycle>& aSim, int nMove, int 
 	plan.fKillValue = 0.0f;
 	plan.nKillRider = -1;
 	plan.fKillTime = -1.0f;
+	plan.nKillCause = kKill_None;
+	plan.nKillEscapes = 0;
 	plan.nPowerup = -1;
 	plan.fMinRider = 1.0e9f;
 	plan.bShieldSpent = false;
@@ -2718,6 +2759,7 @@ bool CLightCycleArena::SimulatePlan(std::vector<SimCycle>& aSim, int nMove, int 
 	const int nPowerups = LTMIN((int)m_aSimPowerups.size(), 16);
 	for (int p = 0; p < nPowerups; ++p) aTaken[p] = false;
 	pred.n[0] = pred.n[1] = pred.n[2] = 0;
+	pred.nDead = 0;
 	m_nPlanPocket = -1;
 	m_bPlanSealable = false;
 	bool aBeside[16];
@@ -2771,6 +2813,7 @@ bool CLightCycleArena::SimulatePlan(std::vector<SimCycle>& aSim, int nMove, int 
 			{
 				r.bDead = true;
 				r.fKillTime = fNow;
+				r.nKillCause = kKill_Box;
 			}
 			else if (nNew >= 0) TurnCycle(r, nNew);
 		}
@@ -2783,7 +2826,9 @@ bool CLightCycleArena::SimulatePlan(std::vector<SimCycle>& aSim, int nMove, int 
 			const float fStep = c.fSpeed * kSimStep;
 			// A rider crashes only on a trail: the grid closes some gaps of the world that a rider rides through, and the
 			// front sensor of the rider sees the grid edges and turns it before them.
-			float fHit = c.bOffGrid ? -1.0f : CastAxis(c.x, c.z, c.nHeading, fStep, aSim, i == 0 && !bLeg1);
+			bool bBotTrail = false;
+			float fHit = c.bOffGrid ? -1.0f : CastAxis(c.x, c.z, c.nHeading, fStep, aSim, i == 0 && !bLeg1, false, &bBotTrail);
+			if (i != 0 && fHit >= 0.0f && bBotTrail && !c.bShield) c.nEscapes = FreeSides(c, aSim);
 			if (i == 0 && bLeg1 && fLeg1 + fStep > fLeg1Limit)
 			{
 				const float f = LTMAX(fLeg1Limit - fLeg1, 0.0f);
@@ -2837,6 +2882,7 @@ bool CLightCycleArena::SimulatePlan(std::vector<SimCycle>& aSim, int nMove, int 
 			}
 			c.bDead = true;
 			c.fKillTime = fNow;
+			c.nKillCause = bBotTrail ? kKill_BotTrail : kKill_OtherTrail;
 			if (i == 0) fDeath = fNow;
 		}
 		if (fDeath >= 0.0f) break;
@@ -2855,6 +2901,7 @@ bool CLightCycleArena::SimulatePlan(std::vector<SimCycle>& aSim, int nMove, int 
 				{
 					r.bDead = true;
 					r.fKillTime = fNow;
+					r.nKillCause = kKill_BotBody;
 					continue;
 				}
 				fDeath = fNow;
@@ -2873,6 +2920,7 @@ bool CLightCycleArena::SimulatePlan(std::vector<SimCycle>& aSim, int nMove, int 
 				{
 					r.bDead = true;
 					r.fKillTime = fNow;
+					r.nKillCause = kKill_RiderBody;
 					break;
 				}
 			}
@@ -2908,6 +2956,15 @@ bool CLightCycleArena::SimulatePlan(std::vector<SimCycle>& aSim, int nMove, int 
 			}
 		}
 	}
+	pred.nDead = 0;
+	for (size_t i = 1; i < aSim.size() && pred.nDead < 8; ++i)
+	{
+		if (!aSim[i].bDead) continue;
+		float* p = pred.aDead[pred.nDead++];
+		p[0] = (float)aSim[i].nId;
+		p[1] = (float)aSim[i].nKillCause;
+		p[2] = aSim[i].fKillTime;
+	}
 	plan.fDeath = fDeath;
 	if (fDeath >= 0.0f)
 	{
@@ -2923,12 +2980,14 @@ bool CLightCycleArena::SimulatePlan(std::vector<SimCycle>& aSim, int nMove, int 
 		for (size_t i = 1; i < aSim.size(); ++i)
 		{
 			const SimCycle& r = aSim[i];
-			if (!r.bDead || r.fKillTime < 0.0f) continue;
+			if (!r.bDead || r.fKillTime < 0.0f || !BotKill(r.nKillCause)) continue;
 			plan.fKillValue += (kKillValue + kKillEarly * (1.0f - r.fKillTime / fHorizon)) * m_fKillScale;
 			if (plan.nKillRider < 0 || r.fKillTime < plan.fKillTime)
 			{
 				plan.nKillRider = r.nId;
 				plan.fKillTime = r.fKillTime;
+				plan.nKillCause = r.nKillCause;
+				plan.nKillEscapes = r.nEscapes;
 			}
 		}
 	}
@@ -3442,6 +3501,9 @@ void CLightCycleArena::Search(std::vector<SimCycle>& aStart, const float aFront[
 	}
 	m_nFineLower = m_aFineEnd[0] = m_aFineEnd[1] = m_aFineEnd[2] = 0;
 	result.bDone = true;
+	result.nBoxNow = 0;
+	for (size_t i = 1; i < aStart.size() && result.nBoxNow < 8; ++i)
+		if (!aStart[i].bOffGrid && SensorCrash(aStart[i], aStart)) result.aBoxNow[result.nBoxNow++] = aStart[i].nId;
 	result.nPlans = 0;
 	result.nMove = 0;
 	result.nTurnStep = -1;
@@ -3453,6 +3515,8 @@ void CLightCycleArena::Search(std::vector<SimCycle>& aStart, const float aFront[
 	result.fKillChance = 0.0f;
 	result.nKillRider = -1;
 	result.fKillTime = -1.0f;
+	result.nKillCause = kKill_None;
+	result.nKillEscapes = 0;
 	result.nVariants = 0;
 	result.bCommit = false;
 	result.fTurnAt = -1.0f;
@@ -3920,6 +3984,8 @@ void CLightCycleArena::Search(std::vector<SimCycle>& aStart, const float aFront[
 		result.bRide = aRide[cand.nMove];
 		result.nKillRider = cand.plan.nKillRider;
 		result.fKillTime = cand.plan.fKillTime;
+		result.nKillCause = cand.plan.nKillCause;
+		result.nKillEscapes = cand.plan.nKillEscapes;
 		result.fKillValue = cand.plan.fKillValue;
 		result.fKillChance = cand.nKillRuns >= 0 ? (float)cand.nKillRuns / 3.0f : (cand.plan.fKillValue > 0.0f ? 1.0f : 0.0f);
 		result.pred = cand.pred;
