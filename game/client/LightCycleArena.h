@@ -66,6 +66,23 @@ class CLightCycleArena
 
 	private :
 
+		// What a rider knows (AILightCycle): the state of Decide (kRider_*), the side of states 2 and 3 (-1 left, 1 right,
+		// 0 none) and the point where state 3 last saw the trail of the player; the view of LookAtPlayer: in sight, the view
+		// point and its distance (the local cycle, or the point that blocks the line), the point of the last sighting and
+		// whether the rider can see it.
+		enum { kRider_Ride = 0, kRider_Chase = 1, kRider_TurnToSide = 2, kRider_Alongside = 3 };
+		struct RiderMind
+		{
+			int		nState;
+			int		nSide;
+			float	fSavedX, fSavedZ;
+			bool	bSight;
+			bool	bLastSeenVisible;
+			bool	bSeenOnce;
+			float	fViewX, fViewZ, fViewDist;
+			float	fSeenX, fSeenZ;
+		};
+
 		struct Rider
 		{
 			LTVector	vLast;
@@ -73,14 +90,8 @@ class CLightCycleArena
 			float		fSpeed;
 			int			nHeading;
 			bool		bSeen;
-			// The view of the rider (AILightCycle::LookAtPlayer): the player is in sight if no trail and no world wall
-			// cuts the line between the two cycles. Without sight the rider rides to the point of its last sighting.
-			bool		bSight;
-			bool		bSeenOnce;
-			float		fSeenX, fSeenZ;
-			// AILightCycle state 3: the trail of the player was beside the rider (-1 left, 1 right, 0 no), at this point.
-			int			nAlong;
-			float		fAlongX, fAlongZ;
+			// The mind of the rider, tracked at each decision (TrackRiderView), and its heading at the last decision.
+			RiderMind	mind;
 			int			nViewHeading;
 			bool		bModelLogged;
 			bool		bOffGrid;
@@ -161,11 +172,8 @@ class CLightCycleArena
 			float	fHalfWidth;	// the half width of the cycle for the wall gap
 			bool	bNear;		// a trail within MaxWallDist at this step
 			float	fWallRate;
-			// Riders: the view and the state 3 of AILightCycle (see Rider), and the time without sight in the plan.
-			bool	bSight;
-			float	fSeenX, fSeenZ;
-			int		nAlong;
-			float	fAlongX, fAlongZ;
+			// Riders: the mind of AILightCycle::Decide (RiderMind), and the time of a homing turn that waits in the plan.
+			RiderMind	mind;
 			float	fBlind;
 			// A rider on a cell that is not free floor of the grid, or closed ahead and behind (a part that the grid does not
 			// hold): it rides on in the plans, with no crash and no decision.
@@ -175,6 +183,7 @@ class CLightCycleArena
 			bool	bShield;
 			// Riders: the sensor lengths of the cycle type (LightCycles.txt): side, far side (FrontSensorDist x 10).
 			float	fSideSensor, fFarSensor;
+			float	fNotice;	// PlayerNoticeDist
 			std::vector<Segment>	aPath;	// the trail that the plan adds, the last part ends at the head
 		};
 		// The speed of a cycle without the loss of its last turns: the speed that it rides at in the next seconds.
@@ -282,6 +291,11 @@ class CLightCycleArena
 		// The line of sight of a rider (AILightCycle::LookAtPlayer, retail 0x10003640): no trail and no AI volume box cuts the
 		// segment. If one does, pfBlock gets the part of the segment to the nearest cut.
 		bool	SightClear(float x0, float z0, float x1, float z1, const std::vector<SimCycle>& aSim, float* pfBlock = LTNULL) const;
+		// One think of a rider (AILightCycle::Update and Decide) on the model: the view (each kSightSteps with bSight), the
+		// sensors, the turn gate and the rules of its state. fDt is the time since the last think (for a homing turn).
+		// Returns the new heading, -1 for no turn, or -2 if a sensor ray in an AI volume box crashes the rider.
+		int		RiderThink(SimCycle& r, const SimCycle& bot, const std::vector<SimCycle>& aSim, bool bSight, float fDt) const;
+		static void	TurnCycle(SimCycle& c, int nHeading);
 		// The wall rate of a cycle: CLightCycleSpeed::WallRate of the gap between its side and the nearest trail beside it.
 		float	SideWallRate(const SimCycle& c, const std::vector<SimCycle>& aSim) const;
 		// The free distance along a heading to a wall of the grid (no trail), up to fDist; -1 if none.
@@ -293,7 +307,7 @@ class CLightCycleArena
 		// The speed values of a rider from its color and the difficulty (AILightCycle::GetBaseSpeed).
 		void	RiderSpeeds(uint8 nColorId, const LIGHTCYCLE_SPEEDS& local, SimCycle& c);
 		// The view and the state 3 of a rider at this decision, for the start of the plans.
-		void	TrackRiderView(Rider& r, const SimCycle& c, const SimCycle& bot, const std::vector<SimCycle>& aNone);
+		void	TrackRiderView(Rider& r, SimCycle& c, const SimCycle& bot, const std::vector<SimCycle>& aNone);
 		// The second turn of the committed plan, between two decisions: at its time, or for a hug plan at kHugDist before the trail.
 		void	FireCommittedTurn(CLightCycleClientMgr& cycleMgr, float fNow, float fFrame, bool bTurnOk, const LTVector& vPos, int& nTurn, std::string& sWhy);
 		void	FirePendingMissile(CLightCycleClientMgr& cycleMgr, float fNow);
@@ -430,6 +444,7 @@ class CLightCycleArena
 		// crosses (a gap of LIGHTCYCLE_SEVER_GAP to each side, CLightCycleMgr::SeverTrail). CastAxis rides through the cuts.
 		bool	m_bHoldMissile;
 		bool	m_bFastLogged;
+		float	m_fRiderGatePart;	// AILightCycle::GetDifficultyFactor: the turn gate of the riders in half lengths
 		float	m_fTurnWait, m_fTurnGap;	// the turn gap of the caller (Update): a second turn of a plan comes no earlier
 		int		MinSecondStep(int nMove) const;
 		int		m_nMissileHeading;	// a shot that waits for the cycle to turn to this heading (-1: none)

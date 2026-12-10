@@ -187,6 +187,7 @@ void CLightCycleArena::Reset()
 	m_fLastDecision = -1.0f;
 	m_fLastFrame = -1.0f;
 	m_nOwnWall = -1;
+	m_fRiderGatePart = 0.75f;
 	m_aBoxes.clear();
 	m_aBoxStart.clear();
 	m_aBoxList.clear();
@@ -882,11 +883,7 @@ bool CLightCycleArena::Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, floa
 			r.fSpeed = 0.0f;
 			r.vLast = aCycles[i].vHead;
 			r.fLastTime = fNow;
-			r.bSight = false;
-			r.bSeenOnce = false;
-			r.fSeenX = r.fSeenZ = 0.0f;
-			r.nAlong = 0;
-			r.fAlongX = r.fAlongZ = 0.0f;
+			memset(&r.mind, 0, sizeof(r.mind));
 			r.nViewHeading = -1;
 			r.bModelLogged = false;
 			r.bOffGrid = false;
@@ -1224,10 +1221,8 @@ bool CLightCycleArena::Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, floa
 		bot.fCornerZ = vPos.z;
 		bot.bDead = false;
 		bot.bShield = cycleMgr.IsLocalShield();
-		bot.bSight = false;
-		bot.fSeenX = bot.fSeenZ = 0.0f;
-		bot.nAlong = 0;
-		bot.fAlongX = bot.fAlongZ = 0.0f;
+		memset(&bot.mind, 0, sizeof(bot.mind));
+		bot.fNotice = 0.0f;
 		bot.fBlind = 0.0f;
 		bot.bOffGrid = false;
 		bot.fSideSensor = bot.fFarSensor = 0.0f;
@@ -1301,6 +1296,7 @@ bool CLightCycleArena::Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, floa
 				}
 			}
 			RiderSpeeds(aCycles[i].nColorId, speeds, c);
+			c.fBlind = 0.0f;
 			c.fHalfWidth = LIGHTCYCLE_BODY_HALF_WIDTH;
 			c.fWallRate = 0.0f;
 			c.bNear = false;
@@ -1332,12 +1328,6 @@ bool CLightCycleArena::Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, floa
 				g_pLTClient->CPrint("LTCYCLE arena: rider %d: %s the free grid at (%.0f, %.0f)", c.nId, c.bOffGrid ? "off" : "back on", c.x, c.z);
 			}
 			TrackRiderView(r, c, bot, aNone);
-			c.bSight = r.bSight;
-			c.fSeenX = r.fSeenX;
-			c.fSeenZ = r.fSeenZ;
-			c.nAlong = r.nAlong;
-			c.fAlongX = r.fAlongX;
-			c.fAlongZ = r.fAlongZ;
 			Segment cs = { c.x, c.z, c.x, c.z };
 			c.aPath.push_back(cs);
 			aStart.push_back(c);
@@ -1461,7 +1451,7 @@ bool CLightCycleArena::Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, floa
 			if (aCycles[i].bLocal) continue;
 			const Rider& r = m_mapRiders[aCycles[i].nId];
 			char sz[128];
-			snprintf(sz, sizeof(sz), "%s[%d,%.0f,%.0f,%d,%.0f,%.0f,%d,%d,%.0f,%d]", sRid.empty() ? "" : ",", aCycles[i].nId, aCycles[i].vHead.x, aCycles[i].vHead.z, r.nHeading, r.fSpeed, aCycles[i].fTrailMax, (int)r.bSight, r.nAlong,
+			snprintf(sz, sizeof(sz), "%s[%d,%.0f,%.0f,%d,%.0f,%.0f,%d,%d,%.0f,%d]", sRid.empty() ? "" : ",", aCycles[i].nId, aCycles[i].vHead.x, aCycles[i].vHead.z, r.nHeading, r.fSpeed, aCycles[i].fTrailMax, (int)r.mind.bSight, r.mind.nState * 10 + r.mind.nSide,
 				r.fZoneAdd, ZoneAt(aCycles[i].vHead.x, aCycles[i].vHead.z));
 			sRid += sz;
 		}
@@ -1602,9 +1592,9 @@ namespace
 	// the turn gate at the Normal difficulty, the side and far sensors of LightCycles.txt.
 	const float	kRiderHalfLength	= 76.6f;
 	const float	kRiderThinkStep		= 1.0f / 60.0f;
-	const float	kRiderGate			= 0.75f * 76.6f;
 	const float	kRiderSideSensor	= 160.0f;
 	const float	kRiderFarSensor		= 1600.0f;
+	const float	kRiderNotice		= 18000.0f;
 	// AILightCycle::Sense: a sensor ray starts 1 unit out; the front ray starts 10 units to a side, and a second ray from the
 	// other side follows if the first one hits nothing.
 	const float	kRiderRayStart		= 1.0f;
@@ -1954,39 +1944,29 @@ void CLightCycleArena::RiderSpeeds(uint8 nColorId, const LIGHTCYCLE_SPEEDS& loca
 	const LIGHTCYCLE_TYPE* pType = pColor ? pButes->GetType(pColor->nCycleType) : LTNULL;
 	c.fSideSensor = pType ? pType->fRightSensorDist : kRiderSideSensor;
 	c.fFarSensor = pType ? pType->fFrontSensorDist * 10.0f : kRiderFarSensor;
+	c.fNotice = pType ? pType->fPlayerNoticeDist : kRiderNotice;
+	// AILightCycle::GetDifficultyFactor (retail 0x1028f2c0).
+	static const float s_aGatePart[4] = { 1.0f, 0.75f, 0.5f, 0.25f };
+	m_fRiderGatePart = s_aGatePart[nDifficulty];
 	if (!pType && !m_bColorWarned) g_pLTClient->CPrint("LTCYCLE arena: rider %d: no cycle type for its color %d, the model uses the sensors %.0f and %.0f", c.nId, (int)nColorId, c.fSideSensor, c.fFarSensor);
 }
 
-void CLightCycleArena::TrackRiderView(Rider& r, const SimCycle& c, const SimCycle& bot, const std::vector<SimCycle>& aNone)
+void CLightCycleArena::TrackRiderView(Rider& r, SimCycle& c, const SimCycle& bot, const std::vector<SimCycle>& aNone)
 {
 	if (!r.bModelLogged)
 	{
 		r.bModelLogged = true;
-		g_pLTClient->CPrint("LTCYCLE arena: rider %d: base speed %.0f, min %.0f, turn loss %.2f, trail add %.0f", c.nId, c.fBase, c.fMin, c.fLoss, c.fAddMax);
+		g_pLTClient->CPrint("LTCYCLE arena: rider %d: base speed %.0f, min %.0f, turn loss %.2f, trail add %.0f, sensors %.0f and %.0f, notice %.0f", c.nId, c.fBase, c.fMin, c.fLoss, c.fAddMax,
+			c.fSideSensor, c.fFarSensor, c.fNotice);
 	}
-	const LTVector vMy = HeadingDir(c.nHeading), vBot = HeadingDir(bot.nHeading);
-	const float px = bot.x + vBot.x * 10.0f, pz = bot.z + vBot.z * 10.0f;
-	r.bSight = SightClear(c.x + vMy.x * 10.0f, c.z + vMy.z * 10.0f, px, pz, aNone);
-	if (r.bSight || !r.bSeenOnce)
-	{
-		r.fSeenX = px;
-		r.fSeenZ = pz;
-		r.bSeenOnce = true;
-	}
-	// A turn ends state 3 (AILightCycle::Turn). A rider past kAlongLength without a turn chose to chase.
-	if (c.nHeading != r.nViewHeading) r.nAlong = 0;
+	// The mind of the rider follows its think on the true state (the turn that it asks for comes in the next decisions). A turn
+	// since the last decision ends the side of states 2 and 3 (AILightCycle::Turn).
+	c.mind = r.mind;
+	if (r.nViewHeading >= 0 && c.nHeading != r.nViewHeading) c.mind.nSide = 0;
 	r.nViewHeading = c.nHeading;
-	bool bPlayerR = false, bPlayerL = false, bCrash = false;
-	RiderRay(c.x, c.z, (c.nHeading + 3) & 3, c.fSideSensor, aNone, bCrash, &bPlayerR);
-	RiderRay(c.x, c.z, (c.nHeading + 1) & 3, c.fSideSensor, aNone, bCrash, &bPlayerL);
-	if (bPlayerR && bPlayerL) r.nAlong = 0;
-	else if (bPlayerR || bPlayerL)
-	{
-		r.nAlong = bPlayerR ? 1 : -1;
-		r.fAlongX = c.x;
-		r.fAlongZ = c.z;
-	}
-	else if (r.nAlong != 0 && fabsf(c.x - r.fAlongX) + fabsf(c.z - r.fAlongZ) > kAlongLength + c.fSideSensor) r.nAlong = 0;
+	SimCycle t = c;
+	RiderThink(t, bot, aNone, true, 0.0f);
+	r.mind = c.mind = t.mind;
 }
 
 void CLightCycleArena::BuildSegments(const std::vector< std::vector<LTVector> >& aWalls)
@@ -2297,6 +2277,231 @@ bool CLightCycleArena::SightClear(float x0, float z0, float x1, float z1, const 
 	return false;
 }
 
+void CLightCycleArena::TurnCycle(SimCycle& c, int nHeading)
+{
+	const int nOld = c.nHeading;
+	c.nHeading = nHeading & 3;
+	c.nLastSide = c.nHeading == ((nOld + 1) & 3) ? -1 : 1;
+	// CLightCycleSpeed::OnTurn: a turn in a zone costs no speed.
+	if (c.nZone == kLightCycleZone_None) c.fTurnSub += LTMAX(c.fSpeed - c.fMin, 0.0f) * c.fLoss;
+	c.fSpeed = LTMAX(0.0f, LTMAX(c.fMin, c.fBase + c.fAdd - c.fTurnSub) + c.fZoneAdd);
+	c.fCornerX = c.x;
+	c.fCornerZ = c.z;
+	// AILightCycle::Turn: the side of states 2 and 3 ends.
+	c.mind.nSide = 0;
+	c.fBlind = 0.0f;
+	Segment s = { c.x, c.z, c.x, c.z };
+	c.aPath.push_back(s);
+}
+
+int CLightCycleArena::RiderThink(SimCycle& r, const SimCycle& bot, const std::vector<SimCycle>& aSim, bool bSight, float fDt) const
+{
+	RiderMind& m = r.mind;
+	const int h = r.nHeading, nLeft = (h + 1) & 3, nRight = (h + 3) & 3, nBack = (h + 2) & 3;
+	const LTVector vMy = HeadingDir(h), vLeft = HeadingDir(nLeft), vBotDir = HeadingDir(bot.nHeading);
+	const float fMove = r.fSpeed * kRiderThinkStep;
+	// LookAtPlayer: the line from 10 units ahead of the rider to 10 units ahead of the local cycle.
+	if (bSight)
+	{
+		const float x0 = r.x + vMy.x * 10.0f, z0 = r.z + vMy.z * 10.0f, x1 = bot.x + vBotDir.x * 10.0f, z1 = bot.z + vBotDir.z * 10.0f;
+		float fBlock = 1.0f;
+		m.bSight = SightClear(x0, z0, x1, z1, aSim, &fBlock);
+		m.fViewX = x0 + (x1 - x0) * fBlock;
+		m.fViewZ = z0 + (z1 - z0) * fBlock;
+		m.fViewDist = sqrtf((x1 - x0) * (x1 - x0) + (z1 - z0) * (z1 - z0)) * fBlock;
+		if (m.bSight || !m.bSeenOnce)
+		{
+			m.fSeenX = x1;
+			m.fSeenZ = z1;
+			m.bSeenOnce = true;
+		}
+		m.bLastSeenVisible = false;
+		if (!m.bSight && (m.fSeenX - r.x) * (m.fSeenX - r.x) + (m.fSeenZ - r.z) * (m.fSeenZ - r.z) < r.fNotice * r.fNotice)
+			m.bLastSeenVisible = SightClear(r.x + vMy.x, r.z + vMy.z, m.fSeenX, m.fSeenZ, aSim);
+	}
+	else if (m.bSight)
+	{
+		m.fViewX = m.fSeenX = bot.x + vBotDir.x * 10.0f;
+		m.fViewZ = m.fSeenZ = bot.z + vBotDir.z * 10.0f;
+		m.fViewDist = sqrtf((m.fViewX - r.x - vMy.x * 10.0f) * (m.fViewX - r.x - vMy.x * 10.0f) + (m.fViewZ - r.z - vMy.z * 10.0f) * (m.fViewZ - r.z - vMy.z * 10.0f));
+	}
+
+	// The sensors (AILightCycle::Sense): right, left, then the front from one side and, if it hits nothing, from the other
+	// side. The first side alternates over all the riders: a front ray that starts in a box crashes the rider only if the
+	// other front ray hits nothing.
+	bool bCrash = false, bPlayerR = false, bPlayerL = false, bTrailR = false, bTrailL = false;
+	const float fR = RiderRay(r.x, r.z, nRight, r.fSideSensor, aSim, bCrash, &bPlayerR, &bTrailR);
+	const float fL = RiderRay(r.x, r.z, nLeft, r.fSideSensor, aSim, bCrash, &bPlayerL, &bTrailL);
+	const float fFront = LTMAX(2.0f * fMove, r.fSpeed * kSimStep + 4.0f);
+	bool bCrashA = false, bCrashB = false;
+	const float fFA = RiderRay(r.x + vLeft.x * kRiderFrontSide, r.z + vLeft.z * kRiderFrontSide, h, fFront, aSim, bCrashA);
+	const float fFB = RiderRay(r.x - vLeft.x * kRiderFrontSide, r.z - vLeft.z * kRiderFrontSide, h, fFront, aSim, bCrashB);
+	const bool R = fR >= 0.0f, L = fL >= 0.0f, F = fFA >= 0.0f || fFB >= 0.0f;
+	if (bCrash || ((bCrashA || bCrashB) && !F)) return -2;
+	const float fReach = m_fNearDist + r.fHalfWidth - kRiderRayStart;
+	r.fWallRate = (bTrailR && fR <= fReach) || (bTrailL && fL <= fReach) ? SideWallRate(r, aSim) : 0.0f;
+
+	// The turn gate: a part of the half length since the last corner, unless the front is blocked.
+	const float fGate = m_fRiderGatePart * kRiderHalfLength;
+	if (!F && (r.x - r.fCornerX) * (r.x - r.fCornerX) + (r.z - r.fCornerZ) * (r.z - r.fCornerZ) < fGate * fGate) return -1;
+
+	const auto IsLeft = [&](float x, float z) { return Dot2(x - r.x, z - r.z, vLeft) > 0.0f; };
+	const auto IsAhead = [&](float x, float z) { return Dot2(x - r.x, z - r.z, vMy) > 0.0f; };
+	const auto HeadingTo = [&](float x, float z) { return HeadingOf(LTVector(x - r.x, 0.0f, z - r.z)); };
+	const auto SideFree = [&](int nSide, float fDist) { bool bNo = false; return RiderRay(r.x, r.z, nSide, fDist, aSim, bNo) < 0.0f; };
+
+	if (L && F) { m.nState = kRider_Ride; return nRight; }
+	if (R && F) { m.nState = kRider_Ride; return nLeft; }
+	if (F)
+	{
+		int nL = 0, nR = 0;
+		if (m.nState == kRider_Chase)
+		{
+			if (m.bSight)
+			{
+				if (IsLeft(m.fViewX, m.fViewZ))
+				{
+					nL = bot.nHeading == nRight ? 5 : 10;
+					if (bot.nHeading == nRight) nR += 5;
+				}
+				else nR = bot.nHeading == nRight ? 10 : 5;
+			}
+			else if (m.bLastSeenVisible && IsAhead(m.fSeenX, m.fSeenZ))
+			{
+				if (IsLeft(m.fSeenX, m.fSeenZ)) nL = 10;
+				else nR = 10;
+			}
+		}
+		// Retail 0x10005921: the distance from the rider point to the hit point, over the far sensor length.
+		bool bNo = false;
+		const float fRF = RiderRay(r.x, r.z, nRight, r.fFarSensor, aSim, bNo);
+		const float fLF = RiderRay(r.x, r.z, nLeft, r.fFarSensor, aSim, bNo);
+		const float fRFPart = (fRF + kRiderRayStart) / r.fFarSensor, fLFPart = (fLF + kRiderRayStart) / r.fFarSensor;
+		if (fRF >= 0.0f) nL += (int)((1.0f - fRFPart * fRFPart) * 20.0f);
+		if (fLF >= 0.0f) nR += (int)((1.0f - fLFPart * fLFPart) * 20.0f);
+		// +10 to the side opposite the last turn if its far sensor is free.
+		if (fRF < 0.0f && r.nLastSide == -1) nR += 10;
+		if (fLF < 0.0f && r.nLastSide == 1) nL += 10;
+		return nR > nL ? nRight : nLeft;
+	}
+
+	// The trail of the player beside the rider: state 3 (it rides on), or the chase if the player is in sight on the other side.
+	if (bPlayerR && bPlayerL) { m.nState = kRider_Ride; return -1; }
+	if (bPlayerR || bPlayerL)
+	{
+		m.nSide = bPlayerR ? 1 : -1;
+		m.fSavedX = r.x;
+		m.fSavedZ = r.z;
+		m.nState = kRider_Alongside;
+		if (m.bSight && IsLeft(m.fViewX, m.fViewZ) == bPlayerR)
+		{
+			m.nState = kRider_Chase;
+			return bPlayerR ? nLeft : nRight;
+		}
+		return -1;
+	}
+
+	switch (m.nState)
+	{
+		case kRider_Chase:
+		{
+			if (m.bSight)
+			{
+				const float fLead = kRiderHalfLength + bot.fSpeed * kRiderThinkStep;
+				const float tx = m.fViewX + vBotDir.x * fLead, tz = m.fViewZ + vBotDir.z * fLead;
+				const int nDirT = HeadingTo(tx, tz);
+				// The player crosses my path: if I reach the crossing first, I ride on to cut him off.
+				if (IsAhead(tx, tz) && (nDirT == nRight || nDirT == nLeft) && (bot.nHeading == nRight || bot.nHeading == nLeft))
+				{
+					const float fDist = sqrtf((m.fViewX - r.x) * (m.fViewX - r.x) + (m.fViewZ - r.z) * (m.fViewZ - r.z));
+					float t;
+					if (CrossSegment(r.x, r.z, r.x + vMy.x * fDist, r.z + vMy.z * fDist, m.fViewX, m.fViewZ, m.fViewX + vBotDir.x * fDist, m.fViewZ + vBotDir.z * fDist, t))
+					{
+						const float fMyTime = t * fDist / LTMAX(r.fSpeed, 1.0f);
+						const float cx = r.x + vMy.x * t * fDist, cz = r.z + vMy.z * t * fDist;
+						const float fBotTime = sqrtf((cx - m.fViewX) * (cx - m.fViewX) + (cz - m.fViewZ) * (cz - m.fViewZ)) / LTMAX(bot.fSpeed, 1.0f);
+						if (fBotTime > fMyTime) return -1;
+					}
+				}
+				// The far side sensors with a hit nearer than fNear.
+				const float fNear = 2.0f * fMove + kRiderHalfLength;
+				if (nDirT == nRight && SideFree(nRight, fNear)) return nRight;
+				if (nDirT == nLeft && SideFree(nLeft, fNear)) return nLeft;
+				if (nDirT == nBack)
+				{
+					if (IsLeft(tx, tz)) return L ? -1 : nLeft;
+					return R ? -1 : nRight;
+				}
+				return -1;
+			}
+			if (m.fViewDist > r.fNotice || !m.bLastSeenVisible)
+			{
+				m.nState = kRider_Ride;
+				return -1;
+			}
+			// The chase of the last sighting: while it is ahead, the rider aims at its own line level with it.
+			const float fNear = (m_fRiderGatePart + 1.0f) * fMove + kRiderHalfLength;
+			float sx = m.fSeenX, sz = m.fSeenZ;
+			if (IsAhead(sx, sz))
+			{
+				float lx = r.x, lz = r.z;
+				if (vMy.x != 0.0f) lx = sx;
+				else lz = sz;
+				if (lx != sx || lz != sz)
+				{
+					sx = lx + vMy.x * fMove;
+					sz = lz + vMy.z * fMove;
+				}
+			}
+			const int nDirS = HeadingTo(sx, sz);
+			if (nDirS == nRight && SideFree(nRight, fNear)) return nRight;
+			if (nDirS == nLeft && SideFree(nLeft, fNear)) return nLeft;
+			return -1;
+		}
+
+		case kRider_TurnToSide:
+			// The state stays 2 after the turn (retail), and the turn ends the side.
+			if (m.nSide == -1) return nLeft;
+			if (m.nSide == 1) return nRight;
+			return -1;
+
+		case kRider_Alongside:
+		{
+			if ((r.x - m.fSavedX) * (r.x - m.fSavedX) + (r.z - m.fSavedZ) * (r.z - m.fSavedZ) > kAlongLength * kAlongLength)
+			{
+				m.nState = kRider_TurnToSide;
+				if (m.bSight)
+				{
+					const bool bLeftV = IsLeft(m.fViewX, m.fViewZ);
+					if ((m.nSide == -1 && bLeftV) || (m.nSide == 1 && !bLeftV))
+					{
+						m.nSide = 0;
+						m.nState = kRider_Chase;
+					}
+				}
+			}
+			return -1;
+		}
+
+		default:
+		{
+			if (m.bSight && m.fViewDist < r.fNotice)
+			{
+				m.nState = kRider_Chase;
+				return -1;
+			}
+			// A homing turn to the player (to the point of the last sighting if the rider sees it, else to the view point) by a
+			// 5 % chance each server frame (about kHomeDelay), and not twice to the same side.
+			const float tx = !m.bSight && m.bLastSeenVisible ? m.fSeenX : m.fViewX, tz = !m.bSight && m.bLastSeenVisible ? m.fSeenZ : m.fViewZ;
+			const int nDir = HeadingTo(tx, tz);
+			const bool bHome = (nDir == nRight && !R && r.nLastSide != 1) || (nDir == nLeft && !L && r.nLastSide != -1);
+			r.fBlind = bHome ? r.fBlind + fDt : 0.0f;
+			if (bHome && fDt > 0.0f && r.fBlind >= kHomeDelay) return nDir;
+			return -1;
+		}
+	}
+}
+
 float CLightCycleArena::CruiseSpeed(const SimCycle& c)
 {
 	return LTMAX(0.0f, LTMAX(c.fMin, c.fBase + c.fAdd) + c.fZoneAdd);
@@ -2504,27 +2709,9 @@ bool CLightCycleArena::SimulatePlan(std::vector<SimCycle>& aSim, int nMove, int 
 	float fLeg1 = 0.0f;
 	bool bLeg1 = true;
 
-	struct Local
-	{
-		static void Turn(SimCycle& c, int nHeading)
-		{
-			const int nOld = c.nHeading;
-			c.nHeading = nHeading & 3;
-			c.nLastSide = c.nHeading == ((nOld + 1) & 3) ? -1 : 1;
-			// CLightCycleSpeed::OnTurn: a turn in a zone costs no speed.
-			if (c.nZone == kLightCycleZone_None) c.fTurnSub += LTMAX(c.fSpeed - c.fMin, 0.0f) * c.fLoss;
-			c.fSpeed = LTMAX(0.0f, LTMAX(c.fMin, c.fBase + c.fAdd - c.fTurnSub) + c.fZoneAdd);
-			c.fCornerX = c.x;
-			c.fCornerZ = c.z;
-			c.nAlong = 0;
-			c.fBlind = 0.0f;
-			Segment s = { c.x, c.z, c.x, c.z };
-			c.aPath.push_back(s);
-		}
-	};
 	if (nMove != 0)
 	{
-		Local::Turn(bot, nMove == 1 ? bot.nHeading + 1 : bot.nHeading + 3);
+		TurnCycle(bot, nMove == 1 ? bot.nHeading + 1 : bot.nHeading + 3);
 		++nTurns;
 	}
 	for (int nStep = 0; nStep < kSimSteps && fDeath < 0.0f; ++nStep)
@@ -2545,149 +2732,29 @@ bool CLightCycleArena::SimulatePlan(std::vector<SimCycle>& aSim, int nMove, int 
 				bot.aPath.back().x1 = bot.x;
 				bot.aPath.back().z1 = bot.z;
 				plan.fTurnTime = ((float)nStep + fGo / LTMAX(fStep, 1.0f)) * kSimStep;
-				Local::Turn(bot, nSecondMove == 1 ? bot.nHeading + 1 : bot.nHeading + 3);
+				TurnCycle(bot, nSecondMove == 1 ? bot.nHeading + 1 : bot.nHeading + 3);
 				++nTurns;
 				bLeg1 = false;
 			}
 		}
 		if (nStep == nTurnStep && nSecondMove != 0)
 		{
-			Local::Turn(bot, nSecondMove == 1 ? bot.nHeading + 1 : bot.nHeading + 3);
+			TurnCycle(bot, nSecondMove == 1 ? bot.nHeading + 1 : bot.nHeading + 3);
 			++nTurns;
 			bLeg1 = false;
 		}
-		// The riders decide on the state at the start of the step (AILightCycle::Decide).
-		const LTVector vBotDir = HeadingDir(bot.nHeading);
+		// The riders think on the state at the start of the step (AILightCycle::Update and Decide).
 		for (size_t i = 1; i < aSim.size(); ++i)
 		{
 			SimCycle& r = aSim[i];
-			if (r.bDead) continue;
-			if (r.bOffGrid) continue;
-			const int h = r.nHeading, nLeft = (h + 1) & 3, nRight = (h + 3) & 3, nBack = (h + 2) & 3;
-			const LTVector vMy = HeadingDir(h);
-			if (nStep > 0 && nStep % kSightSteps == 0)
-				r.bSight = SightClear(r.x + vMy.x * 10.0f, r.z + vMy.z * 10.0f, bot.x + vBotDir.x * 10.0f, bot.z + vBotDir.z * 10.0f, aSim);
-			if (r.bSight)
-			{
-				r.fSeenX = bot.x + vBotDir.x * 10.0f;
-				r.fSeenZ = bot.z + vBotDir.z * 10.0f;
-			}
-			const float fMove = r.fSpeed * kRiderThinkStep;
-			bool bCrash = false, bPlayerR = false, bPlayerL = false, bTrailR = false, bTrailL = false;
-			const float fR = RiderRay(r.x, r.z, nRight, r.fSideSensor, aSim, bCrash, &bPlayerR, &bTrailR);
-			const float fL = RiderRay(r.x, r.z, nLeft, r.fSideSensor, aSim, bCrash, &bPlayerL, &bTrailL);
-			// The front: a ray from one side, and the ray from the other side if the first one hits nothing. The first side
-			// alternates over all the riders: a ray that starts in a box crashes the rider only if the other ray hits nothing.
-			const float fFront = LTMAX(2.0f * fMove, r.fSpeed * kSimStep + 4.0f);
-			const LTVector vSide = HeadingDir(nLeft);
-			bool bCrashA = false, bCrashB = false;
-			const float fFA = RiderRay(r.x + vSide.x * kRiderFrontSide, r.z + vSide.z * kRiderFrontSide, h, fFront, aSim, bCrashA);
-			const float fFB = RiderRay(r.x - vSide.x * kRiderFrontSide, r.z - vSide.z * kRiderFrontSide, h, fFront, aSim, bCrashB);
-			const bool F = fFA >= 0.0f || fFB >= 0.0f;
-			if (bCrash || ((bCrashA || bCrashB) && !F))
+			if (r.bDead || r.bOffGrid) continue;
+			const int nNew = RiderThink(r, bot, aSim, nStep > 0 && nStep % kSightSteps == 0, kSimStep);
+			if (nNew == -2)
 			{
 				r.bDead = true;
 				r.fKillTime = fNow;
-				continue;
 			}
-			const bool R = fR >= 0.0f, L = fL >= 0.0f;
-			const float fReach = m_fNearDist + r.fHalfWidth - kRiderRayStart;
-			r.fWallRate = (bTrailR && fR <= fReach) || (bTrailL && fL <= fReach) ? SideWallRate(r, aSim) : 0.0f;
-			const float rx = bot.x - r.x, rz = bot.z - r.z;
-			const bool bBotLeft = Dot2(rx, rz, HeadingDir(nLeft)) > 0.0f;
-			if (L && F) { Local::Turn(r, nRight); continue; }
-			if (R && F) { Local::Turn(r, nLeft); continue; }
-			if (F)
-			{
-				int nL = 0, nR = 0;
-				if (r.bSight && r.nAlong == 0)
-				{
-					if (bBotLeft)
-					{
-						nL = bot.nHeading == nRight ? 5 : 10;
-						if (bot.nHeading == nRight) nR += 5;
-					}
-					else nR = bot.nHeading == nRight ? 10 : 5;
-				}
-				else if (!r.bSight && Dot2(r.fSeenX - r.x, r.fSeenZ - r.z, vMy) > 0.0f)
-				{
-					if (Dot2(r.fSeenX - r.x, r.fSeenZ - r.z, HeadingDir(nLeft)) > 0.0f) nL = 10;
-					else nR = 10;
-				}
-				// Retail 0x10005921: the distance from the rider point to the hit point, over the far sensor length.
-				bool bNoCrash = false;
-				const float fRF = RiderRay(r.x, r.z, nRight, r.fFarSensor, aSim, bNoCrash);
-				const float fLF = RiderRay(r.x, r.z, nLeft, r.fFarSensor, aSim, bNoCrash);
-				const float fRFPart = (fRF + kRiderRayStart) / r.fFarSensor, fLFPart = (fLF + kRiderRayStart) / r.fFarSensor;
-				if (fRF >= 0.0f) nL += (int)((1.0f - fRFPart * fRFPart) * 20.0f);
-				if (fLF >= 0.0f) nR += (int)((1.0f - fLFPart * fLFPart) * 20.0f);
-				// Retail: +10 to the side opposite the last turn if its far sensor is free.
-				if (fRF < 0.0f && r.nLastSide == -1) nR += 10;
-				if (fLF < 0.0f && r.nLastSide == 1) nL += 10;
-				Local::Turn(r, nR > nL ? nRight : nLeft);
-				continue;
-			}
-			if (fabsf(r.x - r.fCornerX) + fabsf(r.z - r.fCornerZ) < kRiderGate) continue;
-			// The trail of the player beside the rider (state 3): it rides on. With the player in sight on the other side,
-			// it turns away from the trail to chase.
-			if (bPlayerR && bPlayerL) { r.nAlong = 0; continue; }
-			if (bPlayerR || bPlayerL)
-			{
-				r.nAlong = bPlayerR ? 1 : -1;
-				r.fAlongX = r.x;
-				r.fAlongZ = r.z;
-				if (r.bSight && bBotLeft == bPlayerR) Local::Turn(r, bPlayerR ? nLeft : nRight);
-				continue;
-			}
-			if (r.nAlong != 0)
-			{
-				if (fabsf(r.x - r.fAlongX) + fabsf(r.z - r.fAlongZ) <= kAlongLength) continue;
-				// State 2: the turn to the side of the trail, or the chase if the player is in sight on that side.
-				const int nSide = r.nAlong;
-				r.nAlong = 0;
-				if (!(r.bSight && (nSide == -1) == bBotLeft))
-				{
-					Local::Turn(r, nSide == 1 ? nRight : nLeft);
-					continue;
-				}
-			}
-			if (!r.bSight)
-			{
-				// State 0: a homing turn to the point of the last sighting, by a 5 % chance each server frame, and not
-				// twice to the same side.
-				const int nDirS = HeadingOf(LTVector(r.fSeenX - r.x, 0.0f, r.fSeenZ - r.z));
-				const bool bHome = (nDirS == nRight && !R && r.nLastSide != 1) || (nDirS == nLeft && !L && r.nLastSide != -1);
-				r.fBlind = bHome ? r.fBlind + kSimStep : 0.0f;
-				if (bHome && r.fBlind >= kHomeDelay) Local::Turn(r, nDirS);
-				continue;
-			}
-			const float tx = bot.x + vBotDir.x * (kRiderHalfLength + bot.fSpeed * kRiderThinkStep) - r.x;
-			const float tz = bot.z + vBotDir.z * (kRiderHalfLength + bot.fSpeed * kRiderThinkStep) - r.z;
-			const int nDirT = HeadingOf(LTVector(tx, 0.0f, tz));
-			const bool bAheadT = Dot2(tx, tz, vMy) > 0.0f;
-			if (bAheadT && (nDirT == nRight || nDirT == nLeft) && (bot.nHeading == nRight || bot.nHeading == nLeft))
-			{
-				// The player crosses my path: if I reach the crossing first, I ride on to cut him off.
-				const float fDist = sqrtf(rx * rx + rz * rz);
-				float t;
-				if (CrossSegment(r.x, r.z, r.x + vMy.x * fDist, r.z + vMy.z * fDist, bot.x, bot.z, bot.x + vBotDir.x * fDist, bot.z + vBotDir.z * fDist, t))
-				{
-					const float fMyTime = t * fDist / LTMAX(r.fSpeed, 1.0f);
-					const float cx = r.x + vMy.x * t * fDist, cz = r.z + vMy.z * t * fDist;
-					const float fBotTime = (fabsf(cx - bot.x) + fabsf(cz - bot.z)) / LTMAX(bot.fSpeed, 1.0f);
-					if (fBotTime > fMyTime) continue;
-				}
-			}
-			// The far side sensors with a hit nearer than fSideNear.
-			const float fSideNear = 2.0f * fMove + kRiderHalfLength;
-			bool bNoCrash = false;
-			if (nDirT == nRight && RiderRay(r.x, r.z, nRight, fSideNear, aSim, bNoCrash) < 0.0f) Local::Turn(r, nRight);
-			else if (nDirT == nLeft && RiderRay(r.x, r.z, nLeft, fSideNear, aSim, bNoCrash) < 0.0f) Local::Turn(r, nLeft);
-			else if (nDirT == nBack)
-			{
-				if (Dot2(tx, tz, HeadingDir(nLeft)) > 0.0f) { if (!L) Local::Turn(r, nLeft); }
-				else if (!R) Local::Turn(r, nRight);
-			}
+			else if (nNew >= 0) TurnCycle(r, nNew);
 		}
 		bot.fWallRate = SideWallRate(bot, aSim);
 		// All cycles move.
