@@ -6549,7 +6549,12 @@ CTestBot::Status CTestBot::UpdateDefend(Command& cmd, std::string& sResult)
 		{
 			LTVector vAway = d.vPost - d.vPatch;
 			vAway.y = 0.0f;
-			LTVector vStand = d.vPatch + (vAway.MagSqr() > 1.0f ? vAway.Normalize() * 60.0f : LTVector(0.0f, 0.0f, 0.0f));
+			if (vAway.MagSqr() > 1.0f) vAway.Normalize();
+			// 0, +45, -45, +90 degrees: another way around an obstacle next to the patch.
+			static const float s_aTurns[] = { 0.0f, 45.0f, -45.0f, 90.0f };
+			float fTurn = s_aTurns[d.nPatchFails % 4] * MATH_PI / 180.0f;
+			LTVector vTurned(vAway.x * cosf(fTurn) - vAway.z * sinf(fTurn), 0.0f, vAway.x * sinf(fTurn) + vAway.z * cosf(fTurn));
+			LTVector vStand = d.vPatch + vTurned * 60.0f;
 			vStand.y = d.vPost.y;
 			StartMove(cmd.move, vStand, 24.0f, Mover::kGrid, false, true);
 			d.nLeg = 1;
@@ -6561,6 +6566,7 @@ CTestBot::Status CTestBot::UpdateDefend(Command& cmd, std::string& sResult)
 		{
 			// A failed walk does not stop the defence: back to the post, and no walk to the patch for 3 s.
 			Log(cmd.sId, "info", "the walk to the patch fails: " + (eMove == Mover::kFailed ? cmd.move.sNote : Format("more than %.0f s", kToPatchTime)));
+			d.nPatchFails++;
 			d.fNoPatchUntil = fNow + 3.0f;
 			StartMove(cmd.move, d.vPost, 16.0f, Mover::kGrid, false, true);
 			d.nLeg = 2;
@@ -6570,7 +6576,9 @@ CTestBot::Status CTestBot::UpdateDefend(Command& cmd, std::string& sResult)
 		if (eMove != Mover::kArrived) return kRunning;
 		cmd.move.eState = Mover::kIdle;
 	}
-	if (d.bPatch && (bLow || (!hTarget && fEnergy < fMaxEnergy - 1.0f && (bPatchNear || d.nLeg == 1)) || d.nLeg == 1 || d.bFilling))
+	// The presses are at the patch only: with a far patch and no walk now, the player waits at the post.
+	if (d.bPatch && !bPatchNear && d.nLeg != 1 && !d.bFilling && bLow) return kRunning;
+	if (d.bPatch && (bPatchNear || d.nLeg == 1) && (bLow || (!hTarget && fEnergy < fMaxEnergy - 1.0f) || d.nLeg == 1 || d.bFilling))
 	{
 		int nEnergy = (int)fEnergy;
 		if (!d.bFilling)
@@ -6611,11 +6619,8 @@ CTestBot::Status CTestBot::UpdateDefend(Command& cmd, std::string& sResult)
 			d.fNoPatchUntil = fNow + 10.0f;
 			Log(cmd.sId, "info", Format("refill: the patch gave nothing after %d presses, energy %.0f", d.nFillTries + 1, fEnergy));
 		}
-		if (bLow && fEnergy < fCost)
-		{
-			sResult = Format("the patch gives no energy (energy %.0f, a shot needs %.0f)", fEnergy, fCost);
-			return kFail;
-		}
+		// With no energy for a shot, the player stays at the patch and presses again: a fail ends the mission at once.
+		if (bLow && fEnergy < fCost) return kRunning;
 		if (d.nLeg == 1)
 		{
 			StartMove(cmd.move, d.vPost, 16.0f, Mover::kGrid, false, true);

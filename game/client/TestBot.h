@@ -382,6 +382,7 @@ class CTestBot
 			int			nLeg;		// 0 at the post, 1 on the way to the patch, 2 on the way back
 			int			nPatchWalks;
 			float		fLegStart;
+			int			nPatchFails;	// the failed walks to the patch: each one turns the next stand point by 45 degrees
 			float		fFillPress;	// the activate key goes down at this time: the view is on the patch first
 			int			nFillTries;
 			bool		bFillRose;
