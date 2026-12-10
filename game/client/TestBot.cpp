@@ -456,6 +456,18 @@ void CTestBot::Update()
 				}
 				else m_bGuardFight = true;
 			}
+			// A Finder that the disc cannot reach and that still hits the player, with no cover taken: leave its sight.
+			std::string sWalled = m_bGuardFight && eFight == kRunning && Now() >= m_Fight.fCoverUntil && m_Fight.fFinderWalledSince > 0.0f && Now() - m_Fight.fFinderWalledSince > 2.0f ? WalledFinderHits() : std::string();
+			if (!sWalled.empty())
+			{
+				m_bGuardFight = false;
+				if (StartReactRetreat(sWalled, true))
+				{
+					ReleaseAll();
+					Log(m_GuardCmd.sId, "ok", Format("no line of fire to the Finder %s and no cover, health %u: leave its sight (Finder wall rule)", sWalled.c_str(), g_pPlayerStats->GetHealth()));
+				}
+				else m_bGuardFight = true;
+			}
 			if (eFight == kRunning && Now() - m_GuardCmd.fStart > m_GuardCmd.fTimeout)
 			{
 				eFight = kFail;
@@ -594,11 +606,11 @@ void CTestBot::UpdateSafeSpot()
 	if (m_aSafe.size() > 64) m_aSafe.erase(m_aSafe.begin());
 }
 
-bool CTestBot::StartReactRetreat(const std::string& sDamager)
+bool CTestBot::StartReactRetreat(const std::string& sDamager, bool bAnyHealth)
 {
 	if (!m_bReact || m_aSafe.empty() || Now() - m_fLastRetreat < kRetreatEvery || OutrunStopsFight()) return false;
 	float fMax = (float)g_pPlayerStats->GetMaxHealth();
-	if (fMax <= 0.0f || (float)g_pPlayerStats->GetHealth() > fMax * kSafeRetreatHealth) return false;
+	if (fMax <= 0.0f || (!bAnyHealth && (float)g_pPlayerStats->GetHealth() > fMax * kSafeRetreatHealth)) return false;
 	LTVector vPos, vDims;
 	GetPlayerPos(vPos, vDims);
 	// The spot where the hits came was quiet for a time too, before the damager saw the player: go back to the newest safe
@@ -643,6 +655,8 @@ void CTestBot::UpdateGuard()
 	if (v == "explore" && m_Explore.bSub && m_ExploreSub.nStage == 7) bWalk = false;
 	// Without "guard on", the walks and the waits still react to a hit: the fight goes to the AI or the Finder that hurt the player.
 	if (!m_bGuard && v == "wait") bWalk = true;
+	const bool bHurtOnly = !bWalk && HurtOnlyWait(v);
+	if (bHurtOnly) bWalk = true;
 	if ((!m_bGuard && !m_bReact) || m_bGuardFight || !bWalk || !IsPlaying() || g_pPlayerMgr->IsPlayerDead())
 	{
 		m_nGuardRequest = 0;
@@ -701,7 +715,9 @@ void CTestBot::UpdateGuard()
 			if (fDamagerDist + 200.0f > fFightRadius) fFightRadius = fDamagerDist + 200.0f;
 			m_fGuardQuietUntil = Now();
 		}
-		if (!sDamager.empty() && StartReactRetreat(sDamager)) return;
+		// A fall reports the player as the damager: no line of fire to leave.
+		if (!sDamager.empty() && mapEnemyDist.count(sDamager) && StartReactRetreat(sDamager)) return;
+		if (bHurtOnly && (sDamager.empty() || !mapEnemyDist.count(sDamager))) sShooter.clear();
 		if (!sShooter.empty() && Now() >= m_fGuardQuietUntil && !OutrunStopsFight())
 		{
 			m_GuardCmd = Command();
@@ -5257,7 +5273,11 @@ void CTestBot::ReadThreats()
 				{
 					if (!m_Fight.bImpactBase) for (int n = 0; n < 6; ++n) m_Fight.aImpactBase[n] = an[n];
 					m_Fight.bImpactBase = true;
-					if (an[1] > m_Fight.aImpacts[1] && m_Fight.aImpacts[0] > 0) Log(m_bCurrent ? m_Current.sId : "-", "info", Format("the disc hit a wall at (%.0f %.0f %.0f)", v.x, v.y, v.z));
+					if (an[1] > m_Fight.aImpacts[1] && m_Fight.aImpacts[0] > 0)
+					{
+						Log(m_bCurrent ? m_Current.sId : "-", "info", Format("the disc hit a wall at (%.0f %.0f %.0f)", v.x, v.y, v.z));
+						NoteFinderWallMiss(v);
+					}
 					if (an[2] > m_Fight.aImpacts[2] && m_Fight.aImpacts[0] > 0) Log(m_bCurrent ? m_Current.sId : "-", "info", Format("the disc hit %s%s%s", szName, an[5] > m_Fight.aImpacts[5] ? ", and its block stopped the disc" : "", ClipText(szName).c_str()));
 					for (int n = 0; n < 6; ++n) m_Fight.aImpacts[n] = an[n];
 				}
@@ -5967,6 +5987,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 	// A Finder hits at once and without a miss while it sees the player (hitscan): the bot cannot dodge it, and the disc
 	// can destroy it. It comes before the AIs. With another weapon in the hand, the fight changes to the disc first.
 	bool bFinderTarget = false;
+	m_Fight.sFinderAim.clear();
 	float fFinderNeedsDisc = -1.0f;
 	// The nearest Finder first: it hits as hard as a far one, and a disc reaches it sooner and with less error.
 	std::vector<std::pair<float, size_t> > aFinderOrder;
@@ -5978,6 +5999,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		// The server tests the line to the feet of the player. A Finder can see the head over a rail and still hit.
 		// A lean hides the body from the Finder: the ray from the leaned eye below decides.
 		if ((!fi.bSees && !FinderHitRecently(fi.sName) && !m_Fight.bLeaning) || fi.fHealth <= 0.0f || fi.vPos.Dist(vEye) > fRadius) continue;
+		if (FinderWalled(cmd.sId, fi, vEye)) continue;
 		IntersectQuery query;
 		IntersectInfo info;
 		query.m_From = vEye;
@@ -6046,6 +6068,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 			}
 			vBestAim = vLeadAim;
 			bRezzerTarget = bFinderTarget = true;
+			m_Fight.sFinderAim = fi.sName;
 			break;
 		}
 		if (fi.vVel.Mag() > 20.0f && !FinderHitRecently(fi.sName))
@@ -6065,6 +6088,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		// A Finder pauses its key framer when it senses the player (Finder::Update): no lead, the last report can still move.
 		vBestAim = fi.vPos;
 		bRezzerTarget = bFinderTarget = true;
+		m_Fight.sFinderAim = fi.sName;
 		break;
 	}
 	if (hBest && m_Fight.hTarget && hBest != m_Fight.hTarget) m_Fight.nTargetChanges++;
@@ -6199,7 +6223,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 	}
 	if (pHitter) m_Fight.fLastThreat = fNow;
 	if (!bChase && !m_Fight.bRetreat && pHitter && !hBest && !bFinderTarget && fNow - m_Fight.fLastTarget > kHitNoTarget && m_Fight.fShooterChaseUntil < 0.0f
-		&& m_Fight.nShooterChases < kShooterChases && !m_Fight.nFloorRetreat)
+		&& m_Fight.nShooterChases < kShooterChases && !m_Fight.nFloorRetreat && !ShooterWalkIntoGroup(cmd.sId, *pHitter))
 	{
 		m_Fight.nShooterChases++;
 		m_Fight.fShooterChaseUntil = fNow + kShooterChaseTime;
@@ -6228,7 +6252,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 			Log(cmd.sId, "info", Format("no target for %.0f s; %s at %.0f can shoot the player, but the health %u of %u is under the floor %.0f %%: retreat to %s at %.0f instead of a walk to it",
 				kGuardNoTarget, pShooter->sName.c_str(), pShooter->fDist, nHealth, nMax, kShooterWalkHealth * 100.0f, m_Fight.aHealth[nPatch].first.c_str(), m_Fight.aHealth[nPatch].second.Dist(vPos)));
 		}
-		else if (pShooter && m_Fight.nShooterChases < kShooterChases && !m_Fight.nFloorRetreat)
+		else if (pShooter && m_Fight.nShooterChases < kShooterChases && !m_Fight.nFloorRetreat && !ShooterWalkIntoGroup(cmd.sId, *pShooter))
 		{
 			m_Fight.nShooterChases++;
 			m_Fight.fShooterChaseUntil = fNow + kShooterChaseTime;
@@ -6747,7 +6771,12 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 					m_Fight.fShotDist = vBestAim.Dist(vEye);
 					m_Fight.nShots++;
 					if (m_Fight.mapHeadAim.count(m_Fight.hTarget) && m_Fight.mapHeadAim[m_Fight.hTarget]) m_Fight.nHeadShots++;
-					if (bFinderTarget) m_Fight.nFinderShots++;
+					if (bFinderTarget)
+					{
+						m_Fight.nFinderShots++;
+						m_Fight.sFinderShot = m_Fight.sFinderAim;
+						m_Fight.vFinderShotFrom = vEye;
+					}
 					if (pBestThreat && pBestThreat->nClass == kWeaponDisc) Log(cmd.sId, "info", Format("throw at %s: clip %d, block %d", pBestThreat->sName.c_str(), pBestThreat->nClip, pBestThreat->bDefending ? 1 : 0));
 					Hold(COMMAND_ID_FIRING);
 				}
