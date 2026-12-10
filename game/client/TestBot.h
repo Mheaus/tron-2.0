@@ -375,6 +375,14 @@ class CTestBot
 			int			nScans;
 			std::string	sLineSide;
 			float		fNotPlaying;	// the start of a time out of the playing state, or -1
+			LTVector	vPost;		// the place of the player at the start
+			std::string	sWorld;		// a change of the world ends the defence: the mission went on
+			int			nLeg;		// 0 at the post, 1 on the way to the patch, 2 on the way back
+			int			nPatchWalks;
+			float		fFillPress;	// the activate key goes down at this time: the view is on the patch first
+			int			nFillTries;
+			bool		bFillRose;
+			float		fNoPatchUntil;	// after a refill that gave nothing, the walks wait for a low energy until this time
 		};
 		DefendData	m_Defend;
 		float		m_fAreaKeepMax;	// the most that this fight backs off from an area damage projectile (fight areakeep <units>)

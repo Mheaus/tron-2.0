@@ -6373,12 +6373,22 @@ CTestBot::Status CTestBot::UpdateDefend(Command& cmd, std::string& sResult)
 		d.nWeapon = -1;
 		d.fNearest = -1.0f;
 		d.fNotPlaying = -1.0f;
+		LTVector vDims;
+		GetPlayerPos(d.vPost, vDims);
+		d.sWorld = g_pMissionMgr->GetCurrentWorldName() ? g_pMissionMgr->GetCurrentWorldName() : "";
 		cmd.nStage = 1;
+	}
+	const char* szWorld = g_pMissionMgr->GetCurrentWorldName();
+	if (szWorld && d.sWorld != szWorld)
+	{
+		LogDefendScan(cmd.sId);
+		sResult = Format("the world changed to %s after %.0f s: %d targets, %d shots, %d refills, nearest enemy %.0f from the point", szWorld, fNow - cmd.fStart, d.nTargets, d.nShots, d.nRefills, d.fNearest);
+		return kOk;
 	}
 	if (!IsPlaying())
 	{
 		if (d.fNotPlaying < 0.0f) d.fNotPlaying = RealTime();
-		if (RealTime() - d.fNotPlaying < 3.0) return kRunning;
+		if (RealTime() - d.fNotPlaying < 15.0) return kRunning;
 		LogDefendScan(cmd.sId);
 		sResult = Format("the game left the playing state (a mission failure?) after %.0f s: %d targets, %d shots, nearest enemy %.0f from the point", fNow - cmd.fStart, d.nTargets, d.nShots, d.fNearest);
 		return kFail;
@@ -6444,7 +6454,7 @@ CTestBot::Status CTestBot::UpdateDefend(Command& cmd, std::string& sResult)
 			}
 			if (!sArgs.empty()) cmd.nRequest = SendRequest("fireline" + sArgs);
 		}
-		Log(cmd.sId, "info", Format("defend %.0f s: energy %u, %s, nearest enemy %.0f from the point, %d targets, %d shots, %d refills", fElapsed, g_pPlayerStats->GetEnergy(), hTarget ? "a target" : "no target", fNodeDist, d.nTargets, d.nShots, d.nRefills));
+		Log(cmd.sId, "info", Format("defend %.0f s: energy %u, %s, nearest enemy %.0f from the point, %d targets, %d shots, %d refills, %d walks to the patch", fElapsed, g_pPlayerStats->GetEnergy(), hTarget ? "a target" : "no target", fNodeDist, d.nTargets, d.nShots, d.nRefills, d.nPatchWalks));
 	}
 	CClientWeapon* pWeapon = GetCurrentWeapon();
 	int nInHand = pWeapon ? pWeapon->GetWeaponId() : -1;
@@ -6475,8 +6485,47 @@ CTestBot::Status CTestBot::UpdateDefend(Command& cmd, std::string& sResult)
 	float fEnergy = (float)g_pPlayerStats->GetEnergy();
 	float fMaxEnergy = (float)g_pPlayerStats->GetMaxEnergy();
 	// Refill: with no energy for a shot, or with no target and not full. The patch gives while the activate key is down.
+	// A patch out of the activation range: the player walks to it when the energy is low, and back to the post.
 	bool bLow = fEnergy < fCost;
-	if (d.bPatch && (bLow || (!hTarget && fEnergy < fMaxEnergy - 1.0f) || d.bFilling))
+	LTVector vPos, vDims;
+	GetPlayerPos(vPos, vDims);
+	const float kPatchReach = 90.0f;
+	bool bPatchNear = FlatDist(vPos, d.vPatch) <= kPatchReach;
+	if (d.nLeg == 2)
+	{
+		Mover::State eMove = UpdateMove(cmd.move);
+		if (eMove == Mover::kFailed) Log(cmd.sId, "info", "the walk back to the post fails, the player stays here: " + cmd.move.sNote);
+		else if (eMove != Mover::kArrived) return kRunning;
+		cmd.move.eState = Mover::kIdle;
+		d.nLeg = 0;
+	}
+	bool bWantPatch = (bLow || (!hTarget && fEnergy < fMaxEnergy - 1.0f && (bPatchNear || fEnergy < fMaxEnergy * 0.5f))) && (bPatchNear || fNow >= d.fNoPatchUntil);
+	if (d.bPatch && !bPatchNear && !d.bFilling && (bWantPatch || d.nLeg == 1))
+	{
+		if (d.nLeg == 0)
+		{
+			LTVector vAway = d.vPost - d.vPatch;
+			vAway.y = 0.0f;
+			LTVector vStand = d.vPatch + (vAway.MagSqr() > 1.0f ? vAway.Normalize() * 60.0f : LTVector(0.0f, 0.0f, 0.0f));
+			vStand.y = d.vPost.y;
+			StartMove(cmd.move, vStand, 24.0f, Mover::kGrid, false, true);
+			d.nLeg = 1;
+			d.nPatchWalks++;
+		}
+		Mover::State eMove = UpdateMove(cmd.move);
+		if (eMove == Mover::kFailed)
+		{
+			// A failed walk does not stop the defence: back to the post, and no walk to the patch for 3 s.
+			Log(cmd.sId, "info", "the walk to the patch fails: " + cmd.move.sNote);
+			d.fNoPatchUntil = fNow + 3.0f;
+			StartMove(cmd.move, d.vPost, 16.0f, Mover::kGrid, false, true);
+			d.nLeg = 2;
+			return kRunning;
+		}
+		if (eMove != Mover::kArrived) return kRunning;
+		cmd.move.eState = Mover::kIdle;
+	}
+	if (d.bPatch && (bLow || (!hTarget && fEnergy < fMaxEnergy - 1.0f && (bPatchNear || d.nLeg == 1)) || d.nLeg == 1 || d.bFilling))
 	{
 		int nEnergy = (int)fEnergy;
 		if (!d.bFilling)
@@ -6484,22 +6533,49 @@ CTestBot::Status CTestBot::UpdateDefend(Command& cmd, std::string& sResult)
 			d.bFilling = true;
 			d.fFillRise = fNow;
 			d.nFillLast = nEnergy;
+			d.fFillPress = fNow + 0.2f;
+			d.nFillTries = 0;
+			d.bFillRose = false;
 			d.nRefills++;
 		}
-		if (nEnergy > d.nFillLast) d.fFillRise = fNow;
+		if (nEnergy > d.nFillLast)
+		{
+			d.fFillRise = fNow;
+			d.bFillRose = true;
+		}
 		d.nFillLast = nEnergy;
-		bool bStop = fEnergy >= fMaxEnergy - 1.0f || fNow - d.fFillRise > 1.5f || (hTarget && fEnergy >= fCost * 2.0f);
+		// The patch takes the activation at the press only: with no rise, release the key and press again.
+		const float kNoRise = 1.2f;
+		const int kFillTries = 3;
+		bool bStop = fEnergy >= fMaxEnergy - 1.0f || (fNow - d.fFillRise > kNoRise && d.nFillTries + 1 >= kFillTries) || (hTarget && fEnergy >= fCost * 2.0f);
 		if (!bStop)
 		{
 			AimAt(d.vPatch);
-			Hold(COMMAND_ID_ACTIVATE);
+			if (fNow - d.fFillRise > kNoRise)
+			{
+				d.nFillTries++;
+				d.fFillRise = fNow;
+				d.fFillPress = fNow + 0.25f;
+			}
+			if (fNow >= d.fFillPress) Hold(COMMAND_ID_ACTIVATE);
 			return kRunning;
 		}
 		d.bFilling = false;
+		if (!d.bFillRose)
+		{
+			d.fNoPatchUntil = fNow + 10.0f;
+			Log(cmd.sId, "info", Format("refill: the patch gave nothing after %d presses, energy %.0f", d.nFillTries + 1, fEnergy));
+		}
 		if (bLow && fEnergy < fCost)
 		{
 			sResult = Format("the patch gives no energy (energy %.0f, a shot needs %.0f)", fEnergy, fCost);
 			return kFail;
+		}
+		if (d.nLeg == 1)
+		{
+			StartMove(cmd.move, d.vPost, 16.0f, Mover::kGrid, false, true);
+			d.nLeg = 2;
+			return kRunning;
 		}
 	}
 	if (!hTarget || fEnergy < fCost)
