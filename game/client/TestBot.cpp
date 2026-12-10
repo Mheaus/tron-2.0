@@ -4702,7 +4702,8 @@ bool CTestBot::HasLineOfFire(const LTVector& vFrom, const LTVector& vTo, HOBJECT
 
 bool CTestBot::FriendNearShot(const LTVector& vFrom, const LTVector& vTo, LTVector& vFriend) const
 {
-	const float kFriendNearLine = 64.0f;
+	// A program walks about 100 units in the flight of a disc: in m04-02 one walked from 60..100 off the line onto it, and the mission failed.
+	const float kFriendNearLine = 128.0f;
 	const float kFriendNearEnd = 160.0f;
 	LTVector vSeg = vTo - vFrom;
 	float fLen = vSeg.Mag();
