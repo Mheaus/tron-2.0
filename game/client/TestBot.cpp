@@ -123,6 +123,10 @@ namespace
 	// The time limit of a retreat walk: 10 s plus the way at this speed. The default "speed walk" moves the player at
 	// about 137 units a second (the health-floor sandbox), "speed run" faster.
 	const float kRetreatSpeed		= 120.0f;
+	const float kSafeQuiet			= 3.0f;		// a spot where the player took no hit for this time is safe
+	const float kSafeRetreatHealth	= 0.5f;		// under this part of the health, a hit sends the player back to the last safe spot
+	const float kRetreatEvery		= 20.0f;
+	const float kRetreatMin			= 300.0f;	// the safe spot of a retreat is at least this far from the hits	// at most one such retreat in this time: the walk goes on after it
 	const float kGuardHurtRadius	= 5000.0f;	// the guard looks this far for the AI that hurt the player
 	const float kNoLineCover		= 4.0f;		// an enemy that can shoot the player this long without a line of fire back: take cover
 	const float kNoLineFinderCover	= 1.5f;		// the same for a Finder that hits the player
@@ -325,6 +329,10 @@ CTestBot::CTestBot()
 	m_bCrouch = false;
 	m_bSneak = false;
 	m_bGuard = false;
+	m_bReact = true;
+	m_bReactRetreat = false;
+	m_fLastHurt = m_fLastRetreat = -100.0f;
+	m_nSafeHealth = 0;
 	m_fGuardRadius = 1500.0f;
 	m_bGuardNoRezzer = false;
 	m_nGuardRequest = 0;
@@ -423,8 +431,9 @@ void CTestBot::Update()
 		std::string sResult;
 		UpdatePopup();
 		UpdateOutrun();
-		UpdateGuard();
-		if (!m_bGuardFight && !m_bAlarmDetour && !OutrunStopsFight()) UpdateNotes();
+		UpdateSafeSpot();
+		if (!m_bReactRetreat) UpdateGuard();
+		if (!m_bGuardFight && !m_bAlarmDetour && !m_bReactRetreat && !OutrunStopsFight()) UpdateNotes();
 		UpdateAlarms();
 		UpdateHurtLog();
 		Status eStatus = kRunning;
@@ -434,6 +443,17 @@ void CTestBot::Update()
 			Status eFight = kOk;
 			if (OutrunStopsFight()) sFight = OutrunText();
 			else eFight = UpdateFight(m_GuardCmd, sFight);
+			// A fight that lands no hit while the damager still hurts the player ends in a retreat, before the low health limit.
+			if (eFight == kRunning && !m_sGuardDamager.empty() && m_Fight.nHits == 0 && Now() - m_GuardCmd.fStart > 4.0f && Now() - m_fLastHurt < 1.0f)
+			{
+				m_bGuardFight = false;
+				if (StartReactRetreat(m_sGuardDamager))
+				{
+					ReleaseAll();
+					Log(m_GuardCmd.sId, "ok", Format("stopped without a hit, health %u, hurt by %s", g_pPlayerStats->GetHealth(), m_sGuardDamager.c_str()));
+				}
+				else m_bGuardFight = true;
+			}
 			if (eFight == kRunning && Now() - m_GuardCmd.fStart > m_GuardCmd.fTimeout)
 			{
 				eFight = kFail;
@@ -458,6 +478,23 @@ void CTestBot::Update()
 				{
 					RestartWalk(m_GuardCmd.fStart);
 				}
+			}
+		}
+		else if (m_bReactRetreat)
+		{
+			std::string sRetreat;
+			Status eRetreat = UpdateCommand(m_ReactCmd, sRetreat);
+			if (eRetreat == kRunning && Now() - m_ReactCmd.fStart > m_ReactCmd.fTimeout)
+			{
+				eRetreat = kFail;
+				sRetreat = "timeout: " + sRetreat;
+			}
+			if (eRetreat != kRunning)
+			{
+				ReleaseAll();
+				Log(m_ReactCmd.sId, eRetreat == kOk ? "ok" : "fail", "out of the line of fire: " + sRetreat);
+				m_bReactRetreat = false;
+				RestartWalk(m_ReactCmd.fStart);
 			}
 		}
 		else if (m_bNoteDetour)
@@ -511,7 +548,7 @@ void CTestBot::Update()
 void CTestBot::UpdateHurtLog()
 {
 	const std::string& v = m_Current.sVerb;
-	if (v == "fight" || m_bGuardFight || (m_bGuard && m_nGuardHealth > 0) || !IsPlaying() || g_pPlayerMgr->IsPlayerDead())
+	if (v == "fight" || m_bGuardFight || ((m_bGuard || m_bReact) && m_nGuardHealth > 0) || !IsPlaying() || g_pPlayerMgr->IsPlayerDead())
 	{
 		m_nHurtHealth = 0;
 		return;
@@ -536,6 +573,61 @@ void CTestBot::UpdateHurtLog()
 	}
 }
 
+void CTestBot::UpdateSafeSpot()
+{
+	if (!IsPlaying() || g_pPlayerMgr->IsPlayerDead())
+	{
+		m_nSafeHealth = 0;
+		return;
+	}
+	uint32 nHealth = g_pPlayerStats->GetHealth();
+	if (m_nSafeHealth > nHealth) m_fLastHurt = Now();
+	m_nSafeHealth = nHealth;
+	if (Now() - m_fLastHurt < kSafeQuiet || m_bGuardFight || m_bReactRetreat || !g_pPlayerMgr->GetMoveMgr()->IsOnGround()) return;
+	LTVector vPos, vDims;
+	GetPlayerPos(vPos, vDims);
+	LTVector vFeet(vPos.x, vPos.y - vDims.y, vPos.z);
+	if (!m_aSafe.empty() && FlatDist(m_aSafe.back(), vFeet) < 48.0f) return;
+	m_aSafe.push_back(vFeet);
+	if (m_aSafe.size() > 64) m_aSafe.erase(m_aSafe.begin());
+}
+
+bool CTestBot::StartReactRetreat(const std::string& sDamager)
+{
+	if (!m_bReact || m_aSafe.empty() || Now() - m_fLastRetreat < kRetreatEvery || OutrunStopsFight()) return false;
+	float fMax = (float)g_pPlayerStats->GetMaxHealth();
+	if (fMax <= 0.0f || (float)g_pPlayerStats->GetHealth() > fMax * kSafeRetreatHealth) return false;
+	LTVector vPos, vDims;
+	GetPlayerPos(vPos, vDims);
+	// The spot where the hits came was quiet for a time too, before the damager saw the player: go back to the newest safe
+	// spot that is far enough from it.
+	int nSafe = (int)m_aSafe.size() - 1;
+	while (nSafe >= 0 && FlatDist(vPos, m_aSafe[nSafe]) < kRetreatMin) --nSafe;
+	if (nSafe < 0 || FlatDist(vPos, m_aSafe[nSafe]) > 1500.0f) return false;
+	m_vSafe = m_aSafe[nSafe];
+	float fDist = FlatDist(vPos, m_vSafe);
+	m_fLastRetreat = Now();
+	m_ReactCmd = Command();
+	m_ReactCmd.sId = m_Current.sId + "r";
+	m_ReactCmd.sVerb = "goto";
+	m_ReactCmd.aArgs.push_back(Format("%.0f", m_vSafe.x));
+	m_ReactCmd.aArgs.push_back(Format("%.0f", m_vSafe.y));
+	m_ReactCmd.aArgs.push_back(Format("%.0f", m_vSafe.z));
+	m_ReactCmd.aArgs.push_back("32");
+	m_ReactCmd.aArgs.push_back("timeout");
+	m_ReactCmd.aArgs.push_back("15");
+	m_ReactCmd.sLine = Format("goto %.0f %.0f %.0f 32 timeout 15", m_vSafe.x, m_vSafe.y, m_vSafe.z);
+	uint32 nLastActionTotal = m_nLastActionTotal;
+	size_t nLastStartMsgs = m_nLastStartMsgs;
+	StartCommand(m_ReactCmd);
+	m_nLastActionTotal = nLastActionTotal;
+	m_nLastStartMsgs = nLastStartMsgs;
+	m_bReactRetreat = true;
+	Log(m_ReactCmd.sId, "start", Format("%s (out of the line of fire of %s: health %u of %.0f, the last spot without a hit is %.0f away)", m_ReactCmd.sLine.c_str(),
+		sDamager.c_str(), g_pPlayerStats->GetHealth(), fMax, fDist));
+	return true;
+}
+
 void CTestBot::UpdateGuard()
 {
 	const std::string& v = m_Current.sVerb;
@@ -543,7 +635,9 @@ void CTestBot::UpdateGuard()
 	// A guard fight starts the walk again: a take of items in an open window must end first.
 	if (v == "use" && m_Current.nStage == 7) bWalk = false;
 	if (v == "explore" && m_Explore.bSub && m_ExploreSub.nStage == 7) bWalk = false;
-	if (!m_bGuard || m_bGuardFight || !bWalk || !IsPlaying() || g_pPlayerMgr->IsPlayerDead())
+	// Without "guard on", the walks and the waits still react to a hit: the fight goes to the AI or the Finder that hurt the player.
+	if (!m_bGuard && v == "wait") bWalk = true;
+	if ((!m_bGuard && !m_bReact) || m_bGuardFight || !bWalk || !IsPlaying() || g_pPlayerMgr->IsPlayerDead())
 	{
 		m_nGuardRequest = 0;
 		m_nGuardHealth = 0;
@@ -578,16 +672,17 @@ void CTestBot::UpdateGuard()
 				&fHalf, &fDist, &nLos, &nTargets, &nShoot) == 12)
 			{
 				mapEnemyDist[szName] = fDist;
-				if (sShooter.empty() && nShoot && fDist < m_fGuardRadius) sShooter = Format("%s at %.0f can shoot the player", szName, fDist);
+				if (m_bGuard && sShooter.empty() && nShoot && fDist < m_fGuardRadius) sShooter = Format("%s at %.0f can shoot the player", szName, fDist);
 			}
 			float fHealth = 0.0f;
 			int nSees = 0;
 			// Only the disc destroys a Finder: without it, a stop under its fire only adds hits.
-			if (sShooter.empty() && sscanf(sLine.c_str(), "F %127s %f %f %f %d %f", szName, &vPos.x, &vPos.y, &vPos.z, &nSees, &fHealth) == 6 && nSees && fHealth > 0.0f && HasDisc())
+			if (sscanf(sLine.c_str(), "F %127s %f %f %f %d %f", szName, &vPos.x, &vPos.y, &vPos.z, &nSees, &fHealth) == 6 && fHealth > 0.0f && HasDisc())
 			{
 				LTVector vPlayer, vPlayerDims;
 				GetPlayerPos(vPlayer, vPlayerDims);
-				if (vPos.Dist(vPlayer) < m_fGuardRadius) sShooter = Format("the Finder %s at %.0f sees the player", szName, vPos.Dist(vPlayer));
+				mapEnemyDist[szName] = vPos.Dist(vPlayer);
+				if (m_bGuard && sShooter.empty() && nSees && vPos.Dist(vPlayer) < m_fGuardRadius) sShooter = Format("the Finder %s at %.0f sees the player", szName, vPos.Dist(vPlayer));
 			}
 		}
 		// An enemy that hurts the player ends the quiet time after a guard fight, also if the server says that it cannot shoot,
@@ -596,14 +691,16 @@ void CTestBot::UpdateGuard()
 		if (!sDamager.empty() && mapEnemyDist.count(sDamager))
 		{
 			float fDamagerDist = mapEnemyDist[sDamager];
-			if (sShooter.empty()) sShooter = Format("%s at %.0f hurt the player", sDamager.c_str(), fDamagerDist);
+			if (sShooter.empty()) sShooter = Format("%s at %.0f hurt the player%s", sDamager.c_str(), fDamagerDist, m_bGuard ? "" : ", react");
 			if (fDamagerDist + 200.0f > fFightRadius) fFightRadius = fDamagerDist + 200.0f;
 			m_fGuardQuietUntil = Now();
 		}
+		if (!sDamager.empty() && StartReactRetreat(sDamager)) return;
 		if (!sShooter.empty() && Now() >= m_fGuardQuietUntil && !OutrunStopsFight())
 		{
 			m_GuardCmd = Command();
 			m_GuardCmd.sId = m_Current.sId + "g";
+			m_sGuardDamager = sDamager;
 			m_GuardCmd.sVerb = "fight";
 			m_GuardCmd.aArgs.push_back(Format("%.0f", fFightRadius));
 			m_GuardCmd.aArgs.push_back("nochase");
@@ -615,7 +712,7 @@ void CTestBot::UpdateGuard()
 			m_GuardCmd.fTimeout = 120.0f;
 			m_GuardCmd.fStageTime = m_GuardCmd.fStart;
 			m_bGuardFight = true;
-			Log(m_GuardCmd.sId, "start", m_GuardCmd.sLine + " (guard: " + sShooter + ")");
+			Log(m_GuardCmd.sId, "start", m_GuardCmd.sLine + (m_bGuard ? " (guard: " : " (") + sShooter + ")");
 		}
 	}
 	if (!m_nGuardRequest && Now() - m_fGuardPoll >= 0.25f)
@@ -2535,6 +2632,13 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		if (a.size() >= 2 && IsNumber(a[1])) m_fGuardRadius = (float)atof(a[1].c_str());
 		m_bGuardNoRezzer = std::find(a.begin(), a.end(), std::string("norezzer")) != a.end();
 		sResult = m_bGuard ? Format("guard on within %.0f%s", m_fGuardRadius, m_bGuardNoRezzer ? ", no rezzer" : "") : std::string("guard off");
+		return kOk;
+	}
+	if (v == "react")
+	{
+		// react on|off: on (the default), a hit on a walk or a wait starts a fight against the AI or the Finder that hurt the player.
+		if (!a.empty()) m_bReact = Lower(a[0]) != "off";
+		sResult = m_bReact ? "the bot fights back when an enemy hurts it" : "react off";
 		return kOk;
 	}
 	if (v == "alarms") return SetAlarms(a, sResult);

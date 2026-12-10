@@ -475,6 +475,15 @@ class CTestBot
 		void	UpdateGuard();
 		void	UpdateHurtLog();
 		bool		m_bGuard;
+		bool		m_bReactRetreat;	// a walk back to the last safe spot runs (m_ReactCmd)
+		Command		m_ReactCmd;
+		std::vector<LTVector>	m_aSafe;	// the feet on the way, where the player took no hit for kSafeQuiet before
+		LTVector	m_vSafe;			// the goal of the retreat
+		std::string	m_sGuardDamager;	// the damager that started the guard fight, or empty
+		float		m_fLastHurt;
+		float		m_fLastRetreat;
+		uint32		m_nSafeHealth;
+		bool		m_bReact;		// a hit on a walk or a wait starts a fight against the damager, also without "guard on"
 		float		m_fGuardRadius;
 		bool		m_bGuardNoRezzer;	// "guard on <radius> norezzer": the guard fights go to no security rezzer
 		uint32		m_nGuardRequest;
@@ -580,6 +589,10 @@ class CTestBot
 
 		void	StartMove(Mover& move, const LTVector& vGoal, float fRadius, Mover::Mode eMode, bool bWalk, bool bFloorGoal);
 		void	UpdateJumpLimits();
+		// The last spot where the player took no hit for some time.
+		void	UpdateSafeSpot();
+		// Under half health after a hit: a walk back to the last safe spot, out of the line of fire. False if none.
+		bool	StartReactRetreat(const std::string& sDamager);
 		// In a fight, the moves of the dodges, the strafes, the chases and the back-offs stop before a void, a fall deeper
 		// than 320 or a damage volume: the keys brake the player.
 		void	GuardFightEdge();
