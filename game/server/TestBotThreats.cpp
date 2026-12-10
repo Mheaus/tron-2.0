@@ -303,6 +303,19 @@ std::string TestBotThreats::Describe(CPlayerObj* pPlayer, float fRadius, const L
 			bCanDisable ? 1 : 0, pRezzer->IsSpawning() ? 1 : 0, (int)pRezzer->GetPSets(), (int)nPlayerSets, (dwUser & USRFLG_CAN_ACTIVATE) ? 1 : 0);
 	}
 
+	// The characters that are not hostile: a disc that misses an enemy can kill one, and many levels fail the mission then.
+	// The client knows only the characters near the player.
+	CTList<CCharacter*>* pAIs = g_pCharacterMgr->GetCharacterList(CCharacterMgr::kList_AIs);
+	for (CCharacter** ppChar = pAIs ? pAIs->GetItem(TLIT_FIRST) : LTNULL; ppChar; ppChar = pAIs->GetItem(TLIT_NEXT))
+	{
+		CCharacter* pChar = *ppChar;
+		if (!pChar || pChar->IsDead() || GetRelativeAlignment(pPlayer->GetRelationSet(), pChar->GetRelationData()) == BAD) continue;
+		LTVector vPos;
+		g_pLTServer->GetObjectPos(pChar->m_hObject, &vPos);
+		if (fRadius > 0.0f && vPos.Dist(vPlayer) > fRadius) continue;
+		AppendF(s, "N %s %.0f %.0f %.0f\n", NameOf(pChar->m_hObject).c_str(), vPos.x, vPos.y, vPos.z);
+	}
+
 	// The last damage of the player: the fight gives each loss of health to the AI that did it.
 	CDestructible* pPlayerDamage = pPlayer->GetDestructible();
 	if (pPlayerDamage) AppendF(s, "L %s %d %.1f\n", NameOf(pPlayerDamage->GetLastDamager()).c_str(), (int)pPlayerDamage->GetLastDamageType(), pPlayerDamage->GetLastDamage());

@@ -58,6 +58,7 @@ public:
 	void			OnGameDialogMouse(int x, int y, bool bClick);
 	void			DrawGameDialog() { m_DuplicateDlg.Render(); }
 	const CDuplicateSubDialog&	GetDuplicateDialog() const { return m_DuplicateDlg; }
+	bool			HasPendingSubroutines() const { return !m_aPendingSubs.empty(); }
 
 protected:
 	// Message function

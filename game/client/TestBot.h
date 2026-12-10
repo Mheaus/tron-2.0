@@ -326,6 +326,10 @@ class CTestBot
 			float		fStrafeFor;	// the time of the strafe in one direction
 			bool		bReserveLogged;
 			int			nSwitchTo;	// the weapon of the last change, or -1
+			bool		bShieldWeapon;	// the shield rule chose the weapon in the hand (ShieldFightWeapon)
+			int			nShieldShots;
+			float		fOtherDiscShooter;	// the last time that an IC other than a shield IC could throw a disc at the player
+			std::vector<LTVector>	aFriends;	// the characters that are not hostile, from the server (N lines)
 			std::map<int, bool>	mapBadWeapons;	// the weapons that a change did not select
 			bool		bWeaponsLogged;
 			int			nConeDodges;	// the locked throws that the bot ran out of the fire cone of
@@ -350,6 +354,7 @@ class CTestBot
 			int			nLineHeld;	// the throws held because the line of the disc was not clear
 			float		fLastLineHeld;
 			std::map<std::string, float>	mapDamageBy;	// the health that each AI took from the player in this fight
+			std::map<std::string, float>	mapLastHitBy;	// the time of the last hit of each AI on the player
 			float		fPendingDamage;	// the health lost since the last answer of the server, for the next last damager
 			std::map<std::string, float>	mapDamageByWeapon;
 			// The AIs that keep the block on after the deflect state, without a disc in the clip: the time since then.
@@ -359,6 +364,42 @@ class CTestBot
 			std::map<std::string, float>	mapFinderHit;	// the time of the last hit of each Finder on the player
 		};
 		FightData	m_Fight;
+		// defend: the state of the defence of a point (UpdateDefend).
+		struct DefendData
+		{
+			LTVector	vNode;		// the point that the enemies run to
+			LTVector	vPatch;		// the patch routine that gives energy
+			bool		bPatch;
+			float		fFor;
+			HOBJECT		hTarget;
+			float		fAimSince;
+			float		fLastShot;
+			float		fFireUntil;
+			bool		bFilling;
+			float		fFillRise;
+			int			nFillLast;
+			int			nShots, nTargets, nRefills, nWeapon;
+			float		fNearest;	// the smallest distance of an enemy to vNode
+			bool		bScan;		// count the enemies that each point near the player sees (the choice of a post)
+			float		fScanTime;
+			std::vector<LTVector>	aSpots;
+			std::vector<int>		aSpotSeen;
+			std::vector<int>		aSpotNear;	// the sights of the enemies within kDefendNear of the point
+			int			nScans;
+			std::string	sLineSide;
+			float		fNotPlaying;	// the start of a time out of the playing state, or -1
+			LTVector	vPost;		// the place of the player at the start
+			std::string	sWorld;		// a change of the world ends the defence: the mission went on
+			int			nLeg;		// 0 at the post, 1 on the way to the patch, 2 on the way back
+			int			nPatchWalks;
+			float		fLegStart;
+			int			nPatchFails;	// the failed walks to the patch: each one turns the next stand point by 45 degrees
+			float		fFillPress;	// the activate key goes down at this time: the view is on the patch first
+			int			nFillTries;
+			bool		bFillRose;
+			float		fNoPatchUntil;	// after a refill that gave nothing, the walks wait for a low energy until this time
+		};
+		DefendData	m_Defend;
 		float		m_fAreaKeepMax;	// the most that this fight backs off from an area damage projectile (fight areakeep <units>)
 		bool		m_bAimChest;	// fight aimchest: the aim takes the chest first, as before the head aim (an A/B)
 		// The point between the Head and the Neck nodes of the model: both take the highest damage factor of the
@@ -415,6 +456,9 @@ class CTestBot
 		std::string	ExploreReport() const;
 		Status	UpdateFight(Command& cmd, std::string& sResult);
 		Status	UpdateFightStep(Command& cmd, std::string& sResult);
+		Status	UpdateDefend(Command& cmd, std::string& sResult);
+		void	LogDefendScan(const std::string& sId);
+		HOBJECT	DefendTarget(const LTVector& vNode, float& fNodeDist) const;
 		// The nearest health item for a retreat under the health floor, or -1.
 		int		FindFloorRetreatItem(const LTVector& vPos);
 		bool	ThrowPending(class CClientWeaponDisc* pDisc);
@@ -457,6 +501,13 @@ class CTestBot
 		std::string	DescribeWeapons() const;
 		// The best weapon of the player for a target at this distance: -1 if no weapon fits.
 		int		ChooseWeapon(float fDist, bool bThreat) const;
+		// A shield IC (IC_Shield) blocks each disc: a hitscan weapon hits it.
+		bool	IsShieldIC(const ThreatInfo& t) const;
+		int		ChooseHitscanWeapon(float fDist) const;
+		int		ShieldFightWeapon(const std::string& sId, const ThreatInfo* pTarget, float fDist, int nInHand);
+		bool	ShieldShooterNear(float fRadius) const;
+		const ThreatInfo*	OtherDiscShooter(float fRadius) const;
+		bool	ShieldShotBeforeRetreat(const std::string& sId, const ThreatInfo* pTarget, int nInHand);
 		const ThreatInfo*	ThreatOf(HOBJECT hObj) const;
 		bool					BlocksDisc(const ThreatInfo& t) const;
 		int						DiscImpacts() const;

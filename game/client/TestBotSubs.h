@@ -18,6 +18,8 @@ namespace TestBotSubs
 	float		Worth(const char* pszName, Profile eProfile);
 	// With true, YAmp has the highest worth: a level with a gap that only a YAmp jump crosses.
 	void		SetKeepYAmp(bool bKeep);
+	// The subroutines that come next after YAmp, in this order (subs auto first <name>).
+	void		SetFirst(const std::vector<std::string>& aNames);
 	int			Size(const PlayerSubroutine* pSub);
 	float		Score(const PlayerSubroutine* pSub, Profile eProfile);
 	bool		InMemory(const PlayerSubroutine* pSub);
