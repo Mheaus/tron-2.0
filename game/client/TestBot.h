@@ -304,6 +304,7 @@ class CTestBot
 			float		fAimErrorSum;	// the distance from the aim point to the target at each release
 			int			nWaits;		// the throws that waited for the disc of an IC to fly
 			int			nClipHolds;	// the throws that waited while the target held its disc (its block was ready)
+			float		fFriendLog;	// the last log of a shot that waits for a character that is not hostile
 			float		fLastClipHold;
 			bool		bDiscAway;
 			int			nImpactsAtPress;	// the disc impacts on the server at the last press
@@ -432,6 +433,8 @@ class CTestBot
 		// Holds the moves that walk the player in a flat world direction.
 		void	HoldDirection(const LTVector& vDir);
 		bool	HasLineOfFire(const LTVector& vFrom, const LTVector& vTo, HOBJECT hTarget) const;
+		// A character that is not hostile near the shot line or near its end: a miss or a bounce can kill it.
+		bool	FriendNearShot(const LTVector& vFrom, const LTVector& vTo, LTVector& vFriend) const;
 		// The weapons of the player with their retail data, one per line.
 		std::string	DescribeWeapons() const;
 		// The best weapon of the player for a target at this distance: -1 if no weapon fits.

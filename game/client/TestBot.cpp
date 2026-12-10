@@ -51,6 +51,7 @@ namespace
 	const double kRequestTimeout	= 15.0;		// real seconds
 	const float kStuckCheck			= 0.6f;		// game seconds between two progress checks
 	const float kStuckProgress		= 12.0f;	// the progress of a check under this is no progress
+	const float kDoorOpenWait		= 1.2f;		// game seconds after the activate key at a door before the next check
 	const float kWaypointRadius		= 24.0f;
 	const float kFightDistance		= 320.0f;	// the fight backs off from a nearer enemy
 	const float kOffAim				= 0.44f;	// 25 degrees in radians: out of the 18 degree cone of CAIBrain::CharacterIsAimingAtMe
@@ -1903,7 +1904,8 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 			if (!bJump && fDist > 96.0f && w.y > fFeet - 100.0f)
 			{
 				vDir.Normalize();
-				LTVector vAhead = vPos + vDir * 64.0f;
+				// A slow player jumps nearer the edge: a jump from a stop flies short.
+				LTVector vAhead = vPos + vDir * LTCLAMP(vVel.Mag() * 0.15f, 24.0f, 64.0f);
 				IntersectQuery query;
 				IntersectInfo info;
 				query.m_From = vAhead;
@@ -1928,7 +1930,7 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 		{
 			move.nAction = 1;
 			move.fActionUntil = fNow + 0.25f;
-			Log(m_bCurrent ? m_Current.sId : "-", "info", Format("jump at (%.0f %.0f %.0f) to (%.0f %.0f %.0f)", vPos.x, fFeet, vPos.z, w.x, w.y, w.z));
+			Log(m_bCurrent ? m_Current.sId : "-", "info", Format("jump at (%.0f %.0f %.0f) to (%.0f %.0f %.0f), speed %.0f", vPos.x, fFeet, vPos.z, w.x, w.y, w.z, vVel.Mag()));
 		}
 	}
 
@@ -2030,7 +2032,8 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 		}
 		move.fCheckY = vPos.y;
 		move.fCheckDist = fDist;
-		move.fCheckTime = fNow;
+		// A sliding door opens in about 1 s: a check before that excludes a door that the key opens.
+		move.fCheckTime = (move.nAction == 2 && move.nStuck == 0 && move.nDoorTried >= 0 && fNow < move.fActionUntil) ? fNow + kDoorOpenWait : fNow;
 	}
 	if (fNow < move.fActionUntil)
 	{
@@ -2388,15 +2391,18 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 	}
 	if (v == "subs" && !a.empty())
 	{
-		// subs auto [combat|stealth] [wait]: in the subroutines screen, as the player does with the mouse:
+		// subs auto [combat|stealth] [yamp] [wait]: in the subroutines screen, as the player does with the mouse:
 		// keep the better copy in the duplicate dialog, start the procedurals, choose the memory, spend the build
-		// points, then compile. With wait, the bot waits for the procedurals and does it again.
+		// points, then compile. With yamp, YAmp comes first. With wait, the bot waits for the procedurals and does it again.
 		TestBotSubs::Profile eProfile = TestBotSubs::kCombat;
 		bool bWait = false;
+		bool bYAmp = false;
 		for (size_t i = 1; i < a.size(); ++i)
 		{
 			if (Lower(a[i]) == "wait")
 				bWait = true;
+			else if (Lower(a[i]) == "yamp")
+				bYAmp = true;
 			else if (!TestBotSubs::ParseProfile(a[i], eProfile))
 			{
 				sResult = "unknown profile " + a[i] + ": needs combat or stealth";
@@ -2408,6 +2414,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			sResult = "needs auto";
 			return kFail;
 		}
+		TestBotSubs::SetKeepYAmp(bYAmp);
 		CScreenMgr* pScreenMgr = g_pInterfaceMgr->GetScreenMgr();
 		const bool bScreen = g_pInterfaceMgr->GetGameState() == GS_SCREEN && pScreenMgr->GetCurrentScreenID() == SCREEN_ID_SUBROUTINES;
 		CScreenSubroutines* pScreen = (CScreenSubroutines*)pScreenMgr->GetScreenFromID(SCREEN_ID_SUBROUTINES);
@@ -2786,13 +2793,21 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		{
 			Mover::Mode eMode = Mover::kVolumes;
 			bool bWalk = false;
+			bool bReady = false;
 			float fRadius = 48.0f;
 			for (size_t i = 1; i < a.size(); ++i)
 			{
 				if (Lower(a[i]) == "straight" || Lower(a[i]) == "direct") eMode = Mover::kStraight;
 				else if (Lower(a[i]) == "grid") eMode = Mover::kGrid;
 				else if (Lower(a[i]) == "walk") bWalk = true;
+				else if (Lower(a[i]) == "ready") bReady = true;
 				else if (IsNumber(a[i]) && (!cmd.sTarget.empty() && cmd.sTarget[0] != '(' ? i == 1 : i == 3)) fRadius = (float)atof(a[i].c_str());
+			}
+			float fFloor = 0.0f;
+			if (bReady && !(TestBotNav::FloorUnder(cmd.vTarget.x, cmd.vTarget.z, cmd.vTarget.y + 40.0f, fFloor) && fFloor > cmd.vTarget.y - 48.0f))
+			{
+				sResult = "waits for a floor at the goal";
+				return kRunning;
 			}
 			StartMove(cmd.move, cmd.vTarget, fRadius, eMode, bWalk, cmd.sTarget.empty() || cmd.sTarget[0] == '(');
 		}
@@ -4603,6 +4618,33 @@ bool CTestBot::HasLineOfFire(const LTVector& vFrom, const LTVector& vTo, HOBJECT
 	return pChar && pChar->GetServerObj() == hTarget;
 }
 
+bool CTestBot::FriendNearShot(const LTVector& vFrom, const LTVector& vTo, LTVector& vFriend) const
+{
+	const float kFriendNearLine = 64.0f;
+	const float kFriendNearEnd = 160.0f;
+	LTVector vSeg = vTo - vFrom;
+	float fLen = vSeg.Mag();
+	CSpecialFXList* pList = g_pGameClientShell->GetSFXMgr()->GetFXList(SFX_CHARACTER_ID);
+	for (int i = 0; pList && fLen > 1.0f && i < pList->GetSize(); ++i)
+	{
+		CCharacterFX* pChar = (CCharacterFX*)(*pList)[i];
+		if (!pChar || pChar->m_cs.bIsPlayer || pChar->m_cs.eCrosshairCharacterClass == BAD || !pChar->GetServerObj()) continue;
+		HOBJECT hObj = pChar->GetServerObj();
+		uint32 dwFlags = 0;
+		g_pCommonLT->GetObjectFlags(hObj, OFT_Flags, dwFlags);
+		if (!(dwFlags & FLAG_VISIBLE)) continue;
+		LTVector vChar;
+		g_pLTClient->GetObjectPos(hObj, &vChar);
+		float t = LTCLAMP((vChar - vFrom).Dot(vSeg) / (fLen * fLen), 0.0f, 1.0f);
+		if ((vFrom + vSeg * t).Dist(vChar) < kFriendNearLine || vChar.Dist(vTo) < kFriendNearEnd)
+		{
+			vFriend = vChar;
+			return true;
+		}
+	}
+	return false;
+}
+
 bool CTestBot::FindAimPoint(HOBJECT hTarget, LTVector& vAim)
 {
 	LTVector vPos, vDims;
@@ -5058,7 +5100,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		m_Fight.fStartTime = fNow;
 		m_Fight.fLastTarget = fNow;
 		m_Fight.nHits = m_Fight.nReleases = m_Fight.nWaits = m_Fight.nClipHolds = 0;
-		m_Fight.fLastClipHold = -100.0f;
+		m_Fight.fLastClipHold = m_Fight.fFriendLog = -100.0f;
 		m_Fight.bDiscAway = false;
 		m_Fight.nImpactsAtPress = 0;
 		m_Fight.fLastRecall = -100.0f;
@@ -5228,6 +5270,18 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 			nHidden++;
 			continue;
 		}
+		LTVector vFriend;
+		if (FriendNearShot(vEye, vAim, vFriend))
+		{
+			nHidden++;
+			if (fNow - m_Fight.fFriendLog > 2.0f)
+			{
+				m_Fight.fFriendLog = fNow;
+				Log(m_bGuardFight ? m_GuardCmd.sId : cmd.sId, "info", Format("no shot at (%.0f %.0f %.0f): a character that is not hostile at (%.0f %.0f %.0f) is near the shot",
+					vAim.x, vAim.y, vAim.z, vFriend.x, vFriend.y, vFriend.z));
+			}
+			continue;
+		}
 		const ThreatInfo* pThreat = LTNULL;
 		for (size_t t = 0; t < m_Fight.aEnemies.size(); ++t)
 		{
@@ -5303,6 +5357,21 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		{
 			fFinderNeedsDisc = fi.vPos.Dist(vEye);
 			break;
+		}
+		// FinderExplosionAmmo: area damage 300 in a radius of 256. A Finder destroyed near the player kills the player too.
+		const float kFinderBlastSafe = 340.0f;
+		if (fi.vPos.Dist(vEye) < kFinderBlastSafe)
+		{
+			std::string sKey = "blast " + fi.sName;
+			if (!m_Fight.mapLogged[sKey])
+			{
+				m_Fight.mapLogged[sKey] = true;
+				Log(cmd.sId, "info", Format("no shot at the Finder %s at %.0f: its death blast reaches 256; walk away from it", fi.sName.c_str(), fi.vPos.Dist(vEye)));
+			}
+			LTVector vAway = vEye - fi.vPos;
+			vAway.y = 0.0f;
+			if (vAway.MagSqr() > 1.0f) HoldDirection(vAway);
+			continue;
 		}
 		if (!m_Fight.mapLogged["shoot " + fi.sName])
 		{

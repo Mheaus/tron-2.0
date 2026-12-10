@@ -84,8 +84,20 @@ const char* TestBotSubs::ProfileName(Profile eProfile)
 	return eProfile == kStealth ? "stealth" : "combat";
 }
 
+namespace
+{
+	bool s_bKeepYAmp = false;
+}
+
+void TestBotSubs::SetKeepYAmp(bool bKeep)
+{
+	s_bKeepYAmp = bKeep;
+}
+
 float TestBotSubs::Worth(const char* pszName, Profile eProfile)
 {
+	if (s_bKeepYAmp && !stricmp(pszName, "YAmp"))
+		return 20.0f;
 	for (const WorthRow& row : s_aWorth)
 	{
 		if (!stricmp(row.pszName, pszName))
@@ -142,7 +154,7 @@ void TestBotSubs::PlanHooks(const PlayerSubroutineArray& aSubs, Profile eProfile
 			std::string sWhy;
 			if (pSub->eState == SUBSTATE_UNUSABLE)
 			{
-				// Base code has the state of a bad block, but the screen does not let the player pick it up.
+				// Base code is unusable too, but the screen cannot pick it up, so defrag cannot take it.
 				if (!InMemory(pSub) || pSub->pTronSubroutine->eFunction == FUNCTION_BASECODE)
 					continue;
 				sWhy = "a bad block takes system memory";

@@ -3095,7 +3095,10 @@ bool CScreenSubroutines::HookProcedural(Procedural* pProc, PlayerSubroutine* pSu
 	PickupSubroutine(pSub);
 	m_pHotSub = LTNULL;
 	if (m_pCursorSub != pSub)
+	{
+		g_pLTClient->CPrint("HookProcedural: the screen cannot pick up %s.", pSub->pTronSubroutine->szName);
 		return false;
+	}
 	m_pHotProc = pProc;
 	OnSubroutineClick(0, 0);
 	m_pHotProc = LTNULL;
