@@ -5345,7 +5345,6 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		m_Fight.nSwitchTo = -1;
 		m_Fight.bShieldWeapon = false;
 		m_Fight.nShieldShots = 0;
-		m_Fight.fOtherDiscShooter = -100.0f;
 		m_Fight.aFriends.clear();
 		m_Fight.fStrafeFor = 2.0f;
 		m_Fight.fLineHeldSince = -1.0f;
@@ -5537,7 +5536,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 			if (m_bClassic) fScore *= pThreat->nAreaRadius > 0 ? 1.5f : 1.0f;
 			else fScore *= WeaponDanger(*pThreat);
 			if (!m_bClassic && BlocksDisc(*pThreat)) fScore *= 0.4f;
-			if (!m_bClassic && IsShieldIC(*pThreat) && OtherDiscShooter(3000.0f)) fScore *= 0.3f;
+			if (!m_bClassic) fScore *= ShieldTargetFactor(*pThreat);
 		}
 		if (hObj == m_Fight.hTarget) fScore *= 2.0f;
 		if (!hBest || fScore > fBestScore)
@@ -6339,7 +6338,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 			{
 				Hold(COMMAND_ID_FIRING);
 			}
-			else if (fNow - m_Fight.fLastShot > fGunGap)
+			else if (fNow - m_Fight.fLastShot > fGunGap && !ShieldShotHeld(cmd.sId, pBestThreat))
 			{
 				m_Fight.fLastShot = fNow;
 				m_Fight.nShots++;
@@ -6924,23 +6923,9 @@ int CTestBot::ShieldFightWeapon(const std::string& sId, const ThreatInfo* pTarge
 	// A shield IC holds a disc in its clip at all times (ICShieldDisc: 6 shots a clip): CAIGoalDeflect starts a block for
 	// each disc within its SeeDangerousProjectileDistance of 1000, and the block stops 100 % of the damage. The deflect
 	// stimulus comes only from a disc (CDisc), so a vector weapon hits the IC. Returns -1 if the rule does not choose.
-	// Without the disc in the hand the player holds no block: while another IC can throw a disc at the player, the disc
-	// stays, and the fight takes that IC first.
-	const ThreatInfo* pOther = OtherDiscShooter(3000.0f);
-	if (pOther) m_Fight.fOtherDiscShooter = Now();
-	// The sight of an AI comes and goes: the vector weapon waits 2 s after the last other disc shooter.
-	bool bOtherRecent = Now() - m_Fight.fOtherDiscShooter < 2.0f;
-	if (pTarget && IsShieldIC(*pTarget) && bOtherRecent)
-	{
-		std::string sOther = pOther ? pOther->sName : std::string("an IC");
-		std::string sKey = "shield wait " + pTarget->sName + " " + sOther;
-		if (!m_Fight.mapLogged[sKey])
-		{
-			m_Fight.mapLogged[sKey] = true;
-			Log(sId, "info", Format("%s is a shield IC, but %s can throw a disc at the player too: the disc stays in the hand for its block", pTarget->sName.c_str(), sOther.c_str()));
-		}
-	}
-	else if (pTarget && IsShieldIC(*pTarget))
+	// The vector weapon stays also while another IC can throw a disc: the shield IC discs hit the player through a held
+	// block too (m04-02 b24, b26, b27, chain2), and with the disc in the hand the fight against the shield IC does not end.
+	if (pTarget && IsShieldIC(*pTarget))
 	{
 		int nWeapon = ChooseHitscanWeapon(fDist);
 		std::string sKey = "shield " + pTarget->sName + (nWeapon >= 0 ? " hitscan" : " none");
@@ -6955,9 +6940,10 @@ int CTestBot::ShieldFightWeapon(const std::string& sId, const ThreatInfo* pTarge
 		return nWeapon;
 	}
 	if (!m_Fight.bShieldWeapon) return -1;
-	// A weapon change takes about 1.5 s: while a shield IC can still shoot the player, the vector weapon stays.
-	// The test takes the chosen vector weapon, not the weapon in the hand: during the change the hand still holds the disc.
-	int nVector = !bOtherRecent && ShieldShooterNear(3000.0f) ? ChooseHitscanWeapon(fDist) : -1;
+	// A weapon change takes about 1.5 s with no block: while a shield IC or another IC of its group can still shoot the
+	// player, the vector weapon stays. The test takes the chosen vector weapon, not the weapon in the hand: during the change
+	// the hand still holds the disc.
+	int nVector = ShieldShooterNear(3000.0f) || ShooterNear(3000.0f) ? ChooseHitscanWeapon(fDist) : -1;
 	if (nVector >= 0) return nVector;
 	// The disc comes back to the hand, its block stops the IC discs. The rule keeps the choice until the change is done:
 	// else the next frame the other weapon rules choose an energy weapon.
@@ -6970,14 +6956,25 @@ int CTestBot::ShieldFightWeapon(const std::string& sId, const ThreatInfo* pTarge
 	return nFree;
 }
 
-const CTestBot::ThreatInfo* CTestBot::OtherDiscShooter(float fRadius) const
+float CTestBot::ShieldTargetFactor(const ThreatInfo& t) const
 {
-	for (size_t i = 0; i < m_Fight.aEnemies.size(); ++i)
+	// One vector hit kills a shield IC, and its discs do most of the damage of a mixed group: it comes first. Without the
+	// energy for a vector shot, a disc does nothing to it: the other ICs come first.
+	if (!IsShieldIC(t)) return 1.0f;
+	return ChooseHitscanWeapon(t.fDist) >= 0 ? 2.5f : 0.3f;
+}
+
+bool CTestBot::ShieldShotHeld(const std::string& sId, const ThreatInfo* pTarget)
+{
+	// CAI::FilterDamage takes the defense of a blocking AI off all the damage, also off a vector shot.
+	if (!m_Fight.bShieldWeapon || !pTarget || !pTarget->bDefending) return false;
+	std::string sKey = "shield held " + pTarget->sName;
+	if (!m_Fight.mapLogged[sKey])
 	{
-		const ThreatInfo& e = m_Fight.aEnemies[i];
-		if (e.bCanShoot && e.fDist <= fRadius && e.nClass == kWeaponDisc && !IsShieldIC(e)) return &e;
+		m_Fight.mapLogged[sKey] = true;
+		Log(sId, "info", Format("%s blocks: the vector shot waits for the end of its block", pTarget->sName.c_str()));
 	}
-	return LTNULL;
+	return true;
 }
 
 bool CTestBot::ShieldShooterNear(float fRadius) const
@@ -6988,6 +6985,15 @@ bool CTestBot::ShieldShooterNear(float fRadius) const
 		// The sight of a near shield IC comes and goes: the weapon stays, else each change of 1.5 s stops the shots (m04-02 b10).
 		const float kShieldKeep = 1500.0f;
 		if ((e.bCanShoot || e.fDist <= kShieldKeep) && e.fDist <= fRadius && IsShieldIC(e)) return true;
+	}
+	return false;
+}
+
+bool CTestBot::ShooterNear(float fRadius) const
+{
+	for (size_t i = 0; i < m_Fight.aEnemies.size(); ++i)
+	{
+		if (m_Fight.aEnemies[i].bCanShoot && m_Fight.aEnemies[i].fDist <= fRadius) return true;
 	}
 	return false;
 }

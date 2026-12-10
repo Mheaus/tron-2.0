@@ -328,7 +328,6 @@ class CTestBot
 			int			nSwitchTo;	// the weapon of the last change, or -1
 			bool		bShieldWeapon;	// the shield rule chose the weapon in the hand (ShieldFightWeapon)
 			int			nShieldShots;
-			float		fOtherDiscShooter;	// the last time that an IC other than a shield IC could throw a disc at the player
 			std::vector<LTVector>	aFriends;	// the characters that are not hostile, from the server (N lines)
 			std::map<int, bool>	mapBadWeapons;	// the weapons that a change did not select
 			bool		bWeaponsLogged;
@@ -506,7 +505,9 @@ class CTestBot
 		int		ChooseHitscanWeapon(float fDist) const;
 		int		ShieldFightWeapon(const std::string& sId, const ThreatInfo* pTarget, float fDist, int nInHand);
 		bool	ShieldShooterNear(float fRadius) const;
-		const ThreatInfo*	OtherDiscShooter(float fRadius) const;
+		bool	ShooterNear(float fRadius) const;
+		float	ShieldTargetFactor(const ThreatInfo& t) const;
+		bool	ShieldShotHeld(const std::string& sId, const ThreatInfo* pTarget);
 		bool	ShieldShotBeforeRetreat(const std::string& sId, const ThreatInfo* pTarget, int nInHand);
 		const ThreatInfo*	ThreatOf(HOBJECT hObj) const;
 		bool					BlocksDisc(const ThreatInfo& t) const;
