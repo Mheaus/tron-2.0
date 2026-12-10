@@ -570,7 +570,11 @@ namespace
 		{
 			float fRadius = (float)atof(szArgs);
 			if (fRadius <= 0.0f) fRadius = 2000.0f;
-			SendReply(hClient, nId, true, LTNULL, sVerb == "threats" ? TestBotThreats::Describe(pPlayer, fRadius) : TestBotThreats::DescribeCover(pPlayer, fRadius, strstr(szArgs, "finders") != LTNULL));
+			// threats <radius> [viewfrom <x> <y> <z>]: the Finder lines tell if each Finder would see that point.
+			LTVector vViewFrom;
+			const char* pszView = strstr(szArgs, "viewfrom");
+			const bool bViewFrom = pszView && sscanf(pszView, "viewfrom %f %f %f", &vViewFrom.x, &vViewFrom.y, &vViewFrom.z) == 3;
+			SendReply(hClient, nId, true, LTNULL, sVerb == "threats" ? TestBotThreats::Describe(pPlayer, fRadius, bViewFrom ? &vViewFrom : LTNULL) :TestBotThreats::DescribeCover(pPlayer, fRadius, strstr(szArgs, "finders") != LTNULL));
 			return;
 		}
 		if (sVerb == "fireline")

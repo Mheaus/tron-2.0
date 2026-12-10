@@ -219,6 +219,7 @@ class CTestBot
 			std::string	sName;
 			LTVector	vPos;
 			bool		bSees;		// a clear line from the Finder to the player: it can fire
+			bool		bWatches;	// the retail sight test: it would see the view point (the player, or the fight start of peek)
 			float		fHealth;
 			LTVector	vVel;
 		};
@@ -277,6 +278,11 @@ class CTestBot
 			float		fAtItem;	// the time the player came in reach of the core dump, or -1
 			float		fCoverUntil;	// the end of the stay at a cover node
 			float		fLastFinderHit;	// the time of the last Finder hit on the player
+			bool		bPeek;			// fight peek <x> <y> <z>: hide there while a far Finder would see the fight start
+			LTVector	vPeek;
+			LTVector	vPeekFrom;		// the fight start: the stand point of the throws
+			bool		bPeekHidden;
+			float		fPeekSince;		// the time of the last hide, or of the last far Finder seen while hidden
 			LTVector	vCover;
 			bool		bBlockNow;
 			LTVector	vBlockAt;	// the projectile that the block faces
@@ -410,6 +416,9 @@ class CTestBot
 		int		FindFloorRetreatItem(const LTVector& vPos);
 		bool	ThrowPending(class CClientWeaponDisc* pDisc);
 		bool	FinderHitRecently(const std::string& sName);
+		bool	FinderTurnedAway(const Finder& fi, const LTVector& vEye, LTVector& vLeadAim);
+		void	UpdatePeek(Command& cmd);
+		bool	PeekFindersLeft(float fRadius);
 		void	ReadThreats();
 		// The point to aim at on the hit box of a character, with the lead for the projectile speed. False if no point of
 		// the hit box has a clear line of fire: a wall or another character is in the way.
@@ -508,10 +517,12 @@ class CTestBot
 		float		m_fEnergyReserve;	// reserve <energy>: the fight keeps this energy for the level (a binary bit)
 		// cinematics off (the default): the bot presses Space, as a player does, while a Camera that can skip is on.
 		void	UpdateCinematic();
+		void	UpdatePopup();
 		bool		m_bSkipCinematics;
 		uint32		m_nCameraRequest;
 		float		m_fCameraPoll;
 		float		m_fCinematicStart;
+		float		m_fPopupSince;
 		std::string	m_sCinematicLogged;
 		// The post-load screen after each single player load (TestBotPostload.cpp).
 		void	UpdatePostload();

@@ -343,6 +343,7 @@ CTestBot::CTestBot()
 	m_nCameraRequest = 0;
 	m_fCameraPoll = -100.0f;
 	m_fCinematicStart = -1.0f;
+	m_fPopupSince = -1.0f;
 }
 
 bool CTestBot::IsHeld(int nCommand) const
@@ -418,6 +419,7 @@ void CTestBot::Update()
 	if (m_bCurrent)
 	{
 		std::string sResult;
+		UpdatePopup();
 		UpdateOutrun();
 		UpdateGuard();
 		if (!m_bGuardFight && !m_bAlarmDetour && !OutrunStopsFight()) UpdateNotes();
@@ -694,6 +696,25 @@ void CTestBot::UpdateNotes()
 		m_nNotesRequest = SendRequest(Format("notes %.0f", m_fNotesRadius));
 		m_fNotesPoll = Now();
 	}
+}
+
+// A popup text that opens after the script closed the last one (a note, a late dialogue text) stops every walk.
+// A player closes it with any key (CInterfaceMgr::OnKeyDown, GS_POPUP): the bot does the same after 1.5 s.
+void CTestBot::UpdatePopup()
+{
+	const bool bPopup = g_pInterfaceMgr->GetGameState() == GS_POPUP && g_pInterfaceMgr->IsPopupVisible();
+	const std::string& v = m_Current.sVerb;
+	const bool bWaits = v == "escape" || v == "wait" || v == "wait-for" || v == "state" || v == "shot" || v == "log";
+	if (!bPopup || !m_bCurrent || bWaits)
+	{
+		m_fPopupSince = -1.0f;
+		return;
+	}
+	if (m_fPopupSince < 0.0f) m_fPopupSince = Now();
+	if (Now() - m_fPopupSince < 1.5f) return;
+	g_pInterfaceMgr->ClosePopup();
+	m_fPopupSince = -1.0f;
+	Log(m_Current.sId, "info", "a popup text stops the command: close it, as a key press does");
 }
 
 void CTestBot::UpdateCinematic()
@@ -4835,11 +4856,14 @@ void CTestBot::ReadThreats()
 			else if (sLine[0] == 'F')
 			{
 				Finder fi;
-				int nSees = 0;
-				if (sscanf(sLine.c_str(), "F %127s %f %f %f %d %f", szName, &fi.vPos.x, &fi.vPos.y, &fi.vPos.z, &nSees, &fi.fHealth) == 6)
+				int nSees = 0, nWatches = 1;
+				float fMaxHealth = 0.0f;
+				const int nFields = sscanf(sLine.c_str(), "F %127s %f %f %f %d %f %f %d", szName, &fi.vPos.x, &fi.vPos.y, &fi.vPos.z, &nSees, &fi.fHealth, &fMaxHealth, &nWatches);
+				if (nFields >= 6)
 				{
 					fi.sName = szName;
 					fi.bSees = nSees != 0;
+					fi.bWatches = nFields < 8 || nWatches != 0;
 					// A Finder moves on a path: its velocity comes from the last report.
 					fi.vVel = LTVector(0.0f, 0.0f, 0.0f);
 					std::map<std::string, std::pair<LTVector, float> >::iterator itLast = m_Fight.mapFinderLast.find(fi.sName);
@@ -4930,7 +4954,7 @@ void CTestBot::ReadThreats()
 	}
 	if (!m_Fight.nThreatRequest && Now() - m_Fight.fThreatTime >= 0.2f)
 	{
-		m_Fight.nThreatRequest = SendRequest("threats 3000");
+		m_Fight.nThreatRequest = SendRequest(m_Fight.bPeek ? Format("threats 3000 viewfrom %.0f %.0f %.0f", m_Fight.vPeekFrom.x, m_Fight.vPeekFrom.y, m_Fight.vPeekFrom.z) : std::string("threats 3000"));
 		m_Fight.fThreatTime = Now();
 	}
 	const Reply* pCover = m_Fight.nCoverRequest ? GetReply(m_Fight.nCoverRequest) : LTNULL;
@@ -4975,6 +4999,86 @@ void CTestBot::ReadThreats()
 			m_Fight.mapLast[hObj] = std::make_pair(vPos, fNow);
 		}
 	}
+}
+
+// A Finder faces along its path (AlignToPath) and sees only in its cone (FOV up to 165 in the retail levels). While it
+// moves away from the player, it cannot see the player, it does not pause, and a lead on its velocity hits it.
+bool CTestBot::FinderTurnedAway(const Finder& fi, const LTVector& vEye, LTVector& vLeadAim)
+{
+	const float kMaxPathSpeed = 400.0f;
+	const float kMinAwayAngle = 95.0f;
+	const float kViewPointReach = 150.0f;
+	LTVector vHeading(fi.vVel.x, 0.0f, fi.vVel.z);
+	const float fSpeed = vHeading.Mag();
+	if (fSpeed < 20.0f || fSpeed > kMaxPathSpeed) return false;
+	vHeading /= fSpeed;
+	LTVector vToPlayer = vEye - fi.vPos;
+	const float fDist = vToPlayer.Mag();
+	if (fDist < 1.0f) return false;
+	vToPlayer /= fDist;
+	// The server tests the retail sight of the Finder for the view point: the player, or the stand point of peek.
+	const bool bExact = !m_Fight.bPeek || FlatDist(vEye, m_Fight.vPeekFrom) < kViewPointReach;
+	if (bExact ? fi.bWatches : vHeading.Dot(vToPlayer) > (float)cos(DEG2RAD(kMinAwayAngle))) return false;
+	const float fRelease = m_Fight.nReleases > 0 ? m_Fight.fReleaseSum / (float)m_Fight.nReleases : 0.35f;
+	const float fFlight = fRelease + fDist / kPlayerDiscSpeed;
+	vLeadAim = fi.vPos + fi.vVel * fFlight;
+	return true;
+}
+
+// fight peek <x> <y> <z>: the throws come from the fight start. A Finder that would see the fight start from far
+// (over kPeekKillReach) hits about 10 times before a disc reaches it: the player waits at the peek point until no such
+// Finder sees the fight start, then walks back. A near Finder stays a target: a disc comes before its lock ends.
+void CTestBot::UpdatePeek(Command& cmd)
+{
+	const float kPeekKillReach = 1500.0f;
+	if (!m_Fight.bPeek || !m_Fight.bThreatAnswer) return;
+	const Finder* pWatcher = LTNULL;
+	for (size_t i = 0; i < m_Fight.aFinders.size(); ++i)
+	{
+		const Finder& fi = m_Fight.aFinders[i];
+		if (fi.bWatches && fi.fHealth > 0.0f && fi.vPos.Dist(m_Fight.vPeekFrom) > kPeekKillReach) pWatcher = &fi;
+	}
+	const float kPeekHold = 1.5f;
+	const float fNow = Now();
+	if (pWatcher)
+	{
+		m_Fight.fPeekSince = fNow;
+		if (!m_Fight.bPeekHidden)
+		{
+			m_Fight.bPeekHidden = true;
+			Log(cmd.sId, "info", Format("peek: the Finder %s at %.0f would see the stand point: hide at (%.0f %.0f %.0f)", pWatcher->sName.c_str(),
+				pWatcher->vPos.Dist(m_Fight.vPeekFrom), m_Fight.vPeek.x, m_Fight.vPeek.y, m_Fight.vPeek.z));
+			m_Fight.vCover = m_Fight.vPeek;
+			StartMove(cmd.move, m_Fight.vPeek, 24.0f, Mover::kVolumes, false, true);
+		}
+		m_Fight.fCoverUntil = fNow + 0.5f;
+		return;
+	}
+	// A Finder at the edge of its cone flickers in and out of view: the player stays hidden kPeekHold after the last one.
+	if (m_Fight.bPeekHidden && fNow - m_Fight.fPeekSince < kPeekHold)
+	{
+		m_Fight.fCoverUntil = fNow + 0.5f;
+		return;
+	}
+	if (m_Fight.bPeekHidden)
+	{
+		m_Fight.bPeekHidden = false;
+		Log(cmd.sId, "info", Format("peek: no far Finder would see the stand point for %.1f s: walk back", kPeekHold));
+		m_Fight.vCover = m_Fight.vPeekFrom;
+		StartMove(cmd.move, m_Fight.vPeekFrom, 24.0f, Mover::kVolumes, false, true);
+		m_Fight.fCoverUntil = fNow + 8.0f;
+	}
+}
+
+// A peek fight goes on while a Finder in the radius of the stand point has health: the hidden player sees no target.
+bool CTestBot::PeekFindersLeft(float fRadius)
+{
+	if (!m_Fight.bPeek) return false;
+	for (size_t i = 0; i < m_Fight.aFinders.size(); ++i)
+	{
+		if (m_Fight.aFinders[i].fHealth > 0.0f && m_Fight.aFinders[i].vPos.Dist(m_Fight.vPeekFrom) < fRadius) return true;
+	}
+	return false;
 }
 
 bool CTestBot::FinderHitRecently(const std::string& sName)
@@ -5104,6 +5208,15 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		cmd.move.bNoStraight = true;
 		LTVector vStartPos, vStartDims;
 		GetPlayerPos(vStartPos, vStartDims);
+		m_Fight.bPeek = m_Fight.bPeekHidden = false;
+		m_Fight.fPeekSince = -100.0f;
+		for (size_t i = 0; i + 3 < a.size(); ++i)
+		{
+			if (Lower(a[i]) != "peek") continue;
+			m_Fight.bPeek = true;
+			m_Fight.vPeek = LTVector((float)atof(a[i + 1].c_str()), (float)atof(a[i + 2].c_str()), (float)atof(a[i + 3].c_str()));
+			m_Fight.vPeekFrom = vStartPos;
+		}
 		m_Fight.vStart = vStartPos;
 		m_Fight.sWorld = g_pMissionMgr->GetCurrentWorldName() ? g_pMissionMgr->GetCurrentWorldName() : "";
 		m_Fight.fNotPlaying = -1.0f;
@@ -5406,6 +5519,18 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 			continue;
 		}
 		// A Finder on its path has not seen the player yet: it stops when it does, and only then fires (Finder::UpdateDetect).
+		LTVector vLeadAim;
+		if (fi.vVel.Mag() > 20.0f && !FinderHitRecently(fi.sName) && FinderTurnedAway(fi, vEye, vLeadAim))
+		{
+			if (!m_Fight.mapLogged["away " + fi.sName])
+			{
+				m_Fight.mapLogged["away " + fi.sName] = true;
+				Log(cmd.sId, "info", Format("shoot the Finder %s: it moves away from the player at %.0f, lead %.0f", fi.sName.c_str(), fi.vVel.Mag(), vLeadAim.Dist(fi.vPos)));
+			}
+			vBestAim = vLeadAim;
+			bRezzerTarget = bFinderTarget = true;
+			break;
+		}
 		if (fi.vVel.Mag() > 20.0f && !FinderHitRecently(fi.sName))
 		{
 			if (!m_Fight.mapLogged["moves " + fi.sName])
@@ -5491,6 +5616,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 	bool bFinderSees = false;
 	for (size_t i = 0; i < m_Fight.aFinders.size(); ++i) bFinderSees = bFinderSees || ((m_Fight.aFinders[i].bSees || FinderHitRecently(m_Fight.aFinders[i].sName)) && m_Fight.aFinders[i].fHealth > 0.0f && m_Fight.aFinders[i].vPos.Dist(vPos) < fRadius);
 	if (nShooters > 0 || hBest || bFinderSees || fNow - m_Fight.fStartTime < kGuardQuiet) m_Fight.fLastThreat = fNow;
+	if (PeekFindersLeft(fRadius)) m_Fight.fLastThreat = m_Fight.fLastSeen = m_Fight.fLastTarget = fNow;
 	if (!bChase && m_Fight.bThreatAnswer && !m_Fight.bRetreat && fNow - m_Fight.fLastThreat > kGuardQuiet && nServerEnemies > 0 &&
 		!m_Fight.nFloorRetreat && !m_Fight.bQuietFloorDone && fHealth < kShooterWalkHealth)
 	{
@@ -5778,9 +5904,11 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 			StartMove(cmd.move, m_Fight.vCover, 24.0f, Mover::kVolumes, false, true);
 		}
 	}
+	UpdatePeek(cmd);
 	if (fNow < m_Fight.fCoverUntil)
 	{
 		Mover::State eMove = cmd.move.eState == Mover::kArrived || bFaceLock ? cmd.move.eState : UpdateMove(cmd.move);
+		if (m_Fight.bPeek && !m_Fight.bPeekHidden && eMove == Mover::kArrived) m_Fight.fCoverUntil = fNow;
 		if (bFaceLock)
 		{
 			m_Fight.bBlockNow = true;
