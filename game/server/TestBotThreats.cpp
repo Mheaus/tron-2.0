@@ -588,7 +588,9 @@ std::string TestBotThreats::DescribeSeen(CPlayerObj* pPlayer, const LTVector& vF
 	for (size_t i = 0; i < aObjects.size(); ++i)
 	{
 		CScanner* pFinder = (CScanner*)g_pLTServer->HandleToObject(aObjects[i]);
-		if (!pFinder || !IsVisible(aObjects[i]) || pFinder->GetDestructible()->IsDead()) continue;
+		if (!pFinder || pFinder->GetDestructible()->IsDead()) continue;
+		// A hidden Finder still senses and fires (retail Finder::UpdateDetect has no test of the hidden state).
+		const bool bHidden = !IsVisible(aObjects[i]);
 		LTVector vPos;
 		g_pLTServer->GetObjectPos(aObjects[i], &vPos);
 		float fRange = pFinder->GetSenseDistance(kSense_SeeEnemy);
@@ -597,7 +599,7 @@ std::string TestBotThreats::DescribeSeen(CPlayerObj* pPlayer, const LTVector& vF
 			if (vPos.Dist(aPoints[n]) >= fRange || !ClearLine(vPos, aPoints[n], aObjects[i])) continue;
 			bool bInView = FinderSeesPoint(pFinder, aPoints[n], pPlayer->m_hObject);
 			const bool bShot = FinderShotClear(vPos, aPoints[1], vDims.y, aObjects[i]);
-			AppendF(s, " %s%s%s:%.0f", bInView ? "" : "~", bShot ? "" : "!", NameOf(aObjects[i]).c_str(), vPos.Dist(aPoints[n]));
+			AppendF(s, " %s%s%s%s:%.0f", bHidden ? "^" : "", bInView ? "" : "~", bShot ? "" : "!", NameOf(aObjects[i]).c_str(), vPos.Dist(aPoints[n]));
 			break;
 		}
 	}
