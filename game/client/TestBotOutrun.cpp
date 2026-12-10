@@ -60,6 +60,17 @@ CTestBot::Status CTestBot::SetOutrun(const std::vector<std::string>& aArgs, std:
 	return kOk;
 }
 
+static float BoxGap(const LTVector& vMin, const LTVector& vMax, const LTVector& vPos, const LTVector& vDims)
+{
+	LTVector vGap;
+	for (int i = 0; i < 3; ++i)
+	{
+		float fLo = vPos[i] - vDims[i], fHi = vPos[i] + vDims[i];
+		vGap[i] = vMin[i] > fHi ? vMin[i] - fHi : (fLo > vMax[i] ? fLo - vMax[i] : 0.0f);
+	}
+	return vGap.Mag();
+}
+
 // Reads the box of the named damage volume from the server twice a second, with its velocity.
 // The volume is too near if the player box is within the margin of it, or if it reaches the player within the ahead time.
 void CTestBot::UpdateOutrun()
@@ -93,18 +104,15 @@ void CTestBot::UpdateOutrun()
 				m_Outrun.vVel = vVel;
 			}
 			m_Outrun.vCenter = vCenter;
+			m_Outrun.vMin = vMin;
+			m_Outrun.vMax = vMax;
 			m_Outrun.fSeen = fNow;
 			m_Outrun.bHave = true;
 			LTVector vPos, vDims;
 			GetPlayerPos(vPos, vDims);
-			LTVector vGap, vNear;
-			for (int i = 0; i < 3; ++i)
-			{
-				float fLo = vPos[i] - vDims[i], fHi = vPos[i] + vDims[i];
-				vGap[i] = vMin[i] > fHi ? vMin[i] - fHi : (fLo > vMax[i] ? fLo - vMax[i] : 0.0f);
-				vNear[i] = LTCLAMP(vPos[i], vMin[i], vMax[i]);
-			}
-			m_Outrun.fDist = vGap.Mag();
+			LTVector vNear;
+			for (int i = 0; i < 3; ++i) vNear[i] = LTCLAMP(vPos[i], vMin[i], vMax[i]);
+			m_Outrun.fDist = BoxGap(vMin, vMax, vPos, vDims);
 			LTVector vToPlayer = vPos - vNear;
 			m_Outrun.fClosing = vToPlayer.Mag() > 1.0f ? LTMAX(0.0f, m_Outrun.vVel.Dot(vToPlayer / vToPlayer.Mag())) : m_Outrun.vVel.Mag();
 			// After "too near", fights come back only at twice the margin and twice the ahead time: else each fight
@@ -136,4 +144,16 @@ void CTestBot::UpdateOutrun()
 std::string CTestBot::OutrunText() const
 {
 	return Text("outrun: %s at %.0f, closing at %.0f a second: the fight ends", m_Outrun.sVolume.c_str(), m_Outrun.fDist, m_Outrun.fClosing);
+}
+
+// A use walk does not go to an object that is within twice the margin or twice the ahead time of the volume.
+bool CTestBot::OutrunRefusesWalk(HOBJECT hTarget, std::string& sResult) const
+{
+	if (!m_Outrun.bHave || !hTarget) return false;
+	LTVector vTarget;
+	g_pLTClient->GetObjectPos(hTarget, &vTarget);
+	float fGap = BoxGap(m_Outrun.vMin, m_Outrun.vMax, vTarget, LTVector(0.0f, 0.0f, 0.0f));
+	if (fGap >= m_Outrun.fMargin * 2.0f && (m_Outrun.fClosing <= 1.0f || fGap / m_Outrun.fClosing >= m_Outrun.fAhead * 2.0f)) return false;
+	sResult = Text("outrun: the target is %.0f from %s, closing at %.0f a second: no walk to it", fGap, m_Outrun.sVolume.c_str(), m_Outrun.fClosing);
+	return true;
 }

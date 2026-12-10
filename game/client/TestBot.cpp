@@ -3200,6 +3200,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 				g_pDecision->Choose(MAX_DECISION_CHOICES);
 			}
 		}
+		if (v == "use" && cmd.nStage == 1 && OutrunRefusesWalk(cmd.hTarget, sResult)) return kFail;
 		// A use walks to an activation pose and aims from there. Without a pose, it walks at the object and sweeps the aim.
 		if (cmd.nStage == 1 && cmd.nPose == -2 && v != "talk") PlanPoses(cmd);
 		if (cmd.nStage == 1 && cmd.nPose >= 0)

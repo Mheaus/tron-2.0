@@ -520,6 +520,7 @@ class CTestBot
 		void	UpdateOutrun();
 		std::string	OutrunText() const;
 		bool	OutrunStopsFight() const { return m_Outrun.bDanger; }
+		bool	OutrunRefusesWalk(HOBJECT hTarget, std::string& sResult) const;
 		struct Outrun
 		{
 			std::string	sVolume;
@@ -532,6 +533,8 @@ class CTestBot
 			bool		bDanger = false;
 			LTVector	vCenter = LTVector(0.0f, 0.0f, 0.0f);
 			LTVector	vVel = LTVector(0.0f, 0.0f, 0.0f);
+			LTVector	vMin = LTVector(0.0f, 0.0f, 0.0f);
+			LTVector	vMax = LTVector(0.0f, 0.0f, 0.0f);
 			float		fDist = 0.0f;
 			float		fClosing = 0.0f;
 		};
