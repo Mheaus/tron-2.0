@@ -4998,6 +4998,27 @@ void CTestBot::ReadThreats()
 	}
 }
 
+// A Finder faces along its path (AlignToPath) and sees only in its cone (FOV up to 165 in the retail levels). While it
+// moves away from the player, it cannot see the player, it does not pause, and a lead on its velocity hits it.
+bool CTestBot::FinderTurnedAway(const Finder& fi, const LTVector& vEye, LTVector& vLeadAim)
+{
+	const float kMaxPathSpeed = 400.0f;
+	const float kMinAwayAngle = 95.0f;
+	LTVector vHeading(fi.vVel.x, 0.0f, fi.vVel.z);
+	const float fSpeed = vHeading.Mag();
+	if (fSpeed < 20.0f || fSpeed > kMaxPathSpeed) return false;
+	vHeading /= fSpeed;
+	LTVector vToPlayer = vEye - fi.vPos;
+	const float fDist = vToPlayer.Mag();
+	if (fDist < 1.0f) return false;
+	vToPlayer /= fDist;
+	if (vHeading.Dot(vToPlayer) > (float)cos(DEG2RAD(kMinAwayAngle))) return false;
+	const float fRelease = m_Fight.nReleases > 0 ? m_Fight.fReleaseSum / (float)m_Fight.nReleases : 0.35f;
+	const float fFlight = fRelease + fDist / kPlayerDiscSpeed;
+	vLeadAim = fi.vPos + fi.vVel * fFlight;
+	return true;
+}
+
 bool CTestBot::FinderHitRecently(const std::string& sName)
 {
 	std::map<std::string, float>::const_iterator it = m_Fight.mapFinderHit.find(sName);
@@ -5427,6 +5448,18 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 			continue;
 		}
 		// A Finder on its path has not seen the player yet: it stops when it does, and only then fires (Finder::UpdateDetect).
+		LTVector vLeadAim;
+		if (fi.vVel.Mag() > 20.0f && !FinderHitRecently(fi.sName) && FinderTurnedAway(fi, vEye, vLeadAim))
+		{
+			if (!m_Fight.mapLogged["away " + fi.sName])
+			{
+				m_Fight.mapLogged["away " + fi.sName] = true;
+				Log(cmd.sId, "info", Format("shoot the Finder %s: it moves away from the player at %.0f, lead %.0f", fi.sName.c_str(), fi.vVel.Mag(), vLeadAim.Dist(fi.vPos)));
+			}
+			vBestAim = vLeadAim;
+			bRezzerTarget = bFinderTarget = true;
+			break;
+		}
 		if (fi.vVel.Mag() > 20.0f && !FinderHitRecently(fi.sName))
 		{
 			if (!m_Fight.mapLogged["moves " + fi.sName])

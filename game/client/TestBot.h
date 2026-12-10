@@ -410,6 +410,7 @@ class CTestBot
 		int		FindFloorRetreatItem(const LTVector& vPos);
 		bool	ThrowPending(class CClientWeaponDisc* pDisc);
 		bool	FinderHitRecently(const std::string& sName);
+		bool	FinderTurnedAway(const Finder& fi, const LTVector& vEye, LTVector& vLeadAim);
 		void	ReadThreats();
 		// The point to aim at on the hit box of a character, with the lead for the projectile speed. False if no point of
 		// the hit box has a clear line of fire: a wall or another character is in the way.
