@@ -119,6 +119,15 @@ class CLightCycleClientMgr
 			uint8		nType;
 		};
 		void	GetShownPowerups(std::vector<ArenaPowerup>& aPowerups) const;
+		// The XZ boxes of the AI volumes (LCI_AI_VOLUMES, test bot only): the walls that the AI riders see.
+		struct AIBox
+		{
+			float	x0, z0, x1, z1;
+			bool	bOn;
+		};
+		const std::vector<AIBox>&	GetAIBoxes() const { return m_aAIBoxes; }
+		// Changes at each new list of boxes.
+		uint32	GetAIBoxStamp() const { return m_nAIBoxStamp; }
 
 	private :
 
@@ -216,6 +225,9 @@ class CLightCycleClientMgr
 		float					m_fCountdownStart;
 		float					m_fRetryTime;
 		bool					m_bRaceSkip;
+		std::vector<AIBox>		m_aAIBoxes;
+		uint32					m_nAIBoxStamp;
+		uint32					m_nAIBoxOn;
 		float					m_fCamYaw;
 		float					m_fCamGlideStart;
 		LTVector				m_vCamPos;

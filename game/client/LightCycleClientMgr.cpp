@@ -136,6 +136,8 @@ CLightCycleClientMgr::CLightCycleClientMgr()
 	m_fCountdownStart = -1.0f;
 	m_fRetryTime = -1.0f;
 	m_bRaceSkip = false;
+	m_nAIBoxStamp = 0;
+	m_nAIBoxOn = 0;
 	m_bDebug = getenv("LT_DEBUG_LIGHTCYCLE") != NULL;
 	m_nLocalPowerup = kLCPowerup_None;
 	m_bLocalShield = false;
@@ -234,6 +236,9 @@ void CLightCycleClientMgr::ClearPowerupFX()
 void CLightCycleClientMgr::OnEnterWorld()
 {
 	ClearCyclists();
+	m_aAIBoxes.clear();
+	m_nAIBoxOn = 0;
+	++m_nAIBoxStamp;
 	m_fLocalAddLimit = -1.0f;
 	m_fCountdownStart = -1.0f;
 	m_LooseWalls.Clear();
@@ -315,6 +320,39 @@ void CLightCycleClientMgr::OnMessage(ILTMessage_Read* pMsg)
 		case LCI_CYCLE_POWERUP:		HandleCyclePowerup(pMsg);	break;
 		case LCI_SHIELD_OFF:		HandleShieldOff(pMsg);	break;
 		case LCI_REZ_IN:			HandleRezIn(pMsg);	break;
+
+		case LCI_AI_VOLUMES:
+		{
+			const uint16 nCount = pMsg->Readuint16();
+			std::vector<AIBox> aBoxes(nCount);
+			uint32 nOn = 0;
+			for (uint16 i = 0; i < nCount; ++i)
+			{
+				AIBox& box = aBoxes[i];
+				box.x0 = pMsg->Readfloat();
+				box.z0 = pMsg->Readfloat();
+				box.x1 = pMsg->Readfloat();
+				box.z1 = pMsg->Readfloat();
+				box.bOn = pMsg->Readuint8() != 0;
+				if (box.bOn) ++nOn;
+			}
+			bool bSame = aBoxes.size() == m_aAIBoxes.size();
+			for (size_t i = 0; bSame && i < aBoxes.size(); ++i)
+			{
+				const AIBox& a = aBoxes[i];
+				const AIBox& b = m_aAIBoxes[i];
+				bSame = a.x0 == b.x0 && a.z0 == b.z0 && a.x1 == b.x1 && a.z1 == b.z1 && a.bOn == b.bOn;
+			}
+			if (bSame) break;
+			if (nOn != m_nAIBoxOn || m_aAIBoxes.empty())
+			{
+				g_pLTClient->CPrint("LTCYCLE AI volumes: %u, %u enabled%s", (unsigned)nCount, (unsigned)nOn, nOn ? "" : ": the AI riders see no wall");
+			}
+			m_aAIBoxes.swap(aBoxes);
+			m_nAIBoxOn = nOn;
+			++m_nAIBoxStamp;
+		}
+		break;
 
 		case LCI_TURBO_CURSE:
 		{

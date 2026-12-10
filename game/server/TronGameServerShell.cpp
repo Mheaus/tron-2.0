@@ -129,6 +129,7 @@ void CTronGameServerShell::Update(LTFLOAT timeElapsed)
 
 	// Now update the light cycle manager
 	m_LightCycleMgr.Update();
+	TestBotServer::Update();
 }
 
 // ----------------------------------------------------------------------- //
