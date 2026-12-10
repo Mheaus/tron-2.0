@@ -343,6 +343,7 @@ CTestBot::CTestBot()
 	m_nCameraRequest = 0;
 	m_fCameraPoll = -100.0f;
 	m_fCinematicStart = -1.0f;
+	m_fPopupSince = -1.0f;
 }
 
 bool CTestBot::IsHeld(int nCommand) const
@@ -418,6 +419,7 @@ void CTestBot::Update()
 	if (m_bCurrent)
 	{
 		std::string sResult;
+		UpdatePopup();
 		UpdateOutrun();
 		UpdateGuard();
 		if (!m_bGuardFight && !m_bAlarmDetour && !OutrunStopsFight()) UpdateNotes();
@@ -694,6 +696,25 @@ void CTestBot::UpdateNotes()
 		m_nNotesRequest = SendRequest(Format("notes %.0f", m_fNotesRadius));
 		m_fNotesPoll = Now();
 	}
+}
+
+// A popup text that opens after the script closed the last one (a note, a late dialogue text) stops every walk.
+// A player closes it with any key (CInterfaceMgr::OnKeyDown, GS_POPUP): the bot does the same after 1.5 s.
+void CTestBot::UpdatePopup()
+{
+	const bool bPopup = g_pInterfaceMgr->GetGameState() == GS_POPUP && g_pInterfaceMgr->IsPopupVisible();
+	const std::string& v = m_Current.sVerb;
+	const bool bWaits = v == "escape" || v == "wait" || v == "wait-for" || v == "state" || v == "shot" || v == "log";
+	if (!bPopup || !m_bCurrent || bWaits)
+	{
+		m_fPopupSince = -1.0f;
+		return;
+	}
+	if (m_fPopupSince < 0.0f) m_fPopupSince = Now();
+	if (Now() - m_fPopupSince < 1.5f) return;
+	g_pInterfaceMgr->ClosePopup();
+	m_fPopupSince = -1.0f;
+	Log(m_Current.sId, "info", "a popup text stops the command: close it, as a key press does");
 }
 
 void CTestBot::UpdateCinematic()

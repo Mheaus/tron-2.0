@@ -508,10 +508,12 @@ class CTestBot
 		float		m_fEnergyReserve;	// reserve <energy>: the fight keeps this energy for the level (a binary bit)
 		// cinematics off (the default): the bot presses Space, as a player does, while a Camera that can skip is on.
 		void	UpdateCinematic();
+		void	UpdatePopup();
 		bool		m_bSkipCinematics;
 		uint32		m_nCameraRequest;
 		float		m_fCameraPoll;
 		float		m_fCinematicStart;
+		float		m_fPopupSince;
 		std::string	m_sCinematicLogged;
 		// The post-load screen after each single player load (TestBotPostload.cpp).
 		void	UpdatePostload();
