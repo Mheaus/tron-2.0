@@ -4642,6 +4642,16 @@ bool CTestBot::FriendNearShot(const LTVector& vFrom, const LTVector& vTo, LTVect
 			return true;
 		}
 	}
+	for (size_t i = 0; fLen > 1.0f && i < m_Fight.aFriends.size(); ++i)
+	{
+		const LTVector& vChar = m_Fight.aFriends[i];
+		float t = LTCLAMP((vChar - vFrom).Dot(vSeg) / (fLen * fLen), 0.0f, 1.0f);
+		if ((vFrom + vSeg * t).Dist(vChar) < kFriendNearLine || vChar.Dist(vTo) < kFriendNearEnd)
+		{
+			vFriend = vChar;
+			return true;
+		}
+	}
 	return false;
 }
 
@@ -4736,6 +4746,7 @@ void CTestBot::ReadThreats()
 		m_Fight.aEnergyGives.clear();
 		m_Fight.aRezzers.clear();
 		m_Fight.aFinders.clear();
+		m_Fight.aFriends.clear();
 		const char* sz = pReply->sText.c_str();
 		while (*sz)
 		{
@@ -4785,6 +4796,11 @@ void CTestBot::ReadThreats()
 						kWeaponClassNames[t.nClass], t.fRangeMin, t.fRangeMax, t.fMaxHealth));
 					if (!m_Fight.nDataRequest) m_Fight.nDataRequest = SendRequest("aidata 3000");
 				}
+			}
+			else if (sLine[0] == 'N')
+			{
+				LTVector vFriend;
+				if (sscanf(sLine.c_str(), "N %127s %f %f %f", szName, &vFriend.x, &vFriend.y, &vFriend.z) == 4) m_Fight.aFriends.push_back(vFriend);
 			}
 			else if (sLine[0] == 'P')
 			{
@@ -5113,6 +5129,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		m_Fight.nSwitchTo = -1;
 		m_Fight.bShieldWeapon = false;
 		m_Fight.nShieldShots = 0;
+		m_Fight.aFriends.clear();
 		m_Fight.fStrafeFor = 2.0f;
 		m_Fight.fLineHeldSince = -1.0f;
 		m_Fight.fLineTime = m_Fight.fLineAsked = m_Fight.fLastLineHeld = -100.0f;

@@ -318,6 +318,7 @@ class CTestBot
 			int			nSwitchTo;	// the weapon of the last change, or -1
 			bool		bShieldWeapon;	// the shield rule chose the weapon in the hand (ShieldFightWeapon)
 			int			nShieldShots;
+			std::vector<LTVector>	aFriends;	// the characters that are not hostile, from the server (N lines)
 			std::map<int, bool>	mapBadWeapons;	// the weapons that a change did not select
 			bool		bWeaponsLogged;
 			int			nConeDodges;	// the locked throws that the bot ran out of the fire cone of
