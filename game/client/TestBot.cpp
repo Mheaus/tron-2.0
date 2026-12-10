@@ -2392,18 +2392,21 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 	}
 	if (v == "subs" && !a.empty())
 	{
-		// subs auto [combat|stealth] [yamp] [wait]: in the subroutines screen, as the player does with the mouse:
+		// subs auto [combat|stealth] [yamp] [first <name>] [wait]: in the subroutines screen, as the player does with the mouse:
 		// keep the better copy in the duplicate dialog, start the procedurals, choose the memory, spend the build
 		// points, then compile. With yamp, YAmp comes first. With wait, the bot waits for the procedurals and does it again.
 		TestBotSubs::Profile eProfile = TestBotSubs::kCombat;
 		bool bWait = false;
 		bool bYAmp = false;
+		std::vector<std::string> aFirst;
 		for (size_t i = 1; i < a.size(); ++i)
 		{
 			if (Lower(a[i]) == "wait")
 				bWait = true;
 			else if (Lower(a[i]) == "yamp")
 				bYAmp = true;
+			else if (Lower(a[i]) == "first" && i + 1 < a.size())
+				aFirst.push_back(a[++i]);
 			else if (!TestBotSubs::ParseProfile(a[i], eProfile))
 			{
 				sResult = "unknown profile " + a[i] + ": needs combat or stealth";
@@ -2416,6 +2419,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			return kFail;
 		}
 		TestBotSubs::SetKeepYAmp(bYAmp);
+		TestBotSubs::SetFirst(aFirst);
 		CScreenMgr* pScreenMgr = g_pInterfaceMgr->GetScreenMgr();
 		const bool bScreen = g_pInterfaceMgr->GetGameState() == GS_SCREEN && pScreenMgr->GetCurrentScreenID() == SCREEN_ID_SUBROUTINES;
 		CScreenSubroutines* pScreen = (CScreenSubroutines*)pScreenMgr->GetScreenFromID(SCREEN_ID_SUBROUTINES);

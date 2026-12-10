@@ -87,6 +87,12 @@ const char* TestBotSubs::ProfileName(Profile eProfile)
 namespace
 {
 	bool s_bKeepYAmp = false;
+	std::vector<std::string> s_aFirst;
+}
+
+void TestBotSubs::SetFirst(const std::vector<std::string>& aNames)
+{
+	s_aFirst = aNames;
 }
 
 void TestBotSubs::SetKeepYAmp(bool bKeep)
@@ -98,6 +104,10 @@ float TestBotSubs::Worth(const char* pszName, Profile eProfile)
 {
 	if (s_bKeepYAmp && !stricmp(pszName, "YAmp"))
 		return 20.0f;
+	for (size_t i = 0; i < s_aFirst.size(); ++i)
+	{
+		if (!stricmp(s_aFirst[i].c_str(), pszName)) return 19.0f - (float)i;
+	}
 	for (const WorthRow& row : s_aWorth)
 	{
 		if (!stricmp(row.pszName, pszName))
