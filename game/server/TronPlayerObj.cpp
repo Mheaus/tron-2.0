@@ -437,7 +437,8 @@ void CTronPlayerObj::Load(ILTMessage_Read *pMsg, uint32 dwLoadFlags)
 	}
 	LOAD_BYTE(m_iPermissionSet);
 	LOAD_BYTE(m_byOldPSets);
-	// A loaded game starts the client with no sets, and a level change keeps the sets of the last level.
+	// A loaded game starts the client with no sets. Respawn keeps the sets only for a loaded game or a
+	// transition area; a plain level exit clears them, as retail does (0x1007d94d).
 	// Send the sets again, also if Respawn does not change them.
 	m_bSendPSets = true;
 	LOAD_BYTE(m_nArmorPercentage);
