@@ -29,6 +29,10 @@ class AILightCycle : public GameBase, public ILightCycleRider
 		virtual void	ResetLightCycleTrail();
 		virtual void	OnLightCycleRezInDone();
 
+		// Retail 0x1002c430 and 0x1002c490: in the physics update, a speed or slow zone marks an AI cycle that is in it.
+		enum ZoneMark { kZoneMark_Speed = 1, kZoneMark_Slow = 2 };
+		void	MarkLightCycleZone(ZoneMark eMark) { m_nZoneMarks |= (uint8)eMark; }
+
 	protected :
 
 		virtual uint32	EngineMessageFn(uint32 messageID, void *pData, LTFLOAT fData);
@@ -76,7 +80,7 @@ class AILightCycle : public GameBase, public ILightCycleRider
 		LTVector	GetDir(int nHeading) const;
 		void		SetHeading(int nHeading);
 		void		SetBoxDims();
-		LightCycleZone	GetZone() const;
+		void		SetVelocity(const LTVector& vVelocity);
 		LTVector	GetPos() const;
 
 		SensorHit	Sense(int nHeading, float fDist);
@@ -134,6 +138,7 @@ class AILightCycle : public GameBase, public ILightCycleRider
 		LTVector			m_vLastUpdatePos;
 		LTVector			m_vAnimDims;
 		LightCycleZone		m_eZone;
+		uint8				m_nZoneMarks;
 		bool				m_bShield;
 
 		State				m_eState;
