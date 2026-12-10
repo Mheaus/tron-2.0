@@ -5036,9 +5036,13 @@ void CTestBot::UpdatePeek(Command& cmd)
 	for (size_t i = 0; i < m_Fight.aFinders.size(); ++i)
 	{
 		const Finder& fi = m_Fight.aFinders[i];
-		if (!fi.bWatches || fi.fHealth <= 0.0f) continue;
+		if (fi.fHealth <= 0.0f) continue;
+		// The sight test of the server can miss a Finder that hits from the edge of its range (m03-01, bfin05 through glass).
+		if (FinderHitRecently(fi.sName) && !DiscReachesFinder(fi)) pWatcher = &fi;
+		if (!fi.bWatches) continue;
 		if (fi.vPos.Dist(m_Fight.vPeekFrom) > kPeekKillReach || !DiscReachesFinder(fi)) pWatcher = &fi;
 	}
+	if (!pWatcher) pWatcher = SecondPeekWatcher();
 	const float kPeekHold = 1.5f;
 	const float fNow = Now();
 	if (pWatcher)
@@ -5069,6 +5073,20 @@ void CTestBot::UpdatePeek(Command& cmd)
 		StartMove(cmd.move, m_Fight.vPeekFrom, 24.0f, Mover::kVolumes, false, true);
 		m_Fight.fCoverUntil = fNow + 8.0f;
 	}
+}
+
+// The disc kills one Finder at a time: while two Finders would see the stand point, the second one hits during the flight.
+const CTestBot::Finder* CTestBot::SecondPeekWatcher() const
+{
+	const Finder* pFirst = LTNULL;
+	for (size_t i = 0; i < m_Fight.aFinders.size(); ++i)
+	{
+		const Finder& fi = m_Fight.aFinders[i];
+		if (!fi.bWatches || fi.fHealth <= 0.0f) continue;
+		if (pFirst) return &fi;
+		pFirst = &fi;
+	}
+	return LTNULL;
 }
 
 // A Finder sees through glass (m03-01, bfin05 over the bridge): the disc stops on the glass, so the player hides from it.

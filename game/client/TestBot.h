@@ -424,6 +424,7 @@ class CTestBot
 		void	ParseFinderFightOptions(const std::vector<std::string>& a);
 		bool	PeekFindersLeft(float fRadius);
 		bool	DiscReachesFinder(const Finder& fi) const;
+		const Finder*	SecondPeekWatcher() const;
 		void	ReadThreats();
 		// The point to aim at on the hit box of a character, with the lead for the projectile speed. False if no point of
 		// the hit box has a clear line of fire: a wall or another character is in the way.
