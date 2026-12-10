@@ -88,11 +88,22 @@ namespace
 {
 	bool s_bKeepYAmp = false;
 	std::vector<std::string> s_aFirst;
+	bool s_bHealthFirst = false;
 }
 
 void TestBotSubs::SetFirst(const std::vector<std::string>& aNames)
 {
 	s_aFirst = aNames;
+}
+
+void TestBotSubs::SetHealthFirst(bool bFirst)
+{
+	s_bHealthFirst = bFirst;
+}
+
+bool TestBotSubs::HealthFirst()
+{
+	return s_bHealthFirst;
 }
 
 void TestBotSubs::SetKeepYAmp(bool bKeep)

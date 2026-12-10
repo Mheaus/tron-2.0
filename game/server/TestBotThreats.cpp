@@ -22,6 +22,7 @@
 #include "SecRezzer.h"
 #include "Prop.h"
 #include "Scanner.h"
+#include "Finder.h"
 #include "AISenseRecorderAbstract.h"
 #include "TronPlayerObj.h"
 #include "ServerUtilities.h"
@@ -74,6 +75,9 @@ namespace
 	{
 		return hObj != (HOBJECT)pUserData && (IsMainWorld(hObj) || GetObjectType(hObj) == OT_WORLDMODEL);
 	}
+
+	// The eye of the player over the centre of its box, as a part of the half height (the disc leaves 48 over the centre).
+	const float kEyeHeight = 0.9f;
 
 	bool ClearLine(const LTVector& vFrom, const LTVector& vTo, HOBJECT hIgnore)
 	{
@@ -271,15 +275,20 @@ std::string TestBotThreats::Describe(CPlayerObj* pPlayer, float fRadius, const L
 		// A Finder hits from its VisualRange, up to 6000 in m03-01 (Finder07, Finder08): the fight radius of the client chooses.
 		if (vPos.Dist(vPlayer) > LTMAX(fRadius, 6000.0f)) continue;
 		CDestructible* pDamage = pFinder->GetDestructible();
-		// The last field: the Finder would see the view point (default: the player) now, with the retail sight test, and its shot would reach it.
+		// The eighth field: the Finder would see the view point (default: the player) now, with the retail sight test, and its shot would reach it.
 		const LTVector vView = pViewFrom ? *pViewFrom : vPlayer;
 		LTVector vPlayerDims;
 		g_pPhysicsLT->GetObjectDims(pPlayer->m_hObject, &vPlayerDims);
 		CScanner* pScanner = (CScanner*)pFinder;
 		const bool bWatches = vPos.Dist(vView) < pScanner->GetSenseDistance(kSense_SeeEnemy) && ClearLine(vPos, vView, aObjects[i]) &&
 			FinderSeesPoint(pScanner, vView, pPlayer->m_hObject) && FinderShotClear(vPos, vView, vPlayerDims.y, aObjects[i]);
-		AppendF(s, "F %s %.0f %.0f %.0f %d %.0f %.0f %d\n", NameOf(aObjects[i]).c_str(), vPos.x, vPos.y, vPos.z, ClearLine(vPos, vPlayer, pPlayer->m_hObject) ? 1 : 0,
-			pDamage ? pDamage->GetHitPoints() : -1.0f, pDamage ? pDamage->GetMaxHitPoints() : -1.0f, bWatches ? 1 : 0);
+		// The disc leaves the hand at about the eye of the player. The client world can have polygons that the server world
+		// does not have (m03-01: a window over the bridge stops the client ray, not the disc), so the server tests this line.
+		const LTVector vEye = vPlayer + LTVector(0.0f, vPlayerDims.y * kEyeHeight, 0.0f);
+		// The ninth field: the death count (a fake death resets the health at once). The last: a clear line to the eye.
+		AppendF(s, "F %s %.0f %.0f %.0f %d %.0f %.0f %d %u %d\n", NameOf(aObjects[i]).c_str(), vPos.x, vPos.y, vPos.z, ClearLine(vPos, vPlayer, pPlayer->m_hObject) ? 1 : 0,
+			pDamage ? pDamage->GetHitPoints() : -1.0f, pDamage ? pDamage->GetMaxHitPoints() : -1.0f, bWatches ? 1 : 0, ((Finder*)pFinder)->GetDeaths(),
+			ClearLine(vPos, vEye, pPlayer->m_hObject) ? 1 : 0);
 	}
 
 	// A security rezzer brings ICs until the player disables it: with an activation while it is idle (it needs the
