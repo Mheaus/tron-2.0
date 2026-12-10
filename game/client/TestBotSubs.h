@@ -18,6 +18,9 @@ namespace TestBotSubs
 	float		Worth(const char* pszName, Profile eProfile);
 	// With true, YAmp has the highest worth: a level with a gap that only a YAmp jump crosses.
 	void		SetKeepYAmp(bool bKeep);
+	// With true, the build points go to health first, then in the order of the profile.
+	void		SetHealthFirst(bool bFirst);
+	bool		HealthFirst();
 	int			Size(const PlayerSubroutine* pSub);
 	float		Score(const PlayerSubroutine* pSub, Profile eProfile);
 	bool		InMemory(const PlayerSubroutine* pSub);

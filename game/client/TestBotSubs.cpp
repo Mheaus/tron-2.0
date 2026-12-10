@@ -87,6 +87,17 @@ const char* TestBotSubs::ProfileName(Profile eProfile)
 namespace
 {
 	bool s_bKeepYAmp = false;
+	bool s_bHealthFirst = false;
+}
+
+void TestBotSubs::SetHealthFirst(bool bFirst)
+{
+	s_bHealthFirst = bFirst;
+}
+
+bool TestBotSubs::HealthFirst()
+{
+	return s_bHealthFirst;
 }
 
 void TestBotSubs::SetKeepYAmp(bool bKeep)

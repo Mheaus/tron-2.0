@@ -2422,12 +2422,15 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		TestBotSubs::Profile eProfile = TestBotSubs::kCombat;
 		bool bWait = false;
 		bool bYAmp = false;
+		bool bHealth = false;
 		for (size_t i = 1; i < a.size(); ++i)
 		{
 			if (Lower(a[i]) == "wait")
 				bWait = true;
 			else if (Lower(a[i]) == "yamp")
 				bYAmp = true;
+			else if (Lower(a[i]) == "health")
+				bHealth = true;
 			else if (!TestBotSubs::ParseProfile(a[i], eProfile))
 			{
 				sResult = "unknown profile " + a[i] + ": needs combat or stealth";
@@ -2440,6 +2443,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			return kFail;
 		}
 		TestBotSubs::SetKeepYAmp(bYAmp);
+		TestBotSubs::SetHealthFirst(bHealth);
 		CScreenMgr* pScreenMgr = g_pInterfaceMgr->GetScreenMgr();
 		const bool bScreen = g_pInterfaceMgr->GetGameState() == GS_SCREEN && pScreenMgr->GetCurrentScreenID() == SCREEN_ID_SUBROUTINES;
 		CScreenSubroutines* pScreen = (CScreenSubroutines*)pScreenMgr->GetScreenFromID(SCREEN_ID_SUBROUTINES);
@@ -5133,9 +5137,11 @@ void CTestBot::ParseFinderFightOptions(const std::vector<std::string>& a)
 	m_Fight.sWindowOf.clear();
 	m_Fight.fWindow = 0.0f;
 	m_Fight.sNeeds.clear();
+	m_Fight.bNoRetreat = false;
 	for (size_t i = 0; i < a.size(); ++i)
 	{
 		if (Lower(a[i]) == "stillfinders") m_Fight.bStillFinders = true;
+		if (Lower(a[i]) == "noretreat") m_Fight.bNoRetreat = true;
 		if (Lower(a[i]) == "peekreach" && i + 1 < a.size()) m_Fight.fPeekReach = (float)atof(a[i + 1].c_str());
 		if (Lower(a[i]) == "edge" && i + 1 < a.size()) m_Fight.fEdgeMargin = (float)atof(a[i + 1].c_str());
 		if (Lower(a[i]) == "untildown" && i + 1 < a.size()) m_Fight.sUntilDown = a[i + 1];
@@ -5914,7 +5920,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 	// A weapon that needs energy (the PRod) and no energy over the reserve: a core dump gives energy too.
 	bool bNeedEnergy = pWeaponData && !pDisc && fWeaponRange > 0.0f && fWeaponRange < kFightDistance && (float)g_pPlayerStats->GetEnergy() <= m_fEnergyReserve + 1.0f;
 	if (m_Fight.nFloorRetreat == 2 && !m_Fight.bRetreat) m_Fight.nFloorRetreat = 0;
-	bool bNeedHealth = fHealth < fRetreat || m_Fight.nFloorRetreat != 0;
+	bool bNeedHealth = !m_Fight.bNoRetreat && (fHealth < fRetreat || m_Fight.nFloorRetreat != 0);
 	int nItem = -1;
 	for (size_t i = 0; i < m_Fight.aHealth.size(); ++i)
 	{
@@ -6835,6 +6841,7 @@ std::string CTestBot::ApplySubsPlan(CScreenSubroutines* pScreen, int nProfile, c
 	std::string sRatings;
 	const std::vector<int>& aOrder = RatingOrder(eProfile);
 	int aRaised[NUM_RATINGS] = {};
+	while (HealthFirst() && pScreen->GetBuildPoints() > 0 && pScreen->RaiseRating(Rating_Health)) ++aRaised[Rating_Health];
 	for (bool bRaised = true; bRaised && pScreen->GetBuildPoints() > 0;)
 	{
 		bRaised = false;
