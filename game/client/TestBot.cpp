@@ -1904,7 +1904,8 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 			if (!bJump && fDist > 96.0f && w.y > fFeet - 100.0f)
 			{
 				vDir.Normalize();
-				LTVector vAhead = vPos + vDir * 64.0f;
+				// A slow player jumps nearer the edge: a jump from a stop flies short.
+				LTVector vAhead = vPos + vDir * LTCLAMP(vVel.Mag() * 0.15f, 24.0f, 64.0f);
 				IntersectQuery query;
 				IntersectInfo info;
 				query.m_From = vAhead;
@@ -1929,7 +1930,7 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 		{
 			move.nAction = 1;
 			move.fActionUntil = fNow + 0.25f;
-			Log(m_bCurrent ? m_Current.sId : "-", "info", Format("jump at (%.0f %.0f %.0f) to (%.0f %.0f %.0f)", vPos.x, fFeet, vPos.z, w.x, w.y, w.z));
+			Log(m_bCurrent ? m_Current.sId : "-", "info", Format("jump at (%.0f %.0f %.0f) to (%.0f %.0f %.0f), speed %.0f", vPos.x, fFeet, vPos.z, w.x, w.y, w.z, vVel.Mag()));
 		}
 	}
 
@@ -2792,13 +2793,21 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		{
 			Mover::Mode eMode = Mover::kVolumes;
 			bool bWalk = false;
+			bool bReady = false;
 			float fRadius = 48.0f;
 			for (size_t i = 1; i < a.size(); ++i)
 			{
 				if (Lower(a[i]) == "straight" || Lower(a[i]) == "direct") eMode = Mover::kStraight;
 				else if (Lower(a[i]) == "grid") eMode = Mover::kGrid;
 				else if (Lower(a[i]) == "walk") bWalk = true;
+				else if (Lower(a[i]) == "ready") bReady = true;
 				else if (IsNumber(a[i]) && (!cmd.sTarget.empty() && cmd.sTarget[0] != '(' ? i == 1 : i == 3)) fRadius = (float)atof(a[i].c_str());
+			}
+			float fFloor = 0.0f;
+			if (bReady && !(TestBotNav::FloorUnder(cmd.vTarget.x, cmd.vTarget.z, cmd.vTarget.y + 40.0f, fFloor) && fFloor > cmd.vTarget.y - 48.0f))
+			{
+				sResult = "waits for a floor at the goal";
+				return kRunning;
 			}
 			StartMove(cmd.move, cmd.vTarget, fRadius, eMode, bWalk, cmd.sTarget.empty() || cmd.sTarget[0] == '(');
 		}
