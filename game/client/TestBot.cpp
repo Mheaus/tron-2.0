@@ -418,15 +418,18 @@ void CTestBot::Update()
 	if (m_bCurrent)
 	{
 		std::string sResult;
+		UpdateOutrun();
 		UpdateGuard();
-		if (!m_bGuardFight && !m_bAlarmDetour) UpdateNotes();
+		if (!m_bGuardFight && !m_bAlarmDetour && !OutrunStopsFight()) UpdateNotes();
 		UpdateAlarms();
 		UpdateHurtLog();
 		Status eStatus = kRunning;
 		if (m_bGuardFight)
 		{
 			std::string sFight;
-			Status eFight = UpdateFight(m_GuardCmd, sFight);
+			Status eFight = kOk;
+			if (OutrunStopsFight()) sFight = OutrunText();
+			else eFight = UpdateFight(m_GuardCmd, sFight);
 			if (eFight == kRunning && Now() - m_GuardCmd.fStart > m_GuardCmd.fTimeout)
 			{
 				eFight = kFail;
@@ -592,7 +595,7 @@ void CTestBot::UpdateGuard()
 			if (fDamagerDist + 200.0f > fFightRadius) fFightRadius = fDamagerDist + 200.0f;
 			m_fGuardQuietUntil = Now();
 		}
-		if (!sShooter.empty() && Now() >= m_fGuardQuietUntil)
+		if (!sShooter.empty() && Now() >= m_fGuardQuietUntil && !OutrunStopsFight())
 		{
 			m_GuardCmd = Command();
 			m_GuardCmd.sId = m_Current.sId + "g";
@@ -2354,6 +2357,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 	}
 	if (v == "alarms") return SetAlarms(a, sResult);
 	if (v == "postload") return SetPostload(a, sResult);
+	if (v == "outrun") return SetOutrun(a, sResult);
 	if (v == "cinematics")
 	{
 		// cinematics on|off: on plays the in-engine cinematics, off (the default) skips each one that can skip.
@@ -3797,6 +3801,11 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			Hold(COMMAND_ID_DEFEND);
 			return kRunning;
 		}
+		return kOk;
+	}
+	if (v == "fight" && OutrunStopsFight())
+	{
+		sResult = OutrunText();
 		return kOk;
 	}
 	if (v == "fight") return UpdateFight(cmd, sResult);

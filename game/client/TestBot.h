@@ -515,6 +515,27 @@ class CTestBot
 		Status	SetPostload(const std::vector<std::string>& aArgs, std::string& sResult);
 		float		m_fPostloadDwell = 1.0f;	// seconds before the key; negative: no key
 		float		m_fPostloadSeen = -1.0f;
+		// outrun <volume> (TestBotOutrun.cpp): no fight and no guard fight in front of a moving damage volume.
+		Status	SetOutrun(const std::vector<std::string>& aArgs, std::string& sResult);
+		void	UpdateOutrun();
+		std::string	OutrunText() const;
+		bool	OutrunStopsFight() const { return m_Outrun.bDanger; }
+		struct Outrun
+		{
+			std::string	sVolume;
+			float		fMargin = 400.0f;
+			float		fAhead = 6.0f;
+			uint32		nRequest = 0;
+			float		fPoll = -1.0f;
+			float		fSeen = -1.0f;
+			bool		bHave = false;
+			bool		bDanger = false;
+			LTVector	vCenter = LTVector(0.0f, 0.0f, 0.0f);
+			LTVector	vVel = LTVector(0.0f, 0.0f, 0.0f);
+			float		fDist = 0.0f;
+			float		fClosing = 0.0f;
+		};
+		Outrun		m_Outrun;
 		void	ReadCommandFile();
 		void	AddCommand(const std::string& sLine);
 		void	StartCommand(Command& cmd);
