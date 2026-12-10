@@ -5357,6 +5357,21 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 			fFinderNeedsDisc = fi.vPos.Dist(vEye);
 			break;
 		}
+		// FinderExplosionAmmo: area damage 300 in a radius of 256. A Finder destroyed near the player kills the player too.
+		const float kFinderBlastSafe = 340.0f;
+		if (fi.vPos.Dist(vEye) < kFinderBlastSafe)
+		{
+			std::string sKey = "blast " + fi.sName;
+			if (!m_Fight.mapLogged[sKey])
+			{
+				m_Fight.mapLogged[sKey] = true;
+				Log(cmd.sId, "info", Format("no shot at the Finder %s at %.0f: its death blast reaches 256; walk away from it", fi.sName.c_str(), fi.vPos.Dist(vEye)));
+			}
+			LTVector vAway = vEye - fi.vPos;
+			vAway.y = 0.0f;
+			if (vAway.MagSqr() > 1.0f) HoldDirection(vAway);
+			continue;
+		}
 		if (!m_Fight.mapLogged["shoot " + fi.sName])
 		{
 			m_Fight.mapLogged["shoot " + fi.sName] = true;
