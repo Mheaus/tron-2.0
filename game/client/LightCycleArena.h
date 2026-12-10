@@ -197,6 +197,9 @@ class CLightCycleArena
 			int		nEscapes;	// a rider that the local cycle kills: its free sides (0 to 2) just before the crash
 			bool	bDead;
 			bool	bShield;
+			// The rider sensors see its trail. A cut of the trail makes the cut part the piece that the sensors see, until it is gone
+			// (CLightCycleMgr::GetSensedPiece): a plan in which a rider shield breaks the trail of the local cycle hides its trail.
+			bool	bSensed;
 			// Riders: the sensor lengths of the cycle type (LightCycles.txt): side, far side (FrontSensorDist x 10).
 			float	fSideSensor, fFarSensor;
 			float	fNotice;	// PlayerNoticeDist
@@ -235,6 +238,7 @@ class CLightCycleArena
 			float	fKillTime;
 			int		nKillCause;
 			int		nKillEscapes;
+			bool	bKillBlind;
 			int		nVariants;		// the plans checked with the rider variants
 			bool	bCommit;		// the best plan is the rest of the plan of the last decision
 			float	fTurnAt;		// the absolute time of the second turn of the best plan
@@ -301,7 +305,8 @@ class CLightCycleArena
 		void	BuildSegments(const std::vector< std::vector<LTVector> >& aWalls);
 		// With bSkipOwn, the trail of the local cycle (m_nOwnWall and the path of aSim[0]) is not a hit.
 		// With pbPlayer, it tells if the nearest hit is the trail of the local cycle.
-		float	CastAxis(float x, float z, int nHeading, float fDist, const std::vector<SimCycle>& aSim, bool bEdges, bool bSkipOwn = false, bool* pbPlayer = LTNULL) const;
+		float	CastAxis(float x, float z, int nHeading, float fDist, const std::vector<SimCycle>& aSim, bool bEdges, bool bSkipOwn = false, bool* pbPlayer = LTNULL,
+			bool bSensor = false) const;
 		// The AI volume boxes of the riders (CLightCycleClientMgr::GetAIBoxes), the enabled ones, by cell of the grid.
 		void	BuildBoxIndex(const CLightCycleClientMgr& cycleMgr);
 		// Retail 0x1000a6d0 on an axis ray from (x, z): the distance to the nearest crossing with a top edge of an enabled
@@ -319,6 +324,8 @@ class CLightCycleArena
 		// Returns the new heading, -1 for no turn, or -2 if a sensor ray in an AI volume box crashes the rider.
 		// The free sides (0 to 2) of a rider: its side rays of the side sensor length hit nothing.
 		// The sensor rule of RiderThink alone: a side ray or the front rays that start in a box crash the rider.
+		// The wall w of aWalls for the rider sensors: the piece that they see, and its cycle (if any) is not cut in the plan.
+		bool	WallSensed(int w, const std::vector<SimCycle>& aSim) const;
 		bool	SensorCrash(const SimCycle& r, const std::vector<SimCycle>& aSim) const;
 		int		FreeSides(const SimCycle& r, const std::vector<SimCycle>& aSim) const;
 		// AILightCycle::SeekPowerup on the heading nHeading: start state 4 to the nearest shown powerup.
@@ -351,6 +358,7 @@ class CLightCycleArena
 			float	fKillTime;
 			int		nKillCause;	// kKill_* and the free sides of that rider
 			int		nKillEscapes;
+			bool	bKillBlind;	// the rider sensors do not see the trail of the local cycle at the kill
 			int		nPowerup;	// the index in m_aSimPowerups that the local cycle takes first (-1: none)
 			float	fMinRider;	// the least distance of the local cycle to a rider
 			bool	bShieldSpent;
@@ -449,6 +457,11 @@ class CLightCycleArena
 		uint32	m_nBoxStamp;
 		std::vector<int>	m_aSegWall;		// the index in aWalls of each segment
 		int		m_nOwnWall;		// the index in aWalls of the trail of the local cycle (-1: none)
+		// For each wall of aWalls: the rider sensors see it (bSensor of CastAxis), it belongs to the local cycle, and the index in
+		// the plan cycles of the cycle whose trail it is (-1: a loose wall or no rider of the plans).
+		std::vector<char>	m_aWallSensed;
+		std::vector<char>	m_aWallLocal;
+		std::vector<int>	m_aWallSim;
 		std::vector<unsigned char>	m_aEdgeDist;	// cells to the nearest cell that is not free floor (capped)
 		// The plan of the last decision that kills a rider: its second turn at an absolute time. The next decision checks
 		// its rest first, so that a kill does not fall apart between two decisions.

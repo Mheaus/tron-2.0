@@ -859,7 +859,15 @@ bool CLightCycleArena::Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, floa
 
 	std::vector<CLightCycleClientMgr::ArenaCycle> aCycles;
 	std::vector< std::vector<LTVector> > aWalls;
-	cycleMgr.GetArenaInfo(aCycles, aWalls);
+	std::vector<int> aWallOwner;
+	cycleMgr.GetArenaInfo(aCycles, aWalls, &aWallOwner, &m_aWallSensed);
+	m_aWallLocal.assign(aWalls.size(), 0);
+	m_aWallSim.assign(aWalls.size(), -1);
+	for (size_t i = 0; i < aCycles.size(); ++i)
+	{
+		if (!aCycles[i].bLocal) continue;
+		for (size_t w = 0; w < aWalls.size(); ++w) m_aWallLocal[w] = aWallOwner[w] == (int)aCycles[i].nId;
+	}
 	if (m_nAttackRider >= 0)
 	{
 		bool bAlive = false;
@@ -1229,6 +1237,13 @@ bool CLightCycleArena::Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, floa
 		bot.fCornerZ = vPos.z;
 		bot.bDead = false;
 		bot.bShield = cycleMgr.IsLocalShield();
+		bot.bSensed = true;
+		for (size_t i = 0; i < aCycles.size(); ++i)
+		{
+			if (!aCycles[i].bLocal || aCycles[i].nWall < 0 || aCycles[i].nWall >= (int)m_aWallSensed.size()) continue;
+			bot.bSensed = m_aWallSensed[aCycles[i].nWall] != 0;
+			m_aWallSim[aCycles[i].nWall] = 0;
+		}
 		memset(&bot.mind, 0, sizeof(bot.mind));
 		bot.fNotice = 0.0f;
 		bot.fBlind = 0.0f;
@@ -1356,6 +1371,12 @@ bool CLightCycleArena::Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, floa
 			c.nEscapes = 0;
 			c.bDead = false;
 			c.bShield = aCycles[i].bShield;
+			c.bSensed = true;
+			if (aCycles[i].nWall >= 0 && aCycles[i].nWall < (int)m_aWallSensed.size())
+			{
+				c.bSensed = m_aWallSensed[aCycles[i].nWall] != 0;
+				m_aWallSim[aCycles[i].nWall] = (int)aStart.size();
+			}
 			c.fBlind = 0.0f;
 			const int nRiderCell = CellAt(c.x, c.z);
 			// A rider in a cell that is closed ahead and behind rides a lane that the grid does not hold.
@@ -1506,10 +1527,10 @@ bool CLightCycleArena::Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, floa
 		if (search.bDone)
 		{
 			char sz[256];
-			snprintf(sz, sizeof(sz), ",\"s\":{\"sc\":[%.0f,%.0f,%.0f],\"de\":[%.2f,%.2f,%.2f],\"pl\":[%d,%d,%d],\"n\":%d,\"ms\":%.2f,\"pk\":[%d,%d],\"run\":%d,\"kv\":[%d,%.2f,%.0f,%.2f,%d,%d,%d,%d],\"hg\":%d,",
+			snprintf(sz, sizeof(sz), ",\"s\":{\"sc\":[%.0f,%.0f,%.0f],\"de\":[%.2f,%.2f,%.2f],\"pl\":[%d,%d,%d],\"n\":%d,\"ms\":%.2f,\"pk\":[%d,%d],\"run\":%d,\"kv\":[%d,%.2f,%.0f,%.2f,%d,%d,%d,%d,%d],\"hg\":%d,",
 				LTMAX(search.aScore[0], -1.0e6f), LTMAX(search.aScore[1], -1.0e6f), LTMAX(search.aScore[2], -1.0e6f), search.aDeath[0], search.aDeath[1], search.aDeath[2],
 				search.nMove, search.nTurnStep, search.nSecondMove, search.nPlans, search.fMs, search.nPocket, (int)search.bSealable, m_nRunDir * m_nRunLen,
-				search.nKillRider, search.fKillTime, search.fKillValue, search.fKillChance, search.nVariants, (int)search.bCommit, search.nKillCause, search.nKillEscapes, (int)search.bHug);
+				search.nKillRider, search.fKillTime, search.fKillValue, search.fKillChance, search.nVariants, (int)search.bCommit, search.nKillCause, search.nKillEscapes, (int)search.bKillBlind, (int)search.bHug);
 			sSearch = sz;
 			if (m_route.bDone)
 			{
@@ -2075,7 +2096,8 @@ void CLightCycleArena::BuildSegments(const std::vector< std::vector<LTVector> >&
 
 // The free distance along a heading, up to fDist: the trails, the trails of the plan, and with bEdges the walls of the
 // grid. Returns -1 if nothing is hit.
-float CLightCycleArena::CastAxis(float x, float z, int nHeading, float fDist, const std::vector<SimCycle>& aSim, bool bEdges, bool bSkipOwn, bool* pbPlayer) const
+float CLightCycleArena::CastAxis(float x, float z, int nHeading, float fDist, const std::vector<SimCycle>& aSim, bool bEdges, bool bSkipOwn, bool* pbPlayer,
+	bool bSensor) const
 {
 	bool bPlayer = false;
 	const LTVector d = HeadingDir(nHeading);
@@ -2096,7 +2118,9 @@ float CLightCycleArena::CastAxis(float x, float z, int nHeading, float fDist, co
 	{
 		for (int k = m_aSegStart[c]; k < m_aSegStart[c + 1]; ++k)
 		{
-			if (bSkipOwn && m_nOwnWall >= 0 && m_aSegWall[m_aSegList[k]] == m_nOwnWall) continue;
+			const int w = m_aSegWall[m_aSegList[k]];
+			if (bSkipOwn && m_nOwnWall >= 0 && w == m_nOwnWall) continue;
+			if (bSensor && !WallSensed(w, aSim)) continue;
 			const Segment& s = m_aSegments[m_aSegList[k]];
 			float t;
 			if (!CrossSegment(x, z, ex, ez, s.x0, s.z0, s.x1, s.z1, t)) continue;
@@ -2105,7 +2129,7 @@ float CLightCycleArena::CastAxis(float x, float z, int nHeading, float fDist, co
 			if (f > kHitEps && (fBest < 0.0f || f < fBest))
 			{
 				fBest = f;
-				bPlayer = m_nOwnWall >= 0 && m_aSegWall[m_aSegList[k]] == m_nOwnWall;
+				bPlayer = w < (int)m_aWallLocal.size() ? m_aWallLocal[w] != 0 : w == m_nOwnWall;
 			}
 		}
 		if (fBest >= 0.0f && fBest <= fEdge) break;
@@ -2127,6 +2151,7 @@ float CLightCycleArena::CastAxis(float x, float z, int nHeading, float fDist, co
 	}
 	for (size_t i = bSkipOwn ? 1 : 0; i < aSim.size(); ++i)
 	{
+		if (bSensor && !aSim[i].bSensed) continue;
 		const std::vector<Segment>& aPath = aSim[i].aPath;
 		for (size_t k = 0; k < aPath.size(); ++k)
 		{
@@ -2258,13 +2283,21 @@ float CLightCycleArena::RiderRay(float x, float z, int nHeading, float fDist, co
 	const LTVector d = HeadingDir(nHeading);
 	const float sx = x + d.x * kRiderRayStart, sz = z + d.z * kRiderRayStart, fLen = fDist - kRiderRayStart;
 	if (pbPlayer) *pbPlayer = false;
-	const float fTrail = CastAxis(sx, sz, nHeading, fLen, aSim, false, false, pbPlayer);
+	const float fTrail = CastAxis(sx, sz, nHeading, fLen, aSim, false, false, pbPlayer, true);
 	if (pbTrail) *pbTrail = fTrail >= 0.0f;
 	if (fTrail >= 0.0f) return fTrail;
 	bool bInside = false;
 	const float fBox = BoxAxis(sx, sz, nHeading, fLen, &bInside);
 	if (fBox < 0.0f && bInside) bCrash = true;
 	return fBox;
+}
+
+bool CLightCycleArena::WallSensed(int w, const std::vector<SimCycle>& aSim) const
+{
+	if (w < 0 || w >= (int)m_aWallSensed.size()) return true;
+	if (!m_aWallSensed[w]) return false;
+	const int s = m_aWallSim[w];
+	return s < 0 || s >= (int)aSim.size() || aSim[s].bSensed;
 }
 
 bool CLightCycleArena::SensorCrash(const SimCycle& r, const std::vector<SimCycle>& aSim) const
@@ -2905,6 +2938,7 @@ bool CLightCycleArena::SimulatePlan(std::vector<SimCycle>& aSim, int nMove, int 
 	plan.fKillTime = -1.0f;
 	plan.nKillCause = kKill_None;
 	plan.nKillEscapes = 0;
+	plan.bKillBlind = false;
 	plan.nPowerup = -1;
 	plan.fMinRider = 1.0e9f;
 	plan.bShieldSpent = false;
@@ -3036,8 +3070,9 @@ bool CLightCycleArena::SimulatePlan(std::vector<SimCycle>& aSim, int nMove, int 
 			if (fHit < 0.0f) continue;
 			if (i != 0 && c.bShield)
 			{
-				// The shield takes one trail hit.
+				// The shield takes one trail hit and cuts the trail.
 				c.bShield = false;
+				if (bBotTrail) bot.bSensed = false;
 				continue;
 			}
 			c.bDead = true;
@@ -3162,6 +3197,7 @@ bool CLightCycleArena::SimulatePlan(std::vector<SimCycle>& aSim, int nMove, int 
 				plan.fKillTime = r.fKillTime;
 				plan.nKillCause = r.nKillCause;
 				plan.nKillEscapes = r.nEscapes;
+				plan.bKillBlind = !bot.bSensed;
 			}
 		}
 	}
@@ -3691,6 +3727,7 @@ void CLightCycleArena::Search(std::vector<SimCycle>& aStart, const float aFront[
 	result.fKillTime = -1.0f;
 	result.nKillCause = kKill_None;
 	result.nKillEscapes = 0;
+	result.bKillBlind = false;
 	result.nVariants = 0;
 	result.bCommit = false;
 	result.fTurnAt = -1.0f;
@@ -4160,6 +4197,7 @@ void CLightCycleArena::Search(std::vector<SimCycle>& aStart, const float aFront[
 		result.fKillTime = cand.plan.fKillTime;
 		result.nKillCause = cand.plan.nKillCause;
 		result.nKillEscapes = cand.plan.nKillEscapes;
+		result.bKillBlind = cand.plan.bKillBlind;
 		result.fKillValue = cand.plan.fKillValue;
 		result.fKillChance = cand.nKillRuns >= 0 ? (float)cand.nKillRuns / 3.0f : (cand.plan.fKillValue > 0.0f ? 1.0f : 0.0f);
 		result.pred = cand.pred;
