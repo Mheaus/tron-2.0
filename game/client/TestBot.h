@@ -579,6 +579,15 @@ class CTestBot
 		void	AimAt(const LTVector& vPoint);
 
 		void	StartMove(Mover& move, const LTVector& vGoal, float fRadius, Mover::Mode eMode, bool bWalk, bool bFloorGoal);
+		void	UpdateJumpLimits();
+		// A planned jump that the speed of the player does not clear, by the jump model: the text for the log, or empty.
+		std::string	JumpTooShort(const LTVector& vPos, float fFeet, const LTVector& vLanding, float fSpeed) const;
+		// The floor behind the player, away from the landing, for the back-up of a run-up: 96, 32 (a short back-up) or 0.
+		float	RunUpRoom(const LTVector& vPos, const LTVector& vLanding) const;
+		// The face of a ledge is within fWithin of the player, on the way to the landing.
+		bool	FaceAhead(const LTVector& vPos, float fFeet, const LTVector& vLanding, float fWithin) const;
+		// After the back-up of a run-up: the player runs at the take-off point again.
+		bool	RunUpAtTakeOff(const Mover& move, const LTVector& vPos, float fSpeed) const;
 		void	SetPath(Mover& move, const std::vector<TestBotNav::PathPoint>& aPath);
 		// Asks the server for a path on the AI volumes, without the excluded links.
 		void	RequestAIPath(Mover& move);
@@ -660,6 +669,8 @@ class CTestBot
 		float		m_fPitch;
 		float		m_fMaxClimb;	// the highest ledge that a jump reaches: the planner climbs it
 		float		m_fMaxGap;		// the longest jump over a gap: the planner jumps it
+		bool		m_bClimbAuto;	// the climb and the gap come from the jump model of the player, not from a script
+		bool		m_bGapAuto;
 		bool		m_bRun;			// "speed run": the player runs, whatever the "Always run" option
 		bool		m_bCrouch;		// "speed crouch": the player walks crouched, with the lowest footstep volume
 		bool		m_bSneak;		// "sneak on": a walk waits while an AI would see the next part of the path

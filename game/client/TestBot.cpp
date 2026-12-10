@@ -102,7 +102,6 @@ namespace
 	const float kPlayerDiscSpeed	= 3000.0f;	// the projectile speed of DiscEnergy
 	const float kStuckBlockTime		= 6.0f;
 	const float kPressMax			= 1.0f;		// the longest hold of the fire key for one throw
-	const float kRunJumpLength		= 200.0f;	// about the length of a running jump without a YAmp
 	const float kTakeMax			= 10.0f;	// the longest time in the item window of a used object: a permission set downloads in about 8 s
 	const float kBlockArc			= 2.8f;		// 160 degrees: the shooters must stay in the front half that the held block covers
 	const float kConeDodgeCos		= 0.766f;	// cos 40 degrees: a margin out of the 30 degree fire cone of a locked AI throw
@@ -311,6 +310,7 @@ CTestBot::CTestBot()
 	m_bLeadRelease = true;
 	m_bAimChest = false;
 	m_fMaxGap = 64.0f;
+	m_bClimbAuto = m_bGapAuto = true;
 	m_nAIPaths = 0;
 	m_nFallbacks = 0;
 	m_nPathFails = 0;
@@ -1040,8 +1040,103 @@ HOBJECT CTestBot::FindEnemy(float fRadius, int& nHidden, LTVector& vAim) const
 	return hBest;
 }
 
+void CTestBot::UpdateJumpLimits()
+{
+	if (!IsPlaying() || (!m_bClimbAuto && !m_bGapAuto)) return;
+	TestBotNav::JumpModel model = TestBotNav::GetJumpModel();
+	// The jump speed comes from the server some frames after a load.
+	if (model.fJumpSpeed < 100.0f) return;
+	float fClimb = m_fMaxClimb, fGap = m_fMaxGap;
+	// The box must pass over the ledge near the top of the rise: keep a margin.
+	if (m_bClimbAuto) fClimb = floorf(TestBotNav::JumpRise(model) - 8.0f);
+	// The walk comes to a gap at the speed of its mode. A gap is from cell centre to cell centre: keep a margin for a late take-off.
+	if (m_bGapAuto) fGap = floorf(LTMAX(64.0f, 0.8f * TestBotNav::JumpLength(model, m_bRun ? model.fRunSpeed : model.fWalkSpeed, 0.0f, m_bRun ? model.fRunSpeed : model.fWalkSpeed)));
+	if (fClimb == m_fMaxClimb && fGap == m_fMaxGap) return;
+	m_fMaxClimb = fClimb;
+	m_fMaxGap = fGap;
+	Log(m_bCurrent ? m_Current.sId : "-", "info", Format("jump model: speed %.0f, gravity %.0f, rise %.0f, run %.0f, walk %.0f: the planner climbs %.0f and jumps gaps of %.0f",
+		model.fJumpSpeed, model.fGravity, TestBotNav::JumpRise(model), model.fRunSpeed, model.fWalkSpeed, m_fMaxClimb, m_fMaxGap));
+}
+
+std::string CTestBot::JumpTooShort(const LTVector& vPos, float fFeet, const LTVector& vLanding, float fSpeed) const
+{
+	TestBotNav::JumpModel model = TestBotNav::GetJumpModel();
+	float fCap = m_bRun ? model.fRunSpeed : model.fWalkSpeed;
+	float fRise = vLanding.y - fFeet;
+	// The box lands with its front half on the floor: the centre can come down short of the landing point by a half width.
+	float fNeed = FlatDist(vPos, vLanding) - kPlayerRadius;
+	float fCan = TestBotNav::JumpLength(model, fSpeed, fRise, fCap);
+	// A slow jump up starts against the face of the ledge: only the way over the top counts, and the box must come down a
+	// step onto the top (the edge of a bar or a pipe is round: m02-04, the bar at z 3450).
+	if (fRise > kStepUp && fSpeed < 40.0f && FaceAhead(vPos, fFeet, vLanding, kPlayerRadius + 12.0f))
+	{
+		fCan = TestBotNav::JumpLengthOverTop(model, fRise, fCap);
+		fNeed += 16.0f;
+	}
+	if (fCan < 0.0f || fCan >= fNeed) return std::string();
+	if (RunUpRoom(vPos, vLanding) <= 0.0f)
+	{
+		return Format("the jump to (%.0f %.0f %.0f) needs %.0f and the speed %.0f gives %.0f, but no floor for a run-up: jump", vLanding.x, vLanding.y, vLanding.z, fNeed, fSpeed, fCan);
+	}
+	return Format("the jump to (%.0f %.0f %.0f) needs %.0f, the speed %.0f gives %.0f (%.0f at full speed): a run-up first", vLanding.x, vLanding.y, vLanding.z,
+		fNeed, fSpeed, fCan, TestBotNav::JumpLength(model, fCap, fRise, fCap));
+}
+
+float CTestBot::RunUpRoom(const LTVector& vPos, const LTVector& vLanding) const
+{
+	LTVector vBack = vPos - vLanding;
+	vBack.y = 0.0f;
+	if (vBack.MagSqr() < 1.0f) return 0.0f;
+	vBack.Normalize();
+	// The centre of the box must stay over the floor: a box test passes with the centre over a void.
+	LTVector vDims;
+	LTVector vEye;
+	GetPlayerPos(vEye, vDims);
+	float fFeet = vEye.y - vDims.y;
+	float aRoom[3] = { 40.0f, 72.0f, 104.0f };
+	int nRoom = 0;
+	for (; nRoom < 3; ++nRoom)
+	{
+		LTVector v = vPos + vBack * aRoom[nRoom];
+		float fFloor = 0.0f;
+		if (!TestBotNav::FloorUnder(v.x, v.z, fFeet + 24.0f, fFloor) || fFloor < fFeet - kFallHeight) break;
+	}
+	return nRoom == 3 ? 96.0f : (nRoom >= 1 ? 32.0f : 0.0f);
+}
+
+bool CTestBot::FaceAhead(const LTVector& vPos, float fFeet, const LTVector& vLanding, float fWithin) const
+{
+	LTVector vDir = vLanding - vPos;
+	vDir.y = 0.0f;
+	if (vDir.MagSqr() < 1.0f) return false;
+	vDir.Normalize();
+	IntersectQuery query;
+	IntersectInfo info;
+	query.m_From = LTVector(vPos.x, fFeet + LTMIN(kStepUp, vLanding.y - fFeet - 4.0f), vPos.z);
+	query.m_To = query.m_From + vDir * fWithin;
+	query.m_Flags = INTERSECT_OBJECTS | IGNORE_NONSOLID | INTERSECT_HPOLY;
+	query.m_FilterFn = IgnorePlayerFilter;
+	return !!g_pLTClient->IntersectSegment(&query, &info);
+}
+
+bool CTestBot::RunUpAtTakeOff(const Mover& move, const LTVector& vPos, float fSpeed) const
+{
+	LTVector vTake = move.nNext ? move.aPoints[move.nNext - 1].vPos : move.vFrom;
+	LTVector vDir = move.aPoints[move.nNext].vPos - vTake, vRel = vPos - vTake;
+	vDir.y = vRel.y = 0.0f;
+	if (vDir.MagSqr() < 1.0f) return true;
+	vDir.Normalize();
+	// The player must run forward again: the back-up also passes the take-off point.
+	LTVector vVel = g_pPlayerMgr->GetMoveMgr()->GetVelocity();
+	vVel.y = 0.0f;
+	if (vVel.Dot(vDir) < fSpeed * 0.5f) return false;
+	float fLead = LTCLAMP(fSpeed * g_pGameClientShell->GetFrameTime() * 2.0f + 4.0f, 14.0f, 40.0f);
+	return vRel.Dot(vDir) >= -fLead;
+}
+
 void CTestBot::StartMove(Mover& move, const LTVector& vGoal, float fRadius, Mover::Mode eMode, bool bWalk, bool bFloorGoal)
 {
+	UpdateJumpLimits();
 	LTVector vPos, vDims;
 	GetPlayerPos(vPos, vDims);
 	if (move.vGoal.Dist(vGoal) > 32.0f || move.eState == Mover::kIdle)
@@ -1655,6 +1750,9 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 	}
 	float fNow = Now();
 	bool bOnGround = !!g_pPlayerMgr->GetMoveMgr()->IsOnGround();
+	LTVector vGroundVel = g_pPlayerMgr->GetMoveMgr()->GetVelocity();
+	vGroundVel.y = 0.0f;
+	float fGroundSpeed = vGroundVel.Mag();
 
 	// Skip the reached points: near, or past the plane of the point on the line from the last one.
 	// Before a jump, the player must stand on the point, at the edge.
@@ -1667,8 +1765,8 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 		LTVector vPast = vPos - w;
 		vPast.y = 0.0f;
 		bool bEdge = move.aPoints[move.nNext + 1].bJump;
-		// A fast frame can carry the player past a 14-unit edge before the jump: take the step length into account.
-		float fReach = bEdge ? LTMAX(14.0f, LTMIN(fStep, 24.0f)) : fStep;
+		// The jump key acts in the next frame: a fast player reaches the edge earlier, by two frames of its speed.
+		float fReach = bEdge ? LTCLAMP(fGroundSpeed * g_pGameClientShell->GetFrameTime() * 2.0f + 4.0f, 14.0f, 40.0f) : fStep;
 		// A higher point is reached only with the feet up there: a failed jump must not skip it.
 		// A point over a step is reached only on the ground: a jump in the air does not reach it.
 		bool bAbove = fFeet > w.y - kStepUp && ((!move.aPoints[move.nNext].bJump && w.y <= fFeet + kStepUp * 0.5f) || bOnGround);
@@ -1853,6 +1951,8 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 	vVel.y = 0.0f;
 	bool bStopAtEdge = bShortJump && bOnGround && fDist <= vToLanding.Mag() + 8.0f && vVel.Mag() > 40.0f;
 	if (bShortJump && !bOnGround) bAirBrake = fDist < 40.0f && !bPastLanding;
+	// Under the top of a jump up, a brake keeps the box against the face of the ledge: brake only with the feet over the top.
+	if (bAirBrake && fFeet < w.y - 4.0f) bAirBrake = false;
 	if (bAirBrake) Hold(COMMAND_ID_REVERSE);
 	else if (!bBackingUp && !bStopAtEdge) Hold(COMMAND_ID_FORWARD);
 	// The run key inverts the "Always run" option of the profile. With "speed walk" (the default), the bot
@@ -1902,11 +2002,22 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 			move.vJumpFrom = vFeet;
 			Log(m_bCurrent ? m_Current.sId : "-", "info", Format("jump try %d to (%.0f %.0f %.0f) from (%.0f %.0f %.0f), %d failed tries of this jump before%s", move.nJumps, w.x, w.y, w.z,
 				vFeet.x, vFeet.y, vFeet.z, TestBotPercept::FailedJumps(vFeet, w), bHighClimb || move.bJumpDone ? ", with a run-up" : ""));
-			if (bHighClimb || move.bJumpDone)
+			std::string sShort = JumpTooShort(vPos, fFeet, w, fGroundSpeed);
+			if (!sShort.empty()) Log(m_bCurrent ? m_Current.sId : "-", "info", sShort);
+			bool bRunUp = !sShort.empty() && sShort.find("a run-up first") != std::string::npos;
+			// A run-up backs up: on a narrow block or at the edge of a void, it walks off the floor.
+			float fRoom = RunUpRoom(vPos, w);
+			if ((bHighClimb || move.bJumpDone) && !bRunUp && fRoom <= 0.0f)
+			{
+				Log(m_bCurrent ? m_Current.sId : "-", "info", Format("no floor behind (%.0f %.0f %.0f) for a run-up: jump from here", vPos.x, fFeet, vPos.z));
+				bHighClimb = false;
+				move.bJumpDone = false;
+			}
+			if (bHighClimb || move.bJumpDone || bRunUp)
 			{
 				move.bRunUp = true;
 				move.nAction = 5;
-				move.fActionUntil = fNow + 0.5f;
+				move.fActionUntil = fNow + (fRoom >= 96.0f ? 0.5f : 0.15f);
 			}
 			else
 			{
@@ -1915,7 +2026,7 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 			move.bJumpDone = true;
 			move.fJumpTime = fNow;
 		}
-		else if (move.bRunUp && fNow - move.fJumpTime > 0.8f)
+		else if (move.bRunUp && (fNow - move.fJumpTime > 2.0f || RunUpAtTakeOff(move, vPos, fGroundSpeed)))
 		{
 			bJump = true;
 			move.bRunUp = false;
@@ -1942,7 +2053,9 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 				LTVector vFar = vPos + vDir * LTMIN(m_fMaxGap, fDist);
 				// A running jump goes farther than the gap: the floor must also be under its landing.
 				float fLand = 0.0f;
-				LTVector vLand = vPos + vDir * LTMIN(kRunJumpLength, fDist);
+				TestBotNav::JumpModel model = TestBotNav::GetJumpModel();
+				float fCap = m_bRun ? model.fRunSpeed : model.fWalkSpeed;
+				LTVector vLand = vPos + vDir * LTMIN(LTMAX(64.0f, TestBotNav::JumpLength(model, fGroundSpeed, 0.0f, fCap)), fDist);
 				if (!g_pLTClient->IntersectSegment(&query, &info)
 					&& TestBotNav::FloorUnder(vFar.x, vFar.z, fFeet + 40.0f, fFar) && fFar > fFeet - 48.0f
 					&& TestBotNav::FloorUnder(vLand.x, vLand.z, fFeet + 40.0f, fLand) && fLand > fFeet - 48.0f)
@@ -1955,7 +2068,8 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 		{
 			move.nAction = 1;
 			move.fActionUntil = fNow + 0.25f;
-			Log(m_bCurrent ? m_Current.sId : "-", "info", Format("jump at (%.0f %.0f %.0f) to (%.0f %.0f %.0f), speed %.0f", vPos.x, fFeet, vPos.z, w.x, w.y, w.z, vVel.Mag()));
+			Log(m_bCurrent ? m_Current.sId : "-", "info", Format("jump at (%.0f %.0f %.0f) to (%.0f %.0f %.0f), speed %.0f, frame %.0f ms", vPos.x, fFeet, vPos.z, w.x, w.y, w.z, vVel.Mag(),
+				g_pGameClientShell->GetFrameTime() * 1000.0f));
 		}
 	}
 
@@ -2676,9 +2790,12 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 	}
 	if (v == "climb")
 	{
-		// climb <units> [gap <units>]
-		if (!a.empty()) m_fMaxClimb = (float)atof(a[0].c_str());
-		if (a.size() >= 3 && a[1] == "gap") m_fMaxGap = (float)atof(a[2].c_str());
+		// climb <units>|auto [gap <units>|auto]
+		if (!a.empty()) m_bClimbAuto = a[0] == "auto";
+		if (!a.empty() && !m_bClimbAuto) m_fMaxClimb = (float)atof(a[0].c_str());
+		if (a.size() >= 3 && a[1] == "gap") m_bGapAuto = a[2] == "auto";
+		if (a.size() >= 3 && a[1] == "gap" && !m_bGapAuto) m_fMaxGap = (float)atof(a[2].c_str());
+		UpdateJumpLimits();
 		sResult = Format("the planner climbs %.0f and jumps gaps of %.0f", m_fMaxClimb, m_fMaxGap);
 		return kOk;
 	}
@@ -2756,6 +2873,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			if (aCommands.size() == 1 && nCommand == COMMAND_ID_JUMP && cmd.fValue > 32.0f)
 			{
 				m_fMaxClimb = cmd.fValue - 6.0f;
+				m_bClimbAuto = false;
 				sResult += Format(", the planner climbs %.0f", m_fMaxClimb);
 			}
 			bool bRunningJump = std::find(aCommands.begin(), aCommands.end(), COMMAND_ID_JUMP) != aCommands.end()
@@ -2763,6 +2881,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			if (bRunningJump && cmd.nTries == 2 && cmd.fReal > 96.0f)
 			{
 				m_fMaxGap = cmd.fReal - 20.0f;
+				m_bGapAuto = false;
 				sResult += Format(", the planner jumps gaps of %.0f", m_fMaxGap);
 			}
 			return kOk;

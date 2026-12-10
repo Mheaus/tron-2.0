@@ -782,3 +782,46 @@ bool TestBotNav::PadAt(float x, float fFloor, float z)
 	}
 	return false;
 }
+
+TestBotNav::JumpModel TestBotNav::GetJumpModel()
+{
+	CMoveMgr* pMove = g_pPlayerMgr->GetMoveMgr();
+	JumpModel model;
+	model.fJumpSpeed = g_pPlayerMgr->GetJumpVelocity(pMove->GetJumpVel(), pMove->GetSuperJumpVel()) * pMove->GetJumpMultiplier();
+	model.fGravity = fabsf(pMove->GetGravity());
+	model.fRunSpeed = pMove->GetRunVel() * pMove->GetMoveMultiplier();
+	model.fWalkSpeed = pMove->GetWalkVel() * pMove->GetMoveMultiplier();
+	HCONSOLEVAR hAir = g_pLTClient->GetConsoleVar("InAirAccelMultiplier");
+	model.fAirAccel = hAir ? pMove->GetBaseMoveAccel() * pMove->GetMoveAccelMultiplier() * g_pLTClient->GetVarValueFloat(hAir) : 0.0f;
+	return model;
+}
+
+float TestBotNav::JumpRise(const JumpModel& model)
+{
+	if (model.fGravity < 1.0f) return 0.0f;
+	return model.fJumpSpeed * model.fJumpSpeed / (2.0f * model.fGravity);
+}
+
+float TestBotNav::JumpLength(const JumpModel& model, float fSpeed, float fRise, float fCap)
+{
+	float v = model.fJumpSpeed, g = model.fGravity;
+	if (g < 1.0f) return -1.0f;
+	float fRoot = v * v - 2.0f * g * fRise;
+	if (fRoot < 0.0f) return -1.0f;
+	float fTime = (v + sqrtf(fRoot)) / g;
+	// The forward key adds the air acceleration up to the cap.
+	float fStart = LTMIN(fSpeed, fCap);
+	float fCapTime = model.fAirAccel > 1.0f ? LTMIN(fTime, (fCap - fStart) / model.fAirAccel) : 0.0f;
+	return fStart * fTime + 0.5f * model.fAirAccel * fCapTime * fCapTime + model.fAirAccel * fCapTime * (fTime - fCapTime);
+}
+
+float TestBotNav::JumpLengthOverTop(const JumpModel& model, float fRise, float fCap)
+{
+	float v = model.fJumpSpeed, g = model.fGravity;
+	if (g < 1.0f) return -1.0f;
+	float fRoot = v * v - 2.0f * g * fRise;
+	if (fRoot < 0.0f) return -1.0f;
+	float fTime = 2.0f * sqrtf(fRoot) / g;
+	float fCapTime = model.fAirAccel > 1.0f ? LTMIN(fTime, fCap / model.fAirAccel) : 0.0f;
+	return 0.5f * model.fAirAccel * fCapTime * fCapTime + model.fAirAccel * fCapTime * (fTime - fCapTime);
+}
