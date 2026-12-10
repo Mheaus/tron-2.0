@@ -5254,7 +5254,7 @@ CTestBot::Status CTestBot::UpdateFight(Command& cmd, std::string& sResult)
 			if (fabsf(fRight) > 0.38f) Hold(fRight > 0.0f ? COMMAND_ID_STRAFE_LEFT : COMMAND_ID_STRAFE_RIGHT);
 		}
 	}
-	if (eStatus == kRunning) UpdateLean(cmd);
+	if (eStatus == kRunning) UpdateLean(cmd, bEscape);
 	return eStatus;
 }
 

@@ -20,6 +20,7 @@ namespace
 {
 	const float kLeanReach		= 32.0f;	// the player leans only this near the stand point of the fight
 	const float kFinderReach	= 72.0f;	// a ray that stops this near a Finder reaches it (DiscReachesFinder)
+	const float kBrakeSpeed		= 50.0f;	// over this speed UpdateFight brakes before a drop
 
 	std::string LeanFormat(const char* szFormat, ...)
 	{
@@ -91,7 +92,7 @@ void CTestBot::ParseLeanOption(const std::vector<std::string>& a)
 
 // The lean starts only when the player stands still (CLeanMgr::UpdateLean), and a step takes the body out of cover:
 // at the stand point the rule drops the move keys of the fight (strafe, edge step, line strafe).
-void CTestBot::UpdateLean(Command& cmd)
+void CTestBot::UpdateLean(Command& cmd, bool bEscape)
 {
 	if (!m_Fight.nLean) return;
 	const int nNewReleases = m_Fight.nReleases - m_Fight.nLeanSeenReleases;
@@ -110,8 +111,14 @@ void CTestBot::UpdateLean(Command& cmd)
 		m_Fight.fLeanStart = Now();
 	}
 	if (!bHold) return;
-	static const int s_anMoves[4] = { COMMAND_ID_FORWARD, COMMAND_ID_REVERSE, COMMAND_ID_STRAFE_LEFT, COMMAND_ID_STRAFE_RIGHT };
-	for (int i = 0; i < 4; ++i) m_abHeld[s_anMoves[i]] = false;
+	// The brake on a push toward a drop and the escape from a projectile area keep their moves.
+	LTVector vVel = g_pPlayerMgr->GetMoveMgr()->GetVelocity();
+	vVel.y = 0.0f;
+	if (!bEscape && vVel.Mag() <= kBrakeSpeed)
+	{
+		static const int s_anMoves[4] = { COMMAND_ID_FORWARD, COMMAND_ID_REVERSE, COMMAND_ID_STRAFE_LEFT, COMMAND_ID_STRAFE_RIGHT };
+		for (int i = 0; i < 4; ++i) m_abHeld[s_anMoves[i]] = false;
+	}
 	Hold(m_Fight.nLean > 0 ? COMMAND_ID_LEAN_LEFT : COMMAND_ID_LEAN_RIGHT);
 	// A disc leaves from the camera: a throw before the lean is out leaves from a point that the probe did not test.
 	// Near a wall the camera stops short of the full lean (CPlayerCamera::CalcNonClipPos), so the wait has a limit.

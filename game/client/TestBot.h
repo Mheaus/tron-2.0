@@ -475,7 +475,7 @@ class CTestBot
 		bool	DiscReachesFinder(const Finder& fi) const;
 		// fight lean left|right and leanprobe (TestBotLean.cpp).
 		void	ParseLeanOption(const std::vector<std::string>& a);
-		void	UpdateLean(Command& cmd);
+		void	UpdateLean(Command& cmd, bool bEscape);
 		std::string	LeanCounts() const;
 		LTVector	LeanedEye(const LTVector& vEye, const LTVector& vToward, int nLean) const;
 		Status	LeanProbe(Command& cmd, const std::vector<std::string>& a, std::string& sResult);
