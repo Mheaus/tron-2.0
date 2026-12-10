@@ -111,6 +111,9 @@ class CLightCycleArena
 		// The speed zones of the grid (GetLightCycleZone at the floor), sampled at 4 points of each free cell after the build.
 		// Returns kLightCycleZone_None, _Speed or _Slow.
 		int		ZoneAt(float x, float z) const;
+		// Retail 0x1002c430 and 0x1002c490: a zone acts on a rider whose box (the half length along the heading, kRiderHalfWidth
+		// across) is in it, a speed zone first.
+		int		RiderZone(float x, float z, int nHeading) const;
 		int		CellZone(int nCell) const;
 		void	SampleZones(int nBudget);
 		int		Neighbor(int nCell, int nHeading) const;

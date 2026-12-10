@@ -902,7 +902,7 @@ bool CLightCycleArena::Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, floa
 			// The zone add of the server (CLightCycleSpeed::Update) from the zone of the rider and its speed without the zone add.
 			if (m_nZoneCells > 0)
 			{
-				const int nZone = ZoneAt(aCycles[i].vHead.x, aCycles[i].vHead.z);
+				const int nZone = RiderZone(aCycles[i].vHead.x, aCycles[i].vHead.z, HeadingOf(aCycles[i].vDir));
 				// In a zone the measured speed lags behind the zone add: the speed without it stays the one from before the zone.
 				if (nZone == kLightCycleZone_None || r.fNormal <= 0.0f) r.fNormal = LTMAX(r.fSpeed - r.fZoneAdd, 0.0f);
 				const float fNormal = r.fNormal;
@@ -1302,7 +1302,7 @@ bool CLightCycleArena::Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, floa
 			c.bNear = false;
 			r.fZoneUp = c.fZoneUp;
 			r.fZoneDown = c.fZoneDown;
-			c.nZone = ZoneAt(c.x, c.z);
+			c.nZone = RiderZone(c.x, c.z, c.nHeading);
 			c.fZoneAdd = m_nZoneCells > 0 ? r.fZoneAdd : 0.0f;
 			float fNormal = c.fSpeed - c.fZoneAdd;
 			if (c.nZone != kLightCycleZone_None && r.fNormal > 0.0f)
@@ -1452,7 +1452,7 @@ bool CLightCycleArena::Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, floa
 			const Rider& r = m_mapRiders[aCycles[i].nId];
 			char sz[128];
 			snprintf(sz, sizeof(sz), "%s[%d,%.0f,%.0f,%d,%.0f,%.0f,%d,%d,%.0f,%d]", sRid.empty() ? "" : ",", aCycles[i].nId, aCycles[i].vHead.x, aCycles[i].vHead.z, r.nHeading, r.fSpeed, aCycles[i].fTrailMax, (int)r.mind.bSight, r.mind.nState * 10 + r.mind.nSide,
-				r.fZoneAdd, ZoneAt(aCycles[i].vHead.x, aCycles[i].vHead.z));
+				r.fZoneAdd, RiderZone(aCycles[i].vHead.x, aCycles[i].vHead.z, r.nHeading));
 			sRid += sz;
 		}
 		std::string sMv;
@@ -1591,6 +1591,7 @@ namespace
 	// The retail rider AI (AILightCycle::Decide): its half length from the animation dims, a think each server frame,
 	// the turn gate at the Normal difficulty, the side and far sensors of LightCycles.txt.
 	const float	kRiderHalfLength	= 76.6f;
+	const float	kRiderHalfWidth		= 19.0f;
 	const float	kRiderThinkStep		= 1.0f / 60.0f;
 	const float	kRiderSideSensor	= 160.0f;
 	const float	kRiderFarSensor		= 1600.0f;
@@ -2277,6 +2278,23 @@ bool CLightCycleArena::SightClear(float x0, float z0, float x1, float z1, const 
 	return false;
 }
 
+int CLightCycleArena::RiderZone(float x, float z, int nHeading) const
+{
+	const LTVector a = HeadingDir(nHeading), s = HeadingDir((nHeading + 1) & 3);
+	bool bSlow = false;
+	for (int i = -1; i <= 1; ++i)
+	{
+		for (int j = -1; j <= 1; j += 2)
+		{
+			const float fAlong = kRiderHalfLength * (float)i, fAcross = kRiderHalfWidth * (float)j;
+			const int nZone = ZoneAt(x + a.x * fAlong + s.x * fAcross, z + a.z * fAlong + s.z * fAcross);
+			if (nZone == kLightCycleZone_Speed) return nZone;
+			bSlow = bSlow || nZone == kLightCycleZone_Slow;
+		}
+	}
+	return bSlow ? kLightCycleZone_Slow : kLightCycleZone_None;
+}
+
 void CLightCycleArena::TurnCycle(SimCycle& c, int nHeading)
 {
 	const int nOld = c.nHeading;
@@ -2804,7 +2822,7 @@ bool CLightCycleArena::SimulatePlan(std::vector<SimCycle>& aSim, int nMove, int 
 			const float fNormal = LTMAX(c.fMin, c.fBase + c.fAdd - c.fTurnSub);
 			if (m_nZoneCells > 0)
 			{
-				c.nZone = ZoneAt(c.x, c.z);
+				c.nZone = i == 0 ? ZoneAt(c.x, c.z) : RiderZone(c.x, c.z, c.nHeading);
 				if (c.nZone == kLightCycleZone_Speed) c.fZoneAdd = ApproachRate(c.fZoneAdd, m_fZoneMax - fNormal, m_fZoneAccel, m_fZoneAccel, kSimStep);
 				else if (c.nZone == kLightCycleZone_Slow) c.fZoneAdd = ApproachRate(c.fZoneAdd, m_fSlowMin - fNormal, m_fSlowDecel, m_fSlowDecel, kSimStep);
 				else c.fZoneAdd = ApproachRate(c.fZoneAdd, 0.0f, c.fZoneUp, c.fZoneDown, kSimStep);
