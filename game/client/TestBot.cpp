@@ -2429,7 +2429,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		const bool bScreen = g_pInterfaceMgr->GetGameState() == GS_SCREEN && pScreenMgr->GetCurrentScreenID() == SCREEN_ID_SUBROUTINES;
 		CScreenSubroutines* pScreen = (CScreenSubroutines*)pScreenMgr->GetScreenFromID(SCREEN_ID_SUBROUTINES);
 		const CDuplicateSubDialog& dlg = bScreen ? pScreen->GetDuplicateDialog() : static_cast<CTronInterfaceMgr*>(g_pInterfaceMgr)->GetDuplicateDialog();
-		if (dlg.IsOpen() && cmd.nStage <= 1)
+		if (dlg.IsOpen() && cmd.nStage <= 2)
 		{
 			if (fNow - cmd.fValue < 1.0f) return kRunning;
 			typedef CDuplicateSubDialog D;
@@ -2480,6 +2480,12 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 					cmd.fStageTime = fNow;
 				}
 				return kRunning;
+			}
+			// The game gives the queued subroutines one by one after the screen closes. An open duplicate dialog stops the movement.
+			if (static_cast<CTronInterfaceMgr*>(g_pInterfaceMgr)->HasPendingSubroutines())
+			{
+				sResult = "subroutines wait in the queue after the screen closed";
+				return fNow - cmd.fStageTime > 30.0f ? kFail : kRunning;
 			}
 			bool bBusy = false;
 			for (int i = 0; i < g_pSubroutineMgr->GetNumProcedurals(); ++i)
