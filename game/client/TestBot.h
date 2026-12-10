@@ -347,6 +347,7 @@ class CTestBot
 			// A disc does no damage to them. After kStuckBlockTime the fight leaves them.
 			std::map<std::string, float>	mapStuckBlock;
 			std::map<std::string, std::pair<LTVector, float> >	mapFinderLast;	// the last position of each Finder, and its time
+			std::map<std::string, float>	mapFinderHit;	// the time of the last hit of each Finder on the player
 		};
 		FightData	m_Fight;
 		float		m_fAreaKeepMax;	// the most that this fight backs off from an area damage projectile (fight areakeep <units>)
@@ -408,6 +409,7 @@ class CTestBot
 		// The nearest health item for a retreat under the health floor, or -1.
 		int		FindFloorRetreatItem(const LTVector& vPos);
 		bool	ThrowPending(class CClientWeaponDisc* pDisc);
+		bool	FinderHitRecently(const std::string& sName);
 		void	ReadThreats();
 		// The point to aim at on the hit box of a character, with the lead for the projectile speed. False if no point of
 		// the hit box has a clear line of fire: a wall or another character is in the way.

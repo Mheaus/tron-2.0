@@ -4865,7 +4865,7 @@ void CTestBot::ReadThreats()
 					for (size_t t = 0; t < m_Fight.aEnemies.size(); ++t) if (m_Fight.aEnemies[t].sName == szName) sWeapon = m_Fight.aEnemies[t].sWeapon;
 					m_Fight.mapDamageBy[szName] += m_Fight.fPendingDamage;
 					m_Fight.mapDamageByWeapon[sWeapon] += m_Fight.fPendingDamage;
-					for (size_t f = 0; f < m_Fight.aFinders.size(); ++f) if (m_Fight.aFinders[f].sName == szName) m_Fight.fLastFinderHit = Now();
+					for (size_t f = 0; f < m_Fight.aFinders.size(); ++f) if (m_Fight.aFinders[f].sName == szName) m_Fight.fLastFinderHit = m_Fight.mapFinderHit[szName] = Now();
 					Log(m_bCurrent ? m_Current.sId : "-", "info", Format("%.0f health lost to %s (%s)", m_Fight.fPendingDamage, szName, sWeapon.c_str()));
 					m_Fight.fPendingDamage = 0.0f;
 				}
@@ -4975,6 +4975,12 @@ void CTestBot::ReadThreats()
 			m_Fight.mapLast[hObj] = std::make_pair(vPos, fNow);
 		}
 	}
+}
+
+bool CTestBot::FinderHitRecently(const std::string& sName)
+{
+	std::map<std::string, float>::const_iterator it = m_Fight.mapFinderHit.find(sName);
+	return it != m_Fight.mapFinderHit.end() && Now() - it->second < 2.0f;
 }
 
 bool CTestBot::ThrowPending(CClientWeaponDisc* pDisc)
@@ -5354,10 +5360,15 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 	// can destroy it. It comes before the AIs. With another weapon in the hand, the fight changes to the disc first.
 	bool bFinderTarget = false;
 	float fFinderNeedsDisc = -1.0f;
-	for (size_t i = 0; i < m_Fight.aFinders.size() && !bRezzerTarget && !m_bClassic; ++i)
+	// The nearest Finder first: it hits as hard as a far one, and a disc reaches it sooner and with less error.
+	std::vector<std::pair<float, size_t> > aFinderOrder;
+	for (size_t i = 0; i < m_Fight.aFinders.size(); ++i) aFinderOrder.push_back(std::make_pair(m_Fight.aFinders[i].vPos.Dist(vEye), i));
+	std::sort(aFinderOrder.begin(), aFinderOrder.end());
+	for (size_t o = 0; o < aFinderOrder.size() && !bRezzerTarget && !m_bClassic; ++o)
 	{
-		const Finder& fi = m_Fight.aFinders[i];
-		if (!fi.bSees || fi.fHealth <= 0.0f || fi.vPos.Dist(vEye) > fRadius) continue;
+		const Finder& fi = m_Fight.aFinders[aFinderOrder[o].second];
+		// The server tests the line to the feet of the player. A Finder can see the head over a rail and still hit.
+		if ((!fi.bSees && !FinderHitRecently(fi.sName)) || fi.fHealth <= 0.0f || fi.vPos.Dist(vEye) > fRadius) continue;
 		IntersectQuery query;
 		IntersectInfo info;
 		query.m_From = vEye;
@@ -5392,6 +5403,16 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 			LTVector vAway = vEye - fi.vPos;
 			vAway.y = 0.0f;
 			if (vAway.MagSqr() > 1.0f) HoldDirection(vAway);
+			continue;
+		}
+		// A Finder on its path has not seen the player yet: it stops when it does, and only then fires (Finder::UpdateDetect).
+		if (fi.vVel.Mag() > 20.0f && !FinderHitRecently(fi.sName))
+		{
+			if (!m_Fight.mapLogged["moves " + fi.sName])
+			{
+				m_Fight.mapLogged["moves " + fi.sName] = true;
+				Log(cmd.sId, "info", Format("no shot at the Finder %s: it moves at %.0f on its path", fi.sName.c_str(), fi.vVel.Mag()));
+			}
 			continue;
 		}
 		if (!m_Fight.mapLogged["shoot " + fi.sName])
@@ -5468,7 +5489,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 	if (nServerEnemies > 0) m_Fight.fLastSeen = fNow;
 	// A fight without chase (the guard) ends when nothing can shoot the player: a hidden AI on the server does not keep it.
 	bool bFinderSees = false;
-	for (size_t i = 0; i < m_Fight.aFinders.size(); ++i) bFinderSees = bFinderSees || (m_Fight.aFinders[i].bSees && m_Fight.aFinders[i].fHealth > 0.0f && m_Fight.aFinders[i].vPos.Dist(vPos) < fRadius);
+	for (size_t i = 0; i < m_Fight.aFinders.size(); ++i) bFinderSees = bFinderSees || ((m_Fight.aFinders[i].bSees || FinderHitRecently(m_Fight.aFinders[i].sName)) && m_Fight.aFinders[i].fHealth > 0.0f && m_Fight.aFinders[i].vPos.Dist(vPos) < fRadius);
 	if (nShooters > 0 || hBest || bFinderSees || fNow - m_Fight.fStartTime < kGuardQuiet) m_Fight.fLastThreat = fNow;
 	if (!bChase && m_Fight.bThreatAnswer && !m_Fight.bRetreat && fNow - m_Fight.fLastThreat > kGuardQuiet && nServerEnemies > 0 &&
 		!m_Fight.nFloorRetreat && !m_Fight.bQuietFloorDone && fHealth < kShooterWalkHealth)
@@ -5916,7 +5937,8 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		float fGunGap = pWeaponData ? LTMAX((float)pWeaponData->m_nFireDelay / 1000.0f, 0.35f) : 0.35f;
 		bool bGun = !pDisc && fWeaponRange >= kFightDistance;
 		bool bGunAim = bGun && (fNow - m_Fight.fLastShot > fGunGap - 0.1f || fNow - m_Fight.fLastShot < 0.1f);
-		if ((pDisc && !bThrowNow && !bReleasing) || (bGun && !bGunAim)) SetView(m_fYaw + kOffAim * (float)m_Fight.nDodgeSide, m_fPitch);
+		// A Finder does not dodge, and the turn back to it before a throw costs aim: the view stays on a Finder.
+		if (((pDisc && !bThrowNow && !bReleasing) || (bGun && !bGunAim)) && !bFinderTarget) SetView(m_fYaw + kOffAim * (float)m_Fight.nDodgeSide, m_fPitch);
 		// The held block stops a disc only from the front half (OrientationMaxZone 90 degrees). Between two throws the view
 		// faces the middle of the ICs that throw discs at the player. If they spread wider than the front, the bot backs away
 		// from them: from farther, they take a smaller angle.
@@ -6006,7 +6028,8 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		float fBack = m_fYaw + MATH_PI;
 		LTVector vFwd(sinf(m_fYaw), 0.0f, cosf(m_fYaw));
 		if ((bSpread || FlatDist(vPos, vBestAim) < fKeepMin) && HasFloorAhead(LTVector(sinf(fBack), 0.0f, cosf(fBack))) && InLeash(LTVector(sinf(fBack), 0.0f, cosf(fBack)))) Hold(COMMAND_ID_REVERSE);
-		else if (FlatDist(vPos, vBestAim) > fKeepMax && HasFloorAhead(vFwd)) Hold(COMMAND_ID_FORWARD);
+		// A step moves the eye at the release: the bot stands still to throw at a Finder.
+		else if (FlatDist(vPos, vBestAim) > fKeepMax && HasFloorAhead(vFwd) && !bFinderTarget) Hold(COMMAND_ID_FORWARD);
 		// The AIs strafe when a target aims at them (DodgeVector): the bot does the same against an enemy that can shoot it.
 		if (bDodging || bLineBlocked || (pBestThreat && pBestThreat->bCanShoot) || nShooters > 0)
 		{
