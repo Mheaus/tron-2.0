@@ -282,6 +282,11 @@ class CTestBot
 			LTVector	vPeek;
 			LTVector	vPeekFrom;		// the fight start: the stand point of the throws
 			bool		bPeekHidden;
+			int			nLean = 0;		// fight lean left|right: 1 left, -1 right (eLeanDirection of CLeanMgr)
+			bool		bLeaning = false;
+			float		fLeanStart = 0.0f;	// the time of the last lean start
+			int			nLeanReleases = 0;	// the throws from the leaned eye
+			int			nLeanSeenReleases = 0;
 			float		fPeekSince;		// the time of the last hide, or of the last far Finder seen while hidden
 			float		fPeekReach;		// fight peekreach <r>: a Finder farther than r from the stand point that would see it sends the player to hide
 			bool		bStillFinders;	// fight stillfinders: no lead throw at a Finder that moves
@@ -468,6 +473,12 @@ class CTestBot
 		void	ParseFinderFightOptions(const std::vector<std::string>& a);
 		bool	PeekFindersLeft(float fRadius);
 		bool	DiscReachesFinder(const Finder& fi) const;
+		// fight lean left|right and leanprobe (TestBotLean.cpp).
+		void	ParseLeanOption(const std::vector<std::string>& a);
+		void	UpdateLean(Command& cmd);
+		std::string	LeanCounts() const;
+		LTVector	LeanedEye(const LTVector& vEye, const LTVector& vToward, int nLean) const;
+		Status	LeanProbe(Command& cmd, const std::vector<std::string>& a, std::string& sResult);
 		const Finder*	SecondPeekWatcher() const;
 		void	ReadThreats();
 		// The point to aim at on the hit box of a character, with the lead for the projectile speed. False if no point of
