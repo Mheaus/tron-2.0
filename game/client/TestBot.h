@@ -138,6 +138,7 @@ class CTestBot
 			double		fReal;		// a real time or a file time
 			int			nValue;
 			int			nChosenSlot;	// the slot that a download chose, or -1. A guard fight does not reset it.
+			int			nChooseAgain;	// download: the presses of the slot after the first one
 			std::string	sSkipped;	// use: the items of a window that the bot did not take, for the result
 			std::vector<int>	aSlotPSets;	// download: the permission set of each bin slot on the server (0: another item)
 			int			nUseHealth;	// use: the health and the energy before the activation, for the result
@@ -340,7 +341,6 @@ class CTestBot
 			int			nSwitchTo;	// the weapon of the last change, or -1
 			bool		bShieldWeapon;	// the shield rule chose the weapon in the hand (ShieldFightWeapon)
 			int			nShieldShots;
-			float		fOtherDiscShooter;	// the last time that an IC other than a shield IC could throw a disc at the player
 			std::vector<LTVector>	aFriends;	// the characters that are not hostile, from the server (N lines)
 			std::map<int, bool>	mapBadWeapons;	// the weapons that a change did not select
 			bool		bWeaponsLogged;
@@ -530,7 +530,11 @@ class CTestBot
 		int		ChooseHitscanWeapon(float fDist) const;
 		int		ShieldFightWeapon(const std::string& sId, const ThreatInfo* pTarget, float fDist, int nInHand);
 		bool	ShieldShooterNear(float fRadius) const;
-		const ThreatInfo*	OtherDiscShooter(float fRadius) const;
+		bool	ShooterNear(float fRadius) const;
+		bool	DownloadChooseAgain(Command& cmd);
+		std::string	DownloadCostText(const Command& cmd) const;
+		float	ShieldTargetFactor(const ThreatInfo& t) const;
+		bool	ShieldShotHeld(const std::string& sId, const ThreatInfo* pTarget);
 		bool	ShieldShotBeforeRetreat(const std::string& sId, const ThreatInfo* pTarget, int nInHand);
 		const ThreatInfo*	ThreatOf(HOBJECT hObj) const;
 		bool					BlocksDisc(const ThreatInfo& t) const;

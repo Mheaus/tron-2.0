@@ -59,6 +59,7 @@ public:
 	bool	ShowsCorruption() const { return m_bCorruption; }
 	// The test bot reads the permission set (1 to 8) of a slot, or 0 for another item.
 	int		GetSlotPSet(int nSlot) const { return nSlot >= 0 && nSlot < ARCHIVEBIN_SLOTS && m_Rows[nSlot].bValid ? m_Rows[nSlot].nPSet : 0; }
+	float	GetSlotCost(int nSlot) const { return nSlot >= 0 && nSlot < ARCHIVEBIN_SLOTS && m_Rows[nSlot].bValid ? m_Rows[nSlot].fCost : 0.0f; }
 	bool	IsSlotWarned(int nSlot) const { return nSlot >= 0 && nSlot < ARCHIVEBIN_SLOTS && m_Rows[nSlot].bValid && m_Rows[nSlot].bWarn; }
 
 private:
