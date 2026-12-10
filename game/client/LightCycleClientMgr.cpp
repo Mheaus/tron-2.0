@@ -1251,8 +1251,13 @@ void CLightCycleClientMgr::UpdateLocalModel()
 {
 	if (!m_hLocalModel) return;
 
+	// Retail CLightCycleFX (CSHELL 0x1012c07c) draws a cycle at the player object point, with no offset.
+	// The model origin is the centre of its animation box, so the wheels touch the floor.
+	HOBJECT hObj = g_pPlayerMgr->GetMoveMgr()->GetObject();
+	if (!hObj) return;
 	LTRotation rRot(0.0f, g_pPlayerMgr->GetPlayerYaw(), 0.0f);
-	LTVector vPos = GetLocalFloorPoint();
+	LTVector vPos;
+	g_pLTClient->GetObjectPos(hObj, &vPos);
 	g_pLTClient->SetObjectPosAndRotation(m_hLocalModel, &vPos, &rRot);
 }
 
