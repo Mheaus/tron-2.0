@@ -2456,6 +2456,10 @@ void CTestBot::StartCommand(Command& cmd)
 	{
 		cmd.fTimeout = LTMAX(cmd.fTimeout, 900.0f);
 	}
+	else if (v == "holdout")
+	{
+		cmd.fTimeout = LTMAX(cmd.fTimeout, 180.0f);
+	}
 	else if (v == "newgame" || v == "continue")
 	{
 		cmd.fTimeout = LTMAX(cmd.fTimeout, 300.0f);
@@ -4138,6 +4142,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 	}
 	if (v == "fight") return UpdateFight(cmd, sResult);
 	if (v == "defend") return UpdateDefend(cmd, sResult);
+	if (v == "holdout") return UpdateHoldout(cmd, sResult);
 	if (v == "explore") return UpdateExplore(cmd, sResult);
 	if (v == "wait-for")
 	{
