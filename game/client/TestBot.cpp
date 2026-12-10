@@ -6501,11 +6501,16 @@ CTestBot::Status CTestBot::UpdateDefend(Command& cmd, std::string& sResult)
 	GetPlayerPos(vPos, vDims);
 	const float kPatchReach = 90.0f;
 	bool bPatchNear = FlatDist(vPos, d.vPatch) <= kPatchReach;
+	// A walk to the patch or back to the post has a time limit: the defence is at the post.
+	const float kBackTime = 8.0f;
+	const float kToPatchTime = 10.0f;
+	const float kAtPost = 24.0f;
 	if (d.nLeg == 2)
 	{
 		Mover::State eMove = UpdateMove(cmd.move);
 		if (eMove == Mover::kFailed) Log(cmd.sId, "info", "the walk back to the post fails, the player stays here: " + cmd.move.sNote);
-		else if (eMove != Mover::kArrived) return kRunning;
+		else if (fNow - d.fLegStart > kBackTime) Log(cmd.sId, "info", Format("the walk back to the post takes more than %.0f s, the player stays here, %.0f from the post", kBackTime, FlatDist(vPos, d.vPost)));
+		else if (eMove != Mover::kArrived && FlatDist(vPos, d.vPost) > kAtPost) return kRunning;
 		cmd.move.eState = Mover::kIdle;
 		d.nLeg = 0;
 	}
@@ -6523,16 +6528,18 @@ CTestBot::Status CTestBot::UpdateDefend(Command& cmd, std::string& sResult)
 			vStand.y = d.vPost.y;
 			StartMove(cmd.move, vStand, 24.0f, Mover::kGrid, false, true);
 			d.nLeg = 1;
+			d.fLegStart = fNow;
 			d.nPatchWalks++;
 		}
 		Mover::State eMove = UpdateMove(cmd.move);
-		if (eMove == Mover::kFailed)
+		if (eMove == Mover::kFailed || fNow - d.fLegStart > kToPatchTime)
 		{
 			// A failed walk does not stop the defence: back to the post, and no walk to the patch for 3 s.
-			Log(cmd.sId, "info", "the walk to the patch fails: " + cmd.move.sNote);
+			Log(cmd.sId, "info", "the walk to the patch fails: " + (eMove == Mover::kFailed ? cmd.move.sNote : Format("more than %.0f s", kToPatchTime)));
 			d.fNoPatchUntil = fNow + 3.0f;
 			StartMove(cmd.move, d.vPost, 16.0f, Mover::kGrid, false, true);
 			d.nLeg = 2;
+			d.fLegStart = fNow;
 			return kRunning;
 		}
 		if (eMove != Mover::kArrived) return kRunning;
@@ -6588,6 +6595,7 @@ CTestBot::Status CTestBot::UpdateDefend(Command& cmd, std::string& sResult)
 		{
 			StartMove(cmd.move, d.vPost, 16.0f, Mover::kGrid, false, true);
 			d.nLeg = 2;
+			d.fLegStart = fNow;
 			return kRunning;
 		}
 	}

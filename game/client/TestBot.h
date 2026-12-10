@@ -380,6 +380,7 @@ class CTestBot
 			std::string	sWorld;		// a change of the world ends the defence: the mission went on
 			int			nLeg;		// 0 at the post, 1 on the way to the patch, 2 on the way back
 			int			nPatchWalks;
+			float		fLegStart;
 			float		fFillPress;	// the activate key goes down at this time: the view is on the patch first
 			int			nFillTries;
 			bool		bFillRose;
