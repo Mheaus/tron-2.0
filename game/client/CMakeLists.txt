@@ -332,6 +332,7 @@ add_library(${PROJECT_NAME} SHARED
     TestBotLean.cpp
     TestBotCover.cpp
     TestBotDumpDetour.cpp
+    TestBotDuplicate.cpp
     TestBotBoss.cpp
     TestBotRide.cpp
     TestBotRideVia.cpp
