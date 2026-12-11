@@ -206,6 +206,29 @@ DamageType StringToDamageType(const char* pDTName)
 		}
 	}
 
+	return TronDamageTypeFromName(pDTName);
+}
+
+// Retail DAMAGETYPES.TXT names of the types 33 to 62.
+DamageType TronDamageTypeFromName(const char* pDTName)
+{
+	static const char* const s_aszTronNames[] =
+	{
+		"PROD", "CORRODE", "ENERGY CLAW", "KNUCKLESANDWICH", "DISC", "SEQUENCER",
+		"CLUSTER", "SUFFUSION", "LOL", "BALL", "BALLLAUNCHER", "DRUNKENDIMS", "BLASTER",
+		"PRANKSTERBIT", "CLUSTERSHARDAMMO", "ENEMYDISC", "CORRUPTICDIMS", "CLUSTERAUTOBURST",
+		"RIOTSHIELDAMMO", "OPTIMIZEREXPLOSION", "SWATBLOCKMELEEATTACK", "FINDERWEAPON",
+		"PRANKSTERBITIMPLODE", "POWERBLOCK", "BALLRADIUS", "BALLLAUNCHERRADIUS", "DRUNKENDIMSRADIUS",
+		"PLAYERONLY", "SUFFUSIONGIB", "TANK",
+	};
+	const int kFirstType = 33;
+	for (int i = 0; i < (int)(sizeof(s_aszTronNames) / sizeof(s_aszTronNames[0])); ++i)
+	{
+		if (stricmp(pDTName, s_aszTronNames[i]) == 0)
+		{
+			return (DamageType)(kFirstType + i);
+		}
+	}
 	return DT_INVALID;
 }
 

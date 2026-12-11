@@ -256,6 +256,8 @@ void VolumeBrush::ReadProp(ObjectCreateStruct *pStruct)
 		if (genProp.m_String[0])
 		{
 			m_eDamageType = StringToDamageType((const char*)genProp.m_String);
+			if (m_eDamageType == DT_INVALID)
+				g_pLTServer->CPrint("VolumeBrush %s: unknown damage type '%s'", GetObjectName(m_hObject), (const char*)genProp.m_String);
 		}
 	}
 
