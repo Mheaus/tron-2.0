@@ -185,7 +185,6 @@ CTestBot::Status CTestBot::TileLogCommand(Command& cmd, const std::vector<std::s
 			w.ahObject[i] = pReply->hObject;
 			if (w.abTarget[i])
 			{
-				w.avTarget[i % 2] = vPos;
 				if (bTargetLine) sTargets += WalkwayFormat(" %s (%.0f %.0f)", w.aNames[i].c_str(), vPos.x, vPos.z);
 			}
 			else if (w.anVisible[i] != (bVisible ? 1 : 0))
@@ -303,6 +302,7 @@ CTestBot::Status CTestBot::TileGateCommand(Command& cmd, const std::vector<std::
 		{
 			const std::string& s = a[i];
 			if (s == "targets" || s == "chain" || s == "tiles") { nPart = s == "targets" ? 1 : s == "chain" ? 2 : 3; continue; }
+			if (s == "log") { w.bLogAll = true; continue; }
 			if (i + 1 < a.size() && (s == "tspeed" || s == "margin" || s == "back" || s == "lag"))
 			{
 				float f = (float)atof(a[++i].c_str());
@@ -323,7 +323,9 @@ CTestBot::Status CTestBot::TileGateCommand(Command& cmd, const std::vector<std::
 				TileGate::Tile t;
 				float fA = 0.0f, fB = 0.0f;
 				size_t nAt = s.find('@');
-				if (nAt == std::string::npos || sscanf(s.c_str() + nAt + 1, "%f-%f", &fA, &fB) != 2)
+				float fTileMargin = 0.0f;
+				int nRead = nAt == std::string::npos ? 0 : sscanf(s.c_str() + nAt + 1, "%f-%f/%f", &fA, &fB, &fTileMargin);
+				if (nRead < 2)
 				{
 					sResult = "tilegate: a tile needs <name>@<a>-<b>: " + s;
 					return kFail;
@@ -331,6 +333,8 @@ CTestBot::Status CTestBot::TileGateCommand(Command& cmd, const std::vector<std::
 				t.sName = s.substr(0, nAt);
 				t.fArrive = fA;
 				t.fLeave = fB;
+				t.bMargin = nRead == 3;
+				t.fMargin = fTileMargin;
 				w.aTiles.push_back(t);
 			}
 		}
@@ -373,6 +377,8 @@ CTestBot::Status CTestBot::TileGateCommand(Command& cmd, const std::vector<std::
 				t.bSeen = true;
 				// A hidden reply after a steady visible time starts a hit: the flicker toggles for 0.8 s, then the tile hides.
 				if (!bVisible && (t.fHitAt < 0.0f || fNow - t.fHitAt > 2.0f) && t.bVisible) t.fHitAt = fNow;
+				if (w.bLogAll && t.bSeen && t.bVisible != bVisible)
+					Log(cmd.sId, "info", WalkwayFormat("tile %.2f %s %s", fNow, t.sName.c_str(), bVisible ? "visible" : "hidden"));
 				if (!bVisible) t.fLastHidden = fNow;
 				t.bVisible = bVisible;
 			}
@@ -393,6 +399,7 @@ CTestBot::Status CTestBot::TileGateCommand(Command& cmd, const std::vector<std::
 					w.afSeen[n] = fNow;
 				}
 				w.afArcNow[n] = fArc;
+				w.avTargetPos[n] = vPos;
 			}
 		}
 		nRequest = SendRequest("obj " + (i < nTiles ? w.aTiles[i].sName : w.aTargets[i - nTiles]));
@@ -400,7 +407,20 @@ CTestBot::Status CTestBot::TileGateCommand(Command& cmd, const std::vector<std::
 	for (size_t i = 0; i < nTiles; ++i)
 		if (!w.aTiles[i].bSeen) return kRunning;
 	if (w.anDir[0] == 0 || w.anDir[1] == 0) return kRunning;
+	if (!w.bLogged)
+	{
+		w.bLogged = true;
+		std::string sTiles;
+		for (size_t i = 0; i < nTiles; ++i) sTiles += WalkwayFormat(" %s arc %.0f half %.0f;", w.aTiles[i].sName.c_str(), w.aTiles[i].fArc, w.aTiles[i].fHalf);
+		Log(cmd.sId, "info", "tiles on the chain:" + sTiles);
+	}
 
+	if (w.bLogAll && fNow - w.fLastLog >= 0.5f)
+	{
+		w.fLastLog = fNow;
+		Log(cmd.sId, "info", WalkwayFormat("targets %.2f %s (%.0f %.0f) %s (%.0f %.0f)", fNow, w.aTargets[0].c_str(), w.avTargetPos[0].x, w.avTargetPos[0].z,
+			w.aTargets[1].c_str(), w.avTargetPos[1].x, w.avTargetPos[1].z));
+	}
 	std::string sWhy;
 	for (size_t i = 0; i < nTiles && sWhy.empty(); ++i)
 	{
@@ -418,7 +438,7 @@ CTestBot::Status CTestBot::TileGateCommand(Command& cmd, const std::vector<std::
 			for (float s = -w.fLag; s <= t.fLeave - 0.8f + 0.001f; s += 0.1f)
 			{
 				float fArc = ChainAt(w.afArcNow[n], w.anDir[n], w.fSpeed, s, s_Chain.fLength);
-				if (fabsf(fArc - t.fArc) < t.fHalf + w.fMargin)
+				if (fabsf(fArc - t.fArc) < t.fHalf + (t.bMargin ? t.fMargin : w.fMargin))
 				{
 					sWhy = WalkwayFormat("%s comes on %s in %.1f s", w.aTargets[n].c_str(), t.sName.c_str(), s);
 					break;

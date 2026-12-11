@@ -588,7 +588,6 @@ class CTestBot
 			std::vector<int>		anVisible;
 			std::vector<HOBJECT>	ahObject;
 			std::vector<LTVector>	aFloor;
-			LTVector	avTarget[2];
 			float		fUntil = 0.0f, fLastTargets = -1.0f;
 			bool		bFloorDone = false;
 		};
@@ -601,6 +600,8 @@ class CTestBot
 				float		fArrive = 0.0f, fLeave = 0.0f, fArc = 0.0f, fHalf = 256.0f;
 				float		fHitAt = -1.0f, fLastHidden = -100.0f;
 				bool		bVisible = false, bSeen = false;
+				bool		bMargin = false;
+				float		fMargin = 0.0f;
 				uint32		nRequest = 0;
 			};
 			std::vector<Tile>	aTiles;
@@ -608,6 +609,10 @@ class CTestBot
 			uint32		anTargetRequest[2] = { 0, 0 };
 			float		afArc[2] = { 0.0f, 0.0f }, afArcNow[2] = { 0.0f, 0.0f }, afSeen[2] = { -1.0f, -1.0f };
 			int			anDir[2] = { 0, 0 };
+			bool		bLogged = false;
+			bool		bLogAll = false;
+			float		fLastLog = -1.0f;
+			LTVector	avTargetPos[2];
 			float		fSpeed = 220.0f, fMargin = 50.0f, fBack = 10.5f, fLag = 0.7f;
 		};
 		TileGate	m_TileGate;
