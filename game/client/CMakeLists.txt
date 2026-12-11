@@ -336,6 +336,7 @@ add_library(${PROJECT_NAME} SHARED
     TestBotHoldout.cpp
     TestBotFightKeep.cpp
     TestBotFocus.cpp
+    TestBotUndying.cpp
     SpectatorObjectFX.cpp
     LightCyclePlanner.cpp
     ../shared/CircuitButeMgr.cpp
