@@ -254,6 +254,8 @@ TestBotNav::Search::Result TestBotNav::Search::Impl::Step(int nBudget)
 					if (bJump && Ray(LTVector(cx, cur.y + kChest, cz), LTVector(cx, cur.y + LTMAX(dy, 0.0f) + 24.0f + kHeadRoom, cz), LTNULL)) break;
 					float fCost = kCell * k * fStepLen * (bGap ? 1.6f : 1.0f) + (bJump ? kJumpCost : 0.0f) + (dy < -64.0f ? 32.0f : 0.0f);
 					if (TestBotNav::IsHazard(tx, fFloor, tz, true)) fCost += kHazardCost;
+					// A teleport pad sends the player away: the grid crosses it only for a goal on the pad.
+					else if (TestBotNav::PadAt(tx, fFloor, tz) && !TestBotNav::PadAt(vTo.x, vTo.y, vTo.z)) fCost += kHazardCost;
 					// A jump up lands with the whole player box on the top: a narrow top (a low wall, a rail) is jumped over.
 					// The cell centre can miss the middle of a top that is wide enough (a block of 50 in m02-04): the landing
 					// moves to the middle of the top, within the cell.

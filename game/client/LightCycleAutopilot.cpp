@@ -53,6 +53,7 @@ CLightCycleAutopilot::CLightCycleAutopilot()
 	m_bRidersDownDone = false;
 	m_fLastTurnTime = -1.0f;
 	m_fNextWanderTime = -1.0f;
+	m_bArenaNext = false;
 }
 
 namespace
@@ -60,6 +61,7 @@ namespace
 	std::string s_sBotRoute;
 	bool s_bBotRide = false;
 	bool s_bBotFight = false;
+	bool s_bRebuildArena = false;
 	int s_nBotRoute = 0;
 }
 
@@ -85,6 +87,11 @@ void CLightCycleAutopilot::SetBotFight(bool bOn)
 	s_bBotFight = bOn;
 }
 
+void CLightCycleAutopilot::RebuildArena()
+{
+	s_bRebuildArena = true;
+}
+
 const char* CLightCycleAutopilot::GetRouteFile()
 {
 	return s_sBotRoute.empty() ? getenv("LT_LC_ROUTE") : s_sBotRoute.c_str();
@@ -95,6 +102,8 @@ void CLightCycleAutopilot::Reset()
 	m_fLastTurnTime = -1.0f;
 	m_fNextWanderTime = -1.0f;
 	m_Arena.Reset();
+	m_ArenaNext.Reset();
+	m_bArenaNext = false;
 	if (!IsEnabled()) return;
 	// A new ride (a race or a retry) has its exit locked again: the test sets the goal after the unlock.
 	g_pLTClient->RunConsoleString("LTAutopilotGoal \"\"");
@@ -137,6 +146,24 @@ void CLightCycleAutopilot::Update(CLightCycleClientMgr& cycleMgr)
 
 	if (s_bBotFight && m_nLeg < 0)
 	{
+		if (s_bRebuildArena)
+		{
+			s_bRebuildArena = false;
+			m_ArenaNext.Reset();
+			m_bArenaNext = true;
+		}
+		if (m_bArenaNext)
+		{
+			int nNextTurn = 0;
+			std::string sNextWhy;
+			if (m_ArenaNext.Update(cycleMgr, false, 1.0f, kMinTurnGap, nNextTurn, sNextWhy))
+			{
+				std::swap(m_Arena, m_ArenaNext);
+				m_ArenaNext.Reset();
+				m_bArenaNext = false;
+				g_pLTClient->CPrint("LTCYCLE arena: the new grid steers now");
+			}
+		}
 		int nTurn = 0;
 		std::string sWhy;
 		const float fTurnWait = m_fLastTurnTime < 0.0f ? 0.0f : LTMAX(kMinTurnGap - (fNow - m_fLastTurnTime), 0.0f);

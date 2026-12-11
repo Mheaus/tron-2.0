@@ -3030,13 +3030,19 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 	{
 		// press <command name or id> [seconds]; move forward|back|left|right <seconds>
 		// Several commands at once: "press forward+jump 0.6" is a running jump.
+		// "jump@0.3" holds jump from 0.3 s on: a run-up before the jump.
 		std::vector<int> aCommands;
+		std::vector<float> aDelays;
 		std::string sNames = a.empty() ? "" : a[0];
 		for (size_t nStart = 0; nStart <= sNames.size();)
 		{
 			size_t nEnd = sNames.find('+', nStart);
 			if (nEnd == std::string::npos) nEnd = sNames.size();
-			int n = FindCommand(sNames.substr(nStart, nEnd - nStart));
+			std::string sName = sNames.substr(nStart, nEnd - nStart);
+			size_t nAt = sName.find('@');
+			aDelays.push_back(nAt == std::string::npos ? 0.0f : (float)atof(sName.c_str() + nAt + 1));
+			if (nAt != std::string::npos) sName.resize(nAt);
+			int n = FindCommand(sName);
 			if (n < 0 || n >= kMaxCommands)
 			{
 				sResult = "unknown command name " + sNames.substr(nStart, nEnd - nStart);
@@ -3086,7 +3092,8 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			return kOk;
 		}
 		cmd.nStage = 1;
-		for (size_t i = 0; i < aCommands.size(); ++i) Hold(aCommands[i]);
+		for (size_t i = 0; i < aCommands.size(); ++i)
+			if (fElapsed >= aDelays[i]) Hold(aCommands[i]);
 		if (v == "move" && (!m_bRun || !g_pPlayerMgr->GetMoveMgr()->RunLock())) Hold(COMMAND_ID_RUN);
 		return kRunning;
 	}
@@ -4595,7 +4602,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 	}
 	if (v == "ride")
 	{
-		// ride [fight] [goal <x> <z> ...] [for <s>] [after <text>]: the autopilot rides the next race (or this one) without a route.
+		// ride [fight] [goal <x> <z> ...] [for <s>] [after <text>] [until <text>]: the autopilot rides the next race (or this one) without a route.
 		// After a level message with the text (at once without "after"), it rides to the goal points.
 		// fight: the fight mode of the autopilot (CLightCycleArena); the bot gives it the race end triggers near the cycle.
 		// With "for", the ride ends well after <s> game seconds on the cycle (a sandbox has no race end).
@@ -4605,18 +4612,25 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			std::string sGoal, sAfter;
 			cmd.fValue = 0.0f;
 			cmd.fRiseTime = 0.0f;
-			bool bGoal = false, bAfter = false;
+			bool bGoal = false, bAfter = false, bUntil = false, bVia = false, bRebuild = false;
+			std::vector<float> aVia;
 			for (size_t i = 0; i < a.size(); ++i)
 			{
+				if (Lower(a[i]) == "until") { bUntil = true; continue; }
+				if (bUntil) { cmd.sClass += (cmd.sClass.empty() ? "" : " ") + a[i]; continue; }
 				if (!bAfter && Lower(a[i]) == "for" && i + 1 < a.size())
 				{
 					cmd.fValue = (float)atof(a[++i].c_str());
 					bGoal = false;
+					bVia = false;
 					continue;
 				}
 				if (!bAfter && !bGoal && Lower(a[i]) == "fight") cmd.nValue = 1;
-				else if (!bAfter && Lower(a[i]) == "goal") bGoal = true;
-				else if (Lower(a[i]) == "after") bAfter = true;
+				else if (!bAfter && !bGoal && Lower(a[i]) == "rebuild") bRebuild = true;
+				else if (!bAfter && !bGoal && Lower(a[i]) == "via") bVia = true;
+				else if (!bAfter && Lower(a[i]) == "goal") { bGoal = true; bVia = false; }
+				else if (Lower(a[i]) == "after") { bAfter = true; bVia = false; }
+				else if (bVia) aVia.push_back((float)atof(a[i].c_str()));
 				else if (bAfter) sAfter += (sAfter.empty() ? "" : " ") + a[i];
 				else if (bGoal) sGoal += (sGoal.empty() ? "" : " ") + a[i];
 			}
@@ -4625,6 +4639,10 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			cmd.bTarget = sGoal.empty();
 			CLightCycleAutopilot::SetBotRide(true);
 			CLightCycleAutopilot::SetBotFight(cmd.nValue == 1);
+			cmd.aVia.clear();
+			for (size_t i = 0; i + 1 < aVia.size(); i += 2) cmd.aVia.push_back(LTVector(aVia[i], 0.0f, aVia[i + 1]));
+			RideViaGoal(cmd);
+			if (bRebuild && cycles.IsLocalRiding()) CLightCycleAutopilot::RebuildArena();
 			cmd.nStage = cycles.IsLocalRiding() ? 2 : 1;
 			cmd.fStageTime = fNow;
 			return kRunning;
@@ -4654,6 +4672,16 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			}
 		}
 		const float fRidden = fNow - cmd.fStageTime;
+		if (cycles.IsLocalRiding() && !cycles.IsLocalCrashed() && RideViaReached(cmd, cycles.GetLocalFloorPoint()))
+		{
+			sResult = Format("via: the last point after %.0f s on the cycle", fRidden);
+			return kOk;
+		}
+		if (RideUntilSeen(cmd) && cycles.IsLocalRiding() && !cycles.IsLocalCrashed())
+		{
+			sResult = Format("until: %s after %.0f s on the cycle", cmd.sClass.c_str(), fRidden);
+			return kOk;
+		}
 		if (cmd.nValue == 1 && cycles.IsLocalRiding())
 		{
 			const Reply* pReply = cmd.nRequest ? GetReply(cmd.nRequest) : LTNULL;
@@ -4683,7 +4711,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 						cmd.sSeen += "[" + sKey + "]";
 					}
 				}
-				CLightCycleArena::SetGoals(aGoals);
+				if (!RideViaGoal(cmd)) CLightCycleArena::SetGoals(aGoals);
 				cmd.nRequest = 0;
 			}
 			if (!cmd.nRequest && fNow - cmd.fRiseTime >= 1.0f)

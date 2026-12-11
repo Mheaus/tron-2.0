@@ -982,7 +982,12 @@ bool CLightCycleArena::Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, floa
 		GoalCells(*pGoal, m_aGoalCells);
 		g_pLTClient->CPrint("LTCYCLE arena: goal %s (%s), %u cells", m_sGoal.c_str(), pGoal->bLocked ? "locked, the riders are down" : "unlocked", (unsigned)m_aGoalCells.size());
 	}
-	if (!pGoal) m_sGoal.clear();
+	if (!pGoal && !m_sGoal.empty())
+	{
+		m_sGoal.clear();
+		m_aGoalCells.clear();
+		g_pLTClient->CPrint("LTCYCLE arena: no goal");
+	}
 
 	const uint8 nPowerup = cycleMgr.GetLocalPowerup();
 	if (nPowerup != m_nLastPowerup)
@@ -1197,7 +1202,8 @@ bool CLightCycleArena::Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, floa
 	else if (bGoalMode) szWhy = "the shortest free way to the goal";
 	else szWhy = "the most own cells";
 
-	SearchResult search;
+	// The goal mode and the hunt do not run the look-ahead: the powerup rules then read a zero result.
+	SearchResult search = SearchResult();
 	search.bDone = false;
 	bool bSearchForce = false;
 	if (!bGoalMode && !m_bHunt)

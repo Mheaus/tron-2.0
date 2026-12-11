@@ -2667,6 +2667,7 @@ bool CAI::HandleCommand(const CParsedMsg &cMsg)
 {
 	static CParsedMsg::CToken s_cTok_Gravity("GRAVITY");
 	static CParsedMsg::CToken s_cTok_Senses("SENSES");
+	static CParsedMsg::CToken s_cTok_SetOnlyDamageByPlayer("SETONLYDAMAGEBYPLAYER");
 	static CParsedMsg::CToken s_cTok_AlwaysActivate("ALWAYSACTIVATE");
 	static CParsedMsg::CToken s_cTok_CanTalk("CANTALK");
 	static CParsedMsg::CToken s_cTok_AskIcon("ASKICON");
@@ -2741,6 +2742,15 @@ bool CAI::HandleCommand(const CParsedMsg &cMsg)
 		// Turn on/off senses.
 
 		m_bSensesOn = IsTrueChar(*cMsg.GetArg(1));
+		return true;
+	}
+	if ( cMsg.GetArg(0) == s_cTok_SetOnlyDamageByPlayer )
+	{
+		// Retail 0x1016c6df: without an argument, or with one that is not true, the flag is false.
+		if ( GetDestructible() )
+		{
+			GetDestructible()->SetOnlyDamagedByPlayer( cMsg.GetArgCount() > 1 && IsTrueChar( *cMsg.GetArg(1) ) );
+		}
 		return true;
 	}
 	if ( cMsg.GetArg(0) == s_cTok_AlwaysActivate )

@@ -150,6 +150,7 @@ class CTestBot
 			size_t		nMsgSeen;
 			std::vector<float>	aClauseTimes;	// wait-for enemy: the last time that each clause was true
 			std::string	sSeen;		// ride fight: the race end candidates that the log shows already
+			std::vector<LTVector>	aVia;	// ride fight via: the waypoints still ahead
 			std::vector<TestBotPose::Pose>	aPoses;	// use: the activation poses, best first
 			std::vector<LTVector>	aTriedPoses;	// use: the feet of the poses that failed
 			int			nPose;		// use: the pose of the walk; -1 without a pose plan, -2 before the plan
@@ -503,6 +504,10 @@ class CTestBot
 		bool	FocusAllows(const ThreatInfo* pThreat) const;
 		LTVector	LeanedEye(const LTVector& vEye, const LTVector& vToward, int nLean) const;
 		Status	LeanProbe(Command& cmd, const std::vector<std::string>& a, std::string& sResult);
+		// The light cycle rides of a level that is one long ride (TestBotRide.cpp).
+		bool	RideUntilSeen(Command& cmd);
+		bool	RideViaGoal(Command& cmd);
+		bool	RideViaReached(Command& cmd, const LTVector& vCycle);
 		// The Finder wall rule and the walk into a group (TestBotCover.cpp).
 		void	NoteFinderWallMiss(const LTVector& vImpact);
 		bool	FinderWalled(const std::string& sId, const Finder& fi, const LTVector& vPos);

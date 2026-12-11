@@ -331,6 +331,8 @@ add_library(${PROJECT_NAME} SHARED
     TestBotOutrun.cpp
     TestBotLean.cpp
     TestBotCover.cpp
+    TestBotRide.cpp
+    TestBotRideVia.cpp
     TestBotHoldout.cpp
     TestBotFightKeep.cpp
     TestBotFocus.cpp
