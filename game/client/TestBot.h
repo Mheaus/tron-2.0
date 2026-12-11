@@ -419,6 +419,8 @@ class CTestBot
 			std::string	sHealthLast;
 			bool		bSawEnemy;
 			bool		bClear;		// the last health reply has no enemy, after one with an enemy
+			bool		bHealthSeen;	// a health reply came
+			float		fLastTarget;
 			int			nLeg;		// 0 at the post, 1 on the way to the patch, 2 on the way back
 			int			nPatchWalks;
 			float		fLegStart;

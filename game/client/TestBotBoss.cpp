@@ -176,6 +176,7 @@ void CTestBot::LogDefendHealth(Command& cmd)
 		}
 		if (nEnemies > 0) d.bSawEnemy = true;
 		d.bClear = d.bSawEnemy && nEnemies == 0;
+		d.bHealthSeen = true;
 		if (sHealth != d.sHealthLast)
 		{
 			Log(cmd.sId, "info", BossFormat("defend %.0f s: player health %u, enemies:%s", Now() - cmd.fStart, g_pPlayerStats->GetHealth(), sHealth.c_str()));
@@ -203,6 +204,22 @@ CTestBot::Status CTestBot::DefendExtras(Command& cmd, Status eDefend, std::strin
 	if (eDefend != kRunning) return eDefend;
 	LogDefendHealth(cmd);
 	DefendLean(cmd);
+	if (bUntilClear && d.bHealthSeen && !d.bSawEnemy)
+	{
+		sResult = "no enemy at the start";
+		return kOk;
+	}
+	float fNoTarget = -1.0f;
+	for (size_t i = 0; i + 1 < cmd.aArgs.size(); ++i)
+	{
+		if (strcasecmp(cmd.aArgs[i].c_str(), "notarget") == 0) fNoTarget = (float)atof(cmd.aArgs[i + 1].c_str());
+	}
+	if (d.hTarget) d.fLastTarget = Now();
+	if (fNoTarget > 0.0f && Now() - LTMAX(cmd.fStart, d.fLastTarget) > fNoTarget)
+	{
+		sResult = BossFormat("no target for %.0f s: %d targets, %d shots", fNoTarget, d.nTargets, d.nShots);
+		return kFail;
+	}
 	if (!bUntilClear || !d.bClear) return kRunning;
 	sResult = BossFormat("no enemy left after %.0f s: %d targets, %d shots, %d refills", Now() - cmd.fStart, d.nTargets, d.nShots, d.nRefills);
 	return kOk;
@@ -254,6 +271,13 @@ CTestBot::Status CTestBot::Cross(Command& cmd, const std::vector<std::string>& a
 			char szName[128];
 			LTVector v;
 			if (sscanf(sLine.c_str(), "E %127s %f %f %f", szName, &v.x, &v.y, &v.z) == 4) aEnemies.push_back(v);
+		}
+		bool bIfEnemy = false;
+		for (size_t i = 3; i < a.size(); ++i) bIfEnemy = bIfEnemy || strcasecmp(a[i].c_str(), "ifenemy") == 0;
+		if (bIfEnemy && aEnemies.empty())
+		{
+			sResult = "no enemy: no walk";
+			return kOk;
 		}
 		cmd.vTarget = LTVector((float)atof(a[0].c_str()), (float)atof(a[1].c_str()), (float)atof(a[2].c_str()));
 		cmd.fValue = 24.0f;
