@@ -1197,7 +1197,8 @@ bool CLightCycleArena::Update(CLightCycleClientMgr& cycleMgr, bool bTurnOk, floa
 	else if (bGoalMode) szWhy = "the shortest free way to the goal";
 	else szWhy = "the most own cells";
 
-	SearchResult search;
+	// The goal mode and the hunt do not run the look-ahead: the powerup rules then read a zero result.
+	SearchResult search = SearchResult();
 	search.bDone = false;
 	bool bSearchForce = false;
 	if (!bGoalMode && !m_bHunt)
