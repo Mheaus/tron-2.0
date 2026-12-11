@@ -54,9 +54,12 @@ namespace
 void CTestBot::ParseHogOption(const std::vector<std::string>& a)
 {
 	m_Fight.bNoHog = false;
+	m_Fight.fHogVectorFrom = kHogVectorFrom;
 	for (size_t i = 0; i < a.size(); ++i)
 	{
 		if (HogLower(a[i], "nohog") && a[i].size() == 5) m_Fight.bNoHog = true;
+		// hogvector <d>: the vector weapon from this distance (m05-01: a hog spawns about 600 from the post).
+		if (HogLower(a[i], "hogvector") && a[i].size() == 9 && i + 1 < a.size()) m_Fight.fHogVectorFrom = (float)atof(a[++i].c_str());
 	}
 }
 
@@ -76,7 +79,7 @@ bool CTestBot::HogShooterNear(bool bFar)
 	for (size_t i = 0; i < m_Fight.aEnemies.size(); ++i)
 	{
 		const ThreatInfo& e = m_Fight.aEnemies[i];
-		if (e.bCanShoot && e.fDist <= kHogNear && (!bFar || e.fDist > kHogVectorFrom) && IsHog(e)) return true;
+		if (e.bCanShoot && e.fDist <= kHogNear && (!bFar || e.fDist > m_Fight.fHogVectorFrom) && IsHog(e)) return true;
 	}
 	return false;
 }
@@ -92,7 +95,7 @@ int CTestBot::HogFightWeapon(const std::string& sId, const ThreatInfo* pTarget, 
 		if (nKeep >= 0) m_Fight.bShieldWeapon = true;
 		return nKeep;
 	}
-	if (fDist < kHogVectorFrom && !m_Fight.bHogWeapon) return -1;
+	if (fDist < m_Fight.fHogVectorFrom && !m_Fight.bHogWeapon) return -1;
 	int nWeapon = HogChooseVector(fDist);
 	std::string sKey = "hog " + pTarget->sName + (nWeapon >= 0 ? " vector" : " none");
 	if (!m_Fight.mapLogged[sKey])
@@ -120,7 +123,7 @@ float CTestBot::HogTargetFactor(const ThreatInfo& t)
 bool CTestBot::HogNoVector()
 {
 	if (m_Fight.bNoHog || !HasHitscanWeapon()) return false;
-	return HogChooseVector(kHogVectorFrom) < 0;
+	return HogChooseVector(m_Fight.fHogVectorFrom) < 0;
 }
 
 bool CTestBot::HogWantsCover(const std::string& sId)
