@@ -499,6 +499,8 @@ class CTestBot
 		std::string	LeanCounts() const;
 		LTVector	LeanedEye(const LTVector& vEye, const LTVector& vToward, int nLean) const;
 		Status	LeanProbe(Command& cmd, const std::vector<std::string>& a, std::string& sResult);
+		// The light cycle rides of a level that is one long ride (TestBotRide.cpp).
+		bool	RideUntilSeen(Command& cmd);
 		// The Finder wall rule and the walk into a group (TestBotCover.cpp).
 		void	NoteFinderWallMiss(const LTVector& vImpact);
 		bool	FinderWalled(const std::string& sId, const Finder& fi, const LTVector& vPos);

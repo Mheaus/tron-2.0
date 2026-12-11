@@ -4590,7 +4590,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 	}
 	if (v == "ride")
 	{
-		// ride [fight] [goal <x> <z> ...] [for <s>] [after <text>]: the autopilot rides the next race (or this one) without a route.
+		// ride [fight] [goal <x> <z> ...] [for <s>] [after <text>] [until <text>]: the autopilot rides the next race (or this one) without a route.
 		// After a level message with the text (at once without "after"), it rides to the goal points.
 		// fight: the fight mode of the autopilot (CLightCycleArena); the bot gives it the race end triggers near the cycle.
 		// With "for", the ride ends well after <s> game seconds on the cycle (a sandbox has no race end).
@@ -4600,9 +4600,11 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			std::string sGoal, sAfter;
 			cmd.fValue = 0.0f;
 			cmd.fRiseTime = 0.0f;
-			bool bGoal = false, bAfter = false;
+			bool bGoal = false, bAfter = false, bUntil = false;
 			for (size_t i = 0; i < a.size(); ++i)
 			{
+				if (Lower(a[i]) == "until") { bUntil = true; continue; }
+				if (bUntil) { cmd.sClass += (cmd.sClass.empty() ? "" : " ") + a[i]; continue; }
 				if (!bAfter && Lower(a[i]) == "for" && i + 1 < a.size())
 				{
 					cmd.fValue = (float)atof(a[++i].c_str());
@@ -4649,6 +4651,11 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			}
 		}
 		const float fRidden = fNow - cmd.fStageTime;
+		if (RideUntilSeen(cmd) && cycles.IsLocalRiding() && !cycles.IsLocalCrashed())
+		{
+			sResult = Format("until: %s after %.0f s on the cycle", cmd.sClass.c_str(), fRidden);
+			return kOk;
+		}
 		if (cmd.nValue == 1 && cycles.IsLocalRiding())
 		{
 			const Reply* pReply = cmd.nRequest ? GetReply(cmd.nRequest) : LTNULL;
