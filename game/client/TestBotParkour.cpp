@@ -20,6 +20,7 @@ namespace
 	const float kHopStillMax	= 1.5f;
 	const float kHopRiseMargin	= 4.0f;
 	const float kHopDownRadius	= 8.0f;		// the walk to a lower block: with a wider radius, the walk ends with the box still on the edge above
+	const float kHopLevelRise	= 24.0f;	// a hop with a rise in this range walks: a running jump flies over a block of 64 (m02-02 cube H)
 
 	std::string HopText(const char* szFormat, ...)
 	{
@@ -114,8 +115,10 @@ CTestBot::Status CTestBot::UpdateHop(Command& cmd, std::string& sResult)
 		if ((bOnGround && vVel.Mag() < kHopStill) || fNow - h.fStillSince > kHopStillMax)
 		{
 			h.fStillSince = -1.0f;
-			StartMove(cmd.move, vPoint, vPoint.y < fFeet - kHopLandHeight ? LTMIN(h.fRadius, kHopDownRadius) : h.fRadius, Mover::kStraight, false, true);
-			Log(cmd.sId, "info", HopText("hop %u of %u to (%.0f %.0f %.0f), speed %.0f at the start", (unsigned)h.nNext + 1, (unsigned)h.aPoints.size(), vPoint.x, vPoint.y, vPoint.z, vVel.Mag()));
+			const float fRise = vPoint.y - fFeet;
+			const bool bLevel = fabsf(fRise) <= kHopLevelRise;
+			StartMove(cmd.move, vPoint, fRise < -kHopLandHeight ? LTMIN(h.fRadius, kHopDownRadius) : h.fRadius, Mover::kStraight, bLevel, true);
+			Log(cmd.sId, "info", HopText("hop %u of %u to (%.0f %.0f %.0f), rise %.0f, speed %.0f at the start%s", (unsigned)h.nNext + 1, (unsigned)h.aPoints.size(), vPoint.x, vPoint.y, vPoint.z, fRise, vVel.Mag(), bLevel ? ", a walk" : ""));
 		}
 		return kRunning;
 	}
