@@ -18,6 +18,7 @@ namespace TestBotAIPath
 		bool		bFloorGoal;	// vTo is a floor point, not the centre of an object
 		float		fClimb;		// the highest ledge that a jump reaches
 		float		fGap;		// the longest gap that a jump crosses
+		float		fDrop;		// the deepest jump down that the player survives
 		std::vector<std::string>	aExclude;	// links "<volume>><volume>" that the player box cannot pass
 	};
 

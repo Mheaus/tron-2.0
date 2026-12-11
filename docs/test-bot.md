@@ -215,6 +215,8 @@ frames: p50, p99, max, <k> over 1.2 ms`; `percept` gives it too).
   volume is near (after a fall beside a ledge, the ledge volume was the start). The dry run adds a jump where the box
   ends under a point by more than a step and less than 200 (a ledge beside the point), or blocks the leg if the ledge is
   higher than the climb. A jump that failed twice, or a jump up higher than the climb from its take-off, excludes its link.
+  The server also refuses a path with a jump down deeper than the fall that leaves the player more than 10 health
+  (the fall damage curve of `CMoveMgr::HandleFallLand` at the health of the request): in m09-01 a drop of 480 did 225.
 - **Ledges.** With `speed run`, the walk does not run within 96 units of a turn of more than 30 degrees where the map has
   a drop of more than 40 within 40 units, except before a jump (`walk, not run, at (...): a drop of <n> beside the way`).
   On a straight way it runs: a walk makes the player an easy target. A point over a step is reached only on the

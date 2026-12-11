@@ -170,6 +170,11 @@ namespace
 					sWhy = "a jump up of " + LinkName(pCur, pNext) + " is higher than the climb";
 					return false;
 				}
+				if (Bottom(pPrev) - Bottom(pNext) > req.fDrop)
+				{
+					sWhy = "a jump down of " + LinkName(pCur, pNext) + " is deeper than the player survives";
+					return false;
+				}
 			}
 			else if ((pPrev && Bottom(pPrev) != Bottom(pCur)) || Bottom(pNext) != Bottom(pCur))
 			{
