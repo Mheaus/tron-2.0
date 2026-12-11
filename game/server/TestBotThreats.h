@@ -43,6 +43,8 @@ namespace TestBotThreats
 	void		UpdateTally(CPlayerObj* pPlayer);
 	// CCharacter::StartDeath calls it. A dead IC derezzes and can leave the AI list before a tally sample sees it dead.
 	void		NoteDeath(HOBJECT hCharacter);
+	// Finder::HandleDestroy calls it. A destroyed Finder leaves the world before a tally sample reads its death count.
+	void		NoteFinderDeath(HOBJECT hFinder, uint32 nDeaths);
 	std::string	DescribeTally();
 	// The bot saves and loads the tally with each save slot, so that a count goes on after a load in the same game.
 	// The snapshots stay in memory: a save of an earlier game has none.

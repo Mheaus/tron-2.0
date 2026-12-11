@@ -8,6 +8,8 @@
 #include "ParsedMsg.h"
 #include "ServerUtilities.h"
 #include "AIStimulusMgr.h"
+#include "TestBotServer.h"
+#include "TestBotThreats.h"
 #include "AIUtils.h"
 #include "AISenseRecorderAbstract.h"
 #include "WeaponFireInfo.h"
@@ -772,6 +774,7 @@ uint32 Finder::ObjectMessageFn(HOBJECT hSender, ILTMessage_Read *pMsg)
 void Finder::HandleDestroy(HOBJECT hDamager)
 {
 	++m_nDeaths;
+	if (TestBotServer::IsEnabled()) TestBotThreats::NoteFinderDeath(m_hObject, m_nDeaths);
 	g_pLTServer->CPrint("Finder %s: destroyed%s.", GetObjectName(m_hObject), m_bFakeDeath ? " (fake death)" : "");
 	RunCommand(m_sDeathCommand);
 

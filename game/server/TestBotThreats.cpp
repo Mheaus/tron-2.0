@@ -675,6 +675,11 @@ void TestBotThreats::NoteDeath(HOBJECT hCharacter)
 	GetTally().setDied.insert(hCharacter);
 }
 
+void TestBotThreats::NoteFinderDeath(HOBJECT hFinder, uint32 nDeaths)
+{
+	GetTally().mapFinderDeaths[NameOf(hFinder)] = nDeaths;
+}
+
 void TestBotThreats::UpdateTally(CPlayerObj* pPlayer)
 {
 	Tally& t = GetTally();
