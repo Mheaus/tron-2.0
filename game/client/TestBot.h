@@ -581,6 +581,9 @@ class CTestBot
 		};
 		TileWait	m_TileWait;
 		Status	TileWaitCommand(Command& cmd, const std::vector<std::string>& a, std::string& sResult);
+		Status	WaitForPhase(Command& cmd, const std::vector<std::string>& a, std::string& sResult);
+		Status	WaitForMeet(Command& cmd, const std::vector<std::string>& a, std::string& sResult);
+		Status	HopCommand(Command& cmd, const std::vector<std::string>& a, std::string& sResult);
 		LTVector	LeanedEye(const LTVector& vEye, const LTVector& vToward, int nLean) const;
 		Status	LeanProbe(Command& cmd, const std::vector<std::string>& a, std::string& sResult);
 		// The light cycle rides of a level that is one long ride (TestBotRide.cpp).
