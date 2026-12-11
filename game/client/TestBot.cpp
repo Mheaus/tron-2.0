@@ -446,6 +446,7 @@ void CTestBot::Update()
 			Status eFight = kOk;
 			if (OutrunStopsFight()) sFight = OutrunText();
 			else eFight = UpdateFight(m_GuardCmd, sFight);
+			if (eFight == kRunning && GuardFightUseless(sFight)) eFight = kOk;
 			// A fight that lands no hit while the damager still hurts the player ends in a retreat, before the low health limit.
 			if (eFight == kRunning && !m_sGuardDamager.empty() && m_Fight.nHits == 0 && Now() - m_GuardCmd.fStart > 4.0f && Now() - m_fLastHurt < 1.0f)
 			{

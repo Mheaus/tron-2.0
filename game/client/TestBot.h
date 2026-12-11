@@ -722,6 +722,8 @@ class CTestBot
 		bool	EnergyItemNear(const std::string& sThreats, std::string& sItem, float& fDist) const;
 		bool	IsWalking() const;
 		bool	UnarmedNearGoal();
+		bool	GuardFightUseless(std::string& sResult);
+		float		m_fUselessUntil = -100.0f;
 		bool	NoFightUnarmed(const std::string& sShooter, const std::string& sDamager);
 		void	StartEnergyDetour(const std::string& sItem, float fDist, const std::string& sWhy);
 		void	UpdateEnergyKeep();

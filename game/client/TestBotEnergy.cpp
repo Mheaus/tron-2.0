@@ -30,6 +30,8 @@ namespace
 	const float kLowFraction		= 0.5f;		// a detour without a hit fills the energy under this part of the maximum
 	const float kUnarmedGoalNear	= 1500.0f;	// an unarmed walk with this much left goes on under fire, no retreat
 	const float kUnarmedWalkFar		= 2000.0f;	// an unarmed walk under fire takes an energy detour only if it has more left
+	const float kUselessFight		= 8.0f;		// a guard fight with no damage dealt for this time, under hits, ends
+	const float kUselessPause		= 15.0f;	// then the hits on a walk start no fight for this time
 
 	std::string Text(const char* szFormat, ...)
 	{
@@ -155,6 +157,15 @@ bool CTestBot::UnarmedNearGoal()
 bool CTestBot::NoFightUnarmed(const std::string& sShooter, const std::string& sDamager)
 {
 	std::string sWhy;
+	if (IsWalking() && Now() < m_fUselessUntil)
+	{
+		if (Now() - m_fUnarmedLog > 3.0f)
+		{
+			m_fUnarmedLog = Now();
+			Log(m_Current.sId, "info", Text("the last guard fight dealt no damage: no fight against %s for %.0f s more, the walk goes on", sShooter.c_str(), m_fUselessUntil - Now()));
+		}
+		return true;
+	}
 	if (IsArmed(sWhy)) return false;
 	std::string sItem;
 	float fItem = -1.0f;
@@ -297,4 +308,18 @@ CTestBot::Status CTestBot::UpdateEnergyDetour(std::string& sResult)
 	RestartWalk(m_EnergyCmd.fStart);
 	sResult = "energy detour: " + sUse;
 	return kRunning;
+}
+
+// A guard fight that deals no damage while the player takes hits: the weapon does not reach the shooter (the PRod, range
+// 130, against an IC that throws discs from 300 to 560; m02-02 section 4: 0 damage in 20 s, 125 health lost). The walk
+// goes on: it can lead to a better weapon or out of the line of fire.
+bool CTestBot::GuardFightUseless(std::string& sResult)
+{
+	if (!m_bGuardFight || m_Fight.bRetreat) return false;
+	float fSince = Now() - LTMAX(m_fStallHitTime, m_Fight.fStartTime);
+	if (fSince < kUselessFight || Now() - m_fLastHurt > 2.0f) return false;
+	m_fUselessUntil = Now() + kUselessPause;
+	sResult = Text("no target that the fight can hurt: no damage dealt for %.0f s, the player takes hits (health %u, energy %u): the walk goes on",
+		fSince, g_pPlayerStats->GetHealth(), g_pPlayerStats->GetEnergy());
+	return true;
 }
