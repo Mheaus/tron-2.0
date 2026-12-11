@@ -307,6 +307,10 @@ run short.
   energy item is in reach (it goes there first); without one, the bot leaves the line of fire (the react retreat, at any
   health) instead of the fight. m02-02 DS1: each of 5 lost tries was a react fight that started with energy 6, 2 to 4 s of
   walk before `DS1.Start`.
+- **A guard fight that cannot hurt.** A guard fight that deals no damage for 8 s while the player takes hits ends
+  (`no target that the fight can hurt: ...`), and for 15 s a hit or a shooter on a walk starts no fight: the walk goes on
+  (`the last guard fight dealt no damage: ...`). m02-02 section 4: the PRod (range 130) against an IC that throws discs
+  from 300 to 560 dealt 0 damage in 20 s and lost 125 health; the walk goes on to `PickupDisc`.
 - **Energy detour.** On a walk, while the player has no disc and the energy is under half of the maximum, the bot uses
   the nearest patch routine or core dump that gives 15 energy or more (a patch routine without end counts), within 900
   and 250 up or down: a sub-command `use <item>` (id `<walk>e<n>`, timeout 8 s plus 1 s for each 150 units), then the
