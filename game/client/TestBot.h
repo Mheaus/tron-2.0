@@ -371,6 +371,8 @@ class CTestBot
 			bool		bNoHog = false;
 			float		fHogVectorFrom = 900.0f;	// fight hogvector <d>
 			float		fHogShotAt = -100.0f;	// the last time a hog could shoot the player
+			float		fHogShooterAt = -100.0f;	// the last time a hog within 3000 could shoot the player
+			bool		bHogWithdraw = false;	// the cover is a hog withdraw (TestBotHogs.cpp)
 			std::vector<LTVector>	aFriends;	// the characters that are not hostile, from the server (N lines)
 			std::map<int, bool>	mapBadWeapons;	// the weapons that a change did not select
 			bool		bWeaponsLogged;
@@ -560,6 +562,21 @@ class CTestBot
 		bool	HogNoWalk(const std::string& sId, const ThreatInfo& t);
 		bool	HogNear();
 		int		HogChooseVector(float fDist) const;
+		// The energy budget of the hog rule (TestBotHogs.cpp).
+		int		HogKills() const;
+		int		HogShooters(float fMin, float fMax);
+		int		HogDiscHold(const std::string& sId);
+		float	HogNearFactor(const ThreatInfo& t);
+		bool	HogOutgunned();
+		bool	HogWithdraw(const std::string& sId, const LTVector& vPos, float fFeet);
+		void	HogWithdrawEnds(const std::string& sId, bool bLineOfFire);
+		bool	HogWithdrawHolds();
+		bool	HogSeesSpot(const LTVector& vFeet);
+		bool	HogRetreatTooLong(const std::string& sId, const std::string& sItem, float fLength);
+		std::vector<float>	m_afHogWithdraws;	// the times of the last hog withdraws
+		Status	HogBudgetCommand(const std::vector<std::string>& a, std::string& sResult);
+		bool	m_bHogBudget = false;	// hogbudget on: the energy budget of the hog rule
+		float	m_fHogRetreatMax = 0.0f;	// hogbudget retreat <units>: the longest retreat walk while a hog is near (0: no limit)
 		Status	NoItemCommand(const std::vector<std::string>& a, std::string& sResult);
 		std::set<std::string>	m_setNoItems;	// noitem: the health and energy items that the fights skip
 		bool	HasHitscanWeapon() const;
