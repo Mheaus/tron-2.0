@@ -2472,6 +2472,10 @@ void CTestBot::StartCommand(Command& cmd)
 	{
 		cmd.fTimeout = LTMAX(cmd.fTimeout, 900.0f);
 	}
+	else if (v == "holdout")
+	{
+		cmd.fTimeout = LTMAX(cmd.fTimeout, 180.0f);
+	}
 	else if (v == "newgame" || v == "continue")
 	{
 		cmd.fTimeout = LTMAX(cmd.fTimeout, 300.0f);
@@ -4154,6 +4158,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 	}
 	if (v == "fight") return UpdateFight(cmd, sResult);
 	if (v == "defend") return UpdateDefend(cmd, sResult);
+	if (v == "holdout") return UpdateHoldout(cmd, sResult);
 	if (v == "explore") return UpdateExplore(cmd, sResult);
 	if (v == "wait-for")
 	{
@@ -6125,6 +6130,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 			m_Fight.nLockBlocks++;
 		}
 	}
+	if (RecoverDisc(cmd.sId, pWeapon, bSwitching)) bSwitching = true;
 	// A shield IC near the player comes before a Finder: the Finder does not take the vector weapon out of the hand.
 	int nShieldWant = ShieldFightWeapon(cmd.sId, hBest ? pBestThreat : LTNULL, vEye.Dist(vBestAim), pWeapon ? pWeapon->GetWeaponId() : -1);
 	bool bForFinder = fFinderNeedsDisc >= 0.0f && nShieldWant < 0;
@@ -6141,7 +6147,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 	else if ((hBest || bForFinder) && !bSwitching && !(pDisc && bDiscThreat) && fNow - m_Fight.fLastSwitch > 1.5f && (!pDisc || bDiscReady))
 	{
 		int nWant = bForFinder ? ChooseWeapon(fFinderNeedsDisc, false) : -1;
-		if (nWant < 0 && hBest) nWant = ChooseWeapon(vEye.Dist(vBestAim), pBestThreat && pBestThreat->bCanShoot);
+		if (nWant < 0 && hBest) nWant = ChooseWeapon(vEye.Dist(vBestAim), ShooterRecently(pBestThreat));
 		if (nWant >= 0 && pWeapon && pWeapon->GetWeaponId() != nWant)
 		{
 			m_Fight.fLastSwitch = fNow;
@@ -6753,7 +6759,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 				m_Fight.fStrafeFor = GetRandom(1.6f, 2.6f);
 			}
 			float fSide = m_fYaw + (m_Fight.nDodgeSide < 0 ? -MATH_HALFPI : MATH_HALFPI);
-			if (HasFloorAhead(LTVector(sinf(fSide), 0.0f, cosf(fSide))) && InLeash(LTVector(sinf(fSide), 0.0f, cosf(fSide)))) Hold(m_Fight.nDodgeSide < 0 ? COMMAND_ID_STRAFE_LEFT : COMMAND_ID_STRAFE_RIGHT);
+			if (HasFloorAhead(LTVector(sinf(fSide), 0.0f, cosf(fSide))) && InLeash(LTVector(sinf(fSide), 0.0f, cosf(fSide))) && !WallBeside(LTVector(sinf(fSide), 0.0f, cosf(fSide)))) Hold(m_Fight.nDodgeSide < 0 ? COMMAND_ID_STRAFE_LEFT : COMMAND_ID_STRAFE_RIGHT);
 			else m_Fight.nDodgeSide = -m_Fight.nDodgeSide;
 		}
 		if (!bBlock) DodgeFireCone(cmd.sId, vPos, fRadius);
