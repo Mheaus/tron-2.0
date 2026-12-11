@@ -1286,6 +1286,13 @@ void CTronPlayerObj::SendHitByCorruption()
 
 bool CTronPlayerObj::FilterDamage( DamageStruct *pDamageStruct )
 {
+	// Retail 0x10063d10: no damage while the player has a light cycle (the cycle object that 0x10066e30 makes at the
+	// start of a ride and 0x10067310 removes at its end). A crash, not the damage, ends a ride (m05-03 tank turrets).
+	if ( m_ePPhysicsModel == PPM_LIGHTCYCLE )
+	{
+		return false;
+	}
+
 	RollInfectedAmmoCorruption( pDamageStruct->eType );
 
 	if ( IsDefending() && IsBlockableDamage( pDamageStruct->eType ) )
