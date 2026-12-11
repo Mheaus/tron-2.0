@@ -301,11 +301,11 @@ void CCredit::Draw()
 
 		//drop shadow
 		pStr->SetPosition(x+2.0f,y+2.0f);
-		pStr->SetColor(argbBlack);
+		pStr->SetColor(m_nColor & 0xFF000000);
 		pStr->Render();
 
 		pStr->SetPosition(x,y);
-		pStr->SetColor(argbWhite);
+		pStr->SetColor(m_nColor);
 		pStr->Render();
 		iter++;
 	}
@@ -474,14 +474,7 @@ LTBOOL CCredit::UpdateFadeIn()
 
 	uint8 a = (uint8)( 255.0f * m_fAlpha );
 
-	uint32 color = SET_ARGB(a,0xFF,0xFF,0xFF);
-
-	FPStringArray::iterator iter = m_Strings.begin();
-	while (iter != m_Strings.end())
-	{
-		(*iter)->SetColor(argbWhite);
-		iter++;
-	}
+	SetColor(SET_ARGB(a,0xFF,0xFF,0xFF));
 	
 
 	// Draw the credit...
@@ -505,6 +498,8 @@ LTBOOL CCredit::UpdateFadeIn()
 
 LTBOOL CCredit::UpdateHoldIn()
 {
+	SetColor(argbWhite);
+
 	// Update the timer value...
 
 	LTFLOAT fDelta = g_pGameClientShell->GetFrameTime();
@@ -566,14 +561,7 @@ LTBOOL CCredit::UpdateFadeOut()
 
 	uint8 a = (uint8)( 255.0f * m_fAlpha );
 
-	uint32 color = SET_ARGB(a,0xFF,0xFF,0xFF);
-
-	FPStringArray::iterator iter = m_Strings.begin();
-	while (iter != m_Strings.end())
-	{
-		(*iter)->SetColor(argbWhite);
-		iter++;
-	}
+	SetColor(SET_ARGB(a,0xFF,0xFF,0xFF));
 
 	// Draw the credit...
 
@@ -615,6 +603,14 @@ LTBOOL CCredit::UpdateHoldOut()
 	// All done...
 
 	return(m_fTimer == 0.0f);
+}
+
+
+void CCredit::SetColor(uint32 argb)
+{
+	m_nColor = argb;
+	for (CUIFormattedPolyString* pStr : m_Strings)
+		pStr->SetColor(argb);
 }
 
 

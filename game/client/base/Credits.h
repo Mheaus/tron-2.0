@@ -82,10 +82,12 @@ public:
 private:
 	LTBOOL				AddString(char* sString);
 	void				FormatStrings();
+	void				SetColor(uint32 argb);
 
 private:
 	
 	FPStringArray		m_Strings;
+	uint32				m_nColor = 0xFFFFFFFF;
 	int					m_nState;
 	LTFLOAT				m_fTimer;
 	LTFLOAT				m_fTimerStart;
