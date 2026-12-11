@@ -161,8 +161,8 @@ CTestBot::Status CTestBot::UpdateSweep(Command& cmd, std::string& sResult)
 	}
 	const uint32 nHealth = g_pPlayerStats->GetHealth();
 	if (nHealth < w.nLowHealth) w.nLowHealth = nHealth;
-	std::string sSummary = Text("%d fights, %d walks, %d refills, %d Finder hits, %d fights without damage, health %u -> %u (lowest %u), energy %u", w.nFights, w.nWalks, w.nUses,
-		w.nFinderHits, w.nUselessFights, w.nHealthStart, nHealth, w.nLowHealth, g_pPlayerStats->GetEnergy());
+	std::string sSummary = Text("%d fights, %d walks, %d refills, %d Finder hits, %d fights without damage, health %u -> %u (lowest %u), energy %u, %.0f s at the anchor for the ICs", w.nFights, w.nWalks, w.nUses,
+		w.nFinderHits, w.nUselessFights, w.nHealthStart, nHealth, w.nLowHealth, g_pPlayerStats->GetEnergy(), w.fLureTotal);
 
 	// The tally at the start, then at the end: the kills of this sweep.
 	if (w.nTally)
@@ -522,9 +522,12 @@ CTestBot::Status CTestBot::UpdateSweep(Command& cmd, std::string& sResult)
 	}
 	if (pNearest && bAtAnchor && fNow - w.fAnchorSince < w.fLure)
 	{
+		if (w.fLureLast >= 0.0f) w.fLureTotal += fNow - w.fLureLast;
+		w.fLureLast = fNow;
 		sResult = Text("at the anchor, wait for the ICs (%.0f of %.0f s), ", fNow - w.fAnchorSince, w.fLure) + sSummary;
 		return kRunning;
 	}
+	w.fLureLast = -1.0f;
 	if (pNearest)
 	{
 		w.bHunting = true;
