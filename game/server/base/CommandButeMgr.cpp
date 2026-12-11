@@ -226,39 +226,42 @@ void CCommandButeMgr::ProcessLevelCmds( )
 
 	char *pToken = LTNULL;
 
-	pToken = strtok( szWorldFile, "\\" );
+	pToken = strtok( szWorldFile, "\\/" );
 	while( pToken )
 	{
 		SAFE_STRCPY( szTag, pToken );
-		pToken = strtok( NULL, "\\" );
+		pToken = strtok( NULL, "\\/" );
 	}
 
+	// The Tron commands.txt names its level sections Map0..MapN and gives the
+	// world in their Name key, as the retail ProcessLevelCmds reads them.
 
-	// Look for an entry in commands.txt for this level...
-
-	if( m_buteMgr.Exist( szTag ))
+	char szSection[32];
+	for( int nMap = 0; ; ++nMap )
 	{
-		int		cNumCmds = 0;
-		char	szAttribute[256];
-		char	szCmd[256];
+		sprintf( szSection, "Map%d", nMap );
+		if( !m_buteMgr.Exist( szSection ))
+			return;
 
-		
-		while( true )
-		{
-			// Read in the command
+		char szName[128] = {0};
+		m_buteMgr.GetString( szSection, "Name", szName, sizeof( szName ));
+		if( m_buteMgr.Success( ) && stricmp( szName, szTag ) == 0 )
+			break;
+	}
 
-			sprintf( szAttribute, "%s%i", CBMGR_CMD, cNumCmds );
-			m_buteMgr.GetString( szTag, szAttribute, szCmd, sizeof( szCmd ) );
-			if( !m_buteMgr.Success( ))
-				break;
+	char szAttribute[256];
+	char szCmd[256];
+	for( int cNumCmds = 0; ; ++cNumCmds )
+	{
+		sprintf( szAttribute, "%s%i", CBMGR_CMD, cNumCmds );
+		m_buteMgr.GetString( szSection, szAttribute, szCmd, sizeof( szCmd ) );
+		if( !m_buteMgr.Success( ))
+			break;
 
-			// Process it...
-
-			if( g_pCmdMgr->IsValidCmd( szCmd ))
-				g_pCmdMgr->Process( szCmd, (ILTBaseClass*)NULL, (ILTBaseClass*)NULL );
-
-			++cNumCmds;
-		}
+		if( g_pCmdMgr->IsValidCmd( szCmd ))
+			g_pCmdMgr->Process( szCmd, (ILTBaseClass*)NULL, (ILTBaseClass*)NULL );
+		else
+			g_pLTServer->CPrint( "commands.txt: %s %s is not a valid command: %s", szSection, szAttribute, szCmd );
 	}
 }
 
