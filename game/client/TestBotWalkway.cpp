@@ -12,7 +12,8 @@
 // - it is visible, and it did not flicker (a hidden reply) for <steady> s (default 1);
 // - neither target comes nearer than <clear> (flat, default 400) to the tile in the next <cross> s (default 2), on a
 //   straight line at its last velocity.
-// The script then crosses with a straight goto. The waits are on the permanent floor between the tiles.
+// The script then crosses with a straight goto.
+// The turrets aim at the targets only after the player enters ltanktrigger. Before that, they aim at the player.
 namespace
 {
 	std::string WalkwayFormat(const char* szFormat, ...)
