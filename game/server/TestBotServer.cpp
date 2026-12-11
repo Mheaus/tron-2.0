@@ -561,13 +561,13 @@ namespace
 		}
 		if (sVerb == "aipath")
 		{
-			// aipath <from x y z> <to x y z> <floor 0|1> <climb> <gap> [<excluded link>...]
+			// aipath <from x y z> <to x y z> <floor 0|1> <climb> <gap> <drop> [<excluded link>...]
 			TestBotAIPath::Request req;
 			int nFloor = 0, nArgsUsed = 0;
-			if (sscanf(szArgs, "%f %f %f %f %f %f %d %f %f%n", &req.vFrom.x, &req.vFrom.y, &req.vFrom.z, &req.vTo.x, &req.vTo.y, &req.vTo.z,
-				&nFloor, &req.fClimb, &req.fGap, &nArgsUsed) != 9)
+			if (sscanf(szArgs, "%f %f %f %f %f %f %d %f %f %f%n", &req.vFrom.x, &req.vFrom.y, &req.vFrom.z, &req.vTo.x, &req.vTo.y, &req.vTo.z,
+				&nFloor, &req.fClimb, &req.fGap, &req.fDrop, &nArgsUsed) != 10)
 			{
-				SendReply(hClient, nId, false, LTNULL, "aipath needs two points, floor, climb and gap");
+				SendReply(hClient, nId, false, LTNULL, "aipath needs two points, floor, climb, gap and drop");
 				return;
 			}
 			req.bFloorGoal = nFloor != 0;

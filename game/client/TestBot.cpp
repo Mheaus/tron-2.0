@@ -1378,12 +1378,28 @@ void CTestBot::StartMove(Mover& move, const LTVector& vGoal, float fRadius, Move
 	SetPath(move, aPath);
 }
 
+extern VarTrack g_vtFallDamageMinHeight;
+extern VarTrack g_vtFallDamageMaxHeight;
+extern VarTrack g_vtFallDamageMin;
+extern VarTrack g_vtFallDamageMax;
+
+// The deepest fall that leaves the player more than 10 health, on the fall damage curve of CMoveMgr::HandleFallLand.
+static float SafeDropHeight(uint32 nHealth)
+{
+	float fMinHeight = g_vtFallDamageMinHeight.GetFloat(), fMaxHeight = g_vtFallDamageMaxHeight.GetFloat();
+	float fMinDamage = g_vtFallDamageMin.GetFloat(), fMaxDamage = g_vtFallDamageMax.GetFloat();
+	float fAllowed = (float)nHealth - 10.0f;
+	if (fAllowed <= fMinDamage || fMaxDamage <= fMinDamage) return fMinHeight;
+	if (fAllowed >= fMaxDamage) return fMaxHeight;
+	return fMinHeight + (fAllowed - fMinDamage) / (fMaxDamage - fMinDamage) * (fMaxHeight - fMinHeight);
+}
+
 void CTestBot::RequestAIPath(Mover& move)
 {
 	LTVector vPos, vDims;
 	GetPlayerPos(vPos, vDims);
-	std::string sRequest = Format("aipath %.1f %.1f %.1f %.1f %.1f %.1f %d %.0f %.0f", vPos.x, vPos.y - vDims.y, vPos.z,
-		move.vGoal.x, move.vGoal.y, move.vGoal.z, move.bFloorGoal ? 1 : 0, m_fMaxClimb, m_fMaxGap);
+	std::string sRequest = Format("aipath %.1f %.1f %.1f %.1f %.1f %.1f %d %.0f %.0f %.0f", vPos.x, vPos.y - vDims.y, vPos.z,
+		move.vGoal.x, move.vGoal.y, move.vGoal.z, move.bFloorGoal ? 1 : 0, m_fMaxClimb, m_fMaxGap, SafeDropHeight(g_pPlayerStats->GetHealth()));
 	for (size_t i = 0; i < move.aExclude.size(); ++i) sRequest += " " + move.aExclude[i];
 	for (size_t i = 0; i < m_aFailedLinks.size(); ++i)
 	{
