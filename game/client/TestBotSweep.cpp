@@ -23,6 +23,8 @@ namespace
 	const float kSweepUseTime		= 40.0f;
 	const int	kSweepWalkFails		= 3;		// then the AI is not reachable for this sweep
 	const int	kSweepEmptyFights	= 3;		// fights in a row that end at once: walk to the AI instead
+	const float kSweepUselessFight	= 8.0f;
+	const float kSweepDumpReach		= 900.0f;
 
 	std::string Text(const char* szFormat, ...)
 	{
@@ -62,6 +64,7 @@ namespace
 		LTVector	vPos;
 		float		fHealth;
 		float		fEnergy;
+		bool		bDump;
 	};
 
 	bool ReadTallyCounts(const std::string& s, int& nKilled, int& nRemoved)
@@ -155,8 +158,8 @@ CTestBot::Status CTestBot::UpdateSweep(Command& cmd, std::string& sResult)
 	}
 	const uint32 nHealth = g_pPlayerStats->GetHealth();
 	if (nHealth < w.nLowHealth) w.nLowHealth = nHealth;
-	std::string sSummary = Text("%d fights, %d walks, %d refills, %d Finder hits, health %u -> %u (lowest %u), energy %u", w.nFights, w.nWalks, w.nUses,
-		w.nFinderHits, w.nHealthStart, nHealth, w.nLowHealth, g_pPlayerStats->GetEnergy());
+	std::string sSummary = Text("%d fights, %d walks, %d refills, %d Finder hits, %d fights without damage, health %u -> %u (lowest %u), energy %u", w.nFights, w.nWalks, w.nUses,
+		w.nFinderHits, w.nUselessFights, w.nHealthStart, nHealth, w.nLowHealth, g_pPlayerStats->GetEnergy());
 
 	// The tally at the start, then at the end: the kills of this sweep.
 	if (w.nTally)
@@ -228,8 +231,10 @@ CTestBot::Status CTestBot::UpdateSweep(Command& cmd, std::string& sResult)
 			sSub = "timeout: " + sSub;
 		}
 		// A hunt walk or a refill stops for an enemy that can shoot the player: the fight comes first. The walk back to
-		// the anchor goes on: it leaves the sight of a Finder. A refill after a fight lost on low health goes on too.
-		const bool bStops = (w.eSub == Sweep::kWalk && w.sSubTarget != "anchor") || (w.eSub == Sweep::kUse && !w.bForceHealth);
+		// the anchor goes on: it leaves the sight of a Finder. A refill after a fight lost on low health, or without the
+		// energy for a fight, goes on too.
+		std::string sArmedNow;
+		const bool bStops = (w.eSub == Sweep::kWalk && w.sSubTarget != "anchor") || (w.eSub == Sweep::kUse && !w.bForceHealth && IsArmed(sArmedNow));
 		if (eSub == kRunning && bStops && w.bFresh)
 		{
 			std::istringstream in(w.sThreats);
@@ -248,6 +253,22 @@ CTestBot::Status CTestBot::UpdateSweep(Command& cmd, std::string& sResult)
 				}
 			}
 			w.bFresh = false;
+		}
+		// A fight that deals no damage while the player takes hits: the PRod (range 130) against an IC that throws discs
+		// from 350 to 1000. The player leaves its line of fire; at the anchor the IC comes nearer.
+		if (w.eSub == Sweep::kFight && m_Fight.fDamageDealt > w.fFightDamage)
+		{
+			w.fFightDamage = m_Fight.fDamageDealt;
+			w.fDamageTime = fNow;
+		}
+		if (eSub == kRunning && w.eSub == Sweep::kFight && !m_Fight.bRetreat && !HasAmmoDamageWeapon() &&
+			fNow - w.fDamageTime > kSweepUselessFight && fNow - m_fLastHurt < 2.0f)
+		{
+			eSub = kOk;
+			sSub = Text("no damage dealt for %.0f s, the player takes hits (health %u, energy %u): leave the line of fire (%d hits, %.0f damage dealt in the fight)",
+				fNow - w.fDamageTime, g_pPlayerStats->GetHealth(), g_pPlayerStats->GetEnergy(), m_Fight.nHits, m_Fight.fDamageDealt);
+			w.bToAnchor = w.bAnchor;
+			w.nUselessFights++;
 		}
 		if (eSub == kRunning && (w.bFinderHit || w.bToAnchor) && w.bAnchor && w.eSub != Sweep::kUse && !(w.eSub == Sweep::kWalk && w.sSubTarget == "anchor"))
 		{
@@ -273,7 +294,12 @@ CTestBot::Status CTestBot::UpdateSweep(Command& cmd, std::string& sResult)
 			w.nEmptyFights = (fNow - w.sub.fStart < 3.0f) ? w.nEmptyFights + 1 : 0;
 		}
 		else if (w.eSub == Sweep::kUse && eSub != kOk) w.setBadItems.insert(w.sSubTarget);
-		else if (w.eSub == Sweep::kUse) w.bForceHealth = false;
+		else if (w.eSub == Sweep::kUse)
+		{
+			w.bForceHealth = false;
+			// A searched core dump stays in the world when the player has its items already.
+			if (sSub.find("Search Core Dump") != std::string::npos) w.setBadItems.insert(w.sSubTarget);
+		}
 		else if (w.eSub == Sweep::kWalk && w.sSubTarget != "anchor" && eSub != kOk && sSub.find("can shoot the player") == std::string::npos)
 		{
 			if (++w.mapWalkFails[w.sSubTarget] >= kSweepWalkFails)
@@ -324,7 +350,7 @@ CTestBot::Status CTestBot::UpdateSweep(Command& cmd, std::string& sResult)
 			{
 				if (w.setSkipItems.count(LowerText(szName)) || w.setBadItems.count(szName)) continue;
 				SweepItem item;
-				item.sName = szName, item.vPos = v, item.fHealth = fHealth, item.fEnergy = fEnergy;
+				item.sName = szName, item.vPos = v, item.fHealth = fHealth, item.fEnergy = fEnergy, item.bDump = strcmp(szClass, "CoreDump") == 0;
 				aItems.push_back(item);
 				continue;
 			}
@@ -349,9 +375,11 @@ CTestBot::Status CTestBot::UpdateSweep(Command& cmd, std::string& sResult)
 	const float fHealthPart = (float)nHealth / LTMAX(1.0f, (float)g_pPlayerStats->GetMaxHealth());
 	const float fEnergyPart = (float)g_pPlayerStats->GetEnergy() / LTMAX(1.0f, (float)g_pPlayerStats->GetMaxEnergy());
 	const bool bNeedHealth = fHealthPart < w.fHealthWant || w.bForceHealth;
-	const bool bNeedEnergy = !HasDisc() && fEnergyPart < w.fEnergyWant;
+	std::string sArmed;
+	const bool bArmed = IsArmed(sArmed);
+	const bool bNeedEnergy = !HasDisc() && (fEnergyPart < w.fEnergyWant || !bArmed);
 	const SweepItem* pItem = LTNULL;
-	if ((!pShooter || w.bForceHealth) && (bNeedHealth || bNeedEnergy))
+	if ((!pShooter || w.bForceHealth || !bArmed) && (bNeedHealth || bNeedEnergy))
 	{
 		float fBest = kSweepItemReach;
 		for (size_t i = 0; i < aItems.size(); ++i)
@@ -382,19 +410,33 @@ CTestBot::Status CTestBot::UpdateSweep(Command& cmd, std::string& sResult)
 	else if (w.fAnchorSince < 0.0f) w.fAnchorSince = fNow;
 	if (bAtAnchor) w.bFinderHit = w.bToAnchor = false;
 	const bool bBack = w.bFinderHit || w.bToAnchor;
+	// The core dumps of the dead ICs decay: take them after each fight (they hold permission sets and subroutines too).
+	if (!pItem && !pShooter)
+	{
+		float fBest = kSweepDumpReach;
+		for (size_t i = 0; i < aItems.size(); ++i)
+		{
+			if (!aItems[i].bDump) continue;
+			float d = aItems[i].vPos.Dist(vPlayer);
+			if (d < fBest)
+			{
+				fBest = d;
+				pItem = &aItems[i];
+			}
+		}
+	}
 	w.nSubs++;
-	const bool bFightFirst = pShooter && !(w.bForceHealth && pItem) && !(bBack && w.bAnchor && fFromAnchor > 200.0f);
-	if (bFightFirst || (!bBack && pNearest && !pItem && pNearest->bLos && pNearest->fDist < kSweepNearFight && w.nEmptyFights < kSweepEmptyFights))
+	// Without a weapon that can fight, no fight: an energy refill, also under fire (m02-02 DS1: a fight with energy 6 lost).
+	const bool bFightFirst = pShooter && bArmed && !(w.bForceHealth && pItem) && !(bBack && w.bAnchor && fFromAnchor > 200.0f);
+	if (bFightFirst || (bArmed && !bBack && pNearest && !pItem && pNearest->bLos && pNearest->fDist < kSweepNearFight && w.nEmptyFights < kSweepEmptyFights))
 	{
 		const SweepEnemy& e = bFightFirst ? *pShooter : *pNearest;
-		// From the anchor the ICs come to the player: no chase out of it.
-		const bool bNoChase = w.bAnchor && fFromAnchor <= 300.0f;
 		w.sub = Command();
 		w.sub.sId = cmd.sId + Text("f%d", w.nSubs);
 		w.sub.sVerb = "fight";
 		w.sub.aArgs.push_back(Text("%.0f", w.fFightRadius));
-		w.sub.aArgs.push_back(bNoChase ? "nochase" : "chasewithin");
-		if (!bNoChase) w.sub.aArgs.push_back(Text("%.0f", w.fFightRadius));
+		w.sub.aArgs.push_back("chasewithin");
+		w.sub.aArgs.push_back(Text("%.0f", w.fFightRadius));
 		w.sub.aArgs.push_back("minhealth");
 		w.sub.aArgs.push_back(w.sMinHealth);
 		w.sub.sLine = "fight";
@@ -404,6 +446,8 @@ CTestBot::Status CTestBot::UpdateSweep(Command& cmd, std::string& sResult)
 		w.sub.fStageTime = fNow;
 		w.eSub = Sweep::kFight;
 		w.sSubTarget = e.sName;
+		w.fFightDamage = 0.0f;
+		w.fDamageTime = fNow;
 		w.nFights++;
 		w.fQuietSince = -1.0f;
 		Log(w.sub.sId, "start", w.sub.sLine + Text(" (sweep: %s at %.0f%s)", e.sName.c_str(), e.fDist, e.bShoot ? " can shoot the player" : ", in view"));
@@ -426,8 +470,8 @@ CTestBot::Status CTestBot::UpdateSweep(Command& cmd, std::string& sResult)
 		m_nLastActionTotal = nLastActionTotal;
 		m_nLastStartMsgs = nLastStartMsgs;
 		w.sub.fTimeout = kSweepUseTime;
-		Log(w.sub.sId, "start", w.sub.sLine + Text(" (sweep refill: health %.0f %%, energy %.0f %%, the item at %.0f)", fHealthPart * 100.0f,
-			fEnergyPart * 100.0f, pItem->vPos.Dist(vPlayer)));
+		Log(w.sub.sId, "start", w.sub.sLine + Text(" (sweep %s: health %.0f %%, energy %.0f %%, the item at %.0f%s)", pItem->bDump && !bNeedHealth && !bNeedEnergy ? "core dump" : "refill",
+			fHealthPart * 100.0f, fEnergyPart * 100.0f, pItem->vPos.Dist(vPlayer), bArmed ? "" : (", unarmed: " + sArmed).c_str()));
 		sResult = "refill, " + sSummary;
 		return kRunning;
 	}

@@ -806,6 +806,9 @@ class CTestBot
 			bool		bHunting = false;	// after the lure time: walks to the ICs that do not come, until a Finder hit
 			uint32		nPollHealth = 0;
 			int			nFinderHits = 0;
+			int			nUselessFights = 0;
+			float		fFightDamage = 0.0f;
+			float		fDamageTime = -100.0f;	// the last damage that the running fight dealt
 			Sub			eSub = kNone;
 			Command		sub;
 			std::string	sSubTarget;
