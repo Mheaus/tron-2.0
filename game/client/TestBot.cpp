@@ -6274,7 +6274,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 	// A fight without chase (the guard) ends when nothing can shoot the player: a hidden AI on the server does not keep it.
 	bool bFinderSees = false;
 	for (size_t i = 0; i < m_Fight.aFinders.size(); ++i) bFinderSees = bFinderSees || ((m_Fight.aFinders[i].bSees || FinderHitRecently(m_Fight.aFinders[i].sName)) && m_Fight.aFinders[i].fHealth > 0.0f && m_Fight.aFinders[i].vPos.Dist(vPos) < fRadius);
-	if (nShooters > 0 || hBest || bFinderSees || fNow - m_Fight.fStartTime < kGuardQuiet) m_Fight.fLastThreat = fNow;
+	if (nShooters > 0 || hBest || bFinderSees || fNow - m_Fight.fStartTime < kGuardQuiet || HogWithdrawHolds()) m_Fight.fLastThreat = fNow;
 	if (PeekFindersLeft(fRadius)) m_Fight.fLastThreat = m_Fight.fLastSeen = m_Fight.fLastTarget = fNow;
 	if (FinderDeathEndsFight(sResult)) return kOk;
 	if (Status eFocus = FocusEndsFight(sResult)) return eFocus;
@@ -6494,6 +6494,13 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 				fLength += FlatDist(vFrom, cmd.move.aPoints[i].vPos);
 				vFrom = cmd.move.aPoints[i].vPos;
 			}
+			if (HogRetreatTooLong(cmd.sId, m_Fight.sRetreatTo, fLength))
+			{
+				m_Fight.mapBadItems[m_Fight.sRetreatTo] = true;
+				m_Fight.bRetreat = false;
+				cmd.move.eState = Mover::kIdle;
+				return kRunning;
+			}
 			const float fLimit = 10.0f + fLength / kRetreatSpeed + (fNow - m_Fight.fRetreatStart);
 			if (fLimit > m_Fight.fRetreatLimit)
 			{
@@ -6576,6 +6583,8 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 	bool bNoLineBack = (nShooters > 0 || bFinderSees) && !hBest && !bFinderTarget && fNow - m_Fight.fLastTarget > (nShooters > 0 ? kNoLineCover : kNoLineFinderCover);
 	// Only the disc destroys a Finder: without it, a Finder that hits sends the player to cover, also while an IC is the target.
 	bool bFinderHits = !HasDisc() && fNow - m_Fight.fLastFinderHit < kNoLineFinderCover;
+	if (fNow >= m_Fight.fCoverUntil && fNow - m_Fight.fCoverUntil > 3.0f && HogWithdraw(cmd.sId, vPos, vPos.y - vDims.y)) StartMove(cmd.move, m_Fight.vCover, 32.0f, Mover::kVolumes, false, true);
+	HogWithdrawEnds(cmd.sId, hBest != LTNULL);
 	if (fNow >= m_Fight.fCoverUntil && (fHealth < fRetreat || bNoLineBack || bFinderHits || HogWantsCover(cmd.sId)) && (nShooters > 0 || bFinderSees || bFinderHits) && !m_Fight.aCover.empty())
 	{
 		size_t nCover = 0;

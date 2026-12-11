@@ -87,16 +87,18 @@ bool CTestBot::HogShooterNear(bool bFar)
 int CTestBot::HogFightWeapon(const std::string& sId, const ThreatInfo* pTarget, float fDist)
 {
 	if (m_Fight.bNoHog) return -1;
+	int nHold = HogDiscHold(sId);
+	if (nHold >= 0) return nHold;
 	// The sight of a hog comes and goes, and each weapon change takes about 1.5 s with no shot: the vector weapon stays
 	// in the hand while a hog is near, also without a target in the line of fire.
 	if (!pTarget || !IsHog(*pTarget))
 	{
-		int nKeep = m_Fight.bHogWeapon && HogNear() ? HogChooseVector(fDist) : -1;
+		int nKeep = m_Fight.bHogWeapon && HogNear() && HogKills() > 0 ? HogChooseVector(fDist) : -1;
 		if (nKeep >= 0) m_Fight.bShieldWeapon = true;
 		return nKeep;
 	}
 	if (fDist < m_Fight.fHogVectorFrom && !m_Fight.bHogWeapon) return -1;
-	int nWeapon = HogChooseVector(fDist);
+	int nWeapon = HogKills() > 0 ? HogChooseVector(fDist) : -1;
 	std::string sKey = "hog " + pTarget->sName + (nWeapon >= 0 ? " vector" : " none");
 	if (!m_Fight.mapLogged[sKey])
 	{
@@ -117,19 +119,19 @@ int CTestBot::HogFightWeapon(const std::string& sId, const ThreatInfo* pTarget, 
 float CTestBot::HogTargetFactor(const ThreatInfo& t)
 {
 	if (m_Fight.bNoHog || !IsHog(t)) return 1.0f;
-	return t.sState.find("GetBackup") != std::string::npos ? 3.0f : 1.0f;
+	return (t.sState.find("GetBackup") != std::string::npos ? 3.0f : 1.0f) * HogNearFactor(t);
 }
 
 bool CTestBot::HogNoVector()
 {
 	if (m_Fight.bNoHog || !HasHitscanWeapon()) return false;
-	return HogChooseVector(m_Fight.fHogVectorFrom) < 0;
+	return HogChooseVector(m_Fight.fHogVectorFrom) < 0 || HogKills() == 0;
 }
 
 bool CTestBot::HogWantsCover(const std::string& sId)
 {
 	// A far hog that can shoot and no energy for a vector shot: the disc misses it, and each burst can take 60..90.
-	if (!HogNoVector() || !HogShooterNear(true)) return false;
+	if ((!HogNoVector() && !HogOutgunned()) || !HogShooterNear(true)) return false;
 	if (!m_Fight.mapLogged["hog cover"])
 	{
 		m_Fight.mapLogged["hog cover"] = true;
