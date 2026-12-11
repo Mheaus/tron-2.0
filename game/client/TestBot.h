@@ -16,6 +16,7 @@
 // them one after the other, and writes one result line per command to <file>.log. It drives the player with
 // the game commands (forward, jump, fire, activate...) and the view angles, so the normal movement, weapon
 // and activation code runs. docs/test-bot.md lists the commands.
+class CCharacterFX;
 class CTestBot
 {
 	public :
@@ -232,6 +233,12 @@ class CTestBot
 			LTVector	vPos;
 			bool		bDisabled, bCanDisable, bSpawning;
 		};
+		struct FocusShelf
+		{
+			float	fHealth = -1.0f;	// the health at the last update
+			float	fAimed = 0.0f;	// the time as the target in sight since the last health loss
+			float	fUntil = -100.0f;	// no target until this time
+		};
 		struct FightData
 		{
 			std::string	sWorld;
@@ -300,6 +307,10 @@ class CTestBot
 			int			nLeanSeenReleases = 0;
 			float		fPeekSince;		// the time of the last hide, or of the last far Finder seen while hidden
 			std::string	sOnly;			// fight only <name> (TestBotFocus.cpp): the one AI that the fight takes as a target
+			bool		bOnlySeen = false;	// an AI of the only name was on the server
+			std::map<std::string, FocusShelf>	mapShelf;	// TestBotFocus.cpp: the AIs that take no damage now
+			float		fShelfUpdate = -1.0f;
+			float		fShelfAim = 0.0f;	// fight shelf <s>
 			float		fPeekReach;		// fight peekreach <r>: a Finder farther than r from the stand point that would see it sends the player to hide
 			bool		bStillFinders;	// fight stillfinders: no lead throw at a Finder that moves
 			float		fEdgeMargin;	// fight edge <units>: a drop nearer than this makes the player step away from the edge
@@ -309,6 +320,7 @@ class CTestBot
 			float		fWindow;
 			std::string	sNeeds;			// fight needs <finder>: the fight ends when this Finder is gone (destroyed for good)
 			bool		bNoRetreat;		// fight noretreat: no walk to a health item at low health
+			float		fFriendGap;		// fight friendgap <units>: the friend margin of a shot, 0 for the defaults
 			LTVector	vCover;
 			bool		bBlockNow;
 			LTVector	vBlockAt;	// the projectile that the block faces
@@ -391,6 +403,7 @@ class CTestBot
 		{
 			LTVector	vNode;		// the point that the enemies run to
 			LTVector	vPatch;		// the patch routine that gives energy
+			std::string	sSkip;		// defend skip <model> (TestBotFocus.cpp)
 			bool		bPatch;
 			float		fFor;
 			HOBJECT		hTarget;
@@ -484,6 +497,7 @@ class CTestBot
 		Status	UpdateDefend(Command& cmd, std::string& sResult);
 		void	LogDefendScan(const std::string& sId);
 		HOBJECT	DefendTarget(const LTVector& vNode, float& fNodeDist) const;
+		bool	DefendSkips(CCharacterFX* pChar) const;
 		// The nearest health item for a retreat under the health floor, or -1.
 		int		FindFloorRetreatItem(const LTVector& vPos);
 		bool	ThrowPending(class CClientWeaponDisc* pDisc);
@@ -502,6 +516,9 @@ class CTestBot
 		// fight only <name> (TestBotFocus.cpp).
 		void	ParseFocusOption(const std::vector<std::string>& a);
 		bool	FocusAllows(const ThreatInfo* pThreat) const;
+		bool	FocusNameMatches(const std::string& sName) const;
+		void	UpdateFocus(const std::string& sId, const ThreatInfo* pTarget);
+		Status	FocusEndsFight(std::string& sResult);
 		LTVector	LeanedEye(const LTVector& vEye, const LTVector& vToward, int nLean) const;
 		Status	LeanProbe(Command& cmd, const std::vector<std::string>& a, std::string& sResult);
 		// The light cycle rides of a level that is one long ride (TestBotRide.cpp).
