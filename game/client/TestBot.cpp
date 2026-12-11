@@ -1361,6 +1361,11 @@ void CTestBot::StartMove(Mover& move, const LTVector& vGoal, float fRadius, Move
 	std::vector<TestBotNav::PathPoint> aPath;
 	if (eMode == Mover::kStraight || (eMode == Mover::kGrid && !PlanGrid(move, vGoal, bFloorGoal, aPath)))
 	{
+		if (eMode == Mover::kGrid && move.bNoStraight)
+		{
+			move.eState = Mover::kFailed;
+			return;
+		}
 		TestBotNav::PathPoint p;
 		p.vPos = vGoal;
 		p.bJump = false;
@@ -3141,6 +3146,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 				else if (Lower(a[i]) == "grid") eMode = Mover::kGrid;
 				else if (Lower(a[i]) == "walk") bWalk = true;
 				else if (Lower(a[i]) == "ready") bReady = true;
+				else if (Lower(a[i]) == "nostraight") cmd.move.bNoStraight = true;
 				else if (IsNumber(a[i]) && (!cmd.sTarget.empty() && cmd.sTarget[0] != '(' ? i == 1 : i == 3)) fRadius = (float)atof(a[i].c_str());
 			}
 			float fFloor = 0.0f;
@@ -3150,6 +3156,11 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 				return kRunning;
 			}
 			StartMove(cmd.move, cmd.vTarget, fRadius, eMode, bWalk, cmd.sTarget.empty() || cmd.sTarget[0] == '(');
+			if (cmd.move.eState == Mover::kFailed)
+			{
+				sResult = "cannot reach " + cmd.sTarget + ": " + cmd.move.sNote;
+				return kFail;
+			}
 		}
 		Mover::State eMove = UpdateMove(cmd.move);
 		LTVector vPos, vDims;
