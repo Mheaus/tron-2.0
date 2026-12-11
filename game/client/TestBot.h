@@ -141,6 +141,7 @@ class CTestBot
 			int			nValue;
 			int			nChosenSlot;	// the slot that a download chose, or -1. A guard fight does not reset it.
 			int			nChooseAgain;	// download: the presses of the slot after the first one
+			int			nNoPathPoses = 0;	// use: the activation poses that failed with no walk path
 			std::string	sSkipped;	// use: the items of a window that the bot did not take, for the result
 			std::vector<int>	aSlotPSets;	// download: the permission set of each bin slot on the server (0: another item)
 			int			nUseHealth;	// use: the health and the energy before the activation, for the result
@@ -505,6 +506,7 @@ class CTestBot
 		void	PlanPoses(Command& cmd);
 		void	NextPose(Command& cmd, const std::string& sWhy, bool bApproached = true);
 		void	UpdatePoseWalk(Command& cmd);
+		bool	UnreachableObject(const Command& cmd, std::string& sResult);
 		bool	UpdatePoseCheck(Command& cmd);
 		// Finds an aim point with an activation ray from the live eye, when the eye is not at the pose eye.
 		bool	AimFromLiveEye(Command& cmd);

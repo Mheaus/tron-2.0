@@ -3634,6 +3634,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			UpdatePoseAim(cmd);
 			return kRunning;
 		}
+		if (cmd.nStage == 1 && cmd.nPose == -1 && UnreachableObject(cmd, sResult)) return kFail;
 		float fRange = 90.0f;
 		if (cmd.nStage == 1)
 		{
@@ -8506,9 +8507,25 @@ void CTestBot::PlanPoses(Command& cmd)
 	Log(cmd.sId, "info", Format("activation pose 1 of %u:", (unsigned)cmd.aPoses.size()) + PoseText(cmd) + "; " + sNote);
 }
 
+bool CTestBot::UnreachableObject(const Command& cmd, std::string& sResult)
+{
+	// m04-02 t97d: every pose of EndlessEnergy01 (2738 away) had no walk path; the walk at the object went straight
+	// off a ledge (a fall of 760). A far object that no pose can reach is not a walk target.
+	const float kFarObject = 600.0f;
+	if (cmd.aTriedPoses.empty() || cmd.nNoPathPoses < (int)cmd.aTriedPoses.size()) return false;
+	LTVector vPos, vDims;
+	GetPlayerPos(vPos, vDims);
+	float fFlat = FlatDist(vPos, cmd.vTarget);
+	if (fFlat < kFarObject) return false;
+	sResult = Format("no walk path to any of %u activation poses, and the object is %.0f away: no straight walk at it",
+		(unsigned)cmd.aTriedPoses.size(), fFlat);
+	return true;
+}
+
 void CTestBot::NextPose(Command& cmd, const std::string& sWhy, bool bApproached)
 {
 	Log(cmd.sId, "info", Format(bApproached ? "pose %d fails: " : "pose %d skipped before the approach: ", cmd.nPose + 1) + sWhy);
+	if (sWhy.compare(0, 12, "no walk path") == 0) cmd.nNoPathPoses++;
 	cmd.aTriedPoses.push_back(cmd.aPoses[cmd.nPose].vFeet);
 	cmd.move = Mover();
 	cmd.nStage = 1;
