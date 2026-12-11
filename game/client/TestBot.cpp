@@ -4239,7 +4239,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 					if ((sCond == "near" || sCond == "far") && fNow - cmd.fValue >= 2.0f)
 					{
 						cmd.fValue = fNow;
-						Log(cmd.sId, "info", s.substr(0, 200));
+						Log(cmd.sId, "info", s.substr(0, 400));
 					}
 					if (bMatch)
 					{
@@ -5721,6 +5721,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		m_Fight.fPeekSince = -100.0f;
 		ParseFinderFightOptions(a);
 		ParseLeanOption(a);
+		ParseFocusOption(a);
 		for (size_t i = 0; i + 3 < a.size(); ++i)
 		{
 			if (Lower(a[i]) != "peek") continue;
@@ -5940,6 +5941,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 			if (m_Fight.aEnemies[t].vPos.Dist(vChar) < 96.0f && (!pThreat || m_Fight.aEnemies[t].vPos.Dist(vChar) < pThreat->vPos.Dist(vChar))) pThreat = &m_Fight.aEnemies[t];
 		}
 		if (pThreat && pThreat->bStuckBlock) continue;
+		if (!FocusAllows(pThreat)) continue;
 		// The server lists the hostile AIs within 3000 that have goals. Byte in m02-04 is BAD on the client too, but not an enemy.
 		if (!pThreat && (!m_Fight.bThreatAnswer || vChar.Dist(vPos) < 2800.0f)) continue;
 		float fScore = 1000.0f / (fDist + 100.0f);
@@ -6162,7 +6164,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		if (e.bStuckBlock) continue;
 		nServerEnemies++;
 		if (e.bCanShoot) nShooters++;
-		if (!pNearest || e.fDist < pNearest->fDist) pNearest = &e;
+		if ((!pNearest || e.fDist < pNearest->fDist) && FocusAllows(&e)) pNearest = &e;
 	}
 	if (nServerEnemies > 0) m_Fight.fLastSeen = fNow;
 	// A fight without chase (the guard) ends when nothing can shoot the player: a hidden AI on the server does not keep it.

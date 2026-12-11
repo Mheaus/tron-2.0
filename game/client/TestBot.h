@@ -298,6 +298,7 @@ class CTestBot
 			int			nLeanReleases = 0;	// the throws from the leaned eye
 			int			nLeanSeenReleases = 0;
 			float		fPeekSince;		// the time of the last hide, or of the last far Finder seen while hidden
+			std::string	sOnly;			// fight only <name> (TestBotFocus.cpp): the one AI that the fight takes as a target
 			float		fPeekReach;		// fight peekreach <r>: a Finder farther than r from the stand point that would see it sends the player to hide
 			bool		bStillFinders;	// fight stillfinders: no lead throw at a Finder that moves
 			float		fEdgeMargin;	// fight edge <units>: a drop nearer than this makes the player step away from the edge
@@ -497,6 +498,9 @@ class CTestBot
 		void	ParseLeanOption(const std::vector<std::string>& a);
 		void	UpdateLean(Command& cmd, bool bEscape);
 		std::string	LeanCounts() const;
+		// fight only <name> (TestBotFocus.cpp).
+		void	ParseFocusOption(const std::vector<std::string>& a);
+		bool	FocusAllows(const ThreatInfo* pThreat) const;
 		LTVector	LeanedEye(const LTVector& vEye, const LTVector& vToward, int nLean) const;
 		Status	LeanProbe(Command& cmd, const std::vector<std::string>& a, std::string& sResult);
 		// The Finder wall rule and the walk into a group (TestBotCover.cpp).
