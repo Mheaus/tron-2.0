@@ -26,6 +26,9 @@ namespace
 	const float kWithdrawMax	= 1500.0f;
 	const float kWithdrawFor	= 8.0f;		// the time at the withdraw spot
 	const float kHiddenHogHold	= 10.0f;
+	const float kTrailJump		= 500.0f;	// two spots of the trail this far apart: a data stream or a teleport between
+	const float kTrailJumpY		= 200.0f;
+	const float kArrivalKeep	= 250.0f;	// no withdraw spot this near the arrival of a data stream
 	const float kHogRetreatMax	= 300.0f;	// the longest retreat walk to an item while a hog is near
 
 	std::string HogsFormat(const char* szFormat, ...)
@@ -149,9 +152,17 @@ bool CTestBot::HogWithdraw(const std::string& sId, const LTVector& vPos, float f
 		if (m_Fight.aCover[i].Dist(vPos) < 500.0f) return false;
 	}
 	// The newest spot that no hog within kHogFar sees (client rays to the head and the chest), else the newest spot.
-	int nSafe = -1, nSeen = -1;
-	for (int i = (int)m_aSafe.size() - 1; i >= 0 && nSafe < 0; --i)
+	// A jump in the trail is a data stream or a teleport: the scan stops there, and the spots near its arrival are out
+	// (campaign-e3 f1b: the walk to the arrival spot of DS3.Start entered DS3.End, and the player came out a floor up).
+	int nArrival = -1;
+	for (int i = (int)m_aSafe.size() - 1; i > 0 && nArrival < 0; --i)
 	{
+		if (HogFlatDist(m_aSafe[i - 1], m_aSafe[i]) > kTrailJump || fabsf(m_aSafe[i - 1].y - m_aSafe[i].y) > kTrailJumpY) nArrival = i;
+	}
+	int nSafe = -1, nSeen = -1;
+	for (int i = (int)m_aSafe.size() - 1; i >= LTMAX(nArrival, 0) && nSafe < 0; --i)
+	{
+		if (nArrival >= 0 && HogFlatDist(m_aSafe[i], m_aSafe[nArrival]) < kArrivalKeep) continue;
 		float fFlat = HogFlatDist(vPos, m_aSafe[i]);
 		if (fFlat < kWithdrawMin || fFlat > kWithdrawMax || m_aSafe[i].y > fFeet + m_fMaxClimb) continue;
 		if (HogSeesSpot(m_aSafe[i]))
