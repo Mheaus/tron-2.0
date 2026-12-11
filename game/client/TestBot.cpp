@@ -2704,6 +2704,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		sResult = g_pHUDMgr->IsShown() ? "the HUD shows" : "the HUD is hidden";
 		return kOk;
 	}
+	if (v == "noitem") return NoItemCommand(a, sResult);
 	if (v == "reserve")
 	{
 		// reserve auto: two shots of the costliest energy weapon of the player, with its subroutines now.
@@ -3714,6 +3715,18 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 				Hold(COMMAND_ID_FORWARD);
 				return kRunning;
 			}
+			// A press out of the activation range does nothing in the game.
+			if (bOnTarget && !pTargetMgr->IsTargetInRange())
+			{
+				if (cmd.nPose >= 0)
+				{
+					cmd.fValue = 0.0f;
+					NextPose(cmd, Format("out of the activation range at %.0f", pTargetMgr->GetTargetRange()), true);
+					return kRunning;
+				}
+				sResult = Format("%s is out of the activation range at %.0f", cmd.sTarget.c_str(), pTargetMgr->GetTargetRange());
+				return kFail;
+			}
 			if (bOnTarget && fAimTime > 0.1f)
 			{
 				cmd.nStage = 3;
@@ -3782,6 +3795,11 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 				cmd.nStage = 2;
 				cmd.fStageTime = fNow;
 				return kRunning;
+			}
+			if (bWaitTransfer && fNow - cmd.fStageTime >= kTransferStart)
+			{
+				sResult = Format("no energy transfer to %s after %d presses: energy %u", cmd.sTarget.c_str(), cmd.nPresses + 1, g_pPlayerStats->GetEnergy());
+				return kFail;
 			}
 			if (bTransfer || bDrain || fNow - cmd.fStageTime < fHold || (bWaitTransfer && fNow - cmd.fStageTime < kTransferStart))
 			{
@@ -5776,6 +5794,8 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		ParseFinderFightOptions(a);
 		ParseLeanOption(a);
 		ParseFocusOption(a);
+		ParseHogOption(a);
+		for (std::set<std::string>::const_iterator it = m_setNoItems.begin(); it != m_setNoItems.end(); ++it) m_Fight.mapBadItems[*it] = true;
 		for (size_t i = 0; i + 3 < a.size(); ++i)
 		{
 			if (Lower(a[i]) != "peek") continue;
@@ -6007,7 +6027,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 			if (m_bClassic) fScore *= pThreat->nAreaRadius > 0 ? 1.5f : 1.0f;
 			else fScore *= WeaponDanger(*pThreat);
 			if (!m_bClassic && BlocksDisc(*pThreat)) fScore *= 0.4f;
-			if (!m_bClassic) fScore *= ShieldTargetFactor(*pThreat);
+			if (!m_bClassic) fScore *= ShieldTargetFactor(*pThreat) * HogTargetFactor(*pThreat);
 		}
 		if (hObj == m_Fight.hTarget) fScore *= 2.0f;
 		if (!hBest || fScore > fBestScore)
@@ -6282,7 +6302,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 	}
 	if (pHitter) m_Fight.fLastThreat = fNow;
 	if (!bChase && !m_Fight.bRetreat && pHitter && !hBest && !bFinderTarget && fNow - m_Fight.fLastTarget > kHitNoTarget && m_Fight.fShooterChaseUntil < 0.0f
-		&& m_Fight.nShooterChases < kShooterChases && !m_Fight.nFloorRetreat && !ShooterWalkIntoGroup(cmd.sId, *pHitter))
+		&& m_Fight.nShooterChases < kShooterChases && !m_Fight.nFloorRetreat && !ShooterWalkIntoGroup(cmd.sId, *pHitter) && !HogNoWalk(cmd.sId, *pHitter))
 	{
 		m_Fight.nShooterChases++;
 		m_Fight.fShooterChaseUntil = fNow + kShooterChaseTime;
@@ -6394,6 +6414,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 	}
 	// A weapon that needs energy (the PRod) and no energy over the reserve: a core dump gives energy too.
 	bool bNeedEnergy = pWeaponData && !pDisc && fWeaponRange > 0.0f && fWeaponRange < kFightDistance && (float)g_pPlayerStats->GetEnergy() <= m_fEnergyReserve + 1.0f;
+	if (!bNeedEnergy && HogNeedsEnergy()) bNeedEnergy = true;
 	if (m_Fight.nFloorRetreat == 2 && !m_Fight.bRetreat) m_Fight.nFloorRetreat = 0;
 	bool bNeedHealth = !m_Fight.bNoRetreat && (fHealth < fRetreat || m_Fight.nFloorRetreat != 0);
 	if (bNeedHealth && !m_Fight.bRetreat && fHealth > fMinHealth && ShieldShotBeforeRetreat(cmd.sId, pBestThreat, pWeapon ? pWeapon->GetWeaponId() : -1)) bNeedHealth = false;
@@ -6527,7 +6548,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 	bool bNoLineBack = (nShooters > 0 || bFinderSees) && !hBest && !bFinderTarget && fNow - m_Fight.fLastTarget > (nShooters > 0 ? kNoLineCover : kNoLineFinderCover);
 	// Only the disc destroys a Finder: without it, a Finder that hits sends the player to cover, also while an IC is the target.
 	bool bFinderHits = !HasDisc() && fNow - m_Fight.fLastFinderHit < kNoLineFinderCover;
-	if (fNow >= m_Fight.fCoverUntil && (fHealth < fRetreat || bNoLineBack || bFinderHits) && (nShooters > 0 || bFinderSees || bFinderHits) && !m_Fight.aCover.empty())
+	if (fNow >= m_Fight.fCoverUntil && (fHealth < fRetreat || bNoLineBack || bFinderHits || HogWantsCover(cmd.sId)) && (nShooters > 0 || bFinderSees || bFinderHits) && !m_Fight.aCover.empty())
 	{
 		size_t nCover = 0;
 		for (size_t i = 1; i < m_Fight.aCover.size(); ++i)
@@ -7437,6 +7458,8 @@ int CTestBot::ShieldFightWeapon(const std::string& sId, const ThreatInfo* pTarge
 	// stimulus comes only from a disc (CDisc), so a vector weapon hits the IC. Returns -1 if the rule does not choose.
 	// The vector weapon stays also while another IC can throw a disc: the shield IC discs hit the player through a held
 	// block too (m04-02 b24, b26, b27, chain2), and with the disc in the hand the fight against the shield IC does not end.
+	int nHog = HogFightWeapon(sId, pTarget, fDist);
+	if (nHog >= 0) return nHog;
 	if (pTarget && IsShieldIC(*pTarget))
 	{
 		int nWeapon = ChooseHitscanWeapon(fDist);
