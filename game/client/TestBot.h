@@ -907,6 +907,7 @@ class CTestBot
 		// The log prefix of a grid plan for one leg. On an AI volume path it is a fallback: it counts it.
 		std::string	LegFallback(Mover& move, const std::string& sWhy);
 		bool	PlanGrid(Mover& move, const LTVector& vGoal, bool bFloorGoal, std::vector<TestBotNav::PathPoint>& aPath);
+		bool	PlanGridToNearGoal(Mover& move);
 		Mover::State	UpdateMove(Mover& move);
 		Mover::State	UpdateMoveStep(Mover& move);
 		// Asks the server for the damage volumes now and then, and gives the answer to TestBotNav. True after an answer.

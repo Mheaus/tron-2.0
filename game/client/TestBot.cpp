@@ -2085,6 +2085,7 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 			return move.eState;
 		}
 		Log(m_bCurrent ? m_Current.sId : "-", "info", "an obstacle on the leg, no grid path: " + move.sNote);
+		if (!bLegLast && PlanGridToNearGoal(move)) return move.eState;
 	}
 	const TestBotNav::PathPoint& point = move.aPoints[move.nNext];
 	const LTVector& w = point.vPos;
