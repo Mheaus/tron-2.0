@@ -5566,11 +5566,13 @@ void CTestBot::ParseFinderFightOptions(const std::vector<std::string>& a)
 	m_Fight.fWindow = 0.0f;
 	m_Fight.sNeeds.clear();
 	m_Fight.bNoRetreat = false;
+	m_Fight.fRetreatFloor = 0.4f;
 	m_Fight.fFriendGap = 0.0f;
 	for (size_t i = 0; i < a.size(); ++i)
 	{
 		if (Lower(a[i]) == "stillfinders") m_Fight.bStillFinders = true;
 		if (Lower(a[i]) == "noretreat") m_Fight.bNoRetreat = true;
+		if (Lower(a[i]) == "retreat" && i + 1 < a.size()) m_Fight.fRetreatFloor = (float)atof(a[i + 1].c_str()) * 0.01f;
 		if (Lower(a[i]) == "friendgap" && i + 1 < a.size()) m_Fight.fFriendGap = (float)atof(a[i + 1].c_str());
 		if (Lower(a[i]) == "peekreach" && i + 1 < a.size()) m_Fight.fPeekReach = (float)atof(a[i + 1].c_str());
 		if (Lower(a[i]) == "edge" && i + 1 < a.size()) m_Fight.fEdgeMargin = (float)atof(a[i + 1].c_str());
@@ -6371,7 +6373,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 	// Go for health before the next hit can take the player under minhealth.
 	if (m_Fight.fLastHealth > 0.0f && fHealth < m_Fight.fLastHealth) m_Fight.fBigHit = LTMAX(m_Fight.fBigHit, m_Fight.fLastHealth - fHealth);
 	m_Fight.fLastHealth = fHealth;
-	float fRetreat = LTMAX(fMinHealth + LTMAX(0.15f, m_Fight.fBigHit * 1.5f), 0.4f);
+	float fRetreat = LTMAX(fMinHealth + LTMAX(0.15f, m_Fight.fBigHit * 1.5f), m_Fight.fRetreatFloor);
 	// A used core dump leaves the list of the server.
 	if (m_Fight.bRetreat)
 	{

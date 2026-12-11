@@ -320,6 +320,7 @@ class CTestBot
 			float		fWindow;
 			std::string	sNeeds;			// fight needs <finder>: the fight ends when this Finder is gone (destroyed for good)
 			bool		bNoRetreat;		// fight noretreat: no walk to a health item at low health
+			float		fRetreatFloor = 0.4f;	// fight retreat <percent>: the low health share is at least this
 			float		fFriendGap;		// fight friendgap <units>: the friend margin of a shot, 0 for the defaults
 			LTVector	vCover;
 			bool		bBlockNow;
