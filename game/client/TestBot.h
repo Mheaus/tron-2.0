@@ -580,6 +580,39 @@ class CTestBot
 			float		fClear = 400.0f, fCross = 2.0f, fSteady = 1.0f;
 		};
 		TileWait	m_TileWait;
+		struct TileLog
+		{
+			std::vector<std::string>	aNames;
+			std::vector<bool>		abTarget;
+			std::vector<uint32>		anRequest;
+			std::vector<int>		anVisible;
+			std::vector<HOBJECT>	ahObject;
+			std::vector<LTVector>	aFloor;
+			LTVector	avTarget[2];
+			float		fUntil = 0.0f, fLastTargets = -1.0f;
+			bool		bFloorDone = false;
+		};
+		TileLog	m_TileLog;
+		struct TileGate
+		{
+			struct Tile
+			{
+				std::string	sName;
+				float		fArrive = 0.0f, fLeave = 0.0f, fArc = 0.0f, fHalf = 256.0f;
+				float		fHitAt = -1.0f, fLastHidden = -100.0f;
+				bool		bVisible = false, bSeen = false;
+				uint32		nRequest = 0;
+			};
+			std::vector<Tile>	aTiles;
+			std::vector<std::string>	aTargets;
+			uint32		anTargetRequest[2] = { 0, 0 };
+			float		afArc[2] = { 0.0f, 0.0f }, afArcNow[2] = { 0.0f, 0.0f }, afSeen[2] = { -1.0f, -1.0f };
+			int			anDir[2] = { 0, 0 };
+			float		fSpeed = 220.0f, fMargin = 50.0f, fBack = 10.5f, fLag = 0.7f;
+		};
+		TileGate	m_TileGate;
+		Status	TileGateCommand(Command& cmd, const std::vector<std::string>& a, std::string& sResult);
+		Status	TileLogCommand(Command& cmd, const std::vector<std::string>& a, std::string& sResult);
 		Status	TileWaitCommand(Command& cmd, const std::vector<std::string>& a, std::string& sResult);
 		LTVector	LeanedEye(const LTVector& vEye, const LTVector& vToward, int nLean) const;
 		Status	LeanProbe(Command& cmd, const std::vector<std::string>& a, std::string& sResult);
