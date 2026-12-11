@@ -8511,7 +8511,11 @@ void CTestBot::PlanPoses(Command& cmd)
 bool CTestBot::UnreachableObject(const Command& cmd, std::string& sResult) const
 {
 	// m04-02 t97d: every pose of EndlessEnergy01 (2738 away) had no walk path; the walk at the object went straight
-	// off a ledge (a fall of 760). A far object that no pose can reach is not a walk target.
+	// off a ledge (a fall of 760). With "reachable" (refill), a far object that no pose can reach is not a walk target.
+	// Without it, the walk at the object stays: m04-03 reaches Health01 this way (campaign-b2: "without a pose, approach 2").
+	bool bReachable = false;
+	for (size_t i = 0; i < cmd.aArgs.size(); ++i) bReachable = bReachable || Lower(cmd.aArgs[i]) == "reachable";
+	if (!bReachable) return false;
 	const float kFarObject = 600.0f;
 	const int kNoPathPoses = 2;	// more pose walks only move the player about (t88a: onto a ledge, then a fall)
 	if (cmd.nNoPathPoses < kNoPathPoses || cmd.nNoPathPoses < (int)cmd.aTriedPoses.size()) return false;

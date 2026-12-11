@@ -366,7 +366,7 @@ for (let n = 0; n < lines.length && !failed; n++) {
       const o = items[0];
       used.add(o.name);
       say(`[${t}] ${line} -> health ${p.health}, energy ${p.energy}: use ${o.class} ${o.name} (gives health ${o.gives[0]}, energy ${o.gives[1]}) at ${o.dist}`);
-      if (!(await runBot(`${id}u${k}`, `use ${o.name} timeout 30`))) stopped = true;
+      if (!(await runBot(`${id}u${k}`, `use ${o.name} timeout 30 reachable`))) stopped = true;
     }
     if (stopped && exited) break;
     lastFailed = false;
