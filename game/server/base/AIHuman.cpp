@@ -435,11 +435,8 @@ void CAIHuman::DestroyArmor()
 {
 	CAI::DestroyArmor();
 
-	// A dead AI has given its attachments to its body.
-	if ( !m_pAttachments )
-	{
-		return;
-	}
+	// Retail 0x1016b700: a dead AI gave its attachments to its body.
+	if ( !m_pAttachments ) return;
 
 	// Get a list of all of the prop-objects attatched as the m_ap* versions
 	// are unreliable
@@ -471,10 +468,8 @@ void CAIHuman::RemoveArmor()
 {
 	CAI::RemoveArmor();
 
-	if ( !m_pAttachments )
-	{
-		return;
-	}
+	// Retail 0x1016b770.
+	if ( !m_pAttachments ) return;
 
 	BaseClass* apObjects[AI_MAX_OBJECTS];
 	CAttachmentPosition* apObjectPositions[AI_MAX_OBJECTS];

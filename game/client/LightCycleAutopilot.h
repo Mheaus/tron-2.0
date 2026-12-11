@@ -32,6 +32,8 @@ class CLightCycleAutopilot
 		static void	SetBotRide(bool bOn);
 		// The test bot rides in the fight mode (CLightCycleArena) instead of the sensor rules.
 		static void	SetBotFight(bool bOn);
+		// The fight mode builds its grid again at the next frame: a gate of the level opened.
+		static void	RebuildArena();
 
 		// The race of the local cycle starts again: forget the last turn.
 		void	Reset();
@@ -69,6 +71,9 @@ class CLightCycleAutopilot
 		bool	m_bRidersDownDone;
 		CLightCycleDriver	m_Driver;
 		CLightCycleArena	m_Arena;
+		// The next grid after RebuildArena(): m_Arena steers until it is ready.
+		CLightCycleArena	m_ArenaNext;
+		bool				m_bArenaNext;
 		std::vector<LCPlanWall>		m_aWalls;
 		std::vector<LCPlanRider>	m_aRiders;
 

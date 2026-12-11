@@ -356,7 +356,7 @@ LTBOOL CDestructible::ReadProp(LPBASECLASS pObject, ObjectCreateStruct *pStruct)
 
     if (g_pLTServer->GetPropGeneric("DamagePercentForCommand", &genProp) == LT_OK)
 	{
-		SetDamagePercentCommand(genProp.m_Float);
+		SetDamagePercentCommand(genProp.m_Float * 0.01f);
 	}
    
     if (g_pLTServer->GetPropGeneric("DamageCommand", &genProp) == LT_OK)
