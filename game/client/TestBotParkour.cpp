@@ -117,6 +117,8 @@ CTestBot::Status CTestBot::UpdateHop(Command& cmd, std::string& sResult)
 			h.fStillSince = -1.0f;
 			const float fRise = vPoint.y - fFeet;
 			const bool bLevel = fabsf(fRise) <= kHopLevelRise;
+			// The drop test of the walk sees the deep fall beside a small block and hands the leg to the grid, which loops (climb3: 20 s).
+			cmd.move.bNoDrop = fRise < -kHopLandHeight;
 			StartMove(cmd.move, vPoint, fRise < -kHopLandHeight ? LTMIN(h.fRadius, kHopDownRadius) : h.fRadius, Mover::kStraight, bLevel, true);
 			Log(cmd.sId, "info", HopText("hop %u of %u to (%.0f %.0f %.0f), rise %.0f, speed %.0f at the start%s", (unsigned)h.nNext + 1, (unsigned)h.aPoints.size(), vPoint.x, vPoint.y, vPoint.z, fRise, vVel.Mag(), bLevel ? ", a walk" : ""));
 		}
