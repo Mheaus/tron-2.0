@@ -2706,6 +2706,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 	}
 	if (v == "noitem") return NoItemCommand(a, sResult);
 	if (v == "aura") return AuraCommand(a, sResult);
+	if (v == "tilewait") return TileWaitCommand(cmd, a, sResult);
 	if (v == "reserve")
 	{
 		// reserve auto: two shots of the costliest energy weapon of the player, with its subroutines now.

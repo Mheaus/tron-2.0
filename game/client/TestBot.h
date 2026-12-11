@@ -544,6 +544,21 @@ class CTestBot
 		Status	AuraCommand(const std::vector<std::string>& a, std::string& sResult);
 		std::string	AuraAhead(const LTVector& vPos, const LTVector& vAhead) const;
 		std::map<std::string, float>	m_mapAuras;	// aura: the walks keep out of this flat distance of these models
+		// tilewait (TestBotWalkway.cpp).
+		struct TileWait
+		{
+			std::string	aNames[3];		// the tile, then the two targets
+			uint32		anRequest[3] = { 0, 0, 0 };
+			LTVector	vTile;
+			bool		bTileSeen = false;
+			float		fSteadySince = -1.0f;	// the tile is visible in each reply since this time
+			LTVector	avPos[2], avVel[2];
+			float		afSeen[2] = { -1.0f, -1.0f };
+			bool		abMoving[2] = { false, false };
+			float		fClear = 400.0f, fCross = 2.0f, fSteady = 1.0f;
+		};
+		TileWait	m_TileWait;
+		Status	TileWaitCommand(Command& cmd, const std::vector<std::string>& a, std::string& sResult);
 		LTVector	LeanedEye(const LTVector& vEye, const LTVector& vToward, int nLean) const;
 		Status	LeanProbe(Command& cmd, const std::vector<std::string>& a, std::string& sResult);
 		// The light cycle rides of a level that is one long ride (TestBotRide.cpp).
