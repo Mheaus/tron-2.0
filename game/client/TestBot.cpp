@@ -4600,7 +4600,8 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			std::string sGoal, sAfter;
 			cmd.fValue = 0.0f;
 			cmd.fRiseTime = 0.0f;
-			bool bGoal = false, bAfter = false, bUntil = false;
+			bool bGoal = false, bAfter = false, bUntil = false, bVia = false, bRebuild = false;
+			std::vector<float> aVia;
 			for (size_t i = 0; i < a.size(); ++i)
 			{
 				if (Lower(a[i]) == "until") { bUntil = true; continue; }
@@ -4609,11 +4610,15 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 				{
 					cmd.fValue = (float)atof(a[++i].c_str());
 					bGoal = false;
+					bVia = false;
 					continue;
 				}
 				if (!bAfter && !bGoal && Lower(a[i]) == "fight") cmd.nValue = 1;
-				else if (!bAfter && Lower(a[i]) == "goal") bGoal = true;
-				else if (Lower(a[i]) == "after") bAfter = true;
+				else if (!bAfter && !bGoal && Lower(a[i]) == "rebuild") bRebuild = true;
+				else if (!bAfter && !bGoal && Lower(a[i]) == "via") bVia = true;
+				else if (!bAfter && Lower(a[i]) == "goal") { bGoal = true; bVia = false; }
+				else if (Lower(a[i]) == "after") { bAfter = true; bVia = false; }
+				else if (bVia) aVia.push_back((float)atof(a[i].c_str()));
 				else if (bAfter) sAfter += (sAfter.empty() ? "" : " ") + a[i];
 				else if (bGoal) sGoal += (sGoal.empty() ? "" : " ") + a[i];
 			}
@@ -4622,6 +4627,10 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			cmd.bTarget = sGoal.empty();
 			CLightCycleAutopilot::SetBotRide(true);
 			CLightCycleAutopilot::SetBotFight(cmd.nValue == 1);
+			cmd.aVia.clear();
+			for (size_t i = 0; i + 1 < aVia.size(); i += 2) cmd.aVia.push_back(LTVector(aVia[i], 0.0f, aVia[i + 1]));
+			RideViaGoal(cmd);
+			if (bRebuild && cycles.IsLocalRiding()) CLightCycleAutopilot::RebuildArena();
 			cmd.nStage = cycles.IsLocalRiding() ? 2 : 1;
 			cmd.fStageTime = fNow;
 			return kRunning;
@@ -4651,6 +4660,11 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			}
 		}
 		const float fRidden = fNow - cmd.fStageTime;
+		if (cycles.IsLocalRiding() && !cycles.IsLocalCrashed() && RideViaReached(cmd, cycles.GetLocalFloorPoint()))
+		{
+			sResult = Format("via: the last point after %.0f s on the cycle", fRidden);
+			return kOk;
+		}
 		if (RideUntilSeen(cmd) && cycles.IsLocalRiding() && !cycles.IsLocalCrashed())
 		{
 			sResult = Format("until: %s after %.0f s on the cycle", cmd.sClass.c_str(), fRidden);
@@ -4685,7 +4699,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 						cmd.sSeen += "[" + sKey + "]";
 					}
 				}
-				CLightCycleArena::SetGoals(aGoals);
+				if (!RideViaGoal(cmd)) CLightCycleArena::SetGoals(aGoals);
 				cmd.nRequest = 0;
 			}
 			if (!cmd.nRequest && fNow - cmd.fRiseTime >= 1.0f)
