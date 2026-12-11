@@ -3932,7 +3932,9 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			}
 			if (nSlot < 0)
 			{
-				if (cmd.nChosenSlot >= 0 && IsNumber(sItem) && atoi(sItem.c_str()) == cmd.nChosenSlot + 1)
+				// A slot leaves the window after its download. A named item was in a slot at the first activation of
+				// this command, so its absence now is the download (c15: "download P4 submask" failed after a guard fight).
+				if (cmd.nChosenSlot >= 0 && (!IsNumber(sItem) || atoi(sItem.c_str()) == cmd.nChosenSlot + 1))
 				{
 					sResult = Format("downloaded slot %d from %s before a guard fight", cmd.nChosenSlot + 1, cmd.sTarget.c_str());
 					g_pDecision->Choose(MAX_DECISION_CHOICES);
