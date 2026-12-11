@@ -16,6 +16,7 @@
 // them one after the other, and writes one result line per command to <file>.log. It drives the player with
 // the game commands (forward, jump, fire, activate...) and the view angles, so the normal movement, weapon
 // and activation code runs. docs/test-bot.md lists the commands.
+class CCharacterFX;
 class CTestBot
 {
 	public :
@@ -319,6 +320,7 @@ class CTestBot
 			float		fWindow;
 			std::string	sNeeds;			// fight needs <finder>: the fight ends when this Finder is gone (destroyed for good)
 			bool		bNoRetreat;		// fight noretreat: no walk to a health item at low health
+			float		fFriendGap;		// fight friendgap <units>: the friend margin of a shot, 0 for the defaults
 			LTVector	vCover;
 			bool		bBlockNow;
 			LTVector	vBlockAt;	// the projectile that the block faces
@@ -404,6 +406,7 @@ class CTestBot
 		{
 			LTVector	vNode;		// the point that the enemies run to
 			LTVector	vPatch;		// the patch routine that gives energy
+			std::string	sSkip;		// defend skip <model> (TestBotFocus.cpp)
 			bool		bPatch;
 			float		fFor;
 			HOBJECT		hTarget;
@@ -497,6 +500,7 @@ class CTestBot
 		Status	UpdateDefend(Command& cmd, std::string& sResult);
 		void	LogDefendScan(const std::string& sId);
 		HOBJECT	DefendTarget(const LTVector& vNode, float& fNodeDist) const;
+		bool	DefendSkips(CCharacterFX* pChar) const;
 		// The nearest health item for a retreat under the health floor, or -1.
 		int		FindFloorRetreatItem(const LTVector& vPos);
 		bool	ThrowPending(class CClientWeaponDisc* pDisc);

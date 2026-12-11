@@ -5067,8 +5067,8 @@ bool CTestBot::HasLineOfFire(const LTVector& vFrom, const LTVector& vTo, HOBJECT
 bool CTestBot::FriendNearShot(const LTVector& vFrom, const LTVector& vTo, LTVector& vFriend) const
 {
 	// A program walks about 100 units in the flight of a disc: in m04-02 one walked from 60..100 off the line onto it, and the mission failed.
-	const float kFriendNearLine = 128.0f;
-	const float kFriendNearEnd = 160.0f;
+	const float kFriendNearLine = m_Fight.fFriendGap > 0.0f ? m_Fight.fFriendGap : 128.0f;
+	const float kFriendNearEnd = m_Fight.fFriendGap > 0.0f ? m_Fight.fFriendGap : 160.0f;
 	LTVector vSeg = vTo - vFrom;
 	float fLen = vSeg.Mag();
 	CSpecialFXList* pList = g_pGameClientShell->GetSFXMgr()->GetFXList(SFX_CHARACTER_ID);
@@ -5570,10 +5570,12 @@ void CTestBot::ParseFinderFightOptions(const std::vector<std::string>& a)
 	m_Fight.fWindow = 0.0f;
 	m_Fight.sNeeds.clear();
 	m_Fight.bNoRetreat = false;
+	m_Fight.fFriendGap = 0.0f;
 	for (size_t i = 0; i < a.size(); ++i)
 	{
 		if (Lower(a[i]) == "stillfinders") m_Fight.bStillFinders = true;
 		if (Lower(a[i]) == "noretreat") m_Fight.bNoRetreat = true;
+		if (Lower(a[i]) == "friendgap" && i + 1 < a.size()) m_Fight.fFriendGap = (float)atof(a[i + 1].c_str());
 		if (Lower(a[i]) == "peekreach" && i + 1 < a.size()) m_Fight.fPeekReach = (float)atof(a[i + 1].c_str());
 		if (Lower(a[i]) == "edge" && i + 1 < a.size()) m_Fight.fEdgeMargin = (float)atof(a[i + 1].c_str());
 		if (Lower(a[i]) == "untildown" && i + 1 < a.size()) m_Fight.sUntilDown = a[i + 1];
@@ -7068,7 +7070,7 @@ HOBJECT CTestBot::DefendTarget(const LTVector& vNode, float& fNodeDist) const
 	for (int i = 0; pList && i < pList->GetSize(); ++i)
 	{
 		CCharacterFX* pChar = (CCharacterFX*)(*pList)[i];
-		if (!pChar || pChar->m_cs.bIsPlayer || pChar->m_cs.eCrosshairCharacterClass != BAD) continue;
+		if (!pChar || pChar->m_cs.bIsPlayer || pChar->m_cs.eCrosshairCharacterClass != BAD || DefendSkips(pChar)) continue;
 		HOBJECT hObj = pChar->GetServerObj();
 		if (!hObj) continue;
 		uint32 dwFlags = 0;
@@ -7117,6 +7119,7 @@ CTestBot::Status CTestBot::UpdateDefend(Command& cmd, std::string& sResult)
 				d.bPatch = true;
 				i += 3;
 			}
+			else if (Lower(a[i]) == "skip" && i + 1 < a.size()) d.sSkip = Lower(a[++i]);
 			else if (Lower(a[i]) == "for" && i + 1 < a.size())
 			{
 				d.fFor = (float)atof(a[++i].c_str());

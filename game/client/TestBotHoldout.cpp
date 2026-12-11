@@ -30,6 +30,7 @@ namespace
 	const float kHoldoutPoll	= 0.3f;		// the poll of the object state
 	const float kHoldoutRound	= 10.0f;	// the longest fight round: then the player goes back to the point
 	const float kHoldoutPause	= 1.0f;		// between two fight rounds
+	const float kHoldoutMoved	= 1000.0f;	// a height change from the point that only the level makes
 
 	bool ObjectStateMatches(const std::string& s, const std::string& sState)
 	{
@@ -110,6 +111,16 @@ CTestBot::Status CTestBot::UpdateHoldout(Command& cmd, std::string& sResult)
 		return kFail;
 	}
 	std::string sSummary = Text("%d fight rounds, health %u -> %u", h.nRounds, h.nHealthStart, g_pPlayerStats->GetHealth());
+
+	// A walk back after a lift or a teleport of the level can go off an edge (m06-01: the battle lift goes down 3000).
+	LTVector vNow, vNowDims;
+	GetPlayerPos(vNow, vNowDims);
+	if (fabsf(vNow.y - h.vAnchor.y) > kHoldoutMoved)
+	{
+		ReleaseAll();
+		sResult = Text("the level moved the player %.0f up or down from the point, %s", fabsf(vNow.y - h.vAnchor.y), sSummary.c_str());
+		return kOk;
+	}
 
 	// The end: the object state, polled on the server; or the time.
 	if (!h.sObject.empty())
