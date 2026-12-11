@@ -337,6 +337,7 @@ CTestBot::CTestBot()
 	m_nSafeHealth = 0;
 	m_fGuardRadius = 1500.0f;
 	m_bGuardNoRezzer = false;
+	m_sGuardFriendGap.clear();
 	m_nGuardRequest = 0;
 	m_fGuardPoll = m_fGuardQuietUntil = -100.0f;
 	m_nGuardHealth = 0;
@@ -729,7 +730,8 @@ void CTestBot::UpdateGuard()
 			m_GuardCmd.aArgs.push_back("minhealth");
 			m_GuardCmd.aArgs.push_back("10");
 			if (m_bGuardNoRezzer) m_GuardCmd.aArgs.push_back("norezzer");
-			m_GuardCmd.sLine = "fight " + m_GuardCmd.aArgs[0] + " nochase minhealth 10" + (m_bGuardNoRezzer ? " norezzer" : "");
+			if (!m_sGuardFriendGap.empty()) { m_GuardCmd.aArgs.push_back("friendgap"); m_GuardCmd.aArgs.push_back(m_sGuardFriendGap); }
+			m_GuardCmd.sLine = "fight " + m_GuardCmd.aArgs[0] + " nochase minhealth 10" + (m_bGuardNoRezzer ? " norezzer" : "") + (m_sGuardFriendGap.empty() ? "" : " friendgap " + m_sGuardFriendGap);
 			m_GuardCmd.fStart = Now();
 			m_GuardCmd.fTimeout = 120.0f;
 			m_GuardCmd.fStageTime = m_GuardCmd.fStart;
@@ -2674,6 +2676,8 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		if (!a.empty()) m_bGuard = Lower(a[0]) == "on";
 		if (a.size() >= 2 && IsNumber(a[1])) m_fGuardRadius = (float)atof(a[1].c_str());
 		m_bGuardNoRezzer = std::find(a.begin(), a.end(), std::string("norezzer")) != a.end();
+		std::vector<std::string>::const_iterator itGap = std::find(a.begin(), a.end(), std::string("friendgap"));
+		m_sGuardFriendGap = itGap != a.end() && itGap + 1 != a.end() ? *(itGap + 1) : std::string();
 		sResult = m_bGuard ? Format("guard on within %.0f%s", m_fGuardRadius, m_bGuardNoRezzer ? ", no rezzer" : "") : std::string("guard off");
 		return kOk;
 	}

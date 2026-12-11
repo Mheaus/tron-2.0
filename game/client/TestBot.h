@@ -628,6 +628,7 @@ class CTestBot
 		uint32		m_nSafeHealth;
 		bool		m_bReact;		// a hit on a walk or a wait starts a fight against the damager, also without "guard on"
 		float		m_fGuardRadius;
+		std::string	m_sGuardFriendGap;	// "guard on <radius> friendgap <units>": the friend margin of the guard fights (m10-02: mp02 near the first fight)
 		bool		m_bGuardNoRezzer;	// "guard on <radius> norezzer": the guard fights go to no security rezzer
 		uint32		m_nGuardRequest;
 		float		m_fGuardPoll;
