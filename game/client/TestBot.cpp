@@ -3708,6 +3708,18 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 				Hold(COMMAND_ID_FORWARD);
 				return kRunning;
 			}
+			// A press out of the activation range does nothing in the game.
+			if (bOnTarget && !pTargetMgr->IsTargetInRange())
+			{
+				if (cmd.nPose >= 0)
+				{
+					cmd.fValue = 0.0f;
+					NextPose(cmd, Format("out of the activation range at %.0f", pTargetMgr->GetTargetRange()), true);
+					return kRunning;
+				}
+				sResult = Format("%s is out of the activation range at %.0f", cmd.sTarget.c_str(), pTargetMgr->GetTargetRange());
+				return kFail;
+			}
 			if (bOnTarget && fAimTime > 0.1f)
 			{
 				cmd.nStage = 3;
