@@ -466,7 +466,12 @@ void Explosion::ProgDamageObject(HOBJECT hObj)
 	g_pLTServer->GetObjectPos(hObj, &vObjPos);
 
     LTVector vDir = vObjPos - m_vPos;
-    LTFLOAT fDist = vDir.Mag();
+    LTFLOAT fCentreDist = vDir.Mag();
+
+	// Retail 0x100efa00, as AreaDamageObject: the distance to the edge of the object box, at least 1.
+	LTVector vDims;
+	g_pPhysicsLT->GetObjectDims(hObj, &vDims);
+	LTFLOAT fDist = LTMAX(1.0f, fCentreDist - LTMAX(vDims.x, LTMAX(vDims.y, vDims.z)));
 
 	if (fDist <= m_fProgDamageRadius)
 	{
@@ -489,13 +494,13 @@ void Explosion::ProgDamageObject(HOBJECT hObj)
 			qInfo.m_Flags	  = INTERSECT_HPOLY | INTERSECT_OBJECTS | IGNORE_NONSOLID;
 			qInfo.m_FilterFn  = ExplosionFilterFn;
 
-			qInfo.m_From = m_vPos + vDir/fDist;
+			qInfo.m_From = m_vPos + vDir/fCentreDist;
 			qInfo.m_To   = vObjPos;
 			
 			bIntersect1 = g_pLTServer->IntersectSegment(&qInfo, &iInfo);
 
 			qInfo.m_From = vObjPos;
-			qInfo.m_To   = m_vPos + vDir/fDist;
+			qInfo.m_To   = m_vPos + vDir/fCentreDist;
 
 			bIntersect2 = g_pLTServer->IntersectSegment(&qInfo, &iInfo);
 		}

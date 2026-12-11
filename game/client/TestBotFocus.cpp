@@ -1,5 +1,6 @@
 #include "Stdafx.h"
 #include "TestBot.h"
+#include "CharacterFX.h"
 #include <ctype.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -126,4 +127,16 @@ CTestBot::Status CTestBot::FocusEndsFight(std::string& sResult)
 		return kFail;
 	}
 	return kRunning;
+}
+
+// defend skip <model>: the defence does not shoot the characters of this model (ModelButes name; prefix with '*').
+// m05-01: the Seeker under the floor takes no hit, and the defence has no server state to see it.
+bool CTestBot::DefendSkips(CCharacterFX* pChar) const
+{
+	const std::string& s = m_Defend.sSkip;
+	if (s.empty() || !pChar) return false;
+	const char* szModel = g_pModelButeMgr->GetModelName(pChar->GetModelId());
+	std::string sModel = FocusLower(szModel ? szModel : "");
+	if (s[s.size() - 1] == '*') return sModel.compare(0, s.size() - 1, s, 0, s.size() - 1) == 0;
+	return sModel == s;
 }

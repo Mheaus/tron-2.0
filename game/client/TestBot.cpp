@@ -7058,7 +7058,7 @@ HOBJECT CTestBot::DefendTarget(const LTVector& vNode, float& fNodeDist) const
 	for (int i = 0; pList && i < pList->GetSize(); ++i)
 	{
 		CCharacterFX* pChar = (CCharacterFX*)(*pList)[i];
-		if (!pChar || pChar->m_cs.bIsPlayer || pChar->m_cs.eCrosshairCharacterClass != BAD) continue;
+		if (!pChar || pChar->m_cs.bIsPlayer || pChar->m_cs.eCrosshairCharacterClass != BAD || DefendSkips(pChar)) continue;
 		HOBJECT hObj = pChar->GetServerObj();
 		if (!hObj) continue;
 		uint32 dwFlags = 0;
@@ -7107,6 +7107,7 @@ CTestBot::Status CTestBot::UpdateDefend(Command& cmd, std::string& sResult)
 				d.bPatch = true;
 				i += 3;
 			}
+			else if (Lower(a[i]) == "skip" && i + 1 < a.size()) d.sSkip = Lower(a[++i]);
 			else if (Lower(a[i]) == "for" && i + 1 < a.size())
 			{
 				d.fFor = (float)atof(a[++i].c_str());
