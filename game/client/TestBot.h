@@ -864,6 +864,8 @@ class CTestBot
 			bool		bFiring = false;
 			int			nBursts = 0;
 			float		fBurstStart = 0.0f;
+			LTVector	vWalk = LTVector(0.0f, 0.0f, 0.0f);
+			bool		bWalk = false;
 			uint32		nThreats = 0;
 			float		fPoll = -100.0f;
 		};

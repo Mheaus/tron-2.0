@@ -585,6 +585,20 @@ CTestBot::Status CTestBot::UpdateSnipe(Command& cmd, std::string& sResult)
 			return kFail;
 		}
 		s.sFinder = LowerText(cmd.aArgs[0]);
+		for (size_t i = 1; i < cmd.aArgs.size(); ++i)
+		{
+			if (LowerText(cmd.aArgs[i]) == "walk" && i + 3 < cmd.aArgs.size())
+			{
+				s.vWalk = LTVector((float)atof(cmd.aArgs[i + 1].c_str()), (float)atof(cmd.aArgs[i + 2].c_str()), (float)atof(cmd.aArgs[i + 3].c_str()));
+				s.bWalk = true;
+				i += 3;
+			}
+			else
+			{
+				sResult = "unknown option " + cmd.aArgs[i] + ": snipe <finder> [walk <x> <y> <z>]";
+				return kFail;
+			}
+		}
 		cmd.nStage = 1;
 	}
 	if (g_pPlayerMgr->IsPlayerDead())
@@ -632,6 +646,26 @@ CTestBot::Status CTestBot::UpdateSnipe(Command& cmd, std::string& sResult)
 	LTVector vPos, vDims;
 	GetPlayerPos(vPos, vDims);
 	sResult = Text("%d bursts, %s at %.0f, %s", s.nBursts, cmd.aArgs[0].c_str(), s.bKnown ? s.vFinder.Dist(vPos) : -1.0f, s.bSees ? "it sees the player" : "it does not see the player");
+	// walk: the player walks to the point until the Finder sees it, then stops and fires: a walk under its fire only adds hits.
+	if (s.bWalk && !s.bSees)
+	{
+		if (cmd.move.eState == Mover::kIdle) StartMove(cmd.move, s.vWalk, 40.0f, Mover::kVolumes, false, true);
+		const Mover::State eMove = UpdateMove(cmd.move);
+		if (eMove == Mover::kFailed)
+		{
+			ReleaseAll();
+			sResult = Text("the walk to (%.0f %.0f %.0f) failed before %s saw the player", s.vWalk.x, s.vWalk.y, s.vWalk.z, cmd.aArgs[0].c_str());
+			return kFail;
+		}
+		if (eMove != Mover::kArrived) return kRunning;
+		s.bWalk = false;
+	}
+	if (s.bWalk && cmd.move.eState != Mover::kIdle)
+	{
+		ReleaseAll();
+		cmd.move.eState = Mover::kIdle;
+		Log(cmd.sId, "info", Text("%s sees the player: stop the walk at (%.0f %.0f %.0f)", cmd.aArgs[0].c_str(), vPos.x, vPos.y - vDims.y, vPos.z));
+	}
 	if (!s.bKnown) return kRunning;
 	AimAt(s.vFinder);
 	// The fire key only while the line is clear both ways: a shot into a wall spends the energy.
