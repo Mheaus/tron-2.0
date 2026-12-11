@@ -411,6 +411,12 @@ class CTestBot
 			LTVector	vPost;		// the place of the player at the start
 			std::string	sWorld;		// a change of the world ends the defence: the mission went on
 			std::string	sWeapon;	// the weapon of the option weapon, else the best vector weapon
+			int			nLean;		// the option lean: 1 left, -1 right, 0 none
+			bool		bLeaning;
+			float		fLeanStart;
+			uint32		nHealthRequest;	// the server request "threats" for the health log of the enemies
+			float		fHealthTime;
+			std::string	sHealthLast;
 			int			nLeg;		// 0 at the post, 1 on the way to the patch, 2 on the way back
 			int			nPatchWalks;
 			float		fLegStart;
@@ -483,6 +489,9 @@ class CTestBot
 		Status	UpdateDefend(Command& cmd, std::string& sResult);
 		void	LogDefendScan(const std::string& sId);
 		int		DefendWeaponByName(const std::string& sName) const;
+		Status	LeanLines(Command& cmd, const std::vector<std::string>& a, std::string& sResult);
+		void	DefendLean(Command& cmd);
+		void	LogDefendHealth(Command& cmd);
 		HOBJECT	DefendTarget(const LTVector& vNode, float& fNodeDist) const;
 		// The nearest health item for a retreat under the health floor, or -1.
 		int		FindFloorRetreatItem(const LTVector& vPos);
