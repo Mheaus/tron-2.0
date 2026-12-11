@@ -437,6 +437,7 @@ void CTestBot::Update()
 		if (!m_bReactRetreat) UpdateGuard();
 		if (!m_bGuardFight && !m_bAlarmDetour && !m_bReactRetreat && !OutrunStopsFight()) UpdateNotes();
 		UpdateAlarms();
+		UpdateEnergyKeep();
 		UpdateHurtLog();
 		Status eStatus = kRunning;
 		if (m_bGuardFight)
@@ -534,6 +535,10 @@ void CTestBot::Update()
 		{
 			eStatus = UpdateAlarmDetour(sResult);
 		}
+		else if (m_bEnergyDetour)
+		{
+			eStatus = UpdateEnergyDetour(sResult);
+		}
 		else
 		{
 			eStatus = UpdateCommand(m_Current, sResult);
@@ -554,6 +559,7 @@ void CTestBot::Update()
 	}
 	if (m_bFireLatched) Hold(COMMAND_ID_FIRING);
 	if (m_bGuardFight || (m_bCurrent && m_Current.sVerb == "fight")) GuardFightEdge();
+	UpdateStall();
 	ApplyControls();
 	WriteStatus(false);
 }
@@ -667,6 +673,8 @@ void CTestBot::UpdateGuard()
 	if (pReply && pReply->bDone)
 	{
 		m_nGuardRequest = 0;
+		m_sEnergyThreats = pReply->sText;
+		m_fEnergyThreatsTime = Now();
 		std::istringstream in(pReply->sText);
 		std::string sLine, sShooter;
 		uint32 nHealth = g_pPlayerStats->GetHealth();
@@ -718,6 +726,7 @@ void CTestBot::UpdateGuard()
 		// A fall reports the player as the damager: no line of fire to leave.
 		if (!sDamager.empty() && mapEnemyDist.count(sDamager) && StartReactRetreat(sDamager)) return;
 		if (bHurtOnly && (sDamager.empty() || !mapEnemyDist.count(sDamager))) sShooter.clear();
+		if (!sShooter.empty() && Now() >= m_fGuardQuietUntil && NoFightUnarmed(sShooter)) sShooter.clear();
 		if (!sShooter.empty() && Now() >= m_fGuardQuietUntil && !OutrunStopsFight())
 		{
 			m_GuardCmd = Command();

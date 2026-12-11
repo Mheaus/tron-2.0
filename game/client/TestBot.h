@@ -716,6 +716,45 @@ class CTestBot
 			uint32		nHealthStart = 0;
 		};
 		Holdout		m_Holdout;
+		// Energy rules of the walks (TestBotEnergy.cpp): no fight without a weapon that can fight, and a detour to an energy item.
+		bool	IsArmed(std::string& sWhy) const;
+		float	WalkLeft() const;
+		bool	EnergyItemNear(const std::string& sThreats, std::string& sItem, float& fDist) const;
+		bool	NoFightUnarmed(const std::string& sShooter);
+		void	StartEnergyDetour(const std::string& sItem, float fDist, const std::string& sWhy);
+		void	UpdateEnergyKeep();
+		Status	UpdateEnergyDetour(std::string& sResult);
+		bool		m_bEnergyDetour = false;
+		Command		m_EnergyCmd;
+		std::string	m_sEnergyOwner;
+		int			m_nEnergyDetours = 0;
+		uint32		m_nEnergyRequest = 0;
+		float		m_fEnergyPoll = -100.0f;
+		float		m_fEnergyPatrolTime = -1000.0f;
+		float		m_fUnarmedLog = -100.0f;
+		std::string	m_sEnergyThreats;
+		float		m_fEnergyThreatsTime = -100.0f;
+		std::string	m_sEnergyDeferLog;
+		std::string	m_sEnergyWorld;
+		std::map<std::string, float>	m_mapEnergyItemTime;
+		// The stall log (TestBotStall.cpp): a command that must move the player, and the player stays in place.
+		void	UpdateStall();
+		const Command*	ActiveMoveCommand(std::string& sWhat) const;
+		std::string	StallText(const Command& cmd, const std::string& sWhat) const;
+		void	UpdateFightStall();
+		bool		m_bFightStalled = false;
+		float		m_fFightStallSince = 0.0f;
+		std::string	m_sFightStallId;
+		int			m_nFightStalls = 0;
+		bool		m_bStalled = false;
+		LTVector	m_vStallFrom = LTVector(0.0f, 0.0f, 0.0f);
+		float		m_fStallSince = 0.0f;
+		float		m_fStallLog = 0.0f;
+		float		m_fStallMax = 0.0f;
+		std::string	m_sStallId;
+		int			m_nStalls = 0;
+		int			m_nStallHits = 0;
+		float		m_fStallHitTime = -100.0f;
 		// Fight rules (TestBotFightKeep.cpp): the weapon choice remembers the shooters, and a strafe stops at a wall.
 		bool	ShooterRecently(const ThreatInfo* pThreat);
 		bool	WallBeside(const LTVector& vDir) const;
