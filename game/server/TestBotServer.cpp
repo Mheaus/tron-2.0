@@ -16,6 +16,9 @@
 #include "PatchRoutine.h"
 #include "Camera.h"
 #include "CharacterMgr.h"
+#include "AI.h"
+#include "AIState.h"
+#include "AIUtils.h"
 #include "VolumeBrush.h"
 #include "TestBotAIPath.h"
 #include "TestBotThreats.h"
@@ -229,6 +232,11 @@ namespace
 			if (pPlayer && pChar != pPlayer)
 			{
 				AppendF(s, ",\"alignment\":\"%s\"", AlignmentName(GetRelativeAlignment(pPlayer->GetRelationSet(), pChar->GetRelationData())));
+			}
+			if (IsAI(hObj))
+			{
+				CAI* pAI = (CAI*)pChar;
+				AppendF(s, ",\"aiState\":\"%s\"", pAI->GetState() ? pAI->GetState()->GetName() : "-");
 			}
 		}
 		return s + "}";
