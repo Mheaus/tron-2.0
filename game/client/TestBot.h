@@ -298,6 +298,7 @@ class CTestBot
 			int			nLeanReleases = 0;	// the throws from the leaned eye
 			int			nLeanSeenReleases = 0;
 			float		fPeekSince;		// the time of the last hide, or of the last far Finder seen while hidden
+			std::string	sOnly;			// fight only <name> (TestBotFocus.cpp): the one AI that the fight takes as a target
 			float		fPeekReach;		// fight peekreach <r>: a Finder farther than r from the stand point that would see it sends the player to hide
 			bool		bStillFinders;	// fight stillfinders: no lead throw at a Finder that moves
 			float		fEdgeMargin;	// fight edge <units>: a drop nearer than this makes the player step away from the edge
@@ -515,6 +516,9 @@ class CTestBot
 		void	ParseLeanOption(const std::vector<std::string>& a);
 		void	UpdateLean(Command& cmd, bool bEscape);
 		std::string	LeanCounts() const;
+		// fight only <name> (TestBotFocus.cpp).
+		void	ParseFocusOption(const std::vector<std::string>& a);
+		bool	FocusAllows(const ThreatInfo* pThreat) const;
 		LTVector	LeanedEye(const LTVector& vEye, const LTVector& vToward, int nLean) const;
 		Status	LeanProbe(Command& cmd, const std::vector<std::string>& a, std::string& sResult);
 		// The Finder wall rule and the walk into a group (TestBotCover.cpp).
@@ -680,6 +684,37 @@ class CTestBot
 			float		fClosing = 0.0f;
 		};
 		Outrun		m_Outrun;
+		// holdout <x> <y> <z> (TestBotHoldout.cpp): fight rounds from a point under fire until an object changes.
+		Status	UpdateHoldout(Command& cmd, std::string& sResult);
+		void	WalkHoldout(Command& cmd, const LTVector& vGoal, float fRadius);
+		struct Holdout
+		{
+			LTVector	vAnchor = LTVector(0.0f, 0.0f, 0.0f);
+			LTVector	vBack = LTVector(0.0f, 0.0f, 0.0f);
+			bool		bBack = false;
+			bool		bBackLeg = false;	// outrun ended the fights: the player holds the back point
+			float		fBackSince = 0.0f;
+			std::string	sObject;
+			std::string	sState;
+			float		fFor = 0.0f;
+			float		fRadius = 2500.0f;	// the radius of each fight round
+			float		fDrift = 150.0f;	// farther than this from the point, the player walks back before a round
+			std::string	sMinHealth = "5";
+			uint32		nObjRequest = 0;
+			float		fObjPoll = -100.0f;
+			bool		bFighting = false;
+			Command		fight;
+			float		fRoundEnd = -100.0f;
+			float		fWalkFail = -100.0f;
+			int			nRounds = 0;
+			uint32		nHealthStart = 0;
+		};
+		Holdout		m_Holdout;
+		// Fight rules (TestBotFightKeep.cpp): the weapon choice remembers the shooters, and a strafe stops at a wall.
+		bool	ShooterRecently(const ThreatInfo* pThreat);
+		bool	WallBeside(const LTVector& vDir) const;
+		bool	RecoverDisc(const std::string& sId, class CClientWeapon* pWeapon, bool bSwitching);
+		std::map<std::string, float>	m_mapShooterSeen;
 		void	ReadCommandFile();
 		void	AddCommand(const std::string& sLine);
 		void	StartCommand(Command& cmd);
