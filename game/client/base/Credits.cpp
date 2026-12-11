@@ -25,7 +25,6 @@
 #ifdef _WIN32
 #include <mbstring.h>
 #endif
-#include <sstream>
 // Macros...
 
 
@@ -81,45 +80,21 @@ LTBOOL CCredit::Init(char* sBuf)
 	m_bBig		= LTFALSE;
 	m_hAlign = CUI_HALIGN_CENTER;
 
-	// Parse the text buffer and add each line as a separate string...
-
-	char sString[256];
-	int  i = 0;
-
-    std::stringstream stream{sBuf};
-
-	while(stream.getline(sString, 256))
+	// Retail splits the lines on CR and on LF, and skips the empty lines.
+	std::string sText{sBuf};
+	size_t nStart = 0;
+	while (nStart < sText.size())
 	{
-		std::string s{sString};
-		if(s.length() < 1)
-			continue;
-		AddString(sString);
-	}
-/*
-	while (*sBuf)
-	{
-		if ((*sBuf == '\n') || (*sBuf == '\r') || (*sBuf == '\0'))
+		size_t nEnd = sText.find_first_of("\r\n", nStart);
+		if (nEnd == std::string::npos) nEnd = sText.size();
+		if (nEnd > nStart)
 		{
-			sString[i] = '\0';
-			AddString(sString); 
-			i = 0;
+			std::string sLine = sText.substr(nStart, nEnd - nStart);
+			AddString(&sLine[0]);
+		}
+		nStart = nEnd + 1;
+	}
 
-			while (((*sBuf == '\n') || (*sBuf == '\r'))) 
-			{
-				sBuf = (char*)_mbsinc((const unsigned char*)sBuf);
-			};
-		}
-		else
-		{
-			int nCount = (int)_mbsnbcnt((const unsigned char*)sBuf,1);
-			memcpy(&sString[i], sBuf, nCount);
-			i += nCount;
-			sBuf = (char*)_mbsinc((const unsigned char*)sBuf);
-		}
-	}
-	sString[i] = '\0';
-	if (strlen(sString) > 0) AddString(sString);
-*/
 	// All done...
 	FormatStrings();
 
