@@ -838,6 +838,21 @@ class CTestBot
 			std::string	sNoItemLogged;
 		};
 		Sweep		m_Sweep;
+		// hop <x> <y> <z> [<x> <y> <z>]... (TestBotParkour.cpp): a chain of jumps from block to block, each landing checked.
+		Status	UpdateHop(Command& cmd, std::string& sResult);
+		struct Hop
+		{
+			std::vector<LTVector>	aPoints;
+			float		fRadius = 30.0f;
+			int			nTries = 3;		// the walks to one point, before the command fails
+			size_t		nNext = 0;
+			int			nTry = 0;
+			int			nRetries = 0;
+			float		fLastFloor = 0.0f;	// the height of the block of the last landing
+			float		fEndTime = -1.0f;
+			float		fStillSince = -1.0f;	// the player stops before the next jump
+		};
+		Hop			m_Hop;
 		// Energy rules of the walks (TestBotEnergy.cpp): no fight without a weapon that can fight, and a detour to an energy item.
 		bool	IsArmed(std::string& sWhy) const;
 		bool	HasAmmoDamageWeapon() const;
