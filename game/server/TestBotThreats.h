@@ -38,6 +38,10 @@ namespace TestBotThreats
 	// and the Finders in range with a clear line. Each item: " <name>:<distance>", a "~" before a Finder that does not face
 	// the point now: it still counts. " -" if none.
 	std::string	DescribeSeen(CPlayerObj* pPlayer, const LTVector& vFeet, bool bWhy);
+	// The ends of the hostile AIs and the Finders, sampled each frame: a death and a removal by the level stay apart.
+	// A new player object (a world load, a save load) starts a new count.
+	void		UpdateTally(CPlayerObj* pPlayer);
+	std::string	DescribeTally();
 }
 
 #endif
