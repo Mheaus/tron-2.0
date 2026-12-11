@@ -572,6 +572,9 @@ class CTestBot
 		bool	HogSeesSpot(const LTVector& vFeet);
 		bool	HogRetreatTooLong(const std::string& sId, const std::string& sItem, float fLength);
 		std::vector<float>	m_afHogWithdraws;	// the times of the last hog withdraws
+		Status	HogBudgetCommand(const std::vector<std::string>& a, std::string& sResult);
+		bool	m_bHogBudget = false;	// hogbudget on: the energy budget of the hog rule
+		float	m_fHogRetreatMax = 0.0f;	// hogbudget retreat <units>: the longest retreat walk while a hog is near (0: no limit)
 		Status	NoItemCommand(const std::vector<std::string>& a, std::string& sResult);
 		std::set<std::string>	m_setNoItems;	// noitem: the health and energy items that the fights skip
 		bool	HasHitscanWeapon() const;

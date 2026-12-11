@@ -17,7 +17,8 @@
 //   first;
 // - with more far hogs that can shoot than the energy can kill, and no hog within disc range, the player leaves their
 //   sight: a cover node, else the newest spot of the walk without a hit. The hogs charge into disc range.
-// fight nohog turns the rule off, as for TestBotHog.cpp.
+// The command hogbudget on turns the budget on (default off: m05-01-c4 heals at the core dumps of its hog cycles).
+// fight nohog turns all hog rules off.
 namespace
 {
 	const float kHogDiscRange	= 750.0f;	// a hog nearer than this is a disc target (e2: 617 hit, 900 out of the flight)
@@ -29,7 +30,6 @@ namespace
 	const float kTrailJump		= 500.0f;	// two spots of the trail this far apart: a data stream or a teleport between
 	const float kTrailJumpY		= 200.0f;
 	const float kArrivalKeep	= 250.0f;	// no withdraw spot this near the arrival of a data stream
-	const float kHogRetreatMax	= 300.0f;	// the longest retreat walk to an item while a hog is near
 
 	std::string HogsFormat(const char* szFormat, ...)
 	{
@@ -72,6 +72,8 @@ namespace
 
 int CTestBot::HogKills() const
 {
+	// Without the budget the e2 rule decides alone: the energy test of HogChooseVector.
+	if (!m_bHogBudget) return 99;
 	// A hog has 180 hit points, and a head hit does about 6 times the ammo damage (one LOL hit of 30 kills). The spread of
 	// the weapon at 1200 gives the chance of a head hit (the Blaster: 5 a shot, 10..50 thousandths of a radian).
 	const float kHogHealth = 180.0f, kHeadHit = 6.0f, kHeadRadius = 15.0f, kDist = 1200.0f;
@@ -109,7 +111,7 @@ int CTestBot::HogDiscHold(const std::string& sId)
 	// A change from the disc to the vector weapon takes 1.5 s with no shot: not while a hog within disc range can shoot.
 	// A vector weapon in the hand stays while it can kill: one LOL hit kills a hog. Without the energy for a kill (c12: the
 	// shield rule then took the Blaster, 5 a shot), the disc comes back.
-	if (m_Fight.bNoHog || HogShooters(0.0f, kHogDiscRange) == 0 || (IsVectorWeapon(HandWeapon()) && HogKills() > 0)) return -1;
+	if (m_Fight.bNoHog || !m_bHogBudget || HogShooters(0.0f, kHogDiscRange) == 0 || (IsVectorWeapon(HandWeapon()) && HogKills() > 0)) return -1;
 	int nHand = HandWeapon();
 	const WEAPON* w = nHand >= 0 ? g_pWeaponMgr->GetWeapon(nHand) : LTNULL;
 	const AMMO* pAmmo = w ? g_pWeaponMgr->GetAmmo(w->nDefaultAmmoId) : LTNULL;
@@ -127,14 +129,14 @@ int CTestBot::HogDiscHold(const std::string& sId)
 
 float CTestBot::HogNearFactor(const ThreatInfo& t)
 {
-	if (m_Fight.bNoHog || !IsHog(t) || !t.bCanShoot || t.fDist > kHogDiscRange || IsVectorWeapon(HandWeapon())) return 1.0f;
+	if (m_Fight.bNoHog || !m_bHogBudget || !IsHog(t) || !t.bCanShoot || t.fDist > kHogDiscRange || IsVectorWeapon(HandWeapon())) return 1.0f;
 	return 4.0f;
 }
 
 bool CTestBot::HogOutgunned()
 {
 	// More far hogs that can shoot than kills in the energy, and none in disc range.
-	if (m_Fight.bNoHog || HogShooters(0.0f, kHogDiscRange) > 0) return false;
+	if (m_Fight.bNoHog || !m_bHogBudget || HogShooters(0.0f, kHogDiscRange) > 0) return false;
 	int nFar = HogShooters(kHogDiscRange, kHogFar);
 	return nFar > 0 && nFar > HogKills();
 }
@@ -186,6 +188,7 @@ bool CTestBot::HogWithdraw(const std::string& sId, const LTVector& vPos, float f
 
 void CTestBot::HogWithdrawEnds(const std::string& sId, bool bLineOfFire)
 {
+	if (!m_bHogBudget) return;
 	if (HogShooters(0.0f, kHogFar) > 0) m_Fight.fHogShooterAt = Now();
 	// A hog in disc range ends the withdraw: the fight shoots again.
 	// Any cover ends too: a hog in disc range that can shoot sees the cover (c12: 134 health lost in 6 s at a cover node).
@@ -201,7 +204,7 @@ bool CTestBot::HogWithdrawHolds()
 	// The guard fight ends after 3 s with no shooter, and its walk goes on. At the withdraw spot, or with a hidden hog in
 	// disc range that could shoot in the last 10 s, the fight waits: the walk would meet it in the open (campaign-e3 c7:
 	// 158 health lost in 2 s to a hog at 488 after the end of a fight).
-	if (m_Fight.bNoHog) return false;
+	if (m_Fight.bNoHog || !m_bHogBudget) return false;
 	if (m_Fight.bHogWithdraw && Now() < m_Fight.fCoverUntil) return true;
 	if (Now() - m_Fight.fHogShooterAt > kHiddenHogHold) return false;
 	for (size_t i = 0; i < m_Fight.aEnemies.size(); ++i)
@@ -214,7 +217,7 @@ bool CTestBot::HogWithdrawHolds()
 bool CTestBot::HogRetreatTooLong(const std::string& sId, const std::string& sItem, float fLength)
 {
 	// A long retreat walk under hog fire: in c2, c4, c8, c14, c16 each walk of 430..1900 to an item ended in death.
-	if (m_Fight.bNoHog || fLength <= kHogRetreatMax || !HogNear()) return false;
+	if (m_Fight.bNoHog || !m_bHogBudget || m_fHogRetreatMax <= 0.0f || fLength <= m_fHogRetreatMax || !HogNear()) return false;
 	Log(sId, "info", HogsFormat("the retreat path to %s is %.0f long and a hog is near: no walk in its beam, the fight goes on", sItem.c_str(), fLength));
 	return true;
 }
@@ -229,4 +232,22 @@ bool CTestBot::HogSeesSpot(const LTVector& vFeet)
 		if (!HogRayBlocked(vEye, vFeet + LTVector(0.0f, 90.0f, 0.0f)) || !HogRayBlocked(vEye, vFeet + LTVector(0.0f, 45.0f, 0.0f))) return true;
 	}
 	return false;
+}
+
+CTestBot::Status CTestBot::HogBudgetCommand(const std::vector<std::string>& a, std::string& sResult)
+{
+	// hogbudget on|off [retreat <units>]: persistent, so the guard fights take it too.
+	if (a.empty() || (a[0] != "on" && a[0] != "off"))
+	{
+		sResult = "usage: hogbudget on|off [retreat <units>]";
+		return kFail;
+	}
+	m_bHogBudget = a[0] == "on";
+	m_fHogRetreatMax = 0.0f;
+	for (size_t i = 1; i + 1 < a.size(); ++i)
+	{
+		if (a[i] == "retreat") m_fHogRetreatMax = (float)atof(a[i + 1].c_str());
+	}
+	sResult = m_bHogBudget ? HogsFormat("the hog energy budget is on, retreat walks under hog fire at most %.0f (0: no limit)", m_fHogRetreatMax) : "the hog energy budget is off";
+	return kOk;
 }
