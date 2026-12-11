@@ -343,6 +343,7 @@ class CTestBot
 			float		fHealthLost;	// the health that the player lost, in points
 			uint32		nLastHealthPoints;
 			float		fPressTime;	// the press of the last throw, or -1 after the disc left the hand
+			float		fThrowYaw, fThrowPitch;	// the view of the last throw aim: a walk must not turn it before the disc leaves
 			float		fReleaseSum;	// the time from the press to the release of each throw
 			int			nReleases;
 			float		fAimErrorSum;	// the distance from the aim point to the target at each release
