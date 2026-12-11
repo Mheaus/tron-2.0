@@ -604,6 +604,12 @@ namespace
 			SendReply(hClient, nId, true, LTNULL, TestBotThreats::DescribeAIData(pPlayer, fRadius > 0.0f ? fRadius : 3000.0f));
 			return;
 		}
+		if (sVerb == "tally" && (strncmp(szArgs, "save ", 5) == 0 || strncmp(szArgs, "load ", 5) == 0))
+		{
+			const int nSlot = atoi(szArgs + 5);
+			SendReply(hClient, nId, true, LTNULL, szArgs[0] == 's' ? TestBotThreats::SaveTally(nSlot) : TestBotThreats::LoadTally(nSlot));
+			return;
+		}
 		if (sVerb == "tally")
 		{
 			SendReply(hClient, nId, true, LTNULL, TestBotThreats::DescribeTally());

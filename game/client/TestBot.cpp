@@ -4586,6 +4586,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			}
 			cmd.nStage = 1;
 			cmd.fStageTime = fNow;
+			if (v == "save") cmd.nRequest = SendRequest(Format("tally save %d", a.empty() ? 1 : atoi(a[0].c_str())));
 			return kRunning;
 		}
 		double fTime = FileTime(cmd.sValue.c_str());
@@ -4680,7 +4681,15 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			return kRunning;
 		}
 		if (!IsPlaying() || RealTime() - cmd.fReal < 1.0) return kRunning;
+		if (v == "load" && !cmd.nRequest)
+		{
+			cmd.nRequest = SendRequest(Format("tally load %d", a.empty() || a[0] == "screen" ? 1 : atoi(a[0].c_str())));
+			return kRunning;
+		}
+		const Reply* pTally = cmd.nRequest ? GetReply(cmd.nRequest) : LTNULL;
+		if (pTally && !pTally->bDone) return kRunning;
 		sResult = Format("loaded, in %s", g_pMissionMgr->GetCurrentWorldName() ? g_pMissionMgr->GetCurrentWorldName() : "?");
+		if (pTally) sResult += "; " + (pTally->bOk ? pTally->sText : std::string("no reply to the tally request"));
 		return kOk;
 	}
 	if (v == "ride")

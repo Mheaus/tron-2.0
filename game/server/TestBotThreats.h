@@ -41,7 +41,13 @@ namespace TestBotThreats
 	// The ends of the hostile AIs and the Finders, sampled each frame: a death and a removal by the level stay apart.
 	// A new player object (a world load, a save load) starts a new count.
 	void		UpdateTally(CPlayerObj* pPlayer);
+	// CCharacter::StartDeath calls it. A dead IC derezzes and can leave the AI list before a tally sample sees it dead.
+	void		NoteDeath(HOBJECT hCharacter);
 	std::string	DescribeTally();
+	// The bot saves and loads the tally with each save slot, so that a count goes on after a load in the same game.
+	// The snapshots stay in memory: a save of an earlier game has none.
+	std::string	SaveTally(int nSlot);
+	std::string	LoadTally(int nSlot);
 }
 
 #endif
