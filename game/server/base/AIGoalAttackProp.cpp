@@ -17,8 +17,15 @@
 #include "AIHuman.h"
 #include "AIGoalButeMgr.h"
 #include "Prop.h"
+#include "AIUtils.h"
+#include "VersionMgr.h"
 
 DEFINE_AI_FACTORY_CLASS_SPECIFIC(Goal, CAIGoalAttackProp, kGoal_AttackProp);
+
+CAIGoalAttackProp::CAIGoalAttackProp()
+{
+	m_bIgnoreFOV = LTFALSE;
+}
 
 
 // ----------------------------------------------------------------------- //
@@ -32,11 +39,42 @@ DEFINE_AI_FACTORY_CLASS_SPECIFIC(Goal, CAIGoalAttackProp, kGoal_AttackProp);
 void CAIGoalAttackProp::Save(ILTMessage_Write *pMsg)
 {
 	super::Save(pMsg);
+
+	SAVE_BOOL(m_bIgnoreFOV);
 }
 
 void CAIGoalAttackProp::Load(ILTMessage_Read *pMsg)
 {
 	super::Load(pMsg);
+
+	if( g_pVersionMgr->GetCurrentSaveVersion( ) >= CVersionMgr::kSaveVersion__TronAttackPropIgnoreFOV )
+	{
+		LOAD_BOOL(m_bIgnoreFOV);
+	}
+}
+
+// ----------------------------------------------------------------------- //
+//
+//	ROUTINE:	CAIGoalAttackProp::HandleNameValuePair
+//
+//	PURPOSE:	Handles getting a name/value pair.
+//
+// ----------------------------------------------------------------------- //
+
+LTBOOL CAIGoalAttackProp::HandleNameValuePair(const char *szName, const char *szValue)
+{
+	if( super::HandleNameValuePair(szName, szValue) )
+	{
+		return LTTRUE;
+	}
+
+	if( !stricmp(szName, "IGNOREFOV") )
+	{
+		m_bIgnoreFOV = IsTrueChar(*szValue);
+		return LTTRUE;
+	}
+
+	return LTFALSE;
 }
 
 // ----------------------------------------------------------------------- //
@@ -98,6 +136,7 @@ void CAIGoalAttackProp::SetStateAttack()
 		if ( LT_OK == FindNamedObject(pNode->GetObject(), hObject) )
 		{
 			pStateAttackProp->SetProp(hObject);
+			pStateAttackProp->SetIgnoreFOV(m_bIgnoreFOV);
 		}
 	}
 }

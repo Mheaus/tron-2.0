@@ -360,10 +360,12 @@ class CAIHumanStateAttackProp : public CAIHumanState
 		CMusicMgr::Mood GetMusicMood() { return CMusicMgr::eMoodAggressive; }
 
 		void SetProp(HOBJECT hProp);
+		void SetIgnoreFOV(LTBOOL bIgnoreFOV) { m_bIgnoreFOV = bIgnoreFOV; }
 
 	protected :
 
 		LTObjRef		m_hProp;
+		LTBOOL			m_bIgnoreFOV;
 };
 
 #pragma warning( pop )
