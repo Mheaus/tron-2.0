@@ -337,6 +337,7 @@ CTestBot::CTestBot()
 	m_nSafeHealth = 0;
 	m_fGuardRadius = 1500.0f;
 	m_bGuardNoRezzer = false;
+	m_bGuardHold = false;
 	m_sGuardFriendGap.clear();
 	m_nGuardRequest = 0;
 	m_fGuardPoll = m_fGuardQuietUntil = -100.0f;
@@ -730,8 +731,9 @@ void CTestBot::UpdateGuard()
 			m_GuardCmd.aArgs.push_back("minhealth");
 			m_GuardCmd.aArgs.push_back("10");
 			if (m_bGuardNoRezzer) m_GuardCmd.aArgs.push_back("norezzer");
+			if (m_bGuardHold) { m_GuardCmd.aArgs.push_back("noretreat"); m_GuardCmd.aArgs.push_back("nocover"); }
 			if (!m_sGuardFriendGap.empty()) { m_GuardCmd.aArgs.push_back("friendgap"); m_GuardCmd.aArgs.push_back(m_sGuardFriendGap); }
-			m_GuardCmd.sLine = "fight " + m_GuardCmd.aArgs[0] + " nochase minhealth 10" + (m_bGuardNoRezzer ? " norezzer" : "") + (m_sGuardFriendGap.empty() ? "" : " friendgap " + m_sGuardFriendGap);
+			m_GuardCmd.sLine = "fight " + m_GuardCmd.aArgs[0] + " nochase minhealth 10" + (m_bGuardNoRezzer ? " norezzer" : "") + (m_bGuardHold ? " noretreat nocover" : "") + (m_sGuardFriendGap.empty() ? "" : " friendgap " + m_sGuardFriendGap);
 			m_GuardCmd.fStart = Now();
 			m_GuardCmd.fTimeout = 120.0f;
 			m_GuardCmd.fStageTime = m_GuardCmd.fStart;
@@ -2699,9 +2701,10 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		if (!a.empty()) m_bGuard = Lower(a[0]) == "on";
 		if (a.size() >= 2 && IsNumber(a[1])) m_fGuardRadius = (float)atof(a[1].c_str());
 		m_bGuardNoRezzer = std::find(a.begin(), a.end(), std::string("norezzer")) != a.end();
+		m_bGuardHold = std::find(a.begin(), a.end(), std::string("hold")) != a.end();
 		std::vector<std::string>::const_iterator itGap = std::find(a.begin(), a.end(), std::string("friendgap"));
 		m_sGuardFriendGap = itGap != a.end() && itGap + 1 != a.end() ? *(itGap + 1) : std::string();
-		sResult = m_bGuard ? Format("guard on within %.0f%s", m_fGuardRadius, m_bGuardNoRezzer ? ", no rezzer" : "") : std::string("guard off");
+		sResult = m_bGuard ? Format("guard on within %.0f%s%s", m_fGuardRadius, m_bGuardNoRezzer ? ", no rezzer" : "", m_bGuardHold ? ", hold" : "") : std::string("guard off");
 		return kOk;
 	}
 	if (v == "react")
@@ -5605,12 +5608,14 @@ void CTestBot::ParseFinderFightOptions(const std::vector<std::string>& a)
 	m_Fight.fWindow = 0.0f;
 	m_Fight.sNeeds.clear();
 	m_Fight.bNoRetreat = false;
+	m_Fight.bNoCover = false;
 	m_Fight.fRetreatFloor = 0.4f;
 	m_Fight.fFriendGap = 0.0f;
 	for (size_t i = 0; i < a.size(); ++i)
 	{
 		if (Lower(a[i]) == "stillfinders") m_Fight.bStillFinders = true;
 		if (Lower(a[i]) == "noretreat") m_Fight.bNoRetreat = true;
+		if (Lower(a[i]) == "nocover") m_Fight.bNoCover = true;
 		if (Lower(a[i]) == "retreat" && i + 1 < a.size()) m_Fight.fRetreatFloor = (float)atof(a[i + 1].c_str()) * 0.01f;
 		if (Lower(a[i]) == "friendgap" && i + 1 < a.size()) m_Fight.fFriendGap = (float)atof(a[i + 1].c_str());
 		if (Lower(a[i]) == "peekreach" && i + 1 < a.size()) m_Fight.fPeekReach = (float)atof(a[i + 1].c_str());
@@ -6578,7 +6583,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 	bool bNoLineBack = (nShooters > 0 || bFinderSees) && !hBest && !bFinderTarget && fNow - m_Fight.fLastTarget > (nShooters > 0 ? kNoLineCover : kNoLineFinderCover);
 	// Only the disc destroys a Finder: without it, a Finder that hits sends the player to cover, also while an IC is the target.
 	bool bFinderHits = !HasDisc() && fNow - m_Fight.fLastFinderHit < kNoLineFinderCover;
-	if (fNow >= m_Fight.fCoverUntil && (fHealth < fRetreat || bNoLineBack || bFinderHits || HogWantsCover(cmd.sId)) && (nShooters > 0 || bFinderSees || bFinderHits) && !m_Fight.aCover.empty())
+	if (!m_Fight.bNoCover && fNow >= m_Fight.fCoverUntil && (fHealth < fRetreat || bNoLineBack || bFinderHits || HogWantsCover(cmd.sId)) && (nShooters > 0 || bFinderSees || bFinderHits) && !m_Fight.aCover.empty())
 	{
 		size_t nCover = 0;
 		for (size_t i = 1; i < m_Fight.aCover.size(); ++i)

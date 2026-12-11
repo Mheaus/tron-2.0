@@ -321,6 +321,7 @@ class CTestBot
 			float		fWindow;
 			std::string	sNeeds;			// fight needs <finder>: the fight ends when this Finder is gone (destroyed for good)
 			bool		bNoRetreat;		// fight noretreat: no walk to a health item at low health
+			bool		bNoCover;		// fight nocover: no walk to a cover node (m05-02: the cover walks jump gaps and fall)
 			float		fRetreatFloor = 0.4f;	// fight retreat <percent>: the low health share is at least this
 			float		fFriendGap;		// fight friendgap <units>: the friend margin of a shot, 0 for the defaults
 			LTVector	vCover;
@@ -708,6 +709,7 @@ class CTestBot
 		bool		m_bReact;		// a hit on a walk or a wait starts a fight against the damager, also without "guard on"
 		float		m_fGuardRadius;
 		std::string	m_sGuardFriendGap;	// "guard on <radius> friendgap <units>": the friend margin of the guard fights (m10-02: mp02 near the first fight)
+		bool		m_bGuardHold;	// "guard on <radius> hold": the guard fights take noretreat and nocover
 		bool		m_bGuardNoRezzer;	// "guard on <radius> norezzer": the guard fights go to no security rezzer
 		uint32		m_nGuardRequest;
 		float		m_fGuardPoll;
