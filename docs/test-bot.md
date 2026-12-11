@@ -290,3 +290,34 @@ work as before. m03-01 save 94, the wait under the Finders of the archive (`bfin
 A trigger sends its commands with the player as sender: the bot reads the trigger as the owner of the
 message. The talk icons and the walk-in triggers come from level messages, so a load starts both lists
 again empty.
+
+### Energy on walks
+
+`game/client/TestBotEnergy.cpp`. The player is **armed** if it has a weapon that costs no energy (the disc), or if the
+energy is at least the reserve plus two shots of its cheapest energy weapon, and at least 15 % of the maximum (the
+PRod: 20 of 115). The fights keep their own weapon rules: the disc comes back in the hand when the energy weapons
+run short.
+
+- **No fight while unarmed on a walk.** A hit or a shooter on a walk (`goto`, the walk stage of `enter`, `use`, `talk`,
+  `download`) starts no react or guard fight while the player is unarmed: a PRod fight with no energy only takes hits.
+  If an energy item is nearer than the end of the walk path, the bot fills the energy there first (a detour below);
+  else the walk goes on (log `unarmed (...): no fight against <AI> ..., the walk goes on (<n> left)`). In a wait, the
+  fight runs as before: it goes to an energy item first. m02-02 DS1: each of 5 lost tries was a react fight that started
+  with energy 6, 2 to 4 s of walk before `DS1.Start`.
+- **Energy detour.** On a walk, while the player has no disc and the energy is under half of the maximum, the bot uses
+  the nearest patch routine or core dump that gives 15 energy or more (a patch routine without end counts), within 900
+  and 250 up or down: a sub-command `use <item>` (id `<walk>e<n>`, timeout 8 s plus 1 s for each 150 units), then the
+  walk starts again; the detour time does not count. One detour to an item in 60 s; an item that a detour does not
+  reach (behind a closed door) gets no more detours in this world. No detour while a live hostile AI is within 1500,
+  for 90 s after a `wait-for enemy` (the script timed the walk to a patrol), or with `sneak on` or `speed crouch`
+  (log `energy <e> of <max> (...): <item> at <d>, deferred: <why>`). A guard fight stops the detour.
+
+### Stall log
+
+`game/client/TestBotStall.cpp`. During a command that must move the player (`goto`, `enter`, `use`, `talk`, `download`,
+`fight`, `explore`, `throw-disc`, and the guard fights, retreats and detours), a player that stays within 64 units for 5 s
+logs `stall <n>: ...` with the position, the command and its stage, health, energy, the weapon, the path (mode, state,
+point, stops, replans, note) and the enemies of the last server answer; `stall <n> goes on` each 5 s, then
+`stall end after <s> s: <why>`. A held activation, an open bin or item window, and a fight hit in the last 2 s are not
+stalls. A fight that deals no damage for 5 s while an enemy can shoot the player logs `fight stall <n>: ...` the same
+way, with the armed test: the strafes and dodges move the player, so the position test does not see it.
