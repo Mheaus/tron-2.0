@@ -92,6 +92,7 @@ class CTestBot
 			int			nCharStops;	// the stops of this walk with a character in the way
 			int			nAIPlans;	// the AI volume paths asked for this goal
 			bool		bNoStraight;	// without a path on the AI volumes or the grid, the walk fails: no straight line (a fight walk, goto nostraight)
+			bool		bNoDrop;	// goto nodrop: no drop check and no sneak at edges, to run across the small cracks of a walkway (m05-02)
 			bool		bVolumes;	// the walk asks the AI volume paths: a replan asks one again
 			int			nOffPlan;	// the replans for this goal after the player left the plan (a fall, a push, a failed jump)
 			bool		bGround;	// vGround holds the feet at the last frame on the ground
