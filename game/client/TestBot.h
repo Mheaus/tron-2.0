@@ -136,6 +136,7 @@ class CTestBot
 			int			nTries;
 			int			nPresses;
 			bool		bTarget;
+			bool		bStartupWait;	// load, quickload: the wait for the main menu is in the log
 			float		fValue;
 			double		fReal;		// a real time or a file time
 			int			nValue;

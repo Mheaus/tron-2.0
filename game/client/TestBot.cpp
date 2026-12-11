@@ -209,6 +209,11 @@ namespace
 		return (double)st.st_mtime;
 	}
 
+	bool IsStartupState(GameState eState)
+	{
+		return eState == GS_UNDEFINED || eState == GS_SPLASHSCREEN || eState == GS_MOVIE || eState == GS_DEMOSCREEN;
+	}
+
 	const char* GameStateName(GameState eState)
 	{
 		switch (eState)
@@ -4583,6 +4588,17 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 	}
 	if (v == "load" || v == "quickload" || v == "reset")
 	{
+		// At start, the splash screen and the movies come before the main menu. The main menu sets up the single
+		// player server (CScreenMain::OnFocus): a load before it starts no server and fails. A player can load only from a menu.
+		if (cmd.nStage == 0 && v != "reset" && IsStartupState(g_pInterfaceMgr->GetGameState()))
+		{
+			if (!cmd.bStartupWait)
+			{
+				cmd.bStartupWait = true;
+				Log(cmd.sId, "info", Format("the game shows its start (%s): the %s waits for the main menu", GameStateName(g_pInterfaceMgr->GetGameState()), v.c_str()));
+			}
+			return kRunning;
+		}
 		// A message box pauses the game and takes each key, so a player answers it before a load can start.
 		// A box left open stays over the post-load screen of the new world and takes the key of the bot.
 		if (cmd.nStage == 0 && g_pInterfaceMgr->IsMessageBoxVisible())
@@ -5075,7 +5091,7 @@ std::string CTestBot::DownloadCostText(const Command& cmd) const
 
 CTestBot::Command::Command()
 	: fStart(0.0f), fTimeout(0.0f), nStage(0), fStageTime(0.0f), nRequest(0), hTarget(LTNULL), hPress(LTNULL), vTarget(0.0f, 0.0f, 0.0f),
-	  vDims(0.0f, 0.0f, 0.0f), vAim(0.0f, 0.0f, 0.0f), vStand(0.0f, 0.0f, 0.0f), nTries(0), nPresses(0), bTarget(false), fValue(0.0f),
+	  vDims(0.0f, 0.0f, 0.0f), vAim(0.0f, 0.0f, 0.0f), vStand(0.0f, 0.0f, 0.0f), nTries(0), nPresses(0), bTarget(false), bStartupWait(false), fValue(0.0f),
 	  fReal(0.0), nValue(0), nChosenSlot(-1), nChooseAgain(0), nUseHealth(-1), nUseEnergy(-1), nUseLast(0), fRiseTime(0.0f), bTransferSeen(false), nMsgSeen(0),
 	  nPose(-2), nApproach(0), fPoseBest(0.0f), fPoseBestTime(0.0f), nAimFlips(0), bAimOn(false), bLiveAim(false), nAimAgain(0),
 	  nPoseChecked(-1), nPoseCheckFrames(0), fPoseCheckMs(0.0), fPoseCheckMaxMs(0.0)
