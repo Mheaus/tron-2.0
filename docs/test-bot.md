@@ -303,10 +303,16 @@ its parts in `testbot-scripts/chain/`, joined by `build-chain.sh`. Rules of a pa
   `climb auto gap auto`. A setting of the part before leaks in otherwise: `guard on` from m01-02
   started guard fights at DS1 of m02-02 with an IC that does not see the player. Do not put these
   lines right after the load: m02-03 sends `IntroClean` 0.9 s after the load, and they take 1 s.
-- Then `?subs`, `?state 300`, `?save 11x` (slots 110 to 119), so that `fromsave.mjs` can start a test
-  from the arrival of any level (it loads the slot and replays the last settings before the save).
+- Then `?subs`, `?state 300`, `?save 11x` (slots 110 to 119). `fromsave.mjs` starts a test from a
+  save: it loads the slot and replays the last settings before the save. A load empties the talk
+  icon list and the level messages of the bot, so a part that waits for a talk icon or an intro
+  message after its arrival save can fail from the load (m02-04 save 114: Byte does not move;
+  m03-01 save 115: no talk icon). A save in the middle of a level is a better start.
 - The chain player has the build points, subroutines and health of its own play, not the Ideal
-  loadout: `subs auto combat health` spends and installs what it has. A step that needs an energy
-  or health level gets its own `refill` (m02-02 ArchiveBin04: a slot costs 10 energy).
+  loadout: `?subs auto combat health wait timeout 420` spends and installs what it has, and lets the
+  disinfect procedurals run to the end (the corruption of a level stays to the next one). The
+  default command timeout (60 s) is too short for the procedurals.
+- A step that needs an energy or health level gets its own `refill`. A bin slot costs energy: a
+  permission set 10, Shield_prism 25, Virus_scan gold 50, LOL 65.
 - A new game starts in the intro world, which gives the procedurals port, defrag and disinfect: the
   m01-01 part sends these three `acquireproc` messages first.
