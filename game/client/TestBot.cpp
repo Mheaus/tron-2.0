@@ -267,10 +267,12 @@ namespace
 		return pWeaponMgr ? (CClientWeapon*)pWeaponMgr->GetCurrentClientWeapon() : LTNULL;
 	}
 
-	// IsDiscAway is protected: a pointer to member through a derived class reads it.
+	// IsDiscAway and m_bFire are protected: a pointer to member through a derived class reads them.
 	struct DiscState : public CClientWeaponDisc
 	{
 		static bool IsAway(const CClientWeaponDisc* pDisc) { return (pDisc->*(&DiscState::IsDiscAway))(); }
+		// The fire key of the animation came: the weapon sends the throw in its next update.
+		static bool IsLeaving(const CClientWeaponDisc* pDisc) { return pDisc->*(&DiscState::m_bFire); }
 	};
 
 	std::string WeaponName(int nWeapon)
@@ -438,6 +440,7 @@ void CTestBot::Update()
 		if (!m_bReactRetreat) UpdateGuard();
 		if (!m_bGuardFight && !m_bAlarmDetour && !m_bReactRetreat && !OutrunStopsFight()) UpdateNotes();
 		UpdateAlarms();
+		UpdateEnergyKeep();
 		UpdateHurtLog();
 		Status eStatus = kRunning;
 		if (m_bGuardFight)
@@ -446,6 +449,7 @@ void CTestBot::Update()
 			Status eFight = kOk;
 			if (OutrunStopsFight()) sFight = OutrunText();
 			else eFight = UpdateFight(m_GuardCmd, sFight);
+			if (eFight == kRunning && GuardFightUseless(sFight)) eFight = kOk;
 			// A fight that lands no hit while the damager still hurts the player ends in a retreat, before the low health limit.
 			if (eFight == kRunning && !m_sGuardDamager.empty() && m_Fight.nHits == 0 && Now() - m_GuardCmd.fStart > 4.0f && Now() - m_fLastHurt < 1.0f)
 			{
@@ -535,6 +539,10 @@ void CTestBot::Update()
 		{
 			eStatus = UpdateAlarmDetour(sResult);
 		}
+		else if (m_bEnergyDetour)
+		{
+			eStatus = UpdateEnergyDetour(sResult);
+		}
 		else
 		{
 			eStatus = UpdateCommand(m_Current, sResult);
@@ -553,8 +561,13 @@ void CTestBot::Update()
 		}
 		if (eStatus != kRunning) FinishCommand(eStatus, sResult);
 	}
+	// The disc of a fight throw leaves along the view of this frame. A walk can turn the view after the aim: a walk of
+	// the fight (a retreat, a cover, a chase), or the walk of a holdout or of the next command after the fight ends.
+	CClientWeaponDisc* pDisc = dynamic_cast<CClientWeaponDisc*>(GetCurrentWeapon());
+	if (pDisc && ThrowPending(pDisc) && DiscState::IsLeaving(pDisc) && !m_Fight.bBlockNow) SetView(m_Fight.fThrowYaw, m_Fight.fThrowPitch);
 	if (m_bFireLatched) Hold(COMMAND_ID_FIRING);
 	if (m_bGuardFight || (m_bCurrent && m_Current.sVerb == "fight")) GuardFightEdge();
+	UpdateStall();
 	ApplyControls();
 	WriteStatus(false);
 }
@@ -668,6 +681,8 @@ void CTestBot::UpdateGuard()
 	if (pReply && pReply->bDone)
 	{
 		m_nGuardRequest = 0;
+		m_sEnergyThreats = pReply->sText;
+		m_fEnergyThreatsTime = Now();
 		std::istringstream in(pReply->sText);
 		std::string sLine, sShooter;
 		uint32 nHealth = g_pPlayerStats->GetHealth();
@@ -717,8 +732,9 @@ void CTestBot::UpdateGuard()
 			m_fGuardQuietUntil = Now();
 		}
 		// A fall reports the player as the damager: no line of fire to leave.
-		if (!sDamager.empty() && mapEnemyDist.count(sDamager) && StartReactRetreat(sDamager)) return;
+		if (!sDamager.empty() && mapEnemyDist.count(sDamager) && !UnarmedNearGoal() && StartReactRetreat(sDamager)) return;
 		if (bHurtOnly && (sDamager.empty() || !mapEnemyDist.count(sDamager))) sShooter.clear();
+		if (!sShooter.empty() && Now() >= m_fGuardQuietUntil && NoFightUnarmed(sShooter, sDamager)) sShooter.clear();
 		if (!sShooter.empty() && Now() >= m_fGuardQuietUntil && !OutrunStopsFight())
 		{
 			m_GuardCmd = Command();
@@ -841,6 +857,8 @@ void CTestBot::UpdatePopup()
 	Log(m_Current.sId, "info", "a popup text stops the command: close it, as a key press does");
 }
 
+static const float kCinematicSkipDelay = 1.0f;
+
 void CTestBot::UpdateCinematic()
 {
 	const std::string sId = m_bCurrent ? m_Current.sId : "-";
@@ -876,6 +894,9 @@ void CTestBot::UpdateCinematic()
 	const bool bRiding = CLightCycleClientMgr::Instance().IsLocalRiding();
 	if (m_bSkipCinematics && !bRiding && !sCanSkip.empty())
 	{
+		// A skip in the first frames runs the cleanup command before the first update of the AIs. Their
+		// initial commands then undo it (m01-02: IntroClean shows Byte, then the Initial "Hidden 1" of Byte hides it).
+		if (Now() - m_fCinematicStart < kCinematicSkipDelay) return;
 		if (m_sCinematicLogged != sCanSkip) Log(sId, "info", "skip cinematic " + sCanSkip);
 		m_sCinematicLogged = sCanSkip;
 		// Retail: Space in a cinematic sends an activation, and the server sends SKIP to each Camera that is on.
@@ -4174,16 +4195,24 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			if (bAt && fElapsed < 0.1f) return kRunning;
 		}
 		float fHold = 0.15f;
+		bool bHoldGiven = false;
 		for (size_t i = 0; i < a.size(); ++i)
 		{
-			if (IsNumber(a[i]) && (i == 0 || Lower(a[i - 1]) != "at")) fHold = (float)atof(a[i].c_str());
+			if (IsNumber(a[i]) && (i == 0 || Lower(a[i - 1]) != "at"))
+			{
+				fHold = (float)atof(a[i].c_str());
+				bHoldGiven = true;
+			}
 		}
 		if (cmd.nStage <= 1)
 		{
 			cmd.nStage = 2;
 			cmd.fStageTime = fNow;
 		}
-		if (fNow - cmd.fStageTime < fHold)
+		// A disc throw lets the key go at the fire key (see ThrowPending), unless the script gives the hold time.
+		CClientWeaponDisc* pThrown = bHoldGiven ? LTNULL : dynamic_cast<CClientWeaponDisc*>(GetCurrentWeapon());
+		bool bHold = pThrown ? fNow - cmd.fStageTime < kPressMax && !DiscState::IsAway(pThrown) && !DiscState::IsLeaving(pThrown) : fNow - cmd.fStageTime < fHold;
+		if (bHold)
 		{
 			Hold(COMMAND_ID_FIRING);
 			return kRunning;
@@ -5696,6 +5725,10 @@ bool CTestBot::FinderHitRecently(const std::string& sName)
 	return it != m_Fight.mapFinderHit.end() && Now() - it->second < 2.0f;
 }
 
+// A throw with the fire key down makes a disc that follows the view until the key goes up (retail hold-to-fire).
+// Its first steer step (CDisc::SteerToward, retail 0x1003c001) turns it by TurnRate times the frame time: 3 degrees
+// at 12 fps, a body hit in place of a head hit at 1400. With the key up at the throw, the disc flies straight along
+// the view at any frame rate (retail click-to-fire). The weapon reads the key in the frame after the fire key.
 bool CTestBot::ThrowPending(CClientWeaponDisc* pDisc)
 {
 	return m_Fight.fPressTime >= 0.0f && Now() - m_Fight.fPressTime < kPressMax && !DiscState::IsAway(pDisc);
@@ -5712,9 +5745,9 @@ CTestBot::Status CTestBot::UpdateFight(Command& cmd, std::string& sResult)
 	if (eStatus == kRunning && m_Fight.bBlockNow) AimAt(m_Fight.vBlockAt);
 	// The pre-fire animation starts only after the block or the last post-fire animation ends (up to 0.4 s), and it
 	// throws only if the fire key is still down at its end (CClientWeaponDisc::PlayFireAnimation). The defend key
-	// stops it. So a press holds the fire key until the disc leaves the hand.
+	// stops it. So a press holds the fire key until the fire key of the animation, and lets it go before the throw.
 	CClientWeaponDisc* pDisc = dynamic_cast<CClientWeaponDisc*>(GetCurrentWeapon());
-	if (eStatus == kRunning && pDisc && ThrowPending(pDisc) && !m_Fight.bBlockNow)
+	if (eStatus == kRunning && pDisc && ThrowPending(pDisc) && !DiscState::IsLeaving(pDisc) && !m_Fight.bBlockNow)
 	{
 		m_abHeld[COMMAND_ID_FIRING] = true;
 		m_abHeld[COMMAND_ID_DEFEND] = false;
@@ -5860,6 +5893,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		m_Fight.nLastHealthPoints = g_pPlayerStats->GetHealth();
 		m_Fight.fPressTime = -1.0f;
 		m_Fight.fApproachUntil = -100.0f;
+		m_Fight.fThrowYaw = m_Fight.fThrowPitch = 0.0f;
 		m_Fight.bWeaponsLogged = false;
 		m_Fight.nSwitchTo = -1;
 		m_Fight.bShieldWeapon = false;
@@ -6756,7 +6790,13 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 				}
 			}
 		}
-		AimAt(vBestAim);
+		// The weapon writes the throw after the move of the next frame: aim from the eye of that time. At 12 fps a strafe
+		// moves the eye 25 units in one frame, enough to hit an arm in place of the head.
+		LTVector vAimFrom = vEye;
+		if (pDisc && (bThrowNow || ThrowPending(pDisc))) vAimFrom += g_pPlayerMgr->GetMoveMgr()->GetVelocity() * g_pLTClient->GetFrameTime();
+		SetView(Yaw(vBestAim - vAimFrom), Pitch(vBestAim - vAimFrom));
+		m_Fight.fThrowYaw = m_fYaw;
+		m_Fight.fThrowPitch = m_fPitch;
 		// An AI shuffles aside when the player faces it within 18 degrees (CAIBrain::CharacterIsAimingAtMe, every
 		// DodgeVectorCheckTime). Between two throws, the view stays off the target; it turns to the target for the throw.
 		bool bReleasing = pDisc && fNow - m_Fight.fLastShot < 1.0f && !DiscState::IsAway(pDisc);
@@ -6880,7 +6920,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 			if (pDisc)
 			{
 				// A disc flies at each press. Between two throws, the disc in the hand blocks the shots of the enemies.
-				if (fNow - m_Fight.fLastShot < 0.2f) Hold(COMMAND_ID_FIRING);
+				if (fNow - m_Fight.fLastShot < 0.2f) { if (ThrowPending(pDisc) && !DiscState::IsLeaving(pDisc)) Hold(COMMAND_ID_FIRING); }
 				else if (bThrowNow)
 				{
 					m_Fight.fLastShot = fNow;
@@ -6937,11 +6977,27 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		{
 			StartMove(cmd.move, pChase->vPos, 150.0f, Mover::kVolumes, false, false);
 		}
-		if (UpdateMove(cmd.move) == Mover::kFailed)
+		Mover::State eChase = UpdateMove(cmd.move);
+		if (eChase == Mover::kFailed)
 		{
 			Log(cmd.sId, "info", "no path to the enemy: wait 3 s");
 			cmd.move.eState = Mover::kIdle;
 			m_Fight.fNoChaseUntil = fNow + 3.0f;
+		}
+		else if (eChase == Mover::kArrived)
+		{
+			// An enemy in the arrival radius that is still no target: a new walk arrives at once, in each frame (m02-02 c2:
+			// 32 s next to an IC 59 away).
+			cmd.move.eState = Mover::kIdle;
+			m_Fight.fNoChaseUntil = fNow + 3.0f;
+			if (!bChase)
+			{
+				// A fight without chase only walked to it for a line of fire: no other place gives one.
+				m_Fight.fShooterChaseUntil = -100.0f;
+				sResult = Format("no target: at %.0f from %s and no line of fire, the fight ends (%s)", pChase->fDist, pChase->sName.c_str(), sCounts.c_str());
+				return kOk;
+			}
+			Log(cmd.sId, "info", Format("at %.0f from %s and no line of fire: the walk to it ends, wait 3 s", pChase->fDist, pChase->sName.c_str()));
 		}
 		if (bDiscReady && !bBlock && (bDiscThreat || m_bClassic)) Hold(COMMAND_ID_DEFEND);
 		cmd.fStageTime = fNow;
