@@ -82,6 +82,7 @@ public:
 private:
 	LTBOOL				AddString(char* sString);
 	void				FormatStrings();
+	void				SetColor(uint32 argb);
 
 private:
 	

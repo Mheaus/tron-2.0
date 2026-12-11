@@ -25,7 +25,6 @@
 #ifdef _WIN32
 #include <mbstring.h>
 #endif
-#include <sstream>
 // Macros...
 
 
@@ -81,45 +80,21 @@ LTBOOL CCredit::Init(char* sBuf)
 	m_bBig		= LTFALSE;
 	m_hAlign = CUI_HALIGN_CENTER;
 
-	// Parse the text buffer and add each line as a separate string...
-
-	char sString[256];
-	int  i = 0;
-
-    std::stringstream stream{sBuf};
-
-	while(stream.getline(sString, 256))
+	// Retail splits the lines on CR and on LF, and skips the empty lines.
+	std::string sText{sBuf};
+	size_t nStart = 0;
+	while (nStart < sText.size())
 	{
-		std::string s{sString};
-		if(s.length() < 1)
-			continue;
-		AddString(sString);
-	}
-/*
-	while (*sBuf)
-	{
-		if ((*sBuf == '\n') || (*sBuf == '\r') || (*sBuf == '\0'))
+		size_t nEnd = sText.find_first_of("\r\n", nStart);
+		if (nEnd == std::string::npos) nEnd = sText.size();
+		if (nEnd > nStart)
 		{
-			sString[i] = '\0';
-			AddString(sString); 
-			i = 0;
+			std::string sLine = sText.substr(nStart, nEnd - nStart);
+			AddString(&sLine[0]);
+		}
+		nStart = nEnd + 1;
+	}
 
-			while (((*sBuf == '\n') || (*sBuf == '\r'))) 
-			{
-				sBuf = (char*)_mbsinc((const unsigned char*)sBuf);
-			};
-		}
-		else
-		{
-			int nCount = (int)_mbsnbcnt((const unsigned char*)sBuf,1);
-			memcpy(&sString[i], sBuf, nCount);
-			i += nCount;
-			sBuf = (char*)_mbsinc((const unsigned char*)sBuf);
-		}
-	}
-	sString[i] = '\0';
-	if (strlen(sString) > 0) AddString(sString);
-*/
 	// All done...
 	FormatStrings();
 
@@ -287,29 +262,8 @@ void CCredit::FormatStrings()
 
 void CCredit::Draw()
 {
-	// Sanity checks...
-
-	if (m_Strings.size() <= 0) return;
-
-	FPStringArray::iterator iter = m_Strings.begin();
-	while (iter != m_Strings.end())
-	{
-		CUIFormattedPolyString* pStr = (*iter);
-		float x;
-		float y;
-		pStr->GetPosition(&x,&y);
-
-		//drop shadow
-		pStr->SetPosition(x+2.0f,y+2.0f);
-		pStr->SetColor(argbBlack);
+	for (CUIFormattedPolyString* pStr : m_Strings)
 		pStr->Render();
-
-		pStr->SetPosition(x,y);
-		pStr->SetColor(argbWhite);
-		pStr->Render();
-		iter++;
-	}
-
 }
 
 
@@ -474,14 +428,7 @@ LTBOOL CCredit::UpdateFadeIn()
 
 	uint8 a = (uint8)( 255.0f * m_fAlpha );
 
-	uint32 color = SET_ARGB(a,0xFF,0xFF,0xFF);
-
-	FPStringArray::iterator iter = m_Strings.begin();
-	while (iter != m_Strings.end())
-	{
-		(*iter)->SetColor(argbWhite);
-		iter++;
-	}
+	SetColor(SET_ARGB(a,0xFF,0xFF,0xFF));
 	
 
 	// Draw the credit...
@@ -505,6 +452,8 @@ LTBOOL CCredit::UpdateFadeIn()
 
 LTBOOL CCredit::UpdateHoldIn()
 {
+	SetColor(argbWhite);
+
 	// Update the timer value...
 
 	LTFLOAT fDelta = g_pGameClientShell->GetFrameTime();
@@ -566,14 +515,7 @@ LTBOOL CCredit::UpdateFadeOut()
 
 	uint8 a = (uint8)( 255.0f * m_fAlpha );
 
-	uint32 color = SET_ARGB(a,0xFF,0xFF,0xFF);
-
-	FPStringArray::iterator iter = m_Strings.begin();
-	while (iter != m_Strings.end())
-	{
-		(*iter)->SetColor(argbWhite);
-		iter++;
-	}
+	SetColor(SET_ARGB(a,0xFF,0xFF,0xFF));
 
 	// Draw the credit...
 
@@ -615,6 +557,13 @@ LTBOOL CCredit::UpdateHoldOut()
 	// All done...
 
 	return(m_fTimer == 0.0f);
+}
+
+
+void CCredit::SetColor(uint32 argb)
+{
+	for (CUIFormattedPolyString* pStr : m_Strings)
+		pStr->SetColor(argb);
 }
 
 
