@@ -232,6 +232,12 @@ class CTestBot
 			LTVector	vPos;
 			bool		bDisabled, bCanDisable, bSpawning;
 		};
+		struct FocusShelf
+		{
+			float	fHealth = -1.0f;	// the health at the last update
+			float	fAimed = 0.0f;	// the time as the target in sight since the last health loss
+			float	fUntil = -100.0f;	// no target until this time
+		};
 		struct FightData
 		{
 			std::string	sWorld;
@@ -300,6 +306,10 @@ class CTestBot
 			int			nLeanSeenReleases = 0;
 			float		fPeekSince;		// the time of the last hide, or of the last far Finder seen while hidden
 			std::string	sOnly;			// fight only <name> (TestBotFocus.cpp): the one AI that the fight takes as a target
+			bool		bOnlySeen = false;	// an AI of the only name was on the server
+			std::map<std::string, FocusShelf>	mapShelf;	// TestBotFocus.cpp: the AIs that take no damage now
+			float		fShelfUpdate = -1.0f;
+			float		fShelfAim = 0.0f;	// fight shelf <s>
 			float		fPeekReach;		// fight peekreach <r>: a Finder farther than r from the stand point that would see it sends the player to hide
 			bool		bStillFinders;	// fight stillfinders: no lead throw at a Finder that moves
 			float		fEdgeMargin;	// fight edge <units>: a drop nearer than this makes the player step away from the edge
@@ -352,6 +362,9 @@ class CTestBot
 			int			nSwitchTo;	// the weapon of the last change, or -1
 			bool		bShieldWeapon;	// the shield rule chose the weapon in the hand (ShieldFightWeapon)
 			int			nShieldShots;
+			bool		bHogWeapon = false;	// the hog rule chose the vector weapon (TestBotHog.cpp)
+			bool		bNoHog = false;
+			float		fHogShotAt = -100.0f;	// the last time a hog could shoot the player
 			std::vector<LTVector>	aFriends;	// the characters that are not hostile, from the server (N lines)
 			std::map<int, bool>	mapBadWeapons;	// the weapons that a change did not select
 			bool		bWeaponsLogged;
@@ -503,6 +516,24 @@ class CTestBot
 		// fight only <name> (TestBotFocus.cpp).
 		void	ParseFocusOption(const std::vector<std::string>& a);
 		bool	FocusAllows(const ThreatInfo* pThreat) const;
+		bool	FocusNameMatches(const std::string& sName) const;
+		void	UpdateFocus(const std::string& sId, const ThreatInfo* pTarget);
+		Status	FocusEndsFight(std::string& sResult);
+		// The resource hog rule of the fights (TestBotHog.cpp).
+		void	ParseHogOption(const std::vector<std::string>& a);
+		bool	IsHog(const ThreatInfo& t);
+		bool	HogShooterNear(bool bFar);
+		int		HogFightWeapon(const std::string& sId, const ThreatInfo* pTarget, float fDist);
+		float	HogTargetFactor(const ThreatInfo& t);
+		bool	HogNoVector();
+		bool	HogWantsCover(const std::string& sId);
+		bool	HogNeedsEnergy();
+		bool	HogNoWalk(const std::string& sId, const ThreatInfo& t);
+		bool	HogNear();
+		Status	NoItemCommand(const std::vector<std::string>& a, std::string& sResult);
+		std::set<std::string>	m_setNoItems;	// noitem: the health and energy items that the fights skip
+		bool	HasHitscanWeapon() const;
+		std::set<std::string>	m_setHogNames;	// the AIs seen with the HogSuffusion beam
 		LTVector	LeanedEye(const LTVector& vEye, const LTVector& vToward, int nLean) const;
 		Status	LeanProbe(Command& cmd, const std::vector<std::string>& a, std::string& sResult);
 		// The light cycle rides of a level that is one long ride (TestBotRide.cpp).
