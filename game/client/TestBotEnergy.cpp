@@ -5,9 +5,11 @@
 #include "TRONPlayerStats.h"
 #include "ClientWeaponMgr.h"
 #include "WeaponMgr.h"
+#include <math.h>
 #include <sstream>
 #include <stdarg.h>
 #include <stdio.h>
+#include <string.h>
 
 // Energy rules of the walks (docs/test-bot.md, "Energy"). The PRod and the other energy weapons cannot fight without
 // energy, and m02-02 gives no disc before its section 4. m02-02 DS1: a react fight that started with energy 6 lost

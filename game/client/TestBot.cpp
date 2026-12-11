@@ -6891,10 +6891,16 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		{
 			// An enemy in the arrival radius that is still no target: a new walk arrives at once, in each frame (m02-02 c2:
 			// 32 s next to an IC 59 away).
-			Log(cmd.sId, "info", Format("at %.0f from %s and no line of fire: the walk to it ends, wait 3 s", pChase->fDist, pChase->sName.c_str()));
 			cmd.move.eState = Mover::kIdle;
 			m_Fight.fNoChaseUntil = fNow + 3.0f;
-			if (!bChase) m_Fight.fShooterChaseUntil = -100.0f;
+			if (!bChase)
+			{
+				// A fight without chase only walked to it for a line of fire: no other place gives one.
+				m_Fight.fShooterChaseUntil = -100.0f;
+				sResult = Format("no target: at %.0f from %s and no line of fire, the fight ends (%s)", pChase->fDist, pChase->sName.c_str(), sCounts.c_str());
+				return kOk;
+			}
+			Log(cmd.sId, "info", Format("at %.0f from %s and no line of fire: the walk to it ends, wait 3 s", pChase->fDist, pChase->sName.c_str()));
 		}
 		if (bDiscReady && !bBlock && (bDiscThreat || m_bClassic)) Hold(COMMAND_ID_DEFEND);
 		cmd.fStageTime = fNow;
