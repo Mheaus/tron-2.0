@@ -298,12 +298,15 @@ energy is at least the reserve plus two shots of its cheapest energy weapon, and
 PRod: 20 of 115). The fights keep their own weapon rules: the disc comes back in the hand when the energy weapons
 run short.
 
-- **No fight while unarmed on a walk.** A hit or a shooter on a walk (`goto`, the walk stage of `enter`, `use`, `talk`,
-  `download`) starts no react or guard fight while the player is unarmed: a PRod fight with no energy only takes hits.
-  If an energy item is nearer than the end of the walk path, the bot fills the energy there first (a detour below);
-  else the walk goes on (log `unarmed (...): no fight against <AI> ..., the walk goes on (<n> left)`). In a wait, the
-  fight runs as before: it goes to an energy item first. m02-02 DS1: each of 5 lost tries was a react fight that started
-  with energy 6, 2 to 4 s of walk before `DS1.Start`.
+- **No fight while unarmed on a walk.** A hit or a shooter on a walk (`goto`, `explore`, and the walk of `enter`, `use`,
+  `talk`, `download`, also its plan after a break) starts no react or guard fight while the player is unarmed: a PRod
+  fight with no energy only takes hits. The walk goes on (log `unarmed (...): no fight against <AI> ..., the walk goes on
+  (<n> left)`). With 1500 or less of walk left, the react retreat does not start either (`unarmed (...), <n> of walk
+  left: no retreat`). A transfer stands still for seconds: under fire, the bot takes an energy detour (below) only if
+  the walk has more than 2000 left and the item is nearer than half of it. In a wait, the fight runs as before if an
+  energy item is in reach (it goes there first); without one, the bot leaves the line of fire (the react retreat, at any
+  health) instead of the fight. m02-02 DS1: each of 5 lost tries was a react fight that started with energy 6, 2 to 4 s of
+  walk before `DS1.Start`.
 - **Energy detour.** On a walk, while the player has no disc and the energy is under half of the maximum, the bot uses
   the nearest patch routine or core dump that gives 15 energy or more (a patch routine without end counts), within 900
   and 250 up or down: a sub-command `use <item>` (id `<walk>e<n>`, timeout 8 s plus 1 s for each 150 units), then the
@@ -319,5 +322,7 @@ run short.
 logs `stall <n>: ...` with the position, the command and its stage, health, energy, the weapon, the path (mode, state,
 point, stops, replans, note) and the enemies of the last server answer; `stall <n> goes on` each 5 s, then
 `stall end after <s> s: <why>`. A held activation, an open bin or item window, and a fight hit in the last 2 s are not
-stalls. A fight that deals no damage for 5 s while an enemy can shoot the player logs `fight stall <n>: ...` the same
+stalls. A fight walk to an enemy (a chase, the walk to a shooter for a line of fire) that arrives with no line of fire ends and waits
+3 s; a fight without chase (a guard fight) ends (m02-02: 32 s of new walks in each frame, 59 from an IC). A fight that deals
+no damage for 5 s while an enemy can shoot the player logs `fight stall <n>: ...` the same
 way, with the armed test: the strafes and dodges move the player, so the position test does not see it.
