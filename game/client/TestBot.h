@@ -322,6 +322,7 @@ class CTestBot
 			float		fWindow;
 			std::string	sNeeds;			// fight needs <finder>: the fight ends when this Finder is gone (destroyed for good)
 			bool		bNoRetreat;		// fight noretreat: no walk to a health item at low health
+			bool		bNoCover;		// fight nocover: no walk to a cover node (m05-02: the cover walks jump gaps and fall)
 			float		fRetreatFloor = 0.4f;	// fight retreat <percent>: the low health share is at least this
 			float		fFriendGap;		// fight friendgap <units>: the friend margin of a shot, 0 for the defaults
 			LTVector	vCover;
@@ -599,6 +600,44 @@ class CTestBot
 			float		fClear = 400.0f, fCross = 2.0f, fSteady = 1.0f;
 		};
 		TileWait	m_TileWait;
+		struct TileLog
+		{
+			std::vector<std::string>	aNames;
+			std::vector<bool>		abTarget;
+			std::vector<uint32>		anRequest;
+			std::vector<int>		anVisible;
+			std::vector<HOBJECT>	ahObject;
+			std::vector<LTVector>	aFloor;
+			float		fUntil = 0.0f, fLastTargets = -1.0f;
+			bool		bFloorDone = false;
+		};
+		TileLog	m_TileLog;
+		struct TileGate
+		{
+			struct Tile
+			{
+				std::string	sName;
+				float		fArrive = 0.0f, fLeave = 0.0f, fArc = 0.0f, fHalf = 256.0f;
+				float		fHitAt = -1.0f, fLastHidden = -100.0f;
+				bool		bVisible = false, bSeen = false;
+				bool		bMargin = false;
+				float		fMargin = 0.0f;
+				uint32		nRequest = 0;
+			};
+			std::vector<Tile>	aTiles;
+			std::vector<std::string>	aTargets;
+			uint32		anTargetRequest[2] = { 0, 0 };
+			float		afArc[2] = { 0.0f, 0.0f }, afArcNow[2] = { 0.0f, 0.0f }, afSeen[2] = { -1.0f, -1.0f };
+			int			anDir[2] = { 0, 0 };
+			bool		bLogged = false;
+			bool		bLogAll = false;
+			float		fLastLog = -1.0f;
+			LTVector	avTargetPos[2];
+			float		fSpeed = 220.0f, fMargin = 50.0f, fBack = 10.5f, fLag = 0.7f;
+		};
+		TileGate	m_TileGate;
+		Status	TileGateCommand(Command& cmd, const std::vector<std::string>& a, std::string& sResult);
+		Status	TileLogCommand(Command& cmd, const std::vector<std::string>& a, std::string& sResult);
 		Status	TileWaitCommand(Command& cmd, const std::vector<std::string>& a, std::string& sResult);
 		Status	WaitForPhase(Command& cmd, const std::vector<std::string>& a, std::string& sResult);
 		Status	WaitForMeet(Command& cmd, const std::vector<std::string>& a, std::string& sResult);
@@ -692,6 +731,7 @@ class CTestBot
 		bool		m_bReact;		// a hit on a walk or a wait starts a fight against the damager, also without "guard on"
 		float		m_fGuardRadius;
 		std::string	m_sGuardFriendGap;	// "guard on <radius> friendgap <units>": the friend margin of the guard fights (m10-02: mp02 near the first fight)
+		bool		m_bGuardHold;	// "guard on <radius> hold": the guard fights take noretreat and nocover
 		bool		m_bGuardNoRezzer;	// "guard on <radius> norezzer": the guard fights go to no security rezzer
 		uint32		m_nGuardRequest;
 		float		m_fGuardPoll;
