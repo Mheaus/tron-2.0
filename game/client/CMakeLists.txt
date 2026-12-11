@@ -344,6 +344,7 @@ add_library(${PROJECT_NAME} SHARED
     TestBotStall.cpp
     TestBotEnergy.cpp
     TestBotSweep.cpp
+    TestBotParkour.cpp
     SpectatorObjectFX.cpp
     LightCyclePlanner.cpp
     ../shared/CircuitButeMgr.cpp
