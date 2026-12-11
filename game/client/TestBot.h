@@ -508,6 +508,8 @@ class CTestBot
 		static bool	RayStopsOnGeometry(const IntersectInfo& info);
 		const Finder*	SecondPeekWatcher() const;
 		void	ReadThreats();
+		// An AI that stays alive far under 0 health cannot die: the fight drops it (TestBotUndying.cpp).
+		bool	IsUndying(const ThreatInfo& t);
 		// The point to aim at on the hit box of a character, with the lead for the projectile speed. False if no point of
 		// the hit box has a clear line of fire: a wall or another character is in the way.
 		bool	FindAimPoint(HOBJECT hTarget, LTVector& vAim);
