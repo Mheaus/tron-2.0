@@ -1366,6 +1366,11 @@ void CTestBot::StartMove(Mover& move, const LTVector& vGoal, float fRadius, Move
 	std::vector<TestBotNav::PathPoint> aPath;
 	if (eMode == Mover::kStraight || (eMode == Mover::kGrid && !PlanGrid(move, vGoal, bFloorGoal, aPath)))
 	{
+		if (eMode == Mover::kGrid && move.bNoStraight)
+		{
+			move.eState = Mover::kFailed;
+			return;
+		}
 		TestBotNav::PathPoint p;
 		p.vPos = vGoal;
 		p.bJump = false;
@@ -3035,13 +3040,19 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 	{
 		// press <command name or id> [seconds]; move forward|back|left|right <seconds>
 		// Several commands at once: "press forward+jump 0.6" is a running jump.
+		// "jump@0.3" holds jump from 0.3 s on: a run-up before the jump.
 		std::vector<int> aCommands;
+		std::vector<float> aDelays;
 		std::string sNames = a.empty() ? "" : a[0];
 		for (size_t nStart = 0; nStart <= sNames.size();)
 		{
 			size_t nEnd = sNames.find('+', nStart);
 			if (nEnd == std::string::npos) nEnd = sNames.size();
-			int n = FindCommand(sNames.substr(nStart, nEnd - nStart));
+			std::string sName = sNames.substr(nStart, nEnd - nStart);
+			size_t nAt = sName.find('@');
+			aDelays.push_back(nAt == std::string::npos ? 0.0f : (float)atof(sName.c_str() + nAt + 1));
+			if (nAt != std::string::npos) sName.resize(nAt);
+			int n = FindCommand(sName);
 			if (n < 0 || n >= kMaxCommands)
 			{
 				sResult = "unknown command name " + sNames.substr(nStart, nEnd - nStart);
@@ -3091,7 +3102,8 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			return kOk;
 		}
 		cmd.nStage = 1;
-		for (size_t i = 0; i < aCommands.size(); ++i) Hold(aCommands[i]);
+		for (size_t i = 0; i < aCommands.size(); ++i)
+			if (fElapsed >= aDelays[i]) Hold(aCommands[i]);
 		if (v == "move" && (!m_bRun || !g_pPlayerMgr->GetMoveMgr()->RunLock())) Hold(COMMAND_ID_RUN);
 		return kRunning;
 	}
@@ -3150,6 +3162,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 				else if (Lower(a[i]) == "grid") eMode = Mover::kGrid;
 				else if (Lower(a[i]) == "walk") bWalk = true;
 				else if (Lower(a[i]) == "ready") bReady = true;
+				else if (Lower(a[i]) == "nostraight") cmd.move.bNoStraight = true;
 				else if (IsNumber(a[i]) && (!cmd.sTarget.empty() && cmd.sTarget[0] != '(' ? i == 1 : i == 3)) fRadius = (float)atof(a[i].c_str());
 			}
 			float fFloor = 0.0f;
@@ -3159,6 +3172,11 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 				return kRunning;
 			}
 			StartMove(cmd.move, cmd.vTarget, fRadius, eMode, bWalk, cmd.sTarget.empty() || cmd.sTarget[0] == '(');
+			if (cmd.move.eState == Mover::kFailed)
+			{
+				sResult = "cannot reach " + cmd.sTarget + ": " + cmd.move.sNote;
+				return kFail;
+			}
 		}
 		Mover::State eMove = UpdateMove(cmd.move);
 		LTVector vPos, vDims;
@@ -4600,7 +4618,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 	}
 	if (v == "ride")
 	{
-		// ride [fight] [goal <x> <z> ...] [for <s>] [after <text>]: the autopilot rides the next race (or this one) without a route.
+		// ride [fight] [goal <x> <z> ...] [for <s>] [after <text>] [until <text>]: the autopilot rides the next race (or this one) without a route.
 		// After a level message with the text (at once without "after"), it rides to the goal points.
 		// fight: the fight mode of the autopilot (CLightCycleArena); the bot gives it the race end triggers near the cycle.
 		// With "for", the ride ends well after <s> game seconds on the cycle (a sandbox has no race end).
@@ -4610,18 +4628,25 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			std::string sGoal, sAfter;
 			cmd.fValue = 0.0f;
 			cmd.fRiseTime = 0.0f;
-			bool bGoal = false, bAfter = false;
+			bool bGoal = false, bAfter = false, bUntil = false, bVia = false, bRebuild = false;
+			std::vector<float> aVia;
 			for (size_t i = 0; i < a.size(); ++i)
 			{
+				if (Lower(a[i]) == "until") { bUntil = true; continue; }
+				if (bUntil) { cmd.sClass += (cmd.sClass.empty() ? "" : " ") + a[i]; continue; }
 				if (!bAfter && Lower(a[i]) == "for" && i + 1 < a.size())
 				{
 					cmd.fValue = (float)atof(a[++i].c_str());
 					bGoal = false;
+					bVia = false;
 					continue;
 				}
 				if (!bAfter && !bGoal && Lower(a[i]) == "fight") cmd.nValue = 1;
-				else if (!bAfter && Lower(a[i]) == "goal") bGoal = true;
-				else if (Lower(a[i]) == "after") bAfter = true;
+				else if (!bAfter && !bGoal && Lower(a[i]) == "rebuild") bRebuild = true;
+				else if (!bAfter && !bGoal && Lower(a[i]) == "via") bVia = true;
+				else if (!bAfter && Lower(a[i]) == "goal") { bGoal = true; bVia = false; }
+				else if (Lower(a[i]) == "after") { bAfter = true; bVia = false; }
+				else if (bVia) aVia.push_back((float)atof(a[i].c_str()));
 				else if (bAfter) sAfter += (sAfter.empty() ? "" : " ") + a[i];
 				else if (bGoal) sGoal += (sGoal.empty() ? "" : " ") + a[i];
 			}
@@ -4630,6 +4655,10 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			cmd.bTarget = sGoal.empty();
 			CLightCycleAutopilot::SetBotRide(true);
 			CLightCycleAutopilot::SetBotFight(cmd.nValue == 1);
+			cmd.aVia.clear();
+			for (size_t i = 0; i + 1 < aVia.size(); i += 2) cmd.aVia.push_back(LTVector(aVia[i], 0.0f, aVia[i + 1]));
+			RideViaGoal(cmd);
+			if (bRebuild && cycles.IsLocalRiding()) CLightCycleAutopilot::RebuildArena();
 			cmd.nStage = cycles.IsLocalRiding() ? 2 : 1;
 			cmd.fStageTime = fNow;
 			return kRunning;
@@ -4659,6 +4688,16 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			}
 		}
 		const float fRidden = fNow - cmd.fStageTime;
+		if (cycles.IsLocalRiding() && !cycles.IsLocalCrashed() && RideViaReached(cmd, cycles.GetLocalFloorPoint()))
+		{
+			sResult = Format("via: the last point after %.0f s on the cycle", fRidden);
+			return kOk;
+		}
+		if (RideUntilSeen(cmd) && cycles.IsLocalRiding() && !cycles.IsLocalCrashed())
+		{
+			sResult = Format("until: %s after %.0f s on the cycle", cmd.sClass.c_str(), fRidden);
+			return kOk;
+		}
 		if (cmd.nValue == 1 && cycles.IsLocalRiding())
 		{
 			const Reply* pReply = cmd.nRequest ? GetReply(cmd.nRequest) : LTNULL;
@@ -4688,7 +4727,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 						cmd.sSeen += "[" + sKey + "]";
 					}
 				}
-				CLightCycleArena::SetGoals(aGoals);
+				if (!RideViaGoal(cmd)) CLightCycleArena::SetGoals(aGoals);
 				cmd.nRequest = 0;
 			}
 			if (!cmd.nRequest && fNow - cmd.fRiseTime >= 1.0f)
@@ -5015,8 +5054,8 @@ bool CTestBot::HasLineOfFire(const LTVector& vFrom, const LTVector& vTo, HOBJECT
 bool CTestBot::FriendNearShot(const LTVector& vFrom, const LTVector& vTo, LTVector& vFriend) const
 {
 	// A program walks about 100 units in the flight of a disc: in m04-02 one walked from 60..100 off the line onto it, and the mission failed.
-	const float kFriendNearLine = 128.0f;
-	const float kFriendNearEnd = 160.0f;
+	const float kFriendNearLine = m_Fight.fFriendGap > 0.0f ? m_Fight.fFriendGap : 128.0f;
+	const float kFriendNearEnd = m_Fight.fFriendGap > 0.0f ? m_Fight.fFriendGap : 160.0f;
 	LTVector vSeg = vTo - vFrom;
 	float fLen = vSeg.Mag();
 	CSpecialFXList* pList = g_pGameClientShell->GetSFXMgr()->GetFXList(SFX_CHARACTER_ID);
@@ -5186,6 +5225,7 @@ void CTestBot::ReadThreats()
 					t.bStuckBlock = Now() - m_Fight.mapStuckBlock[t.sName] > kStuckBlockTime;
 				}
 				else m_Fight.mapStuckBlock.erase(t.sName);
+				if (IsUndying(t)) continue;
 				m_Fight.aEnemies.push_back(t);
 				std::string sKey = t.sWeapon + Format(" %.0f %.0f", t.fRangeMin, t.fRangeMax);
 				if (!m_Fight.mapLogged[sKey])
@@ -5517,10 +5557,12 @@ void CTestBot::ParseFinderFightOptions(const std::vector<std::string>& a)
 	m_Fight.fWindow = 0.0f;
 	m_Fight.sNeeds.clear();
 	m_Fight.bNoRetreat = false;
+	m_Fight.fFriendGap = 0.0f;
 	for (size_t i = 0; i < a.size(); ++i)
 	{
 		if (Lower(a[i]) == "stillfinders") m_Fight.bStillFinders = true;
 		if (Lower(a[i]) == "noretreat") m_Fight.bNoRetreat = true;
+		if (Lower(a[i]) == "friendgap" && i + 1 < a.size()) m_Fight.fFriendGap = (float)atof(a[i + 1].c_str());
 		if (Lower(a[i]) == "peekreach" && i + 1 < a.size()) m_Fight.fPeekReach = (float)atof(a[i + 1].c_str());
 		if (Lower(a[i]) == "edge" && i + 1 < a.size()) m_Fight.fEdgeMargin = (float)atof(a[i + 1].c_str());
 		if (Lower(a[i]) == "untildown" && i + 1 < a.size()) m_Fight.sUntilDown = a[i + 1];
@@ -6105,6 +6147,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 	}
 	if (hBest && m_Fight.hTarget && hBest != m_Fight.hTarget) m_Fight.nTargetChanges++;
 	if (hBest) m_Fight.hTarget = hBest;
+	UpdateFocus(cmd.sId, hBest ? pBestThreat : LTNULL);
 	// A weapon change that did not select the weapon in 2 s: the fight does not try that weapon again.
 	bool bSwitching = m_Fight.nSwitchTo >= 0 && pWeapon && pWeapon->GetWeaponId() != m_Fight.nSwitchTo;
 	if (bSwitching && fNow - m_Fight.fLastSwitch > 2.0f)
@@ -6184,6 +6227,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 	if (nShooters > 0 || hBest || bFinderSees || fNow - m_Fight.fStartTime < kGuardQuiet) m_Fight.fLastThreat = fNow;
 	if (PeekFindersLeft(fRadius)) m_Fight.fLastThreat = m_Fight.fLastSeen = m_Fight.fLastTarget = fNow;
 	if (FinderDeathEndsFight(sResult)) return kOk;
+	if (Status eFocus = FocusEndsFight(sResult)) return eFocus;
 	if (!m_Fight.sUntilDown.empty()) m_Fight.fLastThreat = m_Fight.fLastSeen = m_Fight.fLastTarget = fNow;
 	if (!bChase && m_Fight.bThreatAnswer && !m_Fight.bRetreat && fNow - m_Fight.fLastThreat > kGuardQuiet && nServerEnemies > 0 &&
 		!m_Fight.nFloorRetreat && !m_Fight.bQuietFloorDone && fHealth < kShooterWalkHealth)
@@ -7010,7 +7054,7 @@ HOBJECT CTestBot::DefendTarget(const LTVector& vNode, float& fNodeDist) const
 	for (int i = 0; pList && i < pList->GetSize(); ++i)
 	{
 		CCharacterFX* pChar = (CCharacterFX*)(*pList)[i];
-		if (!pChar || pChar->m_cs.bIsPlayer || pChar->m_cs.eCrosshairCharacterClass != BAD) continue;
+		if (!pChar || pChar->m_cs.bIsPlayer || pChar->m_cs.eCrosshairCharacterClass != BAD || DefendSkips(pChar)) continue;
 		HOBJECT hObj = pChar->GetServerObj();
 		if (!hObj) continue;
 		uint32 dwFlags = 0;
@@ -7059,6 +7103,7 @@ CTestBot::Status CTestBot::UpdateDefend(Command& cmd, std::string& sResult)
 				d.bPatch = true;
 				i += 3;
 			}
+			else if (Lower(a[i]) == "skip" && i + 1 < a.size()) d.sSkip = Lower(a[++i]);
 			else if (Lower(a[i]) == "for" && i + 1 < a.size())
 			{
 				d.fFor = (float)atof(a[++i].c_str());
