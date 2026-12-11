@@ -162,7 +162,8 @@ class CNodeController
 
 		enum Constants
 		{
-			kMaxNodes			= 40,
+			// Retail CSHELL.DLL 0x10180fba: 60 nodes. The Rector Script skeleton has more than 40.
+			kMaxNodes			= 60,
 			kMaxNodeControls	= 32,
 		};
 
