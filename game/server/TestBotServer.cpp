@@ -1,5 +1,6 @@
 #include "StdAfx.h"
 #include "TestBotServer.h"
+#include <cmath>
 #include "TestBotShared.h"
 #include "MsgIDs.h"
 #include "ServerUtilities.h"
@@ -173,9 +174,24 @@ namespace
 		g_pLTServer->SendToClient(cMsg.Read(), hClient, MESSAGE_GUARANTEED);
 	}
 
+	// JSON has no NaN: a component that is not finite is written as null.
+	void AppendNumber(std::string& s, float f)
+	{
+		if (std::isfinite(f))
+			AppendF(s, "%.0f", f);
+		else
+			s += "null";
+	}
+
 	void AppendVector(std::string& s, const LTVector& v)
 	{
-		AppendF(s, "[%.0f,%.0f,%.0f]", v.x, v.y, v.z);
+		s += "[";
+		AppendNumber(s, v.x);
+		s += ",";
+		AppendNumber(s, v.y);
+		s += ",";
+		AppendNumber(s, v.z);
+		s += "]";
 	}
 
 	// The JSON object of one object, as seen from the player eye.
@@ -187,6 +203,8 @@ namespace
 		uint32 dwFlags = 0;
 		g_pCommonLT->GetObjectFlags(hObj, OFT_Flags, dwFlags);
 		std::string s = "{\"name\":" + JsonString(GetName(hObj).c_str()) + ",\"class\":" + JsonString(GetClass(hObj).c_str()) + ",\"pos\":";
+		if (!std::isfinite(vPos.x) || !std::isfinite(vPos.y) || !std::isfinite(vPos.z))
+			g_pLTServer->CPrint("TestBot: %s (%s) has a position that is not finite", GetName(hObj).c_str(), GetClass(hObj).c_str());
 		AppendVector(s, vPos);
 		s += ",\"dims\":";
 		AppendVector(s, vDims);
@@ -194,7 +212,9 @@ namespace
 		if (pPlayer && hObj != pPlayer->m_hObject)
 		{
 			LTVector vEye = GetEyePos(pPlayer);
-			AppendF(s, ",\"dist\":%.0f,\"los\":%s", vEye.Dist(vPos), HasLineOfSight(vEye, hObj, pPlayer->m_hObject) ? "true" : "false");
+			s += ",\"dist\":";
+			AppendNumber(s, vEye.Dist(vPos));
+			AppendF(s, ",\"los\":%s", HasLineOfSight(vEye, hObj, pPlayer->m_hObject) ? "true" : "false");
 		}
 		Trigger* pTrigger = GetTrigger(hObj);
 		if (pTrigger)

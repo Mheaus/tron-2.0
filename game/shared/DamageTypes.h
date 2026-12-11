@@ -45,6 +45,12 @@ const DamageType DT_PRANKSTERBIT = (DamageType)46;
 const DamageType DT_PRANKSTERBITIMPLODE = (DamageType)55;
 // Retail DAMAGETYPES.TXT [PowerBlock]: the damage of a disc that Shield_prism deflects.
 const DamageType DT_POWERBLOCK = (DamageType)56;
+// Retail [PlayerOnly]: only the player takes this damage (OBJECT.LTO 0x100e7e95).
+const DamageType DT_PLAYERONLY = (DamageType)60;
+
+// The retail type of a Tron damage name that DamageTypesEnum.h does not have
+// ("DISC", "PLAYERONLY"...), or DT_INVALID.
+DamageType TronDamageTypeFromName(const char* pDTName);
 
 static const char* pDTNames[kNumDamageTypes] =
 {

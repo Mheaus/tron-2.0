@@ -1166,6 +1166,9 @@ void CDestructible::DoDamage(DamageStruct & damage)
 		if (m_nCantDamageFlags & DamageTypeToFlag(eType)) 
 			return;
 	}
+
+	if (eType == DT_PLAYERONLY && !IsPlayer(m_hObject))
+		return;
 	
 
 	// If the damage is only for worldmodels make sure we are a world model...
