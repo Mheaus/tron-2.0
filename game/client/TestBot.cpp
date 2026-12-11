@@ -131,6 +131,9 @@ namespace
 	const float kGuardHurtRadius	= 5000.0f;	// the guard looks this far for the AI that hurt the player
 	const float kNoLineCover		= 4.0f;		// an enemy that can shoot the player this long without a line of fire back: take cover
 	const float kNoLineFinderCover	= 1.5f;		// the same for a Finder that hits the player
+	const float kFinderMoving		= 20.0f;		// a Finder faster than this moves on its path
+	const float kFinderStill		= 0.5f;		// a Finder counts as still only this long after its last move
+	const float kRetreatStraight	= 400.0f;	// a retreat item this near on the same floor gets a straight walk when the planner fails
 	const char* const kWeaponClassNames[] = { "none", "disc: block", "area: no block, keep moving", "hitscan: break the line of sight", "melee: keep away", "projectile: dodge" };
 
 	std::string Format(const char* szFormat, ...)
@@ -5341,6 +5344,8 @@ void CTestBot::ReadThreats()
 					{
 						fi.vVel = (fi.vPos - itLast->second.first) / (Now() - itLast->second.second);
 					}
+					// The first report of a fight gives no speed: count the Finder as moving until a second report.
+					if (fi.vVel.Mag() > kFinderMoving || itLast == m_Fight.mapFinderLast.end()) m_Fight.mapFinderMoved[fi.sName] = Now();
 					m_Fight.mapFinderLast[fi.sName] = std::make_pair(fi.vPos, Now());
 					if (nFields >= 9) NoteFinderDeaths(fi.sName, nDeaths);
 					m_Fight.aFinders.push_back(fi);
@@ -5361,7 +5366,7 @@ void CTestBot::ReadThreats()
 					m_Fight.mapDamageBy[szName] += m_Fight.fPendingDamage;
 					m_Fight.mapLastHitBy[szName] = Now();
 					m_Fight.mapDamageByWeapon[sWeapon] += m_Fight.fPendingDamage;
-					for (size_t f = 0; f < m_Fight.aFinders.size(); ++f) if (m_Fight.aFinders[f].sName == szName) m_Fight.fLastFinderHit = m_Fight.mapFinderHit[szName] = Now();
+					for (size_t f = 0; f < m_Fight.aFinders.size(); ++f) if (m_Fight.aFinders[f].sName == szName) { m_Fight.fLastFinderHit = m_Fight.mapFinderHit[szName] = Now(); NoteFinderBurstHit(szName); }
 					Log(m_bCurrent ? m_Current.sId : "-", "info", Format("%.0f health lost to %s (%s)", m_Fight.fPendingDamage, szName, sWeapon.c_str()));
 					m_Fight.fPendingDamage = 0.0f;
 				}
@@ -5515,6 +5520,7 @@ void CTestBot::UpdatePeek(Command& cmd)
 		if (fi.fHealth <= 0.0f) continue;
 		// The sight test of the server can miss a Finder that hits from the edge of its range (m03-01, bfin05 through glass).
 		if (FinderHitRecently(fi.sName) && !DiscReachesFinder(fi)) pWatcher = &fi;
+		if (FinderBursts(fi.sName)) pWatcher = &fi;
 		if (!fi.bWatches) continue;
 		if (fi.vPos.Dist(m_Fight.vPeekFrom) > kPeekKillReach || !DiscReachesFinder(fi)) pWatcher = &fi;
 	}
@@ -5698,6 +5704,15 @@ bool CTestBot::FinderHitRecently(const std::string& sName)
 {
 	std::map<std::string, float>::const_iterator it = m_Fight.mapFinderHit.find(sName);
 	return it != m_Fight.mapFinderHit.end() && Now() - it->second < 2.0f;
+}
+
+bool CTestBot::FinderMovesOnPath(const Finder& fi) const
+{
+	// One report can repeat the last position while the Finder still moves: m03-01 r17 threw 0.4 s after "it moves at 142",
+	// and two discs flew past bfin04.
+	if (fi.vVel.Mag() > kFinderMoving) return true;
+	std::map<std::string, float>::const_iterator it = m_Fight.mapFinderMoved.find(fi.sName);
+	return it != m_Fight.mapFinderMoved.end() && Now() - it->second < kFinderStill;
 }
 
 bool CTestBot::ThrowPending(CClientWeaponDisc* pDisc)
@@ -6180,7 +6195,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 			m_Fight.sFinderAim = fi.sName;
 			break;
 		}
-		if (fi.vVel.Mag() > 20.0f && !FinderHitRecently(fi.sName))
+		if (FinderMovesOnPath(fi) && !FinderHitRecently(fi.sName))
 		{
 			if (!m_Fight.mapLogged["moves " + fi.sName])
 			{
@@ -6555,7 +6570,10 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 			Mover::State eMove = UpdateMove(cmd.move);
 			if (eMove == Mover::kFailed || eMove == Mover::kArrived) {
 				m_Fight.nRetreatFails++;
-				StartMove(cmd.move, vItem, 48.0f, Mover::kVolumes, false, false);
+				// m03-01 r17: the planner found no path to PatchRoutine04, 176 away on the same floor (the start is off the AI volumes).
+				bool bStraight = FlatDist(vPos, vItem) < kRetreatStraight && fabsf(vItem.y - vPos.y) < 120.0f;
+				if (bStraight) Log(cmd.sId, "info", Format("no walk path to %s at %.0f: walk straight to it", m_Fight.sRetreatTo.c_str(), FlatDist(vPos, vItem)));
+				StartMove(cmd.move, vItem, 48.0f, bStraight ? Mover::kStraight : Mover::kVolumes, false, false);
 			}
 		}
 		if (bDiscReady && !bBlock && (bDiscThreat || m_bClassic)) Hold(COMMAND_ID_DEFEND);

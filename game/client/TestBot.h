@@ -402,6 +402,9 @@ class CTestBot
 			std::map<std::string, float>	mapStuckBlock;
 			std::map<std::string, std::pair<LTVector, float> >	mapFinderLast;	// the last position of each Finder, and its time
 			std::map<std::string, float>	mapFinderHit;	// the time of the last hit of each Finder on the player
+			std::map<std::string, float>	mapFinderMoved;	// the time of the last report of each Finder that moved on its path
+			std::map<std::string, std::pair<int, float> >	mapFinderBurst;	// the hits of each Finder in its last burst, and the time of the first one
+			std::map<std::string, float>	mapFinderBurstLast;	// the time of the last hit of each burst
 		};
 		FightData	m_Fight;
 		// defend: the state of the defence of a point (UpdateDefend).
@@ -529,6 +532,9 @@ class CTestBot
 		int		FindFloorRetreatItem(const LTVector& vPos);
 		bool	ThrowPending(class CClientWeaponDisc* pDisc);
 		bool	FinderHitRecently(const std::string& sName);
+		bool	FinderMovesOnPath(const Finder& fi) const;
+		void	NoteFinderBurstHit(const std::string& sName);
+		bool	FinderBursts(const std::string& sName) const;
 		bool	FinderTurnedAway(const Finder& fi, const LTVector& vEye, LTVector& vLeadAim);
 		void	UpdatePeek(Command& cmd);
 		void	ParseFinderFightOptions(const std::vector<std::string>& a);

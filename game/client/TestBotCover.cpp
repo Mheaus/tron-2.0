@@ -47,6 +47,16 @@ void CTestBot::NoteFinderWallMiss(const LTVector& vImpact)
 		if (fi.sName != m_Fight.sFinderShot) continue;
 		float fShort = vImpact.Dist(fi.vPos);
 		if (fShort < kWallMissShort) return;
+		// An impact beyond the Finder on the throw line is a miss that flew past it, not a wall in the way
+		// (m03-01 r17: two discs past a moving bfin04 started the rule, then 124 health lost with no throw).
+		LTVector vLine = fi.vPos - m_Fight.vFinderShotFrom;
+		float fLine = vLine.MagSqr();
+		if (fLine > 1.0f && (vImpact - m_Fight.vFinderShotFrom).Dot(vLine) >= fLine)
+		{
+			Log(m_bCurrent ? m_Current.sId : "-", "info", CoverFormat("the disc flew past the Finder %s (impact %.0f from it, beyond it): a miss, not a wall", fi.sName.c_str(), fShort));
+			m_Fight.sFinderShot.clear();
+			return;
+		}
 		int& nMisses = m_Fight.mapFinderWallMisses[fi.sName];
 		nMisses++;
 		m_Fight.mapFinderWalledFrom[fi.sName] = m_Fight.vFinderShotFrom;
@@ -120,4 +130,28 @@ bool CTestBot::HurtOnlyWait(const std::string& sVerb) const
 	// wait for a cinematic or a trigger. m04-02 campaign-b4 a2b: ICs hit the player 7 times in a "wait-for object exitww
 	// visible", with no reaction, until the death.
 	return sVerb == "wait-for" || (m_bGuard && sVerb == "wait");
+}
+
+// A Finder burst: hits that follow each other within kBurstGap. m03-01 p97c: at the stand point Finder08 (2770 away) hit
+// 9 times in 6 s (61 health) while the disc hit a wall 120 in front of the player; the server line to the eye was clear.
+namespace
+{
+	const float kBurstGap	= 1.5f;	// a hit this soon after the last one belongs to the same burst
+	const int	kBurstHits	= 3;	// this many hits in one burst: the disc does not stop that Finder from here
+}
+
+void CTestBot::NoteFinderBurstHit(const std::string& sName)
+{
+	std::pair<int, float>& burst = m_Fight.mapFinderBurst[sName];
+	std::map<std::string, float>::const_iterator itLast = m_Fight.mapFinderBurstLast.find(sName);
+	if (itLast == m_Fight.mapFinderBurstLast.end() || Now() - itLast->second > kBurstGap) burst = std::make_pair(0, Now());
+	burst.first++;
+	m_Fight.mapFinderBurstLast[sName] = Now();
+}
+
+bool CTestBot::FinderBursts(const std::string& sName) const
+{
+	std::map<std::string, std::pair<int, float> >::const_iterator it = m_Fight.mapFinderBurst.find(sName);
+	std::map<std::string, float>::const_iterator itLast = m_Fight.mapFinderBurstLast.find(sName);
+	return it != m_Fight.mapFinderBurst.end() && itLast != m_Fight.mapFinderBurstLast.end() && it->second.first >= kBurstHits && Now() - itLast->second < kBurstGap;
 }
