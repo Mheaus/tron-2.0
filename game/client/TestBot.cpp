@@ -554,6 +554,10 @@ void CTestBot::Update()
 		}
 		if (eStatus != kRunning) FinishCommand(eStatus, sResult);
 	}
+	// A pending throw of a fight leaves along the view. A walk turns the view: a walk of the fight (a retreat, a cover,
+	// a chase), or the walk of a holdout or of the next command after the fight ends.
+	CClientWeaponDisc* pDisc = dynamic_cast<CClientWeaponDisc*>(GetCurrentWeapon());
+	if (pDisc && ThrowPending(pDisc) && !m_Fight.bBlockNow) SetView(m_Fight.fThrowYaw, m_Fight.fThrowPitch);
 	if (m_bFireLatched) Hold(COMMAND_ID_FIRING);
 	if (m_bGuardFight || (m_bCurrent && m_Current.sVerb == "fight")) GuardFightEdge();
 	ApplyControls();
@@ -5674,11 +5678,6 @@ CTestBot::Status CTestBot::UpdateFight(Command& cmd, std::string& sResult)
 	// throws only if the fire key is still down at its end (CClientWeaponDisc::PlayFireAnimation). The defend key
 	// stops it. So a press holds the fire key until the fire key of the animation, and lets it go before the throw.
 	CClientWeaponDisc* pDisc = dynamic_cast<CClientWeaponDisc*>(GetCurrentWeapon());
-	if (eStatus == kRunning && pDisc && ThrowPending(pDisc) && !m_Fight.bBlockNow)
-	{
-		// The disc leaves along the view: a walk of the fight (a retreat, a cover, a chase) turns it to the walk.
-		SetView(m_Fight.fThrowYaw, m_Fight.fThrowPitch);
-	}
 	if (eStatus == kRunning && pDisc && ThrowPending(pDisc) && !DiscState::IsLeaving(pDisc) && !m_Fight.bBlockNow)
 	{
 		m_abHeld[COMMAND_ID_FIRING] = true;
