@@ -718,6 +718,7 @@ class CTestBot
 		Holdout		m_Holdout;
 		// Energy rules of the walks (TestBotEnergy.cpp): no fight without a weapon that can fight, and a detour to an energy item.
 		bool	IsArmed(std::string& sWhy) const;
+		bool	HasAmmoDamageWeapon() const;
 		float	WalkLeft() const;
 		bool	EnergyItemNear(const std::string& sThreats, std::string& sItem, float& fDist) const;
 		bool	IsWalking() const;

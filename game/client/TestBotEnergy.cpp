@@ -86,6 +86,18 @@ bool CTestBot::IsArmed(std::string& sWhy) const
 	return fEnergy >= fNeed;
 }
 
+bool CTestBot::HasAmmoDamageWeapon() const
+{
+	for (int i = 0; i < g_pWeaponMgr->GetNumWeapons(); ++i)
+	{
+		if (!g_pPlayerStats->HaveWeapon((uint8)i) || !g_pTronPlayerStats->IsWeaponSelectable((uint8)i)) continue;
+		const WEAPON* w = g_pWeaponMgr->GetWeapon(i);
+		const AMMO* pAmmo = w ? g_pWeaponMgr->GetAmmo(w->nDefaultAmmoId) : LTNULL;
+		if (pAmmo && pAmmo->nInstDamage + pAmmo->nAreaDamage > 0) return true;
+	}
+	return false;
+}
+
 float CTestBot::WalkLeft() const
 {
 	const Mover& m = m_Current.move;
@@ -312,10 +324,10 @@ CTestBot::Status CTestBot::UpdateEnergyDetour(std::string& sResult)
 
 // A guard fight that deals no damage while the player takes hits: the weapon does not reach the shooter (the PRod, range
 // 130, against an IC that throws discs from 300 to 560; m02-02 section 4: 0 damage in 20 s, 125 health lost). The walk
-// goes on: it can lead to a better weapon or out of the line of fire.
+// goes on: it can lead to a better weapon or out of the line of fire. A disc fight stays: an IC blocks discs for a long time.
 bool CTestBot::GuardFightUseless(std::string& sResult)
 {
-	if (!m_bGuardFight || m_Fight.bRetreat) return false;
+	if (!m_bGuardFight || m_Fight.bRetreat || HasAmmoDamageWeapon()) return false;
 	float fSince = Now() - LTMAX(m_fStallHitTime, m_Fight.fStartTime);
 	if (fSince < kUselessFight || Now() - m_fLastHurt > 2.0f) return false;
 	m_fUselessUntil = Now() + kUselessPause;
