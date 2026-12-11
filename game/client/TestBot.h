@@ -853,6 +853,21 @@ class CTestBot
 			float		fStillSince = -1.0f;	// the player stops before the next jump
 		};
 		Hop			m_Hop;
+		// snipe <finder> (TestBotSweep.cpp): the weapon in the hand fires at a Finder while it sees the player, until it is down.
+		Status	UpdateSnipe(Command& cmd, std::string& sResult);
+		struct Snipe
+		{
+			std::string	sFinder;
+			LTVector	vFinder = LTVector(0.0f, 0.0f, 0.0f);
+			bool		bKnown = false;
+			bool		bSees = false;
+			bool		bFiring = false;
+			int			nBursts = 0;
+			float		fBurstStart = 0.0f;
+			uint32		nThreats = 0;
+			float		fPoll = -100.0f;
+		};
+		Snipe		m_Snipe;
 		// Energy rules of the walks (TestBotEnergy.cpp): no fight without a weapon that can fight, and a detour to an energy item.
 		bool	IsArmed(std::string& sWhy) const;
 		bool	HasAmmoDamageWeapon() const;

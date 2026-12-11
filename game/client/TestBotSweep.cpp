@@ -25,6 +25,8 @@ namespace
 	const int	kSweepEmptyFights	= 3;		// fights in a row that end at once: walk to the AI instead
 	const float kSweepUselessFight	= 8.0f;
 	const float kSweepDumpReach		= 900.0f;
+	const float kSnipePress			= 0.4f;
+	const float kSnipeRelease		= 0.3f;
 
 	std::string Text(const char* szFormat, ...)
 	{
@@ -565,5 +567,90 @@ CTestBot::Status CTestBot::UpdateSweep(Command& cmd, std::string& sResult)
 		w.nTally = SendRequest("tally");
 	}
 	sResult = "quiet, " + sSummary;
+	return kRunning;
+}
+
+// snipe <finder>: the weapon in the hand kills a Finder at range. The fight targets a Finder only with the disc, but the
+// m02-02 player has no disc in area A, and a ported Suffusion kills Finder01 with one burst (10 hit points, 9 a shot).
+CTestBot::Status CTestBot::UpdateSnipe(Command& cmd, std::string& sResult)
+{
+	Snipe& s = m_Snipe;
+	const float fNow = Now();
+	if (cmd.nStage == 0)
+	{
+		s = Snipe();
+		if (cmd.aArgs.empty())
+		{
+			sResult = "needs a Finder: snipe <finder>";
+			return kFail;
+		}
+		s.sFinder = LowerText(cmd.aArgs[0]);
+		cmd.nStage = 1;
+	}
+	if (g_pPlayerMgr->IsPlayerDead())
+	{
+		ReleaseAll();
+		sResult = Text("the player died, %d bursts", s.nBursts);
+		return kFail;
+	}
+	if (!s.nThreats && fNow - s.fPoll >= 0.2f)
+	{
+		s.nThreats = SendRequest(Text("threats %.0f", kSweepThreats));
+		s.fPoll = fNow;
+	}
+	const Reply* pReply = s.nThreats ? GetReply(s.nThreats) : LTNULL;
+	if (pReply && pReply->bDone)
+	{
+		s.nThreats = 0;
+		bool bFound = false;
+		std::istringstream in(pReply->sText);
+		std::string sLine;
+		while (std::getline(in, sLine))
+		{
+			char szName[128] = "";
+			LTVector v;
+			int nSees = 0;
+			float fHealth = 0.0f;
+			if (sscanf(sLine.c_str(), "F %127s %f %f %f %d %f", szName, &v.x, &v.y, &v.z, &nSees, &fHealth) != 6 || LowerText(szName) != s.sFinder) continue;
+			bFound = fHealth > 0.0f;
+			s.vFinder = v;
+			s.bSees = nSees != 0;
+			s.bKnown = true;
+		}
+		if (!bFound)
+		{
+			ReleaseAll();
+			if (!s.bKnown || !s.nBursts)
+			{
+				sResult = "no Finder " + cmd.aArgs[0] + " with health on the server";
+				return s.bKnown ? kOk : kFail;
+			}
+			sResult = Text("%s is down after %d bursts, %.1f s", cmd.aArgs[0].c_str(), s.nBursts, fNow - cmd.fStart);
+			return kOk;
+		}
+	}
+	LTVector vPos, vDims;
+	GetPlayerPos(vPos, vDims);
+	sResult = Text("%d bursts, %s at %.0f, %s", s.nBursts, cmd.aArgs[0].c_str(), s.bKnown ? s.vFinder.Dist(vPos) : -1.0f, s.bSees ? "it sees the player" : "it does not see the player");
+	if (!s.bKnown) return kRunning;
+	AimAt(s.vFinder);
+	// The fire key only while the line is clear both ways: a shot into a wall spends the energy.
+	if (s.bSees)
+	{
+		if (!s.bFiring)
+		{
+			s.nBursts++;
+			s.fBurstStart = fNow;
+			Log(cmd.sId, "info", Text("burst %d at %s (%.0f %.0f %.0f), %.0f away, energy %u", s.nBursts, cmd.aArgs[0].c_str(), s.vFinder.x, s.vFinder.y, s.vFinder.z, s.vFinder.Dist(vPos), g_pPlayerStats->GetEnergy()));
+		}
+		s.bFiring = true;
+		// A press, then a release: with the key held down, no shot of the Suffusion leaves (pk13: 60 s, no hit).
+		if (fmodf(fNow - s.fBurstStart, kSnipePress + kSnipeRelease) < kSnipePress) Hold(COMMAND_ID_FIRING);
+	}
+	else if (s.bFiring)
+	{
+		s.bFiring = false;
+		Log(cmd.sId, "info", Text("burst %d ends: %s does not see the player, energy %u", s.nBursts, cmd.aArgs[0].c_str(), g_pPlayerStats->GetEnergy()));
+	}
 	return kRunning;
 }
