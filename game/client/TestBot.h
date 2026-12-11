@@ -538,6 +538,10 @@ class CTestBot
 		std::set<std::string>	m_setNoItems;	// noitem: the health and energy items that the fights skip
 		bool	HasHitscanWeapon() const;
 		std::set<std::string>	m_setHogNames;	// the AIs seen with the HogSuffusion beam
+		// aura <model> <radius> (TestBotAura.cpp).
+		Status	AuraCommand(const std::vector<std::string>& a, std::string& sResult);
+		std::string	AuraAhead(const LTVector& vPos, const LTVector& vAhead) const;
+		std::map<std::string, float>	m_mapAuras;	// aura: the walks keep out of this flat distance of these models
 		LTVector	LeanedEye(const LTVector& vEye, const LTVector& vToward, int nLean) const;
 		Status	LeanProbe(Command& cmd, const std::vector<std::string>& a, std::string& sResult);
 		// The light cycle rides of a level that is one long ride (TestBotRide.cpp).

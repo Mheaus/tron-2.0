@@ -2099,6 +2099,13 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 		return move.eState;
 	}
 	move.fHazardWait = -1.0f;
+	std::string sAura = AuraAhead(vPos, vPos + vAheadDir * 96.0f);
+	if (!sAura.empty())
+	{
+		move.sNote = sAura;
+		move.eState = Mover::kFailed;
+		return move.eState;
+	}
 	if (bOnGround && !point.bJump && UpdateSneak(move, vPos, fFeet))
 	{
 		move.fCheckDist = -1.0f;
@@ -2698,6 +2705,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		return kOk;
 	}
 	if (v == "noitem") return NoItemCommand(a, sResult);
+	if (v == "aura") return AuraCommand(a, sResult);
 	if (v == "reserve")
 	{
 		// reserve auto: two shots of the costliest energy weapon of the player, with its subroutines now.
