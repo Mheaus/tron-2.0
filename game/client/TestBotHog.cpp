@@ -3,6 +3,8 @@
 #include "PlayerStats.h"
 #include "TRONPlayerStats.h"
 #include "WeaponMgr.h"
+#include "PlayerMgr.h"
+#include "ClientWeaponMgr.h"
 #include <ctype.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -86,12 +88,12 @@ int CTestBot::HogFightWeapon(const std::string& sId, const ThreatInfo* pTarget, 
 	// in the hand while a hog is near, also without a target in the line of fire.
 	if (!pTarget || !IsHog(*pTarget))
 	{
-		int nKeep = m_Fight.bHogWeapon && HogNear() ? ChooseHitscanWeapon(fDist) : -1;
+		int nKeep = m_Fight.bHogWeapon && HogNear() ? HogChooseVector(fDist) : -1;
 		if (nKeep >= 0) m_Fight.bShieldWeapon = true;
 		return nKeep;
 	}
 	if (fDist < kHogVectorFrom && !m_Fight.bHogWeapon) return -1;
-	int nWeapon = ChooseHitscanWeapon(fDist);
+	int nWeapon = HogChooseVector(fDist);
 	std::string sKey = "hog " + pTarget->sName + (nWeapon >= 0 ? " vector" : " none");
 	if (!m_Fight.mapLogged[sKey])
 	{
@@ -118,7 +120,7 @@ float CTestBot::HogTargetFactor(const ThreatInfo& t)
 bool CTestBot::HogNoVector()
 {
 	if (m_Fight.bNoHog || !HasHitscanWeapon()) return false;
-	return ChooseHitscanWeapon(kHogVectorFrom) < 0;
+	return HogChooseVector(kHogVectorFrom) < 0;
 }
 
 bool CTestBot::HogWantsCover(const std::string& sId)
@@ -189,4 +191,35 @@ CTestBot::Status CTestBot::NoItemCommand(const std::vector<std::string>& a, std:
 	}
 	sResult = HogFormat("%u items skipped by the fights", (unsigned)m_setNoItems.size());
 	return kOk;
+}
+
+int CTestBot::HogChooseVector(float fDist) const
+{
+	// The expected damage for each point of energy: the spread of a vector weapon (MinPerturb..MaxPerturb, in thousandths
+	// of a radian) makes it miss the head of a far hog. The Blaster (10..50) put 8 of 17 shots on Hog06 at 1075 for 180
+	// damage and spent the energy of two fights; LOL (0) hits the head.
+	const float kHeadRadius = 15.0f;
+	int nBest = -1;
+	float fBest = 0.0f;
+	float fEnergy = (float)g_pPlayerStats->GetEnergy();
+	for (int i = 0; i < g_pWeaponMgr->GetNumWeapons(); ++i)
+	{
+		if (!g_pPlayerStats->HaveWeapon((uint8)i) || !g_pTronPlayerStats->IsWeaponSelectable((uint8)i) || !g_pPlayerMgr->GetClientWeaponMgr()->CanChangeToWeapon((uint8)i)) continue;
+		std::map<int, bool>::const_iterator itBad = m_Fight.mapBadWeapons.find(i);
+		if (itBad != m_Fight.mapBadWeapons.end() && itBad->second) continue;
+		const WEAPON* w = g_pWeaponMgr->GetWeapon(i);
+		const AMMO* pAmmo = w ? g_pWeaponMgr->GetAmmo(w->nDefaultAmmoId) : LTNULL;
+		if (!w || !pAmmo || pAmmo->eType != VECTOR || pAmmo->nInstDamage <= 0 || (float)w->nRange < fDist) continue;
+		float fCost = ShotEnergy(i);
+		if (fCost <= 0.0f || fEnergy - fCost < m_fEnergyReserve) continue;
+		float fSpread = fDist * 0.001f * 0.5f * (float)(w->nMinPerturb + w->nMaxPerturb);
+		float fHit = fSpread > kHeadRadius ? kHeadRadius / fSpread : 1.0f;
+		float fValue = (float)pAmmo->nInstDamage * fHit / fCost;
+		if (nBest < 0 || fValue > fBest)
+		{
+			nBest = i;
+			fBest = fValue;
+		}
+	}
+	return nBest;
 }

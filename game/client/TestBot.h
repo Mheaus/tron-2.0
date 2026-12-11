@@ -529,6 +529,7 @@ class CTestBot
 		bool	HogNeedsEnergy();
 		bool	HogNoWalk(const std::string& sId, const ThreatInfo& t);
 		bool	HogNear();
+		int		HogChooseVector(float fDist) const;
 		Status	NoItemCommand(const std::vector<std::string>& a, std::string& sResult);
 		std::set<std::string>	m_setNoItems;	// noitem: the health and energy items that the fights skip
 		bool	HasHitscanWeapon() const;
