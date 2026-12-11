@@ -19,6 +19,13 @@ namespace
 	// The test ray goes this far past the side of the player box.
 	const float kWallGap		= 32.0f;
 
+	// m_bFire is protected: a pointer to member through a derived class reads it.
+	struct ShotState : public CClientWeapon
+	{
+		// The fire key of the animation came: the weapon sends the shot in its next update.
+		static bool IsPending(const CClientWeapon* pWeapon) { return pWeapon->*(&ShotState::m_bFire); }
+	};
+
 	std::string Text(const char* szFormat, ...)
 	{
 		char szText[512];
@@ -91,8 +98,26 @@ bool CTestBot::RecoverDisc(const std::string& sId, CClientWeapon* pWeapon, bool 
 		pWeapon ? NameOfWeapon(pWeapon->GetWeaponId()).c_str() : "no weapon", g_pPlayerStats->GetEnergy(),
 		g_pTronPlayerStats->IsWeaponAvailable((uint8)nDisc) ? 1 : 0, g_pTronPlayerStats->IsWeaponSelectable((uint8)nDisc) ? 1 : 0,
 		pMgr && pMgr->CanChangeToWeapon((uint8)nDisc) ? 1 : 0));
+	if (!ChangeWeaponAfterShot(sId, nDisc)) return false;
 	m_Fight.fLastSwitch = Now();
 	m_Fight.nSwitchTo = nDisc;
-	g_pPlayerMgr->ChangeWeapon((uint8)nDisc);
+	return true;
+}
+
+bool CTestBot::ChangeWeaponAfterShot(const std::string& sId, int nWeapon)
+{
+	// The game sends the weapon change to the server at once. A shot that leaves in the same frame carries the old
+	// weapon, and the server drops it (CPlayerObj::HandleWeaponFireMessage). The client keeps the shot spent: a disc
+	// stays away for good, and the Disc counts as without ammo. Retail has the same order (0x10167500 sends the change
+	// through 0x10126600; the disc sends its throw in 0x10018cb0 in any state). A player rarely presses a weapon key in
+	// that frame; the bot does it often.
+	CClientWeaponMgr* pMgr = g_pPlayerMgr->GetClientWeaponMgr();
+	const CClientWeapon* pWeapon = pMgr ? dynamic_cast<const CClientWeapon*>(pMgr->GetCurrentClientWeapon()) : LTNULL;
+	if (pWeapon && ShotState::IsPending(pWeapon))
+	{
+		Log(sId, "info", "the change to " + NameOfWeapon(nWeapon) + " waits: the shot of " + NameOfWeapon(pWeapon->GetWeaponId()) + " leaves in this frame");
+		return false;
+	}
+	g_pPlayerMgr->ChangeWeapon((uint8)nWeapon);
 	return true;
 }

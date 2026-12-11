@@ -4153,8 +4153,8 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 				return kFail;
 			}
 			cmd.nValue = nFound;
+			if ((!pCurrent || pCurrent->GetWeaponId() != nFound) && !ChangeWeaponAfterShot(cmd.sId, nFound)) return kRunning;
 			cmd.nStage = 1;
-			if (!pCurrent || pCurrent->GetWeaponId() != nFound) g_pPlayerMgr->ChangeWeapon((uint8)nFound);
 		}
 		if (pCurrent && pCurrent->GetWeaponId() == cmd.nValue && fElapsed > 0.2f)
 		{
@@ -4186,7 +4186,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			{
 				for (int i = 0; i < g_pWeaponMgr->GetNumWeapons(); ++i)
 				{
-					if (g_pPlayerStats->HaveWeapon((uint8)i) && Lower(WeaponName(i)) == "disc") g_pPlayerMgr->ChangeWeapon((uint8)i);
+					if (g_pPlayerStats->HaveWeapon((uint8)i) && Lower(WeaponName(i)) == "disc" && !ChangeWeaponAfterShot(cmd.sId, i)) return kRunning;
 				}
 			}
 			cmd.nStage = 1;
@@ -6287,11 +6287,11 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 	bool bForFinder = fFinderNeedsDisc >= 0.0f && nShieldWant < 0;
 	if (nShieldWant >= 0)
 	{
-		if (pWeapon && pWeapon->GetWeaponId() != nShieldWant && !bSwitching && fNow - m_Fight.fLastSwitch > 1.5f && (!pDisc || bDiscReady))
+		if (pWeapon && pWeapon->GetWeaponId() != nShieldWant && !bSwitching && fNow - m_Fight.fLastSwitch > 1.5f && (!pDisc || bDiscReady)
+			&& ChangeWeaponAfterShot(cmd.sId, nShieldWant))
 		{
 			m_Fight.fLastSwitch = fNow;
 			m_Fight.nSwitchTo = nShieldWant;
-			g_pPlayerMgr->ChangeWeapon((uint8)nShieldWant);
 			Log(cmd.sId, "info", Format("weapon %s, energy %u, reserve %.0f (shield rule)", WeaponName(nShieldWant).c_str(), g_pPlayerStats->GetEnergy(), m_fEnergyReserve));
 		}
 	}
@@ -6299,11 +6299,10 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 	{
 		int nWant = bForFinder ? ChooseWeapon(fFinderNeedsDisc, false) : -1;
 		if (nWant < 0 && hBest) nWant = ChooseWeapon(vEye.Dist(vBestAim), ShooterRecently(pBestThreat));
-		if (nWant >= 0 && pWeapon && pWeapon->GetWeaponId() != nWant)
+		if (nWant >= 0 && pWeapon && pWeapon->GetWeaponId() != nWant && ChangeWeaponAfterShot(cmd.sId, nWant))
 		{
 			m_Fight.fLastSwitch = fNow;
 			m_Fight.nSwitchTo = nWant;
-			g_pPlayerMgr->ChangeWeapon((uint8)nWant);
 			Log(cmd.sId, "info", Format("weapon %s, energy %u, reserve %.0f", WeaponName(nWant).c_str(), g_pPlayerStats->GetEnergy(), m_fEnergyReserve));
 		}
 	}
@@ -7382,11 +7381,7 @@ CTestBot::Status CTestBot::UpdateDefend(Command& cmd, std::string& sResult)
 	// With no energy for a shot, the game takes the weapon out of the hand: the refill comes first.
 	if (nInHand != d.nWeapon && fEnergy >= fCost)
 	{
-		if (fNow - cmd.fStageTime > 2.0f)
-		{
-			g_pPlayerMgr->ChangeWeapon((uint8)d.nWeapon);
-			cmd.fStageTime = fNow;
-		}
+		if (fNow - cmd.fStageTime > 2.0f && ChangeWeaponAfterShot(cmd.sId, d.nWeapon)) cmd.fStageTime = fNow;
 		return kRunning;
 	}
 	// Refill: with no energy for a shot, or with no target and not full. The patch gives while the activate key is down.

@@ -846,6 +846,7 @@ class CTestBot
 		bool	ShooterRecently(const ThreatInfo* pThreat);
 		bool	WallBeside(const LTVector& vDir) const;
 		bool	RecoverDisc(const std::string& sId, class CClientWeapon* pWeapon, bool bSwitching);
+		bool	ChangeWeaponAfterShot(const std::string& sId, int nWeapon);
 		std::map<std::string, float>	m_mapShooterSeen;
 		void	ReadCommandFile();
 		void	AddCommand(const std::string& sLine);
