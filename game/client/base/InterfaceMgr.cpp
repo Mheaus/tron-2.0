@@ -1000,8 +1000,7 @@ void CInterfaceMgr::UpdateScreenState()
 		DrawSFX();
 
 		g_pLTClient->StartOptimized2D();
-		m_InterfaceResMgr.DrawScreen();
-		// The Credits item of the retail main menu shows the credits over the menu.
+		// Retail draws the credits of the main menu in place of the screen, over the 3D background.
 		if (m_Credits.IsInited())
 		{
 			if (m_Credits.IsDone())
@@ -1009,6 +1008,8 @@ void CInterfaceMgr::UpdateScreenState()
 			else
 				m_Credits.Update();
 		}
+		else
+			m_InterfaceResMgr.DrawScreen();
 		UpdateScreenFade();
 		g_pLTClient->EndOptimized2D();
 		g_pLTClient->End3D(END3D_CANDRAWCONSOLE);
