@@ -425,6 +425,19 @@ class CTestBot
 			float		fNotPlaying;	// the start of a time out of the playing state, or -1
 			LTVector	vPost;		// the place of the player at the start
 			std::string	sWorld;		// a change of the world ends the defence: the mission went on
+			std::string	sWeapon;	// the weapon of the option weapon, else the best vector weapon
+			int			nLean;		// the option lean: 1 left, -1 right, 0 none
+			bool		bLeaning;
+			float		fLeanStart;
+			uint32		nHealthRequest;	// the server request "threats" for the health log of the enemies
+			float		fHealthTime;
+			std::string	sHealthLast;
+			bool		bSawEnemy;
+			bool		bClear;		// the last health reply has no enemy, after one with an enemy
+			bool		bHealthSeen;	// a health reply came
+			float		fLastTarget;
+			LTVector	vOnly;		// the last place of the AI of the option "only" (TestBotBoss.cpp)
+			bool		bOnlySeen;
 			int			nLeg;		// 0 at the post, 1 on the way to the patch, 2 on the way back
 			int			nPatchWalks;
 			float		fLegStart;
@@ -496,6 +509,14 @@ class CTestBot
 		Status	UpdateFightStep(Command& cmd, std::string& sResult);
 		Status	UpdateDefend(Command& cmd, std::string& sResult);
 		void	LogDefendScan(const std::string& sId);
+		int		DefendWeaponByName(const std::string& sName) const;
+		Status	LeanLines(Command& cmd, const std::vector<std::string>& a, std::string& sResult);
+		void	DefendLean(Command& cmd);
+		void	LogDefendHealth(Command& cmd);
+		bool	DefendTargetCounts(Command& cmd, HOBJECT hTarget);
+		Status	DefendExtras(Command& cmd, Status eDefend, std::string& sResult);
+		Status	LogEnemies(Command& cmd, const std::vector<std::string>& a, std::string& sResult);
+		Status	Cross(Command& cmd, const std::vector<std::string>& a, std::string& sResult);
 		HOBJECT	DefendTarget(const LTVector& vNode, float& fNodeDist) const;
 		bool	DefendSkips(CCharacterFX* pChar) const;
 		// The nearest health item for a retreat under the health floor, or -1.
@@ -607,6 +628,7 @@ class CTestBot
 		uint32		m_nSafeHealth;
 		bool		m_bReact;		// a hit on a walk or a wait starts a fight against the damager, also without "guard on"
 		float		m_fGuardRadius;
+		std::string	m_sGuardFriendGap;	// "guard on <radius> friendgap <units>": the friend margin of the guard fights (m10-02: mp02 near the first fight)
 		bool		m_bGuardNoRezzer;	// "guard on <radius> norezzer": the guard fights go to no security rezzer
 		uint32		m_nGuardRequest;
 		float		m_fGuardPoll;
