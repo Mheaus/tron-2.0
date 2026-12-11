@@ -290,3 +290,23 @@ work as before. m03-01 save 94, the wait under the Finders of the archive (`bfin
 A trigger sends its commands with the player as sender: the bot reads the trigger as the owner of the
 message. The talk icons and the walk-in triggers come from level messages, so a load starts both lists
 again empty.
+
+### Campaign chain (several levels as one game)
+
+A chain script plays levels one after the other in one game: each part starts when the next world
+has loaded, with no `+runworld` and no `IDEALLOADOUT` between the levels (retail gives the Ideal
+loadout only with the cheat codes). The scripts are `chain-all10.txt` (m01-01 to the m05-01 load) and
+its parts in `testbot-scripts/chain/`, joined by `build-chain.sh`. Rules of a part:
+
+- At the arrival (after the intro waits), set the bot defaults of `+runworld` again: `guard off`,
+  `notes off`, `outrun off`, `react on`, `alarms on`, `cinematics off`, `speed walk`,
+  `climb auto gap auto`. A setting of the part before leaks in otherwise: `guard on` from m01-02
+  started guard fights at DS1 of m02-02 with an IC that does not see the player. Do not put these
+  lines right after the load: m02-03 sends `IntroClean` 0.9 s after the load, and they take 1 s.
+- Then `?subs`, `?state 300`, `?save 11x` (slots 110 to 119), so that `fromsave.mjs` can start a test
+  from the arrival of any level (it loads the slot and replays the last settings before the save).
+- The chain player has the build points, subroutines and health of its own play, not the Ideal
+  loadout: `subs auto combat health` spends and installs what it has. A step that needs an energy
+  or health level gets its own `refill` (m02-02 ArchiveBin04: a slot costs 10 energy).
+- A new game starts in the intro world, which gives the procedurals port, defrag and disinfect: the
+  m01-01 part sends these three `acquireproc` messages first.
