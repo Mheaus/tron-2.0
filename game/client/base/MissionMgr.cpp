@@ -702,15 +702,8 @@ bool CMissionMgr::HandleEndGame( ILTMessage_Read& msg  )
 	}
 	else
 	{
-		g_pInterfaceMgr->SwitchToScreen(SCREEN_ID_END_MISSION);
-
-		//record the completion
-		CRegMgr* pRegMgr = g_pVersionMgr->GetRegMgr();
-		if (pRegMgr->IsValid())
-		{
-			pRegMgr->Set("EndGame",1);
-		}
-
+		// Retail CSHELL.DLL 0x100eb2d0 goes to the main menu and writes no "EndGame" value.
+		g_pInterfaceMgr->SwitchToScreen(SCREEN_ID_MAIN);
 	}
 
 	return true;
