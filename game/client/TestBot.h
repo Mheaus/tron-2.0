@@ -361,6 +361,9 @@ class CTestBot
 			int			nSwitchTo;	// the weapon of the last change, or -1
 			bool		bShieldWeapon;	// the shield rule chose the weapon in the hand (ShieldFightWeapon)
 			int			nShieldShots;
+			bool		bHogWeapon = false;	// the hog rule chose the vector weapon (TestBotHog.cpp)
+			bool		bNoHog = false;
+			float		fHogShotAt = -100.0f;	// the last time a hog could shoot the player
 			std::vector<LTVector>	aFriends;	// the characters that are not hostile, from the server (N lines)
 			std::map<int, bool>	mapBadWeapons;	// the weapons that a change did not select
 			bool		bWeaponsLogged;
@@ -515,6 +518,21 @@ class CTestBot
 		bool	FocusNameMatches(const std::string& sName) const;
 		void	UpdateFocus(const std::string& sId, const ThreatInfo* pTarget);
 		Status	FocusEndsFight(std::string& sResult);
+		// The resource hog rule of the fights (TestBotHog.cpp).
+		void	ParseHogOption(const std::vector<std::string>& a);
+		bool	IsHog(const ThreatInfo& t);
+		bool	HogShooterNear(bool bFar);
+		int		HogFightWeapon(const std::string& sId, const ThreatInfo* pTarget, float fDist);
+		float	HogTargetFactor(const ThreatInfo& t);
+		bool	HogNoVector();
+		bool	HogWantsCover(const std::string& sId);
+		bool	HogNeedsEnergy();
+		bool	HogNoWalk(const std::string& sId, const ThreatInfo& t);
+		bool	HogNear();
+		Status	NoItemCommand(const std::vector<std::string>& a, std::string& sResult);
+		std::set<std::string>	m_setNoItems;	// noitem: the health and energy items that the fights skip
+		bool	HasHitscanWeapon() const;
+		std::set<std::string>	m_setHogNames;	// the AIs seen with the HogSuffusion beam
 		LTVector	LeanedEye(const LTVector& vEye, const LTVector& vToward, int nLean) const;
 		Status	LeanProbe(Command& cmd, const std::vector<std::string>& a, std::string& sResult);
 		// The light cycle rides of a level that is one long ride (TestBotRide.cpp).
