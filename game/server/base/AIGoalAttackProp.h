@@ -23,6 +23,8 @@ class CAIGoalAttackProp : public CAIGoalAttack
 
 		DECLARE_AI_FACTORY_CLASS_SPECIFIC(Goal, CAIGoalAttackProp, kGoal_AttackProp);
 
+		CAIGoalAttackProp();
+
 		// Save / Load
 
 		virtual void	Save(ILTMessage_Write *pMsg);
@@ -40,6 +42,10 @@ class CAIGoalAttackProp : public CAIGoalAttack
 
 		virtual AINode*	HandleGoalAttractors();
 
+		// Command Handling.
+
+		virtual LTBOOL	HandleNameValuePair(const char *szName, const char *szValue);
+
 	protected:
 
 		// State Setting.
@@ -52,6 +58,8 @@ class CAIGoalAttackProp : public CAIGoalAttack
 		void HandleStateDraw();
 
 	protected:
+
+		LTBOOL	m_bIgnoreFOV;
 
 };
 

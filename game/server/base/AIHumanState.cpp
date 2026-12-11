@@ -27,6 +27,7 @@
 #include "AICentralKnowledgeMgr.h"
 #include "AIUtils.h"
 #include "AIMovement.h"
+#include "VersionMgr.h"
 
 extern CAIStimulusMgr* g_pAIStimulusMgr;
 
@@ -5853,6 +5854,7 @@ CAIHumanStateAttackProp::CAIHumanStateAttackProp()
 	m_pStrategyShoot = AI_FACTORY_NEW(CAIHumanStrategyShootBurst);
 
 	m_hProp = NULL;
+	m_bIgnoreFOV = LTFALSE;
 }
 
 CAIHumanStateAttackProp::~CAIHumanStateAttackProp()
@@ -5912,6 +5914,8 @@ void CAIHumanStateAttackProp::Update()
 		return;
 	}
 
+	m_pStrategyShoot->SetIgnoreFOV( m_bIgnoreFOV );
+
 	// Head and Torso tracking.
 	
 	if( m_bFirstUpdate )
@@ -5958,6 +5962,11 @@ void CAIHumanStateAttackProp::Load(ILTMessage_Read *pMsg)
 	m_pStrategyShoot->Load(pMsg);
 
 	LOAD_HOBJECT(m_hProp);
+
+	if( g_pVersionMgr->GetCurrentSaveVersion( ) >= CVersionMgr::kSaveVersion__TronAttackPropIgnoreFOV )
+	{
+		LOAD_BOOL(m_bIgnoreFOV);
+	}
 }
 
 // ----------------------------------------------------------------------- //
@@ -5969,6 +5978,7 @@ void CAIHumanStateAttackProp::Save(ILTMessage_Write *pMsg)
 	m_pStrategyShoot->Save(pMsg);
 
 	SAVE_HOBJECT(m_hProp);
+	SAVE_BOOL(m_bIgnoreFOV);
 }
 
 // ----------------------------------------------------------------------- //
