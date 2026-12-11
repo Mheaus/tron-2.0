@@ -4155,6 +4155,13 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			sResult = "weapon " + WeaponName(cmd.nValue);
 			return kOk;
 		}
+		// m09-01: the game can drop the change request at the end of a shot.
+		if (cmd.nStage < 3 && fElapsed > 1.5f * cmd.nStage)
+		{
+			++cmd.nStage;
+			Log(cmd.sId, "info", "the weapon is not " + WeaponName(cmd.nValue) + " yet: the bot asks for the change again");
+			g_pPlayerMgr->ChangeWeapon((uint8)cmd.nValue);
+		}
 		if (fElapsed > 5.0f)
 		{
 			sResult = "the weapon did not change to " + WeaponName(cmd.nValue);
