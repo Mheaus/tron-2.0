@@ -295,7 +295,10 @@ bool CServerSaveLoadMgr::LoadSaveFile( char const* pszSaveIniKey, char const* ps
 bool CServerSaveLoadMgr::LoadGameSlot( int nSlot )
 {
 	if( !SlotSaveExists( nSlot ))
+	{
+		g_pLTServer->CPrint( "LoadGameSlot: slot %d has no save %s. The load stops.", nSlot, GetSlotSaveFile( nSlot ));
 		return false;
+	}
 
 	// Load the save file.
 	if( !LoadSaveFile( GetSlotSaveKey( nSlot ), GetSlotSaveDir( nSlot ), GetSlotSaveFile( nSlot )))

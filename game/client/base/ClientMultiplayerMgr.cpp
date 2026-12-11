@@ -1069,7 +1069,8 @@ bool ClientConnectionMgr::StartClientServer( )
 			return StartClient( );
 			break;
 		default:
-			ASSERT( !"ClientConnectionMgr::StartClientServer: Invalid gamerequest type." );
+			// The main menu (CScreenMain::OnFocus) or a Setup function sets the request.
+			g_pLTClient->CPrint( "StartClientServer: no start request is set up (type %d): no server starts.", m_StartGameRequest.m_Type );
 			return false;
 			break;
 	}
