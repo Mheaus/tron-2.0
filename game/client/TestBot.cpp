@@ -2642,6 +2642,8 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 	}
 	if (v == "leanprobe") return LeanProbe(cmd, a, sResult);
 	if (v == "leanlines") return LeanLines(cmd, a, sResult);
+	if (v == "enemies") return LogEnemies(cmd, a, sResult);
+	if (v == "cross") return Cross(cmd, a, sResult);
 	if (v == "seen")
 	{
 		// seen [why] [<x> <y> <z> ...]: the AIs and the Finders that would see the player on each floor point (default: the feet).
@@ -4154,7 +4156,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		return kOk;
 	}
 	if (v == "fight") return UpdateFight(cmd, sResult);
-	if (v == "defend") { Status eDefend = UpdateDefend(cmd, sResult); DefendLean(cmd); return eDefend; }
+	if (v == "defend") return DefendExtras(cmd, UpdateDefend(cmd, sResult), sResult);
 	if (v == "explore") return UpdateExplore(cmd, sResult);
 	if (v == "wait-for")
 	{

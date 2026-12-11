@@ -116,7 +116,6 @@ CTestBot::Status CTestBot::LeanLines(Command& cmd, const std::vector<std::string
 void CTestBot::DefendLean(Command& cmd)
 {
 	DefendData& d = m_Defend;
-	LogDefendHealth(cmd);
 	if (!d.nLean)
 	{
 		for (size_t i = 0; i + 1 < cmd.aArgs.size(); ++i)
@@ -164,6 +163,7 @@ void CTestBot::LogDefendHealth(Command& cmd)
 		d.nHealthRequest = 0;
 		std::istringstream lines(pReply->sText);
 		std::string sLine, sHealth;
+		int nEnemies = 0;
 		while (std::getline(lines, sLine))
 		{
 			char szName[128];
@@ -171,8 +171,11 @@ void CTestBot::LogDefendHealth(Command& cmd)
 			int aFlags[3];
 			if (sscanf(sLine.c_str(), "E %127s %f %f %f %f %f %f %f %f %d %d %d %f %f", szName, &aValues[0], &aValues[1], &aValues[2], &aValues[3], &aValues[4], &aValues[5],
 				&aValues[6], &aValues[7], &aFlags[0], &aFlags[1], &aFlags[2], &aValues[8], &aValues[9]) != 14) continue;
+			if (aValues[8] > 0.0f) ++nEnemies;
 			sHealth += BossFormat(" %s %.0f/%.0f at (%.0f %.0f %.0f);", szName, aValues[8], aValues[9], aValues[0], aValues[1], aValues[2]);
 		}
+		if (nEnemies > 0) d.bSawEnemy = true;
+		d.bClear = d.bSawEnemy && nEnemies == 0;
 		if (sHealth != d.sHealthLast)
 		{
 			Log(cmd.sId, "info", BossFormat("defend %.0f s: player health %u, enemies:%s", Now() - cmd.fStart, g_pPlayerStats->GetHealth(), sHealth.c_str()));
@@ -184,4 +187,124 @@ void CTestBot::LogDefendHealth(Command& cmd)
 	if (Now() - d.fHealthTime < kHealthPeriod) return;
 	d.fHealthTime = Now();
 	d.nHealthRequest = SendRequest("threats 6000");
+}
+
+// The parts of defend in this file: the health log, the lean, and "untilclear" (the defence ends with no enemy left).
+CTestBot::Status CTestBot::DefendExtras(Command& cmd, Status eDefend, std::string& sResult)
+{
+	DefendData& d = m_Defend;
+	bool bUntilClear = false;
+	for (size_t i = 0; i < cmd.aArgs.size(); ++i) bUntilClear = bUntilClear || strcasecmp(cmd.aArgs[i].c_str(), "untilclear") == 0;
+	if (eDefend == kOk && bUntilClear && !d.bClear && sResult.compare(0, 8, "defended") == 0)
+	{
+		sResult = "enemies are left at the end: " + sResult;
+		return kFail;
+	}
+	if (eDefend != kRunning) return eDefend;
+	LogDefendHealth(cmd);
+	DefendLean(cmd);
+	if (!bUntilClear || !d.bClear) return kRunning;
+	sResult = BossFormat("no enemy left after %.0f s: %d targets, %d shots, %d refills", Now() - cmd.fStart, d.nTargets, d.nShots, d.nRefills);
+	return kOk;
+}
+
+// enemies [radius]: one log line with the name, health and position of each hostile AI (server request "threats").
+CTestBot::Status CTestBot::LogEnemies(Command& cmd, const std::vector<std::string>& a, std::string& sResult)
+{
+	if (!cmd.nRequest) cmd.nRequest = SendRequest("threats " + (a.empty() ? std::string("6000") : a[0]));
+	const Reply* pReply = GetReply(cmd.nRequest);
+	if (!pReply || !pReply->bDone) return kRunning;
+	std::istringstream lines(pReply->sText);
+	std::string sLine;
+	sResult.clear();
+	while (std::getline(lines, sLine))
+	{
+		char szName[128];
+		float aPos[3], aSkip[5], fHealth = 0.0f, fMax = 0.0f;
+		int aFlags[3];
+		if (sscanf(sLine.c_str(), "E %127s %f %f %f %f %f %f %f %f %d %d %d %f %f", szName, &aPos[0], &aPos[1], &aPos[2], &aSkip[0], &aSkip[1], &aSkip[2],
+			&aSkip[3], &aSkip[4], &aFlags[0], &aFlags[1], &aFlags[2], &fHealth, &fMax) != 14) continue;
+		sResult += BossFormat("%s%s %.0f/%.0f at (%.0f %.0f %.0f) %s", sResult.empty() ? "" : "; ", szName, fHealth, fMax, aPos[0], aPos[1], aPos[2], aFlags[0] ? "sees the player" : "");
+	}
+	if (sResult.empty()) sResult = "no enemy";
+	return kOk;
+}
+
+// cross <x> <y> <z> [radius <r>] via <x> <y> <z> [via <x> <y> <z> ...]: a walk past a boss that kills on contact.
+// The bot asks the server for the hostile AIs, takes the via point with the largest flat distance to the nearest
+// one, and walks there and then to the point. The walks use the AI volumes, as goto does.
+CTestBot::Status CTestBot::Cross(Command& cmd, const std::vector<std::string>& a, std::string& sResult)
+{
+	if (cmd.nStage == 0)
+	{
+		if (a.size() < 3)
+		{
+			sResult = "needs a point: cross <x> <y> <z> [radius <r>] via <x> <y> <z> [...]";
+			return kFail;
+		}
+		if (!cmd.nRequest) cmd.nRequest = SendRequest("threats 6000");
+		const Reply* pReply = GetReply(cmd.nRequest);
+		if (!pReply || !pReply->bDone) return kRunning;
+		cmd.nRequest = 0;
+		std::vector<LTVector> aEnemies;
+		std::istringstream lines(pReply->sText);
+		std::string sLine;
+		while (std::getline(lines, sLine))
+		{
+			char szName[128];
+			LTVector v;
+			if (sscanf(sLine.c_str(), "E %127s %f %f %f", szName, &v.x, &v.y, &v.z) == 4) aEnemies.push_back(v);
+		}
+		cmd.vTarget = LTVector((float)atof(a[0].c_str()), (float)atof(a[1].c_str()), (float)atof(a[2].c_str()));
+		cmd.fValue = 24.0f;
+		float fBest = -1.0f;
+		std::string sVias;
+		for (size_t i = 3; i < a.size(); ++i)
+		{
+			if (strcasecmp(a[i].c_str(), "radius") == 0 && i + 1 < a.size()) cmd.fValue = (float)atof(a[++i].c_str());
+			if (strcasecmp(a[i].c_str(), "via") != 0 || i + 3 >= a.size()) continue;
+			const LTVector vVia((float)atof(a[i + 1].c_str()), (float)atof(a[i + 2].c_str()), (float)atof(a[i + 3].c_str()));
+			i += 3;
+			float fNearest = 100000.0f;
+			for (size_t e = 0; e < aEnemies.size(); ++e)
+			{
+				LTVector vFlat = aEnemies[e] - vVia;
+				vFlat.y = 0.0f;
+				fNearest = LTMIN(fNearest, vFlat.Mag());
+			}
+			sVias += BossFormat(" (%.0f %.0f) %.0f", vVia.x, vVia.z, fNearest);
+			if (fNearest > fBest)
+			{
+				fBest = fNearest;
+				cmd.vStand = vVia;
+			}
+		}
+		if (fBest < 0.0f)
+		{
+			sResult = "needs a via point";
+			return kFail;
+		}
+		Log(cmd.sId, "info", BossFormat("cross: %u enemies; via point and distance to the nearest:%s; the walk goes by (%.0f %.0f %.0f)",
+			(unsigned)aEnemies.size(), sVias.c_str(), cmd.vStand.x, cmd.vStand.y, cmd.vStand.z));
+		StartMove(cmd.move, cmd.vStand, 24.0f, Mover::kVolumes, false, true);
+		cmd.nStage = 1;
+	}
+	const Mover::State eMove = UpdateMove(cmd.move);
+	if (eMove == Mover::kFailed)
+	{
+		sResult = BossFormat("the walk to (%.0f %.0f %.0f) fails: %s", cmd.nStage == 1 ? cmd.vStand.x : cmd.vTarget.x, cmd.nStage == 1 ? cmd.vStand.y : cmd.vTarget.y,
+			cmd.nStage == 1 ? cmd.vStand.z : cmd.vTarget.z, cmd.move.sNote.c_str());
+		return kFail;
+	}
+	if (eMove != Mover::kArrived) return kRunning;
+	if (cmd.nStage == 1)
+	{
+		StartMove(cmd.move, cmd.vTarget, cmd.fValue, Mover::kVolumes, false, true);
+		cmd.nStage = 2;
+		return kRunning;
+	}
+	LTVector vPos, vDims;
+	GetPlayerPos(vPos, vDims);
+	sResult = BossFormat("at (%.0f %.0f %.0f) by (%.0f %.0f %.0f)", vPos.x, vPos.y, vPos.z, cmd.vStand.x, cmd.vStand.y, cmd.vStand.z);
+	return kOk;
 }

@@ -417,6 +417,8 @@ class CTestBot
 			uint32		nHealthRequest;	// the server request "threats" for the health log of the enemies
 			float		fHealthTime;
 			std::string	sHealthLast;
+			bool		bSawEnemy;
+			bool		bClear;		// the last health reply has no enemy, after one with an enemy
 			int			nLeg;		// 0 at the post, 1 on the way to the patch, 2 on the way back
 			int			nPatchWalks;
 			float		fLegStart;
@@ -492,6 +494,9 @@ class CTestBot
 		Status	LeanLines(Command& cmd, const std::vector<std::string>& a, std::string& sResult);
 		void	DefendLean(Command& cmd);
 		void	LogDefendHealth(Command& cmd);
+		Status	DefendExtras(Command& cmd, Status eDefend, std::string& sResult);
+		Status	LogEnemies(Command& cmd, const std::vector<std::string>& a, std::string& sResult);
+		Status	Cross(Command& cmd, const std::vector<std::string>& a, std::string& sResult);
 		HOBJECT	DefendTarget(const LTVector& vNode, float& fNodeDist) const;
 		// The nearest health item for a retreat under the health floor, or -1.
 		int		FindFloorRetreatItem(const LTVector& vPos);
