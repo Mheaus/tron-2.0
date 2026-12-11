@@ -438,6 +438,7 @@ void CTestBot::Update()
 		if (!m_bReactRetreat) UpdateGuard();
 		if (!m_bGuardFight && !m_bAlarmDetour && !m_bReactRetreat && !OutrunStopsFight()) UpdateNotes();
 		UpdateAlarms();
+		UpdateEnergyKeep();
 		UpdateHurtLog();
 		Status eStatus = kRunning;
 		if (m_bGuardFight)
@@ -446,6 +447,7 @@ void CTestBot::Update()
 			Status eFight = kOk;
 			if (OutrunStopsFight()) sFight = OutrunText();
 			else eFight = UpdateFight(m_GuardCmd, sFight);
+			if (eFight == kRunning && GuardFightUseless(sFight)) eFight = kOk;
 			// A fight that lands no hit while the damager still hurts the player ends in a retreat, before the low health limit.
 			if (eFight == kRunning && !m_sGuardDamager.empty() && m_Fight.nHits == 0 && Now() - m_GuardCmd.fStart > 4.0f && Now() - m_fLastHurt < 1.0f)
 			{
@@ -535,6 +537,10 @@ void CTestBot::Update()
 		{
 			eStatus = UpdateAlarmDetour(sResult);
 		}
+		else if (m_bEnergyDetour)
+		{
+			eStatus = UpdateEnergyDetour(sResult);
+		}
 		else
 		{
 			eStatus = UpdateCommand(m_Current, sResult);
@@ -555,6 +561,7 @@ void CTestBot::Update()
 	}
 	if (m_bFireLatched) Hold(COMMAND_ID_FIRING);
 	if (m_bGuardFight || (m_bCurrent && m_Current.sVerb == "fight")) GuardFightEdge();
+	UpdateStall();
 	ApplyControls();
 	WriteStatus(false);
 }
@@ -668,6 +675,8 @@ void CTestBot::UpdateGuard()
 	if (pReply && pReply->bDone)
 	{
 		m_nGuardRequest = 0;
+		m_sEnergyThreats = pReply->sText;
+		m_fEnergyThreatsTime = Now();
 		std::istringstream in(pReply->sText);
 		std::string sLine, sShooter;
 		uint32 nHealth = g_pPlayerStats->GetHealth();
@@ -717,8 +726,9 @@ void CTestBot::UpdateGuard()
 			m_fGuardQuietUntil = Now();
 		}
 		// A fall reports the player as the damager: no line of fire to leave.
-		if (!sDamager.empty() && mapEnemyDist.count(sDamager) && StartReactRetreat(sDamager)) return;
+		if (!sDamager.empty() && mapEnemyDist.count(sDamager) && !UnarmedNearGoal() && StartReactRetreat(sDamager)) return;
 		if (bHurtOnly && (sDamager.empty() || !mapEnemyDist.count(sDamager))) sShooter.clear();
+		if (!sShooter.empty() && Now() >= m_fGuardQuietUntil && NoFightUnarmed(sShooter, sDamager)) sShooter.clear();
 		if (!sShooter.empty() && Now() >= m_fGuardQuietUntil && !OutrunStopsFight())
 		{
 			m_GuardCmd = Command();
@@ -6932,11 +6942,27 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		{
 			StartMove(cmd.move, pChase->vPos, 150.0f, Mover::kVolumes, false, false);
 		}
-		if (UpdateMove(cmd.move) == Mover::kFailed)
+		Mover::State eChase = UpdateMove(cmd.move);
+		if (eChase == Mover::kFailed)
 		{
 			Log(cmd.sId, "info", "no path to the enemy: wait 3 s");
 			cmd.move.eState = Mover::kIdle;
 			m_Fight.fNoChaseUntil = fNow + 3.0f;
+		}
+		else if (eChase == Mover::kArrived)
+		{
+			// An enemy in the arrival radius that is still no target: a new walk arrives at once, in each frame (m02-02 c2:
+			// 32 s next to an IC 59 away).
+			cmd.move.eState = Mover::kIdle;
+			m_Fight.fNoChaseUntil = fNow + 3.0f;
+			if (!bChase)
+			{
+				// A fight without chase only walked to it for a line of fire: no other place gives one.
+				m_Fight.fShooterChaseUntil = -100.0f;
+				sResult = Format("no target: at %.0f from %s and no line of fire, the fight ends (%s)", pChase->fDist, pChase->sName.c_str(), sCounts.c_str());
+				return kOk;
+			}
+			Log(cmd.sId, "info", Format("at %.0f from %s and no line of fire: the walk to it ends, wait 3 s", pChase->fDist, pChase->sName.c_str()));
 		}
 		if (bDiscReady && !bBlock && (bDiscThreat || m_bClassic)) Hold(COMMAND_ID_DEFEND);
 		cmd.fStageTime = fNow;

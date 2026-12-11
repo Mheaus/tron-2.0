@@ -327,3 +327,44 @@ its parts in `testbot-scripts/chain/`, joined by `build-chain.sh`. Rules of a pa
   permission set 10, Shield_prism 25, Virus_scan gold 50, LOL 65.
 - A new game starts in the intro world, which gives the procedurals port, defrag and disinfect: the
   m01-01 part sends these three `acquireproc` messages first.
+
+### Energy on walks
+
+`game/client/TestBotEnergy.cpp`. The player is **armed** if it has a weapon that costs no energy (the disc), or if the
+energy is at least the reserve plus two shots of its cheapest energy weapon, and at least 15 % of the maximum (the
+PRod: 20 of 115). The fights keep their own weapon rules: the disc comes back in the hand when the energy weapons
+run short.
+
+- **No fight while unarmed on a walk.** A hit or a shooter on a walk (`goto`, `explore`, and the walk of `enter`, `use`,
+  `talk`, `download`, also its plan after a break) starts no react or guard fight while the player is unarmed: a PRod
+  fight with no energy only takes hits. The walk goes on (log `unarmed (...): no fight against <AI> ..., the walk goes on
+  (<n> left)`). With 1500 or less of walk left, the react retreat does not start either (`unarmed (...), <n> of walk
+  left: no retreat`). A transfer stands still for seconds: under fire, the bot takes an energy detour (below) only if
+  the walk has more than 2000 left and the item is nearer than half of it. In a wait, the fight runs as before if an
+  energy item is in reach (it goes there first); without one, the bot leaves the line of fire (the react retreat, at any
+  health) instead of the fight. m02-02 DS1: each of 5 lost tries was a react fight that started with energy 6, 2 to 4 s of
+  walk before `DS1.Start`.
+- **A guard fight that cannot hurt.** A guard fight that deals no damage for 8 s while the player takes hits ends
+  (`no target that the fight can hurt: ...`), and for 15 s a hit or a shooter on a walk starts no fight: the walk goes on
+  (`the last guard fight dealt no damage: ...`). m02-02 section 4: the PRod (range 130) against an IC that throws discs
+  from 300 to 560 dealt 0 damage in 20 s and lost 125 health; the walk goes on to `PickupDisc`. The rule applies only
+  while the player has no weapon with ammo damage: a disc fight stays (m02-04: two ICs block discs for 29 s).
+- **Energy detour.** On a walk, while the player has no disc and the energy is under half of the maximum, the bot uses
+  the nearest patch routine or core dump that gives 15 energy or more (a patch routine without end counts), within 900
+  and 250 up or down: a sub-command `use <item>` (id `<walk>e<n>`, timeout 8 s plus 1 s for each 150 units), then the
+  walk starts again; the detour time does not count. One detour to an item in 60 s; an item that a detour does not
+  reach (behind a closed door) gets no more detours in this world. No detour while a live hostile AI is within 1500,
+  for 90 s after a `wait-for enemy` (the script timed the walk to a patrol), or with `sneak on` or `speed crouch`
+  (log `energy <e> of <max> (...): <item> at <d>, deferred: <why>`). A guard fight stops the detour.
+
+### Stall log
+
+`game/client/TestBotStall.cpp`. During a command that must move the player (`goto`, `enter`, `use`, `talk`, `download`,
+`fight`, `explore`, `throw-disc`, and the guard fights, retreats and detours), a player that stays within 64 units for 5 s
+logs `stall <n>: ...` with the position, the command and its stage, health, energy, the weapon, the path (mode, state,
+point, stops, replans, note) and the enemies of the last server answer; `stall <n> goes on` each 5 s, then
+`stall end after <s> s: <why>`. A held activation, an open bin or item window, and a fight hit in the last 2 s are not
+stalls. A fight walk to an enemy (a chase, the walk to a shooter for a line of fire) that arrives with no line of fire ends and waits
+3 s; a fight without chase (a guard fight) ends (m02-02: 32 s of new walks in each frame, 59 from an IC). A fight that deals
+no damage for 5 s while an enemy can shoot the player logs `fight stall <n>: ...` the same
+way, with the armed test: the strafes and dodges move the player, so the position test does not see it.
