@@ -677,6 +677,11 @@ class CTestBot
 		float		m_fGuardRadius;
 		std::string	m_sGuardFriendGap;	// "guard on <radius> friendgap <units>": the friend margin of the guard fights (m10-02: mp02 near the first fight)
 		bool		m_bGuardNoRezzer;	// "guard on <radius> norezzer": the guard fights go to no security rezzer
+		bool		m_bGuardDumps = false;	// "guard on <radius> dumps": after a guard fight with hits, take the core dumps with items that the player lacks
+		bool		m_bDumpDetour = false;
+		bool		m_bDumpUse = false;		// the detour walks to a core dump (else it waits for the object list)
+		float		m_fDumpPaused = 0.0f;	// the start of the guard fight before the detour
+		Command		m_DumpCmd;
 		uint32		m_nGuardRequest;
 		float		m_fGuardPoll;
 		float		m_fGuardQuietUntil;
@@ -702,6 +707,9 @@ class CTestBot
 		// alarms on (the default): a walk stops near a security rezzer that the player can disable, and a use disables it.
 		void	UpdateAlarms();
 		Status	UpdateAlarmDetour(std::string& sResult);
+		// guard on <radius> dumps (TestBotDumpDetour.cpp).
+		bool	StartDumpDetour();
+		void	UpdateDumpDetour();
 		void	EndAlarmDetour();
 		Status	SetAlarms(const std::vector<std::string>& aArgs, std::string& sResult);
 		void	LogAlarm(const std::string& sRezzer, const std::string& sState, const std::string& sText);

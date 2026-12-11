@@ -492,7 +492,7 @@ void CTestBot::Update()
 					eStatus = kOk;
 					sResult = "guard fight: " + sFight;
 				}
-				else
+				else if (!StartDumpDetour())
 				{
 					RestartWalk(m_GuardCmd.fStart);
 				}
@@ -533,6 +533,10 @@ void CTestBot::Update()
 				m_bNoteDetour = false;
 				RestartWalk(m_NoteCmd.fStart);
 			}
+		}
+		else if (m_bDumpDetour)
+		{
+			UpdateDumpDetour();
 		}
 		else if (m_bAlarmDetour)
 		{
@@ -2707,6 +2711,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		if (!a.empty()) m_bGuard = Lower(a[0]) == "on";
 		if (a.size() >= 2 && IsNumber(a[1])) m_fGuardRadius = (float)atof(a[1].c_str());
 		m_bGuardNoRezzer = std::find(a.begin(), a.end(), std::string("norezzer")) != a.end();
+		m_bGuardDumps = std::find(a.begin(), a.end(), std::string("dumps")) != a.end();
 		std::vector<std::string>::const_iterator itGap = std::find(a.begin(), a.end(), std::string("friendgap"));
 		m_sGuardFriendGap = itGap != a.end() && itGap + 1 != a.end() ? *(itGap + 1) : std::string();
 		sResult = m_bGuard ? Format("guard on within %.0f%s", m_fGuardRadius, m_bGuardNoRezzer ? ", no rezzer" : "") : std::string("guard off");
