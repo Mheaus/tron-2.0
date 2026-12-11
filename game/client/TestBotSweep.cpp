@@ -1,0 +1,508 @@
+#include "Stdafx.h"
+#include "TestBot.h"
+#include "PlayerMgr.h"
+#include "PlayerStats.h"
+#include <math.h>
+#include <sstream>
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <ctype.h>
+
+// sweep: the area is safe before the story step. The player kills the hostile AIs of an area one by one, with the
+// refills between the fights (m02-02: the CellBlock fight drained the PRod, then the DS1 fight started with energy 6).
+namespace
+{
+	const float kSweepPoll			= 0.4f;
+	const float kSweepThreats		= 6000.0f;	// the radius of the threat request: the items and the AIs of the whole area
+	const float kSweepItemReach		= 3000.0f;
+	const float kSweepNearFight		= 700.0f;	// a visible enemy this near is fought from where the player stands
+	const float kSweepWalkRadius	= 350.0f;
+	const float kSweepWalkTime		= 30.0f;
+	const float kSweepUseTime		= 40.0f;
+	const int	kSweepWalkFails		= 3;		// then the AI is not reachable for this sweep
+	const int	kSweepEmptyFights	= 3;		// fights in a row that end at once: walk to the AI instead
+
+	std::string Text(const char* szFormat, ...)
+	{
+		char szText[1024];
+		va_list args;
+		va_start(args, szFormat);
+		vsnprintf(szText, sizeof(szText), szFormat, args);
+		va_end(args);
+		return szText;
+	}
+
+	float FlatGap(const LTVector& a, const LTVector& b)
+	{
+		float dx = a.x - b.x, dz = a.z - b.z;
+		return sqrtf(dx * dx + dz * dz);
+	}
+
+	std::string LowerText(std::string s)
+	{
+		for (size_t i = 0; i < s.size(); ++i) s[i] = (char)tolower((unsigned char)s[i]);
+		return s;
+	}
+
+	struct SweepEnemy
+	{
+		std::string	sName;
+		LTVector	vPos;
+		float		fDist;
+		bool		bLos;
+		bool		bShoot;
+		bool		bFinder;
+	};
+
+	struct SweepItem
+	{
+		std::string	sName;
+		LTVector	vPos;
+		float		fHealth;
+		float		fEnergy;
+	};
+
+	bool ReadTallyCounts(const std::string& s, int& nKilled, int& nRemoved)
+	{
+		return sscanf(s.c_str(), "killed %d removed %d", &nKilled, &nRemoved) == 2;
+	}
+}
+
+bool CTestBot::SweepFighting() const
+{
+	return m_bCurrent && m_Current.sVerb == "sweep" && m_Sweep.eSub == Sweep::kFight;
+}
+
+// tally: the kills and the removals that the server counted since the last load.
+CTestBot::Status CTestBot::UpdateTallyCommand(Command& cmd, std::string& sResult)
+{
+	if (!cmd.nRequest)
+	{
+		cmd.nRequest = SendRequest("tally");
+		return kRunning;
+	}
+	const Reply* pReply = GetReply(cmd.nRequest);
+	if (!pReply || !pReply->bDone) return kRunning;
+	std::istringstream in(pReply->sText);
+	std::string sLine, sKilled, sRemoved, sAlive, sFinders;
+	std::getline(in, sResult);
+	while (std::getline(in, sLine))
+	{
+		if (sLine.size() < 3) continue;
+		std::string sRest = sLine.substr(2);
+		if (sLine[0] == 'K') sKilled += " " + sRest;
+		else if (sLine[0] == 'R') sRemoved += " " + sRest;
+		else if (sLine[0] == 'A') sAlive += " " + sRest.substr(0, sRest.find(' ')) + "(" + sRest.substr(sRest.find(' ') + 1) + ")";
+		else if (sLine[0] == 'F') sFinders += " " + sRest;
+	}
+	sResult += ";killed" + sKilled + ";removed" + sRemoved + ";alive" + sAlive + ";finders" + sFinders;
+	return pReply->bOk ? kOk : kFail;
+}
+
+// sweep <x> <y> <z> <radius> [height <h>] [fight <r>] [minhealth <percent>] [health <part>] [energy <part>] [quiet <s>] [anchor <x> <y> <z>] [lure <s>] [noitem <name>]...
+CTestBot::Status CTestBot::UpdateSweep(Command& cmd, std::string& sResult)
+{
+	Sweep& w = m_Sweep;
+	const std::vector<std::string>& a = cmd.aArgs;
+	const float fNow = Now();
+	if (cmd.nStage == 0)
+	{
+		w = Sweep();
+		if (a.size() < 4)
+		{
+			sResult = "needs an area: sweep <x> <y> <z> <radius> [height <h>] [fight <r>] [minhealth <percent>] [health <part>] [energy <part>] [quiet <s>] [anchor <x> <y> <z>] [lure <s>] [noitem <name>]...";
+			return kFail;
+		}
+		w.vCenter = LTVector((float)atof(a[0].c_str()), (float)atof(a[1].c_str()), (float)atof(a[2].c_str()));
+		w.fRadius = (float)atof(a[3].c_str());
+		for (size_t i = 4; i < a.size(); ++i)
+		{
+			std::string sKey = LowerText(a[i]);
+			const bool bValue = i + 1 < a.size();
+			if (sKey == "height" && bValue) w.fHeight = (float)atof(a[++i].c_str());
+			else if (sKey == "fight" && bValue) w.fFightRadius = (float)atof(a[++i].c_str());
+			else if (sKey == "minhealth" && bValue) w.sMinHealth = a[++i];
+			else if (sKey == "health" && bValue) w.fHealthWant = (float)atof(a[++i].c_str());
+			else if (sKey == "energy" && bValue) w.fEnergyWant = (float)atof(a[++i].c_str());
+			else if (sKey == "quiet" && bValue) w.fQuiet = (float)atof(a[++i].c_str());
+			else if (sKey == "noitem" && bValue) w.setSkipItems.insert(LowerText(a[++i]));
+			else if (sKey == "lure" && bValue) w.fLure = (float)atof(a[++i].c_str());
+			else if (sKey == "anchor" && i + 3 < a.size())
+			{
+				w.vAnchor = LTVector((float)atof(a[i + 1].c_str()), (float)atof(a[i + 2].c_str()), (float)atof(a[i + 3].c_str()));
+				w.bAnchor = true;
+				i += 3;
+			}
+			else
+			{
+				sResult = "unknown option " + a[i];
+				return kFail;
+			}
+		}
+		w.nHealthStart = g_pPlayerStats->GetHealth();
+		w.nLowHealth = w.nHealthStart;
+		w.bToAnchor = w.bAnchor;
+		w.nTally = SendRequest("tally");
+		cmd.nStage = 1;
+	}
+	if (g_pPlayerMgr->IsPlayerDead())
+	{
+		ReleaseAll();
+		sResult = Text("the player died after %d fights", w.nFights);
+		return kFail;
+	}
+	const uint32 nHealth = g_pPlayerStats->GetHealth();
+	if (nHealth < w.nLowHealth) w.nLowHealth = nHealth;
+	std::string sSummary = Text("%d fights, %d walks, %d refills, %d Finder hits, health %u -> %u (lowest %u), energy %u", w.nFights, w.nWalks, w.nUses,
+		w.nFinderHits, w.nHealthStart, nHealth, w.nLowHealth, g_pPlayerStats->GetEnergy());
+
+	// The tally at the start, then at the end: the kills of this sweep.
+	if (w.nTally)
+	{
+		const Reply* pReply = GetReply(w.nTally);
+		if (pReply && pReply->bDone)
+		{
+			w.nTally = 0;
+			int nKilled = 0, nRemoved = 0;
+			if (!ReadTallyCounts(pReply->sText, nKilled, nRemoved))
+			{
+				sResult = "no tally from the server: " + pReply->sText;
+				return kFail;
+			}
+			if (w.nKilledStart < 0)
+			{
+				w.nKilledStart = nKilled;
+				w.nRemovedStart = nRemoved;
+			}
+			else if (w.bEnding)
+			{
+				std::string sLeft;
+				for (std::set<std::string>::const_iterator it = w.setUnreachable.begin(); it != w.setUnreachable.end(); ++it) sLeft += " " + *it;
+				sResult = Text("area clear after %.0f s: %d killed, %d removed by the level in this sweep (%d killed since the load); ",
+					fNow - cmd.fStart, nKilled - w.nKilledStart, nRemoved - w.nRemovedStart, nKilled) + sSummary +
+					(sLeft.empty() ? "" : "; not reachable:" + sLeft);
+				return kOk;
+			}
+		}
+		if (w.nKilledStart < 0 || w.bEnding) return kRunning;
+	}
+
+	// The threats of the whole area, from the server.
+	if (w.nThreats)
+	{
+		const Reply* pReply = GetReply(w.nThreats);
+		if (pReply && pReply->bDone)
+		{
+			w.nThreats = 0;
+			w.sThreats = pReply->sText;
+			w.bFresh = true;
+			// Only the disc destroys a Finder: a hit of a Finder sends the player back to the anchor.
+			const uint32 nNowHealth = g_pPlayerStats->GetHealth();
+			char szDamager[128] = "";
+			int nType = 0;
+			const size_t nL = w.sThreats.find("\nL ");
+			if (w.nPollHealth && nNowHealth < w.nPollHealth && !HasDisc() && nL != std::string::npos &&
+				sscanf(w.sThreats.c_str() + nL + 1, "L %127s %d", szDamager, &nType) == 2 && LowerText(szDamager).compare(0, 6, "finder") == 0)
+			{
+				w.bFinderHit = true;
+				w.nFinderHits++;
+			}
+			w.nPollHealth = nNowHealth;
+		}
+	}
+	if (!w.nThreats && fNow - w.fPoll >= kSweepPoll)
+	{
+		w.nThreats = SendRequest(Text("threats %.0f", kSweepThreats));
+		w.fPoll = fNow;
+	}
+	// A sub command runs: a fight, a refill or a walk to the next AI.
+	if (w.eSub != Sweep::kNone)
+	{
+		std::string sSub;
+		Status eSub = w.eSub == Sweep::kFight ? UpdateFight(w.sub, sSub) : UpdateCommand(w.sub, sSub);
+		if (eSub == kRunning && fNow - w.sub.fStart > w.sub.fTimeout)
+		{
+			eSub = kFail;
+			sSub = "timeout: " + sSub;
+		}
+		// A hunt walk or a refill stops for an enemy that can shoot the player: the fight comes first. The walk back to
+		// the anchor goes on: it leaves the sight of a Finder. A refill after a fight lost on low health goes on too.
+		const bool bStops = (w.eSub == Sweep::kWalk && w.sSubTarget != "anchor") || (w.eSub == Sweep::kUse && !w.bForceHealth);
+		if (eSub == kRunning && bStops && w.bFresh)
+		{
+			std::istringstream in(w.sThreats);
+			std::string sLine;
+			while (eSub == kRunning && std::getline(in, sLine))
+			{
+				char szName[128] = "";
+				LTVector v, vVel;
+				float fHalf = 0.0f, fDist = 0.0f;
+				int nLos = 0, nTargets = 0, nShoot = 0;
+				if (sscanf(sLine.c_str(), "E %127s %f %f %f %f %f %f %f %f %d %d %d", szName, &v.x, &v.y, &v.z, &vVel.x, &vVel.y, &vVel.z,
+					&fHalf, &fDist, &nLos, &nTargets, &nShoot) == 12 && nShoot && fDist < w.fFightRadius)
+				{
+					eSub = kOk;
+					sSub = Text("%s at %.0f can shoot the player: fight", szName, fDist);
+				}
+			}
+			w.bFresh = false;
+		}
+		if (eSub == kRunning && (w.bFinderHit || w.bToAnchor) && w.bAnchor && w.eSub != Sweep::kUse && !(w.eSub == Sweep::kWalk && w.sSubTarget == "anchor"))
+		{
+			LTVector vAt, vAtDims;
+			GetPlayerPos(vAt, vAtDims);
+			if (FlatGap(vAt, w.vAnchor) > 200.0f)
+			{
+				eSub = kOk;
+				sSub = "a Finder hits the player and the player has no disc: back to the anchor";
+			}
+		}
+		if (eSub == kRunning)
+		{
+			sResult = Text("%s %s, ", w.eSub == Sweep::kFight ? "fight" : (w.eSub == Sweep::kUse ? "refill at" : "walk to"), w.sSubTarget.c_str()) + sSummary;
+			return kRunning;
+		}
+		ReleaseAll();
+		Log(w.sub.sId, eSub == kOk ? "ok" : "fail", sSub);
+		if (w.eSub == Sweep::kFight)
+		{
+			if (eSub == kFail && sSub.compare(0, 10, "low health") == 0) w.bForceHealth = true;
+			w.fLastFightEnd = fNow;
+			w.nEmptyFights = (fNow - w.sub.fStart < 3.0f) ? w.nEmptyFights + 1 : 0;
+		}
+		else if (w.eSub == Sweep::kUse && eSub != kOk) w.setBadItems.insert(w.sSubTarget);
+		else if (w.eSub == Sweep::kUse) w.bForceHealth = false;
+		else if (w.eSub == Sweep::kWalk && w.sSubTarget != "anchor" && eSub != kOk && sSub.find("can shoot the player") == std::string::npos)
+		{
+			if (++w.mapWalkFails[w.sSubTarget] >= kSweepWalkFails)
+			{
+				w.setUnreachable.insert(w.sSubTarget);
+				Log(cmd.sId, "info", Text("sweep: %s is not reachable after %d walks: no more walks to it", w.sSubTarget.c_str(), kSweepWalkFails));
+			}
+		}
+		w.eSub = Sweep::kNone;
+		w.bFresh = false;
+	}
+
+	if (!w.bFresh)
+	{
+		sResult = "wait for the threats, " + sSummary;
+		return kRunning;
+	}
+	w.bFresh = false;
+
+	LTVector vPlayer, vDims;
+	GetPlayerPos(vPlayer, vDims);
+	std::vector<SweepEnemy> aEnemies;
+	std::vector<SweepItem> aItems;
+	std::string sFindersLeft;
+	{
+		std::istringstream in(w.sThreats);
+		std::string sLine;
+		while (std::getline(in, sLine))
+		{
+			char szName[128] = "", szClass[64] = "";
+			LTVector v, vVel;
+			float fHalf = 0.0f, fDist = 0.0f, fHealth = 0.0f, fEnergy = 0.0f;
+			int nLos = 0, nTargets = 0, nShoot = 0, nSees = 0;
+			SweepEnemy e;
+			if (sscanf(sLine.c_str(), "E %127s %f %f %f %f %f %f %f %f %d %d %d", szName, &v.x, &v.y, &v.z, &vVel.x, &vVel.y, &vVel.z,
+				&fHalf, &fDist, &nLos, &nTargets, &nShoot) == 12)
+			{
+				e.sName = szName, e.vPos = v, e.fDist = fDist, e.bLos = nLos != 0, e.bShoot = nShoot != 0, e.bFinder = false;
+			}
+			else if (sscanf(sLine.c_str(), "F %127s %f %f %f %d %f", szName, &v.x, &v.y, &v.z, &nSees, &fHealth) == 6 && fHealth > 0.0f)
+			{
+				// Only the disc destroys a Finder.
+				if (FlatGap(v, w.vCenter) <= w.fRadius && fabsf(v.y - w.vCenter.y) <= w.fHeight && !HasDisc()) sFindersLeft += std::string(" ") + szName;
+				if (!HasDisc()) continue;
+				e.sName = szName, e.vPos = v, e.fDist = v.Dist(vPlayer), e.bLos = nSees != 0, e.bShoot = nSees != 0, e.bFinder = true;
+			}
+			else if (sscanf(sLine.c_str(), "H %127s %f %f %f %63s %f %f", szName, &v.x, &v.y, &v.z, szClass, &fHealth, &fEnergy) == 7)
+			{
+				if (w.setSkipItems.count(LowerText(szName)) || w.setBadItems.count(szName)) continue;
+				SweepItem item;
+				item.sName = szName, item.vPos = v, item.fHealth = fHealth, item.fEnergy = fEnergy;
+				aItems.push_back(item);
+				continue;
+			}
+			else continue;
+			if (FlatGap(e.vPos, w.vCenter) > w.fRadius || fabsf(e.vPos.y - w.vCenter.y) > w.fHeight) continue;
+			aEnemies.push_back(e);
+		}
+	}
+
+	// 1. An enemy that can shoot the player: fight it now.
+	const SweepEnemy* pShooter = LTNULL;
+	const SweepEnemy* pNearest = LTNULL;
+	for (size_t i = 0; i < aEnemies.size(); ++i)
+	{
+		const SweepEnemy& e = aEnemies[i];
+		if (e.bShoot && e.fDist < w.fFightRadius && (!pShooter || e.fDist < pShooter->fDist)) pShooter = &e;
+		if (w.setUnreachable.count(e.sName)) continue;
+		if (!pNearest || e.fDist < pNearest->fDist) pNearest = &e;
+	}
+
+	// 2. Low health or energy, and nothing shoots: a refill first. The disc needs no energy.
+	const float fHealthPart = (float)nHealth / LTMAX(1.0f, (float)g_pPlayerStats->GetMaxHealth());
+	const float fEnergyPart = (float)g_pPlayerStats->GetEnergy() / LTMAX(1.0f, (float)g_pPlayerStats->GetMaxEnergy());
+	const bool bNeedHealth = fHealthPart < w.fHealthWant || w.bForceHealth;
+	const bool bNeedEnergy = !HasDisc() && fEnergyPart < w.fEnergyWant;
+	const SweepItem* pItem = LTNULL;
+	if ((!pShooter || w.bForceHealth) && (bNeedHealth || bNeedEnergy))
+	{
+		float fBest = kSweepItemReach;
+		for (size_t i = 0; i < aItems.size(); ++i)
+		{
+			const SweepItem& it = aItems[i];
+			// A patch routine without end sends a negative value.
+			const bool bHealth = it.fHealth < 0.0f || it.fHealth >= 5.0f;
+			const bool bEnergy = it.fEnergy < 0.0f || it.fEnergy >= 10.0f;
+			if (!((bNeedHealth && bHealth && it.fHealth != 0.0f) || (bNeedEnergy && !w.bForceHealth && bEnergy && it.fEnergy != 0.0f))) continue;
+			float d = it.vPos.Dist(vPlayer);
+			if (d < fBest)
+			{
+				fBest = d;
+				pItem = &it;
+			}
+		}
+		std::string sNeed = Text("health %.0f %%, energy %.0f %%", fHealthPart * 100.0f, fEnergyPart * 100.0f);
+		if (!pItem && w.sNoItemLogged != sNeed)
+		{
+			w.sNoItemLogged = sNeed;
+			Log(cmd.sId, "info", "sweep: low (" + sNeed + "), but no item gives it within " + Text("%.0f", kSweepItemReach));
+		}
+	}
+
+	const float fFromAnchor = w.bAnchor ? FlatGap(vPlayer, w.vAnchor) : 0.0f;
+	const bool bAtAnchor = w.bAnchor && fFromAnchor <= 150.0f;
+	if (!bAtAnchor) w.fAnchorSince = -1.0f;
+	else if (w.fAnchorSince < 0.0f) w.fAnchorSince = fNow;
+	if (bAtAnchor) w.bFinderHit = w.bToAnchor = false;
+	const bool bBack = w.bFinderHit || w.bToAnchor;
+	w.nSubs++;
+	const bool bFightFirst = pShooter && !(w.bForceHealth && pItem) && !(bBack && w.bAnchor && fFromAnchor > 200.0f);
+	if (bFightFirst || (!bBack && pNearest && !pItem && pNearest->bLos && pNearest->fDist < kSweepNearFight && w.nEmptyFights < kSweepEmptyFights))
+	{
+		const SweepEnemy& e = bFightFirst ? *pShooter : *pNearest;
+		// From the anchor the ICs come to the player: no chase out of it.
+		const bool bNoChase = w.bAnchor && fFromAnchor <= 300.0f;
+		w.sub = Command();
+		w.sub.sId = cmd.sId + Text("f%d", w.nSubs);
+		w.sub.sVerb = "fight";
+		w.sub.aArgs.push_back(Text("%.0f", w.fFightRadius));
+		w.sub.aArgs.push_back(bNoChase ? "nochase" : "chasewithin");
+		if (!bNoChase) w.sub.aArgs.push_back(Text("%.0f", w.fFightRadius));
+		w.sub.aArgs.push_back("minhealth");
+		w.sub.aArgs.push_back(w.sMinHealth);
+		w.sub.sLine = "fight";
+		for (size_t i = 0; i < w.sub.aArgs.size(); ++i) w.sub.sLine += " " + w.sub.aArgs[i];
+		w.sub.fStart = fNow;
+		w.sub.fTimeout = 120.0f;
+		w.sub.fStageTime = fNow;
+		w.eSub = Sweep::kFight;
+		w.sSubTarget = e.sName;
+		w.nFights++;
+		w.fQuietSince = -1.0f;
+		Log(w.sub.sId, "start", w.sub.sLine + Text(" (sweep: %s at %.0f%s)", e.sName.c_str(), e.fDist, e.bShoot ? " can shoot the player" : ", in view"));
+		sResult = "fight, " + sSummary;
+		return kRunning;
+	}
+	if (pItem)
+	{
+		w.sub = Command();
+		w.sub.sId = cmd.sId + Text("u%d", w.nSubs);
+		w.sub.sVerb = "use";
+		w.sub.aArgs.push_back(pItem->sName);
+		w.sub.sLine = "use " + pItem->sName;
+		w.eSub = Sweep::kUse;
+		w.sSubTarget = pItem->sName;
+		w.nUses++;
+		uint32 nLastActionTotal = m_nLastActionTotal;
+		size_t nLastStartMsgs = m_nLastStartMsgs;
+		StartCommand(w.sub);
+		m_nLastActionTotal = nLastActionTotal;
+		m_nLastStartMsgs = nLastStartMsgs;
+		w.sub.fTimeout = kSweepUseTime;
+		Log(w.sub.sId, "start", w.sub.sLine + Text(" (sweep refill: health %.0f %%, energy %.0f %%, the item at %.0f)", fHealthPart * 100.0f,
+			fEnergyPart * 100.0f, pItem->vPos.Dist(vPlayer)));
+		sResult = "refill, " + sSummary;
+		return kRunning;
+	}
+	// With an anchor: back to it after each fight or hunt, then a wait there for the ICs to come.
+	if (w.bAnchor && !bAtAnchor && (bBack || !w.bHunting || !pNearest))
+	{
+		{
+			w.bHunting = false;
+			w.sub = Command();
+			w.sub.sId = cmd.sId + Text("a%d", w.nSubs);
+			w.sub.sVerb = "goto";
+			w.sub.aArgs.push_back(Text("%.0f", w.vAnchor.x));
+			w.sub.aArgs.push_back(Text("%.0f", w.vAnchor.y));
+			w.sub.aArgs.push_back(Text("%.0f", w.vAnchor.z));
+			w.sub.aArgs.push_back("60");
+			w.sub.sLine = "goto " + w.sub.aArgs[0] + " " + w.sub.aArgs[1] + " " + w.sub.aArgs[2] + " 60";
+			w.eSub = Sweep::kWalk;
+			w.sSubTarget = "anchor";
+			uint32 nLastActionTotal = m_nLastActionTotal;
+			size_t nLastStartMsgs = m_nLastStartMsgs;
+			StartCommand(w.sub);
+			m_nLastActionTotal = nLastActionTotal;
+			m_nLastStartMsgs = nLastStartMsgs;
+			w.sub.fTimeout = kSweepWalkTime;
+			Log(w.sub.sId, "start", w.sub.sLine + Text(" (sweep: back to the anchor, %.0f away%s)", fFromAnchor, w.bFinderHit ? ", a Finder hit the player" : ""));
+			sResult = "to the anchor, " + sSummary;
+			return kRunning;
+		}
+	}
+	if (pNearest && bAtAnchor && fNow - w.fAnchorSince < w.fLure)
+	{
+		sResult = Text("at the anchor, wait for the ICs (%.0f of %.0f s), ", fNow - w.fAnchorSince, w.fLure) + sSummary;
+		return kRunning;
+	}
+	if (pNearest)
+	{
+		w.bHunting = true;
+		w.sub = Command();
+		w.sub.sId = cmd.sId + Text("w%d", w.nSubs);
+		w.sub.sVerb = "goto";
+		w.sub.aArgs.push_back(Text("%.0f", pNearest->vPos.x));
+		w.sub.aArgs.push_back(Text("%.0f", pNearest->vPos.y));
+		w.sub.aArgs.push_back(Text("%.0f", pNearest->vPos.z));
+		w.sub.aArgs.push_back(Text("%.0f", kSweepWalkRadius));
+		w.sub.sLine = "goto " + w.sub.aArgs[0] + " " + w.sub.aArgs[1] + " " + w.sub.aArgs[2] + " " + w.sub.aArgs[3];
+		w.eSub = Sweep::kWalk;
+		w.sSubTarget = pNearest->sName;
+		w.nWalks++;
+		w.nEmptyFights = 0;
+		w.fQuietSince = -1.0f;
+		uint32 nLastActionTotal = m_nLastActionTotal;
+		size_t nLastStartMsgs = m_nLastStartMsgs;
+		StartCommand(w.sub);
+		m_nLastActionTotal = nLastActionTotal;
+		m_nLastStartMsgs = nLastStartMsgs;
+		w.sub.fTimeout = kSweepWalkTime;
+		Log(w.sub.sId, "start", w.sub.sLine + Text(" (sweep: to %s at %.0f%s)", pNearest->sName.c_str(), pNearest->fDist, pNearest->bLos ? "" : ", out of view"));
+		sResult = "walk, " + sSummary;
+		return kRunning;
+	}
+
+	// 3. No enemy left in the area for the quiet time: the area is clear.
+	if (w.fQuietSince < 0.0f)
+	{
+		w.fQuietSince = fNow;
+		std::string sLeft;
+		for (size_t i = 0; i < aEnemies.size(); ++i) sLeft += " " + aEnemies[i].sName;
+		Log(cmd.sId, "info", Text("sweep: no enemy to fight in the area%s%s%s", sLeft.empty() ? "" : "; not reachable:", sLeft.c_str(),
+			sFindersLeft.empty() ? "" : ("; Finders without the disc:" + sFindersLeft).c_str()));
+	}
+	if (fNow - w.fQuietSince >= w.fQuiet)
+	{
+		w.bEnding = true;
+		w.nTally = SendRequest("tally");
+	}
+	sResult = "quiet, " + sSummary;
+	return kRunning;
+}

@@ -560,7 +560,7 @@ void CTestBot::Update()
 		if (eStatus != kRunning) FinishCommand(eStatus, sResult);
 	}
 	if (m_bFireLatched) Hold(COMMAND_ID_FIRING);
-	if (m_bGuardFight || (m_bCurrent && m_Current.sVerb == "fight")) GuardFightEdge();
+	if (m_bGuardFight || (m_bCurrent && m_Current.sVerb == "fight") || SweepFighting()) GuardFightEdge();
 	UpdateStall();
 	ApplyControls();
 	WriteStatus(false);
@@ -2521,6 +2521,10 @@ void CTestBot::StartCommand(Command& cmd)
 	{
 		cmd.fTimeout = LTMAX(cmd.fTimeout, 180.0f);
 	}
+	else if (v == "sweep")
+	{
+		cmd.fTimeout = LTMAX(cmd.fTimeout, 600.0f);
+	}
 	else if (v == "newgame" || v == "continue")
 	{
 		cmd.fTimeout = LTMAX(cmd.fTimeout, 300.0f);
@@ -4243,6 +4247,8 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 	if (v == "fight") return UpdateFight(cmd, sResult);
 	if (v == "defend") return DefendExtras(cmd, UpdateDefend(cmd, sResult), sResult);
 	if (v == "holdout") return UpdateHoldout(cmd, sResult);
+	if (v == "sweep") return UpdateSweep(cmd, sResult);
+	if (v == "tally") return UpdateTallyCommand(cmd, sResult);
 	if (v == "explore") return UpdateExplore(cmd, sResult);
 	if (v == "wait-for")
 	{

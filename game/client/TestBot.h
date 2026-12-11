@@ -779,6 +779,60 @@ class CTestBot
 			uint32		nHealthStart = 0;
 		};
 		Holdout		m_Holdout;
+		// sweep <x> <y> <z> <radius> (TestBotSweep.cpp): kill each hostile AI of an area, room by room, and refill the
+		// health and the energy between the fights. tally: the kills and removals of the server count.
+		Status	UpdateSweep(Command& cmd, std::string& sResult);
+		Status	UpdateTallyCommand(Command& cmd, std::string& sResult);
+		bool	SweepFighting() const;
+		struct Sweep
+		{
+			enum Sub { kNone, kFight, kUse, kWalk };
+			LTVector	vCenter = LTVector(0.0f, 0.0f, 0.0f);
+			float		fRadius = 1500.0f;
+			float		fHeight = 600.0f;		// an AI farther up or down from the centre is not in the area
+			float		fFightRadius = 1200.0f;
+			std::string	sMinHealth = "20";
+			float		fHealthWant = 0.6f;		// part of the maximum: under it, a refill comes before the next fight
+			float		fEnergyWant = 0.6f;
+			float		fQuiet = 6.0f;			// no enemy in the area for this time: the area is clear
+			std::set<std::string>	setSkipItems;
+			LTVector	vAnchor = LTVector(0.0f, 0.0f, 0.0f);	// a spot that no Finder sees: the fights start there, and the ICs come
+			bool		bAnchor = false;
+			float		fLure = 20.0f;		// at the anchor, the wait for the ICs before a walk to the nearest one
+			float		fAnchorSince = -1.0f;
+			bool		bForceHealth = false;	// a fight lost on low health: the refill comes also under fire
+			bool		bFinderHit = false;
+			bool		bToAnchor = false;	// the first walk goes to the anchor, as after a Finder hit
+			bool		bHunting = false;	// after the lure time: walks to the ICs that do not come, until a Finder hit
+			uint32		nPollHealth = 0;
+			int			nFinderHits = 0;
+			Sub			eSub = kNone;
+			Command		sub;
+			std::string	sSubTarget;
+			int			nSubs = 0;
+			uint32		nThreats = 0;
+			float		fPoll = -100.0f;
+			bool		bFresh = false;
+			std::string	sThreats;
+			uint32		nTally = 0;
+			int			nKilledStart = -1;
+			int			nRemovedStart = -1;
+			bool		bEnding = false;
+			float		fQuietSince = -1.0f;
+			float		fLastFightEnd = -100.0f;
+			std::string	sLastFightTarget;
+			int			nEmptyFights = 0;
+			std::map<std::string, int>	mapWalkFails;
+			std::set<std::string>	setUnreachable;
+			std::set<std::string>	setBadItems;
+			int			nFights = 0;
+			int			nUses = 0;
+			int			nWalks = 0;
+			uint32		nHealthStart = 0;
+			uint32		nLowHealth = 0;
+			std::string	sNoItemLogged;
+		};
+		Sweep		m_Sweep;
 		// Energy rules of the walks (TestBotEnergy.cpp): no fight without a weapon that can fight, and a detour to an energy item.
 		bool	IsArmed(std::string& sWhy) const;
 		bool	HasAmmoDamageWeapon() const;
