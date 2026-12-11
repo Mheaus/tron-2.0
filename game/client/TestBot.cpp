@@ -2757,6 +2757,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 	if (v == "hogbudget") return HogBudgetCommand(a, sResult);
 	if (v == "aura") return AuraCommand(a, sResult);
 	if (v == "tilewait") return TileWaitCommand(cmd, a, sResult);
+	if (v == "hop") return HopCommand(cmd, a, sResult);
 	if (v == "reserve")
 	{
 		// reserve auto: two shots of the costliest energy weapon of the player, with its subroutines now.
@@ -4516,6 +4517,8 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			sResult = Format("still at (%.0f %.0f %.0f)", vPos.x, vPos.y - vDims.y, vPos.z);
 			return fNow - cmd.fStageTime >= fStill ? kOk : kRunning;
 		}
+		if (sKind == "phase") return WaitForPhase(cmd, a, sResult);
+		if (sKind == "meet") return WaitForMeet(cmd, a, sResult);
 		if (sKind == "floor" && a.size() >= 4)
 		{
 			// A platform that the level moves comes to a point, for example a slider at the end of its way.
