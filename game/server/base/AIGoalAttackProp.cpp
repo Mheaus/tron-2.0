@@ -73,6 +73,17 @@ void CAIGoalAttackProp::ActivateGoal()
 
 void CAIGoalAttackProp::SetStateAttack()
 {
+	// Retail has no test here. The goal can activate after HandleGoalAttractors cleared the node.
+	AINode* pAttackNode = (AINode*)g_pLTServer->HandleToObject(m_hNode);
+	if( !pAttackNode )
+	{
+		char szName[64] = "";
+		g_pLTServer->GetObjectName( m_pAI->m_hObject, szName, sizeof(szName) );
+		g_pLTServer->CPrint( "CAIGoalAttackProp: %s has no node to attack: the goal stops", szName );
+		m_fCurImportance = 0.f;
+		return;
+	}
+
 	m_pAI->SetCurrentWeapon( m_eWeaponType );
 
 	if( m_pAI->GetState()->GetStateType() != kState_HumanAttackProp )
