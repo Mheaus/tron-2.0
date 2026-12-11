@@ -132,6 +132,7 @@ CTestBot::Status CTestBot::UpdateSweep(Command& cmd, std::string& sResult)
 			else if (sKey == "quiet" && bValue) w.fQuiet = (float)atof(a[++i].c_str());
 			else if (sKey == "noitem" && bValue) w.setSkipItems.insert(LowerText(a[++i]));
 			else if (sKey == "lure" && bValue) w.fLure = (float)atof(a[++i].c_str());
+			else if (sKey == "reach" && bValue) w.fReach = (float)atof(a[++i].c_str());
 			else if (sKey == "anchor" && i + 3 < a.size())
 			{
 				w.vAnchor = LTVector((float)atof(a[i + 1].c_str()), (float)atof(a[i + 2].c_str()), (float)atof(a[i + 3].c_str()));
@@ -300,6 +301,16 @@ CTestBot::Status CTestBot::UpdateSweep(Command& cmd, std::string& sResult)
 			// A searched core dump stays in the world when the player has its items already.
 			if (sSub.find("Search Core Dump") != std::string::npos) w.setBadItems.insert(w.sSubTarget);
 		}
+		else if (w.eSub == Sweep::kWalk && w.sSubTarget == "anchor")
+		{
+			w.nAnchorFails = eSub == kOk ? 0 : w.nAnchorFails + 1;
+			if (w.nAnchorFails >= kSweepWalkFails)
+			{
+				w.bAnchor = false;
+				w.bFinderHit = w.bToAnchor = false;
+				Log(cmd.sId, "info", Text("sweep: the anchor is not reachable after %d walks: the sweep goes on without it", kSweepWalkFails));
+			}
+		}
 		else if (w.eSub == Sweep::kWalk && w.sSubTarget != "anchor" && eSub != kOk && sSub.find("can shoot the player") == std::string::npos)
 		{
 			if (++w.mapWalkFails[w.sSubTarget] >= kSweepWalkFails)
@@ -409,6 +420,12 @@ CTestBot::Status CTestBot::UpdateSweep(Command& cmd, std::string& sResult)
 	if (!bAtAnchor) w.fAnchorSince = -1.0f;
 	else if (w.fAnchorSince < 0.0f) w.fAnchorSince = fNow;
 	if (bAtAnchor) w.bFinderHit = w.bToAnchor = false;
+	// The rod hits only near: a fight that starts at range in the open loses health and deals none (m02-02).
+	if (pShooter && w.fReach > 0.0f && w.bAnchor && !bAtAnchor && !w.bToAnchor && pShooter->fDist > w.fReach)
+	{
+		w.bToAnchor = true;
+		Log(cmd.sId, "info", Text("sweep: %s at %.0f can shoot the player, out of the reach %.0f: back to the anchor", pShooter->sName.c_str(), pShooter->fDist, w.fReach));
+	}
 	const bool bBack = w.bFinderHit || w.bToAnchor;
 	// The core dumps of the dead ICs decay: take them after each fight (they hold permission sets and subroutines too).
 	if (!pItem && !pShooter)
