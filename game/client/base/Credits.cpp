@@ -287,29 +287,8 @@ void CCredit::FormatStrings()
 
 void CCredit::Draw()
 {
-	// Sanity checks...
-
-	if (m_Strings.size() <= 0) return;
-
-	FPStringArray::iterator iter = m_Strings.begin();
-	while (iter != m_Strings.end())
-	{
-		CUIFormattedPolyString* pStr = (*iter);
-		float x;
-		float y;
-		pStr->GetPosition(&x,&y);
-
-		//drop shadow
-		pStr->SetPosition(x+2.0f,y+2.0f);
-		pStr->SetColor(m_nColor & 0xFF000000);
+	for (CUIFormattedPolyString* pStr : m_Strings)
 		pStr->Render();
-
-		pStr->SetPosition(x,y);
-		pStr->SetColor(m_nColor);
-		pStr->Render();
-		iter++;
-	}
-
 }
 
 
@@ -608,7 +587,6 @@ LTBOOL CCredit::UpdateHoldOut()
 
 void CCredit::SetColor(uint32 argb)
 {
-	m_nColor = argb;
 	for (CUIFormattedPolyString* pStr : m_Strings)
 		pStr->SetColor(argb);
 }

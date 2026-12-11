@@ -87,7 +87,6 @@ private:
 private:
 	
 	FPStringArray		m_Strings;
-	uint32				m_nColor = 0xFFFFFFFF;
 	int					m_nState;
 	LTFLOAT				m_fTimer;
 	LTFLOAT				m_fTimerStart;
