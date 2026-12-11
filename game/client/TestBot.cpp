@@ -839,6 +839,8 @@ void CTestBot::UpdatePopup()
 	Log(m_Current.sId, "info", "a popup text stops the command: close it, as a key press does");
 }
 
+static const float kCinematicSkipDelay = 1.0f;
+
 void CTestBot::UpdateCinematic()
 {
 	const std::string sId = m_bCurrent ? m_Current.sId : "-";
@@ -874,6 +876,9 @@ void CTestBot::UpdateCinematic()
 	const bool bRiding = CLightCycleClientMgr::Instance().IsLocalRiding();
 	if (m_bSkipCinematics && !bRiding && !sCanSkip.empty())
 	{
+		// A skip in the first frames runs the cleanup command before the first update of the AIs. Their
+		// initial commands then undo it (m01-02: IntroClean shows Byte, then the Initial "Hidden 1" of Byte hides it).
+		if (Now() - m_fCinematicStart < kCinematicSkipDelay) return;
 		if (m_sCinematicLogged != sCanSkip) Log(sId, "info", "skip cinematic " + sCanSkip);
 		m_sCinematicLogged = sCanSkip;
 		// Retail: Space in a cinematic sends an activation, and the server sends SKIP to each Camera that is on.
