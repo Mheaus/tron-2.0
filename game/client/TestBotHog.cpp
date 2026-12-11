@@ -201,6 +201,9 @@ int CTestBot::HogChooseVector(float fDist) const
 	const float kHeadRadius = 15.0f;
 	int nBest = -1;
 	float fBest = 0.0f;
+	float fHand = -1.0f;
+	IClientWeaponBase* pHand = g_pPlayerMgr->GetClientWeaponMgr()->GetCurrentClientWeapon();
+	int nHand = pHand ? pHand->GetWeaponId() : -1;
 	float fEnergy = (float)g_pPlayerStats->GetEnergy();
 	for (int i = 0; i < g_pWeaponMgr->GetNumWeapons(); ++i)
 	{
@@ -215,11 +218,15 @@ int CTestBot::HogChooseVector(float fDist) const
 		float fSpread = fDist * 0.001f * 0.5f * (float)(w->nMinPerturb + w->nMaxPerturb);
 		float fHit = fSpread > kHeadRadius ? kHeadRadius / fSpread : 1.0f;
 		float fValue = (float)pAmmo->nInstDamage * fHit / fCost;
+		if (i == nHand) fHand = fValue;
 		if (nBest < 0 || fValue > fBest)
 		{
 			nBest = i;
 			fBest = fValue;
 		}
 	}
+	// Each weapon change takes about 1.5 s with no shot. Near the cross-over distance, LOL and the Blaster change places at each step.
+	const float kKeepHand = 0.8f;
+	if (fHand >= 0.0f && fHand >= kKeepHand * fBest) return nHand;
 	return nBest;
 }
