@@ -308,6 +308,7 @@ class CTestBot
 			int			nLeanSeenReleases = 0;
 			float		fPeekSince;		// the time of the last hide, or of the last far Finder seen while hidden
 			std::string	sOnly;			// fight only <name> (TestBotFocus.cpp): the one AI that the fight takes as a target
+			std::string	sSkip;			// fight skip <model> (TestBotFocus.cpp): the model that the fight does not count as an enemy
 			bool		bOnlySeen = false;	// an AI of the only name was on the server
 			std::map<std::string, FocusShelf>	mapShelf;	// TestBotFocus.cpp: the AIs that take no damage now
 			float		fShelfUpdate = -1.0f;
@@ -526,6 +527,7 @@ class CTestBot
 		Status	Cross(Command& cmd, const std::vector<std::string>& a, std::string& sResult);
 		HOBJECT	DefendTarget(const LTVector& vNode, float& fNodeDist) const;
 		bool	DefendSkips(CCharacterFX* pChar) const;
+		bool	FightSkips(const ThreatInfo& t);
 		// The nearest health item for a retreat under the health floor, or -1.
 		int		FindFloorRetreatItem(const LTVector& vPos);
 		bool	ThrowPending(class CClientWeaponDisc* pDisc);

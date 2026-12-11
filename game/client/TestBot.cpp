@@ -5300,7 +5300,7 @@ void CTestBot::ReadThreats()
 					t.bStuckBlock = Now() - m_Fight.mapStuckBlock[t.sName] > kStuckBlockTime;
 				}
 				else m_Fight.mapStuckBlock.erase(t.sName);
-				if (IsUndying(t)) continue;
+				if (IsUndying(t) || FightSkips(t)) continue;
 				m_Fight.aEnemies.push_back(t);
 				std::string sKey = t.sWeapon + Format(" %.0f %.0f", t.fRangeMin, t.fRangeMax);
 				if (!m_Fight.mapLogged[sKey])
