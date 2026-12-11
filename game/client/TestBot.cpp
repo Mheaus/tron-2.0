@@ -8507,12 +8507,13 @@ void CTestBot::PlanPoses(Command& cmd)
 	Log(cmd.sId, "info", Format("activation pose 1 of %u:", (unsigned)cmd.aPoses.size()) + PoseText(cmd) + "; " + sNote);
 }
 
-bool CTestBot::UnreachableObject(const Command& cmd, std::string& sResult)
+bool CTestBot::UnreachableObject(const Command& cmd, std::string& sResult) const
 {
 	// m04-02 t97d: every pose of EndlessEnergy01 (2738 away) had no walk path; the walk at the object went straight
 	// off a ledge (a fall of 760). A far object that no pose can reach is not a walk target.
 	const float kFarObject = 600.0f;
-	if (cmd.aTriedPoses.empty() || cmd.nNoPathPoses < (int)cmd.aTriedPoses.size()) return false;
+	const int kNoPathPoses = 2;	// more pose walks only move the player about (t88a: onto a ledge, then a fall)
+	if (cmd.nNoPathPoses < kNoPathPoses || cmd.nNoPathPoses < (int)cmd.aTriedPoses.size()) return false;
 	LTVector vPos, vDims;
 	GetPlayerPos(vPos, vDims);
 	float fFlat = FlatDist(vPos, cmd.vTarget);
@@ -8533,8 +8534,9 @@ void CTestBot::NextPose(Command& cmd, const std::string& sWhy, bool bApproached)
 	cmd.nAimFlips = 0;
 	cmd.nAimAgain = 0;
 	cmd.bAimOn = false;
+	std::string sUnused;
 	const size_t kMaxPoses = 6;
-	if (cmd.aTriedPoses.size() < kMaxPoses)
+	if (cmd.aTriedPoses.size() < kMaxPoses && !UnreachableObject(cmd, sUnused))
 	{
 		for (size_t i = (size_t)cmd.nPose + 1; i < cmd.aPoses.size(); ++i)
 		{

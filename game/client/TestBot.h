@@ -506,7 +506,7 @@ class CTestBot
 		void	PlanPoses(Command& cmd);
 		void	NextPose(Command& cmd, const std::string& sWhy, bool bApproached = true);
 		void	UpdatePoseWalk(Command& cmd);
-		bool	UnreachableObject(const Command& cmd, std::string& sResult);
+		bool	UnreachableObject(const Command& cmd, std::string& sResult) const;
 		bool	UpdatePoseCheck(Command& cmd);
 		// Finds an aim point with an activation ray from the live eye, when the eye is not at the pose eye.
 		bool	AimFromLiveEye(Command& cmd);
