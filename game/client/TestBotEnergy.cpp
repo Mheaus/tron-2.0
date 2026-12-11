@@ -1,0 +1,267 @@
+#include "Stdafx.h"
+#include "TestBot.h"
+#include "PlayerMgr.h"
+#include "PlayerStats.h"
+#include "TRONPlayerStats.h"
+#include "ClientWeaponMgr.h"
+#include "WeaponMgr.h"
+#include <sstream>
+#include <stdarg.h>
+#include <stdio.h>
+
+// Energy rules of the walks (docs/test-bot.md, "Energy"). The PRod and the other energy weapons cannot fight without
+// energy, and m02-02 gives no disc before its section 4. m02-02 DS1: a react fight that started with energy 6 lost
+// 90 health in each of 5 tries, 2 to 4 s of walk before the goal.
+namespace
+{
+	const float kEnergyPoll			= 1.0f;
+	const float kEnergyReach		= 900.0f;	// the energy items that a detour takes, flat distance
+	const float kEnergyBand			= 250.0f;	// and at most this much higher or lower
+	const float kEnergyEnemyReach	= 1500.0f;	// a live hostile AI this near defers a detour without a hit
+	const float kEnergyPatrolHold	= 90.0f;	// as the alarm detour: a "wait-for enemy" times the next walks to a patrol
+	const float kEnergyMinGive		= 15.0f;
+	const float kEnergyItemPause	= 60.0f;	// one detour to an item in this time
+	const float kEnergyUseTime		= 8.0f;		// a detour gets this time, and 1 s for each kEnergyUseSpeed units of the way
+	const float kEnergyUseSpeed		= 150.0f;
+	const float kArmedFraction		= 0.15f;	// under this part of the maximum energy, an energy weapon has no fight left
+	const float kArmedShots			= 2.0f;
+	const float kLowFraction		= 0.5f;		// a detour without a hit fills the energy under this part of the maximum
+
+	std::string Text(const char* szFormat, ...)
+	{
+		char szText[1024];
+		va_list args;
+		va_start(args, szFormat);
+		vsnprintf(szText, sizeof(szText), szFormat, args);
+		va_end(args);
+		return szText;
+	}
+
+	float FlatDistance(const LTVector& a, const LTVector& b)
+	{
+		float dx = a.x - b.x, dz = a.z - b.z;
+		return sqrtf(dx * dx + dz * dz);
+	}
+}
+
+bool CTestBot::IsArmed(std::string& sWhy) const
+{
+	float fEnergy = (float)g_pPlayerStats->GetEnergy();
+	float fNeed = -1.0f;
+	std::string sWeapon;
+	for (int i = 0; i < g_pWeaponMgr->GetNumWeapons(); ++i)
+	{
+		if (!g_pPlayerStats->HaveWeapon((uint8)i) || !g_pTronPlayerStats->IsWeaponSelectable((uint8)i)) continue;
+		const WEAPON* w = g_pWeaponMgr->GetWeapon(i);
+		const AMMO* pAmmo = w ? g_pWeaponMgr->GetAmmo(w->nDefaultAmmoId) : LTNULL;
+		if (!pAmmo) continue;
+		float fCost = ShotEnergy(i);
+		// The ammo of the PRod has no damage value: it hurts by its own code. A weapon that costs energy counts.
+		const bool bDamage = pAmmo->nInstDamage + pAmmo->nAreaDamage > 0;
+		if (!bDamage && fCost <= 0.0f) continue;
+		if (fCost <= 0.0f)
+		{
+			sWhy = Text("%s costs no energy", w->szName);
+			return true;
+		}
+		float fWant = m_fEnergyReserve + LTMAX(kArmedShots * fCost, kArmedFraction * (float)g_pPlayerStats->GetMaxEnergy());
+		if (fNeed < 0.0f || fWant < fNeed)
+		{
+			fNeed = fWant;
+			sWeapon = w->szName;
+		}
+	}
+	if (fNeed < 0.0f)
+	{
+		sWhy = "no weapon that does damage";
+		return false;
+	}
+	sWhy = Text("energy %.0f, %s needs %.0f for a fight (reserve %.0f)", fEnergy, sWeapon.c_str(), fNeed, m_fEnergyReserve);
+	return fEnergy >= fNeed;
+}
+
+float CTestBot::WalkLeft() const
+{
+	const Mover& m = m_Current.move;
+	LTVector vPos, vDims;
+	GetPlayerPos(vPos, vDims);
+	if (m.eState != Mover::kMoving || m.nNext >= m.aPoints.size()) return -1.0f;
+	float fLeft = 0.0f;
+	LTVector vFrom = vPos;
+	for (size_t i = m.nNext; i < m.aPoints.size(); ++i)
+	{
+		fLeft += FlatDistance(vFrom, m.aPoints[i].vPos);
+		vFrom = m.aPoints[i].vPos;
+	}
+	return fLeft;
+}
+
+bool CTestBot::EnergyItemNear(const std::string& sThreats, std::string& sItem, float& fDist) const
+{
+	LTVector vPlayer, vDims;
+	GetPlayerPos(vPlayer, vDims);
+	sItem.clear();
+	fDist = -1.0f;
+	std::istringstream in(sThreats);
+	std::string sLine;
+	while (std::getline(in, sLine))
+	{
+		char szName[128] = "", szClass[64] = "";
+		LTVector v;
+		float fHealth = -1.0f, fEnergy = -1.0f;
+		if (sscanf(sLine.c_str(), "H %127s %f %f %f %63s %f %f", szName, &v.x, &v.y, &v.z, szClass, &fHealth, &fEnergy) != 7) continue;
+		// A patch routine without end sends a negative energy.
+		if (fEnergy >= 0.0f && fEnergy < kEnergyMinGive) continue;
+		if (fEnergy < 0.0f && strcmp(szClass, "PatchRoutine")) continue;
+		float d = FlatDistance(v, vPlayer);
+		if (d > kEnergyReach || fabsf(v.y - vPlayer.y) > kEnergyBand) continue;
+		std::map<std::string, float>::const_iterator it = m_mapEnergyItemTime.find(szName);
+		if (it != m_mapEnergyItemTime.end() && Now() - it->second < kEnergyItemPause) continue;
+		if (fDist < 0.0f || d < fDist)
+		{
+			fDist = d;
+			sItem = szName;
+		}
+	}
+	return !sItem.empty();
+}
+
+bool CTestBot::NoFightUnarmed(const std::string& sShooter)
+{
+	std::string sWhy;
+	// In a wait, the fight fills the energy first (its retreat to an energy item): a stand under fire only takes hits.
+	if (!IsWalkStage(m_Current) || IsArmed(sWhy)) return false;
+	// An unarmed fight only takes hits: the walk goes on, or it fills the energy first if an item is nearer than its goal.
+	float fLeft = WalkLeft();
+	std::string sItem;
+	float fItem = -1.0f;
+	if (Now() - m_fEnergyThreatsTime < 3.0f) EnergyItemNear(m_sEnergyThreats, sItem, fItem);
+	if (!sItem.empty() && (fLeft < 0.0f || fItem < fLeft) && !m_bEnergyDetour && IsWalkStage(m_Current))
+	{
+		Log(m_Current.sId, "info", Text("unarmed (%s): no fight against %s; %s at %.0f is nearer than the end of the walk (%.0f): fill the energy first",
+			sWhy.c_str(), sShooter.c_str(), sItem.c_str(), fItem, fLeft));
+		StartEnergyDetour(sItem, fItem, "unarmed under fire");
+		return true;
+	}
+	if (Now() - m_fUnarmedLog > 3.0f)
+	{
+		m_fUnarmedLog = Now();
+		Log(m_Current.sId, "info", Text("unarmed (%s): no fight against %s, the walk goes on (%.0f left)%s", sWhy.c_str(), sShooter.c_str(), fLeft,
+			sItem.empty() ? ", no energy item in reach" : ""));
+	}
+	return true;
+}
+
+void CTestBot::StartEnergyDetour(const std::string& sItem, float fDist, const std::string& sWhy)
+{
+	m_mapEnergyItemTime[sItem] = Now();
+	m_EnergyCmd = Command();
+	m_EnergyCmd.sId = Text("%se%d", m_Current.sId.c_str(), ++m_nEnergyDetours);
+	m_EnergyCmd.sVerb = "use";
+	m_EnergyCmd.aArgs.push_back(sItem);
+	m_EnergyCmd.sLine = "use " + sItem;
+	StartCommand(m_EnergyCmd);
+	m_EnergyCmd.fTimeout = kEnergyUseTime + fDist / kEnergyUseSpeed;
+	m_sEnergyOwner = m_Current.sId;
+	m_bEnergyDetour = true;
+	Log(m_EnergyCmd.sId, "start", Text("%s (energy: %s, %u of %u, the item is %.0f away)", m_EnergyCmd.sLine.c_str(), sWhy.c_str(),
+		g_pPlayerStats->GetEnergy(), g_pPlayerStats->GetMaxEnergy(), fDist));
+}
+
+void CTestBot::UpdateEnergyKeep()
+{
+	if (m_sEnergyWorld != m_sWorld)
+	{
+		m_sEnergyWorld = m_sWorld;
+		m_mapEnergyItemTime.clear();
+	}
+	const bool bDead = !IsPlaying() || g_pPlayerMgr->IsPlayerDead();
+	if (m_bEnergyDetour && (m_sEnergyOwner != m_Current.sId || m_bGuardFight || bDead))
+	{
+		Log(m_EnergyCmd.sId, "fail", m_bGuardFight ? "a guard fight stops the energy detour" : "the walk of the energy detour ended");
+		m_bEnergyDetour = false;
+	}
+	const std::string& v = m_Current.sVerb;
+	if (v == "wait-for" && !m_Current.aArgs.empty() && m_Current.aArgs[0] == "enemy") m_fEnergyPatrolTime = Now();
+	if (m_bEnergyDetour || m_bNoteDetour || m_bAlarmDetour || m_bGuardFight || m_bReactRetreat || bDead || !IsWalkStage(m_Current))
+	{
+		m_nEnergyRequest = 0;
+		return;
+	}
+	const Reply* pReply = m_nEnergyRequest ? GetReply(m_nEnergyRequest) : LTNULL;
+	if (!pReply || !pReply->bDone)
+	{
+		if (!m_nEnergyRequest && Now() - m_fEnergyPoll >= kEnergyPoll)
+		{
+			m_nEnergyRequest = SendRequest(Text("threats %.0f", kEnergyEnemyReach));
+			m_fEnergyPoll = Now();
+		}
+		return;
+	}
+	m_nEnergyRequest = 0;
+	m_sEnergyThreats = pReply->sText;
+	m_fEnergyThreatsTime = Now();
+	std::string sWhy;
+	if (IsArmed(sWhy) && (float)g_pPlayerStats->GetEnergy() >= kLowFraction * (float)g_pPlayerStats->GetMaxEnergy()) return;
+	if (HasDisc()) return;
+	std::string sItem;
+	float fDist = -1.0f;
+	if (!EnergyItemNear(pReply->sText, sItem, fDist)) return;
+	// The walk of the script goes to this item already.
+	if (!m_Current.aArgs.empty() && m_Current.aArgs[0] == sItem) return;
+	std::string sDefer;
+	if (Now() - m_fEnergyPatrolTime < kEnergyPatrolHold) sDefer = Text("the script timed this walk to a patrol (wait-for enemy %.0f s ago)", Now() - m_fEnergyPatrolTime);
+	else if (m_bSneak || m_bCrouch) sDefer = "a stealth walk (sneak or crouch)";
+	else
+	{
+		std::istringstream in(pReply->sText);
+		std::string sLine;
+		while (std::getline(in, sLine) && sDefer.empty())
+		{
+			char szName[128] = "";
+			LTVector vPos, vVel;
+			float fHalf = 0.0f, fEnemy = 0.0f;
+			int nLos = 0, nTargets = 0, nShoot = 0;
+			if (sscanf(sLine.c_str(), "E %127s %f %f %f %f %f %f %f %f %d %d %d", szName, &vPos.x, &vPos.y, &vPos.z, &vVel.x, &vVel.y, &vVel.z,
+				&fHalf, &fEnemy, &nLos, &nTargets, &nShoot) == 12 && fEnemy < kEnergyEnemyReach)
+				sDefer = Text("%s at %.0f", szName, fEnemy);
+		}
+	}
+	if (!sDefer.empty())
+	{
+		std::string sKey = sItem + " " + sDefer.substr(0, 12);
+		if (m_sEnergyDeferLog != sKey)
+		{
+			m_sEnergyDeferLog = sKey;
+			Log(m_Current.sId, "info", Text("energy %u of %u (%s): %s at %.0f, deferred: %s", g_pPlayerStats->GetEnergy(), g_pPlayerStats->GetMaxEnergy(),
+				sWhy.c_str(), sItem.c_str(), fDist, sDefer.c_str()));
+		}
+		return;
+	}
+	StartEnergyDetour(sItem, fDist, "low, no enemy near");
+}
+
+CTestBot::Status CTestBot::UpdateEnergyDetour(std::string& sResult)
+{
+	std::string sUse;
+	Status eUse = UpdateCommand(m_EnergyCmd, sUse);
+	if (eUse == kRunning && Now() - m_EnergyCmd.fStart > m_EnergyCmd.fTimeout)
+	{
+		eUse = kFail;
+		sUse = Text("timeout after %.0f s: %s", m_EnergyCmd.fTimeout, sUse.c_str());
+	}
+	if (eUse == kRunning)
+	{
+		sResult = "energy detour: " + sUse;
+		return kRunning;
+	}
+	Log(m_EnergyCmd.sId, eUse == kOk ? "ok" : "fail", sUse);
+	// An item that a detour did not reach is behind a door or a blocker: no more detours to it in this world.
+	if (eUse != kOk) m_mapEnergyItemTime[m_EnergyCmd.aArgs[0]] = Now() + 1.0e6f;
+	m_bEnergyDetour = false;
+	m_nEnergyRequest = 0;
+	m_fEnergyPoll = Now();
+	RestartWalk(m_EnergyCmd.fStart);
+	sResult = "energy detour: " + sUse;
+	return kRunning;
+}
