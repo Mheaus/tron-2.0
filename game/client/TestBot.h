@@ -734,6 +734,8 @@ class CTestBot
 		// cinematics off (the default): the bot presses Space, as a player does, while a Camera that can skip is on.
 		void	UpdateCinematic();
 		void	UpdatePopup();
+		void	UpdateDuplicateDialog();
+		float		m_fDuplicateSince = -1.0f;
 		bool		m_bSkipCinematics;
 		uint32		m_nCameraRequest;
 		float		m_fCameraPoll;

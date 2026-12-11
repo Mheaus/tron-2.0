@@ -436,6 +436,7 @@ void CTestBot::Update()
 	{
 		std::string sResult;
 		UpdatePopup();
+		UpdateDuplicateDialog();
 		UpdateOutrun();
 		UpdateSafeSpot();
 		if (!m_bReactRetreat) UpdateGuard();
