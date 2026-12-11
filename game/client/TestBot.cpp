@@ -3030,13 +3030,19 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 	{
 		// press <command name or id> [seconds]; move forward|back|left|right <seconds>
 		// Several commands at once: "press forward+jump 0.6" is a running jump.
+		// "jump@0.3" holds jump from 0.3 s on: a run-up before the jump.
 		std::vector<int> aCommands;
+		std::vector<float> aDelays;
 		std::string sNames = a.empty() ? "" : a[0];
 		for (size_t nStart = 0; nStart <= sNames.size();)
 		{
 			size_t nEnd = sNames.find('+', nStart);
 			if (nEnd == std::string::npos) nEnd = sNames.size();
-			int n = FindCommand(sNames.substr(nStart, nEnd - nStart));
+			std::string sName = sNames.substr(nStart, nEnd - nStart);
+			size_t nAt = sName.find('@');
+			aDelays.push_back(nAt == std::string::npos ? 0.0f : (float)atof(sName.c_str() + nAt + 1));
+			if (nAt != std::string::npos) sName.resize(nAt);
+			int n = FindCommand(sName);
 			if (n < 0 || n >= kMaxCommands)
 			{
 				sResult = "unknown command name " + sNames.substr(nStart, nEnd - nStart);
@@ -3086,7 +3092,8 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			return kOk;
 		}
 		cmd.nStage = 1;
-		for (size_t i = 0; i < aCommands.size(); ++i) Hold(aCommands[i]);
+		for (size_t i = 0; i < aCommands.size(); ++i)
+			if (fElapsed >= aDelays[i]) Hold(aCommands[i]);
 		if (v == "move" && (!m_bRun || !g_pPlayerMgr->GetMoveMgr()->RunLock())) Hold(COMMAND_ID_RUN);
 		return kRunning;
 	}
