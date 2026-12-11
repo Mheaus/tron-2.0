@@ -30,6 +30,7 @@
 //   $<n> <line>                          runs the line only if $<n> has a value
 //   !$<n> <line>                         runs the line only if $<n> has no value, for example a retry after a failure
 //   ?<command>                           a failure of this command does not stop the script
+//   end                                  ends the script here, for example "$1 end" after the level changed
 // Each bot command gets the id s<line number>. The script stops at the first failure.
 import { spawn, spawnSync } from "node:child_process";
 import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -257,6 +258,10 @@ for (let n = 0; n < lines.length && !failed; n++) {
     break;
   }
   let m;
+  if (line === "end") {
+    say(`[${t}] end at line ${n + 1}`);
+    break;
+  }
   if ((m = line.match(/^wait-for log (.*?)(?: timeout (\d+(?:\.\d+)?))?$/))) {
     const re = new RegExp(m[1]);
     const limit = Number(m[2] ?? 120);

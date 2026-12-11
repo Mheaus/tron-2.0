@@ -2101,7 +2101,14 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 		return move.eState;
 	}
 	move.fHazardWait = -1.0f;
-	if (bOnGround && !point.bJump && UpdateSneak(move, vPos, fFeet))
+	std::string sAura = AuraAhead(vPos, vPos + vAheadDir * 96.0f);
+	if (!sAura.empty())
+	{
+		move.sNote = sAura;
+		move.eState = Mover::kFailed;
+		return move.eState;
+	}
+	if (bOnGround && !point.bJump && !move.bNoDrop && UpdateSneak(move, vPos, fFeet))
 	{
 		move.fCheckDist = -1.0f;
 		return move.eState;
@@ -2109,7 +2116,7 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 	bool bEdgeOfJump = move.nNext + 1 < move.aPoints.size() && move.aPoints[move.nNext + 1].bJump && fDist < 48.0f;
 	// A straight walk has no plan of its drops: it steps down only as far as a jump climbs back, or down to its goal.
 	float fDropOk = LTMAX(move.eMode == Mover::kStraight ? m_fMaxClimb : 320.0f, fFeet - (bLast ? w.y : LTMIN(w.y, move.aPoints[move.nNext + 1].vPos.y)) + 32.0f);
-	bool bDropAhead = bOnGround && !point.bJump && point.cKind != 'd' && !bEdgeOfJump && fDist > 24.0f && !HasFloorAhead(vAheadDir, fDropOk)
+	bool bDropAhead = !move.bNoDrop && bOnGround && !point.bJump && point.cKind != 'd' && !bEdgeOfJump && fDist > 24.0f && !HasFloorAhead(vAheadDir, fDropOk)
 		&& !(move.eMode == Mover::kStraight && fDist > 96.0f && w.y > fFeet - 100.0f && StraightGapJump(vPos, fFeet, vDims, vAheadDir, fDist, fGroundSpeed));
 	if (bDropAhead)
 	{
@@ -2705,6 +2712,8 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		return kOk;
 	}
 	if (v == "noitem") return NoItemCommand(a, sResult);
+	if (v == "aura") return AuraCommand(a, sResult);
+	if (v == "tilewait") return TileWaitCommand(cmd, a, sResult);
 	if (v == "reserve")
 	{
 		// reserve auto: two shots of the costliest energy weapon of the player, with its subroutines now.
@@ -3166,6 +3175,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 				else if (Lower(a[i]) == "walk") bWalk = true;
 				else if (Lower(a[i]) == "ready") bReady = true;
 				else if (Lower(a[i]) == "nostraight") cmd.move.bNoStraight = true;
+				else if (Lower(a[i]) == "nodrop") cmd.move.bNoDrop = true;
 				else if (IsNumber(a[i]) && (!cmd.sTarget.empty() && cmd.sTarget[0] != '(' ? i == 1 : i == 3)) fRadius = (float)atof(a[i].c_str());
 			}
 			float fFloor = 0.0f;
@@ -5023,7 +5033,7 @@ bool CTestBot::IsFrom(const LevelMsg& msg, const std::string& sName)
 CTestBot::Mover::Mover()
 	: eState(kIdle), eMode(kVolumes), nNext(0), vGoal(0.0f, 0.0f, 0.0f), vFrom(0.0f, 0.0f, 0.0f), vLast(0.0f, 0.0f, 0.0f),
 	  fRadius(0.0f), bWalk(false), bFloorGoal(false), bJumpDone(false), fJumpTime(0.0f), bRunUp(false), nJumps(0), bLegReplanned(false), bLastBlocked(false), vLastLegFrom(0.0f, 0.0f, 0.0f), nRequest(0), fCheckTime(0.0f),
-	  fCheckDist(-1.0f), fBestDist(-1.0f), fCheckY(0.0f), nStuck(0), fActionUntil(0.0f), nAction(0), nReplans(0), nStops(0), nDropReplans(0), nHazardRequest(0), fHazardTime(0.0f), fHazardWait(-1.0f), nAIPlans(0), bFixedAsDoor(false), nDoorTried(-1), bDoorStop(false), nCharStops(0), bNoStraight(false), bVolumes(false), nOffPlan(0), bGround(false),
+	  fCheckDist(-1.0f), fBestDist(-1.0f), fCheckY(0.0f), nStuck(0), fActionUntil(0.0f), nAction(0), nReplans(0), nStops(0), nDropReplans(0), nHazardRequest(0), fHazardTime(0.0f), fHazardWait(-1.0f), nAIPlans(0), bFixedAsDoor(false), nDoorTried(-1), bDoorStop(false), nCharStops(0), bNoStraight(false), bNoDrop(false), bVolumes(false), nOffPlan(0), bGround(false),
 	  vGround(0.0f, 0.0f, 0.0f), vJumpFrom(0.0f, 0.0f, 0.0f), bDropWalk(false), fMapCheck(-100.0f),
 	  nSeenRequest(0), fSeenTime(-100.0f), fSneakWait(-1.0f)
 {
@@ -5577,11 +5587,13 @@ void CTestBot::ParseFinderFightOptions(const std::vector<std::string>& a)
 	m_Fight.fWindow = 0.0f;
 	m_Fight.sNeeds.clear();
 	m_Fight.bNoRetreat = false;
+	m_Fight.fRetreatFloor = 0.4f;
 	m_Fight.fFriendGap = 0.0f;
 	for (size_t i = 0; i < a.size(); ++i)
 	{
 		if (Lower(a[i]) == "stillfinders") m_Fight.bStillFinders = true;
 		if (Lower(a[i]) == "noretreat") m_Fight.bNoRetreat = true;
+		if (Lower(a[i]) == "retreat" && i + 1 < a.size()) m_Fight.fRetreatFloor = (float)atof(a[i + 1].c_str()) * 0.01f;
 		if (Lower(a[i]) == "friendgap" && i + 1 < a.size()) m_Fight.fFriendGap = (float)atof(a[i + 1].c_str());
 		if (Lower(a[i]) == "peekreach" && i + 1 < a.size()) m_Fight.fPeekReach = (float)atof(a[i + 1].c_str());
 		if (Lower(a[i]) == "edge" && i + 1 < a.size()) m_Fight.fEdgeMargin = (float)atof(a[i + 1].c_str());
@@ -6382,7 +6394,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 	// Go for health before the next hit can take the player under minhealth.
 	if (m_Fight.fLastHealth > 0.0f && fHealth < m_Fight.fLastHealth) m_Fight.fBigHit = LTMAX(m_Fight.fBigHit, m_Fight.fLastHealth - fHealth);
 	m_Fight.fLastHealth = fHealth;
-	float fRetreat = LTMAX(fMinHealth + LTMAX(0.15f, m_Fight.fBigHit * 1.5f), 0.4f);
+	float fRetreat = LTMAX(fMinHealth + LTMAX(0.15f, m_Fight.fBigHit * 1.5f), m_Fight.fRetreatFloor);
 	// A used core dump leaves the list of the server.
 	if (m_Fight.bRetreat)
 	{

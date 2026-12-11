@@ -92,6 +92,7 @@ class CTestBot
 			int			nCharStops;	// the stops of this walk with a character in the way
 			int			nAIPlans;	// the AI volume paths asked for this goal
 			bool		bNoStraight;	// without a path on the AI volumes or the grid, the walk fails: no straight line (a fight walk, goto nostraight)
+			bool		bNoDrop;	// goto nodrop: no drop check and no sneak at edges, to run across the small cracks of a walkway (m05-02)
 			bool		bVolumes;	// the walk asks the AI volume paths: a replan asks one again
 			int			nOffPlan;	// the replans for this goal after the player left the plan (a fall, a push, a failed jump)
 			bool		bGround;	// vGround holds the feet at the last frame on the ground
@@ -320,6 +321,7 @@ class CTestBot
 			float		fWindow;
 			std::string	sNeeds;			// fight needs <finder>: the fight ends when this Finder is gone (destroyed for good)
 			bool		bNoRetreat;		// fight noretreat: no walk to a health item at low health
+			float		fRetreatFloor = 0.4f;	// fight retreat <percent>: the low health share is at least this
 			float		fFriendGap;		// fight friendgap <units>: the friend margin of a shot, 0 for the defaults
 			LTVector	vCover;
 			bool		bBlockNow;
@@ -365,6 +367,7 @@ class CTestBot
 			int			nShieldShots;
 			bool		bHogWeapon = false;	// the hog rule chose the vector weapon (TestBotHog.cpp)
 			bool		bNoHog = false;
+			float		fHogVectorFrom = 900.0f;	// fight hogvector <d>
 			float		fHogShotAt = -100.0f;	// the last time a hog could shoot the player
 			std::vector<LTVector>	aFriends;	// the characters that are not hostile, from the server (N lines)
 			std::map<int, bool>	mapBadWeapons;	// the weapons that a change did not select
@@ -559,6 +562,25 @@ class CTestBot
 		std::set<std::string>	m_setNoItems;	// noitem: the health and energy items that the fights skip
 		bool	HasHitscanWeapon() const;
 		std::set<std::string>	m_setHogNames;	// the AIs seen with the HogSuffusion beam
+		// aura <model> <radius> (TestBotAura.cpp).
+		Status	AuraCommand(const std::vector<std::string>& a, std::string& sResult);
+		std::string	AuraAhead(const LTVector& vPos, const LTVector& vAhead) const;
+		std::map<std::string, float>	m_mapAuras;	// aura: the walks keep out of this flat distance of these models
+		// tilewait (TestBotWalkway.cpp).
+		struct TileWait
+		{
+			std::string	aNames[3];		// the tile, then the two targets
+			uint32		anRequest[3] = { 0, 0, 0 };
+			LTVector	vTile;
+			bool		bTileSeen = false;
+			float		fSteadySince = -1.0f;	// the tile is visible in each reply since this time
+			LTVector	avPos[2], avVel[2];
+			float		afSeen[2] = { -1.0f, -1.0f };
+			bool		abMoving[2] = { false, false };
+			float		fClear = 400.0f, fCross = 2.0f, fSteady = 1.0f;
+		};
+		TileWait	m_TileWait;
+		Status	TileWaitCommand(Command& cmd, const std::vector<std::string>& a, std::string& sResult);
 		LTVector	LeanedEye(const LTVector& vEye, const LTVector& vToward, int nLean) const;
 		Status	LeanProbe(Command& cmd, const std::vector<std::string>& a, std::string& sResult);
 		// The light cycle rides of a level that is one long ride (TestBotRide.cpp).
