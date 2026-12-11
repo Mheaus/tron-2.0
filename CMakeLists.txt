@@ -140,6 +140,9 @@ if(WIN32)
     add_definitions(-D_WINDOWS)
 else(WIN32)
     add_definitions(-D_LINUX -D__LINUX)
+    # stat and readdir must read 64-bit inodes and sizes on a 32-bit build too.
+    # Without this, glibc returns EOVERFLOW for a file with a 64-bit inode.
+    add_definitions(-D_FILE_OFFSET_BITS=64)
     set(LINUX 1)
 endif(WIN32)
 

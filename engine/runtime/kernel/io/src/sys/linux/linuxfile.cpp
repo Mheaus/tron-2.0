@@ -9,6 +9,8 @@
 //#include <io.h>
 #include <stdio.h>
 #include <dirent.h>
+
+static_assert(sizeof(ino_t) == 8 && sizeof(off_t) == 8, "build with -D_FILE_OFFSET_BITS=64: readdir and stat must read 64-bit inodes and sizes");
 #include "sysfile.h"
 #include "de_memory.h"
 #include "dutil.h"
