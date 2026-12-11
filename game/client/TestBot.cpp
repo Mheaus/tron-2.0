@@ -6142,6 +6142,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 	}
 	if (hBest && m_Fight.hTarget && hBest != m_Fight.hTarget) m_Fight.nTargetChanges++;
 	if (hBest) m_Fight.hTarget = hBest;
+	UpdateFocus(cmd.sId, hBest ? pBestThreat : LTNULL);
 	// A weapon change that did not select the weapon in 2 s: the fight does not try that weapon again.
 	bool bSwitching = m_Fight.nSwitchTo >= 0 && pWeapon && pWeapon->GetWeaponId() != m_Fight.nSwitchTo;
 	if (bSwitching && fNow - m_Fight.fLastSwitch > 2.0f)
@@ -6221,6 +6222,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 	if (nShooters > 0 || hBest || bFinderSees || fNow - m_Fight.fStartTime < kGuardQuiet) m_Fight.fLastThreat = fNow;
 	if (PeekFindersLeft(fRadius)) m_Fight.fLastThreat = m_Fight.fLastSeen = m_Fight.fLastTarget = fNow;
 	if (FinderDeathEndsFight(sResult)) return kOk;
+	if (Status eFocus = FocusEndsFight(sResult)) return eFocus;
 	if (!m_Fight.sUntilDown.empty()) m_Fight.fLastThreat = m_Fight.fLastSeen = m_Fight.fLastTarget = fNow;
 	if (!bChase && m_Fight.bThreatAnswer && !m_Fight.bRetreat && fNow - m_Fight.fLastThreat > kGuardQuiet && nServerEnemies > 0 &&
 		!m_Fight.nFloorRetreat && !m_Fight.bQuietFloorDone && fHealth < kShooterWalkHealth)
@@ -7047,7 +7049,7 @@ HOBJECT CTestBot::DefendTarget(const LTVector& vNode, float& fNodeDist) const
 	for (int i = 0; pList && i < pList->GetSize(); ++i)
 	{
 		CCharacterFX* pChar = (CCharacterFX*)(*pList)[i];
-		if (!pChar || pChar->m_cs.bIsPlayer || pChar->m_cs.eCrosshairCharacterClass != BAD) continue;
+		if (!pChar || pChar->m_cs.bIsPlayer || pChar->m_cs.eCrosshairCharacterClass != BAD || DefendSkips(pChar)) continue;
 		HOBJECT hObj = pChar->GetServerObj();
 		if (!hObj) continue;
 		uint32 dwFlags = 0;
@@ -7096,6 +7098,7 @@ CTestBot::Status CTestBot::UpdateDefend(Command& cmd, std::string& sResult)
 				d.bPatch = true;
 				i += 3;
 			}
+			else if (Lower(a[i]) == "skip" && i + 1 < a.size()) d.sSkip = Lower(a[++i]);
 			else if (Lower(a[i]) == "for" && i + 1 < a.size())
 			{
 				d.fFor = (float)atof(a[++i].c_str());
