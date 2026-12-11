@@ -784,6 +784,7 @@ CAI::CAI() : CCharacter()
 	m_nTalkIconStringId = 0;
 	m_bCanTalk = true;
 	m_bTalkLock = false;
+	m_bTalkLockTracking = false;
 
 	m_bUnconscious = false;
 
@@ -2006,12 +2007,20 @@ bool CAI::OnTrigger(HOBJECT hSender, const CParsedMsg &cMsg)
 
 	else if( cMsg.GetArg(0) == s_cTok_TrackLookAt )
 	{
+		if ( m_bTalkLockTracking )
+		{
+			return true;
+		}
 		LookAtPlayer();
 		return true;
 	}
 
 	else if( cMsg.GetArg(0) == s_cTok_TrackAimAt )
 	{
+		if ( m_bTalkLockTracking )
+		{
+			return true;
+		}
 		CPlayerObj *pPlayer = g_pCharacterMgr->FindPlayer();
 		if ( pPlayer )
 		{
@@ -2024,7 +2033,10 @@ bool CAI::OnTrigger(HOBJECT hSender, const CParsedMsg &cMsg)
 
 	else if( cMsg.GetArg(0) == s_cTok_TrackNone )
 	{
-		StopTriggerNodeTracking();
+		if ( !m_bTalkLockTracking )
+		{
+			StopTriggerNodeTracking();
+		}
 		return true;
 	}
 
@@ -2270,10 +2282,15 @@ void CAI::SetTalkLock(bool bLock)
 	m_bTalkLock = bLock;
 	if ( bLock )
 	{
-		LookAtPlayer();
+		if ( !m_bTalkLockTracking )
+		{
+			LookAtPlayer();
+		}
+		m_bTalkLockTracking = true;
 	}
 	else
 	{
+		m_bTalkLockTracking = false;
 		StopTriggerNodeTracking();
 	}
 }
@@ -2296,7 +2313,11 @@ void CAI::UpdateTalkLock()
 
 	if ( fNearest <= g_pAIButeMgr->GetRules()->fTalkToPlayerCleanupDist )
 	{
-		LookAtPlayer();
+		if ( !m_bTalkLockTracking )
+		{
+			LookAtPlayer();
+		}
+		m_bTalkLockTracking = true;
 	}
 	else if ( !IsPlayingDialogSound() && !m_hDialogueObject )
 	{
@@ -2304,6 +2325,7 @@ void CAI::UpdateTalkLock()
 	}
 	else
 	{
+		m_bTalkLockTracking = false;
 		StopTriggerNodeTracking();
 	}
 }
@@ -4339,6 +4361,11 @@ void CAI::SetNodeTrackingTarget(EnumTrackedNodeGroup eGroup, const LTVector& vPo
 
 void CAI::SetNodeTrackingTarget(EnumTrackedNodeGroup eGroup, HOBJECT hModel, const char* pszNodeName)
 {
+	if( m_bTalkLockTracking )
+	{
+		return;
+	}
+
 	if( hModel == m_hObject )
 	{
 		AIASSERT( 0, m_hObject, "AI told to track self." );
@@ -4350,6 +4377,11 @@ void CAI::SetNodeTrackingTarget(EnumTrackedNodeGroup eGroup, HOBJECT hModel, con
 
 void CAI::SetNodeTrackingTarget(EnumTrackedNodeGroup eGroup, HOBJECT hModel)
 {
+	if( m_bTalkLockTracking )
+	{
+		return;
+	}
+
 	if( hModel == m_hObject )
 	{
 		AIASSERT( 0, m_hObject, "AI told to track self." );
@@ -4370,6 +4402,11 @@ void CAI::SetNodeTrackingTarget(EnumTrackedNodeGroup eGroup, HOBJECT hModel)
 
 LTBOOL CAI::EnableNodeTracking(EnumTrackedNodeGroup eGroup, HOBJECT hFace)
 {
+	if( m_bTalkLockTracking )
+	{
+		return LTFALSE;
+	}
+
 	// Do not use tracking nodes if movement is locked (e.g. jumping, climbing ladder)
 
 	if( m_pAIMovement->IsMovementLocked() )
@@ -4436,6 +4473,11 @@ LTBOOL CAI::EnableNodeTracking(EnumTrackedNodeGroup eGroup, HOBJECT hFace)
 
 void CAI::DisableNodeTracking()
 {
+	if( m_bTalkLockTracking )
+	{
+		return;
+	}
+
 	m_pTrackedNodeContext->SetActiveTrackingGroup( kTrack_None );
 	m_bRotating = LTFALSE;
 }
