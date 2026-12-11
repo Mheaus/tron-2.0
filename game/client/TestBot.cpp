@@ -7050,6 +7050,10 @@ CTestBot::Status CTestBot::UpdateDefend(Command& cmd, std::string& sResult)
 			{
 				d.fFor = (float)atof(a[++i].c_str());
 			}
+			else if (Lower(a[i]) == "weapon" && i + 1 < a.size())
+			{
+				d.sWeapon = a[++i];
+			}
 			else if (Lower(a[i]) == "scan")
 			{
 				d.bScan = true;
@@ -7172,7 +7176,7 @@ CTestBot::Status CTestBot::UpdateDefend(Command& cmd, std::string& sResult)
 		// The choice ignores the energy: the patch gives it back.
 		float fReserve = m_fEnergyReserve;
 		m_fEnergyReserve = -1000.0f;
-		d.nWeapon = ChooseHitscanWeapon(kFightDistance);
+		d.nWeapon = d.sWeapon.empty() ? ChooseHitscanWeapon(kFightDistance) : DefendWeaponByName(d.sWeapon);
 		m_fEnergyReserve = fReserve;
 		if (d.nWeapon < 0)
 		{

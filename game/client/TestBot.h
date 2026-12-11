@@ -410,6 +410,7 @@ class CTestBot
 			float		fNotPlaying;	// the start of a time out of the playing state, or -1
 			LTVector	vPost;		// the place of the player at the start
 			std::string	sWorld;		// a change of the world ends the defence: the mission went on
+			std::string	sWeapon;	// the weapon of the option weapon, else the best vector weapon
 			int			nLeg;		// 0 at the post, 1 on the way to the patch, 2 on the way back
 			int			nPatchWalks;
 			float		fLegStart;
@@ -481,6 +482,7 @@ class CTestBot
 		Status	UpdateFightStep(Command& cmd, std::string& sResult);
 		Status	UpdateDefend(Command& cmd, std::string& sResult);
 		void	LogDefendScan(const std::string& sId);
+		int		DefendWeaponByName(const std::string& sName) const;
 		HOBJECT	DefendTarget(const LTVector& vNode, float& fNodeDist) const;
 		// The nearest health item for a retreat under the health floor, or -1.
 		int		FindFloorRetreatItem(const LTVector& vPos);
