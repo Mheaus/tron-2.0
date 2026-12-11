@@ -43,6 +43,24 @@ namespace
 		return hVar ? g_pLTClient->GetVarValueFloat(hVar) : fDefault;
 	}
 
+	// The name after the option "only", lower case, or an empty string: the one hostile AI that the command counts.
+	std::string BossOnlyName(const std::vector<std::string>& a)
+	{
+		std::string sName;
+		for (size_t i = 0; i + 1 < a.size(); ++i)
+		{
+			if (strcasecmp(a[i].c_str(), "only") != 0) continue;
+			sName = a[i + 1];
+			for (size_t c = 0; c < sName.size(); ++c) sName[c] = (char)tolower((unsigned char)sName[c]);
+		}
+		return sName;
+	}
+
+	bool BossNameMatches(const std::string& sOnly, const char* szName)
+	{
+		return sOnly.empty() || strcasecmp(sOnly.c_str(), szName) == 0;
+	}
+
 	bool BossIgnorePlayer(HOBJECT hObj, void* /*pUserData*/)
 	{
 		return hObj != g_pLTClient->GetClientObject() && hObj != g_pPlayerMgr->GetMoveMgr()->GetObject();
@@ -163,7 +181,9 @@ void CTestBot::LogDefendHealth(Command& cmd)
 		d.nHealthRequest = 0;
 		std::istringstream lines(pReply->sText);
 		std::string sLine, sHealth;
+		const std::string sOnly = BossOnlyName(cmd.aArgs);
 		int nEnemies = 0;
+		d.bOnlySeen = false;
 		while (std::getline(lines, sLine))
 		{
 			char szName[128];
@@ -171,8 +191,11 @@ void CTestBot::LogDefendHealth(Command& cmd)
 			int aFlags[3];
 			if (sscanf(sLine.c_str(), "E %127s %f %f %f %f %f %f %f %f %d %d %d %f %f", szName, &aValues[0], &aValues[1], &aValues[2], &aValues[3], &aValues[4], &aValues[5],
 				&aValues[6], &aValues[7], &aFlags[0], &aFlags[1], &aFlags[2], &aValues[8], &aValues[9]) != 14) continue;
-			if (aValues[8] > 0.0f) ++nEnemies;
 			sHealth += BossFormat(" %s %.0f/%.0f at (%.0f %.0f %.0f);", szName, aValues[8], aValues[9], aValues[0], aValues[1], aValues[2]);
+			if (aValues[8] <= 0.0f || !BossNameMatches(sOnly, szName)) continue;
+			++nEnemies;
+			d.vOnly = LTVector(aValues[0], aValues[1], aValues[2]);
+			d.bOnlySeen = true;
 		}
 		if (nEnemies > 0) d.bSawEnemy = true;
 		d.bClear = d.bSawEnemy && nEnemies == 0;
@@ -214,7 +237,7 @@ CTestBot::Status CTestBot::DefendExtras(Command& cmd, Status eDefend, std::strin
 	{
 		if (strcasecmp(cmd.aArgs[i].c_str(), "notarget") == 0) fNoTarget = (float)atof(cmd.aArgs[i + 1].c_str());
 	}
-	if (d.hTarget) d.fLastTarget = Now();
+	if (d.hTarget && DefendTargetCounts(cmd, d.hTarget)) d.fLastTarget = Now();
 	if (fNoTarget > 0.0f && Now() - LTMAX(cmd.fStart, d.fLastTarget) > fNoTarget)
 	{
 		sResult = BossFormat("no target for %.0f s: %d targets, %d shots", fNoTarget, d.nTargets, d.nShots);
@@ -223,6 +246,17 @@ CTestBot::Status CTestBot::DefendExtras(Command& cmd, Status eDefend, std::strin
 	if (!bUntilClear || !d.bClear) return kRunning;
 	sResult = BossFormat("no enemy left after %.0f s: %d targets, %d shots, %d refills", Now() - cmd.fStart, d.nTargets, d.nShots, d.nRefills);
 	return kOk;
+}
+
+// With the option "only <name>", a target counts for notarget only near the last place of that AI (a boss on a vantage node).
+bool CTestBot::DefendTargetCounts(Command& cmd, HOBJECT hTarget)
+{
+	const float kOnlyNear = 400.0f;
+	if (BossOnlyName(cmd.aArgs).empty()) return true;
+	if (!m_Defend.bOnlySeen) return false;
+	LTVector vPos;
+	g_pLTClient->GetObjectPos(hTarget, &vPos);
+	return vPos.Dist(m_Defend.vOnly) <= kOnlyNear;
 }
 
 // enemies [radius]: one log line with the name, health and position of each hostile AI (server request "threats").
@@ -263,6 +297,7 @@ CTestBot::Status CTestBot::Cross(Command& cmd, const std::vector<std::string>& a
 		const Reply* pReply = GetReply(cmd.nRequest);
 		if (!pReply || !pReply->bDone) return kRunning;
 		cmd.nRequest = 0;
+		const std::string sOnly = BossOnlyName(a);
 		std::vector<LTVector> aEnemies;
 		std::istringstream lines(pReply->sText);
 		std::string sLine;
@@ -270,7 +305,7 @@ CTestBot::Status CTestBot::Cross(Command& cmd, const std::vector<std::string>& a
 		{
 			char szName[128];
 			LTVector v;
-			if (sscanf(sLine.c_str(), "E %127s %f %f %f", szName, &v.x, &v.y, &v.z) == 4) aEnemies.push_back(v);
+			if (sscanf(sLine.c_str(), "E %127s %f %f %f", szName, &v.x, &v.y, &v.z) == 4 && BossNameMatches(sOnly, szName)) aEnemies.push_back(v);
 		}
 		bool bIfEnemy = false;
 		for (size_t i = 3; i < a.size(); ++i) bIfEnemy = bIfEnemy || strcasecmp(a[i].c_str(), "ifenemy") == 0;

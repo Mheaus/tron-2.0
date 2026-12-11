@@ -422,6 +422,8 @@ class CTestBot
 			bool		bClear;		// the last health reply has no enemy, after one with an enemy
 			bool		bHealthSeen;	// a health reply came
 			float		fLastTarget;
+			LTVector	vOnly;		// the last place of the AI of the option "only" (TestBotBoss.cpp)
+			bool		bOnlySeen;
 			int			nLeg;		// 0 at the post, 1 on the way to the patch, 2 on the way back
 			int			nPatchWalks;
 			float		fLegStart;
@@ -497,6 +499,7 @@ class CTestBot
 		Status	LeanLines(Command& cmd, const std::vector<std::string>& a, std::string& sResult);
 		void	DefendLean(Command& cmd);
 		void	LogDefendHealth(Command& cmd);
+		bool	DefendTargetCounts(Command& cmd, HOBJECT hTarget);
 		Status	DefendExtras(Command& cmd, Status eDefend, std::string& sResult);
 		Status	LogEnemies(Command& cmd, const std::vector<std::string>& a, std::string& sResult);
 		Status	Cross(Command& cmd, const std::vector<std::string>& a, std::string& sResult);
