@@ -724,9 +724,9 @@ void CTestBot::UpdateGuard()
 			m_fGuardQuietUntil = Now();
 		}
 		// A fall reports the player as the damager: no line of fire to leave.
-		if (!sDamager.empty() && mapEnemyDist.count(sDamager) && StartReactRetreat(sDamager)) return;
+		if (!sDamager.empty() && mapEnemyDist.count(sDamager) && !UnarmedNearGoal() && StartReactRetreat(sDamager)) return;
 		if (bHurtOnly && (sDamager.empty() || !mapEnemyDist.count(sDamager))) sShooter.clear();
-		if (!sShooter.empty() && Now() >= m_fGuardQuietUntil && NoFightUnarmed(sShooter)) sShooter.clear();
+		if (!sShooter.empty() && Now() >= m_fGuardQuietUntil && NoFightUnarmed(sShooter, sDamager)) sShooter.clear();
 		if (!sShooter.empty() && Now() >= m_fGuardQuietUntil && !OutrunStopsFight())
 		{
 			m_GuardCmd = Command();

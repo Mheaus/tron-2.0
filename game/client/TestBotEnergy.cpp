@@ -26,6 +26,8 @@ namespace
 	const float kArmedFraction		= 0.15f;	// under this part of the maximum energy, an energy weapon has no fight left
 	const float kArmedShots			= 2.0f;
 	const float kLowFraction		= 0.5f;		// a detour without a hit fills the energy under this part of the maximum
+	const float kUnarmedGoalNear	= 1500.0f;	// an unarmed walk with this much left goes on under fire, no retreat
+	const float kUnarmedWalkFar		= 2000.0f;	// an unarmed walk under fire takes an energy detour only if it has more left
 
 	std::string Text(const char* szFormat, ...)
 	{
@@ -126,19 +128,48 @@ bool CTestBot::EnergyItemNear(const std::string& sThreats, std::string& sItem, f
 	return !sItem.empty();
 }
 
-bool CTestBot::NoFightUnarmed(const std::string& sShooter)
+bool CTestBot::IsWalking() const
+{
+	const std::string& v = m_Current.sVerb;
+	if (v == "goto" || v == "explore") return true;
+	// Stage 0 plans the walk again after a break (a retreat, a detour): it is part of the walk.
+	return (v == "enter" || v == "use" || v == "talk" || v == "download") && m_Current.nStage <= 1;
+}
+
+bool CTestBot::UnarmedNearGoal()
 {
 	std::string sWhy;
-	// In a wait, the fight fills the energy first (its retreat to an energy item): a stand under fire only takes hits.
-	if (!IsWalkStage(m_Current) || IsArmed(sWhy)) return false;
-	// An unarmed fight only takes hits: the walk goes on, or it fills the energy first if an item is nearer than its goal.
+	if (!IsWalking() || IsArmed(sWhy)) return false;
 	float fLeft = WalkLeft();
+	if (fLeft < 0.0f || fLeft > kUnarmedGoalNear) return false;
+	if (Now() - m_fUnarmedLog > 3.0f)
+	{
+		m_fUnarmedLog = Now();
+		Log(m_Current.sId, "info", Text("unarmed (%s), %.0f of walk left: no retreat, the walk goes on", sWhy.c_str(), fLeft));
+	}
+	return true;
+}
+
+bool CTestBot::NoFightUnarmed(const std::string& sShooter, const std::string& sDamager)
+{
+	std::string sWhy;
+	if (IsArmed(sWhy)) return false;
 	std::string sItem;
 	float fItem = -1.0f;
 	if (Now() - m_fEnergyThreatsTime < 3.0f) EnergyItemNear(m_sEnergyThreats, sItem, fItem);
-	if (!sItem.empty() && (fLeft < 0.0f || fItem < fLeft) && !m_bEnergyDetour && IsWalkStage(m_Current))
+	if (!IsWalking())
 	{
-		Log(m_Current.sId, "info", Text("unarmed (%s): no fight against %s; %s at %.0f is nearer than the end of the walk (%.0f): fill the energy first",
+		// In a wait, the fight goes to the energy item first. Without one, an unarmed fight only takes hits.
+		if (!sItem.empty() || sDamager.empty() || !StartReactRetreat(sDamager, true)) return false;
+		Log(m_Current.sId, "info", Text("unarmed (%s) in %s, no energy item in reach: no fight against %s, leave the line of fire",
+			sWhy.c_str(), m_Current.sVerb.c_str(), sShooter.c_str()));
+		return true;
+	}
+	// A transfer under fire stands still for seconds: only a long walk is worth it.
+	float fLeft = WalkLeft();
+	if (!sItem.empty() && fLeft > kUnarmedWalkFar && fItem < 0.5f * fLeft && !m_bEnergyDetour)
+	{
+		Log(m_Current.sId, "info", Text("unarmed (%s): no fight against %s; %s at %.0f, the walk has %.0f left: fill the energy first",
 			sWhy.c_str(), sShooter.c_str(), sItem.c_str(), fItem, fLeft));
 		StartEnergyDetour(sItem, fItem, "unarmed under fire");
 		return true;
