@@ -25,6 +25,7 @@ namespace
 	const int	kSweepEmptyFights	= 3;		// fights in a row that end at once: walk to the AI instead
 	const float kSweepUselessFight	= 8.0f;
 	const float kSweepDumpReach		= 900.0f;
+	const float kSweepRefillPause	= 10.0f;
 	const float kSnipePress			= 0.4f;
 	const float kSnipeRelease		= 0.3f;
 
@@ -253,6 +254,9 @@ CTestBot::Status CTestBot::UpdateSweep(Command& cmd, std::string& sResult)
 				{
 					eSub = kOk;
 					sSub = Text("%s at %.0f can shoot the player: fight", szName, fDist);
+					// A refill that a shooter stops starts again at once when the shooter is out of the reach of a fight:
+					// the player goes out and back under fire (m02-02 a20: 12 times in 30 s, then death).
+					if (w.eSub == Sweep::kUse) w.fNoRefillUntil = fNow + kSweepRefillPause;
 				}
 			}
 			w.bFresh = false;
@@ -392,7 +396,7 @@ CTestBot::Status CTestBot::UpdateSweep(Command& cmd, std::string& sResult)
 	const bool bArmed = IsArmed(sArmed);
 	const bool bNeedEnergy = !HasDisc() && (fEnergyPart < w.fEnergyWant || !bArmed);
 	const SweepItem* pItem = LTNULL;
-	if ((!pShooter || w.bForceHealth || !bArmed) && (bNeedHealth || bNeedEnergy))
+	if ((!pShooter || w.bForceHealth || !bArmed) && (bNeedHealth || bNeedEnergy) && (fNow >= w.fNoRefillUntil || w.bForceHealth || !bArmed))
 	{
 		float fBest = kSweepItemReach;
 		for (size_t i = 0; i < aItems.size(); ++i)

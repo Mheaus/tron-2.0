@@ -801,6 +801,7 @@ class CTestBot
 			float		fLure = 20.0f;		// at the anchor, the wait for the ICs before a walk to the nearest one
 			float		fLureTotal = 0.0f;	// the time at the anchor in the lure wait: a run counts it with its waits
 			float		fLureLast = -1.0f;
+			float		fNoRefillUntil = -100.0f;
 			float		fReach = 0.0f;		// away from the anchor, a shooter farther than this sends the player back to the anchor (0: no rule)
 			float		fAnchorSince = -1.0f;
 			int		nAnchorFails = 0;	// failed walks to the anchor in a row
