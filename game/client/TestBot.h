@@ -322,6 +322,7 @@ class CTestBot
 			float		fWindow;
 			std::string	sNeeds;			// fight needs <finder>: the fight ends when this Finder is gone (destroyed for good)
 			bool		bNoRetreat;		// fight noretreat: no walk to a health item at low health
+			bool		bNoCover;		// fight nocover: no walk to a cover node (m05-02: the cover walks jump gaps and fall)
 			float		fRetreatFloor = 0.4f;	// fight retreat <percent>: the low health share is at least this
 			float		fFriendGap;		// fight friendgap <units>: the friend margin of a shot, 0 for the defaults
 			LTVector	vCover;
@@ -371,6 +372,8 @@ class CTestBot
 			bool		bNoHog = false;
 			float		fHogVectorFrom = 900.0f;	// fight hogvector <d>
 			float		fHogShotAt = -100.0f;	// the last time a hog could shoot the player
+			float		fHogShooterAt = -100.0f;	// the last time a hog within 3000 could shoot the player
+			bool		bHogWithdraw = false;	// the cover is a hog withdraw (TestBotHogs.cpp)
 			std::vector<LTVector>	aFriends;	// the characters that are not hostile, from the server (N lines)
 			std::map<int, bool>	mapBadWeapons;	// the weapons that a change did not select
 			bool		bWeaponsLogged;
@@ -560,6 +563,21 @@ class CTestBot
 		bool	HogNoWalk(const std::string& sId, const ThreatInfo& t);
 		bool	HogNear();
 		int		HogChooseVector(float fDist) const;
+		// The energy budget of the hog rule (TestBotHogs.cpp).
+		int		HogKills() const;
+		int		HogShooters(float fMin, float fMax);
+		int		HogDiscHold(const std::string& sId);
+		float	HogNearFactor(const ThreatInfo& t);
+		bool	HogOutgunned();
+		bool	HogWithdraw(const std::string& sId, const LTVector& vPos, float fFeet);
+		void	HogWithdrawEnds(const std::string& sId, bool bLineOfFire);
+		bool	HogWithdrawHolds();
+		bool	HogSeesSpot(const LTVector& vFeet);
+		bool	HogRetreatTooLong(const std::string& sId, const std::string& sItem, float fLength);
+		std::vector<float>	m_afHogWithdraws;	// the times of the last hog withdraws
+		Status	HogBudgetCommand(const std::vector<std::string>& a, std::string& sResult);
+		bool	m_bHogBudget = false;	// hogbudget on: the energy budget of the hog rule
+		float	m_fHogRetreatMax = 0.0f;	// hogbudget retreat <units>: the longest retreat walk while a hog is near (0: no limit)
 		Status	NoItemCommand(const std::vector<std::string>& a, std::string& sResult);
 		std::set<std::string>	m_setNoItems;	// noitem: the health and energy items that the fights skip
 		bool	HasHitscanWeapon() const;
@@ -582,7 +600,48 @@ class CTestBot
 			float		fClear = 400.0f, fCross = 2.0f, fSteady = 1.0f;
 		};
 		TileWait	m_TileWait;
+		struct TileLog
+		{
+			std::vector<std::string>	aNames;
+			std::vector<bool>		abTarget;
+			std::vector<uint32>		anRequest;
+			std::vector<int>		anVisible;
+			std::vector<HOBJECT>	ahObject;
+			std::vector<LTVector>	aFloor;
+			float		fUntil = 0.0f, fLastTargets = -1.0f;
+			bool		bFloorDone = false;
+		};
+		TileLog	m_TileLog;
+		struct TileGate
+		{
+			struct Tile
+			{
+				std::string	sName;
+				float		fArrive = 0.0f, fLeave = 0.0f, fArc = 0.0f, fHalf = 256.0f;
+				float		fHitAt = -1.0f, fLastHidden = -100.0f;
+				bool		bVisible = false, bSeen = false;
+				bool		bMargin = false;
+				float		fMargin = 0.0f;
+				uint32		nRequest = 0;
+			};
+			std::vector<Tile>	aTiles;
+			std::vector<std::string>	aTargets;
+			uint32		anTargetRequest[2] = { 0, 0 };
+			float		afArc[2] = { 0.0f, 0.0f }, afArcNow[2] = { 0.0f, 0.0f }, afSeen[2] = { -1.0f, -1.0f };
+			int			anDir[2] = { 0, 0 };
+			bool		bLogged = false;
+			bool		bLogAll = false;
+			float		fLastLog = -1.0f;
+			LTVector	avTargetPos[2];
+			float		fSpeed = 220.0f, fMargin = 50.0f, fBack = 10.5f, fLag = 0.7f;
+		};
+		TileGate	m_TileGate;
+		Status	TileGateCommand(Command& cmd, const std::vector<std::string>& a, std::string& sResult);
+		Status	TileLogCommand(Command& cmd, const std::vector<std::string>& a, std::string& sResult);
 		Status	TileWaitCommand(Command& cmd, const std::vector<std::string>& a, std::string& sResult);
+		Status	WaitForPhase(Command& cmd, const std::vector<std::string>& a, std::string& sResult);
+		Status	WaitForMeet(Command& cmd, const std::vector<std::string>& a, std::string& sResult);
+		Status	HopCommand(Command& cmd, const std::vector<std::string>& a, std::string& sResult);
 		LTVector	LeanedEye(const LTVector& vEye, const LTVector& vToward, int nLean) const;
 		Status	LeanProbe(Command& cmd, const std::vector<std::string>& a, std::string& sResult);
 		// The light cycle rides of a level that is one long ride (TestBotRide.cpp).
@@ -672,6 +731,7 @@ class CTestBot
 		bool		m_bReact;		// a hit on a walk or a wait starts a fight against the damager, also without "guard on"
 		float		m_fGuardRadius;
 		std::string	m_sGuardFriendGap;	// "guard on <radius> friendgap <units>": the friend margin of the guard fights (m10-02: mp02 near the first fight)
+		bool		m_bGuardHold;	// "guard on <radius> hold": the guard fights take noretreat and nocover
 		bool		m_bGuardNoRezzer;	// "guard on <radius> norezzer": the guard fights go to no security rezzer
 		uint32		m_nGuardRequest;
 		float		m_fGuardPoll;
@@ -829,6 +889,7 @@ class CTestBot
 		bool	ShooterRecently(const ThreatInfo* pThreat);
 		bool	WallBeside(const LTVector& vDir) const;
 		bool	RecoverDisc(const std::string& sId, class CClientWeapon* pWeapon, bool bSwitching);
+		bool	ChangeWeaponAfterShot(const std::string& sId, int nWeapon);
 		std::map<std::string, float>	m_mapShooterSeen;
 		void	ReadCommandFile();
 		void	AddCommand(const std::string& sLine);

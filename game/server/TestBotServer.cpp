@@ -226,6 +226,8 @@ namespace
 		{
 			Door* pDoor = (Door*)g_pLTServer->HandleToObject(hObj);
 			if (pDoor && pPlayer) AppendF(s, ",\"doorLocked\":%s,\"doorState\":%d", pDoor->IsLockedForCharacter(pPlayer->m_hObject) ? "true" : "false", pDoor->GetState());
+			if (pDoor) AppendF(s, ",\"doorAge\":%.3f,\"doorTimes\":[%.3f,%.3f],\"doorEnds\":[%.1f,%.1f]", pDoor->GetMoveAge(), pDoor->GetPowerOnTime(), pDoor->GetPowerOffTime(),
+				pDoor->GetOffPos().y, pDoor->GetOnPos().y);
 		}
 		if (GetClass(hObj) == "BinaryBit")
 		{

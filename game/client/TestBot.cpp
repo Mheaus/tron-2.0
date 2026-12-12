@@ -344,6 +344,7 @@ CTestBot::CTestBot()
 	m_nSafeHealth = 0;
 	m_fGuardRadius = 1500.0f;
 	m_bGuardNoRezzer = false;
+	m_bGuardHold = false;
 	m_sGuardFriendGap.clear();
 	m_nGuardRequest = 0;
 	m_fGuardPoll = m_fGuardQuietUntil = -100.0f;
@@ -751,8 +752,9 @@ void CTestBot::UpdateGuard()
 			m_GuardCmd.aArgs.push_back("minhealth");
 			m_GuardCmd.aArgs.push_back("10");
 			if (m_bGuardNoRezzer) m_GuardCmd.aArgs.push_back("norezzer");
+			if (m_bGuardHold) { m_GuardCmd.aArgs.push_back("noretreat"); m_GuardCmd.aArgs.push_back("nocover"); }
 			if (!m_sGuardFriendGap.empty()) { m_GuardCmd.aArgs.push_back("friendgap"); m_GuardCmd.aArgs.push_back(m_sGuardFriendGap); }
-			m_GuardCmd.sLine = "fight " + m_GuardCmd.aArgs[0] + " nochase minhealth 10" + (m_bGuardNoRezzer ? " norezzer" : "") + (m_sGuardFriendGap.empty() ? "" : " friendgap " + m_sGuardFriendGap);
+			m_GuardCmd.sLine = "fight " + m_GuardCmd.aArgs[0] + " nochase minhealth 10" + (m_bGuardNoRezzer ? " norezzer" : "") + (m_bGuardHold ? " noretreat nocover" : "") + (m_sGuardFriendGap.empty() ? "" : " friendgap " + m_sGuardFriendGap);
 			m_GuardCmd.fStart = Now();
 			m_GuardCmd.fTimeout = 120.0f;
 			m_GuardCmd.fStageTime = m_GuardCmd.fStart;
@@ -2725,9 +2727,10 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		if (!a.empty()) m_bGuard = Lower(a[0]) == "on";
 		if (a.size() >= 2 && IsNumber(a[1])) m_fGuardRadius = (float)atof(a[1].c_str());
 		m_bGuardNoRezzer = std::find(a.begin(), a.end(), std::string("norezzer")) != a.end();
+		m_bGuardHold = std::find(a.begin(), a.end(), std::string("hold")) != a.end();
 		std::vector<std::string>::const_iterator itGap = std::find(a.begin(), a.end(), std::string("friendgap"));
 		m_sGuardFriendGap = itGap != a.end() && itGap + 1 != a.end() ? *(itGap + 1) : std::string();
-		sResult = m_bGuard ? Format("guard on within %.0f%s", m_fGuardRadius, m_bGuardNoRezzer ? ", no rezzer" : "") : std::string("guard off");
+		sResult = m_bGuard ? Format("guard on within %.0f%s%s", m_fGuardRadius, m_bGuardNoRezzer ? ", no rezzer" : "", m_bGuardHold ? ", hold" : "") : std::string("guard off");
 		return kOk;
 	}
 	if (v == "react")
@@ -2754,8 +2757,12 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		return kOk;
 	}
 	if (v == "noitem") return NoItemCommand(a, sResult);
+	if (v == "hogbudget") return HogBudgetCommand(a, sResult);
 	if (v == "aura") return AuraCommand(a, sResult);
 	if (v == "tilewait") return TileWaitCommand(cmd, a, sResult);
+	if (v == "hop") return HopCommand(cmd, a, sResult);
+	if (v == "tilelog") return TileLogCommand(cmd, a, sResult);
+	if (v == "tilegate") return TileGateCommand(cmd, a, sResult);
 	if (v == "reserve")
 	{
 		// reserve auto: two shots of the costliest energy weapon of the player, with its subroutines now.
@@ -4152,8 +4159,8 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 				return kFail;
 			}
 			cmd.nValue = nFound;
+			if ((!pCurrent || pCurrent->GetWeaponId() != nFound) && !ChangeWeaponAfterShot(cmd.sId, nFound)) return kRunning;
 			cmd.nStage = 1;
-			if (!pCurrent || pCurrent->GetWeaponId() != nFound) g_pPlayerMgr->ChangeWeapon((uint8)nFound);
 		}
 		if (pCurrent && pCurrent->GetWeaponId() == cmd.nValue && fElapsed > 0.2f)
 		{
@@ -4185,7 +4192,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			{
 				for (int i = 0; i < g_pWeaponMgr->GetNumWeapons(); ++i)
 				{
-					if (g_pPlayerStats->HaveWeapon((uint8)i) && Lower(WeaponName(i)) == "disc") g_pPlayerMgr->ChangeWeapon((uint8)i);
+					if (g_pPlayerStats->HaveWeapon((uint8)i) && Lower(WeaponName(i)) == "disc" && !ChangeWeaponAfterShot(cmd.sId, i)) return kRunning;
 				}
 			}
 			cmd.nStage = 1;
@@ -4515,6 +4522,8 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			sResult = Format("still at (%.0f %.0f %.0f)", vPos.x, vPos.y - vDims.y, vPos.z);
 			return fNow - cmd.fStageTime >= fStill ? kOk : kRunning;
 		}
+		if (sKind == "phase") return WaitForPhase(cmd, a, sResult);
+		if (sKind == "meet") return WaitForMeet(cmd, a, sResult);
 		if (sKind == "floor" && a.size() >= 4)
 		{
 			// A platform that the level moves comes to a point, for example a slider at the end of its way.
@@ -5648,12 +5657,14 @@ void CTestBot::ParseFinderFightOptions(const std::vector<std::string>& a)
 	m_Fight.fWindow = 0.0f;
 	m_Fight.sNeeds.clear();
 	m_Fight.bNoRetreat = false;
+	m_Fight.bNoCover = false;
 	m_Fight.fRetreatFloor = 0.4f;
 	m_Fight.fFriendGap = 0.0f;
 	for (size_t i = 0; i < a.size(); ++i)
 	{
 		if (Lower(a[i]) == "stillfinders") m_Fight.bStillFinders = true;
 		if (Lower(a[i]) == "noretreat") m_Fight.bNoRetreat = true;
+		if (Lower(a[i]) == "nocover") m_Fight.bNoCover = true;
 		if (Lower(a[i]) == "retreat" && i + 1 < a.size()) m_Fight.fRetreatFloor = (float)atof(a[i + 1].c_str()) * 0.01f;
 		if (Lower(a[i]) == "friendgap" && i + 1 < a.size()) m_Fight.fFriendGap = (float)atof(a[i + 1].c_str());
 		if (Lower(a[i]) == "peekreach" && i + 1 < a.size()) m_Fight.fPeekReach = (float)atof(a[i + 1].c_str());
@@ -6286,11 +6297,11 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 	bool bForFinder = fFinderNeedsDisc >= 0.0f && nShieldWant < 0;
 	if (nShieldWant >= 0)
 	{
-		if (pWeapon && pWeapon->GetWeaponId() != nShieldWant && !bSwitching && fNow - m_Fight.fLastSwitch > 1.5f && (!pDisc || bDiscReady))
+		if (pWeapon && pWeapon->GetWeaponId() != nShieldWant && !bSwitching && fNow - m_Fight.fLastSwitch > 1.5f && (!pDisc || bDiscReady)
+			&& ChangeWeaponAfterShot(cmd.sId, nShieldWant))
 		{
 			m_Fight.fLastSwitch = fNow;
 			m_Fight.nSwitchTo = nShieldWant;
-			g_pPlayerMgr->ChangeWeapon((uint8)nShieldWant);
 			Log(cmd.sId, "info", Format("weapon %s, energy %u, reserve %.0f (shield rule)", WeaponName(nShieldWant).c_str(), g_pPlayerStats->GetEnergy(), m_fEnergyReserve));
 		}
 	}
@@ -6298,11 +6309,10 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 	{
 		int nWant = bForFinder ? ChooseWeapon(fFinderNeedsDisc, false) : -1;
 		if (nWant < 0 && hBest) nWant = ChooseWeapon(vEye.Dist(vBestAim), ShooterRecently(pBestThreat));
-		if (nWant >= 0 && pWeapon && pWeapon->GetWeaponId() != nWant)
+		if (nWant >= 0 && pWeapon && pWeapon->GetWeaponId() != nWant && ChangeWeaponAfterShot(cmd.sId, nWant))
 		{
 			m_Fight.fLastSwitch = fNow;
 			m_Fight.nSwitchTo = nWant;
-			g_pPlayerMgr->ChangeWeapon((uint8)nWant);
 			Log(cmd.sId, "info", Format("weapon %s, energy %u, reserve %.0f", WeaponName(nWant).c_str(), g_pPlayerStats->GetEnergy(), m_fEnergyReserve));
 		}
 	}
@@ -6324,7 +6334,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 	// A fight without chase (the guard) ends when nothing can shoot the player: a hidden AI on the server does not keep it.
 	bool bFinderSees = false;
 	for (size_t i = 0; i < m_Fight.aFinders.size(); ++i) bFinderSees = bFinderSees || ((m_Fight.aFinders[i].bSees || FinderHitRecently(m_Fight.aFinders[i].sName)) && m_Fight.aFinders[i].fHealth > 0.0f && m_Fight.aFinders[i].vPos.Dist(vPos) < fRadius);
-	if (nShooters > 0 || hBest || bFinderSees || fNow - m_Fight.fStartTime < kGuardQuiet) m_Fight.fLastThreat = fNow;
+	if (nShooters > 0 || hBest || bFinderSees || fNow - m_Fight.fStartTime < kGuardQuiet || HogWithdrawHolds()) m_Fight.fLastThreat = fNow;
 	if (PeekFindersLeft(fRadius)) m_Fight.fLastThreat = m_Fight.fLastSeen = m_Fight.fLastTarget = fNow;
 	if (FinderDeathEndsFight(sResult)) return kOk;
 	if (Status eFocus = FocusEndsFight(sResult)) return eFocus;
@@ -6544,6 +6554,13 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 				fLength += FlatDist(vFrom, cmd.move.aPoints[i].vPos);
 				vFrom = cmd.move.aPoints[i].vPos;
 			}
+			if (HogRetreatTooLong(cmd.sId, m_Fight.sRetreatTo, fLength))
+			{
+				m_Fight.mapBadItems[m_Fight.sRetreatTo] = true;
+				m_Fight.bRetreat = false;
+				cmd.move.eState = Mover::kIdle;
+				return kRunning;
+			}
 			const float fLimit = 10.0f + fLength / kRetreatSpeed + (fNow - m_Fight.fRetreatStart);
 			if (fLimit > m_Fight.fRetreatLimit)
 			{
@@ -6626,7 +6643,9 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 	bool bNoLineBack = (nShooters > 0 || bFinderSees) && !hBest && !bFinderTarget && fNow - m_Fight.fLastTarget > (nShooters > 0 ? kNoLineCover : kNoLineFinderCover);
 	// Only the disc destroys a Finder: without it, a Finder that hits sends the player to cover, also while an IC is the target.
 	bool bFinderHits = !HasDisc() && fNow - m_Fight.fLastFinderHit < kNoLineFinderCover;
-	if (fNow >= m_Fight.fCoverUntil && (fHealth < fRetreat || bNoLineBack || bFinderHits || HogWantsCover(cmd.sId)) && (nShooters > 0 || bFinderSees || bFinderHits) && !m_Fight.aCover.empty())
+	if (!m_Fight.bNoCover && fNow >= m_Fight.fCoverUntil && fNow - m_Fight.fCoverUntil > 3.0f && HogWithdraw(cmd.sId, vPos, vPos.y - vDims.y)) StartMove(cmd.move, m_Fight.vCover, 32.0f, Mover::kVolumes, false, true);
+	HogWithdrawEnds(cmd.sId, hBest != LTNULL);
+	if (!m_Fight.bNoCover && fNow >= m_Fight.fCoverUntil && (fHealth < fRetreat || bNoLineBack || bFinderHits || HogWantsCover(cmd.sId)) && (nShooters > 0 || bFinderSees || bFinderHits) && !m_Fight.aCover.empty())
 	{
 		size_t nCover = 0;
 		for (size_t i = 1; i < m_Fight.aCover.size(); ++i)
@@ -7372,11 +7391,7 @@ CTestBot::Status CTestBot::UpdateDefend(Command& cmd, std::string& sResult)
 	// With no energy for a shot, the game takes the weapon out of the hand: the refill comes first.
 	if (nInHand != d.nWeapon && fEnergy >= fCost)
 	{
-		if (fNow - cmd.fStageTime > 2.0f)
-		{
-			g_pPlayerMgr->ChangeWeapon((uint8)d.nWeapon);
-			cmd.fStageTime = fNow;
-		}
+		if (fNow - cmd.fStageTime > 2.0f && ChangeWeaponAfterShot(cmd.sId, d.nWeapon)) cmd.fStageTime = fNow;
 		return kRunning;
 	}
 	// Refill: with no energy for a shot, or with no target and not full. The patch gives while the activate key is down.
