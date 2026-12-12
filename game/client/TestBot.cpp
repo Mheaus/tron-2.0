@@ -2572,6 +2572,15 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		sResult = cmd.sRest;
 		return kOk;
 	}
+	if (v == "crash")
+	{
+		// A test of the crash handler of the test runs (InstallTestRunCrashHandler in the engine).
+		g_pLTClient->CPrint("LTBOT crash test: %s", a.empty() ? "segv" : a[0].c_str());
+		if (!a.empty() && Lower(a[0]) == "abort") abort();
+		volatile int* pNull = LTNULL;
+		*pNull = 1;
+		return kFail;
+	}
 	if (v == "state")
 	{
 		if (!cmd.nRequest) cmd.nRequest = SendRequest("state " + (a.empty() ? std::string("1500") : a[0]));
