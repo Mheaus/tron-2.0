@@ -71,13 +71,13 @@ CTestBot::Status CTestBot::UpdateHop(Command& cmd, std::string& sResult)
 			else if (sKey == "tries" && i + 1 < a.size()) h.nTries = LTMAX(1, atoi(a[++i].c_str()));
 			else
 			{
-				sResult = "unknown option " + a[i] + ": hop <x> <y> <z> [<x> <y> <z>]... [radius <r>] [tries <n>]";
+				sResult = "unknown option " + a[i] + ": jumps <x> <y> <z> [<x> <y> <z>]... [radius <r>] [tries <n>]";
 				return kFail;
 			}
 		}
 		if (h.aPoints.empty())
 		{
-			sResult = "needs a floor point: hop <x> <y> <z> [<x> <y> <z>]... [radius <r>] [tries <n>]";
+			sResult = "needs a floor point: jumps <x> <y> <z> [<x> <y> <z>]... [radius <r>] [tries <n>]";
 			return kFail;
 		}
 		// A rise over the jump of the player never lands: say so before the first jump.
