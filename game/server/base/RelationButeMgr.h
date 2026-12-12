@@ -189,7 +189,13 @@ public:
 	void	CopyTemplate(const char* const, CCollectiveRelationMgr*) const;
 	void	CopyTemplate(const char* const, CObjectRelationMgr*) const;
 
-	typedef std::map<std::string, int> _mapNameToID;
+	// Retail compares the template names without case (_memicmp). RelationData.txt needs it:
+	// the DataWraith object names the relation set "Datawraith".
+	struct NameLess
+	{
+		bool operator()(const std::string& a, const std::string& b) const { return stricmp(a.c_str(), b.c_str()) < 0; }
+	};
+	typedef std::map<std::string, int, NameLess> _mapNameToID;
 	typedef std::vector<RelationUser_Template*> _listRelationUserTemplates;
 	typedef std::vector<DataUser_Template*> _listRelationDataTemplates;
 	typedef std::vector<Collective_Template*> _listCollectiveTemplates;

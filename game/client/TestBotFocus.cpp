@@ -36,6 +36,16 @@ namespace
 		return s;
 	}
 
+	// A rule that ends with '*' is a prefix of the ModelButes name.
+	bool ModelMatches(const std::string& sRule, CCharacterFX* pChar)
+	{
+		if (sRule.empty() || !pChar) return false;
+		const char* szModel = g_pModelButeMgr->GetModelName(pChar->GetModelId());
+		std::string sModel = FocusLower(szModel ? szModel : "");
+		if (sRule[sRule.size() - 1] == '*') return sModel.compare(0, sRule.size() - 1, sRule, 0, sRule.size() - 1) == 0;
+		return sModel == sRule;
+	}
+
 	bool UnhittableState(const std::string& sState)
 	{
 		for (size_t i = 0; i < sizeof(kUnhittableStates) / sizeof(kUnhittableStates[0]); ++i)
@@ -49,11 +59,13 @@ namespace
 void CTestBot::ParseFocusOption(const std::vector<std::string>& a)
 {
 	m_Fight.sOnly.clear();
+	m_Fight.sSkip.clear();
 	m_Fight.fShelfAim = 0.0f;
 	for (size_t i = 0; i + 1 < a.size(); ++i)
 	{
 		if (FocusLower(a[i]) == "only") m_Fight.sOnly = FocusLower(a[i + 1]);
 		if (FocusLower(a[i]) == "shelf") m_Fight.fShelfAim = (float)atof(a[i + 1].c_str());
+		if (FocusLower(a[i]) == "skip") m_Fight.sSkip = FocusLower(a[i + 1]);
 	}
 }
 
@@ -133,10 +145,36 @@ CTestBot::Status CTestBot::FocusEndsFight(std::string& sResult)
 // m05-01: the Seeker under the floor takes no hit, and the defence has no server state to see it.
 bool CTestBot::DefendSkips(CCharacterFX* pChar) const
 {
-	const std::string& s = m_Defend.sSkip;
-	if (s.empty() || !pChar) return false;
-	const char* szModel = g_pModelButeMgr->GetModelName(pChar->GetModelId());
-	std::string sModel = FocusLower(szModel ? szModel : "");
-	if (s[s.size() - 1] == '*') return sModel.compare(0, s.size() - 1, s, 0, s.size() - 1) == 0;
-	return sModel == s;
+	return ModelMatches(m_Defend.sSkip, pChar);
+}
+
+// fight skip <model>: the fight drops the AIs of this model from its enemies: no target, no chase, no stall, and the
+// fight can end while they live. m09-01: two Data Wraiths wait out of sight near the DS2.End pad in HumanChase.
+// The server threat line has no model: the client character nearest to the threat position gives it.
+bool CTestBot::FightSkips(const ThreatInfo& t)
+{
+	if (m_Fight.sSkip.empty()) return false;
+	CCharacterFX* pNearest = LTNULL;
+	float fNearest = 96.0f;
+	CSpecialFXList* pList = g_pGameClientShell->GetSFXMgr()->GetFXList(SFX_CHARACTER_ID);
+	for (int i = 0; pList && i < pList->GetSize(); ++i)
+	{
+		CCharacterFX* pChar = (CCharacterFX*)(*pList)[i];
+		if (!pChar || pChar->m_cs.bIsPlayer || !pChar->GetServerObj()) continue;
+		LTVector vChar;
+		g_pLTClient->GetObjectPos(pChar->GetServerObj(), &vChar);
+		float fDist = vChar.Dist(t.vPos);
+		if (fDist < fNearest)
+		{
+			fNearest = fDist;
+			pNearest = pChar;
+		}
+	}
+	if (!ModelMatches(m_Fight.sSkip, pNearest)) return false;
+	if (!m_Fight.mapLogged["skip " + t.sName])
+	{
+		m_Fight.mapLogged["skip " + t.sName] = true;
+		Log(m_bCurrent ? m_Current.sId : "-", "info", FocusFormat("AI %s is a %s: the fight skips it", t.sName.c_str(), m_Fight.sSkip.c_str()));
+	}
+	return true;
 }

@@ -4172,6 +4172,12 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			sResult = "weapon " + WeaponName(cmd.nValue);
 			return kOk;
 		}
+		// m09-01: the game can drop the change request at the end of a shot.
+		if (cmd.nStage < 3 && fElapsed > 1.5f * cmd.nStage && ChangeWeaponAfterShot(cmd.sId, cmd.nValue))
+		{
+			++cmd.nStage;
+			Log(cmd.sId, "info", "the weapon is not " + WeaponName(cmd.nValue) + " yet: the bot asked for the change again");
+		}
 		if (fElapsed > 5.0f)
 		{
 			sResult = "the weapon did not change to " + WeaponName(cmd.nValue);
@@ -5330,7 +5336,7 @@ void CTestBot::ReadThreats()
 					t.bStuckBlock = Now() - m_Fight.mapStuckBlock[t.sName] > kStuckBlockTime;
 				}
 				else m_Fight.mapStuckBlock.erase(t.sName);
-				if (IsUndying(t)) continue;
+				if (IsUndying(t) || FightSkips(t)) continue;
 				m_Fight.aEnemies.push_back(t);
 				std::string sKey = t.sWeapon + Format(" %.0f %.0f", t.fRangeMin, t.fRangeMax);
 				if (!m_Fight.mapLogged[sKey])
