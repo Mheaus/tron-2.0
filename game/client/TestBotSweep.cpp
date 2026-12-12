@@ -34,6 +34,8 @@ namespace
 	const float kSnipeRelease		= 0.3f;
 	const float kSnipeFollowMoved	= 200.0f;
 	const float kSnipeFollowRadius	= 150.0f;
+	// Retail FinderExplosionAmmo: AreaDamage 300 in a radius of 256. A Finder destroyed nearer kills the player.
+	const float kSnipeBlastKeep		= 320.0f;
 
 	std::string Text(const char* szFormat, ...)
 	{
@@ -783,6 +785,34 @@ CTestBot::Status CTestBot::UpdateSnipe(Command& cmd, std::string& sResult)
 		Log(cmd.sId, "info", Text("%s sees the player: stop the walk at (%.0f %.0f %.0f)", cmd.aArgs[0].c_str(), vPos.x, vPos.y - vDims.y, vPos.z));
 	}
 	if (!s.bKnown) return kRunning;
+	const float fNear = s.vFinder.Dist(vPos);
+	if (s.bSees && fNear < kSnipeBlastKeep)
+	{
+		if (s.bFiring)
+		{
+			s.bFiring = false;
+			ReleaseAll();
+		}
+		if (!s.bBackOff || cmd.move.eState == Mover::kIdle)
+		{
+			LTVector vAway(vPos.x - s.vFinder.x, 0.0f, vPos.z - s.vFinder.z);
+			const float fFlat = vAway.Mag();
+			vAway = fFlat > 1.0f ? vAway / fFlat : LTVector(1.0f, 0.0f, 0.0f);
+			const LTVector vGoal = LTVector(vPos.x, vPos.y - vDims.y, vPos.z) + vAway * (kSnipeBlastKeep - fNear + 80.0f);
+			StartMove(cmd.move, vGoal, 40.0f, Mover::kVolumes, false, true);
+			if (!s.bBackOff) Log(cmd.sId, "info", Text("%s is %.0f away, in its blast radius: walk back to (%.0f %.0f %.0f)", cmd.aArgs[0].c_str(), fNear, vGoal.x, vGoal.y, vGoal.z));
+			s.bBackOff = true;
+		}
+		const Mover::State eBack = UpdateMove(cmd.move);
+		if (eBack == Mover::kFailed || eBack == Mover::kArrived) cmd.move.eState = Mover::kIdle;
+		return kRunning;
+	}
+	if (s.bBackOff)
+	{
+		ReleaseAll();
+		cmd.move.eState = Mover::kIdle;
+		s.bBackOff = false;
+	}
 	AimAt(s.vFinder);
 	// The fire key only while the line is clear both ways: a shot into a wall spends the energy.
 	if (s.bSees)
