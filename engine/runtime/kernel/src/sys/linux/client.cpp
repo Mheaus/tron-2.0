@@ -22,7 +22,11 @@
 #endif
 #ifndef __EMSCRIPTEN__
 #include <execinfo.h>
+#include <cerrno>
+#include <cstring>
+#include <thread>
 #ifdef __APPLE__
+#include <mach/mach.h>
 #include <sys/ucontext.h>
 #else
 #include <ucontext.h>
@@ -399,10 +403,115 @@ static void PrintCrash(int sig, siginfo_t *info, void *context)
 
 #endif
 
+#ifndef __EMSCRIPTEN__
+static void WriteStderr(const char *text)
+{
+    ssize_t written = write(2, text, strlen(text));
+    (void)written;
+}
+
+// A test run (LT_TESTBOT) must not leave a crash report or a system dialog: the handler writes
+// the CRASH line and the stack to the game log, then ends the process without a core.
+static void EndTestRunCrash(int sig, siginfo_t *info, void *)
+{
+    static volatile sig_atomic_t s_bCrashed = 0;
+    if (s_bCrashed)
+        _exit(128 + sig);
+    s_bCrashed = 1;
+    char line[160];
+    snprintf(line, sizeof(line), "CRASH %s (signal %d) at address %p\n", strsignal(sig), sig, info ? info->si_addr : nullptr);
+    WriteStderr(line);
+    void *frames[64];
+    backtrace_symbols_fd(frames, backtrace(frames, 64), 2);
+    _exit(128 + sig);
+}
+
+static bool InstallTestRunCrashHandler()
+{
+    if (!getenv("LT_TESTBOT"))
+        return false;
+#ifdef __APPLE__
+    // Without a task handler, the kernel sends a crash to the host handler (ReportCrash): the signal handlers
+    // below catch it first. Clear the task handlers too, so that no task handler gets the crash.
+    task_set_exception_ports(mach_task_self(), EXC_MASK_BAD_ACCESS | EXC_MASK_BAD_INSTRUCTION | EXC_MASK_ARITHMETIC | EXC_MASK_CRASH,
+                             MACH_PORT_NULL, EXCEPTION_DEFAULT, THREAD_STATE_NONE);
+#else
+    if (getenv("LT_DEBUG_CRASH"))
+        return false;
+#endif
+    // The handler runs on its own stack: a stack overflow must also write the CRASH line.
+    static char s_altStack[1 << 16];
+    stack_t altStack = {};
+    altStack.ss_sp = s_altStack;
+    altStack.ss_size = sizeof(s_altStack);
+    sigaltstack(&altStack, nullptr);
+    void *warmup[1];
+    backtrace(warmup, 1);
+
+    struct sigaction action = {};
+    action.sa_sigaction = EndTestRunCrash;
+    action.sa_flags = SA_SIGINFO | SA_ONSTACK;
+    for (int sig : {SIGSEGV, SIGBUS, SIGFPE, SIGILL, SIGABRT, SIGTRAP})
+        sigaction(sig, &action, nullptr);
+    WriteStderr("LTOWNER test run: crashes go to this log, without a crash report\n");
+    return true;
+}
+
+// A test run must not outlive its owners: the agent and the driver that started it. LT_OWNER_PID
+// lists their PIDs ("123,456"). Without it, the owner is the parent at the start. When one owner
+// is gone, the game quits at once, without a save.
+static void StartOwnerWatchdog()
+{
+    const char *ownerEnv = getenv("LT_OWNER_PID");
+    if (!ownerEnv && !getenv("LT_TESTBOT"))
+        return;
+    std::vector<pid_t> owners;
+    if (ownerEnv)
+    {
+        for (const char *p = ownerEnv; *p;)
+        {
+            char *end = nullptr;
+            const long pid = strtol(p, &end, 10);
+            if (end == p)
+                break;
+            if (pid > 1)
+                owners.push_back(static_cast<pid_t>(pid));
+            p = *end ? end + 1 : end;
+        }
+    }
+    else if (getppid() > 1)
+        owners.push_back(getppid());
+    std::string text = "LTOWNER watch owner pids";
+    for (pid_t pid : owners)
+        text += " " + std::to_string(pid);
+    if (owners.empty())
+        text = std::string("LTOWNER no owner to watch (LT_OWNER_PID ") + (ownerEnv ? ownerEnv : "unset") + ", parent " + std::to_string(getppid()) + ")";
+    WriteStderr((text + "\n").c_str());
+    if (owners.empty())
+        return;
+    std::thread([owners]() {
+        for (;;)
+        {
+            for (pid_t pid : owners)
+            {
+                if (kill(pid, 0) == 0 || errno != ESRCH)
+                    continue;
+                char gone[128];
+                snprintf(gone, sizeof(gone), "LTOWNER owner pid %d is gone: quit\n", static_cast<int>(pid));
+                WriteStderr(gone);
+                _exit(3);
+            }
+            sleep(1);
+        }
+    }).detach();
+}
+#endif
+
 static void InstallCrashHandler()
 {
 #ifndef __EMSCRIPTEN__
-    if (!getenv("LT_DEBUG_CRASH"))
+    StartOwnerWatchdog();
+    if (InstallTestRunCrashHandler() || !getenv("LT_DEBUG_CRASH"))
         return;
     struct sigaction action = {};
     action.sa_sigaction = PrintCrash;
