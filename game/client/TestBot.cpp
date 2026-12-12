@@ -211,6 +211,11 @@ namespace
 		return (double)st.st_mtime;
 	}
 
+	bool IsStartupState(GameState eState)
+	{
+		return eState == GS_UNDEFINED || eState == GS_SPLASHSCREEN || eState == GS_MOVIE || eState == GS_DEMOSCREEN;
+	}
+
 	const char* GameStateName(GameState eState)
 	{
 		switch (eState)
@@ -269,10 +274,12 @@ namespace
 		return pWeaponMgr ? (CClientWeapon*)pWeaponMgr->GetCurrentClientWeapon() : LTNULL;
 	}
 
-	// IsDiscAway is protected: a pointer to member through a derived class reads it.
+	// IsDiscAway and m_bFire are protected: a pointer to member through a derived class reads them.
 	struct DiscState : public CClientWeaponDisc
 	{
 		static bool IsAway(const CClientWeaponDisc* pDisc) { return (pDisc->*(&DiscState::IsDiscAway))(); }
+		// The fire key of the animation came: the weapon sends the throw in its next update.
+		static bool IsLeaving(const CClientWeaponDisc* pDisc) { return pDisc->*(&DiscState::m_bFire); }
 	};
 
 	std::string WeaponName(int nWeapon)
@@ -339,6 +346,7 @@ CTestBot::CTestBot()
 	m_nSafeHealth = 0;
 	m_fGuardRadius = 1500.0f;
 	m_bGuardNoRezzer = false;
+	m_bGuardHold = false;
 	m_sGuardFriendGap.clear();
 	m_nGuardRequest = 0;
 	m_fGuardPoll = m_fGuardQuietUntil = -100.0f;
@@ -561,6 +569,10 @@ void CTestBot::Update()
 		}
 		if (eStatus != kRunning) FinishCommand(eStatus, sResult);
 	}
+	// The disc of a fight throw leaves along the view of this frame. A walk can turn the view after the aim: a walk of
+	// the fight (a retreat, a cover, a chase), or the walk of a holdout or of the next command after the fight ends.
+	CClientWeaponDisc* pDisc = dynamic_cast<CClientWeaponDisc*>(GetCurrentWeapon());
+	if (pDisc && ThrowPending(pDisc) && DiscState::IsLeaving(pDisc) && !m_Fight.bBlockNow) SetView(m_Fight.fThrowYaw, m_Fight.fThrowPitch);
 	if (m_bFireLatched) Hold(COMMAND_ID_FIRING);
 	if (m_bGuardFight || (m_bCurrent && m_Current.sVerb == "fight") || SweepFighting()) GuardFightEdge();
 	UpdateStall();
@@ -742,8 +754,9 @@ void CTestBot::UpdateGuard()
 			m_GuardCmd.aArgs.push_back("minhealth");
 			m_GuardCmd.aArgs.push_back("10");
 			if (m_bGuardNoRezzer) m_GuardCmd.aArgs.push_back("norezzer");
+			if (m_bGuardHold) { m_GuardCmd.aArgs.push_back("noretreat"); m_GuardCmd.aArgs.push_back("nocover"); }
 			if (!m_sGuardFriendGap.empty()) { m_GuardCmd.aArgs.push_back("friendgap"); m_GuardCmd.aArgs.push_back(m_sGuardFriendGap); }
-			m_GuardCmd.sLine = "fight " + m_GuardCmd.aArgs[0] + " nochase minhealth 10" + (m_bGuardNoRezzer ? " norezzer" : "") + (m_sGuardFriendGap.empty() ? "" : " friendgap " + m_sGuardFriendGap);
+			m_GuardCmd.sLine = "fight " + m_GuardCmd.aArgs[0] + " nochase minhealth 10" + (m_bGuardNoRezzer ? " norezzer" : "") + (m_bGuardHold ? " noretreat nocover" : "") + (m_sGuardFriendGap.empty() ? "" : " friendgap " + m_sGuardFriendGap);
 			m_GuardCmd.fStart = Now();
 			m_GuardCmd.fTimeout = 120.0f;
 			m_GuardCmd.fStageTime = m_GuardCmd.fStart;
@@ -2728,9 +2741,10 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		if (!a.empty()) m_bGuard = Lower(a[0]) == "on";
 		if (a.size() >= 2 && IsNumber(a[1])) m_fGuardRadius = (float)atof(a[1].c_str());
 		m_bGuardNoRezzer = std::find(a.begin(), a.end(), std::string("norezzer")) != a.end();
+		m_bGuardHold = std::find(a.begin(), a.end(), std::string("hold")) != a.end();
 		std::vector<std::string>::const_iterator itGap = std::find(a.begin(), a.end(), std::string("friendgap"));
 		m_sGuardFriendGap = itGap != a.end() && itGap + 1 != a.end() ? *(itGap + 1) : std::string();
-		sResult = m_bGuard ? Format("guard on within %.0f%s", m_fGuardRadius, m_bGuardNoRezzer ? ", no rezzer" : "") : std::string("guard off");
+		sResult = m_bGuard ? Format("guard on within %.0f%s%s", m_fGuardRadius, m_bGuardNoRezzer ? ", no rezzer" : "", m_bGuardHold ? ", hold" : "") : std::string("guard off");
 		return kOk;
 	}
 	if (v == "react")
@@ -2757,8 +2771,12 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		return kOk;
 	}
 	if (v == "noitem") return NoItemCommand(a, sResult);
+	if (v == "hogbudget") return HogBudgetCommand(a, sResult);
 	if (v == "aura") return AuraCommand(a, sResult);
 	if (v == "tilewait") return TileWaitCommand(cmd, a, sResult);
+	if (v == "hop") return HopCommand(cmd, a, sResult);
+	if (v == "tilelog") return TileLogCommand(cmd, a, sResult);
+	if (v == "tilegate") return TileGateCommand(cmd, a, sResult);
 	if (v == "reserve")
 	{
 		// reserve auto: two shots of the costliest energy weapon of the player, with its subroutines now.
@@ -4157,8 +4175,8 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 				return kFail;
 			}
 			cmd.nValue = nFound;
+			if ((!pCurrent || pCurrent->GetWeaponId() != nFound) && !ChangeWeaponAfterShot(cmd.sId, nFound)) return kRunning;
 			cmd.nStage = 1;
-			if (!pCurrent || pCurrent->GetWeaponId() != nFound) g_pPlayerMgr->ChangeWeapon((uint8)nFound);
 		}
 		if (pCurrent && pCurrent->GetWeaponId() == cmd.nValue && fElapsed > 0.2f)
 		{
@@ -4190,7 +4208,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			{
 				for (int i = 0; i < g_pWeaponMgr->GetNumWeapons(); ++i)
 				{
-					if (g_pPlayerStats->HaveWeapon((uint8)i) && Lower(WeaponName(i)) == "disc") g_pPlayerMgr->ChangeWeapon((uint8)i);
+					if (g_pPlayerStats->HaveWeapon((uint8)i) && Lower(WeaponName(i)) == "disc" && !ChangeWeaponAfterShot(cmd.sId, i)) return kRunning;
 				}
 			}
 			cmd.nStage = 1;
@@ -4204,16 +4222,24 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			if (bAt && fElapsed < 0.1f) return kRunning;
 		}
 		float fHold = 0.15f;
+		bool bHoldGiven = false;
 		for (size_t i = 0; i < a.size(); ++i)
 		{
-			if (IsNumber(a[i]) && (i == 0 || Lower(a[i - 1]) != "at")) fHold = (float)atof(a[i].c_str());
+			if (IsNumber(a[i]) && (i == 0 || Lower(a[i - 1]) != "at"))
+			{
+				fHold = (float)atof(a[i].c_str());
+				bHoldGiven = true;
+			}
 		}
 		if (cmd.nStage <= 1)
 		{
 			cmd.nStage = 2;
 			cmd.fStageTime = fNow;
 		}
-		if (fNow - cmd.fStageTime < fHold)
+		// A disc throw lets the key go at the fire key (see ThrowPending), unless the script gives the hold time.
+		CClientWeaponDisc* pThrown = bHoldGiven ? LTNULL : dynamic_cast<CClientWeaponDisc*>(GetCurrentWeapon());
+		bool bHold = pThrown ? fNow - cmd.fStageTime < kPressMax && !DiscState::IsAway(pThrown) && !DiscState::IsLeaving(pThrown) : fNow - cmd.fStageTime < fHold;
+		if (bHold)
 		{
 			Hold(COMMAND_ID_FIRING);
 			return kRunning;
@@ -4516,6 +4542,8 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			sResult = Format("still at (%.0f %.0f %.0f)", vPos.x, vPos.y - vDims.y, vPos.z);
 			return fNow - cmd.fStageTime >= fStill ? kOk : kRunning;
 		}
+		if (sKind == "phase") return WaitForPhase(cmd, a, sResult);
+		if (sKind == "meet") return WaitForMeet(cmd, a, sResult);
 		if (sKind == "floor" && a.size() >= 4)
 		{
 			// A platform that the level moves comes to a point, for example a slider at the end of its way.
@@ -4619,6 +4647,17 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 	}
 	if (v == "load" || v == "quickload" || v == "reset")
 	{
+		// At start, the splash screen and the movies come before the main menu. The main menu sets up the single
+		// player server (CScreenMain::OnFocus): a load before it starts no server and fails. A player can load only from a menu.
+		if (cmd.nStage == 0 && v != "reset" && IsStartupState(g_pInterfaceMgr->GetGameState()))
+		{
+			if (!cmd.bStartupWait)
+			{
+				cmd.bStartupWait = true;
+				Log(cmd.sId, "info", Format("the game shows its start (%s): the %s waits for the main menu", GameStateName(g_pInterfaceMgr->GetGameState()), v.c_str()));
+			}
+			return kRunning;
+		}
 		// A message box pauses the game and takes each key, so a player answers it before a load can start.
 		// A box left open stays over the post-load screen of the new world and takes the key of the bot.
 		if (cmd.nStage == 0 && g_pInterfaceMgr->IsMessageBoxVisible())
@@ -5119,7 +5158,7 @@ std::string CTestBot::DownloadCostText(const Command& cmd) const
 
 CTestBot::Command::Command()
 	: fStart(0.0f), fTimeout(0.0f), nStage(0), fStageTime(0.0f), nRequest(0), hTarget(LTNULL), hPress(LTNULL), vTarget(0.0f, 0.0f, 0.0f),
-	  vDims(0.0f, 0.0f, 0.0f), vAim(0.0f, 0.0f, 0.0f), vStand(0.0f, 0.0f, 0.0f), nTries(0), nPresses(0), bTarget(false), fValue(0.0f),
+	  vDims(0.0f, 0.0f, 0.0f), vAim(0.0f, 0.0f, 0.0f), vStand(0.0f, 0.0f, 0.0f), nTries(0), nPresses(0), bTarget(false), bStartupWait(false), fValue(0.0f),
 	  fReal(0.0), nValue(0), nChosenSlot(-1), nChooseAgain(0), nUseHealth(-1), nUseEnergy(-1), nUseLast(0), fRiseTime(0.0f), bTransferSeen(false), nMsgSeen(0),
 	  nPose(-2), nApproach(0), fPoseBest(0.0f), fPoseBestTime(0.0f), nAimFlips(0), bAimOn(false), bLiveAim(false), nAimAgain(0),
 	  nPoseChecked(-1), nPoseCheckFrames(0), fPoseCheckMs(0.0), fPoseCheckMaxMs(0.0)
@@ -5647,12 +5686,14 @@ void CTestBot::ParseFinderFightOptions(const std::vector<std::string>& a)
 	m_Fight.fWindow = 0.0f;
 	m_Fight.sNeeds.clear();
 	m_Fight.bNoRetreat = false;
+	m_Fight.bNoCover = false;
 	m_Fight.fRetreatFloor = 0.4f;
 	m_Fight.fFriendGap = 0.0f;
 	for (size_t i = 0; i < a.size(); ++i)
 	{
 		if (Lower(a[i]) == "stillfinders") m_Fight.bStillFinders = true;
 		if (Lower(a[i]) == "noretreat") m_Fight.bNoRetreat = true;
+		if (Lower(a[i]) == "nocover") m_Fight.bNoCover = true;
 		if (Lower(a[i]) == "retreat" && i + 1 < a.size()) m_Fight.fRetreatFloor = (float)atof(a[i + 1].c_str()) * 0.01f;
 		if (Lower(a[i]) == "friendgap" && i + 1 < a.size()) m_Fight.fFriendGap = (float)atof(a[i + 1].c_str());
 		if (Lower(a[i]) == "peekreach" && i + 1 < a.size()) m_Fight.fPeekReach = (float)atof(a[i + 1].c_str());
@@ -5739,6 +5780,10 @@ bool CTestBot::FinderHitRecently(const std::string& sName)
 	return it != m_Fight.mapFinderHit.end() && Now() - it->second < 2.0f;
 }
 
+// A throw with the fire key down makes a disc that follows the view until the key goes up (retail hold-to-fire).
+// Its first steer step (CDisc::SteerToward, retail 0x1003c001) turns it by TurnRate times the frame time: 3 degrees
+// at 12 fps, a body hit in place of a head hit at 1400. With the key up at the throw, the disc flies straight along
+// the view at any frame rate (retail click-to-fire). The weapon reads the key in the frame after the fire key.
 bool CTestBot::ThrowPending(CClientWeaponDisc* pDisc)
 {
 	return m_Fight.fPressTime >= 0.0f && Now() - m_Fight.fPressTime < kPressMax && !DiscState::IsAway(pDisc);
@@ -5755,9 +5800,9 @@ CTestBot::Status CTestBot::UpdateFight(Command& cmd, std::string& sResult)
 	if (eStatus == kRunning && m_Fight.bBlockNow) AimAt(m_Fight.vBlockAt);
 	// The pre-fire animation starts only after the block or the last post-fire animation ends (up to 0.4 s), and it
 	// throws only if the fire key is still down at its end (CClientWeaponDisc::PlayFireAnimation). The defend key
-	// stops it. So a press holds the fire key until the disc leaves the hand.
+	// stops it. So a press holds the fire key until the fire key of the animation, and lets it go before the throw.
 	CClientWeaponDisc* pDisc = dynamic_cast<CClientWeaponDisc*>(GetCurrentWeapon());
-	if (eStatus == kRunning && pDisc && ThrowPending(pDisc) && !m_Fight.bBlockNow)
+	if (eStatus == kRunning && pDisc && ThrowPending(pDisc) && !DiscState::IsLeaving(pDisc) && !m_Fight.bBlockNow)
 	{
 		m_abHeld[COMMAND_ID_FIRING] = true;
 		m_abHeld[COMMAND_ID_DEFEND] = false;
@@ -5903,6 +5948,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		m_Fight.nLastHealthPoints = g_pPlayerStats->GetHealth();
 		m_Fight.fPressTime = -1.0f;
 		m_Fight.fApproachUntil = -100.0f;
+		m_Fight.fThrowYaw = m_Fight.fThrowPitch = 0.0f;
 		m_Fight.bWeaponsLogged = false;
 		m_Fight.nSwitchTo = -1;
 		m_Fight.bShieldWeapon = false;
@@ -6280,11 +6326,11 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 	bool bForFinder = fFinderNeedsDisc >= 0.0f && nShieldWant < 0;
 	if (nShieldWant >= 0)
 	{
-		if (pWeapon && pWeapon->GetWeaponId() != nShieldWant && !bSwitching && fNow - m_Fight.fLastSwitch > 1.5f && (!pDisc || bDiscReady))
+		if (pWeapon && pWeapon->GetWeaponId() != nShieldWant && !bSwitching && fNow - m_Fight.fLastSwitch > 1.5f && (!pDisc || bDiscReady)
+			&& ChangeWeaponAfterShot(cmd.sId, nShieldWant))
 		{
 			m_Fight.fLastSwitch = fNow;
 			m_Fight.nSwitchTo = nShieldWant;
-			g_pPlayerMgr->ChangeWeapon((uint8)nShieldWant);
 			Log(cmd.sId, "info", Format("weapon %s, energy %u, reserve %.0f (shield rule)", WeaponName(nShieldWant).c_str(), g_pPlayerStats->GetEnergy(), m_fEnergyReserve));
 		}
 	}
@@ -6292,11 +6338,10 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 	{
 		int nWant = bForFinder ? ChooseWeapon(fFinderNeedsDisc, false) : -1;
 		if (nWant < 0 && hBest) nWant = ChooseWeapon(vEye.Dist(vBestAim), ShooterRecently(pBestThreat));
-		if (nWant >= 0 && pWeapon && pWeapon->GetWeaponId() != nWant)
+		if (nWant >= 0 && pWeapon && pWeapon->GetWeaponId() != nWant && ChangeWeaponAfterShot(cmd.sId, nWant))
 		{
 			m_Fight.fLastSwitch = fNow;
 			m_Fight.nSwitchTo = nWant;
-			g_pPlayerMgr->ChangeWeapon((uint8)nWant);
 			Log(cmd.sId, "info", Format("weapon %s, energy %u, reserve %.0f", WeaponName(nWant).c_str(), g_pPlayerStats->GetEnergy(), m_fEnergyReserve));
 		}
 	}
@@ -6318,7 +6363,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 	// A fight without chase (the guard) ends when nothing can shoot the player: a hidden AI on the server does not keep it.
 	bool bFinderSees = false;
 	for (size_t i = 0; i < m_Fight.aFinders.size(); ++i) bFinderSees = bFinderSees || ((m_Fight.aFinders[i].bSees || FinderHitRecently(m_Fight.aFinders[i].sName)) && m_Fight.aFinders[i].fHealth > 0.0f && m_Fight.aFinders[i].vPos.Dist(vPos) < fRadius);
-	if (nShooters > 0 || hBest || bFinderSees || fNow - m_Fight.fStartTime < kGuardQuiet) m_Fight.fLastThreat = fNow;
+	if (nShooters > 0 || hBest || bFinderSees || fNow - m_Fight.fStartTime < kGuardQuiet || HogWithdrawHolds()) m_Fight.fLastThreat = fNow;
 	if (PeekFindersLeft(fRadius)) m_Fight.fLastThreat = m_Fight.fLastSeen = m_Fight.fLastTarget = fNow;
 	if (FinderDeathEndsFight(sResult)) return kOk;
 	if (Status eFocus = FocusEndsFight(sResult)) return eFocus;
@@ -6538,6 +6583,13 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 				fLength += FlatDist(vFrom, cmd.move.aPoints[i].vPos);
 				vFrom = cmd.move.aPoints[i].vPos;
 			}
+			if (HogRetreatTooLong(cmd.sId, m_Fight.sRetreatTo, fLength))
+			{
+				m_Fight.mapBadItems[m_Fight.sRetreatTo] = true;
+				m_Fight.bRetreat = false;
+				cmd.move.eState = Mover::kIdle;
+				return kRunning;
+			}
 			const float fLimit = 10.0f + fLength / kRetreatSpeed + (fNow - m_Fight.fRetreatStart);
 			if (fLimit > m_Fight.fRetreatLimit)
 			{
@@ -6620,7 +6672,9 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 	bool bNoLineBack = (nShooters > 0 || bFinderSees) && !hBest && !bFinderTarget && fNow - m_Fight.fLastTarget > (nShooters > 0 ? kNoLineCover : kNoLineFinderCover);
 	// Only the disc destroys a Finder: without it, a Finder that hits sends the player to cover, also while an IC is the target.
 	bool bFinderHits = !HasDisc() && fNow - m_Fight.fLastFinderHit < kNoLineFinderCover;
-	if (fNow >= m_Fight.fCoverUntil && (fHealth < fRetreat || bNoLineBack || bFinderHits || HogWantsCover(cmd.sId)) && (nShooters > 0 || bFinderSees || bFinderHits) && !m_Fight.aCover.empty())
+	if (!m_Fight.bNoCover && fNow >= m_Fight.fCoverUntil && fNow - m_Fight.fCoverUntil > 3.0f && HogWithdraw(cmd.sId, vPos, vPos.y - vDims.y)) StartMove(cmd.move, m_Fight.vCover, 32.0f, Mover::kVolumes, false, true);
+	HogWithdrawEnds(cmd.sId, hBest != LTNULL);
+	if (!m_Fight.bNoCover && fNow >= m_Fight.fCoverUntil && (fHealth < fRetreat || bNoLineBack || bFinderHits || HogWantsCover(cmd.sId)) && (nShooters > 0 || bFinderSees || bFinderHits) && !m_Fight.aCover.empty())
 	{
 		size_t nCover = 0;
 		for (size_t i = 1; i < m_Fight.aCover.size(); ++i)
@@ -6790,7 +6844,13 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 				}
 			}
 		}
-		AimAt(vBestAim);
+		// The weapon writes the throw after the move of the next frame: aim from the eye of that time. At 12 fps a strafe
+		// moves the eye 25 units in one frame, enough to hit an arm in place of the head.
+		LTVector vAimFrom = vEye;
+		if (pDisc && (bThrowNow || ThrowPending(pDisc))) vAimFrom += g_pPlayerMgr->GetMoveMgr()->GetVelocity() * g_pLTClient->GetFrameTime();
+		SetView(Yaw(vBestAim - vAimFrom), Pitch(vBestAim - vAimFrom));
+		m_Fight.fThrowYaw = m_fYaw;
+		m_Fight.fThrowPitch = m_fPitch;
 		// An AI shuffles aside when the player faces it within 18 degrees (CAIBrain::CharacterIsAimingAtMe, every
 		// DodgeVectorCheckTime). Between two throws, the view stays off the target; it turns to the target for the throw.
 		bool bReleasing = pDisc && fNow - m_Fight.fLastShot < 1.0f && !DiscState::IsAway(pDisc);
@@ -6914,7 +6974,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 			if (pDisc)
 			{
 				// A disc flies at each press. Between two throws, the disc in the hand blocks the shots of the enemies.
-				if (fNow - m_Fight.fLastShot < 0.2f) Hold(COMMAND_ID_FIRING);
+				if (fNow - m_Fight.fLastShot < 0.2f) { if (ThrowPending(pDisc) && !DiscState::IsLeaving(pDisc)) Hold(COMMAND_ID_FIRING); }
 				else if (bThrowNow)
 				{
 					m_Fight.fLastShot = fNow;
@@ -7360,11 +7420,7 @@ CTestBot::Status CTestBot::UpdateDefend(Command& cmd, std::string& sResult)
 	// With no energy for a shot, the game takes the weapon out of the hand: the refill comes first.
 	if (nInHand != d.nWeapon && fEnergy >= fCost)
 	{
-		if (fNow - cmd.fStageTime > 2.0f)
-		{
-			g_pPlayerMgr->ChangeWeapon((uint8)d.nWeapon);
-			cmd.fStageTime = fNow;
-		}
+		if (fNow - cmd.fStageTime > 2.0f && ChangeWeaponAfterShot(cmd.sId, d.nWeapon)) cmd.fStageTime = fNow;
 		return kRunning;
 	}
 	// Refill: with no energy for a shot, or with no target and not full. The patch gives while the activate key is down.
