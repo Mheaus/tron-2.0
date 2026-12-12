@@ -94,14 +94,43 @@ const say = (line) => {
 };
 scenarioLog.forEach(say);
 
+// The game watches its owners and quits when one of them is gone (LT_OWNER_PID): this driver, and the
+// nearest "claude" ancestor, so that a game that an agent started in the background ends with the agent.
+// With --keep the game outlives the driver: then only the agent, else the shell of the driver.
+function findAgent() {
+  for (let pid = process.ppid, n = 0; pid > 1 && n < 64; n++) {
+    const r = spawnSync("ps", ["-o", "ppid=,comm=", "-p", String(pid)], { encoding: "utf8" });
+    const m = (r.stdout ?? "").trim().match(/^(\d+)\s+(.*)$/);
+    if (!m) break;
+    if (basename(m[2]) === "claude") return pid;
+    pid = Number(m[1]);
+  }
+  // A driver that an agent started with nohup loses its ancestors when the shell of the agent ends.
+  const pid = Number(process.env.CLAUDE_PID);
+  if (pid > 1) {
+    const r = spawnSync("ps", ["-o", "comm=", "-p", String(pid)], { encoding: "utf8" });
+    if (basename((r.stdout ?? "").trim()) === "claude") return pid;
+  }
+  return 0;
+}
+function ownerPids() {
+  if (process.env.LT_OWNER_PID) return process.env.LT_OWNER_PID;
+  const agent = findAgent();
+  const owners = opts.keep ? [agent || process.ppid] : [process.pid, agent];
+  return owners.filter((pid) => pid > 1).join(",");
+}
+
 let game = null;
 let exited = false;
+let container = null;
 if (!opts.attach) {
   for (const f of [cmdFile, botLog, cmdFile + ".reading"]) rmSync(f, { force: true });
   const env = {
     ...process.env,
     ALSOFT_DRIVERS: process.env.ALSOFT_DRIVERS === "wave" ? "wave" : "null", LT_NO_RAISE: "1", LT_CONSOLE_STDERR: "1", LT_TESTBOT: cmdFile,
   };
+  if (!DOCKER_BUILD) env.LT_OWNER_PID = ownerPids();
+  else if (!opts.keep) env.LT_STDIN_OWNER = "1";
   const args = ["-rez", "GameDLL.rez", "-rez", "Gamep3.rez", "-rez", "Gamep4.rez", "-rez", "gamep5.rez", "-rez", "gamep6.rez",
     "+TimeScale", opts.timescale, "+DisableMovies", "1"];
   if (opts.rez) args.splice(10, 0, "-rez", resolve(opts.rez));
@@ -111,34 +140,58 @@ if (!opts.attach) {
   if (DOCKER_BUILD) {
     const image = opts.docker === "amd64" ? "lithtech-tron-build" : "lithtech-tron-build:arm64";
     const gameDir = process.env.TRON_GAME_DIR ?? join(process.env.HOME, "games", "tron2");
-    const names = new Set(["LT_TESTBOT", "LT_NO_RAISE", "LT_CONSOLE_STDERR", ...Object.keys(env).filter((k) => k.startsWith("LT_"))]);
+    // The PIDs of the host do not exist in the container. There, tron-bot.sh stops the game when the standard input
+    // of the container closes: docker run -i closes it when this driver ends, even after a SIGKILL.
+    const names = new Set(["LT_TESTBOT", "LT_NO_RAISE", "LT_CONSOLE_STDERR", ...Object.keys(env).filter((k) => k.startsWith("LT_") && k !== "LT_OWNER_PID")]);
+    container = `testbot-${process.pid}-${NAME}`.replace(/[^a-zA-Z0-9_.-]/g, "_");
     exe = "docker";
-    exeArgs = ["run", "--rm", "--init", "--platform", `linux/${opts.docker}`, ...[...names].flatMap((k) => ["-e", k]),
+    exeArgs = ["run", "--rm", "-i", "--init", "--name", container, "--label", `lt.testbot.owner=${ownerPids()}`,
+      "--platform", `linux/${opts.docker}`, ...[...names].flatMap((k) => ["-e", k]),
       "-v", `${REPO}:${REPO}`, "-v", `${REPO}:/src`, "-v", `${gameDir}:/game:ro`, image,
       "/src/platform/linux/tron-bot.sh", `/src/${DOCKER_BUILD}/rundir`];
   }
-  game = spawn(exe, [...exeArgs, ...args], { cwd: DOCKER_BUILD ? REPO : RUN, env, stdio: ["ignore", logFd, logFd] });
+  game = spawn(exe, [...exeArgs, ...args], { cwd: DOCKER_BUILD ? REPO : RUN, env, stdio: [env.LT_STDIN_OWNER ? "pipe" : "ignore", logFd, logFd] });
   closeSync(logFd);
-  say(`game pid ${game.pid}, run dir ${DOCKER_BUILD ? `${DOCKER_BUILD}/rundir (Docker)` : RUN}, logs ${OUT}`);
+  say(`game pid ${game.pid}, run dir ${DOCKER_BUILD ? `${DOCKER_BUILD}/rundir (Docker ${container})` : RUN}, logs ${OUT}, owners ${DOCKER_BUILD ? (env.LT_STDIN_OWNER ? "the input of the container" : "none (--keep)") : env.LT_OWNER_PID}`);
   game.on("exit", (code, signal) => {
     exited = true;
     say(`game exit ${code ?? signal}`);
   });
 }
-const stop = () => {
-  if (game && !exited) {
-    game.kill("SIGTERM");
-    setTimeout(() => { if (!exited) game.kill("SIGKILL"); }, 3000).unref();
-  }
+const sleep = (s) => new Promise((r) => setTimeout(r, s * 1000));
+const killContainer = () => {
+  if (container) spawnSync("docker", ["rm", "-f", container], { stdio: "ignore" });
 };
-for (const signal of ["SIGINT", "SIGTERM"]) {
-  process.on(signal, () => {
-    stop();
+// Stops the game and waits for its end: SIGTERM, then SIGKILL after 3 s.
+async function stop() {
+  if (!game || exited) return;
+  game.kill("SIGTERM");
+  for (let i = 0; i < 30 && !exited; i++) await sleep(0.1);
+  if (exited) return;
+  say("the game did not stop in 3 s after SIGTERM: SIGKILL");
+  game.kill("SIGKILL");
+  killContainer();
+  for (let i = 0; i < 20 && !exited; i++) await sleep(0.1);
+}
+let stopping = false;
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
+  process.on(signal, async () => {
+    if (stopping) return;
+    stopping = true;
+    say(`${signal}: stop the game`);
+    await stop();
     process.exit(1);
   });
 }
+// The last chance, for example after an uncaught error: a game that the driver started does not outlive it.
+process.on("exit", () => {
+  if (!game || exited || opts.keep) return;
+  try {
+    game.kill("SIGKILL");
+  } catch {}
+  killContainer();
+});
 
-const sleep = (s) => new Promise((r) => setTimeout(r, s * 1000));
 const bitCount = (n) => { let c = 0; for (; n; n &= n - 1) c++; return c; };
 // Reads the new lines of a growing file.
 function tail(path, fromEnd = false) {
@@ -377,7 +430,14 @@ for (let n = 0; n < lines.length && !failed; n++) {
   if (result[1] === "fail") failedSinceGrab = true;
   if (result[1] === "fail" && !optional) failed = true;
 }
+if (!opts.keep) await stop();
+// A crash of the game (the crash handler of the test runs) and the end of an owner, from the game log.
+const gameText = existsSync(gameLog) ? readFileSync(gameLog, "latin1").split("\n") : [];
+const crash = gameText.findIndex((l) => /^CRASH /.test(l));
+if (crash >= 0) {
+  failed = true;
+  for (const l of gameText.slice(crash, crash + 16)) say(`game: ${l}`);
+}
+for (const l of gameText.filter((l) => /^LTOWNER .*gone/.test(l))) say(`game: ${l}`);
 say(failed ? "RESULT fail" : "RESULT ok");
-if (!opts.keep) stop();
-await sleep(0.5);
 process.exit(failed ? 1 : 0);

@@ -16,4 +16,14 @@ export DXVK_LOG_LEVEL=${DXVK_LOG_LEVEL:-warn}
 Xvfb :99 -screen 0 1024x768x24 >/dev/null 2>&1 &
 sleep 2
 cd "$rundir"
-exec ./Lithtech "$@"
+# With LT_STDIN_OWNER=1, the driver holds the standard input open (docker run -i). When the driver ends,
+# even by SIGKILL, the input closes and the game stops: the PIDs of the host do not exist here.
+if [ "${LT_STDIN_OWNER:-}" = 1 ]; then
+  game=$
+  exec 3<&0
+  ( cat <&3 >/dev/null
+    echo "LTOWNER the input of the container closed: stop the game" >&2
+    kill -TERM "$game" 2>/dev/null; sleep 3; kill -KILL "$game" 2>/dev/null ) &
+  exec 3<&-
+fi
+exec ./Lithtech "$@" </dev/null
