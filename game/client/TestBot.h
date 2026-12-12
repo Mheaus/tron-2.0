@@ -844,11 +844,12 @@ class CTestBot
 		// sweep <x> <y> <z> <radius> (TestBotSweep.cpp): kill each hostile AI of an area, room by room, and refill the
 		// health and the energy between the fights. tally: the kills and removals of the server count.
 		Status	UpdateSweep(Command& cmd, std::string& sResult);
+		void	StartSweepLine(const std::string& sId, const std::string& sLine, float fTimeout);
 		Status	UpdateTallyCommand(Command& cmd, std::string& sResult);
 		bool	SweepFighting() const;
 		struct Sweep
 		{
-			enum Sub { kNone, kFight, kUse, kWalk };
+			enum Sub { kNone, kFight, kUse, kWalk, kRoute };
 			LTVector	vCenter = LTVector(0.0f, 0.0f, 0.0f);
 			float		fRadius = 1500.0f;
 			float		fHeight = 600.0f;		// an AI farther up or down from the centre is not in the area
@@ -873,6 +874,12 @@ class CTestBot
 			bool		bHunting = false;	// after the lure time: walks to the ICs that do not come, until a Finder hit
 			uint32		nPollHealth = 0;
 			bool		bSubItems = false;	// the use sub command goes to a core dump with items
+			std::string	sRouteItem;		// route: an energy item that only a chain of jumps reaches
+			std::vector<LTVector>	aRoute;	// the floor start, then each block up to the top
+			std::vector<std::string>	aRouteLines;
+			size_t		nRouteLine = 0;
+			int			nRouteFails = 0;
+			int			nRoutes = 0;
 			std::string	sHitBy;		// the last IC that took health from the player
 			int			nFinderHits = 0;
 			int			nUselessFights = 0;

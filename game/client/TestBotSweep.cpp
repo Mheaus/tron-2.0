@@ -22,6 +22,7 @@ namespace
 	const float kSweepWalkRadius	= 350.0f;
 	const float kSweepWalkTime		= 30.0f;
 	const float kSweepUseTime		= 40.0f;
+	const float kSweepRouteLegTime	= 60.0f;
 	const int	kSweepWalkFails		= 3;		// then the AI is not reachable for this sweep
 	const int	kSweepEmptyFights	= 3;		// fights in a row that end at once: walk to the AI instead
 	const float kSweepUselessFight	= 8.0f;
@@ -48,6 +49,13 @@ namespace
 	{
 		float dx = a.x - b.x, dz = a.z - b.z;
 		return sqrtf(dx * dx + dz * dz);
+	}
+
+	bool IsNumberText(const std::string& s)
+	{
+		char* pEnd = LTNULL;
+		strtod(s.c_str(), &pEnd);
+		return !s.empty() && pEnd && *pEnd == 0;
 	}
 
 	std::string LowerText(std::string s)
@@ -142,6 +150,21 @@ CTestBot::Status CTestBot::UpdateSweep(Command& cmd, std::string& sResult)
 			else if (sKey == "noitem" && bValue) w.setSkipItems.insert(LowerText(a[++i]));
 			else if (sKey == "lure" && bValue) w.fLure = (float)atof(a[++i].c_str());
 			else if (sKey == "reach" && bValue) w.fReach = (float)atof(a[++i].c_str());
+			else if (sKey == "route" && bValue)
+			{
+				w.sRouteItem = a[++i];
+				while (i + 3 < a.size() && IsNumberText(a[i + 1]))
+				{
+					w.aRoute.push_back(LTVector((float)atof(a[i + 1].c_str()), (float)atof(a[i + 2].c_str()), (float)atof(a[i + 3].c_str())));
+					i += 3;
+				}
+				if (w.aRoute.size() < 2)
+				{
+					sResult = "route needs an item and two points or more: route <item> <x> <y> <z> <x> <y> <z>...";
+					return kFail;
+				}
+				w.setSkipItems.insert(LowerText(w.sRouteItem));
+			}
 			else if (sKey == "anchor" && i + 3 < a.size())
 			{
 				w.vAnchor = LTVector((float)atof(a[i + 1].c_str()), (float)atof(a[i + 2].c_str()), (float)atof(a[i + 3].c_str()));
@@ -288,7 +311,7 @@ CTestBot::Status CTestBot::UpdateSweep(Command& cmd, std::string& sResult)
 			w.bToAnchor = w.bAnchor;
 			w.nUselessFights++;
 		}
-		if (eSub == kRunning && (w.bFinderHit || w.bToAnchor) && w.bAnchor && w.eSub != Sweep::kUse && !(w.eSub == Sweep::kWalk && w.sSubTarget == "anchor"))
+		if (eSub == kRunning && (w.bFinderHit || w.bToAnchor) && w.bAnchor && w.eSub != Sweep::kUse && w.eSub != Sweep::kRoute && !(w.eSub == Sweep::kWalk && w.sSubTarget == "anchor"))
 		{
 			LTVector vAt, vAtDims;
 			GetPlayerPos(vAt, vAtDims);
@@ -305,6 +328,17 @@ CTestBot::Status CTestBot::UpdateSweep(Command& cmd, std::string& sResult)
 		}
 		ReleaseAll();
 		Log(w.sub.sId, eSub == kOk ? "ok" : "fail", sSub);
+		if (w.eSub == Sweep::kRoute && eSub == kOk && ++w.nRouteLine < w.aRouteLines.size())
+		{
+			StartSweepLine(cmd.sId + Text("r%d.%u", w.nRoutes, (unsigned)w.nRouteLine), w.aRouteLines[w.nRouteLine], kSweepRouteLegTime);
+			return kRunning;
+		}
+		if (w.eSub == Sweep::kRoute && eSub != kOk)
+		{
+			w.nRouteFails++;
+			Log(cmd.sId, "info", Text("sweep: the route to %s failed on line %u (%d fails)", w.sRouteItem.c_str(), (unsigned)w.nRouteLine + 1, w.nRouteFails));
+		}
+		if (w.eSub == Sweep::kRoute) w.fNoRefillUntil = fNow + kSweepRefillPause;
 		if (w.eSub == Sweep::kFight)
 		{
 			if (eSub == kFail && sSub.compare(0, 10, "low health") == 0) w.bForceHealth = true;
@@ -496,6 +530,33 @@ CTestBot::Status CTestBot::UpdateSweep(Command& cmd, std::string& sResult)
 		w.fQuietSince = -1.0f;
 		Log(w.sub.sId, "start", w.sub.sLine + Text(" (sweep: %s at %.0f%s)", e.sName.c_str(), e.fDist, bHitter ? " hits the player" : e.bShoot ? " can shoot the player" : ", in view"));
 		sResult = "fight, " + sSummary;
+		return kRunning;
+	}
+	// The route: the only energy item without end can need a chain of jumps (m02-02: PatchRoutine10 on the decks).
+	const bool bRoute = !w.sRouteItem.empty() && w.nRouteFails < kSweepWalkFails && bNeedEnergy && !w.bForceHealth && (!pShooter || !bArmed) &&
+		(!pItem || (pItem->fEnergy >= 0.0f && pItem->fEnergy < 10.0f)) && (fNow >= w.fNoRefillUntil || !bArmed);
+	if (bRoute)
+	{
+		const std::vector<LTVector>& p = w.aRoute;
+		std::string sUp = "jumps", sDown = "jumps";
+		for (size_t i = 1; i < p.size(); ++i) sUp += Text(" %.0f %.0f %.0f", p[i].x, p[i].y, p[i].z);
+		for (size_t i = p.size() - 1; i-- > 0;) sDown += Text(" %.0f %.0f %.0f", p[i].x, p[i].y, p[i].z);
+		const LTVector& vTop = p.back();
+		w.aRouteLines.clear();
+		w.aRouteLines.push_back(Text("goto %.0f %.0f %.0f 20", p[0].x, p[0].y, p[0].z));
+		w.aRouteLines.push_back(sUp);
+		w.aRouteLines.push_back("goto " + w.sRouteItem + " 60");
+		w.aRouteLines.push_back("use " + w.sRouteItem);
+		w.aRouteLines.push_back(Text("goto %.0f %.0f %.0f 30", vTop.x, vTop.y, vTop.z));
+		w.aRouteLines.push_back(sDown);
+		w.nRouteLine = 0;
+		w.nRoutes++;
+		w.eSub = Sweep::kRoute;
+		w.sSubTarget = w.sRouteItem;
+		w.nUses++;
+		Log(cmd.sId, "info", Text("sweep: energy %.0f %%%s: the route up to %s", fEnergyPart * 100.0f, bArmed ? "" : (", unarmed: " + sArmed).c_str(), w.sRouteItem.c_str()));
+		StartSweepLine(cmd.sId + Text("r%d.0", w.nRoutes), w.aRouteLines[0], kSweepRouteLegTime);
+		sResult = "route, " + sSummary;
 		return kRunning;
 	}
 	if (pItem)
@@ -764,4 +825,23 @@ void CTestBot::MarkNoWeapons()
 		const WEAPON* pWeapon = g_pWeaponMgr->GetWeapon(i);
 		if (pWeapon && pWeapon->szName && m_setNoWeapons.count(LowerText(pWeapon->szName))) m_Fight.mapBadWeapons[i] = true;
 	}
+}
+
+void CTestBot::StartSweepLine(const std::string& sId, const std::string& sLine, float fTimeout)
+{
+	Sweep& w = m_Sweep;
+	w.sub = Command();
+	w.sub.sId = sId;
+	std::istringstream in(sLine);
+	in >> w.sub.sVerb;
+	std::string sArg;
+	while (in >> sArg) w.sub.aArgs.push_back(sArg);
+	w.sub.sLine = sLine;
+	uint32 nLastActionTotal = m_nLastActionTotal;
+	size_t nLastStartMsgs = m_nLastStartMsgs;
+	StartCommand(w.sub);
+	m_nLastActionTotal = nLastActionTotal;
+	m_nLastStartMsgs = nLastStartMsgs;
+	w.sub.fTimeout = fTimeout;
+	Log(sId, "start", sLine + " (sweep route)");
 }
