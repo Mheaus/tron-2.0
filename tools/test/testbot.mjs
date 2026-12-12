@@ -245,6 +245,8 @@ let vars = [];
 let lastFailed = false;
 let failedSinceGrab = false;
 let failed = false;
+// The time of the first reply that saw a dead player, until a load: a script that does not load within 20 s fails.
+let deadSince = 0;
 // Sends one bot command and waits for its result. Null if the game stopped or did not answer.
 async function runBot(id, line) {
   const t = ((Date.now() - start) / 1000).toFixed(1);
@@ -273,6 +275,8 @@ async function runBot(id, line) {
   }
   lastResult = result[2];
   lastFailed = result[1] === "fail";
+  if (lastFailed && /the player (is dead|died)/.test(lastResult) && !deadSince) deadSince = Date.now();
+  if (/^load /.test(line)) deadSince = 0;
   say(`[${((Date.now() - start) / 1000).toFixed(1)}] ${id} ${line} -> ${result[1]} ${result[2]}`);
   return result;
 }
@@ -300,7 +304,12 @@ function keepSetting(line) {
 let checkpoints = [];
 let retries = 0;
 for (let n = 0; n < lines.length; n++) {
+  if (!failed && deadSince && Date.now() - deadSince > 20000) {
+    say(`[${((Date.now() - start) / 1000).toFixed(1)}] the player is dead for 20 s with no load`);
+    failed = true;
+  }
   if (failed) {
+    deadSince = 0;
     while (checkpoints.length && checkpoints[checkpoints.length - 1].tries <= 0) checkpoints.pop();
     const cp = checkpoints[checkpoints.length - 1];
     if (!cp || exited) break;
@@ -324,6 +333,7 @@ for (let n = 0; n < lines.length; n++) {
       n--;
       continue;
     }
+    deadSince = 0;
     settings = new Map(cp.settings);
     let k = 0;
     for (const l of settings.values()) await runBot(`r${retries}s${k++}`, l);
