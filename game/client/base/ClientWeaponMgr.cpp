@@ -101,6 +101,9 @@ CClientWeaponMgr::~CClientWeaponMgr()
 
 bool CClientWeaponMgr::Init()
 {
+	// A second Init must not leak the weapons of the first one.
+	Term();
+
 	// loop vars
 	int i;
 	int nCommandId;
