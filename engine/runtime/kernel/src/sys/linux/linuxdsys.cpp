@@ -102,10 +102,19 @@ namespace
 }
 
 // Writes the text of dResult into pMsg. The arguments in marker must match the format of the code.
+// For LT_OK, the first argument is a printf format for the other arguments, and the text goes to stdout as info.
 LTRESULT dsi_SetupMessage(char *pMsg, int maxMsgLen, LTRESULT dResult, va_list marker)
 {
     if (!pMsg || maxMsgLen <= 0)
         return LT_ERROR;
+
+    if (dResult == LT_OK)
+    {
+        const char *pInfoFormat = va_arg(marker, const char *);
+        vsnprintf(pMsg, maxMsgLen, pInfoFormat ? pInfoFormat : "", marker);
+        std::cout << "Info  : " << pMsg << '\n';
+        return LT_OK;
+    }
 
     LTRESULT resultCode = dResult & ~(ERROR_DISCONNECT | ERROR_SHUTDOWN);
     const char *pFormat = nullptr;
