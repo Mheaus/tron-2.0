@@ -4137,6 +4137,11 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			const AMMO* pAmmo = pCurrent ? g_pWeaponMgr->GetAmmo(pCurrent->GetAmmoId()) : LTNULL;
 			sResult = "current " + (pCurrent ? WeaponName(pCurrent->GetWeaponId()) : std::string("none")) + " ammo " +
 				(pAmmo && pAmmo->szName ? pAmmo->szName : "none");
+			if (pAmmo)
+				sResult += Format(" count %u", g_pPlayerStats->GetAmmoCount((uint8)pAmmo->nId));
+			const AMMO* pDiscAmmo = g_pWeaponMgr->GetAmmo("DiscEnergy");
+			if (pDiscAmmo && pDiscAmmo != pAmmo)
+				sResult += Format(", DiscEnergy count %u", g_pPlayerStats->GetAmmoCount((uint8)pDiscAmmo->nId));
 			CWeaponChooser* pChooser = g_pInterfaceMgr->GetWeaponChooser();
 			if (pChooser && pChooser->IsOpen())
 				sResult += " chooser " + WeaponName(pChooser->GetCurrentSelection());
