@@ -94,6 +94,8 @@ namespace
 	const float kLandReach			= 48.0f;	// a jump that lands this near its point, at its height or over it, reaches it
 	const float kLedgeMax			= 200.0f;	// a dry run that ends under its point by more than a step and less than this ends at a ledge
 	const float kPushDist			= 160.0f;	// the player this far from the line of the leg, on the ground, left the plan
+	const float kTeleportStep		= 400.0f;	// a move this long in one frame is a teleport
+	const float kTeleportSpeed		= 10000.0f;	// a move this fast (over 120 units) is a teleport too: a lure moves the player at about 24000, a fall at 3700 at most
 	const float kDropSlow			= 40.0f;	// the walk does not run with a drop this near
 	const float kTurnSlow			= 96.0f;	// and a turn this near
 	const float kPerceptLogEvery	= 60.0f;	// game seconds between two perception log lines
@@ -1998,13 +2000,16 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 	// A teleport (a data stream pad, a level script) ends the walk. At the goal, it is the arrival.
 	LTVector vLast = move.vLast;
 	move.vLast = vPos;
-	if (vLast.Dist(vPos) > 400.0f && FlatDist(vLast, move.vGoal) < LTMAX(move.fRadius, 100.0f) + 60.0f)
+	// The step test alone depends on the frame time: at TimeScale 1 a lure frame moves the player about 390, at TimeScale 2 about 780.
+	const float fFrameStep = vLast.Dist(vPos);
+	const bool bTeleport = fFrameStep > kTeleportStep || (fFrameStep > 120.0f && fFrameStep > kTeleportSpeed * g_pGameClientShell->GetFrameTime());
+	if (bTeleport && FlatDist(vLast, move.vGoal) < LTMAX(move.fRadius, 100.0f) + 60.0f)
 	{
 		move.sNote = Format("teleported to (%.0f %.0f %.0f)", vPos.x, fFeet, vPos.z);
 		move.eState = Mover::kArrived;
 		return move.eState;
 	}
-	if (vLast.Dist(vPos) > 400.0f)
+	if (bTeleport)
 	{
 		move.sNote = Format("teleported from (%.0f %.0f %.0f) to (%.0f %.0f %.0f)", vLast.x, vLast.y, vLast.z, vPos.x, fFeet, vPos.z);
 		move.eState = Mover::kFailed;
