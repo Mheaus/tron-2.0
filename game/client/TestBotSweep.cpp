@@ -31,6 +31,8 @@ namespace
 	const uint32 kSweepKeepDumpHealth	= 40;
 	const float kSnipePress			= 0.4f;
 	const float kSnipeRelease		= 0.3f;
+	const float kSnipeFollowMoved	= 200.0f;
+	const float kSnipeFollowRadius	= 150.0f;
 
 	std::string Text(const char* szFormat, ...)
 	{
@@ -620,9 +622,11 @@ CTestBot::Status CTestBot::UpdateSnipe(Command& cmd, std::string& sResult)
 				s.bWalk = true;
 				i += 3;
 			}
+			else if (LowerText(cmd.aArgs[i]) == "follow")
+				s.bFollow = s.bWalk = true;
 			else
 			{
-				sResult = "unknown option " + cmd.aArgs[i] + ": snipe <finder> [walk <x> <y> <z>]";
+				sResult = "unknown option " + cmd.aArgs[i] + ": snipe <finder> [walk <x> <y> <z> | follow]";
 				return kFail;
 			}
 		}
@@ -674,6 +678,29 @@ CTestBot::Status CTestBot::UpdateSnipe(Command& cmd, std::string& sResult)
 	GetPlayerPos(vPos, vDims);
 	sResult = Text("%d bursts, %s at %.0f, %s", s.nBursts, cmd.aArgs[0].c_str(), s.bKnown ? s.vFinder.Dist(vPos) : -1.0f, s.bSees ? "it sees the player" : "it does not see the player");
 	// walk: the player walks to the point until the Finder sees it, then stops and fires: a walk under its fire only adds hits.
+	// follow: no fixed point and no wait for a patrol. The goal moves with the Finder, and the walk plans again when the
+	// Finder is far from the last goal.
+	if (s.bFollow && !s.bSees)
+	{
+		if (!s.bKnown) return kRunning;
+		const LTVector vUnder(s.vFinder.x, vPos.y - vDims.y, s.vFinder.z);
+		const float fFlat = sqrtf((vUnder.x - s.vWalk.x) * (vUnder.x - s.vWalk.x) + (vUnder.z - s.vWalk.z) * (vUnder.z - s.vWalk.z));
+		if (cmd.move.eState == Mover::kIdle || fFlat > kSnipeFollowMoved)
+		{
+			s.vWalk = vUnder;
+			s.bWalk = true;
+			StartMove(cmd.move, s.vWalk, kSnipeFollowRadius, Mover::kVolumes, false, true);
+		}
+		const Mover::State eMove = UpdateMove(cmd.move);
+		if (eMove == Mover::kFailed)
+		{
+			ReleaseAll();
+			sResult = Text("the walk to %s at (%.0f %.0f %.0f) failed before it saw the player", cmd.aArgs[0].c_str(), s.vWalk.x, s.vWalk.y, s.vWalk.z);
+			return kFail;
+		}
+		if (eMove == Mover::kArrived) ReleaseAll();
+		return kRunning;
+	}
 	if (s.bWalk && !s.bSees)
 	{
 		if (cmd.move.eState == Mover::kIdle) StartMove(cmd.move, s.vWalk, 40.0f, Mover::kVolumes, false, true);
@@ -687,10 +714,11 @@ CTestBot::Status CTestBot::UpdateSnipe(Command& cmd, std::string& sResult)
 		if (eMove != Mover::kArrived) return kRunning;
 		s.bWalk = false;
 	}
-	if (s.bWalk && cmd.move.eState != Mover::kIdle)
+	if (s.bWalk && (cmd.move.eState != Mover::kIdle || s.bFollow))
 	{
 		ReleaseAll();
 		cmd.move.eState = Mover::kIdle;
+		if (s.bFollow) s.bWalk = false;
 		Log(cmd.sId, "info", Text("%s sees the player: stop the walk at (%.0f %.0f %.0f)", cmd.aArgs[0].c_str(), vPos.x, vPos.y - vDims.y, vPos.z));
 	}
 	if (!s.bKnown) return kRunning;
