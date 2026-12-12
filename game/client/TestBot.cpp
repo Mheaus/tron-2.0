@@ -137,6 +137,9 @@ namespace
 	const float kGuardHurtRadius	= 5000.0f;	// the guard looks this far for the AI that hurt the player
 	const float kNoLineCover		= 4.0f;		// an enemy that can shoot the player this long without a line of fire back: take cover
 	const float kNoLineFinderCover	= 1.5f;		// the same for a Finder that hits the player
+	const float kFinderMoving		= 20.0f;		// a Finder faster than this moves on its path
+	const float kFinderStill		= 0.5f;		// a Finder counts as still only this long after its last move
+	const float kRetreatStraight	= 400.0f;	// a retreat item this near on the same floor gets a straight walk when the planner fails
 	const char* const kWeaponClassNames[] = { "none", "disc: block", "area: no block, keep moving", "hitscan: break the line of sight", "melee: keep away", "projectile: dodge" };
 
 	std::string Format(const char* szFormat, ...)
@@ -448,6 +451,7 @@ void CTestBot::Update()
 	{
 		std::string sResult;
 		UpdatePopup();
+		UpdateDuplicateDialog();
 		UpdateOutrun();
 		UpdateSafeSpot();
 		if (!m_bReactRetreat) UpdateGuard();
@@ -506,7 +510,7 @@ void CTestBot::Update()
 					eStatus = kOk;
 					sResult = "guard fight: " + sFight;
 				}
-				else
+				else if (!StartDumpDetour())
 				{
 					RestartWalk(m_GuardCmd.fStart);
 				}
@@ -547,6 +551,10 @@ void CTestBot::Update()
 				m_bNoteDetour = false;
 				RestartWalk(m_NoteCmd.fStart);
 			}
+		}
+		else if (m_bDumpDetour)
+		{
+			UpdateDumpDetour();
 		}
 		else if (m_bAlarmDetour)
 		{
@@ -2121,6 +2129,7 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 			return move.eState;
 		}
 		Log(m_bCurrent ? m_Current.sId : "-", "info", "an obstacle on the leg, no grid path: " + move.sNote);
+		if (!bLegLast && PlanGridToNearGoal(move)) return move.eState;
 	}
 	const TestBotNav::PathPoint& point = move.aPoints[move.nNext];
 	const LTVector& w = point.vPos;
@@ -2779,6 +2788,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		if (!a.empty()) m_bGuard = Lower(a[0]) == "on";
 		if (a.size() >= 2 && IsNumber(a[1])) m_fGuardRadius = (float)atof(a[1].c_str());
 		m_bGuardNoRezzer = std::find(a.begin(), a.end(), std::string("norezzer")) != a.end();
+		m_bGuardDumps = std::find(a.begin(), a.end(), std::string("dumps")) != a.end();
 		m_bGuardHold = std::find(a.begin(), a.end(), std::string("hold")) != a.end();
 		std::vector<std::string>::const_iterator itGap = std::find(a.begin(), a.end(), std::string("friendgap"));
 		m_sGuardFriendGap = itGap != a.end() && itGap + 1 != a.end() ? *(itGap + 1) : std::string();
@@ -3697,6 +3707,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			UpdatePoseAim(cmd);
 			return kRunning;
 		}
+		if (cmd.nStage == 1 && cmd.nPose == -1 && UnreachableObject(cmd, sResult)) return kFail;
 		float fRange = 90.0f;
 		if (cmd.nStage == 1)
 		{
@@ -4047,7 +4058,9 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			}
 			if (nSlot < 0)
 			{
-				if (cmd.nChosenSlot >= 0 && IsNumber(sItem) && atoi(sItem.c_str()) == cmd.nChosenSlot + 1)
+				// A slot leaves the window after its download. A named item was in a slot at the first activation of
+				// this command, so its absence now is the download (c15: "download P4 submask" failed after a guard fight).
+				if (cmd.nChosenSlot >= 0 && (!IsNumber(sItem) || atoi(sItem.c_str()) == cmd.nChosenSlot + 1))
 				{
 					sResult = Format("downloaded slot %d from %s before a guard fight", cmd.nChosenSlot + 1, cmd.sTarget.c_str());
 					g_pDecision->Choose(MAX_DECISION_CHOICES);
@@ -5506,6 +5519,8 @@ void CTestBot::ReadThreats()
 					{
 						fi.vVel = (fi.vPos - itLast->second.first) / (Now() - itLast->second.second);
 					}
+					// The first report of a fight gives no speed: count the Finder as moving until a second report.
+					if (fi.vVel.Mag() > kFinderMoving || itLast == m_Fight.mapFinderLast.end()) m_Fight.mapFinderMoved[fi.sName] = Now();
 					m_Fight.mapFinderLast[fi.sName] = std::make_pair(fi.vPos, Now());
 					if (nFields >= 9) NoteFinderDeaths(fi.sName, nDeaths);
 					m_Fight.aFinders.push_back(fi);
@@ -5526,7 +5541,7 @@ void CTestBot::ReadThreats()
 					m_Fight.mapDamageBy[szName] += m_Fight.fPendingDamage;
 					m_Fight.mapLastHitBy[szName] = Now();
 					m_Fight.mapDamageByWeapon[sWeapon] += m_Fight.fPendingDamage;
-					for (size_t f = 0; f < m_Fight.aFinders.size(); ++f) if (m_Fight.aFinders[f].sName == szName) m_Fight.fLastFinderHit = m_Fight.mapFinderHit[szName] = Now();
+					for (size_t f = 0; f < m_Fight.aFinders.size(); ++f) if (m_Fight.aFinders[f].sName == szName) { m_Fight.fLastFinderHit = m_Fight.mapFinderHit[szName] = Now(); NoteFinderBurstHit(szName); }
 					Log(m_bCurrent ? m_Current.sId : "-", "info", Format("%.0f health lost to %s (%s)", m_Fight.fPendingDamage, szName, sWeapon.c_str()));
 					m_Fight.fPendingDamage = 0.0f;
 				}
@@ -5680,6 +5695,7 @@ void CTestBot::UpdatePeek(Command& cmd)
 		if (fi.fHealth <= 0.0f) continue;
 		// The sight test of the server can miss a Finder that hits from the edge of its range (m03-01, bfin05 through glass).
 		if (FinderHitRecently(fi.sName) && !DiscReachesFinder(fi)) pWatcher = &fi;
+		if (FinderBursts(fi.sName)) pWatcher = &fi;
 		if (!fi.bWatches) continue;
 		if (fi.vPos.Dist(m_Fight.vPeekFrom) > kPeekKillReach || !DiscReachesFinder(fi)) pWatcher = &fi;
 	}
@@ -5865,6 +5881,15 @@ bool CTestBot::FinderHitRecently(const std::string& sName)
 {
 	std::map<std::string, float>::const_iterator it = m_Fight.mapFinderHit.find(sName);
 	return it != m_Fight.mapFinderHit.end() && Now() - it->second < 2.0f;
+}
+
+bool CTestBot::FinderMovesOnPath(const Finder& fi) const
+{
+	// One report can repeat the last position while the Finder still moves: m03-01 r17 threw 0.4 s after "it moves at 142",
+	// and two discs flew past bfin04.
+	if (fi.vVel.Mag() > kFinderMoving) return true;
+	std::map<std::string, float>::const_iterator it = m_Fight.mapFinderMoved.find(fi.sName);
+	return it != m_Fight.mapFinderMoved.end() && Now() - it->second < kFinderStill;
 }
 
 // A throw with the fire key down makes a disc that follows the view until the key goes up (retail hold-to-fire).
@@ -6353,7 +6378,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 			m_Fight.sFinderAim = fi.sName;
 			break;
 		}
-		if (fi.vVel.Mag() > 20.0f && !FinderHitRecently(fi.sName))
+		if (FinderMovesOnPath(fi) && !FinderHitRecently(fi.sName))
 		{
 			if (!m_Fight.mapLogged["moves " + fi.sName])
 			{
@@ -6734,7 +6759,10 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 			Mover::State eMove = UpdateMove(cmd.move);
 			if (eMove == Mover::kFailed || eMove == Mover::kArrived) {
 				m_Fight.nRetreatFails++;
-				StartMove(cmd.move, vItem, 48.0f, Mover::kVolumes, false, false);
+				// m03-01 r17: the planner found no path to PatchRoutine04, 176 away on the same floor (the start is off the AI volumes).
+				bool bStraight = FlatDist(vPos, vItem) < kRetreatStraight && fabsf(vItem.y - vPos.y) < 120.0f;
+				if (bStraight) Log(cmd.sId, "info", Format("no walk path to %s at %.0f: walk straight to it", m_Fight.sRetreatTo.c_str(), FlatDist(vPos, vItem)));
+				StartMove(cmd.move, vItem, 48.0f, bStraight ? Mover::kStraight : Mover::kVolumes, false, false);
 			}
 		}
 		if (bDiscReady && !bBlock && (bDiscThreat || m_bClassic)) Hold(COMMAND_ID_DEFEND);
@@ -8654,9 +8682,30 @@ void CTestBot::PlanPoses(Command& cmd)
 	Log(cmd.sId, "info", Format("activation pose 1 of %u:", (unsigned)cmd.aPoses.size()) + PoseText(cmd) + "; " + sNote);
 }
 
+bool CTestBot::UnreachableObject(const Command& cmd, std::string& sResult) const
+{
+	// m04-02 t97d: every pose of EndlessEnergy01 (2738 away) had no walk path; the walk at the object went straight
+	// off a ledge (a fall of 760). With "reachable" (refill), a far object that no pose can reach is not a walk target.
+	// Without it, the walk at the object stays: m04-03 reaches Health01 this way (campaign-b2: "without a pose, approach 2").
+	bool bReachable = false;
+	for (size_t i = 0; i < cmd.aArgs.size(); ++i) bReachable = bReachable || Lower(cmd.aArgs[i]) == "reachable";
+	if (!bReachable) return false;
+	const float kFarObject = 600.0f;
+	const int kNoPathPoses = 2;	// more pose walks only move the player about (t88a: onto a ledge, then a fall)
+	if (cmd.nNoPathPoses < kNoPathPoses || cmd.nNoPathPoses < (int)cmd.aTriedPoses.size()) return false;
+	LTVector vPos, vDims;
+	GetPlayerPos(vPos, vDims);
+	float fFlat = FlatDist(vPos, cmd.vTarget);
+	if (fFlat < kFarObject) return false;
+	sResult = Format("no walk path to any of %u activation poses, and the object is %.0f away: no straight walk at it",
+		(unsigned)cmd.aTriedPoses.size(), fFlat);
+	return true;
+}
+
 void CTestBot::NextPose(Command& cmd, const std::string& sWhy, bool bApproached)
 {
 	Log(cmd.sId, "info", Format(bApproached ? "pose %d fails: " : "pose %d skipped before the approach: ", cmd.nPose + 1) + sWhy);
+	if (sWhy.compare(0, 12, "no walk path") == 0) cmd.nNoPathPoses++;
 	cmd.aTriedPoses.push_back(cmd.aPoses[cmd.nPose].vFeet);
 	cmd.move = Mover();
 	cmd.nStage = 1;
@@ -8664,8 +8713,9 @@ void CTestBot::NextPose(Command& cmd, const std::string& sWhy, bool bApproached)
 	cmd.nAimFlips = 0;
 	cmd.nAimAgain = 0;
 	cmd.bAimOn = false;
+	std::string sUnused;
 	const size_t kMaxPoses = 6;
-	if (cmd.aTriedPoses.size() < kMaxPoses)
+	if (cmd.aTriedPoses.size() < kMaxPoses && !UnreachableObject(cmd, sUnused))
 	{
 		for (size_t i = (size_t)cmd.nPose + 1; i < cmd.aPoses.size(); ++i)
 		{

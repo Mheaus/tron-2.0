@@ -142,6 +142,7 @@ class CTestBot
 			int			nValue;
 			int			nChosenSlot;	// the slot that a download chose, or -1. A guard fight does not reset it.
 			int			nChooseAgain;	// download: the presses of the slot after the first one
+			int			nNoPathPoses = 0;	// use: the activation poses that failed with no walk path
 			std::string	sSkipped;	// use: the items of a window that the bot did not take, for the result
 			std::vector<int>	aSlotPSets;	// download: the permission set of each bin slot on the server (0: another item)
 			int			nUseHealth;	// use: the health and the energy before the activation, for the result
@@ -411,6 +412,9 @@ class CTestBot
 			std::map<std::string, float>	mapStuckBlock;
 			std::map<std::string, std::pair<LTVector, float> >	mapFinderLast;	// the last position of each Finder, and its time
 			std::map<std::string, float>	mapFinderHit;	// the time of the last hit of each Finder on the player
+			std::map<std::string, float>	mapFinderMoved;	// the time of the last report of each Finder that moved on its path
+			std::map<std::string, std::pair<int, float> >	mapFinderBurst;	// the hits of each Finder in its last burst, and the time of the first one
+			std::map<std::string, float>	mapFinderBurstLast;	// the time of the last hit of each burst
 		};
 		FightData	m_Fight;
 		// defend: the state of the defence of a point (UpdateDefend).
@@ -511,6 +515,7 @@ class CTestBot
 		void	PlanPoses(Command& cmd);
 		void	NextPose(Command& cmd, const std::string& sWhy, bool bApproached = true);
 		void	UpdatePoseWalk(Command& cmd);
+		bool	UnreachableObject(const Command& cmd, std::string& sResult) const;
 		bool	UpdatePoseCheck(Command& cmd);
 		// Finds an aim point with an activation ray from the live eye, when the eye is not at the pose eye.
 		bool	AimFromLiveEye(Command& cmd);
@@ -539,6 +544,9 @@ class CTestBot
 		int		FindFloorRetreatItem(const LTVector& vPos);
 		bool	ThrowPending(class CClientWeaponDisc* pDisc);
 		bool	FinderHitRecently(const std::string& sName);
+		bool	FinderMovesOnPath(const Finder& fi) const;
+		void	NoteFinderBurstHit(const std::string& sName);
+		bool	FinderBursts(const std::string& sName) const;
 		bool	FinderTurnedAway(const Finder& fi, const LTVector& vEye, LTVector& vLeadAim);
 		void	UpdatePeek(Command& cmd);
 		void	ParseFinderFightOptions(const std::vector<std::string>& a);
@@ -741,6 +749,11 @@ class CTestBot
 		std::string	m_sGuardFriendGap;	// "guard on <radius> friendgap <units>": the friend margin of the guard fights (m10-02: mp02 near the first fight)
 		bool		m_bGuardHold;	// "guard on <radius> hold": the guard fights take noretreat and nocover
 		bool		m_bGuardNoRezzer;	// "guard on <radius> norezzer": the guard fights go to no security rezzer
+		bool		m_bGuardDumps = false;	// "guard on <radius> dumps": after a guard fight with hits, take the core dumps with items that the player lacks
+		bool		m_bDumpDetour = false;
+		bool		m_bDumpUse = false;		// the detour walks to a core dump (else it waits for the object list)
+		float		m_fDumpPaused = 0.0f;	// the start of the guard fight before the detour
+		Command		m_DumpCmd;
 		uint32		m_nGuardRequest;
 		float		m_fGuardPoll;
 		float		m_fGuardQuietUntil;
@@ -766,6 +779,9 @@ class CTestBot
 		// alarms on (the default): a walk stops near a security rezzer that the player can disable, and a use disables it.
 		void	UpdateAlarms();
 		Status	UpdateAlarmDetour(std::string& sResult);
+		// guard on <radius> dumps (TestBotDumpDetour.cpp).
+		bool	StartDumpDetour();
+		void	UpdateDumpDetour();
 		void	EndAlarmDetour();
 		Status	SetAlarms(const std::vector<std::string>& aArgs, std::string& sResult);
 		void	LogAlarm(const std::string& sRezzer, const std::string& sState, const std::string& sText);
@@ -788,6 +804,8 @@ class CTestBot
 		// cinematics off (the default): the bot presses Space, as a player does, while a Camera that can skip is on.
 		void	UpdateCinematic();
 		void	UpdatePopup();
+		void	UpdateDuplicateDialog();
+		float		m_fDuplicateSince = -1.0f;
 		bool		m_bSkipCinematics;
 		uint32		m_nCameraRequest;
 		float		m_fCameraPoll;
@@ -1069,6 +1087,7 @@ class CTestBot
 		// The log prefix of a grid plan for one leg. On an AI volume path it is a fallback: it counts it.
 		std::string	LegFallback(Mover& move, const std::string& sWhy);
 		bool	PlanGrid(Mover& move, const LTVector& vGoal, bool bFloorGoal, std::vector<TestBotNav::PathPoint>& aPath);
+		bool	PlanGridToNearGoal(Mover& move);
 		Mover::State	UpdateMove(Mover& move);
 		Mover::State	UpdateMoveStep(Mover& move);
 		// Asks the server for the damage volumes now and then, and gives the answer to TestBotNav. True after an answer.
