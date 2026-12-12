@@ -93,6 +93,9 @@ bool CTestBot::RecoverDisc(const std::string& sId, CClientWeapon* pWeapon, bool 
 		if (w && !strcmp(w->szName, "Disc") && g_pPlayerStats->HaveWeapon((uint8)i)) nDisc = i;
 	}
 	if (nDisc < 0) return false;
+	// A change to the disc that already failed in this fight is not tried again. In m02-02 the player owns the disc
+	// before PickupDisc makes it available: each try held back the normal weapon choice (38 s with NoWeapon, no hit).
+	if (m_Fight.mapBadWeapons.count(nDisc) && m_Fight.mapBadWeapons[nDisc]) return false;
 	CClientWeaponMgr* pMgr = g_pPlayerMgr->GetClientWeaponMgr();
 	Log(sId, "info", Text("%s in the hand, energy %u: change to the disc (available %d, selectable %d, can change %d)",
 		pWeapon ? NameOfWeapon(pWeapon->GetWeaponId()).c_str() : "no weapon", g_pPlayerStats->GetEnergy(),
