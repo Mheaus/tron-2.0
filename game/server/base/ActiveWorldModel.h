@@ -101,6 +101,11 @@ class ActiveWorldModel : public WorldModel
 		virtual ~ActiveWorldModel( );
 
 		uint8	GetPermissionSets( ) const { return m_byPSets; }
+		LTFLOAT	GetMoveAge( ) const { return m_fCurTm; }
+		LTFLOAT	GetPowerOnTime( ) const { return m_fPowerOnTime; }
+		LTFLOAT	GetPowerOffTime( ) const { return m_fPowerOffTime; }
+		const LTVector& GetOffPos( ) const { return m_vOffPos; }
+		const LTVector& GetOnPos( ) const { return m_vOnPos; }
 
 
 	protected: // Members...

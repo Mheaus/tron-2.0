@@ -354,20 +354,19 @@ bool CMissionMgr::StartGameFromSaveSlot( int nSlot )
 
 bool CMissionMgr::FinishStartGameFromSaveSlot( )
 {
-	bool bOk = true;
 	m_eStartGameState = eStartGameStarted;
 
-	// Make sure we have a server started.
-	bOk = bOk && g_pClientMultiplayerMgr->StartClientServer( );
+	const char *pszFailed = NULL;
+	if( !g_pClientMultiplayerMgr->StartClientServer( ))
+		pszFailed = "StartClientServer";
+	else if( !SendStartGameMessage( ))
+		pszFailed = "SendStartGameMessage";
+	else if( !g_pClientSaveLoadMgr->LoadGameSlot( m_nSaveSlot ) )
+		pszFailed = "LoadGameSlot";
 
-	// Send the start game message.
-	bOk = bOk && SendStartGameMessage( );
-
-	// Do the load.
-	bOk = bOk && g_pClientSaveLoadMgr->LoadGameSlot( m_nSaveSlot );
-
-	if( !bOk )
+	if( pszFailed )
 	{
+		g_pLTClient->CPrint( "FinishStartGameFromSaveSlot: %s failed. The load stops.", pszFailed );
 		g_pInterfaceMgr->LoadFailed( );
 		return false;
 	}
@@ -424,19 +423,17 @@ bool CMissionMgr::FinishStartGameFromReload( )
 {
 	m_eStartGameState = eStartGameStarted;
 
-	bool bOk = true;
+	const char *pszFailed = NULL;
+	if( !g_pClientMultiplayerMgr->StartClientServer( ))
+		pszFailed = "StartClientServer";
+	else if( !SendStartGameMessage( ))
+		pszFailed = "SendStartGameMessage";
+	else if( !g_pClientSaveLoadMgr->ReloadLevel( ) )
+		pszFailed = "ReloadLevel";
 
-	// Make sure we have a server started.
-	bOk = bOk && g_pClientMultiplayerMgr->StartClientServer( );
-
-	// Send the start game message.
-	bOk = bOk && SendStartGameMessage( );
-
-	// Do the load.
-	bOk = bOk && g_pClientSaveLoadMgr->ReloadLevel( );
-
-	if( !bOk )
+	if( pszFailed )
 	{
+		g_pLTClient->CPrint( "FinishStartGameFromReload: %s failed. The load stops.", pszFailed );
 		g_pInterfaceMgr->LoadFailed( );
 		return false;
 	}
@@ -497,19 +494,17 @@ bool CMissionMgr::FinishStartGameFromContinue( )
 {
 	m_eStartGameState = eStartGameStarted;
 
-	bool bOk = true;
+	const char *pszFailed = NULL;
+	if( !g_pClientMultiplayerMgr->StartClientServer( ))
+		pszFailed = "StartClientServer";
+	else if( !SendStartGameMessage( ))
+		pszFailed = "SendStartGameMessage";
+	else if( !g_pClientSaveLoadMgr->ContinueGame( ) )
+		pszFailed = "ContinueGame";
 
-	// Make sure we have a server started.
-	bOk = bOk && g_pClientMultiplayerMgr->StartClientServer( );
-
-	// Send the start game message.
-	bOk = bOk && SendStartGameMessage( );
-
-	// Do the load.
-	bOk = bOk && g_pClientSaveLoadMgr->ContinueGame( );
-
-	if( !bOk )
+	if( pszFailed )
 	{
+		g_pLTClient->CPrint( "FinishStartGameFromContinue: %s failed. The load stops.", pszFailed );
 		g_pInterfaceMgr->LoadFailed( );
 		return false;
 	}
