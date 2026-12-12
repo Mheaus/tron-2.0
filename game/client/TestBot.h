@@ -947,6 +947,7 @@ class CTestBot
 			LTVector	vWalk = LTVector(0.0f, 0.0f, 0.0f);
 			bool		bWalk = false;
 			bool		bFollow = false;	// follow: the walk goes to the floor under the live position of the Finder
+			bool		bBackOff = false;	// the player walks out of the blast radius of the Finder
 			uint32		nThreats = 0;
 			float		fPoll = -100.0f;
 		};
