@@ -433,6 +433,7 @@ void CTestBot::Update()
 	m_bSetView = false;
 	UpdateCinematic();
 	UpdatePostload();
+	UpdateTileLogBackground();
 
 	if (!m_bCurrent && !m_Queue.empty())
 	{

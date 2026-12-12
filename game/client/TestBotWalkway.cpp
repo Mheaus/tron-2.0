@@ -148,6 +148,7 @@ CTestBot::Status CTestBot::TileLogCommand(Command& cmd, const std::vector<std::s
 		{
 			if (a[i] == "targets") { nPart = 1; continue; }
 			if (a[i] == "floor") { nPart = 2; continue; }
+			if (a[i] == "bg") { w.bBackground = true; continue; }
 			if (nPart == 2 && i + 1 < a.size())
 			{
 				w.aFloor.push_back(LTVector((float)atof(a[i].c_str()), 0.0f, (float)atof(a[i + 1].c_str())));
@@ -161,6 +162,12 @@ CTestBot::Status CTestBot::TileLogCommand(Command& cmd, const std::vector<std::s
 		w.anVisible.assign(w.aNames.size(), -1);
 		w.ahObject.assign(w.aNames.size(), (HOBJECT)LTNULL);
 		cmd.nStage = 1;
+		if (w.bBackground)
+		{
+			w.sId = cmd.sId;
+			sResult = WalkwayFormat("tilelog in the background for %s s", a[0].c_str());
+			return kOk;
+		}
 	}
 	bool bAllSeen = true;
 	std::string sTargets;
@@ -230,6 +237,18 @@ CTestBot::Status CTestBot::TileLogCommand(Command& cmd, const std::vector<std::s
 		return kOk;
 	}
 	return kRunning;
+}
+
+void CTestBot::UpdateTileLogBackground()
+{
+	if (!m_TileLog.bBackground) return;
+	Command cmd;
+	cmd.sId = m_TileLog.sId;
+	cmd.nStage = 1;
+	std::string sResult;
+	if (TileLogCommand(cmd, std::vector<std::string>(), sResult) == kRunning) return;
+	m_TileLog.bBackground = false;
+	Log(cmd.sId, "info", sResult);
 }
 
 // tilegate targets <t1> <t2> chain <x z>... tiles <tile>@<a>-<b>... [tspeed <u>] [margin <u>] [back <s>]: waits until
