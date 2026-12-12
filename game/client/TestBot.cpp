@@ -2771,6 +2771,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		return kOk;
 	}
 	if (v == "noitem") return NoItemCommand(a, sResult);
+	if (v == "noweapon") return NoWeaponCommand(a, sResult);
 	if (v == "hogbudget") return HogBudgetCommand(a, sResult);
 	if (v == "aura") return AuraCommand(a, sResult);
 	if (v == "tilewait") return TileWaitCommand(cmd, a, sResult);
@@ -5903,6 +5904,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		cmd.nStage = 1;
 		HOBJECT hNone = LTNULL;
 		m_Fight = FightData();
+		MarkNoWeapons();
 		cmd.move.bNoStraight = true;
 		LTVector vStartPos, vStartDims;
 		GetPlayerPos(vStartPos, vStartDims);

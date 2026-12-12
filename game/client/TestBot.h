@@ -920,6 +920,10 @@ class CTestBot
 			float		fStillSince = -1.0f;	// the player stops before the next jump
 		};
 		Hop			m_Hop;
+		// noweapon <name>... | clear (TestBotSweep.cpp): the fights do not change to these weapons.
+		Status	NoWeaponCommand(const std::vector<std::string>& a, std::string& sResult);
+		void	MarkNoWeapons();
+		std::set<std::string>	m_setNoWeapons;
 		// snipe <finder> (TestBotSweep.cpp): the weapon in the hand fires at a Finder while it sees the player, until it is down.
 		Status	UpdateSnipe(Command& cmd, std::string& sResult);
 		struct Snipe

@@ -2,6 +2,7 @@
 #include "TestBot.h"
 #include "PlayerMgr.h"
 #include "PlayerStats.h"
+#include "WeaponMgr.h"
 #include <math.h>
 #include <sstream>
 #include <stdarg.h>
@@ -713,4 +714,26 @@ CTestBot::Status CTestBot::UpdateSnipe(Command& cmd, std::string& sResult)
 		Log(cmd.sId, "info", Text("burst %d ends: %s does not see the player, energy %u", s.nBursts, cmd.aArgs[0].c_str(), g_pPlayerStats->GetEnergy()));
 	}
 	return kRunning;
+}
+
+CTestBot::Status CTestBot::NoWeaponCommand(const std::vector<std::string>& a, std::string& sResult)
+{
+	// m02-02: the fights fired the ported Suffusion at an IC in cover, 27 shots and no hit, and spent all the energy that
+	// the PRod needs.
+	if (a.size() == 1 && a[0] == "clear") m_setNoWeapons.clear();
+	else
+	{
+		for (size_t i = 0; i < a.size(); ++i) m_setNoWeapons.insert(LowerText(a[i]));
+	}
+	sResult = Text("%u weapons skipped by the fights", (unsigned)m_setNoWeapons.size());
+	return kOk;
+}
+
+void CTestBot::MarkNoWeapons()
+{
+	for (int i = 0; i < g_pWeaponMgr->GetNumWeapons(); ++i)
+	{
+		const WEAPON* pWeapon = g_pWeaponMgr->GetWeapon(i);
+		if (pWeapon && pWeapon->szName && m_setNoWeapons.count(LowerText(pWeapon->szName))) m_Fight.mapBadWeapons[i] = true;
+	}
 }
