@@ -19,7 +19,7 @@ cd "$rundir"
 # With LT_STDIN_OWNER=1, the driver holds the standard input open (docker run -i). When the driver ends,
 # even by SIGKILL, the input closes and the game stops: the PIDs of the host do not exist here.
 if [ "${LT_STDIN_OWNER:-}" = 1 ]; then
-  game=$
+  game=$$
   exec 3<&0
   ( cat <&3 >/dev/null
     echo "LTOWNER the input of the container closed: stop the game" >&2
