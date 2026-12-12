@@ -714,6 +714,9 @@ class CAI : public CCharacter, public IAISensing
 		void		TalkIconOff();
 		// Retail TalkLock: the AI looks at the player while the player stays near. The AI can still talk.
 		bool		m_bTalkLock;
+		// Retail AI+0x11b5: the talk lock owns the head tracking. The other tracking calls and the Track* commands do nothing.
+		// Not saved: the load turns the tracking off, and the next UpdateTalkLock gives the head back to the lock.
+		bool		m_bTalkLockTracking;
 		void		SetTalkLock(bool bLock);
 		void		UpdateTalkLock();
 		void		LookAtPlayer();
