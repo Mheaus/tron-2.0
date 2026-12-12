@@ -30,6 +30,7 @@
 //   $<n> <line>                          runs the line only if $<n> has a value
 //   !$<n> <line>                         runs the line only if $<n> has no value, for example a retry after a failure
 //   ?<command>                           a failure of this command does not stop the script
+//   ~<command>                           (after ?, !$<n> or $<n>) an expected failure: it does not count for grab-all
 //   end                                  ends the script here, for example "$1 end" after the level changed
 // Each bot command gets the id s<line number>. The script stops at the first failure.
 import { spawn, spawnSync } from "node:child_process";
@@ -296,6 +297,8 @@ for (let n = 0; n < lines.length && !failed; n++) {
     if (guard[1] ? !empty : empty) missing = true;
     line = guard[3];
   }
+  const expectFail = line.startsWith("~");
+  if (expectFail) line = line.slice(1).trim();
   line = line.replace(/\$(\d)/g, (_, d) => {
     const v = vars[Number(d) - 1];
     if (v === undefined || v === "") missing = true;
@@ -428,8 +431,8 @@ for (let n = 0; n < lines.length && !failed; n++) {
   }
   const result = await runBot(id, line);
   if (!result) break;
-  if (result[1] === "fail") failedSinceGrab = true;
-  if (result[1] === "fail" && !optional) failed = true;
+  if (result[1] === "fail" && !expectFail) failedSinceGrab = true;
+  if (result[1] === "fail" && !optional && !expectFail) failed = true;
 }
 if (!opts.keep) await stop();
 // A crash of the game (the crash handler of the test runs) and the end of an owner, from the game log.
