@@ -2005,8 +2005,7 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 		move.eState = Mover::kArrived;
 		return move.eState;
 	}
-	// A lure moves the player for some seconds. A step test alone depends on the frame time: at TimeScale 2 a lure frame
-	// moves the player 400 or more, at TimeScale 1 about half of that.
+	// A lure moves the player for some seconds. Its step in one frame depends on the frame time, so the 400 test can miss it.
 	if (g_pPlayerMgr->GetMoveMgr()->GetVehicleMgr()->GetPhysicsModel() == PPM_LURE)
 	{
 		move.sNote = Format("a lure carries the player from (%.0f %.0f %.0f)", vPos.x, fFeet, vPos.z);
