@@ -670,3 +670,11 @@ bool CTrackedNodeMgr::SetIgnoreParentAnimation( HTRACKEDNODE ID, bool bIgnorePar
 	ID->m_bIgnoreParentAnimation = bIgnoreParentAnimation;
 	return true;
 }
+
+bool CTrackedNodeMgr::GetIgnoreParentAnimation( HTRACKEDNODE ID )
+{
+	if(!CheckValidity(ID))
+		return false;
+
+	return ID->m_bIgnoreParentAnimation;
+}

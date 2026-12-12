@@ -182,6 +182,7 @@ class CModelButeMgr : public CGameButeMgr
 		const LTFLOAT	GetTrackingNodeMaxAngleX(ModelTrackingNodeGroup eModelTrackingNodeGroup, ModelTrackingNode eModelTrackingNode);
 		const LTFLOAT	GetTrackingNodeMaxAngleY(ModelTrackingNodeGroup eModelTrackingNodeGroup, ModelTrackingNode eModelTrackingNode);
 		const LTFLOAT	GetTrackingNodeMaxVelocity(ModelTrackingNodeGroup eModelTrackingNodeGroup, ModelTrackingNode eModelTrackingNode);
+		bool			GetTrackingNodeIgnoreParent(ModelTrackingNodeGroup eModelTrackingNodeGroup, ModelTrackingNode eModelTrackingNode);
 
 		// Node Scripts
 
@@ -417,6 +418,7 @@ class CModelButeMgr::CTrackingNode
 			m_fMaxAngleX = 0.f;
 			m_fMaxAngleY = 0.f;
 			m_fMaxVelocity = 0.f;
+			m_bIgnoreParent = false;
 		}
 
 public:
@@ -431,6 +433,7 @@ public:
 	LTFLOAT			m_fMaxAngleX;
 	LTFLOAT			m_fMaxAngleY;
 	LTFLOAT			m_fMaxVelocity;
+	bool			m_bIgnoreParent;
 };
 
 class CModelButeMgr::CTrackingNodeGroup
