@@ -204,6 +204,7 @@ public:
 	// constant aligned constraints so it is useful to counteract minor rotations
 
 	bool  SetIgnoreParentAnimation( HTRACKEDNODE ID, bool bIgnoreParentAnimation );
+	bool  GetIgnoreParentAnimation( HTRACKEDNODE ID );
 
 
 	// GetBasisSpace

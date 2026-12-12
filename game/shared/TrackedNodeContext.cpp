@@ -165,6 +165,8 @@ void CTrackedNodeContext::_Init(EnumTrackedNodeGroup eGroup, bool bTrackOnAnim)
 			m_pTrackedNodeMgr->LinkNodes( m_aTrackedNodeGroups[eGroup][iHNode-1], hTrackedNode );
 		}
 
+		m_pTrackedNodeMgr->SetIgnoreParentAnimation( hTrackedNode, g_pModelButeMgr->GetTrackingNodeIgnoreParent( m_eTrackingNodes[eGroup], (ModelTrackingNode)iNode ) );
+
 		// It is optional for a node to have a cloned node (e.g. left eye clones right eye orientation).
 
 		szName = g_pModelButeMgr->GetTrackingNodeClonedName( m_eTrackingNodes[eGroup], (ModelTrackingNode)iNode );
@@ -302,7 +304,8 @@ void CTrackedNodeContext::EnableTrackingGroup(EnumTrackedNodeGroup eGroup, bool 
 		// This is code we would like to use to smoothly turn off node tracking.
 		// It does not seem to do anything.
 
-		if( ( !bEnable ) && ( eGroup == kTrack_LookAt ) )
+		if( ( !bEnable ) && ( eGroup == kTrack_LookAt ) &&
+			!m_pTrackedNodeMgr->GetIgnoreParentAnimation( m_aTrackedNodeGroups[eGroup][iNode] ) )
 		{
 			LTVector vRight, vUp, vForward;
 			m_pTrackedNodeMgr->GetOrientationSpace(m_aTrackedNodeGroups[eGroup][iNode], vRight, vUp, vForward);

@@ -118,6 +118,7 @@ static char s_szBuffer[1024];
 	#define MODELBMGR_TRACKING_NODE_MAX_X						"Node%dMaxX"
 	#define MODELBMGR_TRACKING_NODE_MAX_Y						"Node%dMaxY"
 	#define MODELBMGR_TRACKING_NODE_MAX_VEL						"Node%dMaxVel"
+	#define MODELBMGR_TRACKING_NODE_IGNORE_PARENT				"Node%dIgnoreParent"
 
 #define MODELBMGR_NODE_SCRIPT			"NodeScript"
 
@@ -408,6 +409,11 @@ LTBOOL CModelButeMgr::Init(const char* szAttributeFile)
 
 			sprintf(s_aAttName, MODELBMGR_TRACKING_NODE_MAX_VEL, iNode);
             m_aTrackingNodeGroups[iGroup].m_aTrackingNodes[iNode].m_fMaxVelocity = (LTFLOAT)m_buteMgr.GetDouble(s_aTagName, s_aAttName);
+
+			// Most groups do not set this attribute. Retail reads it with the 2-arg GetBool: false and an error message if missing. Here it is false without the message.
+
+			sprintf(s_aAttName, MODELBMGR_TRACKING_NODE_IGNORE_PARENT, iNode);
+			m_aTrackingNodeGroups[iGroup].m_aTrackingNodes[iNode].m_bIgnoreParent = m_buteMgr.GetBool(s_aTagName, s_aAttName, false);
 
 			//
 			// The following fields are optional.
@@ -1482,6 +1488,15 @@ const LTFLOAT CModelButeMgr::GetTrackingNodeMaxVelocity(ModelTrackingNodeGroup e
 		return m_aTrackingNodeGroups[eModelTrackingNodeGroup].m_aTrackingNodes[eModelTrackingNode].m_fMaxVelocity;
 	}
 	return 0.f;
+}
+
+bool CModelButeMgr::GetTrackingNodeIgnoreParent(ModelTrackingNodeGroup eModelTrackingNodeGroup, ModelTrackingNode eModelTrackingNode)
+{
+	if( IsTrackingNodeGroupValid( eModelTrackingNodeGroup ) && IsTrackingNodeValid( eModelTrackingNodeGroup, eModelTrackingNode ) )
+	{
+		return m_aTrackingNodeGroups[eModelTrackingNodeGroup].m_aTrackingNodes[eModelTrackingNode].m_bIgnoreParent;
+	}
+	return false;
 }
 
 // ----------------------------------------------------------------------- //
