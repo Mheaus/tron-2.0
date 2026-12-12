@@ -15,11 +15,8 @@
 #include <ctime>
 #include <chrono>
 #include <csignal>
-#ifdef __LINUX
-#include <dirent.h>
-#include <cerrno>
-#include <cstring>
-#endif
+#include <filesystem>
+#include <system_error>
 #endif
 #include "ltbasedefs.h"
 
@@ -239,21 +236,13 @@ BOOL CWinUtil::EmptyDir( char const* pDir )
 	}
 #else
 	// As on Windows, remove the files of the folder, not its subfolders.
-	DIR *pDirStream = opendir( pDir );
-	if( !pDirStream ) return TRUE;
-	std::vector<std::string> files;
-	while( struct dirent *pEntry = readdir( pDirStream ))
+	std::error_code ec;
+	for( const auto &entry : std::filesystem::directory_iterator( pDir, ec ))
 	{
-		std::string path = std::string( pDir ) + "/" + pEntry->d_name;
-		struct stat st;
-		if( stat( path.c_str(), &st ) == 0 && S_ISREG( st.st_mode ))
-			files.push_back( path );
-	}
-	closedir( pDirStream );
-	for( const std::string &path : files )
-	{
-		if( remove( path.c_str( )) != 0 )
-			fprintf( stderr, "EmptyDir: cannot remove %s: %s\n", path.c_str( ), strerror( errno ));
+		std::error_code entryError;
+		if( !entry.is_regular_file( entryError )) continue;
+		if( !std::filesystem::remove( entry.path( ), entryError ))
+			fprintf( stderr, "EmptyDir: cannot remove %s: %s\n", entry.path( ).c_str( ), entryError.message( ).c_str( ));
 	}
 #endif
 	return TRUE;
@@ -270,24 +259,11 @@ BOOL CWinUtil::RemoveDir( char const* pDir )
 
 #ifdef __LINUX
 	// The callers expect the subfolders to go too (a profile save folder holds SinglePlayer/Working).
-	if( DIR *pDirStream = opendir( pDir ))
+	std::error_code ec;
+	std::filesystem::remove_all( pDir, ec );
+	if( ec )
 	{
-		std::vector<std::string> dirs;
-		while( struct dirent *pEntry = readdir( pDirStream ))
-		{
-			if( !strcmp( pEntry->d_name, "." ) || !strcmp( pEntry->d_name, ".." )) continue;
-			std::string path = std::string( pDir ) + "/" + pEntry->d_name;
-			struct stat st;
-			if( stat( path.c_str(), &st ) == 0 && S_ISDIR( st.st_mode ))
-				dirs.push_back( path );
-		}
-		closedir( pDirStream );
-		for( const std::string &path : dirs )
-			RemoveDir( path.c_str( ));
-	}
-	if( _rmdir( pDir ) != 0 )
-	{
-		fprintf( stderr, "RemoveDir: cannot remove %s: %s\n", pDir, strerror( errno ));
+		fprintf( stderr, "RemoveDir: cannot remove %s: %s\n", pDir, ec.message( ).c_str( ));
 		return FALSE;
 	}
 #else
