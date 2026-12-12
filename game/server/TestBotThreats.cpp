@@ -29,6 +29,7 @@
 #include "SurfaceFunctions.h"
 #include "CharacterHitBox.h"
 #include <map>
+#include <set>
 #include <stdarg.h>
 #include <stdio.h>
 #include <vector>
@@ -347,17 +348,18 @@ std::string TestBotThreats::Describe(CPlayerObj* pPlayer, float fRadius, const L
 			g_pLTServer->GetObjectPos(aObjects[i], &vPos);
 			if (vPos.Dist(vPlayer) > LTMAX(fRadius, 1500.0f)) continue;
 			float fHealth = -1.0f, fEnergy = -1.0f;
+			int nItems = 0;
 			if (n == 0)
 			{
 				CoreDump* pDump = (CoreDump*)g_pLTServer->HandleToObject(aObjects[i]);
-				if (pDump) fHealth = pDump->GetHitPoints(), fEnergy = pDump->GetEnergy();
+				if (pDump) fHealth = pDump->GetHitPoints(), fEnergy = pDump->GetEnergy(), nItems = pDump->GetNumItems();
 			}
 			else
 			{
 				PatchRoutine* pPatch = (PatchRoutine*)g_pLTServer->HandleToObject(aObjects[i]);
 				if (pPatch) fHealth = (float)pPatch->GetHealth(), fEnergy = (float)pPatch->GetEnergy();
 			}
-			AppendF(s, "H %s %.0f %.0f %.0f %s %.0f %.0f\n", NameOf(aObjects[i]).c_str(), vPos.x, vPos.y, vPos.z, aszHealth[n], fHealth, fEnergy);
+			AppendF(s, "H %s %.0f %.0f %.0f %s %.0f %.0f %d\n", NameOf(aObjects[i]).c_str(), vPos.x, vPos.y, vPos.z, aszHealth[n], fHealth, fEnergy, nItems);
 		}
 	}
 	return s;
@@ -626,4 +628,166 @@ std::string TestBotThreats::DescribeSeen(CPlayerObj* pPlayer, const LTVector& vF
 		}
 	}
 	return s.empty() ? std::string(" -") : s;
+}
+
+namespace
+{
+	struct TallyAI
+	{
+		std::string	sName;
+		LTVector	vPos;
+		bool		bSeen;
+	};
+
+	struct Tally
+	{
+		HOBJECT		hPlayer;
+		float		fLast;
+		std::map<HOBJECT, TallyAI>	mapLive;
+		std::vector<std::string>	aKilled;
+		std::map<HOBJECT, std::string>	mapRemoved;
+		// The removals of the snapshot that the last load restored: their handles are gone.
+		std::vector<std::string>	aRemovedBefore;
+		std::set<HOBJECT>		setDied;
+		std::map<std::string, uint32>	mapFinderDeaths;
+	};
+
+	struct TallySnapshot
+	{
+		std::vector<std::string>	aKilled;
+		std::vector<std::string>	aRemoved;
+	};
+
+	std::map<int, TallySnapshot>& GetTallySnapshots()
+	{
+		static std::map<int, TallySnapshot> s_mapSnapshots;
+		return s_mapSnapshots;
+	}
+
+	Tally& GetTally()
+	{
+		static Tally s_Tally = { LTNULL, -1.0f, std::map<HOBJECT, TallyAI>(), std::vector<std::string>(), std::map<HOBJECT, std::string>(), std::vector<std::string>(), std::set<HOBJECT>(), std::map<std::string, uint32>() };
+		return s_Tally;
+	}
+}
+
+void TestBotThreats::NoteDeath(HOBJECT hCharacter)
+{
+	GetTally().setDied.insert(hCharacter);
+}
+
+void TestBotThreats::NoteFinderDeath(HOBJECT hFinder, uint32 nDeaths)
+{
+	GetTally().mapFinderDeaths[NameOf(hFinder)] = nDeaths;
+}
+
+void TestBotThreats::UpdateTally(CPlayerObj* pPlayer)
+{
+	Tally& t = GetTally();
+	if (!pPlayer) return;
+	if (pPlayer->m_hObject != t.hPlayer)
+	{
+		t.hPlayer = pPlayer->m_hObject;
+		t.mapLive.clear();
+		t.aKilled.clear();
+		t.mapRemoved.clear();
+		t.aRemovedBefore.clear();
+		t.setDied.clear();
+		t.mapFinderDeaths.clear();
+	}
+	const float fNow = g_pLTServer->GetTime();
+	if (t.fLast >= 0.0f && fNow >= t.fLast && fNow - t.fLast < 0.1f) return;
+	t.fLast = fNow;
+	for (std::map<HOBJECT, TallyAI>::iterator it = t.mapLive.begin(); it != t.mapLive.end(); ++it) it->second.bSeen = false;
+	CTList<CCharacter*>* pList = g_pCharacterMgr->GetCharacterList(CCharacterMgr::kList_AIs);
+	for (CCharacter** ppChar = pList ? pList->GetItem(TLIT_FIRST) : LTNULL; ppChar; ppChar = pList->GetItem(TLIT_NEXT))
+	{
+		CCharacter* pChar = *ppChar;
+		if (!pChar || !IsAI(pChar->m_hObject)) continue;
+		if (GetRelativeAlignment(pPlayer->GetRelationSet(), pChar->GetRelationData()) != BAD) continue;
+		std::map<HOBJECT, TallyAI>::iterator it = t.mapLive.find(pChar->m_hObject);
+		if (pChar->IsDead())
+		{
+			// A body that was dead at the load is not a kill of this count.
+			if (it == t.mapLive.end()) continue;
+			t.setDied.erase(it->first);
+			t.aKilled.push_back(it->second.sName);
+			t.mapLive.erase(it);
+			continue;
+		}
+		// The character manager drops an AI that the engine deactivates. If it comes back, it is not removed.
+		t.mapRemoved.erase(pChar->m_hObject);
+		TallyAI& ai = t.mapLive[pChar->m_hObject];
+		ai.sName = NameOf(pChar->m_hObject);
+		g_pLTServer->GetObjectPos(pChar->m_hObject, &ai.vPos);
+		ai.bSeen = true;
+	}
+	for (std::map<HOBJECT, TallyAI>::iterator it = t.mapLive.begin(); it != t.mapLive.end();)
+	{
+		if (it->second.bSeen)
+		{
+			++it;
+			continue;
+		}
+		if (t.setDied.erase(it->first)) t.aKilled.push_back(it->second.sName);
+		else t.mapRemoved[it->first] = it->second.sName;
+		t.mapLive.erase(it++);
+	}
+	static HCLASS s_hFinder = g_pLTServer->GetClass("Finder");
+	std::vector<HOBJECT> aFinders;
+	if (s_hFinder) ForEachObject(s_hFinder, aFinders);
+	for (size_t i = 0; i < aFinders.size(); ++i)
+	{
+		Finder* pFinder = (Finder*)g_pLTServer->HandleToObject(aFinders[i]);
+		if (pFinder) t.mapFinderDeaths[NameOf(aFinders[i])] = pFinder->GetDeaths();
+	}
+}
+
+std::string TestBotThreats::SaveTally(int nSlot)
+{
+	Tally& t = GetTally();
+	TallySnapshot& snap = GetTallySnapshots()[nSlot];
+	snap.aKilled = t.aKilled;
+	snap.aRemoved = t.aRemovedBefore;
+	for (std::map<HOBJECT, std::string>::const_iterator it = t.mapRemoved.begin(); it != t.mapRemoved.end(); ++it) snap.aRemoved.push_back(it->second);
+	std::string sOut;
+	AppendF(sOut, "tally of save %d: killed %u removed %u", nSlot, (uint32)snap.aKilled.size(), (uint32)snap.aRemoved.size());
+	return sOut;
+}
+
+std::string TestBotThreats::LoadTally(int nSlot)
+{
+	std::map<int, TallySnapshot>::const_iterator it = GetTallySnapshots().find(nSlot);
+	std::string sOut;
+	if (it == GetTallySnapshots().end())
+	{
+		AppendF(sOut, "no tally of save %d in this game: the count starts at the load", nSlot);
+		return sOut;
+	}
+	Tally& t = GetTally();
+	t.aKilled.insert(t.aKilled.begin(), it->second.aKilled.begin(), it->second.aKilled.end());
+	t.aRemovedBefore = it->second.aRemoved;
+	AppendF(sOut, "tally of save %d: killed %u removed %u", nSlot, (uint32)it->second.aKilled.size(), (uint32)it->second.aRemoved.size());
+	return sOut;
+}
+
+// First line: the counts. Then one line for each AI: K (killed), R (removed by the level), A (alive, with its position),
+// and F for each Finder with its death count.
+std::string TestBotThreats::DescribeTally()
+{
+	Tally& t = GetTally();
+	uint32 nFindersKilled = 0;
+	for (std::map<std::string, uint32>::const_iterator it = t.mapFinderDeaths.begin(); it != t.mapFinderDeaths.end(); ++it)
+		if (it->second > 0) nFindersKilled++;
+	std::string s;
+	AppendF(s, "killed %u removed %u alive %u finders %u of %u\n", (uint32)t.aKilled.size(), (uint32)(t.mapRemoved.size() + t.aRemovedBefore.size()), (uint32)t.mapLive.size(),
+		nFindersKilled, (uint32)t.mapFinderDeaths.size());
+	for (size_t i = 0; i < t.aKilled.size(); ++i) AppendF(s, "K %s\n", t.aKilled[i].c_str());
+	for (size_t i = 0; i < t.aRemovedBefore.size(); ++i) AppendF(s, "R %s\n", t.aRemovedBefore[i].c_str());
+	for (std::map<HOBJECT, std::string>::const_iterator it = t.mapRemoved.begin(); it != t.mapRemoved.end(); ++it) AppendF(s, "R %s\n", it->second.c_str());
+	for (std::map<HOBJECT, TallyAI>::const_iterator it = t.mapLive.begin(); it != t.mapLive.end(); ++it)
+		AppendF(s, "A %s %.0f %.0f %.0f\n", it->second.sName.c_str(), it->second.vPos.x, it->second.vPos.y, it->second.vPos.z);
+	for (std::map<std::string, uint32>::const_iterator it = t.mapFinderDeaths.begin(); it != t.mapFinderDeaths.end(); ++it)
+		AppendF(s, "F %s %u\n", it->first.c_str(), it->second);
+	return s;
 }

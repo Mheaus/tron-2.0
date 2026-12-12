@@ -38,6 +38,18 @@ namespace TestBotThreats
 	// and the Finders in range with a clear line. Each item: " <name>:<distance>", a "~" before a Finder that does not face
 	// the point now: it still counts. " -" if none.
 	std::string	DescribeSeen(CPlayerObj* pPlayer, const LTVector& vFeet, bool bWhy);
+	// The ends of the hostile AIs and the Finders, sampled each frame: a death and a removal by the level stay apart.
+	// A new player object (a world load, a save load) starts a new count.
+	void		UpdateTally(CPlayerObj* pPlayer);
+	// CCharacter::StartDeath calls it. A dead IC derezzes and can leave the AI list before a tally sample sees it dead.
+	void		NoteDeath(HOBJECT hCharacter);
+	// Finder::HandleDestroy calls it. A destroyed Finder leaves the world before a tally sample reads its death count.
+	void		NoteFinderDeath(HOBJECT hFinder, uint32 nDeaths);
+	std::string	DescribeTally();
+	// The bot saves and loads the tally with each save slot, so that a count goes on after a load in the same game.
+	// The snapshots stay in memory: a save of an earlier game has none.
+	std::string	SaveTally(int nSlot);
+	std::string	LoadTally(int nSlot);
 }
 
 #endif

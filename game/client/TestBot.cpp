@@ -104,6 +104,8 @@ namespace
 	const float kStuckBlockTime		= 6.0f;
 	const float kPressMax			= 1.0f;		// the longest hold of the fire key for one throw
 	const float kTakeMax			= 10.0f;	// the longest time in the item window of a used object: a permission set downloads in about 8 s
+	const float kTakeHurtLoss		= 30.0f;	// in the item window, a larger loss of health closes it
+	const float kTakeHurtFloor		= 40.0f;	// in the item window, health under this closes it after any loss
 	const float kBlockArc			= 2.8f;		// 160 degrees: the shooters must stay in the front half that the held block covers
 	const float kConeDodgeCos		= 0.766f;	// cos 40 degrees: a margin out of the 30 degree fire cone of a locked AI throw
 	const float kRestingSpeed		= 100.0f;	// a ball slower than this lies on the floor and waits for its explosion
@@ -572,7 +574,7 @@ void CTestBot::Update()
 	CClientWeaponDisc* pDisc = dynamic_cast<CClientWeaponDisc*>(GetCurrentWeapon());
 	if (pDisc && ThrowPending(pDisc) && DiscState::IsLeaving(pDisc) && !m_Fight.bBlockNow) SetView(m_Fight.fThrowYaw, m_Fight.fThrowPitch);
 	if (m_bFireLatched) Hold(COMMAND_ID_FIRING);
-	if (m_bGuardFight || (m_bCurrent && m_Current.sVerb == "fight")) GuardFightEdge();
+	if (m_bGuardFight || (m_bCurrent && m_Current.sVerb == "fight") || SweepFighting()) GuardFightEdge();
 	UpdateStall();
 	ApplyControls();
 	WriteStatus(false);
@@ -2534,6 +2536,18 @@ void CTestBot::StartCommand(Command& cmd)
 	{
 		cmd.fTimeout = LTMAX(cmd.fTimeout, 180.0f);
 	}
+	else if (v == "sweep")
+	{
+		cmd.fTimeout = LTMAX(cmd.fTimeout, 600.0f);
+	}
+	else if (v == "jumps")
+	{
+		cmd.fTimeout = LTMAX(cmd.fTimeout, 60.0f);
+	}
+	else if (v == "snipe")
+	{
+		cmd.fTimeout = LTMAX(cmd.fTimeout, 60.0f);
+	}
 	else if (v == "newgame" || v == "continue")
 	{
 		cmd.fTimeout = LTMAX(cmd.fTimeout, 300.0f);
@@ -2766,6 +2780,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		return kOk;
 	}
 	if (v == "noitem") return NoItemCommand(a, sResult);
+	if (v == "noweapon") return NoWeaponCommand(a, sResult);
 	if (v == "hogbudget") return HogBudgetCommand(a, sResult);
 	if (v == "aura") return AuraCommand(a, sResult);
 	if (v == "tilewait") return TileWaitCommand(cmd, a, sResult);
@@ -3907,8 +3922,10 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 						nNext = i;
 					}
 				}
-				// The player stands still in the window: a loss of health or a long download ends the take.
-				bool bHurt = (float)g_pPlayerStats->GetHealth() < cmd.fValue;
+				// The player stands still in the window: a large loss of health or a long download ends the take. One hit
+				// (15 to 20) does not end it: a core dump decays, and its subroutine is lost (m02-02: the Suffusion of Regular04).
+				const float fHealthNow = (float)g_pPlayerStats->GetHealth();
+				bool bHurt = fHealthNow < cmd.fValue - kTakeHurtLoss || (fHealthNow < cmd.fValue && fHealthNow < kTakeHurtFloor);
 				if (bHurt) Log(cmd.sId, "info", "health falls: close the item window");
 				if (bBusy && !bHurt && fNow - cmd.fStageTime < kTakeMax) return kRunning;
 				if (nNext >= 0 && !bHurt && fNow - cmd.fStageTime < kTakeMax)
@@ -4151,6 +4168,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			const AMMO* pDiscAmmo = g_pWeaponMgr->GetAmmo("DiscEnergy");
 			if (pDiscAmmo && pDiscAmmo != pAmmo)
 				sResult += Format(", DiscEnergy count %u", g_pPlayerStats->GetAmmoCount((uint8)pDiscAmmo->nId));
+			sResult += Format(", energy %u", g_pPlayerStats->GetEnergy());
 			CWeaponChooser* pChooser = g_pInterfaceMgr->GetWeaponChooser();
 			if (pChooser && pChooser->IsOpen())
 				sResult += " chooser " + WeaponName(pChooser->GetCurrentSelection());
@@ -4289,6 +4307,10 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 	if (v == "fight") return UpdateFight(cmd, sResult);
 	if (v == "defend") return DefendExtras(cmd, UpdateDefend(cmd, sResult), sResult);
 	if (v == "holdout") return UpdateHoldout(cmd, sResult);
+	if (v == "sweep") return UpdateSweep(cmd, sResult);
+	if (v == "jumps") return UpdateHop(cmd, sResult);
+	if (v == "snipe") return UpdateSnipe(cmd, sResult);
+	if (v == "tally") return UpdateTallyCommand(cmd, sResult);
 	if (v == "explore") return UpdateExplore(cmd, sResult);
 	if (v == "wait-for")
 	{
@@ -4628,6 +4650,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			}
 			cmd.nStage = 1;
 			cmd.fStageTime = fNow;
+			if (v == "save") cmd.nRequest = SendRequest(Format("tally save %d", a.empty() ? 1 : atoi(a[0].c_str())));
 			return kRunning;
 		}
 		double fTime = FileTime(cmd.sValue.c_str());
@@ -4733,7 +4756,15 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			return kRunning;
 		}
 		if (!IsPlaying() || RealTime() - cmd.fReal < 1.0) return kRunning;
+		if (v == "load" && !cmd.nRequest)
+		{
+			cmd.nRequest = SendRequest(Format("tally load %d", a.empty() || a[0] == "screen" ? 1 : atoi(a[0].c_str())));
+			return kRunning;
+		}
+		const Reply* pTally = cmd.nRequest ? GetReply(cmd.nRequest) : LTNULL;
+		if (pTally && !pTally->bDone) return kRunning;
 		sResult = Format("loaded, in %s", g_pMissionMgr->GetCurrentWorldName() ? g_pMissionMgr->GetCurrentWorldName() : "?");
+		if (pTally) sResult += "; " + (pTally->bOk ? pTally->sText : std::string("no reply to the tally request"));
 		return kOk;
 	}
 	if (v == "ride")
@@ -5894,6 +5925,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		cmd.nStage = 1;
 		HOBJECT hNone = LTNULL;
 		m_Fight = FightData();
+		MarkNoWeapons();
 		cmd.move.bNoStraight = true;
 		LTVector vStartPos, vStartDims;
 		GetPlayerPos(vStartPos, vStartDims);

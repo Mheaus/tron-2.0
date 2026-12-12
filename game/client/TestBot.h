@@ -843,6 +843,114 @@ class CTestBot
 			uint32		nHealthStart = 0;
 		};
 		Holdout		m_Holdout;
+		// sweep <x> <y> <z> <radius> (TestBotSweep.cpp): kill each hostile AI of an area, room by room, and refill the
+		// health and the energy between the fights. tally: the kills and removals of the server count.
+		Status	UpdateSweep(Command& cmd, std::string& sResult);
+		void	StartSweepLine(const std::string& sId, const std::string& sLine, float fTimeout);
+		Status	UpdateTallyCommand(Command& cmd, std::string& sResult);
+		bool	SweepFighting() const;
+		struct Sweep
+		{
+			enum Sub { kNone, kFight, kUse, kWalk, kRoute };
+			LTVector	vCenter = LTVector(0.0f, 0.0f, 0.0f);
+			float		fRadius = 1500.0f;
+			float		fHeight = 600.0f;		// an AI farther up or down from the centre is not in the area
+			float		fFightRadius = 1200.0f;
+			std::string	sMinHealth = "20";
+			float		fHealthWant = 0.6f;		// part of the maximum: under it, a refill comes before the next fight
+			float		fEnergyWant = 0.6f;
+			float		fQuiet = 6.0f;			// no enemy in the area for this time: the area is clear
+			std::set<std::string>	setSkipItems;
+			LTVector	vAnchor = LTVector(0.0f, 0.0f, 0.0f);	// a spot that no Finder sees: the fights start there, and the ICs come
+			bool		bAnchor = false;
+			float		fLure = 20.0f;		// at the anchor, the wait for the ICs before a walk to the nearest one
+			float		fLureTotal = 0.0f;	// the time at the anchor in the lure wait: a run counts it with its waits
+			float		fLureLast = -1.0f;
+			float		fNoRefillUntil = -100.0f;
+			float		fReach = 0.0f;		// away from the anchor, a shooter farther than this sends the player back to the anchor (0: no rule)
+			float		fAnchorSince = -1.0f;
+			int		nAnchorFails = 0;	// failed walks to the anchor in a row
+			bool		bForceHealth = false;	// a fight lost on low health: the refill comes also under fire
+			bool		bFinderHit = false;
+			bool		bToAnchor = false;	// the first walk goes to the anchor, as after a Finder hit
+			bool		bHunting = false;	// after the lure time: walks to the ICs that do not come, until a Finder hit
+			uint32		nPollHealth = 0;
+			bool		bSubItems = false;	// the use sub command goes to a core dump with items
+			std::string	sRouteItem;		// route: an energy item that only a chain of jumps reaches
+			std::vector<LTVector>	aRoute;	// the floor start, then each block up to the top
+			std::vector<std::string>	aRouteLines;
+			size_t		nRouteLine = 0;
+			int			nRouteFails = 0;
+			int			nRoutes = 0;
+			std::string	sHitBy;		// the last IC that took health from the player
+			int			nFinderHits = 0;
+			int			nUselessFights = 0;
+			float		fFightDamage = 0.0f;
+			float		fDamageTime = -100.0f;	// the last damage that the running fight dealt
+			Sub			eSub = kNone;
+			Command		sub;
+			std::string	sSubTarget;
+			int			nSubs = 0;
+			uint32		nThreats = 0;
+			float		fPoll = -100.0f;
+			bool		bFresh = false;
+			std::string	sThreats;
+			uint32		nTally = 0;
+			int			nKilledStart = -1;
+			int			nRemovedStart = -1;
+			bool		bEnding = false;
+			float		fQuietSince = -1.0f;
+			float		fLastFightEnd = -100.0f;
+			std::string	sLastFightTarget;
+			int			nEmptyFights = 0;
+			std::map<std::string, int>	mapWalkFails;
+			std::set<std::string>	setUnreachable;
+			std::set<std::string>	setBadItems;
+			int			nFights = 0;
+			int			nUses = 0;
+			int			nWalks = 0;
+			uint32		nHealthStart = 0;
+			uint32		nLowHealth = 0;
+			std::string	sNoItemLogged;
+		};
+		Sweep		m_Sweep;
+		// hop <x> <y> <z> [<x> <y> <z>]... (TestBotParkour.cpp): a chain of jumps from block to block, each landing checked.
+		Status	UpdateHop(Command& cmd, std::string& sResult);
+		struct Hop
+		{
+			std::vector<LTVector>	aPoints;
+			float		fRadius = 30.0f;
+			int			nTries = 3;		// the walks to one point, before the command fails
+			size_t		nNext = 0;
+			int			nTry = 0;
+			int			nRetries = 0;
+			float		fLastFloor = 0.0f;	// the height of the block of the last landing
+			float		fEndTime = -1.0f;
+			float		fStillSince = -1.0f;	// the player stops before the next jump
+		};
+		Hop			m_Hop;
+		// noweapon <name>... | clear (TestBotSweep.cpp): the fights do not change to these weapons.
+		Status	NoWeaponCommand(const std::vector<std::string>& a, std::string& sResult);
+		void	MarkNoWeapons();
+		std::set<std::string>	m_setNoWeapons;
+		// snipe <finder> (TestBotSweep.cpp): the weapon in the hand fires at a Finder while it sees the player, until it is down.
+		Status	UpdateSnipe(Command& cmd, std::string& sResult);
+		struct Snipe
+		{
+			std::string	sFinder;
+			LTVector	vFinder = LTVector(0.0f, 0.0f, 0.0f);
+			bool		bKnown = false;
+			bool		bSees = false;
+			bool		bFiring = false;
+			int			nBursts = 0;
+			float		fBurstStart = 0.0f;
+			LTVector	vWalk = LTVector(0.0f, 0.0f, 0.0f);
+			bool		bWalk = false;
+			bool		bFollow = false;	// follow: the walk goes to the floor under the live position of the Finder
+			uint32		nThreats = 0;
+			float		fPoll = -100.0f;
+		};
+		Snipe		m_Snipe;
 		// Energy rules of the walks (TestBotEnergy.cpp): no fight without a weapon that can fight, and a detour to an energy item.
 		bool	IsArmed(std::string& sWhy) const;
 		bool	HasAmmoDamageWeapon() const;

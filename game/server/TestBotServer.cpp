@@ -606,6 +606,17 @@ namespace
 			SendReply(hClient, nId, true, LTNULL, TestBotThreats::DescribeAIData(pPlayer, fRadius > 0.0f ? fRadius : 3000.0f));
 			return;
 		}
+		if (sVerb == "tally" && (strncmp(szArgs, "save ", 5) == 0 || strncmp(szArgs, "load ", 5) == 0))
+		{
+			const int nSlot = atoi(szArgs + 5);
+			SendReply(hClient, nId, true, LTNULL, szArgs[0] == 's' ? TestBotThreats::SaveTally(nSlot) : TestBotThreats::LoadTally(nSlot));
+			return;
+		}
+		if (sVerb == "tally")
+		{
+			SendReply(hClient, nId, true, LTNULL, TestBotThreats::DescribeTally());
+			return;
+		}
 		if (sVerb == "threats" || sVerb == "cover")
 		{
 			float fRadius = (float)atof(szArgs);
@@ -989,6 +1000,7 @@ void TestBotServer::Update()
 {
 	static float s_fLastSend = -1.0f;
 	static uint32 s_nLastSign = 0;
+	if (IsEnabled()) TestBotThreats::UpdateTally(GetPlayer());
 	if (!IsEnabled() || !g_pLightCycleMgr || !g_pAIVolumeMgr || !g_pAIVolumeMgr->IsInitialized()) return;
 	CPlayerObj* pPlayer = GetPlayer();
 	if (!pPlayer || !g_pLightCycleMgr->IsCyclist(pPlayer->m_hObject))
