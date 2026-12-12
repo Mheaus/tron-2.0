@@ -2,9 +2,9 @@
 // Finds the test games that outlived their owner, and stops them on request.
 //
 // usage: reap.mjs [--kill] [--under <dir>] [--all]
-//   Lists the Lithtech processes of this user. A game is an orphan if its parent is PID 1, or if one of the
-//   PIDs of its LT_OWNER_PID is gone. Only a test game (LT_TESTBOT or LT_OWNER_PID in its environment) can be
-//   an orphan: a game that a player started from Tron.app also has the parent PID 1.
+//   Lists the Lithtech processes of this user. A game is an orphan if one of the PIDs of its LT_OWNER_PID is
+//   gone, or if its parent is PID 1 and it has no LT_OWNER_PID. Only a test game (LT_TESTBOT or LT_OWNER_PID
+//   in its environment) can be an orphan: a game that a player started from Tron.app also has the parent PID 1.
 //   It also lists the Docker containers of testbot.mjs (label lt.testbot.owner) whose owner PIDs are gone.
 //   --kill         stop the orphans by PID: SIGTERM, then SIGKILL after 3 s. Containers: docker rm -f.
 //   --under <dir>  only the games whose working directory is in <dir>, for example the run dirs of one agent
@@ -70,7 +70,8 @@ for (const line of run("ps", ["-A", "-o", "pid=,ppid=,comm="]).split("\n")) {
   const owners = (env.match(/\bLT_OWNER_PID=([\d,]+)/)?.[1] ?? "").split(",").filter(Boolean).map(Number);
   const gone = owners.filter((o) => !alive(o));
   const ppid = Number(m[2]);
-  const why = !test ? "" : ppid === 1 ? "parent PID 1" : gone.length ? `owner ${gone.join(",")} gone` : "";
+  // A game of "testbot.mjs --keep" has the parent PID 1 after its driver ends: it is an orphan only without a live owner.
+  const why = !test ? "" : gone.length ? `owner ${gone.join(",")} gone` : ppid === 1 && !owners.length ? "parent PID 1, no owner" : "";
   games.push({ pid, ppid, test, owners, why, cwd: workDir(pid) });
 }
 

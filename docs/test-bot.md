@@ -106,7 +106,7 @@ A test game must not outlive its agent, and a crash of a test game must not open
   nearest `claude` ancestor, else `CLAUDE_PID`. So `kill -9` of the driver stops the game, and a driver that
   you start with `nohup ... &` stops its game when the agent ends. While the agent lives, such a game lives on
   after its shell ends, as a long run needs. With `--keep`, the owner is only the agent (else the shell of the
-  driver). An `LT_OWNER_PID` in the environment replaces these owners.
+  driver). An `LT_OWNER_PID` in the environment replaces the agent; the driver adds its own PID to it.
 - **A game without the driver:** if you start `./Lithtech` with `LT_TESTBOT` and `nohup ... &`, set
   `LT_OWNER_PID=$CLAUDE_PID`. Else the owner is the shell that starts it, and the game quits when that shell ends.
 - **Docker:** the PIDs of the host do not exist in the container. `testbot.mjs --docker` keeps the standard input
@@ -121,7 +121,8 @@ A test game must not outlive its agent, and a crash of a test game must not open
   The bot command `crash` (a NULL write) and `crash abort` test this handler.
 - **Stop:** on SIGINT, SIGTERM or SIGHUP, and at the end of the script, the driver sends SIGTERM to the game,
   SIGKILL after 3 s, and exits after the game. If the driver exits by an error, it sends SIGKILL to the game.
-- **Reaper:** `node tools/test/reap.mjs` lists the test games whose parent is PID 1 or whose owner PID is gone,
+- **Reaper:** `node tools/test/reap.mjs` lists the test games with an owner PID that is gone, or with the parent PID 1
+  and no `LT_OWNER_PID` (a `--keep` game with a live agent is not an orphan),
   with their working directory, and the Docker containers of the driver whose owner is gone. `--all` lists
   all the `Lithtech` processes. `--kill` stops the orphans by PID (SIGTERM, SIGKILL after 3 s). It never stops
   a game without `LT_TESTBOT` or `LT_OWNER_PID` (the game of a player also has the parent PID 1). Other
