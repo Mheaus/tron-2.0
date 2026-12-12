@@ -33,6 +33,7 @@
 #include "ScreenCommands.h"
 #include "TestBotSubs.h"
 #include "DuplicateSubDialog.h"
+#include "ActivateObjectFX.h"
 #include <algorithm>
 #include <set>
 #include <map>
@@ -60,6 +61,8 @@ namespace
 	const float kMinItemHealth		= 5.0f;		// the fight retreats only to a core dump that gives this much health or more
 	const float kPatchPause			= 0.5f;		// a patch routine gives 40 each second: a pause this long means that it is empty or the player is full
 	const float kTransferStart		= 1.5f;		// the server starts the energy transfer of a bit some frames after the press
+	const float kBitStateWait		= 2.0f;		// the time after the press for the new state of a binary bit
+	const int kBitPressesMax		= 3;
 	const int kAIWeaponMelee		= 2;		// kAIWeap_Melee of the server
 	const float kAreaKeepMax		= 600.0f;	// the most that the fight backs off from an area damage projectile
 	const float kObstacleGap		= 64.0f;	// a dry run that stops farther than this from the goal of the last walk meets an obstacle
@@ -1695,6 +1698,23 @@ bool CTestBot::UpdateDamageVolumes(Mover& move, float fEvery)
 
 namespace
 {
+	// The activate state of an object on the client (ACTIVATETYPE::eOn or eOff), or -1 if it has no activate type.
+	int ClientActivateState(HOBJECT hObject)
+	{
+		if (!hObject) return -1;
+		const CActivateObjectHandler::ActivateObjList& lst = CActivateObjectHandler::GetActivateObjectList();
+		for (CActivateObjectHandler::ActivateObjList::const_iterator it = lst.begin(); it != lst.end(); ++it)
+		{
+			if ((*it)->GetHOBJECT() == hObject) return (int)(*it)->m_eState;
+		}
+		return -1;
+	}
+
+	const char* ActivateStateName(int nState)
+	{
+		return nState == ACTIVATETYPE::eOn ? "on" : nState == ACTIVATETYPE::eOff ? "off" : "none";
+	}
+
 	// The names of a "seen" reply line that block a sneak walk.
 	std::string SneakBlockers(const std::string& sLine)
 	{
@@ -3778,6 +3798,9 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 				if (pReply && pReply->bDone && pReply->hObject) cmd.hTarget = pReply->hObject;
 				else if (!pReply || pReply->bDone) cmd.nRequest = SendRequest("find " + cmd.sTarget);
 			}
+			// The reticle target comes from the view of the last frame: a new sweep step shows its target one frame later.
+			bool bAimHeld = nStep == cmd.nAimStep;
+			cmd.nAimStep = nStep;
 			HOBJECT hTarget = pTargetMgr->GetTargetObject();
 			bool bOnTarget = hTarget && hTarget == cmd.hTarget;
 			// A visible part can pass its activation to the object (AllowParentActivateOwnership): a switch shows
@@ -3810,7 +3833,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 				sResult = Format("%s is out of the activation range at %.0f", cmd.sTarget.c_str(), pTargetMgr->GetTargetRange());
 				return kFail;
 			}
-			if (bOnTarget && fAimTime > 0.1f)
+			if (bOnTarget && bAimHeld && fAimTime > 0.1f)
 			{
 				cmd.nStage = 3;
 				cmd.hPress = hTarget;
@@ -3836,6 +3859,15 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 				cmd.fStageTime = fNow;
 				return kRunning;
 			}
+			// The client sends no activation for a target out of range: it reloads the weapon.
+			if (cmd.hPress && !g_pLTClient->IsCommandOn(COMMAND_ID_ACTIVATE) && !pTargetMgr->IsTargetInRange())
+			{
+				Log(cmd.sId, "info", Format("the press would be out of the activation range at %.0f: aim again", pTargetMgr->GetTargetRange()));
+				cmd.nStage = 2;
+				cmd.fStageTime = fNow;
+				return kRunning;
+			}
+			if (!g_pLTClient->IsCommandOn(COMMAND_ID_ACTIVATE) && cmd.sClass == "BinaryBit") cmd.nBitState = ClientActivateState(cmd.hPress);
 			if (cmd.hTarget) g_pLTClient->GetObjectPos(cmd.hTarget, &cmd.vTarget);
 			if (cmd.bTarget) AimAt(cmd.vAim);
 			if (cmd.nUseHealth < 0)
@@ -3939,9 +3971,32 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 				g_pDecision->Choose(MAX_DECISION_CHOICES);
 			}
 			else if (fNow - cmd.fStageTime < 0.5f) return kRunning;
+			// The server can drop the press of a bit: the client then sees no new state.
+			std::string sBitState;
+			if (cmd.sClass == "BinaryBit" && cmd.nBitState >= 0 && !cmd.bTransferSeen)
+			{
+				int nNow = ClientActivateState(cmd.hPress);
+				if (nNow == cmd.nBitState)
+				{
+					if (fNow - cmd.fStageTime < kBitStateWait) return kRunning;
+					cmd.nBitPresses++;
+					std::string sWhy = Format("the state of %s stays %s %.1f s after the press %d (range %.0f)", cmd.sTarget.c_str(),
+						ActivateStateName(nNow), kBitStateWait, cmd.nBitPresses, pTargetMgr->GetTargetRange());
+					if (cmd.nBitPresses >= kBitPressesMax)
+					{
+						sResult = "the server took no press: " + sWhy;
+						return kFail;
+					}
+					Log(cmd.sId, "info", sWhy + ": press again");
+					cmd.nStage = 2;
+					cmd.fStageTime = fNow;
+					return kRunning;
+				}
+				sBitState = Format("; state %s -> %s", ActivateStateName(cmd.nBitState), ActivateStateName(nNow));
+			}
 			TestBotPercept::MarkWorldChanged();
 			sResult = "activated " + (cmd.sTarget.empty() ? std::string("the target") : cmd.sTarget) + (cmd.sValue.empty() ? "" : " (" + cmd.sValue + ")") + UseGainText(cmd) + cmd.sSkipped
-				+ (cmd.nApproach > 0 ? ";" + PoseText(cmd) : "");
+				+ sBitState + (cmd.nBitPresses > 0 ? Format(", %d presses", cmd.nBitPresses + 1) : "") + (cmd.nApproach > 0 ? ";" + PoseText(cmd) : "");
 			return kOk;
 		}
 		if (cmd.nStage == 5)
@@ -5183,6 +5238,7 @@ CTestBot::Command::Command()
 	  vDims(0.0f, 0.0f, 0.0f), vAim(0.0f, 0.0f, 0.0f), vStand(0.0f, 0.0f, 0.0f), nTries(0), nPresses(0), bTarget(false), bStartupWait(false), fValue(0.0f),
 	  fReal(0.0), nValue(0), nChosenSlot(-1), nChooseAgain(0), nUseHealth(-1), nUseEnergy(-1), nUseLast(0), fRiseTime(0.0f), bTransferSeen(false), nMsgSeen(0),
 	  nPose(-2), nApproach(0), fPoseBest(0.0f), fPoseBestTime(0.0f), nAimFlips(0), bAimOn(false), bLiveAim(false), nAimAgain(0),
+	  nAimStep(-1), nBitState(-1), nBitPresses(0),
 	  nPoseChecked(-1), nPoseCheckFrames(0), fPoseCheckMs(0.0), fPoseCheckMaxMs(0.0)
 {
 }
