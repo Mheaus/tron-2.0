@@ -97,6 +97,7 @@ scenarioLog.forEach(say);
 // The game watches its owners and quits when one of them is gone (LT_OWNER_PID): this driver, and the
 // nearest "claude" ancestor, so that a game that an agent started in the background ends with the agent.
 // With --keep the game outlives the driver: then only the agent, else the shell of the driver.
+// An LT_OWNER_PID in the environment replaces the agent.
 function findAgent() {
   for (let pid = process.ppid, n = 0; pid > 1 && n < 64; n++) {
     const r = spawnSync("ps", ["-o", "ppid=,comm=", "-p", String(pid)], { encoding: "utf8" });
@@ -114,10 +115,10 @@ function findAgent() {
   return 0;
 }
 function ownerPids() {
-  if (process.env.LT_OWNER_PID) return process.env.LT_OWNER_PID;
-  const agent = findAgent();
-  const owners = opts.keep ? [agent || process.ppid] : [process.pid, agent];
-  return owners.filter((pid) => pid > 1).join(",");
+  const given = (process.env.LT_OWNER_PID ?? "").split(",").map(Number).filter((pid) => pid > 1);
+  const agents = given.length ? given : [findAgent() || (opts.keep ? process.ppid : 0)];
+  const owners = opts.keep ? agents : [process.pid, ...agents];
+  return [...new Set(owners.filter((pid) => pid > 1))].join(",");
 }
 
 let game = null;
