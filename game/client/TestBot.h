@@ -164,6 +164,9 @@ class CTestBot
 			bool		bAimOn;
 			bool		bLiveAim;	// use: the aim point of the pose comes from the live eye
 			int			nAimAgain;	// use: the presses that would go to another object
+			int			nAimStep;	// use: the sweep step of the aim at the last frame, or -1
+			int			nBitState;	// use: the activate state of a binary bit at the press, or -1
+			int			nBitPresses;	// use: the presses that did not change the state of a binary bit
 			std::shared_ptr<TestBotNav::Search>	pPoseSearch;	// use: the grid check of the pose that runs over frames
 			int			nPoseChecked;	// use: the pose of the last grid check, or -1
 			int			nPoseCheckFrames;
