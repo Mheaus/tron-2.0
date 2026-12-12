@@ -632,7 +632,7 @@ static LTRESULT sm_CreateNextObject(ILTStream *pStream,
     pStream->ReadString(className, sizeof(className));
 
 	CClassData *pClassData = g_pServerMgr->m_ClassMgr.FindClassData(className);
-    ClassDef *pClass = pClassData->m_pClass;
+    ClassDef *pClass = pClassData ? pClassData->m_pClass : LTNULL;
     if (!pClass)
 	{
         sm_SetupError(LT_CANTRESTOREOBJECT, className);
@@ -1228,6 +1228,50 @@ LTRESULT sm_RestoreConsoleVars(ILTStream *pStream)
 	return LT_OK;
 }
 
+// A read past the end of the file gives zeros, and the restore then reads objects that are not in
+// the file. This walk refuses a cut or damaged file before the restore creates an object.
+static LTRESULT sm_CheckObjectChain(ILTStream *pStream, int objectCount)
+{
+	uint32 fileLen = pStream->GetLen();
+	uint32 pos = pStream->GetPos();
+	int nLinks = 0;
+	for (;;)
+	{
+		uint32 nextObjectPos;
+		GS_STREAM_READ(nextObjectPos);
+		if (pStream->ErrorStatus() != LT_OK)
+		{
+			dsi_ConsolePrint("LOAD ERROR: the save file ends at byte %u, in object %d of %d. The file is cut: the load stops.",
+				fileLen, nLinks + 1, objectCount);
+			return LT_INVALIDFILE;
+		}
+		if (nextObjectPos == (uint32)-1)
+			break;
+		if (nextObjectPos > fileLen)
+		{
+			dsi_ConsolePrint("LOAD ERROR: object %d of %d of the save file ends at byte %u, after the end of the file (%u bytes). The file is cut: the load stops.",
+				nLinks + 1, objectCount, nextObjectPos, fileLen);
+			return LT_INVALIDFILE;
+		}
+		if (nextObjectPos <= pos || nLinks >= objectCount)
+		{
+			dsi_ConsolePrint("LOAD ERROR: object %d of %d of the save file points to byte %u, from byte %u. The file is damaged: the load stops.",
+				nLinks + 1, objectCount, nextObjectPos, pos);
+			return LT_INVALIDFILE;
+		}
+		++nLinks;
+		pos = nextObjectPos;
+		pStream->SeekTo(pos);
+	}
+	if (nLinks != objectCount)
+	{
+		dsi_ConsolePrint("LOAD ERROR: the save file has %d objects, its header says %d. The file is damaged: the load stops.",
+			nLinks, objectCount);
+		return LT_INVALIDFILE;
+	}
+	return LT_OK;
+}
+
 LTRESULT sm_RestoreObjects(ILTStream *pStream, uint32 dwParam, uint32 flags)
 {
     unsigned long startPos;
@@ -1268,6 +1312,7 @@ LTRESULT sm_RestoreObjects(ILTStream *pStream, uint32 dwParam, uint32 flags)
 	// here on.
     if( g_dwSaveFileVersion != 2001 && g_dwSaveFileVersion != 2002 )
 	{
+		dsi_ConsolePrint("LOAD ERROR: the save file has the engine version %u, not 2001 or 2002. The load stops.", g_dwSaveFileVersion);
 		// Delete our temporary buffer.
 		DeleteTempBuffer();
 
@@ -1276,6 +1321,7 @@ LTRESULT sm_RestoreObjects(ILTStream *pStream, uint32 dwParam, uint32 flags)
 
 	if (sm_RestoreConsoleVars(pStream) != LT_OK)
 	{
+		dsi_ConsolePrint("LOAD ERROR: the console variables of the save file end early (file length %u). The load stops.", pStream->GetLen());
 		// Delete our temporary buffer.
 		DeleteTempBuffer();
 
@@ -1283,6 +1329,14 @@ LTRESULT sm_RestoreObjects(ILTStream *pStream, uint32 dwParam, uint32 flags)
 	}
 
     startPos = pStream->GetPos();
+
+	if (objectCount < 0 || sm_CheckObjectChain(pStream, objectCount) != LT_OK)
+	{
+		if (objectCount < 0)
+			dsi_ConsolePrint("LOAD ERROR: the save file gives %d objects. The file is damaged: the load stops.", objectCount);
+		DeleteTempBuffer();
+		RETURN_ERROR(1, sm_RestoreObjects, LT_INVALIDFILE);
+	}
 
     LT_MEM_TRACK_ALLOC(pObjects = (LTObject**)dalloc_z(sizeof(LTObject*) * objectCount),LT_MEM_TYPE_MISC);
 
@@ -1341,6 +1395,13 @@ LTRESULT sm_RestoreObjects(ILTStream *pStream, uint32 dwParam, uint32 flags)
 	{// Was there an error?
         return dResult;
     }
+
+	if (pStream->ErrorStatus() != LT_OK)
+	{
+		dsi_ConsolePrint("LOAD ERROR: the restore read past the end of the save file (length %u). The load stops.",
+			pStream->GetLen());
+		RETURN_ERROR(1, sm_RestoreObjects, LT_INVALIDFILE);
+	}
 
     return LT_OK;
 }
