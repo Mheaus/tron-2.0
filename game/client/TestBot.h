@@ -615,6 +615,8 @@ class CTestBot
 			std::vector<LTVector>	aFloor;
 			float		fUntil = 0.0f, fLastTargets = -1.0f;
 			bool		bFloorDone = false;
+			bool		bBackground = false;	// "bg": the log goes on while the next commands run
+			std::string	sId;
 		};
 		TileLog	m_TileLog;
 		struct TileGate
@@ -643,6 +645,7 @@ class CTestBot
 		TileGate	m_TileGate;
 		Status	TileGateCommand(Command& cmd, const std::vector<std::string>& a, std::string& sResult);
 		Status	TileLogCommand(Command& cmd, const std::vector<std::string>& a, std::string& sResult);
+		void	UpdateTileLogBackground();
 		Status	TileWaitCommand(Command& cmd, const std::vector<std::string>& a, std::string& sResult);
 		Status	WaitForPhase(Command& cmd, const std::vector<std::string>& a, std::string& sResult);
 		Status	WaitForMeet(Command& cmd, const std::vector<std::string>& a, std::string& sResult);

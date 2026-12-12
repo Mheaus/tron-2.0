@@ -11,6 +11,7 @@
 #include "PlayerMgr.h"
 #include "TronPlayerMgr.h"
 #include "CMoveMgr.h"
+#include "VehicleMgr.h"
 #include "TargetMgr.h"
 #include "PlayerStats.h"
 #include "TRONPlayerStats.h"
@@ -433,6 +434,7 @@ void CTestBot::Update()
 	m_bSetView = false;
 	UpdateCinematic();
 	UpdatePostload();
+	UpdateTileLogBackground();
 
 	if (!m_bCurrent && !m_Queue.empty())
 	{
@@ -2001,6 +2003,13 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 	{
 		move.sNote = Format("teleported to (%.0f %.0f %.0f)", vPos.x, fFeet, vPos.z);
 		move.eState = Mover::kArrived;
+		return move.eState;
+	}
+	// A lure moves the player for some seconds. Its step in one frame depends on the frame time, so the 400 test can miss it.
+	if (g_pPlayerMgr->GetMoveMgr()->GetVehicleMgr()->GetPhysicsModel() == PPM_LURE)
+	{
+		move.sNote = Format("a lure carries the player from (%.0f %.0f %.0f)", vPos.x, fFeet, vPos.z);
+		move.eState = Mover::kFailed;
 		return move.eState;
 	}
 	if (vLast.Dist(vPos) > 400.0f)
