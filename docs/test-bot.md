@@ -94,6 +94,39 @@ lavapipe (about 15 fps), use TimeScale 1: at 2, a lift ride can drop the player.
 line with an empty `$n` is skipped), `grab-all <regex>` (as `grab`, but it fails also if a line failed since the last `grab` or `grab-all`: the check at the end of a stage of `?` lines that a load retries), `!$<n> <line>` (runs the line only if `$n` is empty: a retry after a failed `ride-route`), `end` (ends the script with the result so far: `?$1 end` after a check that the level changed), `expect <regex>`, `shot <name>` (with
 `LT_GL_DUMP`) and `?<command>` (a failure does not stop the script). The transcript is `<out>/run.txt`.
 
+### Owners, crashes and the reaper
+
+A test game must not outlive its agent, and a crash of a test game must not open a macOS dialog.
+
+- **Owner watchdog:** with `LT_TESTBOT` or `LT_OWNER_PID`, the game checks its owner PIDs each second.
+  When one of them is gone, it logs `LTOWNER owner pid <n> is gone: quit` and quits at once, without a save
+  (exit code 3). `LT_OWNER_PID` is a list (`123,456`). Without it, the owner is the parent at the start; a
+  parent of PID 1 gives `LTOWNER no owner to watch`. The first line of the game log gives the owners.
+- **Owners of the driver:** `testbot.mjs` sets `LT_OWNER_PID` to its own PID and to the PID of the agent: the
+  nearest `claude` ancestor, else `CLAUDE_PID`. So `kill -9` of the driver stops the game, and a driver that
+  you start with `nohup ... &` stops its game when the agent ends. While the agent lives, such a game lives on
+  after its shell ends, as a long run needs. With `--keep`, the owner is only the agent (else the shell of the
+  driver). An `LT_OWNER_PID` in the environment replaces these owners.
+- **A game without the driver:** if you start `./Lithtech` with `LT_TESTBOT` and `nohup ... &`, set
+  `LT_OWNER_PID=$CLAUDE_PID`. Else the owner is the shell that starts it, and the game quits when that shell ends.
+- **Docker:** the PIDs of the host do not exist in the container. `testbot.mjs --docker` keeps the standard input
+  of `docker run -i` open, and `tron-bot.sh` stops the game when it closes (`LT_STDIN_OWNER=1`), also after a
+  `kill -9` of the driver. The container has the name `testbot-<driver pid>-<script>` and the label
+  `lt.testbot.owner`. `tron-session.sh stop` removes a session container, and its game with it.
+- **Crashes:** with `LT_TESTBOT`, a SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT or SIGTRAP writes
+  `CRASH <name> (signal <n>) at address <p>` and the stack to the game log, then the game exits with code
+  128 + the signal number. On macOS no crash report (`~/Library/Logs/DiagnosticReports`) and no dialog come.
+  On Linux, `LT_DEBUG_CRASH` keeps the core file instead. A game without `LT_TESTBOT` (a player) keeps the
+  normal crash report. The driver prints the `CRASH` line and the stack in its summary, and the result is `fail`.
+  The bot command `crash` (a NULL write) and `crash abort` test this handler.
+- **Stop:** on SIGINT, SIGTERM or SIGHUP, and at the end of the script, the driver sends SIGTERM to the game,
+  SIGKILL after 3 s, and exits after the game. If the driver exits by an error, it sends SIGKILL to the game.
+- **Reaper:** `node tools/test/reap.mjs` lists the test games whose parent is PID 1 or whose owner PID is gone,
+  with their working directory, and the Docker containers of the driver whose owner is gone. `--all` lists
+  all the `Lithtech` processes. `--kill` stops the orphans by PID (SIGTERM, SIGKILL after 3 s). It never stops
+  a game without `LT_TESTBOT` or `LT_OWNER_PID` (the game of a player also has the parent PID 1). Other
+  agents run games too: give `--under <your run dirs>`, and stop only your own games.
+
 ### Commands
 
 Objects are level object names (`DS1.End`, `Byte`), or `<x> <y> <z>`.
@@ -138,6 +171,7 @@ Objects are level object names (`DS1.End`, `Byte`), or `<x> <y> <z>`.
 | `tilegate targets <t1> <t2> chain <x z>... tiles <tile>@<a>-<b>[/<margin>]... [tspeed <u>] [margin <u>] [lag <s>] [back <s>]` | Waits until the bot can run over the tiles in order, on each from <a> to <b> s after the gate opens (`TestBotWalkway.cpp`, m05-02). The two targets move back and forth along the chain polyline at `tspeed` (default 220) and the turrets shoot the tile under each target. Each tile must be up at <a> (visible for 1 s, or hidden with a known return: first flicker + `back`, default 10.5 s) and have no target on its part of the chain (half length + `margin`, default 50) from `lag` s ago (default 0.7) to <b> - 0.8 s (a hit drops a tile 0.8 s later). `/<margin>` after a tile replaces the margin for that tile. |
 | `tilelog <s> <tile>... [targets <t1> <t2>] [floor <x> <z>...]` | Debug: logs each change of the visible state of the tiles with the time, the target positions each 0.5 s, and at the start the object under each floor point (a tile, or `not a tile` with the object handle: compare it with a point of the fixed level). |
 | `wait <s>` | Waits in game time. |
+| `crash`, `crash abort` | Test: the client writes to a NULL pointer, or calls `abort()`. The crash handler of the test runs writes `CRASH` and the stack to the game log, and the game exits with code 139 or 134 (section "Owners, crashes and the reaper"). |
 | `wait-for msg <text>` | A level message that contains the text, for example `wait-for msg PickupDisc hidden 0`. It also sees the messages since the start of the last action, so an event that the action caused is not lost. |
 | `wait-for trigger <name>` | A message from this object (for a trigger: its commands). |
 | `wait-for talk`, `wait-for walkin` | A character with a talk icon; a walk-in trigger that unlocked since the last action (the newest first). |
