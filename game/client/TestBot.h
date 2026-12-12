@@ -810,6 +810,8 @@ class CTestBot
 			bool		bToAnchor = false;	// the first walk goes to the anchor, as after a Finder hit
 			bool		bHunting = false;	// after the lure time: walks to the ICs that do not come, until a Finder hit
 			uint32		nPollHealth = 0;
+			bool		bSubItems = false;	// the use sub command goes to a core dump with items
+			std::string	sHitBy;		// the last IC that took health from the player
 			int			nFinderHits = 0;
 			int			nUselessFights = 0;
 			float		fFightDamage = 0.0f;

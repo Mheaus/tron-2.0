@@ -348,17 +348,18 @@ std::string TestBotThreats::Describe(CPlayerObj* pPlayer, float fRadius, const L
 			g_pLTServer->GetObjectPos(aObjects[i], &vPos);
 			if (vPos.Dist(vPlayer) > LTMAX(fRadius, 1500.0f)) continue;
 			float fHealth = -1.0f, fEnergy = -1.0f;
+			int nItems = 0;
 			if (n == 0)
 			{
 				CoreDump* pDump = (CoreDump*)g_pLTServer->HandleToObject(aObjects[i]);
-				if (pDump) fHealth = pDump->GetHitPoints(), fEnergy = pDump->GetEnergy();
+				if (pDump) fHealth = pDump->GetHitPoints(), fEnergy = pDump->GetEnergy(), nItems = pDump->GetNumItems();
 			}
 			else
 			{
 				PatchRoutine* pPatch = (PatchRoutine*)g_pLTServer->HandleToObject(aObjects[i]);
 				if (pPatch) fHealth = (float)pPatch->GetHealth(), fEnergy = (float)pPatch->GetEnergy();
 			}
-			AppendF(s, "H %s %.0f %.0f %.0f %s %.0f %.0f\n", NameOf(aObjects[i]).c_str(), vPos.x, vPos.y, vPos.z, aszHealth[n], fHealth, fEnergy);
+			AppendF(s, "H %s %.0f %.0f %.0f %s %.0f %.0f %d\n", NameOf(aObjects[i]).c_str(), vPos.x, vPos.y, vPos.z, aszHealth[n], fHealth, fEnergy, nItems);
 		}
 	}
 	return s;

@@ -104,6 +104,8 @@ namespace
 	const float kStuckBlockTime		= 6.0f;
 	const float kPressMax			= 1.0f;		// the longest hold of the fire key for one throw
 	const float kTakeMax			= 10.0f;	// the longest time in the item window of a used object: a permission set downloads in about 8 s
+	const float kTakeHurtLoss		= 30.0f;	// in the item window, a larger loss of health closes it
+	const float kTakeHurtFloor		= 40.0f;	// in the item window, health under this closes it after any loss
 	const float kBlockArc			= 2.8f;		// 160 degrees: the shooters must stay in the front half that the held block covers
 	const float kConeDodgeCos		= 0.766f;	// cos 40 degrees: a margin out of the 30 degree fire cone of a locked AI throw
 	const float kRestingSpeed		= 100.0f;	// a ball slower than this lies on the floor and waits for its explosion
@@ -3892,8 +3894,10 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 						nNext = i;
 					}
 				}
-				// The player stands still in the window: a loss of health or a long download ends the take.
-				bool bHurt = (float)g_pPlayerStats->GetHealth() < cmd.fValue;
+				// The player stands still in the window: a large loss of health or a long download ends the take. One hit
+				// (15 to 20) does not end it: a core dump decays, and its subroutine is lost (m02-02: the Suffusion of Regular04).
+				const float fHealthNow = (float)g_pPlayerStats->GetHealth();
+				bool bHurt = fHealthNow < cmd.fValue - kTakeHurtLoss || (fHealthNow < cmd.fValue && fHealthNow < kTakeHurtFloor);
 				if (bHurt) Log(cmd.sId, "info", "health falls: close the item window");
 				if (bBusy && !bHurt && fNow - cmd.fStageTime < kTakeMax) return kRunning;
 				if (nNext >= 0 && !bHurt && fNow - cmd.fStageTime < kTakeMax)
