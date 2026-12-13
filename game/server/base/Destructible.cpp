@@ -629,7 +629,7 @@ void CDestructible::UpdateProgressiveDamage()
 
 			damage = m_ProgressiveDamage[i];
 			damage.fDamage = damage.fDamage * fFrameTime;
-			DoDamage(damage);
+			DoDamage(damage, false);
 
 			// Add this to the active damageflags.
 			nActiveDamageFlags |= DamageTypeToFlag( damage.eType );
@@ -1116,7 +1116,7 @@ void CDestructible::HandleDamage(LPBASECLASS pObject, HOBJECT hSender, ILTMessag
 	}
 	else
 	{
-		DoDamage(damage);
+		DoDamage(damage, true);
 	}
 }
 
@@ -1129,7 +1129,7 @@ void CDestructible::HandleDamage(LPBASECLASS pObject, HOBJECT hSender, ILTMessag
 //
 // ----------------------------------------------------------------------- //
 
-void CDestructible::DoDamage(DamageStruct & damage)
+void CDestructible::DoDamage(DamageStruct & damage, bool bCountHit)
 {
     LTVector vDir		= damage.vDir;
     LTFLOAT fDamage		= damage.fDamage;
@@ -1293,14 +1293,59 @@ void CDestructible::DoDamage(DamageStruct & damage)
 		{
 			m_fHitPoints = LTMIN(m_fMinHitPoints, GetMaxHitPoints());
 		}
+	}
 
+	// Retail 0x100e83d9: a progressive damage tick does not count as a hit and sends no damage command.
+	if (bCountHit)
+	{
 		if ( m_nDamageTriggerCounter > 0 )
 		{
 			m_nDamageTriggerCounter--;
 		}
+
+		SendDamageCommands(pObject, hDamager);
+	}
+
+	// Send instant damage flags for characters...
+
+	if( IsCharacter( m_hObject ) && !(damage.fDuration > 0.0f) )
+	{
+		CCharacter *pChar = dynamic_cast<CCharacter*>(g_pLTServer->HandleToObject( m_hObject ));
+		if( pChar )
+		{
+			pChar->SetInstantDamageFlags( DamageTypeToFlag( eType ));
+		}
 	}
 
 
+	// See if we're dead...
+
+	if (m_fHitPoints <= 1.0f && !m_bNeverDestroy && ( fDamage > 0.f ) )
+	{
+//		m_fHitPoints	= 0.0f;
+		m_fDeathDamage	= fDamage;
+		m_eDeathType	= eType;
+		m_vDeathDir		= vDir;
+
+		HandleDestruction(hDamager);
+
+		if (m_bIsPlayer)
+		{
+			ProcessPlayerDeath(hDamager);
+		}
+	}
+}
+
+// ----------------------------------------------------------------------- //
+//
+//	ROUTINE:	CDestructible::SendDamageCommands
+//
+//	PURPOSE:	Send the commands of a hit
+//
+// ----------------------------------------------------------------------- //
+
+void CDestructible::SendDamageCommands(LPBASECLASS pObject, HOBJECT hDamager)
+{
 	// If this is supposed to send a damage trigger, send it now...
 
 	if (m_nDamageTriggerCounter <= 0)
@@ -1348,35 +1393,6 @@ void CDestructible::DoDamage(DamageStruct & damage)
 	if (hDamager && m_sDamagerMessage.length())
 	{
 		SendTriggerMsgToObject(pObject, hDamager, LTFALSE, m_sDamagerMessage.c_str());
-	}
-	
-	// Send instant damage flags for characters...
-
-	if( IsCharacter( m_hObject ) && !(damage.fDuration > 0.0f) )
-	{
-		CCharacter *pChar = dynamic_cast<CCharacter*>(g_pLTServer->HandleToObject( m_hObject ));
-		if( pChar )
-		{
-			pChar->SetInstantDamageFlags( DamageTypeToFlag( eType ));
-		}
-	}
-
-
-	// See if we're dead...
-
-	if (m_fHitPoints <= 1.0f && !m_bNeverDestroy && ( fDamage > 0.f ) )
-	{
-//		m_fHitPoints	= 0.0f;
-		m_fDeathDamage	= fDamage;
-		m_eDeathType	= eType;
-		m_vDeathDir		= vDir;
-
-		HandleDestruction(hDamager);
-
-		if (m_bIsPlayer)
-		{
-			ProcessPlayerDeath(hDamager);
-		}
 	}
 }
 

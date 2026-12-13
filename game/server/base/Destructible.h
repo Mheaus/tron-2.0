@@ -339,7 +339,8 @@ class CDestructible : public IAggregate
         void Load(ILTMessage_Read *pMsg, uint8 nType);
         void DoActualHealing(LTFLOAT fAmount);
 
-		void DoDamage(DamageStruct & damage);
+		void DoDamage(DamageStruct & damage, bool bCountHit);
+		void SendDamageCommands(LPBASECLASS pObject, HOBJECT hDamager);
 		void UpdateProgressiveDamage();
 		void AddProgressiveDamage(DamageStruct & damage);
 
