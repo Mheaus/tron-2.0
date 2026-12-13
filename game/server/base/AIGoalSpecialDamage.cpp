@@ -24,6 +24,9 @@
 #include "CharacterMgr.h"
 #include "Attachments.h"
 #include "AIMovement.h"
+#include "CharacterHitBox.h"
+#include "PlayerObj.h"
+#include "WeaponMgr.h"
 
 DEFINE_AI_FACTORY_CLASS_SPECIFIC(Goal, CAIGoalSpecialDamage, kGoal_SpecialDamage);
 
@@ -52,11 +55,63 @@ DEFINE_AI_FACTORY_CLASS_SPECIFIC(Goal, CAIGoalSpecialDamage, kGoal_SpecialDamage
 static const DamageType s_eDamagePRod = (DamageType)33;
 static const DamageType s_eDamageEnergyClaw = (DamageType)35;
 
-// Retail holds these AIs until the CONTINUOUSFIRERELEASE message of the fire helper.
-// If that message does not come, the AI holds while it takes the progressive damage.
+// Retail holds these AIs while the beam hits them: each hit renews a hold of 0.5 s
+// (0x10190725, 0x10190b17). The hold ends when that time is over (0x10190449).
 static bool IsHeldByContinuousFire( DamageType eType )
 {
 	return eType == s_eDamagePRod || eType == s_eDamageEnergyClaw;
+}
+
+static const LTFLOAT s_fContinuousFireHoldTime = 0.5f;
+
+// Retail 0x10191450: the ray goes through all objects but the main world. It is TRUE
+// only if it reaches a model node of the hit box hTarget.
+static bool ContinuousFireRayReaches( HOBJECT hShooter, HOBJECT hTarget, const LTVector& vFrom, const LTVector& vTo )
+{
+	const int kMaxFiltered = 11;
+	HOBJECT aFilter[kMaxFiltered + 1] = { hShooter };
+	int nFiltered = 1;
+
+	IntersectQuery IQuery;
+	IntersectInfo IInfo;
+	IQuery.m_From = vFrom;
+	IQuery.m_To = vTo;
+	IQuery.m_Flags = INTERSECT_OBJECTS | IGNORE_NONSOLID | INTERSECT_HPOLY | CHECK_FROM_POINT_INSIDE_OBJECTS;
+	IQuery.m_FilterFn = ObjListFilterFn;
+	IQuery.m_pUserData = aFilter;
+
+	LTVector vDir = vTo - vFrom;
+	vDir.Normalize();
+
+	for( int nTry = 0; nTry < 20; ++nTry )
+	{
+		if( !g_pLTServer->IntersectSegment( &IQuery, &IInfo ) || !IInfo.m_hObject || IsMainWorld( IInfo.m_hObject ) )
+		{
+			return false;
+		}
+
+		HOBJECT hHit = IInfo.m_hObject;
+		if( IsCharacterHitBox( hHit ) )
+		{
+			CCharacterHitBox* pHitBox = (CCharacterHitBox*)g_pLTServer->HandleToObject( hHit );
+			if( !pHitBox )
+			{
+				return false;
+			}
+			if( ( hHit == hTarget ) && ( pHitBox->FindOccludedHitNode( vDir, vFrom ) != eModelNodeInvalid ) )
+			{
+				return true;
+			}
+		}
+
+		if( nFiltered >= kMaxFiltered )
+		{
+			return false;
+		}
+		aFilter[nFiltered++] = hHit;
+	}
+
+	return false;
 }
 
 // ----------------------------------------------------------------------- //
@@ -80,7 +135,7 @@ CAIGoalSpecialDamage::CAIGoalSpecialDamage()
 	m_fRelaxTime = 0.f;
 	m_bInfinite = LTFALSE;
 	m_bNeedsClearState = false;
-	m_bContinuousFireReleased = false;
+	m_fContinuousFireHoldEnd = 0.f;
 }
 
 // ----------------------------------------------------------------------- //
@@ -123,7 +178,7 @@ void CAIGoalSpecialDamage::Load(ILTMessage_Read *pMsg)
 	LOAD_TIME( m_fRelaxTime );
 	LOAD_BOOL( m_bInfinite );
 	LOAD_bool( m_bNeedsClearState );
-	m_bContinuousFireReleased = false;
+	m_fContinuousFireHoldEnd = 0.f;
 }
 
 // ----------------------------------------------------------------------- //
@@ -142,7 +197,6 @@ void CAIGoalSpecialDamage::ActivateGoal()
 
 	m_bFleeing = LTFALSE;
 	m_bIncapacitated = LTTRUE;
-	m_bContinuousFireReleased = false;
 	m_pAI->SetCurSenseFlags( kSense_None ); 
 
 	// Get the SmartObject corresponding to the damage type.
@@ -786,11 +840,11 @@ void CAIGoalSpecialDamage::HandleStateUseObject()
 			// animating when progressive damage stops.
 			// Animate for a minimal amount of time, regardless of progressive damage.
 
-			else if( m_bProgressiveDamage || IsHeldByContinuousFire( m_eDamageType ) )
+			else if( m_bProgressiveDamage )
 			{
 				CDestructible* pDamage = m_pAI->GetDestructible();
-				if( ( m_bContinuousFireReleased || !pDamage->IsTakingProgressiveDamage( m_eDamageType ) ) &&
-					( !m_bProgressiveDamage || ( m_fProgressiveMinTime < g_pLTServer->GetTime() ) ) )
+				if( ( !pDamage->IsTakingProgressiveDamage( m_eDamageType ) ) &&
+					( m_fProgressiveMinTime < g_pLTServer->GetTime() ) )
 				{
 					RestoreAwareness();
 
@@ -805,37 +859,99 @@ void CAIGoalSpecialDamage::HandleStateUseObject()
 					}
 				}
 			}
+
+			if( IsHeldByContinuousFire( m_eDamageType ) && ( m_fContinuousFireHoldEnd <= g_pLTServer->GetTime() ) )
+			{
+				EndSpecialDamage();
+			}
 			break;
 
 		case kSStat_StateComplete:
-			{
-				RestoreAwareness();
-
-				if( !m_pAI->GetPrimaryWeapon() )
-				{
-					// Get rid of possible LeftHand weapon (e.g. RifleButt) 
-					// since we have no RightHand weapon.
-
-					char szDetachMsg[128];
-					sprintf( szDetachMsg, "%s LEFTHAND", KEY_DETACH );
-					SendTriggerMsgToObject( m_pAI, m_pAI->m_hObject, LTFALSE, szDetachMsg );
-				}
-
-				// Search.
-
-				if( m_pAI->CanSearch() && !m_pAI->GetSenseRecorder()->HasFullStimulation( kSense_SeeEnemy ) )
-				{
-					SetStateSearch();
-				}
-				else {
-					m_pAI->SetState( kState_HumanAware );
-				}
-			}
+			EndSpecialDamage();
 			break;
 
 		// Unexpected StateStatus.
 		default: AIASSERT( 0, m_pAI->m_hObject, "CAIGoalSpecialDamage::HandleStateUseObject: Unexpected State Status.");
 	}
+}
+
+// ----------------------------------------------------------------------- //
+//
+//	ROUTINE:	CAIGoalSpecialDamage::EndSpecialDamage
+//
+//	PURPOSE:	The AI recovers and searches. Retail 0x10192090.
+//
+// ----------------------------------------------------------------------- //
+
+void CAIGoalSpecialDamage::EndSpecialDamage()
+{
+	RestoreAwareness();
+
+	if( !m_pAI->GetPrimaryWeapon() )
+	{
+		// Get rid of possible LeftHand weapon (e.g. RifleButt) 
+		// since we have no RightHand weapon.
+
+		char szDetachMsg[128];
+		sprintf( szDetachMsg, "%s LEFTHAND", KEY_DETACH );
+		SendTriggerMsgToObject( m_pAI, m_pAI->m_hObject, LTFALSE, szDetachMsg );
+	}
+
+	// Search.
+
+	if( m_pAI->CanSearch() && !m_pAI->GetSenseRecorder()->HasFullStimulation( kSense_SeeEnemy ) )
+	{
+		SetStateSearch();
+	}
+	else {
+		m_pAI->SetState( kState_HumanAware );
+	}
+}
+
+// ----------------------------------------------------------------------- //
+//
+//	ROUTINE:	CAIGoalSpecialDamage::IsContinuousFireOnAI
+//
+//	PURPOSE:	Retail 0x10191710 (PRod) and 0x10191b50 (Energy Claw): a ray
+//				from the fire position of the damager, along the rotation of
+//				the damager object, must reach the AI within twice the
+//				weapon range. Retail gets the Energy Claw range from the
+//				Energy_claw subroutine; the port uses the weapon range.
+//
+// ----------------------------------------------------------------------- //
+
+bool CAIGoalSpecialDamage::IsContinuousFireOnAI( HOBJECT hDamager, DamageType eType )
+{
+	if( !hDamager || !IsCharacter( hDamager ) )
+	{
+		return false;
+	}
+
+	const char* szWeapon = ( eType == s_eDamagePRod ) ? "PRod" : "EnergyClaw";
+	WEAPON const* pWeapon = g_pWeaponMgr->GetWeapon( szWeapon );
+	if( !pWeapon )
+	{
+		g_pLTServer->CPrint( "CAIGoalSpecialDamage: no weapon %s in the weapon data. %s does not hold.", szWeapon, m_pAI->GetName() );
+		return false;
+	}
+
+	LTVector vFrom;
+	g_pLTServer->GetObjectPos( hDamager, &vFrom );
+	if( IsPlayer( hDamager ) )
+	{
+		vFrom += ( (CPlayerObj*)g_pLTServer->HandleToObject( hDamager ) )->GetClientCameraOffset();
+	}
+
+	LTRotation rRot;
+	g_pLTServer->GetObjectRotation( hDamager, &rRot );
+	const LTVector vTo = vFrom + rRot.Forward() * ( 2.0f * (LTFLOAT)pWeapon->nRange );
+
+	return ContinuousFireRayReaches( hDamager, m_pAI->GetHitBox(), vFrom, vTo );
+}
+
+void CAIGoalSpecialDamage::RenewContinuousFireHold()
+{
+	m_fContinuousFireHoldEnd = g_pLTServer->GetTime() + s_fContinuousFireHoldTime;
 }
 
 // ----------------------------------------------------------------------- //
@@ -898,8 +1014,15 @@ LTBOOL CAIGoalSpecialDamage::HandleDamage(const DamageStruct& damage)
 			case DT_ASSS:
 			case DT_GLUE:
 			case DT_PRANKSTERBIT:
+				break;
+
 			case s_eDamagePRod:
 			case s_eDamageEnergyClaw:
+				if( !IsContinuousFireOnAI( damage.hDamager, damage.eType ) )
+				{
+					return LTFALSE;
+				}
+				RenewContinuousFireHold();
 				break;
 
 			case DT_SLIPPERY:
@@ -1015,6 +1138,12 @@ LTBOOL CAIGoalSpecialDamage::HandleDamage(const DamageStruct& damage)
 			case DT_SLEEPING:
 			case DT_SLIPPERY:
 				break;
+
+			// Retail 0x10190b17: any damage renews the hold.
+			case s_eDamagePRod:
+			case s_eDamageEnergyClaw:
+				RenewContinuousFireHold();
+				return LTFALSE;
 
 			default :
 				return LTFALSE;
@@ -1320,12 +1449,9 @@ LTBOOL CAIGoalSpecialDamage::HandleNameValuePair(const char *szName, const char 
 	}
 
 	// Retail 0x10191225: the fire helper of the player sends this when the fire key goes up.
+	// Retail only unlinks the fire helper here. The hold ends when no hit renews it.
 	if ( !stricmp(szName, "CONTINUOUSFIRERELEASE") )
 	{
-		if( IsHeldByContinuousFire( m_eDamageType ) )
-		{
-			m_bContinuousFireReleased = true;
-		}
 		return LTTRUE;
 	}
 
