@@ -93,6 +93,13 @@ void CClientWeaponContinuousFireBase::Fire( bool bFire )
 
 	m_bContinuousFire = true;
 	m_fEnergyToSend = 0.0f;
+
+	// Retail CSHELL 0x10018890: the server needs the camera offset and an
+	// accurate rotation while the beam fires. The hold test of the AI starts
+	// its ray at the player position plus the camera offset.
+	g_pPlayerMgr->StartServerAccurateRotation();
+	g_pPlayerMgr->StartSendingCameraOffsetToServer();
+
 	m_fLastShotTime = g_pLTClient->GetTime();
 	m_fNextShotTime = m_fLastShotTime;
 
@@ -143,6 +150,8 @@ void CClientWeaponContinuousFireBase::StopContinuousFire()
 	}
 
 	m_bContinuousFire = false;
+	g_pPlayerMgr->EndServerAccurateRotation();
+	g_pPlayerMgr->EndSendingCameraOffsetToServer();
 	UseEnergy( m_fEnergyToSend );
 	m_fEnergyToSend = 0.0f;
 	SendContinuousFireRelease();
