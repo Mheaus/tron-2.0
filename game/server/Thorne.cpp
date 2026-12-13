@@ -17,6 +17,10 @@
 
 LINKFROM_MODULE( Thorne );
 
+// Port choice: retail uses 0.01 (0x100583d0, 0x10058af3). Above 100 Hz, Thorne then updates on every second frame,
+// but the progressive damage of m_damage counts one frame per update. As c_fUpdateDelta of the AIs.
+static const LTFLOAT c_fThorneUpdateDelta = UPDATE_NEXT_FRAME;
+
 BEGIN_CLASS(ThorneBall)
 END_CLASS_DEFAULT_FLAGS(ThorneBall, ShellArmor, NULL, NULL, CF_HIDDEN)
 
@@ -166,7 +170,7 @@ uint32 CThorne::EngineMessageFn( uint32 messageID, void *pData, LTFLOAT fData )
 		// As retail: after a saved game load, this starts the updates again.
 		case MID_ALLOBJECTSCREATED:
 		{
-			SetNextUpdate( 0.01f );
+			SetNextUpdate( c_fThorneUpdateDelta );
 		}
 		break;
 
@@ -284,7 +288,7 @@ void CThorne::InitialUpdate()
 	}
 
 	SetState( kThorne_CreateBall );
-	SetNextUpdate( 0.01f );
+	SetNextUpdate( c_fThorneUpdateDelta );
 
 	CAutoMessage cMsg;
 	cMsg.Writeuint8( SFX_CLIENTFXUSER_ID );
@@ -411,7 +415,7 @@ void CThorne::Update()
 		}
 	}
 
-	SetNextUpdate( 0.01f );
+	SetNextUpdate( c_fThorneUpdateDelta );
 
 	CCharacterHitBox* pHitBox = m_hHitBox ? dynamic_cast<CCharacterHitBox*>( g_pLTServer->HandleToObject( m_hHitBox ) ) : LTNULL;
 	if( pHitBox )
