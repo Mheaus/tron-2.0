@@ -984,6 +984,9 @@ LTBOOL CAIGoalSpecialDamage::HandleDamage(const DamageStruct& damage)
 				case DT_ASSS:
 				case DT_BEAR_TRAP:
 				case DT_GLUE:
+				case DT_PRANKSTERBIT:
+				case s_eDamagePRod:
+				case s_eDamageEnergyClaw:
 					RestoreAwareness();
 					m_pAI->GetAnimationContext()->ClearCurAnimation();
 					m_bNeedsClearState = true;
