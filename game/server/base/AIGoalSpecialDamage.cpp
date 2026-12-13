@@ -26,6 +26,7 @@
 #include "AIMovement.h"
 #include "CharacterHitBox.h"
 #include "PlayerObj.h"
+#include "VersionMgr.h"
 #include "WeaponMgr.h"
 
 DEFINE_AI_FACTORY_CLASS_SPECIFIC(Goal, CAIGoalSpecialDamage, kGoal_SpecialDamage);
@@ -161,6 +162,7 @@ void CAIGoalSpecialDamage::Save(ILTMessage_Write *pMsg)
 	SAVE_TIME( m_fRelaxTime );
 	SAVE_BOOL( m_bInfinite );
 	SAVE_bool( m_bNeedsClearState );
+	SAVE_TIME( m_fContinuousFireHoldEnd );
 }
 
 void CAIGoalSpecialDamage::Load(ILTMessage_Read *pMsg)
@@ -179,6 +181,10 @@ void CAIGoalSpecialDamage::Load(ILTMessage_Read *pMsg)
 	LOAD_BOOL( m_bInfinite );
 	LOAD_bool( m_bNeedsClearState );
 	m_fContinuousFireHoldEnd = 0.f;
+	if( g_pVersionMgr->GetCurrentSaveVersion( ) >= CVersionMgr::kSaveVersion__TronContinuousFireHold )
+	{
+		LOAD_TIME( m_fContinuousFireHoldEnd );
+	}
 }
 
 // ----------------------------------------------------------------------- //
