@@ -19,8 +19,9 @@
 
 namespace
 {
-	// A shot that hits nothing is tried again after this time.
-	const float kfMissedShotRetryTime = 0.1f;
+	// Retail fires at each server update. An AI that the beam holds must get a hit more often
+	// than its hold time of 0.5 s (CAIGoalSpecialDamage).
+	const float kfShotInterval = 0.1f;
 
 	// The energy cost goes to the server in parts of at least this size.
 	const float kfEnergySendAmount = 0.5f;
@@ -183,11 +184,11 @@ void CClientWeaponContinuousFireBase::DrainEnergy( float fAmount )
 //
 //	ROUTINE:	CClientWeaponContinuousFireBase::FireContinuousShot()
 //
-//	PURPOSE:	Retail CContinuousFireHelper (OBJECT.LTO 0x10160440) fires the
-//				weapon again at each server update. Each hit adds a
-//				progressive damage of ProgDamageDuration, so this port fires
-//				again after that time on a hit: the target takes ProgDamage
-//				per second while the beam stays on it.
+//	PURPOSE:	Retail CContinuousFireHelper (OBJECT.LTO 0x10160440,
+//				0x10160740) fires the weapon again at each server update.
+//				Each hit renews a progressive damage of ProgDamageDuration
+//				and does not add to it, so the target takes ProgDamage per
+//				second while the beam stays on it.
 //
 // ----------------------------------------------------------------------- //
 
@@ -196,7 +197,7 @@ void CClientWeaponContinuousFireBase::FireContinuousShot()
 	LTVector vU, vR, vF, vFirePos;
 	if ( !GetFireVectors( &vU, &vR, &vF, &vFirePos ) )
 	{
-		m_fNextShotTime = g_pLTClient->GetTime() + kfMissedShotRetryTime;
+		m_fNextShotTime = g_pLTClient->GetTime() + kfShotInterval;
 		return;
 	}
 
@@ -217,7 +218,7 @@ void CClientWeaponContinuousFireBase::FireContinuousShot()
 
 	const float fShotTime = fTime - m_fLastShotTime;
 	m_fLastShotTime = fTime;
-	m_fNextShotTime = fTime + ( bHitCharacter ? LTMAX( m_pAmmo->fProgDamageDuration, kfMissedShotRetryTime ) : kfMissedShotRetryTime );
+	m_fNextShotTime = fTime + kfShotInterval;
 
 	if ( IsContinuousFireTraceOn() )
 	{

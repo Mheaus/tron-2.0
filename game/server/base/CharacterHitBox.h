@@ -82,6 +82,8 @@ class CCharacterHitBox : public GameBase
 		bool	IsAnimControllingOffset() { return m_bAnimControlsOffset; }
 
 		void	SetDimsToModel();
+
+		ModelNode FindOccludedHitNode( LTVector const& vDir, LTVector const& vFrom );
 		void	GetDefaultModelDims( LTVector &vDims );
 		void	EnlargeAndSetDims( LTVector &vDims );
 
@@ -92,7 +94,6 @@ class CCharacterHitBox : public GameBase
 
 		ModelNode FindHitNode( LTVector const& vDir, LTVector const& vFrom );
 		ModelNode FindNearestNode( LTVector const& vDir, LTVector const& vFrom, LTFLOAT& fEntry );
-		ModelNode FindOccludedHitNode( LTVector const& vDir, LTVector const& vFrom );
 		void InitOBBs();
 		ModelNode FindOBBHitNode( LTVector const& vDir, LTVector const& vFrom );
 

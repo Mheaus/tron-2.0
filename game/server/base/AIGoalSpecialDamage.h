@@ -78,6 +78,12 @@ class CAIGoalSpecialDamage : public CAIGoalAbstractSearch
 
 		void RestoreAwareness();
 
+		// Continuous fire (PRod, Energy Claw).
+
+		bool IsContinuousFireOnAI( HOBJECT hDamager, DamageType eType );
+		void RenewContinuousFireHold();
+		void EndSpecialDamage();
+
 	protected:
 
 		DamageType			m_eDamageType;
@@ -91,8 +97,7 @@ class CAIGoalSpecialDamage : public CAIGoalAbstractSearch
 		LTFLOAT				m_fRelaxTime;
 		LTBOOL				m_bInfinite;
 		bool				m_bNeedsClearState;
-		// Not saved: the use object state reads it at the next update.
-		bool				m_bContinuousFireReleased;
+		LTFLOAT				m_fContinuousFireHoldEnd;
 };
 
 

@@ -146,6 +146,7 @@ class CPlayerObj : public CCharacter
 
 		void ChangeState(PlayerState eNewState);
 		PlayerState GetState() const { return m_eState; }
+		const LTVector& GetClientCameraOffset() const { return m_vClientCameraOffset; }
 
 		void HandlePreExit();
 		void HandleExit( bool bNewMission );
