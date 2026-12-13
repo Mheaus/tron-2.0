@@ -420,6 +420,9 @@ void CTronPlayerObj::Save(ILTMessage_Write *pMsg, uint32 dwSaveFlags)
 	{
 		SAVE_CHARSTRING(m_aPings[i].c_str());
 	}
+
+	// Retail saves [player+0x2e78] (OBJECT.LTO 0x10080ec2, load 0x100812a3).
+	SAVE_VECTOR(m_vClientCameraOffset);
 }
 
 // ----------------------------------------------------------------------- //
@@ -493,6 +496,11 @@ void CTronPlayerObj::Load(ILTMessage_Read *pMsg, uint32 dwLoadFlags)
 	}
 	// Retail 10062d60: a load sends each ping to the client again, with no sound.
 	m_bSendPings = !m_aPings.empty();
+
+	if( g_pVersionMgr->GetCurrentSaveVersion( ) >= CVersionMgr::kSaveVersion__TronClientCameraOffset )
+	{
+		LOAD_VECTOR(m_vClientCameraOffset);
+	}
 }
 
 // ----------------------------------------------------------------------- //
