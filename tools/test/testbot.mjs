@@ -245,6 +245,8 @@ let vars = [];
 let lastFailed = false;
 let failedSinceGrab = false;
 let failed = false;
+// The time of the first reply that saw a dead player, until a load: a script that does not load within 20 s fails.
+let deadSince = 0;
 // Sends one bot command and waits for its result. Null if the game stopped or did not answer.
 async function runBot(id, line) {
   const t = ((Date.now() - start) / 1000).toFixed(1);
@@ -273,6 +275,8 @@ async function runBot(id, line) {
   }
   lastResult = result[2];
   lastFailed = result[1] === "fail";
+  if (lastFailed && /the player (is dead|died)/.test(lastResult) && !deadSince) deadSince = Date.now();
+  if (/^load /.test(line)) deadSince = 0;
   say(`[${((Date.now() - start) / 1000).toFixed(1)}] ${id} ${line} -> ${result[1]} ${result[2]}`);
   return result;
 }
@@ -284,7 +288,61 @@ if (scenario) {
   const r = await runBot("s0", "wait-for playing timeout 120");
   if (!r || r[1] !== "ok") failed = true;
 }
-for (let n = 0; n < lines.length && !failed; n++) {
+// The bot settings live in the bot process, not in a save: a checkpoint keeps the settings of its line, and a retry sets them again.
+const settingKinds = ["timescale", "speed", "climb", "guard", "notes", "react", "alarms", "cinematics", "outrun", "aura", "reserve", "noitem", "noweapon", "hogbudget"];
+let settings = new Map();
+function keepSetting(line) {
+  const w = line.split(" ");
+  if (!settingKinds.includes(w[0])) return;
+  const many = ["aura", "noitem", "noweapon"].includes(w[0]);
+  if (many && w[1] === "clear") for (const k of [...settings.keys()]) if (k.startsWith(w[0] + " ")) settings.delete(k);
+  const key = many ? line : w[0];
+  settings.delete(key);
+  settings.set(key, line);
+}
+// Checkpoints form a stack: when the tries of the last one are used up, or its load gives no live player, the one before it takes over.
+let checkpoints = [];
+let retries = 0;
+for (let n = 0; n < lines.length; n++) {
+  if (!failed && deadSince && Date.now() - deadSince > 20000) {
+    say(`[${((Date.now() - start) / 1000).toFixed(1)}] the player is dead for 20 s with no load`);
+    failed = true;
+  }
+  if (failed) {
+    deadSince = 0;
+    while (checkpoints.length && checkpoints[checkpoints.length - 1].tries <= 0) checkpoints.pop();
+    const cp = checkpoints[checkpoints.length - 1];
+    if (!cp || exited) break;
+    cp.tries--;
+    retries++;
+    failed = false;
+    say(`[${((Date.now() - start) / 1000).toFixed(1)}] retry ${retries}: load checkpoint ${cp.slot} of line ${cp.line + 1}, ${cp.tries} tries left there`);
+    const r = await runBot(`r${retries}l`, `load ${cp.slot}`);
+    if (!r) break;
+    // Right after a load the client can still report the death of the play before (t119a): ask again.
+    let p = null;
+    for (let k = 0; r[1] === "ok" && k < 4 && !exited && (!p || p[1] !== "ok"); ++k) {
+      if (k) await sleep(1);
+      p = await runBot(`r${retries}p${k}`, "wait-for playing timeout 200");
+      if (!p) break;
+    }
+    if (!p || p[1] !== "ok") {
+      say(`[${((Date.now() - start) / 1000).toFixed(1)}] checkpoint ${cp.slot} gives no live player: the checkpoint before it takes over`);
+      cp.tries = 0;
+      failed = true;
+      n--;
+      continue;
+    }
+    deadSince = 0;
+    settings = new Map(cp.settings);
+    let k = 0;
+    for (const l of settings.values()) await runBot(`r${retries}s${k++}`, l);
+    vars = [];
+    lastFailed = false;
+    failedSinceGrab = false;
+    n = cp.line;
+    continue;
+  }
   let line = lines[n].trim();
   if (!line || line.startsWith("#")) continue;
   const optional = line.startsWith("?");
@@ -318,6 +376,43 @@ for (let n = 0; n < lines.length && !failed; n++) {
   if (line === "end") {
     say(`[${t}] end at line ${n + 1}`);
     break;
+  }
+  if (/^label \S+$/.test(line)) continue;
+  if (line === "checkpoint off") {
+    checkpoints = [];
+    say(`[${t}] checkpoint off`);
+    continue;
+  }
+  if ((m = line.match(/^checkpoint (\d+)(?: (\d+))?(?: minhealth (\d+))?$/))) {
+    // A save with less health than minhealth would make a retry point that dies again: the checkpoint before it stays.
+    if (m[3]) {
+      const h = await runBot(`s${n + 1}h`, `wait-for health ${m[3]} timeout 0.1`);
+      if (!h) break;
+      if (h[1] !== "ok") {
+        say(`[${t}] ${line} -> skip: ${h[2]}`);
+        continue;
+      }
+    }
+    const r = await runBot(`s${n + 1}`, `save ${m[1]}`);
+    if (!r) break;
+    if (r[1] !== "ok") {
+      failed = true;
+      continue;
+    }
+    checkpoints = checkpoints.filter((c) => c.slot !== m[1]);
+    checkpoints.push({ slot: m[1], line: n, tries: Number(m[2] ?? 3), settings: new Map(settings) });
+    continue;
+  }
+  if ((m = line.match(/^skipto (\S+)$/))) {
+    const to = lines.findIndex((l, i) => i > n && l.trim() === `label ${m[1]}`);
+    if (to < 0) {
+      say(`[${t}] ${line} -> fail: no line "label ${m[1]}" after line ${n + 1}`);
+      failed = true;
+      break;
+    }
+    say(`[${t}] ${line} -> skip to line ${to + 1}`);
+    n = to;
+    continue;
   }
   if ((m = line.match(/^wait-for log (.*?)(?: timeout (\d+(?:\.\d+)?))?$/))) {
     const re = new RegExp(m[1]);
@@ -431,6 +526,7 @@ for (let n = 0; n < lines.length && !failed; n++) {
   }
   const result = await runBot(id, line);
   if (!result) break;
+  if (result[1] === "ok") keepSetting(line);
   if (result[1] === "fail" && !expectFail) failedSinceGrab = true;
   if (result[1] === "fail" && !optional && !expectFail) failed = true;
 }
@@ -443,5 +539,5 @@ if (crash >= 0) {
   for (const l of gameText.slice(crash, crash + 16)) say(`game: ${l}`);
 }
 for (const l of gameText.filter((l) => /^LTOWNER .*gone/.test(l))) say(`game: ${l}`);
-say(failed ? "RESULT fail" : "RESULT ok");
+say((failed ? "RESULT fail" : "RESULT ok") + (retries ? ` (${retries} retries from checkpoints)` : ""));
 process.exit(failed ? 1 : 0);
