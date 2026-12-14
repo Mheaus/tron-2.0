@@ -51,7 +51,10 @@ const LTFLOAT c_fFOV60   = 0.86602540378443864676372317075294f;
 const LTFLOAT c_fFOV45   = 0.92387953251128675612818318939679f;
 const LTFLOAT c_fFOV30   = 0.9659258262890682867497431997289f;
 
-const LTFLOAT c_fUpdateDelta         = 0.01f;
+// Port choice: retail uses 0.01 (OBJECT.LTO 0x10296670). Above 100 Hz, the AI then updates on every second
+// frame, but its timers, its movement and its progressive damage count one frame per update.
+// 0.001 updates the AI on each frame, as retail does at 100 Hz or less.
+const LTFLOAT c_fUpdateDelta         = 0.001f;
 const LTFLOAT c_fDeactivationTime    = 10.0f;
 
 const LTFLOAT c_fFacingThreshhold        = .999999f;

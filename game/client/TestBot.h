@@ -976,6 +976,55 @@ class CTestBot
 			float		fPoll = -100.0f;
 		};
 		Snipe		m_Snipe;
+		// stalk <name>... (TestBotStalk.cpp): the PRod kills patrol ICs from behind, before they are alert.
+		Status	UpdateStalk(Command& cmd, std::string& sResult);
+		void	ReadStalkThreats(Command& cmd, const std::string& sText, const LTVector& vPos, float fStep);
+		int		PickStalkTarget(const LTVector& vPos) const;
+		std::string	StalkSummary(const Command& cmd) const;
+		struct StalkTarget
+		{
+			std::string	sName, sKey;
+			LTVector	vPos = LTVector(0.0f, 0.0f, 0.0f);
+			LTVector	vFace = LTVector(0.0f, 0.0f, 1.0f);	// the walk direction of the AI, else its torso forward
+			float		fHalf = 0.0f;
+			float		fFacing = 0.0f;	// the cosine between vFace and the line to the player
+			bool		bWalks = false;
+			bool		bKnown = false;
+			bool		bListed = false;
+			bool		bDead = false;
+			bool		bLos = false;
+			bool		bInView = false;
+			bool		bAlert = false;
+			float		fAlertDist = 0.0f;
+			float		fViewTime = 0.0f;
+			bool		bViewLogged = false;
+			float		fStrikeStart = -1.0f;
+		};
+		struct Stalk
+		{
+			std::vector<StalkTarget>	aTargets;
+			int			nCurrent = -1;
+			float		fBehind = 90.0f;
+			bool		bBelow = false;	// below <y>: a target with its floor over y comes last (m02-02: the deck in the sight of Finder02)
+			float		fBelow = 0.0f;
+			LTVector	vGoal = LTVector(0.0f, 0.0f, 0.0f);
+			bool		bStrike = false;
+			float		fFireTime = 0.0f;
+			float		fLastFrame = 0.0f;
+			float		fFinderTime = 0.0f;
+			float		fSneakTime = 0.0f;
+			bool		bFinderLogged = false;
+			int			nSwitches = 0;
+			int			nPlans = 0;
+			int			nWalkFails = 0;
+			int			nAnswers = 0;
+			uint32		nStartHealth = 0;
+			uint32		nStartEnergy = 0;
+			uint32		nThreats = 0;
+			float		fPoll = -100.0f;
+			float		fLastSample = -1.0f;
+		};
+		Stalk		m_Stalk;
 		// Energy rules of the walks (TestBotEnergy.cpp): no fight without a weapon that can fight, and a detour to an energy item.
 		bool	IsArmed(std::string& sWhy) const;
 		bool	HasAmmoDamageWeapon() const;
