@@ -237,6 +237,8 @@ namespace
 			// ActiveWorldModel sets its move time only at the first move, so a door that never moved can give garbage.
 			if (pDoor)
 			{
+				if (!std::isfinite(pDoor->GetMoveAge()))
+					g_pLTServer->CPrint("TestBot: door %s has a move time that is not finite: the state gives null", GetName(hObj).c_str());
 				s += ",\"doorAge\":";
 				AppendNumber3(s, pDoor->GetMoveAge());
 				s += ",\"doorTimes\":[";
