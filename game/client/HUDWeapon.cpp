@@ -153,6 +153,10 @@ void CHUDWeapon::Render()
 	if (m_eState != kShown)
 		return;
 
+	// Retail 1003edc7: a weapon without an icon (NoWeapon, after RESETINVENTORY) draws no box.
+	if (!m_hWeaponTex)
+		return;
+
 	HTEXTURE hBase = IsWeaponCorrupt() ? m_hCorruptTex : m_hBaseTex;
 	if (!hBase)
 		return;
@@ -161,12 +165,9 @@ void CHUDWeapon::Render()
 	g_pDrawPrim->SetTexture(hBase);
 	g_pDrawPrim->DrawPrim(&m_BasePrim);
 
-	if (m_hWeaponTex)
-	{
-		g_pDrawPrim->SetTexture(m_hWeaponTex);
-		g_pDrawPrim->DrawPrim(&m_WeaponPrim);
-		RenderShotCount();
-	}
+	g_pDrawPrim->SetTexture(m_hWeaponTex);
+	g_pDrawPrim->DrawPrim(&m_WeaponPrim);
+	RenderShotCount();
 }
 
 // Retail CSHELL.DLL 100abaa0. Retail divides the cost by the available energy, not the reverse.
