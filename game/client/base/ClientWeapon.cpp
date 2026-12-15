@@ -4668,7 +4668,8 @@ void CClientWeapon::Fire( bool bFire )
 	LTVector vObjectImpactPos;
 	HOBJECT hObjectImpact = INVALID_HOBJECT;
 
-	const int nVectorsPerRound = GetVectorsPerRound();
+	// Retail 0x1013331e: the client vectors use the count of the weapon data, not the count of the subroutine.
+	const int nVectorsPerRound = m_pWeapon->nVectorsPerRound;
 	for (int i=0; i < nVectorsPerRound; i++)
 	{
 		wp.vPath = vF;
