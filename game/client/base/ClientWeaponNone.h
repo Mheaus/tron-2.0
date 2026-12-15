@@ -2,7 +2,8 @@
 #ifndef  _ClientWeaponNone_h_INCLUDED_
 #define  _ClientWeaponNone_h_INCLUDED_
 
-#include "ClientWeaponNone.h"
+#include "ClientWeaponBase.h"
+#include "PlayerStats.h"
 
 //
 // This class is a class that represents having
@@ -25,6 +26,14 @@ public:
 
 	// The base class claims every model key. With no weapon, the keys of other models must reach their objects.
 	virtual bool  OnModelKey( HLOCALOBJ hObj, ArgList* pArgs ) { return false; }
+
+	// Retail CSHELL.DLL 0x100988d0: the player stats get the NoWeapon id. Without it, they keep the
+	// confiscated weapon and the HUD weapon box shows its icon.
+	virtual void  ChangeAmmoImmediate( uint8 nNewAmmoId, int nAmmoAmount = -1, bool bForce = false )
+	{
+		g_pPlayerStats->UpdateAmmo( GetWeaponId(), GetAmmoId(), (uint32)-1, LTFALSE, LTTRUE );
+		g_pPlayerStats->UpdatePlayerWeapon( GetWeaponId(), GetAmmoId() );
+	}
 };
 
 #endif //_ClientWeaponNone_h_INCLUDED_
