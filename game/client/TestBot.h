@@ -467,6 +467,34 @@ class CTestBot
 			float		fNoPatchUntil;	// after a refill that gave nothing, the walks wait for a low energy until this time
 		};
 		DefendData	m_Defend;
+		// defend: the damager of the player, and the fight against it (TestBotTargets.cpp).
+		struct DefendGuard
+		{
+			float		fDefendStart = -100.0f;
+			uint32		nHealth = 0;
+			uint32		nRequest = 0;
+			bool		bHurtPending = false;
+			bool		bAskedHurt = false;
+			float		fAskedAt = -100.0f;
+			std::string	sDamager;
+			LTVector	vDamager;
+			float		fDamagerDist = 0.0f;
+			float		fHurt = -100.0f;
+			bool		bNewHit = false;
+			std::vector<float>	aNoLineHits;	// the times of the hits from a damager with no line of fire
+			std::string	sLogged;
+			float		fLogged = -100.0f;
+			bool		bFighting = false;
+			float		fQuietUntil = -100.0f;
+			int			nFights = 0;
+			Command		fight;
+		};
+		DefendGuard	m_DefendGuard;
+		void	UpdateDefendHurt();
+		HOBJECT	DefendDamagerObject() const;
+		HOBJECT	DefendPreferDamager(Command& cmd, HOBJECT hTarget);
+		bool	DefendFightStep(Command& cmd, std::string& sResult, Status& eStatus);
+		bool	DefendFighting() const;
 		// The death count of each Finder from the server, and the game time when the bot saw it go up. A fake death
 		// (FakeDeath) resets the health in the same frame: only the count shows it. Kept from one fight to the next.
 		std::map<std::string, std::pair<int, float> >	m_mapFinderDeaths;
@@ -588,6 +616,26 @@ class CTestBot
 		bool	HogSeesSpot(const LTVector& vFeet);
 		bool	HogRetreatTooLong(const std::string& sId, const std::string& sItem, float fLength);
 		std::vector<float>	m_afHogWithdraws;	// the times of the last hog withdraws
+		// The target choice of the fights and of defend (TestBotTargets.cpp).
+		struct TargetChoice
+		{
+			float		fFightStart = -100.0f;	// the fight of this data
+			std::string	sName;					// the AI of the target
+			float		fSince = -100.0f;		// the start of the time as the target with no loss of health
+			float		fHealth = -1.0f;
+			bool		bHardLogged = false;
+			int			nChanges = 0;
+			std::set<std::string>	setPressing;	// the AIs that hurt the player now, or can shoot it from near
+			std::map<std::string, float>	mapPressSeen;	// the last time that each AI was pressing
+		};
+		TargetChoice	m_Choice;
+		void	UpdatePressing(float fRadius);
+		bool	IsPressing(const ThreatInfo& t) const;
+		bool	IsHardTarget(const ThreatInfo& t) const;
+		const ThreatInfo*	EasyRival(const ThreatInfo& t) const;
+		float	TargetChoiceFactor(const ThreatInfo& t, bool bCurrent) const;
+		std::string	PressReason(const ThreatInfo& t) const;
+		void	NoteTargetChoice(const std::string& sId, const ThreatInfo* pBest);
 		Status	HogBudgetCommand(const std::vector<std::string>& a, std::string& sResult);
 		bool	m_bHogBudget = false;	// hogbudget on: the energy budget of the hog rule
 		float	m_fHogRetreatMax = 0.0f;	// hogbudget retreat <units>: the longest retreat walk while a hog is near (0: no limit)
