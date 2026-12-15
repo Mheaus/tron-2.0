@@ -150,6 +150,7 @@ class CTestBot
 			float		fHealthBefore = -1.0f;	// fire at: the health of the target before the shot, -1 for an object with no health
 			float		fObjAsked = 0.0f;	// fire at: the time of the last request of the target state
 			float		fImmuneSince = -1.0f;
+			float		fHoldTime = 0.0f;
 			float		fChargeSince = -1.0f;	// fire at: the end of the given hold of a charge weapon, -1 before it
 			std::string	sHoldWhy;	// fire at: the reason of the hold that the log gave last
 			int			nChargeCheck = 0;	// fire at: 0 no state asked at the end of the hold, 1 asked, 2 the charge was kept	// fire at: the start of the hold, -1 without a hold
@@ -576,6 +577,10 @@ class CTestBot
 		Status	FireWhenHittable(Command& cmd, float fNow);
 		Status	FireDamageResult(Command& cmd, float fNow, std::string& sResult);
 		bool	FireChargeWaits(Command& cmd, float fNow);
+		// The Suffusion charge that hide and peek start: the fire key stays down until a fire releases it.
+		bool	StartCarryCharge(const std::string& sId, float fNow);
+		bool		m_bCarryCharge;
+		float		m_fCarryChargeStart;
 		std::string	TargetHoldReason(const std::string& sObject) const;
 		// The resource hog rule of the fights (TestBotHog.cpp).
 		void	ParseHogOption(const std::vector<std::string>& a);
@@ -902,6 +907,9 @@ class CTestBot
 			int			nNoPoint = 0;
 			bool		bLoggedHidden = false, bLoggedNone = false, bLoggedUnder = false;
 			bool		bUnder = false;	// the AI cannot take damage now: it is under the ground
+			bool		bFleeing = false;	// no point, and the AI is nearer than keep: the player steps away
+			LTVector	vFlee = LTVector(0.0f, 0.0f, 0.0f);
+			bool		bCharge = false;	// charge: the fire key stays down for the next fire
 			uint32		nHealthStart = 0;
 		};
 		Hide		m_Hide;

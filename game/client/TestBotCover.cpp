@@ -161,8 +161,8 @@ bool CTestBot::FinderBursts(const std::string& sName) const
 	return it != m_Fight.mapFinderBurst.end() && itLast != m_Fight.mapFinderBurstLast.end() && it->second.first >= kBurstHits && Now() - itLast->second < kBurstGap;
 }
 
-// hide <ai> <x> <y> <z>... [until <object> <state>] [for <s>] [eye <y>] [keep <units>]
-// peek <ai> <x> <y> <z>... [eye <y>] [keep <units>]
+// hide <ai> <x> <y> <z>... [until <object> <state>] [for <s>] [eye <y>] [keep <units>] [charge]
+// peek <ai> <x> <y> <z>... [eye <y>] [keep <units>] [charge]
 // hide walks to the nearest of the floor points where no clear line goes from the eye of the AI to the body of the player,
 // and stays there until the object state comes or for the time. peek walks to the nearest point with a clear line from the
 // eye of the player to the centre of the AI (the line of "fire at"), and ends there. Each 0.4 s the bot asks the server for the AI (obj) and for the lines (fireline) to each point and to the feet, and
@@ -170,12 +170,15 @@ bool CTestBot::FinderBursts(const std::string& sName) const
 // moves from one vantage node to another under the ground; the level puts cover nodes around 4 low blocks.
 // - eye <y>: the height of the eye of the AI when it is under the ground (default: its centre plus 0.7 of its half height).
 // - keep <units>: no point nearer than this (flat) to the AI (default 600: the head aura of the Seeker kills within 494).
+// - charge: the fire key of the Suffusion goes down and stays down until the next fire releases it. The charge then
+//   counts from here: a player charges in cover and steps out only to release.
 namespace
 {
 	const float kHidePoll		= 0.4f;
 	const float kHideAt			= 40.0f;	// the player stands at a point within this flat distance
 	const int	kHideLines		= 4;		// the lines from the eye to the head, the centre and the two sides of the body
 	const float kPeekEye		= 94.0f;	// the eye of the player above its feet
+	const float kFleeMargin		= 80.0f;	// a flee walk ends this far beyond the keep distance
 	const int	kPeekTries		= 15;		// peek fails after this many answers with no point in the line of sight
 
 	bool ReadHidePoint(const std::vector<std::string>& a, size_t i, LTVector& v)
@@ -215,7 +218,7 @@ CTestBot::Status CTestBot::UpdateHide(Command& cmd, std::string& sResult)
 		h = Hide();
 		if (a.empty())
 		{
-			sResult = "needs an AI and floor points: " + cmd.sVerb + " <ai> <x> <y> <z>... [until <object> <state>] [for <s>] [eye <y>] [keep <units>]";
+			sResult = "needs an AI and floor points: " + cmd.sVerb + " <ai> <x> <y> <z>... [until <object> <state>] [for <s>] [eye <y>] [keep <units>] [charge]";
 			return kFail;
 		}
 		h.sAI = a[0];
@@ -238,6 +241,7 @@ CTestBot::Status CTestBot::UpdateHide(Command& cmd, std::string& sResult)
 			else if (!bPeek && sKey == "for" && i + 1 < a.size()) { h.fFor = (float)atof(a[i + 1].c_str()); i += 2; }
 			else if (sKey == "eye" && i + 1 < a.size()) { h.fEye = (float)atof(a[i + 1].c_str()); h.bEye = true; i += 2; }
 			else if (sKey == "keep" && i + 1 < a.size()) { h.fKeep = (float)atof(a[i + 1].c_str()); i += 2; }
+			else if (sKey == "charge") { h.bCharge = true; i += 1; }
 			else
 			{
 				sResult = "unknown option " + a[i];
@@ -264,6 +268,7 @@ CTestBot::Status CTestBot::UpdateHide(Command& cmd, std::string& sResult)
 		sResult = CoverFormat("the player died, %d moves", h.nMoves);
 		return kFail;
 	}
+	if (h.bCharge && !StartCarryCharge(cmd.sId, fNow)) h.bCharge = false;
 	LTVector vPos, vDims;
 	GetPlayerPos(vPos, vDims);
 	LTVector vFeet(vPos.x, vPos.y - vDims.y, vPos.z);
@@ -381,6 +386,9 @@ CTestBot::Status CTestBot::UpdateHide(Command& cmd, std::string& sResult)
 		{
 			if (HideFlat(h.aLinePoints[i], vFeet) < kHideAt)
 			{
+				// A peek line that grazes a block can be clear from the point and cut from the feet, as the line of
+				// "fire at" was (run g5: "wall 221 CoverBlock01.block"). Both must be clear.
+				if (bPeek && aHidden[0]) aHidden[i] = true;
 				bHereHidden = aHidden[i];
 				bAtPoint = true;
 				break;
@@ -399,7 +407,34 @@ CTestBot::Status CTestBot::UpdateHide(Command& cmd, std::string& sResult)
 			float fGap = HideFlat(h.aLinePoints[i], vFeet);
 			if (fGap < fBest) { fBest = fGap; nBest = (int)i - 1; }
 		}
-		if (bPeek && h.bUnder)
+		const float fNear = HideFlat(vFeet, h.vAI);
+		if (fNear < h.fKeep && nBest < 0)
+		{
+			// The head aura of the Seeker kills also under the ground (probe g2). With no point to go to, the player
+			// steps straight away from the AI (run g8: the Seeker came up 480 from a player that stayed, death).
+			LTVector vAway = vFeet - h.vAI;
+			vAway.y = 0.0f;
+			if (vAway.MagSqr() < 1.0f) vAway = LTVector(1.0f, 0.0f, 0.0f);
+			vAway.Normalize();
+			LTVector vFlee = h.vAI + vAway * (h.fKeep + kFleeMargin);
+			vFlee.y = vFeet.y;
+			if (!h.bFleeing)
+			{
+				Log(cmd.sId, "info", CoverFormat("%s: %.0f from %s at (%.0f %.0f %.0f), nearer than keep %.0f, no point: steps away to (%.0f %.0f %.0f)",
+					cmd.sVerb.c_str(), fNear, h.sAI.c_str(), h.vAI.x, h.vAI.y, h.vAI.z, h.fKeep, vFlee.x, vFlee.y, vFlee.z));
+				h.bFleeing = true;
+				h.nMoves++;
+			}
+			h.nTarget = -1;
+			h.vFlee = vFlee;
+		}
+		else if (h.bFleeing)
+		{
+			h.bFleeing = false;
+			cmd.move.eState = Mover::kIdle;
+		}
+		if (h.bFleeing) h.nNoPoint = 0;
+		else if (bPeek && h.bUnder)
 		{
 			// No line reaches an AI under the ground: peek waits until it comes up.
 			if (!h.bLoggedUnder) Log(cmd.sId, "info", CoverFormat("peek: %s cannot take damage now, the player waits", h.sAI.c_str()));
@@ -485,6 +520,11 @@ CTestBot::Status CTestBot::UpdateHide(Command& cmd, std::string& sResult)
 			h.nTarget = -1;
 			cmd.move.eState = Mover::kIdle;
 		}
+	}
+	else if (h.bFleeing)
+	{
+		if (cmd.move.eState == Mover::kIdle || cmd.move.vGoal.Dist(h.vFlee) > kFleeMargin) StartMove(cmd.move, h.vFlee, kHideAt * 0.5f, Mover::kStraight, false, true);
+		if (UpdateMove(cmd.move) == Mover::kFailed && cmd.move.eMode == Mover::kStraight) StartMove(cmd.move, h.vFlee, kHideAt * 0.5f, Mover::kVolumes, false, true);
 	}
 	sResult = (bPeek ? "peeks, " : "hides, ") + sSummary;
 	return kRunning;

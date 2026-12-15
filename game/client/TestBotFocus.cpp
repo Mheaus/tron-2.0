@@ -331,3 +331,18 @@ bool CTestBot::FireChargeWaits(Command& cmd, float fNow)
 	cmd.nObjRequest = SendRequest("obj " + cmd.sTarget);
 	return true;
 }
+
+bool CTestBot::StartCarryCharge(const std::string& sId, float fNow)
+{
+	if (m_bCarryCharge) return true;
+	CClientWeaponMgr* pWeaponMgr = g_pPlayerMgr->GetClientWeaponMgr();
+	if (!pWeaponMgr || !dynamic_cast<CClientWeaponSuffusion*>(pWeaponMgr->GetCurrentClientWeapon()))
+	{
+		Log(sId, "info", "charge: the current weapon is not the Suffusion, no charge");
+		return false;
+	}
+	m_bCarryCharge = true;
+	m_fCarryChargeStart = fNow;
+	Log(sId, "info", "charge: the fire key stays down until the next fire releases it");
+	return true;
+}

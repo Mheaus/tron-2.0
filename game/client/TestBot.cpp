@@ -347,6 +347,8 @@ CTestBot::CTestBot()
 	m_bSneak = false;
 	m_bGuard = false;
 	m_bImmuneWait = true;
+	m_bCarryCharge = false;
+	m_fCarryChargeStart = 0.0f;
 	m_bReact = true;
 	m_bReactRetreat = false;
 	m_fLastHurt = m_fLastRetreat = -100.0f;
@@ -431,6 +433,7 @@ void CTestBot::Update()
 		Log(m_bCurrent ? m_Current.sId : "-", "info", Format("death %d", m_nDeaths));
 	}
 	m_bWasDead = bDead;
+	if (bDead) m_bCarryCharge = false;
 	UpdateFixedWorldModels();
 	UpdatePercept();
 	ReadCommandFile();
@@ -1003,6 +1006,7 @@ void CTestBot::ApplyControls()
 {
 	// The engine sends OnCommandOn and OnCommandOff on each change of a key state. The bot does the same,
 	// because some code reads these events and not IsCommandOn.
+	if (m_bCarryCharge) m_abHeld[COMMAND_ID_FIRING] = true;
 	for (int i = 0; i < kMaxCommands; ++i)
 	{
 		if (m_abHeld[i] == m_abWasHeld[i]) continue;
@@ -2522,6 +2526,12 @@ void CTestBot::StartCommand(Command& cmd)
 {
 	cmd.fStart = Now();
 	cmd.fTimeout = kDefaultTimeout;
+	const std::string& sCarryVerb = cmd.sVerb;
+	if (m_bCarryCharge && sCarryVerb != "hide" && sCarryVerb != "peek" && sCarryVerb != "fire" && sCarryVerb != "wait-for" && sCarryVerb != "wait")
+	{
+		m_bCarryCharge = false;
+		Log(cmd.sId, "info", "the carried charge goes: " + sCarryVerb + " does not use it");
+	}
 	cmd.nStage = 0;
 	cmd.fStageTime = cmd.fStart;
 	cmd.nRequest = 0;
@@ -4350,7 +4360,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		if (cmd.nStage <= 1)
 		{
 			cmd.nStage = 2;
-			cmd.fStageTime = fNow;
+			cmd.fStageTime = v == "fire" && m_bCarryCharge ? m_fCarryChargeStart : fNow;
 		}
 		// A disc throw lets the key go at the fire key (see ThrowPending), unless the script gives the hold time.
 		CClientWeaponDisc* pThrown = bHoldGiven ? LTNULL : dynamic_cast<CClientWeaponDisc*>(GetCurrentWeapon());
@@ -4361,6 +4371,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			Hold(COMMAND_ID_FIRING);
 			return kRunning;
 		}
+		m_bCarryCharge = false;
 		CClientWeapon* pCurrent = GetCurrentWeapon();
 		sResult = Format("fired %s%s", pCurrent ? WeaponName(pCurrent->GetWeaponId()).c_str() : "", bAt ? (" at " + cmd.sTarget).c_str() : "");
 		return v == "fire" && bAt ? FireDamageResult(cmd, fNow, sResult) : kOk;
