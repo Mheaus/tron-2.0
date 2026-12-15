@@ -302,9 +302,10 @@ bool CTestBot::DefendFightStep(Command& cmd, std::string& sResult, Status& eStat
 		cmd.fStageTime = fNow - 10.0f;
 		return false;
 	}
-	if (HasArg(cmd.aArgs, "only") || HasArg(cmd.aArgs, "nofight") || m_Defend.nWeapon < 0 || fNow < g.fQuietUntil) return false;
+	// A defence with a patch (the m04-03 node) keeps its post: a wave at the node fails the mission.
+	if (HasArg(cmd.aArgs, "only") || HasArg(cmd.aArgs, "nofight") || m_Defend.bPatch || m_Defend.nWeapon < 0 || fNow < g.fQuietUntil) return false;
 	while (!g.aNoLineHits.empty() && fNow - g.aNoLineHits.front() > kNoLineTime) g.aNoLineHits.erase(g.aNoLineHits.begin());
-	const bool bNoShot = (float)g_pPlayerStats->GetEnergy() < ShotEnergy(m_Defend.nWeapon) && !m_Defend.bPatch;
+	const bool bNoShot = (float)g_pPlayerStats->GetEnergy() < ShotEnergy(m_Defend.nWeapon);
 	const bool bRecent = !g.sDamager.empty() && fNow - g.fHurt < kDefendNoShotHurt;
 	std::string sWhy;
 	if (bRecent && bNoShot) sWhy = TargetFormat("%s hurt the player and the defence has no energy for a shot (energy %u)", g.sDamager.c_str(), g_pPlayerStats->GetEnergy());
