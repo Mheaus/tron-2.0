@@ -4645,7 +4645,6 @@ void CClientWeapon::Fire( bool bFire )
 		// factor the modifier into the perturb
 		fPerturb *= fPerturbX;
 
-	fPerturb *= GetWeaponSubroutineValue( "PerturbMultiplier", 1.0f );
 
 	// fire position/direction information
 	LTVector vU, vR, vF, vFirePos;

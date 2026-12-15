@@ -272,6 +272,15 @@ bool CClientWeaponSuffusion::PlayFireAnimation( bool bResetAni )
 	return StartFireSequence();
 }
 
+// Retail 0x1001c6f0: only the message to the server gets the PerturbMultiplier of the subroutine.
+// The client vectors of CClientWeapon::Fire keep the perturb without it.
+void CClientWeaponSuffusion::SendFireMessage( bool bFire, LTFLOAT fPerturb, LTVector const &vFirePos, LTVector const &vDir,
+                                              LTVector const &vImpactPos, HOBJECT hObject )
+{
+	CClientWeapon::SendFireMessage( bFire, fPerturb * GetWeaponSubroutineValue( "PerturbMultiplier", 1.0f ),
+		vFirePos, vDir, vImpactPos, hObject );
+}
+
 // Retail 0x1001c480: the charge and the number of vectors, which the charge raises.
 void CClientWeaponSuffusion::AddExtraFireMessageInfo( bool bFire, ILTMessage_Write *pMsg )
 {
