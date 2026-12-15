@@ -1882,7 +1882,12 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 						}
 					}
 					// The point of a stairs volume is at the bottom of the volume: the dry run finds the floor of the stairs.
-					else if (sBlocked.empty() && FlatDist(vEnd, p.vPos) < 48.0f) p.vPos.y = vEnd.y;
+					// A floor goal far under the box is on a lower floor, for example a ledge under the edge of a walkway (m01-02 P03).
+					else if (sBlocked.empty() && FlatDist(vEnd, p.vPos) < 48.0f)
+					{
+						if (bLast && vEnd.y - p.vPos.y > kLedgeMax) sBlocked = Format("the player box stays %.0f over the floor goal", vEnd.y - p.vPos.y);
+						else p.vPos.y = vEnd.y;
+					}
 					int nSteps = LTMAX(1, (int)(FlatDist(vPrev, p.vPos) / 32.0f));
 					for (int n = 0; n <= nSteps && sBlocked.empty(); ++n)
 					{
