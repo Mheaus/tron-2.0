@@ -36,6 +36,8 @@ namespace
 	const float kSnipeFollowRadius	= 150.0f;
 	// Retail FinderExplosionAmmo: AreaDamage 300 in a radius of 256. A Finder destroyed nearer kills the player.
 	const float kSnipeBlastKeep		= 320.0f;
+	// A Finder that patrols out of the fire range by less than this does not stop the fire.
+	const float kSnipeRangeSlack	= 150.0f;
 
 	std::string Text(const char* szFormat, ...)
 	{
@@ -687,11 +689,18 @@ CTestBot::Status CTestBot::UpdateSnipe(Command& cmd, std::string& sResult)
 			}
 			else if (LowerText(cmd.aArgs[i]) == "follow")
 				s.bFollow = s.bWalk = true;
+			else if (LowerText(cmd.aArgs[i]) == "range" && i + 1 < cmd.aArgs.size())
+				s.fRange = (float)atof(cmd.aArgs[++i].c_str());
 			else
 			{
-				sResult = "unknown option " + cmd.aArgs[i] + ": snipe <finder> [walk <x> <y> <z> | follow]";
+				sResult = "unknown option " + cmd.aArgs[i] + ": snipe <finder> [walk <x> <y> <z> | follow] [range <n>]";
 				return kFail;
 			}
+		}
+		if (s.fRange > 0.0f && !s.bFollow)
+		{
+			sResult = "range needs follow: snipe <finder> follow range <n>";
+			return kFail;
 		}
 		cmd.nStage = 1;
 	}
@@ -733,7 +742,7 @@ CTestBot::Status CTestBot::UpdateSnipe(Command& cmd, std::string& sResult)
 				sResult = "no Finder " + cmd.aArgs[0] + " with health on the server";
 				return s.bKnown ? kOk : kFail;
 			}
-			sResult = Text("%s is down after %d bursts, %.1f s", cmd.aArgs[0].c_str(), s.nBursts, fNow - cmd.fStart);
+			sResult = Text("%s is down after %d bursts, %.1f s, health %u", cmd.aArgs[0].c_str(), s.nBursts, fNow - cmd.fStart, g_pPlayerStats->GetHealth());
 			return kOk;
 		}
 	}
@@ -743,7 +752,26 @@ CTestBot::Status CTestBot::UpdateSnipe(Command& cmd, std::string& sResult)
 	// walk: the player walks to the point until the Finder sees it, then stops and fires: a walk under its fire only adds hits.
 	// follow: no fixed point and no wait for a patrol. The goal moves with the Finder, and the walk plans again when the
 	// Finder is far from the last goal.
-	if (s.bFollow && !s.bSees)
+	// range: the Suffusion spread (about 0.135 rad) misses a Finder from far. The walk goes on under its fire until the
+	// Finder is in range.
+	if (s.bFollow && s.bSees && s.fRange > 0.0f)
+	{
+		const float fDist = s.vFinder.Dist(vPos);
+		const bool bOut = fDist > (s.bFiring ? s.fRange + kSnipeRangeSlack : s.fRange);
+		if (bOut && !s.bClosing)
+		{
+			if (s.bFiring)
+			{
+				s.bFiring = false;
+				ReleaseAll();
+			}
+			cmd.move.eState = Mover::kIdle;
+			Log(cmd.sId, "info", Text("%s sees the player %.0f away, out of range %.0f: walk on, health %u", cmd.aArgs[0].c_str(), fDist, s.fRange, g_pPlayerStats->GetHealth()));
+		}
+		s.bClosing = bOut;
+		if (bOut) s.bWalk = true;
+	}
+	if (s.bFollow && (!s.bSees || s.bClosing))
 	{
 		if (!s.bKnown) return kRunning;
 		const LTVector vUnder(s.vFinder.x, vPos.y - vDims.y, s.vFinder.z);
@@ -782,7 +810,7 @@ CTestBot::Status CTestBot::UpdateSnipe(Command& cmd, std::string& sResult)
 		ReleaseAll();
 		cmd.move.eState = Mover::kIdle;
 		if (s.bFollow) s.bWalk = false;
-		Log(cmd.sId, "info", Text("%s sees the player: stop the walk at (%.0f %.0f %.0f)", cmd.aArgs[0].c_str(), vPos.x, vPos.y - vDims.y, vPos.z));
+		Log(cmd.sId, "info", Text("%s sees the player: stop the walk at (%.0f %.0f %.0f), %.0f away, health %u", cmd.aArgs[0].c_str(), vPos.x, vPos.y - vDims.y, vPos.z, s.bKnown ? s.vFinder.Dist(vPos) : -1.0f, g_pPlayerStats->GetHealth()));
 	}
 	if (!s.bKnown) return kRunning;
 	const float fNear = s.vFinder.Dist(vPos);
@@ -821,7 +849,7 @@ CTestBot::Status CTestBot::UpdateSnipe(Command& cmd, std::string& sResult)
 		{
 			s.nBursts++;
 			s.fBurstStart = fNow;
-			Log(cmd.sId, "info", Text("burst %d at %s (%.0f %.0f %.0f), %.0f away, energy %u", s.nBursts, cmd.aArgs[0].c_str(), s.vFinder.x, s.vFinder.y, s.vFinder.z, s.vFinder.Dist(vPos), g_pPlayerStats->GetEnergy()));
+			Log(cmd.sId, "info", Text("burst %d at %s (%.0f %.0f %.0f), %.0f away, energy %u, health %u", s.nBursts, cmd.aArgs[0].c_str(), s.vFinder.x, s.vFinder.y, s.vFinder.z, s.vFinder.Dist(vPos), g_pPlayerStats->GetEnergy(), g_pPlayerStats->GetHealth()));
 		}
 		s.bFiring = true;
 		// A press, then a release: with the key held down, no shot of the Suffusion leaves (pk13: 60 s, no hit).
