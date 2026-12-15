@@ -36,6 +36,8 @@ protected:
 	virtual bool  PlayDeselectAnimation();
 	virtual void  HandleFireKeyDownTransition() {}
 	virtual void  AddExtraFireMessageInfo( bool bFire, ILTMessage_Write *pMsg );
+	virtual void  SendFireMessage( bool bFire, LTFLOAT fPerturb, LTVector const &vFirePos, LTVector const &vDir,
+	                               LTVector const &vImpactPos, HOBJECT hObject );
 	virtual bool  UsesEnergyPerShot() const { return false; }
 
 private:

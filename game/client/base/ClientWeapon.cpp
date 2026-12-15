@@ -4636,16 +4636,9 @@ void CClientWeapon::Fire( bool bFire )
 		return;
 	}
 
-	// perturb based on player's movement/firing state
-	LTFLOAT fPerturb = GetDynamicPerturb();
-
-		// get the player's aim modifier
-		LTFLOAT fPerturbX = g_pPlayerStats->GetSkillModifier(SKL_AIM,AimModifiers::eAccuracy);
-
-		// factor the modifier into the perturb
-		fPerturb *= fPerturbX;
-
-	fPerturb *= GetWeaponSubroutineValue( "PerturbMultiplier", 1.0f );
+	// Retail 0x10133266: the perturb is the accuracy of the aim skill. The movement and the
+	// firing do not change it.
+	const LTFLOAT fPerturb = g_pPlayerStats->GetSkillModifier( SKL_AIM, AimModifiers::eAccuracy );
 
 	// fire position/direction information
 	LTVector vU, vR, vF, vFirePos;
@@ -4675,7 +4668,8 @@ void CClientWeapon::Fire( bool bFire )
 	LTVector vObjectImpactPos;
 	HOBJECT hObjectImpact = INVALID_HOBJECT;
 
-	const int nVectorsPerRound = GetVectorsPerRound();
+	// Retail 0x1013331e: the client vectors use the count of the weapon data, not the count of the subroutine.
+	const int nVectorsPerRound = m_pWeapon->nVectorsPerRound;
 	for (int i=0; i < nVectorsPerRound; i++)
 	{
 		wp.vPath = vF;
