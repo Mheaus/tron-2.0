@@ -194,6 +194,26 @@ namespace
 		s += "]";
 	}
 
+	// Why a shot at the character does no damage now, or an empty text. The level data decides the first three
+	// (death, the CANDAMAGE and DAMAGESCALAR messages). A SETDIMS model key can shrink a character under the ground:
+	// m05-01 probe p1 (2026-12-15), the Seeker at dims 30 took 8 Suffusion and disc shots with no damage.
+	std::string ImmuneReason(CCharacter* pChar)
+	{
+		CDestructible* pDamage = pChar->GetDestructible();
+		if (pChar->IsDead() || pDamage->IsDead()) return "dead";
+		if (!pDamage->GetCanDamage()) return "CANDAMAGE 0";
+		if (pDamage->GetDamageScalar() <= 0.0f) return "DAMAGESCALAR 0";
+		LTVector vDims, vBase;
+		g_pPhysicsLT->GetObjectDims(pChar->m_hObject, &vDims);
+		if (g_pCommonLT->GetModelAnimUserDims(pChar->m_hObject, &vBase, 0) == LT_OK && vDims.y < 0.5f * vBase.y)
+		{
+			std::string s;
+			AppendF(s, "burrowed: height %.0f, %.0f in the base pose", 2.0f * vDims.y, 2.0f * vBase.y);
+			return s;
+		}
+		return "";
+	}
+
 	// The JSON object of one object, as seen from the player eye.
 	std::string DescribeObject(HOBJECT hObj, CPlayerObj* pPlayer)
 	{
@@ -251,9 +271,14 @@ namespace
 		{
 			CDestructible* pDamage = pChar->GetDestructible();
 			AppendF(s, ",\"health\":%.0f,\"dead\":%s", pDamage->GetHitPoints(), pChar->IsDead() ? "true" : "false");
+			std::string sImmune = ImmuneReason(pChar);
+			AppendF(s, ",\"canDamage\":%s,\"damageScalar\":%.2f,\"hittable\":%s", pDamage->GetCanDamage() ? "true" : "false", pDamage->GetDamageScalar(),
+				sImmune.empty() ? "true" : "false");
+			if (!sImmune.empty()) s += ",\"immune\":" + JsonString(sImmune.c_str());
 			if (pPlayer && pChar != pPlayer)
 			{
 				AppendF(s, ",\"alignment\":\"%s\"", AlignmentName(GetRelativeAlignment(pPlayer->GetRelationSet(), pChar->GetRelationData())));
+				s += ",\"fireline\":" + JsonString(TestBotThreats::DescribeFireLine(pPlayer, GetEyePos(pPlayer), vPos).c_str());
 			}
 			if (IsAI(hObj))
 			{
