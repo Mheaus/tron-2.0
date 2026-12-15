@@ -4636,15 +4636,9 @@ void CClientWeapon::Fire( bool bFire )
 		return;
 	}
 
-	// perturb based on player's movement/firing state
-	LTFLOAT fPerturb = GetDynamicPerturb();
-
-		// get the player's aim modifier
-		LTFLOAT fPerturbX = g_pPlayerStats->GetSkillModifier(SKL_AIM,AimModifiers::eAccuracy);
-
-		// factor the modifier into the perturb
-		fPerturb *= fPerturbX;
-
+	// Retail 0x10133266: the perturb is the accuracy of the aim skill. The movement and the
+	// firing do not change it.
+	const LTFLOAT fPerturb = g_pPlayerStats->GetSkillModifier( SKL_AIM, AimModifiers::eAccuracy );
 
 	// fire position/direction information
 	LTVector vU, vR, vF, vFirePos;
