@@ -340,6 +340,7 @@ add_library(${PROJECT_NAME} SHARED
     TestBotHoldout.cpp
     TestBotFightKeep.cpp
     TestBotFocus.cpp
+    TestBotTargets.cpp
     TestBotHog.cpp
     TestBotHogs.cpp
     TestBotAura.cpp
