@@ -1,9 +1,15 @@
 #include "Stdafx.h"
 #include "TestBot.h"
 #include "CharacterFX.h"
+#include "ClientWeaponSuffusion.h"
+#include "ClientWeaponMgr.h"
+#include "ClientWeaponDisc.h"
+#include "PlayerMgr.h"
 #include <ctype.h>
 #include <stdarg.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 
 // fight only <name>: the fight takes only this AI as a target and chases only it. The other enemies stay threats: the
 // fight still dodges them, takes cover from them and counts them. m05-01: the Seeker stays down while the resource hogs
@@ -176,5 +182,152 @@ bool CTestBot::FightSkips(const ThreatInfo& t)
 		m_Fight.mapLogged["skip " + t.sName] = true;
 		Log(m_bCurrent ? m_Current.sId : "-", "info", FocusFormat("AI %s is a %s: the fight skips it", t.sName.c_str(), m_Fight.sSkip.c_str()));
 	}
+	return true;
+}
+
+// fire at <character>: the server tells whether the target can take damage now (TestBotServer.cpp, "hittable" and
+// "immune"). With "immune wait" the press waits until it can: m05-01, the Seeker under the ground takes no damage, and
+// each Suffusion shot costs energy (probe p1: 8 shots, 0 damage, 105 energy). The result gives the health of the target
+// before and after the shot, so that a log shows the shots with no damage.
+namespace
+{
+	const float kTargetPoll		= 0.25f;	// game seconds between two requests of the target state
+	const float kDamageDelay	= 0.4f;		// the health after a shot is read this long after the release
+	const float kDiscDamageDelay	= 1.2f;		// a disc flies: its hit comes later
+	const float kChargeKeep		= 10.0f;	// the longest time that a charge waits for the target after the given hold
+
+	float JsonFloat(const std::string& s, const char* szKey, float fMissing)
+	{
+		size_t n = s.find(std::string("\"") + szKey + "\":");
+		if (n == std::string::npos) return fMissing;
+		return (float)atof(s.c_str() + n + strlen(szKey) + 3);
+	}
+
+	std::string JsonText(const std::string& s, const char* szKey)
+	{
+		std::string sKey = std::string("\"") + szKey + "\":\"";
+		size_t n = s.find(sKey);
+		if (n == std::string::npos) return "";
+		n += sKey.size();
+		return s.substr(n, s.find('"', n) - n);
+	}
+}
+
+// Why a shot at the character would do no damage now, or an empty text. A character is under the ground, or the server
+// finds no clear line from the eye of the player to it (m05-01 baseline B1: 8 of 21 Suffusion shots did no damage).
+// An object that is not a character has no "hittable" field and no hold.
+std::string CTestBot::TargetHoldReason(const std::string& s) const
+{
+	if (s.find("\"hittable\":") == std::string::npos) return "";
+	if (s.find("\"hittable\":false") != std::string::npos) return "cannot take damage now (" + JsonText(s, "immune") + ")";
+	// The projectile line, as peek tests it: "los" stops at invisible surfaces, which a projectile goes through.
+	const std::string sLine = JsonText(s, "fireline");
+	if (sLine.compare(0, 4, "wall") == 0) return "is out of the line of fire (" + sLine + ")";
+	return "";
+}
+
+CTestBot::Status CTestBot::FireWhenHittable(Command& cmd, float fNow)
+{
+	if (cmd.nFireCheck >= 2) return kOk;
+	const Reply* pReply = cmd.nObjRequest ? GetReply(cmd.nObjRequest) : LTNULL;
+	if (!cmd.nObjRequest)
+	{
+		cmd.nObjRequest = SendRequest("obj " + cmd.sTarget);
+		cmd.fObjAsked = fNow;
+		return kRunning;
+	}
+	if (!pReply || !pReply->bDone || fNow - cmd.fObjAsked < kTargetPoll) return kRunning;
+	const std::string& s = pReply->sText;
+	std::string sImmune = JsonText(s, "immune");
+	bool bImmune = s.find("\"hittable\":false") != std::string::npos;
+	std::string sWhy = TargetHoldReason(s);
+	if (!sWhy.empty() && m_bImmuneWait)
+	{
+		if (cmd.fImmuneSince < 0.0f || sWhy != cmd.sHoldWhy)
+		{
+			if (cmd.fImmuneSince < 0.0f) cmd.fImmuneSince = fNow;
+			cmd.sHoldWhy = sWhy;
+			Log(cmd.sId, "info", FocusFormat("holds fire: %s %s", cmd.sTarget.c_str(), sWhy.c_str()));
+		}
+		cmd.fStageTime = fNow;
+		cmd.nObjRequest = SendRequest("obj " + cmd.sTarget);
+		cmd.fObjAsked = fNow;
+		return kRunning;
+	}
+	if (bImmune) Log(cmd.sId, "info", FocusFormat("immune fire: fires at %s, which cannot take damage now (%s)", cmd.sTarget.c_str(), sImmune.c_str()));
+	if (cmd.fImmuneSince >= 0.0f) Log(cmd.sId, "info", FocusFormat("the hold on %s ends after %.1f s", cmd.sTarget.c_str(), fNow - cmd.fImmuneSince));
+	cmd.fHealthBefore = JsonFloat(s, "health", -1.0f);
+	cmd.nFireCheck = 2;
+	cmd.fStageTime = fNow;
+	return kOk;
+}
+
+CTestBot::Status CTestBot::FireDamageResult(Command& cmd, float fNow, std::string& sResult)
+{
+	if (cmd.fHealthBefore < 0.0f) return kOk;
+	if (cmd.fImmuneSince >= 0.0f) sResult += FocusFormat(" after a hold of %.1f s", cmd.fStageTime - cmd.fImmuneSince);
+	if (cmd.nFireCheck == 2)
+	{
+		cmd.nFireCheck = 3;
+		cmd.fObjAsked = fNow;
+		return kRunning;
+	}
+	if (cmd.nFireCheck == 3)
+	{
+		CClientWeaponMgr* pWeaponMgr = g_pPlayerMgr->GetClientWeaponMgr();
+		const bool bDisc = pWeaponMgr && dynamic_cast<CClientWeaponDisc*>(pWeaponMgr->GetCurrentClientWeapon());
+		if (fNow - cmd.fObjAsked < (bDisc ? kDiscDamageDelay : kDamageDelay)) return kRunning;
+		cmd.nObjRequest = SendRequest("obj " + cmd.sTarget);
+		cmd.nFireCheck = 4;
+		return kRunning;
+	}
+	const Reply* pReply = GetReply(cmd.nObjRequest);
+	if (!pReply || !pReply->bDone) return kRunning;
+	const std::string& s = pReply->sText;
+	if (s.find("\"exists\":true") == std::string::npos)
+	{
+		sResult += FocusFormat(": health %.0f before, then the target is gone", cmd.fHealthBefore);
+		return kOk;
+	}
+	float fAfter = JsonFloat(s, "health", cmd.fHealthBefore);
+	if (fAfter < cmd.fHealthBefore)
+		sResult += FocusFormat(": health %.0f -> %.0f, damage %.0f", cmd.fHealthBefore, fAfter, cmd.fHealthBefore - fAfter);
+	else
+		sResult += FocusFormat(": health %.0f, no damage", fAfter);
+	return kOk;
+}
+
+// The Suffusion fires at the release of the key. If the target goes under the ground in the charge (the Seeker moves
+// from its hitch node to a vantage node under the ground), the bot keeps the charge until the target comes up.
+bool CTestBot::FireChargeWaits(Command& cmd, float fNow)
+{
+	if (!m_bImmuneWait || cmd.fHealthBefore < 0.0f || cmd.nFireCheck >= 3) return false;
+	CClientWeaponMgr* pWeaponMgr = g_pPlayerMgr->GetClientWeaponMgr();
+	if (!pWeaponMgr || !dynamic_cast<CClientWeaponSuffusion*>(pWeaponMgr->GetCurrentClientWeapon())) return false;
+	if (cmd.fChargeSince < 0.0f) cmd.fChargeSince = fNow;
+	if (fNow - cmd.fChargeSince > kChargeKeep)
+	{
+		Log(cmd.sId, "info", FocusFormat("releases the charge: %s stayed unable to take damage for %.0f s", cmd.sTarget.c_str(), kChargeKeep));
+		return false;
+	}
+	if (cmd.nChargeCheck == 0)
+	{
+		cmd.nObjRequest = SendRequest("obj " + cmd.sTarget);
+		cmd.nChargeCheck = 1;
+		return true;
+	}
+	const Reply* pReply = GetReply(cmd.nObjRequest);
+	if (!pReply || !pReply->bDone) return true;
+	const std::string& s = pReply->sText;
+	std::string sWhy = TargetHoldReason(s);
+	if (sWhy.empty())
+	{
+		if (cmd.nChargeCheck == 2) Log(cmd.sId, "info", FocusFormat("the charge goes at %s after %.1f s more", cmd.sTarget.c_str(), fNow - cmd.fChargeSince));
+		return false;
+	}
+	if (cmd.nChargeCheck == 1 || sWhy != cmd.sHoldWhy) Log(cmd.sId, "info", FocusFormat("keeps the charge: %s %s", cmd.sTarget.c_str(), sWhy.c_str()));
+	cmd.sHoldWhy = sWhy;
+	cmd.nChargeCheck = 2;
+	cmd.nObjRequest = SendRequest("obj " + cmd.sTarget);
 	return true;
 }
