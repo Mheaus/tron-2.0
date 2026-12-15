@@ -249,36 +249,47 @@ let failed = false;
 let deadSince = 0;
 // Sends one bot command and waits for its result. Null if the game stopped or did not answer.
 async function runBot(id, line) {
+  return (await runBots([[id, line]]))[0];
+}
+// Sends the commands in one write of the command file, then waits for the result of each one, in order.
+// The bot starts one queued command per frame: a batch costs about one frame per command, not one poll of the driver.
+// The result of each command is null if the game stopped or did not answer.
+async function runBots(cmds) {
   const t = ((Date.now() - start) / 1000).toFixed(1);
   // The bot renames the command file, reads it and removes it. A line appended between the rename and the read
   // goes into the removed file. So the command file appears only whole, by a rename, after the bot took the last one.
   const waitUntil = Date.now() + 5000;
   while (existsSync(cmdFile) && Date.now() < waitUntil) await sleep(0.05);
   const pending = existsSync(cmdFile) ? readFileSync(cmdFile, "utf8") : "";
-  writeFileSync(cmdFile + ".new", `${pending}@${id} ${line}\n`);
+  writeFileSync(cmdFile + ".new", pending + cmds.map(([id, line]) => `@${id} ${line}\n`).join(""));
   renameSync(cmdFile + ".new", cmdFile);
-  let result = null;
+  const found = new Map();
   const cap = Date.now() + Number(opts["cmd-timeout"] ?? 900) * 1000;
-  while (!result && !exited && Date.now() < cap) {
+  while (found.size < cmds.length && !exited && Date.now() < cap) {
     for (const l of readBot()) {
       watchPostload(l);
-      const r = l.match(new RegExp(`LTBOT ${id} (ok|fail) ?(.*)$`));
-      if (r) result = r;
+      const r = l.match(/LTBOT (\S+) (ok|fail) ?(.*)$/);
+      if (r && cmds.some(([id]) => id === r[1]) && !found.has(r[1])) found.set(r[1], [r[0], r[2], r[3]]);
     }
     watchPostload("");
-    if (!result) await sleep(0.1);
+    if (found.size < cmds.length) await sleep(0.1);
   }
-  if (!result) {
-    say(`[${t}] ${id} ${line} -> no result: ${exited ? "the game stopped" : "no answer in real time (--cmd-timeout)"}`);
-    failed = true;
-    return null;
+  const results = [];
+  for (const [id, line] of cmds) {
+    const result = found.get(id) ?? null;
+    results.push(result);
+    if (!result) {
+      say(`[${t}] ${id} ${line} -> no result: ${exited ? "the game stopped" : "no answer in real time (--cmd-timeout)"}`);
+      failed = true;
+      continue;
+    }
+    lastResult = result[2];
+    lastFailed = result[1] === "fail";
+    if (lastFailed && /the player (is dead|died)/.test(lastResult) && !deadSince) deadSince = Date.now();
+    if (/^load /.test(line)) deadSince = 0;
+    say(`[${((Date.now() - start) / 1000).toFixed(1)}] ${id} ${line} -> ${result[1]} ${result[2]}`);
   }
-  lastResult = result[2];
-  lastFailed = result[1] === "fail";
-  if (lastFailed && /the player (is dead|died)/.test(lastResult) && !deadSince) deadSince = Date.now();
-  if (/^load /.test(line)) deadSince = 0;
-  say(`[${((Date.now() - start) / 1000).toFixed(1)}] ${id} ${line} -> ${result[1]} ${result[2]}`);
-  return result;
+  return results;
 }
 
 const lines = scriptLines;
@@ -322,8 +333,8 @@ for (let n = 0; n < lines.length; n++) {
     // The settings of the failed play must not run in the wait for play: a guard or react fight there killed
     // the player after a load (chain5: m05-01 at the Seeker, m09-01 at checkpoint 84).
     settings = new Map(cp.settings);
-    let nSet = 0;
-    if (r[1] === "ok") for (const l of settings.values()) await runBot(`r${retries}s${nSet++}`, l);
+    // The player can stand in enemy fire after the load: all the settings go to the bot in one batch.
+    if (r[1] === "ok" && settings.size) await runBots([...settings.values()].map((l, k) => [`r${retries}s${k}`, l]));
     // Right after a load the client can still report the death of the play before (t119a): ask again.
     let p = null;
     for (let k = 0; r[1] === "ok" && k < 4 && !exited && (!p || p[1] !== "ok"); ++k) {
