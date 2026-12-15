@@ -494,13 +494,15 @@ for (let n = 0; n < lines.length; n++) {
     lastFailed = false;
     continue;
   }
-  if ((m = line.match(/^refill(?: (\d+))?((?: (?:energy|health)(?: \d+)?)*)$/))) {
+  if ((m = line.match(/^refill(?: (\d+))?((?: (?:energy|health)(?: \d+)?)*)( run)?$/))) {
     // Uses the patch routines and the core dumps near the player, the nearest first, while the energy or the health
     // is under its target (without a number: the maximum). Without a target, it refills the energy.
+    // With "run", the walks to the items run, and then the speed of the script comes back.
     const want = {};
     for (const w of (m[2] || " energy").trim().matchAll(/(energy|health)(?: (\d+))?/g)) want[w[1]] = w[2] ? Number(w[2]) : Infinity;
     const used = new Set();
     let stopped = false;
+    let ran = false;
     for (let k = 0; k < 6 && !stopped; ++k) {
       const t = ((Date.now() - start) / 1000).toFixed(1);
       const st = await runBot(`${id}a${k}`, `state ${m[1] ?? 1200}`);
@@ -531,8 +533,13 @@ for (let n = 0; n < lines.length; n++) {
       const o = items[0];
       used.add(o.name);
       say(`[${t}] ${line} -> health ${p.health}, energy ${p.energy}: use ${o.class} ${o.name} (gives health ${o.gives[0]}, energy ${o.gives[1]}) at ${o.dist}`);
+      if (m[3] && !ran) {
+        ran = true;
+        if (!(await runBot(`${id}r`, "speed run"))) { stopped = true; break; }
+      }
       if (!(await runBot(`${id}u${k}`, `use ${o.name} timeout 30 reachable`))) stopped = true;
     }
+    if (ran && !exited && !(await runBot(`${id}w`, settings.get("speed") ?? "speed walk"))) stopped = true;
     if (stopped && exited) break;
     lastFailed = false;
     continue;
