@@ -145,6 +145,15 @@ class CTestBot
 			int			nNoPathPoses = 0;	// use: the activation poses that failed with no walk path
 			std::string	sSkipped;	// use: the items of a window that the bot did not take, for the result
 			std::vector<int>	aSlotPSets;	// download: the permission set of each bin slot on the server (0: another item)
+			uint32		nObjRequest = 0;	// fire at: the server request of the target state
+			int			nFireCheck = 0;	// fire at: 0 no state yet, 2 the shot may start, 3 after the release, 4 the health after it is asked
+			float		fHealthBefore = -1.0f;	// fire at: the health of the target before the shot, -1 for an object with no health
+			float		fObjAsked = 0.0f;	// fire at: the time of the last request of the target state
+			float		fImmuneSince = -1.0f;
+			float		fHoldTime = 0.0f;
+			float		fChargeSince = -1.0f;	// fire at: the end of the given hold of a charge weapon, -1 before it
+			std::string	sHoldWhy;	// fire at: the reason of the hold that the log gave last
+			int			nChargeCheck = 0;	// fire at: 0 no state asked at the end of the hold, 1 asked, 2 the charge was kept	// fire at: the start of the hold, -1 without a hold
 			int			nUseHealth;	// use: the health and the energy before the activation, for the result
 			int			nUseEnergy;
 			int			nUseLast;	// use: the health plus the energy at the last frame
@@ -592,6 +601,15 @@ class CTestBot
 		bool	FocusNameMatches(const std::string& sName) const;
 		void	UpdateFocus(const std::string& sId, const ThreatInfo* pTarget);
 		Status	FocusEndsFight(std::string& sResult);
+		// fire at a character that cannot take damage now, and the damage of each shot (TestBotFocus.cpp).
+		Status	FireWhenHittable(Command& cmd, float fNow);
+		Status	FireDamageResult(Command& cmd, float fNow, std::string& sResult);
+		bool	FireChargeWaits(Command& cmd, float fNow);
+		// The Suffusion charge that hide and peek start: the fire key stays down until a fire releases it.
+		bool	StartCarryCharge(const std::string& sId, float fNow);
+		bool		m_bCarryCharge;
+		float		m_fCarryChargeStart;
+		std::string	TargetHoldReason(const std::string& sObject) const;
 		// The resource hog rule of the fights (TestBotHog.cpp).
 		void	ParseHogOption(const std::vector<std::string>& a);
 		bool	IsHog(const ThreatInfo& t);
@@ -792,6 +810,7 @@ class CTestBot
 		float		m_fLastHurt;
 		float		m_fLastRetreat;
 		uint32		m_nSafeHealth;
+		bool		m_bImmuneWait;	// immune wait (the default): a fire at a character that cannot take damage now waits
 		bool		m_bReact;		// a hit on a walk or a wait starts a fight against the damager, also without "guard on"
 		float		m_fGuardRadius;
 		std::string	m_sGuardFriendGap;	// "guard on <radius> friendgap <units>": the friend margin of the guard fights (m10-02: mp02 near the first fight)
@@ -915,6 +934,34 @@ class CTestBot
 			uint32		nHealthStart = 0;
 		};
 		Holdout		m_Holdout;
+		// hide and peek (TestBotCover.cpp): a floor point out of, or in, the line of fire of an AI.
+		struct Hide
+		{
+			std::string	sAI;
+			std::vector<LTVector>	aPoints;
+			std::vector<LTVector>	aLinePoints;	// the feet, then the points, as sent in the last line request
+			std::string	sObject, sState;
+			float		fFor = 0.0f;
+			float		fEye = 0.0f;
+			bool		bEye = false;
+			float		fKeep = 600.0f;
+			LTVector	vAI = LTVector(0.0f, 0.0f, 0.0f);
+			LTVector	vEye = LTVector(0.0f, 0.0f, 0.0f);
+			uint32		nAIRequest = 0, nLineRequest = 0, nEndRequest = 0;
+			float		fPoll = -100.0f, fEndPoll = -100.0f, fLastLines = -1.0f;
+			float		fSeenTime = 0.0f;
+			int			nTarget = -1;
+			int			nMoves = 0;
+			int			nNoPoint = 0;
+			bool		bLoggedHidden = false, bLoggedNone = false, bLoggedUnder = false;
+			bool		bUnder = false;	// the AI cannot take damage now: it is under the ground
+			bool		bFleeing = false;	// no point, and the AI is nearer than keep: the player steps away
+			LTVector	vFlee = LTVector(0.0f, 0.0f, 0.0f);
+			bool		bCharge = false;	// charge: the fire key stays down for the next fire
+			uint32		nHealthStart = 0;
+		};
+		Hide		m_Hide;
+		Status	UpdateHide(Command& cmd, std::string& sResult);
 		// sweep <x> <y> <z> <radius> (TestBotSweep.cpp): kill each hostile AI of an area, room by room, and refill the
 		// health and the energy between the fights. tally: the kills and removals of the server count.
 		Status	UpdateSweep(Command& cmd, std::string& sResult);

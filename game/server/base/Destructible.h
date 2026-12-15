@@ -244,6 +244,7 @@ class CDestructible : public IAggregate
         LTBOOL      HasAirSupply();
 
         LTBOOL      GetNeverDestroy()       const { return m_bNeverDestroy; }
+		LTFLOAT		GetDamageScalar()		const { return m_fDamageScalar; }
 
 		LTBOOL  RegisterFilterFunction( DamageFilterFunction pFn, GameBase *pObject );
 

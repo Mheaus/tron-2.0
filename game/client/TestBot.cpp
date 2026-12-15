@@ -346,6 +346,9 @@ CTestBot::CTestBot()
 	m_bCrouch = false;
 	m_bSneak = false;
 	m_bGuard = false;
+	m_bImmuneWait = true;
+	m_bCarryCharge = false;
+	m_fCarryChargeStart = 0.0f;
 	m_bReact = true;
 	m_bReactRetreat = false;
 	m_fLastHurt = m_fLastRetreat = -100.0f;
@@ -430,6 +433,7 @@ void CTestBot::Update()
 		Log(m_bCurrent ? m_Current.sId : "-", "info", Format("death %d", m_nDeaths));
 	}
 	m_bWasDead = bDead;
+	if (bDead) m_bCarryCharge = false;
 	UpdateFixedWorldModels();
 	UpdatePercept();
 	ReadCommandFile();
@@ -1002,6 +1006,7 @@ void CTestBot::ApplyControls()
 {
 	// The engine sends OnCommandOn and OnCommandOff on each change of a key state. The bot does the same,
 	// because some code reads these events and not IsCommandOn.
+	if (m_bCarryCharge) m_abHeld[COMMAND_ID_FIRING] = true;
 	for (int i = 0; i < kMaxCommands; ++i)
 	{
 		if (m_abHeld[i] == m_abWasHeld[i]) continue;
@@ -2521,6 +2526,12 @@ void CTestBot::StartCommand(Command& cmd)
 {
 	cmd.fStart = Now();
 	cmd.fTimeout = kDefaultTimeout;
+	const std::string& sCarryVerb = cmd.sVerb;
+	if (m_bCarryCharge && sCarryVerb != "hide" && sCarryVerb != "peek" && sCarryVerb != "fire" && sCarryVerb != "wait-for" && sCarryVerb != "wait")
+	{
+		m_bCarryCharge = false;
+		Log(cmd.sId, "info", "the carried charge goes: " + sCarryVerb + " does not use it");
+	}
 	cmd.nStage = 0;
 	cmd.fStageTime = cmd.fStart;
 	cmd.nRequest = 0;
@@ -2573,6 +2584,10 @@ void CTestBot::StartCommand(Command& cmd)
 	else if (v == "holdout")
 	{
 		cmd.fTimeout = LTMAX(cmd.fTimeout, 180.0f);
+	}
+	else if (v == "hide")
+	{
+		cmd.fTimeout = LTMAX(cmd.fTimeout, 120.0f);
 	}
 	else if (v == "sweep")
 	{
@@ -2793,6 +2808,13 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		std::vector<std::string>::const_iterator itGap = std::find(a.begin(), a.end(), std::string("friendgap"));
 		m_sGuardFriendGap = itGap != a.end() && itGap + 1 != a.end() ? *(itGap + 1) : std::string();
 		sResult = m_bGuard ? Format("guard on within %.0f%s%s", m_fGuardRadius, m_bGuardNoRezzer ? ", no rezzer" : "", m_bGuardHold ? ", hold" : "") : std::string("guard off");
+		return kOk;
+	}
+	if (v == "immune")
+	{
+		// immune wait|fire: wait (the default) holds a fire at a character that cannot take damage now until it can.
+		if (!a.empty()) m_bImmuneWait = Lower(a[0]) != "fire";
+		sResult = m_bImmuneWait ? "a fire at a character that cannot take damage waits" : "immune fire: the bot fires also at a character that cannot take damage";
 		return kOk;
 	}
 	if (v == "react")
@@ -4299,6 +4321,11 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			LTVector vAim = cmd.vTarget;
 			if (cmd.hTarget) g_pLTClient->GetObjectPos(cmd.hTarget, &vAim);
 			AimAt(vAim);
+			if (v == "fire" && cmd.nStage <= 1)
+			{
+				Status eCheck = FireWhenHittable(cmd, fNow);
+				if (eCheck != kOk) return eCheck;
+			}
 		}
 		if (v == "throw-disc" && cmd.nStage == 0)
 		{
@@ -4333,19 +4360,21 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		if (cmd.nStage <= 1)
 		{
 			cmd.nStage = 2;
-			cmd.fStageTime = fNow;
+			cmd.fStageTime = v == "fire" && m_bCarryCharge ? m_fCarryChargeStart : fNow;
 		}
 		// A disc throw lets the key go at the fire key (see ThrowPending), unless the script gives the hold time.
 		CClientWeaponDisc* pThrown = bHoldGiven ? LTNULL : dynamic_cast<CClientWeaponDisc*>(GetCurrentWeapon());
 		bool bHold = pThrown ? fNow - cmd.fStageTime < kPressMax && !DiscState::IsAway(pThrown) && !DiscState::IsLeaving(pThrown) : fNow - cmd.fStageTime < fHold;
+		if (!bHold && v == "fire" && bAt) bHold = FireChargeWaits(cmd, fNow);
 		if (bHold)
 		{
 			Hold(COMMAND_ID_FIRING);
 			return kRunning;
 		}
+		m_bCarryCharge = false;
 		CClientWeapon* pCurrent = GetCurrentWeapon();
 		sResult = Format("fired %s%s", pCurrent ? WeaponName(pCurrent->GetWeaponId()).c_str() : "", bAt ? (" at " + cmd.sTarget).c_str() : "");
-		return kOk;
+		return v == "fire" && bAt ? FireDamageResult(cmd, fNow, sResult) : kOk;
 	}
 	if (v == "hold-fire")
 	{
@@ -4384,6 +4413,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 	if (v == "fight") return UpdateFight(cmd, sResult);
 	if (v == "defend") return DefendExtras(cmd, UpdateDefend(cmd, sResult), sResult);
 	if (v == "holdout") return UpdateHoldout(cmd, sResult);
+	if (v == "hide" || v == "peek") return UpdateHide(cmd, sResult);
 	if (v == "sweep") return UpdateSweep(cmd, sResult);
 	if (v == "jumps") return UpdateHop(cmd, sResult);
 	if (v == "snipe") return UpdateSnipe(cmd, sResult);
@@ -4454,6 +4484,10 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 					else if (sCond == "alive") bMatch = bExists && s.find("\"dead\":false") != std::string::npos;
 					else if (sCond == "hidden") bMatch = bExists && s.find("\"visible\":false") != std::string::npos;
 					else if (sCond == "visible") bMatch = bExists && s.find("\"visible\":true") != std::string::npos;
+					else if (sCond == "hittable") bMatch = bExists && s.find("\"hittable\":true") != std::string::npos;
+					else if (sCond == "immune") bMatch = bExists && s.find("\"hittable\":false") != std::string::npos;
+					else if (sCond == "locked") bMatch = bExists && s.find("\"locked\":true") != std::string::npos;
+					else if (sCond == "unlocked") bMatch = bExists && s.find("\"locked\":false") != std::string::npos;
 					else if ((sCond == "near" || sCond == "far") && bExists)
 					{
 						// near|far <d> [from <x> <y> <z>]: the distance to the player, or to the point.
@@ -4471,7 +4505,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 						double fWant = a.size() >= 4 ? atof(a[3].c_str()) : 200.0;
 						if (fDist >= 0.0) bMatch = sCond == "near" ? fDist <= fWant : fDist >= fWant;
 					}
-					if ((sCond == "near" || sCond == "far") && fNow - cmd.fValue >= 2.0f)
+					if ((sCond == "near" || sCond == "far" || sCond == "hittable" || sCond == "immune") && fNow - cmd.fValue >= 2.0f)
 					{
 						cmd.fValue = fNow;
 						Log(cmd.sId, "info", s.substr(0, 400));
