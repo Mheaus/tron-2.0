@@ -183,6 +183,14 @@ namespace
 			s += "null";
 	}
 
+	void AppendNumber3(std::string& s, float f)
+	{
+		if (std::isfinite(f))
+			AppendF(s, "%.3f", f);
+		else
+			s += "null";
+	}
+
 	void AppendVector(std::string& s, const LTVector& v)
 	{
 		s += "[";
@@ -246,8 +254,19 @@ namespace
 		{
 			Door* pDoor = (Door*)g_pLTServer->HandleToObject(hObj);
 			if (pDoor && pPlayer) AppendF(s, ",\"doorLocked\":%s,\"doorState\":%d", pDoor->IsLockedForCharacter(pPlayer->m_hObject) ? "true" : "false", pDoor->GetState());
-			if (pDoor) AppendF(s, ",\"doorAge\":%.3f,\"doorTimes\":[%.3f,%.3f],\"doorEnds\":[%.1f,%.1f]", pDoor->GetMoveAge(), pDoor->GetPowerOnTime(), pDoor->GetPowerOffTime(),
-				pDoor->GetOffPos().y, pDoor->GetOnPos().y);
+			// ActiveWorldModel sets its move time only at the first move, so a door that never moved can give garbage.
+			if (pDoor)
+			{
+				if (!std::isfinite(pDoor->GetMoveAge()))
+					g_pLTServer->CPrint("TestBot: door %s has a move time that is not finite: the state gives null", GetName(hObj).c_str());
+				s += ",\"doorAge\":";
+				AppendNumber3(s, pDoor->GetMoveAge());
+				s += ",\"doorTimes\":[";
+				AppendNumber3(s, pDoor->GetPowerOnTime());
+				s += ",";
+				AppendNumber3(s, pDoor->GetPowerOffTime());
+				AppendF(s, "],\"doorEnds\":[%.1f,%.1f]", pDoor->GetOffPos().y, pDoor->GetOnPos().y);
+			}
 		}
 		if (GetClass(hObj) == "BinaryBit")
 		{

@@ -319,6 +319,11 @@ for (let n = 0; n < lines.length; n++) {
     say(`[${((Date.now() - start) / 1000).toFixed(1)}] retry ${retries}: load checkpoint ${cp.slot} of line ${cp.line + 1}, ${cp.tries} tries left there`);
     const r = await runBot(`r${retries}l`, `load ${cp.slot}`);
     if (!r) break;
+    // The settings of the failed play must not run in the wait for play: a guard or react fight there killed
+    // the player after a load (chain5: m05-01 at the Seeker, m09-01 at checkpoint 84).
+    settings = new Map(cp.settings);
+    let nSet = 0;
+    if (r[1] === "ok") for (const l of settings.values()) await runBot(`r${retries}s${nSet++}`, l);
     // Right after a load the client can still report the death of the play before (t119a): ask again.
     let p = null;
     for (let k = 0; r[1] === "ok" && k < 4 && !exited && (!p || p[1] !== "ok"); ++k) {
@@ -334,9 +339,6 @@ for (let n = 0; n < lines.length; n++) {
       continue;
     }
     deadSince = 0;
-    settings = new Map(cp.settings);
-    let k = 0;
-    for (const l of settings.values()) await runBot(`r${retries}s${k++}`, l);
     vars = [];
     lastFailed = false;
     failedSinceGrab = false;
