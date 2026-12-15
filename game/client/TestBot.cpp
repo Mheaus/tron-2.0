@@ -587,7 +587,7 @@ void CTestBot::Update()
 	CClientWeaponDisc* pDisc = dynamic_cast<CClientWeaponDisc*>(GetCurrentWeapon());
 	if (pDisc && ThrowPending(pDisc) && DiscState::IsLeaving(pDisc) && !m_Fight.bBlockNow) SetView(m_Fight.fThrowYaw, m_Fight.fThrowPitch);
 	if (m_bFireLatched) Hold(COMMAND_ID_FIRING);
-	if (m_bGuardFight || (m_bCurrent && m_Current.sVerb == "fight") || SweepFighting()) GuardFightEdge();
+	if (m_bGuardFight || (m_bCurrent && m_Current.sVerb == "fight") || SweepFighting() || DefendFighting()) GuardFightEdge();
 	UpdateStall();
 	ApplyControls();
 	WriteStatus(false);
@@ -6205,6 +6205,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 	}
 
 	// The target: the most dangerous enemy with a clear line of fire to a part of its hit box.
+	if (!m_bClassic) UpdatePressing(fRadius);
 	int nHidden = 0;
 	HOBJECT hBest = LTNULL;
 	LTVector vBestAim(0.0f, 0.0f, 0.0f);
@@ -6258,10 +6259,11 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 			if (pThreat->fMaxHealth > 0.0f) fScore *= 1.0f + 0.5f * (1.0f - pThreat->fHealth / pThreat->fMaxHealth);
 			if (m_bClassic) fScore *= pThreat->nAreaRadius > 0 ? 1.5f : 1.0f;
 			else fScore *= WeaponDanger(*pThreat);
-			if (!m_bClassic && BlocksDisc(*pThreat)) fScore *= 0.4f;
-			if (!m_bClassic) fScore *= ShieldTargetFactor(*pThreat) * HogTargetFactor(*pThreat);
+			// With the vector weapon of the shield rule in the hand, the block of an IC does not stop the shot.
+			if (!m_bClassic && BlocksDisc(*pThreat) && !m_Fight.bShieldWeapon) fScore *= 0.4f;
+			if (!m_bClassic) fScore *= ShieldTargetFactor(*pThreat) * HogTargetFactor(*pThreat) * TargetChoiceFactor(*pThreat, hObj == m_Fight.hTarget);
 		}
-		if (hObj == m_Fight.hTarget) fScore *= 2.0f;
+		if (hObj == m_Fight.hTarget && (m_bClassic || !pThreat)) fScore *= 2.0f;
 		if (!hBest || fScore > fBestScore)
 		{
 			hBest = hObj;
@@ -6401,6 +6403,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 	}
 	if (hBest && m_Fight.hTarget && hBest != m_Fight.hTarget) m_Fight.nTargetChanges++;
 	if (hBest) m_Fight.hTarget = hBest;
+	if (hBest && !m_bClassic) NoteTargetChoice(cmd.sId, pBestThreat);
 	UpdateFocus(cmd.sId, hBest ? pBestThreat : LTNULL);
 	// A weapon change that did not select the weapon in 2 s: the fight does not try that weapon again.
 	bool bSwitching = m_Fight.nSwitchTo >= 0 && pWeapon && pWeapon->GetWeaponId() != m_Fight.nSwitchTo;
@@ -7451,6 +7454,8 @@ CTestBot::Status CTestBot::UpdateDefend(Command& cmd, std::string& sResult)
 		return kFail;
 	}
 	d.fNotPlaying = -1.0f;
+	Status eDefendFight = kRunning;
+	if (DefendFightStep(cmd, sResult, eDefendFight)) return eDefendFight;
 	float fElapsed = fNow - cmd.fStart;
 	if (d.bScan && fNow - d.fScanTime >= 1.0f)
 	{
@@ -7479,7 +7484,7 @@ CTestBot::Status CTestBot::UpdateDefend(Command& cmd, std::string& sResult)
 		return kOk;
 	}
 	float fNodeDist = -1.0f;
-	HOBJECT hTarget = DefendTarget(d.vNode, fNodeDist);
+	HOBJECT hTarget = DefendPreferDamager(cmd, DefendTarget(d.vNode, fNodeDist));
 	if (fNodeDist >= 0.0f && (d.fNearest < 0.0f || fNodeDist < d.fNearest)) d.fNearest = fNodeDist;
 	if (cmd.nRequest)
 	{
