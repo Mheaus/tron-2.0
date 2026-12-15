@@ -972,6 +972,8 @@ class CTestBot
 			bool		bWalk = false;
 			bool		bFollow = false;	// follow: the walk goes to the floor under the live position of the Finder
 			bool		bBackOff = false;	// the player walks out of the blast radius of the Finder
+			float		fRange = 0.0f;		// range <n>: no fire farther than this; 0 is no limit
+			bool		bClosing = false;	// the Finder sees the player out of range: the follow walk goes on
 			uint32		nThreats = 0;
 			float		fPoll = -100.0f;
 		};
