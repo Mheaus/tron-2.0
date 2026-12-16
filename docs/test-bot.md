@@ -446,7 +446,7 @@ Retail Shield_prism (a utility subroutine; alpha 30..45, beta 50..70, gold 150..
 With the `block` option of `fight` (or `block on`), and Shield_prism in memory:
 - The fight holds the block only against a weapon whose damage type the block stops.
 - If one block kills the thrower, or the thrower is a shield IC, the block aims at the thrower (with the lead of its walk at 2000), and not at the disc. The view stays within 80 degrees of the way back of the disc. Else the block aims at the disc, as without the option.
-- While one block kills the target, the bot holds the block and does not throw, for 4 s at most. Against a shield IC, the bot keeps the disc (no switch to a vector weapon) and holds the block with no time limit.
+- While one block kills the target, the bot holds the block and does not throw, for 4 s at most. Against a shield IC, the bot keeps the disc (no switch to a vector weapon) and holds the block. If the shield IC does not throw at the player for 8 s, or does not target the player, the fight takes the vector weapon against it again (log `... did not throw for 8 s: no more power block against it`).
 - The fight result adds `block mode: power <damage>, <n> power aims, <n> power waits, <n> shield disc keeps`. The log has `power block: aim at ...`, `power block <damage> against <name> ...: hold the block and wait for its throw` and `<name> is a shield IC: ... keep the disc and block`.
 - Without Shield_prism in memory, the option changes nothing but the block test (the damage type, not the weapon name).
 

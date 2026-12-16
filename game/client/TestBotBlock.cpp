@@ -13,12 +13,14 @@
 // - a block aims at the thrower of the disc, with the lead of its walk, if the block kills it or it is a shield IC;
 // - while one block kills the target, the bot holds the block and does not throw: a thrown disc leaves the hand without
 //   a block until it comes back;
-// - a shield IC blocks the disc of the player, but not a deflected disc: the bot keeps the disc and blocks;
+// - a shield IC blocks the disc of the player, but not a deflected disc: the bot keeps the disc and blocks. If the shield
+//   IC does not throw for 8 s, the fight takes the shield weapon against it again;
 // - the block is held only against a weapon whose damage type the block stops.
 namespace
 {
 	const float kPowerDeflectSpeed	= 2000.0f;	// retail Shield_prism Velocity, all builds
 	const float kPowerWait			= 4.0f;		// the longest wait in the block for a throw of the target
+	const float kShieldWait			= 8.0f;		// the longest wait in the block for a throw of a shield IC
 	const float kPowerFrontAngle	= 1.4f;		// 80 degrees: the block stops a disc only from the front half (90)
 	const float kIncomingTime		= 1.0f;		// a disc that reaches the player within this time
 
@@ -68,6 +70,8 @@ bool CTestBot::PowerBlockKills(const ThreatInfo& t) const
 bool CTestBot::PowerBlockKeepsDisc(const std::string& sId, const ThreatInfo* pTarget)
 {
 	if (!m_Fight.bBlockMode || !pTarget || !IsShieldIC(*pTarget) || !IsBlockableThreat(*pTarget) || PowerBlockDamage() <= 0.0f) return false;
+	// A shield IC that does not throw at the player gives no disc to deflect: the shield weapon of the fight.
+	if (!pTarget->bTargetsPlayer || m_Fight.mapLogged["power shield off " + pTarget->sName]) return false;
 	std::string sKey = "power shield " + pTarget->sName;
 	if (!m_Fight.mapLogged[sKey])
 	{
@@ -82,14 +86,20 @@ bool CTestBot::PowerBlockKeepsDisc(const std::string& sId, const ThreatInfo* pTa
 bool CTestBot::PowerBlockHoldsThrow(const std::string& sId, const ThreatInfo* pTarget, float fNow)
 {
 	if (!m_Fight.bBlockMode || !pTarget || !pTarget->bTargetsPlayer) return false;
-	bool bShield = IsShieldIC(*pTarget) && IsBlockableThreat(*pTarget) && PowerBlockDamage() > 0.0f;
+	bool bShield = IsShieldIC(*pTarget) && IsBlockableThreat(*pTarget) && PowerBlockDamage() > 0.0f && !m_Fight.mapLogged["power shield off " + pTarget->sName];
 	if (!bShield && !PowerBlockKills(*pTarget))
 	{
 		m_Fight.fPowerWaitFrom = -1.0f;
 		return false;
 	}
 	if (m_Fight.fPowerWaitFrom < 0.0f) m_Fight.fPowerWaitFrom = fNow;
-	// A shield IC blocks each thrown disc: the wait has no end there.
+	if (bShield && fNow - m_Fight.fPowerWaitFrom > kShieldWait)
+	{
+		Log(sId, "info", BlockFormat("%s did not throw for %.0f s: no more power block against it, the shield weapon", pTarget->sName.c_str(), kShieldWait));
+		m_Fight.mapLogged["power shield off " + pTarget->sName] = true;
+		m_Fight.fPowerWaitFrom = -1.0f;
+		return false;
+	}
 	if (!bShield && fNow - m_Fight.fPowerWaitFrom > kPowerWait)
 	{
 		Log(sId, "info", BlockFormat("%s did not throw for %.0f s: throw the disc", pTarget->sName.c_str(), kPowerWait));
