@@ -248,6 +248,11 @@ void CLightCycleClientMgr::OnEnterWorld()
 	m_nLocalPowerup = kLCPowerup_None;
 	m_bLocalShield = false;
 	m_bLocalNearTrail = false;
+	// A new world sets the physics model back without SetPhysicsModel, so OnLocalCycleOn(false) does not come.
+	// Retail sets the rider dims on the server player object (0x10066f31), and a new world replaces that object.
+	// If the override stays, the player walks with a radius of 4 and falls through narrow seams (m05-04).
+	if (m_bLocalOn) g_pLTClient->CPrint("LightCycleClientMgr: a new world during a ride; the player gets the walk dims again.");
+	g_pPlayerMgr->GetMoveMgr()->SetDimsOverride(LTNULL);
 	m_bLocalOn = false;
 	m_bLocalCrashed = false;
 	m_hCanvas = LTNULL;

@@ -32,6 +32,8 @@
 //   ?<command>                           a failure of this command does not stop the script
 //   ~<command>                           (after ?, !$<n> or $<n>) an expected failure: it does not count for grab-all
 //   end                                  ends the script here, for example "$1 end" after the level changed
+//   retryskip <label>...                 after the k-th load of the last checkpoint, goes on after "label <k-th name>"
+//                                        (the list repeats); on the first pass it does nothing: each retry does other work
 // Each bot command gets the id s<line number>. The script stops at the first failure.
 import { spawn, spawnSync } from "node:child_process";
 import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -325,6 +327,7 @@ for (let n = 0; n < lines.length; n++) {
     const cp = checkpoints[checkpoints.length - 1];
     if (!cp || exited) break;
     cp.tries--;
+    cp.loads++;
     retries++;
     failed = false;
     say(`[${((Date.now() - start) / 1000).toFixed(1)}] retry ${retries}: load checkpoint ${cp.slot} of line ${cp.line + 1}, ${cp.tries} tries left there`);
@@ -413,7 +416,25 @@ for (let n = 0; n < lines.length; n++) {
       continue;
     }
     checkpoints = checkpoints.filter((c) => c.slot !== m[1]);
-    checkpoints.push({ slot: m[1], line: n, tries: Number(m[2] ?? 3), settings: new Map(settings) });
+    checkpoints.push({ slot: m[1], line: n, tries: Number(m[2] ?? 3), loads: 0, settings: new Map(settings) });
+    continue;
+  }
+  if ((m = line.match(/^retryskip (.+)$/))) {
+    const cp = checkpoints[checkpoints.length - 1];
+    if (!cp || !cp.loads) {
+      say(`[${t}] ${line} -> first pass: no skip`);
+      continue;
+    }
+    const names = m[1].trim().split(/\s+/);
+    const name = names[(cp.loads - 1) % names.length];
+    const to = lines.findIndex((l, i) => i > n && l.trim() === `label ${name}`);
+    if (to < 0) {
+      say(`[${t}] ${line} -> fail: no line "label ${name}" after line ${n + 1}`);
+      failed = true;
+      break;
+    }
+    say(`[${t}] ${line} -> load ${cp.loads} of checkpoint ${cp.slot}: skip to line ${to + 1}`);
+    n = to;
     continue;
   }
   if ((m = line.match(/^skipto (\S+)$/))) {
