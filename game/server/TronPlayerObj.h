@@ -84,6 +84,10 @@ class CTronPlayerObj : public CPlayerObj
 		// Retail 0x10039d71: the deadly deflected disc starts at the camera of the player.
 		LTVector	GetShieldPrismStartPos() const;
 
+		// Retail 0x10016ad3: a build note gives its note by the full name. A trigger message cannot
+		// carry a name with a space ("M05-04 _Note1").
+		void	AcquireNote( const char *szNoteName );
+
 		// damage filtering
 		virtual bool	FilterDamage( DamageStruct *pDamageStruct );
 
