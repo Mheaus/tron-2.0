@@ -4424,6 +4424,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 	if (v == "snipe") return UpdateSnipe(cmd, sResult);
 	if (v == "stalk") return UpdateStalk(cmd, sResult);
 	if (v == "tally") return UpdateTallyCommand(cmd, sResult);
+	if (v == "zone") return UpdateZoneCommand(cmd, sResult);
 	if (v == "explore") return UpdateExplore(cmd, sResult);
 	if (v == "wait-for")
 	{

@@ -20,6 +20,8 @@ class SecRezzer : public GameBase
 		bool IsIdle() const { return m_eState == kState_Start || m_eState == kState_Ready; }
 		bool IsSpawning() const { return !IsDisabled() && !IsIdle(); }
 		uint8 GetPSets() const { return m_byPSets; }
+		LTFLOAT GetHitPoints() const { return m_damage.GetHitPoints(); }
+		LTFLOAT GetArmorPoints() const { return m_damage.GetArmorPoints(); }
 
 	protected :
 

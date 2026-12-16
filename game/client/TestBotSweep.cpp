@@ -110,7 +110,7 @@ CTestBot::Status CTestBot::UpdateTallyCommand(Command& cmd, std::string& sResult
 	const Reply* pReply = GetReply(cmd.nRequest);
 	if (!pReply || !pReply->bDone) return kRunning;
 	std::istringstream in(pReply->sText);
-	std::string sLine, sKilled, sRemoved, sAlive, sFinders;
+	std::string sLine, sKilled, sRemoved, sAlive, sFinders, sAlarms;
 	std::getline(in, sResult);
 	while (std::getline(in, sLine))
 	{
@@ -120,9 +120,114 @@ CTestBot::Status CTestBot::UpdateTallyCommand(Command& cmd, std::string& sResult
 		else if (sLine[0] == 'R') sRemoved += " " + sRest;
 		else if (sLine[0] == 'A') sAlive += " " + sRest.substr(0, sRest.find(' ')) + "(" + sRest.substr(sRest.find(' ') + 1) + ")";
 		else if (sLine[0] == 'F') sFinders += " " + sRest;
+		else if (sLine[0] == 'Z') sAlarms += " " + sRest;
 	}
-	sResult += ";killed" + sKilled + ";removed" + sRemoved + ";alive" + sAlive + ";finders" + sFinders;
+	sResult += ";killed" + sKilled + ";removed" + sRemoved + ";alive" + sAlive + ";finders" + sFinders + ";alarms" + sAlarms;
 	return pReply->bOk ? kOk : kFail;
+}
+
+namespace
+{
+	std::string ZoneFormat(const char* szFormat, ...)
+	{
+		char szText[512];
+		va_list args;
+		va_start(args, szFormat);
+		vsnprintf(szText, sizeof(szText), szFormat, args);
+		va_end(args);
+		return szText;
+	}
+
+	bool ZoneNameMatches(const std::vector<std::string>& aNames, const std::string& sName)
+	{
+		for (size_t i = 0; i < aNames.size(); ++i)
+		{
+			const std::string& s = aNames[i];
+			if (!s.empty() && s[s.size() - 1] == '*' ? strncasecmp(s.c_str(), sName.c_str(), s.size() - 1) == 0 : strcasecmp(s.c_str(), sName.c_str()) == 0) return true;
+		}
+		return false;
+	}
+}
+
+// zone <name> <x> <y> <z> <radius> [height <h>] [allow <ai>]... [skip <model>]...: the check of a cleared area. The server
+// lists the live hostile AIs, the live Finders and the security rezzers of the area, also far from the player. It fails if
+// an AI or a Finder lives, or a rezzer is not disabled. An allowed name or a skipped model is in the result, not a failure.
+CTestBot::Status CTestBot::UpdateZoneCommand(Command& cmd, std::string& sResult)
+{
+	const std::vector<std::string>& a = cmd.aArgs;
+	if (a.size() < 5)
+	{
+		sResult = "needs an area: zone <name> <x> <y> <z> <radius> [height <h>] [allow <ai>]... [skip <model>]...";
+		return kFail;
+	}
+	float fHeight = 600.0f;
+	std::vector<std::string> aAllow, aSkip;
+	for (size_t i = 5; i + 1 < a.size(); ++i)
+	{
+		const std::string sKey = LowerText(a[i]);
+		if (sKey == "height") fHeight = (float)atof(a[++i].c_str());
+		else if (sKey == "allow") aAllow.push_back(a[++i]);
+		else if (sKey == "skip") aSkip.push_back(a[++i]);
+	}
+	if (cmd.nStage == 0)
+	{
+		cmd.nRequest = SendRequest(ZoneFormat("zone %s %s %s %s %.0f", a[1].c_str(), a[2].c_str(), a[3].c_str(), a[4].c_str(), fHeight));
+		cmd.nStage = 1;
+		return kRunning;
+	}
+	if (cmd.nStage == 1)
+	{
+		const Reply* pReply = GetReply(cmd.nRequest);
+		if (!pReply || !pReply->bDone) return kRunning;
+		if (!pReply->bOk)
+		{
+			sResult = pReply->sText;
+			return kFail;
+		}
+		cmd.sTarget = pReply->sText;
+		cmd.nRequest = SendRequest("tally");
+		cmd.nStage = 2;
+		return kRunning;
+	}
+	const Reply* pTally = GetReply(cmd.nRequest);
+	if (!pTally || !pTally->bDone) return kRunning;
+	std::istringstream lines(cmd.sTarget);
+	std::string sLine, sAlive, sLeft, sOn, sOff;
+	while (std::getline(lines, sLine))
+	{
+		char szName[128], szModel[128] = "-";
+		float x = 0.0f, y = 0.0f, z = 0.0f, fHealth = 0.0f, fArmor = 0.0f;
+		int nDisabled = 0, nSpawning = 0;
+		if (sscanf(sLine.c_str(), "E %127s %f %f %f %f %127s", szName, &x, &y, &z, &fHealth, szModel) >= 5)
+		{
+			const std::string sAI = ZoneFormat("%s (%s, health %.0f, at %.0f %.0f %.0f)", szName, szModel, fHealth, x, y, z);
+			const bool bLeft = ZoneNameMatches(aAllow, szName) || ZoneNameMatches(aSkip, szModel);
+			(bLeft ? sLeft : sAlive) += (bLeft ? sLeft : sAlive).empty() ? sAI : ", " + sAI;
+		}
+		else if (sscanf(sLine.c_str(), "F %127s %f %f %f %f", szName, &x, &y, &z, &fHealth) == 5)
+		{
+			const std::string sFinder = ZoneFormat("Finder %s (health %.0f, at %.0f %.0f %.0f)", szName, fHealth, x, y, z);
+			const bool bLeft = ZoneNameMatches(aAllow, szName);
+			(bLeft ? sLeft : sAlive) += (bLeft ? sLeft : sAlive).empty() ? sFinder : ", " + sFinder;
+		}
+		else if (sscanf(sLine.c_str(), "Z %127s %f %f %f %d %d %f %f", szName, &x, &y, &z, &nDisabled, &nSpawning, &fHealth, &fArmor) == 8)
+		{
+			if (nDisabled) sOff += (sOff.empty() ? "" : ", ") + std::string(szName);
+			else if (ZoneNameMatches(aAllow, szName)) sLeft += (sLeft.empty() ? "" : ", ") + ZoneFormat("%s on (health %.0f, armor %.0f)", szName, fHealth, fArmor);
+			else sOn += (sOn.empty() ? "" : ", ") + ZoneFormat("%s%s (health %.0f, armor %.0f)", szName, nSpawning ? " spawns" : "", fHealth, fArmor);
+		}
+	}
+	std::string sCount;
+	std::getline(std::istringstream(pTally->sText), sCount);
+	const bool bClear = sAlive.empty() && sOn.empty();
+	sResult = ZoneFormat("zone %s %s", a[0].c_str(), bClear ? "clear" : "not clear");
+	if (!sAlive.empty()) sResult += "; alive: " + sAlive;
+	if (!sOn.empty()) sResult += "; alarms on: " + sOn;
+	if (!sLeft.empty()) sResult += "; left by the script: " + sLeft;
+	if (!sOff.empty()) sResult += "; alarms disabled: " + sOff;
+	sResult += "; tally: " + sCount;
+	Log(cmd.sId, "info", sResult);
+	return bClear ? kOk : kFail;
 }
 
 // sweep <x> <y> <z> <radius> [height <h>] [fight <r>] [minhealth <percent>] [health <part>] [energy <part>] [quiet <s>] [anchor <x> <y> <z>] [lure <s>] [noitem <name>]...

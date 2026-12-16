@@ -656,6 +656,19 @@ namespace
 			SendReply(hClient, nId, true, LTNULL, szArgs[0] == 's' ? TestBotThreats::SaveTally(nSlot) : TestBotThreats::LoadTally(nSlot));
 			return;
 		}
+		if (sVerb == "zone")
+		{
+			// zone <x> <y> <z> <radius> <height>
+			LTVector vCentre;
+			float fRadius = 0.0f, fHeight = 0.0f;
+			if (sscanf(szArgs, "%f %f %f %f %f", &vCentre.x, &vCentre.y, &vCentre.z, &fRadius, &fHeight) != 5)
+			{
+				SendReply(hClient, nId, false, LTNULL, "needs zone <x> <y> <z> <radius> <height>");
+				return;
+			}
+			SendReply(hClient, nId, true, LTNULL, TestBotThreats::DescribeZone(pPlayer, vCentre, fRadius, fHeight));
+			return;
+		}
 		if (sVerb == "tally")
 		{
 			SendReply(hClient, nId, true, LTNULL, TestBotThreats::DescribeTally());

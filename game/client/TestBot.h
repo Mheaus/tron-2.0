@@ -967,6 +967,7 @@ class CTestBot
 		Status	UpdateSweep(Command& cmd, std::string& sResult);
 		void	StartSweepLine(const std::string& sId, const std::string& sLine, float fTimeout);
 		Status	UpdateTallyCommand(Command& cmd, std::string& sResult);
+		Status	UpdateZoneCommand(Command& cmd, std::string& sResult);
 		bool	SweepFighting() const;
 		struct Sweep
 		{
