@@ -357,6 +357,7 @@ CTestBot::CTestBot()
 	m_fGuardRadius = 1500.0f;
 	m_bGuardNoRezzer = false;
 	m_bGuardHold = false;
+	m_bBlockAll = false;
 	m_sGuardFriendGap.clear();
 	m_nGuardRequest = 0;
 	m_fGuardPoll = m_fGuardQuietUntil = -100.0f;
@@ -2802,6 +2803,12 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		sResult = pReply->sText;
 		std::replace(sResult.begin(), sResult.end(), '\n', ';');
 		return pReply->bOk ? kOk : kFail;
+	}
+	if (v == "block")
+	{
+		if (!a.empty()) m_bBlockAll = Lower(a[0]) == "on";
+		sResult = m_bBlockAll ? "block on: every fight takes the power block mode" : "block off";
+		return kOk;
 	}
 	if (v == "guard")
 	{
@@ -5830,6 +5837,7 @@ void CTestBot::ParseFinderFightOptions(const std::vector<std::string>& a)
 	m_Fight.sNeeds.clear();
 	m_Fight.bNoRetreat = false;
 	m_Fight.bNoCover = false;
+	m_Fight.bBlockMode = m_bBlockAll;
 	m_Fight.fRetreatFloor = 0.4f;
 	m_Fight.fFriendGap = 0.0f;
 	for (size_t i = 0; i < a.size(); ++i)
@@ -5837,6 +5845,7 @@ void CTestBot::ParseFinderFightOptions(const std::vector<std::string>& a)
 		if (Lower(a[i]) == "stillfinders") m_Fight.bStillFinders = true;
 		if (Lower(a[i]) == "noretreat") m_Fight.bNoRetreat = true;
 		if (Lower(a[i]) == "nocover") m_Fight.bNoCover = true;
+		if (Lower(a[i]) == "block") m_Fight.bBlockMode = true;
 		if (Lower(a[i]) == "retreat" && i + 1 < a.size()) m_Fight.fRetreatFloor = (float)atof(a[i + 1].c_str()) * 0.01f;
 		if (Lower(a[i]) == "friendgap" && i + 1 < a.size()) m_Fight.fFriendGap = (float)atof(a[i + 1].c_str());
 		if (Lower(a[i]) == "peekreach" && i + 1 < a.size()) m_Fight.fPeekReach = (float)atof(a[i + 1].c_str());
@@ -5959,6 +5968,7 @@ CTestBot::Status CTestBot::UpdateFight(Command& cmd, std::string& sResult)
 		m_abHeld[COMMAND_ID_FIRING] = true;
 		m_abHeld[COMMAND_ID_DEFEND] = false;
 	}
+	if (eStatus == kRunning && m_Fight.bBlockMode && pDisc && m_abHeld[COMMAND_ID_DEFEND] && !m_abHeld[COMMAND_ID_FIRING]) PowerBlockAim(cmd.sId);
 	bool bEscape = eStatus == kRunning && EscapeAreaProjectiles(cmd.sId);
 	// The held block does not stop a ball.
 	if (bEscape && !m_Fight.bBlockNow) m_abHeld[COMMAND_ID_DEFEND] = false;
@@ -6081,6 +6091,9 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		m_Fight.bThreatAnswer = false;
 		m_Fight.hTarget = hNone;
 		m_Fight.nTargetChanges = m_Fight.nBlocks = m_Fight.nDodges = m_Fight.nRetreats = m_Fight.nShots = 0;
+		m_Fight.nPowerAims = m_Fight.nPowerWaits = m_Fight.nPowerShieldKeeps = 0;
+		m_Fight.fPowerWaitFrom = m_Fight.fLastPowerAim = -100.0f;
+		m_Fight.sPowerAimAt.clear();
 		m_Fight.bRetreat = false;
 		m_Fight.nItemHealth = m_Fight.nItemEnergy = m_Fight.nItemLast = 0;
 		m_Fight.fItemRise = -100.0f;
@@ -6455,7 +6468,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 	}
 	// The disc in the hand blocks the IC discs: no change of weapon while an IC disc can hit the player.
 	bool bDiscThreat = false;
-	for (size_t t = 0; t < m_Fight.aEnemies.size(); ++t) bDiscThreat = bDiscThreat || (m_Fight.aEnemies[t].bCanShoot && Contains(m_Fight.aEnemies[t].sWeapon, "disc"));
+	for (size_t t = 0; t < m_Fight.aEnemies.size(); ++t) bDiscThreat = bDiscThreat || (m_Fight.aEnemies[t].bCanShoot && (m_Fight.bBlockMode ? IsBlockableThreat(m_Fight.aEnemies[t]) : Contains(m_Fight.aEnemies[t].sWeapon, "disc")));
 	// A locked IC throw comes at the player within 0.2 s of its release, less than one answer of the server. The held
 	// block stops it only from the front: a walk to a core dump or to cover stops, faces the shooter and blocks.
 	const ThreatInfo* pLockedDisc = LTNULL;
@@ -6969,6 +6982,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 				m_Fight.fLastClipHold = fNow;
 			}
 		}
+		if (bThrowNow && PowerBlockHoldsThrow(cmd.sId, pBestThreat, fNow)) bThrowNow = false;
 		// The disc flies as a point from the eye (CProjectile, FLAG_POINTCOLLIDE): the server tests that line before the
 		// throw. If it is not clear, the strafe goes to a side with a clear line, and the throw waits.
 		bool bLineBlocked = false;
@@ -7244,7 +7258,7 @@ std::string CTestBot::FightCounts() const
 	return Format("%d target changes, %d shots, %d hits, %.0f damage dealt, %.0f health lost, %.0f s, release %.2f s, aim error %.0f, "
 		"%d waits, %d holds for a ready block, %d blocks, %d dodges, %d retreats, %d rezzers disabled, %d cone dodges, %d ball escapes, %d disc impacts: %d wall, %d enemy (%d blocked), %d other character, %d releases, %d throws held for the line, %d lock blocks, %d throws at a Finder, %d recalls, health lost to: %s, %d throws at the head, %d shield shots", m_Fight.nTargetChanges, m_Fight.nShots, m_Fight.nHits, m_Fight.fDamageDealt,
 		m_Fight.fHealthLost, Now() - m_Fight.fStartTime, fRelease, fAimError, m_Fight.nWaits, m_Fight.nClipHolds, m_Fight.nBlocks, m_Fight.nDodges, m_Fight.nRetreats, m_Fight.nRezzers, m_Fight.nConeDodges, m_Fight.nBallEscapes,
-		m_Fight.aImpacts[0] - m_Fight.aImpactBase[0], m_Fight.aImpacts[1] - m_Fight.aImpactBase[1], m_Fight.aImpacts[2] - m_Fight.aImpactBase[2], m_Fight.aImpacts[5] - m_Fight.aImpactBase[5], m_Fight.aImpacts[3] - m_Fight.aImpactBase[3], m_Fight.nReleases, m_Fight.nLineHeld, m_Fight.nLockBlocks, m_Fight.nFinderShots, m_Fight.nRecalls, sLostTo.empty() ? "-" : sLostTo.c_str(), m_Fight.nHeadShots, m_Fight.nShieldShots) + LeanCounts();
+		m_Fight.aImpacts[0] - m_Fight.aImpactBase[0], m_Fight.aImpacts[1] - m_Fight.aImpactBase[1], m_Fight.aImpacts[2] - m_Fight.aImpactBase[2], m_Fight.aImpacts[5] - m_Fight.aImpactBase[5], m_Fight.aImpacts[3] - m_Fight.aImpactBase[3], m_Fight.nReleases, m_Fight.nLineHeld, m_Fight.nLockBlocks, m_Fight.nFinderShots, m_Fight.nRecalls, sLostTo.empty() ? "-" : sLostTo.c_str(), m_Fight.nHeadShots, m_Fight.nShieldShots) + LeanCounts() + PowerBlockCounts();
 }
 
 std::string CTestBot::ClipText(const std::string& sName) const
@@ -7765,6 +7779,12 @@ int CTestBot::ShieldFightWeapon(const std::string& sId, const ThreatInfo* pTarge
 	// block too (m04-02 b24, b26, b27, chain2), and with the disc in the hand the fight against the shield IC does not end.
 	int nHog = HogFightWeapon(sId, pTarget, fDist);
 	if (nHog >= 0) return nHog;
+	const WEAPON* pDiscWeapon = g_pWeaponMgr->GetWeapon("Disc");
+	if (pDiscWeapon && g_pPlayerStats->HaveWeapon((uint8)pDiscWeapon->nId) && PowerBlockKeepsDisc(sId, pTarget))
+	{
+		m_Fight.bShieldWeapon = false;
+		return pDiscWeapon->nId;
+	}
 	if (pTarget && IsShieldIC(*pTarget))
 	{
 		int nWeapon = ChooseHitscanWeapon(fDist);
