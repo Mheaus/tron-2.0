@@ -1298,6 +1298,7 @@ class CTestBot
 		void	TrackWalkIn(const LevelMsg& msg);
 		std::string	m_sWorld;
 		int			m_nWorldEntries;
+		bool		m_bMissionFailed;	// the failure screen showed; cleared at the next world entry
 		// The fixed world models of the server (staticwm), asked again after each world entry.
 		uint32		m_nFixedWMRequest;
 		int			m_nFixedWMEntry;

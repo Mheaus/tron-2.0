@@ -316,6 +316,7 @@ CTestBot::CTestBot()
 	m_fNextStatus = 0.0;
 	m_nNextRequest = 1;
 	m_nWorldEntries = 0;
+	m_bMissionFailed = false;
 	m_nFixedWMRequest = 0;
 	m_nFixedWMEntry = -1;
 	m_nLastStartMsgs = 0;
@@ -579,6 +580,19 @@ void CTestBot::Update()
 		{
 			eStatus = kFail;
 			sResult = "the player is dead";
+		}
+		// A mission failure (for example the death of a protected character) shows ScreenFailure, then the load screen.
+		// The game is not in play until a load: fail at once, as for a death.
+		CScreenMgr* pScreenMgr = g_pInterfaceMgr->GetScreenMgr();
+		if (!m_bMissionFailed && g_pInterfaceMgr->GetGameState() == GS_SCREEN && pScreenMgr && pScreenMgr->GetCurrentScreenID() == SCREEN_ID_FAILURE)
+		{
+			m_bMissionFailed = true;
+			Log(m_Current.sId, "info", "the mission failed: " + DescribeClient());
+		}
+		if (eStatus == kRunning && !bDeathOk && m_bMissionFailed)
+		{
+			eStatus = kFail;
+			sResult = "the mission failed";
 		}
 		if (eStatus == kRunning && !m_bGuardFight && !m_bAlarmDetour && Now() - m_Current.fStart > m_Current.fTimeout)
 		{
@@ -5265,6 +5279,7 @@ void CTestBot::UpdateFixedWorldModels()
 void CTestBot::OnEnterWorld()
 {
 	m_nWorldEntries++;
+	m_bMissionFailed = false;
 	TestBotPercept::Reset("world entry");
 	m_aFailedLinks.clear();
 	// A load restores the talk icons without level messages: the list starts again empty.

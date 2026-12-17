@@ -68,7 +68,9 @@ except with `setpos`.
 - **Results:** `<file>.log` gets `LTBOT <id> start <command>`, then `LTBOT <id> ok <text>` or
   `LTBOT <id> fail <reason>`, and `info` lines (for example the path of a walk). The game log gets the
   same lines. A failure empties the queue: the next commands expect its result. A dead player fails each
-  command except `load`, `quickload`, `state`, `log` and `wait`.
+  command except `load`, `quickload`, `state`, `log` and `wait`. After a mission failure (the failure screen, for example
+  when a protected character dies), each of these commands fails with "the mission failed" until the next world entry.
+  The driver treats this result as a death: with no `load` within 20 s, the last checkpoint loads.
 - **Status:** `<file>.status.json` is written 4 times a second: time, game state, screen, world, position,
   view, health, energy, weapons, the target of the reticle, the open decision window or archive bin, the
   characters with a talk icon, the open walk-in triggers, the running command and the last result. `nav` counts
