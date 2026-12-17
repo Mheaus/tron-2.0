@@ -46,6 +46,8 @@ namespace TestBotThreats
 	// Finder::HandleDestroy calls it. A destroyed Finder leaves the world before a tally sample reads its death count.
 	void		NoteFinderDeath(HOBJECT hFinder, uint32 nDeaths);
 	std::string	DescribeTally();
+	// The live hostile AIs, the live Finders and the security rezzers of an area, also the inactive ones far from the player.
+	std::string	DescribeZone(CPlayerObj* pPlayer, const LTVector& vCentre, float fRadius, float fHeight);
 	// The bot saves and loads the tally with each save slot, so that a count goes on after a load in the same game.
 	// The snapshots stay in memory: a save of an earlier game has none.
 	std::string	SaveTally(int nSlot);

@@ -656,6 +656,7 @@ class CTestBot
 		void	NoteTargetChoice(const std::string& sId, const ThreatInfo* pBest);
 		Status	HogBudgetCommand(const std::vector<std::string>& a, std::string& sResult);
 		bool	m_bHogBudget = false;	// hogbudget on: the energy budget of the hog rule
+		float	m_fFallDamageCap = 0.0f;	// falls <health>: the most health that a planned drop can cost
 		float	m_fHogRetreatMax = 0.0f;	// hogbudget retreat <units>: the longest retreat walk while a hog is near (0: no limit)
 		Status	NoItemCommand(const std::vector<std::string>& a, std::string& sResult);
 		std::set<std::string>	m_setNoItems;	// noitem: the health and energy items that the fights skip
@@ -967,6 +968,7 @@ class CTestBot
 		Status	UpdateSweep(Command& cmd, std::string& sResult);
 		void	StartSweepLine(const std::string& sId, const std::string& sLine, float fTimeout);
 		Status	UpdateTallyCommand(Command& cmd, std::string& sResult);
+		Status	UpdateZoneCommand(Command& cmd, std::string& sResult);
 		bool	SweepFighting() const;
 		struct Sweep
 		{

@@ -8,6 +8,7 @@
 #include "TronPlayerObj.h"
 #include "PSets.h"
 #include "ObjectMsgs.h"
+#include "VersionMgr.h"
 #include "MsgIDs.h"
 
 BaseClass *SpawnObjectTemplate(const char *pszSpawn, const char *pName, const LTVector& vPos, const LTRotation& rRot);
@@ -111,7 +112,12 @@ uint32 SecRezzer::EngineMessageFn(uint32 messageID, void *pData, LTFLOAT fData)
 		case MID_LOADOBJECT:
 		{
 			Load((ILTMessage_Read*)pData);
-			return GameBase::EngineMessageFn(messageID, pData, fData);
+			uint32 dwRet = GameBase::EngineMessageFn(messageID, pData, fData);
+			// Older port builds made an idle rezzer immune and saved that in its damage aggregate.
+			// Retail never changes the CanDamage of a rezzer, and every retail rezzer has CanDamage 1.
+			if( g_pVersionMgr->GetCurrentSaveVersion() < CVersionMgr::kSaveVersion__TronRezzerDamage )
+				m_damage.SetCanDamage(LTTRUE);
+			return dwRet;
 		}
 
 		default: break;
@@ -164,10 +170,8 @@ void SecRezzer::SetDimsFromAnim()
 
 void SecRezzer::InitialUpdate()
 {
-	m_damage.SetCanDamage(LTFALSE);
-
 	SET_OBJECT_PSETS_USER_FLAGS(m_hObject, m_byPSets);
-	g_pCommonLT->SetObjectFlags(m_hObject, OFT_User, USRFLG_IGNORE_PROJECTILES, USRFLG_IGNORE_PROJECTILES);
+	g_pCommonLT->SetObjectFlags(m_hObject, OFT_User, USRFLG_PSET_RING, USRFLG_PSET_RING);
 
 	m_ActivateTypeHandler.SetActivateType( "Disable Secrezzer" );
 	m_ActivateTypeHandler.SetState( ACTIVATETYPE::eOn, false );
@@ -285,7 +289,6 @@ void SecRezzer::Update()
 		case kState_Run:
 			PlayAnim("Run", false);
 			SetSkin(kSkinOn);
-			m_damage.SetCanDamage(LTTRUE);
 			m_eState = kState_WaitRun;
 			break;
 
@@ -304,7 +307,6 @@ void SecRezzer::Update()
 			}
 			else
 			{
-				m_damage.SetCanDamage(LTFALSE);
 				m_eState = kState_Deselect;
 			}
 			break;
@@ -327,7 +329,6 @@ void SecRezzer::Update()
 
 		case kState_Disable:
 			g_pCommonLT->SetObjectFlags(m_hObject, OFT_User, 0, USRFLG_CAN_ACTIVATE);
-			m_damage.SetCanDamage(LTFALSE);
 			SetSkin(kSkinOff);
 			PlayAnim("Disable", false);
 			m_ActivateTypeHandler.SetDisabled(true);

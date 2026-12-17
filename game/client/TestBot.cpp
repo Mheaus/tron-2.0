@@ -1439,11 +1439,13 @@ extern VarTrack g_vtFallDamageMin;
 extern VarTrack g_vtFallDamageMax;
 
 // The deepest fall that leaves the player more than 10 health, on the fall damage curve of CMoveMgr::HandleFallLand.
-static float SafeDropHeight(uint32 nHealth)
+// With fDamageCap over 0, the fall also costs at most fDamageCap health.
+static float SafeDropHeight(uint32 nHealth, float fDamageCap)
 {
 	float fMinHeight = g_vtFallDamageMinHeight.GetFloat(), fMaxHeight = g_vtFallDamageMaxHeight.GetFloat();
 	float fMinDamage = g_vtFallDamageMin.GetFloat(), fMaxDamage = g_vtFallDamageMax.GetFloat();
 	float fAllowed = (float)nHealth - 10.0f;
+	if (fDamageCap > 0.0f) fAllowed = LTMIN(fAllowed, fDamageCap);
 	if (fAllowed <= fMinDamage || fMaxDamage <= fMinDamage) return fMinHeight;
 	if (fAllowed >= fMaxDamage) return fMaxHeight;
 	return fMinHeight + (fAllowed - fMinDamage) / (fMaxDamage - fMinDamage) * (fMaxHeight - fMinHeight);
@@ -1454,7 +1456,7 @@ void CTestBot::RequestAIPath(Mover& move)
 	LTVector vPos, vDims;
 	GetPlayerPos(vPos, vDims);
 	std::string sRequest = Format("aipath %.1f %.1f %.1f %.1f %.1f %.1f %d %.0f %.0f %.0f", vPos.x, vPos.y - vDims.y, vPos.z,
-		move.vGoal.x, move.vGoal.y, move.vGoal.z, move.bFloorGoal ? 1 : 0, m_fMaxClimb, m_fMaxGap, SafeDropHeight(g_pPlayerStats->GetHealth()));
+		move.vGoal.x, move.vGoal.y, move.vGoal.z, move.bFloorGoal ? 1 : 0, m_fMaxClimb, m_fMaxGap, SafeDropHeight(g_pPlayerStats->GetHealth(), m_fFallDamageCap));
 	for (size_t i = 0; i < move.aExclude.size(); ++i) sRequest += " " + move.aExclude[i];
 	for (size_t i = 0; i < m_aFailedLinks.size(); ++i)
 	{
@@ -2848,6 +2850,13 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 	if (v == "noitem") return NoItemCommand(a, sResult);
 	if (v == "noweapon") return NoWeaponCommand(a, sResult);
 	if (v == "hogbudget") return HogBudgetCommand(a, sResult);
+	if (v == "falls")
+	{
+		// falls <health>|off: the AI path takes no drop that costs more health (m09-01: a drop of 480 cost 226).
+		if (!a.empty()) m_fFallDamageCap = Lower(a[0]) == "off" ? 0.0f : (float)atof(a[0].c_str());
+		sResult = m_fFallDamageCap > 0.0f ? Format("the paths take no drop that costs more than %.0f health", m_fFallDamageCap) : "falls off: the paths take any drop that leaves 10 health";
+		return kOk;
+	}
 	if (v == "aura") return AuraCommand(a, sResult);
 	if (v == "tilewait") return TileWaitCommand(cmd, a, sResult);
 	if (v == "hop") return HopCommand(cmd, a, sResult);
@@ -4424,6 +4433,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 	if (v == "snipe") return UpdateSnipe(cmd, sResult);
 	if (v == "stalk") return UpdateStalk(cmd, sResult);
 	if (v == "tally") return UpdateTallyCommand(cmd, sResult);
+	if (v == "zone") return UpdateZoneCommand(cmd, sResult);
 	if (v == "explore") return UpdateExplore(cmd, sResult);
 	if (v == "wait-for")
 	{

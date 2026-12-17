@@ -650,12 +650,16 @@ namespace
 		std::vector<std::string>	aRemovedBefore;
 		std::set<HOBJECT>		setDied;
 		std::map<std::string, uint32>	mapFinderDeaths;
+		// An alarm is the start of a spawn of a security rezzer. The first sample of a rezzer only keeps its state.
+		std::map<HOBJECT, bool>		mapRezzerSpawning;
+		std::vector<std::string>	aAlarms;
 	};
 
 	struct TallySnapshot
 	{
 		std::vector<std::string>	aKilled;
 		std::vector<std::string>	aRemoved;
+		std::vector<std::string>	aAlarms;
 	};
 
 	std::map<int, TallySnapshot>& GetTallySnapshots()
@@ -666,7 +670,8 @@ namespace
 
 	Tally& GetTally()
 	{
-		static Tally s_Tally = { LTNULL, -1.0f, std::map<HOBJECT, TallyAI>(), std::vector<std::string>(), std::map<HOBJECT, std::string>(), std::vector<std::string>(), std::set<HOBJECT>(), std::map<std::string, uint32>() };
+		static Tally s_Tally = { LTNULL, -1.0f, std::map<HOBJECT, TallyAI>(), std::vector<std::string>(), std::map<HOBJECT, std::string>(), std::vector<std::string>(), std::set<HOBJECT>(), std::map<std::string, uint32>(),
+			std::map<HOBJECT, bool>(), std::vector<std::string>() };
 		return s_Tally;
 	}
 }
@@ -694,6 +699,8 @@ void TestBotThreats::UpdateTally(CPlayerObj* pPlayer)
 		t.aRemovedBefore.clear();
 		t.setDied.clear();
 		t.mapFinderDeaths.clear();
+		t.mapRezzerSpawning.clear();
+		t.aAlarms.clear();
 	}
 	const float fNow = g_pLTServer->GetTime();
 	if (t.fLast >= 0.0f && fNow >= t.fLast && fNow - t.fLast < 0.1f) return;
@@ -741,6 +748,18 @@ void TestBotThreats::UpdateTally(CPlayerObj* pPlayer)
 		Finder* pFinder = (Finder*)g_pLTServer->HandleToObject(aFinders[i]);
 		if (pFinder) t.mapFinderDeaths[NameOf(aFinders[i])] = pFinder->GetDeaths();
 	}
+	static HCLASS s_hRezzer = g_pLTServer->GetClass("SecRezzer");
+	std::vector<HOBJECT> aRezzers;
+	if (s_hRezzer) ForEachObject(s_hRezzer, aRezzers);
+	for (size_t i = 0; i < aRezzers.size(); ++i)
+	{
+		SecRezzer* pRezzer = (SecRezzer*)g_pLTServer->HandleToObject(aRezzers[i]);
+		if (!pRezzer) continue;
+		const bool bSpawning = pRezzer->IsSpawning();
+		std::map<HOBJECT, bool>::iterator it = t.mapRezzerSpawning.find(aRezzers[i]);
+		if (it != t.mapRezzerSpawning.end() && bSpawning && !it->second) t.aAlarms.push_back(NameOf(aRezzers[i]));
+		t.mapRezzerSpawning[aRezzers[i]] = bSpawning;
+	}
 }
 
 std::string TestBotThreats::SaveTally(int nSlot)
@@ -750,8 +769,9 @@ std::string TestBotThreats::SaveTally(int nSlot)
 	snap.aKilled = t.aKilled;
 	snap.aRemoved = t.aRemovedBefore;
 	for (std::map<HOBJECT, std::string>::const_iterator it = t.mapRemoved.begin(); it != t.mapRemoved.end(); ++it) snap.aRemoved.push_back(it->second);
+	snap.aAlarms = t.aAlarms;
 	std::string sOut;
-	AppendF(sOut, "tally of save %d: killed %u removed %u", nSlot, (uint32)snap.aKilled.size(), (uint32)snap.aRemoved.size());
+	AppendF(sOut, "tally of save %d: killed %u removed %u alarms %u", nSlot, (uint32)snap.aKilled.size(), (uint32)snap.aRemoved.size(), (uint32)snap.aAlarms.size());
 	return sOut;
 }
 
@@ -767,12 +787,13 @@ std::string TestBotThreats::LoadTally(int nSlot)
 	Tally& t = GetTally();
 	t.aKilled.insert(t.aKilled.begin(), it->second.aKilled.begin(), it->second.aKilled.end());
 	t.aRemovedBefore = it->second.aRemoved;
-	AppendF(sOut, "tally of save %d: killed %u removed %u", nSlot, (uint32)it->second.aKilled.size(), (uint32)it->second.aRemoved.size());
+	t.aAlarms.insert(t.aAlarms.begin(), it->second.aAlarms.begin(), it->second.aAlarms.end());
+	AppendF(sOut, "tally of save %d: killed %u removed %u alarms %u", nSlot, (uint32)it->second.aKilled.size(), (uint32)it->second.aRemoved.size(), (uint32)it->second.aAlarms.size());
 	return sOut;
 }
 
 // First line: the counts. Then one line for each AI: K (killed), R (removed by the level), A (alive, with its position),
-// and F for each Finder with its death count.
+// F for each Finder with its death count, and Z for each alarm (the start of a spawn of a security rezzer).
 std::string TestBotThreats::DescribeTally()
 {
 	Tally& t = GetTally();
@@ -780,8 +801,8 @@ std::string TestBotThreats::DescribeTally()
 	for (std::map<std::string, uint32>::const_iterator it = t.mapFinderDeaths.begin(); it != t.mapFinderDeaths.end(); ++it)
 		if (it->second > 0) nFindersKilled++;
 	std::string s;
-	AppendF(s, "killed %u removed %u alive %u finders %u of %u\n", (uint32)t.aKilled.size(), (uint32)(t.mapRemoved.size() + t.aRemovedBefore.size()), (uint32)t.mapLive.size(),
-		nFindersKilled, (uint32)t.mapFinderDeaths.size());
+	AppendF(s, "killed %u removed %u alive %u finders %u of %u alarms %u\n", (uint32)t.aKilled.size(), (uint32)(t.mapRemoved.size() + t.aRemovedBefore.size()), (uint32)t.mapLive.size(),
+		nFindersKilled, (uint32)t.mapFinderDeaths.size(), (uint32)t.aAlarms.size());
 	for (size_t i = 0; i < t.aKilled.size(); ++i) AppendF(s, "K %s\n", t.aKilled[i].c_str());
 	for (size_t i = 0; i < t.aRemovedBefore.size(); ++i) AppendF(s, "R %s\n", t.aRemovedBefore[i].c_str());
 	for (std::map<HOBJECT, std::string>::const_iterator it = t.mapRemoved.begin(); it != t.mapRemoved.end(); ++it) AppendF(s, "R %s\n", it->second.c_str());
@@ -789,5 +810,64 @@ std::string TestBotThreats::DescribeTally()
 		AppendF(s, "A %s %.0f %.0f %.0f\n", it->second.sName.c_str(), it->second.vPos.x, it->second.vPos.y, it->second.vPos.z);
 	for (std::map<std::string, uint32>::const_iterator it = t.mapFinderDeaths.begin(); it != t.mapFinderDeaths.end(); ++it)
 		AppendF(s, "F %s %u\n", it->first.c_str(), it->second);
+	for (size_t i = 0; i < t.aAlarms.size(); ++i) AppendF(s, "Z %s\n", t.aAlarms[i].c_str());
+	return s;
+}
+
+namespace
+{
+	bool InZone(const LTVector& vPos, const LTVector& vCentre, float fRadius, float fHeight)
+	{
+		const float dx = vPos.x - vCentre.x, dz = vPos.z - vCentre.z;
+		return dx * dx + dz * dz <= fRadius * fRadius && fabsf(vPos.y - vCentre.y) <= fHeight;
+	}
+}
+
+// E <name> <x> <y> <z> <health> <model>: a live hostile AI, also one that the engine deactivates far from the player.
+// F <name> <x> <y> <z> <health> <deaths>: a live Finder.
+// Z <name> <x> <y> <z> <disabled> <spawning> <health> <armor>: a security rezzer.
+std::string TestBotThreats::DescribeZone(CPlayerObj* pPlayer, const LTVector& vCentre, float fRadius, float fHeight)
+{
+	std::string s;
+	if (!pPlayer) return s;
+	static HCLASS s_hAI = g_pLTServer->GetClass("CAI");
+	std::vector<HOBJECT> aObjects;
+	if (s_hAI) ForEachObject(s_hAI, aObjects);
+	for (size_t i = 0; i < aObjects.size(); ++i)
+	{
+		CAI* pAI = (CAI*)g_pLTServer->HandleToObject(aObjects[i]);
+		if (!pAI || pAI->IsDead()) continue;
+		if (GetRelativeAlignment(pPlayer->GetRelationSet(), pAI->GetRelationData()) != BAD) continue;
+		LTVector vPos;
+		g_pLTServer->GetObjectPos(aObjects[i], &vPos);
+		if (!InZone(vPos, vCentre, fRadius, fHeight)) continue;
+		const char* szModel = g_pModelButeMgr->GetModelName(pAI->GetModelId());
+		AppendF(s, "E %s %.0f %.0f %.0f %.0f %s\n", NameOf(aObjects[i]).c_str(), vPos.x, vPos.y, vPos.z, pAI->GetDestructible()->GetHitPoints(), szModel ? szModel : "-");
+	}
+	static HCLASS s_hFinder = g_pLTServer->GetClass("Finder");
+	aObjects.clear();
+	if (s_hFinder) ForEachObject(s_hFinder, aObjects);
+	for (size_t i = 0; i < aObjects.size(); ++i)
+	{
+		Finder* pFinder = (Finder*)g_pLTServer->HandleToObject(aObjects[i]);
+		if (!pFinder || pFinder->GetDestructible()->IsDead()) continue;
+		LTVector vPos;
+		g_pLTServer->GetObjectPos(aObjects[i], &vPos);
+		if (!InZone(vPos, vCentre, fRadius, fHeight)) continue;
+		AppendF(s, "F %s %.0f %.0f %.0f %.0f %u\n", NameOf(aObjects[i]).c_str(), vPos.x, vPos.y, vPos.z, pFinder->GetDestructible()->GetHitPoints(), pFinder->GetDeaths());
+	}
+	static HCLASS s_hRezzer = g_pLTServer->GetClass("SecRezzer");
+	aObjects.clear();
+	if (s_hRezzer) ForEachObject(s_hRezzer, aObjects);
+	for (size_t i = 0; i < aObjects.size(); ++i)
+	{
+		SecRezzer* pRezzer = (SecRezzer*)g_pLTServer->HandleToObject(aObjects[i]);
+		if (!pRezzer) continue;
+		LTVector vPos;
+		g_pLTServer->GetObjectPos(aObjects[i], &vPos);
+		if (!InZone(vPos, vCentre, fRadius, fHeight)) continue;
+		AppendF(s, "Z %s %.0f %.0f %.0f %d %d %.0f %.0f\n", NameOf(aObjects[i]).c_str(), vPos.x, vPos.y, vPos.z, pRezzer->IsDisabled() ? 1 : 0, pRezzer->IsSpawning() ? 1 : 0,
+			pRezzer->GetHitPoints(), pRezzer->GetArmorPoints());
+	}
 	return s;
 }
