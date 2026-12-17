@@ -55,8 +55,16 @@ void CTestBot::ParseHogOption(const std::vector<std::string>& a)
 {
 	m_Fight.bNoHog = false;
 	m_Fight.fHogVectorFrom = kHogVectorFrom;
+	m_Fight.nForceWeapon = -1;
 	for (size_t i = 0; i < a.size(); ++i)
 	{
+		// weapon <name>: the fight uses only this weapon (a duel measure of one weapon).
+		if (HogLower(a[i], "weapon") && a[i].size() == 6 && i + 1 < a.size())
+		{
+			m_Fight.nForceWeapon = DefendWeaponByName(a[++i]);
+			if (m_Fight.nForceWeapon < 0) Log("fight", "info", HogFormat("the player has no weapon %s: the fight chooses its weapons", a[i].c_str()));
+			else Log("fight", "info", HogFormat("the fight uses only %s (weapon %d)", a[i].c_str(), m_Fight.nForceWeapon));
+		}
 		if (HogLower(a[i], "nohog") && a[i].size() == 5) m_Fight.bNoHog = true;
 		// hogvector <d>: the vector weapon from this distance (m05-01: a hog spawns about 600 from the post).
 		if (HogLower(a[i], "hogvector") && a[i].size() == 9 && i + 1 < a.size()) m_Fight.fHogVectorFrom = (float)atof(a[++i].c_str());
@@ -86,6 +94,14 @@ bool CTestBot::HogShooterNear(bool bFar)
 
 int CTestBot::HogFightWeapon(const std::string& sId, const ThreatInfo* pTarget, float fDist)
 {
+	if (m_Fight.nForceWeapon >= 0)
+	{
+		const WEAPON* w = g_pWeaponMgr->GetWeapon(m_Fight.nForceWeapon);
+		const AMMO* pAmmo = w ? g_pWeaponMgr->GetAmmo(w->nDefaultAmmoId) : LTNULL;
+		// As the hog rule: a vector weapon keeps the view on the target and the key down for a shot.
+		m_Fight.bShieldWeapon = m_Fight.bHogWeapon = pAmmo && pAmmo->eType == VECTOR;
+		return m_Fight.nForceWeapon;
+	}
 	if (m_Fight.bNoHog) return -1;
 	int nHold = HogDiscHold(sId);
 	if (nHold >= 0) return nHold;

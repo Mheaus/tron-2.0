@@ -384,6 +384,7 @@ class CTestBot
 			int			nShieldShots;
 			bool		bHogWeapon = false;	// the hog rule chose the vector weapon (TestBotHog.cpp)
 			bool		bNoHog = false;
+			int			nForceWeapon = -1;	// fight weapon <name>: the only weapon of the fight
 			float		fHogVectorFrom = 900.0f;	// fight hogvector <d>
 			float		fHogShotAt = -100.0f;	// the last time a hog could shoot the player
 			float		fHogShooterAt = -100.0f;	// the last time a hog within 3000 could shoot the player
