@@ -7,6 +7,7 @@
 #include "ClientWeaponMgr.h"
 #include <stdarg.h>
 #include <stdio.h>
+#include <strings.h>
 
 // The energy budget of the hog rule (m06-04, the nest at the end of Middle.BBit). One LOL head hit kills a hog
 // (each route fight: 1 hit, 180 damage, about 16 energy), so the energy buys a number of kills. In e2 h29a the bot came
@@ -249,5 +250,80 @@ CTestBot::Status CTestBot::HogBudgetCommand(const std::vector<std::string>& a, s
 		if (a[i] == "retreat") m_fHogRetreatMax = (float)atof(a[i + 1].c_str());
 	}
 	sResult = m_bHogBudget ? HogsFormat("the hog energy budget is on, retreat walks under hog fire at most %.0f (0: no limit)", m_fHogRetreatMax) : "the hog energy budget is off";
+	return kOk;
+}
+
+namespace
+{
+	int HogWeaponByName(const char* szName)
+	{
+		for (int i = 0; i < g_pWeaponMgr->GetNumWeapons(); ++i)
+		{
+			const WEAPON* w = g_pWeaponMgr->GetWeapon(i);
+			if (w && w->szName && strcasecmp(w->szName, szName) == 0) return i;
+		}
+		return -1;
+	}
+}
+
+int CTestBot::HogTacticsWeapon(const std::string& sId)
+{
+	// The hog duels (hog-tactics report, TS 1, alert hogs at 400..1800): one Sequencer throw kills a hog for about 5
+	// energy (2 hogs 24 of 24, 4 hogs 21 of 24); one LOL shot kills (21 of 24 against 4 hogs, but 16 energy a hog);
+	// the disc wins against 1 or 2 hogs (23 of 24) and loses against 4 (10 of 24). The Blaster, Suffusion, Ball and PRod
+	// lose against 2 hogs or more. While a hog is near, the hand keeps the chosen weapon, also with no target.
+	if (!m_bHogTactics || !HogNear()) return -1;
+	const float fEnergy = (float)g_pPlayerStats->GetEnergy();
+	const int nHogs = LTMAX(HogShooters(0.0f, 3000.0f), 1);
+	int nWeapon = -1;
+	const char* szWhy = "";
+	int nSeq = HogWeaponByName("Sequencer");
+	int nLol = HogWeaponByName("LOL");
+	int nDisc = HogWeaponByName("Disc");
+	if (CanUseHogWeapon(nSeq, fEnergy, 1))
+	{
+		nWeapon = nSeq;
+		szWhy = "one throw kills a hog";
+	}
+	else if (CanUseHogWeapon(nLol, fEnergy, nHogs))
+	{
+		nWeapon = nLol;
+		szWhy = "one shot kills a hog, and the energy pays a shot for each hog";
+	}
+	else if (nHogs <= 2 && CanUseHogWeapon(nDisc, fEnergy, 1))
+	{
+		nWeapon = nDisc;
+		szWhy = "two throws kill a hog, no energy";
+	}
+	if (nWeapon < 0) return -1;
+	std::string sKey = std::string("hog tactics ") + HogsFormat("%d", nWeapon);
+	if (!m_Fight.mapLogged[sKey])
+	{
+		m_Fight.mapLogged[sKey] = true;
+		const WEAPON* w = g_pWeaponMgr->GetWeapon(nWeapon);
+		Log(sId, "info", HogsFormat("hog tactics: %d hogs can shoot, energy %.0f: %s (%s)", nHogs, fEnergy, w ? w->szName : "?", szWhy));
+	}
+	m_Fight.bShieldWeapon = m_Fight.bHogWeapon = IsVectorWeapon(nWeapon);
+	return nWeapon;
+}
+
+bool CTestBot::CanUseHogWeapon(int nWeapon, float fEnergy, int nShots) const
+{
+	if (nWeapon < 0 || !g_pPlayerStats->HaveWeapon((uint8)nWeapon) || !g_pTronPlayerStats->IsWeaponSelectable((uint8)nWeapon) || !g_pPlayerMgr->GetClientWeaponMgr()->CanChangeToWeapon((uint8)nWeapon)) return false;
+	std::map<int, bool>::const_iterator itBad = m_Fight.mapBadWeapons.find(nWeapon);
+	if (itBad != m_Fight.mapBadWeapons.end() && itBad->second) return false;
+	return fEnergy - ShotEnergy(nWeapon) * (float)nShots >= m_fEnergyReserve;
+}
+
+CTestBot::Status CTestBot::HogTacticsCommand(const std::vector<std::string>& a, std::string& sResult)
+{
+	// hogtactics on|off: persistent, so the guard fights take it too.
+	if (a.size() != 1 || (a[0] != "on" && a[0] != "off"))
+	{
+		sResult = "usage: hogtactics on|off";
+		return kFail;
+	}
+	m_bHogTactics = a[0] == "on";
+	sResult = m_bHogTactics ? "hog tactics on: Sequencer, else LOL, else the disc against 1 or 2 hogs" : "hog tactics off";
 	return kOk;
 }

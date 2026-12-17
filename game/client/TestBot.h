@@ -169,6 +169,7 @@ class CTestBot
 			std::vector<LTVector>	aTriedPoses;	// use: the feet of the poses that failed
 			int			nPose;		// use: the pose of the walk; -1 without a pose plan, -2 before the plan
 			int			nApproach;	// use: the approaches (each pose, each stand of the aim sweep)
+			std::string	sFellOut;	// use: a core dump moved where no pose reaches it
 			float		fPoseBest;	// use: the nearest flat distance to the pose, and the time when it last fell
 			float		fPoseBestTime;
 			int			nAimFlips;	// use: the changes of the reticle between on and off the target at a pose
@@ -390,6 +391,7 @@ class CTestBot
 			int			nShieldShots;
 			bool		bHogWeapon = false;	// the hog rule chose the vector weapon (TestBotHog.cpp)
 			bool		bNoHog = false;
+			int			nForceWeapon = -1;	// fight weapon <name>: the only weapon of the fight
 			float		fHogVectorFrom = 900.0f;	// fight hogvector <d>
 			float		fHogShotAt = -100.0f;	// the last time a hog could shoot the player
 			float		fHogShooterAt = -100.0f;	// the last time a hog within 3000 could shoot the player
@@ -661,6 +663,10 @@ class CTestBot
 		std::string	PressReason(const ThreatInfo& t) const;
 		void	NoteTargetChoice(const std::string& sId, const ThreatInfo* pBest);
 		Status	HogBudgetCommand(const std::vector<std::string>& a, std::string& sResult);
+		Status	HogTacticsCommand(const std::vector<std::string>& a, std::string& sResult);
+		int		HogTacticsWeapon(const std::string& sId);
+		bool	CanUseHogWeapon(int nWeapon, float fEnergy, int nShots) const;
+		bool	m_bHogTactics = false;	// hogtactics on: the weapon of the hog duels (TestBotHogs.cpp)
 		bool	m_bHogBudget = false;	// hogbudget on: the energy budget of the hog rule
 		float	m_fFallDamageCap = 0.0f;	// falls <health>: the most health that a planned drop can cost
 		float	m_fHogRetreatMax = 0.0f;	// hogbudget retreat <units>: the longest retreat walk while a hog is near (0: no limit)
