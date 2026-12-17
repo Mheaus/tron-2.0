@@ -342,6 +342,11 @@ class CTestBot
 			LTVector	vCover;
 			bool		bBlockNow;
 			LTVector	vBlockAt;	// the projectile that the block faces
+			bool		bBlockMode;		// fight block: the power block mode (TestBotBlock.cpp)
+			float		fPowerWaitFrom;	// fight block: the start of the wait in the block for the throw of the target
+			float		fLastPowerAim;
+			std::string	sPowerAimAt;	// fight block: the thrower that the last block aimed at
+			int			nPowerAims, nPowerWaits, nPowerShieldKeeps;
 			int			nRetreatFails;
 			float		fLastHealth;
 			float		fBigHit;	// the largest loss of health in one hit, as a fraction of the maximum
@@ -775,6 +780,14 @@ class CTestBot
 		int		ChooseWeapon(float fDist, bool bThreat) const;
 		// A shield IC (IC_Shield) blocks each disc: a hitscan weapon hits it.
 		bool	IsShieldIC(const ThreatInfo& t) const;
+		// The power block mode (fight block, TestBotBlock.cpp).
+		float	PowerBlockDamage() const;
+		bool	PowerBlockKills(const ThreatInfo& t) const;
+		bool	IsBlockableThreat(const ThreatInfo& t) const;
+		bool	PowerBlockHoldsThrow(const std::string& sId, const ThreatInfo* pTarget, float fNow);
+		bool	PowerBlockKeepsDisc(const std::string& sId, const ThreatInfo* pTarget);
+		void	PowerBlockAim(const std::string& sId);
+		std::string	PowerBlockCounts() const;
 		int		ChooseHitscanWeapon(float fDist) const;
 		int		ShieldFightWeapon(const std::string& sId, const ThreatInfo* pTarget, float fDist, int nInHand);
 		bool	ShieldShooterNear(float fRadius) const;
@@ -815,6 +828,7 @@ class CTestBot
 		bool		m_bReact;		// a hit on a walk or a wait starts a fight against the damager, also without "guard on"
 		float		m_fGuardRadius;
 		std::string	m_sGuardFriendGap;	// "guard on <radius> friendgap <units>": the friend margin of the guard fights (m10-02: mp02 near the first fight)
+		bool		m_bBlockAll;	// "block on": every fight (fight, guard, react) takes the power block mode
 		bool		m_bGuardHold;	// "guard on <radius> hold": the guard fights take noretreat and nocover
 		bool		m_bGuardNoRezzer;	// "guard on <radius> norezzer": the guard fights go to no security rezzer
 		bool		m_bGuardDumps = false;	// "guard on <radius> dumps": after a guard fight with hits, take the core dumps with items that the player lacks

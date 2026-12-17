@@ -173,10 +173,7 @@ void BuildNote::HandleActivate(HOBJECT hSender)
 	if (!pPlayer || pPlayer->IsDead())
 		return;
 
-	// The player gives the build points and sends the note to the client.
-	char szMsg[160];
-	LTSNPrintF(szMsg, sizeof(szMsg), "ACQUIRENOTE %s", m_sNoteName.c_str());
-	SendTriggerMsgToObject(this, hSender, LTFALSE, szMsg);
+	pPlayer->AcquireNote(m_sNoteName.c_str());
 
 	g_pCommonLT->SetObjectFlags(m_hObject, OFT_User, 0, USRFLG_CAN_ACTIVATE);
 	if (m_hBaseFX)
