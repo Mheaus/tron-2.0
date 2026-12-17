@@ -493,6 +493,9 @@ CTestBot::Status CTestBot::UpdateSweep(Command& cmd, std::string& sResult)
 	LTVector vPlayer, vDims;
 	GetPlayerPos(vPlayer, vDims);
 	std::vector<SweepEnemy> aEnemies;
+	// A shooter out of the area stops each walk of the sweep (the check above has no area): the sweep fights it too.
+	// m09-01 fv23on-6: an IC beyond the area stopped 10 walks in 30 s, no fight started, and the player died.
+	std::vector<SweepEnemy> aOutShooters;
 	std::vector<SweepItem> aItems;
 	std::string sFindersLeft;
 	{
@@ -526,7 +529,11 @@ CTestBot::Status CTestBot::UpdateSweep(Command& cmd, std::string& sResult)
 				continue;
 			}
 			else continue;
-			if (FlatGap(e.vPos, w.vCenter) > w.fRadius || fabsf(e.vPos.y - w.vCenter.y) > w.fHeight) continue;
+			if (FlatGap(e.vPos, w.vCenter) > w.fRadius || fabsf(e.vPos.y - w.vCenter.y) > w.fHeight)
+			{
+				if (e.bShoot && !e.bFinder && e.fDist < w.fFightRadius) aOutShooters.push_back(e);
+				continue;
+			}
 			aEnemies.push_back(e);
 		}
 	}
@@ -549,6 +556,11 @@ CTestBot::Status CTestBot::UpdateSweep(Command& cmd, std::string& sResult)
 	else if (!pShooter && pHitter->fDist < w.fFightRadius + kSweepHitterMargin)
 		pShooter = pHitter;
 	if (pHitter) pNearest = pHitter;
+	for (size_t i = 0; i < aOutShooters.size() && !pShooter; ++i)
+	{
+		pShooter = &aOutShooters[i];
+		Log(cmd.sId, "info", Text("sweep: %s at %.0f, out of the area, can shoot the player: fight", pShooter->sName.c_str(), pShooter->fDist));
+	}
 
 	// 2. Low health or energy, and nothing shoots: a refill first. The disc needs no energy.
 	const float fHealthPart = (float)nHealth / LTMAX(1.0f, (float)g_pPlayerStats->GetMaxHealth());
