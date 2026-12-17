@@ -6345,7 +6345,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 			fBestScore = fScore;
 		}
 	}
-	// A rezzer takes damage only while it spawns (SecRezzer::Update). Then it comes before the ICs: it brings more of them.
+	// A rezzer that spawns comes before the ICs: it brings more of them.
 	bool bRezzerTarget = false;
 	for (size_t i = 0; i < m_Fight.aRezzers.size() && hBest && pDisc; ++i)
 	{

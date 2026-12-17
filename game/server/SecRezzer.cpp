@@ -94,7 +94,8 @@ uint32 SecRezzer::EngineMessageFn(uint32 messageID, void *pData, LTFLOAT fData)
 		case MID_UPDATE:
 		{
 			Update();
-			return LT_OK;
+			// Retail 0x10044f70: the damage aggregate gets the update too. It applies the progressive damage (PRod, Energy Claw).
+			return GameBase::EngineMessageFn(messageID, pData, fData);
 		}
 
 		case MID_MODELSTRINGKEY:
