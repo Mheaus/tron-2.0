@@ -2956,7 +2956,9 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 				sResult = "the subroutines screen does not open";
 				return fNow - cmd.fStageTime > 10.0f ? kFail : kRunning;
 			}
-			std::string sPlan = ApplySubsPlan(pScreen, (int)eProfile, cmd.sId);
+			bool bProcStarted = false;
+			std::string sPlan = ApplySubsPlan(pScreen, (int)eProfile, cmd.sId, bProcStarted);
+			cmd.bProcStarted = bProcStarted;
 			cmd.sValue += (cmd.sValue.empty() ? "" : "; then ") + sPlan;
 			pScreen->Escape();
 			cmd.nStage = 2;
@@ -2983,7 +2985,9 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			bool bBusy = false;
 			for (int i = 0; i < g_pSubroutineMgr->GetNumProcedurals(); ++i)
 				bBusy = bBusy || (g_pSubroutineMgr->GetProcedural(i)->bPlayerHasThis && g_pSubroutineMgr->GetProcedural(i)->pSub);
-			if (!bWait || !bBusy || cmd.nValue >= 3)
+			// A procedural can end at once (the disinfect of m06-04 save 126), after the plan chose the memory without
+			// its subroutine: the pass runs again.
+			if (!bWait || (!bBusy && !cmd.bProcStarted) || cmd.nValue >= 3)
 			{
 				sResult = Format("%s; after the compile: %s", cmd.sValue.c_str(), InstalledSubsText().c_str());
 				return kOk;
@@ -8082,7 +8086,7 @@ std::string CTestBot::InstalledSubsText() const
 	return Format("memory [%s], %d of 24 blocks used", s.c_str(), nUsed);
 }
 
-std::string CTestBot::ApplySubsPlan(CScreenSubroutines* pScreen, int nProfile, const std::string& sId)
+std::string CTestBot::ApplySubsPlan(CScreenSubroutines* pScreen, int nProfile, const std::string& sId, bool& bProcStarted)
 {
 	using namespace TestBotSubs;
 	const Profile eProfile = (Profile)nProfile;
@@ -8117,12 +8121,14 @@ std::string CTestBot::ApplySubsPlan(CScreenSubroutines* pScreen, int nProfile, c
 		}
 	}
 	std::string sProcs;
+	bProcStarted = false;
 	for (const Hook& hook : aHooks)
 	{
 		const bool bDone = pScreen->HookProcedural(hook.pProc, hook.pSub);
 		Log(sId, bDone ? "info" : "warn", Format("subs: %s %s %s (%s)", hook.pProc->szName, bDone ? "works on" : "does not take",
 			Describe(hook.pSub).c_str(), hook.sWhy.c_str()));
 		if (bDone) sProcs += (sProcs.empty() ? "" : ", ") + std::string(hook.pProc->szName) + " on " + hook.pSub->pTronSubroutine->szName;
+		bProcStarted = bProcStarted || bDone;
 	}
 
 	// The optimizer and the procedurals change the builds and the states: plan the memory again.
