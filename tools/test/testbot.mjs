@@ -288,7 +288,7 @@ async function runBots(cmds) {
     }
     lastResult = result[2];
     lastFailed = result[1] === "fail";
-    if (lastFailed && /the player (is dead|died)/.test(lastResult) && !deadSince) deadSince = Date.now();
+    if (lastFailed && /the player (is dead|died)|the mission failed/.test(lastResult) && !deadSince) deadSince = Date.now();
     if (/^load /.test(line)) deadSince = 0;
     say(`[${((Date.now() - start) / 1000).toFixed(1)}] ${id} ${line} -> ${result[1]} ${result[2]}`);
   }
@@ -319,7 +319,7 @@ let checkpoints = [];
 let retries = 0;
 for (let n = 0; n < lines.length; n++) {
   if (!failed && deadSince && Date.now() - deadSince > 20000) {
-    say(`[${((Date.now() - start) / 1000).toFixed(1)}] the player is dead for 20 s with no load`);
+    say(`[${((Date.now() - start) / 1000).toFixed(1)}] the player is dead or the mission failed, for 20 s with no load`);
     failed = true;
   }
   if (failed) {
