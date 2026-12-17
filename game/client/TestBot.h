@@ -656,6 +656,10 @@ class CTestBot
 		std::string	PressReason(const ThreatInfo& t) const;
 		void	NoteTargetChoice(const std::string& sId, const ThreatInfo* pBest);
 		Status	HogBudgetCommand(const std::vector<std::string>& a, std::string& sResult);
+		Status	HogTacticsCommand(const std::vector<std::string>& a, std::string& sResult);
+		int		HogTacticsWeapon(const std::string& sId);
+		bool	CanUseHogWeapon(int nWeapon, float fEnergy, int nShots) const;
+		bool	m_bHogTactics = false;	// hogtactics on: the weapon of the hog duels (TestBotHogs.cpp)
 		bool	m_bHogBudget = false;	// hogbudget on: the energy budget of the hog rule
 		float	m_fHogRetreatMax = 0.0f;	// hogbudget retreat <units>: the longest retreat walk while a hog is near (0: no limit)
 		Status	NoItemCommand(const std::vector<std::string>& a, std::string& sResult);

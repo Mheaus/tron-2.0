@@ -103,6 +103,8 @@ int CTestBot::HogFightWeapon(const std::string& sId, const ThreatInfo* pTarget, 
 		return m_Fight.nForceWeapon;
 	}
 	if (m_Fight.bNoHog) return -1;
+	int nTactics = HogTacticsWeapon(sId);
+	if (nTactics >= 0) return nTactics;
 	int nHold = HogDiscHold(sId);
 	if (nHold >= 0) return nHold;
 	// The sight of a hog comes and goes, and each weapon change takes about 1.5 s with no shot: the vector weapon stays
