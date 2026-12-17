@@ -143,6 +143,7 @@ class CTestBot
 			int			nChosenSlot;	// the slot that a download chose, or -1. A guard fight does not reset it.
 			int			nChooseAgain;	// download: the presses of the slot after the first one
 			int			nNoPathPoses = 0;	// use: the activation poses that failed with no walk path
+			bool		bProcStarted = false;	// subs auto: the last pass started a procedural
 			std::string	sSkipped;	// use: the items of a window that the bot did not take, for the result
 			std::vector<int>	aSlotPSets;	// download: the permission set of each bin slot on the server (0: another item)
 			uint32		nObjRequest = 0;	// fire at: the server request of the target state
@@ -806,7 +807,8 @@ class CTestBot
 		// The client copy of the permission sets of the player (IC_PSETS_ID), set 1 to 8.
 		bool					PlayerHasPSet(int nPSet) const;
 		// subs auto: the procedurals, the system memory and the ratings in the open subroutines screen. Returns the summary.
-		std::string				ApplySubsPlan(class CScreenSubroutines* pScreen, int eProfile, const std::string& sId);
+		// bProcStarted: a procedural started in this pass.
+		std::string				ApplySubsPlan(class CScreenSubroutines* pScreen, int eProfile, const std::string& sId, bool& bProcStarted);
 		std::string				InstalledSubsText() const;
 		// The energy of one shot of the weapon now, with its subroutines.
 		float					ShotEnergy(int nWeapon) const;
