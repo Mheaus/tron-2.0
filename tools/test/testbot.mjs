@@ -27,6 +27,7 @@
 //                                        After a failed command, grab fails, and a line with an empty $n is skipped.
 //   grab-all <regex>                     as grab, but it also fails if a line failed since the last grab or grab-all:
 //                                        the check at the end of a stage of optional lines
+//   grab-any <regex>                     as grab, also after a failed command: for example the names in a failed "zone" result
 //   $<n> <line>                          runs the line only if $<n> has a value
 //   !$<n> <line>                         runs the line only if $<n> has no value, for example a retry after a failure
 //   ?<command>                           a failure of this command does not stop the script
@@ -474,11 +475,11 @@ for (let n = 0; n < lines.length; n++) {
     if (!ok && !optional) failed = true;
     continue;
   }
-  if ((m = line.match(/^grab(-all)? (.*)$/))) {
-    const g = lastFailed || (m[1] && failedSinceGrab) ? null : lastResult.match(new RegExp(m[2], "i"));
+  if ((m = line.match(/^grab(-all|-any)? (.*)$/))) {
+    const g = (lastFailed && m[1] !== "-any") || (m[1] === "-all" && failedSinceGrab) ? null : lastResult.match(new RegExp(m[2], "i"));
     failedSinceGrab = false;
     vars = g ? g.slice(1) : [];
-    say(`[${t}] ${line} -> ${g ? "ok " + vars.join(" ") : "fail: " + (lastFailed || !m[1] ? lastResult : "a line failed since the last grab")}`);
+    say(`[${t}] ${line} -> ${g ? "ok " + vars.join(" ") : "fail: " + (lastFailed || m[1] !== "-all" ? lastResult : "a line failed since the last grab")}`);
     if (!g && !optional) failed = true;
     continue;
   }
