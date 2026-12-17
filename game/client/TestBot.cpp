@@ -805,6 +805,7 @@ void CTestBot::RestartWalk(float fPausedSince)
 	m_Current.nPose = -2;
 	m_Current.aTriedPoses.clear();
 	m_Current.nApproach = 0;
+	m_Current.sFellOut.clear();
 	m_Current.fStageTime = Now();
 	m_Current.fValue = 0.0f;
 	m_Current.nValue = 0;
@@ -3734,6 +3735,11 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		{
 			UpdatePoseAim(cmd);
 			return kRunning;
+		}
+		if (!cmd.sFellOut.empty())
+		{
+			sResult = cmd.sFellOut;
+			return kFail;
 		}
 		if (cmd.nStage == 1 && cmd.nPose == -1 && UnreachableObject(cmd, sResult)) return kFail;
 		float fRange = 90.0f;
@@ -8795,8 +8801,14 @@ void CTestBot::UpdatePoseWalk(Command& cmd)
 		if (vNow.Dist(cmd.vTarget) > 24.0f)
 		{
 			Log(cmd.sId, "info", Format("the object moved %.0f: plan the poses again", vNow.Dist(cmd.vTarget)));
+			LTVector vFrom = cmd.vTarget;
 			cmd.nApproach--;
 			PlanPoses(cmd);
+			// m05-04: the core dumps of the hogs moved 800 to 1700 after the plan, to places with no activation pose. The walk
+			// at one took the 20 s of the use, and the other core dumps went away in that time.
+			if (cmd.sClass == "CoreDump" && vNow.Dist(vFrom) > 300.0f && cmd.aPoses.empty())
+				cmd.sFellOut = Format("the core dump moved %.0f (from %.0f %.0f %.0f to %.0f %.0f %.0f) and no activation pose reaches it",
+					vNow.Dist(vFrom), vFrom.x, vFrom.y, vFrom.z, vNow.x, vNow.y, vNow.z);
 			return;
 		}
 	}

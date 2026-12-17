@@ -168,6 +168,7 @@ class CTestBot
 			std::vector<LTVector>	aTriedPoses;	// use: the feet of the poses that failed
 			int			nPose;		// use: the pose of the walk; -1 without a pose plan, -2 before the plan
 			int			nApproach;	// use: the approaches (each pose, each stand of the aim sweep)
+			std::string	sFellOut;	// use: a core dump moved where no pose reaches it
 			float		fPoseBest;	// use: the nearest flat distance to the pose, and the time when it last fell
 			float		fPoseBestTime;
 			int			nAimFlips;	// use: the changes of the reticle between on and off the target at a pose
