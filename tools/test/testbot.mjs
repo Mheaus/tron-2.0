@@ -12,6 +12,7 @@
 //   --attach <file>    do not start a game: send the commands to the command file of a running bot
 //   --timescale <n>    +TimeScale (default 1)
 //   --keep             keep the game running at the end
+//   --record           record the run for tools/replay (LT_RECORD=<out>/run.rec); the driver adds its own lines
 //   --cmd-timeout <s>  the real-time limit of one command (default 900): a frozen game does not hang the driver
 //   --exe <cmd>        the command that starts the game (default ./Lithtech)
 //   --docker <arch>    run the Linux build (arm64 or amd64) in its Docker image (docs/linux.md).
@@ -49,6 +50,7 @@ const argv = process.argv.slice(2);
 for (let i = 0; i < argv.length; i++) {
   const a = argv[i];
   if (a === "--keep") opts.keep = true;
+  else if (a === "--record") opts.record = true;
   else if (a.startsWith("--")) opts[a.slice(2)] = argv[++i];
   else rest.push(a);
 }
@@ -92,9 +94,13 @@ const botLog = cmdFile + ".log";
 const gameLog = join(OUT, "game.log");
 const transcript = join(OUT, "run.txt");
 writeFileSync(transcript, "");
+const recordFile = opts.record && !opts.attach ? join(OUT, "run.rec") : null;
+if (recordFile) rmSync(recordFile, { force: true });
 const say = (line) => {
   console.log(line);
   appendFileSync(transcript, line + "\n");
+  // One write on an O_APPEND file: the lines of the game do not mix with it.
+  if (recordFile) appendFileSync(recordFile, JSON.stringify({ k: "drv", w: Date.now(), x: line }) + "\n");
 };
 scenarioLog.forEach(say);
 
@@ -134,6 +140,7 @@ if (!opts.attach) {
     ...process.env,
     ALSOFT_DRIVERS: process.env.ALSOFT_DRIVERS === "wave" ? "wave" : "null", LT_NO_RAISE: "1", LT_CONSOLE_STDERR: "1", LT_TESTBOT: cmdFile,
   };
+  if (recordFile) env.LT_RECORD = recordFile;
   if (!DOCKER_BUILD) env.LT_OWNER_PID = ownerPids();
   else if (!opts.keep) env.LT_STDIN_OWNER = "1";
   const args = ["-rez", "GameDLL.rez", "-rez", "Gamep3.rez", "-rez", "Gamep4.rez", "-rez", "gamep5.rez", "-rez", "gamep6.rez",
