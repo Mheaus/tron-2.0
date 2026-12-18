@@ -2922,6 +2922,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 	}
 	if (v == "hogtactics") return HogTacticsCommand(a, sResult);
 	if (v == "loot") return LootCommand(a, sResult);
+	if (v == "hogpeek") return HogPeekCommand(a, sResult);
 	if (v == "aura") return AuraCommand(a, sResult);
 	if (v == "tilewait") return TileWaitCommand(cmd, a, sResult);
 	if (v == "hop") return HopCommand(cmd, a, sResult);
@@ -7210,11 +7211,13 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		cmd.move.eState = Mover::kIdle;
 		float fBack = m_fYaw + MATH_PI;
 		LTVector vFwd(sinf(m_fYaw), 0.0f, cosf(m_fYaw));
-		if ((bSpread || FlatDist(vPos, vBestAim) < fKeepMin) && HasFloorAhead(LTVector(sinf(fBack), 0.0f, cosf(fBack))) && InLeash(LTVector(sinf(fBack), 0.0f, cosf(fBack)))) Hold(COMMAND_ID_REVERSE);
+		bool bPeekHold = false;
+		const bool bPeeking = HogPeek(cmd.sId, vPos, vDims, pBestThreat, bPeekHold);
+		if (!bPeeking && (bSpread || FlatDist(vPos, vBestAim) < fKeepMin) && HasFloorAhead(LTVector(sinf(fBack), 0.0f, cosf(fBack))) && InLeash(LTVector(sinf(fBack), 0.0f, cosf(fBack)))) Hold(COMMAND_ID_REVERSE);
 		// A step moves the eye at the release: the bot stands still to throw at a Finder.
-		else if (FlatDist(vPos, vBestAim) > fKeepMax && HasFloorAhead(vFwd) && !bFinderTarget && (!m_Fight.bLeashSet || InLeash(vFwd))) Hold(COMMAND_ID_FORWARD);
+		else if (!bPeeking && FlatDist(vPos, vBestAim) > fKeepMax && HasFloorAhead(vFwd) && !bFinderTarget && (!m_Fight.bLeashSet || InLeash(vFwd))) Hold(COMMAND_ID_FORWARD);
 		// The AIs strafe when a target aims at them (DodgeVector): the bot does the same against an enemy that can shoot it.
-		if (bDodging || bLineBlocked || (pBestThreat && pBestThreat->bCanShoot) || nShooters > 0)
+		if (!bPeeking && (bDodging || bLineBlocked || (pBestThreat && pBestThreat->bCanShoot) || nShooters > 0))
 		{
 			// The AIs aim at the place of the player, without a lead: a long strafe in one direction makes them miss. A turn
 			// at a regular time brings the player back to the place they aimed at.
@@ -7258,7 +7261,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 			{
 				Hold(COMMAND_ID_FIRING);
 			}
-			else if (fNow - m_Fight.fLastShot > fGunGap && !ShieldShotHeld(cmd.sId, pBestThreat))
+			else if (fNow - m_Fight.fLastShot > fGunGap && !bPeekHold && !ShieldShotHeld(cmd.sId, pBestThreat))
 			{
 				m_Fight.fLastShot = fNow;
 				m_Fight.nShots++;
@@ -7345,7 +7348,7 @@ std::string CTestBot::FightCounts() const
 	return Format("%d target changes, %d shots, %d hits, %.0f damage dealt, %.0f health lost, %.0f s, release %.2f s, aim error %.0f, "
 		"%d waits, %d holds for a ready block, %d blocks, %d dodges, %d retreats, %d rezzers disabled, %d cone dodges, %d ball escapes, %d disc impacts: %d wall, %d enemy (%d blocked), %d other character, %d releases, %d throws held for the line, %d lock blocks, %d throws at a Finder, %d recalls, health lost to: %s, %d throws at the head, %d shield shots", m_Fight.nTargetChanges, m_Fight.nShots, m_Fight.nHits, m_Fight.fDamageDealt,
 		m_Fight.fHealthLost, Now() - m_Fight.fStartTime, fRelease, fAimError, m_Fight.nWaits, m_Fight.nClipHolds, m_Fight.nBlocks, m_Fight.nDodges, m_Fight.nRetreats, m_Fight.nRezzers, m_Fight.nConeDodges, m_Fight.nBallEscapes,
-		m_Fight.aImpacts[0] - m_Fight.aImpactBase[0], m_Fight.aImpacts[1] - m_Fight.aImpactBase[1], m_Fight.aImpacts[2] - m_Fight.aImpactBase[2], m_Fight.aImpacts[5] - m_Fight.aImpactBase[5], m_Fight.aImpacts[3] - m_Fight.aImpactBase[3], m_Fight.nReleases, m_Fight.nLineHeld, m_Fight.nLockBlocks, m_Fight.nFinderShots, m_Fight.nRecalls, sLostTo.empty() ? "-" : sLostTo.c_str(), m_Fight.nHeadShots, m_Fight.nShieldShots) + LeanCounts() + PowerBlockCounts();
+		m_Fight.aImpacts[0] - m_Fight.aImpactBase[0], m_Fight.aImpacts[1] - m_Fight.aImpactBase[1], m_Fight.aImpacts[2] - m_Fight.aImpactBase[2], m_Fight.aImpacts[5] - m_Fight.aImpactBase[5], m_Fight.aImpacts[3] - m_Fight.aImpactBase[3], m_Fight.nReleases, m_Fight.nLineHeld, m_Fight.nLockBlocks, m_Fight.nFinderShots, m_Fight.nRecalls, sLostTo.empty() ? "-" : sLostTo.c_str(), m_Fight.nHeadShots, m_Fight.nShieldShots) + LeanCounts() + PowerBlockCounts() + (m_Fight.nPeeks > 0 ? Format(", %d hog peeks", m_Fight.nPeeks) : std::string());
 }
 
 std::string CTestBot::ClipText(const std::string& sName) const

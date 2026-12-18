@@ -400,6 +400,11 @@ class CTestBot
 			float		fHogShotAt = -100.0f;	// the last time a hog could shoot the player
 			float		fHogShooterAt = -100.0f;	// the last time a hog within 3000 could shoot the player
 			bool		bHogWithdraw = false;	// the cover is a hog withdraw (TestBotHogs.cpp)
+			int			nPeekState = 0;	// the hog peek (TestBotHogPeek.cpp): 0 out, 1 to the hide spot and there, 2 back to the shot spot
+			float		fPeekShot = -100.0f, fPeekStep = -100.0f, fPeekSearch = -100.0f;
+			bool		bPeekHideFound = false;
+			LTVector	vPeekHide, vPeekShoot;
+			int			nPeeks = 0;
 			std::vector<LTVector>	aFriends;	// the characters that are not hostile, from the server (N lines)
 			std::map<int, bool>	mapBadWeapons;	// the weapons that a change did not select
 			bool		bWeaponsLogged;
@@ -670,6 +675,12 @@ class CTestBot
 		Status	HogTacticsCommand(const std::vector<std::string>& a, std::string& sResult);
 		int		HogTacticsWeapon(const std::string& sId);
 		bool	CanUseHogWeapon(int nWeapon, float fEnergy, int nShots) const;
+		// hogpeek on|off (TestBotHogPeek.cpp).
+		Status	HogPeekCommand(const std::vector<std::string>& a, std::string& sResult);
+		bool	FindHogHide(const LTVector& vPos, const LTVector& vDims, LTVector& vHide);
+		void	HoldMoveTo(const LTVector& vPos, const LTVector& vGoal);
+		bool	HogPeek(const std::string& sId, const LTVector& vPos, const LTVector& vDims, const ThreatInfo* pTarget, bool& bHoldFire);
+		bool	m_bHogPeek = true;	// hogpeek on: a step out of the hog sight between two shots
 		bool	m_bHogTactics = false;	// hogtactics on: the weapon of the hog duels (TestBotHogs.cpp)
 		bool	m_bHogBudget = false;	// hogbudget on: the energy budget of the hog rule
 		float	m_fFallDamageCap = 0.0f;	// falls <health>: the most health that a planned drop can cost
