@@ -39,6 +39,8 @@ class CoreDump : public GameBase
 		int GetNumItems() const;
 		// The test bot reads the permission sets that the items give, one bit for each set.
 		uint8 GetPSetItems() const;
+		// The test bot reads the seconds until the core dump goes away.
+		float GetTimeLeft() const;
 		void SetTronItems(const TronItemArray& aItems);
 		// Call it after SetInventory and SetTronItems: it shows the core dump with one tetra for each item.
 		void Init(float fEnergy, float fHitPoints);

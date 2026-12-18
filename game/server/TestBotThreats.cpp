@@ -368,19 +368,25 @@ std::string TestBotThreats::Describe(CPlayerObj* pPlayer, float fRadius, const L
 			LTVector vPos;
 			g_pLTServer->GetObjectPos(aObjects[i], &vPos);
 			if (vPos.Dist(vPlayer) > LTMAX(fRadius, 1500.0f)) continue;
-			float fHealth = -1.0f, fEnergy = -1.0f;
-			int nItems = 0;
+			float fHealth = -1.0f, fEnergy = -1.0f, fLeft = -1.0f;
+			int nItems = 0, nLacking = 0;
 			if (n == 0)
 			{
 				CoreDump* pDump = (CoreDump*)g_pLTServer->HandleToObject(aObjects[i]);
-				if (pDump) fHealth = pDump->GetHitPoints(), fEnergy = pDump->GetEnergy(), nItems = pDump->GetNumItems();
+				if (pDump)
+				{
+					fHealth = pDump->GetHitPoints(), fEnergy = pDump->GetEnergy(), nItems = pDump->GetNumItems(), fLeft = pDump->GetTimeLeft();
+					// A permission set that the player has gives nothing.
+					nLacking = nItems;
+					for (uint8 nOwned = pDump->GetPSetItems() & pPlayer->GetPermissionSet(); nOwned; nOwned &= (uint8)(nOwned - 1)) --nLacking;
+				}
 			}
 			else
 			{
 				PatchRoutine* pPatch = (PatchRoutine*)g_pLTServer->HandleToObject(aObjects[i]);
 				if (pPatch) fHealth = (float)pPatch->GetHealth(), fEnergy = (float)pPatch->GetEnergy();
 			}
-			AppendF(s, "H %s %.0f %.0f %.0f %s %.0f %.0f %d\n", NameOf(aObjects[i]).c_str(), vPos.x, vPos.y, vPos.z, aszHealth[n], fHealth, fEnergy, nItems);
+			AppendF(s, "H %s %.0f %.0f %.0f %s %.0f %.0f %d %d %.0f\n", NameOf(aObjects[i]).c_str(), vPos.x, vPos.y, vPos.z, aszHealth[n], fHealth, fEnergy, nItems, nLacking, fLeft);
 		}
 	}
 	return s;
