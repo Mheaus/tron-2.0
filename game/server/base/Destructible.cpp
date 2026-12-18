@@ -29,6 +29,7 @@
 #include "ServerMissionMgr.h"
 #include "DoomsDayDevice.h"
 #include "VersionMgr.h"
+#include "RunRecorderServer.h"
 
 #define TRIGGER_MSG_DESTROY	"DESTROY"
 #define TRIGGER_MSG_RESET	"RESET"
@@ -1272,6 +1273,8 @@ void CDestructible::DoDamage(DamageStruct & damage, bool bCountHit)
 
 	if( DebugDamage() )
 		g_pLTServer->CPrint( "LTDMG %s final=%.2f absorb=%.2f hp=%.1f armor=%.1f debugoff=%d", GetObjectName( m_hObject ) ? GetObjectName( m_hObject ) : "-", fDamage, fAbsorb, m_fHitPoints, m_fArmorPoints, (int)DebugDamageOn() );
+
+	RunRecorderServer::NoteDamage( m_hObject, hDamager, eType, damage.fDamage, fDamage, fAbsorb, m_fHitPoints, m_fArmorPoints );
 
 	// Actually apply the damage
 

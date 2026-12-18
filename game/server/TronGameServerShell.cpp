@@ -17,6 +17,7 @@
 #include "CoreDump.h"
 #include "Body.h"
 #include "TestBotServer.h"
+#include "RunRecorderServer.h"
 
 // ----------------------------------------------------------------------- //
 //
@@ -130,6 +131,7 @@ void CTronGameServerShell::Update(LTFLOAT timeElapsed)
 	// Now update the light cycle manager
 	m_LightCycleMgr.Update();
 	TestBotServer::Update();
+	RunRecorderServer::Update(timeElapsed);
 }
 
 // ----------------------------------------------------------------------- //

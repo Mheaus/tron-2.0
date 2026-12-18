@@ -56,6 +56,7 @@
 #include "VersionMgr.h"
 #include "CharacterProfile.h"
 #include "TestBotServer.h"
+#include "RunRecorderServer.h"
 #include "TestBotThreats.h"
 
 LINKFROM_MODULE( Character );
@@ -3746,6 +3747,7 @@ void CCharacter::StartDeath()
     m_bStartedDeath = LTTRUE;
 
 	if (TestBotServer::IsEnabled()) TestBotThreats::NoteDeath(m_hObject);
+	RunRecorderServer::NoteDeath(m_hObject);
 
 	PlayDeathSound();
 
