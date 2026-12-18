@@ -500,17 +500,17 @@ game seconds of the run (`T+` in the output), or `gt:<s>` (the time of `bot.cmd.
 or a command id (its start), or `+<s>` for the end of a range.
 
 ```sh
-R=/tmp/out/run.rec; Q="node tools/replay/replay.mjs $R"
-$Q summary                         # segments, failed commands, deaths, damage to the player by source, retries
-$Q fails --after-load              # the first failure after each load, with the player and the AIs near it
-$Q deaths                          # each death with its last hits and the hostile AIs near it
-$Q dmg --by noname                 # each damage to the player: source, its position, its state, the command
-$Q at s23 --radius 1500            # all objects at the start of command s23, nearest first
-$Q seen Seeker --from 0 --to 30    # when the AI attacked, idled, saw the player, and where it was
-$Q obj noname11507 --every 2       # the history of an object
-$Q path s23 +20                    # the walked path, the planned paths, replans and decisions
-$Q near -11840 -13760 400          # the objects (and the player) that came within 400 of a point
-$Q events --from 8 --to 12         # the timeline; --kind msg,drv for level messages and driver lines
+R=/tmp/out/run.rec; rp() { node tools/replay/replay.mjs "$R" "$@"; }   # zsh does not split a command in a variable
+rp summary                         # segments, failed commands, deaths, damage to the player by source, retries
+rp fails --after-load              # the first failure after each load, with the player and the AIs near it
+rp deaths                          # each death with its last hits and the hostile AIs near it
+rp dmg --by noname                 # each damage to the player: source, its position, its state, the command
+rp at s23 --radius 1500            # all objects at the start of command s23, nearest first
+rp seen Seeker --from 0 --to 30    # when the AI attacked, idled, saw the player, and where it was
+rp obj noname11507 --every 2       # the history of an object
+rp path s23 +20                    # the walked path, the planned paths, replans and decisions
+rp near -11840 -13760 400          # the objects (and the player) that came within 400 of a point
+rp events --from 8 --to 12         # the timeline; --kind msg,drv for level messages and driver lines
 ```
 
 **Viewer.** `node tools/replay/replay-build.mjs <run.rec> [--out run.html] [--seg i,j] [--from t --to t]` writes one
