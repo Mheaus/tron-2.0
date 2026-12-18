@@ -69,6 +69,7 @@
 #include <algorithm>
 
 #include "lith_random.hpp"
+#include "RunRecorderServer.h"
 
 #define MAX_CLIENT_NAME_LENGTH		100
 #define CLIENT_PING_UPDATE_RATE		3.0f
@@ -845,6 +846,8 @@ void CGameServerShell::OnClientExitWorld(HCLIENT hClient)
 
 void CGameServerShell::PreStartWorld(bool bSwitchingWorlds)
 {
+	RunRecorderServer::OnPreStartWorld();
+
 	// Make sure the client doesn't hold a pause on us.
 	ClientPauseGame( false );
 

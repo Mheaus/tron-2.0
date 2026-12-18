@@ -210,26 +210,35 @@ DamageType StringToDamageType(const char* pDTName)
 }
 
 // Retail DAMAGETYPES.TXT names of the types 33 to 62.
+static const char* const s_aszTronNames[] =
+{
+	"PROD", "CORRODE", "ENERGY CLAW", "KNUCKLESANDWICH", "DISC", "SEQUENCER",
+	"CLUSTER", "SUFFUSION", "LOL", "BALL", "BALLLAUNCHER", "DRUNKENDIMS", "BLASTER",
+	"PRANKSTERBIT", "CLUSTERSHARDAMMO", "ENEMYDISC", "CORRUPTICDIMS", "CLUSTERAUTOBURST",
+	"RIOTSHIELDAMMO", "OPTIMIZEREXPLOSION", "SWATBLOCKMELEEATTACK", "FINDERWEAPON",
+	"PRANKSTERBITIMPLODE", "POWERBLOCK", "BALLRADIUS", "BALLLAUNCHERRADIUS", "DRUNKENDIMSRADIUS",
+	"PLAYERONLY", "SUFFUSIONGIB", "TANK",
+};
+static const int kFirstTronName = 33;
+static const int kTronNameCount = (int)(sizeof(s_aszTronNames) / sizeof(s_aszTronNames[0]));
+
 DamageType TronDamageTypeFromName(const char* pDTName)
 {
-	static const char* const s_aszTronNames[] =
-	{
-		"PROD", "CORRODE", "ENERGY CLAW", "KNUCKLESANDWICH", "DISC", "SEQUENCER",
-		"CLUSTER", "SUFFUSION", "LOL", "BALL", "BALLLAUNCHER", "DRUNKENDIMS", "BLASTER",
-		"PRANKSTERBIT", "CLUSTERSHARDAMMO", "ENEMYDISC", "CORRUPTICDIMS", "CLUSTERAUTOBURST",
-		"RIOTSHIELDAMMO", "OPTIMIZEREXPLOSION", "SWATBLOCKMELEEATTACK", "FINDERWEAPON",
-		"PRANKSTERBITIMPLODE", "POWERBLOCK", "BALLRADIUS", "BALLLAUNCHERRADIUS", "DRUNKENDIMSRADIUS",
-		"PLAYERONLY", "SUFFUSIONGIB", "TANK",
-	};
-	const int kFirstType = 33;
-	for (int i = 0; i < (int)(sizeof(s_aszTronNames) / sizeof(s_aszTronNames[0])); ++i)
+	for (int i = 0; i < kTronNameCount; ++i)
 	{
 		if (stricmp(pDTName, s_aszTronNames[i]) == 0)
 		{
-			return (DamageType)(kFirstType + i);
+			return (DamageType)(kFirstTronName + i);
 		}
 	}
 	return DT_INVALID;
+}
+
+const char* TronDamageTypeName(DamageType eType)
+{
+	int i = (int)eType - kFirstTronName;
+	if (i >= 0 && i < kTronNameCount) return s_aszTronNames[i];
+	return DamageTypeToString(eType);
 }
 
 // ----------------------------------------------------------------------- //

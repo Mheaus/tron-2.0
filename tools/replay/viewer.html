@@ -1,0 +1,576 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Run replay</title>
+<style>
+  :root { --bg: #111418; --panel: #1a1f25; --line: #2b323b; --text: #d8dde3; --dim: #8b949e; --accent: #4cc2ff; --bad: #ff5d5d; --warn: #f5a623; --good: #5bd17a; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 12px/1.35 -apple-system, "Segoe UI", sans-serif; }
+  #app { display: grid; grid-template-columns: 1fr 380px; grid-template-rows: auto 1fr auto; height: 100%; }
+  #top { grid-column: 1 / 3; display: flex; gap: 8px; align-items: center; padding: 6px 8px; background: var(--panel); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  #top button, #top select { background: #232a32; color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: 3px 8px; font: inherit; cursor: pointer; }
+  #top button:hover { border-color: var(--accent); }
+  #clock { font-variant-numeric: tabular-nums; min-width: 300px; }
+  #layers label { margin-right: 6px; white-space: nowrap; cursor: pointer; }
+  #mapwrap { position: relative; overflow: hidden; }
+  canvas#map { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; }
+  #hover { position: absolute; pointer-events: none; background: rgba(20,24,30,.92); border: 1px solid var(--line); padding: 4px 6px; border-radius: 4px; display: none; white-space: pre; }
+  #side { border-left: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; background: var(--panel); }
+  #tabs { display: flex; border-bottom: 1px solid var(--line); }
+  #tabs button { flex: 1; background: none; border: none; color: var(--dim); padding: 6px; cursor: pointer; font: inherit; border-bottom: 2px solid transparent; }
+  #tabs button.on { color: var(--text); border-bottom-color: var(--accent); }
+  #filters { padding: 6px; display: flex; gap: 6px; flex-wrap: wrap; border-bottom: 1px solid var(--line); }
+  #filters input[type=text] { flex: 1; min-width: 120px; background: #232a32; color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: 3px 6px; font: inherit; }
+  #list, #detail { overflow: auto; flex: 1; min-height: 0; }
+  .ev { padding: 2px 6px; border-bottom: 1px solid #20262d; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ev:hover { background: #222a33; }
+  .ev.now { background: #1e3346; }
+  .ev .t { color: var(--dim); font-variant-numeric: tabular-nums; display: inline-block; width: 58px; }
+  .ev.fail, .ev.death { color: var(--bad); }
+  .ev.dmg { color: #ff9b9b; }
+  .ev.dec { color: #ffd479; }
+  .ev.drv { color: var(--warn); }
+  .ev.world { color: var(--accent); font-weight: 600; }
+  .ev.path { color: #7fd8ff; }
+  #detail { padding: 6px; display: none; }
+  #detail h3 { margin: 4px 0; font-size: 13px; }
+  #detail table { border-collapse: collapse; width: 100%; }
+  #detail td { padding: 1px 4px; border-bottom: 1px solid #20262d; vertical-align: top; }
+  #detail td:first-child { color: var(--dim); width: 70px; }
+  #bottom { grid-column: 1 / 3; padding: 4px 8px 6px; background: var(--panel); border-top: 1px solid var(--line); }
+  #timeline { position: relative; height: 34px; cursor: pointer; }
+  #timeline canvas { width: 100%; height: 100%; display: block; }
+  .legend span { display: inline-block; margin-right: 10px; color: var(--dim); }
+  .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 3px; vertical-align: -1px; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="top">
+    <button id="play" title="Space">Play</button>
+    <select id="speed" title="Speed">
+      <option value="0.25">0.25x</option><option value="0.5">0.5x</option><option value="1" selected>1x</option><option value="2">2x</option>
+      <option value="4">4x</option><option value="8">8x</option><option value="16">16x</option><option value="64">64x</option>
+    </select>
+    <button id="prevfail" title="Previous failure, death or retry ([)">&#9664; failure</button>
+    <button id="nextfail" title="Next failure, death or retry (])">failure &#9654;</button>
+    <button id="follow" title="Keep the player in the middle (F)">Follow</button>
+    <span id="clock"></span>
+    <span id="layers"></span>
+    <label>height &plusmn;<select id="band"><option value="0">all</option><option value="150">150</option><option value="300" selected>300</option><option value="600">600</option><option value="1200">1200</option></select></label>
+  </div>
+  <div id="mapwrap"><canvas id="map"></canvas><div id="hover"></div></div>
+  <div id="side">
+    <div id="tabs"><button data-tab="events" class="on">Events</button><button data-tab="detail">Object</button></div>
+    <div id="filters">
+      <label><input type="checkbox" data-f="fail" checked>failures</label>
+      <label><input type="checkbox" data-f="dec" checked>decisions</label>
+      <label><input type="checkbox" data-f="dmg" checked>damage</label>
+      <label><input type="checkbox" data-f="cmd" checked>commands</label>
+      <label><input type="checkbox" data-f="info">bot info</label>
+      <label><input type="checkbox" data-f="path">paths</label>
+      <label><input type="checkbox" data-f="msg">messages</label>
+      <input type="text" id="search" placeholder="search (regex)">
+    </div>
+    <div id="list"></div>
+    <div id="detail"></div>
+  </div>
+  <div id="bottom">
+    <div id="timeline"><canvas id="tl"></canvas></div>
+    <div class="legend">
+      <span><i style="background:#4cc2ff"></i>player</span><span><i style="background:#ff5d5d"></i>hostile AI</span><span><i style="background:#5bd17a"></i>friendly AI</span>
+      <span><i style="background:#a0a0a0"></i>neutral</span><span><i style="background:#ffd84d"></i>projectile</span><span><i style="background:#3ee0b0"></i>pickup</span>
+      <span><i style="background:#b48cff"></i>AI node</span><span>cyan dashes: planned path; blue line: walked path; red line: damage; orange line: an AI sees the player</span>
+    </div>
+  </div>
+</div>
+<script>
+"use strict";
+/*DATA*/
+const D = typeof DATA !== "undefined" ? DATA : null;
+const $ = (s) => document.querySelector(s);
+const map = $("#map"), ctx = map.getContext("2d"), tlc = $("#tl"), tctx = tlc.getContext("2d");
+if (!D) document.body.innerHTML = "<p style='padding:20px'>No data: build this page with tools/replay/replay-build.mjs.</p>";
+
+const LAYERS = [
+  ["vols", "AI volumes", true], ["map", "floors and walls", true], ["nodes", "nodes", false], ["triggers", "triggers", false],
+  ["doors", "doors and world models", false], ["props", "props", true], ["pickups", "pickups", true], ["ai", "AIs", true],
+  ["proj", "projectiles", true], ["walked", "walked path", true], ["planned", "planned path", true], ["labels", "labels", true],
+  ["dmg", "damage", true], ["sight", "AI sight", true],
+];
+const state = { t: 0, playing: false, speed: 1, follow: true, cx: 0, cz: 0, scale: 0.2, sel: null, layers: {}, band: 300, lastFrame: 0 };
+for (const [k, , on] of LAYERS) state.layers[k] = on;
+
+// Times: t in ms of the steady clock of the recording; the clock shows the game seconds of the run (T+).
+const clocks = D ? D.clocks : [];
+function rgAt(t) {
+  if (!clocks.length) return t / 1000;
+  if (t <= clocks[0][0]) return (clocks[0][1] - (clocks[0][0] - t)) / 1000;
+  let lo = 0, hi = clocks.length - 1;
+  if (t >= clocks[hi][0]) return (clocks[hi][1] + (t - clocks[hi][0])) / 1000;
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (clocks[m][0] <= t) lo = m; else hi = m; }
+  const [ta, ra] = clocks[lo], [tb, rb] = clocks[hi];
+  return (ra + (t - ta) / Math.max(1, tb - ta) * (rb - ra)) / 1000;
+}
+function tAtRg(rg) {
+  const ms = rg * 1000;
+  if (!clocks.length) return ms;
+  if (ms <= clocks[0][1]) return clocks[0][0];
+  for (let i = 1; i < clocks.length; i++) if (clocks[i][1] >= ms) { const [ta, ra] = clocks[i - 1], [tb, rb] = clocks[i]; return ta + (ms - ra) / Math.max(1, rb - ra) * (tb - ta); }
+  return clocks[clocks.length - 1][0];
+}
+const fmt = (t) => "T+" + rgAt(t).toFixed(1);
+
+// Index: the deltas of each object fold into states at the asked time. A cursor per object makes playback linear.
+const objects = D ? D.objects : [];
+for (const o of objects) { o.cur = 0; o.acc = null; }
+function stateOf(o, t) {
+  if (t < o.t0 || t > o.t1) return null;
+  const d = o.deltas;
+  if (o.acc === null || d[o.cur][0] > t) { o.cur = 0; o.acc = Object.assign({}, d[0][1]); }
+  while (o.cur + 1 < d.length && d[o.cur + 1][0] <= t) { o.cur++; Object.assign(o.acc, d[o.cur][1]); }
+  // Positions are interpolated to the next position change.
+  let p = o.acc.p;
+  if (p) {
+    for (let j = o.cur + 1; j < d.length && j < o.cur + 4; j++) {
+      if (d[j][1].p) { const a = Math.min(1, (t - d[o.cur][0]) / Math.max(1, d[j][0] - d[o.cur][0])); if (d[j][0] - d[o.cur][0] < 600) p = [p[0] + (d[j][1].p[0] - p[0]) * a, p[1] + (d[j][1].p[1] - p[1]) * a, p[2] + (d[j][1].p[2] - p[2]) * a]; break; }
+    }
+  }
+  return Object.assign({}, o.acc, { p });
+}
+const player = D ? D.player : [];
+function playerAt(t) {
+  let lo = 0, hi = player.length - 1, i = -1;
+  while (lo <= hi) { const m = (lo + hi) >> 1; if (player[m].t <= t) { i = m; lo = m + 1; } else hi = m - 1; }
+  if (i < 0) return null;
+  const s = {};
+  for (let j = i; j >= 0 && (s.p === undefined || s.y === undefined || s.hp === undefined || s.en === undefined || s.w === undefined); j--) {
+    for (const k of ["p", "y", "pi", "hp", "mhp", "en", "men", "w", "gnd", "dead", "gt"]) if (s[k] === undefined && player[j][k] !== undefined) s[k] = player[j][k];
+  }
+  const n = player[i + 1];
+  if (n && n.p && s.p && n.t - player[i].t < 600) { const a = (t - player[i].t) / Math.max(1, n.t - player[i].t); s.p = [s.p[0] + (n.p[0] - s.p[0]) * a, s.p[1] + (n.p[1] - s.p[1]) * a, s.p[2] + (n.p[2] - s.p[2]) * a]; }
+  return s;
+}
+const segAt = (t) => { let s = 0; if (D) D.segments.forEach((g, i) => { if (g.t0 <= t) s = i; }); return s; };
+
+// Background maps: the SVG of ltworld-map.mjs (x = world x, y = -world z), drawn once to a bitmap.
+const bgs = {};
+if (D) for (const [world, b] of Object.entries(D.maps || {})) {
+  const img = new Image();
+  img.onload = () => {
+    const w = 4096, h = Math.round(w * b.vb[3] / b.vb[2]);
+    const c = document.createElement("canvas"); c.width = w; c.height = h;
+    c.getContext("2d").drawImage(img, 0, 0, w, h);
+    bgs[world] = { canvas: c, vb: b.vb };
+    draw();
+  };
+  img.src = "data:image/svg+xml;base64," + b.svg;
+}
+
+function resize() {
+  const r = map.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  map.width = r.width * dpr; map.height = r.height * dpr;
+  const tr = tlc.getBoundingClientRect(); tlc.width = tr.width * dpr; tlc.height = tr.height * dpr;
+  draw(); drawTimeline();
+}
+// World (x, z) to the screen: north (+z) up.
+const sx = (x) => (x - state.cx) * state.scale * (window.devicePixelRatio || 1) + map.width / 2;
+const sy = (z) => -(z - state.cz) * state.scale * (window.devicePixelRatio || 1) + map.height / 2;
+const wx = (px) => (px * (window.devicePixelRatio || 1) - map.width / 2) / (state.scale * (window.devicePixelRatio || 1)) + state.cx;
+const wz = (py) => -(py * (window.devicePixelRatio || 1) - map.height / 2) / (state.scale * (window.devicePixelRatio || 1)) + state.cz;
+
+const COLORS = { bad: "#ff5d5d", good: "#5bd17a", neutral: "#a0a0a0", other: "#a0a0a0" };
+let drawn = [];
+
+function inBand(y, pl) { return !state.band || !pl || y === undefined || Math.abs(y - pl.p[1]) <= state.band; }
+
+function draw() {
+  if (!D) return;
+  const t = state.t, si = segAt(t), seg = D.segments[si], pl = playerAt(t);
+  if (state.follow && pl && pl.p) { state.cx = pl.p[0]; state.cz = pl.p[2]; }
+  const dpr = window.devicePixelRatio || 1;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = "#0d1014"; ctx.fillRect(0, 0, map.width, map.height);
+  drawn = [];
+  const bg = bgs[seg.world];
+  if (bg && state.layers.map) {
+    ctx.globalAlpha = 0.55;
+    ctx.drawImage(bg.canvas, sx(bg.vb[0]), sy(-bg.vb[1]), bg.vb[2] * state.scale * dpr, bg.vb[3] * state.scale * dpr);
+    ctx.globalAlpha = 1;
+  }
+  if (state.layers.vols && seg.vols) {
+    ctx.lineWidth = 1;
+    for (const v of seg.vols) {
+      const [, x0, z0, x1, z1, y0, y1, on] = v;
+      if (pl && state.band && (y1 < pl.p[1] - state.band || y0 > pl.p[1] + state.band)) continue;
+      ctx.strokeStyle = on ? "rgba(180,130,230,.55)" : "rgba(230,200,80,.5)";
+      ctx.strokeRect(sx(x0), sy(z1), (x1 - x0) * state.scale * dpr, (z1 - z0) * state.scale * dpr);
+    }
+  }
+  // The walked path of this segment, older parts fainter.
+  if (state.layers.walked) {
+    ctx.lineWidth = 2 * dpr; ctx.strokeStyle = "rgba(76,194,255,.65)"; ctx.beginPath();
+    let started = false;
+    for (const o of player) {
+      if (o.t < seg.t0) continue;
+      if (o.t > t) break;
+      if (!o.p) continue;
+      if (!started) { ctx.moveTo(sx(o.p[0]), sy(o.p[2])); started = true; } else ctx.lineTo(sx(o.p[0]), sy(o.p[2]));
+    }
+    if (started && pl) ctx.lineTo(sx(pl.p[0]), sy(pl.p[2]));
+    ctx.stroke();
+  }
+  if (state.layers.planned) {
+    let path = null;
+    for (const p of D.paths) { if (p.t > t) break; if (p.t >= seg.t0) path = p; }
+    if (path && t - path.t < 120000) {
+      ctx.setLineDash([6 * dpr, 4 * dpr]); ctx.strokeStyle = "#5fe3ff"; ctx.lineWidth = 1.5 * dpr; ctx.beginPath();
+      ctx.moveTo(sx(path.from[0]), sy(path.from[2]));
+      for (const q of path.pts) ctx.lineTo(sx(q[0]), sy(q[2]));
+      ctx.stroke(); ctx.setLineDash([]);
+      for (const q of path.pts) {
+        ctx.fillStyle = q[3][0] === "m" ? "#5fe3ff" : "#ffb347";
+        ctx.fillRect(sx(q[0]) - 2 * dpr, sy(q[2]) - 2 * dpr, 4 * dpr, 4 * dpr);
+        if (q[3][0] !== "m" && state.layers.labels) { ctx.fillStyle = "#ffb347"; ctx.font = `${10 * dpr}px sans-serif`; ctx.fillText({ u: "up", d: "drop", o: "gap", l: "ladder", r: "door" }[q[3][0]] || q[3], sx(q[0]) + 4 * dpr, sy(q[2]) - 4 * dpr); }
+      }
+      ctx.strokeStyle = "#5fe3ff"; ctx.beginPath(); ctx.arc(sx(path.goal[0]), sy(path.goal[2]), 6 * dpr, 0, 7); ctx.stroke();
+    }
+  }
+  const font = `${11 * dpr}px sans-serif`;
+  ctx.font = font;
+  const labels = [];
+  for (const o of objects) {
+    if (o.seg !== si) continue;
+    const k = o.kind;
+    const layer = k === "ai" || k === "char" ? "ai" : k === "proj" ? "proj" : k === "pickup" ? "pickups" : k === "node" ? "nodes" : k === "trigger" ? "triggers" : k === "door" || k === "wm" ? "doors" : k === "prop" ? "props" : k;
+    if (k === "player" || !state.layers[layer]) continue;
+    const s = stateOf(o, t);
+    if (!s || !s.p) continue;
+    if (!inBand(s.p[1], pl)) continue;
+    const x = sx(s.p[0]), y = sy(s.p[2]);
+    if (x < -50 || y < -50 || x > map.width + 50 || y > map.height + 50) continue;
+    const hidden = s.vis === 0;
+    const sel = state.sel === o.key;
+    if (k === "ai" || k === "char") {
+      const dead = s.hp !== undefined && s.hp <= 0;
+      // The track of the last 5 s: a still picture shows where the AI comes from.
+      ctx.strokeStyle = COLORS[o.al] || "#a0a0a0"; ctx.globalAlpha = 0.5; ctx.lineWidth = 1.5 * dpr; ctx.beginPath();
+      let n = 0;
+      for (const [dt, f] of o.deltas) { if (dt > t) break; if (dt < t - 5000 || !f.p) continue; if (n++) ctx.lineTo(sx(f.p[0]), sy(f.p[2])); else ctx.moveTo(sx(f.p[0]), sy(f.p[2])); }
+      if (n) { ctx.lineTo(x, y); ctx.stroke(); }
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = COLORS[o.al] || "#a0a0a0";
+      ctx.globalAlpha = dead ? 0.3 : hidden ? 0.45 : 1;
+      ctx.beginPath(); ctx.arc(x, y, 6 * dpr, 0, 7); ctx.fill();
+      if (s.y !== undefined) { const a = s.y * Math.PI / 180; ctx.strokeStyle = ctx.fillStyle; ctx.lineWidth = 2 * dpr; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.sin(a) * 14 * dpr, y - Math.cos(a) * 14 * dpr); ctx.stroke(); }
+      if (s.hp !== undefined && o.mhp) { ctx.fillStyle = "#300"; ctx.fillRect(x - 10 * dpr, y + 8 * dpr, 20 * dpr, 3 * dpr); ctx.fillStyle = "#e55"; ctx.fillRect(x - 10 * dpr, y + 8 * dpr, 20 * dpr * Math.max(0, s.hp) / o.mhp, 3 * dpr); }
+      ctx.globalAlpha = 1;
+      if (state.layers.sight && s.tg && (s.tv & 1) && !dead && pl && s.tg === D.playerName) {
+        ctx.strokeStyle = "rgba(255,160,40,.7)"; ctx.lineWidth = 1 * dpr; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(sx(pl.p[0]), sy(pl.p[2])); ctx.stroke();
+      }
+      if (state.layers.labels) labels.push([x + 8 * dpr, y - 6 * dpr, `${o.name}${s.hp !== undefined ? " " + Math.max(0, s.hp) : ""}${s.g ? " " + s.g : ""}`, COLORS[o.al] || "#ccc"]);
+    } else if (k === "proj") {
+      ctx.fillStyle = "#ffd84d"; ctx.beginPath(); ctx.arc(x, y, 3 * dpr, 0, 7); ctx.fill();
+    } else if (k === "pickup") {
+      ctx.fillStyle = hidden ? "rgba(62,224,176,.35)" : "#3ee0b0";
+      ctx.beginPath(); ctx.moveTo(x, y - 5 * dpr); ctx.lineTo(x + 5 * dpr, y); ctx.lineTo(x, y + 5 * dpr); ctx.lineTo(x - 5 * dpr, y); ctx.fill();
+      if (state.layers.labels && state.scale > 0.15) labels.push([x + 6 * dpr, y, o.name, "#3ee0b0"]);
+    } else if (k === "node") {
+      ctx.fillStyle = "#b48cff"; ctx.fillRect(x - 2.5 * dpr, y - 2.5 * dpr, 5 * dpr, 5 * dpr);
+      if (state.layers.labels && state.scale > 0.2) labels.push([x + 4 * dpr, y + 10 * dpr, `${o.name} ${o.nt || ""}`, "#b48cff"]);
+    } else {
+      const d = o.dims || [8, 8, 8];
+      ctx.strokeStyle = k === "trigger" ? "rgba(255,255,120,.45)" : k === "prop" ? "#d0d0d0" : "rgba(160,190,220,.6)";
+      ctx.globalAlpha = hidden ? 0.4 : 1;
+      if (k === "trigger") ctx.setLineDash([3 * dpr, 3 * dpr]);
+      ctx.lineWidth = 1 * dpr;
+      ctx.strokeRect(x - Math.max(2, d[0] * state.scale) * dpr, y - Math.max(2, d[2] * state.scale) * dpr, 2 * Math.max(2, d[0] * state.scale) * dpr, 2 * Math.max(2, d[2] * state.scale) * dpr);
+      ctx.setLineDash([]); ctx.globalAlpha = 1;
+      if (state.layers.labels && state.scale > 0.25 && k === "prop") labels.push([x + 6 * dpr, y, o.name, "#bbb"]);
+    }
+    if (sel) { ctx.strokeStyle = "#fff"; ctx.lineWidth = 2 * dpr; ctx.beginPath(); ctx.arc(x, y, 11 * dpr, 0, 7); ctx.stroke(); }
+    drawn.push([x, y, o]);
+  }
+  if (state.layers.dmg) {
+    for (let i = lastBefore(damages, t, (e) => e.t); i >= 0 && t - damages[i].t <= 1200; i--) {
+      const e = damages[i];
+      const a = 1 - (t - e.t) / 1200;
+      ctx.strokeStyle = `rgba(255,70,70,${a})`; ctx.lineWidth = (e.vn === D.playerName ? 3 : 1.5) * dpr;
+      ctx.beginPath(); ctx.moveTo(sx(e.ap[0]), sy(e.ap[2])); ctx.lineTo(sx(e.vp[0]), sy(e.vp[2])); ctx.stroke();
+    }
+  }
+  if (pl && pl.p) {
+    const x = sx(pl.p[0]), y = sy(pl.p[2]), a = (pl.y || 0) * Math.PI / 180;
+    ctx.fillStyle = pl.dead ? "#555" : "#4cc2ff";
+    ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.5 * dpr;
+    ctx.beginPath();
+    ctx.moveTo(x + Math.sin(a) * 16 * dpr, y - Math.cos(a) * 16 * dpr);
+    ctx.lineTo(x + Math.sin(a + 2.5) * 10 * dpr, y - Math.cos(a + 2.5) * 10 * dpr);
+    ctx.lineTo(x + Math.sin(a - 2.5) * 10 * dpr, y - Math.cos(a - 2.5) * 10 * dpr);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = "rgba(76,194,255,.35)"; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.sin(a) * 60 * dpr, y - Math.cos(a) * 60 * dpr); ctx.stroke();
+  }
+  ctx.font = font; ctx.lineWidth = 3 * dpr; ctx.strokeStyle = "rgba(0,0,0,.8)";
+  for (const [x, y, s, c] of labels) { ctx.strokeText(s, x, y); ctx.fillStyle = c; ctx.fillText(s, x, y); }
+  // Scale bar.
+  const units = [50, 100, 200, 500, 1000, 2000, 5000].find((u) => u * state.scale > 80) || 5000;
+  ctx.fillStyle = "#8b949e"; ctx.fillRect(12 * dpr, map.height - 16 * dpr, units * state.scale * dpr, 2 * dpr);
+  ctx.fillText(`${units} units`, 12 * dpr, map.height - 22 * dpr);
+  updateClock(pl, seg);
+}
+
+function updateClock(pl, seg) {
+  const cmd = currentCommand(state.t);
+  $("#clock").textContent = `${fmt(state.t)} / ${fmt(D.t1)}  ${seg.world}  bot gt ${pl?.gt ?? "-"}  hp ${pl?.hp ?? "-"}  energy ${pl?.en ?? "-"}  ${pl?.w ?? ""}${pl?.dead ? "  DEAD" : ""}${cmd ? "  | " + cmd.id + " " + cmd.x.slice(0, 60) : ""}`;
+}
+// The commands as [start, end, start line], and the damage lines, sorted by time: a frame reads them by binary search.
+const commands = [], damages = [];
+if (D) {
+  const open = new Map();
+  for (const e of D.events) {
+    if (e.k === "dmg") damages.push(e);
+    if (e.k !== "bot") continue;
+    if (e.ph === "start") open.set(e.id, e);
+    else if ((e.ph === "ok" || e.ph === "fail") && open.has(e.id)) { commands.push([open.get(e.id).t, e.t, open.get(e.id)]); open.delete(e.id); }
+  }
+  for (const c of open.values()) commands.push([c.t, Infinity, c]);
+  commands.sort((a, b) => a[0] - b[0]);
+}
+function lastBefore(arr, t, key) {
+  let lo = 0, hi = arr.length - 1, i = -1;
+  while (lo <= hi) { const m = (lo + hi) >> 1; if (key(arr[m]) <= t) { i = m; lo = m + 1; } else hi = m - 1; }
+  return i;
+}
+function currentCommand(t) {
+  // A sub-command (a detour, a use of a refill) runs inside its command: the newest start that has not ended wins.
+  const last = lastBefore(commands, t, (c) => c[0]);
+  for (let i = last; i >= 0 && i > last - 500; i--) if (commands[i][1] >= t) return commands[i][2];
+  return null;
+}
+
+// The timeline: commands as bands, failures and deaths red, damage to the player pink, loads and retries orange.
+const marks = [];
+function buildMarks() {
+  for (const e of D.events) {
+    if (e.k === "bot" && e.ph === "fail") marks.push([e.t, "#ff5d5d", 1]);
+    else if (e.k === "death") marks.push([e.t, e.n === D.playerName ? "#ff2020" : "#ff9b9b", e.n === D.playerName ? 1 : 0.4]);
+    else if (e.k === "dmg" && e.vn === D.playerName) marks.push([e.t, "#ff7ab0", 0.35]);
+    else if (e.k === "drv" && /retry|checkpoint/.test(e.x)) marks.push([e.t, "#f5a623", 0.8]);
+    else if (e.k === "world") marks.push([e.t, "#4cc2ff", 1]);
+  }
+}
+const failTimes = () => D.events.filter((e) => (e.k === "bot" && e.ph === "fail") || (e.k === "death" && e.n === D.playerName) || (e.k === "drv" && /retry/.test(e.x))).map((e) => e.t);
+function drawTimeline() {
+  if (!D) return;
+  const w = tlc.width, h = tlc.height, t0 = D.t0, t1 = D.t1, X = (t) => (t - t0) / Math.max(1, t1 - t0) * w;
+  tctx.fillStyle = "#14191f"; tctx.fillRect(0, 0, w, h);
+  D.segments.forEach((s, i) => { tctx.fillStyle = i % 2 ? "#1b222a" : "#182028"; tctx.fillRect(X(s.t0), 0, X(s.t1) - X(s.t0), h); });
+  const hp = player.filter((o) => o.hp !== undefined);
+  tctx.strokeStyle = "#3a7d4f"; tctx.beginPath();
+  hp.forEach((o, i) => { const y = h - 4 - (o.hp / (o.mhp || 100)) * (h - 10); if (i) tctx.lineTo(X(o.t), y); else tctx.moveTo(X(o.t), y); });
+  tctx.stroke();
+  for (const [t, c, a] of marks) { tctx.globalAlpha = a; tctx.fillStyle = c; tctx.fillRect(X(t) - 1, 0, 2, h); }
+  tctx.globalAlpha = 1;
+  tctx.fillStyle = "#fff"; tctx.fillRect(X(state.t) - 1, 0, 2, h);
+}
+
+// The event list.
+const evs = D ? D.events : [];
+let shown = [];
+function evClass(e) {
+  if (e.k === "bot") return e.ph === "fail" ? "fail" : e.ph === "info" ? "info" : "cmd";
+  return e.k;
+}
+function evText(e) {
+  switch (e.k) {
+    case "bot": return `${e.id} ${e.ph} ${e.x}`;
+    case "dec": { const { k, t, gt, id, d, ...f } = e; return `${id} ${d}: ${Object.entries(f).map(([a, b]) => `${a} ${b}`).join(", ")}`; }
+    case "dmg": return `${e.vn} <- ${e.an} ${e.tn} ${e.fin}${e.n ? ` in ${e.n} hits` : ""} (hp ${Math.round(e.hp)})`;
+    case "death": return `DEATH ${e.n} by ${e.by} ${e.ty}`;
+    case "world": return `WORLD ${e.n}${e.same ? " (load)" : ""}`;
+    case "msg": return `${e.from || "-"} -> ${e.to}: ${e.m}`;
+    case "drv": return `driver: ${e.x}`;
+    case "path": return `${e.id} path ${e.mode} ${e.pts.length} points: ${e.note}`;
+    case "subs": return `subroutines: ${e.s.join(", ")}`;
+    default: return JSON.stringify(e);
+  }
+}
+function filterOn(e) {
+  const f = {}; document.querySelectorAll("#filters input[type=checkbox]").forEach((c) => (f[c.dataset.f] = c.checked));
+  const c = evClass(e);
+  if (c === "drv" && /^\[[\d.]+\] s\d+ /.test(e.x)) return f.info;
+  if (c === "fail" || c === "death" || c === "world" || c === "drv") return f.fail || c === "world";
+  if (c === "dec") return f.dec;
+  if (c === "dmg") return f.dmg && ["player", "ai", "char"].includes(e.vk);
+  if (c === "cmd") return f.cmd;
+  if (c === "info") return f.info;
+  if (c === "path") return f.path;
+  if (c === "msg") return f.msg;
+  return false;
+}
+function renderList() {
+  const re = $("#search").value ? new RegExp($("#search").value, "i") : null;
+  shown = evs.filter((e) => filterOn(e) && (!re || re.test(evText(e))));
+  const list = $("#list");
+  const html = shown.slice(0, 5000).map((e, i) => `<div class="ev ${evClass(e)}" data-i="${i}"><span class="t">${rgAt(e.t).toFixed(1)}</span>${escapeHtml(evText(e))}</div>`);
+  list.innerHTML = html.join("") + (shown.length > 5000 ? `<div class="ev">${shown.length - 5000} more: narrow the filter</div>` : "");
+  markNow();
+}
+function markNow() {
+  const list = $("#list");
+  let idx = -1;
+  for (let i = 0; i < shown.length && i < 5000; i++) if (shown[i].t <= state.t) idx = i;
+  list.querySelectorAll(".ev.now").forEach((n) => n.classList.remove("now"));
+  const n = list.querySelector(`.ev[data-i="${idx}"]`);
+  if (n) { n.classList.add("now"); if (!state.playing || state.speed <= 8) { const r = n.offsetTop - list.scrollTop; if (r < 0 || r > list.clientHeight - 20) list.scrollTop = n.offsetTop - list.clientHeight / 2; } }
+}
+const escapeHtml = (s) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
+
+// The object panel: state now, and the history of changes; a click on a row seeks there.
+function renderDetail() {
+  const o = objects.find((x) => x.key === state.sel);
+  const el = $("#detail");
+  if (!o) { el.innerHTML = "<p>Click an object on the map.</p>"; return; }
+  const s = stateOf(o, state.t) || {};
+  const rows = Object.entries({ name: o.name, kind: `${o.kind} ${o.cls}`, template: o.tpl, alignment: o.al, "max hp": o.mhp, node: o.nt, weapon0: o.w0, ...s, alive: `${fmt(o.t0)} .. ${fmt(o.t1)}` })
+    .filter(([, v]) => v !== undefined && v !== "").map(([k, v]) => `<tr><td>${k}</td><td>${escapeHtml(Array.isArray(v) ? v.map((n) => Math.round(n)).join(" ") : String(v))}</td></tr>`).join("");
+  const hist = o.deltas.map(([t, f], i) => [t, Object.entries(f).filter(([k]) => k !== "p" || i === 0).map(([k, v]) => `${k}=${Array.isArray(v) ? v.join(" ") : v}`).join(" ")]).filter(([, x]) => x);
+  const evRows = evs.filter((e) => (e.k === "dmg" && (e.vn === o.name || e.an === o.name) && e.seg === o.seg) || (e.k === "death" && e.n === o.name && e.seg === o.seg));
+  el.innerHTML = `<h3>${escapeHtml(o.name || o.key)}</h3><table>${rows}</table><h3>Changes</h3>` +
+    hist.map(([t, x]) => `<div class="ev" data-t="${t}"><span class="t">${rgAt(t).toFixed(1)}</span>${escapeHtml(x)}</div>`).join("") +
+    `<h3>Damage and death</h3>` + evRows.map((e) => `<div class="ev ${e.k}" data-t="${e.t}"><span class="t">${rgAt(e.t).toFixed(1)}</span>${escapeHtml(evText(e))}</div>`).join("");
+}
+
+function seek(t, center) {
+  state.t = Math.max(D.t0, Math.min(D.t1, t));
+  for (const o of objects) { o.acc = null; o.cur = 0; }
+  if (center) { const pl = playerAt(state.t); if (pl?.p && !state.follow) { state.cx = pl.p[0]; state.cz = pl.p[2]; } }
+  draw(); drawTimeline(); markNow();
+  if (state.sel && $("#detail").style.display === "block") renderDetail();
+  writeHash();
+}
+
+function tick(now) {
+  if (state.playing) {
+    const dt = now - state.lastFrame;
+    state.t = Math.min(D.t1, state.t + dt * state.speed);
+    if (state.t >= D.t1) setPlaying(false);
+    draw(); drawTimeline();
+    if (Math.floor(now / 250) !== Math.floor(state.lastFrame / 250)) { markNow(); if (state.sel && $("#detail").style.display === "block") renderDetail(); }
+  }
+  state.lastFrame = now;
+  requestAnimationFrame(tick);
+}
+function setPlaying(p) { state.playing = p; $("#play").textContent = p ? "Pause" : "Play"; if (!p) writeHash(); }
+
+// The URL hash keeps the view, so a link or a headless browser opens the same moment:
+// #t=<game s>&sel=<object name>&scale=<px per unit>&cx=&cz=&follow=0|1&band=<n>&off=<layer,...>&tab=detail&q=<search>
+function writeHash() {
+  const sel = objects.find((o) => o.key === state.sel);
+  const off = LAYERS.filter(([k]) => !state.layers[k]).map(([k]) => k).join(",");
+  const h = `t=${rgAt(state.t).toFixed(2)}${sel ? "&sel=" + encodeURIComponent(sel.name) : ""}&scale=${state.scale.toFixed(3)}&follow=${state.follow ? 1 : 0}${state.follow ? "" : `&cx=${Math.round(state.cx)}&cz=${Math.round(state.cz)}`}&band=${state.band}${off ? "&off=" + off : ""}`;
+  history.replaceState(null, "", "#" + h);
+}
+function readHash() {
+  const p = new URLSearchParams(location.hash.slice(1));
+  if (p.has("scale")) state.scale = Number(p.get("scale"));
+  if (p.has("follow")) state.follow = p.get("follow") !== "0";
+  if (p.has("cx")) state.cx = Number(p.get("cx"));
+  if (p.has("cz")) state.cz = Number(p.get("cz"));
+  if (p.has("band")) { state.band = Number(p.get("band")); $("#band").value = String(state.band); }
+  if (p.has("off")) for (const k of p.get("off").split(",")) state.layers[k] = false;
+  if (p.has("on")) for (const k of p.get("on").split(",")) state.layers[k] = true;
+  if (p.has("q")) $("#search").value = p.get("q");
+  if (p.has("filters")) document.querySelectorAll("#filters input[type=checkbox]").forEach((c) => (c.checked = p.get("filters").split(",").includes(c.dataset.f)));
+  const t = p.has("t") ? tAtRg(Number(p.get("t"))) : D.t0;
+  state.t = Math.max(D.t0, Math.min(D.t1, t));
+  if (p.has("sel")) {
+    const name = p.get("sel"), si = segAt(state.t);
+    const o = objects.find((x) => x.name === name && x.seg === si) || objects.find((x) => x.name === name);
+    if (o) state.sel = o.key;
+  }
+  if (p.get("tab") === "detail") showTab("detail");
+  $("#follow").style.borderColor = state.follow ? "#4cc2ff" : "";
+}
+function showTab(name) {
+  document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === name));
+  $("#list").style.display = name === "events" ? "block" : "none";
+  $("#filters").style.display = name === "events" ? "flex" : "none";
+  $("#detail").style.display = name === "detail" ? "block" : "none";
+  if (name === "detail") renderDetail();
+}
+
+if (D) {
+  document.title = `Run replay: ${D.title}`;
+  $("#layers").innerHTML = LAYERS.map(([k, n]) => `<label><input type="checkbox" data-l="${k}" ${state.layers[k] ? "checked" : ""}>${n}</label>`).join("");
+  readHash();
+  $("#layers").innerHTML = LAYERS.map(([k, n]) => `<label><input type="checkbox" data-l="${k}" ${state.layers[k] ? "checked" : ""}>${n}</label>`).join("");
+  $("#layers").addEventListener("change", (e) => { state.layers[e.target.dataset.l] = e.target.checked; draw(); writeHash(); });
+  $("#band").addEventListener("change", (e) => { state.band = Number(e.target.value); draw(); writeHash(); });
+  $("#play").onclick = () => setPlaying(!state.playing);
+  $("#speed").onchange = (e) => (state.speed = Number(e.target.value));
+  $("#follow").onclick = () => { state.follow = !state.follow; $("#follow").style.borderColor = state.follow ? "#4cc2ff" : ""; draw(); writeHash(); };
+  const jump = (dir) => { const ts = failTimes(); const next = dir > 0 ? ts.find((t) => t > state.t + 50) : [...ts].reverse().find((t) => t < state.t - 50); if (next !== undefined) seek(next, true); };
+  $("#nextfail").onclick = () => jump(1);
+  $("#prevfail").onclick = () => jump(-1);
+  document.querySelectorAll("#filters input").forEach((c) => c.addEventListener("input", renderList));
+  document.querySelectorAll("#tabs button").forEach((b) => (b.onclick = () => showTab(b.dataset.tab)));
+  $("#list").onclick = (e) => { const n = e.target.closest(".ev"); if (n && n.dataset.i !== undefined) seek(shown[Number(n.dataset.i)].t, true); };
+  $("#detail").onclick = (e) => { const n = e.target.closest(".ev"); if (n && n.dataset.t) seek(Number(n.dataset.t), true); };
+  const tl = $("#timeline");
+  const tlSeek = (e) => { const r = tl.getBoundingClientRect(); seek(D.t0 + (e.clientX - r.left) / r.width * (D.t1 - D.t0), true); };
+  let tlDrag = false;
+  tl.addEventListener("mousedown", (e) => { tlDrag = true; tlSeek(e); });
+  window.addEventListener("mousemove", (e) => { if (tlDrag) tlSeek(e); });
+  window.addEventListener("mouseup", () => (tlDrag = false));
+  let drag = null;
+  map.addEventListener("mousedown", (e) => { drag = { x: e.clientX, y: e.clientY, cx: state.cx, cz: state.cz, moved: false }; });
+  window.addEventListener("mousemove", (e) => {
+    if (drag) {
+      const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+      if (Math.abs(dx) + Math.abs(dy) > 3) { drag.moved = true; state.follow = false; $("#follow").style.borderColor = ""; }
+      state.cx = drag.cx - dx / state.scale; state.cz = drag.cz + dy / state.scale; draw();
+    } else if (e.target === map) {
+      const r = map.getBoundingClientRect(), dpr = window.devicePixelRatio || 1, px = (e.clientX - r.left) * dpr, py = (e.clientY - r.top) * dpr;
+      const hit = drawn.find(([x, y]) => Math.abs(x - px) < 8 * dpr && Math.abs(y - py) < 8 * dpr);
+      const hv = $("#hover");
+      if (hit) { const o = hit[2], s = stateOf(o, state.t); hv.style.display = "block"; hv.style.left = e.clientX - r.left + 14 + "px"; hv.style.top = e.clientY - r.top + 8 + "px"; hv.textContent = `${o.name} [${o.kind} ${o.cls}]\n(${s.p.map(Math.round).join(" ")})${s.hp !== undefined ? " hp " + s.hp : ""}${s.st ? "\n" + s.st + " " + (s.g || "") : ""}${s.tg ? "\ntarget " + s.tg + (s.tv & 1 ? " (sees)" : "") : ""}`; }
+      else hv.style.display = "none";
+    }
+  });
+  window.addEventListener("mouseup", (e) => {
+    if (drag && !drag.moved && e.target === map) {
+      const r = map.getBoundingClientRect(), dpr = window.devicePixelRatio || 1, px = (e.clientX - r.left) * dpr, py = (e.clientY - r.top) * dpr;
+      const hit = drawn.find(([x, y]) => Math.abs(x - px) < 9 * dpr && Math.abs(y - py) < 9 * dpr);
+      state.sel = hit ? hit[2].key : null; showTab("detail"); draw(); writeHash();
+    } else if (drag && drag.moved) writeHash();
+    drag = null;
+  });
+  map.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    const r = map.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
+    const bx = wx(mx), bz = wz(my);
+    state.scale = Math.max(0.005, Math.min(5, state.scale * (e.deltaY < 0 ? 1.2 : 1 / 1.2)));
+    if (!state.follow) { state.cx += bx - wx(mx); state.cz += bz - wz(my); }
+    draw(); writeHash();
+  }, { passive: false });
+  window.addEventListener("keydown", (e) => {
+    if (e.target.tagName === "INPUT") return;
+    if (e.key === " ") { e.preventDefault(); setPlaying(!state.playing); }
+    else if (e.key === "ArrowRight") seek(state.t + (e.shiftKey ? 10000 : 1000));
+    else if (e.key === "ArrowLeft") seek(state.t - (e.shiftKey ? 10000 : 1000));
+    else if (e.key === "]") jump(1);
+    else if (e.key === "[") jump(-1);
+    else if (e.key === "f" || e.key === "F") $("#follow").click();
+  });
+  window.addEventListener("resize", resize);
+  buildMarks();
+  renderList();
+  resize();
+  if (state.sel) showTab("detail");
+  requestAnimationFrame((n) => { state.lastFrame = n; tick(n); });
+}
+</script>
+</body>
+</html>

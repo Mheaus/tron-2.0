@@ -1,5 +1,6 @@
 #include "Stdafx.h"
 #include "TestBot.h"
+#include "RunRecorder.h"
 #include "PlayerMgr.h"
 #include "CMoveMgr.h"
 #include "PlayerStats.h"
@@ -121,6 +122,8 @@ bool CTestBot::ChangeWeaponAfterShot(const std::string& sId, int nWeapon)
 		Log(sId, "info", "the change to " + NameOfWeapon(nWeapon) + " waits: the shot of " + NameOfWeapon(pWeapon->GetWeaponId()) + " leaves in this frame");
 		return false;
 	}
+	RecordDecision(sId, "weapon", ",\"from\":" + RunRecorder::Quote(pWeapon ? NameOfWeapon(pWeapon->GetWeaponId()) : std::string()) + ",\"to\":" + RunRecorder::Quote(NameOfWeapon(nWeapon))
+		+ RunRecorder::Format(",\"en\":%u", g_pPlayerStats->GetEnergy()));
 	g_pPlayerMgr->ChangeWeapon((uint8)nWeapon);
 	return true;
 }

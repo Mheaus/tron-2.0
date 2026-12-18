@@ -1212,6 +1212,12 @@ class CTestBot
 		void	ReleaseAll();
 
 		void	Log(const std::string& sId, const char* szStatus, const std::string& sText);
+		// The run recorder (LT_RECORD), in TestBotRecord.cpp.
+		void	RecordFrame();
+		void	RecordLog(const std::string& sId, const char* szStatus, const std::string& sText);
+		void	RecordPath(const Mover& move);
+		void	RecordDecision(const std::string& sId, const char* szKind, const std::string& sFields);
+		void	RecordSeen();
 		void	WriteStatus(bool bForce);
 		std::string	DescribeClient();
 

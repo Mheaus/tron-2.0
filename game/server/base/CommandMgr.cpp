@@ -26,6 +26,7 @@
 #include "AIVolume.h"
 #include "AIVolumeNeighbor.h"
 #include "TestBotServer.h"
+#include "RunRecorderServer.h"
 
 CCommandMgr* g_pCmdMgr = LTNULL;
 
@@ -1122,6 +1123,7 @@ LTBOOL CCommandMgr::ProcessMsg(ConParse & parse, int nCmdIndex, bool bObjVar)
 		g_pLTServer->CPrint("LTMSG %s %s", pObjectNames, pMsg);
 	}
 	TestBotServer::OnLevelMsg(m_pActiveSender, m_pActiveTarget, pObjectNames, pMsg);
+	RunRecorderServer::NoteLevelMsg(m_pActiveSender, m_pActiveTarget, pObjectNames, pMsg);
 
 	ConParse parse2;
 	parse2.Init(pObjectNames);

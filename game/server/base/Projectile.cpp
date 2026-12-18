@@ -40,6 +40,7 @@
 #include "Weapon.h"
 #include "AIUtils.h"
 #include "VersionMgr.h"
+#include "RunRecorderServer.h"
 
 LINKFROM_MODULE( Projectile );
 
@@ -491,6 +492,7 @@ LTBOOL CProjectile::Setup(CWeapon const* pWeapon, WeaponFireInfo const & info)
 	// Retail keeps zero until the first update. A touch in the first move then has no last move.
 	StoreLastMove();
 
+	RunRecorderServer::NoteProjectile(m_hObject);
 	return LTTRUE;
 }
 
@@ -1337,6 +1339,7 @@ bool CProjectile::HandleCollision( CollisionRecord const& rec )
 
 void CProjectile::HandleImpact(HOBJECT hObj)
 {
+	RunRecorderServer::NoteImpact(m_hObject, hObj);
 	Detonate(hObj);
 }
 

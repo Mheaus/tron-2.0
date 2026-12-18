@@ -1,5 +1,6 @@
 #include "Stdafx.h"
 #include "TestBot.h"
+#include "RunRecorder.h"
 #include "TestBotShared.h"
 #include "TestBotPercept.h"
 #include "MsgIDs.h"
@@ -399,6 +400,7 @@ void CTestBot::Log(const std::string& sId, const char* szStatus, const std::stri
 	{
 		if (sFlat[i] == '\n' || sFlat[i] == '\r') sFlat[i] = ' ';
 	}
+	RecordLog(sId, szStatus, sFlat);
 	std::string sLine = Format("LTBOT %s %s %s", sId.c_str(), szStatus, sFlat.c_str());
 	// The engine console line holds 512 characters. The log file gets the whole line.
 	g_pLTClient->CPrint("%.400s", sLine.c_str());
@@ -611,6 +613,7 @@ void CTestBot::Update()
 	UpdateStall();
 	ApplyControls();
 	WriteStatus(false);
+	RecordFrame();
 }
 
 // A loss of health outside a fight and outside a guard poll: the log names the last damager on the server.
@@ -1590,6 +1593,7 @@ bool CTestBot::Replan(Mover& move, const std::string& sWhy)
 	if (move.bVolumes && move.nAIPlans < kMaxAIPlans + kMaxOffPlan)
 	{
 		Log(sId, "info", Format("replan %d from (%.0f %.0f %.0f): %s; ask the AI volume path again", move.nOffPlan, vFeet.x, vFeet.y, vFeet.z, sWhy.c_str()));
+		RecordDecision(sId, "replan", Format(",\"p\":[%.0f,%.0f,%.0f],\"plan\":\"volumes\",\"why\":", vFeet.x, vFeet.y, vFeet.z) + RunRecorder::Quote(sWhy));
 		RequestAIPath(move);
 		return true;
 	}
@@ -1602,6 +1606,7 @@ bool CTestBot::Replan(Mover& move, const std::string& sWhy)
 		return false;
 	}
 	Log(sId, "info", Format("replan %d from (%.0f %.0f %.0f): %s; the grid plans the walk again, ", move.nOffPlan, vFeet.x, vFeet.y, vFeet.z, sWhy.c_str()) + move.sNote);
+	RecordDecision(sId, "replan", Format(",\"p\":[%.0f,%.0f,%.0f],\"plan\":\"grid\",\"why\":", vFeet.x, vFeet.y, vFeet.z) + RunRecorder::Quote(sWhy));
 	move.eMode = Mover::kGrid;
 	SetPath(move, aPath);
 	return true;
@@ -1694,6 +1699,7 @@ void CTestBot::SetPath(Mover& move, const std::vector<TestBotNav::PathPoint>& aP
 		sPoints += Format(" %s%s(%.0f %.0f %.0f)", aPath[i].bJump ? "jump " : "", aPath[i].cKind == 'd' ? "drop " : (aPath[i].cKind == 'r' ? "door " : (aPath[i].cKind == 'l' ? "ladder " : "")), aPath[i].vPos.x, aPath[i].vPos.y, aPath[i].vPos.z);
 	}
 	Log(m_bCurrent ? m_Current.sId : "-", "info", Format("path of %u points:%s%s", (unsigned)aPath.size(), sPoints.c_str(), aPath.size() > 40 ? " ..." : ""));
+	RecordPath(move);
 }
 
 // A grid path from the feet of the player. The note of the move tells the result.
@@ -5673,6 +5679,7 @@ void CTestBot::ReadThreats()
 				}
 			}
 		}
+		RecordSeen();
 		// A dead AI leaves the list: its last health counts as damage.
 		std::map<std::string, float> mapNow;
 		for (size_t i = 0; i < m_Fight.aEnemies.size(); ++i) mapNow[m_Fight.aEnemies[i].sName] = m_Fight.aEnemies[i].fHealth;
