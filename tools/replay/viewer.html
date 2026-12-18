@@ -293,9 +293,8 @@ function draw() {
     drawn.push([x, y, o]);
   }
   if (state.layers.dmg) {
-    for (const e of D.events) {
-      if (e.k !== "dmg" || e.t > t) continue;
-      if (t - e.t > 1200) continue;
+    for (let i = lastBefore(damages, t, (e) => e.t); i >= 0 && t - damages[i].t <= 1200; i--) {
+      const e = damages[i];
       const a = 1 - (t - e.t) / 1200;
       ctx.strokeStyle = `rgba(255,70,70,${a})`; ctx.lineWidth = (e.vn === D.playerName ? 3 : 1.5) * dpr;
       ctx.beginPath(); ctx.moveTo(sx(e.ap[0]), sy(e.ap[2])); ctx.lineTo(sx(e.vp[0]), sy(e.vp[2])); ctx.stroke();
@@ -325,14 +324,29 @@ function updateClock(pl, seg) {
   const cmd = currentCommand(state.t);
   $("#clock").textContent = `${fmt(state.t)} / ${fmt(D.t1)}  ${seg.world}  bot gt ${pl?.gt ?? "-"}  hp ${pl?.hp ?? "-"}  energy ${pl?.en ?? "-"}  ${pl?.w ?? ""}${pl?.dead ? "  DEAD" : ""}${cmd ? "  | " + cmd.id + " " + cmd.x.slice(0, 60) : ""}`;
 }
-function currentCommand(t) {
-  let cur = null;
+// The commands as [start, end, start line], and the damage lines, sorted by time: a frame reads them by binary search.
+const commands = [], damages = [];
+if (D) {
+  const open = new Map();
   for (const e of D.events) {
-    if (e.t > t) break;
+    if (e.k === "dmg") damages.push(e);
     if (e.k !== "bot") continue;
-    if (e.ph === "start") cur = e; else if ((e.ph === "ok" || e.ph === "fail") && cur && cur.id === e.id) cur = null;
+    if (e.ph === "start") open.set(e.id, e);
+    else if ((e.ph === "ok" || e.ph === "fail") && open.has(e.id)) { commands.push([open.get(e.id).t, e.t, open.get(e.id)]); open.delete(e.id); }
   }
-  return cur;
+  for (const c of open.values()) commands.push([c.t, Infinity, c]);
+  commands.sort((a, b) => a[0] - b[0]);
+}
+function lastBefore(arr, t, key) {
+  let lo = 0, hi = arr.length - 1, i = -1;
+  while (lo <= hi) { const m = (lo + hi) >> 1; if (key(arr[m]) <= t) { i = m; lo = m + 1; } else hi = m - 1; }
+  return i;
+}
+function currentCommand(t) {
+  // A sub-command (a detour, a use of a refill) runs inside its command: the newest start that has not ended wins.
+  const last = lastBefore(commands, t, (c) => c[0]);
+  for (let i = last; i >= 0 && i > last - 500; i--) if (commands[i][1] >= t) return commands[i][2];
+  return null;
 }
 
 // The timeline: commands as bands, failures and deaths red, damage to the player pink, loads and retries orange.
