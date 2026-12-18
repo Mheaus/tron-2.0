@@ -72,16 +72,19 @@ namespace
 
 	// The hits of one damager on one victim with one damage type within this time make one line (a damage volume hits in each frame).
 	const unsigned kDamageMergeMs = 250;
+	// Damage between two objects that are not characters merges over a longer time (volumes on props in each frame).
+	const unsigned kWorldDamageMergeMs = 2000;
 
 	struct DamageSum
 	{
 		bool		bSeen;
+		unsigned	nMergeMs;
 		unsigned	nLast;		// the time of the last line
 		unsigned	nFirst;		// the time of the first merged hit
 		int			nCount;		// the merged hits that wait for their line
 		std::string	sHead;
 		float		fRaw, fFinal, fAbsorb, fHitPoints, fArmor;
-		DamageSum() : bSeen(false), nLast(0), nFirst(0), nCount(0), fRaw(0.0f), fFinal(0.0f), fAbsorb(0.0f), fHitPoints(0.0f), fArmor(0.0f) {}
+		DamageSum() : bSeen(false), nMergeMs(kDamageMergeMs), nLast(0), nFirst(0), nCount(0), fRaw(0.0f), fFinal(0.0f), fAbsorb(0.0f), fHitPoints(0.0f), fArmor(0.0f) {}
 	};
 
 	struct State
@@ -393,7 +396,7 @@ namespace
 		for (std::map<std::string, DamageSum>::iterator it = mapDamage.begin(); it != mapDamage.end();)
 		{
 			DamageSum& d = it->second;
-			if (d.nCount > 0 && (bAll || nNow - d.nFirst >= kDamageMergeMs))
+			if (d.nCount > 0 && (bAll || nNow - d.nFirst >= d.nMergeMs))
 			{
 				RunRecorder::Line(Format("{\"k\":\"dmg\",\"t\":%u,", d.nFirst) + d.sHead + Format(",\"raw\":%.1f,\"fin\":%.1f,\"abs\":%.1f,\"hp\":%.1f,\"ar\":%.1f,\"n\":%d}",
 					d.fRaw, d.fFinal, d.fAbsorb, d.fHitPoints, d.fArmor, d.nCount));
@@ -454,10 +457,11 @@ void RunRecorderServer::NoteDamage(HOBJECT hVictim, HOBJECT hDamager, int eType,
 	char szKey[64];
 	snprintf(szKey, sizeof(szKey), "%p %p %d", (void*)hVictim, (void*)hDamager, eType);
 	DamageSum& d = S().mapDamage[szKey];
+	if (!d.bSeen && !IsCharacter(hVictim) && !(hDamager && IsCharacter(hDamager))) d.nMergeMs = kWorldDamageMergeMs;
 	unsigned nNow = RunRecorder::Ms();
 	std::string sHead = Format("\"v\":%d,\"vn\":%s,\"vp\":%s,\"a\":%d,\"an\":%s,\"ap\":%s,\"ty\":%d,\"tn\":%s", IdOf(hVictim), Quote(NameOf(hVictim)).c_str(),
 		PosOf(hVictim).c_str(), IdOf(hDamager), Quote(NameOf(hDamager)).c_str(), PosOf(hDamager).c_str(), eType, Quote(TronDamageTypeName((DamageType)eType)).c_str());
-	if (d.nCount == 0 && (!d.bSeen || nNow - d.nLast >= kDamageMergeMs))
+	if (d.nCount == 0 && (!d.bSeen || nNow - d.nLast >= d.nMergeMs))
 	{
 		d.bSeen = true;
 		d.nLast = nNow;
