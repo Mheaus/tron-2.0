@@ -235,7 +235,8 @@ const pollGame = () => {
   for (const l of readGame()) gameLines.push(l);
 };
 // The world of the game, from the lines "Loaded world: <path>" of the game log (a load of a save also writes one).
-const readWorlds = tail(gameLog);
+// An attached run has no game log of its own: an old game.log in the out dir would give a wrong world.
+const readWorlds = opts.attach ? () => [] : tail(gameLog);
 let world = "";
 let worldUnknownSaid = false;
 function currentWorld() {
