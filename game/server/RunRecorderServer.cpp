@@ -128,6 +128,12 @@ namespace
 
 	bool IsKind(const Entry& e, const char* szKind) { return e.szKind && strcmp(e.szKind, szKind) == 0; }
 
+	// The kinds that the short pass updates. The full pass (each second) updates the others: triggers and props.
+	bool IsMoving(const Entry& e)
+	{
+		return IsKind(e, "player") || IsKind(e, "ai") || IsKind(e, "char") || IsKind(e, "proj") || IsKind(e, "door") || IsKind(e, "wm") || IsKind(e, "pickup");
+	}
+
 	// A name changes only for the kinds that a spawner can make again at the same handle.
 	bool CanRespawn(const Entry& e) { return IsKind(e, "ai") || IsKind(e, "char") || IsKind(e, "proj") || IsKind(e, "pickup"); }
 
@@ -329,6 +335,7 @@ namespace
 				Entry* pEntry = Track(hObj, nList == 0, bFull);
 				pEntry->nSeen = s.nPass;
 				if (!pEntry->szKind || IsKind(*pEntry, "node")) continue;
+				if (!bFull && !IsMoving(*pEntry)) continue;
 				std::string sFields = ReadFields(hObj, *pEntry, false);
 				if (!sFields.empty()) RunRecorder::Line(Format("{\"k\":\"u\",\"t\":%u,\"id\":%d", RunRecorder::Ms(), pEntry->nId) + sFields + "}");
 			}
