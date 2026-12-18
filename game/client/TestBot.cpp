@@ -360,6 +360,7 @@ CTestBot::CTestBot()
 	m_bGuardHold = false;
 	m_bBlockAll = false;
 	m_sGuardFriendGap.clear();
+	m_sGuardLeash.clear();
 	m_nGuardRequest = 0;
 	m_fGuardPoll = m_fGuardQuietUntil = -100.0f;
 	m_nGuardHealth = 0;
@@ -706,6 +707,10 @@ void CTestBot::UpdateGuard()
 	bool bWalk = v == "goto" || v == "enter" || v == "use" || v == "talk" || v == "download" || v == "explore";
 	// A guard fight starts the walk again: a take of items in an open window must end first.
 	if (v == "use" && m_Current.nStage == 7) bWalk = false;
+	// A press sends the activation at once: a guard fight then starts the walk again, and the object can be gone (a
+	// stabilizer bit of m10-04). The guard fight waits for the end of the press, but not for a long energy transfer.
+	const bool bPressing = (v == "use" || v == "talk" || v == "download")
+		&& (m_Current.nStage == 3 || (m_Current.nStage == 4 && !m_Current.bTransferSeen && Now() - m_Current.fStageTime < kTransferStart));
 	if (v == "explore" && m_Explore.bSub && m_ExploreSub.nStage == 7) bWalk = false;
 	// Without "guard on", the walks and the waits still react to a hit: the fight goes to the AI or the Finder that hurt the player.
 	if (!m_bGuard && v == "wait") bWalk = true;
@@ -772,9 +777,15 @@ void CTestBot::UpdateGuard()
 			m_fGuardQuietUntil = Now();
 		}
 		// A fall reports the player as the damager: no line of fire to leave.
-		if (!sDamager.empty() && mapEnemyDist.count(sDamager) && !UnarmedNearGoal() && StartReactRetreat(sDamager)) return;
+		if (!bPressing && !sDamager.empty() && mapEnemyDist.count(sDamager) && !UnarmedNearGoal() && StartReactRetreat(sDamager)) return;
 		if (bHurtOnly && (sDamager.empty() || !mapEnemyDist.count(sDamager))) sShooter.clear();
 		if (!sShooter.empty() && Now() >= m_fGuardQuietUntil && NoFightUnarmed(sShooter, sDamager)) sShooter.clear();
+		if (!sShooter.empty() && bPressing)
+		{
+			if (!m_Current.bGuardDeferred) Log(m_Current.sId, "info", "the press on " + m_Current.sTarget + " ends first, then the guard fight (" + sShooter + ")");
+			m_Current.bGuardDeferred = true;
+			sShooter.clear();
+		}
 		if (!sShooter.empty() && Now() >= m_fGuardQuietUntil && !OutrunStopsFight())
 		{
 			m_GuardCmd = Command();
@@ -788,7 +799,8 @@ void CTestBot::UpdateGuard()
 			if (m_bGuardNoRezzer) m_GuardCmd.aArgs.push_back("norezzer");
 			if (m_bGuardHold) { m_GuardCmd.aArgs.push_back("noretreat"); m_GuardCmd.aArgs.push_back("nocover"); }
 			if (!m_sGuardFriendGap.empty()) { m_GuardCmd.aArgs.push_back("friendgap"); m_GuardCmd.aArgs.push_back(m_sGuardFriendGap); }
-			m_GuardCmd.sLine = "fight " + m_GuardCmd.aArgs[0] + " nochase minhealth 10" + (m_bGuardNoRezzer ? " norezzer" : "") + (m_bGuardHold ? " noretreat nocover" : "") + (m_sGuardFriendGap.empty() ? "" : " friendgap " + m_sGuardFriendGap);
+			if (!m_sGuardLeash.empty()) { m_GuardCmd.aArgs.push_back("leash"); m_GuardCmd.aArgs.push_back(m_sGuardLeash); }
+			m_GuardCmd.sLine = "fight " + m_GuardCmd.aArgs[0] + " nochase minhealth 10" + (m_bGuardNoRezzer ? " norezzer" : "") + (m_bGuardHold ? " noretreat nocover" : "") + (m_sGuardFriendGap.empty() ? "" : " friendgap " + m_sGuardFriendGap) + (m_sGuardLeash.empty() ? "" : " leash " + m_sGuardLeash);
 			m_GuardCmd.fStart = Now();
 			m_GuardCmd.fTimeout = 120.0f;
 			m_GuardCmd.fStageTime = m_GuardCmd.fStart;
@@ -2836,7 +2848,10 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		m_bGuardHold = std::find(a.begin(), a.end(), std::string("hold")) != a.end();
 		std::vector<std::string>::const_iterator itGap = std::find(a.begin(), a.end(), std::string("friendgap"));
 		m_sGuardFriendGap = itGap != a.end() && itGap + 1 != a.end() ? *(itGap + 1) : std::string();
-		sResult = m_bGuard ? Format("guard on within %.0f%s%s", m_fGuardRadius, m_bGuardNoRezzer ? ", no rezzer" : "", m_bGuardHold ? ", hold" : "") : std::string("guard off");
+		std::vector<std::string>::const_iterator itLeash = std::find(a.begin(), a.end(), std::string("leash"));
+		m_sGuardLeash = itLeash != a.end() && itLeash + 1 != a.end() ? *(itLeash + 1) : std::string();
+		sResult = m_bGuard ? Format("guard on within %.0f%s%s%s", m_fGuardRadius, m_bGuardNoRezzer ? ", no rezzer" : "", m_bGuardHold ? ", hold" : "",
+			m_sGuardLeash.empty() ? "" : (", leash " + m_sGuardLeash).c_str()) : std::string("guard off");
 		return kOk;
 	}
 	if (v == "immune")
@@ -5341,7 +5356,7 @@ std::string CTestBot::DownloadCostText(const Command& cmd) const
 CTestBot::Command::Command()
 	: fStart(0.0f), fTimeout(0.0f), nStage(0), fStageTime(0.0f), nRequest(0), hTarget(LTNULL), hPress(LTNULL), vTarget(0.0f, 0.0f, 0.0f),
 	  vDims(0.0f, 0.0f, 0.0f), vAim(0.0f, 0.0f, 0.0f), vStand(0.0f, 0.0f, 0.0f), nTries(0), nPresses(0), bTarget(false), bStartupWait(false), fValue(0.0f),
-	  fReal(0.0), nValue(0), nChosenSlot(-1), nChooseAgain(0), nUseHealth(-1), nUseEnergy(-1), nUseLast(0), fRiseTime(0.0f), bTransferSeen(false), nMsgSeen(0),
+	  fReal(0.0), nValue(0), nChosenSlot(-1), nChooseAgain(0), nUseHealth(-1), nUseEnergy(-1), nUseLast(0), fRiseTime(0.0f), bTransferSeen(false), bGuardDeferred(false), nMsgSeen(0),
 	  nPose(-2), nApproach(0), fPoseBest(0.0f), fPoseBestTime(0.0f), nAimFlips(0), bAimOn(false), bLiveAim(false), nAimAgain(0),
 	  nAimStep(-1), nBitState(-1), nBitPresses(0),
 	  nPoseChecked(-1), nPoseCheckFrames(0), fPoseCheckMs(0.0), fPoseCheckMaxMs(0.0)
@@ -5512,10 +5527,11 @@ void CTestBot::ReadThreats()
 				t.vTorso = LTVector(0.0f, 0.0f, 0.0f);
 				t.nClip = -1;
 				t.bStuckBlock = false;
-				if (sscanf(sLine.c_str(), "E %127s %f %f %f %f %f %f %f %f %d %d %d %f %f %f %f %63s %d %d %f %f %f %f %f %d %d %d %63s %d %f %f %d %d", szName, &t.vPos.x, &t.vPos.y, &t.vPos.z,
+				t.fArmor = 0.0f;
+				if (sscanf(sLine.c_str(), "E %127s %f %f %f %f %f %f %f %f %d %d %d %f %f %f %f %63s %d %d %f %f %f %f %f %d %d %d %63s %d %f %f %d %d %f", szName, &t.vPos.x, &t.vPos.y, &t.vPos.z,
 					&vVel.x, &vVel.y, &vVel.z, &t.fHalfHeight, &t.fDist, &nLos, &nTargets, &nShoot, &t.fHealth, &t.fMaxHealth,
 					&t.fRangeMin, &t.fRangeMax, szWeapon, &t.nAIWeaponType, &t.nRangeStatus, &t.fThrownMin, &t.fThrownMax, &t.fMeleeMax, &t.fBurstMin, &t.fBurstMax,
-					&t.nDamage, &t.nAreaRadius, &t.nProjectileSpeed, szState, &nFireLocked, &t.vTorso.x, &t.vTorso.z, &t.nClip, &nDefending) < 28) continue;
+					&t.nDamage, &t.nAreaRadius, &t.nProjectileSpeed, szState, &nFireLocked, &t.vTorso.x, &t.vTorso.z, &t.nClip, &nDefending, &t.fArmor) < 28) continue;
 				t.bFireLocked = nFireLocked != 0;
 				t.bDefending = nDefending != 0;
 				t.sState = szState;
@@ -5876,6 +5892,8 @@ void CTestBot::ParseFinderFightOptions(const std::vector<std::string>& a)
 	m_Fight.bBlockMode = m_bBlockAll;
 	m_Fight.fRetreatFloor = 0.4f;
 	m_Fight.fFriendGap = 0.0f;
+	m_Fight.fLeash = kLeash;
+	m_Fight.bLeashSet = false;
 	for (size_t i = 0; i < a.size(); ++i)
 	{
 		if (Lower(a[i]) == "stillfinders") m_Fight.bStillFinders = true;
@@ -5884,6 +5902,11 @@ void CTestBot::ParseFinderFightOptions(const std::vector<std::string>& a)
 		if (Lower(a[i]) == "block") m_Fight.bBlockMode = true;
 		if (Lower(a[i]) == "retreat" && i + 1 < a.size()) m_Fight.fRetreatFloor = (float)atof(a[i + 1].c_str()) * 0.01f;
 		if (Lower(a[i]) == "friendgap" && i + 1 < a.size()) m_Fight.fFriendGap = (float)atof(a[i + 1].c_str());
+		if (Lower(a[i]) == "leash" && i + 1 < a.size())
+		{
+			m_Fight.fLeash = (float)atof(a[i + 1].c_str());
+			m_Fight.bLeashSet = true;
+		}
 		if (Lower(a[i]) == "peekreach" && i + 1 < a.size()) m_Fight.fPeekReach = (float)atof(a[i + 1].c_str());
 		if (Lower(a[i]) == "edge" && i + 1 < a.size()) m_Fight.fEdgeMargin = (float)atof(a[i + 1].c_str());
 		if (Lower(a[i]) == "untildown" && i + 1 < a.size()) m_Fight.sUntilDown = a[i + 1];
@@ -7161,7 +7184,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		LTVector vFwd(sinf(m_fYaw), 0.0f, cosf(m_fYaw));
 		if ((bSpread || FlatDist(vPos, vBestAim) < fKeepMin) && HasFloorAhead(LTVector(sinf(fBack), 0.0f, cosf(fBack))) && InLeash(LTVector(sinf(fBack), 0.0f, cosf(fBack)))) Hold(COMMAND_ID_REVERSE);
 		// A step moves the eye at the release: the bot stands still to throw at a Finder.
-		else if (FlatDist(vPos, vBestAim) > fKeepMax && HasFloorAhead(vFwd) && !bFinderTarget) Hold(COMMAND_ID_FORWARD);
+		else if (FlatDist(vPos, vBestAim) > fKeepMax && HasFloorAhead(vFwd) && !bFinderTarget && (!m_Fight.bLeashSet || InLeash(vFwd))) Hold(COMMAND_ID_FORWARD);
 		// The AIs strafe when a target aims at them (DodgeVector): the bot does the same against an enemy that can shoot it.
 		if (bDodging || bLineBlocked || (pBestThreat && pBestThreat->bCanShoot) || nShooters > 0)
 		{
@@ -7779,9 +7802,12 @@ CTestBot::Status CTestBot::UpdateDefend(Command& cmd, std::string& sResult)
 	return kRunning;
 }
 
-int CTestBot::ChooseHitscanWeapon(float fDist) const
+int CTestBot::ChooseHitscanWeapon(float fDist, float fArmor) const
 {
 	// A vector weapon (ammo type VECTOR, as LOL) makes no projectile: no disc stimulus starts the deflect of the AI.
+	// An armor plate takes its hit points off each shot that is not a disc (retail PowerArmor, OBJECT.LTO 0x1013b270), and
+	// the shot damage is the ammo damage times 0.8 to 1.2 (CWeapon::GetInstDamage). With fArmor, a weapon whose best shot
+	// does not pass the plate does not count: the Blaster (5) against the 20 of an IC_Shield plate.
 	int nBest = -1;
 	float fBest = 0.0f;
 	float fEnergy = (float)g_pPlayerStats->GetEnergy();
@@ -7793,6 +7819,7 @@ int CTestBot::ChooseHitscanWeapon(float fDist) const
 		const WEAPON* w = g_pWeaponMgr->GetWeapon(i);
 		const AMMO* pAmmo = w ? g_pWeaponMgr->GetAmmo(w->nDefaultAmmoId) : LTNULL;
 		if (!w || !pAmmo || pAmmo->eType != VECTOR || pAmmo->nInstDamage <= 0) continue;
+		if ((float)pAmmo->nInstDamage * 1.2f <= fArmor) continue;
 		if ((float)w->nRange < LTMAX(fDist, kFightDistance)) continue;
 		float fCost = ShotEnergy(i);
 		if (fCost <= 0.0f || fEnergy - fCost < m_fEnergyReserve) continue;
@@ -7823,7 +7850,7 @@ int CTestBot::ShieldFightWeapon(const std::string& sId, const ThreatInfo* pTarge
 	}
 	if (pTarget && IsShieldIC(*pTarget))
 	{
-		int nWeapon = ChooseHitscanWeapon(fDist);
+		int nWeapon = ShieldVectorWeapon(sId, fDist, pTarget->fArmor, pTarget->sName);
 		std::string sKey = "shield " + pTarget->sName + (nWeapon >= 0 ? " hitscan" : " none");
 		if (!m_Fight.mapLogged[sKey])
 		{
@@ -7839,7 +7866,7 @@ int CTestBot::ShieldFightWeapon(const std::string& sId, const ThreatInfo* pTarge
 	// A weapon change takes about 1.5 s with no block: while a shield IC or another IC of its group can still shoot the
 	// player, the vector weapon stays. The test takes the chosen vector weapon, not the weapon in the hand: during the change
 	// the hand still holds the disc.
-	int nVector = ShieldShooterNear(3000.0f) || ShooterNear(3000.0f) ? ChooseHitscanWeapon(fDist) : -1;
+	int nVector = ShieldShooterNear(3000.0f) || ShooterNear(3000.0f) ? ShieldVectorWeapon(sId, fDist, ShieldArmorNear(3000.0f), "") : -1;
 	if (nVector >= 0) return nVector;
 	// The disc comes back to the hand, its block stops the IC discs. The rule keeps the choice until the change is done:
 	// else the next frame the other weapon rules choose an energy weapon.
@@ -7858,6 +7885,36 @@ float CTestBot::ShieldTargetFactor(const ThreatInfo& t) const
 	// energy for a vector shot, a disc does nothing to it: the other ICs come first.
 	if (!IsShieldIC(t)) return 1.0f;
 	return ChooseHitscanWeapon(t.fDist) >= 0 ? 2.5f : 0.3f;
+}
+
+int CTestBot::ShieldVectorWeapon(const std::string& sId, float fDist, float fArmor, const std::string& sTarget)
+{
+	// A shot that does not pass a plate still takes the shot damage off the plate hit points, and the plate falls at 0:
+	// the Blaster wears an IC_Shield down (sandbox shield-ic.txt, 1 kill and 430 damage in 6 rounds of 60 s), and the disc
+	// does nothing against its block. With no vector weapon that passes the plates, the best other vector weapon fires.
+	int nPass = ChooseHitscanWeapon(fDist, fArmor);
+	int nAny = ChooseHitscanWeapon(fDist);
+	if (nAny < 0 || nAny == nPass) return nPass;
+	std::string sKey = "shield armor " + sTarget + " " + WeaponName(nAny) + (nPass >= 0 ? " pass" : " wear");
+	if (!m_Fight.mapLogged[sKey])
+	{
+		m_Fight.mapLogged[sKey] = true;
+		std::string sWho = sTarget.empty() ? std::string("the shield ICs near") : sTarget;
+		if (nPass >= 0) Log(sId, "info", Format("the armor plates of %s (%.0f hit points) stop each shot of %s: fire %s, it passes them", sWho.c_str(), fArmor, WeaponName(nAny).c_str(), WeaponName(nPass).c_str()));
+		else Log(sId, "info", Format("the armor plates of %s (%.0f hit points) stop each shot of %s, and no vector weapon passes them: fire it, each shot wears a plate", sWho.c_str(), fArmor, WeaponName(nAny).c_str()));
+	}
+	return nPass >= 0 ? nPass : nAny;
+}
+
+float CTestBot::ShieldArmorNear(float fRadius) const
+{
+	float fMost = 0.0f;
+	for (size_t i = 0; i < m_Fight.aEnemies.size(); ++i)
+	{
+		const ThreatInfo& e = m_Fight.aEnemies[i];
+		if (e.fDist <= fRadius && IsShieldIC(e)) fMost = LTMAX(fMost, e.fArmor);
+	}
+	return fMost;
 }
 
 bool CTestBot::ShieldShotHeld(const std::string& sId, const ThreatInfo* pTarget)
@@ -7916,7 +7973,7 @@ bool CTestBot::InLeash(const LTVector& vDir) const
 	LTVector vPadCheck = vPos + vDir * 96.0f;
 	if (TestBotNav::PadAt(vPadCheck.x, vPos.y - vDims.y, vPadCheck.z)) return false;
 	float fNext = FlatDist(vNext, m_Fight.vStart);
-	return fNext < kLeash || fNext < FlatDist(vPos, m_Fight.vStart);
+	return fNext < m_Fight.fLeash || fNext < FlatDist(vPos, m_Fight.vStart);
 }
 
 void CTestBot::HoldDirection(const LTVector& vDir)

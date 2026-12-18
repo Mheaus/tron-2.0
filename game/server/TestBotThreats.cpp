@@ -28,6 +28,8 @@
 #include "ServerUtilities.h"
 #include "SurfaceFunctions.h"
 #include "CharacterHitBox.h"
+#include "PowerArmor.h"
+#include "Attachments.h"
 #include <map>
 #include <set>
 #include <stdarg.h>
@@ -202,6 +204,25 @@ namespace
 	}
 }
 
+// The most hit points of the armor plates of the AI that are on (IC_Shield: the IC_L2_* plates, 20 each). A shot that
+// is not a disc loses these hit points on the plate of its hit node (PowerArmor::AbsorbProjectileDamage).
+static float ArmorHitPoints(CAI* pAI)
+{
+	CAttachments* pAttachments = pAI->GetAttachments();
+	if (!pAttachments) return 0.0f;
+	const int kMaxObjects = 32;
+	BaseClass* apObjects[kMaxObjects];
+	CAttachmentPosition* apPositions[kMaxObjects];
+	int cObjects = pAttachments->EnumerateObjects(apObjects, apPositions, kMaxObjects);
+	float fMost = 0.0f;
+	for (int i = 0; i < cObjects; ++i)
+	{
+		PowerArmor* pArmor = dynamic_cast<PowerArmor*>(apObjects[i]);
+		if (pArmor) fMost = LTMAX(fMost, pArmor->GetAbsorbHitPoints());
+	}
+	return fMost;
+}
+
 std::string TestBotThreats::Describe(CPlayerObj* pPlayer, float fRadius, const LTVector* pViewFrom)
 {
 	std::string s;
@@ -234,7 +255,7 @@ std::string TestBotThreats::Describe(CPlayerObj* pPlayer, float fRadius, const L
 		EnumAnimProp eAction = pAnim ? pAnim->GetCurrentProp(kAPG_WeaponAction) : kAP_None;
 		bool bFireLocked = pAnim && pAnim->IsLocked() && (eAction == kAP_Fire || eAction == kAP_FireSecondary);
 		LTVector vTorso = pAI->GetTorsoForward();
-		AppendF(s, "E %s %.0f %.0f %.0f %.0f %.0f %.0f %.0f %.0f %d %d %d %.0f %.0f %.0f %.0f %s %d %d %.0f %.0f %.0f %.2f %.2f %d %d %d %s %d %.3f %.3f %d %d\n", NameOf(pAI->m_hObject).c_str(),
+		AppendF(s, "E %s %.0f %.0f %.0f %.0f %.0f %.0f %.0f %.0f %d %d %d %.0f %.0f %.0f %.0f %s %d %d %.0f %.0f %.0f %.2f %.2f %d %d %d %s %d %.3f %.3f %d %d %.0f\n", NameOf(pAI->m_hObject).c_str(),
 			vPos.x, vPos.y, vPos.z, vVel.x, vVel.y, vVel.z, vDims.y, vPos.Dist(vPlayer),
 			ClearLine(aHostiles[i].vEye, vPlayer, pPlayer->m_hObject) ? 1 : 0, bTargetsPlayer ? 1 : 0, bCanShoot ? 1 : 0,
 			pAI->GetDestructible()->GetHitPoints(), pAI->GetDestructible()->GetMaxHitPoints(),
@@ -243,7 +264,7 @@ std::string TestBotThreats::Describe(CPlayerObj* pPlayer, float fRadius, const L
 			pBrain ? pBrain->fAttackMeleeRangeMax : 0.0f, pData ? pData->fAIMinBurstInterval : 0.0f, pData ? pData->fAIMaxBurstInterval : 0.0f,
 			pAmmo ? pAmmo->nInstDamage : 0, pAmmo ? pAmmo->nAreaDamageRadius : 0,
 			pAmmo && pAmmo->pProjectileFX ? pAmmo->pProjectileFX->nVelocity : 0, pAI->GetState() ? pAI->GetState()->GetName() : "-",
-			bFireLocked ? 1 : 0, vTorso.x, vTorso.z, pAI->GetPrimaryWeapon() ? pAI->GetPrimaryWeapon()->GetAmmoInClip() : -1, pAI->IsDefending() ? 1 : 0);
+			bFireLocked ? 1 : 0, vTorso.x, vTorso.z, pAI->GetPrimaryWeapon() ? pAI->GetPrimaryWeapon()->GetAmmoInClip() : -1, pAI->IsDefending() ? 1 : 0, ArmorHitPoints(pAI));
 	}
 
 	static HCLASS s_hProjectile = g_pLTServer->GetClass("CProjectile");

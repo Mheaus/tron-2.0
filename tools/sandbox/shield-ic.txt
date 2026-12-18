@@ -1,0 +1,36 @@
+# Shield IC duel: six rounds, one new IC_Shield in each, against the bot with the Disc and the Blaster. An IC_Shield
+# wears the IC_L2_* armor plates (20 hit points each): a Blaster shot (5) does not pass a plate, but it takes 5 off the
+# plate hit points. The riot shield blocks each disc. God mode keeps the player alive, and the energy is full before
+# each round. The measure is the result line of each fight: the damage dealt and the fight time; run it with
+# LT_DEBUG_DAMAGE=1 for the LTDMG lines. A round that ends with the IC alive removes it. Count the rounds that end with
+# "no enemy left".
+@world box box-arena.json
+@define shic CAIHuman ModelTemplate IC_Shield; Brain ICShield; GoalSet ICShieldGuard; RightHand ICShieldDisc
+give weapon Disc
+give weapon Blaster
+god on
+weapon Disc
+energy 400
+spawn shic at 0 0 900 yaw 180 name S1
+?fight 3000 timeout 60
+?remove S1
+energy 400
+spawn shic at 600 0 900 yaw 180 name S2
+?fight 3000 timeout 60
+?remove S2
+energy 400
+spawn shic at -600 0 900 yaw 180 name S3
+?fight 3000 timeout 60
+?remove S3
+energy 400
+spawn shic at 0 0 -900 yaw 0 name S4
+?fight 3000 timeout 60
+?remove S4
+energy 400
+spawn shic at 600 0 -900 yaw 0 name S5
+?fight 3000 timeout 60
+?remove S5
+energy 400
+spawn shic at -600 0 -900 yaw 0 name S6
+?fight 3000 timeout 60
+?remove S6

@@ -62,7 +62,9 @@ class PowerArmor : public Prop
 			HOBJECT hCharacter, ModelSkeleton eModelSkeleton, ModelNode eModelNode);
 		static void HandleProjectileImpact(CProjectile* pProjectile, CAttachments* pAttachments,
 			HOBJECT hCharacter, ModelSkeleton eModelSkeleton, ModelNode eModelNode);
-		
+
+		// The hit points that a shot loses on this armor, or 0 if the armor is not on.
+		float GetAbsorbHitPoints() const { return m_eState == kPA_On ? m_fHitPoints : 0.0f; }
 
 	protected:
 		// Protected members
