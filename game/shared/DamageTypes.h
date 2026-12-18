@@ -51,6 +51,8 @@ const DamageType DT_PLAYERONLY = (DamageType)60;
 // The retail type of a Tron damage name that DamageTypesEnum.h does not have
 // ("DISC", "PLAYERONLY"...), or DT_INVALID.
 DamageType TronDamageTypeFromName(const char* pDTName);
+// The name of a damage type, with the retail names of the Tron types, or "INVALID".
+const char* TronDamageTypeName(DamageType eType);
 
 static const char* pDTNames[kNumDamageTypes] =
 {
