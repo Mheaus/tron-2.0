@@ -1,5 +1,6 @@
 #include "Stdafx.h"
 #include "TestBot.h"
+#include "RunRecorder.h"
 #include "CharacterFX.h"
 #include "PlayerStats.h"
 #include <stdarg.h>
@@ -150,6 +151,8 @@ void CTestBot::NoteTargetChoice(const std::string& sId, const ThreatInfo* pBest)
 	if (pBest->fHealth > 0.0f && pBest->fHealth <= kQuickHealth) sWhy += TargetFormat("; health %.0f, a quick kill", pBest->fHealth);
 	Log(sId, "info", TargetFormat("target %s -> %s at %.0f, health %.0f: ", m_Choice.sName.empty() ? "-" : m_Choice.sName.c_str(), pBest->sName.c_str(),
 		pBest->fDist, pBest->fHealth) + sWhy);
+	RecordDecision(sId, "target", RunRecorder::Format(",\"from\":%s,\"to\":%s,\"dist\":%.0f,\"hp\":%.0f,\"why\":%s", RunRecorder::Quote(m_Choice.sName).c_str(),
+		RunRecorder::Quote(pBest->sName).c_str(), pBest->fDist, pBest->fHealth, RunRecorder::Quote(sWhy).c_str()));
 	m_Choice.sName = pBest->sName;
 	m_Choice.fSince = fNow;
 	m_Choice.fHealth = pBest->fHealth;
