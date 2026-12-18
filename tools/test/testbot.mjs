@@ -310,7 +310,7 @@ if (scenario) {
   if (!r || r[1] !== "ok") failed = true;
 }
 // The bot settings live in the bot process, not in a save: a checkpoint keeps the settings of its line, and a retry sets them again.
-const settingKinds = ["timescale", "speed", "climb", "guard", "notes", "react", "immune", "alarms", "cinematics", "outrun", "aura", "reserve", "noitem", "noweapon", "hogbudget"];
+const settingKinds = ["timescale", "speed", "climb", "guard", "notes", "react", "immune", "alarms", "cinematics", "outrun", "aura", "reserve", "noitem", "noweapon", "hogbudget", "loot", "hogpeek"];
 let settings = new Map();
 function keepSetting(line) {
   const w = line.split(" ");
