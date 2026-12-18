@@ -29,7 +29,6 @@ export function buildRun(lines, bad = 0) {
       seg = { i: run.segments.length, world: o.n.replace(/\\/g, "/").replace(/^.*\//, "").toLowerCase(), path: o.n, t0: o.t, t1: o.t, same: !!o.same, map: null, ids: new Map() };
       run.segments.push(seg);
     }
-    if (seg) seg.t1 = Math.max(seg.t1, o.t);
     if (o.k === "clk") run.clocks.push([o.t, o.rg, o.gt]);
     if (SERVER.has(o.k) && seg) o.seg = seg.i;
     else o.seg = segAt(run, o.t);
@@ -51,11 +50,11 @@ export function buildRun(lines, bad = 0) {
     }
     if (EVENT.has(o.k)) run.events.push(o);
   }
-  // A new segment ends the objects of the segment before.
-  for (const ob of run.objects.values()) if (ob.t1 === null) ob.t1 = run.segments[ob.seg].t1;
-  for (let i = 0; i + 1 < run.segments.length; i++) run.segments[i].t1 = run.segments[i + 1].t0;
   run.t0 = lines.length ? Math.min(0, lines[0].t) : 0;
   run.t1 = lines.length ? lines[lines.length - 1].t : 0;
+  // A segment lasts to the next world line, the last one to the end of the run. Its end ends its objects.
+  run.segments.forEach((s, i) => (s.t1 = i + 1 < run.segments.length ? run.segments[i + 1].t0 : run.t1));
+  for (const ob of run.objects.values()) if (ob.t1 === null) ob.t1 = run.segments[ob.seg].t1;
   run.playerName = findPlayer(run);
   return run;
 }
