@@ -5512,10 +5512,11 @@ void CTestBot::ReadThreats()
 				t.vTorso = LTVector(0.0f, 0.0f, 0.0f);
 				t.nClip = -1;
 				t.bStuckBlock = false;
-				if (sscanf(sLine.c_str(), "E %127s %f %f %f %f %f %f %f %f %d %d %d %f %f %f %f %63s %d %d %f %f %f %f %f %d %d %d %63s %d %f %f %d %d", szName, &t.vPos.x, &t.vPos.y, &t.vPos.z,
+				t.fArmor = 0.0f;
+				if (sscanf(sLine.c_str(), "E %127s %f %f %f %f %f %f %f %f %d %d %d %f %f %f %f %63s %d %d %f %f %f %f %f %d %d %d %63s %d %f %f %d %d %f", szName, &t.vPos.x, &t.vPos.y, &t.vPos.z,
 					&vVel.x, &vVel.y, &vVel.z, &t.fHalfHeight, &t.fDist, &nLos, &nTargets, &nShoot, &t.fHealth, &t.fMaxHealth,
 					&t.fRangeMin, &t.fRangeMax, szWeapon, &t.nAIWeaponType, &t.nRangeStatus, &t.fThrownMin, &t.fThrownMax, &t.fMeleeMax, &t.fBurstMin, &t.fBurstMax,
-					&t.nDamage, &t.nAreaRadius, &t.nProjectileSpeed, szState, &nFireLocked, &t.vTorso.x, &t.vTorso.z, &t.nClip, &nDefending) < 28) continue;
+					&t.nDamage, &t.nAreaRadius, &t.nProjectileSpeed, szState, &nFireLocked, &t.vTorso.x, &t.vTorso.z, &t.nClip, &nDefending, &t.fArmor) < 28) continue;
 				t.bFireLocked = nFireLocked != 0;
 				t.bDefending = nDefending != 0;
 				t.sState = szState;
@@ -7779,9 +7780,12 @@ CTestBot::Status CTestBot::UpdateDefend(Command& cmd, std::string& sResult)
 	return kRunning;
 }
 
-int CTestBot::ChooseHitscanWeapon(float fDist) const
+int CTestBot::ChooseHitscanWeapon(float fDist, float fArmor) const
 {
 	// A vector weapon (ammo type VECTOR, as LOL) makes no projectile: no disc stimulus starts the deflect of the AI.
+	// An armor plate takes its hit points off each shot that is not a disc (retail PowerArmor, OBJECT.LTO 0x1013b270), and
+	// the shot damage is the ammo damage times 0.8 to 1.2 (CWeapon::GetInstDamage). With fArmor, a weapon whose best shot
+	// does not pass the plate does not count: the Blaster (5) against the 20 of an IC_Shield plate.
 	int nBest = -1;
 	float fBest = 0.0f;
 	float fEnergy = (float)g_pPlayerStats->GetEnergy();
@@ -7793,6 +7797,7 @@ int CTestBot::ChooseHitscanWeapon(float fDist) const
 		const WEAPON* w = g_pWeaponMgr->GetWeapon(i);
 		const AMMO* pAmmo = w ? g_pWeaponMgr->GetAmmo(w->nDefaultAmmoId) : LTNULL;
 		if (!w || !pAmmo || pAmmo->eType != VECTOR || pAmmo->nInstDamage <= 0) continue;
+		if ((float)pAmmo->nInstDamage * 1.2f <= fArmor) continue;
 		if ((float)w->nRange < LTMAX(fDist, kFightDistance)) continue;
 		float fCost = ShotEnergy(i);
 		if (fCost <= 0.0f || fEnergy - fCost < m_fEnergyReserve) continue;
@@ -7823,7 +7828,7 @@ int CTestBot::ShieldFightWeapon(const std::string& sId, const ThreatInfo* pTarge
 	}
 	if (pTarget && IsShieldIC(*pTarget))
 	{
-		int nWeapon = ChooseHitscanWeapon(fDist);
+		int nWeapon = ShieldVectorWeapon(sId, fDist, pTarget->fArmor, pTarget->sName);
 		std::string sKey = "shield " + pTarget->sName + (nWeapon >= 0 ? " hitscan" : " none");
 		if (!m_Fight.mapLogged[sKey])
 		{
@@ -7839,7 +7844,7 @@ int CTestBot::ShieldFightWeapon(const std::string& sId, const ThreatInfo* pTarge
 	// A weapon change takes about 1.5 s with no block: while a shield IC or another IC of its group can still shoot the
 	// player, the vector weapon stays. The test takes the chosen vector weapon, not the weapon in the hand: during the change
 	// the hand still holds the disc.
-	int nVector = ShieldShooterNear(3000.0f) || ShooterNear(3000.0f) ? ChooseHitscanWeapon(fDist) : -1;
+	int nVector = ShieldShooterNear(3000.0f) || ShooterNear(3000.0f) ? ShieldVectorWeapon(sId, fDist, ShieldArmorNear(3000.0f), "") : -1;
 	if (nVector >= 0) return nVector;
 	// The disc comes back to the hand, its block stops the IC discs. The rule keeps the choice until the change is done:
 	// else the next frame the other weapon rules choose an energy weapon.
@@ -7858,6 +7863,36 @@ float CTestBot::ShieldTargetFactor(const ThreatInfo& t) const
 	// energy for a vector shot, a disc does nothing to it: the other ICs come first.
 	if (!IsShieldIC(t)) return 1.0f;
 	return ChooseHitscanWeapon(t.fDist) >= 0 ? 2.5f : 0.3f;
+}
+
+int CTestBot::ShieldVectorWeapon(const std::string& sId, float fDist, float fArmor, const std::string& sTarget)
+{
+	// A shot that does not pass a plate still takes the shot damage off the plate hit points, and the plate falls at 0:
+	// the Blaster wears an IC_Shield down (sandbox shield-ic.txt, 1 kill and 430 damage in 6 rounds of 60 s), and the disc
+	// does nothing against its block. With no vector weapon that passes the plates, the best other vector weapon fires.
+	int nPass = ChooseHitscanWeapon(fDist, fArmor);
+	int nAny = ChooseHitscanWeapon(fDist);
+	if (nAny < 0 || nAny == nPass) return nPass;
+	std::string sKey = "shield armor " + sTarget + " " + WeaponName(nAny) + (nPass >= 0 ? " pass" : " wear");
+	if (!m_Fight.mapLogged[sKey])
+	{
+		m_Fight.mapLogged[sKey] = true;
+		std::string sWho = sTarget.empty() ? std::string("the shield ICs near") : sTarget;
+		if (nPass >= 0) Log(sId, "info", Format("the armor plates of %s (%.0f hit points) stop each shot of %s: fire %s, it passes them", sWho.c_str(), fArmor, WeaponName(nAny).c_str(), WeaponName(nPass).c_str()));
+		else Log(sId, "info", Format("the armor plates of %s (%.0f hit points) stop each shot of %s, and no vector weapon passes them: fire it, each shot wears a plate", sWho.c_str(), fArmor, WeaponName(nAny).c_str()));
+	}
+	return nPass >= 0 ? nPass : nAny;
+}
+
+float CTestBot::ShieldArmorNear(float fRadius) const
+{
+	float fMost = 0.0f;
+	for (size_t i = 0; i < m_Fight.aEnemies.size(); ++i)
+	{
+		const ThreatInfo& e = m_Fight.aEnemies[i];
+		if (e.fDist <= fRadius && IsShieldIC(e)) fMost = LTMAX(fMost, e.fArmor);
+	}
+	return fMost;
 }
 
 bool CTestBot::ShieldShotHeld(const std::string& sId, const ThreatInfo* pTarget)

@@ -227,6 +227,7 @@ class CTestBot
 			int			nClip;
 			bool		bDefending;
 			bool		bStuckBlock;	// see mapStuckBlock
+			float		fArmor;		// the most hit points of the armor plates that are on (0: none); a shot that is not a disc loses them
 		};
 		struct Projectile
 		{
@@ -795,7 +796,9 @@ class CTestBot
 		bool	PowerBlockKeepsDisc(const std::string& sId, const ThreatInfo* pTarget);
 		void	PowerBlockAim(const std::string& sId);
 		std::string	PowerBlockCounts() const;
-		int		ChooseHitscanWeapon(float fDist) const;
+		int		ChooseHitscanWeapon(float fDist, float fArmor = 0.0f) const;
+		float	ShieldArmorNear(float fRadius) const;
+		int		ShieldVectorWeapon(const std::string& sId, float fDist, float fArmor, const std::string& sTarget);
 		int		ShieldFightWeapon(const std::string& sId, const ThreatInfo* pTarget, float fDist, int nInHand);
 		bool	ShieldShooterNear(float fRadius) const;
 		bool	ShooterNear(float fRadius) const;
