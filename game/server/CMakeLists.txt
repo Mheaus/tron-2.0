@@ -171,6 +171,7 @@ add_library(${PROJECT_NAME} SHARED
     base/Controller.cpp
     base/CoopMissionMgr.cpp
     ../shared/CRC32.cpp
+    ../shared/RunRecorder.cpp
     ../shared/DamageTypes.cpp
     base/DeathMatchMissionMgr.cpp
     base/DeathScene.cpp
@@ -392,6 +393,7 @@ add_library(${PROJECT_NAME} SHARED
     TestBotServer.cpp
     TestBotAIPath.cpp
     TestBotThreats.cpp
+    RunRecorderServer.cpp
     TestBotSandbox.cpp)
 
 set_target_properties(${PROJECT_NAME}
