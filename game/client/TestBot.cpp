@@ -706,6 +706,10 @@ void CTestBot::UpdateGuard()
 	bool bWalk = v == "goto" || v == "enter" || v == "use" || v == "talk" || v == "download" || v == "explore";
 	// A guard fight starts the walk again: a take of items in an open window must end first.
 	if (v == "use" && m_Current.nStage == 7) bWalk = false;
+	// A press sends the activation at once: a guard fight then starts the walk again, and the object can be gone (a
+	// stabilizer bit of m10-04). The guard fight waits for the end of the press, but not for a long energy transfer.
+	const bool bPressing = (v == "use" || v == "talk" || v == "download")
+		&& (m_Current.nStage == 3 || (m_Current.nStage == 4 && !m_Current.bTransferSeen && Now() - m_Current.fStageTime < kTransferStart));
 	if (v == "explore" && m_Explore.bSub && m_ExploreSub.nStage == 7) bWalk = false;
 	// Without "guard on", the walks and the waits still react to a hit: the fight goes to the AI or the Finder that hurt the player.
 	if (!m_bGuard && v == "wait") bWalk = true;
@@ -772,9 +776,15 @@ void CTestBot::UpdateGuard()
 			m_fGuardQuietUntil = Now();
 		}
 		// A fall reports the player as the damager: no line of fire to leave.
-		if (!sDamager.empty() && mapEnemyDist.count(sDamager) && !UnarmedNearGoal() && StartReactRetreat(sDamager)) return;
+		if (!bPressing && !sDamager.empty() && mapEnemyDist.count(sDamager) && !UnarmedNearGoal() && StartReactRetreat(sDamager)) return;
 		if (bHurtOnly && (sDamager.empty() || !mapEnemyDist.count(sDamager))) sShooter.clear();
 		if (!sShooter.empty() && Now() >= m_fGuardQuietUntil && NoFightUnarmed(sShooter, sDamager)) sShooter.clear();
+		if (!sShooter.empty() && bPressing)
+		{
+			if (!m_Current.bGuardDeferred) Log(m_Current.sId, "info", "the press on " + m_Current.sTarget + " ends first, then the guard fight (" + sShooter + ")");
+			m_Current.bGuardDeferred = true;
+			sShooter.clear();
+		}
 		if (!sShooter.empty() && Now() >= m_fGuardQuietUntil && !OutrunStopsFight())
 		{
 			m_GuardCmd = Command();
@@ -5341,7 +5351,7 @@ std::string CTestBot::DownloadCostText(const Command& cmd) const
 CTestBot::Command::Command()
 	: fStart(0.0f), fTimeout(0.0f), nStage(0), fStageTime(0.0f), nRequest(0), hTarget(LTNULL), hPress(LTNULL), vTarget(0.0f, 0.0f, 0.0f),
 	  vDims(0.0f, 0.0f, 0.0f), vAim(0.0f, 0.0f, 0.0f), vStand(0.0f, 0.0f, 0.0f), nTries(0), nPresses(0), bTarget(false), bStartupWait(false), fValue(0.0f),
-	  fReal(0.0), nValue(0), nChosenSlot(-1), nChooseAgain(0), nUseHealth(-1), nUseEnergy(-1), nUseLast(0), fRiseTime(0.0f), bTransferSeen(false), nMsgSeen(0),
+	  fReal(0.0), nValue(0), nChosenSlot(-1), nChooseAgain(0), nUseHealth(-1), nUseEnergy(-1), nUseLast(0), fRiseTime(0.0f), bTransferSeen(false), bGuardDeferred(false), nMsgSeen(0),
 	  nPose(-2), nApproach(0), fPoseBest(0.0f), fPoseBestTime(0.0f), nAimFlips(0), bAimOn(false), bLiveAim(false), nAimAgain(0),
 	  nAimStep(-1), nBitState(-1), nBitPresses(0),
 	  nPoseChecked(-1), nPoseCheckFrames(0), fPoseCheckMs(0.0), fPoseCheckMaxMs(0.0)

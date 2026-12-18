@@ -160,6 +160,7 @@ class CTestBot
 			int			nUseLast;	// use: the health plus the energy at the last frame
 			float		fRiseTime;	// use: the last rise of the health or the energy
 			bool		bTransferSeen;	// use: an energy transfer started after the press
+			bool		bGuardDeferred;	// use: the log tells that a guard fight waits for the end of the press
 			std::string	sValue;
 			size_t		nMsgSeen;
 			std::vector<float>	aClauseTimes;	// wait-for enemy: the last time that each clause was true
