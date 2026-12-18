@@ -17,6 +17,8 @@
 #include "AINodeMgr.h"
 #include "PlayerObj.h"
 #include "CharacterMgr.h"
+#include "AIBrain.h"
+#include "AITarget.h"
 
 
 DEFINE_AI_FACTORY_CLASS_SPECIFIC(Goal, CAIGoalAttackFromRandomVantage, kGoal_AttackFromRandomVantage);
@@ -93,4 +95,35 @@ void CAIGoalAttackFromRandomVantage::HandleStateAttackFromVantage()
 AINode* CAIGoalAttackFromRandomVantage::FindNearestAttractorNode(EnumAINodeType eNodeType, const LTVector& vPos, LTFLOAT fDistSqr)
 {
 	return g_pAINodeMgr->FindRandomNodeFromThreat( m_pAI, eNodeType, vPos, m_hStimulusSource );
+}
+
+// ----------------------------------------------------------------------- //
+//
+//	ROUTINE:	CAIGoalAttackFromRandomVantage::UpdateGoal
+//
+//	PURPOSE:	Select the weapon for the target distance, then update.
+//
+// ----------------------------------------------------------------------- //
+
+void CAIGoalAttackFromRandomVantage::UpdateGoal()
+{
+	// Retail Tron (OBJECT.LTO 0x102120c0): within the brain AttackMeleeRange max,
+	// the AI uses its melee weapon. Out of it, the AI uses its ranged weapon.
+	if( m_pAI->HasTarget() )
+	{
+		LTVector vTargetPos;
+		g_pLTServer->GetObjectPos( m_pAI->GetTarget()->GetObject(), &vTargetPos );
+		LTFLOAT fDist = m_pAI->GetPosition().Dist( vTargetPos );
+
+		EnumAIWeaponType eWeaponType = ( fDist <= m_pAI->GetBrain()->GetAttackMeleeRangeMax() ) ? kAIWeap_Melee : kAIWeap_Ranged;
+		if( m_pAI->GetCurrentWeaponType() != eWeaponType )
+		{
+			if( m_pAI->SetCurrentWeapon( eWeaponType ) )
+			{
+				AITRACE( AIShowStates, ( m_pAI->m_hObject, "Target at %.0f: weapon type %d", fDist, (int)eWeaponType ) );
+			}
+		}
+	}
+
+	super::UpdateGoal();
 }
