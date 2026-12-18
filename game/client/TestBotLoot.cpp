@@ -15,6 +15,7 @@
 namespace
 {
 	const float kLootReach		= 900.0f;	// the flat distance to a core dump
+	const float kLootItemReach	= 400.0f;	// the flat distance to a core dump that gives only items: a long detour moves the timing of the script
 	const float kLootFloor		= 100.0f;	// the height from the feet: another floor needs a long way
 	const float kLootEnemyKeep	= 1500.0f;	// no live enemy this near the player or the core dump
 	const float kLootSpeed		= 120.0f;	// the walk speed for the time to the core dump (speed walk is about 137)
@@ -113,6 +114,8 @@ bool CTestBot::LootPick(const std::string& sId, const std::string& sThreats, std
 			sSkip = LootFormat("it gives health %.0f and energy %.0f at the arrival, the player lacks %.0f and %.0f, and no item that the player lacks", fHealthThen, fEnergyThen, fLackHealth, fLackEnergy);
 		}
 		else if (fFlat > kLootReach) sSkip = LootFormat("%.0f away (more than %.0f)", fFlat, kLootReach);
+		else if (fGainHealth < kLootMinGain && fGainEnergy < kLootMinGain && fFlat > kLootItemReach)
+			sSkip = LootFormat("it gives only items, %.0f away (more than %.0f)", fFlat, kLootItemReach);
 		else if (fabsf(d.vPos.y - fFeet) > kLootFloor + 60.0f) sSkip = LootFormat("on another floor (%.0f from the feet)", d.vPos.y - fFeet);
 		else if (d.fLeft >= 0.0f && d.fLeft < fTime + 2.0f) sSkip = LootFormat("it goes away in %.0f s, the walk takes about %.0f s", d.fLeft, fTime);
 		else if (!sFinder.empty()) sSkip = "the Finder " + sFinder + " sees the player";
