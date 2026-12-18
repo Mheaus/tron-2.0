@@ -70,8 +70,23 @@ namespace
 		unsigned	nSeen;		// the number of the last pass that found the object
 	};
 
+	// The hits of one damager on one victim with one damage type within this time make one line (a damage volume hits in each frame).
+	const unsigned kDamageMergeMs = 250;
+
+	struct DamageSum
+	{
+		bool		bSeen;
+		unsigned	nLast;		// the time of the last line
+		unsigned	nFirst;		// the time of the first merged hit
+		int			nCount;		// the merged hits that wait for their line
+		std::string	sHead;
+		float		fRaw, fFinal, fAbsorb, fHitPoints, fArmor;
+		DamageSum() : bSeen(false), nLast(0), nFirst(0), nCount(0), fRaw(0.0f), fFinal(0.0f), fAbsorb(0.0f), fHitPoints(0.0f), fArmor(0.0f) {}
+	};
+
 	struct State
 	{
+		std::map<std::string, DamageSum>	mapDamage;
 		std::unordered_map<HOBJECT, Entry>	mapObjects;
 		int			nNextId;
 		bool		bWorldPending;
@@ -370,11 +385,31 @@ namespace
 		if (hObj) g_pLTServer->GetObjectPos(hObj, &v);
 		return Format("[%d,%d,%d]", (int)floorf(v.x + 0.5f), (int)floorf(v.y + 0.5f), (int)floorf(v.z + 0.5f));
 	}
+
+	void FlushDamage(bool bAll)
+	{
+		unsigned nNow = RunRecorder::Ms();
+		std::map<std::string, DamageSum>& mapDamage = S().mapDamage;
+		for (std::map<std::string, DamageSum>::iterator it = mapDamage.begin(); it != mapDamage.end();)
+		{
+			DamageSum& d = it->second;
+			if (d.nCount > 0 && (bAll || nNow - d.nFirst >= kDamageMergeMs))
+			{
+				RunRecorder::Line(Format("{\"k\":\"dmg\",\"t\":%u,", d.nFirst) + d.sHead + Format(",\"raw\":%.1f,\"fin\":%.1f,\"abs\":%.1f,\"hp\":%.1f,\"ar\":%.1f,\"n\":%d}",
+					d.fRaw, d.fFinal, d.fAbsorb, d.fHitPoints, d.fArmor, d.nCount));
+				d.nCount = 0;
+				d.nLast = nNow;
+			}
+			if (d.nCount == 0 && (bAll || nNow - d.nLast > 5000)) it = mapDamage.erase(it);
+			else ++it;
+		}
+	}
 }
 
 void RunRecorderServer::OnPreStartWorld()
 {
 	if (!RunRecorder::On()) return;
+	FlushDamage(true);
 	State& s = S();
 	s.mapObjects.clear();
 	s.bWorldPending = true;
@@ -387,6 +422,7 @@ void RunRecorderServer::Update(float fElapsed)
 	s.fRunGame += fElapsed;
 	CPlayerObj* pPlayer = Player();
 	const char* szWorld = g_pGameServerShell ? g_pGameServerShell->GetCurLevel() : LTNULL;
+	FlushDamage(false);
 	if (!pPlayer || !szWorld || !szWorld[0]) return;
 	if (s.bWorldPending || s.sWorld != szWorld || s.hPlayer != pPlayer->m_hObject)
 	{
@@ -414,10 +450,32 @@ void RunRecorderServer::Update(float fElapsed)
 
 void RunRecorderServer::NoteDamage(HOBJECT hVictim, HOBJECT hDamager, int eType, float fRaw, float fFinal, float fAbsorb, float fHitPoints, float fArmor)
 {
-	if (!RunRecorder::On()) return;
-	RunRecorder::Line(Format("{\"k\":\"dmg\",\"t\":%u,\"v\":%d,\"vn\":%s,\"vp\":%s,\"a\":%d,\"an\":%s,\"ap\":%s,\"ty\":%d,\"tn\":%s,\"raw\":%.1f,\"fin\":%.1f,\"abs\":%.1f,\"hp\":%.1f,\"ar\":%.1f}",
-		RunRecorder::Ms(), IdOf(hVictim), Quote(NameOf(hVictim)).c_str(), PosOf(hVictim).c_str(), IdOf(hDamager), Quote(NameOf(hDamager)).c_str(),
-		PosOf(hDamager).c_str(), eType, Quote(TronDamageTypeName((DamageType)eType)).c_str(), fRaw, fFinal, fAbsorb, fHitPoints, fArmor));
+	if (!RunRecorder::On() || (fRaw <= 0.0f && fFinal <= 0.0f)) return;
+	char szKey[64];
+	snprintf(szKey, sizeof(szKey), "%p %p %d", (void*)hVictim, (void*)hDamager, eType);
+	DamageSum& d = S().mapDamage[szKey];
+	unsigned nNow = RunRecorder::Ms();
+	std::string sHead = Format("\"v\":%d,\"vn\":%s,\"vp\":%s,\"a\":%d,\"an\":%s,\"ap\":%s,\"ty\":%d,\"tn\":%s", IdOf(hVictim), Quote(NameOf(hVictim)).c_str(),
+		PosOf(hVictim).c_str(), IdOf(hDamager), Quote(NameOf(hDamager)).c_str(), PosOf(hDamager).c_str(), eType, Quote(TronDamageTypeName((DamageType)eType)).c_str());
+	if (d.nCount == 0 && (!d.bSeen || nNow - d.nLast >= kDamageMergeMs))
+	{
+		d.bSeen = true;
+		d.nLast = nNow;
+		RunRecorder::Line(Format("{\"k\":\"dmg\",\"t\":%u,", nNow) + sHead + Format(",\"raw\":%.1f,\"fin\":%.1f,\"abs\":%.1f,\"hp\":%.1f,\"ar\":%.1f}", fRaw, fFinal, fAbsorb, fHitPoints, fArmor));
+		return;
+	}
+	if (d.nCount == 0)
+	{
+		d.nFirst = nNow;
+		d.sHead = sHead;
+		d.fHitPoints = fHitPoints;
+		d.fArmor = fArmor;
+		d.fRaw = d.fFinal = d.fAbsorb = 0.0f;
+	}
+	d.nCount++;
+	d.fRaw += fRaw;
+	d.fFinal += fFinal;
+	d.fAbsorb += fAbsorb;
 }
 
 void RunRecorderServer::NoteDeath(HOBJECT hCharacter)
