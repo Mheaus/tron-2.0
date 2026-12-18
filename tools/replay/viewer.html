@@ -372,7 +372,7 @@ function evText(e) {
   switch (e.k) {
     case "bot": return `${e.id} ${e.ph} ${e.x}`;
     case "dec": { const { k, t, gt, id, d, ...f } = e; return `${id} ${d}: ${Object.entries(f).map(([a, b]) => `${a} ${b}`).join(", ")}`; }
-    case "dmg": return `${e.vn} <- ${e.an} ${e.tn} ${e.fin} (hp ${Math.round(e.hp)})`;
+    case "dmg": return `${e.vn} <- ${e.an} ${e.tn} ${e.fin}${e.n ? ` in ${e.n} hits` : ""} (hp ${Math.round(e.hp)})`;
     case "death": return `DEATH ${e.n} by ${e.by} ${e.ty}`;
     case "world": return `WORLD ${e.n}${e.same ? " (load)" : ""}`;
     case "msg": return `${e.from || "-"} -> ${e.to}: ${e.m}`;

@@ -69,7 +69,7 @@ function eventText(o) {
   switch (o.k) {
     case "bot": return `${o.id} ${o.ph} ${o.x}`;
     case "dec": { const { k, t, gt, id, d, seg, _n, ...f } = o; return `${id} DECISION ${d} ${JSON.stringify(f)}`; }
-    case "dmg": return `DAMAGE ${o.vn} <- ${o.an} ${P(o.ap)} ${o.tn} ${o.fin} (raw ${o.raw}, hp ${o.hp} before)${o.vp && o.ap ? ` at ${Math.round(dist2(o.vp, o.ap))}` : ""}`;
+    case "dmg": return `DAMAGE ${o.vn} <- ${o.an} ${P(o.ap)} ${o.tn} ${o.fin}${o.n ? ` in ${o.n} hits` : ""} (raw ${o.raw}, hp ${o.hp} before)${o.vp && o.ap ? ` at ${Math.round(dist2(o.vp, o.ap))}` : ""}`;
     case "death": return `DEATH ${o.n} at ${P(o.p)} by ${o.by} ${o.ty}`;
     case "world": return `WORLD ${o.n}${o.same ? " (again: a load)" : ""}`;
     case "msg": return `msg ${o.from || "-"} -> ${o.to}: ${o.m}`;
@@ -173,7 +173,7 @@ switch (query) {
       total += o.fin;
       const src = run.segments[o.seg]?.ids.get(o.a);
       const s = src ? stateAt(src, o.t) : null;
-      out(o.t, `${o.vn} ${P(o.vp)} <- ${o.an} ${P(o.ap)} at ${Math.round(dist2(o.vp, o.ap))}: ${o.tn} ${o.fin.toFixed(1)} (raw ${o.raw}, hp ${o.hp} -> ${(o.hp - o.fin).toFixed(0)})${s?.st ? ` | ${o.an} state ${s.st} goal ${s.g} weapon ${s.w}` : ""} | ${commandAt(run, o.t)?.id ?? "-"}`);
+      out(o.t, `${o.vn} ${P(o.vp)} <- ${o.an} ${P(o.ap)} at ${Math.round(dist2(o.vp, o.ap))}: ${o.tn} ${o.fin.toFixed(1)}${o.n ? ` in ${o.n} hits` : ""} (raw ${o.raw}, hp ${o.hp} -> ${(o.hp - o.fin).toFixed(0)})${s?.st ? ` | ${o.an} state ${s.st} goal ${s.g} weapon ${s.w}` : ""} | ${commandAt(run, o.t)?.id ?? "-"}`);
     }
     console.log(`total ${total.toFixed(0)}`);
     break;
