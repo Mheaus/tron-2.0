@@ -649,3 +649,8 @@ uint8 CoreDump::GetPSetItems() const
 	}
 	return nSets;
 }
+
+float CoreDump::GetTimeLeft() const
+{
+	return m_fTetrasEndTime - g_pLTServer->GetTime();
+}
