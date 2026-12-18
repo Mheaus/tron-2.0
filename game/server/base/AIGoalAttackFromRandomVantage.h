@@ -27,6 +27,8 @@ class CAIGoalAttackFromRandomVantage : public CAIGoalAttackFromVantage
 
 		virtual AINode* FindNearestAttractorNode(EnumAINodeType eNodeType, const LTVector& vPos, LTFLOAT fDistSqr);
 
+		virtual void UpdateGoal();
+
 	protected:
 
 		// State Handling.

@@ -96,6 +96,7 @@ class CAIBrain : public CAIClassAbstract
 		LTFLOAT GetAttackPoseCrouchChance() const { return m_pBrain->fAttackPoseCrouchChance; }
 		LTFLOAT GetAttackPoseCrouchTime() const { return m_pBrain->fAttackPoseCrouchTime; }
 		LTFLOAT GetAttackSoundTimeMin() const { return m_pBrain->fAttackSoundTimeMin; }
+		LTFLOAT GetAttackMeleeRangeMax() const { return m_pBrain->fAttackMeleeRangeMax; }
 		LTBOOL  AttacksWhileMoving() const { return m_pBrain->bAttackWhileMoving; }
 
 		LTFLOAT	GetAttackFromCoverCoverTime() const;
