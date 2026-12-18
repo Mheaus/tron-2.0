@@ -532,6 +532,8 @@ one time window (`--seg`, `--from`, `--to`).
 - The URL hash keeps the view (`#t=10.4&sel=Seeker&scale=0.3&follow=0&cx=-11700&cz=-14200&band=0&on=nodes&tab=detail`),
   so a link, or a headless browser, opens the same moment.
 
+Tests of the reader: `node --test tools/replay/rec.test.mjs`.
+
 
 ## Power block
 
