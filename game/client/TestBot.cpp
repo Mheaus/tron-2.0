@@ -360,6 +360,7 @@ CTestBot::CTestBot()
 	m_bGuardHold = false;
 	m_bBlockAll = false;
 	m_sGuardFriendGap.clear();
+	m_sGuardLeash.clear();
 	m_nGuardRequest = 0;
 	m_fGuardPoll = m_fGuardQuietUntil = -100.0f;
 	m_nGuardHealth = 0;
@@ -798,7 +799,8 @@ void CTestBot::UpdateGuard()
 			if (m_bGuardNoRezzer) m_GuardCmd.aArgs.push_back("norezzer");
 			if (m_bGuardHold) { m_GuardCmd.aArgs.push_back("noretreat"); m_GuardCmd.aArgs.push_back("nocover"); }
 			if (!m_sGuardFriendGap.empty()) { m_GuardCmd.aArgs.push_back("friendgap"); m_GuardCmd.aArgs.push_back(m_sGuardFriendGap); }
-			m_GuardCmd.sLine = "fight " + m_GuardCmd.aArgs[0] + " nochase minhealth 10" + (m_bGuardNoRezzer ? " norezzer" : "") + (m_bGuardHold ? " noretreat nocover" : "") + (m_sGuardFriendGap.empty() ? "" : " friendgap " + m_sGuardFriendGap);
+			if (!m_sGuardLeash.empty()) { m_GuardCmd.aArgs.push_back("leash"); m_GuardCmd.aArgs.push_back(m_sGuardLeash); }
+			m_GuardCmd.sLine = "fight " + m_GuardCmd.aArgs[0] + " nochase minhealth 10" + (m_bGuardNoRezzer ? " norezzer" : "") + (m_bGuardHold ? " noretreat nocover" : "") + (m_sGuardFriendGap.empty() ? "" : " friendgap " + m_sGuardFriendGap) + (m_sGuardLeash.empty() ? "" : " leash " + m_sGuardLeash);
 			m_GuardCmd.fStart = Now();
 			m_GuardCmd.fTimeout = 120.0f;
 			m_GuardCmd.fStageTime = m_GuardCmd.fStart;
@@ -2846,7 +2848,10 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		m_bGuardHold = std::find(a.begin(), a.end(), std::string("hold")) != a.end();
 		std::vector<std::string>::const_iterator itGap = std::find(a.begin(), a.end(), std::string("friendgap"));
 		m_sGuardFriendGap = itGap != a.end() && itGap + 1 != a.end() ? *(itGap + 1) : std::string();
-		sResult = m_bGuard ? Format("guard on within %.0f%s%s", m_fGuardRadius, m_bGuardNoRezzer ? ", no rezzer" : "", m_bGuardHold ? ", hold" : "") : std::string("guard off");
+		std::vector<std::string>::const_iterator itLeash = std::find(a.begin(), a.end(), std::string("leash"));
+		m_sGuardLeash = itLeash != a.end() && itLeash + 1 != a.end() ? *(itLeash + 1) : std::string();
+		sResult = m_bGuard ? Format("guard on within %.0f%s%s%s", m_fGuardRadius, m_bGuardNoRezzer ? ", no rezzer" : "", m_bGuardHold ? ", hold" : "",
+			m_sGuardLeash.empty() ? "" : (", leash " + m_sGuardLeash).c_str()) : std::string("guard off");
 		return kOk;
 	}
 	if (v == "immune")
@@ -5887,6 +5892,8 @@ void CTestBot::ParseFinderFightOptions(const std::vector<std::string>& a)
 	m_Fight.bBlockMode = m_bBlockAll;
 	m_Fight.fRetreatFloor = 0.4f;
 	m_Fight.fFriendGap = 0.0f;
+	m_Fight.fLeash = kLeash;
+	m_Fight.bLeashSet = false;
 	for (size_t i = 0; i < a.size(); ++i)
 	{
 		if (Lower(a[i]) == "stillfinders") m_Fight.bStillFinders = true;
@@ -5895,6 +5902,11 @@ void CTestBot::ParseFinderFightOptions(const std::vector<std::string>& a)
 		if (Lower(a[i]) == "block") m_Fight.bBlockMode = true;
 		if (Lower(a[i]) == "retreat" && i + 1 < a.size()) m_Fight.fRetreatFloor = (float)atof(a[i + 1].c_str()) * 0.01f;
 		if (Lower(a[i]) == "friendgap" && i + 1 < a.size()) m_Fight.fFriendGap = (float)atof(a[i + 1].c_str());
+		if (Lower(a[i]) == "leash" && i + 1 < a.size())
+		{
+			m_Fight.fLeash = (float)atof(a[i + 1].c_str());
+			m_Fight.bLeashSet = true;
+		}
 		if (Lower(a[i]) == "peekreach" && i + 1 < a.size()) m_Fight.fPeekReach = (float)atof(a[i + 1].c_str());
 		if (Lower(a[i]) == "edge" && i + 1 < a.size()) m_Fight.fEdgeMargin = (float)atof(a[i + 1].c_str());
 		if (Lower(a[i]) == "untildown" && i + 1 < a.size()) m_Fight.sUntilDown = a[i + 1];
@@ -7172,7 +7184,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		LTVector vFwd(sinf(m_fYaw), 0.0f, cosf(m_fYaw));
 		if ((bSpread || FlatDist(vPos, vBestAim) < fKeepMin) && HasFloorAhead(LTVector(sinf(fBack), 0.0f, cosf(fBack))) && InLeash(LTVector(sinf(fBack), 0.0f, cosf(fBack)))) Hold(COMMAND_ID_REVERSE);
 		// A step moves the eye at the release: the bot stands still to throw at a Finder.
-		else if (FlatDist(vPos, vBestAim) > fKeepMax && HasFloorAhead(vFwd) && !bFinderTarget) Hold(COMMAND_ID_FORWARD);
+		else if (FlatDist(vPos, vBestAim) > fKeepMax && HasFloorAhead(vFwd) && !bFinderTarget && (!m_Fight.bLeashSet || InLeash(vFwd))) Hold(COMMAND_ID_FORWARD);
 		// The AIs strafe when a target aims at them (DodgeVector): the bot does the same against an enemy that can shoot it.
 		if (bDodging || bLineBlocked || (pBestThreat && pBestThreat->bCanShoot) || nShooters > 0)
 		{
@@ -7961,7 +7973,7 @@ bool CTestBot::InLeash(const LTVector& vDir) const
 	LTVector vPadCheck = vPos + vDir * 96.0f;
 	if (TestBotNav::PadAt(vPadCheck.x, vPos.y - vDims.y, vPadCheck.z)) return false;
 	float fNext = FlatDist(vNext, m_Fight.vStart);
-	return fNext < kLeash || fNext < FlatDist(vPos, m_Fight.vStart);
+	return fNext < m_Fight.fLeash || fNext < FlatDist(vPos, m_Fight.vStart);
 }
 
 void CTestBot::HoldDirection(const LTVector& vDir)

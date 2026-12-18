@@ -343,6 +343,8 @@ class CTestBot
 			bool		bNoCover;		// fight nocover: no walk to a cover node (m05-02: the cover walks jump gaps and fall)
 			float		fRetreatFloor = 0.4f;	// fight retreat <percent>: the low health share is at least this
 			float		fFriendGap;		// fight friendgap <units>: the friend margin of a shot, 0 for the defaults
+			float		fLeash = 500.0f;	// fight leash <units>: the moves of the fight stay this near its start
+			bool		bLeashSet = false;	// fight leash <units>: the steps to the target also stay in the leash
 			LTVector	vCover;
 			bool		bBlockNow;
 			LTVector	vBlockAt;	// the projectile that the block faces
@@ -839,6 +841,7 @@ class CTestBot
 		bool		m_bImmuneWait;	// immune wait (the default): a fire at a character that cannot take damage now waits
 		bool		m_bReact;		// a hit on a walk or a wait starts a fight against the damager, also without "guard on"
 		float		m_fGuardRadius;
+		std::string	m_sGuardLeash;	// "guard on <radius> leash <units>": the leash of the guard fights (m10-04: a strafe into a trench corner)
 		std::string	m_sGuardFriendGap;	// "guard on <radius> friendgap <units>": the friend margin of the guard fights (m10-02: mp02 near the first fight)
 		bool		m_bBlockAll;	// "block on": every fight (fight, guard, react) takes the power block mode
 		bool		m_bGuardHold;	// "guard on <radius> hold": the guard fights take noretreat and nocover
