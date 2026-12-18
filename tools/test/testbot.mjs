@@ -14,6 +14,7 @@
 //   --keep             keep the game running at the end
 //   --record           record the run for tools/replay (LT_RECORD=<out>/run.rec); the driver adds its own lines
 //   --cmd-timeout <s>  the real-time limit of one command (default 900): a frozen game does not hang the driver
+//   --retry-cap <n>    the most retries from checkpoints in one world (default 12); after it, the run fails
 //   --exe <cmd>        the command that starts the game (default ./Lithtech)
 //   --docker <arch>    run the Linux build (arm64 or amd64) in its Docker image (docs/linux.md).
 //                      The logs must be in the repository (default: <build dir>/bot-<script name>).
@@ -36,12 +37,14 @@
 //   end                                  ends the script here, for example "$1 end" after the level changed
 //   retryskip <label>...                 after the k-th load of the last checkpoint, goes on after "label <k-th name>"
 //                                        (the list repeats); on the first pass it does nothing: each retry does other work
+//   retrycap <n>                         from here, the most retries from checkpoints in one world (see --retry-cap)
 // Each bot command gets the id s<line number>. The script stops at the first failure.
 import { spawn, spawnSync } from "node:child_process";
 import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isScenario, prepareScenario } from "../world/scenario.mjs";
+import { CheckpointStack, DEFAULT_RETRY_CAP, worldName } from "./checkpoints.mjs";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const opts = { timescale: "1", exe: "./Lithtech" };
@@ -231,6 +234,22 @@ const gameLines = [];
 const pollGame = () => {
   for (const l of readGame()) gameLines.push(l);
 };
+// The world of the game, from the lines "Loaded world: <path>" of the game log (a load of a save also writes one).
+// An attached run has no game log of its own: an old game.log in the out dir would give a wrong world.
+const readWorlds = opts.attach ? () => [] : tail(gameLog);
+let world = "";
+let worldUnknownSaid = false;
+function currentWorld() {
+  for (const l of readWorlds()) {
+    const m = l.match(/Loaded world: (\S+)/);
+    if (m) world = worldName(m[1]);
+  }
+  if (!world && !worldUnknownSaid) {
+    worldUnknownSaid = true;
+    say("no \"Loaded world\" line in the game log: the checkpoints count in the world \"unknown\"");
+  }
+  return world || "unknown";
+}
 
 // With LT_GL_DUMP, a copy of the frame dump 0.5 s after the post-load screen starts to wait for a key: <out>/postload-<n>.png.
 let postloadShots = 0;
@@ -321,9 +340,14 @@ function keepSetting(line) {
   settings.delete(key);
   settings.set(key, line);
 }
-// Checkpoints form a stack: when the tries of the last one are used up, or its load gives no live player, the one before it takes over.
-let checkpoints = [];
-let retries = 0;
+// Checkpoints form a stack: when the loads of the last one are used up, or its load gives no live player, the one before it takes over.
+const retryCap = Number(opts["retry-cap"] ?? DEFAULT_RETRY_CAP);
+if (!(retryCap >= 0)) {
+  console.error("--retry-cap needs a number");
+  process.exit(2);
+}
+const checkpoints = new CheckpointStack({ retryCap });
+let capped = "";
 for (let n = 0; n < lines.length; n++) {
   if (!failed && deadSince && Date.now() - deadSince > 20000) {
     say(`[${((Date.now() - start) / 1000).toFixed(1)}] the player is dead or the mission failed, for 20 s with no load`);
@@ -331,14 +355,16 @@ for (let n = 0; n < lines.length; n++) {
   }
   if (failed) {
     deadSince = 0;
-    while (checkpoints.length && checkpoints[checkpoints.length - 1].tries <= 0) checkpoints.pop();
-    const cp = checkpoints[checkpoints.length - 1];
-    if (!cp || exited) break;
-    cp.tries--;
-    cp.loads++;
-    retries++;
+    if (exited) break;
+    const next = checkpoints.next();
+    const tt = ((Date.now() - start) / 1000).toFixed(1);
+    for (const l of next.lines) say(`[${tt}] ${l}`);
+    capped = next.capped;
+    const cp = next.cp;
+    if (!cp) break;
+    const retries = checkpoints.retries;
     failed = false;
-    say(`[${((Date.now() - start) / 1000).toFixed(1)}] retry ${retries}: load checkpoint ${cp.slot} of line ${cp.line + 1}, ${cp.tries} tries left there`);
+    say(`[${tt}] retry ${retries}: load checkpoint ${cp.slot} of line ${cp.line + 1}, ${checkpoints.describe(cp)}`);
     const r = await runBot(`r${retries}l`, `load ${cp.slot}`);
     if (!r) break;
     // The settings of the failed play must not run in the wait for play: a guard or react fight there killed
@@ -355,7 +381,7 @@ for (let n = 0; n < lines.length; n++) {
     }
     if (!p || p[1] !== "ok") {
       say(`[${((Date.now() - start) / 1000).toFixed(1)}] checkpoint ${cp.slot} gives no live player: the checkpoint before it takes over`);
-      cp.tries = 0;
+      for (const l of checkpoints.noPlayer(cp)) say(`[${((Date.now() - start) / 1000).toFixed(1)}] ${l}`);
       failed = true;
       n--;
       continue;
@@ -403,7 +429,7 @@ for (let n = 0; n < lines.length; n++) {
   }
   if (/^label \S+$/.test(line)) continue;
   if (line === "checkpoint off") {
-    checkpoints = [];
+    checkpoints.off();
     say(`[${t}] checkpoint off`);
     continue;
   }
@@ -423,12 +449,17 @@ for (let n = 0; n < lines.length; n++) {
       failed = true;
       continue;
     }
-    checkpoints = checkpoints.filter((c) => c.slot !== m[1]);
-    checkpoints.push({ slot: m[1], line: n, tries: Number(m[2] ?? 3), loads: 0, settings: new Map(settings) });
+    // A dropped slot still saves: the in-script "load <slot>" lines read the file.
+    for (const l of checkpoints.saved({ slot: m[1], world: currentWorld(), line: n, tries: Number(m[2] ?? 3), settings })) say(`[${t}] ${l}`);
+    continue;
+  }
+  if ((m = line.match(/^retrycap (\d+)$/))) {
+    checkpoints.retryCap = Number(m[1]);
+    say(`[${t}] retrycap ${m[1]}`);
     continue;
   }
   if ((m = line.match(/^retryskip (.+)$/))) {
-    const cp = checkpoints[checkpoints.length - 1];
+    const cp = checkpoints.top();
     if (!cp || !cp.loads) {
       say(`[${t}] ${line} -> first pass: no skip`);
       continue;
@@ -588,5 +619,7 @@ if (crash >= 0) {
   for (const l of gameText.slice(crash, crash + 16)) say(`game: ${l}`);
 }
 for (const l of gameText.filter((l) => /^LTOWNER .*gone/.test(l))) say(`game: ${l}`);
-say((failed ? "RESULT fail" : "RESULT ok") + (retries ? ` (${retries} retries from checkpoints)` : ""));
+const retries = checkpoints.retries;
+const notes = [retries ? `${retries} retries from checkpoints` : "", capped ? `retry cap of ${capped}` : ""].filter(Boolean).join(", ");
+say((failed ? "RESULT fail" : "RESULT ok") + (notes ? ` (${notes})` : ""));
 process.exit(failed ? 1 : 0);
