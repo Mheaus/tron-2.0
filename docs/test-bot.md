@@ -89,6 +89,7 @@ node tools/test/testbot.mjs --rundir /tmp/run --world m01-01 --out /tmp/out scri
 ```
 
 A script with a header of `@` lines is a sandbox scenario: the driver builds or derives its world first (`docs/sandbox.md`). `--attach <command file>` drives a game that runs already, `--rez <folder>` mounts one more resource tree (a sandbox world of `tools/world`, with `--world worlds/sandbox/box`), `--timescale <n>` speeds the game up, and
+`--record` writes a run recording to `<out>/run.rec` (see [Run recorder and replay](#run-recorder-and-replay)), and
 `--docker arm64|amd64` runs the Linux build in its Docker image (`platform/linux/tron-bot.sh`; the logs go
 to `<build dir>/bot-<script name>`). To start from a save, use `load` without `--world`: it waits for the main menu, or start a world first. On Linux with
 lavapipe (about 15 fps), use TimeScale 1: at 2, a lift ride can drop the player. With `LT_GL_DUMP` set, the driver copies the frame dump 0.5 s after each post-load screen starts to wait for a key to `<out>/postload-<n>.png`. The script also takes the driver lines `wait-for log <regex>`,
@@ -444,6 +445,92 @@ stalls. A fight walk to an enemy (a chase, the walk to a shooter for a line of f
 3 s; a fight without chase (a guard fight) ends (m02-02: 32 s of new walks in each frame, 59 from an IC). A fight that deals
 no damage for 5 s while an enemy can shoot the player logs `fight stall <n>: ...` the same
 way, with the armed test: the strafes and dodges move the player, so the position test does not see it.
+
+### Run recorder and replay
+
+A run recording keeps all that happens in a test run, so that an agent can judge the moves and the decisions of the
+bot after the run: where it went, what it saw, why it chose what it did, where it failed. Use it before you write a
+new ad hoc log parser.
+
+- **Switch:** `LT_RECORD=<file>` turns the recorder on. It is off by default; then each hook costs one test of a static
+  bool. `testbot.mjs --record` sets it to `<out>/run.rec` and adds the driver lines (retries, checkpoint loads, grabs,
+  the result). `LT_RECORD_HZ=<n>` sets the sample rate of the objects and the player (default 10, in game time).
+  The client part needs the bot (`LT_TESTBOT`); the server part records without it.
+- **Cost:** m01-01-full11 at TS 1 on the Mac: about 2 KB a second (860 KB for 7 minutes, about 45 MB for 6 hours).
+  See the run-replay report for the frame rate with the recorder on and off.
+- **It only observes.** The server reads the objects (no ray, no random number, no change); the client writes what the
+  bot already decided.
+
+**Format.** One JSON object per line (NDJSON), append-only. The client and the server module each write whole lines
+with one `write` on an `O_APPEND` file, each 250 ms; a crash loses at most that. The reader sorts the lines by `t` and
+skips a line that is not valid JSON (a cut last line; with `--docker` the host and the container append through a
+bind mount, so a line of the driver can break). Every line has `k` (its kind) and `t` (milliseconds of a steady clock
+since the first line; the same clock for both modules). The `world` line starts a **segment**: each world entry and
+each save load. Object ids count again from 1 in each segment.
+
+| `k` | Writer | Content |
+|---|---|---|
+| `hdr` | first module | `wall` (wall clock of `t` 0, ms), `build`, `hz`, `pid` |
+| `world` | server | `n` world, `same` (1: the same world again, a load), `rg` |
+| `map` | server | `vols`: the AI volumes `[name, x0, z0, x1, z1, y0, y1, enabled]`; `links`: neighbour pairs of volume indexes |
+| `clk` | server | `rg` game milliseconds of the run (over all worlds and loads), `gt` server game time; each 0.5 game s |
+| `sp` | server | an object appears: `id`, `kd` kind, `c` class, `n` name, `d` half dims, and the fields of `u`; AI: `tpl` template, `al` alignment to the player (`bad`, `good`, `neutral`), `mhp`; node: `nt` node type; projectile: `fr` firer, `w` weapon, `v` velocity; `on: 0` inactive |
+| `u` | server | the fields that changed: `p` position (integers, a step of 4 or more), `y` yaw (degrees, 0 = +z), `hp`, `ar` armor, `st` AI state, `g` current goal, `tg` target, `tv` sight of the target (1 eye, 2 weapon line), `w` weapon, `vis`, `sol`, `gv` what a pickup gives `[health, energy]` (-1: no end) |
+| `rm` | server | the object is gone (a full scan each second; a projectile at the next sample) |
+| `dmg` | server | `vn` victim, `an` damager (and their ids `v`, `a`), `vp`, `ap` positions, `ty`/`tn` damage type and name, `raw`, `fin` after armor and gear, `abs`, `hp` and `ar` of the victim before |
+| `death` | server | `n`, `p`, `by` last damager, `ty` its damage type |
+| `hit` | server | a projectile `id` hits `o` at `p` |
+| `msg` | server | a level message: `from` sender, `own` owner (the trigger), `to` targets, `m` text |
+| `pl` | client | player, changed fields: `p` (the feet, not the centre: the server `u` of the player has the centre), `y`, `pi` pitch, `hp`/`mhp`, `en`/`men`, `w`, `gnd`, `dead`, `world`; `gt` bot time |
+| `in` | client | the commands that the bot holds: `fwd`, `back`, `use`, `duck`, `jump`, `run`, `fire`, `sl`/`sr` strafe, `ll`/`lr` lean, `block`, `c<n>` |
+| `subs` | client | the subroutines in memory, `"<name> <build> <state>"`, on change |
+| `bot` | client | each bot log line: `id`, `ph` (`start`, `ok`, `fail`, `info`), `x` text, `gt` (the time of `bot.cmd.log`) |
+| `path` | client | each planned path: `id`, `mode` (`volumes`, `grid`, `straight`), `from`, `goal`, `r`, `pts` `[x, y, z, kind, link]` (kind `m` walk, `u` jump up, `d` drop, `o` gap, `l` ladder, `r` door, `j` added: a jump), `excl` excluded links, `note` (planner, volumes, fallbacks) |
+| `dec` | client | a decision: `d` = `target` (`from`, `to`, `dist`, `hp`, `why`), `weapon` (`from`, `to`, `en`), `replan` (`p`, `plan`, `why`) |
+| `see` | client | the enemies of a threat answer of the server: `[name, distance (steps of 50), line of sight, targets the player, can shoot, health]`, on change |
+| `drv` | driver | `w` wall clock, `x` the transcript line |
+
+Object kinds (`kd`): `player`, `ai`, `char` (a character that is not an AI), `proj`, `pickup` (core dumps, patch
+routines, build notes, other pickups), `node` (AI nodes), `door` (doors, switches, active world models), `trigger`
+(triggers, volume brushes, energy zones), `prop` (props, Finders, rezzers, bins, I/O nodes, bits), `wm` (other world
+models). Lights, sounds and other helpers are not recorded.
+
+**CLI for agents** (`tools/replay/replay.mjs <run.rec> <query>`; the header of the file has all options). Times are
+game seconds of the run (`T+` in the output), or `gt:<s>` (the time of `bot.cmd.log`; `gt:<s>@<segment>` after a load),
+or a command id (its start), or `+<s>` for the end of a range.
+
+```sh
+R=/tmp/out/run.rec; Q="node tools/replay/replay.mjs $R"
+$Q summary                         # segments, failed commands, deaths, damage to the player by source, retries
+$Q fails --after-load              # the first failure after each load, with the player and the AIs near it
+$Q deaths                          # each death with its last hits and the hostile AIs near it
+$Q dmg --by noname                 # each damage to the player: source, its position, its state, the command
+$Q at s23 --radius 1500            # all objects at the start of command s23, nearest first
+$Q seen Seeker --from 0 --to 30    # when the AI attacked, idled, saw the player, and where it was
+$Q obj noname11507 --every 2       # the history of an object
+$Q path s23 +20                    # the walked path, the planned paths, replans and decisions
+$Q near -11840 -13760 400          # the objects (and the player) that came within 400 of a point
+$Q events --from 8 --to 12         # the timeline; --kind msg,drv for level messages and driver lines
+```
+
+**Viewer.** `node tools/replay/replay-build.mjs <run.rec> [--out run.html] [--seg i,j] [--from t --to t]` writes one
+HTML file (viewer, data, map) that opens from disk with no server and no network. The floors and walls come from
+`tools/world/ltworld-map.mjs` on the level file of the player's data: the HTML file holds retail data, so keep it out
+of the repository. A sandbox world has no map: the viewer draws the AI volumes. For a long run, build one segment or
+one time window (`--seg`, `--from`, `--to`).
+
+- Map from above (north up): AI volumes, floors and walls, AI nodes, triggers, doors and world models, props, pickups,
+  AIs (colour by alignment, facing, health bar, the track of the last 5 s, the goal in the label), projectiles, the
+  walked path, the last planned path (jumps, drops and doors marked), damage lines, the sight line of an AI that sees
+  the player. Each layer has a check box; `height ±` hides what is far above or below the player (floors over floors).
+- Timeline: health of the player; red marks for failures and deaths, orange for retries, blue for world changes.
+  Click or drag to seek; `[` and `]` (or the buttons) jump to the failure before and after; space plays; the speed list
+  goes from 0.25x to 64x.
+- Events: failures, decisions, damage to characters, commands; bot info, paths and level messages on demand; a regex
+  search. A click seeks to the event.
+- A click on an object shows its state now and the list of its changes, damage and death; a click on a row seeks.
+- The URL hash keeps the view (`#t=10.4&sel=Seeker&scale=0.3&follow=0&cx=-11700&cz=-14200&band=0&on=nodes&tab=detail`),
+  so a link, or a headless browser, opens the same moment.
 
 
 ## Power block
