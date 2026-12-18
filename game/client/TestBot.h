@@ -879,6 +879,30 @@ class CTestBot
 		// guard on <radius> dumps (TestBotDumpDetour.cpp).
 		bool	StartDumpDetour();
 		void	UpdateDumpDetour();
+		// loot on|off (TestBotLoot.cpp).
+		Status	LootCommand(const std::vector<std::string>& a, std::string& sResult);
+		bool	LootPick(const std::string& sId, const std::string& sThreats, std::string& sName, LTVector& vDump, std::string& sWhy);
+		bool	StartLoot(int nMode, float fPausedSince, const std::string& sFightResult);
+		void	UpdateLootWalk();
+		void	StartLootUse(const std::string& sName, const LTVector& vDump, const std::string& sWhy, const std::string& sWhen);
+		Status	UpdateLootDetour(std::string& sResult);
+		Status	EndLoot(std::string& sResult);
+		void	StopLoot(const std::string& sWhy);
+		bool		m_bLoot = true;
+		bool		m_bLootDetour = false;
+		bool		m_bLootUse = false;	// the detour uses a core dump (else it waits for the threats of the server)
+		bool		m_bLootFinish = false;	// a guard fight stopped the loot after a fight command: that command ends
+		int			m_nLootMode = 0;	// 1: a walk goes on after the loot; 2: a fight command ends after it
+		float		m_fLootPaused = 0.0f;
+		float		m_fLootPoll = -100.0f;
+		uint32		m_nLootRequest = 0;
+		uint32		m_nLootWalkRequest = 0;
+		int			m_nLootTaken = 0;
+		int			m_nLootHealth = 0, m_nLootEnergy = 0;
+		std::string	m_sLootFightResult;
+		Command		m_LootCmd;
+		std::set<std::string>	m_setLootTried;	// world/name: the core dumps that a loot detour took or tried
+		std::set<std::string>	m_setLootLogged;
 		void	EndAlarmDetour();
 		Status	SetAlarms(const std::vector<std::string>& aArgs, std::string& sResult);
 		void	LogAlarm(const std::string& sRezzer, const std::string& sState, const std::string& sText);

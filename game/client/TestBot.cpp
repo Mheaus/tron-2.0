@@ -465,6 +465,7 @@ void CTestBot::Update()
 		UpdateSafeSpot();
 		if (!m_bReactRetreat) UpdateGuard();
 		if (!m_bGuardFight && !m_bAlarmDetour && !m_bReactRetreat && !OutrunStopsFight()) UpdateNotes();
+		if (!m_bGuardFight && !m_bAlarmDetour && !m_bReactRetreat && !m_bNoteDetour && !m_bDumpDetour && !m_bEnergyDetour && !OutrunStopsFight()) UpdateLootWalk();
 		UpdateAlarms();
 		UpdateEnergyKeep();
 		UpdateHurtLog();
@@ -519,9 +520,14 @@ void CTestBot::Update()
 					eStatus = kOk;
 					sResult = "guard fight: " + sFight;
 				}
-				else if (!StartDumpDetour())
+				else if (m_bLootDetour && m_nLootMode == 2)
 				{
-					RestartWalk(m_GuardCmd.fStart);
+					StopLoot("a guard fight came on the walk to the core dump");
+				}
+				else
+				{
+					if (m_bLootDetour) StopLoot("a guard fight came on the walk to the core dump");
+					if (!StartDumpDetour() && !StartLoot(1, m_GuardCmd.fStart, "")) RestartWalk(m_GuardCmd.fStart);
 				}
 			}
 		}
@@ -539,6 +545,7 @@ void CTestBot::Update()
 				ReleaseAll();
 				Log(m_ReactCmd.sId, eRetreat == kOk ? "ok" : "fail", "out of the line of fire: " + sRetreat);
 				m_bReactRetreat = false;
+				StopLoot("a retreat out of a line of fire came on the walk to the core dump");
 				RestartWalk(m_ReactCmd.fStart);
 			}
 		}
@@ -565,6 +572,16 @@ void CTestBot::Update()
 		{
 			UpdateDumpDetour();
 		}
+		else if (m_bLootFinish)
+		{
+			m_bLootFinish = false;
+			eStatus = kOk;
+			sResult = m_sLootFightResult;
+		}
+		else if (m_bLootDetour)
+		{
+			eStatus = UpdateLootDetour(sResult);
+		}
 		else if (m_bAlarmDetour)
 		{
 			eStatus = UpdateAlarmDetour(sResult);
@@ -576,6 +593,7 @@ void CTestBot::Update()
 		else
 		{
 			eStatus = UpdateCommand(m_Current, sResult);
+			if (eStatus == kOk && m_Current.sVerb == "fight" && sResult.compare(0, 17, "the world changed") != 0 && StartLoot(2, Now(), sResult)) eStatus = kRunning;
 		}
 		const std::string& v = m_Current.sVerb;
 		bool bDeathOk = v == "load" || v == "quickload" || v == "reset" || v == "state" || v == "log" || v == "wait";
@@ -597,7 +615,7 @@ void CTestBot::Update()
 			eStatus = kFail;
 			sResult = "the mission failed";
 		}
-		if (eStatus == kRunning && !m_bGuardFight && !m_bAlarmDetour && Now() - m_Current.fStart > m_Current.fTimeout)
+		if (eStatus == kRunning && !m_bGuardFight && !m_bAlarmDetour && !m_bLootDetour && Now() - m_Current.fStart > m_Current.fTimeout)
 		{
 			eStatus = kFail;
 			sResult = Format("timeout after %.0f s%s%s", m_Current.fTimeout, sResult.empty() ? "" : ": ", sResult.c_str());
@@ -719,6 +737,7 @@ void CTestBot::UpdateGuard()
 	if (!m_bGuard && v == "wait") bWalk = true;
 	const bool bHurtOnly = !bWalk && HurtOnlyWait(v);
 	if (bHurtOnly) bWalk = true;
+	if (m_bLootDetour && m_bLootUse) bWalk = true;
 	if ((!m_bGuard && !m_bReact) || m_bGuardFight || !bWalk || !IsPlaying() || g_pPlayerMgr->IsPlayerDead())
 	{
 		m_nGuardRequest = 0;
@@ -971,6 +990,7 @@ void CTestBot::UpdateCinematic()
 
 void CTestBot::FinishCommand(Status eStatus, const std::string& sResult)
 {
+	m_bLootDetour = m_bLootUse = m_bLootFinish = false;
 	Log(m_Current.sId, eStatus == kOk ? "ok" : "fail", sResult);
 	if (m_Current.sVerb == "ride")
 	{
@@ -2901,6 +2921,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		return kOk;
 	}
 	if (v == "hogtactics") return HogTacticsCommand(a, sResult);
+	if (v == "loot") return LootCommand(a, sResult);
 	if (v == "aura") return AuraCommand(a, sResult);
 	if (v == "tilewait") return TileWaitCommand(cmd, a, sResult);
 	if (v == "hop") return HopCommand(cmd, a, sResult);
