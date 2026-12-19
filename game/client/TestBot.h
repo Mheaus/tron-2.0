@@ -395,6 +395,7 @@ class CTestBot
 			int			nShieldShots;
 			bool		bHogWeapon = false;	// the hog rule chose the vector weapon (TestBotHog.cpp)
 			bool		bNoHog = false;
+			bool		bPeekNoCover = false;	// fight peek: the hog peek also with nocover (m05-02: no cover walks, but a step out of the hog sight)
 			int			nForceWeapon = -1;	// fight weapon <name>: the only weapon of the fight
 			float		fHogVectorFrom = 900.0f;	// fight hogvector <d>
 			float		fHogShotAt = -100.0f;	// the last time a hog could shoot the player
@@ -856,6 +857,7 @@ class CTestBot
 		std::string	m_sGuardHogVector;	// "guard on <radius> hogvector <d>": the hogvector of the guard fights (m05-02: the disc on a hog at 500 lost 60..140)
 		std::string	m_sGuardFriendGap;	// "guard on <radius> friendgap <units>": the friend margin of the guard fights (m10-02: mp02 near the first fight)
 		bool		m_bBlockAll;	// "block on": every fight (fight, guard, react) takes the power block mode
+		bool		m_bGuardPeek = false;	// "guard on <radius> peek": the guard fights take peek
 		bool		m_bGuardHold;	// "guard on <radius> hold": the guard fights take noretreat and nocover
 		bool		m_bGuardNoRezzer;	// "guard on <radius> norezzer": the guard fights go to no security rezzer
 		bool		m_bGuardDumps = false;	// "guard on <radius> dumps": after a guard fight with hits, take the core dumps with items that the player lacks

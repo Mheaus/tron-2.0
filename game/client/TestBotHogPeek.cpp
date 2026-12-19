@@ -88,7 +88,7 @@ bool CTestBot::HogPeek(const std::string& sId, const LTVector& vPos, const LTVec
 	bHoldFire = false;
 	const float fNow = Now();
 	const LTVector vFeet(vPos.x, vPos.y - vDims.y, vPos.z);
-	if (!m_bHogPeek || m_Fight.bNoHog || m_Fight.bNoCover || !pTarget || !IsHog(*pTarget) || !pTarget->bCanShoot)
+	if (!m_bHogPeek || m_Fight.bNoHog || (m_Fight.bNoCover && !m_Fight.bPeekNoCover) || !pTarget || !IsHog(*pTarget) || !pTarget->bCanShoot)
 	{
 		m_Fight.nPeekState = 0;
 		return false;
