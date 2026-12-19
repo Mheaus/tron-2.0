@@ -32,6 +32,8 @@ CVarTrack	g_vtDimsAlpha;
 
 LINKFROM_MODULE( GameBase );
 
+int GameBase::s_nOwnerMessageDepth = 0;
+
 
 BEGIN_CLASS(GameBase)
 	ADD_BOOLPROP(Template, LTFALSE)
@@ -236,7 +238,8 @@ bool GameBase::AggregateTakesTrigger(const CParsedMsg &cMsg) const
 	{
 		if ((dynamic_cast<CDestructible*>(pAggregate) && CDestructible::IsTriggerVerb(szVerb)) ||
 			(dynamic_cast<CEditable*>(pAggregate) && CEditable::IsTriggerVerb(szVerb)) ||
-			(dynamic_cast<CSearchable*>(pAggregate) && CSearchable::IsTriggerVerb(szVerb)))
+			(dynamic_cast<CSearchable*>(pAggregate) && CSearchable::IsTriggerVerb(szVerb)) ||
+			(dynamic_cast<CAttachments*>(pAggregate) && CAttachments::IsTriggerVerb(szVerb)))
 		{
 			return true;
 		}
@@ -270,7 +273,7 @@ void GameBase::TriggerMsg(HOBJECT hSender, const char* szMsg)
 		// CAttachments sends a bare ATTACH to each attached object as a notice. Most classes do not use it.
 		static CParsedMsg::CToken s_cTok_AttachNotice(KEY_ATTACH);
 		bool bAttachNotice = cCurMsg.GetArgCount() == 1 && cCurMsg.GetArg(0) == s_cTok_AttachNotice;
-		if (!OnTrigger(hSender, cCurMsg) && !bAttachNotice && !AggregateTakesTrigger(cCurMsg))
+		if (!OnTrigger(hSender, cCurMsg) && !bAttachNotice && !AggregateTakesTrigger(cCurMsg) && !s_nOwnerMessageDepth)
 		{
 			char szClass[64], szName[64], szText[256];
 			g_pLTServer->GetClassName(g_pLTServer->GetObjectClass(m_hObject), szClass, sizeof(szClass));

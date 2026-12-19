@@ -193,6 +193,20 @@ uint32 CAttachments::EngineMessageFn(LPBASECLASS pObject, uint32 messageID, void
 }
 
 
+// The messages of PowerArmor (retail 0x1013ab60). The plates get them from their owner.
+bool CAttachments::IsTriggerVerb(const char* szVerb)
+{
+	static const char* const s_aszVerbs[] = { "ARMOR_ON", "ARMOR_OFF", "ARMOR_LOCK_ON", "ARMOR_LOCK_OFF", "ARMOR_REMOVE", "ARMOR_CAN_DAMAGE", "ARMOR_CANT_DAMAGE" };
+	for ( const char* szArmorVerb : s_aszVerbs )
+	{
+		if ( stricmp( szVerb, szArmorVerb ) == 0 )
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
 // ----------------------------------------------------------------------- //
 //
 //	ROUTINE:	CAttachments::ObjectMessageFn
@@ -1721,6 +1735,30 @@ void CAttachmentProp::CreateSpawnString(char* szSpawn)
 	g_pAttachButeMgr->GetAttachmentModel(m_nAttachmentID,szModel,sizeof(szModel));
 	g_pAttachButeMgr->GetAttachmentSkin(m_nAttachmentID,szSkin,sizeof(szSkin));
 	sprintf(szSpawn, "Prop Filename %s; Skin %s; Gravity 0", szModel, szSkin);
+}
+
+// ----------------------------------------------------------------------- //
+//
+//	ROUTINE:	CAttachmentObject::ObjectMessageFn
+//
+//	PURPOSE:	Give each message of the owner to the attached object
+//
+// ----------------------------------------------------------------------- //
+
+uint32 CAttachmentObject::ObjectMessageFn(LPBASECLASS /*pObject*/, HOBJECT hSender, ILTMessage_Read *pMsg)
+{
+	// Retail 0x1018beb0. The level turns the PowerArmor plates of a character on and off with
+	// messages to the character (ARMOR_ON, ARMOR_LOCK_OFF), so the plates must get them.
+	ILTBaseClass* pAttached = g_pLTServer->HandleToObject( m_hModel );
+	if ( !pAttached )
+	{
+		return 0;
+	}
+
+	GameBase::s_nOwnerMessageDepth++;
+	uint32 nResult = pAttached->ObjectMessageFn( hSender, pMsg );
+	GameBase::s_nOwnerMessageDepth--;
+	return nResult;
 }
 
 // ----------------------------------------------------------------------- //

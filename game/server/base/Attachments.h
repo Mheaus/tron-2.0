@@ -186,6 +186,10 @@ class CAttachmentObject : public CAttachment
 		// Simple accessors
 
 		AttachmentType GetType() { return ATTACHMENT_TYPE_OBJECT; }
+
+		// Engine stuff
+
+		uint32 ObjectMessageFn(LPBASECLASS pObject, HOBJECT hSender, ILTMessage_Read *pMsg);
 };
 
 class CAttachmentWeapon : public CAttachment
@@ -271,6 +275,9 @@ class CAttachments : public IAggregate
 
 		static CAttachments* Create(uint32 nAttachmentsType);
 		static void Destroy(CAttachments* pAttachments);
+
+		// The messages of a character that only its attached objects handle.
+		static bool IsTriggerVerb(const char* szVerb);
 
 		// Ctors/dtors/etc
 
