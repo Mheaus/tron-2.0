@@ -276,18 +276,22 @@ LTBOOL CProceduralCtrl::OnMouseMove(int mx, int my, PlayerSubroutine * pCursorSu
 	return LTTRUE;
 }
 
+// Retail 1004f600.
 void CProceduralCtrl::RemoveSub()
 {
 	if (!m_pProc || !m_pProc->pSub)
 		return;
 	DestroySubPieces();
-	m_pProc->pSub = LTNULL;
+	g_pSubroutineMgr->HookProcToSub(m_pProc, LTNULL);
 }
 
+// Retail 1004f690: each drop starts the work from zero, also on a subroutine with the progress of
+// an earlier procedural in the save.
 void CProceduralCtrl::AddSub(PlayerSubroutine * pSub)
 {
 	if (!m_pProc || !pSub)
 		return;
-	m_pProc->pSub = pSub;
+	pSub->fPercentDone = 0.0f;
+	g_pSubroutineMgr->HookProcToSub(m_pProc, pSub);
 	CreateSubPieces();
 }

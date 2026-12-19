@@ -150,6 +150,8 @@ if (!opts.attach) {
     "+TimeScale", opts.timescale, "+DisableMovies", "1"];
   if (opts.rez) args.splice(10, 0, "-rez", resolve(opts.rez));
   if (opts.world) args.push("+runworld", opts.world.includes("/") ? opts.world : "worlds/retailsingleplayer/" + opts.world);
+  // A game of an agent must never take the screen of the owner. The last argument wins over display.cfg and the profile.
+  args.push("+windowed", "1");
   const logFd = openSync(gameLog, "w");
   let [exe, ...exeArgs] = opts.exe.split(" ");
   if (DOCKER_BUILD) {

@@ -119,6 +119,8 @@ class CModelButeMgr : public CGameButeMgr
 		const char*		GetModelName(ModelId eModelId);
 		const char*		GetModelSoundTemplate(ModelId eModelId);
 		const char*		GetModelRezInFX(ModelId eModelId);
+		// The ClientFX that replaces the body of a character that a gib damage type kills.
+		const char*		GetModelGibFX(ModelId eModelId);
 		// Hit points that the core dump of a dead character of this model gives.
 		float			GetModelHitpointsDropped(ModelId eModelId);
 		const char*		GetModelAnimationMgr(ModelId eModelId);
@@ -583,6 +585,7 @@ class CModelButeMgr::CModel
 		char			m_szName[MAX_MODELBMGR_NAME_LEN];
 		char			m_szSoundTemplate[MAX_MODELBMGR_NAME_LEN];
 		char			m_szRezInFX[MAX_MODELBMGR_NAME_LEN] = "";
+		char			m_szGibFX[48] = "";	// Retail field size (OBJECT.LTO 0x100c4938).
 		float			m_fHitpointsDropped = 0.0f;
 		ModelSkeleton	m_eModelSkeleton;
 		ModelType		m_eModelType;

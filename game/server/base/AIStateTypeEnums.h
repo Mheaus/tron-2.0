@@ -128,3 +128,4 @@ ADD_STATE_SMARTOBJ(End)				// kState_SmartObjectEnd
 // Tron states. They stay after the NOLF2 states so that the saved values do not change.
 ADD_STATE_HUMAN(SeekerHitchDown)	// kState_HumanSeekerHitchDown
 ADD_STATE_BODY(PranksterImplode)	// kState_BodyPranksterImplode
+ADD_STATE_BODY(Gib)					// kState_BodyGib

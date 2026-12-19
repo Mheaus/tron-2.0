@@ -106,6 +106,8 @@ class CAIHuman : public CAI
 		virtual HMODELANIM GetDeathAni(LTBOOL bFront);
 		const char* GetCrouchDeathAni();
 		const char* GetProneDeathAni();
+		HMODELANIM GetRandomDeathAni(const char* const* aszAnis, int cAnis);
+		HMODELANIM GetDamageTypeDeathAni(const char* szCrouchDeath, const char* const* aszDeaths);
 		virtual LTBOOL WasSilentKill();
 		virtual EnumAIStateType GetBodyState();
 

@@ -212,10 +212,22 @@ CUIFormattedPolyString * CHUDProgress::CreateObjectiveString(uint32 nStringID, u
 
 void CHUDProgress::Render()
 {
+	// Retail 100333d0: the panel shows while the key is down, never in multiplayer.
+	if (IsMultiplayerGame() || !IsVisible())
+		return;
+
+	bool bWasShown = m_bShow;
 	m_bShow = ((CTronInterfaceMgr *)g_pInterfaceMgr)->IsDisplayingProgress();
 
 	if (!m_bShow)
 		return;
+
+	// Retail 1003349b and 100334c3: the key press clears the new objective ping and plays a sound.
+	if (!bWasShown)
+	{
+		((CTronHUDMgr*)g_pHUDMgr)->GetPings()->RemovePing("objectives");
+		g_pClientSoundMgr->PlaySoundLocal("mission_obj", SOUNDPRIORITY_MISC_MEDIUM);
+	}
 
 	SetRenderState();
 

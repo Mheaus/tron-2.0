@@ -732,7 +732,9 @@ void CSubroutineMgr::ProceduralFinished(Procedural * pProc)
 
 	case SUBSTATE_CORRUPT:			// disinfect
 		{
+			// Retail 10092cd5 also clears the progress. The port case keeps it, as retail does.
 			pSub->eState = SUBSTATE_OKAY;
+			pSub->fPercentDone = 0.0f;
 			pSub->fPercentCorrupt = 0.0f;
 			pSub->nCorruptCells = 0;
 			pSub->fCellTimer = 0.0f;
@@ -1351,9 +1353,10 @@ bool CSubroutineMgr::CanProcHookSub(Procedural *pProc, PlayerSubroutine *pSub)
 
 void CSubroutineMgr::HookProcToSub(Procedural *pProc, PlayerSubroutine *pSub)
 {
-	// Clear out any previous hook
+	// Retail 10094930: the unhooked subroutine loses its progress.
 	if (pProc->pSub)
 	{
+		pProc->pSub->fPercentDone = 0.0f;
 		pProc->pSub->bWorking = false;
 		pProc->pSub = LTNULL;
 	}

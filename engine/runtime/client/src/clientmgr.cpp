@@ -1123,6 +1123,8 @@ LTRESULT CClientMgr::Update()
 		}
 #ifdef USE_DXVK
 		MapMouseToRenderMode(e);
+		if (e.type == SDL_WINDOWEVENT)
+			lt_SyncWindowMode(g_ClientGlob.m_window);
 		// The client shell switches the window mode on this key. The menus must not see an Enter.
 		if (lt_IsWindowModeKey(e))
 		{

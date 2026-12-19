@@ -584,6 +584,7 @@ LTBOOL CModelButeMgr::Init(const char* szAttributeFile)
 		m_buteMgr.GetString(s_aTagName, MODELBMGR_MODEL_NAME,m_aModels[iModel].m_szName,MAX_MODELBMGR_NAME_LEN);
  		m_buteMgr.GetString(s_aTagName, MODELBMGR_MODEL_SOUND_TEMPLATE,m_aModels[iModel].m_szSoundTemplate,MAX_MODELBMGR_NAME_LEN);
 		m_buteMgr.GetString(s_aTagName, "RezInFX", "", m_aModels[iModel].m_szRezInFX, MAX_MODELBMGR_NAME_LEN);
+		m_buteMgr.GetString(s_aTagName, "GibFX", "", m_aModels[iModel].m_szGibFX, sizeof(m_aModels[iModel].m_szGibFX));
 		m_aModels[iModel].m_fHitpointsDropped = (float)m_buteMgr.GetDouble(s_aTagName, "HitpointsDropped", 0.0);
         m_aModels[iModel].m_eModelSkeleton = (ModelSkeleton)(uint8)m_buteMgr.GetInt(s_aTagName, MODELBMGR_MODEL_SKELETON);
         m_aModels[iModel].m_eModelType = (ModelType)(uint8)m_buteMgr.GetInt(s_aTagName, MODELBMGR_MODEL_TYPE);
@@ -996,6 +997,16 @@ const char* CModelButeMgr::GetModelRezInFX(ModelId eModelId)
 	if(eModelId >= 0 && eModelId < m_cModels)
 	{
 		return m_aModels[eModelId].m_szRezInFX;
+	}
+
+	return "";
+}
+
+const char* CModelButeMgr::GetModelGibFX(ModelId eModelId)
+{
+	if(eModelId >= 0 && eModelId < m_cModels)
+	{
+		return m_aModels[eModelId].m_szGibFX;
 	}
 
 	return "";

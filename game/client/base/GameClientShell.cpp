@@ -4538,6 +4538,20 @@ void CGameClientShell::HandleEvent(SDL_Event e)
 		}
 		return;
 	}
+#ifdef __APPLE__
+	// The macOS fullscreen button changes Windowed in the engine. The profile and display.cfg follow it.
+	if (e.type == SDL_WINDOWEVENT)
+	{
+		CUserProfile* pProfile = g_pProfileMgr->GetCurrentProfile();
+		const LTBOOL bWindowed = GetConsoleInt("Windowed", 1) != 0;
+		if (pProfile && pProfile->m_bWindowed != bWindowed)
+		{
+			pProfile->m_bWindowed = bWindowed;
+			SaveDisplaySettings();
+			pProfile->Save();
+		}
+	}
+#endif
 	if (e.type == SDL_MOUSEBUTTONDOWN)
 	{
 		if (e.button.button == SDL_BUTTON_LEFT)
