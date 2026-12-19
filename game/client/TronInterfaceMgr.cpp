@@ -76,6 +76,11 @@ CTronInterfaceMgr::~CTronInterfaceMgr()
 {
 }
 
+bool CTronInterfaceMgr::IsDisplayingProgress() const
+{
+	return g_pLTClient->IsCommandOn(COMMAND_ID_TOGGLE_PROGRESS) != LTFALSE;
+}
+
 // ----------------------------------------------------------------------- //
 //
 //	ROUTINE:	CTronInterfaceMgr::Init
@@ -87,7 +92,6 @@ CTronInterfaceMgr::~CTronInterfaceMgr()
 LTBOOL CTronInterfaceMgr::Init()
 {
 	m_SubroutineMgr.Init("attributes\\subroutines.txt");
-	m_bDisplayProgress = false;
 	m_IOCamera.Init();
 
 	return CInterfaceMgr::Init();
@@ -114,8 +118,6 @@ void CTronInterfaceMgr::OnExitWorld()
 	g_pMissionText->Clear();
 	g_pChatInput->OnExitWorld();
 	g_pSubtitles->Clear();
-
-	m_bDisplayProgress = false;
 
 	if (m_DuplicateDlg.IsOpen())
 	{
@@ -183,18 +185,6 @@ LTBOOL CTronInterfaceMgr::OnCommandOn(int command)
 				// Retail 1009cd2b: the screen clears the new subroutine and new level pings.
 				m_HUD.GetPings()->RemovePing("subroutines");
 				m_HUD.GetPings()->RemovePing("ratings");
-			}
-		}
-		break;
-
-		case COMMAND_ID_TOGGLE_PROGRESS :
-		{
-			if (m_eGameState == GS_PLAYING)
-			{
-				m_bDisplayProgress = m_bDisplayProgress ? false : true;
-				// Retail 1003349b: the objectives display clears the new objective ping.
-				if (m_bDisplayProgress)
-					m_HUD.GetPings()->RemovePing("objectives");
 			}
 		}
 		break;
@@ -433,7 +423,6 @@ void CTronInterfaceMgr::OnEnterWorld(LTBOOL bRestoringGame)
 	// Call down to the base class first
 	CInterfaceMgr::OnEnterWorld(bRestoringGame);
 
-	m_bDisplayProgress = false;
 	m_HUD.QueueUpdate(kHUDBuildNoteCount);
 
 	// Now do our TRON specific stuff such as...
