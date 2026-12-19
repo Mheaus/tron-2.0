@@ -44,6 +44,7 @@ DEFINE_AI_FACTORY_CLASS_SPECIFIC(State, CBodyStatePoison, kState_BodyPoison);
 DEFINE_AI_FACTORY_CLASS_SPECIFIC(State, CBodyStateAcid, kState_BodyAcid);
 DEFINE_AI_FACTORY_CLASS_SPECIFIC(State, CBodyStateArrow, kState_BodyArrow);
 DEFINE_AI_FACTORY_CLASS_SPECIFIC(State, CBodyStateFade, kState_BodyFade);
+DEFINE_AI_FACTORY_CLASS_SPECIFIC(State, CBodyStateGib, kState_BodyGib);
 DEFINE_AI_FACTORY_CLASS_SPECIFIC(State, CBodyStateCarried, kState_BodyCarried);
 DEFINE_AI_FACTORY_CLASS_SPECIFIC(State, CBodyStateDropped, kState_BodyDropped);
 
@@ -1012,6 +1013,40 @@ void CBodyStateDecay::Load(ILTMessage_Read *pMsg)
 	CBodyState::Load(pMsg);
 
 	LOAD_TIME(m_fRemoveTime);
+}
+
+// CBodyStateGib
+
+void CBodyStateGib::Init(Body* pBody)
+{
+	CBodyState::Init(pBody);
+	Gib();
+}
+
+void CBodyStateGib::InitLoad(Body* pBody)
+{
+	CBodyState::InitLoad(pBody);
+	Gib();
+}
+
+// Retail 0x10219e30 and 0x10219db0. Retail names the effect DEATHFX_<model>_<skin>_Exp in its
+// multiplayer game types 5 and 6; the port has no such game type.
+void CBodyStateGib::Gib()
+{
+	char szFX[128];
+	LTStrCpy(szFX, g_pModelButeMgr->GetModelGibFX(m_pBody->GetModelId()), sizeof(szFX));
+	if (szFX[0])
+	{
+		PlayClientFX(szFX, m_pBody->m_hObject);
+	}
+	else
+	{
+		g_pLTServer->CPrint("CBodyStateGib: model %d has no GibFX. The body goes away with no effect.", (int)m_pBody->GetModelId());
+	}
+
+	m_pBody->RemovePowerupObjects();
+	m_pBody->DropInventoryObject();
+	g_pLTServer->RemoveObject(m_pBody->m_hObject);
 }
 
 // CBodyStateFade

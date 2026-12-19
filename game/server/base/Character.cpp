@@ -1610,9 +1610,17 @@ void CCharacter::SetDamageFlags( const DamageFlags nDmgFlags )
 	SendDamageFlagsToClients();
 }
 
-void CCharacter::SetInstantDamageFlags( const DamageFlags nDmgFlags )
+// Retail 0x1008cd30: the flags of the hits since the last update add up.
+void CCharacter::AddInstantDamageFlags( const DamageFlags nDmgFlags )
 {
-	m_nInstantDamageFlags = nDmgFlags;
+	m_nInstantDamageFlags |= nDmgFlags;
+}
+
+// Retail 0x1008e010: the update sends the flags of its hits once, then clears them.
+void CCharacter::SendInstantDamageFlags()
+{
+	if( !m_nInstantDamageFlags )
+		return;
 
 	CAutoMessage cMsg;
 	cMsg.Writeuint8( MID_SFX_MESSAGE );
@@ -1621,6 +1629,8 @@ void CCharacter::SetInstantDamageFlags( const DamageFlags nDmgFlags )
 	cMsg.Writeuint8( CFX_INSTANTDMGFLAGS_MSG );
 	cMsg.Writeuint64( m_nInstantDamageFlags );
 	g_pLTServer->SendToClient( cMsg.Read(), LTNULL, MESSAGE_GUARANTEED );
+
+	m_nInstantDamageFlags = 0;
 }
 
 // ----------------------------------------------------------------------- //
@@ -2110,6 +2120,8 @@ void CCharacter::Update()
 	// Update our animation
 
 	UpdateAnimation();
+
+	SendInstantDamageFlags();
 
 	// Update our playertracker for dialogue.
 	m_PlayerTrackerDialogue.Update( );
@@ -3400,9 +3412,34 @@ void CCharacter::SetPranksterImplode( const LTVector &vBitPos, LTFLOAT fSpeed, L
 //
 // ----------------------------------------------------------------------- //
 
+// Retail 0x10090ad0: a hit of a gib damage type since the last update gibs the body, if the model has a GibFX.
+bool CCharacter::IsGibDeath() const
+{
+	// CLUSTER 39, BALL 42, BALLLAUNCHER 43, DRUNKENDIMS 44, POWERBLOCK 56, SUFFUSIONGIB 61.
+	static const int s_anGibDamageTypes[] = { 61, 56, 44, 43, 42, 39 };
+
+	DamageFlags nGibFlags = 0;
+	for ( int nType : s_anGibDamageTypes )
+	{
+		nGibFlags |= DamageTypeToFlag( (DamageType)nType );
+	}
+
+	if ( !(m_nInstantDamageFlags & nGibFlags) )
+	{
+		return false;
+	}
+
+	const char* szGibFX = g_pModelButeMgr->GetModelGibFX( m_eModelId );
+	return szGibFX && szGibFX[0];
+}
+
 EnumAIStateType CCharacter::GetBodyState()
 {
-	if ( m_bWallStick )
+	if ( IsGibDeath() )
+	{
+		return kState_BodyGib;
+	}
+	else if ( m_bWallStick )
 	{
 		return kState_BodyArrow;
 	}
@@ -3461,6 +3498,8 @@ EnumAIStateType CCharacter::GetPriorityBodyState(EnumAIStateType bs1, EnumAIStat
 {
 	switch ( bs1 )
 	{
+		case kState_BodyGib:
+			return bs1;
 		case kState_BodyPranksterImplode:
 			return bs1;
 		case kState_BodyArrow:
@@ -3490,6 +3529,8 @@ EnumAIStateType CCharacter::GetPriorityBodyState(EnumAIStateType bs1, EnumAIStat
 
 	switch ( bs2 )
 	{
+		case kState_BodyGib:
+			return bs2;
 		case kState_BodyArrow:
 			return bs2;
 		case kState_BodyExplode:
