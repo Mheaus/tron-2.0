@@ -280,6 +280,7 @@ class CLightCycleClientMgr
 		void		NewTrailPiece(Cyclist& cyclist);
 		void		SeverOwned(Cyclist& cyclist, const std::vector<LTVector>& cut);
 		bool					m_bDebug;
+		bool					m_bCamLog;	// LT_DEBUG_LIGHTCYCLE=cam: one camera line per frame
 		CLightCycleAutopilot	m_Autopilot;
 };
 

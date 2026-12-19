@@ -140,6 +140,7 @@ CLightCycleClientMgr::CLightCycleClientMgr()
 	m_nAIBoxStamp = 0;
 	m_nAIBoxOn = 0;
 	m_bDebug = getenv("LT_DEBUG_LIGHTCYCLE") != NULL;
+	m_bCamLog = m_bDebug && strstr(getenv("LT_DEBUG_LIGHTCYCLE"), "cam") != NULL;
 	m_nLocalPowerup = kLCPowerup_None;
 	m_bLocalShield = false;
 	m_bLocalNearTrail = false;
@@ -1543,9 +1544,11 @@ void CLightCycleClientMgr::UpdateCamera(HOBJECT hCamera)
 	iQuery.m_To = vWanted;
 	iQuery.m_FilterFn = CameraClipFilter;
 	iQuery.m_pUserData = m_hLocalModel;
+	bool bClipped = false;
 	if (g_pLTClient->IntersectSegment(&iQuery, &iInfo))
 	{
 		vWanted = iInfo.m_Point + iInfo.m_Plane.m_Normal;
+		bClipped = true;
 	}
 
 	LTVector vPos = vWanted;
@@ -1577,6 +1580,19 @@ void CLightCycleClientMgr::UpdateCamera(HOBJECT hCamera)
 	}
 
 	g_pLTClient->SetObjectPosAndRotation(hCamera, &vPos, &rRot);
+	if (m_bCamLog)
+	{
+		float fFovX = 0.0f, fFovY = 0.0f;
+		g_pLTClient->GetCameraFOV(hCamera, &fFovX, &fFovY);
+		LTVector vFwd = rRot.Forward();
+		float fLookPitch = atan2f(-vFwd.y, sqrtf(vFwd.x * vFwd.x + vFwd.z * vFwd.z));
+		float fLookYaw = atan2f(vFwd.x, vFwd.z);
+		g_pLTClient->CPrint("LTCYCLE cam t=%.3f view=%s manual=%d lag=%.0f zoom=%.0f pitch=%.1f yawoff=%.1f heading=%.1f camyaw=%.1f "
+			"pos=(%.0f %.0f %.0f) target=(%.0f %.0f %.0f) dist=%.0f clip=%d glide=%d rot=(%.1f %.1f) fov=(%.1f %.1f)",
+			fNow, bThirdPerson ? "3p" : "1p", (int)bManual, fLag, fZoom, fPitch, fYaw, RAD2DEG(fHeading), RAD2DEG(m_fCamYaw),
+			vPos.x, vPos.y, vPos.z, vTarget.x, vTarget.y, vTarget.z, vPos.Dist(vTarget), (int)bClipped, (int)(m_fCamGlideStart >= 0.0f),
+			RAD2DEG(fLookPitch), RAD2DEG(fLookYaw), RAD2DEG(fFovX), RAD2DEG(fFovY));
+	}
 	if (m_hCanvas)
 	{
 		g_pLTClient->SetObjectPos(m_hCanvas, &vPos);
