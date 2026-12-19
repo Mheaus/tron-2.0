@@ -10,6 +10,7 @@
 #include "MenuNotes.h"
 #include "InterfaceMgr.h"
 #include "TRONPlayerStats.h"
+#include "TronHUDMgr.h"
 #include "RetailStrings.h"
 #include "ClientUtilities.h"
 
@@ -85,6 +86,10 @@ void CMenuNotes::OnFocus(LTBOOL bFocus)
 
 	if (bFocus)
 	{
+		// Retail 101c234f: the Help Files menu removes the new help file ping.
+		if (m_eId == MENU_ID_HELP)
+			((CTronHUDMgr*)g_pHUDMgr)->GetPings()->RemovePing("helpfile");
+
 		CTronNoteList* pList = GetNoteList();
 		uint16 nextItem = 0;
 		int nNewest = -1;
