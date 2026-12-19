@@ -693,6 +693,14 @@ static bool lt_MacSpacesAllowed()
 }
 #endif
 
+#ifdef __APPLE__
+// Through the console: the game reads the console variable, and a write to g_CV_Windowed does not change it.
+static void lt_SetWindowedVar(int bWindowed)
+{
+	cc_SetConsoleVariable(&g_ClientConsoleState, "Windowed", bWindowed ? "1" : "0");
+}
+#endif
+
 bool lt_SyncWindowMode(SDL_Window* pWindow)
 {
 #ifdef __APPLE__
@@ -711,7 +719,7 @@ bool lt_SyncWindowMode(SDL_Window* pWindow)
 			dsi_PrintToConsole("Window mode: macOS put the window in a fullscreen Space, but SDL refused it (%s).", SDL_GetError());
 			return false;
 		}
-		g_CV_Windowed = 0;
+		lt_SetWindowedVar(0);
 		dsi_PrintToConsole("Window mode: fullscreen Space (window button)");
 		return true;
 	}
@@ -722,7 +730,7 @@ bool lt_SyncWindowMode(SDL_Window* pWindow)
 			dsi_PrintToConsole("Window mode: macOS took the window out of its fullscreen Space, but SDL refused it (%s).", SDL_GetError());
 			return false;
 		}
-		g_CV_Windowed = 1;
+		lt_SetWindowedVar(1);
 		dsi_PrintToConsole("Window mode: window (window button)");
 		return true;
 	}
