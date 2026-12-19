@@ -36,6 +36,7 @@
 #include "TestBotSubs.h"
 #include "DuplicateSubDialog.h"
 #include "ActivateObjectFX.h"
+#include "SurfaceFunctions.h"
 #include <algorithm>
 #include <set>
 #include <map>
@@ -2847,6 +2848,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 	if (v == "leanlines") return LeanLines(cmd, a, sResult);
 	if (v == "enemies") return LogEnemies(cmd, a, sResult);
 	if (v == "cross") return Cross(cmd, a, sResult);
+	if (v == "aimlines") return AimLinesCommand(a, sResult);
 	if (v == "seen")
 	{
 		// seen [why] [<x> <y> <z> ...]: the AIs and the Finders that would see the player on each floor point (default: the feet).
@@ -5413,6 +5415,103 @@ bool CTestBot::HasLineOfFire(const LTVector& vFrom, const LTVector& vTo, HOBJECT
 	return pChar && pChar->GetServerObj() == hTarget;
 }
 
+// Logs once a fight, for an AI that can shoot the player but has no aim point, what the client ray hits on each aim line.
+void CTestBot::LogHiddenShooter(const std::string& sId, HOBJECT hTarget)
+{
+	const ThreatInfo* pThreat = ThreatOf(hTarget);
+	if (!pThreat || !pThreat->bCanShoot) return;
+	const std::string sKey = "hidden shooter " + pThreat->sName;
+	if (m_Fight.mapLogged[sKey]) return;
+	m_Fight.mapLogged[sKey] = true;
+	LTVector vPos, vDims, vHead;
+	g_pLTClient->GetObjectPos(hTarget, &vPos);
+	g_pPhysicsLT->GetObjectDims(hTarget, &vDims);
+	const LTVector vEye = GetEyePos();
+	std::vector<LTVector> aPoints;
+	if (HeadAimPoint(hTarget, vHead)) aPoints.push_back(vHead);
+	static const float s_aHeights[] = { 0.3f, 0.6f, 0.0f, -0.4f, 0.8f };
+	for (size_t i = 0; i < sizeof(s_aHeights) / sizeof(s_aHeights[0]); ++i) aPoints.push_back(vPos + LTVector(0.0f, vDims.y * s_aHeights[i], 0.0f));
+	std::string s;
+	for (size_t i = 0; i < aPoints.size(); ++i)
+	{
+		IntersectQuery query;
+		IntersectInfo info;
+		query.m_From = vEye;
+		query.m_To = aPoints[i];
+		query.m_Flags = INTERSECT_OBJECTS | IGNORE_NONSOLID | INTERSECT_HPOLY;
+		query.m_FilterFn = IgnorePlayerFilter;
+		if (!g_pLTClient->IntersectSegment(&query, &info)) { s += " | clear"; continue; }
+		uint32 nType = OT_NORMAL;
+		if (info.m_hObject) g_pCommonLT->GetObjectType(info.m_hObject, &nType);
+		s += Format(" | %s at (%.0f %.0f %.0f) %.0f from the eye, surface %d", nType == OT_WORLDMODEL ? "world model" : (info.m_hObject ? "object" : "world"),
+			info.m_Point.x, info.m_Point.y, info.m_Point.z, info.m_Point.Dist(vEye), (int)GetSurfaceType(info));
+	}
+	Log(sId, "info", Format("%s at %.0f can shoot the player, but no aim line is clear (head, then heights 0.3 0.6 0 -0.4 0.8 of the half height):%s",
+		pThreat->sName.c_str(), pThreat->fDist, s.c_str()));
+}
+
+CTestBot::Status CTestBot::AimLinesCommand(const std::vector<std::string>& a, std::string& sResult)
+{
+	// aimlines <ai x y z> <x y z>...: for each floor point, the aim lines of FindAimPoint from the eye at that point to the
+	// character nearest to the AI position: head, the five centre heights, then the two sides (one half width) at 0.3 and
+	// at the head. '+' clear, '.' blocked.
+	if (a.size() < 6 || a.size() % 3 != 0)
+	{
+		sResult = "usage: aimlines <ai x y z> <x y z>...";
+		return kFail;
+	}
+	const LTVector vAI((float)atof(a[0].c_str()), (float)atof(a[1].c_str()), (float)atof(a[2].c_str()));
+	HOBJECT hTarget = LTNULL;
+	float fNearest = 96.0f;
+	CSpecialFXList* pList = g_pGameClientShell->GetSFXMgr()->GetFXList(SFX_CHARACTER_ID);
+	for (int i = 0; pList && i < pList->GetSize(); ++i)
+	{
+		CCharacterFX* pChar = (CCharacterFX*)(*pList)[i];
+		if (!pChar || pChar->m_cs.bIsPlayer || !pChar->GetServerObj()) continue;
+		LTVector vPos;
+		g_pLTClient->GetObjectPos(pChar->GetServerObj(), &vPos);
+		if (vPos.Dist(vAI) < fNearest)
+		{
+			fNearest = vPos.Dist(vAI);
+			hTarget = pChar->GetServerObj();
+		}
+	}
+	if (!hTarget)
+	{
+		sResult = Format("no character within 96 of (%.0f %.0f %.0f)", vAI.x, vAI.y, vAI.z);
+		return kFail;
+	}
+	LTVector vPlayer, vPlayerDims, vPos, vDims, vHead;
+	GetPlayerPos(vPlayer, vPlayerDims);
+	const float fEye = GetEyePos().y - (vPlayer.y - vPlayerDims.y);
+	g_pLTClient->GetObjectPos(hTarget, &vPos);
+	g_pPhysicsLT->GetObjectDims(hTarget, &vDims);
+	const bool bHead = HeadAimPoint(hTarget, vHead);
+	sResult = Format("character at (%.0f %.0f %.0f), half dims (%.0f %.0f), head %s:", vPos.x, vPos.y, vPos.z, vDims.x, vDims.y, bHead ? "found" : "none");
+	static const float s_aHeights[] = { 0.3f, 0.6f, 0.0f, -0.4f, 0.8f };
+	for (size_t p = 3; p + 2 < a.size(); p += 3)
+	{
+		const LTVector vEye((float)atof(a[p].c_str()), (float)atof(a[p + 1].c_str()) + fEye, (float)atof(a[p + 2].c_str()));
+		LTVector vSide = vPos - vEye;
+		vSide = LTVector(-vSide.z, 0.0f, vSide.x);
+		if (vSide.MagSqr() > 1.0f) vSide.Normalize();
+		vSide *= vDims.x;
+		std::vector<LTVector> aAims;
+		aAims.push_back(bHead ? vHead : vPos);
+		for (size_t i = 0; i < sizeof(s_aHeights) / sizeof(s_aHeights[0]); ++i) aAims.push_back(vPos + LTVector(0.0f, vDims.y * s_aHeights[i], 0.0f));
+		const LTVector vChest = vPos + LTVector(0.0f, vDims.y * 0.3f, 0.0f);
+		const LTVector vTop = bHead ? vHead : vPos + LTVector(0.0f, vDims.y * 0.8f, 0.0f);
+		aAims.push_back(vChest - vSide);
+		aAims.push_back(vChest + vSide);
+		aAims.push_back(vTop - vSide);
+		aAims.push_back(vTop + vSide);
+		std::string sLines;
+		for (size_t i = 0; i < aAims.size(); ++i) sLines += HasLineOfFire(vEye, aAims[i], hTarget) ? '+' : '.';
+		sResult += Format(" %s %s %s %s;", a[p].c_str(), a[p + 1].c_str(), a[p + 2].c_str(), sLines.c_str());
+	}
+	return kOk;
+}
+
 bool CTestBot::FriendNearShot(const LTVector& vFrom, const LTVector& vTo, LTVector& vFriend) const
 {
 	// A program walks about 100 units in the flight of a disc: in m04-02 one walked from 60..100 off the line onto it, and the mission failed.
@@ -6375,6 +6474,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		if (!FindAimPoint(hObj, vAim))
 		{
 			nHidden++;
+			if (!m_bClassic) LogHiddenShooter(m_bGuardFight ? m_GuardCmd.sId : cmd.sId, hObj);
 			continue;
 		}
 		LTVector vFriend;
