@@ -138,6 +138,9 @@ public:
 // Applies the Windowed and BorderlessFullscreen console variables to the game window.
 void ApplyWindowMode();
 
+// Writes the display console variables to display.cfg.
+void SaveDisplaySettings();
+
 class CUserProfile
 {
 public:
