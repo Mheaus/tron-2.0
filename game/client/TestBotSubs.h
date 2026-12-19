@@ -20,6 +20,9 @@ namespace TestBotSubs
 	void		SetKeepYAmp(bool bKeep);
 	// The subroutines that come next after YAmp, in this order (subs auto first <name>).
 	void		SetFirst(const std::vector<std::string>& aNames);
+	// The subroutines that stay out of system memory (subs auto skip <name>): the library keeps them.
+	void		SetSkip(const std::vector<std::string>& aNames);
+	bool		Skipped(const char* pszName);
 	// With true, the build points go to health first, then in the order of the profile.
 	void		SetHealthFirst(bool bFirst);
 	bool		HealthFirst();
