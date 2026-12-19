@@ -362,7 +362,7 @@ float CHUDCrosshair::GetReticleSize() const
 // Retail CSHELL.DLL 10024a30:
 //   - a friend or a neutral program in the line of fire shows the innocent reticle;
 //   - else an object that the player can activate shows the activate reticle, which turns
-//     once each second and is drawn as a diamond in the square of the reticle;
+//     once each second and is drawn as a diamond of a fixed size;
 //   - else the normal reticle shows. An enemy shows the normal reticle.
 void CHUDCrosshair::RenderArmed(LTBOOL bMenu, LTIntPt pos)
 {
@@ -399,10 +399,13 @@ void CHUDCrosshair::RenderArmed(LTBOOL bMenu, LTIntPt pos)
 		return;
 	}
 
+	// Retail 10024b51 multiplies by 32.0 (101e2cb4) with no screen ratio: the diamond keeps
+	// a 32 pixel half diagonal at every resolution, also when the other reticles scale.
+	const float kActivateHalfDiagonal = 32.0f;
 	const float fTime = g_pLTClient->GetTime();
 	const float fAngle = (fTime - (float)floor(fTime)) * MATH_CIRCLE;
-	const float fCos = (float)cos(fAngle) * fHalf;
-	const float fSin = (float)sin(fAngle) * fHalf;
+	const float fCos = (float)cos(fAngle) * kActivateHalfDiagonal;
+	const float fSin = (float)sin(fAngle) * kActivateHalfDiagonal;
 	g_pDrawPrim->SetXY4(&m_ReticlePrim,
 		cx + fCos, cy - fSin,
 		cx + fSin, cy + fCos,
