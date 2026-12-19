@@ -99,6 +99,7 @@
 
 
 extern CAIInformationVolumeMgr* g_pAIInformationVolumeMgr;
+extern CAIPlayerInfoVolumeMgr* g_pAIPlayerInfoVolumeMgr;
 
 // Stuff to create a GameServerShell.
 
@@ -3580,6 +3581,11 @@ void CGameServerShell::Update(LTFLOAT timeElapsed)
 	if( g_pAIInformationVolumeMgr )
 	{
 		g_pAIInformationVolumeMgr->UpdateDebugRendering( g_ShowInfoVolumesTrack.GetFloat() );
+	}
+
+	if( g_pAIPlayerInfoVolumeMgr )
+	{
+		g_pAIPlayerInfoVolumeMgr->UpdateDebugRendering( g_ShowInfoVolumesTrack.GetFloat() );
 	}
 
 	if( g_pAINodeMgr )

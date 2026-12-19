@@ -156,6 +156,7 @@ public:
 	virtual void Save(ILTMessage_Write *pMsg);
 
 	void InitNeighbors(AISpatialRepresentation** apVolumeNeighbors,uint32 cNeighbors);
+	void ClearNeighbors();
 
 	// Template Methods:
 

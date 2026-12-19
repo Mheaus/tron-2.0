@@ -11,6 +11,7 @@
 #include "ProjectileTypes.h"
 #include "Door.h"
 #include "AIInformationVolumeMgr.h"
+#include "VersionMgr.h"
 #include "AIBrain.h"
 #include "AIMovement.h"
 #include "AIPathKnowledgeMgr.h"
@@ -74,6 +75,7 @@ CAIPathMgr::CAIPathMgr()
 	m_pAINodeMgr = debug_new( CAINodeMgr );
 	m_pAIVolumeMgr = debug_new( CAIVolumeMgr );
 	m_pAIInformationVolumeMgr = debug_new( CAIInformationVolumeMgr );
+	m_pAIPlayerInfoVolumeMgr = debug_new( CAIPlayerInfoVolumeMgr );
 	m_pAIRegionMgr = debug_new( CAIRegionMgr );
 }
 
@@ -84,6 +86,7 @@ CAIPathMgr::~CAIPathMgr()
 	debug_delete( m_pAINodeMgr );
 	debug_delete( m_pAIVolumeMgr );
 	debug_delete( m_pAIInformationVolumeMgr );
+	debug_delete( m_pAIPlayerInfoVolumeMgr );
 	debug_delete( m_pAIRegionMgr );
 }
 
@@ -94,6 +97,7 @@ void CAIPathMgr::Term()
 	m_pAIRegionMgr->Term();
 	m_pAIVolumeMgr->Term();
 	m_pAIInformationVolumeMgr->Term();
+	m_pAIPlayerInfoVolumeMgr->Term();
 	m_pAINodeMgr->Term();
 
     m_bInitialized = LTFALSE;
@@ -108,6 +112,7 @@ void CAIPathMgr::Init()
 	m_pAIVolumeMgr->Init();
 	m_pAINodeMgr->Init();
 	m_pAIInformationVolumeMgr->Init();
+	m_pAIPlayerInfoVolumeMgr->Init();
 	m_pAIRegionMgr->Init();
 
 #ifndef _FINAL
@@ -122,6 +127,14 @@ void CAIPathMgr::Load(ILTMessage_Read *pMsg)
 	m_pAIRegionMgr->Load(pMsg);
 	m_pAIVolumeMgr->Load(pMsg);
 	m_pAIInformationVolumeMgr->Load(pMsg);
+	if( g_pVersionMgr->GetCurrentSaveVersion( ) >= CVersionMgr::kSaveVersion__TronPlayerInfoVolumes )
+	{
+		m_pAIPlayerInfoVolumeMgr->Load(pMsg);
+	}
+	else
+	{
+		m_pAIPlayerInfoVolumeMgr->TakeVolumesFromOldSave(m_pAIInformationVolumeMgr);
+	}
 	m_pAINodeMgr->Load(pMsg);
 
 	LOAD_FLOAT(m_fMinCurveAngleDelta);
@@ -136,6 +149,7 @@ void CAIPathMgr::Save(ILTMessage_Write *pMsg)
 	m_pAIRegionMgr->Save(pMsg);
 	m_pAIVolumeMgr->Save(pMsg);
 	m_pAIInformationVolumeMgr->Save(pMsg);
+	m_pAIPlayerInfoVolumeMgr->Save(pMsg);
 	m_pAINodeMgr->Save(pMsg);
 
 	SAVE_FLOAT(m_fMinCurveAngleDelta);

@@ -238,15 +238,14 @@ AINode* CAIGoalAttackFromView::FindNearestAttractorNode(EnumAINodeType eNodeType
 
 	// Find target's current PlayerInfoVolume volume.
 
-	AIInformationVolume *pInfoVolume = pCharacter->GetCurrentInformationVolume();
-	if( ( !pInfoVolume ) || ( pInfoVolume->GetVolumeType() != AIInformationVolume::eTypePlayerInfo ) )
+	AIVolumePlayerInfo *pPlayerInfoVolume = pCharacter->GetCurrentPlayerInfoVolume();
+	if( !pPlayerInfoVolume )
 	{
 		return LTNULL;
 	}
 
 	// Find view node corresponding to this playerinfo volume.
 
-	AIVolumePlayerInfo* pPlayerInfoVolume = (AIVolumePlayerInfo*)pInfoVolume;
 	AINode* pViewNode = pPlayerInfoVolume->FindViewNode(m_pAI, eNodeType, vPos, LTFALSE);
 	if( !pViewNode )
 	{

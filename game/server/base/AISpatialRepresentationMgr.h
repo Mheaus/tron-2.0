@@ -60,8 +60,9 @@ public:
 	CAISpatialRepresentationMgr();
 	virtual ~CAISpatialRepresentationMgr();
 
-	void	Init(const char* const szName);
+	void	Init(const char* const szName, const char* const szExcludeClass = LTNULL);
 	int		SetupVolumesNeighbors( AISpatialRepresentation* pVolume );
+	void	RebuildNeighbors();
 
 	void Term();
 
@@ -92,11 +93,13 @@ protected:
 	
 	LTBOOL	m_bDrawingVolumes;
 
+	void	SetInitialized(LTBOOL bInitialized) { m_bInitialized = bInitialized; }
+
 	// Implementation
 	AISpatialRepresentation*	FindContainingVolumeBruteForce(HOBJECT hObject, const LTVector& vPos, int iAxisMask, LTFLOAT fVerticalThreshhold);
 	LTBOOL	RayIntersectVolume(AISpatialRepresentation* pVolume, const LTVector& vOrigin, const LTVector& vDest, LTFLOAT fVerticalThreshhold, LTVector* pvIntersection);
-	int		CountInstances(const char* const szClass) const;
-	void	SetupInstanceArray(const char* const szClass);
+	int		CountInstances(const char* const szClass, const char* const szExcludeClass) const;
+	void	SetupInstanceArray(const char* const szClass, const char* const szExcludeClass);
 
 private:
 	LTBOOL		m_bInitialized;

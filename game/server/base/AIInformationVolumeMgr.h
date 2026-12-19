@@ -31,6 +31,7 @@
 // Statics
 
 class AIInformationVolume;
+class AIVolumePlayerInfo;
 
 //----------------------------------------------------------------------------
 //              
@@ -59,5 +60,30 @@ protected:
 	CAIInformationVolumeMgr& operator=(const CAIInformationVolumeMgr& rhs )  = delete;
 };
 
+
+//----------------------------------------------------------------------------
+//              
+//	CLASS:		CAIPlayerInfoVolumeMgr
+//              
+//	PURPOSE:	Mgr class for the AIVolumePlayerInfo volumes.  Retail keeps
+//				them in their own mgr (0x101988b0, Init 0x10198910), not in
+//				the InformationVolume mgr.
+//              
+//----------------------------------------------------------------------------
+class CAIPlayerInfoVolumeMgr : public CAISpatialRepresentationMgr
+{
+public:
+	CAIPlayerInfoVolumeMgr();
+	virtual ~CAIPlayerInfoVolumeMgr();
+
+	void Init();
+	void TakeVolumesFromOldSave(CAIInformationVolumeMgr* pInfoMgr);
+
+	AIVolumePlayerInfo* FindContainingVolume(HOBJECT hObject, const LTVector& vPos, int iAxisMask, LTFLOAT fVerticalThreshhold = 0.0f, AISpatialRepresentation* pVolumeStart = LTNULL, LTBOOL bBruteForce = LTTRUE);
+
+protected:
+	CAIPlayerInfoVolumeMgr(const CAIPlayerInfoVolumeMgr& rhs) {}
+	CAIPlayerInfoVolumeMgr& operator=(const CAIPlayerInfoVolumeMgr& rhs )  = delete;
+};
 
 #endif // __AIINFORMATIONVOLUMEMGR_H__

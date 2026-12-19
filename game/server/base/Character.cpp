@@ -96,6 +96,7 @@ END_CLASS_DEFAULT_FLAGS_PLUGIN(CCharacter, GameBase, NULL, NULL, CF_HIDDEN, CCha
 
 extern CAIStimulusMgr* g_pAIStimulusMgr;
 extern CAIInformationVolumeMgr* g_pAIInformationVolumeMgr;
+extern CAIPlayerInfoVolumeMgr* g_pAIPlayerInfoVolumeMgr;
 
 LTBOOL s_bCharacterPluginInitted = LTFALSE;
 CInventoryButeMgr s_InventoryButeMgr;
@@ -412,6 +413,8 @@ CCharacter::CCharacter() : GameBase(OT_MODEL)
 	m_pLastInformationVolume	= LTNULL;
 	m_pCurrentInformationVolume = LTNULL;
 	m_vLastInformationVolumePos = LTVector(0,0,0);;
+	m_pLastPlayerInfoVolume = LTNULL;
+	m_pCurrentPlayerInfoVolume = LTNULL;
 
     m_hHitBox                   = LTNULL;
 
@@ -646,6 +649,7 @@ uint32 CCharacter::EngineMessageFn(uint32 messageID, void *pData, LTFLOAT fData)
 		{
 			//force update of info vols here so that stimuli may be registered properly.
 			UpdateCurrentInformationVolume(true);
+			UpdateCurrentPlayerInfoVolume(true);
 
 			// The player will register when it is done spawning in.
 			if( !IsPlayer( m_hObject ))
@@ -2047,6 +2051,7 @@ void CCharacter::Update()
 
 	// Update our Information Volume position
 	UpdateCurrentInformationVolume();
+	UpdateCurrentPlayerInfoVolume();
 	
 
 	// Update our last volume position
@@ -4116,6 +4121,19 @@ void CCharacter::Load(ILTMessage_Read *pMsg)
 	LOAD_COBJECT(m_pLastInformationVolume, AIInformationVolume);
 	LOAD_COBJECT(m_pCurrentInformationVolume, AIInformationVolume);
 
+	// An older save can hold a PlayerInfo volume here.
+	if( g_pVersionMgr->GetCurrentSaveVersion( ) < CVersionMgr::kSaveVersion__TronPlayerInfoVolumes )
+	{
+		if( m_pLastInformationVolume && m_pLastInformationVolume->GetVolumeType() == AIInformationVolume::eTypePlayerInfo )
+		{
+			m_pLastInformationVolume = LTNULL;
+		}
+		if( m_pCurrentInformationVolume && m_pCurrentInformationVolume->GetVolumeType() == AIInformationVolume::eTypePlayerInfo )
+		{
+			m_pCurrentInformationVolume = LTNULL;
+		}
+	}
+
 	// If we're loading from a transition, then our positional information is invalid.
 	if( g_pGameServerShell->GetLGFlags( ) == LOAD_TRANSITION )
 	{
@@ -4477,6 +4495,53 @@ AIInformationVolume* CCharacter::GetCurrentInformationVolume()
 }
 // ----------------------------------------------------------------------- //
 //
+//	ROUTINE:	CCharacter::GetCurrentPlayerInfoVolume
+//
+//	PURPOSE:	Gets the PlayerInfo volume we are standing in (retail 0x10093110)
+//
+// ----------------------------------------------------------------------- //
+
+AIVolumePlayerInfo* CCharacter::GetCurrentPlayerInfoVolume()
+{
+	if ( g_pAIPlayerInfoVolumeMgr->IsInitialized() )
+	{
+		return m_pCurrentPlayerInfoVolume;
+	}
+
+	return LTNULL;
+}
+
+// ----------------------------------------------------------------------- //
+//
+//	ROUTINE:	CCharacter::UpdateCurrentPlayerInfoVolume
+//
+//	PURPOSE:	Sets the PlayerInfo volume we are standing in (retail 0x10093200)
+//
+// ----------------------------------------------------------------------- //
+
+void CCharacter::UpdateCurrentPlayerInfoVolume(bool bForce /* = false */)
+{
+	if ( !g_pAIPlayerInfoVolumeMgr->IsInitialized() || !(bForce || IsVisible()) )
+	{
+		return;
+	}
+
+	LTVector vPos;
+	g_pLTServer->GetObjectPos(m_hObject, &vPos);
+	AIVolumePlayerInfo* pVolume = g_pAIPlayerInfoVolumeMgr->FindContainingVolume(m_hObject, vPos, eAxisAll, GetInfoVerticalThreshold(), (AISpatialRepresentation*)m_pLastPlayerInfoVolume);
+	if ( pVolume )
+	{
+		m_pCurrentPlayerInfoVolume = pVolume;
+		m_pLastPlayerInfoVolume = pVolume;
+	}
+	else
+	{
+		m_pCurrentPlayerInfoVolume = LTNULL;
+	}
+}
+
+// ----------------------------------------------------------------------- //
+//
 //	ROUTINE:	CCharacter::UpdateCurrentInformationVolume
 //
 //	PURPOSE:	Sets the volume we are currently standing in
@@ -4485,7 +4550,8 @@ AIInformationVolume* CCharacter::GetCurrentInformationVolume()
 
 void CCharacter::UpdateCurrentInformationVolume(bool bForce /* = false */)
 {
-	if ( g_pAIInformationVolumeMgr->IsInitialized() && (bForce || IsVisible()) )
+	// Retail 0x10093130 has no visibility test here. The test is in the PlayerInfo update (0x10093200).
+	if ( g_pAIInformationVolumeMgr->IsInitialized() )
 	{
         LTVector vPos;
 		g_pLTServer->GetObjectPos(m_hObject, &vPos);
