@@ -38,6 +38,7 @@ AIGBM_GoalTemplate::AIGBM_GoalTemplate()
 {
 	aAttractors = LTNULL;
 	flagSenseTriggers = kSense_None; 
+	bSuppressResetWhenNotCurrent = LTFALSE;
 }
 
 // ----------------------------------------------------------------------- //
@@ -456,6 +457,7 @@ void CAIGoalButeMgr::ReadGoalTemplate(uint32 iTemplate)
 		Template.fFrequencyMax			= (LTFLOAT)CButeTools::GetValidatedRange(m_buteMgr, s_aTagName, "Frequency", range).GetMax();
 	}
 	Template.nDamagePriority		= CButeTools::GetValidatedInt(m_buteMgr, s_aTagName, "DamagePriority", 0);
+	Template.bSuppressResetWhenNotCurrent = CButeTools::GetValidatedBool(m_buteMgr, s_aTagName, "SuppressResetWhenNotCurrent", LTFALSE);
 
 	// Get SenseTriggers. (SenseTypes are bitflags)
 
