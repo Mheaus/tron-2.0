@@ -81,12 +81,14 @@ except with `setpos`.
 
 ### Driver
 
-`tools/test/testbot.mjs` starts a silent game (`ALSOFT_DRIVERS=null`, `LT_NO_RAISE=1`), sends a script of
+`tools/test/testbot.mjs` starts a silent game (`ALSOFT_DRIVERS=null`, `LT_NO_RAISE=1`) in a window, sends a script of
 commands and waits for the result of each one. It stops at the first failure and stops the game at the end. The command file appears whole, by a rename, after the bot took the last one: a line appended while the bot reads the file would be lost.
 
 ```sh
 node tools/test/testbot.mjs --rundir /tmp/run --world m01-01 --out /tmp/out script.txt
 ```
+
+**An agent game never goes fullscreen** (owner rule, 2026-12-19): a fullscreen change takes the whole screen of the owner. `testbot.mjs`, `anim_drive.mjs` and `platform/linux/tron-run.sh` put `+windowed 1` last on the game command line. The last argument wins over `Windowed 0` in `display.cfg` and over the profile. Never send Alt+Enter or Command+Enter to an agent game, never set `Windowed 0` in its console, and never use the macOS fullscreen button on it.
 
 A script with a header of `@` lines is a sandbox scenario: the driver builds or derives its world first (`docs/sandbox.md`). `--attach <command file>` drives a game that runs already, `--rez <folder>` mounts one more resource tree (a sandbox world of `tools/world`, with `--world worlds/sandbox/box`), `--timescale <n>` speeds the game up, `--retry-cap <n>` caps the retries in one world (default 12), and
 `--record` writes a run recording to `<out>/run.rec` (see [Run recorder and replay](#run-recorder-and-replay)), and
