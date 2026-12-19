@@ -307,6 +307,7 @@ class CCharacter : public GameBase, public IHitBoxUser, public IPlayerTrackerRec
 		void			SetDamageFlags( const DamageFlags nDmgFlags );
 		void			AddInstantDamageFlags( const DamageFlags nDmgFlags );
 		void			SendInstantDamageFlags();
+		bool			IsGibDeath() const;
 
 		virtual void	PushCharacter(const LTVector &vPos, LTFLOAT fRadius, LTFLOAT fStartDelay, LTFLOAT fDuration, LTFLOAT fStrength);
 

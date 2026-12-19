@@ -3412,9 +3412,34 @@ void CCharacter::SetPranksterImplode( const LTVector &vBitPos, LTFLOAT fSpeed, L
 //
 // ----------------------------------------------------------------------- //
 
+// Retail 0x10090ad0: a hit of a gib damage type since the last update gibs the body, if the model has a GibFX.
+bool CCharacter::IsGibDeath() const
+{
+	// CLUSTER 39, BALL 42, BALLLAUNCHER 43, DRUNKENDIMS 44, POWERBLOCK 56, SUFFUSIONGIB 61.
+	static const int s_anGibDamageTypes[] = { 61, 56, 44, 43, 42, 39 };
+
+	DamageFlags nGibFlags = 0;
+	for ( int nType : s_anGibDamageTypes )
+	{
+		nGibFlags |= DamageTypeToFlag( (DamageType)nType );
+	}
+
+	if ( !(m_nInstantDamageFlags & nGibFlags) )
+	{
+		return false;
+	}
+
+	const char* szGibFX = g_pModelButeMgr->GetModelGibFX( m_eModelId );
+	return szGibFX && szGibFX[0];
+}
+
 EnumAIStateType CCharacter::GetBodyState()
 {
-	if ( m_bWallStick )
+	if ( IsGibDeath() )
+	{
+		return kState_BodyGib;
+	}
+	else if ( m_bWallStick )
 	{
 		return kState_BodyArrow;
 	}
@@ -3473,6 +3498,8 @@ EnumAIStateType CCharacter::GetPriorityBodyState(EnumAIStateType bs1, EnumAIStat
 {
 	switch ( bs1 )
 	{
+		case kState_BodyGib:
+			return bs1;
 		case kState_BodyPranksterImplode:
 			return bs1;
 		case kState_BodyArrow:
@@ -3502,6 +3529,8 @@ EnumAIStateType CCharacter::GetPriorityBodyState(EnumAIStateType bs1, EnumAIStat
 
 	switch ( bs2 )
 	{
+		case kState_BodyGib:
+			return bs2;
 		case kState_BodyArrow:
 			return bs2;
 		case kState_BodyExplode:

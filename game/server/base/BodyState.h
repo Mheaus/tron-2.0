@@ -230,6 +230,21 @@ class CBodyStateDecay : public CBodyState
 		LTFLOAT		m_fRemoveTime;
 };
 
+// Retail OBJECT.LTO vtable 0x1029a034. A gib damage type kills the character:
+// the body plays the GibFX of its model and goes away at once.
+class CBodyStateGib : public CBodyState
+{
+	public :
+		DECLARE_AI_FACTORY_CLASS_SPECIFIC(State, CBodyStateGib, kState_BodyGib);
+
+		void Init(Body* pBody);
+		void InitLoad(Body* pBody);
+
+	protected :
+
+		void Gib();
+};
+
 class CBodyStateFade : public CBodyState
 {
 	public :
