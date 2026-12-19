@@ -48,6 +48,8 @@ public:
 	virtual void		OnRButtonUp(int x, int y);
 	virtual void		OnRButtonDblClick(int x, int y);
 	virtual void		OnMouseMove(int x, int y);
+	virtual void		OnWheelUp();
+	virtual void		OnWheelDown();
 
 
     virtual LTBOOL		ForceScreenUpdate(eScreenID screenID);
