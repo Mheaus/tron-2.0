@@ -8603,6 +8603,8 @@ CAIHumanStateCharge::CAIHumanStateCharge()
 	m_bYelled = LTFALSE;
 	m_fYellDistanceSqr = 900.f * 900.f;
 	m_fStopDistanceSqr = 200.f * 200.f;
+	m_fMaxDistanceSqr = FLT_MAX;
+	m_vStartPos = LTVector(0.f, 0.f, 0.f);
 
 	m_pStrategyFollowPath = AI_FACTORY_NEW(CAIHumanStrategyFollowPath);
 }
@@ -8645,6 +8647,8 @@ LTBOOL CAIHumanStateCharge::Init(CAIHuman* pAIHuman)
 	m_pStrategyFollowPath->SetMovement(kAP_Run);
 
 	m_pAIHuman->SetAwareness( kAware_Alert );
+
+	m_vStartPos = GetAI()->GetPosition();
 
 	return LTTRUE;
 }
@@ -8700,6 +8704,15 @@ void CAIHumanStateCharge::Update()
 	else {
 		// COULD NOT SET PATH TO TARGET
 		AITRACE( AIShowStates, ( GetAI()->m_hObject, "Cannot find path to target!" ) );
+		GetAI()->EnableNodeTracking( kTrack_AimAt, hTarget );
+		m_eStateStatus = kSStat_StateComplete;
+		return;
+	}
+
+	// Retail 0x101f0b08: stop after the AI moved m_fMaxDistanceSqr from its start position.
+	if( ( VEC_DISTSQR(m_vStartPos, GetAI()->GetPosition()) >= m_fMaxDistanceSqr ) &&
+		( !GetAI()->GetAIMovement()->IsMovementLocked() ) )
+	{
 		GetAI()->EnableNodeTracking( kTrack_AimAt, hTarget );
 		m_eStateStatus = kSStat_StateComplete;
 		return;
@@ -8836,6 +8849,12 @@ void CAIHumanStateCharge::Load(ILTMessage_Read *pMsg)
 	LOAD_FLOAT(m_fYellDistanceSqr);
 	LOAD_BOOL(m_bStopped);
 	LOAD_FLOAT(m_fStopDistanceSqr);
+
+	if( g_pVersionMgr->GetCurrentSaveVersion( ) >= CVersionMgr::kSaveVersion__TronChargeMaxDistance )
+	{
+		LOAD_FLOAT(m_fMaxDistanceSqr);
+		LOAD_VECTOR(m_vStartPos);
+	}
 }
 
 // ----------------------------------------------------------------------- //
@@ -8857,6 +8876,8 @@ void CAIHumanStateCharge::Save(ILTMessage_Write *pMsg)
 	SAVE_FLOAT(m_fYellDistanceSqr);
 	SAVE_BOOL(m_bStopped);
 	SAVE_FLOAT(m_fStopDistanceSqr);
+	SAVE_FLOAT(m_fMaxDistanceSqr);
+	SAVE_VECTOR(m_vStartPos);
 }
 
 // ----------------------------------------------------------------------- //

@@ -58,6 +58,8 @@ class CAIGoalAttackFromView : public CAIGoalAttack
 
 		void HandleStateAttackFromView();
 		void HandleStateCharge();
+		bool TargetLeftNodeVolume();
+		void ChargeFromNode();
 
 	protected:
 

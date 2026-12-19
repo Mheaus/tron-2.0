@@ -537,6 +537,7 @@ class AIVolumePlayerInfo : public AIInformationVolume
 
 		AINode* FindViewNode(CAI* pAI, EnumAINodeType eNodeType, const LTVector& vPos, LTBOOL bMustBeUnowned) const;
 		AINode* FindOwnedViewNode(CAI* pAI, EnumAINodeType eNodeType, HOBJECT hOwner) const;
+		bool HasViewNode(HOBJECT hNode) const;
 
 		// Handlers
 

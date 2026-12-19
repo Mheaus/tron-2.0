@@ -1487,6 +1487,24 @@ int AIVolumePlayerInfo::Init()
 	return 0;
 }
 
+bool AIVolumePlayerInfo::HasViewNode(HOBJECT hNode) const
+{
+	if ( !hNode )
+	{
+		return false;
+	}
+
+	for ( uint32 iViewNode = 0 ; iViewNode < kMaxViewNodes ; iViewNode++ )
+	{
+		if ( m_ahViewNodes[iViewNode] == hNode )
+		{
+			return true;
+		}
+	}
+
+	return false;
+}
+
 AINode* AIVolumePlayerInfo::FindViewNode(CAI* pAI, EnumAINodeType eNodeType, const LTVector& vPos, LTBOOL bMustBeUnowned) const
 {
 	// Get AIs Path Knowledge.
