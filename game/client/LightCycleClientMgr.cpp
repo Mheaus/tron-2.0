@@ -1559,8 +1559,10 @@ void CLightCycleClientMgr::UpdateCamera(HOBJECT hCamera)
 		vWanted = vTarget + LTVector(0.0f, kFirstPersonHeight, 0.0f);
 	}
 
+	// Retail orbit (CSHELL 0x1015a9e8): the glide moves to the orbit point (0x1015d150), then the clip acts on
+	// the glided point and the glide keeps the clipped point (0x1015d700).
 	bool bClipped = false;
-	vWanted = ClipCameraPoint(vTarget, vWanted, bClipped);
+	if (!bThirdPerson) vWanted = ClipCameraPoint(vTarget, vWanted, bClipped);
 
 	LTVector vPos = vWanted;
 	if (m_fCamGlideStart >= 0.0f)
@@ -1576,6 +1578,7 @@ void CLightCycleClientMgr::UpdateCamera(HOBJECT hCamera)
 		}
 	}
 
+	if (bThirdPerson) vPos = ClipCameraPoint(vTarget, vPos, bClipped);
 	m_vCamPos = vPos;
 	if (m_bDebug && m_fCamGlideStart >= 0.0f)
 	{
@@ -1585,9 +1588,8 @@ void CLightCycleClientMgr::UpdateCamera(HOBJECT hCamera)
 	LTRotation rRot(0.0f, m_fCamYaw, 0.0f);
 	if (bThirdPerson)
 	{
-		LTVector vDir = vTarget - vPos;
-		float fHoriz = sqrtf(vDir.x * vDir.x + vDir.z * vDir.z);
-		rRot = LTRotation(atan2f(-vDir.y, fHoriz), atan2f(vDir.x, vDir.z), 0.0f);
+		// Retail 0x1015aa54: the view looks along the orbit angles, also during a glide.
+		rRot = LTRotation(MATH_HALFPI - fPhi, -fTheta - MATH_HALFPI, 0.0f);
 	}
 
 	g_pLTClient->SetObjectPosAndRotation(hCamera, &vPos, &rRot);
