@@ -414,6 +414,9 @@ target_link_libraries(${PROJECT_NAME} ${libs})
 if(APPLE)
 	# libEGL.dylib and libGLESv2.dylib (ANGLE) sit next to the executable.
 	set_target_properties(${PROJECT_NAME} PROPERTIES BUILD_RPATH "@executable_path")
+	# nswindow.cpp sends Objective-C messages to the NSWindow of SDL.
+	target_sources(${PROJECT_NAME} PRIVATE ../kernel/src/sys/macos/nswindow.cpp)
+	target_link_libraries(${PROJECT_NAME} objc)
 endif()
 
 if(LINUX)
