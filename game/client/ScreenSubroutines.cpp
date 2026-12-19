@@ -1936,6 +1936,34 @@ void CScreenSubroutines::RotateLibrary(SubFunction lib, bool bClockwise)
 	RefreshLibrary(lib, LTNULL, (m_eCursorMode == CursorSubroutineDrop) ? m_pCursorSub : LTNULL);
 }
 
+// Retail 1007ef70 (wheel up, counter clockwise) and 1007efe0 (wheel down, clockwise): the wheel turns
+// the library under the mouse. Without one, the wheel does nothing.
+LTBOOL CScreenSubroutines::OnWheelUp()
+{
+	RotateHotLibrary(false);
+	return LTTRUE;
+}
+
+LTBOOL CScreenSubroutines::OnWheelDown()
+{
+	RotateHotLibrary(true);
+	return LTTRUE;
+}
+
+void CScreenSubroutines::RotateHotLibrary(bool bClockwise)
+{
+	for (int iLib = FUNCTION_COMBAT; iLib <= FUNCTION_UTILITY; iLib++)
+	{
+		if (m_pHotArc != GetLibraryCtrl((SubFunction)iLib))
+			continue;
+
+		g_pClientSoundMgr->PlayInterfaceSound("interface\\subroutines\\snd\\clickon.wav");
+		RotateLibrary((SubFunction)iLib, bClockwise);
+		OnMouseMove(m_nMouseX, m_nMouseY);
+		return;
+	}
+}
+
 CArcCtrl * CScreenSubroutines::GetLibraryCtrl(SubFunction eLib)
 {
 	switch (eLib)

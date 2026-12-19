@@ -103,6 +103,9 @@ public:
     virtual LTBOOL   OnRButtonUp(int x, int y);
     virtual LTBOOL   OnRButtonDblClick(int x, int y);
     virtual LTBOOL   OnMouseMove(int x, int y);
+	// Retail 100d2410 and 100d2420: the wheel moves the selection as the arrow keys do.
+    virtual LTBOOL   OnWheelUp() { return OnUp(); }
+    virtual LTBOOL   OnWheelDown() { return OnDown(); }
 
 	inline int 		GetPageLeft() const {return m_PageRect.left;}
 	inline int 		GetPageRight() const {return m_PageRect.right;}

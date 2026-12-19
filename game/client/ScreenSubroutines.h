@@ -58,6 +58,8 @@ public:
 	LTBOOL		OnLButtonDown(int x, int y);
 	LTBOOL		OnRButtonDown(int x, int y);
 	LTBOOL		OnLButtonDblClick(int x, int y);
+	LTBOOL		OnWheelUp();
+	LTBOOL		OnWheelDown();
 	LTBOOL		HandleKeyDown(int key, int rep);
 	LTBOOL		HandleKeyUp(int key);
 	void		Escape();
@@ -131,6 +133,7 @@ protected:
 	void		CloseLibrary(CArcCtrl * pCtrl);
 
 	void		RotateLibrary(SubFunction lib, bool bClockwise);
+	void		RotateHotLibrary(bool bClockwise);
 	CArcCtrl *	GetLibraryCtrl(SubFunction eLib);
 	int *		GetLibraryOffset(SubFunction eLib);
 	int			GetLibrarySize(SubFunction eLib);

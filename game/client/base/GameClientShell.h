@@ -120,6 +120,7 @@ public:
 	static void OnRButtonDown(HWND hwnd, BOOL fDoubleClick, int x, int y, UINT keyFlags);
 	static void OnRButtonDblClick(HWND hwnd, BOOL fDoubleClick, int x, int y, UINT keyFlags);
 	static void OnMouseMove(HWND hwnd, int x, int y, UINT keyFlags);
+	static void OnMouseWheel(HWND hwnd, int nDelta);
 
 	bool		IsRendererInitted() {return m_bRendererInit;}
 

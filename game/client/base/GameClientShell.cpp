@@ -4578,6 +4578,11 @@ void CGameClientShell::HandleEvent(SDL_Event e)
 	{
 		OnMouseMove(g_hMainWnd, e.button.x, e.button.y, 0);
 	}
+	// Retail 100e65b7 (WM_MOUSEWHEEL). A wheel event with y == 0 is a horizontal scroll, which retail does not handle.
+	else if (e.type == SDL_MOUSEWHEEL && e.wheel.y != 0)
+	{
+		OnMouseWheel(g_hMainWnd, e.wheel.y);
+	}
 	else if (e.type == SDL_TEXTINPUT)
 	{
 		SendTextAsLatin1(e.text.text);
@@ -4666,6 +4671,15 @@ void CGameClientShell::OnMouseMove(HWND hwnd, int x, int y, UINT keyFlags)
 	//g_mouseMgr.SetMousePos(x,y);
 
 	g_pInterfaceMgr->OnMouseMove(x,y);
+}
+
+// Retail 100e63d0: the wheel goes to the screen manager in each game state, one step for each event.
+void CGameClientShell::OnMouseWheel(HWND hwnd, int nDelta)
+{
+	if (nDelta > 0)
+		g_pInterfaceMgr->GetScreenMgr()->OnWheelUp();
+	else
+		g_pInterfaceMgr->GetScreenMgr()->OnWheelDown();
 }
 
 BOOL OnSetCursor(HWND hwnd, HWND hwndCursor, UINT codeHitTest, UINT msg)

@@ -302,6 +302,20 @@ void	CScreenMgr::OnMouseMove(int x, int y)
 		m_pCurrentScreen->OnMouseMove(x,y);
 }
 
+// Retail 10144110.
+void	CScreenMgr::OnWheelUp()
+{
+	if (m_pCurrentScreen)
+		m_pCurrentScreen->OnWheelUp();
+}
+
+// Retail 10144100.
+void	CScreenMgr::OnWheelDown()
+{
+	if (m_pCurrentScreen)
+		m_pCurrentScreen->OnWheelDown();
+}
+
 
 void CScreenMgr::AddScreen(CBaseScreen* pScreen)
 {
