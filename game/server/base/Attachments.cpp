@@ -434,6 +434,14 @@ void CAttachments::CreateAttachment(CAttachmentPosition *pAttachmentPosition)
 
     if ( !stricmp(c_szNoAttachment, szAttachmentName) ) return;
 
+	// Retail 0x101878a3: a character model can use its own version of an attachment
+	// (IC_Kernel: ICRegularDisc -> ICKernelDisc).
+	if ( IsCharacter( m_hObject ) )
+	{
+		CCharacter* pCharacter = (CCharacter*)g_pLTServer->HandleToObject( m_hObject );
+		szAttachmentName = g_pModelButeMgr->GetAttachmentSubstitution( pCharacter->GetModelId(), szAttachmentName );
+	}
+
     uint8 nWeaponID = WMGR_INVALID_ID;
     uint8 nAmmoID = WMGR_INVALID_ID;
 	char szAttachmentNameCopy[128];

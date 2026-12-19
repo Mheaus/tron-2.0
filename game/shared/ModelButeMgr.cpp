@@ -49,6 +49,7 @@ static char s_szBuffer[1024];
 	#define MODELBMGR_MODEL_ANIMATION							"Animation"
 	#define MODELBMGR_MODEL_ATTACHMENT							"DefaultAttachment"
 	#define MODELBMGR_MODEL_PVATTACHMENT						"PlayerViewAttachment"
+	#define MODELBMGR_MODEL_ATTACHMENTSUBSTITUTION				"AttachmentSubstitution"
 	#define MODELBMGR_MODEL_CANBECARRIED						"CanBeCarried"
 	#define MODELBMGR_MODEL_AIIGNOREBODY						"AIIgnoreBody"
 	#define MODELBMGR_MODEL_UNALERTDAMAGEMOD					"UnalertDamageFactor"	
@@ -682,6 +683,26 @@ LTBOOL CModelButeMgr::Init(const char* szAttributeFile)
 			m_aModels[iModel].m_lstDefaultAttachments.push_back( das );
 
 			iAttachment++;
+		}
+
+		// Retail 0x100c4ac7: "AttachmentSubstitution<n>" = "<attachment>, <attachment of this model>".
+
+		uint32 iSubstitution = 0;
+		while ( true )
+		{
+			sprintf( s_aAttName, "%s%d", MODELBMGR_MODEL_ATTACHMENTSUBSTITUTION, iSubstitution );
+			m_buteMgr.GetString( s_aTagName, s_aAttName, "", szTemp, 64 );
+			if( !m_buteMgr.Success() )
+				break;
+
+			const char* szFrom = strtok( szTemp, ", " );
+			const char* szTo = szFrom ? strtok( LTNULL, ", " ) : LTNULL;
+			if ( szFrom && szTo )
+			{
+				m_aModels[iModel].m_lstAttachmentSubstitutions.emplace_back( szFrom, szTo );
+			}
+
+			++iSubstitution;
 		}
 
 		// Get the player view attachment...
@@ -1888,6 +1909,24 @@ void CModelButeMgr::GetDefaultAttachment(ModelId eModelId, uint8 iAttachment, co
 		pszAttachmentPosition = m_aModels[eModelId].m_lstDefaultAttachments[iAttachment].szAttachmentPosition;
 		pszAttachment = m_aModels[eModelId].m_lstDefaultAttachments[iAttachment].szAttachment;
 	}
+}
+
+// Retail 0x100c6cd0.
+const char* CModelButeMgr::GetAttachmentSubstitution(ModelId eModelId, const char* szAttachment) const
+{
+	if ( eModelId < 0 || eModelId >= m_cModels || !szAttachment )
+	{
+		return szAttachment;
+	}
+
+	for ( const auto& substitution : m_aModels[eModelId].m_lstAttachmentSubstitutions )
+	{
+		if ( stricmp( substitution.first.c_str(), szAttachment ) == 0 )
+		{
+			return substitution.second.c_str();
+		}
+	}
+	return szAttachment;
 }
 
 uint8 CModelButeMgr::GetNumPlayerViewAttachments( ModelId eModelId )
