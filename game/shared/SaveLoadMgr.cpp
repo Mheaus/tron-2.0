@@ -208,7 +208,7 @@ void CSaveLoadMgr::WriteContinueINI( char const* pszSaveKey, char const* pszSave
 static void CleanPathForLinux(char** path)
 {
 	char* mod = *path;
-	while (*mod)
+	while (mod && *mod)
 	{
 		if (*mod == '\\')
 		{

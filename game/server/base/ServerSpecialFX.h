@@ -46,6 +46,8 @@ class SpecialFX : public GameBase
 
 									~SpecialFX();
 
+		const char*					GetFxName() const { return m_sFxName; }
+
 	protected :
 
 		// Member Functions
