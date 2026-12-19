@@ -16,6 +16,9 @@
 #include "ObjectMsgs.h"
 #include "ParsedMsg.h"
 #include "VersionMgr.h"
+#include "ServerSpecialFX.h"
+#include <set>
+#include <vector>
 
 BEGIN_CLASS(PatchRoutine)
 	ADD_LONGINTPROP(Health,0)
@@ -34,6 +37,12 @@ END_CLASS_DEFAULT(PatchRoutine, GameBase, NULL, NULL)
 
 #define PATCH_ROUTINE_INFINITE 0x7fffffff
 
+namespace
+{
+	// A save made before the destructor removed the effects can hold effects with no patch.
+	bool s_bOrphanScanPending = false;
+}
+
 PatchRoutine::PatchRoutine() : GameBase()
 {
 	m_nTotalHealth = 0;
@@ -43,13 +52,24 @@ PatchRoutine::PatchRoutine() : GameBase()
 	m_bInfinite = false;
 	m_bFromWorldFile = false;
 	m_bNeedIdle = false;
+	m_bScanOrphans = false;
 	m_fDistAboveFloor = 60.0f;
 	m_fDrainCarry = 0.0f;
 	m_bActive = false;
 }
 
+// Retail 0x10031a20: the patch removes its idle and transfer effects with it.
+// An ObjectRemover removes patches before the first update.
 PatchRoutine::~PatchRoutine()
 {
+	if(m_hIdleFX)
+	{
+		g_pLTServer->RemoveObject(m_hIdleFX);
+	}
+	if(m_hTransferFX)
+	{
+		g_pLTServer->RemoveObject(m_hTransferFX);
+	}
 }
 
 uint32 PatchRoutine::EngineMessageFn(uint32 messageID, void *pData, LTFLOAT fData)
@@ -79,10 +99,9 @@ uint32 PatchRoutine::EngineMessageFn(uint32 messageID, void *pData, LTFLOAT fDat
 		{
             Load((ILTMessage_Read*)pData, (uint32)fData);
 			LTRESULT ret = GameBase::EngineMessageFn(messageID, pData, fData);
-			if(m_bNeedIdle)
-			{
-				SetNextUpdate(UPDATE_NEXT_FRAME);
-			}
+			s_bOrphanScanPending = true;
+			m_bScanOrphans = true;
+			SetNextUpdate(UPDATE_NEXT_FRAME);
 			return ret;
 		}
 
@@ -456,10 +475,22 @@ void PatchRoutine::HandleStopActivate()
 
 void PatchRoutine::Update()
 {
-	if(m_bNeedIdle)
+	if(m_bNeedIdle || m_bScanOrphans)
 	{
-		m_bNeedIdle = false;
-		StartIdle();
+		if(m_bNeedIdle)
+		{
+			m_bNeedIdle = false;
+			StartIdle();
+		}
+		if(m_bScanOrphans)
+		{
+			m_bScanOrphans = false;
+			if(s_bOrphanScanPending)
+			{
+				s_bOrphanScanPending = false;
+				RemoveOrphanEffects();
+			}
+		}
 		if(!m_bActive)
 		{
 			SetNextUpdate(UPDATE_NEVER);
@@ -527,5 +558,53 @@ void PatchRoutine::Update()
 	{
 		HandleStopActivate();
 		Remove();
+	}
+}
+
+void PatchRoutine::RemoveOrphanEffects()
+{
+	HCLASS hPatchClass = g_pLTServer->GetClass("PatchRoutine");
+	HCLASS hFXClass = g_pLTServer->GetClass("SpecialFX");
+	if(!hPatchClass || !hFXClass)
+	{
+		return;
+	}
+
+	std::set<HOBJECT> setOwned;
+	std::vector<HOBJECT> aFX;
+	for(int nList = 0; nList < 2; ++nList)
+	{
+		HOBJECT hObj = LTNULL;
+		while((hObj = nList ? g_pLTServer->GetNextInactiveObject(hObj) : g_pLTServer->GetNextObject(hObj)) != LTNULL)
+		{
+			HCLASS hClass = g_pLTServer->GetObjectClass(hObj);
+			if(g_pLTServer->IsKindOf(hClass, hPatchClass))
+			{
+				PatchRoutine* pPatch = (PatchRoutine*)g_pLTServer->HandleToObject(hObj);
+				setOwned.insert(pPatch->m_hIdleFX);
+				setOwned.insert(pPatch->m_hTransferFX);
+			}
+			else if(g_pLTServer->IsKindOf(hClass, hFXClass))
+			{
+				aFX.push_back(hObj);
+			}
+		}
+	}
+
+	int nRemoved = 0;
+	for(std::vector<HOBJECT>::iterator it = aFX.begin(); it != aFX.end(); ++it)
+	{
+		SpecialFX* pFX = (SpecialFX*)g_pLTServer->HandleToObject(*it);
+		if(!pFX || setOwned.count(*it) || strncmp(pFX->GetFxName(), "WORLDS_PatchRoutine_", 20) != 0)
+		{
+			continue;
+		}
+		g_pLTServer->RemoveObject(*it);
+		++nRemoved;
+	}
+
+	if(nRemoved)
+	{
+		g_pLTServer->CPrint("PatchRoutine: removed %d patch effects of the save that had no patch.", nRemoved);
 	}
 }

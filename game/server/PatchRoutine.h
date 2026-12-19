@@ -50,6 +50,7 @@ class PatchRoutine : public GameBase
 		void MoveAboveFloor();
 		void StartTransferFX();
 		void Remove();
+		void RemoveOrphanEffects();
 		HOBJECT CreateLoopingFX(const char* szFXName);
 
 		// We're giving this object total and current values just in case
@@ -63,6 +64,7 @@ class PatchRoutine : public GameBase
 		bool m_bInfinite;
 		bool m_bFromWorldFile;
 		bool m_bNeedIdle;
+		bool m_bScanOrphans;
 		float m_fDistAboveFloor;
 		float m_fDrainCarry;
 
