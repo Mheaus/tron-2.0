@@ -337,7 +337,8 @@ LTFLOAT CAIGoalAbstract::UpdateGoalTimer(LTFLOAT fTime)
 
 		if( !m_bRequiresImmediateResponse )
 		{
-			if( ( pTemplate->flagSenseTriggers != kSense_None ) &&
+			if( ( !pTemplate->bSuppressResetWhenNotCurrent ) &&
+				( pTemplate->flagSenseTriggers != kSense_None ) &&
 				( !m_pGoalMgr->IsCurGoal( this ) ) )
 			{
 				AITRACE(AIShowGoalsVerbose, ( m_pAI->m_hObject, "Setting stimulated Goal %s to 0.00\n", s_aszGoalTypes[GetGoalType()] ) );

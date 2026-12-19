@@ -158,6 +158,13 @@ void CAIGoalAttackFromView::HandleStateAttackFromView()
 			break;
 
 		case kSStat_Attacking:
+			// Retail 0x10210cac: if the target leaves the PlayerInfo volume
+			// that lists this node, charge a short distance. Then the goal
+			// can select the view node of the new volume.
+			if( TargetLeftNodeVolume() )
+			{
+				ChargeFromNode();
+			}
 			if(m_pGoalMgr->IsGoalLocked(this))
 			{
 				m_pGoalMgr->UnlockGoal(this);
@@ -172,11 +179,47 @@ void CAIGoalAttackFromView::HandleStateAttackFromView()
 			// If there are other attractors (cover, view, vantage nodes),
 			// a goal will re-activate instead of charging.
 
-			m_pAI->SetState( kState_HumanCharge );
+			ChargeFromNode();
 			break;
 
 		// Unexpected StateStatus.
 		default: AIASSERT(0, m_pAI->m_hObject, "CAIGoalAttackFromView::HandleStateAttackFromView: Unexpected State Status.");
+	}
+}
+
+bool CAIGoalAttackFromView::TargetLeftNodeVolume()
+{
+	if( !m_pAI->HasTarget() )
+	{
+		return false;
+	}
+
+	CCharacter* pCharacter = m_pAI->GetTarget()->GetCharacter();
+	if( !pCharacter )
+	{
+		return false;
+	}
+
+	AIVolumePlayerInfo* pVolume = pCharacter->GetCurrentPlayerInfoVolume();
+	return !( pVolume && pVolume->HasViewNode( m_hNode ) );
+}
+
+// Retail 0x10210c48 and 0x10210d02: an AI that cannot shoot while it runs
+// charges only kChargeFromNodeDistance from its start position.
+void CAIGoalAttackFromView::ChargeFromNode()
+{
+	static const LTFLOAT kChargeFromNodeDistance = 256.f;
+
+	m_pAI->SetState( kState_HumanCharge );
+	if( m_pAI->GetState()->GetStateType() != kState_HumanCharge )
+	{
+		return;
+	}
+
+	if( !m_pAI->GetBrain()->AttacksWhileMoving() )
+	{
+		CAIHumanStateCharge* pState = (CAIHumanStateCharge*)m_pAI->GetState();
+		pState->SetMaxDistSqr( kChargeFromNodeDistance * kChargeFromNodeDistance );
 	}
 }
 
@@ -238,15 +281,14 @@ AINode* CAIGoalAttackFromView::FindNearestAttractorNode(EnumAINodeType eNodeType
 
 	// Find target's current PlayerInfoVolume volume.
 
-	AIInformationVolume *pInfoVolume = pCharacter->GetCurrentInformationVolume();
-	if( ( !pInfoVolume ) || ( pInfoVolume->GetVolumeType() != AIInformationVolume::eTypePlayerInfo ) )
+	AIVolumePlayerInfo *pPlayerInfoVolume = pCharacter->GetCurrentPlayerInfoVolume();
+	if( !pPlayerInfoVolume )
 	{
 		return LTNULL;
 	}
 
 	// Find view node corresponding to this playerinfo volume.
 
-	AIVolumePlayerInfo* pPlayerInfoVolume = (AIVolumePlayerInfo*)pInfoVolume;
 	AINode* pViewNode = pPlayerInfoVolume->FindViewNode(m_pAI, eNodeType, vPos, LTFALSE);
 	if( !pViewNode )
 	{
@@ -257,15 +299,9 @@ AINode* CAIGoalAttackFromView::FindNearestAttractorNode(EnumAINodeType eNodeType
 
 	if( pCharacter->HasCurrentVolume() )
 	{
+		// Retail 0x10210e1a returns no node and keeps the importance.
 		if( g_pAIPathMgr->HasPath( m_pAI, pCharacter->GetCurrentVolume() ) )
 		{
-			// Bail if AI can see and path to enemy.
-
-			if( m_pAI->GetTarget()->IsVisibleFromEye() )
-			{
-				m_fCurImportance = 0.f;
-			}
-
 			return LTNULL;
 		}
 	}

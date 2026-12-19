@@ -108,14 +108,21 @@ void CAISpatialRepresentationMgr::Term()
 //	PURPOSE:	Counts the instances of a class of objects.
 //
 //----------------------------------------------------------------------------
-int CAISpatialRepresentationMgr::CountInstances(const char* const szClass) const
+static bool IsVolumeOfClass(HCLASS hObjectClass, HCLASS hClass, HCLASS hExcludeClass)
+{
+	return g_pLTServer->IsKindOf(hObjectClass, hClass) &&
+		!( hExcludeClass && g_pLTServer->IsKindOf(hObjectClass, hExcludeClass) );
+}
+
+int CAISpatialRepresentationMgr::CountInstances(const char* const szClass, const char* const szExcludeClass) const
 {
 	int nInstances = 0;
 	HCLASS  hClass = g_pLTServer->GetClass((char*)szClass);
+	HCLASS  hExcludeClass = szExcludeClass ? g_pLTServer->GetClass((char*)szExcludeClass) : LTNULL;
 	HOBJECT	hCurObject = LTNULL;
     while ((hCurObject = g_pLTServer->GetNextObject(hCurObject)))
 	{
-        if (g_pLTServer->IsKindOf(g_pLTServer->GetObjectClass(hCurObject), hClass))
+        if (IsVolumeOfClass(g_pLTServer->GetObjectClass(hCurObject), hClass, hExcludeClass))
 		{
 			nInstances++;
 		}
@@ -124,13 +131,21 @@ int CAISpatialRepresentationMgr::CountInstances(const char* const szClass) const
 	hCurObject = LTNULL;
     while ((hCurObject = g_pLTServer->GetNextInactiveObject(hCurObject)))
 	{
-        if (g_pLTServer->IsKindOf(g_pLTServer->GetObjectClass(hCurObject), hClass))
+        if (IsVolumeOfClass(g_pLTServer->GetObjectClass(hCurObject), hClass, hExcludeClass))
 		{
 			nInstances++;
 		}
 	}
 
-	nInstances += g_pGameServerShell->GetLiteObjectMgr()->GetObjectsOfClass(hClass, LTNULL);
+	CLiteObjectMgr::TObjectList aLiteObjects;
+	g_pGameServerShell->GetLiteObjectMgr()->GetObjectsOfClass(hClass, &aLiteObjects);
+	for (GameBaseLite* pLiteObject : aLiteObjects)
+	{
+		if (IsVolumeOfClass(pLiteObject->GetClass(), hClass, hExcludeClass))
+		{
+			nInstances++;
+		}
+	}
 
 	return nInstances;
 }
@@ -142,14 +157,15 @@ int CAISpatialRepresentationMgr::CountInstances(const char* const szClass) const
 //	PURPOSE:	Sets the Vector of pointers to all instances of type Volume
 //
 //----------------------------------------------------------------------------
-void CAISpatialRepresentationMgr::SetupInstanceArray(const char* const szClass)
+void CAISpatialRepresentationMgr::SetupInstanceArray(const char* const szClass, const char* const szExcludeClass)
 {
 	uint32 nId = 0;
 	HCLASS hClass = g_pLTServer->GetClass((char*)szClass);
+	HCLASS hExcludeClass = szExcludeClass ? g_pLTServer->GetClass((char*)szExcludeClass) : LTNULL;
 	HOBJECT hCurObject = LTNULL;
     while ((hCurObject = g_pLTServer->GetNextObject(hCurObject)))
 	{
-        if (g_pLTServer->IsKindOf(g_pLTServer->GetObjectClass(hCurObject), hClass))
+        if (IsVolumeOfClass(g_pLTServer->GetObjectClass(hCurObject), hClass, hExcludeClass))
 		{
 			// Setup the volume
 			m_listpVolumes[nId] = (AISpatialRepresentation*)g_pLTServer->HandleToObject(hCurObject);
@@ -160,7 +176,7 @@ void CAISpatialRepresentationMgr::SetupInstanceArray(const char* const szClass)
 	hCurObject = LTNULL;
     while ((hCurObject = g_pLTServer->GetNextInactiveObject(hCurObject)))
 	{
-        if (g_pLTServer->IsKindOf(g_pLTServer->GetObjectClass(hCurObject), hClass))
+        if (IsVolumeOfClass(g_pLTServer->GetObjectClass(hCurObject), hClass, hExcludeClass))
 		{
 			// Setup the volume
 
@@ -174,6 +190,11 @@ void CAISpatialRepresentationMgr::SetupInstanceArray(const char* const szClass)
 	CLiteObjectMgr::TObjectList::iterator iCurObj = aLiteObjects.begin();
 	for (; iCurObj != aLiteObjects.end(); ++iCurObj)
 	{
+		if (!IsVolumeOfClass((*iCurObj)->GetClass(), hClass, hExcludeClass))
+		{
+			continue;
+		}
+
 		m_listpVolumes[nId] = (AISpatialRepresentation*)*iCurObj;
 		nId++;
 	}
@@ -197,17 +218,17 @@ struct SetupNeighbors // : public std::binary_function< AISpatialRepresentation*
 //				instance pointers, and calls Init() on all members
 //
 //----------------------------------------------------------------------------
-void CAISpatialRepresentationMgr::Init(const char* const szClass)
+void CAISpatialRepresentationMgr::Init(const char* const szClass, const char* const szExcludeClass)
 {
 	Term();
 
 	// First, we count up the number of szClass instances in the level
 
-	m_listpVolumes.resize( CountInstances(szClass) );
+	m_listpVolumes.resize( CountInstances(szClass, szExcludeClass) );
 
 	// Now we put the Volumes int32o our array
 
-	SetupInstanceArray( szClass );
+	SetupInstanceArray( szClass, szExcludeClass );
 
 	// Initialize all of the volumes
 
@@ -224,6 +245,19 @@ void CAISpatialRepresentationMgr::Init(const char* const szClass)
 		[this](auto a) { SetupNeighbors{}(a, this);});
 
 	m_bInitialized = LTTRUE;
+}
+
+void CAISpatialRepresentationMgr::RebuildNeighbors()
+{
+	for (AISpatialRepresentation* pVolume : m_listpVolumes)
+	{
+		pVolume->ClearNeighbors();
+	}
+
+	for (AISpatialRepresentation* pVolume : m_listpVolumes)
+	{
+		SetupVolumesNeighbors(pVolume);
+	}
 }
 
 //----------------------------------------------------------------------------

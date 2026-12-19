@@ -5155,13 +5155,11 @@ void CPlayerObj::UpdateHiding()
 
 LTBOOL CPlayerObj::CanHide() 
 { 
+	// Retail 0x10080170 tests both volumes.
 	if (HasCurrentInformationVolume())
 	{
-		AIInformationVolume* pVol = GetCurrentInformationVolume();
-		if (!pVol) return LTFALSE;
-
-		if (pVol->GetVolumeType() != AIInformationVolume::eTypePlayerInfo) return LTFALSE;
-		AIVolumePlayerInfo* pPlayerInfoVol = (AIVolumePlayerInfo*)pVol;
+		AIVolumePlayerInfo* pPlayerInfoVol = GetCurrentPlayerInfoVolume();
+		if (!pPlayerInfoVol) return LTFALSE;
 
 		if ( pPlayerInfoVol->IsOn() 
 			&& ( !IsFlashLightOn() )

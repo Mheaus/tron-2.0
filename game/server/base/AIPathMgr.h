@@ -11,6 +11,7 @@ class CAINodeMgr;
 class CAIVolumeMgr;
 class CAIRegionMgr;
 class CAIInformationVolumeMgr;
+class CAIPlayerInfoVolumeMgr;
 struct PATH_INFO;
 
 // Externs
@@ -183,6 +184,7 @@ class CAIPathMgr
 
 		CAINodeMgr*				m_pAINodeMgr;
 		CAIInformationVolumeMgr* m_pAIInformationVolumeMgr;
+		CAIPlayerInfoVolumeMgr*	m_pAIPlayerInfoVolumeMgr;
 		CAIVolumeMgr*			m_pAIVolumeMgr;
 		CAIRegionMgr*			m_pAIRegionMgr;
 };

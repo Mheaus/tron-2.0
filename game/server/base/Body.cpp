@@ -49,7 +49,7 @@ LINKFROM_MODULE( Body );
 
 extern CGameServerShell* g_pGameServerShell;
 extern CAIStimulusMgr* g_pAIStimulusMgr;
-extern CAIInformationVolumeMgr* g_pAIInformationVolumeMgr;
+extern CAIPlayerInfoVolumeMgr* g_pAIPlayerInfoVolumeMgr;
 
 // LT Class Defs
 
@@ -1402,12 +1402,7 @@ void Body::Update()
 		}
 
 		// Register AllyDeathVisible stimulus.
-		AIVolumePlayerInfo* pPlayerInfoVol = LTNULL;
-		AIInformationVolume* pVolume = g_pAIInformationVolumeMgr->FindContainingVolume(LTNULL, vPos, eAxisAll, 0.0f);
-		if( pVolume && pVolume->GetVolumeType() == AIInformationVolume::eTypePlayerInfo )
-		{
-			pPlayerInfoVol = (AIVolumePlayerInfo*)pVolume;
-		}
+		AIVolumePlayerInfo* pPlayerInfoVol = g_pAIPlayerInfoVolumeMgr->FindContainingVolume(LTNULL, vPos, eAxisAll, 0.0f);
 
 		//if we are in an active hiding volume, do not create the stimulus.
 		//if body is going to go away on its own, do not create the stimulus.
