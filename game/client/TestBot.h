@@ -795,6 +795,8 @@ class CTestBot
 		// Holds the moves that walk the player in a flat world direction.
 		void	HoldDirection(const LTVector& vDir);
 		bool	HasLineOfFire(const LTVector& vFrom, const LTVector& vTo, HOBJECT hTarget) const;
+		void	LogHiddenShooter(const std::string& sId, HOBJECT hTarget);
+		Status	AimLinesCommand(const std::vector<std::string>& a, std::string& sResult);
 		// A character that is not hostile near the shot line or near its end: a miss or a bounce can kill it.
 		bool	FriendNearShot(const LTVector& vFrom, const LTVector& vTo, LTVector& vFriend) const;
 		// The weapons of the player with their retail data, one per line.
