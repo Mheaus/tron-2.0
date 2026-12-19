@@ -94,6 +94,14 @@ namespace
 	// The autopilot keeps this margin beyond the crash sizes of the trails and of the rider bodies.
 	const float kSenseMargin		= 12.0f;
 	const float kCamYawReset		= 94.0f;
+	// Retail CSHELL 0x1015d3c0: the defaults of the start sweep (LCC* console variables), angles in degrees.
+	const float kSweepStartRadius	= 100.0f;
+	const float kSweepEndRadius		= 500.0f;
+	const float kSweepStartPhi		= 75.0f;
+	const float kSweepEndPhi		= 80.0f;
+	const float kSweepStartTheta	= 360.0f;
+	const float kSweepEndTheta		= 90.0f;
+	const float kSweepTime			= 4.0f;
 
 	bool CameraClipFilter(HOBJECT hObj, void* pUserData)
 	{
@@ -152,6 +160,7 @@ CLightCycleClientMgr::CLightCycleClientMgr()
 	m_fCamLookTime = 0.0f;
 	m_fCamPitchOffset = 0.0f;
 	m_fCamLogTime = 0.0f;
+	m_CamSweep.fStart = -1.0f;
 }
 
 CLightCycleClientMgr::~CLightCycleClientMgr()
@@ -310,6 +319,12 @@ void CLightCycleClientMgr::OnMessage(ILTMessage_Read* pMsg)
 			bool bThirdPerson = pMsg->Readuint8() != 0;
 			WriteConsoleFloat("LCThirdPersonCam", bThirdPerson ? 1.0f : 0.0f);
 			if (m_bDebug) g_pLTClient->CPrint("LTCYCLE camera view %s person", bThirdPerson ? "third" : "first");
+			// Retail PlayerMgr 0x100a7570 -> 0x100cf430(0, 0): the view message ends a sweep, and the orbit glides.
+			if (m_bLocalOn && m_CamSweep.fStart >= 0.0f)
+			{
+				m_CamSweep.fStart = -1.0f;
+				m_fCamGlideStart = g_pLTClient->GetTime();
+			}
 		}
 		break;
 
@@ -902,10 +917,14 @@ void CLightCycleClientMgr::OnLocalCycleOn(bool bOn)
 		m_fCamYaw = g_pPlayerMgr->GetPlayerYaw();
 		m_fCamGlideStart = g_pLTClient->GetTime();
 		g_pLTClient->GetObjectPos(g_pPlayerMgr->GetCamera(), &m_vCamPos);
+		m_CamSweep.fStart = -1.0f;
+		// Retail 0x1011c4fc -> 0x100cf430: in third person, a ride starts with the sweep unless LCC is 0 or less.
+		if (GetConsoleFloat("LCThirdPersonCam", 1.0f) != 0.0f && GetConsoleFloat("LCC", 1.0f) > 0.0f) StartCameraSweep();
 	}
 	else
 	{
 		g_pPlayerMgr->SetExternalCamera(LTFALSE);
+		m_CamSweep.fStart = -1.0f;
 		RemoveLocalModel();
 		g_pPlayerMgr->GetMoveMgr()->SetDimsOverride(LTNULL);
 		SendPoint(LCI_RIDER_DIMS, LTVector(0.0f, 0.0f, 0.0f));
@@ -1517,6 +1536,11 @@ void CLightCycleClientMgr::UpdateCamera(HOBJECT hCamera)
 		}
 	}
 
+	LTVector vTarget;
+	g_pLTClient->GetObjectPos(hMoveObj, &vTarget);
+	if (!bThirdPerson) m_CamSweep.fStart = -1.0f;
+	if (m_CamSweep.fStart >= 0.0f && UpdateCameraSweep(hCamera, vTarget, fNow)) return;
+
 	float fZoom = GetConsoleFloat("LCCamZoom", kCamZoomDefault);
 	float fPitch = GetConsoleFloat("LCCamPitch", kCamPitchDefault);
 	float fYaw = GetConsoleFloat("LCCamYaw", kCamYawDefault);
@@ -1527,8 +1551,6 @@ void CLightCycleClientMgr::UpdateCamera(HOBJECT hCamera)
 	float fPhi = DEG2RAD(fPitch);
 	float fTheta = 3.0f * MATH_PI - m_fCamYaw + DEG2RAD(fYaw);
 
-	LTVector vTarget;
-	g_pLTClient->GetObjectPos(hMoveObj, &vTarget);
 	LTVector vWanted(vTarget.x + cosf(fTheta) * sinf(fPhi) * fZoom,
 					 vTarget.y + cosf(fPhi) * fZoom,
 					 vTarget.z + sinf(fTheta) * sinf(fPhi) * fZoom);
@@ -1537,19 +1559,8 @@ void CLightCycleClientMgr::UpdateCamera(HOBJECT hCamera)
 		vWanted = vTarget + LTVector(0.0f, kFirstPersonHeight, 0.0f);
 	}
 
-	ClientIntersectQuery iQuery;
-	ClientIntersectInfo iInfo;
-	iQuery.m_Flags = INTERSECT_OBJECTS | IGNORE_NONSOLID | INTERSECT_HPOLY;
-	iQuery.m_From = vTarget;
-	iQuery.m_To = vWanted;
-	iQuery.m_FilterFn = CameraClipFilter;
-	iQuery.m_pUserData = m_hLocalModel;
 	bool bClipped = false;
-	if (g_pLTClient->IntersectSegment(&iQuery, &iInfo))
-	{
-		vWanted = iInfo.m_Point + iInfo.m_Plane.m_Normal;
-		bClipped = true;
-	}
+	vWanted = ClipCameraPoint(vTarget, vWanted, bClipped);
 
 	LTVector vPos = vWanted;
 	if (m_fCamGlideStart >= 0.0f)
@@ -1597,6 +1608,69 @@ void CLightCycleClientMgr::UpdateCamera(HOBJECT hCamera)
 	{
 		g_pLTClient->SetObjectPos(m_hCanvas, &vPos);
 	}
+}
+
+LTVector CLightCycleClientMgr::ClipCameraPoint(const LTVector& vTarget, const LTVector& vWanted, bool& bClipped) const
+{
+	ClientIntersectQuery iQuery;
+	ClientIntersectInfo iInfo;
+	iQuery.m_Flags = INTERSECT_OBJECTS | IGNORE_NONSOLID | INTERSECT_HPOLY;
+	iQuery.m_From = vTarget;
+	iQuery.m_To = vWanted;
+	iQuery.m_FilterFn = CameraClipFilter;
+	iQuery.m_pUserData = m_hLocalModel;
+	bClipped = g_pLTClient->IntersectSegment(&iQuery, &iInfo) != LTFALSE;
+	return bClipped ? iInfo.m_Point + iInfo.m_Plane.m_Normal : vWanted;
+}
+
+// Retail CSHELL 0x1015d3c0 and 0x1015d0c0: the console variables override the defaults.
+void CLightCycleClientMgr::StartCameraSweep()
+{
+	m_CamSweep.fStartRadius = GetConsoleFloat("LCCStartRadius", kSweepStartRadius);
+	m_CamSweep.fEndRadius = GetConsoleFloat("LCCEndRadius", kSweepEndRadius);
+	m_CamSweep.fStartPhi = DEG2RAD(GetConsoleFloat("LCCStartPhi", kSweepStartPhi));
+	m_CamSweep.fEndPhi = DEG2RAD(GetConsoleFloat("LCCEndPhi", kSweepEndPhi));
+	m_CamSweep.fStartTheta = DEG2RAD(GetConsoleFloat("LCCStartTheta", kSweepStartTheta));
+	m_CamSweep.fEndTheta = DEG2RAD(GetConsoleFloat("LCCEndTheta", kSweepEndTheta));
+	m_CamSweep.fTime = GetConsoleFloat("LCCTime", kSweepTime);
+	m_CamSweep.fBase = 3.0f * MATH_PI - m_fCamYaw;
+	m_CamSweep.fStart = g_pLTClient->GetTime();
+	m_fCamGlideStart = -1.0f;
+	if (m_bDebug) g_pLTClient->CPrint("LTCYCLE camera sweep start, %.1f s", m_CamSweep.fTime);
+}
+
+// Retail camera state 6 (CSHELL 0x1015abc5). Returns false when the sweep ends: the orbit then glides from
+// the last sweep point (0x1015abf6 calls 0x100cf4c0 with no snap).
+bool CLightCycleClientMgr::UpdateCameraSweep(HOBJECT hCamera, const LTVector& vTarget, float fNow)
+{
+	float fPart = m_CamSweep.fTime > 0.0f ? (fNow - m_CamSweep.fStart) / m_CamSweep.fTime : 1.0f;
+	if (fPart >= 1.0f)
+	{
+		m_CamSweep.fStart = -1.0f;
+		m_fCamGlideStart = fNow;
+		if (m_bDebug) g_pLTClient->CPrint("LTCYCLE camera sweep end");
+		return false;
+	}
+
+	float fPhi = m_CamSweep.fStartPhi + (m_CamSweep.fEndPhi - m_CamSweep.fStartPhi) * fPart;
+	float fTheta = m_CamSweep.fStartTheta + (m_CamSweep.fEndTheta - m_CamSweep.fStartTheta) * fPart + m_CamSweep.fBase;
+	float fRadius = m_CamSweep.fStartRadius + (m_CamSweep.fEndRadius - m_CamSweep.fStartRadius) * fPart;
+	LTVector vWanted(vTarget.x + sinf(fPhi) * cosf(fTheta) * fRadius,
+					 vTarget.y + cosf(fPhi) * fRadius,
+					 vTarget.z + sinf(fPhi) * sinf(fTheta) * fRadius);
+	bool bClipped = false;
+	m_vCamPos = ClipCameraPoint(vTarget, vWanted, bClipped);
+	// Retail looks along the sweep angles, not at the clipped point.
+	LTRotation rRot(MATH_HALFPI - fPhi, -fTheta - MATH_HALFPI, 0.0f);
+	g_pLTClient->SetObjectPosAndRotation(hCamera, &m_vCamPos, &rRot);
+	if (m_hCanvas) g_pLTClient->SetObjectPos(m_hCanvas, &m_vCamPos);
+	if (m_bCamLog)
+	{
+		g_pLTClient->CPrint("LTCYCLE cam t=%.3f view=3p sweep=%.2f radius=%.0f phi=%.1f theta=%.1f pos=(%.0f %.0f %.0f) target=(%.0f %.0f %.0f) dist=%.0f clip=%d",
+			fNow, fPart, fRadius, RAD2DEG(fPhi), RAD2DEG(fTheta - m_CamSweep.fBase), m_vCamPos.x, m_vCamPos.y, m_vCamPos.z,
+			vTarget.x, vTarget.y, vTarget.z, m_vCamPos.Dist(vTarget), (int)bClipped);
+	}
+	return true;
 }
 
 void CLightCycleClientMgr::ShowRetryQuestion()

@@ -243,6 +243,21 @@ class CLightCycleClientMgr
 		float					m_fCamPitchOffset;	// degrees, manual camera only
 		float					m_fCamLogTime;		// LT_DEBUG_LIGHTCYCLE: the last camera log
 
+		// The sweep of the camera around the cycle at the start of a ride (retail camera state 6).
+		struct CamSweep
+		{
+			float	fStart;		// game time, or -1 if no sweep runs
+			float	fTime;
+			float	fBase;		// radians: 3 pi - the yaw of the cycle at the start
+			float	fStartRadius, fEndRadius;
+			float	fStartPhi, fEndPhi;		// radians from the vertical
+			float	fStartTheta, fEndTheta;	// radians
+		};
+		CamSweep				m_CamSweep;
+		void		StartCameraSweep();
+		bool		UpdateCameraSweep(HOBJECT hCamera, const LTVector& vTarget, float fNow);
+		LTVector	ClipCameraPoint(const LTVector& vTarget, const LTVector& vWanted, bool& bClipped) const;
+
 		// Powerups: the pickup FX of each powerup object, and the powerup of the local cycle.
 		struct PowerupFX
 		{
