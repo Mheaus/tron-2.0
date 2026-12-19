@@ -37,6 +37,9 @@ extern CFXButeMgr* g_pFXButeMgr;
 
 #define FXBMGR_MAX_FILE_PATH		64
 #define FXBMGR_MAX_NAME_LENGTH		32
+// Retail PROJECTILEFX::Init 0x101447a0 reads Name, FXName and RicochetFXName into 48 bytes.
+// The colored IC disc projectiles have names of 33 and 34 characters.
+#define FXBMGR_PROJECTILEFX_NAME_LENGTH	48
 
 #define	IMPACT_MAX_DEBRISFX_TYPES	10
 #define	IMPACT_MAX_SCALEFX_TYPES	25
@@ -377,7 +380,7 @@ struct PROJECTILEFX
 
 	int         nId;
 
-	char        szName[FXBMGR_MAX_NAME_LENGTH];
+	char        szName[FXBMGR_PROJECTILEFX_NAME_LENGTH];
 	char        szFlareSprite[FXBMGR_MAX_FILE_PATH];
 	char        szSound[FXBMGR_MAX_FILE_PATH];
 	char        szClass[FXBMGR_MAX_FILE_PATH];
@@ -385,11 +388,11 @@ struct PROJECTILEFX
 	char        szSkin[FXBMGR_MAX_FILE_PATH];
 
 	// ClientFX effect to spawn when the projectile launches
-	char        szFXName[FXBMGR_MAX_NAME_LENGTH];
+	char        szFXName[FXBMGR_PROJECTILEFX_NAME_LENGTH];
 	int         dwFXFlags;
 
 	// effects to play when the disc ricochets off world geometry
-	char        szRicochetFXName[ FXBMGR_MAX_NAME_LENGTH ];
+	char        szRicochetFXName[ FXBMGR_PROJECTILEFX_NAME_LENGTH ];
 
 	// the maximum angle, in RAIDIANS, that the disc will ricochet off
 	// world geometry (this angle is specified in relation to the
