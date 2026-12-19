@@ -362,6 +362,7 @@ CTestBot::CTestBot()
 	m_bBlockAll = false;
 	m_sGuardFriendGap.clear();
 	m_sGuardLeash.clear();
+	m_sGuardHogVector.clear();
 	m_nGuardRequest = 0;
 	m_fGuardPoll = m_fGuardQuietUntil = -100.0f;
 	m_nGuardHealth = 0;
@@ -822,7 +823,8 @@ void CTestBot::UpdateGuard()
 			if (m_bGuardHold) { m_GuardCmd.aArgs.push_back("noretreat"); m_GuardCmd.aArgs.push_back("nocover"); }
 			if (!m_sGuardFriendGap.empty()) { m_GuardCmd.aArgs.push_back("friendgap"); m_GuardCmd.aArgs.push_back(m_sGuardFriendGap); }
 			if (!m_sGuardLeash.empty()) { m_GuardCmd.aArgs.push_back("leash"); m_GuardCmd.aArgs.push_back(m_sGuardLeash); }
-			m_GuardCmd.sLine = "fight " + m_GuardCmd.aArgs[0] + " nochase minhealth 10" + (m_bGuardNoRezzer ? " norezzer" : "") + (m_bGuardHold ? " noretreat nocover" : "") + (m_sGuardFriendGap.empty() ? "" : " friendgap " + m_sGuardFriendGap) + (m_sGuardLeash.empty() ? "" : " leash " + m_sGuardLeash);
+			if (!m_sGuardHogVector.empty()) { m_GuardCmd.aArgs.push_back("hogvector"); m_GuardCmd.aArgs.push_back(m_sGuardHogVector); }
+			m_GuardCmd.sLine = "fight " + m_GuardCmd.aArgs[0] + " nochase minhealth 10" + (m_bGuardNoRezzer ? " norezzer" : "") + (m_bGuardHold ? " noretreat nocover" : "") + (m_sGuardFriendGap.empty() ? "" : " friendgap " + m_sGuardFriendGap) + (m_sGuardLeash.empty() ? "" : " leash " + m_sGuardLeash) + (m_sGuardHogVector.empty() ? "" : " hogvector " + m_sGuardHogVector);
 			m_GuardCmd.fStart = Now();
 			m_GuardCmd.fTimeout = 120.0f;
 			m_GuardCmd.fStageTime = m_GuardCmd.fStart;
@@ -2876,8 +2878,10 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		m_sGuardFriendGap = itGap != a.end() && itGap + 1 != a.end() ? *(itGap + 1) : std::string();
 		std::vector<std::string>::const_iterator itLeash = std::find(a.begin(), a.end(), std::string("leash"));
 		m_sGuardLeash = itLeash != a.end() && itLeash + 1 != a.end() ? *(itLeash + 1) : std::string();
-		sResult = m_bGuard ? Format("guard on within %.0f%s%s%s", m_fGuardRadius, m_bGuardNoRezzer ? ", no rezzer" : "", m_bGuardHold ? ", hold" : "",
-			m_sGuardLeash.empty() ? "" : (", leash " + m_sGuardLeash).c_str()) : std::string("guard off");
+		std::vector<std::string>::const_iterator itHog = std::find(a.begin(), a.end(), std::string("hogvector"));
+		m_sGuardHogVector = itHog != a.end() && itHog + 1 != a.end() && IsNumber(*(itHog + 1)) ? *(itHog + 1) : std::string();
+		sResult = m_bGuard ? Format("guard on within %.0f%s%s%s%s", m_fGuardRadius, m_bGuardNoRezzer ? ", no rezzer" : "", m_bGuardHold ? ", hold" : "",
+			m_sGuardLeash.empty() ? "" : (", leash " + m_sGuardLeash).c_str(), m_sGuardHogVector.empty() ? "" : (", hogvector " + m_sGuardHogVector).c_str()) : std::string("guard off");
 		return kOk;
 	}
 	if (v == "immune")

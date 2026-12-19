@@ -853,6 +853,7 @@ class CTestBot
 		bool		m_bReact;		// a hit on a walk or a wait starts a fight against the damager, also without "guard on"
 		float		m_fGuardRadius;
 		std::string	m_sGuardLeash;	// "guard on <radius> leash <units>": the leash of the guard fights (m10-04: a strafe into a trench corner)
+		std::string	m_sGuardHogVector;	// "guard on <radius> hogvector <d>": the hogvector of the guard fights (m05-02: the disc on a hog at 500 lost 60..140)
 		std::string	m_sGuardFriendGap;	// "guard on <radius> friendgap <units>": the friend margin of the guard fights (m10-02: mp02 near the first fight)
 		bool		m_bBlockAll;	// "block on": every fight (fight, guard, react) takes the power block mode
 		bool		m_bGuardHold;	// "guard on <radius> hold": the guard fights take noretreat and nocover
