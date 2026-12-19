@@ -3576,12 +3576,14 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 	if (v == "install" || v == "optimize" || v == "escape")
 	{
 		// install <sub>: open the subroutines screen, install the subroutine from the library, close.
-		// optimize <sub>: in the screen that an optimizer opened, drop the subroutine on the optimizer, close.
+		// optimize <sub>...: in the screen that an optimizer opened, drop the first subroutine of the list that the optimizer takes, close.
 		// escape: close the open screen.
 		CScreenMgr* pScreenMgr = g_pInterfaceMgr->GetScreenMgr();
 		bool bScreen = g_pInterfaceMgr->GetGameState() == GS_SCREEN && pScreenMgr->GetCurrentScreenID() == SCREEN_ID_SUBROUTINES;
 		CScreenSubroutines* pScreen = (CScreenSubroutines*)pScreenMgr->GetScreenFromID(SCREEN_ID_SUBROUTINES);
 		std::string sSub = a.empty() ? "" : a[0];
+		if (v == "optimize" && cmd.nStage == 2 && cmd.nValue >= 0 && cmd.nValue < (int)a.size())
+			sSub = a[cmd.nValue];
 		if (v == "escape")
 		{
 			if (IsPlaying()) return kOk;
@@ -3607,9 +3609,16 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 				sResult = "needs a subroutine name";
 				return kFail;
 			}
-			if (!g_pSubroutineMgr->FindOwnedSubroutine(sSub.c_str()))
+			cmd.nValue = -1;
+			for (size_t i = 0; i < a.size() && (v == "optimize" || i == 0); ++i)
+				if (g_pSubroutineMgr->FindOwnedSubroutine(a[i].c_str()))
+				{
+					cmd.nValue = (int)i;
+					break;
+				}
+			if (cmd.nValue < 0)
 			{
-				sResult = "the player does not have " + sSub;
+				sResult = a.size() > 1 && v == "optimize" ? "the player has none of these subroutines" : "the player does not have " + sSub;
 				return kFail;
 			}
 			if (v == "install" && g_pSubroutineMgr->FindInstalledSubroutine(sSub.c_str()))
@@ -3637,8 +3646,22 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 				}
 				return kRunning;
 			}
-			bool bDone = v == "install" ? pScreen->InstallByName(sSub.c_str()) : pScreen->OptimizeByName(sSub.c_str());
-			cmd.sValue = bDone ? "" : (v == "install" ? "no free run of system memory, or not in the library" : "the optimizer does not take it");
+			bool bDone = false;
+			if (v == "install")
+				bDone = pScreen->InstallByName(sSub.c_str());
+			else
+			{
+				// The optimizer refuses a gold build, a foreign copy and a subroutine that is not in the screen: try the next name.
+				for (size_t i = 0; i < a.size() && !bDone; ++i)
+				{
+					bDone = pScreen->OptimizeByName(a[i].c_str());
+					if (bDone)
+						cmd.nValue = (int)i;
+					else if (a.size() > 1)
+						Log(cmd.sId, "info", "optimize: the optimizer does not take " + a[i]);
+				}
+			}
+			cmd.sValue = bDone ? "" : (v == "install" ? "no free run of system memory, or not in the library" : a.size() > 1 ? "the optimizer takes none of them" : "the optimizer does not take it");
 			pScreen->Escape();
 			cmd.nStage = 2;
 			return kRunning;
