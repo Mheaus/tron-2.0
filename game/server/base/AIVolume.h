@@ -156,6 +156,7 @@ public:
 	virtual void Save(ILTMessage_Write *pMsg);
 
 	void InitNeighbors(AISpatialRepresentation** apVolumeNeighbors,uint32 cNeighbors);
+	void ClearNeighbors();
 
 	// Template Methods:
 
@@ -536,6 +537,7 @@ class AIVolumePlayerInfo : public AIInformationVolume
 
 		AINode* FindViewNode(CAI* pAI, EnumAINodeType eNodeType, const LTVector& vPos, LTBOOL bMustBeUnowned) const;
 		AINode* FindOwnedViewNode(CAI* pAI, EnumAINodeType eNodeType, HOBJECT hOwner) const;
+		bool HasViewNode(HOBJECT hNode) const;
 
 		// Handlers
 

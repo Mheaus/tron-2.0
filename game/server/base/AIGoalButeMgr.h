@@ -87,6 +87,7 @@ struct AIGBM_GoalTemplate
 	LTFLOAT fFrequencyMin;			// Min seconds until can activate again.
 	LTFLOAT fFrequencyMax;			// Max seconds until can activate again.
 	uint32	nDamagePriority;		// Priority of the goal when/if handling damage.
+	LTBOOL	bSuppressResetWhenNotCurrent;	// If TRUE, a goal that is not current decays. It does not go to zero at once.
 };
 
 

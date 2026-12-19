@@ -195,9 +195,8 @@ void CAIGoalSniper::HandleTargetPos()
 
 	// Find target's current PlayerInfoVolume volume.
 
-	AIInformationVolume *pInfoVolume = pCharacter->GetCurrentInformationVolume();
+	AIVolumePlayerInfo *pInfoVolume = pCharacter->GetCurrentPlayerInfoVolume();
 	if( ( !pInfoVolume ) ||
-		( pInfoVolume->GetVolumeType() != AIInformationVolume::eTypePlayerInfo ) ||
 		( (AIVolume*)pInfoVolume == m_pLastTargetInfoVol ) )
 	{
 		return;
@@ -214,7 +213,7 @@ void CAIGoalSniper::HandleTargetPos()
 
 	// Find sniper attractor node corresponding to this playerinfo volume.
 
-	AIVolumePlayerInfo* pPlayerInfoVolume = (AIVolumePlayerInfo*)pInfoVolume;
+	AIVolumePlayerInfo* pPlayerInfoVolume = pInfoVolume;
 	AIGBM_GoalTemplate* pTemplate = g_pAIGoalButeMgr->GetTemplate( GetGoalType() );
 
 	AINode* pSniperNode = LTNULL;

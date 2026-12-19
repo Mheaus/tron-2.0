@@ -1333,6 +1333,7 @@ class CAIHumanStateCharge : public CAIHumanState
 		void SetAttackDistSqr(LTFLOAT fDist) { m_fAttackDistanceSqr = fDist; }
 		void SetYellDistSqr(LTFLOAT fDist) { m_fYellDistanceSqr = fDist; }
 		void SetStopDistSqr(LTFLOAT fDist) { m_fStopDistanceSqr = fDist; }
+		void SetMaxDistSqr(LTFLOAT fDist) { m_fMaxDistanceSqr = fDist; }
 
 	protected :
 
@@ -1342,6 +1343,8 @@ class CAIHumanStateCharge : public CAIHumanState
 		LTFLOAT		m_fYellDistanceSqr;
 		LTBOOL		m_bStopped;
 		LTFLOAT		m_fStopDistanceSqr;
+		LTFLOAT		m_fMaxDistanceSqr;
+		LTVector	m_vStartPos;
 };
 
 class CAIHumanStateAnimate : public CAIHumanState

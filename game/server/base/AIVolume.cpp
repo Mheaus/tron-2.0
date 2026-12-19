@@ -489,6 +489,17 @@ void AISpatialRepresentation::InitNeighbors(AISpatialRepresentation** apVolumeNe
 	}}
 }
 
+void AISpatialRepresentation::ClearNeighbors()
+{
+	if ( m_aNeighbors )
+	{
+		debug_deletea(m_aNeighbors);
+		m_aNeighbors = LTNULL;
+	}
+
+	m_cNeighbors = 0;
+}
+
 LTBOOL AISpatialRepresentation::Inside2dLoose(const LTVector& vPos,LTFLOAT fThreshhold )
 {
 	return AIGeometry::Inside2dLoose( vPos, fThreshhold, m_aNeighbors, m_cNeighbors );
@@ -1402,10 +1413,6 @@ AIVolumePlayerInfo::AIVolumePlayerInfo()
 		m_ahstrViewNodes[iViewNode] = LTNULL;
 		m_ahViewNodes[iViewNode] = LTNULL;
 	}
-
-	// Only the player cares about these volumes.
-
-	m_dwUseBy = kUseBy_Player;
 }
 
 AIVolumePlayerInfo::~AIVolumePlayerInfo()
@@ -1478,6 +1485,24 @@ int AIVolumePlayerInfo::Init()
 	}
 
 	return 0;
+}
+
+bool AIVolumePlayerInfo::HasViewNode(HOBJECT hNode) const
+{
+	if ( !hNode )
+	{
+		return false;
+	}
+
+	for ( uint32 iViewNode = 0 ; iViewNode < kMaxViewNodes ; iViewNode++ )
+	{
+		if ( m_ahViewNodes[iViewNode] == hNode )
+		{
+			return true;
+		}
+	}
+
+	return false;
 }
 
 AINode* AIVolumePlayerInfo::FindViewNode(CAI* pAI, EnumAINodeType eNodeType, const LTVector& vPos, LTBOOL bMustBeUnowned) const

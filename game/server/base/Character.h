@@ -42,6 +42,7 @@ LINKTO_MODULE( Character );
 
 class AIVolume;
 class AIInformationVolume;
+class AIVolumePlayerInfo;
 class Body;
 class CAttachments;
 class CAnimator;
@@ -257,6 +258,9 @@ class CCharacter : public GameBase, public IHitBoxUser, public IPlayerTrackerRec
 		AIInformationVolume*	GetCurrentInformationVolume();
         LTBOOL					HasCurrentInformationVolume() { return !!GetCurrentInformationVolume(); }
 		void					UpdateCurrentInformationVolume(bool bForce = false);
+
+		AIVolumePlayerInfo*		GetCurrentPlayerInfoVolume();
+		void					UpdateCurrentPlayerInfoVolume(bool bForce = false);
 
         LTBOOL           HitFromFront(const LTVector& vDir);
         LTBOOL           HitFromBack(const LTVector& vDir) { return !HitFromFront(vDir); }
@@ -542,6 +546,9 @@ class CCharacter : public GameBase, public IHitBoxUser, public IPlayerTrackerRec
 		AIInformationVolume* m_pLastInformationVolume;		// last volume I was in (often same as current)
 		AIInformationVolume* m_pCurrentInformationVolume;	// volume I'm in right now
         LTVector			m_vLastInformationVolumePos;
+
+		AIVolumePlayerInfo*	m_pLastPlayerInfoVolume;
+		AIVolumePlayerInfo*	m_pCurrentPlayerInfoVolume;
 
 		AIVolume*			m_pLastVolume;					// last volume I was in (often same as current)
 		AIVolume*			m_pCurrentVolume;				// volume I'm in right now
