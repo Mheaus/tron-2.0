@@ -488,6 +488,11 @@ void CAIHuman::RemoveArmor()
 //
 // ----------------------------------------------------------------------- //
 
+static const DamageType kDamagePRod = (DamageType)33;
+static const DamageType kDamageEnergyClaw = (DamageType)35;
+static const DamageType kDamageLOL = (DamageType)41;
+
+// Retail OBJECT.LTO 0x1016b7e0. The Tron damage types PROD 33, ENERGY CLAW 35 and LOL 41 have their own death animations.
 HMODELANIM CAIHuman::GetDeathAni(LTBOOL bFront)
 {
 	HMODELANIM hAni = INVALID_MODEL_ANIM;
@@ -502,13 +507,27 @@ HMODELANIM CAIHuman::GetDeathAni(LTBOOL bFront)
 
 	if ( GetAnimationContext()->IsPropSet(kAPG_Movement, kAP_Run) )
 	{
-		const char* aszDeathRunsFront[] = { "DRun", "DRun2" };
-		const char* aszDeathRunsBack[]  = { "DRunBack", "DRunBack2" };
+		static const char* aszDeathRunsFront[] = { "DRun", "DRun2", "DRun3" };
+		static const char* aszDeathRunsBack[]  = { "DRunBack", "DRunBack", "DRunBack" };
+		if ( INVALID_MODEL_ANIM != (hAni = GetRandomDeathAni(bFront ? aszDeathRunsFront : aszDeathRunsBack, 3)) )
+		{
+			return hAni;
+		}
+	}
 
-		int cDeathRuns = sizeof(aszDeathRunsBack)/sizeof(const char*);
-		const char** pDeathRuns = (bFront ? aszDeathRunsFront : aszDeathRunsBack);
+	if ( kDamagePRod == m_eDeathDamageType )
+	{
+		static const char* aszDeaths[] = { "CDeath", "CDeath2", "CDeath3" };
+		if ( INVALID_MODEL_ANIM != (hAni = GetDamageTypeDeathAni("CrouchCD", aszDeaths)) )
+		{
+			return hAni;
+		}
+	}
 
-        if ( INVALID_MODEL_ANIM != (hAni = g_pLTServer->GetAnimIndex(m_hObject, pDeathRuns[GetRandom(0, cDeathRuns-1)])) )
+	if ( kDamageEnergyClaw == m_eDeathDamageType )
+	{
+		static const char* aszDeaths[] = { "PDeath", "PDeath2", "PDeath3" };
+		if ( INVALID_MODEL_ANIM != (hAni = GetDamageTypeDeathAni("CrouchPD", aszDeaths)) )
 		{
 			return hAni;
 		}
@@ -530,7 +549,42 @@ HMODELANIM CAIHuman::GetDeathAni(LTBOOL bFront)
 		}
 	}
 
+	if ( kDamageLOL == m_eDeathDamageType && eModelNodeInvalid != m_eModelNodeLastHit &&
+		 (NODEFLAG_CRITICALHIT & g_pModelButeMgr->GetSkeletonNodeFlags(m_eModelSkeleton, m_eModelNodeLastHit)) )
+	{
+		static const char* aszHeadShotsFront[] = { "HeadShot", "HeadShot2", "HeadShot3" };
+		static const char* aszHeadShotsBack[]  = { "HeadShotBack", "HeadShotBack2", "HeadShotBack3" };
+		if ( INVALID_MODEL_ANIM != (hAni = GetRandomDeathAni(bFront ? aszHeadShotsFront : aszHeadShotsBack, 3)) )
+		{
+			return hAni;
+		}
+	}
+
 	return CAI::GetDeathAni(bFront);
+}
+
+// ----------------------------------------------------------------------- //
+
+HMODELANIM CAIHuman::GetRandomDeathAni(const char* const* aszAnis, int cAnis)
+{
+	return g_pLTServer->GetAnimIndex(m_hObject, aszAnis[GetRandom(0, cAnis-1)]);
+}
+
+// ----------------------------------------------------------------------- //
+
+HMODELANIM CAIHuman::GetDamageTypeDeathAni(const char* szCrouchDeath, const char* const* aszDeaths)
+{
+	HMODELANIM hAni = INVALID_MODEL_ANIM;
+
+	if ( GetAnimationContext()->IsPropSet(kAPG_Posture, kAP_Crouch) )
+	{
+		if ( INVALID_MODEL_ANIM != (hAni = g_pLTServer->GetAnimIndex(m_hObject, szCrouchDeath)) )
+		{
+			return hAni;
+		}
+	}
+
+	return GetRandomDeathAni(aszDeaths, 3);
 }
 
 // ----------------------------------------------------------------------- //
