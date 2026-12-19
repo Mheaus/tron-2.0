@@ -305,7 +305,8 @@ class CCharacter : public GameBase, public IHitBoxUser, public IPlayerTrackerRec
 
 		inline	DamageFlags	GetDamageFlags( ) const { return m_nDamageFlags; }
 		void			SetDamageFlags( const DamageFlags nDmgFlags );
-		void			SetInstantDamageFlags( const DamageFlags nDmgFlags );
+		void			AddInstantDamageFlags( const DamageFlags nDmgFlags );
+		void			SendInstantDamageFlags();
 
 		virtual void	PushCharacter(const LTVector &vPos, LTFLOAT fRadius, LTFLOAT fStartDelay, LTFLOAT fDuration, LTFLOAT fStrength);
 

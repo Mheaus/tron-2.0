@@ -1316,7 +1316,7 @@ void CDestructible::DoDamage(DamageStruct & damage, bool bCountHit)
 		CCharacter *pChar = dynamic_cast<CCharacter*>(g_pLTServer->HandleToObject( m_hObject ));
 		if( pChar )
 		{
-			pChar->SetInstantDamageFlags( DamageTypeToFlag( eType ));
+			pChar->AddInstantDamageFlags( DamageTypeToFlag( eType ));
 		}
 	}
 

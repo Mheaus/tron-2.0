@@ -1610,9 +1610,17 @@ void CCharacter::SetDamageFlags( const DamageFlags nDmgFlags )
 	SendDamageFlagsToClients();
 }
 
-void CCharacter::SetInstantDamageFlags( const DamageFlags nDmgFlags )
+// Retail 0x1008cd30: the flags of the hits since the last update add up.
+void CCharacter::AddInstantDamageFlags( const DamageFlags nDmgFlags )
 {
-	m_nInstantDamageFlags = nDmgFlags;
+	m_nInstantDamageFlags |= nDmgFlags;
+}
+
+// Retail 0x1008e010: the update sends the flags of its hits once, then clears them.
+void CCharacter::SendInstantDamageFlags()
+{
+	if( !m_nInstantDamageFlags )
+		return;
 
 	CAutoMessage cMsg;
 	cMsg.Writeuint8( MID_SFX_MESSAGE );
@@ -1621,6 +1629,8 @@ void CCharacter::SetInstantDamageFlags( const DamageFlags nDmgFlags )
 	cMsg.Writeuint8( CFX_INSTANTDMGFLAGS_MSG );
 	cMsg.Writeuint64( m_nInstantDamageFlags );
 	g_pLTServer->SendToClient( cMsg.Read(), LTNULL, MESSAGE_GUARANTEED );
+
+	m_nInstantDamageFlags = 0;
 }
 
 // ----------------------------------------------------------------------- //
@@ -2110,6 +2120,8 @@ void CCharacter::Update()
 	// Update our animation
 
 	UpdateAnimation();
+
+	SendInstantDamageFlags();
 
 	// Update our playertracker for dialogue.
 	m_PlayerTrackerDialogue.Update( );
