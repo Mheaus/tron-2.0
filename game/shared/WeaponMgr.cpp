@@ -2425,6 +2425,10 @@ void AMMO::InitMembers( CButeMgr &buteMgr, char *aTagName )
 		if (szStr[0])
 		{
 			pProjectileFX = g_pFXButeMgr->GetProjectileFX(szStr);
+			if ( !pProjectileFX )
+			{
+				g_pLTBase->CPrint( "WeaponMgr: %s names the projectile fx %s, which does not exist", aTagName, szStr );
+			}
 		}
 	}
 
