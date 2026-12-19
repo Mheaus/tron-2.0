@@ -127,11 +127,22 @@ variable `Windowed`. The port uses this variable and one more:
   picks the display mode change. The command line wins over `display.cfg`, and the game saves the value.
 - **At run time:** Alt+Enter, or Command+Enter, switches between the window and fullscreen. The game
   saves the choice in `display.cfg`, as it saves the resolution of the display menu.
+- **Green button:** the green button of the title bar, Window > Enter Full Screen (Control+Command+F) put
+  the game in its own fullscreen Space, as in other Mac apps, and bring it back. `Windowed` follows
+  (Space = 0, window = 1), and the game saves it in `display.cfg` and in the profile. The window keeps a
+  fixed size: its edges do not resize it, and only the display menu changes the resolution.
 - **Resolution:** the display menu works in each mode. In fullscreen, the shim draws the picture at
   the resolution of the menu, scales it with its aspect to the screen, and draws black bars at the sides.
   The mouse positions go through the same scale, so the menus react under the cursor.
-- **Borderless fullscreen** covers the screen in the current Space, below the notch, with no
-  animation. `SDL_VIDEO_MAC_FULLSCREEN_SPACES=1` gives the macOS fullscreen Space.
+- **Borderless fullscreen** (the default) is the macOS fullscreen Space, for the green button and for
+  Alt+Enter or Command+Enter. With `SDL_VIDEO_MAC_FULLSCREEN_SPACES=0` in the environment, it covers the
+  screen in the current Space with no animation, and the green button only zooms the window.
+- **Internals:** SDL2 gives the fullscreen button only to resizable windows. The game window is not
+  resizable, so `lt_SyncWindowMode` (`render.cpp`, `sys/macos/nswindow.cpp`) sets
+  `NSWindowCollectionBehaviorFullScreenPrimary` on the NSWindow at start and after each window event.
+  When the NSWindow enters or leaves a Space that SDL did not ask for, it calls `SDL_SetWindowFullscreen`:
+  SDL finds the window already in that state, records it, and the window does not move again. At start,
+  the log has `Window button: collectionBehavior 0x80 (fullscreen primary), ... zoom button enabled`.
 - **Display mode change** (`BorderlessFullscreen 0`) uses the display mode nearest to the resolution
   and logs it, for example "the display has no 1024x768 mode. It uses 1280x800". The bars stay.
 - **Retina:** the shim measures the scale on the window, before the fullscreen change, because macOS
