@@ -45,7 +45,8 @@ public:
 	virtual void	UpdatePlayingState();
 	virtual void	UpdatePlayerStats(uint8 nThing, uint8 nType1, uint8 nType2, LTFLOAT fAmount);
 
-	bool			IsDisplayingProgress() {return m_bDisplayProgress;}
+	// Retail has no toggle: the objectives show while the ToggleProgress key is down.
+	bool			IsDisplayingProgress() const;
 
 	// The optimizer that opened the subroutines screen, or NULL.
 	// The screen calls SetOptimizerUsed() when the player optimizes a subroutine.
@@ -86,7 +87,6 @@ private:
 	CTronPlayerStats	m_stats;				// Player statistics (health, ammo, armor, etc.)
 	CSubroutineMgr		m_SubroutineMgr;
 	CTronLayoutMgr		m_TronLayoutMgr;		// same as g_pLayoutMgr
-	bool				m_bDisplayProgress;		// flag for displaying objectives and procedurals
 
 	// Retail opens each new email in the popup, the last one first, when no popup shows.
 	std::vector<CTronNoteList::Note>	m_aPendingEmails;
