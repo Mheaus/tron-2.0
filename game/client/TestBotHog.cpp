@@ -54,6 +54,7 @@ namespace
 void CTestBot::ParseHogOption(const std::vector<std::string>& a)
 {
 	m_Fight.bNoHog = false;
+	m_Fight.bPeekNoCover = false;
 	m_Fight.fHogVectorFrom = kHogVectorFrom;
 	m_Fight.nForceWeapon = -1;
 	for (size_t i = 0; i < a.size(); ++i)
@@ -66,6 +67,7 @@ void CTestBot::ParseHogOption(const std::vector<std::string>& a)
 			else Log("fight", "info", HogFormat("the fight uses only %s (weapon %d)", a[i].c_str(), m_Fight.nForceWeapon));
 		}
 		if (HogLower(a[i], "nohog") && a[i].size() == 5) m_Fight.bNoHog = true;
+		if (HogLower(a[i], "peek") && a[i].size() == 4) m_Fight.bPeekNoCover = true;
 		// hogvector <d>: the vector weapon from this distance (m05-01: a hog spawns about 600 from the post).
 		if (HogLower(a[i], "hogvector") && a[i].size() == 9 && i + 1 < a.size()) m_Fight.fHogVectorFrom = (float)atof(a[++i].c_str());
 	}
