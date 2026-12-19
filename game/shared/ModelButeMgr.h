@@ -235,6 +235,9 @@ class CModelButeMgr : public CGameButeMgr
 		uint8			GetNumDefaultAttachments(ModelId eModelId);
 		void			GetDefaultAttachment(ModelId eModelId, uint8 iAttachment, const char*& pszAttachmentPosition, const char*& pszAttachment);
 
+		// The attachment that the model uses in place of szAttachment, or szAttachment.
+		const char*		GetAttachmentSubstitution(ModelId eModelId, const char* szAttachment) const;
+
 		// PlayerView Attachment
 
 		uint8			GetNumPlayerViewAttachments( ModelId eModelId );
@@ -616,6 +619,7 @@ class CModelButeMgr::CModel
 
 		DEFAULT_ATTACHMENT_LIST	m_lstDefaultAttachments;
 		PLAYERVIEW_ATTACHMENT_LIST m_lstPVAttachments;
+		std::vector< std::pair<std::string, std::string> > m_lstAttachmentSubstitutions;
 };
 
 

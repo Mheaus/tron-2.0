@@ -26,6 +26,10 @@ class GameBase : public BaseClass, public ILTObjRefReceiver
 {
 	public :
 
+		// More than 0 while an attached object gets a message of its owner (CAttachmentObject::ObjectMessageFn).
+		// The attached object does not handle most of these messages, so it does not log them.
+		static int s_nOwnerMessageDepth;
+
         GameBase(uint8 nType=OT_NORMAL);
 		virtual ~GameBase();
 
