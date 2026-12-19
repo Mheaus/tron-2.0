@@ -3087,6 +3087,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 	if (v == "subs")
 	{
 		// The subroutines of the player (name, build, state, slot, corrupt cells; slot -1 is the library), then the procedurals and the primitives.
+		// A subroutine with procedural progress shows it as d<part done>, and w when a procedural works on it.
 		static const char* const s_aBuilds[] = { "alpha", "beta", "gold" };
 		static const char* const s_aStates[] = { "okay", "foreign", "corrupt", "unusable", "deleted" };
 		const PlayerSubroutineArray& subs = g_pSubroutineMgr->GetPlayerSubroutines();
@@ -3097,6 +3098,8 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			sResult += Format("%s%s %s %s %d c%d", sResult.empty() ? "" : ", ", pSub->pTronSubroutine->szName,
 				pSub->eVersion < LAST_VERSION ? s_aBuilds[pSub->eVersion] : "?", pSub->eState < SUBSTATE_LAST ? s_aStates[pSub->eState] : "?", pSub->nSlot,
 				pSub->nCorruptCells);
+			if (pSub->fPercentDone != 0.0f || pSub->bWorking)
+				sResult += Format(" d%.2f%s", pSub->fPercentDone, pSub->bWorking ? " w" : "");
 		}
 		sResult = "subs [" + sResult + "] procs [";
 		bool bFirstProc = true;
