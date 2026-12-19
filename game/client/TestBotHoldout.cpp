@@ -58,7 +58,7 @@ namespace
 	}
 }
 
-// holdout <x> <y> <z> until <object> <state> | for <s> [back <x> <y> <z>] [radius <r>] [drift <units>] [minhealth <percent>]
+// holdout <x> <y> <z> until <object> <state> | for <s> [back <x> <y> <z>] [radius <r>] [drift <units>] [minhealth <percent>] [nocover] [peek] [hogvector <d>]
 CTestBot::Status CTestBot::UpdateHoldout(Command& cmd, std::string& sResult)
 {
 	Holdout& h = m_Holdout;
@@ -69,7 +69,7 @@ CTestBot::Status CTestBot::UpdateHoldout(Command& cmd, std::string& sResult)
 		h = Holdout();
 		if (!ReadPoint(a, 0, h.vAnchor))
 		{
-			sResult = "needs a point: holdout <x> <y> <z> until <object> <state> | for <s> [back <x> <y> <z>] [radius <r>] [drift <units>] [minhealth <percent>]";
+			sResult = "needs a point: holdout <x> <y> <z> until <object> <state> | for <s> [back <x> <y> <z>] [radius <r>] [drift <units>] [minhealth <percent>] [nocover] [peek] [hogvector <d>]";
 			return kFail;
 		}
 		for (size_t i = 3; i < a.size(); ++i)
@@ -90,6 +90,12 @@ CTestBot::Status CTestBot::UpdateHoldout(Command& cmd, std::string& sResult)
 			else if (sKey == "radius" && i + 1 < a.size()) h.fRadius = (float)atof(a[++i].c_str());
 			else if (sKey == "drift" && i + 1 < a.size()) h.fDrift = (float)atof(a[++i].c_str());
 			else if (sKey == "minhealth" && i + 1 < a.size()) h.sMinHealth = a[++i];
+			else if (sKey == "nocover" || sKey == "peek") h.aRoundArgs.push_back(sKey);
+			else if (sKey == "hogvector" && i + 1 < a.size())
+			{
+				h.aRoundArgs.push_back(sKey);
+				h.aRoundArgs.push_back(a[++i]);
+			}
 			else
 			{
 				sResult = "unknown option " + a[i];
@@ -215,6 +221,11 @@ CTestBot::Status CTestBot::UpdateHoldout(Command& cmd, std::string& sResult)
 		h.fight.aArgs.push_back("minhealth");
 		h.fight.aArgs.push_back(h.sMinHealth);
 		h.fight.sLine = "fight " + h.fight.aArgs[0] + " nochase noretreat minhealth " + h.sMinHealth;
+		for (size_t i = 0; i < h.aRoundArgs.size(); ++i)
+		{
+			h.fight.aArgs.push_back(h.aRoundArgs[i]);
+			h.fight.sLine += " " + h.aRoundArgs[i];
+		}
 		h.fight.fStart = fNow;
 		h.fight.fTimeout = kHoldoutRound;
 		h.fight.fStageTime = fNow;
