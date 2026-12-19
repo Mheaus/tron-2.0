@@ -13,6 +13,9 @@
 #include <SDL.h>
 #ifdef USE_DXVK
 #include "windowmode.h"
+#ifdef __APPLE__
+#include "sys/macos/nswindow.h"
+#endif
 #endif
 
 //------------------------------------------------------------------
@@ -680,6 +683,70 @@ bool lt_GetWindowLetterbox(SDL_Window* pWindow, int bufW, int bufH, LTLetterbox*
 	SDL_GetWindowSize(pWindow, &w, &h);
 	return lt_GetLetterbox(w, h, bufW, bufH, pBox);
 }
+
+#ifdef __APPLE__
+// SDL reads the hint once, when it starts the video. The SDL_VIDEO_MAC_FULLSCREEN_SPACES environment variable sets it.
+static bool lt_MacSpacesAllowed()
+{
+	static const bool s_bAllowed = SDL_GetHintBoolean(SDL_HINT_VIDEO_MAC_FULLSCREEN_SPACES, SDL_TRUE) != SDL_FALSE;
+	return s_bAllowed;
+}
+#endif
+
+bool lt_SyncWindowMode(SDL_Window* pWindow)
+{
+#ifdef __APPLE__
+	if (!lt_MacSpacesAllowed())
+		return false;
+	// SDL gives the fullscreen button only to resizable windows, and removes it after each fullscreen Space.
+	LTNSWindowState state;
+	if (!ltns_EnableFullscreenButton(pWindow) || !ltns_GetWindowState(pWindow, &state))
+		return false;
+	const LTSpaceSync sync = lt_GetSpaceSync(state.bInFullscreenSpace, SDL_GetWindowFlags(pWindow));
+	// SDL finds the window already in the requested state and records it. The window does not move again.
+	if (sync == LT_SPACE_SYNC_ENTER)
+	{
+		if (SDL_SetWindowFullscreen(pWindow, SDL_WINDOW_FULLSCREEN_DESKTOP) != 0)
+		{
+			dsi_PrintToConsole("Window mode: macOS put the window in a fullscreen Space, but SDL refused it (%s).", SDL_GetError());
+			return false;
+		}
+		g_CV_Windowed = 0;
+		dsi_PrintToConsole("Window mode: fullscreen Space (window button)");
+		return true;
+	}
+	if (sync == LT_SPACE_SYNC_LEAVE)
+	{
+		if (SDL_SetWindowFullscreen(pWindow, 0) != 0)
+		{
+			dsi_PrintToConsole("Window mode: macOS took the window out of its fullscreen Space, but SDL refused it (%s).", SDL_GetError());
+			return false;
+		}
+		g_CV_Windowed = 1;
+		dsi_PrintToConsole("Window mode: window (window button)");
+		return true;
+	}
+#else
+	(void)pWindow;
+#endif
+	return false;
+}
+
+#ifdef __APPLE__
+void lt_LogWindowButton(SDL_Window* pWindow)
+{
+	LTNSWindowState state;
+	if (!ltns_GetWindowState(pWindow, &state))
+	{
+		dsi_PrintToConsole("Window button: the window has no NSWindow.");
+		return;
+	}
+	dsi_PrintToConsole("Window button: collectionBehavior 0x%lx (fullscreen %s), styleMask 0x%lx (resizable %s), zoom button %s, fullscreen Space %s",
+		state.collectionBehavior, (state.collectionBehavior & (1UL << 7)) ? "primary" : "off",
+		state.styleMask, (state.styleMask & (1UL << 3)) ? "yes" : "no",
+		state.bZoomButtonEnabled ? "enabled" : "disabled", state.bInFullscreenSpace ? "yes" : "no");
+}
+#endif
 #endif
 
 bool g_bFirstTimeInit = true;
@@ -711,11 +778,6 @@ LTRESULT r_InitRender(RMode *pMode, const char* window_name)
 #endif
 #ifndef __EMSCRIPTEN__
 	SDL_DestroyWindow(window);
-#if defined(USE_DXVK) && defined(__APPLE__)
-	// Borderless fullscreen covers the screen in the current Space, as on other systems.
-	// The SDL_VIDEO_MAC_FULLSCREEN_SPACES environment variable can change this.
-	SDL_SetHint(SDL_HINT_VIDEO_MAC_FULLSCREEN_SPACES, "0");
-#endif
 	window = SDL_CreateWindow(window_name, SDL_WINDOWPOS_UNDEFINED,
 		SDL_WINDOWPOS_UNDEFINED, pMode->m_Width, pMode->m_Height, flags);
 #endif
@@ -754,6 +816,13 @@ LTRESULT r_InitRender(RMode *pMode, const char* window_name)
 #ifdef USE_DXVK
 	// After the device: on macOS the fullscreen change is not immediate, and the device measures the Retina scale on the window.
 	lt_ApplyWindowMode(window);
+	lt_SyncWindowMode(window);
+#ifdef __APPLE__
+	if (lt_MacSpacesAllowed())
+		lt_LogWindowButton(window);
+	else
+		dsi_PrintToConsole("Window button: SDL_VIDEO_MAC_FULLSCREEN_SPACES is 0. The green button only zooms the window.");
+#endif
 #endif
 
 	// Init the console.
