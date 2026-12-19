@@ -55,6 +55,35 @@ void lt_RetryWindowMode(SDL_Window* pWindow);
 // Same, for the game window and its render mode.
 bool lt_GetWindowLetterbox(SDL_Window* pWindow, int bufW, int bufH, LTLetterbox* pBox);
 
+enum LTSpaceSync
+{
+	LT_SPACE_SYNC_NONE,
+	LT_SPACE_SYNC_ENTER,	// macOS put the window in a fullscreen Space. SDL must record FULLSCREEN_DESKTOP, and Windowed becomes 0.
+	LT_SPACE_SYNC_LEAVE,	// macOS took the window out of its Space. SDL must record a window, and Windowed becomes 1.
+};
+
+// Compares the fullscreen Space of the NSWindow with the fullscreen flags of SDL.
+// SDL_WINDOW_FULLSCREEN (a display mode change) never uses a Space, so it is not a difference.
+inline LTSpaceSync lt_GetSpaceSync(bool bInFullscreenSpace, Uint32 nWindowFlags)
+{
+	const Uint32 nFullscreen = nWindowFlags & SDL_WINDOW_FULLSCREEN_DESKTOP;
+	if (bInFullscreenSpace && nFullscreen == 0)
+		return LT_SPACE_SYNC_ENTER;
+	if (!bInFullscreenSpace && nFullscreen == SDL_WINDOW_FULLSCREEN_DESKTOP)
+		return LT_SPACE_SYNC_LEAVE;
+	return LT_SPACE_SYNC_NONE;
+}
+
+// macOS: gives the window the fullscreen button, and makes SDL and Windowed follow the fullscreen Space
+// that the button or the Window menu gives. Call it for each window event, before the game gets the event.
+// Returns true if it changed Windowed. On other systems, does nothing.
+bool lt_SyncWindowMode(SDL_Window* pWindow);
+
+#ifdef __APPLE__
+// Logs the collection behaviour, the style mask and the state of the fullscreen button.
+void lt_LogWindowButton(SDL_Window* pWindow);
+#endif
+
 // True for Alt+Enter, or Command+Enter: the key that switches the window mode. The game input does not get it.
 inline bool lt_IsWindowModeKey(const SDL_Event& e)
 {

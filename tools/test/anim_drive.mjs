@@ -46,6 +46,8 @@ const args = ["-rez", "GameDLL.rez", "-rez", "Gamep3.rez", "-rez", "Gamep4.rez",
   "+LoadScreenWait", "0"];
 if (world.startsWith("load:")) args.push("+load", world.slice(5));
 else args.push("+runworld", "worlds/retailsingleplayer/" + world);
+// A game of an agent must never take the screen of the owner. The last argument wins over display.cfg and the profile.
+args.push("+windowed", "1");
 
 const logFd = openSync(logPath, "w");
 const game = spawn("./Lithtech", args, { cwd: RUN, env, stdio: ["ignore", logFd, logFd] });
