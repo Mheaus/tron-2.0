@@ -88,12 +88,27 @@ namespace
 {
 	bool s_bKeepYAmp = false;
 	std::vector<std::string> s_aFirst;
+	std::vector<std::string> s_aSkip;
 	bool s_bHealthFirst = false;
 }
 
 void TestBotSubs::SetFirst(const std::vector<std::string>& aNames)
 {
 	s_aFirst = aNames;
+}
+
+void TestBotSubs::SetSkip(const std::vector<std::string>& aNames)
+{
+	s_aSkip = aNames;
+}
+
+bool TestBotSubs::Skipped(const char* pszName)
+{
+	for (const std::string& s : s_aSkip)
+	{
+		if (!stricmp(s.c_str(), pszName)) return true;
+	}
+	return false;
 }
 
 void TestBotSubs::SetHealthFirst(bool bFirst)
@@ -113,6 +128,8 @@ void TestBotSubs::SetKeepYAmp(bool bKeep)
 
 float TestBotSubs::Worth(const char* pszName, Profile eProfile)
 {
+	if (Skipped(pszName))
+		return 0.0f;
 	if (s_bKeepYAmp && !stricmp(pszName, "YAmp"))
 		return 20.0f;
 	for (size_t i = 0; i < s_aFirst.size(); ++i)
@@ -198,7 +215,7 @@ void TestBotSubs::PlanHooks(const PlayerSubroutineArray& aSubs, Profile eProfile
 					aNotes.push_back("leave the foreign " + Describe(pSub) + ": the player has " + Describe(pOwned));
 					continue;
 				}
-				if (Worth(pSub->pTronSubroutine->szName, eProfile) <= 0.0f)
+				if (Worth(pSub->pTronSubroutine->szName, eProfile) <= 0.0f && !Skipped(pSub->pTronSubroutine->szName))
 				{
 					aNotes.push_back("leave the foreign " + Describe(pSub) + ": the bot does not use it");
 					continue;
