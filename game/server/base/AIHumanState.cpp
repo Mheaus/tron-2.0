@@ -4241,7 +4241,14 @@ void CAIHumanStateChase::Update()
 			// Other goals should take over at this point, but the chase
 			// goal should always stay resident as a fallback.
 
-			if( m_bKeepDistance &&
+			// Retail 0x101e930a: an AI too close for its ranged weapon that also has a
+			// melee weapon goes on to melee range (Kernel: ICKernelDisc and DiscSmack).
+			const bool bCloseInForMelee = ( eRangeStatus == eRangeStatusTooClose ) &&
+				GetAI()->HasWeapon( kAIWeap_Melee ) &&
+				( GetAI()->GetCurrentWeaponType() == kAIWeap_Ranged );
+
+			if( !bCloseInForMelee &&
+				m_bKeepDistance &&
 				( eRangeStatus != eRangeStatusTooFar ) &&
 				( !GetAI()->GetAIMovement()->IsMovementLocked() ) &&
 				( !m_pAI->GetAnimationContext()->IsLocked() ) )
