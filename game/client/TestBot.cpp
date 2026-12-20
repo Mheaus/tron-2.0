@@ -480,6 +480,13 @@ void CTestBot::Update()
 			if (OutrunStopsFight()) sFight = OutrunText();
 			else eFight = UpdateFight(m_GuardCmd, sFight);
 			if (eFight == kRunning && GuardFightUseless(sFight)) eFight = kOk;
+			// On a failure screen the guard fight waits until its timeout. Then the next command (the load of the
+			// checkpoint) fails, and the driver drops the slot as "no live player" (campaign-chain12 F8, m06-02 slot 84).
+			if (eFight == kRunning && m_Fight.fNotPlaying >= 0.0f && Now() - m_Fight.fNotPlaying > 3.0f)
+			{
+				eFight = kOk;
+				sFight = "the game is not in play";
+			}
 			// A fight that lands no hit while the damager still hurts the player ends in a retreat, before the low health limit.
 			if (eFight == kRunning && !m_sGuardDamager.empty() && m_Fight.nHits == 0 && Now() - m_GuardCmd.fStart > 4.0f && Now() - m_fLastHurt < 1.0f)
 			{
