@@ -1404,9 +1404,9 @@ void Body::Update()
 		// Register AllyDeathVisible stimulus.
 		AIVolumePlayerInfo* pPlayerInfoVol = g_pAIPlayerInfoVolumeMgr->FindContainingVolume(LTNULL, vPos, eAxisAll, 0.0f);
 
-		//if we are in an active hiding volume, do not create the stimulus.
-		//if body is going to go away on its own, do not create the stimulus.
-		if ( (!pPlayerInfoVol || !pPlayerInfoVol->IsHiding() || !pPlayerInfoVol->IsOn()) && ( m_fLifetime == -1.f ) && (!g_pModelButeMgr->AIIgnoreBody(m_eModelId)) )
+		// Retail 0x1015b14a..0x1015b169: the lifetime test applies only to a body in a hiding volume that is off.
+		// Tron death animations set LIFETIME, so a lifetime test on every body removes the stimulus for all ICs.
+		if ( !pPlayerInfoVol || !pPlayerInfoVol->IsHiding() || ( !pPlayerInfoVol->IsOn() && m_fLifetime == -1.f ) )
 		{
 			m_eDeathStimID = g_pAIStimulusMgr->RegisterStimulus( kStim_AllyDeathVisible, 1, m_hObject, LTNULL, m_DeathScene.GetRelationData(), vPos, 1.f, 1.f );
 		}
