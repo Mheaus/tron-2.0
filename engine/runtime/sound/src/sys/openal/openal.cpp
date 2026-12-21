@@ -387,6 +387,7 @@ CSample::CSample( )
 {
 	m_pNameData = m_userData;
 	memset( &m_userData, 0, sizeof( m_userData ));
+	memset( &m_waveFormat, 0, sizeof( m_waveFormat ));
 	m_bLoopBlock = false;
 	Reset( );
 }
