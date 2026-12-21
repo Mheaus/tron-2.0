@@ -1216,6 +1216,19 @@ static void CopyRect(Surface *pSrc, const RECT &src, Surface *pDst, POINT dst)
     UINT div = dxt ? 4 : 1;
     UINT rows = (UINT)(src.bottom - src.top + div - 1) / div;
     UINT bytes = (UINT)(src.right - src.left + div - 1) / div * bpp;
+    if (src.left < 0 || src.top < 0 || dst.x < 0 || dst.y < 0 ||
+        (UINT)src.left / div * bpp >= pSrc->m_nPitch || (UINT)dst.x / div * bpp >= pDst->m_nPitch)
+    {
+        LogOnce("copyrect", "surface copy outside the surface: source left %ld, destination x %ld",
+                (long)src.left, (long)dst.x);
+        return;
+    }
+    UINT rowBytes = std::min(pSrc->m_nPitch - (UINT)src.left / div * bpp, pDst->m_nPitch - (UINT)dst.x / div * bpp);
+    if (bytes > rowBytes)
+    {
+        LogOnce("copyrect-cut", "surface copy of %u bytes per row cut to %u", bytes, rowBytes);
+        bytes = rowBytes;
+    }
     for (UINT y = 0; y < rows; ++y)
     {
         UINT sy = src.top / div + y, dy = dst.y / div + y;

@@ -25,8 +25,8 @@ typedef struct StructBank_t {
     // Struct size.
     unsigned long m_StructSize;
     
-    // The actual size we allocate with (aligned to 4 bytes and with 4 bytes
-    // extra for the StructLink).
+    // The actual size we allocate with (aligned to a pointer, and at least
+    // the size of a StructLink).
     unsigned long m_AlignedStructSize;
     
     // How many structs per page.

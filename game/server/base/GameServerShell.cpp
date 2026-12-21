@@ -1580,7 +1580,7 @@ void CGameServerShell::HandlePlayerTaunt (HCLIENT hSender, ILTMessage_Read *pMsg
 		// So it shows up in GameSrv..
 		if(szString[0] && !(g_pLTServer->GetClientInfoFlags(hSender) & CIF_LOCAL))
 		{
-			g_pLTServer->CPrint(szString);
+			g_pLTServer->CPrint("%s", szString);
 		}
 
 		uint32 clientID = g_pLTServer->GetClientID(hSender);
@@ -1810,7 +1810,7 @@ void CGameServerShell::HandlePlayerMessage (HCLIENT hSender, ILTMessage_Read *pM
 		cptr += 2;
 		strcpy(cptr, szString);
 
-		g_pLTServer->CPrint( szMsg.get() );
+		g_pLTServer->CPrint( "%s", szMsg.get() );
 	}
 	uint32 clientID = g_pLTServer->GetClientID(hSender);
 
@@ -1853,9 +1853,9 @@ void CGameServerShell::HandlePlayerGhostMessage (HCLIENT hSender, ILTMessage_Rea
     if(szString[0] && !(g_pLTServer->GetClientInfoFlags(hSender) & CIF_LOCAL))
 	{
 		char szMsg[256] = {0};
-		sprintf( szMsg, "%s: %s", pPlayer->GetNetUniqueName(), szString );
+		LTSNPrintF( szMsg, sizeof( szMsg ), "%s: %s", pPlayer->GetNetUniqueName(), szString );
         
-		g_pLTServer->CPrint( szMsg );
+		g_pLTServer->CPrint( "%s", szMsg );
 	}
 	uint32 clientID = g_pLTServer->GetClientID(hSender);
 
@@ -3607,7 +3607,7 @@ void CGameServerShell::Update(LTFLOAT timeElapsed)
 	{
 		char fullMsg[512];
 
-		sprintf(fullMsg, "HOST: %s", pSay);
+		LTSNPrintF(fullMsg, sizeof(fullMsg), "HOST: %s", pSay);
 
 		CAutoMessage cMsg;
 		cMsg.Writeuint8(MID_PLAYER_MESSAGE);

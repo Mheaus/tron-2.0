@@ -674,6 +674,12 @@ LTBOOL CScreenSpriteMgr::CacheSprite(CScreenSprite * pSprite, char * pFile)
 			pStream->Read(&buf, iLen);
 
 			int iFrameID = CacheTexture(buf);
+			if (iFrameID < 0)
+			{
+				g_pLTClient->CPrint("ScreenSpriteMgr: sprite %s: texture %s is missing.", pFile, buf);
+				pStream->Release();
+				return LTFALSE;
+			}
 			pSprite->m_FrameArray.push_back(m_FrameArray[iFrameID]);
 		}
 		pStream->Release();

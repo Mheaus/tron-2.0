@@ -1174,7 +1174,7 @@ int CConsole::CalcStringOffset(const char *pStr, int iLength)
 		// Calculate the width of the entire string
 		while ( *pStr != 0 )
 		{
-			offset += m_CharWidths[*pStr];
+			offset += GetCharWidth(*pStr);
 			++pStr;
 		}
 	}
@@ -1183,7 +1183,7 @@ int CConsole::CalcStringOffset(const char *pStr, int iLength)
 		// Calculate the width of a portion of the string
 		while ( (*pStr) && (iLength) )
 		{
-			offset += m_CharWidths[*pStr];
+			offset += GetCharWidth(*pStr);
 			++pStr;
 			--iLength;
 		}

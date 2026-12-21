@@ -587,7 +587,7 @@ void CMusic::SetMenuVolume(const long nVolume)
 	// Set current volume (even if not everything is initialized yet)
 	m_nMenuVolume = nVolume;
 
-	g_pLTClient->CPrint("CMusic::SetMenuVolume(%d)",nVolume);
+	g_pLTClient->CPrint("CMusic::SetMenuVolume(%ld)",nVolume);
 	
 	// make sure mgrs are initialized
 	if (!IsLevelInitialized()) return;
@@ -645,7 +645,7 @@ void CMusic::SetTriggerVolume(const long nVolume)
 	// Set current volume (even if not everything is initialized yet)
 	m_nTriggerVolume = nVolume;
 
-	g_pLTClient->CPrint("CMusic::SetTriggerVolume(%d)",nVolume);
+	g_pLTClient->CPrint("CMusic::SetTriggerVolume(%ld)",nVolume);
 	
 	// make sure mgrs are initialized
 	if (!IsLevelInitialized()) return;

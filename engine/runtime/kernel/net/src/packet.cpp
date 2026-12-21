@@ -160,7 +160,7 @@ void CPacket_Data::Free()
 void CPacket_Write::WriteBits(uint32 nValue, uint32 nBits)
 {
 	ASSERT(nBits <= 32);
-	uint32 nWriteMask = (nBits < 32) ? (1 << nBits) - 1 : -1;
+	uint32 nWriteMask = (nBits < 32) ? (1u << nBits) - 1 : ~0u;
 	uint32 nWriteValue = nValue & nWriteMask;
 	m_nBitAccumulator |= nWriteValue << m_nBitsAccumulated;
 	m_nBitsAccumulated += nBits;
@@ -205,7 +205,7 @@ void CPacket_Write::WriteData(const void *pData, uint32 nBits)
 	if (nBits)
 	{
 		uint32 nData8Accumulator = 0;
-		uint32 nWriteMask = (nBits < 32) ? (1 << nBits) - 1 : -1;
+		uint32 nWriteMask = (nBits < 32) ? (1u << nBits) - 1 : ~0u;
 		uint32 nShift = 0;
 		const uint8 *pData8 = reinterpret_cast<const uint8*>(pData32);
 		while (nWriteMask)
@@ -299,7 +299,7 @@ uint32 CPacket_Read::ReadBits(uint32 nBits)
 	nBits = LTMIN(nBits, Size() - Tell());
 	// Implementation note: shl is masked to 0-31, so if you send in 32, you end up with 0 out of this equation.
 	// That's why there's a ternary in here.
-	uint32 nReadMask = (nBits < 32) ? ((1 << nBits) - 1) : -1;
+	uint32 nReadMask = (nBits < 32) ? ((1u << nBits) - 1) : ~0u;
 	uint32 nCurOffset = (m_nOffset + m_nStart) & 31;
 	uint32 nCurLoaded = 32 - nCurOffset;
 	uint32 nResult = (m_nCurData >> nCurOffset) & nReadMask;
@@ -385,17 +385,24 @@ uint32 CPacket_Read::ReadString(char *pDest, uint32 nMaxLen)
 {
 	uint32 nResult = 0;
 	char nNextChar;
-	char *pEnd = (pDest) ? (pDest + nMaxLen) : 0;
+	if (!pDest || !nMaxLen)
+	{
+		pDest = 0;
+		nMaxLen = 0;
+	}
+	char *pLast = (nMaxLen) ? (pDest + nMaxLen - 1) : 0;
 	do
 	{
 		nNextChar = Readint8();
 		++nResult;
-		if (pDest != pEnd)
+		if (pDest != pLast)
 		{
 			*pDest = nNextChar;
 			++pDest;
 		}
 	} while (nNextChar != 0);
+	if (pLast && (pDest == pLast))
+		*pLast = 0;
 	return nResult - 1;
 }
 

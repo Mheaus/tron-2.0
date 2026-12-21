@@ -25,11 +25,6 @@ void rdll_RenderDLLSetup(RenderStruct *pStruct);
 extern RenderStruct g_Render;
 extern RMode        g_RMode;                // The current (or last successful) config for the renderer.
 class CClientMgr;
-// Render initialization status codes.
-#define R_OK                    0
-#define R_CANTLOADLIBRARY       1
-#define R_INVALIDRENDERDLL      2
-#define R_INVALIDRENDEROPTIONS  3
 // Returns the RenderStruct it's using to talk to the driver.
 // Better be initialized...
 inline RenderStruct* r_GetRenderStruct() {return &g_Render;}

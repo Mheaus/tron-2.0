@@ -9,7 +9,7 @@ class AIInformationVolume;
 #pragma warning( disable : 4786 )
 #include <vector>
 
-enum VolumeGate
+enum VolumeGate : int
 {
 	eVolumeGateInvalid = -1,
 };

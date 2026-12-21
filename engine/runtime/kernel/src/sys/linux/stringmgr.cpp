@@ -151,11 +151,9 @@ uint8* str_FormatString(CBindModuleType *hModule, int stringCode, va_list *marke
         return(LTNULL);
 	}
 
-    // sprintf string into a temporary buffer - this is not foolproof, if the final string > tempBuffer,
-    // bad things will happen!
     char tempBuffer[4096];
-    vsprintf(tempBuffer, (const char *)rawString, *marker);
-    ASSERT(strlen(tempBuffer) < sizeof(tempBuffer));
+    if (vsnprintf(tempBuffer, sizeof(tempBuffer), (const char *)rawString, *marker) >= (int)sizeof(tempBuffer))
+        dsi_ConsolePrint("String %d is longer than %d characters: cut", stringCode, (int)sizeof(tempBuffer) - 1);
 
     // Allocate a string the size of the final sprintf'ed string and copy it from tempBuffer
     char *newString = (char *)malloc(strlen(tempBuffer) + 1);

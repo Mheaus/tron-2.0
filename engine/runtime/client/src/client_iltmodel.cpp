@@ -183,16 +183,19 @@ LTRESULT CLTModelClient::SetCurAnim(HOBJECT hModel, ANIMTRACKERID TrackerID, HMO
 // loads a model, its kept by the client mgr, but its not installed.
 LTRESULT CLTModelClient::CacheModelDB( const char *filename, HMODELDB & hModelDB )
 {	
-	LTRESULT dResult ;
+	LTRESULT dResult = LT_INVALIDPARAMS;
 	hModelDB = 0;
-	
+
 	if( filename )
 	{
 		dResult = g_pClientMgr->CacheModelFile( filename );
 		if( dResult == LT_OK )
 		{
-			hModelDB = g_ModelMgr.Find( filename )->m_FileID;
-			
+			Model *pModel = g_ModelMgr.Find( filename );
+			if( pModel )
+				hModelDB = pModel->m_FileID;
+			else
+				dResult = LT_NOTFOUND;
 		}
 	}
 	return dResult ;

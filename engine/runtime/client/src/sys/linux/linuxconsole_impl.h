@@ -350,7 +350,7 @@ public:
 	uint16	GetFullFontHeight() const { return m_FullFontHeight; };
 	void	SetFullFontHeight( uint16 wHeight ) { m_FullFontHeight = wHeight; };
 
-	uint16	GetCharWidth( char cChar ) { return (cChar < NUM_CONSOLE_CHARACTERS) ? m_CharWidths[cChar] : 0; };
+	uint16	GetCharWidth( char cChar ) const { uint8 nChar = (uint8)cChar; return (nChar < NUM_CONSOLE_CHARACTERS) ? m_CharWidths[nChar] : 0; };
 	void	SetCharWidths( const uint16 *pWidths ) { memcpy( m_CharWidths, pWidths, sizeof(uint16) * NUM_CONSOLE_CHARACTERS ); }; 
 	const uint16*	GetCharWidths() const { return &m_CharWidths[0]; };
 

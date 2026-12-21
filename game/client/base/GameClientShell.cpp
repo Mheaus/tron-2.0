@@ -1727,7 +1727,7 @@ void CGameClientShell::UpdatePlaying()
 						(( uint32 ) abs( (int)(nDeltaTimeC - nDeltaTicks) ) > g_nTolerance ) )
 					{
 						g_pLTClient->CPrint( "Speedhack kick" );
-						g_pLTClient->CPrint( "nDeltaTimeC %d", nDeltaTimeC );
+						g_pLTClient->CPrint( "nDeltaTimeC %lld", (long long)nDeltaTimeC );
 						g_pLTClient->CPrint( "nDeltaTicks %d", nDeltaTicks );
 						g_pLTClient->CPrint( "nDeltaClientTime %d", nDeltaClientTime );
 					

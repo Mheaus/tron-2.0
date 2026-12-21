@@ -266,7 +266,8 @@ LTRESULT CClientMgr::Init(const char **resTrees, uint32 nResTrees, uint32 nNumCo
         RETURN_ERROR(1, CClientMgr::Init, LT_NOGAMERESOURCES);
     }
 
-    memcpy((void*)m_ResTrees, resTrees, sizeof(m_ResTrees));
+    memset((void*)m_ResTrees, 0, sizeof(m_ResTrees));
+    memcpy((void*)m_ResTrees, resTrees, nResTrees * sizeof(m_ResTrees[0]));
     m_nResTrees = nResTrees;
 
     client_file_mgr->AddResourceTrees(resTrees, nResTrees, treeTypes, &nTreesLoaded);

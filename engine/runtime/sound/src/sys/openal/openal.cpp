@@ -210,8 +210,6 @@ static char* mpeg3_decode(char* p, unsigned int length,
 	unsigned char out[OUTBUFF]; /* output buffer */
 	size_t len;
 	int ret;
-	size_t in = 0, outc = 0;
-	unsigned int i;
 	handle = mpg123_new(NULL, &ret);
 	long rate;
 	int channels, enc;
@@ -247,33 +245,31 @@ static char* mpeg3_decode(char* p, unsigned int length,
 		}
 		wfmt->nSamplesPerSec = rate;
 	}
-	outc += size;
+	test.insert(test.end(), out, out + size);
 
 	while(ret != MPG123_ERR && ret != MPG123_NEED_MORE)
 	{
 		ret = mpg123_decode(handle,NULL,0,out,OUTBUFF,&size);
-		for (i = 0; i < size; i++)
-		{
-			test.push_back(out[i]);
-		}
-		outc += size;
+		test.insert(test.end(), out, out + size);
 	}
 
 	if(ret == MPG123_ERR)
 	{
-		printf("mpg123 error: %s", mpg123_strerror(handle));
+		printf("mpg123 error: %s\n", mpg123_strerror(handle));
+		mpg123_delete(handle);
 		return NULL;
 	}
 
 	if (test.size() == 0)
 	{
+		mpg123_delete(handle);
 		return NULL;
 	}
 
 	newbuf = new char[test.size()];
 	memcpy(newbuf, test.data(), test.size() * sizeof(char));
 
-	*uncompressedSize = outc;
+	*uncompressedSize = (unsigned int)test.size();
 	mpg123_delete(handle);
 
 	return newbuf;
@@ -387,6 +383,7 @@ CSample::CSample( )
 {
 	m_pNameData = m_userData;
 	memset( &m_userData, 0, sizeof( m_userData ));
+	memset( &m_waveFormat, 0, sizeof( m_waveFormat ));
 	m_bLoopBlock = false;
 	Reset( );
 }
@@ -1416,8 +1413,20 @@ S32	COpenALSoundSys::Startup( void )
 	}
 
 	aldevice = alcOpenDevice(0);
-	alcontext = alcCreateContext(aldevice, 0);
-	alcMakeContextCurrent(alcontext);
+	if (aldevice == NULL)
+		fprintf(stderr, "sound: alcOpenDevice failed\n");
+	else
+	{
+		alcontext = alcCreateContext(aldevice, 0);
+		if (alcontext == NULL)
+		{
+			fprintf(stderr, "sound: alcCreateContext failed: 0x%x\n", alcGetError(aldevice));
+			alcCloseDevice(aldevice);
+			aldevice = NULL;
+		}
+		else
+			alcMakeContextCurrent(alcontext);
+	}
 
 	mpg_error = mpg123_init();
 
@@ -1490,7 +1499,7 @@ S32	COpenALSoundSys::WaveOutOpen( LHDIGDRIVER* phDriver, PHWAVEOUT* pphWaveOut,
 	S32 siDeviceId, void* pWaveFormat )
 {
 	*phDriver = alcontext;
-	return 0;
+	return alcontext ? LS_OK : LS_ERROR;
 }
 
 void COpenALSoundSys::WaveOutClose( LHDIGDRIVER hDriver )
@@ -1955,10 +1964,15 @@ sint32	COpenALSoundSys::Init3DSampleFromFile( LH3DSAMPLE hS, void* pFile_image,
 	}
 	else if( pWaveFormatEx->wFormatTag == WAVE_FORMAT_MPEGLAYER3 )
 	{
-		PCM = mpeg3_decode ((char*)pFile_image, uiSampleDataSize, &uncompressedSize, pWaveFormatEx);
+		PCM = mpeg3_decode ((char*)pSampleData, uiSampleDataSize, &uncompressedSize, pWaveFormatEx);
+		if( PCM == NULL )
+			return LTFALSE;
 
 		if( !pSample->Init( m_hResult, NULL, uncompressedSize, false, pWaveFormatEx, pFilterData ) )
+		{
+			delete [] PCM;
 			return LTFALSE;
+		}
 
 		pSample->m_pSoundData = PCM;
 		pSample->m_bAllocatedSoundData = true;
@@ -2289,10 +2303,10 @@ void COpenALSoundSys::SetSampleMsPosition( LHSAMPLE hS, S32 siMilliseconds )
 	if( siMilliseconds < 0 )
 		siMilliseconds = 0;
 
-	ALint sizeInBytes;
-	ALint channels;
-	ALint bits;
-	ALint frequency;
+	ALint sizeInBytes = 0;
+	ALint channels = 0;
+	ALint bits = 0;
+	ALint frequency = 0;
 	float durationInMilliseconds;
 	float offset_frac;
 	int byte_offset;
@@ -2307,6 +2321,8 @@ void COpenALSoundSys::SetSampleMsPosition( LHSAMPLE hS, S32 siMilliseconds )
 	alGetBufferi(pSample->buffer, AL_FREQUENCY, &frequency);
 	pSample->CheckAL( "alGetBufferi" );
 
+	if( channels <= 0 || bits <= 0 || frequency <= 0 )
+		return;
 	lengthInSamples = sizeInBytes * 8 / (channels * bits);
 	durationInMilliseconds = ((float)lengthInSamples / (float)frequency) * 1000.0f;
 	offset_frac = (float)siMilliseconds / durationInMilliseconds;
@@ -2449,10 +2465,10 @@ void COpenALSoundSys::SetStreamMsPosition( LHSTREAM hS, S32 siMilliseconds )
 		siMilliseconds = 0;
 
 	CStream* pStream = ( CStream* )hS;
-	ALint sizeInBytes;
-	ALint channels;
-	ALint bits;
-	ALint frequency;
+	ALint sizeInBytes = 0;
+	ALint channels = 0;
+	ALint bits = 0;
+	ALint frequency = 0;
 	float durationInMilliseconds;
 	float offset_frac;
 	int byte_offset;
@@ -2467,6 +2483,8 @@ void COpenALSoundSys::SetStreamMsPosition( LHSTREAM hS, S32 siMilliseconds )
 	alGetBufferi(pStream->buffer, AL_FREQUENCY, &frequency);
 	pStream->CheckAL( "alGetBufferi" );
 
+	if( channels <= 0 || bits <= 0 || frequency <= 0 )
+		return;
 	lengthInSamples = sizeInBytes * 8 / (channels * bits);
 	durationInMilliseconds = ((float)lengthInSamples / (float)frequency) * 1000.0f;
 	offset_frac = (float)siMilliseconds / durationInMilliseconds;
@@ -2640,10 +2658,15 @@ sint32 COpenALSoundSys::InitSampleFromFile( LHSAMPLE hS, void* pFile_image, sint
 
 	if( pWaveFormatEx->wFormatTag == WAVE_FORMAT_MPEGLAYER3 )
 	{
-		PCM = mpeg3_decode ((char*)pFile_image, uiSampleDataSize, &uncompressedSize, pWaveFormatEx);
+		PCM = mpeg3_decode ((char*)pSampleData, uiSampleDataSize, &uncompressedSize, pWaveFormatEx);
+		if( PCM == NULL )
+			return LTFALSE;
 
 		if( !pSample->Init( m_hResult, NULL, uncompressedSize, false, pWaveFormatEx, pFilterData ) )
+		{
+			delete [] PCM;
 			return LTFALSE;
+		}
 
 		pSample->m_pSoundData = PCM;
 		pSample->m_bAllocatedSoundData = true;

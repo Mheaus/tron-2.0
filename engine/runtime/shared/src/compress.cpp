@@ -91,7 +91,7 @@ void CCompress::EncodeCompressVector( CompVector *pCVec, const LTVector *pVal )
 	}
 
 	// Create scaled value for B coord...
-	pCVec->dwB = ( uint32 )(( fabs( fB ) / fAbsA ) * (( 1 << 18 ) - 1 ));
+	pCVec->dwB = ( fAbsA > 0.0f ) ? ( uint32 )(( fabs( fB ) / fAbsA ) * (( 1 << 18 ) - 1 )) : 0;
 	pCVec->order |= ((( pCVec->dwB >> 16 ) & 0x03 ) << 3 );
 	if( SIGN( fB ) != SIGN( pCVec->fA ))
 	{
@@ -99,7 +99,7 @@ void CCompress::EncodeCompressVector( CompVector *pCVec, const LTVector *pVal )
 	}
 
 	// Create scaled value for C coord...
-	pCVec->dwC = ( uint32 )(( fabs( fC ) / fAbsA ) * (( 1 << 18 ) - 1 ));
+	pCVec->dwC = ( fAbsA > 0.0f ) ? ( uint32 )(( fabs( fC ) / fAbsA ) * (( 1 << 18 ) - 1 )) : 0;
 	pCVec->order |= ( pCVec->dwC >> 16 ) & 0x03;
 	if( SIGN( fC ) != SIGN( pCVec->fA ))
 	{

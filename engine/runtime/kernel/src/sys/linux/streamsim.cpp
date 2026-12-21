@@ -9,8 +9,6 @@
 // Structures.
 // ----------------------------------------------------------------------------- //
 
-#define INVALID_HANDLE_VALUE (void *)0xFFFFFFFF
-#define CloseHandle(f) f=INVALID_HANDLE_VALUE
 
 class SSFile : public CGenLTStream
 {
@@ -241,158 +239,6 @@ public:
 };
 
 
-class SSWinFileHandle : public CGenLTStream
-{
-public:
-
-			SSWinFileHandle()
-			{
-				m_bError = LTFALSE;
-				m_hFile = INVALID_HANDLE_VALUE;
-			}
-
-			~SSWinFileHandle()
-			{
-				if( m_hFile != INVALID_HANDLE_VALUE )
-					CloseHandle( m_hFile );
-			}
-
-	void	Release()
-	{
-		delete this;
-	}
-
-	LTRESULT	Read(void *pData, uint32 size)
-	{
-		uint32 dwBytesRead;
-
-		if( m_hFile == INVALID_HANDLE_VALUE )
-			return LT_ERROR;
-
-		if(size == 0)
-		{
-			return LT_OK;
-		}
-		else
-		{
-			/*
-			if( ReadFile( m_hFile, pData, size, &dwBytesRead, LTNULL ) && dwBytesRead == size )
-			{
-				return LT_OK;
-			}
-			else
-			{
-				memset(pData, 0, size);
-				m_bError = TRUE;
-				return LT_ERROR;
-			}
-			*/
-return LT_OK;      // DAN - temporary
-		}
-	}
-
-	LTRESULT Write( const void *pData, uint32 size )
-	{
-		uint32 dwBytesWritten;
-
-		if( m_hFile == INVALID_HANDLE_VALUE )
-			return LT_ERROR;
-
-		if(size == 0)
-		{
-			return LT_OK;
-		}
-		else
-		{
-			/*
-			if( WriteFile( m_hFile, pData, size, &dwBytesWritten, LTNULL ) && dwBytesWritten == size )
-			{
-				return LT_OK;
-			}
-			else
-			{
-				m_bError = TRUE;
-				return LT_ERROR;
-			}
-			*/
-return LT_OK;      // DAN - temporary
-		}
-	}
-
-	LTRESULT	ErrorStatus()
-	{
-		return m_bError ? LT_ERROR : LT_OK;
-	}
-
-	LTRESULT	SeekTo(uint32 offset)
-	{
-		if( m_hFile == INVALID_HANDLE_VALUE )
-			return LT_ERROR;
-
-		/*
-		if( SetFilePointer( m_hFile, offset, 0, FILE_BEGIN ) != ( uint32 )-1 )
-		{
-			return LT_OK;
-		}
-		else
-		{
-			return LT_ERROR;
-		}
-		*/
-return LT_OK;      // DAN - temporary
-	}
-
-	LTRESULT	GetPos(uint32 *offset)
-	{
-		uint32 dwOffset;
-
-		if( m_hFile == INVALID_HANDLE_VALUE )
-		{
-			*offset = 0;
-			return LT_ERROR;
-		}
-
-		/*
-		dwOffset = SetFilePointer( m_hFile, 0, 0, FILE_CURRENT );
-		if( dwOffset == ( uint32 )-1 )
-		{
-			*offset = 0;
-			return LT_ERROR;
-		}
-		*/
-
-		*offset = dwOffset;
-		return LT_OK;
-	}
-
-	LTRESULT	GetLen(uint32 *len)
-	{
-        uint32 dwSize = 0;
-
-		if( m_hFile == INVALID_HANDLE_VALUE )
-		{
-			*len = 0;
-			return LT_ERROR;
-		}
-
-		/*
-		dwSize = GetFileSize( m_hFile, LTNULL );
-		if( dwSize == 0xFFFFFFFF )
-		{
-			*len = 0;
-			return LT_ERROR;
-		}
-		*/
-
-		*len = dwSize;
-		return LT_OK;
-	}
-
-	void*	m_hFile;
-	LTBOOL	m_bError;
-};
-
-
 // ----------------------------------------------------------------------------- //
 // Main interface functions.
 // ----------------------------------------------------------------------------- //
@@ -420,45 +266,6 @@ ILTStream* streamsim_OpenMemStream(uint32 cacheSize)
 }
 
 
-ILTStream* streamsim_MemStreamFromFile(char *pFilename)
-{
-	/*
-	FILE *fp;
-	SSMemStream *pRet;
-	long len, amtRead;
-
-	pRet = LTNULL;
-	if(fp = fopen(pFilename, "rb"))
-	{
-		fseek(fp, 0, SEEK_END);
-		len = ftell(fp);
-		fseek(fp, 0, SEEK_SET);
-
-		LT_MEM_TRACK_ALLOC(pRet = new SSMemStream(256),LT_MEM_TYPE_MISC);
-		if(pRet->m_Buffer.SetSize(len))
-		{
-			amtRead = fread(pRet->m_Buffer.GetArray(), 1, len, fp);
-			if(amtRead != len)
-			{
-				delete pRet;
-				pRet = LTNULL;
-			}
-		}
-		else
-		{
-			delete pRet;
-			pRet = LTNULL;
-		}
-
-		fclose(fp);
-	}
-
-	return pRet;
-	*/
-return NULL;      // DAN - temporary
-}
-
-
 ILTStream* streamsim_AbstractIOWrapper(CAbstractIO *pIO)
 {
 	return new SSAbstractIOWrapper(pIO);
@@ -471,23 +278,4 @@ ILTStream* streamsim_MemStreamFromBuffer( uint8 *pData, uint32 dwDataSize )
 	pRet = new SSBufStream( pData, dwDataSize );
 
 	return pRet;
-}
-
-
-ILTStream* streamsim_OpenWinFileHandle( const char *pszFilename, uint32 dwDesiredAccess )
-{
-	/*
-	HANDLE hFile;
-	SSWinFileHandle *pFile;
-
-	hFile = CreateFile( pszFilename, dwDesiredAccess, FILE_SHARE_READ, LTNULL, OPEN_ALWAYS, 0, LTNULL );
-	if( hFile == INVALID_HANDLE_VALUE )
-		return LTNULL;
-
-	if( pFile = new SSWinFileHandle )
-		pFile->m_hFile = hFile;
-
-	return pFile;
-	*/
-return NULL;      // DAN - temporary
 }
