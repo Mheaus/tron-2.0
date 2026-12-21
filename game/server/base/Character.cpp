@@ -81,6 +81,7 @@ BEGIN_CLASS(CCharacter)
     ADD_BOOLPROP(MoveToFloor, LTTRUE)
 	ADD_BOOLPROP(MakeBody, 1)
 	ADD_BOOLPROP(PermanentBody, 0)
+	ADD_BOOLPROP(CreateCoreDump, 1)
 	ADD_REALPROP(BodyLifetime, -1.0f)
 	ADD_STRINGPROP(SpawnItem, "")
 	ADD_STRINGPROP(HeadExtension, "")
@@ -452,6 +453,7 @@ CCharacter::CCharacter() : GameBase(OT_MODEL)
 
 	m_bMakeBody = true;
 	m_bPermanentBody = false;
+	m_bCreateCoreDump = true;
 
 	m_eTeleportTriggerState = eTeleporTriggerStateNone;
 
@@ -814,6 +816,10 @@ LTBOOL CCharacter::ReadProp(ObjectCreateStruct *pStruct)
     if ( g_pLTServer->GetPropGeneric( "PermanentBody", &genProp ) == LT_OK )
 	{
 		m_bPermanentBody = genProp.m_Bool;
+	}
+    if ( g_pLTServer->GetPropGeneric( "CreateCoreDump", &genProp ) == LT_OK )
+	{
+		m_bCreateCoreDump = genProp.m_Bool;
 	}
 	if ( g_pLTServer->GetPropGeneric( "BodyLifetime", &genProp ) == LT_OK )
 	{
@@ -4035,6 +4041,7 @@ void CCharacter::Save(ILTMessage_Write *pMsg)
 
 	SAVE_bool(m_bMakeBody);
 	SAVE_bool(m_bPermanentBody);
+	SAVE_bool(m_bCreateCoreDump);
 	SAVE_BYTE(m_iPermissionSet);
 
 	SAVE_DWORD( m_eTeleportTriggerState );
@@ -4202,6 +4209,8 @@ void CCharacter::Load(ILTMessage_Read *pMsg)
 
 	LOAD_bool(m_bMakeBody);
 	LOAD_bool(m_bPermanentBody);
+	if( g_pVersionMgr->GetCurrentSaveVersion( ) >= CVersionMgr::kSaveVersion__TronCreateCoreDump )
+		LOAD_bool(m_bCreateCoreDump);
 	LOAD_BYTE(m_iPermissionSet);
 
 	LOAD_DWORD_CAST(m_eTeleportTriggerState, TeleportTriggerStates);

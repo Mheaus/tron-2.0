@@ -193,6 +193,12 @@ bool CTronGameServerShell::DropInventoryObject(Body* pBody)
 	if(!pBody)
 		return false;
 
+	// Retail 0x1005ea6f: no core dump for a character without items and without energy.
+	// Retail 0x1005eb1b: a character without energy gives no hit points either.
+	const bool bHasEnergy = pBody->GetEnergy() != 0.0f;
+	if( !bHasEnergy && pBody->GetTronItems().empty() )
+		return false;
+
 	// Check the position of the object
 	LTVector vPos;
 	g_pLTServer->GetObjectPos(pBody->m_hObject,&vPos);
@@ -214,7 +220,7 @@ bool CTronGameServerShell::DropInventoryObject(Body* pBody)
 			// Fill out the inventory
 			pObj->SetInventory(pBody->GetInventory());
 			pObj->SetTronItems(pBody->GetTronItems());
-			pObj->Init(pBody->GetEnergy(), g_pModelButeMgr->GetModelHitpointsDropped(pBody->GetModelId()));
+			pObj->Init(pBody->GetEnergy(), bHasEnergy ? g_pModelButeMgr->GetModelHitpointsDropped(pBody->GetModelId()) : 0.0f);
 			return true;
 		}
 		else
