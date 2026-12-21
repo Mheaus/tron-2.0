@@ -385,8 +385,11 @@ uint32 CPacket_Read::ReadString(char *pDest, uint32 nMaxLen)
 {
 	uint32 nResult = 0;
 	char nNextChar;
-	if (!pDest)
+	if (!pDest || !nMaxLen)
+	{
+		pDest = 0;
 		nMaxLen = 0;
+	}
 	char *pLast = (nMaxLen) ? (pDest + nMaxLen - 1) : 0;
 	do
 	{
