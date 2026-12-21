@@ -1413,8 +1413,20 @@ S32	COpenALSoundSys::Startup( void )
 	}
 
 	aldevice = alcOpenDevice(0);
-	alcontext = alcCreateContext(aldevice, 0);
-	alcMakeContextCurrent(alcontext);
+	if (aldevice == NULL)
+		fprintf(stderr, "sound: alcOpenDevice failed\n");
+	else
+	{
+		alcontext = alcCreateContext(aldevice, 0);
+		if (alcontext == NULL)
+		{
+			fprintf(stderr, "sound: alcCreateContext failed: 0x%x\n", alcGetError(aldevice));
+			alcCloseDevice(aldevice);
+			aldevice = NULL;
+		}
+		else
+			alcMakeContextCurrent(alcontext);
+	}
 
 	mpg_error = mpg123_init();
 
@@ -1487,7 +1499,7 @@ S32	COpenALSoundSys::WaveOutOpen( LHDIGDRIVER* phDriver, PHWAVEOUT* pphWaveOut,
 	S32 siDeviceId, void* pWaveFormat )
 {
 	*phDriver = alcontext;
-	return 0;
+	return alcontext ? LS_OK : LS_ERROR;
 }
 
 void COpenALSoundSys::WaveOutClose( LHDIGDRIVER hDriver )
