@@ -6200,6 +6200,7 @@ CTestBot::Status CTestBot::UpdateFight(Command& cmd, std::string& sResult)
 		m_abHeld[COMMAND_ID_DEFEND] = false;
 	}
 	if (eStatus == kRunning && m_Fight.bBlockMode && pDisc && m_abHeld[COMMAND_ID_DEFEND] && !m_abHeld[COMMAND_ID_FIRING]) PowerBlockAim(cmd.sId);
+	if (eStatus == kRunning && m_abHeld[COMMAND_ID_DEFEND] && BlockHitsFriend(cmd.sId)) m_abHeld[COMMAND_ID_DEFEND] = false;
 	bool bEscape = eStatus == kRunning && EscapeAreaProjectiles(cmd.sId);
 	// The held block does not stop a ball.
 	if (bEscape && !m_Fight.bBlockNow) m_abHeld[COMMAND_ID_DEFEND] = false;
@@ -6322,7 +6323,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		m_Fight.bThreatAnswer = false;
 		m_Fight.hTarget = hNone;
 		m_Fight.nTargetChanges = m_Fight.nBlocks = m_Fight.nDodges = m_Fight.nRetreats = m_Fight.nShots = 0;
-		m_Fight.nPowerAims = m_Fight.nPowerWaits = m_Fight.nPowerShieldKeeps = 0;
+		m_Fight.nPowerAims = m_Fight.nPowerWaits = m_Fight.nPowerShieldKeeps = m_Fight.nFriendBlockStops = 0;
 		m_Fight.fPowerWaitFrom = m_Fight.fLastPowerAim = -100.0f;
 		m_Fight.sPowerAimAt.clear();
 		m_Fight.bRetreat = false;

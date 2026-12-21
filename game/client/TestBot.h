@@ -352,7 +352,7 @@ class CTestBot
 			float		fPowerWaitFrom;	// fight block: the start of the wait in the block for the throw of the target
 			float		fLastPowerAim;
 			std::string	sPowerAimAt;	// fight block: the thrower that the last block aimed at
-			int			nPowerAims, nPowerWaits, nPowerShieldKeeps;
+			int			nPowerAims, nPowerWaits, nPowerShieldKeeps, nFriendBlockStops;
 			int			nRetreatFails;
 			float		fLastHealth;
 			float		fBigHit;	// the largest loss of health in one hit, as a fraction of the maximum
@@ -812,6 +812,7 @@ class CTestBot
 		bool	PowerBlockHoldsThrow(const std::string& sId, const ThreatInfo* pTarget, float fNow);
 		bool	PowerBlockKeepsDisc(const std::string& sId, const ThreatInfo* pTarget);
 		void	PowerBlockAim(const std::string& sId);
+		bool	BlockHitsFriend(const std::string& sId);
 		std::string	PowerBlockCounts() const;
 		int		ChooseHitscanWeapon(float fDist, float fArmor = 0.0f) const;
 		float	ShieldArmorNear(float fRadius) const;
