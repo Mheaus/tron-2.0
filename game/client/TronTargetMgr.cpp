@@ -41,6 +41,8 @@ CTronTargetMgr::CTronTargetMgr() : CTargetMgr()
 	m_hQueriedTarget = LTNULL;
 	m_hDownloadTarget = LTNULL;
 	m_nDownloadProp = 0;
+	m_bEnergyRequired = false;
+	m_nEnergyRequired = 0;
 	m_bShowPSets = false;
 	m_nTargetPSets = 0;
 	m_bInnocentTarget = false;
