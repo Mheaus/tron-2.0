@@ -3611,7 +3611,7 @@ void CAIHumanStateCheckBody::Update()
 
 	// m_hBody may be a Body or a knocked out AI.
 
-	ILTBaseClass *pChecker;
+	ILTBaseClass *pChecker = LTNULL;
 
 	Body* pBody = LTNULL;
 	CAI* pAI = LTNULL;
@@ -3624,6 +3624,10 @@ void CAIHumanStateCheckBody::Update()
 	{
 		pAI = (CAI*)g_pLTServer->HandleToObject( m_hBody );
 		pChecker = g_pAICentralKnowledgeMgr->GetKnowledgeTarget( kCK_CheckingBody, pAI );
+	}
+	else
+	{
+		goto Done;
 	}
 
 	// Bail if someone else is checking the body.
