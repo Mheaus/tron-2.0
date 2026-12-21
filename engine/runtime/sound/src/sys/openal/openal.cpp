@@ -2303,10 +2303,10 @@ void COpenALSoundSys::SetSampleMsPosition( LHSAMPLE hS, S32 siMilliseconds )
 	if( siMilliseconds < 0 )
 		siMilliseconds = 0;
 
-	ALint sizeInBytes;
-	ALint channels;
-	ALint bits;
-	ALint frequency;
+	ALint sizeInBytes = 0;
+	ALint channels = 0;
+	ALint bits = 0;
+	ALint frequency = 0;
 	float durationInMilliseconds;
 	float offset_frac;
 	int byte_offset;
@@ -2321,6 +2321,8 @@ void COpenALSoundSys::SetSampleMsPosition( LHSAMPLE hS, S32 siMilliseconds )
 	alGetBufferi(pSample->buffer, AL_FREQUENCY, &frequency);
 	pSample->CheckAL( "alGetBufferi" );
 
+	if( channels <= 0 || bits <= 0 || frequency <= 0 )
+		return;
 	lengthInSamples = sizeInBytes * 8 / (channels * bits);
 	durationInMilliseconds = ((float)lengthInSamples / (float)frequency) * 1000.0f;
 	offset_frac = (float)siMilliseconds / durationInMilliseconds;
@@ -2463,10 +2465,10 @@ void COpenALSoundSys::SetStreamMsPosition( LHSTREAM hS, S32 siMilliseconds )
 		siMilliseconds = 0;
 
 	CStream* pStream = ( CStream* )hS;
-	ALint sizeInBytes;
-	ALint channels;
-	ALint bits;
-	ALint frequency;
+	ALint sizeInBytes = 0;
+	ALint channels = 0;
+	ALint bits = 0;
+	ALint frequency = 0;
 	float durationInMilliseconds;
 	float offset_frac;
 	int byte_offset;
@@ -2481,6 +2483,8 @@ void COpenALSoundSys::SetStreamMsPosition( LHSTREAM hS, S32 siMilliseconds )
 	alGetBufferi(pStream->buffer, AL_FREQUENCY, &frequency);
 	pStream->CheckAL( "alGetBufferi" );
 
+	if( channels <= 0 || bits <= 0 || frequency <= 0 )
+		return;
 	lengthInSamples = sizeInBytes * 8 / (channels * bits);
 	durationInMilliseconds = ((float)lengthInSamples / (float)frequency) * 1000.0f;
 	offset_frac = (float)siMilliseconds / durationInMilliseconds;
