@@ -15,9 +15,11 @@ void sb_Init(StructBank *pBank, uint32 structSize, uint32 cacheSize)
 	if(pBank->m_AlignedStructSize < sizeof(StructLink))
 		pBank->m_AlignedStructSize = sizeof(StructLink);
 
-	if(pBank->m_AlignedStructSize % 4 != 0)
+	// A free struct holds a StructLink pointer, so each struct starts on a pointer boundary.
+	const unsigned long nAlign = alignof(StructLink);
+	if(pBank->m_AlignedStructSize % nAlign != 0)
 	{
-		pBank->m_AlignedStructSize += (4 - (pBank->m_AlignedStructSize % 4));
+		pBank->m_AlignedStructSize += (nAlign - (pBank->m_AlignedStructSize % nAlign));
  	}
 	
 	pBank->m_nPages = 0;
