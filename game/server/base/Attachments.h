@@ -408,6 +408,8 @@ class CHumanAttachments : public CAttachments
 
 		CAttachmentPosition		m_RightHand2;
 		CAttachmentPosition		m_LeftHand2;
+		CAttachmentPosition		m_LeftRod;
+		CAttachmentPosition		m_RightRod;
 		CAttachmentPosition		m_LeftLowerArm2;
 		CAttachmentPosition		m_LeftLowerLeg2;
 		CAttachmentPosition		m_LeftUpperArm2;

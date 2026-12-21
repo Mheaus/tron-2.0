@@ -1283,6 +1283,10 @@ CHumanAttachments::CHumanAttachments() : CAttachments()
 	AddPosition( "RightLowerArm2",&m_RightLowerArm2 );
 	AddPosition( "RightLowerLeg2",&m_RightLowerLeg2 );
 	AddPosition( "UpperTorso2",	&m_UpperTorso2);
+
+	// Retail Tron has these positions. An animation of Alan in FIN attaches Hard_Drive to RightRod.
+	AddPosition( "LeftRod",		&m_LeftRod );
+	AddPosition( "RightRod",		&m_RightRod );
 }
 
 //----------------------------------------------------------------------------
