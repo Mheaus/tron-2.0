@@ -9,13 +9,13 @@
 
 // Enums
 
-enum AniTracker
+enum AniTracker : int
 {
 	eAniTrackerInvalid	= -1,
 	eAniTrackerMain		= 0,
 };
 
-enum Ani
+enum Ani : int
 {
 	eAniInvalid			= -1,
 };
