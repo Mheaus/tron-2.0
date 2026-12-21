@@ -487,6 +487,15 @@ void CTestBot::Update()
 				eFight = kOk;
 				sFight = "the game is not in play";
 			}
+			// campaign-chain12 F8 m10-02: a wraith that went out of sight kept a target that the fight never shot (a friend
+			// near the shot) for 154 s, to the timeout. With no shooter, no shot and no hit, the guard fight ends.
+			const float kGuardIdle = 15.0f;
+			if (eFight == kRunning && Now() - m_GuardCmd.fStart > kGuardIdle && Now() - m_Fight.fLastShooter > kGuardIdle &&
+				Now() - m_Fight.fLastShot > kGuardIdle && Now() - m_fLastHurt > kGuardIdle)
+			{
+				eFight = kOk;
+				sFight = Format("no enemy can shoot the player, and no shot and no hit for %.0f s", kGuardIdle);
+			}
 			// A fight that lands no hit while the damager still hurts the player ends in a retreat, before the low health limit.
 			if (eFight == kRunning && !m_sGuardDamager.empty() && m_Fight.nHits == 0 && Now() - m_GuardCmd.fStart > 4.0f && Now() - m_fLastHurt < 1.0f)
 			{
@@ -6334,6 +6343,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		m_Fight.fCoverUntil = m_Fight.fLastFinderHit = -100.0f;
 		m_Fight.fLastSeen = fNow;
 		m_Fight.fStartTime = fNow;
+		m_Fight.fLastShooter = fNow;
 		m_Fight.fLastTarget = fNow;
 		m_Fight.nHits = m_Fight.nReleases = m_Fight.nWaits = m_Fight.nClipHolds = 0;
 		m_Fight.fLastClipHold = m_Fight.fFriendLog = -100.0f;
@@ -6766,6 +6776,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 	bool bFinderSees = false;
 	for (size_t i = 0; i < m_Fight.aFinders.size(); ++i) bFinderSees = bFinderSees || ((m_Fight.aFinders[i].bSees || FinderHitRecently(m_Fight.aFinders[i].sName)) && m_Fight.aFinders[i].fHealth > 0.0f && m_Fight.aFinders[i].vPos.Dist(vPos) < fRadius);
 	if (nShooters > 0 || hBest || bFinderSees || fNow - m_Fight.fStartTime < kGuardQuiet || HogWithdrawHolds()) m_Fight.fLastThreat = fNow;
+	if (nShooters > 0 || bFinderSees) m_Fight.fLastShooter = fNow;
 	if (PeekFindersLeft(fRadius)) m_Fight.fLastThreat = m_Fight.fLastSeen = m_Fight.fLastTarget = fNow;
 	if (FinderDeathEndsFight(sResult)) return kOk;
 	if (Status eFocus = FocusEndsFight(sResult)) return eFocus;

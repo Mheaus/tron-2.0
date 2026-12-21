@@ -276,6 +276,7 @@ class CTestBot
 			std::vector<Finder>	aFinders;
 			int			nFinderShots;	// the throws at a Finder
 			float		fLastThreat;	// the last time an enemy or a Finder could shoot the player, or an enemy was in the line of fire
+			float		fLastShooter;	// the last time an enemy or a Finder could shoot the player
 			float		fLastTarget;	// the last time the fight had a target
 			std::string	sRezzerTo;	// the rezzer that the fight walks to, to disable it
 			float		fRezzerStart;
