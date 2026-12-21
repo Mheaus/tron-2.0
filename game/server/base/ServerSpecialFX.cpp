@@ -325,7 +325,7 @@ void SpecialFX::OnSave(ILTMessage_Write *pMsg, uint32 dwFlags)
 
 void SpecialFX::OnLoad(ILTMessage_Read *pMsg, uint32 dwFlags)
 {
-	LOAD_CHARSTRING(m_sFxName, 128);
+	LOAD_CHARSTRING(m_sFxName, ARRAY_LEN(m_sFxName));
 	LOAD_DWORD(m_dwFxFlags);
 	LOAD_bool(m_bStartOn);
 	LOAD_bool(m_bLoop);
