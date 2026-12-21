@@ -208,16 +208,19 @@ uint32 CLTMessage_Read::ReadHStringAsString(char *pDest, uint32 nMaxLen)
 {
 	uint32 nLength = m_cPacket.Readuint16();
 
+	if (nLength == 0xFFFF)
+		nLength = 0;
 	if (!pDest)
 		nMaxLen = 0;
+	uint32 nCopied = 0;
 	if (nMaxLen)
 	{
-		--nMaxLen;
-		m_cPacket.ReadData(pDest, LTMIN(nMaxLen, nLength) * 8);
-		pDest[nMaxLen] = 0;
+		nCopied = LTMIN(nMaxLen - 1, nLength);
+		m_cPacket.ReadData(pDest, nCopied * 8);
+		pDest[nCopied] = 0;
 	}
-	if (nMaxLen > nLength)
-		m_cPacket.Seek(nLength - nMaxLen);
+	if (nLength > nCopied)
+		m_cPacket.Seek((int32)(nLength - nCopied) * 8);
 
 	return nLength;
 }
@@ -310,13 +313,15 @@ uint32 CLTMessage_Read::PeekHStringAsString(char *pDest, uint32 nMaxLen) const
 
 	uint32 nLength = cTempPacket.Readuint16();
 
+	if (nLength == 0xFFFF)
+		nLength = 0;
 	if (!pDest)
 		nMaxLen = 0;
 	if (nMaxLen)
 	{
-		--nMaxLen;
-		cTempPacket.ReadData(pDest, LTMIN(nMaxLen, nLength) * 8);
-		pDest[nMaxLen] = 0;
+		uint32 nCopied = LTMIN(nMaxLen - 1, nLength);
+		cTempPacket.ReadData(pDest, nCopied * 8);
+		pDest[nCopied] = 0;
 	}
 
 	return nLength;
