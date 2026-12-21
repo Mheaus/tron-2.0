@@ -320,6 +320,7 @@ class CCharacter : public GameBase, public IHitBoxUser, public IPlayerTrackerRec
 		// General inventory accessor
 		GEN_INVENTORY_LIST&	GetInventory() { return m_lstInventory; }
 		const TronItemArray&	GetTronItems() const { return m_aTronItems; }
+		bool					CreatesCoreDump() const { return m_bCreateCoreDump; }
 		// The NameId and TriviaId properties of the level, or 0. The Profiler shows them.
 		uint16			GetProfileNameId() const { return m_nProfileNameId; }
 		uint16			GetProfileTriviaId() const { return m_nProfileTriviaId; }
@@ -490,6 +491,7 @@ class CCharacter : public GameBase, public IHitBoxUser, public IPlayerTrackerRec
 		SurfaceType			m_eStandingOnSurface;			// What surface we're currently standing on.
         bool				m_bMakeBody;					// Make body when dead.
 		bool				m_bPermanentBody;				// Dead body is permanent.
+		bool				m_bCreateCoreDump;				// Retail CreateCoreDump property: the death leaves a core dump.
         LTBOOL				m_bMoveToFloor;					// Move character to floor
 		CharacterDeath		m_eDeathType;					// How did we die
         LTBOOL              m_bStartedDeath;                // Did I start death ani?
