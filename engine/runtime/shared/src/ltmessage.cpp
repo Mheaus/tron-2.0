@@ -159,9 +159,10 @@ HSTRING CLTMessage_Read::ReadHString()
 	}
 	else
 	{
-		uint8 *pBuffer = (uint8*)alloca(nLength);
+		uint8 *pBuffer = (uint8*)alloca(nLength + 1);
 
 		m_cPacket.ReadData(pBuffer, nLength * 8);
+		pBuffer[nLength] = 0;
 
 		hResult = str_CreateString(pBuffer);
 	}
@@ -258,9 +259,10 @@ HSTRING CLTMessage_Read::PeekHString() const
 	}
 	else
 	{
-		uint8 *pBuffer = (uint8*)alloca(nLength);
+		uint8 *pBuffer = (uint8*)alloca(nLength + 1);
 
 		cTempPacket.ReadData(pBuffer, nLength * 8);
+		pBuffer[nLength] = 0;
 
 		hResult = str_CreateString(pBuffer);
 	}
