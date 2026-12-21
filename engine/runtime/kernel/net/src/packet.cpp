@@ -398,7 +398,7 @@ uint32 CPacket_Read::ReadString(char *pDest, uint32 nMaxLen)
 			++pDest;
 		}
 	} while (nNextChar != 0);
-	if (pLast)
+	if (pLast && (pDest == pLast))
 		*pLast = 0;
 	return nResult - 1;
 }
