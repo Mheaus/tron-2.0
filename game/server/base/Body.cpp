@@ -823,6 +823,12 @@ void Body::Init(const BODYINITSTRUCT& bi)
 	m_fLifetime		= bi.fBodyLifetime;
 	m_bPermanentBody = bi.bPermanentBody;
 
+	// Retail HandleDead 0x1009078b makes the core dump only if CreateCoreDump is set.
+	if( !bi.pCharacter->CreatesCoreDump() )
+	{
+		m_bInventoryDropped = true;
+	}
+
 	if (!g_vtBodyExplosionVelMultiplier.IsInitted())
 	{
 		g_vtBodyExplosionVelMultiplier.Init(g_pLTServer, "BodyExplosionMult", NULL, g_kfDefaultBodyExplosionVelocity);
