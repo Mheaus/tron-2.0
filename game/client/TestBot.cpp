@@ -3737,7 +3737,11 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 				cmd.nRequest = 0;
 				return kRunning;
 			}
-			if (cmd.nStage == 1 && bInside && IsPlaying())
+			// A stop at the rim of the box does not always touch the trigger (campaign-chain13, retail-diff
+			// m01-01 s70: Final_INT, 137 from the centre on an x half size of 144, did not fire). Stop well inside.
+			float fRimX = LTMIN(64.0f, cmd.vDims.x * 0.5f), fRimZ = LTMIN(64.0f, cmd.vDims.z * 0.5f);
+			bool bWellInside = bInside && fabsf(vIn.x) < cmd.vDims.x - fRimX && fabsf(vIn.z) < cmd.vDims.z - fRimZ;
+			if (cmd.nStage == 1 && bWellInside && IsPlaying())
 			{
 				cmd.move.eState = Mover::kIdle;
 				cmd.nStage = 2;
