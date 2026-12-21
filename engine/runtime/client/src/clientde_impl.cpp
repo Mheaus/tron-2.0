@@ -1493,7 +1493,7 @@ LTRESULT CLTClient::OpenMemoryStream(ILTStream **pStream, uint32 nCacheSize)
 LTRESULT CLTClient::GetTextureEffectVarID(const char *pName, uint32 nStage, uint32 *pResult) const
 {
 	char pszFullName[256];
-	LTSNPrintF(pszFullName, sizeof(pszFullName), "%s%n", pName, nStage);
+	LTSNPrintF(pszFullName, sizeof(pszFullName), "%s%d", pName, nStage);
 
 	//make this string lowercase to prevent case issues
 	char* pszCurr = pszFullName;
