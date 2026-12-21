@@ -9040,7 +9040,7 @@ bool CTestBot::UnreachableObject(const Command& cmd, std::string& sResult) const
 void CTestBot::NextPose(Command& cmd, const std::string& sWhy, bool bApproached)
 {
 	Log(cmd.sId, "info", Format(bApproached ? "pose %d fails: " : "pose %d skipped before the approach: ", cmd.nPose + 1) + sWhy);
-	if (sWhy.compare(0, 12, "no walk path") == 0) cmd.nNoPathPoses++;
+	if (sWhy.find("no walk path") != std::string::npos) cmd.nNoPathPoses++;
 	cmd.aTriedPoses.push_back(cmd.aPoses[cmd.nPose].vFeet);
 	cmd.move = Mover();
 	cmd.nStage = 1;
@@ -9108,6 +9108,9 @@ void CTestBot::UpdatePoseWalk(Command& cmd)
 			return;
 		}
 		StartMove(cmd.move, pose.vFeet, 10.0f, Mover::kVolumes, false, true);
+		// campaign-chain12 F8 m07-02: the planner stopped the walk to Health05 at a gap longer than the jump, and the
+		// straight walk went into the gap. With "reachable" (refill), a pose with no path fails: the next pose or item.
+		for (size_t i = 0; i < cmd.aArgs.size(); ++i) cmd.move.bNoStraight = cmd.move.bNoStraight || Lower(cmd.aArgs[i]) == "reachable";
 		cmd.fPoseBest = fFlat;
 		cmd.fPoseBestTime = fNow;
 		return;
