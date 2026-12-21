@@ -29,11 +29,6 @@ extern RMode        g_RMode;                // The current (or last successful) 
 class CClientMgr;
 
 
-// Render initialization status codes.
-#define R_OK                    0
-#define R_CANTLOADLIBRARY       1
-#define R_INVALIDRENDERDLL      2
-#define R_INVALIDRENDEROPTIONS  3
 
 
 // Returns the RenderStruct it's using to talk to the driver.

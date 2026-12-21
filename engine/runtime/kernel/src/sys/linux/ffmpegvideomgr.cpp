@@ -27,7 +27,6 @@ extern "C" {
 #include <string>
 #include <vector>
 
-// render.h defines R_OK, which unistd.h also defines.
 extern RenderStruct g_Render;
 
 namespace {
