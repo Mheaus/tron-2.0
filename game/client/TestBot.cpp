@@ -487,6 +487,15 @@ void CTestBot::Update()
 				eFight = kOk;
 				sFight = "the game is not in play";
 			}
+			// campaign-chain12 F8 m10-02: a wraith that went out of sight kept a target that the fight never shot (a friend
+			// near the shot) for 154 s, to the timeout. With no shooter, no shot and no hit, the guard fight ends.
+			const float kGuardIdle = 15.0f;
+			if (eFight == kRunning && Now() - m_GuardCmd.fStart > kGuardIdle && Now() - m_Fight.fLastShooter > kGuardIdle &&
+				Now() - m_Fight.fLastShot > kGuardIdle && Now() - m_fLastHurt > kGuardIdle)
+			{
+				eFight = kOk;
+				sFight = Format("no enemy can shoot the player, and no shot and no hit for %.0f s", kGuardIdle);
+			}
 			// A fight that lands no hit while the damager still hurts the player ends in a retreat, before the low health limit.
 			if (eFight == kRunning && !m_sGuardDamager.empty() && m_Fight.nHits == 0 && Now() - m_GuardCmd.fStart > 4.0f && Now() - m_fLastHurt < 1.0f)
 			{
@@ -3728,7 +3737,11 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 				cmd.nRequest = 0;
 				return kRunning;
 			}
-			if (cmd.nStage == 1 && bInside && IsPlaying())
+			// A stop at the rim of the box does not always touch the trigger (campaign-chain13, retail-diff
+			// m01-01 s70: Final_INT, 137 from the centre on an x half size of 144, did not fire). Stop well inside.
+			float fRimX = LTMIN(64.0f, cmd.vDims.x * 0.5f), fRimZ = LTMIN(64.0f, cmd.vDims.z * 0.5f);
+			bool bWellInside = bInside && fabsf(vIn.x) < cmd.vDims.x - fRimX && fabsf(vIn.z) < cmd.vDims.z - fRimZ;
+			if (cmd.nStage == 1 && bWellInside && IsPlaying())
 			{
 				cmd.move.eState = Mover::kIdle;
 				cmd.nStage = 2;
@@ -6200,6 +6213,7 @@ CTestBot::Status CTestBot::UpdateFight(Command& cmd, std::string& sResult)
 		m_abHeld[COMMAND_ID_DEFEND] = false;
 	}
 	if (eStatus == kRunning && m_Fight.bBlockMode && pDisc && m_abHeld[COMMAND_ID_DEFEND] && !m_abHeld[COMMAND_ID_FIRING]) PowerBlockAim(cmd.sId);
+	if (eStatus == kRunning && m_abHeld[COMMAND_ID_DEFEND] && BlockHitsFriend(cmd.sId)) m_abHeld[COMMAND_ID_DEFEND] = false;
 	bool bEscape = eStatus == kRunning && EscapeAreaProjectiles(cmd.sId);
 	// The held block does not stop a ball.
 	if (bEscape && !m_Fight.bBlockNow) m_abHeld[COMMAND_ID_DEFEND] = false;
@@ -6322,7 +6336,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		m_Fight.bThreatAnswer = false;
 		m_Fight.hTarget = hNone;
 		m_Fight.nTargetChanges = m_Fight.nBlocks = m_Fight.nDodges = m_Fight.nRetreats = m_Fight.nShots = 0;
-		m_Fight.nPowerAims = m_Fight.nPowerWaits = m_Fight.nPowerShieldKeeps = 0;
+		m_Fight.nPowerAims = m_Fight.nPowerWaits = m_Fight.nPowerShieldKeeps = m_Fight.nFriendBlockStops = 0;
 		m_Fight.fPowerWaitFrom = m_Fight.fLastPowerAim = -100.0f;
 		m_Fight.sPowerAimAt.clear();
 		m_Fight.bRetreat = false;
@@ -6333,6 +6347,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		m_Fight.fCoverUntil = m_Fight.fLastFinderHit = -100.0f;
 		m_Fight.fLastSeen = fNow;
 		m_Fight.fStartTime = fNow;
+		m_Fight.fLastShooter = fNow;
 		m_Fight.fLastTarget = fNow;
 		m_Fight.nHits = m_Fight.nReleases = m_Fight.nWaits = m_Fight.nClipHolds = 0;
 		m_Fight.fLastClipHold = m_Fight.fFriendLog = -100.0f;
@@ -6765,6 +6780,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 	bool bFinderSees = false;
 	for (size_t i = 0; i < m_Fight.aFinders.size(); ++i) bFinderSees = bFinderSees || ((m_Fight.aFinders[i].bSees || FinderHitRecently(m_Fight.aFinders[i].sName)) && m_Fight.aFinders[i].fHealth > 0.0f && m_Fight.aFinders[i].vPos.Dist(vPos) < fRadius);
 	if (nShooters > 0 || hBest || bFinderSees || fNow - m_Fight.fStartTime < kGuardQuiet || HogWithdrawHolds()) m_Fight.fLastThreat = fNow;
+	if (nShooters > 0 || bFinderSees) m_Fight.fLastShooter = fNow;
 	if (PeekFindersLeft(fRadius)) m_Fight.fLastThreat = m_Fight.fLastSeen = m_Fight.fLastTarget = fNow;
 	if (FinderDeathEndsFight(sResult)) return kOk;
 	if (Status eFocus = FocusEndsFight(sResult)) return eFocus;
@@ -9040,7 +9056,7 @@ bool CTestBot::UnreachableObject(const Command& cmd, std::string& sResult) const
 void CTestBot::NextPose(Command& cmd, const std::string& sWhy, bool bApproached)
 {
 	Log(cmd.sId, "info", Format(bApproached ? "pose %d fails: " : "pose %d skipped before the approach: ", cmd.nPose + 1) + sWhy);
-	if (sWhy.compare(0, 12, "no walk path") == 0) cmd.nNoPathPoses++;
+	if (sWhy.find("no walk path") != std::string::npos) cmd.nNoPathPoses++;
 	cmd.aTriedPoses.push_back(cmd.aPoses[cmd.nPose].vFeet);
 	cmd.move = Mover();
 	cmd.nStage = 1;
@@ -9108,6 +9124,9 @@ void CTestBot::UpdatePoseWalk(Command& cmd)
 			return;
 		}
 		StartMove(cmd.move, pose.vFeet, 10.0f, Mover::kVolumes, false, true);
+		// campaign-chain12 F8 m07-02: the planner stopped the walk to Health05 at a gap longer than the jump, and the
+		// straight walk went into the gap. With "reachable" (refill), a pose with no path fails: the next pose or item.
+		for (size_t i = 0; i < cmd.aArgs.size(); ++i) cmd.move.bNoStraight = cmd.move.bNoStraight || Lower(cmd.aArgs[i]) == "reachable";
 		cmd.fPoseBest = fFlat;
 		cmd.fPoseBestTime = fNow;
 		return;

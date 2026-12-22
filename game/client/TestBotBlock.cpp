@@ -166,6 +166,28 @@ void CTestBot::PowerBlockAim(const std::string& sId)
 
 std::string CTestBot::PowerBlockCounts() const
 {
-	if (!m_Fight.bBlockMode) return std::string();
-	return BlockFormat(", block mode: power %.0f, %d power aims, %d power waits, %d shield disc keeps", PowerBlockDamage(), m_Fight.nPowerAims, m_Fight.nPowerWaits, m_Fight.nPowerShieldKeeps);
+	std::string sFriend = m_Fight.nFriendBlockStops ? BlockFormat(", %d blocks dropped for a friend", m_Fight.nFriendBlockStops) : std::string();
+	if (!m_Fight.bBlockMode) return sFriend;
+	return BlockFormat(", block mode: power %.0f, %d power aims, %d power waits, %d shield disc keeps", PowerBlockDamage(), m_Fight.nPowerAims, m_Fight.nPowerWaits, m_Fight.nPowerShieldKeeps) + sFriend;
+}
+
+bool CTestBot::BlockHitsFriend(const std::string& sId)
+{
+	// campaign-chain12 F8 m09-03: a held block sends a stopped disc along the view, and the Shield_prism damage killed
+	// 11099_MP near RegCharge01 (the mission failed). With a friend near the view line, the block stays up.
+	const float kDeflectReach = 1500.0f;
+	if (PowerBlockDamage() <= 0.0f) return false;
+	float fCos = cosf(m_fPitch);
+	LTVector vDir(fCos * sinf(m_fYaw), -sinf(m_fPitch), fCos * cosf(m_fYaw));
+	LTVector vEye = GetEyePos(), vFriend;
+	if (!FriendNearShot(vEye, vEye + vDir * kDeflectReach, vFriend)) return false;
+	std::string sKey = BlockFormat("friend block %.0f", floorf(Now() / 5.0f));
+	if (!m_Fight.mapLogged[sKey])
+	{
+		m_Fight.mapLogged[sKey] = true;
+		m_Fight.nFriendBlockStops++;
+		Log(sId, "info", BlockFormat("no block: a character that is not hostile at (%.0f %.0f %.0f) is near the way of a deflected disc (power %.0f)",
+			vFriend.x, vFriend.y, vFriend.z, PowerBlockDamage()));
+	}
+	return true;
 }
