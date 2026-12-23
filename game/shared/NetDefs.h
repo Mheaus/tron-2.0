@@ -21,6 +21,10 @@ enum GameType
 	eGameTypeDeathmatch,
 	eGameTypeTeamDeathmatch,
 	eGameTypeDoomsDay,
+	// Retail Tron types 5, 6 and 7 (OBJECT.LTO table 0x102ed85c). The port keeps its own numbers.
+	eGameTypeDiscArena,
+	eGameTypeDiscTournament,
+	eGameTypeMultiplayerLightcycles,
 	g_knNumGameTypes
 };
 

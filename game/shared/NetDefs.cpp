@@ -21,7 +21,10 @@ static const char* g_kaGameTypeString[] =
 	"Cooperative",
 	"Deathmatch",
 	"TeamDeathmatch",
-	"DoomsDay"
+	"DoomsDay",
+	"DiscArena",
+	"DiscTournament",
+	"MultiplayerLightcycles"
 };
 
 const uint16 g_BandwidthClient[eBandwidth_Custom] =

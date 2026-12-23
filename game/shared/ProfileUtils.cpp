@@ -55,6 +55,7 @@ void ServerGameOptions::Clear( )
 	m_TeamDM.Clear();
 	m_DD.Clear();
 	m_LightCycle.Clear();
+	m_lstMaps.clear();
 }
 
 static void StringSetToDelimitedString( StringSet const& sSet, std::string& sDelimitedString, char const* pszDelimiter )
@@ -211,6 +212,7 @@ ServerGameOptions& ServerGameOptions::Copy( ServerGameOptions const& other )
 	m_TeamDM.Copy(other.m_TeamDM);
 	m_DD.Copy(other.m_DD);
 	m_LightCycle = other.m_LightCycle;
+	m_lstMaps = other.m_lstMaps;
 
 	return *this;
 }
@@ -987,12 +989,18 @@ static const char szCampaignDirs[g_knNumGameTypes][32] =
 	"/DM_Campaigns/",
 	"/TDM_Campaigns/",
 	"/DD_Campaigns/",
+	"/DA_Campaigns/",
+	"/DT_Campaigns/",
+	"/LC_Campaigns/",
 #else
 	"\\",
 	"\\Campaigns\\",
 	"\\DM_Campaigns\\",
 	"\\TDM_Campaigns\\",
 	"\\DD_Campaigns\\",
+	"\\DA_Campaigns\\",
+	"\\DT_Campaigns\\",
+	"\\LC_Campaigns\\",
 #endif
 };
 

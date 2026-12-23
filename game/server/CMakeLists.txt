@@ -355,6 +355,10 @@ add_library(${PROJECT_NAME} SHARED
     CamFX.cpp
     Finder.cpp
     EnergyZone.cpp
+    ArenaStartPoint.cpp
+    HealthZone.cpp
+    Arena.cpp
+    DeathmatchPowerup.cpp
     TronTurret.cpp
     ArchiveBin.cpp
     BuildNote.cpp

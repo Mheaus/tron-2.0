@@ -14,6 +14,7 @@
 #include "PlayerObj.h"
 #include "ServerSaveLoadMgr.h"
 #include "MissionButeMgr.h"
+#include "TronMissionButeMgr.h"
 
 extern CVarTrack g_vtNetFriendlyFire;
 
@@ -184,7 +185,7 @@ bool CDeathMatchMissionMgr::StartGame(ILTMessage_Read& msg )
 
 	SetServerSettings(sms);
 
-	if( !g_pMissionButeMgr->Init( MISSION_DM_FILE ))
+	if( !g_pTronMissionButeMgr->InitMultiplayer( sgo.m_lstMaps ))
 		return false;
 
 	if( !CServerMissionMgr::StartGame( msg ))

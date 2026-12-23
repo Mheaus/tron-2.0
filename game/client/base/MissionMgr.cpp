@@ -116,7 +116,9 @@ bool CMissionMgr::StartGameNew( )
 
 	// If this is a multiplayer game, then get use the campaign file to determine
 	// the first mission.
-	if( IsMultiplayerGame( ))
+	// Retail multiplayer starts with the first map of the server configuration: mission 0.
+	CUserProfile* pProfile = g_pProfileMgr->GetCurrentProfile( );
+	if( IsMultiplayerGame( ) && pProfile && pProfile->m_ServerGameOptions.m_lstMaps.empty( ))
 	{
 		// Get the first mission to play from the missions file.
 		char szMission[4]{};

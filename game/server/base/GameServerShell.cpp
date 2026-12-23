@@ -35,6 +35,7 @@
 #include "ArchiveBin.h"
 #include "CoreDump.h"
 #include "LightCycleSinglePlayerMissionMgr.h"
+#include "ArenaStartPoint.h"
 #include "DebugLineSystem.h"
 #include "AIVolumeMgr.h"
 #include "AIInformationVolumeMgr.h"
@@ -323,6 +324,8 @@ LTRESULT CGameServerShell::OnServerInitialized()
 		}
 		break;
 
+		case eGameTypeDiscArena:
+		case eGameTypeDiscTournament:
 		case eGameTypeDeathmatch:
 		case eGameTypeTeamDeathmatch:
 		case eGameTypeDoomsDay:
@@ -2895,6 +2898,7 @@ GameStartPoint* CGameServerShell::FindStartPoint(CPlayerObj* pPlayer)
 	{
 		FilterStartPointsByGameType( lstValidStartPts, m_ServerGameOptions.m_LightCycle.nMode );
 	}
+	FilterStartPointsByArena( lstValidStartPts, GetGameType( ));
 
 	// Sort the list based on last time used...
 
@@ -3946,6 +3950,15 @@ bool CGameServerShell::InitGameType()
 			break;
 		case eGameTypeDoomsDay:
 			m_pServerMissionMgr = debug_new( CDoomsDayMissionMgr );
+			break;
+		case eGameTypeDiscArena:
+		case eGameTypeDiscTournament:
+			// Retail uses CDiscArenaMissionMgr (vtable 0x10288a70), which the port does not have yet.
+			g_pLTServer->CPrint("InitGameType: %s has no mission manager in the port. It uses the Deathmatch rules.", GameTypeToString(m_ServerGameOptions.m_eGameType));
+			m_pServerMissionMgr = debug_new( CDeathMatchMissionMgr );
+			break;
+		case eGameTypeMultiplayerLightcycles:
+			g_pLTServer->CPrint("InitGameType: the multiplayer light cycle game is not ported. The server does not start.");
 			break;
 		default:
 			ASSERT( !"CGameServerShell::InitGameType: Invalid game type." );

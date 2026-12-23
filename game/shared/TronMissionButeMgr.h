@@ -14,6 +14,8 @@
 #define _TRON_MISSION_BUTE_MGR_H_
 
 #include "MissionButeMgr.h"
+#include <string>
+#include <vector>
 
 #define MAX_SYSTEM_MEMORY_SLOTS 24
 
@@ -33,6 +35,9 @@ class CTronMissionButeMgr : public CMissionButeMgr
 
 		CTronMissionButeMgr();
 		LTBOOL		Init(const char* szAttributeFile=MISSION_DEFAULT_FILE);
+
+		// Retail multiplayer: the empty mission file, then one mission of one level for each world.
+		bool		InitMultiplayer(const std::vector<std::string>& lstWorlds);
 
 	protected:
 

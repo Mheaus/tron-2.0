@@ -1054,6 +1054,15 @@ bool CServerMissionMgr::SetupCampaign( char const* pszCampaignName )
 	ServerGameOptions const& serverGameOptions = g_pGameServerShell->GetServerGameOptions( );
 	char const* pszCampaignFile = GetCampaignFile( serverGameOptions );
 
+	// Retail multiplayer plays the maps of the server configuration in a loop.
+	if( !serverGameOptions.m_lstMaps.empty( ))
+	{
+		for( int nMissionId = 0; nMissionId < g_pMissionButeMgr->GetNumMissions( ); nMissionId++ )
+			m_Campaign.push_back( nMissionId );
+		m_bLoopCampaign = true;
+		return true;
+	}
+
 	// If the campaignfile is blank, then just use all missions.
 	if( !pszCampaignFile || !pszCampaignFile[0] )
 	{

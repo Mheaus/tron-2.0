@@ -18,6 +18,8 @@
 #define MISSION_DEFAULT_FILE		"Attributes\\Missions.txt"
 #define MISSION_COOP_FILE			"Attributes\\CoopMissions.txt"
 #define MISSION_DM_FILE 			"DMMissions.txt"
+// Retail Tron multiplayer (CSHELL.DLL 0x10004156): an empty mission file. The worlds come from the server configuration.
+#define MISSION_MP_FILE				"Attributes\\nomissions.txt"
 //#define MISSION_TDM_FILE 			"TDMMissions.txt"
 #define MISSION_DD_FILE 			"DDMissions.txt"
 

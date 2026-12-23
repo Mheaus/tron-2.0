@@ -11,6 +11,10 @@
 #include "butemgr.h"
 #include "NetDefs.h"
 #include "ProfileMgr.h"
+#include "TronMissionButeMgr.h"
+#include "ClientMultiplayerMgr.h"
+#include "MissionMgr.h"
+#include "GameClientShell.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -250,4 +254,65 @@ void CHostConfig::SetMaps(const char* sSection, const std::vector<std::string>& 
 		sprintf(szKey, "Map%02d", i);
 		m_pBute->SetString(sSection, szKey, i < maps.size() ? maps[i].c_str() : "");
 	}
+}
+
+const char* GetHostGameSection(uint8 nHostGameType)
+{
+	switch (nHostGameType)
+	{
+	case kHostGameDeathmatch: return "Deathmatch";
+	case kHostGameDiscTournament: return "DiscTournament";
+	case kHostGameLightCycles: return "LightCycles";
+	case kHostGameTeamDeathmatch: return "TeamDeathmatch";
+	default: return "DiscArena";
+	}
+}
+
+bool SetupHostGame(const CHostConfig& config, ServerGameOptions& options)
+{
+	switch (config.m_nGameType)
+	{
+	case kHostGameDeathmatch: options.m_eGameType = eGameTypeDeathmatch; break;
+	case kHostGameDiscArena: options.m_eGameType = eGameTypeDiscArena; break;
+	case kHostGameDiscTournament: options.m_eGameType = eGameTypeDiscTournament; break;
+	case kHostGameLightCycles: options.m_eGameType = eGameTypeMultiplayerLightcycles; break;
+	case kHostGameTeamDeathmatch: options.m_eGameType = eGameTypeTeamDeathmatch; break;
+	default:
+		g_pLTClient->CPrint("HostConfig %s: game type %d is not a retail multiplayer type.", config.GetName().c_str(), config.m_nGameType);
+		return false;
+	}
+
+	// GetMaps reads the bute file only; the configuration does not change.
+	const char* sSection = GetHostGameSection(config.m_nGameType);
+	const_cast<CHostConfig&>(config).GetMaps(sSection, options.m_lstMaps);
+	if (options.m_lstMaps.empty())
+	{
+		g_pLTClient->CPrint("HostConfig %s: [%s] has no map. The game cannot start.", config.GetName().c_str(), sSection);
+		return false;
+	}
+	options.SetCampaignName(DEFAULT_CAMPAIGN);
+	return g_pTronMissionButeMgr->InitMultiplayer(options.m_lstMaps);
+}
+
+bool LaunchHostGame(const CHostConfig& config)
+{
+	CUserProfile* pProfile = g_pProfileMgr->GetCurrentProfile();
+	if (!pProfile)
+		return false;
+	ServerGameOptions& options = pProfile->m_ServerGameOptions;
+	if (!SetupHostGame(config, options))
+		return false;
+
+	options.SetSessionName(config.m_sServerName.c_str());
+	options.m_sPassword = config.m_sPassword;
+	options.m_bUsePassword = !config.m_sPassword.empty();
+	options.m_nPort = config.m_nPort;
+	options.m_bLANOnly = config.m_bLANOnly;
+	g_pGameClientShell->SetGameType(options.m_eGameType);
+	g_pLTClient->CPrint("HostConfig %s: host %s on port %d, %d maps, first %s.", config.GetName().c_str(),
+		GameTypeToString(options.m_eGameType), options.m_nPort, (int)options.m_lstMaps.size(), options.m_lstMaps[0].c_str());
+
+	if (!g_pClientMultiplayerMgr->SetupServerHost(options.m_nPort, options.m_bLANOnly))
+		return false;
+	return !!g_pMissionMgr->StartGameNew();
 }
