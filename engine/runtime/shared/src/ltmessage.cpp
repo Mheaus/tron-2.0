@@ -134,10 +134,24 @@ void CLTMessage_Write::WriteYRotation(CPacket_Write &cPacket, const LTRotation &
 //////////////////////////////////////////////////////////////////////////////
 // CLTMessage_Read implementation
 
+// A peer controls every size in a message. Log the first ones that do not fit.
+static void LogBadMessageSize(const char *pszWhat, uint32 nSize, uint32 nLeft)
+{
+	static uint32 s_nCount = 0;
+	if (s_nCount < 16)
+		dsi_ConsolePrint("Message: %s of %u bits, %u bits left: the rest of the message is dropped", pszWhat, nSize, nLeft);
+	++s_nCount;
+}
+
 ILTMessage_Read *CLTMessage_Read::ReadMessage() 
 {
 	uint32 nSize = m_cPacket.Readuint16();
-	ASSERT(nSize <= (m_cPacket.Size() - m_cPacket.Tell()));
+	if (nSize > m_cPacket.TellEnd())
+	{
+		LogBadMessageSize("sub-message", nSize, m_cPacket.TellEnd());
+		m_cPacket.SeekTo(m_cPacket.Size());
+		return Allocate(CPacket_Read());
+	}
 	ILTMessage_Read *pResult = Allocate(CPacket_Read(m_cPacket, m_cPacket.Tell(), nSize));
 	m_cPacket.Seek(nSize);
 	return pResult;
@@ -236,7 +250,11 @@ ILTMessage_Read *CLTMessage_Read::PeekMessage() const
 {
 	uint32 nSize = m_cPacket.Peekuint16();
 	uint32 nOffsetTell = m_cPacket.Tell() + 16;
-	ASSERT(nSize <= (m_cPacket.Size() - nOffsetTell));
+	if (nOffsetTell > m_cPacket.Size() || nSize > (m_cPacket.Size() - nOffsetTell))
+	{
+		LogBadMessageSize("peeked sub-message", nSize, m_cPacket.TellEnd());
+		return Allocate(CPacket_Read());
+	}
 	ILTMessage_Read *pResult = Allocate(CPacket_Read(m_cPacket, nOffsetTell, nSize));
 	return pResult;
 }
