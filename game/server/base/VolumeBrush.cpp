@@ -481,7 +481,7 @@ void VolumeBrush::UpdatePhysics(ContainerPhysics* pCPStruct)
 	// Make damage relative to update delta...
 
     LTFLOAT fDamage = 0.0f;
-	if (m_fDamage > 0.0f)
+	if (m_fDamage > 0.0f && DamagesContents())
 	{
 		fDamage = m_fDamage * fUpdateDelta;
 	}

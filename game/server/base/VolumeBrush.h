@@ -52,6 +52,7 @@ class VolumeBrush : public GameBase
 		virtual void ReadProp(ObjectCreateStruct *pStruct);
 		virtual void UpdatePhysics(ContainerPhysics* pCPStruct);
 		virtual void UpdateLiquidPhysics(ContainerPhysics* pCPStruct);
+		virtual bool DamagesContents() const { return true; }
 
 		virtual void WriteSFXMsg(ILTMessage_Write *pMsg);
 		virtual bool OnTrigger(HOBJECT hSender, const CParsedMsg &cMsg);
