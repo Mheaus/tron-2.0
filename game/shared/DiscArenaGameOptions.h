@@ -10,6 +10,7 @@
 #define __DISC_ARENA_GAME_OPTIONS_H__
 
 #include "ltbasetypes.h"
+#include <string>
 
 // The retail ServerGameOptions has one block for each game (Disc Tournament at +0x50, Disc Arena at +0x70).
 // The retail client fills the blocks from the [DiscArena] and [DiscTournament] keys (CSHELL 0x100dfb40);
@@ -34,6 +35,7 @@ struct DiscArenaGameOptions
 		nPreGameDelay = 0;
 		nMaxPing = 0;
 		nAirControl = 50;
+		sSessionName.clear();
 	}
 
 	uint8	nMaxPlayers;
@@ -50,6 +52,7 @@ struct DiscArenaGameOptions
 	uint8	nPreGameDelay;		// Seconds. Retail default 0 for Disc Arena, 30 for Disc Tournament.
 	uint16	nMaxPing;			// 0 is no limit.
 	uint8	nAirControl;		// Percent.
+	std::string	sSessionName;
 };
 
 #endif // __DISC_ARENA_GAME_OPTIONS_H__
