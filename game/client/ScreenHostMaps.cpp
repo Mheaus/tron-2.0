@@ -53,6 +53,18 @@ namespace
 
 	const char* const kDiscMapDir = "Worlds\\RetailMultiPlayer\\DiscArena";
 	const char* const kLightCycleMapDir = "Worlds\\RetailLightCycle";
+	const char* const kDerezMapDir = "Worlds\\RetailMultiPlayer\\Deathmatch";
+
+	const char* MapDir(uint8 nHostGameType)
+	{
+		switch (nHostGameType)
+		{
+		case kHostGameLightCycles: return kLightCycleMapDir;
+		case kHostGameDeathmatch:
+		case kHostGameTeamDeathmatch: return kDerezMapDir;
+		default: return kDiscMapDir;
+		}
+	}
 
 	// Retail CScreenHostMaps::SetSelection does not deselect a map list. The list keeps
 	// its selected map, so the Add, Remove and Move buttons can use it.
@@ -132,12 +144,7 @@ LTBOOL CScreenHostMaps::Build()
 
 const char* CScreenHostMaps::GetSection() const
 {
-	switch (GetHostConfig().m_nGameType)
-	{
-	case kHostGameDiscTournament: return "DiscTournament";
-	case kHostGameLightCycles: return "LightCycles";
-	default: return "DiscArena";
-	}
+	return GetHostGameSection(GetHostConfig().m_nGameType);
 }
 
 void CScreenHostMaps::FillAvailable()
@@ -146,7 +153,7 @@ void CScreenHostMaps::FillAvailable()
 	m_pAvailList->ClearSelection();
 	m_pAvailList->RemoveAll();
 
-	const char* sDir = GetHostConfig().m_nGameType == kHostGameLightCycles ? kLightCycleMapDir : kDiscMapDir;
+	const char* sDir = MapDir(GetHostConfig().m_nGameType);
 	char szDir[128];
 	SAFE_STRCPY(szDir, sDir);
 	FileEntry* pFiles = g_pLTClient->GetFileList(szDir);
