@@ -4416,6 +4416,12 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			if (pDiscAmmo && pDiscAmmo != pAmmo)
 				sResult += Format(", DiscEnergy count %u", g_pPlayerStats->GetAmmoCount((uint8)pDiscAmmo->nId));
 			sResult += Format(", energy %u", g_pPlayerStats->GetEnergy());
+			if (pCurrent && pCurrent->GetHandle())
+			{
+				uint32 dwFlags = 0;
+				g_pCommonLT->GetObjectFlags(pCurrent->GetHandle(), OFT_Flags, dwFlags);
+				sResult += (dwFlags & FLAG_VISIBLE) ? ", model visible" : ", model hidden";
+			}
 			CWeaponChooser* pChooser = g_pInterfaceMgr->GetWeaponChooser();
 			if (pChooser && pChooser->IsOpen())
 				sResult += " chooser " + WeaponName(pChooser->GetCurrentSelection());
