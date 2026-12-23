@@ -247,6 +247,7 @@ add_library(${PROJECT_NAME} SHARED
     HUDChooser.cpp
     HUDCrosshair.cpp
     HUDEnergyTransfer.cpp
+    HUDDerezScores.cpp
     HUDHealthEnergy.cpp
     HUDPermissions.cpp
     HUDProgress.cpp
