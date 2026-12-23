@@ -3280,6 +3280,14 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		g_pLTClient->RunConsoleString(cmd.sRest.c_str());
 		return kOk;
 	}
+	if (v == "scores")
+	{
+		// scores on|off: the multiplayer scoreboard, as the key of COMMAND_ID_MISSION shows it.
+		const bool bShow = a.empty() || Lower(a[0]) != "off";
+		g_pScores->Show(bShow);
+		sResult = bShow ? "scores shown" : "scores hidden";
+		return kOk;
+	}
 	if (v == "timescale")
 	{
 		// Sandbox: the TimeScale console variable, which the client and the server read (at most 16).
