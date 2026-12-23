@@ -34,6 +34,10 @@ namespace
 		kStrFilters = 3449,
 		kStrTypeAny = 3450,
 		kStrDiscArena = 3451,
+		kStrDiscTournament = 3452,
+		kStrLightCycles = 3453,
+		kStrDerez = 3713,
+		kStrTeamDerez = 3714,
 		kStrPlayersLabel = 3455,
 		kStrTypeLabel = 3454,
 		kStrHelpRefresh = 3942,
@@ -67,7 +71,11 @@ namespace
 	};
 
 	const uint8 kHeaderFontSize = 14;
-	const uint8 kFirstRetailGameType = 5;
+	// Retail CSHELL 0x100689c9..0x10068a98: the type filter lists Any, then these types. The type column uses the same strings.
+	const struct { uint8 nRetailType; int nStr; } kTypeEntries[] =
+	{
+		{ 5, kStrDiscArena }, { 6, kStrDiscTournament }, { 7, kStrLightCycles }, { 4, kStrDerez }, { 8, kStrTeamDerez },
+	};
 	const int kPingLimits[] = { 0, 100, 200, 400 };
 	enum { kPlayersAny, kPlayersNotFull, kPlayersOneOrMore, kPlayersSome };
 
@@ -167,8 +175,9 @@ LTBOOL CScreenJoinServerList::Build()
 
 	CLTGUICycleCtrl* pType = AddCycle(RetailText(kStrTypeLabel).c_str(), LTNULL, 0, &m_nTypeFilter,
 		g_pLayoutMgr->GetScreenCustomPoint(eId, "FilterTypePos"), LTTRUE);
-	for (int i = 0; i < 4; i++)
-		pType->AddString(RetailText(kStrTypeAny + i).c_str());
+	pType->AddString(RetailText(kStrTypeAny).c_str());
+	for (const auto& entry : kTypeEntries)
+		pType->AddString(RetailText(entry.nStr).c_str());
 	pType->NotifyOnChange(CMD_SL_TYPE_FILTER, this);
 
 	m_pStatus = AddTextItem(RetailText(kStrStatusIdle).c_str(), LTNULL, LTNULL,
@@ -236,8 +245,7 @@ bool CScreenJoinServerList::PassesFilters(const JoinServer& server) const
 	case kPlayersSome: if (server.nPlayers < 1 || server.nPlayers >= server.nMaxPlayers) return false; break;
 	default: break;
 	}
-	// The type filter entries are the retail game types 5, 6 and 7 in order.
-	return m_nTypeFilter == 0 || server.nGameType == m_nTypeFilter + kFirstRetailGameType - 1;
+	return m_nTypeFilter == 0 || (m_nTypeFilter <= ARRAY_LEN(kTypeEntries) && server.nGameType == kTypeEntries[m_nTypeFilter - 1].nRetailType);
 }
 
 void CScreenJoinServerList::FillList()
@@ -278,9 +286,12 @@ void CScreenJoinServerList::FillList()
 		snprintf(szPing, sizeof(szPing), "%u", server.nPing);
 		snprintf(szPlayers, sizeof(szPlayers), "%u/%u", server.nPlayers, server.nMaxPlayers);
 		std::string sType;
-		if (server.nGameType >= kFirstRetailGameType && server.nGameType < kFirstRetailGameType + 3)
-			sType = RetailText(kStrDiscArena + server.nGameType - kFirstRetailGameType);
-		else
+		for (const auto& entry : kTypeEntries)
+		{
+			if (entry.nRetailType == server.nGameType)
+				sType = RetailText(entry.nStr);
+		}
+		if (sType.empty())
 			g_pLTClient->CPrint("JoinServerList: %s has game type %d, not a Tron game type. Its type column is empty.", server.GetAddress().c_str(), server.nGameType);
 		const char* kTexts[kNumColumns] = { "", "", server.sName.c_str(), szPing, szPlayers, sType.c_str(), "" };
 		for (int c = 0; c < kNumColumns; c++)

@@ -398,7 +398,8 @@ bool ClientConnectionMgr::SetupServerHost( int nPort, bool bLANOnly )
 
 
 	m_StartGameRequest.m_HostInfo.m_bHasPassword = pProfile->m_ServerGameOptions.m_bUsePassword;
-	m_StartGameRequest.m_HostInfo.m_nGameType = (uint8)pProfile->m_ServerGameOptions.m_eGameType;
+	// The server query sends this value: the retail one, as the retail join screens read it.
+	m_StartGameRequest.m_HostInfo.m_nGameType = GameTypeToRetail(pProfile->m_ServerGameOptions.m_eGameType);
 	
 	// Set the name of the mod we are using...
 	
