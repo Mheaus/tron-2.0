@@ -2749,6 +2749,32 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		sResult = m_sStateFile;
 		return kOk;
 	}
+	if (v == "arena-team")
+	{
+		if (a.empty() || !IsNumber(a[0]))
+		{
+			sResult = "arena-team needs a team number (16 for the spectators)";
+			return kFail;
+		}
+		uint32 nClientId = 0;
+		g_pLTClient->GetLocalClientID(&nClientId);
+		CAutoMessage cMsg;
+		cMsg.Writeuint8(MID_DISC_ARENA);
+		cMsg.Writeuint8(0x51);
+		cMsg.Writeuint32(nClientId);
+		cMsg.Writeuint8((uint8)atoi(a[0].c_str()));
+		g_pLTClient->SendToServer(cMsg.Read(), MESSAGE_GUARANTEED);
+		sResult = "client " + std::to_string(nClientId) + " asks for team " + a[0];
+		return kOk;
+	}
+	if (v == "arena")
+	{
+		if (!cmd.nRequest) cmd.nRequest = SendRequest("arena");
+		const Reply* pReply = GetReply(cmd.nRequest);
+		if (!pReply || !pReply->bDone) return kRunning;
+		sResult = pReply->sText;
+		return pReply->bOk ? kOk : kFail;
+	}
 	if (v == "cmd" || v == "asplayer" || v == "setpos" || v == "spawn" || v == "give" || v == "god" || v == "health" || v == "energy" || v == "remove" || v == "push")
 	{
 		if (!cmd.nRequest) cmd.nRequest = SendRequest(v + " " + cmd.sRest);

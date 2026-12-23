@@ -38,6 +38,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <algorithm>
+#include "DiscArenaRules.h"
 #include <map>
 #include <string>
 #include <vector>
@@ -541,7 +542,7 @@ namespace
 		return true;
 	}
 
-	bool Teleport(const char* szArgs, std::string& sOut)
+	bool Teleport(CPlayerObj* pPlayer, const char* szArgs, std::string& sOut)
 	{
 		ObjectCreateStruct theStruct;
 		INIT_OBJECTCREATESTRUCT(theStruct);
@@ -558,9 +559,15 @@ namespace
 			sOut = "cannot create a TeleportPoint";
 			return false;
 		}
+		// In multiplayer, "msg player" goes to all the players: the message goes to the player of the request only.
 		char szTeleport[128];
-		LTSNPrintF(szTeleport, sizeof(szTeleport), "msg player (teleport %s)", theStruct.m_Name);
-		g_pCmdMgr->Process(szTeleport, (HOBJECT)LTNULL, (HOBJECT)LTNULL);
+		LTSNPrintF(szTeleport, sizeof(szTeleport), "teleport %s", theStruct.m_Name);
+		if (!pPlayer)
+		{
+			sOut = "setpos has no player";
+			return false;
+		}
+		SendTriggerMsgToObject(LTNULL, pPlayer, LTFALSE, szTeleport);
 		return true;
 	}
 
@@ -925,6 +932,18 @@ namespace
 			SendReply(hClient, nId, true, LTNULL, sOut);
 			return;
 		}
+		if (sVerb == "arena")
+		{
+			if (!CDiscArenaRules::Instance())
+			{
+				SendReply(hClient, nId, false, LTNULL, "the game has no Disc Arena rules");
+				return;
+			}
+			static char szArena[8192];
+			CDiscArenaRules::Instance()->WriteState(szArena, sizeof(szArena));
+			SendReply(hClient, nId, true, LTNULL, szArena);
+			return;
+		}
 		if (sVerb == "state")
 		{
 			float fRadius = (float)atof(szArgs);
@@ -1036,7 +1055,7 @@ namespace
 		}
 		if (sVerb == "setpos")
 		{
-			bool bOk = Teleport(szArgs, sOut);
+			bool bOk = Teleport(pPlayer, szArgs, sOut);
 			SendReply(hClient, nId, bOk, LTNULL, sOut);
 			return;
 		}
