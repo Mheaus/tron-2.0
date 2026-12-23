@@ -143,6 +143,8 @@ bool IsDeathmatchGameType()
 
 		case eGameTypeDeathmatch:
 		case eGameTypeTeamDeathmatch:
+		case eGameTypeDiscArena:
+		case eGameTypeDiscTournament:
 			return true;
 		break;
 
