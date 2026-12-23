@@ -57,6 +57,7 @@ define_holder(ILTClient, ilt_client);
 
 //IClientShell game client shell object.
 #include "iclientshell.h"
+#include <vector>
 static IClientShell *i_client_shell;
 define_holder(IClientShell, i_client_shell);
 
@@ -1378,15 +1379,14 @@ static LTRESULT OnChangeObjectFilenamesPacket(CClientShell *pShell, CPacket_Read
 
 static LTRESULT OnConsoleVar(CClientShell *pShell, CPacket_Read &cPacket) 
 {
-	uint32 nVarLength = cPacket.PeekString(0, 0) + 1;
-	char *pszVarName = (char*)alloca(nVarLength);
-	cPacket.ReadString(pszVarName, nVarLength);
+	// The server sets the lengths: keep the buffers off the stack.
+	std::vector<char> aVarName(cPacket.PeekString(0, 0) + 1);
+	cPacket.ReadString(aVarName.data(), (uint32)aVarName.size());
 
-	uint32 nValueLength = cPacket.PeekString(0, 0) + 1;
-	char *pszStringVal = (char*)alloca(nValueLength);
-	cPacket.ReadString(pszStringVal, nValueLength);
+	std::vector<char> aStringVal(cPacket.PeekString(0, 0) + 1);
+	cPacket.ReadString(aStringVal.data(), (uint32)aStringVal.size());
 
-    cc_SetConsoleVariable(&g_pClientMgr->m_ServerConsoleMirror, pszVarName, pszStringVal);
+    cc_SetConsoleVariable(&g_pClientMgr->m_ServerConsoleMirror, aVarName.data(), aStringVal.data());
 
     return LT_OK;
 }

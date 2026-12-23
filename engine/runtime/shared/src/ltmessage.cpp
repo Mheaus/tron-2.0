@@ -7,6 +7,8 @@
 
 // Compressor interface
 #include "compress.h"
+
+#include <vector>
 static ICompress* g_pCompressor;
 define_holder(ICompress, g_pCompressor);
 
@@ -171,14 +173,20 @@ HSTRING CLTMessage_Read::ReadHString()
 	{
 		hResult = str_CreateString((uint8*)"");
 	}
+	else if (nLength * 8 > m_cPacket.TellEnd())
+	{
+		LogBadMessageSize("HString", nLength * 8, m_cPacket.TellEnd());
+		m_cPacket.SeekTo(m_cPacket.Size());
+	}
 	else
 	{
-		uint8 *pBuffer = (uint8*)alloca(nLength + 1);
+		// The length comes from the peer, up to 64 KB: keep the buffer off the stack.
+		std::vector<uint8> aBuffer(nLength + 1);
 
-		m_cPacket.ReadData(pBuffer, nLength * 8);
-		pBuffer[nLength] = 0;
+		m_cPacket.ReadData(aBuffer.data(), nLength * 8);
+		aBuffer[nLength] = 0;
 
-		hResult = str_CreateString(pBuffer);
+		hResult = str_CreateString(aBuffer.data());
 	}
 
 	return hResult;
@@ -275,14 +283,19 @@ HSTRING CLTMessage_Read::PeekHString() const
 	{
 		hResult = str_CreateString((uint8*)"");
 	}
+	else if (nLength * 8 > cTempPacket.TellEnd())
+	{
+		LogBadMessageSize("peeked HString", nLength * 8, cTempPacket.TellEnd());
+	}
 	else
 	{
-		uint8 *pBuffer = (uint8*)alloca(nLength + 1);
+		// The length comes from the peer, up to 64 KB: keep the buffer off the stack.
+		std::vector<uint8> aBuffer(nLength + 1);
 
-		cTempPacket.ReadData(pBuffer, nLength * 8);
-		pBuffer[nLength] = 0;
+		cTempPacket.ReadData(aBuffer.data(), nLength * 8);
+		aBuffer[nLength] = 0;
 
-		hResult = str_CreateString(pBuffer);
+		hResult = str_CreateString(aBuffer.data());
 	}
 
 	return hResult;
