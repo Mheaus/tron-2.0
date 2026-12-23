@@ -368,7 +368,8 @@ bool ClientConnectionMgr::SetupServerHost( int nPort, bool bLANOnly )
 	m_StartGameRequest.m_Type = STARTGAME_HOST;
 	m_StartGameRequest.m_HostInfo.m_Port = nPort;
 
-	switch (g_pGameClientShell->GetGameType())
+	// m_nGameType below also comes from the profile. The shell game type can still be single player here.
+	switch (pProfile->m_ServerGameOptions.m_eGameType)
 	{
 	case eGameTypeCooperative:
 	    m_StartGameRequest.m_HostInfo.m_dwMaxConnections = pProfile->m_ServerGameOptions.GetCoop().m_nMaxPlayers-1;
@@ -391,6 +392,7 @@ bool ClientConnectionMgr::SetupServerHost( int nPort, bool bLANOnly )
 					sizeof(m_StartGameRequest.m_HostInfo.m_sName));
 		break;
 		default:
+			g_pLTClient->CPrint( "SetupServerHost: game type %d is not a multiplayer type: the server accepts no remote client", (int)pProfile->m_ServerGameOptions.m_eGameType );
 			break;
 	};
 
