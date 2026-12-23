@@ -131,10 +131,9 @@ LTThreadEventBlockResult CLinux_LTThreadEvent<eThreadEventType>::Block(uint32 nT
 	{
 		if (m_bIsSignaled == true)
 		{
-			// unlock and clear the signaled state since we only release one thread in auto-reset mode
-			::pthread_mutex_unlock(&m_hMutex);
-			
+			// clear the signaled state since we only release one thread in auto-reset mode
 			m_bIsSignaled = false;
+			::pthread_mutex_unlock(&m_hMutex);
 			
 			return BLOCK_EVENTSET;
 		}
@@ -149,9 +148,11 @@ LTThreadEventBlockResult CLinux_LTThreadEvent<eThreadEventType>::Block(uint32 nT
 		timeval timeNow;
 		::gettimeofday(&timeNow, NULL);
 		
+		// tv_nsec must stay below one second, else the wait fails at once with EINVAL.
+		uint64 nNanoseconds = (uint64)timeNow.tv_usec * 1000 + (uint64)nTimeout * 1000000;
 		timespec timeToWait;
-		timeToWait.tv_sec = timeNow.tv_sec;
-		timeToWait.tv_nsec = (timeNow.tv_usec * 1000) + (nTimeout * 1000000);
+		timeToWait.tv_sec = timeNow.tv_sec + (time_t)(nNanoseconds / 1000000000);
+		timeToWait.tv_nsec = (long)(nNanoseconds % 1000000000);
 
 		waitResult = ::pthread_cond_timedwait(&m_hCondition, &m_hMutex, &timeToWait);
 	}

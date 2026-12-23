@@ -973,6 +973,11 @@ inline uint32 MessUp32BitValue(uint32 nValue, uint32 nRot)
 }
 #endif // SOURCE_RELEASE
 
+static void KickFromHandshake(HCLIENT hClient, const char *pszReason)
+{
+	g_pLTServer->CPrint("Handshake: kick client %u: %s", g_pLTServer->GetClientID(hClient), pszReason);
+	g_pLTServer->KickClient(hClient);
+}
 
 void CGameServerShell::ProcessHandshake(HCLIENT hClient, ILTMessage_Read *pMsg)
 {
@@ -981,7 +986,7 @@ void CGameServerShell::ProcessHandshake(HCLIENT hClient, ILTMessage_Read *pMsg)
 	if (!pPlayer)
 	{
 		// Uh...  Who are you again?
-		g_pLTServer->KickClient(hClient);
+		KickFromHandshake(hClient, "no player object");
 		return;
 	}
 	//host doesn't need to provide user password 
@@ -992,7 +997,7 @@ void CGameServerShell::ProcessHandshake(HCLIENT hClient, ILTMessage_Read *pMsg)
 	g_pLTServer->GetClientName( hClient, szClientName, ARRAY_LEN( szClientName ));
 	if( !szClientName[0] )
 	{
-		g_pLTServer->KickClient( hClient );
+		KickFromHandshake(hClient, "empty client name");
 		return;
 	}
 
@@ -1008,7 +1013,7 @@ void CGameServerShell::ProcessHandshake(HCLIENT hClient, ILTMessage_Read *pMsg)
 			if (nHandshakeVer != GAME_HANDSHAKE_VER)
 			{
 				// If they got here, they ignored our different version number.  Boot 'em!
-				g_pLTServer->KickClient(hClient);
+				KickFromHandshake(hClient, "handshake version differs");
 
 				// Jump out of the handshake
 				return;
@@ -1064,7 +1069,7 @@ void CGameServerShell::ProcessHandshake(HCLIENT hClient, ILTMessage_Read *pMsg)
 			if (nClientName != nClientPassword)
 			{
 				// They're a fake!!
-				g_pLTServer->KickClient(hClient);
+				KickFromHandshake(hClient, "key or name check fails");
 				return;
 			}
 
@@ -1077,7 +1082,7 @@ void CGameServerShell::ProcessHandshake(HCLIENT hClient, ILTMessage_Read *pMsg)
 			if (nWeaponCRC != nClientCRC)
 			{
 				// They're cheating!!
-				g_pLTServer->KickClient(hClient);
+				KickFromHandshake(hClient, "weapons file CRC differs");
 
 				return;
 			}
@@ -1091,7 +1096,7 @@ void CGameServerShell::ProcessHandshake(HCLIENT hClient, ILTMessage_Read *pMsg)
 			if (nCShellCRC != nClientCRC)
 			{
 				// They're cheating!!
-				g_pLTServer->KickClient(hClient);
+				KickFromHandshake(hClient, "client shell CRC differs");
 
 				return;
 			}
@@ -1105,7 +1110,7 @@ void CGameServerShell::ProcessHandshake(HCLIENT hClient, ILTMessage_Read *pMsg)
 			if( nClientModelButesCRC !=  nModelButesMaskedCRC )
 			{
 				// They're cheating!!
-				g_pLTServer->KickClient(hClient);
+				KickFromHandshake(hClient, "modelbutes CRC differs");
 				return;
 			}
 #endif
@@ -1118,7 +1123,7 @@ void CGameServerShell::ProcessHandshake(HCLIENT hClient, ILTMessage_Read *pMsg)
 			if( nClientSurfaceCRC !=  nSurfaceMaskedCRC )
 			{
 				// They're cheating!!
-				g_pLTServer->KickClient(hClient);
+				KickFromHandshake(hClient, "surface CRC differs");
 				return;
 			}
 #endif
@@ -1131,7 +1136,7 @@ void CGameServerShell::ProcessHandshake(HCLIENT hClient, ILTMessage_Read *pMsg)
 			if( nClientDamageFxCRC !=  nDamageFxMaskedCRC )
 			{
 				// They're cheating!!
-				g_pLTServer->KickClient(hClient);
+				KickFromHandshake(hClient, "damagefx CRC differs");
 				return;
 			}
 #endif
@@ -1173,7 +1178,7 @@ void CGameServerShell::ProcessHandshake(HCLIENT hClient, ILTMessage_Read *pMsg)
 		default :
 		{
 			// Hmm..  They sent over an invalid handshake message.  They're naughty.
-			g_pLTServer->KickClient(hClient);
+			KickFromHandshake(hClient, "unknown handshake message");
 			return;
 		}
 	}

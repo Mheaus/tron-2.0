@@ -1787,6 +1787,18 @@ SOCKET udp_BindToPort(sockaddr_in *pAddr, sockaddr_in *pFinalAddr)
 }
 
 
+// Waits until the socket has data or nTimeoutMS passes.
+static void udp_WaitReadable(SOCKET theSocket, uint32 nTimeoutMS)
+{
+	fd_set aReadSet;
+	FD_ZERO(&aReadSet);
+	FD_SET(theSocket, &aReadSet);
+	timeval cWait;
+	cWait.tv_sec = nTimeoutMS / 1000;
+	cWait.tv_usec = (nTimeoutMS % 1000) * 1000;
+	select(theSocket + 1, &aReadSet, NULL, NULL, &cWait);
+}
+
 // Tries to receive incoming data for the socket.  Returns true if data was successfully received
 bool udp_RecvFromSocket(SOCKET theSocket, CPacket_Read *pPacket, sockaddr_in *pSender, int *pResultStatus = 0)
 {
@@ -1861,12 +1873,18 @@ CUDPDriver::CUDPDriver()
 	m_DriverFlags = NETDRIVER_TCPIP;
 	m_nCurPingID = 0;
 	memset((void*)&m_cGUID, 0, sizeof(m_cGUID));
+	m_aListenWakePipe[0] = m_aListenWakePipe[1] = -1;
 }
 
 
 CUDPDriver::~CUDPDriver()
 {
 	Term();
+	for (int nEnd = 0; nEnd < 2; ++nEnd)
+	{
+		if (m_aListenWakePipe[nEnd] >= 0)
+			close(m_aListenWakePipe[nEnd]);
+	}
 }
 
 
@@ -2529,17 +2547,25 @@ void CUDPDriver::Disconnect(CBaseConn *id, EDisconnectReason reason, bool bSendM
 
 	pConn = (CUDPConn*)id;
 
+	// A nested call from DisconnectNotify finds the connection out of the list already.
+	bool bInList = false;
+	for (MPOS pCurPos = m_Connections.GetHeadPosition(); pCurPos && !bInList; )
+		bInList = (m_Connections.GetNext(pCurPos) == pConn);
+	if (!bInList)
+		return;
+
 	if(g_CV_UDPDebug)
 	{
 		dsi_ConsolePrint("UDP: CUDPDriver::Disconnect (%d) on %d.%d.%d.%d:%d",
 			reason, EXPAND_ADDR(pConn->m_RemoteAddr));
 	}
 
-	m_pNetMgr->DisconnectNotify(id, reason);
+	// DisconnectNotify can end the shell, and Term2 then deletes every connection in the list.
+	// Take this one out of the list first, so that it is deleted once.
+	m_Connections.RemoveAt(&pConn->m_Node);
 	if (bSendMessage)
 		pConn->SendDisconnectMessage( reason );
-
-	m_Connections.RemoveAt(&pConn->m_Node);
+	m_pNetMgr->DisconnectNotify(id, reason);
 	delete pConn;
 }
 
@@ -2724,6 +2750,12 @@ void CUDPDriver::HandleUnconnectedData(CPacket_Read &cPacket, sockaddr_in *pSend
 				CConnectRequest cConnRequest;
 				cConnRequest.m_pConnection = pConn;
 				LT_MEM_TRACK_ALLOC(m_cConnectQueue.push_back(cConnRequest), LT_MEM_TYPE_NETWORKING);
+			}
+
+			if (!bAllow)
+			{
+				dsi_ConsolePrint("UDP: Refused conn request from %d.%d.%d.%d:%d: %s",
+					EXPAND_ADDR(*pSender), bWrongVersion ? "the app GUID differs" : "the server is full");
 			}
 
 			// Send a response
@@ -3155,6 +3187,7 @@ LTRESULT CUDPDriver::ReallyJoinSession( bool bOpenNewSocket, sockaddr_in *addr )
 
 	// Tell the listen thread to pause.
 	m_hEvent_Thread_Listen_Pause.Set( );
+	WakeListenThread();
 	
 // temporarily compiled out of all but Win32 builds (this will change soon)
 //#ifdef _WIN32
@@ -3176,18 +3209,10 @@ LTRESULT CUDPDriver::ReallyJoinSession( bool bOpenNewSocket, sockaddr_in *addr )
 		}
 
 		// thread is paused 
-		if ( m_hEvent_Thread_Listen_Paused.IsSet() )
+		if ( m_hEvent_Thread_Listen_Paused.Block(10) == BLOCK_EVENTSET )
 		{
 			break; 
 		}
-
-
-		// give others threads a break
-#ifdef _LINUX
-		::sched_yield();
-#else
-		Sleep(10);
-#endif
 
 	}
 
@@ -3226,7 +3251,10 @@ LTRESULT CUDPDriver::ReallyJoinSession( bool bOpenNewSocket, sockaddr_in *addr )
 		// See if we've gotten a response yet.
 		CPacket_Read cResponsePacket;
 		if (!udp_RecvFromSocket(m_Socket, &cResponsePacket, &senderAddr))
+		{
+			udp_WaitReadable(m_Socket, 10);
 			continue;
+		}
 
 		if (cResponsePacket.Readuint32() != UNCONNECTED_DATA_TOKEN)
 		{
@@ -3704,32 +3732,52 @@ void CUDPDriver::StartThread_Listen()
 
 	ASSERT(m_Socket != INVALID_SOCKET);
 
+	if (m_aListenWakePipe[0] < 0)
+	{
+		if (pipe(m_aListenWakePipe) == 0)
+		{
+			fcntl(m_aListenWakePipe[0], F_SETFL, fcntl(m_aListenWakePipe[0], F_GETFL, 0) | O_NONBLOCK);
+			fcntl(m_aListenWakePipe[1], F_SETFL, fcntl(m_aListenWakePipe[1], F_GETFL, 0) | O_NONBLOCK);
+		}
+		else
+		{
+			dsi_ConsolePrint("UDP: pipe() failed (%s): the listen thread wakes only at its select timeout", strerror(errno));
+			m_aListenWakePipe[0] = m_aListenWakePipe[1] = -1;
+		}
+	}
+
 	m_cListenThread.Create(&ThreadBootstrap_Listen, (void*) this);
 	m_cEvent_Thread_Listen_Ready.Block();
 }
 
+void CUDPDriver::WakeListenThread()
+{
+	if (m_aListenWakePipe[1] < 0)
+		return;
+	const char nByte = 0;
+	// The pipe is non-blocking: a full pipe already holds a wake-up.
+	if (write(m_aListenWakePipe[1], &nByte, 1) < 0 && errno != EAGAIN)
+		dsi_ConsolePrint("UDP: write to the wake pipe failed (%s)", strerror(errno));
+}
+
 void CUDPDriver::StopThread_Listen()
 {
-	// Signal the shutdown
+	// Stop the thread before the socket closes: a closed fd number can come back from
+	// the next socket(), and close() does not wake a select() in another thread.
 	m_hEvent_Thread_Listen_Shutdown.Set();
+	WakeListenThread();
 
-	// Closing the socket is the only way to release the thread...  :(
+	if (m_cListenThread.IsCreated())
+	{
+		m_cListenThread.WaitForExit();
+	}
+
 	if( m_Socket != INVALID_SOCKET )
 	{
-#ifdef __LINUX
 		close ( m_Socket );
-#else
-		closesocket ( m_Socket );
-#endif
 		m_Socket = INVALID_SOCKET;
 	}
 
-	// Wait for it to shut down
-	if (m_cListenThread.IsCreated())
-	{	
-		m_cListenThread.WaitForExit();
-	}
-	
 	// Clean up
 	m_hEvent_Thread_Listen_Shutdown.Clear();
 	m_hEvent_Thread_Listen_Pause.Clear( );
@@ -3751,6 +3799,10 @@ uint32 CUDPDriver::Thread_Listen()
 	cTimeout.tv_sec = k_nListenThread_Timeout / 1000;
 	cTimeout.tv_usec = (k_nListenThread_Timeout % 1000) * 1000;
 
+	// StopThread_Listen closes the socket only after this thread ends.
+	const SOCKET hSocket = m_Socket;
+	const int nWakeFd = m_aListenWakePipe[0];
+
 	// Ok, we're starting now...
 	m_cEvent_Thread_Listen_Ready.Set();
 
@@ -3761,7 +3813,7 @@ uint32 CUDPDriver::Thread_Listen()
 		CPacket_Read cIncomingPacket;
 		sockaddr_in senderAddr;
 		int nRecvStatus;
-		if (!udp_RecvFromSocket(m_Socket, &cIncomingPacket, &senderAddr, &nRecvStatus))
+		if (!udp_RecvFromSocket(hSocket, &cIncomingPacket, &senderAddr, &nRecvStatus))
 		{
 			// Jump out if the socket's being shut down
 			if (m_hEvent_Thread_Listen_Shutdown.IsSet())
@@ -3799,18 +3851,11 @@ uint32 CUDPDriver::Thread_Listen()
 						break; 
 					}
 
-					// thread is paused 
-					if ( m_hEvent_Thread_Listen_Pause.IsSet() )
+					// The main thread sets the pause event again to resume.
+					if ( m_hEvent_Thread_Listen_Pause.Block(10) == BLOCK_EVENTSET )
 					{
 						break; 
 					}
-
-					// give others threads a break
-#ifdef _LINUX
-					::sched_yield();
-#else
-					Sleep(10);
-#endif
 				}
 
 				// we were signaled to shutdown 
@@ -3830,10 +3875,19 @@ uint32 CUDPDriver::Thread_Listen()
 				// Reset the read state
 				fd_set aReadSet;
 				FD_ZERO(&aReadSet);
-				FD_SET(m_Socket, &aReadSet);
+				FD_SET(hSocket, &aReadSet);
+				if (nWakeFd >= 0)
+					FD_SET(nWakeFd, &aReadSet);
 
 				// Wait...
-				int status = select(m_Socket + 1, &aReadSet, NULL, NULL, &cTimeout);
+				timeval cWait = cTimeout;
+				int status = select(LTMAX((int)hSocket, nWakeFd) + 1, &aReadSet, NULL, NULL, &cWait);
+				if (status > 0 && nWakeFd >= 0 && FD_ISSET(nWakeFd, &aReadSet))
+				{
+					char aDrain[64];
+					while (read(nWakeFd, aDrain, sizeof(aDrain)) > 0) {}
+					continue;
+				}
 				// Did we time out?
 				if (status == 0)
 				{

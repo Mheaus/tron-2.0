@@ -576,6 +576,7 @@ CNetMgr::CNetMgr()
 {
 	m_pMainDriver = LTNULL;
 	m_FrameTime = 0.0f;
+	m_nDriverUpdateDepth = 0;
 	memset(&m_guidApp, 0, sizeof(m_guidApp));
 	m_Flags = 0;
 }
@@ -830,8 +831,17 @@ void CNetMgr::Update(const char *pPrefix, LTFLOAT curTime, bool bAllowTimeout)
 	
 	
 	// Update the drivers.
+	++m_nDriverUpdateDepth;
 	for (i = 0; i < m_Drivers; ++i)
 		m_Drivers[i]->Update();
+	--m_nDriverUpdateDepth;
+
+	if (m_nDriverUpdateDepth == 0)
+	{
+		for (i = 0; i < m_RetiredDrivers; ++i)
+			delete m_RetiredDrivers[i];
+		m_RetiredDrivers.Term();
+	}
 }
 
 
@@ -876,8 +886,13 @@ void CNetMgr::RemoveDriver(CBaseDriver *pDriver)
 	if (pDriver == m_pMainDriver)
 		m_pMainDriver = LTNULL;
 
-	delete pDriver;
 	m_Drivers.Remove(index);
+	if (m_nDriverUpdateDepth)
+	{
+		LT_MEM_TRACK_ALLOC(m_RetiredDrivers.Append(pDriver), LT_MEM_TYPE_NETWORKING);
+		return;
+	}
+	delete pDriver;
 }
 
 

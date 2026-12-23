@@ -1227,6 +1227,7 @@ uint32 CGameClientShell::OnEngineInitialized(RMode *pMode, LTGUID *pAppGuid)
 
 			// Start the server..
 
+			SetGameType( pProfile->m_ServerGameOptions.m_eGameType );
 			bOk = bOk && g_pClientMultiplayerMgr->SetupServerHost( pProfile->m_ServerGameOptions.m_nPort , pProfile->m_ServerGameOptions.m_bLANOnly );
 			bOk = bOk && g_pMissionMgr->StartGameNew();
 			

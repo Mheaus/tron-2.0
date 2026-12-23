@@ -3115,12 +3115,9 @@ LTRESULT ci_SetModelHook(ModelHookFn fn, void *pUser)
 
 LTRESULT ci_InitNetworking(const char *sDriver, uint32 dwFlags)
 {
-	// Get rid of any running shells..
-	if (g_pClientMgr->m_pCurShell)
-	{
-		delete g_pClientMgr->m_pCurShell;
-		g_pClientMgr->m_pCurShell = LTNULL;
-	}
+	// The game calls this from its disconnect handler, inside the update of the shell.
+	// EndShell then deletes the shell after the update.
+	g_pClientMgr->EndShell();
 
 	// Make sure no drivers are loaded.
 	g_pClientMgr->m_NetMgr.InitDrivers();

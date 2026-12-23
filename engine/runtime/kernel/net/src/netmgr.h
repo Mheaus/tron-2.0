@@ -375,6 +375,11 @@ class CNetMgr
 		
 		CMoArray<CBaseDriver*>	m_Drivers;
 
+		// RemoveDriver during a driver update (a disconnect handler that restarts the network)
+		// puts the driver here. Update deletes it after the driver returns.
+		uint32					m_nDriverUpdateDepth;
+		CMoArray<CBaseDriver*>	m_RetiredDrivers;
+
 		char					m_PlayerName[100];
 		CNetHandler				*m_pHandler;
 
