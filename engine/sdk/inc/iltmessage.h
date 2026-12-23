@@ -11,6 +11,7 @@ reading/writing of messages.  */
 
 #ifndef __STDARG_H__
 #include <stdarg.h>
+#include <cmath>
 #include <type_traits>
 #define __STDARG_H__
 #endif
@@ -20,6 +21,9 @@ reading/writing of messages.  */
 
 // A type for WriteType and ReadType must have the same bytes on each platform.
 // long, unsigned long (size_t, uintptr_t) and pointers are 4 bytes on Win32 and wasm32, 8 on 64-bit macOS and Linux.
+inline bool ltmsg_IsFinite(const LTVector &vValue) { return std::isfinite(vValue.x) && std::isfinite(vValue.y) && std::isfinite(vValue.z); }
+inline bool ltmsg_IsFinite(const LTRotation &cValue) { return std::isfinite(cValue.m_Quat[0]) && std::isfinite(cValue.m_Quat[1]) && std::isfinite(cValue.m_Quat[2]) && std::isfinite(cValue.m_Quat[3]); }
+
 template <class T>
 struct ltmsg_IsWireType
 {
@@ -62,6 +66,8 @@ public:
 	virtual void WriteStringAsHString(const char *pString) = 0;
 	virtual void WriteObject(HOBJECT hObj) = 0;
 	virtual void WriteYRotation(const LTRotation &cRotation) = 0;
+	// Writefloat, WriteLTVector and WriteLTRotation call this for a NaN or infinite value. They still write it.
+	virtual void ReportNonFinite(const char *pszWhat) = 0;
 
 	// Convenience functions
 	void Writebool(bool bValue) { WriteBits(bValue ? 1 : 0, 1); }
@@ -76,10 +82,10 @@ public:
 	void Writeint64(int32 nValue) { WriteBits64((uint64)nValue, 32); }
 	// MW-TODO: Why is the above 32? Should this be 32? Should be actually be signed? idk.
 	void Writeintptr(intptr_t nValue) { WriteBits64((uintptr_t)nValue, sizeof(uintptr_t) * 8); }
-	void Writefloat(float fValue) { WriteBits(reinterpret_cast<const uint32&>(fValue), 32); }
+	void Writefloat(float fValue) { if (!std::isfinite(fValue)) ReportNonFinite("float"); WriteBits(reinterpret_cast<const uint32&>(fValue), 32); }
 	void Writedouble(double fValue) { WriteBits64(reinterpret_cast<const uint64&>(fValue), 64); }
-	void WriteLTVector(const LTVector &vValue) { WriteType(vValue); }
-	void WriteLTRotation(const LTRotation &cValue) { WriteType(cValue); }
+	void WriteLTVector(const LTVector &vValue) { if (!ltmsg_IsFinite(vValue)) ReportNonFinite("LTVector"); WriteType(vValue); }
+	void WriteLTRotation(const LTRotation &cValue) { if (!ltmsg_IsFinite(cValue)) ReportNonFinite("LTRotation"); WriteType(cValue); }
 	template <class T>
 	void WriteType(const T &tValue) { 
 		static_assert(ltmsg_IsWireType<T>::value, "T has a size that depends on the platform: write it with a fixed-size type");
@@ -134,6 +140,8 @@ public:
 	virtual uint32 ReadHStringAsString(char *pDest, uint32 nMaxLen) = 0;
     virtual HOBJECT ReadObject() = 0;
 	virtual LTRotation ReadYRotation() = 0;
+	// The float readers call this for a NaN or infinite value from the peer, and return 0 or the identity rotation in its place.
+	virtual void ReportNonFinite(const char *pszWhat) const = 0;
 
 	// Convenience functions
 	bool Readbool() { return ReadBits(1) != 0; }
@@ -147,10 +155,10 @@ public:
 	int32 Readint32() { return (int32)ReadBits(32); }
 	int64 Readint64() { return (int64)ReadBits64(64); }
 	intptr_t Readintptr() { return (intptr_t)ReadBits64(sizeof(intptr_t) * 8); }
-	float Readfloat() { uint32 nTemp = Readuint32(); return reinterpret_cast<const float&>(nTemp); }
+	float Readfloat() { uint32 nTemp = Readuint32(); return FiniteOrZero(reinterpret_cast<const float&>(nTemp)); }
 	double Readdouble() { uint64 nTemp = Readuint64(); return reinterpret_cast<const double&>(nTemp); }
-	LTVector ReadLTVector() { LTVector vResult; ReadType(&vResult); return vResult; }
-	LTRotation ReadLTRotation() { LTRotation cResult; ReadType(&cResult); return cResult; }
+	LTVector ReadLTVector() { LTVector vResult; ReadType(&vResult); return FiniteOrZero(vResult); }
+	LTRotation ReadLTRotation() { LTRotation cResult; ReadType(&cResult); return FiniteOrIdentity(cResult); }
 	template <class T>
 	void ReadType(T *pValue) { 
 		static_assert(ltmsg_IsWireType<T>::value, "T has a size that depends on the platform: write it with a fixed-size type");
@@ -191,10 +199,16 @@ public:
 	int16 Peekint16() const { return (int16)PeekBits(16); }
 	int32 Peekint32() const { return (int32)PeekBits(32); }
 	int64 Peekint64() const { return (int64)PeekBits64(64); }
-	float Peekfloat() const { uint32 nTemp = Peekuint32(); return reinterpret_cast<const float&>(nTemp); }
+	float Peekfloat() const { uint32 nTemp = Peekuint32(); return FiniteOrZero(reinterpret_cast<const float&>(nTemp)); }
 	double Peekdouble() const { uint64 nTemp = Peekuint64(); return reinterpret_cast<const double&>(nTemp); }
-	LTVector PeekLTVector() const { LTVector vResult; PeekType(&vResult); return vResult; }
-	LTRotation PeekLTRotation() const { LTRotation cResult; PeekType(&cResult); return cResult; }
+	LTVector PeekLTVector() const { LTVector vResult; PeekType(&vResult); return FiniteOrZero(vResult); }
+	LTRotation PeekLTRotation() const { LTRotation cResult; PeekType(&cResult); return FiniteOrIdentity(cResult); }
+
+private:
+	float FiniteOrZero(float fValue) const { if (std::isfinite(fValue)) return fValue; ReportNonFinite("float"); return 0.0f; }
+	LTVector FiniteOrZero(const LTVector &vValue) const { if (ltmsg_IsFinite(vValue)) return vValue; ReportNonFinite("LTVector"); return LTVector(0.0f, 0.0f, 0.0f); }
+	LTRotation FiniteOrIdentity(const LTRotation &cValue) const { if (ltmsg_IsFinite(cValue)) return cValue; ReportNonFinite("LTRotation"); return LTRotation(); }
+public:
 	template <class T>
 	void PeekType(T *pValue) const { 
 		switch (sizeof(T))

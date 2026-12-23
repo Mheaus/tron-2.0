@@ -133,8 +133,26 @@ void CLTMessage_Write::WriteYRotation(CPacket_Write &cPacket, const LTRotation &
 	cPacket.Writeint8((int8)(fAngle * (127.0f / MATH_PI)));
 }
 
+static void LogNonFinite(const char *pszFormat, const char *pszWhat)
+{
+	static uint32 s_nCount = 0;
+	if (s_nCount < 16)
+		dsi_ConsolePrint(pszFormat, pszWhat);
+	++s_nCount;
+}
+
+void CLTMessage_Write::ReportNonFinite(const char *pszWhat)
+{
+	LogNonFinite("Message: write of a NaN or infinite %s", pszWhat);
+}
+
 //////////////////////////////////////////////////////////////////////////////
 // CLTMessage_Read implementation
+
+void CLTMessage_Read::ReportNonFinite(const char *pszWhat) const
+{
+	LogNonFinite("Message: a NaN or infinite %s from the peer, read as 0", pszWhat);
+}
 
 // A peer controls every size in a message. Log the first ones that do not fit.
 static void LogBadMessageSize(const char *pszWhat, uint32 nSize, uint32 nLeft)
@@ -197,6 +215,11 @@ LTVector CLTMessage_Read::ReadCompLTVector(CPacket_Read &cPacket)
 	CompVector compVec;
 
 	compVec.fA = cPacket.Readfloat();
+	if (!std::isfinite(compVec.fA))
+	{
+		LogNonFinite("Message: a NaN or infinite %s from the peer, read as 0", "compressed LTVector");
+		compVec.fA = 0.0f;
+	}
 	compVec.dwB = cPacket.Readuint16();
 	compVec.dwC = cPacket.Readuint16();
 	compVec.order = cPacket.Readuint8();
@@ -308,6 +331,11 @@ LTVector CLTMessage_Read::PeekCompLTVector(const CPacket_Read &cPacket)
 	CompVector compVec;
 
 	compVec.fA = cTempPacket.Readfloat();
+	if (!std::isfinite(compVec.fA))
+	{
+		LogNonFinite("Message: a NaN or infinite %s from the peer, read as 0", "compressed LTVector");
+		compVec.fA = 0.0f;
+	}
 	compVec.dwB = cTempPacket.Readuint16();
 	compVec.dwC = cTempPacket.Readuint16();
 	compVec.order = cTempPacket.Readuint8();

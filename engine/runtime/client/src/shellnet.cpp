@@ -499,6 +499,12 @@ static LTRESULT UnpackObjectChange( CClientShell *pShell,
 		{
 			newPos = cPacket.ReadLTVector();
 			newVel = cPacket.ReadLTVector();
+			if (!ltmsg_IsFinite(newPos) || !ltmsg_IsFinite(newVel))
+			{
+				dsi_ConsolePrint("Object update: NaN or infinite position for object %u, the object stays in place", pObject->m_ObjectID);
+				newPos = pObject->GetPos();
+				newVel.Init();
+			}
         }
         else 
 		{
@@ -515,6 +521,11 @@ static LTRESULT UnpackObjectChange( CClientShell *pShell,
         if (pObject->m_Flags & FLAG_FULLPOSITIONRES) 
 		{
 			cPacket.ReadType(&newRot);
+			if (!ltmsg_IsFinite(newRot))
+			{
+				dsi_ConsolePrint("Object update: NaN or infinite rotation for object %u, the object keeps its rotation", pObject->m_ObjectID);
+				newRot = pObject->m_Rotation;
+			}
         }
         else 
 		{
