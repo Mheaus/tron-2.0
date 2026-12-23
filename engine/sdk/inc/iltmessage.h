@@ -11,11 +11,21 @@ reading/writing of messages.  */
 
 #ifndef __STDARG_H__
 #include <stdarg.h>
+#include <type_traits>
 #define __STDARG_H__
 #endif
 
 #ifndef __ILTREFCOUNT_H__
 #include "iltrefcount.h"
+
+// A type for WriteType and ReadType must have the same bytes on each platform.
+// long, unsigned long (size_t, uintptr_t) and pointers are 4 bytes on Win32 and wasm32, 8 on 64-bit macOS and Linux.
+template <class T>
+struct ltmsg_IsWireType
+{
+	static const bool value = !std::is_polymorphic<T>::value && !std::is_pointer<T>::value &&
+		!std::is_same<T, long>::value && !std::is_same<T, unsigned long>::value;
+};
 #endif
 
 class ILTMessage_Read;
@@ -72,6 +82,7 @@ public:
 	void WriteLTRotation(const LTRotation &cValue) { WriteType(cValue); }
 	template <class T>
 	void WriteType(const T &tValue) { 
+		static_assert(ltmsg_IsWireType<T>::value, "T has a size that depends on the platform: write it with a fixed-size type");
 		switch (sizeof(T))
 		{
 			case 1 : Writeuint8(reinterpret_cast<const uint8 &>(tValue)); break;
@@ -142,6 +153,7 @@ public:
 	LTRotation ReadLTRotation() { LTRotation cResult; ReadType(&cResult); return cResult; }
 	template <class T>
 	void ReadType(T *pValue) { 
+		static_assert(ltmsg_IsWireType<T>::value, "T has a size that depends on the platform: write it with a fixed-size type");
 		switch (sizeof(T))
 		{
 			case 1 : { uint8 nTemp = Readuint8(); *pValue = reinterpret_cast<const T &>(nTemp); break; }

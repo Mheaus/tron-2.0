@@ -61,6 +61,9 @@ struct DebugLine
 };
 
 
+// DebugLineSystem sends this struct as raw bytes.
+static_assert(sizeof(DebugLine) == 28, "DebugLine has padding or changed size");
+
 ILTMessage_Write & operator<<(ILTMessage_Write & out, const DebugLine & line_to_save);
 ILTMessage_Read & operator>>(ILTMessage_Read & in, DebugLine & line_to_load);
 
