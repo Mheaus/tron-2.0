@@ -637,7 +637,8 @@ bool ClientConnectionMgr::HandleMsgHandshake( ILTMessage_Read & msg )
 #ifdef SOURCE_RELEASE
 			cResponse.Writeuint32( GAME_HANDSHAKE_PASSWORD );
 #else // SOURCE_RELEASE
-			cResponse.Writeuintptr((uintptr_t)this);
+			// The server reads 32 bits, as the 32-bit retail client sends.
+			cResponse.Writeuint32((uint32)(uintptr_t)this);
 #endif // SOURCE_RELEASE
 			g_pLTClient->SendToServer(cResponse.Read(), MESSAGE_GUARANTEED);
 		}
@@ -705,8 +706,8 @@ bool ClientConnectionMgr::HandleMsgHandshake( ILTMessage_Read & msg )
 			DWORD nResult = GetModuleFileName(hClientShell, aClientShellName, sizeof(aClientShellName));
 			uint32 nClientCRC = CRC32::CalcFileCRC(aClientShellName);
 #else
-			// CRC the shared library
-			uint32 nClientCRC = CRC32::CalcFileCRC("libclient.so");
+			// The server CRCs cshell.dll from the rez files: send the same value.
+			uint32 nClientCRC = CRC32::CalcRezFileCRC("cshell.dll");
 #endif			
 			// Mask that up too
 			nClientCRC ^= nXORMask;
