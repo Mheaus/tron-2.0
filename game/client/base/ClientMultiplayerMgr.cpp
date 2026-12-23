@@ -368,7 +368,8 @@ bool ClientConnectionMgr::SetupServerHost( int nPort, bool bLANOnly )
 	m_StartGameRequest.m_Type = STARTGAME_HOST;
 	m_StartGameRequest.m_HostInfo.m_Port = nPort;
 
-	switch (g_pGameClientShell->GetGameType())
+	// m_nGameType below also comes from the profile. The shell game type can still be single player here.
+	switch (pProfile->m_ServerGameOptions.m_eGameType)
 	{
 	case eGameTypeCooperative:
 	    m_StartGameRequest.m_HostInfo.m_dwMaxConnections = pProfile->m_ServerGameOptions.GetCoop().m_nMaxPlayers-1;
@@ -391,6 +392,7 @@ bool ClientConnectionMgr::SetupServerHost( int nPort, bool bLANOnly )
 					sizeof(m_StartGameRequest.m_HostInfo.m_sName));
 		break;
 		default:
+			g_pLTClient->CPrint( "SetupServerHost: game type %d is not a multiplayer type: the server accepts no remote client", (int)pProfile->m_ServerGameOptions.m_eGameType );
 			break;
 	};
 
@@ -637,7 +639,8 @@ bool ClientConnectionMgr::HandleMsgHandshake( ILTMessage_Read & msg )
 #ifdef SOURCE_RELEASE
 			cResponse.Writeuint32( GAME_HANDSHAKE_PASSWORD );
 #else // SOURCE_RELEASE
-			cResponse.Writeuintptr((uintptr_t)this);
+			// The server reads 32 bits, as the 32-bit retail client sends.
+			cResponse.Writeuint32((uint32)(uintptr_t)this);
 #endif // SOURCE_RELEASE
 			g_pLTClient->SendToServer(cResponse.Read(), MESSAGE_GUARANTEED);
 		}
@@ -705,8 +708,8 @@ bool ClientConnectionMgr::HandleMsgHandshake( ILTMessage_Read & msg )
 			DWORD nResult = GetModuleFileName(hClientShell, aClientShellName, sizeof(aClientShellName));
 			uint32 nClientCRC = CRC32::CalcFileCRC(aClientShellName);
 #else
-			// CRC the shared library
-			uint32 nClientCRC = CRC32::CalcFileCRC("libclient.so");
+			// The server CRCs cshell.dll from the rez files: send the same value.
+			uint32 nClientCRC = CRC32::CalcRezFileCRC("cshell.dll");
 #endif			
 			// Mask that up too
 			nClientCRC ^= nXORMask;
@@ -1138,6 +1141,13 @@ bool ClientConnectionMgr::UpdateNetClientData( )
 			m_NetClientData.m_ePlayerModelId = g_pModelButeMgr->GetCPModel( pProfile->m_nCPPlayerModel );
 			break;
 		case eGameTypeDeathmatch:
+			// Retail Tron lists its multiplayer models in [MultiplayerModels], with another layout.
+			if( g_pModelButeMgr->GetNumDMModels( ) == 0 )
+			{
+				g_pLTClient->CPrint( "UpdateNetClientData: no [DeathmatchModels] list, the player uses the single player model" );
+				m_NetClientData.m_ePlayerModelId = g_pModelButeMgr->GetModelId( DEFAULT_PLAYERNAME );
+				break;
+			}
 			m_NetClientData.m_ePlayerModelId = g_pModelButeMgr->GetDMModel( pProfile->m_nDMPlayerModel );
 			break;
 		default:

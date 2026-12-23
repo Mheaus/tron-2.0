@@ -46,6 +46,7 @@ public:
 	virtual void WriteStringAsHString(const char *pString);
 	virtual void WriteObject(HOBJECT hObj) { WriteObject(GetPacket(), hObj); }
 	virtual void WriteYRotation(const LTRotation &cRotation) { WriteYRotation(GetPacket(), cRotation); }
+	virtual void ReportNonFinite(const char *pszWhat);
 
 	//////////////////////////////////////////////////////////////////////////////
 	// CLTMessage_Write implementation
@@ -125,6 +126,7 @@ public:
 	virtual uint32 PeekHStringAsString(char *pDest, uint32 nMaxLen) const;
     virtual HOBJECT PeekObject() const = 0;
 	virtual LTRotation PeekYRotation() const { return PeekYRotation(GetPacket()); }
+	virtual void ReportNonFinite(const char *pszWhat) const;
 
 	//////////////////////////////////////////////////////////////////////////////
 	// CLTMessage_Write implementation

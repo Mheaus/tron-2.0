@@ -7,6 +7,8 @@
 
 // Compressor interface
 #include "compress.h"
+
+#include <vector>
 static ICompress* g_pCompressor;
 define_holder(ICompress, g_pCompressor);
 
@@ -131,13 +133,45 @@ void CLTMessage_Write::WriteYRotation(CPacket_Write &cPacket, const LTRotation &
 	cPacket.Writeint8((int8)(fAngle * (127.0f / MATH_PI)));
 }
 
+static void LogNonFinite(const char *pszFormat, const char *pszWhat)
+{
+	static uint32 s_nCount = 0;
+	if (s_nCount < 16)
+		dsi_ConsolePrint(pszFormat, pszWhat);
+	++s_nCount;
+}
+
+void CLTMessage_Write::ReportNonFinite(const char *pszWhat)
+{
+	LogNonFinite("Message: write of a NaN or infinite %s", pszWhat);
+}
+
 //////////////////////////////////////////////////////////////////////////////
 // CLTMessage_Read implementation
+
+void CLTMessage_Read::ReportNonFinite(const char *pszWhat) const
+{
+	LogNonFinite("Message: a NaN or infinite %s from the peer, read as 0", pszWhat);
+}
+
+// A peer controls every size in a message. Log the first ones that do not fit.
+static void LogBadMessageSize(const char *pszWhat, uint32 nSize, uint32 nLeft)
+{
+	static uint32 s_nCount = 0;
+	if (s_nCount < 16)
+		dsi_ConsolePrint("Message: %s of %u bits, %u bits left: the rest of the message is dropped", pszWhat, nSize, nLeft);
+	++s_nCount;
+}
 
 ILTMessage_Read *CLTMessage_Read::ReadMessage() 
 {
 	uint32 nSize = m_cPacket.Readuint16();
-	ASSERT(nSize <= (m_cPacket.Size() - m_cPacket.Tell()));
+	if (nSize > m_cPacket.TellEnd())
+	{
+		LogBadMessageSize("sub-message", nSize, m_cPacket.TellEnd());
+		m_cPacket.SeekTo(m_cPacket.Size());
+		return Allocate(CPacket_Read());
+	}
 	ILTMessage_Read *pResult = Allocate(CPacket_Read(m_cPacket, m_cPacket.Tell(), nSize));
 	m_cPacket.Seek(nSize);
 	return pResult;
@@ -157,14 +191,20 @@ HSTRING CLTMessage_Read::ReadHString()
 	{
 		hResult = str_CreateString((uint8*)"");
 	}
+	else if (nLength * 8 > m_cPacket.TellEnd())
+	{
+		LogBadMessageSize("HString", nLength * 8, m_cPacket.TellEnd());
+		m_cPacket.SeekTo(m_cPacket.Size());
+	}
 	else
 	{
-		uint8 *pBuffer = (uint8*)alloca(nLength + 1);
+		// The length comes from the peer, up to 64 KB: keep the buffer off the stack.
+		std::vector<uint8> aBuffer(nLength + 1);
 
-		m_cPacket.ReadData(pBuffer, nLength * 8);
-		pBuffer[nLength] = 0;
+		m_cPacket.ReadData(aBuffer.data(), nLength * 8);
+		aBuffer[nLength] = 0;
 
-		hResult = str_CreateString(pBuffer);
+		hResult = str_CreateString(aBuffer.data());
 	}
 
 	return hResult;
@@ -175,6 +215,11 @@ LTVector CLTMessage_Read::ReadCompLTVector(CPacket_Read &cPacket)
 	CompVector compVec;
 
 	compVec.fA = cPacket.Readfloat();
+	if (!std::isfinite(compVec.fA))
+	{
+		LogNonFinite("Message: a NaN or infinite %s from the peer, read as 0", "compressed LTVector");
+		compVec.fA = 0.0f;
+	}
 	compVec.dwB = cPacket.Readuint16();
 	compVec.dwC = cPacket.Readuint16();
 	compVec.order = cPacket.Readuint8();
@@ -236,7 +281,11 @@ ILTMessage_Read *CLTMessage_Read::PeekMessage() const
 {
 	uint32 nSize = m_cPacket.Peekuint16();
 	uint32 nOffsetTell = m_cPacket.Tell() + 16;
-	ASSERT(nSize <= (m_cPacket.Size() - nOffsetTell));
+	if (nOffsetTell > m_cPacket.Size() || nSize > (m_cPacket.Size() - nOffsetTell))
+	{
+		LogBadMessageSize("peeked sub-message", nSize, m_cPacket.TellEnd());
+		return Allocate(CPacket_Read());
+	}
 	ILTMessage_Read *pResult = Allocate(CPacket_Read(m_cPacket, nOffsetTell, nSize));
 	return pResult;
 }
@@ -257,14 +306,19 @@ HSTRING CLTMessage_Read::PeekHString() const
 	{
 		hResult = str_CreateString((uint8*)"");
 	}
+	else if (nLength * 8 > cTempPacket.TellEnd())
+	{
+		LogBadMessageSize("peeked HString", nLength * 8, cTempPacket.TellEnd());
+	}
 	else
 	{
-		uint8 *pBuffer = (uint8*)alloca(nLength + 1);
+		// The length comes from the peer, up to 64 KB: keep the buffer off the stack.
+		std::vector<uint8> aBuffer(nLength + 1);
 
-		cTempPacket.ReadData(pBuffer, nLength * 8);
-		pBuffer[nLength] = 0;
+		cTempPacket.ReadData(aBuffer.data(), nLength * 8);
+		aBuffer[nLength] = 0;
 
-		hResult = str_CreateString(pBuffer);
+		hResult = str_CreateString(aBuffer.data());
 	}
 
 	return hResult;
@@ -277,6 +331,11 @@ LTVector CLTMessage_Read::PeekCompLTVector(const CPacket_Read &cPacket)
 	CompVector compVec;
 
 	compVec.fA = cTempPacket.Readfloat();
+	if (!std::isfinite(compVec.fA))
+	{
+		LogNonFinite("Message: a NaN or infinite %s from the peer, read as 0", "compressed LTVector");
+		compVec.fA = 0.0f;
+	}
 	compVec.dwB = cTempPacket.Readuint16();
 	compVec.dwC = cTempPacket.Readuint16();
 	compVec.order = cTempPacket.Readuint8();

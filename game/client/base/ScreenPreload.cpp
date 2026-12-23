@@ -143,6 +143,12 @@ bool CScreenPreload::UpdateCDKeyValidation( )
 			{
 				pServerDir = g_pClientMultiplayerMgr->CreateServerDir( );
 			}
+			if( !pServerDir )
+			{
+				g_pLTClient->CPrint( "CD key: no server directory in this build, the key is not validated" );
+				m_eValidatingCDKeyState = kValidatingCDKeyState_None;
+				return true;
+			}
 
 			// Need to ask serverdir what the cdkey is from registry then set it.
 			std::string sCDKey;
@@ -365,11 +371,8 @@ void CScreenPreload::FirstUpdate( )
 	m_eValidatingCDKeyState = kValidatingCDKeyState_None;
 	if( !g_bLAN && g_pClientMultiplayerMgr->GetStartGameRequest( ).m_Type == STARTGAME_CLIENTTCP )
 	{
-		IServerDirectory *pServerDir = g_pClientMultiplayerMgr->GetServerDir();
-		if( !pServerDir || !pServerDir->IsCDKeyValid( ))
-		{
-			m_eValidatingCDKeyState = kValidatingCDKeyState_Start;
-		}
+		// The WON and GameSpy servers that checked CD keys are gone, so the check can only fail.
+		g_pLTClient->CPrint( "CD key: the key servers are gone, the key is not validated" );
 	}
 }
 

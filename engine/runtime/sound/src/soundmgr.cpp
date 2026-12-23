@@ -1541,7 +1541,8 @@ LTRESULT CSoundMgr::Update()
                 !(pSoundInstance->GetPlaySoundFlags() & PLAYSOUND_LOOP) && 
                 pSoundInstance->GetHSoundDE() != (HLTSOUND)INVALID_OBJECTID)
             {
-                cNewSoundUpdatePacket.WriteType<uintptr_t>((uintptr_t)pSoundInstance->GetHSoundDE());
+                // OnSoundUpdatePacket on the server reads a uint16 object ID per sound.
+                cNewSoundUpdatePacket.Writeuint16((uint16)((uintptr_t)pSoundInstance->GetHSoundDE() & 0xFFFF));
             }
         }
     }

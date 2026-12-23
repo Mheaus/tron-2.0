@@ -4,6 +4,21 @@
 
 #include "ltbasetypes.h"
 
+#include <type_traits>
+
+// A type for WriteType and ReadType must have the same bytes on each platform.
+// long, unsigned long (size_t, uintptr_t) and pointers are 4 bytes on Win32 and wasm32, 8 on 64-bit macOS and Linux.
+template <class T>
+struct lt_IsWireType
+{
+	static const bool value = !std::is_polymorphic<T>::value && !std::is_pointer<T>::value &&
+		!std::is_same<T, long>::value && !std::is_same<T, unsigned long>::value;
+};
+
+// The engine sends these structs as raw bytes. A change in size, or padding, breaks the protocol.
+static_assert(sizeof(LTGUID) == 16 && sizeof(HPOLY) == 8 && sizeof(LTVector) == 12 && sizeof(LTRotation) == 16 && sizeof(SkyDef) == 48,
+	"a struct sent as raw bytes changed size");
+
 // forward declarations
 class CPacket_Read;
 class CPacket_Write;
@@ -354,6 +369,7 @@ public:
 	// Convenience functions
 	template <class T>
 	void WriteType(const T &tValue) { 
+		static_assert(lt_IsWireType<T>::value, "T has a size that depends on the platform: write it with a fixed-size type");
 		switch (sizeof(T))
 		{
 			case 1 : Writeuint8(reinterpret_cast<const uint8 &>(tValue)); break;
@@ -511,6 +527,7 @@ public:
 	template <class T>
 	void ReadType(T *pValue) 
 	{ 
+		static_assert(lt_IsWireType<T>::value, "T has a size that depends on the platform: write it with a fixed-size type");
 		switch (sizeof(T))
 		{
 			case 1 : { uint8 nTemp = Readuint8(); *pValue = reinterpret_cast<const T &>(nTemp); break; }
