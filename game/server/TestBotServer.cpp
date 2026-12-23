@@ -603,7 +603,13 @@ namespace
 		if (sVerb == "find" || sVerb == "obj")
 		{
 			HOBJECT hObj = LTNULL;
-			if (FindNamedObject(szArgs, hObj, LTTRUE) != LT_OK || !hObj)
+			// In multiplayer all players have the object name "Player": "player:<name>" finds one by its player name.
+			if (strncmp(szArgs, "player:", 7) == 0)
+			{
+				for (CPlayerObj* pOther : CPlayerObj::GetPlayerObjList())
+					if (strcasecmp(pOther->GetNetUniqueName(), szArgs + 7) == 0) hObj = pOther->m_hObject;
+			}
+			if (!hObj && (FindNamedObject(szArgs, hObj, LTTRUE) != LT_OK || !hObj))
 			{
 				if (sVerb == "obj")
 				{
