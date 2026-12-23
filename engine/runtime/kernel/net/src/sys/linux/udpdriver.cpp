@@ -2734,6 +2734,12 @@ void CUDPDriver::HandleUnconnectedData(CPacket_Read &cPacket, sockaddr_in *pSend
 				LT_MEM_TRACK_ALLOC(m_cConnectQueue.push_back(cConnRequest), LT_MEM_TYPE_NETWORKING);
 			}
 
+			if (!bAllow)
+			{
+				dsi_ConsolePrint("UDP: Refused conn request from %d.%d.%d.%d:%d: %s",
+					EXPAND_ADDR(*pSender), bWrongVersion ? "the app GUID differs" : "the server is full");
+			}
+
 			// Send a response
 			CPacket_Write cResponse_Write;
 			cResponse_Write.Writeuint32(UNCONNECTED_DATA_TOKEN);
