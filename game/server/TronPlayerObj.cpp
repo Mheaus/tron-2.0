@@ -30,6 +30,7 @@
 #include "ServerMissionMgr.h"
 #include <string>
 #include <vector>
+#include "DiscArenaRules.h"
 
 BEGIN_CLASS(CTronPlayerObj)
 END_CLASS_DEFAULT_FLAGS(CTronPlayerObj, CPlayerObj, NULL, NULL, CF_HIDDEN)
@@ -2096,5 +2097,33 @@ void CTronPlayerObj::GiveIdealLoadout( uint32 nParts )
 			m_nBuildPoints = (uint16)nBuildPoints;
 			g_pLTServer->CPrint( "Ideal loadout: %d build points.", nBuildPoints );
 		}
+	}
+}
+
+// Retail shell slot 27 (0x1005ecd3) gives each player death to the Disc Arena rules.
+void CTronPlayerObj::HandleDead(LTBOOL bRemoveObj)
+{
+	const bool bWasDead = (GetState() == PS_DEAD);
+	CPlayerObj::HandleDead(bRemoveObj);
+	if (!bWasDead && GetState() == PS_DEAD && CDiscArenaRules::Instance())
+		CDiscArenaRules::Instance()->OnPlayerDeath(this);
+}
+
+// Retail slot 130 (0x10068260) clears the inventory (0x10078140) and gives the loadout only at a team
+// start point, or at a spectator point if DiscsInSpectator is on. This is the clear without the loadout.
+void CTronPlayerObj::RemoveArenaWeapons()
+{
+	if (!m_pPlayerAttachments)
+		return;
+	m_pPlayerAttachments->ResetAllWeapons();
+	if (GetClient())
+	{
+		CAutoMessage cMsg;
+		cMsg.Writeuint8(MID_PLAYER_INFOCHANGE);
+		cMsg.Writeuint8(IC_RESET_INVENTORY_ID);
+		cMsg.Writeuint8(1);
+		cMsg.Writeuint8(1);
+		cMsg.Writefloat(0.0f);
+		g_pLTServer->SendToClient(cMsg.Read(), GetClient(), MESSAGE_GUARANTEED);
 	}
 }

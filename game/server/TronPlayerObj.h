@@ -95,6 +95,11 @@ class CTronPlayerObj : public CPlayerObj
 
 		// damage handling (after damage has been dealt)
 		virtual void	HandleDamage(const DamageStruct& damage);
+		virtual void	HandleDead(LTBOOL bRemoveObj);
+
+		// Disc Arena (retail CTronPlayerObj slot 130 and 0x1007f1b0).
+		void	RecallArenaDiscs() { DestroyProjectiles(); }
+		void	RemoveArenaWeapons();
 
 		virtual float	GetFootstepStimulusScale() const;
 		const CUtilitySubroutineState&	GetUtilitySubroutines() const { return m_UtilitySubroutines; }

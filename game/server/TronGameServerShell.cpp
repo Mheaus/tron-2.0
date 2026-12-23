@@ -18,6 +18,8 @@
 #include "Body.h"
 #include "TestBotServer.h"
 #include "RunRecorderServer.h"
+#include "DiscArenaRules.h"
+#include "ServerMissionMgr.h"
 
 // ----------------------------------------------------------------------- //
 //
@@ -64,6 +66,8 @@ void CTronGameServerShell::PreStartWorld(bool bSwitchingWorlds)
 {
 	CGameServerShell::PreStartWorld(bSwitchingWorlds);
 	m_LightCycleMgr.ClearWorld();
+	if (m_pDiscArenaRules)
+		m_pDiscArenaRules->OnLevelEnd();
 }
 
 // ----------------------------------------------------------------------- //
@@ -119,6 +123,25 @@ void CTronGameServerShell::OnMessage(HCLIENT hSender, ILTMessage_Read *pMsg)
 		case MID_PLAYER_USE_ENERGY:	HandleUseEnergy	(hSender, pMsg);	break;
 		case MID_LIGHT_CYCLE_INFO:	m_LightCycleMgr.HandleClientMessage(hSender, pMsg);	break;
 		case MID_TESTBOT:	TestBotServer::OnMessage(hSender, pMsg);	break;
+		case MID_DISC_ARENA:
+			if (!m_pDiscArenaRules || !m_pDiscArenaRules->OnMessage(hSender, pMsg))
+				g_pLTServer->CPrint("DiscArena: a client message 200 without Disc Arena rules, or with an unknown sub id. The message is ignored.");
+			break;
+		case MID_PLAYER_RESPAWN:
+			if (m_pDiscArenaRules)
+			{
+				CPlayerObj* pPlayer = (CPlayerObj*)g_pLTServer->GetClientUserData(hSender);
+				if (pPlayer && pPlayer->CanRespawn())
+					m_pDiscArenaRules->OnRespawnRequest(pPlayer);
+			}
+			else
+				CGameServerShell::OnMessage(hSender, pMsg);
+			break;
+		case MID_PLAYER_MULTIPLAYER_INIT:
+			CGameServerShell::OnMessage(hSender, pMsg);
+			if (m_pDiscArenaRules)
+				m_pDiscArenaRules->OnPlayerAdded((CPlayerObj*)g_pLTServer->GetClientUserData(hSender));
+			break;
 		default: CGameServerShell::OnMessage(hSender,pMsg);
 	}
 }
@@ -130,6 +153,8 @@ void CTronGameServerShell::Update(LTFLOAT timeElapsed)
 
 	// Now update the light cycle manager
 	m_LightCycleMgr.Update();
+	if (m_pDiscArenaRules)
+		m_pDiscArenaRules->Update();
 	TestBotServer::Update();
 	RunRecorderServer::Update(timeElapsed);
 }
@@ -236,4 +261,30 @@ bool CTronGameServerShell::DropInventoryObject(Body* pBody)
 	}
 
 	return false;
+}
+// Retail creates the rules object in OnServerInitialized (0x1005d99d) and starts it at each world start
+// (shell slot 17, 0x1005f100). The port waits for the world, because the Arena objects come with it.
+void CTronGameServerShell::PostStartWorld()
+{
+	CGameServerShell::PostStartWorld();
+	const GameType eGameType = GetGameType();
+	if (eGameType != eGameTypeDiscArena && eGameType != eGameTypeDiscTournament)
+	{
+		m_pDiscArenaRules.reset();
+		return;
+	}
+	if (!m_pDiscArenaRules)
+	{
+		m_pDiscArenaRules.reset(new CDiscArenaRules());
+		const uint32 nNumMaps = g_pServerMissionMgr ? (uint32)g_pServerMissionMgr->GetCampaign().size() : 1;
+		m_pDiscArenaRules->Init(eGameType, GetServerGameOptions().m_DiscArena, nNumMaps);
+	}
+	m_pDiscArenaRules->OnLevelStart();
+}
+
+void CTronGameServerShell::OnClientExitWorld(HCLIENT hClient)
+{
+	if (m_pDiscArenaRules)
+		m_pDiscArenaRules->OnClientExit(hClient);
+	CGameServerShell::OnClientExitWorld(hClient);
 }
