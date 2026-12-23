@@ -129,3 +129,31 @@ LTBOOL CTronMissionButeMgr::Init(const char* szAttributeFile)
 
     return LTTRUE;
 }
+bool CTronMissionButeMgr::InitMultiplayer(const std::vector<std::string>& lstWorlds)
+{
+	// The empty file loads once; the missions of the last call are replaced.
+	m_strAttributeFile.Empty();
+	if (!Init(MISSION_MP_FILE))
+		return false;
+
+	for (const std::string& sWorld : lstWorlds)
+	{
+		if (sWorld.empty() || sWorld.size() >= MMGR_MAX_LEVEL_FILE_PATH)
+		{
+			g_pLTBase->CPrint("MissionButeMgr: the world '%s' is empty or longer than %d characters. It is skipped.", sWorld.c_str(), MMGR_MAX_LEVEL_FILE_PATH - 1);
+			continue;
+		}
+		TRONMISSION* pMission = (TRONMISSION*)CreateMission();
+		pMission->nId = (int)m_MissionList.size();
+		pMission->nNumLevels = 1;
+		LTStrCpy(pMission->aLevels[0].szLevel, sWorld.c_str(), sizeof(pMission->aLevels[0].szLevel));
+		m_MissionList.push_back(pMission);
+	}
+
+	if (m_MissionList.empty())
+	{
+		g_pLTBase->CPrint("MissionButeMgr: the multiplayer game has no world.");
+		return false;
+	}
+	return true;
+}
