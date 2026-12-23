@@ -109,6 +109,21 @@ bool ClientConnectionMgr::InitSinglePlayer()
 
 
 
+// Retail Tron has no [DeathmatchModels]: the player screen stores an index into
+// [MultiplayerModels] in m_nCPPlayerModel, also for Derez.
+static ModelId TronMultiplayerModel( CUserProfile* pProfile )
+{
+	if( pProfile->m_nCPPlayerModel >= g_pModelButeMgr->GetNumTronMPModels( ))
+		pProfile->m_nCPPlayerModel = 0;
+	const CModelButeMgr::TronMPModel* pModel = g_pModelButeMgr->GetTronMPModel( pProfile->m_nCPPlayerModel );
+	if( !pModel )
+	{
+		g_pLTClient->CPrint( "ClientConnectionMgr: no [MultiplayerModels] model, the player uses the single player model" );
+		return g_pModelButeMgr->GetModelId( DEFAULT_PLAYERNAME );
+	}
+	return pModel->eModel;
+}
+
 // --------------------------------------------------------------------------- //
 //
 //	ROUTINE:	ClientConnectionMgr::InitMultiPlayer
@@ -133,10 +148,7 @@ bool ClientConnectionMgr::InitMultiPlayer()
 		modelId = g_pModelButeMgr->GetCPModel(pProfile->m_nCPPlayerModel);
 		break;
 	case eGameTypeDeathmatch:
-		if (pProfile->m_nDMPlayerModel >= g_pModelButeMgr->GetNumDMModels())
-			pProfile->m_nDMPlayerModel = 0;
-
-		modelId = g_pModelButeMgr->GetDMModel(pProfile->m_nDMPlayerModel);
+		modelId = TronMultiplayerModel(pProfile);
 		break;
 //		if (pProfile->m_nDMPlayerModel >= g_pModelButeMgr->GetNumDMModels())
 //			pProfile->m_nDMPlayerModel = 0;
@@ -208,10 +220,7 @@ bool ClientConnectionMgr::UpdateMultiPlayer()
 	case eGameTypeDeathmatch:
 //	case eGameTypeTeamDeathmatch:
 //	case eGameTypeDoomsDay:
-		if (pProfile->m_nDMPlayerModel >= g_pModelButeMgr->GetNumDMModels())
-			pProfile->m_nDMPlayerModel = 0;
-
-		modelId = g_pModelButeMgr->GetDMModel(pProfile->m_nDMPlayerModel);
+		modelId = TronMultiplayerModel(pProfile);
 		break;
 	default:
 		break;
@@ -1141,14 +1150,7 @@ bool ClientConnectionMgr::UpdateNetClientData( )
 			m_NetClientData.m_ePlayerModelId = g_pModelButeMgr->GetCPModel( pProfile->m_nCPPlayerModel );
 			break;
 		case eGameTypeDeathmatch:
-			// Retail Tron lists its multiplayer models in [MultiplayerModels], with another layout.
-			if( g_pModelButeMgr->GetNumDMModels( ) == 0 )
-			{
-				g_pLTClient->CPrint( "UpdateNetClientData: no [DeathmatchModels] list, the player uses the single player model" );
-				m_NetClientData.m_ePlayerModelId = g_pModelButeMgr->GetModelId( DEFAULT_PLAYERNAME );
-				break;
-			}
-			m_NetClientData.m_ePlayerModelId = g_pModelButeMgr->GetDMModel( pProfile->m_nDMPlayerModel );
+			m_NetClientData.m_ePlayerModelId = TronMultiplayerModel( pProfile );
 			break;
 		default:
 			break;
