@@ -1,0 +1,49 @@
+// ----------------------------------------------------------------------- //
+//
+// MODULE  : HUDDerezScores.h
+//
+// PURPOSE : Score board of the Tron multiplayer games (retail CHUDDeathmatchScores)
+//
+// ----------------------------------------------------------------------- //
+
+#ifndef __HUD_DEREZ_SCORES_H__
+#define __HUD_DEREZ_SCORES_H__
+
+#include "HUDScores.h"
+
+// The retail board reads the [DiscScores] layout and has four columns: derezzes, player, ping
+// and rounds won. The NOLF2 board of CHUDScores reads column keys that the retail layout does not have.
+class CHUDDerezScores : public CHUDScores
+{
+public:
+	CHUDDerezScores();
+
+	LTBOOL	Init();
+	void	Term();
+	void	Render();
+	void	Update();
+	void	UpdateLayout();
+	void	Show(bool bDraw, bool bScreen = false);
+
+	enum { kNumColumns = 4 };
+
+	// The text of the board, one line for each row, for the test bot.
+	std::string	GetText();
+
+private:
+	void	PlaceControls();
+
+	CLTGUIFrame			m_Background;
+	CLTGUIFrame			m_Border;
+	CLTGUIColumnCtrl	m_DerezHeader;
+	CLTGUIColumnCtrl	m_Rows[kMaxPlayers];
+	uint16				m_nColumnWidth[kNumColumns];
+	uint16				m_nWidth;
+	uint8				m_nBorderSize;
+	uint32				m_nRowTextColor;
+	uint32				m_nLocalTextColor;
+	bool				m_bDerezInited;
+	int					m_nRowsShown;
+};
+
+#endif
