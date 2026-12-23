@@ -987,12 +987,18 @@ static const char szCampaignDirs[g_knNumGameTypes][32] =
 	"/DM_Campaigns/",
 	"/TDM_Campaigns/",
 	"/DD_Campaigns/",
+	"/DA_Campaigns/",
+	"/DT_Campaigns/",
+	"/LC_Campaigns/",
 #else
 	"\\",
 	"\\Campaigns\\",
 	"\\DM_Campaigns\\",
 	"\\TDM_Campaigns\\",
 	"\\DD_Campaigns\\",
+	"\\DA_Campaigns\\",
+	"\\DT_Campaigns\\",
+	"\\LC_Campaigns\\",
 #endif
 };
 
