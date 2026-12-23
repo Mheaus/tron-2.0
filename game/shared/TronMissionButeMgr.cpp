@@ -132,11 +132,24 @@ LTBOOL CTronMissionButeMgr::Init(const char* szAttributeFile)
 }
 // Retail multiplayer worlds have a "<world>INFO.TXT" file with a [Level] tag. DefaultPrim<n> names the
 // default weapons (DM-01INFO.TXT: DefaultPrim0 = "disc"). The subroutine keys DefaultSub<n> are not read yet.
+// The INFO.TXT files are in the rez files, so the engine opens them, as CGameButeMgr::Parse does.
+static bool ParseRezFile(CButeMgr& bute, const std::string& sFile)
+{
+	ILTStream* pStream = LTNULL;
+	if (g_pLTBase->OpenFile(sFile.c_str(), &pStream) != LT_OK || !pStream)
+		return false;
+	uint32 nLen = pStream->GetLen();
+	std::vector<char> data(nLen);
+	pStream->Read(data.data(), nLen);
+	pStream->Release();
+	return !!bute.Parse(data.data(), nLen, 0, "");
+}
+
 static void ReadLevelInfo(const std::string& sWorld, LEVEL& level)
 {
 	std::string sFile = sWorld + "INFO.TXT";
 	CButeMgr bute;
-	if (!bute.Parse(sFile.c_str()))
+	if (!ParseRezFile(bute, sFile))
 	{
 		g_pLTBase->CPrint("MissionButeMgr: cannot read %s. The level has no default weapon.", sFile.c_str());
 		return;
@@ -180,6 +193,9 @@ bool CTronMissionButeMgr::InitMultiplayer(const std::vector<std::string>& lstWor
 		pMission->nNumLevels = 1;
 		LTStrCpy(pMission->aLevels[0].szLevel, sWorld.c_str(), sizeof(pMission->aLevels[0].szLevel));
 		ReadLevelInfo(sWorld, pMission->aLevels[0]);
+		// The player spawns with the first default weapon in the hands (retail DM: the disc).
+		if (pMission->aLevels[0].nNumDefaultWeapons > 0)
+			pMission->nSelectedWeapon = pMission->aLevels[0].aDefaultWeapons[0];
 		m_MissionList.push_back(pMission);
 	}
 
