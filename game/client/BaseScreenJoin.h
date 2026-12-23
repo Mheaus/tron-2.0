@@ -26,6 +26,7 @@ struct JoinServer
 	uint32		nPing;
 	bool		bPassword;
 	uint8		nGameType;
+	std::string	sMap;
 
 	std::string	GetAddress() const;
 };
@@ -53,6 +54,9 @@ public:
 	// Multiplayer menu: Join Internet game or Join LAN game.
 	static void	SetInternet(bool bInternet) { s_bInternet = bInternet; }
 
+	static const std::vector<JoinServer>&	GetServers() { return s_Servers; }
+	static const JoinServer*	GetSelectedServer();
+
 protected:
 	uint32	OnCommand(uint32 dwCommand, uintptr_t dwParam1, uint32 dwParam2);
 
@@ -63,7 +67,6 @@ protected:
 
 	// Fills s_Servers with the LAN servers that answer on nPort. Returns false if the query fails.
 	static bool	QueryLANServers(uint16 nPort);
-	static const JoinServer*	GetSelectedServer();
 
 	static std::vector<JoinServer>	s_Servers;
 	static int	s_nSelected;

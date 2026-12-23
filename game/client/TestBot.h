@@ -1038,6 +1038,8 @@ class CTestBot
 		// sweep <x> <y> <z> <radius> (TestBotSweep.cpp): kill each hostile AI of an area, room by room, and refill the
 		// health and the energy between the fights. tally: the kills and removals of the server count.
 		Status	UpdateSweep(Command& cmd, std::string& sResult);
+		// The menu, chat and server list verbs, in TestBotMenu.cpp.
+		Status	UpdateMenuCommand(Command& cmd, std::string& sResult);
 		void	StartSweepLine(const std::string& sId, const std::string& sLine, float fTimeout);
 		Status	UpdateTallyCommand(Command& cmd, std::string& sResult);
 		Status	UpdateZoneCommand(Command& cmd, std::string& sResult);
@@ -1390,5 +1392,9 @@ class CTestBot
 		int			m_nDeaths;
 		bool		m_bWasDead;
 };
+
+
+// The chat HUD calls this for each line it shows, so the bot can wait for a chat line.
+void TestBotNoteChat(const char* szText, int nType);
 
 #endif
