@@ -366,29 +366,18 @@ int df_GetFileInfo(HLTFileTree* hTree, const char *pName, LTFindInfo *pInfo)
 
 	if(pTree->m_TreeType == UnixTree)
 	{
-		sprintf(fullName, "%s/%s", pTree->m_BaseName, pName);
-		char* pLastSlash = strrchr(fullName, '/');
-		*(pLastSlash++) = '\0';
+		// Give the answer that df_Open gives for the same name: it opens exactly this path.
+		snprintf(fullName, sizeof(fullName), "%s/%s", pTree->m_BaseName, pName);
+		struct stat fileStat;
+		if (stat(fullName, &fileStat) != 0 || !S_ISREG(fileStat.st_mode))
+			return false;
 
-		int numMatches;
-		dirent** namelist;
-		if ((numMatches = scandir(fullName, &namelist, 0, alphasort)) > 0)
-		{
-				for (int iMatch = 0; iMatch < numMatches; ++iMatch)
-			{
-				if (namelist[iMatch]->d_type != DT_DIR)
-				{
-					strncpy(pInfo->m_Name, namelist[iMatch]->d_name, 255);
-					pInfo->m_Type = FILE_TYPE;
-					//pInfo->m_Size = data.size;
-					//memcpy(&pInfo->m_Date, &data.time_write, 4);
-					return true;
-				}
-			}
-		}
-
-		// Didn't find any files...
-		return false;
+		const char* pFileName = strrchr(fullName, '/');
+		strncpy(pInfo->m_Name, pFileName ? pFileName + 1 : fullName, sizeof(pInfo->m_Name) - 1);
+		pInfo->m_Name[sizeof(pInfo->m_Name) - 1] = '\0';
+		pInfo->m_Type = FILE_TYPE;
+		pInfo->m_Size = (uint32)fileStat.st_size;
+		return true;
 	}
 	else
 	{
