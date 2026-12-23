@@ -326,11 +326,17 @@ LTRESULT CGameServerShell::OnServerInitialized()
 
 		case eGameTypeDiscArena:
 		case eGameTypeDiscTournament:
-		case eGameTypeDeathmatch:
-		case eGameTypeTeamDeathmatch:
 		case eGameTypeDoomsDay:
 		{
 			g_pWeaponMgr->LoadOverrideButes( WEAPON_DEFAULT_MULTI_FILE );
+			ApplyWeaponRestrictions( );
+		}
+		break;
+
+		case eGameTypeDeathmatch:
+		case eGameTypeTeamDeathmatch:
+		{
+			g_pWeaponMgr->LoadOverrideButes( WEAPON_DEFAULT_DM_FILE );
 			ApplyWeaponRestrictions( );
 		}
 		break;
