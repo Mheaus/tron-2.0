@@ -2752,10 +2752,19 @@ void CUDPDriver::HandleUnconnectedData(CPacket_Read &cPacket, sockaddr_in *pSend
 				LT_MEM_TRACK_ALLOC(m_cConnectQueue.push_back(cConnRequest), LT_MEM_TYPE_NETWORKING);
 			}
 
-			if (!bAllow)
+			// Anyone can send this request: log at most one line a second.
+			static uint32 s_nLastRefusalLog = 0;
+			static uint32 s_nRefusalsNotLogged = 0;
+			if (!bAllow && (timeGetTime() - s_nLastRefusalLog) < 1000)
 			{
-				dsi_ConsolePrint("UDP: Refused conn request from %d.%d.%d.%d:%d: %s",
-					EXPAND_ADDR(*pSender), bWrongVersion ? "the app GUID differs" : "the server is full");
+				++s_nRefusalsNotLogged;
+			}
+			else if (!bAllow)
+			{
+				dsi_ConsolePrint("UDP: Refused conn request from %d.%d.%d.%d:%d: %s (%u more refused since the last line)",
+					EXPAND_ADDR(*pSender), bWrongVersion ? "the app GUID differs" : "the server is full", s_nRefusalsNotLogged);
+				s_nLastRefusalLog = timeGetTime();
+				s_nRefusalsNotLogged = 0;
 			}
 
 			// Send a response
