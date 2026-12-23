@@ -28,6 +28,7 @@
 #include "HUDVersion.h"
 #include "HUDBuildNoteCount.h"
 #include "HUDHealthEnergy.h"
+#include "HUDDerezScores.h"
 #include "HUDArmor.h"
 #include "HUDEnergyTransfer.h"
 #include "HUDProgress.h"
@@ -74,6 +75,7 @@ public:
 	CHUDPings*	GetPings() { return &m_Pings; }
 	const CHUDBuildNoteCount*	GetBuildNoteCount() const { return &m_BuildNoteCount; }
 	CHUDProcedurals*	GetProcedurals() { return &m_Procedurals; }
+	CHUDDerezScores*	GetDerezScores() { return &m_DerezScores; }
 	CHUDArmor*	GetArmor() { return &m_Armor; }
 
 protected:
@@ -103,6 +105,7 @@ protected:
 	CHUDPings			m_Pings;
 	CHUDProcedurals		m_Procedurals;
 	CHUDSubChooser		m_SubChooser;
+	CHUDDerezScores		m_DerezScores;
 	CHUDCamFX			m_CamFX;
 	CHUDProfiler		m_Profiler;
 	CHUDAnnouncementMsgQueue	m_AnnouncementMsgs;
