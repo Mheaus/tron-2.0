@@ -358,6 +358,7 @@ add_library(${PROJECT_NAME} SHARED
     ArenaStartPoint.cpp
     HealthZone.cpp
     Arena.cpp
+    DiscArenaRules.cpp
     DeathmatchPowerup.cpp
     TronTurret.cpp
     ArchiveBin.cpp
