@@ -6,6 +6,7 @@
 #include "BaseScreenJoin.h"
 #include "HUDMgr.h"
 #include "HUDChatInput.h"
+#include "TronHUDMgr.h"
 #include "CommandIDs.h"
 #include "ltguitextitemctrl.h"
 #include "ltguicolumnctrl.h"
@@ -289,6 +290,22 @@ CTestBot::Status CTestBot::UpdateMenuCommand(Command& cmd, std::string& sResult)
 			g_pInterfaceMgr->OnChar((unsigned char)sText[i]);
 		g_pInterfaceMgr->OnKeyDown(VK_RETURN, 0);
 		sResult = "sent: " + sText;
+		return kOk;
+	}
+
+	if (v == "board")
+	{
+		// board [on|off]: show or hide the score board as the score key does, then its text.
+		if (!a.empty() && (LowerText(a[0]) == "on" || LowerText(a[0]) == "off"))
+			g_pScores->Show(LowerText(a[0]) == "on");
+		CTronHUDMgr* pHUD = dynamic_cast<CTronHUDMgr*>(g_pHUDMgr);
+		if (!pHUD)
+		{
+			sResult = "no Tron HUD";
+			return kFail;
+		}
+		pHUD->GetDerezScores()->Update();
+		sResult = pHUD->GetDerezScores()->GetText();
 		return kOk;
 	}
 
