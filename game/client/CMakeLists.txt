@@ -354,6 +354,7 @@ add_library(${PROJECT_NAME} SHARED
     TestBotUndying.cpp
     TestBotStall.cpp
     TestBotEnergy.cpp
+    TestBotMenu.cpp
     TestBotSweep.cpp
     TestBotStalk.cpp
     TestBotParkour.cpp
