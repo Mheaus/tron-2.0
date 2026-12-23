@@ -12,6 +12,7 @@
 
 #include "StdAfx.h"
 #include "TronMissionButeMgr.h"
+#include "WeaponMgr.h"
 
 CMissionButeMgr* g_pMissionButeMgr = NULL;
 CTronMissionButeMgr* g_pTronMissionButeMgr = NULL;
@@ -129,6 +130,37 @@ LTBOOL CTronMissionButeMgr::Init(const char* szAttributeFile)
 
     return LTTRUE;
 }
+// Retail multiplayer worlds have a "<world>INFO.TXT" file with a [Level] tag. DefaultPrim<n> names the
+// default weapons (DM-01INFO.TXT: DefaultPrim0 = "disc"). The subroutine keys DefaultSub<n> are not read yet.
+static void ReadLevelInfo(const std::string& sWorld, LEVEL& level)
+{
+	std::string sFile = sWorld + "INFO.TXT";
+	CButeMgr bute;
+	if (!bute.Parse(sFile.c_str()))
+	{
+		g_pLTBase->CPrint("MissionButeMgr: cannot read %s. The level has no default weapon.", sFile.c_str());
+		return;
+	}
+	level.nNumDefaultWeapons = 0;
+	for (int i = 0; i < MMGR_MAX_WEAPONS; i++)
+	{
+		char szKey[32];
+		LTSNPrintF(szKey, sizeof(szKey), "DefaultPrim%d", i);
+		if (!bute.Exist("Level", szKey))
+			break;
+		char szWeapon[64] = "";
+		bute.GetString("Level", szKey, "", szWeapon, sizeof(szWeapon));
+		std::string sWeapon = szWeapon;
+		WEAPON const* pWeapon = g_pWeaponMgr ? g_pWeaponMgr->GetWeapon(sWeapon.c_str()) : LTNULL;
+		if (!pWeapon)
+		{
+			g_pLTBase->CPrint("MissionButeMgr: %s names the unknown weapon %s. It is skipped.", sFile.c_str(), sWeapon.c_str());
+			continue;
+		}
+		level.aDefaultWeapons[level.nNumDefaultWeapons++] = pWeapon->nId;
+	}
+}
+
 bool CTronMissionButeMgr::InitMultiplayer(const std::vector<std::string>& lstWorlds)
 {
 	// The empty file loads once; the missions of the last call are replaced.
@@ -147,6 +179,7 @@ bool CTronMissionButeMgr::InitMultiplayer(const std::vector<std::string>& lstWor
 		pMission->nId = (int)m_MissionList.size();
 		pMission->nNumLevels = 1;
 		LTStrCpy(pMission->aLevels[0].szLevel, sWorld.c_str(), sizeof(pMission->aLevels[0].szLevel));
+		ReadLevelInfo(sWorld, pMission->aLevels[0]);
 		m_MissionList.push_back(pMission);
 	}
 
