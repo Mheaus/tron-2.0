@@ -147,6 +147,8 @@ bool ClientConnectionMgr::InitMultiPlayer()
 
 		modelId = g_pModelButeMgr->GetCPModel(pProfile->m_nCPPlayerModel);
 		break;
+	case eGameTypeDiscArena:
+	case eGameTypeDiscTournament:
 	case eGameTypeDeathmatch:
 		modelId = TronMultiplayerModel(pProfile);
 		break;
@@ -217,6 +219,8 @@ bool ClientConnectionMgr::UpdateMultiPlayer()
 
 		modelId = g_pModelButeMgr->GetCPModel(pProfile->m_nCPPlayerModel);
 		break;
+	case eGameTypeDiscArena:
+	case eGameTypeDiscTournament:
 	case eGameTypeDeathmatch:
 //	case eGameTypeTeamDeathmatch:
 //	case eGameTypeDoomsDay:
@@ -1154,6 +1158,8 @@ bool ClientConnectionMgr::UpdateNetClientData( )
 		case eGameTypeCooperative:
 			m_NetClientData.m_ePlayerModelId = g_pModelButeMgr->GetCPModel( pProfile->m_nCPPlayerModel );
 			break;
+		case eGameTypeDiscArena:
+		case eGameTypeDiscTournament:
 		case eGameTypeDeathmatch:
 			m_NetClientData.m_ePlayerModelId = TronMultiplayerModel( pProfile );
 			break;
