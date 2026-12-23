@@ -55,6 +55,7 @@ protected:
 	std::string	RetailText(int nId, bool bHelpId = false);
 	void	UseRetailHelp(uint32 nHelpId);
 	void	UpdateInfoTexts();
+	void	UpdateLaunchButton();
 
 private:
 	void	FillConfigList();
