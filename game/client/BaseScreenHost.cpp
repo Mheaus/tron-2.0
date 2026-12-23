@@ -423,6 +423,15 @@ uint32 CBaseScreenHost::OnCommand(uint32 dwCommand, uintptr_t dwParam1, uint32 d
 {
 	switch (dwCommand)
 	{
+	case CMD_HOST_LAUNCH:
+		UpdateData();
+		SaveTab();
+		GetHostConfig().Save();
+		if (!LaunchHostGame(GetHostConfig()))
+		{
+			g_pInterfaceMgr->LoadFailed();
+		}
+		return 1;
 	case CMD_HOST_SELECT_CONFIG:
 		{
 			uint16 nIndex = m_pConfigList->GetSelectedIndex();

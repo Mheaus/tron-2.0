@@ -12,6 +12,7 @@
 
 #include "StdAfx.h"
 #include "GameClientShell.h"
+#include "../HostConfig.h"
 #include "../TronInterfaceMgr.h"
 #include "../RetailStrings.h"
 #include "../SubroutineMgr.h"
@@ -1184,6 +1185,18 @@ uint32 CGameClientShell::OnEngineInitialized(RMode *pMode, LTGUID *pAppGuid)
 
 		if( nHost && pProfile )
 		{
+			// Retail hosts a multiplayer game from a server configuration of ServerData.
+			if( !pProfile->m_sServerConfig.empty( ))
+			{
+				CHostConfig& config = GetHostConfig( );
+				if( !config.Load( pProfile->m_sServerConfig.c_str( )) || !LaunchHostGame( config ))
+				{
+					g_pLTClient->CPrint( "+host: the server configuration %s cannot start.", pProfile->m_sServerConfig.c_str( ));
+					GetInterfaceMgr( )->LoadFailed( );
+				}
+				return LT_OK;
+			}
+
 			bool bOk = true;
 
 			// Initialize the mission mgr with the appropriate file based on game type...
