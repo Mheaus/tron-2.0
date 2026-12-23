@@ -1141,6 +1141,13 @@ bool ClientConnectionMgr::UpdateNetClientData( )
 			m_NetClientData.m_ePlayerModelId = g_pModelButeMgr->GetCPModel( pProfile->m_nCPPlayerModel );
 			break;
 		case eGameTypeDeathmatch:
+			// Retail Tron lists its multiplayer models in [MultiplayerModels], with another layout.
+			if( g_pModelButeMgr->GetNumDMModels( ) == 0 )
+			{
+				g_pLTClient->CPrint( "UpdateNetClientData: no [DeathmatchModels] list, the player uses the single player model" );
+				m_NetClientData.m_ePlayerModelId = g_pModelButeMgr->GetModelId( DEFAULT_PLAYERNAME );
+				break;
+			}
 			m_NetClientData.m_ePlayerModelId = g_pModelButeMgr->GetDMModel( pProfile->m_nDMPlayerModel );
 			break;
 		default:
