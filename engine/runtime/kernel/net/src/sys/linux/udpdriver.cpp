@@ -2529,17 +2529,25 @@ void CUDPDriver::Disconnect(CBaseConn *id, EDisconnectReason reason, bool bSendM
 
 	pConn = (CUDPConn*)id;
 
+	// A nested call from DisconnectNotify finds the connection out of the list already.
+	bool bInList = false;
+	for (MPOS pCurPos = m_Connections.GetHeadPosition(); pCurPos && !bInList; )
+		bInList = (m_Connections.GetNext(pCurPos) == pConn);
+	if (!bInList)
+		return;
+
 	if(g_CV_UDPDebug)
 	{
 		dsi_ConsolePrint("UDP: CUDPDriver::Disconnect (%d) on %d.%d.%d.%d:%d",
 			reason, EXPAND_ADDR(pConn->m_RemoteAddr));
 	}
 
-	m_pNetMgr->DisconnectNotify(id, reason);
+	// DisconnectNotify can end the shell, and Term2 then deletes every connection in the list.
+	// Take this one out of the list first, so that it is deleted once.
+	m_Connections.RemoveAt(&pConn->m_Node);
 	if (bSendMessage)
 		pConn->SendDisconnectMessage( reason );
-
-	m_Connections.RemoveAt(&pConn->m_Node);
+	m_pNetMgr->DisconnectNotify(id, reason);
 	delete pConn;
 }
 
