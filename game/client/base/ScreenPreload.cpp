@@ -143,6 +143,12 @@ bool CScreenPreload::UpdateCDKeyValidation( )
 			{
 				pServerDir = g_pClientMultiplayerMgr->CreateServerDir( );
 			}
+			if( !pServerDir )
+			{
+				g_pLTClient->CPrint( "CD key: no server directory in this build, the key is not validated" );
+				m_eValidatingCDKeyState = kValidatingCDKeyState_None;
+				return true;
+			}
 
 			// Need to ask serverdir what the cdkey is from registry then set it.
 			std::string sCDKey;
