@@ -36,6 +36,7 @@
 #include "CoreDump.h"
 #include "LightCycleSinglePlayerMissionMgr.h"
 #include "ArenaStartPoint.h"
+#include "DiscArenaRules.h"
 #include "DebugLineSystem.h"
 #include "AIVolumeMgr.h"
 #include "AIInformationVolumeMgr.h"
@@ -2871,6 +2872,12 @@ void CGameServerShell::CheatDefault (CPlayerObj* pPlayer, uint32 nData)
 
 GameStartPoint* CGameServerShell::FindStartPoint(CPlayerObj* pPlayer)
 {
+	if (CDiscArenaRules::Instance())
+	{
+		if (GameStartPoint* pArenaPoint = CDiscArenaRules::Instance()->TakeStartPoint(pPlayer))
+			return pArenaPoint;
+	}
+
 	// We need at least one start point...
 
 	if( GameStartPoint::GetStartPointList().size() == 0 )
