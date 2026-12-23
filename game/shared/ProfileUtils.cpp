@@ -55,6 +55,7 @@ void ServerGameOptions::Clear( )
 	m_TeamDM.Clear();
 	m_DD.Clear();
 	m_LightCycle.Clear();
+	m_DiscArena.Clear();
 	m_lstMaps.clear();
 }
 
@@ -212,6 +213,7 @@ ServerGameOptions& ServerGameOptions::Copy( ServerGameOptions const& other )
 	m_TeamDM.Copy(other.m_TeamDM);
 	m_DD.Copy(other.m_DD);
 	m_LightCycle = other.m_LightCycle;
+	m_DiscArena = other.m_DiscArena;
 	m_lstMaps = other.m_lstMaps;
 
 	return *this;
