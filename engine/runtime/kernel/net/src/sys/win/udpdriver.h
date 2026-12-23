@@ -632,6 +632,9 @@ private:
 	CLTThreadEvent m_hEvent_Thread_Listen_Shutdown;
 	CLTThreadEvent m_hEvent_Thread_Listen_Pause;
 	CLTThreadEvent m_hEvent_Thread_Listen_Paused;
+	// A byte on this pipe wakes the listen thread from its select.
+	int m_aListenWakePipe[2];
+	void WakeListenThread();
 
 
 /*
