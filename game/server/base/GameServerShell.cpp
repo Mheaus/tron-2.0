@@ -35,6 +35,7 @@
 #include "ArchiveBin.h"
 #include "CoreDump.h"
 #include "LightCycleSinglePlayerMissionMgr.h"
+#include "ArenaStartPoint.h"
 #include "DebugLineSystem.h"
 #include "AIVolumeMgr.h"
 #include "AIInformationVolumeMgr.h"
@@ -2897,6 +2898,7 @@ GameStartPoint* CGameServerShell::FindStartPoint(CPlayerObj* pPlayer)
 	{
 		FilterStartPointsByGameType( lstValidStartPts, m_ServerGameOptions.m_LightCycle.nMode );
 	}
+	FilterStartPointsByArena( lstValidStartPts, GetGameType( ));
 
 	// Sort the list based on last time used...
 

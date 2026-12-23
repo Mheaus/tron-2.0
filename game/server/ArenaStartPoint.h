@@ -36,4 +36,7 @@ class ArenaStartPoint : public GameStartPoint
 		uint8	m_nArena;
 };
 
+// Removes the start points that do not suit the game type. See ArenaStartPoint.cpp.
+void FilterStartPointsByArena(GameStartPoint::StartPointList& lstStartPts, GameType eGameType);
+
 #endif // __ARENA_START_POINT_H__

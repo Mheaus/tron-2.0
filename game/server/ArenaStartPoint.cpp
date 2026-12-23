@@ -59,3 +59,32 @@ void ArenaStartPoint::ReadArenaProps()
 		m_nArena = (uint8)nArena;
 	}
 }
+
+// The port rule, not read from retail: single player and coop skip the ArenaStartPoints of the
+// multiplayer worlds. Disc Arena and Disc Tournament use the team points of arena 1, because the
+// port has no arena rotation yet. Deathmatch uses all the points.
+void FilterStartPointsByArena(GameStartPoint::StartPointList& lstStartPts, GameType eGameType)
+{
+	const bool bArenaGame = (eGameType == eGameTypeDiscArena || eGameType == eGameTypeDiscTournament);
+	const bool bSoloGame = (eGameType == eGameTypeSingle || eGameType == eGameTypeCooperative);
+	if (!bArenaGame && !bSoloGame)
+		return;
+
+	GameStartPoint::StartPointList lstMatch;
+	for (GameStartPoint* pPoint : lstStartPts)
+	{
+		ArenaStartPoint* pArenaPoint = dynamic_cast<ArenaStartPoint*>(pPoint);
+		if (bSoloGame && !pArenaPoint)
+			lstMatch.push_back(pPoint);
+		else if (bArenaGame && pArenaPoint && pArenaPoint->GetArena() == 1 && pArenaPoint->GetSide() != ArenaStartPoint::kSideSpectator)
+			lstMatch.push_back(pPoint);
+	}
+
+	if (lstMatch.empty())
+	{
+		if (bArenaGame)
+			g_pLTServer->CPrint("FindStartPoint: no team ArenaStartPoint in arena 1. All %d start points stay valid.", (int)lstStartPts.size());
+		return;
+	}
+	lstStartPts.swap(lstMatch);
+}
