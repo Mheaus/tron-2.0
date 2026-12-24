@@ -537,6 +537,23 @@ int CHUDDerezScores::FillDiscRows()
 	return nRow;
 }
 
+// Retail gives each visible row of the boards the back colour 0x80404040 (CSHELL 0x10027176, 0x1003e58a, 0x1008a878).
+void CHUDDerezScores::RenderRowBackgrounds()
+{
+	const uint32 kRowBackColor = 0x80404040;
+	g_pDrawPrim->SetTexture(LTNULL);
+	SetRenderState();
+	for (int i = 0; i < m_nRowsShown; i++)
+	{
+		if (!m_Rows[i].IsVisible())
+			continue;
+		LT_POLYF4 back;
+		g_pDrawPrim->SetXYWH(&back, (float)m_Rows[i].GetPos().x, (float)m_Rows[i].GetPos().y, (float)m_Rows[i].GetWidth(), (float)m_Rows[i].GetHeight());
+		g_pDrawPrim->SetRGBA(&back, kRowBackColor);
+		g_pDrawPrim->DrawPrim(&back);
+	}
+}
+
 void CHUDDerezScores::Render()
 {
 	g_pChatMsgs->CanDraw(true);
@@ -547,6 +564,7 @@ void CHUDDerezScores::Render()
 	m_Background.Render();
 	m_Border.Render();
 	m_DerezHeader.Render();
+	RenderRowBackgrounds();
 	for (int i = 0; i < m_nRowsShown; i++)
 		m_Rows[i].Render();
 	if (m_eMode != kModeDiscArena)

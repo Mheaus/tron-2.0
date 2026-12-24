@@ -43,6 +43,7 @@ private:
 	void	PlaceControls();
 	void	BuildColumns(Mode eMode);
 	int		FillTeamRows();
+	void	RenderRowBackgrounds();
 	int		FillDiscRows();
 	void	PlaceStatusIcon(int nRow, Status eStatus);
 	void	PlaceKey();
