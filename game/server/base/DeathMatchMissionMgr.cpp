@@ -168,6 +168,18 @@ bool CDeathMatchMissionMgr::FinishExitLevel( )
 //
 // --------------------------------------------------------------------------- //
 
+// The Disc Arena rules end a Disc Arena or Disc Tournament game (CDiscArenaRules). The Deathmatch score
+// and time limits of the profile must not end the level first. This is a port choice: the retail limits
+// for these game types are not decoded.
+static void DisableLimitsForDiscArena(ServerMissionSettings& sms)
+{
+	const GameType eGameType = g_pGameServerShell->GetGameType();
+	if (eGameType != eGameTypeDiscArena && eGameType != eGameTypeDiscTournament)
+		return;
+	sms.m_nScoreLimit = 0;
+	sms.m_nTimeLimit = 0;
+}
+
 bool CDeathMatchMissionMgr::StartGame(ILTMessage_Read& msg )
 {
 
@@ -182,6 +194,7 @@ bool CDeathMatchMissionMgr::StartGame(ILTMessage_Read& msg )
 	sms.m_nRounds = sgo.GetDeathmatch().m_nRounds;
 	sms.m_nFragScore = sgo.GetDeathmatch().m_nFragScore;
 	sms.m_nTagScore = sgo.GetDeathmatch().m_nTagScore;
+	DisableLimitsForDiscArena(sms);
 
 	SetServerSettings(sms);
 
@@ -257,6 +270,7 @@ bool CDeathMatchMissionMgr::HandleMultiplayerOptions( HCLIENT hSender, ILTMessag
 	sms.m_nRounds = sgo.GetDeathmatch().m_nRounds;
 	sms.m_nFragScore = sgo.GetDeathmatch().m_nFragScore;
 	sms.m_nTagScore = sgo.GetDeathmatch().m_nTagScore;
+	DisableLimitsForDiscArena(sms);
 
 	SetServerSettings(sms);
 
