@@ -7,6 +7,7 @@
 #include "CharacterMgr.h"
 #include "LightCyclePowerup.h"
 #include "LightCycleSinglePlayerMissionMgr.h"
+#include "LightCycleMPRules.h"
 #include <stdlib.h>
 #include <float.h>
 #include <climits>
@@ -203,7 +204,7 @@ bool CLightCycleMgr::AddCyclist(HOBJECT hObj, ILightCycleRider* pRider, uint8 nC
 	}
 
 	// Retail (OBJECT.LTO 0x100507f2): a new AI rider speaks at once.
-	if (hObj != GetPlayerCyclist())
+	if (!IsPlayer(hObj))
 	{
 		m_Dialog.PlayNext();
 		RequestDialog(hObj, kLCDialog_AIStart);
@@ -313,7 +314,7 @@ void CLightCycleMgr::AddCorner(HOBJECT hObj, const LTVector& vPoint)
 				g_pLTServer->CPrint("LTCYCLE %s hits the trail of %s at its corner", ObjName(hObj).szName,
 					m_hLastHitOwner ? ObjName(m_hLastHitOwner).szName : "?");
 			}
-			Crash(hObj, vHit);
+			Crash(hObj, vHit, m_hLastHitOwner);
 			return;
 		}
 	}
@@ -332,7 +333,7 @@ void CLightCycleMgr::AddCorner(HOBJECT hObj, const LTVector& vPoint)
 	SendPoint(LCI_TRAIL_CORNER, pCyclist, vPoint);
 }
 
-void CLightCycleMgr::Crash(HOBJECT hObj, const LTVector& vPoint)
+void CLightCycleMgr::Crash(HOBJECT hObj, const LTVector& vPoint, HOBJECT hKiller)
 {
 	Cyclist* pCyclist = FindCyclist(hObj);
 	if (!pCyclist || pCyclist->bCrashed) return;
@@ -354,7 +355,7 @@ void CLightCycleMgr::Crash(HOBJECT hObj, const LTVector& vPoint)
 
 	// Retail 0x10050bd6: an AI rider says a crash line. After a player crash a rider near him speaks at once.
 	// Then retail triggers the level objects OnAICrash or OnPlayerCrash (the player one in single player only).
-	if (hObj != GetPlayerCyclist())
+	if (!IsPlayer(hObj))
 	{
 		RequestDialog(hObj, kLCDialog_AICrash);
 		SendTriggerMsgToObjects(LTNULL, "OnAICrash", "TRIGGER");
@@ -377,6 +378,30 @@ void CLightCycleMgr::Crash(HOBJECT hObj, const LTVector& vPoint)
 	{
 		pCyclist->pRider->OnLightCycleCrash(vPoint);
 	}
+
+	// Retail 0x10051c90 gives the victim and the killer of a player crash to the rules of game type 7.
+	if (CLightCycleMPRules::Instance() && IsPlayer(hObj))
+	{
+		CPlayerObj* pVictim = dynamic_cast<CPlayerObj*>(g_pLTServer->HandleToObject(hObj));
+		CPlayerObj* pKiller = (hKiller && IsPlayer(hKiller)) ? dynamic_cast<CPlayerObj*>(g_pLTServer->HandleToObject(hKiller)) : NULL;
+		CLightCycleMPRules::Instance()->OnCycleCrash(pVictim, pKiller);
+	}
+}
+
+HOBJECT CLightCycleMgr::FindCrashOwner(const Cyclist* pCyclist, const LTVector& vPoint) const
+{
+	if (!pCyclist) return LTNULL;
+	LTVector vDir = vPoint - pCyclist->vLastPoint;
+	vDir.y = 0.0f;
+	float fLen = vDir.Mag();
+	if (fLen < 0.01f) return LTNULL;
+	vDir /= fLen;
+	// The client and the server copies of a trail can differ by the network delay.
+	const float kCrashMargin = 32.0f;
+	LTVector vTo = vPoint + vDir * (pCyclist->fWidth + kCrashMargin);
+	LTVector vHit;
+	if (!TestMove(pCyclist->hObject, pCyclist->vLastPoint, vTo, &vHit, (int)pCyclist->fWidth)) return LTNULL;
+	return m_hLastHitOwner;
 }
 
 bool CLightCycleMgr::TestMove(HOBJECT hObj, const LTVector& vFrom, const LTVector& vTo, LTVector* pvHit, int nHalfWidth) const
@@ -548,7 +573,7 @@ bool CLightCycleMgr::TestBodies(Cyclist* pMover, const LTVector& vFrom, const LT
 		if (bOtherCrashes)
 		{
 			if (IsInvulnerable(pOther)) { if (m_bDebug) g_pLTServer->CPrint("LTCYCLE test hook: %s does not crash", ObjName(pOther->hObject).szName); }
-			else Crash(pOther->hObject, vPos);
+			else Crash(pOther->hObject, vPos, pMover->hObject);
 		}
 		if (bMoverCrashes)
 		{
@@ -558,7 +583,7 @@ bool CLightCycleMgr::TestBodies(Cyclist* pMover, const LTVector& vFrom, const LT
 				return false;
 			}
 			m_hLastHitOwner = pOther->hObject;
-			Crash(pMover->hObject, vTo);
+			Crash(pMover->hObject, vTo, pOther->hObject);
 			return true;
 		}
 	}
@@ -690,7 +715,7 @@ void CLightCycleMgr::Update()
 							g_pLTServer->CPrint("LTCYCLE %s hits the trail of %s", ObjName(pCyclist->hObject).szName,
 								m_hLastHitOwner ? ObjName(m_hLastHitOwner).szName : "?");
 						}
-						Crash(pCyclist->hObject, vHit);
+						Crash(pCyclist->hObject, vHit, m_hLastHitOwner);
 						i++;
 						continue;
 					}
@@ -860,7 +885,10 @@ void CLightCycleMgr::HandleClientMessage(HCLIENT hSender, ILTMessage_Read* pMsg)
 			break;
 
 		case LCI_CRASH:
-			Crash(hPlayer, pMsg->ReadLTVector());
+		{
+			LTVector vPoint = pMsg->ReadLTVector();
+			Crash(hPlayer, vPoint, FindCrashOwner(pCyclist, vPoint));
+		}
 			break;
 
 		case LCI_POWERUP_USE:
@@ -1069,7 +1097,7 @@ void CLightCycleMgr::UpdateMissiles(float fFrameTime)
 				g_pLTServer->CPrint("LTCYCLE missile %d hits the cycle of %s", (int)missile.nId, ObjName(pVictim->hObject).szName);
 			}
 			EndMissile(i, vHit);
-			Crash(pVictim->hObject, vHit);
+			Crash(pVictim->hObject, vHit, missile.hOwner);
 			continue;
 		}
 
