@@ -15,6 +15,7 @@
 // and rounds won. The NOLF2 board of CHUDScores reads column keys that the retail layout does not have.
 // In game type 7, the board has the five columns of the retail light cycle board (CSHELL 0x10038150).
 // In game type 8, the board has the team lines of the retail Team Derez board (CSHELL 0x1003de10).
+// In game types 5 and 6, the board has the team and status columns of retail CHUDDiscScores (CSHELL 0x1002a050).
 class CHUDDerezScores : public CHUDScores
 {
 public:
@@ -27,10 +28,12 @@ public:
 	void	UpdateLayout();
 	void	Show(bool bDraw, bool bScreen = false);
 
-	enum { kMaxColumns = 6 };
+	enum { kMaxColumns = 7 };
 	// Retail CHUDTeamDeathmatchScores has 22 rows (0x1003f1ff).
 	enum { kMaxRows = 22 };
-	enum Mode { kModeDerez, kModeLightCycles, kModeTeamDerez };
+	enum Mode { kModeDerez, kModeLightCycles, kModeTeamDerez, kModeDiscArena };
+	// Retail CHUDDiscScores Init 0x10029d53..0x10029d91: the status icons of a Disc Arena player.
+	enum Status { kStatusPlaying, kStatusWaitMatch, kStatusWaitTournament, kNumStatus, kStatusNone = kNumStatus };
 
 	// The text of the board, one line for each row, for the test bot.
 	std::string	GetText();
@@ -40,6 +43,9 @@ private:
 	void	PlaceControls();
 	void	BuildColumns(Mode eMode);
 	int		FillTeamRows();
+	int		FillDiscRows();
+	void	PlaceStatusIcon(int nRow, Status eStatus);
+	void	PlaceKey();
 
 	CLTGUIFrame			m_Background;
 	CLTGUIFrame			m_Border;
@@ -54,6 +60,12 @@ private:
 	uint32				m_nLocalTextColor;
 	bool				m_bDerezInited;
 	int					m_nRowsShown;
+	HTEXTURE			m_hStatus[kNumStatus];
+	LT_POLYFT4			m_StatusIcon[kMaxRows];
+	Status				m_eRowStatus[kMaxRows];
+	LT_POLYFT4			m_KeyIcon[kNumStatus];
+	CLTGUITextCtrl		m_KeyText[kNumStatus];
+	std::string			m_sKeyText[kNumStatus];
 };
 
 #endif
