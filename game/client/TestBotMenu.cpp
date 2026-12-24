@@ -13,6 +13,7 @@
 #include "ltguicyclectrl.h"
 #include "ltguilistctrl.h"
 #include "ltguieditctrl.h"
+#include "ltguislider.h"
 #include "VKDefs.h"
 #include <ctype.h>
 #include <stdio.h>
@@ -47,7 +48,7 @@ namespace
 		return sOut;
 	}
 
-	std::string PolyText(CUIFormattedPolyString* pString)
+	std::string PolyText(CUIPolyString* pString)
 	{
 		return (pString && pString->GetText()) ? pString->GetText() : "";
 	}
@@ -70,7 +71,13 @@ namespace
 			return sText;
 		}
 		if (CLTGUICycleCtrl* pCycle = dynamic_cast<CLTGUICycleCtrl*>(pCtrl))
-			return pCycle->GetNumStrings() ? PolyText(pCycle->GetString(pCycle->GetSelIndex())) : "";
+		{
+			std::string sValue = pCycle->GetNumStrings() ? PolyText(pCycle->GetString(pCycle->GetSelIndex())) : "";
+			std::string sLabel = PolyText(pCycle->GetHeaderString());
+			return sLabel.empty() ? sValue : sLabel + " | " + sValue;
+		}
+		if (CLTGUISlider* pSlider = dynamic_cast<CLTGUISlider*>(pCtrl))
+			return PolyText(pSlider->GetHeaderString()) + " | " + std::to_string(pSlider->GetSliderPos());
 		if (CLTGUIEditCtrl* pEdit = dynamic_cast<CLTGUIEditCtrl*>(pCtrl))
 			return pEdit->GetText() ? pEdit->GetText() : "";
 		return "";
