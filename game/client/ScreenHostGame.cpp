@@ -49,7 +49,7 @@ namespace
 
 	// The retail controls of the Disc Arena, Disc Tournament, Derez and Team Derez pages (CScreenHostGame::Build;
 	// Derez CSHELL 0x10063440..0x10063a30, Team Derez from 0x10063a37),
-	// the retail keys of the configuration sections and the retail defaults.
+	// the retail keys of the configuration sections and the retail defaults (Derez and Team Derez: CSHELL 0x100dee0f..0x100def99).
 	const HostOption kOptions[CScreenHostGame::kNumGroups][CScreenHostGame::kMaxOptions] =
 	{
 		{
@@ -83,27 +83,29 @@ namespace
 			{ 0 },
 		},
 		{
-			{ 3707, false, 1, 16,   "MaxPlayers",   8, 1 },
+			{ 3707, false, 1, 16,   "MaxPlayers",   16, 1 },
 			{ 3989, true,  0, 1,    "AllowAutoAim", 1, 1 },
-			{ 3711, false, 1, 100,  "WinLimit",     25, 1 },
-			{ 3964, false, 0, 120,  "TimeLimit",    10, 1 },
+			{ 3711, false, 1, 100,  "WinLimit",     10, 1 },
+			{ 3964, false, 0, 120,  "TimeLimit",    5, 1 },
 			{ 3966, false, 1, 20,   "GamesPerMap",  1, 1 },
 			{ 3968, false, 0, 120,  "PreGameDelay", 0, 5 },
 			{ 9908, false, 0, 1000, "MaxPing",      0, 50 },
 			{ 3970, false, 0, 100,  "AirControl",   50, 5 },
-			{ 3705, false, 100, 150, "RunSpeed",    100, 5 },
+			{ 3705, false, 100, 150, "RunSpeed",    120, 5 },
 			{ 0 },
 		},
 		{
-			{ 3707, false, 1, 16,   "MaxPlayers",   8, 1 },
+			{ 3707, false, 1, 16,   "MaxPlayers",   16, 1 },
+			{ 3926, false, 1, 8,    "MaxTeamSize",  8, 1 },
+			{ 3928, true,  0, 1,    "FriendlyFire", 0, 1 },
 			{ 3989, true,  0, 1,    "AllowAutoAim", 1, 1 },
-			{ 3711, false, 1, 100,  "WinLimit",     25, 1 },
-			{ 3964, false, 0, 120,  "TimeLimit",    10, 1 },
+			{ 3711, false, 1, 100,  "WinLimit",     10, 1 },
+			{ 3964, false, 0, 120,  "TimeLimit",    5, 1 },
 			{ 3966, false, 1, 20,   "GamesPerMap",  1, 1 },
 			{ 3968, false, 0, 120,  "PreGameDelay", 0, 5 },
 			{ 9908, false, 0, 1000, "MaxPing",      0, 50 },
 			{ 3970, false, 0, 100,  "AirControl",   50, 5 },
-			{ 3705, false, 100, 150, "RunSpeed",    100, 5 },
+			{ 3705, false, 100, 150, "RunSpeed",    120, 5 },
 			{ 0 },
 		},
 	};
