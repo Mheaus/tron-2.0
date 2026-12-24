@@ -29,6 +29,7 @@ public:
 
 	// The text of the board, one line for each row, for the test bot.
 	std::string	GetText();
+	bool		IsShown() const { return m_nDraw > 0; }
 
 private:
 	void	PlaceControls();

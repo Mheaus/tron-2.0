@@ -295,9 +295,11 @@ CTestBot::Status CTestBot::UpdateMenuCommand(Command& cmd, std::string& sResult)
 
 	if (v == "board")
 	{
-		// board [on|off]: show or hide the score board as the score key does, then its text.
-		if (!a.empty() && (LowerText(a[0]) == "on" || LowerText(a[0]) == "off"))
-			g_pScores->Show(LowerText(a[0]) == "on");
+		// board [on|off]: press or release the score key (COMMAND_ID_MISSION), then return the text of the board.
+		if (!a.empty() && LowerText(a[0]) == "on")
+			g_pInterfaceMgr->OnCommandOn(COMMAND_ID_MISSION);
+		else if (!a.empty() && LowerText(a[0]) == "off")
+			g_pInterfaceMgr->OnCommandOff(COMMAND_ID_MISSION);
 		CTronHUDMgr* pHUD = dynamic_cast<CTronHUDMgr*>(g_pHUDMgr);
 		if (!pHUD)
 		{
@@ -305,7 +307,7 @@ CTestBot::Status CTestBot::UpdateMenuCommand(Command& cmd, std::string& sResult)
 			return kFail;
 		}
 		pHUD->GetDerezScores()->Update();
-		sResult = pHUD->GetDerezScores()->GetText();
+		sResult = std::string(pHUD->GetDerezScores()->IsShown() ? "shown: " : "hidden: ") + pHUD->GetDerezScores()->GetText();
 		return kOk;
 	}
 
