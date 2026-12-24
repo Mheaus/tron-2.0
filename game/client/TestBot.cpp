@@ -3306,6 +3306,14 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		g_pLTClient->RunConsoleString(cmd.sRest.c_str());
 		return kOk;
 	}
+	if (v == "scores")
+	{
+		// scores on|off: the multiplayer scoreboard, as the key of COMMAND_ID_MISSION shows it.
+		const bool bShow = a.empty() || Lower(a[0]) != "off";
+		g_pScores->Show(bShow);
+		sResult = bShow ? "scores shown" : "scores hidden";
+		return kOk;
+	}
 	if (v == "timescale")
 	{
 		// Sandbox: the TimeScale console variable, which the client and the server read (at most 16).
@@ -4442,6 +4450,12 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			if (pDiscAmmo && pDiscAmmo != pAmmo)
 				sResult += Format(", DiscEnergy count %u", g_pPlayerStats->GetAmmoCount((uint8)pDiscAmmo->nId));
 			sResult += Format(", energy %u", g_pPlayerStats->GetEnergy());
+			if (pCurrent && pCurrent->GetHandle())
+			{
+				uint32 dwFlags = 0;
+				g_pCommonLT->GetObjectFlags(pCurrent->GetHandle(), OFT_Flags, dwFlags);
+				sResult += (dwFlags & FLAG_VISIBLE) ? ", model visible" : ", model hidden";
+			}
 			CWeaponChooser* pChooser = g_pInterfaceMgr->GetWeaponChooser();
 			if (pChooser && pChooser->IsOpen())
 				sResult += " chooser " + WeaponName(pChooser->GetCurrentSelection());

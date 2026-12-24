@@ -252,6 +252,7 @@ Objects are level object names (`DS1.End`, `Byte`), or `<x> <y> <z>`.
 | `scan <x0> <z0> <x1> <z1> <step> [top]`, `string <id>` | Debug: a map of floor heights in the log; the text of a string id. |
 | `console <command>`, `cmd <level command>`, `asplayer <level command>`, `setpos <x> <y> <z>` | Escapes that skip the rules of play. Do not use them in a proof. In multiplayer, `setpos` moves the player of the client that sends it. |
 | `spawn`, `give`, `god`, `health`, `energy`, `remove`, `reset`, `timescale` | Sandbox test commands, also escapes: see `docs/sandbox.md`. |
+| `scores on`, `scores off` | Shows or hides the multiplayer scoreboard, as its key does. |
 
 ### Perception map and replanning
 
