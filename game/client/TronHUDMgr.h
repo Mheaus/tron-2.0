@@ -29,6 +29,8 @@
 #include "HUDBuildNoteCount.h"
 #include "HUDHealthEnergy.h"
 #include "HUDDerezScores.h"
+#include "HUDDiscMatches.h"
+#include "HUDSingleString.h"
 #include "HUDArmor.h"
 #include "HUDEnergyTransfer.h"
 #include "HUDProgress.h"
@@ -76,6 +78,8 @@ public:
 	const CHUDBuildNoteCount*	GetBuildNoteCount() const { return &m_BuildNoteCount; }
 	CHUDProcedurals*	GetProcedurals() { return &m_Procedurals; }
 	CHUDDerezScores*	GetDerezScores() { return &m_DerezScores; }
+	CHUDDiscMatches*	GetDiscMatches() { return &m_DiscMatches; }
+	CHUDSingleString*	GetSingleString() { return &m_SingleString; }
 	CHUDArmor*	GetArmor() { return &m_Armor; }
 
 protected:
@@ -106,6 +110,8 @@ protected:
 	CHUDProcedurals		m_Procedurals;
 	CHUDSubChooser		m_SubChooser;
 	CHUDDerezScores		m_DerezScores;
+	CHUDDiscMatches		m_DiscMatches;
+	CHUDSingleString	m_SingleString;
 	CHUDCamFX			m_CamFX;
 	CHUDProfiler		m_Profiler;
 	CHUDAnnouncementMsgQueue	m_AnnouncementMsgs;
