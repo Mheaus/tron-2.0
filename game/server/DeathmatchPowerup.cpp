@@ -4,6 +4,7 @@
 #include "CommandMgr.h"
 #include "ServerUtilities.h"
 #include "ParsedMsg.h"
+#include "DeathmatchPowerupShared.h"
 
 LINKFROM_MODULE( DeathmatchPowerup );
 
@@ -20,7 +21,7 @@ CMDMGR_END_REGISTER_CLASS(DeathmatchPowerup, GameBase)
 
 // Retail constructor 0x10019320: the power-up is available (+0x48) and RespawnTime (+0x50) is -1.
 DeathmatchPowerup::DeathmatchPowerup()
-	: m_fRespawnTime(-1.0f), m_bAllowInCustom(true), m_bAvailable(true)
+	: m_nType(-1), m_fRespawnTime(-1.0f), m_bAllowInCustom(true), m_bAvailable(true)
 {
 }
 
@@ -68,6 +69,7 @@ void DeathmatchPowerup::ReadProps()
 	GenericProp gp;
 	if (g_pLTServer->GetPropGeneric("Type", &gp) == LT_OK)
 		m_sType = gp.m_String;
+	m_nType = DMPowerup::TypeFromName(m_sType.c_str());
 	if (g_pLTServer->GetPropGeneric("PickupCommand", &gp) == LT_OK)
 		m_sPickupCommand = gp.m_String;
 	if (g_pLTServer->GetPropGeneric("RespawnTime", &gp) == LT_OK)
@@ -83,8 +85,8 @@ void DeathmatchPowerup::ReadProps()
 
 void DeathmatchPowerup::InitialUpdate()
 {
-	if (m_sType.empty())
-		g_pLTServer->CPrint("DeathmatchPowerup %s: no Type. The effects have no name.", GetObjectName(m_hObject));
+	if (m_nType < 0)
+		g_pLTServer->CPrint("DeathmatchPowerup %s: unknown Type \"%s\". The power-up has no effect on the player.", GetObjectName(m_hObject), m_sType.c_str());
 	SetNextUpdate(UPDATE_NEVER);
 	SetAvailable(true);
 }
@@ -151,8 +153,8 @@ void DeathmatchPowerup::CreateTouchFX()
 		g_pLTServer->CPrint("DeathmatchPowerup %s: cannot create the %s effect.", GetObjectName(m_hObject), FXName("_touch").c_str());
 }
 
-// Retail ObjectTouch (0x10019890): only a CTronPlayerObj takes the power-up. Retail then sends
-// message 0x3ee with the type index to the player (handler 0x10069860); the port does not have that effect yet.
+// Retail ObjectTouch (0x10019890): only a CTronPlayerObj takes the power-up. Retail sends the object
+// message 0x3ee with the type index to the player (handler 0x10069860). The port calls the handler directly.
 void DeathmatchPowerup::OnTouch(HOBJECT hToucher)
 {
 	if (!m_bAvailable || !hToucher)
@@ -163,9 +165,7 @@ void DeathmatchPowerup::OnTouch(HOBJECT hToucher)
 	if (!pPlayer || pPlayer->IsDead())
 		return;
 
-	std::string sName = GetObjectName(m_hObject);
-	g_pLTServer->CPrint("DeathmatchPowerup %s: %s takes %s. The player effect of the power-up is not ported.",
-		sName.c_str(), GetObjectName(hToucher), m_sType.c_str());
+	pPlayer->TakeDeathmatchPowerup(m_nType);
 
 	CreateTouchFX();
 

@@ -101,6 +101,10 @@ class CTronPlayerObj : public CPlayerObj
 		void	RecallArenaDiscs() { DestroyProjectiles(); }
 		void	RemoveArenaWeapons();
 
+		// Deathmatch power-ups (retail 0x10069860, player +0x383c).
+		bool	TakeDeathmatchPowerup(int nType);
+		void	ClearDeathmatchPowerups();
+
 		virtual float	GetFootstepStimulusScale() const;
 		const CUtilitySubroutineState&	GetUtilitySubroutines() const { return m_UtilitySubroutines; }
 
@@ -170,6 +174,7 @@ class CTronPlayerObj : public CPlayerObj
 		// Member vars
 		uint8	m_byOldPSets;
 		uint8	m_nArmorPercentage;
+		uint32	m_nDeathmatchPowerups;
 		uint8	m_iPerformanceRatings[NUM_RATINGS];
 		uint8	m_iPerformanceRatingMax[NUM_RATINGS];
 		uint16	m_nBuildPoints;

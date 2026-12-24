@@ -9,6 +9,7 @@
 #include "StdAfx.h"
 #include "TeamDerezRules.h"
 #include "PlayerObj.h"
+#include "TronPlayerObj.h"
 #include "TeamMgr.h"
 #include "MsgIDs.h"
 
@@ -209,6 +210,8 @@ void CTeamDerezRules::ChangeTeam(CPlayerObj* pPlayer, uint32 nClientId, int nTea
 			m_aTeams[nOld].nScore = (int16)(m_aTeams[nOld].nScore - nFrags);
 		pScore->SetValues(pScore->GetScore(), 0, pScore->GetTags());
 		pScore->UpdateClients();
+		if (IsKindOf(pPlayer->m_hObject, "CTronPlayerObj"))
+			static_cast<CTronPlayerObj*>(pPlayer)->ClearDeathmatchPowerups();
 		pPlayer->Respawn();
 	}
 	SendTeamChange(nClientId, nTeam, LTNULL);

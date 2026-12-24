@@ -26,6 +26,7 @@ private:
 	std::string FXName(const char* szSuffix) const;
 
 	std::string m_sType;
+	int m_nType;
 	std::string m_sPickupCommand;
 	LTFLOAT m_fRespawnTime;
 	bool m_bAllowInCustom;
