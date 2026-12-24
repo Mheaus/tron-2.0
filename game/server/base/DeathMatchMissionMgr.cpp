@@ -166,13 +166,13 @@ bool CDeathMatchMissionMgr::FinishExitLevel( )
 //
 // --------------------------------------------------------------------------- //
 
-// The Disc Arena rules end a Disc Arena or Disc Tournament game (CDiscArenaRules). The Deathmatch score
-// and time limits of the profile must not end the level first. This is a port choice: the retail limits
-// for these game types are not decoded.
+// The Disc Arena rules end a Disc Arena or Disc Tournament game (CDiscArenaRules), and the light cycle rules end
+// a multiplayer light cycle game (CLightCycleMPRules). The Deathmatch score and time limits of the profile must
+// not end the level first. This is a port choice: the retail limits for these game types are not decoded.
 static void DisableLimitsForDiscArena(ServerMissionSettings& sms)
 {
 	const GameType eGameType = g_pGameServerShell->GetGameType();
-	if (eGameType != eGameTypeDiscArena && eGameType != eGameTypeDiscTournament)
+	if (eGameType != eGameTypeDiscArena && eGameType != eGameTypeDiscTournament && eGameType != eGameTypeMultiplayerLightcycles)
 		return;
 	sms.m_nScoreLimit = 0;
 	sms.m_nTimeLimit = 0;
