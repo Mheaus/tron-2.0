@@ -17,6 +17,7 @@ enum LightCycleMPSubId
 	kLCMP_TimeWarning = 0x25,		// S->C uint8 seconds left in the game. Client 0x10018320, CRES 3490.
 	kLCMP_LastRace = 0x26,			// S->C uint8 leading team, uint8 teams tied with it. Client 0x10018390, CRES 3476, 3477.
 	kLCMP_NearWin = 0x27,			// S->C uint8 team, uint16 points to the limit. Client 0x10018550, CRES 3472.
+	kLCMP_TeamTable = 0x50,			// S->C uint8 teams, uint8 max team size. Server 0x101335f0, client 0x10017f60.
 	kLCMP_TeamChange = 0x51,		// C->S and S->C uint32 client id, uint8 team (16: no team). Client 0x10017fb0.
 	kLCMP_PingTooHigh = 0x53,		// S->C uint16 ping, uint16 max ping. Client 0x10017da0.
 };

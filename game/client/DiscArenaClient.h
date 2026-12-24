@@ -47,6 +47,10 @@ class CDiscArenaClient
 
 		const std::vector<MatchInfo>&	GetMatches() const { return m_lstMatches; }
 		int		GetTeamOfClient(uint32 nClientId) const;
+		std::string	GetTeamName(int nTeam) const;
+		uint8	GetNumTeams() const { return m_nNumTeams; }
+		uint8	GetMaxTeamSize() const { return m_nMaxTeamSize; }
+		uint32	GetTeamRevision() const { return m_nTeamRevision; }
 		int		GetLocalTeam() const;
 		float	GetGameEndTime() const { return m_fGameEndTime; }
 		bool	IsCombatant() const { return m_bCombatant; }
@@ -56,7 +60,6 @@ class CDiscArenaClient
 
 		CDiscArenaClient();
 
-		std::string	GetTeamName(int nTeam) const;
 		bool		IsLocalTeamIn(const MatchInfo& match) const;
 		MatchInfo*	FindMatchOfTeam(int nTeam);
 		void		ShowLine(const char* szText) const;
@@ -64,6 +67,9 @@ class CDiscArenaClient
 
 		std::vector<MatchInfo>		m_lstMatches;
 		std::map<uint32, int>		m_mapTeams;
+		uint8		m_nNumTeams;
+		uint8		m_nMaxTeamSize;
+		uint32		m_nTeamRevision;
 		float						m_fGameEndTime;
 		bool						m_bCombatant;
 		uint8						m_nAirControl;

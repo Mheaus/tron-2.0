@@ -53,6 +53,7 @@ CDiscArenaClient& CDiscArenaClient::Instance()
 
 CDiscArenaClient::CDiscArenaClient()
 {
+	m_nTeamRevision = 0;
 	Clear();
 }
 
@@ -60,6 +61,9 @@ void CDiscArenaClient::Clear()
 {
 	m_lstMatches.clear();
 	m_mapTeams.clear();
+	m_nNumTeams = 0;
+	m_nMaxTeamSize = 0;
+	m_nTeamRevision++;
 	m_fGameEndTime = -1.0f;
 	m_bCombatant = false;
 	m_nAirControl = 0;
@@ -324,9 +328,11 @@ void CDiscArenaClient::OnMessage(ILTMessage_Read* pMsg)
 			m_bCombatant = pMsg->Readbool();
 			break;
 
+		// Retail 0x10017f60.
 		case 0x50:
-			pMsg->Readuint8();
-			pMsg->Readuint8();
+			m_nNumTeams = pMsg->Readuint8();
+			m_nMaxTeamSize = pMsg->Readuint8();
+			m_nTeamRevision++;
 			break;
 
 		case 0x51:
@@ -334,6 +340,7 @@ void CDiscArenaClient::OnMessage(ILTMessage_Read* pMsg)
 			const uint32 nClientId = pMsg->Readuint32();
 			const int nTeam = pMsg->Readuint8();
 			m_mapTeams[nClientId] = nTeam;
+			m_nTeamRevision++;
 			const char* szPlayer = g_pInterfaceMgr->GetClientInfoMgr()->GetPlayerName(nClientId);
 			if (nTeam != kNoTeam)
 			{

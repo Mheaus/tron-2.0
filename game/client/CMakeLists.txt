@@ -298,6 +298,7 @@ add_library(${PROJECT_NAME} SHARED
     ScreenRatings.cpp
     ScreenSave.cpp
     ScreenServerInfo.cpp
+    ScreenTeamSelect.cpp
     ScreenSingle.cpp
     ScreenSubroutines.cpp
     Stdafx.cpp

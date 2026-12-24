@@ -132,7 +132,11 @@ uint32 CMenuSystem::OnCommand(uint32 nCommand, uintptr_t nParam1, uint32 nParam2
 		g_pInterfaceMgr->SwitchToScreen(SCREEN_ID_PLAYER);
 		break;
 	case MC_TEAM:
-		g_pInterfaceMgr->SwitchToScreen(SCREEN_ID_PLAYER_TEAM);
+		// Retail 0x101b8bd7: Disc Arena, Disc Tournament and Light Cycles open the team screen 40.
+		if (g_pGameClientShell->GetGameType() >= eGameTypeDiscArena && g_pGameClientShell->GetGameType() <= eGameTypeMultiplayerLightcycles)
+			g_pInterfaceMgr->SwitchToScreen(SCREEN_ID_TEAM_SELECT);
+		else
+			g_pInterfaceMgr->SwitchToScreen(SCREEN_ID_PLAYER_TEAM);
 		break;
 	case MC_MAIN:
 		{
