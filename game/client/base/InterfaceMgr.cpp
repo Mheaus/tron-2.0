@@ -1191,7 +1191,7 @@ void CInterfaceMgr::UpdateLoadingLevelState()
 		{
 			static bool s_bLogged = false;
 			if (!s_bLogged)
-				g_pLTClient->CPrint("InterfaceMgr: the port has no team select screen (retail CScreenTDMTeamSelect). The server picks the team.");
+				g_pLTClient->CPrint("InterfaceMgr: no NOLF2 team screen. In Team Derez the server message 200/0x35 opens the team screen 41.");
 			s_bLogged = true;
 		}
 		if (IsTeamGameType() && !g_pClientMultiplayerMgr->HasSelectedTeam() && bTeamScreen)
