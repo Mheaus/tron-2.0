@@ -33,6 +33,10 @@ class CLightCycleMPClient
 		void	OnMessage(ILTMessage_Read* pMsg);
 
 		int		GetTeamOfClient(uint32 nClientId) const;
+		std::string	GetTeamName(int nTeam) const;
+		uint8	GetNumTeams() const { return m_nNumTeams; }
+		uint8	GetMaxTeamSize() const { return m_nMaxTeamSize; }
+		uint32	GetTeamRevision() const { return m_nTeamRevision; }
 		bool	IsSpectator() const { return m_bSpectator; }
 		uint8	GetRace() const { return m_nRace; }
 
@@ -40,11 +44,13 @@ class CLightCycleMPClient
 
 		CLightCycleMPClient();
 
-		std::string	GetTeamName(int nTeam) const;
 		void		ShowLine(const char* szText) const;
 		void		ShowCentre(const char* szText) const;
 
 		std::map<uint32, int>	m_mapTeams;
+		uint8		m_nNumTeams;
+		uint8		m_nMaxTeamSize;
+		uint32		m_nTeamRevision;
 		bool		m_bSpectator;
 		uint8		m_nRace;
 };

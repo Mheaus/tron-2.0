@@ -45,12 +45,16 @@ CLightCycleMPClient& CLightCycleMPClient::Instance()
 
 CLightCycleMPClient::CLightCycleMPClient()
 {
+	m_nTeamRevision = 0;
 	Clear();
 }
 
 void CLightCycleMPClient::Clear()
 {
 	m_mapTeams.clear();
+	m_nNumTeams = 0;
+	m_nMaxTeamSize = 0;
+	m_nTeamRevision++;
 	m_bSpectator = false;
 	m_nRace = 1;
 }
@@ -203,11 +207,18 @@ void CLightCycleMPClient::OnMessage(ILTMessage_Read* pMsg)
 			break;
 		}
 
+		case kLCMP_TeamTable:
+			m_nNumTeams = pMsg->Readuint8();
+			m_nMaxTeamSize = pMsg->Readuint8();
+			m_nTeamRevision++;
+			break;
+
 		case kLCMP_TeamChange:
 		{
 			const uint32 nClientId = pMsg->Readuint32();
 			const int nTeam = pMsg->Readuint8();
 			m_mapTeams[nClientId] = nTeam;
+			m_nTeamRevision++;
 			const char* szPlayer = g_pInterfaceMgr->GetClientInfoMgr()->GetPlayerName(nClientId);
 			if (nTeam != kSpectatorTeam && szPlayer && szPlayer[0])
 			{
