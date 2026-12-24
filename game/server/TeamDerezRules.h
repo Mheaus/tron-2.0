@@ -34,6 +34,7 @@ public:
 	void	OnClientLoaded(CPlayerObj* pPlayer);
 	void	OnClientExit(HCLIENT hClient);
 	void	OnPlayerDeath(CPlayerObj* pVictim);
+	void	OnRoundEnd();
 	bool	OnMessage(HCLIENT hSender, ILTMessage_Read* pMsg);
 
 	int		GetTeamOfClient(uint32 nClientId) const;

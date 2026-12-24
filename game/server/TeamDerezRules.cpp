@@ -12,12 +12,14 @@
 #include "TronPlayerObj.h"
 #include "TeamMgr.h"
 #include "MsgIDs.h"
+#include <algorithm>
 
 namespace
 {
 	// Sub ids of message 200 in Derez and Team Derez (client CSHELL 0x10010280).
 	enum
 	{
+		kSubRoundEnd = 0x33,
 		kSubGameStart = 0x35,
 		kSubTeamTable = 0x50,
 		kSubTeamChange = 0x51,
@@ -262,4 +264,28 @@ void CTeamDerezRules::OnPlayerDeath(CPlayerObj* pVictim)
 	m_aTeams[nTeam].nScore = (int16)(m_aTeams[nTeam].nScore + nChange);
 	SendTeamUpdate(nTeam, LTNULL);
 	g_pLTServer->CPrint("TeamDerez: team %d derezzes %d.", nTeam, m_aTeams[nTeam].nScore);
+}
+
+// Retail 0x1004f4c0 (game type 8): sub 0x33 to all clients, with the teams that have derezzes, the best first.
+// Each entry is the team derezzes and the team index. The client finds the winner or the tie from the scores.
+void CTeamDerezRules::OnRoundEnd()
+{
+	std::vector<std::pair<int16, uint8> > lstTeams;
+	for (int t = 0; t < TronTeamRecord::kSpectatorTeam; t++)
+	{
+		if (m_aTeams[t].nScore > 0)
+			lstTeams.push_back(std::make_pair(m_aTeams[t].nScore, (uint8)t));
+	}
+	std::stable_sort(lstTeams.begin(), lstTeams.end(),
+		[](const std::pair<int16, uint8>& a, const std::pair<int16, uint8>& b) { return a.first > b.first; });
+	CAutoMessage cMsg;
+	WriteHeader(cMsg, kSubRoundEnd);
+	cMsg.Writeuint8((uint8)lstTeams.size());
+	for (size_t i = 0; i < lstTeams.size(); i++)
+	{
+		cMsg.Writeuint8((uint8)lstTeams[i].first);
+		cMsg.Writeuint8(lstTeams[i].second);
+	}
+	g_pLTServer->SendToClient(cMsg.Read(), LTNULL, MESSAGE_GUARANTEED);
+	g_pLTServer->CPrint("TeamDerez: the round ends, %d teams with derezzes.", (int)lstTeams.size());
 }
