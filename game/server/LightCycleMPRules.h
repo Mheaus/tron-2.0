@@ -59,7 +59,8 @@ class CLightCycleMPRules
 		bool	OnMessage(HCLIENT hSender, ILTMessage_Read* pMsg);
 
 		// The cycle of pVictim crashed. pKiller is the owner of the trail that it hit, or NULL for a wall.
-		void	OnCycleCrash(CPlayerObj* pVictim, CPlayerObj* pKiller);
+		// bBoth: the two cycles crashed into each other.
+		void	OnCycleCrash(CPlayerObj* pVictim, CPlayerObj* pKiller, bool bBoth);
 
 		// The start point that the rules chose for the next respawn of the player, or NULL.
 		GameStartPoint*	TakeStartPoint(CPlayerObj* pPlayer);
@@ -125,8 +126,8 @@ class CLightCycleMPRules
 		void		StartRace();
 		void		EndRace(int nWinnerTeam);
 		void		EndGame(uint8 nReason);
-		void		RestartGame();
 		void		ResetScores();
+		void		RestartGame();
 		void		CheckPoints(int nTeam, bool& bGameOver);
 
 		void		StartCycle(CPlayerObj* pPlayer);

@@ -317,7 +317,7 @@ void CLightCycleMPRules::RemoveRacer(int nSlot)
 	Racer& racer = m_aRacers[nSlot];
 	if (!racer.pPlayer) return;
 	if (m_eState == kState_Racing)
-		OnCycleCrash(racer.pPlayer, LTNULL);
+		OnCycleCrash(racer.pPlayer, LTNULL, false);
 	racer.pPlayer = LTNULL;
 	if (m_nNumRacers) m_nNumRacers--;
 }
@@ -518,18 +518,23 @@ void CLightCycleMPRules::EndCycle(CPlayerObj* pPlayer)
 }
 
 // Retail 0x100558e0 (victim, killer, both): the score of a crash in a race.
-void CLightCycleMPRules::OnCycleCrash(CPlayerObj* pVictim, CPlayerObj* pKiller)
+void CLightCycleMPRules::OnCycleCrash(CPlayerObj* pVictim, CPlayerObj* pKiller, bool bBoth)
 {
 	if (m_eState != kState_Racing) return;
 	int nVictim = FindRacer(pVictim);
-	if (nVictim < 0 || m_aRacers[nVictim].bDerezzed) return;
+	if (nVictim < 0 || (m_aRacers[nVictim].bDerezzed && !bBoth)) return;
 	int nKiller = FindRacer(pKiller);
 
 	m_aRacers[nVictim].bDerezzed = true;
+	// Retail 0x10055945: in a collision of two cycles, the killer is derezzed too and scores nothing.
+	if (bBoth && nKiller >= 0)
+		m_aRacers[nKiller].bDerezzed = true;
+	else if (bBoth)
+		g_pLTServer->CPrint("LightCycleMP: the other cycle of the collision with client %u is not a racer.", m_aRacers[nVictim].nClientId);
 	bool bGameOver = false;
 
 	// The owner of the trail scores the kill (+0x60), and its team too.
-	if (nKiller >= 0 && nKiller != nVictim && !m_aRacers[nKiller].bDerezzed)
+	if (!bBoth && nKiller >= 0 && nKiller != nVictim && !m_aRacers[nKiller].bDerezzed)
 	{
 		Racer& killer = m_aRacers[nKiller];
 		ClientInfo& info = GetClient(killer.nClientId);
@@ -561,7 +566,7 @@ void CLightCycleMPRules::OnCycleCrash(CPlayerObj* pVictim, CPlayerObj* pKiller)
 		UpdateScores(victim.pPlayer);
 	}
 	g_pLTServer->CPrint("LightCycleMP: client %u derezzed by %s.", m_aRacers[nVictim].nClientId,
-		nKiller < 0 ? "a wall" : (nKiller == nVictim ? "its own trail" : "a trail of another racer"));
+		bBoth ? "a collision with another cycle; both cycles derez" : (nKiller < 0 ? "a wall" : (nKiller == nVictim ? "its own trail" : "a trail of another racer")));
 
 	// The riders and the teams that still ride.
 	m_nRacersAlive = 0;

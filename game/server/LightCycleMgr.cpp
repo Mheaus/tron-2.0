@@ -333,7 +333,7 @@ void CLightCycleMgr::AddCorner(HOBJECT hObj, const LTVector& vPoint)
 	SendPoint(LCI_TRAIL_CORNER, pCyclist, vPoint);
 }
 
-void CLightCycleMgr::Crash(HOBJECT hObj, const LTVector& vPoint, HOBJECT hKiller)
+void CLightCycleMgr::Crash(HOBJECT hObj, const LTVector& vPoint, HOBJECT hKiller, bool bTellRules)
 {
 	Cyclist* pCyclist = FindCyclist(hObj);
 	if (!pCyclist || pCyclist->bCrashed) return;
@@ -380,12 +380,15 @@ void CLightCycleMgr::Crash(HOBJECT hObj, const LTVector& vPoint, HOBJECT hKiller
 	}
 
 	// Retail 0x10051c90 gives the victim and the killer of a player crash to the rules of game type 7.
-	if (CLightCycleMPRules::Instance() && IsPlayer(hObj))
-	{
-		CPlayerObj* pVictim = dynamic_cast<CPlayerObj*>(g_pLTServer->HandleToObject(hObj));
-		CPlayerObj* pKiller = (hKiller && IsPlayer(hKiller)) ? dynamic_cast<CPlayerObj*>(g_pLTServer->HandleToObject(hKiller)) : NULL;
-		CLightCycleMPRules::Instance()->OnCycleCrash(pVictim, pKiller);
-	}
+	if (bTellRules) TellRulesCrash(hObj, hKiller, false);
+}
+
+void CLightCycleMgr::TellRulesCrash(HOBJECT hVictim, HOBJECT hKiller, bool bBoth) const
+{
+	if (!CLightCycleMPRules::Instance() || !IsPlayer(hVictim)) return;
+	CPlayerObj* pVictim = dynamic_cast<CPlayerObj*>(g_pLTServer->HandleToObject(hVictim));
+	CPlayerObj* pKiller = (hKiller && IsPlayer(hKiller)) ? dynamic_cast<CPlayerObj*>(g_pLTServer->HandleToObject(hKiller)) : NULL;
+	CLightCycleMPRules::Instance()->OnCycleCrash(pVictim, pKiller, bBoth);
 }
 
 HOBJECT CLightCycleMgr::FindCrashOwner(const Cyclist* pCyclist, const LTVector& vPoint) const
@@ -570,10 +573,16 @@ bool CLightCycleMgr::TestBodies(Cyclist* pMover, const LTVector& vFrom, const LT
 			g_pLTServer->CPrint("LTCYCLE body of %s touches %s%s", ObjName(pMover->hObject).szName, ObjName(pOther->hObject).szName,
 				bHeadOn ? " head-on" : "");
 		}
+		// Retail 0x10053e13..0x10053e5c: if both cycles crash, the rules get one derez of both, with no kill points.
+		bool bOtherCrashed = false;
 		if (bOtherCrashes)
 		{
 			if (IsInvulnerable(pOther)) { if (m_bDebug) g_pLTServer->CPrint("LTCYCLE test hook: %s does not crash", ObjName(pOther->hObject).szName); }
-			else Crash(pOther->hObject, vPos, pMover->hObject);
+			else
+			{
+				Crash(pOther->hObject, vPos, pMover->hObject, !bMoverCrashes || IsInvulnerable(pMover));
+				bOtherCrashed = true;
+			}
 		}
 		if (bMoverCrashes)
 		{
@@ -583,7 +592,8 @@ bool CLightCycleMgr::TestBodies(Cyclist* pMover, const LTVector& vFrom, const LT
 				return false;
 			}
 			m_hLastHitOwner = pOther->hObject;
-			Crash(pMover->hObject, vTo, pOther->hObject);
+			Crash(pMover->hObject, vTo, pOther->hObject, !bOtherCrashed);
+			if (bOtherCrashed) TellRulesCrash(pMover->hObject, pOther->hObject, true);
 			return true;
 		}
 	}
