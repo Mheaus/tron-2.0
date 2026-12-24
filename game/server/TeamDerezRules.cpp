@@ -200,7 +200,17 @@ void CTeamDerezRules::ChangeTeam(CPlayerObj* pPlayer, uint32 nClientId, int nTea
 		return;
 	MoveClient(nClientId, nTeam);
 	if (pPlayer)
+	{
+		// Retail 0x1004f300..0x1004f358: a team change sets the derezzes of the player to 0. If the player goes to the
+		// spectators, the old team also loses the derezzes of the player.
+		CPlayerScore* pScore = pPlayer->GetPlayerScore();
+		const int32 nFrags = pScore->GetFrags();
+		if (nTeam == TronTeamRecord::kSpectatorTeam && nFrags > 0 && nOld >= 0 && nOld < TronTeamRecord::kSpectatorTeam)
+			m_aTeams[nOld].nScore = (int16)(m_aTeams[nOld].nScore - nFrags);
+		pScore->SetValues(pScore->GetScore(), 0, pScore->GetTags());
+		pScore->UpdateClients();
 		pPlayer->Respawn();
+	}
 	SendTeamChange(nClientId, nTeam, LTNULL);
 	SendTeamUpdate(nOld, LTNULL);
 	SendTeamUpdate(nTeam, LTNULL);
@@ -246,7 +256,7 @@ void CTeamDerezRules::OnPlayerDeath(CPlayerObj* pVictim)
 	}
 	if (nTeam < 0 || nTeam >= TronTeamRecord::kSpectatorTeam)
 		return;
-	m_aTeams[nTeam].nDerezzes = (int16)(m_aTeams[nTeam].nDerezzes + nChange);
+	m_aTeams[nTeam].nScore = (int16)(m_aTeams[nTeam].nScore + nChange);
 	SendTeamUpdate(nTeam, LTNULL);
-	g_pLTServer->CPrint("TeamDerez: team %d derezzes %d.", nTeam, m_aTeams[nTeam].nDerezzes);
+	g_pLTServer->CPrint("TeamDerez: team %d derezzes %d.", nTeam, m_aTeams[nTeam].nScore);
 }
