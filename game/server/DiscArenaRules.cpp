@@ -707,8 +707,9 @@ void CDiscArenaRules::UpdateMatch(Match& match)
 				g_pLTServer->CPrint("DiscArena: arena %d: the point starts (%d - %d).", match.pArena->nIndex + 1, match.nScore[0], match.nScore[1]);
 				CAutoMessage cMsg;
 				WriteHeader(cMsg, kSubPointBegin);
-				SendToTeam(cMsg.Read(), match.nTeam[0]);
-				SendToTeam(cMsg.Read(), match.nTeam[1]);
+				CLTMsgRef_Read cRead = cMsg.Read();
+				SendToTeam(cRead, match.nTeam[0], true);
+				SendToTeam(cRead, match.nTeam[1], true);
 			}
 			else if (fNow > match.fLastTick)
 			{
@@ -718,8 +719,9 @@ void CDiscArenaRules::UpdateMatch(Match& match)
 					CAutoMessage cMsg;
 					WriteHeader(cMsg, kSubPointCountdown);
 					cMsg.Writeuint16(nSeconds);
-					SendToTeam(cMsg.Read(), match.nTeam[0]);
-					SendToTeam(cMsg.Read(), match.nTeam[1]);
+					CLTMsgRef_Read cRead = cMsg.Read();
+					SendToTeam(cRead, match.nTeam[0], true);
+					SendToTeam(cRead, match.nTeam[1], true);
 				}
 				match.fLastTick = NextTick(match.fPointStart, 1.0f, match.fLastTick);
 			}
