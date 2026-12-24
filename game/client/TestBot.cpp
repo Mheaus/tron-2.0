@@ -4628,7 +4628,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 	if (v == "holdout") return UpdateHoldout(cmd, sResult);
 	if (v == "hide" || v == "peek") return UpdateHide(cmd, sResult);
 	if (v == "sweep") return UpdateSweep(cmd, sResult);
-	if (v == "items" || v == "click" || v == "key" || v == "type" || v == "servers" || v == "say" || v == "teamsay" || v == "chat" || v == "board") return UpdateMenuCommand(cmd, sResult);
+	if (v == "items" || v == "click" || v == "key" || v == "type" || v == "servers" || v == "say" || v == "teamsay" || v == "chat" || v == "board" || v == "matches") return UpdateMenuCommand(cmd, sResult);
 	if (v == "jumps") return UpdateHop(cmd, sResult);
 	if (v == "snipe") return UpdateSnipe(cmd, sResult);
 	if (v == "stalk") return UpdateStalk(cmd, sResult);

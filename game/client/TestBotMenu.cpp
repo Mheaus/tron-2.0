@@ -318,6 +318,24 @@ CTestBot::Status CTestBot::UpdateMenuCommand(Command& cmd, std::string& sResult)
 		return kOk;
 	}
 
+	if (v == "matches")
+	{
+		// matches [on|off]: hold the match list open or let the ToggleMatches key drive it, then return its text and the status line.
+		CTronHUDMgr* pHUD = dynamic_cast<CTronHUDMgr*>(g_pHUDMgr);
+		if (!pHUD)
+		{
+			sResult = "no Tron HUD";
+			return kFail;
+		}
+		if (!a.empty())
+			pHUD->GetDiscMatches()->SetForced(LowerText(a[0]) == "on");
+		pHUD->GetDiscMatches()->Update();
+		pHUD->GetSingleString()->Update();
+		sResult = std::string(pHUD->GetDiscMatches()->IsShown() ? "shown: " : "hidden: ") + pHUD->GetDiscMatches()->GetText();
+		sResult += "; status line: " + Format("%d ", pHUD->GetSingleString()->GetStringId()) + pHUD->GetSingleString()->GetText();
+		return kOk;
+	}
+
 	if (v == "chat")
 	{
 		// chat [text]: the chat lines that the HUD got; with a text, wait for a line that contains it.
