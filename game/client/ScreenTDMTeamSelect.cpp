@@ -157,7 +157,7 @@ LTBOOL CScreenTDMTeamSelect::Build()
 // Retail refresh 0x1008a030: one line with the team name, then one line for each member. Each line chooses the
 // team. Returns the next free row.
 // Retail column 1 of the team line is "%d / %d": the rounds won and the round count of the client Derez object
-// (0x1008ab56). The port has no rounds, so the column is blank. The team derezzes (+0x0c) in column 3 and the
+// (0x1008ab56). The team derezzes (+0x0c) in column 3 and the
 // member count in column 2 are port additions.
 int CScreenTDMTeamSelect::AddTeamLines(int nRow, int nTeam, int nLocalTeam)
 {
@@ -168,7 +168,9 @@ int CScreenTDMTeamSelect::AddTeamLines(int nRow, int nTeam, int nLocalTeam)
 
 	CLTGUIColumnCtrl* pRow = m_pTeamRows[nRow];
 	pRow->SetString(0, CTronClientTeams::Instance().GetTeamName(nTeam).c_str());
-	pRow->SetString(1, " ");
+	char szRounds[32];
+	snprintf(szRounds, sizeof(szRounds), "%d / %d", CTronClientTeams::Instance().GetRoundsWon(nTeam), CTronClientTeams::Instance().GetRoundsPlayed());
+	pRow->SetString(1, szRounds);
 	pRow->SetString(2, Number((int)team.lstMembers.size()).c_str());
 	pRow->SetString(3, Number(team.nScore).c_str());
 	pRow->SetString(4, " ");
