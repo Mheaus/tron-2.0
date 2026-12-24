@@ -35,9 +35,15 @@ public:
 	std::string	GetTeamName(int nTeam) const;
 	// The team names of the host (0x50 strings, client team manager +0x338 and +0x344). Empty for other teams.
 	const std::string&	GetHostTeamName(int nTeam) const;
+	int		GetRoundsWon(int nTeam) const { return (nTeam >= 0 && nTeam < TronTeamRecord::kNumTeams) ? m_aRoundsWon[nTeam] : 0; }
+	int		GetRoundsPlayed() const { return m_nRoundsPlayed; }
+	// Retail resets the round wins in 0x100a2d30, for a cause that is not decoded. The port resets them when the
+	// client leaves the server.
+	void	ResetRoundWins();
 
 private:
 	CTronClientTeams();
+	void	OnRoundEnd(ILTMessage_Read* pMsg);
 
 	TronTeamRecord	m_aTeams[TronTeamRecord::kNumTeams];
 	uint8			m_nNumTeams;
@@ -47,6 +53,8 @@ private:
 	std::string		m_sNameA;
 	std::string		m_sNameB;
 	uint32			m_nRevision;
+	int				m_aRoundsWon[TronTeamRecord::kNumTeams];
+	int				m_nRoundsPlayed;
 };
 
 #endif // __TRON_CLIENT_TEAMS_H__

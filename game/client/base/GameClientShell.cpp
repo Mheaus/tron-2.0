@@ -59,6 +59,7 @@
 #include "ScmdConsole.h"
 #include "ScmdConsoleDriver_CShell.h"
 #include "../TestBot.h"
+#include "../TronClientTeams.h"
 
 #ifndef __LINUX
 #include "mmsystem.h"
@@ -1384,6 +1385,7 @@ void CGameClientShell::OnEvent(uint32 dwEventID, uint32 dwParam)
 		case LTEVENT_DISCONNECT :
 		{
 			SetWorldNotLoaded();
+			CTronClientTeams::Instance().ResetRoundWins();
 			m_bServerPaused = false;
 			m_eSwitchingWorldsState = eSwitchingWorldsStateNone;
 

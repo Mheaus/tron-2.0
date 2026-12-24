@@ -12,11 +12,14 @@
 #include "InterfaceMgr.h"
 #include "GameClientShell.h"
 #include "ClientInfoMgr.h"
+#include "ClientUtilities.h"
+#include "HUDMgr.h"
 
 namespace
 {
 	enum
 	{
+		kSubRoundEnd = 0x33,
 		kSubGameStart = 0x35,
 		kSubTeamTable = 0x50,
 		kSubTeamChange = 0x51,
@@ -27,6 +30,9 @@ namespace
 	{
 		kStrFirstTeamName = 3350,
 		kStrOtherTeam = 3358,
+		kStrNoWinner = 3380,
+		kStrGameWinner = 3484,
+		kStrGameTie = 3485,
 	};
 }
 
@@ -39,6 +45,7 @@ CTronClientTeams& CTronClientTeams::Instance()
 CTronClientTeams::CTronClientTeams()
 {
 	Clear();
+	ResetRoundWins();
 }
 
 void CTronClientTeams::Clear()
@@ -148,6 +155,10 @@ void CTronClientTeams::OnDerezMessage(ILTMessage_Read* pMsg)
 		}
 		break;
 
+		case kSubRoundEnd:
+			OnRoundEnd(pMsg);
+			break;
+
 		// Retail 0x10010980: in game type 8 a client on team 16 opens the team screen (index 41).
 		case kSubGameStart:
 		{
@@ -176,4 +187,49 @@ const std::string& CTronClientTeams::GetHostTeamName(int nTeam) const
 	if (nTeam == m_nTeamB)
 		return m_sNameB;
 	return s_sEmpty;
+}
+
+// Retail 0x10010ae0, 0x10010cd0 and 0x10010ed0 (game type 8). The entries come the best first. The teams with the
+// score of the first entry share the round: each of them gets one round win.
+void CTronClientTeams::OnRoundEnd(ILTMessage_Read* pMsg)
+{
+	m_nRoundsPlayed++;
+	const int nEntries = pMsg->Readuint8();
+	std::vector<std::pair<int, int> > lstEntries;
+	for (int i = 0; i < nEntries; i++)
+	{
+		const int nScore = (int8)pMsg->Readuint8();
+		const int nTeam = (int8)pMsg->Readuint8();
+		lstEntries.push_back(std::make_pair(nScore, nTeam));
+	}
+	char szText[256] = "";
+	if (lstEntries.empty())
+		FormatString(kStrNoWinner, szText, sizeof(szText));
+	else
+	{
+		int nWinners = 1;
+		while (nWinners < (int)lstEntries.size() && lstEntries[nWinners].first == lstEntries[0].first)
+			nWinners++;
+		if (nWinners > 1)
+			FormatString(kStrGameTie, szText, sizeof(szText), nWinners);
+		else
+			FormatString(kStrGameWinner, szText, sizeof(szText), GetTeamName(lstEntries[0].second).c_str());
+		for (int i = 0; i < nWinners; i++)
+		{
+			const int nTeam = lstEntries[i].second;
+			if (nTeam >= 0 && nTeam < TronTeamRecord::kSpectatorTeam)
+				m_aRoundsWon[nTeam]++;
+		}
+	}
+	g_pLTClient->CPrint("ClientTeams: %s", szText);
+	if (g_pChatMsgs)
+		g_pChatMsgs->AddMessage(szText);
+	m_nRevision++;
+}
+
+void CTronClientTeams::ResetRoundWins()
+{
+	for (int i = 0; i < TronTeamRecord::kNumTeams; i++)
+		m_aRoundsWon[i] = 0;
+	m_nRoundsPlayed = 0;
 }
