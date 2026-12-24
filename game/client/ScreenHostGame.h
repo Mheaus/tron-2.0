@@ -20,8 +20,10 @@ public:
 		kGroupDiscTournament,
 		kGroupDerez,
 		kGroupTeamDerez,
+		kGroupLightCycles,
 		kNumGroups,
-		kMaxOptions = 13
+		kMaxOptions = 13,
+		kNumPowerups = 9
 	};
 
 	CScreenHostGame();
@@ -41,6 +43,11 @@ private:
 	CLTGUICtrl*			m_pControls[kNumGroups][kMaxOptions];
 	int					m_nValues[kNumGroups][kMaxOptions];
 	LTBOOL				m_bValues[kNumGroups][kMaxOptions];
+	uint8				m_nCycleValues[kNumGroups][kMaxOptions];
+	CLTGUITextCtrl*		m_pPowerupsButton;
+	CLTGUIToggle*		m_pPowerups[kNumPowerups];
+	LTBOOL				m_bPowerups[kNumPowerups];
+	bool				m_bShowPowerups;
 };
 
 #endif
