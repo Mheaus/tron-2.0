@@ -305,6 +305,7 @@ add_library(${PROJECT_NAME} SHARED
     TRONClientWeaponAllocator.cpp
     TronGameClientShell.cpp
     DiscArenaClient.cpp
+    LightCycleMPClient.cpp
     TronHUDMgr.cpp
     TronInterfaceMgr.cpp
     TronLayoutMgr.cpp
