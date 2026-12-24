@@ -163,6 +163,7 @@ class CTestBot
 			bool		bGuardDeferred;	// use: the log tells that a guard fight waits for the end of the press
 			std::string	sValue;
 			size_t		nMsgSeen;
+			uint32		nSpentRequest;	// enter: the obj request that tells if the trigger is spent
 			std::vector<float>	aClauseTimes;	// wait-for enemy: the last time that each clause was true
 			std::string	sSeen;		// ride fight: the race end candidates that the log shows already
 			std::vector<LTVector>	aVia;	// ride fight via: the waypoints still ahead
