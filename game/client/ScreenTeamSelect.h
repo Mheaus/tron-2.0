@@ -24,9 +24,6 @@ public:
 	LTBOOL	Render(HSURFACE hDestSurf);
 	void	GetHelpString(uint32 dwHelpId, uint16 nControlIndex, char* buffer, int bufLen);
 
-	// The team that a command chooses, or -1.
-	int		GetTeamOfCommand(uint32 dwCommand) const;
-
 protected:
 	uint32	OnCommand(uint32 dwCommand, uintptr_t dwParam1, uint32 dwParam2);
 
@@ -37,6 +34,7 @@ private:
 		kMaxSpectatorRows = 16,
 	};
 
+	int					GetTeamOfCommand(uint32 dwCommand) const;
 	std::string			RetailText(int nId) const;
 	uint32				LayoutColor(const char* szColor, const char* szAlpha) const;
 	CLTGUIColumnCtrl*	AddRow(uint32 dwCommand, int nHelpId, LTIntPt pos, uint8 nFontSize, uint32 nColor);
