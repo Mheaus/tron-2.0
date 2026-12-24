@@ -15,6 +15,7 @@
 #include "GameClientShell.h"
 #include "DiscArenaClient.h"
 #include "LightCycleMPClient.h"
+#include "TronClientTeams.h"
 #include "MsgIDs.h"
 #include "ltguiframe.h"
 
@@ -58,7 +59,7 @@ namespace
 
 	uint32 TeamRevision()
 	{
-		return IsLightCycles() ? CLightCycleMPClient::Instance().GetTeamRevision() : CDiscArenaClient::Instance().GetTeamRevision();
+		return (IsLightCycles() ? CLightCycleMPClient::Instance().GetTeamRevision() : CDiscArenaClient::Instance().GetTeamRevision()) + CTronClientTeams::Instance().GetRevision();
 	}
 
 	int TeamOfClient(uint32 nClientId)
@@ -229,7 +230,7 @@ void CScreenTeamSelect::Refresh()
 
 	static bool s_bLoggedStats = false;
 	if (!s_bLoggedStats)
-		g_pLTClient->CPrint("TeamSelect: the team scores come from message 122, which the port does not send. The columns show 0.");
+		g_pLTClient->CPrint("TeamSelect: column 3 comes from the player stats of message 122 (bit 1), which the port does not send. It shows 0.");
 	s_bLoggedStats = true;
 
 	for (int i = 0; i < kMaxTeamRows; i++)
@@ -242,7 +243,11 @@ void CScreenTeamSelect::Refresh()
 		char szPing[16];
 		LTSNPrintF(szPing, sizeof(szPing), "%d", aPing[i]);
 		pRow->SetString(0, TeamName(i).c_str());
-		pRow->SetString(1, "0");
+		// Retail 0x1008c6e4: Light Cycles show the points (+0x12), the other types the match wins (+0x0c).
+		const TronTeamRecord& team = CTronClientTeams::Instance().GetTeam(i);
+		char szScore[16];
+		LTSNPrintF(szScore, sizeof(szScore), "%d", IsLightCycles() ? team.nPoints : team.nScore);
+		pRow->SetString(1, szScore);
 		pRow->SetString(2, aPlayers[i].empty() ? "-" : aPlayers[i].c_str());
 		pRow->SetString(3, "0");
 		pRow->SetString(4, aPlayers[i].empty() ? "-" : szPing);
