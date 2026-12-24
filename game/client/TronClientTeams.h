@@ -33,6 +33,8 @@ public:
 	uint8	GetTeamB() const { return m_nTeamB; }
 	int		GetTeamOfClient(uint32 nClientId) const;
 	std::string	GetTeamName(int nTeam) const;
+	// The team names of the host (0x50 strings, client team manager +0x338 and +0x344). Empty for other teams.
+	const std::string&	GetHostTeamName(int nTeam) const;
 
 private:
 	CTronClientTeams();
@@ -42,6 +44,8 @@ private:
 	uint8			m_nMaxTeamSize;
 	uint8			m_nTeamA;
 	uint8			m_nTeamB;
+	std::string		m_sNameA;
+	std::string		m_sNameB;
 	uint32			m_nRevision;
 };
 
