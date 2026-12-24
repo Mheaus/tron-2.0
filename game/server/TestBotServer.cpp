@@ -257,7 +257,7 @@ namespace
 		Trigger* pTrigger = GetTrigger(hObj);
 		if (pTrigger)
 		{
-			AppendF(s, ",\"locked\":%s,\"playerTrigger\":%s", pTrigger->IsLocked() ? "true" : "false", pTrigger->IsPlayerTriggerable() ? "true" : "false");
+			AppendF(s, ",\"locked\":%s,\"playerTrigger\":%s,\"spent\":%s", pTrigger->IsLocked() ? "true" : "false", pTrigger->IsPlayerTriggerable() ? "true" : "false", pTrigger->IsSpent() ? "true" : "false");
 		}
 		static HCLASS s_hDoor = g_pLTServer->GetClass("Door");
 		if (s_hDoor && g_pLTServer->IsKindOf(g_pLTServer->GetObjectClass(hObj), s_hDoor))

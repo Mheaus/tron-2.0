@@ -2617,6 +2617,7 @@ void CTestBot::StartCommand(Command& cmd)
 	cmd.nStage = 0;
 	cmd.fStageTime = cmd.fStart;
 	cmd.nRequest = 0;
+	cmd.nSpentRequest = 0;
 	cmd.hTarget = LTNULL;
 	cmd.hPress = LTNULL;
 	cmd.sClass.clear();
@@ -3744,6 +3745,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			if (eStatus != kOk) return eStatus;
 			cmd.nStage = 1;
 			cmd.nValue = 0;
+			cmd.nSpentRequest = SendRequest("obj " + cmd.sTarget);
 		}
 		for (; cmd.nMsgSeen < m_LevelMsgs.size(); ++cmd.nMsgSeen)
 		{
@@ -3751,6 +3753,29 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			{
 				sResult = cmd.sTarget + " fired: " + m_LevelMsgs[cmd.nMsgSeen].sTargets + " " + m_LevelMsgs[cmd.nMsgSeen].sMsg;
 				return kOk;
+			}
+		}
+		// A fight or a walk before this command can touch the trigger (m01-01 s67 fires Final_INT on the stairs).
+		// The messages of that fire are older than the last action, and a spent trigger does not fire again.
+		if (cmd.nSpentRequest)
+		{
+			const Reply* pSpent = GetReply(cmd.nSpentRequest);
+			if (pSpent && pSpent->bDone)
+			{
+				cmd.nSpentRequest = 0;
+				if (pSpent->sText.find("\"spent\":true") != std::string::npos)
+				{
+					sResult = cmd.sTarget + " fired before this command: its activations are used up";
+					for (size_t i = m_LevelMsgs.size(); i-- > 0;)
+					{
+						if (IsFrom(m_LevelMsgs[i], cmd.sTarget))
+						{
+							sResult += " (" + m_LevelMsgs[i].sTargets + " " + m_LevelMsgs[i].sMsg + ")";
+							break;
+						}
+					}
+					return kOk;
+				}
 			}
 		}
 		if (cmd.nStage == 1 || cmd.nStage == 3 || cmd.nStage == 4)
@@ -5486,7 +5511,7 @@ std::string CTestBot::DownloadCostText(const Command& cmd) const
 CTestBot::Command::Command()
 	: fStart(0.0f), fTimeout(0.0f), nStage(0), fStageTime(0.0f), nRequest(0), hTarget(LTNULL), hPress(LTNULL), vTarget(0.0f, 0.0f, 0.0f),
 	  vDims(0.0f, 0.0f, 0.0f), vAim(0.0f, 0.0f, 0.0f), vStand(0.0f, 0.0f, 0.0f), nTries(0), nPresses(0), bTarget(false), bStartupWait(false), fValue(0.0f),
-	  fReal(0.0), nValue(0), nChosenSlot(-1), nChooseAgain(0), nUseHealth(-1), nUseEnergy(-1), nUseLast(0), fRiseTime(0.0f), bTransferSeen(false), bGuardDeferred(false), nMsgSeen(0),
+	  fReal(0.0), nValue(0), nChosenSlot(-1), nChooseAgain(0), nUseHealth(-1), nUseEnergy(-1), nUseLast(0), fRiseTime(0.0f), bTransferSeen(false), bGuardDeferred(false), nMsgSeen(0), nSpentRequest(0),
 	  nPose(-2), nApproach(0), fPoseBest(0.0f), fPoseBestTime(0.0f), nAimFlips(0), bAimOn(false), bLiveAim(false), nAimAgain(0),
 	  nAimStep(-1), nBitState(-1), nBitPresses(0),
 	  nPoseChecked(-1), nPoseCheckFrames(0), fPoseCheckMs(0.0), fPoseCheckMaxMs(0.0)
