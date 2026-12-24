@@ -21,6 +21,8 @@
 #include "DiscArenaClient.h"
 #include "LightCycleMPClient.h"
 #include "TronClientTeams.h"
+#include "DeathmatchPowerupShared.h"
+#include "SubroutineMgr.h"
 
 // Sample rate
 int g_nSampleRate = 44100;
@@ -128,6 +130,20 @@ void CTronGameClientShell::OnMessage(ILTMessage_Read *pMsg)
 		pMsg->Readuint8();
 		CTronClientTeams::Instance().OnTeamUpdate(pMsg);
 		return;
+	}
+	// Retail 0x100afca7: sub 0x96 of message 200 is a Deathmatch power-up in every game type.
+	if (nMessageID == MID_DISC_ARENA)
+	{
+		pMsg->Readuint8();
+		const uint8 nSub = pMsg->Readuint8();
+		if (nSub == DMPowerup::kPickupSub)
+		{
+			const uint8 nType = pMsg->Readuint8();
+			if (g_pSubroutineMgr)
+				g_pSubroutineMgr->OnDeathmatchPowerup(nType);
+			return;
+		}
+		pMsg->SeekTo(0);
 	}
 	// Retail 0x100afc80 gives message 200 to the arena manager in game types 5 and 6 only.
 	const GameType eGameType = GetGameType();
