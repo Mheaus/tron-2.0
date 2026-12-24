@@ -178,6 +178,14 @@ LTBOOL CTronInterfaceMgr::OnCommandOn(int command)
 
 		case COMMAND_ID_SUBROUTINE_MENU :
 		{
+			// Retail 0x100a654b: in multiplayer the key opens the team screen of the game type, and Derez has none.
+			if (IsMultiplayerGame())
+			{
+				const GameType eType = g_pGameClientShell->GetGameType();
+				if (m_eGameState == GS_PLAYING && eType >= eGameTypeDiscArena && eType <= eGameTypeMultiplayerLightcycles)
+					SwitchToScreen(SCREEN_ID_TEAM_SELECT);
+				break;
+			}
 			if (m_eGameState == GS_PLAYING)
 			{
 				SwitchToScreen(SCREEN_ID_SUBROUTINES);
