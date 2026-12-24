@@ -297,6 +297,44 @@ static void ReadDiscArenaOptions(CHostConfig& config, const char* sSection, bool
 		config.GetName().c_str(), (int)da.nMaxTeamSize, (int)da.nMaxPlayers, (int)da.nPointsPerMatch, (int)da.nMatchTimeLimit, (int)da.nPreGameDelay);
 }
 
+// Retail CSHELL 0x100e0383 reads these keys into the light cycle option block. The bute sections ignore the case,
+// so the retail sections Lightcycles (MaxPlayers, maps) and LightCycles (the other keys) are one section.
+static void ReadLightCycleOptions(CHostConfig& config, const char* sSection, LightCycleMPGameOptions& lc)
+{
+	lc.Clear();
+	lc.nMaxPlayers = (uint8)config.GetInt(sSection, "MaxPlayers", lc.nMaxPlayers);
+	lc.nMaxTeamSize = (uint8)config.GetInt(sSection, "MaxTeamSize", lc.nMaxTeamSize);
+	lc.nTrailLength = (uint32)config.GetInt(sSection, "TrailLength", lc.nTrailLength);
+	lc.nGameSpeed = (uint32)config.GetInt(sSection, "GameSpeed", lc.nGameSpeed);
+	lc.nAllowedCycleType = (uint32)config.GetInt(sSection, "AllowedCycleType", lc.nAllowedCycleType);
+	lc.nWaitForPlayersTime = (uint8)config.GetInt(sSection, "WaitForPlayersTime", lc.nWaitForPlayersTime);
+	lc.nTotalRaces = (uint8)config.GetInt(sSection, "TotalRaces", lc.nTotalRaces);
+	lc.nTotalPoints = (uint16)config.GetInt(sSection, "TotalPoints", lc.nTotalPoints);
+	lc.nTotalTime = (uint16)config.GetInt(sSection, "TotalTime", lc.nTotalTime);
+	lc.nMaxPing = (uint16)config.GetInt(sSection, "MaxPing", lc.nMaxPing);
+
+	// The bit order of the retail mask (CSHELL 0x100df5d8..0x100df6da), the order of LightCyclePowerupType.
+	static const char* const s_aszPowerupKeys[] =
+	{
+		"PowerupAllowShield", "PowerupAllowTurbo", "PowerupAllowTrailSpike", "PowerupAllowMissile",
+		"PowerupAllowWallExtender", "PowerupAllowTurboCurse", "PowerupAllowGrab", "PowerupAllowTrailReset",
+		"PowerupAllowForceUse",
+	};
+	lc.nPowerups = 0;
+	for (uint32 i = 0; i < sizeof(s_aszPowerupKeys) / sizeof(s_aszPowerupKeys[0]); i++)
+	{
+		if (config.GetInt(sSection, s_aszPowerupKeys[i], 1) > 0)
+			lc.nPowerups |= (1u << i);
+	}
+
+	lc.nKillPointValue = (int8)config.GetInt(sSection, "KillPointValue", lc.nKillPointValue);
+	lc.nSelfKillPointValue = (int8)config.GetInt(sSection, "SelfKillPointValue", lc.nSelfKillPointValue);
+	lc.nWinRacePointValue = (int8)config.GetInt(sSection, "WinRacePointValue", lc.nWinRacePointValue);
+	g_pLTClient->CPrint("HostConfig %s: light cycles, team size %d, max players %d, %d races, %d points, %d min, speed %u, trail %u, powerups 0x%x, points kill %d self %d win %d.",
+		config.GetName().c_str(), (int)lc.nMaxTeamSize, (int)lc.nMaxPlayers, (int)lc.nTotalRaces, (int)lc.nTotalPoints, (int)lc.nTotalTime,
+		lc.nGameSpeed, lc.nTrailLength, lc.nPowerups, (int)lc.nKillPointValue, (int)lc.nSelfKillPointValue, (int)lc.nWinRacePointValue);
+}
+
 bool SetupHostGame(const CHostConfig& config, ServerGameOptions& options)
 {
 	switch (config.m_nGameType)
@@ -321,6 +359,8 @@ bool SetupHostGame(const CHostConfig& config, ServerGameOptions& options)
 	}
 	if (options.m_eGameType == eGameTypeDiscArena || options.m_eGameType == eGameTypeDiscTournament)
 		ReadDiscArenaOptions(const_cast<CHostConfig&>(config), sSection, options.m_eGameType == eGameTypeDiscTournament, options.m_DiscArena);
+	if (options.m_eGameType == eGameTypeMultiplayerLightcycles)
+		ReadLightCycleOptions(const_cast<CHostConfig&>(config), sSection, options.m_LightCycleMP);
 	if (options.m_eGameType == eGameTypeDeathmatch || options.m_eGameType == eGameTypeTeamDeathmatch)
 	{
 		// Retail CSHELL 0x100df7b6 writes these [Deathmatch] keys. WinLimit is the derez limit (CRES 3711, 3712).
