@@ -243,7 +243,8 @@ void CHUDDerezScores::BuildColumns(Mode eMode)
 		m_nColumnWidth[c] = (uint16)(nWidth > 0 ? nWidth : pColumns[c].nWidth);
 		m_nWidth += m_nColumnWidth[c];
 		std::string sText = RetailString(pColumns[c].nStr);
-		m_DerezHeader.AddColumn(sText.c_str(), m_nColumnWidth[c], LTTRUE);
+		// Retail CSHELL 0x10038169..0x100381d8 does not clip the light cycle header, so "Races Won" can pass its 85 columns.
+		m_DerezHeader.AddColumn(sText.c_str(), m_nColumnWidth[c], bLightCycles ? LTFALSE : LTTRUE);
 		for (int i = 0; i < kMaxRows; i++)
 			m_Rows[i].AddColumn(" ", m_nColumnWidth[c], LTTRUE);
 	}
