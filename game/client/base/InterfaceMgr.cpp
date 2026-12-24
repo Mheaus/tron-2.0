@@ -1185,7 +1185,15 @@ void CInterfaceMgr::UpdateLoadingLevelState()
 		}
 
 
-		if (IsTeamGameType() && !g_pClientMultiplayerMgr->HasSelectedTeam())
+		const bool bTeamScreen = GetScreenMgr()->GetScreenFromID(SCREEN_ID_PLAYER_TEAM) != LTNULL;
+		if (IsTeamGameType() && !g_pClientMultiplayerMgr->HasSelectedTeam() && !bTeamScreen)
+		{
+			static bool s_bLogged = false;
+			if (!s_bLogged)
+				g_pLTClient->CPrint("InterfaceMgr: the port has no team select screen (retail CScreenTDMTeamSelect). The server picks the team.");
+			s_bLogged = true;
+		}
+		if (IsTeamGameType() && !g_pClientMultiplayerMgr->HasSelectedTeam() && bTeamScreen)
 		{
 			SwitchToScreen(SCREEN_ID_PLAYER_TEAM);
 		}
