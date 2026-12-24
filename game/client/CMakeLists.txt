@@ -248,6 +248,8 @@ add_library(${PROJECT_NAME} SHARED
     HUDCrosshair.cpp
     HUDEnergyTransfer.cpp
     HUDDerezScores.cpp
+    HUDDiscMatches.cpp
+    HUDSingleString.cpp
     HUDHealthEnergy.cpp
     HUDPermissions.cpp
     HUDProgress.cpp
