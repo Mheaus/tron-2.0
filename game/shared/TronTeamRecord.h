@@ -17,8 +17,8 @@ struct TronTeamRecord
 
 	uint8				nId;
 	uint8				nState;			// +0x04: 1 after a reset.
-	int16				nDerezzes;		// +0x0c: Derez kill rule 0x100defd0, DA match points.
-	int16				nWins;			// +0x0e: DA match wins (0x10132f50).
+	int16				nScore;			// +0x0c: Derez kill rule 0x100defd0, DA match wins 0x1004891d, LC race wins 0x10055d5e.
+	int16				nLosses;		// +0x0e: DA match losses 0x1004895b.
 	uint8				nMaxMembers;	// +0x10
 	uint8				nFlags;			// +0x11
 	int16				nPoints;		// +0x12: Light Cycles points (0x10132f60).
@@ -30,8 +30,8 @@ struct TronTeamRecord
 	void Reset()
 	{
 		nState = 1;
-		nDerezzes = 0;
-		nWins = 0;
+		nScore = 0;
+		nLosses = 0;
 		nPoints = 0;
 	}
 
@@ -40,8 +40,8 @@ struct TronTeamRecord
 	{
 		pMsg->Writeuint8(nId);
 		pMsg->Writeuint8(nState);
-		pMsg->Writeint16(nDerezzes);
-		pMsg->Writeint16(nWins);
+		pMsg->Writeint16(nScore);
+		pMsg->Writeint16(nLosses);
 		pMsg->Writeuint8(nMaxMembers);
 		pMsg->Writeuint8(nFlags);
 		pMsg->Writeint16(nPoints);
@@ -55,8 +55,8 @@ struct TronTeamRecord
 	{
 		nId = pMsg->Readuint8();
 		nState = pMsg->Readuint8();
-		nDerezzes = pMsg->Readint16();
-		nWins = pMsg->Readint16();
+		nScore = pMsg->Readint16();
+		nLosses = pMsg->Readint16();
 		nMaxMembers = pMsg->Readuint8();
 		nFlags = pMsg->Readuint8();
 		nPoints = pMsg->Readint16();
