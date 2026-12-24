@@ -385,6 +385,13 @@ void CLightCycleMgr::Crash(HOBJECT hObj, const LTVector& vPoint, HOBJECT hKiller
 
 void CLightCycleMgr::TellRulesCrash(HOBJECT hVictim, HOBJECT hKiller, bool bBoth) const
 {
+	// Retail 0x1005590e: in a collision of two cycles, the rules also get the derez if only the other cycle is a player.
+	if (bBoth && hKiller && !IsPlayer(hVictim) && IsPlayer(hKiller))
+	{
+		HOBJECT hPlayer = hKiller;
+		hKiller = hVictim;
+		hVictim = hPlayer;
+	}
 	if (!CLightCycleMPRules::Instance() || !IsPlayer(hVictim)) return;
 	CPlayerObj* pVictim = dynamic_cast<CPlayerObj*>(g_pLTServer->HandleToObject(hVictim));
 	CPlayerObj* pKiller = (hKiller && IsPlayer(hKiller)) ? dynamic_cast<CPlayerObj*>(g_pLTServer->HandleToObject(hKiller)) : NULL;
