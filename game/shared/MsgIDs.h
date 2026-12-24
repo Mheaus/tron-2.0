@@ -237,6 +237,9 @@ enum LoadGameType
 #define MID_OBJECTIVES_DATA						192
 #define MID_SCMD								193
 
+// Retail Disc Arena and Disc Tournament messages: a sub id byte follows (OBJECT.LTO 0x1004b980, CSHELL 0x1000da80).
+#define MID_DISC_ARENA							200
+
 #define MID_MULTIPLAYER_DATA                    202
 #define MID_MULTIPLAYER_SERVERDIR				203 // server directory message
 

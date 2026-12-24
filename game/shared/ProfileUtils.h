@@ -16,6 +16,7 @@
 #include "TeamMgr.h"
 #include <string>
 #include "LightCycleGameOptions.h"
+#include "DiscArenaGameOptions.h"
 
 class CButeMgr;
 
@@ -228,6 +229,9 @@ class ServerGameOptions
 
 		// Unsaved data: the single player light cycle game.
 		LightCycleGameOptions	m_LightCycle;
+
+		// Unsaved data: the Disc Arena or Disc Tournament game, from the server configuration.
+		DiscArenaGameOptions	m_DiscArena;
 
 		// Unsaved data: the worlds of a retail multiplayer game, from the maps of the server configuration.
 		std::vector<std::string>	m_lstMaps;

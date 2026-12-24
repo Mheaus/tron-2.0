@@ -15,8 +15,10 @@
 #include "TronVersionMgr.h"
 #include "TronMissionButeMgr.h"
 #include "LightCycleMgr.h"
+#include <memory>
 
 class Body;
+class CDiscArenaRules;
 
 class CTronGameServerShell : public CGameServerShell
 {
@@ -35,6 +37,8 @@ class CTronGameServerShell : public CGameServerShell
 
 		virtual void Update(LTFLOAT timeElapsed);
 		virtual void PreStartWorld(bool bSwitchingWorlds);
+		virtual void PostStartWorld();
+		virtual void OnClientExitWorld(HCLIENT hClient);
 
 		// Tron specific MID_ messages
 		void HandlePlayerCompile(HCLIENT hSender, ILTMessage_Read *pMsg);
@@ -47,6 +51,7 @@ class CTronGameServerShell : public CGameServerShell
 		CTronVersionMgr		m_VersionMgr; // Same as g_pVersionMgr
 		CTronMissionButeMgr	m_MissionButeMgr;	// Same as g_pMissionButeMgr
 		CLightCycleMgr m_LightCycleMgr; // Same as g_pLightCycleMgr
+		std::unique_ptr<CDiscArenaRules> m_pDiscArenaRules; // Retail shell +0x19c0c, for Disc Arena and Disc Tournament only.
 };
 
 

@@ -55,6 +55,7 @@ void ServerGameOptions::Clear( )
 	m_TeamDM.Clear();
 	m_DD.Clear();
 	m_LightCycle.Clear();
+	m_DiscArena.Clear();
 	m_lstMaps.clear();
 }
 
@@ -212,6 +213,7 @@ ServerGameOptions& ServerGameOptions::Copy( ServerGameOptions const& other )
 	m_TeamDM.Copy(other.m_TeamDM);
 	m_DD.Copy(other.m_DD);
 	m_LightCycle = other.m_LightCycle;
+	m_DiscArena = other.m_DiscArena;
 	m_lstMaps = other.m_lstMaps;
 
 	return *this;
@@ -282,6 +284,9 @@ const char*	ServerGameOptions::GetSessionName() const
 	case eGameTypeDoomsDay:
 		return m_DD.m_sSessionName.c_str();
 		break;
+	case eGameTypeDiscArena:
+	case eGameTypeDiscTournament:
+		return m_DiscArena.sSessionName.c_str();
 		
 	default: break;		
 	};
@@ -304,6 +309,10 @@ void ServerGameOptions::SetSessionName(const char*	pszName)
 		break;
 	case eGameTypeDoomsDay:
 		m_DD.m_sSessionName = pszName;
+		break;
+	case eGameTypeDiscArena:
+	case eGameTypeDiscTournament:
+		m_DiscArena.sSessionName = pszName;
 		break;
 	default: break;		
 	};
@@ -337,6 +346,10 @@ uint8 ServerGameOptions::GetMaxPlayers() const
 			return m_DD.m_nMaxPlayers;
 		}
 		break;
+
+		case eGameTypeDiscArena:
+		case eGameTypeDiscTournament:
+			return m_DiscArena.nMaxPlayers;
 		
 		default:
 		{

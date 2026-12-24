@@ -268,6 +268,35 @@ const char* GetHostGameSection(uint8 nHostGameType)
 	}
 }
 
+// Retail CSHELL 0x100dfb40 reads these keys of [DiscArena] and [DiscTournament] into the option blocks.
+// TournamentMode is not read back in retail: the tournament is always single elimination.
+static void ReadDiscArenaOptions(CHostConfig& config, const char* sSection, bool bTournament, DiscArenaGameOptions& da)
+{
+	da.Clear();
+	if (bTournament)
+		da.nPreGameDelay = 30;
+	da.nMaxPlayers = (uint8)config.GetInt(sSection, "MaxPlayers", da.nMaxPlayers);
+	da.nMaxTeamSize = (uint8)config.GetInt(sSection, "MaxTeamSize", da.nMaxTeamSize);
+	da.bFriendlyFire = config.GetInt(sSection, "FriendlyFire", da.bFriendlyFire) > 0;
+	da.bDiscsInSpectator = config.GetInt(sSection, "DiscsInSpectator", da.bDiscsInSpectator) > 0;
+	da.bAllowAutoAim = config.GetInt(sSection, "AllowAutoAim", da.bAllowAutoAim) > 0;
+	da.nPointsPerMatch = (uint8)config.GetInt(sSection, "PointsPerMatch", da.nPointsPerMatch);
+	da.nMatchTimeLimit = (uint8)config.GetInt(sSection, "MatchTimeLimit", da.nMatchTimeLimit);
+	if (bTournament)
+		da.nTeamsToStart = (uint8)config.GetInt(sSection, "TeamsToStart", da.nTeamsToStart);
+	else
+	{
+		da.nWinLimit = (uint8)config.GetInt(sSection, "WinLimit", da.nWinLimit);
+		da.nTimeLimit = (uint8)config.GetInt(sSection, "TimeLimit", da.nTimeLimit);
+	}
+	da.nGamesPerMap = (uint8)config.GetInt(sSection, "GamesPerMap", da.nGamesPerMap);
+	da.nPreGameDelay = (uint8)config.GetInt(sSection, "PreGameDelay", da.nPreGameDelay);
+	da.nMaxPing = (uint16)config.GetInt(sSection, "MaxPing", da.nMaxPing);
+	da.nAirControl = (uint8)config.GetInt(sSection, "AirControl", da.nAirControl);
+	g_pLTClient->CPrint("HostConfig %s: team size %d, max players %d, %d points per match, match time %d min, pre-game delay %d s.",
+		config.GetName().c_str(), (int)da.nMaxTeamSize, (int)da.nMaxPlayers, (int)da.nPointsPerMatch, (int)da.nMatchTimeLimit, (int)da.nPreGameDelay);
+}
+
 bool SetupHostGame(const CHostConfig& config, ServerGameOptions& options)
 {
 	switch (config.m_nGameType)
@@ -290,6 +319,8 @@ bool SetupHostGame(const CHostConfig& config, ServerGameOptions& options)
 		g_pLTClient->CPrint("HostConfig %s: [%s] has no map. The game cannot start.", config.GetName().c_str(), sSection);
 		return false;
 	}
+	if (options.m_eGameType == eGameTypeDiscArena || options.m_eGameType == eGameTypeDiscTournament)
+		ReadDiscArenaOptions(const_cast<CHostConfig&>(config), sSection, options.m_eGameType == eGameTypeDiscTournament, options.m_DiscArena);
 	if (options.m_eGameType == eGameTypeDeathmatch || options.m_eGameType == eGameTypeTeamDeathmatch)
 	{
 		// Retail CSHELL 0x100df7b6 writes these [Deathmatch] keys. WinLimit is the derez limit (CRES 3711, 3712).
