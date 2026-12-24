@@ -63,6 +63,8 @@ extern CWeaponMgr* g_pWeaponMgr;
 
 #define WEAPON_DEFAULT_FILE					"Attributes\\Weapons.txt"
 #define WEAPON_DEFAULT_MULTI_FILE			"Attributes\\mp_weapons.txt"
+// Retail OBJECT.LTO 0x100d3855: Disc Arena and Disc Tournament use mp_weapons.txt, Derez and Team Derez mpdm_weapons.txt.
+#define WEAPON_DEFAULT_DM_FILE				"Attributes\\mpdm_weapons.txt"
 
 #define WMGR_INVALID_ID						255
 

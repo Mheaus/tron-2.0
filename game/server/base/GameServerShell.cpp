@@ -326,11 +326,17 @@ LTRESULT CGameServerShell::OnServerInitialized()
 
 		case eGameTypeDiscArena:
 		case eGameTypeDiscTournament:
-		case eGameTypeDeathmatch:
-		case eGameTypeTeamDeathmatch:
 		case eGameTypeDoomsDay:
 		{
 			g_pWeaponMgr->LoadOverrideButes( WEAPON_DEFAULT_MULTI_FILE );
+			ApplyWeaponRestrictions( );
+		}
+		break;
+
+		case eGameTypeDeathmatch:
+		case eGameTypeTeamDeathmatch:
+		{
+			g_pWeaponMgr->LoadOverrideButes( WEAPON_DEFAULT_DM_FILE );
 			ApplyWeaponRestrictions( );
 		}
 		break;
@@ -2947,29 +2953,26 @@ GameStartPoint* CGameServerShell::FindStartPoint(CPlayerObj* pPlayer)
 			break;
 
 			case eGameTypeDeathmatch:
-            {
-
-				nIndex = GetRandom(0,1);
-				bool bSafe = false;
-				while (nIndex < nCount && !bSafe)
+			{
+				// Retail OBJECT.LTO 0x100d7300: shuffle the valid points (random_shuffle), then take the
+				// first point that is not occupied. If all are occupied, take the first point of the shuffle.
+				for (int i = 1; i < nCount; ++i)
+					std::swap(lstValidStartPts[i], lstValidStartPts[GetRandom(0, i)]);
+				nIndex = 0;
+				while (nIndex < nCount)
 				{
-
-					pStartPt = lstValidStartPts[ nIndex ];
 					LTVector testPos;
-					g_pLTServer->GetObjectPos(pStartPt->m_hObject, &testPos);
-					bSafe = !IsPositionOccupied(testPos,pPlayer);
-					if (!bSafe)
-					{
-						g_pLTServer->CPrint("CGameServerShell::FindStartPoint(): option %d occupied",nIndex);
-						nIndex++;
-					}
-
+					g_pLTServer->GetObjectPos(lstValidStartPts[nIndex]->m_hObject, &testPos);
+					if (!IsPositionOccupied(testPos, pPlayer))
+						break;
+					++nIndex;
 				}
-				
-				if (!bSafe)
+				if (nIndex == nCount)
+				{
+					g_pLTServer->CPrint("FindStartPoint: all %d Derez start points are occupied, so the first point of the shuffle is used.", nCount);
 					nIndex = 0;
-
-            }
+				}
+			}
 			break;
 
 			case eGameTypeTeamDeathmatch:
