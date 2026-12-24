@@ -12,6 +12,8 @@
 #include "InterfaceMgr.h"
 #include "RetailStrings.h"
 #include "GameClientShell.h"
+#include "ClientInfoMgr.h"
+#include "TronClientTeams.h"
 
 #include <algorithm>
 #include <vector>
@@ -39,8 +41,33 @@ namespace
 		{ 387, 85 },	// Ping
 	};
 	const char* const kLightCycleLayoutTag = "MultiplayerLightCycleScores";
+	// Retail CHUDTeamDeathmatchScores (vtable 0x101eb2a4), layout 0x1003f0de..0x1003f1ab. It also reads [DiscScores].
+	const Column kTeamColumns[] =
+	{
+		{ 3272, 130 },	// Team
+		{ 3263, 70 },	// Derezzes
+		{ 3715, 90 },	// Rounds Won
+		{ 386, 130 },	// Players
+		{ 3263, 70 },	// Derezzes
+		{ 387, 50 },	// Ping
+	};
 
 	bool IsLightCycleGame() { return g_pGameClientShell && g_pGameClientShell->GetGameType() == eGameTypeMultiplayerLightcycles; }
+	bool IsTeamDerezGame() { return g_pGameClientShell && g_pGameClientShell->GetGameType() == eGameTypeTeamDeathmatch; }
+
+	CHUDDerezScores::Mode CurrentMode()
+	{
+		if (IsLightCycleGame())
+			return CHUDDerezScores::kModeLightCycles;
+		return IsTeamDerezGame() ? CHUDDerezScores::kModeTeamDerez : CHUDDerezScores::kModeDerez;
+	}
+
+	std::string Number(int n)
+	{
+		char szText[16];
+		LTSNPrintF(szText, sizeof(szText), "%d", n);
+		return szText;
+	}
 
 	const int kPadding = 8;
 
@@ -78,7 +105,7 @@ CHUDDerezScores::CHUDDerezScores()
 	m_bDerezInited = false;
 	m_nRowsShown = 0;
 	m_nNumColumns = 0;
-	m_bLightCycles = false;
+	m_eMode = kModeDerez;
 }
 
 LTBOOL CHUDDerezScores::Init()
@@ -95,7 +122,7 @@ void CHUDDerezScores::Term()
 	m_Background.Destroy();
 	m_Border.Destroy();
 	m_DerezHeader.Destroy();
-	for (int i = 0; i < kMaxPlayers; i++)
+	for (int i = 0; i < kMaxRows; i++)
 		m_Rows[i].Destroy();
 	m_bDerezInited = false;
 }
@@ -111,7 +138,7 @@ void CHUDDerezScores::UpdateLayout()
 
 	if (m_bDerezInited)
 	{
-		BuildColumns(m_bLightCycles);
+		BuildColumns(m_eMode);
 		return;
 	}
 
@@ -121,14 +148,14 @@ void CHUDDerezScores::UpdateLayout()
 
 	m_DerezHeader.Create(0, 0, pFont, m_nBaseFontSize, LTNULL);
 	m_DerezHeader.SetColors(m_nRowTextColor, m_nRowTextColor, m_nRowTextColor);
-	for (int i = 0; i < kMaxPlayers; i++)
+	for (int i = 0; i < kMaxRows; i++)
 	{
 		m_Rows[i].Create(0, 0, pFont, m_nBaseFontSize, LTNULL);
 		m_Rows[i].SetColors(m_nRowTextColor, m_nRowTextColor, m_nRowTextColor);
 		m_Rows[i].Show(LTFALSE);
 	}
 	m_bDerezInited = true;
-	BuildColumns(IsLightCycleGame());
+	BuildColumns(CurrentMode());
 
 	static bool s_bLogged = false;
 	if (!s_bLogged)
@@ -136,15 +163,16 @@ void CHUDDerezScores::UpdateLayout()
 	s_bLogged = true;
 }
 
-void CHUDDerezScores::BuildColumns(bool bLightCycles)
+void CHUDDerezScores::BuildColumns(Mode eMode)
 {
-	m_bLightCycles = bLightCycles;
-	const Column* pColumns = bLightCycles ? kLightCycleColumns : kColumns;
-	m_nNumColumns = bLightCycles ? (int)ARRAY_LEN(kLightCycleColumns) : (int)ARRAY_LEN(kColumns);
+	m_eMode = eMode;
+	const bool bLightCycles = (eMode == kModeLightCycles);
+	const Column* pColumns = bLightCycles ? kLightCycleColumns : (eMode == kModeTeamDerez ? kTeamColumns : kColumns);
+	m_nNumColumns = bLightCycles ? (int)ARRAY_LEN(kLightCycleColumns) : (eMode == kModeTeamDerez ? (int)ARRAY_LEN(kTeamColumns) : (int)ARRAY_LEN(kColumns));
 	m_BasePos = g_pLayoutMgr->GetPoint(bLightCycles ? kLightCycleLayoutTag : kLayoutTag, "BasePos");
 	m_nWidth = 0;
 	m_DerezHeader.RemoveAllColumns();
-	for (int i = 0; i < kMaxPlayers; i++)
+	for (int i = 0; i < kMaxRows; i++)
 		m_Rows[i].RemoveAllColumns();
 	for (int c = 0; c < m_nNumColumns; c++)
 	{
@@ -155,7 +183,7 @@ void CHUDDerezScores::BuildColumns(bool bLightCycles)
 		m_nWidth += m_nColumnWidth[c];
 		std::string sText = RetailString(pColumns[c].nStr);
 		m_DerezHeader.AddColumn(sText.c_str(), m_nColumnWidth[c], LTTRUE);
-		for (int i = 0; i < kMaxPlayers; i++)
+		for (int i = 0; i < kMaxRows; i++)
 			m_Rows[i].AddColumn(" ", m_nColumnWidth[c], LTTRUE);
 	}
 	m_nWidth += 2 * kPadding;
@@ -184,7 +212,7 @@ void CHUDDerezScores::PlaceControls()
 	m_Border.SetBasePos(LTIntPt(pos.x - kPadding, pos.y - kPadding));
 	m_DerezHeader.SetBasePos(pos);
 	pos.y += m_nBaseFontSize + kPadding;
-	for (int i = 0; i < kMaxPlayers; i++)
+	for (int i = 0; i < kMaxRows; i++)
 	{
 		m_Rows[i].SetBasePos(pos);
 		pos.y += m_nBaseFontSize + 2;
@@ -195,8 +223,8 @@ void CHUDDerezScores::Update()
 {
 	if (m_nDraw <= 0 || !m_bDerezInited)
 		return;
-	if (IsLightCycleGame() != m_bLightCycles)
-		BuildColumns(!m_bLightCycles);
+	if (CurrentMode() != m_eMode)
+		BuildColumns(CurrentMode());
 
 	float fScale = g_pInterfaceResMgr->GetYRatio();
 	int nOffset = g_pInterfaceResMgr->Get4x3Offset();
@@ -206,13 +234,20 @@ void CHUDDerezScores::Update()
 		m_Background.ApplyPosition(fScale, nOffset);
 		m_Border.ApplyPosition(fScale, nOffset);
 		m_DerezHeader.ApplyPosition(fScale, nOffset);
-		for (int i = 0; i < kMaxPlayers; i++)
+		for (int i = 0; i < kMaxRows; i++)
 			m_Rows[i].ApplyPosition(fScale, nOffset);
 	}
 
-	std::vector<CLIENT_INFO*> aClients = SortedClients(m_bLightCycles);
-	m_nRowsShown = (int)LTMIN(aClients.size(), (size_t)kMaxPlayers);
-	for (int i = 0; i < kMaxPlayers; i++)
+	const bool bLightCycles = (m_eMode == kModeLightCycles);
+	std::vector<CLIENT_INFO*> aClients;
+	if (m_eMode == kModeTeamDerez)
+		m_nRowsShown = FillTeamRows();
+	else
+	{
+		aClients = SortedClients(bLightCycles);
+		m_nRowsShown = (int)LTMIN(aClients.size(), (size_t)kMaxPlayers);
+	}
+	for (int i = (m_eMode == kModeTeamDerez) ? m_nRowsShown : 0; i < kMaxRows; i++)
 	{
 		if (i >= m_nRowsShown)
 		{
@@ -221,7 +256,7 @@ void CHUDDerezScores::Update()
 		}
 		CLIENT_INFO* pCI = aClients[i];
 		char szText[64];
-		if (m_bLightCycles)
+		if (bLightCycles)
 		{
 			// CLightCycleMPRules::UpdateScores: the frags are the race points, the tags the races won.
 			m_Rows[i].SetString(0, pCI->sName.c_str());
@@ -248,6 +283,78 @@ void CHUDDerezScores::Update()
 	uint16 nHeight = (uint16)((m_nBaseFontSize + kPadding) + m_nRowsShown * (m_nBaseFontSize + 2) + 2 * kPadding);
 	m_Background.SetSize(m_nWidth, nHeight);
 	m_Border.SetSize(m_nWidth, nHeight);
+}
+
+// Retail CSHELL 0x1003df0a..0x1003ebe5. For each team with members, in the order of the client team manager:
+// - a spacer row before every team except the first,
+// - a team row with the team name in column 1,
+// - one row for each member, the most derezzes first. The first member row also has the host team name in
+//   quotes, the team derezzes (record +0x0c) and the rounds won of the team.
+int CHUDDerezScores::FillTeamRows()
+{
+	CTronClientTeams& teams = CTronClientTeams::Instance();
+	CClientInfoMgr* pMgr = g_pInterfaceMgr->GetClientInfoMgr();
+	// Retail 0x100f18db sorts the teams by record +0x0c.
+	int aOrder[2] = { teams.GetTeamA(), teams.GetTeamB() };
+	if (teams.GetTeam(aOrder[1]).nScore > teams.GetTeam(aOrder[0]).nScore)
+		std::swap(aOrder[0], aOrder[1]);
+
+	static bool s_bLogged = false;
+	if (!s_bLogged)
+		g_pLTClient->CPrint("DerezScores: the port does not count the rounds that each team won. The Rounds Won column of a team is empty.");
+	s_bLogged = true;
+
+	int nRow = 0;
+	int nTeamsShown = 0;
+	for (int t = 0; t < 2; t++)
+	{
+		const TronTeamRecord& team = teams.GetTeam(aOrder[t]);
+		std::vector<CLIENT_INFO*> aMembers;
+		for (size_t i = 0; i < team.lstMembers.size(); i++)
+		{
+			CLIENT_INFO* pCI = pMgr ? pMgr->GetClientByID(team.lstMembers[i]) : LTNULL;
+			if (pCI)
+				aMembers.push_back(pCI);
+		}
+		if (aMembers.empty())
+			continue;
+		std::stable_sort(aMembers.begin(), aMembers.end(), [](CLIENT_INFO* a, CLIENT_INFO* b)
+		{
+			return a->sScore.GetFrags() > b->sScore.GetFrags();
+		});
+
+		if (++nTeamsShown > 1 && nRow < kMaxRows)
+			m_Rows[nRow++].Show(LTFALSE);
+		if (nRow >= kMaxRows)
+			break;
+
+		CLTGUIColumnCtrl& teamRow = m_Rows[nRow++];
+		teamRow.SetString(0, teams.GetTeamName(aOrder[t]).c_str());
+		for (int c = 1; c < m_nNumColumns; c++)
+			teamRow.SetString((uint8)c, " ");
+		teamRow.Show(LTTRUE);
+
+		for (size_t i = 0; i < aMembers.size() && nRow < kMaxRows; i++)
+		{
+			CLTGUIColumnCtrl& row = m_Rows[nRow++];
+			if (i == 0)
+			{
+				row.SetString(0, ("\"" + teams.GetHostTeamName(aOrder[t]) + "\"").c_str());
+				row.SetString(1, Number(team.nScore).c_str());
+				row.SetString(2, " ");
+			}
+			else
+			{
+				for (int c = 0; c < 3; c++)
+					row.SetString((uint8)c, " ");
+			}
+			row.SetString(3, aMembers[i]->sName.c_str());
+			row.SetString(4, Number(aMembers[i]->sScore.GetFrags()).c_str());
+			row.SetString(5, Number(aMembers[i]->nPing).c_str());
+			row.Show(LTTRUE);
+		}
+	}
+	return nRow;
 }
 
 void CHUDDerezScores::Render()

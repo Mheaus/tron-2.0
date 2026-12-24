@@ -16,6 +16,7 @@
 	#include "TeamDeathMatchMissionMgr.h"
 	#include "TeamMgr.h"
 	#include "MissionButeMgr.h"
+	#include "TronMissionButeMgr.h"
 
 
 // ----------------------------------------------------------------------- //
@@ -146,7 +147,9 @@ bool CTeamDeathMatchMissionMgr::StartGame(ILTMessage_Read& msg )
 
 	SetServerSettings(sms);
 
-	if( !g_pMissionButeMgr->Init( MISSION_DM_FILE ))
+	// Retail OBJECT.LTO 0x100d89e6: game types 4 and 8 use the same Derez mission manager (0x100db440),
+	// so Team Derez reads the worlds of the host and their INFO.TXT default weapons.
+	if( !g_pTronMissionButeMgr->InitMultiplayer( sgo.m_lstMaps ))
 		return false;
 
 	if( !CServerMissionMgr::StartGame( msg ))

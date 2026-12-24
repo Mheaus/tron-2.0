@@ -52,6 +52,8 @@ void CTronClientTeams::Clear()
 	m_nMaxTeamSize = 0;
 	m_nTeamA = 0;
 	m_nTeamB = 1;
+	m_sNameA.clear();
+	m_sNameB.clear();
 	m_nRevision++;
 }
 
@@ -117,7 +119,9 @@ void CTronClientTeams::OnDerezMessage(ILTMessage_Read* pMsg)
 			pMsg->Readuint8();
 			char szName[64];
 			pMsg->ReadString(szName, sizeof(szName));
+			m_sNameA = szName;
 			pMsg->ReadString(szName, sizeof(szName));
+			m_sNameB = szName;
 			m_nRevision++;
 		}
 		break;
@@ -162,4 +166,14 @@ void CTronClientTeams::OnDerezMessage(ILTMessage_Read* pMsg)
 			g_pLTClient->CPrint("ClientTeams: Derez message 200 sub 0x%x is not ported.", nSub);
 			break;
 	}
+}
+
+const std::string& CTronClientTeams::GetHostTeamName(int nTeam) const
+{
+	static const std::string s_sEmpty;
+	if (nTeam == m_nTeamA)
+		return m_sNameA;
+	if (nTeam == m_nTeamB)
+		return m_sNameB;
+	return s_sEmpty;
 }
