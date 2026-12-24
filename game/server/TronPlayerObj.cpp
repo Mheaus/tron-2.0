@@ -31,6 +31,9 @@
 #include <string>
 #include <vector>
 #include "DiscArenaRules.h"
+#include "CVarTrack.h"
+
+extern CVarTrack g_vtNetFriendlyFire;
 
 BEGIN_CLASS(CTronPlayerObj)
 END_CLASS_DEFAULT_FLAGS(CTronPlayerObj, CPlayerObj, NULL, NULL, CF_HIDDEN)
@@ -1300,6 +1303,17 @@ bool CTronPlayerObj::FilterDamage( DamageStruct *pDamageStruct )
 	if ( m_ePPhysicsModel == PPM_LIGHTCYCLE )
 	{
 		return false;
+	}
+
+	// Retail CPlayerObj slot 26 (0x10072b3e): in Disc Arena, without friendly fire, a team mate does no damage.
+	// The retail filter sets an instant damage to 0 and refuses a progressive damage.
+	if ( CDiscArenaRules::Instance() && IsPlayer( pDamageStruct->hDamager ) && pDamageStruct->hDamager != m_hObject
+		&& g_vtNetFriendlyFire.GetFloat() < 1.0f
+		&& CDiscArenaRules::Instance()->AreTeamMates( this, dynamic_cast< CPlayerObj* >( g_pLTServer->HandleToObject( pDamageStruct->hDamager ))))
+	{
+		if ( pDamageStruct->fDuration > 0.0f )
+			return false;
+		pDamageStruct->fDamage = 0.0f;
 	}
 
 	RollInfectedAmmoCorruption( pDamageStruct->eType );

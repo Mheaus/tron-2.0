@@ -78,6 +78,9 @@ class CDiscArenaRules
 		GameStartPoint*	TakeStartPoint(CPlayerObj* pPlayer);
 
 		// Test bot state.
+		// Two players of one team, not the spectator team (retail CPlayerObj slot 26).
+		bool	AreTeamMates(CPlayerObj* pA, CPlayerObj* pB) const;
+
 		int		GetTeamOfClient(uint32 nClientId) const;
 		int		GetPlayerState(uint32 nClientId) const;
 		int		GetArenaOfClient(uint32 nClientId) const;
@@ -157,6 +160,7 @@ class CDiscArenaRules
 		int			CountTeamsWithPlayers() const;
 		void		ChangeTeam(uint32 nClientId, int nTeam);
 		void		RemoveFromTeam(uint32 nClientId);
+		void		LeaveTeam(HCLIENT hClient);
 		bool		CheckPing(CPlayerObj* pPlayer, uint16& nPing) const;
 
 		// Arenas.
@@ -164,8 +168,8 @@ class CDiscArenaRules
 		void		ClearArenas();
 		int			CountFreeArenas() const;
 		ArenaInfo*	AllocArena(int nTeamA, int nTeamB);
-		ArenaStartPoint* GetSpectatorStartPoint(ArenaInfo& arena);
-		ArenaStartPoint* GetTeamStartPoint(ArenaInfo& arena, int nSide);
+		ArenaStartPoint* GetSpectatorStartPoint(ArenaInfo& arena, CPlayerObj* pPlayer);
+		ArenaStartPoint* GetTeamStartPoint(ArenaInfo& arena, int nSide, CPlayerObj* pPlayer);
 		void		SendArenaCommand(ArenaInfo& arena, int nEvent);
 		void		PlaceSpectator(CPlayerObj* pPlayer, int nArena);
 		void		PlaceTeamAsSpectators(int nTeam, int nArena);

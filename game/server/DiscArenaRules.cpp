@@ -255,6 +255,14 @@ void CDiscArenaRules::SetPlayerState(uint32 nClientId, int eState)
 	GetInfo(nClientId).eState = eState;
 }
 
+bool CDiscArenaRules::AreTeamMates(CPlayerObj* pA, CPlayerObj* pB) const
+{
+	if (!pA || !pB || pA == pB)
+		return false;
+	const int nTeam = GetTeamOfClient(GetClientId(pA));
+	return nTeam >= 0 && nTeam < kSpectatorTeam && nTeam == GetTeamOfClient(GetClientId(pB));
+}
+
 int CDiscArenaRules::GetTeamOfClient(uint32 nClientId) const
 {
 	std::map<uint32, PlayerInfo>::const_iterator it = m_mapPlayers.find(nClientId);
@@ -328,7 +336,7 @@ void CDiscArenaRules::ChangeTeam(uint32 nClientId, int nTeam)
 
 	info.nPingStrikes = 0;
 	RemovePlayerFromMatches(pPlayer);
-	OnClientExit(pPlayer->GetClient());
+	LeaveTeam(pPlayer->GetClient());
 	PlaceSpectator(pPlayer, -1);
 
 	if (nTeam != kSpectatorTeam && m_aTeams[nTeam].lstClients.size() >= m_Options.nMaxTeamSize)
@@ -456,16 +464,16 @@ CDiscArenaRules::ArenaInfo* CDiscArenaRules::AllocArena(int nTeamA, int nTeamB)
 	return LTNULL;
 }
 
-ArenaStartPoint* CDiscArenaRules::GetSpectatorStartPoint(ArenaInfo& arena)
+ArenaStartPoint* CDiscArenaRules::GetSpectatorStartPoint(ArenaInfo& arena, CPlayerObj* pPlayer)
 {
-	return PickRotatingPoint(arena.lstSpectatorPoints, arena.nSpectatorIndex, LTNULL);
+	return PickRotatingPoint(arena.lstSpectatorPoints, arena.nSpectatorIndex, pPlayer);
 }
 
-ArenaStartPoint* CDiscArenaRules::GetTeamStartPoint(ArenaInfo& arena, int nSide)
+ArenaStartPoint* CDiscArenaRules::GetTeamStartPoint(ArenaInfo& arena, int nSide, CPlayerObj* pPlayer)
 {
 	if (nSide < 0 || nSide > 1)
 		return LTNULL;
-	return PickRotatingPoint(arena.lstTeamPoints[nSide], arena.nTeamIndex, LTNULL);
+	return PickRotatingPoint(arena.lstTeamPoints[nSide], arena.nTeamIndex, pPlayer);
 }
 
 // Retail 0x1004c2c0: the command runs with the Arena world object as its sender.
@@ -516,7 +524,7 @@ GameStartPoint* CDiscArenaRules::TakeStartPoint(CPlayerObj* pPlayer)
 	{
 		ArenaInfo& arena = m_aArenas[(nFirst + k) % kNumArenas];
 		if (!arena.lstSpectatorPoints.empty())
-			return GetSpectatorStartPoint(arena);
+			return GetSpectatorStartPoint(arena, pPlayer);
 	}
 	return LTNULL;
 }
@@ -533,7 +541,7 @@ void CDiscArenaRules::PlaceSpectator(CPlayerObj* pPlayer, int nArena)
 			m_lstPendingSpawns.push_back(nClientId);
 		return;
 	}
-	RespawnAt(pPlayer, GetSpectatorStartPoint(m_aArenas[nArena]));
+	RespawnAt(pPlayer, GetSpectatorStartPoint(m_aArenas[nArena], pPlayer));
 	CAutoMessage cMsg;
 	WriteHeader(cMsg, kSubCombatant);
 	cMsg.Writebool(false);
@@ -663,7 +671,7 @@ void CDiscArenaRules::StartPoint(Match& match, float fDelay)
 			WriteHeader(cMsg, kSubCombatant);
 			cMsg.Writebool(true);
 			g_pLTServer->SendToClient(cMsg.Read(), pPlayer->GetClient(), MESSAGE_GUARANTEED);
-			RespawnAt(pPlayer, GetTeamStartPoint(*match.pArena, nSide));
+			RespawnAt(pPlayer, GetTeamStartPoint(*match.pArena, nSide, pPlayer));
 			SendArenaCommand(*match.pArena, Arena::kEventPlayerSpawn);
 		}
 	}
@@ -978,6 +986,14 @@ void CDiscArenaRules::OnClientExit(HCLIENT hClient)
 {
 	if (!hClient)
 		return;
+	const uint32 nClientId = g_pLTServer->GetClientID(hClient);
+	LeaveTeam(hClient);
+	m_mapPlayers.erase(nClientId);
+	m_mapStartPoints.erase(nClientId);
+}
+
+void CDiscArenaRules::LeaveTeam(HCLIENT hClient)
+{
 	const uint32 nClientId = g_pLTServer->GetClientID(hClient);
 	const int nTeam = GetTeamOfClient(nClientId);
 	if (nTeam < 0)
@@ -1296,7 +1312,7 @@ void CDiscArenaRules::UpdateArena()
 		ArenaInfo* pArena = AllocArena(nTeamA, nTeamB);
 		if (!pArena)
 			break;
-		StartMatch(nTeamA, nTeamB, pArena, false, 0, 0, LTNULL);
+		StartMatch(nTeamA, nTeamB, pArena, false, 0, -1, LTNULL);
 	}
 	SpawnPendingPlayers();
 }
