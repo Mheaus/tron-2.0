@@ -166,9 +166,9 @@ int CScreenTDMTeamSelect::AddTeamLines(int nRow, int nTeam, int nLocalTeam)
 
 	CLTGUIColumnCtrl* pRow = m_pTeamRows[nRow];
 	pRow->SetString(0, CTronClientTeams::Instance().GetTeamName(nTeam).c_str());
-	pRow->SetString(1, Number(team.nWins).c_str());
+	pRow->SetString(1, " ");
 	pRow->SetString(2, Number((int)team.lstMembers.size()).c_str());
-	pRow->SetString(3, Number(team.nDerezzes).c_str());
+	pRow->SetString(3, Number(team.nScore).c_str());
 	pRow->SetString(4, " ");
 	pRow->SetColors(m_SelectedColor, nTeamColor, nTeamColor);
 	pRow->Show(LTTRUE);
