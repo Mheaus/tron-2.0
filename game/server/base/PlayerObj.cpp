@@ -9102,8 +9102,17 @@ bool CPlayerObj::SetupTeamModel( bool bResetModel )
 	if( !pTeam )
 		return false;
 
-	// Setup our team model.
-	m_eModelId = g_pModelButeMgr->GetTeamModel( pTeam->GetModel( ));
+	// Retail Tron has no team models: the player keeps the [MultiplayerModels] model.
+	const ModelId eTeamModel = g_pModelButeMgr->GetTeamModel( pTeam->GetModel( ));
+	if( eTeamModel == eModelIdInvalid )
+	{
+		static bool s_bLogged = false;
+		if( !s_bLogged )
+			g_pLTServer->CPrint( "SetupTeamModel: ModelButes has no team model. The player keeps its own model." );
+		s_bLogged = true;
+		return true;
+	}
+	m_eModelId = eTeamModel;
 	m_eModelSkeleton = g_pModelButeMgr->GetModelSkeleton( m_eModelId );
 
 	// Check if we should reset the model now.
