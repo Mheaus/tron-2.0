@@ -11,10 +11,11 @@ reading/writing of messages.  */
 
 #ifndef __STDARG_H__
 #include <stdarg.h>
-#include <cmath>
-#include <type_traits>
 #define __STDARG_H__
 #endif
+
+#include <cmath>
+#include <type_traits>
 
 #ifndef __ILTREFCOUNT_H__
 #include "iltrefcount.h"
