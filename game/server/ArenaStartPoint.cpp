@@ -51,9 +51,10 @@ void ArenaStartPoint::ReadArenaProps()
 	if (g_pLTServer->GetPropGeneric("Arena", &genProp) == LT_OK)
 	{
 		int nArena = atoi(genProp.m_String);
-		if (nArena < 1 || nArena > 255)
+		// Retail ReadProp 0x1007fda0 keeps 1..4 (the four arenas of the rules) and makes any other value arena 1.
+		if (nArena < 1 || nArena > 4)
 		{
-			g_pLTServer->CPrint("ArenaStartPoint %s: Arena '%s' is not a number from 1 to 255. It is arena 1.", szName, genProp.m_String);
+			g_pLTServer->CPrint("ArenaStartPoint %s: Arena '%s' is not a number from 1 to 4. It is arena 1.", szName, genProp.m_String);
 			nArena = 1;
 		}
 		m_nArena = (uint8)nArena;

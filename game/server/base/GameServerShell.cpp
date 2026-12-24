@@ -36,6 +36,7 @@
 #include "CoreDump.h"
 #include "LightCycleSinglePlayerMissionMgr.h"
 #include "ArenaStartPoint.h"
+#include "DiscArenaRules.h"
 #include "DebugLineSystem.h"
 #include "AIVolumeMgr.h"
 #include "AIInformationVolumeMgr.h"
@@ -2871,6 +2872,12 @@ void CGameServerShell::CheatDefault (CPlayerObj* pPlayer, uint32 nData)
 
 GameStartPoint* CGameServerShell::FindStartPoint(CPlayerObj* pPlayer)
 {
+	if (CDiscArenaRules::Instance())
+	{
+		if (GameStartPoint* pArenaPoint = CDiscArenaRules::Instance()->TakeStartPoint(pPlayer))
+			return pArenaPoint;
+	}
+
 	// We need at least one start point...
 
 	if( GameStartPoint::GetStartPointList().size() == 0 )
@@ -3956,8 +3963,8 @@ bool CGameServerShell::InitGameType()
 			break;
 		case eGameTypeDiscArena:
 		case eGameTypeDiscTournament:
-			// Retail uses CDiscArenaMissionMgr (vtable 0x10288a70), which the port does not have yet.
-			g_pLTServer->CPrint("InitGameType: %s has no mission manager in the port. It uses the Deathmatch rules.", GameTypeToString(m_ServerGameOptions.m_eGameType));
+			// Retail CDiscArenaMissionMgr (vtable 0x10288a70) has the same functions as CDeathMatchMissionMgr
+			// (0x10288a3c). The Disc Arena rules are in CDiscArenaRules.
 			m_pServerMissionMgr = debug_new( CDeathMatchMissionMgr );
 			break;
 		case eGameTypeMultiplayerLightcycles:

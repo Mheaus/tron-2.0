@@ -147,6 +147,8 @@ bool ClientConnectionMgr::InitMultiPlayer()
 
 		modelId = g_pModelButeMgr->GetCPModel(pProfile->m_nCPPlayerModel);
 		break;
+	case eGameTypeDiscArena:
+	case eGameTypeDiscTournament:
 	case eGameTypeDeathmatch:
 		modelId = TronMultiplayerModel(pProfile);
 		break;
@@ -217,6 +219,8 @@ bool ClientConnectionMgr::UpdateMultiPlayer()
 
 		modelId = g_pModelButeMgr->GetCPModel(pProfile->m_nCPPlayerModel);
 		break;
+	case eGameTypeDiscArena:
+	case eGameTypeDiscTournament:
 	case eGameTypeDeathmatch:
 //	case eGameTypeTeamDeathmatch:
 //	case eGameTypeDoomsDay:
@@ -399,6 +403,11 @@ bool ClientConnectionMgr::SetupServerHost( int nPort, bool bLANOnly )
 	    m_StartGameRequest.m_HostInfo.m_dwMaxConnections = pProfile->m_ServerGameOptions.GetDoomsday().m_nMaxPlayers-1;
 		LTStrCpy( m_StartGameRequest.m_HostInfo.m_sName, pProfile->m_ServerGameOptions.GetDoomsday().m_sSessionName.c_str( ),
 					sizeof(m_StartGameRequest.m_HostInfo.m_sName));
+		break;
+	case eGameTypeDiscArena:
+	case eGameTypeDiscTournament:
+		m_StartGameRequest.m_HostInfo.m_dwMaxConnections = pProfile->m_ServerGameOptions.m_DiscArena.nMaxPlayers-1;
+		LTStrCpy( m_StartGameRequest.m_HostInfo.m_sName, pProfile->m_ServerGameOptions.GetSessionName( ), sizeof(m_StartGameRequest.m_HostInfo.m_sName));
 		break;
 		default:
 			g_pLTClient->CPrint( "SetupServerHost: game type %d is not a multiplayer type: the server accepts no remote client", (int)pProfile->m_ServerGameOptions.m_eGameType );
@@ -1149,6 +1158,8 @@ bool ClientConnectionMgr::UpdateNetClientData( )
 		case eGameTypeCooperative:
 			m_NetClientData.m_ePlayerModelId = g_pModelButeMgr->GetCPModel( pProfile->m_nCPPlayerModel );
 			break;
+		case eGameTypeDiscArena:
+		case eGameTypeDiscTournament:
 		case eGameTypeDeathmatch:
 			m_NetClientData.m_ePlayerModelId = TronMultiplayerModel( pProfile );
 			break;

@@ -18,6 +18,7 @@
 
 #include "ClientMultiplayerMgr.h"
 #include "IServerDir.h"
+#include "DiscArenaClient.h"
 
 // Sample rate
 int g_nSampleRate = 44100;
@@ -117,6 +118,14 @@ void CTronGameClientShell::OnMessage(ILTMessage_Read *pMsg)
 	pMsg->SeekTo(0);
 	if (nMessageID == MID_END_GAME && CLightCycleGame::Instance().OnEndGame())
 	{
+		return;
+	}
+	// Retail 0x100afc80 gives message 200 to the arena manager in game types 5 and 6 only.
+	const GameType eGameType = GetGameType();
+	if (nMessageID == MID_DISC_ARENA && (eGameType == eGameTypeDiscArena || eGameType == eGameTypeDiscTournament))
+	{
+		pMsg->Readuint8();
+		CDiscArenaClient::Instance().OnMessage(pMsg);
 		return;
 	}
 

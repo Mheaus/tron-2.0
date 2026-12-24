@@ -303,6 +303,7 @@ add_library(${PROJECT_NAME} SHARED
     SubroutineMgr.cpp
     TRONClientWeaponAllocator.cpp
     TronGameClientShell.cpp
+    DiscArenaClient.cpp
     TronHUDMgr.cpp
     TronInterfaceMgr.cpp
     TronLayoutMgr.cpp
