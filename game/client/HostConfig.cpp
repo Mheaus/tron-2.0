@@ -335,6 +335,33 @@ static void ReadLightCycleOptions(CHostConfig& config, const char* sSection, Lig
 		lc.nGameSpeed, lc.nTrailLength, lc.nPowerups, (int)lc.nKillPointValue, (int)lc.nSelfKillPointValue, (int)lc.nWinRacePointValue);
 }
 
+// Retail CSHELL 0x100e0383 reads these [Deathmatch] keys, with the defaults of CSHELL 0x100dee0f.
+// WinLimit is the derez limit (CRES 3711, 3712).
+static void ReadDerezOptions(CHostConfig& config, const char* sSection, DMGameOptions& dm)
+{
+	dm.m_nMaxPlayers = (uint8)config.GetInt(sSection, "MaxPlayers", 16);
+	dm.m_nRunSpeed = (uint8)config.GetInt(sSection, "RunSpeed", 120);
+	dm.m_nScoreLimit = (uint8)config.GetInt(sSection, "WinLimit", 10);
+	dm.m_nTimeLimit = (uint8)config.GetInt(sSection, "TimeLimit", 5);
+	dm.m_nRounds = (uint8)config.GetInt(sSection, "GamesPerMap", 1);
+	g_pLTClient->CPrint("HostConfig %s: derez limit %d, time limit %d min, %d games per map, run speed %d.", config.GetName().c_str(),
+		(int)dm.m_nScoreLimit, (int)dm.m_nTimeLimit, (int)dm.m_nRounds, (int)dm.m_nRunSpeed);
+}
+
+// Retail CSHELL 0x100e0b56 reads these [TeamDeathmatch] keys, with the defaults of CSHELL 0x100def56.
+static void ReadTeamDerezOptions(CHostConfig& config, const char* sSection, TeamDMGameOptions& tdm)
+{
+	tdm.m_nMaxPlayers = (uint8)config.GetInt(sSection, "MaxPlayers", 16);
+	tdm.m_bFriendlyFire = config.GetInt(sSection, "FriendlyFire", 0) > 0;
+	tdm.m_nRunSpeed = (uint8)config.GetInt(sSection, "RunSpeed", 120);
+	tdm.m_nScoreLimit = (uint8)config.GetInt(sSection, "WinLimit", 10);
+	tdm.m_nTimeLimit = (uint8)config.GetInt(sSection, "TimeLimit", 5);
+	tdm.m_nRounds = (uint8)config.GetInt(sSection, "GamesPerMap", 1);
+	int nTeamSize = config.GetInt(sSection, "MaxTeamSize", 8);
+	g_pLTClient->CPrint("HostConfig %s: team derez limit %d, time limit %d min, %d games per map, run speed %d, friendly fire %d, team size %d (the server rules take no team size).",
+		config.GetName().c_str(), (int)tdm.m_nScoreLimit, (int)tdm.m_nTimeLimit, (int)tdm.m_nRounds, (int)tdm.m_nRunSpeed, (int)tdm.m_bFriendlyFire, nTeamSize);
+}
+
 bool SetupHostGame(const CHostConfig& config, ServerGameOptions& options)
 {
 	switch (config.m_nGameType)
@@ -361,19 +388,10 @@ bool SetupHostGame(const CHostConfig& config, ServerGameOptions& options)
 		ReadDiscArenaOptions(const_cast<CHostConfig&>(config), sSection, options.m_eGameType == eGameTypeDiscTournament, options.m_DiscArena);
 	if (options.m_eGameType == eGameTypeMultiplayerLightcycles)
 		ReadLightCycleOptions(const_cast<CHostConfig&>(config), sSection, options.m_LightCycleMP);
-	if (options.m_eGameType == eGameTypeDeathmatch || options.m_eGameType == eGameTypeTeamDeathmatch)
-	{
-		// Retail CSHELL 0x100df7b6 writes these [Deathmatch] keys. WinLimit is the derez limit (CRES 3711, 3712).
-		CHostConfig& editable = const_cast<CHostConfig&>(config);
-		DMGameOptions& dm = options.GetDeathmatch();
-		dm.m_nMaxPlayers = (uint8)editable.GetInt(sSection, "MaxPlayers", dm.m_nMaxPlayers);
-		dm.m_nRunSpeed = (uint8)editable.GetInt(sSection, "RunSpeed", dm.m_nRunSpeed);
-		dm.m_nScoreLimit = (uint8)editable.GetInt(sSection, "WinLimit", dm.m_nScoreLimit);
-		dm.m_nTimeLimit = (uint8)editable.GetInt(sSection, "TimeLimit", dm.m_nTimeLimit);
-		dm.m_nRounds = (uint8)editable.GetInt(sSection, "GamesPerMap", dm.m_nRounds);
-		g_pLTClient->CPrint("HostConfig %s: derez limit %d, time limit %d min, %d games per map.", config.GetName().c_str(),
-			(int)dm.m_nScoreLimit, (int)dm.m_nTimeLimit, (int)dm.m_nRounds);
-	}
+	if (options.m_eGameType == eGameTypeDeathmatch)
+		ReadDerezOptions(const_cast<CHostConfig&>(config), sSection, options.GetDeathmatch());
+	if (options.m_eGameType == eGameTypeTeamDeathmatch)
+		ReadTeamDerezOptions(const_cast<CHostConfig&>(config), sSection, options.GetTeamDeathmatch());
 	options.SetCampaignName(DEFAULT_CAMPAIGN);
 	return g_pTronMissionButeMgr->InitMultiplayer(options.m_lstMaps);
 }
