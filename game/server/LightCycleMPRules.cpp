@@ -128,8 +128,8 @@ void CLightCycleMPRules::OnLevelStart()
 		m_lstClients[i].bSpectator = false;
 	}
 	m_eState = kState_Idle;
-	m_nRace = 1;
-	m_bGameTimeStarted = false;
+	// Retail makes new player objects in a new world: their scores (+0x3194) start at zero.
+	ResetScores();
 }
 
 void CLightCycleMPRules::OnLevelEnd()
@@ -333,13 +333,20 @@ void CLightCycleMPRules::OnClientExit(HCLIENT hClient)
 			g_pLTServer->CPrint("LightCycleMP: client %u left the race.", nClientId);
 		}
 	}
+	SendState(LTNULL);
+}
+
+void CLightCycleMPRules::OnClientRemoved(HCLIENT hClient)
+{
+	if (!hClient) return;
+	uint32 nClientId = g_pLTServer->GetClientID(hClient);
 	for (uint32 i = 0; i < m_lstClients.size(); i++)
 	{
 		if (m_lstClients[i].nClientId != nClientId) continue;
 		m_lstClients.erase(m_lstClients.begin() + i);
+		g_pLTServer->CPrint("LightCycleMP: client %u left the game.", nClientId);
 		break;
 	}
-	SendState(LTNULL);
 }
 
 // Retail client sub id 0x51 (client id, team), as in Disc Arena (0x10049910): a full team or a bad team id
@@ -702,7 +709,7 @@ void CLightCycleMPRules::EndGame(uint8 nReason)
 }
 
 // Retail 0x10055263..0x100552db: the scores start again for a new game on the same world.
-void CLightCycleMPRules::RestartGame()
+void CLightCycleMPRules::ResetScores()
 {
 	for (uint32 i = 0; i < m_lstClients.size(); i++)
 	{
@@ -724,6 +731,11 @@ void CLightCycleMPRules::RestartGame()
 	}
 	m_nRace = 1;
 	m_bGameTimeStarted = false;
+}
+
+void CLightCycleMPRules::RestartGame()
+{
+	ResetScores();
 	SetupRace();
 }
 
@@ -799,7 +811,7 @@ void CLightCycleMPRules::Update()
 
 		case kState_GameOver:
 			if (!bWaitDone) break;
-			// Retail 0x100551f0: with more than one map, the next world; else a new game on this world.
+			// Retail 0x1005522f..0x10055256: with more than one map, the next world; else a new game on this world.
 			if (m_nNumMaps > 1 && g_pServerMissionMgr)
 			{
 				m_eState = kState_Idle;

@@ -316,3 +316,10 @@ void CTronGameServerShell::OnClientExitWorld(HCLIENT hClient)
 		m_pLightCycleMPRules->OnClientExit(hClient);
 	CGameServerShell::OnClientExitWorld(hClient);
 }
+
+void CTronGameServerShell::OnRemoveClient(HCLIENT hClient)
+{
+	if (m_pLightCycleMPRules)
+		m_pLightCycleMPRules->OnClientRemoved(hClient);
+	CGameServerShell::OnRemoveClient(hClient);
+}

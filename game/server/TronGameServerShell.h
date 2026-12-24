@@ -40,6 +40,7 @@ class CTronGameServerShell : public CGameServerShell
 		virtual void PreStartWorld(bool bSwitchingWorlds);
 		virtual void PostStartWorld();
 		virtual void OnClientExitWorld(HCLIENT hClient);
+		virtual void OnRemoveClient(HCLIENT hClient);
 
 		// Tron specific MID_ messages
 		void HandlePlayerCompile(HCLIENT hSender, ILTMessage_Read *pMsg);

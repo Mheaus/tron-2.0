@@ -54,6 +54,8 @@ class CLightCycleMPRules
 
 		void	OnPlayerAdded(CPlayerObj* pPlayer);
 		void	OnClientExit(HCLIENT hClient);
+		// The client left the server. A world change keeps the team of the client.
+		void	OnClientRemoved(HCLIENT hClient);
 		bool	OnMessage(HCLIENT hSender, ILTMessage_Read* pMsg);
 
 		// The cycle of pVictim crashed. pKiller is the owner of the trail that it hit, or NULL for a wall.
@@ -124,6 +126,7 @@ class CLightCycleMPRules
 		void		EndRace(int nWinnerTeam);
 		void		EndGame(uint8 nReason);
 		void		RestartGame();
+		void		ResetScores();
 		void		CheckPoints(int nTeam, bool& bGameOver);
 
 		void		StartCycle(CPlayerObj* pPlayer);

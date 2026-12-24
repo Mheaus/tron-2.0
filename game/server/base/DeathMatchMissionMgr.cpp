@@ -176,6 +176,9 @@ static void DisableLimitsForDiscArena(ServerMissionSettings& sms)
 		return;
 	sms.m_nScoreLimit = 0;
 	sms.m_nTimeLimit = 0;
+	// Retail 0x10055256: after a light cycle game, the next map (0x100d8cb0), not the same map again.
+	if (eGameType == eGameTypeMultiplayerLightcycles)
+		sms.m_nRounds = 1;
 }
 
 bool CDeathMatchMissionMgr::StartGame(ILTMessage_Read& msg )
