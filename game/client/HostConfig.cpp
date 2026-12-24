@@ -225,6 +225,17 @@ void CHostConfig::SetInt(const char* sSection, const char* sKey, int nValue)
 		m_pBute->SetInt(sSection, sKey, nValue);
 }
 
+std::string CHostConfig::GetString(const char* sSection, const char* sKey, const char* sDefault)
+{
+	return m_pBute ? std::string(m_pBute->GetString(sSection, sKey, sDefault)) : std::string(sDefault);
+}
+
+void CHostConfig::SetString(const char* sSection, const char* sKey, const char* sValue)
+{
+	if (m_pBute)
+		m_pBute->SetString(sSection, sKey, sValue);
+}
+
 void CHostConfig::GetMaps(const char* sSection, std::vector<std::string>& maps)
 {
 	maps.clear();
@@ -358,8 +369,19 @@ static void ReadTeamDerezOptions(CHostConfig& config, const char* sSection, Team
 	tdm.m_nTimeLimit = (uint8)config.GetInt(sSection, "TimeLimit", 5);
 	tdm.m_nRounds = (uint8)config.GetInt(sSection, "GamesPerMap", 1);
 	int nTeamSize = config.GetInt(sSection, "MaxTeamSize", 8);
-	g_pLTClient->CPrint("HostConfig %s: team derez limit %d, time limit %d min, %d games per map, run speed %d, friendly fire %d, team size %d (the server rules take no team size).",
-		config.GetName().c_str(), (int)tdm.m_nScoreLimit, (int)tdm.m_nTimeLimit, (int)tdm.m_nRounds, (int)tdm.m_nRunSpeed, (int)tdm.m_bFriendlyFire, nTeamSize);
+	// The retail default team name is empty (CSHELL 0x100deedd). An empty name keeps the port name of the team.
+	static const char* const s_aszNameKeys[] = { "Team1Name", "Team2Name" };
+	for (int i = 0; i < 2; i++)
+	{
+		std::string sName = config.GetString(sSection, s_aszNameKeys[i], "");
+		if (!sName.empty())
+			tdm.m_sTeamName[i] = sName;
+		else
+			g_pLTClient->CPrint("HostConfig %s: %s is empty. Team %d keeps the name \"%s\".", config.GetName().c_str(), s_aszNameKeys[i], i + 1, tdm.m_sTeamName[i].c_str());
+	}
+	g_pLTClient->CPrint("HostConfig %s: team derez limit %d, time limit %d min, %d games per map, run speed %d, friendly fire %d, team size %d (the server rules take no team size), teams \"%s\" and \"%s\".",
+		config.GetName().c_str(), (int)tdm.m_nScoreLimit, (int)tdm.m_nTimeLimit, (int)tdm.m_nRounds, (int)tdm.m_nRunSpeed, (int)tdm.m_bFriendlyFire, nTeamSize,
+		tdm.m_sTeamName[0].c_str(), tdm.m_sTeamName[1].c_str());
 }
 
 bool SetupHostGame(const CHostConfig& config, ServerGameOptions& options)
