@@ -19,19 +19,19 @@ reading/writing of messages.  */
 
 #ifndef __ILTREFCOUNT_H__
 #include "iltrefcount.h"
+#endif
 
-// A type for WriteType and ReadType must have the same bytes on each platform.
-// long, unsigned long (size_t, uintptr_t) and pointers are 4 bytes on Win32 and wasm32, 8 on 64-bit macOS and Linux.
 inline bool ltmsg_IsFinite(const LTVector &vValue) { return std::isfinite(vValue.x) && std::isfinite(vValue.y) && std::isfinite(vValue.z); }
 inline bool ltmsg_IsFinite(const LTRotation &cValue) { return std::isfinite(cValue.m_Quat[0]) && std::isfinite(cValue.m_Quat[1]) && std::isfinite(cValue.m_Quat[2]) && std::isfinite(cValue.m_Quat[3]); }
 
+// A type for WriteType and ReadType must have the same bytes on each platform.
+// long, unsigned long (size_t, uintptr_t) and pointers are 4 bytes on Win32 and wasm32, 8 on 64-bit macOS and Linux.
 template <class T>
 struct ltmsg_IsWireType
 {
 	static const bool value = !std::is_polymorphic<T>::value && !std::is_pointer<T>::value &&
 		!std::is_same<T, long>::value && !std::is_same<T, unsigned long>::value;
 };
-#endif
 
 class ILTMessage_Read;
 
