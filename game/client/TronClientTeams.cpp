@@ -109,6 +109,7 @@ void CTronClientTeams::OnDerezMessage(ILTMessage_Read* pMsg)
 	{
 		case kSubTeamTable:
 		{
+			Clear();
 			m_nNumTeams = pMsg->Readuint8();
 			m_nMaxTeamSize = pMsg->Readuint8();
 			m_nTeamA = pMsg->Readuint8();
