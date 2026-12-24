@@ -61,6 +61,7 @@ void CDiscArenaClient::Clear()
 {
 	m_lstMatches.clear();
 	m_mapTeams.clear();
+	m_setEliminated.clear();
 	m_nNumTeams = 0;
 	m_nMaxTeamSize = 0;
 	m_nTeamRevision++;
@@ -196,6 +197,8 @@ void CDiscArenaClient::OnMessage(ILTMessage_Read* pMsg)
 			{
 				if (m_lstMatches[i].nTeam[0] != nWinner && m_lstMatches[i].nTeam[1] != nWinner)
 					continue;
+				if (IsTournament())
+					m_setEliminated.insert(m_lstMatches[i].nTeam[0] == nWinner ? m_lstMatches[i].nTeam[1] : m_lstMatches[i].nTeam[0]);
 				if (IsLocalTeamIn(m_lstMatches[i]))
 				{
 					FormatString(kStrMatchWinner, szText, sizeof(szText), GetTeamName(nWinner).c_str());
@@ -282,6 +285,7 @@ void CDiscArenaClient::OnMessage(ILTMessage_Read* pMsg)
 		{
 			const int nSeconds = pMsg->Readuint16();
 			m_fGameEndTime = -1.0f;
+			m_setEliminated.clear();
 			if (nSeconds > 0)
 			{
 				FormatString(IsTournament() ? kStrTournamentCountdown : kStrGameCountdown, szText, sizeof(szText), nSeconds);

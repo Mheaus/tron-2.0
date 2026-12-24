@@ -14,6 +14,7 @@
 
 #include "ltbasedefs.h"
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -55,6 +56,9 @@ class CDiscArenaClient
 		float	GetGameEndTime() const { return m_fGameEndTime; }
 		bool	IsCombatant() const { return m_bCombatant; }
 		uint8	GetAirControl() const { return m_nAirControl; }
+		// Sub 0 and sub 8: the match wins to win a Disc Arena game, or the round count of a tournament.
+		uint8	GetLimit() const { return m_nPhase; }
+		bool	IsEliminated(int nTeam) const { return m_setEliminated.count(nTeam) != 0; }
 
 	private :
 
@@ -67,6 +71,7 @@ class CDiscArenaClient
 
 		std::vector<MatchInfo>		m_lstMatches;
 		std::map<uint32, int>		m_mapTeams;
+		std::set<int>				m_setEliminated;
 		uint8		m_nNumTeams;
 		uint8		m_nMaxTeamSize;
 		uint32		m_nTeamRevision;
