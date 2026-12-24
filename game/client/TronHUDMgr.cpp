@@ -96,6 +96,8 @@ LTBOOL CTronHUDMgr::Init()
 	m_itemArray.push_back(&m_Procedurals);
 	m_itemArray.push_back(&m_SubChooser);
 	m_itemArray.push_back(&m_AnnouncementMsgs);
+	m_itemArray.push_back(&m_DiscMatches);
+	m_itemArray.push_back(&m_SingleString);
 
 	g_pCrosshair = &m_Crosshair;
 	g_pAnnouncementMsgs = &m_AnnouncementMsgs;

@@ -48,6 +48,8 @@ public:
 	// A key of a game type section. Without a configuration file, Get returns nDefault.
 	int			GetInt(const char* sSection, const char* sKey, int nDefault);
 	void		SetInt(const char* sSection, const char* sKey, int nValue);
+	std::string	GetString(const char* sSection, const char* sKey, const char* sDefault);
+	void		SetString(const char* sSection, const char* sKey, const char* sValue);
 
 	// The maps of a game type section: the keys Map00, Map01... up to the first missing key.
 	void		GetMaps(const char* sSection, std::vector<std::string>& maps);

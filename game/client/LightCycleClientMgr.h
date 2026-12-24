@@ -87,6 +87,7 @@ class CLightCycleClientMgr
 			nNameId = m_Cyclists[i]->nNameId;
 			bCrashed = m_Cyclists[i]->bCrashed;
 		}
+		HOBJECT	GetCyclistObject(uint32 i) const { return m_Cyclists[i]->hObject; }
 
 		// Free distance from the local cycle along vDir, up to fDist: the trails, the loose walls and the world stop it.
 		float	SenseLocal(const LTVector& vDir, float fDist) const;

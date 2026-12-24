@@ -10,6 +10,10 @@
 #include "LightCycleGame.h"
 #include "CircuitButeMgr.h"
 #include "ClientUtilities.h"
+#include "GameClientShell.h"
+#include "CharacterFX.h"
+#include "GameClientShell.h"
+#include "CharacterFX.h"
 #include <stdio.h>
 
 namespace
@@ -259,18 +263,37 @@ void CHUDLightCycle::Render()
 	}
 }
 
+// In a multiplayer race (game type 7) the server gives every player rider the same name id (5600, "Jet").
+// The port shows the name of the player that owns the cycle object.
+std::string CHUDLightCycle::GetRiderName(uint32 i) const
+{
+	CLightCycleClientMgr& cycleMgr = CLightCycleClientMgr::Instance();
+	uint8 nColorId; uint32 nNameId; bool bCrashed;
+	cycleMgr.GetCyclistInfo(i, nColorId, nNameId, bCrashed);
+	if (g_pGameClientShell->GetGameType() == eGameTypeMultiplayerLightcycles)
+	{
+		CCharacterFX* pFX = g_pGameClientShell->GetSFXMgr()->GetCharacterFX(cycleMgr.GetCyclistObject(i));
+		const char* szPlayer = (pFX && pFX->m_cs.bIsPlayer) ? g_pInterfaceMgr->GetClientInfoMgr()->GetPlayerName(pFX->m_cs.nClientID) : LTNULL;
+		if (szPlayer && szPlayer[0])
+			return szPlayer;
+	}
+	char szName[64] = "";
+	if (nNameId && !LoadRetailString((int)nNameId, szName, sizeof(szName)))
+		g_pLTClient->CPrint("HUDLightCycle: the retail string %u of a rider name is missing", nNameId);
+	return szName;
+}
+
 void CHUDLightCycle::RenderRoster(float fX, float fY)
 {
 	CLightCycleClientMgr& cycleMgr = CLightCycleClientMgr::Instance();
 	uint32 nRiders = cycleMgr.GetNumCyclists();
 
+	std::vector<std::string> aNames(nRiders);
+	for (uint32 i = 0; i < nRiders; i++)
+		aNames[i] = GetRiderName(i);
 	bool bSame = (m_Roster.size() == nRiders);
 	for (uint32 i = 0; i < nRiders && bSame; i++)
-	{
-		uint8 nColorId; uint32 nNameId; bool bCrashed;
-		cycleMgr.GetCyclistInfo(i, nColorId, nNameId, bCrashed);
-		bSame = (m_Roster[i].nNameId == nNameId);
-	}
+		bSame = (m_Roster[i].sName == aNames[i]);
 	if (!bSame)
 	{
 		ClearRoster();
@@ -279,14 +302,10 @@ void CHUDLightCycle::RenderRoster(float fX, float fY)
 		{
 			uint8 nColorId; uint32 nNameId; bool bCrashed;
 			cycleMgr.GetCyclistInfo(i, nColorId, nNameId, bCrashed);
-			char szName[64] = "";
-			if (nNameId && !LoadRetailString((int)nNameId, szName, sizeof(szName)))
-			{
-				g_pLTClient->CPrint("HUDLightCycle: the retail string %u of a rider name is missing", nNameId);
-			}
 			RosterLine line;
 			line.nNameId = nNameId;
-			line.pText = g_pLTClient->GetFontManager()->CreatePolyString(pFont, szName, 0.0f, 0.0f);
+			line.sName = aNames[i];
+			line.pText = g_pLTClient->GetFontManager()->CreatePolyString(pFont, aNames[i].c_str(), 0.0f, 0.0f);
 			if (line.pText)
 			{
 				line.pText->SetCharScreenHeight((uint8)(m_nRosterTextHeight * fY));
@@ -298,6 +317,9 @@ void CHUDLightCycle::RenderRoster(float fX, float fY)
 	float fTop = m_RosterPos.y * fY;
 	for (uint32 i = 0; i < nRiders; i++)
 	{
+		// A multiplayer cycle without a player name (a stale entry after a race) gets no row.
+		if (g_pGameClientShell->GetGameType() == eGameTypeMultiplayerLightcycles && i < m_Roster.size() && m_Roster[i].sName.empty())
+			continue;
 		uint8 nColorId; uint32 nNameId; bool bCrashed;
 		cycleMgr.GetCyclistInfo(i, nColorId, nNameId, bCrashed);
 		uint32 nColor = bCrashed ? kCrashedColor : kTextColor;
