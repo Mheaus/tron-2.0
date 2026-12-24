@@ -31,6 +31,8 @@ public:
 	void	AddTag();
 	void	RemoveTag();
 	void	AddBonus(int nBonus);
+	// The multiplayer light cycle rules keep their own counts (CLightCycleMPRules::UpdateScores).
+	void	SetValues(int32 nScore, int32 nFrags, int32 nTags) { m_nScore = nScore; m_nFrags = nFrags; m_nTags = nTags; }
 	void	UpdateClients(HCLIENT hClients = LTNULL);
 #endif
 

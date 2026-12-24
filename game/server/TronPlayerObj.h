@@ -157,6 +157,7 @@ class CTronPlayerObj : public CPlayerObj
 		// Light cycle functions
 	public:
 		void SetLightCyclePhysics(bool bOn) { SetPhysicsModel(bOn ? PPM_LIGHTCYCLE : PPM_NORMAL); }
+		CLightCyclePlayer& GetLightCyclePlayer() { return m_LightCyclePlayer; }
 	protected:
 		void SetVehiclePhysicsModel(PlayerPhysicsModel eModel);
 		void SetNormalPhysicsModel();

@@ -24,6 +24,10 @@ class CLightCyclePlayer : public ILightCycleRider
 
 		bool	IsRiding() const { return m_bRiding; }
 
+		// The multiplayer light cycle game: the rules start a ride with the IntroFX at a race start, and end it.
+		void	StartMultiplayer(const char* szColor);
+		void	EndMultiplayer();
+
 		void	Save(ILTMessage_Write* pMsg);
 		void	Load(ILTMessage_Read* pMsg, uint32 dwLoadFlags);
 
@@ -45,7 +49,7 @@ class CLightCyclePlayer : public ILightCycleRider
 	private :
 
 		// A start from a trigger plays the IntroFX of the player cycle. The start after a load does not.
-		void	Start(bool bSuper, bool bRezIn);
+		void	Start(bool bSuper, bool bRezIn, const char* szColor = NULL);
 		void	End();
 		void	SendRaceSkip();
 		void	SendSubMsg(uint8 nSubMsg, int nByte, float fValue);

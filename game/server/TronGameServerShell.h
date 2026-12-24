@@ -19,6 +19,7 @@
 
 class Body;
 class CDiscArenaRules;
+class CLightCycleMPRules;
 
 class CTronGameServerShell : public CGameServerShell
 {
@@ -51,6 +52,7 @@ class CTronGameServerShell : public CGameServerShell
 		CTronVersionMgr		m_VersionMgr; // Same as g_pVersionMgr
 		CTronMissionButeMgr	m_MissionButeMgr;	// Same as g_pMissionButeMgr
 		CLightCycleMgr m_LightCycleMgr; // Same as g_pLightCycleMgr
+		std::unique_ptr<CLightCycleMPRules> m_pLightCycleMPRules; // Retail shell +0x19c14, for game type 7 only.
 		std::unique_ptr<CDiscArenaRules> m_pDiscArenaRules; // Retail shell +0x19c0c, for Disc Arena and Disc Tournament only.
 };
 

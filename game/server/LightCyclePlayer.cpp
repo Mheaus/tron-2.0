@@ -170,14 +170,14 @@ void CLightCyclePlayer::Update()
 	m_bPendingRezIn = false;
 }
 
-void CLightCyclePlayer::Start(bool bSuper, bool bRezIn)
+void CLightCyclePlayer::Start(bool bSuper, bool bRezIn, const char* szRacerColor)
 {
 	if (!m_pPlayer || !g_pLightCycleMgr) return;
 
-	const char* szColor = bSuper ? LIGHTCYCLE_PLAYER_SUPER_COLOR : LIGHTCYCLE_PLAYER_COLOR;
+	const char* szColor = szRacerColor ? szRacerColor : (bSuper ? LIGHTCYCLE_PLAYER_SUPER_COLOR : LIGHTCYCLE_PLAYER_COLOR);
 	// In the light cycle game, the player rides the cycle of his choice.
 	const std::string& sChosen = g_pGameServerShell->GetServerGameOptions().m_LightCycle.sPlayerCycle;
-	if (CLightCycleSinglePlayerMissionMgr::Get() && !sChosen.empty())
+	if (CLightCycleSinglePlayerMissionMgr::Get() && !sChosen.empty() && !szRacerColor)
 	{
 		if (CLightCycleButeMgr::Instance()->GetColor(sChosen.c_str()))
 		{
@@ -353,4 +353,23 @@ void CLightCyclePlayer::StartLightCycleTurboCurse(float fDuration)
 void CLightCyclePlayer::ResetLightCycleTrail()
 {
 	SendSubMsg(LCI_TRAIL_RESET, -1, -1.0f);
+}
+
+// Retail 0x10054be0 calls 0x100685b0 for each racer at the race start: the cycle with the IntroFX.
+void CLightCyclePlayer::StartMultiplayer(const char* szColor)
+{
+	if (m_bRiding) End();
+	m_bPendingStart = false;
+	m_bPendingSuper = false;
+	m_bPendingEnd = false;
+	Start(false, true, szColor);
+}
+
+// Retail 0x100686d0: the racer leaves the cycle and its trail.
+void CLightCyclePlayer::EndMultiplayer()
+{
+	m_bPendingStart = false;
+	m_bPendingSuper = false;
+	m_bPendingEnd = false;
+	if (m_bRiding) End();
 }

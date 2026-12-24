@@ -37,6 +37,7 @@
 #include "LightCycleSinglePlayerMissionMgr.h"
 #include "ArenaStartPoint.h"
 #include "DiscArenaRules.h"
+#include "LightCycleMPRules.h"
 #include "DebugLineSystem.h"
 #include "AIVolumeMgr.h"
 #include "AIInformationVolumeMgr.h"
@@ -2876,6 +2877,11 @@ GameStartPoint* CGameServerShell::FindStartPoint(CPlayerObj* pPlayer)
 	{
 		if (GameStartPoint* pArenaPoint = CDiscArenaRules::Instance()->TakeStartPoint(pPlayer))
 			return pArenaPoint;
+	}
+	if (CLightCycleMPRules::Instance())
+	{
+		if (GameStartPoint* pRacePoint = CLightCycleMPRules::Instance()->TakeStartPoint(pPlayer))
+			return pRacePoint;
 	}
 
 	// We need at least one start point...
