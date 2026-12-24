@@ -295,7 +295,7 @@ void CBaseScreenJoin::JoinSelected()
 
 void CBaseScreenJoin::JoinAddress(const std::string& sAddress)
 {
-	g_pLTClient->CPrint("JoinScreen: join %s. The Tron disc and light cycle game types are not ported.", sAddress.c_str());
+	g_pLTClient->CPrint("JoinScreen: join %s.", sAddress.c_str());
 	bool bOk = g_pClientMultiplayerMgr->SetupClient(sAddress.c_str(), "", "");
 	bOk = bOk && g_pMissionMgr->StartGameAsClient();
 	if (!bOk)

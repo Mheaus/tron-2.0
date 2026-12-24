@@ -39,6 +39,7 @@
 #include <string.h>
 #include <algorithm>
 #include "DiscArenaRules.h"
+#include "LightCycleMPRules.h"
 #include <map>
 #include <string>
 #include <vector>
@@ -934,12 +935,18 @@ namespace
 		}
 		if (sVerb == "arena")
 		{
-			if (!CDiscArenaRules::Instance())
+			static char szArena[8192];
+			if (CLightCycleMPRules::Instance())
 			{
-				SendReply(hClient, nId, false, LTNULL, "the game has no Disc Arena rules");
+				CLightCycleMPRules::Instance()->WriteState(szArena, sizeof(szArena));
+				SendReply(hClient, nId, true, LTNULL, szArena);
 				return;
 			}
-			static char szArena[8192];
+			if (!CDiscArenaRules::Instance())
+			{
+				SendReply(hClient, nId, false, LTNULL, "the game has no Disc Arena rules and no light cycle rules");
+				return;
+			}
 			CDiscArenaRules::Instance()->WriteState(szArena, sizeof(szArena));
 			SendReply(hClient, nId, true, LTNULL, szArena);
 			return;

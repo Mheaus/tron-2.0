@@ -144,6 +144,7 @@ class CTestBot
 			int			nChooseAgain;	// download: the presses of the slot after the first one
 			int			nNoPathPoses = 0;	// use: the activation poses that failed with no walk path
 			bool		bProcStarted = false;	// subs auto: the last pass started a procedural
+			bool		bCrashOk = false;	// ride crashok: a crash ends the ride without a failure
 			std::string	sSkipped;	// use: the items of a window that the bot did not take, for the result
 			std::vector<int>	aSlotPSets;	// download: the permission set of each bin slot on the server (0: another item)
 			uint32		nObjRequest = 0;	// fire at: the server request of the target state

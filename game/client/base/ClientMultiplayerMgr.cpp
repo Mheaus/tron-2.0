@@ -150,6 +150,7 @@ bool ClientConnectionMgr::InitMultiPlayer()
 	case eGameTypeDiscArena:
 	case eGameTypeDiscTournament:
 	case eGameTypeDeathmatch:
+	case eGameTypeMultiplayerLightcycles:
 		modelId = TronMultiplayerModel(pProfile);
 		break;
 //		if (pProfile->m_nDMPlayerModel >= g_pModelButeMgr->GetNumDMModels())
@@ -222,6 +223,7 @@ bool ClientConnectionMgr::UpdateMultiPlayer()
 	case eGameTypeDiscArena:
 	case eGameTypeDiscTournament:
 	case eGameTypeDeathmatch:
+	case eGameTypeMultiplayerLightcycles:
 //	case eGameTypeTeamDeathmatch:
 //	case eGameTypeDoomsDay:
 		modelId = TronMultiplayerModel(pProfile);
@@ -407,6 +409,10 @@ bool ClientConnectionMgr::SetupServerHost( int nPort, bool bLANOnly )
 	case eGameTypeDiscArena:
 	case eGameTypeDiscTournament:
 		m_StartGameRequest.m_HostInfo.m_dwMaxConnections = pProfile->m_ServerGameOptions.m_DiscArena.nMaxPlayers-1;
+		LTStrCpy( m_StartGameRequest.m_HostInfo.m_sName, pProfile->m_ServerGameOptions.GetSessionName( ), sizeof(m_StartGameRequest.m_HostInfo.m_sName));
+		break;
+	case eGameTypeMultiplayerLightcycles:
+		m_StartGameRequest.m_HostInfo.m_dwMaxConnections = pProfile->m_ServerGameOptions.m_LightCycleMP.nMaxPlayers-1;
 		LTStrCpy( m_StartGameRequest.m_HostInfo.m_sName, pProfile->m_ServerGameOptions.GetSessionName( ), sizeof(m_StartGameRequest.m_HostInfo.m_sName));
 		break;
 		default:
@@ -1162,6 +1168,7 @@ bool ClientConnectionMgr::UpdateNetClientData( )
 		case eGameTypeDiscArena:
 		case eGameTypeDiscTournament:
 		case eGameTypeDeathmatch:
+		case eGameTypeMultiplayerLightcycles:
 			m_NetClientData.m_ePlayerModelId = TronMultiplayerModel( pProfile );
 			break;
 		default:

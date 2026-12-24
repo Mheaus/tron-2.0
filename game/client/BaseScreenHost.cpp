@@ -272,19 +272,10 @@ void CBaseScreenHost::FillConfigList()
 	}
 }
 
-// The server of the port refuses the light cycle game type, so Launch stays disabled for it.
 void CBaseScreenHost::UpdateLaunchButton()
 {
 	CHostConfig& config = GetHostConfig();
-	bool bCanLaunch = !config.GetName().empty() && config.m_nGameType != kHostGameLightCycles;
-	if (!bCanLaunch && config.m_nGameType == kHostGameLightCycles)
-	{
-		static bool s_bLogged = false;
-		if (!s_bLogged)
-			g_pLTClient->CPrint("HostScreen: Launch is disabled for Light Cycles. The multiplayer light cycle game is not ported.");
-		s_bLogged = true;
-	}
-	m_pLaunch->Enable(bCanLaunch);
+	m_pLaunch->Enable(!config.GetName().empty());
 }
 
 void CBaseScreenHost::UpdateInfoTexts()

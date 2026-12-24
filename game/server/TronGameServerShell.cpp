@@ -19,6 +19,7 @@
 #include "TestBotServer.h"
 #include "RunRecorderServer.h"
 #include "DiscArenaRules.h"
+#include "LightCycleMPRules.h"
 #include "ServerMissionMgr.h"
 
 // ----------------------------------------------------------------------- //
@@ -68,6 +69,8 @@ void CTronGameServerShell::PreStartWorld(bool bSwitchingWorlds)
 	m_LightCycleMgr.ClearWorld();
 	if (m_pDiscArenaRules)
 		m_pDiscArenaRules->OnLevelEnd();
+	if (m_pLightCycleMPRules)
+		m_pLightCycleMPRules->OnLevelEnd();
 }
 
 // ----------------------------------------------------------------------- //
@@ -124,6 +127,11 @@ void CTronGameServerShell::OnMessage(HCLIENT hSender, ILTMessage_Read *pMsg)
 		case MID_LIGHT_CYCLE_INFO:	m_LightCycleMgr.HandleClientMessage(hSender, pMsg);	break;
 		case MID_TESTBOT:	TestBotServer::OnMessage(hSender, pMsg);	break;
 		case MID_DISC_ARENA:
+			if (m_pLightCycleMPRules)
+			{
+				m_pLightCycleMPRules->OnMessage(hSender, pMsg);
+				break;
+			}
 			if (!m_pDiscArenaRules || !m_pDiscArenaRules->OnMessage(hSender, pMsg))
 				g_pLTServer->CPrint("DiscArena: a client message 200 without Disc Arena rules, or with an unknown sub id. The message is ignored.");
 			break;
@@ -141,6 +149,8 @@ void CTronGameServerShell::OnMessage(HCLIENT hSender, ILTMessage_Read *pMsg)
 			CGameServerShell::OnMessage(hSender, pMsg);
 			if (m_pDiscArenaRules)
 				m_pDiscArenaRules->OnPlayerAdded((CPlayerObj*)g_pLTServer->GetClientUserData(hSender));
+			if (m_pLightCycleMPRules)
+				m_pLightCycleMPRules->OnPlayerAdded((CPlayerObj*)g_pLTServer->GetClientUserData(hSender));
 			break;
 		default: CGameServerShell::OnMessage(hSender,pMsg);
 	}
@@ -155,6 +165,8 @@ void CTronGameServerShell::Update(LTFLOAT timeElapsed)
 	m_LightCycleMgr.Update();
 	if (m_pDiscArenaRules)
 		m_pDiscArenaRules->Update();
+	if (m_pLightCycleMPRules)
+		m_pLightCycleMPRules->Update();
 	TestBotServer::Update();
 	RunRecorderServer::Update(timeElapsed);
 }
@@ -268,6 +280,21 @@ void CTronGameServerShell::PostStartWorld()
 {
 	CGameServerShell::PostStartWorld();
 	const GameType eGameType = GetGameType();
+	const uint32 nNumMaps = g_pServerMissionMgr ? (uint32)g_pServerMissionMgr->GetCampaign().size() : 1;
+	// Retail 0x1005d8e9: the light cycle rules for game type 7.
+	if (eGameType != eGameTypeMultiplayerLightcycles)
+	{
+		m_pLightCycleMPRules.reset();
+	}
+	else
+	{
+		if (!m_pLightCycleMPRules)
+		{
+			m_pLightCycleMPRules.reset(new CLightCycleMPRules());
+			m_pLightCycleMPRules->Init(GetServerGameOptions().m_LightCycleMP, nNumMaps);
+		}
+		m_pLightCycleMPRules->OnLevelStart();
+	}
 	if (eGameType != eGameTypeDiscArena && eGameType != eGameTypeDiscTournament)
 	{
 		m_pDiscArenaRules.reset();
@@ -276,7 +303,6 @@ void CTronGameServerShell::PostStartWorld()
 	if (!m_pDiscArenaRules)
 	{
 		m_pDiscArenaRules.reset(new CDiscArenaRules());
-		const uint32 nNumMaps = g_pServerMissionMgr ? (uint32)g_pServerMissionMgr->GetCampaign().size() : 1;
 		m_pDiscArenaRules->Init(eGameType, GetServerGameOptions().m_DiscArena, nNumMaps);
 	}
 	m_pDiscArenaRules->OnLevelStart();
@@ -286,5 +312,14 @@ void CTronGameServerShell::OnClientExitWorld(HCLIENT hClient)
 {
 	if (m_pDiscArenaRules)
 		m_pDiscArenaRules->OnClientExit(hClient);
+	if (m_pLightCycleMPRules)
+		m_pLightCycleMPRules->OnClientExit(hClient);
 	CGameServerShell::OnClientExitWorld(hClient);
+}
+
+void CTronGameServerShell::OnRemoveClient(HCLIENT hClient)
+{
+	if (m_pLightCycleMPRules)
+		m_pLightCycleMPRules->OnClientRemoved(hClient);
+	CGameServerShell::OnRemoveClient(hClient);
 }

@@ -75,7 +75,8 @@ class CLightCycleMgr
 		void	AddCorner(HOBJECT hObj, const LTVector& vPoint);
 
 		// Derezzes the cycle and its trail, then calls the rider.
-		void	Crash(HOBJECT hObj, const LTVector& vPoint);
+		// hKiller is the owner of the trail or the cycle that the rider hit, or NULL.
+		void	Crash(HOBJECT hObj, const LTVector& vPoint, HOBJECT hKiller = LTNULL, bool bTellRules = true);
 
 		// KILLALLAILC: every AI rider crashes where it is.
 		void	KillAllAI();
@@ -203,6 +204,10 @@ class CLightCycleMgr
 		void			LogPlayerTrailCrossing(const Cyclist* pRider, const LTVector& vTo) const;
 		void			LogFirstMove(Cyclist* pCyclist, float fNow);
 		HOBJECT			GetPlayerCyclist() const;
+		// The owner of the trail at the crash point that a client sent, or NULL for a wall.
+		HOBJECT			FindCrashOwner(const Cyclist* pCyclist, const LTVector& vPoint) const;
+		// Gives a player crash to the rules of game type 7. bBoth: hKiller crashed in the same collision.
+		void			TellRulesCrash(HOBJECT hVictim, HOBJECT hKiller, bool bBoth) const;
 		HOBJECT			FindNearestAI(const LTVector& vPoint) const;
 
 		struct Missile

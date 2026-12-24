@@ -1,5 +1,6 @@
 #include "StdAfx.h"
 #include "LightCycleSinglePlayerMissionMgr.h"
+#include "LightCycleMPRules.h"
 #include "GameServerShell.h"
 #include "CircuitButeMgr.h"
 #include "LightCycleButeMgr.h"
@@ -114,6 +115,8 @@ void CLightCycleSinglePlayerMissionMgr::OnWaveComplete()
 
 uint16 CLightCycleSinglePlayerMissionMgr::GetAllowedPowerups()
 {
+	// Retail OBJECT.LTO 0x1002a574: game type 7 reads the mask of the rules (+0x88).
+	if (CLightCycleMPRules::Instance()) return (uint16)(CLightCycleMPRules::Instance()->GetAllowedPowerups() & ((1 << kLCPowerup_Random) - 1));
 	if (!IsCustomGame()) return (uint16)((1 << kLCPowerup_Random) - 1);
 	return GetOptions().nPowerups;
 }

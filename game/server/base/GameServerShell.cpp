@@ -37,6 +37,7 @@
 #include "LightCycleSinglePlayerMissionMgr.h"
 #include "ArenaStartPoint.h"
 #include "DiscArenaRules.h"
+#include "LightCycleMPRules.h"
 #include "DebugLineSystem.h"
 #include "AIVolumeMgr.h"
 #include "AIInformationVolumeMgr.h"
@@ -2877,6 +2878,11 @@ GameStartPoint* CGameServerShell::FindStartPoint(CPlayerObj* pPlayer)
 		if (GameStartPoint* pArenaPoint = CDiscArenaRules::Instance()->TakeStartPoint(pPlayer))
 			return pArenaPoint;
 	}
+	if (CLightCycleMPRules::Instance())
+	{
+		if (GameStartPoint* pRacePoint = CLightCycleMPRules::Instance()->TakeStartPoint(pPlayer))
+			return pRacePoint;
+	}
 
 	// We need at least one start point...
 
@@ -3968,7 +3974,9 @@ bool CGameServerShell::InitGameType()
 			m_pServerMissionMgr = debug_new( CDeathMatchMissionMgr );
 			break;
 		case eGameTypeMultiplayerLightcycles:
-			g_pLTServer->CPrint("InitGameType: the multiplayer light cycle game is not ported. The server does not start.");
+			// Retail CLightCycleMultiplayerMissionMgr (vtable 0x10288aa4) differs from CDeathMatchMissionMgr only in
+			// StartGame (0x101bc1e0) and slot 10 (0x101bc440). The light cycle rules are in CLightCycleMPRules.
+			m_pServerMissionMgr = debug_new( CDeathMatchMissionMgr );
 			break;
 		default:
 			ASSERT( !"CGameServerShell::InitGameType: Invalid game type." );

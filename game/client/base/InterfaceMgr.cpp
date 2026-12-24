@@ -1105,9 +1105,9 @@ void CInterfaceMgr::UpdateExitingLevelState()
 			bShowEndMissionScreen = false;
 		}
 		// Retail CSHELL has no CScreenEndDMMission (the port has no SCREEN_ID_END_DM_MISSION screen either):
-		// a Derez round end goes to the preload screen, as a level exit.
+		// a Derez round end and a light cycle map change go to the preload screen, as a level exit.
 		const GameType eType = g_pGameClientShell->GetGameType();
-		const bool bDerez = eType == eGameTypeDeathmatch || eType == eGameTypeTeamDeathmatch;
+		const bool bDerez = eType == eGameTypeDeathmatch || eType == eGameTypeTeamDeathmatch || eType == eGameTypeMultiplayerLightcycles;
 		if (bDerez)
 			bShowEndMissionScreen = false;
 		if (bShowEndMissionScreen)

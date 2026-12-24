@@ -13,6 +13,7 @@
 
 // The retail board reads the [DiscScores] layout and has four columns: derezzes, player, ping
 // and rounds won. The NOLF2 board of CHUDScores reads column keys that the retail layout does not have.
+// In game type 7, the board has the five columns of the retail light cycle board (CSHELL 0x10038150).
 class CHUDDerezScores : public CHUDScores
 {
 public:
@@ -25,7 +26,7 @@ public:
 	void	UpdateLayout();
 	void	Show(bool bDraw, bool bScreen = false);
 
-	enum { kNumColumns = 4 };
+	enum { kMaxColumns = 5 };
 
 	// The text of the board, one line for each row, for the test bot.
 	std::string	GetText();
@@ -33,12 +34,15 @@ public:
 
 private:
 	void	PlaceControls();
+	void	BuildColumns(bool bLightCycles);
 
 	CLTGUIFrame			m_Background;
 	CLTGUIFrame			m_Border;
 	CLTGUIColumnCtrl	m_DerezHeader;
 	CLTGUIColumnCtrl	m_Rows[kMaxPlayers];
-	uint16				m_nColumnWidth[kNumColumns];
+	uint16				m_nColumnWidth[kMaxColumns];
+	int					m_nNumColumns;
+	bool				m_bLightCycles;
 	uint16				m_nWidth;
 	uint8				m_nBorderSize;
 	uint32				m_nRowTextColor;

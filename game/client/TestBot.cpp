@@ -5096,7 +5096,8 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 	}
 	if (v == "ride")
 	{
-		// ride [fight] [goal <x> <z> ...] [for <s>] [after <text>] [until <text>]: the autopilot rides the next race (or this one) without a route.
+		// ride [fight] [crashok] [goal <x> <z> ...] [for <s>] [after <text>] [until <text>]: the autopilot rides the next race (or this one) without a route.
+		// crashok: a crash ends the ride with a success (a multiplayer race ends with crashes).
 		// After a level message with the text (at once without "after"), it rides to the goal points.
 		// fight: the fight mode of the autopilot (CLightCycleArena); the bot gives it the race end triggers near the cycle.
 		// With "for", the ride ends well after <s> game seconds on the cycle (a sandbox has no race end).
@@ -5121,6 +5122,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 				}
 				if (!bAfter && !bGoal && Lower(a[i]) == "fight") cmd.nValue = 1;
 				else if (!bAfter && !bGoal && Lower(a[i]) == "rebuild") bRebuild = true;
+				else if (!bAfter && !bGoal && Lower(a[i]) == "crashok") cmd.bCrashOk = true;
 				else if (!bAfter && !bGoal && Lower(a[i]) == "via") bVia = true;
 				else if (!bAfter && Lower(a[i]) == "goal") { bGoal = true; bVia = false; }
 				else if (Lower(a[i]) == "after") { bAfter = true; bVia = false; }
@@ -5224,7 +5226,7 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 		CLightCycleAutopilot::SetBotRide(false);
 		CLightCycleAutopilot::SetBotFight(false);
 		sResult = Format("%s after %.0f s on the cycle", cycles.IsLocalCrashed() ? "the cycle crashed" : "the ride ended", fRidden);
-		return cycles.IsLocalCrashed() ? kFail : kOk;
+		return cycles.IsLocalCrashed() && !cmd.bCrashOk ? kFail : kOk;
 	}
 	if (v == "ride-route")
 	{

@@ -177,7 +177,7 @@ void CScreenHostGame::ShowGroup()
 	{
 		static bool s_bLogged = false;
 		if (!s_bLogged)
-			g_pLTClient->CPrint("HostGame: the light cycle page (cycle types, races, powerups, points) is not ported.");
+			g_pLTClient->CPrint("HostGame: the light cycle page (cycle types, races, powerups, points) is not ported. The game uses the [LightCycles] values of the server file.");
 		s_bLogged = true;
 	}
 	for (int g = 0; g < kNumGroups; g++)
