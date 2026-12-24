@@ -11,6 +11,8 @@
 
 #include "BaseScreenHost.h"
 
+#include <string>
+
 class CScreenHostGame : public CBaseScreenHost
 {
 public:
@@ -37,6 +39,12 @@ protected:
 
 private:
 	void	ShowGroup();
+	void	ShowTeamNameEdit(int nTeam);
+
+public:
+	void	SetTeamName(int nTeam, const char* sName);
+
+private:
 
 	CLTGUICycleCtrl*	m_pGameType;
 	uint8				m_nGameType;
@@ -48,6 +56,10 @@ private:
 	CLTGUIToggle*		m_pPowerups[kNumPowerups];
 	LTBOOL				m_bPowerups[kNumPowerups];
 	bool				m_bShowPowerups;
+	CLTGUITextCtrl*		m_pTeamSettingsButton;
+	CLTGUIColumnCtrl*	m_pTeamNames[2];
+	std::string			m_sTeamNames[2];
+	bool				m_bShowTeamSettings;
 };
 
 #endif

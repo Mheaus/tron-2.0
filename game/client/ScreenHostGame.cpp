@@ -32,6 +32,9 @@ namespace
 	{
 		CMD_HG_GAME_TYPE = CMD_CUSTOM + 1,
 		CMD_HG_POWERUPS,
+		CMD_HG_TEAM_SETTINGS,
+		CMD_HG_TEAM1_NAME,
+		CMD_HG_TEAM2_NAME,
 	};
 
 	// Retail bar width of the sliders.
@@ -151,6 +154,23 @@ namespace
 	};
 	const int kStrPowerups = 9910;
 
+	// Retail Team Derez button 3724 (CSHELL 0x100641bf) opens the team names 3716, 3717 (help 3718, 3719) and the colours 3720, 3721.
+	const int kStrTeamName1 = 3716;
+	const int kStrTeamHelp1 = 3718;
+	const char* const kTeamNameKeys[2] = { "Team1Name", "Team2Name" };
+	// The retail value column of the host pages.
+	const int kTeamNameWidth = 160;
+
+	void TeamNameCallBack(int nTeam, LTBOOL bReturn, void* pData)
+	{
+		CScreenMgr* pMgr = g_pInterfaceMgr->GetScreenMgr();
+		if (!bReturn || !pData || pMgr->GetCurrentScreenID() != SCREEN_ID_HOST_GAME)
+			return;
+		((CScreenHostGame*)pMgr->GetScreenFromID(SCREEN_ID_HOST_GAME))->SetTeamName(nTeam, (const char*)pData);
+	}
+	void Team1NameCallBack(LTBOOL bReturn, void* pData) { TeamNameCallBack(0, bReturn, pData); }
+	void Team2NameCallBack(LTBOOL bReturn, void* pData) { TeamNameCallBack(1, bReturn, pData); }
+
 	// Retail CSHELL 0x10061309..0x100613a3: the entries of the game type cycle, in this order.
 	const uint8 kGameTypes[] = { kHostGameDiscArena, kHostGameDiscTournament, kHostGameLightCycles, kHostGameDeathmatch, kHostGameTeamDeathmatch };
 	// The option page of each entry.
@@ -170,6 +190,9 @@ CScreenHostGame::CScreenHostGame() : CBaseScreenHost(kTabGame)
 	memset(m_pPowerups, 0, sizeof(m_pPowerups));
 	memset(m_bPowerups, 0, sizeof(m_bPowerups));
 	m_bShowPowerups = false;
+	m_pTeamSettingsButton = LTNULL;
+	m_pTeamNames[0] = m_pTeamNames[1] = LTNULL;
+	m_bShowTeamSettings = false;
 }
 
 LTBOOL CScreenHostGame::Build()
@@ -223,6 +246,17 @@ LTBOOL CScreenHostGame::Build()
 
 	UseRetailHelp(kStrPowerups + 1);
 	m_pPowerupsButton = AddTextItem(RetailText(kStrPowerups).c_str(), CMD_HG_POWERUPS, kStrPowerups + 1);
+	m_nextPos.y = m_pPowerupsButton->GetBasePos().y;
+	UseRetailHelp(kStrTeamSettings + 1);
+	m_pTeamSettingsButton = AddTextItem(RetailText(kStrTeamSettings).c_str(), CMD_HG_TEAM_SETTINGS, kStrTeamSettings + 1);
+	m_nextPos = pagePos;
+	for (int t = 0; t < 2; t++)
+	{
+		UseRetailHelp(kStrTeamHelp1 + t);
+		m_pTeamNames[t] = AddColumnCtrl(CMD_HG_TEAM1_NAME + t, kStrTeamHelp1 + t);
+		m_pTeamNames[t]->AddColumn(RetailText(kStrTeamName1 + t).c_str(), nColumn);
+		m_pTeamNames[t]->AddColumn(" ", kTeamNameWidth, LTTRUE);
+	}
 	m_nextPos = pagePos;
 	for (int p = 0; p < kNumPowerups; p++)
 	{
@@ -238,17 +272,21 @@ void CScreenHostGame::ShowGroup()
 {
 	int nGroup = m_nGameType < ARRAY_LEN(kGameTypeGroups) ? kGameTypeGroups[m_nGameType] : -1;
 	const bool bPowerups = m_bShowPowerups && nGroup == kGroupLightCycles;
+	const bool bTeamSettings = m_bShowTeamSettings && nGroup == kGroupTeamDerez;
 	for (int g = 0; g < kNumGroups; g++)
 	{
 		for (int i = 0; i < kMaxOptions; i++)
 		{
 			if (m_pControls[g][i])
-				m_pControls[g][i]->Show(g == nGroup && !bPowerups);
+				m_pControls[g][i]->Show(g == nGroup && !bPowerups && !bTeamSettings);
 		}
 	}
 	m_pPowerupsButton->Show(nGroup == kGroupLightCycles);
 	for (int p = 0; p < kNumPowerups; p++)
 		m_pPowerups[p]->Show(bPowerups);
+	m_pTeamSettingsButton->Show(nGroup == kGroupTeamDerez);
+	for (int t = 0; t < 2; t++)
+		m_pTeamNames[t]->Show(bTeamSettings);
 }
 
 void CScreenHostGame::LoadTab()
@@ -279,6 +317,12 @@ void CScreenHostGame::LoadTab()
 	for (int p = 0; p < kNumPowerups; p++)
 		m_bPowerups[p] = config.GetInt(kSections[kGroupLightCycles], kPowerups[p].sKey, 1) > 0;
 	m_bShowPowerups = false;
+	m_bShowTeamSettings = false;
+	for (int t = 0; t < 2; t++)
+	{
+		m_sTeamNames[t] = config.GetString(kSections[kGroupTeamDerez], kTeamNameKeys[t], "");
+		m_pTeamNames[t]->SetString(1, m_sTeamNames[t].empty() ? " " : m_sTeamNames[t].c_str());
+	}
 	UpdateData(LTFALSE);
 	ShowGroup();
 }
@@ -302,6 +346,24 @@ void CScreenHostGame::SaveTab()
 	}
 	for (int p = 0; p < kNumPowerups; p++)
 		config.SetInt(kSections[kGroupLightCycles], kPowerups[p].sKey, m_bPowerups[p] ? 1 : 0);
+	for (int t = 0; t < 2; t++)
+		config.SetString(kSections[kGroupTeamDerez], kTeamNameKeys[t], m_sTeamNames[t].c_str());
+}
+
+void CScreenHostGame::ShowTeamNameEdit(int nTeam)
+{
+	MBCreate mb;
+	mb.eType = LTMB_EDIT;
+	mb.pFn = nTeam == 0 ? Team1NameCallBack : Team2NameCallBack;
+	mb.pString = m_sTeamNames[nTeam].c_str();
+	mb.nMaxChars = MAX_PLAYER_NAME;
+	g_pInterfaceMgr->ShowMessageBox(RetailText(kStrTeamName1 + nTeam).c_str(), &mb);
+}
+
+void CScreenHostGame::SetTeamName(int nTeam, const char* sName)
+{
+	m_sTeamNames[nTeam] = sName;
+	m_pTeamNames[nTeam]->SetString(1, m_sTeamNames[nTeam].empty() ? " " : sName);
 }
 
 uint32 CScreenHostGame::OnCommand(uint32 dwCommand, uintptr_t dwParam1, uint32 dwParam2)
@@ -313,6 +375,7 @@ uint32 CScreenHostGame::OnCommand(uint32 dwCommand, uintptr_t dwParam1, uint32 d
 		m_pGameType->UpdateData(LTTRUE);
 		GetHostConfig().m_nGameType = kGameTypes[m_nGameType < ARRAY_LEN(kGameTypes) ? m_nGameType : 0];
 		m_bShowPowerups = false;
+		m_bShowTeamSettings = false;
 		ShowGroup();
 		UpdateInfoTexts();
 		return 1;
@@ -322,6 +385,18 @@ uint32 CScreenHostGame::OnCommand(uint32 dwCommand, uintptr_t dwParam1, uint32 d
 		UpdateData(LTTRUE);
 		m_bShowPowerups = !m_bShowPowerups;
 		ShowGroup();
+		return 1;
+	}
+	if (dwCommand == CMD_HG_TEAM_SETTINGS)
+	{
+		UpdateData(LTTRUE);
+		m_bShowTeamSettings = !m_bShowTeamSettings;
+		ShowGroup();
+		return 1;
+	}
+	if (dwCommand == CMD_HG_TEAM1_NAME || dwCommand == CMD_HG_TEAM2_NAME)
+	{
+		ShowTeamNameEdit(dwCommand == CMD_HG_TEAM1_NAME ? 0 : 1);
 		return 1;
 	}
 	return CBaseScreenHost::OnCommand(dwCommand, dwParam1, dwParam2);
