@@ -39,6 +39,7 @@ namespace
 		kSubNotice = 0x09,
 		kSubBye = 0x0a,
 		kSubCombatant = 0x0b,
+		kSubTeamTable = 0x50,
 		kSubTeamChange = 0x51,
 		kSubPingTooHigh = 0x53,
 		kSubMapChange = 0x65,
@@ -960,6 +961,7 @@ void CDiscArenaRules::OnPlayerAdded(CPlayerObj* pPlayer)
 
 	HCLIENT hClient = pPlayer->GetClient();
 	SendSettings(hClient);
+	SendTeamTable(hClient);
 	for (std::list<Match*>::iterator it = m_lstMatches.begin(); it != m_lstMatches.end(); ++it)
 		SendMatchInfo(**it, true, it == m_lstMatches.begin(), hClient);
 	if (m_bMapChangePending)
@@ -1714,6 +1716,30 @@ void CDiscArenaRules::SendSettings(HCLIENT hClient) const
 	else
 		cMsg.Writeuint8(m_bGameRunning ? (uint8)BracketNumRounds() : 0);
 	g_pLTServer->SendToClient(cMsg.Read(), hClient, MESSAGE_GUARANTEED);
+}
+
+// Retail 0x1004964d sends the team table (0x101335f0) to a client that comes in. The 17 team updates (message 122)
+// that follow it in retail are not ported: sub id 0x51 for each team member gives the members.
+void CDiscArenaRules::SendTeamTable(HCLIENT hClient) const
+{
+	CAutoMessage cTable;
+	WriteHeader(cTable, kSubTeamTable);
+	cTable.Writeuint8((uint8)m_nNumTeams);
+	cTable.Writeuint8(m_Options.nMaxTeamSize);
+	g_pLTServer->SendToClient(cTable.Read(), hClient, MESSAGE_GUARANTEED);
+
+	for (int t = 0; t <= kSpectatorTeam; t++)
+	{
+		const std::vector<uint32>& lstClients = m_aTeams[t].lstClients;
+		for (size_t i = 0; i < lstClients.size(); i++)
+		{
+			CAutoMessage cMsg;
+			WriteHeader(cMsg, kSubTeamChange);
+			cMsg.Writeuint32(lstClients[i]);
+			cMsg.Writeuint8((uint8)t);
+			g_pLTServer->SendToClient(cMsg.Read(), hClient, MESSAGE_GUARANTEED);
+		}
+	}
 }
 
 // Retail 0x1004b980.
