@@ -27,9 +27,10 @@ namespace
 	const float kCountdownTime = 5.0f;
 	const float kRaceOverTime = 10.0f;
 	const float kGameOverTime = 10.0f;
-	// Retail +0x9c: the time between two ping checks of a player. More than kMaxPingStrikes strikes make the player
+	// Retail 0x100553dd: the ping check runs each 0.5 s (rules +0xa8 keeps the last check). More than kMaxPingStrikes
+	// strikes make the player
 	// a spectator (0x10055424).
-	const float kPingCheckTime = 10.0f;
+	const float kPingCheckTime = 0.5f;
 	const uint8 kMaxPingStrikes = 10;
 
 	// A port choice: retail lets each client send the cycle of its profile ([Misc] VehicleColor, server sub id 6
@@ -90,6 +91,7 @@ CLightCycleMPRules::CLightCycleMPRules()
 	m_nRaceWinner = kNoTeam;
 	m_nTiedTeams = 0;
 	m_nEndReason = 0;
+	m_fLastPingCheck = 0.0f;
 }
 
 CLightCycleMPRules::~CLightCycleMPRules()
@@ -826,16 +828,18 @@ void CLightCycleMPRules::Update()
 			break;
 	}
 
-	// Retail 0x100552e0..0x10055570: the ping check of the players.
-	if (!m_Options.nMaxPing) return;
+	// Retail 0x10055324..0x10055570: the ping check of the team members (0x100579a0). The port skips the check if
+	// MaxPing is 0, as Disc Arena does.
+	if (!m_Options.nMaxPing || fNow - m_fLastPingCheck <= kPingCheckTime) return;
+	m_fLastPingCheck = fNow;
 	for (uint32 i = 0; i < m_lstClients.size(); i++)
 	{
 		ClientInfo& info = m_lstClients[i];
 		HCLIENT hClient = GetClientOf(info.nClientId);
-		if (!hClient) continue;
+		if (!hClient || !HasTeam(info.nClientId)) continue;
 		float fPing = 0.0f;
 		g_pLTServer->GetClientPing(hClient, fPing);
-		uint32 nPing = (uint32)(fPing * 1000.0f);
+		uint32 nPing = (uint32)LTMAX(0.0f, fPing + 0.5f);
 		if (nPing <= m_Options.nMaxPing)
 		{
 			if (info.nPingStrikes) info.nPingStrikes--;

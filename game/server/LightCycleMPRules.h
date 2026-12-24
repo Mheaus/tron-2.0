@@ -165,6 +165,7 @@ class CLightCycleMPRules
 		int			m_nRaceWinner;			// Retail +0x8d.
 		uint8		m_nTiedTeams;			// Retail +0x8e.
 		uint8		m_nEndReason;			// Retail +0x8c: 0 races, 1 points, 2 time.
+		float		m_fLastPingCheck;		// Retail +0xa8.
 
 		std::vector<GameStartPoint*>	m_lstTakenPoints;
 };
