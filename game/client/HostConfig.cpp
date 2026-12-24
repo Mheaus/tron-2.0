@@ -379,7 +379,7 @@ static void ReadTeamDerezOptions(CHostConfig& config, const char* sSection, Team
 		else
 			g_pLTClient->CPrint("HostConfig %s: %s is empty. Team %d keeps the name \"%s\".", config.GetName().c_str(), s_aszNameKeys[i], i + 1, tdm.m_sTeamName[i].c_str());
 	}
-	g_pLTClient->CPrint("HostConfig %s: team derez limit %d, time limit %d min, %d games per map, run speed %d, friendly fire %d, team size %d (the server rules take no team size), teams \"%s\" and \"%s\".",
+	g_pLTClient->CPrint("HostConfig %s: team derez limit %d, time limit %d min, %d games per map, run speed %d, friendly fire %d, team size %d (TronGameServerShell passes MaxPlayers to CTeamDerezRules as the team size), teams \"%s\" and \"%s\".",
 		config.GetName().c_str(), (int)tdm.m_nScoreLimit, (int)tdm.m_nTimeLimit, (int)tdm.m_nRounds, (int)tdm.m_nRunSpeed, (int)tdm.m_bFriendlyFire, nTeamSize,
 		tdm.m_sTeamName[0].c_str(), tdm.m_sTeamName[1].c_str());
 }
