@@ -33,6 +33,8 @@ namespace
 		kStrDiscArena = 3921,
 		kStrDiscTournament = 3922,
 		kStrLightCycles = 3923,
+		kStrDerez = 3700,
+		kStrTeamDerez = 3701,
 		kStrCreate = 3932,
 		kStrHelpCreate = 3933,
 		kStrRename = 3934,
@@ -256,12 +258,6 @@ void CBaseScreenHost::FillConfigList()
 	bool bHasConfig = !sCurrent.empty();
 	m_pRename->Enable(bHasConfig);
 	m_pDelete->Enable(bHasConfig);
-	// The Tron disc and light cycle game types do not exist in the port, so Launch cannot start a retail game.
-	m_pLaunch->Enable(LTFALSE);
-	static bool s_bLaunchLogged = false;
-	if (!s_bLaunchLogged)
-		g_pLTClient->CPrint("HostScreen: Launch is disabled. The Tron disc and light cycle game types are not ported.");
-	s_bLaunchLogged = true;
 	for (int i = 0; i < kNumTabs; i++)
 	{
 		bool bPorted = m_pScreenMgr->GetScreenFromID(kTabScreens[i]) != LTNULL;
@@ -274,6 +270,21 @@ void CBaseScreenHost::FillConfigList()
 		}
 		m_pTabs[i]->Enable(bHasConfig && bPorted && i != m_eTab);
 	}
+}
+
+// The server of the port refuses the light cycle game type, so Launch stays disabled for it.
+void CBaseScreenHost::UpdateLaunchButton()
+{
+	CHostConfig& config = GetHostConfig();
+	bool bCanLaunch = !config.GetName().empty() && config.m_nGameType != kHostGameLightCycles;
+	if (!bCanLaunch && config.m_nGameType == kHostGameLightCycles)
+	{
+		static bool s_bLogged = false;
+		if (!s_bLogged)
+			g_pLTClient->CPrint("HostScreen: Launch is disabled for Light Cycles. The multiplayer light cycle game is not ported.");
+		s_bLogged = true;
+	}
+	m_pLaunch->Enable(bCanLaunch);
 }
 
 void CBaseScreenHost::UpdateInfoTexts()
@@ -289,11 +300,14 @@ void CBaseScreenHost::UpdateInfoTexts()
 	case kHostGameDiscArena: nGameTypeStr = kStrDiscArena; break;
 	case kHostGameDiscTournament: nGameTypeStr = kStrDiscTournament; break;
 	case kHostGameLightCycles: nGameTypeStr = kStrLightCycles; break;
+	case kHostGameDeathmatch: nGameTypeStr = kStrDerez; break;
+	case kHostGameTeamDeathmatch: nGameTypeStr = kStrTeamDerez; break;
 	default:
 		g_pLTClient->CPrint("HostScreen: unknown game type %d in %s. It shows as Disc Arena.", config.m_nGameType, config.GetName().c_str());
 		break;
 	}
 	FormatRetailText(kStrGameType, szText, sizeof(szText), RetailText(nGameTypeStr).c_str());
+	UpdateLaunchButton();
 	m_pGameTypeText->SetString(szText);
 }
 

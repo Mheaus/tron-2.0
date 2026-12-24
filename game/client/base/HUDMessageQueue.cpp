@@ -11,6 +11,7 @@
 #include "HUDMgr.h"
 #include "HUDMessageQueue.h"
 #include "InterfaceMgr.h"
+#include "../TestBot.h"
 
 
 const uint16 CHUDMessageQueue::kMaxHistory = 255;
@@ -438,6 +439,7 @@ void CHUDChatMsgQueue::LoadLayout(const char* pTag)
 
 void CHUDChatMsgQueue::AddMessage(const char *pszString, eChatMsgType type)
 {
+	TestBotNoteChat(pszString, (int)type);
 
 	MsgCreate fmt = m_MsgFormat;
 	fmt.sString = pszString;

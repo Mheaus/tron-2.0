@@ -54,6 +54,7 @@ public:
 
 	// Sets/Get the currently selected index
 	uint8			GetSelIndex()						{ return m_nSelIndex; }
+	CUIFormattedPolyString*	GetHeaderString()		{ return m_pHeaderText; }
 	virtual void	SetSelIndex(uint8 nIndex);
 	//this function sets up a notification when the control's value changes
     virtual void    NotifyOnChange(uint32 nCommandID,CLTGUICommandHandler *pCommandHandler, uint32 nParam1 = 0, uint32 nParam2 = 0);

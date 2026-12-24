@@ -46,6 +46,11 @@ extern const uint16 g_BandwidthClient[eBandwidth_Custom];
 
 const char* GameTypeToString(GameType eType);
 GameType GameStringTypeToGameType( char const* pszGameType );
+// The retail Tron game type values (OBJECT.LTO table 0x102ed85c): the server query and the server configurations use them.
+// DoomsDay has no retail value: it gives 0xFF.
+uint8 GameTypeToRetail(GameType eType);
+// An unknown retail value gives eGameTypeSingle.
+GameType RetailToGameType(uint8 nRetail);
 
 // Defines...
 

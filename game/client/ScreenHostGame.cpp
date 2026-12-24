@@ -21,6 +21,9 @@ namespace
 		kStrDiscArena = 3921,
 		kStrDiscTournament = 3922,
 		kStrLightCycles = 3923,
+		kStrDerez = 3700,
+		kStrTeamDerez = 3701,
+		kStrTeamSettings = 3724,
 		kStrGameType = 3930,
 		kStrHelpGameType = 3931,
 	};
@@ -41,46 +44,77 @@ namespace
 		int			nMax;
 		const char*	sKey;
 		int			nDefault;
+		int			nStep;
 	};
 
-	// The retail controls of the Disc Arena and Disc Tournament pages (CScreenHostGame::Build),
+	// The retail controls of the Disc Arena, Disc Tournament, Derez and Team Derez pages (CScreenHostGame::Build;
+	// Derez CSHELL 0x10063440..0x10063a30, Team Derez from 0x10063a37),
 	// the retail keys of the configuration sections and the retail defaults.
 	const HostOption kOptions[CScreenHostGame::kNumGroups][CScreenHostGame::kMaxOptions] =
 	{
 		{
-			{ 3924, false, 2, 16,  "MaxPlayers",       8 },
-			{ 3926, false, 1, 4,   "MaxTeamSize",      2 },
-			{ 3928, true,  0, 1,   "FriendlyFire",     0 },
-			{ 3982, true,  0, 1,   "DiscsInSpectator", 1 },
-			{ 3989, true,  0, 1,   "AllowAutoAim",     1 },
-			{ 3958, false, 1, 5,   "PointsPerMatch",   3 },
-			{ 3960, false, 1, 60,  "MatchTimeLimit",   5 },
-			{ 3962, false, 1, 100, "WinLimit",         5 },
-			{ 3964, false, 0, 120, "TimeLimit",        20 },
-			{ 3966, false, 1, 20,  "GamesPerMap",      1 },
-			{ 3968, false, 0, 120, "PreGameDelay",     0 },
-			{ 9908, false, 0, 1000, "MaxPing",         0 },
-			{ 3970, false, 0, 100, "AirControl",       50 },
+			{ 3924, false, 2, 16,  "MaxPlayers",       8, 1 },
+			{ 3926, false, 1, 4,   "MaxTeamSize",      2, 1 },
+			{ 3928, true,  0, 1,   "FriendlyFire",     0, 1 },
+			{ 3982, true,  0, 1,   "DiscsInSpectator", 1, 1 },
+			{ 3989, true,  0, 1,   "AllowAutoAim",     1, 1 },
+			{ 3958, false, 1, 5,   "PointsPerMatch",   3, 1 },
+			{ 3960, false, 1, 60,  "MatchTimeLimit",   5, 1 },
+			{ 3962, false, 1, 100, "WinLimit",         5, 1 },
+			{ 3964, false, 0, 120, "TimeLimit",        20, 1 },
+			{ 3966, false, 1, 20,  "GamesPerMap",      1, 1 },
+			{ 3968, false, 0, 120, "PreGameDelay",     0, 1 },
+			{ 9908, false, 0, 1000, "MaxPing",         0, 1 },
+			{ 3970, false, 0, 100, "AirControl",       50, 1 },
 		},
 		{
-			{ 3924, false, 2, 16,  "MaxPlayers",       8 },
-			{ 3926, false, 1, 4,   "MaxTeamSize",      2 },
-			{ 3928, true,  0, 1,   "FriendlyFire",     0 },
-			{ 3982, true,  0, 1,   "DiscsInSpectator", 1 },
-			{ 3989, true,  0, 1,   "AllowAutoAim",     1 },
-			{ 3958, false, 1, 5,   "PointsPerMatch",   3 },
-			{ 3960, false, 1, 60,  "MatchTimeLimit",   5 },
-			{ 3980, false, 2, 16,  "TeamsToStart",     2 },
-			{ 3976, false, 1, 20,  "GamesPerMap",      1 },
-			{ 3978, false, 0, 120, "PreGameDelay",     30 },
-			{ 9908, false, 0, 1000, "MaxPing",         0 },
-			{ 3970, false, 0, 100, "AirControl",       50 },
+			{ 3924, false, 2, 16,  "MaxPlayers",       8, 1 },
+			{ 3926, false, 1, 4,   "MaxTeamSize",      2, 1 },
+			{ 3928, true,  0, 1,   "FriendlyFire",     0, 1 },
+			{ 3982, true,  0, 1,   "DiscsInSpectator", 1, 1 },
+			{ 3989, true,  0, 1,   "AllowAutoAim",     1, 1 },
+			{ 3958, false, 1, 5,   "PointsPerMatch",   3, 1 },
+			{ 3960, false, 1, 60,  "MatchTimeLimit",   5, 1 },
+			{ 3980, false, 2, 16,  "TeamsToStart",     2, 1 },
+			{ 3976, false, 1, 20,  "GamesPerMap",      1, 1 },
+			{ 3978, false, 0, 120, "PreGameDelay",     30, 1 },
+			{ 9908, false, 0, 1000, "MaxPing",         0, 1 },
+			{ 3970, false, 0, 100, "AirControl",       50, 1 },
+			{ 0 },
+		},
+		{
+			{ 3707, false, 1, 16,   "MaxPlayers",   8, 1 },
+			{ 3989, true,  0, 1,    "AllowAutoAim", 1, 1 },
+			{ 3711, false, 1, 100,  "WinLimit",     25, 1 },
+			{ 3964, false, 0, 120,  "TimeLimit",    10, 1 },
+			{ 3966, false, 1, 20,   "GamesPerMap",  1, 1 },
+			{ 3968, false, 0, 120,  "PreGameDelay", 0, 5 },
+			{ 9908, false, 0, 1000, "MaxPing",      0, 50 },
+			{ 3970, false, 0, 100,  "AirControl",   50, 5 },
+			{ 3705, false, 100, 150, "RunSpeed",    100, 5 },
+			{ 0 },
+		},
+		{
+			{ 3707, false, 1, 16,   "MaxPlayers",   8, 1 },
+			{ 3989, true,  0, 1,    "AllowAutoAim", 1, 1 },
+			{ 3711, false, 1, 100,  "WinLimit",     25, 1 },
+			{ 3964, false, 0, 120,  "TimeLimit",    10, 1 },
+			{ 3966, false, 1, 20,   "GamesPerMap",  1, 1 },
+			{ 3968, false, 0, 120,  "PreGameDelay", 0, 5 },
+			{ 9908, false, 0, 1000, "MaxPing",      0, 50 },
+			{ 3970, false, 0, 100,  "AirControl",   50, 5 },
+			{ 3705, false, 100, 150, "RunSpeed",    100, 5 },
 			{ 0 },
 		},
 	};
 
-	const char* const kSections[CScreenHostGame::kNumGroups] = { "DiscArena", "DiscTournament" };
-	const uint8 kGameTypes[] = { kHostGameDiscArena, kHostGameDiscTournament, kHostGameLightCycles };
+	const char* const kSections[CScreenHostGame::kNumGroups] = { "DiscArena", "DiscTournament", "Deathmatch", "TeamDeathmatch" };
+
+	// Retail CSHELL 0x10061309..0x100613a3: the entries of the game type cycle, in this order.
+	const uint8 kGameTypes[] = { kHostGameDiscArena, kHostGameDiscTournament, kHostGameLightCycles, kHostGameDeathmatch, kHostGameTeamDeathmatch };
+	// The option page of each entry, or -1.
+	const int kGameTypeGroups[] = { CScreenHostGame::kGroupDiscArena, CScreenHostGame::kGroupDiscTournament, -1,
+		CScreenHostGame::kGroupDerez, CScreenHostGame::kGroupTeamDerez };
 }
 
 CScreenHostGame::CScreenHostGame() : CBaseScreenHost(kTabGame)
@@ -103,6 +137,8 @@ LTBOOL CScreenHostGame::Build()
 	m_pGameType->AddString(RetailText(kStrDiscArena).c_str());
 	m_pGameType->AddString(RetailText(kStrDiscTournament).c_str());
 	m_pGameType->AddString(RetailText(kStrLightCycles).c_str());
+	m_pGameType->AddString(RetailText(kStrDerez).c_str());
+	m_pGameType->AddString(RetailText(kStrTeamDerez).c_str());
 	m_pGameType->NotifyOnChange(CMD_HG_GAME_TYPE, this);
 
 	// Retail puts the pages of the game types at the same place.
@@ -125,7 +161,7 @@ LTBOOL CScreenHostGame::Build()
 			{
 				CLTGUISlider* pSlider = AddSlider(RetailText(option.nStr).c_str(), option.nStr + 1, nColumn, kSliderWidth, -1, &m_nValues[g][i]);
 				pSlider->SetSliderRange(option.nMin, option.nMax);
-				pSlider->SetSliderIncrement(1);
+				pSlider->SetSliderIncrement(option.nStep);
 				pSlider->SetNumericDisplay(LTTRUE);
 				m_pControls[g][i] = pSlider;
 			}
@@ -136,8 +172,8 @@ LTBOOL CScreenHostGame::Build()
 
 void CScreenHostGame::ShowGroup()
 {
-	int nGroup = (int)m_nGameType;
-	if (nGroup >= kNumGroups)
+	int nGroup = m_nGameType < ARRAY_LEN(kGameTypeGroups) ? kGameTypeGroups[m_nGameType] : -1;
+	if (nGroup < 0)
 	{
 		static bool s_bLogged = false;
 		if (!s_bLogged)

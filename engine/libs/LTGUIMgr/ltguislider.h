@@ -52,6 +52,7 @@ public:
 
 	// Gets/Sets the position of the slider bar
 	int				GetSliderPos()						{ return m_nSliderPos; }
+	CUIPolyString*	GetHeaderString()				{ return m_pText; }
 	void			SetSliderPos(int nPos);
 
 	// Sets the slider increment which is how much to move the bar when left and right is pressed

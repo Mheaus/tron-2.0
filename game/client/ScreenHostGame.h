@@ -18,6 +18,8 @@ public:
 	{
 		kGroupDiscArena,
 		kGroupDiscTournament,
+		kGroupDerez,
+		kGroupTeamDerez,
 		kNumGroups,
 		kMaxOptions = 13
 	};

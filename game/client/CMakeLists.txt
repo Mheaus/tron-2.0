@@ -247,6 +247,7 @@ add_library(${PROJECT_NAME} SHARED
     HUDChooser.cpp
     HUDCrosshair.cpp
     HUDEnergyTransfer.cpp
+    HUDDerezScores.cpp
     HUDHealthEnergy.cpp
     HUDPermissions.cpp
     HUDProgress.cpp
@@ -355,6 +356,7 @@ add_library(${PROJECT_NAME} SHARED
     TestBotUndying.cpp
     TestBotStall.cpp
     TestBotEnergy.cpp
+    TestBotMenu.cpp
     TestBotSweep.cpp
     TestBotStalk.cpp
     TestBotParkour.cpp
