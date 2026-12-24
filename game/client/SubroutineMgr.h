@@ -204,6 +204,9 @@ public:
 	void				ClearPlayerSubroutines();
 	void				AddPlayerSubroutine(PlayerSubroutine *pSub);
 	void				GivePlayerSubroutine(char * name, char * state, char * condition);
+	void				ShowAcquiredMessage(const PlayerSubroutine *pPlayerSub);
+	// Retail CSHELL 0x1009da90: message MID_DISC_ARENA, sub 0x96 (a Deathmatch power-up).
+	void				OnDeathmatchPowerup(uint8 nType);
 	void				RemoveOwnedCopy(const TronSubroutine *pTemplate, bool bForeign, int &nSlot, SubVersion &eVersion);
 	void				RemoveDuplicateCopies();
 	void				RemoveSubroutine(PlayerSubroutine *pSub);

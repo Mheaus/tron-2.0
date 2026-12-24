@@ -35,6 +35,10 @@
 #include "RetailStrings.h"
 #include "RatingMgr.h"
 #include "ClientUtilities.h"
+#include "DeathmatchPowerupShared.h"
+#include "ProfileMgr.h"
+#include "PlayerMgr.h"
+#include "ClientWeaponMgr.h"
 
 #define SUBROUTINE_TAG				"Subroutine"
 
@@ -1069,20 +1073,7 @@ void CSubroutineMgr::GivePlayerSubroutine(char * name, char * state, char * cond
 	// the name), then the "subroutines" ping.
 	if (!IsMultiplayerGame())
 	{
-		const int kAcquiredId = 3247;
-		const int kAcquiredUnknownId = 3249;
-		char szMsg[512] = "";
-		if (pPlayerSub->eState == SUBSTATE_FOREIGN)
-			LoadRetailString(kAcquiredUnknownId, szMsg, sizeof(szMsg));
-		else
-		{
-			char szName[128] = "";
-			if (!LoadRetailString(pSub->nNameId, szName, sizeof(szName)))
-				SAFE_STRCPY(szName, pSub->szName);
-			FormatRetailText(kAcquiredId, szMsg, sizeof(szMsg), szName);
-		}
-		TextColorRuns runs;
-		g_pPickupMsgs->AddMessage(StripTextColorTags(szMsg, runs).c_str(), "");
+		ShowAcquiredMessage(pPlayerSub);
 		((CTronHUDMgr*)g_pHUDMgr)->GetPings()->AddPing("subroutines");
 
 		// Retail 100944e1: the change of the installed set takes effect at once.
@@ -1097,6 +1088,90 @@ void CSubroutineMgr::GivePlayerSubroutine(char * name, char * state, char * cond
 	FormatString(IDS_GEARPICKUP,szMsg,sizeof(szMsg),szName);
 	g_pPickupMsgs->AddMessage(szMsg,pGear->szIcon);
 */
+}
+
+// Retail 10094438: the pickup message, 3249 for a foreign subroutine, else 3247 with the name.
+void CSubroutineMgr::ShowAcquiredMessage(const PlayerSubroutine *pPlayerSub)
+{
+	const int kAcquiredId = 3247;
+	const int kAcquiredUnknownId = 3249;
+	const TronSubroutine *pSub = pPlayerSub->pTronSubroutine;
+	char szMsg[512] = "";
+	if (pPlayerSub->eState == SUBSTATE_FOREIGN)
+		LoadRetailString(kAcquiredUnknownId, szMsg, sizeof(szMsg));
+	else
+	{
+		char szName[128] = "";
+		if (!LoadRetailString(pSub->nNameId, szName, sizeof(szName)))
+			SAFE_STRCPY(szName, pSub->szName);
+		FormatRetailText(kAcquiredId, szMsg, sizeof(szMsg), szName);
+	}
+	TextColorRuns runs;
+	g_pPickupMsgs->AddMessage(StripTextColorTags(szMsg, runs).c_str(), "");
+}
+
+void CSubroutineMgr::OnDeathmatchPowerup(uint8 nType)
+{
+	if (nType >= DMPowerup::kNumTypes)
+	{
+		g_pLTClient->CPrint("OnDeathmatchPowerup: unknown type %d.", (int)nType);
+		return;
+	}
+
+	// The Ball and the Blaster are primitives: the client gives the primitive and the line
+	// 3247 with the weapon name (4007, 4010). The other types give the gold subroutine.
+	if (nType == DMPowerup::kBall || nType == DMPowerup::kBlaster)
+	{
+		const bool bBall = (nType == DMPowerup::kBall);
+		GivePlayerPrimitive(const_cast<char*>(bBall ? "Ball" : "mesh"));
+		char szName[128] = "";
+		char szMsg[512] = "";
+		LoadRetailString(bBall ? 4007 : 4010, szName, sizeof(szName));
+		FormatRetailText(3247, szMsg, sizeof(szMsg), szName);
+		TextColorRuns runs;
+		g_pPickupMsgs->AddMessage(StripTextColorTags(szMsg, runs).c_str(), "");
+	}
+	else
+	{
+		const size_t nBefore = m_PlayerSubroutineArray.size();
+		GivePlayerSubroutine(const_cast<char*>(DMPowerup::kTypeNames[nType]), const_cast<char*>("gold"), const_cast<char*>("Normal"));
+		if (m_PlayerSubroutineArray.size() > nBefore)
+			ShowAcquiredMessage(m_PlayerSubroutineArray.back());
+	}
+
+	if (nType > DMPowerup::kLastWeapon)
+		return;
+
+	// Retail 0x1009e780 and 0x1009e810: the weapon priority of each weapon type. With the profile
+	// option AutoWeaponSwitch, the player changes to the new weapon if its priority is higher.
+	static const int kPriority[DMPowerup::kLastWeapon + 1] = { 1, 5, 8, 4, 6, 9, 2, 7, 3 };
+	const WEAPON *pWeapon = g_pWeaponMgr->GetWeapon(DMPowerup::kWeaponNames[nType]);
+	if (!pWeapon)
+	{
+		g_pLTClient->CPrint("OnDeathmatchPowerup: no weapon %s.", DMPowerup::kWeaponNames[nType]);
+		return;
+	}
+	CUserProfile *pProfile = g_pProfileMgr ? g_pProfileMgr->GetCurrentProfile() : LTNULL;
+	if (pProfile && !pProfile->m_bAutoWeaponSwitch)
+		return;
+
+	int nCurrentPriority = 0;
+	CClientWeaponMgr *pWeaponMgr = g_pPlayerMgr ? g_pPlayerMgr->GetClientWeaponMgr() : LTNULL;
+	IClientWeaponBase *pCurrent = pWeaponMgr ? pWeaponMgr->GetCurrentClientWeapon() : LTNULL;
+	const WEAPON *pCurrentWeapon = pCurrent ? pCurrent->GetWeapon() : LTNULL;
+	for (int i = 0; pCurrentWeapon && i <= DMPowerup::kLastWeapon; ++i)
+	{
+		if (!stricmp(pCurrentWeapon->szName, DMPowerup::kWeaponNames[i]))
+			nCurrentPriority = kPriority[i];
+	}
+	if (kPriority[nType] <= nCurrentPriority)
+		return;
+	if (!pWeaponMgr || !pWeaponMgr->CanChangeToWeapon((uint8)pWeapon->nId))
+	{
+		g_pLTClient->CPrint("Can not change to weapon: %d", pWeapon->nId);
+		return;
+	}
+	g_pPlayerMgr->ChangeWeapon((uint8)pWeapon->nId);
 }
 
 void CSubroutineMgr::PopulateSubroutineScreen()

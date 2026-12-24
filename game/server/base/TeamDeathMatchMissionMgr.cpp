@@ -82,28 +82,11 @@ bool CTeamDeathMatchMissionMgr::Init()
 //
 // ----------------------------------------------------------------------- //
 
+// Retail OBJECT.LTO 0x1004e90d..0x1004e9ac serves game types 4 and 8: the round ends when one player of any
+// team has WinLimit derezzes, not on the team total.
 void CTeamDeathMatchMissionMgr::Update()
 {
-	// Check the teams to see if any of them have reached the score limit...
-	
-	if( m_ServerSettings.m_nScoreLimit > 0 && m_fStartTime >= 0.0f )
-	{
-		for( uint8 i = 0; i < CTeamMgr::Instance().GetNumTeams(); ++i )
-		{
-			CTeam *pTeam = CTeamMgr::Instance().GetTeam( i );
-			if( pTeam && (pTeam->GetScore() >= m_ServerSettings.m_nScoreLimit) )
-			{
-				CTeamMgr::Instance( ).WonRound( i );
-				g_pLTServer->CPrint( "ScoreLimit reached." );
-				NextRound();
-			}
-		}
-	}
-
-
-	// Skip the CDeathMatchMissionMgr::Update() but be sure to call up...
-
-	CServerMissionMgr::Update( );
+	CDeathMatchMissionMgr::Update();
 }
 
 // ----------------------------------------------------------------------- //

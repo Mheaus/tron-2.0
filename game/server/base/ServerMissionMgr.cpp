@@ -19,6 +19,7 @@
 #include "DisplayTimer.h"
 #include "Spawner.h"
 #include "WorldProperties.h"
+#include "TeamDerezRules.h"
 
 CServerMissionMgr* g_pServerMissionMgr = LTNULL;
 CVarTrack g_vtRunSpeed;
@@ -510,6 +511,9 @@ bool CServerMissionMgr::NextRound( )
 	
 	if( m_bExitingLevel )
 		return true;
+
+	if (CTeamDerezRules::Instance())
+		CTeamDerezRules::Instance()->OnRoundEnd();
 
 	// Get the mission...
 

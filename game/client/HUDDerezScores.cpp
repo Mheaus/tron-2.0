@@ -299,11 +299,6 @@ int CHUDDerezScores::FillTeamRows()
 	if (teams.GetTeam(aOrder[1]).nScore > teams.GetTeam(aOrder[0]).nScore)
 		std::swap(aOrder[0], aOrder[1]);
 
-	static bool s_bLogged = false;
-	if (!s_bLogged)
-		g_pLTClient->CPrint("DerezScores: the port does not count the rounds that each team won. The Rounds Won column of a team is empty.");
-	s_bLogged = true;
-
 	int nRow = 0;
 	int nTeamsShown = 0;
 	for (int t = 0; t < 2; t++)
@@ -341,7 +336,7 @@ int CHUDDerezScores::FillTeamRows()
 			{
 				row.SetString(0, ("\"" + teams.GetHostTeamName(aOrder[t]) + "\"").c_str());
 				row.SetString(1, Number(team.nScore).c_str());
-				row.SetString(2, " ");
+				row.SetString(2, Number(teams.GetRoundsWon(aOrder[t])).c_str());
 			}
 			else
 			{
