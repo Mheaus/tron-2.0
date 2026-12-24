@@ -943,9 +943,16 @@ void CLightCycleMPRules::SendGameResult() const
 	g_pLTServer->SendToClient(cMsg.Read(), LTNULL, MESSAGE_GUARANTEED);
 }
 
-// The team of each client, for a client that comes in (retail sends sub id 0x51 for each change).
+// Retail 0x100573ab sends the team table (0x101335f0) to a client that comes in. The 17 team updates (message 122)
+// that follow it in retail are not ported: sub id 0x51 for each client gives the members.
 void CLightCycleMPRules::SendTeams(HCLIENT hClient) const
 {
+	CAutoMessage cTable;
+	StartMessage(cTable, kLCMP_TeamTable);
+	cTable.Writeuint8((uint8)m_nNumTeams);
+	cTable.Writeuint8(m_Options.nMaxTeamSize);
+	g_pLTServer->SendToClient(cTable.Read(), hClient, MESSAGE_GUARANTEED);
+
 	for (uint32 i = 0; i < m_lstClients.size(); i++)
 	{
 		CAutoMessage cMsg;
