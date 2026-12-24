@@ -92,8 +92,7 @@ CLTGUIColumnCtrl* CScreenTDMTeamSelect::AddRow(uint32 dwCommand, int nHelpId, LT
 	return pRow;
 }
 
-// Retail Build 0x100892a0: the frames and columns of [TDMTeamSelect]. The team list has the columns Team,
-// Rounds Won, Players, Derezzes and Ping; the spectator list has Spectators and Ping.
+// The frames and columns come from the layout section [TDMTeamSelect]. The headers come from OnFocus 0x10089e60.
 LTBOOL CScreenTDMTeamSelect::Build()
 {
 	CreateTitle(RetailText(kStrSelectTeam).c_str());
@@ -155,8 +154,11 @@ LTBOOL CScreenTDMTeamSelect::Build()
 	return LTTRUE;
 }
 
-// Retail refresh 0x1008a030: one line with the team name and the team scores (message 122), then one line for
-// each member with its derezzes and ping. Each line chooses the team. Returns the next free row.
+// Retail refresh 0x1008a030: one line with the team name, then one line for each member. Each line chooses the
+// team. Returns the next free row.
+// Retail column 1 of the team line is "%d / %d": the rounds won and the round count of the client Derez object
+// (0x1008ab56). The port has no rounds, so the column is blank. The team derezzes (+0x0c) in column 3 and the
+// member count in column 2 are port additions.
 int CScreenTDMTeamSelect::AddTeamLines(int nRow, int nTeam, int nLocalTeam)
 {
 	if (nRow >= kMaxTeamRows)
