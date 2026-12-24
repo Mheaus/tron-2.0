@@ -372,7 +372,7 @@ uint32 FormatRetailString(int nId, char* pBuf, uint32 nBufLen, int nArg1, int nA
 	return (uint32)strlen(pBuf);
 }
 
-uint32 FormatRetailText(int nId, char* pBuf, uint32 nBufLen, const char* pszArg1)
+uint32 FormatRetailText(int nId, char* pBuf, uint32 nBufLen, const char* pszArg1, const char* pszArg2)
 {
 	if (!pBuf || !nBufLen) return 0;
 	char szFormat[512];
@@ -394,6 +394,12 @@ uint32 FormatRetailText(int nId, char* pBuf, uint32 nBufLen, const char* pszArg1
 		if (!strncmp(p, "%1!s!", 5))
 		{
 			sOut += pszArg1 ? pszArg1 : "";
+			p += 4;
+			continue;
+		}
+		if (!strncmp(p, "%2!s!", 5))
+		{
+			sOut += pszArg2 ? pszArg2 : "";
 			p += 4;
 			continue;
 		}
