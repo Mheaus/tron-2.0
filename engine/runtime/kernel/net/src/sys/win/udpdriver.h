@@ -50,6 +50,8 @@ public:
         memset(m_QueryTimes, 0, sizeof(m_QueryTimes));
         m_Ping = 0.0f;
 		m_nQueriesRemaining = 0;
+		m_nPlayers = 0;
+		m_nMaxPlayers = 0;
     }
 
     CUDPQuery(const CUDPQuery &other) : m_pName(LTNULL) 
@@ -93,6 +95,8 @@ public:
     char *m_pName;       // Session name.  LTNULL if we haven't gotten a response.
 	bool m_bPassword;	// Does it have a password?
 	uint8 m_nGameType;	// what type of game?
+	uint8 m_nPlayers;	// 0 if the host does not send the player count.
+	uint8 m_nMaxPlayers;
     float m_QueryTime;    // When we sent our query.
     float m_Ping;
 };

@@ -2291,6 +2291,15 @@ LTRESULT CUDPDriver::UpdateQuery()
 		// GameType?
 		pQuery->m_nGameType = cIncomingPacket.Readuint8();
 
+		// A retail host does not send the player count.
+		pQuery->m_nPlayers = 0;
+		pQuery->m_nMaxPlayers = 0;
+		if (cIncomingPacket.TellEnd() >= 16)
+		{
+			pQuery->m_nPlayers = cIncomingPacket.Readuint8();
+			pQuery->m_nMaxPlayers = cIncomingPacket.Readuint8();
+		}
+
 		// We've gotten a response from this one.  Stop bothering them.
 		pQuery->m_nQueriesRemaining = 0;
 	}
@@ -2334,6 +2343,8 @@ LTRESULT CUDPDriver::GetQueryResults(NetSession* &pListHead)
 
 				pSession->m_bHasPassword = pQuery->m_bPassword;
 				pSession->m_nGameType = pQuery->m_nGameType;
+				pSession->m_dwCurConnections = pQuery->m_nPlayers;
+				pSession->m_dwMaxConnections = pQuery->m_nMaxPlayers;
 
 				pSession->m_pNext = pListHead;
 				pListHead = pSession;
@@ -2667,6 +2678,10 @@ void CUDPDriver::HandleUnconnectedData(CPacket_Read &cPacket, sockaddr_in *pSend
 			cResponse.Writeuint8(nQueryNum);
 			cResponse.Writebool(m_bPassword);
 			cResponse.Writeuint8(m_nGameType);
+			// The port adds the player count after the retail fields. A reader without this addition stops before it.
+			// The host player plays on the local connection, so it is one more than the UDP connections.
+			cResponse.Writeuint8((uint8)LTMIN(m_Connections.GetCount() + 1, 255u));
+			cResponse.Writeuint8((uint8)LTMIN(m_nMaxConnections + 1, 255u));
 			m_cCS_SessionData.Leave();
 
 			SendTo(m_Socket, CPacket_Read(cResponse), pSender);
