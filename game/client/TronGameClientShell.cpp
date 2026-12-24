@@ -20,6 +20,7 @@
 #include "IServerDir.h"
 #include "DiscArenaClient.h"
 #include "LightCycleMPClient.h"
+#include "TronClientTeams.h"
 
 // Sample rate
 int g_nSampleRate = 44100;
@@ -121,12 +122,26 @@ void CTronGameClientShell::OnMessage(ILTMessage_Read *pMsg)
 	{
 		return;
 	}
+	// Retail 0x100be8e0: message 122 updates a team record in every team game.
+	if (nMessageID == MID_TEAM_UPDATE)
+	{
+		pMsg->Readuint8();
+		CTronClientTeams::Instance().OnTeamUpdate(pMsg);
+		return;
+	}
 	// Retail 0x100afc80 gives message 200 to the arena manager in game types 5 and 6 only.
 	const GameType eGameType = GetGameType();
 	if (nMessageID == MID_DISC_ARENA && (eGameType == eGameTypeDiscArena || eGameType == eGameTypeDiscTournament))
 	{
 		pMsg->Readuint8();
 		CDiscArenaClient::Instance().OnMessage(pMsg);
+		return;
+	}
+	// Retail 0x100afcc7 gives message 200 to the Derez handler in game types 4 and 8. The port reads the team subs in type 8.
+	if (nMessageID == MID_DISC_ARENA && eGameType == eGameTypeTeamDeathmatch)
+	{
+		pMsg->Readuint8();
+		CTronClientTeams::Instance().OnDerezMessage(pMsg);
 		return;
 	}
 	// Retail 0x100afce2 gives message 200 to the light cycle handler in game type 7.
