@@ -4,6 +4,7 @@
 #include "HUDItem.h"
 #include "HUDArchiveBin.h"
 #include "LightCycleShared.h"
+#include <string>
 #include <vector>
 
 class CHUDLightCycle : public CHUDItem
@@ -21,6 +22,7 @@ class CHUDLightCycle : public CHUDItem
 	private :
 
 		void	RenderRoster(float fX, float fY);
+		std::string	GetRiderName(uint32 i) const;
 		void	ClearRoster();
 		// The light cycle game: the lives of the player, and the circuit intro at the start of a wave.
 		void	RenderLives(float fX, float fY);
@@ -45,6 +47,7 @@ class CHUDLightCycle : public CHUDItem
 		struct RosterLine
 		{
 			uint32			nNameId;
+			std::string		sName;
 			CUIPolyString*	pText;
 		};
 		std::vector<RosterLine>	m_Roster;
