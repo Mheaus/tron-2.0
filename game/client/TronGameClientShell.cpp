@@ -19,6 +19,7 @@
 #include "ClientMultiplayerMgr.h"
 #include "IServerDir.h"
 #include "DiscArenaClient.h"
+#include "LightCycleMPClient.h"
 
 // Sample rate
 int g_nSampleRate = 44100;
@@ -126,6 +127,13 @@ void CTronGameClientShell::OnMessage(ILTMessage_Read *pMsg)
 	{
 		pMsg->Readuint8();
 		CDiscArenaClient::Instance().OnMessage(pMsg);
+		return;
+	}
+	// Retail 0x100afce2 gives message 200 to the light cycle handler in game type 7.
+	if (nMessageID == MID_DISC_ARENA && eGameType == eGameTypeMultiplayerLightcycles)
+	{
+		pMsg->Readuint8();
+		CLightCycleMPClient::Instance().OnMessage(pMsg);
 		return;
 	}
 
