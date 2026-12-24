@@ -5197,11 +5197,18 @@ void CGameClientShell::SetGameType(GameType eGameType)
 		}
 		break;
 
-		case eGameTypeDeathmatch:
-		case eGameTypeTeamDeathmatch:
+		case eGameTypeDiscArena:
+		case eGameTypeDiscTournament:
 		case eGameTypeDoomsDay:
 		{
 			g_pWeaponMgr->LoadOverrideButes( WEAPON_DEFAULT_MULTI_FILE );
+		}
+		break;
+
+		case eGameTypeDeathmatch:
+		case eGameTypeTeamDeathmatch:
+		{
+			g_pWeaponMgr->LoadOverrideButes( WEAPON_DEFAULT_DM_FILE );
 		}
 		break;
 		

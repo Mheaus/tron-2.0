@@ -102,19 +102,17 @@ void CDeathMatchMissionMgr::Update( )
 {
 	//check for end of level...
 
-	//check score limit
-	if ( m_ServerSettings.m_nScoreLimit > 0 && m_fStartTime >= 0.0f )
+	// The Derez limit counts derezzes, not points (retail CRES 3712).
+	if ( m_ServerSettings.m_nScoreLimit > 0 && m_fStartTime >= 0.0f && !m_bExitingLevel )
 	{
-		CPlayerObj::PlayerObjList::const_iterator iter = CPlayerObj::GetPlayerObjList( ).begin( );
-		while( iter != CPlayerObj::GetPlayerObjList( ).end( ))
+		for( CPlayerObj* pPlayerObj : CPlayerObj::GetPlayerObjList( ))
 		{
-			CPlayerObj* pPlayerObj = *iter;
-			if (pPlayerObj->GetPlayerScore()->GetScore() >= m_ServerSettings.m_nScoreLimit)
+			if (pPlayerObj->GetPlayerScore()->GetFrags() >= m_ServerSettings.m_nScoreLimit)
 			{
-				g_pLTServer->CPrint("ScoreLimit reached.");
+				g_pLTServer->CPrint("Derez limit %d reached by %s.", (int)m_ServerSettings.m_nScoreLimit, pPlayerObj->GetNetUniqueName());
 				NextRound();
+				break;
 			}
-			iter++;
 		}
 	}
 

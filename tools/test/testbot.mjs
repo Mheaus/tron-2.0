@@ -278,6 +278,7 @@ let failedSinceGrab = false;
 let failed = false;
 // The time of the first reply that saw a dead player, until a load: a script that does not load within 20 s fails.
 let deadSince = 0;
+let deadVerb = "";
 // Sends one bot command and waits for its result. Null if the game stopped or did not answer.
 async function runBot(id, line) {
   return (await runBots([[id, line]]))[0];
@@ -316,8 +317,13 @@ async function runBots(cmds) {
     }
     lastResult = result[2];
     lastFailed = result[1] === "fail";
-    if (lastFailed && /the player (is dead|died)|the mission failed/.test(lastResult) && !deadSince) deadSince = Date.now();
-    if (/^load /.test(line)) deadSince = 0;
+    const verb = line.replace(/^\?/, "").split(/\s+/)[0];
+    if (lastFailed && /the player (is dead|died)|the mission failed/.test(lastResult) && !deadSince) {
+      deadSince = Date.now();
+      deadVerb = verb;
+    }
+    // A multiplayer player respawns: the command that failed on the death now succeeds.
+    if (/^load /.test(line) || (!lastFailed && verb === deadVerb)) deadSince = 0;
     say(`[${((Date.now() - start) / 1000).toFixed(1)}] ${id} ${line} -> ${result[1]} ${result[2]}`);
   }
   return results;

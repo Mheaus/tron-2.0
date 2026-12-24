@@ -15,6 +15,7 @@
 #include "VarTrack.h"
 #include "LayoutMgr.h"
 #include "PlayerStats.h"
+#include "PlayerCamera.h"
 #include "GameClientShell.h"
 #include "ModelButeMgr.h"
 #include "PlayerMgr.h"
@@ -2044,8 +2045,9 @@ void CClientWeapon::Select()
 		// if its inactive, make it active and visible
 		SetDisable( false );
 
-		// [KLS 3/22/02] Only show the weapon in first-person
-		SetVisible((g_pPlayerMgr->IsFirstPerson() ? true : false));
+		// [KLS 3/22/02] Only show the weapon in first-person.
+		// A multiplayer spawn selects the default weapon in the frame where the camera goes to first person.
+		SetVisible((g_pPlayerMgr->GetPlayerCamera()->IsFirstPersonOrGoing() ? true : false));
 	}
 
 	SetState( W_SELECT );

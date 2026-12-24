@@ -290,6 +290,19 @@ bool SetupHostGame(const CHostConfig& config, ServerGameOptions& options)
 		g_pLTClient->CPrint("HostConfig %s: [%s] has no map. The game cannot start.", config.GetName().c_str(), sSection);
 		return false;
 	}
+	if (options.m_eGameType == eGameTypeDeathmatch || options.m_eGameType == eGameTypeTeamDeathmatch)
+	{
+		// Retail CSHELL 0x100df7b6 writes these [Deathmatch] keys. WinLimit is the derez limit (CRES 3711, 3712).
+		CHostConfig& editable = const_cast<CHostConfig&>(config);
+		DMGameOptions& dm = options.GetDeathmatch();
+		dm.m_nMaxPlayers = (uint8)editable.GetInt(sSection, "MaxPlayers", dm.m_nMaxPlayers);
+		dm.m_nRunSpeed = (uint8)editable.GetInt(sSection, "RunSpeed", dm.m_nRunSpeed);
+		dm.m_nScoreLimit = (uint8)editable.GetInt(sSection, "WinLimit", dm.m_nScoreLimit);
+		dm.m_nTimeLimit = (uint8)editable.GetInt(sSection, "TimeLimit", dm.m_nTimeLimit);
+		dm.m_nRounds = (uint8)editable.GetInt(sSection, "GamesPerMap", dm.m_nRounds);
+		g_pLTClient->CPrint("HostConfig %s: derez limit %d, time limit %d min, %d games per map.", config.GetName().c_str(),
+			(int)dm.m_nScoreLimit, (int)dm.m_nTimeLimit, (int)dm.m_nRounds);
+	}
 	options.SetCampaignName(DEFAULT_CAMPAIGN);
 	return g_pTronMissionButeMgr->InitMultiplayer(options.m_lstMaps);
 }

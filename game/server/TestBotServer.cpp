@@ -86,8 +86,16 @@ namespace
 		return s + "\"";
 	}
 
+	// In multiplayer each game has a bot. A request acts on the player of the client that sends it.
+	HCLIENT s_hRequestClient = LTNULL;
+
 	CPlayerObj* GetPlayer()
 	{
+		if (s_hRequestClient)
+		{
+			for (CPlayerObj* pSender : CPlayerObj::GetPlayerObjList())
+				if (pSender->GetClient() == s_hRequestClient) return pSender;
+		}
 		return CPlayerObj::GetPlayerObjList().empty() ? LTNULL : CPlayerObj::GetPlayerObjList().front();
 	}
 
@@ -342,6 +350,24 @@ namespace
 		s += ",\"objectives\":{\"current\":" + DescribeIdList(g_pGameServerShell->GetObjectives());
 		s += ",\"optional\":" + DescribeIdList(g_pGameServerShell->GetOptionalObjectives());
 		s += ",\"done\":" + DescribeIdList(g_pGameServerShell->GetCompletedObjectives()) + "}";
+		if (IsMultiplayerGame())
+		{
+			s += ",\"players\":[";
+			bool bFirst = true;
+			for (CPlayerObj* pOther : CPlayerObj::GetPlayerObjList())
+			{
+				LTVector vOther;
+				g_pLTServer->GetObjectPos(pOther->m_hObject, &vOther);
+				CPlayerScore* pScore = pOther->GetPlayerScore();
+				s += bFirst ? "{\"name\":" : ",{\"name\":";
+				bFirst = false;
+				s += JsonString(pOther->GetNetUniqueName()) + ",\"object\":" + JsonString(GetName(pOther->m_hObject).c_str()) + ",\"pos\":";
+				AppendVector(s, vOther);
+				AppendF(s, ",\"health\":%.0f,\"dead\":%s,\"score\":%d,\"frags\":%d,\"tags\":%d}", pOther->GetDestructible()->GetHitPoints(),
+					pOther->IsDead() ? "true" : "false", (int)pScore->GetScore(), (int)pScore->GetFrags(), (int)pScore->GetTags());
+			}
+			s += "]";
+		}
 
 		std::vector<std::pair<float, HOBJECT> > aNear;
 		// The inactive list holds the objects that sleep, for example most switches and doors.
@@ -577,7 +603,13 @@ namespace
 		if (sVerb == "find" || sVerb == "obj")
 		{
 			HOBJECT hObj = LTNULL;
-			if (FindNamedObject(szArgs, hObj, LTTRUE) != LT_OK || !hObj)
+			// In multiplayer all players have the object name "Player": "player:<name>" finds one by its player name.
+			if (strncmp(szArgs, "player:", 7) == 0)
+			{
+				for (CPlayerObj* pOther : CPlayerObj::GetPlayerObjList())
+					if (strcasecmp(pOther->GetNetUniqueName(), szArgs + 7) == 0) hObj = pOther->m_hObject;
+			}
+			if (!hObj && (FindNamedObject(szArgs, hObj, LTTRUE) != LT_OK || !hObj))
 			{
 				if (sVerb == "obj")
 				{
@@ -1036,7 +1068,9 @@ void TestBotServer::OnMessage(HCLIENT hSender, ILTMessage_Read* pMsg)
 	uint32 nId = pMsg->Readuint32();
 	static char s_szRequest[kTestBotMaxText];
 	pMsg->ReadString(s_szRequest, sizeof(s_szRequest));
+	s_hRequestClient = hSender;
 	HandleRequest(hSender, nId, s_szRequest);
+	s_hRequestClient = LTNULL;
 }
 
 void TestBotServer::OnLevelMsg(ILTBaseClass* pSender, ILTBaseClass* pOwner, const char* szTargets, const char* szMsg)
