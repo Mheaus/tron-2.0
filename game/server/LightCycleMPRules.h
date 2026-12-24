@@ -141,6 +141,7 @@ class CLightCycleMPRules
 		void		SendRaceResult() const;
 		void		SendGameResult() const;
 		void		SendTeams(HCLIENT hClient) const;
+		void		SendTeamUpdate(int nTeam, HCLIENT hClient) const;
 		void		SendSpectator(CPlayerObj* pPlayer, bool bOn) const;
 
 		static CLightCycleMPRules* s_pInstance;

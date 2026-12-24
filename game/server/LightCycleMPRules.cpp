@@ -16,6 +16,7 @@
 #include "GameServerShell.h"
 #include "ServerMissionMgr.h"
 #include "MsgIDs.h"
+#include "TronTeamRecord.h"
 #include <algorithm>
 #include <stdio.h>
 
@@ -395,6 +396,7 @@ void CLightCycleMPRules::ChangeTeam(uint32 nClientId, int nTeam)
 
 	ClientInfo& info = GetClient(nClientId);
 	if (info.nTeam == nTeam) return;
+	const int nOldTeam = info.nTeam;
 	info.nTeam = nTeam;
 	g_pLTServer->CPrint("LightCycleMP: client %u is on team %d.", nClientId, nTeam);
 
@@ -403,6 +405,8 @@ void CLightCycleMPRules::ChangeTeam(uint32 nClientId, int nTeam)
 	cMsg.Writeuint32(nClientId);
 	cMsg.Writeuint8((uint8)nTeam);
 	g_pLTServer->SendToClient(cMsg.Read(), LTNULL, MESSAGE_GUARANTEED);
+	SendTeamUpdate(nOldTeam, LTNULL);
+	SendTeamUpdate(nTeam, LTNULL);
 
 	HCLIENT hClient = GetClientOf(nClientId);
 	CPlayerObj* pPlayer = hClient ? (CPlayerObj*)g_pLTServer->GetClientUserData(hClient) : LTNULL;
@@ -546,6 +550,7 @@ void CLightCycleMPRules::OnCycleCrash(CPlayerObj* pVictim, CPlayerObj* pKiller, 
 		if (nTeam >= 0 && nTeam < m_nNumTeams)
 		{
 			m_aTeams[nTeam].nScore = (int16)(m_aTeams[nTeam].nScore + m_Options.nKillPointValue);
+			SendTeamUpdate(nTeam, LTNULL);
 			CheckPoints(nTeam, bGameOver);
 		}
 		UpdateScores(killer.pPlayer);
@@ -562,7 +567,10 @@ void CLightCycleMPRules::OnCycleCrash(CPlayerObj* pVictim, CPlayerObj* pKiller, 
 		info.nScore = (int16)(info.nScore - m_Options.nSelfKillPointValue);
 		int nTeam = info.nTeam;
 		if (nTeam >= 0 && nTeam < m_nNumTeams)
+		{
 			m_aTeams[nTeam].nScore = (int16)(m_aTeams[nTeam].nScore - m_Options.nSelfKillPointValue);
+			SendTeamUpdate(nTeam, LTNULL);
+		}
 		UpdateScores(victim.pPlayer);
 	}
 	g_pLTServer->CPrint("LightCycleMP: client %u derezzed by %s.", m_aRacers[nVictim].nClientId,
@@ -615,6 +623,7 @@ void CLightCycleMPRules::OnCycleCrash(CPlayerObj* pVictim, CPlayerObj* pKiller, 
 		{
 			m_aTeams[nTeam].nScore = (int16)(m_aTeams[nTeam].nScore + m_Options.nWinRacePointValue);
 			m_aTeams[nTeam].nRaceWins++;
+			SendTeamUpdate(nTeam, LTNULL);
 			CheckPoints(nTeam, bGameOver);
 		}
 		UpdateScores(winner.pPlayer);
@@ -644,6 +653,7 @@ void CLightCycleMPRules::OnCycleCrash(CPlayerObj* pVictim, CPlayerObj* pKiller, 
 	{
 		m_aTeams[nWinnerTeam].nRaceWins++;
 		m_aTeams[nWinnerTeam].nScore = (int16)(m_aTeams[nWinnerTeam].nScore + m_Options.nWinRacePointValue);
+		SendTeamUpdate(nWinnerTeam, LTNULL);
 	}
 	EndRace(nWinnerTeam);
 }
@@ -731,6 +741,7 @@ void CLightCycleMPRules::ResetScores()
 		m_aTeams[i].nScore = 0;
 		m_aTeams[i].nRaceWins = 0;
 		m_aTeams[i].bEliminated = false;
+		SendTeamUpdate(i, LTNULL);
 	}
 	for (int i = 0; i < kMaxRacers; i++)
 	{
@@ -943,8 +954,8 @@ void CLightCycleMPRules::SendGameResult() const
 	g_pLTServer->SendToClient(cMsg.Read(), LTNULL, MESSAGE_GUARANTEED);
 }
 
-// Retail 0x100573ab sends the team table (0x101335f0) to a client that comes in. The 17 team updates (message 122)
-// that follow it in retail are not ported: sub id 0x51 for each client gives the members.
+// Retail 0x100573ab sends the team table (0x101335f0) to a client that comes in, then the 17 team updates
+// (message 122). The port also sends sub id 0x51 for each client: the DA and LC clients read the members from it.
 void CLightCycleMPRules::SendTeams(HCLIENT hClient) const
 {
 	CAutoMessage cTable;
@@ -952,6 +963,8 @@ void CLightCycleMPRules::SendTeams(HCLIENT hClient) const
 	cTable.Writeuint8((uint8)m_nNumTeams);
 	cTable.Writeuint8(m_Options.nMaxTeamSize);
 	g_pLTServer->SendToClient(cTable.Read(), hClient, MESSAGE_GUARANTEED);
+	for (int t = 0; t <= kSpectatorTeam; t++)
+		SendTeamUpdate(t, hClient);
 
 	for (uint32 i = 0; i < m_lstClients.size(); i++)
 	{
@@ -961,6 +974,29 @@ void CLightCycleMPRules::SendTeams(HCLIENT hClient) const
 		cMsg.Writeuint8((uint8)m_lstClients[i].nTeam);
 		g_pLTServer->SendToClient(cMsg.Read(), hClient, MESSAGE_GUARANTEED);
 	}
+}
+
+// Retail 0x101330c0: message 122. The LC rules send it after a change of the points (+0x12, 0x10132f60) or of
+// the race wins (+0x0c, 0x10132f40): 0x10055a94, 0x10055c85, 0x10055d74.
+void CLightCycleMPRules::SendTeamUpdate(int nTeam, HCLIENT hClient) const
+{
+	if (nTeam < 0 || nTeam > kSpectatorTeam)
+		return;
+	TronTeamRecord team;
+	team.nId = (uint8)nTeam;
+	team.nState = 1;
+	if (nTeam < kSpectatorTeam)
+	{
+		team.nScore = m_aTeams[nTeam].nRaceWins;
+		team.nPoints = m_aTeams[nTeam].nScore;
+		team.nMaxMembers = m_Options.nMaxTeamSize;
+	}
+	for (uint32 i = 0; i < m_lstClients.size(); i++)
+		if (m_lstClients[i].nTeam == nTeam)
+			team.lstMembers.push_back(m_lstClients[i].nClientId);
+	CAutoMessage cMsg;
+	team.WriteUpdate(cMsg);
+	g_pLTServer->SendToClient(cMsg.Read(), hClient, MESSAGE_GUARANTEED);
 }
 
 // Retail sub id 0x21 (bit): the client watches (1) or races (0).
