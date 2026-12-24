@@ -35,6 +35,7 @@
 #include "ScreenLightCycleCircuit.h"
 #include "ScreenLightCycleVictory.h"
 #include "ScreenTeamSelect.h"
+#include "ScreenTDMTeamSelect.h"
 #include "ScreenLightCyclePlayerConfig.h"
 #include "ScreenLightCycleCustomMaps.h"
 #include "ScreenLightCycleCustomGame.h"
@@ -262,6 +263,9 @@ void CTronScreenMgr::AddScreen(eScreenID screenID)
 		break;
 	case SCREEN_ID_TEAM_SELECT:
 		pScreen = debug_new(CScreenTeamSelect);
+		break;
+	case SCREEN_ID_TDM_TEAM_SELECT:
+		pScreen = debug_new(CScreenTDMTeamSelect);
 		break;
 	default:
 		break;

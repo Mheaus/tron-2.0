@@ -56,6 +56,7 @@
 #define MID_PLAYER_CLIENTMSG			119	// Client to server
 #define MID_PLAYER_OVERLAY				120 // Server to client
 #define MID_PLAYER_TELEPORT				121 // Client to server
+#define MID_TEAM_UPDATE					122 // Server to client: retail team update (OBJECT.LTO 0x101330c0, CSHELL 0x100be8e0). See TronTeamRecord.h.
 
 #define MID_PLAYER_TRANSMISSION			123 // Server to client
 #define MID_PLAYER_CHATMODE				124	// Client to server

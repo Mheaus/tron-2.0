@@ -150,6 +150,7 @@ bool ClientConnectionMgr::InitMultiPlayer()
 	case eGameTypeDiscArena:
 	case eGameTypeDiscTournament:
 	case eGameTypeDeathmatch:
+	case eGameTypeTeamDeathmatch:
 	case eGameTypeMultiplayerLightcycles:
 		modelId = TronMultiplayerModel(pProfile);
 		break;

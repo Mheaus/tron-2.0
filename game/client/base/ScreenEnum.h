@@ -93,6 +93,8 @@ ADD_SCREEN(LIGHTCYCLE_CUSTOM_GAME,ScreenLightCycleCustomGame)
 ADD_SCREEN(LIGHTCYCLE_VICTORY,ScreenLightCycleVictory)
 // Retail screen 40 of the CSHELL table. Its name is also the layout section.
 ADD_SCREEN(TEAM_SELECT,TeamSelect)
+// Retail screen 41: the Team Derez team screen (CScreenTDMTeamSelect).
+ADD_SCREEN(TDM_TEAM_SELECT,TDMTeamSelect)
 
 //this must be the last id
 ADD_SCREEN(UNASSIGNED,GenericScreen)

@@ -299,6 +299,8 @@ add_library(${PROJECT_NAME} SHARED
     ScreenSave.cpp
     ScreenServerInfo.cpp
     ScreenTeamSelect.cpp
+    ScreenTDMTeamSelect.cpp
+    TronClientTeams.cpp
     ScreenSingle.cpp
     ScreenSubroutines.cpp
     Stdafx.cpp

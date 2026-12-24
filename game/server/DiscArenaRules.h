@@ -230,6 +230,7 @@ class CDiscArenaRules
 		void		SendToTeam(ILTMessage_Read* pMsg, int nTeam, bool bInMatchOnly = false) const;
 		void		SendSettings(HCLIENT hClient) const;
 		void		SendTeamTable(HCLIENT hClient) const;
+		void		SendTeamUpdate(int nTeam, HCLIENT hClient) const;
 		void		SendMatchInfo(const Match& match, bool bQuiet, bool bClearList, HCLIENT hClient) const;
 		void		SendCountdown(uint16 nSeconds) const;
 		void		SendGameInfo() const;

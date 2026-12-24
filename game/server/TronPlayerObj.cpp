@@ -31,6 +31,7 @@
 #include <string>
 #include <vector>
 #include "DiscArenaRules.h"
+#include "TeamDerezRules.h"
 #include "CVarTrack.h"
 
 extern CVarTrack g_vtNetFriendlyFire;
@@ -2121,6 +2122,9 @@ void CTronPlayerObj::HandleDead(LTBOOL bRemoveObj)
 	CPlayerObj::HandleDead(bRemoveObj);
 	if (!bWasDead && GetState() == PS_DEAD && CDiscArenaRules::Instance())
 		CDiscArenaRules::Instance()->OnPlayerDeath(this);
+	// Retail 0x100defd0: the team score of a death in Team Derez.
+	if (!bWasDead && GetState() == PS_DEAD && CTeamDerezRules::Instance())
+		CTeamDerezRules::Instance()->OnPlayerDeath(this);
 }
 
 // Retail slot 130 (0x10068260) clears the inventory (0x10078140) and gives the loadout only at a team
