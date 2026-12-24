@@ -60,6 +60,7 @@ static enum MovieOrderEnum
 bool g_bLAN = false;
 
 #include "../SubroutineMgr.h"
+#include "../RetailStrings.h"
 
 static MovieOrderEnum gMovieOrder[] =
 {
@@ -1966,69 +1967,27 @@ LTBOOL CInterfaceMgr::OnMessage(uint8 messageID, ILTMessage_Read *pMsg)
 			CLIENT_INFO *pVictim = m_ClientInfo.GetClientByID(nVictim);
 			CLIENT_INFO *pScorer = m_ClientInfo.GetClientByID(nScorer);
 
-            char szTmp[128] = "";
+			// Retail CSHELL 0x100bf0d3..0x100bf294: Tron has no tags, and every score message is a derez message.
+			// The retail client shows "annihilated" (950..952) for one damage type, but MID_PLAYER_SCORED carries no damage type.
+			(void)bFragged;
+			const char* szVictim = m_ClientInfo.GetPlayerName(nVictim);
+			const char* szScorer = m_ClientInfo.GetPlayerName(nScorer);
+			const bool bByAI = nScorer == (uint32)-1;
+			int nStr;
 			if (nVictim == nLocalID)
-			{
-				// Scored againsts self.
-				if (nVictim == nScorer)
-				{
-					if( bFragged )
-						FormatString(IDS_KILLEDMYSELF,szTmp,sizeof(szTmp));
-					else
-	                    FormatString(IDS_TAGGEDMYSELF,szTmp,sizeof(szTmp));
-				}
-				// Scored by ai.
-				else if( nScorer == -1 )
-				{
-					if( bFragged )
-	                    FormatString(IDS_IWASKILLED,szTmp,sizeof(szTmp));
-				}
-				// Killed by player.
-				else
-				{
-					if( bFragged )
-	                    FormatString(IDS_HEKILLEDME, szTmp,sizeof(szTmp), m_ClientInfo.GetPlayerName (nScorer));
-					else
-						FormatString(IDS_HETAGGEDME, szTmp,sizeof(szTmp), m_ClientInfo.GetPlayerName (nScorer));
-				}
-
-				g_pChatMsgs->AddMessage(szTmp);
-			}
+				nStr = (nVictim == nScorer) ? 417 : (bByAI ? 475 : 418);
 			else if (nScorer == nLocalID)
-			{
-				if( bFragged )
-	                FormatString(IDS_IKILLEDHIM, szTmp,sizeof(szTmp), m_ClientInfo.GetPlayerName (nVictim));
-				else
-					FormatString(IDS_ITAGGEDHIM, szTmp,sizeof(szTmp), m_ClientInfo.GetPlayerName (nVictim));
-
-                g_pLTClient->CPrint(szTmp);
-				g_pChatMsgs->AddMessage(szTmp);//,eType);
-			}
+				nStr = 419;
 			else
-			{
-				if (nVictim == nScorer)
-				{
-					if( bFragged )
-		                FormatString(IDS_HEKILLEDHIMSELF, szTmp,sizeof(szTmp), m_ClientInfo.GetPlayerName(nVictim));
-					else
-						FormatString(IDS_HETAGGEDHIMSELF, szTmp,sizeof(szTmp), m_ClientInfo.GetPlayerName(nVictim));
-				}
-				else if( nScorer == -1 )
-				{
-					if( bFragged )
-	                    FormatString(IDS_HEWASKILLED, szTmp,sizeof(szTmp), m_ClientInfo.GetPlayerName(nVictim));
-				}
-				else
-				{
-					if( bFragged )
-	                    FormatString(IDS_HEKILLEDHIM, szTmp,sizeof(szTmp), m_ClientInfo.GetPlayerName (nScorer), m_ClientInfo.GetPlayerName (nVictim));
-					else
-						FormatString(IDS_HETAGGEDHIM, szTmp,sizeof(szTmp), m_ClientInfo.GetPlayerName (nScorer), m_ClientInfo.GetPlayerName (nVictim));
-				}
+				nStr = (nVictim == nScorer) ? 420 : (bByAI ? 477 : 421);
 
-                g_pLTClient->CPrint(szTmp);
-				g_pChatMsgs->AddMessage(szTmp);
-			}
+			char szTmp[128] = "";
+			if (nStr == 421)
+				FormatRetailText(nStr, szTmp, sizeof(szTmp), szScorer, szVictim);
+			else
+				FormatRetailText(nStr, szTmp, sizeof(szTmp), nStr == 418 ? szScorer : szVictim);
+			g_pLTClient->CPrint(szTmp);
+			g_pChatMsgs->AddMessage(szTmp);
 
             return LTTRUE;
 		}
