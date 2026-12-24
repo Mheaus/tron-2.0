@@ -91,6 +91,8 @@ ADD_SCREEN(LIGHTCYCLE_PLAYER_CONFIG,ScreenLightCyclePlayerConfig)
 ADD_SCREEN(LIGHTCYCLE_CUSTOM_MAP,ScreenLightCycleCustomMap)
 ADD_SCREEN(LIGHTCYCLE_CUSTOM_GAME,ScreenLightCycleCustomGame)
 ADD_SCREEN(LIGHTCYCLE_VICTORY,ScreenLightCycleVictory)
+// Retail screen names 64 and 65 of the CSHELL table: they are also the layout sections.
+ADD_SCREEN(TEAM_SELECT,TeamSelect)
 
 //this must be the last id
 ADD_SCREEN(UNASSIGNED,GenericScreen)
