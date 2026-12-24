@@ -5,6 +5,7 @@
 #include "CommandIDs.h"
 #include "LightCycleShared.h"
 #include "GameClientShell.h"
+#include <float.h>
 #include "InterfaceMgr.h"
 #include "PlayerMgr.h"
 #include "CMoveMgr.h"
@@ -38,6 +39,13 @@ namespace
 	const float kLocalHoldMax = 10.0f;
 	// The server sends the add message 0.2 s after the start of the ride.
 	const float kLocalAddMax = 2.0f;
+
+	// In the multiplayer light cycle game, a racer waits on the cycle for the race start. The server adds the cycle then.
+	float GetLocalAddLimit()
+	{
+		if (g_pGameClientShell->GetGameType() == eGameTypeMultiplayerLightcycles) return FLT_MAX;
+		return g_pLTClient->GetTime() + kLocalAddMax;
+	}
 
 	const float kTopEdgeHeight = 4.0f;
 
@@ -202,7 +210,7 @@ void CLightCycleClientMgr::RemoveCyclist(uint16 nId)
 				RemoveLocalModel();
 				m_fRetryTime = -1.0f;
 				// A race reset ends and starts the ride in one server update: the cycle physics stays on.
-				if (m_bLocalOn) m_fLocalAddLimit = g_pLTClient->GetTime() + kLocalAddMax;
+				if (m_bLocalOn) m_fLocalAddLimit = GetLocalAddLimit();
 			}
 			if (m_bDebug)
 			{
@@ -912,7 +920,7 @@ void CLightCycleClientMgr::OnLocalCycleOn(bool bOn)
 	{
 		m_bLocalCrashed = false;
 		// Retail CSHELL 0x1011c3c0: the hold starts with the cycle physics, before the add message of the server.
-		if (!FindCyclist(g_pLTClient->GetClientObject())) m_fLocalAddLimit = g_pLTClient->GetTime() + kLocalAddMax;
+		if (!FindCyclist(g_pLTClient->GetClientObject())) m_fLocalAddLimit = GetLocalAddLimit();
 		g_pPlayerMgr->SetExternalCamera(LTTRUE);
 		m_fCamYaw = g_pPlayerMgr->GetPlayerYaw();
 		m_fCamGlideStart = g_pLTClient->GetTime();
@@ -1677,6 +1685,8 @@ bool CLightCycleClientMgr::UpdateCameraSweep(HOBJECT hCamera, const LTVector& vT
 
 void CLightCycleClientMgr::ShowRetryQuestion()
 {
+	// In game type 7, the rules start the next race. The player gets no retry question.
+	if (g_pGameClientShell->GetGameType() == eGameTypeMultiplayerLightcycles) return;
 	if (CLightCycleGame::Instance().OnLocalCrash()) return;
 
 	char szText[256];
