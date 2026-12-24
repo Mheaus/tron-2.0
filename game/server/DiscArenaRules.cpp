@@ -12,6 +12,7 @@
 #include "ArenaStartPoint.h"
 #include "GameServerShell.h"
 #include "MsgIDs.h"
+#include "TronTeamRecord.h"
 #include "PlayerObj.h"
 #include "TronPlayerObj.h"
 #include "ServerMissionMgr.h"
@@ -362,6 +363,8 @@ void CDiscArenaRules::ChangeTeam(uint32 nClientId, int nTeam)
 		cMsg.Writeuint8((uint8)nTeam);
 		SendToAll(cMsg.Read());
 		g_pLTServer->CPrint("DiscArena: %s joins team %d.", pPlayer->GetNetUniqueName(), nTeam);
+		SendTeamUpdate(nOldTeam, LTNULL);
+		SendTeamUpdate(nTeam, LTNULL);
 	}
 }
 
@@ -1059,6 +1062,8 @@ void CDiscArenaRules::ResetForNewGame()
 			info.eState = kPlayerWaiting;
 		}
 	}
+	for (int t = 0; t < m_nNumTeams; t++)
+		SendTeamUpdate(t, LTNULL);
 	SendGameInfo();
 }
 
@@ -1292,6 +1297,8 @@ void CDiscArenaRules::UpdateArena()
 			}
 			if (nLoser >= 0)
 				m_aTeams[nLoser].nLosses++;
+			SendTeamUpdate(nWinner, LTNULL);
+			SendTeamUpdate(nLoser, LTNULL);
 		}
 		const int nTeamA = match.nTeam[0];
 		const int nTeamB = match.nTeam[1];
@@ -1358,6 +1365,8 @@ void CDiscArenaRules::UpdateTournament()
 			m_aTeams[nLoser].nState = 2;
 			m_aTeams[nLoser].fTimer = Now() + kLoserHold;
 		}
+		SendTeamUpdate(nWinner, LTNULL);
+		SendTeamUpdate(nLoser, LTNULL);
 		StopMatch(match);
 		PlaceTeamAsSpectators(nWinner, -1);
 		PlaceTeamAsSpectators(nLoser, -1);
@@ -1657,6 +1666,7 @@ void CDiscArenaRules::NotifyBye(int nTeam)
 	if (nTeam < 0)
 		return;
 	m_aTeams[nTeam].nWins++;
+	SendTeamUpdate(nTeam, LTNULL);
 	CAutoMessage cMsg;
 	WriteHeader(cMsg, kSubBye);
 	SendToTeam(cMsg.Read(), nTeam, true);
@@ -1730,6 +1740,7 @@ void CDiscArenaRules::SendTeamTable(HCLIENT hClient) const
 
 	for (int t = 0; t <= kSpectatorTeam; t++)
 	{
+		SendTeamUpdate(t, hClient);
 		const std::vector<uint32>& lstClients = m_aTeams[t].lstClients;
 		for (size_t i = 0; i < lstClients.size(); i++)
 		{
@@ -1740,6 +1751,28 @@ void CDiscArenaRules::SendTeamTable(HCLIENT hClient) const
 			g_pLTServer->SendToClient(cMsg.Read(), hClient, MESSAGE_GUARANTEED);
 		}
 	}
+}
+
+// Retail 0x101330c0: message 122 with the team record. The DA rules call it after a change of the wins, the
+// losses or the members (0x10048928, 0x1004896d, 0x1004a211, 0x100480a0).
+void CDiscArenaRules::SendTeamUpdate(int nTeam, HCLIENT hClient) const
+{
+	if (nTeam < 0 || nTeam > kSpectatorTeam)
+		return;
+	const Team& src = m_aTeams[nTeam];
+	TronTeamRecord team;
+	team.nId = (uint8)nTeam;
+	team.nState = (uint8)src.nState;
+	team.nScore = src.nWins;
+	team.nLosses = src.nLosses;
+	team.nMaxMembers = (nTeam == kSpectatorTeam) ? 0 : m_Options.nMaxTeamSize;
+	team.lstMembers = src.lstClients;
+	CAutoMessage cMsg;
+	team.WriteUpdate(cMsg);
+	if (hClient)
+		g_pLTServer->SendToClient(cMsg.Read(), hClient, MESSAGE_GUARANTEED);
+	else
+		SendToAll(cMsg.Read());
 }
 
 // Retail 0x1004b980.
