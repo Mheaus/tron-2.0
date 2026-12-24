@@ -151,7 +151,7 @@ namespace
 		static const struct { const char* szName; int nKey; } s_aKeys[] =
 		{
 			{ "enter", VK_RETURN }, { "escape", VK_ESCAPE }, { "backspace", VK_BACK },
-			{ "left", VK_LEFT }, { "right", VK_RIGHT }, { "up", VK_UP }, { "down", VK_DOWN },
+			{ "left", SDLK_LEFT }, { "right", SDLK_RIGHT }, { "up", SDLK_UP }, { "down", SDLK_DOWN },
 		};
 		for (size_t i = 0; i < sizeof(s_aKeys) / sizeof(s_aKeys[0]); i++)
 		{
@@ -256,6 +256,54 @@ CTestBot::Status CTestBot::UpdateMenuCommand(Command& cmd, std::string& sResult)
 			g_pInterfaceMgr->OnKeyDown(nKey, 0);
 		sResult = Format("%s x%d, now on %s", a[0].c_str(), nCount, ScreenName().c_str());
 		return kOk;
+	}
+
+	if (v == "slide")
+	{
+		// slide <text> left|right [count]: select the first enabled control that matches, then send the arrow keys to the screen.
+		if (a.size() < 2)
+		{
+			sResult = "slide needs a text and left or right";
+			return kFail;
+		}
+		int nCount = 1;
+		std::string sDir = LowerText(a.back());
+		size_t nWords = a.size() - 1;
+		if (atoi(a.back().c_str()) > 0 && a.size() >= 3)
+		{
+			nCount = atoi(a.back().c_str());
+			sDir = LowerText(a[a.size() - 2]);
+			nWords = a.size() - 2;
+		}
+		int nKey = 0;
+		if ((sDir != "left" && sDir != "right") || !ParseKey(sDir, nKey))
+		{
+			sResult = "slide needs left or right";
+			return kFail;
+		}
+		std::string sWanted;
+		for (size_t w = 0; w < nWords; w++)
+			sWanted += (w ? " " : "") + LowerText(a[w]);
+		CBaseScreen* pScreen = CurrentScreen();
+		if (!pScreen) return kRunning;
+		std::vector<FoundCtrl> aCtrls = ScreenControls(pScreen);
+		for (size_t i = 0; i < aCtrls.size(); i++)
+		{
+			CLTGUICtrl* pCtrl = aCtrls[i].pCtrl;
+			if (!pCtrl->IsEnabled() || LowerText(aCtrls[i].sText).find(sWanted) != 0) continue;
+			pScreen->SetSelection(pScreen->GetIndex(pCtrl));
+			for (int k = 0; k < nCount; k++)
+				g_pInterfaceMgr->OnKeyDown(nKey, 0);
+			std::vector<FoundCtrl> aAfter = ScreenControls(pScreen);
+			std::string sNow;
+			for (size_t j = 0; j < aAfter.size(); j++)
+				if (aAfter[j].pCtrl == pCtrl) sNow = aAfter[j].sText;
+			sResult = Format("[%s] %s x%d -> [%s]", aCtrls[i].sText.c_str(), sDir.c_str(), nCount, sNow.c_str());
+			return kOk;
+		}
+		if (Now() - cmd.fStart < 3.0f) return kRunning;
+		sResult = "no enabled control starts with " + sWanted + " on " + ScreenName();
+		return kFail;
 	}
 
 	if (v == "type")
