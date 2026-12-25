@@ -20,6 +20,7 @@ namespace
 	const float kHopStillMax	= 1.5f;
 	const float kHopRiseMargin	= 4.0f;
 	const float kHopDownRadius	= 8.0f;		// the walk to a lower block: with a wider radius, the walk ends with the box still on the edge above
+	const float kHopBackRadius	= 8.0f;
 	const float kHopLevelRise	= 24.0f;	// a hop with a rise in this range walks: a running jump flies over a block of 64 (m02-02 cube H)
 
 	std::string HopText(const char* szFormat, ...)
@@ -115,6 +116,14 @@ CTestBot::Status CTestBot::UpdateHop(Command& cmd, std::string& sResult)
 		if ((bOnGround && vVel.Mag() < kHopStill) || fNow - h.fStillSince > kHopStillMax)
 		{
 			h.fStillSince = -1.0f;
+			if (h.bBack)
+			{
+				const LTVector& vBlock = h.aPoints[h.nNext - 1];
+				cmd.move.bNoDrop = true;
+				StartMove(cmd.move, vBlock, kHopBackRadius, Mover::kStraight, true, true);
+				Log(cmd.sId, "info", HopText("back to the point (%.0f %.0f %.0f) of the block before the next try", vBlock.x, vBlock.y, vBlock.z));
+				return kRunning;
+			}
 			const float fRise = vPoint.y - fFeet;
 			const bool bLevel = fabsf(fRise) <= kHopLevelRise;
 			// The drop test of the walk sees the deep fall beside a small block and hands the leg to the grid, which loops (climb3: 20 s).
@@ -137,6 +146,13 @@ CTestBot::Status CTestBot::UpdateHop(Command& cmd, std::string& sResult)
 	if (eMove != Mover::kArrived && eMove != Mover::kFailed)
 	{
 		h.fEndTime = -1.0f;
+		return kRunning;
+	}
+	if (h.bBack)
+	{
+		ReleaseAll();
+		h.bBack = false;
+		h.fStillSince = fNow;
 		return kRunning;
 	}
 	if (h.fEndTime < 0.0f) h.fEndTime = fNow;
@@ -172,6 +188,8 @@ CTestBot::Status CTestBot::UpdateHop(Command& cmd, std::string& sResult)
 	h.nRetries++;
 	Log(cmd.sId, "info", HopText("hop %u missed (%s): feet at (%.0f %.0f %.0f), %.0f from the point, try again",
 		(unsigned)h.nNext + 1, eMove == Mover::kFailed ? "the walk failed" : "arrived off the block", vPos.x, fFeet, vPos.z, fFlat));
+	// m02-02: a landing 30 from the point of the block is under an overhang, and no jump from there rises to the next block.
+	h.bBack = h.nNext > 0 && fabsf(fFeet - h.aPoints[h.nNext - 1].y) <= kHopLandHeight;
 	h.fStillSince = fNow;
 	return kRunning;
 }

@@ -1129,6 +1129,7 @@ class CTestBot
 			float		fLastFloor = 0.0f;	// the height of the block of the last landing
 			float		fEndTime = -1.0f;
 			float		fStillSince = -1.0f;	// the player stops before the next jump
+			bool		bBack = false;		// after a miss, the player walks back to the point of its block
 		};
 		Hop			m_Hop;
 		// noweapon <name>... | clear (TestBotSweep.cpp): the fights do not change to these weapons.
