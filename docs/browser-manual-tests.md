@@ -73,3 +73,14 @@ The GL shim (user-pointer vertex pool) and the ClientFx fix of the light cycle d
 |---|---|---|
 | 6.1 | Run `m01-01` and `m01-02` | Same picture as before; no `GL error` in `lithtech.log` with `LT_DEBUG_GL=1` |
 | 6.2 | Play the first light cycle race to a crash | The derez chunks fly out at a normal speed |
+
+## 7. Multiplayer join (about 10 minutes, with a native host)
+
+The test bot plays this in headless Chromium. A person must check the feel: aim, latency, sound.
+
+| Step | Do | Expected |
+|---|---|---|
+| 7.1 | Host a Derez game with the macOS or Linux version, then `node tools/relay/relay.mjs --target <host>` | The relay prints its address and the target |
+| 7.2 | Browser: Multiplayer > Join LAN game, address `127.0.0.1` | The level loads. Console: `net: connected to the relay` |
+| 7.3 | Click the game, walk, turn with the mouse, throw and block discs | Both screens show the same fight; the score boards agree |
+| 7.4 | Stop the relay with Ctrl+C | "Disconnected from server", then the multiplayer menu |

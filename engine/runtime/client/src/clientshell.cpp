@@ -151,6 +151,7 @@ CClientShell::CClientShell()
     m_HostID = INVALID_CONNID;
 
     m_pDriver = NULL;
+    m_bTerminated = false;
 
     m_KillTag = 0;
     g_pServerMgr = NULL;
@@ -206,6 +207,11 @@ void CClientShell::Term()
 {
     HHashIterator *hIterator;
     HHashElement *hElement;
+
+    // EndShell calls this, and later the destructor calls it again. A new shell can be active then.
+    if (m_bTerminated)
+        return;
+    m_bTerminated = true;
 
     // Let the client manager do its thing..
     g_pClientMgr->OnExitServer(this);

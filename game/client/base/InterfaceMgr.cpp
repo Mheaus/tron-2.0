@@ -5961,10 +5961,12 @@ void CInterfaceMgr::Disconnected(uint32 nDisconnectFlag)
 			break;
 		case eDisconnect_WrongPassword:
 			nMsgId = IDS_NETERR_WRONGPASS;
+#ifndef __EMSCRIPTEN__
 			if (g_bLAN)
 				destination = SCREEN_ID_JOIN_LAN;
 			else
 				destination = SCREEN_ID_JOIN;
+#endif
 			break;
 
 		case 0 : // Avoid the warning..
@@ -6025,10 +6027,15 @@ void CInterfaceMgr::ConnectionFailed(uint32 nConnectionError)
 	{
 		if (IsMultiplayerGame())
 		{
+#ifdef __EMSCRIPTEN__
+			// The browser joins from the multiplayer menu. It has no server list.
+			LoadFailed(SCREEN_ID_MULTI);
+#else
 			if (g_bLAN)
 				LoadFailed(SCREEN_ID_JOIN_LAN);
 			else
 				LoadFailed(SCREEN_ID_JOIN);
+#endif
 
 		}
 		else

@@ -8,6 +8,9 @@
 //                    HOST_WINDOW=<w>,<h> sets its window size (default 1100,900)
 //   BROWSER_FIREFOX  1: the installed Firefox over WebDriver BiDi (Playwright channel moz-firefox), with
 //                    BROWSER_PROFILE; HEADLESS=1 hides its window
+//   BOT_FILE         command file of the test bot on this side: "tools/test/testbot.mjs --attach <file>" then plays
+//                    the browser game (scenario "bot"). The run ends when <file>.end exists. The bot command
+//                    "log SHOT_<name>" takes a screenshot.
 import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -235,12 +238,42 @@ function waitFor(re, timeoutMs, from = 0) {
   });
 }
 
+// Carries the files of the test bot between this side and the file system of the engine.
+async function bridgeBot(file) {
+  const inEngine = '/run/bot.cmd';
+  const read = (name) => page.evaluate((p) => self.lithtechReadFile(p), name);
+  let logSize = 0;
+  while (!fs.existsSync(`${file}.end`) && !lines.includes('page crashed')) {
+    if (fs.existsSync(file)) {
+      fs.renameSync(file, `${file}.reading`);
+      const text = fs.readFileSync(`${file}.reading`, 'utf8');
+      await page.evaluate(([p, t]) => self.lithtechAppendFile(p, t), [inEngine, text]);
+      fs.rmSync(`${file}.reading`);
+    }
+    const log = await read(`${inEngine}.log`);
+    if (log.length > logSize) {
+      const news = log.slice(logSize);
+      for (const [, name] of news.matchAll(/ start log SHOT_([\w-]+)/g)) {
+        fs.mkdirSync(shotsDir, { recursive: true });
+        await page.locator('#stage').screenshot({ path: path.join(shotsDir, `${name}.png`) });
+        record(`harness: screenshot ${name}.png`);
+      }
+      // The driver reads the state after it finds the result in the log, so the state goes first.
+      fs.writeFileSync(`${file}.state.json`, await read(`${inEngine}.state.json`));
+      fs.appendFileSync(`${file}.log`, news);
+      logSize = log.length;
+    }
+    await page.waitForTimeout(100);
+  }
+}
+
 record(`browser ${await page.evaluate(() => navigator.userAgent)}, ${origin}, scenario ${scenarioName}`);
 // PAGE_QUERY adds parameters to the scenario's query, for example `env=LT_GL_NO_UP_RING=1`.
 const extraQuery = process.env.PAGE_QUERY ?? '';
 // The startup movies add about 27 s to each boot; only the scenarios with movies: true play them.
 const noMovies = scenario.movies ? '' : 'arg=%2BDisableMovies&arg=1';
-const query = [scenario.query ?? '', noMovies, extraQuery].filter(Boolean).join('&').replace(/^[?&]?/, '?');
+const botQuery = process.env.BOT_FILE ? 'env=LT_TESTBOT=/run/bot.cmd&env=LT_CONSOLE_STDERR=1' : '';
+const query = [scenario.query ?? '', noMovies, botQuery, extraQuery].filter(Boolean).join('&').replace(/^[?&]?/, '?');
 if (extraQuery) console.log(`harness: PAGE_QUERY adds ${extraQuery}`);
 // NET_THROTTLE=<download kbit/s>,<latency ms>: Chrome's DevTools network throttling, set before the page loads.
 if (process.env.NET_THROTTLE) {
@@ -332,6 +365,7 @@ for (const step of scenario.steps) {
     }
     if (step.cpu) await cpuPerFrame(step.cpu);
     if (step.trace) await traceBrowser(step.trace, path.join(shotsDir, 'browser.trace.json'));
+    if (step.bot) await bridgeBot(process.env.BOT_FILE);
     if (step.exec) record(`harness: exec ${step.exec.join(' ')}: ${execFileSync(step.exec[0], step.exec.slice(1)).toString().trim()}`);
     if (step.eval) {
       const value = await page.evaluate(step.eval);

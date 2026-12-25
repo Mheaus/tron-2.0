@@ -157,6 +157,7 @@ class CClientShell : public CNetHandler
 			
 		// The current driver we're talking through.
 		CBaseDriver				*m_pDriver;
+		bool					m_bTerminated;
 
 		// The host for this game.
 		CBaseConn               *m_HostID;

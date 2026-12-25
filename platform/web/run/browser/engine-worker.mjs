@@ -4,6 +4,7 @@ import createLithtech from '/build/OUT/Lithtech.mjs';
 import { makeRunDir, REZ_ARGS } from '/run/rundir.mjs';
 import { makeInputReader } from './input.mjs';
 import { makeAudioBridge } from './audio.mjs';
+import { makeNetBridge } from './net.mjs';
 import { wanted, prepareArchives, makeCachedRead, mountPersistent, copyThroughOnClose, listPersist, PERSISTENT_FILES } from './files.mjs';
 
 const MODULES = {
@@ -25,7 +26,7 @@ const progress = (done, total) => {
 const storageError = (info) => self.postMessage({ type: 'storageError', ...info });
 let persistFS = null;
 
-async function start({ files, paths, inputBuffer, audioState, args = [], env = {}, canvas, streamCompile = true }) {
+async function start({ files, paths, inputBuffer, audioState, netBuffer, args = [], env = {}, canvas, streamCompile = true }) {
   // Safari and older browsers have an OffscreenCanvas without WebGL 2 in a Worker.
   if (!new OffscreenCanvas(1, 1).getContext('webgl2')) {
     self.postMessage({ type: 'fatal', reason: 'webgl2-worker' });
@@ -72,6 +73,7 @@ async function start({ files, paths, inputBuffer, audioState, args = [], env = {
       wantPointerLock: (want) => self.postMessage({ type: 'pointerLock', want }),
     },
     webAudio: makeAudioBridge(audioState, (msg, transfer) => self.postMessage(msg, transfer)),
+    webNet: makeNetBridge(netBuffer, (msg, transfer) => self.postMessage(msg, transfer)),
     canvas,
     arguments: [...REZ_ARGS, ...args],
     print: post,
@@ -142,6 +144,19 @@ self.onmessage = async ({ data }) => {
   if (data.cmd === 'console') {
     if (!engineModule) return post('console: test hook before the engine started; the command is dropped');
     engineModule._web_console_command(engineModule.stringToNewUTF8(data.text));
+    return;
+  }
+  if (data.cmd === 'appendFile') {
+    const file = engineModule.FS.open(data.path, 'a');
+    const bytes = new TextEncoder().encode(data.text);
+    engineModule.FS.write(file, bytes, 0, bytes.length);
+    engineModule.FS.close(file);
+    return;
+  }
+  if (data.cmd === 'readFile') {
+    let text = '';
+    if (engineModule?.FS.analyzePath(data.path).exists) text = engineModule.FS.readFile(data.path, { encoding: 'utf8' });
+    self.postMessage({ type: 'fileText', id: data.id, text });
     return;
   }
   if (data.cmd === 'persistList') {

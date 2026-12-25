@@ -87,6 +87,7 @@ WEB_BUILD_VOLUME=web-engine-build-null platform/web/run/boot-node.sh 75
 | `menu-gl` | the menu on WebGL 2 with `LT_DEBUG_GL=1`; the cursor follows the mouse |
 | `reload` | click, new game, leave, new game again (Object module reset) |
 | `m0101` | `+runworld worlds/retailsingleplayer/m01-01`, then play input under pointer lock |
+| `bot` | the test bot plays (`BOT_FILE`, see [Join a multiplayer game](#join-a-multiplayer-game)) |
 | `persist-1`, `persist-2` | OPFS copy and player data across two browser sessions |
 
 - The persistence scenarios need a persistent browser profile and a fixed origin:
@@ -121,6 +122,7 @@ Tests that need a person (Safari, a real mouse, headphones, a weak GPU, the nati
 ```sh
 export PLAYWRIGHT_DIR=<folder above node_modules/playwright>/   # Playwright 1.63.0; keep the last slash
 platform/web/run/boot-host.sh 60 m0101-perf                    # installed Chrome, headed, in the background
+HEADLESS=1 platform/web/run/boot-host.sh 60 menu-gl            # headless Chromium of Playwright, no window, no sound
 HOST_BROWSER=firefox platform/web/run/boot-host.sh 60 menu-gl  # installed Firefox over WebDriver BiDi
 node platform/web/run/safari-host.mjs /tmp/web-engine-host-build ~/games/tron2 75 /tmp/safari.log
 node platform/web/run/probe-host.mjs Safari 2600               # what a browser offers, no gesture needed
@@ -153,7 +155,8 @@ node platform/web/run/probe-host.mjs Safari 2600               # what a browser 
 | `m0102-perf` | `m01-02` frame rate |
 | `play-session` | `m01-01`: F1 subroutines screen, F5 quick save, F9 quick load with the "Yes" click |
 | `keys-layout` | the Configure screen with the key names of the layout (French AZERTY keydowns where the browser has no layout map) |
-| `profile-name`, `host-name` | text input: a new profile name; the host session name with an `é`; Join and Join LAN open with no server directory |
+| `profile-name` | text input: a new profile name |
+| `join-host` | the multiplayer menu: Join asks for the address of a relay (with an `é` typed on the way), a wrong address goes back to the menu, Host says that a browser cannot host |
 | `persist-ops` | quick save, quick load, quick save, then `lithtechPersistCheck()`: IndexedDB must match the Worker |
 | `persist-profile` | new browser profile, after `persist-ops`: profile rename (moves the save folder) and delete (removes it), each followed by the check |
 | `brightness` | the brightness slider of the Display screen turns the gamma pass on and off |
@@ -192,10 +195,74 @@ CHROMIUM_ARGS=... platform/web/run/ab-host.sh 150 m0101-cpu '' 'env=LT_GL_NO_UP_
 `PAGE_QUERY='env=LT_DEBUG_GL=1' platform/web/run/boot-host.sh 60 m0102-perf`.
 
 Test hooks, each logged: `self.lithtechPersistCheck()` (compares the Worker's `/persist` with IndexedDB),
-`self.lithtechConsole('<command>')` (the engine runs a console command before its next frame), `?syncmodules`,
+`self.lithtechConsole('<command>')` (the engine runs a console command before its next frame),
+`self.lithtechAppendFile('<path>', '<text>')` and `self.lithtechReadFile('<path>')` (a file of the engine; not logged), `?syncmodules`,
 `?env=LT_CONSOLE_STDERR=1` (engine console lines in the log). `FIREFOX_PREFS='{"name":value}'` passes more
 Firefox prefs, for example `dom.storageManager.prompt.testing` and `.allow` to answer the storage prompt.
 The build writes a brotli copy (`.br`) of each page file; `serve.mjs` sends it when the browser accepts `br`.
+
+## Join a multiplayer game
+
+A browser has no UDP. A small relay on your computer passes the packets between the WebSocket of the page and the UDP
+port of one game host. The browser can join a game; it cannot host one, and it has no server list.
+
+1. Host a game with the macOS or Linux version. The default port is UDP 27888.
+2. Start the relay (Node, tested with version 26, no other package). `--target` is the address of the host:
+
+   ```sh
+   node tools/relay/relay.mjs --target 192.168.1.20            # port 27888
+   node tools/relay/relay.mjs --target 192.168.1.20:28000 --listen 127.0.0.1:28080
+   ```
+
+3. In the browser: Multiplayer > Join LAN game (or Join Internet game), then type the address of the **relay**, not of the
+   host: `127.0.0.1` for the first command, `127.0.0.1:28080` for the second. The page query
+   `?arg=%2Bjoin&arg=127.0.0.1:28080` joins at the start.
+
+| Option of the relay | Default | |
+|---|---|---|
+| `--target <host>[:port]` | none, required | The only address that the relay sends to. The browser cannot choose it |
+| `--listen <ip>[:port]` | `127.0.0.1:27888` | |
+| `--origin <origin>` | ports 38790 and 8080 of `127.0.0.1` and `localhost` | The pages that can use the relay. Repeat it for more pages |
+| `--max-clients <n>` | 16 | |
+| `--idle <seconds>` | 120 | Closes a connection when the browser or the host is silent for this time |
+
+**If the join fails**, the game shows one message for all causes. The browser console has the reason in a line `net: ...`,
+and the relay logs a refused page (`This origin cannot use the relay`).
+
+**Limits:**
+- WebSocket runs on TCP. A lost packet on the way from the browser to the relay delays the packets after it, so run the
+  relay on the computer of the browser or near it. The path from the relay to the host is UDP.
+- When a connection is slow, the page (32 packets) and the relay (64 packets) drop the oldest packets. The engine sends
+  the important data again.
+- The relay drops what is above 500 packets or 512 KB a second for each browser, and refuses messages above 8192 bytes.
+- The browser stops the game loop of a hidden tab. The player is then silent, and the relay closes the connection after
+  the idle time.
+- If the relay or the host stops, the game goes back to the multiplayer menu: at once for the relay, after about 5 s for
+  a host whose computer refuses the packets, after the idle time if the host computer does not answer at all.
+- During a join, the game picture stands still until the host answers, for 10 s at most, as in the native versions. The
+  page itself goes on.
+- The menu asks for no password, so the browser cannot join a game with a password from there.
+- A closed tab sends no goodbye: the host keeps the player for about 2 minutes, as after a crash of a native client.
+- The web release archive does not hold the relay: take it from the repository.
+- An `https` page can use a relay on `127.0.0.1`. For another address, the browser wants `wss`: the relay has no TLS, so
+  it needs a TLS proxy in front.
+- **Think before you listen on a public address.** The Origin check stops other web pages, but a program can send any
+  Origin. The relay has no password: everybody who reaches it can send packets to the game host, with the address
+  of the relay.
+
+Tests without a game: `node --test tools/relay/relay.test.mjs platform/web/run/net.test.mjs`.
+
+### Test with the test bot
+
+The test bot (`docs/test-bot.md`) plays the browser game, for example as the client of a native host:
+
+```sh
+BOT_FILE=/tmp/web-bot/bot.cmd PAGE_PORT=38790 HEADLESS=1 platform/web/run/boot-host.sh 300 bot &
+node tools/test/testbot.mjs --attach /tmp/web-bot/bot.cmd script.txt    # after the log line "run dir ready"
+touch /tmp/web-bot/bot.cmd.end                                          # ends the browser
+```
+
+The folder of `BOT_FILE` must exist. The bot command `log SHOT_<name>` writes the screenshot `platform/web/run/out/bot/<name>.png`.
 
 ## How it works
 
@@ -215,6 +282,14 @@ The build writes a brotli copy (`.br`) of each page file; `serve.mjs` sends it w
   - **Archives:** copied once into OPFS (`tron2/`, with a `manifest.json` written last), then opened with one sync access handle each, behind WORKERFS. A 64 MB block cache sits in front.
   - **Player data:** `Profiles`, `Save`, `LithTech.reg.json`, `autoexec.cfg` and `display.cfg` live on IDBFS (`/persist`). The Worker loads them once at start and never writes IndexedDB. The Worker sends each change (a closed write, `mkdir`, `unlink`, `rmdir`, `rename` with its whole tree) to the page. The page writes it at once, because a level load blocks the Worker for seconds. A failed page write is logged as `persist: ERROR`.
   - **Registry:** in the browser build it is written after each change, because the static destructors never run.
+
+**Multiplayer packets** (`net.mjs`, `platform/web/engine/web_net.cpp`):
+- The page owns the WebSocket. A join waits in a loop for up to 10 s and a level load blocks the Worker for seconds, and a
+  Worker gets no WebSocket event in that time.
+- The packets of the relay go into a ring of 256 slots in a SharedArrayBuffer. If the Worker does not read, the page
+  overwrites the oldest ones. The packets of the engine come with `postMessage`.
+- The UDP driver (`sys/linux/udpdriver.cpp`) keeps its protocol, acknowledgements and flow control. Only its socket calls go
+  to `web_net.cpp`. It has no listen thread in this build: `Update()` reads the packets once per frame.
 
 **Engine:**
 - **Render path:** the D3D9 code path (`USE_DXVK`), compiled against the dxvk-native headers. `LIB_D3DRender` runs on the GL ES 3 shim of `platform/gles` (the macOS renderer). Its platform seam has a WebGL 2 version, `d3d9_gles_platform_web.cpp`.

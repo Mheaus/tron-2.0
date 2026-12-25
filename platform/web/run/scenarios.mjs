@@ -46,6 +46,12 @@ export const SCENARIOS = {
     checks: (text) => ({ postloadShown: text.includes('screen: ScreenPostload'), noCrash: !/RuntimeError|page crashed/.test(text) }),
   },
 
+  // The test bot plays (BOT_FILE in boot-browser.mjs), for example as a multiplayer client.
+  bot: {
+    steps: [{ waitFor: /run dir ready/, timeout: 180000 }, { wait: 1000 }, { bot: true }],
+    checks: (text) => ({ noCrash: !/RuntimeError|page crashed|The game could not start/.test(text) }),
+  },
+
   boot: {
     runFull: true,
     steps: [{ waitFor: /screen: ScreenMain/ }],
@@ -704,31 +710,36 @@ export const SCENARIOS = {
     checks: (text) => ({ profileFile: /persist: page wrote \/persist\/Profiles\/Web Test\.txt/.test(text) }),
   },
 
-  // Text input with a Latin-1 letter: the host session name takes any character. "é" comes as a
-  // keydown with that key, as from the French "2" key. On the way, Join opens and goes back: the browser
-  // build has no server directory.
-  'host-name': {
+  // The multiplayer menu of the browser: both Join items ask for the address of a relay, Host says that it cannot host.
+  'join-host': {
+    query: '?env=LT_CONSOLE_STDERR=1',
     steps: [
       { waitFor: /screen: ScreenMain/, timeout: 60000 },
-      // From the first item, Up wraps: Exit, Profile, Options, Multiplayer. Continue shows only with a save.
-      { wait: 2000, mark: true, press: ['ArrowUp', 'ArrowUp', 'ArrowUp', 'ArrowUp', 'Enter'], gap: 300 },
-      { waitFor: /screen: ScreenMulti/, since: 'mark', timeout: 5000 },
-      { wait: 1000, menu: 'ScreenJoin' },
-      { wait: 3000, shot: 'host-0-join', press: ['Escape'] },
-      { wait: 1500, menu: 'ScreenJoinLAN' },
-      { wait: 3000, shot: 'host-1-joinlan', press: ['Escape'] },
-      { wait: 1500, menu: 'ScreenHost' },
-      { wait: 1000, press: ['Enter'] },
-      { wait: 1000, press: Array(40).fill('Backspace'), gap: 40 },
-      { type: 'Ren' },
+      { wait: 2000, menu: 'ScreenMulti' },
+      { wait: 1000, press: ['ArrowDown', 'Enter'], gap: 300 },
+      { wait: 1000, press: Array(12).fill('Backspace'), gap: 40 },
+      // An edit box takes a Latin-1 letter: "é" comes as a keydown with that key, as from the French "2" key.
       { eval: () => {
         document.getElementById('screen').focus();
         window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Digit2', key: 'é' }));
         window.dispatchEvent(new KeyboardEvent('keyup', { code: 'Digit2', key: 'é' }));
       } },
-      { wait: 1000, shot: 'host-2-typed', press: ['Enter'] },
-      { wait: 1500, shot: 'host-3-done' },
+      { wait: 500, shot: 'join-host-0-latin1' },
+      { press: 'Backspace' },
+      // Port 1 has no relay, so the join fails at once.
+      { type: '127.0.0.1:1' },
+      { wait: 500, shot: 'join-host-1-address' },
+      { mark: true, press: 'Enter' },
+      { waitFor: /net: lost the relay ws:\/\/127\.0\.0\.1:1 /, since: 'mark', timeout: 10000 },
+      { waitFor: /screen: ScreenMulti/, since: 'mark', timeout: 10000 },
+      { wait: 1000, shot: 'join-host-2-failed' },
+      { press: 'Enter' },
+      { wait: 1000, press: ['ArrowDown', 'ArrowDown', 'ArrowDown', 'Enter'], gap: 300 },
+      { wait: 1000, shot: 'join-host-3-host' },
+      { press: 'Enter' },
+      { wait: 1000, shot: 'join-host-4-menu' },
     ],
+    checks: (text) => ({ joinAsked: text.includes('ScreenMulti: join through the relay 127.0.0.1:1.'), noHostScreen: !/screen: ScreenHost/.test(text) }),
   },
 
   // The brightness slider of the Display screen writes GammaR, GammaG and GammaB; Present then draws
