@@ -63,6 +63,7 @@ namespace
 	const float kBrakeDrop			= 320.0f;	// the longest drop of a planned walk
 	const float kBrakeTime			= 0.15f;		// the seconds that the speed carries the player on
 	const float kStairStart			= 24.0f;	// the end of a dry run this near the last point is at that point
+	const float kJumpUnder			= 20.0f;
 	const float kStraightPoseFar	= 300.0f;	// a pose farther than this gets no straight walk at first
 	const size_t kPosesNoStraight	= 2;		// the poses that a use tries only with a planned path
 	const float kTakeOffNear		= 32.0f;	// a stop this near the take-off of a jump up is at the take-off
@@ -2207,7 +2208,8 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 		float fReach = bEdge ? LTCLAMP(fGroundSpeed * g_pGameClientShell->GetFrameTime() * 2.0f + 4.0f, 14.0f, 40.0f) : fStep;
 		// A higher point is reached only with the feet up there: a failed jump must not skip it.
 		// A point over a step is reached only on the ground: a jump in the air does not reach it.
-		bool bAbove = fFeet > w.y - kStepUp && ((!move.aPoints[move.nNext].bJump && w.y <= fFeet + kStepUp * 0.5f) || bOnGround);
+		// The player walks up a step of 16.5: with the feet farther under the point of a jump, the jump is still to do.
+		bool bAbove = fFeet > w.y - (move.aPoints[move.nNext].bJump ? kJumpUnder : kStepUp) && ((!move.aPoints[move.nNext].bJump && w.y <= fFeet + kStepUp * 0.5f) || bOnGround);
 		// A much lower point is reached only after the drop: the next points can be under the ledge.
 		bool bDown = fFeet < w.y + 100.0f;
 		// "Past the point" counts only near it: far to the side, a straight line to the next point can cut a corner.
