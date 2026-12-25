@@ -621,6 +621,7 @@ protected:
 
 	enum {
 		k_nReconnection_Delay = 10000, // Re-connection lockout delay, in ms
+		k_nMaxUnknownMessages = 256, // Packets without a connection that wait for the next update
 		k_nListenThread_Timeout = 30000, // Time-out on the listen thread, in ms
 	};
 	

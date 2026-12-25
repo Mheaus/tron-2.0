@@ -4005,7 +4005,11 @@ uint32 CUDPDriver::Thread_Listen()
 				cMsg.m_cSender = senderAddr;
 				// Handle an unknown message the next time we update
 				CSAccess cUnknownMessageProtect(&m_cCS_UnknownMessages);
-				LT_MEM_TRACK_ALLOC(m_cUnknownMessages.push_back(cMsg), LT_MEM_TYPE_NETWORKING);
+				// Anyone can send these packets. The queue grows until the next update, and a level load has no update.
+				if (m_cUnknownMessages.size() < k_nMaxUnknownMessages)
+				{
+					LT_MEM_TRACK_ALLOC(m_cUnknownMessages.push_back(cMsg), LT_MEM_TYPE_NETWORKING);
+				}
 			}
 		}
 	}

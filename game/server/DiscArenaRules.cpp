@@ -251,6 +251,12 @@ int CDiscArenaRules::GetPlayerState(uint32 nClientId) const
 	return it == m_mapPlayers.end() ? kPlayerOut : it->second.eState;
 }
 
+int CDiscArenaRules::GetGameWins(uint32 nClientId) const
+{
+	auto it = m_mapPlayers.find(nClientId);
+	return it != m_mapPlayers.end() ? it->second.nGameWins : 0;
+}
+
 int CDiscArenaRules::GetArenaOfClient(uint32 nClientId) const
 {
 	const int nTeam = GetTeamOfClient(nClientId);

@@ -8,6 +8,7 @@
 
 #include "Stdafx.h"
 #include "BaseScreenJoin.h"
+#include "LanServerQuery.h"
 #include "RetailStrings.h"
 #include "ScreenMgr.h"
 #include "ScreenCommands.h"
@@ -54,6 +55,9 @@ namespace
 		}
 		return LTNULL;
 	}
+
+	// Retail CSHELL 0x1021b834.
+	const char* const kNoValue = "- none -";
 
 	std::string s_sJoinAddress;
 
@@ -269,6 +273,89 @@ bool CBaseScreenJoin::QueryLANServers(uint16 nPort)
 	return bOk;
 }
 
+CLanServerQuery& CBaseScreenJoin::GetServerQuery()
+{
+	static CLanServerQuery s_Query;
+	return s_Query;
+}
+
+static void LogServerQuery(CLanServerQuery& query)
+{
+	const std::string sMessage = query.TakeMessage();
+	if (!sMessage.empty())
+		g_pLTClient->CPrint("JoinScreen: server query: %s.", sMessage.c_str());
+}
+
+void CBaseScreenJoin::StartServerScan(uint16 nPort)
+{
+	GetServerQuery().StartScan(nPort);
+	LogServerQuery(GetServerQuery());
+}
+
+void CBaseScreenJoin::StartServerQuery(const JoinServer& server)
+{
+	GetServerQuery().QueryServer(server.sHost, (uint16)server.nPort);
+	LogServerQuery(GetServerQuery());
+}
+
+void CBaseScreenJoin::StopServerQuery()
+{
+	GetServerQuery().Stop();
+}
+
+bool CBaseScreenJoin::IsQuerying()
+{
+	return GetServerQuery().IsBusy();
+}
+
+bool CBaseScreenJoin::UpdateServerQuery()
+{
+	CLanServerQuery& query = GetServerQuery();
+	if (!query.IsBusy())
+		return false;
+
+	const std::vector<CLanServerQuery::Server> aAnswers = query.Poll();
+	for (const CLanServerQuery::Server& answer : aAnswers)
+	{
+		JoinServer found;
+		found.sHost = answer.sHost;
+		found.nPort = answer.nPort;
+		found.nGameType = 0xff;
+		size_t nServer = 0;
+		while (nServer < s_Servers.size() && s_Servers[nServer].GetAddress() != found.GetAddress())
+			nServer++;
+		if (nServer == s_Servers.size())
+			s_Servers.push_back(found);
+
+		// Retail CSHELL 0x10069bdb..0x10069c5d.
+		JoinServer& server = s_Servers[nServer];
+		server.info = answer.info;
+		server.sName = answer.info.Has("hostname") ? answer.info.GetString("hostname") : kNoValue;
+		server.sMap = answer.info.Has("mapname") ? answer.info.GetString("mapname") : kNoValue;
+		server.nPlayers = (uint32)std::max(answer.info.GetInt("numplayers"), 0);
+		server.nMaxPlayers = (uint32)std::max(answer.info.GetInt("maxplayers"), 0);
+		server.nGameType = ServerQuery::FindGameType(answer.info.GetString("gametype"));
+		server.bPassword = answer.info.GetInt("password") != 0;
+		server.nPing = answer.nPing;
+	}
+	LogServerQuery(query);
+	if (query.IsBusy())
+		return !aAnswers.empty();
+	for (const JoinServer& server : s_Servers)
+	{
+		if (server.info.aPairs.empty())
+			g_pLTClient->CPrint("JoinScreen: %s has no server info. Its row has no map.", server.GetAddress().c_str());
+	}
+	return true;
+}
+
+LTBOOL CBaseScreenJoin::Render(HSURFACE hDestSurf)
+{
+	if (UpdateServerQuery())
+		OnServersChanged();
+	return CBaseScreen::Render(hDestSurf);
+}
+
 void CBaseScreenJoin::JoinSelected()
 {
 	const JoinServer* pServer = GetSelectedServer();
@@ -295,6 +382,7 @@ void CBaseScreenJoin::JoinSelected()
 
 void CBaseScreenJoin::JoinAddress(const std::string& sAddress)
 {
+	StopServerQuery();
 	g_pLTClient->CPrint("JoinScreen: join %s.", sAddress.c_str());
 	bool bOk = g_pClientMultiplayerMgr->SetupClient(sAddress.c_str(), "", "");
 	bOk = bOk && g_pMissionMgr->StartGameAsClient();
@@ -325,6 +413,7 @@ uint32 CBaseScreenJoin::OnCommand(uint32 dwCommand, uintptr_t dwParam1, uint32 d
 
 void CBaseScreenJoin::Escape()
 {
+	StopServerQuery();
 	// The tabs are one screen for the player: Back and Escape go to the multiplayer menu.
 	m_pScreenMgr->SetCurrentScreen(SCREEN_ID_MULTI);
 }

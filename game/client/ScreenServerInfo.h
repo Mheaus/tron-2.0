@@ -14,6 +14,8 @@
 class CScreenServerInfo : public CBaseScreenJoin
 {
 public:
+	static const int	kMaxOptions = 11;
+
 	CScreenServerInfo();
 
 	LTBOOL	Build();
@@ -21,24 +23,27 @@ public:
 
 protected:
 	uint32	OnCommand(uint32 dwCommand, uintptr_t dwParam1, uint32 dwParam2);
+	void	OnServersChanged();
 
 private:
 	enum Row
 	{
 		kRowName,
-		kRowAddress,
-		kRowPlayers,
 		kRowMap,
+		kRowLocked,
+		kRowDedicated,
 		kRowGameType,
 		kNumRows
 	};
 
 	void	ShowServer();
+	std::string	GetOptionText(const ServerQuery::Info& info, int nRetailType, int nOption);
 
 	CLTGUITextCtrl*		m_pNoServer;
 	CLTGUIColumnCtrl*	m_pPlayersHeader;
 	CLTGUIListCtrl*		m_pPlayers;
 	CLTGUIColumnCtrl*	m_pRows[kNumRows];
+	CLTGUIColumnCtrl*	m_pOptions[kMaxOptions];
 };
 
 #endif
