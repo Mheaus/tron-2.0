@@ -31,6 +31,8 @@
 namespace
 {
 	const uint32 argbBar			= 0xC0FFFFFF;
+	const uint32 argbPlasma[4]		= { 0x40808080, 0x40808080, 0x40804000, 0x40800000 };
+	const float kPlasmaPeriod		= 20.0f;
 }
 
 CHUDHealthEnergy::CHUDHealthEnergy()
@@ -40,6 +42,8 @@ CHUDHealthEnergy::CHUDHealthEnergy()
 	m_iHealth = m_iHealthMax = m_iEnergy = m_iEnergyMax = 0;
 	m_iHealthWidth = m_iEnergyWidth = 0;
 	m_hHUDTex = LTNULL;
+	m_hPlasmaTex = LTNULL;
+	m_fPlasmaTime = 0.0f;
 	m_fTexWidth = m_fTexHeight = 1.0f;
 	m_iFontNum = 0;
 	m_iFontSize = 0;
@@ -62,6 +66,12 @@ LTBOOL CHUDHealthEnergy::Init()
 		g_pLTClient->CPrint("ERROR CHUDHealthEnergy: cannot load interface\\hud\\hud.dtx");
 	}
 
+	m_hPlasmaTex = g_pInterfaceResMgr->GetTexture("interface\\hud\\plasma.dtx");
+	if (!m_hPlasmaTex)
+		g_pLTClient->CPrint("ERROR CHUDHealthEnergy: cannot load interface\\hud\\plasma.dtx");
+
+	for (int i = 0; i < 4; ++i)
+		g_pDrawPrim->SetRGBA(&m_Plasma[i], argbPlasma[i]);
 	g_pDrawPrim->SetRGBA(&m_HealthBG, argbWhite);
 	g_pDrawPrim->SetRGBA(&m_EnergyBG, argbWhite);
 	g_pDrawPrim->SetRGBA(&m_HealthBar, argbBar);
@@ -104,10 +114,37 @@ void CHUDHealthEnergy::Render()
 	if (g_pTronPlayerMgr->IsTransferringEnergy())
 		DrawHUDPrim(m_EnergyTransfer);
 
+	RenderPlasma();
+
 	if (m_pHealthStr)
 		m_pHealthStr->Render();
 	if (m_pEnergyStr)
 		m_pEnergyStr->Render();
+}
+
+// Retail CSHELL.DLL 1002a02c. The two parts of each bar slide over the texture at different speeds.
+// The last part takes its texture width from the energy, although it is on the health bar.
+void CHUDHealthEnergy::RenderPlasma()
+{
+	m_fPlasmaTime = fmodf(m_fPlasmaTime + g_pLTClient->GetFrameTime(), kPlasmaPeriod);
+	if (!m_hPlasmaTex)
+		return;
+
+	float fHealth = m_iHealthWidth ? (m_HealthBar.verts[1].x - m_HealthBar.verts[0].x) / m_iHealthWidth : 0.0f;
+	float fEnergy = m_iEnergyWidth ? (m_EnergyBar.verts[1].x - m_EnergyBar.verts[0].x) / m_iEnergyWidth : 0.0f;
+	float fSin = sinf(m_fPlasmaTime * 0.25f * MATH_CIRCLE);
+	float fCos = cosf(m_fPlasmaTime * 0.25f * MATH_CIRCLE);
+	float fSlowCos = cosf(m_fPlasmaTime * 0.2f * MATH_CIRCLE);
+
+	g_pDrawPrim->SetUVWH(&m_Plasma[0], 0.0f, 0.5f + 0.4f * fSin, 0.3f * fEnergy, 0.05f);
+	g_pDrawPrim->SetUVWH(&m_Plasma[1], 0.25f + 0.2f * fSlowCos, 0.5f + 0.2f * fCos, 0.5f * fEnergy, -0.1f);
+	g_pDrawPrim->SetUVWH(&m_Plasma[2], 0.0f, 0.5f - 0.4f * fCos, 0.3f * fHealth, 0.05f);
+	g_pDrawPrim->SetUVWH(&m_Plasma[3], 0.25f + 0.2f * fSin, 0.5f + 0.2f * fSlowCos, 0.5f * fEnergy, -0.1f);
+
+	g_pDrawPrim->SetAlphaBlendMode(DRAWPRIM_BLEND_ADD);
+	g_pDrawPrim->SetTexture(m_hPlasmaTex);
+	g_pDrawPrim->DrawPrim(m_Plasma, 4);
+	g_pDrawPrim->SetAlphaBlendMode(DRAWPRIM_BLEND_MOD_SRCALPHA);
 }
 
 void CHUDHealthEnergy::Update()
@@ -129,6 +166,17 @@ void CHUDHealthEnergy::Update()
 	// The health bar shrinks to its left edge, the energy bar to its right edge.
 	m_HealthBar.verts[1].x = m_HealthBar.verts[2].x = m_HealthBar.verts[0].x + m_iHealthWidth * fHealth;
 	m_EnergyBar.verts[0].x = m_EnergyBar.verts[3].x = m_EnergyBar.verts[1].x - m_iEnergyWidth * fEnergy;
+
+	for (int i = 0; i < 4; ++i)
+	{
+		const LT_POLYFT4 &bar = (i < 2) ? m_EnergyBar : m_HealthBar;
+		for (int v = 0; v < 4; ++v)
+		{
+			m_Plasma[i].verts[v].x = bar.verts[v].x;
+			m_Plasma[i].verts[v].y = bar.verts[v].y;
+			m_Plasma[i].verts[v].z = bar.verts[v].z;
+		}
+	}
 
 	char buf[16];
 	if (m_pHealthStr)
