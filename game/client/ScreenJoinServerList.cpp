@@ -201,7 +201,7 @@ LTBOOL CScreenJoinServerList::Build()
 
 	static bool s_bLogged = false;
 	if (!s_bLogged)
-		g_pLTClient->CPrint("JoinServerList: LAN sessions have no map or dedicated flag, so the Map column stays empty. The lock and dedicated icons and the sort arrows are not drawn.");
+		g_pLTClient->CPrint("JoinServerList: the lock and dedicated icons and the sort arrows are not drawn.");
 	s_bLogged = true;
 	return LTTRUE;
 }
@@ -229,8 +229,14 @@ void CScreenJoinServerList::FindServers()
 	g_pInterfaceResMgr->DrawMessage(RetailText(kStrStatusQuerying).c_str());
 	QueryLANServers(s_nScanPort);
 	g_pLTClient->ClearInput();
-	SetStatus(kStrStatusIdle);
 	g_pLTClient->CPrint("JoinServerList: %d LAN server(s) on port %u.", (int)s_Servers.size(), s_nScanPort);
+	StartServerScan(s_nScanPort);
+	OnServersChanged();
+}
+
+void CScreenJoinServerList::OnServersChanged()
+{
+	SetStatus(IsQuerying() ? kStrStatusQuerying : kStrStatusIdle);
 	FillList();
 }
 
@@ -272,6 +278,7 @@ void CScreenJoinServerList::FillList()
 		case kColPlayers: return sa.nPlayers < sb.nPlayers;
 		case kColName: return stricmp(sa.sName.c_str(), sb.sName.c_str()) < 0;
 		case kColType: return sa.nGameType < sb.nGameType;
+		case kColMap: return stricmp(sa.sMap.c_str(), sb.sMap.c_str()) < 0;
 		default: return false;
 		}
 	});
@@ -293,7 +300,7 @@ void CScreenJoinServerList::FillList()
 		}
 		if (sType.empty())
 			g_pLTClient->CPrint("JoinServerList: %s has game type %d, not a Tron game type. Its type column is empty.", server.GetAddress().c_str(), server.nGameType);
-		const char* kTexts[kNumColumns] = { "", "", server.sName.c_str(), szPing, szPlayers, sType.c_str(), "" };
+		const char* kTexts[kNumColumns] = { "", "", server.sName.c_str(), szPing, szPlayers, sType.c_str(), server.sMap.c_str() };
 		for (int c = 0; c < kNumColumns; c++)
 		{
 			int nWidth = (c + 1 < kNumColumns ? m_nColumnX[c + 1] : m_nColumnX[c] + 120) - m_nColumnX[c];
@@ -321,7 +328,7 @@ void CScreenJoinServerList::OnFocus(LTBOOL bFocus)
 		UpdateData(LTFALSE);
 		// The two tabs are one screen for the player: a return from Server Info does not query again.
 		if (m_pScreenMgr->GetLastScreenID() == SCREEN_ID_SERVER_INFO)
-			FillList();
+			OnServersChanged();
 		else
 			FindServers();
 	}
