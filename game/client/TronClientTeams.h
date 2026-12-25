@@ -45,6 +45,8 @@ public:
 	int		GetRoundsPlayed() const { return m_nRoundsPlayed; }
 	// Derez: the rounds that a player won.
 	int		GetPlayerRoundsWon(uint32 nClientId) const;
+	// Light cycles: the scores of a player.
+	TronCycleRecord	GetCycleRecord(uint32 nClientId) const;
 	// Retail client shell 0x100a2d30, slot OnExitWorld: the round wins count the games of one world.
 	void	OnExitWorld();
 
@@ -69,6 +71,7 @@ private:
 	int				m_aRoundsWon[TronTeamRecord::kNumTeams];
 	int				m_nRoundsPlayed;
 	std::map<uint32, int>	m_mapPlayerRoundsWon;
+	std::map<uint32, TronCycleRecord>	m_mapCycleRecords;
 	bool			m_bBoardHeld;
 };
 

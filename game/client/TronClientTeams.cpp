@@ -76,6 +76,7 @@ void CTronClientTeams::Clear()
 	m_nTeamB = 1;
 	m_sNameA.clear();
 	m_sNameB.clear();
+	m_mapCycleRecords.clear();
 	m_nRevision++;
 }
 
@@ -85,6 +86,14 @@ void CTronClientTeams::OnTeamUpdate(ILTMessage_Read* pMsg)
 {
 	if (pMsg->Readbool())
 	{
+		if (g_pGameClientShell->GetGameType() == eGameTypeMultiplayerLightcycles)
+		{
+			TronCycleRecord cycle;
+			cycle.Read(pMsg);
+			m_mapCycleRecords[cycle.nClientId] = cycle;
+			m_nRevision++;
+			return;
+		}
 		TronPlayerRecord player;
 		player.Read(pMsg);
 		CLIENT_INFO* pInfo = g_pInterfaceMgr->GetClientInfoMgr()->GetClientByID(player.nClientId);
@@ -106,6 +115,12 @@ void CTronClientTeams::OnTeamUpdate(ILTMessage_Read* pMsg)
 	}
 	m_aTeams[nId].Read(pMsg);
 	m_nRevision++;
+}
+
+TronCycleRecord CTronClientTeams::GetCycleRecord(uint32 nClientId) const
+{
+	std::map<uint32, TronCycleRecord>::const_iterator it = m_mapCycleRecords.find(nClientId);
+	return it == m_mapCycleRecords.end() ? TronCycleRecord() : it->second;
 }
 
 int CTronClientTeams::GetTeamOfClient(uint32 nClientId) const

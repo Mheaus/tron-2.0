@@ -220,6 +220,8 @@ void CLightCycleMPRules::OnPlayerAdded(CPlayerObj* pPlayer)
 	SendTeams(pPlayer->GetClient());
 	AddToGame(pPlayer);
 	UpdateScores(pPlayer);
+	for (uint32 i = 0; i < m_lstClients.size(); i++)
+		SendRecord(m_lstClients[i].nClientId, pPlayer->GetClient());
 	SendState(pPlayer->GetClient());
 }
 
@@ -544,6 +546,8 @@ void CLightCycleMPRules::OnCycleCrash(CPlayerObj* pVictim, CPlayerObj* pKiller, 
 		m_aRacers[nKiller].bDerezzed = true;
 	else if (bBoth)
 		g_pLTServer->CPrint("LightCycleMP: the other cycle of the collision with client %u is not a racer.", m_aRacers[nVictim].nClientId);
+	UpdateScores(pVictim);
+	if (bBoth && nKiller >= 0) UpdateScores(pKiller);
 	bool bGameOver = false;
 
 	// The owner of the trail scores the kill (+0x60), and its team too.
@@ -921,6 +925,32 @@ void CLightCycleMPRules::UpdateScores(CPlayerObj* pPlayer) const
 	int nRaceScore = nSlot >= 0 ? m_aRacers[nSlot].nRaceScore : 0;
 	pScore->SetValues(pInfo->nScore, nRaceScore, pInfo->nRaceWins);
 	pScore->UpdateClients();
+	SendRecord(pInfo->nClientId, LTNULL);
+}
+
+// Retail 0x10132b30: message 122 with the light cycle scores of a player.
+void CLightCycleMPRules::SendRecord(uint32 nClientId, HCLIENT hClient) const
+{
+	const ClientInfo* pInfo = FindClient(nClientId);
+	if (!pInfo) return;
+	TronCycleRecord record;
+	record.nClientId = nClientId;
+	record.nScore = pInfo->nScore;
+	record.nKills = (int16)pInfo->nKills;
+	record.nSelfKills = (int16)pInfo->nSelfKills;
+	record.nRaceWins = (int16)pInfo->nRaceWins;
+	for (int i = 0; i < kMaxRacers; i++)
+	{
+		const Racer& racer = m_aRacers[i];
+		if (!racer.pPlayer || racer.nClientId != nClientId) continue;
+		record.nRaceScore = racer.nRaceScore;
+		record.nRaceKills = (int16)racer.nKills;
+		record.nRaceSelfKills = (int16)racer.nSelfKills;
+		record.bDerezzed = racer.bDerezzed;
+	}
+	CAutoMessage cMsg;
+	record.WriteUpdate(cMsg);
+	g_pLTServer->SendToClient(cMsg.Read(), hClient, MESSAGE_GUARANTEED);
 }
 
 // Retail 0x100566d0, sub id 0x16: the racers and the seconds before the race.
