@@ -8,11 +8,15 @@
 
 #include "Stdafx.h"
 #include "DiscArenaClient.h"
+#include "MultiplayerMovement.h"
+#include "PlayerMgr.h"
 #include "GameClientShell.h"
 #include "InterfaceMgr.h"
 #include "ClientUtilities.h"
 #include "HUDMgr.h"
+#include "RetailStrings.h"
 #include "MsgIDs.h"
+#include "TronClientTeams.h"
 #include <algorithm>
 
 namespace
@@ -20,7 +24,6 @@ namespace
 	// The CRES strings that the retail handlers show (CSHELL 0x1000dcf0..0x10011270).
 	enum
 	{
-		kStrPingTooHigh = 335,
 		kStrNextLevel = 571,
 		kStrNoWinner = 3380,
 		kStrVersus = 3456,
@@ -66,8 +69,6 @@ void CDiscArenaClient::Clear()
 	m_nMaxTeamSize = 0;
 	m_nTeamRevision++;
 	m_fGameEndTime = -1.0f;
-	m_bCombatant = false;
-	m_nAirControl = 0;
 	m_nPhase = 0;
 }
 
@@ -84,28 +85,9 @@ int CDiscArenaClient::GetLocalTeam() const
 	return GetTeamOfClient(nClientId);
 }
 
-// Retail 0x100f1410 gives the team name. The port names a team by its players.
 std::string CDiscArenaClient::GetTeamName(int nTeam) const
 {
-	std::string sName;
-	for (std::map<uint32, int>::const_iterator it = m_mapTeams.begin(); it != m_mapTeams.end(); ++it)
-	{
-		if (it->second != nTeam)
-			continue;
-		const char* szPlayer = g_pInterfaceMgr->GetClientInfoMgr()->GetPlayerName(it->first);
-		if (!szPlayer || !szPlayer[0])
-			continue;
-		if (!sName.empty())
-			sName += " & ";
-		sName += szPlayer;
-	}
-	if (sName.empty())
-	{
-		char szTeam[32];
-		LTSNPrintF(szTeam, sizeof(szTeam), "%d", nTeam + 1);
-		sName = szTeam;
-	}
-	return sName;
+	return CTronClientTeams::Instance().GetTeamName(nTeam, m_nMaxTeamSize, m_mapTeams);
 }
 
 bool CDiscArenaClient::IsLocalTeamIn(const MatchInfo& match) const
@@ -147,7 +129,7 @@ void CDiscArenaClient::OnMessage(ILTMessage_Read* pMsg)
 	{
 		case 0x00:
 		{
-			m_nAirControl = pMsg->Readuint8();
+			MultiplayerMovement::SetAirControl(pMsg->Readuint8());
 			m_nPhase = pMsg->Readuint8();
 			if (!IsTournament())
 			{
@@ -183,7 +165,7 @@ void CDiscArenaClient::OnMessage(ILTMessage_Read* pMsg)
 			m_lstMatches.push_back(match);
 			if (!bQuiet && IsLocalTeamIn(match))
 			{
-				m_bCombatant = true;
+				g_pPlayerMgr->SetFrozen(true);
 				FormatString(kStrVersus, szText, sizeof(szText), GetTeamName(match.nTeam[0]).c_str(), GetTeamName(match.nTeam[1]).c_str());
 				ShowLine(szText);
 			}
@@ -212,7 +194,7 @@ void CDiscArenaClient::OnMessage(ILTMessage_Read* pMsg)
 
 		case 0x03:
 		{
-			m_bCombatant = false;
+			g_pPlayerMgr->SetFrozen(false);
 			LoadString(kStrBegin, szText, sizeof(szText));
 			ShowLine(szText);
 			break;
@@ -238,7 +220,7 @@ void CDiscArenaClient::OnMessage(ILTMessage_Read* pMsg)
 					FormatString(kStrPointWinner, szText, sizeof(szText), GetTeamName(nPointWinner).c_str());
 					ShowLine(szText);
 				}
-				m_bCombatant = true;
+				g_pPlayerMgr->SetFrozen(true);
 			}
 			break;
 		}
@@ -329,7 +311,7 @@ void CDiscArenaClient::OnMessage(ILTMessage_Read* pMsg)
 			break;
 
 		case 0x0b:
-			m_bCombatant = pMsg->Readbool();
+			g_pPlayerMgr->SetFrozen(pMsg->Readbool());
 			break;
 
 		// Retail 0x10017f60.
@@ -344,6 +326,10 @@ void CDiscArenaClient::OnMessage(ILTMessage_Read* pMsg)
 			const uint32 nClientId = pMsg->Readuint32();
 			const int nTeam = pMsg->Readuint8();
 			m_mapTeams[nClientId] = nTeam;
+			uint32 nLocalId = 0;
+			g_pLTClient->GetLocalClientID(&nLocalId);
+			if (nClientId == nLocalId)
+				g_pPlayerMgr->SetFrozen(false);
 			m_nTeamRevision++;
 			const char* szPlayer = g_pInterfaceMgr->GetClientInfoMgr()->GetPlayerName(nClientId);
 			if (nTeam != kNoTeam)
@@ -355,16 +341,11 @@ void CDiscArenaClient::OnMessage(ILTMessage_Read* pMsg)
 		}
 
 		case 0x53:
-		{
-			const int nPing = pMsg->Readuint16();
-			const int nMaxPing = pMsg->Readuint16();
-			FormatString(kStrPingTooHigh, szText, sizeof(szText), nPing, nMaxPing);
-			ShowLine(szText);
+			CTronClientTeams::ShowPingRefusal(pMsg);
 			break;
-		}
 
 		case 0x65:
-			LoadString(kStrNextLevel, szText, sizeof(szText));
+			LoadRetailString(kStrNextLevel, szText, sizeof(szText));
 			ShowLine(szText);
 			break;
 

@@ -11,6 +11,7 @@
 #include "Arena.h"
 #include "ArenaStartPoint.h"
 #include "GameServerShell.h"
+#include "MPRulesHelpers.h"
 #include "MsgIDs.h"
 #include "TronTeamRecord.h"
 #include "PlayerObj.h"
@@ -39,7 +40,7 @@ namespace
 		kSubGameInfo = 0x08,
 		kSubNotice = 0x09,
 		kSubBye = 0x0a,
-		kSubCombatant = 0x0b,
+		kSubFrozen = 0x0b,
 		kSubTeamTable = 0x50,
 		kSubTeamChange = 0x51,
 		kSubPingTooHigh = 0x53,
@@ -61,60 +62,6 @@ namespace
 	float Now() { return g_pLTServer->GetTime(); }
 
 	float RandomUnit() { return (float)rand() * (1.0f / 32768.0f); }
-
-	// Retail 0x1004dc90: the next tick of a countdown to fTime, one step apart, after now (or after fFloor).
-	float NextTick(float fTime, float fStep, float fFloor)
-	{
-		const float fNow = Now();
-		float fPrev = fTime;
-		float fCur = fTime;
-		while (!(fCur <= fNow) && !(fCur <= fFloor))
-		{
-			fPrev = fCur;
-			fCur -= fStep;
-		}
-		return fPrev;
-	}
-
-	// Retail shell 0x100d9be0: a start point is blocked if it is in a box of twice the dims of another player.
-	bool IsPositionBlocked(const LTVector& vPos, CPlayerObj* pExclude)
-	{
-		for (HCLIENT hClient = g_pLTServer->GetNextClient(LTNULL); hClient; hClient = g_pLTServer->GetNextClient(hClient))
-		{
-			CPlayerObj* pPlayer = (CPlayerObj*)g_pLTServer->GetClientUserData(hClient);
-			if (!pPlayer || pPlayer == pExclude || !pPlayer->m_hObject)
-				continue;
-			LTVector vOther, vDims;
-			g_pLTServer->GetObjectPos(pPlayer->m_hObject, &vOther);
-			g_pPhysicsLT->GetObjectDims(pPlayer->m_hObject, &vDims);
-			const LTVector vDelta = vPos - vOther;
-			if (fabsf(vDelta.x) <= 2.0f * vDims.x && fabsf(vDelta.y) <= 2.0f * vDims.y && fabsf(vDelta.z) <= 2.0f * vDims.z)
-				return true;
-		}
-		return false;
-	}
-
-	// Retail 0x1004c180 and 0x1004c210: the rotation index moves by one at each call; the search takes the
-	// first point after it that no player blocks, and the last point tried if all are blocked.
-	ArenaStartPoint* PickRotatingPoint(std::vector<ArenaStartPoint*>& lstPoints, uint32& nIndex, CPlayerObj* pPlayer)
-	{
-		const uint32 nNum = (uint32)lstPoints.size();
-		const uint32 nOld = nIndex;
-		nIndex = nOld + 1;
-		if (!nNum)
-			return LTNULL;
-		nIndex %= nNum;
-		uint32 nTry = nOld;
-		for (uint32 k = 0; k < nNum; k++)
-		{
-			nTry = (nTry + 1) % nNum;
-			LTVector vPos;
-			g_pLTServer->GetObjectPos(lstPoints[nTry]->m_hObject, &vPos);
-			if (!IsPositionBlocked(vPos, pPlayer))
-				break;
-		}
-		return lstPoints[nTry];
-	}
 }
 
 CDiscArenaRules::CDiscArenaRules()
@@ -191,7 +138,7 @@ void CDiscArenaRules::OnLevelStart()
 	m_fLastPingCheck = 0.0f;
 	m_bGameRunning = false;
 	m_fNextEventTime = Now() + m_fPreGameDelay;
-	m_fNextCountdownTick = NextTick(m_fNextEventTime, 1.0f, m_fNextCountdownTick);
+	m_fNextCountdownTick = NextCountdownTick(m_fNextEventTime, 1.0f, m_fNextCountdownTick);
 	for (int i = 0; i <= kSpectatorTeam; i++)
 	{
 		m_aTeams[i].nWins = 0;
@@ -245,7 +192,6 @@ CDiscArenaRules::PlayerInfo& CDiscArenaRules::GetInfo(uint32 nClientId)
 		info.nTeam = kNoTeam;
 		info.eState = kPlayerOut;
 		info.nGameWins = 0;
-		info.nPoints = 0;
 		info.nPingStrikes = 0;
 		it = m_mapPlayers.insert(std::make_pair(nClientId, info)).first;
 	}
@@ -254,7 +200,35 @@ CDiscArenaRules::PlayerInfo& CDiscArenaRules::GetInfo(uint32 nClientId)
 
 void CDiscArenaRules::SetPlayerState(uint32 nClientId, int eState)
 {
-	GetInfo(nClientId).eState = eState;
+	PlayerInfo& info = GetInfo(nClientId);
+	if (info.eState == eState)
+		return;
+	info.eState = eState;
+	SendPlayerUpdate(nClientId, LTNULL);
+}
+
+void CDiscArenaRules::SetDerezzes(uint32 nClientId, int nDerezzes)
+{
+	CPlayerObj* pPlayer = GetPlayer(nClientId);
+	if (!pPlayer)
+		return;
+	CPlayerScore* pScore = pPlayer->GetPlayerScore();
+	pScore->SetValues(pScore->GetScore(), nDerezzes, pScore->GetTags());
+	pScore->UpdateClients();
+	SendPlayerUpdate(nClientId, LTNULL);
+}
+
+// Retail 0x100df091..0x100df140: +1 for the killer, or -1 if the victim is a team mate, and only if both players are in
+// play. A suicide and a death without a killer change nothing.
+void CDiscArenaRules::ScoreKill(CPlayerObj* pVictim)
+{
+	CPlayerObj* pKiller = dynamic_cast<CPlayerObj*>(g_pLTServer->HandleToObject(pVictim->GetDestructible()->GetLastDamager()));
+	if (!pKiller || pKiller == pVictim)
+		return;
+	const uint32 nKiller = GetClientId(pKiller);
+	if (GetPlayerState(nKiller) != kPlayerInPlay || GetPlayerState(GetClientId(pVictim)) != kPlayerInPlay)
+		return;
+	SetDerezzes(nKiller, pKiller->GetPlayerScore()->GetFrags() + (AreTeamMates(pKiller, pVictim) ? -1 : 1));
 }
 
 bool CDiscArenaRules::AreTeamMates(CPlayerObj* pA, CPlayerObj* pB) const
@@ -345,8 +319,8 @@ void CDiscArenaRules::ChangeTeam(uint32 nClientId, int nTeam)
 		nTeam = kSpectatorTeam;
 	m_aTeams[nTeam].lstClients.push_back(nClientId);
 	info.nTeam = nTeam;
-	info.nPoints = 0;
 	info.eState = (m_eGameType == eGameTypeDiscArena && m_bGameRunning && nTeam != kSpectatorTeam) ? kPlayerWaiting : kPlayerOut;
+	SetDerezzes(nClientId, 0);
 
 	// Only Disc Arena lets a new team join a running game: it goes to the end of the queue.
 	if (m_bGameRunning && m_eGameType == eGameTypeDiscArena && nTeam != kSpectatorTeam && m_aTeams[nTeam].lstClients.size() == 1)
@@ -470,14 +444,14 @@ CDiscArenaRules::ArenaInfo* CDiscArenaRules::AllocArena(int nTeamA, int nTeamB)
 
 ArenaStartPoint* CDiscArenaRules::GetSpectatorStartPoint(ArenaInfo& arena, CPlayerObj* pPlayer)
 {
-	return PickRotatingPoint(arena.lstSpectatorPoints, arena.nSpectatorIndex, pPlayer);
+	return PickRotatingStartPoint(arena.lstSpectatorPoints, arena.nSpectatorIndex, pPlayer);
 }
 
 ArenaStartPoint* CDiscArenaRules::GetTeamStartPoint(ArenaInfo& arena, int nSide, CPlayerObj* pPlayer)
 {
 	if (nSide < 0 || nSide > 1)
 		return LTNULL;
-	return PickRotatingPoint(arena.lstTeamPoints[nSide], arena.nTeamIndex, pPlayer);
+	return PickRotatingStartPoint(arena.lstTeamPoints[nSide], arena.nTeamIndex, pPlayer);
 }
 
 // Retail 0x1004c2c0: the command runs with the Arena world object as its sender.
@@ -547,7 +521,7 @@ void CDiscArenaRules::PlaceSpectator(CPlayerObj* pPlayer, int nArena)
 	}
 	RespawnAt(pPlayer, GetSpectatorStartPoint(m_aArenas[nArena], pPlayer));
 	CAutoMessage cMsg;
-	WriteHeader(cMsg, kSubCombatant);
+	WriteHeader(cMsg, kSubFrozen);
 	cMsg.Writebool(false);
 	g_pLTServer->SendToClient(cMsg.Read(), pPlayer->GetClient(), MESSAGE_GUARANTEED);
 }
@@ -654,7 +628,7 @@ void CDiscArenaRules::StartPoint(Match& match, float fDelay)
 {
 	match.eState = Match::kCountdown;
 	match.fPointStart = Now() + fDelay;
-	match.fLastTick = NextTick(match.fPointStart, 1.0f, 0.0f);
+	match.fLastTick = NextCountdownTick(match.fPointStart, 1.0f, 0.0f);
 	match.nDeaths[0] = match.nDeaths[1] = 0;
 	for (int nSide = 0; nSide < 2; nSide++)
 	{
@@ -672,7 +646,7 @@ void CDiscArenaRules::StartPoint(Match& match, float fDelay)
 			if (!pPlayer)
 				continue;
 			CAutoMessage cMsg;
-			WriteHeader(cMsg, kSubCombatant);
+			WriteHeader(cMsg, kSubFrozen);
 			cMsg.Writebool(true);
 			g_pLTServer->SendToClient(cMsg.Read(), pPlayer->GetClient(), MESSAGE_GUARANTEED);
 			RespawnAt(pPlayer, GetTeamStartPoint(*match.pArena, nSide, pPlayer));
@@ -727,7 +701,7 @@ void CDiscArenaRules::UpdateMatch(Match& match)
 					SendToTeam(cRead, match.nTeam[0], true);
 					SendToTeam(cRead, match.nTeam[1], true);
 				}
-				match.fLastTick = NextTick(match.fPointStart, 1.0f, match.fLastTick);
+				match.fLastTick = NextCountdownTick(match.fPointStart, 1.0f, match.fLastTick);
 			}
 			break;
 
@@ -965,6 +939,12 @@ void CDiscArenaRules::OnPlayerAdded(CPlayerObj* pPlayer)
 	HCLIENT hClient = pPlayer->GetClient();
 	SendSettings(hClient);
 	SendTeamTable(hClient);
+	SendPlayerUpdate(nClientId, LTNULL);
+	for (std::map<uint32, PlayerInfo>::const_iterator it = m_mapPlayers.begin(); it != m_mapPlayers.end(); ++it)
+	{
+		if (it->first != nClientId)
+			SendPlayerUpdate(it->first, hClient);
+	}
 	for (std::list<Match*>::iterator it = m_lstMatches.begin(); it != m_lstMatches.end(); ++it)
 		SendMatchInfo(**it, true, it == m_lstMatches.begin(), hClient);
 	if (m_bMapChangePending)
@@ -974,6 +954,7 @@ void CDiscArenaRules::OnPlayerAdded(CPlayerObj* pPlayer)
 // Retail 0x10049590 (shell slot 27).
 void CDiscArenaRules::OnPlayerDeath(CPlayerObj* pPlayer)
 {
+	ScoreKill(pPlayer);
 	std::list<Match*> lstMatches = m_lstMatches;
 	for (std::list<Match*>::iterator it = lstMatches.begin(); it != lstMatches.end(); ++it)
 		OnMatchPlayerDeath(**it, pPlayer);
@@ -1058,8 +1039,8 @@ void CDiscArenaRules::ResetForNewGame()
 		{
 			PlayerInfo& info = GetInfo(team.lstClients[i]);
 			info.nPingStrikes = 0;
-			info.nPoints = 0;
 			info.eState = kPlayerWaiting;
+			SetDerezzes(team.lstClients[i], 0);
 		}
 	}
 	for (int t = 0; t < m_nNumTeams; t++)
@@ -1124,7 +1105,7 @@ void CDiscArenaRules::EndGame()
 	else
 	{
 		m_fNextEventTime = Now() + m_fPreGameDelay + kNextGameExtraDelay;
-		m_fNextCountdownTick = NextTick(m_fNextEventTime, 1.0f, m_fNextCountdownTick) + kNextGameExtraDelay;
+		m_fNextCountdownTick = NextCountdownTick(m_fNextEventTime, 1.0f, m_fNextCountdownTick) + kNextGameExtraDelay;
 	}
 	if (m_eGameType == eGameTypeDiscArena)
 		QueueClear();
@@ -1219,7 +1200,7 @@ void CDiscArenaRules::UpdateCountdown(bool bTournament)
 		const uint16 nSeconds = (uint16)(m_fNextEventTime - Now() + 0.1f);
 		if (nSeconds > 0)
 			SendCountdown(nSeconds);
-		m_fNextCountdownTick = NextTick(m_fNextEventTime, 1.0f, m_fNextCountdownTick);
+		m_fNextCountdownTick = NextCountdownTick(m_fNextEventTime, 1.0f, m_fNextCountdownTick);
 	}
 }
 
@@ -1232,10 +1213,11 @@ void CDiscArenaRules::Update()
 	{
 		if (m_fNextEventTime > 0.0f && Now() >= m_fNextEventTime)
 		{
-			m_bMapChangePending = m_bMapChangeNoticePending = false;
+			// The change stays pending until the world goes away.
 			m_fNextEventTime = -1.0f;
 			g_pLTServer->CPrint("DiscArena: games per map reached, next map.");
-			g_pServerMissionMgr->NextRound();
+			if (!g_pServerMissionMgr->NextRound())
+				m_bMapChangePending = m_bMapChangeNoticePending = false;
 			return;
 		}
 		if (m_bMapChangeNoticePending && Now() >= m_fNextEventTime - kMapChangeDelay * 0.5f)
@@ -1302,6 +1284,9 @@ void CDiscArenaRules::UpdateArena()
 		}
 		const int nTeamA = match.nTeam[0];
 		const int nTeamB = match.nTeam[1];
+		// Retail 0x100490aa..0x100490d1: the two teams go to the spectator points, if they do not play again at once.
+		PlaceTeamAsSpectators(nTeamA, -1);
+		PlaceTeamAsSpectators(nTeamB, -1);
 		StopMatch(match);
 		QueuePushPair(nTeamA, nTeamB);
 		delete *it;
@@ -1528,8 +1513,8 @@ namespace
 	}
 }
 
-// Retail 0x1005b340. Retail keeps the ready queue: after a game that stops early, its old pairs play first
-// in the next game. The port empties it.
+// Retail 0x1005b340. Retail does not empty the ready queue. This has no effect: a tournament ends only after its
+// last pair, and that pair leaves the queue before it plays.
 void CDiscArenaRules::BracketReset()
 {
 	m_lstBracket.clear();
@@ -1775,6 +1760,23 @@ void CDiscArenaRules::SendTeamUpdate(int nTeam, HCLIENT hClient) const
 		SendToAll(cMsg.Read());
 }
 
+// Retail 0x10132b30: message 122 with the player record.
+void CDiscArenaRules::SendPlayerUpdate(uint32 nClientId, HCLIENT hClient) const
+{
+	std::map<uint32, PlayerInfo>::const_iterator it = m_mapPlayers.find(nClientId);
+	CPlayerObj* pPlayer = GetPlayer(nClientId);
+	if (it == m_mapPlayers.end() || !pPlayer)
+		return;
+	TronPlayerRecord player;
+	player.nClientId = nClientId;
+	player.nGameWins = it->second.nGameWins;
+	player.nDerezzes = (int16)pPlayer->GetPlayerScore()->GetFrags();
+	player.nState = (uint8)it->second.eState;
+	CAutoMessage cMsg;
+	player.WriteUpdate(cMsg);
+	g_pLTServer->SendToClient(cMsg.Read(), hClient, MESSAGE_GUARANTEED);
+}
+
 // Retail 0x1004b980.
 void CDiscArenaRules::SendMatchInfo(const Match& match, bool bQuiet, bool bClearList, HCLIENT hClient) const
 {
@@ -1844,7 +1846,10 @@ void CDiscArenaRules::SendResults()
 		{
 			PlayerInfo& info = GetInfo(lstClients[i]);
 			if (info.eState != kPlayerOut)
+			{
 				info.nGameWins++;
+				SendPlayerUpdate(lstClients[i], LTNULL);
+			}
 		}
 		g_pLTServer->CPrint("DiscArena: team %d wins the game with %d match wins.", lstWinners[w], (int)m_aTeams[lstWinners[w]].nWins);
 	}

@@ -36,6 +36,7 @@
 #include "CoreDump.h"
 #include "LightCycleSinglePlayerMissionMgr.h"
 #include "ArenaStartPoint.h"
+#include "DerezRules.h"
 #include "DiscArenaRules.h"
 #include "LightCycleMPRules.h"
 #include "DebugLineSystem.h"
@@ -2877,6 +2878,11 @@ GameStartPoint* CGameServerShell::FindStartPoint(CPlayerObj* pPlayer)
 	{
 		if (GameStartPoint* pArenaPoint = CDiscArenaRules::Instance()->TakeStartPoint(pPlayer))
 			return pArenaPoint;
+	}
+	if (CDerezRules::Instance())
+	{
+		if (GameStartPoint* pDerezPoint = CDerezRules::Instance()->TakeStartPoint(pPlayer))
+			return pDerezPoint;
 	}
 	if (CLightCycleMPRules::Instance())
 	{

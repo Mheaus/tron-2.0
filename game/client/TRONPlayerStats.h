@@ -101,8 +101,8 @@ public:
 
     LTBOOL       CanUseWeapon(uint8 nWeaponId) const;
 
-	// Retail 0x100ab970: the player has the primitive of the weapon, and the subroutine
-	// that the weapon needs is installed. Multiplayer keeps HaveWeapon.
+	// Retail 0x100ab970 (gamep5 0x100b5130): the player has the primitive of the weapon, and the subroutine
+	// that the weapon needs is installed. In Derez and Team Derez the installed subroutine is enough.
 	bool		IsWeaponAvailable(uint8 nWeaponId) const;
 	// Retail 0x100ab9e0: the empty hand, or an available weapon with enough energy.
 	bool		IsWeaponSelectable(uint8 nWeaponId) const;

@@ -83,6 +83,8 @@ class ServerGameOptions;
 // The section of the maps is the game type name. Returns false with a log line if the game cannot start.
 bool SetupHostGame(const CHostConfig& config, ServerGameOptions& options);
 const char* GetHostGameSection(uint8 nHostGameType);
+// Retail CRES 3726: the two team colours of Team Derez must be different.
+bool HasDifferentTeamColors(CHostConfig& config);
 // Starts a hosted game of the configuration. Returns false with a log line if it cannot start.
 bool LaunchHostGame(const CHostConfig& config);
 

@@ -265,6 +265,22 @@ LTBOOL CTronInterfaceMgr::OnMessage(uint8 messageID, ILTMessage_Read *pMsg)
 {
 	switch(messageID)
 	{
+		case MID_LEVEL_DEFAULTS:
+		{
+			char szText[64] = "";
+			pMsg->ReadString(szText, sizeof(szText));
+			const std::string sMemory = szText;
+			std::vector<DefaultSubroutine> lstSubs(pMsg->Readuint8());
+			for (size_t i = 0; i < lstSubs.size(); i++)
+			{
+				pMsg->ReadString(szText, sizeof(szText));
+				lstSubs[i].sName = szText;
+				pMsg->ReadString(szText, sizeof(szText));
+				lstSubs[i].sVersion = szText;
+			}
+			m_SubroutineMgr.SetLevelDefaults(sMemory, lstSubs);
+			return LTTRUE;
+		}
 		case MID_SUBROUTINE_OBTAINED:
 		{
   			char pName[64];

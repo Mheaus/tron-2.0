@@ -1088,7 +1088,7 @@ bool CLightCycleClientMgr::OnLocalMove(const LTVector& vFrom, const LTVector& vT
 	{
 		if (m_bDebug) g_pLTClient->CPrint("LTCYCLE local hit: %s %d", szHitWhat, nHitRider);
 		LightCycleTrace("\"k\":\"crash\",\"what\":\"%s\",\"rider\":%d,\"hx\":%.1f,\"hz\":%.1f,\"fx\":%.1f,\"fz\":%.1f,\"tx\":%.1f,\"tz\":%.1f", szHitWhat, nHitRider, vHit.x, vHit.z, vFrom.x, vFrom.z, vWanted.x, vWanted.z);
-		LocalCrash(vHit);
+		LocalCrash(vHit, nHitRider);
 		return true;
 	}
 
@@ -1272,10 +1272,15 @@ void CLightCycleClientMgr::ActivatePowerup()
 	}
 }
 
-void CLightCycleClientMgr::LocalCrash(const LTVector& vPoint)
+void CLightCycleClientMgr::LocalCrash(const LTVector& vPoint, int nHitRider)
 {
 	m_bLocalCrashed = true;
-	SendPoint(LCI_CRASH, vPoint);
+	CAutoMessage cMsg;
+	cMsg.Writeuint8(MID_LIGHT_CYCLE_INFO);
+	cMsg.Writeuint8(LCI_CRASH);
+	cMsg.Writeuint16(nHitRider >= 0 ? (uint16)nHitRider : (uint16)0xffff);
+	cMsg.WriteLTVector(vPoint);
+	g_pLTClient->SendToServer(cMsg.Read(), MESSAGE_GUARANTEED);
 
 	if (m_bDebug)
 	{

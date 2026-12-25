@@ -195,6 +195,7 @@ void CScreenTeamSelect::Refresh()
 		g_pLTClient->CPrint("TeamSelect: the server sent no team table.");
 
 	std::string aPlayers[kMaxTeamRows];
+	std::string aWins[kMaxTeamRows];
 	int aPing[kMaxTeamRows] = { 0 };
 	int nSpectators = 0;
 	uint32 nLocalId = 0;
@@ -210,8 +211,15 @@ void CScreenTeamSelect::Refresh()
 		if (nTeam >= 0 && nTeam < nTeams)
 		{
 			if (!aPlayers[nTeam].empty())
+			{
 				aPlayers[nTeam] += ", ";
+				aWins[nTeam] += ", ";
+			}
 			aPlayers[nTeam] += pInfo->sName;
+			// Retail 0x1008c8e4: the game wins of the player, or in game type 7 the races won.
+			char szWins[16];
+			LTSNPrintF(szWins, sizeof(szWins), "%d", IsLightCycles() ? (int)pInfo->sScore.GetTags() : (int)pInfo->nGameWins);
+			aWins[nTeam] += szWins;
 			aPing[nTeam] = LTMAX(aPing[nTeam], (int)pInfo->nPing);
 		}
 		else if (nSpectators < kMaxSpectatorRows)
@@ -227,11 +235,6 @@ void CScreenTeamSelect::Refresh()
 		m_pSpectatorRows[i]->SetString(0, " ");
 		m_pSpectatorRows[i]->SetString(1, " ");
 	}
-
-	static bool s_bLoggedStats = false;
-	if (!s_bLoggedStats)
-		g_pLTClient->CPrint("TeamSelect: column 3 comes from the player stats of message 122 (bit 1), which the port does not send. It shows 0.");
-	s_bLoggedStats = true;
 
 	for (int i = 0; i < kMaxTeamRows; i++)
 	{
@@ -249,7 +252,7 @@ void CScreenTeamSelect::Refresh()
 		LTSNPrintF(szScore, sizeof(szScore), "%d", IsLightCycles() ? team.nPoints : team.nScore);
 		pRow->SetString(1, szScore);
 		pRow->SetString(2, aPlayers[i].empty() ? "-" : aPlayers[i].c_str());
-		pRow->SetString(3, "0");
+		pRow->SetString(3, aWins[i].empty() ? "-" : aWins[i].c_str());
 		pRow->SetString(4, aPlayers[i].empty() ? "-" : szPing);
 		const uint32 nColor = (i == nLocalTeam) ? m_nPlayerTextColor : m_nTextColor;
 		pRow->SetColors(m_SelectedColor, nColor, nColor);

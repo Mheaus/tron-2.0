@@ -395,23 +395,9 @@ void CLightCycleMgr::TellRulesCrash(HOBJECT hVictim, HOBJECT hKiller, bool bBoth
 	if (!CLightCycleMPRules::Instance() || !IsPlayer(hVictim)) return;
 	CPlayerObj* pVictim = dynamic_cast<CPlayerObj*>(g_pLTServer->HandleToObject(hVictim));
 	CPlayerObj* pKiller = (hKiller && IsPlayer(hKiller)) ? dynamic_cast<CPlayerObj*>(g_pLTServer->HandleToObject(hKiller)) : NULL;
+	if (bBoth && !pKiller)
+		g_pLTServer->CPrint("LightCycleMgr: the other cycle of the collision is %s, not a player.", hKiller ? ObjName(hKiller).szName : "gone");
 	CLightCycleMPRules::Instance()->OnCycleCrash(pVictim, pKiller, bBoth);
-}
-
-HOBJECT CLightCycleMgr::FindCrashOwner(const Cyclist* pCyclist, const LTVector& vPoint) const
-{
-	if (!pCyclist) return LTNULL;
-	LTVector vDir = vPoint - pCyclist->vLastPoint;
-	vDir.y = 0.0f;
-	float fLen = vDir.Mag();
-	if (fLen < 0.01f) return LTNULL;
-	vDir /= fLen;
-	// The client and the server copies of a trail can differ by the network delay.
-	const float kCrashMargin = 32.0f;
-	LTVector vTo = vPoint + vDir * (pCyclist->fWidth + kCrashMargin);
-	LTVector vHit;
-	if (!TestMove(pCyclist->hObject, pCyclist->vLastPoint, vTo, &vHit, (int)pCyclist->fWidth)) return LTNULL;
-	return m_hLastHitOwner;
 }
 
 bool CLightCycleMgr::TestMove(HOBJECT hObj, const LTVector& vFrom, const LTVector& vTo, LTVector* pvHit, int nHalfWidth) const
@@ -872,6 +858,14 @@ void CLightCycleMgr::HandleClientMessage(HCLIENT hSender, ILTMessage_Read* pMsg)
 		SetRiderDims(pPlayer, pMsg->ReadLTVector());
 		return;
 	}
+	if (nSubMsg == LCI_RIDER_COLOR)
+	{
+		char szColor[64] = "";
+		pMsg->ReadString(szColor, sizeof(szColor));
+		if (CLightCycleMPRules::Instance())
+			CLightCycleMPRules::Instance()->SetCycleColor(hSender, szColor);
+		return;
+	}
 	Cyclist* pCyclist = FindCyclist(hPlayer);
 	if (!pCyclist)
 	{
@@ -903,8 +897,15 @@ void CLightCycleMgr::HandleClientMessage(HCLIENT hSender, ILTMessage_Read* pMsg)
 
 		case LCI_CRASH:
 		{
+			// Retail 0x100520e9..0x10052111: the client names the cycle that it hit.
+			const uint16 nHitId = pMsg->Readuint16();
 			LTVector vPoint = pMsg->ReadLTVector();
-			Crash(hPlayer, vPoint, FindCrashOwner(pCyclist, vPoint));
+			HOBJECT hKiller = LTNULL;
+			for (uint32 i = 0; i < m_Cyclists.size(); i++)
+			{
+				if (m_Cyclists[i]->nId == nHitId) hKiller = m_Cyclists[i]->hObject;
+			}
+			Crash(hPlayer, vPoint, hKiller);
 		}
 			break;
 

@@ -59,6 +59,8 @@ private:
 	CLTGUITextCtrl*		m_pTeamSettingsButton;
 	CLTGUIColumnCtrl*	m_pTeamNames[2];
 	std::string			m_sTeamNames[2];
+	CLTGUICycleCtrl*	m_pTeamColors[2];
+	uint8				m_nTeamColors[2];
 	bool				m_bShowTeamSettings;
 };
 

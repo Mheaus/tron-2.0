@@ -21,6 +21,7 @@
 #include "DiscArenaClient.h"
 #include "LightCycleMPClient.h"
 #include "TronClientTeams.h"
+#include "MultiplayerMovement.h"
 #include "DeathmatchPowerupShared.h"
 #include "SubroutineMgr.h"
 
@@ -153,8 +154,8 @@ void CTronGameClientShell::OnMessage(ILTMessage_Read *pMsg)
 		CDiscArenaClient::Instance().OnMessage(pMsg);
 		return;
 	}
-	// Retail 0x100afcc7 gives message 200 to the Derez handler in game types 4 and 8. The port reads the team subs in type 8.
-	if (nMessageID == MID_DISC_ARENA && eGameType == eGameTypeTeamDeathmatch)
+	// Retail 0x100afcc7 gives message 200 to the Derez handler in game types 4 and 8.
+	if (nMessageID == MID_DISC_ARENA && (eGameType == eGameTypeDeathmatch || eGameType == eGameTypeTeamDeathmatch))
 	{
 		pMsg->Readuint8();
 		CTronClientTeams::Instance().OnDerezMessage(pMsg);
@@ -169,6 +170,22 @@ void CTronGameClientShell::OnMessage(ILTMessage_Read *pMsg)
 	}
 
 	CGameClientShell::OnMessage(pMsg);
+}
+
+// ----------------------------------------------------------------------- //
+//
+//	ROUTINE:	CTronGameClientShell::OnExitWorld()
+//
+//	PURPOSE:	The state of a multiplayer game ends with the world (retail 0x100a2d30)
+//
+// ----------------------------------------------------------------------- //
+
+void CTronGameClientShell::OnExitWorld()
+{
+	CTronClientTeams::Instance().OnExitWorld();
+	MultiplayerMovement::Restore();
+	m_PlayerMgr.SetFrozen(false);
+	CGameClientShell::OnExitWorld();
 }
 
 // ----------------------------------------------------------------------- //

@@ -1287,12 +1287,15 @@ bool CTronPlayerStats::IsWeaponAvailable(uint8 nWeaponId) const
 	const WEAPON* pWeapon = g_pWeaponMgr->GetWeapon(nWeaponId);
 	if (!pWeapon)
 		return false;
-	if (IsMultiplayerGame() || !g_pSubroutineMgr)
+	if (!g_pSubroutineMgr)
 		return HaveWeapon(nWeaponId) != LTFALSE;
+	const bool bNeedsSubroutine = pWeapon->szSubroutineNeeded && pWeapon->szSubroutineNeeded[0];
+	if (IsDerezGame() && bNeedsSubroutine && g_pSubroutineMgr->FindInstalledSubroutine(pWeapon->szSubroutineNeeded))
+		return true;
 	if (!pWeapon->szPrimitiveType || !pWeapon->szPrimitiveType[0] ||
 		!g_pSubroutineMgr->DoesPlayerHavePrimitive(pWeapon->szPrimitiveType))
 		return false;
-	if (!pWeapon->szSubroutineNeeded || !pWeapon->szSubroutineNeeded[0])
+	if (!bNeedsSubroutine)
 		return true;
 	return g_pSubroutineMgr->FindInstalledSubroutine(pWeapon->szSubroutineNeeded) != LTNULL;
 }

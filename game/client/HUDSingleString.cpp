@@ -15,6 +15,8 @@
 #include "RetailStrings.h"
 #include "DiscArenaClient.h"
 #include "LightCycleMPClient.h"
+#include "TronClientTeams.h"
+#include "ClientUtilities.h"
 
 namespace
 {
@@ -81,8 +83,7 @@ void CHUDSingleString::UpdateLayout()
 	m_fScale = 0.0f;
 }
 
-// Retail 0x100a6720 picks the string when the state of the local player changes. The port has no such state
-// message: it reads the same facts from the team and match lists of the client.
+// Retail 0x100a6720, with the state that message 122 gives for the local player.
 int CHUDSingleString::ChooseString() const
 {
 	const GameType eType = CurrentGameType();
@@ -94,24 +95,32 @@ int CHUDSingleString::ChooseString() const
 	// Retail 0x100a672c..0x100a6779: light cycles show only the team key line, for a spectator.
 	if (eType == eGameTypeMultiplayerLightcycles)
 		return CLightCycleMPClient::Instance().GetTeamOfClient(nClientId) == kSpectatorTeam ? kStrPressF1 : kStrNone;
+	const CLIENT_INFO* pInfo = g_pInterfaceMgr->GetClientInfoMgr()->GetClientByID(nClientId, false);
+	if (!pInfo)
+		return kStrNone;
+	CTronClientTeams& teams = CTronClientTeams::Instance();
+	if (IsDerezGame())
+	{
+		if (pInfo->nGameState != TronPlayerRecord::kOut)
+			return kStrNone;
+		return (eType == eGameTypeTeamDeathmatch && teams.GetTeamOfClient(nClientId) == kSpectatorTeam) ? kStrPressF1 : kStrWaitGame;
+	}
 	if (!IsDiscArena(eType))
 		return kStrNone;
 
-	CDiscArenaClient& arena = CDiscArenaClient::Instance();
-	const int nTeam = arena.GetLocalTeam();
-	if (nTeam == CDiscArenaClient::kNoTeam)
-		return kStrPressF1;
-	const std::vector<CDiscArenaClient::MatchInfo>& lstMatches = arena.GetMatches();
-	for (size_t i = 0; i < lstMatches.size(); i++)
+	const int nTeam = CDiscArenaClient::Instance().GetLocalTeam();
+	switch (pInfo->nGameState)
 	{
-		if (lstMatches[i].nTeam[0] == nTeam || lstMatches[i].nTeam[1] == nTeam)
-			return g_pPlayerMgr->IsPlayerDead() ? kStrWaitPoint : kStrNone;
+		case TronPlayerRecord::kWaitMatch: return kStrWaitMatch;
+		case TronPlayerRecord::kInMatch: return kStrWaitPoint;
+		case TronPlayerRecord::kOut:
+			if (nTeam == CDiscArenaClient::kNoTeam)
+				return kStrPressF1;
+			if (eType != eGameTypeDiscTournament)
+				return kStrWaitGame;
+			return teams.GetTeam(nTeam).nState == 2 ? kStrEliminated : kStrWaitTournament;
+		default: return kStrNone;
 	}
-	if (!lstMatches.empty())
-		return kStrWaitMatch;
-	if (eType == eGameTypeDiscTournament)
-		return arena.IsEliminated(nTeam) ? kStrEliminated : kStrWaitTournament;
-	return kStrWaitGame;
 }
 
 void CHUDSingleString::PlaceText()

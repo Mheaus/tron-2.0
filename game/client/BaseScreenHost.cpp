@@ -35,6 +35,7 @@ namespace
 		kStrLightCycles = 3923,
 		kStrDerez = 3700,
 		kStrTeamDerez = 3701,
+		kStrSameTeamColors = 3726,
 		kStrCreate = 3932,
 		kStrHelpCreate = 3933,
 		kStrRename = 3934,
@@ -432,6 +433,13 @@ uint32 CBaseScreenHost::OnCommand(uint32 dwCommand, uintptr_t dwParam1, uint32 d
 		UpdateData();
 		SaveTab();
 		GetHostConfig().Save();
+		if (!HasDifferentTeamColors(GetHostConfig()))
+		{
+			MBCreate mb;
+			mb.eType = LTMB_OK;
+			g_pInterfaceMgr->ShowMessageBox(RetailText(kStrSameTeamColors).c_str(), &mb);
+			return 1;
+		}
 		if (!LaunchHostGame(GetHostConfig()))
 		{
 			g_pInterfaceMgr->LoadFailed();

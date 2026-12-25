@@ -32,7 +32,6 @@ class CTeamDeathMatchMissionMgr : public CDeathMatchMissionMgr
 		virtual bool	Init( );
 
 		// Called every frame.  Overrides should call up.
-		virtual void	Update();
 
 	// Game type overrides...
 	protected:
