@@ -3,6 +3,7 @@
 import { createInputBuffer, InputWriter, attachInput } from './input.mjs';
 import { createAudioStateBuffer, AudioPlayer } from './audio.mjs';
 import { checkCopy, comparePersist, removeCopy, writePersistEntries } from './files.mjs';
+import { createNetBuffer, RelayClient } from './net.mjs';
 import { RETAIL_REZ } from '/run/rundir.mjs';
 
 const $ = (id) => document.getElementById(id);
@@ -92,6 +93,9 @@ const inputControl = attachInput({ canvas, overlay: $('overlay'), writer, log, r
 // For tests: headless Chromium gives no movementX under pointer lock.
 self.lithtechInput = writer;
 
+const netBuffer = createNetBuffer();
+const relay = new RelayClient(netBuffer, log);
+
 let worker = null;
 
 // The engine log tells the page when the game is ready, and when it fails.
@@ -110,6 +114,7 @@ function handleWorkerMessage(data, audio) {
     log(data);
     watchEngineLine(data);
   } else if (data.type === 'audio') audio.handle(data);
+  else if (data.type === 'net') relay.handle(data);
   else if (data.type === 'pointerLock') inputControl.wantPointerLock(data.want);
   else if (data.type === 'phase') setPhase(data.name);
   else if (data.type === 'persistEntries') writePersistEntries(data.entries, data.removed, log);
@@ -175,7 +180,7 @@ function start(files, paths) {
   const env = Object.fromEntries(query.getAll('env').map((e) => [e.slice(0, e.indexOf('=')), e.slice(e.indexOf('=') + 1)]));
   // The engine draws with WebGL 2 in the Worker. The page keeps the element for input and layout.
   const offscreen = canvas.transferControlToOffscreen();
-  worker.postMessage({ files, paths, inputBuffer, audioState, args, env, canvas: offscreen, streamCompile: !query.has('syncmodules') }, [offscreen]);
+  worker.postMessage({ files, paths, inputBuffer, audioState, netBuffer, args, env, canvas: offscreen, streamCompile: !query.has('syncmodules') }, [offscreen]);
   inputControl.start();
 }
 

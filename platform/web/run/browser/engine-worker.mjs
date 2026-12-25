@@ -4,6 +4,7 @@ import createLithtech from '/build/OUT/Lithtech.mjs';
 import { makeRunDir, REZ_ARGS } from '/run/rundir.mjs';
 import { makeInputReader } from './input.mjs';
 import { makeAudioBridge } from './audio.mjs';
+import { makeNetBridge } from './net.mjs';
 import { wanted, prepareArchives, makeCachedRead, mountPersistent, copyThroughOnClose, listPersist, PERSISTENT_FILES } from './files.mjs';
 
 const MODULES = {
@@ -25,7 +26,7 @@ const progress = (done, total) => {
 const storageError = (info) => self.postMessage({ type: 'storageError', ...info });
 let persistFS = null;
 
-async function start({ files, paths, inputBuffer, audioState, args = [], env = {}, canvas, streamCompile = true }) {
+async function start({ files, paths, inputBuffer, audioState, netBuffer, args = [], env = {}, canvas, streamCompile = true }) {
   // Safari and older browsers have an OffscreenCanvas without WebGL 2 in a Worker.
   if (!new OffscreenCanvas(1, 1).getContext('webgl2')) {
     self.postMessage({ type: 'fatal', reason: 'webgl2-worker' });
@@ -72,6 +73,7 @@ async function start({ files, paths, inputBuffer, audioState, args = [], env = {
       wantPointerLock: (want) => self.postMessage({ type: 'pointerLock', want }),
     },
     webAudio: makeAudioBridge(audioState, (msg, transfer) => self.postMessage(msg, transfer)),
+    webNet: makeNetBridge(netBuffer, (msg, transfer) => self.postMessage(msg, transfer)),
     canvas,
     arguments: [...REZ_ARGS, ...args],
     print: post,
