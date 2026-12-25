@@ -172,22 +172,15 @@ void CTronClientTeams::OnDerezMessage(ILTMessage_Read* pMsg)
 			g_pPlayerMgr->SetFrozen(pMsg->Readbool());
 			break;
 
-		// Retail 0x10011290.
 		case kSubPingTooHigh:
-		{
-			char szText[256] = "";
-			const int nPing = pMsg->Readuint16();
-			const int nMaxPing = pMsg->Readuint16();
-			FormatString(kStrPingTooHigh, szText, sizeof(szText), nPing, nMaxPing);
-			ShowLine(szText);
-		}
-		break;
+			ShowPingRefusal(pMsg);
+			break;
 
 		// Retail 0x10011270.
 		case kSubMapChange:
 		{
 			char szText[256] = "";
-			LoadString(kStrNextLevel, szText, sizeof(szText));
+			LoadRetailString(kStrNextLevel, szText, sizeof(szText));
 			ShowLine(szText);
 		}
 		break;
@@ -255,6 +248,19 @@ const std::string& CTronClientTeams::GetHostTeamName(int nTeam) const
 	if (nTeam == m_nTeamB)
 		return m_sNameB;
 	return s_sEmpty;
+}
+
+// Retail 0x10011290 (Derez), 0x1000f3d1 (Disc Arena) and 0x10017e31 (light cycles): a message box.
+void CTronClientTeams::ShowPingRefusal(ILTMessage_Read* pMsg)
+{
+	char szText[256] = "";
+	const int nPing = pMsg->Readuint16();
+	const int nMaxPing = pMsg->Readuint16();
+	FormatRetailString(kStrPingTooHigh, szText, sizeof(szText), nPing, nMaxPing);
+	g_pLTClient->CPrint("ClientTeams: %s", szText);
+	MBCreate mb;
+	mb.eType = LTMB_OK;
+	g_pInterfaceMgr->ShowMessageBox(szText, &mb);
 }
 
 void CTronClientTeams::ShowLine(const char* szText) const

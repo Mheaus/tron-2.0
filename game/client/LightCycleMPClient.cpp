@@ -17,13 +17,13 @@
 #include "InterfaceMgr.h"
 #include "ClientUtilities.h"
 #include "HUDMgr.h"
+#include "RetailStrings.h"
 
 namespace
 {
 	// The CRES strings that the retail handlers show (CSHELL 0x10017460..0x10018550).
 	enum
 	{
-		kStrPingTooHigh = 335,
 		kStrJoinedInProgress = 2566,
 		kStrTeamChange = 3468,
 		kStrGetReady = 3469,
@@ -225,13 +225,8 @@ void CLightCycleMPClient::OnMessage(ILTMessage_Read* pMsg)
 		}
 
 		case kLCMP_PingTooHigh:
-		{
-			const int nPing = pMsg->Readuint16();
-			const int nMaxPing = pMsg->Readuint16();
-			FormatString(kStrPingTooHigh, szText, sizeof(szText), nPing, nMaxPing);
-			ShowLine(szText);
+			CTronClientTeams::ShowPingRefusal(pMsg);
 			break;
-		}
 
 		default:
 			g_pLTClient->CPrint("LightCycleMP client: message 200 with the unknown sub id 0x%02x. The message is ignored.", nSub);

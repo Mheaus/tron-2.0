@@ -26,6 +26,9 @@ public:
 	void	OnTeamUpdate(ILTMessage_Read* pMsg);
 	void	OnDerezMessage(ILTMessage_Read* pMsg);
 
+	// Sub 0x53 of message 200 in the three retail games: the ping of the player is above the limit of the host.
+	static void	ShowPingRefusal(ILTMessage_Read* pMsg);
+
 	const TronTeamRecord&	GetTeam(int nTeam) const { return m_aTeams[nTeam < 0 || nTeam >= TronTeamRecord::kNumTeams ? TronTeamRecord::kSpectatorTeam : nTeam]; }
 	uint32	GetRevision() const { return m_nRevision; }
 

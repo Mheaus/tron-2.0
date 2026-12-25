@@ -12,6 +12,7 @@
 #include "InterfaceMgr.h"
 #include "ClientUtilities.h"
 #include "HUDMgr.h"
+#include "RetailStrings.h"
 #include "MsgIDs.h"
 #include "TronClientTeams.h"
 #include <algorithm>
@@ -21,7 +22,6 @@ namespace
 	// The CRES strings that the retail handlers show (CSHELL 0x1000dcf0..0x10011270).
 	enum
 	{
-		kStrPingTooHigh = 335,
 		kStrNextLevel = 571,
 		kStrNoWinner = 3380,
 		kStrVersus = 3456,
@@ -337,16 +337,11 @@ void CDiscArenaClient::OnMessage(ILTMessage_Read* pMsg)
 		}
 
 		case 0x53:
-		{
-			const int nPing = pMsg->Readuint16();
-			const int nMaxPing = pMsg->Readuint16();
-			FormatString(kStrPingTooHigh, szText, sizeof(szText), nPing, nMaxPing);
-			ShowLine(szText);
+			CTronClientTeams::ShowPingRefusal(pMsg);
 			break;
-		}
 
 		case 0x65:
-			LoadString(kStrNextLevel, szText, sizeof(szText));
+			LoadRetailString(kStrNextLevel, szText, sizeof(szText));
 			ShowLine(szText);
 			break;
 
