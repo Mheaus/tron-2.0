@@ -319,7 +319,7 @@ void CTronGameServerShell::PostStartWorld()
 		if (!m_pTeamDerezRules)
 		{
 			m_pTeamDerezRules.reset(new CTeamDerezRules());
-			m_pTeamDerezRules->Init(GetServerGameOptions().GetTeamDeathmatch().m_nMaxPlayers);
+			m_pTeamDerezRules->Init(GetServerGameOptions().m_Derez);
 		}
 		m_pTeamDerezRules->OnLevelStart();
 	}

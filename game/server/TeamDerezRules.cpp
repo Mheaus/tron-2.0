@@ -25,6 +25,9 @@ namespace
 		kSubTeamChange = 0x51,
 	};
 
+	// The team colours of the host page (CSHELL 0x100645a2): the ids 0..7.
+	const uint8 kNumColors = 8;
+
 	uint32 ClientIdOf(CPlayerObj* pPlayer)
 	{
 		return (pPlayer && pPlayer->GetClient()) ? g_pLTServer->GetClientID(pPlayer->GetClient()) : (uint32)-1;
@@ -37,11 +40,9 @@ CTeamDerezRules::CTeamDerezRules()
 {
 	for (int i = 0; i < TronTeamRecord::kNumTeams; i++)
 		m_aTeams[i].nId = (uint8)i;
-	// The retail host stores the two teams at team manager +0x334 and +0x335 (0x101335f0). The port has no
-	// Team settings page (CRES 3724), so it takes the first two colours: Blue Team and Red Team.
-	m_nTeamA = 0;
-	m_nTeamB = 1;
-	m_nMaxTeamSize = 8;
+	m_nTeamA = m_Options.nTeamColor[0];
+	m_nTeamB = m_Options.nTeamColor[1];
+	m_nSpectatorColor = 7;
 	s_pInstance = this;
 }
 
@@ -51,12 +52,26 @@ CTeamDerezRules::~CTeamDerezRules()
 		s_pInstance = LTNULL;
 }
 
-void CTeamDerezRules::Init(uint8 nMaxTeamSize)
+// Retail 0x1004d6ad..0x1004dae6: the team ids are the colours of the host (team manager +0x334, +0x335). The spectators
+// get the last colour below 8 that no team has (+0x336). Retail refuses two equal colours.
+void CTeamDerezRules::Init(const DerezGameOptions& options)
 {
-	m_nMaxTeamSize = nMaxTeamSize;
+	m_Options = options;
+	m_nTeamA = m_Options.nTeamColor[0];
+	m_nTeamB = m_Options.nTeamColor[1];
+	if (m_nTeamA == m_nTeamB || m_nTeamA >= kNumColors || m_nTeamB >= kNumColors)
+	{
+		const DerezGameOptions defaults;
+		g_pLTServer->CPrint("TeamDerez: the team colours %d and %d are not valid. The game uses the default colours.", (int)m_nTeamA, (int)m_nTeamB);
+		m_nTeamA = defaults.nTeamColor[0];
+		m_nTeamB = defaults.nTeamColor[1];
+	}
+	for (m_nSpectatorColor = kNumColors - 1; m_nSpectatorColor == m_nTeamA || m_nSpectatorColor == m_nTeamB; )
+		m_nSpectatorColor--;
 	for (int i = 0; i < TronTeamRecord::kNumTeams; i++)
-		m_aTeams[i].nMaxMembers = (i == m_nTeamA || i == m_nTeamB) ? m_nMaxTeamSize : 0;
-	g_pLTServer->CPrint("TeamDerez: teams %d and %d, %d players each.", m_nTeamA, m_nTeamB, m_nMaxTeamSize);
+		m_aTeams[i].nMaxMembers = (i == m_nTeamA || i == m_nTeamB) ? m_Options.nMaxTeamSize : 0;
+	g_pLTServer->CPrint("TeamDerez: teams %d \"%s\" and %d \"%s\", %d players each.", (int)m_nTeamA, m_Options.sTeamName[0].c_str(),
+		(int)m_nTeamB, m_Options.sTeamName[1].c_str(), (int)m_Options.nMaxTeamSize);
 }
 
 void CTeamDerezRules::OnLevelStart()
@@ -104,8 +119,8 @@ void CTeamDerezRules::MoveClient(uint32 nClientId, int nTeam)
 	if (nTeam >= 0)
 		m_aTeams[nTeam].lstMembers.push_back(nClientId);
 
-	if (nTeam >= 0 && nTeam < CTeamMgr::Instance().GetNumTeams())
-		CTeamMgr::Instance().AddPlayer(nClientId, (uint8)nTeam);
+	if (nTeam == m_nTeamA || nTeam == m_nTeamB)
+		CTeamMgr::Instance().AddPlayer(nClientId, (uint8)(nTeam == m_nTeamA ? 0 : 1));
 	else
 		CTeamMgr::Instance().RemovePlayer(nClientId);
 }
@@ -130,19 +145,18 @@ void CTeamDerezRules::SendTeamUpdate(int nTeam, HCLIENT hClient) const
 }
 
 // Retail 0x101335f0, game type 8: team count, max team size, the two teams, the spectator model team and two
-// strings, then the 17 team updates. The port writes empty strings: the client names the teams from CRES
-// (0x100f1410). The members go as sub 0x51, as in the Disc Arena rules of the port.
+// strings, then the 17 team updates. The members go as sub 0x51, as in the Disc Arena rules of the port.
 void CTeamDerezRules::SendTeamTable(HCLIENT hClient) const
 {
 	CAutoMessage cTable;
 	WriteHeader(cTable, kSubTeamTable);
 	cTable.Writeuint8(2);
-	cTable.Writeuint8(m_nMaxTeamSize);
+	cTable.Writeuint8(m_Options.nMaxTeamSize);
 	cTable.Writeuint8(m_nTeamA);
 	cTable.Writeuint8(m_nTeamB);
-	cTable.Writeuint8(m_nTeamA);
-	cTable.WriteString("");
-	cTable.WriteString("");
+	cTable.Writeuint8(m_nSpectatorColor);
+	cTable.WriteString(m_Options.sTeamName[0].c_str());
+	cTable.WriteString(m_Options.sTeamName[1].c_str());
 	g_pLTServer->SendToClient(cTable.Read(), hClient, MESSAGE_GUARANTEED);
 
 	for (int t = 0; t < TronTeamRecord::kNumTeams; t++)
@@ -199,6 +213,12 @@ void CTeamDerezRules::OnClientExit(HCLIENT hClient)
 void CTeamDerezRules::ChangeTeam(CPlayerObj* pPlayer, uint32 nClientId, int nTeam)
 {
 	const int nOld = GetTeamOfClient(nClientId);
+	// Retail 0x10133530: a full team sends the player to the spectators.
+	if (nTeam != TronTeamRecord::kSpectatorTeam && m_aTeams[nTeam].lstMembers.size() >= m_aTeams[nTeam].nMaxMembers)
+	{
+		g_pLTServer->CPrint("TeamDerez: team %d is full (%d players).", nTeam, (int)m_aTeams[nTeam].nMaxMembers);
+		nTeam = TronTeamRecord::kSpectatorTeam;
+	}
 	if (nOld == nTeam)
 		return;
 	MoveClient(nClientId, nTeam);
@@ -239,7 +259,6 @@ bool CTeamDerezRules::OnMessage(HCLIENT hSender, ILTMessage_Read* pMsg)
 		g_pLTServer->CPrint("TeamDerez: client %u asks for team %d, which is not a team of this game.", nClientId, nTeam);
 		return true;
 	}
-	// Retail 0x1004fa60 can refuse the change and answer sub 0x53. Its test is not decoded; the port accepts.
 	ChangeTeam((CPlayerObj*)g_pLTServer->GetClientUserData(hSender), nClientId, nTeam);
 	return true;
 }

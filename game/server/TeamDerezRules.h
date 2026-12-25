@@ -14,6 +14,7 @@
 #define __TEAM_DEREZ_RULES_H__
 
 #include "ltbasetypes.h"
+#include "DerezGameOptions.h"
 #include "TronTeamRecord.h"
 
 class CPlayerObj;
@@ -28,7 +29,7 @@ public:
 
 	static CTeamDerezRules* Instance() { return s_pInstance; }
 
-	void	Init(uint8 nMaxTeamSize);
+	void	Init(const DerezGameOptions& options);
 	void	OnLevelStart();
 	void	OnPlayerAdded(CPlayerObj* pPlayer);
 	void	OnClientLoaded(CPlayerObj* pPlayer);
@@ -51,9 +52,10 @@ private:
 	static CTeamDerezRules*	s_pInstance;
 
 	TronTeamRecord	m_aTeams[TronTeamRecord::kNumTeams];
+	DerezGameOptions	m_Options;
 	uint8			m_nTeamA;
 	uint8			m_nTeamB;
-	uint8			m_nMaxTeamSize;
+	uint8			m_nSpectatorColor;
 };
 
 #endif // __TEAM_DEREZ_RULES_H__

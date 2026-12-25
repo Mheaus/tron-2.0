@@ -56,6 +56,7 @@ void ServerGameOptions::Clear( )
 	m_DD.Clear();
 	m_LightCycle.Clear();
 	m_DiscArena.Clear();
+	m_Derez.Clear();
 	m_LightCycleMP.Clear();
 	m_lstMaps.clear();
 }
@@ -215,6 +216,7 @@ ServerGameOptions& ServerGameOptions::Copy( ServerGameOptions const& other )
 	m_DD.Copy(other.m_DD);
 	m_LightCycle = other.m_LightCycle;
 	m_DiscArena = other.m_DiscArena;
+	m_Derez = other.m_Derez;
 	m_LightCycleMP = other.m_LightCycleMP;
 	m_lstMaps = other.m_lstMaps;
 
