@@ -8,6 +8,8 @@
 
 #include "Stdafx.h"
 #include "DiscArenaClient.h"
+#include "MultiplayerMovement.h"
+#include "PlayerMgr.h"
 #include "GameClientShell.h"
 #include "InterfaceMgr.h"
 #include "ClientUtilities.h"
@@ -67,8 +69,6 @@ void CDiscArenaClient::Clear()
 	m_nMaxTeamSize = 0;
 	m_nTeamRevision++;
 	m_fGameEndTime = -1.0f;
-	m_bCombatant = false;
-	m_nAirControl = 0;
 	m_nPhase = 0;
 }
 
@@ -129,7 +129,7 @@ void CDiscArenaClient::OnMessage(ILTMessage_Read* pMsg)
 	{
 		case 0x00:
 		{
-			m_nAirControl = pMsg->Readuint8();
+			MultiplayerMovement::SetAirControl(pMsg->Readuint8());
 			m_nPhase = pMsg->Readuint8();
 			if (!IsTournament())
 			{
@@ -165,7 +165,7 @@ void CDiscArenaClient::OnMessage(ILTMessage_Read* pMsg)
 			m_lstMatches.push_back(match);
 			if (!bQuiet && IsLocalTeamIn(match))
 			{
-				m_bCombatant = true;
+				g_pPlayerMgr->SetFrozen(true);
 				FormatString(kStrVersus, szText, sizeof(szText), GetTeamName(match.nTeam[0]).c_str(), GetTeamName(match.nTeam[1]).c_str());
 				ShowLine(szText);
 			}
@@ -194,7 +194,7 @@ void CDiscArenaClient::OnMessage(ILTMessage_Read* pMsg)
 
 		case 0x03:
 		{
-			m_bCombatant = false;
+			g_pPlayerMgr->SetFrozen(false);
 			LoadString(kStrBegin, szText, sizeof(szText));
 			ShowLine(szText);
 			break;
@@ -220,7 +220,7 @@ void CDiscArenaClient::OnMessage(ILTMessage_Read* pMsg)
 					FormatString(kStrPointWinner, szText, sizeof(szText), GetTeamName(nPointWinner).c_str());
 					ShowLine(szText);
 				}
-				m_bCombatant = true;
+				g_pPlayerMgr->SetFrozen(true);
 			}
 			break;
 		}
@@ -311,7 +311,7 @@ void CDiscArenaClient::OnMessage(ILTMessage_Read* pMsg)
 			break;
 
 		case 0x0b:
-			m_bCombatant = pMsg->Readbool();
+			g_pPlayerMgr->SetFrozen(pMsg->Readbool());
 			break;
 
 		// Retail 0x10017f60.
@@ -326,6 +326,10 @@ void CDiscArenaClient::OnMessage(ILTMessage_Read* pMsg)
 			const uint32 nClientId = pMsg->Readuint32();
 			const int nTeam = pMsg->Readuint8();
 			m_mapTeams[nClientId] = nTeam;
+			uint32 nLocalId = 0;
+			g_pLTClient->GetLocalClientID(&nLocalId);
+			if (nClientId == nLocalId)
+				g_pPlayerMgr->SetFrozen(false);
 			m_nTeamRevision++;
 			const char* szPlayer = g_pInterfaceMgr->GetClientInfoMgr()->GetPlayerName(nClientId);
 			if (nTeam != kNoTeam)
