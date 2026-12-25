@@ -60,7 +60,8 @@ namespace ServerQuery
 	// Host. A packet that is not exactly a known query is kQueryNone and must get no reply.
 	Query	Classify(const uint8_t* pData, size_t nSize);
 	// Returns the reply to a packet that Classify accepts. kQueryEcho does not read the info.
-	std::vector<uint8_t>	BuildReply(const uint8_t* pData, size_t nSize, const Info& info);
+	// Sets *pCut if the reply leaves out players or options to stay below kMaxReplySize.
+	std::vector<uint8_t>	BuildReply(const uint8_t* pData, size_t nSize, const Info& info, bool* pCut = nullptr);
 
 	// Client.
 	void	BuildScan(uint32_t nKey, uint8_t aPacket[kScanSize]);

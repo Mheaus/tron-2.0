@@ -355,8 +355,10 @@ Query Classify(const uint8_t* pData, size_t nSize)
 	return kQueryNone;
 }
 
-std::vector<uint8_t> BuildReply(const uint8_t* pData, size_t nSize, const Info& info)
+std::vector<uint8_t> BuildReply(const uint8_t* pData, size_t nSize, const Info& info, bool* pCut)
 {
+	if (pCut)
+		*pCut = false;
 	Query eQuery = Classify(pData, nSize);
 	if (eQuery == kQueryNone)
 		return std::vector<uint8_t>();
@@ -378,6 +380,8 @@ std::vector<uint8_t> BuildReply(const uint8_t* pData, size_t nSize, const Info& 
 		std::vector<uint8_t> aOut = eQuery == kQueryInfo ? BuildInfoReply(pData, aLists, sent) : BuildTextReply(sent);
 		if (aOut.size() <= kMaxReplySize)
 			return aOut;
+		if (pCut)
+			*pCut = true;
 		if (!sent.aPlayers.empty())
 			sent.aPlayers.pop_back();
 		else if (!sent.aPairs.empty())

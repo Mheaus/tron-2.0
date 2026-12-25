@@ -339,7 +339,14 @@ bool CBaseScreenJoin::UpdateServerQuery()
 		server.nPing = answer.nPing;
 	}
 	LogServerQuery(query);
-	return !aAnswers.empty() || !query.IsBusy();
+	if (query.IsBusy())
+		return !aAnswers.empty();
+	for (const JoinServer& server : s_Servers)
+	{
+		if (server.info.aPairs.empty())
+			g_pLTClient->CPrint("JoinScreen: %s has no server info. Its row has no map.", server.GetAddress().c_str());
+	}
+	return true;
 }
 
 LTBOOL CBaseScreenJoin::Render(HSURFACE hDestSurf)
@@ -406,6 +413,7 @@ uint32 CBaseScreenJoin::OnCommand(uint32 dwCommand, uintptr_t dwParam1, uint32 d
 
 void CBaseScreenJoin::Escape()
 {
+	StopServerQuery();
 	// The tabs are one screen for the player: Back and Escape go to the multiplayer menu.
 	m_pScreenMgr->SetCurrentScreen(SCREEN_ID_MULTI);
 }

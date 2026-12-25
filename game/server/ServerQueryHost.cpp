@@ -131,7 +131,14 @@ namespace
 		case eGameTypeMultiplayerLightcycles:
 			return pPlayer->GetPlayerScore()->GetScore();
 		default:
-			return 0;
+			{
+				// Retail sends the game wins (+0x31a8). CDiscArenaRules keeps them private.
+				static bool s_bLogged = false;
+				if (!s_bLogged)
+					g_pLTServer->CPrint("ServerQuery: the player scores of game type %d are not sent. They read 0.", (int)eType);
+				s_bLogged = true;
+				return 0;
+			}
 		}
 	}
 
@@ -205,7 +212,14 @@ bool ServerQueryHost::OnPacket(ILTMessage_Read* pMsg, const uint8 aAddress[4], u
 		return true;
 	}
 
-	const std::vector<uint8> aReply = ServerQuery::BuildReply(aQuery, nBits / 8, eQuery == ServerQuery::kQueryEcho ? ServerQuery::Info() : MakeInfo());
+	bool bCut = false;
+	const std::vector<uint8> aReply = ServerQuery::BuildReply(aQuery, nBits / 8, eQuery == ServerQuery::kQueryEcho ? ServerQuery::Info() : MakeInfo(), &bCut);
+	static bool s_bCutLogged = false;
+	if (bCut && !s_bCutLogged)
+	{
+		g_pLTServer->CPrint("ServerQuery: the server info is larger than %d bytes. The reply leaves out the last players.", (int)ServerQuery::kMaxReplySize);
+		s_bCutLogged = true;
+	}
 	if (aReply.empty())
 		return true;
 

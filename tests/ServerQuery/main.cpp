@@ -98,7 +98,12 @@ static void TestLimits()
 	CHECK(Reply(aLarge, Info()).size() == 37);
 
 	const Info large = MakeInfo(200, 500);
-	Bytes aReply = Reply(FullQuery(1), large);
+	bool bCut = false;
+	const Bytes aQuery = FullQuery(1);
+	Bytes aReply = BuildReply(aQuery.data(), aQuery.size(), large, &bCut);
+	CHECK(bCut);
+	BuildReply(aQuery.data(), aQuery.size(), MakeInfo(16, 8), &bCut);
+	CHECK(!bCut);
 	Info info;
 	CHECK(aReply.size() <= kMaxReplySize && ParseReply(aReply.data(), aReply.size(), 1, info));
 	CHECK(!info.aPlayers.empty() && info.aPlayers.size() == (size_t)((aReply[5 + 46] << 8) | aReply[5 + 47]));
