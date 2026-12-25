@@ -54,6 +54,9 @@ namespace
 	const float kDefaultTimeout		= 60.0f;	// game seconds
 	const double kRequestTimeout	= 15.0;		// real seconds
 	const float kStuckCheck			= 0.6f;		// game seconds between two progress checks
+	const float kJumpSamePlace		= 16.0f;	// m10-04: 52 level jumps against a wall, each from the same place, in 90 s
+	const float kJumpSideSpeed		= 200.0f;	// m10-02: a jump of 130 with 348 across the way fell 529
+	const float kLongFrame			= 0.1f;		// a longer frame moves the player by no more than a frame of this time
 	const float kStuckProgress		= 12.0f;	// the progress of a check under this is no progress
 	const float kDoorOpenWait		= 1.2f;		// game seconds after the activate key at a door before the next check
 	const float kWaypointRadius		= 24.0f;
@@ -107,6 +110,9 @@ namespace
 	const float kMaxThrowWait		= 2.5f;		// the longest wait for the disc of an IC to fly before the next throw
 	const float kMaxClipHold		= 5.0f;		// the longest wait for a target IC to throw its disc: with it in the clip, it blocks
 	const float kPlayerDiscSpeed	= 3000.0f;	// the projectile speed of DiscEnergy
+	const float kDiscSenseTime		= 0.28f;	// an AI senses only a disc that hits it 0.3 s later or more (retail 0x101d6360)
+	const float kShieldDiscReach	= 1200.0f;	// the disc fights a shield IC within this distance, a vector weapon a farther one
+	const float kShieldDiscKeep		= 1500.0f;	// the disc stays up to this distance: a weapon change takes about 1.5 s
 	const float kStuckBlockTime		= 6.0f;
 	const float kPressMax			= 1.0f;		// the longest hold of the fire key for one throw
 	const float kTakeMax			= 10.0f;	// the longest time in the item window of a used object: a permission set downloads in about 8 s
@@ -1732,6 +1738,7 @@ void CTestBot::SetPath(Mover& move, const std::vector<TestBotNav::PathPoint>& aP
 	move.nJumps = 0;
 	move.bJumpDone = false;
 	move.fCheckTime = Now();
+	move.fStepTime = move.fCheckTime;
 	move.fCheckDist = -1.0f;
 	move.eState = Mover::kMoving;
 	std::string sPoints;
@@ -2190,7 +2197,8 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 		}
 	}
 	// The world differs from the plan: the map sensed a passage of the grid path ahead, and it is closed.
-	if (move.eMode == Mover::kGrid && move.aMapClosed.size() < (size_t)kMaxMapReplans && (fNow - move.fMapCheck > kMapCheckEvery || fNow < move.fMapCheck))
+	// In a jump, a new plan starts behind the player: the check waits for the landing.
+	if (bOnGround && move.eMode == Mover::kGrid && move.aMapClosed.size() < (size_t)kMaxMapReplans && (fNow - move.fMapCheck > kMapCheckEvery || fNow < move.fMapCheck))
 	{
 		move.fMapCheck = fNow;
 		Mover::CellLine passage;
@@ -2326,6 +2334,12 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 	vVel.y = 0.0f;
 	bool bStopAtEdge = bShortJump && bOnGround && fDist <= vToLanding.Mag() + 8.0f && vVel.Mag() > 40.0f;
 	if (bShortJump && !bOnGround) bAirBrake = fDist < 40.0f && !bPastLanding;
+	// The speed across the way of a jump carries the player past the landing point: stop first.
+	if (point.bJump && bOnGround && !move.bRunUp && !move.bJumpDone && fDist <= vToLanding.Mag() + 8.0f && vToLanding.Mag() > 1.0f)
+	{
+		LTVector vWay = vToLanding / vToLanding.Mag();
+		if ((vVel - vWay * vVel.Dot(vWay)).Mag() > kJumpSideSpeed) bStopAtEdge = true;
+	}
 	// Under the top of a jump up, a brake keeps the box against the face of the ledge: brake only with the feet over the top.
 	if (bAirBrake && fFeet < w.y - 4.0f) bAirBrake = false;
 	if (bAirBrake) Hold(COMMAND_ID_REVERSE);
@@ -2364,8 +2378,8 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 		{
 			// The last jump did not reach the point: the map learns it. The same jump is never tried more than twice.
 			LTVector vFeet(vPos.x, fFeet, vPos.z);
-			// The feet are still under the point: the last jump failed.
-			if (move.bJumpDone && fFeet < w.y - kStepUp * 0.5f) TestBotPercept::RecordFailedJump(move.vJumpFrom, w);
+			// The feet are still under the point, or at the place of the take-off: the last jump failed.
+			if (move.bJumpDone && (fFeet < w.y - kStepUp * 0.5f || FlatDist(vFeet, move.vJumpFrom) < kJumpSamePlace)) TestBotPercept::RecordFailedJump(move.vJumpFrom, w);
 			++move.nJumps;
 			if (TestBotPercept::FailedJumps(vFeet, w) >= 2 || (move.bJumpDone && TestBotPercept::FailedJumps(move.vJumpFrom, w) >= 2))
 			{
@@ -2424,6 +2438,15 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 			Log(m_bCurrent ? m_Current.sId : "-", "info", Format("jump at (%.0f %.0f %.0f) to (%.0f %.0f %.0f), speed %.0f, frame %.0f ms", vPos.x, fFeet, vPos.z, w.x, w.y, w.z, vVel.Mag(),
 				g_pGameClientShell->GetFrameTime() * 1000.0f));
 		}
+	}
+
+	// The progress check counts the time that the player had to walk, not the time of a long frame.
+	float fLate = fNow - move.fStepTime - kLongFrame;
+	move.fStepTime = fNow;
+	if (fLate > 0.0f && move.fCheckTime < fNow)
+	{
+		if (fLate > 0.3f) Log(m_bCurrent ? m_Current.sId : "-", "info", Format("a frame of %.2f s: the progress check does not count it", fLate + kLongFrame));
+		move.fCheckTime = LTMIN(fNow, move.fCheckTime + fLate);
 	}
 
 	// Progress check. Without progress: plan the leg again on the grid, then try a jump, the activate key
@@ -5483,7 +5506,7 @@ bool CTestBot::IsFrom(const LevelMsg& msg, const std::string& sName)
 
 CTestBot::Mover::Mover()
 	: eState(kIdle), eMode(kVolumes), nNext(0), vGoal(0.0f, 0.0f, 0.0f), vFrom(0.0f, 0.0f, 0.0f), vLast(0.0f, 0.0f, 0.0f),
-	  fRadius(0.0f), bWalk(false), bFloorGoal(false), bJumpDone(false), fJumpTime(0.0f), bRunUp(false), nJumps(0), bLegReplanned(false), bLastBlocked(false), vLastLegFrom(0.0f, 0.0f, 0.0f), nRequest(0), fCheckTime(0.0f),
+	  fRadius(0.0f), bWalk(false), bFloorGoal(false), bJumpDone(false), fJumpTime(0.0f), bRunUp(false), nJumps(0), bLegReplanned(false), bLastBlocked(false), vLastLegFrom(0.0f, 0.0f, 0.0f), nRequest(0), fCheckTime(0.0f), fStepTime(0.0f),
 	  fCheckDist(-1.0f), fBestDist(-1.0f), fCheckY(0.0f), nStuck(0), fActionUntil(0.0f), nAction(0), nReplans(0), nStops(0), nDropReplans(0), nHazardRequest(0), fHazardTime(0.0f), fHazardWait(-1.0f), nAIPlans(0), bFixedAsDoor(false), nDoorTried(-1), bDoorStop(false), nCharStops(0), bNoStraight(false), bNoDrop(false), bVolumes(false), nOffPlan(0), bGround(false),
 	  vGround(0.0f, 0.0f, 0.0f), vJumpFrom(0.0f, 0.0f, 0.0f), bDropWalk(false), fMapCheck(-100.0f),
 	  nSeenRequest(0), fSeenTime(-100.0f), fSneakWait(-1.0f)
@@ -6432,6 +6455,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		m_Fight.bWeaponsLogged = false;
 		m_Fight.nSwitchTo = -1;
 		m_Fight.bShieldWeapon = false;
+		m_Fight.sShieldDisc.clear();
 		m_Fight.nShieldShots = 0;
 		m_Fight.aFriends.clear();
 		m_Fight.fStrafeFor = 2.0f;
@@ -6821,7 +6845,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 	else if ((hBest || bForFinder) && !bSwitching && !(pDisc && bDiscThreat) && fNow - m_Fight.fLastSwitch > 1.5f && (!pDisc || bDiscReady))
 	{
 		int nWant = bForFinder ? ChooseWeapon(fFinderNeedsDisc, false) : -1;
-		if (nWant < 0 && hBest) nWant = ChooseWeapon(vEye.Dist(vBestAim), ShooterRecently(pBestThreat));
+		if (nWant < 0 && hBest) nWant = ChooseWeapon(vEye.Dist(vBestAim), ShooterRecently(pBestThreat) || KeepsEnergyWeapon(pDisc != LTNULL, pBestThreat));
 		if (nWant >= 0 && pWeapon && pWeapon->GetWeaponId() != nWant && ChangeWeaponAfterShot(cmd.sId, nWant))
 		{
 			m_Fight.fLastSwitch = fNow;
@@ -7593,9 +7617,51 @@ int CTestBot::DiscImpacts() const
 	return m_Fight.aImpacts[1] + m_Fight.aImpacts[2] + m_Fight.aImpacts[3] + m_Fight.aImpacts[4];
 }
 
+bool CTestBot::DiscTooNearToBlock(const ThreatInfo& t) const
+{
+	// A block that is up already stops the disc at each distance.
+	if (t.bDefending) return false;
+	float fSpeed = kPlayerDiscSpeed;
+	CClientWeapon* pWeapon = GetCurrentWeapon();
+	if (pWeapon && pWeapon->GetAmmo() && pWeapon->GetAmmo()->pProjectileFX && pWeapon->GetAmmo()->pProjectileFX->nVelocity > 0)
+	{
+		fSpeed = LTMIN(fSpeed, (float)pWeapon->GetAmmo()->pProjectileFX->nVelocity);
+	}
+	return t.fDist < kDiscSenseTime * fSpeed;
+}
+
+bool CTestBot::ShieldTakesDisc(const std::string& sId, const ThreatInfo& t)
+{
+	// Sandbox, three shield ICs from 1000: the disc killed them in 3 or 4 throws for 0 to 50 health, LOL for 40 to 176.
+	// The disc costs no energy, and its block stops the shield IC discs.
+	if (t.fDist > (m_Fight.sShieldDisc == t.sName ? kShieldDiscKeep : kShieldDiscReach))
+	{
+		if (m_Fight.sShieldDisc == t.sName) m_Fight.sShieldDisc.clear();
+		return false;
+	}
+	if (m_Fight.sShieldDisc != t.sName) Log(sId, "info", Format("%s is a shield IC at %.0f: it does not block a near disc; the disc", t.sName.c_str(), t.fDist));
+	m_Fight.sShieldDisc = t.sName;
+	return true;
+}
+
+bool CTestBot::KeepsEnergyWeapon(bool bDiscInHand, const ThreatInfo* pTarget) const
+{
+	// A DataWraith disappears and comes back: a change to the disc at each disappearance costs about 1.5 s each way with
+	// no shot. The rule holds only in a fight against DataWraiths alone: against hogs the energy must last.
+	if (bDiscInHand || !pTarget) return false;
+	bool bWraith = false;
+	for (size_t t = 0; t < m_Fight.aEnemies.size(); ++t)
+	{
+		const ThreatInfo& e = m_Fight.aEnemies[t];
+		if (Contains(e.sWeapon, "DataWraith")) bWraith = true;
+		else if (e.nClass != kWeaponNone) return false;
+	}
+	return bWraith;
+}
+
 bool CTestBot::BlocksDisc(const ThreatInfo& t) const
 {
-	if (t.nClass != kWeaponDisc) return false;
+	if (t.nClass != kWeaponDisc || DiscTooNearToBlock(t)) return false;
 	if (t.nClip > 0 || t.bDefending) return true;
 	// The disc of the IC is out. The IC blocks the disc of the player if it catches its own disc first.
 	float fRelease = m_Fight.nReleases > 0 ? m_Fight.fReleaseSum / (float)m_Fight.nReleases : 0.35f;
@@ -8095,8 +8161,7 @@ int CTestBot::ChooseHitscanWeapon(float fDist, float fArmor) const
 int CTestBot::ShieldFightWeapon(const std::string& sId, const ThreatInfo* pTarget, float fDist, int nInHand)
 {
 	// A shield IC holds a disc in its clip at all times (ICShieldDisc: 6 shots a clip): CAIGoalDeflect starts a block for
-	// each disc within its SeeDangerousProjectileDistance of 1000, and the block stops 100 % of the damage. The deflect
-	// stimulus comes only from a disc (CDisc), so a vector weapon hits the IC. Returns -1 if the rule does not choose.
+	// each disc that it senses in time (DiscTooNearToBlock), and the block stops 100 % of the damage. The deflect stimulus comes only from a disc (CDisc), so a vector weapon hits the IC. Returns -1 if the rule does not choose.
 	// The vector weapon stays also while another IC can throw a disc: the shield IC discs hit the player through a held
 	// block too (m04-02 b24, b26, b27, chain2), and with the disc in the hand the fight against the shield IC does not end.
 	int nHog = HogFightWeapon(sId, pTarget, fDist);
@@ -8109,12 +8174,17 @@ int CTestBot::ShieldFightWeapon(const std::string& sId, const ThreatInfo* pTarge
 	}
 	if (pTarget && IsShieldIC(*pTarget))
 	{
+		if (pDiscWeapon && g_pPlayerStats->HaveWeapon((uint8)pDiscWeapon->nId) && ShieldTakesDisc(sId, *pTarget))
+		{
+			m_Fight.bShieldWeapon = false;
+			return pDiscWeapon->nId;
+		}
 		int nWeapon = ShieldVectorWeapon(sId, fDist, pTarget->fArmor, pTarget->sName);
 		std::string sKey = "shield " + pTarget->sName + (nWeapon >= 0 ? " hitscan" : " none");
 		if (!m_Fight.mapLogged[sKey])
 		{
 			m_Fight.mapLogged[sKey] = true;
-			if (nWeapon >= 0) Log(sId, "info", Format("%s is a shield IC: it blocks each disc; fire %s (a vector weapon, no deflect)", pTarget->sName.c_str(), WeaponName(nWeapon).c_str()));
+			if (nWeapon >= 0) Log(sId, "info", Format("%s is a shield IC: it blocks a far disc; fire %s (a vector weapon, no deflect)", pTarget->sName.c_str(), WeaponName(nWeapon).c_str()));
 			else Log(sId, "info", Format("%s is a shield IC, but no vector weapon has the energy (energy %u, reserve %.0f): the fight keeps its weapon rules", pTarget->sName.c_str(), g_pPlayerStats->GetEnergy(), m_fEnergyReserve));
 		}
 		if (nWeapon < 0) return -1;
@@ -8140,10 +8210,11 @@ int CTestBot::ShieldFightWeapon(const std::string& sId, const ThreatInfo* pTarge
 
 float CTestBot::ShieldTargetFactor(const ThreatInfo& t) const
 {
-	// One vector hit kills a shield IC, and its discs do most of the damage of a mixed group: it comes first. Without the
-	// energy for a vector shot, a disc does nothing to it: the other ICs come first.
+	// One hit kills a shield IC, and its discs do most of the damage of a mixed group: it comes first. Without the
+	// energy for a vector shot, nothing hurts a far one: the other ICs come first.
 	if (!IsShieldIC(t)) return 1.0f;
-	return ChooseHitscanWeapon(t.fDist) >= 0 ? 2.5f : 0.3f;
+	if (t.fDist < kShieldDiscReach || ChooseHitscanWeapon(t.fDist) >= 0) return 2.5f;
+	return 0.3f;
 }
 
 int CTestBot::ShieldVectorWeapon(const std::string& sId, float fDist, float fArmor, const std::string& sTarget)

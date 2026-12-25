@@ -8,8 +8,8 @@
 #include <sstream>
 #include <strings.h>
 
-// The target choice of the fights and of defend. A hard target takes long to kill: a shield IC blocks each disc and
-// needs the vector weapon, and an AI that loses no health as the target for kHardTime is hard too. While the bot works
+// The target choice of the fights and of defend. A hard target takes long to kill: a far shield IC blocks each disc
+// and needs the vector weapon, and an AI that loses no health as the target for kHardTime is hard too. While the bot works
 // on a hard target, an AI that hurts the player now or can shoot it from near (a pressing AI) comes first if it is not
 // hard itself. After the pressing AIs, the hard target comes back: its usual score is the highest again.
 namespace
@@ -82,7 +82,7 @@ bool CTestBot::IsPressing(const ThreatInfo& t) const
 
 bool CTestBot::IsHardTarget(const ThreatInfo& t) const
 {
-	if (IsShieldIC(t)) return true;
+	if (IsShieldIC(t) && !DiscTooNearToBlock(t)) return true;
 	return m_Choice.sName == t.sName && Now() - m_Choice.fSince > kHardTime;
 }
 

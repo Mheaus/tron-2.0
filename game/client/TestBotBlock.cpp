@@ -13,7 +13,7 @@
 // - a block aims at the thrower of the disc, with the lead of its walk, if the block kills it or it is a shield IC;
 // - while one block kills the target, the bot holds the block and does not throw: a thrown disc leaves the hand without
 //   a block until it comes back;
-// - a shield IC blocks the disc of the player, but not a deflected disc: the bot keeps the disc and blocks. If the shield
+// - a far shield IC blocks the disc of the player, but not a deflected disc: the bot keeps the disc and blocks. If the shield
 //   IC does not throw for 8 s, the fight takes the shield weapon against it again;
 // - the block is held only against a weapon whose damage type the block stops.
 namespace
@@ -77,7 +77,7 @@ bool CTestBot::PowerBlockKeepsDisc(const std::string& sId, const ThreatInfo* pTa
 	{
 		m_Fight.mapLogged[sKey] = true;
 		m_Fight.nPowerShieldKeeps++;
-		Log(sId, "info", BlockFormat("%s is a shield IC: it blocks a thrown disc, not a deflected one; keep the disc and block (power block %.0f, its health %.0f)",
+		Log(sId, "info", BlockFormat("%s is a shield IC: it blocks a far thrown disc, not a deflected one; keep the disc and block (power block %.0f, its health %.0f)",
 			pTarget->sName.c_str(), PowerBlockDamage(), pTarget->fHealth));
 	}
 	return true;
