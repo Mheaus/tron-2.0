@@ -6837,7 +6837,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 	else if ((hBest || bForFinder) && !bSwitching && !(pDisc && bDiscThreat) && fNow - m_Fight.fLastSwitch > 1.5f && (!pDisc || bDiscReady))
 	{
 		int nWant = bForFinder ? ChooseWeapon(fFinderNeedsDisc, false) : -1;
-		if (nWant < 0 && hBest) nWant = ChooseWeapon(vEye.Dist(vBestAim), ShooterRecently(pBestThreat));
+		if (nWant < 0 && hBest) nWant = ChooseWeapon(vEye.Dist(vBestAim), ShooterRecently(pBestThreat) || KeepsEnergyWeapon(pDisc != LTNULL, pBestThreat));
 		if (nWant >= 0 && pWeapon && pWeapon->GetWeaponId() != nWant && ChangeWeaponAfterShot(cmd.sId, nWant))
 		{
 			m_Fight.fLastSwitch = fNow;
@@ -7633,6 +7633,18 @@ bool CTestBot::ShieldTakesDisc(const std::string& sId, const ThreatInfo& t)
 	}
 	if (m_Fight.sShieldDisc != t.sName) Log(sId, "info", Format("%s is a shield IC at %.0f: it does not block a near disc; the disc", t.sName.c_str(), t.fDist));
 	m_Fight.sShieldDisc = t.sName;
+	return true;
+}
+
+bool CTestBot::KeepsEnergyWeapon(bool bDiscInHand, const ThreatInfo* pTarget) const
+{
+	// A DataWraith disappears and comes back: a change to the disc at each disappearance costs about 1.5 s each way with
+	// no shot. The disc in the hand helps only against an enemy that throws discs.
+	if (bDiscInHand || !pTarget) return false;
+	for (size_t t = 0; t < m_Fight.aEnemies.size(); ++t)
+	{
+		if (m_Fight.aEnemies[t].nClass == kWeaponDisc) return false;
+	}
 	return true;
 }
 

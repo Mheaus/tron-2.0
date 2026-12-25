@@ -832,6 +832,7 @@ class CTestBot
 		bool	ShieldShotBeforeRetreat(const std::string& sId, const ThreatInfo* pTarget, int nInHand);
 		const ThreatInfo*	ThreatOf(HOBJECT hObj) const;
 		bool					BlocksDisc(const ThreatInfo& t) const;
+		bool					KeepsEnergyWeapon(bool bDiscInHand, const ThreatInfo* pTarget) const;
 		bool					DiscTooNearToBlock(const ThreatInfo& t) const;
 		bool					ShieldTakesDisc(const std::string& sId, const ThreatInfo& t);
 		int						DiscImpacts() const;
