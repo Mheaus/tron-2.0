@@ -16,6 +16,11 @@
 #include "GameClientShell.h"
 #include "ClientSaveLoadMgr.h"
 #include "RetailStrings.h"
+#ifdef __EMSCRIPTEN__
+#include "ClientMultiplayerMgr.h"
+#include "InterfaceMgr.h"
+#include "MissionMgr.h"
+#endif
 
 namespace
 {
@@ -43,6 +48,38 @@ namespace
 		}
 		return szText;
 	}
+
+#ifdef __EMSCRIPTEN__
+	// A browser has no UDP: it cannot host a game or search for servers. It joins through a relay (docs/browser.md).
+	std::string s_sRelayAddress = "127.0.0.1";
+
+	void JoinRelayCallBack(LTBOOL bReturn, void *pData)
+	{
+		const char* pszAddress = (const char*)pData;
+		if (!bReturn || !pszAddress || !pszAddress[0])
+			return;
+		s_sRelayAddress = pszAddress;
+		g_pLTClient->CPrint("ScreenMulti: join through the relay %s.", s_sRelayAddress.c_str());
+		if (!g_pClientMultiplayerMgr->SetupClient(s_sRelayAddress.c_str(), "", "") || !g_pMissionMgr->StartGameAsClient())
+			g_pInterfaceMgr->LoadFailed();
+	}
+
+	void AskRelayAddress()
+	{
+		MBCreate mb;
+		mb.eType = LTMB_EDIT;
+		mb.pFn = JoinRelayCallBack;
+		mb.pString = s_sRelayAddress.c_str();
+		mb.nMaxChars = 60;
+		g_pInterfaceMgr->ShowMessageBox("Address of the relay to the game (host or host:port)", &mb);
+	}
+
+	void RefuseToHost()
+	{
+		MBCreate mb;
+		g_pInterfaceMgr->ShowMessageBox("The browser version cannot host a game. Host with the macOS or Linux version, then join here through a relay.", &mb);
+	}
+#endif
 }
 
 //////////////////////////////////////////////////////////////////////
@@ -86,6 +123,10 @@ uint32 CScreenMulti::OnCommand(uint32 dwCommand, uintptr_t dwParam1, uint32 dwPa
 	case CMD_JOIN:
 	case CMD_JOIN_LAN:
 		{
+#ifdef __EMSCRIPTEN__
+			AskRelayAddress();
+			break;
+#endif
 			// Retail opens one server list screen with an Internet or LAN flag.
 			CBaseScreenJoin::SetInternet(dwCommand == CMD_JOIN);
 			m_pScreenMgr->SetCurrentScreen(SCREEN_ID_JOIN_SERVER_LIST);
@@ -93,6 +134,10 @@ uint32 CScreenMulti::OnCommand(uint32 dwCommand, uintptr_t dwParam1, uint32 dwPa
 		}
 	case CMD_HOST:
 		{
+#ifdef __EMSCRIPTEN__
+			RefuseToHost();
+			break;
+#endif
 			m_pScreenMgr->SetCurrentScreen(SCREEN_ID_HOST_CONNECTION);
 			break;
 		}
