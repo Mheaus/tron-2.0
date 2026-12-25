@@ -87,8 +87,9 @@ The test bot plays this in headless Chromium. A person must check the feel: aim,
 
 ## 8. Multiplayer in Safari (about 15 minutes, with a native host)
 
-No script can play this test: Safari's folder picker needs a person, and the automatic runner opens tabs in your own
-Safari profile. Chromium, and Firefox and WebKit of Playwright, passed the same steps without a window. Playwright's WebKit is not Safari.
+Do this test by hand: Safari's folder picker needs a person, and the automatic runner opens tabs in your own
+Safari profile. The test bot played the four game types in headless Chromium and Firefox, with a page load for each. No
+run went from one game to the next in the same visit (8.4, 8.7), and Safari itself was never played.
 
 **Set-up.** Use three terminals in the repository, and the page set-up at the top of this file.
 
