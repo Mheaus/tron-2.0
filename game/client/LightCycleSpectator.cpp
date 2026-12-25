@@ -167,6 +167,7 @@ bool CLightCycleSpectator::OnKeyDown(int nKey)
 {
 	if (nKey != SDLK_SPACE || !IsLightCycleGame() || (g_pChatInput && g_pChatInput->IsVisible()))
 		return false;
+	CLightCycleMPClient::Instance().RequestSkip();
 	if (!m_bOn && (CLightCycleMPClient::Instance().IsWaitingForStart() || CLightCycleClientMgr::Instance().IsLocalRacing()))
 		return false;
 	Next();

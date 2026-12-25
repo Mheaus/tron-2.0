@@ -31,6 +31,8 @@ class CLightCycleMPClient
 
 		void	Clear();
 		void	OnMessage(ILTMessage_Read* pMsg);
+		// A player with a team asks the server to skip the countdown or the pause.
+		void	RequestSkip() const;
 
 		int		GetTeamOfClient(uint32 nClientId) const;
 		std::string	GetTeamName(int nTeam) const;
@@ -55,6 +57,7 @@ class CLightCycleMPClient
 		uint32		m_nTeamRevision;
 		bool		m_bCountdown;		// Retail +0x00 is 1.
 		bool		m_bRacerReady;		// Retail +0x1f.
+		bool		m_bRacing;			// Retail +0x00 is 2.
 		uint8		m_nRace;
 };
 

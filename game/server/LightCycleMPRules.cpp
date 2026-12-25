@@ -376,6 +376,12 @@ void CLightCycleMPRules::OnClientRemoved(HCLIENT hClient)
 bool CLightCycleMPRules::OnMessage(HCLIENT hSender, ILTMessage_Read* pMsg)
 {
 	uint8 nSub = pMsg->Readuint8();
+	if (nSub == kLCMP_SkipRequest)
+	{
+		if (hSender)
+			RequestSkip(g_pLTServer->GetClientID(hSender));
+		return true;
+	}
 	if (nSub != kLCMP_TeamChange)
 	{
 		g_pLTServer->CPrint("LightCycleMP: unknown client sub id 0x%x.", (int)nSub);
@@ -390,6 +396,24 @@ bool CLightCycleMPRules::OnMessage(HCLIENT hSender, ILTMessage_Read* pMsg)
 	}
 	ChangeTeam(nClientId, nTeam);
 	return true;
+}
+
+// Retail 0x100560ae: the countdown and the pauses end when all the racers ask for it.
+void CLightCycleMPRules::RequestSkip(uint32 nClientId)
+{
+	if (m_eState == kState_Idle || m_eState == kState_Racing)
+		return;
+	bool bRacer = false;
+	for (int i = 0; i < kMaxRacers; i++)
+		bRacer |= m_aRacers[i].pPlayer && m_aRacers[i].nClientId == nClientId;
+	if (!bRacer || std::find(m_lstSkipClients.begin(), m_lstSkipClients.end(), nClientId) != m_lstSkipClients.end())
+		return;
+	m_lstSkipClients.push_back(nClientId);
+	g_pLTServer->CPrint("LightCycleMP: client %u asks to skip the wait (%d of %d).", nClientId, (int)m_lstSkipClients.size(), (int)m_nNumRacers);
+	if (m_lstSkipClients.size() != m_nNumRacers)
+		return;
+	m_fStateWait = 0.0f;
+	m_lstSkipClients.clear();
 }
 
 void CLightCycleMPRules::ChangeTeam(uint32 nClientId, int nTeam)
@@ -455,6 +479,7 @@ void CLightCycleMPRules::StartCountdown()
 void CLightCycleMPRules::SetupRace()
 {
 	m_lstTakenPoints.clear();
+	m_lstSkipClients.clear();
 	for (uint32 i = 0; i < m_lstClients.size() && m_nNumRacers < kMaxRacers; i++)
 	{
 		if (!m_lstClients[i].bWaiting) continue;
@@ -715,6 +740,7 @@ void CLightCycleMPRules::CheckPoints(int nTeam, bool& bGameOver)
 void CLightCycleMPRules::EndRace(int nWinnerTeam)
 {
 	m_eState = kState_RaceOver;
+	m_lstSkipClients.clear();
 	m_fStateWait = kRaceOverTime;
 	m_fStateStart = GetNow();
 	m_nRaceWinner = nWinnerTeam;
@@ -750,6 +776,7 @@ void CLightCycleMPRules::EndGame(uint8 nReason)
 		}
 	}
 	m_eState = kState_GameOver;
+	m_lstSkipClients.clear();
 	m_fStateWait = kGameOverTime;
 	m_fStateStart = GetNow();
 	m_nEndReason = nReason;

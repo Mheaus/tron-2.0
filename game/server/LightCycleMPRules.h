@@ -125,6 +125,7 @@ class CLightCycleMPRules
 		void		MakeWaiting(CPlayerObj* pPlayer);
 		void		ChangeTeam(uint32 nClientId, int nTeam);
 
+		void		RequestSkip(uint32 nClientId);
 		void		StartCountdown();
 		void		SetupRace();
 		void		StartRace();
@@ -175,6 +176,7 @@ class CLightCycleMPRules
 		float		m_fLastPingCheck;		// Retail +0xa8.
 
 		std::vector<GameStartPoint*>	m_lstTakenPoints;
+		std::vector<uint32>	m_lstSkipClients;	// Retail +0x24.
 };
 
 #endif // __LIGHT_CYCLE_MP_RULES_H__

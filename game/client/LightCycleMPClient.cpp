@@ -37,6 +37,7 @@ namespace
 		kStrCyclists = 3478,
 		kStrRaceWinner = 3479,
 		kStrCircuitWinner = 3480,
+		kStrSkipRequested = 3481,
 		kStrGameTie = 3485,
 		kStrGameEnds = 3490,
 	};
@@ -62,6 +63,7 @@ void CLightCycleMPClient::Clear()
 	m_nTeamRevision++;
 	m_bCountdown = false;
 	m_bRacerReady = false;
+	m_bRacing = false;
 	m_nRace = 1;
 }
 
@@ -83,6 +85,26 @@ void CLightCycleMPClient::SendCycleColor() const
 	cMsg.Writeuint8(MID_LIGHT_CYCLE_INFO);
 	cMsg.Writeuint8(LCI_RIDER_COLOR);
 	cMsg.WriteString(CLightCycleGame::Instance().GetPlayerCycle().c_str());
+	g_pLTClient->SendToServer(cMsg.Read(), MESSAGE_GUARANTEED);
+}
+
+// Retail 0x10017bb7 and 0x10017c30.
+void CLightCycleMPClient::RequestSkip() const
+{
+	uint32 nClientId = 0;
+	g_pLTClient->GetLocalClientID(&nClientId);
+	const int nTeam = GetTeamOfClient(nClientId);
+	if (nTeam == kSpectatorTeam || nTeam == kNoTeam)
+		return;
+	if (!m_bRacing)
+	{
+		char szText[128];
+		LoadString(kStrSkipRequested, szText, sizeof(szText));
+		ShowCentre(szText);
+	}
+	CAutoMessage cMsg;
+	cMsg.Writeuint8(MID_DISC_ARENA);
+	cMsg.Writeuint8(kLCMP_SkipRequest);
 	g_pLTClient->SendToServer(cMsg.Read(), MESSAGE_GUARANTEED);
 }
 
@@ -111,6 +133,7 @@ void CLightCycleMPClient::OnMessage(ILTMessage_Read* pMsg)
 		{
 			m_bCountdown = false;
 			m_bRacerReady = false;
+			m_bRacing = true;
 			pMsg->Readfloat();
 			m_nRace = pMsg->Readuint8();
 			LoadString(kStrGetReady, szText, sizeof(szText));
@@ -121,6 +144,7 @@ void CLightCycleMPClient::OnMessage(ILTMessage_Read* pMsg)
 		case kLCMP_State:
 		{
 			m_bCountdown = true;
+			m_bRacing = false;
 			const uint8 nRacers = pMsg->Readuint8();
 			const uint16 nSeconds = pMsg->Readuint16();
 			FormatString(kStrCyclists, szText, sizeof(szText), (int)nRacers);
@@ -144,6 +168,7 @@ void CLightCycleMPClient::OnMessage(ILTMessage_Read* pMsg)
 		case kLCMP_RaceResult:
 		{
 			m_bCountdown = false;
+			m_bRacing = false;
 			pMsg->Readuint16();
 			const uint8 nRace = pMsg->Readuint8();
 			const uint8 nWinner = pMsg->Readuint8();
@@ -159,6 +184,7 @@ void CLightCycleMPClient::OnMessage(ILTMessage_Read* pMsg)
 		case kLCMP_GameResult:
 		{
 			m_bCountdown = false;
+			m_bRacing = false;
 			pMsg->Readuint16();
 			pMsg->Readuint8();
 			const uint8 nWinner = pMsg->Readuint8();
