@@ -7647,13 +7647,16 @@ bool CTestBot::ShieldTakesDisc(const std::string& sId, const ThreatInfo& t)
 bool CTestBot::KeepsEnergyWeapon(bool bDiscInHand, const ThreatInfo* pTarget) const
 {
 	// A DataWraith disappears and comes back: a change to the disc at each disappearance costs about 1.5 s each way with
-	// no shot. The disc in the hand helps only against an enemy that throws discs.
+	// no shot. The rule holds only in a fight against DataWraiths alone: against hogs the energy must last.
 	if (bDiscInHand || !pTarget) return false;
+	bool bWraith = false;
 	for (size_t t = 0; t < m_Fight.aEnemies.size(); ++t)
 	{
-		if (m_Fight.aEnemies[t].nClass == kWeaponDisc) return false;
+		const ThreatInfo& e = m_Fight.aEnemies[t];
+		if (Contains(e.sWeapon, "DataWraith")) bWraith = true;
+		else if (e.nClass != kWeaponNone) return false;
 	}
-	return true;
+	return bWraith;
 }
 
 bool CTestBot::BlocksDisc(const ThreatInfo& t) const
