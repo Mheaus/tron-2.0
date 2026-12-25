@@ -10,6 +10,7 @@
 #include "ServerQueryHost.h"
 #include "ServerQueryProtocol.h"
 #include "AutoMessage.h"
+#include "DiscArenaRules.h"
 #include "GameServerShell.h"
 #include "NetDefs.h"
 #include "PlayerObj.h"
@@ -100,24 +101,22 @@ namespace
 		info.Add("powerups", (int)lc.nPowerups);
 	}
 
-	// The port option blocks have no team size, auto aim, ping limit or air control for these two types.
-	void AddDerezOptions(ServerQuery::Info& info, ServerGameOptions& options)
+	void AddDerezOptions(ServerQuery::Info& info, const DerezGameOptions& derez, uint8 nRunSpeed)
 	{
-		const DMGameOptions& dm = options.GetDeathmatch();
-		info.Add("fraglimit", dm.m_nScoreLimit);
-		info.Add("timelimit", dm.m_nTimeLimit);
-		info.Add("gamespermap", dm.m_nRounds);
-		info.Add("runspeed", dm.m_nRunSpeed);
+		info.Add("fraglimit", derez.nWinLimit);
+		info.Add("timelimit", derez.nTimeLimit);
+		info.Add("autoaim", derez.bAllowAutoAim);
+		info.Add("gamespermap", derez.nGamesPerMap);
+		info.Add("maxping", derez.nMaxPing);
+		info.Add("aircontrol", derez.nAirControl);
+		info.Add("runspeed", nRunSpeed);
 	}
 
-	void AddTeamDerezOptions(ServerQuery::Info& info, ServerGameOptions& options)
+	void AddTeamDerezOptions(ServerQuery::Info& info, const DerezGameOptions& derez, const TeamDMGameOptions& tdm)
 	{
-		const TeamDMGameOptions& tdm = options.GetTeamDeathmatch();
-		info.Add("fraglimit", tdm.m_nScoreLimit);
-		info.Add("timelimit", tdm.m_nTimeLimit);
+		info.Add("teamplay", GetTeamplay(derez.nMaxTeamSize));
 		info.Add("friendlyfire", tdm.m_bFriendlyFire);
-		info.Add("gamespermap", tdm.m_nRounds);
-		info.Add("runspeed", tdm.m_nRunSpeed);
+		AddDerezOptions(info, derez, tdm.m_nRunSpeed);
 	}
 
 	// Retail OBJECT.LTO 0x1005e861.
@@ -130,15 +129,11 @@ namespace
 			return pPlayer->GetPlayerScore()->GetFrags();
 		case eGameTypeMultiplayerLightcycles:
 			return pPlayer->GetPlayerScore()->GetScore();
+		case eGameTypeDiscArena:
+		case eGameTypeDiscTournament:
+			return CDiscArenaRules::Instance() ? CDiscArenaRules::Instance()->GetGameWins(g_pLTServer->GetClientID(pPlayer->GetClient())) : 0;
 		default:
-			{
-				// Retail sends the game wins (+0x31a8). CDiscArenaRules keeps them private.
-				static bool s_bLogged = false;
-				if (!s_bLogged)
-					g_pLTServer->CPrint("ServerQuery: the player scores of game type %d are not sent. They read 0.", (int)eType);
-				s_bLogged = true;
-				return 0;
-			}
+			return 0;
 		}
 	}
 
@@ -178,8 +173,8 @@ namespace
 		case eGameTypeDiscArena: AddDiscOptions(info, options.m_DiscArena, false); break;
 		case eGameTypeDiscTournament: AddDiscOptions(info, options.m_DiscArena, true); break;
 		case eGameTypeMultiplayerLightcycles: AddLightCycleOptions(info, options.m_LightCycleMP); break;
-		case eGameTypeDeathmatch: AddDerezOptions(info, options); break;
-		case eGameTypeTeamDeathmatch: AddTeamDerezOptions(info, options); break;
+		case eGameTypeDeathmatch: AddDerezOptions(info, options.m_Derez, options.GetDeathmatch().m_nRunSpeed); break;
+		case eGameTypeTeamDeathmatch: AddTeamDerezOptions(info, options.m_Derez, options.GetTeamDeathmatch()); break;
 		default: break;
 		}
 		return info;

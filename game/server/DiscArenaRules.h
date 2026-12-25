@@ -84,6 +84,7 @@ class CDiscArenaRules
 		int		GetTeamOfClient(uint32 nClientId) const;
 		int		GetPlayerState(uint32 nClientId) const;
 		int		GetArenaOfClient(uint32 nClientId) const;
+		int		GetGameWins(uint32 nClientId) const;
 		void	WriteState(char* szBuf, uint32 nBufLen) const;
 
 	private :
