@@ -327,7 +327,8 @@ stop.
   The log line `jump at ...` gives the speed and the frame time.
 - **Speed.** Before a planned jump, the model gives the length that the speed clears to the landing height. If it is
   shorter than the way to the landing less a half box, the walk backs up and runs (`the jump ... needs <n>, the speed <s>
-  gives <m>: a run-up first`). A slow jump up with the face of the ledge within 36 counts only the way over the top, and
+  gives <m>: a run-up first`). A speed of more than 200 across the way of the jump stops first (m10-02: a jump of 130 west
+  at 348 south fell 529). A slow jump up with the face of the ledge within 36 counts only the way over the top, and
   the box must come down 16 onto it (a round edge: the bar of m02-04). The run-up jumps when the player runs forward again
   at the take-off point, not after a fixed time.
 - **Room.** A run-up backs up only with the floor under the centre of the box behind it: 104 for a full back-up, 40 for a

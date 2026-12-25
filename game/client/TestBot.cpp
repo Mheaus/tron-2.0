@@ -54,6 +54,7 @@ namespace
 	const float kDefaultTimeout		= 60.0f;	// game seconds
 	const double kRequestTimeout	= 15.0;		// real seconds
 	const float kStuckCheck			= 0.6f;		// game seconds between two progress checks
+	const float kJumpSideSpeed		= 200.0f;	// m10-02: a jump of 130 with 348 across the way fell 529
 	const float kLongFrame			= 0.1f;		// a longer frame moves the player by no more than a frame of this time
 	const float kStuckProgress		= 12.0f;	// the progress of a check under this is no progress
 	const float kDoorOpenWait		= 1.2f;		// game seconds after the activate key at a door before the next check
@@ -2332,6 +2333,12 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 	vVel.y = 0.0f;
 	bool bStopAtEdge = bShortJump && bOnGround && fDist <= vToLanding.Mag() + 8.0f && vVel.Mag() > 40.0f;
 	if (bShortJump && !bOnGround) bAirBrake = fDist < 40.0f && !bPastLanding;
+	// The speed across the way of a jump carries the player past the landing point: stop first.
+	if (point.bJump && bOnGround && !move.bRunUp && !move.bJumpDone && fDist <= vToLanding.Mag() + 8.0f && vToLanding.Mag() > 1.0f)
+	{
+		LTVector vWay = vToLanding / vToLanding.Mag();
+		if ((vVel - vWay * vVel.Dot(vWay)).Mag() > kJumpSideSpeed) bStopAtEdge = true;
+	}
 	// Under the top of a jump up, a brake keeps the box against the face of the ledge: brake only with the feet over the top.
 	if (bAirBrake && fFeet < w.y - 4.0f) bAirBrake = false;
 	if (bAirBrake) Hold(COMMAND_ID_REVERSE);
