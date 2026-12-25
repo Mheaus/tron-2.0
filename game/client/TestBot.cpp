@@ -57,6 +57,8 @@ namespace
 	const float kJumpSamePlace		= 16.0f;	// m10-04: 52 level jumps against a wall, each from the same place, in 90 s
 	const float kJumpSideSpeed		= 200.0f;	// m10-02: a jump of 130 with 348 across the way fell 529
 	const float kLongFrame			= 0.1f;		// a longer frame moves the player by no more than a frame of this time
+	const float kStopPlace			= 32.0f;	// two stops this near each other are at one place
+	const int	kStopPlans			= 2;		// the stops at one place that plan again: the next ones try the actions
 	const float kStuckProgress		= 12.0f;	// the progress of a check under this is no progress
 	const float kDoorOpenWait		= 1.2f;		// game seconds after the activate key at a door before the next check
 	const float kWaypointRadius		= 24.0f;
@@ -1462,6 +1464,7 @@ void CTestBot::StartMove(Mover& move, const LTVector& vGoal, float fRadius, Move
 		move.nAIPlans = 0;
 		move.bDoorStop = false;
 		move.nOffPlan = 0;
+		move.aStopPlaces.clear();
 		move.aMapClosed.clear();
 	}
 	move.bVolumes = eMode == Mover::kVolumes;
@@ -1614,6 +1617,16 @@ void CTestBot::AddFailedLink(const std::string& sLink)
 {
 	if (sLink.empty() || sLink == "-" || std::find(m_aFailedLinks.begin(), m_aFailedLinks.end(), sLink) != m_aFailedLinks.end()) return;
 	m_aFailedLinks.push_back(sLink);
+}
+
+int CTestBot::CountStopHere(Mover& move, const LTVector& vFeet)
+{
+	for (std::pair<LTVector, int>& place : move.aStopPlaces)
+	{
+		if (FlatDist(place.first, vFeet) < kStopPlace && fabsf(place.first.y - vFeet.y) < kFallHeight) return ++place.second;
+	}
+	move.aStopPlaces.push_back(std::make_pair(vFeet, 1));
+	return 1;
 }
 
 bool CTestBot::Replan(Mover& move, const std::string& sWhy)
@@ -2501,6 +2514,14 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 			}
 			else
 			{
+				// A new plan from the same place gives the same path: after some plans, only the actions free the player.
+				int nHere = CountStopHere(move, LTVector(vPos.x, fFeet, vPos.z));
+				if (nHere > kStopPlans)
+				{
+					if (nHere == kStopPlans + 1) Log(m_bCurrent ? m_Current.sId : "-", "info", Format("no progress: stop %d at (%.0f %.0f %.0f): no new plan, the walk tries the actions", nHere, vPos.x, fFeet, vPos.z));
+					move.bLegReplanned = true;
+					move.nStuck = LTMAX(move.nStuck, nHere - kStopPlans);
+				}
 				if (!move.bLegReplanned)
 				{
 					if (AvoidLink(move, Format("no progress at (%.0f %.0f %.0f)", vPos.x, fFeet, vPos.z))) return move.eState;

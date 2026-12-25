@@ -81,6 +81,7 @@ class CTestBot
 			int			nAction;
 			int			nReplans;
 			int			nStops;		// the progress checks without progress since the command started
+			std::vector<std::pair<LTVector, int> >	aStopPlaces;	// the places where this goal had no progress, with the stops at each
 			int			nDropReplans;	// the grid plans after a drop ahead, during this walk
 			uint32		nHazardRequest;	// the request for the damage volumes
 			float		fHazardTime;
@@ -1315,6 +1316,7 @@ class CTestBot
 		// and the learned facts. False after too many replans for the goal: the walk then fails.
 		bool	Replan(Mover& move, const std::string& sWhy);
 		// The AI volume links of jumps that failed twice in this world: each AI path request excludes them.
+		static int	CountStopHere(Mover& move, const LTVector& vFeet);
 		void	AddFailedLink(const std::string& sLink);
 		// Senses the cells around the player for the perception map, in each frame, and logs its state now and then.
 		void	UpdatePercept();
