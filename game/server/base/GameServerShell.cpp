@@ -48,6 +48,7 @@
 #include "ServerTrackedNodeMgr.h"
 #include "GlobalServerMgr.h"
 #include "IServerDir.h"
+#include "ServerQueryHost.h"
 #include "ObjectTemplateMgr.h"
 #include "LiteObjectMgr.h"
 #include "GameBaseLite.h"
@@ -4739,6 +4740,9 @@ void CGameServerShell::ShowMultiplayerSummary()
 
 LTRESULT CGameServerShell::ProcessPacket(ILTMessage_Read *pMsg, uint8 senderAddr[4], uint16 senderPort)
 {
+	if (ServerQueryHost::OnPacket(pMsg, senderAddr, senderPort))
+		return LT_OK;
+
 	if (pMsg->Size() >= 16)
 	{
 		// Skip the engine-side portion of the message header
