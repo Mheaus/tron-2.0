@@ -57,6 +57,11 @@ namespace
 	const float kJumpSamePlace		= 16.0f;	// m10-04: 52 level jumps against a wall, each from the same place, in 90 s
 	const float kJumpSideSpeed		= 200.0f;	// m10-02: a jump of 130 with 348 across the way fell 529
 	const float kLongFrame			= 0.1f;		// a longer frame moves the player by no more than a frame of this time
+	const float kBrakeSpeed			= 60.0f;
+	const float kBrakeMax			= 0.8f;		// the longest brake in seconds
+	const float kBrakeSameWay		= 0.9f;		// the cosine of the angle between the speed and the way
+	const float kBrakeDrop			= 320.0f;	// the longest drop of a planned walk
+	const float kBrakeTime			= 0.15f;		// the seconds that the speed carries the player on
 	const float kTakeOffNear		= 32.0f;	// a stop this near the take-off of a jump up is at the take-off
 	const float kStopPlace			= 32.0f;	// two stops this near each other are at one place
 	const int	kStopPlans			= 2;		// the stops at one place that plan again: the next ones try the actions
@@ -1620,6 +1625,29 @@ void CTestBot::AddFailedLink(const std::string& sLink)
 	m_aFailedLinks.push_back(sLink);
 }
 
+// The speed of the last walk can carry the player over an edge that is not on the way of this walk. The keys brake first.
+// bWayPlanned: the way goes along vAheadDir, and the drop test of the walk sees that way.
+bool CTestBot::BrakeAtEdge(const Mover& move, const LTVector& vAheadDir, bool bWayPlanned)
+{
+	if (move.bNoDrop || !g_pPlayerMgr->GetMoveMgr()->IsOnGround()) return false;
+	LTVector vVel = g_pPlayerMgr->GetMoveMgr()->GetVelocity();
+	vVel.y = 0.0f;
+	float fSpeed = vVel.Mag();
+	if (fSpeed < kBrakeSpeed) return false;
+	LTVector vDir = vVel / fSpeed;
+	if (bWayPlanned && vDir.Dot(vAheadDir) > kBrakeSameWay) return false;
+	if (HasFloorAhead(vDir, kBrakeDrop, 16.0f + fSpeed * kBrakeTime)) return false;
+	HoldDirection(-vDir);
+	if (Now() - m_fEdgeLog > 1.0f)
+	{
+		m_fEdgeLog = Now();
+		LTVector vPos, vDims;
+		GetPlayerPos(vPos, vDims);
+		Log(m_bCurrent ? m_Current.sId : "-", "info", Format("the speed %.0f carries the player to an edge at (%.0f %.0f %.0f): brake", fSpeed, vPos.x, vPos.y - vDims.y, vPos.z));
+	}
+	return true;
+}
+
 int CTestBot::CountStopHere(Mover& move, const LTVector& vFeet)
 {
 	for (std::pair<LTVector, int>& place : move.aStopPlaces)
@@ -1915,6 +1943,7 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 	m_fMoveStepTime = Now();
 	if (move.eState == Mover::kWaitPath)
 	{
+		BrakeAtEdge(move, LTVector(0.0f, 0.0f, 0.0f), false);
 		if (move.nHazardRequest && !UpdateDamageVolumes(move, 1.0f)) return move.eState;
 		const Reply* pReply = GetReply(move.nRequest);
 		if (!pReply || !pReply->bDone) return move.eState;
@@ -2253,6 +2282,17 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 		return move.eState;
 	}
 
+	// The ground flag goes off and on over the seams of a floor: the brake goes on until the player stands.
+	if (move.fBrakeStart >= 0.0f)
+	{
+		move.fCheckDist = -1.0f;
+		if ((!bOnGround || fGroundSpeed > kBrakeSpeed) && fNow - move.fBrakeStart < kBrakeMax)
+		{
+			if (fGroundSpeed > 1.0f) HoldDirection(-vGroundVel);
+			return move.eState;
+		}
+		move.fBrakeStart = -1.0f;
+	}
 	LTVector vDir = w - vPos;
 	vDir.y = 0.0f;
 	// On a ladder, the view pitch sets the climb direction.
@@ -2306,6 +2346,11 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 		move.fCheckDist = -1.0f;
 		return move.eState;
 	}
+	if (!point.bJump && point.cKind != 'd' && point.cKind != 'l' && BrakeAtEdge(move, vAheadDir, true))
+	{
+		move.fBrakeStart = fNow;
+		return move.eState;
+	}
 	bool bEdgeOfJump = move.nNext + 1 < move.aPoints.size() && move.aPoints[move.nNext + 1].bJump && fDist < 48.0f;
 	// A straight walk has no plan of its drops: it steps down only as far as a jump climbs back, or down to its goal.
 	float fDropOk = LTMAX(move.eMode == Mover::kStraight ? m_fMaxClimb : 320.0f, fFeet - (bLast ? w.y : LTMIN(w.y, move.aPoints[move.nNext + 1].vPos.y)) + 32.0f);
@@ -2317,6 +2362,13 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 		if (bLast && !move.bFloorGoal && fDist <= move.fRadius * 1.6f && bHeightOk)
 		{
 			move.eState = Mover::kArrived;
+			return move.eState;
+		}
+		// A plan takes one long frame, and in that frame the speed carries the player over the edge: stop before the plan.
+		if (fGroundSpeed > kBrakeSpeed)
+		{
+			HoldDirection(-vGroundVel);
+			move.fBrakeStart = fNow;
 			return move.eState;
 		}
 		if (AvoidLink(move, Format("a drop ahead at (%.0f %.0f %.0f)", vPos.x, fFeet, vPos.z))) return move.eState;

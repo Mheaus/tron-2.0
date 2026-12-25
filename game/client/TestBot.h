@@ -66,6 +66,7 @@ class CTestBot
 			bool		bJumpDone;	// the jump to the current point is done
 			float		fJumpTime;
 			bool		bRunUp;		// backing up before a jump
+			float		fBrakeStart = -1.0f;	// the start of a brake before an edge, or -1
 			int			nJumps;		// the jumps to the current point
 			bool		bLegReplanned;	// the grid planned the current leg again after a stop
 			bool		bLastBlocked;	// the dry run of the last walk of the plan stops before the goal
@@ -1316,6 +1317,7 @@ class CTestBot
 		// and the learned facts. False after too many replans for the goal: the walk then fails.
 		bool	Replan(Mover& move, const std::string& sWhy);
 		// The AI volume links of jumps that failed twice in this world: each AI path request excludes them.
+		bool	BrakeAtEdge(const Mover& move, const LTVector& vAheadDir, bool bWayPlanned);
 		static int	CountStopHere(Mover& move, const LTVector& vFeet);
 		void	AddFailedLink(const std::string& sLink);
 		// Senses the cells around the player for the perception map, in each frame, and logs its state now and then.
