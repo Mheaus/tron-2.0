@@ -2424,7 +2424,8 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 	LTVector vVel = g_pPlayerMgr->GetMoveMgr()->GetVelocity();
 	vVel.y = 0.0f;
 	bool bStopAtEdge = bShortJump && bOnGround && fDist <= vToLanding.Mag() + 8.0f && vVel.Mag() > 40.0f;
-	if (bShortJump && !bOnGround) bAirBrake = fDist < 40.0f && !bPastLanding;
+	// On a very short jump, a brake from the start keeps the player at the take-off.
+	if (bShortJump && !bOnGround) bAirBrake = fDist < LTMIN(40.0f, vToLanding.Mag() * 0.5f) && !bPastLanding;
 	// The speed across the way of a jump carries the player past the landing point: stop first.
 	if (point.bJump && bOnGround && !move.bRunUp && !move.bJumpDone && fDist <= vToLanding.Mag() + 8.0f && vToLanding.Mag() > 1.0f)
 	{
