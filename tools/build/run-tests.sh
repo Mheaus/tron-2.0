@@ -35,6 +35,7 @@ dynres() {
 run testRandGen "$build/OUT/testRandGen"
 run testRegMgr "$build/OUT/testRegMgr"
 run testDynRes dynres
+run testServerQuery "$build/OUT/testServerQuery"
 
 if [ "$failed" -gt 0 ]; then
   echo "run-tests: $failed test(s) failed"
