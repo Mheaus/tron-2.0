@@ -155,7 +155,8 @@ node platform/web/run/probe-host.mjs Safari 2600               # what a browser 
 | `m0102-perf` | `m01-02` frame rate |
 | `play-session` | `m01-01`: F1 subroutines screen, F5 quick save, F9 quick load with the "Yes" click |
 | `keys-layout` | the Configure screen with the key names of the layout (French AZERTY keydowns where the browser has no layout map) |
-| `profile-name`, `host-name` | text input: a new profile name; the host session name with an `é`; Join and Join LAN open with no server directory |
+| `profile-name` | text input: a new profile name |
+| `join-host` | the multiplayer menu: Join asks for the address of a relay (with an `é` typed on the way), a wrong address goes back to the menu, Host says that a browser cannot host |
 | `persist-ops` | quick save, quick load, quick save, then `lithtechPersistCheck()`: IndexedDB must match the Worker |
 | `persist-profile` | new browser profile, after `persist-ops`: profile rename (moves the save folder) and delete (removes it), each followed by the check |
 | `brightness` | the brightness slider of the Display screen turns the gamma pass on and off |
@@ -238,6 +239,11 @@ and the relay logs a refused page (`This origin cannot use the relay`).
   the idle time.
 - If the relay or the host stops, the game goes back to the multiplayer menu: at once for the relay, after about 5 s for
   a host whose computer refuses the packets, after the idle time if the host computer does not answer at all.
+- During a join, the game picture stands still until the host answers, for 10 s at most, as in the native versions. The
+  page itself goes on.
+- The menu asks for no password, so the browser cannot join a game with a password from there.
+- A closed tab sends no goodbye: the host keeps the player for about 2 minutes, as after a crash of a native client.
+- The web release archive does not hold the relay: take it from the repository.
 - An `https` page can use a relay on `127.0.0.1`. For another address, the browser wants `wss`: the relay has no TLS, so
   it needs a TLS proxy in front.
 - **Think before you listen on a public address.** The Origin check stops other web pages, but a program can send any
