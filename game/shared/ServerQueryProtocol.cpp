@@ -443,6 +443,32 @@ bool IsLanAddress(const uint8_t a[4])
 	return a[0] == 127 || a[0] == 10 || (a[0] == 172 && a[1] >= 16 && a[1] <= 31) || (a[0] == 192 && a[1] == 168) || (a[0] == 169 && a[1] == 254);
 }
 
+bool ReplyLimiter::Take(const uint8_t a[4], double fNow)
+{
+	if (m_fWindowStart < 0.0 || fNow - m_fWindowStart >= 1.0)
+	{
+		m_fWindowStart = fNow;
+		m_nReplies = 0;
+		m_aAddresses.clear();
+	}
+	if (m_nReplies >= kMaxPerSecond)
+		return false;
+	const uint32_t nAddress = (uint32_t)a[0] << 24 | (uint32_t)a[1] << 16 | (uint32_t)a[2] << 8 | a[3];
+	for (std::pair<uint32_t, int>& entry : m_aAddresses)
+	{
+		if (entry.first != nAddress)
+			continue;
+		if (entry.second >= kMaxPerAddressPerSecond)
+			return false;
+		entry.second++;
+		m_nReplies++;
+		return true;
+	}
+	m_aAddresses.push_back(std::make_pair(nAddress, 1));
+	m_nReplies++;
+	return true;
+}
+
 const char* GetGameTypeName(uint8_t nRetailType)
 {
 	return nRetailType < sizeof(kGameTypeNames) / sizeof(kGameTypeNames[0]) ? kGameTypeNames[nRetailType] : "";
