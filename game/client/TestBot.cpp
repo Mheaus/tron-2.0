@@ -62,6 +62,8 @@ namespace
 	const float kBrakeSameWay		= 0.9f;		// the cosine of the angle between the speed and the way
 	const float kBrakeDrop			= 320.0f;	// the longest drop of a planned walk
 	const float kBrakeTime			= 0.15f;		// the seconds that the speed carries the player on
+	const float kStraightPoseFar	= 300.0f;	// a pose farther than this gets no straight walk at first
+	const size_t kPosesNoStraight	= 2;		// the poses that a use tries only with a planned path
 	const float kTakeOffNear		= 32.0f;	// a stop this near the take-off of a jump up is at the take-off
 	const float kStopPlace			= 32.0f;	// two stops this near each other are at one place
 	const int	kStopPlans			= 2;		// the stops at one place that plan again: the next ones try the actions
@@ -9353,6 +9355,8 @@ void CTestBot::UpdatePoseWalk(Command& cmd)
 		// campaign-chain12 F8 m07-02: the planner stopped the walk to Health05 at a gap longer than the jump, and the
 		// straight walk went into the gap. With "reachable" (refill), a pose with no path fails: the next pose or item.
 		for (size_t i = 0; i < cmd.aArgs.size(); ++i) cmd.move.bNoStraight = cmd.move.bNoStraight || Lower(cmd.aArgs[i]) == "reachable";
+		// m09-03 IONodeM09-03A: no path to the first pose, a straight line over a void, a fall of 2224. The next pose had a path.
+		if (fFlat > kStraightPoseFar && cmd.aTriedPoses.size() < kPosesNoStraight) cmd.move.bNoStraight = true;
 		cmd.fPoseBest = fFlat;
 		cmd.fPoseBestTime = fNow;
 		return;
