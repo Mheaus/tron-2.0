@@ -1513,8 +1513,8 @@ namespace
 	}
 }
 
-// Retail 0x1005b340. Retail keeps the ready queue: after a game that stops early, its old pairs play first
-// in the next game. The port empties it.
+// Retail 0x1005b340. Retail does not empty the ready queue. This has no effect: a tournament ends only after its
+// last pair, and that pair leaves the queue before it plays.
 void CDiscArenaRules::BracketReset()
 {
 	m_lstBracket.clear();
