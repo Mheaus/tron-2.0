@@ -541,6 +541,15 @@ void CTronInterfaceMgr::OnSubroutineObtained(PendingSubroutine &sub)
 	char* pState = &sub.sState[0];
 	char* pCondition = &sub.sCondition[0];
 
+	// Retail 0x100a8256: Derez and Team Derez ask nothing. Each subroutine is gold, and it replaces the owned copy.
+	if (IsDerezGame())
+	{
+		char szGold[] = "gold";
+		char szNormal[] = "normal";
+		m_SubroutineMgr.GivePlayerSubroutine(pName, szGold, szNormal);
+		return;
+	}
+
 	const PlayerSubroutine* pOwned = LTNULL;
 	for (const PlayerSubroutine* pSub : m_SubroutineMgr.GetPlayerSubroutines())
 	{
