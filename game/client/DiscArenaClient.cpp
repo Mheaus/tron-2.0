@@ -13,6 +13,7 @@
 #include "ClientUtilities.h"
 #include "HUDMgr.h"
 #include "MsgIDs.h"
+#include "TronClientTeams.h"
 #include <algorithm>
 
 namespace
@@ -84,28 +85,9 @@ int CDiscArenaClient::GetLocalTeam() const
 	return GetTeamOfClient(nClientId);
 }
 
-// Retail 0x100f1410 gives the team name. The port names a team by its players.
 std::string CDiscArenaClient::GetTeamName(int nTeam) const
 {
-	std::string sName;
-	for (std::map<uint32, int>::const_iterator it = m_mapTeams.begin(); it != m_mapTeams.end(); ++it)
-	{
-		if (it->second != nTeam)
-			continue;
-		const char* szPlayer = g_pInterfaceMgr->GetClientInfoMgr()->GetPlayerName(it->first);
-		if (!szPlayer || !szPlayer[0])
-			continue;
-		if (!sName.empty())
-			sName += " & ";
-		sName += szPlayer;
-	}
-	if (sName.empty())
-	{
-		char szTeam[32];
-		LTSNPrintF(szTeam, sizeof(szTeam), "%d", nTeam + 1);
-		sName = szTeam;
-	}
-	return sName;
+	return CTronClientTeams::Instance().GetTeamName(nTeam, m_nMaxTeamSize, m_mapTeams);
 }
 
 bool CDiscArenaClient::IsLocalTeamIn(const MatchInfo& match) const

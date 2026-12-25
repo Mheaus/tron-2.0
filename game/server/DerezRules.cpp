@@ -660,11 +660,29 @@ void CDerezRules::SendCountdown(uint16 nSeconds) const
 	g_pLTServer->SendToClient(cMsg.Read(), LTNULL, MESSAGE_GUARANTEED);
 }
 
+// Retail sends sub 0x38 and the player record (message 122) at the same events.
 void CDerezRules::SendFrozen(HCLIENT hClient) const
 {
+	SendPlayerUpdate(g_pLTServer->GetClientID(hClient), LTNULL);
 	CAutoMessage cMsg;
 	WriteHeader(cMsg, kSubFrozen);
 	cMsg.Writebool(IsFrozen(g_pLTServer->GetClientID(hClient)));
+	g_pLTServer->SendToClient(cMsg.Read(), hClient, MESSAGE_GUARANTEED);
+}
+
+// Retail 0x10132b30. No Derez rule of retail adds game wins.
+void CDerezRules::SendPlayerUpdate(uint32 nClientId, HCLIENT hClient) const
+{
+	CPlayerObj* pPlayer = PlayerOf(nClientId);
+	if (!pPlayer)
+		return;
+	TronPlayerRecord player;
+	player.nClientId = nClientId;
+	player.nGameWins = 0;
+	player.nDerezzes = (int16)pPlayer->GetPlayerScore()->GetFrags();
+	player.nState = IsFrozen(nClientId) ? TronPlayerRecord::kOut : TronPlayerRecord::kInPlay;
+	CAutoMessage cMsg;
+	player.WriteUpdate(cMsg);
 	g_pLTServer->SendToClient(cMsg.Read(), hClient, MESSAGE_GUARANTEED);
 }
 

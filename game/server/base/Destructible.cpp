@@ -19,6 +19,7 @@
 #include "ServerUtilities.h"
 #include "Character.h"
 #include "PlayerObj.h"
+#include "DiscArenaRules.h"
 #include "GameServerShell.h"
 #include "ObjectMsgs.h"
 #include "iltphysics.h"
@@ -781,8 +782,8 @@ void CDestructible::AddProgressiveDamage(DamageStruct & damage)
 			cMsg.Writebool(false);
 			cMsg.Writeuint32(nTargetID);
 			cMsg.Writeuint32(nPlayerID);
-			g_pLTServer->SendToClient(cMsg.Read(), LTNULL, MESSAGE_GUARANTEED);
 			cMsg.Writeuint8((uint8)DT_UNSPECIFIED);
+			g_pLTServer->SendToClient(cMsg.Read(), LTNULL, MESSAGE_GUARANTEED);
 		}
 
 		if( g_pGameServerShell )
@@ -1441,7 +1442,12 @@ void CDestructible::ProcessPlayerDeath(HOBJECT hDamager)
 
 	// If another player killed us, give them the score.
     CPlayerObj* pPlayerKiller = dynamic_cast< CPlayerObj* >( g_pLTServer->HandleToObject( hDamager ));
-	if( pPlayerKiller )
+	if( CDiscArenaRules::Instance( ))
+	{
+		// The Disc Arena rules count the derezzes (CDiscArenaRules::ScoreKill).
+		bKillerIdentified = true;
+	}
+	else if( pPlayerKiller )
 	{
 		bKillerIdentified = true;
 
@@ -1523,13 +1529,13 @@ void CDestructible::ProcessPlayerDeath(HOBJECT hDamager)
 			cMsg.Writebool( true );
 			cMsg.Writeuint32(nVictimID);
 			cMsg.Writeuint32(nKillerID);
+			cMsg.Writeuint8((uint8)m_eDeathType);
 			g_pLTServer->SendToClient(cMsg.Read(), LTNULL, MESSAGE_GUARANTEED);
 		}
 	}
 }
 
 
-			cMsg.Writeuint8((uint8)m_eDeathType);
 // ----------------------------------------------------------------------- //
 //
 //	ROUTINE:	CDestructible::ProcessGear

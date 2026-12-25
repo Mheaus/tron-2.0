@@ -75,4 +75,41 @@ struct TronTeamRecord
 	}
 };
 
+// The player record of message 122, bit 1. Retail server OBJECT.LTO 0x10132c53 and 0x10132a50 (player stats +0x14..+0x18),
+// client CSHELL 0x100bea6f and 0x100f1190. In game type 7 retail sends the light cycle counts in place of these fields.
+struct TronPlayerRecord
+{
+	// The states of a player (player stats +0x18).
+	enum State
+	{
+		kInPlay = 0,
+		kWaitMatch = 1,
+		kOut = 2,		// On no team, out of the tournament, or no game runs.
+		kInMatch = 3,	// In a match, but dead or before the point starts.
+	};
+
+	uint32	nClientId;
+	int16	nGameWins;
+	int16	nDerezzes;
+	uint8	nState;
+
+	void WriteUpdate(ILTMessage_Write* pMsg) const
+	{
+		pMsg->Writeuint8(MID_TEAM_UPDATE);
+		pMsg->Writebool(true);
+		pMsg->Writeuint32(nClientId);
+		pMsg->Writeint16(nGameWins);
+		pMsg->Writeint16(nDerezzes);
+		pMsg->Writeuint8(nState);
+	}
+
+	void Read(ILTMessage_Read* pMsg)
+	{
+		nClientId = pMsg->Readuint32();
+		nGameWins = pMsg->Readint16();
+		nDerezzes = pMsg->Readint16();
+		nState = pMsg->Readuint8();
+	}
+};
+
 #endif // __TRON_TEAM_RECORD_H__

@@ -34,6 +34,8 @@ public:
 	uint8	GetTeamB() const { return m_nTeamB; }
 	int		GetTeamOfClient(uint32 nClientId) const;
 	std::string	GetTeamName(int nTeam) const;
+	// Retail 0x100f1410: a team of a game with teams of one player has the name of its player.
+	std::string	GetTeamName(int nTeam, int nMaxTeamSize, const std::map<uint32, int>& mapTeams) const;
 	// The team names of the host (0x50 strings, client team manager +0x338 and +0x344). Empty for other teams.
 	const std::string&	GetHostTeamName(int nTeam) const;
 	int		GetRoundsWon(int nTeam) const { return (nTeam >= 0 && nTeam < TronTeamRecord::kNumTeams) ? m_aRoundsWon[nTeam] : 0; }

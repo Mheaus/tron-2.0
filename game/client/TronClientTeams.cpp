@@ -79,15 +79,23 @@ void CTronClientTeams::Clear()
 	m_nRevision++;
 }
 
-// Retail 0x100be8e0: one bit, 0 for a team update (0x100f12b0). Bit 1 is a player stats update.
+// Retail 0x100bea53: one bit, 0 for a team update (0x100f12b0), 1 for a player update. The derezzes of the player also
+// come with MID_PLAYER_SCORE, where the client reads them.
 void CTronClientTeams::OnTeamUpdate(ILTMessage_Read* pMsg)
 {
 	if (pMsg->Readbool())
 	{
-		static bool s_bLogged = false;
-		if (!s_bLogged)
-			g_pLTClient->CPrint("ClientTeams: message 122 with a player stats update. The port does not read it.");
-		s_bLogged = true;
+		TronPlayerRecord player;
+		player.Read(pMsg);
+		CLIENT_INFO* pInfo = g_pInterfaceMgr->GetClientInfoMgr()->GetClientByID(player.nClientId);
+		if (!pInfo)
+		{
+			g_pLTClient->CPrint("ClientTeams: message 122 for player %u, who is not in the client list.", player.nClientId);
+			return;
+		}
+		pInfo->nGameWins = player.nGameWins;
+		pInfo->nGameState = player.nState;
+		m_nRevision++;
 		return;
 	}
 	const uint8 nId = (uint8)pMsg->PeekBits(8);
@@ -122,6 +130,23 @@ std::string CTronClientTeams::GetTeamName(int nTeam) const
 		LTSNPrintF(szName, sizeof(szName), "%d", nTeam);
 	}
 	return szName;
+}
+
+std::string CTronClientTeams::GetTeamName(int nTeam, int nMaxTeamSize, const std::map<uint32, int>& mapTeams) const
+{
+	if (nMaxTeamSize > 1)
+		return GetTeamName(nTeam);
+	for (std::map<uint32, int>::const_iterator it = mapTeams.begin(); it != mapTeams.end(); ++it)
+	{
+		if (it->second != nTeam)
+			continue;
+		if (const char* szPlayer = g_pInterfaceMgr->GetClientInfoMgr()->GetPlayerName(it->first))
+			return szPlayer;
+	}
+	// Retail has an empty name for a team without players. The port shows the number, so that the row stays visible.
+	char szTeam[16];
+	LTSNPrintF(szTeam, sizeof(szTeam), "%d", nTeam + 1);
+	return szTeam;
 }
 
 // Retail Derez handler 0x10010280.

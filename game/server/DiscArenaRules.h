@@ -146,7 +146,6 @@ class CDiscArenaRules
 			int		nTeam;
 			int		eState;
 			int16	nGameWins;
-			int16	nPoints;
 			int		nPingStrikes;
 		};
 
@@ -155,6 +154,8 @@ class CDiscArenaRules
 		uint32		GetClientId(CPlayerObj* pPlayer) const;
 		PlayerInfo&	GetInfo(uint32 nClientId);
 		void		SetPlayerState(uint32 nClientId, int eState);
+		void		SetDerezzes(uint32 nClientId, int nDerezzes);
+		void		ScoreKill(CPlayerObj* pVictim);
 		int			GetNumTeams() const { return m_nNumTeams; }
 		Team&		GetTeam(int nTeam) { return m_aTeams[nTeam]; }
 		int			CountTeamsWithPlayers() const;
@@ -231,6 +232,7 @@ class CDiscArenaRules
 		void		SendSettings(HCLIENT hClient) const;
 		void		SendTeamTable(HCLIENT hClient) const;
 		void		SendTeamUpdate(int nTeam, HCLIENT hClient) const;
+		void		SendPlayerUpdate(uint32 nClientId, HCLIENT hClient) const;
 		void		SendMatchInfo(const Match& match, bool bQuiet, bool bClearList, HCLIENT hClient) const;
 		void		SendCountdown(uint16 nSeconds) const;
 		void		SendGameInfo() const;

@@ -77,6 +77,7 @@ private:
 	void	SendGameStart(HCLIENT hClient) const;
 	void	SendCountdown(uint16 nSeconds) const;
 	void	SendFrozen(HCLIENT hClient) const;
+	void	SendPlayerUpdate(uint32 nClientId, HCLIENT hClient) const;
 	void	SendPingRefusal(HCLIENT hClient, uint16 nPing) const;
 	void	SendNextLevel(HCLIENT hClient) const;
 	void	SendResults() const;

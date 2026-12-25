@@ -11,6 +11,8 @@
 #include "TronClientTeams.h"
 #include "LightCycleGame.h"
 #include "LightCycleMPShared.h"
+#include "LightCycleShared.h"
+#include "MsgIDs.h"
 #include "GameClientShell.h"
 #include "InterfaceMgr.h"
 #include "ClientUtilities.h"
@@ -67,7 +69,6 @@ int CLightCycleMPClient::GetTeamOfClient(uint32 nClientId) const
 	return it == m_mapTeams.end() ? kNoTeam : it->second;
 }
 
-// Retail 0x100f1410 gives the team name. As in Disc Arena, the port names a team by its players.
 std::string CLightCycleMPClient::GetTeamName(int nTeam) const
 {
 	return CTronClientTeams::Instance().GetTeamName(nTeam, m_nMaxTeamSize, m_mapTeams);
@@ -205,8 +206,8 @@ void CLightCycleMPClient::OnMessage(ILTMessage_Read* pMsg)
 			m_nNumTeams = pMsg->Readuint8();
 			m_nMaxTeamSize = pMsg->Readuint8();
 			m_nTeamRevision++;
-			break;
 			SendCycleColor();
+			break;
 
 		case kLCMP_TeamChange:
 		{

@@ -192,7 +192,6 @@ CDiscArenaRules::PlayerInfo& CDiscArenaRules::GetInfo(uint32 nClientId)
 		info.nTeam = kNoTeam;
 		info.eState = kPlayerOut;
 		info.nGameWins = 0;
-		info.nPoints = 0;
 		info.nPingStrikes = 0;
 		it = m_mapPlayers.insert(std::make_pair(nClientId, info)).first;
 	}
@@ -201,7 +200,35 @@ CDiscArenaRules::PlayerInfo& CDiscArenaRules::GetInfo(uint32 nClientId)
 
 void CDiscArenaRules::SetPlayerState(uint32 nClientId, int eState)
 {
-	GetInfo(nClientId).eState = eState;
+	PlayerInfo& info = GetInfo(nClientId);
+	if (info.eState == eState)
+		return;
+	info.eState = eState;
+	SendPlayerUpdate(nClientId, LTNULL);
+}
+
+void CDiscArenaRules::SetDerezzes(uint32 nClientId, int nDerezzes)
+{
+	CPlayerObj* pPlayer = GetPlayer(nClientId);
+	if (!pPlayer)
+		return;
+	CPlayerScore* pScore = pPlayer->GetPlayerScore();
+	pScore->SetValues(pScore->GetScore(), nDerezzes, pScore->GetTags());
+	pScore->UpdateClients();
+	SendPlayerUpdate(nClientId, LTNULL);
+}
+
+// Retail 0x100df091..0x100df140: +1 for the killer, or -1 if the victim is a team mate, and only if both players are in
+// play. A suicide and a death without a killer change nothing.
+void CDiscArenaRules::ScoreKill(CPlayerObj* pVictim)
+{
+	CPlayerObj* pKiller = dynamic_cast<CPlayerObj*>(g_pLTServer->HandleToObject(pVictim->GetDestructible()->GetLastDamager()));
+	if (!pKiller || pKiller == pVictim)
+		return;
+	const uint32 nKiller = GetClientId(pKiller);
+	if (GetPlayerState(nKiller) != kPlayerInPlay || GetPlayerState(GetClientId(pVictim)) != kPlayerInPlay)
+		return;
+	SetDerezzes(nKiller, pKiller->GetPlayerScore()->GetFrags() + (AreTeamMates(pKiller, pVictim) ? -1 : 1));
 }
 
 bool CDiscArenaRules::AreTeamMates(CPlayerObj* pA, CPlayerObj* pB) const
@@ -292,8 +319,8 @@ void CDiscArenaRules::ChangeTeam(uint32 nClientId, int nTeam)
 		nTeam = kSpectatorTeam;
 	m_aTeams[nTeam].lstClients.push_back(nClientId);
 	info.nTeam = nTeam;
-	info.nPoints = 0;
 	info.eState = (m_eGameType == eGameTypeDiscArena && m_bGameRunning && nTeam != kSpectatorTeam) ? kPlayerWaiting : kPlayerOut;
+	SetDerezzes(nClientId, 0);
 
 	// Only Disc Arena lets a new team join a running game: it goes to the end of the queue.
 	if (m_bGameRunning && m_eGameType == eGameTypeDiscArena && nTeam != kSpectatorTeam && m_aTeams[nTeam].lstClients.size() == 1)
@@ -912,6 +939,12 @@ void CDiscArenaRules::OnPlayerAdded(CPlayerObj* pPlayer)
 	HCLIENT hClient = pPlayer->GetClient();
 	SendSettings(hClient);
 	SendTeamTable(hClient);
+	SendPlayerUpdate(nClientId, LTNULL);
+	for (std::map<uint32, PlayerInfo>::const_iterator it = m_mapPlayers.begin(); it != m_mapPlayers.end(); ++it)
+	{
+		if (it->first != nClientId)
+			SendPlayerUpdate(it->first, hClient);
+	}
 	for (std::list<Match*>::iterator it = m_lstMatches.begin(); it != m_lstMatches.end(); ++it)
 		SendMatchInfo(**it, true, it == m_lstMatches.begin(), hClient);
 	if (m_bMapChangePending)
@@ -921,6 +954,7 @@ void CDiscArenaRules::OnPlayerAdded(CPlayerObj* pPlayer)
 // Retail 0x10049590 (shell slot 27).
 void CDiscArenaRules::OnPlayerDeath(CPlayerObj* pPlayer)
 {
+	ScoreKill(pPlayer);
 	std::list<Match*> lstMatches = m_lstMatches;
 	for (std::list<Match*>::iterator it = lstMatches.begin(); it != lstMatches.end(); ++it)
 		OnMatchPlayerDeath(**it, pPlayer);
@@ -1005,8 +1039,8 @@ void CDiscArenaRules::ResetForNewGame()
 		{
 			PlayerInfo& info = GetInfo(team.lstClients[i]);
 			info.nPingStrikes = 0;
-			info.nPoints = 0;
 			info.eState = kPlayerWaiting;
+			SetDerezzes(team.lstClients[i], 0);
 		}
 	}
 	for (int t = 0; t < m_nNumTeams; t++)
@@ -1722,6 +1756,23 @@ void CDiscArenaRules::SendTeamUpdate(int nTeam, HCLIENT hClient) const
 		SendToAll(cMsg.Read());
 }
 
+// Retail 0x10132b30: message 122 with the player record.
+void CDiscArenaRules::SendPlayerUpdate(uint32 nClientId, HCLIENT hClient) const
+{
+	std::map<uint32, PlayerInfo>::const_iterator it = m_mapPlayers.find(nClientId);
+	CPlayerObj* pPlayer = GetPlayer(nClientId);
+	if (it == m_mapPlayers.end() || !pPlayer)
+		return;
+	TronPlayerRecord player;
+	player.nClientId = nClientId;
+	player.nGameWins = it->second.nGameWins;
+	player.nDerezzes = (int16)pPlayer->GetPlayerScore()->GetFrags();
+	player.nState = (uint8)it->second.eState;
+	CAutoMessage cMsg;
+	player.WriteUpdate(cMsg);
+	g_pLTServer->SendToClient(cMsg.Read(), hClient, MESSAGE_GUARANTEED);
+}
+
 // Retail 0x1004b980.
 void CDiscArenaRules::SendMatchInfo(const Match& match, bool bQuiet, bool bClearList, HCLIENT hClient) const
 {
@@ -1791,7 +1842,10 @@ void CDiscArenaRules::SendResults()
 		{
 			PlayerInfo& info = GetInfo(lstClients[i]);
 			if (info.eState != kPlayerOut)
+			{
 				info.nGameWins++;
+				SendPlayerUpdate(lstClients[i], LTNULL);
+			}
 		}
 		g_pLTServer->CPrint("DiscArena: team %d wins the game with %d match wins.", lstWinners[w], (int)m_aTeams[lstWinners[w]].nWins);
 	}
