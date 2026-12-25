@@ -67,6 +67,13 @@ namespace
 		return IsLightCycles() ? CLightCycleMPClient::Instance().GetTeamOfClient(nClientId) : CDiscArenaClient::Instance().GetTeamOfClient(nClientId);
 	}
 
+	std::string Number(int n)
+	{
+		char szText[16];
+		LTSNPrintF(szText, sizeof(szText), "%d", n);
+		return szText;
+	}
+
 	std::string TeamName(int nTeam)
 	{
 		return IsLightCycles() ? CLightCycleMPClient::Instance().GetTeamName(nTeam) : CDiscArenaClient::Instance().GetTeamName(nTeam);
@@ -152,6 +159,7 @@ LTBOOL CScreenTeamSelect::Build()
 	m_pTeamHeader->AddColumn(RetailText(kStrPing).c_str(), (uint16)g_pLayoutMgr->GetScreenCustomInt(eId, "PingColumn"), LTTRUE);
 	m_pTeamHeader->Enable(LTFALSE);
 	pos.y += nHeaderSize + 4;
+	m_TeamListPos = pos;
 	for (int i = 0; i < kMaxTeamRows; i++)
 	{
 		m_pTeamRows[i] = AddRow(CMD_FIRST_TEAM_ROW + i, kStrHelp, pos, nListSize, m_nTextColor);
@@ -186,46 +194,29 @@ void CScreenTeamSelect::SetHeaders()
 	m_pTeamHeader->SetString(3, RetailText(IsLightCycles() ? kStrRacesWon : kStrWins).c_str());
 }
 
-// Retail 0x1008bf00 fills one row for each team and one line for each spectator.
+// Retail 0x1008bf00: each team has one row for each place in the team, free or not. All its rows choose the team.
 void CScreenTeamSelect::Refresh()
 {
 	m_nRevision = TeamRevision();
-	const int nTeams = LTMIN((int)NumTeams(), (int)kMaxTeamRows);
+	const int nTeams = LTMIN((int)NumTeams(), (int)kSpectatorTeam);
 	if (!nTeams)
 		g_pLTClient->CPrint("TeamSelect: the server sent no team table.");
 
-	std::string aPlayers[kMaxTeamRows];
-	std::string aWins[kMaxTeamRows];
-	int aPing[kMaxTeamRows] = { 0 };
+	std::vector<CLIENT_INFO*> aMembers[kSpectatorTeam];
 	int nSpectators = 0;
 	uint32 nLocalId = 0;
 	g_pLTClient->GetLocalClientID(&nLocalId);
-	int nLocalTeam = kSpectatorTeam;
 	for (CLIENT_INFO* pInfo = g_pInterfaceMgr->GetClientInfoMgr()->GetFirstClient(); pInfo; pInfo = pInfo->pNext)
 	{
 		const int nTeam = TeamOfClient(pInfo->nID);
-		if (pInfo->nID == nLocalId)
-			nLocalTeam = nTeam;
-		char szPing[16];
-		LTSNPrintF(szPing, sizeof(szPing), "%d", (int)pInfo->nPing);
 		if (nTeam >= 0 && nTeam < nTeams)
 		{
-			if (!aPlayers[nTeam].empty())
-			{
-				aPlayers[nTeam] += ", ";
-				aWins[nTeam] += ", ";
-			}
-			aPlayers[nTeam] += pInfo->sName;
-			// Retail 0x1008c8e4: the game wins of the player, or in game type 7 the races won.
-			char szWins[16];
-			LTSNPrintF(szWins, sizeof(szWins), "%d", IsLightCycles() ? (int)pInfo->sScore.GetTags() : (int)pInfo->nGameWins);
-			aWins[nTeam] += szWins;
-			aPing[nTeam] = LTMAX(aPing[nTeam], (int)pInfo->nPing);
+			aMembers[nTeam].push_back(pInfo);
 		}
 		else if (nSpectators < kMaxSpectatorRows)
 		{
 			m_pSpectatorRows[nSpectators]->SetString(0, pInfo->sName.c_str());
-			m_pSpectatorRows[nSpectators]->SetString(1, szPing);
+			m_pSpectatorRows[nSpectators]->SetString(1, Number(pInfo->nPing).c_str());
 			m_pSpectatorRows[nSpectators]->SetColors(m_nPlayerTextColor, pInfo->nID == nLocalId ? m_nPlayerTextColor : m_nTextColor, m_nTextColor);
 			nSpectators++;
 		}
@@ -236,26 +227,42 @@ void CScreenTeamSelect::Refresh()
 		m_pSpectatorRows[i]->SetString(1, " ");
 	}
 
-	for (int i = 0; i < kMaxTeamRows; i++)
+	const int nListSize = g_pLayoutMgr->GetScreenCustomInt((eScreenID)m_nScreenID, "ListFontSize");
+	LTIntPt pos = m_TeamListPos;
+	int nRow = 0;
+	for (int t = 0; t < nTeams; t++)
 	{
-		CLTGUIColumnCtrl* pRow = m_pTeamRows[i];
-		m_nRowTeam[i] = i < nTeams ? i : -1;
-		pRow->Show(i < nTeams);
-		if (i >= nTeams)
-			continue;
-		char szPing[16];
-		LTSNPrintF(szPing, sizeof(szPing), "%d", aPing[i]);
-		pRow->SetString(0, TeamName(i).c_str());
-		// Retail 0x1008c6e4: Light Cycles show the points (+0x12), the other types the match wins (+0x0c).
-		const TronTeamRecord& team = CTronClientTeams::Instance().GetTeam(i);
-		char szScore[16];
-		LTSNPrintF(szScore, sizeof(szScore), "%d", IsLightCycles() ? team.nPoints : team.nScore);
-		pRow->SetString(1, szScore);
-		pRow->SetString(2, aPlayers[i].empty() ? "-" : aPlayers[i].c_str());
-		pRow->SetString(3, aWins[i].empty() ? "-" : aWins[i].c_str());
-		pRow->SetString(4, aPlayers[i].empty() ? "-" : szPing);
-		const uint32 nColor = (i == nLocalTeam) ? m_nPlayerTextColor : m_nTextColor;
-		pRow->SetColors(m_SelectedColor, nColor, nColor);
+		const TronTeamRecord& team = CTronClientTeams::Instance().GetTeam(t);
+		const int nPlaces = LTMAX(LTMAX((int)team.nMaxMembers, 1), (int)aMembers[t].size());
+		for (int i = 0; i < nPlaces && nRow < kMaxTeamRows; i++)
+		{
+			CLTGUIColumnCtrl* pRow = m_pTeamRows[nRow];
+			m_nRowTeam[nRow++] = t;
+			pRow->SetBasePos(pos);
+			pRow->ApplyPosition(g_pInterfaceResMgr->GetYRatio(), g_pInterfaceResMgr->Get4x3Offset());
+			pos.y += nListSize + 2;
+
+			// Retail 0x1008c6e4: Light Cycles show the points (+0x12), the other types the match wins (+0x0c).
+			pRow->SetString(0, i > 0 ? " " : (nPlaces > 1 ? TeamName(t).c_str() : "  -"));
+			pRow->SetString(1, i > 0 ? " " : Number(IsLightCycles() ? team.nPoints : team.nScore).c_str());
+			CLIENT_INFO* pInfo = i < (int)aMembers[t].size() ? aMembers[t][i] : LTNULL;
+			pRow->SetString(2, pInfo ? pInfo->sName.c_str() : "-");
+			// Retail 0x1008c8e4: the game wins of the player, or in game type 7 the races won.
+			const int nWins = !pInfo ? 0 : (IsLightCycles() ? (int)CTronClientTeams::Instance().GetCycleRecord(pInfo->nID).nRaceWins : (int)pInfo->nGameWins);
+			pRow->SetString(3, pInfo ? Number(nWins).c_str() : "-");
+			pRow->SetString(4, pInfo ? Number(pInfo->nPing).c_str() : "-");
+			const uint32 nColor = (pInfo && pInfo->nID == nLocalId) ? m_nPlayerTextColor : m_nTextColor;
+			pRow->SetColors(m_SelectedColor, nColor, nColor);
+			pRow->Show(LTTRUE);
+		}
+		// Retail 0x1008c470: a gap of one line before the next team.
+		if (nPlaces > 1)
+			pos.y += nListSize;
+	}
+	for (; nRow < kMaxTeamRows; nRow++)
+	{
+		m_pTeamRows[nRow]->Show(LTFALSE);
+		m_nRowTeam[nRow] = -1;
 	}
 }
 

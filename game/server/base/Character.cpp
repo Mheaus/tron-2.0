@@ -12,6 +12,7 @@
 
 #include "Stdafx.h"
 #include "Character.h"
+#include "TronPlayerColor.h"
 #include "iltserver.h"
 #include "ServerUtilities.h"
 #include <stdio.h>
@@ -4371,6 +4372,10 @@ void CCharacter::TransferWeapons(Body *pBody, bool bRemove )
 
 				g_pLTServer->SetModelAnimation(pObj->m_hObject, dwAni);
 			}
+			// Retail 0x1014f056..0x1014f194: the disc on the body keeps the colour of the player.
+			const WEAPON* pWeapon = g_pWeaponMgr->GetWeapon( nId );
+			if( const char* pszDiscSkin = TronPlayerDiscSkin( m_hObject, pWeapon ))
+				SetObjectFilenames( pObj->m_hObject, pWeapon->szHHModel, pszDiscSkin );
 			pBody->AddWeapon(pObj->m_hObject, (char *)apAttachmentPositions[cWeapons]->GetName() );
 
 			if( bRemove )

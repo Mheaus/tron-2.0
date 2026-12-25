@@ -132,7 +132,8 @@ LTBOOL CTronMissionButeMgr::Init(const char* szAttributeFile)
 }
 // Retail multiplayer worlds have a "<world>INFO.TXT" file with a [Level] tag. DefaultPrim<n> names the
 // default weapons and DefaultSub<n> the default subroutines (DM-01INFO.TXT: "disc", "yamp gold"). In the string
-// SystemMemory, the digit <n> is the place of DefaultSub<n>. NumRandomSubs is 0 in all the retail levels.
+// SystemMemory, the digit <n> is the place of DefaultSub<n>. Retail 0x1002dfc0 also reads AvailableSub<n>, RandomSub<n>
+// and NumRandomSubs. NumRandomSubs is 0 in all the retail levels.
 // The INFO.TXT files are in the rez files, so the engine opens them, as CGameButeMgr::Parse does.
 static bool ParseRezFile(CButeMgr& bute, const std::string& sFile)
 {
@@ -144,6 +145,26 @@ static bool ParseRezFile(CButeMgr& bute, const std::string& sFile)
 	pStream->Read(data.data(), nLen);
 	pStream->Release();
 	return !!bute.Parse(data.data(), nLen, 0, "");
+}
+
+static std::vector<DefaultSubroutine> ReadSubroutines(CButeMgr& bute, const char* szPrefix)
+{
+	std::vector<DefaultSubroutine> lstSubs;
+	for (int i = 0; ; i++)
+	{
+		char szKey[32];
+		LTSNPrintF(szKey, sizeof(szKey), "%s%d", szPrefix, i);
+		if (!bute.Exist("Level", szKey))
+			return lstSubs;
+		char szSub[64] = "";
+		bute.GetString("Level", szKey, "", szSub, sizeof(szSub));
+		const std::string sSub = szSub;
+		const size_t nSpace = sSub.find(' ');
+		DefaultSubroutine sub;
+		sub.sName = sSub.substr(0, nSpace);
+		sub.sVersion = nSpace == std::string::npos ? "alpha" : sSub.substr(nSpace + 1);
+		lstSubs.push_back(sub);
+	}
 }
 
 static void ReadLevelInfo(const std::string& sWorld, TRONMISSION& mission)
@@ -176,21 +197,10 @@ static void ReadLevelInfo(const std::string& sWorld, TRONMISSION& mission)
 	}
 
 	bute.GetString("Level", MMGR_MISSION_SYSTEM_MEMORY, "", mission.szSystemMemory, sizeof(mission.szSystemMemory));
-	for (int i = 0; ; i++)
-	{
-		char szKey[32];
-		LTSNPrintF(szKey, sizeof(szKey), "DefaultSub%d", i);
-		if (!bute.Exist("Level", szKey))
-			break;
-		char szSub[64] = "";
-		bute.GetString("Level", szKey, "", szSub, sizeof(szSub));
-		const std::string sSub = szSub;
-		const size_t nSpace = sSub.find(' ');
-		DefaultSubroutine sub;
-		sub.sName = sSub.substr(0, nSpace);
-		sub.sVersion = nSpace == std::string::npos ? "alpha" : sSub.substr(nSpace + 1);
-		mission.lstDefaultSubs.push_back(sub);
-	}
+	mission.lstDefaultSubs = ReadSubroutines(bute, "DefaultSub");
+	mission.lstAvailableSubs = ReadSubroutines(bute, "AvailableSub");
+	mission.lstRandomSubs = ReadSubroutines(bute, "RandomSub");
+	mission.nNumRandomSubs = bute.GetInt("Level", "NumRandomSubs", 0);
 }
 
 bool CTronMissionButeMgr::InitMultiplayer(const std::vector<std::string>& lstWorlds)

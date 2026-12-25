@@ -21,21 +21,10 @@
 
 namespace
 {
-	// A reply is larger than its query. The limit keeps a flood of queries from becoming a larger flood of replies.
-	const int kMaxRepliesPerSecond = 40;
-
-	bool TakeReplySlot()
+	bool TakeReplySlot(const uint8 aAddress[4])
 	{
-		typedef std::chrono::steady_clock Clock;
-		static Clock::time_point s_WindowStart;
-		static int s_nReplies = 0;
-		Clock::time_point now = Clock::now();
-		if (now - s_WindowStart >= std::chrono::seconds(1))
-		{
-			s_WindowStart = now;
-			s_nReplies = 0;
-		}
-		return s_nReplies++ < kMaxRepliesPerSecond;
+		static ServerQuery::ReplyLimiter s_Limiter;
+		return s_Limiter.Take(aAddress, std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count());
 	}
 
 	void LogRefusal(bool bNotLan, const uint8 aAddress[4])
@@ -127,8 +116,9 @@ namespace
 		case eGameTypeDeathmatch:
 		case eGameTypeTeamDeathmatch:
 			return pPlayer->GetPlayerScore()->GetFrags();
+		// Retail 0x1005e8ae sends the race wins (0x10055d56), not the points.
 		case eGameTypeMultiplayerLightcycles:
-			return pPlayer->GetPlayerScore()->GetScore();
+			return pPlayer->GetPlayerScore()->GetTags();
 		case eGameTypeDiscArena:
 		case eGameTypeDiscTournament:
 			return CDiscArenaRules::Instance() ? CDiscArenaRules::Instance()->GetGameWins(g_pLTServer->GetClientID(pPlayer->GetClient())) : 0;
@@ -201,7 +191,7 @@ bool ServerQueryHost::OnPacket(ILTMessage_Read* pMsg, const uint8 aAddress[4], u
 		LogRefusal(true, aAddress);
 		return true;
 	}
-	if (!TakeReplySlot())
+	if (!TakeReplySlot(aAddress))
 	{
 		LogRefusal(false, aAddress);
 		return true;

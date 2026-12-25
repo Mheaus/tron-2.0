@@ -84,6 +84,52 @@ namespace
 		"LockColumn", "DedicatedColumn", "NameColumn", "PingColumn", "PlayersColumn", "TypeColumn", "MapColumn"
 	};
 
+	// Retail CSHELL 0x101cce22 and 0x100693f9 draw the icons with 16 pixels at each resolution. The port scales them.
+	const float kArrowSize = 16.0f;
+	// The height of a row, so that the icons of two rows do not overlap.
+	const float kRowIconSize = 13.0f;
+
+	void DrawIcon(HTEXTURE hTexture, float x, float y, float fSize)
+	{
+		if (!hTexture)
+			return;
+		LT_POLYGT4 poly;
+		g_pDrawPrim->SetRGBA(&poly, argbWhite);
+		g_pDrawPrim->SetXYWH(&poly, x, y, fSize, fSize);
+		g_pDrawPrim->SetUVWH(&poly, 0.0f, 0.0f, 1.0f, 1.0f);
+
+		g_pDrawPrim->SetTransformType(DRAWPRIM_TRANSFORM_SCREEN);
+		g_pDrawPrim->SetZBufferMode(DRAWPRIM_NOZ);
+		g_pDrawPrim->SetClipMode(DRAWPRIM_NOCLIP);
+		g_pDrawPrim->SetFillMode(DRAWPRIM_FILL);
+		g_pDrawPrim->SetColorOp(DRAWPRIM_MODULATE);
+		g_pDrawPrim->SetAlphaTestMode(DRAWPRIM_NOALPHATEST);
+		g_pDrawPrim->SetAlphaBlendMode(DRAWPRIM_BLEND_MOD_SRCALPHA);
+		g_pDrawPrim->SetTexture(hTexture);
+		g_pDrawPrim->DrawPrim(&poly, 1);
+	}
+
+	class CServerRow : public CLTGUIColumnCtrl
+	{
+	public:
+		void SetIcon(int nIcon, const char* szTexture, int nX)
+		{
+			m_hIcon[nIcon] = g_pInterfaceResMgr->GetTexture(szTexture);
+			m_nIconX[nIcon] = nX;
+		}
+
+		void Render()
+		{
+			CLTGUIColumnCtrl::Render();
+			for (int i = 0; IsVisible() && i < 2; i++)
+				DrawIcon(m_hIcon[i], m_pos.x + m_nIconX[i] * m_fScale, (float)m_pos.y, kRowIconSize * m_fScale);
+		}
+
+	private:
+		HTEXTURE	m_hIcon[2] = { LTNULL, LTNULL };
+		int			m_nIconX[2] = { 0, 0 };
+	};
+
 	CScreenJoinServerList* GetServerListScreen()
 	{
 		return (CScreenJoinServerList*)g_pInterfaceMgr->GetScreenMgr()->GetScreenFromID(SCREEN_ID_JOIN_SERVER_LIST);
@@ -105,7 +151,9 @@ namespace
 CScreenJoinServerList::CScreenJoinServerList() : CBaseScreenJoin(kTabServerList)
 {
 	memset(m_nColumnX, 0, sizeof(m_nColumnX));
-	m_nSortColumn = kColName;
+	memset(m_pHeaders, 0, sizeof(m_pHeaders));
+	// Retail 0x10068245: the list has no order until the player clicks a header.
+	m_nSortColumn = kColLock;
 	m_bSortUp = true;
 	m_nPingFilter = 0;
 	m_nPlayerFilter = 0;
@@ -142,6 +190,7 @@ LTBOOL CScreenJoinServerList::Build()
 		CLTGUITextCtrl* pHeader = AddTextItem(RetailText(header.nStr).c_str(), header.nCommand, header.nHelp,
 			LTIntPt(tablePos.x + m_nColumnX[header.nColumn], tablePos.y));
 		pHeader->SetFont(LTNULL, kHeaderFontSize);
+		m_pHeaders[header.nColumn] = pHeader;
 		UseRetailHelp(header.nHelp);
 	}
 
@@ -199,11 +248,20 @@ LTBOOL CScreenJoinServerList::Build()
 	m_pPort->AddColumn(szPort, 50);
 	UseRetailHelp(kStrHelpPort);
 
-	static bool s_bLogged = false;
-	if (!s_bLogged)
-		g_pLTClient->CPrint("JoinServerList: the lock and dedicated icons and the sort arrows are not drawn.");
-	s_bLogged = true;
 	return LTTRUE;
+}
+
+// Retail CSHELL 0x100692d5..0x10069426: the arrow of the sort order is 16 units left of the header.
+LTBOOL CScreenJoinServerList::Render(HSURFACE hDestSurf)
+{
+	const LTBOOL bResult = CBaseScreenJoin::Render(hDestSurf);
+	if (CLTGUITextCtrl* pHeader = m_pHeaders[m_nSortColumn])
+	{
+		const float fSize = kArrowSize * g_pInterfaceResMgr->GetYRatio();
+		const LTIntPt pos = pHeader->GetPos();
+		DrawIcon(g_pInterfaceResMgr->GetTexture(m_bSortUp ? "interface\\icons\\sort_up.dtx" : "interface\\icons\\sort_down.dtx"), pos.x - fSize, (float)pos.y, fSize);
+	}
+	return bResult;
 }
 
 void CScreenJoinServerList::SetStatus(int nStr)
@@ -288,8 +346,18 @@ void CScreenJoinServerList::FillList()
 	for (size_t r = 0; r < m_RowServers.size(); r++)
 	{
 		const JoinServer& server = s_Servers[m_RowServers[r]];
-		CLTGUIColumnCtrl* pRow = CreateColumnCtrl(CMD_SL_SELECT_SERVER, LTNULL);
-		pRow->SetFont(LTNULL, kHeaderFontSize);
+		CServerRow* pRow = debug_new(CServerRow);
+		if (!pRow->Create(CMD_SL_SELECT_SERVER, LTNULL, g_pInterfaceResMgr->GetFont(g_pLayoutMgr->GetScreenFontFace((eScreenID)m_nScreenID)), kHeaderFontSize, this))
+		{
+			debug_delete(pRow);
+			return;
+		}
+		pRow->ApplyPosition(g_pInterfaceResMgr->GetYRatio(), g_pInterfaceResMgr->Get4x3Offset());
+		pRow->SetColors(m_SelectedColor, m_NonSelectedColor, m_DisabledColor);
+		if (server.bPassword)
+			pRow->SetIcon(0, "interface\\icons\\locked_server.dtx", m_nColumnX[kColLock]);
+		if (server.bDedicated)
+			pRow->SetIcon(1, "interface\\icons\\dedicated_server.dtx", m_nColumnX[kColDedicated]);
 		char szPing[16], szPlayers[32];
 		snprintf(szPing, sizeof(szPing), "%u", server.nPing);
 		snprintf(szPlayers, sizeof(szPlayers), "%u/%u", server.nPlayers, server.nMaxPlayers);

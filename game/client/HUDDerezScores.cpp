@@ -107,10 +107,10 @@ namespace
 
 	const int kPadding = 8;
 
-	uint32 LayoutColor(const char* sColor, const char* sAlpha)
+	uint32 LayoutColor(const char* sColor, const char* sAlpha, const char* szTag = kLayoutTag)
 	{
-		LTVector vColor = g_pLayoutMgr->GetVector(kLayoutTag, sColor);
-		float fAlpha = sAlpha ? g_pLayoutMgr->GetFloat(kLayoutTag, sAlpha) : 1.0f;
+		LTVector vColor = g_pLayoutMgr->GetVector(szTag, sColor);
+		float fAlpha = sAlpha ? g_pLayoutMgr->GetFloat(szTag, sAlpha) : 1.0f;
 		return SET_ARGB((uint8)(fAlpha * 255.0f), (uint8)vColor.x, (uint8)vColor.y, (uint8)vColor.z);
 	}
 
@@ -124,7 +124,7 @@ namespace
 		std::stable_sort(aClients.begin(), aClients.end(), [bLightCycles](CLIENT_INFO* a, CLIENT_INFO* b)
 		{
 			if (bLightCycles)
-				return a->sScore.GetScore() > b->sScore.GetScore();
+				return CTronClientTeams::Instance().GetCycleRecord(a->nID).nScore > CTronClientTeams::Instance().GetCycleRecord(b->nID).nScore;
 			return a->sScore.GetFrags() > b->sScore.GetFrags();
 		});
 		return aClients;
@@ -229,7 +229,10 @@ void CHUDDerezScores::BuildColumns(Mode eMode)
 	m_nWidth = 0;
 	m_DerezHeader.RemoveAllColumns();
 	for (int i = 0; i < kMaxRows; i++)
+	{
 		m_Rows[i].RemoveAllColumns();
+		m_Rows[i].SetColors(m_nRowTextColor, m_nRowTextColor, m_nRowTextColor);
+	}
 	for (int c = 0; c < m_nNumColumns; c++)
 	{
 		char szKey[32];
@@ -362,16 +365,15 @@ void CHUDDerezScores::Update()
 		char szText[64];
 		if (bLightCycles)
 		{
-			// CLightCycleMPRules::UpdateScores: the frags are the race points, the tags the races won.
+			const TronCycleRecord record = CTronClientTeams::Instance().GetCycleRecord(pCI->nID);
 			m_Rows[i].SetString(0, pCI->sName.c_str());
-			snprintf(szText, sizeof(szText), "%d", (int)pCI->sScore.GetFrags());
-			m_Rows[i].SetString(1, szText);
-			snprintf(szText, sizeof(szText), "%d", (int)pCI->sScore.GetScore());
-			m_Rows[i].SetString(2, szText);
-			snprintf(szText, sizeof(szText), "%d", (int)pCI->sScore.GetTags());
-			m_Rows[i].SetString(3, szText);
-			snprintf(szText, sizeof(szText), "%d", (int)pCI->nPing);
-			m_Rows[i].SetString(4, szText);
+			m_Rows[i].SetString(1, Number(record.nRaceScore).c_str());
+			m_Rows[i].SetString(2, Number(record.nScore).c_str());
+			m_Rows[i].SetString(3, Number(record.nRaceWins).c_str());
+			m_Rows[i].SetString(4, Number(pCI->nPing).c_str());
+			// Retail CSHELL 0x10038e0b..0x10038e36: a derezzed rider has the ElimTextColor.
+			const uint32 nColor = LayoutColor(record.bDerezzed ? "ElimTextColor" : "TextColor", LTNULL, kLightCycleLayoutTag);
+			m_Rows[i].SetColors(nColor, nColor, nColor);
 			m_Rows[i].Show(LTTRUE);
 			continue;
 		}

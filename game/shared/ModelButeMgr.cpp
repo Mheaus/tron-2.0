@@ -822,7 +822,8 @@ LTBOOL CModelButeMgr::Init(const char* szAttributeFile)
 //
 // ----------------------------------------------------------------------- //
 
-// The retail [MultiplayerModels] keys: ColorNameId<c>, Model<m>Name, Model<m>NameId, Model<m>Color<c>Skin<k>.
+// The retail [MultiplayerModels] keys: ColorNameId<c>, Model<m>Name, Model<m>NameId, Model<m>Color<c>Skin<k>,
+// Model<m>Color<c>RezIn, Model<m>Color<c>HHDisc.
 void CModelButeMgr::ReadTronMPModels()
 {
 	char szAtt[64];
@@ -863,6 +864,12 @@ void CModelButeMgr::ReadTronMPModels()
 				m_buteMgr.GetString(MODELBMGR_CP_MODEL, szAtt, "", szValue, sizeof(szValue));
 				model.aSkins[iColor].push_back(szValue);
 			}
+			sprintf(szAtt, "Model%dColor%dRezIn", iModel, iColor);
+			m_buteMgr.GetString(MODELBMGR_CP_MODEL, szAtt, "", szValue, sizeof(szValue));
+			model.aRezInFX[iColor] = szValue;
+			sprintf(szAtt, "Model%dColor%dHHDisc", iModel, iColor);
+			m_buteMgr.GetString(MODELBMGR_CP_MODEL, szAtt, "", szValue, sizeof(szValue));
+			model.aDiscSkins[iColor] = szValue;
 		}
 		m_aTronMPModels.push_back(model);
 	}
@@ -873,6 +880,16 @@ const CModelButeMgr::TronMPModel* CModelButeMgr::GetTronMPModel(int nIndex) cons
 	if (nIndex < 0 || nIndex >= (int)m_aTronMPModels.size())
 		return LTNULL;
 	return &m_aTronMPModels[nIndex];
+}
+
+const CModelButeMgr::TronMPModel* CModelButeMgr::FindTronMPModel(ModelId eModel) const
+{
+	for (size_t i = 0; i < m_aTronMPModels.size(); i++)
+	{
+		if (m_aTronMPModels[i].eModel == eModel)
+			return &m_aTronMPModels[i];
+	}
+	return LTNULL;
 }
 
 int CModelButeMgr::GetTronMPColorNameId(int nColor) const

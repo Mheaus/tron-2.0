@@ -1584,8 +1584,8 @@ void CSubroutineMgr::ResetPrimitives()
 }
 
 // Retail 0x100af600..0x100afc00 (message 0xc1): the digit i in the memory string is the place of the default subroutine
-// i, and becomes a free block.
-void CSubroutineMgr::SetLevelDefaults(std::string sMemory, const std::vector<DefaultSubroutine>& lstSubs)
+// i, and becomes a free block. The player owns the subroutines of lstFreeSubs, but they are not installed.
+void CSubroutineMgr::SetLevelDefaults(std::string sMemory, const std::vector<DefaultSubroutine>& lstSubs, const std::vector<DefaultSubroutine>& lstFreeSubs)
 {
 	std::vector<int> lstPlaces(lstSubs.size(), -1);
 	for (size_t c = 0; c < sMemory.size(); c++)
@@ -1609,6 +1609,8 @@ void CSubroutineMgr::SetLevelDefaults(std::string sMemory, const std::vector<Def
 		}
 		pSub->nSlot = (29 - (lstPlaces[i] - (int)pSub->eVersion + 2)) % kMemorySlots;
 	}
+	for (const DefaultSubroutine& sub : lstFreeSubs)
+		GivePlayerSubroutine(const_cast<char*>(sub.sName.c_str()), const_cast<char*>(sub.sVersion.c_str()), const_cast<char*>("normal"));
 	Compile();
 }
 

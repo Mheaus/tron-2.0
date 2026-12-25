@@ -805,6 +805,8 @@ CPlayerObj::CPlayerObj()
     m_pPlayerAttachments    = LTNULL;
 
 	m_eModelId				= g_pModelButeMgr->GetModelId(DEFAULT_PLAYERNAME);
+	m_nModelColor			= 0;
+	m_nOwnModelColor		= 0;
 	m_eModelSkeleton		= g_pModelButeMgr->GetModelSkeleton(m_eModelId);
 
 //	ResetObjectRelationMgr();
@@ -2078,7 +2080,7 @@ void CPlayerObj::PostPropRead(ObjectCreateStruct *pStruct)
 		const char* pFilename = g_pModelButeMgr->GetModelFilename(m_eModelId);
 		SAFE_STRCPY(pStruct->m_Filename, pFilename);
 
-		g_pModelButeMgr->CopySkinFilenames(m_eModelId, 0, pStruct->m_SkinNames[0], MAX_CS_FILENAME_LEN+1);
+		CopyModelSkins(*pStruct);
 		g_pModelButeMgr->CopyRenderStyleFilenames(m_eModelId, pStruct);
 
 
@@ -3884,6 +3886,16 @@ void CPlayerObj::Respawn(uint8 nServerLoadGameFlags /*=LOAD_NEW_LEVEL*/, bool bG
 	{
 		g_pServerSoundMgr->PlaySoundFromPos(vPos, PLAYER_RESPAWN_SOUND,
 			600.0f, SOUNDPRIORITY_MISC_HIGH);
+
+		// Retail 0x10076090..0x10076123: the rez-in effect has the colour of the player.
+		const CModelButeMgr::TronMPModel* pModel = g_pModelButeMgr->FindTronMPModel( m_eModelId );
+		if( pModel && !pModel->aRezInFX[m_nModelColor].empty( ))
+		{
+			LTVector vFXPos;
+			LTRotation rFXRot;
+			g_pLTServer->GetObjectPos( m_hObject, &vFXPos );
+			PlayClientFX( const_cast<char*>( pModel->aRezInFX[m_nModelColor].c_str( )), LTNULL, &vFXPos, &rFXRot );
+		}
 	}
 
 
@@ -4690,7 +4702,7 @@ void CPlayerObj::ResetModel()
 	const char* pFilename = g_pModelButeMgr->GetModelFilename(m_eModelId);
 	SAFE_STRCPY(createstruct.m_Filename, pFilename);
 
-	g_pModelButeMgr->CopySkinFilenames(m_eModelId, 0, createstruct.m_SkinNames[0], MAX_CS_FILENAME_LEN+1);
+	CopyModelSkins(createstruct);
 	g_pModelButeMgr->CopyRenderStyleFilenames(m_eModelId, &createstruct);
 
     g_pCommonLT->SetObjectFilenames(m_hObject, &createstruct);
@@ -8674,6 +8686,31 @@ void CPlayerObj::SetNetClientData( NetClientData const& netClientData )
 	char szUniqueName[MAX_PLAYER_NAME];
 	GenerateUniqueName( netClientData.m_szName, szUniqueName, ARRAY_LEN( szUniqueName ));
 	m_sNetNameUnique = szUniqueName;
+
+	if( netClientData.m_nPlayerColor < CModelButeMgr::kNumTronMPColors )
+		m_nOwnModelColor = netClientData.m_nPlayerColor;
+	SetModelColor( m_nOwnModelColor );
+}
+
+void CPlayerObj::SetModelColor( int nColor )
+{
+	if( nColor < 0 || nColor >= CModelButeMgr::kNumTronMPColors || nColor == m_nModelColor )
+		return;
+	m_nModelColor = ( uint8 )nColor;
+	ResetModel( );
+}
+
+void CPlayerObj::CopyModelSkins( ObjectCreateStruct& ocs ) const
+{
+	const CModelButeMgr::TronMPModel* pModel = IsMultiplayerGame( ) ? g_pModelButeMgr->FindTronMPModel( m_eModelId ) : LTNULL;
+	if( !pModel )
+	{
+		g_pModelButeMgr->CopySkinFilenames( m_eModelId, 0, ocs.m_SkinNames[0], MAX_CS_FILENAME_LEN+1 );
+		return;
+	}
+	const std::vector<std::string>& aSkins = pModel->aSkins[m_nModelColor];
+	for( size_t i = 0; i < aSkins.size( ) && i < MAX_MODEL_TEXTURES; i++ )
+		SAFE_STRCPY( ocs.m_SkinNames[i], aSkins[i].c_str( ));
 }
 
 

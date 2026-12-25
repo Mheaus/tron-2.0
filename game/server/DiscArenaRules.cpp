@@ -335,6 +335,10 @@ void CDiscArenaRules::ChangeTeam(uint32 nClientId, int nTeam)
 		m_aTeams[nTeam].nState = 0;
 	}
 
+	// Retail 0x10049d1f..0x10049d45: a member of a team of two or more wears the team colour.
+	const bool bTeamColor = m_Options.nMaxTeamSize > 1 && nTeam < kSpectatorTeam;
+	pPlayer->SetModelColor(bTeamColor ? nTeam : pPlayer->GetOwnModelColor());
+
 	if (nOldTeam != nTeam)
 	{
 		CAutoMessage cMsg;

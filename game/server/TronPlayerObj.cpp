@@ -26,6 +26,7 @@
 #include "LightCycleMgr.h"
 #include "VersionMgr.h"
 #include "GameServerShell.h"
+#include "TronGameServerShell.h"
 #include "MissionButeMgr.h"
 #include "ServerMissionMgr.h"
 #include "DeathmatchPowerupShared.h"
@@ -2156,22 +2157,27 @@ void CTronPlayerObj::AcquireLevelSubroutines()
 }
 
 // Retail 0x1005dec0 (message 0xc1): the system memory of the level. Disc Arena and Disc Tournament also give the default
-// subroutines here, and the client puts them into the memory. Retail sends subroutine ids; the port server has no
+// subroutines here, and the client puts them into the memory. The second list is not installed. Retail sends subroutine ids; the port server has no
 // subroutine table, so it sends the names.
 void CTronPlayerObj::SendLevelDefaults()
 {
 	const TRONMISSION* pMission = GetCurrentTronMission();
 	if (!pMission || !GetClient())
 		return;
-	const size_t nSubs = CDiscArenaRules::Instance() ? pMission->lstDefaultSubs.size() : 0;
+	const std::vector<DefaultSubroutine> lstNone;
+	const CTronGameServerShell* pShell = dynamic_cast<const CTronGameServerShell*>(g_pGameServerShell);
+	const std::vector<DefaultSubroutine>* aLists[] = { CDiscArenaRules::Instance() ? &pMission->lstDefaultSubs : &lstNone, pShell ? &pShell->GetLevelSubroutines() : &lstNone };
 	CAutoMessage cMsg;
 	cMsg.Writeuint8(MID_LEVEL_DEFAULTS);
 	cMsg.WriteString(pMission->szSystemMemory);
-	cMsg.Writeuint8((uint8)nSubs);
-	for (size_t i = 0; i < nSubs; i++)
+	for (const std::vector<DefaultSubroutine>* pList : aLists)
 	{
-		cMsg.WriteString(pMission->lstDefaultSubs[i].sName.c_str());
-		cMsg.WriteString(pMission->lstDefaultSubs[i].sVersion.c_str());
+		cMsg.Writeuint8((uint8)pList->size());
+		for (const DefaultSubroutine& sub : *pList)
+		{
+			cMsg.WriteString(sub.sName.c_str());
+			cMsg.WriteString(sub.sVersion.c_str());
+		}
 	}
 	g_pLTServer->SendToClient(cMsg.Read(), GetClient(), MESSAGE_GUARANTEED);
 }

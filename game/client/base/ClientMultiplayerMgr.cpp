@@ -1160,6 +1160,8 @@ bool ClientConnectionMgr::UpdateNetClientData( )
 	// Setup the name guid.
 	SAFE_STRCPY(m_NetClientData.m_szPlayerGuid,pProfile->m_sPlayerGuid.c_str( ));
 
+	m_NetClientData.m_nPlayerColor = pProfile->m_nPlayerColor;
+
 	// Setup the model.
 	switch (g_pGameClientShell->GetGameType())
 	{

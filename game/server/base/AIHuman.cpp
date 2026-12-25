@@ -1546,8 +1546,7 @@ void CAIHuman::UpdateNodes()
 	{
 		// Retail 0x1016d86e: the eyes of the Seeker are at its root node, because
 		// its head goes under the ground.
-		const AIBM_Template* pTemplate = GetTronAITemplate();
-		const bool bSeeker = pTemplate && !stricmp( pTemplate->szName, "Seeker" );
+		const bool bSeeker = IsSeeker();
 
 		if ( INVALID_MODEL_NODE == m_hHeadNode )
 		{
@@ -1572,21 +1571,10 @@ void CAIHuman::UpdateNodes()
 
 	//	g_pLTServer->CPrint("Eye forward = %f,%f,%f .... forward = %f,%f,%f", EXPANDVEC(m_vEyeForward), EXPANDVEC(m_vForward));
 
-		// Get the current Torso node basis, which may be different from
-		// the AI's if Torso tracking is enabled.
-
-		if( ( m_pTrackedNodeContext->GetActiveTrackingGroup() == kTrack_AimAt ) &&
-			m_pTrackedNodeContext->IsValidTrackingGroup( kTrack_AimAt ) )
-		{
-			m_vTorsoRight = -rRot.Forward();
-			m_vTorsoRight.y = 0.f;
-			m_vTorsoForward = m_vEyeForward;
-		}
-		else {
-			m_vTorsoRight = m_vRight;
-			m_vTorsoForward = m_vForward;
-		}
-
+		// Retail 0x1016da11: the torso always follows the eye node, tracked or not.
+		m_vTorsoRight = -rRot.Forward();
+		m_vTorsoRight.y = 0.f;
+		m_vTorsoForward = m_vEyeForward;
 
 		// Do not update nodes again until someone clears this flag.
 

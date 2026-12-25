@@ -76,7 +76,7 @@ struct TronTeamRecord
 };
 
 // The player record of message 122, bit 1. Retail server OBJECT.LTO 0x10132c53 and 0x10132a50 (player stats +0x14..+0x18),
-// client CSHELL 0x100bea6f and 0x100f1190. In game type 7 retail sends the light cycle counts in place of these fields.
+// client CSHELL 0x100bea6f and 0x100f1190. In game type 7, TronCycleRecord replaces it.
 struct TronPlayerRecord
 {
 	// The states of a player (player stats +0x18).
@@ -109,6 +109,51 @@ struct TronPlayerRecord
 		nGameWins = pMsg->Readint16();
 		nDerezzes = pMsg->Readint16();
 		nState = pMsg->Readuint8();
+	}
+};
+
+// The player record of message 122 in the light cycle game (type 7). Retail server OBJECT.LTO 0x10132b59..0x10132c1b and
+// 0x10132d30 (player stats +0x00..+0x0e), client CSHELL 0x100bea9c..0x100beb04.
+struct TronCycleRecord
+{
+	uint32	nClientId;
+	int16	nRaceScore;
+	int16	nRaceKills;
+	int16	nRaceSelfKills;
+	bool	bDerezzed;
+	int16	nScore;
+	int16	nKills;
+	int16	nSelfKills;
+	int16	nRaceWins;
+
+	TronCycleRecord() : nClientId(0), nRaceScore(0), nRaceKills(0), nRaceSelfKills(0), bDerezzed(false), nScore(0), nKills(0), nSelfKills(0), nRaceWins(0) {}
+
+	void WriteUpdate(ILTMessage_Write* pMsg) const
+	{
+		pMsg->Writeuint8(MID_TEAM_UPDATE);
+		pMsg->Writebool(true);
+		pMsg->Writeuint32(nClientId);
+		pMsg->Writeint16(nRaceScore);
+		pMsg->Writeint16(nRaceKills);
+		pMsg->Writeint16(nRaceSelfKills);
+		pMsg->Writebool(bDerezzed);
+		pMsg->Writeint16(nScore);
+		pMsg->Writeint16(nKills);
+		pMsg->Writeint16(nSelfKills);
+		pMsg->Writeint16(nRaceWins);
+	}
+
+	void Read(ILTMessage_Read* pMsg)
+	{
+		nClientId = pMsg->Readuint32();
+		nRaceScore = pMsg->Readint16();
+		nRaceKills = pMsg->Readint16();
+		nRaceSelfKills = pMsg->Readint16();
+		bDerezzed = pMsg->Readbool();
+		nScore = pMsg->Readint16();
+		nKills = pMsg->Readint16();
+		nSelfKills = pMsg->Readint16();
+		nRaceWins = pMsg->Readint16();
 	}
 };
 
