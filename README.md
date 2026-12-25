@@ -82,6 +82,7 @@ Read [docs/building.md](docs/building.md) first. Short version:
 | `platform/linux/` | The Linux run scripts (in the Docker image) and the crash tracer |
 | `platform/macos/` | The macOS run dir and application bundle |
 | `platform/web/` | The browser port: engine glue, CMake toolchain, page and test harness |
+| `tools/relay/` | The relay that lets the browser version join a multiplayer game |
 | `docker/linux/` | The Linux build image, its dxvk-native patches and the FFmpeg build script |
 | `tools/build/` | Build helpers: the git commit of a build, the save version check |
 | `tools/test/` | The test bot driver and the animation checks |
