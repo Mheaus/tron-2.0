@@ -108,6 +108,9 @@ namespace
 	const float kMaxThrowWait		= 2.5f;		// the longest wait for the disc of an IC to fly before the next throw
 	const float kMaxClipHold		= 5.0f;		// the longest wait for a target IC to throw its disc: with it in the clip, it blocks
 	const float kPlayerDiscSpeed	= 3000.0f;	// the projectile speed of DiscEnergy
+	const float kDiscSenseTime		= 0.28f;	// an AI senses only a disc that hits it 0.3 s later or more (retail 0x101d6360)
+	const float kShieldDiscReach	= 1200.0f;	// the disc fights a shield IC within this distance, a vector weapon a farther one
+	const float kShieldDiscKeep		= 1500.0f;	// the disc stays up to this distance: a weapon change takes about 1.5 s
 	const float kStuckBlockTime		= 6.0f;
 	const float kPressMax			= 1.0f;		// the longest hold of the fire key for one throw
 	const float kTakeMax			= 10.0f;	// the longest time in the item window of a used object: a permission set downloads in about 8 s
@@ -6444,6 +6447,7 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		m_Fight.bWeaponsLogged = false;
 		m_Fight.nSwitchTo = -1;
 		m_Fight.bShieldWeapon = false;
+		m_Fight.sShieldDisc.clear();
 		m_Fight.nShieldShots = 0;
 		m_Fight.aFriends.clear();
 		m_Fight.fStrafeFor = 2.0f;
@@ -7605,9 +7609,36 @@ int CTestBot::DiscImpacts() const
 	return m_Fight.aImpacts[1] + m_Fight.aImpacts[2] + m_Fight.aImpacts[3] + m_Fight.aImpacts[4];
 }
 
+bool CTestBot::DiscTooNearToBlock(const ThreatInfo& t) const
+{
+	// A block that is up already stops the disc at each distance.
+	if (t.bDefending) return false;
+	float fSpeed = kPlayerDiscSpeed;
+	CClientWeapon* pWeapon = GetCurrentWeapon();
+	if (pWeapon && pWeapon->GetAmmo() && pWeapon->GetAmmo()->pProjectileFX && pWeapon->GetAmmo()->pProjectileFX->nVelocity > 0)
+	{
+		fSpeed = LTMIN(fSpeed, (float)pWeapon->GetAmmo()->pProjectileFX->nVelocity);
+	}
+	return t.fDist < kDiscSenseTime * fSpeed;
+}
+
+bool CTestBot::ShieldTakesDisc(const std::string& sId, const ThreatInfo& t)
+{
+	// Sandbox, three shield ICs from 1000: the disc killed them in 3 or 4 throws for 0 to 50 health, LOL for 40 to 176.
+	// The disc costs no energy, and its block stops the shield IC discs.
+	if (t.fDist > (m_Fight.sShieldDisc == t.sName ? kShieldDiscKeep : kShieldDiscReach))
+	{
+		if (m_Fight.sShieldDisc == t.sName) m_Fight.sShieldDisc.clear();
+		return false;
+	}
+	if (m_Fight.sShieldDisc != t.sName) Log(sId, "info", Format("%s is a shield IC at %.0f: it does not block a near disc; the disc", t.sName.c_str(), t.fDist));
+	m_Fight.sShieldDisc = t.sName;
+	return true;
+}
+
 bool CTestBot::BlocksDisc(const ThreatInfo& t) const
 {
-	if (t.nClass != kWeaponDisc) return false;
+	if (t.nClass != kWeaponDisc || DiscTooNearToBlock(t)) return false;
 	if (t.nClip > 0 || t.bDefending) return true;
 	// The disc of the IC is out. The IC blocks the disc of the player if it catches its own disc first.
 	float fRelease = m_Fight.nReleases > 0 ? m_Fight.fReleaseSum / (float)m_Fight.nReleases : 0.35f;
@@ -8107,8 +8138,7 @@ int CTestBot::ChooseHitscanWeapon(float fDist, float fArmor) const
 int CTestBot::ShieldFightWeapon(const std::string& sId, const ThreatInfo* pTarget, float fDist, int nInHand)
 {
 	// A shield IC holds a disc in its clip at all times (ICShieldDisc: 6 shots a clip): CAIGoalDeflect starts a block for
-	// each disc within its SeeDangerousProjectileDistance of 1000, and the block stops 100 % of the damage. The deflect
-	// stimulus comes only from a disc (CDisc), so a vector weapon hits the IC. Returns -1 if the rule does not choose.
+	// each disc that it senses in time (DiscTooNearToBlock), and the block stops 100 % of the damage. The deflect stimulus comes only from a disc (CDisc), so a vector weapon hits the IC. Returns -1 if the rule does not choose.
 	// The vector weapon stays also while another IC can throw a disc: the shield IC discs hit the player through a held
 	// block too (m04-02 b24, b26, b27, chain2), and with the disc in the hand the fight against the shield IC does not end.
 	int nHog = HogFightWeapon(sId, pTarget, fDist);
@@ -8121,12 +8151,17 @@ int CTestBot::ShieldFightWeapon(const std::string& sId, const ThreatInfo* pTarge
 	}
 	if (pTarget && IsShieldIC(*pTarget))
 	{
+		if (pDiscWeapon && g_pPlayerStats->HaveWeapon((uint8)pDiscWeapon->nId) && ShieldTakesDisc(sId, *pTarget))
+		{
+			m_Fight.bShieldWeapon = false;
+			return pDiscWeapon->nId;
+		}
 		int nWeapon = ShieldVectorWeapon(sId, fDist, pTarget->fArmor, pTarget->sName);
 		std::string sKey = "shield " + pTarget->sName + (nWeapon >= 0 ? " hitscan" : " none");
 		if (!m_Fight.mapLogged[sKey])
 		{
 			m_Fight.mapLogged[sKey] = true;
-			if (nWeapon >= 0) Log(sId, "info", Format("%s is a shield IC: it blocks each disc; fire %s (a vector weapon, no deflect)", pTarget->sName.c_str(), WeaponName(nWeapon).c_str()));
+			if (nWeapon >= 0) Log(sId, "info", Format("%s is a shield IC: it blocks a far disc; fire %s (a vector weapon, no deflect)", pTarget->sName.c_str(), WeaponName(nWeapon).c_str()));
 			else Log(sId, "info", Format("%s is a shield IC, but no vector weapon has the energy (energy %u, reserve %.0f): the fight keeps its weapon rules", pTarget->sName.c_str(), g_pPlayerStats->GetEnergy(), m_fEnergyReserve));
 		}
 		if (nWeapon < 0) return -1;
@@ -8152,10 +8187,11 @@ int CTestBot::ShieldFightWeapon(const std::string& sId, const ThreatInfo* pTarge
 
 float CTestBot::ShieldTargetFactor(const ThreatInfo& t) const
 {
-	// One vector hit kills a shield IC, and its discs do most of the damage of a mixed group: it comes first. Without the
-	// energy for a vector shot, a disc does nothing to it: the other ICs come first.
+	// One hit kills a shield IC, and its discs do most of the damage of a mixed group: it comes first. Without the
+	// energy for a vector shot, nothing hurts a far one: the other ICs come first.
 	if (!IsShieldIC(t)) return 1.0f;
-	return ChooseHitscanWeapon(t.fDist) >= 0 ? 2.5f : 0.3f;
+	if (t.fDist < kShieldDiscReach || ChooseHitscanWeapon(t.fDist) >= 0) return 2.5f;
+	return 0.3f;
 }
 
 int CTestBot::ShieldVectorWeapon(const std::string& sId, float fDist, float fArmor, const std::string& sTarget)

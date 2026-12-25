@@ -395,6 +395,7 @@ class CTestBot
 			float		fStrafeFor;	// the time of the strafe in one direction
 			bool		bReserveLogged;
 			int			nSwitchTo;	// the weapon of the last change, or -1
+			std::string	sShieldDisc;	// the shield IC that the disc fights (ShieldTakesDisc)
 			bool		bShieldWeapon;	// the shield rule chose the weapon in the hand (ShieldFightWeapon)
 			int			nShieldShots;
 			bool		bHogWeapon = false;	// the hog rule chose the vector weapon (TestBotHog.cpp)
@@ -807,7 +808,7 @@ class CTestBot
 		std::string	DescribeWeapons() const;
 		// The best weapon of the player for a target at this distance: -1 if no weapon fits.
 		int		ChooseWeapon(float fDist, bool bThreat) const;
-		// A shield IC (IC_Shield) blocks each disc: a hitscan weapon hits it.
+		// A shield IC (IC_Shield) blocks each disc that it senses in time: a hitscan weapon hits it, and a near disc too.
 		bool	IsShieldIC(const ThreatInfo& t) const;
 		// The power block mode (fight block, TestBotBlock.cpp).
 		float	PowerBlockDamage() const;
@@ -831,6 +832,8 @@ class CTestBot
 		bool	ShieldShotBeforeRetreat(const std::string& sId, const ThreatInfo* pTarget, int nInHand);
 		const ThreatInfo*	ThreatOf(HOBJECT hObj) const;
 		bool					BlocksDisc(const ThreatInfo& t) const;
+		bool					DiscTooNearToBlock(const ThreatInfo& t) const;
+		bool					ShieldTakesDisc(const std::string& sId, const ThreatInfo& t);
 		int						DiscImpacts() const;
 		std::string				ClipText(const std::string& sName) const;
 		std::string				UseGainText(const Command& cmd) const;
