@@ -75,6 +75,7 @@ protected:
 	// Start the server queries. The answers come later: Render calls OnServersChanged.
 	static void	StartServerScan(uint16 nPort);
 	static void	StartServerQuery(const JoinServer& server);
+	static void	StopServerQuery();
 	static bool	IsQuerying();
 	// The queries have new data, or they end.
 	virtual void	OnServersChanged() {}

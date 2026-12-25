@@ -56,6 +56,9 @@ namespace
 		return LTNULL;
 	}
 
+	// Retail CSHELL 0x1021b834.
+	const char* const kNoValue = "- none -";
+
 	std::string s_sJoinAddress;
 
 	void EndGameCallBack(LTBOOL bReturn, void *pData)
@@ -295,6 +298,11 @@ void CBaseScreenJoin::StartServerQuery(const JoinServer& server)
 	LogServerQuery(GetServerQuery());
 }
 
+void CBaseScreenJoin::StopServerQuery()
+{
+	GetServerQuery().Stop();
+}
+
 bool CBaseScreenJoin::IsQuerying()
 {
 	return GetServerQuery().IsBusy();
@@ -322,8 +330,8 @@ bool CBaseScreenJoin::UpdateServerQuery()
 		// Retail CSHELL 0x10069bdb..0x10069c5d.
 		JoinServer& server = s_Servers[nServer];
 		server.info = answer.info;
-		server.sName = answer.info.GetString("hostname");
-		server.sMap = answer.info.GetString("mapname");
+		server.sName = answer.info.Has("hostname") ? answer.info.GetString("hostname") : kNoValue;
+		server.sMap = answer.info.Has("mapname") ? answer.info.GetString("mapname") : kNoValue;
 		server.nPlayers = (uint32)std::max(answer.info.GetInt("numplayers"), 0);
 		server.nMaxPlayers = (uint32)std::max(answer.info.GetInt("maxplayers"), 0);
 		server.nGameType = ServerQuery::FindGameType(answer.info.GetString("gametype"));
@@ -367,7 +375,7 @@ void CBaseScreenJoin::JoinSelected()
 
 void CBaseScreenJoin::JoinAddress(const std::string& sAddress)
 {
-	GetServerQuery().Stop();
+	StopServerQuery();
 	g_pLTClient->CPrint("JoinScreen: join %s.", sAddress.c_str());
 	bool bOk = g_pClientMultiplayerMgr->SetupClient(sAddress.c_str(), "", "");
 	bOk = bOk && g_pMissionMgr->StartGameAsClient();

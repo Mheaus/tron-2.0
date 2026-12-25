@@ -218,6 +218,7 @@ void CScreenJoinServerList::FindServers()
 	m_RowServers.clear();
 	if (s_bInternet)
 	{
+		StopServerQuery();
 		s_Servers.clear();
 		SelectServer(-1);
 		SetStatus(kStrStatusIdle);
