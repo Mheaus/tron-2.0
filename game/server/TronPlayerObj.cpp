@@ -519,18 +519,24 @@ void CTronPlayerObj::Load(ILTMessage_Read *pMsg, uint32 dwLoadFlags)
 //
 // ----------------------------------------------------------------------- //
 
-// Retail 0x10062e00: the client option "Disc auto aims at enemies". In multiplayer, retail replaces a set
-// option with the auto aim setting of the host game. The port host screen does not send that setting.
+// Retail 0x10064637..0x10064695: the client option "Disc auto aims at enemies". In the disc games, the AllowAutoAim
+// setting of the host replaces a set option.
 static bool ReadDiscAutoAim( ILTMessage_Read *pMsg )
 {
-	bool bAutoAim = pMsg->Readbool();
-	static bool s_bLogged = false;
-	if ( bAutoAim && IsMultiplayerGame() && !s_bLogged )
+	if ( !pMsg->Readbool() )
+		return false;
+	ServerGameOptions& options = g_pGameServerShell->GetServerGameOptions();
+	switch ( g_pGameServerShell->GetGameType() )
 	{
-		s_bLogged = true;
-		g_pLTServer->CPrint( "Disc auto aim: the host game has no auto aim setting in the port. The client option is used." );
+		case eGameTypeDeathmatch:
+		case eGameTypeTeamDeathmatch:
+			return options.m_Derez.bAllowAutoAim;
+		case eGameTypeDiscArena:
+		case eGameTypeDiscTournament:
+			return options.m_DiscArena.bAllowAutoAim;
+		default:
+			return true;
 	}
-	return bAutoAim;
 }
 
 void CTronPlayerObj::GetExtraFireMessageInfo( uint8 nWeaponType,
