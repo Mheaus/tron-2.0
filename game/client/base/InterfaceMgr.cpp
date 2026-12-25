@@ -2458,7 +2458,7 @@ void CInterfaceMgr::UpdatePlayerStats(uint8 nThing, uint8 nType1,
 
 		case IC_ENERGY_ID :
 		{
-           GetPlayerStats( )->UpdateEnergy((uint32)fAmount);
+           GetPlayerStats( )->UpdateEnergy(fAmount);
 		}
 		break;
 

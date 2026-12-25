@@ -56,7 +56,7 @@ CTronPlayerStats::CTronPlayerStats()
 	m_nArmor			= 0;
 	m_nMaxHealth		= 0;
 	m_nMaxArmor			= 0;
-	m_nEnergy			= 100;
+	m_fEnergy			= 100.0f;
 	m_nMaxEnergy		= 100;
 	m_nVersion			= 100;
 	m_nCurrentWeapon	= WMGR_INVALID_ID;
@@ -237,7 +237,7 @@ void CTronPlayerStats::Term()
 	m_nArmor		= 0;
 	m_nMaxHealth	= 0;
 	m_nMaxArmor		= 0;
-	m_nEnergy		= 0;
+	m_fEnergy		= 0.0f;
 	m_nMaxEnergy	= 0;
 
 	if (m_pnAmmo)
@@ -349,7 +349,7 @@ void CTronPlayerStats::Clear()
 	m_nDamage = 0;
 	UpdateArmor(0);
 	UpdateMaxEnergy(100);
-	UpdateEnergy(100);
+	UpdateEnergy(100.0f);
 
 	// Get rid of any weapons, ammo, gear or mods..
 	
@@ -478,20 +478,17 @@ void CTronPlayerStats::UpdateMaxHealth(uint32 nHealth)
 //
 // ----------------------------------------------------------------------- //
 
-void CTronPlayerStats::UpdateEnergy(uint32 nEnergy)
+void CTronPlayerStats::UpdateEnergy(float fEnergy)
 {
-	if (nEnergy > m_nMaxEnergy)
-		nEnergy = m_nMaxEnergy;
-
 	// update the member variable
-	m_nEnergy = nEnergy;
+	m_fEnergy = LTCLAMP(fEnergy, 0.0f, (float)m_nMaxEnergy);
     g_pHUDMgr->QueueUpdate(kHUDEnergy);
 }
 
 uint32 CTronPlayerStats::GetEnergy()
 {
-	return m_nEnergy;
-}	// Energy levels
+	return (uint32)m_fEnergy;
+}
 
 // ----------------------------------------------------------------------- //
 //
@@ -506,8 +503,7 @@ void CTronPlayerStats::UpdateMaxEnergy(uint32 nEnergy)
 	// update the member variable
 	m_nMaxEnergy = nEnergy;
 
-	if (m_nEnergy > m_nMaxEnergy)
-		m_nEnergy = m_nMaxEnergy;
+	m_fEnergy = LTMIN(m_fEnergy, (float)m_nMaxEnergy);
 
     g_pHUDMgr->QueueUpdate(kHUDEnergy);
 }
@@ -1056,7 +1052,7 @@ void CTronPlayerStats::Save(ILTMessage_Write *pMsg)
     pMsg->Writeuint32(m_nArmor);
     pMsg->Writeuint32(m_nMaxHealth);
     pMsg->Writeuint32(m_nMaxArmor);
-	pMsg->Writeuint32(m_nEnergy);
+	pMsg->Writeuint32(GetEnergy());
 	pMsg->Writeuint32(m_nMaxEnergy);
 
 	int nNumAmmoTypes = g_pWeaponMgr->GetNumAmmoIds();
@@ -1130,7 +1126,7 @@ void CTronPlayerStats::Load(ILTMessage_Read *pMsg)
     m_nArmor            = pMsg->Readuint32();
     m_nMaxHealth        = pMsg->Readuint32();
     m_nMaxArmor         = pMsg->Readuint32();
-	m_nEnergy			= pMsg->Readuint32();
+	m_fEnergy			= (float)pMsg->Readuint32();
 	m_nMaxEnergy		= pMsg->Readuint32();
 
 
