@@ -140,7 +140,7 @@ LTBOOL CScreenJoinServerList::Build()
 	for (const Header& header : kHeaders)
 	{
 		CLTGUITextCtrl* pHeader = AddTextItem(RetailText(header.nStr).c_str(), header.nCommand, header.nHelp,
-			LTIntPt(tablePos.x + m_nColumnX[header.nColumn], tablePos.y), LTTRUE);
+			LTIntPt(tablePos.x + m_nColumnX[header.nColumn], tablePos.y));
 		pHeader->SetFont(LTNULL, kHeaderFontSize);
 		UseRetailHelp(header.nHelp);
 	}
@@ -161,20 +161,20 @@ LTBOOL CScreenJoinServerList::Build()
 		g_pLayoutMgr->GetScreenCustomPoint(eId, "FilterPos"), LTTRUE);
 	pFilters->Enable(LTFALSE);
 
-	CLTGUICycleCtrl* pPing = AddCycle("", LTNULL, 0, &m_nPingFilter, g_pLayoutMgr->GetScreenCustomPoint(eId, "FilterPingPos"), LTTRUE);
+	CLTGUICycleCtrl* pPing = AddCycle("", LTNULL, 0, &m_nPingFilter, g_pLayoutMgr->GetScreenCustomPoint(eId, "FilterPingPos"));
 	for (int i = 0; i < 4; i++)
 		pPing->AddString(RetailText(kStrPingAny + i).c_str());
 	pPing->NotifyOnChange(CMD_SL_PING_FILTER, this);
 
 	CLTGUICycleCtrl* pPlayers = AddCycle(RetailText(kStrPlayersLabel).c_str(), LTNULL, 0, &m_nPlayerFilter,
-		g_pLayoutMgr->GetScreenCustomPoint(eId, "FilterPlayerPos"), LTTRUE);
+		g_pLayoutMgr->GetScreenCustomPoint(eId, "FilterPlayerPos"));
 	const int kPlayerStrings[] = { kStrPlayersAny, kStrPlayersNotFull, kStrPlayersOne, kStrPlayersSome };
 	for (int nStr : kPlayerStrings)
 		pPlayers->AddString(RetailText(nStr).c_str());
 	pPlayers->NotifyOnChange(CMD_SL_PLAYER_FILTER, this);
 
 	CLTGUICycleCtrl* pType = AddCycle(RetailText(kStrTypeLabel).c_str(), LTNULL, 0, &m_nTypeFilter,
-		g_pLayoutMgr->GetScreenCustomPoint(eId, "FilterTypePos"), LTTRUE);
+		g_pLayoutMgr->GetScreenCustomPoint(eId, "FilterTypePos"));
 	pType->AddString(RetailText(kStrTypeAny).c_str());
 	for (const auto& entry : kTypeEntries)
 		pType->AddString(RetailText(entry.nStr).c_str());
