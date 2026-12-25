@@ -8,6 +8,7 @@
 //                    HOST_WINDOW=<w>,<h> sets its window size (default 1100,900)
 //   BROWSER_FIREFOX  1: the installed Firefox over WebDriver BiDi (Playwright channel moz-firefox), with
 //                    BROWSER_PROFILE; HEADLESS=1 hides its window
+//   BROWSER_PLAYWRIGHT  firefox or webkit: the headless build of Playwright, with BROWSER_PROFILE
 //   BOT_FILE         command file of the test bot on this side: "tools/test/testbot.mjs --attach <file>" then plays
 //                    the browser game (scenario "bot"). The run ends when <file>.end exists. The bot command
 //                    "log SHOT_<name>" takes a screenshot.
@@ -18,7 +19,7 @@ import path from 'node:path';
 import { serve } from './serve.mjs';
 import { SCENARIOS } from './scenarios.mjs';
 
-const { chromium, firefox } = createRequire(process.env.PLAYWRIGHT_DIR || '/opt/pw/')('playwright');
+const { chromium, firefox, webkit } = createRequire(process.env.PLAYWRIGHT_DIR || '/opt/pw/')('playwright');
 const [buildDir, gameDir, seconds, logFile, scenarioName = 'boot', shotsDir = path.dirname(logFile)] = process.argv.slice(2);
 const here = path.dirname(new URL(import.meta.url).pathname);
 const scenario = SCENARIOS[scenarioName];
@@ -189,7 +190,26 @@ async function cpuPerFrame(windows) {
 }
 
 let context;
-if (process.env.BROWSER_FIREFOX) {
+const playwrightBuild = process.env.BROWSER_PLAYWRIGHT;
+if (playwrightBuild === 'webkit') {
+  context = await webkit.launchPersistentContext(userDataDir, { headless: true, viewport: { width: 1100, height: 900 } });
+  // WebKit has no option to mute a page, so each AudioContext gets a silent gain as its destination.
+  if (process.env.HOST_AUDIO !== '1') {
+    await context.addInitScript(() => {
+      const real = Object.getOwnPropertyDescriptor(BaseAudioContext.prototype, 'destination').get;
+      const silent = new WeakMap();
+      Object.defineProperty(BaseAudioContext.prototype, 'destination', { get() {
+        if (!silent.has(this)) {
+          const gain = new GainNode(this, { gain: 0 });
+          gain.connect(real.call(this));
+          silent.set(this, gain);
+          console.log('harness: the page sound goes to a silent gain');
+        }
+        return silent.get(this);
+      } });
+    });
+  }
+} else if (process.env.BROWSER_FIREFOX || playwrightBuild === 'firefox') {
   context = await firefox.launchPersistentContext(userDataDir, {
     channel: 'moz-firefox', headless: process.env.HEADLESS === '1', viewport: { width: 1100, height: 900 },
     // FIREFOX_PREFS: more prefs as JSON, for example the test answer of the storage prompt.
