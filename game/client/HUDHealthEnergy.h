@@ -33,6 +33,7 @@ private:
 	void		DrawHUDPrim(LT_POLYFT4 &poly);
 	void		SetBar(LT_POLYFT4 &poly, const LTRect &texRect, float x, float y, float w, float h);
 	void		RenderPlasma();
+	void		RenderEnergyCost();
 	void		PlaceText(CUIPolyString *pStr, LTIntPt offset, bool bRightJustify);
 
 	float		m_fScale;
@@ -48,6 +49,7 @@ private:
 
 	HTEXTURE	m_hHUDTex;
 	HTEXTURE	m_hPlasmaTex;
+	HTEXTURE	m_hCostTex;
 	float		m_fPlasmaTime;
 	float		m_fTexWidth;
 	float		m_fTexHeight;
@@ -60,6 +62,7 @@ private:
 	LT_POLYFT4	m_HealthBar;
 	LT_POLYFT4	m_EnergyBar;
 	LT_POLYFT4	m_EnergyTransfer;
+	LT_POLYFT4	m_CostMarker;
 	LT_POLYFT4	m_Plasma[4];		// two on the energy bar, then two on the health bar
 
 	int			m_iFontNum;

@@ -15,6 +15,7 @@
 #include "InterfaceMgr.h"
 #include "TronLayoutMgr.h"
 #include "TronPlayerMgr.h"
+#include "TronTargetMgr.h"
 #include <algorithm>
 
 //******************************************************************************************
@@ -33,6 +34,7 @@ namespace
 	const uint32 argbBar			= 0xC0FFFFFF;
 	const uint32 argbPlasma[4]		= { 0x40808080, 0x40808080, 0x40804000, 0x40800000 };
 	const float kPlasmaPeriod		= 20.0f;
+	const float kCostMarkerSize		= 32.0f;
 }
 
 CHUDHealthEnergy::CHUDHealthEnergy()
@@ -43,6 +45,7 @@ CHUDHealthEnergy::CHUDHealthEnergy()
 	m_iHealthWidth = m_iEnergyWidth = 0;
 	m_hHUDTex = LTNULL;
 	m_hPlasmaTex = LTNULL;
+	m_hCostTex = LTNULL;
 	m_fPlasmaTime = 0.0f;
 	m_fTexWidth = m_fTexHeight = 1.0f;
 	m_iFontNum = 0;
@@ -69,6 +72,13 @@ LTBOOL CHUDHealthEnergy::Init()
 	m_hPlasmaTex = g_pInterfaceResMgr->GetTexture("interface\\hud\\plasma.dtx");
 	if (!m_hPlasmaTex)
 		g_pLTClient->CPrint("ERROR CHUDHealthEnergy: cannot load interface\\hud\\plasma.dtx");
+
+	m_hCostTex = g_pInterfaceResMgr->GetTexture("interface\\hud\\energy_indicator.dtx");
+	if (m_hCostTex && g_pTexInterface->GetTextureDims(m_hCostTex, w, h) == LT_OK && w && h)
+		g_pDrawPrim->SetUVWH(&m_CostMarker, 0.5f / w, 0.5f / h, 1.0f - 1.0f / w, 1.0f - 1.0f / h);
+	else
+		g_pLTClient->CPrint("ERROR CHUDHealthEnergy: cannot load interface\\hud\\energy_indicator.dtx");
+	g_pDrawPrim->SetRGBA(&m_CostMarker, argbWhite);
 
 	for (int i = 0; i < 4; ++i)
 		g_pDrawPrim->SetRGBA(&m_Plasma[i], argbPlasma[i]);
@@ -111,15 +121,38 @@ void CHUDHealthEnergy::Render()
 	DrawHUDPrim(m_HealthBar);
 	DrawHUDPrim(m_EnergyBar);
 
-	if (g_pTronPlayerMgr->IsTransferringEnergy())
-		DrawHUDPrim(m_EnergyTransfer);
-
 	RenderPlasma();
 
 	if (m_pHealthStr)
 		m_pHealthStr->Render();
 	if (m_pEnergyStr)
 		m_pEnergyStr->Render();
+
+	RenderEnergyCost();
+}
+
+// Retail CSHELL.DLL 1002a22f. A marker on the energy bar shows the energy that stays after the player
+// pays the target of the crosshair. During the transfer, a second bar shows the energy paid so far.
+void CHUDHealthEnergy::RenderEnergyCost()
+{
+	CTronTargetMgr *pTargetMgr = g_pTronPlayerMgr->GetTronTargetMgr();
+	if (!pTargetMgr || !pTargetMgr->IsEnergyRequired() || !pTargetMgr->GetEnergyRequired() || !m_iEnergyMax)
+		return;
+
+	float fLeft = ((float)m_iEnergy - (float)pTargetMgr->GetEnergyRequired()) / (float)m_iEnergyMax * m_iEnergyWidth;
+	if (fLeft < 1.0f)
+		return;
+
+	if (m_hCostTex)
+	{
+		g_pDrawPrim->SetXYWH(&m_CostMarker, m_EnergyBar.verts[1].x - fLeft - kCostMarkerSize / 2.0f,
+			m_EnergyBar.verts[2].y - kCostMarkerSize, kCostMarkerSize, kCostMarkerSize);
+		g_pDrawPrim->SetTexture(m_hCostTex);
+		g_pDrawPrim->DrawPrim(&m_CostMarker);
+	}
+
+	if (g_pTronPlayerMgr->IsTransferringEnergy())
+		DrawHUDPrim(m_EnergyTransfer);
 }
 
 // Retail CSHELL.DLL 1002a02c. The two parts of each bar slide over the texture at different speeds.
@@ -192,7 +225,6 @@ void CHUDHealthEnergy::Update()
 		PlaceText(m_pEnergyStr, m_EnergyTextOffset, false);
 	}
 
-	// During an energy transfer, the deficit bar shows the energy that the transfer takes.
 	if (g_pTronPlayerMgr->IsTransferringEnergy() && m_iEnergyMax)
 	{
 		float fDrain = (float)g_pTronPlayerMgr->GetEnergyRequired() * g_pTronPlayerMgr->GetPercentEnergyTransferred();
@@ -256,7 +288,8 @@ void CHUDHealthEnergy::UpdateLayout()
 	off = pLayout->GetHUDPoint(nLayout, "EnergyFGOffset");
 	SetBar(m_EnergyBar, rTex, fCentreX + off.x - m_iEnergyWidth, fBottom + off.y, (float)m_iEnergyWidth, fBarHeight);
 
-	rTex = pLayout->GetHUDRect(nLayout, "EnergyDeficitTex");
+	// Retail 1002aafa: the bar of the paid energy has the texture of the health bar.
+	rTex = pLayout->GetHUDRect(nLayout, "HealthTex");
 	SetBar(m_EnergyTransfer, rTex, fCentreX + off.x - m_iEnergyWidth, fBottom + off.y, 0.0f, fBarHeight);
 
 	m_HealthTextOffset = pLayout->GetHUDPoint(nLayout, "HealthTextOffset");
