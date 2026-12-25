@@ -207,6 +207,7 @@ enum SwitchingWorldsState
 #define MID_ANNOUNCEMENT_FINAL_VERSION			194	// Server to client: ANNOUNCEMENTFINALVERSIONNUMBER, no data. Retail id 244.
 #define MID_CONTINUOUS_FIRE_RELEASE				195	// Client to player object (object message): the fire key of a continuous fire weapon goes up. uint8 damage type. Retail id 140.
 #define MID_HIT_BY_CORRUPTION					196	// Server to client: infected ammo hits the player, or TESTHITBYCORRUPTION. No data. Retail id 151.
+#define MID_LEVEL_DEFAULTS						197	// Server to client, multiplayer: string system memory, uint8 count, then string name and string version of each default subroutine. Retail id 193.
 #define MID_TESTBOT							220	// Both ways: the test bot (LT_TESTBOT). Not in retail.
 
 #define MID_SAVE_GAME                           181

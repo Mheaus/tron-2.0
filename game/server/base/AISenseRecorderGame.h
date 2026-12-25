@@ -41,6 +41,7 @@ class CAISenseRecorderGame : public CAISenseRecorderAbstract
 		LTBOOL HandleAllyDeathVisible(CAIStimulusRecord* pStimulusRecord);
 		LTBOOL HandleEnemyVisible(CAIStimulusRecord* pStimulusRecord, LTBOOL bUseSightGrid, LTBOOL bUseInstantSeeDistance, LTFLOAT* pfRateModifier);
 		LTBOOL HandleUndeterminedVisible(CAIStimulusRecord* pStimulusRecord, LTFLOAT* pfRateModifier);
+		LTBOOL HandleProjectileVisible(CAIStimulusRecord* pStimulusRecord);
 
 	private : // Private member variables
 

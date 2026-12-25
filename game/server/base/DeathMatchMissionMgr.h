@@ -33,9 +33,6 @@ class CDeathMatchMissionMgr : public CServerMissionMgr
 		virtual bool	Save( ILTMessage_Write& msg, uint32 dwSaveFlags );
 		virtual bool	Load( ILTMessage_Read& msg, uint32 dwSaveFlags );
 
-		// Called every frame.  Overrides should call up.
-		virtual void	Update( );
-
 	// Game type overrides.
 	protected:
 
@@ -50,6 +47,8 @@ class CDeathMatchMissionMgr : public CServerMissionMgr
 
 		//handle updating multiplayer options while in game
 		virtual bool	HandleMultiplayerOptions( HCLIENT hSender, ILTMessage_Read& msg );
+
+		static void	DisableMissionLimits( ServerMissionSettings& sms );
 
 };
 

@@ -1544,9 +1544,14 @@ void CAIHuman::UpdateNodes()
 
 	if( m_bUpdateNodes )
 	{
+		// Retail 0x1016d86e: the eyes of the Seeker are at its root node, because
+		// its head goes under the ground.
+		const AIBM_Template* pTemplate = GetTronAITemplate();
+		const bool bSeeker = pTemplate && !stricmp( pTemplate->szName, "Seeker" );
+
 		if ( INVALID_MODEL_NODE == m_hHeadNode )
 		{
-			g_pModelLT->GetNode(m_hObject, "Head", m_hHeadNode);
+			g_pModelLT->GetNode(m_hObject, bSeeker ? "Joint6" : "Head", m_hHeadNode);
 
 			AIASSERT( INVALID_MODEL_NODE != m_hHeadNode, m_hObject,
 				"Unable to find node named Head for this character.  Invalid Eye position" );
@@ -1563,7 +1568,7 @@ void CAIHuman::UpdateNodes()
 
 		LTRotation rRot = transform.m_Rot;
 		//m_vEyeForward = rRot.Forwad();  // Forward in LT2... but Up in LT3... ?
-		m_vEyeForward = rRot.Up();
+		m_vEyeForward = bSeeker ? rRot.Forward() : rRot.Up();
 
 	//	g_pLTServer->CPrint("Eye forward = %f,%f,%f .... forward = %f,%f,%f", EXPANDVEC(m_vEyeForward), EXPANDVEC(m_vForward));
 

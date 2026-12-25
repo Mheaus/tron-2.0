@@ -5,6 +5,7 @@
 #include "ClientUtilities.h"
 #include "SharedMission.h"
 #include "SharedScoring.h"
+#include "TronTeamRecord.h"
 
 class ILTClient;
 
@@ -20,6 +21,8 @@ struct CLIENT_INFO
 	CPlayerScore	sScore;
 	bool			bIsAdmin;
 	uint8			nTeamID;
+	int16			nGameWins = 0;							// Message 122, bit 1.
+	uint8			nGameState = TronPlayerRecord::kOut;	// Message 122, bit 1.
 
 	CLIENT_INFO*	pPrev;
 	CLIENT_INFO*	pNext;

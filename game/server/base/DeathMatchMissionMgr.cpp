@@ -92,35 +92,6 @@ bool CDeathMatchMissionMgr::Load( ILTMessage_Read& msg, uint32 dwSaveFlags )
 
 // --------------------------------------------------------------------------- //
 //
-//	ROUTINE:	CDeathMatchMissionMgr::Update
-//
-//	PURPOSE:	Frame update.
-//
-// --------------------------------------------------------------------------- //
-
-void CDeathMatchMissionMgr::Update( )
-{
-	//check for end of level...
-
-	// The Derez limit counts derezzes, not points (retail CRES 3712).
-	if ( m_ServerSettings.m_nScoreLimit > 0 && m_fStartTime >= 0.0f && !m_bExitingLevel )
-	{
-		for( CPlayerObj* pPlayerObj : CPlayerObj::GetPlayerObjList( ))
-		{
-			if (pPlayerObj->GetPlayerScore()->GetFrags() >= m_ServerSettings.m_nScoreLimit)
-			{
-				g_pLTServer->CPrint("Derez limit %d reached by %s.", (int)m_ServerSettings.m_nScoreLimit, pPlayerObj->GetNetUniqueName());
-				NextRound();
-				break;
-			}
-		}
-	}
-
-	CServerMissionMgr::Update( );
-}
-
-// --------------------------------------------------------------------------- //
-//
 //	ROUTINE:	CDeathMatchMissionMgr::FinishExitLevel
 //
 //	PURPOSE:	Finish the exitlevel we started.
@@ -166,19 +137,13 @@ bool CDeathMatchMissionMgr::FinishExitLevel( )
 //
 // --------------------------------------------------------------------------- //
 
-// The Disc Arena rules end a Disc Arena or Disc Tournament game (CDiscArenaRules), and the light cycle rules end
-// a multiplayer light cycle game (CLightCycleMPRules). The Deathmatch score and time limits of the profile must
-// not end the level first. This is a port choice: the retail limits for these game types are not decoded.
-static void DisableLimitsForDiscArena(ServerMissionSettings& sms)
+// The rules objects end the retail games (CDerezRules, CDiscArenaRules, CLightCycleMPRules) and count the games of a
+// map. The limits of the mission manager must not end the level first.
+void CDeathMatchMissionMgr::DisableMissionLimits(ServerMissionSettings& sms)
 {
-	const GameType eGameType = g_pGameServerShell->GetGameType();
-	if (eGameType != eGameTypeDiscArena && eGameType != eGameTypeDiscTournament && eGameType != eGameTypeMultiplayerLightcycles)
-		return;
 	sms.m_nScoreLimit = 0;
 	sms.m_nTimeLimit = 0;
-	// Retail 0x10055256: after a light cycle game, the next map (0x100d8cb0), not the same map again.
-	if (eGameType == eGameTypeMultiplayerLightcycles)
-		sms.m_nRounds = 1;
+	sms.m_nRounds = 1;
 }
 
 bool CDeathMatchMissionMgr::StartGame(ILTMessage_Read& msg )
@@ -190,12 +155,9 @@ bool CDeathMatchMissionMgr::StartGame(ILTMessage_Read& msg )
 	sms.m_bUseSkills = false;
 	sms.m_bFriendlyFire = true;
 	sms.m_nRunSpeed = sgo.GetDeathmatch().m_nRunSpeed;
-	sms.m_nScoreLimit = sgo.GetDeathmatch().m_nScoreLimit;
-	sms.m_nTimeLimit = sgo.GetDeathmatch().m_nTimeLimit;
-	sms.m_nRounds = sgo.GetDeathmatch().m_nRounds;
 	sms.m_nFragScore = sgo.GetDeathmatch().m_nFragScore;
 	sms.m_nTagScore = sgo.GetDeathmatch().m_nTagScore;
-	DisableLimitsForDiscArena(sms);
+	DisableMissionLimits(sms);
 
 	SetServerSettings(sms);
 
@@ -266,12 +228,9 @@ bool CDeathMatchMissionMgr::HandleMultiplayerOptions( HCLIENT hSender, ILTMessag
 	sms.m_bUseSkills = false;
 	sms.m_bFriendlyFire = true;
 	sms.m_nRunSpeed = sgo.GetDeathmatch().m_nRunSpeed;
-	sms.m_nScoreLimit = sgo.GetDeathmatch().m_nScoreLimit;
-	sms.m_nTimeLimit = sgo.GetDeathmatch().m_nTimeLimit;
-	sms.m_nRounds = sgo.GetDeathmatch().m_nRounds;
 	sms.m_nFragScore = sgo.GetDeathmatch().m_nFragScore;
 	sms.m_nTagScore = sgo.GetDeathmatch().m_nTagScore;
-	DisableLimitsForDiscArena(sms);
+	DisableMissionLimits(sms);
 
 	SetServerSettings(sms);
 

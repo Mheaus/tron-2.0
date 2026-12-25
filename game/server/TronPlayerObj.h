@@ -101,6 +101,10 @@ class CTronPlayerObj : public CPlayerObj
 		void	RecallArenaDiscs() { DestroyProjectiles(); }
 		void	RemoveArenaWeapons();
 
+		// The default subroutines and the system memory of a multiplayer level.
+		void	AcquireLevelSubroutines();
+		void	SendLevelDefaults();
+
 		// Deathmatch power-ups (retail 0x10069860, player +0x383c).
 		bool	TakeDeathmatchPowerup(int nType);
 		void	ClearDeathmatchPowerups();

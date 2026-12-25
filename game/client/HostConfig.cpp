@@ -346,17 +346,49 @@ static void ReadLightCycleOptions(CHostConfig& config, const char* sSection, Lig
 		lc.nGameSpeed, lc.nTrailLength, lc.nPowerups, (int)lc.nKillPointValue, (int)lc.nSelfKillPointValue, (int)lc.nWinRacePointValue);
 }
 
-// Retail CSHELL 0x100e0383 reads these [Deathmatch] keys, with the defaults of CSHELL 0x100dee0f.
-// WinLimit is the derez limit (CRES 3711, 3712).
+static const char* const kTeamColorKeys[] = { "Team1Color", "Team2Color" };
+
+bool HasDifferentTeamColors(CHostConfig& config)
+{
+	if (config.m_nGameType != kHostGameTeamDeathmatch)
+		return true;
+	const DerezGameOptions defaults;
+	const char* sSection = GetHostGameSection(config.m_nGameType);
+	return config.GetInt(sSection, kTeamColorKeys[0], defaults.nTeamColor[0]) != config.GetInt(sSection, kTeamColorKeys[1], defaults.nTeamColor[1]);
+}
+
+// Retail CSHELL 0x100e0383 and 0x100e0b56: the keys that [Deathmatch] and [TeamDeathmatch] share. The team keys are read for Team Derez only.
+static void ReadDerezRules(CHostConfig& config, const char* sSection, bool bTeams, DerezGameOptions& derez)
+{
+	derez.Clear();
+	derez.nMaxPlayers = (uint8)config.GetInt(sSection, "MaxPlayers", derez.nMaxPlayers);
+	derez.bAllowAutoAim = config.GetInt(sSection, "AllowAutoAim", derez.bAllowAutoAim) > 0;
+	derez.nWinLimit = (uint8)config.GetInt(sSection, "WinLimit", derez.nWinLimit);
+	derez.nTimeLimit = (uint8)config.GetInt(sSection, "TimeLimit", derez.nTimeLimit);
+	derez.nGamesPerMap = (uint8)config.GetInt(sSection, "GamesPerMap", derez.nGamesPerMap);
+	derez.nPreGameDelay = (uint8)config.GetInt(sSection, "PreGameDelay", derez.nPreGameDelay);
+	derez.nMaxPing = (uint16)config.GetInt(sSection, "MaxPing", derez.nMaxPing);
+	derez.nAirControl = (uint8)config.GetInt(sSection, "AirControl", derez.nAirControl);
+	g_pLTClient->CPrint("HostConfig %s: derez limit %d, time limit %d min, %d games per map, pre-game delay %d s, max ping %d, air control %d.", config.GetName().c_str(),
+		(int)derez.nWinLimit, (int)derez.nTimeLimit, (int)derez.nGamesPerMap, (int)derez.nPreGameDelay, (int)derez.nMaxPing, (int)derez.nAirControl);
+	if (!bTeams)
+		return;
+
+	derez.nMaxTeamSize = (uint8)config.GetInt(sSection, "MaxTeamSize", derez.nMaxTeamSize);
+	static const char* const s_aszNameKeys[] = { "Team1Name", "Team2Name" };
+	for (int i = 0; i < 2; i++)
+	{
+		derez.sTeamName[i] = config.GetString(sSection, s_aszNameKeys[i], "");
+		derez.nTeamColor[i] = (uint8)config.GetInt(sSection, kTeamColorKeys[i], derez.nTeamColor[i]);
+	}
+	g_pLTClient->CPrint("HostConfig %s: team size %d, teams %d \"%s\" and %d \"%s\".", config.GetName().c_str(), (int)derez.nMaxTeamSize,
+		(int)derez.nTeamColor[0], derez.sTeamName[0].c_str(), (int)derez.nTeamColor[1], derez.sTeamName[1].c_str());
+}
+
 static void ReadDerezOptions(CHostConfig& config, const char* sSection, DMGameOptions& dm)
 {
 	dm.m_nMaxPlayers = (uint8)config.GetInt(sSection, "MaxPlayers", 16);
 	dm.m_nRunSpeed = (uint8)config.GetInt(sSection, "RunSpeed", 120);
-	dm.m_nScoreLimit = (uint8)config.GetInt(sSection, "WinLimit", 10);
-	dm.m_nTimeLimit = (uint8)config.GetInt(sSection, "TimeLimit", 5);
-	dm.m_nRounds = (uint8)config.GetInt(sSection, "GamesPerMap", 1);
-	g_pLTClient->CPrint("HostConfig %s: derez limit %d, time limit %d min, %d games per map, run speed %d.", config.GetName().c_str(),
-		(int)dm.m_nScoreLimit, (int)dm.m_nTimeLimit, (int)dm.m_nRounds, (int)dm.m_nRunSpeed);
 }
 
 // Retail CSHELL 0x100e0b56 reads these [TeamDeathmatch] keys, with the defaults of CSHELL 0x100def56.
@@ -365,23 +397,6 @@ static void ReadTeamDerezOptions(CHostConfig& config, const char* sSection, Team
 	tdm.m_nMaxPlayers = (uint8)config.GetInt(sSection, "MaxPlayers", 16);
 	tdm.m_bFriendlyFire = config.GetInt(sSection, "FriendlyFire", 0) > 0;
 	tdm.m_nRunSpeed = (uint8)config.GetInt(sSection, "RunSpeed", 120);
-	tdm.m_nScoreLimit = (uint8)config.GetInt(sSection, "WinLimit", 10);
-	tdm.m_nTimeLimit = (uint8)config.GetInt(sSection, "TimeLimit", 5);
-	tdm.m_nRounds = (uint8)config.GetInt(sSection, "GamesPerMap", 1);
-	int nTeamSize = config.GetInt(sSection, "MaxTeamSize", 8);
-	// The retail default team name is empty (CSHELL 0x100deedd). An empty name keeps the port name of the team.
-	static const char* const s_aszNameKeys[] = { "Team1Name", "Team2Name" };
-	for (int i = 0; i < 2; i++)
-	{
-		std::string sName = config.GetString(sSection, s_aszNameKeys[i], "");
-		if (!sName.empty())
-			tdm.m_sTeamName[i] = sName;
-		else
-			g_pLTClient->CPrint("HostConfig %s: %s is empty. Team %d keeps the name \"%s\".", config.GetName().c_str(), s_aszNameKeys[i], i + 1, tdm.m_sTeamName[i].c_str());
-	}
-	g_pLTClient->CPrint("HostConfig %s: team derez limit %d, time limit %d min, %d games per map, run speed %d, friendly fire %d, team size %d (TronGameServerShell passes MaxPlayers to CTeamDerezRules as the team size), teams \"%s\" and \"%s\".",
-		config.GetName().c_str(), (int)tdm.m_nScoreLimit, (int)tdm.m_nTimeLimit, (int)tdm.m_nRounds, (int)tdm.m_nRunSpeed, (int)tdm.m_bFriendlyFire, nTeamSize,
-		tdm.m_sTeamName[0].c_str(), tdm.m_sTeamName[1].c_str());
 }
 
 bool SetupHostGame(const CHostConfig& config, ServerGameOptions& options)
@@ -411,9 +426,15 @@ bool SetupHostGame(const CHostConfig& config, ServerGameOptions& options)
 	if (options.m_eGameType == eGameTypeMultiplayerLightcycles)
 		ReadLightCycleOptions(const_cast<CHostConfig&>(config), sSection, options.m_LightCycleMP);
 	if (options.m_eGameType == eGameTypeDeathmatch)
+	{
 		ReadDerezOptions(const_cast<CHostConfig&>(config), sSection, options.GetDeathmatch());
+		ReadDerezRules(const_cast<CHostConfig&>(config), sSection, false, options.m_Derez);
+	}
 	if (options.m_eGameType == eGameTypeTeamDeathmatch)
+	{
 		ReadTeamDerezOptions(const_cast<CHostConfig&>(config), sSection, options.GetTeamDeathmatch());
+		ReadDerezRules(const_cast<CHostConfig&>(config), sSection, true, options.m_Derez);
+	}
 	options.SetCampaignName(DEFAULT_CAMPAIGN);
 	return g_pTronMissionButeMgr->InitMultiplayer(options.m_lstMaps);
 }

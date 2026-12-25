@@ -10,7 +10,7 @@
 //   LCI_DEREZ_CYCLIST   S->C  cyclist id, crash point
 #define LCI_TRAIL_CORNER			4	// S->C cyclist id, point. C->S point of a player turn.
 #define LCI_TRAIL_START				5	// C->S first point of the player trail
-#define LCI_CRASH					6	// C->S the player cycle hit a wall at a point
+#define LCI_CRASH					6	// C->S cyclist id of the trail owner (0xffff: a wall), point: the player cycle crashed there
 #define LCI_RACE_REPLY				7	// C->S bool: true retries the race, false skips it
 #define LCI_RACE_SKIP				8	// S->C bool: a RACETRIGGERNO target exists
 #define LCI_POWERUP_SHOW			9	// S->C object, powerup type, bool shown
@@ -36,6 +36,7 @@
 #define LCI_SHIELD_OFF				29	// S->C cyclist id: the shield of a cycle took a trail hit and is gone
 #define LCI_REZ_IN					30	// S->C cyclist id: the clients play the IntroFX of the cycle colour on the cycle
 #define LCI_REZ_IN_DONE				31	// C->S cyclist id: the IntroFX of the cycle ended on this client (retail object message 1000, sub id 15)
+#define LCI_RIDER_COLOR				33	// C->S string: the cycle colour of the profile, for a multiplayer race (retail object message 1000, sub id 6)
 #define LCI_AI_VOLUMES				32	// S->C count, then x0 z0 x1 z1 enabled for each AI volume (test bot only, not in retail)
 
 enum ELightCycleGrab

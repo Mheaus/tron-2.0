@@ -115,6 +115,11 @@ public:
 
 	bool		IsMouseStrafing()	const { return (m_bStrafing ? true : false); }
 
+	// Retail client shell +0x833e. A frozen player can turn, but not move, jump or fire (CSHELL 0x100ebc60, 0x1011b810).
+	// The rules of the retail multiplayer games freeze the players before a point and between the games.
+	bool		IsFrozen()			const { return m_bFrozen; }
+	void		SetFrozen(bool bFrozen)	{ m_bFrozen = bFrozen; }
+
 	PlayerState	GetPlayerState()	const { return m_ePlayerState; }
     LTBOOL      IsPlayerDead()      const { return (m_ePlayerState == PS_DEAD || m_ePlayerState == PS_DYING); }
 	float       GetRespawnTime()	const { return  m_fEarliestRespawnTime;}
@@ -419,6 +424,7 @@ protected:
     float			m_fSaveLODScale;    // LOD Scale value before zooming
 	// Retail CTronPlayerMgr +0x200..+0x202, set by each zoom command: the LOL is in the hand,
 	// Triangulate is installed, Triangulate is corrupt.
+	bool			m_bFrozen = false;
 	bool			m_bZoomLOL;
 	bool			m_bZoomTriangulate;
 	bool			m_bZoomTriangulateCorrupt;

@@ -34,13 +34,8 @@ namespace
 	const float kPingCheckTime = 0.5f;
 	const uint8 kMaxPingStrikes = 10;
 
-	// A port choice: retail lets each client send the cycle of its profile ([Misc] VehicleColor, server sub id 6
-	// at OBJECT.LTO 0x1005211d). The port gives each racer slot a colour of Attributes\LightCycles.txt.
-	const char* const s_aszSlotColors[CLightCycleMPRules::kMaxRacers] =
-	{
-		"LightCycleBlue", "LightCycleRed", "LightCycleYellow", "LightCycleOrange",
-		"LightCyclePurple_1", "LightCycleGreen_1", "LightCycleBlue_2", "LightCycleRed_2",
-	};
+	// Retail 0x1006379b: the colour of a player who sent none.
+	const char* const kDefaultCycleColor = "LightCycleBlue";
 
 	HCLIENT GetClientOf(uint32 nClientId)
 	{
@@ -194,6 +189,7 @@ CLightCycleMPRules::ClientInfo& CLightCycleMPRules::GetClient(uint32 nClientId)
 	info.nSelfKills = 0;
 	info.nRaceWins = 0;
 	info.nPingStrikes = 0;
+	info.sCycleColor = kDefaultCycleColor;
 	m_lstClients.push_back(info);
 	return m_lstClients.back();
 }
@@ -512,7 +508,20 @@ void CLightCycleMPRules::StartCycle(CPlayerObj* pPlayer)
 	CTronPlayerObj* pTron = dynamic_cast<CTronPlayerObj*>(pPlayer);
 	int nSlot = FindRacer(pPlayer);
 	if (!pTron || nSlot < 0) return;
-	pTron->GetLightCyclePlayer().StartMultiplayer(s_aszSlotColors[nSlot]);
+	pTron->GetLightCyclePlayer().StartMultiplayer(GetClient(m_aRacers[nSlot].nClientId).sCycleColor.c_str());
+}
+
+// Retail 0x1005211d and 0x10068d00: the colour must be in Attributes\LightCycles.txt.
+void CLightCycleMPRules::SetCycleColor(HCLIENT hClient, const char* szColor)
+{
+	const uint32 nClientId = g_pLTServer->GetClientID(hClient);
+	if (!CLightCycleButeMgr::Instance()->GetColor(szColor))
+	{
+		g_pLTServer->CPrint("LightCycleMP: client %u asks for the unknown cycle colour %s.", nClientId, szColor);
+		return;
+	}
+	GetClient(nClientId).sCycleColor = szColor;
+	g_pLTServer->CPrint("LightCycleMP: client %u rides %s.", nClientId, szColor);
 }
 
 void CLightCycleMPRules::EndCycle(CPlayerObj* pPlayer)

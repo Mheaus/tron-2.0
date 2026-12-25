@@ -131,7 +131,8 @@ LTBOOL CTronMissionButeMgr::Init(const char* szAttributeFile)
     return LTTRUE;
 }
 // Retail multiplayer worlds have a "<world>INFO.TXT" file with a [Level] tag. DefaultPrim<n> names the
-// default weapons (DM-01INFO.TXT: DefaultPrim0 = "disc"). The subroutine keys DefaultSub<n> are not read yet.
+// default weapons and DefaultSub<n> the default subroutines (DM-01INFO.TXT: "disc", "yamp gold"). In the string
+// SystemMemory, the digit <n> is the place of DefaultSub<n>. NumRandomSubs is 0 in all the retail levels.
 // The INFO.TXT files are in the rez files, so the engine opens them, as CGameButeMgr::Parse does.
 static bool ParseRezFile(CButeMgr& bute, const std::string& sFile)
 {
@@ -145,8 +146,9 @@ static bool ParseRezFile(CButeMgr& bute, const std::string& sFile)
 	return !!bute.Parse(data.data(), nLen, 0, "");
 }
 
-static void ReadLevelInfo(const std::string& sWorld, LEVEL& level)
+static void ReadLevelInfo(const std::string& sWorld, TRONMISSION& mission)
 {
+	LEVEL& level = mission.aLevels[0];
 	std::string sFile = sWorld + "INFO.TXT";
 	CButeMgr bute;
 	if (!ParseRezFile(bute, sFile))
@@ -172,6 +174,23 @@ static void ReadLevelInfo(const std::string& sWorld, LEVEL& level)
 		}
 		level.aDefaultWeapons[level.nNumDefaultWeapons++] = pWeapon->nId;
 	}
+
+	bute.GetString("Level", MMGR_MISSION_SYSTEM_MEMORY, "", mission.szSystemMemory, sizeof(mission.szSystemMemory));
+	for (int i = 0; ; i++)
+	{
+		char szKey[32];
+		LTSNPrintF(szKey, sizeof(szKey), "DefaultSub%d", i);
+		if (!bute.Exist("Level", szKey))
+			break;
+		char szSub[64] = "";
+		bute.GetString("Level", szKey, "", szSub, sizeof(szSub));
+		const std::string sSub = szSub;
+		const size_t nSpace = sSub.find(' ');
+		DefaultSubroutine sub;
+		sub.sName = sSub.substr(0, nSpace);
+		sub.sVersion = nSpace == std::string::npos ? "alpha" : sSub.substr(nSpace + 1);
+		mission.lstDefaultSubs.push_back(sub);
+	}
 }
 
 bool CTronMissionButeMgr::InitMultiplayer(const std::vector<std::string>& lstWorlds)
@@ -192,7 +211,7 @@ bool CTronMissionButeMgr::InitMultiplayer(const std::vector<std::string>& lstWor
 		pMission->nId = (int)m_MissionList.size();
 		pMission->nNumLevels = 1;
 		LTStrCpy(pMission->aLevels[0].szLevel, sWorld.c_str(), sizeof(pMission->aLevels[0].szLevel));
-		ReadLevelInfo(sWorld, pMission->aLevels[0]);
+		ReadLevelInfo(sWorld, *pMission);
 		// The player spawns with the first default weapon in the hands (retail DM: the disc).
 		if (pMission->aLevels[0].nNumDefaultWeapons > 0)
 			pMission->nSelectedWeapon = pMission->aLevels[0].aDefaultWeapons[0];

@@ -191,7 +191,7 @@ class CLightCycleClientMgr
 		void		CreateRiderFX();
 		void		SetRiderDims();
 		void		RemoveLocalModel();
-		void		LocalCrash(const LTVector& vPoint);
+		void		LocalCrash(const LTVector& vPoint, int nHitRider);
 		void		ShowRetryQuestion();
 		void		SendPoint(uint8 nSubMsg, const LTVector& vPoint);
 

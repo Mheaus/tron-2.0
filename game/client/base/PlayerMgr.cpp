@@ -2111,8 +2111,9 @@ void CPlayerMgr::UpdateWeaponModel()
 	//    player is not choosing ammo AND
 	//    player is not choosing a weapon AND
 	//    player is not dead AND
-	//    player is not in spectator mode
-	if ( ( m_dwPlayerFlags & BC_CFLG_FIRING ) &&
+	//    player is not in spectator mode AND
+	//    the multiplayer rules do not freeze the player
+	if ( ( m_dwPlayerFlags & BC_CFLG_FIRING ) && !m_bFrozen &&
 	     ( !g_pInterfaceMgr->IsChoosingAmmo() ) &&
 	     ( !g_pInterfaceMgr->IsChoosingWeapon() ) &&
 	     ( !IsPlayerDead() ) &&

@@ -54,8 +54,6 @@ class CDiscArenaClient
 		uint32	GetTeamRevision() const { return m_nTeamRevision; }
 		int		GetLocalTeam() const;
 		float	GetGameEndTime() const { return m_fGameEndTime; }
-		bool	IsCombatant() const { return m_bCombatant; }
-		uint8	GetAirControl() const { return m_nAirControl; }
 		// Sub 0 and sub 8: the match wins to win a Disc Arena game, or the round count of a tournament.
 		uint8	GetLimit() const { return m_nPhase; }
 		bool	IsEliminated(int nTeam) const { return m_setEliminated.count(nTeam) != 0; }
@@ -76,8 +74,6 @@ class CDiscArenaClient
 		uint8		m_nMaxTeamSize;
 		uint32		m_nTeamRevision;
 		float						m_fGameEndTime;
-		bool						m_bCombatant;
-		uint8						m_nAirControl;
 		uint8						m_nPhase;
 };
 

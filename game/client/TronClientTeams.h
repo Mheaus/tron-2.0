@@ -2,18 +2,19 @@
 //
 // MODULE  : TronClientTeams.h
 //
-// PURPOSE : Client team records of message 122, and the Team Derez team table
+// PURPOSE : Client team records of message 122, and the Derez and Team Derez messages
 //
 // ----------------------------------------------------------------------- //
 
-// Retail client team manager (CSHELL InterfaceMgr +0xe40c). Message 122 fills the records in all team games
-// (0x100be8e0). In Team Derez (game type 8) the Derez handler (0x10010280) also gives the team table (sub 0x50)
-// and the team of each client (sub 0x51).
+// Retail client team manager (CSHELL InterfaceMgr +0xe40c) and client Derez object (0x10239500). Message 122 fills the
+// records in all team games (0x100be8e0). In Derez and Team Derez (game types 4 and 8) the Derez handler (0x10010280)
+// also gives the team table (sub 0x50), the team of each client (sub 0x51) and the events of the game.
 
 #ifndef __TRON_CLIENT_TEAMS_H__
 #define __TRON_CLIENT_TEAMS_H__
 
 #include "TronTeamRecord.h"
+#include <map>
 #include <string>
 
 class CTronClientTeams
@@ -25,6 +26,9 @@ public:
 	void	OnTeamUpdate(ILTMessage_Read* pMsg);
 	void	OnDerezMessage(ILTMessage_Read* pMsg);
 
+	// Sub 0x53 of message 200 in the three retail games: the ping of the player is above the limit of the host.
+	static void	ShowPingRefusal(ILTMessage_Read* pMsg);
+
 	const TronTeamRecord&	GetTeam(int nTeam) const { return m_aTeams[nTeam < 0 || nTeam >= TronTeamRecord::kNumTeams ? TronTeamRecord::kSpectatorTeam : nTeam]; }
 	uint32	GetRevision() const { return m_nRevision; }
 
@@ -33,17 +37,26 @@ public:
 	uint8	GetTeamB() const { return m_nTeamB; }
 	int		GetTeamOfClient(uint32 nClientId) const;
 	std::string	GetTeamName(int nTeam) const;
+	// Retail 0x100f1410: a team of a game with teams of one player has the name of its player.
+	std::string	GetTeamName(int nTeam, int nMaxTeamSize, const std::map<uint32, int>& mapTeams) const;
 	// The team names of the host (0x50 strings, client team manager +0x338 and +0x344). Empty for other teams.
 	const std::string&	GetHostTeamName(int nTeam) const;
 	int		GetRoundsWon(int nTeam) const { return (nTeam >= 0 && nTeam < TronTeamRecord::kNumTeams) ? m_aRoundsWon[nTeam] : 0; }
 	int		GetRoundsPlayed() const { return m_nRoundsPlayed; }
-	// Retail resets the round wins in 0x100a2d30, for a cause that is not decoded. The port resets them when the
-	// client leaves the server.
-	void	ResetRoundWins();
+	// Derez: the rounds that a player won.
+	int		GetPlayerRoundsWon(uint32 nClientId) const;
+	// Retail client shell 0x100a2d30, slot OnExitWorld: the round wins count the games of one world.
+	void	OnExitWorld();
 
 private:
 	CTronClientTeams();
+	void	OnSettings(ILTMessage_Read* pMsg);
 	void	OnRoundEnd(ILTMessage_Read* pMsg);
+	std::string	AddRoundWin(int nIndex);
+	void	OnCountdown(ILTMessage_Read* pMsg);
+	void	OnGameStart(ILTMessage_Read* pMsg);
+	void	HoldBoard(bool bHold);
+	void	ShowLine(const char* szText) const;
 
 	TronTeamRecord	m_aTeams[TronTeamRecord::kNumTeams];
 	uint8			m_nNumTeams;
@@ -55,6 +68,8 @@ private:
 	uint32			m_nRevision;
 	int				m_aRoundsWon[TronTeamRecord::kNumTeams];
 	int				m_nRoundsPlayed;
+	std::map<uint32, int>	m_mapPlayerRoundsWon;
+	bool			m_bBoardHeld;
 };
 
 #endif // __TRON_CLIENT_TEAMS_H__

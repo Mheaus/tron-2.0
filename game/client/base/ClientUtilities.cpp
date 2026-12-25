@@ -586,6 +586,14 @@ bool IsMultiplayerGame()
     return true;
 }
 
+bool IsDerezGame()
+{
+	if (!g_pGameClientShell || !IsMultiplayerGame())
+		return false;
+	const GameType eGameType = g_pGameClientShell->GetGameType();
+	return eGameType == eGameTypeDeathmatch || eGameType == eGameTypeTeamDeathmatch;
+}
+
 
 
 // ----------------------------------------------------------------------- //

@@ -57,6 +57,7 @@ class CLightCycleMPRules
 		// The client left the server. A world change keeps the team of the client.
 		void	OnClientRemoved(HCLIENT hClient);
 		bool	OnMessage(HCLIENT hSender, ILTMessage_Read* pMsg);
+		void	SetCycleColor(HCLIENT hClient, const char* szColor);
 
 		// The cycle of pVictim crashed. pKiller is the owner of the trail that it hit, or NULL for a wall.
 		// bBoth: the two cycles crashed into each other.
@@ -98,6 +99,7 @@ class CLightCycleMPRules
 			int16	nSelfKills;
 			int16	nRaceWins;
 			uint8	nPingStrikes;
+			std::string	sCycleColor;
 		};
 
 		struct Team

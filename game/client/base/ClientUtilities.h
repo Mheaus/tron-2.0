@@ -116,6 +116,8 @@ char* LoadTempString(int messageCode);
 
 
 bool IsMultiplayerGame();
+// Game types 4 and 8, Derez and Team Derez (retail CSHELL 0x100f0830).
+bool IsDerezGame();
 
 // Helper for finding the normal and point of intersection beneath a given point
 bool GetIntersectionUnderPoint( LTVector &vInPt, HOBJECT *pFilterList, LTVector &vOutNormal, LTVector &vOutPt );

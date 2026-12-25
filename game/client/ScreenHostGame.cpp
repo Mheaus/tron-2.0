@@ -158,6 +158,12 @@ namespace
 	const int kStrTeamName1 = 3716;
 	const int kStrTeamHelp1 = 3718;
 	const char* const kTeamNameKeys[2] = { "Team1Name", "Team2Name" };
+	const int kStrTeamColor1 = 3720;
+	const int kStrTeamColorHelp1 = 3722;
+	const char* const kTeamColorKeys[2] = { "Team1Color", "Team2Color" };
+	const uint8 kTeamColorDefaults[2] = { 0, 2 };
+	const int kNumTeamColors = 8;
+	const int kStrFirstTeam = 3350;
 	// The retail value column of the host pages.
 	const int kTeamNameWidth = 160;
 
@@ -192,6 +198,9 @@ CScreenHostGame::CScreenHostGame() : CBaseScreenHost(kTabGame)
 	m_bShowPowerups = false;
 	m_pTeamSettingsButton = LTNULL;
 	m_pTeamNames[0] = m_pTeamNames[1] = LTNULL;
+	m_pTeamColors[0] = m_pTeamColors[1] = LTNULL;
+	m_nTeamColors[0] = kTeamColorDefaults[0];
+	m_nTeamColors[1] = kTeamColorDefaults[1];
 	m_bShowTeamSettings = false;
 }
 
@@ -256,6 +265,11 @@ LTBOOL CScreenHostGame::Build()
 		m_pTeamNames[t] = AddColumnCtrl(CMD_HG_TEAM1_NAME + t, kStrTeamHelp1 + t);
 		m_pTeamNames[t]->AddColumn(RetailText(kStrTeamName1 + t).c_str(), nColumn);
 		m_pTeamNames[t]->AddColumn(" ", kTeamNameWidth, LTTRUE);
+		// Retail shows "Color: <name>" (3501) from its colour table. The port shows the name of the team that the colour gives.
+		UseRetailHelp(kStrTeamColorHelp1 + t);
+		m_pTeamColors[t] = AddCycle(RetailText(kStrTeamColor1 + t).c_str(), kStrTeamColorHelp1 + t, nColumn, &m_nTeamColors[t]);
+		for (int c = 0; c < kNumTeamColors; c++)
+			m_pTeamColors[t]->AddString(RetailText(kStrFirstTeam + c).c_str());
 	}
 	m_nextPos = pagePos;
 	for (int p = 0; p < kNumPowerups; p++)
@@ -286,7 +300,10 @@ void CScreenHostGame::ShowGroup()
 		m_pPowerups[p]->Show(bPowerups);
 	m_pTeamSettingsButton->Show(nGroup == kGroupTeamDerez);
 	for (int t = 0; t < 2; t++)
+	{
 		m_pTeamNames[t]->Show(bTeamSettings);
+		m_pTeamColors[t]->Show(bTeamSettings);
+	}
 }
 
 void CScreenHostGame::LoadTab()
@@ -322,6 +339,8 @@ void CScreenHostGame::LoadTab()
 	{
 		m_sTeamNames[t] = config.GetString(kSections[kGroupTeamDerez], kTeamNameKeys[t], "");
 		m_pTeamNames[t]->SetString(1, m_sTeamNames[t].empty() ? " " : m_sTeamNames[t].c_str());
+		const int nColor = config.GetInt(kSections[kGroupTeamDerez], kTeamColorKeys[t], kTeamColorDefaults[t]);
+		m_nTeamColors[t] = (nColor >= 0 && nColor < kNumTeamColors) ? (uint8)nColor : kTeamColorDefaults[t];
 	}
 	UpdateData(LTFALSE);
 	ShowGroup();
@@ -347,7 +366,10 @@ void CScreenHostGame::SaveTab()
 	for (int p = 0; p < kNumPowerups; p++)
 		config.SetInt(kSections[kGroupLightCycles], kPowerups[p].sKey, m_bPowerups[p] ? 1 : 0);
 	for (int t = 0; t < 2; t++)
+	{
 		config.SetString(kSections[kGroupTeamDerez], kTeamNameKeys[t], m_sTeamNames[t].c_str());
+		config.SetInt(kSections[kGroupTeamDerez], kTeamColorKeys[t], m_nTeamColors[t]);
+	}
 }
 
 void CScreenHostGame::ShowTeamNameEdit(int nTeam)

@@ -210,11 +210,6 @@ void CHUDDerezScores::UpdateLayout()
 	}
 	m_bDerezInited = true;
 	BuildColumns(CurrentMode());
-
-	static bool s_bLogged = false;
-	if (!s_bLogged)
-		g_pLTClient->CPrint("DerezScores: the port does not count the rounds that each program won. The Rounds Won column shows 0.");
-	s_bLogged = true;
 }
 
 void CHUDDerezScores::BuildColumns(Mode eMode)
@@ -385,7 +380,7 @@ void CHUDDerezScores::Update()
 		m_Rows[i].SetString(1, pCI->sName.c_str());
 		snprintf(szText, sizeof(szText), "%d", (int)pCI->nPing);
 		m_Rows[i].SetString(2, szText);
-		m_Rows[i].SetString(3, "0");
+		m_Rows[i].SetString(3, Number(CTronClientTeams::Instance().GetPlayerRoundsWon(pCI->nID)).c_str());
 		m_Rows[i].Show(LTTRUE);
 	}
 
@@ -469,24 +464,11 @@ int CHUDDerezScores::FillDiscRows()
 	CDiscArenaClient& arena = CDiscArenaClient::Instance();
 	CTronClientTeams& teams = CTronClientTeams::Instance();
 	CClientInfoMgr* pMgr = g_pInterfaceMgr->GetClientInfoMgr();
-	const bool bTournament = g_pGameClientShell->GetGameType() == eGameTypeDiscTournament;
-
-	static bool s_bLogged = false;
-	if (!s_bLogged)
-		g_pLTClient->CPrint("DerezScores: the port does not send the game wins of a Disc Arena player (retail client info +0x64). The Wins column is empty. The status icon comes from the match list of the client.");
-	s_bLogged = true;
 
 	std::vector<int> aTeams;
 	for (int t = 0; t < CDiscArenaClient::kNoTeam; t++)
 		aTeams.push_back(t);
 	std::stable_sort(aTeams.begin(), aTeams.end(), [&teams](int a, int b) { return teams.GetTeam(a).nScore > teams.GetTeam(b).nScore; });
-
-	std::vector<int> aMatchTeams;
-	for (size_t m = 0; m < arena.GetMatches().size(); m++)
-	{
-		aMatchTeams.push_back(arena.GetMatches()[m].nTeam[0]);
-		aMatchTeams.push_back(arena.GetMatches()[m].nTeam[1]);
-	}
 
 	int nRow = 0;
 	char szText[64];
@@ -511,12 +493,6 @@ int CHUDDerezScores::FillDiscRows()
 		teamRow.Show(LTTRUE);
 		m_eRowStatus[nRow++] = kStatusNone;
 
-		Status eStatus = kStatusWaitMatch;
-		if (std::find(aMatchTeams.begin(), aMatchTeams.end(), nTeam) != aMatchTeams.end())
-			eStatus = kStatusPlaying;
-		else if (bTournament ? arena.IsEliminated(nTeam) : false)
-			eStatus = kStatusWaitTournament;
-
 		for (size_t i = 0; i < aMembers.size() && nRow < kMaxRows; i++)
 		{
 			CLTGUIColumnCtrl& row = m_Rows[nRow];
@@ -524,9 +500,12 @@ int CHUDDerezScores::FillDiscRows()
 				row.SetString((uint8)c, " ");
 			row.SetString(kDiscPlayer, aMembers[i]->sName.c_str());
 			row.SetString(kDiscDerezzes, Number(aMembers[i]->sScore.GetFrags()).c_str());
+			row.SetString(kDiscWins, Number(aMembers[i]->nGameWins).c_str());
 			row.SetString(kDiscPing, Number(aMembers[i]->nPing).c_str());
 			row.Show(LTTRUE);
-			PlaceStatusIcon(nRow, eStatus);
+			// Retail 0x1002ab40: the icon of each player state.
+			static const Status kStateIcons[] = { kStatusPlaying, kStatusWaitMatch, kStatusWaitTournament, kStatusPlaying };
+			PlaceStatusIcon(nRow, aMembers[i]->nGameState < ARRAY_LEN(kStateIcons) ? kStateIcons[aMembers[i]->nGameState] : kStatusNone);
 			nRow++;
 		}
 	}

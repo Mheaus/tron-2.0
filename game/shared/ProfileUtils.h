@@ -16,6 +16,7 @@
 #include "TeamMgr.h"
 #include <string>
 #include "LightCycleGameOptions.h"
+#include "DerezGameOptions.h"
 #include "DiscArenaGameOptions.h"
 #include "LightCycleMPGameOptions.h"
 
@@ -233,6 +234,9 @@ class ServerGameOptions
 
 		// Unsaved data: the Disc Arena or Disc Tournament game, from the server configuration.
 		DiscArenaGameOptions	m_DiscArena;
+
+		// Unsaved data: the Derez or Team Derez game, from the server configuration.
+		DerezGameOptions	m_Derez;
 
 		// Unsaved data: the multiplayer light cycle game, from the server configuration.
 		LightCycleMPGameOptions	m_LightCycleMP;

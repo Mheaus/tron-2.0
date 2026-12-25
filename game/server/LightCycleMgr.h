@@ -204,8 +204,6 @@ class CLightCycleMgr
 		void			LogPlayerTrailCrossing(const Cyclist* pRider, const LTVector& vTo) const;
 		void			LogFirstMove(Cyclist* pCyclist, float fNow);
 		HOBJECT			GetPlayerCyclist() const;
-		// The owner of the trail at the crash point that a client sent, or NULL for a wall.
-		HOBJECT			FindCrashOwner(const Cyclist* pCyclist, const LTVector& vPoint) const;
 		// Gives a player crash to the rules of game type 7. bBoth: hKiller crashed in the same collision.
 		void			TellRulesCrash(HOBJECT hVictim, HOBJECT hKiller, bool bBoth) const;
 		HOBJECT			FindNearestAI(const LTVector& vPoint) const;
