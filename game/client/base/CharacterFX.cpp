@@ -418,6 +418,10 @@ LTBOOL CCharacterFX::CreateObject(ILTClient* pClientDE)
 	{
 		uint32 dwFlags = FLAG_SOLID | ((IsMultiplayerGame()) ? (FLAG_STAIRSTEP | FLAG_GRAVITY) : 0);
 
+		// The server tells which players are solid: a cycle must not hit a player who only watches.
+		if (g_pGameClientShell->GetGameType() == eGameTypeMultiplayerLightcycles)
+			dwFlags &= ~FLAG_SOLID;
+
 		g_pCommonLT->SetObjectFlags(m_hServerObject, OFT_Flags, dwFlags, dwFlags);
 	}
 
