@@ -24,6 +24,22 @@
 #include <unistd.h>
 #endif
 
+void CLanServerQuery::AddMessage(const std::string& sText)
+{
+	if (!m_sMessage.empty())
+		m_sMessage += "; ";
+	m_sMessage += sText;
+}
+
+std::string CLanServerQuery::TakeMessage()
+{
+	std::string s;
+	s.swap(m_sMessage);
+	return s;
+}
+
+#ifdef LAN_QUERY_SOCKETS
+
 namespace
 {
 	// Retail CSHELL 0x10056f94 and 0x100553cb.
@@ -41,20 +57,6 @@ namespace
 	}
 }
 
-void CLanServerQuery::AddMessage(const std::string& sText)
-{
-	if (!m_sMessage.empty())
-		m_sMessage += "; ";
-	m_sMessage += sText;
-}
-
-std::string CLanServerQuery::TakeMessage()
-{
-	std::string s;
-	s.swap(m_sMessage);
-	return s;
-}
-
 CLanServerQuery::Request* CLanServerQuery::FindRequest(const uint8_t aAddress[4], uint16_t nPort)
 {
 	for (Request& request : m_aRequests)
@@ -64,8 +66,6 @@ CLanServerQuery::Request* CLanServerQuery::FindRequest(const uint8_t aAddress[4]
 	}
 	return nullptr;
 }
-
-#ifdef LAN_QUERY_SOCKETS
 
 bool CLanServerQuery::OpenSocket()
 {
