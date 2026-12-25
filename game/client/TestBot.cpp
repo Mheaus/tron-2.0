@@ -62,6 +62,7 @@ namespace
 	const float kBrakeSameWay		= 0.9f;		// the cosine of the angle between the speed and the way
 	const float kBrakeDrop			= 320.0f;	// the longest drop of a planned walk
 	const float kBrakeTime			= 0.15f;		// the seconds that the speed carries the player on
+	const float kStairStart			= 24.0f;	// the end of a dry run this near the last point is at that point
 	const float kStraightPoseFar	= 300.0f;	// a pose farther than this gets no straight walk at first
 	const size_t kPosesNoStraight	= 2;		// the poses that a use tries only with a planned path
 	const float kTakeOffNear		= 32.0f;	// a stop this near the take-off of a jump up is at the take-off
@@ -1993,6 +1994,24 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 				if ((p.cKind == 'm' || p.cKind == 'r') && !(bLast && !move.bFloorGoal))
 				{
 					sBlocked = TestBotNav::CheckLeg(vPrev, p.vPos, vDims, p.cKind == 'r', m_fMaxClimb, m_fMaxGap, aJumps, vEnd, LTNULL, move.bFixedAsDoor);
+					// The last dry run can end inside the first step of a stair: this one then goes on under the stair. Start on the step.
+					if (!sBlocked.empty() && i > 0 && FlatDist(vPrev, aPath[i - 1].vPos) < kStairStart)
+					{
+						LTVector vStep = aPath[i - 1].vPos;
+						float fStep = 0.0f;
+						if (TestBotNav::BoxFloorUnder(vStep.x, vStep.z, vPrev.y + kStepUp, vDims.x, fStep) && fStep > vPrev.y + 1.0f)
+						{
+							vStep.y = fStep;
+							std::vector<TestBotNav::PathPoint> aStepJumps;
+							LTVector vStepEnd = p.vPos;
+							if (TestBotNav::CheckLeg(vStep, p.vPos, vDims, p.cKind == 'r', m_fMaxClimb, m_fMaxGap, aStepJumps, vStepEnd, LTNULL, move.bFixedAsDoor).empty())
+							{
+								sBlocked.clear();
+								aJumps = aStepJumps;
+								vEnd = vStepEnd;
+							}
+						}
+					}
 					// The dry run ends near a point that is higher than the box: a ledge beside the point. A jump climbs it, if it can.
 					// A box far under the point fell through a floor that the dry run does not see (a bridge that the level moves): the
 					// real walk tests that leg.
