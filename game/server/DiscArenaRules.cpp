@@ -1307,6 +1307,12 @@ void CDiscArenaRules::UpdateArena()
 		EndGame();
 		return;
 	}
+	// Retail 0x10049156: after the deciding match no other match starts. The next update ends the game.
+	if (IsArenaGameOver())
+	{
+		SpawnPendingPlayers();
+		return;
+	}
 	TimeWarnings();
 	while (CountFreeArenas() > 0)
 	{
