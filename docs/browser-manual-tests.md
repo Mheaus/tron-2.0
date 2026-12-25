@@ -84,3 +84,34 @@ The test bot plays this in headless Chromium. A person must check the feel: aim,
 | 7.2 | Browser: Multiplayer > Join LAN game, address `127.0.0.1` | The level loads. Console: `net: connected to the relay` |
 | 7.3 | Click the game, walk, turn with the mouse, throw and block discs | Both screens show the same fight; the score boards agree |
 | 7.4 | Stop the relay with Ctrl+C | "Disconnected from server", then the multiplayer menu |
+
+## 8. Multiplayer in Safari (about 15 minutes, with a native host)
+
+Do this test by hand: Safari's folder picker needs a person, and the automatic runner opens tabs in your own
+Safari profile. The test bot played the four game types in headless Chromium and Firefox, with a page load for each. No
+run went from one game to the next in the same visit (8.4, 8.7), and Safari itself was never played.
+
+**Set-up.** Use three terminals in the repository, and the page set-up at the top of this file.
+
+1. Start the macOS version, then Multiplayer > Host. Choose the game type and the maps, set the port (default UDP
+   27888) and start. For one computer, put the game in a window: the game and Safari then share the screen.
+2. `node tools/relay/relay.mjs --target 127.0.0.1` (add `:<port>` if the host does not use 27888). It listens on
+   `127.0.0.1:27888` (TCP) and accepts the page of `serve-host.sh` on port 38790.
+3. `platform/web/run/serve-host.sh`, then open `http://127.0.0.1:38790/index.html` in Safari. Pick `~/games/tron2`.
+4. Open the JavaScript console of the page.
+
+**F1.** On a Mac keyboard whose top row controls the brightness and the sound, press Fn+F1.
+
+| Step | Do | Expected |
+|---|---|---|
+| 8.1 | Host: Derez. Safari: Multiplayer > Join LAN game, address `127.0.0.1`, OK | The level loads. Console: `net: connected to the relay`, no `net: ERROR` |
+| 8.2 | Click the game, walk, turn with the mouse, throw and block discs. Derez the host player, then let it derez you | Both screens show the same fight. A click brings you back. The two score boards agree |
+| 8.3 | Reach the derez limit of the host | The board shows, then the next map loads in Safari too. You can walk there |
+| 8.4 | Leave, host Team Derez, join again without a reload | The team screen opens by itself. Click a team: your name moves to it |
+| 8.5 | Press Escape, click the game, press F1 | The team screen opens again. Safari shows no help and no other window |
+| 8.6 | Host Disc Arena, join, press F1, click a free row. The host does the same | `Point starts in 3 seconds.`, then the fight. The status line changes between the points |
+| 8.7 | Host Light Cycles, join in the same visit (after 8.6, no reload), press F1, click a free row | You are not sent back to the menu. The next race starts with two cycles; the turn keys answer at once |
+| 8.8 | In play, switch to another tab for 10 seconds and come back | Safari stops the game of a hidden tab. Write down if the game goes on or says "Disconnected from server" |
+| 8.9 | Stop the relay with Ctrl+C | "Disconnected from server", then the menu |
+
+Write down for each game type: pass or fail, the `frame loop` fps and the ping on the score board.

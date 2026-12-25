@@ -124,6 +124,8 @@ export PLAYWRIGHT_DIR=<folder above node_modules/playwright>/   # Playwright 1.6
 platform/web/run/boot-host.sh 60 m0101-perf                    # installed Chrome, headed, in the background
 HEADLESS=1 platform/web/run/boot-host.sh 60 menu-gl            # headless Chromium of Playwright, no window, no sound
 HOST_BROWSER=firefox platform/web/run/boot-host.sh 60 menu-gl  # installed Firefox over WebDriver BiDi
+HOST_BROWSER=playwright-firefox platform/web/run/boot-host.sh 60 menu-gl  # Firefox build of Playwright, headless, muted
+HOST_BROWSER=playwright-webkit platform/web/run/boot-host.sh 60 menu-gl   # WebKit build of Playwright, headless, muted
 node platform/web/run/safari-host.mjs /tmp/web-engine-host-build ~/games/tron2 75 /tmp/safari.log
 node platform/web/run/probe-host.mjs Safari 2600               # what a browser offers, no gesture needed
 ```
@@ -132,6 +134,8 @@ node platform/web/run/probe-host.mjs Safari 2600               # what a browser 
   127.0.0.1.
   - Chrome starts with `open -g` and its own profile (`/tmp/web-engine-chrome-profile`), so it does not take the focus. It starts with `--mute-audio` unless `HOST_AUDIO=1`.
   - Firefox takes the focus unless `HEADLESS=1`. Headless Firefox on a Mac still uses the GPU.
+  - The Playwright builds must be the ones of your Playwright version (`npx playwright install firefox webkit`). The
+    WebKit build is not Safari: a pass there does not replace the manual Safari test.
   - WebDriver BiDi has no folder upload, so for Firefox the harness picks the files one by one.
 - `safari-host.mjs` fills Safari's OPFS from the 11 needed retail files (`platform/web/run/dev/seed.html`), because
   no script can use Safari's folder picker. At the end it sends the game tab to the cleanup page,
@@ -263,6 +267,9 @@ touch /tmp/web-bot/bot.cmd.end                                          # ends t
 ```
 
 The folder of `BOT_FILE` must exist. The bot command `log SHOT_<name>` writes the screenshot `platform/web/run/out/bot/<name>.png`.
+`log KEY_<name>` presses a key of the page, for example `log KEY_F1`. For a function key, the log then says if the
+page stopped the action of the browser (`harness: keydown F1, stopped by the page: true`). `log CLICK_<x>_<y>` clicks
+a point of the canvas; the coordinates go from 0 to 1000.
 
 ## How it works
 
