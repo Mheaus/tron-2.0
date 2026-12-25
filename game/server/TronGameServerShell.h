@@ -33,6 +33,9 @@ class CTronGameServerShell : public CGameServerShell
 
 		virtual bool DropInventoryObject(Body* pBody);
 
+		// Multiplayer: the subroutines that each player gets in this world, but not installed.
+		const std::vector<DefaultSubroutine>& GetLevelSubroutines() const { return m_lstLevelSubs; }
+
 	protected:
 		virtual LTRESULT OnServerInitialized();
 		virtual void OnMessage(HCLIENT hSender, ILTMessage_Read *pMsg);
@@ -50,6 +53,8 @@ class CTronGameServerShell : public CGameServerShell
 
 	private:
 
+		void PickLevelSubroutines();
+		std::vector<DefaultSubroutine> m_lstLevelSubs;
 		virtual CPlayerObj* CreatePlayer(HCLIENT hClient, ModelId ePlayerModelId);
 		CTronVersionMgr		m_VersionMgr; // Same as g_pVersionMgr
 		CTronMissionButeMgr	m_MissionButeMgr;	// Same as g_pMissionButeMgr
