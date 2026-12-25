@@ -37,6 +37,7 @@ public:
 
 protected:
 	uint32	OnCommand(uint32 dwCommand, uintptr_t dwParam1, uint32 dwParam2);
+	void	OnServersChanged();
 
 private:
 	void	FindServers();
