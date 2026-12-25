@@ -140,6 +140,7 @@ add_library(${PROJECT_NAME} SHARED
     base/MuzzleFlashFX.cpp
     base/MuzzleFlashParticleFX.cpp
     ../shared/NetDefs.cpp
+    ../shared/ServerQueryProtocol.cpp
     base/NodeController.cpp
     base/NodeLinesFX.cpp
     base/ObjectiveControl.cpp
@@ -278,6 +279,7 @@ add_library(${PROJECT_NAME} SHARED
     ScreenGame.cpp
     BaseScreenHost.cpp
     BaseScreenJoin.cpp
+    LanServerQuery.cpp
     HostConfig.cpp
     ScreenHost.cpp
     ScreenHostConnection.cpp

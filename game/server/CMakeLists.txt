@@ -238,6 +238,7 @@ add_library(${PROJECT_NAME} SHARED
     base/ModItem.cpp
     base/MusicMgr.cpp
     ../shared/NetDefs.cpp
+    ../shared/ServerQueryProtocol.cpp
     base/NodeLine.cpp
     base/NoPlayerTrigger.cpp
     base/ObjectiveSprite.cpp
@@ -401,7 +402,8 @@ add_library(${PROJECT_NAME} SHARED
     TestBotAIPath.cpp
     TestBotThreats.cpp
     RunRecorderServer.cpp
-    TestBotSandbox.cpp)
+    TestBotSandbox.cpp
+    ServerQueryHost.cpp)
 
 set_target_properties(${PROJECT_NAME}
     PROPERTIES OUTPUT_NAME Object
