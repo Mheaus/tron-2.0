@@ -17,6 +17,7 @@ const SEQUENCE = 0, SLOT_CONNECTION = 1, SIZE = 2, BYTES = 3;
 const MAX_BUFFERED_BYTES = 16384;
 const MAX_QUEUED_PACKETS = 32;
 const QUEUE_RETRY_MS = 5;
+const CLOSE_EVENT_WAIT_MS = 100;
 
 export function createNetBuffer() {
   return new SharedArrayBuffer((HEADER_INTS + SLOTS * SLOT_INTS) * 4);
@@ -117,12 +118,17 @@ export class RelayClient {
     socket.onmessage = ({ data }) => {
       if (socket === this.socket && data instanceof ArrayBuffer) this.receive(new Uint8Array(data));
     };
-    socket.onclose = ({ code, reason }) => {
+    const lose = (detail) => {
       if (socket !== this.socket) return;
-      this.log(`net: lost the relay ${url} (code ${code}${reason ? `, ${reason}` : ''})`);
+      this.log(`net: lost the relay ${url} (${detail})`);
       this.setState(LOST);
       this.close();
     };
+    socket.onclose = ({ code, reason }) => lose(`code ${code}${reason ? `, ${reason}` : ''}`);
+    // For a port that browsers block, WebKit sends an error event and no close event.
+    socket.onerror = () => setTimeout(() => {
+      if (socket.readyState === WebSocket.CLOSED) lose('refused by the browser');
+    }, CLOSE_EVENT_WAIT_MS);
   }
 
   close() {
