@@ -2885,11 +2885,10 @@ GameStartPoint* CGameServerShell::FindStartPoint(CPlayerObj* pPlayer)
 		if (GameStartPoint* pDerezPoint = CDerezRules::Instance()->TakeStartPoint(pPlayer))
 			return pDerezPoint;
 	}
-	if (CLightCycleMPRules::Instance())
-	{
-		if (GameStartPoint* pRacePoint = CLightCycleMPRules::Instance()->TakeStartPoint(pPlayer))
-			return pRacePoint;
-	}
+	// Retail 0x100d73e9 takes only the points of the game type, and a new player gets no point (0x100d5c83).
+	// The command of a single player point starts the circuit, with its AI riders in the race.
+	if (CLightCycleMPRules::Instance() && pPlayer)
+		return CLightCycleMPRules::Instance()->TakeStartPoint(pPlayer);
 
 	// We need at least one start point...
 
