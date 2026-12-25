@@ -3839,7 +3839,8 @@ void CPlayerObj::Respawn(uint8 nServerLoadGameFlags /*=LOAD_NEW_LEVEL*/, bool bG
 		g_pLTServer->GetObjectPos( m_hObject, &vPos );
 	}
 
-	if (IsMultiplayerGame( ))
+	// Retail 0x10076ab9: no telefrag in the light cycle game, where all the new players share one spectator point.
+	if (IsMultiplayerGame( ) && g_pGameServerShell->GetGameType( ) != eGameTypeMultiplayerLightcycles)
 	{
 		TeleFragObjects(vPos);
 	}

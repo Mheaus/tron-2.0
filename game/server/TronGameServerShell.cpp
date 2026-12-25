@@ -166,6 +166,8 @@ void CTronGameServerShell::OnMessage(HCLIENT hSender, ILTMessage_Read *pMsg)
 				m_pDerezRules->OnClientLoaded((CPlayerObj*)g_pLTServer->GetClientUserData(hSender));
 			break;
 		case MID_PLAYER_MULTIPLAYER_INIT:
+			if (m_pLightCycleMPRules)
+				m_pLightCycleMPRules->MoveToSpectatorPoint((CPlayerObj*)g_pLTServer->GetClientUserData(hSender));
 			CGameServerShell::OnMessage(hSender, pMsg);
 			// Retail 0x100d5cc0 calls 0x1005eec0 one time, after the respawn. The client can send MID_CLIENT_LOADED more than one time.
 			if (m_pDerezRules || m_pDiscArenaRules)

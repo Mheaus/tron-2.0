@@ -13,6 +13,7 @@
 #include "LightCycleMgr.h"
 #include "TronPlayerObj.h"
 #include "GameStartPoint.h"
+#include "SpectatorObject.h"
 #include "GameServerShell.h"
 #include "ServerMissionMgr.h"
 #include "MsgIDs.h"
@@ -910,6 +911,27 @@ GameStartPoint* CLightCycleMPRules::TakeStartPoint(CPlayerObj* pPlayer)
 		std::swap(lstPoints[i], lstPoints[GetRandom(0, i)]);
 	m_lstTakenPoints.push_back(lstPoints[0]);
 	return lstPoints[0];
+}
+
+// Retail 0x100d5c83..0x100d5cb5 and 0x10076a8c..0x10076c17: a new player starts at the primary SpectatorObject, with its rotation.
+void CLightCycleMPRules::MoveToSpectatorPoint(CPlayerObj* pPlayer) const
+{
+	if (!pPlayer || !pPlayer->GetClient()) return;
+	SpectatorObject* pPoint = SpectatorObject::GetDefault();
+	if (!pPoint)
+	{
+		g_pLTServer->CPrint("LightCycleMP: the world has no SpectatorObject. The new player stays where it is.");
+		return;
+	}
+	LTVector vPos;
+	g_pLTServer->GetObjectPos(pPoint->m_hObject, &vPos);
+	g_pLTServer->SetObjectPos(pPlayer->m_hObject, &vPos);
+
+	CAutoMessage cMsg;
+	cMsg.Writeuint8(MID_PLAYER_ORIENTATION);
+	cMsg.Writeuint8(MID_ORIENTATION_ALL);
+	cMsg.WriteLTVector(pPoint->GetRotationEuler());
+	g_pLTServer->SendToClient(cMsg.Read(), pPlayer->GetClient(), MESSAGE_GUARANTEED);
 }
 
 // The players carry the scores of the port scoreboard: the score is the game score, the frags the points of this

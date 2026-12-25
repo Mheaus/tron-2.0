@@ -65,6 +65,7 @@ class CLightCycleMPRules
 
 		// The start point that the rules chose for the next respawn of the player, or NULL.
 		GameStartPoint*	TakeStartPoint(CPlayerObj* pPlayer);
+		void	MoveToSpectatorPoint(CPlayerObj* pPlayer) const;
 
 		bool	IsRacer(const CPlayerObj* pPlayer) const { return FindRacer(pPlayer) >= 0; }
 		int		GetTeamOfClient(uint32 nClientId) const;
