@@ -116,8 +116,9 @@ namespace
 		case eGameTypeDeathmatch:
 		case eGameTypeTeamDeathmatch:
 			return pPlayer->GetPlayerScore()->GetFrags();
+		// Retail 0x1005e8ae sends the race wins (0x10055d56), not the points.
 		case eGameTypeMultiplayerLightcycles:
-			return pPlayer->GetPlayerScore()->GetScore();
+			return pPlayer->GetPlayerScore()->GetTags();
 		case eGameTypeDiscArena:
 		case eGameTypeDiscTournament:
 			return CDiscArenaRules::Instance() ? CDiscArenaRules::Instance()->GetGameWins(g_pLTServer->GetClientID(pPlayer->GetClient())) : 0;
