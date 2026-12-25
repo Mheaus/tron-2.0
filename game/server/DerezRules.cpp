@@ -203,6 +203,11 @@ void CDerezRules::MoveClient(uint32 nClientId, int nTeam)
 		CTeamMgr::Instance().AddPlayer(nClientId, (uint8)(nTeam == m_nTeamA ? 0 : 1));
 	else
 		CTeamMgr::Instance().RemovePlayer(nClientId);
+
+	// Retail 0x1004f44e..0x1004f48b: in Team Derez, the players wear the team colour. The spectators wear a colour of no team.
+	CPlayerObj* pPlayer = nTeam >= 0 ? PlayerOf(nClientId) : LTNULL;
+	if (pPlayer)
+		pPlayer->SetModelColor(nTeam == TronTeamRecord::kSpectatorTeam ? m_nSpectatorColor : nTeam);
 }
 
 // Retail 0x1004eb10 (team) and 0x1004eb50. The engine spawns the player, so the port does not queue a spawn here.

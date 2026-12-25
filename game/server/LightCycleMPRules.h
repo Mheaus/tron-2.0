@@ -135,6 +135,7 @@ class CLightCycleMPRules
 		void		StartCycle(CPlayerObj* pPlayer);
 		void		EndCycle(CPlayerObj* pPlayer);
 		void		UpdateScores(CPlayerObj* pPlayer) const;
+		void	SendRecord(uint32 nClientId, HCLIENT hClient) const;
 
 		float		GetElapsedGameTime() const;
 		float		GetNow() const;

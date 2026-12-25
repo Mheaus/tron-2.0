@@ -37,6 +37,7 @@
 #include "../SubroutineMgr.h"
 #include "../UtilitySubroutines.h"
 #include "../TRONPlayerStats.h"
+#include "../TronPlayerSkin.h"
 #include "CheatMgr.h"
 
 //
@@ -5918,6 +5919,8 @@ void CClientWeapon::PopulateCreateStruct( ObjectCreateStruct *pOCS ) const
 		ModelId nModelID = ( pCharFX ) ? pCharFX->GetModelId() : static_cast< ModelId >( 0 );
 		SAFE_STRCPY( pOCS->m_SkinNames[ 0 ], g_pModelButeMgr->GetHandsSkinFilename( nModelID ) );
 	}
+
+	SetTronHandSkins( m_pWeapon, *pOCS );
 
 	// Create the weapon at it's actual position...
 

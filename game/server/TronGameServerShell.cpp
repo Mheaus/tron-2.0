@@ -303,11 +303,37 @@ bool CTronGameServerShell::DropInventoryObject(Body* pBody)
 
 	return false;
 }
+
+// Retail 0x1002e1e8..0x1002e368: the list is AvailableSub<n>, then NumRandomSubs different entries of RandomSub<n>.
+void CTronGameServerShell::PickLevelSubroutines()
+{
+	m_lstLevelSubs.clear();
+	if (!IsMultiplayerGame() || !g_pServerMissionMgr)
+		return;
+	const TRONMISSION* pMission = static_cast<const TRONMISSION*>(g_pMissionButeMgr->GetMission(g_pServerMissionMgr->GetCurrentMission()));
+	if (!pMission)
+		return;
+	m_lstLevelSubs = pMission->lstAvailableSubs;
+	std::vector<DefaultSubroutine> lstRandom = pMission->lstRandomSubs;
+	const int nCount = (int)lstRandom.size();
+	if (pMission->nNumRandomSubs < 0 || pMission->nNumRandomSubs > nCount)
+	{
+		g_pLTServer->CPrint("The level asks for %d random subroutines of %d. The players get none.", pMission->nNumRandomSubs, nCount);
+		return;
+	}
+	for (int i = 0; i < pMission->nNumRandomSubs; i++)
+	{
+		std::swap(lstRandom[i], lstRandom[GetRandom(i, nCount - 1)]);
+		m_lstLevelSubs.push_back(lstRandom[i]);
+	}
+}
+
 // Retail creates the rules object in OnServerInitialized (0x1005d99d) and starts it at each world start
 // (shell slot 17, 0x1005f100). The port waits for the world, because the Arena objects come with it.
 void CTronGameServerShell::PostStartWorld()
 {
 	CGameServerShell::PostStartWorld();
+	PickLevelSubroutines();
 	const GameType eGameType = GetGameType();
 	const uint32 nNumMaps = g_pServerMissionMgr ? (uint32)g_pServerMissionMgr->GetCampaign().size() : 1;
 	// Retail 0x1005d8e9: the light cycle rules for game type 7.

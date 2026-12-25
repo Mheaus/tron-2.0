@@ -136,6 +136,29 @@ static void TestAddresses()
 }
 
 // The buffers have the exact size, so that the address sanitizer finds each read after the end.
+static void TestReplyLimiter()
+{
+	ReplyLimiter limiter;
+	const uint8_t aFlood[4] = { 192, 168, 1, 10 };
+	int nFlood = 0;
+	for (int i = 0; i < 20000; i++) nFlood += limiter.Take(aFlood, 5.0 + i * 0.00004);
+	CHECK(nFlood == ReplyLimiter::kMaxPerAddressPerSecond);
+
+	const uint8_t aPlayer[4] = { 192, 168, 1, 11 };
+	for (int i = 0; i < ReplyLimiter::kMaxPerAddressPerSecond; i++) CHECK(limiter.Take(aPlayer, 5.9));
+	CHECK(!limiter.Take(aPlayer, 5.9));
+	CHECK(limiter.Take(aFlood, 6.0));
+
+	int nTotal = 0;
+	for (int i = 0; i < 1000; i++)
+	{
+		const uint8_t aOther[4] = { 10, 0, (uint8_t)(i >> 8), (uint8_t)i };
+		nTotal += limiter.Take(aOther, 8.0);
+	}
+	CHECK(nTotal == ReplyLimiter::kMaxPerSecond);
+	CHECK(limiter.Take(aFlood, 9.0));
+}
+
 static void TestRandom()
 {
 	std::mt19937 rng(20261225);
@@ -169,6 +192,7 @@ int main()
 	TestRoundTrip();
 	TestLimits();
 	TestAddresses();
+	TestReplyLimiter();
 	TestRandom();
 	printf("%d check(s) failed\n", s_nFailed);
 	return s_nFailed != 0;

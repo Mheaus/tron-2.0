@@ -270,15 +270,19 @@ LTBOOL CTronInterfaceMgr::OnMessage(uint8 messageID, ILTMessage_Read *pMsg)
 			char szText[64] = "";
 			pMsg->ReadString(szText, sizeof(szText));
 			const std::string sMemory = szText;
-			std::vector<DefaultSubroutine> lstSubs(pMsg->Readuint8());
-			for (size_t i = 0; i < lstSubs.size(); i++)
+			std::vector<DefaultSubroutine> aLists[2];
+			for (std::vector<DefaultSubroutine>& lstSubs : aLists)
 			{
-				pMsg->ReadString(szText, sizeof(szText));
-				lstSubs[i].sName = szText;
-				pMsg->ReadString(szText, sizeof(szText));
-				lstSubs[i].sVersion = szText;
+				lstSubs.resize(pMsg->Readuint8());
+				for (DefaultSubroutine& sub : lstSubs)
+				{
+					pMsg->ReadString(szText, sizeof(szText));
+					sub.sName = szText;
+					pMsg->ReadString(szText, sizeof(szText));
+					sub.sVersion = szText;
+				}
 			}
-			m_SubroutineMgr.SetLevelDefaults(sMemory, lstSubs);
+			m_SubroutineMgr.SetLevelDefaults(sMemory, aLists[0], aLists[1]);
 			return LTTRUE;
 		}
 		case MID_SUBROUTINE_OBTAINED:

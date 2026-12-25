@@ -12,6 +12,7 @@
 
 #include "StdAfx.h"
 #include "ProjectileDisc.h"
+#include "TronPlayerColor.h"
 #include "MsgIDs.h"
 #include "WeaponFireInfo.h"
 #include "TronPlayerObj.h"
@@ -1008,6 +1009,8 @@ void CDisc::SendReturnedMessages()
 	// tell owner we don't need message updates anymore
 	RequestStopSendingMessages();
 
+	const uint8 nReturnAmmoId = ( uint8 )TronPlayerWeaponAmmo( m_hFiredFrom, m_nWeaponId, m_nAmmoId );
+
 	// send a message to the owner saying the disc returned
 	CAutoMessage cMsg;
 
@@ -1020,7 +1023,7 @@ void CDisc::SendReturnedMessages()
 	cMsg.Writeuint8( m_nWeaponId );
 
 	// write the ammo id
-	cMsg.Writeuint8( m_nAmmoId );
+	cMsg.Writeuint8( nReturnAmmoId );
 
 	// write the ammo amount
 	cMsg.Writeuint8( 1 );
@@ -1052,7 +1055,7 @@ void CDisc::SendReturnedMessages()
 		cMsg.Writeuint8( m_nWeaponId );
 
 		// write the ammo id
-		cMsg.Writeuint8( m_nAmmoId );
+		cMsg.Writeuint8( nReturnAmmoId );
 
 		// write the ammo amount
 		cMsg.Writeuint8( 1 );
@@ -1950,9 +1953,10 @@ bool CDisc::HandleCollision( CollisionRecord const& rec )
 			if ( ( MATH_HALFPI - fAngleFromNormal ) < fMaxRicochetAngle )
 			{
 				++m_nTotalRicochets;
+				AMMO const *pSpeedAmmo = g_pWeaponMgr->GetAmmo( TronPlayerWeaponAmmo( m_hFiredFrom, m_nWeaponId, m_nAmmoId ) );
 
 				LTVector vReflected = vDir - vPlaneNormal * ( 2.0f * VEC_DOT( vDir, vPlaneNormal ) );
-				LTVector vNewVel = vReflected * static_cast< LTFLOAT >( pAmmo->pProjectileFX->nVelocity );
+				LTVector vNewVel = vReflected * static_cast< LTFLOAT >( pSpeedAmmo->pProjectileFX->nVelocity );
 				m_nLastRicochetUpdateNum = m_nUpdateNum;
 				g_pPhysicsLT->SetVelocity( m_hObject, &vNewVel );
 

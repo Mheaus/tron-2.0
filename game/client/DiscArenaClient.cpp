@@ -8,6 +8,7 @@
 
 #include "Stdafx.h"
 #include "DiscArenaClient.h"
+#include "TronPlayerSkin.h"
 #include "MultiplayerMovement.h"
 #include "PlayerMgr.h"
 #include "GameClientShell.h"
@@ -326,6 +327,7 @@ void CDiscArenaClient::OnMessage(ILTMessage_Read* pMsg)
 			const uint32 nClientId = pMsg->Readuint32();
 			const int nTeam = pMsg->Readuint8();
 			m_mapTeams[nClientId] = nTeam;
+			UpdateTronHandSkins();
 			uint32 nLocalId = 0;
 			g_pLTClient->GetLocalClientID(&nLocalId);
 			if (nClientId == nLocalId)

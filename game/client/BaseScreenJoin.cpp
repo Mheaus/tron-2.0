@@ -336,6 +336,7 @@ bool CBaseScreenJoin::UpdateServerQuery()
 		server.nMaxPlayers = (uint32)std::max(answer.info.GetInt("maxplayers"), 0);
 		server.nGameType = ServerQuery::FindGameType(answer.info.GetString("gametype"));
 		server.bPassword = answer.info.GetInt("password") != 0;
+		server.bDedicated = answer.info.GetInt("dedicated") != 0;
 		server.nPing = answer.nPing;
 	}
 	LogServerQuery(query);

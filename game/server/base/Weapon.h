@@ -99,6 +99,7 @@ class CWeapon
 	protected :
 
 		virtual LTBOOL CreateProjectile(LTRotation & rRot,WeaponFireInfo & info);
+		LTBOOL CreateAmmoProjectile(LTRotation & rRot,WeaponFireInfo & info);
 
 		LTObjRef	m_hObject;			// Who owns us
 		LTObjRef	m_hModelObject; 	// Weapon Model

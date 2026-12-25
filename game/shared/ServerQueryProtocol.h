@@ -73,6 +73,23 @@ namespace ServerQuery
 	// Loopback, private (RFC 1918) and link-local addresses. The query never leaves these networks.
 	bool	IsLanAddress(const uint8_t aAddress[4]);
 
+	// Host. A reply is larger than its query. The two limits keep a flood of queries from becoming a larger flood of
+	// replies, and one address cannot use the replies of the other players. Retail has no limit.
+	class ReplyLimiter
+	{
+	public:
+		static const int kMaxPerSecond = 40;
+		static const int kMaxPerAddressPerSecond = 8;
+
+		bool	Take(const uint8_t aAddress[4], double fNow);
+
+	private:
+		double	m_fWindowStart = -1.0;
+		int		m_nReplies = 0;
+		// Not more than kMaxPerSecond entries: each entry has one reply or more.
+		std::vector<std::pair<uint32_t, int> >	m_aAddresses;
+	};
+
 	// The game type names of the retail protocol (OBJECT.LTO 0x102ed85c), by retail game type value.
 	const char*	GetGameTypeName(uint8_t nRetailType);
 	// Returns 0xff for an unknown name.

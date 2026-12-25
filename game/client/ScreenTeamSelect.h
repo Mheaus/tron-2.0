@@ -45,6 +45,7 @@ private:
 	CLTGUIColumnCtrl*	m_pTeamHeader;
 	CLTGUIColumnCtrl*	m_pTeamRows[kMaxTeamRows];
 	int					m_nRowTeam[kMaxTeamRows];
+	LTIntPt				m_TeamListPos;
 	CLTGUIColumnCtrl*	m_pSpectatorHeader;
 	CLTGUIColumnCtrl*	m_pSpectatorRows[kMaxSpectatorRows];
 	uint32				m_nRevision;

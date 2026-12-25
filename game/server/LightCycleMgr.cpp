@@ -553,44 +553,81 @@ bool CLightCycleMgr::TestBodies(Cyclist* pMover, const LTVector& vFrom, const LT
 		if (vPos.x + fOtherX < fMinX || vPos.x - fOtherX > fMaxX) continue;
 		if (vPos.z + fOtherZ < fMinZ || vPos.z - fOtherZ > fMaxZ) continue;
 
-		// Retail 0x100bbdb5: a shield crashes the other cycle; else the mover crashes, and in a head-on
-		// collision (0x10052d40) both cycles crash.
-		bool bMoverShield = pMover->bShield || (pMover->pRider && pMover->pRider->HasLightCycleShield());
-		bool bOtherShield = pOther->bShield || (pOther->pRider && pOther->pRider->HasLightCycleShield());
-		bool bHeadOn = bMoverAlongZ == bOtherAlongZ && pMover->vDir != pOther->vDir;
-		bool bOtherCrashes = (bMoverShield && !bOtherShield) || (bMoverShield == bOtherShield && bHeadOn);
-		bool bMoverCrashes = !(bMoverShield && !bOtherShield);
-
-		if (m_bDebug)
-		{
-			g_pLTServer->CPrint("LTCYCLE body of %s touches %s%s", ObjName(pMover->hObject).szName, ObjName(pOther->hObject).szName,
-				bHeadOn ? " head-on" : "");
-		}
-		// Retail 0x10053e13..0x10053e5c: if both cycles crash, the rules get one derez of both, with no kill points.
-		bool bOtherCrashed = false;
-		if (bOtherCrashes)
-		{
-			if (IsInvulnerable(pOther)) { if (m_bDebug) g_pLTServer->CPrint("LTCYCLE test hook: %s does not crash", ObjName(pOther->hObject).szName); }
-			else
-			{
-				Crash(pOther->hObject, vPos, pMover->hObject, !bMoverCrashes || IsInvulnerable(pMover));
-				bOtherCrashed = true;
-			}
-		}
-		if (bMoverCrashes)
-		{
-			if (IsInvulnerable(pMover))
-			{
-				{ if (m_bDebug) g_pLTServer->CPrint("LTCYCLE test hook: %s does not crash", ObjName(pMover->hObject).szName); }
-				return false;
-			}
-			m_hLastHitOwner = pOther->hObject;
-			Crash(pMover->hObject, vTo, pOther->hObject, !bOtherCrashed);
-			if (bOtherCrashed) TellRulesCrash(pMover->hObject, pOther->hObject, true);
-			return true;
-		}
+		if (TouchBodies(pMover, pOther, vTo)) return true;
 	}
 	return false;
+}
+
+bool CLightCycleMgr::TouchBodies(Cyclist* pMover, Cyclist* pOther, const LTVector& vPoint)
+{
+	// Retail 0x100b2d44: a shield crashes the other cycle; else the mover crashes, and in a head-on
+	// collision (0x100b32a2 and 0x100b32c4 call 0x10053e00) both cycles crash.
+	bool bMoverShield = pMover->bShield || (pMover->pRider && pMover->pRider->HasLightCycleShield());
+	bool bOtherShield = pOther->bShield || (pOther->pRider && pOther->pRider->HasLightCycleShield());
+	bool bHeadOn = (pMover->vDir.x == 0.0f) == (pOther->vDir.x == 0.0f) && pMover->vDir != pOther->vDir;
+	bool bOtherCrashes = (bMoverShield && !bOtherShield) || (bMoverShield == bOtherShield && bHeadOn);
+	bool bMoverCrashes = !(bMoverShield && !bOtherShield);
+
+	if (m_bDebug)
+	{
+		g_pLTServer->CPrint("LTCYCLE body of %s touches %s%s", ObjName(pMover->hObject).szName, ObjName(pOther->hObject).szName,
+			bHeadOn ? " head-on" : "");
+	}
+	// Retail 0x10053e13..0x10053e5c: if both cycles crash, the rules get one derez of both, with no kill points.
+	bool bOtherCrashed = false;
+	if (bOtherCrashes)
+	{
+		if (IsInvulnerable(pOther)) { if (m_bDebug) g_pLTServer->CPrint("LTCYCLE test hook: %s does not crash", ObjName(pOther->hObject).szName); }
+		else
+		{
+			Crash(pOther->hObject, pOther->vLastPoint, pMover->hObject, !bMoverCrashes || IsInvulnerable(pMover));
+			bOtherCrashed = true;
+		}
+	}
+	if (!bMoverCrashes) return false;
+	if (IsInvulnerable(pMover))
+	{
+		if (m_bDebug) g_pLTServer->CPrint("LTCYCLE test hook: %s does not crash", ObjName(pMover->hObject).szName);
+		return false;
+	}
+	m_hLastHitOwner = pOther->hObject;
+	Crash(pMover->hObject, vPoint, pOther->hObject, !bOtherCrashed);
+	if (bOtherCrashed) TellRulesCrash(pMover->hObject, pOther->hObject, true);
+	return true;
+}
+
+bool CLightCycleMgr::IsHeadOnHit(const Cyclist* pMover, const Cyclist* pOther, const LTVector& vHit) const
+{
+	if (pOther == pMover || pOther->bCrashed || !pOther->hObject || pMover->Trail.IsEmpty() || pOther->Trail.IsEmpty()) return false;
+	const LTVector& vOther = pOther->vLastPoint;
+	if (fabsf(vOther.y - vHit.y) > LIGHTCYCLE_WALL_LEVEL_DIFF) return false;
+
+	const LTVector& vDir = pOther->vDir;
+	const LTVector vSide(vDir.z, 0.0f, -vDir.x);
+	const LTVector vOtherCorner = pOther->Trail.GetPoint(pOther->Trail.GetNumPoints() - 1);
+	const LTVector vMoverCorner = pMover->Trail.GetPoint(pMover->Trail.GetNumPoints() - 1);
+	if (fabsf((vHit - vOther).Dot(vSide)) > 2.0f * LIGHTCYCLE_BODY_HALF_WIDTH) return false;
+	if (fabsf((vHit - vMoverCorner).Dot(vSide)) > LIGHTCYCLE_BODY_HALF_WIDTH) return false;
+	// The hit is on the run that the other cycle rides now, and the run of the mover started in front of that cycle.
+	return (vHit - vOtherCorner).Dot(vDir) > 0.0f && (vMoverCorner - vHit).Dot(vDir) > 0.0f && (vMoverCorner - vOther).Dot(vDir) > 0.0f;
+}
+
+bool CLightCycleMgr::MeetHeadOn(Cyclist* pMover, Cyclist* pOther, const LTVector& vHit)
+{
+	// Retail tests all the moves on the server, and the bodies before the trail. Here the client tests
+	// the trails, and its message can come before the server sees the two bodies meet.
+	if (!pOther || pMover->bCrashed || !IsHeadOnHit(pMover, pOther, vHit)) return false;
+	pMover->vDir = pOther->vDir * -1.0f;
+	return TouchBodies(pMover, pOther, vHit);
+}
+
+CLightCycleMgr::Cyclist* CLightCycleMgr::FindCyclistById(uint16 nId) const
+{
+	for (uint32 i = 0; i < m_Cyclists.size(); i++)
+	{
+		if (m_Cyclists[i]->nId == nId) return m_Cyclists[i];
+	}
+	return NULL;
 }
 
 void CLightCycleMgr::LogPlayerTrailCrossing(const Cyclist* pRider, const LTVector& vTo) const
@@ -900,12 +937,9 @@ void CLightCycleMgr::HandleClientMessage(HCLIENT hSender, ILTMessage_Read* pMsg)
 			// Retail 0x100520e9..0x10052111: the client names the cycle that it hit.
 			const uint16 nHitId = pMsg->Readuint16();
 			LTVector vPoint = pMsg->ReadLTVector();
-			HOBJECT hKiller = LTNULL;
-			for (uint32 i = 0; i < m_Cyclists.size(); i++)
-			{
-				if (m_Cyclists[i]->nId == nHitId) hKiller = m_Cyclists[i]->hObject;
-			}
-			Crash(hPlayer, vPoint, hKiller);
+			Cyclist* pHit = FindCyclistById(nHitId);
+			if (MeetHeadOn(pCyclist, pHit, vPoint)) break;
+			Crash(hPlayer, vPoint, pHit ? (HOBJECT)pHit->hObject : LTNULL);
 		}
 			break;
 
@@ -929,11 +963,8 @@ void CLightCycleMgr::HandleClientMessage(HCLIENT hSender, ILTMessage_Read* pMsg)
 		{
 			uint16 nHitId = pMsg->Readuint16();
 			LTVector vPoint = pMsg->ReadLTVector();
-			Cyclist* pHit = NULL;
-			for (uint32 i = 0; i < m_Cyclists.size(); i++)
-			{
-				if (m_Cyclists[i]->nId == nHitId) pHit = m_Cyclists[i];
-			}
+			Cyclist* pHit = FindCyclistById(nHitId);
+			if (MeetHeadOn(pCyclist, pHit, vPoint)) break;
 			BreakTrailWithShield(pCyclist, pHit, vPoint);
 		}
 		break;

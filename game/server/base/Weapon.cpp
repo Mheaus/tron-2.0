@@ -27,6 +27,7 @@
 #include "AIUtils.h"
 #include "Projectile.h"
 #include "FXButeMgr.h"
+#include "TronPlayerColor.h"
 
 extern LTBOOL g_bInfiniteAmmo;
 extern CGameServerShell* g_pGameServerShell;
@@ -465,6 +466,16 @@ WeaponState CWeapon::Fire(WeaponFireInfo & info)
 // ----------------------------------------------------------------------- //
 
 LTBOOL CWeapon::CreateProjectile(LTRotation & rRot, WeaponFireInfo & info)
+{
+	// Only the shot has the coloured ammo. The weapon keeps its ammo, because the ammo count and the return use it.
+	const int nWeaponAmmoId = m_nAmmoId;
+	SetAmmoId( TronPlayerDiscAmmo( info.hFiredFrom, m_nAmmoId ));
+	const LTBOOL bCreated = CreateAmmoProjectile( rRot, info );
+	SetAmmoId( nWeaponAmmoId );
+	return bCreated;
+}
+
+LTBOOL CWeapon::CreateAmmoProjectile(LTRotation & rRot, WeaponFireInfo & info)
 {
     if (!m_pAmmoData->pProjectileFX || !(m_pAmmoData->pProjectileFX->szClass[0])) return LTFALSE;
 

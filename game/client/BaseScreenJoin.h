@@ -27,6 +27,7 @@ struct JoinServer
 	uint32		nMaxPlayers = 0;
 	uint32		nPing = 0;
 	bool		bPassword = false;
+	bool		bDedicated = false;
 	uint8		nGameType = 0;
 	std::string	sMap;
 	// The answer of the host to the server query. Empty until the host answers.
