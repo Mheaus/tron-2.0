@@ -72,6 +72,7 @@ class CTestBot
 			LTVector	vLastLegFrom;	// the start of that last walk
 			uint32		nRequest;
 			float		fCheckTime;
+			float		fStepTime;	// the time of the last walk step, to see a long frame
 			float		fCheckDist;
 			float		fBestDist;	// the nearest distance to the current point: a step back and forth is no progress
 			float		fCheckY;

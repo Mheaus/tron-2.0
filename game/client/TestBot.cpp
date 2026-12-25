@@ -54,6 +54,7 @@ namespace
 	const float kDefaultTimeout		= 60.0f;	// game seconds
 	const double kRequestTimeout	= 15.0;		// real seconds
 	const float kStuckCheck			= 0.6f;		// game seconds between two progress checks
+	const float kLongFrame			= 0.1f;		// a longer frame moves the player by no more than a frame of this time
 	const float kStuckProgress		= 12.0f;	// the progress of a check under this is no progress
 	const float kDoorOpenWait		= 1.2f;		// game seconds after the activate key at a door before the next check
 	const float kWaypointRadius		= 24.0f;
@@ -1732,6 +1733,7 @@ void CTestBot::SetPath(Mover& move, const std::vector<TestBotNav::PathPoint>& aP
 	move.nJumps = 0;
 	move.bJumpDone = false;
 	move.fCheckTime = Now();
+	move.fStepTime = move.fCheckTime;
 	move.fCheckDist = -1.0f;
 	move.eState = Mover::kMoving;
 	std::string sPoints;
@@ -2424,6 +2426,15 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 			Log(m_bCurrent ? m_Current.sId : "-", "info", Format("jump at (%.0f %.0f %.0f) to (%.0f %.0f %.0f), speed %.0f, frame %.0f ms", vPos.x, fFeet, vPos.z, w.x, w.y, w.z, vVel.Mag(),
 				g_pGameClientShell->GetFrameTime() * 1000.0f));
 		}
+	}
+
+	// The progress check counts the time that the player had to walk, not the time of a long frame.
+	float fLate = fNow - move.fStepTime - kLongFrame;
+	move.fStepTime = fNow;
+	if (fLate > 0.0f && move.fCheckTime < fNow)
+	{
+		if (fLate > 0.3f) Log(m_bCurrent ? m_Current.sId : "-", "info", Format("a frame of %.2f s: the progress check does not count it", fLate + kLongFrame));
+		move.fCheckTime = LTMIN(fNow, move.fCheckTime + fLate);
 	}
 
 	// Progress check. Without progress: plan the leg again on the grid, then try a jump, the activate key
@@ -5483,7 +5494,7 @@ bool CTestBot::IsFrom(const LevelMsg& msg, const std::string& sName)
 
 CTestBot::Mover::Mover()
 	: eState(kIdle), eMode(kVolumes), nNext(0), vGoal(0.0f, 0.0f, 0.0f), vFrom(0.0f, 0.0f, 0.0f), vLast(0.0f, 0.0f, 0.0f),
-	  fRadius(0.0f), bWalk(false), bFloorGoal(false), bJumpDone(false), fJumpTime(0.0f), bRunUp(false), nJumps(0), bLegReplanned(false), bLastBlocked(false), vLastLegFrom(0.0f, 0.0f, 0.0f), nRequest(0), fCheckTime(0.0f),
+	  fRadius(0.0f), bWalk(false), bFloorGoal(false), bJumpDone(false), fJumpTime(0.0f), bRunUp(false), nJumps(0), bLegReplanned(false), bLastBlocked(false), vLastLegFrom(0.0f, 0.0f, 0.0f), nRequest(0), fCheckTime(0.0f), fStepTime(0.0f),
 	  fCheckDist(-1.0f), fBestDist(-1.0f), fCheckY(0.0f), nStuck(0), fActionUntil(0.0f), nAction(0), nReplans(0), nStops(0), nDropReplans(0), nHazardRequest(0), fHazardTime(0.0f), fHazardWait(-1.0f), nAIPlans(0), bFixedAsDoor(false), nDoorTried(-1), bDoorStop(false), nCharStops(0), bNoStraight(false), bNoDrop(false), bVolumes(false), nOffPlan(0), bGround(false),
 	  vGround(0.0f, 0.0f, 0.0f), vJumpFrom(0.0f, 0.0f, 0.0f), bDropWalk(false), fMapCheck(-100.0f),
 	  nSeenRequest(0), fSeenTime(-100.0f), fSneakWait(-1.0f)
