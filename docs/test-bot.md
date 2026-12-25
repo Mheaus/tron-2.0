@@ -290,7 +290,7 @@ frames: p50, p99, max, <k> over 1.2 ms`; `percept` gives it too).
 - **Replan from the feet.** The walk plans again from where the player stands (`replan <n> from (x y z): <why>`) when
   the player leaves the plan: a fall (the feet land more than 40 under the last ground and under the leg, not on a
   planned drop), a push (more than 160 from the line of the leg), the feet under a jump up that the climb does not
-  reach, a jump that failed twice, or a block that the map senses on the grid path ahead (`the world differs from the
+  reach, a jump that failed twice (a jump that ends where it started failed too), or a block that the map senses on the grid path ahead (`the world differs from the
   plan`; twice for a goal at most, and never twice for one passage: the search can read a passage at another floor
   height and plan it again). An AI volume walk asks the server again; a grid walk searches again. 8 replans for a goal
   at most. The check reads each end of a passage at the floor that the map knows for that cell nearest to the path

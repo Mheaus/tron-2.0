@@ -54,6 +54,7 @@ namespace
 	const float kDefaultTimeout		= 60.0f;	// game seconds
 	const double kRequestTimeout	= 15.0;		// real seconds
 	const float kStuckCheck			= 0.6f;		// game seconds between two progress checks
+	const float kJumpSamePlace		= 16.0f;	// m10-04: 52 level jumps against a wall, each from the same place, in 90 s
 	const float kJumpSideSpeed		= 200.0f;	// m10-02: a jump of 130 with 348 across the way fell 529
 	const float kLongFrame			= 0.1f;		// a longer frame moves the player by no more than a frame of this time
 	const float kStuckProgress		= 12.0f;	// the progress of a check under this is no progress
@@ -2377,8 +2378,8 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 		{
 			// The last jump did not reach the point: the map learns it. The same jump is never tried more than twice.
 			LTVector vFeet(vPos.x, fFeet, vPos.z);
-			// The feet are still under the point: the last jump failed.
-			if (move.bJumpDone && fFeet < w.y - kStepUp * 0.5f) TestBotPercept::RecordFailedJump(move.vJumpFrom, w);
+			// The feet are still under the point, or at the place of the take-off: the last jump failed.
+			if (move.bJumpDone && (fFeet < w.y - kStepUp * 0.5f || FlatDist(vFeet, move.vJumpFrom) < kJumpSamePlace)) TestBotPercept::RecordFailedJump(move.vJumpFrom, w);
 			++move.nJumps;
 			if (TestBotPercept::FailedJumps(vFeet, w) >= 2 || (move.bJumpDone && TestBotPercept::FailedJumps(move.vJumpFrom, w) >= 2))
 			{
