@@ -64,7 +64,7 @@ export function makeNetBridge(buffer, post) {
   };
 }
 
-const isLoopback = (host) => host === 'localhost' || /^127\./.test(host);
+const isLoopback = (host) => host === 'localhost' || /^127(\.\d+){3}$/.test(host);
 
 // Page side.
 export class RelayClient {
