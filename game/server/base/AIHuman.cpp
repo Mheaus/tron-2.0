@@ -1571,21 +1571,10 @@ void CAIHuman::UpdateNodes()
 
 	//	g_pLTServer->CPrint("Eye forward = %f,%f,%f .... forward = %f,%f,%f", EXPANDVEC(m_vEyeForward), EXPANDVEC(m_vForward));
 
-		// Get the current Torso node basis, which may be different from
-		// the AI's if Torso tracking is enabled.
-
-		if( ( m_pTrackedNodeContext->GetActiveTrackingGroup() == kTrack_AimAt ) &&
-			m_pTrackedNodeContext->IsValidTrackingGroup( kTrack_AimAt ) )
-		{
-			m_vTorsoRight = -rRot.Forward();
-			m_vTorsoRight.y = 0.f;
-			m_vTorsoForward = m_vEyeForward;
-		}
-		else {
-			m_vTorsoRight = m_vRight;
-			m_vTorsoForward = m_vForward;
-		}
-
+		// Retail 0x1016da11: the torso always follows the eye node, tracked or not.
+		m_vTorsoRight = -rRot.Forward();
+		m_vTorsoRight.y = 0.f;
+		m_vTorsoForward = m_vEyeForward;
 
 		// Do not update nodes again until someone clears this flag.
 
