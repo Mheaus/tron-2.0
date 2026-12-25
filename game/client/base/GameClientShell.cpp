@@ -5188,10 +5188,11 @@ void CGameClientShell::SetGameType(GameType eGameType)
 
 	switch( eGameType )
 	{
-		// Single player and coop use the same weapon files...
+		// Single player, coop and light cycles use the same weapon files...
 
 		case eGameTypeSingle:
 		case eGameTypeCooperative:
+		case eGameTypeMultiplayerLightcycles:
 		{
 			g_pWeaponMgr->LoadOverrideButes( WEAPON_DEFAULT_FILE );
 		}
