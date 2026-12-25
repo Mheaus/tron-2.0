@@ -11,7 +11,7 @@
 //   BROWSER_PLAYWRIGHT  firefox or webkit: the headless build of Playwright, with BROWSER_PROFILE
 //   BOT_FILE         command file of the test bot on this side: "tools/test/testbot.mjs --attach <file>" then plays
 //                    the browser game (scenario "bot"). The run ends when <file>.end exists. The bot command
-//                    "log SHOT_<name>" takes a screenshot.
+//                    "log SHOT_<name>" takes a screenshot, and "log KEY_<name>" presses a key of the page.
 import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -211,7 +211,8 @@ if (playwrightBuild === 'webkit') {
   }
 } else if (process.env.BROWSER_FIREFOX || playwrightBuild === 'firefox') {
   context = await firefox.launchPersistentContext(userDataDir, {
-    channel: 'moz-firefox', headless: process.env.HEADLESS === '1', viewport: { width: 1100, height: 900 },
+    ...(playwrightBuild ? { headless: true } : { channel: 'moz-firefox', headless: process.env.HEADLESS === '1' }),
+    viewport: { width: 1100, height: 900 },
     // FIREFOX_PREFS: more prefs as JSON, for example the test answer of the storage prompt.
     // media.volume_scale 0 mutes the page, as --mute-audio does in Chrome, unless HOST_AUDIO=1.
     firefoxUserPrefs: { 'media.autoplay.default': 0, ...(process.env.HOST_AUDIO === '1' ? {} : { 'media.volume_scale': '0.0' }),
@@ -261,7 +262,12 @@ function waitFor(re, timeoutMs, from = 0) {
 // Carries the files of the test bot between this side and the file system of the engine.
 async function bridgeBot(file) {
   const inEngine = '/run/bot.cmd';
-  const read = (name) => page.evaluate((p) => self.lithtechReadFile(p), name);
+  // A dead Worker never answers, so the end of the run also ends a read.
+  const ended = (async () => {
+    while (!fs.existsSync(`${file}.end`)) await new Promise((r) => setTimeout(r, 200));
+    return null;
+  })();
+  const read = (name) => Promise.race([page.evaluate((p) => self.lithtechReadFile(p), name), ended]);
   let logSize = 0;
   while (!fs.existsSync(`${file}.end`) && !lines.includes('page crashed')) {
     if (fs.existsSync(file)) {
@@ -271,6 +277,7 @@ async function bridgeBot(file) {
       fs.rmSync(`${file}.reading`);
     }
     const log = await read(`${inEngine}.log`);
+    if (log === null) break;
     if (log.length > logSize) {
       const news = log.slice(logSize);
       for (const [, name] of news.matchAll(/ start log SHOT_([\w-]+)/g)) {
@@ -278,8 +285,11 @@ async function bridgeBot(file) {
         await page.locator('#stage').screenshot({ path: path.join(shotsDir, `${name}.png`) });
         record(`harness: screenshot ${name}.png`);
       }
+      for (const [, key] of news.matchAll(/ start log KEY_(\w+)/g)) await page.keyboard.press(key, { delay: 100 });
       // The driver reads the state after it finds the result in the log, so the state goes first.
-      fs.writeFileSync(`${file}.state.json`, await read(`${inEngine}.state.json`));
+      const state = await read(`${inEngine}.state.json`);
+      if (state === null) break;
+      fs.writeFileSync(`${file}.state.json`, state);
       fs.appendFileSync(`${file}.log`, news);
       logSize = log.length;
     }
@@ -304,6 +314,12 @@ if (process.env.NET_THROTTLE) {
   console.log(`harness: network throttled to ${kbps} kbit/s with ${latency} ms latency`);
 }
 await page.goto(`${origin}/index.html${query === '?' ? '' : query}`);
+// The browser acts on a key only if the page does not stop it: a headless browser has no other sign of that.
+if (process.env.BOT_FILE) {
+  await page.evaluate(() => window.addEventListener('keydown', (e) => setTimeout(() => {
+    if (/^F\d+$/.test(e.code)) console.log(`harness: keydown ${e.code}, stopped by the page: ${e.defaultPrevented}`);
+  })));
+}
 if (scenario.before) for (const step of scenario.before) await page.waitForTimeout(step.wait ?? 0).then(() => step.pageShot && page.screenshot({ path: path.join(shotsDir, `${step.pageShot}.png`) }));
 // WebDriver BiDi has no folder upload: pick the top-level files on a plain file input instead.
 async function pickGameFiles() {
