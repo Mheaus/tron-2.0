@@ -928,6 +928,7 @@ class CTestBot
 		int			m_nLootHealth = 0, m_nLootEnergy = 0;
 		std::string	m_sLootFightResult;
 		Command		m_LootCmd;
+		std::map<std::string, int>	m_mapLootStops;	// world/name: the takes that a guard fight or a retreat stopped
 		std::set<std::string>	m_setLootTried;	// world/name: the core dumps that a loot detour took or tried
 		std::set<std::string>	m_setLootLogged;
 		void	EndAlarmDetour();

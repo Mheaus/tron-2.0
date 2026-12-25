@@ -26,6 +26,7 @@ namespace
 	const float kLootAnswer		= 3.0f;		// the wait for the threats of the server
 	const float kLootRequestRadius = 2500.0f;
 	const float kThreatsFresh	= 0.6f;
+	const int	kLootStops		= 2;		// a core dump that this many hits stopped is not tried again
 
 	std::string LootFormat(const char* szFormat, ...)
 	{
@@ -286,6 +287,12 @@ void CTestBot::StopLoot(const std::string& sWhy)
 	// A guard fight or a retreat took over the walk: the loot ends, and a fight command ends with its own result.
 	if (!m_bLootDetour) return;
 	Log(m_LootCmd.sId, "info", "loot: stopped, " + sWhy);
+	// The core dump keeps its items: a permission set that a bin needs can be one of them (m02-03 ArchiveBin07).
+	if (m_bLootUse && !m_LootCmd.aArgs.empty())
+	{
+		const std::string sKey = m_sWorld + "/" + m_LootCmd.aArgs[0];
+		if (++m_mapLootStops[sKey] < kLootStops) m_setLootTried.erase(sKey);
+	}
 	m_bLootDetour = false;
 	m_bLootUse = false;
 	if (m_nLootMode == 2) m_bLootFinish = true;
