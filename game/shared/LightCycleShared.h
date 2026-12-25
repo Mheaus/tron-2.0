@@ -10,7 +10,7 @@
 //   LCI_DEREZ_CYCLIST   S->C  cyclist id, crash point
 #define LCI_TRAIL_CORNER			4	// S->C cyclist id, point. C->S point of a player turn.
 #define LCI_TRAIL_START				5	// C->S first point of the player trail
-#define LCI_CRASH					6	// C->S the player cycle hit a wall at a point
+#define LCI_CRASH					6	// C->S cyclist id of the trail owner (0xffff: a wall), point: the player cycle crashed there
 #define LCI_RACE_REPLY				7	// C->S bool: true retries the race, false skips it
 #define LCI_RACE_SKIP				8	// S->C bool: a RACETRIGGERNO target exists
 #define LCI_POWERUP_SHOW			9	// S->C object, powerup type, bool shown
