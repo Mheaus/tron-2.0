@@ -506,15 +506,15 @@ bool CDerezRules::IsGameOver() const
 	return false;
 }
 
-// Retail 0x1004e580: the notice 5 s before the change, then the next map (0x100d8cb0).
+// Retail 0x1004e580: the notice 5 s before the change, then the next map (0x100d8cb0). Only a failed change ends the wait.
 void CDerezRules::UpdateMapChange()
 {
 	if (m_fNextEventTime > 0.0f && Now() > m_fNextEventTime)
 	{
-		m_bMapChangePending = m_bMapChangeNoticePending = false;
 		m_fNextEventTime = -1.0f;
 		g_pLTServer->CPrint("Derez: games per map reached, next map.");
-		g_pServerMissionMgr->NextRound();
+		if (!g_pServerMissionMgr->NextRound())
+			m_bMapChangePending = m_bMapChangeNoticePending = false;
 	}
 	else if (m_bMapChangeNoticePending && Now() > m_fNextEventTime - kMapChangeDelay * 0.5f)
 	{

@@ -1213,10 +1213,11 @@ void CDiscArenaRules::Update()
 	{
 		if (m_fNextEventTime > 0.0f && Now() >= m_fNextEventTime)
 		{
-			m_bMapChangePending = m_bMapChangeNoticePending = false;
+			// The change stays pending until the world goes away.
 			m_fNextEventTime = -1.0f;
 			g_pLTServer->CPrint("DiscArena: games per map reached, next map.");
-			g_pServerMissionMgr->NextRound();
+			if (!g_pServerMissionMgr->NextRound())
+				m_bMapChangePending = m_bMapChangeNoticePending = false;
 			return;
 		}
 		if (m_bMapChangeNoticePending && Now() >= m_fNextEventTime - kMapChangeDelay * 0.5f)
