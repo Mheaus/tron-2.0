@@ -230,11 +230,14 @@ void CDerezRules::OnPlayerAdded(CPlayerObj* pPlayer)
 
 // The port sends these when the client has loaded the world (MID_CLIENT_LOADED): before that, the post-load
 // screen of the client replaces the team screen of sub 0x35.
-void CDerezRules::OnClientLoaded(CPlayerObj* pPlayer)
+// The client sends the message again when the team screen closes. Retail gives the default subroutines only at a
+// respawn (0x10076ccc), so only the first message gives those of the first life.
+void CDerezRules::OnClientLoaded(CPlayerObj* pPlayer, bool bFirstLoad)
 {
 	if (!pPlayer || !pPlayer->GetClient())
 		return;
-	if (CTronPlayerObj* pTronPlayer = dynamic_cast<CTronPlayerObj*>(pPlayer))
+	CTronPlayerObj* pTronPlayer = dynamic_cast<CTronPlayerObj*>(pPlayer);
+	if (pTronPlayer && bFirstLoad)
 		pTronPlayer->AcquireLevelSubroutines();
 	SendFrozen(pPlayer->GetClient());
 	if (IsTeamGame())
