@@ -260,8 +260,7 @@ LTBOOL CAIGoalDeflect::HandleGoalSenseTrigger(AISenseRecord* pSenseRecord)
 		return LTFALSE;
 	}
 
-	// Retail 0x10208c90 has no time to impact test and no facing test.
-	// With them, an AI did not block a disc thrown from less than about 1200 units.
+	// The sense recorder tests the time to impact and the direction (retail 0x101d6360).
 	return LTTRUE;
 }
 

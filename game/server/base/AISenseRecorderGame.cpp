@@ -428,6 +428,7 @@ LTBOOL CAISenseRecorderGame::HandleSpecificStimuli(CAIStimulusRecord* pStimulusR
 		case kStim_AllySpecialDamageVisible:	return HandleAllySpecialDamageVisible(pStimulusRecord);
 		case kStim_AllyDeathVisible:			return HandleAllyDeathVisible(pStimulusRecord);
 		case kStim_UndeterminedVisible:			return HandleUndeterminedVisible(pStimulusRecord, pfRateModifier);
+		case kStim_ProjectileVisible:			return HandleProjectileVisible(pStimulusRecord);
 		default: break;
 	}
 
@@ -866,6 +867,42 @@ LTBOOL CAISenseRecorderGame::HandleEnemyVisible(CAIStimulusRecord* pStimulusReco
 	}
 
 	return LTFALSE;
+}
+
+// ----------------------------------------------------------------------- //
+//
+//	ROUTINE:	CAISenseRecorderGame::HandleProjectileVisible()
+//
+//	PURPOSE:	Retail 0x101d6360: sense only a projectile that flies at the
+//				AI and leaves the AI the time to react.
+//
+// ----------------------------------------------------------------------- //
+
+LTBOOL CAISenseRecorderGame::HandleProjectileVisible(CAIStimulusRecord* pStimulusRecord)
+{
+	const LTFLOAT fMinTimeToImpact = 0.3f;
+	const LTFLOAT fMinApproachDot = 0.98f;
+
+	HOBJECT hProjectile = pStimulusRecord->m_hStimulusTarget;
+	if( !hProjectile )
+	{
+		return LTFALSE;
+	}
+
+	LTVector vVelocity, vProjectilePos, vSensingPos;
+	g_pPhysicsLT->GetVelocity( hProjectile, &vVelocity );
+	g_pLTServer->GetObjectPos( hProjectile, &vProjectilePos );
+	g_pLTServer->GetObjectPos( m_pSensing->GetSensingObject(), &vSensingPos );
+
+	LTVector vToSensing = vSensingPos - vProjectilePos;
+	const LTFLOAT fDistance = vToSensing.Mag();
+	const LTFLOAT fSpeed = vVelocity.Mag();
+	if( ( fSpeed <= 0.f ) || ( fDistance <= 0.f ) || ( fDistance / fSpeed < fMinTimeToImpact ) )
+	{
+		return LTFALSE;
+	}
+
+	return vVelocity.Dot( vToSensing ) >= fMinApproachDot * fSpeed * fDistance;
 }
 
 // ----------------------------------------------------------------------- //
