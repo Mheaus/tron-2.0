@@ -45,7 +45,7 @@ private:
 	void	BuildColumns(Mode eMode);
 	int		FillTeamRows();
 	int		FillCycleRows();
-	void	SetCycleRow(int nRow, const std::string& sName, const TronCycleRecord& scores, const std::string& sPing, bool bDerezzed);
+	void	SetCycleRow(int nRow, const std::string& sName, const TronCycleRecord& scores, const std::string& sPing, bool bDerezzed, int nNameIndent = 0);
 	void	RenderRowBackgrounds();
 	int		FillDiscRows();
 	void	PlaceStatusIcon(int nRow, Status eStatus);

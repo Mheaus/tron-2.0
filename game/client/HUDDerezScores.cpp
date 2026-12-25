@@ -107,6 +107,8 @@ namespace
 	}
 
 	const int kPadding = 8;
+	// Retail CSHELL 0x10217668 puts five spaces before the name of a member. The text layout of the engine removes them.
+	const int kMemberIndent = 20;
 
 	uint32 LayoutColor(const char* sColor, const char* sAlpha, const char* szTag = kLayoutTag)
 	{
@@ -446,7 +448,7 @@ int CHUDDerezScores::FillTeamRows()
 	return nRow;
 }
 
-void CHUDDerezScores::SetCycleRow(int nRow, const std::string& sName, const TronCycleRecord& scores, const std::string& sPing, bool bDerezzed)
+void CHUDDerezScores::SetCycleRow(int nRow, const std::string& sName, const TronCycleRecord& scores, const std::string& sPing, bool bDerezzed, int nNameIndent)
 {
 	CLTGUIColumnCtrl& row = m_Rows[nRow];
 	row.SetString(0, sName.c_str());
@@ -458,7 +460,9 @@ void CHUDDerezScores::SetCycleRow(int nRow, const std::string& sName, const Tron
 	const uint32 nColor = LayoutColor(bDerezzed ? "ElimTextColor" : "TextColor", LTNULL, kLightCycleLayoutTag);
 	row.SetColors(nColor, nColor, nColor);
 	const int nRowTop = m_nBaseFontSize + kPadding + nRow * (m_nBaseFontSize + 2) + m_nRowGaps * m_nBaseFontSize;
-	row.SetBasePos(LTIntPt(m_BasePos.x, m_BasePos.y + nRowTop));
+	const LTIntPt rowPos(m_BasePos.x, m_BasePos.y + nRowTop);
+	row.SetBasePos(rowPos);
+	row.GetColumn(0)->SetBasePos(LTIntPt(rowPos.x + nNameIndent, rowPos.y));
 	row.ApplyPosition(m_fScale, g_pInterfaceResMgr->Get4x3Offset());
 	row.Show(LTTRUE);
 }
@@ -520,7 +524,7 @@ int CHUDDerezScores::FillCycleRows()
 		m_nRowGaps++;
 		SetCycleRow(nRow++, CLightCycleMPClient::Instance().GetTeamName(aTeams[t]), sum, "-", sum.bDerezzed);
 		for (size_t i = 0; i < aMembers.size() && nRow < kMaxRows; i++)
-			SetCycleRow(nRow++, "     " + aMembers[i].first->sName, aMembers[i].second, Number(aMembers[i].first->nPing), aMembers[i].second.bDerezzed);
+			SetCycleRow(nRow++, aMembers[i].first->sName, aMembers[i].second, Number(aMembers[i].first->nPing), aMembers[i].second.bDerezzed, kMemberIndent);
 	}
 	return nRow;
 }
