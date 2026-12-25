@@ -143,11 +143,7 @@ void CLightCycleSpectator::FollowCycle()
 	g_pLTClient->GetObjectPos(m_hTarget, &vPos);
 	PlacePlayer(vPos);
 
-	LTRotation rRot;
-	g_pLTClient->GetObjectRotation(m_hTarget, &rRot);
-	const LTVector vForward = rRot.Forward();
-	// The cycles ride along the two axes of the grid.
-	m_fCycleYaw = MATH_HALFPI * floorf(atan2f(vForward.x, vForward.z) / MATH_HALFPI + 0.5f);
+	m_fCycleYaw = CLightCycleClientMgr::GetCycleYaw(m_hTarget);
 	g_pPlayerMgr->SetYaw(m_fCycleYaw);
 }
 

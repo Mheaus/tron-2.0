@@ -17,6 +17,9 @@ class CLightCycleClientMgr
 
 		static CLightCycleClientMgr& Instance();
 
+		// The yaw of a cycle: the cycles ride along the two axes of the grid.
+		static float	GetCycleYaw(HOBJECT hCycle);
+
 		void	OnMessage(ILTMessage_Read* pMsg);
 		void	OnEnterWorld();
 		void	OnExitWorld();
@@ -166,6 +169,9 @@ class CLightCycleClientMgr
 			bool				bRezIn;
 			// The order of the trail in the pieces of all cyclists, as the server keeps it: a cut and a new trail take a new number.
 			uint32				nTrailPiece;
+			// The cycle of another player. The object of the cyclist is then the player, and not a cycle.
+			HOBJECT				hModel;
+			CLIENTFX_LINK		RiderFX;
 		};
 
 		Cyclist*	FindCyclist(HOBJECT hObj);
@@ -197,7 +203,10 @@ class CLightCycleClientMgr
 		void		SaveCameraToProfile();
 		void		UpdateLocalModel();
 		void		CreateLocalModel(const LIGHTCYCLE_COLOR* pColor);
+		HOBJECT		CreateCycleModel(const LIGHTCYCLE_COLOR* pColor, const LTVector& vPos) const;
 		void		CreateRiderFX();
+		void		UpdateRemoteModel(Cyclist& cyclist);
+		void		RemoveRemoteModel(Cyclist& cyclist);
 		void		SetRiderDims();
 		void		RemoveLocalModel();
 		void		LocalCrash(const LTVector& vPoint, int nHitRider);

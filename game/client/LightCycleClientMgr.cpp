@@ -9,6 +9,8 @@
 #include <float.h>
 #include "InterfaceMgr.h"
 #include "PlayerMgr.h"
+#include "SFXMgr.h"
+#include "CharacterFX.h"
 #include "CMoveMgr.h"
 #include "VehicleMgr.h"
 #include "ClientFXMgr.h"
@@ -124,6 +126,13 @@ namespace
 		return hObj != (HOBJECT)pUserData;
 	}
 
+	void ShowRemotePlayer(HOBJECT hObj)
+	{
+		const CCharacterFX* pPlayer = g_pGameClientShell->GetSFXMgr()->GetCharacterFX(hObj);
+		if (pPlayer && pPlayer->m_cs.bIsPlayer && hObj != g_pLTClient->GetClientObject())
+			g_pCommonLT->SetObjectFlags(hObj, OFT_Flags, FLAG_VISIBLE, FLAG_VISIBLE);
+	}
+
 	void SetVert(LT_VERTG& v, const LTVector& vPos, uint8 r, uint8 g, uint8 b, uint8 a)
 	{
 		v.x = vPos.x;
@@ -226,6 +235,8 @@ void CLightCycleClientMgr::RemoveCyclist(uint16 nId)
 			CLightCycleSpectator::Instance().OnCycleGone(m_Cyclists[i]->hObject);
 			StopActiveFX(*m_Cyclists[i]);
 			StopIntroFX(*m_Cyclists[i]);
+			if (m_Cyclists[i]->hModel || m_Cyclists[i]->bCrashed) ShowRemotePlayer(m_Cyclists[i]->hObject);
+			RemoveRemoteModel(*m_Cyclists[i]);
 			debug_delete(m_Cyclists[i]);
 			m_Cyclists.erase(m_Cyclists.begin() + i);
 			return;
@@ -243,6 +254,7 @@ void CLightCycleClientMgr::ClearCyclists()
 	{
 		StopActiveFX(*m_Cyclists[i]);
 		StopIntroFX(*m_Cyclists[i]);
+		RemoveRemoteModel(*m_Cyclists[i]);
 		debug_delete(m_Cyclists[i]);
 	}
 	m_Cyclists.clear();
@@ -302,6 +314,7 @@ void CLightCycleClientMgr::OnExitWorld()
 		m_hCanvas = LTNULL;
 	}
 	RemoveLocalModel();
+	m_hWatched = LTNULL;
 	m_fRetryTime = -1.0f;
 }
 
@@ -489,8 +502,10 @@ void CLightCycleClientMgr::HandleAdd(ILTMessage_Read* pMsg)
 		pCyclist->bRezIn = false;
 		pCyclist->bShield = false;
 		pCyclist->nTrailPiece = 0;
+		pCyclist->hModel = LTNULL;
 		m_Cyclists.push_back(pCyclist);
 	}
+	RemoveRemoteModel(*pCyclist);
 	pCyclist->hObject = hObj;
 	pCyclist->nColorId = nColorId;
 	pCyclist->bCrashed = bCrashed;
@@ -1301,14 +1316,23 @@ void CLightCycleClientMgr::LocalCrash(const LTVector& vPoint, int nHitRider)
 void CLightCycleClientMgr::CreateLocalModel(const LIGHTCYCLE_COLOR* pColor)
 {
 	RemoveLocalModel();
-	if (!pColor) return;
+	m_hLocalModel = CreateCycleModel(pColor, GetLocalFloorPoint());
+	if (!m_hLocalModel) return;
+	UpdateLocalModel();
+	SetRiderDims();
+	CreateRiderFX();
+}
+
+HOBJECT CLightCycleClientMgr::CreateCycleModel(const LIGHTCYCLE_COLOR* pColor, const LTVector& vPos) const
+{
+	if (!pColor) return LTNULL;
 
 	ObjectCreateStruct createStruct;
 	INIT_OBJECTCREATESTRUCT(createStruct);
 	createStruct.m_ObjectType = OT_MODEL;
 	createStruct.m_Flags = FLAG_VISIBLE;
 	createStruct.m_Flags2 = FLAG2_DYNAMICDIRLIGHT;
-	createStruct.m_Pos = GetLocalFloorPoint();
+	createStruct.m_Pos = vPos;
 	SAFE_STRCPY(createStruct.m_Filename, pColor->szModelFile);
 	for (uint8 i = 0; i < pColor->nNumSkins && i < MAX_MODEL_TEXTURES; i++)
 	{
@@ -1319,15 +1343,55 @@ void CLightCycleClientMgr::CreateLocalModel(const LIGHTCYCLE_COLOR* pColor)
 		SAFE_STRCPY(createStruct.m_RenderStyleNames[i], pColor->szRenderStyles[i]);
 	}
 
-	m_hLocalModel = g_pLTClient->CreateObject(&createStruct);
-	if (!m_hLocalModel)
+	HOBJECT hModel = g_pLTClient->CreateObject(&createStruct);
+	if (!hModel) g_pLTClient->CPrint("LightCycleClientMgr: cannot create the cycle model %s", pColor->szModelFile);
+	return hModel;
+}
+
+float CLightCycleClientMgr::GetCycleYaw(HOBJECT hCycle)
+{
+	LTRotation rRot;
+	g_pLTClient->GetObjectRotation(hCycle, &rRot);
+	const LTVector vForward = rRot.Forward();
+	return MATH_HALFPI * floorf(atan2f(vForward.x, vForward.z) / MATH_HALFPI + 0.5f);
+}
+
+// Retail CSHELL 0x101214a0: the cycle of each other player is on the object of that player. The rider is inside it.
+void CLightCycleClientMgr::UpdateRemoteModel(Cyclist& cyclist)
+{
+	if (cyclist.bLocal || !cyclist.hObject) return;
+	const CCharacterFX* pRider = g_pGameClientShell->GetSFXMgr()->GetCharacterFX(cyclist.hObject);
+	if (!pRider || !pRider->m_cs.bIsPlayer) return;
+
+	g_pCommonLT->SetObjectFlags(cyclist.hObject, OFT_Flags, 0, FLAG_VISIBLE);
+	if (cyclist.bCrashed)
 	{
-		g_pLTClient->CPrint("LightCycleClientMgr: cannot create the cycle model %s", pColor->szModelFile);
+		RemoveRemoteModel(cyclist);
 		return;
 	}
-	UpdateLocalModel();
-	SetRiderDims();
-	CreateRiderFX();
+	LTVector vPos;
+	g_pLTClient->GetObjectPos(cyclist.hObject, &vPos);
+	if (!cyclist.hModel)
+	{
+		const LIGHTCYCLE_COLOR* pColor = CLightCycleButeMgr::Instance()->GetColor(cyclist.nColorId);
+		cyclist.hModel = CreateCycleModel(pColor, vPos);
+		if (!cyclist.hModel) return;
+		if (pColor->szRiderFX[0])
+		{
+			CLIENTFX_CREATESTRUCT fxInit(pColor->szRiderFX, FXFLAG_LOOP, cyclist.hModel);
+			g_pClientFXMgr->CreateClientFX(&cyclist.RiderFX, fxInit, LTTRUE);
+		}
+	}
+	g_pCommonLT->SetObjectFlags(cyclist.hModel, OFT_Flags, cyclist.bRezIn ? 0 : FLAG_VISIBLE, FLAG_VISIBLE);
+	const LTRotation rRot(0.0f, GetCycleYaw(cyclist.hObject), 0.0f);
+	g_pLTClient->SetObjectPosAndRotation(cyclist.hModel, &vPos, &rRot);
+}
+
+void CLightCycleClientMgr::RemoveRemoteModel(Cyclist& cyclist)
+{
+	if (cyclist.RiderFX.IsValid()) g_pClientFXMgr->ShutdownClientFX(&cyclist.RiderFX);
+	if (cyclist.hModel) g_pLTClient->RemoveObject(cyclist.hModel);
+	cyclist.hModel = LTNULL;
 }
 
 // The super cycle is open: RiderFX shows the rider on it.
@@ -1432,6 +1496,9 @@ void CLightCycleClientMgr::Update()
 			pCyclist->Trail.SetHead(vPos);
 		}
 	}
+
+	for (Cyclist* pCyclist : m_Cyclists)
+		UpdateRemoteModel(*pCyclist);
 
 	m_LooseWalls.Update(fNow, g_pGameClientShell->GetFrameTime());
 

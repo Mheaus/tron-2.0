@@ -426,7 +426,7 @@ void CTronPlayerMgr::OnEnterWorld()
 
 void CTronPlayerMgr::OnExitWorld()
 {
-	CLightCycleSpectator::Instance().Clear();
 	CLightCycleClientMgr::Instance().OnExitWorld();
+	CLightCycleSpectator::Instance().Clear();
 	CPlayerMgr::OnExitWorld();
 }
