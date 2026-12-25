@@ -6,6 +6,7 @@ import { createNetBuffer, makeNetBridge, RelayClient } from './browser/net.mjs';
 const sockets = [];
 class FakeSocket {
   static OPEN = 1;
+  static CLOSED = 3;
   constructor(url) {
     this.url = url;
     this.readyState = 0;
@@ -86,6 +87,14 @@ test('a new connection does not see the packets or the loss of the old one', () 
   sockets[1].receive(3);
   assert.deepEqual([receive(), receive()], [[3], null]);
   assert.equal(engine.isLost(), false);
+});
+
+test('an error without a close event is a loss', async () => {
+  engine.open('127.0.0.1', 1);
+  sockets[0].onerror();
+  sockets[0].readyState = 3;
+  await new Promise((r) => setTimeout(r, 200));
+  assert.equal(engine.isLost(), true);
 });
 
 test('the last packets leave before the close', () => {

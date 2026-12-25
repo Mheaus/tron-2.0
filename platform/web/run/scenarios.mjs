@@ -739,7 +739,12 @@ export const SCENARIOS = {
       { press: 'Enter' },
       { wait: 1000, shot: 'join-host-4-menu' },
     ],
-    checks: (text) => ({ joinAsked: text.includes('ScreenMulti: join through the relay 127.0.0.1:1.'), noHostScreen: !/screen: ScreenHost/.test(text) }),
+    checks: (text) => ({
+      joinAsked: text.includes('ScreenMulti: join through the relay 127.0.0.1:1.'),
+      noHostScreen: !/screen: ScreenHost/.test(text),
+      // WebKit reports the blocked port 1 as a page error too.
+      noCrash: !/engine aborted|engine failed|pageerror(?!: WebSocket port 1 blocked)|page crashed|worker error/.test(text),
+    }),
   },
 
   // The brightness slider of the Display screen writes GammaR, GammaG and GammaB; Present then draws
