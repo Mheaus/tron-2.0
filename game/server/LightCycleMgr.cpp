@@ -872,6 +872,14 @@ void CLightCycleMgr::HandleClientMessage(HCLIENT hSender, ILTMessage_Read* pMsg)
 		SetRiderDims(pPlayer, pMsg->ReadLTVector());
 		return;
 	}
+	if (nSubMsg == LCI_RIDER_COLOR)
+	{
+		char szColor[64] = "";
+		pMsg->ReadString(szColor, sizeof(szColor));
+		if (CLightCycleMPRules::Instance())
+			CLightCycleMPRules::Instance()->SetCycleColor(hSender, szColor);
+		return;
+	}
 	Cyclist* pCyclist = FindCyclist(hPlayer);
 	if (!pCyclist)
 	{

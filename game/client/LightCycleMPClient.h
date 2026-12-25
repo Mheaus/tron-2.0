@@ -44,6 +44,7 @@ class CLightCycleMPClient
 
 		CLightCycleMPClient();
 
+		void		SendCycleColor() const;
 		void		ShowLine(const char* szText) const;
 		void		ShowCentre(const char* szText) const;
 

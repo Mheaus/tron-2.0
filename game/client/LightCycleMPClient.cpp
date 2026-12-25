@@ -8,6 +8,8 @@
 
 #include "Stdafx.h"
 #include "LightCycleMPClient.h"
+#include "TronClientTeams.h"
+#include "LightCycleGame.h"
 #include "LightCycleMPShared.h"
 #include "GameClientShell.h"
 #include "InterfaceMgr.h"
@@ -68,25 +70,17 @@ int CLightCycleMPClient::GetTeamOfClient(uint32 nClientId) const
 // Retail 0x100f1410 gives the team name. As in Disc Arena, the port names a team by its players.
 std::string CLightCycleMPClient::GetTeamName(int nTeam) const
 {
-	std::string sName;
-	for (std::map<uint32, int>::const_iterator it = m_mapTeams.begin(); it != m_mapTeams.end(); ++it)
-	{
-		if (it->second != nTeam)
-			continue;
-		const char* szPlayer = g_pInterfaceMgr->GetClientInfoMgr()->GetPlayerName(it->first);
-		if (!szPlayer || !szPlayer[0])
-			continue;
-		if (!sName.empty())
-			sName += " & ";
-		sName += szPlayer;
-	}
-	if (sName.empty())
-	{
-		char szTeam[32];
-		LTSNPrintF(szTeam, sizeof(szTeam), "%d", nTeam + 1);
-		sName = szTeam;
-	}
-	return sName;
+	return CTronClientTeams::Instance().GetTeamName(nTeam, m_nMaxTeamSize, m_mapTeams);
+}
+
+void CLightCycleMPClient::SendCycleColor() const
+{
+	CLightCycleGame::Instance().LoadProfile();
+	CAutoMessage cMsg;
+	cMsg.Writeuint8(MID_LIGHT_CYCLE_INFO);
+	cMsg.Writeuint8(LCI_RIDER_COLOR);
+	cMsg.WriteString(CLightCycleGame::Instance().GetPlayerCycle().c_str());
+	g_pLTClient->SendToServer(cMsg.Read(), MESSAGE_GUARANTEED);
 }
 
 void CLightCycleMPClient::ShowLine(const char* szText) const
@@ -212,6 +206,7 @@ void CLightCycleMPClient::OnMessage(ILTMessage_Read* pMsg)
 			m_nMaxTeamSize = pMsg->Readuint8();
 			m_nTeamRevision++;
 			break;
+			SendCycleColor();
 
 		case kLCMP_TeamChange:
 		{
