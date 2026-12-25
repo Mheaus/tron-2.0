@@ -40,7 +40,7 @@ namespace
 		kSubGameInfo = 0x08,
 		kSubNotice = 0x09,
 		kSubBye = 0x0a,
-		kSubCombatant = 0x0b,
+		kSubFrozen = 0x0b,
 		kSubTeamTable = 0x50,
 		kSubTeamChange = 0x51,
 		kSubPingTooHigh = 0x53,
@@ -521,7 +521,7 @@ void CDiscArenaRules::PlaceSpectator(CPlayerObj* pPlayer, int nArena)
 	}
 	RespawnAt(pPlayer, GetSpectatorStartPoint(m_aArenas[nArena], pPlayer));
 	CAutoMessage cMsg;
-	WriteHeader(cMsg, kSubCombatant);
+	WriteHeader(cMsg, kSubFrozen);
 	cMsg.Writebool(false);
 	g_pLTServer->SendToClient(cMsg.Read(), pPlayer->GetClient(), MESSAGE_GUARANTEED);
 }
@@ -646,7 +646,7 @@ void CDiscArenaRules::StartPoint(Match& match, float fDelay)
 			if (!pPlayer)
 				continue;
 			CAutoMessage cMsg;
-			WriteHeader(cMsg, kSubCombatant);
+			WriteHeader(cMsg, kSubFrozen);
 			cMsg.Writebool(true);
 			g_pLTServer->SendToClient(cMsg.Read(), pPlayer->GetClient(), MESSAGE_GUARANTEED);
 			RespawnAt(pPlayer, GetTeamStartPoint(*match.pArena, nSide, pPlayer));
@@ -1284,6 +1284,9 @@ void CDiscArenaRules::UpdateArena()
 		}
 		const int nTeamA = match.nTeam[0];
 		const int nTeamB = match.nTeam[1];
+		// Retail 0x100490aa..0x100490d1: the two teams go to the spectator points, if they do not play again at once.
+		PlaceTeamAsSpectators(nTeamA, -1);
+		PlaceTeamAsSpectators(nTeamB, -1);
 		StopMatch(match);
 		QueuePushPair(nTeamA, nTeamB);
 		delete *it;
