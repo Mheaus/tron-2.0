@@ -1574,6 +1574,14 @@ void CSubroutineMgr::ResetPrimitives()
 	g_pLTClient->CPrint("ResetPrimitives: the player keeps only the hands primitive.");
 }
 
+// Retail 0x10121110.
+void CSubroutineMgr::ResetMultiplayerInventory()
+{
+	ResetPlayerInventory();
+	ResetPrimitives();
+	Compile();
+}
+
 bool CSubroutineMgr::DoesPlayerHavePrimitive(char * name)
 {
 	PrimitiveArray::iterator iter = m_PrimitiveArray.begin();

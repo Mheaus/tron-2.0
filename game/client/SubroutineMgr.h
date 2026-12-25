@@ -249,6 +249,8 @@ public:
 	// Primitive functions
 	void				GivePlayerPrimitive(char * name);
 	void				ResetPrimitives();
+	// A respawn or a round end in Derez and Team Derez: no subroutines, and only the hands primitive.
+	void				ResetMultiplayerInventory();
 	bool				DoesPlayerHavePrimitive(char * name);
 
 	// Gameplay-specific functions

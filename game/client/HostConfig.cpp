@@ -357,7 +357,7 @@ bool HasDifferentTeamColors(CHostConfig& config)
 	return config.GetInt(sSection, kTeamColorKeys[0], defaults.nTeamColor[0]) != config.GetInt(sSection, kTeamColorKeys[1], defaults.nTeamColor[1]);
 }
 
-// The keys that [Deathmatch] and [TeamDeathmatch] share. The team keys are read for Team Derez only.
+// Retail CSHELL 0x100e0383 and 0x100e0b56: the keys that [Deathmatch] and [TeamDeathmatch] share. The team keys are read for Team Derez only.
 static void ReadDerezRules(CHostConfig& config, const char* sSection, bool bTeams, DerezGameOptions& derez)
 {
 	derez.Clear();
@@ -385,15 +385,10 @@ static void ReadDerezRules(CHostConfig& config, const char* sSection, bool bTeam
 		(int)derez.nTeamColor[0], derez.sTeamName[0].c_str(), (int)derez.nTeamColor[1], derez.sTeamName[1].c_str());
 }
 
-// Retail CSHELL 0x100e0383 reads these [Deathmatch] keys, with the defaults of CSHELL 0x100dee0f.
-// WinLimit is the derez limit (CRES 3711, 3712).
 static void ReadDerezOptions(CHostConfig& config, const char* sSection, DMGameOptions& dm)
 {
 	dm.m_nMaxPlayers = (uint8)config.GetInt(sSection, "MaxPlayers", 16);
 	dm.m_nRunSpeed = (uint8)config.GetInt(sSection, "RunSpeed", 120);
-	dm.m_nScoreLimit = (uint8)config.GetInt(sSection, "WinLimit", 10);
-	dm.m_nTimeLimit = (uint8)config.GetInt(sSection, "TimeLimit", 5);
-	dm.m_nRounds = (uint8)config.GetInt(sSection, "GamesPerMap", 1);
 }
 
 // Retail CSHELL 0x100e0b56 reads these [TeamDeathmatch] keys, with the defaults of CSHELL 0x100def56.
@@ -402,9 +397,6 @@ static void ReadTeamDerezOptions(CHostConfig& config, const char* sSection, Team
 	tdm.m_nMaxPlayers = (uint8)config.GetInt(sSection, "MaxPlayers", 16);
 	tdm.m_bFriendlyFire = config.GetInt(sSection, "FriendlyFire", 0) > 0;
 	tdm.m_nRunSpeed = (uint8)config.GetInt(sSection, "RunSpeed", 120);
-	tdm.m_nScoreLimit = (uint8)config.GetInt(sSection, "WinLimit", 10);
-	tdm.m_nTimeLimit = (uint8)config.GetInt(sSection, "TimeLimit", 5);
-	tdm.m_nRounds = (uint8)config.GetInt(sSection, "GamesPerMap", 1);
 }
 
 bool SetupHostGame(const CHostConfig& config, ServerGameOptions& options)

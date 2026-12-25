@@ -20,7 +20,7 @@
 class Body;
 class CDiscArenaRules;
 class CLightCycleMPRules;
-class CTeamDerezRules;
+class CDerezRules;
 
 class CTronGameServerShell : public CGameServerShell
 {
@@ -56,7 +56,7 @@ class CTronGameServerShell : public CGameServerShell
 		CLightCycleMgr m_LightCycleMgr; // Same as g_pLightCycleMgr
 		std::unique_ptr<CLightCycleMPRules> m_pLightCycleMPRules; // Retail shell +0x19c14, for game type 7 only.
 		std::unique_ptr<CDiscArenaRules> m_pDiscArenaRules; // Retail shell +0x19c0c, for Disc Arena and Disc Tournament only.
-		std::unique_ptr<CTeamDerezRules> m_pTeamDerezRules; // Retail shell +0x19c10 (Derez rules), team part for game type 8 only.
+		std::unique_ptr<CDerezRules> m_pDerezRules; // Retail shell +0x19c10, game types 4 and 8.
 };
 
 

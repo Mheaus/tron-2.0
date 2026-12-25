@@ -438,7 +438,7 @@ void CMoveMgr::UpdateNormalControlFlags()
 
 	// If we're doing mouse strafing, hook us up...
 
-	if (g_pPlayerMgr->IsMouseStrafing())
+	if (g_pPlayerMgr->IsMouseStrafing() && !g_pPlayerMgr->IsFrozen())
 	{
 		float offsets[3];
 		g_pLTClient->GetAxisOffsets(offsets);
@@ -460,7 +460,7 @@ void CMoveMgr::UpdateNormalControlFlags()
 	}
 
 	//if you are a ghost, you can look around, but that's it
-	if (g_pPlayerMgr->GetPlayerState() == PS_GHOST) return;
+	if (g_pPlayerMgr->GetPlayerState() == PS_GHOST || g_pPlayerMgr->IsFrozen()) return;
 
 
 	// Use the player's user flags instead of checking this flag directly

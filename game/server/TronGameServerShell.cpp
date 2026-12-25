@@ -19,7 +19,7 @@
 #include "TestBotServer.h"
 #include "RunRecorderServer.h"
 #include "DiscArenaRules.h"
-#include "TeamDerezRules.h"
+#include "DerezRules.h"
 #include "LightCycleMPRules.h"
 #include "ServerMissionMgr.h"
 
@@ -70,6 +70,8 @@ void CTronGameServerShell::PreStartWorld(bool bSwitchingWorlds)
 	m_LightCycleMgr.ClearWorld();
 	if (m_pDiscArenaRules)
 		m_pDiscArenaRules->OnLevelEnd();
+	if (m_pDerezRules)
+		m_pDerezRules->OnLevelEnd();
 	if (m_pLightCycleMPRules)
 		m_pLightCycleMPRules->OnLevelEnd();
 }
@@ -128,10 +130,10 @@ void CTronGameServerShell::OnMessage(HCLIENT hSender, ILTMessage_Read *pMsg)
 		case MID_LIGHT_CYCLE_INFO:	m_LightCycleMgr.HandleClientMessage(hSender, pMsg);	break;
 		case MID_TESTBOT:	TestBotServer::OnMessage(hSender, pMsg);	break;
 		case MID_DISC_ARENA:
-			if (m_pTeamDerezRules)
+			if (m_pDerezRules)
 			{
-				if (!m_pTeamDerezRules->OnMessage(hSender, pMsg))
-					g_pLTServer->CPrint("TeamDerez: a client message 200 with an unknown sub id. The message is ignored.");
+				if (!m_pDerezRules->OnMessage(hSender, pMsg))
+					g_pLTServer->CPrint("Derez: a client message 200 with an unknown sub id. The message is ignored.");
 				break;
 			}
 			if (m_pLightCycleMPRules)
@@ -149,13 +151,19 @@ void CTronGameServerShell::OnMessage(HCLIENT hSender, ILTMessage_Read *pMsg)
 				if (pPlayer && pPlayer->CanRespawn())
 					m_pDiscArenaRules->OnRespawnRequest(pPlayer);
 			}
+			else if (m_pDerezRules)
+			{
+				CPlayerObj* pPlayer = (CPlayerObj*)g_pLTServer->GetClientUserData(hSender);
+				if (pPlayer && pPlayer->CanRespawn())
+					m_pDerezRules->OnRespawnRequest(pPlayer);
+			}
 			else
 				CGameServerShell::OnMessage(hSender, pMsg);
 			break;
 		case MID_CLIENT_LOADED:
 			CGameServerShell::OnMessage(hSender, pMsg);
-			if (m_pTeamDerezRules)
-				m_pTeamDerezRules->OnClientLoaded((CPlayerObj*)g_pLTServer->GetClientUserData(hSender));
+			if (m_pDerezRules)
+				m_pDerezRules->OnClientLoaded((CPlayerObj*)g_pLTServer->GetClientUserData(hSender));
 			break;
 		case MID_PLAYER_MULTIPLAYER_INIT:
 			CGameServerShell::OnMessage(hSender, pMsg);
@@ -163,8 +171,8 @@ void CTronGameServerShell::OnMessage(HCLIENT hSender, ILTMessage_Read *pMsg)
 				m_pDiscArenaRules->OnPlayerAdded((CPlayerObj*)g_pLTServer->GetClientUserData(hSender));
 			if (m_pLightCycleMPRules)
 				m_pLightCycleMPRules->OnPlayerAdded((CPlayerObj*)g_pLTServer->GetClientUserData(hSender));
-			if (m_pTeamDerezRules)
-				m_pTeamDerezRules->OnPlayerAdded((CPlayerObj*)g_pLTServer->GetClientUserData(hSender));
+			if (m_pDerezRules)
+				m_pDerezRules->OnPlayerAdded((CPlayerObj*)g_pLTServer->GetClientUserData(hSender));
 			break;
 		default: CGameServerShell::OnMessage(hSender,pMsg);
 	}
@@ -179,6 +187,8 @@ void CTronGameServerShell::Update(LTFLOAT timeElapsed)
 	m_LightCycleMgr.Update();
 	if (m_pDiscArenaRules)
 		m_pDiscArenaRules->Update();
+	if (m_pDerezRules)
+		m_pDerezRules->Update();
 	if (m_pLightCycleMPRules)
 		m_pLightCycleMPRules->Update();
 	TestBotServer::Update();
@@ -309,19 +319,19 @@ void CTronGameServerShell::PostStartWorld()
 		}
 		m_pLightCycleMPRules->OnLevelStart();
 	}
-	// Retail 0x1005db01: the Derez rules for game types 4 and 8. The port ports the team part, for game type 8.
-	if (eGameType != eGameTypeTeamDeathmatch)
+	// Retail 0x1005db01: the Derez rules for game types 4 and 8.
+	if (eGameType != eGameTypeDeathmatch && eGameType != eGameTypeTeamDeathmatch)
 	{
-		m_pTeamDerezRules.reset();
+		m_pDerezRules.reset();
 	}
 	else
 	{
-		if (!m_pTeamDerezRules)
+		if (!m_pDerezRules)
 		{
-			m_pTeamDerezRules.reset(new CTeamDerezRules());
-			m_pTeamDerezRules->Init(GetServerGameOptions().m_Derez);
+			m_pDerezRules.reset(new CDerezRules());
+			m_pDerezRules->Init(eGameType, GetServerGameOptions().m_Derez, nNumMaps);
 		}
-		m_pTeamDerezRules->OnLevelStart();
+		m_pDerezRules->OnLevelStart();
 	}
 	if (eGameType != eGameTypeDiscArena && eGameType != eGameTypeDiscTournament)
 	{
@@ -338,8 +348,8 @@ void CTronGameServerShell::PostStartWorld()
 
 void CTronGameServerShell::OnClientExitWorld(HCLIENT hClient)
 {
-	if (m_pTeamDerezRules)
-		m_pTeamDerezRules->OnClientExit(hClient);
+	if (m_pDerezRules)
+		m_pDerezRules->OnClientExit(hClient);
 	if (m_pDiscArenaRules)
 		m_pDiscArenaRules->OnClientExit(hClient);
 	if (m_pLightCycleMPRules)

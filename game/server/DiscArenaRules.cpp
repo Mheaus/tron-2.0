@@ -11,6 +11,7 @@
 #include "Arena.h"
 #include "ArenaStartPoint.h"
 #include "GameServerShell.h"
+#include "MPRulesHelpers.h"
 #include "MsgIDs.h"
 #include "TronTeamRecord.h"
 #include "PlayerObj.h"
@@ -61,60 +62,6 @@ namespace
 	float Now() { return g_pLTServer->GetTime(); }
 
 	float RandomUnit() { return (float)rand() * (1.0f / 32768.0f); }
-
-	// Retail 0x1004dc90: the next tick of a countdown to fTime, one step apart, after now (or after fFloor).
-	float NextTick(float fTime, float fStep, float fFloor)
-	{
-		const float fNow = Now();
-		float fPrev = fTime;
-		float fCur = fTime;
-		while (!(fCur <= fNow) && !(fCur <= fFloor))
-		{
-			fPrev = fCur;
-			fCur -= fStep;
-		}
-		return fPrev;
-	}
-
-	// Retail shell 0x100d9be0: a start point is blocked if it is in a box of twice the dims of another player.
-	bool IsPositionBlocked(const LTVector& vPos, CPlayerObj* pExclude)
-	{
-		for (HCLIENT hClient = g_pLTServer->GetNextClient(LTNULL); hClient; hClient = g_pLTServer->GetNextClient(hClient))
-		{
-			CPlayerObj* pPlayer = (CPlayerObj*)g_pLTServer->GetClientUserData(hClient);
-			if (!pPlayer || pPlayer == pExclude || !pPlayer->m_hObject)
-				continue;
-			LTVector vOther, vDims;
-			g_pLTServer->GetObjectPos(pPlayer->m_hObject, &vOther);
-			g_pPhysicsLT->GetObjectDims(pPlayer->m_hObject, &vDims);
-			const LTVector vDelta = vPos - vOther;
-			if (fabsf(vDelta.x) <= 2.0f * vDims.x && fabsf(vDelta.y) <= 2.0f * vDims.y && fabsf(vDelta.z) <= 2.0f * vDims.z)
-				return true;
-		}
-		return false;
-	}
-
-	// Retail 0x1004c180 and 0x1004c210: the rotation index moves by one at each call; the search takes the
-	// first point after it that no player blocks, and the last point tried if all are blocked.
-	ArenaStartPoint* PickRotatingPoint(std::vector<ArenaStartPoint*>& lstPoints, uint32& nIndex, CPlayerObj* pPlayer)
-	{
-		const uint32 nNum = (uint32)lstPoints.size();
-		const uint32 nOld = nIndex;
-		nIndex = nOld + 1;
-		if (!nNum)
-			return LTNULL;
-		nIndex %= nNum;
-		uint32 nTry = nOld;
-		for (uint32 k = 0; k < nNum; k++)
-		{
-			nTry = (nTry + 1) % nNum;
-			LTVector vPos;
-			g_pLTServer->GetObjectPos(lstPoints[nTry]->m_hObject, &vPos);
-			if (!IsPositionBlocked(vPos, pPlayer))
-				break;
-		}
-		return lstPoints[nTry];
-	}
 }
 
 CDiscArenaRules::CDiscArenaRules()
@@ -191,7 +138,7 @@ void CDiscArenaRules::OnLevelStart()
 	m_fLastPingCheck = 0.0f;
 	m_bGameRunning = false;
 	m_fNextEventTime = Now() + m_fPreGameDelay;
-	m_fNextCountdownTick = NextTick(m_fNextEventTime, 1.0f, m_fNextCountdownTick);
+	m_fNextCountdownTick = NextCountdownTick(m_fNextEventTime, 1.0f, m_fNextCountdownTick);
 	for (int i = 0; i <= kSpectatorTeam; i++)
 	{
 		m_aTeams[i].nWins = 0;
@@ -470,14 +417,14 @@ CDiscArenaRules::ArenaInfo* CDiscArenaRules::AllocArena(int nTeamA, int nTeamB)
 
 ArenaStartPoint* CDiscArenaRules::GetSpectatorStartPoint(ArenaInfo& arena, CPlayerObj* pPlayer)
 {
-	return PickRotatingPoint(arena.lstSpectatorPoints, arena.nSpectatorIndex, pPlayer);
+	return PickRotatingStartPoint(arena.lstSpectatorPoints, arena.nSpectatorIndex, pPlayer);
 }
 
 ArenaStartPoint* CDiscArenaRules::GetTeamStartPoint(ArenaInfo& arena, int nSide, CPlayerObj* pPlayer)
 {
 	if (nSide < 0 || nSide > 1)
 		return LTNULL;
-	return PickRotatingPoint(arena.lstTeamPoints[nSide], arena.nTeamIndex, pPlayer);
+	return PickRotatingStartPoint(arena.lstTeamPoints[nSide], arena.nTeamIndex, pPlayer);
 }
 
 // Retail 0x1004c2c0: the command runs with the Arena world object as its sender.
@@ -654,7 +601,7 @@ void CDiscArenaRules::StartPoint(Match& match, float fDelay)
 {
 	match.eState = Match::kCountdown;
 	match.fPointStart = Now() + fDelay;
-	match.fLastTick = NextTick(match.fPointStart, 1.0f, 0.0f);
+	match.fLastTick = NextCountdownTick(match.fPointStart, 1.0f, 0.0f);
 	match.nDeaths[0] = match.nDeaths[1] = 0;
 	for (int nSide = 0; nSide < 2; nSide++)
 	{
@@ -727,7 +674,7 @@ void CDiscArenaRules::UpdateMatch(Match& match)
 					SendToTeam(cRead, match.nTeam[0], true);
 					SendToTeam(cRead, match.nTeam[1], true);
 				}
-				match.fLastTick = NextTick(match.fPointStart, 1.0f, match.fLastTick);
+				match.fLastTick = NextCountdownTick(match.fPointStart, 1.0f, match.fLastTick);
 			}
 			break;
 
@@ -1124,7 +1071,7 @@ void CDiscArenaRules::EndGame()
 	else
 	{
 		m_fNextEventTime = Now() + m_fPreGameDelay + kNextGameExtraDelay;
-		m_fNextCountdownTick = NextTick(m_fNextEventTime, 1.0f, m_fNextCountdownTick) + kNextGameExtraDelay;
+		m_fNextCountdownTick = NextCountdownTick(m_fNextEventTime, 1.0f, m_fNextCountdownTick) + kNextGameExtraDelay;
 	}
 	if (m_eGameType == eGameTypeDiscArena)
 		QueueClear();
@@ -1219,7 +1166,7 @@ void CDiscArenaRules::UpdateCountdown(bool bTournament)
 		const uint16 nSeconds = (uint16)(m_fNextEventTime - Now() + 0.1f);
 		if (nSeconds > 0)
 			SendCountdown(nSeconds);
-		m_fNextCountdownTick = NextTick(m_fNextEventTime, 1.0f, m_fNextCountdownTick);
+		m_fNextCountdownTick = NextCountdownTick(m_fNextEventTime, 1.0f, m_fNextCountdownTick);
 	}
 }
 

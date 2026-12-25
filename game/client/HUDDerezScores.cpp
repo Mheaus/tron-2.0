@@ -210,11 +210,6 @@ void CHUDDerezScores::UpdateLayout()
 	}
 	m_bDerezInited = true;
 	BuildColumns(CurrentMode());
-
-	static bool s_bLogged = false;
-	if (!s_bLogged)
-		g_pLTClient->CPrint("DerezScores: the port does not count the rounds that each program won. The Rounds Won column shows 0.");
-	s_bLogged = true;
 }
 
 void CHUDDerezScores::BuildColumns(Mode eMode)
@@ -385,7 +380,7 @@ void CHUDDerezScores::Update()
 		m_Rows[i].SetString(1, pCI->sName.c_str());
 		snprintf(szText, sizeof(szText), "%d", (int)pCI->nPing);
 		m_Rows[i].SetString(2, szText);
-		m_Rows[i].SetString(3, "0");
+		m_Rows[i].SetString(3, Number(CTronClientTeams::Instance().GetPlayerRoundsWon(pCI->nID)).c_str());
 		m_Rows[i].Show(LTTRUE);
 	}
 

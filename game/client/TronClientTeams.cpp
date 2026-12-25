@@ -2,7 +2,7 @@
 //
 // MODULE  : TronClientTeams.cpp
 //
-// PURPOSE : Client team records of message 122, and the Team Derez team table
+// PURPOSE : Client team records of message 122, and the Derez and Team Derez messages
 //
 // ----------------------------------------------------------------------- //
 
@@ -14,23 +14,36 @@
 #include "ClientInfoMgr.h"
 #include "ClientUtilities.h"
 #include "HUDMgr.h"
+#include "ClientSoundMgr.h"
+#include "MultiplayerMovement.h"
+#include "PlayerMgr.h"
+#include "SubroutineMgr.h"
 
 namespace
 {
 	enum
 	{
+		kSubSettings = 0x32,
 		kSubRoundEnd = 0x33,
+		kSubCountdown = 0x34,
 		kSubGameStart = 0x35,
+		kSubTimeWarning = 0x36,
+		kSubFrozen = 0x38,
 		kSubTeamTable = 0x50,
 		kSubTeamChange = 0x51,
+		kSubPingTooHigh = 0x53,
+		kSubMapChange = 0x65,
 	};
 
 	// Retail 0x100f1410: CRES 3350 + team id for the ids below 8, else 3358.
 	enum
 	{
+		kStrPingTooHigh = 335,
+		kStrNextLevel = 571,
 		kStrFirstTeamName = 3350,
 		kStrOtherTeam = 3358,
 		kStrNoWinner = 3380,
+		kStrGameCountdown = 3462,
 		kStrGameWinner = 3484,
 		kStrGameTie = 3485,
 	};
@@ -44,8 +57,10 @@ CTronClientTeams& CTronClientTeams::Instance()
 
 CTronClientTeams::CTronClientTeams()
 {
+	m_bBoardHeld = false;
+	m_nRoundsPlayed = 0;
+	memset(m_aRoundsWon, 0, sizeof(m_aRoundsWon));
 	Clear();
-	ResetRoundWins();
 }
 
 void CTronClientTeams::Clear()
@@ -109,18 +124,57 @@ std::string CTronClientTeams::GetTeamName(int nTeam) const
 	return szName;
 }
 
-// Retail Derez handler 0x10010280, the subs of the team game: 0x50 (0x100106d0), 0x51 (0x10010ff0) and 0x35
-// (0x10010920). The other subs are not ported.
+// Retail Derez handler 0x10010280.
 void CTronClientTeams::OnDerezMessage(ILTMessage_Read* pMsg)
 {
 	const uint8 nSub = pMsg->Readuint8();
 	switch (nSub)
 	{
+		case kSubSettings:
+			OnSettings(pMsg);
+			break;
+
+		case kSubCountdown:
+			OnCountdown(pMsg);
+			break;
+
+		// Retail reads this message and does nothing (0x100c1510).
+		case kSubTimeWarning:
+			break;
+
+		// Retail 0x10011250.
+		case kSubFrozen:
+			g_pPlayerMgr->SetFrozen(pMsg->Readbool());
+			break;
+
+		// Retail 0x10011290.
+		case kSubPingTooHigh:
+		{
+			char szText[256] = "";
+			const int nPing = pMsg->Readuint16();
+			const int nMaxPing = pMsg->Readuint16();
+			FormatString(kStrPingTooHigh, szText, sizeof(szText), nPing, nMaxPing);
+			ShowLine(szText);
+		}
+		break;
+
+		// Retail 0x10011270.
+		case kSubMapChange:
+		{
+			char szText[256] = "";
+			LoadString(kStrNextLevel, szText, sizeof(szText));
+			ShowLine(szText);
+		}
+		break;
+
 		case kSubTeamTable:
 		{
 			Clear();
 			m_nNumTeams = pMsg->Readuint8();
 			m_nMaxTeamSize = pMsg->Readuint8();
+			m_nRevision++;
+			if (g_pGameClientShell->GetGameType() != eGameTypeTeamDeathmatch)
+				break;
 			m_nTeamA = pMsg->Readuint8();
 			m_nTeamB = pMsg->Readuint8();
 			pMsg->Readuint8();
@@ -129,7 +183,6 @@ void CTronClientTeams::OnDerezMessage(ILTMessage_Read* pMsg)
 			m_sNameA = szName;
 			pMsg->ReadString(szName, sizeof(szName));
 			m_sNameB = szName;
-			m_nRevision++;
 		}
 		break;
 
@@ -159,22 +212,12 @@ void CTronClientTeams::OnDerezMessage(ILTMessage_Read* pMsg)
 			OnRoundEnd(pMsg);
 			break;
 
-		// Retail 0x10010980: in game type 8 a client on team 16 opens the team screen (index 41).
 		case kSubGameStart:
-		{
-			pMsg->Readfloat();
-			uint32 nLocalId = 0;
-			g_pLTClient->GetLocalClientID(&nLocalId);
-			if (g_pGameClientShell->GetGameType() == eGameTypeTeamDeathmatch && GetTeamOfClient(nLocalId) == TronTeamRecord::kSpectatorTeam)
-			{
-				g_pLTClient->CPrint("ClientTeams: client %u has no team. The team screen opens.", nLocalId);
-				g_pInterfaceMgr->SwitchToScreen(SCREEN_ID_TDM_TEAM_SELECT);
-			}
-		}
-		break;
+			OnGameStart(pMsg);
+			break;
 
 		default:
-			g_pLTClient->CPrint("ClientTeams: Derez message 200 sub 0x%x is not ported.", nSub);
+			g_pLTClient->CPrint("ClientTeams: Derez message 200 has the unknown sub 0x%x.", nSub);
 			break;
 	}
 }
@@ -189,8 +232,89 @@ const std::string& CTronClientTeams::GetHostTeamName(int nTeam) const
 	return s_sEmpty;
 }
 
-// Retail 0x10010ae0, 0x10010cd0 and 0x10010ed0 (game type 8). The entries come the best first. The teams with the
-// score of the first entry share the round: each of them gets one round win.
+void CTronClientTeams::ShowLine(const char* szText) const
+{
+	g_pLTClient->CPrint("ClientTeams: %s", szText);
+	if (g_pChatMsgs)
+		g_pChatMsgs->AddMessage(szText);
+}
+
+// Retail 0x10010430: the air control, the derez limit and the time left. The Derez games also have their own fall
+// heights (450 and 750).
+void CTronClientTeams::OnSettings(ILTMessage_Read* pMsg)
+{
+	const uint8 nAirControl = pMsg->Readuint8();
+	pMsg->Readuint8();
+	pMsg->Readfloat();
+	MultiplayerMovement::SetAirControl(nAirControl);
+	MultiplayerMovement::SetDerezFallHeights();
+}
+
+// Retail 0x10010a40.
+void CTronClientTeams::OnCountdown(ILTMessage_Read* pMsg)
+{
+	const int nSeconds = pMsg->Readuint16();
+	if (nSeconds == 0)
+		return;
+	char szText[256] = "";
+	FormatString(kStrGameCountdown, szText, sizeof(szText), nSeconds);
+	ShowLine(szText);
+	if (nSeconds <= 5)
+		g_pClientSoundMgr->PlayInterfaceSound("snd\\event\\mp_countdown.WAV");
+}
+
+// Retail 0x10010920: the score board goes away. In game type 8 a client on team 16 opens the team screen (index 41).
+void CTronClientTeams::OnGameStart(ILTMessage_Read* pMsg)
+{
+	pMsg->Readfloat();
+	HoldBoard(false);
+	uint32 nLocalId = 0;
+	g_pLTClient->GetLocalClientID(&nLocalId);
+	if (g_pGameClientShell->GetGameType() == eGameTypeTeamDeathmatch && GetTeamOfClient(nLocalId) == TronTeamRecord::kSpectatorTeam)
+	{
+		g_pLTClient->CPrint("ClientTeams: client %u has no team. The team screen opens.", nLocalId);
+		g_pInterfaceMgr->SwitchToScreen(SCREEN_ID_TDM_TEAM_SELECT);
+	}
+}
+
+void CTronClientTeams::HoldBoard(bool bHold)
+{
+	if (m_bBoardHeld == bHold || !g_pScores)
+		return;
+	m_bBoardHeld = bHold;
+	g_pScores->Show(bHold);
+}
+
+// One more round for the winner of an entry of sub 0x33. Returns its name. In game type 8 the index is a team, in
+// game type 4 it is a place in the member list of team 0 (0x10010e61).
+std::string CTronClientTeams::AddRoundWin(int nIndex)
+{
+	if (g_pGameClientShell->GetGameType() == eGameTypeTeamDeathmatch)
+	{
+		if (nIndex >= 0 && nIndex < TronTeamRecord::kSpectatorTeam)
+			m_aRoundsWon[nIndex]++;
+		return GetTeamName(nIndex);
+	}
+	const std::vector<uint32>& lstMembers = m_aTeams[0].lstMembers;
+	if (nIndex < 0 || nIndex >= (int)lstMembers.size())
+	{
+		g_pLTClient->CPrint("ClientTeams: the round end names player %d of %d.", nIndex, (int)lstMembers.size());
+		return "";
+	}
+	m_mapPlayerRoundsWon[lstMembers[nIndex]]++;
+	const char* szPlayer = g_pInterfaceMgr->GetClientInfoMgr()->GetPlayerName(lstMembers[nIndex]);
+	return szPlayer ? szPlayer : "";
+}
+
+int CTronClientTeams::GetPlayerRoundsWon(uint32 nClientId) const
+{
+	std::map<uint32, int>::const_iterator it = m_mapPlayerRoundsWon.find(nClientId);
+	return it == m_mapPlayerRoundsWon.end() ? 0 : it->second;
+}
+
+// Retail 0x10010ae0, 0x10010cd0 and 0x10010ed0. The entries come the best first. The entries with the score of the
+// first entry share the round: each of them gets one round win. The board stays until the next game starts, the
+// player is frozen and loses the subroutines.
 void CTronClientTeams::OnRoundEnd(ILTMessage_Read* pMsg)
 {
 	m_nRoundsPlayed++;
@@ -199,8 +323,8 @@ void CTronClientTeams::OnRoundEnd(ILTMessage_Read* pMsg)
 	for (int i = 0; i < nEntries; i++)
 	{
 		const int nScore = (int8)pMsg->Readuint8();
-		const int nTeam = (int8)pMsg->Readuint8();
-		lstEntries.push_back(std::make_pair(nScore, nTeam));
+		const int nIndex = (int8)pMsg->Readuint8();
+		lstEntries.push_back(std::make_pair(nScore, nIndex));
 	}
 	char szText[256] = "";
 	if (lstEntries.empty())
@@ -210,26 +334,26 @@ void CTronClientTeams::OnRoundEnd(ILTMessage_Read* pMsg)
 		int nWinners = 1;
 		while (nWinners < (int)lstEntries.size() && lstEntries[nWinners].first == lstEntries[0].first)
 			nWinners++;
+		std::string sName;
+		for (int i = 0; i < nWinners; i++)
+			sName = AddRoundWin(lstEntries[i].second);
 		if (nWinners > 1)
 			FormatString(kStrGameTie, szText, sizeof(szText), nWinners);
 		else
-			FormatString(kStrGameWinner, szText, sizeof(szText), GetTeamName(lstEntries[0].second).c_str());
-		for (int i = 0; i < nWinners; i++)
-		{
-			const int nTeam = lstEntries[i].second;
-			if (nTeam >= 0 && nTeam < TronTeamRecord::kSpectatorTeam)
-				m_aRoundsWon[nTeam]++;
-		}
+			FormatString(kStrGameWinner, szText, sizeof(szText), sName.c_str());
 	}
-	g_pLTClient->CPrint("ClientTeams: %s", szText);
-	if (g_pChatMsgs)
-		g_pChatMsgs->AddMessage(szText);
+	ShowLine(szText);
+	HoldBoard(true);
+	g_pPlayerMgr->SetFrozen(true);
+	if (g_pSubroutineMgr)
+		g_pSubroutineMgr->ResetMultiplayerInventory();
 	m_nRevision++;
 }
 
-void CTronClientTeams::ResetRoundWins()
+void CTronClientTeams::OnExitWorld()
 {
-	for (int i = 0; i < TronTeamRecord::kNumTeams; i++)
-		m_aRoundsWon[i] = 0;
+	HoldBoard(false);
+	memset(m_aRoundsWon, 0, sizeof(m_aRoundsWon));
+	m_mapPlayerRoundsWon.clear();
 	m_nRoundsPlayed = 0;
 }

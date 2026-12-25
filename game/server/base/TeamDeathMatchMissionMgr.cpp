@@ -76,21 +76,6 @@ bool CTeamDeathMatchMissionMgr::Init()
 
 // ----------------------------------------------------------------------- //
 //
-//	ROUTINE:	CTeamDeathMatchMissionMgr::Update
-//
-//	PURPOSE:	Frame update.  Check for end level condition...
-//
-// ----------------------------------------------------------------------- //
-
-// Retail OBJECT.LTO 0x1004e90d..0x1004e9ac serves game types 4 and 8: the round ends when one player of any
-// team has WinLimit derezzes, not on the team total.
-void CTeamDeathMatchMissionMgr::Update()
-{
-	CDeathMatchMissionMgr::Update();
-}
-
-// ----------------------------------------------------------------------- //
-//
 //	ROUTINE:	CTeamDeathMatchMissionMgr::FinishExitLevel
 //
 //	PURPOSE:	Finish the exitlevel we started....
@@ -122,11 +107,9 @@ bool CTeamDeathMatchMissionMgr::StartGame(ILTMessage_Read& msg )
 	sms.m_bUseSkills = false;
 	sms.m_bFriendlyFire = sgo.GetTeamDeathmatch().m_bFriendlyFire;
 	sms.m_nRunSpeed = sgo.GetTeamDeathmatch().m_nRunSpeed;
-	sms.m_nScoreLimit = sgo.GetTeamDeathmatch().m_nScoreLimit;
-	sms.m_nTimeLimit = sgo.GetTeamDeathmatch().m_nTimeLimit;
-	sms.m_nRounds = sgo.GetTeamDeathmatch().m_nRounds;
 	sms.m_nFragScore = sgo.GetTeamDeathmatch().m_nFragScore;
-	sms.m_nTagScore = sgo.GetTeamDeathmatch().m_nTagScore;;
+	sms.m_nTagScore = sgo.GetTeamDeathmatch().m_nTagScore;
+	DisableMissionLimits(sms);
 
 	SetServerSettings(sms);
 
@@ -186,11 +169,9 @@ bool CTeamDeathMatchMissionMgr::HandleMultiplayerOptions( HCLIENT hSender, ILTMe
 	sms.m_bUseSkills = false;
 	sms.m_bFriendlyFire = sgo.GetTeamDeathmatch().m_bFriendlyFire;
 	sms.m_nRunSpeed = sgo.GetTeamDeathmatch().m_nRunSpeed;
-	sms.m_nScoreLimit = sgo.GetTeamDeathmatch().m_nScoreLimit;
-	sms.m_nTimeLimit = sgo.GetTeamDeathmatch().m_nTimeLimit;
-	sms.m_nRounds = sgo.GetTeamDeathmatch().m_nRounds;
 	sms.m_nFragScore = sgo.GetTeamDeathmatch().m_nFragScore;
-	sms.m_nTagScore = sgo.GetTeamDeathmatch().m_nTagScore;;
+	sms.m_nTagScore = sgo.GetTeamDeathmatch().m_nTagScore;
+	DisableMissionLimits(sms);
 
 	SetServerSettings(sms);
 
