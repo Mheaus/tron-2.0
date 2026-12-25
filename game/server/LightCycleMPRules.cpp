@@ -56,6 +56,12 @@ namespace
 		return hClient ? g_pLTServer->GetClientID(hClient) : (uint32)-1;
 	}
 
+	// Retail 0x10056250 and 0x1005652b: the riders go through a player who only watches.
+	void SetSolid(CPlayerObj* pPlayer, bool bSolid)
+	{
+		g_pCommonLT->SetObjectFlags(pPlayer->m_hObject, OFT_Flags, bSolid ? FLAG_SOLID : 0, FLAG_SOLID);
+	}
+
 	void StartMessage(CAutoMessage& cMsg, uint8 nSub)
 	{
 		cMsg.Writeuint8(MID_DISC_ARENA);
@@ -257,6 +263,8 @@ void CLightCycleMPRules::MakeSpectator(CPlayerObj* pPlayer)
 	info.bWaiting = false;
 	info.bSpectator = true;
 	EndCycle(pPlayer);
+	SetSolid(pPlayer, false);
+	pPlayer->SetSpectatorFlag(true);
 	g_pLTServer->CPrint("LightCycleMP: client %u watches (no team).", info.nClientId);
 	SendSpectator(pPlayer, true);
 }
@@ -272,7 +280,17 @@ void CLightCycleMPRules::MakeWaiting(CPlayerObj* pPlayer)
 		g_pLTServer->CPrint("LightCycleMP: client %u waits for the next race.", info.nClientId);
 	}
 	EndCycle(pPlayer);
+	SetSolid(pPlayer, false);
+	pPlayer->SetSpectatorFlag(false);
 	SendSpectator(pPlayer, true);
+}
+
+// The load message makes the player solid again (CPlayerObj::SetClientLoaded).
+void CLightCycleMPRules::OnClientLoaded(CPlayerObj* pPlayer)
+{
+	const ClientInfo* pInfo = FindClient(GetClientIdOf(pPlayer));
+	if (pInfo && (pInfo->bSpectator || pInfo->bWaiting))
+		SetSolid(pPlayer, false);
 }
 
 // Retail 0x100564c0: the player takes a free racer slot. With bRespawn, the player respawns at a start point of
@@ -299,6 +317,8 @@ bool CLightCycleMPRules::AddRacer(CPlayerObj* pPlayer, bool bRespawn)
 	ClientInfo& info = GetClient(racer.nClientId);
 	info.bWaiting = false;
 	info.bSpectator = false;
+	SetSolid(pPlayer, true);
+	pPlayer->SetSpectatorFlag(false);
 	g_pLTServer->CPrint("LightCycleMP: client %u races in slot %d (%d racers).", racer.nClientId, nSlot, (int)m_nNumRacers);
 
 	if (bRespawn)

@@ -56,6 +56,7 @@ class CLightCycleMPRules
 		void	OnClientExit(HCLIENT hClient);
 		// The client left the server. A world change keeps the team of the client.
 		void	OnClientRemoved(HCLIENT hClient);
+		void	OnClientLoaded(CPlayerObj* pPlayer);
 		bool	OnMessage(HCLIENT hSender, ILTMessage_Read* pMsg);
 		void	SetCycleColor(HCLIENT hClient, const char* szColor);
 

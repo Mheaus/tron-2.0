@@ -167,6 +167,8 @@ void CTronGameServerShell::OnMessage(HCLIENT hSender, ILTMessage_Read *pMsg)
 			CGameServerShell::OnMessage(hSender, pMsg);
 			if (m_pDerezRules)
 				m_pDerezRules->OnClientLoaded(pPlayer, bFirstLoad);
+			if (m_pLightCycleMPRules)
+				m_pLightCycleMPRules->OnClientLoaded(pPlayer);
 			break;
 		}
 		case MID_PLAYER_MULTIPLAYER_INIT:

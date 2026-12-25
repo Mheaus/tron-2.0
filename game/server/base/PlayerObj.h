@@ -95,6 +95,8 @@ class CPlayerObj : public CCharacter
 		void ResetAfterDeath();
 		void ResetMultiplayerSkills();
         void SetSpectatorMode(LTBOOL bOn);
+		// Retail +0x30ec: a spectator does not die outside the world box.
+		void SetSpectatorFlag(bool bOn) { m_bSpectatorMode = bOn; }
         void SetInvisibleMode(LTBOOL bOn);
 		void ToggleGodMode();
 		bool IsGodMode() const { return !!m_bGodMode; }
