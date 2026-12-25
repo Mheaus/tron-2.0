@@ -74,7 +74,7 @@ bool CTestBot::CloseAttackerNear(const LTVector& vPos, float fWeaponRange) const
 	if (HasDisc() || fWeaponRange <= 0.0f || fWeaponRange > kShortWeapon || (float)g_pPlayerStats->GetEnergy() <= m_fEnergyReserve) return false;
 	for (const ThreatInfo& e : m_Fight.aEnemies)
 	{
-		if ((e.nClass == kWeaponMelee || e.bCanShoot) && e.fHealth > 0.0f && !e.bStuckBlock && e.vPos.Dist(vPos) < kCloseAttacker) return true;
+		if ((e.nClass == kWeaponMelee || e.bCanShoot || e.bTargetsPlayer) && e.fHealth > 0.0f && !e.bStuckBlock && e.vPos.Dist(vPos) < kCloseAttacker) return true;
 	}
 	return false;
 }
