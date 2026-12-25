@@ -50,7 +50,7 @@ public:
     virtual void        UpdateArmor(uint32 nArmor) = 0;
     virtual void        UpdateMaxHealth(uint32 nHealth) = 0;
     virtual void        UpdateMaxArmor(uint32 nArmor) = 0;
-	virtual void        UpdateEnergy(uint32 nEnergy) = 0;
+	virtual void        UpdateEnergy(float fEnergy) = 0;
 	virtual void        UpdateMaxEnergy(uint32 nEnergy) = 0;
 	virtual void		UpdateProgress(uint32 nProgress) = 0;
 	virtual	void		UpdateMaxProgress(uint32 nMaxProgress) = 0;

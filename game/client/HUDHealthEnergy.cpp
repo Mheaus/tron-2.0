@@ -41,7 +41,8 @@ CHUDHealthEnergy::CHUDHealthEnergy()
 {
 	m_UpdateFlags = kHUDHealth | kHUDEnergy;
 	m_fScale = 0.0f;
-	m_iHealth = m_iHealthMax = m_iEnergy = m_iEnergyMax = 0;
+	m_iHealth = m_iHealthMax = m_iEnergyMax = 0;
+	m_fEnergy = 0.0f;
 	m_iHealthWidth = m_iEnergyWidth = 0;
 	m_hHUDTex = LTNULL;
 	m_hPlasmaTex = LTNULL;
@@ -139,7 +140,7 @@ void CHUDHealthEnergy::RenderEnergyCost()
 	if (!pTargetMgr || !pTargetMgr->IsEnergyRequired() || !pTargetMgr->GetEnergyRequired() || !m_iEnergyMax)
 		return;
 
-	float fLeft = ((float)m_iEnergy - (float)pTargetMgr->GetEnergyRequired()) / (float)m_iEnergyMax * m_iEnergyWidth;
+	float fLeft = (m_fEnergy - (float)pTargetMgr->GetEnergyRequired()) / (float)m_iEnergyMax * m_iEnergyWidth;
 	if (fLeft < 1.0f)
 		return;
 
@@ -189,12 +190,12 @@ void CHUDHealthEnergy::Update()
 	}
 
 	m_iHealth = g_pPlayerStats->GetHealth();
-	m_iEnergy = g_pTronPlayerStats->GetEnergy();
+	m_fEnergy = g_pTronPlayerStats->GetExactEnergy();
 	m_iHealthMax = g_pPlayerStats->GetMaxHealth();
 	m_iEnergyMax = g_pTronPlayerStats->GetMaxEnergy();
 
 	float fHealth = m_iHealthMax ? std::min(1.0f, (float)m_iHealth / (float)m_iHealthMax) : 0.0f;
-	float fEnergy = m_iEnergyMax ? std::min(1.0f, (float)m_iEnergy / (float)m_iEnergyMax) : 0.0f;
+	float fEnergy = m_iEnergyMax ? std::min(1.0f, m_fEnergy / (float)m_iEnergyMax) : 0.0f;
 
 	// The health bar shrinks to its left edge, the energy bar to its right edge.
 	m_HealthBar.verts[1].x = m_HealthBar.verts[2].x = m_HealthBar.verts[0].x + m_iHealthWidth * fHealth;
@@ -220,7 +221,7 @@ void CHUDHealthEnergy::Update()
 	}
 	if (m_pEnergyStr)
 	{
-		snprintf(buf, sizeof(buf), "%u", m_iEnergy);
+		snprintf(buf, sizeof(buf), "%u", (uint32)m_fEnergy);
 		m_pEnergyStr->SetText(buf);
 		PlaceText(m_pEnergyStr, m_EnergyTextOffset, false);
 	}

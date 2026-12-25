@@ -179,9 +179,10 @@ public:
 		{return g_pSkillsButeMgr->GetSearch((eSkillLevel)m_nSkills[SKL_STEALTH]);}
 
 	// ABM Tron stuff
-	uint32 GetEnergy();//			{ return m_nEnergy;}	// Energy levels
+	uint32 GetEnergy();
+	float GetExactEnergy() const	{ return m_fEnergy;}
 	uint32 GetMaxEnergy()		{ return m_nMaxEnergy;}
-	void UpdateEnergy(uint32 nEnergy);
+	void UpdateEnergy(float fEnergy);
 	void UpdateMaxEnergy(uint32 nEnergy);
 	
 	void	ClearPermissions();
@@ -270,7 +271,7 @@ protected:
 	// ABM new stuff
 	uint16			m_nVersion;			// Jet's version number (major, minor, sub)
 
-	uint32			m_nEnergy;			// energy for shields, ammo, subroutines
+	float			m_fEnergy;			// energy for shields, ammo, subroutines
 	uint32			m_nMaxEnergy;
 
 	uint8			m_nPermissions;		// 8-bits of which permissions the player has

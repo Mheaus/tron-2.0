@@ -41,7 +41,7 @@ private:
 	// Local copies only maintained to see if something has changed
 	uint32		m_iHealth;
 	uint32		m_iHealthMax;
-	uint32		m_iEnergy;
+	float		m_fEnergy;
 	uint32		m_iEnergyMax;
 
 	uint32		m_iHealthWidth;		// width of the bar at full health
