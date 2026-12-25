@@ -7137,6 +7137,12 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 	if (m_Fight.nFloorRetreat == 2 && !m_Fight.bRetreat) m_Fight.nFloorRetreat = 0;
 	bool bNeedHealth = !m_Fight.bNoRetreat && (fHealth < fRetreat || m_Fight.nFloorRetreat != 0);
 	if (bNeedHealth && !m_Fight.bRetreat && fHealth > fMinHealth && ShieldShotBeforeRetreat(cmd.sId, pBestThreat, pWeapon ? pWeapon->GetWeaponId() : -1)) bNeedHealth = false;
+	if (bNeedHealth && !m_Fight.bRetreat && !HasDisc() && MeleeAttackerNear(vPos, fWeaponRange))
+	{
+		if (!m_Fight.mapLogged["melee stand"]) Log(cmd.sId, "info", Format("health %u of %u, but a melee attacker is near: no retreat and no cover, the weapon answers", nHealth, nMax));
+		m_Fight.mapLogged["melee stand"] = true;
+		bNeedHealth = false;
+	}
 	int nItem = -1;
 	for (size_t i = 0; i < m_Fight.aHealth.size(); ++i)
 	{
