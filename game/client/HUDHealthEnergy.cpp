@@ -174,7 +174,7 @@ void CHUDHealthEnergy::PlaceText(CUIPolyString *pStr, LTIntPt offset, bool bRigh
 	float fBottom = 480.0f * g_pInterfaceResMgr->GetYRatio();
 	float x = fCentreX + offset.x - (bRightJustify ? pStr->GetWidth() : 0.0f);
 	float y = fBottom + offset.y - pStr->GetHeight() / 2.0f;
-	pStr->SetPosition(x, y);
+	pStr->SetPosition((float)(int)x, (float)(int)y);
 }
 
 void CHUDHealthEnergy::UpdateLayout()
@@ -197,7 +197,7 @@ void CHUDHealthEnergy::UpdateLayout()
 	rTex = pLayout->GetHUDRect(nLayout, "EnergyBGTex");
 	off = pLayout->GetHUDPoint(nLayout, "EnergyBGOffset");
 	float fWidth = (float)(rTex.right - rTex.left);
-	SetBar(m_EnergyBG, rTex, fCentreX - off.x - fWidth, fBottom + off.y,
+	SetBar(m_EnergyBG, rTex, fCentreX + off.x - fWidth, fBottom + off.y,
 		fWidth, (float)(rTex.bottom - rTex.top));
 
 	rTex = pLayout->GetHUDRect(nLayout, "HealthTex");
