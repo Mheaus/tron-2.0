@@ -30,7 +30,6 @@
 
 namespace
 {
-	const uint32 argbTransWhite		= 0x80FFFFFF;
 	const uint32 argbBar			= 0xC0FFFFFF;
 }
 
@@ -63,10 +62,10 @@ LTBOOL CHUDHealthEnergy::Init()
 		g_pLTClient->CPrint("ERROR CHUDHealthEnergy: cannot load interface\\hud\\hud.dtx");
 	}
 
-	g_pDrawPrim->SetRGBA(&m_HealthBG, argbTransWhite);
-	g_pDrawPrim->SetRGBA(&m_EnergyBG, argbTransWhite);
+	g_pDrawPrim->SetRGBA(&m_HealthBG, argbWhite);
+	g_pDrawPrim->SetRGBA(&m_EnergyBG, argbWhite);
 	g_pDrawPrim->SetRGBA(&m_HealthBar, argbBar);
-	g_pDrawPrim->SetRGBA(&m_EnergyBar, argbBar);
+	g_pDrawPrim->SetRGBA(&m_EnergyBar, argbWhite);
 	g_pDrawPrim->SetRGBA(&m_EnergyTransfer, argbBar);
 
 	UpdateLayout();
