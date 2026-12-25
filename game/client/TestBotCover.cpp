@@ -43,6 +43,41 @@ namespace
 	}
 }
 
+bool CTestBot::FinderBurstNow() const
+{
+	for (const Finder& fi : m_Fight.aFinders)
+	{
+		if (fi.fHealth > 0.0f && FinderBursts(fi.sName)) return true;
+	}
+	return false;
+}
+
+// The nearest cover node where no Finder hit the player, or -1.
+int CTestBot::NearestCover(const LTVector& vPos) const
+{
+	const float kSameNode = 1.0f;
+	int nBest = -1;
+	for (size_t i = 0; i < m_Fight.aCover.size(); ++i)
+	{
+		bool bBad = false;
+		for (const LTVector& vBad : m_Fight.aCoverBad) bBad = bBad || vBad.Dist(m_Fight.aCover[i]) < kSameNode;
+		if (!bBad && (nBest < 0 || m_Fight.aCover[i].Dist(vPos) < m_Fight.aCover[nBest].Dist(vPos))) nBest = (int)i;
+	}
+	return nBest;
+}
+
+// An enemy with a melee weapon follows the player as fast as the player walks: a walk away from it only turns the back.
+bool CTestBot::MeleeAttackerNear(const LTVector& vPos, float fWeaponRange) const
+{
+	const float kMeleeNear = 250.0f;
+	if (fWeaponRange <= 0.0f || g_pPlayerStats->GetEnergy() <= 0) return false;
+	for (const ThreatInfo& e : m_Fight.aEnemies)
+	{
+		if (e.nClass == kWeaponMelee && e.fHealth > 0.0f && e.vPos.Dist(vPos) < kMeleeNear) return true;
+	}
+	return false;
+}
+
 void CTestBot::NoteFinderWallMiss(const LTVector& vImpact)
 {
 	if (m_Fight.sFinderShot.empty() || Now() - m_Fight.fLastShot > kWallShotRecent) return;

@@ -116,6 +116,8 @@ namespace
 	const float kMapCheckEvery		= 0.25f;	// game seconds between two checks of the grid path ahead against the map
 	const float kMapCheckAhead		= 384.0f;
 	const int kMaxMapReplans		= 2;		// the replans for one goal because the map senses a closed passage ahead
+	const float kCoverAgain			= 3.0f;		// the time between two stays at a cover node
+	const float kCoverSettle		= 0.3f;		// a hit this soon after the arrival can be older than the cover
 	const float kCoverReach			= 500.0f;	// the fight takes cover only at a node this near
 	const float kMaxThrowWait		= 2.5f;		// the longest wait for the disc of an IC to fly before the next throw
 	const float kMaxClipHold		= 5.0f;		// the longest wait for a target IC to throw its disc: with it in the clip, it blocks
@@ -6081,6 +6083,7 @@ void CTestBot::ReadThreats()
 	if (pCover && pCover->bDone)
 	{
 		m_Fight.nCoverRequest = 0;
+		m_Fight.bCoverHidesFinders = m_Fight.bCoverAskedFinders;
 		m_Fight.aCover.clear();
 		const char* sz = pCover->sText.c_str();
 		char szName[128];
@@ -6092,9 +6095,10 @@ void CTestBot::ReadThreats()
 			sz += nUsed;
 		}
 	}
-	if (!m_Fight.nCoverRequest && Now() - m_Fight.fCoverTime >= 2.0f)
+	if (!m_Fight.nCoverRequest && (Now() - m_Fight.fCoverTime >= 2.0f || (m_Fight.bWantFinderCover && !m_Fight.bCoverAskedFinders)))
 	{
-		m_Fight.nCoverRequest = SendRequest(HasDisc() ? "cover 1200" : "cover 1200 finders");
+		m_Fight.bCoverAskedFinders = m_Fight.bWantFinderCover;
+		m_Fight.nCoverRequest = SendRequest(m_Fight.bCoverAskedFinders ? "cover 1200 finders" : "cover 1200");
 		m_Fight.fCoverTime = Now();
 	}
 	// The velocity of each character, from its positions on the client.
@@ -7273,19 +7277,25 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 	bool bNoLineBack = (nShooters > 0 || bFinderSees) && !hBest && !bFinderTarget && fNow - m_Fight.fLastTarget > (nShooters > 0 ? kNoLineCover : kNoLineFinderCover);
 	// Only the disc destroys a Finder: without it, a Finder that hits sends the player to cover, also while an IC is the target.
 	bool bFinderHits = !HasDisc() && fNow - m_Fight.fLastFinderHit < kNoLineFinderCover;
+	m_Fight.bWantFinderCover = !HasDisc() || bFinderSees;
+	const bool bCoverKnown = m_Fight.bCoverHidesFinders || !m_Fight.bWantFinderCover;
+	const int nCover = bCoverKnown ? NearestCover(vPos) : -1;
+	const bool bCoverNear = nCover >= 0 && m_Fight.aCover[nCover].Dist(vPos) < kCoverReach;
+	if (!bChase && bNoLineBack && nShooters == 0 && bCoverKnown && !bCoverNear && !m_Fight.bNoCover && fNow >= m_Fight.fCoverUntil && fNow - m_Fight.fLastFinderHit < kNoLineFinderCover && FinderBurstNow())
+	{
+		sResult = Format("no target: a Finder hits with no line of fire back, and no cover node within %.0f hides the player: the walk goes on (%s)", kCoverReach, sCounts.c_str());
+		return kOk;
+	}
+	const bool bMeleeStand = !HasDisc() && MeleeAttackerNear(vPos, fWeaponRange);
 	if (!m_Fight.bNoCover && fNow >= m_Fight.fCoverUntil && fNow - m_Fight.fCoverUntil > 3.0f && HogWithdraw(cmd.sId, vPos, vPos.y - vDims.y)) StartMove(cmd.move, m_Fight.vCover, 32.0f, Mover::kVolumes, false, true);
 	HogWithdrawEnds(cmd.sId, hBest != LTNULL);
-	if (!m_Fight.bNoCover && fNow >= m_Fight.fCoverUntil && (fHealth < fRetreat || bNoLineBack || bFinderHits || HogWantsCover(cmd.sId)) && (nShooters > 0 || bFinderSees || bFinderHits) && !m_Fight.aCover.empty())
+	if (!m_Fight.bNoCover && fNow >= m_Fight.fCoverUntil && (fHealth < fRetreat || bNoLineBack || bFinderHits || HogWantsCover(cmd.sId)) && (nShooters > 0 || bFinderSees || bFinderHits) && bCoverNear && !bMeleeStand)
 	{
-		size_t nCover = 0;
-		for (size_t i = 1; i < m_Fight.aCover.size(); ++i)
-		{
-			if (m_Fight.aCover[i].Dist(vPos) < m_Fight.aCover[nCover].Dist(vPos)) nCover = i;
-		}
-		if (m_Fight.aCover[nCover].Dist(vPos) < kCoverReach && fNow - m_Fight.fCoverUntil > 3.0f)
+		if (fNow - m_Fight.fCoverUntil >= kCoverAgain)
 		{
 			m_Fight.vCover = m_Fight.aCover[nCover];
 			m_Fight.fCoverUntil = fNow + 5.0f;
+			m_Fight.fCoverAt = -1.0f;
 			m_Fight.nRetreats++;
 			Log(cmd.sId, "info", Format("health %u of %u%s: take cover at (%.0f %.0f %.0f)", nHealth, nMax, fHealth < fRetreat ? "" : bFinderHits ? ", a Finder hits and the player has no disc" : ", no line of fire back", m_Fight.vCover.x, m_Fight.vCover.y, m_Fight.vCover.z));
 			StartMove(cmd.move, m_Fight.vCover, 24.0f, Mover::kVolumes, false, true);
@@ -7303,7 +7313,19 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 			Hold(COMMAND_ID_DEFEND);
 		}
 		if (eMove == Mover::kFailed) m_Fight.fCoverUntil = fNow;
-		if (eMove == Mover::kArrived) Hold(COMMAND_ID_DUCK);
+		if (eMove == Mover::kArrived)
+		{
+			Hold(COMMAND_ID_DUCK);
+			if (m_Fight.fCoverAt < 0.0f) m_Fight.fCoverAt = fNow;
+			if (!m_Fight.bPeek && !HogWithdrawHolds() && m_Fight.fLastFinderHit > m_Fight.fCoverAt + kCoverSettle)
+			{
+				Log(cmd.sId, "info", Format("a Finder hits the player at the cover node (%.0f %.0f %.0f): leave it", m_Fight.vCover.x, m_Fight.vCover.y, m_Fight.vCover.z));
+				m_Fight.aCoverBad.push_back(m_Fight.vCover);
+				m_Fight.fCoverUntil = fNow - kCoverAgain;
+				cmd.move.eState = Mover::kIdle;
+				return kRunning;
+			}
+		}
 		if (bDiscReady && !bBlock && (bDiscThreat || m_bClassic)) Hold(COMMAND_ID_DEFEND);
 		sResult = "taking cover";
 		return kRunning;

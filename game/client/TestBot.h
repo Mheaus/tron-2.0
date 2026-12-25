@@ -352,6 +352,11 @@ class CTestBot
 			float		fLeash = 500.0f;	// fight leash <units>: the moves of the fight stay this near its start
 			bool		bLeashSet = false;	// fight leash <units>: the steps to the target also stay in the leash
 			LTVector	vCover;
+			float		fCoverAt = -1.0f;	// the arrival at the cover node, or -1
+			std::vector<LTVector>	aCoverBad;	// the cover nodes where a Finder hit the player
+			bool		bWantFinderCover = false;	// the cover must also hide the player from the Finders
+			bool		bCoverAskedFinders = false;	// the last cover request counts the Finders
+			bool		bCoverHidesFinders = false;	// the nodes of aCover are out of the sight of the Finders
 			bool		bBlockNow;
 			LTVector	vBlockAt;	// the projectile that the block faces
 			bool		bBlockMode;		// fight block: the power block mode (TestBotBlock.cpp)
@@ -767,6 +772,9 @@ class CTestBot
 		bool	RideViaGoal(Command& cmd);
 		bool	RideViaReached(Command& cmd, const LTVector& vCycle);
 		// The Finder wall rule and the walk into a group (TestBotCover.cpp).
+		int		NearestCover(const LTVector& vPos) const;
+		bool	MeleeAttackerNear(const LTVector& vPos, float fWeaponRange) const;
+		bool	FinderBurstNow() const;
 		void	NoteFinderWallMiss(const LTVector& vImpact);
 		bool	FinderWalled(const std::string& sId, const Finder& fi, const LTVector& vPos);
 		std::string	WalledFinderHits() const;
