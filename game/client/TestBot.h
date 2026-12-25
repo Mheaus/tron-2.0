@@ -773,7 +773,7 @@ class CTestBot
 		bool	RideViaReached(Command& cmd, const LTVector& vCycle);
 		// The Finder wall rule and the walk into a group (TestBotCover.cpp).
 		int		NearestCover(const LTVector& vPos) const;
-		bool	MeleeAttackerNear(const LTVector& vPos, float fWeaponRange) const;
+		bool	CloseAttackerNear(const LTVector& vPos, float fWeaponRange) const;
 		bool	FinderBurstNow() const;
 		void	NoteFinderWallMiss(const LTVector& vImpact);
 		bool	FinderWalled(const std::string& sId, const Finder& fi, const LTVector& vPos);

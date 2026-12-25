@@ -7137,10 +7137,11 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 	if (m_Fight.nFloorRetreat == 2 && !m_Fight.bRetreat) m_Fight.nFloorRetreat = 0;
 	bool bNeedHealth = !m_Fight.bNoRetreat && (fHealth < fRetreat || m_Fight.nFloorRetreat != 0);
 	if (bNeedHealth && !m_Fight.bRetreat && fHealth > fMinHealth && ShieldShotBeforeRetreat(cmd.sId, pBestThreat, pWeapon ? pWeapon->GetWeaponId() : -1)) bNeedHealth = false;
-	if (bNeedHealth && !m_Fight.bRetreat && !HasDisc() && MeleeAttackerNear(vPos, fWeaponRange))
+	const bool bCloseStand = !(m_Fight.bRetreat && m_Fight.fAtItem >= 0.0f) && CloseAttackerNear(vPos, fWeaponRange);
+	if (bNeedHealth && bCloseStand)
 	{
-		if (!m_Fight.mapLogged["melee stand"]) Log(cmd.sId, "info", Format("health %u of %u, but a melee attacker is near: no retreat and no cover, the weapon answers", nHealth, nMax));
-		m_Fight.mapLogged["melee stand"] = true;
+		if (!m_Fight.mapLogged["close stand"]) Log(cmd.sId, "info", Format("health %u of %u, but an attacker is near and the weapon is short: no retreat and no cover, the weapon answers", nHealth, nMax));
+		m_Fight.mapLogged["close stand"] = true;
 		bNeedHealth = false;
 	}
 	int nItem = -1;
@@ -7292,10 +7293,9 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 		sResult = Format("no target: a Finder hits with no line of fire back, and no cover node within %.0f hides the player: the walk goes on (%s)", kCoverReach, sCounts.c_str());
 		return kOk;
 	}
-	const bool bMeleeStand = !HasDisc() && MeleeAttackerNear(vPos, fWeaponRange);
 	if (!m_Fight.bNoCover && fNow >= m_Fight.fCoverUntil && fNow - m_Fight.fCoverUntil > 3.0f && HogWithdraw(cmd.sId, vPos, vPos.y - vDims.y)) StartMove(cmd.move, m_Fight.vCover, 32.0f, Mover::kVolumes, false, true);
 	HogWithdrawEnds(cmd.sId, hBest != LTNULL);
-	if (!m_Fight.bNoCover && fNow >= m_Fight.fCoverUntil && (fHealth < fRetreat || bNoLineBack || bFinderHits || HogWantsCover(cmd.sId)) && (nShooters > 0 || bFinderSees || bFinderHits) && bCoverNear && !bMeleeStand)
+	if (!m_Fight.bNoCover && fNow >= m_Fight.fCoverUntil && (fHealth < fRetreat || bNoLineBack || bFinderHits || HogWantsCover(cmd.sId)) && (nShooters > 0 || bFinderSees || bFinderHits) && bCoverNear && !bCloseStand)
 	{
 		if (fNow - m_Fight.fCoverUntil >= kCoverAgain)
 		{

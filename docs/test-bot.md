@@ -360,8 +360,8 @@ stop.
 - **Cover from a Finder.** While a Finder sees the player, the cover nodes are the ones out of its sight. A node where a
   Finder hits the player is left and not taken again in that fight. If no node within 500 hides the player and the fight
   has no line back, a guard fight ends and the walk goes on (m02-03 s28).
-- **Melee attacker.** With no disc, an enemy with a melee weapon within 250 stops the retreat and the cover: it follows as
-  fast as the player walks, and the weapon must answer (m02-02 s15).
+- **Near attacker.** With no disc and a short weapon (the PRod, range 130), an IC within 300 stops the retreat and the cover: it
+  follows as fast as the player walks, and its disc flies farther than the rod reaches (m02-02 s15).
 - **Weapon memory.** The weapon choice of a fight takes an energy weapon only against an enemy that can shoot the player.
   An enemy that could shoot the player in the last 3 s still counts (`ShooterRecently`, kept from one fight to the
   next): the sight of an AI comes and goes from one server answer to the next, and each change of weapon takes about

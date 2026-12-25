@@ -66,14 +66,15 @@ int CTestBot::NearestCover(const LTVector& vPos) const
 	return nBest;
 }
 
-// An enemy with a melee weapon follows the player as fast as the player walks: a walk away from it only turns the back.
-bool CTestBot::MeleeAttackerNear(const LTVector& vPos, float fWeaponRange) const
+// With a short weapon in the hand (the PRod), a walk away from a near IC only turns the back: the IC follows as fast as
+// the player walks, and its disc flies farther than the weapon reaches.
+bool CTestBot::CloseAttackerNear(const LTVector& vPos, float fWeaponRange) const
 {
-	const float kMeleeNear = 250.0f;
-	if (fWeaponRange <= 0.0f || g_pPlayerStats->GetEnergy() <= 0) return false;
+	const float kCloseAttacker = 300.0f, kShortWeapon = 200.0f;
+	if (HasDisc() || fWeaponRange <= 0.0f || fWeaponRange > kShortWeapon || (float)g_pPlayerStats->GetEnergy() <= m_fEnergyReserve) return false;
 	for (const ThreatInfo& e : m_Fight.aEnemies)
 	{
-		if (e.nClass == kWeaponMelee && e.fHealth > 0.0f && e.vPos.Dist(vPos) < kMeleeNear) return true;
+		if ((e.nClass == kWeaponMelee || e.bCanShoot) && e.fHealth > 0.0f && !e.bStuckBlock && e.vPos.Dist(vPos) < kCloseAttacker) return true;
 	}
 	return false;
 }
