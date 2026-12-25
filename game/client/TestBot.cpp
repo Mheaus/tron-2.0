@@ -2192,7 +2192,8 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 		}
 	}
 	// The world differs from the plan: the map sensed a passage of the grid path ahead, and it is closed.
-	if (move.eMode == Mover::kGrid && move.aMapClosed.size() < (size_t)kMaxMapReplans && (fNow - move.fMapCheck > kMapCheckEvery || fNow < move.fMapCheck))
+	// In a jump, a new plan starts behind the player: the check waits for the landing.
+	if (bOnGround && move.eMode == Mover::kGrid && move.aMapClosed.size() < (size_t)kMaxMapReplans && (fNow - move.fMapCheck > kMapCheckEvery || fNow < move.fMapCheck))
 	{
 		move.fMapCheck = fNow;
 		Mover::CellLine passage;
