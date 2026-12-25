@@ -25,9 +25,11 @@
 #include "GameButeMgr.h"
 #include <map>
 #include <string>
+#include <vector>
 #include "ltbasetypes.h"
 #include "ScreenSpriteMgr.h"
 #include "ClientServerShared.h"
+#include "TronMissionButeMgr.h"
 
 #define SUBROUTINE_DEFAULT_FILE		"Attributes\\Subroutines.txt"
 #define SUBROUTINE_MAX_NAME			32
@@ -251,6 +253,8 @@ public:
 	void				ResetPrimitives();
 	// A respawn or a round end in Derez and Team Derez: no subroutines, and only the hands primitive.
 	void				ResetMultiplayerInventory();
+	// The system memory and the default subroutines of a multiplayer level.
+	void				SetLevelDefaults(std::string sMemory, const std::vector<DefaultSubroutine>& lstSubs);
 	bool				DoesPlayerHavePrimitive(char * name);
 
 	// Gameplay-specific functions

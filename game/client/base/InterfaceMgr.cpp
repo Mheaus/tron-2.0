@@ -2533,6 +2533,9 @@ void CInterfaceMgr::UpdatePlayerStats(uint8 nThing, uint8 nType1,
 			if (nType2 && g_pSubroutineMgr)
 				g_pSubroutineMgr->ResetPrimitives();
 			GetPlayerStats( )->DropInventory((LTBOOL)nType1);
+			// Retail 0x100a66a0: a new life in Derez and Team Derez starts without subroutines.
+			if (IsDerezGame() && g_pSubroutineMgr)
+				g_pSubroutineMgr->ResetMultiplayerInventory();
 		}
 		break;
 

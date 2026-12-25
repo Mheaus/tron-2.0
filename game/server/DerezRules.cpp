@@ -229,6 +229,8 @@ void CDerezRules::OnClientLoaded(CPlayerObj* pPlayer)
 {
 	if (!pPlayer || !pPlayer->GetClient())
 		return;
+	if (CTronPlayerObj* pTronPlayer = dynamic_cast<CTronPlayerObj*>(pPlayer))
+		pTronPlayer->AcquireLevelSubroutines();
 	SendFrozen(pPlayer->GetClient());
 	if (IsTeamGame())
 		SendGameStart(pPlayer->GetClient());
@@ -356,13 +358,16 @@ void CDerezRules::RespawnPendingPlayers()
 		CPlayerObj* pPlayer = PlayerOf(*it);
 		if (!pPlayer || !pPlayer->GetClient())
 			continue;
-		if (CTronPlayerObj* pTronPlayer = dynamic_cast<CTronPlayerObj*>(pPlayer))
+		CTronPlayerObj* pTronPlayer = dynamic_cast<CTronPlayerObj*>(pPlayer);
+		if (pTronPlayer)
 		{
 			pTronPlayer->RecallArenaDiscs();
 			pTronPlayer->ClearDeathmatchPowerups();
 		}
 		pPlayer->Respawn();
 		pPlayer->ResetAfterDeath();
+		if (pTronPlayer)
+			pTronPlayer->AcquireLevelSubroutines();
 		SendFrozen(pPlayer->GetClient());
 	}
 }

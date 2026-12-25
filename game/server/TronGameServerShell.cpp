@@ -162,6 +162,11 @@ void CTronGameServerShell::OnMessage(HCLIENT hSender, ILTMessage_Read *pMsg)
 			break;
 		case MID_CLIENT_LOADED:
 			CGameServerShell::OnMessage(hSender, pMsg);
+			if (m_pDerezRules || m_pDiscArenaRules)
+			{
+				if (CTronPlayerObj* pPlayer = (CTronPlayerObj*)g_pLTServer->GetClientUserData(hSender))
+					pPlayer->SendLevelDefaults();
+			}
 			if (m_pDerezRules)
 				m_pDerezRules->OnClientLoaded((CPlayerObj*)g_pLTServer->GetClientUserData(hSender));
 			break;

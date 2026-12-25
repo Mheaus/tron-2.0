@@ -1013,6 +1013,9 @@ void CSubroutineMgr::RemoveDuplicateCopies()
 	}
 }
 
+// Retail 0x1009d95c.
+static const int kDerezSlot = 20;
+
 void CSubroutineMgr::GivePlayerSubroutine(char * name, char * state, char * condition)
 {
 	// Get a pointer to the subroutine template, if any
@@ -1064,6 +1067,10 @@ void CSubroutineMgr::GivePlayerSubroutine(char * name, char * state, char * cond
 	if (nReplacedSlot >= 0 && pPlayerSub->eState != SUBSTATE_CORRUPT && pPlayerSub->eVersion >= eReplacedVersion)
 		pPlayerSub->nSlot = nReplacedSlot;
 
+	// Retail 0x1009d94f: in Derez and Team Derez each subroutine is installed at once, at the same place.
+	if (IsDerezGame())
+		pPlayerSub->nSlot = kDerezSlot;
+
 	m_PlayerSubroutineArray.push_back(pPlayerSub);
 
 	// send a message that this subroutine has been successfully acquired
@@ -1079,6 +1086,8 @@ void CSubroutineMgr::GivePlayerSubroutine(char * name, char * state, char * cond
 		// Retail 100944e1: the change of the installed set takes effect at once.
 		Compile();
 	}
+	else if (IsDerezGame())
+		Compile();
 /*
 	char szName[64];
 	LoadString(nNameId,szName,sizeof(szName));
@@ -1572,6 +1581,35 @@ void CSubroutineMgr::ResetPrimitives()
 		(*iter)->bPlayerHasThis = !stricmp((*iter)->szName, "hands");
 	}
 	g_pLTClient->CPrint("ResetPrimitives: the player keeps only the hands primitive.");
+}
+
+// Retail 0x100af600..0x100afc00 (message 0xc1): the digit i in the memory string is the place of the default subroutine
+// i, and becomes a free block.
+void CSubroutineMgr::SetLevelDefaults(std::string sMemory, const std::vector<DefaultSubroutine>& lstSubs)
+{
+	std::vector<int> lstPlaces(lstSubs.size(), -1);
+	for (size_t c = 0; c < sMemory.size(); c++)
+	{
+		if (sMemory[c] < '0' || sMemory[c] > '9')
+			continue;
+		const size_t nSub = sMemory[c] - '0';
+		if (nSub < lstPlaces.size())
+			lstPlaces[nSub] = (int)c;
+		sMemory[c] = '.';
+	}
+	SetSystemMemoryConfiguration(sMemory.c_str());
+	for (size_t i = 0; i < lstSubs.size(); i++)
+	{
+		GivePlayerSubroutine(const_cast<char*>(lstSubs[i].sName.c_str()), const_cast<char*>(lstSubs[i].sVersion.c_str()), const_cast<char*>("normal"));
+		PlayerSubroutine* pSub = const_cast<PlayerSubroutine*>(FindOwnedSubroutine(lstSubs[i].sName.c_str()));
+		if (!pSub || lstPlaces[i] < 0)
+		{
+			g_pLTClient->CPrint("SetLevelDefaults: the subroutine %s has no place in the memory. It is not installed.", lstSubs[i].sName.c_str());
+			continue;
+		}
+		pSub->nSlot = (29 - (lstPlaces[i] - (int)pSub->eVersion + 2)) % kMemorySlots;
+	}
+	Compile();
 }
 
 // Retail 0x10121110.

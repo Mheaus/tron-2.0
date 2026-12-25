@@ -33,6 +33,7 @@
 #include <vector>
 #include "DiscArenaRules.h"
 #include "DerezRules.h"
+#include "TronMissionButeMgr.h"
 #include "CVarTrack.h"
 
 extern CVarTrack g_vtNetFriendlyFire;
@@ -797,7 +798,9 @@ void CTronPlayerObj::HandleCompile(ILTMessage_Read *pMsg)
 	float fArmor = LTCLAMP(pMsg->Readfloat(), 0.0f, 1.0f);
 	pMsg->Readfloat();
 	pMsg->Readfloat();
-	m_nArmorPercentage = (uint8)(fArmor * 100.0f + 0.5f);
+	// In multiplayer the armor comes from the power-ups (TakeDeathmatchPowerup): retail writes it only there and at a new life.
+	if (!IsMultiplayerGame())
+		m_nArmorPercentage = (uint8)(fArmor * 100.0f + 0.5f);
 
 	for (int i = 0; i < NUM_RATINGS; i++)
 	{
@@ -2129,6 +2132,42 @@ void CTronPlayerObj::HandleDead(LTBOOL bRemoveObj)
 		CDerezRules::Instance()->OnPlayerDeath(this);
 	if (!bWasDead && GetState() == PS_DEAD)
 		ClearDeathmatchPowerups();
+}
+
+static const TRONMISSION* GetCurrentTronMission()
+{
+	return static_cast<const TRONMISSION*>(g_pMissionButeMgr->GetMission(g_pServerMissionMgr->GetCurrentMission()));
+}
+
+// Retail 0x100683e0: each new life in Derez and Team Derez starts with the default subroutines of the level.
+void CTronPlayerObj::AcquireLevelSubroutines()
+{
+	const TRONMISSION* pMission = GetCurrentTronMission();
+	if (!pMission)
+		return;
+	for (size_t i = 0; i < pMission->lstDefaultSubs.size(); i++)
+		AcquireSubroutine(pMission->lstDefaultSubs[i].sName.c_str(), pMission->lstDefaultSubs[i].sVersion.c_str(), "normal");
+}
+
+// Retail 0x1005dec0 (message 0xc1): the system memory of the level. Disc Arena and Disc Tournament also give the default
+// subroutines here, and the client puts them into the memory. Retail sends subroutine ids; the port server has no
+// subroutine table, so it sends the names.
+void CTronPlayerObj::SendLevelDefaults()
+{
+	const TRONMISSION* pMission = GetCurrentTronMission();
+	if (!pMission || !GetClient())
+		return;
+	const size_t nSubs = CDiscArenaRules::Instance() ? pMission->lstDefaultSubs.size() : 0;
+	CAutoMessage cMsg;
+	cMsg.Writeuint8(MID_LEVEL_DEFAULTS);
+	cMsg.WriteString(pMission->szSystemMemory);
+	cMsg.Writeuint8((uint8)nSubs);
+	for (size_t i = 0; i < nSubs; i++)
+	{
+		cMsg.WriteString(pMission->lstDefaultSubs[i].sName.c_str());
+		cMsg.WriteString(pMission->lstDefaultSubs[i].sVersion.c_str());
+	}
+	g_pLTServer->SendToClient(cMsg.Read(), GetClient(), MESSAGE_GUARANTEED);
 }
 
 // Retail slot 130 (0x10068260) clears the inventory (0x10078140) and gives the loadout only at a team
