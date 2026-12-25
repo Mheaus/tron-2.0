@@ -362,6 +362,7 @@ add_library(${PROJECT_NAME} SHARED
     DiscArenaRules.cpp
     DerezRules.cpp
     MPRulesHelpers.cpp
+    TronPlayerColor.cpp
     LightCycleMPRules.cpp
     DeathmatchPowerup.cpp
     TronTurret.cpp

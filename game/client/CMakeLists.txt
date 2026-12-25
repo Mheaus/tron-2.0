@@ -306,6 +306,7 @@ add_library(${PROJECT_NAME} SHARED
     ScreenTDMTeamSelect.cpp
     MultiplayerMovement.cpp
     TronClientTeams.cpp
+    TronPlayerSkin.cpp
     ScreenSingle.cpp
     ScreenSubroutines.cpp
     Stdafx.cpp
