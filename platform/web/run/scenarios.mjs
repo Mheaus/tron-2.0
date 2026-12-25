@@ -46,6 +46,12 @@ export const SCENARIOS = {
     checks: (text) => ({ postloadShown: text.includes('screen: ScreenPostload'), noCrash: !/RuntimeError|page crashed/.test(text) }),
   },
 
+  // The test bot plays (BOT_FILE in boot-browser.mjs), for example as a multiplayer client.
+  bot: {
+    steps: [{ waitFor: /run dir ready/, timeout: 180000 }, { wait: 1000 }, { bot: true }],
+    checks: (text) => ({ noCrash: !/RuntimeError|page crashed|The game could not start/.test(text) }),
+  },
+
   boot: {
     runFull: true,
     steps: [{ waitFor: /screen: ScreenMain/ }],

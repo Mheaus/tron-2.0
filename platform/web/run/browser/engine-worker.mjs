@@ -146,6 +146,19 @@ self.onmessage = async ({ data }) => {
     engineModule._web_console_command(engineModule.stringToNewUTF8(data.text));
     return;
   }
+  if (data.cmd === 'appendFile') {
+    const file = engineModule.FS.open(data.path, 'a');
+    const bytes = new TextEncoder().encode(data.text);
+    engineModule.FS.write(file, bytes, 0, bytes.length);
+    engineModule.FS.close(file);
+    return;
+  }
+  if (data.cmd === 'readFile') {
+    let text = '';
+    if (engineModule?.FS.analyzePath(data.path).exists) text = engineModule.FS.readFile(data.path, { encoding: 'utf8' });
+    self.postMessage({ type: 'fileText', id: data.id, text });
+    return;
+  }
   if (data.cmd === 'persistList') {
     self.postMessage({ type: 'persistList', list: persistFS ? listPersist(persistFS) : [] });
     return;

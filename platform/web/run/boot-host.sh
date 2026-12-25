@@ -1,6 +1,7 @@
 #!/bin/bash
 # Boots the web build in the installed Google Chrome on this Mac: headed, on the real GPU.
 #   platform/web/run/boot-host.sh [seconds] [scenario]
+# HEADLESS=1 runs Playwright's headless Chromium on the same GPU: no window, no sound.
 # HOST_BROWSER=firefox uses the installed Firefox over WebDriver BiDi instead; it takes the focus.
 # Chrome starts in the background (`open -g`) with its own profile, so it does not take the focus and
 # does not touch the owner's profile. The page server listens on 127.0.0.1 only.
@@ -27,6 +28,8 @@ cd "$ROOT/platform/web/run"
 if [ "${HOST_BROWSER:-chrome}" = firefox ]; then
   # A second Firefox hands over to the owner's running Firefox and exits; MOZ_NO_REMOTE keeps it apart.
   export BROWSER_FIREFOX=1 MOZ_NO_REMOTE=1 BROWSER_PROFILE=${BROWSER_PROFILE:-/tmp/web-engine-firefox-profile}
+elif [ "${HEADLESS:-}" = 1 ]; then
+  export CHROMIUM_ARGS="--use-angle=metal --mute-audio ${CHROMIUM_ARGS:-}" BROWSER_PROFILE=${BROWSER_PROFILE:-/tmp/web-engine-chromium-profile}
 else
   export BROWSER_CDP="$CHROME" BROWSER_PROFILE=${BROWSER_PROFILE:-/tmp/web-engine-chrome-profile}
 fi

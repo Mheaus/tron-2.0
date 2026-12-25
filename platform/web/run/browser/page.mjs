@@ -115,6 +115,7 @@ function handleWorkerMessage(data, audio) {
     watchEngineLine(data);
   } else if (data.type === 'audio') audio.handle(data);
   else if (data.type === 'net') relay.handle(data);
+  else if (data.type === 'fileText') finishFileRead(data);
   else if (data.type === 'pointerLock') inputControl.wantPointerLock(data.want);
   else if (data.type === 'phase') setPhase(data.name);
   else if (data.type === 'persistEntries') writePersistEntries(data.entries, data.removed, log);
@@ -190,6 +191,19 @@ self.lithtechConsole = (text) => {
   log(`console: test hook, ${text}`);
   worker?.postMessage({ cmd: 'console', text });
 };
+
+// Test hooks for the test bot (docs/test-bot.md): append text to a file of the engine, and read a file.
+self.lithtechAppendFile = (path, text) => worker?.postMessage({ cmd: 'appendFile', path, text });
+const fileReads = new Map();
+let lastFileRead = 0;
+self.lithtechReadFile = (path) => new Promise((resolve) => {
+  fileReads.set(++lastFileRead, resolve);
+  worker?.postMessage({ cmd: 'readFile', path, id: lastFileRead });
+});
+function finishFileRead({ id, text }) {
+  fileReads.get(id)?.(text);
+  fileReads.delete(id);
+}
 
 // Test hook: compares the player data of the Worker with IndexedDB and logs the result.
 self.lithtechPersistCheck = () => {
