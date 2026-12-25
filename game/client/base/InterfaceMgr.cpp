@@ -1963,29 +1963,33 @@ LTBOOL CInterfaceMgr::OnMessage(uint8 messageID, ILTMessage_Read *pMsg)
 			bool bFragged = pMsg->Readbool( );
             uint32 nVictim = pMsg->Readuint32();
             uint32 nScorer = pMsg->Readuint32();
+			const DamageType eType = (DamageType)pMsg->Readuint8();
 
 			CLIENT_INFO *pVictim = m_ClientInfo.GetClientByID(nVictim);
 			CLIENT_INFO *pScorer = m_ClientInfo.GetClientByID(nScorer);
 
-			// Retail CSHELL 0x100bf0d3..0x100bf294: Tron has no tags, and every score message is a derez message.
-			// The retail client shows "annihilated" (950..952) for one damage type, but MID_PLAYER_SCORED carries no damage type.
+			// Retail CSHELL 0x100bf0d3..0x100bf294: Tron has no tags, and every score message is a derez message. A Power
+			// Block derez has its own lines (950..952) and a voice for its two players. An endless fall has the line 595.
 			(void)bFragged;
 			const char* szVictim = m_ClientInfo.GetPlayerName(nVictim);
 			const char* szScorer = m_ClientInfo.GetPlayerName(nScorer);
 			const bool bByAI = nScorer == (uint32)-1;
+			const bool bPowerBlock = (eType == DT_POWERBLOCK);
 			int nStr;
 			if (nVictim == nLocalID)
-				nStr = (nVictim == nScorer) ? 417 : (bByAI ? 475 : 418);
+				nStr = (nVictim == nScorer) ? 417 : (bByAI ? (eType == DT_ENDLESS_FALL ? 595 : 475) : (bPowerBlock ? 952 : 418));
 			else if (nScorer == nLocalID)
-				nStr = 419;
+				nStr = bPowerBlock ? 951 : 419;
 			else
-				nStr = (nVictim == nScorer) ? 420 : (bByAI ? 477 : 421);
+				nStr = (nVictim == nScorer) ? 420 : (bByAI ? 477 : (bPowerBlock ? 950 : 421));
+			if (nStr == 951 || nStr == 952)
+				g_pClientSoundMgr->PlayInterfaceSound("voice\\21010.wav");
 
 			char szTmp[128] = "";
-			if (nStr == 421)
+			if (nStr == 421 || nStr == 950)
 				FormatRetailText(nStr, szTmp, sizeof(szTmp), szScorer, szVictim);
 			else
-				FormatRetailText(nStr, szTmp, sizeof(szTmp), nStr == 418 ? szScorer : szVictim);
+				FormatRetailText(nStr, szTmp, sizeof(szTmp), (nStr == 418 || nStr == 952) ? szScorer : szVictim);
 			g_pLTClient->CPrint(szTmp);
 			g_pChatMsgs->AddMessage(szTmp);
 

@@ -782,6 +782,7 @@ void CDestructible::AddProgressiveDamage(DamageStruct & damage)
 			cMsg.Writeuint32(nTargetID);
 			cMsg.Writeuint32(nPlayerID);
 			g_pLTServer->SendToClient(cMsg.Read(), LTNULL, MESSAGE_GUARANTEED);
+			cMsg.Writeuint8((uint8)DT_UNSPECIFIED);
 		}
 
 		if( g_pGameServerShell )
@@ -1528,6 +1529,7 @@ void CDestructible::ProcessPlayerDeath(HOBJECT hDamager)
 }
 
 
+			cMsg.Writeuint8((uint8)m_eDeathType);
 // ----------------------------------------------------------------------- //
 //
 //	ROUTINE:	CDestructible::ProcessGear
