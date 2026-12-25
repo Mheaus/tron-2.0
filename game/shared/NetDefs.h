@@ -73,6 +73,7 @@ struct NetClientData
 	char	m_szName[MAX_PLAYER_NAME];
 	char	m_szPlayerGuid[64];
 	uint8	m_ePlayerModelId;
+	uint8	m_nPlayerColor;
 
 };
 

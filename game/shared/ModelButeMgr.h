@@ -267,9 +267,12 @@ class CModelButeMgr : public CGameButeMgr
 			ModelId						eModel;
 			int							nNameId;
 			std::vector<std::string>	aSkins[kNumTronMPColors];
+			std::string					aRezInFX[kNumTronMPColors];
+			std::string					aDiscSkins[kNumTronMPColors];
 		};
 		int					GetNumTronMPModels() const { return (int)m_aTronMPModels.size(); }
 		const TronMPModel*	GetTronMPModel(int nIndex) const;
+		const TronMPModel*	FindTronMPModel(ModelId eModel) const;
 		int					GetTronMPColorNameId(int nColor) const;
 
 

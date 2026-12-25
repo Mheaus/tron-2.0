@@ -12,6 +12,7 @@
 
 #include "Stdafx.h"
 #include "HHWeaponModel.h"
+#include "TronPlayerColor.h"
 #include "iltserver.h"
 #include "ServerUtilities.h"
 #include "PlayerObj.h"
@@ -186,7 +187,8 @@ void CHHWeaponModel::Setup(CWeapon* pParent, WEAPON const *pWeaponData)
 
 	if (pWeaponData->szHHModel[0])
 	{
-		SetObjectFilenames(m_hObject, pWeaponData->szHHModel, pWeaponData->blrHHSkins.GetItem(0));
+		const char* pszSkin = TronPlayerDiscSkin( m_hParentObject, pWeaponData );
+		SetObjectFilenames(m_hObject, pWeaponData->szHHModel, pszSkin ? pszSkin : pWeaponData->blrHHSkins.GetItem(0));
 
 		if( pParent )
 			pParent->HideWeapon( false );

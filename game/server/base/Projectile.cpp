@@ -12,6 +12,7 @@
 
 #include "Stdafx.h"
 #include "Projectile.h"
+#include "TronPlayerColor.h"
 #include "ltengineobjects.h"
 #include "iltserver.h"
 #include "MsgIDs.h"
@@ -407,17 +408,18 @@ LTBOOL CProjectile::Setup(CWeapon const* pWeapon, WeaponFireInfo const & info)
 	m_fCorrodeDuration = m_bCorrode ? info.subroutineFire.fCorrodeDuration : 0.0f;
 
 	// determine the velocity
+	const AMMO* pSpeedAmmo = g_pWeaponMgr->GetAmmo( TronPlayerWeaponAmmo( info.hFiredFrom, pWeapon->GetId(), m_nAmmoId ));
 	if (info.bOverrideVelocity)
 	{
 		m_fVelocity = info.fOverrideVelocity;
 	}
 	else if (info.bAltFire)  
 	{
-		m_fVelocity = (LTFLOAT) (m_pAmmoData->pProjectileFX ? m_pAmmoData->pProjectileFX->nAltVelocity : 0);
+		m_fVelocity = (LTFLOAT) (pSpeedAmmo && pSpeedAmmo->pProjectileFX ? pSpeedAmmo->pProjectileFX->nAltVelocity : 0);
 	}
 	else
 	{
-		m_fVelocity = (LTFLOAT) (m_pAmmoData->pProjectileFX ? m_pAmmoData->pProjectileFX->nVelocity : 0);
+		m_fVelocity = (LTFLOAT) (pSpeedAmmo && pSpeedAmmo->pProjectileFX ? pSpeedAmmo->pProjectileFX->nVelocity : 0);
 	}
 
 	// determine the projectile's range
