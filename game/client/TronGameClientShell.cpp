@@ -20,6 +20,7 @@
 #include "IServerDir.h"
 #include "DiscArenaClient.h"
 #include "LightCycleMPClient.h"
+#include "LightCycleSpectator.h"
 #include "TronClientTeams.h"
 #include "MultiplayerMovement.h"
 #include "DeathmatchPowerupShared.h"
@@ -170,6 +171,13 @@ void CTronGameClientShell::OnMessage(ILTMessage_Read *pMsg)
 	}
 
 	CGameClientShell::OnMessage(pMsg);
+}
+
+void CTronGameClientShell::OnKeyDown(int key, int rep)
+{
+	if (CLightCycleSpectator::Instance().OnKeyDown(key))
+		return;
+	CGameClientShell::OnKeyDown(key, rep);
 }
 
 // ----------------------------------------------------------------------- //

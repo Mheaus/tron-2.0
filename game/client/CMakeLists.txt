@@ -315,6 +315,7 @@ add_library(${PROJECT_NAME} SHARED
     TronGameClientShell.cpp
     DiscArenaClient.cpp
     LightCycleMPClient.cpp
+    LightCycleSpectator.cpp
     TronHUDMgr.cpp
     TronInterfaceMgr.cpp
     TronLayoutMgr.cpp

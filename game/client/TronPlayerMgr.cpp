@@ -19,6 +19,7 @@
 #include "HUDMessageQueue.h"
 #include "ClientRes.h"
 #include "LightCycleClientMgr.h"
+#include "LightCycleSpectator.h"
 #include "TestBot.h"
 #include "VersionMgr.h"
 #include "UtilitySubroutines.h"
@@ -417,6 +418,7 @@ void CTronPlayerMgr::OnEnterWorld()
 	m_bCamFX = false;
 	// Retail 0x100a4411. The client data loads after this, so a saved lock comes back.
 	m_pClientWeaponMgr->SetWeaponsLocked(false);
+	CLightCycleSpectator::Instance().Clear();
 	CLightCycleClientMgr::Instance().OnEnterWorld();
 	UtilitySubroutines::MarkDirty();
 	CTestBot::Instance().OnEnterWorld();
@@ -424,6 +426,7 @@ void CTronPlayerMgr::OnEnterWorld()
 
 void CTronPlayerMgr::OnExitWorld()
 {
+	CLightCycleSpectator::Instance().Clear();
 	CLightCycleClientMgr::Instance().OnExitWorld();
 	CPlayerMgr::OnExitWorld();
 }

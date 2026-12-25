@@ -5322,7 +5322,7 @@ void CPlayerMgr::UpdatePlayer()
 bool CPlayerMgr::IsPlayerModelHidden()
 {
 	// The chase camera of the light cycle shows the cycle model. The rider is inside it.
-	if (m_pMoveMgr->GetVehicleMgr()->GetPhysicsModel() == PPM_LIGHTCYCLE)
+	if (m_pMoveMgr->GetVehicleMgr()->GetPhysicsModel() == PPM_LIGHTCYCLE || CLightCycleClientMgr::Instance().IsWatchCameraOn())
 	{
 		return true;
 	}

@@ -2,6 +2,7 @@
 #include "LightCycleClientMgr.h"
 #include "LightCycleGame.h"
 #include "LightCycleArena.h"
+#include "LightCycleSpectator.h"
 #include "CommandIDs.h"
 #include "LightCycleShared.h"
 #include "GameClientShell.h"
@@ -110,6 +111,10 @@ namespace
 	const float kSweepStartTheta	= 360.0f;
 	const float kSweepEndTheta		= 90.0f;
 	const float kSweepTime			= 4.0f;
+	// Retail CSHELL 0x10120e28: the LCCPan* console variables.
+	const float kPanPhi				= 20.0f;
+	const float kPanRadius			= 2000.0f;
+	const float kPanTime			= 1.5f;
 
 	bool CameraClipFilter(HOBJECT hObj, void* pUserData)
 	{
@@ -169,6 +174,8 @@ CLightCycleClientMgr::CLightCycleClientMgr()
 	m_fCamPitchOffset = 0.0f;
 	m_fCamLogTime = 0.0f;
 	m_CamSweep.fStart = -1.0f;
+	m_CamSweep.bHold = false;
+	m_hWatched = LTNULL;
 }
 
 CLightCycleClientMgr::~CLightCycleClientMgr()
@@ -216,6 +223,7 @@ void CLightCycleClientMgr::RemoveCyclist(uint16 nId)
 			{
 				g_pLTClient->CPrint("LTCYCLE client remove id=%d local=%d", (int)nId, (int)m_Cyclists[i]->bLocal);
 			}
+			CLightCycleSpectator::Instance().OnCycleGone(m_Cyclists[i]->hObject);
 			StopActiveFX(*m_Cyclists[i]);
 			StopIntroFX(*m_Cyclists[i]);
 			debug_delete(m_Cyclists[i]);
@@ -275,6 +283,7 @@ void CLightCycleClientMgr::OnEnterWorld()
 	m_bLocalCrashed = false;
 	m_hCanvas = LTNULL;
 	m_hLocalModel = LTNULL;
+	m_hWatched = LTNULL;
 	m_fRetryTime = -1.0f;
 	m_fCamMaxZoom = kCamMaxZoom;
 	CLightCycleGame::Instance().OnEnterWorld();
@@ -554,6 +563,7 @@ void CLightCycleClientMgr::HandleDerez(ILTMessage_Read* pMsg)
 		else if (pCyclist->nNameId) ShowKindText(kLCText_DerezzGenericCyclist, pCyclist->nNameId);
 	}
 	pCyclist->bCrashed = true;
+	CLightCycleSpectator::Instance().OnCycleGone(hObj);
 	pCyclist->Trail.SetHead(vPoint);
 	StopActiveFX(*pCyclist);
 
@@ -1466,20 +1476,78 @@ void CLightCycleClientMgr::LogLocalTrailCrossing(const Cyclist& rider, const LTV
 	}
 }
 
+HOBJECT CLightCycleClientMgr::GetNextRider(HOBJECT hAfter) const
+{
+	const HOBJECT hLocal = g_pLTClient->GetClientObject();
+	size_t i = 0;
+	for (size_t j = 0; j < m_Cyclists.size(); j++)
+	{
+		if (hAfter && m_Cyclists[j]->hObject == hAfter)
+			i = j + 1;
+	}
+	for (; i < m_Cyclists.size(); i++)
+	{
+		if (!m_Cyclists[i]->bCrashed)
+			return m_Cyclists[i]->hObject == hLocal ? LTNULL : m_Cyclists[i]->hObject;
+	}
+	return LTNULL;
+}
+
+bool CLightCycleClientMgr::IsLocalRacing() const
+{
+	const HOBJECT hLocal = g_pLTClient->GetClientObject();
+	for (const Cyclist* pCyclist : m_Cyclists)
+	{
+		if (hLocal && pCyclist->hObject == hLocal)
+			return !pCyclist->bCrashed;
+	}
+	return false;
+}
+
+void CLightCycleClientMgr::WatchCycle(HOBJECT hCycle)
+{
+	if (!hCycle && !m_hWatched) return;
+	// The camera turns from the last view to the new cycle, as during a ride.
+	if (!m_hWatched) m_fCamYaw = g_pPlayerMgr->GetYaw();
+	m_hWatched = hCycle;
+	m_CamSweep.fStart = -1.0f;
+	m_fCamGlideStart = -1.0f;
+	g_pPlayerMgr->SetExternalCamera(hCycle || m_bLocalOn ? LTTRUE : LTFALSE);
+}
+
+// Retail CSHELL 0x10120e10 and 0x10152330: from the ride view up over the place of the derez.
+void CLightCycleClientMgr::StartWatchPan()
+{
+	if (!m_hWatched) return;
+	m_CamSweep.fStartRadius = GetConsoleFloat("LCCamZoom", kCamZoomDefault);
+	m_CamSweep.fEndRadius = GetConsoleFloat("LCCPanRadius", kPanRadius);
+	m_CamSweep.fStartPhi = DEG2RAD(GetConsoleFloat("LCCamPitch", kCamPitchDefault));
+	m_CamSweep.fEndPhi = DEG2RAD(GetConsoleFloat("LCCPanPhi", kPanPhi));
+	m_CamSweep.fStartTheta = DEG2RAD(GetConsoleFloat("LCCamYaw", kCamYawDefault));
+	m_CamSweep.fEndTheta = m_CamSweep.fStartTheta;
+	m_CamSweep.fTime = GetConsoleFloat("LCCPanTime", kPanTime);
+	m_CamSweep.fBase = 3.0f * MATH_PI - m_fCamYaw;
+	m_CamSweep.fStart = g_pLTClient->GetTime();
+	m_CamSweep.bHold = true;
+	m_fCamGlideStart = -1.0f;
+}
+
 void CLightCycleClientMgr::UpdateCamera(HOBJECT hCamera)
 {
+	CLightCycleSpectator& spectator = CLightCycleSpectator::Instance();
+	spectator.FollowCycle();
 	// A level camera (cinematic) keeps the view.
-	if (!m_bLocalOn || !hCamera || g_pPlayerMgr->IsUsingExternalCamera()) return;
+	if ((!m_bLocalOn && !m_hWatched) || !hCamera || g_pPlayerMgr->IsUsingExternalCamera()) return;
 
 	HOBJECT hMoveObj = g_pPlayerMgr->GetMoveMgr()->GetObject();
 	if (!hMoveObj) return;
 
 	float fFrameTime = g_pGameClientShell->GetFrameTime();
 	float fNow = g_pLTClient->GetTime();
-	float fHeading = g_pPlayerMgr->GetPlayerYaw();
+	float fHeading = spectator.IsWatchingCycle() ? spectator.GetCycleYaw() : g_pPlayerMgr->GetPlayerYaw();
 	bool bManual = GetConsoleFloat("LCManualCam", 0.0f) != 0.0f;
 	float fLag = GetConsoleFloat("LCCamLag", 0.0f);
-	bool bThirdPerson = GetConsoleFloat("LCThirdPersonCam", 1.0f) != 0.0f;
+	bool bThirdPerson = m_hWatched || GetConsoleFloat("LCThirdPersonCam", 1.0f) != 0.0f;
 
 	if (bThirdPerson != m_bCamThirdPerson)
 	{
@@ -1633,7 +1701,7 @@ LTVector CLightCycleClientMgr::ClipCameraPoint(const LTVector& vTarget, const LT
 	iQuery.m_From = vTarget;
 	iQuery.m_To = vWanted;
 	iQuery.m_FilterFn = CameraClipFilter;
-	iQuery.m_pUserData = m_hLocalModel;
+	iQuery.m_pUserData = m_hWatched ? m_hWatched : m_hLocalModel;
 	bClipped = g_pLTClient->IntersectSegment(&iQuery, &iInfo) != LTFALSE;
 	return bClipped ? iInfo.m_Point + iInfo.m_Plane.m_Normal : vWanted;
 }
@@ -1650,6 +1718,7 @@ void CLightCycleClientMgr::StartCameraSweep()
 	m_CamSweep.fTime = GetConsoleFloat("LCCTime", kSweepTime);
 	m_CamSweep.fBase = 3.0f * MATH_PI - m_fCamYaw;
 	m_CamSweep.fStart = g_pLTClient->GetTime();
+	m_CamSweep.bHold = false;
 	m_fCamGlideStart = -1.0f;
 	if (m_bDebug) g_pLTClient->CPrint("LTCYCLE camera sweep start, %.1f s", m_CamSweep.fTime);
 }
@@ -1659,7 +1728,11 @@ void CLightCycleClientMgr::StartCameraSweep()
 bool CLightCycleClientMgr::UpdateCameraSweep(HOBJECT hCamera, const LTVector& vTarget, float fNow)
 {
 	float fPart = m_CamSweep.fTime > 0.0f ? (fNow - m_CamSweep.fStart) / m_CamSweep.fTime : 1.0f;
-	if (fPart >= 1.0f)
+	if (fPart >= 1.0f && m_CamSweep.bHold)
+	{
+		fPart = 1.0f;
+	}
+	else if (fPart >= 1.0f)
 	{
 		m_CamSweep.fStart = -1.0f;
 		m_fCamGlideStart = fNow;

@@ -34,6 +34,7 @@
 #include "GadgetDisabler.h"
 #include "VolumeBrushFX.h"
 #include "WaveFn.h"
+#include "../LightCycleSpectator.h"
 
 #define SPECTATOR_ACCELERATION			100000.0f
 #define MIN_ONGROUND_Y					-10000000.0f
@@ -1123,6 +1124,12 @@ void CMoveMgr::UpdateMotion()
 			g_pLTClient->SetObjectPos(m_hObject, &vServerPos);
 			m_bForceToServerPos = LTFALSE;
 		}
+	}
+
+	if (!m_pVehicleMgr->IsVehiclePhysics() &&
+		CLightCycleSpectator::Instance().UpdateMotion(m_hObject, m_dwControlFlags, m_CV_SpectatorSpeedMul.GetFloat()))
+	{
+		return;
 	}
 
 	if (!m_bAllowMovement || !g_pDamageFXMgr->AllowMovement() )
@@ -2310,7 +2317,10 @@ void CMoveMgr::OnPhysicsUpdate(uint16 changeFlags, ILTMessage_Read *pMsg)
 		}
 
         theStruct.m_ObjectType = OT_MODEL;
-		theStruct.m_Flags = FLAG_SOLID | FLAG_GRAVITY | FLAG_STAIRSTEP;
+		theStruct.m_Flags = FLAG_SOLID | FLAG_STAIRSTEP;
+		// Retail 0x100ef73d.
+		if (g_pGameClientShell->GetGameType() != eGameTypeMultiplayerLightcycles)
+			theStruct.m_Flags |= FLAG_GRAVITY;
 		theStruct.m_Flags2 = FLAG2_PLAYERCOLLIDE | FLAG2_SPECIALNONSOLID;
 
 		HOBJECT hClientObj = g_pLTClient->GetClientObject();

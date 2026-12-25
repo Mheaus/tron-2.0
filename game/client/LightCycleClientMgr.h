@@ -36,6 +36,15 @@ class CLightCycleClientMgr
 
 		bool	IsLocalRiding() const { return m_bLocalOn; }
 		bool	IsLocalCrashed() const { return m_bLocalCrashed; }
+
+		// The spectator camera (CLightCycleSpectator). GetNextRider gives the rider after hAfter, or NULL at the end of the list.
+		HOBJECT	GetNextRider(HOBJECT hAfter) const;
+		// The player has a cycle that is not derezzed.
+		bool	IsLocalRacing() const;
+		// Puts the ride camera on hCycle. NULL gives the camera back to the player.
+		void	WatchCycle(HOBJECT hCycle);
+		void	StartWatchPan();
+		bool	IsWatchCameraOn() const { return m_hWatched != LTNULL; }
 		// Retail CSHELL 0x1011c3c0 and 0x1011cb50: from the change to the cycle physics to the end of the IntroFX of the
 		// player, the local cycle does not move or turn.
 		bool	IsLocalHeld() const { return m_fLocalHoldLimit >= 0.0f || m_fLocalAddLimit >= 0.0f; }
@@ -253,8 +262,10 @@ class CLightCycleClientMgr
 			float	fStartRadius, fEndRadius;
 			float	fStartPhi, fEndPhi;		// radians from the vertical
 			float	fStartTheta, fEndTheta;	// radians
+			bool	bHold;		// the camera stays at the end of the sweep
 		};
 		CamSweep				m_CamSweep;
+		HOBJECT					m_hWatched;
 		void		StartCameraSweep();
 		bool		UpdateCameraSweep(HOBJECT hCamera, const LTVector& vTarget, float fNow);
 		LTVector	ClipCameraPoint(const LTVector& vTarget, const LTVector& vWanted, bool& bClipped) const;

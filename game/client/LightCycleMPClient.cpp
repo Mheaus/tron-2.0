@@ -10,6 +10,7 @@
 #include "LightCycleMPClient.h"
 #include "TronClientTeams.h"
 #include "LightCycleGame.h"
+#include "LightCycleSpectator.h"
 #include "LightCycleMPShared.h"
 #include "LightCycleShared.h"
 #include "MsgIDs.h"
@@ -59,7 +60,8 @@ void CLightCycleMPClient::Clear()
 	m_nNumTeams = 0;
 	m_nMaxTeamSize = 0;
 	m_nTeamRevision++;
-	m_bSpectator = false;
+	m_bCountdown = false;
+	m_bRacerReady = false;
 	m_nRace = 1;
 }
 
@@ -107,6 +109,8 @@ void CLightCycleMPClient::OnMessage(ILTMessage_Read* pMsg)
 	{
 		case kLCMP_RaceStart:
 		{
+			m_bCountdown = false;
+			m_bRacerReady = false;
 			pMsg->Readfloat();
 			m_nRace = pMsg->Readuint8();
 			LoadString(kStrGetReady, szText, sizeof(szText));
@@ -116,6 +120,7 @@ void CLightCycleMPClient::OnMessage(ILTMessage_Read* pMsg)
 
 		case kLCMP_State:
 		{
+			m_bCountdown = true;
 			const uint8 nRacers = pMsg->Readuint8();
 			const uint16 nSeconds = pMsg->Readuint16();
 			FormatString(kStrCyclists, szText, sizeof(szText), (int)nRacers);
@@ -132,11 +137,13 @@ void CLightCycleMPClient::OnMessage(ILTMessage_Read* pMsg)
 		}
 
 		case kLCMP_RacerReady:
-			m_bSpectator = false;
+			CLightCycleSpectator::Instance().Clear();
+			m_bRacerReady = true;
 			break;
 
 		case kLCMP_RaceResult:
 		{
+			m_bCountdown = false;
 			pMsg->Readuint16();
 			const uint8 nRace = pMsg->Readuint8();
 			const uint8 nWinner = pMsg->Readuint8();
@@ -151,6 +158,7 @@ void CLightCycleMPClient::OnMessage(ILTMessage_Read* pMsg)
 
 		case kLCMP_GameResult:
 		{
+			m_bCountdown = false;
 			pMsg->Readuint16();
 			pMsg->Readuint8();
 			const uint8 nWinner = pMsg->Readuint8();
@@ -169,7 +177,14 @@ void CLightCycleMPClient::OnMessage(ILTMessage_Read* pMsg)
 			break;
 
 		case kLCMP_Spectator:
-			m_bSpectator = pMsg->Readbool() != false;
+			if (!pMsg->Readbool())
+				CLightCycleSpectator::Instance().Clear();
+			else
+			{
+				m_bRacerReady = false;
+				if (!CLightCycleSpectator::Instance().IsWatching())
+					CLightCycleSpectator::Instance().Next();
+			}
 			break;
 
 		case kLCMP_TeamEliminated:

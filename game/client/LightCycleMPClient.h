@@ -37,7 +37,8 @@ class CLightCycleMPClient
 		uint8	GetNumTeams() const { return m_nNumTeams; }
 		uint8	GetMaxTeamSize() const { return m_nMaxTeamSize; }
 		uint32	GetTeamRevision() const { return m_nTeamRevision; }
-		bool	IsSpectator() const { return m_bSpectator; }
+		// The client has a place in the race that starts after the countdown.
+		bool	IsWaitingForStart() const { return m_bCountdown && m_bRacerReady; }
 		uint8	GetRace() const { return m_nRace; }
 
 	private :
@@ -52,7 +53,8 @@ class CLightCycleMPClient
 		uint8		m_nNumTeams;
 		uint8		m_nMaxTeamSize;
 		uint32		m_nTeamRevision;
-		bool		m_bSpectator;
+		bool		m_bCountdown;		// Retail +0x00 is 1.
+		bool		m_bRacerReady;		// Retail +0x1f.
 		uint8		m_nRace;
 };
 
