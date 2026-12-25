@@ -57,6 +57,7 @@ namespace
 	const float kJumpSamePlace		= 16.0f;	// m10-04: 52 level jumps against a wall, each from the same place, in 90 s
 	const float kJumpSideSpeed		= 200.0f;	// m10-02: a jump of 130 with 348 across the way fell 529
 	const float kLongFrame			= 0.1f;		// a longer frame moves the player by no more than a frame of this time
+	const float kTakeOffNear		= 32.0f;	// a stop this near the take-off of a jump up is at the take-off
 	const float kStopPlace			= 32.0f;	// two stops this near each other are at one place
 	const int	kStopPlans			= 2;		// the stops at one place that plan again: the next ones try the actions
 	const float kStuckProgress		= 12.0f;	// the progress of a check under this is no progress
@@ -2379,11 +2380,11 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 	if (bHoldRun) Hold(COMMAND_ID_RUN);
 	if (m_bCrouch && !point.bJump) Hold(COMMAND_ID_DUCK);
 
+	LTVector vEdge = move.nNext ? move.aPoints[move.nNext - 1].vPos : move.vFrom;
 	if (bOnGround && fNow >= move.fActionUntil)
 	{
 		bool bJump = false;
 		// Jump at the edge: when the player stands at the last point. Jump again after a failed jump.
-		LTVector vEdge = move.nNext ? move.aPoints[move.nNext - 1].vPos : move.vFrom;
 		bool bAtEdge = fDist <= FlatDist(vEdge, w) + 8.0f;
 		// A high climb needs a run-up: back up, run, then jump, as a player does. After two failed tries the walk plans again.
 		bool bHighClimb = w.y - fFeet > LTMAX(60.0f, m_fMaxClimb - 30.0f);
@@ -2511,6 +2512,19 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 				move.fActionUntil = fNow + 0.25f;
 				const LTVector& d = move.aPoints[nDoor].vPos;
 				Log(m_bCurrent ? m_Current.sId : "-", "info", Format("no progress at the door (%.0f %.0f %.0f): the activate key", d.x, d.y, d.z));
+			}
+			else if (point.bJump && !move.bJumpDone && !move.bRunUp && w.y > fFeet + 1.0f && fDist <= FlatDist(vEdge, w) + kTakeOffNear)
+			{
+				// The foot of a rim holds the player box before the take-off point, and the box hangs on it: back up, run and jump.
+				Log(m_bCurrent ? m_Current.sId : "-", "info", Format("no progress at the take-off (%.0f %.0f %.0f), %.0f from the landing: a run-up", vPos.x, fFeet, vPos.z, fDist));
+				move.nStuck = 0;
+				move.nJumps++;
+				move.vJumpFrom = LTVector(vPos.x, fFeet, vPos.z);
+				move.bRunUp = true;
+				move.bJumpDone = true;
+				move.fJumpTime = fNow;
+				move.nAction = 5;
+				move.fActionUntil = fNow + 0.25f;
 			}
 			else
 			{
