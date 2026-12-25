@@ -268,7 +268,8 @@ touch /tmp/web-bot/bot.cmd.end                                          # ends t
 
 The folder of `BOT_FILE` must exist. The bot command `log SHOT_<name>` writes the screenshot `platform/web/run/out/bot/<name>.png`.
 `log KEY_<name>` presses a key of the page, for example `log KEY_F1`. For a function key, the log then says if the
-page stopped the action of the browser (`harness: keydown F1, stopped by the page: true`).
+page stopped the action of the browser (`harness: keydown F1, stopped by the page: true`). `log CLICK_<x>_<y>` clicks
+a point of the canvas; the coordinates go from 0 to 1000.
 
 ## How it works
 

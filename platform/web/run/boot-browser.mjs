@@ -11,7 +11,8 @@
 //   BROWSER_PLAYWRIGHT  firefox or webkit: the headless build of Playwright, with BROWSER_PROFILE
 //   BOT_FILE         command file of the test bot on this side: "tools/test/testbot.mjs --attach <file>" then plays
 //                    the browser game (scenario "bot"). The run ends when <file>.end exists. The bot command
-//                    "log SHOT_<name>" takes a screenshot, and "log KEY_<name>" presses a key of the page.
+//                    "log SHOT_<name>" takes a screenshot, "log KEY_<name>" presses a key of the page, and
+//                    "log CLICK_<x>_<y>" clicks a point of the canvas (0 to 1000).
 import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -286,6 +287,10 @@ async function bridgeBot(file) {
         record(`harness: screenshot ${name}.png`);
       }
       for (const [, key] of news.matchAll(/ start log KEY_(\w+)/g)) await page.keyboard.press(key, { delay: 100 });
+      for (const [, x, y] of news.matchAll(/ start log CLICK_(\d+)_(\d+)/g)) {
+        const box = await page.locator('#screen').boundingBox();
+        await page.mouse.click(box.x + x * box.width / 1000, box.y + y * box.height / 1000, { delay: 100 });
+      }
       // The driver reads the state after it finds the result in the log, so the state goes first.
       const state = await read(`${inEngine}.state.json`);
       if (state === null) break;
