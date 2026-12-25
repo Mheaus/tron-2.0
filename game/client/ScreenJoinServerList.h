@@ -30,6 +30,7 @@ public:
 
 	LTBOOL	Build();
 	void	OnFocus(LTBOOL bFocus);
+	LTBOOL	Render(HSURFACE hDestSurf);
 
 	// The message box callbacks call these.
 	void	OnEditAddress(const char* sAddress);
@@ -53,6 +54,7 @@ private:
 	uint8			m_nTypeFilter;
 	std::string		m_sAddress;
 
+	CLTGUITextCtrl*		m_pHeaders[kNumColumns];
 	CLTGUIListCtrl*		m_pServerList;
 	CLTGUITextCtrl*		m_pStatus;
 	CLTGUIColumnCtrl*	m_pJoinIP;
