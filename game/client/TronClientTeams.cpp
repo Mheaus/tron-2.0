@@ -8,6 +8,7 @@
 
 #include "Stdafx.h"
 #include "TronClientTeams.h"
+#include "TronPlayerSkin.h"
 #include "RetailStrings.h"
 #include "InterfaceMgr.h"
 #include "GameClientShell.h"
@@ -115,6 +116,7 @@ void CTronClientTeams::OnTeamUpdate(ILTMessage_Read* pMsg)
 	}
 	m_aTeams[nId].Read(pMsg);
 	m_nRevision++;
+	UpdateTronHandSkins();
 }
 
 TronCycleRecord CTronClientTeams::GetCycleRecord(uint32 nClientId) const
