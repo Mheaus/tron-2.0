@@ -1,0 +1,33 @@
+name: CI retry
+
+# GitHub cancels a job that gets no hosted runner in 15 minutes, and the run then fails.
+# This workflow starts such a job again, two times at most.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions:
+  actions: write
+
+jobs:
+  retry:
+    name: Start the jobs that had no runner
+    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt < 3
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_ID: ${{ github.event.workflow_run.id }}
+      ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+    steps:
+      - name: Retry if each failed job never started
+        run: |
+          jobs=$(gh api --paginate "repos/$GH_REPO/actions/runs/$RUN_ID/attempts/$ATTEMPT/jobs" --jq '.jobs[]')
+          no_runner=$(jq -s '[.[] | select(.conclusion == "cancelled" and (.steps | length) == 0)] | length' <<< "$jobs")
+          failed=$(jq -s '[.[] | select(.conclusion == "failure" or .conclusion == "timed_out")] | length' <<< "$jobs")
+          echo "jobs without a runner: $no_runner, failed jobs: $failed"
+          if [ "$no_runner" -gt 0 ] && [ "$failed" -eq 0 ]; then
+            gh run rerun "$RUN_ID" --failed
+          fi
