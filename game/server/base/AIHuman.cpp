@@ -1546,8 +1546,7 @@ void CAIHuman::UpdateNodes()
 	{
 		// Retail 0x1016d86e: the eyes of the Seeker are at its root node, because
 		// its head goes under the ground.
-		const AIBM_Template* pTemplate = GetTronAITemplate();
-		const bool bSeeker = pTemplate && !stricmp( pTemplate->szName, "Seeker" );
+		const bool bSeeker = IsSeeker();
 
 		if ( INVALID_MODEL_NODE == m_hHeadNode )
 		{

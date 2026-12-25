@@ -298,6 +298,7 @@ class CAI : public CCharacter, public IAISensing
         LTBOOL HasDangerousWeapon();
 
 		const AIBM_Template* GetTronAITemplate() const { return m_pAITemplate; }
+		bool IsSeeker() const;
 
 		// Retail Tron attack sides, from the AttackLeftMaxDist, AttackRightMaxDist and
 		// AttackCenterMaxDist brain data. The target visibility test starts at the current side.

@@ -1643,6 +1643,16 @@ void CAI::InitialUpdate()
 
 void CAI::HandleTouch(HOBJECT hObj)
 {
+	// Retail 0x1012b3ae: a player who touches the Seeker dies.
+	if ( IsSeeker() && IsPlayer( hObj ) )
+	{
+		DamageStruct damage;
+		damage.eType	= DT_ELECTROCUTE;
+		damage.fDamage	= 1000000.0f;
+		damage.hDamager	= m_hObject;
+		damage.DoDamage( this, hObj, m_hObject );
+	}
+
 	if ( m_pState )
 	{
 		m_pState->HandleTouch(hObj);
@@ -4245,7 +4255,21 @@ bool CAI::FilterDamage( DamageStruct *pDamageStruct )
 		pDamageStruct->fDamage *= ( 1.0f - GetDefensePercentage( &pDamageStruct->vDir ) );
 	}
 
+	// Retail 0x1013084e: the Seeker takes no damage while it is under the ground or stunned.
+	if( IsSeeker() &&
+		( m_pAnimationContext->IsPropSet( kAPG_Action, kAP_Stunned ) ||
+		  m_pAnimationContext->IsPropSet( kAPG_Movement, kAP_Run ) ||
+		  m_pAnimationContext->IsPropSet( kAPG_Movement, kAP_Walk ) ) )
+	{
+		pDamageStruct->fDamage = 0.0f;
+	}
+
 	return CCharacter::FilterDamage( pDamageStruct );
+}
+
+bool CAI::IsSeeker() const
+{
+	return m_pAITemplate && !stricmp( m_pAITemplate->szName, "Seeker" );
 }
 
 // ----------------------------------------------------------------------- //
