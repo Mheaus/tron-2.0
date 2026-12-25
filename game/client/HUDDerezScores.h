@@ -10,10 +10,11 @@
 #define __HUD_DEREZ_SCORES_H__
 
 #include "HUDScores.h"
+#include "TronTeamRecord.h"
 
 // The retail board reads the [DiscScores] layout and has four columns: derezzes, player, ping
 // and rounds won. The NOLF2 board of CHUDScores reads column keys that the retail layout does not have.
-// In game type 7, the board has the five columns of the retail light cycle board (CSHELL 0x10038150).
+// In game type 7, the board has the columns and the team rows of the retail light cycle board (CSHELL 0x100386c0, 0x10038760).
 // In game type 8, the board has the team lines of the retail Team Derez board (CSHELL 0x1003de10).
 // In game types 5 and 6, the board has the team and status columns of retail CHUDDiscScores (CSHELL 0x1002a050).
 class CHUDDerezScores : public CHUDScores
@@ -29,8 +30,8 @@ public:
 	void	Show(bool bDraw, bool bScreen = false);
 
 	enum { kMaxColumns = 7 };
-	// Retail CHUDTeamDeathmatchScores has 22 rows (0x1003f1ff).
-	enum { kMaxRows = 22 };
+	// Retail CHUDTeamDeathmatchScores has 22 rows (0x1003f1ff), the light cycle board has 24 (0x100380ba).
+	enum { kMaxRows = 24 };
 	enum Mode { kModeDerez, kModeLightCycles, kModeTeamDerez, kModeDiscArena };
 	// Retail CHUDDiscScores Init 0x10029d53..0x10029d91: the status icons of a Disc Arena player.
 	enum Status { kStatusPlaying, kStatusWaitMatch, kStatusWaitTournament, kNumStatus, kStatusNone = kNumStatus };
@@ -43,6 +44,8 @@ private:
 	void	PlaceControls();
 	void	BuildColumns(Mode eMode);
 	int		FillTeamRows();
+	int		FillCycleRows();
+	void	SetCycleRow(int nRow, const std::string& sName, const TronCycleRecord& scores, const std::string& sPing, bool bDerezzed);
 	void	RenderRowBackgrounds();
 	int		FillDiscRows();
 	void	PlaceStatusIcon(int nRow, Status eStatus);
@@ -61,6 +64,7 @@ private:
 	uint32				m_nLocalTextColor;
 	bool				m_bDerezInited;
 	int					m_nRowsShown;
+	int					m_nRowGaps;
 	HTEXTURE			m_hStatus[kNumStatus];
 	LT_POLYFT4			m_StatusIcon[kMaxRows];
 	Status				m_eRowStatus[kMaxRows];

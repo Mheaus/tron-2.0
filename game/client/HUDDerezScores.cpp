@@ -14,6 +14,7 @@
 #include "GameClientShell.h"
 #include "ClientInfoMgr.h"
 #include "TronClientTeams.h"
+#include "LightCycleMPClient.h"
 #include "DiscArenaClient.h"
 
 #include <algorithm>
@@ -114,17 +115,15 @@ namespace
 		return SET_ARGB((uint8)(fAlpha * 255.0f), (uint8)vColor.x, (uint8)vColor.y, (uint8)vColor.z);
 	}
 
-	// The rows in the order of the board: the most derezzes first, or in game type 7 the most points first.
-	std::vector<CLIENT_INFO*> SortedClients(bool bLightCycles)
+	// The rows in the order of the board: the most derezzes first.
+	std::vector<CLIENT_INFO*> SortedClients()
 	{
 		std::vector<CLIENT_INFO*> aClients;
 		CClientInfoMgr* pMgr = g_pInterfaceMgr->GetClientInfoMgr();
 		for (CLIENT_INFO* pCI = pMgr ? pMgr->GetFirstClient() : LTNULL; pCI; pCI = pCI->pNext)
 			aClients.push_back(pCI);
-		std::stable_sort(aClients.begin(), aClients.end(), [bLightCycles](CLIENT_INFO* a, CLIENT_INFO* b)
+		std::stable_sort(aClients.begin(), aClients.end(), [](CLIENT_INFO* a, CLIENT_INFO* b)
 		{
-			if (bLightCycles)
-				return CTronClientTeams::Instance().GetCycleRecord(a->nID).nScore > CTronClientTeams::Instance().GetCycleRecord(b->nID).nScore;
 			return a->sScore.GetFrags() > b->sScore.GetFrags();
 		});
 		return aClients;
@@ -140,6 +139,7 @@ CHUDDerezScores::CHUDDerezScores()
 	m_nLocalTextColor = argbWhite;
 	m_bDerezInited = false;
 	m_nRowsShown = 0;
+	m_nRowGaps = 0;
 	m_nNumColumns = 0;
 	m_eMode = kModeDerez;
 }
@@ -215,6 +215,7 @@ void CHUDDerezScores::UpdateLayout()
 void CHUDDerezScores::BuildColumns(Mode eMode)
 {
 	m_eMode = eMode;
+	m_nRowGaps = 0;
 	const bool bLightCycles = (eMode == kModeLightCycles);
 	const Column* pColumns = kColumns;
 	m_nNumColumns = (int)ARRAY_LEN(kColumns);
@@ -343,18 +344,19 @@ void CHUDDerezScores::Update()
 	if (m_eMode == kModeDiscArena)
 		PlaceKey();
 
-	const bool bLightCycles = (m_eMode == kModeLightCycles);
 	std::vector<CLIENT_INFO*> aClients;
 	if (m_eMode == kModeTeamDerez)
 		m_nRowsShown = FillTeamRows();
 	else if (m_eMode == kModeDiscArena)
 		m_nRowsShown = FillDiscRows();
+	else if (m_eMode == kModeLightCycles)
+		m_nRowsShown = FillCycleRows();
 	else
 	{
-		aClients = SortedClients(bLightCycles);
+		aClients = SortedClients();
 		m_nRowsShown = (int)LTMIN(aClients.size(), (size_t)kMaxPlayers);
 	}
-	for (int i = (m_eMode == kModeTeamDerez || m_eMode == kModeDiscArena) ? m_nRowsShown : 0; i < kMaxRows; i++)
+	for (int i = (m_eMode == kModeDerez) ? 0 : m_nRowsShown; i < kMaxRows; i++)
 	{
 		if (i >= m_nRowsShown)
 		{
@@ -363,20 +365,6 @@ void CHUDDerezScores::Update()
 		}
 		CLIENT_INFO* pCI = aClients[i];
 		char szText[64];
-		if (bLightCycles)
-		{
-			const TronCycleRecord record = CTronClientTeams::Instance().GetCycleRecord(pCI->nID);
-			m_Rows[i].SetString(0, pCI->sName.c_str());
-			m_Rows[i].SetString(1, Number(record.nRaceScore).c_str());
-			m_Rows[i].SetString(2, Number(record.nScore).c_str());
-			m_Rows[i].SetString(3, Number(record.nRaceWins).c_str());
-			m_Rows[i].SetString(4, Number(pCI->nPing).c_str());
-			// Retail CSHELL 0x10038e0b..0x10038e36: a derezzed rider has the ElimTextColor.
-			const uint32 nColor = LayoutColor(record.bDerezzed ? "ElimTextColor" : "TextColor", LTNULL, kLightCycleLayoutTag);
-			m_Rows[i].SetColors(nColor, nColor, nColor);
-			m_Rows[i].Show(LTTRUE);
-			continue;
-		}
 		snprintf(szText, sizeof(szText), "%d", (int)pCI->sScore.GetFrags());
 		m_Rows[i].SetString(0, szText);
 		m_Rows[i].SetString(1, pCI->sName.c_str());
@@ -386,7 +374,7 @@ void CHUDDerezScores::Update()
 		m_Rows[i].Show(LTTRUE);
 	}
 
-	uint16 nHeight = (uint16)((m_nBaseFontSize + kPadding) + m_nRowsShown * (m_nBaseFontSize + 2) + 2 * kPadding);
+	uint16 nHeight = (uint16)((m_nBaseFontSize + kPadding) + m_nRowsShown * (m_nBaseFontSize + 2) + m_nRowGaps * m_nBaseFontSize + 2 * kPadding);
 	m_Background.SetSize(m_nWidth, nHeight);
 	m_Border.SetSize(m_nWidth, nHeight);
 }
@@ -454,6 +442,85 @@ int CHUDDerezScores::FillTeamRows()
 			row.SetString(5, Number(aMembers[i]->nPing).c_str());
 			row.Show(LTTRUE);
 		}
+	}
+	return nRow;
+}
+
+void CHUDDerezScores::SetCycleRow(int nRow, const std::string& sName, const TronCycleRecord& scores, const std::string& sPing, bool bDerezzed)
+{
+	CLTGUIColumnCtrl& row = m_Rows[nRow];
+	row.SetString(0, sName.c_str());
+	row.SetString(1, Number(scores.nRaceScore).c_str());
+	row.SetString(2, Number(scores.nScore).c_str());
+	row.SetString(3, Number(scores.nRaceWins).c_str());
+	row.SetString(4, sPing.c_str());
+	// Retail CSHELL 0x10038e0b..0x10038e36, 0x1003965c..0x10039685: a derezzed rider or team has the ElimTextColor.
+	const uint32 nColor = LayoutColor(bDerezzed ? "ElimTextColor" : "TextColor", LTNULL, kLightCycleLayoutTag);
+	row.SetColors(nColor, nColor, nColor);
+	const int nRowTop = m_nBaseFontSize + kPadding + nRow * (m_nBaseFontSize + 2) + m_nRowGaps * m_nBaseFontSize;
+	row.SetBasePos(LTIntPt(m_BasePos.x, m_BasePos.y + nRowTop));
+	row.ApplyPosition(m_fScale, g_pInterfaceResMgr->Get4x3Offset());
+	row.Show(LTTRUE);
+}
+
+// Retail CSHELL 0x10036a00..0x10036f45 and 0x100f1730. For each team with members, the most points first:
+// - teams of one player: one row with the name, the scores and the ping of the player (0x10038800),
+// - larger teams: a gap, a team row with the sums of the members, then the members, the most points first (0x10039230).
+// Riders with equal points come with the higher number first.
+int CHUDDerezScores::FillCycleRows()
+{
+	CTronClientTeams& teams = CTronClientTeams::Instance();
+	CClientInfoMgr* pMgr = g_pInterfaceMgr->GetClientInfoMgr();
+	const bool bTeams = CLightCycleMPClient::Instance().GetMaxTeamSize() > 1;
+
+	std::vector<int> aTeams;
+	for (int t = TronTeamRecord::kSpectatorTeam - 1; t >= 0; t--)
+		aTeams.push_back(t);
+	std::stable_sort(aTeams.begin(), aTeams.end(), [&teams](int a, int b)
+	{
+		const TronTeamRecord& teamA = teams.GetTeam(a);
+		const TronTeamRecord& teamB = teams.GetTeam(b);
+		if ((teamA.nState == 0) != (teamB.nState == 0))
+			return teamA.nState == 0;
+		return teamA.nPoints > teamB.nPoints;
+	});
+
+	m_nRowGaps = 0;
+	int nRow = 0;
+	for (size_t t = 0; t < aTeams.size() && nRow < kMaxRows; t++)
+	{
+		const std::vector<uint32>& lstMembers = teams.GetTeam(aTeams[t]).lstMembers;
+		std::vector<std::pair<CLIENT_INFO*, TronCycleRecord> > aMembers;
+		TronCycleRecord sum;
+		sum.bDerezzed = true;
+		for (size_t i = 0; i < lstMembers.size(); i++)
+		{
+			CLIENT_INFO* pCI = pMgr ? pMgr->GetClientByID(lstMembers[i]) : LTNULL;
+			if (!pCI)
+				continue;
+			const TronCycleRecord record = teams.GetCycleRecord(lstMembers[i]);
+			sum.nRaceScore = (int16)(sum.nRaceScore + record.nRaceScore);
+			sum.nScore = (int16)(sum.nScore + record.nScore);
+			sum.nRaceWins = (int16)(sum.nRaceWins + record.nRaceWins);
+			sum.bDerezzed = sum.bDerezzed && record.bDerezzed;
+			aMembers.push_back(std::make_pair(pCI, record));
+		}
+		if (aMembers.empty())
+			continue;
+		if (!bTeams)
+		{
+			SetCycleRow(nRow++, aMembers[0].first->sName, aMembers[0].second, Number(aMembers[0].first->nPing), aMembers[0].second.bDerezzed);
+			continue;
+		}
+
+		std::sort(aMembers.begin(), aMembers.end(), [](const std::pair<CLIENT_INFO*, TronCycleRecord>& a, const std::pair<CLIENT_INFO*, TronCycleRecord>& b)
+		{
+			return a.second.nScore != b.second.nScore ? a.second.nScore > b.second.nScore : a.first->nID > b.first->nID;
+		});
+		m_nRowGaps++;
+		SetCycleRow(nRow++, CLightCycleMPClient::Instance().GetTeamName(aTeams[t]), sum, "-", sum.bDerezzed);
+		for (size_t i = 0; i < aMembers.size() && nRow < kMaxRows; i++)
+			SetCycleRow(nRow++, "     " + aMembers[i].first->sName, aMembers[i].second, Number(aMembers[i].first->nPing), aMembers[i].second.bDerezzed);
 	}
 	return nRow;
 }
