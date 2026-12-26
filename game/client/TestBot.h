@@ -1328,6 +1328,7 @@ class CTestBot
 		// and the learned facts. False after too many replans for the goal: the walk then fails.
 		bool	Replan(Mover& move, const std::string& sWhy);
 		// The AI volume links of jumps that failed twice in this world: each AI path request excludes them.
+		bool	DirectWalkIsShorter(const Mover& move, const std::vector<TestBotNav::PathPoint>& aPath) const;
 		bool	BrakeAtEdge(const Mover& move, const LTVector& vAheadDir, bool bWayPlanned);
 		static int	CountStopHere(Mover& move, const LTVector& vFeet);
 		void	AddFailedLink(const std::string& sLink);
