@@ -64,6 +64,7 @@ namespace
 
 CClientWeaponContinuousFireBase::CClientWeaponContinuousFireBase()
 :	m_bContinuousFire( false ),
+	m_bCancelFire( false ),
 	m_fNextShotTime( 0.0f ),
 	m_fLastShotTime( 0.0f ),
 	m_fEnergyToSend( 0.0f )
@@ -91,6 +92,13 @@ void CClientWeaponContinuousFireBase::Fire( bool bFire )
 		return;
 	}
 
+	// Retail CSHELL 0x100188ae: a release before the first shot cancels that shot.
+	if ( m_bCancelFire )
+	{
+		m_bCancelFire = false;
+		return;
+	}
+
 	m_bContinuousFire = true;
 	m_fEnergyToSend = 0.0f;
 
@@ -109,6 +117,27 @@ void CClientWeaponContinuousFireBase::Fire( bool bFire )
 	}
 
 	FireContinuousShot();
+}
+
+// Retail CSHELL 0x100184d0.
+void CClientWeaponContinuousFireBase::HandleFireKeyDownTransition()
+{
+	m_bCancelFire = false;
+	CClientWeapon::HandleFireKeyDownTransition();
+}
+
+// Retail CSHELL 0x100184f0.
+void CClientWeaponContinuousFireBase::HandleFireKeyUpTransition()
+{
+	if ( m_bContinuousFire )
+	{
+		StopContinuousFire();
+	}
+	else
+	{
+		m_bCancelFire = true;
+	}
+	CClientWeapon::HandleFireKeyUpTransition();
 }
 
 WeaponState CClientWeaponContinuousFireBase::Update( bool bFire, FireType eFireType )

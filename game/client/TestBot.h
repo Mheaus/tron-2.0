@@ -809,6 +809,7 @@ class CTestBot
 		bool		m_bClassic;	// fight classic: the rules of round 7 (block against each shooter, cone dodge for discs only, no line test), for an A/B
 		// Holds the moves that walk the player in a flat world direction.
 		void	HoldDirection(const LTVector& vDir);
+		void	HoldBrake(const LTVector& vDir);
 		bool	HasLineOfFire(const LTVector& vFrom, const LTVector& vTo, HOBJECT hTarget) const;
 		void	LogHiddenShooter(const std::string& sId, HOBJECT hTarget);
 		Status	AimLinesCommand(const std::vector<std::string>& a, std::string& sResult);
@@ -1139,6 +1140,7 @@ class CTestBot
 			int			nRetries = 0;
 			float		fLastFloor = 0.0f;	// the height of the block of the last landing
 			float		fEndTime = -1.0f;
+			float		fOverSince = -1.0f;	// the walk ended over the lower block, or -1
 			float		fStillSince = -1.0f;	// the player stops before the next jump
 			bool		bBack = false;		// after a miss, the player walks back to the point of its block
 		};
@@ -1326,6 +1328,7 @@ class CTestBot
 		// and the learned facts. False after too many replans for the goal: the walk then fails.
 		bool	Replan(Mover& move, const std::string& sWhy);
 		// The AI volume links of jumps that failed twice in this world: each AI path request excludes them.
+		bool	DirectWalkIsShorter(const Mover& move, const std::vector<TestBotNav::PathPoint>& aPath) const;
 		bool	BrakeAtEdge(const Mover& move, const LTVector& vAheadDir, bool bWayPlanned);
 		static int	CountStopHere(Mover& move, const LTVector& vFeet);
 		void	AddFailedLink(const std::string& sLink);
@@ -1400,6 +1403,7 @@ class CTestBot
 		bool		m_bGapAuto;
 		int			m_nEdgeStops;	// the fight moves that the edge guard stopped
 		float		m_fEdgeLog;
+		LTVector	m_vBrake;	// the direction of the keys of a brake at an edge in this frame, or zero
 		bool		m_bRun;			// "speed run": the player runs, whatever the "Always run" option
 		bool		m_bCrouch;		// "speed crouch": the player walks crouched, with the lowest footstep volume
 		bool		m_bSneak;		// "sneak on": a walk waits while an AI would see the next part of the path

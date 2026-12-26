@@ -357,6 +357,7 @@ CTestBot::CTestBot()
 	m_bClimbAuto = m_bGapAuto = true;
 	m_nEdgeStops = 0;
 	m_fEdgeLog = -100.0f;
+	m_vBrake.Init();
 	m_nAIPaths = 0;
 	m_nFallbacks = 0;
 	m_nPathFails = 0;
@@ -467,6 +468,7 @@ void CTestBot::Update()
 	ReadCommandFile();
 	memset(m_abHeld, 0, sizeof(m_abHeld));
 	m_bSetView = false;
+	m_vBrake.Init();
 	UpdateCinematic();
 	UpdatePostload();
 	UpdateTileLogBackground();
@@ -1099,6 +1101,9 @@ void CTestBot::ApplyControls()
 	// The engine sends OnCommandOn and OnCommandOff on each change of a key state. The bot does the same,
 	// because some code reads these events and not IsCommandOn.
 	if (m_bCarryCharge) m_abHeld[COMMAND_ID_FIRING] = true;
+	// A block or an aim turns the view after the walk set its keys. A brake with the keys of the old view pushes the player
+	// over the edge (m09-03): set the keys of the brake in the final view.
+	if (m_vBrake.MagSqr() > 0.0f) HoldDirection(m_vBrake);
 	for (int i = 0; i < kMaxCommands; ++i)
 	{
 		if (m_abHeld[i] == m_abWasHeld[i]) continue;
@@ -1643,7 +1648,7 @@ bool CTestBot::BrakeAtEdge(const Mover& move, const LTVector& vAheadDir, bool bW
 	LTVector vDir = vVel / fSpeed;
 	if (bWayPlanned && vDir.Dot(vAheadDir) > kBrakeSameWay) return false;
 	if (HasFloorAhead(vDir, kBrakeDrop, 16.0f + fSpeed * kBrakeTime)) return false;
-	HoldDirection(-vDir);
+	HoldBrake(-vDir);
 	if (Now() - m_fEdgeLog > 1.0f)
 	{
 		m_fEdgeLog = Now();
@@ -1944,6 +1949,29 @@ CTestBot::Mover::State CTestBot::UpdateMove(Mover& move)
 	return eState;
 }
 
+// The server path enters a volume at an entry point. On a long volume (m03-01 Bridge01), the way to a goal 60 away goes back
+// over the whole bridge.
+bool CTestBot::DirectWalkIsShorter(const Mover& move, const std::vector<TestBotNav::PathPoint>& aPath) const
+{
+	const float kDirectMax = 600.0f, kLongWay = 3.0f, kLongWayMin = 600.0f;
+	LTVector vPos, vDims;
+	if (!move.bFloorGoal || aPath.empty() || !GetPlayerPos(vPos, vDims) || !g_pPlayerMgr->GetMoveMgr()->IsOnGround()) return false;
+	const LTVector vFeet(vPos.x, vPos.y - vDims.y, vPos.z);
+	const float fDirect = FlatDist(vFeet, move.vGoal);
+	float fWay = 0.0f;
+	LTVector vPrev = vFeet;
+	for (const TestBotNav::PathPoint& p : aPath)
+	{
+		fWay += FlatDist(vPrev, p.vPos);
+		vPrev = p.vPos;
+	}
+	if (fDirect > kDirectMax || fWay < LTMAX(fDirect * kLongWay, kLongWayMin)) return false;
+	std::vector<TestBotNav::PathPoint> aJumps;
+	LTVector vEnd = move.vGoal;
+	if (!TestBotNav::CheckLeg(vFeet, move.vGoal, vDims, false, m_fMaxClimb, m_fMaxGap, aJumps, vEnd).empty() || !aJumps.empty()) return false;
+	return FlatDist(vEnd, move.vGoal) < kStairStart && fabsf(vEnd.y - move.vGoal.y) < kFallHeight;
+}
+
 CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 {
 	m_fMoveStepTime = Now();
@@ -1977,6 +2005,14 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 				p.bJump = cKind == 'u' || cKind == 'o';
 				p.sLink = szLink;
 				aPath.push_back(p);
+			}
+			if (DirectWalkIsShorter(move, aPath))
+			{
+				TestBotNav::PathPoint goal;
+				goal.vPos = move.vGoal;
+				goal.sLink = "-";
+				aPath.assign(1, goal);
+				sServerNote += "; a direct walk replaces the long way over the volumes";
 			}
 			// The AIs pass where the player cannot: a player blocker, a glass case, a gap that the AIs do not see,
 			// a damage volume that the level turns on for the player. A dry run of the player mover tests each walk.
@@ -2313,7 +2349,7 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 		move.fCheckDist = -1.0f;
 		if ((!bOnGround || fGroundSpeed > kBrakeSpeed) && fNow - move.fBrakeStart < kBrakeMax)
 		{
-			if (fGroundSpeed > 1.0f) HoldDirection(-vGroundVel);
+			if (fGroundSpeed > 1.0f) HoldBrake(-vGroundVel);
 			return move.eState;
 		}
 		move.fBrakeStart = -1.0f;
@@ -2392,7 +2428,7 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 		// A plan takes one long frame, and in that frame the speed carries the player over the edge: stop before the plan.
 		if (fGroundSpeed > kBrakeSpeed)
 		{
-			HoldDirection(-vGroundVel);
+			HoldBrake(-vGroundVel);
 			move.fBrakeStart = fNow;
 			return move.eState;
 		}
@@ -4094,8 +4130,9 @@ CTestBot::Status CTestBot::UpdateCommand(Command& cmd, std::string& sResult)
 			}
 			else if (cmd.move.eState == Mover::kIdle)
 			{
-				// The reticle can target the object out of this reach: a character behind a counter.
-				bool bOnTarget = cmd.hTarget && pTargetMgr->GetTargetObject() == cmd.hTarget && pTargetMgr->CanActivateTarget();
+				// The reticle can target the object out of this reach: a character behind a counter. It also targets a character
+				// far out of the activation range (m02-04 12626_MP at 737): that one needs the walk.
+				bool bOnTarget = cmd.hTarget && pTargetMgr->GetTargetObject() == cmd.hTarget && pTargetMgr->CanActivateTarget() && pTargetMgr->IsTargetInRange();
 				if ((FlatDist(vPos, cmd.vTarget) <= fReach && bHeightOk) || bOnTarget)
 				{
 					cmd.nStage = 2;
@@ -8443,6 +8480,12 @@ bool CTestBot::InLeash(const LTVector& vDir) const
 	if (TestBotNav::PadAt(vPadCheck.x, vPos.y - vDims.y, vPadCheck.z)) return false;
 	float fNext = FlatDist(vNext, m_Fight.vStart);
 	return fNext < m_Fight.fLeash || fNext < FlatDist(vPos, m_Fight.vStart);
+}
+
+void CTestBot::HoldBrake(const LTVector& vDir)
+{
+	m_vBrake = vDir;
+	HoldDirection(vDir);
 }
 
 void CTestBot::HoldDirection(const LTVector& vDir)
