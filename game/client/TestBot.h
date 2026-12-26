@@ -66,6 +66,7 @@ class CTestBot
 			bool		bJumpDone;	// the jump to the current point is done
 			float		fJumpTime;
 			bool		bRunUp;		// backing up before a jump
+			float		fBrakeStart = -1.0f;	// the start of a brake before an edge, or -1
 			int			nJumps;		// the jumps to the current point
 			bool		bLegReplanned;	// the grid planned the current leg again after a stop
 			bool		bLastBlocked;	// the dry run of the last walk of the plan stops before the goal
@@ -81,6 +82,7 @@ class CTestBot
 			int			nAction;
 			int			nReplans;
 			int			nStops;		// the progress checks without progress since the command started
+			std::vector<std::pair<LTVector, int> >	aStopPlaces;	// the places where this goal had no progress, with the stops at each
 			int			nDropReplans;	// the grid plans after a drop ahead, during this walk
 			uint32		nHazardRequest;	// the request for the damage volumes
 			float		fHazardTime;
@@ -350,6 +352,11 @@ class CTestBot
 			float		fLeash = 500.0f;	// fight leash <units>: the moves of the fight stay this near its start
 			bool		bLeashSet = false;	// fight leash <units>: the steps to the target also stay in the leash
 			LTVector	vCover;
+			float		fCoverAt = -1.0f;	// the arrival at the cover node, or -1
+			std::vector<LTVector>	aCoverBad;	// the cover nodes where a Finder hit the player
+			bool		bWantFinderCover = false;	// the cover must also hide the player from the Finders
+			bool		bCoverAskedFinders = false;	// the last cover request counts the Finders
+			bool		bCoverHidesFinders = false;	// the nodes of aCover are out of the sight of the Finders
 			bool		bBlockNow;
 			LTVector	vBlockAt;	// the projectile that the block faces
 			bool		bBlockMode;		// fight block: the power block mode (TestBotBlock.cpp)
@@ -765,6 +772,9 @@ class CTestBot
 		bool	RideViaGoal(Command& cmd);
 		bool	RideViaReached(Command& cmd, const LTVector& vCycle);
 		// The Finder wall rule and the walk into a group (TestBotCover.cpp).
+		int		NearestCover(const LTVector& vPos) const;
+		bool	CloseAttackerNear(const LTVector& vPos, float fWeaponRange) const;
+		bool	FinderBurstNow() const;
 		void	NoteFinderWallMiss(const LTVector& vImpact);
 		bool	FinderWalled(const std::string& sId, const Finder& fi, const LTVector& vPos);
 		std::string	WalledFinderHits() const;
@@ -926,6 +936,7 @@ class CTestBot
 		int			m_nLootHealth = 0, m_nLootEnergy = 0;
 		std::string	m_sLootFightResult;
 		Command		m_LootCmd;
+		std::map<std::string, int>	m_mapLootStops;	// world/name: the takes that a guard fight or a retreat stopped
 		std::set<std::string>	m_setLootTried;	// world/name: the core dumps that a loot detour took or tried
 		std::set<std::string>	m_setLootLogged;
 		void	EndAlarmDetour();
@@ -1315,6 +1326,8 @@ class CTestBot
 		// and the learned facts. False after too many replans for the goal: the walk then fails.
 		bool	Replan(Mover& move, const std::string& sWhy);
 		// The AI volume links of jumps that failed twice in this world: each AI path request excludes them.
+		bool	BrakeAtEdge(const Mover& move, const LTVector& vAheadDir, bool bWayPlanned);
+		static int	CountStopHere(Mover& move, const LTVector& vFeet);
 		void	AddFailedLink(const std::string& sLink);
 		// Senses the cells around the player for the perception map, in each frame, and logs its state now and then.
 		void	UpdatePercept();

@@ -57,6 +57,18 @@ namespace
 	const float kJumpSamePlace		= 16.0f;	// m10-04: 52 level jumps against a wall, each from the same place, in 90 s
 	const float kJumpSideSpeed		= 200.0f;	// m10-02: a jump of 130 with 348 across the way fell 529
 	const float kLongFrame			= 0.1f;		// a longer frame moves the player by no more than a frame of this time
+	const float kBrakeSpeed			= 60.0f;
+	const float kBrakeMax			= 0.8f;		// the longest brake in seconds
+	const float kBrakeSameWay		= 0.9f;		// the cosine of the angle between the speed and the way
+	const float kBrakeDrop			= 320.0f;	// the longest drop of a planned walk
+	const float kBrakeTime			= 0.15f;		// the seconds that the speed carries the player on
+	const float kStairStart			= 24.0f;	// the end of a dry run this near the last point is at that point
+	const float kJumpUnder			= 20.0f;
+	const float kStraightPoseFar	= 300.0f;	// a pose farther than this gets no straight walk at first
+	const size_t kPosesNoStraight	= 2;		// the poses that a use tries only with a planned path
+	const float kTakeOffNear		= 32.0f;	// a stop this near the take-off of a jump up is at the take-off
+	const float kStopPlace			= 32.0f;	// two stops this near each other are at one place
+	const int	kStopPlans			= 2;		// the stops at one place that plan again: the next ones try the actions
 	const float kStuckProgress		= 12.0f;	// the progress of a check under this is no progress
 	const float kDoorOpenWait		= 1.2f;		// game seconds after the activate key at a door before the next check
 	const float kWaypointRadius		= 24.0f;
@@ -106,6 +118,8 @@ namespace
 	const float kMapCheckEvery		= 0.25f;	// game seconds between two checks of the grid path ahead against the map
 	const float kMapCheckAhead		= 384.0f;
 	const int kMaxMapReplans		= 2;		// the replans for one goal because the map senses a closed passage ahead
+	const float kCoverAgain			= 3.0f;		// the time between two stays at a cover node
+	const float kCoverSettle		= 0.3f;		// a hit this soon after the arrival can be older than the cover
 	const float kCoverReach			= 500.0f;	// the fight takes cover only at a node this near
 	const float kMaxThrowWait		= 2.5f;		// the longest wait for the disc of an IC to fly before the next throw
 	const float kMaxClipHold		= 5.0f;		// the longest wait for a target IC to throw its disc: with it in the clip, it blocks
@@ -1462,6 +1476,7 @@ void CTestBot::StartMove(Mover& move, const LTVector& vGoal, float fRadius, Move
 		move.nAIPlans = 0;
 		move.bDoorStop = false;
 		move.nOffPlan = 0;
+		move.aStopPlaces.clear();
 		move.aMapClosed.clear();
 	}
 	move.bVolumes = eMode == Mover::kVolumes;
@@ -1614,6 +1629,39 @@ void CTestBot::AddFailedLink(const std::string& sLink)
 {
 	if (sLink.empty() || sLink == "-" || std::find(m_aFailedLinks.begin(), m_aFailedLinks.end(), sLink) != m_aFailedLinks.end()) return;
 	m_aFailedLinks.push_back(sLink);
+}
+
+// The speed of the last walk can carry the player over an edge that is not on the way of this walk. The keys brake first.
+// bWayPlanned: the way goes along vAheadDir, and the drop test of the walk sees that way.
+bool CTestBot::BrakeAtEdge(const Mover& move, const LTVector& vAheadDir, bool bWayPlanned)
+{
+	if (move.bNoDrop || !g_pPlayerMgr->GetMoveMgr()->IsOnGround()) return false;
+	LTVector vVel = g_pPlayerMgr->GetMoveMgr()->GetVelocity();
+	vVel.y = 0.0f;
+	float fSpeed = vVel.Mag();
+	if (fSpeed < kBrakeSpeed) return false;
+	LTVector vDir = vVel / fSpeed;
+	if (bWayPlanned && vDir.Dot(vAheadDir) > kBrakeSameWay) return false;
+	if (HasFloorAhead(vDir, kBrakeDrop, 16.0f + fSpeed * kBrakeTime)) return false;
+	HoldDirection(-vDir);
+	if (Now() - m_fEdgeLog > 1.0f)
+	{
+		m_fEdgeLog = Now();
+		LTVector vPos, vDims;
+		GetPlayerPos(vPos, vDims);
+		Log(m_bCurrent ? m_Current.sId : "-", "info", Format("the speed %.0f carries the player to an edge at (%.0f %.0f %.0f): brake", fSpeed, vPos.x, vPos.y - vDims.y, vPos.z));
+	}
+	return true;
+}
+
+int CTestBot::CountStopHere(Mover& move, const LTVector& vFeet)
+{
+	for (std::pair<LTVector, int>& place : move.aStopPlaces)
+	{
+		if (FlatDist(place.first, vFeet) < kStopPlace && fabsf(place.first.y - vFeet.y) < kFallHeight) return ++place.second;
+	}
+	move.aStopPlaces.push_back(std::make_pair(vFeet, 1));
+	return 1;
 }
 
 bool CTestBot::Replan(Mover& move, const std::string& sWhy)
@@ -1901,6 +1949,7 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 	m_fMoveStepTime = Now();
 	if (move.eState == Mover::kWaitPath)
 	{
+		BrakeAtEdge(move, LTVector(0.0f, 0.0f, 0.0f), false);
 		if (move.nHazardRequest && !UpdateDamageVolumes(move, 1.0f)) return move.eState;
 		const Reply* pReply = GetReply(move.nRequest);
 		if (!pReply || !pReply->bDone) return move.eState;
@@ -1946,6 +1995,24 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 				if ((p.cKind == 'm' || p.cKind == 'r') && !(bLast && !move.bFloorGoal))
 				{
 					sBlocked = TestBotNav::CheckLeg(vPrev, p.vPos, vDims, p.cKind == 'r', m_fMaxClimb, m_fMaxGap, aJumps, vEnd, LTNULL, move.bFixedAsDoor);
+					// The last dry run can end inside the first step of a stair: this one then goes on under the stair. Start on the step.
+					if (!sBlocked.empty() && i > 0 && FlatDist(vPrev, aPath[i - 1].vPos) < kStairStart)
+					{
+						LTVector vStep = aPath[i - 1].vPos;
+						float fStep = 0.0f;
+						if (TestBotNav::BoxFloorUnder(vStep.x, vStep.z, vPrev.y + kStepUp, vDims.x, fStep) && fStep > vPrev.y + 1.0f)
+						{
+							vStep.y = fStep;
+							std::vector<TestBotNav::PathPoint> aStepJumps;
+							LTVector vStepEnd = p.vPos;
+							if (TestBotNav::CheckLeg(vStep, p.vPos, vDims, p.cKind == 'r', m_fMaxClimb, m_fMaxGap, aStepJumps, vStepEnd, LTNULL, move.bFixedAsDoor).empty())
+							{
+								sBlocked.clear();
+								aJumps = aStepJumps;
+								vEnd = vStepEnd;
+							}
+						}
+					}
 					// The dry run ends near a point that is higher than the box: a ledge beside the point. A jump climbs it, if it can.
 					// A box far under the point fell through a floor that the dry run does not see (a bridge that the level moves): the
 					// real walk tests that leg.
@@ -2141,7 +2208,8 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 		float fReach = bEdge ? LTCLAMP(fGroundSpeed * g_pGameClientShell->GetFrameTime() * 2.0f + 4.0f, 14.0f, 40.0f) : fStep;
 		// A higher point is reached only with the feet up there: a failed jump must not skip it.
 		// A point over a step is reached only on the ground: a jump in the air does not reach it.
-		bool bAbove = fFeet > w.y - kStepUp && ((!move.aPoints[move.nNext].bJump && w.y <= fFeet + kStepUp * 0.5f) || bOnGround);
+		// The player walks up a step of 16.5: with the feet farther under the point of a jump, the jump is still to do.
+		bool bAbove = fFeet > w.y - (move.aPoints[move.nNext].bJump ? kJumpUnder : kStepUp) && ((!move.aPoints[move.nNext].bJump && w.y <= fFeet + kStepUp * 0.5f) || bOnGround);
 		// A much lower point is reached only after the drop: the next points can be under the ledge.
 		bool bDown = fFeet < w.y + 100.0f;
 		// "Past the point" counts only near it: far to the side, a straight line to the next point can cut a corner.
@@ -2239,6 +2307,17 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 		return move.eState;
 	}
 
+	// The ground flag goes off and on over the seams of a floor: the brake goes on until the player stands.
+	if (move.fBrakeStart >= 0.0f)
+	{
+		move.fCheckDist = -1.0f;
+		if ((!bOnGround || fGroundSpeed > kBrakeSpeed) && fNow - move.fBrakeStart < kBrakeMax)
+		{
+			if (fGroundSpeed > 1.0f) HoldDirection(-vGroundVel);
+			return move.eState;
+		}
+		move.fBrakeStart = -1.0f;
+	}
 	LTVector vDir = w - vPos;
 	vDir.y = 0.0f;
 	// On a ladder, the view pitch sets the climb direction.
@@ -2292,6 +2371,11 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 		move.fCheckDist = -1.0f;
 		return move.eState;
 	}
+	if (!point.bJump && point.cKind != 'd' && point.cKind != 'l' && BrakeAtEdge(move, vAheadDir, true))
+	{
+		move.fBrakeStart = fNow;
+		return move.eState;
+	}
 	bool bEdgeOfJump = move.nNext + 1 < move.aPoints.size() && move.aPoints[move.nNext + 1].bJump && fDist < 48.0f;
 	// A straight walk has no plan of its drops: it steps down only as far as a jump climbs back, or down to its goal.
 	float fDropOk = LTMAX(move.eMode == Mover::kStraight ? m_fMaxClimb : 320.0f, fFeet - (bLast ? w.y : LTMIN(w.y, move.aPoints[move.nNext + 1].vPos.y)) + 32.0f);
@@ -2303,6 +2387,13 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 		if (bLast && !move.bFloorGoal && fDist <= move.fRadius * 1.6f && bHeightOk)
 		{
 			move.eState = Mover::kArrived;
+			return move.eState;
+		}
+		// A plan takes one long frame, and in that frame the speed carries the player over the edge: stop before the plan.
+		if (fGroundSpeed > kBrakeSpeed)
+		{
+			HoldDirection(-vGroundVel);
+			move.fBrakeStart = fNow;
 			return move.eState;
 		}
 		if (AvoidLink(move, Format("a drop ahead at (%.0f %.0f %.0f)", vPos.x, fFeet, vPos.z))) return move.eState;
@@ -2333,7 +2424,8 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 	LTVector vVel = g_pPlayerMgr->GetMoveMgr()->GetVelocity();
 	vVel.y = 0.0f;
 	bool bStopAtEdge = bShortJump && bOnGround && fDist <= vToLanding.Mag() + 8.0f && vVel.Mag() > 40.0f;
-	if (bShortJump && !bOnGround) bAirBrake = fDist < 40.0f && !bPastLanding;
+	// On a very short jump, a brake from the start keeps the player at the take-off.
+	if (bShortJump && !bOnGround) bAirBrake = fDist < LTMIN(40.0f, vToLanding.Mag() * 0.5f) && !bPastLanding;
 	// The speed across the way of a jump carries the player past the landing point: stop first.
 	if (point.bJump && bOnGround && !move.bRunUp && !move.bJumpDone && fDist <= vToLanding.Mag() + 8.0f && vToLanding.Mag() > 1.0f)
 	{
@@ -2366,11 +2458,11 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 	if (bHoldRun) Hold(COMMAND_ID_RUN);
 	if (m_bCrouch && !point.bJump) Hold(COMMAND_ID_DUCK);
 
+	LTVector vEdge = move.nNext ? move.aPoints[move.nNext - 1].vPos : move.vFrom;
 	if (bOnGround && fNow >= move.fActionUntil)
 	{
 		bool bJump = false;
 		// Jump at the edge: when the player stands at the last point. Jump again after a failed jump.
-		LTVector vEdge = move.nNext ? move.aPoints[move.nNext - 1].vPos : move.vFrom;
 		bool bAtEdge = fDist <= FlatDist(vEdge, w) + 8.0f;
 		// A high climb needs a run-up: back up, run, then jump, as a player does. After two failed tries the walk plans again.
 		bool bHighClimb = w.y - fFeet > LTMAX(60.0f, m_fMaxClimb - 30.0f);
@@ -2499,8 +2591,29 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 				const LTVector& d = move.aPoints[nDoor].vPos;
 				Log(m_bCurrent ? m_Current.sId : "-", "info", Format("no progress at the door (%.0f %.0f %.0f): the activate key", d.x, d.y, d.z));
 			}
+			else if (point.bJump && !move.bJumpDone && !move.bRunUp && w.y > fFeet + 1.0f && fDist <= FlatDist(vEdge, w) + kTakeOffNear)
+			{
+				// The foot of a rim holds the player box before the take-off point, and the box hangs on it: back up, run and jump.
+				Log(m_bCurrent ? m_Current.sId : "-", "info", Format("no progress at the take-off (%.0f %.0f %.0f), %.0f from the landing: a run-up", vPos.x, fFeet, vPos.z, fDist));
+				move.nStuck = 0;
+				move.nJumps++;
+				move.vJumpFrom = LTVector(vPos.x, fFeet, vPos.z);
+				move.bRunUp = true;
+				move.bJumpDone = true;
+				move.fJumpTime = fNow;
+				move.nAction = 5;
+				move.fActionUntil = fNow + 0.25f;
+			}
 			else
 			{
+				// A new plan from the same place gives the same path: after some plans, only the actions free the player.
+				int nHere = CountStopHere(move, LTVector(vPos.x, fFeet, vPos.z));
+				if (nHere > kStopPlans)
+				{
+					if (nHere == kStopPlans + 1) Log(m_bCurrent ? m_Current.sId : "-", "info", Format("no progress: stop %d at (%.0f %.0f %.0f): no new plan, the walk tries the actions", nHere, vPos.x, fFeet, vPos.z));
+					move.bLegReplanned = true;
+					move.nStuck = LTMAX(move.nStuck, nHere - kStopPlans);
+				}
 				if (!move.bLegReplanned)
 				{
 					if (AvoidLink(move, Format("no progress at (%.0f %.0f %.0f)", vPos.x, fFeet, vPos.z))) return move.eState;
@@ -5992,6 +6105,7 @@ void CTestBot::ReadThreats()
 	if (pCover && pCover->bDone)
 	{
 		m_Fight.nCoverRequest = 0;
+		m_Fight.bCoverHidesFinders = m_Fight.bCoverAskedFinders;
 		m_Fight.aCover.clear();
 		const char* sz = pCover->sText.c_str();
 		char szName[128];
@@ -6003,9 +6117,10 @@ void CTestBot::ReadThreats()
 			sz += nUsed;
 		}
 	}
-	if (!m_Fight.nCoverRequest && Now() - m_Fight.fCoverTime >= 2.0f)
+	if (!m_Fight.nCoverRequest && (Now() - m_Fight.fCoverTime >= 2.0f || (m_Fight.bWantFinderCover && !m_Fight.bCoverAskedFinders)))
 	{
-		m_Fight.nCoverRequest = SendRequest(HasDisc() ? "cover 1200" : "cover 1200 finders");
+		m_Fight.bCoverAskedFinders = m_Fight.bWantFinderCover;
+		m_Fight.nCoverRequest = SendRequest(m_Fight.bCoverAskedFinders ? "cover 1200 finders" : "cover 1200");
 		m_Fight.fCoverTime = Now();
 	}
 	// The velocity of each character, from its positions on the client.
@@ -7044,6 +7159,13 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 	if (m_Fight.nFloorRetreat == 2 && !m_Fight.bRetreat) m_Fight.nFloorRetreat = 0;
 	bool bNeedHealth = !m_Fight.bNoRetreat && (fHealth < fRetreat || m_Fight.nFloorRetreat != 0);
 	if (bNeedHealth && !m_Fight.bRetreat && fHealth > fMinHealth && ShieldShotBeforeRetreat(cmd.sId, pBestThreat, pWeapon ? pWeapon->GetWeaponId() : -1)) bNeedHealth = false;
+	const bool bCloseStand = !(m_Fight.bRetreat && m_Fight.fAtItem >= 0.0f) && CloseAttackerNear(vPos, fWeaponRange);
+	if (bNeedHealth && bCloseStand)
+	{
+		if (!m_Fight.mapLogged["close stand"]) Log(cmd.sId, "info", Format("health %u of %u, but an attacker is near and the weapon is short: no retreat and no cover, the weapon answers", nHealth, nMax));
+		m_Fight.mapLogged["close stand"] = true;
+		bNeedHealth = false;
+	}
 	int nItem = -1;
 	for (size_t i = 0; i < m_Fight.aHealth.size(); ++i)
 	{
@@ -7184,19 +7306,24 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 	bool bNoLineBack = (nShooters > 0 || bFinderSees) && !hBest && !bFinderTarget && fNow - m_Fight.fLastTarget > (nShooters > 0 ? kNoLineCover : kNoLineFinderCover);
 	// Only the disc destroys a Finder: without it, a Finder that hits sends the player to cover, also while an IC is the target.
 	bool bFinderHits = !HasDisc() && fNow - m_Fight.fLastFinderHit < kNoLineFinderCover;
+	m_Fight.bWantFinderCover = !HasDisc() || bFinderSees;
+	const bool bCoverKnown = m_Fight.bCoverHidesFinders || !m_Fight.bWantFinderCover;
+	const int nCover = bCoverKnown ? NearestCover(vPos) : -1;
+	const bool bCoverNear = nCover >= 0 && m_Fight.aCover[nCover].Dist(vPos) < kCoverReach;
+	if (!bChase && bNoLineBack && nShooters == 0 && bCoverKnown && !bCoverNear && !m_Fight.bNoCover && fNow >= m_Fight.fCoverUntil && fNow - m_Fight.fLastFinderHit < kNoLineFinderCover && FinderBurstNow())
+	{
+		sResult = Format("no target: a Finder hits with no line of fire back, and no cover node within %.0f hides the player: the walk goes on (%s)", kCoverReach, sCounts.c_str());
+		return kOk;
+	}
 	if (!m_Fight.bNoCover && fNow >= m_Fight.fCoverUntil && fNow - m_Fight.fCoverUntil > 3.0f && HogWithdraw(cmd.sId, vPos, vPos.y - vDims.y)) StartMove(cmd.move, m_Fight.vCover, 32.0f, Mover::kVolumes, false, true);
 	HogWithdrawEnds(cmd.sId, hBest != LTNULL);
-	if (!m_Fight.bNoCover && fNow >= m_Fight.fCoverUntil && (fHealth < fRetreat || bNoLineBack || bFinderHits || HogWantsCover(cmd.sId)) && (nShooters > 0 || bFinderSees || bFinderHits) && !m_Fight.aCover.empty())
+	if (!m_Fight.bNoCover && fNow >= m_Fight.fCoverUntil && (fHealth < fRetreat || bNoLineBack || bFinderHits || HogWantsCover(cmd.sId)) && (nShooters > 0 || bFinderSees || bFinderHits) && bCoverNear && !bCloseStand)
 	{
-		size_t nCover = 0;
-		for (size_t i = 1; i < m_Fight.aCover.size(); ++i)
-		{
-			if (m_Fight.aCover[i].Dist(vPos) < m_Fight.aCover[nCover].Dist(vPos)) nCover = i;
-		}
-		if (m_Fight.aCover[nCover].Dist(vPos) < kCoverReach && fNow - m_Fight.fCoverUntil > 3.0f)
+		if (fNow - m_Fight.fCoverUntil >= kCoverAgain)
 		{
 			m_Fight.vCover = m_Fight.aCover[nCover];
 			m_Fight.fCoverUntil = fNow + 5.0f;
+			m_Fight.fCoverAt = -1.0f;
 			m_Fight.nRetreats++;
 			Log(cmd.sId, "info", Format("health %u of %u%s: take cover at (%.0f %.0f %.0f)", nHealth, nMax, fHealth < fRetreat ? "" : bFinderHits ? ", a Finder hits and the player has no disc" : ", no line of fire back", m_Fight.vCover.x, m_Fight.vCover.y, m_Fight.vCover.z));
 			StartMove(cmd.move, m_Fight.vCover, 24.0f, Mover::kVolumes, false, true);
@@ -7214,7 +7341,19 @@ CTestBot::Status CTestBot::UpdateFightStep(Command& cmd, std::string& sResult)
 			Hold(COMMAND_ID_DEFEND);
 		}
 		if (eMove == Mover::kFailed) m_Fight.fCoverUntil = fNow;
-		if (eMove == Mover::kArrived) Hold(COMMAND_ID_DUCK);
+		if (eMove == Mover::kArrived)
+		{
+			Hold(COMMAND_ID_DUCK);
+			if (m_Fight.fCoverAt < 0.0f) m_Fight.fCoverAt = fNow;
+			if (!m_Fight.bPeek && !HogWithdrawHolds() && m_Fight.fLastFinderHit > m_Fight.fCoverAt + kCoverSettle)
+			{
+				Log(cmd.sId, "info", Format("a Finder hits the player at the cover node (%.0f %.0f %.0f): leave it", m_Fight.vCover.x, m_Fight.vCover.y, m_Fight.vCover.z));
+				m_Fight.aCoverBad.push_back(m_Fight.vCover);
+				m_Fight.fCoverUntil = fNow - kCoverAgain;
+				cmd.move.eState = Mover::kIdle;
+				return kRunning;
+			}
+		}
 		if (bDiscReady && !bBlock && (bDiscThreat || m_bClassic)) Hold(COMMAND_ID_DEFEND);
 		sResult = "taking cover";
 		return kRunning;
@@ -9266,6 +9405,8 @@ void CTestBot::UpdatePoseWalk(Command& cmd)
 		// campaign-chain12 F8 m07-02: the planner stopped the walk to Health05 at a gap longer than the jump, and the
 		// straight walk went into the gap. With "reachable" (refill), a pose with no path fails: the next pose or item.
 		for (size_t i = 0; i < cmd.aArgs.size(); ++i) cmd.move.bNoStraight = cmd.move.bNoStraight || Lower(cmd.aArgs[i]) == "reachable";
+		// m09-03 IONodeM09-03A: no path to the first pose, a straight line over a void, a fall of 2224. The next pose had a path.
+		if (fFlat > kStraightPoseFar && cmd.aTriedPoses.size() < kPosesNoStraight) cmd.move.bNoStraight = true;
 		cmd.fPoseBest = fFlat;
 		cmd.fPoseBestTime = fNow;
 		return;

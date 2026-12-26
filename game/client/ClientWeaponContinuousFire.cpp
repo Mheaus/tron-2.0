@@ -136,6 +136,55 @@ WeaponState CClientWeaponContinuousFireBase::Update( bool bFire, FireType eFireT
 	return eState;
 }
 
+// Retail CSHELL 0x10018610 (vtables 0x101e1e30, PRod and Energy Claw). A release in the fire animation starts the post-fire
+// animation at once (0x10018749), so a new press starts the beam again after it. The base class plays the fire animation to
+// its end, and a press in that time gives no beam.
+bool CClientWeaponContinuousFireBase::PlayFireAnimation( bool bResetAni )
+{
+	const uint32 dwAni = g_pLTClient->GetModelAnimation( m_hObject );
+	const uint32 dwPreFireAni = GetPreFireAni();
+	const uint32 dwFireAni = GetFireAni( m_eLastFireType );
+	const uint32 dwPostFireAni = GetPostFireAni();
+	const bool bDone = !!( g_pLTClient->GetModelPlaybackState( m_hObject ) & MS_PLAYDONE );
+
+	uint32 dwNextAni = INVALID_MODEL_ANIM;
+	if ( !IsFireAni( dwAni ) )
+	{
+		if ( bResetAni )
+		{
+			dwNextAni = INVALID_MODEL_ANIM != dwPreFireAni ? dwPreFireAni : ( INVALID_MODEL_ANIM != dwFireAni ? dwFireAni : dwPostFireAni );
+		}
+	}
+	else if ( !bDone )
+	{
+		if ( bResetAni || INVALID_MODEL_ANIM == dwPostFireAni || !IsFireAni( dwAni, true ) )
+		{
+			return true;
+		}
+		dwNextAni = dwPostFireAni;
+	}
+	else if ( IsPreFireAni( dwAni ) )
+	{
+		dwNextAni = ( bResetAni && INVALID_MODEL_ANIM != dwFireAni ) ? dwFireAni : dwPostFireAni;
+	}
+	else if ( IsFireAni( dwAni, true ) )
+	{
+		dwNextAni = ( bResetAni && HasEnoughEnergy() ) ? dwFireAni : dwPostFireAni;
+	}
+	else if ( IsPostFireAni( dwAni ) && bResetAni && HasEnoughEnergy() )
+	{
+		dwNextAni = dwPreFireAni;
+	}
+
+	if ( INVALID_MODEL_ANIM == dwNextAni )
+	{
+		DoSpecialEndFire();
+		return false;
+	}
+	PlayAnimation( dwNextAni, true, 1.0f );
+	return true;
+}
+
 void CClientWeaponContinuousFireBase::ClearFiring()
 {
 	StopContinuousFire();

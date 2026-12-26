@@ -209,7 +209,7 @@ Objects are level object names (`DS1.End`, `Byte`), or `<x> <y> <z>`.
 | `noweapon <name>... \| clear` | The fights do not change to these weapons (`TestBotSweep.cpp`); `clear` empties the list. m02-02: after the Suffusion port, the fights fired Suffusion at an IC in cover (27 shots, no hit) and spent the energy that the PRod needs; `noweapon Suffusion` keeps the PRod, and `snipe` still fires the weapon in the hand. |
 | `hogtactics on\|off` | The weapon rule of the hog duels (`TestBotHogs.cpp`, off by default, persistent): see Resource hogs. End the level script with `hogtactics off`. |
 | `hogbudget on\|off [retreat <units>]` | The energy budget of the hog rule (`TestBotHogs.cpp`, off by default): see Resource hogs. It stays on for the next levels of a chain: end the level script with `hogbudget off`. |
-| `loot on\|off` | On by default (`TestBotLoot.cpp`, persistent). The bot takes the core dumps of dead enemies that give health or energy that the player lacks, or items that it lacks, with a `use` of the core dump: after a `fight` command that ends with ok (the result waits for the loot and adds `loot: <n> core dumps`), after a guard fight (after the core dump detour of `guard ... dumps`, if any), and each second on a walk (`goto`, and the walk stage of `enter`, `use`, `talk`, `download`; not on a leg with `straight` or `ready`). The server threat answer gives each core dump with its health, energy, items, items that the player lacks and seconds left (`H` lines). The value at the arrival counts: a core dump loses 1 energy a second, its health falls with the energy, and it goes away 50 s after the death; the walk time is the flat distance x 1.3 at 120 a second, plus 3 s. A core dump is skipped (log `loot: skip <dump> at <d>: <reason>`, once for each core dump and reason) if it gives less than 5 health and 5 energy that the player lacks and no item, is more than 900 away (400 if it gives only items: a long detour moves the timing of the script), is more than 160 above or under the feet, goes away before the arrival, if a Finder sees the player, or if a live enemy can shoot the player or stands within 1500 of the player or of the core dump. Else the best one goes first (the gain, 50 for each item, less 0.02 for each unit of the way): log `loot: take <dump> <d> away: health +h (lacks n), energy +e (lacks n), <n> items ..., gone in <s> s`, then `loot: took <dump>: health a -> b, energy c -> d` or `loot: failed to take ...`. A guard fight or a retreat on the way stops the loot (`loot: stopped, ...`). The time of the loot does not count in the timeout of the command. |
+| `loot on\|off` | On by default (`TestBotLoot.cpp`, persistent). The bot takes the core dumps of dead enemies that give health or energy that the player lacks, or items that it lacks, with a `use` of the core dump: after a `fight` command that ends with ok (the result waits for the loot and adds `loot: <n> core dumps`), after a guard fight (after the core dump detour of `guard ... dumps`, if any), and each second on a walk (`goto`, and the walk stage of `enter`, `use`, `talk`, `download`; not on a leg with `straight` or `ready`). The server threat answer gives each core dump with its health, energy, items, items that the player lacks and seconds left (`H` lines). The value at the arrival counts: a core dump loses 1 energy a second, its health falls with the energy, and it goes away 50 s after the death; the walk time is the flat distance x 1.3 at 120 a second, plus 3 s. A core dump is skipped (log `loot: skip <dump> at <d>: <reason>`, once for each core dump and reason) if two hits already stopped its take, if it gives less than 5 health and 5 energy that the player lacks and no item, is more than 900 away (400 if it gives only items: a long detour moves the timing of the script), is more than 160 above or under the feet, goes away before the arrival, if a Finder sees the player, or if a live enemy can shoot the player or stands within 1500 of the player or of the core dump. Else the best one goes first (the gain, 50 for each item, less 0.02 for each unit of the way): log `loot: take <dump> <d> away: health +h (lacks n), energy +e (lacks n), <n> items ..., gone in <s> s`, then `loot: took <dump>: health a -> b, energy c -> d` or `loot: failed to take ...`. A guard fight or a retreat on the way stops the loot (`loot: stopped, ...`). The time of the loot does not count in the timeout of the command. |
 | `hogpeek on\|off` | On by default (`TestBotHogPeek.cpp`, persistent). After each shot (vector or disc) at a hog that can shoot the player, the player steps to the nearest spot within 192 (16 directions, 4 rings) with a floor, a straight way and no line from any hog within 3000 to the feet plus 45 and 90, stays 1.2 s, then steps back to the shot spot and fires (log `hog peek <n>: after the shot at <hog>, hide at ...`; with no such spot `hog peek: no spot within 192 ...`; the fight result adds `<n> hog peeks`). Not with `fight nocover` or `nohog`, so not in the guard fights of `guard ... hold` (they add `noretreat nocover`), unless the fight has `peek` (`fight ... nocover peek`: no cover walk, but the hog peek; `guard on <radius> hold peek` for the guard fights; m05-02: the arena fights have `nocover`). |
 | `falls <health>\|off` | Off by default: the AI path takes a drop if the fall leaves the player more than 10 health. `falls <health>`: it also takes no drop whose fall costs more than this health, on the fall damage curve (m09-01: a drop of 480 cost 226 health from 300 on the walk back of a sweep). It stays on for the next levels of a chain. |
 | `aura <model> <radius> \| clear` | A walk step (a fight walk or a `goto`) that comes nearer than the radius (flat) to a character of this model (ModelButes name, `*` at the end for a prefix) fails with the log line `the aura of ... is ahead` (`TestBotAura.cpp`). m05-01: the Seeker head carries `SeekerMeleeDamage` (300 a server frame, radius 200 around the Head socket), also while it hitches down at floor height: it kills a player within about 494 of the Seeker centre. `aura seeker* 550`. |
@@ -301,6 +301,10 @@ frames: p50, p99, max, <k> over 1.2 ms`; `percept` gives it too).
   wait 2 s and plan again`): a door can open later. A stop with a character within 80 units ahead on the line keeps the
   link and the map open (a character moves) and steps aside (`a character blocks the way at (x y z)`), 3 times a walk
   at most.
+- **Stops at one place.** A plan resets the stop count, so the walk counts its stops for each place (within 32) and goal.
+  The first two stops at a place plan again. From the third, the walk makes no new plan there: it tries the jump, the
+  activate key and the side steps (`no progress: stop 3 at (x y z): no new plan, the walk tries the actions`). m02-03
+  G5c3: 270 equal plans in 300 s against the solid box of a switch.
 - **Checks of the AI path.** The server does not start a path on a volume more than 24 over the feet if another
   volume is near (after a fall beside a ledge, the ledge volume was the start). The dry run adds a jump where the box
   ends under a point by more than a step and less than 200 (a ledge beside the point), or blocks the leg if the ledge is
@@ -325,6 +329,8 @@ stop.
 - **Take-off.** The jump key acts in the next frame: the walk reaches the take-off point two frames of its speed early
   (14 to 40), so a fast player does not run off the edge before the jump (m04-03 p3 pressed 21 past the point at speed 406).
   The log line `jump at ...` gives the speed and the frame time.
+- **Stop at the take-off.** The foot of a rim can hold the box before the take-off point. A stop within 32 of it backs up,
+  runs and jumps (`no progress at the take-off ...: a run-up`; m09-03, the 32 high rim of the first shuttle stop).
 - **Speed.** Before a planned jump, the model gives the length that the speed clears to the landing height. If it is
   shorter than the way to the landing less a half box, the walk backs up and runs (`the jump ... needs <n>, the speed <s>
   gives <m>: a run-up first`). A speed of more than 200 across the way of the jump stops first (m10-02: a jump of 130 west
@@ -339,13 +345,26 @@ stop.
   down only as far as a jump climbs back, or down to its goal: a deeper drop ahead stops the walk (`a drop ahead`), and
   the walk plans again or fails, it does not walk off. `tools/sandbox/nav-jumps.txt`: the gap of 128 is jumped both ways;
   the gap of 160 (at the limit of a jump without a YAmp) is refused at the edge.
+- **Brake before an edge.** At a drop ahead, the walk stops before it plans again: the plan takes one long frame, and in
+  that frame the speed carries the player over the edge. The walk also brakes if the speed of the walk before leads to an
+  edge beside its way (`the speed <n> carries the player to an edge at ...: brake`).
+- **Pose walks.** The first two poses of a `use` that are farther than 300 get no straight line without a planned path
+  (m09-03 IONodeM09-03A: a straight line over a void, a fall of 2224, damage type Crush).
 - **Edge guard in fights.** In a `fight` and a guard fight, after the fight chose its keys (dodges, strafes, chases,
   back-offs, escapes from a ball), the bot tests the way of the keys (or of the speed, without keys) 40 and 40 + 0.2 x
   speed ahead: with no floor within 320 under it (a void, a fall that no walk plan takes) or a damage volume there, it
   drops the move keys and brakes with the opposite keys (`edge guard: ...`). Walks (also the walks of a fight on a
   planned path: chases, walks to items), planned jumps and drops, `press` and `move` are not touched. (m04-02 b20: a chase and a dodge took the player into `EndlessFall1`.)
 - **Air brake.** The brake near the landing of a short jump starts only with the feet over the top: under it, a brake
-  keeps the box against the face of the ledge.
+  keeps the box against the face of the ledge. A jump of less than 80 brakes only in its second half.
+- **Done.** A jump up is done only with the feet less than 20 under its landing point. (With 40, a frame of 100 ms took the
+  landing on a rim of 28 or 32 as reached with no jump, and the walk pushed against the rim: m09-03.)
+- **Stairs.** If the dry run of a leg ends inside the first step of a stair, the dry run of the next leg starts on that step.
+- **Cover from a Finder.** While a Finder sees the player, the cover nodes are the ones out of its sight. A node where a
+  Finder hits the player is left and not taken again in that fight. If no node within 500 hides the player and the fight
+  has no line back, a guard fight ends and the walk goes on (m02-03 s28).
+- **Near attacker.** With no disc and a short weapon (the PRod, range 130), an IC within 300 stops the retreat and the cover: it
+  follows as fast as the player walks, and its disc flies farther than the rod reaches (m02-02 s15).
 - **Weapon memory.** The weapon choice of a fight takes an energy weapon only against an enemy that can shoot the player.
   An enemy that could shoot the player in the last 3 s still counts (`ShooterRecently`, kept from one fight to the
   next): the sight of an AI comes and goes from one server answer to the next, and each change of weapon takes about

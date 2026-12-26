@@ -31,6 +31,7 @@ protected:
 	virtual bool  UsesEnergyPerShot() const { return false; }
 
 	virtual void  Fire( bool bFire );
+	virtual bool  PlayFireAnimation( bool bResetAni );
 
 	// Called after each shot of the continuous fire, with the object that the shot hit.
 	virtual void  OnContinuousShot( HOBJECT hObjectImpact, float fShotTime ) {}

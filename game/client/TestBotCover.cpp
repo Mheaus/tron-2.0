@@ -43,6 +43,42 @@ namespace
 	}
 }
 
+bool CTestBot::FinderBurstNow() const
+{
+	for (const Finder& fi : m_Fight.aFinders)
+	{
+		if (fi.fHealth > 0.0f && FinderBursts(fi.sName)) return true;
+	}
+	return false;
+}
+
+// The nearest cover node where no Finder hit the player, or -1.
+int CTestBot::NearestCover(const LTVector& vPos) const
+{
+	const float kSameNode = 1.0f;
+	int nBest = -1;
+	for (size_t i = 0; i < m_Fight.aCover.size(); ++i)
+	{
+		bool bBad = false;
+		for (const LTVector& vBad : m_Fight.aCoverBad) bBad = bBad || vBad.Dist(m_Fight.aCover[i]) < kSameNode;
+		if (!bBad && (nBest < 0 || m_Fight.aCover[i].Dist(vPos) < m_Fight.aCover[nBest].Dist(vPos))) nBest = (int)i;
+	}
+	return nBest;
+}
+
+// With a short weapon in the hand (the PRod), a walk away from a near IC only turns the back: the IC follows as fast as
+// the player walks, and its disc flies farther than the weapon reaches.
+bool CTestBot::CloseAttackerNear(const LTVector& vPos, float fWeaponRange) const
+{
+	const float kCloseAttacker = 300.0f, kShortWeapon = 200.0f;
+	if (HasDisc() || fWeaponRange <= 0.0f || fWeaponRange > kShortWeapon || (float)g_pPlayerStats->GetEnergy() <= m_fEnergyReserve) return false;
+	for (const ThreatInfo& e : m_Fight.aEnemies)
+	{
+		if ((e.nClass == kWeaponMelee || e.bCanShoot || e.bTargetsPlayer) && e.fHealth > 0.0f && !e.bStuckBlock && e.vPos.Dist(vPos) < kCloseAttacker) return true;
+	}
+	return false;
+}
+
 void CTestBot::NoteFinderWallMiss(const LTVector& vImpact)
 {
 	if (m_Fight.sFinderShot.empty() || Now() - m_Fight.fLastShot > kWallShotRecent) return;
