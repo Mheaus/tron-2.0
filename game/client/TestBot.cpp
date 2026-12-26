@@ -357,6 +357,7 @@ CTestBot::CTestBot()
 	m_bClimbAuto = m_bGapAuto = true;
 	m_nEdgeStops = 0;
 	m_fEdgeLog = -100.0f;
+	m_vBrake.Init();
 	m_nAIPaths = 0;
 	m_nFallbacks = 0;
 	m_nPathFails = 0;
@@ -467,6 +468,7 @@ void CTestBot::Update()
 	ReadCommandFile();
 	memset(m_abHeld, 0, sizeof(m_abHeld));
 	m_bSetView = false;
+	m_vBrake.Init();
 	UpdateCinematic();
 	UpdatePostload();
 	UpdateTileLogBackground();
@@ -1099,6 +1101,9 @@ void CTestBot::ApplyControls()
 	// The engine sends OnCommandOn and OnCommandOff on each change of a key state. The bot does the same,
 	// because some code reads these events and not IsCommandOn.
 	if (m_bCarryCharge) m_abHeld[COMMAND_ID_FIRING] = true;
+	// A block or an aim turns the view after the walk set its keys. A brake with the keys of the old view pushes the player
+	// over the edge (m09-03): set the keys of the brake in the final view.
+	if (m_vBrake.MagSqr() > 0.0f) HoldDirection(m_vBrake);
 	for (int i = 0; i < kMaxCommands; ++i)
 	{
 		if (m_abHeld[i] == m_abWasHeld[i]) continue;
@@ -1643,7 +1648,7 @@ bool CTestBot::BrakeAtEdge(const Mover& move, const LTVector& vAheadDir, bool bW
 	LTVector vDir = vVel / fSpeed;
 	if (bWayPlanned && vDir.Dot(vAheadDir) > kBrakeSameWay) return false;
 	if (HasFloorAhead(vDir, kBrakeDrop, 16.0f + fSpeed * kBrakeTime)) return false;
-	HoldDirection(-vDir);
+	HoldBrake(-vDir);
 	if (Now() - m_fEdgeLog > 1.0f)
 	{
 		m_fEdgeLog = Now();
@@ -2313,7 +2318,7 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 		move.fCheckDist = -1.0f;
 		if ((!bOnGround || fGroundSpeed > kBrakeSpeed) && fNow - move.fBrakeStart < kBrakeMax)
 		{
-			if (fGroundSpeed > 1.0f) HoldDirection(-vGroundVel);
+			if (fGroundSpeed > 1.0f) HoldBrake(-vGroundVel);
 			return move.eState;
 		}
 		move.fBrakeStart = -1.0f;
@@ -2392,7 +2397,7 @@ CTestBot::Mover::State CTestBot::UpdateMoveStep(Mover& move)
 		// A plan takes one long frame, and in that frame the speed carries the player over the edge: stop before the plan.
 		if (fGroundSpeed > kBrakeSpeed)
 		{
-			HoldDirection(-vGroundVel);
+			HoldBrake(-vGroundVel);
 			move.fBrakeStart = fNow;
 			return move.eState;
 		}
@@ -8443,6 +8448,12 @@ bool CTestBot::InLeash(const LTVector& vDir) const
 	if (TestBotNav::PadAt(vPadCheck.x, vPos.y - vDims.y, vPadCheck.z)) return false;
 	float fNext = FlatDist(vNext, m_Fight.vStart);
 	return fNext < m_Fight.fLeash || fNext < FlatDist(vPos, m_Fight.vStart);
+}
+
+void CTestBot::HoldBrake(const LTVector& vDir)
+{
+	m_vBrake = vDir;
+	HoldDirection(vDir);
 }
 
 void CTestBot::HoldDirection(const LTVector& vDir)
