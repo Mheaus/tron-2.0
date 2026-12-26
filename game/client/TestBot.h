@@ -1140,6 +1140,7 @@ class CTestBot
 			int			nRetries = 0;
 			float		fLastFloor = 0.0f;	// the height of the block of the last landing
 			float		fEndTime = -1.0f;
+			float		fOverSince = -1.0f;	// the walk ended over the lower block, or -1
 			float		fStillSince = -1.0f;	// the player stops before the next jump
 			bool		bBack = false;		// after a miss, the player walks back to the point of its block
 		};

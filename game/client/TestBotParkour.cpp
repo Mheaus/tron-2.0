@@ -116,6 +116,7 @@ CTestBot::Status CTestBot::UpdateHop(Command& cmd, std::string& sResult)
 		if ((bOnGround && vVel.Mag() < kHopStill) || fNow - h.fStillSince > kHopStillMax)
 		{
 			h.fStillSince = -1.0f;
+			h.fOverSince = -1.0f;
 			if (h.bBack)
 			{
 				const LTVector& vBlock = h.aPoints[h.nNext - 1];
@@ -154,6 +155,21 @@ CTestBot::Status CTestBot::UpdateHop(Command& cmd, std::string& sResult)
 		h.bBack = false;
 		h.fStillSince = fNow;
 		return kRunning;
+	}
+	// In a long frame, the walk to a lower block ends with the box still on the edge above. Without keys, the speed carries
+	// the player past the block: the walk goes on and steers in the air.
+	if (eMove == Mover::kArrived && fFeet > vPoint.y + kHopLandHeight && vPoint.y < h.fLastFloor - kHopLandHeight)
+	{
+		if (h.fOverSince < 0.0f)
+		{
+			h.fOverSince = fNow;
+			Log(cmd.sId, "info", HopText("hop %u: the walk ended %.0f over the block at (%.0f %.0f %.0f): it goes on", (unsigned)h.nNext + 1, fFeet - vPoint.y, vPos.x, fFeet, vPos.z));
+		}
+		if (fNow - h.fOverSince < kHopSettle)
+		{
+			cmd.move.eState = Mover::kMoving;
+			return kRunning;
+		}
 	}
 	if (h.fEndTime < 0.0f) h.fEndTime = fNow;
 	if (!bOnGround && fNow - h.fEndTime < kHopSettle)
