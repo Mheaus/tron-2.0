@@ -31,6 +31,8 @@ protected:
 	virtual bool  UsesEnergyPerShot() const { return false; }
 
 	virtual void  Fire( bool bFire );
+	virtual void  HandleFireKeyDownTransition();
+	virtual void  HandleFireKeyUpTransition();
 	virtual bool  PlayFireAnimation( bool bResetAni );
 
 	// Called after each shot of the continuous fire, with the object that the shot hit.
@@ -44,6 +46,7 @@ private:
 	void          DrainEnergy( float fAmount );
 
 	bool          m_bContinuousFire;
+	bool          m_bCancelFire;		// retail +0x209: the fire key went up before the first shot
 	float         m_fNextShotTime;
 	float         m_fLastShotTime;
 	float         m_fEnergyToSend;
