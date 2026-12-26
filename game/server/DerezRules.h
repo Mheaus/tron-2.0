@@ -40,7 +40,6 @@ public:
 	void	OnLevelEnd();
 	void	Update();
 	void	OnPlayerAdded(CPlayerObj* pPlayer);
-	void	OnClientLoaded(CPlayerObj* pPlayer, bool bFirstLoad);
 	void	OnRespawnRequest(CPlayerObj* pPlayer);
 	void	OnClientExit(HCLIENT hClient);
 	void	OnPlayerDeath(CPlayerObj* pVictim);
