@@ -9,6 +9,7 @@
 #include "Stdafx.h"
 #include "LightCycleMPClient.h"
 #include "TronClientTeams.h"
+#include "LightCycleClientMgr.h"
 #include "LightCycleGame.h"
 #include "LightCycleSpectator.h"
 #include "LightCycleMPShared.h"
@@ -162,6 +163,7 @@ void CLightCycleMPClient::OnMessage(ILTMessage_Read* pMsg)
 
 		case kLCMP_RacerReady:
 			CLightCycleSpectator::Instance().Clear();
+			CLightCycleClientMgr::Instance().EndDerezPan();
 			m_bRacerReady = true;
 			break;
 

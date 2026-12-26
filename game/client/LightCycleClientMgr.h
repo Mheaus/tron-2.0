@@ -48,6 +48,7 @@ class CLightCycleClientMgr
 		void	WatchCycle(HOBJECT hCycle);
 		// The pan after the derez of the watched cycle or of the local cycle.
 		void	StartDerezPan();
+		void	EndDerezPan();
 		bool	IsWatchCameraOn() const { return m_hWatched != LTNULL; }
 		// Retail CSHELL 0x1011c3c0 and 0x1011cb50: from the change to the cycle physics to the end of the IntroFX of the
 		// player, the local cycle does not move or turn.

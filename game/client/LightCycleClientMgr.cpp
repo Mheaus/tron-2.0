@@ -538,6 +538,7 @@ void CLightCycleClientMgr::HandleAdd(ILTMessage_Read* pMsg)
 		m_nLocalPowerup = kLCPowerup_None;
 		m_bLocalShield = false;
 		CreateLocalModel(pColor);
+		if (!bCrashed) EndDerezPan();
 	}
 
 	if (m_bDebug)
@@ -1601,6 +1602,16 @@ void CLightCycleClientMgr::StartDerezPan()
 	if (m_bDebug)
 		g_pLTClient->CPrint("LTCYCLE camera pan start, local=%d, radius %.0f to %.0f in %.1f s t=%.2f", (int)!m_hWatched, m_CamSweep.fStartRadius,
 			m_CamSweep.fEndRadius, m_CamSweep.fTime, m_CamSweep.fStart);
+}
+
+// Retail CSHELL 0x10018287 (the next race) and 0x1001330b (a new cycle for the player). The server can end and start a ride in
+// one update, so the cycle physics does not always change. Update starts the ride camera again.
+void CLightCycleClientMgr::EndDerezPan()
+{
+	if (!IsDerezPanOn()) return;
+	m_CamSweep.fStart = -1.0f;
+	g_pPlayerMgr->SetExternalCamera(LTFALSE);
+	if (m_bDebug) g_pLTClient->CPrint("LTCYCLE camera pan end");
 }
 
 void CLightCycleClientMgr::UpdateCamera(HOBJECT hCamera)
