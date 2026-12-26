@@ -129,13 +129,6 @@ namespace
 		return hObj != (HOBJECT)pUserData;
 	}
 
-	void ShowRemotePlayer(HOBJECT hObj)
-	{
-		const CCharacterFX* pPlayer = g_pGameClientShell->GetSFXMgr()->GetCharacterFX(hObj);
-		if (pPlayer && pPlayer->m_cs.bIsPlayer && hObj != g_pLTClient->GetClientObject())
-			g_pCommonLT->SetObjectFlags(hObj, OFT_Flags, FLAG_VISIBLE, FLAG_VISIBLE);
-	}
-
 	void SetVert(LT_VERTG& v, const LTVector& vPos, uint8 r, uint8 g, uint8 b, uint8 a)
 	{
 		v.x = vPos.x;
@@ -238,7 +231,6 @@ void CLightCycleClientMgr::RemoveCyclist(uint16 nId)
 			CLightCycleSpectator::Instance().OnCycleGone(m_Cyclists[i]->hObject);
 			StopActiveFX(*m_Cyclists[i]);
 			StopIntroFX(*m_Cyclists[i]);
-			if (m_Cyclists[i]->hModel || m_Cyclists[i]->bCrashed) ShowRemotePlayer(m_Cyclists[i]->hObject);
 			RemoveRemoteModel(*m_Cyclists[i]);
 			debug_delete(m_Cyclists[i]);
 			m_Cyclists.erase(m_Cyclists.begin() + i);
@@ -1362,14 +1354,14 @@ float CLightCycleClientMgr::GetCycleYaw(HOBJECT hCycle)
 	return MATH_HALFPI * floorf(atan2f(vForward.x, vForward.z) / MATH_HALFPI + 0.5f);
 }
 
-// Retail CSHELL 0x101214a0: the cycle of each other player is on the object of that player. The rider is inside it.
+// Retail CSHELL 0x101214a0: the cycle of each other player is on the object of that player.
+// CCharacterFX::Update hides the body of the player.
 void CLightCycleClientMgr::UpdateRemoteModel(Cyclist& cyclist)
 {
 	if (cyclist.bLocal || !cyclist.hObject) return;
 	const CCharacterFX* pRider = g_pGameClientShell->GetSFXMgr()->GetCharacterFX(cyclist.hObject);
 	if (!pRider || !pRider->m_cs.bIsPlayer) return;
 
-	g_pCommonLT->SetObjectFlags(cyclist.hObject, OFT_Flags, 0, FLAG_VISIBLE);
 	if (cyclist.bCrashed)
 	{
 		RemoveRemoteModel(cyclist);

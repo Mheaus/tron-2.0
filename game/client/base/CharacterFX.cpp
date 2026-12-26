@@ -418,10 +418,6 @@ LTBOOL CCharacterFX::CreateObject(ILTClient* pClientDE)
 	{
 		uint32 dwFlags = FLAG_SOLID | ((IsMultiplayerGame()) ? (FLAG_STAIRSTEP | FLAG_GRAVITY) : 0);
 
-		// The server tells which players are solid: a cycle must not hit a player who only watches.
-		if (g_pGameClientShell->GetGameType() == eGameTypeMultiplayerLightcycles)
-			dwFlags &= ~FLAG_SOLID;
-
 		g_pCommonLT->SetObjectFlags(m_hServerObject, OFT_Flags, dwFlags, dwFlags);
 	}
 
@@ -468,6 +464,9 @@ LTBOOL CCharacterFX::Update()
 		return LTTRUE;
 	}
 
+	// Retail CSHELL 0x10167c39 and 0x1016afd3: in game type 7, no player body is solid or visible on the client.
+	const bool bLightCyclePlayer = m_cs.bIsPlayer && IsMultiplayerGame() && g_pGameClientShell->GetGameType() == eGameTypeMultiplayerLightcycles;
+
 	// Make us solid if our ai usrflg solid is set
 
     uint32 dwFlags(0);
@@ -476,12 +475,14 @@ LTBOOL CCharacterFX::Update()
 	{
 		dwFlags |= FLAG_SOLID;
 	}
-	else if ( m_cs.bIsPlayer )
+	else if ( m_cs.bIsPlayer && !bLightCyclePlayer )
 	{
 		g_pCommonLT->GetObjectFlags(m_hServerObject, OFT_Flags, dwFlags);
 	}
 
 	g_pCommonLT->SetObjectFlags(m_hServerObject, OFT_Flags, dwFlags, FLAG_SOLID);
+	if (bLightCyclePlayer)
+		g_pCommonLT->SetObjectFlags(m_hServerObject, OFT_Flags, 0, FLAG_VISIBLE);
 
 
 	// Update
