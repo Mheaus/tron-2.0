@@ -161,16 +161,10 @@ void CTronGameServerShell::OnMessage(HCLIENT hSender, ILTMessage_Read *pMsg)
 				CGameServerShell::OnMessage(hSender, pMsg);
 			break;
 		case MID_CLIENT_LOADED:
-		{
-			CPlayerObj* pPlayer = (CPlayerObj*)g_pLTServer->GetClientUserData(hSender);
-			const bool bFirstLoad = pPlayer && !pPlayer->IsClientLoaded();
 			CGameServerShell::OnMessage(hSender, pMsg);
-			if (m_pDerezRules)
-				m_pDerezRules->OnClientLoaded(pPlayer, bFirstLoad);
 			if (m_pLightCycleMPRules)
-				m_pLightCycleMPRules->OnClientLoaded(pPlayer);
+				m_pLightCycleMPRules->OnClientLoaded((CPlayerObj*)g_pLTServer->GetClientUserData(hSender));
 			break;
-		}
 		case MID_PLAYER_MULTIPLAYER_INIT:
 			if (m_pLightCycleMPRules)
 				m_pLightCycleMPRules->MoveToSpectatorPoint((CPlayerObj*)g_pLTServer->GetClientUserData(hSender));

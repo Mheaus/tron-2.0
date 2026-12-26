@@ -210,12 +210,13 @@ void CDerezRules::MoveClient(uint32 nClientId, int nTeam)
 		pPlayer->SetModelColor(nTeam == TronTeamRecord::kSpectatorTeam ? m_nSpectatorColor : nTeam);
 }
 
-// Retail 0x1004eb10 (team) and 0x1004eb50. The engine spawns the player, so the port does not queue a spawn here.
+// Retail 0x1004eb10 (team) and 0x1004eb50. The queued spawn gives the default subroutines and tells the client if it is frozen.
 void CDerezRules::OnPlayerAdded(CPlayerObj* pPlayer)
 {
 	const uint32 nClientId = ClientIdOf(pPlayer);
 	if (nClientId == (uint32)-1)
 		return;
+	QueueRespawn(pPlayer);
 	if (GetTeamOfClient(nClientId) < 0)
 		MoveClient(nClientId, IsTeamGame() ? (int)TronTeamRecord::kSpectatorTeam : kDerezTeam);
 	const int nTeam = GetTeamOfClient(nClientId);
@@ -226,22 +227,6 @@ void CDerezRules::OnPlayerAdded(CPlayerObj* pPlayer)
 	if (m_bMapChangePending)
 		SendNextLevel(pPlayer->GetClient());
 	g_pLTServer->CPrint("Derez: client %u is on team %d.", nClientId, nTeam);
-}
-
-// The port sends these when the client has loaded the world (MID_CLIENT_LOADED): before that, the post-load
-// screen of the client replaces the team screen of sub 0x35.
-// The client sends the message again when the team screen closes. Retail gives the default subroutines only at a
-// respawn (0x10076ccc), so only the first message gives those of the first life.
-void CDerezRules::OnClientLoaded(CPlayerObj* pPlayer, bool bFirstLoad)
-{
-	if (!pPlayer || !pPlayer->GetClient())
-		return;
-	CTronPlayerObj* pTronPlayer = dynamic_cast<CTronPlayerObj*>(pPlayer);
-	if (pTronPlayer && bFirstLoad)
-		pTronPlayer->AcquireLevelSubroutines();
-	SendFrozen(pPlayer->GetClient());
-	if (IsTeamGame())
-		SendGameStart(pPlayer->GetClient());
 }
 
 // Retail 0x1004eb80.

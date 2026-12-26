@@ -113,10 +113,13 @@ namespace
 	const float kSweepStartTheta	= 360.0f;
 	const float kSweepEndTheta		= 90.0f;
 	const float kSweepTime			= 4.0f;
-	// Retail CSHELL 0x10120e28: the LCCPan* console variables.
+	// Retail CSHELL 0x10120e28: the LCCPan* console variables. The first person view has its own radius and time.
 	const float kPanPhi				= 20.0f;
 	const float kPanRadius			= 2000.0f;
 	const float kPanTime			= 1.5f;
+	const float kPanRadiusFirst		= 300.0f;
+	const float kPanTimeFirst		= 1.0f;
+	const float kPanStartRadius		= 100.0f;	// CSHELL 0x1015236e: a pan that does not start in the chase view
 
 	bool CameraClipFilter(HOBJECT hObj, void* pUserData)
 	{
@@ -124,13 +127,6 @@ namespace
 		if (hObj == g_pPlayerMgr->GetMoveMgr()->GetObject()) return false;
 		if (hObj == g_pPlayerMgr->GetCamera()) return false;
 		return hObj != (HOBJECT)pUserData;
-	}
-
-	void ShowRemotePlayer(HOBJECT hObj)
-	{
-		const CCharacterFX* pPlayer = g_pGameClientShell->GetSFXMgr()->GetCharacterFX(hObj);
-		if (pPlayer && pPlayer->m_cs.bIsPlayer && hObj != g_pLTClient->GetClientObject())
-			g_pCommonLT->SetObjectFlags(hObj, OFT_Flags, FLAG_VISIBLE, FLAG_VISIBLE);
 	}
 
 	void SetVert(LT_VERTG& v, const LTVector& vPos, uint8 r, uint8 g, uint8 b, uint8 a)
@@ -235,7 +231,6 @@ void CLightCycleClientMgr::RemoveCyclist(uint16 nId)
 			CLightCycleSpectator::Instance().OnCycleGone(m_Cyclists[i]->hObject);
 			StopActiveFX(*m_Cyclists[i]);
 			StopIntroFX(*m_Cyclists[i]);
-			if (m_Cyclists[i]->hModel || m_Cyclists[i]->bCrashed) ShowRemotePlayer(m_Cyclists[i]->hObject);
 			RemoveRemoteModel(*m_Cyclists[i]);
 			debug_delete(m_Cyclists[i]);
 			m_Cyclists.erase(m_Cyclists.begin() + i);
@@ -350,7 +345,8 @@ void CLightCycleClientMgr::OnMessage(ILTMessage_Read* pMsg)
 			WriteConsoleFloat("LCThirdPersonCam", bThirdPerson ? 1.0f : 0.0f);
 			if (m_bDebug) g_pLTClient->CPrint("LTCYCLE camera view %s person", bThirdPerson ? "third" : "first");
 			// Retail PlayerMgr 0x100a7570 -> 0x100cf430(0, 0): the view message ends a sweep, and the orbit glides.
-			if (m_bLocalOn && m_CamSweep.fStart >= 0.0f)
+			// It does not end the pan after a derez (0x100c4e9f).
+			if (m_bLocalOn && m_CamSweep.fStart >= 0.0f && !IsDerezPanOn())
 			{
 				m_CamSweep.fStart = -1.0f;
 				m_fCamGlideStart = g_pLTClient->GetTime();
@@ -542,6 +538,7 @@ void CLightCycleClientMgr::HandleAdd(ILTMessage_Read* pMsg)
 		m_nLocalPowerup = kLCPowerup_None;
 		m_bLocalShield = false;
 		CreateLocalModel(pColor);
+		if (!bCrashed) EndDerezPan();
 	}
 
 	if (m_bDebug)
@@ -603,6 +600,8 @@ void CLightCycleClientMgr::HandleDerez(ILTMessage_Read* pMsg)
 		}
 		m_bLocalCrashed = true;
 		RemoveLocalModel();
+		// Retail CSHELL 0x10113507 and 0x10113526, in all game types.
+		if (m_bLocalOn) StartDerezPan();
 		m_fRetryTime = g_pLTClient->GetTime() + kRetryDelay;
 	}
 }
@@ -1356,14 +1355,14 @@ float CLightCycleClientMgr::GetCycleYaw(HOBJECT hCycle)
 	return MATH_HALFPI * floorf(atan2f(vForward.x, vForward.z) / MATH_HALFPI + 0.5f);
 }
 
-// Retail CSHELL 0x101214a0: the cycle of each other player is on the object of that player. The rider is inside it.
+// Retail CSHELL 0x101214a0: the cycle of each other player is on the object of that player.
+// CCharacterFX::Update hides the body of the player.
 void CLightCycleClientMgr::UpdateRemoteModel(Cyclist& cyclist)
 {
 	if (cyclist.bLocal || !cyclist.hObject) return;
 	const CCharacterFX* pRider = g_pGameClientShell->GetSFXMgr()->GetCharacterFX(cyclist.hObject);
 	if (!pRider || !pRider->m_cs.bIsPlayer) return;
 
-	g_pCommonLT->SetObjectFlags(cyclist.hObject, OFT_Flags, 0, FLAG_VISIBLE);
 	if (cyclist.bCrashed)
 	{
 		RemoveRemoteModel(cyclist);
@@ -1582,21 +1581,37 @@ void CLightCycleClientMgr::WatchCycle(HOBJECT hCycle)
 	g_pPlayerMgr->SetExternalCamera(hCycle || m_bLocalOn ? LTTRUE : LTFALSE);
 }
 
-// Retail CSHELL 0x10120e10 and 0x10152330: from the ride view up over the place of the derez.
-void CLightCycleClientMgr::StartWatchPan()
+// Retail CSHELL 0x10120e10 and 0x10152330: from the view of the ride up over the place of the derez. The camera stays there
+// until the cycle physics changes.
+void CLightCycleClientMgr::StartDerezPan()
 {
-	if (!m_hWatched) return;
-	m_CamSweep.fStartRadius = GetConsoleFloat("LCCamZoom", kCamZoomDefault);
-	m_CamSweep.fEndRadius = GetConsoleFloat("LCCPanRadius", kPanRadius);
-	m_CamSweep.fStartPhi = DEG2RAD(GetConsoleFloat("LCCamPitch", kCamPitchDefault));
+	if (!m_hWatched && !m_bLocalOn) return;
+	const bool bFirstPerson = !m_hWatched && GetConsoleFloat("LCThirdPersonCam", 1.0f) == 0.0f;
+	const bool bChase = !bFirstPerson && m_CamSweep.fStart < 0.0f;
+	m_CamSweep.fStartRadius = bChase ? GetConsoleFloat("LCCamZoom", kCamZoomDefault) : kPanStartRadius;
+	m_CamSweep.fEndRadius = GetConsoleFloat("LCCPanRadius", bFirstPerson ? kPanRadiusFirst : kPanRadius);
+	m_CamSweep.fStartPhi = DEG2RAD(GetConsoleFloat("LCCamPitch", kCamPitchDefault) + (GetConsoleFloat("LCManualCam", 0.0f) != 0.0f ? m_fCamPitchOffset : 0.0f));
 	m_CamSweep.fEndPhi = DEG2RAD(GetConsoleFloat("LCCPanPhi", kPanPhi));
 	m_CamSweep.fStartTheta = DEG2RAD(GetConsoleFloat("LCCamYaw", kCamYawDefault));
 	m_CamSweep.fEndTheta = m_CamSweep.fStartTheta;
-	m_CamSweep.fTime = GetConsoleFloat("LCCPanTime", kPanTime);
+	m_CamSweep.fTime = GetConsoleFloat("LCCPanTime", bFirstPerson ? kPanTimeFirst : kPanTime);
 	m_CamSweep.fBase = 3.0f * MATH_PI - m_fCamYaw;
 	m_CamSweep.fStart = g_pLTClient->GetTime();
 	m_CamSweep.bHold = true;
 	m_fCamGlideStart = -1.0f;
+	if (m_bDebug)
+		g_pLTClient->CPrint("LTCYCLE camera pan start, local=%d, radius %.0f to %.0f in %.1f s t=%.2f", (int)!m_hWatched, m_CamSweep.fStartRadius,
+			m_CamSweep.fEndRadius, m_CamSweep.fTime, m_CamSweep.fStart);
+}
+
+// Retail CSHELL 0x10018287 (the next race) and 0x1001330b (a new cycle for the player). The server can end and start a ride in
+// one update, so the cycle physics does not always change. Update starts the ride camera again.
+void CLightCycleClientMgr::EndDerezPan()
+{
+	if (!IsDerezPanOn()) return;
+	m_CamSweep.fStart = -1.0f;
+	g_pPlayerMgr->SetExternalCamera(LTFALSE);
+	if (m_bDebug) g_pLTClient->CPrint("LTCYCLE camera pan end");
 }
 
 void CLightCycleClientMgr::UpdateCamera(HOBJECT hCamera)
@@ -1614,7 +1629,7 @@ void CLightCycleClientMgr::UpdateCamera(HOBJECT hCamera)
 	float fHeading = spectator.IsWatchingCycle() ? spectator.GetCycleYaw() : g_pPlayerMgr->GetPlayerYaw();
 	bool bManual = GetConsoleFloat("LCManualCam", 0.0f) != 0.0f;
 	float fLag = GetConsoleFloat("LCCamLag", 0.0f);
-	bool bThirdPerson = m_hWatched || GetConsoleFloat("LCThirdPersonCam", 1.0f) != 0.0f;
+	bool bThirdPerson = m_hWatched || IsDerezPanOn() || GetConsoleFloat("LCThirdPersonCam", 1.0f) != 0.0f;
 
 	if (bThirdPerson != m_bCamThirdPerson)
 	{
