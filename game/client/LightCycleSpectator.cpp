@@ -155,7 +155,7 @@ void CLightCycleSpectator::OnCycleGone(HOBJECT hCycle)
 	m_bOn = false;
 	m_bCycle = false;
 	m_hTarget = LTNULL;
-	CLightCycleClientMgr::Instance().StartWatchPan();
+	CLightCycleClientMgr::Instance().StartDerezPan();
 }
 
 // Retail 0x100a3970 and 0x10017b70. The retail key is the space bar itself, not a command.

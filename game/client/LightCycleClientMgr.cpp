@@ -113,10 +113,13 @@ namespace
 	const float kSweepStartTheta	= 360.0f;
 	const float kSweepEndTheta		= 90.0f;
 	const float kSweepTime			= 4.0f;
-	// Retail CSHELL 0x10120e28: the LCCPan* console variables.
+	// Retail CSHELL 0x10120e28: the LCCPan* console variables. The first person view has its own radius and time.
 	const float kPanPhi				= 20.0f;
 	const float kPanRadius			= 2000.0f;
 	const float kPanTime			= 1.5f;
+	const float kPanRadiusFirst		= 300.0f;
+	const float kPanTimeFirst		= 1.0f;
+	const float kPanStartRadius		= 100.0f;	// CSHELL 0x1015236e: a pan that does not start in the chase view
 
 	bool CameraClipFilter(HOBJECT hObj, void* pUserData)
 	{
@@ -350,7 +353,8 @@ void CLightCycleClientMgr::OnMessage(ILTMessage_Read* pMsg)
 			WriteConsoleFloat("LCThirdPersonCam", bThirdPerson ? 1.0f : 0.0f);
 			if (m_bDebug) g_pLTClient->CPrint("LTCYCLE camera view %s person", bThirdPerson ? "third" : "first");
 			// Retail PlayerMgr 0x100a7570 -> 0x100cf430(0, 0): the view message ends a sweep, and the orbit glides.
-			if (m_bLocalOn && m_CamSweep.fStart >= 0.0f)
+			// It does not end the pan after a derez (0x100c4e9f).
+			if (m_bLocalOn && m_CamSweep.fStart >= 0.0f && !IsDerezPanOn())
 			{
 				m_CamSweep.fStart = -1.0f;
 				m_fCamGlideStart = g_pLTClient->GetTime();
@@ -603,6 +607,8 @@ void CLightCycleClientMgr::HandleDerez(ILTMessage_Read* pMsg)
 		}
 		m_bLocalCrashed = true;
 		RemoveLocalModel();
+		// Retail CSHELL 0x10113507 and 0x10113526, in all game types.
+		if (m_bLocalOn) StartDerezPan();
 		m_fRetryTime = g_pLTClient->GetTime() + kRetryDelay;
 	}
 }
@@ -1582,21 +1588,27 @@ void CLightCycleClientMgr::WatchCycle(HOBJECT hCycle)
 	g_pPlayerMgr->SetExternalCamera(hCycle || m_bLocalOn ? LTTRUE : LTFALSE);
 }
 
-// Retail CSHELL 0x10120e10 and 0x10152330: from the ride view up over the place of the derez.
-void CLightCycleClientMgr::StartWatchPan()
+// Retail CSHELL 0x10120e10 and 0x10152330: from the view of the ride up over the place of the derez. The camera stays there
+// until the cycle physics changes.
+void CLightCycleClientMgr::StartDerezPan()
 {
-	if (!m_hWatched) return;
-	m_CamSweep.fStartRadius = GetConsoleFloat("LCCamZoom", kCamZoomDefault);
-	m_CamSweep.fEndRadius = GetConsoleFloat("LCCPanRadius", kPanRadius);
-	m_CamSweep.fStartPhi = DEG2RAD(GetConsoleFloat("LCCamPitch", kCamPitchDefault));
+	if (!m_hWatched && !m_bLocalOn) return;
+	const bool bFirstPerson = !m_hWatched && GetConsoleFloat("LCThirdPersonCam", 1.0f) == 0.0f;
+	const bool bChase = !bFirstPerson && m_CamSweep.fStart < 0.0f;
+	m_CamSweep.fStartRadius = bChase ? GetConsoleFloat("LCCamZoom", kCamZoomDefault) : kPanStartRadius;
+	m_CamSweep.fEndRadius = GetConsoleFloat("LCCPanRadius", bFirstPerson ? kPanRadiusFirst : kPanRadius);
+	m_CamSweep.fStartPhi = DEG2RAD(GetConsoleFloat("LCCamPitch", kCamPitchDefault) + (GetConsoleFloat("LCManualCam", 0.0f) != 0.0f ? m_fCamPitchOffset : 0.0f));
 	m_CamSweep.fEndPhi = DEG2RAD(GetConsoleFloat("LCCPanPhi", kPanPhi));
 	m_CamSweep.fStartTheta = DEG2RAD(GetConsoleFloat("LCCamYaw", kCamYawDefault));
 	m_CamSweep.fEndTheta = m_CamSweep.fStartTheta;
-	m_CamSweep.fTime = GetConsoleFloat("LCCPanTime", kPanTime);
+	m_CamSweep.fTime = GetConsoleFloat("LCCPanTime", bFirstPerson ? kPanTimeFirst : kPanTime);
 	m_CamSweep.fBase = 3.0f * MATH_PI - m_fCamYaw;
 	m_CamSweep.fStart = g_pLTClient->GetTime();
 	m_CamSweep.bHold = true;
 	m_fCamGlideStart = -1.0f;
+	if (m_bDebug)
+		g_pLTClient->CPrint("LTCYCLE camera pan start, local=%d, radius %.0f to %.0f in %.1f s t=%.2f", (int)!m_hWatched, m_CamSweep.fStartRadius,
+			m_CamSweep.fEndRadius, m_CamSweep.fTime, m_CamSweep.fStart);
 }
 
 void CLightCycleClientMgr::UpdateCamera(HOBJECT hCamera)
@@ -1614,7 +1626,7 @@ void CLightCycleClientMgr::UpdateCamera(HOBJECT hCamera)
 	float fHeading = spectator.IsWatchingCycle() ? spectator.GetCycleYaw() : g_pPlayerMgr->GetPlayerYaw();
 	bool bManual = GetConsoleFloat("LCManualCam", 0.0f) != 0.0f;
 	float fLag = GetConsoleFloat("LCCamLag", 0.0f);
-	bool bThirdPerson = m_hWatched || GetConsoleFloat("LCThirdPersonCam", 1.0f) != 0.0f;
+	bool bThirdPerson = m_hWatched || IsDerezPanOn() || GetConsoleFloat("LCThirdPersonCam", 1.0f) != 0.0f;
 
 	if (bThirdPerson != m_bCamThirdPerson)
 	{

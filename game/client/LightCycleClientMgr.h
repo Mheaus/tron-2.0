@@ -46,7 +46,8 @@ class CLightCycleClientMgr
 		bool	IsLocalRacing() const;
 		// Puts the ride camera on hCycle. NULL gives the camera back to the player.
 		void	WatchCycle(HOBJECT hCycle);
-		void	StartWatchPan();
+		// The pan after the derez of the watched cycle or of the local cycle.
+		void	StartDerezPan();
 		bool	IsWatchCameraOn() const { return m_hWatched != LTNULL; }
 		// Retail CSHELL 0x1011c3c0 and 0x1011cb50: from the change to the cycle physics to the end of the IntroFX of the
 		// player, the local cycle does not move or turn.
@@ -276,6 +277,7 @@ class CLightCycleClientMgr
 		CamSweep				m_CamSweep;
 		HOBJECT					m_hWatched;
 		void		StartCameraSweep();
+		bool		IsDerezPanOn() const { return m_CamSweep.fStart >= 0.0f && m_CamSweep.bHold; }
 		bool		UpdateCameraSweep(HOBJECT hCamera, const LTVector& vTarget, float fNow);
 		LTVector	ClipCameraPoint(const LTVector& vTarget, const LTVector& vWanted, bool& bClipped) const;
 
