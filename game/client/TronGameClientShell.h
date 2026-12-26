@@ -36,6 +36,7 @@ class CTronGameClientShell : public CGameClientShell
 		virtual uint32 OnEngineInitialized(RMode *pMode, LTGUID *pAppGuid);
 	    virtual LTRESULT ProcessPacket(ILTMessage_Read *pMsg, uint8 senderAddr[4], uint16 senderPort);
 		virtual void OnMessage(ILTMessage_Read *pMsg);
+		virtual void OnKeyDown(int key, int rep);
 
 		virtual void OnExitWorld();
 		virtual void PauseGame(bool bPause, bool bPauseSound = false);

@@ -17,6 +17,7 @@
 #include "SurfaceFunctions.h"
 #include "CharacterFX.h"
 #include "LightCycleClientMgr.h"
+#include "LightCycleSpectator.h"
 #include <algorithm>
 
 extern CGameClientShell* g_pGameClientShell;
@@ -117,6 +118,13 @@ void CTronHUDMgr::Render()
 {
 	UpdateLightCycleMode();
 	CHUDMgr::Render();
+	CLightCycleSpectator::Instance().RenderLabel();
+}
+
+void CTronHUDMgr::Term()
+{
+	CLightCycleSpectator::Instance().Term();
+	CHUDMgr::Term();
 }
 
 void CTronHUDMgr::UpdateLightCycleMode()

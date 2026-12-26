@@ -12,6 +12,7 @@ enum LightCycleMPSubId
 	kLCMP_RaceResult = 0x18,		// S->C uint16 seconds, uint8 race, uint8 winner team, uint8 riders left. Client 0x10017670, CRES 3479, 3474, 3473.
 	kLCMP_GameResult = 0x19,		// S->C uint16 seconds, uint8 reason, uint8 winner team, uint8 tied teams. Client 0x100178b0, CRES 3480, 3485.
 	kLCMP_JoinedInProgress = 0x1e,	// S->C the client waits for the next race. Client 0x10017b20, CRES 2566.
+	kLCMP_SkipRequest = 0x20,		// C->S a racer asks to skip the wait. Client 0x10017c30, server 0x100560ae.
 	kLCMP_Spectator = 0x21,			// S->C bool: the client watches. Client 0x10017d40.
 	kLCMP_TeamEliminated = 0x24,	// S->C uint32 team. Client 0x10018290.
 	kLCMP_TimeWarning = 0x25,		// S->C uint8 seconds left in the game. Client 0x10018320, CRES 3490.

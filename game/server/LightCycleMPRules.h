@@ -56,6 +56,7 @@ class CLightCycleMPRules
 		void	OnClientExit(HCLIENT hClient);
 		// The client left the server. A world change keeps the team of the client.
 		void	OnClientRemoved(HCLIENT hClient);
+		void	OnClientLoaded(CPlayerObj* pPlayer);
 		bool	OnMessage(HCLIENT hSender, ILTMessage_Read* pMsg);
 		void	SetCycleColor(HCLIENT hClient, const char* szColor);
 
@@ -124,6 +125,7 @@ class CLightCycleMPRules
 		void		MakeWaiting(CPlayerObj* pPlayer);
 		void		ChangeTeam(uint32 nClientId, int nTeam);
 
+		void		RequestSkip(uint32 nClientId);
 		void		StartCountdown();
 		void		SetupRace();
 		void		StartRace();
@@ -174,6 +176,7 @@ class CLightCycleMPRules
 		float		m_fLastPingCheck;		// Retail +0xa8.
 
 		std::vector<GameStartPoint*>	m_lstTakenPoints;
+		std::vector<uint32>	m_lstSkipClients;	// Retail +0x24.
 };
 
 #endif // __LIGHT_CYCLE_MP_RULES_H__

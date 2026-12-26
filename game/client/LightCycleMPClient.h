@@ -31,13 +31,16 @@ class CLightCycleMPClient
 
 		void	Clear();
 		void	OnMessage(ILTMessage_Read* pMsg);
+		// A player with a team asks the server to skip the countdown or the pause.
+		void	RequestSkip() const;
 
 		int		GetTeamOfClient(uint32 nClientId) const;
 		std::string	GetTeamName(int nTeam) const;
 		uint8	GetNumTeams() const { return m_nNumTeams; }
 		uint8	GetMaxTeamSize() const { return m_nMaxTeamSize; }
 		uint32	GetTeamRevision() const { return m_nTeamRevision; }
-		bool	IsSpectator() const { return m_bSpectator; }
+		// The client has a place in the race that starts after the countdown.
+		bool	IsWaitingForStart() const { return m_bCountdown && m_bRacerReady; }
 		uint8	GetRace() const { return m_nRace; }
 
 	private :
@@ -52,7 +55,9 @@ class CLightCycleMPClient
 		uint8		m_nNumTeams;
 		uint8		m_nMaxTeamSize;
 		uint32		m_nTeamRevision;
-		bool		m_bSpectator;
+		bool		m_bCountdown;		// Retail +0x00 is 1.
+		bool		m_bRacerReady;		// Retail +0x1f.
+		bool		m_bRacing;			// Retail +0x00 is 2.
 		uint8		m_nRace;
 };
 

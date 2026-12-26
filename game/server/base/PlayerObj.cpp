@@ -3877,8 +3877,10 @@ void CPlayerObj::Respawn(uint8 nServerLoadGameFlags /*=LOAD_NEW_LEVEL*/, bool bG
 
 
 	// Make sure we start on the ground...
+	// Retail 0x10076c5d: a player who starts at a SpectatorObject stays in the air.
 
-	MoveObjectToFloor(m_hObject);
+	if (pStartPt || g_pGameServerShell->GetGameType( ) != eGameTypeMultiplayerLightcycles)
+		MoveObjectToFloor(m_hObject);
 
 
 	// Play the respawn sound if multiplayer...
