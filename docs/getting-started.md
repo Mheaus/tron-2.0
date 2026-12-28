@@ -132,8 +132,8 @@ The game files stay on your computer.
 1. Unzip the archive and start the server:
 
    ```sh
-   unzip tron2-v0.1.0-web.zip
-   cd tron2-v0.1.0-web
+   unzip tron2-v0.3.0-web.zip
+   cd tron2-v0.3.0-web
    node serve.mjs
    ```
 
@@ -144,6 +144,10 @@ The game files stay on your computer.
    The next time, click **Play**.
 
 `node serve.mjs 9000` uses another port. Stop the server with Ctrl+C.
+
+To put the page on a web server, use the image of `docker/web-host` behind a proxy that gives https. Without https, the
+browser refuses the page. The server holds only the port: each player picks their own game files. For multiplayer, the
+player starts the relay on their own computer with `--origin https://<your host>`.
 
 ## 3. Build from source
 

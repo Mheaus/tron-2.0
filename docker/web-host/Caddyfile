@@ -1,0 +1,35 @@
+{
+	admin off
+	auto_https off
+}
+
+:8080 {
+	# The page needs SharedArrayBuffer: the browser gives it only with these headers and https.
+	header {
+		Cross-Origin-Opener-Policy same-origin
+		Cross-Origin-Embedder-Policy require-corp
+		Cross-Origin-Resource-Policy same-origin
+		X-Content-Type-Options nosniff
+		Cache-Control no-cache
+		-Server
+	}
+	# The side modules are WebAssembly.
+	@wasm path *.wasm *.so *.lto *.fxd
+	header @wasm Content-Type application/wasm
+	@script path *.mjs
+	header @script Content-Type text/javascript
+
+	@modules path /build/* /run/*
+	handle @modules {
+		root * /srv
+		file_server {
+			precompressed br
+		}
+	}
+	handle {
+		root * /srv/site
+		file_server {
+			precompressed br
+		}
+	}
+}
