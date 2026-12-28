@@ -28,8 +28,12 @@ your Tron 2.0 folder. Without FUSE (some containers), add `--appimage-extract-an
 
 ## What works
 
-- The single player campaign with the retail data, saves and menus. A test bot plays the first levels
-  (`m01-01` to `m02-03`, with the light cycle races of `m02-01`) to their end on macOS.
+- The single player campaign with the retail data, saves and menus. On macOS, a test bot played it once from the
+  first level to the credits.
+- Multiplayer on a local network: Derez, Team Derez, Disc Arena, Disc Tournament and Light Cycles, with the server list,
+  the Server Info page and the host pages. macOS and Linux players can play together.
+- Multiplayer in the browser: join a game that a macOS or Linux version hosts, through a small relay on your
+  computer. See [Join a multiplayer game](https://github.com/Mheaus/tron-2.0/blob/@VERSION@/docs/browser.md#join-a-multiplayer-game).
 - The startup movies (Bink, decoded by FFmpeg), the sound (OpenAL), the screen glow.
 - A window or fullscreen: Alt+Enter, or Command+Enter on a Mac, switches between them.
 - Retina displays on macOS: the picture has the pixel size of the window.
@@ -39,14 +43,20 @@ your Tron 2.0 folder. Without FUSE (some containers), add `--appimage-extract-an
 
 ## Known issues
 
-- Multiplayer is not tested.
+- Multiplayer was tested on one computer and with a Linux container, not between two computers on a real network. The
+  macOS firewall can block a host: allow `Tron.app` in System Settings > Network > Firewall.
+- Multiplayer needs the same release on each computer. The port cannot join a server of the original Windows game, and
+  the original game cannot join the port.
+- Multiplayer has no internet server list. Join over the internet by address.
+- Browser: it cannot host a game, and it cannot join a game that has a password. The relay is not in the web archive: take
+  `tools/relay/relay.mjs` from the repository.
 - macOS: the first start builds the shaders as the game needs them, so the first minutes can stutter.
   The next starts build them in advance.
 - macOS: the app is not signed or notarized. Gatekeeper stops the first start: the guide gives the step.
 - Linux: dxvk-native does not scale the picture. In borderless fullscreen, a resolution smaller than the
   screen shows in the middle with black bars. Pick the screen resolution in the display menu.
 - Browser: Safari has no Keyboard Lock, so Escape always leaves fullscreen and the pointer lock.
-  Sound, input and saves were not tested in Safari.
+  Sound, input, saves and multiplayer were not tested in Safari.
 - Browser: the startup movies play silent, because the page has no sound before the first click.
 - Browser: no Doppler effect.
 
