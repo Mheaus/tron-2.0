@@ -5,6 +5,7 @@ import { createAudioStateBuffer, AudioPlayer } from './audio.mjs';
 import { checkCopy, comparePersist, removeCopy, writePersistEntries } from './files.mjs';
 import { createNetBuffer, RelayClient } from './net.mjs';
 import { countSaves, exportSaves, importSaves, readSavesZip } from './saves.mjs';
+import { FolderSaves, folderSavesAvailable } from './foldersaves.mjs';
 import { RETAIL_REZ } from '/run/rundir.mjs';
 
 const $ = (id) => document.getElementById(id);
@@ -119,7 +120,10 @@ function handleWorkerMessage(data, audio) {
   else if (data.type === 'fileText') finishFileRead(data);
   else if (data.type === 'pointerLock') inputControl.wantPointerLock(data.want);
   else if (data.type === 'phase') setPhase(data.name);
-  else if (data.type === 'persistEntries') writePersistEntries(data.entries, data.removed, log);
+  else if (data.type === 'persistEntries') {
+    writePersistEntries(data.entries, data.removed, log);
+    folderSaves.mirror(data.entries, data.removed);
+  }
   else if (data.type === 'persistList') comparePersist(data.list, log);
   else if (data.type === 'progress') {
     $('bar').max = data.total;
@@ -178,8 +182,9 @@ function start(files, paths) {
     showProblem('The game could not start.', `${e.message}. Reload the page to try again.`);
   };
   // The Worker reads the saves only once, at its start.
-  $('import-button').hidden = $('import').hidden = $('import-confirm').hidden = true;
+  $('import-button').hidden = $('import').hidden = true;
   $('saves-status').textContent = '';
+  document.body.classList.add('playing');
   const args = query.getAll('arg');
   // env=NAME=value sets an engine environment variable, for example env=LT_DEBUG_GL=1.
   const env = Object.fromEntries(query.getAll('env').map((e) => [e.slice(0, e.indexOf('=')), e.slice(e.indexOf('=') + 1)]));
@@ -237,6 +242,7 @@ async function showStorage() {
     estimate?.quota ? `This site uses ${gb(estimate.usage)} of ${gb(estimate.quota)}.` : '',
   ].join(' ');
   $('storage').textContent = text;
+  $('storage').hidden = $('steps').hidden === false;
   $('protect').hidden = persisted || !navigator.storage?.persist;
   log(`storage: persisted ${persisted}, usage ${estimate?.usage ?? '?'} of ${estimate?.quota ?? '?'} bytes`);
 }
@@ -262,10 +268,12 @@ input.addEventListener('change', () => {
     input.value = '';
     return;
   }
-  start(files, paths);
+  connectFolder().then(() => start(files, paths));
 });
 
-$('resume').addEventListener('click', () => {
+$('resume').addEventListener('click', async () => {
+  $('resume').disabled = true;
+  await connectFolder();
   askPersistence('the play button');
   log('starting with the OPFS copy');
   start(null, null);
@@ -293,10 +301,13 @@ async function showSetup() {
   });
   $('resume').hidden = copy.state !== 'complete';
   $('forget').hidden = copy.state === 'none';
+  $('steps').hidden = copy.state !== 'none';
+  $('setup-text').hidden = copy.state !== 'complete';
+  $('choose').classList.toggle('primary', copy.state !== 'complete');
+  $('choose').textContent = copy.state === 'complete' ? 'Choose the folder again' : 'Choose the Tron 2.0 folder';
   if (copy.state === 'complete') {
     log('an OPFS copy of the game files exists');
-    $('setup-text').textContent = `The game files are in this browser (${gb(copy.size)}). Play, or choose the folder again if your install changed.`;
-    $('choose').classList.remove('primary');
+    $('setup-text').textContent = `The game files are in this browser (${gb(copy.size)}).`;
   } else if (copy.state === 'damaged') {
     log(`storage: the OPFS copy is incomplete, ${copy.missing.length} files missing or cut: ${copy.missing.join(' ')}`);
     showProblem('The browser removed part of the game files.', 'This happens when the disk is short of space and the site storage is not persistent. Choose the Tron 2.0 folder again to copy them again.');
@@ -330,39 +341,102 @@ $('export').addEventListener('click', async () => {
   }
 });
 
-let pickedSaves = null;
-
-async function replaceSaves() {
-  const { files, saves } = pickedSaves;
-  $('import-confirm').hidden = true;
-  try {
-    await importSaves(files);
-    showSavesStatus(`Imported ${savesText(saves)}. Start the game to use them.`);
-  } catch (e) {
-    showSavesStatus(`The import failed (${e.message}). Your saves did not change.`);
-  }
+// Asks in the page, because a dialog of the browser would stop it. Resolves to true for the first button.
+let answer = null;
+function ask(text, yes, no) {
+  answer?.(false);
+  $('question-text').textContent = text;
+  $('question-yes').textContent = yes;
+  $('question-no').textContent = no;
+  $('question').hidden = false;
+  $('question').scrollIntoView({ block: 'nearest' });
+  $('question-yes').focus();
+  return new Promise((resolve) => {
+    answer = (value) => {
+      answer = null;
+      $('question').hidden = true;
+      resolve(value);
+    };
+  });
 }
+$('question-yes').addEventListener('click', () => answer?.(true));
+$('question-no').addEventListener('click', () => answer?.(false));
 
 $('import').addEventListener('change', async () => {
   const [file] = $('import').files;
   if (!file) return;
-  $('import-confirm').hidden = true;
   try {
-    pickedSaves = await readSavesZip(file);
+    const { files, saves } = await readSavesZip(file);
     const present = await countSaves();
-    if (!present) await replaceSaves();
-    else {
-      $('import-question').textContent = `Replace the ${savesText(present)} of this browser with the ${savesText(pickedSaves.saves)} of ${file.name}?`;
-      $('import-confirm').hidden = false;
-      showSavesStatus('');
-    }
+    if (present && !await ask(`Replace the ${savesText(present)} of this browser with the ${savesText(saves)} of ${file.name}?`, 'Replace', 'Cancel')) return;
+    await importSaves(files);
+    showSavesStatus(`Imported ${savesText(saves)}. Start the game to use them.`);
   } catch (e) {
-    showSavesStatus(`${file.name} cannot be imported: ${e.message}.`);
+    showSavesStatus(`${file.name} cannot be imported: ${e.message}. Your saves did not change.`);
+  } finally {
+    $('import').value = '';
   }
-  $('import').value = '';
 });
-$('import-replace').addEventListener('click', replaceSaves);
-$('import-cancel').addEventListener('click', () => { $('import-confirm').hidden = true; });
+
+const folderSaves = new FolderSaves((text, failed) => {
+  $('folder-status').textContent = text;
+  $('folder-status').classList.toggle('failed', failed);
+  if (failed) log(`folder: ${text}`);
+});
+
+function showFolder() {
+  $('folder').hidden = !folderSavesAvailable();
+  $('folder').textContent = folderSaves.name ? 'Change the folder' : 'Save to a folder';
+  $('folder-stop').hidden = !folderSaves.name;
+}
+
+// Takes the saves of the folder if another browser wrote them and the player wants them, then writes the folder.
+async function syncFolder() {
+  const foreign = await folderSaves.foreignFiles();
+  if (foreign) {
+    const inFolder = savesText(foreign.filter(({ path }) => /\.sav$/i.test(path)).length);
+    const present = await countSaves();
+    const take = !present || await ask(`The folder ${folderSaves.name} has ${inFolder} of another browser. This browser has ${savesText(present)}. Which ones do you keep?`, 'Those of the folder', 'Those of this browser');
+    if (take) {
+      await importSaves(foreign);
+      showSavesStatus(`Took ${inFolder} from the folder ${folderSaves.name}.`);
+    }
+  }
+  await folderSaves.writeAll();
+}
+
+$('folder').addEventListener('click', async () => {
+  try {
+    await folderSaves.pick();
+    log(`folder: the player chose ${folderSaves.name}`);
+    if (!worker) await syncFolder();
+    else if (await folderSaves.foreignFiles()) {
+      await folderSaves.forget();
+      showSavesStatus('This folder has saves of another browser. Reload the page and choose it before you play.');
+    } else await folderSaves.writeAll();
+  } catch (e) {
+    if (e.name !== 'AbortError') showSavesStatus(`The folder cannot be used (${e.message}).`);
+  }
+  showFolder();
+});
+
+$('folder-stop').addEventListener('click', async () => {
+  await folderSaves.forget();
+  $('folder-status').textContent = '';
+  showSavesStatus('The page no longer writes to the folder. Its files stay there.');
+  showFolder();
+});
+
+// The browser asks for the folder again on each visit, and only after a click.
+async function connectFolder() {
+  if (!folderSaves.name) return;
+  try {
+    if (folderSaves.root || await folderSaves.connect()) await syncFolder();
+    else showSavesStatus(`The browser did not allow the folder ${folderSaves.name}. The saves stay in this browser only.`);
+  } catch (e) {
+    showSavesStatus(`The folder ${folderSaves.name} cannot be used (${e.message}). The saves stay in this browser only.`);
+  }
+}
 
 // Fullscreen with Keyboard Lock: Escape then goes to the game, and the player holds Escape to leave.
 $('fullscreen').addEventListener('click', async () => {
@@ -393,6 +467,8 @@ document.addEventListener('fullscreenchange', () => {
 });
 
 // ?autostart (test hook): start from the OPFS copy without a click. Sound and locks need a gesture.
+await folderSaves.restore().catch((e) => log(`folder: not restored (${e.message})`));
+showFolder();
 showSetup().then(() => {
   if (query.has('autostart') && !$('resume').hidden) {
     log('page: autostart from the OPFS copy, without a user gesture');

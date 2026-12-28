@@ -6,6 +6,7 @@ import path from 'node:path';
 
 const TYPES = {
   '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript',
+  '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2',
   '.json': 'application/json', '.wasm': 'application/wasm',
   // The side modules are wasm: compileStreaming needs this type.
   '.so': 'application/wasm', '.lto': 'application/wasm', '.fxd': 'application/wasm',
