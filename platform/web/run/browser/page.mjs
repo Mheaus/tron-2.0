@@ -4,6 +4,7 @@ import { createInputBuffer, InputWriter, attachInput } from './input.mjs';
 import { createAudioStateBuffer, AudioPlayer } from './audio.mjs';
 import { checkCopy, comparePersist, removeCopy, writePersistEntries } from './files.mjs';
 import { createNetBuffer, RelayClient } from './net.mjs';
+import { countSaves, exportSaves, importSaves, readSavesZip } from './saves.mjs';
 import { RETAIL_REZ } from '/run/rundir.mjs';
 
 const $ = (id) => document.getElementById(id);
@@ -176,6 +177,9 @@ function start(files, paths) {
     log(`worker error: ${e.message}`);
     showProblem('The game could not start.', `${e.message}. Reload the page to try again.`);
   };
+  // The Worker reads the saves only once, at its start.
+  $('import-button').hidden = $('import').hidden = $('import-confirm').hidden = true;
+  $('saves-status').textContent = '';
   const args = query.getAll('arg');
   // env=NAME=value sets an engine environment variable, for example env=LT_DEBUG_GL=1.
   const env = Object.fromEntries(query.getAll('env').map((e) => [e.slice(0, e.indexOf('=')), e.slice(e.indexOf('=') + 1)]));
@@ -218,20 +222,22 @@ async function askPersistence(reason) {
     log('storage: navigator.storage.persist is not available');
     return;
   }
-  if (await navigator.storage.persisted()) return;
+  if (await navigator.storage.persisted()) return true;
   const granted = await navigator.storage.persist();
   log(`storage: persist() from ${reason}: ${granted ? 'granted' : 'refused'}`);
   showStorage();
+  return granted;
 }
 
 async function showStorage() {
   const persisted = await navigator.storage?.persisted?.().catch(() => false);
   const estimate = await navigator.storage?.estimate?.().catch(() => null);
   const text = [
-    persisted ? 'The browser keeps the copied files.' : 'The browser can remove the copied files when the disk is short of space.',
+    persisted ? 'The browser keeps the game files and the saves.' : 'The browser can remove the game files and the saves when the disk is short of space.',
     estimate?.quota ? `This site uses ${gb(estimate.usage)} of ${gb(estimate.quota)}.` : '',
   ].join(' ');
   $('storage').textContent = text;
+  $('protect').hidden = persisted || !navigator.storage?.persist;
   log(`storage: persisted ${persisted}, usage ${estimate?.usage ?? '?'} of ${estimate?.quota ?? '?'} bytes`);
 }
 
@@ -297,6 +303,66 @@ async function showSetup() {
   }
   showStorage();
 }
+
+const showSavesStatus = (text) => {
+  $('saves-status').textContent = text;
+  log(`saves: ${text}`);
+};
+const savesText = (n) => `${n} ${n === 1 ? 'save' : 'saves'}`;
+
+$('protect').addEventListener('click', async () => {
+  showSavesStatus(await askPersistence('the protect button')
+    ? 'The browser now keeps the saves and the game files, also when the disk is short of space.'
+    : 'The browser refused. Bookmark this page and try again later, and export your saves to keep a copy.');
+});
+
+$('export').addEventListener('click', async () => {
+  try {
+    const { blob, saves } = await exportSaves();
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = `tron2-saves-${new Date().toISOString().slice(0, 10)}.zip`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+    showSavesStatus(`Exported ${savesText(saves)} to ${link.download}.`);
+  } catch (e) {
+    showSavesStatus(`The export failed (${e.message}).`);
+  }
+});
+
+let pickedSaves = null;
+
+async function replaceSaves() {
+  const { files, saves } = pickedSaves;
+  $('import-confirm').hidden = true;
+  try {
+    await importSaves(files);
+    showSavesStatus(`Imported ${savesText(saves)}. Start the game to use them.`);
+  } catch (e) {
+    showSavesStatus(`The import failed (${e.message}). Your saves did not change.`);
+  }
+}
+
+$('import').addEventListener('change', async () => {
+  const [file] = $('import').files;
+  if (!file) return;
+  $('import-confirm').hidden = true;
+  try {
+    pickedSaves = await readSavesZip(file);
+    const present = await countSaves();
+    if (!present) await replaceSaves();
+    else {
+      $('import-question').textContent = `Replace the ${savesText(present)} of this browser with the ${savesText(pickedSaves.saves)} of ${file.name}?`;
+      $('import-confirm').hidden = false;
+      showSavesStatus('');
+    }
+  } catch (e) {
+    showSavesStatus(`${file.name} cannot be imported: ${e.message}.`);
+  }
+  $('import').value = '';
+});
+$('import-replace').addEventListener('click', replaceSaves);
+$('import-cancel').addEventListener('click', () => { $('import-confirm').hidden = true; });
 
 // Fullscreen with Keyboard Lock: Escape then goes to the game, and the player holds Escape to leave.
 $('fullscreen').addEventListener('click', async () => {

@@ -254,7 +254,7 @@ and the relay logs a refused page (`This origin cannot use the relay`).
   Origin. The relay has no password: everybody who reaches it can send packets to the game host, with the address
   of the relay.
 
-Tests without a game: `node --test tools/relay/relay.test.mjs platform/web/run/net.test.mjs`.
+Tests without a game: `node --test tools/relay/relay.test.mjs platform/web/run/*.test.mjs`.
 
 ### Test with the test bot
 

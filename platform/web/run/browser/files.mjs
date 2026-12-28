@@ -332,16 +332,19 @@ export function listPersist(FS) {
   }));
 }
 
-export async function comparePersist(list, log) {
+export async function readPersistEntries() {
   const db = await openPersistDb();
-  const [keys, values] = await new Promise((resolve, reject) => {
+  return new Promise((resolve, reject) => {
     const store = db.transaction(['FILE_DATA'], 'readonly').objectStore('FILE_DATA');
     const k = store.getAllKeys();
     const v = store.getAll();
-    v.onsuccess = () => resolve([k.result, v.result]);
+    v.onsuccess = () => resolve(k.result.map((path, i) => ({ path, entry: v.result[i] })));
     v.onerror = () => reject(v.error);
   });
-  const stored = new Map(keys.map((key, i) => [key, values[i]]));
+}
+
+export async function comparePersist(list, log) {
+  const stored = new Map((await readPersistEntries()).map(({ path, entry }) => [path, entry]));
   const problems = [];
   for (const e of list) {
     const s = stored.get(e.path);
@@ -392,12 +395,10 @@ function openPersistDb() {
   return persistDb;
 }
 
-export function writePersistEntries(entries, removed, log) {
-  const t0 = performance.now();
-  const last = entries[entries.length - 1];
-  const wrote = !last ? '' : last.entry.contents ? `wrote ${last.path} (${last.entry.contents.length} bytes)` : `made the folder ${last.path}`;
-  const what = [removed.length ? `removed ${removed.join(' ')}` : '', wrote, entries.length > 1 && removed.length ? `(${entries.length} entries)` : ''].filter(Boolean).join(', ');
-  return openPersistDb().then((db) => new Promise((resolve, reject) => {
+// Removes the paths with everything below them, then writes the entries, in one transaction.
+export async function replacePersistEntries(removed, entries) {
+  const db = await openPersistDb();
+  await new Promise((resolve, reject) => {
     const tx = db.transaction(['FILE_DATA'], 'readwrite');
     const store = tx.objectStore('FILE_DATA');
     for (const path of removed) {
@@ -405,10 +406,17 @@ export function writePersistEntries(entries, removed, log) {
       store.delete(IDBKeyRange.bound(`${path}/`, `${path}/\uffff`));
     }
     for (const { path, entry } of entries) store.put(entry, path);
-    tx.oncomplete = () => {
-      log(`persist: page ${what} in ${(performance.now() - t0).toFixed(1)} ms`);
-      resolve();
-    };
+    tx.oncomplete = resolve;
     tx.onerror = tx.onabort = () => reject(tx.error);
-  })).catch((e) => log(`persist: ERROR the page could not do "${what}" (${e}); this change is not saved`));
+  });
+}
+
+export function writePersistEntries(entries, removed, log) {
+  const t0 = performance.now();
+  const last = entries[entries.length - 1];
+  const wrote = !last ? '' : last.entry.contents ? `wrote ${last.path} (${last.entry.contents.length} bytes)` : `made the folder ${last.path}`;
+  const what = [removed.length ? `removed ${removed.join(' ')}` : '', wrote, entries.length > 1 && removed.length ? `(${entries.length} entries)` : ''].filter(Boolean).join(', ');
+  return replacePersistEntries(removed, entries).then(() => {
+    log(`persist: page ${what} in ${(performance.now() - t0).toFixed(1)} ms`);
+  }).catch((e) => log(`persist: ERROR the page could not do "${what}" (${e}); this change is not saved`));
 }

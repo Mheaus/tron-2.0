@@ -241,6 +241,11 @@ Open <http://127.0.0.1:8080/index.html> and pick the folder of your game files, 
 | From source | the run dir, for example `build-macos/rundir` |
 | Browser | the storage of the browser, for the address of the page |
 
+In the browser, **Export saves** writes the saves, the profiles and the settings to a zip file, also during a game.
+**Import saves**, on the start screen, puts an export back and replaces the present ones. **Protect the storage** asks the
+browser to keep the saves and the game files when the disk is short of space; the browser can refuse. A save of the macOS
+or Linux version does not load in the browser.
+
 The saves are in `Save/`, the player profile and the key bindings in `Profiles/`, the screen settings in
 `display.cfg`. `game-dir.txt` holds the folder of your game files. The other files of the folder are
 links that the launcher makes again at each start.
