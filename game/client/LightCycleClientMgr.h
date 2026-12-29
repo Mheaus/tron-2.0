@@ -174,6 +174,7 @@ class CLightCycleClientMgr
 			// The cycle of another player. The object of the cyclist is then the player, and not a cycle.
 			HOBJECT				hModel;
 			CLIENTFX_LINK		RiderFX;
+			HLTSOUND			hCruiseSound;
 		};
 
 		Cyclist*	FindCyclist(HOBJECT hObj);
@@ -196,6 +197,8 @@ class CLightCycleClientMgr
 		void		HoldLocalForRezIn();
 		void		ReleaseLocalAfterRezIn();
 		void		StopActiveFX(Cyclist& cyclist);
+		void		UpdateDriveSounds();
+		void		StopLocalDriveSounds();
 		void		ClearPowerupFX();
 		void		ShowRetailText(int nStringId, uint32 nNameId = 0);
 		void		ShowKindText(ELightCycleTextKind eKind, uint32 nNameId = 0);
@@ -295,6 +298,9 @@ class CLightCycleClientMgr
 		bool					m_bLocalShield;
 		bool					m_bLocalNearTrail;
 		CLIENTFX_LINK			m_ActiveFX;
+		// The two loops of the local cycle (CruiseSound and AltCruiseSound).
+		HLTSOUND				m_hCruiseSound;
+		HLTSOUND				m_hAltCruiseSound;
 		// The trails that the local shield broke before the server tells it: the sever message of the server skips them.
 		struct LocalSever
 		{

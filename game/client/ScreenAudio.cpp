@@ -33,7 +33,7 @@ namespace
 		kStrHelpEAX = 2559,
 	};
 
-	// Retail enables the EAX row if AO_SOUNDFILTERS is set. The filter calls exist only in the x86 Windows build.
+	// Retail enables the EAX row if AO_SOUNDFILTERS is set. The browser build has no filter calls.
 	bool EAXAvailable()
 	{
 #ifdef USE_EAX20_HARDWARE_FILTERS

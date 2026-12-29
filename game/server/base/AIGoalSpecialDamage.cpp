@@ -296,15 +296,15 @@ void CAIGoalSpecialDamage::ActivateGoal()
 			m_bProgressiveDamage = LTTRUE;
 			break;
 
-		// Retail case 0x10192ac8. The retail sound DamagePrankstered has no SOUNDBUTES.TXT entry.
+		// Retail case 0x10192ac8 (OBJECT.LTO 0x10184038).
 		case DT_PRANKSTERBIT:
 			pSmartObject = g_pAIGoalButeMgr->GetSmartObjectTemplate( SMART_OBJECT_PRANKSTERED );
 			m_eDamageAnim = kAP_DamagePrankstered;
-			eSound = kAIS_None;
+			eSound = kAIS_DamagePrankstered;
+			bLoopingSound = LTTRUE;
 			break;
 
-		// Retail cases 0x10192b1a and 0x10192ba7. Their sounds DamagePRoded and
-		// DamageEnergyClawed have no SOUNDBUTES.TXT entry.
+		// Retail cases 0x10192b1a and 0x10192ba7 (OBJECT.LTO 0x101840eb and 0x10184178).
 		case s_eDamagePRod:
 		case s_eDamageEnergyClaw:
 			{
@@ -314,7 +314,8 @@ void CAIGoalSpecialDamage::ActivateGoal()
 					( bCrouch ? SMART_OBJECT_PRODED_CROUCH : SMART_OBJECT_PRODED ) :
 					( bCrouch ? SMART_OBJECT_ENERGYCLAWED_CROUCH : SMART_OBJECT_ENERGYCLAWED ) );
 				m_eDamageAnim = bPRod ? kAP_DamageProded : kAP_DamageEnergyClawed;
-				eSound = kAIS_None;
+				eSound = bPRod ? kAIS_DamagePRoded : kAIS_DamageEnergyClawed;
+				bLoopingSound = LTTRUE;
 			}
 			break;
 		default: break;

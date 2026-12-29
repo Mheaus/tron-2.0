@@ -202,6 +202,9 @@ class CCharacter : public GameBase, public IHitBoxUser, public IPlayerTrackerRec
 
 		CDestructible*	GetDestructible() { return &m_damage; }
 
+		// This character ended the life of another object.
+		virtual void	HandleKill(HOBJECT hVictim) {}
+
 		CSearchable*	GetSearchable() { return m_pSearch; }
 
 

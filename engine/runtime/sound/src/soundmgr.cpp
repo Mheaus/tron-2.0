@@ -3038,7 +3038,7 @@ LTRESULT CSoundMgr::SetSoundFilterParam(const char *pParam, float fValue)
 
 LTRESULT CSoundMgr::EnableSoundFilter(bool bEnable)
 {
-	DWORD dwIndex;
+	uint32 dwIndex;
 
 	if (!g_pSoundSys) return LT_ERROR;
 

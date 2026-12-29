@@ -682,13 +682,27 @@ void CUserProfile::LoadGameOptions()
 
 }
 
+// Before the retail range, the slider went from -2500 (off) to 5000 on another scale. A value that only this
+// slider made becomes the value with the same loudness; the values of both ranges stay.
+static int MusicVolumeOfOldProfile(int nVolume)
+{
+	if (nVolume == -2500)
+		return MUSIC_MIN_VOL;
+	if (nVolume <= MUSIC_MAX_VOL)
+		return nVolume;
+
+	const float fAmplitude = (LTMIN(nVolume, 5000) + 2500 - 75) / (75.0f * 126.0f);
+	const int nSteps = (int)floorf((2000.0f * log10f(fAmplitude) - MUSIC_MIN_VOL) / MUSIC_SLIDER_INC + 0.5f);
+	return MUSIC_MIN_VOL + nSteps * MUSIC_SLIDER_INC;
+}
+
 void CUserProfile::LoadSound(bool bApply)
 {
 	strcpy(s_aTagName,"Sound");
 
 
 	m_nSoundVolume = m_buteMgr.GetInt(s_aTagName,"soundvolume",SOUND_DEFAULT_VOL);
-	m_nMusicVolume = m_buteMgr.GetInt(s_aTagName,"musicvolume",MUSIC_DEFAULT_VOL);
+	m_nMusicVolume = MusicVolumeOfOldProfile(m_buteMgr.GetInt(s_aTagName,"musicvolume",MUSIC_DEFAULT_VOL));
 	m_fWeaponsSoundMultiplier = m_buteMgr.GetFloat( s_aTagName, "weaponssoundmultiplier", WEAPONS_DEFAULT_MULTIPLIER );
 	m_fSpeechSoundMultiplier = m_buteMgr.GetFloat( s_aTagName, "speechsoundmultiplier", SPEECH_DEFAULT_MULTIPLIER );
 	m_fDefaultSoundMultiplier = m_buteMgr.GetFloat( s_aTagName, "defaultsoundmultiplier", DEFAULT_DEFAULT_MULTIPLIER );

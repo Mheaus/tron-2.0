@@ -255,13 +255,7 @@ void CLTDirectMusicMgr::HandleSegmentNotification_SegAlmostEnd(CSoundInstance** 
 			CSoundInstance** instances = pSegment->GetSoundInstanceArray();
 
 			if (instances != LTNULL)
-			{
-				if (PlayInstance(instances[0]))
-				{
-					m_lstPrimairySegmentsPlaying.CreateSegmentState(instances,
-						pSegment, pSegment->GetNumInstances());
-				}
-			}
+				StartSegment(m_lstPrimairySegmentsPlaying, instances, pSegment, pSegment->GetNumInstances());
 			// we are done processing commands for now
 			bDoneProcessing = true;
 			break;
@@ -290,13 +284,7 @@ void CLTDirectMusicMgr::HandleSegmentNotification_SegAlmostEnd(CSoundInstance** 
 			CSoundInstance** instances = transition->GetSoundInstanceArray();
 
 			if (instances != LTNULL)
-			{
-				if (PlayInstance(instances[0]))
-				{
-					m_lstPrimairySegmentsPlaying.CreateSegmentState(instances,
-						NULL, transition->GetNumInstances());
-				}
-			}
+				StartSegment(m_lstPrimairySegmentsPlaying, instances, NULL, transition->GetNumInstances());
 
 			// delete this command from the command queue
 			m_lstCommands.Delete(pCurCommand);
@@ -345,13 +333,7 @@ void CLTDirectMusicMgr::HandleSegmentNotification_SegAlmostEnd(CSoundInstance** 
 			CSegment* pSegment = pCmdSeg->GetSegment();
 			CSoundInstance** instances = pSegment->GetSoundInstanceArray();
 			if (instances != LTNULL)
-			{
-				if (PlayInstance(instances[0]))
-				{
-					m_lstSecondarySegmentsPlaying.CreateSegmentState(instances,
-						pSegment, pSegment->GetNumInstances());
-				}
-			}
+				StartSegment(m_lstSecondarySegmentsPlaying, instances, pSegment, pSegment->GetNumInstances());
 
 			break;
 		}
@@ -363,13 +345,7 @@ void CLTDirectMusicMgr::HandleSegmentNotification_SegAlmostEnd(CSoundInstance** 
 			CSegment* pSegment = pCmdSeg->GetSegment();
 			CSoundInstance** instances = pSegment->GetSoundInstanceArray();
 			if (instances != LTNULL)
-			{
-				if (PlayInstance(instances[0]))
-				{
-					m_lstMotifsPlaying.CreateSegmentState(instances,
-						pSegment, pSegment->GetNumInstances());
-				}
-			}
+				StartSegment(m_lstMotifsPlaying, instances, pSegment, pSegment->GetNumInstances());
 
 			break;
 		}
@@ -633,7 +609,6 @@ LTRESULT CLTDirectMusicMgr::InitLevel(const char* sWorkingDirectory, const char*
 	m_nNumPChannels = DEFAULT_PCHANNELS;
 	m_nNumVoices = 64;
 	m_nSynthSampleRate = 44100;
-	m_nVolume = 1;
 
 	// read in misc variables from control file if they are present
 	controlFile.GetKeyVal(LTNULL, "NUMINTENSITIES", m_nNumIntensities);
@@ -977,6 +952,8 @@ LTRESULT CLTDirectMusicMgr::Stop(const LTDMEnactTypes nStart)
 	// set last commnd to LTNULL
 	m_pLastCommand = LTNULL;
 
+	m_PendingStart = CPendingStart();
+
 	return LT_OK;
 }
 
@@ -1035,11 +1012,10 @@ LTRESULT CLTDirectMusicMgr::SetVolume(const long nVolume)
 {
 	CSegment* pSegment;
 	CSoundInstance** array;
-	float fVolume = 0.0f;
 	unsigned int i, num_instances;
-	fVolume = 100.0f / 7500.0f;
-	fVolume *= ((float)nVolume + 2500.0f);
-	m_nVolume = (uint16)fVolume;
+
+	// The volume is that of DirectMusic (GUID_PerfMasterVolume): hundredths of a dB, up to 20 dB.
+	m_nVolume = LTCLAMP((int)nVolume + m_nVolumeOffset, -10000, 2000);
 
 	pSegment = m_lstSegments.GetFirst();
 
@@ -1064,8 +1040,6 @@ LTRESULT CLTDirectMusicMgr::ChangeIntensity(const int nNewIntensity, const LTDME
 	CTransition* pTransition;
 	CSegment* pSegment = LTNULL;
 	CSegment* pQueuedSegStart = LTNULL;
-	uint32 nFlags;
-	CSoundInstance* instance;
 	CSoundInstance** array;
 	PlaySoundInfo psi;
 	PLAYSOUNDINFO_INIT(psi);
@@ -1113,7 +1087,8 @@ LTRESULT CLTDirectMusicMgr::ChangeIntensity(const int nNewIntensity, const LTDME
 	// keep track of the last intensity in case
 	// we have to make a change before the new one
 	// starts, so we can play the correct transition
-	m_nPrevIntensity = m_nCurIntensity;
+	if (!m_nPrevIntensity)
+		m_nPrevIntensity = m_nCurIntensity;
 
 	// make sure transition is valid
 	if (pTransition == LTNULL)
@@ -1130,11 +1105,8 @@ LTRESULT CLTDirectMusicMgr::ChangeIntensity(const int nNewIntensity, const LTDME
 	LTDMEnactTypes nEnactValue;
 
 	// figure out which enact value to use
-	if (nStart == LTDMEnactInvalid) nEnactValue = pTransition->GetEnactTime();
+	if (nStart == LTDMEnactInvalid || nStart == LTDMEnactDefault) nEnactValue = pTransition->GetEnactTime();
 	else nEnactValue = nStart;
-
-	// figure out the correct flags to pass into PlaySegment based on the enact time
-	nFlags = EnactTypeToFlags(nEnactValue);
 
 	bool bSkipFirstInQueue = false;
 
@@ -1143,12 +1115,7 @@ LTRESULT CLTDirectMusicMgr::ChangeIntensity(const int nNewIntensity, const LTDME
 	if (array != LTNULL)
 	{
 		// play segment
-		instance = array[0];
-		if (PlayInstance(instance))
-		{
-			m_lstPrimairySegmentsPlaying.CreateSegmentState(array,
-				NULL, pTransition->GetNumInstances());
-		}
+		StartSegmentAt(array, NULL, pTransition->GetNumInstances(), nEnactValue);
 
 		// Queue the segments for this intensity
 		pQueuedSegStart = m_aryIntensities[nNewIntensity].GetSegmentList().GetFirst();
@@ -1162,14 +1129,10 @@ LTRESULT CLTDirectMusicMgr::ChangeIntensity(const int nNewIntensity, const LTDME
 		while (pSegment != LTNULL)
 		{
 			array = pSegment->GetSoundInstanceArray();
-			instance = (array != LTNULL) ? array[0] : LTNULL;
 
-			if (instance != LTNULL)
+			if (array != LTNULL)
 			{
-				if (PlayInstance(instance))
-				{
-					m_lstPrimairySegmentsPlaying.CreateSegmentState(array, pSegment, pSegment->GetNumInstances());
-				}
+				StartSegmentAt(array, pSegment, pSegment->GetNumInstances(), nEnactValue);
 
 				pQueuedSegStart = pSegment;
 				bSkipFirstInQueue = true;
@@ -1214,7 +1177,6 @@ LTRESULT CLTDirectMusicMgr::ChangeIntensity(const int nNewIntensity, const LTDME
 		m_pLastCommand = LTNULL;
 
 	// A loop over a queue without a segment never reaches a command that ends the queue walk.
-	// A silent segment, for example Silence.sgt, has no wave and is not in the intensity.
 	if (nQueuedSegments == 0)
 	{
 		LTDMConOutWarning("WARNING! LTDirectMusic intensity %i has no segment to play, so it does not loop\n", nNewIntensity);
@@ -1287,10 +1249,7 @@ LTRESULT CLTDirectMusicMgr::PlaySecondary(const char* sSecondarySegment, const L
 	// play the new segment (unless we are not supposed to play until the next segment)
 	if (nEnactTime != LTDMEnactNextSegment)
 	{
-		if (PlayInstance(instances[0]))
-		{
-			m_lstSecondarySegmentsPlaying.CreateSegmentState(instances, pMainSegment, pMainSegment->GetNumInstances());
-		}
+		StartSegment(m_lstSecondarySegmentsPlaying, instances, pMainSegment, pMainSegment->GetNumInstances());
 	}
 
 	// if we are supposed to wait until the end of the segment then queue up a play secondary command
@@ -1416,11 +1375,7 @@ LTRESULT CLTDirectMusicMgr::PlayMotif(const char* sMotifName, const LTDMEnactTyp
 	if (nEnactTime != LTDMEnactNextSegment)
 	{
 		// play segment
-		if (PlayInstance(instances[0]))
-		{
-			// add segment state to list of motif segment states that are playing
-			m_lstMotifsPlaying.CreateSegmentState(instances, pMainSegment, pMainSegment->GetNumInstances());
-		}
+		StartSegment(m_lstMotifsPlaying, instances, pMainSegment, pMainSegment->GetNumInstances());
 	}
 
 	// if we are supposed to wait until the end of the segment then queue up a play secondary command
@@ -1607,7 +1562,6 @@ void CLTDirectMusicMgr::SetRezFile(const char* sRezFile)
 
 bool CLTDirectMusicMgr::LoadSegment(const char* sSegmentName)
 {
-	int hr = 1;
 	ILTSoundSys* sys = NULL;
 	CSegment* pSegment;
 	std::vector<std::string> wavs;
@@ -1660,11 +1614,16 @@ bool CLTDirectMusicMgr::LoadSegment(const char* sSegmentName)
 	for (std::string& sWave : wavs)
 		sWave = std::string(m_sWorkingDirectoryAny) + "\\" + sWave;
 
-	if (wavs.size() > 0)
+	// A silent segment has no waves, but the music waits for its end.
+	if (wavs.empty() && !times.m_nLength)
 	{
+		LTDMConOutWarning("WARNING! LTDirectMusic: %s has no waves and no length\n", sSegmentName);
+		return false;
+	}
 
-		pSoundInstances = new CSoundInstance*[wavs.size()];
-		//only allow 1 wav per segment instead of wavs.size() for now
+	{
+		// A missing wave stays NULL: it is silent, and the segment goes on.
+		pSoundInstances = new CSoundInstance*[wavs.size() + 1]();
 		for (w = 0; w < wavs.size(); w++)
 		{
 			FileRef playSoundFileRef{FILE_CLIENTFILE, wavs[w].c_str()};
@@ -1683,39 +1642,31 @@ bool CLTDirectMusicMgr::LoadSegment(const char* sSegmentName)
 				sys->SetSampleUserData(sample, SAMPLE_TYPE, SAMPLETYPE_SW);
 				pSoundInstances[w]->SetSampleHandle(sample);
 				pSoundInstances[w]->AcquireSample();
+				// A wave that starts again does not cut its last playing.
+				sys->SetSampleOverlap(sample, true);
 #endif
 
 			}
 			else
 			{
-				hr = 0;
+				LTDMConOutWarning("WARNING! LTDirectMusic: the wave %s of segment %s is missing\n", wavs[w].c_str(), sSegmentName);
 			}
 		}
 	}
 
 
-	// check if the load succeeded
-	if (hr > 0)
-	{
-		// make a new segment item
-		LT_MEM_TRACK_ALLOC(pSegment = new CSegment, LT_MEM_TYPE_MUSIC);
-		if (pSegment == LTNULL) return false;
-		// set the new segment up
-		pSegment->SetSegmentName(sSegmentName);
-		pSegment->SetSoundInstances(pSoundInstances, wavs.size());
-		m_lstSegments.Insert(pSegment);
-		if (pSoundInstances != LTNULL)
-			m_mapTimes[pSoundInstances] = times;
+	// make a new segment item
+	LT_MEM_TRACK_ALLOC(pSegment = new CSegment, LT_MEM_TYPE_MUSIC);
+	if (pSegment == LTNULL) return false;
+	// set the new segment up
+	pSegment->SetSegmentName(sSegmentName);
+	pSegment->SetSoundInstances(pSoundInstances, wavs.size());
+	m_lstSegments.Insert(pSegment);
+	m_mapTimes[pSoundInstances] = times;
 
-		// output debut info
-		LTDMConOutMsg(3, "LTDirectMusic loaded segment %s\n", sSegmentName);
-		return true;
-	}
-	else
-	{
-		LTDMConOutWarning("WARNING! LTDirectMusic failed to load segment %s\n", sSegmentName);
- 		return false;
-	}
+	// output debut info
+	LTDMConOutMsg(3, "LTDirectMusic loaded segment %s\n", sSegmentName);
+	return true;
 }
 
 bool CLTDirectMusicMgr::LoadDLSBank(const char* sFileName)
@@ -1861,7 +1812,7 @@ bool CLTDirectMusicMgr::ReadIntensities(CControlFileMgr& controlFile)
 			// find the loaded segment in the master segment list
 			CSegment* pMasterSegment = m_lstSegments.Find(pWord->GetVal());
 			if (pMasterSegment == LTNULL) break;
-			if (pMasterSegment->GetNumInstances() == 0) break;
+			if (pMasterSegment->GetSoundInstanceArray() == LTNULL) break;
 
 			// add the segment to this intensity
 			CSegment* pNewSeg;
@@ -2414,7 +2365,7 @@ void CLTDirectMusicMgr::CSegmentList::CleanupSegment(CLTDirectMusicMgr* pLTDMMgr
 			}
 		}
 
-		if (num_instances > 0)
+		if (array != LTNULL)
 		{
 			pLTDMMgr->m_mapTimes.erase(array);
 			delete [] array;
@@ -2434,9 +2385,9 @@ void CLTDirectMusicMgr::CSegmentList::CleanupSegment(CLTDirectMusicMgr* pLTDMMgr
 	}
 }
 
-void CLTDirectMusicMgr::CSegmentStateList::CreateSegmentState(CSoundInstance** pSoundInstances, CSegment* pSegment, unsigned int num_instances)
+CLTDirectMusicMgr::CSegmentState* CLTDirectMusicMgr::CSegmentStateList::CreateSegmentState(CSoundInstance** pSoundInstances, CSegment* pSegment, unsigned int num_instances)
 {
-	CSegmentState* pNewSegmentState;
+	CSegmentState* pNewSegmentState = LTNULL;
 
 	// make new direct music segment state is not NULL
 	if (pSoundInstances != LTNULL)
@@ -2465,6 +2416,8 @@ void CLTDirectMusicMgr::CSegmentStateList::CreateSegmentState(CSoundInstance** p
 			Insert(pNewSegmentState);
 		}
 	}
+
+	return pNewSegmentState;
 }
 
 void CLTDirectMusicMgr::CSegmentStateList::CleanupSegmentStates(CLTDirectMusicMgr* pLTDMMgr, bool bOnlyIfNotPlaying)
@@ -2592,30 +2545,72 @@ bool CLTDirectMusicMgr::TermReverb()
 	else return true;
 }
 
-bool CLTDirectMusicMgr::PlayInstance(CSoundInstance* instance, int reset_prev)
+void CLTDirectMusicMgr::PlayInstance(CSoundInstance* instance)
 {
 #ifdef ACQUIRE_SAMPLE_ON_PLAY
-	instance->AcquireSample();
+	if (instance)
+		instance->AcquireSample();
 #endif
-	if (instance->GetSample())
+	if (!instance || !instance->GetSample())
+		return;
+
+	// Without this, an instance that plays does not start again.
+	instance->SetSoundInstanceFlags(instance->GetSoundInstanceFlags() & ~SOUNDINSTANCEFLAG_PLAYING);
+	instance->SetTimer(instance->GetDuration());
+	instance->UpdateOutput(0);
+	SetInstanceVolume(instance);
+}
+
+void CLTDirectMusicMgr::StartSegment(CSegmentStateList& lstStates, CSoundInstance** pSoundInstances, CSegment* pSegment, unsigned int num_instances, uint32 nLate)
+{
+	if (&lstStates == &m_lstPrimairySegmentsPlaying)
 	{
-		// A segment that follows itself: without the stop, the sample does not start again.
-		if (instance->GetSoundInstanceFlags() & SOUNDINSTANCEFLAG_PLAYING)
+		for (CSegmentState* pOld = lstStates.GetFirst(); pOld != LTNULL; pOld = pOld->Next())
 		{
-			instance->SetSoundInstanceFlags((instance->GetSoundInstanceFlags() | SOUNDINSTANCEFLAG_DONE) & ~SOUNDINSTANCEFLAG_PLAYING);
-			GetSoundSys()->StopSample(instance->GetSample());
+			// The next segment starts where this one ends.
+			const uint32 nLength = m_mapTimes[pOld->GetSoundInstanceArray()].m_nLength;
+			if (pOld == lstStates.GetFirst() && !m_PendingStart.m_bActive && nLength && pOld->m_nClock >= nLength)
+				nLate = pOld->m_nClock - nLength;
+			pOld->EndStarts();
 		}
-		instance->SetTimer(instance->GetDuration());
-		instance->UpdateOutput(0);
-		SetInstanceVolume(instance);
-		if (reset_prev)
-		{
-			m_nPrevIntensity = 0;
-		}
-		return true;
+		m_PendingStart = CPendingStart();
+		m_nPrevIntensity = 0;
 	}
 
-	return false;
+	if (CSegmentState* pState = lstStates.CreateSegmentState(pSoundInstances, pSegment, num_instances))
+	{
+		pState->m_nClock = nLate;
+		StartWaves(pState);
+	}
+}
+
+void CLTDirectMusicMgr::StartSegmentAt(CSoundInstance** pSoundInstances, CSegment* pSegment, unsigned int num_instances, LTDMEnactTypes nEnact)
+{
+	CSegmentState* pState = m_lstPrimairySegmentsPlaying.GetFirst();
+	m_PendingStart = CPendingStart();
+	if (!pState || pState->m_bAtEnd || nEnact == LTDMEnactImmediately)
+	{
+		StartSegment(m_lstPrimairySegmentsPlaying, pSoundInstances, pSegment, num_instances);
+		return;
+	}
+
+	m_PendingStart.m_bActive = true;
+	m_PendingStart.m_pSoundInstances = pSoundInstances;
+	m_PendingStart.m_pSegment = pSegment;
+	m_PendingStart.m_nNumInstances = num_instances;
+	m_PendingStart.m_nAt = m_mapTimes[pState->GetSoundInstanceArray()].NextMoment(nEnact, pState->m_nClock);
+}
+
+void CLTDirectMusicMgr::StartWaves(CSegmentState* pState)
+{
+	CSoundInstance** array = pState->GetSoundInstanceArray();
+	const CSegmentTimes& times = m_mapTimes[array];
+	while (pState->GetCurrentInstance() < pState->GetNumInstances() &&
+		times.m_aStarts[pState->GetCurrentInstance()] <= pState->m_nClock)
+	{
+		PlayInstance(array[pState->GetCurrentInstance()]);
+		pState->AdvanceInstance();
+	}
 }
 
 void CLTDirectMusicMgr::EnactTypeToString(LTDMEnactTypes nType, char* sName)
@@ -2725,6 +2720,8 @@ bool CLTDirectMusicMgr::ReadSegmentTimes(const std::vector<uint8>& aFile, CSegme
 
 	struct Tempo { int32 nTick; double fBPM; };
 	std::vector<Tempo> aTempos;
+	struct Meter { int32 nTick; uint8 nBeats, nBeat; uint16 nGrids; };
+	std::vector<Meter> aMeters;
 	struct Wave { int32 nTick; std::string sFile; int32 nVolume; };
 	std::vector<Wave> aWaves;
 	int32 nLength = 0, nTrackVolume = 0, nPartVolume = 0, nWaveVolume = 0, nWaveTick = 0;
@@ -2756,6 +2753,17 @@ bool CLTDirectMusicMgr::ReadSegmentTimes(const std::vector<uint8>& aFile, CSegme
 				memcpy(&tempo.fBPM, &aFile[n + 8], sizeof(tempo.fBPM));
 				if (tempo.fBPM > 0.0)
 					aTempos.push_back(tempo);
+			}
+		}
+		else if (!memcmp(pszId, "tims", 4))
+		{
+			const size_t nItem = (size_t)LTMAX(Int(nData), 8);
+			for (size_t n = nData + 4; n + 8 <= nData + nSize; n += nItem)
+			{
+				Meter meter = { Int(n), aFile[n + 4], aFile[n + 5], 1 };
+				memcpy(&meter.nGrids, &aFile[n + 6], sizeof(meter.nGrids));
+				if (meter.nBeats && meter.nBeat && meter.nGrids)
+					aMeters.push_back(meter);
 			}
 		}
 		else if (!memcmp(pszId, "wath", 4))
@@ -2803,21 +2811,74 @@ bool CLTDirectMusicMgr::ReadSegmentTimes(const std::vector<uint8>& aFile, CSegme
 		aGains.push_back((float)pow(10.0, wave.nVolume / 2000.0));
 	}
 	times.m_nLength = nLength > 0 ? TickToMS(nLength) : 0;
+
+	// Without a meter, DirectMusic takes 4/4 with 4 grids for a beat.
+	if (aMeters.empty() || aMeters.front().nTick > 0)
+		aMeters.insert(aMeters.begin(), Meter{ 0, 4, 4, 4 });
+	for (size_t i = 0; i < aMeters.size(); i++)
+	{
+		const Meter& meter = aMeters[i];
+		const int32 nEnd = i + 1 < aMeters.size() ? LTMIN(aMeters[i + 1].nTick, nLength) : nLength;
+		const float fGrid = LTMAX(kTicksPerQuarter * 4.0f / meter.nBeat / meter.nGrids, 1.0f);
+		for (int32 n = 0; meter.nTick + n * fGrid < nEnd; n++)
+		{
+			const uint32 nTime = TickToMS(meter.nTick + (int32)(n * fGrid));
+			times.m_aGrids.push_back(nTime);
+			if (n % meter.nGrids == 0)
+				times.m_aBeats.push_back(nTime);
+			if (n % (meter.nGrids * meter.nBeats) == 0)
+				times.m_aBars.push_back(nTime);
+		}
+	}
 	return true;
+}
+
+uint32 CLTDirectMusicMgr::CSegmentTimes::NextMoment(LTDMEnactTypes nEnact, uint32 nClock) const
+{
+	if (nEnact == LTDMEnactImmediately)
+		return nClock;
+
+	const std::vector<uint32>* pMoments = LTNULL;
+	if (nEnact == LTDMEnactNextGrid)
+		pMoments = &m_aGrids;
+	else if (nEnact == LTDMEnactNextBeat)
+		pMoments = &m_aBeats;
+	else if (nEnact != LTDMEnactNextSegment)
+		pMoments = &m_aBars;
+
+	if (pMoments)
+	{
+		auto it = std::lower_bound(pMoments->begin(), pMoments->end(), nClock);
+		if (it != pMoments->end())
+			return *it;
+	}
+	return LTMAX(m_nLength, nClock);
 }
 
 void CLTDirectMusicMgr::SetInstanceVolume(CSoundInstance* instance)
 {
+	if (!instance || !instance->GetSample())
+		return;
+
+	// The volume curve of the sounds is not for the music: full volume, and then the amplitude.
 	auto it = m_mapGains.find(instance);
-	instance->SetVolumeNoMultiplier(m_nVolume);
-	if (it != m_mapGains.end() && it->second != 1.0f && instance->GetSample())
-		GetSoundSys()->SetSampleGain(instance->GetSample(), it->second);
+	const float fGain = it != m_mapGains.end() ? it->second : 1.0f;
+	const float fVolume = m_nVolume <= -10000 ? 0.0f : powf(10.0f, (float)m_nVolume / 2000.0f);
+	instance->SetVolumeNoMultiplier(127);
+	GetSoundSys()->SetSampleGain(instance->GetSample(), fGain * fVolume);
 }
 
 void CLTDirectMusicMgr::Update(uint32 dt)
 {
-	for (CSegmentState* pState = m_lstPrimairySegmentsPlaying.GetFirst(); pState != LTNULL; pState = pState->Next())
-		pState->m_nClock += dt;
+	for (CSegmentStateList* pList : { &m_lstPrimairySegmentsPlaying, &m_lstSecondarySegmentsPlaying, &m_lstMotifsPlaying })
+	{
+		for (CSegmentState* pState = pList->GetFirst(); pState != LTNULL; pState = pState->Next())
+		{
+			pState->m_nClock += dt;
+			if (pList != &m_lstPrimairySegmentsPlaying)
+				StartWaves(pState);
+		}
+	}
 
 	// The start or the end of a segment changes the list, so look again from its start.
 	for (int i = 0; i < 16 && UpdateSegmentStates(); i++)
@@ -2827,32 +2888,34 @@ void CLTDirectMusicMgr::Update(uint32 dt)
 // Returns true if the list of the segments changed.
 bool CLTDirectMusicMgr::UpdateSegmentStates()
 {
+	if (m_PendingStart.m_bActive)
+	{
+		const CPendingStart start = m_PendingStart;
+		CSegmentState* pState = m_lstPrimairySegmentsPlaying.GetFirst();
+		if (!pState || pState->m_nClock >= start.m_nAt)
+		{
+			StartSegment(m_lstPrimairySegmentsPlaying, start.m_pSoundInstances, start.m_pSegment, start.m_nNumInstances,
+				pState ? pState->m_nClock - start.m_nAt : 0);
+			return true;
+		}
+	}
+
 	for (CSegmentState* pState = m_lstPrimairySegmentsPlaying.GetFirst(); pState != LTNULL; pState = pState->Next())
 	{
-		CSoundInstance** array = pState->GetSoundInstanceArray();
-		const CSegmentTimes& times = m_mapTimes[array];
-
-		while (pState->GetCurrentInstance() < pState->GetNumInstances() &&
-			times.m_aStarts[pState->GetCurrentInstance()] <= pState->m_nClock)
-		{
-			PlayInstance(array[pState->GetCurrentInstance()], 0);
-			pState->AdvanceInstance();
-		}
+		StartWaves(pState);
 
 		// A wave can sound longer than its segment: its end then lies over the next one.
+		CSoundInstance** array = pState->GetSoundInstanceArray();
+		const CSegmentTimes& times = m_mapTimes[array];
 		uint32 nEnd = 0;
 		for (unsigned int i = 0; i < pState->GetNumInstances(); i++)
-			nEnd = LTMAX(nEnd, times.m_aStarts[i] + array[i]->GetDuration());
+			nEnd = LTMAX(nEnd, times.m_aStarts[i] + (array[i] ? array[i]->GetDuration() : 0));
 		const uint32 nLength = times.m_nLength ? times.m_nLength : nEnd;
 
 		if (!pState->m_bAtEnd && pState->m_nClock >= nLength)
 		{
 			pState->m_bAtEnd = true;
-			const uint32 nLate = pState->m_nClock - nLength;
-			CSegmentState* pFirst = m_lstPrimairySegmentsPlaying.GetFirst();
 			HandleSegmentNotification_SegAlmostEnd(array);
-			if (m_lstPrimairySegmentsPlaying.GetFirst() != pFirst && m_lstPrimairySegmentsPlaying.GetFirst())
-				m_lstPrimairySegmentsPlaying.GetFirst()->m_nClock = nLate;
 			return true;
 		}
 		if (pState->m_bAtEnd && pState->m_nClock >= nEnd)

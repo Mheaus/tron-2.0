@@ -781,6 +781,7 @@ CAI::CAI() : CCharacter()
     m_bActivated = LTFALSE;
 	m_bAlwaysActivate = LTFALSE;
 	m_nTalkIcons = 0;
+	m_fNextGreeting = 0.0f;
 	m_nTalkIconStringId = 0;
 	m_bCanTalk = true;
 	m_bTalkLock = false;
@@ -2131,6 +2132,25 @@ void CAI::Activate()
 
 			UpdateUserFlagCanActivate();
 		}
+		// Nothing to do for the player: a word, at most one in 2 s (OBJECT.LTO 0x10121253)
+		else if ( !m_hstrCmdActivateOn && !m_hstrCmdActivateOff && g_pLTServer->GetTime() > m_fNextGreeting )
+		{
+			PlaySound( kAIS_Greeting, LTFALSE );
+			m_fNextGreeting = g_pLTServer->GetTime() + 2.0f;
+		}
+	}
+}
+
+// OBJECT.LTO 0x1015faf0
+void CAI::HandleKill(HOBJECT hVictim)
+{
+	if ( !IsPlayer( hVictim ) )
+		return;
+
+	CCharacter* pPlayer = (CCharacter*)g_pLTServer->HandleToObject( hVictim );
+	if ( pPlayer && GetAlignment( GetRelationSet(), pPlayer->GetRelationData() ) == HATE )
+	{
+		PlaySound( kAIS_PlayerDeathResponse, LTTRUE );
 	}
 }
 

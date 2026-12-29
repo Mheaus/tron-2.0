@@ -116,6 +116,9 @@ CharacterSoundType GetCharacterSoundType(EnumAISoundType eSound)
 		case kAIS_DamageSleeping:
 		case kAIS_DamageSlippery:
 		case kAIS_DamageStun:
+		case kAIS_DamagePRoded:
+		case kAIS_DamageEnergyClawed:
+		case kAIS_DamagePrankstered:
 			return CST_DIALOG;
 			break;
 

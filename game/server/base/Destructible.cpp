@@ -1592,6 +1592,14 @@ void CDestructible::HandleDestruction(HOBJECT hDamager)
     m_bDead      = LTTRUE;
 //	m_fHitPoints = 0.0;
 
+	// OBJECT.LTO 0x1008a503
+	if ( IsCharacter( hDamager ) )
+	{
+		CCharacter* pKiller = (CCharacter*)g_pLTServer->HandleToObject( hDamager );
+		if ( pKiller )
+			pKiller->HandleKill( m_hObject );
+	}
+
     LPBASECLASS pD = g_pLTServer->HandleToObject(m_hObject);
 
 	if (m_sDeathCommand.length())

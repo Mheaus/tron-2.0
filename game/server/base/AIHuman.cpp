@@ -462,6 +462,9 @@ void CAIHuman::DestroyArmor()
 // Retail sends the armor messages to each attached object. Only PowerArmor uses them.
 void CAIHuman::SendArmorMsg( BaseClass* pObject, const char* szMsg )
 {
+	// A plate that is already gone has no object.
+	if ( !pObject || !pObject->m_hObject ) return;
+
 	static HCLASS s_hPowerArmor = g_pLTServer->GetClass( "PowerArmor" );
 	if ( !g_pLTServer->IsKindOf( g_pLTServer->GetObjectClass( pObject->m_hObject ), s_hPowerArmor ) )
 	{

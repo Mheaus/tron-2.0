@@ -1222,10 +1222,8 @@ void CLightCycleMgr::UsePowerup(HOBJECT hUser, uint8 nType)
 	{
 		case kLCPowerup_WallExtender:
 		{
-			// Retail adds WallExtenderAdd to the maximum trail length. A trail without a limit stays without a limit.
-			float fMax = pUser->Trail.GetMaxLength();
-			if (fMax <= 0.0f) break;
-			fMax += globals.fWallExtenderAdd;
+			// Retail adds WallExtenderAdd to the maximum trail length, also to the 0 of a trail without a limit.
+			const float fMax = LTMAX(pUser->Trail.GetMaxLength(), 0.0f) + globals.fWallExtenderAdd;
 			pUser->Trail.SetMaxLength(fMax);
 			CAutoMessage cMsg;
 			cMsg.Writeuint8(MID_LIGHT_CYCLE_INFO);
