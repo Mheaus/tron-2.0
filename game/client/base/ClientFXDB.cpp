@@ -586,6 +586,12 @@ bool CClientFXDB::ReadFXKey( bool bText, ILTStream* pFxFile, float fTotalTime, F
 		}	
 	}
 
+	if(!pKey->m_pFxRef)
+	{
+		g_pLTClient->CPrint("ClientFX: the effect type %s does not exist. The game leaves the effect out.", sTmp);
+		return false;
+	}
+
 	//ok, we can now convert our properties over to the appropriate form
 	int32 nFXID = FindFXID(pKey->m_pFxRef->m_sName);
 
