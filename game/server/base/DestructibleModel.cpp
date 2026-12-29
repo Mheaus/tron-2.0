@@ -323,6 +323,9 @@ uint32 CDestructibleModel::ObjectMessageFn(LPBASECLASS pObject, HOBJECT hSender,
                 ILTServer* pServerDE = BaseClass::GetServerDE();
 				if (!pServerDE) break;
 
+				// The explosion below can hit this object again: it must not break a second time.
+				m_bCreatedDebris = LTTRUE;
+
 				SpawnItem();
 				CreateDebris();
 				CreateWorldModelDebris();
@@ -333,8 +336,6 @@ uint32 CDestructibleModel::ObjectMessageFn(LPBASECLASS pObject, HOBJECT hSender,
 				}
 
 				RegisterDestroyedStimulus();
-
-				m_bCreatedDebris = LTTRUE;
 
 				if (m_bRemoveOnDeath)
 				{
