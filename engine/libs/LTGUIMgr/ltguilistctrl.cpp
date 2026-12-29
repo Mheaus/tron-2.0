@@ -10,7 +10,7 @@
 
 #include "ltguimgr.h"
 #include "ltguilistctrl.h"
-#include "vkdefs.h"
+#include <SDL_keycode.h>
 
 const uint16 CLTGUIListCtrl::kMaxNumControls = 0xFFFE;
 const uint16 CLTGUIListCtrl::kNoSelection = 0xFFFF;
@@ -138,9 +138,9 @@ uint16	CLTGUIListCtrl::GetWidth ( )
 // Handle a keypress
 LTBOOL CLTGUIListCtrl::HandleKeyDown(int key, int rep)
 {
-	if (key == VK_PRIOR)
+	if (key == SDLK_PAGEUP)
 		return OnPageUp();
-	if (key == VK_NEXT)
+	if (key == SDLK_PAGEDOWN)
 		return OnPageDown();
 
 	if (CLTGUICtrl::HandleKeyDown(key, rep))

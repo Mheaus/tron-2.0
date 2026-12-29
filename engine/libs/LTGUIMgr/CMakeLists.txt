@@ -1,5 +1,7 @@
 project(LIB_LTGUIMgr)
 
+find_package(SDL2 REQUIRED)
+
 add_library(${PROJECT_NAME} STATIC
 	ltguibutton.cpp
 	ltguicolumnctrl.cpp
@@ -17,7 +19,7 @@ add_library(${PROJECT_NAME} STATIC
 
 add_definitions(-D_LITHTECH2 -DLT15_COMPAT)
 
-include_directories(../../sdk/inc)
+include_directories(../../sdk/inc ${SDL2_INCLUDE_DIRS})
 
 if(LINUX)
     set_target_properties(${PROJECT_NAME} PROPERTIES COMPILE_FLAGS "-fPIC")

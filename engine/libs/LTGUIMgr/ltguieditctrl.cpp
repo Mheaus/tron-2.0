@@ -4,7 +4,7 @@
 
 #include "ltguimgr.h"
 #include "ltguieditctrl.h"
-#include "vkdefs.h"
+#include <SDL_keycode.h>
 #include "ctype.h"
 #include <locale.h>
 
@@ -369,27 +369,27 @@ LTBOOL CLTGUIEditCtrl::HandleKeyDown(int key, int rep)
 
 	switch (key)
 	{
-	case VK_BACK:
+	case SDLK_BACKSPACE:
 		if (m_nCaretPos > 0)
 		{
 			m_nCaretPos--;
 			RemoveCharacter();
 		}
 		break;
-	case VK_DELETE:
+	case SDLK_DELETE:
 		RemoveCharacter();
 		break;
-	case VK_HOME:
+	case SDLK_HOME:
 		m_nCaretPos = 0;
 		break;
-	case VK_END:
+	case SDLK_END:
 		if (m_pText)
 			m_nCaretPos = m_pText->GetLength();
 		break;
-	case VK_LEFT:
+	case SDLK_LEFT:
 		if (m_nCaretPos > 0) m_nCaretPos--;
 		break;
-	case VK_RIGHT:
+	case SDLK_RIGHT:
 		if (m_nCaretPos < m_pText->GetLength()) m_nCaretPos++;
 		break;
 	default:

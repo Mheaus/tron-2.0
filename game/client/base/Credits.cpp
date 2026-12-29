@@ -20,7 +20,7 @@
 #ifndef _WIN32
 #include "../RetailStrings.h"
 #endif
-#include "VKDefs.h"
+#include <SDL_keycode.h>
 #include <stdio.h>
 #ifdef _WIN32
 #include <mbstring.h>
@@ -685,30 +685,30 @@ void CCredits::HandleInput(int vkey)
 
 	switch (vkey)
 	{
-		case VK_UP:
+		case SDLK_UP:
 		{
 			if (IsIntro()) break;
 			IncSpeed();
 			break;
 		}
 
-		case VK_DOWN:
+		case SDLK_DOWN:
 		{
 			if (IsIntro()) break;
 			DecSpeed();
 			break;
 		}
 
-		case VK_HOME:
+		case SDLK_HOME:
 		{
 			if (IsIntro()) break;
 			s_fSpeed = 1.0;
 			break;
 		}
 
-		case VK_RETURN:
-		case VK_SPACE:
-		case VK_NEXT:
+		case SDLK_RETURN:
+		case SDLK_SPACE:
+		case SDLK_PAGEDOWN:
 		{
 			if (IsIntro() || IsDemoIntro())
 			{
@@ -728,21 +728,21 @@ void CCredits::HandleInput(int vkey)
 			break;
 		}
 
-		case VK_PRIOR:
+		case SDLK_PAGEUP:
 		{
 			if (IsIntro() || IsDemoIntro()) break;
 			BackupCredit(CS_HOLDIN);
 			break;
 		}
 
-		case VK_PAUSE:
+		case SDLK_PAUSE:
 		{
 			if (IsIntro() || IsDemoIntro()) break;
 			s_bPause ^= 1;
 			break;
 		}
 
-		case VK_ESCAPE:
+		case SDLK_ESCAPE:
 		{
 //			ExitToMainMenu();
 			break;
