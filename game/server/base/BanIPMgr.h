@@ -45,8 +45,8 @@ class BanIPMgr
 			{
 				for( int i = 0; i < 4; i++ )
 				{
-					if( m_nPart[i] < y.m_nPart[i] )
-						return true;
+					if( m_nPart[i] != y.m_nPart[i] )
+						return m_nPart[i] < y.m_nPart[i];
 				}
 
 				return false;
