@@ -5962,10 +5962,8 @@ void CInterfaceMgr::Disconnected(uint32 nDisconnectFlag)
 		case eDisconnect_WrongPassword:
 			nMsgId = IDS_NETERR_WRONGPASS;
 #ifndef __EMSCRIPTEN__
-			if (g_bLAN)
-				destination = SCREEN_ID_JOIN_LAN;
-			else
-				destination = SCREEN_ID_JOIN;
+			// Retail CSHELL.DLL 0x100c3e67.
+			destination = SCREEN_ID_JOIN_SERVER_LIST;
 #endif
 			break;
 
@@ -6025,18 +6023,10 @@ void CInterfaceMgr::ConnectionFailed(uint32 nConnectionError)
 {
 	if (GetGameState() == GS_LOADINGLEVEL)
 	{
-		if (IsMultiplayerGame())
+		// Retail CSHELL.DLL 0x100c3f5d.
+		if (IsMultiplayerGame() && !GetCommandLineJoin( ))
 		{
-#ifdef __EMSCRIPTEN__
-			// The browser joins from the multiplayer menu. It has no server list.
 			LoadFailed(SCREEN_ID_MULTI);
-#else
-			if (g_bLAN)
-				LoadFailed(SCREEN_ID_JOIN_LAN);
-			else
-				LoadFailed(SCREEN_ID_JOIN);
-#endif
-
 		}
 		else
 		{
