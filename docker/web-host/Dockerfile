@@ -1,7 +1,7 @@
 # Serves the browser version of a release behind a proxy that gives https.
 # The web archive holds no game data: the player picks their own files, and these stay in the browser.
 # The engine comes from the release. The page comes from this repository, so it can be newer.
-#   docker build -f docker/web-host/Dockerfile --build-arg VERSION=v0.3.0 --build-arg SHA256=<line of SHA256SUMS> .
+#   docker build -f docker/web-host/Dockerfile --build-arg VERSION=v0.3.1 --build-arg SHA256=<line of SHA256SUMS> .
 FROM caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
 ARG VERSION
 ARG SHA256

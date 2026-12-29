@@ -26,6 +26,22 @@ The AppImage holds its libraries (built on @APPIMAGE_BASE@). It takes these from
 Make it executable and start it: `chmod +x tron2-@VERSION@-linux-x86_64.AppImage`. At the first start, it asks for
 your Tron 2.0 folder. Without FUSE (some containers), add `--appimage-extract-and-run`.
 
+## Changes since v0.3.0
+
+About 30 repairs, checked against the original game where its behaviour is known.
+
+- **Fight:** the view turns and the player cries out when a weapon hits. Armour plates absorb explosions and damage over time.
+- **Mouse:** the speed option works. A profile of an older release can turn at another speed: set it again in the options.
+- **Saves and profiles:** a damaged save no longer ends the running game. A profile that gets the name of another profile no
+  longer replaces it. The disc stays in the hand after a load. Saves of v0.3.0 load.
+- **Controls and menus:** a key that you take away from an action is free. The editing keys work in text fields, and Page Up
+  and Page Down in lists. F11 and F12 cannot be assigned, as in the original.
+- **Picture and sound:** right colours for 32 textures, pieces of explosions that fly in all directions, a fixed drawing order
+  for the parts of a weapon, and music that follows the times and volumes of its files.
+- **Multiplayer:** the weapon values of the multiplayer files count, and the light cycle on the player set-up works.
+- **Browser:** a new start page, export and import of the saves, and a copy of the saves in a folder of your computer (Chrome
+  and Edge). A save of the macOS or Linux version does not load in the browser.
+
 ## What works
 
 - The single player campaign with the retail data, saves and menus. On macOS, a test bot played it once from the
