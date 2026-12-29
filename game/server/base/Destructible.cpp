@@ -19,6 +19,7 @@
 #include "ServerUtilities.h"
 #include "Character.h"
 #include "PlayerObj.h"
+#include "PowerArmor.h"
 #include "DiscArenaRules.h"
 #include "GameServerShell.h"
 #include "ObjectMsgs.h"
@@ -631,6 +632,10 @@ void CDestructible::UpdateProgressiveDamage()
 
 			damage = m_ProgressiveDamage[i];
 			damage.fDamage = damage.fDamage * fFrameTime;
+
+			// Retail 0x100e72a7
+			PowerArmor::AbsorbDamage(damage, m_hObject);
+
 			DoDamage(damage, false);
 
 			// Add this to the active damageflags.
@@ -1158,6 +1163,10 @@ void CDestructible::DoDamage(DamageStruct & damage, bool bCountHit)
 	{
 		if( DebugDamage() )
 			g_pLTServer->CPrint( "LTDMG %s: only a player can damage it", GetObjectName( m_hObject ) ? GetObjectName( m_hObject ) : "-" );
+
+		// Retail 0x100e7ec0: the hit takes no health, but it sends its commands.
+		if (bCountHit)
+			SendDamageCommands(pObject, hDamager);
 		return;
 	}
 

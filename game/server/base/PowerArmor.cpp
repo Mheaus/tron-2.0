@@ -31,6 +31,13 @@
 #include "Projectile.h"
 #include "GameServerShell.h"
 #include "ServerUtilities.h"
+#include "Character.h"
+
+// Retail OBJECT.LTO 0x102f659c
+static bool IsArmorBreaker( DamageType eType )
+{
+	return eType == DT_DISC || eType == DT_SEQUENCER || eType == DT_CLUSTER || eType == DT_ENEMYDISC || eType == DT_CLUSTERAUTOBURST;
+}
 
 // Forward declarations
 
@@ -454,6 +461,62 @@ void PowerArmor::HandleProjectileImpact(CProjectile* pProjectile, CAttachments* 
 	}
 }
 
+// Retail 0x10138d30. Each plate loses the whole damage. The damage loses the mean of the hit points of the plates.
+void PowerArmor::AbsorbDamage(DamageStruct& damage, HOBJECT hObject)
+{
+	if ( IsArmorBreaker( damage.eType ) )
+	{
+		return;
+	}
+	if ( IsCharacterHitBox( hObject ) )
+	{
+		CCharacterHitBox* pHitBox = dynamic_cast<CCharacterHitBox*>( g_pLTServer->HandleToObject( hObject ) );
+		hObject = pHitBox ? pHitBox->GetModelObject() : NULL;
+	}
+	if ( !hObject || !IsCharacter( hObject ) )
+	{
+		return;
+	}
+
+	CCharacter* pCharacter = dynamic_cast<CCharacter*>( g_pLTServer->HandleToObject( hObject ) );
+	CAttachments* pAttachments = pCharacter ? pCharacter->GetAttachments() : NULL;
+	if ( !pAttachments )
+	{
+		return;
+	}
+
+	const int kMaxObjects = 32;
+	BaseClass* apObjects[kMaxObjects];
+	CAttachmentPosition* apPositions[kMaxObjects];
+	const int cObjects = pAttachments->EnumerateObjects( apObjects, apPositions, kMaxObjects );
+	float fHitPoints = 0.0f;
+	int cPlates = 0;
+	for ( int iObject = 0; iObject < cObjects; ++iObject )
+	{
+		PowerArmor* pArmor = dynamic_cast<PowerArmor*>( apObjects[iObject] );
+		if ( !pArmor || pArmor->m_eState != kPA_On )
+		{
+			continue;
+		}
+
+		++cPlates;
+		fHitPoints += pArmor->m_fHitPoints;
+		if ( pArmor->m_bCanDamage )
+		{
+			pArmor->m_fHitPoints = LTMAX( pArmor->m_fHitPoints - damage.fDamage, 0.0f );
+		}
+		if ( pArmor->m_fHitPoints <= 0.0f )
+		{
+			pArmor->Break( apPositions[iObject] );
+		}
+	}
+
+	if ( cPlates > 0 )
+	{
+		damage.fDamage = LTMAX( damage.fDamage - fHitPoints / cPlates, 0.0f );
+	}
+}
+
 // Retail 0x1013b270. Returns false if the armor is not on.
 bool PowerArmor::AbsorbProjectileDamage(CProjectile* pProjectile, CAttachmentPosition* pPosition)
 {
@@ -462,24 +525,17 @@ bool PowerArmor::AbsorbProjectileDamage(CProjectile* pProjectile, CAttachmentPos
 		return false;
 	}
 
-	// Retail DAMAGETYPES.TXT: Disc, Sequencer, Cluster, EnemyDisc, ClusterAutoBurst.
-	// In single player and cooperative games, these break the armor and keep all their damage.
-	static const DamageType s_aeArmorBreakers[] =
-		{ (DamageType)37, (DamageType)38, (DamageType)39, (DamageType)48, (DamageType)50 };
-
+	// In single player and cooperative games, the discs break the armor and keep all their damage.
 	const GameType eGameType = g_pGameServerShell->GetGameType();
 	if ( eGameType == eGameTypeSingle || eGameType == eGameTypeCooperative )
 	{
-		for ( DamageType eType : s_aeArmorBreakers )
+		if ( IsArmorBreaker( pProjectile->GetInstDamageType() ) )
 		{
-			if ( pProjectile->GetInstDamageType() == eType )
+			if ( m_bCanDamage )
 			{
-				if ( m_bCanDamage )
-				{
-					Break( pPosition );
-				}
-				return true;
+				Break( pPosition );
 			}
+			return true;
 		}
 	}
 
