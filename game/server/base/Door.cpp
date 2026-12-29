@@ -181,7 +181,7 @@ void Door::ReadProps( ObjectCreateStruct *pOCS )
 {
 	_ASSERT( pOCS != LTNULL );
 
-	bool		bFlag;
+	bool		bFlag = false;	// Its value stays when the level does not have the property.
 	GenericProp	GenProp;
 
 	// Read base class props first
