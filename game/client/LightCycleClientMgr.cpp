@@ -181,6 +181,8 @@ CLightCycleClientMgr::CLightCycleClientMgr()
 	m_CamSweep.fStart = -1.0f;
 	m_CamSweep.bHold = false;
 	m_hWatched = LTNULL;
+	m_hCruiseSound = LTNULL;
+	m_hAltCruiseSound = LTNULL;
 }
 
 CLightCycleClientMgr::~CLightCycleClientMgr()
@@ -210,6 +212,61 @@ CLightCycleClientMgr::Cyclist* CLightCycleClientMgr::FindCyclistById(uint16 nId)
 	return NULL;
 }
 
+static void StopDriveSound(HLTSOUND& hSound)
+{
+	if (hSound) g_pLTClient->SoundMgr()->KillSound(hSound);
+	hSound = LTNULL;
+}
+
+static const LIGHTCYCLE_TYPE* GetTypeOfColor(uint8 nColorId)
+{
+	const LIGHTCYCLE_COLOR* pColor = CLightCycleButeMgr::Instance()->GetColor(nColorId);
+	return pColor ? CLightCycleButeMgr::Instance()->GetType(pColor->nCycleType) : NULL;
+}
+
+void CLightCycleClientMgr::StopLocalDriveSounds()
+{
+	StopDriveSound(m_hCruiseSound);
+	StopDriveSound(m_hAltCruiseSound);
+}
+
+// The drive sounds are loops with one pitch and one volume at each speed. The player hears both of their own cycle
+// without a place (CSHELL.DLL 0x1011249e), and one of each other cycle at its place (0x101217cd). They start after the rez-in.
+void CLightCycleClientMgr::UpdateDriveSounds()
+{
+	const uint32 dwLocal = PLAYSOUND_CLIENT | PLAYSOUND_GETHANDLE | PLAYSOUND_LOOP;
+	const uint32 dwOther = PLAYSOUND_3D | PLAYSOUND_ATTACHED | PLAYSOUND_GETHANDLE | PLAYSOUND_LOOP;
+
+	bool bLocalRides = false;
+	for (Cyclist* pCyclist : m_Cyclists)
+	{
+		const bool bRides = !pCyclist->bCrashed && !pCyclist->bRezIn && pCyclist->hObject;
+		const LIGHTCYCLE_TYPE* pType = GetTypeOfColor(pCyclist->nColorId);
+		if (pCyclist->bLocal)
+		{
+			bLocalRides = bRides && m_bLocalOn && m_bLocalTrailStarted && !m_bLocalCrashed;
+			if (!bLocalRides || !pType) continue;
+			if (!m_hCruiseSound && pType->szCruiseSound[0])
+				m_hCruiseSound = g_pClientSoundMgr->PlaySoundLocal(pType->szCruiseSound, SOUNDPRIORITY_PLAYER_HIGH, dwLocal);
+			if (!m_hAltCruiseSound && pType->szAltCruiseSound[0])
+				m_hAltCruiseSound = g_pClientSoundMgr->PlaySoundLocal(pType->szAltCruiseSound, SOUNDPRIORITY_PLAYER_HIGH, dwLocal);
+			continue;
+		}
+
+		if (pCyclist->hCruiseSound && bRides)
+		{
+			LTVector vPos;
+			g_pLTClient->GetObjectPos(pCyclist->hObject, &vPos);
+			((ILTClientSoundMgr*)g_pLTClient->SoundMgr())->SetSoundPosition(pCyclist->hCruiseSound, &vPos);
+		}
+		else if (!bRides)
+			StopDriveSound(pCyclist->hCruiseSound);
+		else if (pType && pType->szCruiseSound[0])
+			pCyclist->hCruiseSound = g_pClientSoundMgr->PlaySoundFromObject(pCyclist->hObject, pType->szCruiseSound, -1.0f, SOUNDPRIORITY_PLAYER_HIGH, dwOther);
+	}
+	if (!bLocalRides) StopLocalDriveSounds();
+}
+
 void CLightCycleClientMgr::RemoveCyclist(uint16 nId)
 {
 	for (uint32 i = 0; i < m_Cyclists.size(); i++)
@@ -231,6 +288,8 @@ void CLightCycleClientMgr::RemoveCyclist(uint16 nId)
 			CLightCycleSpectator::Instance().OnCycleGone(m_Cyclists[i]->hObject);
 			StopActiveFX(*m_Cyclists[i]);
 			StopIntroFX(*m_Cyclists[i]);
+			StopDriveSound(m_Cyclists[i]->hCruiseSound);
+			if (m_Cyclists[i]->bLocal) StopLocalDriveSounds();
 			RemoveRemoteModel(*m_Cyclists[i]);
 			debug_delete(m_Cyclists[i]);
 			m_Cyclists.erase(m_Cyclists.begin() + i);
@@ -249,9 +308,11 @@ void CLightCycleClientMgr::ClearCyclists()
 	{
 		StopActiveFX(*m_Cyclists[i]);
 		StopIntroFX(*m_Cyclists[i]);
+		StopDriveSound(m_Cyclists[i]->hCruiseSound);
 		RemoveRemoteModel(*m_Cyclists[i]);
 		debug_delete(m_Cyclists[i]);
 	}
+	StopLocalDriveSounds();
 	m_Cyclists.clear();
 	m_LocalSevers.clear();
 	m_bLocalTrailStarted = false;
@@ -499,6 +560,7 @@ void CLightCycleClientMgr::HandleAdd(ILTMessage_Read* pMsg)
 		pCyclist->bShield = false;
 		pCyclist->nTrailPiece = 0;
 		pCyclist->hModel = LTNULL;
+		pCyclist->hCruiseSound = LTNULL;
 		m_Cyclists.push_back(pCyclist);
 	}
 	RemoveRemoteModel(*pCyclist);
@@ -1442,6 +1504,7 @@ void CLightCycleClientMgr::UpdateLocalModel()
 void CLightCycleClientMgr::Update()
 {
 	UpdateRezIn();
+	UpdateDriveSounds();
 	// A load restores the cycle physics without a change of the physics model, and resets the camera.
 	bool bCyclePhysics = g_pPlayerMgr->GetMoveMgr()->GetVehicleMgr()->GetPhysicsModel() == PPM_LIGHTCYCLE;
 	if (bCyclePhysics && (!m_bLocalOn || g_pPlayerMgr->IsFirstPerson()))

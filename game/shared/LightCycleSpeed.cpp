@@ -19,6 +19,11 @@ LightCycleZone GetLightCycleZone(ILTCSBase* pBase, const LTVector& vPoint)
 	nContainers = LTMIN(nContainers, (uint32)8);
 	for (uint32 i = 0; i < nContainers; i++)
 	{
+		// A volume that is hidden by its property is still a container.
+		uint32 dwUserFlags = 0;
+		pBase->Common()->GetObjectFlags(aContainers[i], OFT_User, dwUserFlags);
+		if (!(dwUserFlags & USRFLG_VISIBLE)) continue;
+
 		uint16 nCode = 0;
 		if (!pBase->GetContainerCode(aContainers[i], &nCode)) continue;
 		if (nCode == (uint16)CC_LIGHTCYCLE_SPEEDZONE) return kLightCycleZone_Speed;
