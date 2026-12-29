@@ -4961,22 +4961,30 @@ char* CPlayerObj::GetDamageSound(DamageType eType)
 		return s_FileBuffer;
 	}
 
-	DTINFO const* pInfo = GetDTINFO( eType );
-	if( !pInfo )
-		return NULL;
-
-	if( pInfo->saPlayerDamageSounds.GetSize( ) == 0 )
+	// Retail OBJECT.LTO 0x1007fcfa: the sounds of a type are fixed, not in DAMAGETYPES.TXT.
+	switch( eType )
 	{
-		char const* PainSounds[] =  { "pain01.wav", "pain02.wav", "pain03.wav", "pain04.wav", "pain05.wav" };
+		case DT_CHOKE:
+		{
+			char const* ChokeSounds[] = { "choke01.wav", "choke02.wav" };
+			strcat( s_FileBuffer, ChokeSounds[GetRandom( 0, ARRAY_LEN( ChokeSounds ) - 1 )] );
+		}
+		break;
 
-		int nSize = ARRAY_LEN(PainSounds) - 1;
-		strcat(s_FileBuffer, PainSounds[GetRandom(0, nSize)]);
-	}
-	else
-	{
-		uint32 nRandSelection = GetRandom( 0, (int)(pInfo->saPlayerDamageSounds.GetSize()) - 1 );
-		char const* pszDamageSound = pInfo->saPlayerDamageSounds[nRandSelection].GetBuffer( );
-		strcat( s_FileBuffer, pszDamageSound );
+		case DT_ELECTROCUTE:
+			strcat( s_FileBuffer, "Electrocute.wav" );
+		break;
+
+		case DT_SLEEPING:
+		case DT_STUN:
+			return NULL;
+
+		default:
+		{
+			char const* PainSounds[] =  { "pain01.wav", "pain02.wav", "pain03.wav", "pain04.wav", "pain05.wav" };
+			strcat( s_FileBuffer, PainSounds[GetRandom( 0, ARRAY_LEN( PainSounds ) - 1 )] );
+		}
+		break;
 	}
 
 	return s_FileBuffer;
