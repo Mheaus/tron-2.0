@@ -26,6 +26,10 @@ CLTBBouncyChunkProps::CLTBBouncyChunkProps() :
 	m_fChunkSpeed(0.0f),
 	m_fChunkSpread(0.0f),
 	m_vChunkDir(0.0f, 0.0f, 0.0f),
+	m_vRandDirMin(0.0f, 0.0f, 0.0f),
+	m_vRandDirMax(0.0f, 0.0f, 0.0f),
+	m_fSpeedBiasMin(0.0f),
+	m_fSpeedBiasMax(0.0f),
 	m_vGravity(0.0f, 0.0f, 0.0f),
 	m_fGravityAmount(0.0f)
 {
@@ -110,6 +114,22 @@ bool CLTBBouncyChunkProps::ParseProperties(FX_PROP* pProps, uint32 nNumProps)
 		{
 			m_fChunkSpeed = fxProp.m_data.m_fVal;
 		}
+		else if (!stricmp(fxProp.m_sName, "RandDirMin"))
+		{
+			m_vRandDirMin = LTVector(fxProp.m_data.m_fVec[0], fxProp.m_data.m_fVec[1], fxProp.m_data.m_fVec[2]);
+		}
+		else if (!stricmp(fxProp.m_sName, "RandDirMax"))
+		{
+			m_vRandDirMax = LTVector(fxProp.m_data.m_fVec[0], fxProp.m_data.m_fVec[1], fxProp.m_data.m_fVec[2]);
+		}
+		else if (!stricmp(fxProp.m_sName, "RandomSpeedBiasMin"))
+		{
+			m_fSpeedBiasMin = fxProp.m_data.m_fVal;
+		}
+		else if (!stricmp(fxProp.m_sName, "RandomSpeedBiasMax"))
+		{
+			m_fSpeedBiasMax = fxProp.m_data.m_fVal;
+		}
 		else if (!stricmp(fxProp.m_sName, "ChunkSpread"))
 		{
 			m_fChunkSpread = fxProp.m_data.m_fVal;
@@ -132,6 +152,8 @@ bool CLTBBouncyChunkProps::ParseProperties(FX_PROP* pProps, uint32 nNumProps)
 CLTBBouncyChunkFX::CLTBBouncyChunkFX()
 :	CBaseFX				( CBaseFX::eLTBBouncyChunkFX ),
 	m_hBouncyChunk		( LTNULL ),
+	m_vVel				( 0.0f, 0.0f, 0.0f ),
+	m_bLaunched			( false ),
 	m_hImpactSound		( LTNULL )
 {
 
@@ -152,11 +174,9 @@ CLTBBouncyChunkFX::~CLTBBouncyChunkFX()
 
 // Returns an integer offset in [-fSpread, fSpread). A spread below 0.5 made the divisor 0: the light
 // cycle derez crashed the browser build (wasm traps), and x86 Linux gets SIGFPE.
-static float RandomSpread(float fSpread)
+static float RandomBetween(float fMin, float fMax)
 {
-	int nRange = (int)(fSpread * 2.0f);
-	if (nRange < 1) nRange = 1;
-	return -fSpread + (float)(rand() % nRange);
+	return fMin + (fMax - fMin) * ((float)rand() / (float)RAND_MAX);
 }
 
 //------------------------------------------------------------------
@@ -213,19 +233,6 @@ bool CLTBBouncyChunkFX::Init(ILTClient *pClientDE, FX_BASEDATA *pBaseData, const
 
 	// Setup an initial vector for the velocity
 
-	LTVector vOther;
-	vOther.x = 1.0f;
-	vOther.y = 0.0f;
-	vOther.z = 1.0f;
-	vOther.Norm();
-
-	LTVector vRight = vChunkDir.Cross(vOther);
-	LTVector vUp    = vRight.Cross(vOther);
-
-	m_vVel = vRight * RandomSpread(GetProps()->m_fChunkSpread);
-	m_vVel += vUp * RandomSpread(GetProps()->m_fChunkSpread);
-	m_vVel += vChunkDir * GetProps()->m_fChunkSpeed;
-	m_vVel.Norm(GetProps()->m_fChunkSpeed);
 
 	// Create the base object
 
@@ -266,12 +273,39 @@ void CLTBBouncyChunkFX::Term()
 //
 //------------------------------------------------------------------
 
+// Retail ClientFX.fxd 0x1000fb61: the first update puts the piece at the place of the effect, and gives it a
+// random direction in the space of the effect and the speed ChunkSpeed plus a random bias.
+void CLTBBouncyChunkFX::Launch()
+{
+	const CLTBBouncyChunkProps* pProps = GetProps();
+
+	LTRotation rRot;
+	m_pLTClient->GetObjectRotation(m_hObject, &rRot);
+
+	LTVector vDir;
+	vDir.x = RandomBetween(pProps->m_vRandDirMin.x, pProps->m_vRandDirMax.x);
+	vDir.y = RandomBetween(pProps->m_vRandDirMin.y, pProps->m_vRandDirMax.y);
+	vDir.z = RandomBetween(pProps->m_vRandDirMin.z, pProps->m_vRandDirMax.z);
+	if (vDir.x + vDir.y + vDir.z == 0.0f)
+		vDir.z = 1.0f;
+	vDir.Normalize();
+
+	m_vVel = (rRot.Right() * vDir.x + rRot.Up() * vDir.y + rRot.Forward() * vDir.z) * (pProps->m_fChunkSpeed + RandomBetween(pProps->m_fSpeedBiasMin, pProps->m_fSpeedBiasMax));
+
+	m_pLTClient->SetObjectPos(m_hBouncyChunk, &m_vPos);
+	m_pLTClient->SetObjectRotation(m_hBouncyChunk, &rRot);
+	m_bLaunched = true;
+}
+
 bool CLTBBouncyChunkFX::Update(float tmFrameTime)
 {
 	// Base class update first
 
 	if (!CBaseFX::Update(tmFrameTime))
 		return false;
+
+	if (!m_bLaunched)
+		Launch();
 
 	if ((m_hImpactSound) && (m_pLTClient->IsDone(m_hImpactSound)))
 	{

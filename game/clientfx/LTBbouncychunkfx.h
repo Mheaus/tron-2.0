@@ -37,6 +37,11 @@
 		float							m_fChunkSpread;
 
 		LTVector						m_vChunkDir;		
+
+		LTVector						m_vRandDirMin;
+		LTVector						m_vRandDirMax;
+		float							m_fSpeedBiasMin;
+		float							m_fSpeedBiasMax;
 	};
 
 	class CLTBBouncyChunkFX : public CBaseFX
@@ -69,7 +74,10 @@
 			HOBJECT							m_hBouncyChunk;
 			HLTSOUND						m_hImpactSound;
 
+			void							Launch();
+
 			LTVector						m_vVel;
+			bool							m_bLaunched;
 	};
 
 #endif
