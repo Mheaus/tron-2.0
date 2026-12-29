@@ -520,10 +520,25 @@ LTRESULT CSoundInstance::SetPan(uint16 nPan)
 	return LT_OK;
 }
 
+// Gives the part of the file that repeats, in samples. Returns false when the whole file repeats.
+bool CSoundInstance::GetLoopBlock( S32& nStart, S32& nEnd )
+{
+	const CWaveHeader& header = m_pSoundBuffer->GetWaveHeader( LTFALSE );
+	if( !header.m_CuePoint.m_bValid )
+	{
+		nStart = 0;
+		nEnd = -1;
+		return false;
+	}
+
+	nStart = ( S32 )header.m_CuePoint.m_dwPosition;
+	nEnd = nStart + ( S32 )header.m_CuePoint.m_dwLength;
+	return true;
+}
+
 LTRESULT CSoundInstance::AcquireSample( )
 {
 	S32 nPos1, nPos2;
-	float fModPoint;
 	S32 nPlayBackRate;
 
 	ASSERT( m_pSoundBuffer );
@@ -573,27 +588,7 @@ LTRESULT CSoundInstance::AcquireSample( )
   	// Check if we're to loop the sound.
 	if( m_dwPlaySoundFlags & PLAYSOUND_LOOP )
 	{
-		bool bEnableLoopBlock = false;
-
-		// Check if there's a valid cue point region.
-		if( m_pSoundBuffer->GetWaveHeader( LTFALSE ).m_CuePoint.m_bValid )
-		{
-			fModPoint = ( float )m_pSoundBuffer->GetLoopPoint( 0 ) / m_fPitchShift;
-			nPos1 = ( S32 )(( fModPoint / ( float )m_dwDuration ) *
-				( float )m_pSoundBuffer->GetSoundDataLen( ));
-			nPos1 = LTCLAMP( nPos1, ( S32 )0, ( S32 )m_pSoundBuffer->GetSoundDataLen( ));
-			fModPoint = ( float )m_pSoundBuffer->GetLoopPoint( 1 ) / m_fPitchShift;
-			nPos2 = ( S32 )(( fModPoint / ( float )m_dwDuration ) *
-				( float )m_pSoundBuffer->GetSoundDataLen( ));
-			nPos2 = LTCLAMP( nPos2, nPos1, ( S32 )m_pSoundBuffer->GetSoundDataLen( ));
-			bEnableLoopBlock = true;
-		}
-		// No cue points, so loop the whole thing.
-		else
-		{
-			nPos1 = 0;
-			nPos2 = -1;
-		}
+		bool bEnableLoopBlock = GetLoopBlock( nPos1, nPos2 );
 		GetSoundSys()->SetSampleLoopBlock( m_hSample, nPos1, nPos2, bEnableLoopBlock );
 		GetSoundSys()->SetSampleLoop( m_hSample, true );
 	}
@@ -622,7 +617,6 @@ LTRESULT CSoundInstance::AcquireSample( )
 LTRESULT CSoundInstance::Acquire3DSample( )
 {
    	S32 nPos1, nPos2;
-	float fModPoint;
 	LTVector vPos, vTemp;
 	S32 nPlayBackRate;
 
@@ -699,27 +693,7 @@ LTRESULT CSoundInstance::Acquire3DSample( )
   	// Check if we're to loop the sound.
 	if( m_dwPlaySoundFlags & PLAYSOUND_LOOP )
 	{
-		bool bEnableLoopBlock = false;
-
-		// Check if there's a valid cue point region.
-		if( m_pSoundBuffer->GetWaveHeader( LTFALSE ).m_CuePoint.m_bValid )
-		{
-			fModPoint = ( float )m_pSoundBuffer->GetLoopPoint( 0 ) / m_fPitchShift;
-			nPos1 = ( S32 )(( fModPoint / ( float )m_dwDuration ) *
-				( float )m_pSoundBuffer->GetSoundDataLen( ));
-			nPos1 = LTCLAMP( nPos1, ( S32 )0, ( S32 )m_pSoundBuffer->GetSoundDataLen( ));
-			fModPoint = ( float )m_pSoundBuffer->GetLoopPoint( 1 ) / m_fPitchShift;
-			nPos2 = ( S32 )(( fModPoint / ( float )m_dwDuration ) *
-				( float )m_pSoundBuffer->GetSoundDataLen( ));
-			nPos2 = LTCLAMP( nPos2, nPos1, ( S32 )m_pSoundBuffer->GetSoundDataLen( ));
-			bEnableLoopBlock = true;
-		}
-		// No cue points, so loop the whole thing.
-		else
-		{
-			nPos1 = 0;
-			nPos2 = -1;
-		}
+		bool bEnableLoopBlock = GetLoopBlock( nPos1, nPos2 );
 		GetSoundSys()->Set3DSampleLoopBlock( m_h3DSample, nPos1, nPos2, bEnableLoopBlock );
 		GetSoundSys()->Set3DSampleLoop( m_h3DSample, true );
 	}
@@ -735,8 +709,6 @@ LTRESULT CSoundInstance::Acquire3DSample( )
 
 LTRESULT CSoundInstance::AcquireStream( )
 {
-	S32 nPos1, nPos2;
-	float fModPoint;
 	char szFileName[_MAX_PATH+1];
 	char* file_buf;
 	S32 file_len;
@@ -785,27 +757,7 @@ LTRESULT CSoundInstance::AcquireStream( )
 
 	// Check if we're to loop the sound.
 	if( m_dwPlaySoundFlags & PLAYSOUND_LOOP )
-	{
-		// Check if there's a valid cue point region.
-		if( m_pSoundBuffer->GetWaveHeader( LTFALSE ).m_CuePoint.m_bValid )
-		{
-			fModPoint = ( float )m_pSoundBuffer->GetLoopPoint( 0 ) / m_fPitchShift;
-			nPos1 = ( S32 )(( fModPoint / ( float )m_dwDuration ) *
-				( float )m_pSoundBuffer->GetSoundDataLen( ));
-			nPos1 = LTCLAMP( nPos1, ( S32 )0, ( S32 )m_pSoundBuffer->GetSoundDataLen( ));
-			fModPoint = ( float )m_pSoundBuffer->GetLoopPoint( 1 ) / m_fPitchShift;
-			nPos2 = ( S32 )(( fModPoint / ( float )m_dwDuration ) *
-				( float )m_pSoundBuffer->GetSoundDataLen( ));
-			nPos2 = LTCLAMP( nPos2, nPos1, ( S32 )m_pSoundBuffer->GetSoundDataLen( ));
-		}
-		// No cue points, so loop the whole thing.
-		else
-		{
-			nPos1 = 0;
-			nPos2 = -1;
-		}
 		GetSoundSys()->SetStreamLoop( m_hStream, true );
-	}
 
 	// get the playback rate including any pitch-shifting
 	nPlayBackRate = m_pSoundBuffer->GetPlaybackRate( );
@@ -856,8 +808,8 @@ LTRESULT CSoundInstance::StartRendering( )
 		else
 		{
 			dwCurPos = m_dwDuration - m_dwTimer;
-			GetSoundSys()->PauseStream(m_hStream, 0);
 			GetSoundSys()->SetStreamMsPosition(m_hStream, dwCurPos);
+			GetSoundSys()->PauseStream(m_hStream, 0);
 		}
 	}
 	else if( m_h3DSample )
@@ -896,9 +848,6 @@ LTRESULT CSoundInstance::EndLoop( )
 	// Stop looping sound.
 	if( m_hSample )
 	{
-#ifdef USE_OPENAL
-		GetSoundSys()->StopSample(m_hSample);
-#endif
 		GetSoundSys()->SetSampleLoopBlock( m_hSample, 0, -1, false );
 		GetSoundSys()->SetSampleLoop( m_hSample, false );
 	}

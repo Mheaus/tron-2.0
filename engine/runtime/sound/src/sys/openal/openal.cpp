@@ -10,6 +10,7 @@
 #include <alc.h>
 #endif
 #include <mpg123.h>
+#include <cmath>
 #include <vector>
 
 #include "timescale.h"
@@ -43,11 +44,13 @@ enum
 #define PRINTSTUB
 #endif
 
-#if 0
-#define USE_LOG_SCALE
+// The part of a buffer that repeats, extension AL_SOFT_loop_points.
+#ifndef AL_LOOP_POINTS_SOFT
+#define AL_LOOP_POINTS_SOFT 0x2015
 #endif
 
-#define C3D_REFERENCE_DISTANCE 2000.0f
+// The middle of the pan range of the interface, 0 to 128.
+#define SAMPLE_PAN_CENTER 64
 
 //ADPCM decoding from https://github.com/dbry/adpcm-xq/
 //see adpcm_license.txt for details.
@@ -342,13 +345,25 @@ public:
 
 	bool GetCurrentPosition( unsigned int* pdwPlayPos, unsigned int* pdwWritePos );
 	virtual bool SetCurrentPosition( unsigned int dwStartOffset );
+	bool SetMsPosition( S32 siMilliseconds );
 	bool Play( );
 	bool Stop( bool bReset = true );
+	void SetPan( S32 siPan );
+	void SetLoopBlock( S32 siStart, S32 siEnd, bool bEnable );
+	void SetVolume( float fVolume );
+	void SetGain( float fGain );
 	bool Lock( unsigned int dwStartOffset, unsigned int dwLockAmount, void** ppChunk1, unsigned int* pdwChunkSize1,
 		void** ppChunk2, unsigned int* pdwChunkSize2, unsigned int dwFlags );
 	void Unlock( void* pChunk1, unsigned int dwChunkSize1, void* pChunk2, unsigned int dwChunkSize2 );
-	void HandleLoop( COpenALSoundSys* pSoundSys );
 	void CheckAL( const char* pszCall );
+	bool CreateSources( );
+
+protected:
+	void DeleteSources( );
+	void ApplyGain( );
+	// A sound with one channel and no place plays on two sources, one for each ear (see SetPan).
+	bool IsPair( ) const { return !m_b3D && m_waveFormat.nChannels == 1; }
+	ALsizei NumSources( ) const { return sources[1] != 0 ? 2 : 1; }
 
 
 public:
@@ -358,7 +373,9 @@ public:
 public:
 	WAVEFORMATEX			m_waveFormat;
 	ALenum					error;
-	ALuint					source;
+	// The first source of the sound; the second one is the right ear of a pair.
+	ALuint&					source;
+	ALuint					sources[ 2 ];
 	ALuint					buffer;
 	char*					m_pSoundData;
 	uint32					m_uiSoundDataLen;
@@ -370,6 +387,9 @@ public:
 	int32					m_nLastPlayPos;
 	bool					m_bLooping;
 	float					m_fVolume;
+	float					m_fPitch;
+	S32						m_siPan;
+	bool					m_b3D;
 	bool					m_bFilled;
 	// The user data that names the sound in the OpenAL error log.
 	const uintptr_t*		m_pNameData;
@@ -379,8 +399,9 @@ public:
 
 LTLink CSample::m_lstSampleLoopHead;
 
-CSample::CSample( )
+CSample::CSample( ) : source( sources[ 0 ] )
 {
+	m_b3D = false;
 	m_pNameData = m_userData;
 	memset( &m_userData, 0, sizeof( m_userData ));
 	memset( &m_waveFormat, 0, sizeof( m_waveFormat ));
@@ -402,10 +423,16 @@ void CSample::Reset( )
 	m_nLastPlayPos = 0;
 	m_bLooping = false;
 	m_bFilled = false;
-	source = 0;
+	m_nLoopStart = 0;
+	m_nLoopEnd = -1;
+	m_bLoopBlock = false;
+	sources[ 0 ] = 0;
+	sources[ 1 ] = 0;
 	buffer = 0;
 	error = 0;
 	m_fVolume = 0.0f;
+	m_fPitch = 1.0f;
+	m_siPan = SAMPLE_PAN_CENTER;
 	alGetError();
 }
 
@@ -419,11 +446,7 @@ void CSample::CheckAL( const char* pszCall )
 
 void CSample::Term( )
 {
-	if( source != 0 )
-	{
-		alDeleteSources(1, &source);
-		CheckAL( "alDeleteSources" );
-	}
+	DeleteSources( );
 	if( buffer != 0 )
 	{
 		alDeleteBuffers(1, &buffer);
@@ -482,23 +505,39 @@ bool CSample::IsPlaying( )
 	return false;
 }
 
+// A sound that plays goes on: without the loop it plays its present turn to the end of the file.
 void CSample::SetLooping( COpenALSoundSys* pSoundSys, bool bLoop )
 {
-	if( bLoop != m_bLooping )
-	{
-		if( IsPlaying( ))
-		{
-			Stop( false );
-			Play( );
-		}
-	}
-
 	m_bLooping = bLoop;
-	if( source != 0 )
+	for( ALuint hSource : sources )
 	{
-		alSourcei(source, AL_LOOPING, m_bLooping ? AL_TRUE : AL_FALSE);
+		if( hSource == 0 )
+			continue;
+		alSourcei(hSource, AL_LOOPING, m_bLooping ? AL_TRUE : AL_FALSE);
 		CheckAL( "alSourcei" );
 	}
+}
+
+// The part of the buffer that repeats, in samples. OpenAL takes it only while no source holds the buffer.
+void CSample::SetLoopBlock( S32 siStart, S32 siEnd, bool bEnable )
+{
+	if( bEnable == m_bLoopBlock && ( !bEnable || ( siStart == m_nLoopStart && siEnd == m_nLoopEnd )))
+		return;
+	// The end of a loop on a sound that plays: SetLooping stops the repeats, the part has no effect then.
+	if( source != 0 || buffer == 0 )
+		return;
+
+	m_nLoopStart = siStart;
+	m_nLoopEnd = siEnd;
+	m_bLoopBlock = bEnable;
+
+	const ALint nLength = m_waveFormat.nBlockAlign > 0 ? m_uiSoundDataLen / m_waveFormat.nBlockAlign : 0;
+	const ALint nEnd = bEnable && siEnd < nLength ? ( ALint )siEnd : nLength;
+	const ALint points[ 2 ] = { bEnable && siStart < nEnd ? ( ALint )siStart : 0, nEnd };
+	if( nEnd <= 0 )
+		return;
+	alBufferiv(buffer, AL_LOOP_POINTS_SOFT, points);
+	CheckAL( "alBufferiv" );
 }
 
 bool CSample::GetCurrentPosition( unsigned int* pdwPlayPos, unsigned int* pdwWritePos )
@@ -510,19 +549,54 @@ bool CSample::GetCurrentPosition( unsigned int* pdwPlayPos, unsigned int* pdwWri
 	return true;
 }
 
+// Without a source, the offset is the place where Play starts.
 bool CSample::SetCurrentPosition( unsigned int dwStartOffset )
 {
-	if( source == 0 )
-		return false;
-
-	alSourcei(source, AL_BYTE_OFFSET, dwStartOffset);
-	CheckAL( "alSourcei" );
-
-	// Set the last play pos to zero, because doing this on a playing sound
-	// seems to not really set it to exactly dwStartOffset anyway.
+	if( m_waveFormat.nBlockAlign > 1 )
+		dwStartOffset -= dwStartOffset % m_waveFormat.nBlockAlign;
+	if( dwStartOffset >= m_uiSoundDataLen )
+		dwStartOffset = 0;
 	m_nLastPlayPos = dwStartOffset;
 
+	// Both ears of a pair must keep one position, so they start again together.
+	if( IsPlaying( ))
+		return Play( );
+
 	return true;
+}
+
+// The time is that of the clock: a sound with a pitch passes more or less of its file in it.
+bool CSample::SetMsPosition( S32 siMilliseconds )
+{
+	const double fRate = ( double )m_waveFormat.nSamplesPerSec * m_fPitch * ts_GetSoundPitch( );
+	return SetCurrentPosition(( unsigned int )( siMilliseconds * fRate / 1000.0 ) * m_waveFormat.nBlockAlign );
+}
+
+bool CSample::CreateSources( )
+{
+	const ALsizei nWanted = IsPair( ) ? 2 : 1;
+	if( source != 0 && NumSources( ) == nWanted )
+		return true;
+
+	DeleteSources( );
+	alGenSources(nWanted, sources);
+	CheckAL( "alGenSources" );
+	if( error != AL_NO_ERROR )
+	{
+		sources[ 0 ] = sources[ 1 ] = 0;
+		return false;
+	}
+	return true;
+}
+
+void CSample::DeleteSources( )
+{
+	if( source == 0 )
+		return;
+
+	alDeleteSources(NumSources( ), sources);
+	CheckAL( "alDeleteSources" );
+	sources[ 0 ] = sources[ 1 ] = 0;
 }
 
 bool CSample::Play( )
@@ -532,41 +606,87 @@ bool CSample::Play( )
 
 	CheckAL( "an earlier OpenAL call (before Play)" );
 
-	if (source == 0)
-	{
-		alGenSources(1, &source);
-		CheckAL( "alGenSources" );
-		if (error != AL_NO_ERROR)
-			return false;
-	}
+	if( !CreateSources( ))
+		return false;
 
 	// OpenAL refuses a new buffer on a playing or paused source.
-	if (IsPlaying( ))
+	const ALsizei nSources = NumSources( );
+	alSourceStopv(nSources, sources);
+	CheckAL( "alSourceStopv" );
+	for( ALsizei i = 0; i < nSources; ++i )
 	{
-		alSourceStop(source);
-		CheckAL( "alSourceStop" );
-	}
-	ALint attached = 0;
-	alGetSourcei(source, AL_BUFFER, &attached);
-	CheckAL( "alGetSourcei" );
-	if ((ALuint)attached != buffer)
-	{
-		alSourcei(source, AL_BUFFER, buffer);
+		ALint attached = 0;
+		alGetSourcei(sources[ i ], AL_BUFFER, &attached);
+		CheckAL( "alGetSourcei" );
+		if ((ALuint)attached != buffer)
+		{
+			alSourcei(sources[ i ], AL_BUFFER, buffer);
+			CheckAL( "alSourcei" );
+		}
+		alSourcei(sources[ i ], AL_BYTE_OFFSET, m_nLastPlayPos);
 		CheckAL( "alSourcei" );
+		// The engine makes the volume for the distance, so OpenAL must not do it a second time.
+		alSourcef(sources[ i ], AL_ROLLOFF_FACTOR, 0.0f);
+		CheckAL( "alSourcef" );
+		if( IsPair( ))
+		{
+			// One source is at the left ear and one at the right ear, so each is heard in one speaker only.
+			alSourcei(sources[ i ], AL_SOURCE_RELATIVE, AL_TRUE);
+			CheckAL( "alSourcei" );
+			alSource3f(sources[ i ], AL_POSITION, i == 0 ? -1.0f : 1.0f, 0.0f, 0.0f);
+			CheckAL( "alSource3f" );
+		}
+		alSourcei(sources[ i ], AL_LOOPING, m_bLooping ? AL_TRUE : AL_FALSE);
+		CheckAL( "alSourcei" );
+		alSourcef(sources[ i ], AL_PITCH, m_fPitch * ts_GetSoundPitch());
+		CheckAL( "alSourcef" );
 	}
-	alSourcei(source, AL_BYTE_OFFSET, m_nLastPlayPos);
-	CheckAL( "alSourcei" );
-	alSource3i(source, AL_POSITION, 0, 0, 0);
-	CheckAL( "alSource3i" );
-	alSourcei(source, AL_LOOPING, m_bLooping ? AL_TRUE : AL_FALSE);
-	CheckAL( "alSourcei" );
-	alSourcef(source, AL_GAIN, m_fVolume);
-	CheckAL( "alSourcef" );
-	alSourcef(source, AL_PITCH, ts_GetSoundPitch());
-	CheckAL( "alSourcef" );
-	alSourcePlay(source);
-	CheckAL( "alSourcePlay" );
+	ApplyGain( );
+	alSourcePlayv(nSources, sources);
+	CheckAL( "alSourcePlayv" );
 	return true;
+}
+
+// The pan of DirectSound: the near ear keeps its level, the far one loses hundredths of a dB.
+// The curve is that of the retail driver (SndDrv.dll 0x10007f79).
+static float FarEarGain( S32 siPan )
+{
+	const float fSide = fabsf(( float )( siPan - SAMPLE_PAN_CENTER ));
+	if( fSide <= 1.0f )
+		return 1.0f;
+
+	const float fLoss = 3333.333f * powf(( 1.0f - 1.0f / fSide ) * ( 64.0f / 63.0f ), 48.0f );
+	return powf( 10.0f, -floorf( fLoss ) / 2000.0f );
+}
+
+void CSample::ApplyGain( )
+{
+	if( source == 0 )
+		return;
+
+	for( ALsizei i = 0; i < NumSources( ); ++i )
+	{
+		const bool bFar = i == 0 ? m_siPan > SAMPLE_PAN_CENTER : m_siPan < SAMPLE_PAN_CENTER;
+		alSourcef(sources[ i ], AL_GAIN, m_fVolume * ( IsPair( ) && bFar ? FarEarGain( m_siPan ) : 1.0f ));
+		CheckAL( "alSourcef" );
+	}
+}
+
+void CSample::SetVolume( float fVolume )
+{
+	m_fVolume = fVolume;
+	ApplyGain( );
+}
+
+void CSample::SetGain( float fGain )
+{
+	SetVolume( m_fVolume * fGain );
+}
+
+void CSample::SetPan( S32 siPan )
+{
+	m_siPan = siPan;
+	ApplyGain( );
 }
 
 bool CSample::Stop( bool bReset )
@@ -574,22 +694,19 @@ bool CSample::Stop( bool bReset )
 	if( source == 0 )
 		return false;
 
-	alSourceStop(source);
-	CheckAL( "alSourceStop" );
-
-	alGetSourcei(source, AL_BYTE_OFFSET, &m_nLastPlayPos);
-	CheckAL( "alGetSourcei" );
+	// A stopped source has the offset 0, so read the offset first.
 	if( bReset )
-	{
 		m_nLastPlayPos = 0;
-
-	}
-	if (! m_bLooping )
+	else if( IsPlaying( ))
 	{
-		alDeleteSources(1, &source);
-		CheckAL( "alDeleteSources" );
-		source = 0;
+		alGetSourcei(source, AL_BYTE_OFFSET, &m_nLastPlayPos);
+		CheckAL( "alGetSourcei" );
 	}
+
+	alSourceStopv(NumSources( ), sources);
+	CheckAL( "alSourceStopv" );
+	if (! m_bLooping )
+		DeleteSources( );
 	return true;
 }
 
@@ -645,13 +762,7 @@ bool CSample::Fill( )
 	}
 
 	// OpenAL refuses new data in a buffer that a source holds, even a stopped source.
-	if( source != 0 )
-	{
-		alSourceStop(source);
-		CheckAL( "alSourceStop" );
-		alSourcei(source, AL_BUFFER, 0);
-		CheckAL( "alSourcei" );
-	}
+	DeleteSources( );
 
 	alBufferData(buffer, fmt, m_pSoundData, m_uiSoundDataLen, m_waveFormat.nSamplesPerSec);
 	CheckAL( "alBufferData" );
@@ -745,16 +856,7 @@ public:
 	virtual void SetPosition( LTVector& pos );
 	virtual void SetVelocity( LTVector& vel );
 	virtual void SetOrientation( LTVector& up, LTVector& face );
-	virtual void SetRadiusData( float& fInnerRadius, float& fOuterRadius );
-	virtual void GetRadiusData( float* fInnerRadius, float* fInnerRadiusSquared );
-	virtual void SetDSMinDist( float& fDSMinDist ) { m_DSMinDist = fDSMinDist; }
-	virtual void GetDSMinDist( float* fDSMinDist ) { *fDSMinDist = m_DSMinDist; }
 public:
-	float					m_innerRadius;
-	float					m_outerRadius;
-	float					m_innerRadiusSquared;
-	float					m_DSMinDist;
-	float					m_fMaxDist;
 	U32						m_status;
 	CSample					m_sample;
 
@@ -765,6 +867,7 @@ public:
 C3DSample::C3DSample( )
 {
 	Reset( );
+	m_sample.m_b3D = true;
 	m_sample.m_pNameData = m_userData;
 }
 
@@ -778,14 +881,15 @@ void C3DSample::Reset( )
 	I3DObject::Reset( );
 	m_sample.Reset( );
 	m_status = LS_DONE;
-	m_fMaxDist = 0.0f;
 }
 
-// CSample::Play makes a new source at the listener, so give it the 3D state again.
+// A new source has no place and no speed.
 void C3DSample::Play( )
 {
-	m_sample.Play( );
+	if( !m_sample.CreateSources( ))
+		return;
 	ApplySourceState( );
+	m_sample.Play( );
 }
 
 void C3DSample::ApplySourceState( )
@@ -797,13 +901,6 @@ void C3DSample::ApplySourceState( )
 	m_sample.CheckAL( "alSource3f" );
 	alSource3f(m_sample.source, AL_VELOCITY, -m_velocity.x, m_velocity.y, m_velocity.z);
 	m_sample.CheckAL( "alSource3f" );
-	alSourcef(m_sample.source, AL_REFERENCE_DISTANCE, C3D_REFERENCE_DISTANCE);
-	m_sample.CheckAL( "alSourcef" );
-	if( m_fMaxDist > 0.0f )
-	{
-		alSourcef(m_sample.source, AL_MAX_DISTANCE, m_fMaxDist);
-		m_sample.CheckAL( "alSourcef" );
-	}
 }
 
 bool C3DSample::Init( int& hResult, void* pDS, uint32 uiNumSamples, WAVEFORMATEX* pWaveFormat, LTSOUNDFILTERDATA* pFilterData )
@@ -828,53 +925,14 @@ void C3DSample::Term( )
 
 void C3DSample::SetPosition( LTVector& pos )
 {
-	LTVector vPosInner;
-//	float fRatioInnerToDist, fDistSquared;
-
 	I3DObject::SetPosition(	pos );
-	if(m_sample.source == 0)
-		return;
-
-	alSource3f(m_sample.source, AL_POSITION, -pos.x, pos.y, pos.z);
-	m_sample.CheckAL( "alSource3f" );
-
-	alSourcef(m_sample.source, AL_REFERENCE_DISTANCE, C3D_REFERENCE_DISTANCE);
-	m_sample.CheckAL( "alSourcef" );
-
-/*
-	// we want the relative position of the object to the inner
-	// radius of the object
-	fDistSquared = pos.MagSqr();
-	fRatioInnerToDist = sqrtf(m_innerRadiusSquared)/sqrtf(fDistSquared);
-
-	// if it's inside the inner radius
-	if ( fRatioInnerToDist > 1.0f )
-	{
-		float fRatioInv = 1.0f / fRatioInnerToDist;
-		pos = pos * fRatioInv * (m_DSMinDist/m_innerRadius);
-	}
-	else
-	{
-		// otherwise build a vector that is at the appropriate distance
-
-		// get a vector to the inner radius in the appropriate direction
-		vPosInner = pos * fRatioInnerToDist;
-		// get the relative position of the object outside the inner radius
-		pos = pos - vPosInner;
-	}
-*/
-	PRINTSTUB;
+	ApplySourceState( );
 }
 
 void C3DSample::SetVelocity( LTVector& vel )
 {
 	I3DObject::SetVelocity( vel );
-	if(m_sample.source == 0)
-		return;
-
-	alSource3f(m_sample.source, AL_VELOCITY, -vel.x, vel.y, vel.z);
-	m_sample.CheckAL( "alSource3f" );
-	PRINTSTUB;
+	ApplySourceState( );
 }
 
 void C3DSample::SetOrientation( LTVector& up, LTVector& face )
@@ -883,17 +941,37 @@ void C3DSample::SetOrientation( LTVector& up, LTVector& face )
 	PRINTSTUB;
 }
 
-void C3DSample::SetRadiusData( float& fInnerRadius, float& fOuterRadius )
+//! C3DListener
+
+class C3DListener : public I3DObject
 {
-	m_innerRadius = fInnerRadius;
-	m_outerRadius = fOuterRadius;
-	m_innerRadiusSquared = fInnerRadius * fInnerRadius;
+public:
+	virtual void SetPosition( LTVector& pos );
+	virtual void SetVelocity( LTVector& vel );
+	virtual void SetOrientation( LTVector& up, LTVector& face );
+};
+
+// OpenAL has right-handed axes, so the sources and the ears negate x.
+void C3DListener::SetPosition( LTVector& pos )
+{
+	I3DObject::SetPosition( pos );
+	alListener3f(AL_POSITION, -pos.x, pos.y, pos.z);
+	CheckALListener( "alListener3f" );
 }
 
-void C3DSample::GetRadiusData( float* fInnerRadius, float* fInnerRadiusSquared )
+void C3DListener::SetVelocity( LTVector& vel )
 {
-	*fInnerRadius = m_innerRadius;
-	*fInnerRadiusSquared = m_innerRadiusSquared;
+	I3DObject::SetVelocity( vel );
+	alListener3f(AL_VELOCITY, -vel.x, vel.y, vel.z);
+	CheckALListener( "alListener3f" );
+}
+
+void C3DListener::SetOrientation( LTVector& up, LTVector& face )
+{
+	I3DObject::SetOrientation( up, face );
+	const ALfloat ori[6] = { -face.x, face.y, face.z, -up.x, up.y, up.z };
+	alListenerfv(AL_ORIENTATION, ori);
+	CheckALListener( "alListenerfv" );
 }
 
 #define STR_BUFFER_SIZE			8192
@@ -1054,21 +1132,13 @@ public:
 	virtual ~CStream( );
 	void HandleUpdate( COpenALSoundSys* pSoundSys );
 	uint32 FillBuffer( COpenALSoundSys* pSoundSys );
-	virtual void SetLooping( COpenALSoundSys* pSoundSys, bool bLoop );
-
-	// Indicates whether sound is finished playing.
-	bool		IsDone( );
 
 	void ReadStreamIntoBuffer( COpenALSoundSys* pSoundSys, unsigned char* pBuffer, int32 nBufferSize );
-
-	bool SetCurrentPosition( unsigned int dwStartOffset );
 
 public:
 	streamBufferParams_t m_streamBufferParams;
 	uint32		m_uiNextWriteOffset;
 	uint32		m_uiBufferSize;
-	uint32		m_uiLastPlayPos;
-	uint32		m_uiTotalPlayed;
 	CStream*	m_pPrev;
 	CStream*	m_pNext;
 	WaveFile*   m_pWaveFile;
@@ -1092,8 +1162,6 @@ CStream::CStream( CStream* pPrev, CStream* pNext ) :
 
 	m_uiBufferSize = 0;
 	m_uiNextWriteOffset = 0;
-	m_uiLastPlayPos = 0;
-	m_uiTotalPlayed = 0;
 	m_pWaveFile = NULL;
 	m_nEventNum = -1;
 }
@@ -1122,17 +1190,6 @@ void CStream::HandleUpdate( COpenALSoundSys* pSoundSys )
 	PRINTSTUB;
 }
 
-bool CStream::IsDone( )
-{
-	// Looping sounds are never done.
-	if( IsLooping( ))
-		return false;
-
-	if( m_uiTotalPlayed < m_pWaveFile->GetMaxBytesCopied( ))
-		return false;
-
-	return true;
-}
 
 // fills in stream at current update location
 uint32 CStream::FillBuffer( COpenALSoundSys* pSoundSys )
@@ -1179,35 +1236,13 @@ uint32 CStream::FillBuffer( COpenALSoundSys* pSoundSys )
 		return false;
 	}
 
-	alBufferData(buffer, fmt, m_pSoundData, m_uiSoundDataLen, m_pWaveFile->m_wfmt.nSamplesPerSec);
+	alBufferData(buffer, fmt, m_pSoundData, m_uiSoundDataLen, m_waveFormat.nSamplesPerSec);
 	CheckAL( "alBufferData" );
 
 	return 1;
 }
 
-void CStream::SetLooping( COpenALSoundSys* pSoundSys, bool bLoop )
-{
-	m_bLooping = bLoop;
-}
 
-bool CStream::SetCurrentPosition( unsigned int dwStartOffset )
-{
-	if( source == 0 )
-		return false;
-
-	alSourcef(source, AL_BYTE_OFFSET, dwStartOffset);
-	CheckAL( "alSourcef" );
-
-	// Set the last play pos to zero, because doing this on a playing sound
-	// seems to not really set it to exactly dwStartOffset anyway.
-	m_nLastPlayPos = 0;
-
-	m_uiNextWriteOffset = 0;
-	m_uiLastPlayPos = 0;
-	m_uiTotalPlayed = dwStartOffset;
-
-	return true;
-}
 
 //! COpenALSoundSys
 
@@ -1270,7 +1305,7 @@ public:
 	// 3d listener functions
 	virtual LH3DPOBJECT	Open3DListener( LHPROVIDER hLib );
 	virtual void		Close3DListener( LH3DPOBJECT hListener );
-	virtual void		SetListenerDoppler( LH3DPOBJECT hListener, float fDoppler ) {};
+	virtual void		SetListenerDoppler( LH3DPOBJECT hListener, float fDoppler );
 	virtual void		CommitDeferred() {};
 
 	// 3d sound object functions
@@ -1339,7 +1374,7 @@ public:
 
 	// old 2d sound stream functions
 	virtual LHSTREAM	OpenStream( char* sFilename, uint32 nOffset, LHDIGDRIVER hDig, char* sStream, S32 siStream_mem );
-	virtual void		SetStreamLoop( LHSTREAM hStream, bool bLoop ){};
+	virtual void		SetStreamLoop( LHSTREAM hStream, bool bLoop );
 	virtual void		SetStreamPlaybackRate( LHSTREAM hStream, S32 siRate );
 	virtual void		SetStreamMsPosition( LHSTREAM hS, S32 siMilliseconds );
 	virtual void		SetStreamUserData( LHSTREAM hS, U32 uiIndex, S32 siValue);
@@ -1379,6 +1414,7 @@ public:
 	int m_hResult;
 	WaveFile			m_WaveStream[MAX_WAVE_STREAMS];
 	CStream*			m_pStreams;
+	C3DListener			m_Listener;
 };
 
 bool COpenALSoundSys::Init( )
@@ -1507,31 +1543,10 @@ void COpenALSoundSys::WaveOutClose( LHDIGDRIVER hDriver )
 {
 }
 
-#define DSBVOLUME_MAX 0
 #define DSBVOLUME_MIN -10000
 
-#define MAX_MASTER_VOLUME	127.0f
-#define MIN_MASTER_VOLUME	1.0f
-#define DEL_MASTER_VOLUME	( float )( MAX_MASTER_VOLUME - MIN_MASTER_VOLUME )
-
-#define DSBVOLUME_DEL		( float )( DSBVOLUME_MAX - DSBVOLUME_MIN )
-
-#define LOG_ATTENUATION		( float )sqrt( MAX_MASTER_VOLUME )
-#define LOG_INVATTENUATION	( 1.0f / LOG_ATTENUATION )
-
-#define CONVERT_LIN_VOL_TO_LOG_VOL( linVol, logVol )	\
-	{	\
-		float t = ( 1.0f - ( MIN_MASTER_VOLUME / ( float )linVol ) ) * ( MAX_MASTER_VOLUME / DEL_MASTER_VOLUME );	\
-		t = ( float )pow( t, LOG_ATTENUATION );	\
-		logVol = DSBVOLUME_MIN + ( long )( t * DSBVOLUME_DEL );	\
-	}	\
-
-#define CONVERT_LOG_VOL_TO_LIN_VOL( logVol, linVol )	\
-	{	\
-		float t = ( float )( logVol - DSBVOLUME_MIN ) / DSBVOLUME_DEL;	\
-		t = ( float )pow( t, LOG_INVATTENUATION );	\
-		linVol = ( S32 )( ( MAX_MASTER_VOLUME * MIN_MASTER_VOLUME ) / ( MAX_MASTER_VOLUME - ( t * DEL_MASTER_VOLUME ) ) );	\
-	}	\
+#define MAX_MASTER_VOLUME	127
+#define MIN_MASTER_VOLUME	1
 
 void COpenALSoundSys::SetDigitalMasterVolume( LHDIGDRIVER hDig, S32 siMasterVolume )
 {
@@ -1612,7 +1627,14 @@ void COpenALSoundSys::Set3DRoomType( LHPROVIDER hLib, S32 siRoomType )
 // 3d listener functions
 LH3DPOBJECT	COpenALSoundSys::Open3DListener( LHPROVIDER hLib )
 {
-	return alcontext;
+	return alcontext ? &m_Listener : NULL;
+}
+
+// The limits are those of the retail driver (SndDrv.dll 0x100063a0).
+void COpenALSoundSys::SetListenerDoppler( LH3DPOBJECT hListener, float fDoppler )
+{
+	alDopplerFactor(fDoppler < 0.0f ? 0.0f : ( fDoppler > 10.0f ? 10.0f : fDoppler ));
+	CheckALListener( "alDopplerFactor" );
 }
 
 void COpenALSoundSys::Close3DListener( LH3DPOBJECT hListener )
@@ -1622,42 +1644,29 @@ void COpenALSoundSys::Close3DListener( LH3DPOBJECT hListener )
 // 3d sound object functions
 void COpenALSoundSys::Set3DPosition( LH3DPOBJECT hObj, float fX, float fY, float fZ)
 {
-	if (hObj == alcontext)
-	{
-		alListener3f(AL_POSITION, -fX, fY, fZ);
-		CheckALListener( "alListener3f" );
-	}
-	else
-	{
-		C3DSample *p3dSample = (C3DSample*)hObj;
-		LTVector pos{fX,fY,fZ};
-		p3dSample->SetPosition(pos);
-		//printf("STUB: Set3DPosition for a non-listener\n");
-	}
-}
-
-void COpenALSoundSys::Set3DVelocityVector( LH3DPOBJECT hObj, float fDX_per_ms, float fDY_per_ms, float fDZ_per_ms )
-{
-	if (hObj == alcontext)
+	if( hObj == NULL )
 		return;
 
-	C3DSample *p3dSample = (C3DSample*)hObj;
-	LTVector vel{fDX_per_ms,fDY_per_ms,fDZ_per_ms};
-	p3dSample->SetVelocity(vel);		
+	LTVector pos{fX,fY,fZ};
+	(( I3DObject* )hObj )->SetPosition( pos );
+}
+
+void COpenALSoundSys::Set3DVelocityVector( LH3DPOBJECT hObj, float fDX_per_s, float fDY_per_s, float fDZ_per_s )
+{
+	if( hObj == NULL )
+		return;
+
+	LTVector vel{fDX_per_s,fDY_per_s,fDZ_per_s};
+	(( I3DObject* )hObj )->SetVelocity( vel );
 }
 
 void COpenALSoundSys::Set3DOrientation( LH3DPOBJECT hObj, float fX_face, float fY_face, float fZ_face, float fX_up, float fY_up, float fZ_up )
 {
-	// OpenAL has right-handed axes. The sources negate x, so the ears must do the same.
-	ALfloat ori[6];
-	ori[0] = -fX_face;
-	ori[1] = fY_face;
-	ori[2] = fZ_face;
-	ori[3] = -fX_up;
-	ori[4] = fY_up;
-	ori[5] = fZ_up;
-	alListenerfv(AL_ORIENTATION, ori);
-	CheckALListener( "alListenerfv" );
+	if( hObj == NULL )
+		return;
+
+	LTVector up{fX_up,fY_up,fZ_up}, face{fX_face,fY_face,fZ_face};
+	(( I3DObject* )hObj )->SetOrientation( up, face );
 }
 
 void COpenALSoundSys::Set3DUserData( LH3DPOBJECT hObj, U32 uiIndex, uintptr_t siValue )
@@ -1671,14 +1680,30 @@ void COpenALSoundSys::Set3DUserData( LH3DPOBJECT hObj, U32 uiIndex, uintptr_t si
 
 void COpenALSoundSys::Get3DPosition( LH3DPOBJECT hObj, float* pfX, float* pfY, float* pfZ)
 {
+	if( hObj == NULL )
+		return;
+
+	const LTVector& pos = (( I3DObject* )hObj )->m_position;
+	*pfX = pos.x; *pfY = pos.y; *pfZ = pos.z;
 }
 
 void COpenALSoundSys::Get3DVelocity( LH3DPOBJECT hObj, float* pfDX_per_ms, float* pfDY_per_ms, float* pfDZ_per_ms )
 {
+	if( hObj == NULL )
+		return;
+
+	const LTVector& vel = (( I3DObject* )hObj )->m_velocity;
+	*pfDX_per_ms = vel.x; *pfDY_per_ms = vel.y; *pfDZ_per_ms = vel.z;
 }
 
 void COpenALSoundSys::Get3DOrientation( LH3DPOBJECT hObj, float* pfX_face, float* pfY_face, float* pfZ_face, float* pfX_up, float* pfY_up, float* pfZ_up )
 {
+	if( hObj == NULL )
+		return;
+
+	const I3DObject* p3DObject = ( const I3DObject* )hObj;
+	*pfX_face = p3DObject->m_face.x; *pfY_face = p3DObject->m_face.y; *pfZ_face = p3DObject->m_face.z;
+	*pfX_up = p3DObject->m_up.x; *pfY_up = p3DObject->m_up.y; *pfZ_up = p3DObject->m_up.z;
 }
 
 uintptr_t	COpenALSoundSys::Get3DUserData( LH3DPOBJECT hObj, U32 uiIndex)
@@ -1966,29 +1991,19 @@ sint32	COpenALSoundSys::Init3DSampleFromFile( LH3DSAMPLE hS, void* pFile_image,
 	}
 	else if( pWaveFormatEx->wFormatTag == WAVE_FORMAT_MPEGLAYER3 )
 	{
-		PCM = mpeg3_decode ((char*)pSampleData, uiSampleDataSize, &uncompressedSize, pWaveFormatEx);
+		WAVEFORMATEX pcmFormat = {};
+		PCM = mpeg3_decode ((char*)pSampleData, uiSampleDataSize, &uncompressedSize, &pcmFormat);
 		if( PCM == NULL )
 			return LTFALSE;
 
-		if( !pSample->Init( m_hResult, NULL, uncompressedSize, false, pWaveFormatEx, pFilterData ) )
+		pcmFormat.wFormatTag = WAVE_FORMAT_PCM;
+		pcmFormat.nBlockAlign = pcmFormat.nChannels * pcmFormat.wBitsPerSample / 8;
+		if( !Init3DSampleFromAddress( hS, PCM, uncompressedSize, &pcmFormat, siPlaybackRate, pFilterData ) )
 		{
 			delete [] PCM;
 			return LTFALSE;
 		}
-
-		pSample->m_pSoundData = PCM;
 		pSample->m_bAllocatedSoundData = true;
-		pSample->m_uiSoundDataLen = uncompressedSize;
-
-		if( !pSample->Fill( ))
-		{
-			p3DSample->Term( );
-			return LTFALSE;
-		}
-
-		// set up new looping, if appropriate
-		if  ( !SetSampleNotify( pSample, true ) )
-			return LTFALSE;
 	}
 	else
 	{
@@ -1999,26 +2014,19 @@ sint32	COpenALSoundSys::Init3DSampleFromFile( LH3DSAMPLE hS, void* pFile_image,
 	return LTTRUE;
 }
 
+// The volume curve of the retail driver, from 1 (silence) to 127 (SndDrv.dll 0x10007500 and 0x10007e29).
+// The result is an amplitude; DirectSound takes hundredths of a dB.
 static float GetOpenALVolume(S32 siVolume)
 {
-	float vol;
-	if( siVolume < ( S32 )MIN_MASTER_VOLUME )
-		siVolume = ( S32 )MIN_MASTER_VOLUME;
+	if( siVolume <= MIN_MASTER_VOLUME )
+		return 0.0f;
+	if( siVolume >= MAX_MASTER_VOLUME )
+		return 1.0f;
 
-	if( siVolume > ( S32 )MAX_MASTER_VOLUME )
-		siVolume = ( S32 )MAX_MASTER_VOLUME;
-
-#ifdef USE_LOG_SCALE
-	long lDSVolume;
-	CONVERT_LIN_VOL_TO_LOG_VOL( siVolume, lDSVolume );
-	vol = (1.0f / ((float)DSBVOLUME_MAX - (float)DSBVOLUME_MIN));
-	vol *= (lDSVolume - DSBVOLUME_MIN);
-#else
-	vol = (1.0f / (MAX_MASTER_VOLUME - MIN_MASTER_VOLUME));
-	vol *= ((float)siVolume - MIN_MASTER_VOLUME);
-#endif
-
-	return vol;
+	const float fMax = ( float )MAX_MASTER_VOLUME;
+	const float fPart = ( 1.0f - 1.0f / ( float )siVolume ) * ( fMax / ( fMax - 1.0f ));
+	const S32 siLevel = DSBVOLUME_MIN + ( S32 )( powf( fPart, sqrtf( fMax )) * -( float )DSBVOLUME_MIN );
+	return siLevel <= DSBVOLUME_MIN ? 0.0f : powf( 10.0f, ( float )siLevel / 2000.0f );
 }
 
 void COpenALSoundSys::Set3DSampleVolume( LH3DSAMPLE hS, S32 siVolume )
@@ -2026,16 +2034,7 @@ void COpenALSoundSys::Set3DSampleVolume( LH3DSAMPLE hS, S32 siVolume )
 	if( hS == NULL )
 		return;
 
-	C3DSample* p3DSample = ( C3DSample* )hS;
-	// p3DSample->m_sample.Restore( );
-
-	p3DSample->m_sample.m_fVolume = GetOpenALVolume(siVolume);
-
-	if (p3DSample->m_sample.source > 0)
-	{
-		alSourcef(p3DSample->m_sample.source, AL_GAIN, p3DSample->m_sample.m_fVolume);
-		p3DSample->m_sample.CheckAL( "alSourcef" );
-	}
+	(( C3DSample* )hS )->m_sample.SetVolume( GetOpenALVolume( siVolume ));
 }
 
 U32	COpenALSoundSys::Get3DSampleStatus( LH3DSAMPLE hS )
@@ -2062,17 +2061,10 @@ void COpenALSoundSys::Set3DSamplePlaybackRate( LH3DSAMPLE hS, S32 siPlayback_rat
 {
 }
 
+// The engine makes the volume for the distance, as with the retail driver, which puts both distances of
+// DirectSound at the outer radius (SndDrv.dll 0x100077d0).
 void COpenALSoundSys::Set3DSampleDistances( LH3DSAMPLE hS, float fMax_dist, float fMin_dist )
 {
-	if ( !hS ) return;
-	C3DSample *sample = (C3DSample*)hS;
-	sample->m_fMaxDist = fMax_dist;
-	if( sample->m_sample.source != 0 )
-	{
-		alSourcef(sample->m_sample.source, AL_MAX_DISTANCE, fMax_dist);
-		sample->m_sample.CheckAL( "alSourcef" );
-	}
-
 }
 
 void COpenALSoundSys::Set3DSamplePreference( LH3DSAMPLE hSample, char* sName, void* pVal )
@@ -2084,11 +2076,7 @@ void COpenALSoundSys::Set3DSampleLoopBlock( LH3DSAMPLE hS, sint32 siLoop_start_o
 	if( hS == NULL )
 		return;
 
-	C3DSample* p3DSample = ( C3DSample* )hS;
-	CSample &pSample = p3DSample->m_sample;
-	pSample.m_nLoopStart = siLoop_start_offset;
-	pSample.m_nLoopEnd = siLoop_end_offset;
-	pSample.m_bLoopBlock = bEnable;
+	(( C3DSample* )hS )->m_sample.SetLoopBlock( siLoop_start_offset, siLoop_end_offset, bEnable );
 }
 
 void COpenALSoundSys::Set3DSampleLoop( LH3DSAMPLE hS, bool bLoop )
@@ -2209,16 +2197,10 @@ void COpenALSoundSys::EndSample( LHSAMPLE hS )
 
 void COpenALSoundSys::SetSampleGain( LHSAMPLE hS, float fGain )
 {
-	CSample* pSample = ( CSample* )hS;
-	if( pSample == NULL )
+	if( hS == NULL )
 		return;
 
-	pSample->m_fVolume *= fGain;
-	if( pSample->source > 0 )
-	{
-		alSourcef( pSample->source, AL_GAIN, pSample->m_fVolume );
-		pSample->CheckAL( "alSourcef" );
-	}
+	(( CSample* )hS )->SetGain( fGain );
 }
 
 void COpenALSoundSys::SetSampleVolume( LHSAMPLE hS, S32 siVolume )
@@ -2226,20 +2208,15 @@ void COpenALSoundSys::SetSampleVolume( LHSAMPLE hS, S32 siVolume )
 	if( hS == NULL )
 		return;
 
-	CSample* pSample = ( CSample* )hS;
-	// pSample->Restore( );
-
-	pSample->m_fVolume = GetOpenALVolume(siVolume);
-
-	if (pSample->source > 0)
-	{
-		alSourcef(pSample->source, AL_GAIN, pSample->m_fVolume);
-		pSample->CheckAL( "alSourcef" );
-	}
+	(( CSample* )hS )->SetVolume( GetOpenALVolume( siVolume ));
 }
 
 void COpenALSoundSys::SetSamplePan( LHSAMPLE hS, S32 siPan )
 {
+	if( hS == NULL )
+		return;
+
+	(( CSample* )hS )->SetPan( siPan );
 }
 
 S32	COpenALSoundSys::GetSampleVolume( LHSAMPLE hS )
@@ -2291,10 +2268,7 @@ void COpenALSoundSys::SetSampleLoopBlock( LHSAMPLE hS, S32 siLoop_start_offset, 
 	if( hS == NULL )
 		return;
 
-	CSample* pSample = ( CSample* )hS;
-	pSample->m_nLoopStart = siLoop_start_offset;
-	pSample->m_nLoopEnd = siLoop_end_offset;
-	pSample->m_bLoopBlock = bEnable;
+	(( CSample* )hS )->SetLoopBlock( siLoop_start_offset, siLoop_end_offset, bEnable );
 }
 
 void COpenALSoundSys::SetSampleLoop( LHSAMPLE hS, bool bLoop )
@@ -2319,32 +2293,7 @@ void COpenALSoundSys::SetSampleMsPosition( LHSAMPLE hS, S32 siMilliseconds )
 	if( siMilliseconds < 0 )
 		siMilliseconds = 0;
 
-	ALint sizeInBytes = 0;
-	ALint channels = 0;
-	ALint bits = 0;
-	ALint frequency = 0;
-	float durationInMilliseconds;
-	float offset_frac;
-	int byte_offset;
-	int lengthInSamples;
-
-	alGetBufferi(pSample->buffer, AL_SIZE, &sizeInBytes);
-	pSample->CheckAL( "alGetBufferi" );
-	alGetBufferi(pSample->buffer, AL_CHANNELS, &channels);
-	pSample->CheckAL( "alGetBufferi" );
-	alGetBufferi(pSample->buffer, AL_BITS, &bits);
-	pSample->CheckAL( "alGetBufferi" );
-	alGetBufferi(pSample->buffer, AL_FREQUENCY, &frequency);
-	pSample->CheckAL( "alGetBufferi" );
-
-	if( channels <= 0 || bits <= 0 || frequency <= 0 )
-		return;
-	lengthInSamples = sizeInBytes * 8 / (channels * bits);
-	durationInMilliseconds = ((float)lengthInSamples / (float)frequency) * 1000.0f;
-	offset_frac = (float)siMilliseconds / durationInMilliseconds;
-	byte_offset = offset_frac * sizeInBytes;
-
-	m_hResult = pSample->SetCurrentPosition( byte_offset );
+	m_hResult = pSample->SetMsPosition( siMilliseconds );
 
 	char* m_pcLastError = LastError( );
 }
@@ -2454,8 +2403,6 @@ LHSTREAM COpenALSoundSys::OpenStream( char* sFilename, uint32 nOffset, LHDIGDRIV
 	pStream->m_uiSoundDataLen = uncompressedSize;
 	pStream->m_pWaveFile = pWaveFile;
 	pStream->m_uiNextWriteOffset = 0;
-	pStream->m_uiLastPlayPos = 0;
-	pStream->m_uiTotalPlayed = 0;
 	pStream->m_waveFormat = pWaveFile->m_wfmt;
 
 	if ( !pStream->FillBuffer( this ) )
@@ -2468,8 +2415,21 @@ LHSTREAM COpenALSoundSys::OpenStream( char* sFilename, uint32 nOffset, LHDIGDRIV
 	return hStream;
 }
 
+void COpenALSoundSys::SetStreamLoop( LHSTREAM hStream, bool bLoop )
+{
+	if( hStream == NULL )
+		return;
+
+	(( CStream* )hStream )->SetLooping( this, bLoop );
+}
+
 void COpenALSoundSys::SetStreamPlaybackRate( LHSTREAM hStream, S32 siRate )
 {
+	CStream* pStream = ( CStream* )hStream;
+	if( pStream == NULL || siRate <= 0 || pStream->m_waveFormat.nSamplesPerSec == 0 )
+		return;
+
+	pStream->m_fPitch = ( float )siRate / ( float )pStream->m_waveFormat.nSamplesPerSec;
 }
 
 void COpenALSoundSys::SetStreamMsPosition( LHSTREAM hS, S32 siMilliseconds )
@@ -2481,32 +2441,7 @@ void COpenALSoundSys::SetStreamMsPosition( LHSTREAM hS, S32 siMilliseconds )
 		siMilliseconds = 0;
 
 	CStream* pStream = ( CStream* )hS;
-	ALint sizeInBytes = 0;
-	ALint channels = 0;
-	ALint bits = 0;
-	ALint frequency = 0;
-	float durationInMilliseconds;
-	float offset_frac;
-	int byte_offset;
-	int lengthInSamples;
-
-	alGetBufferi(pStream->buffer, AL_SIZE, &sizeInBytes);
-	pStream->CheckAL( "alGetBufferi" );
-	alGetBufferi(pStream->buffer, AL_CHANNELS, &channels);
-	pStream->CheckAL( "alGetBufferi" );
-	alGetBufferi(pStream->buffer, AL_BITS, &bits);
-	pStream->CheckAL( "alGetBufferi" );
-	alGetBufferi(pStream->buffer, AL_FREQUENCY, &frequency);
-	pStream->CheckAL( "alGetBufferi" );
-
-	if( channels <= 0 || bits <= 0 || frequency <= 0 )
-		return;
-	lengthInSamples = sizeInBytes * 8 / (channels * bits);
-	durationInMilliseconds = ((float)lengthInSamples / (float)frequency) * 1000.0f;
-	offset_frac = (float)siMilliseconds / durationInMilliseconds;
-	byte_offset = offset_frac * sizeInBytes;
-
-	m_hResult = pStream->SetCurrentPosition( byte_offset );
+	m_hResult = pStream->SetMsPosition( siMilliseconds );
 	char* m_pcLastError = LastError( );
 }
 
@@ -2564,6 +2499,7 @@ void COpenALSoundSys::SetStreamVolume( LHSTREAM hStream, S32 siVolume )
 
 void COpenALSoundSys::SetStreamPan( LHSTREAM hStream, S32 siPan )
 {
+	SetSamplePan( hStream, siPan );
 }
 
 S32	COpenALSoundSys::GetStreamVolume( LHSTREAM hStream )
@@ -2578,7 +2514,7 @@ S32	COpenALSoundSys::GetStreamPan( LHSTREAM hStream )
 
 uint32 COpenALSoundSys::GetStreamStatus( LHSTREAM hStream )
 {
-	return 0;
+	return GetSampleStatus( hStream );
 }
 
 sint32 COpenALSoundSys::GetStreamBufferParam( LHSTREAM hStream, uint32 uiParam )
@@ -2674,29 +2610,19 @@ sint32 COpenALSoundSys::InitSampleFromFile( LHSAMPLE hS, void* pFile_image, sint
 
 	if( pWaveFormatEx->wFormatTag == WAVE_FORMAT_MPEGLAYER3 )
 	{
-		PCM = mpeg3_decode ((char*)pSampleData, uiSampleDataSize, &uncompressedSize, pWaveFormatEx);
+		WAVEFORMATEX pcmFormat = {};
+		PCM = mpeg3_decode ((char*)pSampleData, uiSampleDataSize, &uncompressedSize, &pcmFormat);
 		if( PCM == NULL )
 			return LTFALSE;
 
-		if( !pSample->Init( m_hResult, NULL, uncompressedSize, false, pWaveFormatEx, pFilterData ) )
+		pcmFormat.wFormatTag = WAVE_FORMAT_PCM;
+		pcmFormat.nBlockAlign = pcmFormat.nChannels * pcmFormat.wBitsPerSample / 8;
+		if( !InitSampleFromAddress( hS, PCM, uncompressedSize, &pcmFormat, siPlaybackRate, pFilterData ) )
 		{
 			delete [] PCM;
 			return LTFALSE;
 		}
-
-		pSample->m_pSoundData = PCM;
 		pSample->m_bAllocatedSoundData = true;
-		pSample->m_uiSoundDataLen = uncompressedSize;
-
-		if( !pSample->Fill( ))
-		{
-			pSample->Term( );
-			return LTFALSE;
-		}
-
-		// set up new looping, if appropriate
-		if  ( !SetSampleNotify( pSample, true ) )
-			return LTFALSE;
 	}
 	else if( pWaveFormatEx->wFormatTag == WAVE_FORMAT_PCM )
 	{

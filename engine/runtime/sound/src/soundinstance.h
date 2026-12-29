@@ -85,6 +85,9 @@ public:
 	uint32			GetDuration( ) const
 	{ return m_dwDuration; }
 
+	bool			GetLoopBlock( S32& nStart, S32& nEnd )
+	;
+
 	LTRESULT		AcquireSample( )
 	;
 

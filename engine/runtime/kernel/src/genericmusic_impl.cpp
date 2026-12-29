@@ -2808,10 +2808,14 @@ bool CLTDirectMusicMgr::ReadSegmentTimes(const std::vector<uint8>& aFile, CSegme
 
 void CLTDirectMusicMgr::SetInstanceVolume(CSoundInstance* instance)
 {
+	if (!instance->GetSample())
+		return;
+
+	// The volume curve of the sounds is not for the music: full volume, and then the amplitude.
 	auto it = m_mapGains.find(instance);
-	instance->SetVolumeNoMultiplier(m_nVolume);
-	if (it != m_mapGains.end() && it->second != 1.0f && instance->GetSample())
-		GetSoundSys()->SetSampleGain(instance->GetSample(), it->second);
+	const float fGain = it != m_mapGains.end() ? it->second : 1.0f;
+	instance->SetVolumeNoMultiplier(127);
+	GetSoundSys()->SetSampleGain(instance->GetSample(), fGain * LTMAX(m_nVolume - 1, 0) / 126.0f);
 }
 
 void CLTDirectMusicMgr::Update(uint32 dt)

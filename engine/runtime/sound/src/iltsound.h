@@ -452,6 +452,7 @@ public:
 	virtual sint32		Set3DSampleInfo( LH3DSAMPLE hS, LTSOUNDINFO* pInfo ) = 0;
 	virtual void		Set3DSampleDistances( LH3DSAMPLE hS, float fMax_dist, float fMin_dist ) = 0;
 	virtual void		Set3DSamplePreference( LH3DSAMPLE hSample, char* sName, void* pVal ) = 0;
+	// The offsets of a loop block are samples of the file.
 	virtual void		Set3DSampleLoopBlock( LH3DSAMPLE hS, sint32 siLoop_start_offset, sint32 siLoop_end_offset, bool bEnable ) = 0;
 	virtual void		Set3DSampleLoop( LH3DSAMPLE hS, bool bLoop ) = 0;
 	virtual void		Set3DSampleObstruction( LH3DSAMPLE hS, float fObstruction ) = 0;
