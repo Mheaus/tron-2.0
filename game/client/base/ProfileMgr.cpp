@@ -1887,16 +1887,7 @@ void CProfileMgr::ClearBindings()
 				//if it is a bindable command, clear it
 				if (com < g_kNumCommands)
 				{
-					uint32 contType = GetControlType(devices[i], ptr->m_nObjectId );
-					if (contType == CONTROLTYPE_BUTTON || contType == CONTROLTYPE_KEY)							 
-					{
-						g_pLTClient->ClearBinding(ptr->strDeviceName, ptr->strRealName);
-					}
-					else if (devices[i] == DEVICETYPE_MOUSE && contType == CONTROLTYPE_ZAXIS)
-					{
-						g_pLTClient->ClearBinding(ptr->strDeviceName, ptr->strRealName);
-					}
-
+					g_pLTClient->ClearBinding(ptr->strDeviceName, ptr->strRealName);
 				}
 				pAction = pAction->pNext;
 			}
