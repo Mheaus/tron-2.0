@@ -64,6 +64,9 @@ class CSaveLoadMgr
 		bool	CanContinueGame();
 		bool	SlotSaveExists( uint32 nSlot );
 
+		// Walks through the save file. False if it is cut or damaged.
+		static bool	IsSaveFileWhole( char const* pszSaveFile );
+
 		// Reads the save information in the save ini.
 		bool	ReadSaveINI( const char *pKey, char* pszSaveTitle, uint32 nSaveTitleSize, 
 							   char* pszWorldName, uint32 nWorldNameSize,

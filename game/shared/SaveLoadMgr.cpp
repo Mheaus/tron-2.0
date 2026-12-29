@@ -18,6 +18,7 @@
 #include "MsgIDs.h"
 #include "WinUtil.h"
 #include <time.h>
+#include <fstream>
 #include "SaveLoadMgr.h"
 #include "VersionMgr.h"
 
@@ -492,6 +493,90 @@ bool CSaveLoadMgr::SlotSaveExists( uint32 nSlot )
 {
 	return SaveExists( GetSlotSaveKey( nSlot ), GetSlotSaveFile( nSlot ));
 }
+
+// ----------------------------------------------------------------------- //
+//
+//  ROUTINE:	CSaveLoadMgr::IsSaveFileWhole
+//
+//  PURPOSE:	Test if the save file is complete, before a load ends the running game.
+//				sm_SaveObjects of the engine writes the file.
+//
+// ----------------------------------------------------------------------- //
+
+bool CSaveLoadMgr::IsSaveFileWhole( char const* pszSaveFile )
+{
+	std::ifstream file( pszSaveFile, std::ios::binary | std::ios::ate );
+	if( !file )
+		return false;
+	const uint64 nLength = (uint64)file.tellg( );
+	file.seekg( 0 );
+
+	auto Read = [&file]( auto& value ) { return (bool)file.read( (char*)&value, sizeof( value )); };
+	auto Skip = [&file, nLength]( uint64 nBytes )
+	{
+		uint64 nPos = (uint64)file.tellg( ) + nBytes;
+		return nPos <= nLength && (bool)file.seekg( nPos );
+	};
+	auto Refuse = [pszSaveFile]( char const* pszWhere )
+	{
+		g_pLTBase->CPrint( "Save: %s is cut or damaged (%s). The game does not load it.", pszSaveFile, pszWhere );
+		return false;
+	};
+
+	uint32 nVersion;
+	int32 nObjects;
+	if( !Read( nVersion ) || !Read( nObjects ) || !Skip( 12 ))
+		return Refuse( "header" );
+	if(( nVersion != 2001 && nVersion != 2002 ) || nObjects < 0 )
+		return Refuse( "header" );
+
+	uint8 bMore;
+	while( Read( bMore ) && bMore )
+	{
+		for( int i = 0; i < 2; ++i )
+		{
+			uint16 nChars;
+			if( !Read( nChars ) || !Skip( nChars ))
+				return Refuse( "variables" );
+		}
+	}
+
+	uint64 nPos = file ? (uint64)file.tellg( ) : 0;
+	for( int32 i = 0; i <= nObjects; ++i )
+	{
+		uint32 nNext;
+		if( !Read( nNext ))
+			return Refuse( "objects" );
+		if( nNext == (uint32)-1 && i == nObjects )
+			break;
+		if( i == nObjects || nNext <= nPos || nNext > nLength )
+			return Refuse( "objects" );
+		nPos = nNext;
+		file.seekg( nPos );
+	}
+
+	// The end mark has the size of "unsigned long": 8 bytes in a save of a 64-bit build, 4 in others.
+	const uint64 nTail = (uint64)file.tellg( );
+	uint32 nMark;
+	if( !Read( nMark ) || nMark != (uint32)-1 )
+	{
+		file.clear( );
+		file.seekg( nTail );
+	}
+
+	const uint64 kAttachmentBytes = 12 + 16 + 2 + 4;
+	const uint64 kLinkBytes = 1 + 2;
+	for( int32 i = 0; i < nObjects; ++i )
+	{
+		uint16 nCount;
+		if( !Read( nCount ) || !Skip( nCount * kAttachmentBytes ))
+			return Refuse( "attachments" );
+		if( !Read( nCount ) || !Skip( nCount * kLinkBytes ))
+			return Refuse( "links" );
+	}
+	return true;
+}
+
 
 // ----------------------------------------------------------------------- //
 //

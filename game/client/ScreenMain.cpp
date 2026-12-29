@@ -268,7 +268,11 @@ uint32 CScreenMain::OnCommand(uint32 dwCommand, uintptr_t dwParam1, uint32 dwPar
 
 			// Start the game from the continue save.
 			if( !g_pMissionMgr->StartGameFromContinue( ))
+			{
+				MBCreate mb;
+				g_pInterfaceMgr->ShowMessageBox(IDS_LOADGAMEFAILED,&mb);
 				return 0;
+			}
 
 				return 1;
 			break;
