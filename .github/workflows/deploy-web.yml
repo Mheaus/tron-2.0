@@ -1,0 +1,39 @@
+name: Deploy the browser version
+
+# A published release goes to the web server. WEB_DEPLOY_HOOK can start a deployment of that one site and nothing else.
+# The server builds docker/web-host, which takes the engine of the latest release.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-web
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    if: ${{ !github.event.release.prerelease }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      WEB_DEPLOY_HOOK: ${{ secrets.WEB_DEPLOY_HOOK }}
+      WEB_SITE: ${{ secrets.WEB_SITE }}
+    steps:
+      - name: Deploy the latest release and wait until the site has it
+        run: |
+          version=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+          echo "Latest release: $version"
+          curl -fsS -m 30 -o /dev/null -X POST "$WEB_DEPLOY_HOOK" -H 'content-type: application/json' -H 'x-github-event: push' \
+            -d "{\"ref\":\"refs/heads/main\",\"head_commit\":{\"id\":\"$GITHUB_SHA\",\"message\":\"Release $version\"},\"commits\":[]}"
+          for _ in $(seq 40); do
+            sleep 15
+            now=$(curl -fsS -m 10 "$WEB_SITE/version.txt" || true)
+            if [ "$now" = "$version" ]; then echo "The site has $version."; exit 0; fi
+          done
+          echo "The site still has '$now'." >&2
+          exit 1
