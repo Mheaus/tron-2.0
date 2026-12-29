@@ -533,11 +533,14 @@ LTBOOL dsi_IsClientActive()
 
 void dsi_OnClientShutdown(const char *pMsg )
 {
-    if(pMsg == nullptr || pMsg[0] == '\0')
-        return;
     ClientGlob *pGlob = &g_ClientGlob;
-    strncpy(pGlob->m_ExitMessage, pMsg, sizeof(pGlob->m_ExitMessage));
+    strncpy(pGlob->m_ExitMessage, pMsg ? pMsg : "", sizeof(pGlob->m_ExitMessage));
     pGlob->m_ExitMessage[sizeof(pGlob->m_ExitMessage)-1] = '\0';
+
+    // Ends the main loop, as on Windows.
+    SDL_Event event = {};
+    event.type = SDL_QUIT;
+    SDL_PushEvent(&event);
 }
 
 char* dsi_GetDefaultWorld()
