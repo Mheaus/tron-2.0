@@ -360,6 +360,9 @@ public:
 
 protected:
 	void DeleteSources( );
+	void KeepTail( );
+	void DeleteTails( bool bAll );
+	void SetSourceGain( ALuint hSource, float fGain );
 	void ApplyGain( );
 	// A sound with one channel and no place plays on two sources, one for each ear (see SetPan).
 	bool IsPair( ) const { return !m_b3D && m_waveFormat.nChannels == 1; }
@@ -390,6 +393,9 @@ public:
 	float					m_fPitch;
 	S32						m_siPan;
 	bool					m_b3D;
+	// Sources of earlier starts that still sound (see SetSampleOverlap).
+	bool					m_bOverlap;
+	std::vector<ALuint>		m_aTails;
 	bool					m_bFilled;
 	// The user data that names the sound in the OpenAL error log.
 	const uintptr_t*		m_pNameData;
@@ -402,6 +408,7 @@ LTLink CSample::m_lstSampleLoopHead;
 CSample::CSample( ) : source( sources[ 0 ] )
 {
 	m_b3D = false;
+	m_bOverlap = false;
 	m_pNameData = m_userData;
 	memset( &m_userData, 0, sizeof( m_userData ));
 	memset( &m_waveFormat, 0, sizeof( m_waveFormat ));
@@ -447,6 +454,7 @@ void CSample::CheckAL( const char* pszCall )
 void CSample::Term( )
 {
 	DeleteSources( );
+	DeleteTails( true );
 	if( buffer != 0 )
 	{
 		alDeleteBuffers(1, &buffer);
@@ -559,7 +567,7 @@ bool CSample::SetCurrentPosition( unsigned int dwStartOffset )
 	m_nLastPlayPos = dwStartOffset;
 
 	// Both ears of a pair must keep one position, so they start again together.
-	if( IsPlaying( ))
+	if( !m_bOverlap && IsPlaying( ))
 		return Play( );
 
 	return true;
@@ -606,6 +614,9 @@ bool CSample::Play( )
 
 	CheckAL( "an earlier OpenAL call (before Play)" );
 
+	if( m_bOverlap )
+		KeepTail( );
+
 	if( !CreateSources( ))
 		return false;
 
@@ -647,6 +658,44 @@ bool CSample::Play( )
 	return true;
 }
 
+void CSample::KeepTail( )
+{
+	DeleteTails( false );
+	if( !IsPlaying( ))
+		return;
+
+	m_aTails.insert( m_aTails.end( ), sources, sources + NumSources( ));
+	sources[ 0 ] = sources[ 1 ] = 0;
+}
+
+void CSample::DeleteTails( bool bAll )
+{
+	for( size_t i = m_aTails.size( ); i-- > 0; )
+	{
+		ALint status = AL_STOPPED;
+		if( !bAll )
+			alGetSourcei(m_aTails[ i ], AL_SOURCE_STATE, &status);
+		if( status == AL_PLAYING )
+			continue;
+		alDeleteSources(1, &m_aTails[ i ]);
+		CheckAL( "alDeleteSources" );
+		m_aTails.erase( m_aTails.begin( ) + i );
+	}
+}
+
+// OpenAL holds the gain at 1 without the extension; the music can be louder than its file.
+void CSample::SetSourceGain( ALuint hSource, float fGain )
+{
+	static const bool s_bMore = alIsExtensionPresent( "AL_SOFT_gain_clamp_ex" ) == AL_TRUE;
+	if( fGain > 1.0f && s_bMore )
+	{
+		alSourcef(hSource, AL_MAX_GAIN, fGain);
+		CheckAL( "alSourcef" );
+	}
+	alSourcef(hSource, AL_GAIN, fGain);
+	CheckAL( "alSourcef" );
+}
+
 // The pan of DirectSound: the near ear keeps its level, the far one loses hundredths of a dB.
 // The curve is that of the retail driver (SndDrv.dll 0x10007f79).
 static float FarEarGain( S32 siPan )
@@ -667,8 +716,7 @@ void CSample::ApplyGain( )
 	for( ALsizei i = 0; i < NumSources( ); ++i )
 	{
 		const bool bFar = i == 0 ? m_siPan > SAMPLE_PAN_CENTER : m_siPan < SAMPLE_PAN_CENTER;
-		alSourcef(sources[ i ], AL_GAIN, m_fVolume * ( IsPair( ) && bFar ? FarEarGain( m_siPan ) : 1.0f ));
-		CheckAL( "alSourcef" );
+		SetSourceGain( sources[ i ], m_fVolume * ( IsPair( ) && bFar ? FarEarGain( m_siPan ) : 1.0f ));
 	}
 }
 
@@ -676,6 +724,8 @@ void CSample::SetVolume( float fVolume )
 {
 	m_fVolume = fVolume;
 	ApplyGain( );
+	for( ALuint hSource : m_aTails )
+		SetSourceGain( hSource, m_fVolume );
 }
 
 void CSample::SetGain( float fGain )
@@ -691,6 +741,7 @@ void CSample::SetPan( S32 siPan )
 
 bool CSample::Stop( bool bReset )
 {
+	DeleteTails( true );
 	if( source == 0 )
 		return false;
 
@@ -1356,6 +1407,7 @@ public:
 	virtual void		EndSample( LHSAMPLE hS );
 	virtual void		SetSampleVolume( LHSAMPLE hS, S32 siVolume );
 	virtual void		SetSampleGain( LHSAMPLE hS, float fGain );
+	virtual void		SetSampleOverlap( LHSAMPLE hS, bool bOverlap );
 	virtual void		SetSamplePan( LHSAMPLE hS, S32 siPan );
 	virtual sint32		GetSampleVolume( LHSAMPLE hS );
 	virtual sint32		GetSamplePan( LHSAMPLE hS );
@@ -2209,6 +2261,12 @@ void COpenALSoundSys::SetSampleVolume( LHSAMPLE hS, S32 siVolume )
 		return;
 
 	(( CSample* )hS )->SetVolume( GetOpenALVolume( siVolume ));
+}
+
+void COpenALSoundSys::SetSampleOverlap( LHSAMPLE hS, bool bOverlap )
+{
+	if( hS != NULL )
+		(( CSample* )hS )->m_bOverlap = bOverlap;
 }
 
 void COpenALSoundSys::SetSamplePan( LHSAMPLE hS, S32 siPan )

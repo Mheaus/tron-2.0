@@ -471,6 +471,8 @@ public:
 	virtual void		SetSampleVolume( LHSAMPLE hS, sint32 siVolume ) = 0;
 	// A factor on the volume that SetSampleVolume set last. Only OpenAL has it.
 	virtual void		SetSampleGain( LHSAMPLE hS, float fGain ) {}
+	// A new start of the sample lets its last playing sound to the end.
+	virtual void		SetSampleOverlap( LHSAMPLE hS, bool bOverlap ) {}
 	virtual void		SetSamplePan( LHSAMPLE hS, sint32 siPan ) = 0;
 	virtual sint32		GetSampleVolume( LHSAMPLE hS ) = 0;
 	virtual sint32		GetSamplePan( LHSAMPLE hS ) = 0;
