@@ -76,13 +76,13 @@ libgbm, libgpg-error.
 1. Make the file executable and start it:
 
    ```sh
-   chmod +x tron2-v0.3.1-linux-x86_64.AppImage
-   ./tron2-v0.3.1-linux-x86_64.AppImage
+   chmod +x tron2-v0.3.2-linux-x86_64.AppImage
+   ./tron2-v0.3.2-linux-x86_64.AppImage
    ```
 
 2. At the first start, it asks for the folder of your game files: a folder dialog (with `zenity` or
    `kdialog`), else a question in the terminal. You can also give the folder:
-   `./tron2-v0.3.1-linux-x86_64.AppImage --game-dir ~/games/tron2`.
+   `./tron2-v0.3.2-linux-x86_64.AppImage --game-dir ~/games/tron2`.
 
 The AppImage keeps the folder, the saves and the settings in `~/.local/share/tron2`, as the archive does.
 
@@ -132,8 +132,8 @@ The game files stay on your computer.
 1. Unzip the archive and start the server:
 
    ```sh
-   unzip tron2-v0.3.1-web.zip
-   cd tron2-v0.3.1-web
+   unzip tron2-v0.3.2-web.zip
+   cd tron2-v0.3.2-web
    node serve.mjs
    ```
 
@@ -242,11 +242,12 @@ Open <http://127.0.0.1:8080/index.html> and pick the folder of your game files, 
 | Browser | the storage of the browser, for the address of the page |
 
 In the browser, **Export saves** writes the saves, the profiles and the settings to a zip file, also during a game.
-**Import saves**, on the start screen, puts an export back and replaces the present ones. **Protect the storage** asks the
+**Import saves**, on the start screen, puts an export back and replaces the present ones. It also takes a zip of the
+`Save` folder of the macOS or Linux version. **Protect the storage** asks the
 browser to keep the saves and the game files when the disk is short of space; the browser can refuse. In Chrome and Edge,
 **Save to a folder** also writes each change to the subfolder `Tron 2.0 browser saves` of a folder that you choose. If
-another browser wrote that folder, the page asks which saves you keep. A save of the macOS
-or Linux version does not load in the browser.
+another browser wrote that folder, the page asks which saves you keep. To use saves of
+the browser in the macOS or Linux version, unzip an export and copy its `Save` folder into the folder of the table above.
 
 The saves are in `Save/`, the player profile and the key bindings in `Profiles/`, the screen settings in
 `display.cfg`. `game-dir.txt` holds the folder of your game files. The other files of the folder are
