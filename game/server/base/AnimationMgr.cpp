@@ -1476,6 +1476,17 @@ const CAnimation& CAnimationMgr::FindAnimation(const CAnimationProps& Props,
 		}
 	}
 
+	// Not every animation has versions for the attack sides: take the one without a side.
+	if( cAnims == 0 )
+	{
+		const EnumAnimProp eDirection = props.Get(kAPG_Direction);
+		if( eDirection == kAP_Left || eDirection == kAP_Right || eDirection == kAP_Center )
+		{
+			props.Set(kAPG_Direction, kAP_None);
+			return FindAnimation( props, piCachedAnimation, piRandomSeed, bFailureIsError, hObject );
+		}
+	}
+
 	ANIM_PROP_MAP::iterator it;
 
 	if(cAnims > 0)

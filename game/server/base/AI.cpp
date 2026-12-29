@@ -3622,6 +3622,26 @@ void CAI::InitAttackSides()
 
 // ----------------------------------------------------------------------- //
 //
+//	ROUTINE:	CAI::GetAttackSideProp
+//
+//	PURPOSE:	Retail Tron (OBJECT.gamedll 0x10222692): the direction of the
+//				attack animations follows the attack side.
+//
+// ----------------------------------------------------------------------- //
+
+EnumAnimProp CAI::GetAttackSideProp() const
+{
+	switch( m_CurAttackSide.eSide )
+	{
+		case kAttackSide_Left:		return kAP_Left;
+		case kAttackSide_Right:		return kAP_Right;
+		case kAttackSide_Center:	return kAP_Center;
+		default:					return kAP_None;
+	}
+}
+
+// ----------------------------------------------------------------------- //
+//
 //	ROUTINE:	CAI::DisableAttackSidesOfDestroyedArms
 //
 //	PURPOSE:	Retail Tron: the FCon boss cannot use the side of a destroyed arm.

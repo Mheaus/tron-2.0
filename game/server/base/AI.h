@@ -585,6 +585,13 @@ class CAI : public CCharacter, public IAISensing
 			kAttackSide_Center,
 		};
 
+	public:
+
+		// The direction of the attack animations for the current attack side.
+		EnumAnimProp			GetAttackSideProp() const;
+
+	protected:
+
 		struct AttackSide
 		{
 			EnumAttackSide	eSide;
