@@ -47,6 +47,7 @@ class IONode : public PropType
 		void	Update();
 		void	UpdateCanActivate();
 		void	SetSkin(bool bOn);
+		void	SetSolid();
 		void	PlayAnim(const char* pszAnim, bool bLoop);
 		void	PlaySound(const char* pszSound);
 		void	Save(ILTMessage_Write *pMsg);
