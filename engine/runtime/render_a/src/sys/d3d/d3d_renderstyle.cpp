@@ -15,7 +15,9 @@
 ILTRenderStyles *g_pRenderStylesInterface;
 define_holder(ILTRenderStyles, g_pRenderStylesInterface);
 
-CD3DRenderStyle::CD3DRenderStyle()
+static uint32 s_nStylesCreated = 0;
+
+CD3DRenderStyle::CD3DRenderStyle() : m_nCreateOrder(++s_nStylesCreated)
 {
 	m_pD3DOptions												= NULL;
 	m_pD3DOptions = new RSD3DOptions;
