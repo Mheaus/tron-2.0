@@ -42,8 +42,8 @@
 
 // Uncomment one of these to use filtering, only one can be active
 //#define USE_DX8_SOFTWARE_FILTERS
-// We don't have the EAX library for x64 and USE_DX8_SOFTWARE_FILTERS seems to be broken too
-#ifdef _M_IX86
+// The OpenAL driver makes them with the extension EFX; the browser has no such extension.
+#if defined(_M_IX86) || (!defined(_WIN32) && !defined(__EMSCRIPTEN__))
 #ifndef USE_EAX20_HARDWARE_FILTERS
 #define USE_EAX20_HARDWARE_FILTERS
 #endif
@@ -472,6 +472,9 @@ public:
 	// A factor on the volume that SetSampleVolume set last. Only OpenAL has it.
 	virtual void		SetSampleGain( LHSAMPLE hS, float fGain ) {}
 	// A new start of the sample lets its last playing sound to the end.
+	// The room effect acts on this sample (also a stream).
+	virtual void		SetSampleRoom( LHSAMPLE hS, bool bRoom ) {}
+	virtual void		Set3DSampleRoom( LH3DSAMPLE hS, bool bRoom ) {}
 	virtual void		SetSampleOverlap( LHSAMPLE hS, bool bOverlap ) {}
 	virtual void		SetSamplePan( LHSAMPLE hS, sint32 siPan ) = 0;
 	virtual sint32		GetSampleVolume( LHSAMPLE hS ) = 0;

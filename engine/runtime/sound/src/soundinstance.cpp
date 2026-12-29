@@ -604,6 +604,7 @@ LTRESULT CSoundInstance::AcquireSample( )
 		GetSoundSys()->SetSampleReverb( m_hSample, 0.0f, 0.0f, 0.0f );
 	}
 
+	GetSoundSys()->SetSampleRoom( m_hSample, ( m_dwPlaySoundFlags & PLAYSOUND_REVERB ) != 0 );
 	SetPan( 64 );
 //	GetSoundSys()->SetSamplePan( m_hSample, 64 );
 
@@ -678,6 +679,7 @@ LTRESULT CSoundInstance::Acquire3DSample( )
 		GetSoundSys()->Set3DUserData( m_h3DSample, SAMPLE_BUFFER, ( uintptr_t )m_pSoundBuffer );
 	}
 
+	GetSoundSys()->Set3DSampleRoom( m_h3DSample, ( m_dwPlaySoundFlags & PLAYSOUND_REVERB ) != 0 );
 	GetSoundSys()->Set3DSampleDistances( m_h3DSample, m_fOuterRadius, m_fInnerRadius );
 
 	SetVolume( m_nVolume );
@@ -764,6 +766,7 @@ LTRESULT CSoundInstance::AcquireStream( )
 	nPlayBackRate = ( S32 )(( float )nPlayBackRate * m_fPitchShift + 0.5f );
 
 	GetSoundSys()->SetStreamPlaybackRate( m_hStream, nPlayBackRate );
+	GetSoundSys()->SetSampleRoom( m_hStream, ( m_dwPlaySoundFlags & PLAYSOUND_REVERB ) != 0 );
 	SetPan( 64 );
 	//GetSoundSys()->SetStreamPan( m_hStream, 64 );
 	SetVolume( m_nVolume );

@@ -10,6 +10,14 @@
 #include <alc.h>
 #endif
 #include <mpg123.h>
+#ifdef USE_EAX20_HARDWARE_FILTERS
+#if __has_include(<AL/efx.h>)
+#include <AL/efx.h>
+#else
+#include <efx.h>
+#endif
+#endif
+#include <algorithm>
 #include <cmath>
 #include <vector>
 
@@ -321,6 +329,140 @@ private:
 	ALuint m_hSrc;
 };
 
+#ifdef USE_EAX20_HARDWARE_FILTERS
+// The room effect of the level: the reverb of EAX 2.0, made with the OpenAL extension EFX.
+class CRoomEffect
+{
+public:
+	bool Init( ALCdevice* pDevice );
+	void Term( );
+	bool IsAvailable( ) const { return m_hSlot != 0; }
+	void Set( const LTFILTERREVERB* pReverb );
+	void Apply( ALuint hSource, bool bRoom );
+
+private:
+	template< class T > static void Load( T& pFunction, const char* pszName ) { pFunction = ( T )alGetProcAddress( pszName ); }
+
+	LPALGENEFFECTS					m_pGenEffects = nullptr;
+	LPALDELETEEFFECTS				m_pDeleteEffects = nullptr;
+	LPALEFFECTI						m_pEffecti = nullptr;
+	LPALEFFECTF						m_pEffectf = nullptr;
+	LPALGENFILTERS					m_pGenFilters = nullptr;
+	LPALDELETEFILTERS				m_pDeleteFilters = nullptr;
+	LPALFILTERI						m_pFilteri = nullptr;
+	LPALFILTERF						m_pFilterf = nullptr;
+	LPALGENAUXILIARYEFFECTSLOTS		m_pGenSlots = nullptr;
+	LPALDELETEAUXILIARYEFFECTSLOTS	m_pDeleteSlots = nullptr;
+	LPALAUXILIARYEFFECTSLOTI		m_pSloti = nullptr;
+
+	ALuint	m_hSlot = 0;
+	ALuint	m_hEffect = 0;
+	ALuint	m_hDirect = 0;
+	bool	m_bOn = false;
+};
+
+static CRoomEffect s_Room;
+
+bool CRoomEffect::Init( ALCdevice* pDevice )
+{
+	if( !alcIsExtensionPresent( pDevice, "ALC_EXT_EFX" ))
+	{
+		printf( "OpenAL: no extension EFX, so there are no room effects\n" );
+		return false;
+	}
+
+	Load( m_pGenEffects, "alGenEffects" );
+	Load( m_pDeleteEffects, "alDeleteEffects" );
+	Load( m_pEffecti, "alEffecti" );
+	Load( m_pEffectf, "alEffectf" );
+	Load( m_pGenFilters, "alGenFilters" );
+	Load( m_pDeleteFilters, "alDeleteFilters" );
+	Load( m_pFilteri, "alFilteri" );
+	Load( m_pFilterf, "alFilterf" );
+	Load( m_pGenSlots, "alGenAuxiliaryEffectSlots" );
+	Load( m_pDeleteSlots, "alDeleteAuxiliaryEffectSlots" );
+	Load( m_pSloti, "alAuxiliaryEffectSloti" );
+	if( !m_pGenEffects || !m_pDeleteEffects || !m_pEffecti || !m_pEffectf || !m_pGenFilters || !m_pDeleteFilters ||
+		!m_pFilteri || !m_pFilterf || !m_pGenSlots || !m_pDeleteSlots || !m_pSloti )
+		return false;
+
+	alGetError( );
+	m_pGenEffects( 1, &m_hEffect );
+	m_pEffecti( m_hEffect, AL_EFFECT_TYPE, AL_EFFECT_EAXREVERB );
+	m_pGenFilters( 1, &m_hDirect );
+	m_pFilteri( m_hDirect, AL_FILTER_TYPE, AL_FILTER_LOWPASS );
+	m_pGenSlots( 1, &m_hSlot );
+	const ALenum nError = alGetError( );
+	if( nError != AL_NO_ERROR )
+	{
+		printf( "OpenAL error 0x%x: there are no room effects\n", nError );
+		m_hSlot = 0;
+		return false;
+	}
+	return true;
+}
+
+void CRoomEffect::Term( )
+{
+	if( m_hSlot != 0 )
+	{
+		m_pDeleteSlots( 1, &m_hSlot );
+		m_pDeleteFilters( 1, &m_hDirect );
+		m_pDeleteEffects( 1, &m_hEffect );
+	}
+	*this = CRoomEffect( );
+}
+
+// NULL turns the effect off. The levels of EAX are hundredths of a dB. The data hold some values outside of its range.
+void CRoomEffect::Set( const LTFILTERREVERB* pReverb )
+{
+	if( m_hSlot == 0 )
+		return;
+
+	m_bOn = pReverb != NULL;
+	if( !m_bOn )
+	{
+		m_pSloti( m_hSlot, AL_EFFECTSLOT_EFFECT, AL_EFFECT_NULL );
+		CheckALListener( "alAuxiliaryEffectSloti" );
+		return;
+	}
+
+	const uint32 uiFlags = pReverb->uiFilterParamFlags;
+	auto Level = []( int nLevel ) { return powf( 10.0f, ( float )nLevel / 2000.0f ); };
+	auto Put = [ this, uiFlags ]( uint32 uiFlag, ALenum nParam, float fValue, float fMin, float fMax )
+	{
+		if( uiFlags & uiFlag )
+			m_pEffectf( m_hEffect, nParam, std::clamp( fValue, fMin, fMax ));
+	};
+	Put( SET_REVERB_ROOM, AL_EAXREVERB_GAIN, Level( pReverb->lRoom ), AL_EAXREVERB_MIN_GAIN, AL_EAXREVERB_MAX_GAIN );
+	Put( SET_REVERB_ROOMHF, AL_EAXREVERB_GAINHF, Level( pReverb->lRoomHF ), AL_EAXREVERB_MIN_GAINHF, AL_EAXREVERB_MAX_GAINHF );
+	Put( SET_REVERB_DECAYTIME, AL_EAXREVERB_DECAY_TIME, pReverb->fDecayTime, AL_EAXREVERB_MIN_DECAY_TIME, AL_EAXREVERB_MAX_DECAY_TIME );
+	Put( SET_REVERB_DECAYHFRATIO, AL_EAXREVERB_DECAY_HFRATIO, pReverb->fDecayHFRatio, AL_EAXREVERB_MIN_DECAY_HFRATIO, AL_EAXREVERB_MAX_DECAY_HFRATIO );
+	Put( SET_REVERB_REFLECTIONS, AL_EAXREVERB_REFLECTIONS_GAIN, Level( pReverb->lReflections ), AL_EAXREVERB_MIN_REFLECTIONS_GAIN, AL_EAXREVERB_MAX_REFLECTIONS_GAIN );
+	Put( SET_REVERB_REFLECTIONSDELAY, AL_EAXREVERB_REFLECTIONS_DELAY, pReverb->fReflectionsDelay, AL_EAXREVERB_MIN_REFLECTIONS_DELAY, AL_EAXREVERB_MAX_REFLECTIONS_DELAY );
+	Put( SET_REVERB_REVERB, AL_EAXREVERB_LATE_REVERB_GAIN, Level( pReverb->lReverb ), AL_EAXREVERB_MIN_LATE_REVERB_GAIN, AL_EAXREVERB_MAX_LATE_REVERB_GAIN );
+	Put( SET_REVERB_REVERBDELAY, AL_EAXREVERB_LATE_REVERB_DELAY, pReverb->fReverbDelay, AL_EAXREVERB_MIN_LATE_REVERB_DELAY, AL_EAXREVERB_MAX_LATE_REVERB_DELAY );
+	Put( SET_REVERB_DIFFUSION, AL_EAXREVERB_DIFFUSION, pReverb->fDiffusion, AL_EAXREVERB_MIN_DIFFUSION, AL_EAXREVERB_MAX_DIFFUSION );
+	Put( SET_REVERB_AIRABSORPTIONHF, AL_EAXREVERB_AIR_ABSORPTION_GAINHF, powf( 10.0f, pReverb->fAirAbsorptionHF / 2000.0f ), AL_EAXREVERB_MIN_AIR_ABSORPTION_GAINHF, AL_EAXREVERB_MAX_AIR_ABSORPTION_GAINHF );
+	// The size of the room is the density of the echoes: the relation of the EFX presets of the EAX rooms.
+	Put( SET_REVERB_SIZE, AL_EAXREVERB_DENSITY, powf( pReverb->fSize, 3.0f ) / 16.0f, AL_EAXREVERB_MIN_DENSITY, AL_EAXREVERB_MAX_DENSITY );
+	m_pFilterf( m_hDirect, AL_LOWPASS_GAIN, ( uiFlags & SET_REVERB_DIRECT ) ? std::min( Level( pReverb->lDirect ), 1.0f ) : 1.0f );
+	m_pSloti( m_hSlot, AL_EFFECTSLOT_EFFECT, m_hEffect );
+	CheckALListener( "the room effect" );
+}
+
+void CRoomEffect::Apply( ALuint hSource, bool bRoom )
+{
+	if( m_hSlot == 0 )
+		return;
+
+	const bool bOn = m_bOn && bRoom;
+	alSourcei( hSource, AL_DIRECT_FILTER, bOn ? m_hDirect : AL_FILTER_NULL );
+	alSource3i( hSource, AL_AUXILIARY_SEND_FILTER, bOn ? m_hSlot : AL_EFFECTSLOT_NULL, 0, AL_FILTER_NULL );
+	CheckALListener( "the room effect of a source" );
+}
+#endif
+
 //! CSample
 
 class CSample
@@ -365,6 +507,7 @@ protected:
 	void SetSourceGain( ALuint hSource, float fGain );
 	void ApplyGain( );
 	// A sound with one channel and no place plays on two sources, one for each ear (see SetPan).
+	void ApplyRoom( );
 	bool IsPair( ) const { return !m_b3D && m_waveFormat.nChannels == 1; }
 	ALsizei NumSources( ) const { return sources[1] != 0 ? 2 : 1; }
 
@@ -396,6 +539,10 @@ public:
 	// Sources of earlier starts that still sound (see SetSampleOverlap).
 	bool					m_bOverlap;
 	std::vector<ALuint>		m_aTails;
+	// The room effect acts on the sound.
+	bool					m_bRoom;
+	static std::vector<CSample*> m_aAll;
+	static void ApplyRoomToAll( );
 	bool					m_bFilled;
 	// The user data that names the sound in the OpenAL error log.
 	const uintptr_t*		m_pNameData;
@@ -404,11 +551,14 @@ public:
 };
 
 LTLink CSample::m_lstSampleLoopHead;
+std::vector<CSample*> CSample::m_aAll;
 
 CSample::CSample( ) : source( sources[ 0 ] )
 {
 	m_b3D = false;
 	m_bOverlap = false;
+	m_bRoom = false;
+	m_aAll.push_back( this );
 	m_pNameData = m_userData;
 	memset( &m_userData, 0, sizeof( m_userData ));
 	memset( &m_waveFormat, 0, sizeof( m_waveFormat ));
@@ -419,6 +569,7 @@ CSample::CSample( ) : source( sources[ 0 ] )
 CSample::~CSample( )
 {
 	Term( );
+	m_aAll.erase( std::find( m_aAll.begin( ), m_aAll.end( ), this ));
 }
 
 void CSample::Reset( )
@@ -653,9 +804,26 @@ bool CSample::Play( )
 		CheckAL( "alSourcef" );
 	}
 	ApplyGain( );
+	ApplyRoom( );
 	alSourcePlayv(nSources, sources);
 	CheckAL( "alSourcePlayv" );
 	return true;
+}
+
+void CSample::ApplyRoom( )
+{
+#ifdef USE_EAX20_HARDWARE_FILTERS
+	if( source == 0 )
+		return;
+	for( ALsizei i = 0; i < NumSources( ); ++i )
+		s_Room.Apply( sources[ i ], m_bRoom );
+#endif
+}
+
+void CSample::ApplyRoomToAll( )
+{
+	for( CSample* pSample : m_aAll )
+		pSample->ApplyRoom( );
 }
 
 void CSample::KeepTail( )
@@ -1338,8 +1506,10 @@ public:
 	virtual S32			DigitalHandleRelease( LHDIGDRIVER hDriver );
 	virtual S32			DigitalHandleReacquire( LHDIGDRIVER hDriver );
 #ifdef USE_EAX20_HARDWARE_FILTERS
-	virtual bool		SetEAX20Filter(bool bEnable, LTSOUNDFILTERDATA* pFilterData) { return true; }
-	virtual bool		SupportsEAX20Filter() { return true; }
+	virtual bool		SetEAX20Filter(bool bEnable, LTSOUNDFILTERDATA* pFilterData);
+	// The sound manager would play the sounds from around on 3d samples; here the effect acts on each kind of sample.
+	virtual bool		SupportsEAX20Filter() { return false; }
+	// SetEAX20Filter does it for all samples.
 	virtual bool		SetEAX20BufferSettings(LHSAMPLE hSample, LTSOUNDFILTERDATA* pFilterData) { return true; }
 #endif
 
@@ -1408,6 +1578,8 @@ public:
 	virtual void		SetSampleVolume( LHSAMPLE hS, S32 siVolume );
 	virtual void		SetSampleGain( LHSAMPLE hS, float fGain );
 	virtual void		SetSampleOverlap( LHSAMPLE hS, bool bOverlap );
+	virtual void		SetSampleRoom( LHSAMPLE hS, bool bRoom );
+	virtual void		Set3DSampleRoom( LH3DSAMPLE hS, bool bRoom );
 	virtual void		SetSamplePan( LHSAMPLE hS, S32 siPan );
 	virtual sint32		GetSampleVolume( LHSAMPLE hS );
 	virtual sint32		GetSamplePan( LHSAMPLE hS );
@@ -1514,7 +1686,12 @@ S32	COpenALSoundSys::Startup( void )
 			aldevice = NULL;
 		}
 		else
+		{
 			alcMakeContextCurrent(alcontext);
+#ifdef USE_EAX20_HARDWARE_FILTERS
+			s_Room.Init( aldevice );
+#endif
+		}
 	}
 
 	mpg_error = mpg123_init();
@@ -1529,6 +1706,9 @@ S32	COpenALSoundSys::Startup( void )
 
 void COpenALSoundSys::Shutdown( void )
 {
+#ifdef USE_EAX20_HARDWARE_FILTERS
+	s_Room.Term( );
+#endif
 	alcMakeContextCurrent(0);
 	if (alcontext)
 	{
@@ -2262,6 +2442,28 @@ void COpenALSoundSys::SetSampleVolume( LHSAMPLE hS, S32 siVolume )
 
 	(( CSample* )hS )->SetVolume( GetOpenALVolume( siVolume ));
 }
+
+void COpenALSoundSys::SetSampleRoom( LHSAMPLE hS, bool bRoom )
+{
+	if( hS != NULL )
+		(( CSample* )hS )->m_bRoom = bRoom;
+}
+
+void COpenALSoundSys::Set3DSampleRoom( LH3DSAMPLE hS, bool bRoom )
+{
+	if( hS != NULL )
+		(( C3DSample* )hS )->m_sample.m_bRoom = bRoom;
+}
+
+#ifdef USE_EAX20_HARDWARE_FILTERS
+bool COpenALSoundSys::SetEAX20Filter( bool bEnable, LTSOUNDFILTERDATA* pFilterData )
+{
+	const bool bReverb = bEnable && pFilterData != NULL && pFilterData->uiFilterType == FilterReverb;
+	s_Room.Set( bReverb ? ( const LTFILTERREVERB* )pFilterData->pSoundFilter : NULL );
+	CSample::ApplyRoomToAll( );
+	return s_Room.IsAvailable( );
+}
+#endif
 
 void COpenALSoundSys::SetSampleOverlap( LHSAMPLE hS, bool bOverlap )
 {
