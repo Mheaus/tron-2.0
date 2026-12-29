@@ -46,6 +46,8 @@ protected:
 	void	StepColor(int nStep);
 	void	UpdateGameType();
 	void	UpdateChar();
+	void	UpdateCycle();
+	LTBOOL	Render(HSURFACE hDestSurf);
 
 	uint8				m_nGameType;
 	CLTGUICycleCtrl*	m_pGameType;
@@ -66,6 +68,11 @@ protected:
 	CLTGUIButton*		m_pColorRight;
 	int					m_nModel;
 	int					m_nColor;
+
+	// The light cycle of the player: 0 is the light cycle, 1 the super light cycle
+	int					m_nCycleType;
+	int					m_nCycleShade;
+	float				m_fTurn;
 
 	int					m_nOldDynamicLight;
 };

@@ -16,6 +16,8 @@
 #include "ModelButeMgr.h"
 #include "RetailStrings.h"
 #include "NetDefs.h"
+#include "LightCycleGame.h"
+#include "LightCycleButeMgr.h"
 
 #include "GameClientShell.h"
 extern CGameClientShell* g_pGameClientShell;
@@ -51,6 +53,10 @@ namespace
 		kStrHelpGameType		= 3931,
 		kStrGameTypeDisc		= 3987,
 		kStrGameTypeLightCycle	= 3988,
+		kStrLightCycle			= 9626,
+		kStrSuperLightCycle		= 9627,
+		kStrHelpCycleType		= 9673,
+		kStrHelpCycleColor		= 9675,
 	};
 
 	enum
@@ -121,6 +127,9 @@ CScreenPlayer::CScreenPlayer()
 	m_pModelRight = LTNULL;
 	m_pColorLeft = LTNULL;
 	m_pColorRight = LTNULL;
+	m_nCycleType = 0;
+	m_nCycleShade = 0;
+	m_fTurn = 0.0f;
 	m_nModel = 0;
 	m_nColor = 0;
 	m_nOldDynamicLight = 0;
@@ -310,6 +319,21 @@ void CScreenPlayer::OnFocus(LTBOOL bFocus)
 		if (m_nColor >= CModelButeMgr::kNumTronMPColors)
 			m_nColor = 0;
 
+		CLightCycleGame::Instance().LoadProfile();
+		const char* pszCycle = CLightCycleGame::Instance().GetPlayerCycle().c_str();
+		m_nCycleType = 0;
+		m_nCycleShade = 0;
+		for (int i = 0; i < CLightCycleButeMgr::Instance()->GetNumShades(); i++)
+		{
+			const LIGHTCYCLE_SHADE* pShade = CLightCycleButeMgr::Instance()->GetShade(i);
+			const bool bSuper = !stricmp(pShade->szSuper, pszCycle);
+			if (bSuper || !stricmp(pShade->szRegular, pszCycle))
+			{
+				m_nCycleShade = i;
+				m_nCycleType = bSuper ? 1 : 0;
+			}
+		}
+
 		m_nBandwidth = pProfile->m_nBandwidthClient;
 		if (m_nBandwidth > eBandwidth_Custom)
 			m_nBandwidth = eBandwidth_Custom;
@@ -329,6 +353,7 @@ void CScreenPlayer::OnFocus(LTBOOL bFocus)
 		pProfile->m_nBandwidthClientCustom = (uint16)atol(m_sBandwidth.c_str());
 		pProfile->Save();
 		pProfile->ApplyMultiplayer(g_bLAN);
+		CLightCycleGame::Instance().SaveProfile();
 
 		for (int i = 0; i < g_pModelButeMgr->GetNumTronMPModels(); i++)
 			g_pILTModelClient->UncacheModelDB(g_pModelButeMgr->GetModelFilename(g_pModelButeMgr->GetTronMPModel(i)->eModel));
@@ -443,8 +468,16 @@ void CScreenPlayer::UpdateBandwidth()
 
 void CScreenPlayer::StepModel(int nStep)
 {
+	if (m_nGameType == kGameTypeLightCycle)
+	{
+		m_nCycleType = !m_nCycleType;
+		UpdateCycle();
+		g_pInterfaceMgr->RequestInterfaceSound(IS_CHANGE);
+		return;
+	}
+
 	int nCount = g_pModelButeMgr->GetNumTronMPModels();
-	if (m_nGameType != kGameTypeDisc || !nCount)
+	if (!nCount)
 		return;
 	m_nModel = (m_nModel + nStep + nCount) % nCount;
 	UpdateChar();
@@ -453,9 +486,18 @@ void CScreenPlayer::StepModel(int nStep)
 
 void CScreenPlayer::StepColor(int nStep)
 {
-	const int nCount = CModelButeMgr::kNumTronMPColors;
-	if (m_nGameType != kGameTypeDisc)
+	if (m_nGameType == kGameTypeLightCycle)
+	{
+		const int nShades = CLightCycleButeMgr::Instance()->GetNumShades();
+		if (!nShades)
+			return;
+		m_nCycleShade = (m_nCycleShade + nStep + nShades) % nShades;
+		UpdateCycle();
+		g_pInterfaceMgr->RequestInterfaceSound(IS_CHANGE);
 		return;
+	}
+
+	const int nCount = CModelButeMgr::kNumTronMPColors;
 	m_nColor = (m_nColor + nStep + nCount) % nCount;
 	UpdateChar();
 	g_pInterfaceMgr->RequestInterfaceSound(IS_CHANGE);
@@ -463,35 +505,64 @@ void CScreenPlayer::StepColor(int nStep)
 
 void CScreenPlayer::UpdateGameType()
 {
-	bool bDisc = (m_nGameType == kGameTypeDisc);
-	if (!bDisc)
+	if (m_nGameType == kGameTypeDisc)
 	{
-		g_pLTClient->CPrint("ScreenPlayer: the light cycle model and color choice is not ported. The choice is disabled.");
-	}
-
-	m_pModel->Enable(bDisc);
-	m_pModelLeft->Enable(bDisc);
-	m_pModelRight->Enable(bDisc);
-	m_pColor->Enable(bDisc);
-	m_pColorLeft->Enable(bDisc);
-	m_pColorRight->Enable(bDisc);
-	if (!bDisc)
-	{
-		m_pModel->SetString(RetailText(kStrPlayerModel).c_str());
-		m_pColor->SetString(RetailText(kStrColor).c_str());
-	}
-
-	// The interface draws each object of its list. The flag FLAG_VISIBLE does not hide it.
-	if (m_CharSFX.GetObject())
-	{
-		if (bDisc)
-			g_pInterfaceMgr->AddInterfaceSFX(&m_CharSFX, IFX_NORMAL);
-		else
-			g_pInterfaceMgr->RemoveInterfaceSFX(&m_CharSFX);
-	}
-
-	if (bDisc)
+		m_pModel->SetHelpID(kStrHelpPlayerModel);
+		m_pColor->SetHelpID(kStrHelpColor);
 		UpdateChar();
+	}
+	else
+	{
+		UpdateCycle();
+	}
+}
+
+// Retail CSHELL.DLL 0x100742f0: the rows show the type and the color of the light cycle.
+void CScreenPlayer::UpdateCycle()
+{
+	const LIGHTCYCLE_SHADE* pShade = CLightCycleButeMgr::Instance()->GetShade(m_nCycleShade);
+	if (!pShade)
+		return;
+	const char* pszCycle = m_nCycleType ? pShade->szSuper : pShade->szRegular;
+	const LIGHTCYCLE_COLOR* pCycle = CLightCycleButeMgr::Instance()->GetColor(pszCycle);
+	HOBJECT hChar = m_CharSFX.GetObject();
+	if (!pCycle || !hChar)
+	{
+		g_pLTClient->CPrint("ScreenPlayer: the light cycle %s is not shown.", pszCycle);
+		return;
+	}
+	CLightCycleGame::Instance().SetPlayerCycle(pszCycle);
+
+	m_pModel->SetString(RetailText(m_nCycleType ? kStrSuperLightCycle : kStrLightCycle).c_str());
+	m_pModel->SetHelpID(kStrHelpCycleType);
+	m_pColor->SetString(RetailText(pShade->nNameId).c_str());
+	m_pColor->SetHelpID(kStrHelpCycleColor);
+
+	ObjectCreateStruct createStruct;
+	INIT_OBJECTCREATESTRUCT(createStruct);
+	SAFE_STRCPY(createStruct.m_Filename, pCycle->szModelFile);
+	for (uint32 i = 0; i < pCycle->nNumSkins && i < MAX_MODEL_TEXTURES; i++)
+		SAFE_STRCPY(createStruct.m_SkinNames[i], pCycle->szSkins[i]);
+	for (uint32 i = 0; i < pCycle->nNumRenderStyles && i < MAX_MODEL_RENDERSTYLES; i++)
+		SAFE_STRCPY(createStruct.m_RenderStyleNames[i], pCycle->szRenderStyles[i]);
+	g_pLTClient->SetModelAnimation(hChar, 0);
+	g_pCommonLT->SetObjectFilenames(hChar, &createStruct);
+
+	const float fScale = m_nCycleType ? 0.09f : 0.1f;
+	LTVector vScale(fScale, fScale, fScale);
+	g_pLTClient->SetObjectScale(hChar, &vScale);
+}
+
+// Retail CSHELL.DLL 0x10073650: the model turns 1 radian in a second.
+LTBOOL CScreenPlayer::Render(HSURFACE hDestSurf)
+{
+	if (HOBJECT hChar = m_CharSFX.GetObject())
+	{
+		m_fTurn += g_pLTClient->GetFrameTime();
+		LTRotation rRot(LTVector(0.0f, 1.0f, 0.0f), m_fTurn);
+		g_pLTClient->SetObjectRotation(hChar, &rRot);
+	}
+	return CBaseScreen::Render(hDestSurf);
 }
 
 void CScreenPlayer::UpdateChar()
@@ -533,4 +604,7 @@ void CScreenPlayer::UpdateChar()
 	if (hAnim == INVALID_MODEL_ANIM)
 		hAnim = 0;
 	g_pLTClient->SetModelAnimation(hChar, hAnim);
+
+	LTVector vScale(0.15f, 0.15f, 0.15f);
+	g_pLTClient->SetObjectScale(hChar, &vScale);
 }
