@@ -437,7 +437,8 @@ static void FormatMessage(int flags, char* source, int message_id, int language_
 	char *dst_ptr = dest;
 	for (int i = 0; i < src.size(); i++)
 	{
-		if (src.at(i) == '%' && src.at(i+1) != '%')
+		const char next = i + 1 < src.size() ? src.at(i+1) : '\0';
+		if (src.at(i) == '%' && next >= '1' && next <= '9' && next - '1' < (int)s_args.size())
 		{
 			auto a = src.substr(i+1, 1);       //no string exceeds 9 arguments, so assume 1 digit
 			int arg_num = atoi(a.data()) - 1;  //zero based vector index
@@ -448,11 +449,13 @@ static void FormatMessage(int flags, char* source, int message_id, int language_
 				dst_ptr += a.length();
 			}
 			i += 1 + digit.length();
-		} else if ( src.at(i) == '%' && src.at(i+1) == '%' && bytes_left > 0) {
+		} else if (src.at(i) == '%' && next == '%') {
 			*dst_ptr = '%';
 			--bytes_left;
 			++dst_ptr;
-			i += 2;
+			i += 1;
+		} else if (src.at(i) == '%') {
+			// As on Windows: a sign before another letter does not show.
 		} else {
 			*dst_ptr = src.at(i);
 			--bytes_left;
