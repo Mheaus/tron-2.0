@@ -244,6 +244,9 @@ bool CMissionMgr::StartGameFromQuickSave( )
 	// Check if there was a save available.
 	if( !g_pClientSaveLoadMgr->QuickSaveExists( ))
 		return false;
+	// Check the file while the running game is still there.
+	if( !CSaveLoadMgr::IsSaveFileWhole( g_pClientSaveLoadMgr->GetQuickSaveFile( )))
+		return false;
 
 	// Starting new game.
 	g_pInterfaceMgr->StartingNewGame( );
@@ -320,6 +323,8 @@ bool CMissionMgr::StartGameFromSaveSlot( int nSlot )
 	// Check if there was a save available.
 	if( !g_pClientSaveLoadMgr->SlotSaveExists( nSlot ))
 		return false;
+	if( !CSaveLoadMgr::IsSaveFileWhole( g_pClientSaveLoadMgr->GetSlotSaveFile( nSlot )))
+		return false;
 
 	// Starting new game.
 	g_pInterfaceMgr->StartingNewGame( );
@@ -389,6 +394,8 @@ bool CMissionMgr::StartGameFromReload( )
 	// Check if there was a save available.
 	if( !g_pClientSaveLoadMgr->ReloadSaveExists( ))
 		return false;
+	if( !CSaveLoadMgr::IsSaveFileWhole( g_pClientSaveLoadMgr->GetReloadLevelFile( )))
+		return false;
 
 	// Starting new game.
 	g_pInterfaceMgr->StartingNewGame( );
@@ -455,6 +462,10 @@ bool CMissionMgr::StartGameFromContinue( )
 {
 	// Check if there was a save available.
 	if( !g_pClientSaveLoadMgr->CanContinueGame( ))
+		return false;
+	char szSaveFile[MAX_PATH];
+	if( !g_pClientSaveLoadMgr->ReadContinueINI( NULL, 0, NULL, 0, szSaveFile, ARRAY_LEN( szSaveFile )) ||
+		!CSaveLoadMgr::IsSaveFileWhole( szSaveFile ))
 		return false;
 
 	// Starting new game.
@@ -1002,5 +1013,30 @@ bool CMissionMgr::SendStartGameMessage( )
 
 	g_pLTClient->SendToServer( cMsg.Read(), MESSAGE_GUARANTEED );
 	
+	return true;
+}
+
+
+// ----------------------------------------------------------------------- //
+//
+//	ROUTINE:	CMissionMgr::WorldExists
+//
+//	PURPOSE:	Does the game data have this level?
+//
+// ----------------------------------------------------------------------- //
+
+bool CMissionMgr::WorldExists( char const* pszWorldName )
+{
+	if( !pszWorldName || !pszWorldName[0] )
+		return false;
+
+	std::string sFile = pszWorldName;
+	if( sFile.size( ) < 4 || stricmp( sFile.c_str( ) + sFile.size( ) - 4, ".dat" ) != 0 )
+		sFile += ".dat";
+
+	ILTStream* pStream = NULL;
+	if( g_pLTClient->OpenFile( sFile.c_str( ), &pStream ) != LT_OK || !pStream )
+		return false;
+	pStream->Release( );
 	return true;
 }

@@ -71,6 +71,9 @@ class CMissionMgr
 		// Handle pre-start world.
 		bool			PreLoadWorld( char const* pszNewWorldName );
 
+		// Does the game data have this level? The name can be without ".dat".
+		static bool		WorldExists( char const* pszWorldName );
+
 		// Called when interfacemgr is finished doing exit level tasks.
 		bool			FinishExitLevel( );
 
