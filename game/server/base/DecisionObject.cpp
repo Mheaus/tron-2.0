@@ -212,7 +212,8 @@ bool DecisionObject::OnTrigger(HOBJECT hSender, const CParsedMsg &cMsg)
 		(cMsg.GetArg(0) == s_cTok_Off)
 		)
 	{
-		HandleAbort();
+		// The window of the player closes too (OBJECT.LTO 0x100b79f3).
+		HandleAbort(true);
 	}
 	else if( cMsg.GetArg(0) == s_cTok_Lock )
 	{
