@@ -1983,7 +1983,7 @@ void AINodePatrol::ReadProp(ObjectCreateStruct* pocs)
 
 	char *szAction;
 	READPROP_STRING("Action", szAction);
-	m_ePatrolAction = CAnimationMgrList::GetPropFromName(szAction);
+	m_ePatrolAction = szAction ? CAnimationMgrList::GetPropFromName(szAction) : kAP_None;
 
 	READPROP_HSTRING("Next", m_hstrNext);
 
