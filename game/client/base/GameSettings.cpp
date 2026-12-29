@@ -158,72 +158,13 @@ void CGameSettings::ImplementMouseSensitivity()
     LTRESULT result = m_pClientDE->GetDeviceName (DEVICETYPE_MOUSE, strDevice, 127);
 	if (result == LT_OK)
 	{
-		// get mouse x- and y- axis names
-
-		char strXAxis[32];
-		memset (strXAxis, 0, 32);
-		char strYAxis[32];
-		memset (strYAxis, 0, 32);
-
-        LTBOOL bFoundXAxis = LTFALSE;
-        LTBOOL bFoundYAxis = LTFALSE;
-
-		DeviceObject* pList = m_pClientDE->GetDeviceObjects (DEVICETYPE_MOUSE);
-		DeviceObject* ptr = pList;
-		while (ptr)
+		// The two axes have fixed names. The input of SDL has no list of device objects.
+		const float fScale = g_vtMouseScaleBase.GetFloat() + nMouseSensitivity * g_vtMouseScaleInc.GetFloat();
+		for (const char* pszAxis : { "##x-axis", "##y-axis" })
 		{
-			if (ptr->m_ObjectType == CONTROLTYPE_XAXIS)
-			{
-				SAFE_STRCPY(strXAxis, "##x-axis");
-                bFoundXAxis = LTTRUE;
-			}
-
-			if (ptr->m_ObjectType == CONTROLTYPE_YAXIS)
-			{
-				SAFE_STRCPY(strYAxis, "##y-axis");
-                bFoundYAxis = LTTRUE;
-			}
-
-			ptr = ptr->m_pNext;
-		}
-		if (pList) m_pClientDE->FreeDeviceObjects (pList);
-
-		if (bFoundXAxis && bFoundYAxis)
-		{
-			// run the console string
-
-			auto devLen = strlen(strDevice);
-			auto xLen = strlen(strXAxis);
-			auto yLen = strlen(strYAxis);
-			size_t maxLen = (xLen > yLen) ? xLen : yLen;
-
-			float fBaseScale = g_vtMouseScaleBase.GetFloat();
-			float fScaleIncrement = g_vtMouseScaleInc.GetFloat();
-			auto szSensitivity = std::to_string(fBaseScale + (nMouseSensitivity * fScaleIncrement));
-
-			auto strConsole = std::make_unique<char[]>(devLen+maxLen+szSensitivity.length() + 14);
-			char *root=nullptr, *ptr = strConsole.get();
-			strcpy(ptr, "scale \"");
-			ptr += 7;
-			strcpy(ptr, strDevice);
-			ptr += devLen;
-			strcpy(ptr, "\" \"");
-			ptr += 3;
-			root = ptr;
-			strcpy(ptr, strXAxis);
-			ptr += xLen;
-			strcpy(ptr, "\" ");
-			ptr += 2;
-			strcpy(ptr, szSensitivity.c_str());
-			m_pClientDE->RunConsoleString (strConsole.get());
-
-			ptr = root;
-			strcpy(ptr, strYAxis);
-			ptr += yLen;
-			strcpy(ptr, "\" ");
-			ptr += 2;
-			strcpy(ptr, szSensitivity.c_str());
-			m_pClientDE->RunConsoleString (strConsole.get());
+			char szConsole[256];
+			snprintf(szConsole, sizeof(szConsole), "scale \"%s\" \"%s\" %f", strDevice, pszAxis, fScale);
+			m_pClientDE->RunConsoleString(szConsole);
 		}
 	}
 }
