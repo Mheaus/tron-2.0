@@ -45,6 +45,7 @@
 #include "SharedFXStructs.h"
 #include "ServerTrackedNodeContext.h"
 #include "RelationButeMgr.h"
+#include "VersionMgr.h"
 
 LINKFROM_MODULE( AIHuman );
 
@@ -161,6 +162,7 @@ CAIHuman::CAIHuman() : CAI()
 	m_bUseDefaultAttachments = LTTRUE;
 
 	m_eHumanType = eHT_Invalid;
+	m_bGhost = false;
 
 	m_pMovementModifier = NULL;
 }
@@ -1541,6 +1543,47 @@ void CAIHuman::PreUpdate()
 }
 
 // ----------------------------------------------------------------------- //
+
+void CAIHuman::Update()
+{
+	CAI::Update();
+	UpdateGhost();
+}
+
+void CAIHuman::SetGhost( bool bGhost )
+{
+	m_bGhost = bGhost && m_pBrain && m_pBrain->GetAIDataExist( kAIData_CanGhost ) && m_pBrain->GetAIData( kAIData_CanGhost ) != 0.0f;
+}
+
+// Retail (OBJECT.LTO 0x10161e3b): the opacity moves by frame time / DisappearFadeTime, from 0.1 to 1.
+void CAIHuman::UpdateGhost()
+{
+	if( !m_pBrain || !m_pBrain->GetAIDataExist( kAIData_CanGhost ) || m_pBrain->GetAIData( kAIData_CanGhost ) == 0.0f )
+	{
+		return;
+	}
+
+	const float fFadeTime = m_pBrain->GetAIData( kAIData_DisappearFadeTime );
+	if( fFadeTime <= 0.0f )
+	{
+		return;
+	}
+
+	float r, g, b, a;
+	g_pLTServer->GetObjectColor( m_hObject, &r, &g, &b, &a );
+	const float fStep = g_pLTServer->GetFrameTime() / fFadeTime;
+	const float fAlpha = LTCLAMP( m_bGhost ? a - fStep : a + fStep, 0.1f, 1.0f );
+	if( fAlpha != a )
+	{
+		g_pLTServer->SetObjectColor( m_hObject, r, g, b, fAlpha );
+		if( m_pAttachments )
+		{
+			m_pAttachments->SetAttachmentsColor( r, g, b, fAlpha );
+		}
+	}
+}
+
+// ----------------------------------------------------------------------- //
 //
 //	ROUTINE:	CAIHuman::UpdateNodes
 //
@@ -1818,6 +1861,7 @@ void CAIHuman::Save(ILTMessage_Write *pMsg, uint32 dwSaveFlags)
 	SAVE_VECTOR(m_vLastDoorPos[1]);
 
 	SAVE_BOOL(m_bUseDefaultAttachments);
+	SAVE_bool(m_bGhost);
 }
 
 // ----------------------------------------------------------------------- //
@@ -1884,6 +1928,15 @@ void CAIHuman::Load(ILTMessage_Read *pMsg, uint32 dwLoadFlags)
 	LOAD_VECTOR(m_vLastDoorPos[1]);
 
 	LOAD_BOOL(m_bUseDefaultAttachments);
+
+	if( g_pVersionMgr->GetCurrentSaveVersion( ) >= CVersionMgr::kSaveVersion__TronGhost )
+	{
+		LOAD_bool(m_bGhost);
+	}
+	else
+	{
+		m_bGhost = false;
+	}
 }
 
 // ----------------------------------------------------------------------- //

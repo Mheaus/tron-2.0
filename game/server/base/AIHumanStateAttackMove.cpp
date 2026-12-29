@@ -141,9 +141,11 @@ void CAIHumanStateAttackMove::Update()
 				GetAI()->FaceDir( GetAI()->GetTorsoForward() );
 				GetAI()->FaceTargetRotImmediately();
 				GetAnimationContext()->ClearLock();
+				GetAI()->SetGhost( true );
 			}
 			else if( !GetAnimationContext()->IsLocked() )
 			{
+				GetAI()->SetGhost( false );
 				m_eStateStatus = kSStat_StateComplete;
 			}
 
@@ -159,6 +161,8 @@ void CAIHumanStateAttackMove::Update()
 		case kAP_FlankRight:
 			if( m_pStrategyFollowPath->IsUnset() )
 			{
+				GetAI()->SetGhost( true );
+
 				if( m_eAttackMove == kAP_BackUp )
 				{
 					m_pStrategyFollowPath->SetMovement( kAP_BackUp );
@@ -177,6 +181,7 @@ void CAIHumanStateAttackMove::Update()
 
 			if( m_pStrategyFollowPath->IsDone() )
 			{
+				GetAI()->SetGhost( false );
 				m_eStateStatus = kSStat_StateComplete;
 			}
 			else if( m_pStrategyFollowPath->IsSet() )

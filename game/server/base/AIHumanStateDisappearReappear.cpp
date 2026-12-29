@@ -6,6 +6,7 @@
 #include "AITarget.h"
 #include "AIPathMgr.h"
 #include "AIUtils.h"
+#include "VersionMgr.h"
 
 DEFINE_AI_FACTORY_CLASS_SPECIFIC(State, CAIHumanStateDisappearReappear, kState_HumanDisappearReappear);
 
@@ -24,6 +25,8 @@ CAIHumanStateDisappearReappear::CAIHumanStateDisappearReappear()
 
 	m_fDisappearTime = 0.f;
 	m_fReappearDelay = 5.f;
+
+	m_bHiddenByOldSave = false;
 }
 
 CAIHumanStateDisappearReappear::~CAIHumanStateDisappearReappear()
@@ -50,6 +53,9 @@ void CAIHumanStateDisappearReappear::Load(ILTMessage_Read *pMsg)
 	LOAD_FLOAT( m_fReappearDistOverride );
 	LOAD_TIME(	m_fDisappearTime );
 	LOAD_FLOAT( m_fReappearDelay );
+
+	m_bHiddenByOldSave = ( m_eStateStatus == kSStat_Moving ) &&
+		( g_pVersionMgr->GetCurrentSaveVersion( ) < CVersionMgr::kSaveVersion__TronGhost );
 }
 
 // ----------------------------------------------------------------------- //
@@ -119,6 +125,13 @@ void CAIHumanStateDisappearReappear::HandleModelString(ArgList* pArgList)
 void CAIHumanStateDisappearReappear::Update()
 {
 	super::Update();
+
+	if( m_bHiddenByOldSave )
+	{
+		m_bHiddenByOldSave = false;
+		SendTriggerMsgToObject( GetAI(), GetAI()->m_hObject, LTFALSE, "HIDDEN 0" );
+		Disappear();
+	}
 
 	switch( m_eStateStatus )
 	{
@@ -228,19 +241,15 @@ void CAIHumanStateDisappearReappear::Update()
 
 void CAIHumanStateDisappearReappear::Disappear()
 {
-	SendTriggerMsgToObject(GetAI(), GetAI()->m_hObject, LTFALSE, "HIDDEN 1");
-
-	g_pLTServer->SetObjectColor( GetAI()->m_hObject, 1.f, 1.f, 1.f, 0.f );
+	// Retail (OBJECT.LTO 0x1021aa60): the character is a ghost now. It is not hidden and can be hit.
+	GetAI()->SetGhost( true );
 }
 
 // ----------------------------------------------------------------------- //
 
 void CAIHumanStateDisappearReappear::Reappear()
 {
-	SendTriggerMsgToObject(GetAI(), GetAI()->m_hObject, LTFALSE, "HIDDEN 0");
-
-	g_pLTServer->SetObjectColor( GetAI()->m_hObject, 1.f, 1.f, 1.f, 0.f );
-	m_fFadeTimer = 0.f;
+	GetAI()->SetGhost( false );
 }
 
 // ----------------------------------------------------------------------- //
@@ -305,6 +314,11 @@ void CAIHumanStateDisappearReappear::UpdateAnimation()
 
 		case kSStat_Moving:
 			m_pStrategyFollowPath->UpdateAnimation();
+			// Retail (OBJECT.LTO 0x1021ab8e): the hidden character hurries to its place.
+			if( GetAI()->GetBrain()->GetAIDataExist( kAIData_DisappearedMovingAnimRate ) )
+			{
+				GetAnimationContext()->SetAnimRate( GetAI()->GetBrain()->GetAIData( kAIData_DisappearedMovingAnimRate ) );
+			}
 			break;
 
 		case kSStat_Reappearing:
