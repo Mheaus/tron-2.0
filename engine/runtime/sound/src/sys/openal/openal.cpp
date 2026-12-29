@@ -795,7 +795,7 @@ void C3DSample::ApplySourceState( )
 
 	alSource3f(m_sample.source, AL_POSITION, -m_position.x, m_position.y, m_position.z);
 	m_sample.CheckAL( "alSource3f" );
-	alSource3f(m_sample.source, AL_VELOCITY, m_velocity.x, m_velocity.y, m_velocity.z);
+	alSource3f(m_sample.source, AL_VELOCITY, -m_velocity.x, m_velocity.y, m_velocity.z);
 	m_sample.CheckAL( "alSource3f" );
 	alSourcef(m_sample.source, AL_REFERENCE_DISTANCE, C3D_REFERENCE_DISTANCE);
 	m_sample.CheckAL( "alSourcef" );
@@ -872,7 +872,7 @@ void C3DSample::SetVelocity( LTVector& vel )
 	if(m_sample.source == 0)
 		return;
 
-	alSource3f(m_sample.source, AL_VELOCITY, vel.x, vel.y, vel.z);
+	alSource3f(m_sample.source, AL_VELOCITY, -vel.x, vel.y, vel.z);
 	m_sample.CheckAL( "alSource3f" );
 	PRINTSTUB;
 }
@@ -1624,7 +1624,7 @@ void COpenALSoundSys::Set3DPosition( LH3DPOBJECT hObj, float fX, float fY, float
 {
 	if (hObj == alcontext)
 	{
-		alListener3f(AL_POSITION, fX, fY, fZ);
+		alListener3f(AL_POSITION, -fX, fY, fZ);
 		CheckALListener( "alListener3f" );
 	}
 	else
@@ -1648,11 +1648,12 @@ void COpenALSoundSys::Set3DVelocityVector( LH3DPOBJECT hObj, float fDX_per_ms, f
 
 void COpenALSoundSys::Set3DOrientation( LH3DPOBJECT hObj, float fX_face, float fY_face, float fZ_face, float fX_up, float fY_up, float fZ_up )
 {
+	// OpenAL has right-handed axes. The sources negate x, so the ears must do the same.
 	ALfloat ori[6];
-	ori[0] = fX_face;
+	ori[0] = -fX_face;
 	ori[1] = fY_face;
 	ori[2] = fZ_face;
-	ori[3] = fX_up;
+	ori[3] = -fX_up;
 	ori[4] = fY_up;
 	ori[5] = fZ_up;
 	alListenerfv(AL_ORIENTATION, ori);
