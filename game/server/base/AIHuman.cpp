@@ -269,12 +269,13 @@ LTBOOL CAIHuman::ReadProp(ObjectCreateStruct *pData)
 		SetBrain( LTNULL );
 	}
 
+	// Without a goal set the character has no goals.
+	m_pGoalMgr->Init(this);
+
     if ( g_pLTServer->GetPropGeneric( "GoalSet", &genProp ) == LT_OK )
 	{
 		if ( genProp.m_String[0] )
 		{
-			// Initialize the GoalMgr.
-			m_pGoalMgr->Init(this);		
 			m_pGoalMgr->SetGoalSet( genProp.m_String, LTFALSE );
 		}
 	}
