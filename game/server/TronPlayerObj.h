@@ -148,7 +148,7 @@ class CTronPlayerObj : public CPlayerObj
 		bool CheckSubCondition(char const* pCondition);
 
 		// Inventory acquire functions
-		bool AcquireSubroutine(char const* pName, char const* pState, char const* pCondition);
+		bool AcquireSubroutine(char const* pName, char const* pState, char const* pCondition, bool bOnlyIfMissing = false);
 		bool AcquireAdditive(char const* pName);
 		bool AcquireProcedural(char const* pName);
 		bool AcquirePrimitive(char const* pName);

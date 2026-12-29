@@ -294,6 +294,9 @@ LTBOOL CTronInterfaceMgr::OnMessage(uint8 messageID, ILTMessage_Read *pMsg)
   			pMsg->ReadString(pName,64);
 			pMsg->ReadString(pState,64);
   			pMsg->ReadString(pCondition,64);
+			const bool bOnlyIfMissing = pMsg->Readbool();
+			if (bOnlyIfMissing && m_SubroutineMgr.FindOwnedSubroutine(pName))
+				return LTTRUE;
 
 			// Retail 1009e820: an installed Gold Virus_scan disinfects the subroutine during the download.
 			if (!stricmp(pCondition, "infected"))
