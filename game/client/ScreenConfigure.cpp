@@ -608,15 +608,20 @@ LTBOOL CScreenConfigure::KeyRemappable (DeviceInput* pInput)
 
     if (!g_pLTClient) return LTFALSE;
 
+	// The DirectInput numbers that retail refuses (CSHELL.DLL 0x10057bae).
 	uint16 nDIK = pInput->m_ControlCode;
-	if (nDIK == SDL_SCANCODE_ESCAPE)
+	if (nDIK == 0x01)
         return LTFALSE;
-	if (nDIK == SDL_SCANCODE_PAUSE)
+	if (nDIK == 0xC5)
         return LTFALSE;
-	if (nDIK >= SDL_SCANCODE_F1 && nDIK <= SDL_SCANCODE_F10)
+	// The two Windows keys
+	if (nDIK == 0xDB || nDIK == 0xDC)
         return LTFALSE;
-	if ((nDIK >= SDL_SCANCODE_F11 && nDIK <= SDL_SCANCODE_F12) ||
-		(nDIK >= SDL_SCANCODE_F13 && nDIK <= SDL_SCANCODE_F15))
+	// F1 to F10
+	if (nDIK >= 0x3B && nDIK <= 0x44)
+        return LTFALSE;
+	// F11 to F15
+	if (nDIK >= 0x57 && nDIK <= 0x66)
         return LTFALSE;
 
 
