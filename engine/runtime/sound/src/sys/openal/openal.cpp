@@ -1320,6 +1320,7 @@ public:
 	virtual void		ResumeSample( LHSAMPLE hS );
 	virtual void		EndSample( LHSAMPLE hS );
 	virtual void		SetSampleVolume( LHSAMPLE hS, S32 siVolume );
+	virtual void		SetSampleGain( LHSAMPLE hS, float fGain );
 	virtual void		SetSamplePan( LHSAMPLE hS, S32 siPan );
 	virtual sint32		GetSampleVolume( LHSAMPLE hS );
 	virtual sint32		GetSamplePan( LHSAMPLE hS );
@@ -2203,6 +2204,20 @@ void COpenALSoundSys::ResumeSample( LHSAMPLE hS )
 
 void COpenALSoundSys::EndSample( LHSAMPLE hS )
 {
+}
+
+void COpenALSoundSys::SetSampleGain( LHSAMPLE hS, float fGain )
+{
+	CSample* pSample = ( CSample* )hS;
+	if( pSample == NULL )
+		return;
+
+	pSample->m_fVolume *= fGain;
+	if( pSample->source > 0 )
+	{
+		alSourcef( pSample->source, AL_GAIN, pSample->m_fVolume );
+		pSample->CheckAL( "alSourcef" );
+	}
 }
 
 void COpenALSoundSys::SetSampleVolume( LHSAMPLE hS, S32 siVolume )

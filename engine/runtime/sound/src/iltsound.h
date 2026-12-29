@@ -468,6 +468,8 @@ public:
 	virtual void		ResumeSample( LHSAMPLE hS ) = 0;
 	virtual void		EndSample( LHSAMPLE hS ) = 0;
 	virtual void		SetSampleVolume( LHSAMPLE hS, sint32 siVolume ) = 0;
+	// A factor on the volume that SetSampleVolume set last. Only OpenAL has it.
+	virtual void		SetSampleGain( LHSAMPLE hS, float fGain ) {}
 	virtual void		SetSamplePan( LHSAMPLE hS, sint32 siPan ) = 0;
 	virtual sint32		GetSampleVolume( LHSAMPLE hS ) = 0;
 	virtual sint32		GetSamplePan( LHSAMPLE hS ) = 0;
