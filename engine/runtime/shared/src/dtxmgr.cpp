@@ -214,6 +214,9 @@ LTRESULT dtx_Create(ILTStream *pStream, TextureData **ppOut, uint32& nBaseWidth,
 	if (hdr.m_Version != CURRENT_DTX_VERSION) 
 		RETURN_ERROR(1, dtx_Create, LT_INVALIDVERSION);
 
+	// This flag is about memory, not about the file. From a file, it frees the levels two times.
+	hdr.m_IFlags &= ~DTX_MIPSALLOCED;
+
 	if (hdr.m_nMipmaps == 0 || hdr.m_nMipmaps > MAX_DTX_MIPMAPS) 
 		RETURN_ERROR(1, dtx_Create, LT_INVALIDDATA);
 
