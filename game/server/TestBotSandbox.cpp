@@ -1,6 +1,8 @@
 #include "StdAfx.h"
 #include "TestBotSandbox.h"
 #include "PlayerObj.h"
+#include "TronPlayerObj.h"
+#include "CharacterMgr.h"
 #include "CommandMgr.h"
 #include "GameServerShell.h"
 #include "ObjectTemplateMgr.h"
@@ -200,7 +202,16 @@ namespace
 				sOut = "no weapon named " + aRest[0];
 				return false;
 			}
-			return PlayerCommand("ACQUIREWEAPON " + aRest[0], sOut);
+			// Not ACQUIREWEAPON: it also gives the subroutine, and the scripts give their own version.
+			CTronPlayerObj* pPlayer = dynamic_cast<CTronPlayerObj*>(g_pCharacterMgr->FindPlayer());
+			if (!pPlayer)
+			{
+				sOut = "no player";
+				return false;
+			}
+			pPlayer->GiveBareWeapon(aRest[0].c_str());
+			sOut = "weapon " + aRest[0];
+			return true;
 		}
 		if (sKind == "sub")
 		{

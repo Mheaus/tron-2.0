@@ -1877,6 +1877,16 @@ void CTronPlayerObj::SendPrimitiveObtained(char const* pName)
 	g_pLTServer->SendToClient(cMsg.Read(), GetClient(), MESSAGE_GUARANTEED);
 }
 
+void CTronPlayerObj::GiveBareWeapon(char const* pWeaponName)
+{
+	WEAPON const* pWeapon = g_pWeaponMgr->GetWeapon(pWeaponName);
+	if (!pWeapon)
+		return;
+	if (pWeapon->szPrimitiveType && pWeapon->szPrimitiveType[0])
+		SendPrimitiveObtained(pWeapon->szPrimitiveType);
+	AcquireWeapon(pWeapon->szName);
+}
+
 // Retail 0x100668d0 (slot 128): a weapon comes with its primitive, and with the subroutine
 // that it needs if the player does not have it. The client cannot select a weapon without
 // its primitive (CClientWeapon::IsWeaponAvailable).

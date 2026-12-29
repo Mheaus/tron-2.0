@@ -75,6 +75,7 @@ protected:
 		std::string	sName;
 		std::string	sState;
 		std::string	sCondition;
+		bool		bOnlyIfMissing;		// the subroutine that comes with a weapon
 	};
 	void			OnSubroutineObtained(PendingSubroutine &sub);
 	void			OpenDuplicateDialog(const PlayerSubroutine* pOwned, const PendingSubroutine &sub);
