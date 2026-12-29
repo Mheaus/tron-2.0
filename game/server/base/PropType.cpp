@@ -171,7 +171,10 @@ bool PropType::ReadProp(ObjectCreateStruct *pData)
 	// Model
 	PROPTYPE* pPropType = g_pPropTypeMgr->GetPropType(( char* )m_sPropType.c_str( ));
 	if (!pPropType || pPropType->sFilename.empty( )) 
+	{
+		g_pLTServer->CPrint( "PropType: no record of the type \"%s\". The object is left out.", m_sPropType.c_str( ));
 		return false;
+	}
 
 	pPropType->SetupModel( pData );
 

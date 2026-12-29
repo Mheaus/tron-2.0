@@ -450,7 +450,7 @@ bool LaunchHostGame(const CHostConfig& config)
 
 	options.SetSessionName(config.m_sServerName.c_str());
 	options.m_sPassword = config.m_sPassword;
-	options.m_bUsePassword = !config.m_sPassword.empty();
+	options.m_bUsePassword = config.m_bLocked;	// Retail CSHELL.DLL 0x100ddf25
 	options.m_nPort = config.m_nPort;
 	options.m_bLANOnly = config.m_bLANOnly;
 	g_pGameClientShell->SetGameType(options.m_eGameType);

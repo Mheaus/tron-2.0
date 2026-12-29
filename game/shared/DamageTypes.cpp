@@ -60,9 +60,6 @@ CDTButeMgr::~CDTButeMgr()
 LTBOOL CDTButeMgr::Init(const char* szAttributeFile)
 {
     if (!szAttributeFile || !Parse(szAttributeFile)) return LTFALSE;
-	std::string sDamageSound = "";
-	char szKey[256] = "";
-
 	for (int i = 0; i < kNumDamageTypes; i++)
 	{
 		DTInfoArray[i].nDamageFlag = ( ( uint64 )1 << i );
@@ -74,17 +71,6 @@ LTBOOL CDTButeMgr::Init(const char* szAttributeFile)
 		DTInfoArray[i].bScoreTag = (LTBOOL)m_buteMgr.GetInt(pDTNames[i],"ScoreTag",0);
 		DTInfoArray[i].bGrief = (LTBOOL)m_buteMgr.GetInt(pDTNames[i],"Grief",0);
 		DTInfoArray[i].bHurtAnim = !!m_buteMgr.GetInt(pDTNames[i],"HurtAnim",0);
-
-		// Build the list of damage sounds.
-		for( int nDamageSound = 0; ; nDamageSound++ )
-		{
-			sprintf( szKey, "PlayerDamageSound%d", nDamageSound );
-			sDamageSound = m_buteMgr.GetString( pDTNames[i], szKey, "" );
-			if( !m_buteMgr.Success( ))
-				break;
-
-			DTInfoArray[i].saPlayerDamageSounds.Push( sDamageSound.c_str() );
-		}
 	}
 	return LTTRUE;
 }
@@ -121,14 +107,6 @@ DamageType DamageFlagToType(DamageFlags nDamageFlag)
 		}
 	}
 
-	for (int i=kNumDamageTypes; i < kNumTronDamageTypes; i++)
-	{
-		if (nDamageFlag == ( ( uint64 )1 << i ))
-		{
-			return (DamageType)i;
-		}
-	}
-
 	return DT_INVALID;
 }
 
@@ -148,11 +126,6 @@ DamageFlags DamageTypeToFlag(DamageType eType)
 		{
 			return DTInfoArray[i].nDamageFlag;
 		}
-	}
-
-	if (eType >= kNumDamageTypes && eType < kNumTronDamageTypes)
-	{
-		return ( ( uint64 )1 << eType );
 	}
 
 	return 0;

@@ -1385,8 +1385,8 @@ bool CClientFXMgr::CreateFXKey( CLIENTFX_INSTANCE* pInst, FX_KEY* pKey )
 		}
 	}
 
-	// Create the FX
-	CBaseFX *pNewFX = CreateFX(pKey->m_pFxRef->m_sName, &fxData, pKey->m_pProps, pInst->m_hParent);
+	// Create the FX. A key without properties was wrong in its file.
+	CBaseFX *pNewFX = pKey->m_pProps ? CreateFX(pKey->m_pFxRef->m_sName, &fxData, pKey->m_pProps, pInst->m_hParent) : NULL;
 
 	if( pNewFX )
 	{

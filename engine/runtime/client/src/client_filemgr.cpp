@@ -336,7 +336,7 @@ FileEntry *CClientFileMgr::GetFileList(const char *pDirName) {
 
 // ------------------------------------------------------------------------
 // FindFileIdentifier( filename, type-code )
-// Just find the file identifier that matches the filename.
+// Just find the file identifier that matches the filename. The case does not count, as on Windows.
 // ------------------------------------------------------------------------
 FileIdentifier* CClientFileMgr::FindFileIdentifier( const char *pFilename , uint8 typeCode )
 {
@@ -356,7 +356,7 @@ FileIdentifier* CClientFileMgr::FindFileIdentifier( const char *pFilename , uint
     for (i=0; i < 32000; i++) {
         if (*pFilenamePos == 0) break;
 
-        hash += (uint32)*pFilenamePos * i;
+        hash += (uint32)toupper((uint8)*pFilenamePos) * i;
         ++pFilenamePos;
         ++strLen;
     }
@@ -370,7 +370,7 @@ FileIdentifier* CClientFileMgr::FindFileIdentifier( const char *pFilename , uint
 
         if (pTest->m_NameLen == strLen) {
             // Yep, return it..
-            if (strcmp(pTest->m_Filename, upperFilename) == 0) {
+            if (stricmp(pTest->m_Filename, upperFilename) == 0) {
                 if ((pTest->m_TypeCode == typeCode) || (typeCode == TYPECODE_UNKNOWN) || (pTest->m_TypeCode == TYPECODE_UNKNOWN)) {
                     return pTest;
                 }
@@ -444,7 +444,7 @@ FileIdentifier* CClientFileMgr::GetFileIdentifier(FileRef *pDesc, uint8 typeCode
     for (i=0; i < 32000; i++) {
         if (*pFilenamePos == 0) break;
 
-        hash += (uint32)*pFilenamePos * i;
+        hash += (uint32)toupper((uint8)*pFilenamePos) * i;
         ++pFilenamePos;
         ++strLen;
     }
@@ -458,7 +458,7 @@ FileIdentifier* CClientFileMgr::GetFileIdentifier(FileRef *pDesc, uint8 typeCode
 
         if (pTest->m_NameLen == strLen) {
             // Yep, return it..
-            if (strcmp(pTest->m_Filename, upperFilename) == 0) {
+            if (stricmp(pTest->m_Filename, upperFilename) == 0) {
                 if ((pTest->m_TypeCode == typeCode) || (typeCode == TYPECODE_UNKNOWN) || (pTest->m_TypeCode == TYPECODE_UNKNOWN)) {
                     return pTest;
                 }

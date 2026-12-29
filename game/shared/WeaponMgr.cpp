@@ -779,18 +779,20 @@ LTBOOL CWeaponMgr::LoadOverrideButes( const char *szAttributeFile /*=WEAPON_DEFA
 
 	char szName[WMGR_MAX_NAME_LENGTH] = {0};
 
+	// The numbers in the file can have gaps (retail OBJECT.LTO 0x100fb4cf).
+
 
 	// Read in the properties for each mod...
 	
 	MOD *pMod = LTNULL;
-	int nNum = 0;
+	int nNum;
 
-	while( true )
+	for( nNum = 0; nNum < m_nNumMods; ++nNum )
 	{
 		sprintf( s_aTagName, "%s%d", WMGR_MOD_TAG, nNum );
 		m_buteMgr.GetString( s_aTagName, WMGR_MOD_NAME, "", szName, sizeof( szName ));
 		if( !m_buteMgr.Success( ))
-			break;
+			continue;
 
 		if( szName[0] )
 		{
@@ -798,22 +800,19 @@ LTBOOL CWeaponMgr::LoadOverrideButes( const char *szAttributeFile /*=WEAPON_DEFA
 			if( pMod )
 				pMod->Override( m_buteMgr, s_aTagName );
 		}
-
-		++nNum;
 	}
 
 
 	// Read in the properties for each gear...
 
 	GEAR *pGear = LTNULL;
-	nNum = 0;
 
-	while( true )
+	for( nNum = 0; nNum < m_nNumGear; ++nNum )
 	{
 		sprintf( s_aTagName, "%s%d", WMGR_GEAR_TAG, nNum );
 		m_buteMgr.GetString( s_aTagName, WMGR_GEAR_NAME, "", szName, sizeof( szName ));
 		if( !m_buteMgr.Success( ))
-			break;
+			continue;
 
 		if( szName[0] )
 		{
@@ -821,22 +820,19 @@ LTBOOL CWeaponMgr::LoadOverrideButes( const char *szAttributeFile /*=WEAPON_DEFA
 			if( pGear )
 				pGear->Override( m_buteMgr, s_aTagName );
 		}
-
-		++nNum;
 	}
 
 
 	// Read in the properties for each weaponanis...
 	
 	WEAPONANIS *pWeaponAnis = LTNULL;
-	nNum = 0;
 
-	while( true )
+	for( nNum = 0; nNum < m_nNumWeaponAnis; ++nNum )
 	{
 		sprintf( s_aTagName, "%s%d", WMGR_WEAPONANI_TAG, nNum );
 		m_buteMgr.GetString( s_aTagName, WMGR_WEAPONANI_NAME, "", szName, sizeof( szName ));
 		if( !m_buteMgr.Success( ))
-			break;
+			continue;
 
 		if( szName[0] )
 		{
@@ -844,22 +840,19 @@ LTBOOL CWeaponMgr::LoadOverrideButes( const char *szAttributeFile /*=WEAPON_DEFA
 			if( pWeaponAnis )
 				pWeaponAnis->Override( m_buteMgr, s_aTagName );
 		}
-
-		++nNum;
 	}
 
 
 	// Read in the properties for each ammo...
 
 	AMMO *pAmmo = LTNULL;
-	nNum = 0;
 	
-	while( true )
+	for( nNum = 0; nNum < m_nNumAmmos; ++nNum )
 	{
 		sprintf( s_aTagName, "%s%d", WMGR_AMMO_TAG, nNum );
 		m_buteMgr.GetString( s_aTagName, WMGR_AMMO_NAME, "", szName, sizeof( szName ));
 		if( !m_buteMgr.Success( ))
-			break;
+			continue;
 
 		if( szName[0] )
 		{
@@ -867,22 +860,19 @@ LTBOOL CWeaponMgr::LoadOverrideButes( const char *szAttributeFile /*=WEAPON_DEFA
 			if( pAmmo )
 				pAmmo->Override( m_buteMgr, s_aTagName );
 		}
-		
-		++nNum;
 	}
 
 	
 	// Read in the properties for each weapon...
 
 	WEAPON	*pWeapon = LTNULL;
-	nNum = 0;
 
-	while( true )
+	for( nNum = 0; nNum < m_nNumWeapons; ++nNum )
 	{
 		sprintf(s_aTagName, "%s%d", WMGR_WEAPON_TAG, nNum);
 		m_buteMgr.GetString( s_aTagName, WMGR_WEAPON_NAME, "", szName, sizeof( szName ));
 		if( !m_buteMgr.Success( ))
-			break;
+			continue;
 
 		if( szName[0] )
 		{
@@ -890,9 +880,6 @@ LTBOOL CWeaponMgr::LoadOverrideButes( const char *szAttributeFile /*=WEAPON_DEFA
 			if( pWeapon )
 				pWeapon->Override( m_buteMgr, s_aTagName );
 		}
-
-		++nNum;
-		sprintf(s_aTagName, "%s%d", WMGR_WEAPON_TAG, nNum);
 	}
 
 	// Free up the bute mgr's memory...
@@ -1568,6 +1555,10 @@ static void ReadDefenseClassData( CButeMgr &buteMgr, char *aWeaponTag, DEFENSECL
 		defense = DEFENSECLASSDATA();
 		return;
 	}
+
+	// The files for several players name the records of weapons.txt.
+	if( defense.bValid && !buteMgr.Exist( "DefenseClassData0" ))
+		return;
 
 	char szTag[64];
 	char szRecordName[WMGR_MAX_NAME_LENGTH];

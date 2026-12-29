@@ -827,6 +827,14 @@ LTRESULT Model::Load(ModelLoadRequest *pRequest, const char* pFilename)
 		goto Error ;
 	}
 
+	// Without joints the size of the memory block is wrong.
+	if (allocs.m_nNodes == 0)
+	{
+		setLoadErrorMsg("the sizes in the head of the model are 0.");
+		dRet = LT_ERROR;
+		goto Error;
+	}
+
 	//Setup Block Allocator
 	dwMemAllocSize = allocs.CalcAllocationSize();
 	

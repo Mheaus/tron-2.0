@@ -109,9 +109,15 @@ CPropTypeMgr::~CPropTypeMgr()
 LTBOOL CPropTypeMgr::Init(const char* szAttributeFile)
 {
     if (g_pPropTypeMgr || !szAttributeFile) return LTFALSE;
-    if (!Parse(szAttributeFile)) return LTFALSE;
 
+	// Set it also when the file has a mistake: the objects then find no record, and not a null manager.
 	g_pPropTypeMgr = this;
+
+    if (!Parse(szAttributeFile))
+	{
+		g_pLTBase->CPrint("PropTypeMgr: %s has a mistake. No prop type is loaded.", szAttributeFile);
+		return LTFALSE;
+	}
 
 
 	// Read in the properties for each prop type record...

@@ -320,6 +320,24 @@ D3DFORMAT CTextureManager::QueryDDFormat1(BPPIdent BPP, uint32 iFlags)
 bool CTextureManager::ConvertTexDataToDD(uint8* pSrcData, PFormat* SrcFormat, uint32 SrcWidth, uint32 SrcHeight, uint8* pDstData, PFormat* DstFormat, BPPIdent eDstType, uint32 nDstFlags, uint32 DstWidth, uint32 DstHeight)
 {
 #ifndef _WINDOWS
+	if (SrcFormat->GetType() == BPP_32 && DstFormat->GetType() == BPP_16)
+	{
+		// The renderer keeps this texture in 16 bits (DTX_PREFER16BIT).
+		const uint32* pSrc = (const uint32*)pSrcData;
+		uint16* pDst = (uint16*)pDstData;
+		for (uint32 i = 0; i < DstWidth * DstHeight; ++i)
+		{
+			uint32 nPixel = 0;
+			for (uint32 nPlane = 0; nPlane < NUM_COLORPLANES; ++nPlane)
+			{
+				const uint32 nMax = (1u << DstFormat->m_nBits[nPlane]) - 1;
+				const uint32 nValue = (pSrc[i] & SrcFormat->m_Masks[nPlane]) >> SrcFormat->m_FirstBits[nPlane];
+				nPixel |= ((nValue * nMax + 127) / 255) << DstFormat->m_FirstBits[nPlane];
+			}
+			pDst[i] = (uint16)nPixel;
+		}
+		return true;
+	}
 	memcpy(pDstData, pSrcData, DstWidth * DstHeight * DstFormat->GetBytesPerPixel());
 	return true;
 #else
@@ -400,9 +418,9 @@ HRESULT copyCubeTexture(const cube_tex& t )
 	pDstSurface->Release();
 	return hResult;
 #else
-	t.pD3DDstTexture->LockRect(t.i, t.iSrcLvl, &LockedRect, &SrcRect, 0);
+	t.pD3DDstTexture->LockRect(t.i, t.iDstLvl, &LockedRect, &SrcRect, 0);
 	memcpy(LockedRect.pBits, pSrcData, t.pSrcMip->m_dataSize);
-	return t.pD3DDstTexture->UnlockRect(t.i, t.iSrcLvl);
+	return t.pD3DDstTexture->UnlockRect(t.i, t.iDstLvl);
 #endif
 
 }
@@ -429,9 +447,9 @@ HRESULT copyNormalTexture(const norm_tex& t)
 	pDstSurface->Release();
 	return hResult;
 #else
-	t.pD3DDstTexture->LockRect(t.iSrcLvl, &LockedRect, &SrcRect, 0);
+	t.pD3DDstTexture->LockRect(t.iDstLvl, &LockedRect, &SrcRect, 0);
 	memcpy(LockedRect.pBits, pSrcData, t.pSrcMip->m_dataSize);
-	return t.pD3DDstTexture->UnlockRect(t.iSrcLvl);
+	return t.pD3DDstTexture->UnlockRect(t.iDstLvl);
 #endif
 }
 

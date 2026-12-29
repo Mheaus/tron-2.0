@@ -22,6 +22,8 @@
 
 #ifndef __ILTDIRECTMUSIC_H__
 #include "iltdirectmusic.h"
+#include <unordered_map>
+#include <vector>
 #endif
 
 // Different command types that can be in a command queue
@@ -514,6 +516,9 @@ public:
 		{
 		public:
 			CSegmentState() { m_sound_instances = LTNULL; m_pSegment = LTNULL; m_current_instance = 0; };
+
+			uint32 m_nClock = 0;		// ms since the start of the segment
+			bool m_bAtEnd = false;		// the next segment has started
 			~CSegmentState() { };
 
 			CSoundInstance** GetSoundInstanceArray() { return m_sound_instances; };
@@ -908,6 +913,20 @@ public:
 		bool TermReverb();
 
 		bool PlayInstance(CSoundInstance* instance, int reset_prev = 1);
+
+		// The time line of a segment file, in ms, in the order of its waves
+		struct CSegmentTimes
+		{
+			uint32 m_nLength = 0;
+			std::vector<uint32> m_aStarts;
+		};
+		static bool ReadSegmentTimes(const std::vector<uint8>& aFile, CSegmentTimes& times, std::vector<std::string>& aFiles, std::vector<float>& aGains);
+		void SetInstanceVolume(CSoundInstance* instance);
+		bool UpdateSegmentStates();
+
+		// Intensities and transitions share the sound instances of a segment, so the array is the key.
+		std::unordered_map<CSoundInstance**, CSegmentTimes> m_mapTimes;
+		std::unordered_map<CSoundInstance*, float> m_mapGains;
 
 		////////////////////////////////////////////
 		// internal static functions

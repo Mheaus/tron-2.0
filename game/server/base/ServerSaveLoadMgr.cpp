@@ -660,7 +660,14 @@ bool CServerSaveLoadMgr::LoadLevel( char const* pszFilename, bool bLoadWorldObje
 	flags |= LOADWORLD_NORELOADGEOMETRY;
     LTRESULT dResult = g_pLTServer->LoadWorld(( char* )pszFilename, flags);
 	if( dResult != LT_OK )
+	{
+		// The clients are on the loading screen. Without this message they wait for ever.
+		g_pLTServer->CPrint( "The level %s does not load.", pszFilename );
+		CAutoMessage cMsg;
+		cMsg.Writeuint8( MID_LOAD_FAILED );
+		g_pLTServer->SendToClient( cMsg.Read(), LTNULL, MESSAGE_GUARANTEED );
 		return false;
+	}
 
 	g_pGameServerShell->SetCurLevel( pszFilename );
 	return true;

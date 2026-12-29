@@ -52,6 +52,9 @@ public:
 	CD3DRenderStyle();
 	virtual ~CD3DRenderStyle();
 
+	// Grows with each style that the game creates.
+	const uint32					m_nCreateOrder;
+
 	// Lighting Material...
 	virtual bool					SetLightingMaterial(LightingMaterial& LightMaterial)
 	{

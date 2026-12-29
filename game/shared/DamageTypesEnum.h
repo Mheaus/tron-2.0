@@ -70,5 +70,35 @@ ADD_DT(GADGET_EAVESDROPBUG, EavesDropBug,GADGET EAVESDROP BUG )	// 30 DT_GADGET_
 
 ADD_DT(SLIPPERY, Slippery,NULL)							// 31 DT_SLIPPERY - (Banana, oil slick)
 ADD_DT(SWORD, Sword,NULL)								// 32 DT_SWORD - (Katana, Tulwar)
-ADD_DT(GADGET_TRACKER, Tracker,GADGET_TRACKER)			// 33 DT_GADGET_TRACKER							
-ADD_DT(DOOMSDAYBURN, DoomsDayBurn,NULL)					// 34 DT_DOOMSDAYBURN
+
+// The names of retail Tron in DAMAGETYPES.TXT (CSHELL.DLL 0x1022e0e4: 63 names). The ids 33 and 34 are of NOLF2.
+ADD_DT(GADGET_TRACKER, PRod,GADGET_TRACKER)				// 33
+ADD_DT(DOOMSDAYBURN, Corrode,DoomsDayBurn)				// 34
+ADD_DT(ENERGYCLAW, EnergyClaw,ENERGY CLAW)              // 35
+ADD_DT(KNUCKLESANDWICH, KnuckleSandwich,NULL)           // 36
+ADD_DT(DISC, Disc,NULL)                                 // 37
+ADD_DT(SEQUENCER, Sequencer,NULL)                       // 38
+ADD_DT(CLUSTER, Cluster,NULL)                           // 39
+ADD_DT(SUFFUSION, Suffusion,NULL)                       // 40
+ADD_DT(LOL, LOL,NULL)                                   // 41
+ADD_DT(BALL, Ball,NULL)                                 // 42
+ADD_DT(BALLLAUNCHER, BallLauncher,NULL)                 // 43
+ADD_DT(DRUNKENDIMS, DrunkenDims,NULL)                   // 44
+ADD_DT(BLASTER, Blaster,NULL)                           // 45
+ADD_DT(PRANKSTERBIT, PranksterBit,NULL)                 // 46
+ADD_DT(CLUSTERSHARDAMMO, ClusterShardAmmo,NULL)         // 47
+ADD_DT(ENEMYDISC, EnemyDisc,NULL)                       // 48
+ADD_DT(CORRUPTICDIMS, CorrupticDims,NULL)               // 49
+ADD_DT(CLUSTERAUTOBURST, ClusterAutoBurst,NULL)         // 50
+ADD_DT(RIOTSHIELDAMMO, RiotShieldAmmo,NULL)             // 51
+ADD_DT(OPTIMIZEREXPLOSION, OptimizerExplosion,NULL)     // 52
+ADD_DT(SWATBLOCKMELEEATTACK, SwatBlockMeleeAttack,NULL) // 53
+ADD_DT(FINDERWEAPON, FinderWeapon,NULL)                 // 54
+ADD_DT(PRANKSTERBITIMPLODE, PranksterBitImplode,NULL)   // 55
+ADD_DT(POWERBLOCK, PowerBlock,NULL)                     // 56
+ADD_DT(BALLRADIUS, BallRadius,NULL)                     // 57
+ADD_DT(BALLLAUNCHERRADIUS, BallLauncherRadius,NULL)     // 58
+ADD_DT(DRUNKENDIMSRADIUS, DrunkenDimsRadius,NULL)       // 59
+ADD_DT(PLAYERONLY, PlayerOnly,NULL)                     // 60
+ADD_DT(SUFFUSIONGIB, SuffusionGib,NULL)                 // 61
+ADD_DT(TANK, Tank,NULL)                                 // 62

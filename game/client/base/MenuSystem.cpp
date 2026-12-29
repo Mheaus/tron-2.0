@@ -21,7 +21,6 @@ namespace
 		MC_LOAD = MC_CUSTOM,
 		MC_SAVE,
 		MC_OPTIONS,
-		MC_HOST_OPTIONS,
 		MC_PLAYER,
 		MC_TEAM,
 		MC_MAIN,
@@ -56,7 +55,6 @@ CMenuSystem::CMenuSystem( )
 	m_pLoadCtrl = NULL;
 	m_pPlayerCtrl = NULL;
 	m_pTeamCtrl = NULL;
-	m_pHostCtrl = NULL;
 	m_pServerCtrl = NULL;
 }
 
@@ -74,9 +72,6 @@ LTBOOL CMenuSystem::Init()
 	m_pSaveCtrl = ( CLTGUITextCtrl* )m_List.GetControl( nSaveCtrlId );
 
 	AddControl(IDS_OPTIONS,MC_OPTIONS);
-
-	uint16 nHostCtrlId = AddControl(IDS_HOST_OPTIONS,MC_HOST_OPTIONS);
-	m_pHostCtrl = ( CLTGUITextCtrl* )m_List.GetControl( nHostCtrlId );
 
 	uint16 nPlayerCtrlId = AddControl(IDS_PLAYER,MC_PLAYER);
 	m_pPlayerCtrl = ( CLTGUITextCtrl* )m_List.GetControl( nPlayerCtrlId );
@@ -109,24 +104,6 @@ uint32 CMenuSystem::OnCommand(uint32 nCommand, uintptr_t nParam1, uint32 nParam2
 		break;
 	case MC_OPTIONS:
 		g_pInterfaceMgr->SwitchToScreen(SCREEN_ID_OPTIONS);
-		break;
-	case MC_HOST_OPTIONS:
-		switch (g_pGameClientShell->GetGameType())
-		{
-		case eGameTypeCooperative:
-			g_pInterfaceMgr->SwitchToScreen(SCREEN_ID_HOST_OPTIONS);
-			break;
-		case eGameTypeDeathmatch:
-			g_pInterfaceMgr->SwitchToScreen(SCREEN_ID_HOST_DM_OPTIONS);
-			break;
-		case eGameTypeTeamDeathmatch:
-			g_pInterfaceMgr->SwitchToScreen(SCREEN_ID_HOST_TDM_OPTIONS);
-			break;
-		case eGameTypeDoomsDay:
-			g_pInterfaceMgr->SwitchToScreen(SCREEN_ID_HOST_DD_OPTIONS);
-			break;
-		default: break;
-		};
 		break;
 	case MC_PLAYER:
 		g_pInterfaceMgr->SwitchToScreen(SCREEN_ID_PLAYER);
@@ -234,7 +211,6 @@ void CMenuSystem::OnFocus(LTBOOL bFocus)
 		{
 			m_pPlayerCtrl->Show( LTTRUE );
 			m_pTeamCtrl->Show( IsTeamGameType() );
-			m_pHostCtrl->Show( !g_pClientMultiplayerMgr->IsConnectedToRemoteServer( ) );
 			m_pServerCtrl->Show(g_pClientMultiplayerMgr->IsConnectedToRemoteServer( ));
 
 			if (g_pClientMultiplayerMgr->IsConnectedToRemoteServer( ))
@@ -251,7 +227,6 @@ void CMenuSystem::OnFocus(LTBOOL bFocus)
 		{
 			m_pPlayerCtrl->Show( LTFALSE );
 			m_pTeamCtrl->Show( LTFALSE );
-			m_pHostCtrl->Show( LTFALSE  );
 			m_pServerCtrl->Show( LTFALSE  );
 		}
 

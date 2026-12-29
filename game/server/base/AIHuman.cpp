@@ -263,6 +263,12 @@ LTBOOL CAIHuman::ReadProp(ObjectCreateStruct *pData)
 		}
 	}
 
+	// A character without the property gets the default brain. It crashes without a brain.
+	if ( !m_pBrain )
+	{
+		SetBrain( LTNULL );
+	}
+
     if ( g_pLTServer->GetPropGeneric( "GoalSet", &genProp ) == LT_OK )
 	{
 		if ( genProp.m_String[0] )

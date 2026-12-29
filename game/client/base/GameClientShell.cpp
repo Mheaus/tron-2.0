@@ -369,6 +369,35 @@ static size_t CommandLineLength(int count, const char **args)
 	return len;
 }
 
+// The engine command "World" starts a level without the game: no mission, no player.
+// This one starts it as "+runworld" does.
+void WorldFn(int argc, const char **argv)
+{
+	if (argc < 1)
+	{
+		g_pLTClient->CPrint("World <world name>");
+		return;
+	}
+
+	if (!CMissionMgr::WorldExists(argv[0]))
+	{
+		g_pLTClient->CPrint("World file '%s' not found", argv[0]);
+		return;
+	}
+
+	std::string sWorld = argv[0];
+	if (sWorld.size() > 4 && stricmp(sWorld.c_str() + sWorld.size() - 4, ".dat") == 0)
+		sWorld.resize(sWorld.size() - 4);
+
+	if (!g_pMissionButeMgr->Init( MISSION_DEFAULT_FILE ))
+		return;
+
+	g_pClientSaveLoadMgr->SetUseMultiplayerFolders( false );
+	g_pGameClientShell->SetGameType( eGameTypeSingle );
+	if (!g_pClientMultiplayerMgr->SetupServerSinglePlayer( ) || !g_pMissionMgr->StartGameFromLevel(sWorld.c_str()))
+		g_pLTClient->CPrint("World: the game does not start '%s'", argv[0]);
+}
+
 void CmdFn(int argc, const char **argv)
 {
 	if (argc < 2)
@@ -936,6 +965,8 @@ uint32 CGameClientShell::OnEngineInitialized(RMode *pMode, LTGUID *pAppGuid)
 
 	// would be nice to move these to a centralized registry function
 
+    g_pLTClient->UnregisterConsoleProgram("World");
+    g_pLTClient->RegisterConsoleProgram("World", WorldFn);
     g_pLTClient->RegisterConsoleProgram("Cmd", CmdFn);
     g_pLTClient->RegisterConsoleProgram("Trigger", TriggerFn);
     g_pLTClient->RegisterConsoleProgram("List", ListFn);
@@ -2012,9 +2043,10 @@ void CGameClientShell::ClearScreenTint()
 
 static void QuickLoadCallBack(LTBOOL bReturn, void *pData)
 {
-	if (bReturn)
+	if (bReturn && !g_pMissionMgr->StartGameFromQuickSave( ))
 	{
-		g_pMissionMgr->StartGameFromQuickSave( );
+		MBCreate mb;
+		g_pInterfaceMgr->ShowMessageBox( IDS_LOADGAMEFAILED, &mb );
 	}
 }
 
@@ -2223,7 +2255,11 @@ void CGameClientShell::OnKeyDown(int key, int rep)
   					}
 				}
 
-				g_pMissionMgr->StartGameFromQuickSave( );
+				if( !g_pMissionMgr->StartGameFromQuickSave( ))
+				{
+					MBCreate mb;
+					g_pInterfaceMgr->ShowMessageBox( IDS_LOADGAMEFAILED, &mb );
+				}
 			}
 		}
 		return;

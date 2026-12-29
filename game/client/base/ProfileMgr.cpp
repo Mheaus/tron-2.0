@@ -1887,16 +1887,7 @@ void CProfileMgr::ClearBindings()
 				//if it is a bindable command, clear it
 				if (com < g_kNumCommands)
 				{
-					uint32 contType = GetControlType(devices[i], ptr->m_nObjectId );
-					if (contType == CONTROLTYPE_BUTTON || contType == CONTROLTYPE_KEY)							 
-					{
-						g_pLTClient->ClearBinding(ptr->strDeviceName, ptr->strRealName);
-					}
-					else if (devices[i] == DEVICETYPE_MOUSE && contType == CONTROLTYPE_ZAXIS)
-					{
-						g_pLTClient->ClearBinding(ptr->strDeviceName, ptr->strRealName);
-					}
-
+					g_pLTClient->ClearBinding(ptr->strDeviceName, ptr->strRealName);
 				}
 				pAction = pAction->pNext;
 			}
@@ -1990,7 +1981,14 @@ void CProfileMgr::RenameProfile(const std::string& oldName,const std::string& ne
 		
 	std::string ofn = GetProfileFile( oldName.c_str( ));
 	std::string nfn = GetProfileFile( newName.c_str( ));
-	rename(ofn.c_str(),nfn.c_str());
+
+	// rename() of Windows fails when the new name exists. The one of POSIX replaces the file.
+	std::error_code ec;
+	bool bExists = std::filesystem::exists(nfn, ec);
+	if (bExists)
+		g_pLTClient->CPrint("Profile: %s exists. %s keeps its name.", newName.c_str(), oldName.c_str());
+	else
+		rename(ofn.c_str(),nfn.c_str());
 
 	char oldDir[128];
 	char newDir[128];
@@ -2001,7 +1999,8 @@ void CProfileMgr::RenameProfile(const std::string& oldName,const std::string& ne
 	sprintf(oldDir,"%s\\%s",SAVE_DIR,oldName.c_str());
 	sprintf(newDir,"%s\\%s",SAVE_DIR,newName.c_str());
 #endif
-	rename(oldDir,newDir);
+	if (!bExists)
+		rename(oldDir,newDir);
 
 	if (bIsCurrent)
 	{

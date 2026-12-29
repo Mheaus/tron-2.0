@@ -13,6 +13,8 @@
 #include <unordered_map>
 #include <vector>
 
+extern int32 g_CV_InputRate;
+
 #define SPECIAL_MOUSEX	-50000
 #define SPECIAL_MOUSEY	-50001
 #define SPECIAL_MOUSECLICK_LEFT	 -50002
@@ -340,6 +342,19 @@ void input_sdl2_ReadInput(InputMgr *pMgr, uint8 *pActionsOn, float axisOffsets[3
 
 	axisOffsets[0] = axisOffsets[1] = axisOffsets[2] = 0.0f;
 
+	// The smoothing of the mouse options, as input.cpp of Windows: a part of the mean of the last three samples.
+	static float s_fSamples[2][3];
+	float fMouse[2];
+	const float fSmooth = LTCLAMP((float)g_CV_InputRate / 100.0f, 0.0f, 1.0f);
+	for (int i = 0; i < 2; i++)
+	{
+		s_fSamples[i][2] = s_fSamples[i][1];
+		s_fSamples[i][1] = s_fSamples[i][0];
+		s_fSamples[i][0] = (float)mouserel[i];
+		const float fMean = (s_fSamples[i][0] + s_fSamples[i][1] + s_fSamples[i][2]) / 3.0f;
+		fMouse[i] = LTLERP(s_fSamples[i][0], fMean, fSmooth);
+	}
+
 	for (auto &pBinding: g_sdl2_bindings)
 	{
 		float value = 0.0f;
@@ -347,10 +362,10 @@ void input_sdl2_ReadInput(InputMgr *pMgr, uint8 *pActionsOn, float axisOffsets[3
 		switch(pBinding->m_pKey->key)
 		{
 		case SPECIAL_MOUSEX:
-			value = float(mouserel[0]) * pBinding->m_pKey->m_Scale;
+			value = fMouse[0] * pBinding->m_pKey->m_Scale;
 			break;
 		case SPECIAL_MOUSEY:
-			value = float(mouserel[1]) * pBinding->m_pKey->m_Scale;
+			value = fMouse[1] * pBinding->m_pKey->m_Scale;
 			break;
 		case SPECIAL_MOUSECLICK_LEFT:
 			if(mouseclick[0])
@@ -424,16 +439,41 @@ bool input_sdl2_EnableDevice(InputMgr *pMgr, const char *pDeviceName)
 	return true;
 }
 
+// The profile and the console say "##mouse", the list of the bindings says "Mouse".
+static bool IsMouseName(const char *pDeviceName)
+{
+	return !stricmp(pDeviceName, "##mouse") || !stricmp(pDeviceName, "Mouse");
+}
+
+// Takes all actions from a key, as retail. The wheel is one trigger with two directions.
 bool input_sdl2_ClearBindings(InputMgr *pMgr, const char *pDeviceName, const char *pTriggerName)
 {
-	return true;
+	const bool bMouse = IsMouseName(pDeviceName);
+	const bool bWheel = bMouse && !stricmp(pTriggerName, "##z-axis");
+	SDL2Key *pKey = bWheel ? nullptr : input_sdl2_FindKey(pTriggerName, bMouse ? "##mouse" : "##keyboard", 0.0f, 0.0f);
+	if (!bWheel && !pKey)
+		return false;
+
+	size_t nBefore = g_sdl2_bindings.size();
+	auto end = std::remove_if(g_sdl2_bindings.begin(), g_sdl2_bindings.end(), [=](ISBinding *b)
+	{
+		if (IsMouseName(b->m_deviceName) != bMouse)
+			return false;
+		const int key = b->m_pKey->key;
+		if (bWheel ? (key != SPECIAL_MOUSEWHEEL_UP && key != SPECIAL_MOUSEWHEEL_DOWN) : (b->m_pKey != pKey))
+			return false;
+		dfree(b);
+		return true;
+	});
+	g_sdl2_bindings.erase(end, g_sdl2_bindings.end());
+	return g_sdl2_bindings.size() != nBefore;
 }
 
 bool input_sdl2_AddBinding(InputMgr *pMgr,
 	const char *pDeviceName, const char *pTriggerName, const char *pActionName,
 	float rangeLow, float rangeHigh)
 {
-	ISBinding *pBinding, *bind_cur;
+	ISBinding *pBinding;
 	if (strlen(pDeviceName) == 0 || strlen(pActionName) == 0)
 	{
 		return false;
@@ -446,22 +486,11 @@ bool input_sdl2_AddBinding(InputMgr *pMgr,
 	SDL2Key *pKey = input_sdl2_FindKey(pTriggerName, pDeviceName, rangeLow, rangeHigh);
 	if(!pKey)
 		return false;
-    auto bind = std::find_if(g_sdl2_bindings.begin(),g_sdl2_bindings.end(),
-		[pAction, pDeviceName](auto b) { return (b->m_pAction == pAction && !strcmp(b->m_deviceName, pDeviceName)); }
-	);
-	if (bind != g_sdl2_bindings.end())
+	// No duplicates. An action can have more than one key.
+	for (auto &b : g_sdl2_bindings)
 	{
-		bind_cur = *bind;
-		if(bind_cur->m_pKey != pKey)
-		{
-			bind_cur->m_pKey = pKey;
-			bind_cur->m_ranges[0] = rangeLow;
-			bind_cur->m_ranges[1] = rangeHigh;
+		if (b->m_pAction == pAction && b->m_pKey == pKey && !strcmp(b->m_deviceName, pDeviceName))
 			return true;
-		} else {
-			// no duplicates
-			return false;
-		}
 	}
 
 	LT_MEM_TRACK_ALLOC(pBinding = (ISBinding*)dalloc(sizeof(ISBinding)),LT_MEM_TYPE_INPUT);

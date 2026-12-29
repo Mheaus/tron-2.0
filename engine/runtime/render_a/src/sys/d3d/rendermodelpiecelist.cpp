@@ -277,25 +277,10 @@ bool CRenderModelPieceList::SQueuedPiece::operator<(const SQueuedPiece& rhs) con
 	if(m_nRenderPriority != rhs.m_nRenderPriority)
 		return m_nRenderPriority < rhs.m_nRenderPriority;
 
-	//now the render style, just sort based upon address
-	if(m_pRenderStyle != rhs.m_pRenderStyle)
-		return m_pRenderStyle < rhs.m_pRenderStyle;
-
-	//now sort based upon the textures
-	int nTexDiff = memcmp(m_TextureList, rhs.m_TextureList, sizeof(m_TextureList));
-	if(nTexDiff)
-		return nTexDiff < 0;
-
-	//now upon the render object
-	if(m_pRenderPiece != rhs.m_pRenderPiece)
-		return m_pRenderPiece < rhs.m_pRenderPiece;
-
-	//now upon the lights
-	if(!m_pLightList->IsSameAs(rhs.m_pLightList))
-		return m_pLightList < rhs.m_pLightList;
-
-	//they are equal
-	return false;
+	// Now the render style, in the order of its creation. An address would give another order, and so another
+	// picture of see-through parts, in each start of the game. The stable sort keeps the pieces of one style
+	// in the order of the model.
+	return m_pRenderStyle->m_nCreateOrder < rhs.m_pRenderStyle->m_nCreateOrder;
 }
 
 

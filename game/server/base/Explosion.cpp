@@ -22,6 +22,7 @@
 #include "SFXMsgIds.h"
 #include "Character.h"
 #include "CharacterHitBox.h"
+#include "PowerArmor.h"
 
 #define MIN_RADIUS_PERCENT				0.25f
 
@@ -439,6 +440,9 @@ void Explosion::AreaDamageObject(HOBJECT hObj)
 			damage.fDamage	= m_fMaxDamage;
 
 			damage.fDamage *= fMultiplier;
+
+			// Retail 0x100ef91f
+			PowerArmor::AbsorbDamage(damage, hObj);
 
 			damage.DoDamage(this, hObj, m_hObject);
 		}
