@@ -353,6 +353,19 @@ void df_BuildName(char *pPart1, char *pPart2, char *pOut)
 }
 
 
+// The path of a file in a plain folder. The game code writes names with the separators of Windows.
+static void BuildUnixName(const FileTree* pTree, const char *pName, char *pOut, size_t nOutLen)
+{
+	const size_t nBaseLen = strlen(pTree->m_BaseName);
+	snprintf(pOut, nOutLen, "%s/%s", pTree->m_BaseName, pName);
+	for (size_t i = nBaseLen; i < nOutLen && pOut[i]; i++)
+	{
+		if (pOut[i] == '\\')
+			pOut[i] = '/';
+	}
+}
+
+
 int df_GetFileInfo(HLTFileTree* hTree, const char *pName, LTFindInfo *pInfo)
 {
 	FileTree *pTree;
@@ -367,7 +380,7 @@ int df_GetFileInfo(HLTFileTree* hTree, const char *pName, LTFindInfo *pInfo)
 	if(pTree->m_TreeType == UnixTree)
 	{
 		// Give the answer that df_Open gives for the same name: it opens exactly this path.
-		snprintf(fullName, sizeof(fullName), "%s/%s", pTree->m_BaseName, pName);
+		BuildUnixName(pTree, pName, fullName, sizeof(fullName));
 		struct stat fileStat;
 		if (stat(fullName, &fileStat) != 0 || !S_ISREG(fileStat.st_mode))
 			return false;
@@ -463,7 +476,7 @@ ILTStream* df_Open(HLTFileTree* hTree, const char *pName, int openMode)
 		return NULL;
 	}
 
-	sprintf(fullName, "%s/%s", pTree->m_BaseName, pName);
+	BuildUnixName(pTree, pName, fullName, sizeof(fullName));
 	CountAdder cntAdd(&g_PD_FOpen);
 	if (! (fp = fopen(fullName, "rb")) )
 		return NULL;
