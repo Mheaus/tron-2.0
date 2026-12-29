@@ -4530,6 +4530,8 @@ void CAIHumanStrategyShootBurst::UpdateFiring(HOBJECT hTarget, const LTVector& v
 
 	if ( pWeapon->GetWeaponData() && pWeapon->GetWeaponData()->nAIWeaponType == kAIWeap_Melee )
 	{
+		// OBJECT.LTO 0x10215d37
+		GetAI()->PlaySound( kAIS_Melee, LTFALSE );
 		GetAI()->GetTarget()->SetPushSpeed(800.f);
 		GetAI()->GetTarget()->SetPushMinDist( GetAI()->GetBrain()->GetAIData( kAIData_MeleeKnockBackDist ) );
 	}
