@@ -17,6 +17,7 @@
 #include "PlayerStats.h"
 #include "MsgIDs.h"
 #include "ClientWeaponMgr.h"
+#include "../ClientWeaponDisc.h"
 #include "ClientWeaponAllocator.h"
 #include "../TRONPlayerStats.h"
 
@@ -986,7 +987,9 @@ void CClientWeaponMgr::EnableWeapons()
 
 	m_bWeaponsEnabled = true;
 
-	if (m_pCurrentWeapon && !m_pCurrentWeapon->HasAmmo())
+	// A disc that is away has no ammo until it comes back, for example after a load. The hand keeps it.
+	CClientWeaponDisc* pDisc = dynamic_cast<CClientWeaponDisc*>(m_pCurrentWeapon);
+	if (m_pCurrentWeapon && !m_pCurrentWeapon->HasAmmo() && !(pDisc && pDisc->IsDiscAway()))
 	{
 		AutoSelectWeapon();
 	}
