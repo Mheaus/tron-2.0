@@ -36,17 +36,23 @@ namespace
 		if (bReturn && pThisScreen)
 			pThisScreen->SendCommand(CMD_OVERWRITE,0,0);
 	}
+
+	CLTGUIColumnCtrl* g_pColCtrl = LTNULL;
+	char g_szOldName[SLMGR_MAX_INISTR_LEN+1];
+	char g_szOldTime[40];
+
 	void EditCallBack(LTBOOL bReturn, void *pData)
 	{
 		CScreenSave *pThisScreen = (CScreenSave *)g_pInterfaceMgr->GetScreenMgr()->GetScreenFromID(SCREEN_ID_SAVE);
 		if (bReturn && pThisScreen)
 			pThisScreen->SendCommand(CMD_EDIT_NAME,(uintptr_t)pData,0);
+		else if (!bReturn && g_pColCtrl)
+		{
+			// Retail CSHELL.DLL 0x1007c810.
+			g_pColCtrl->SetString(1, g_szOldName);
+			g_pColCtrl->SetString(2, g_szOldTime);
+		}
 	};
-
-
-	CLTGUIColumnCtrl* g_pColCtrl = LTNULL;
-	char g_szOldName[40];
-	char g_szOldTime[40];
 
 	int kNameWidth = 0;
 	int kTimeWidth = 0;
