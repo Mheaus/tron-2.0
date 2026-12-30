@@ -28,6 +28,7 @@
 #include "Explosion.h"
 #include "PlayerObj.h"
 #include "CharacterMgr.h"
+#include "VersionMgr.h"
 
 extern CAIStimulusMgr* g_pAIStimulusMgr;
 
@@ -119,6 +120,10 @@ CDestructibleModel::CDestructibleModel() : CDestructible()
 	m_hstrSurfaceOverride	= LTNULL;
 
 	m_dwOriginalFlags		= 0;
+
+	m_bSaveNeverDestroy		= LTFALSE;
+	m_bSaveCanDamage		= LTTRUE;
+	m_bHidden				= false;
 
 	m_eStimID				= kStimID_Unset;
 	m_fStimRadius			= 0.f;
@@ -369,22 +374,25 @@ uint32 CDestructibleModel::ObjectMessageFn(LPBASECLASS pObject, HOBJECT hSender,
 						{
 							// Game Base will take care of the solid and visible flags for us...
 
+							// Retail 0x10104326: a second HIDDEN 1 keeps the saved values, and HIDDEN 0 restores them only after a HIDDEN 1.
 							if (parse.m_nArgs > 1 && parse.m_Args[1])
 							{
-								if ((stricmp(parse.m_Args[1], "1") == 0) ||
-									(stricmp(parse.m_Args[1], "TRUE") == 0))
+								if (!m_bHidden && ((stricmp(parse.m_Args[1], "1") == 0) ||
+									(stricmp(parse.m_Args[1], "TRUE") == 0)))
 								{
+									m_bHidden = true;
 									m_bSaveCanDamage = GetCanDamage();
 									m_bSaveNeverDestroy = GetNeverDestroy();
 
 									SetCanDamage(LTFALSE);
 									SetNeverDestroy(LTTRUE);
 								}
-								else
+								else if (m_bHidden)
 								{
 									if ((stricmp(parse.m_Args[1], "0") == 0) ||
 										(stricmp(parse.m_Args[1], "FALSE") == 0))
 									{
+										m_bHidden = false;
 										SetCanDamage(m_bSaveCanDamage);
 										SetNeverDestroy(m_bSaveNeverDestroy);
 									}
@@ -713,6 +721,7 @@ void CDestructibleModel::Save(ILTMessage_Write *pMsg, uint32 dwSaveFlags)
 	SAVE_DWORD( m_eStimID );
 	SAVE_FLOAT( m_fStimRadius );
 	SAVE_DWORD( m_nDestroyAlarmLevel );
+	pMsg->Writebool( m_bHidden );
 }
 
 
@@ -743,4 +752,16 @@ void CDestructibleModel::Load(ILTMessage_Read *pMsg, uint32 dwLoadFlags)
 	LOAD_DWORD_CAST( m_eStimID, EnumAIStimulusID );
 	LOAD_FLOAT( m_fStimRadius );
 	LOAD_DWORD( m_nDestroyAlarmLevel );
+
+	if (g_pVersionMgr->GetCurrentSaveVersion() >= CVersionMgr::kSaveVersion__TronDestructibleHidden)
+	{
+		m_bHidden = pMsg->Readbool();
+	}
+	else
+	{
+		// An older save: HIDDEN 1 left the object invisible. CDestructible loads its fields after this.
+		uint32 dwFlags = FLAG_VISIBLE;
+		g_pCommonLT->GetObjectFlags(m_hObject, OFT_Flags, dwFlags);
+		m_bHidden = !(dwFlags & FLAG_VISIBLE);
+	}
 }

@@ -93,6 +93,7 @@ class CDestructibleModel : public CDestructible
 		uint32		m_dwOriginalFlags;
 		LTBOOL		m_bSaveNeverDestroy;
 		LTBOOL		m_bSaveCanDamage;
+		bool		m_bHidden;				// between HIDDEN 1 and HIDDEN 0
 
 	protected:
 
