@@ -307,7 +307,6 @@ public:
 	uint32	m_nScreenHeight;
 	uint32	m_nScreenDepth;
 	float	m_fGamma;
-	uint32  m_nFOV;
 	LTBOOL  m_bWindowed;
 
 	//****************** display
