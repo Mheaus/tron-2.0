@@ -63,14 +63,17 @@ public:
 	bool	IsTransferringEnergy() {return m_bTransferringEnergy;}
 
 	// The first field of MID_START_ENERGY_TRANSFER.
-	enum { kEnergyTransfer_BinaryBit = 0 };
+	// A patch only starts and ends its sound with it: the server moves the health or the energy.
+	enum { kEnergyTransfer_BinaryBit = 0, kEnergyTransfer_PatchEnergy = 1, kEnergyTransfer_PatchHealth = 2, kEnergyTransfer_PatchEnd = 255 };
 
 private:
 	void	StopEnergyTransfer();
+	void	StopPatchSound();
 	void	SendEnergyTransferResult(HOBJECT hReplyTo, uint32 nResult);
 
 	HOBJECT		m_hTransferReplyTo;
 	HLTSOUND	m_hTransferSound;
+	HLTSOUND	m_hPatchSound = LTNULL;
 
 	bool	m_bTransferringEnergy;
 	float	m_fEnergyTransferred;

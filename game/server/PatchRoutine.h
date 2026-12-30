@@ -67,6 +67,9 @@ class PatchRoutine : public GameBase
 		bool m_bScanOrphans;
 		float m_fDistAboveFloor;
 		float m_fDrainCarry;
+		// The sound of the transfer at the player: the first field of MID_START_ENERGY_TRANSFER.
+		enum { kSoundEnergy = 1, kSoundHealth = 2, kSoundEnd = 255 };
+		void SendSound(uint8 nSound);
 
 		uint8 m_bActive;
 		LTObjRef m_hPlayer;

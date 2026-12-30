@@ -71,6 +71,7 @@ LTBOOL CTronPlayerMgr::Init()
 void CTronPlayerMgr::Term()
 {
 	StopEnergyTransfer();
+	StopPatchSound();
 	g_pTronPlayerMgr = NULL;
 
 	CPlayerMgr::Term();
@@ -300,6 +301,19 @@ void CTronPlayerMgr::InitTargetMgr()
 void CTronPlayerMgr::HandleMsgStartEnergyTransfer(ILTMessage_Read * pMsg)
 {
 	uint8 nType = pMsg->Readuint8();
+	// Retail 0x100af1ef, 0x100af2fe and 0x100af3ce.
+	if (nType == kEnergyTransfer_PatchEnergy || nType == kEnergyTransfer_PatchHealth)
+	{
+		StopPatchSound();
+		m_hPatchSound = g_pClientSoundMgr->PlaySoundLocal(nType == kEnergyTransfer_PatchHealth ? "get_health" : "get_energy", SOUNDPRIORITY_MISC_MEDIUM, PLAYSOUND_GETHANDLE | PLAYSOUND_LOOP);
+		return;
+	}
+	if (nType == kEnergyTransfer_PatchEnd)
+	{
+		StopPatchSound();
+		g_pClientSoundMgr->PlaySoundLocal("get_done", SOUNDPRIORITY_MISC_MEDIUM);
+		return;
+	}
 	HOBJECT hReplyTo = pMsg->ReadObject();
 	HOBJECT hLockTarget = pMsg->ReadObject();
 	int iEnergyRequired = (int)pMsg->Readuint32();
@@ -334,6 +348,13 @@ void CTronPlayerMgr::HandleMsgStartEnergyTransfer(ILTMessage_Read * pMsg)
 	m_pTargetMgr->LockTarget(hLockTarget);
 
 	m_fLastUpdateTime = g_pLTClient->GetTime();
+}
+
+void CTronPlayerMgr::StopPatchSound()
+{
+	if (m_hPatchSound)
+		g_pLTClient->SoundMgr()->KillSound(m_hPatchSound);
+	m_hPatchSound = LTNULL;
 }
 
 void CTronPlayerMgr::StopEnergyTransfer()
@@ -427,6 +448,7 @@ void CTronPlayerMgr::OnEnterWorld()
 void CTronPlayerMgr::OnExitWorld()
 {
 	CLightCycleClientMgr::Instance().OnExitWorld();
+	StopPatchSound();
 	CLightCycleSpectator::Instance().Clear();
 	CPlayerMgr::OnExitWorld();
 }
