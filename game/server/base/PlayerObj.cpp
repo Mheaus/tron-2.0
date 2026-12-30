@@ -767,7 +767,7 @@ CMDMGR_END_REGISTER_CLASS( CPlayerObj, CCharacter )
 #define CONSOLE_COMMAND_LADDER_VEL			"LadderVel"
 
 
-#define PLAYER_RESPAWN_SOUND				"Snd\\Powerups\\spawn_player.wav"
+#define PLAYER_RESPAWN_SOUND				"Snd\\Event\\spawn_player.wav"
 
 #define DEFAULT_PLAYERSOUND_RADIUS			512.0f
 

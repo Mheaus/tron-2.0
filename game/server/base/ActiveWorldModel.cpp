@@ -2033,6 +2033,7 @@ void ActiveWorldModel::Activate( HOBJECT hObj )
 	{
 		g_pLTServer->CPrint( "ActiveWorldModel %s: the activator has permission sets 0x%02x, the object needs 0x%02x. Use is refused.",
 			GetObjectName( m_hObject ), pChar->GetPermissionSet(), m_byPSets );
+		g_pServerSoundMgr->PlaySoundFromObject( m_hObject, "ActiveWorldModelInvalidPSet" );
 		return;
 	}
 
