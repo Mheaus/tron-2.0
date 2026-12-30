@@ -287,6 +287,26 @@ void CTronClientTeams::ShowLine(const char* szText) const
 		g_pChatMsgs->AddMessage(szText);
 }
 
+// Retail 0x1000f6a0 (Disc Arena), 0x10011450 (Derez) and 0x100186b0 (light cycles).
+bool CTronClientTeams::SayTeamLine(int nFirstLine, int nTeam, int nMaxTeamSize, int nSwapped)
+{
+	if (nMaxTeamSize <= 1 || nTeam < 0 || nTeam >= 8)
+		return false;
+	if (nTeam == nSwapped)
+		nTeam++;
+	else if (nTeam == nSwapped + 1)
+		nTeam--;
+	SayLine(nFirstLine + nTeam);
+	return true;
+}
+
+void CTronClientTeams::SayLine(int nLine)
+{
+	char szFile[64];
+	LTSNPrintF(szFile, sizeof(szFile), "voice\\%d.wav", nLine);
+	g_pClientSoundMgr->PlayInterfaceSound(szFile);
+}
+
 // Retail 0x10010430: the air control, the derez limit and the time left. The Derez games also have their own fall
 // heights (450 and 750).
 void CTronClientTeams::OnSettings(ILTMessage_Read* pMsg)
@@ -323,6 +343,8 @@ void CTronClientTeams::OnGameStart(ILTMessage_Read* pMsg)
 		g_pLTClient->CPrint("ClientTeams: client %u has no team. The team screen opens.", nLocalId);
 		g_pInterfaceMgr->SwitchToScreen(SCREEN_ID_TDM_TEAM_SELECT);
 	}
+	else
+		SayLine(kLineGo);
 }
 
 void CTronClientTeams::HoldBoard(bool bHold)
@@ -388,7 +410,11 @@ void CTronClientTeams::OnRoundEnd(ILTMessage_Read* pMsg)
 		if (nWinners > 1)
 			FormatString(kStrGameTie, szText, sizeof(szText), nWinners);
 		else
+		{
 			FormatString(kStrGameWinner, szText, sizeof(szText), sName.c_str());
+			if (g_pGameClientShell->GetGameType() == eGameTypeTeamDeathmatch)
+				SayTeamLine(20868, lstEntries[0].second, m_nMaxTeamSize, 6);
+		}
 	}
 	ShowLine(szText);
 	HoldBoard(true);

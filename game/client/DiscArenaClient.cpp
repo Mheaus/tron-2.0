@@ -169,6 +169,7 @@ void CDiscArenaClient::OnMessage(ILTMessage_Read* pMsg)
 				g_pPlayerMgr->SetFrozen(true);
 				FormatString(kStrVersus, szText, sizeof(szText), GetTeamName(match.nTeam[0]).c_str(), GetTeamName(match.nTeam[1]).c_str());
 				ShowLine(szText);
+				g_pClientSoundMgr->PlayInterfaceSound("snd\\event\\mp_matchstart.wav");
 			}
 			break;
 		}
@@ -186,6 +187,8 @@ void CDiscArenaClient::OnMessage(ILTMessage_Read* pMsg)
 				{
 					FormatString(kStrMatchWinner, szText, sizeof(szText), GetTeamName(nWinner).c_str());
 					ShowLine(szText);
+					if (!CTronClientTeams::SayTeamLine(20876, nWinner, m_nMaxTeamSize, 6))
+						g_pClientSoundMgr->PlayInterfaceSound(nWinner == GetLocalTeam() ? "snd\\event\\mp_matchwin.WAV" : "snd\\event\\mp_matchloss.WAV");
 				}
 				m_lstMatches.erase(m_lstMatches.begin() + i);
 				break;
@@ -198,6 +201,7 @@ void CDiscArenaClient::OnMessage(ILTMessage_Read* pMsg)
 			g_pPlayerMgr->SetFrozen(false);
 			LoadString(kStrBegin, szText, sizeof(szText));
 			ShowLine(szText);
+			CTronClientTeams::SayLine(CTronClientTeams::kLineGo);
 			break;
 		}
 
@@ -241,7 +245,10 @@ void CDiscArenaClient::OnMessage(ILTMessage_Read* pMsg)
 			if (IsTournament())
 			{
 				if (lstWinners.size() == 1)
+				{
 					FormatString(kStrTournamentWinner, szText, sizeof(szText), GetTeamName(lstWinners[0]).c_str());
+					CTronClientTeams::SayTeamLine(20892, lstWinners[0], m_nMaxTeamSize, 6);
+				}
 			}
 			else if (lstWinners.size() > 1)
 				FormatString(kStrGameTie, szText, sizeof(szText), (int)lstWinners.size());
@@ -258,6 +265,8 @@ void CDiscArenaClient::OnMessage(ILTMessage_Read* pMsg)
 			const int nSeconds = pMsg->Readuint16();
 			if (nSeconds <= 3)
 			{
+				if (nSeconds == 3)
+					CTronClientTeams::SayLine(CTronClientTeams::kLineThreeSeconds);
 				FormatString(kStrPointCountdown, szText, sizeof(szText), nSeconds);
 				ShowLine(szText);
 			}
@@ -273,6 +282,8 @@ void CDiscArenaClient::OnMessage(ILTMessage_Read* pMsg)
 			{
 				FormatString(IsTournament() ? kStrTournamentCountdown : kStrGameCountdown, szText, sizeof(szText), nSeconds);
 				ShowLine(szText);
+				if (nSeconds <= 5)
+					g_pClientSoundMgr->PlayInterfaceSound("snd\\event\\mp_countdown.WAV");
 			}
 			break;
 		}
@@ -295,8 +306,10 @@ void CDiscArenaClient::OnMessage(ILTMessage_Read* pMsg)
 			{
 				const int nTeamA = pMsg->Readuint8();
 				const int nTeamB = pMsg->Readuint8();
-				pMsg->Readuint8();
+				const int nArena = pMsg->Readuint8();
 				FormatString(kStrFinal, szText, sizeof(szText), GetTeamName(nTeamA).c_str(), GetTeamName(nTeamB).c_str());
+				// Retail 0x1000f2ac.
+				CTronClientTeams::SayLine(20998 + nArena);
 			}
 			else if (pMsg->Readbool())
 				FormatString(kStrOneMatchAway, szText, sizeof(szText), GetTeamName(pMsg->Readuint8()).c_str());
