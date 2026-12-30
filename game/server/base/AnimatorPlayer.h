@@ -159,6 +159,7 @@ class CAnimatorPlayer : public CAnimator
 			eSelect		,
 			eDeselect	,
 			eCarry		,
+			eBlock		,
 			
 			kNumPostures
 		};
@@ -345,6 +346,9 @@ class CAnimatorPlayer : public CAnimator
 		AniPlayerUpper				m_AniRifleAimLeanL;
 		AniPlayerUpper				m_AniRifleFireLeanR;
 		AniPlayerUpper				m_AniRifleFireLeanL;
+		AniPlayerUpper				m_AniRifleBlock;
+		AniPlayerUpper				m_AniRifleBlockLeanR;
+		AniPlayerUpper				m_AniRifleBlockLeanL;
 
 		// ePistol
 		AniPlayerUpper				m_AniPistolUnalert;

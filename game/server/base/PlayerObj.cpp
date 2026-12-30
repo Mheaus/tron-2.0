@@ -2323,6 +2323,28 @@ LTBOOL CPlayerObj::Update()
 //
 // ----------------------------------------------------------------------- //
 
+// Only the weapons that are held like a rifle, as the disc, have a motion for the block.
+bool CPlayerObj::CanAnimateBlock() const
+{
+	CWeapon* pWeapon = m_pAttachments ? ((CPlayerAttachments*)m_pAttachments)->GetWeapon() : LTNULL;
+	WEAPON const* pWeaponData = pWeapon ? g_pWeaponMgr->GetWeapon(pWeapon->GetId()) : LTNULL;
+	return pWeaponData && pWeaponData->nAniType == CAnimatorPlayer::eRifle;
+}
+
+bool CPlayerObj::IsBlockBeforeFire() const
+{
+	switch ( g_pGameServerShell->GetGameType() )
+	{
+		case eGameTypeDiscArena:
+		case eGameTypeDiscTournament:
+		case eGameTypeDeathmatch:
+		case eGameTypeTeamDeathmatch:
+			return true;
+		default:
+			return false;
+	}
+}
+
 void CPlayerObj::UpdateCommands()
 {
 	if (!GetClient( ) ) return;
@@ -2370,10 +2392,16 @@ void CPlayerObj::UpdateCommands()
 
 		if (!IsCarryingHeavyObject() && WS_NONE == m_nWeaponStatus )
 		{
-			if ( ((GetControlFlags() & BC_CFLG_FIRING) != 0) || 
+			const bool bFiring = ((GetControlFlags() & BC_CFLG_FIRING) != 0) || 
 				m_Animator.IsAnimatingPosture( CAnimatorPlayer::eFire ) ||
 				m_Animator.IsAnimatingPosture( CAnimatorPlayer::eFire2 ) ||
-				m_Animator.IsAnimatingPosture( CAnimatorPlayer::eFire3 ))
+				m_Animator.IsAnimatingPosture( CAnimatorPlayer::eFire3 );
+			// Retail OBJECT.LTO 0x10074b20: a shot goes before a block, but not in the arena and Derez games.
+			if ( CanAnimateBlock() && IsDefending() && (!bFiring || IsBlockBeforeFire()) )
+			{
+				m_Animator.SetPosture( CAnimatorPlayer::eBlock );
+			}
+			else if ( bFiring )
 			{
 				ClearHiding();
 				CAnimatorPlayer::Posture ePosture = m_Animator.GetLastPosture();

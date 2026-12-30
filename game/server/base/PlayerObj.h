@@ -307,6 +307,8 @@ class CPlayerObj : public CCharacter
 
 		void	CreatePVWeapon();
 
+		bool CanAnimateBlock() const;
+		bool IsBlockBeforeFire() const;
 		virtual void UpdateCommands();		// Update our animator based on client commands
 		virtual void UpdateMovement();		// Update player movement
 		virtual void UpdateVehicleMovement(); // Update movement while on a vehicle.

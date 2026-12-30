@@ -250,6 +250,10 @@ void CAnimatorPlayer::Init(HOBJECT hObject)
 	m_AniRifleAimLeanL			= AniPlayerUpper           (LTFALSE,	_A("URAmL"),_N,				_A("URCAmL"),	_N,				_N);
 	m_AniRifleFireLeanR			= AniPlayerUpper           (LTFALSE,	_A("URFiR"),_N,				_A("URCFiR"),	_N,				_N);
 	m_AniRifleFireLeanL			= AniPlayerUpper           (LTFALSE,	_A("URFiL"),_N,				_A("URCFiL"),	_N,				_N);
+	// Retail OBJECT.LTO 0x10172e92.
+	m_AniRifleBlock				= AniPlayerUpper           (LTFALSE,	_A("URBl"),	_A("URBl"),		_A("URCBl"),	_N,				_A("URCBl"));
+	m_AniRifleBlockLeanR		= AniPlayerUpper           (LTFALSE,	_A("URBlR"),_A("URBlR"),	_A("URCBlR"),	_N,				_A("URCBlR"));
+	m_AniRifleBlockLeanL		= AniPlayerUpper           (LTFALSE,	_A("URBlL"),_A("URBlL"),	_A("URCBlL"),	_N,				_A("URCBlL"));
 
     m_AniPistolUnalert          = AniPlayerUpper           (LTTRUE,     _A("UPUn"), _N,             _N,             _N,             _N);
     m_AniPistolAlert            = AniPlayerUpper           (LTTRUE,     _A("UPAl"), _N,             _N,             _N,             _N);
@@ -422,6 +426,10 @@ void CAnimatorPlayer::Init(HOBJECT hObject)
 	m_aapAniPlayerUppers[eRifle][eDeselect][eCenter]	= &m_AniRifleDeselect;
 	m_aapAniPlayerUppers[eRifle][eDeselect][eLeft]		= &m_AniRifleDeselect;
 	m_aapAniPlayerUppers[eRifle][eDeselect][eRight]		= &m_AniRifleDeselect;
+
+	m_aapAniPlayerUppers[eRifle][eBlock][eCenter]		= &m_AniRifleBlock;
+	m_aapAniPlayerUppers[eRifle][eBlock][eLeft]			= &m_AniRifleBlockLeanL;
+	m_aapAniPlayerUppers[eRifle][eBlock][eRight]		= &m_AniRifleBlockLeanR;
 														
 	m_aapAniPlayerUppers[eRifle][eCarry][eCenter]		= &m_AniCarryBody;
 	m_aapAniPlayerUppers[eRifle][eCarry][eLeft]			= &m_AniCarryBody;
