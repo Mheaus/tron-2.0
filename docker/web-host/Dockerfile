@@ -3,6 +3,7 @@
 # The engine comes from the latest release. The page comes from this repository, so it can be newer.
 #   docker build -f docker/web-host/Dockerfile .
 FROM caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+RUN apk upgrade --no-cache
 ADD https://github.com/Mheaus/tron-2.0/releases/latest/download/SHA256SUMS /tmp/SHA256SUMS
 RUN set -eu; cd /tmp; \
     zip=$(awk '$2 ~ /-web\.zip$/ { print $2 }' SHA256SUMS); version=${zip#tron2-}; version=${version%-web.zip}; \
