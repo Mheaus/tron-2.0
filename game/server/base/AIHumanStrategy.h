@@ -799,6 +799,8 @@ class CAIHumanStrategyShoot : public CAIHumanStrategy
 
 		LTBOOL	CanGenerateAmmo( int iWeaponIndex );	// Are we able to generate ammo?
 
+		void	ChooseAttackAnimSeed();
+
 	protected :
 
 		enum State
@@ -821,6 +823,8 @@ class CAIHumanStrategyShoot : public CAIHumanStrategy
 		HMODELSOCKET m_hFiringSocket;	// Socket the shot should come from
 										// (if not INVALID_MODEL_SOCKET)
 		uint32	m_iAnimRandomSeed;	// Randomizing aim/fire animation pairs.
+		EnumAnimProp m_eDirection;	// Animation direction of the attack side. Not saved: Update sets it again.
+		bool	m_bSideChanged;		// The attack side changed: one update without the attack animation.
 };
 
 // ----------------------------------------------------------------------- //

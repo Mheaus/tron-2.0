@@ -294,6 +294,7 @@ LTBOOL CTronInterfaceMgr::OnMessage(uint8 messageID, ILTMessage_Read *pMsg)
   			pMsg->ReadString(pName,64);
 			pMsg->ReadString(pState,64);
   			pMsg->ReadString(pCondition,64);
+			const bool bOnlyIfMissing = pMsg->Readbool();
 
 			// Retail 1009e820: an installed Gold Virus_scan disinfects the subroutine during the download.
 			if (!stricmp(pCondition, "infected"))
@@ -307,7 +308,7 @@ LTBOOL CTronInterfaceMgr::OnMessage(uint8 messageID, ILTMessage_Read *pMsg)
 			}
 
 			// Retail 1009e820 queues the subroutine. UpdatePlayingState gives it.
-			PendingSubroutine sub = { pName, pState, pCondition };
+			PendingSubroutine sub = { pName, pState, pCondition, bOnlyIfMissing };
 			m_aPendingSubs.push_back(sub);
             return LTTRUE;
 		}
@@ -493,7 +494,8 @@ void CTronInterfaceMgr::UpdatePlayingState()
 	{
 		PendingSubroutine sub = m_aPendingSubs.back();
 		m_aPendingSubs.pop_back();
-		OnSubroutineObtained(sub);
+		if (!sub.bOnlyIfMissing || !m_SubroutineMgr.FindOwnedSubroutine(sub.sName.c_str()))
+			OnSubroutineObtained(sub);
 	}
 	CInterfaceMgr::UpdatePlayingState();
 	ShowNextEmail();

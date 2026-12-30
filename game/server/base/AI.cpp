@@ -1062,6 +1062,21 @@ uint32 CAI::EngineMessageFn(uint32 messageID, void *pData, LTFLOAT fData)
 				}
 			}
 
+			// A character without a known model cannot live: it has no body, no motions and no attributes.
+			if( nInfo == PRECREATE_WORLDFILE || nInfo == PRECREATE_STRINGPROP )
+			{
+				GenericProp genProp;
+				const bool bHasModel = g_pLTServer->GetPropGeneric( "ModelTemplate", &genProp ) == LT_OK;
+				if( !bHasModel || !g_pModelButeMgr->GetModelFilename( g_pModelButeMgr->GetModelId( genProp.m_String )))
+				{
+					GenericProp genName;
+					const bool bHasName = g_pLTServer->GetPropGeneric( "Name", &genName ) == LT_OK;
+					g_pLTServer->CPrint( "Character %s: unknown ModelTemplate \"%s\". It is not created.",
+						bHasName ? genName.m_String : "", bHasModel ? genProp.m_String : "" );
+					return 0;
+				}
+			}
+
             uint32 dwRet = CCharacter::EngineMessageFn(messageID, pData, fData);
 
 			if (nInfo == PRECREATE_WORLDFILE || nInfo == PRECREATE_STRINGPROP)
@@ -3602,6 +3617,26 @@ void CAI::InitAttackSides()
 	else
 	{
 		m_CurAttackSide = m_aAttackSides[ GetRandom( 0, (int)m_aAttackSides.size() - 1 ) ];
+	}
+}
+
+// ----------------------------------------------------------------------- //
+//
+//	ROUTINE:	CAI::GetAttackSideProp
+//
+//	PURPOSE:	Retail Tron (OBJECT.gamedll 0x10222692): the direction of the
+//				attack animations follows the attack side.
+//
+// ----------------------------------------------------------------------- //
+
+EnumAnimProp CAI::GetAttackSideProp() const
+{
+	switch( m_CurAttackSide.eSide )
+	{
+		case kAttackSide_Left:		return kAP_Left;
+		case kAttackSide_Right:		return kAP_Right;
+		case kAttackSide_Center:	return kAP_Center;
+		default:					return kAP_None;
 	}
 }
 

@@ -52,6 +52,7 @@ class CAIHumanStateDisappearReappear : public CAIHumanState
 
 		LTFLOAT		m_fDisappearTime;
 		LTFLOAT		m_fReappearDelay;
+		bool	m_bHiddenByOldSave;		// Before the save version Ghost, the character was hidden while it moved.
 };
 
 #endif

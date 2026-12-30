@@ -115,6 +115,8 @@ void CAIGoalDisappearReappear::DeactivateGoal()
 {
 	super::DeactivateGoal();
 
+	m_pAI->GetAnimationContext()->SetAnimRate( 1.f );
+
 	// Goals DisappearReappear and DisappearReappearEvasive should share timing info.
 
 	if( GetGoalType() != kGoal_DisappearReappearEvasive )

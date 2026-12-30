@@ -654,15 +654,8 @@ void AINodeCover::ReadProp(ObjectCreateStruct* pocs)
 
 	if ( m_dwFlags & kFlag2WayCorner )
 	{
-		LTVector vForward = rRot.Forward();
-
-		LTFLOAT fPitch, fYaw, fRoll;
-
-		fPitch = 0.0f;
-		fYaw = (LTFLOAT)acos(vForward.z);
-		fRoll = 0.0f;
-
-		rRot = LTRotation(fPitch, fYaw, fRoll);
+		// As retail (OBJECT.LTO 0x10099260): only the roll goes away.
+		rRot = LTRotation( rRot.Forward(), LTVector( 0.0f, 1.0f, 0.0f ) );
 	}
 
 	m_vRight = rRot.Right();

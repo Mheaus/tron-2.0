@@ -32,6 +32,7 @@
 #include "TronMissionButeMgr.h"
 
 #define SUBROUTINE_DEFAULT_FILE		"Attributes\\Subroutines.txt"
+#define SUBROUTINE_DM_FILE			"Attributes\\mpdm_subroutines.txt"
 #define SUBROUTINE_MAX_NAME			32
 #define SUBROUTINE_MAX_FILE_PATH	64
 
@@ -235,9 +236,14 @@ public:
 
 private:
 	void				ReadWeaponValues(const char *pszTag, const char *pszName);
+public:
+	// Retail (CSHELL.DLL 0x100dc97c): Derez and Team Derez take the weapon values of mpdm_subroutines.txt.
+	void				LoadWeaponValues(const char *pszFile);
+private:
 
 	// <name>.<key><Corrupt><Difficulty> in lower case: alpha, beta and gold values.
 	std::map<std::string, LTVector>	m_WeaponValues;
+	std::string			m_sWeaponValuesFile;
 
 public:
 

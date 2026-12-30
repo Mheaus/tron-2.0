@@ -1766,7 +1766,7 @@ bool CTronPlayerObj::OnTrigger(HOBJECT hSender, const CParsedMsg &cMsg)
 //	PURPOSE:	A message came telling us to acquire this
 //
 // --------------------------------------------------------------------------- //
-bool CTronPlayerObj::AcquireSubroutine(char const* pName, char const* pState, char const* pCondition)
+bool CTronPlayerObj::AcquireSubroutine(char const* pName, char const* pState, char const* pCondition, bool bOnlyIfMissing /* = false */)
 {
 	// Send a message to the client
 	CAutoMessage cMsg;
@@ -1814,6 +1814,7 @@ bool CTronPlayerObj::AcquireSubroutine(char const* pName, char const* pState, ch
 	{
 		cMsg.WriteString("NORMAL");
 	}
+	cMsg.Writebool(bOnlyIfMissing);
 	
 	g_pLTServer->SendToClient(cMsg.Read(), GetClient(), MESSAGE_GUARANTEED);
 	return true;
@@ -1876,6 +1877,16 @@ void CTronPlayerObj::SendPrimitiveObtained(char const* pName)
 	g_pLTServer->SendToClient(cMsg.Read(), GetClient(), MESSAGE_GUARANTEED);
 }
 
+void CTronPlayerObj::GiveBareWeapon(char const* pWeaponName)
+{
+	WEAPON const* pWeapon = g_pWeaponMgr->GetWeapon(pWeaponName);
+	if (!pWeapon)
+		return;
+	if (pWeapon->szPrimitiveType && pWeapon->szPrimitiveType[0])
+		SendPrimitiveObtained(pWeapon->szPrimitiveType);
+	AcquireWeapon(pWeapon->szName);
+}
+
 // Retail 0x100668d0 (slot 128): a weapon comes with its primitive, and with the subroutine
 // that it needs if the player does not have it. The client cannot select a weapon without
 // its primitive (CClientWeapon::IsWeaponAvailable).
@@ -1892,10 +1903,9 @@ void CTronPlayerObj::AcquireWeaponPrerequisites(char const* pWeaponName)
 	}
 	if (pWeapon->szSubroutineNeeded && pWeapon->szSubroutineNeeded[0])
 	{
-		// Retail gives the subroutine only if the player does not have it (0x100859d0).
-		// The port server does not know the subroutines of the player.
-		g_pLTServer->CPrint("ACQUIREWEAPON %s: the subroutine %s is not given (no server list of player subroutines).",
-			pWeapon->szName, pWeapon->szSubroutineNeeded);
+		// Retail gives the subroutine only if the player does not have it (OBJECT.gamedll 0x100668f7).
+		// The port server does not know the subroutines of the player: the client decides.
+		AcquireSubroutine(pWeapon->szSubroutineNeeded, "alpha", "normal", true);
 	}
 }
 

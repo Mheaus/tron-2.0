@@ -399,6 +399,18 @@ CAttachment* CAttachments::GetAttachment(const char* szAttachmentPosition)
 //
 // ----------------------------------------------------------------------- //
 
+void CAttachments::SetAttachmentsColor(float r, float g, float b, float a)
+{
+	for ( int32 iAttachment = 0 ; iAttachment < m_cAttachmentPositions ; iAttachment++ )
+	{
+		CAttachment* pAttachment = m_apAttachmentPositions[iAttachment]->GetAttachment();
+		if ( pAttachment && pAttachment->GetModel() )
+		{
+			g_pLTServer->SetObjectColor( pAttachment->GetModel(), r, g, b, a );
+		}
+	}
+}
+
 void CAttachments::HideAttachments(LTBOOL bHide)
 {
 	m_bHidden = !!bHide;

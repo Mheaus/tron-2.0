@@ -148,12 +148,16 @@ class CTronPlayerObj : public CPlayerObj
 		bool CheckSubCondition(char const* pCondition);
 
 		// Inventory acquire functions
-		bool AcquireSubroutine(char const* pName, char const* pState, char const* pCondition);
+		bool AcquireSubroutine(char const* pName, char const* pState, char const* pCondition, bool bOnlyIfMissing = false);
 		bool AcquireAdditive(char const* pName);
 		bool AcquireProcedural(char const* pName);
 		bool AcquirePrimitive(char const* pName);
 		void SendPrimitiveObtained(char const* pName);
 		virtual void AcquireWeaponPrerequisites(char const* pWeaponName);
+	public:
+		// For the test bot: the weapon and its primitive, without its subroutine.
+		void GiveBareWeapon(char const* pWeaponName);
+	protected:
 
 		// Retail 0x10084d30, 0x10084f20, 0x100850c0, 0x10085200: the Ideal* loadout of the current level.
 		enum EIdealPart { kIdeal_Weapons = 1, kIdeal_Subroutines = 2, kIdeal_Procedurals = 4, kIdeal_BuildPoints = 8, kIdeal_All = 15 };

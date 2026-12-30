@@ -1518,7 +1518,9 @@ void CScreenSubroutines::OnPickupRClick(int x, int y)
 		bool bMoved = false;
 		if (pSub->nTempSlot >= 100 && pSub->nTempSlot < 400)
 		{
-			bMoved = InstallInFreeMemory(pSub);
+			// Retail 100815d0: a foreign subroutine must be ported before it goes in memory.
+			if (pSub->eState != SUBSTATE_FOREIGN)
+				bMoved = InstallInFreeMemory(pSub);
 		}
 		else if (pSub->nTempSlot >= 0 && pSub->nTempSlot < 100 &&
 				 pSub->pTronSubroutine->eFunction != FUNCTION_BADBLOCK &&
