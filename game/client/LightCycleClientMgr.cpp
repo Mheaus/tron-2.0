@@ -1309,6 +1309,15 @@ void CLightCycleClientMgr::HandlePowerupGive(ILTMessage_Read* pMsg)
 	}
 }
 
+// Retail CSHELL 0x10015f68: each use of a powerup sounds at the cycle, for all players.
+void CLightCycleClientMgr::PlayPowerupSound(HOBJECT hCycle, uint8 nType) const
+{
+	if (!hCycle) return;
+	char szSound[64];
+	LTSNPrintF(szSound, sizeof(szSound), "lcpu_%s", g_aszLCPowerupNames[nType]);
+	g_pClientSoundMgr->PlaySoundFromObject(hCycle, szSound, -1.0f, SOUNDPRIORITY_PLAYER_LOW);
+}
+
 void CLightCycleClientMgr::ActivatePowerup()
 {
 	if (!m_bLocalOn || m_bLocalCrashed || m_nLocalPowerup == kLCPowerup_None) return;
@@ -1342,6 +1351,7 @@ void CLightCycleClientMgr::ActivatePowerup()
 	m_nLocalPowerup = kLCPowerup_None;
 	PlayVoiceLine(kActivateVoiceKinds[nType]);
 	ShowKindText(kActivateTextKinds[nType]);
+	PlayPowerupSound(m_hLocalModel, nType);
 
 	if (m_hLocalModel)
 	{
@@ -2256,6 +2266,7 @@ void CLightCycleClientMgr::HandleCyclePowerup(ILTMessage_Read* pMsg)
 	// The local cycle plays its FX when the player uses the powerup.
 	if (!pCyclist || pCyclist->bLocal || pCyclist->bCrashed || !pCyclist->hObject || nType >= kLCPowerup_Count) return;
 
+	PlayPowerupSound(pCyclist->hObject, nType);
 	StopActiveFX(*pCyclist);
 	pCyclist->bShield = nType == kLCPowerup_Shield;
 	char szFX[64];
