@@ -333,7 +333,7 @@ void NModelDebug::DrawModelVertexNormals(ModelInstance* pInstance)
 		case CRenderObject::eRigidMesh :
 			{
 				CRenderStyle* pRenderStyle = NULL;
-				pInstance->GetRenderStyle(pPiece->m_iRenderStyle, &pRenderStyle);
+				pInstance->GetRenderStyle(pLOD->m_iRenderStyle, &pRenderStyle);
 //pInstance->m_Rotation
 				if (pRenderStyle)
 				{

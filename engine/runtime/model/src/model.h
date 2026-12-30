@@ -674,6 +674,9 @@ public :
 	CDIModelDrawable()
 		: m_pUsedNodeList(NULL),
 		  m_UsedNodeListSize(0),
+		  m_nNumTextures(0),
+		  m_iRenderStyle(0),
+		  m_nRenderPriority(0),
 		  m_pVertexShader(NULL),
 		  m_pPixelShader(NULL)
 	{
@@ -707,6 +710,12 @@ public :
 
 	uint8*					m_pUsedNodeList; // most distal nodes used by this mesh.
 	uint8				 	m_UsedNodeListSize;
+
+	// The file has these for each level of detail.
+	uint32					m_nNumTextures;
+	int32					m_iTextures[MAX_PIECE_TEXTURES] = {};
+	int32					m_iRenderStyle;
+	uint8					m_nRenderPriority;
 
 protected:
 
@@ -763,12 +772,6 @@ public :
 
 	// Load
 	bool			Load(ILTStream &file, LTB_Header& LTBHeader, uint32 nFileVersion);
-
-	// appearance of piece
-	uint32			m_nNumTextures;
-	int32			m_iTextures[MAX_PIECE_TEXTURES];
-	int32			m_iRenderStyle;
-	uint8			m_nRenderPriority;
 
 	// LOD interface
 	uint32			NumLODs() const					{ return m_nLODs; }
