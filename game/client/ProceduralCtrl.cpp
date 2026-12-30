@@ -85,6 +85,7 @@ CProceduralCtrl::CProceduralCtrl()
 	m_hObj			= LTNULL;
 	m_szSocketName[0] = 0;
 	m_bHot			= false;
+	m_szNextAnim	= LTNULL;
 	m_bOver			= false;
 	m_CenterPos.x	= 0;
 	m_CenterPos.y	= 0;
@@ -145,6 +146,7 @@ void CProceduralCtrl::Term()
 	}
 	m_pProc = LTNULL;
 	m_hObj = LTNULL;
+	m_szNextAnim = LTNULL;
 	m_szSocketName[0] = 0;
 	m_bHot = false;
 	m_bOver = false;
@@ -161,6 +163,7 @@ void CProceduralCtrl::CreateSubPieces()
 		m_pPieceMaker = debug_new(CArcSector);
 
 	PlayAnim(m_hObj, "loop", true);
+	m_szNextAnim = LTNULL;
 
 	m_pWorkingFX = m_pPieceMaker->CreatePieceModel("proc_working");
 	if (m_pWorkingFX)
@@ -239,6 +242,12 @@ bool CProceduralCtrl::Render()
 	if (m_pProc->pSub && m_pProgressFX)
 		HoldAnimAt(m_pProgressFX->GetObject(), m_pProc->pSub->fPercentDone);
 
+	if (m_szNextAnim && (g_pLTClient->GetModelPlaybackState(m_hObj) & MS_PLAYDONE))
+	{
+		PlayAnim(m_hObj, m_szNextAnim, true);
+		m_szNextAnim = LTNULL;
+	}
+
 	HMODELSOCKET hSocket;
 	LTransform transform;
 	if (g_pModelLT->GetSocket(m_hObj, m_szSocketName, hSocket) != LT_OK ||
@@ -270,9 +279,14 @@ LTBOOL CProceduralCtrl::OnMouseMove(int mx, int my, PlayerSubroutine * pCursorSu
 	if (pCursorSub && m_bOver && !bWasOver)
 		g_pClientSoundMgr->PlaySoundLocal(bAccepts ? "mouseover_procedural_yes" : "mouseover_procedural_no");
 
-	// The base model has a highlight loop.
+	// Retail CSHELL.DLL 10052590: the dock plays hl_on or hl_off once, then its loop.
 	if (m_bHot != bWasHot && m_hObj)
-		PlayAnim(m_hObj, m_bHot ? "hl_loop" : "loop", true);
+	{
+		PlayAnim(m_hObj, m_bHot ? "hl_on" : "hl_off", false);
+		m_szNextAnim = m_bHot ? "hl_loop" : "loop";
+		if (m_pWorkingFX)
+			PlayAnim(m_pWorkingFX->GetObject(), m_bHot ? "hl" : "still", true);
+	}
 	return LTTRUE;
 }
 

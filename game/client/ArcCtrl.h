@@ -105,6 +105,7 @@ private:
 	CBaseScaleFX *	m_pRingFX;
 	CBaseScaleFX *	m_pCorruptFX;
 	bool			m_bIconHighlighted;
+	bool			m_bIconFading;		// the icon plays hl_off
 
 	// A model keeps a pointer to its skin list, so the icon lists live as long as the icon.
 	CButeListReader *	m_pIconSkins;

@@ -1948,6 +1948,10 @@ void CScreenSubroutines::RotateLibrary(SubFunction lib, bool bClockwise)
 		return;
 	}
 
+	// Retail CSHELL.DLL 1009ab20: each press moves the arrow and clicks, also at the end of the list.
+	g_pClientSoundMgr->PlayInterfaceSound("interface\\subroutines\\snd\\clickon.wav");
+	SetPieceAnim(GetLibraryCtrl(lib)->GetHObject(), bClockwise ? "press_cw" : "press_ccw");
+
 	// The first library slot is at the clockwise end of the arc.
 	int nMaxOffset = LTMAX(0, GetLibrarySize(lib) - LIBRARY_SEGMENTS);
 	int nOffset = *pOffset + (bClockwise ? 1 : -1);
@@ -1980,7 +1984,6 @@ void CScreenSubroutines::RotateHotLibrary(bool bClockwise)
 		if (m_pHotArc != GetLibraryCtrl((SubFunction)iLib))
 			continue;
 
-		g_pClientSoundMgr->PlayInterfaceSound("interface\\subroutines\\snd\\clickon.wav");
 		RotateLibrary((SubFunction)iLib, bClockwise);
 		OnMouseMove(m_nMouseX, m_nMouseY);
 		return;
