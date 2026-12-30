@@ -285,9 +285,11 @@ support (lines that start with `d3dgl: unsupported`). It does not hide a missing
 - Gamma ramp (the brightness slider): `Present` draws the back buffer through a 256-entry lookup
   texture. With the identity ramp (gamma 1.0), `Present` does a plain blit and the pass costs nothing.
   The shader always normalizes normals, so `D3DRS_NORMALIZENORMALS` has no effect.
+- Wireframe: GL ES has no polygon mode, so the edges of the triangles are drawn as lines. The edges of
+  culled triangles are visible too.
 
 Not supported (logged): vertex shaders, pixel shaders 1.4 and later, vertex declarations, streams
-other than 0, `PREMODULATE`, user clip planes, point sprites, indexed vertex blending, wireframe,
+other than 0, `PREMODULATE`, user clip planes, point sprites, indexed vertex blending,
 two-sided stencil, border and mirror-once addressing, automatic mipmaps, sRGB, multisampled render
 target textures, queries other than events.
 The device caps report these features as missing, so the engine takes its own fallbacks.

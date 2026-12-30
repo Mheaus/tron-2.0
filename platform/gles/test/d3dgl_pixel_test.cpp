@@ -349,6 +349,33 @@ void TestAnisotropic(IDirect3DDevice9 *pDevice)
     pChecker->Release();
 }
 
+void TestWireframe(IDirect3DDevice9 *pDevice)
+{
+    ResetStages(pDevice);
+    pDevice->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_SELECTARG1);
+    pDevice->SetTextureStageState(0, D3DTSS_COLORARG1, D3DTA_DIFFUSE);
+    struct V { float x, y, z, rhw; DWORD c; } v[3] = {{4, 4, 0.5f, 1, 0xFFFFFFFF}, {60, 4, 0.5f, 1, 0xFFFFFFFF}, {4, 60, 0.5f, 1, 0xFFFFFFFF}};
+    const uint16_t index[3] = {0, 1, 2};
+    int n[3];
+    for (int i = 0; i < 3; ++i)
+    {
+        pDevice->SetRenderState(D3DRS_FILLMODE, i ? D3DFILL_WIREFRAME : D3DFILL_SOLID);
+        pDevice->Clear(0, nullptr, D3DCLEAR_TARGET, 0xFF000000, 1.0f, 0);
+        pDevice->SetFVF(D3DFVF_XYZRHW | D3DFVF_DIFFUSE);
+        if (i == 2)
+            pDevice->DrawIndexedPrimitiveUP(D3DPT_TRIANGLELIST, 0, 3, 1, index, D3DFMT_INDEX16, v, sizeof(V));
+        else
+            pDevice->DrawPrimitiveUP(D3DPT_TRIANGLELIST, 1, v, sizeof(V));
+        n[i] = 0;
+        for (const RGB &c : ReadBack(pDevice))
+            n[i] += c.g > 128;
+    }
+    pDevice->SetRenderState(D3DRS_FILLMODE, D3DFILL_SOLID);
+    char buf[128];
+    snprintf(buf, sizeof(buf), "white pixels of a triangle: filled %d, wireframe %d, wireframe with indices %d", n[0], n[1], n[2]);
+    Check(n[0] > 1400 && n[1] > 120 && n[1] < 240 && n[2] == n[1], "wireframe", buf);
+}
+
 // The number of pixels along a diagonal edge that are neither black nor white.
 int EdgeMixedPixels(IDirect3DDevice9 *pDevice)
 {
@@ -424,6 +451,7 @@ int main(int, char **)
     TestBumpEnvMap(pDevice);
     TestSphereMap(pDevice);
     TestAnisotropic(pDevice);
+    TestWireframe(pDevice);
     const int nSingle = EdgeMixedPixels(pDevice);
     int nErrors = 0;
     const int nSingleWindow = PresentMixedPixels(pDevice, nErrors);
