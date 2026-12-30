@@ -221,6 +221,8 @@ class CModelButeMgr : public CGameButeMgr
 		LTBOOL			IsModelAIOnly(ModelId eModelId);
 
 		LTBOOL			CanModelBeCarried(ModelId eModelId);
+		bool			ModelSupportsDamageFX(ModelId eModelId) const;
+		const char*		GetModelHiddenPieces(ModelId eModelId) const;
 
 		LTBOOL			AIIgnoreBody(ModelId eModelId);
 
@@ -552,6 +554,7 @@ class CModelButeMgr::CModel
 			m_szAIName[0] = 0;
 			m_bAIOnly = LTTRUE;
 			m_bCanBeCarried = LTTRUE;
+			m_bSupportsDamageFX = true;
 			m_bAIIgnoreBody = LTFALSE;
 			m_bTranslucent = LTFALSE;
 			m_szAnimationMgr = LTNULL;
@@ -604,6 +607,8 @@ class CModelButeMgr::CModel
 		char			m_szAIName[MAX_MODELBMGR_NAME_LEN];
 		LTBOOL			m_bAIOnly;
 		LTBOOL			m_bCanBeCarried;
+		bool			m_bSupportsDamageFX;
+		char			m_szHiddenPieces[256] = "";	// Names with "; " between them. Retail field size (OBJECT.LTO 0x100bb750).
 		LTBOOL			m_bAIIgnoreBody;
 		LTBOOL			m_bTranslucent;
 		CButeListReader m_blrSkinReader;

@@ -1491,6 +1491,19 @@ void CAI::PostPropRead(ObjectCreateStruct *pStruct)
 //	PURPOSE:	Initialize the AI routines
 //
 // ----------------------------------------------------------------------- //
+// Retail OBJECT.LTO 0x1011f75a: the pieces of HiddenPieces in the model attributes, as the arm stumps of the last boss.
+void CAI::HideModelPieces()
+{
+	char szPieces[256];
+	SAFE_STRCPY(szPieces, g_pModelButeMgr->GetModelHiddenPieces(m_eModelId));
+	for (const char* szPiece = strtok(szPieces, "; "); szPiece; szPiece = strtok(NULL, "; "))
+	{
+		HMODELPIECE hPiece;
+		if (g_pModelLT->GetPiece(m_hObject, szPiece, hPiece) == LT_OK)
+			g_pModelLT->SetPieceHideStatus(m_hObject, hPiece, LTTRUE);
+	}
+}
+
 void CAI::InitialUpdate()
 {
     if (!m_hObject) return;
@@ -1603,6 +1616,7 @@ void CAI::InitialUpdate()
 
 	// change object information based on stuff gotten from bute file.
     g_pCommonLT->SetObjectFilenames(m_hObject, &createstruct);
+	HideModelPieces();
 
 
 	g_pLTServer->GetObjectRotation(m_hObject, &m_rTargetRot);
@@ -5416,6 +5430,9 @@ void CAI::Save(ILTMessage_Write *pMsg, uint32 dwSaveFlags)
 void CAI::Load(ILTMessage_Read *pMsg, uint32 dwLoadFlags)
 {
     if (!g_pLTServer || !pMsg) return;
+
+	// Before the goals: the last boss shows the stump of an arm that is gone.
+	HideModelPieces();
 
 	pMsg->ReadString( m_sBrain.GetBuffer( 256 ), 256 );
 	m_sBrain.ReleaseBuffer( );

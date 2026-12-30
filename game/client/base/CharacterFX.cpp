@@ -626,6 +626,10 @@ void CCharacterFX::UpdateDamageFX()
 	if( !m_hServerObject )
 		return;
 
+	// Retail CSHELL 0x10167f16.
+	if( !g_pModelButeMgr->ModelSupportsDamageFX( m_cs.eModelId ))
+		return;
+
 	//hack to make instant choke damage act like progressive damage
 	static DamageFlags chokeFlag = DamageTypeToFlag(DT_CHOKE);
 	if (m_nInstantDamageFlags & chokeFlag)

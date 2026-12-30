@@ -51,6 +51,8 @@ static char s_szBuffer[1024];
 	#define MODELBMGR_MODEL_PVATTACHMENT						"PlayerViewAttachment"
 	#define MODELBMGR_MODEL_ATTACHMENTSUBSTITUTION				"AttachmentSubstitution"
 	#define MODELBMGR_MODEL_CANBECARRIED						"CanBeCarried"
+	#define MODELBMGR_MODEL_SUPPORTSDAMAGEFX					"SupportsDamageFX"
+	#define MODELBMGR_MODEL_HIDDENPIECES						"HiddenPieces"
 	#define MODELBMGR_MODEL_AIIGNOREBODY						"AIIgnoreBody"
 	#define MODELBMGR_MODEL_UNALERTDAMAGEMOD					"UnalertDamageFactor"	
 	#define MODELBMGR_MODEL_LOUDMOVEMENTSOUNDBUTE				"LoudMovementSoundBute"
@@ -621,6 +623,8 @@ LTBOOL CModelButeMgr::Init(const char* szAttributeFile)
 		m_buteMgr.GetString(s_aTagName, MODELBMGR_MODEL_AINAME, MODELBMGR_MODEL_DEFAULT_AINAME,m_aModels[iModel].m_szAIName,MAX_MODELBMGR_NAME_LEN);
         m_aModels[iModel].m_bAIOnly = (LTBOOL)m_buteMgr.GetBool(s_aTagName, MODELBMGR_MODEL_AIONLY, MODELBMGR_MODEL_DEFAULT_AIONLY);
         m_aModels[iModel].m_bCanBeCarried = (LTBOOL)m_buteMgr.GetBool(s_aTagName, MODELBMGR_MODEL_CANBECARRIED, MODELBMGR_MODEL_DEFAULT_CANBECARRIED);
+		m_aModels[iModel].m_bSupportsDamageFX = m_buteMgr.GetBool(s_aTagName, MODELBMGR_MODEL_SUPPORTSDAMAGEFX, LTTRUE) != LTFALSE;
+		m_buteMgr.GetString(s_aTagName, MODELBMGR_MODEL_HIDDENPIECES, "", m_aModels[iModel].m_szHiddenPieces, sizeof(m_aModels[iModel].m_szHiddenPieces));
         m_aModels[iModel].m_bAIIgnoreBody = (LTBOOL)m_buteMgr.GetBool(s_aTagName, MODELBMGR_MODEL_AIIGNOREBODY, MODELBMGR_MODEL_DEFAULT_AIIGNOREBODY);
 		m_aModels[iModel].m_fUnalertDamageFactor = (LTFLOAT)m_buteMgr.GetDouble( s_aTagName, MODELBMGR_MODEL_UNALERTDAMAGEMOD, MODELBMGR_MODEL_DEFAULT_UNALERTDAMAGEMOD );
 
@@ -1822,6 +1826,16 @@ LTBOOL CModelButeMgr::IsModelAIOnly(ModelId eModelId)
 //	PURPOSE:	Flags if the body associated with this model can be carried.
 //
 // ----------------------------------------------------------------------- //
+
+bool CModelButeMgr::ModelSupportsDamageFX(ModelId eModelId) const
+{
+	return eModelId < 0 || eModelId >= m_cModels || m_aModels[eModelId].m_bSupportsDamageFX;
+}
+
+const char* CModelButeMgr::GetModelHiddenPieces(ModelId eModelId) const
+{
+	return (eModelId >= 0 && eModelId < m_cModels) ? m_aModels[eModelId].m_szHiddenPieces : "";
+}
 
 LTBOOL CModelButeMgr::CanModelBeCarried(ModelId eModelId)
 {
