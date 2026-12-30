@@ -150,6 +150,20 @@ bool CHUDPings::AddPing(const char* szName)
 	ping.fStayTime = pChr->fStayTime;
 	m_Pings.push_back(ping);
 	PlacePings();
+
+	// Retail 0x1004312a: no new sound while the last one plays.
+	if (g_pLTClient->GetTime() > m_fSoundEndTime)
+	{
+		if (m_hSound)
+			g_pLTClient->SoundMgr()->KillSound(m_hSound);
+		m_hSound = g_pClientSoundMgr->PlayInterfaceSound("interface\\snd\\newping.wav", PLAYSOUND_GETHANDLE);
+		if (m_hSound)
+		{
+			LTFLOAT fDuration = 0.0f;
+			g_pLTClient->SoundMgr()->GetSoundDuration(m_hSound, fDuration);
+			m_fSoundEndTime = g_pLTClient->GetTime() + fDuration;
+		}
+	}
 	return true;
 }
 

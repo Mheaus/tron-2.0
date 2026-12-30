@@ -236,6 +236,8 @@ protected:
 	CProceduralCtrl m_ProcCtrl[5];
 
 	PlayerSubroutine * m_pHotSub;
+	HLTSOUND m_hIconSound = LTNULL;
+	void UpdateIconSound(bool bPlay);
 	PlayerSubroutine * m_pCursorSub;
 	bool				m_bToolTipToggleWasOn;
 	int					m_nLastDropSegment;		// memory segment of the last hover sound, or -1

@@ -68,6 +68,8 @@ private:
 	int			m_nBlinkCount;
 	float		m_fBlinkTime;
 	float		m_fScale;
+	float		m_fSoundEndTime = 0.0f;
+	HLTSOUND	m_hSound = LTNULL;
 };
 
 #endif

@@ -1703,12 +1703,14 @@ void CTronPlayerStats::SetPermissions(uint8 nPermissionSet)
 {
 	m_nPermissions = nPermissionSet;
 	g_pHUDMgr->QueueUpdate(kHUDPermissions);
+	g_pClientSoundMgr->PlaySoundLocal("permissionkey");
 }
 
 void CTronPlayerStats::SetRequiredPermissions(uint8 nPermissionSet)
 {
 	m_nRequiredPermissions = nPermissionSet;
 	g_pHUDMgr->QueueUpdate(kHUDPermissions);
+	g_pClientSoundMgr->PlaySoundLocal("permissionkey");
 }
 
 void CTronPlayerStats::ClearPermissions()
