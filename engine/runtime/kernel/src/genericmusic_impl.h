@@ -527,13 +527,16 @@ public:
 			{
 				m_sound_instances = sound_instances;
 				m_num_sound_instances = num_instances;
-				m_current_instance = 1;
+				m_current_instance = 0;
 			}
 
 			unsigned int GetNumInstances() { return m_num_sound_instances; }
 
 			unsigned int GetCurrentInstance() { return m_current_instance; }
 			void AdvanceInstance() { m_current_instance++; }
+
+			// A segment that another one replaced starts no more waves; those that sound go on to their end.
+			void EndStarts() { m_current_instance = m_num_sound_instances; m_bAtEnd = true; }
 
 			// get the segment that was used to create this segment state
 			CSegment* GetSegment() { return m_pSegment; };
@@ -583,7 +586,7 @@ public:
 			CSegmentState* Find(const void* pDMSegmentState);
 
 			// add a new segment state (creates, and add to the list)
-			void CreateSegmentState(CSoundInstance** pSoundInstances, CSegment* pSegment, unsigned int num_instances);
+			CSegmentState* CreateSegmentState(CSoundInstance** pSoundInstances, CSegment* pSegment, unsigned int num_instances);
 
 			// cleanup a segment state (stops, deletes, and removes from list)
 			void CleanupSegmentState(CLTDirectMusicMgr* pLTDMMgr, CSegmentState* pSegmentState, LTDMEnactTypes nStart = LTDMEnactImmediatly, bool bOnlyIfNotPlaying = false);
@@ -912,14 +915,38 @@ public:
 		// Terminate reverb if it was enabled.
 		bool TermReverb();
 
-		bool PlayInstance(CSoundInstance* instance, int reset_prev = 1);
+		void PlayInstance(CSoundInstance* instance);
+
+		// Starts a segment now, nLate ms after the moment at which it should start.
+		void StartSegment(CSegmentStateList& lstStates, CSoundInstance** pSoundInstances, CSegment* pSegment, unsigned int num_instances, uint32 nLate = 0);
+
+		// Starts a primary segment at the next bar, beat, ... of the one that plays.
+		void StartSegmentAt(CSoundInstance** pSoundInstances, CSegment* pSegment, unsigned int num_instances, LTDMEnactTypes nEnact);
+
+		// Starts the waves of a segment whose time has come.
+		void StartWaves(CSegmentState* pState);
 
 		// The time line of a segment file, in ms, in the order of its waves
 		struct CSegmentTimes
 		{
 			uint32 m_nLength = 0;
 			std::vector<uint32> m_aStarts;
+			std::vector<uint32> m_aBars, m_aBeats, m_aGrids;
+
+			// The next moment of this kind at nClock or after it; the end of the segment is one of each kind.
+			uint32 NextMoment(LTDMEnactTypes nEnact, uint32 nClock) const;
 		};
+
+		// A primary segment that waits for its moment.
+		struct CPendingStart
+		{
+			bool m_bActive = false;
+			CSoundInstance** m_pSoundInstances = LTNULL;
+			CSegment* m_pSegment = LTNULL;
+			unsigned int m_nNumInstances = 0;
+			uint32 m_nAt = 0;			// on the clock of the segment that plays
+		};
+		CPendingStart m_PendingStart;
 		static bool ReadSegmentTimes(const std::vector<uint8>& aFile, CSegmentTimes& times, std::vector<std::string>& aFiles, std::vector<float>& aGains);
 		void SetInstanceVolume(CSoundInstance* instance);
 		bool UpdateSegmentStates();
@@ -1009,7 +1036,7 @@ public:
 		// Volume offset to apply.
 		int m_nVolumeOffset;
 
-		uint16 m_nVolume;
+		int m_nVolume = 0;		// hundredths of a dB
 
 		// nunber of pchannels to use
 		int m_nNumPChannels;

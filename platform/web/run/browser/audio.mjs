@@ -7,7 +7,7 @@
 export const OP = {
   play: 1, stop: 2, gain: 3, loop: 4, position: 5, referenceDistance: 6, maxDistance: 7,
   listenerPosition: 8, listenerOrientation: 9, deleteSource: 10, deleteBuffer: 11, pitch: 12,
-  queue: 13, playQueue: 14,
+  queue: 13, playQueue: 14, rolloff: 15, relative: 16, loopPoints: 17,
 };
 const MAX_SOURCES = 1024;
 const CMD_SIZE = 8;
@@ -146,7 +146,7 @@ export class AudioPlayer {
   source(id) {
     let s = this.sources.get(id);
     if (!s) {
-      s = { node: null, gain: this.ctx.createGain(), panner: null, loop: false, position: [0, 0, 0], ref: 1, max: 1e9,
+      s = { node: null, gain: this.ctx.createGain(), panner: null, ear: null, relative: false, loop: false, position: [0, 0, 0], ref: 1, max: 1e9, rolloff: 1,
         stream: { playing: false, pending: [], nodes: new Set(), end: 0, count: 0 } };
       s.gain.connect(this.master);
       this.sources.set(id, s);
@@ -157,7 +157,7 @@ export class AudioPlayer {
   panner(s) {
     if (!s.panner) {
       s.panner = new PannerNode(this.ctx, {
-        panningModel: this.panningModel, distanceModel: 'inverse', refDistance: s.ref, maxDistance: s.max, rolloffFactor: 1,
+        panningModel: this.panningModel, distanceModel: 'inverse', refDistance: s.ref, maxDistance: s.max, rolloffFactor: s.rolloff,
       });
       s.panner.connect(s.gain);
     }
@@ -167,6 +167,20 @@ export class AudioPlayer {
     s.panner.positionY.value = y;
     s.panner.positionZ.value = z;
     return s.panner;
+  }
+
+  // Where a node of the source goes. OpenAL places only mono sounds in 3D. The place of a relative source does not turn with
+  // the listener; the engine uses only the line from ear to ear for it, -1 left to 1 right.
+  output(s, buffer) {
+    if (buffer.numberOfChannels !== 1) return s.gain;
+    if (!s.relative) return this.panner(s);
+    if (!s.ear) {
+      s.ear = new StereoPannerNode(this.ctx);
+      s.ear.connect(s.gain);
+    }
+    const length = Math.hypot(...s.position);
+    s.ear.pan.value = length > 0 ? s.position[0] / length : 0;
+    return s.ear;
   }
 
   // A stream plays its buffers one after the other, without a gap. A buffer that starts the stream,
@@ -227,8 +241,8 @@ export class AudioPlayer {
           if (this.trace && buffer.duration > 10) this.log(`audio trace: source ${id} buffer ${a} ended at ${this.ctx.currentTime.toFixed(2)}`);
         };
         if (this.trace && buffer.duration > 10) this.log(`audio trace: source ${id} plays buffer ${a} from ${b.toFixed(2)} s at ${this.ctx.currentTime.toFixed(2)}`);
-        // OpenAL places only mono sounds in 3D.
-        node.connect(buffer.numberOfChannels === 1 ? this.panner(s) : s.gain);
+        if (buffer.loopPoints) [node.loopStart, node.loopEnd] = buffer.loopPoints;
+        node.connect(this.output(s, buffer));
         node.start(0, Math.min(b, buffer.duration));
         this.stats.plays++;
         if (buffer.duration > 10 && !this.loggedLong.has(a)) {
@@ -273,6 +287,18 @@ export class AudioPlayer {
         if (s.panner) this.panner(s);
         break;
       }
+      case OP.rolloff: {
+        const s = this.source(id);
+        s.rolloff = a;
+        if (s.panner) s.panner.rolloffFactor = a;
+        break;
+      }
+      case OP.relative: this.source(id).relative = a === 1; break;
+      case OP.loopPoints: {
+        const buffer = this.buffers.get(id);
+        if (buffer) buffer.loopPoints = [a, b];
+        break;
+      }
       case OP.referenceDistance: {
         const s = this.source(id);
         s.ref = a;
@@ -299,7 +325,7 @@ export class AudioPlayer {
         break;
       case OP.deleteSource: {
         const s = this.sources.get(id);
-        if (s) { this.stopNode(s); s.gain.disconnect(); s.panner?.disconnect(); this.sources.delete(id); }
+        if (s) { this.stopNode(s); s.gain.disconnect(); s.panner?.disconnect(); s.ear?.disconnect(); this.sources.delete(id); }
         break;
       }
       case OP.deleteBuffer: this.buffers.delete(id); break;

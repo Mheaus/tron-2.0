@@ -51,6 +51,7 @@ class CAIHuman : public CAI
 		LTBOOL IsHovering() { return ( m_eHumanType == eHT_Hovering ); }
 		
 		eHumanType m_eHumanType;
+		bool m_bGhost;
 
 		// Attachments
 
@@ -60,6 +61,10 @@ class CAIHuman : public CAI
 
         virtual LTBOOL IsObjectVisibleFromKnee(ObjectFilterFn fn, HOBJECT hObj, LTFLOAT fVisibleDistanceSqr, LTBOOL bFOV /* = LTTRUE */);
         virtual LTBOOL IsPositionVisibleFromKnee(ObjectFilterFn fn, const LTVector& vSourcePosition, LTFLOAT fVisibleDistanceSqr, LTBOOL bFOV /* = LTTRUE */);
+
+		// Retail Tron (OBJECT.LTO 0x10163600): a character with CanGhost fades to 0.1 while it is a ghost, and back.
+		// It stays solid.
+		void SetGhost( bool bGhost );
 
 		// Weapons
 
@@ -174,6 +179,8 @@ class CAIHuman : public CAI
 		// Updates
 
 		virtual void PreUpdate();
+		virtual void Update();
+		void UpdateGhost();
 		virtual void UpdateAnimation();
 		virtual void UpdateMovement();
 		virtual void UpdateTarget();

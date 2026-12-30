@@ -561,6 +561,7 @@ void ArchiveBin::Save(ILTMessage_Write *pMsg)
 	WriteItemString(pMsg, m_sInvalidPSetCmd);
 	for (const Item &item : m_aItems)
 		pMsg->Writeuint8(item.nFalseCondition);
+	pMsg->Writefloat(m_fRadius);
 }
 
 void ArchiveBin::Load(ILTMessage_Read *pMsg)
@@ -609,6 +610,10 @@ void ArchiveBin::Load(ILTMessage_Read *pMsg)
 		g_pLTServer->CPrint("ArchiveBin %s: the save is older than the false conditions of the virus scan. They are rolled again.",
 			GetObjectName(m_hObject));
 	}
+
+	// Without the field the radius keeps its default of 300.
+	if (g_pVersionMgr->GetCurrentSaveVersion() >= CVersionMgr::kSaveVersion__TronArchiveBinRadius)
+		m_fRadius = pMsg->Readfloat();
 }
 
 int ArchiveBin::GetSlotPSet(int nSlot) const

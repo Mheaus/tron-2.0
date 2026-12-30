@@ -5252,5 +5252,10 @@ void CGameClientShell::SetGameType(GameType eGameType)
 		default:
 			break;
 	}
+	if( g_pSubroutineMgr )
+	{
+		const bool bDerez = eGameType == eGameTypeDeathmatch || eGameType == eGameTypeTeamDeathmatch;
+		g_pSubroutineMgr->LoadWeaponValues( bDerez ? SUBROUTINE_DM_FILE : SUBROUTINE_DEFAULT_FILE );
+	}
 	m_eGameType = eGameType;
 }

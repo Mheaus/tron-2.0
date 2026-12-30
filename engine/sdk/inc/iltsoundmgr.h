@@ -10,7 +10,8 @@
 
 // uncomment one of these for filter support
 // #define USE_DX8_SOFTWARE_FILTERS
-#ifdef _M_IX86
+// The OpenAL driver makes them with the extension EFX; the browser has no such extension.
+#if defined(_M_IX86) || (!defined(_WIN32) && !defined(__EMSCRIPTEN__))
 #ifndef USE_EAX20_HARDWARE_FILTERS
 #define USE_EAX20_HARDWARE_FILTERS
 #endif

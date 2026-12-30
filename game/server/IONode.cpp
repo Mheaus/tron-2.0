@@ -121,6 +121,15 @@ uint32 IONode::EngineMessageFn(uint32 messageID, void *pData, LTFLOAT fData)
 			return dwRet;
 		}
 
+		case MID_INITIALUPDATE:
+		{
+			uint32 dwRet = PropType::EngineMessageFn(messageID, pData, fData);
+			// Older saves hold the node with the wrong flag.
+			if (fData == INITIALUPDATE_SAVEGAME)
+				SetSolid();
+			return dwRet;
+		}
+
 		case MID_UPDATE:
 		{
 			uint32 dwRet = PropType::EngineMessageFn(messageID, pData, fData);
@@ -244,6 +253,13 @@ void IONode::SetState(State eState)
 	UpdateCanActivate();
 }
 
+// Retail (OBJECT.LTO 0x100226a3): the node has no mass, but the player cannot walk through it.
+// Prop makes a prop that is lighter than the player non-solid on the client.
+void IONode::SetSolid()
+{
+	g_pCommonLT->SetObjectFlags(m_hObject, OFT_Flags, FLAG_SOLID, FLAG_SOLID | FLAG_CLIENTNONSOLID);
+}
+
 bool IONode::Setup()
 {
 	m_ActivateTypeHandler.SetActivateType(IONODE_ACTIVATE_TYPE);
@@ -252,7 +268,7 @@ bool IONode::Setup()
 
 	// PropType::Setup applies the files of the prop type again. Retail uses the ModelButes files,
 	// and the node is solid, but the prop type is not.
-	g_pCommonLT->SetObjectFlags(m_hObject, OFT_Flags, FLAG_SOLID, FLAG_SOLID);
+	SetSolid();
 	m_eState = m_bPinged ? kState_Ready : kState_Off;
 	SetSkin(m_bPinged);
 	UpdateCanActivate();

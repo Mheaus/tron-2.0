@@ -98,6 +98,7 @@ LTBOOL CAIHumanState::Init(CAIHuman* pAIHuman)
 	}
 
 	m_pAIHuman = pAIHuman;
+	m_pAIHuman->SetGhost( false );
 
 	return LTTRUE;
 }
@@ -3974,6 +3975,7 @@ LTBOOL CAIHumanStateChase::Init(CAIHuman* pAIHuman)
 	m_eStateStatus = kSStat_Pursue;
 
 	m_pAIHuman->SetAwareness( kAware_Alert );
+	m_pAIHuman->SetGhost( true );
 
 	return LTTRUE;
 }
@@ -4215,6 +4217,9 @@ void CAIHumanStateChase::Update()
 			// Shoot blind while running.
 
 			m_pStrategyShoot->SetShootBlind( m_pStrategyFollowPath->IsSet() );
+
+			// Retail (OBJECT.gamedll 0x101e9299): it can be seen while it shoots.
+			GetAI()->SetGhost( ( eRangeStatus == eRangeStatusTooFar ) || !pTarget->IsVisibleFromWeapon() );
 
 			if ( m_pStrategyShoot->IsFiring() )
 			{

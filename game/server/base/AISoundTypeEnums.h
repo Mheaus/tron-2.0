@@ -108,3 +108,13 @@ ADD_AISOUND_TYPE(FconBazaPain)				// kAIS_FconBazaPain
 ADD_AISOUND_TYPE(FconPopoffPain)			// kAIS_FconPopoffPain
 ADD_AISOUND_TYPE(FconBazaDeath)				// kAIS_FconBazaDeath
 ADD_AISOUND_TYPE(FconPopoffDeath)			// kAIS_FconPopoffDeath
+ADD_AISOUND_TYPE(DamagePRoded)				// kAIS_DamagePRoded
+ADD_AISOUND_TYPE(DamageEnergyClawed)		// kAIS_DamageEnergyClawed
+ADD_AISOUND_TYPE(DamagePrankstered)			// kAIS_DamagePrankstered
+ADD_AISOUND_TYPE(PranksterBit)				// kAIS_PranksterBit
+ADD_AISOUND_TYPE(Greeting)					// kAIS_Greeting
+ADD_AISOUND_TYPE(BackupLoaded)				// kAIS_BackupLoaded
+ADD_AISOUND_TYPE(Melee)						// kAIS_Melee
+ADD_AISOUND_TYPE(PlayerDeathResponse)		// kAIS_PlayerDeathResponse
+ADD_AISOUND_TYPE(SeeCoreDump)				// kAIS_SeeCoreDump
+ADD_AISOUND_TYPE(UnpanicActivate)			// kAIS_UnpanicActivate

@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cfloat>
+#include <cmath>
 #include <cstdio>
 #include <deque>
 #include <unordered_map>
@@ -15,6 +16,11 @@
 #include <vector>
 
 #include "web_al.h"
+
+// Extension AL_SOFT_loop_points.
+#ifndef AL_LOOP_POINTS_SOFT
+#define AL_LOOP_POINTS_SOFT 0x2015
+#endif
 
 namespace {
 
@@ -34,6 +40,9 @@ enum Op {
 	kPitch = 12,
 	kQueue = 13,
 	kPlayQueue = 14,
+	kRolloff = 15,
+	kRelative = 16,
+	kLoopPoints = 17,
 };
 
 // The page keeps one "ended" slot per source id.
@@ -44,6 +53,15 @@ struct Buffer {
 	ALsizei frequency = 0;
 	int channels = 0;
 	int bits = 0;
+	// The part that repeats, in samples; an end of 0 is the end of the buffer.
+	ALint loopStart = 0;
+	ALint loopEnd = 0;
+};
+
+struct Vec {
+	float x = 0;
+	float y = 0;
+	float z = 0;
 };
 
 // A buffer in the stream of a source (alSourceQueueBuffers). The serial is unique for the run, so
@@ -67,6 +85,10 @@ struct Source {
 	ALint startOffset = 0;
 	double startMs = 0;
 	float pitch = 1.0f;
+	// The part of the pitch that the motion makes.
+	float doppler = 1.0f;
+	Vec position;
+	Vec velocity;
 };
 
 ALenum g_error = AL_NO_ERROR;
@@ -79,6 +101,11 @@ int g_nextSerial = 1;
 // Unique for the run, as the serials: a reused source id must not read the "ended" value of its old source.
 int g_nextGeneration = 1;
 std::unordered_set<ALenum> g_loggedEnums;
+Vec g_listenerPosition;
+Vec g_listenerVelocity;
+float g_dopplerFactor = 1.0f;
+// The default of OpenAL, in units a second.
+constexpr float kSpeedOfSound = 343.3f;
 int g_device = 0;
 int g_context = 0;
 bool g_contextCreated = false;
@@ -206,13 +233,47 @@ static ALint CurrentOffset(ALuint id, Source &s)
 		return 0;
 	const Buffer &b = it->second;
 	const int frameBytes = b.channels * b.bits / 8;
-	const double frames = (emscripten_get_now() - s.startMs) * s.pitch * b.frequency / 1000.0;
+	const double frames = (emscripten_get_now() - s.startMs) * s.pitch * s.doppler * b.frequency / 1000.0;
 	long long offset = s.startOffset + static_cast<long long>(frames) * frameBytes;
-	if (s.looping)
-		offset %= b.size;
+	const long long start = static_cast<long long>(b.loopStart) * frameBytes;
+	const long long end = b.loopEnd ? static_cast<long long>(b.loopEnd) * frameBytes : b.size;
+	if (s.looping && s.startOffset < end && offset >= end)
+		offset = start + (offset - end) % (end - start);
 	else if (offset > b.size)
 		offset = b.size;
 	return static_cast<ALint>(offset - offset % frameBytes);
+}
+
+// The offset clock runs at the speed of the sound, so it starts again at each change of it.
+static void RestartClock(ALuint id, Source &s)
+{
+	if (s.state != AL_PLAYING || !s.queue.empty())
+		return;
+	s.startOffset = CurrentOffset(id, s);
+	s.startMs = emscripten_get_now();
+}
+
+// The formula of OpenAL 1.1, section 3.5.2. Web Audio has no Doppler effect, so it goes into the pitch.
+static float DopplerPitch(const Source &s)
+{
+	const Vec d = { g_listenerPosition.x - s.position.x, g_listenerPosition.y - s.position.y, g_listenerPosition.z - s.position.z };
+	const float length = std::sqrt(d.x * d.x + d.y * d.y + d.z * d.z);
+	if (s.relative || length <= 0.0f || g_dopplerFactor <= 0.0f)
+		return 1.0f;
+	const auto along = [&](const Vec &v) {
+		return std::min(g_dopplerFactor * (d.x * v.x + d.y * v.y + d.z * v.z) / length, kSpeedOfSound * 0.99f);
+	};
+	return (kSpeedOfSound - along(g_listenerVelocity)) / (kSpeedOfSound - along(s.velocity));
+}
+
+static void UpdateDoppler(ALuint id, Source &s)
+{
+	const float doppler = DopplerPitch(s);
+	if (std::fabs(doppler - s.doppler) < 0.0002f)
+		return;
+	RestartClock(id, s);
+	s.doppler = doppler;
+	web_al_cmd(kPitch, static_cast<int>(id), s.pitch * s.doppler, 0, 0, 0, 0, 0);
 }
 
 static void Play(ALuint id, Source &s, ALint offset)
@@ -236,7 +297,7 @@ static void Play(ALuint id, Source &s, ALint offset)
 	s.startOffset = offset;
 	s.startMs = emscripten_get_now();
 	web_al_cmd(kPlay, static_cast<int>(id), s.buffer, static_cast<double>(offset / frameBytes) / b.frequency,
-		s.generation, s.looping ? 1 : 0, s.pitch, 0);
+		s.generation, s.looping ? 1 : 0, s.pitch * s.doppler, 0);
 }
 
 void web_al_flush()
@@ -337,7 +398,32 @@ void alBufferData(ALuint buffer, ALenum format, const ALvoid *data, ALsizei size
 	}
 	b.size = size;
 	b.frequency = frequency;
+	b.loopStart = b.loopEnd = 0;
 	web_al_buffer(static_cast<int>(buffer), data, size, b.channels, b.bits, frequency);
+}
+
+void alBufferiv(ALuint buffer, ALenum param, const ALint *values)
+{
+	auto it = g_buffers.find(buffer);
+	if (it == g_buffers.end()) {
+		SetError(AL_INVALID_NAME);
+		return;
+	}
+	Buffer &b = it->second;
+	if (param != AL_LOOP_POINTS_SOFT) {
+		LogEnumOnce("alBufferiv", param);
+		SetError(AL_INVALID_ENUM);
+		return;
+	}
+	const ALint frames = b.channels ? b.size / (b.channels * b.bits / 8) : 0;
+	if (values[0] < 0 || values[0] >= values[1] || values[1] > frames) {
+		SetError(AL_INVALID_VALUE);
+		return;
+	}
+	b.loopStart = values[0];
+	b.loopEnd = values[1];
+	web_al_cmd(kLoopPoints, static_cast<int>(buffer), static_cast<double>(b.loopStart) / b.frequency,
+		static_cast<double>(b.loopEnd) / b.frequency, 0, 0, 0, 0);
 }
 
 void alGetBufferi(ALuint buffer, ALenum param, ALint *value)
@@ -409,6 +495,19 @@ void alSourceStop(ALuint source)
 	}
 }
 
+// The page gets both commands in one message, so the sources start at one moment.
+void alSourcePlayv(ALsizei n, const ALuint *sources)
+{
+	for (ALsizei i = 0; i < n; ++i)
+		alSourcePlay(sources[i]);
+}
+
+void alSourceStopv(ALsizei n, const ALuint *sources)
+{
+	for (ALsizei i = 0; i < n; ++i)
+		alSourceStop(sources[i]);
+}
+
 void alSourcei(ALuint source, ALenum param, ALint value)
 {
 	Source *s = FindSource(source);
@@ -424,8 +523,11 @@ void alSourcei(ALuint source, ALenum param, ALint value)
 		break;
 	case AL_SOURCE_RELATIVE:
 		s->relative = value != AL_FALSE;
+		web_al_cmd(kRelative, static_cast<int>(source), s->relative ? 1 : 0, 0, 0, 0, 0, 0);
+		UpdateDoppler(source, *s);
 		break;
 	case AL_LOOPING:
+		RestartClock(source, *s);
 		s->looping = value != AL_FALSE;
 		web_al_cmd(kLoop, static_cast<int>(source), s->looping ? 1 : 0, 0, 0, 0, 0, 0);
 		break;
@@ -451,6 +553,9 @@ void alSourcef(ALuint source, ALenum param, ALfloat value)
 	case AL_GAIN:
 		web_al_cmd(kGain, static_cast<int>(source), value, 0, 0, 0, 0, 0);
 		break;
+	case AL_ROLLOFF_FACTOR:
+		web_al_cmd(kRolloff, static_cast<int>(source), value, 0, 0, 0, 0, 0);
+		break;
 	case AL_REFERENCE_DISTANCE:
 		web_al_cmd(kReferenceDistance, static_cast<int>(source), value, 0, 0, 0, 0, 0);
 		break;
@@ -467,13 +572,9 @@ void alSourcef(ALuint source, ALenum param, ALfloat value)
 		}
 		if (value == s->pitch)
 			break;
-		// The offset clock runs at the pitch, so restart it from the offset at the old pitch.
-		if (s->state == AL_PLAYING) {
-			s->startOffset = CurrentOffset(source, *s);
-			s->startMs = emscripten_get_now();
-		}
+		RestartClock(source, *s);
 		s->pitch = value;
-		web_al_cmd(kPitch, static_cast<int>(source), value, 0, 0, 0, 0, 0);
+		web_al_cmd(kPitch, static_cast<int>(source), s->pitch * s->doppler, 0, 0, 0, 0, 0);
 		break;
 	default:
 		LogEnumOnce("alSourcef", param);
@@ -483,14 +584,18 @@ void alSourcef(ALuint source, ALenum param, ALfloat value)
 
 void alSource3f(ALuint source, ALenum param, ALfloat x, ALfloat y, ALfloat z)
 {
-	if (!FindSource(source))
+	Source *s = FindSource(source);
+	if (!s)
 		return;
 	switch (param) {
 	case AL_POSITION:
+		s->position = { x, y, z };
 		web_al_cmd(kPosition, static_cast<int>(source), x, y, z, 0, 0, 0);
+		UpdateDoppler(source, *s);
 		break;
 	case AL_VELOCITY:
-		// Web Audio has no Doppler effect.
+		s->velocity = { x, y, z };
+		UpdateDoppler(source, *s);
 		break;
 	default:
 		LogEnumOnce("alSource3f", param);
@@ -575,11 +680,26 @@ void alSourceUnqueueBuffers(ALuint source, ALsizei n, ALuint *buffers)
 void alListener3f(ALenum param, ALfloat x, ALfloat y, ALfloat z)
 {
 	if (param == AL_POSITION) {
+		g_listenerPosition = { x, y, z };
 		web_al_cmd(kListenerPosition, 0, x, y, z, 0, 0, 0);
-	} else if (param != AL_VELOCITY) {
+	} else if (param == AL_VELOCITY) {
+		g_listenerVelocity = { x, y, z };
+	} else {
 		LogEnumOnce("alListener3f", param);
 		SetError(AL_INVALID_ENUM);
+		return;
 	}
+	for (auto &[id, s] : g_sources)
+		UpdateDoppler(id, s);
+}
+
+void alDopplerFactor(ALfloat value)
+{
+	if (value < 0.0f) {
+		SetError(AL_INVALID_VALUE);
+		return;
+	}
+	g_dopplerFactor = value;
 }
 
 void alListenerfv(ALenum param, const ALfloat *values)

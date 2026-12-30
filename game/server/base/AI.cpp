@@ -781,6 +781,7 @@ CAI::CAI() : CCharacter()
     m_bActivated = LTFALSE;
 	m_bAlwaysActivate = LTFALSE;
 	m_nTalkIcons = 0;
+	m_fNextGreeting = 0.0f;
 	m_nTalkIconStringId = 0;
 	m_bCanTalk = true;
 	m_bTalkLock = false;
@@ -1057,6 +1058,21 @@ uint32 CAI::EngineMessageFn(uint32 messageID, void *pData, LTFLOAT fData)
 				if( m_lstAIs.size( ) >= ( uint32 )g_AIMaxNumber.GetFloat( ))
 				{
 					g_pLTServer->CPrint("Spawned AI over the max limit");
+					return 0;
+				}
+			}
+
+			// A character without a known model cannot live: it has no body, no motions and no attributes.
+			if( nInfo == PRECREATE_WORLDFILE || nInfo == PRECREATE_STRINGPROP )
+			{
+				GenericProp genProp;
+				const bool bHasModel = g_pLTServer->GetPropGeneric( "ModelTemplate", &genProp ) == LT_OK;
+				if( !bHasModel || !g_pModelButeMgr->GetModelFilename( g_pModelButeMgr->GetModelId( genProp.m_String )))
+				{
+					GenericProp genName;
+					const bool bHasName = g_pLTServer->GetPropGeneric( "Name", &genName ) == LT_OK;
+					g_pLTServer->CPrint( "Character %s: unknown ModelTemplate \"%s\". It is not created.",
+						bHasName ? genName.m_String : "", bHasModel ? genProp.m_String : "" );
 					return 0;
 				}
 			}
@@ -2131,6 +2147,25 @@ void CAI::Activate()
 
 			UpdateUserFlagCanActivate();
 		}
+		// Nothing to do for the player: a word, at most one in 2 s (OBJECT.LTO 0x10121253)
+		else if ( !m_hstrCmdActivateOn && !m_hstrCmdActivateOff && g_pLTServer->GetTime() > m_fNextGreeting )
+		{
+			PlaySound( kAIS_Greeting, LTFALSE );
+			m_fNextGreeting = g_pLTServer->GetTime() + 2.0f;
+		}
+	}
+}
+
+// OBJECT.LTO 0x1015faf0
+void CAI::HandleKill(HOBJECT hVictim)
+{
+	if ( !IsPlayer( hVictim ) )
+		return;
+
+	CCharacter* pPlayer = (CCharacter*)g_pLTServer->HandleToObject( hVictim );
+	if ( pPlayer && GetAlignment( GetRelationSet(), pPlayer->GetRelationData() ) == HATE )
+	{
+		PlaySound( kAIS_PlayerDeathResponse, LTTRUE );
 	}
 }
 
@@ -3582,6 +3617,26 @@ void CAI::InitAttackSides()
 	else
 	{
 		m_CurAttackSide = m_aAttackSides[ GetRandom( 0, (int)m_aAttackSides.size() - 1 ) ];
+	}
+}
+
+// ----------------------------------------------------------------------- //
+//
+//	ROUTINE:	CAI::GetAttackSideProp
+//
+//	PURPOSE:	Retail Tron (OBJECT.gamedll 0x10222692): the direction of the
+//				attack animations follows the attack side.
+//
+// ----------------------------------------------------------------------- //
+
+EnumAnimProp CAI::GetAttackSideProp() const
+{
+	switch( m_CurAttackSide.eSide )
+	{
+		case kAttackSide_Left:		return kAP_Left;
+		case kAttackSide_Right:		return kAP_Right;
+		case kAttackSide_Center:	return kAP_Center;
+		default:					return kAP_None;
 	}
 }
 

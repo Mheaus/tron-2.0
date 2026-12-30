@@ -1090,7 +1090,7 @@ static LTRESULT sm_RestoreInterlinks(LTObject *pObject, ILTStream *pStream,
 
 void sm_SaveObjects(ILTStream *pStream, ObjectList *pList, uint32 dwParam, uint32 flags)
 {
-    unsigned long terminator;
+    uint64 terminator;
     LTObject *pObj;
     ObjectLink *pLink;
     HHashIterator *hIterator;
@@ -1184,7 +1184,7 @@ void sm_SaveObjects(ILTStream *pStream, ObjectList *pList, uint32 dwParam, uint3
     }
 
     // Write the terminator.
-    terminator = (unsigned long)-1;
+    terminator = (uint64)-1;
     GS_STREAM_WRITE(terminator);
 
 
@@ -1272,9 +1272,23 @@ static LTRESULT sm_CheckObjectChain(ILTStream *pStream, int objectCount)
 	return LT_OK;
 }
 
+// The end mark has 8 bytes, but 4 in the older saves of a 32-bit build. The two 16-bit counts of the
+// first object follow it, and they are never both 0xffff.
+static void sm_SkipTerminator(ILTStream *pStream, int objectCount)
+{
+	uint32 mark, next;
+	GS_STREAM_READ(mark);
+	if (objectCount < 1)
+		return;
+	uint32 pos = pStream->GetPos();
+	GS_STREAM_READ(next);
+	if (next != (uint32)-1)
+		pStream->SeekTo(pos);
+}
+
 LTRESULT sm_RestoreObjects(ILTStream *pStream, uint32 dwParam, uint32 flags)
 {
-    unsigned long startPos;
+    uint32 startPos;
     LTRESULT dResult;
     LTObject **pObjects;
     int i, objectCount;
@@ -1368,8 +1382,7 @@ LTRESULT sm_RestoreObjects(ILTStream *pStream, uint32 dwParam, uint32 flags)
 		if(( int )s_dwCurRestoreObject == objectCount )
 		{
 			dResult = LT_FINISHED;
-		    unsigned long terminator;
-			GS_STREAM_READ(terminator);
+			sm_SkipTerminator(pStream, objectCount);
 		}
 
         // If all was well, restore attachments.

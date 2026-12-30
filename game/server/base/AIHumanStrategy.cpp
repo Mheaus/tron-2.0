@@ -3730,6 +3730,8 @@ CAIHumanStrategyShoot::CAIHumanStrategyShoot()
 	m_bShootBlind = LTFALSE;
 	m_hFiringSocket = INVALID_MODEL_SOCKET;
 	m_iAnimRandomSeed = -1;
+	m_eDirection = kAP_None;
+	m_bSideChanged = false;
 }
 
 CAIHumanStrategyShoot::~CAIHumanStrategyShoot()
@@ -3752,20 +3754,36 @@ LTBOOL CAIHumanStrategyShoot::Init(CAIHuman* pAIHuman)
 		return LTFALSE;
 	}
 
-	// Get a random seed to use when playing aim and fire.
-	// Only do this for rifles.
+	m_eDirection = GetAI()->GetAttackSideProp();
+	ChooseAttackAnimSeed();
 
-	if( GetAI()->GetCurrentWeaponProp() == kAP_Weapon1 )
+	return LTTRUE;
+}
+
+// ----------------------------------------------------------------------- //
+//
+//	ROUTINE:	CAIHumanStrategyShoot::ChooseAttackAnimSeed
+//
+//	PURPOSE:	Get a random seed to use when playing aim and fire. As retail
+//				(OBJECT.gamedll 0x102226c3), only for rifles and for brains with
+//				UseCachedAttackAnims. Others choose anew for each shot.
+//
+// ----------------------------------------------------------------------- //
+
+void CAIHumanStrategyShoot::ChooseAttackAnimSeed()
+{
+	if( GetAI()->GetCurrentWeaponProp() == kAP_Weapon1 &&
+		GetAI()->GetBrain()->GetAIDataExist( kAIData_UseCachedAttackAnims ) &&
+		GetAI()->GetBrain()->GetAIData( kAIData_UseCachedAttackAnims ) != 0.0f )
 	{
 		CAnimationProps Props;
 		Props.Set(kAPG_Posture, kAP_Stand);
 		Props.Set(kAPG_WeaponPosition, kAP_Up);
 		Props.Set(kAPG_WeaponAction, kAP_Aim);
 		Props.Set(kAPG_Weapon, kAP_Weapon1);
+		Props.Set(kAPG_Direction, m_eDirection);
 		m_iAnimRandomSeed = GetAnimationContext()->ChooseRandomSeed( Props );
 	}
-
-	return LTTRUE;
 }
 
 // ----------------------------------------------------------------------- //
@@ -4022,6 +4040,13 @@ void CAIHumanStrategyShoot::Update(HOBJECT hTarget /* = LTNULL */)
 	CWeapon* pWeapon = GetAI()->GetCurrentWeapon();
 	if ( !pWeapon || !pWeapon->GetParent() ) return;
 
+	// Retail (OBJECT.gamedll 0x10222ae2): the attack animations follow a new attack side.
+	if ( m_eDirection != GetAI()->GetAttackSideProp() )
+	{
+		m_eDirection = GetAI()->GetAttackSideProp();
+		ChooseAttackAnimSeed();
+		m_bSideChanged = true;
+	}
 
 	if ( !IsReloading() )
 	{
@@ -4092,6 +4117,13 @@ LTBOOL CAIHumanStrategyShoot::UpdateAnimation()
 		return LTFALSE;
 	}
 
+	// Retail (OBJECT.gamedll 0x10222dab): after a change of the side, the old animation goes first.
+	if( m_bSideChanged && !GetAnimationContext()->IsLocked() )
+	{
+		m_bSideChanged = false;
+		return LTTRUE;
+	}
+
 	GetAnimationContext()->SetRandomSeed( m_iAnimRandomSeed );
 
 	switch ( m_eState )
@@ -4105,6 +4137,7 @@ LTBOOL CAIHumanStrategyShoot::UpdateAnimation()
 		{
 			GetAnimationContext()->SetProp(kAPG_WeaponAction, kAP_Aim);
 			GetAnimationContext()->SetProp(kAPG_WeaponPosition, kAP_Up);
+			GetAnimationContext()->SetProp(kAPG_Direction, m_eDirection);
 		}
 		break;
 
@@ -4119,6 +4152,7 @@ LTBOOL CAIHumanStrategyShoot::UpdateAnimation()
 				{
 					GetAnimationContext()->SetProp(kAPG_WeaponAction, kAP_Aim);
 					GetAnimationContext()->SetProp(kAPG_WeaponPosition, kAP_Up);
+					GetAnimationContext()->SetProp(kAPG_Direction, m_eDirection);
 					m_eState = eStateAiming;
 					break;
 				}
@@ -4139,6 +4173,7 @@ LTBOOL CAIHumanStrategyShoot::UpdateAnimation()
 					GetAnimationContext()->SetProp(kAPG_WeaponAction, kAP_FireSecondary);
 				}
 				GetAnimationContext()->SetProp(kAPG_WeaponPosition, kAP_Up);
+				GetAnimationContext()->SetProp(kAPG_Direction, m_eDirection);
 			}
 		}
 		break;
@@ -4530,6 +4565,8 @@ void CAIHumanStrategyShootBurst::UpdateFiring(HOBJECT hTarget, const LTVector& v
 
 	if ( pWeapon->GetWeaponData() && pWeapon->GetWeaponData()->nAIWeaponType == kAIWeap_Melee )
 	{
+		// OBJECT.LTO 0x10215d37
+		GetAI()->PlaySound( kAIS_Melee, LTFALSE );
 		GetAI()->GetTarget()->SetPushSpeed(800.f);
 		GetAI()->GetTarget()->SetPushMinDist( GetAI()->GetBrain()->GetAIData( kAIData_MeleeKnockBackDist ) );
 	}

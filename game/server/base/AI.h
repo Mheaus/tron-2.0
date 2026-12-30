@@ -503,6 +503,7 @@ class CAI : public CCharacter, public IAISensing
 		virtual void HandleTouch(HOBJECT hObj);
 		virtual void HandleModelString(ArgList* pArgList);
 		virtual void HandleTargetDied() {}
+		virtual void HandleKill(HOBJECT hVictim);
         virtual bool HandleCommand(const CParsedMsg &cMsg);
 		void HandleCommandParameters(const CParsedMsg &cMsg);
 		void HandleAttach();
@@ -583,6 +584,13 @@ class CAI : public CCharacter, public IAISensing
 			kAttackSide_Right,
 			kAttackSide_Center,
 		};
+
+	public:
+
+		// The direction of the attack animations for the current attack side.
+		EnumAnimProp			GetAttackSideProp() const;
+
+	protected:
 
 		struct AttackSide
 		{
@@ -708,6 +716,7 @@ class CAI : public CCharacter, public IAISensing
 		// One icon at a time, as retail. The values are the retail icon types.
 		enum { kTalkIcon_None = 0, kTalkIcon_Ask = 1, kTalkIcon_Say = 2, kTalkIcon_Listen = 3 };
 		uint8		m_nTalkIcons;
+		LTFLOAT		m_fNextGreeting;		// No greeting before this time
 		uint32		m_nTalkIconStringId;
 		bool		CanActivateNow();
 		void		TalkIconOn(uint8 nIcon, uint32 nStringId);

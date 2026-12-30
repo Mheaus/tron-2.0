@@ -1260,6 +1260,28 @@ namespace
 	}
 }
 
+void CSubroutineMgr::LoadWeaponValues(const char *pszFile)
+{
+	if (m_sWeaponValuesFile == pszFile)
+		return;
+	if (!Parse(pszFile))
+	{
+		g_pLTClient->CPrint("SubroutineMgr: cannot read %s. The weapon values stay as they are.", pszFile);
+		return;
+	}
+	m_sWeaponValuesFile = pszFile;
+	m_WeaponValues.clear();
+	for (int i = 0; i < 100; ++i)
+	{
+		char szName[64];
+		sprintf(s_aTagName, "%s%d", SUBROUTINE_TAG, i);
+		if (!m_buteMgr.Exist(s_aTagName))
+			continue;
+		m_buteMgr.GetString(s_aTagName, SUBROUTINE_NAME, "", szName, sizeof(szName));
+		ReadWeaponValues(s_aTagName, szName);
+	}
+}
+
 void CSubroutineMgr::ReadWeaponValues(const char *pszTag, const char *pszName)
 {
 	if (m_buteMgr.Exist(pszTag, "Distance"))

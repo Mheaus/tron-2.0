@@ -38,10 +38,11 @@ enum JoystickAxisBindings
 	eJoystick_LookInvert,
 };
 
-const int MUSIC_MIN_VOL		= -2500;
-const int MUSIC_MAX_VOL		= 5000;
-const int MUSIC_SLIDER_INC	= 250;
-const int MUSIC_DEFAULT_VOL	= 2500;
+// Hundredths of a dB (retail CSHELL.DLL 0x10057f9f, 0x1005803a, 0x100580d5, 0x100e3ff0).
+const int MUSIC_MIN_VOL		= -3000;
+const int MUSIC_MAX_VOL		= 1000;
+const int MUSIC_SLIDER_INC	= 200;
+const int MUSIC_DEFAULT_VOL	= 0;
 
 const int SOUND_MIN_VOL		= 0;
 const int SOUND_MAX_VOL		= 100;

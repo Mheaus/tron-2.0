@@ -310,6 +310,8 @@ class CAttachments : public IAggregate
 		void AddToObjectList( ObjectList *pObjList, eObjListControl eControl = eObjListNODuplicates );
 
 		void HideAttachments(LTBOOL bHide);
+
+		void SetAttachmentsColor(float r, float g, float b, float a);
 		
 		// This will remove all attachments associated with the model and reattach them.  Useful when switching filenames on a character.
 		virtual void RemoveAndRecreateAttachments();

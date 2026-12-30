@@ -4179,6 +4179,13 @@ void CVehicleMgr::UpdateLightCycleMotion()
 
 	// Set our current rotation...
 	vMoveVel *= fMaxVel;
+
+	// In the air the cycle keeps the speed of its fall.
+	LTVector vCurVel(0.0f, 0.0f, 0.0f);
+	CollisionInfo standingInfo;
+	g_pPhysicsLT->GetVelocity(hObj, &vCurVel);
+	g_pPhysicsLT->GetStandingOn(hObj, &standingInfo);
+	if (!standingInfo.m_hObject && vCurVel.y < 0.0f) vMoveVel.y = vCurVel.y;
 	
 	g_pPhysicsLT->SetAcceleration(g_pMoveMgr->GetObject(), &vZero);
 	g_pPhysicsLT->SetVelocity(hObj, &vMoveVel);
@@ -4280,7 +4287,13 @@ bool CVehicleMgr::MoveLightCycle()
 
 	// Do the dirty work
 	info.m_dt = g_pGameClientShell->GetFrameTime();
+
+	// The speed of the cycle has its own rules. The drag of the player on foot would take a part that depends on the frame rate.
+	float fFriction = 0.0f;
+	pPhysics->GetFrictionCoefficient(hObj, &fFriction);
+	pPhysics->SetFrictionCoefficient(hObj, 0.0f);
 	pPhysics->UpdateMovement(&info);
+	pPhysics->SetFrictionCoefficient(hObj, fFriction);
 
 	// Make sure we actually moved
 	if (info.m_Offset.MagSqr() > 0.01f)
