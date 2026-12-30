@@ -32,6 +32,7 @@ CHUDDamageDir::CHUDDamageDir()
 	m_hArrow = LTNULL;
 	m_bDraw = LTFALSE;
 	m_fScale = 0.0f;
+	m_nWidth = 0;
 }
 
 
@@ -78,7 +79,7 @@ void CHUDDamageDir::Update()
 		return;
 	}
 
-	if (m_fScale != g_pInterfaceResMgr->GetXRatio())
+	if (m_fScale != g_pInterfaceResMgr->GetYRatio() || m_nWidth != g_pInterfaceResMgr->GetScreenWidth())
 		UpdateScale();
 
 	float fAlphaRange = g_vtDamageMaxAlpha.GetFloat() - g_vtDamageMinAlpha.GetFloat();
@@ -129,11 +130,13 @@ void CHUDDamageDir::UpdateLayout()
 
 void CHUDDamageDir::UpdateScale()
 {
-	m_fScale = g_pInterfaceResMgr->GetXRatio();
+	// In a wide picture the arrows stay round the crosshair.
+	m_fScale = g_pInterfaceResMgr->GetYRatio();
+	m_nWidth = g_pInterfaceResMgr->GetScreenWidth();
 
 	float r = (float)(m_nSize) / (2.0f * (float)sin(MATH_PI/4.0f));
 
-	float fx = 320.0f;
+	float fx = (float)m_nWidth / (2.0f * m_fScale);
 	float fy = 240.0f;
 	float fw = (float)(m_nSize/2) * m_fScale;
 

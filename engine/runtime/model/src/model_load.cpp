@@ -540,14 +540,19 @@ bool ModelPiece::Load(ILTStream &file, LTB_Header& LTBHeader, uint32 nFileVersio
 	// load up the lods
     for (i = 0; i < m_nLODs; ++i) 
 	{		
-		file >> m_nNumTextures;
+		uint32 nNumTextures;
+		int32 iTextures[MAX_PIECE_TEXTURES];
+		int32 iRenderStyle;
+		uint8 nRenderPriority;
+
+		file >> nNumTextures;
 		for (uint32 j = 0; j < MAX_PIECE_TEXTURES; ++j)
 		{
-			file >> m_iTextures[j];
+			file >> iTextures[j];
 		}
 
-		file >> m_iRenderStyle;
-		file >> m_nRenderPriority;
+		file >> iRenderStyle;
+		file >> nRenderPriority;
 
         file >> render_object_type ;
 
@@ -558,6 +563,11 @@ bool ModelPiece::Load(ILTStream &file, LTB_Header& LTBHeader, uint32 nFileVersio
 			setLoadErrorMsg(" Unable to load ltb model file. Possibly out of date format - try recompiling it."); 
 			return false; 
 		}
+
+		m_pRenderObjects[i]->m_nNumTextures = nNumTextures;
+		memcpy(m_pRenderObjects[i]->m_iTextures, iTextures, sizeof(iTextures));
+		m_pRenderObjects[i]->m_iRenderStyle = iRenderStyle;
+		m_pRenderObjects[i]->m_nRenderPriority = nRenderPriority;
         
 		if (!m_pRenderObjects[i]->Load(file, LTBHeader))
 			return false;

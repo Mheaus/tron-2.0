@@ -48,6 +48,8 @@ class CLightCycleMPClient
 		CLightCycleMPClient();
 
 		void		SendCycleColor() const;
+		int			GetLocalTeam() const;
+		void		PlayResult(bool bWon) const;
 		void		ShowLine(const char* szText) const;
 		void		ShowCentre(const char* szText) const;
 

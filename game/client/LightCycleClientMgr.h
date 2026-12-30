@@ -91,6 +91,7 @@ class CLightCycleClientMgr
 
 		// The fire key uses the powerup of the local cycle.
 		void	ActivatePowerup();
+		void	PlayPowerupSound(HOBJECT hCycle, uint8 nType) const;
 		uint8	GetLocalPowerup() const { return m_nLocalPowerup; }
 
 		// The riders of the HUD roster, in the order of their add.

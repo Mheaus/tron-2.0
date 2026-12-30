@@ -10,6 +10,7 @@
 
 #include "GameClientShell.h"
 #include "ProfileMgr.h"
+#include "RetailStrings.h"
 
 //////////////////////////////////////////////////////////////////////
 // Construction/Destruction
@@ -45,6 +46,8 @@ namespace
 		if (bReturn && pThisScreen)
 			pThisScreen->SendCommand(CMD_EDIT,(uintptr_t)pData,0);
 	};
+
+	const int kStrConfirmDelete = 687;
 
 	int kDlgHt = 240;
 	int kDlgWd = 240;
@@ -391,7 +394,15 @@ void CScreenProfile::HandleDlgCommand(uint32 dwCommand, uint16 nIndex)
 			mb.eType = LTMB_YESNO;
 			mb.pFn = DeleteCallBack,
 			mb.pData = (void *)(uintptr_t)nIndex;
-			g_pInterfaceMgr->ShowMessageBox(IDS_CONFIRM_DELETE,&mb);
+
+			// Retail CSHELL.DLL 1007c368: the question names the profile and warns about its saved games.
+			StringSet::iterator iter = m_ProfileList.begin();
+			for (int i = 0; i < nIndex && iter != m_ProfileList.end(); ++i, ++iter);
+			char szText[512];
+			if (iter != m_ProfileList.end() && FormatRetailText(kStrConfirmDelete, szText, sizeof(szText), iter->c_str()))
+				g_pInterfaceMgr->ShowMessageBox(szText, &mb);
+			else
+				g_pInterfaceMgr->ShowMessageBox(IDS_CONFIRM_DELETE,&mb);
 		}
 		break;
 	case CMD_RENAME:

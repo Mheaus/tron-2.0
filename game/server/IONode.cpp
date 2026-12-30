@@ -333,6 +333,7 @@ void IONode::HandleActivate(HOBJECT hSender)
 	{
 		g_pLTServer->CPrint("IONode %s: the player has permission sets 0x%02x, the node needs 0x%02x. Use is refused.",
 			GetObjectName(m_hObject), pPlayer->GetPSets(), m_byPSets);
+		g_pServerSoundMgr->PlaySoundFromObject(m_hObject, "IONodeInvalidPSet");
 		return;
 	}
 

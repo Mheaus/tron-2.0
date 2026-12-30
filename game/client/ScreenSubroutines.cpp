@@ -327,6 +327,7 @@ void CScreenSubroutines::OnFocus(LTBOOL bFocus)
 		m_HelpPopup.Close();
 	if (bFocus)
 	{
+		g_pClientSoundMgr->PlaySoundLocal("subroutinestart");
 		m_bDoneIntro = false;
 		m_bCloseKeyDown = false;
 		m_bOpenKeyHeld = g_pLTClient->IsCommandOn(COMMAND_ID_SUBROUTINE_MENU) != LTFALSE;
@@ -374,6 +375,7 @@ void CScreenSubroutines::OnFocus(LTBOOL bFocus)
 			pProfile->Save();
 		}
 		KillHotInfo();
+		UpdateIconSound(false);
 
 		DestroyMenuPieces();
 		DestroyBuildNoteCount();
@@ -388,6 +390,19 @@ void CScreenSubroutines::OnFocus(LTBOOL bFocus)
 	}
 
 	CBaseScreen::OnFocus(bFocus);
+}
+
+// Retail 0x10088b10: a loop plays while the icon under the pointer, or the one that hangs on it, moves. Base code does not move.
+void CScreenSubroutines::UpdateIconSound(bool bPlay)
+{
+	if (!bPlay)
+	{
+		if (m_hIconSound)
+			g_pLTClient->SoundMgr()->KillSound(m_hIconSound);
+		m_hIconSound = LTNULL;
+	}
+	else if (!m_hIconSound)
+		m_hIconSound = g_pClientSoundMgr->PlaySoundLocal("animatingsubroutine", SOUNDPRIORITY_MISC_MEDIUM, PLAYSOUND_GETHANDLE | PLAYSOUND_LOOP);
 }
 
 // ----------------------------------------------------------------------- //
@@ -722,6 +737,12 @@ void CScreenSubroutines::ShowIntroControls(bool bShow)
 
 LTBOOL CScreenSubroutines::Render(HSURFACE hDestSurf)
 {
+	const PlayerSubroutine* const apMoving[] = { m_pHotSub, m_pCursorSub };
+	bool bMoves = false;
+	for (const PlayerSubroutine* pSub : apMoving)
+		bMoves = bMoves || (pSub && pSub->pTronSubroutine && pSub->pTronSubroutine->eFunction != FUNCTION_BASECODE);
+	UpdateIconSound(bMoves);
+
 	UpdatePieceAnimsAndParents();
 
 	m_SystemMemoryCtrl.Render();
@@ -1927,6 +1948,10 @@ void CScreenSubroutines::RotateLibrary(SubFunction lib, bool bClockwise)
 		return;
 	}
 
+	// Retail CSHELL.DLL 1009ab20: each press moves the arrow and clicks, also at the end of the list.
+	g_pClientSoundMgr->PlayInterfaceSound("interface\\subroutines\\snd\\clickon.wav");
+	SetPieceAnim(GetLibraryCtrl(lib)->GetHObject(), bClockwise ? "press_cw" : "press_ccw");
+
 	// The first library slot is at the clockwise end of the arc.
 	int nMaxOffset = LTMAX(0, GetLibrarySize(lib) - LIBRARY_SEGMENTS);
 	int nOffset = *pOffset + (bClockwise ? 1 : -1);
@@ -1959,7 +1984,6 @@ void CScreenSubroutines::RotateHotLibrary(bool bClockwise)
 		if (m_pHotArc != GetLibraryCtrl((SubFunction)iLib))
 			continue;
 
-		g_pClientSoundMgr->PlayInterfaceSound("interface\\subroutines\\snd\\clickon.wav");
 		RotateLibrary((SubFunction)iLib, bClockwise);
 		OnMouseMove(m_nMouseX, m_nMouseY);
 		return;

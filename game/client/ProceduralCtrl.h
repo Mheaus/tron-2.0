@@ -62,6 +62,7 @@ private:
 
 	Procedural *	m_pProc;			// which actual procedural do we represent?
 
+	const char *	m_szNextAnim;		// the loop of the dock after hl_on or hl_off
 	bool			m_bHot;				// flag for when a mouse cursor is over us
 	bool			m_bOver;			// the mouse is in the dock rect, with or without a match
 	LTIntPt			m_CenterPos;		// screen coordinates for center of procedural

@@ -28,6 +28,13 @@ public:
 
 	// Sub 0x53 of message 200 in the three retail games: the ping of the player is above the limit of the host.
 	static void	ShowPingRefusal(ILTMessage_Read* pMsg);
+	// The announcer says a line for a team: the voice file nFirstLine + the team. Only in games with teams of more than
+	// one player. The recordings of two teams next to each other (nSwapped and nSwapped + 1) are exchanged. Returns
+	// false when there is no line.
+	static bool	SayTeamLine(int nFirstLine, int nTeam, int nMaxTeamSize, int nSwapped);
+	static void	SayLine(int nLine);
+	// The lines of the announcer that need no team.
+	enum { kLineGo = 20980, kLineThreeSeconds = 21013 };
 
 	const TronTeamRecord&	GetTeam(int nTeam) const { return m_aTeams[nTeam < 0 || nTeam >= TronTeamRecord::kNumTeams ? TronTeamRecord::kSpectatorTeam : nTeam]; }
 	uint32	GetRevision() const { return m_nRevision; }

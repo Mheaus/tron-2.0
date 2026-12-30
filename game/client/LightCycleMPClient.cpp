@@ -109,6 +109,18 @@ void CLightCycleMPClient::RequestSkip() const
 	g_pLTClient->SendToServer(cMsg.Read(), MESSAGE_GUARANTEED);
 }
 
+int CLightCycleMPClient::GetLocalTeam() const
+{
+	uint32 nClientId = 0;
+	g_pLTClient->GetLocalClientID(&nClientId);
+	return GetTeamOfClient(nClientId);
+}
+
+void CLightCycleMPClient::PlayResult(bool bWon) const
+{
+	g_pClientSoundMgr->PlayInterfaceSound(bWon ? "snd\\event\\mp_matchwin.WAV" : "snd\\event\\mp_matchloss.WAV");
+}
+
 void CLightCycleMPClient::ShowLine(const char* szText) const
 {
 	g_pLTClient->CPrint("LightCycleMP client: %s", szText);
@@ -139,6 +151,7 @@ void CLightCycleMPClient::OnMessage(ILTMessage_Read* pMsg)
 			m_nRace = pMsg->Readuint8();
 			LoadString(kStrGetReady, szText, sizeof(szText));
 			ShowCentre(szText);
+			g_pClientSoundMgr->PlayInterfaceSound("snd\\event\\mp_pointstart.WAV");
 			break;
 		}
 
@@ -180,6 +193,10 @@ void CLightCycleMPClient::OnMessage(ILTMessage_Read* pMsg)
 			else
 				LoadString(nLeft ? kStrRaceTie : kStrNoLastRider, szText, sizeof(szText));
 			ShowCentre(szText);
+			// Retail 0x100176d2.
+			PlayResult(nWinner == GetLocalTeam());
+			if (nWinner != kNoTeam)
+				CTronClientTeams::SayTeamLine(20948, nWinner, m_nMaxTeamSize, 3);
 			break;
 		}
 
@@ -194,7 +211,11 @@ void CLightCycleMPClient::OnMessage(ILTMessage_Read* pMsg)
 			if (nTied > 0)
 				FormatString(kStrGameTie, szText, sizeof(szText), (int)nTied + 1);
 			else
+			{
 				FormatString(kStrCircuitWinner, szText, sizeof(szText), GetTeamName(nWinner).c_str());
+				// Retail 0x100179b1.
+				PlayResult(nWinner == kNoTeam || nWinner == GetLocalTeam());
+			}
 			ShowCentre(szText);
 			break;
 		}
@@ -215,9 +236,14 @@ void CLightCycleMPClient::OnMessage(ILTMessage_Read* pMsg)
 			}
 			break;
 
+		// Retail 0x10018290.
 		case kLCMP_TeamEliminated:
-			pMsg->Readuint32();
+		{
+			const int nTeam = (int)pMsg->Readuint32();
+			PlayResult(nTeam != GetLocalTeam());
+			CTronClientTeams::SayTeamLine(20924, nTeam, m_nMaxTeamSize, 3);
 			break;
+		}
 
 		case kLCMP_TimeWarning:
 			FormatString(kStrGameEnds, szText, sizeof(szText), (int)pMsg->Readuint8());

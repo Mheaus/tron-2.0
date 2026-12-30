@@ -455,12 +455,26 @@ void PatchRoutine::HandleActivate(HOBJECT hSender)
 	m_bActive = true;
 	m_fDrainCarry = 0.0f;
 	StartTransferFX();
+	SendSound(m_nCurrentHealth ? kSoundHealth : kSoundEnergy);
 
 	SetNextUpdate(UPDATE_NEXT_FRAME);
 }
 
+void PatchRoutine::SendSound(uint8 nSound)
+{
+	CTronPlayerObj* pPlayer = (CTronPlayerObj*) g_pLTServer->HandleToObject(m_hPlayer);
+	if(!pPlayer || !pPlayer->GetClient())
+		return;
+	CAutoMessage cMsg;
+	cMsg.Writeuint8(MID_START_ENERGY_TRANSFER);
+	cMsg.Writeuint8(nSound);
+	g_pLTServer->SendToClient(cMsg.Read(), pPlayer->GetClient(), MESSAGE_GUARANTEED);
+}
+
 void PatchRoutine::HandleStopActivate()
 {
+	if(m_bActive)
+		SendSound(kSoundEnd);
 	SetNextUpdate(UPDATE_NEVER);
 
 	m_hPlayer = LTNULL;

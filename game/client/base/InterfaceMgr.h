@@ -298,7 +298,7 @@ class CInterfaceMgr
         virtual void UpdatePlayerStats(uint8 nThing, uint8 nType1, uint8 nType2, LTFLOAT fAmount);
 
 		void		ScreenDimsChanged();
-		void		FieldOfViewChanged(int nFOV);
+		void		FieldOfViewChanged();
 		void		InterfaceFieldOfViewChanged();
 
         LTIntPt     GetCursorPos() {return m_CursorPos;}

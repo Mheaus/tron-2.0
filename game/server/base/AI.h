@@ -525,6 +525,7 @@ class CAI : public CCharacter, public IAISensing
 		virtual void	PostPropRead(ObjectCreateStruct *pStruct);
 
 		virtual void	InitialUpdate();
+		void			HideModelPieces();
         virtual void    Save(ILTMessage_Write *pMsg, uint32 dwSaveFlags);
         virtual void    Load(ILTMessage_Read *pMsg, uint32 dwLoadFlags);
 

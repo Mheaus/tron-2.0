@@ -23,6 +23,21 @@ bool				g_bInOptimized2D = false;
 // ---------------------------------------------------------------- //
 // Main functions.
 // ---------------------------------------------------------------- //
+// The filter of the textures of the level and the models. The option of the game writes Anisotropic 1, and one sample is no
+// filter at all: 1 asks for all samples of the device.
+void d3d_SetWorldFilter(uint32 nStage, const D3DCAPS9& Caps)
+{
+	const DWORD nLinear = g_CV_Bilinear.m_Val ? D3DTEXF_LINEAR : D3DTEXF_POINT;
+	const bool bAnisotropic = g_CV_Anisotropic.m_Val > 0;
+	const DWORD nMost = LTMAX((DWORD)Caps.MaxAnisotropy, (DWORD)1);
+	const DWORD nSamples = !bAnisotropic ? 1 : g_CV_Anisotropic.m_Val == 1 ? nMost : LTMIN((DWORD)g_CV_Anisotropic.m_Val, nMost);
+
+	D3D_CALL(PD3DDEVICE->SetSamplerState(nStage, D3DSAMP_MAXANISOTROPY, nSamples));
+	D3D_CALL(PD3DDEVICE->SetSamplerState(nStage, D3DSAMP_MINFILTER, bAnisotropic && (Caps.TextureFilterCaps & D3DPTFILTERCAPS_MINFANISOTROPIC) ? D3DTEXF_ANISOTROPIC : nLinear));
+	D3D_CALL(PD3DDEVICE->SetSamplerState(nStage, D3DSAMP_MAGFILTER, bAnisotropic && (Caps.TextureFilterCaps & D3DPTFILTERCAPS_MAGFANISOTROPIC) ? D3DTEXF_ANISOTROPIC : nLinear));
+	D3D_CALL(PD3DDEVICE->SetSamplerState(nStage, D3DSAMP_MIPFILTER, g_CV_Trilinear.m_Val ? D3DTEXF_LINEAR : D3DTEXF_POINT));
+}
+
 void d3d_ReadExtraConsoleVariables()
 {
 	if (!PD3DDEVICE) 
@@ -59,30 +74,7 @@ void d3d_ReadExtraConsoleVariables()
 
 	for(uint32 nCurrStage = 0; nCurrStage < 4; nCurrStage++)
 	{
-		D3D_CALL(PD3DDEVICE->SetSamplerState(nCurrStage, D3DSAMP_MAXANISOTROPY, g_CV_Anisotropic.m_Val ? g_CV_Anisotropic.m_Val : 1));
-
-		// check for device caps anisotropic filter for min filter
-		if ((g_Device.GetDeviceCaps()->VertexTextureFilterCaps & D3DPTFILTERCAPS_MINFANISOTROPIC) && (g_CV_Anisotropic.m_Val))
-		{
-			D3D_CALL(PD3DDEVICE->SetSamplerState(nCurrStage, D3DSAMP_MINFILTER, D3DTEXF_ANISOTROPIC));
-		}
-		else
-		{
-			D3D_CALL(PD3DDEVICE->SetSamplerState(nCurrStage, D3DSAMP_MINFILTER, g_CV_Bilinear.m_Val ? D3DTEXF_LINEAR : D3DTEXF_POINT));
-		}
-
-		// check for device cpas anistropic filter for mag filter
-		if ((g_Device.GetDeviceCaps()->VertexTextureFilterCaps & D3DPTFILTERCAPS_MAGFANISOTROPIC) && (g_CV_Anisotropic.m_Val))
-		{
-			D3D_CALL(PD3DDEVICE->SetSamplerState(nCurrStage, D3DSAMP_MAGFILTER, D3DTEXF_ANISOTROPIC));
-		}
-		else 
-		{
-			D3D_CALL(PD3DDEVICE->SetSamplerState(nCurrStage, D3DSAMP_MAGFILTER, g_CV_Bilinear.m_Val ? D3DTEXF_LINEAR : D3DTEXF_POINT));
-		}
-
-
-		D3D_CALL(PD3DDEVICE->SetSamplerState(nCurrStage, D3DSAMP_MIPFILTER, g_CV_Trilinear.m_Val ? D3DTEXF_LINEAR : D3DTEXF_POINT));
+		d3d_SetWorldFilter(nCurrStage, *g_Device.GetDeviceCaps());
 	}
 }
 

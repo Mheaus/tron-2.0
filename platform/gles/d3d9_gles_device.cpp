@@ -1678,8 +1678,8 @@ void Device::LogUnsupportedState(D3DRENDERSTATETYPE State, DWORD Value)
     switch (State)
     {
     case D3DRS_FILLMODE:
-        if (Value != D3DFILL_SOLID)
-            LogOnce("fill" + std::to_string(Value), "unsupported D3DRS_FILLMODE %u: the shim fills solid", (unsigned)Value);
+        if (Value == D3DFILL_POINT)
+            LogOnce("fillpoint", "unsupported D3DFILL_POINT: the shim fills solid");
         break;
     case D3DRS_CLIPPLANEENABLE:
         if (Value)
@@ -2461,6 +2461,32 @@ bool Device::PrepareDraw(const VertexLayout &l, GLuint vbo, size_t base)
     return true;
 }
 
+// With D3DFILL_WIREFRAME, draws the edges of the triangles as lines and returns true. GL ES has no polygon mode.
+// Lines have no face, so the edges of the culled triangles are visible too.
+bool Device::DrawWire(D3DPRIMITIVETYPE type, UINT nPrimitives, const void *pIndices, bool b32)
+{
+    if (m_rs[D3DRS_FILLMODE] != D3DFILL_WIREFRAME ||
+        (type != D3DPT_TRIANGLELIST && type != D3DPT_TRIANGLESTRIP && type != D3DPT_TRIANGLEFAN))
+        return false;
+    auto index = [&](UINT i) -> uint32_t {
+        return !pIndices ? i : b32 ? ((const uint32_t *)pIndices)[i] : ((const uint16_t *)pIndices)[i];
+    };
+    std::vector<uint32_t> lines;
+    lines.reserve((size_t)nPrimitives * 6);
+    for (UINT i = 0; i < nPrimitives; ++i)
+    {
+        const UINT first = type == D3DPT_TRIANGLELIST ? i * 3 : i;
+        const uint32_t a = index(type == D3DPT_TRIANGLEFAN ? 0 : first), b = index(first + 1), c = index(first + 2);
+        // A strip joins its parts with empty triangles.
+        if (a != b && b != c && a != c)
+            lines.insert(lines.end(), {a, b, b, c, c, a});
+    }
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_upIBO);
+    glBufferData(GL_ELEMENT_ARRAY_BUFFER, (GLsizeiptr)(lines.size() * 4), lines.data(), GL_STREAM_DRAW);
+    glDrawElements(GL_LINES, (GLsizei)lines.size(), GL_UNSIGNED_INT, nullptr);
+    return true;
+}
+
 HRESULT STDMETHODCALLTYPE Device::DrawPrimitive(D3DPRIMITIVETYPE PrimitiveType, UINT StartVertex, UINT PrimitiveCount)
 {
     DrawTimer timer;
@@ -2474,7 +2500,8 @@ HRESULT STDMETHODCALLTYPE Device::DrawPrimitive(D3DPRIMITIVETYPE PrimitiveType, 
     if (!PrepareDraw(l, m_pStream->m_glBuffer, m_streamOffset + (size_t)StartVertex * stride))
         return D3DERR_INVALIDCALL;
     DrawCostBegin();
-    glDrawArrays(mode, 0, count);
+    if (!DrawWire(PrimitiveType, PrimitiveCount, nullptr, false))
+        glDrawArrays(mode, 0, count);
     DrawCostEnd(TheDrawCost().label);
     CheckGL("DrawPrimitive");
     return D3D_OK;
@@ -2507,9 +2534,12 @@ HRESULT STDMETHODCALLTYPE Device::DrawIndexedPrimitive(D3DPRIMITIVETYPE Primitiv
         Log("  idx=%u base=%d start=%u count=%d pos=%g,%g,%g clip=%g,%g,%g,%g vb=%zu ib=%zu", idx, BaseVertexIndex, startIndex, count,
             v[0], v[1], v[2], c[0], c[1], c[2], c[3], m_pStream->m_data.size(), m_pIndices->m_data.size());
     }
-    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_pIndices->m_glBuffer);
     DrawCostBegin();
-    glDrawElements(mode, count, b32 ? GL_UNSIGNED_INT : GL_UNSIGNED_SHORT, (const void *)(size_t)(startIndex * (b32 ? 4 : 2)));
+    if (!DrawWire(PrimitiveType, primCount, m_pIndices->m_data.data() + startIndex * (b32 ? 4 : 2), b32))
+    {
+        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_pIndices->m_glBuffer);
+        glDrawElements(mode, count, b32 ? GL_UNSIGNED_INT : GL_UNSIGNED_SHORT, (const void *)(size_t)(startIndex * (b32 ? 4 : 2)));
+    }
     DrawCostEnd(TheDrawCost().label);
     CheckGL("DrawIndexedPrimitive");
     return D3D_OK;
@@ -2570,7 +2600,8 @@ HRESULT STDMETHODCALLTYPE Device::DrawPrimitiveUP(D3DPRIMITIVETYPE PrimitiveType
     if (!PrepareDraw(l, vbo, base))
         return D3DERR_INVALIDCALL;
     DrawCostBegin();
-    glDrawArrays(mode, 0, count);
+    if (!DrawWire(PrimitiveType, PrimitiveCount, nullptr, false))
+        glDrawArrays(mode, 0, count);
     DrawCostEnd(TheDrawCost().label + ", user pointer");
     CheckGL("DrawPrimitiveUP");
     // Direct3D resets the stream source after a UP draw.
@@ -2598,10 +2629,13 @@ HRESULT STDMETHODCALLTYPE Device::DrawIndexedPrimitiveUP(D3DPRIMITIVETYPE Primit
     // Indices stay out of a ring: in Chrome on ANGLE Metal, a sub-update of an index buffer stalled
     // the GPU process (m01-02 fell from 120 to 78 fps).
     bool b32 = IndexDataFormat == D3DFMT_INDEX32;
-    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_upIBO);
-    glBufferData(GL_ELEMENT_ARRAY_BUFFER, (GLsizeiptr)count * (b32 ? 4 : 2), pIndexData, GL_STREAM_DRAW);
     DrawCostBegin();
-    glDrawElements(mode, count, b32 ? GL_UNSIGNED_INT : GL_UNSIGNED_SHORT, nullptr);
+    if (!DrawWire(PrimitiveType, PrimitiveCount, pIndexData, b32))
+    {
+        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_upIBO);
+        glBufferData(GL_ELEMENT_ARRAY_BUFFER, (GLsizeiptr)count * (b32 ? 4 : 2), pIndexData, GL_STREAM_DRAW);
+        glDrawElements(mode, count, b32 ? GL_UNSIGNED_INT : GL_UNSIGNED_SHORT, nullptr);
+    }
     DrawCostEnd(TheDrawCost().label + ", user pointer");
     CheckGL("DrawIndexedPrimitiveUP");
     SetStreamSource(0, nullptr, 0, 0);

@@ -4417,11 +4417,10 @@ void CInterfaceMgr::ScreenDimsChanged()
 
 }
 
-void CInterfaceMgr::FieldOfViewChanged(int nFov)
+void CInterfaceMgr::FieldOfViewChanged()
 {
-	// Recalculate FOV
-	g_vtFOVXNormal.SetFloat((LTFLOAT)nFov);
-	g_vtFOVYNormal.SetFloat(g_pInterfaceResMgr->GetVerticalFOV((LTFLOAT)nFov));
+	// The height of the view stays. Its width follows the shape of the picture.
+	g_vtFOVXNormal.SetFloat(g_pInterfaceResMgr->GetHorizontalFOV(g_vtFOVYNormal.GetFloat()));
 }
 
 void CInterfaceMgr::InterfaceFieldOfViewChanged()

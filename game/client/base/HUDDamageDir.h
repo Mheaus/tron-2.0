@@ -38,6 +38,7 @@ private:
 
 	LTBOOL		m_bDraw;
 	float		m_fScale;
+	uint32		m_nWidth;
 
 	enum eConstants
 	{

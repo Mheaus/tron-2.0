@@ -198,6 +198,7 @@ CArcSector::CArcSector()
 	m_pRingFX			= LTNULL;
 	m_pCorruptFX		= LTNULL;
 	m_bIconHighlighted	= false;
+	m_bIconFading		= false;
 	m_pIconSkins		= LTNULL;
 	m_pIconRenderStyles	= LTNULL;
 
@@ -283,12 +284,13 @@ void CArcSector::Render(HOBJECT hObj, char * szSocket)
 	if (!hObj)
 		return;
 
-	if (m_pIconFX && m_bIconHighlighted && m_pIconFX->GetObject())
+	if (m_pIconFX && (m_bIconHighlighted || m_bIconFading) && m_pIconFX->GetObject())
 	{
 		HOBJECT hIcon = m_pIconFX->GetObject();
 		if (g_pLTClient->GetModelPlaybackState(hIcon) & MS_PLAYDONE)
 		{
-			PlayAnim(hIcon, "hl_loop", true);
+			PlayAnim(hIcon, m_bIconHighlighted ? "hl_loop" : "loop", true);
+			m_bIconFading = false;
 		}
 	}
 
@@ -430,6 +432,7 @@ void CArcSector::ClearFX()
 	DestroyPiece(m_pSubTypeFX);
 	RemoveHighlighting();
 	m_bIconHighlighted = false;
+	m_bIconFading = false;
 
 	m_bOccupied = false;
 	m_pSubPtr = LTNULL;
@@ -473,6 +476,7 @@ void CArcSector::AddHighlighting(SegmentType eSegType)
 	if (bOnSub && m_pIconFX && m_pIconFX->GetObject())
 	{
 		m_bIconHighlighted = PlayAnim(m_pIconFX->GetObject(), "hl_on", false);
+		m_bIconFading = false;
 	}
 }
 
@@ -483,7 +487,10 @@ void CArcSector::RemoveHighlighting()
 
 	if (m_bIconHighlighted && m_pIconFX && m_pIconFX->GetObject())
 	{
-		PlayAnim(m_pIconFX->GetObject(), "loop", true);
+		// Retail CSHELL.DLL 10001980: hl_off, then loop.
+		m_bIconFading = PlayAnim(m_pIconFX->GetObject(), "hl_off", false);
+		if (!m_bIconFading)
+			PlayAnim(m_pIconFX->GetObject(), "loop", true);
 	}
 	m_bIconHighlighted = false;
 }

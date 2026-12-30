@@ -12,6 +12,7 @@
 
 #include "StdAfx.h"
 #include "CoreDump.h"
+#include "ServerSoundMgr.h"
 #include "TronPlayerObj.h"
 #include "ObjectMsgs.h"
 #include "ParsedMsg.h"
@@ -180,6 +181,11 @@ void CoreDump::Show()
 	g_pCommonLT->SetObjectFlags(m_hObject, OFT_User, USRFLG_CAN_ACTIVATE, USRFLG_CAN_ACTIVATE);
 	g_pCommonLT->SetObjectFlags(m_hObject, OFT_Flags, FLAG_VISIBLE, FLAG_VISIBLE);
 	SetNextUpdate(UPDATE_NEXT_FRAME);
+
+	// Retail 0x10018b1f.
+	LTVector vSoundPos;
+	g_pLTServer->GetObjectPos(m_hObject, &vSoundPos);
+	g_pServerSoundMgr->PlaySoundFromPos(vSoundPos, "coredump", 600.0f, SOUNDPRIORITY_MISC_HIGH);
 }
 
 int CoreDump::GetNumItems() const

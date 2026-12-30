@@ -1575,6 +1575,8 @@ void KeyFramer::UpdateObjects(LTBOOL bInterpolate, LTBOOL bTeleport)
 
 			rRot1 = rRotNew;
 
+			// Without a direction (the object did not move) the object keeps its rotation.
+			bool bKeepRotation = false;
 
 			// If we have a target object, align the object to face it...
 
@@ -1586,9 +1588,16 @@ void KeyFramer::UpdateObjects(LTBOOL bInterpolate, LTBOOL bTeleport)
 				vTargetPos += m_vTargetOffset;
 
 				LTVector vDir = vTargetPos - vPos;
-				vDir.Normalize();
-
-				rRot1 = LTRotation(vDir, LTVector(0.0f, 1.0f, 0.0f));
+				bKeepRotation = (vDir.MagSqr() == 0.0f);
+				if (!bKeepRotation)
+				{
+					vDir.Normalize();
+					rRot1 = LTRotation(vDir, LTVector(0.0f, 1.0f, 0.0f));
+				}
+			}
+			else if (m_bAlignToPath && vPos == vOldPos)
+			{
+				bKeepRotation = true;
 			}
 			else if (m_bAlignToPath)
 			{
@@ -1635,6 +1644,8 @@ void KeyFramer::UpdateObjects(LTBOOL bInterpolate, LTBOOL bTeleport)
 					&m_pRotations[i]);
 			}
 
+			if (bKeepRotation)
+				g_pLTServer->GetObjectRotation(pLink->m_hObject, &rRot1);
 
 			// Set object's new rotation...
 

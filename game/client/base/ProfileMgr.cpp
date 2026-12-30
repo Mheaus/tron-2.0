@@ -155,7 +155,6 @@ void SaveDisplaySettings()
 									"GammaR",
 									"GammaG",
 									"GammaB",
-									"FOV",
 									"Windowed",
 									"BorderlessFullscreen"
 								};
@@ -1227,7 +1226,6 @@ void CUserProfile::ApplyDisplay()
 	LTBOOL initVS = (LTBOOL)GetConsoleInt("VSyncOnFlip",1);
 	WriteConsoleInt("HardwareCursor",m_bHardwareCursor);
 	WriteConsoleInt("VSyncOnFlip",m_bVSync);
-	WriteConsoleInt("FOV", m_nFOV);
 
 	WriteConsoleFloat("GammaR",m_fGamma);
 	WriteConsoleFloat("GammaG",m_fGamma);
@@ -1284,7 +1282,7 @@ void CUserProfile::ApplyDisplay()
 	}
 
 	// Make sure this is after any screen res change!
-	g_pInterfaceMgr->FieldOfViewChanged(m_nFOV);
+	g_pInterfaceMgr->FieldOfViewChanged();
 
 	//make sure to save out these changed settings so that they will be applied next
 	//time we run
@@ -1737,7 +1735,6 @@ void CUserProfile::SetDisplay()
 	//get the average
 	m_fGamma = (GetConsoleFloat("GammaR",1.0f) + GetConsoleFloat("GammaG",1.0f) + GetConsoleFloat("GammaB",1.0f)) / 3.0f;
 
-	m_nFOV = GetConsoleInt("FOV", 75);
 	m_bWindowed = GetConsoleInt("Windowed", 1);
 
 	// The current render mode

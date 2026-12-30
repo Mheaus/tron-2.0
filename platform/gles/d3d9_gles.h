@@ -525,6 +525,7 @@ private:
         size_t next = 0;
     };
     GLuint UploadToPool(const void *pData, size_t size);
+    bool DrawWire(D3DPRIMITIVETYPE type, UINT nPrimitives, const void *pIndices, bool b32);
     // Returns the buffer that holds the vertices, and their offset in base.
     GLuint UploadUpVertices(const void *pData, size_t size, size_t &base);
     void LogUnsupportedState(D3DRENDERSTATETYPE State, DWORD Value);
