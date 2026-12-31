@@ -1530,7 +1530,7 @@ void CConsole::PrintString(CONCOLOR theColor, int filterLevel, const char *pMsg)
 			// Search for a newline character
 			pNewLine = strchr( pMsg, '\n' );
 			if ( pNewLine && (pNewLine[1]) )
-				iLength = pNewLine - pMsg;
+				iLength = ( pNewLine - pMsg < MAX_CONSOLE_TEXTLEN ) ? (int)( pNewLine - pMsg ) : MAX_CONSOLE_TEXTLEN - 1;
 			else
 			{
 				pNewLine = LTNULL;

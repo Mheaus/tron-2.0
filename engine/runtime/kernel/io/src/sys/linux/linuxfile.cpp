@@ -420,7 +420,7 @@ int df_GetDirInfo(HLTFileTree hTree, char *pName)
 	pTree = (FileTree*)hTree;
 	if(!pTree) return 0;
 
-	sprintf(fullName, "%s/%s", pTree->m_BaseName, pName);
+	snprintf(fullName, sizeof(fullName), "%s/%s", pTree->m_BaseName, pName);
 	if (stat(fullName,&info) != 0) return 0;
 	return (S_ISDIR(info.st_mode));
 }
@@ -437,7 +437,7 @@ int df_GetFullFilename(HLTFileTree hTree, char *pName, char *pOutName, int maxLe
 	if(pTree->m_TreeType != UnixTree)
 		return 0;
 
-	sprintf(pOutName, "%s/%s", pTree->m_BaseName, pName);
+	snprintf(pOutName, maxLen, "%s/%s", pTree->m_BaseName, pName);
 	return 1;
 }
 

@@ -111,6 +111,11 @@ define_interface(CClientFileMgr, IClientFileMgr);
 // Internal helpers.
 // ------------------------------------------------------------ //
 
+static bool IsPlainResourceName(const char *pName)
+{
+	return pName[0] && pName[0] != '/' && pName[0] != '\\' && !strchr(pName, ':') && !strstr(pName, "..");
+}
+
 ClientFileTree* CClientFileMgr::FindInFileTrees(const char *pFilename) {
     LTLink *pCur;
     ClientFileTree *pTree;
@@ -576,6 +581,13 @@ int CClientFileMgr::OnNewFile(FTClient *hClient, const char *pFilename, uint32 s
     
     // Right now, it just finds the file in the client's list of resources
     // and sets up a ServerFile right away.
+
+    // The server gives names in the resource trees only, never a way out of them.
+    if (!IsPlainResourceName(pFilename))
+    {
+        con_WhitePrintf("Refused the name of a server file: %s", pFilename);
+        return NF_HAVEFILE;
+    }
 
     pTree = FindInFileTrees(pFilename);
     if (!pTree)

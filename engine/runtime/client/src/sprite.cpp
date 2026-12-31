@@ -30,6 +30,7 @@ Sprite* spr_Create(ILTStream *pStream)
 	// Setup the Sprite.
 	LT_MEM_TRACK_ALLOC(pSprite = (Sprite*)dalloc(sizeof(Sprite)),LT_MEM_TYPE_SPRITE);
 	memset(pSprite, 0, sizeof(Sprite));
+	dl_TieOff(&pSprite->m_Link);
 	pSprite->m_Link.m_pData = pSprite;
 
 	// Read in the animations
@@ -48,6 +49,15 @@ Sprite* spr_Create(ILTStream *pStream)
 		STREAM_READ(bTranslucent);
 		STREAM_READ(colourKey);
 
+		// Each frame has at least the length of its name in the file. More frames than that is not a sprite.
+		uint32 nPos = 0, nLen = 0;
+		if(pStream->ErrorStatus() != LT_OK || pStream->GetPos(&nPos) != LT_OK || pStream->GetLen(&nLen) != LT_OK
+			|| nPos > nLen || nFrames > (nLen - nPos) / sizeof(uint16))
+		{
+			spr_Destroy(pSprite);
+			return LTNULL;
+		}
+
 		// Allocate array for resource ID's
 		LT_MEM_TRACK_ALLOC(pAnim->m_Frames = (SpriteEntry*)dalloc(sizeof(SpriteEntry) * nFrames),LT_MEM_TYPE_SPRITE);
 		memset(pAnim->m_Frames, 0, sizeof(SpriteEntry) * nFrames);
@@ -58,7 +68,7 @@ Sprite* spr_Create(ILTStream *pStream)
 		// Set the number of frames in this animation to zero
 		pAnim->m_nFrames = nFrames;
 		pAnim->m_MsFrameRate = nFrameRate;
-		pAnim->m_MsAnimLength = (1000 / nFrameRate) * nFrames;
+		pAnim->m_MsAnimLength = nFrameRate ? (1000 / nFrameRate) * nFrames : 0;
 
 		pAnim->m_bKeyed = (uint8)bTransparent;
 		pAnim->m_bTranslucent = (uint8)bTranslucent;
@@ -69,8 +79,9 @@ Sprite* spr_Create(ILTStream *pStream)
 		for(i=0; i < nFrames; i++)
 		{
 			// Read in frame file name
+			strLen = 0;
 			STREAM_READ(strLen);
-			if(strLen > 1000)
+			if(strLen > 1000 || pStream->ErrorStatus() != LT_OK)
 			{
 				spr_Destroy(pSprite);
 				return LTNULL;
