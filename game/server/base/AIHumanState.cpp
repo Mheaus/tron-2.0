@@ -9021,6 +9021,9 @@ void CAIHumanStateAnimate::Save(ILTMessage_Write *pMsg)
 
 CAIHumanStateFollow::CAIHumanStateFollow()
 {
+	// Retail 0x101e323f: a character that follows somebody talks on.
+	m_bNoCinematics = LTFALSE;
+
 	m_pStrategyFollowPath = AI_FACTORY_NEW(CAIHumanStrategyFollowPath);
 
 	m_eStateStatus = kSStat_Following;
