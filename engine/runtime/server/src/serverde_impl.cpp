@@ -820,7 +820,8 @@ void CLTServer::CPrint(const char *pMsg, ...)
 	LTVSNPrintF( msg, knBufferSize, pMsg, marker );
 	va_end(marker);
 
-	dsi_ConsolePrint(msg);
+	// The text can hold words of a remote player: never a format.
+	dsi_ConsolePrint("%s", msg);
 }
 
 uint32 CLTServer::GetPointContainers(const LTVector *pPoint, HOBJECT *pList, uint32 maxListSize)

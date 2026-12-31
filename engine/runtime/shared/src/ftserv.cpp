@@ -170,6 +170,7 @@ static void fts_MaybeSendDataBlock(FTServ *pServ)
 		
 		pServ->m_InitStruct.m_CloseFn(pServ, pServ->m_pCurFileStream);
 		pServ->m_pCurFileStream = LTNULL;
+		pServ->m_State = FTSTATE_NONE;
 	}
 
 	++pServ->m_nUnverifiedBlocks;
@@ -425,10 +426,16 @@ bool fts_ProcessPacket(FTServ *pServ, const CPacket_Read &cPacket)
 				FTFile *pFile = fts_FindFileByID(pServ, nFileID);
 				if(pFile)
 				{
+					if (pFile->m_Flags & FFLAG_TRANSFERRING)
+						continue;
 					if(bClientHasFile)
 						fts_RemoveFile(pServ, pFile);
-					else		
-						pFile->m_Flags |= FFLAG_CLIENTWANTS;
+					else
+					{
+						// Clients read their own files: OnNewFile never asks for one.
+						dsi_ConsolePrint("Refused to send the file %s: the file transfer is off", pFile->m_Filename);
+						fts_RemoveFile(pServ, pFile);
+					}
 				}
 			}
 			break;
@@ -497,8 +504,7 @@ void fts_Update(FTServ *pServ, float timeDelta)
 				todo = pServ->m_InitStruct.m_CantOpenFileFn(pServ, pFile->m_Filename);
 				if(todo == TODO_REMOVEFILE)
 				{
-					dl_Remove(&pFile->m_Link);
-					pServ->m_FTFileBank.Free(pFile);
+					fts_RemoveFile(pServ, pFile);
 				}
 				else if(todo == TODO_RETURN)
 				{

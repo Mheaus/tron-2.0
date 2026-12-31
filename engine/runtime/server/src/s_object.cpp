@@ -403,7 +403,7 @@ LTRESULT LoadObjects(ILTStream *pStream, const char *pWorldName, bool bAllObject
             // the dll.
             char szError[256];
             LTSNPrintF( szError, sizeof(szError), "LoadObjects - Server is missing class %s", typeName );
-            dsi_ConsolePrint( szError );
+            dsi_ConsolePrint( "%s", szError );
             ASSERT( !"LoadObjects - Server is missing class" );
         }
 

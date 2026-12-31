@@ -35,6 +35,8 @@
 
 #include "misctools.h"
 
+#include <vector>
+
 #include "compress.h"
 static ICompress* compress;
 define_holder(ICompress, compress);
@@ -99,7 +101,7 @@ LTRESULT OnSoundUpdatePacket(CPacket_Read &cPacket, Client *pClient)
 			continue;
 
 		// Skip it if the sound isn't done yet
-        if ((pClient->m_ObjInfos[ objectID ].m_nSoundFlags & OBJINFOSOUNDF_CLIENTDONE) != 0)
+        if (objectID >= g_pServerMgr->m_nObjInfos || (pClient->m_ObjInfos[ objectID ].m_nSoundFlags & OBJINFOSOUNDF_CLIENTDONE) != 0)
 			continue;
 
 		pSoundTrack->Release(&pClient->m_ObjInfos[ objectID ].m_nSoundFlags);
@@ -147,15 +149,30 @@ LTRESULT OnClientDisconnectPacket(CPacket_Read &cPacket, Client *pClient)
 }
 
 
+// The first refused packets of the remote clients go to the console.
+static void LogRefusedPacket(const Client *pClient, const char *pszWhat)
+{
+	static uint32 s_nCount = 0;
+	if (s_nCount < 32)
+		dsi_ConsolePrint("Refused a packet of client %u: %s", pClient ? (uint32)pClient->m_ClientID : 0xFFFFu, pszWhat);
+	++s_nCount;
+}
+
+
 LTRESULT OnCommandStringPacket(CPacket_Read &cPacket, Client *pClient)
 {
-    if ((pClient->m_ClientFlags & CFLAG_LOCAL) == 0)
+	if (!pClient)
 		return LT_OK;
 
-	uint32 nCommandSize = cPacket.PeekString(0,0) + 1;
-	char *pCommand = (char *)alloca(nCommandSize);
-	cPacket.ReadString(pCommand, nCommandSize);
-    return sm_HandleCommand(console_state->State(), pCommand);
+	if ((pClient->m_ClientFlags & CFLAG_LOCAL) == 0)
+	{
+		LogRefusedPacket(pClient, "only the host gives console commands");
+		return LT_OK;
+	}
+
+	std::vector<char> aCommand(cPacket.PeekString(0,0) + 1);
+	cPacket.ReadString(aCommand.data(), (uint32)aCommand.size());
+	return sm_HandleCommand(console_state->State(), aCommand.data());
 }
 
 
@@ -178,16 +195,24 @@ LTRESULT OnMessagePacket(CPacket_Read &cPacket, Client *pClient)
 
 LTRESULT OnConnectStagePacket(CPacket_Read &cPacket, Client *pClient)
 {
-    uint8 type = cPacket.Readuint8();
+	if (!pClient)
+		return LT_OK;
 
-    if (type == 0)
-    {
-        pClient->m_PuttingIntoWorldStage = PUTTINGINTOWORLD_LOADEDWORLD;
-    }
-    else
-    {
-        pClient->m_PuttingIntoWorldStage = PUTTINGINTOWORLD_PRELOADED;
-    }
+	uint8 type = cPacket.Readuint8();
+
+	// Each answer belongs to one stage. Out of order it would load again or enter twice.
+	if (type == 0 && pClient->m_PuttingIntoWorldStage == PUTTINGINTOWORLD_LOADINGWORLD)
+	{
+		pClient->m_PuttingIntoWorldStage = PUTTINGINTOWORLD_LOADEDWORLD;
+	}
+	else if (type == 1 && pClient->m_PuttingIntoWorldStage == PUTTINGINTOWORLD_PRELOADING)
+	{
+		pClient->m_PuttingIntoWorldStage = PUTTINGINTOWORLD_PRELOADED;
+	}
+	else if ((pClient->m_ClientFlags & CFLAG_LOCAL) == 0)
+	{
+		LogRefusedPacket(pClient, "connect stage out of order");
+	}
 
     return LT_OK;
 }
@@ -195,7 +220,22 @@ LTRESULT OnConnectStagePacket(CPacket_Read &cPacket, Client *pClient)
 
 LTRESULT OnHelloPacket(CPacket_Read &cPacket, Client *pClient)
 {
+	if (!pClient)
+		return LT_OK;
+
+	// The game holds the data of the first hello.
+	if (pClient->m_ClientFlags & CFLAG_GOT_HELLO)
+	{
+		LogRefusedPacket(pClient, "second hello");
+		return LT_OK;
+	}
+
     pClient->m_ClientDataLen = cPacket.Readuint16();
+	if (pClient->m_ClientDataLen * 8 > cPacket.TellEnd())
+	{
+		LogRefusedPacket(pClient, "hello with cut data");
+		pClient->m_ClientDataLen = 0;
+	}
     if (pClient->m_ClientDataLen)
     {
         LT_MEM_TRACK_ALLOC(pClient->m_pClientData = new char[pClient->m_ClientDataLen],LT_MEM_TYPE_NETWORKING);

@@ -1524,6 +1524,14 @@ Parsing stuff.
 #define PARSE_MAXTOKENS     64
 #define PARSE_MAXTOKENSIZE  80
 
+/*!
+Size defines used for Parse functions
+Use these to size your argument buffer and argument pointer
+buffer accordingly.
+*/
+#define PARSE_MAXARGS       30
+#define PARSE_MAXARGLEN     256
+
 
 
 /*!
@@ -1569,7 +1577,8 @@ while(ParseFind("AmbientLight", false)) { ... }
 
 private:
     const char *m_pCommandPos;
-    char m_ArgBuffer[PARSE_MAXTOKENS*PARSE_MAXTOKENSIZE];
+    // cp_Parse writes up to PARSE_MAXARGS words of PARSE_MAXARGLEN letters, each with its end, and one empty word.
+    char m_ArgBuffer[(PARSE_MAXARGS + 1) * (PARSE_MAXARGLEN + 2)];
 };
 
 
