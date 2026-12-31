@@ -537,7 +537,7 @@ void ParseMsg(const CPacket_Read &cPacket, uint32 nFlags, uint32 nTravelDir, CBa
 	}
 
 	if(bPrint)
-		dsi_ConsolePrint(aMsgBuff);
+		dsi_ConsolePrint("%s", aMsgBuff);
 }
 
 #else

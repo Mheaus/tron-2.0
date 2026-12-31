@@ -83,7 +83,9 @@ CUDPConn::CUDPConn() :
 	m_nNumOutOfOrderPackets(0),
 	m_bFlowControlInitialized(false),
 	m_nFlowControlCurPeriodSent(0),
-	m_nFlowControlLastPeriodSent(0)
+	m_nFlowControlLastPeriodSent(0),
+	m_nIncomingBits(0),
+	m_bFlooded(false)
 {
 	uint32 nCurTime = timeGetTime();
 	m_nLastHeartbeatTime = nCurTime;
@@ -236,6 +238,18 @@ CUDPConn::EIncomingPacketResult CUDPConn::HandleIncomingPacket(const CPacket_Rea
 		HandleGuaranteed(cReadPacket, false);
 	if (cReadPacket.Readbool())
 		HandleUnguaranteed(cReadPacket);
+
+	m_nIncomingBits += cPacket.Size();
+	if (m_cIncomingQueue.empty())
+		m_nIncomingBits = 0;
+	if (m_nIncomingBits > k_nMaxIncomingBits)
+		m_bFlooded = true;
+	if (m_bFlooded && eResult == eIPR_OK)
+	{
+		dsi_ConsolePrint("UDP: a peer sends more than fits, disconnecting it");
+		m_eLastDisconnectReason = DISCONNECTREASON_DEAD;
+		eResult = eIPR_Disconnect;
+	}
 
 	return eResult;
 }
@@ -489,6 +503,15 @@ void CUDPConn::SaveOutOfOrderPacket(CPacket_Read &cPacket, uint32 nFrameCode)
 	m_bACKPending = true;
 }
 
+// The peer decides how many parts a packet has.
+void CUDPConn::AppendIncomplete(const CPacket_Read &cPart)
+{
+	if ((m_cIncomingIncompletePacket.Size() + cPart.Size()) > k_nMaxIncompleteBits)
+		m_bFlooded = true;
+	else
+		m_cIncomingIncompletePacket.WritePacket(cPart);
+}
+
 void CUDPConn::HandleGuaranteed(CPacket_Read &cPacket, bool bOutOfOrder)
 {
 	uint32 nStartPos = cPacket.Tell();
@@ -572,7 +595,7 @@ void CUDPConn::HandleGuaranteed(CPacket_Read &cPacket, bool bOutOfOrder)
 		// Append to the partial packet from last frame
 		if (!cPartialStartPacket.Empty())
 		{
-			m_cIncomingIncompletePacket.WritePacket(cPartialStartPacket);
+			AppendIncomplete(cPartialStartPacket);
 		}
 		// Add the previous partial to the queue first
 		if (!bFullPartial && !m_cIncomingIncompletePacket.Empty())
@@ -584,7 +607,7 @@ void CUDPConn::HandleGuaranteed(CPacket_Read &cPacket, bool bOutOfOrder)
 		// Save the partial packet at the end if needed
 		if (!cPartialEndPacket.Empty())
 		{
-			m_cIncomingIncompletePacket.WritePacket(cPartialEndPacket);
+			AppendIncomplete(cPartialEndPacket);
 		}
 	}
 
@@ -681,8 +704,6 @@ void CUDPConn::WriteHeartbeat(CPacket_Write &cPacket)
 	{
 		dsi_ConsolePrint("UDP: Sending heartbeat %d %s", m_nIncomingLastFrame, (m_bACKPending) ? "(ACK)" : "");
 	}
-	// Write the out of order packet info
-	cPacket.Writebool(m_nNumOutOfOrderPackets != 0);
 	uint32 nFlags = 0;
 	ASSERT(k_nMaxOutOfOrderPackets <= 32);
 	for (uint32 nCurSlot = 0; nCurSlot < k_nMaxOutOfOrderPackets; ++nCurSlot)
@@ -691,16 +712,19 @@ void CUDPConn::WriteHeartbeat(CPacket_Write &cPacket)
 		if (!cCurSlot.m_bInUse)
 			continue;
 		uint32 nFrameOffset = (cCurSlot.m_nFrameCode - (m_nIncomingLastFrame + 2)) & k_nFrameMask;
-		if (nFrameOffset > k_nMaxOutOfOrderPackets)
+		if (nFrameOffset >= k_nMaxOutOfOrderPackets)
 		{
 			ASSERT(!"Invalid out of order packet encountered.");
 			// Remove it from the queue....  Maybe it'll work itself out later.  Hopefully.
 			cCurSlot.m_bInUse = false;
+			--m_nNumOutOfOrderPackets;
 			continue;
 		}
 		nFlags |= (1 << nFrameOffset);
 	}
-	if (m_nNumOutOfOrderPackets)
+	// Write the out of order packet info
+	cPacket.Writebool(nFlags != 0);
+	if (nFlags)
 		cPacket.WriteBits(nFlags, k_nMaxOutOfOrderPackets);
 
 	// ACK has been sent
@@ -1238,7 +1262,10 @@ CPacket_Read CUDPConn::GetPacket()
 	CSAccess cSerialize(&m_cUpdateCS);
 
 	if (m_cIncomingQueue.empty())
+	{
+		m_nIncomingBits = 0;
 		return CPacket_Read();
+	}
 
 	CPacket_Read cResult = m_cIncomingQueue.front();
 	m_cIncomingQueue.pop_front(s_cPacketTrash);
@@ -2028,7 +2055,8 @@ bool CUDPDriver::SendTo(SOCKET theSocket, const CPacket_Read &cPacket, sockaddr_
 	CPacket_Read cReadPacket(cPacket);
 	cReadPacket.SeekTo(0);
 	int nDataLen = (cReadPacket.Size() + 7) / 8;
-	uint8 *aSendBuffer = (uint8 *)alloca(nDataLen);
+	// ReadDataRaw writes whole 32-bit words.
+	uint8 *aSendBuffer = (uint8 *)alloca((nDataLen + 3) & ~3);
 //	cReadPacket.ReadData(aSendBuffer, nDataLen * 8);
 	cReadPacket.ReadDataRaw( aSendBuffer, nDataLen );
 
@@ -2282,7 +2310,7 @@ LTRESULT CUDPDriver::UpdateQuery()
 		}
 
 		int iQuery = FindAddrInList(&senderAddr, m_Queries);
-		if (iQuery == -1)
+		if (iQuery == -1 && m_Queries.GetSize() < k_nMaxQueries)
 		{
 			CUDPQuery newQuery;
 			memset((void*)&newQuery, 0, sizeof(newQuery));
@@ -2299,12 +2327,9 @@ LTRESULT CUDPDriver::UpdateQuery()
 		pQuery = &m_Queries[iQuery];
 
 		// Update the name.
-		if (pQuery->m_pName)
-		{
-			delete pQuery->m_pName;
-		}
+		delete [] pQuery->m_pName;
 
-		uint32 nNameLen = cIncomingPacket.PeekString(0, 0) + 1;
+		uint32 nNameLen = LTMIN(cIncomingPacket.PeekString(0, 0) + 1, (uint32)k_nMaxSessionName);
 		LT_MEM_TRACK_ALLOC(pQuery->m_pName = new char[nNameLen],LT_MEM_TYPE_NETWORKING);
 		cIncomingPacket.ReadString(pQuery->m_pName, nNameLen);
 
@@ -2486,6 +2511,21 @@ void CUDPDriver::FlushInternalQueues()
 	FlushUnknownMessageQueue();
 }
 
+// One entry for each connection: the queue waits during a level load, and the peer can go on sending.
+void CUDPDriver::QueueDisconnect(CUDPConn *pConn, EDisconnectReason eReason)
+{
+	CSAccess cDisconnectProtect(&m_cCS_DisconnectQueue);
+	for (const CDisconnectRequest &cQueued : m_cDisconnectQueue)
+	{
+		if (cQueued.m_pConnection == pConn)
+			return;
+	}
+	CDisconnectRequest cRequest;
+	cRequest.m_pConnection = pConn;
+	cRequest.m_eReason = eReason;
+	LT_MEM_TRACK_ALLOC(m_cDisconnectQueue.push_back(cRequest), LT_MEM_TYPE_NETWORKING);
+}
+
 void CUDPDriver::FlushDisconnectQueue()
 {
 	CSAccess cConnProtect(&m_cCS_Connections);
@@ -2495,7 +2535,8 @@ void CUDPDriver::FlushDisconnectQueue()
 
 	while (!m_cDisconnectQueue.empty())
 	{
-		CDisconnectRequest &cRequest = m_cDisconnectQueue.front();
+		CDisconnectRequest cRequest = m_cDisconnectQueue.front();
+		m_cDisconnectQueue.pop_front();
 		// Make sure it's still a valid connection...
 		bool bValidConnection = false;
 		MPOS pCurPos = m_Connections.GetHeadPosition();
@@ -2510,7 +2551,6 @@ void CUDPDriver::FlushDisconnectQueue()
 		}
 		if (bValidConnection)
 			Disconnect(cRequest.m_pConnection, cRequest.m_eReason, false);
-		m_cDisconnectQueue.pop_front();
 	}
 }
 
@@ -2521,7 +2561,8 @@ void CUDPDriver::FlushConnectQueue()
 
 	while (!m_cConnectQueue.empty())
 	{
-		CConnectRequest &cRequest = m_cConnectQueue.front();
+		CConnectRequest cRequest = m_cConnectQueue.front();
+		m_cConnectQueue.pop_front();
 
 		// Tell the NetMgr they're here
 		if (!m_pNetMgr->NewConnectionNotify(cRequest.m_pConnection))
@@ -2529,8 +2570,6 @@ void CUDPDriver::FlushConnectQueue()
 			// Um..  Whoops.  Give 'em the boot.
 			Disconnect(cRequest.m_pConnection, DISCONNECTREASON_KICKED);
 		}
-		
-		m_cConnectQueue.pop_front();
 	}
 }
 
@@ -2548,7 +2587,8 @@ void CUDPDriver::FlushUnknownMessageQueue()
 
 	while (!m_cUnknownMessages.empty())
 	{
-		CUnknownMessage &cMsg = m_cUnknownMessages.front();
+		CUnknownMessage cMsg = m_cUnknownMessages.front();
+		m_cUnknownMessages.pop_front();
 
 		uint8 senderIP[4];
 		uint16 senderPort;
@@ -2558,8 +2598,6 @@ void CUDPDriver::FlushUnknownMessageQueue()
 		senderIP[3] = INADDR_B4(cMsg.m_cSender);
 		senderPort = ntohs(cMsg.m_cSender.sin_port);
 		m_pNetMgr->m_pHandler->HandleUnknownPacket(cMsg.m_cPacket, senderIP, senderPort);
-
-		m_cUnknownMessages.pop_front();
 	}
 }
 
@@ -2751,11 +2789,7 @@ void CUDPDriver::HandleUnconnectedData(CPacket_Read &cPacket, sockaddr_in *pSend
 					else
 					{
 						// Queue up a disconnection and break out..  They'll send another request later
-						CSAccess cDisconnectProtect(&m_cCS_DisconnectQueue);
-						CDisconnectRequest cDisconnect;
-						cDisconnect.m_pConnection = pConn;
-						cDisconnect.m_eReason = DISCONNECTREASON_DEAD;
-						LT_MEM_TRACK_ALLOC(m_cDisconnectQueue.push_back(cDisconnect), LT_MEM_TYPE_NETWORKING);
+						QueueDisconnect(pConn, DISCONNECTREASON_DEAD);
 						break;
 					}
 				}
@@ -2786,7 +2820,8 @@ void CUDPDriver::HandleUnconnectedData(CPacket_Read &cPacket, sockaddr_in *pSend
 				bAllow = false;
 				bWrongVersion = true;
 			}
-			else if (m_Connections.GetSize() >= nMaxConnections)
+			// A player who asks again, because the answer was lost, has a place already.
+			else if (bNewConnection && m_Connections.GetSize() >= nMaxConnections)
 			{
 				bAllow = false;
 			}
@@ -2798,8 +2833,7 @@ void CUDPDriver::HandleUnconnectedData(CPacket_Read &cPacket, sockaddr_in *pSend
 				pConn->m_RemoteAddr = *pSender;
 				pConn->m_Socket = m_Socket;
 				pConn->m_pDriver = this;
-				ASSERT(cPacket.Peekuint32() > 8000);
-				pConn->SetMaxBandwidth(cPacket.Readuint32());
+				pConn->SetMaxBandwidth(LTMAX(cPacket.Readuint32(), (uint32)k_nMinPeerBandwidth));
 				
 				// Add them to our connection list
 				m_cCS_Connections.Enter();
@@ -3335,6 +3369,12 @@ LTRESULT CUDPDriver::ReallyJoinSession( bool bOpenNewSocket, sockaddr_in *addr )
 #endif
 			continue;
 		}
+
+#ifndef __EMSCRIPTEN__
+		// Only the server that was asked may answer.
+		if (senderAddr.sin_addr.s_addr != queryAddr.sin_addr.s_addr || senderAddr.sin_port != queryAddr.sin_port)
+			continue;
+#endif
 
 		if (cResponsePacket.Readuint32() != UNCONNECTED_DATA_TOKEN)
 		{
@@ -4068,12 +4108,7 @@ uint32 CUDPDriver::Thread_Listen()
 				if (eResult == CUDPConn::eIPR_Disconnect)
 				{
 					// Handle a disconnection the next time we update
-					CDisconnectRequest cRequest;
-					cRequest.m_pConnection = pConn;
-					cRequest.m_eReason = pConn->GetLastDisconnectReason( );
-
-					CSAccess cDisconnectProtect(&m_cCS_DisconnectQueue);
-					LT_MEM_TRACK_ALLOC(m_cDisconnectQueue.push_back(cRequest), LT_MEM_TYPE_NETWORKING);
+					QueueDisconnect(pConn, pConn->GetLastDisconnectReason());
 				}
 				else
 				{
