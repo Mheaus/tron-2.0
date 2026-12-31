@@ -915,7 +915,8 @@ void CTronPlayerStats::UpdateSkills(ILTMessage_Read *pMsg)
 
 	for (uint8 i = 0; i < kNumSkills; i++)
 	{
-		m_nSkills[i] = pMsg->Readuint8();
+		const uint8 nLevel = pMsg->Readuint8();
+		m_nSkills[i] = nLevel < kNumSkillLevels ? nLevel : 0;
 	}
 
 }

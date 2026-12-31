@@ -77,6 +77,8 @@ void CClientTrackedNodeContext::HandleServerMessage(ILTMessage_Read *pMsg)
 void CClientTrackedNodeContext::HandleActivateGroup(ILTMessage_Read *pMsg)
 {
 	EnumTrackedNodeGroup eGroup = (EnumTrackedNodeGroup)pMsg->Readuint32();
+	if( eGroup < kTrack_None || eGroup >= kTrack_Count )
+		return;
 	SetActiveTrackingGroup( eGroup );
 }
 
@@ -89,6 +91,9 @@ void CClientTrackedNodeContext::HandleSetTarget(ILTMessage_Read *pMsg)
 	HOBJECT hTarget = pMsg->ReadObject();
 	HMODELNODE hNode = pMsg->Readuint32();
 	LTVector vTarget = pMsg->ReadLTVector();
+
+	if( eGroup <= kTrack_None || eGroup >= kTrack_Count )
+		return;
 
 	// Set targeting.
 

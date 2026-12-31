@@ -115,6 +115,7 @@ void CClientInfoMgr::PlayerConnected( char const* pszName, uint32 nID )
 		if (ptr->sScore.GetScore() < pNew->sScore.GetScore())
 		{
 			pNew->pNext = m_pClients;
+			m_pClients->pPrev = pNew;
 			m_pClients = pNew;
 			return;
 		}
@@ -180,6 +181,7 @@ void CClientInfoMgr::AddClient ( char const* pszName, bool bIsAdmin, uint32 nID,
 	if (ptr->sScore.GetScore() < pNew->sScore.GetScore())
 	{
 		pNew->pNext = m_pClients;
+		m_pClients->pPrev = pNew;
 		m_pClients = pNew;
 		return;
 	}

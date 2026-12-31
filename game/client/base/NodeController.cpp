@@ -446,7 +446,7 @@ void CNodeController::HandleNodeControlLipFlap( char const* pszSoundFile, LTFLOA
 
 	LTBOOL bSubtitles = LTFALSE;
 	char szSound[128];
-    strcpy(szSound, pszSoundFile);
+    SAFE_STRCPY(szSound, pszSoundFile);
 
 	// Check to make sure all the info is ok...
 
@@ -508,10 +508,14 @@ void CNodeController::HandleNodeControlLipFlap( char const* pszSoundFile, LTFLOA
 void CNodeController::HandleNodeControlLipSync( char const* pszSoundFile, LTFLOAT fRadius)
 {
 	char szSound[_MAX_PATH + 1];
-	char szPhoneme[_MAX_PATH + 1];
+	char szPhoneme[_MAX_PATH + 1 + 4];
 
-    strcpy(szSound, pszSoundFile);
-	strcpy(szPhoneme, pszSoundFile);
+	// The name comes from the server: a file of the game, not longer than a path.
+	if (!pszSoundFile || strlen(pszSoundFile) > _MAX_PATH || strstr(pszSoundFile, ".."))
+		return;
+
+    SAFE_STRCPY(szSound, pszSoundFile);
+	SAFE_STRCPY(szPhoneme, pszSoundFile);
     
 
 	// [KLS 3/1/02] - Make sure we clean up any lip syncing node controls that are 
@@ -528,7 +532,7 @@ void CNodeController::HandleNodeControlLipSync( char const* pszSoundFile, LTFLOA
 	}
 
 
-	strcpy(pch, ".lip");
+	LTStrCpy(pch, ".lip", sizeof(szPhoneme) - (pch - szPhoneme));
 
     ILTStream* pStream = LTNULL;
     LTRESULT dr = g_pLTBase->OpenFile(szPhoneme, &pStream);
@@ -928,7 +932,7 @@ void CNodeController::HandleNodeControlHeadFollowObjMessage(ILTMessage_Read *pMs
 	int iCtrl = FindNodeControl(eModelNode, eControlHeadFollowObj);
 
 	char szFollowObjNode[64];
-    strcpy(szFollowObjNode, g_pLTClient->GetStringData(hFollowObjNode));
+    SAFE_STRCPY(szFollowObjNode, g_pLTClient->GetStringData(hFollowObjNode));
     g_pLTClient->FreeString(hFollowObjNode);
 
 	// Check to make sure all the info is ok...

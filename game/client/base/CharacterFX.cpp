@@ -240,6 +240,12 @@ LTBOOL CCharacterFX::Init(SFXCREATESTRUCT* psfxCreateStruct)
 
 CCharacterFX::~CCharacterFX()
 {
+	// The list of effects can drop this one while the player object still uses it.
+	if (g_pPlayerMgr && g_pPlayerMgr->GetMoveMgr() && g_pPlayerMgr->GetMoveMgr()->GetCharacterFX() == this)
+	{
+		g_pPlayerMgr->GetMoveMgr()->SetCharacterFX(NULL);
+	}
+
 	RemoveUnderwaterFX();
 	RemoveCigaretteFX();
 	RemoveZzzFX();
@@ -794,7 +800,7 @@ void CCharacterFX::HandleDialogueMsg(ILTMessage_Read *pMsg)
 
 	if (hSound)
 	{
-		strcpy(szSound, g_pLTClient->GetStringData(hSound));
+		SAFE_STRCPY(szSound, g_pLTClient->GetStringData(hSound));
 	    g_pLTClient->FreeString(hSound);
 	}
 

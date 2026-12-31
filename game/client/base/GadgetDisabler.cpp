@@ -254,8 +254,8 @@ void CGadgetDisabler::OnGadgetTargetMessage( ILTMessage_Read *pMsg )
 
 	// Get the Gadget Target Info?
 
+	if( !IsValidGadgetTargetType( eType )) return;
 	m_pGTInfo = &GTInfoArray[eType];
-	if( !m_pGTInfo ) return;
 	
 	m_bShowTimeBar = m_pGTInfo->m_bShowTimeBar;
 

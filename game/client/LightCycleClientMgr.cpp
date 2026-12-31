@@ -1222,10 +1222,10 @@ void CLightCycleClientMgr::ShowRetailText(int nStringId, uint32 nNameId)
 		}
 		char szOut[256];
 		LTSNPrintF(szOut, sizeof(szOut), "%.*s%s%s", (int)(szArg - szText), szText, szName, szArg + 5);
-		g_pGameClientShell->CSPrint(szOut);
+		g_pGameClientShell->CSPrint("%s", szOut);
 		return;
 	}
-	g_pGameClientShell->CSPrint(szText);
+	g_pGameClientShell->CSPrint("%s", szText);
 }
 
 void CLightCycleClientMgr::ShowKindText(ELightCycleTextKind eKind, uint32 nNameId)

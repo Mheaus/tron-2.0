@@ -233,10 +233,10 @@ LTBOOL SprinklesFX::Init(SFXCREATESTRUCT* psfxCreateStruct)
 		ocs.m_Flags = FLAG_VISIBLE;
 
         const char *pTemp = g_pLTClient->GetStringData(pConstruct->m_hFilename);
-		strncpy(tempFilename,pTemp,ARRAY_LEN(tempFilename));
+		SAFE_STRCPY(tempFilename, pTemp);
 
         pTemp = g_pLTClient->GetStringData(pConstruct->m_hSkinName);
-		strncpy(ocs.m_SkinName,pTemp,ARRAY_LEN(ocs.m_SkinName));
+		SAFE_STRCPY(ocs.m_SkinName, pTemp);
 
 		strupr(tempFilename);
         if(strstr(tempFilename, ".LTB"))
@@ -256,7 +256,7 @@ LTBOOL SprinklesFX::Init(SFXCREATESTRUCT* psfxCreateStruct)
 			ocs.m_Pos = vServObjPos;
 		}
 
-		count = pConstruct->m_Count;
+		count = LTMIN(pConstruct->m_Count, 4096u);
 		pType->m_Speed = pConstruct->m_Speed;
 		particleSize = pConstruct->m_Size;
         particleSize /= ((LTFLOAT)dwWidth);

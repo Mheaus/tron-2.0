@@ -1823,7 +1823,7 @@ LTBOOL CInterfaceMgr::OnMessage(uint8 messageID, ILTMessage_Read *pMsg)
 					g_pLTClient->CPrint("MID_PLAYER_INFO:MID_PI_JOIN - Adding client %d (%s)", nID, szName);
 					m_ClientInfo.AddClient(szName, bIsAdmin, nID, nTeamId);
 					if( nLocalID != nID )
-						g_pGameClientShell->CSPrint(FormatTempString(IDS_JOINEDGAME, szName));		
+						g_pGameClientShell->CSPrint("%s", FormatTempString(IDS_JOINEDGAME, szName));		
 				} break;
 			case MID_PI_EXIST:
 				{
@@ -1850,7 +1850,7 @@ LTBOOL CInterfaceMgr::OnMessage(uint8 messageID, ILTMessage_Read *pMsg)
 						{
 							HandlePlayerTeamChange();
 							
-							if (nTeamId != INVALID_TEAM && nOldTeam != INVALID_TEAM)
+							if (nTeamId < 2 && nOldTeam != INVALID_TEAM)
 							{
 								char szTmp[128] = "";
 								char szTeam[32] = "";
@@ -1923,7 +1923,7 @@ LTBOOL CInterfaceMgr::OnMessage(uint8 messageID, ILTMessage_Read *pMsg)
 			if (!m_ClientInfo.GetClientByID(nID,false))
 				return LTTRUE;
 
-            g_pGameClientShell->CSPrint(FormatTempString(IDS_LEFTGAME, m_ClientInfo.GetPlayerName(nID)));
+            g_pGameClientShell->CSPrint("%s", FormatTempString(IDS_LEFTGAME, m_ClientInfo.GetPlayerName(nID)));
 
 			m_ClientInfo.RemoveClient(nID);
 
@@ -1933,7 +1933,8 @@ LTBOOL CInterfaceMgr::OnMessage(uint8 messageID, ILTMessage_Read *pMsg)
 
 		case MID_PINGTIMES:
 		{
-			while(1)
+			// A cut message reads as 0 and never gives the end mark.
+			while(!pMsg->EOM())
 			{
                 uint16 id, ping;
 				CLIENT_INFO *pClient;
@@ -1990,7 +1991,7 @@ LTBOOL CInterfaceMgr::OnMessage(uint8 messageID, ILTMessage_Read *pMsg)
 				FormatRetailText(nStr, szTmp, sizeof(szTmp), szScorer, szVictim);
 			else
 				FormatRetailText(nStr, szTmp, sizeof(szTmp), (nStr == 418 || nStr == 952) ? szScorer : szVictim);
-			g_pLTClient->CPrint(szTmp);
+			g_pLTClient->CPrint("%s", szTmp);
 			g_pChatMsgs->AddMessage(szTmp);
 
             return LTTRUE;

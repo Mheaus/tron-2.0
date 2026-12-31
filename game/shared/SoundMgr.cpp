@@ -304,13 +304,8 @@ uint32 CGameSoundMgr::GetSoundIdFromFilename(const char* pSoundFile)
 
 	if (pStr && strstr(pStr, ".wav"))
 	{
-		int nStrLen = (int)strlen(pStr);
-
-		char *buf = new char[255];
-		strncpy(buf, pStr, nStrLen - 4);
-
-		nId = atol(buf);
-		delete [] buf;
+		// The number ends at the first other letter.
+		nId = atol(pStr);
 	}
 
 	return nId;
