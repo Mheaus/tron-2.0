@@ -3456,8 +3456,8 @@ void CPlayerObj::SetClientLoaded( bool bLoaded )
 			// model alpha thingy.
 			else
 			{
-				// Need to be invulnerable until we're loaded.
-				m_damage.SetCanDamage( true );
+				// Need to be invulnerable until we're loaded. The save holds the god cheat.
+				m_damage.SetCanDamage( !m_bGodMode );
 			}
 
 			// Add stimuli back now that we are revived, so that AI can see us again.
@@ -6451,7 +6451,8 @@ void CPlayerObj::UpdateClientViewPos()
 		// Check if we were set to invulnerable by a cinematic camera.
 		if( m_bCinematicInvulnerability )
 		{
-	        m_damage.SetCanDamage(LTTRUE);
+	        // Retail 0x1007b042
+	        m_damage.SetCanDamage(!m_bGodMode);
 			m_bCinematicInvulnerability = false;
 		}
 
