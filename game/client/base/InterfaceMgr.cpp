@@ -2007,21 +2007,8 @@ LTBOOL CInterfaceMgr::OnMessage(uint8 messageID, ILTMessage_Read *pMsg)
 			char szMessage[256];
 			pMsg->ReadString(szMessage, sizeof(szMessage));
 			uint32 clientID = pMsg->Readuint32();
+			// The server sends words to a team only to the players of that team.
 			uint8 nTeam =  pMsg->Readuint8();
-
-            uint32 nLocalID = 0;
-            g_pLTClient->GetLocalClientID (&nLocalID);
-
-
-			if( IsTeamGameType() && nTeam != INVALID_TEAM )
-			{
-				CLIENT_INFO *pLocalCI = m_ClientInfo.GetLocalClient();
-				if( !pLocalCI )
-					return LTFALSE;
-
-				if( pLocalCI->nTeamID != nTeam )
-					return LTFALSE;
-			}
 
             g_pClientSoundMgr->PlayInterfaceSound("Interface\\Snd\\chat.wav");
 			g_pRadar->SetPlayerTalk(clientID);

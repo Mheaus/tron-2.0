@@ -77,6 +77,7 @@
 #include "RunRecorderServer.h"
 #include "ClientMsgGate.h"
 #include "ClientMsgRules.h"
+#include "TronTeamRecord.h"
 
 #define MAX_CLIENT_NAME_LENGTH		100
 #define CLIENT_PING_UPDATE_RATE		3.0f
@@ -1581,6 +1582,31 @@ void CGameServerShell::HandleClientLoaded( HCLIENT hSender, ILTMessage_Read *pMs
 //
 // ----------------------------------------------------------------------- //
 
+// Words of a player to all, or only to the own team (retail 0x100d5e9e and 0x10133780). The spectators are a team too.
+static void SendPlayerText(CPlayerObj* pPlayer, const char* pszText, uint32 nClientId, bool bToTeam, uint32 nFlags)
+{
+	const uint8 nTeam = bToTeam ? pPlayer->GetTeamID() : INVALID_TEAM;
+
+	CAutoMessage cMsg;
+	cMsg.Writeuint8(MID_PLAYER_MESSAGE);
+	cMsg.WriteString(pszText);
+	cMsg.Writeuint32(nClientId);
+	// The client shows words with a team number in the colour of team words.
+	cMsg.Writeuint8((bToTeam && nTeam == INVALID_TEAM) ? (uint8)TronTeamRecord::kSpectatorTeam : nTeam);
+	CLTMsgRef_Read cRead(cMsg.Read());
+	if (!bToTeam)
+	{
+		g_pLTServer->SendToClient(cRead, LTNULL, nFlags);
+		return;
+	}
+	for (HCLIENT hClient = g_pLTServer->GetNextClient(LTNULL); hClient; hClient = g_pLTServer->GetNextClient(hClient))
+	{
+		CPlayerObj* pOther = (CPlayerObj*)g_pLTServer->GetClientUserData(hClient);
+		if (pOther && pOther->GetTeamID() == nTeam)
+			g_pLTServer->SendToClient(cRead, hClient, nFlags);
+	}
+}
+
 // The text goes to the console and to the other players: no line ends and no control letters.
 static void CleanChatText(char* pszText)
 {
@@ -1621,14 +1647,7 @@ void CGameServerShell::HandlePlayerTaunt (HCLIENT hSender, ILTMessage_Read *pMsg
 
 		uint32 clientID = g_pLTServer->GetClientID(hSender);
 
-		// now send the string to all clients
-
-		CAutoMessage cStringMsg;
-		cStringMsg.Writeuint8(MID_PLAYER_MESSAGE);
-		cStringMsg.WriteString(szString);
-		cStringMsg.Writeuint32(clientID);
-		cStringMsg.Writeuint8(pPlayer->GetTeamID());
-		g_pLTServer->SendToClient(cStringMsg.Read(), LTNULL, 0);
+		SendPlayerText(pPlayer, szString, clientID, IsTeamGameType(), 0);
 	}
 } 
 
@@ -1827,10 +1846,7 @@ void CGameServerShell::HandlePlayerMessage (HCLIENT hSender, ILTMessage_Read *pM
 	CleanChatText(szString);
 	bool bTeamMsg = pMsg->Readbool();
 
-	uint8 nTeam = INVALID_TEAM;
 	CPlayerObj* pPlayer = GET_PLAYER(hSender);
-	if (IsTeamGameType() && bTeamMsg && pPlayer)
-		nTeam = pPlayer->GetTeamID();
 
 	// So it shows up in GameSrv..
     if(szString[0] && !(g_pLTServer->GetClientInfoFlags(hSender) & CIF_LOCAL))
@@ -1851,14 +1867,7 @@ void CGameServerShell::HandlePlayerMessage (HCLIENT hSender, ILTMessage_Read *pM
 	}
 	uint32 clientID = g_pLTServer->GetClientID(hSender);
 
-	// now send the string to all clients
-
-	CAutoMessage cMsg;
-	cMsg.Writeuint8(MID_PLAYER_MESSAGE);
-	cMsg.WriteString(szString);
-	cMsg.Writeuint32(clientID);
-	cMsg.Writeuint8(nTeam);
-	g_pLTServer->SendToClient(cMsg.Read(), LTNULL, MESSAGE_GUARANTEED);
+	SendPlayerText(pPlayer, szString, clientID, IsTeamGameType() && bTeamMsg && pPlayer, MESSAGE_GUARANTEED);
 }
 
 // ----------------------------------------------------------------------- //
