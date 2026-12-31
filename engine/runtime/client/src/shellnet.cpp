@@ -57,6 +57,7 @@ define_holder(ILTClient, ilt_client);
 
 //IClientShell game client shell object.
 #include "iclientshell.h"
+#include <cmath>
 #include <vector>
 static IClientShell *i_client_shell;
 define_holder(IClientShell, i_client_shell);
@@ -198,6 +199,40 @@ static void RemoveTaggedTrackers(ModelInstance* pInst)
 	}
 }
 
+// The server can send any bits as a float.
+static float ReadFloatInRange(CPacket_Read &cPacket, float fMin, float fMax, float fDefault)
+{
+	const float fValue = cPacket.Readfloat();
+	return std::isfinite(fValue) ? LTCLAMP(fValue, fMin, fMax) : fDefault;
+}
+
+// Largest coordinate, size and scale that a level can hold.
+static const float k_fMaxWorldUnits = 1000000.0f;
+
+static LTVector ReadVectorInRange(CPacket_Read &cPacket, float fMin, float fMax, float fDefault)
+{
+	LTVector vResult;
+	vResult.x = ReadFloatInRange(cPacket, fMin, fMax, fDefault);
+	vResult.y = ReadFloatInRange(cPacket, fMin, fMax, fDefault);
+	vResult.z = ReadFloatInRange(cPacket, fMin, fMax, fDefault);
+	return vResult;
+}
+
+// True if the object nID, or something that hangs on it, is or has nTarget: an attachment would close a ring.
+static bool AttachmentReaches(uint16 nID, uint16 nTarget, uint32 &nBudget)
+{
+	if (nID == nTarget || nBudget == 0)
+		return true;
+	--nBudget;
+	const LTObject *pObject = g_pClientMgr->FindObject(nID);
+	for (const Attachment *pCur = pObject ? pObject->m_Attachments : LTNULL; pCur; pCur = pCur->m_pNext)
+	{
+		if (AttachmentReaches(pCur->m_nChildID, nTarget, nBudget))
+			return true;
+	}
+	return false;
+}
+
 // Reads and applies animation info out of the packet.
 static LTRESULT ReadAnimInfo(CClientShell *pShell, 
 							 ModelInstance *pInst, 
@@ -258,13 +293,13 @@ static LTRESULT ReadAnimInfo(CClientShell *pShell,
 			nID = cPacket.Readuint8();
 			nWeightSet = cPacket.ReadBits(cPacket.Readbool() ? MODELINFO_WEIGHTSET_LONG : MODELINFO_WEIGHTSET_SHORT);
 
-			//this should never be the main tracker since that is always assumed to be sent
-			//first
-			assert(nID != MAIN_TRACKER);
+			// The main tracker is always the first one.
+			if (nID == MAIN_TRACKER)
+				return LT_INVALIDSERVERPACKET;
 		}
 
 		if (cPacket.Readbool())
-			fAnimRate = cPacket.Readfloat();
+			fAnimRate = ReadFloatInRange(cPacket, 0.0f, 1000.0f, MODELINFO_RATEMODIFIER_DEFAULT);
 		else
 			fAnimRate = MODELINFO_RATEMODIFIER_DEFAULT;
 
@@ -332,11 +367,13 @@ static bool ReadModelFiles( CPacket_Read &cPacket, InternalObjectSetup *pStruct 
 
 	if( pStruct->m_Filename[0].m_FileID == 0xFFFF )
 	{
-		ASSERT( !"ReadModelFiles:  Invalid fileid received." );
 		return false;
 	}
 	
+	// The bits of a count can hold more than its maximum.
 	uint32 nNumChildModels = cPacket.ReadBits(FNumBits<MAX_CHILD_MODELS>::k_nValue);
+	if (nNumChildModels > MAX_CHILD_MODELS)
+		return false;
 	for (i=1; i < nNumChildModels; i++)
 	{
 		pStruct->m_Filename[i].m_FileID = cPacket.Readuint16();
@@ -347,6 +384,8 @@ static bool ReadModelFiles( CPacket_Read &cPacket, InternalObjectSetup *pStruct 
 	}
 
 	uint32 nNumTextures = cPacket.ReadBits(FNumBits<MAX_MODEL_TEXTURES>::k_nValue);
+	if (nNumTextures > MAX_MODEL_TEXTURES)
+		return false;
     for (i=0; i < nNumTextures; i++) 
 	{
         pStruct->m_SkinNames[i].m_FileType = FILE_SERVERFILE;
@@ -358,6 +397,8 @@ static bool ReadModelFiles( CPacket_Read &cPacket, InternalObjectSetup *pStruct 
         pStruct->m_SkinNames[i].m_FileID = 0xFFFF;
 	}
 	uint32 nNumRenderStyles = cPacket.ReadBits(FNumBits<MAX_MODEL_RENDERSTYLES>::k_nValue);
+	if (nNumRenderStyles > MAX_MODEL_RENDERSTYLES)
+		return false;
     for (i=0; i < nNumRenderStyles; i++) 
 	{
         pStruct->m_RenderStyleNames[i].m_FileType = FILE_SERVERFILE;
@@ -477,8 +518,8 @@ static LTRESULT UnpackObjectChange( CClientShell *pShell,
 
     if (changeFlags & CF_SCALE) 
 	{
-        newScale.x = cPacket.Readfloat();
-        newScale.y = cPacket.Readfloat();
+        newScale.x = ReadFloatInRange(cPacket, -k_fMaxWorldUnits, k_fMaxWorldUnits, 1.0f);
+        newScale.y = ReadFloatInRange(cPacket, -k_fMaxWorldUnits, k_fMaxWorldUnits, 1.0f);
         
         if (pObject->m_ObjectType == OT_SPRITE)
 		{
@@ -486,7 +527,7 @@ static LTRESULT UnpackObjectChange( CClientShell *pShell,
         }
         else 
 		{
-            newScale.z = cPacket.Readfloat();
+            newScale.z = ReadFloatInRange(cPacket, -k_fMaxWorldUnits, k_fMaxWorldUnits, 1.0f);
         }
 
  
@@ -541,14 +582,25 @@ static LTRESULT UnpackObjectChange( CClientShell *pShell,
         // Remove its attachments.
         om_RemoveAttachments(&g_pClientMgr->m_ObjectMgr, pObject);
 
+        // A cut packet reads as 0 and never gives the end mark.
         while ((childID = cPacket.Readuint16()) != INVALID_OBJECTID) 
 		{
+			if (cPacket.EOP())
+				return LT_INVALIDSERVERPACKET;
+
 			nodeIndex = cPacket.Readuint32();
 
-			offset = cPacket.ReadLTVector();
+			offset = ReadVectorInRange(cPacket, -k_fMaxWorldUnits, k_fMaxWorldUnits, 0.0f);
 
             rotationOffset = CLTMessage_Read::ReadCompLTRotation(cPacket);
             
+            uint32 nBudget = 1024;
+            if (AttachmentReaches(childID, pObject->m_ObjectID, nBudget))
+            {
+                dsi_ConsolePrint("Object update: refused to attach object %u to %u, it closes a ring", childID, pObject->m_ObjectID);
+                continue;
+            }
+
             om_CreateAttachment(&g_pClientMgr->m_ObjectMgr, pObject, childID, 
 								nodeIndex, &offset, &rotationOffset, LTNULL);
         }
@@ -566,7 +618,7 @@ static LTRESULT UnpackObjectChange( CClientShell *pShell,
 
 	if (changeFlags & CF_DIMS)
 	{
-		pObject->SetDims(cPacket.ReadLTVector());
+		pObject->SetDims(ReadVectorInRange(cPacket, 0.0f, k_fMaxWorldUnits, 0.0f));
 	}
     
     return LT_OK;
@@ -580,7 +632,7 @@ static LTRESULT ReadNewObjectInfo(CPacket_Read &cPacket, InternalObjectSetup *pS
     objectType = cPacket.Readuint8();
 
 	// [KLS 3/12/02] - Added support for GlobalForceOverride
-	pStruct->m_pSetup->m_GlobalForceOverride = cPacket.ReadLTVector();
+	pStruct->m_pSetup->m_GlobalForceOverride = ReadVectorInRange(cPacket, -k_fMaxWorldUnits, k_fMaxWorldUnits, 0.0f);
 
     bSFXMessage = (objectType & SFXMESSAGE_FLAG) != 0;
     longSFXMark = objectType & LONGSFXMESSAGE_FLAG;
@@ -635,7 +687,8 @@ static LTRESULT ReadNewObjectInfo(CPacket_Read &cPacket, InternalObjectSetup *pS
 static LTRESULT OnYourIDPacket(CClientShell *pShell, CPacket_Read &cPacket) 
 {
     pShell->m_ClientID = cPacket.Readuint16();
-    pShell->m_bLocal = cPacket.Readuint8() != 0;
+    // A remote server that says "local" would make the client use a server world that is not there.
+    pShell->m_bLocal = cPacket.Readuint8() != 0 && pShell->m_HostID && (pShell->m_HostID->m_ConnFlags & CONNFLAG_LOCAL) != 0;
 
     con_Printf(CONRGB(100,100,250), 1, "Got ID packet (%d)", pShell->m_ClientID);
 
@@ -674,7 +727,7 @@ static LTRESULT ReadPlaySound(CClientShell *pShell, CPacket_Read &cPacket)
     FileRef playSoundFileRef;
     bool bLocalOverride;
     LTVector vUp, vRight;
-    FileIDInfo *pFileIDInfo, fileIDInfoNew;
+    FileIDInfo *pFileIDInfo, fileIDInfoNew = {};
 
     PLAYSOUNDINFO_INIT(playSoundInfo);
 
@@ -729,7 +782,7 @@ static LTRESULT ReadPlaySound(CClientShell *pShell, CPacket_Read &cPacket)
     
     if (playSoundInfo.m_dwFlags & PLAYSOUND_CTRL_PITCH) 
 	{
-        playSoundInfo.m_fPitchShift = cPacket.Readfloat();
+        playSoundInfo.m_fPitchShift = ReadFloatInRange(cPacket, 0.01f, 100.0f, 1.0f);
     }
     else {
         playSoundInfo.m_fPitchShift = 1.0f;
@@ -858,7 +911,7 @@ inline LTRESULT ReadObjectSubPacket(CClientShell *pShell,
 static LTRESULT ReadNewSoundInfo(CClientShell *pShell, CPacket_Read &cPacket, PlaySoundInfo *pPlaySoundInfo, FileRef *pFileRef, float *pfOffsetTime) 
 {
     bool bLocalOverride;
-    FileIDInfo *pFileIDInfo, fileIDInfoNew;
+    FileIDInfo *pFileIDInfo, fileIDInfoNew = {};
     uint32 dwOffsetTime;
 
     PLAYSOUNDINFO_INIT(*pPlaySoundInfo);
@@ -919,7 +972,7 @@ static LTRESULT ReadNewSoundInfo(CClientShell *pShell, CPacket_Read &cPacket, Pl
 
     if (pPlaySoundInfo->m_dwFlags & PLAYSOUND_CTRL_PITCH) 
 	{
-        pPlaySoundInfo->m_fPitchShift = cPacket.Readfloat();
+        pPlaySoundInfo->m_fPitchShift = ReadFloatInRange(cPacket, 0.01f, 100.0f, 1.0f);
     }
     else 
 	{
@@ -1080,7 +1133,7 @@ static LTRESULT ReadEndPacket(CClientShell *pShell, CPacket_Read &cPacket)
     float newTime;
     
     newTime = cPacket.Readfloat();
-    if (newTime > pShell->m_GameTime) 
+    if (std::isfinite(newTime) && newTime > pShell->m_GameTime) 
 	{
         pShell->m_GameTime = newTime;
     }
@@ -1208,7 +1261,6 @@ static LTRESULT OnUpdatePacket(CClientShell *pShell, CPacket_Read &cPacket)
         }
 		if (cPacket.Tell() != nUpdateStart + nUpdateSize)
 		{
-			ASSERT(0);
 			return LT_INVALIDSERVERPACKET;
 		}
     }
@@ -1427,11 +1479,11 @@ static LTRESULT OnSkyDef(CClientShell *pShell, CPacket_Read &cPacket)
 
 static LTRESULT OnGlobalLight(CClientShell *pShell, CPacket_Read &cPacket) 
 {
-    ilt_client->SetGlobalLightDir(cPacket.ReadLTVector());
+    ilt_client->SetGlobalLightDir(ReadVectorInRange(cPacket, -k_fMaxWorldUnits, k_fMaxWorldUnits, 0.0f));
 
-	ilt_client->SetGlobalLightColor(cPacket.ReadLTVector());
+	ilt_client->SetGlobalLightColor(ReadVectorInRange(cPacket, -k_fMaxWorldUnits, k_fMaxWorldUnits, 0.0f));
 
-	ilt_client->SetGlobalLightConvertToAmbient(cPacket.Readfloat());
+	ilt_client->SetGlobalLightConvertToAmbient(ReadFloatInRange(cPacket, 0.0f, 1.0f, 0.0f));
 
     return LT_OK;
 }
@@ -1582,7 +1634,7 @@ static LTRESULT OnNetProtocolVersionPacket(CClientShell *pShell, CPacket_Read &c
 
 	// Try not to overflow the server's bandwidth if they've got a smaller pipe than we do...
 	uint32 nServerBandwidth = cPacket.Readuint32();
-	if (nServerBandwidth < pShell->m_HostID->GetBandwidth())
+	if (nServerBandwidth >= 8000 && nServerBandwidth < pShell->m_HostID->GetBandwidth())
 		pShell->m_HostID->SetBandwidth(nServerBandwidth);
 
 	return LT_OK;
@@ -1646,8 +1698,8 @@ static LTRESULT OnUnloadPacket(CClientShell *pShell, CPacket_Read &cPacket)
     }
     else if (fileType == FT_TEXTURE) 
 	{
-        pIdent = client_file_mgr->GetFileIdentifier(&file_ref, TYPECODE_MODEL);
-        if (pIdent && pIdent->m_pData) 
+        pIdent = client_file_mgr->GetFileIdentifier(&file_ref, TYPECODE_TEXTURE);
+        if (pIdent && pIdent->m_TypeCode == TYPECODE_TEXTURE && pIdent->m_pData) 
 		{
             pSharedTexture = (SharedTexture*)pIdent->m_pData;
             r_UnbindTexture(pSharedTexture,true);

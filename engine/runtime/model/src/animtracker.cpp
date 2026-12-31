@@ -294,7 +294,7 @@ void trk_SetAtKeyFrame(LTAnimTracker *pTracker, uint32 msTime)
 	ModelAnim *pCurAnim = pTracker->GetCurAnim();
 
 	//see if we even have any keys to set to
-	if(pCurAnim->m_KeyFrames.GetSize() <= 1)
+	if(!pCurAnim || pCurAnim->m_KeyFrames.GetSize() <= 1)
 		return;
 		
 	uint32 iEndKey = pCurAnim->m_KeyFrames.GetSize() - 1;

@@ -14,7 +14,7 @@ bool pg_Init(LTPolyGrid *pGrid, uint32 width, uint32 height, uint32 nPGFlags, bo
 
 	if(width < 2 || height < 2)
 		return false;
-	else if(width*height > 65000)
+	else if((uint64)width*height > 65000)
 		return false;
 
 	LT_MEM_TRACK_ALLOC(pGrid->m_Data = (char*)dalloc_z(width*height),LT_MEM_TYPE_RENDERER);
