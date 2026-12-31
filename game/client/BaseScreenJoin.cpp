@@ -30,6 +30,7 @@ namespace
 		kStrHelpJoin = 525,
 		kStrTabServerList = 3940,
 		kStrEndCurrentGame = 690,
+		kStrPassword = 762,
 	};
 
 	// The retail command values of the join frame.
@@ -60,12 +61,20 @@ namespace
 	const char* const kNoValue = "- none -";
 
 	std::string s_sJoinAddress;
+	bool s_bJoinPassword = false;
 
 	void EndGameCallBack(LTBOOL bReturn, void *pData)
 	{
 		CBaseScreenJoin* pScreen = GetCurrentJoinScreen();
 		if (bReturn && pScreen)
-			pScreen->JoinAddress(s_sJoinAddress);
+			pScreen->AskPasswordAndJoin(s_sJoinAddress, s_bJoinPassword);
+	}
+
+	void PasswordCallBack(LTBOOL bReturn, void *pData)
+	{
+		CBaseScreenJoin* pScreen = GetCurrentJoinScreen();
+		if (bReturn && pScreen)
+			pScreen->JoinAddress(s_sJoinAddress, pData ? (const char*)pData : "");
 	}
 
 	uint32 LayoutColor(const char* sAttribute, const char* sAlphaAttribute)
@@ -372,20 +381,38 @@ void CBaseScreenJoin::JoinSelected()
 	if (g_pGameClientShell->IsWorldLoaded())
 	{
 		s_sJoinAddress = pServer->GetAddress();
+		s_bJoinPassword = pServer->bPassword;
 		MBCreate mb;
 		mb.eType = LTMB_YESNO;
 		mb.pFn = EndGameCallBack;
 		g_pInterfaceMgr->ShowMessageBox(RetailText(kStrEndCurrentGame).c_str(), &mb);
 		return;
 	}
-	JoinAddress(pServer->GetAddress());
+	AskPasswordAndJoin(pServer->GetAddress(), pServer->bPassword);
 }
 
-void CBaseScreenJoin::JoinAddress(const std::string& sAddress)
+// Retail 0x100072f7 to 0x1000734c: the box for the password, with at most 16 letters.
+void CBaseScreenJoin::AskPasswordAndJoin(const std::string& sAddress, bool bPassword)
+{
+	if (!bPassword)
+	{
+		JoinAddress(sAddress);
+		return;
+	}
+	s_sJoinAddress = sAddress;
+	MBCreate mb;
+	mb.eType = LTMB_EDIT;
+	mb.pFn = PasswordCallBack;
+	mb.pString = "";
+	mb.nMaxChars = MAX_PASSWORD;
+	g_pInterfaceMgr->ShowMessageBox(RetailText(kStrPassword).c_str(), &mb);
+}
+
+void CBaseScreenJoin::JoinAddress(const std::string& sAddress, const char* pszPassword)
 {
 	StopServerQuery();
 	g_pLTClient->CPrint("JoinScreen: join %s.", sAddress.c_str());
-	bool bOk = g_pClientMultiplayerMgr->SetupClient(sAddress.c_str(), "", "");
+	bool bOk = g_pClientMultiplayerMgr->SetupClient(sAddress.c_str(), "", pszPassword);
 	bOk = bOk && g_pMissionMgr->StartGameAsClient();
 	if (!bOk)
 		g_pInterfaceMgr->LoadFailed();

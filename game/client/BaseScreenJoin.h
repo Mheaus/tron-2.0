@@ -55,7 +55,9 @@ public:
 	void	GetHelpString(uint32 dwHelpId, uint16 nControlIndex, char *buffer, int bufLen);
 
 	// The message box callbacks call these.
-	void	JoinAddress(const std::string& sAddress);
+	// Asks for the password if the server has one, then joins.
+	void	AskPasswordAndJoin(const std::string& sAddress, bool bPassword);
+	void	JoinAddress(const std::string& sAddress, const char* pszPassword = "");
 
 	// Multiplayer menu: Join Internet game or Join LAN game.
 	static void	SetInternet(bool bInternet) { s_bInternet = bInternet; }
