@@ -2160,6 +2160,14 @@ void CTronPlayerObj::GiveIdealLoadout( uint32 nParts )
 	}
 }
 
+// Retail 0x10067f60 and 0x1007ed30: all weapons, and those of the ideal loadout with their primitives and subroutines.
+void CTronPlayerObj::FullWeaponCheat()
+{
+	CPlayerObj::FullWeaponCheat();
+	if (!m_damage.IsDead())
+		GiveIdealLoadout(kIdeal_Weapons);
+}
+
 // Retail shell slot 27 (0x1005ecd3) gives each player death to the Disc Arena rules.
 void CTronPlayerObj::HandleDead(LTBOOL bRemoveObj)
 {

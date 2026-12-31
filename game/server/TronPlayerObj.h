@@ -163,6 +163,9 @@ class CTronPlayerObj : public CPlayerObj
 		// Retail 0x10084d30, 0x10084f20, 0x100850c0, 0x10085200: the Ideal* loadout of the current level.
 		enum EIdealPart { kIdeal_Weapons = 1, kIdeal_Subroutines = 2, kIdeal_Procedurals = 4, kIdeal_BuildPoints = 8, kIdeal_All = 15 };
 		void GiveIdealLoadout(uint32 nParts);
+	public:
+		virtual void FullWeaponCheat();
+	protected:
 		void GiveIdealWeapons(std::string const& sList);
 		void GiveIdealSubroutines(std::string const& sList);
 		void GiveIdealProcedurals(std::string const& sList);

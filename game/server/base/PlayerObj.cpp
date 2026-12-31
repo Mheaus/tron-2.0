@@ -3547,6 +3547,12 @@ void CPlayerObj::HealCheat()
 	m_damage.Heal(m_damage.GetMaxHitPoints());
 }
 
+void CPlayerObj::EnergyCheat()
+{
+	if (!m_damage.IsDead())
+		m_damage.SetEnergy(m_damage.GetMaxEnergy());
+}
+
 
 // ----------------------------------------------------------------------- //
 //

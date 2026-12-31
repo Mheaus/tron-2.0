@@ -109,7 +109,8 @@ class CPlayerObj : public CCharacter
 		bool IsClientLoaded( ) { return m_bClientLoaded; }
 
 		void FullAmmoCheat();
-		void FullWeaponCheat();
+		virtual void FullWeaponCheat();
+		void EnergyCheat();
 		void FullModsCheat();
 		void FullGearCheat();
 		void RepairArmorCheat();

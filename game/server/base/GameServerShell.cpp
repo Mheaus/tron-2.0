@@ -1977,6 +1977,7 @@ void CGameServerShell::HandlePlayerCheat (HCLIENT hSender, ILTMessage_Read *pMsg
 	{
 		switch (nCheatCode)				// why always send the data? it was easier to cut & paste
 		{
+			case CHEAT_EXITLEVEL:		CheatExitLevel	(pPlayer, nData);	break;
 			case CHEAT_NEXTMISSION:		CheatNextMission(pPlayer, nData);	break;
 			case CHEAT_BOOT:			CheatBootPlayer	(pPlayer, nData);	break;
 			default: break;
@@ -2012,6 +2013,7 @@ void CGameServerShell::HandlePlayerCheat (HCLIENT hSender, ILTMessage_Read *pMsg
 		case CHEAT_GIMMEAMMO:		CheatGimmeAmmo	(pPlayer, nData);	break;
 		case CHEAT_SKILLZ:			CheatSkillz		(pPlayer, nData);	break;
 		case CHEAT_BODYGOLFING:		CheatBodyGolfing(pPlayer, nData);	break;
+		case CHEAT_ENERGY:			pPlayer->EnergyCheat();				break;
 		default:					CheatDefault	(pPlayer, nData);	break; // good way to catch bugs, we hate those default cheaters
 	}
 }
@@ -2716,9 +2718,8 @@ void CGameServerShell::CheatRemoveAI (CPlayerObj* pPlayer, uint32 nData)
 
 void CGameServerShell::CheatSnowmobile (CPlayerObj* pPlayer, uint32 nData)
 {
-	if (!g_pLTServer) return; // if this is true you are really screwed
-
-	g_pLTServer->RunGameConString("spawnobject PlayerVehicle (VehicleType Snowmobile)");
+	// The game has no data for this vehicle of an older game. It was invisible, and a player who used it could not move or leave it.
+	g_pLTServer->CPrint("Cheat: the game has no such vehicle.");
 }
 
 // ----------------------------------------------------------------------- //
