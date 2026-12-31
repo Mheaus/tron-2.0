@@ -555,6 +555,10 @@ class CPlayerObj : public CCharacter
 
 		// Client/server movement interaction variables
 		LTVector	m_vLastClientPos;	// Last position provided by the client
+		float		m_fMoveBudget;		// Units that a remote client can still move
+		float		m_fMoveBudgetTime;
+		uint8		m_nMoveBudgetCode;	// The move code of the budget
+		bool		TakeMoveBudget(const LTVector& vNewPos);
 		LTBOOL		m_bUseLeash;		// Is leashing turned on?
 
 

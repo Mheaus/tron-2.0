@@ -144,6 +144,20 @@ LTBOOL CWeapon::Init(CWeapons* pParent, HOBJECT hObj, int nWeaponId, int nAmmoId
 //
 // ----------------------------------------------------------------------- //
 
+bool CWeapon::UsesAmmo( int nAmmoId ) const
+{
+	if( !m_pWeaponData || !g_pWeaponMgr->GetAmmo( nAmmoId ))
+		return false;
+	if( nAmmoId == m_pWeaponData->nDefaultAmmoId )
+		return true;
+	for( int i = 0; i < m_pWeaponData->nNumAmmoIds; i++ )
+	{
+		if( m_pWeaponData->aAmmoIds[i] == nAmmoId )
+			return true;
+	}
+	return false;
+}
+
 void CWeapon::ReloadClip(LTBOOL bPlayReload, int nNewAmmo /*=-1*/, uint8 nAmmoId /*=WMGR_INVALID_ID*/ )
 {
 	if (!m_pParent) return;
@@ -152,6 +166,11 @@ void CWeapon::ReloadClip(LTBOOL bPlayReload, int nNewAmmo /*=-1*/, uint8 nAmmoId
 	
 	if( nAmmoId	!= WMGR_INVALID_ID && nAmmoId != m_nAmmoId )
 	{
+		if( !g_pWeaponMgr->GetAmmo( nAmmoId ))
+		{
+			g_pLTServer->CPrint( "Weapon %d gets ammo %d, which does not exist. It keeps ammo %d.", m_nWeaponId, (int)nAmmoId, m_nAmmoId );
+			return;
+		}
 		SetAmmoId( nAmmoId );
 		m_nAmmoInClip = 0;
 	}

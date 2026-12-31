@@ -808,8 +808,9 @@ bool CServerMissionMgr::HandleExitLevel( HCLIENT hSender, ILTMessage_Read& msg )
 		return false;
 	}
 
-	// Remove this player from the tracker.
-	m_PlayerTracker.RemoveClient( hSender );
+	// Only a player that was asked to leave ends the level.
+	if( !m_bExitingLevel || !m_PlayerTracker.RemoveClient( hSender ))
+		return false;
 
 	// Check if we are still waiting for some clients to finish their exiting procedures.
 	if( !m_PlayerTracker.IsEmpty( ))

@@ -54,6 +54,8 @@
 #include "AIGoalSpecialDamage.h"
 #include "PickupItem.h"
 #include "DoomsDayPiece.h"
+#include "ClientMsgGate.h"
+#include "ClientMsgRules.h"
 
 #include <stdio.h>
 
@@ -886,6 +888,9 @@ CPlayerObj::CPlayerObj()
 	m_bRespawnCalled = LTFALSE;
 
 	m_vLastClientPos.Init();
+	m_fMoveBudget = 0.0f;
+	m_fMoveBudgetTime = 0.0f;
+	m_nMoveBudgetCode = (uint8)(m_ClientMoveCode - 1);
 	m_bUseLeash = LTFALSE;
 
 	m_fHiddenTimer = 0.0f;
@@ -4847,6 +4852,12 @@ void CPlayerObj::DoWeaponChange(uint8 nWeaponId,uint8 nAmmoId)
 	CWeapon *pWeapon = m_pPlayerAttachments->GetWeapon();
 	if( pWeapon )
 	{
+		// Without ammo data, the next shot has nothing to read.
+		if( ClientMsgGate::IsRemotePlayer( GetClient( )) ? !pWeapon->UsesAmmo( nAmmoId ) : !g_pWeaponMgr->GetAmmo( nAmmoId ))
+		{
+			ClientMsgGate::LogRefusal( GetClient( ), "weapon %u with ammo %u", (uint32)nWeaponId, (uint32)nAmmoId );
+			return;
+		}
 		pWeapon->SetAmmoId( nAmmoId );
 	}
 
@@ -5605,7 +5616,13 @@ LTBOOL CPlayerObj::MultiplayerInit(ILTMessage_Read *pMsg)
     if (!g_pGameServerShell || !GetClient( ))
 		return LTFALSE;
 
-	m_eModelId = ( ModelId )pMsg->Readuint8( );
+	const ModelId eModelId = ( ModelId )pMsg->Readuint8( );
+	if( eModelId >= g_pModelButeMgr->GetNumModels( ))
+	{
+		ClientMsgGate::LogRefusal( GetClient( ), "player model %u does not exist", (uint32)eModelId );
+		return LTFALSE;
+	}
+	m_eModelId = eModelId;
 	m_eModelSkeleton = g_pModelButeMgr->GetModelSkeleton(m_eModelId);
 
 	uint8 nTeam = pMsg->Readuint8( );
@@ -5652,17 +5669,25 @@ LTBOOL CPlayerObj::MultiplayerUpdate(ILTMessage_Read *pMsg)
 
 	// Get our current clientdata so we can overwrite it.
 	NetClientData ncd;
+	memset( &ncd, 0, sizeof( ncd ));
 	int nNcdSize = sizeof( ncd );
 	g_pLTServer->GetClientData( GetClient( ), ( uint8* )&ncd, nNcdSize );
+	ncd.m_szPlayerGuid[ARRAY_LEN( ncd.m_szPlayerGuid ) - 1] = '\0';
 
 	// Get the name the client would like.
 	pMsg->ReadString( ncd.m_szName, ARRAY_LEN( ncd.m_szName ));
+
+	ModelId eModelId = ( ModelId )pMsg->Readuint8( );
+	if( eModelId >= g_pModelButeMgr->GetNumModels( ))
+	{
+		ClientMsgGate::LogRefusal( GetClient( ), "player model %u does not exist", (uint32)eModelId );
+		return LTFALSE;
+	}
 
 	// Update the players unique name.
 	char szUniqueName[MAX_PLAYER_NAME];
 	GenerateUniqueName(ncd.m_szName, szUniqueName, ARRAY_LEN( szUniqueName ));
 	m_sNetNameUnique = szUniqueName;
-	ModelId eModelId = ( ModelId )pMsg->Readuint8( );
 
 	uint8 nTeam = pMsg->Readuint8( );
 
@@ -6471,6 +6496,32 @@ void CPlayerObj::SendStartLevelCommand()
 //
 // ----------------------------------------------------------------------- //
 
+// Faster than a light cycle with a turbo and a long fall.
+static const float kMaxMoveSpeed = 5000.0f;
+
+// The client moves its player. A remote client gets a budget that grows with the time of the server, so a delay
+// of the line does not stop it and a jump over the level does.
+bool CPlayerObj::TakeMoveBudget(const LTVector& vNewPos)
+{
+	const float fNow = g_pLTServer->GetTime();
+	LTVector vFrom = m_vLastClientPos;
+	if (m_nMoveBudgetCode != m_ClientMoveCode)
+	{
+		// The server placed the player since the last move.
+		m_nMoveBudgetCode = m_ClientMoveCode;
+		m_fMoveBudget = kMaxMoveSpeed;
+		m_fMoveBudgetTime = fNow;
+		g_pLTServer->GetObjectPos(m_hObject, &vFrom);
+	}
+	m_fMoveBudget = LTMIN(m_fMoveBudget + LTMAX(fNow - m_fMoveBudgetTime, 0.0f) * kMaxMoveSpeed, kMaxMoveSpeed);
+	m_fMoveBudgetTime = fNow;
+	const float fDistance = (vNewPos - vFrom).Mag();
+	if (!ClientMsgRules::InRange(fDistance, 0.0f, m_fMoveBudget))
+		return false;
+	m_fMoveBudget -= fDistance;
+	return true;
+}
+
 void CPlayerObj::HandlePlayerPositionMessage(ILTMessage_Read *pMsg)
 {
     LTVector newPos, curPos, curVel, newVel;
@@ -6488,6 +6539,18 @@ void CPlayerObj::HandlePlayerPositionMessage(ILTMessage_Read *pMsg)
 
     HPOLY hStandingOnPoly;
 	pMsg->ReadType(&hStandingOnPoly);
+
+	if (ClientMsgGate::IsRemotePlayer(GetClient()))
+	{
+		if (moveCode == m_ClientMoveCode && !TakeMoveBudget(newPos))
+		{
+			ClientMsgGate::LogRefusal(GetClient(), "move to (%.0f %.0f %.0f), too far", VEC_EXPAND(newPos));
+			return;
+		}
+		newVel.x = ClientMsgRules::LimitTo(newVel.x, -kMaxMoveSpeed, kMaxMoveSpeed, 0.0f);
+		newVel.y = ClientMsgRules::LimitTo(newVel.y, -kMaxMoveSpeed, kMaxMoveSpeed, 0.0f);
+		newVel.z = ClientMsgRules::LimitTo(newVel.z, -kMaxMoveSpeed, kMaxMoveSpeed, 0.0f);
+	}
 
 	if (moveCode == m_ClientMoveCode )
 	{
@@ -6726,6 +6789,9 @@ void CPlayerObj::HandleWeaponFireMessage(ILTMessage_Read *pMsg)
 		weaponFireInfo.hClientObjImpact = pMsg->ReadObject();
 	}
 
+	if ( !ClientMsgGate::CheckFire( GetClient( ), this, pWeapon, weaponFireInfo ))
+		return;
+
 	// If this is a gadget, tell the activated object it was activated...
 
 	bool bChangedAmmoType = false;
@@ -6829,6 +6895,10 @@ void CPlayerObj::HandleWeaponSoundMessage(ILTMessage_Read *pMsg)
     uint8 nWeaponId = pMsg->Readuint8();
     uint8 nId       = pMsg->Readuint8();
 	LTVector vPos	= pMsg->ReadLTVector();
+	if( !g_pWeaponMgr->GetWeapon( nWeaponId ))
+		return;
+	if( ClientMsgGate::IsRemotePlayer( GetClient( )) && !ClientMsgGate::IsNear( this, vPos, ClientMsgGate::kReach ))
+		g_pLTServer->GetObjectPos( m_hObject, &vPos );
 
     uint8 nClientID = (uint8) g_pLTServer->GetClientID(GetClient( ));
 
@@ -6856,6 +6926,8 @@ void CPlayerObj::HandleWeaponSoundLoopMessage(ILTMessage_Read *pMsg)
 
 	uint8	nType		= pMsg->Readuint8();
 	uint8	nWeaponId	= pMsg->Readuint8();
+	if( !g_pWeaponMgr->GetWeapon( nWeaponId ))
+		return;
 
 	CAutoMessage cMsg;
 	cMsg.Writeuint8( MID_SFX_MESSAGE );
@@ -6882,6 +6954,15 @@ void CPlayerObj::HandleActivateMessage(ILTMessage_Read *pMsg)
 	// Cache our activation data for called methods to use and clear when we're done...
 	
 	m_ActivationData.Read(pMsg);
+	if( ClientMsgGate::IsRemotePlayer( GetClient( )))
+	{
+		if( m_ActivationData.m_hTarget ? !ClientMsgGate::IsInReach( this, m_ActivationData.m_hTarget ) : !ClientMsgGate::IsNear( this, m_ActivationData.m_vIntersect, ClientMsgGate::kReach ))
+		{
+			ClientMsgGate::LogRefusal( GetClient( ), "use of something out of reach" );
+			m_ActivationData.Init();
+			return;
+		}
+	}
 	DoActivate(&m_ActivationData);
 	m_ActivationData.Init();
 }
@@ -6939,6 +7020,8 @@ void CPlayerObj::HandleClientMsg(ILTMessage_Read *pMsg)
 		{
 			CPPlayerLeanTypes eLean = ( CPPlayerLeanTypes )pMsg->Readuint8();
 			LTVector	vPos = pMsg->ReadLTVector();
+			if( eLean > PL_CENTER || ( ClientMsgGate::IsRemotePlayer( GetClient( )) && !ClientMsgGate::IsNear( this, vPos, ClientMsgGate::kReach )))
+				break;
 
 			SetLean( eLean, vPos );
 		}
@@ -7004,6 +7087,14 @@ void CPlayerObj::HandleClientMsg(ILTMessage_Read *pMsg)
 
 			HOBJECT hObj = pMsg->ReadObject();
 
+			// The client of a game with several players only tells what the fall and the world do to its own player.
+			if (ClientMsgGate::IsRemotePlayer(GetClient()) && (hObj != m_hObject || byMessage != CP_DAMAGE || (uint32)damage.eType >= kNumDamageTypes ||
+				!ClientMsgRules::InRange(damage.fDamage, 0.0f, damage.kInfiniteDamage) || !ClientMsgRules::InRange(damage.fDuration, 0.0f, 60.0f)))
+			{
+				ClientMsgGate::LogRefusal(GetClient(), "damage of %.0f, type %d%s", damage.fDamage, (int)damage.eType, hObj == m_hObject ? "" : ", to another object");
+				break;
+			}
+
 			if (hObj)
 			{
 				// BL 10/30/00 - if this is vehicle impact damage, make it fall off by the distance from the impact
@@ -7053,6 +7144,12 @@ void CPlayerObj::HandleClientMsg(ILTMessage_Read *pMsg)
 		case CP_PHYSICSMODEL :
 		{
             PlayerPhysicsModel eModel = (PlayerPhysicsModel)pMsg->Readuint8();
+			// The server puts a player on a vehicle. The client can only leave it.
+			if (eModel >= PPM_NUM_MODELS || (ClientMsgGate::IsRemotePlayer(GetClient()) && eModel != PPM_NORMAL && eModel != m_ePPhysicsModel))
+			{
+				ClientMsgGate::LogRefusal(GetClient(), "vehicle %u", (uint32)eModel);
+				break;
+			}
 			SetPhysicsModel(eModel, LTFALSE);
 		}
 		break;
@@ -7060,7 +7157,7 @@ void CPlayerObj::HandleClientMsg(ILTMessage_Read *pMsg)
 		case CP_DEFLECT :
 		{
 			float fDuration = pMsg->Readfloat( );
-			SetDeflecting( fDuration );
+			SetDeflecting( ClientMsgRules::LimitTo( fDuration, 0.0f, 5.0f, 0.0f ) );
 		}
 		break;
 
@@ -8052,6 +8149,9 @@ void CPlayerObj::DoWeaponReload( uint8 nAmmoId )
 	CWeapon *pWeapon = m_pPlayerAttachments->GetWeapon();
 	if( pWeapon )
 	{
+		// Not a fault of the client: after a respawn it can still reload the weapon that the server just took away.
+		if( nAmmoId != WMGR_INVALID_ID && ClientMsgGate::IsRemotePlayer( GetClient( )) && !pWeapon->UsesAmmo( nAmmoId ))
+			return;
 		pWeapon->ReloadClip( LTTRUE, -1, nAmmoId );
 	}
 }

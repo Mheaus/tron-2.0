@@ -352,6 +352,8 @@ uint32 AmmoBox::ObjectMessageFn(HOBJECT hSender, ILTMessage_Read *pMsg)
 void AmmoBox::Leftovers(ILTMessage_Read *pMsg)
 {
     uint8 numAmmoTypes = pMsg->Readuint8();
+	if (numAmmoTypes > AB_MAX_TYPES)
+		return;
 
     int i;
     for (i = 0; i < numAmmoTypes; i++)

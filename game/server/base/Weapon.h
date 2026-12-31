@@ -57,6 +57,9 @@ class CWeapon
 		void	SetLifetime(LTFLOAT fLife)		 { m_fLifeTime = fLife; }
 		void	SetAmmoId(int nId)				{ m_nAmmoId = nId; m_pAmmoData = g_pWeaponMgr->GetAmmo(nId); }
 
+		// The weapon can shoot this ammo.
+		bool	UsesAmmo(int nAmmoId) const;
+
 		HOBJECT GetModelObject();
 		void	SetModelObject(HOBJECT hObj);
 

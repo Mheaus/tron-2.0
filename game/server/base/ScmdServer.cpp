@@ -469,8 +469,8 @@ bool ScmdServer_Impl::HandleLogin( HCLIENT hClient, ILTMessage_Read& msg )
 	// Read the current password.
 	uint32 nCurrentHashedPassword = str_Hash( m_sPassword.c_str( ));
 
-	// Make sure the hashed values match.
-	if( nCurrentHashedPassword != nHashedPassword )
+	// Make sure the hashed values match. Without a password, only the server app can log in.
+	if( nCurrentHashedPassword != nHashedPassword || ( hClient && m_sPassword.empty( )))
 	{
 		if( !SendStatusMessage( hClient, kScmdCommandLogin, kScmdCommandStatusIncorrectPassword ))
 			return false;
@@ -488,7 +488,8 @@ bool ScmdServer_Impl::HandleLogin( HCLIENT hClient, ILTMessage_Read& msg )
 	if( m_eAdminControl == kAdminControlClient )
 	{
 		CPlayerObj* pPlayerObj = ( CPlayerObj* )g_pLTServer->GetClientUserData( hClient );
-		g_pGameServerShell->SendPlayerInfoMsgToClients( NULL, pPlayerObj, MID_PI_UPDATE );
+		if( pPlayerObj )
+			g_pGameServerShell->SendPlayerInfoMsgToClients( NULL, pPlayerObj, MID_PI_UPDATE );
 	}
 
 	// Tell the client it worked.

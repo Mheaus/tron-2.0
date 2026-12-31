@@ -954,7 +954,10 @@ bool CServerSaveLoadMgr::HandleSaveData( HCLIENT hSender, ILTMessage_Read& msg )
 	}
 
 	//can the client save now?
-	if (!msg.Readbool())
+	// A remote player does not stop the save of the host: it only has no data in it.
+	const bool bClientSaves = msg.Readbool();
+	const bool bRemote = !( g_pLTServer->GetClientInfoFlags( hSender ) & CIF_LOCAL );
+	if (!bClientSaves && !bRemote)
 	{
 		HandleSaveFailed();
 		return false;
@@ -964,7 +967,9 @@ bool CServerSaveLoadMgr::HandleSaveData( HCLIENT hSender, ILTMessage_Read& msg )
 	CLTMsgRef_Read pClientData = msg.SubMsg(msg.Tell());
 
 	CPlayerObj* pPlayerObj = m_SaveDataPlayerTracker.RemoveClient( hSender );
-	if( pPlayerObj )
+	if( !pPlayerObj && bRemote )
+		return false;
+	if( pPlayerObj && bClientSaves )
 	{
 		// Set the clientdata for this player.  We must remember to release the message
 		// when we're done with it.
@@ -991,7 +996,8 @@ bool CServerSaveLoadMgr::HandleClientReadyForAutoLoad( HCLIENT hSender, ILTMessa
 	if( !m_bWaitingForAutoLoadResponses )
 		return false;
 	
-	m_AutoLoadResponsePlayerTracker.RemoveClient( hSender );
+	if( !m_AutoLoadResponsePlayerTracker.RemoveClient( hSender ))
+		return false;
 
 	if( m_AutoLoadResponsePlayerTracker.IsEmpty() )
 		FinishAutoLoad();

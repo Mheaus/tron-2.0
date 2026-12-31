@@ -12,6 +12,8 @@
 
 #include "StdAfx.h"
 #include "TronGameServerShell.h"
+#include "ClientMsgGate.h"
+#include "ClientMsgRules.h"
 #include "GameStartPoint.h"
 #include "TronPlayerObj.h"
 #include "CoreDump.h"
@@ -121,6 +123,9 @@ void CTronGameServerShell::OnMessage(HCLIENT hSender, ILTMessage_Read *pMsg)
 {
 	pMsg->SeekTo(0);
 	uint8 messageID = pMsg->Readuint8();
+
+	if (!ClientMsgGate::Allows(hSender, messageID))
+		return;
 
 	switch (messageID)
 	{
@@ -251,7 +256,14 @@ void CTronGameServerShell::HandleUseEnergy(HCLIENT hSender, ILTMessage_Read *pMs
 
 	if (pPlayer)
 	{
-		pPlayer->UseEnergy(pMsg->Readfloat());
+		float fAmount = pMsg->Readfloat();
+		// Only the Energy Claw gives energy.
+		if (ClientMsgGate::IsRemotePlayer(hSender) && fAmount < 0.0f && !pPlayer->HoldsEnergyClaw())
+		{
+			ClientMsgGate::LogRefusal(hSender, "energy without the weapon that takes it");
+			return;
+		}
+		pPlayer->UseEnergy(fAmount);
 	}
 }
 

@@ -67,6 +67,7 @@ class CTronPlayerObj : public CPlayerObj
 
 		// A weapon of the client uses energy (retail message 162).
 		void UseEnergy(float fAmount);
+		bool HoldsEnergyClaw() const;
 
 	protected:
 		bool HandleEnergyAndWeaponCommand(const CParsedMsg &cMsg);

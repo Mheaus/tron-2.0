@@ -8,6 +8,8 @@
 #include "LightCyclePowerup.h"
 #include "LightCycleSinglePlayerMissionMgr.h"
 #include "LightCycleMPRules.h"
+#include "ClientMsgGate.h"
+#include "ClientMsgRules.h"
 #include <stdlib.h>
 #include <float.h>
 #include <climits>
@@ -875,6 +877,10 @@ void CLightCycleMgr::HandleClientMessage(HCLIENT hSender, ILTMessage_Read* pMsg)
 		hPlayer = pPlayer->m_hObject;
 	}
 
+	const bool bRemote = ClientMsgGate::IsRemotePlayer(hSender);
+	// A second at full speed: the cycle of the client is ahead of the server.
+	const float kMaxCycleLead = 5000.0f;
+
 	uint8 nSubMsg = pMsg->Readuint8();
 	if (nSubMsg == LCI_REZ_IN_DONE)
 	{
@@ -892,7 +898,17 @@ void CLightCycleMgr::HandleClientMessage(HCLIENT hSender, ILTMessage_Read* pMsg)
 	if (nSubMsg == LCI_RIDER_DIMS)
 	{
 		// The end of the ride can come after the remove of the cyclist.
-		SetRiderDims(pPlayer, pMsg->ReadLTVector());
+		LTVector vDims = pMsg->ReadLTVector();
+		if (bRemote && vDims.x > 0.0f && vDims.y > 0.0f)
+		{
+			if (!FindCyclist(hPlayer))
+			{
+				ClientMsgGate::LogRefusal(hSender, "rider size without a cycle");
+				return;
+			}
+			vDims.Init(LIGHTCYCLE_PLAYER_SIZE, ClientMsgRules::LimitTo(vDims.y, 16.0f, 128.0f, 53.0f), LIGHTCYCLE_PLAYER_SIZE);
+		}
+		SetRiderDims(pPlayer, vDims);
 		return;
 	}
 	if (nSubMsg == LCI_RIDER_COLOR)
@@ -918,6 +934,12 @@ void CLightCycleMgr::HandleClientMessage(HCLIENT hSender, ILTMessage_Read* pMsg)
 		case LCI_TRAIL_START:
 		{
 			LTVector vStart = pMsg->ReadLTVector();
+			// The server point can be old before the first start.
+			if (bRemote && !pCyclist->bAwaitClientStart && !ClientMsgGate::IsNear(pPlayer, vStart, kMaxCycleLead))
+			{
+				ClientMsgGate::LogRefusal(hSender, "start of a trail too far from the cycle");
+				break;
+			}
 			if (m_bDebug && pCyclist->bAwaitClientStart && pCyclist->vLastPoint.DistSqr(vStart) > 100.0f * 100.0f)
 			{
 				g_pLTServer->CPrint("LTCYCLE the server point of %s was (%.0f %.0f), the client starts at (%.0f %.0f)", ObjName(hPlayer).szName,
@@ -929,7 +951,15 @@ void CLightCycleMgr::HandleClientMessage(HCLIENT hSender, ILTMessage_Read* pMsg)
 		break;
 
 		case LCI_TRAIL_CORNER:
-			AddCorner(hPlayer, pMsg->ReadLTVector());
+		{
+			const LTVector vCorner = pMsg->ReadLTVector();
+			if (bRemote && !ClientMsgGate::IsNear(pPlayer, vCorner, kMaxCycleLead))
+			{
+				ClientMsgGate::LogRefusal(hSender, "corner of a trail too far from the cycle");
+				break;
+			}
+			AddCorner(hPlayer, vCorner);
+		}
 			break;
 
 		case LCI_CRASH:
@@ -937,6 +967,9 @@ void CLightCycleMgr::HandleClientMessage(HCLIENT hSender, ILTMessage_Read* pMsg)
 			// Retail 0x100520e9..0x10052111: the client names the cycle that it hit.
 			const uint16 nHitId = pMsg->Readuint16();
 			LTVector vPoint = pMsg->ReadLTVector();
+			// The crash counts, at the place that the server knows.
+			if (bRemote && !ClientMsgGate::IsNear(pPlayer, vPoint, kMaxCycleLead))
+				vPoint = pCyclist->vLastPoint;
 			Cyclist* pHit = FindCyclistById(nHitId);
 			if (MeetHeadOn(pCyclist, pHit, vPoint)) break;
 			Crash(hPlayer, vPoint, pHit ? (HOBJECT)pHit->hObject : LTNULL);
@@ -948,6 +981,11 @@ void CLightCycleMgr::HandleClientMessage(HCLIENT hSender, ILTMessage_Read* pMsg)
 			uint8 nType = pMsg->Readuint8();
 			LTVector vPoint = pMsg->ReadLTVector();
 			LTVector vDir = pMsg->ReadLTVector();
+			if (bRemote && (nType != GetHeldPowerup(hPlayer) || nType >= kLCPowerup_Count || !ClientMsgGate::IsNear(pPlayer, vPoint, kMaxCycleLead)))
+			{
+				ClientMsgGate::LogRefusal(hSender, "powerup %u, which the player does not hold", (uint32)nType);
+				break;
+			}
 			// The player holds nothing now. Grab and random can give a new powerup after this.
 			if (pCyclist->pRider) pCyclist->pRider->OnLightCyclePowerupUsed();
 			SendPowerupUsed(hPlayer, nType);
@@ -963,6 +1001,11 @@ void CLightCycleMgr::HandleClientMessage(HCLIENT hSender, ILTMessage_Read* pMsg)
 		{
 			uint16 nHitId = pMsg->Readuint16();
 			LTVector vPoint = pMsg->ReadLTVector();
+			if (bRemote && (!pCyclist->bShield || !ClientMsgGate::IsNear(pPlayer, vPoint, kMaxCycleLead)))
+			{
+				ClientMsgGate::LogRefusal(hSender, "hit of a shield that the player does not have");
+				break;
+			}
 			Cyclist* pHit = FindCyclistById(nHitId);
 			if (MeetHeadOn(pCyclist, pHit, vPoint)) break;
 			BreakTrailWithShield(pCyclist, pHit, vPoint);
@@ -970,7 +1013,7 @@ void CLightCycleMgr::HandleClientMessage(HCLIENT hSender, ILTMessage_Read* pMsg)
 		break;
 
 		case LCI_RACE_REPLY:
-			if (pCyclist->pRider)
+			if (pCyclist->pRider && !bRemote)
 			{
 				pCyclist->pRider->OnLightCycleRaceReply(pMsg->Readbool());
 			}

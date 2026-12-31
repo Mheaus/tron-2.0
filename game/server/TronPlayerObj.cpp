@@ -36,6 +36,8 @@
 #include "DerezRules.h"
 #include "TronMissionButeMgr.h"
 #include "CVarTrack.h"
+#include "ClientMsgGate.h"
+#include "ClientMsgRules.h"
 
 extern CVarTrack g_vtNetFriendlyFire;
 
@@ -333,6 +335,11 @@ bool CTronPlayerObj::HandleMessageProjectile( HOBJECT hSender,
 			uint8 cAmmoId = pMsg->Readuint8();
 			int32 nClientTime = static_cast< int32 >( pMsg->Readuint32() );
 			int32 nDuration = static_cast< int32 >( pMsg->Readuint32() );
+			if ( ClientMsgGate::IsRemotePlayer( GetClient() ) )
+			{
+				nClientTime = static_cast< int32 >( ClientMsgRules::LimitShotTime( (uint32)nClientTime, (uint32)( g_pLTServer->GetTime() * 1000.0f ) ) );
+				nDuration = LTCLAMP( nDuration, 0, 2000 );
+			}
 
 			CWeapon* pWeapon = m_pPlayerAttachments ? m_pPlayerAttachments->GetWeapon() : NULL;
 			if ( !pWeapon || pWeapon->GetAmmoId() != cAmmoId )
@@ -987,6 +994,13 @@ bool CTronPlayerObj::HandleAnnouncementCommand(const CParsedMsg &cMsg)
 //
 // ----------------------------------------------------------------------- //
 
+bool CTronPlayerObj::HoldsEnergyClaw() const
+{
+	const CWeapon* pWeapon = m_pPlayerAttachments ? m_pPlayerAttachments->GetWeapon() : LTNULL;
+	const AMMO* pAmmo = pWeapon ? pWeapon->GetAmmoData() : LTNULL;
+	return pAmmo && pAmmo->eProgDamageType == DT_ENERGYCLAW;
+}
+
 void CTronPlayerObj::UseEnergy(float fAmount)
 {
 	// A negative amount gives energy: the Energy Claw takes it from its target.
@@ -1057,6 +1071,15 @@ void CTronPlayerObj::HandleSwatMeleeAttack(ILTMessage_Read *pMsg)
 	CWeapon *pWeapon = GetSwatWeapon();
 	if ( !pWeapon )
 	{
+		return;
+	}
+	if ( m_damage.IsDead() )
+	{
+		return;
+	}
+	if ( ClientMsgGate::IsRemotePlayer( GetClient() ) && ( !ClientMsgGate::IsNear( this, vFirePos, ClientMsgGate::kReach ) || !ClientMsgRules::InRange( vPath.Mag(), 0.0f, 100000.0f ) ) )
+	{
+		ClientMsgGate::LogRefusal( GetClient(), "swat attack too far from the player" );
 		return;
 	}
 	if ( vPath.MagSqr() <= 0.0f )
