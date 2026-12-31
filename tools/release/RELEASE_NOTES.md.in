@@ -26,15 +26,22 @@ The AppImage holds its libraries (built on @APPIMAGE_BASE@). It takes these from
 Make it executable and start it: `chmod +x tron2-@VERSION@-linux-x86_64.AppImage`. At the first start, it asks for
 your Tron 2.0 folder. Without FUSE (some containers), add `--appimage-extract-and-run`.
 
-## Changes since v0.3.1
+## Changes since v0.3.2
 
-- **Sound:** left, right, front and back are right in each direction of the view. Distant sounds are quieter, as in the original.
-  Sounds go on at their place after a pause. Levels have echo when the option is on (not in the browser). Enemies speak more.
-- **Music:** it changes at the next bar and follows the volumes of its files.
-- **Light cycles:** motor sounds, a speed that does not depend on the frame rate, and real falls.
-- **Saves:** saves move between the browser and the macOS and Linux versions, in both directions. The browser page imports a zip
-  of the `Save` folder. Saves of older releases load.
-- A level or a command with wrong data for a character no longer stops the game.
+- **Security of games with several players:** update before you play with people that you do not know. A player could send the
+  host orders or wrong data that ended the game. The host and the players now check what they get. All players need this release.
+- **Picture:** guards have no holes at the waist and the shoulders. The view stays wide after a visit to the display options.
+  The options for moving lights and the anisotropic filter work.
+- **Fights:** data wraiths fade to a shimmer and can be hit then. Enemies use covers with two sides in both directions. The last
+  boss shoots with the right motion.
+- **Sound:** pick-ups of health and energy, permissions and light cycle powerups; the announcer and the start and end of a match
+  in games with several players. A character that follows you finishes its talks.
+- **Light cycles** speed up with the forward key as in the original.
+- **Subroutines:** a foreign one does not go into memory. A weapon that a level gives brings its subroutine.
+- **Games with several players:** words to the own team stay in the team, and the join screen asks for the password.
+- **Cheats** have the words of the original, with `mp` before them.
+- I/O nodes block the way, and several causes of a crash are gone.
+- Saves of older releases load. A save of this release does not load in an older one.
 
 ## What works
 

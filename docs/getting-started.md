@@ -76,13 +76,13 @@ libgbm, libgpg-error.
 1. Make the file executable and start it:
 
    ```sh
-   chmod +x tron2-v0.3.2-linux-x86_64.AppImage
-   ./tron2-v0.3.2-linux-x86_64.AppImage
+   chmod +x tron2-v0.3.3-linux-x86_64.AppImage
+   ./tron2-v0.3.3-linux-x86_64.AppImage
    ```
 
 2. At the first start, it asks for the folder of your game files: a folder dialog (with `zenity` or
    `kdialog`), else a question in the terminal. You can also give the folder:
-   `./tron2-v0.3.2-linux-x86_64.AppImage --game-dir ~/games/tron2`.
+   `./tron2-v0.3.3-linux-x86_64.AppImage --game-dir ~/games/tron2`.
 
 The AppImage keeps the folder, the saves and the settings in `~/.local/share/tron2`, as the archive does.
 
@@ -132,8 +132,8 @@ The game files stay on your computer.
 1. Unzip the archive and start the server:
 
    ```sh
-   unzip tron2-v0.3.2-web.zip
-   cd tron2-v0.3.2-web
+   unzip tron2-v0.3.3-web.zip
+   cd tron2-v0.3.3-web
    node serve.mjs
    ```
 
