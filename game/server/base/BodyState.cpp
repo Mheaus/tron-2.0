@@ -1029,12 +1029,44 @@ void CBodyStateGib::InitLoad(Body* pBody)
 	Gib();
 }
 
-// Retail 0x10219e30 and 0x10219db0. Retail names the effect DEATHFX_<model>_<skin>_Exp in its
-// multiplayer game types 5 and 6; the port has no such game type.
+bool CBodyStateGib::IsNamedByModel()
+{
+	switch (GetGameType())
+	{
+		case eGameTypeDeathmatch:
+		case eGameTypeTeamDeathmatch:
+		case eGameTypeDiscArena:
+		case eGameTypeDiscTournament:
+			return true;
+		default:
+			return false;
+	}
+}
+
+// The name of a file without its folder and its ending.
+static std::string BaseName(const char* pszPath)
+{
+	std::string sName = pszPath;
+	sName.erase(0, sName.find_last_of("/\\") + 1);
+	return sName.substr(0, sName.rfind('.'));
+}
+
+// Retail 0x1020b320 and 0x1020b3b0: DEATHFX_<model>_<first skin>_Exp in the fights of several players.
 void CBodyStateGib::Gib()
 {
 	char szFX[128];
-	LTStrCpy(szFX, g_pModelButeMgr->GetModelGibFX(m_pBody->GetModelId()), sizeof(szFX));
+	if (IsNamedByModel())
+	{
+		char szModel[MAX_CS_FILENAME_LEN + 1] = "";
+		char szSkin[MAX_CS_FILENAME_LEN + 1] = "";
+		g_pModelLT->GetModelDBFilename(m_pBody->m_hObject, szModel, sizeof(szModel));
+		g_pModelLT->GetSkinFilename(m_pBody->m_hObject, 0, szSkin, sizeof(szSkin));
+		LTSNPrintF(szFX, sizeof(szFX), "DEATHFX_%s_%s_Exp", BaseName(szModel).c_str(), BaseName(szSkin).c_str());
+	}
+	else
+	{
+		LTStrCpy(szFX, g_pModelButeMgr->GetModelGibFX(m_pBody->GetModelId()), sizeof(szFX));
+	}
 	if (szFX[0])
 	{
 		PlayClientFX(szFX, m_pBody->m_hObject);
