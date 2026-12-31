@@ -1004,7 +1004,7 @@ bool ScmdConsoleCommandHandler_ListClients::Receive( ScmdCommandStatus eScmdComm
 			ScmdClientInfoList scmdClientInfoList;
 
 			// Read in all the clients' info.
-			while( 1 )
+			while( !msg.EOM( ))
 			{
 				scmdClientInfo.m_nClientID = msg.Readuint16( );
 

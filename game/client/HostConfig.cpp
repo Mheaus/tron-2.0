@@ -34,6 +34,11 @@ namespace
 	const uint8 kDefaultBandwidth = 3;
 }
 
+const uint8 g_kaHostBandwidthPresets[eBandwidth_Custom] =
+{
+	eBandwidth_56K, eBandwidth_Cable, eBandwidth_DSL_Low, eBandwidth_DSL_High, eBandwidth_T1, eBandwidth_LAN
+};
+
 CHostConfig& GetHostConfig()
 {
 	static CHostConfig s_Config;
@@ -453,6 +458,8 @@ bool LaunchHostGame(const CHostConfig& config)
 	options.m_bUsePassword = config.m_bLocked;	// Retail CSHELL.DLL 0x100ddf25
 	options.m_nPort = config.m_nPort;
 	options.m_bLANOnly = config.m_bLANOnly;
+	options.m_nBandwidthServer = config.m_nBandwidth < eBandwidth_Custom ? g_kaHostBandwidthPresets[config.m_nBandwidth] : (uint8)eBandwidth_Custom;
+	options.m_nBandwidthServerCustom = config.m_nBandwidthCustom;
 	g_pGameClientShell->SetGameType(options.m_eGameType);
 	g_pLTClient->CPrint("HostConfig %s: host %s on port %d, %d maps, first %s.", config.GetName().c_str(),
 		GameTypeToString(options.m_eGameType), options.m_nPort, (int)options.m_lstMaps.size(), options.m_lstMaps[0].c_str());

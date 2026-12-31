@@ -154,19 +154,25 @@ LTBOOL CMusic::InitLevel(char* pDirectory, char* pControlFile)
 	// If we're using low quality music, make sure we update the directory
 	// path
 
+	// The directory comes from the server.
+	if (strstr(pDirectory, "..") || strchr(pDirectory, ':') || strstr(pControlFile, "..") || strchr(pControlFile, ':'))
+	{
+		return LTFALSE;
+	}
+
 	char szDirectory[128];
 
 #ifdef _TO2DEMO	
 	// Always use low quality music in the demo (only music in the demo)...
-	sprintf(szDirectory, "%s\\low", pDirectory);
+	LTSNPrintF(szDirectory, sizeof(szDirectory), "%s\\low", pDirectory);
 #else
 	if (m_bHighQuality)
 	{
-		sprintf(szDirectory, "%s", pDirectory);
+		LTSNPrintF(szDirectory, sizeof(szDirectory), "%s", pDirectory);
 	}
 	else
 	{
-		sprintf(szDirectory, "%s\\low", pDirectory);
+		LTSNPrintF(szDirectory, sizeof(szDirectory), "%s\\low", pDirectory);
 	}
 #endif // _TO2DEMO
 
@@ -182,8 +188,8 @@ LTBOOL CMusic::InitLevel(char* pDirectory, char* pControlFile)
 	// set the initial volume
 	SetTriggerVolume(m_pMusicMgr->GetInitialVolume());
 
-	strcpy(m_State.szDirectory, pDirectory);
-	strcpy(m_State.szControlFile, pControlFile);
+	SAFE_STRCPY(m_State.szDirectory, pDirectory);
+	SAFE_STRCPY(m_State.szControlFile, pControlFile);
 
 	return LTTRUE;
 }
@@ -294,7 +300,7 @@ void CMusic::ProcessMusicMessage(const char* pMessage)
 					{
 						if (parse.m_Args[2] != NULL)
 						{
-							strcpy(m_State.szSecondary, parse.m_Args[2]);
+							SAFE_STRCPY(m_State.szSecondary, parse.m_Args[2]);
 
 							// figure out the enact time (optional parameter)
 							m_State.nSecondaryEnact = LTDMEnactDefault;
@@ -313,8 +319,8 @@ void CMusic::ProcessMusicMessage(const char* pMessage)
 					{
 						if ((parse.m_Args[2] != NULL) && (parse.m_Args[3] != NULL))
 						{
-							strcpy(m_State.szMotifStyle, parse.m_Args[2]);
-							strcpy(m_State.szMotifName, parse.m_Args[3]);
+							SAFE_STRCPY(m_State.szMotifStyle, parse.m_Args[2]);
+							SAFE_STRCPY(m_State.szMotifName, parse.m_Args[3]);
 
 							// figure out the enact time (optional parameter)
 							m_State.nMotifEnact = LTDMEnactDefault;

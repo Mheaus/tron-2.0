@@ -8,6 +8,7 @@
 
 #include "StdAfx.h"
 #include "DiscArenaRules.h"
+#include "ClientMsgGate.h"
 #include "Arena.h"
 #include "ArenaStartPoint.h"
 #include "GameServerShell.h"
@@ -1012,6 +1013,11 @@ bool CDiscArenaRules::OnMessage(HCLIENT hSender, ILTMessage_Read* pMsg)
 	pMsg->ReadBits(8);
 	const uint32 nClientId = pMsg->Readuint32();
 	const int nTeam = pMsg->Readuint8();
+	if (hSender && nClientId != g_pLTServer->GetClientID(hSender))
+	{
+		ClientMsgGate::LogRefusal(hSender, "a team for client %u", nClientId);
+		return true;
+	}
 	CPlayerObj* pPlayer = GetPlayer(nClientId);
 	if (!pPlayer)
 		return true;

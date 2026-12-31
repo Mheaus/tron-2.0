@@ -625,7 +625,10 @@ CRezItm* CRezDir::GetRezFromUnixName(char* sUnixName)
       }
     }
     REZTYPE nType = 0;
-    if(ext)
+    // As in GetRezFromDosName: a type has at most 4 letters, a longer one is part of the name.
+    if(ext && strlen(ext) > sizeof(REZTYPE))
+        ext[-1] = '.';
+    else if(ext)
         nType = m_pRezMgr->StrToType(ext);
     CRezItm *ret = GetRez(fname, nType);
     delete[] fname;
@@ -1686,6 +1689,7 @@ REZTYPE CRezMgr::StrToType(char* pStr) {
 
   // figure out length of string
   int nStrLen = (int)strlen(pStr);
+  if (nStrLen > (int)sizeof(nType)) return 0;
 
   // store string in type
   if (nStrLen > 0) pType[nStrLen-1] = pStr[0];

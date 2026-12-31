@@ -2527,6 +2527,29 @@ bool CDisc::UpdateHoming()
 
 bool CDisc::UpdateStateFlying()
 {
+	// Retail 0x1003a930: with several players the thrower holds the disc on a leash.
+	DISCCLASSDATA const *pLeashData = IsMultiplayerGame() ? GetDiscClassData() : LTNULL;
+	if ( pLeashData && pLeashData->fMultiplayerLeashLength > 0.0f )
+	{
+		LTVector vPos, vOwner;
+		g_pLTServer->GetObjectPos( m_hObject, &vPos );
+		g_pLTServer->GetObjectPos( m_hFiredFrom, &vOwner );
+		LTVector vAway = vPos - vOwner;
+		const float fDistance = vAway.Mag();
+		if ( fDistance > pLeashData->fMultiplayerLeashLength )
+		{
+			if ( !pLeashData->bReturnToOwner )
+			{
+				DestroyInFlight();
+				return true;
+			}
+			vPos = vOwner + vAway * ( pLeashData->fMultiplayerLeashLength / fDistance );
+			g_pLTServer->SetObjectPos( m_hObject, &vPos );
+			EnterReturnMode( LTNULL );
+			return true;
+		}
+	}
+
 	// pointer check
 	ASSERT( 0 != g_pLTServer );
 	ASSERT( 0 != g_pPhysicsLT );

@@ -12,6 +12,7 @@
 
 #include "Stdafx.h"
 #include "Character.h"
+#include "BodyState.h"
 #include "TronPlayerColor.h"
 #include "iltserver.h"
 #include "ServerUtilities.h"
@@ -3440,6 +3441,10 @@ bool CCharacter::IsGibDeath() const
 	{
 		return false;
 	}
+
+	// Retail 0x10089bb8: in the fights of several players each model has its effect.
+	if ( CBodyStateGib::IsNamedByModel( ) )
+		return true;
 
 	const char* szGibFX = g_pModelButeMgr->GetModelGibFX( m_eModelId );
 	return szGibFX && szGibFX[0];

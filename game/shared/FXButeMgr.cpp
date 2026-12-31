@@ -3179,6 +3179,7 @@ DISCCLASSDATA::DISCCLASSDATA( )
 	bClusterDiscInfo( false )
 	, fDeflectTotalTime( 0.0f )
 	, fMPDeflectTotalTime( 0.0f )
+	, fMultiplayerLeashLength( 0.0f )
 	, fTargetAngleTrackThreshold( 0.0f )
 	, fLostTargetFlightTime( 0.0f )
 	, bReturnToOwner( true )
@@ -3362,6 +3363,7 @@ LTBOOL DISCCLASSDATA::Init( CButeMgr &buteMgr, char *aTagName )
 	fTargetAngleTrackThreshold = DegreesToRadians( static_cast< LTFLOAT >( buteMgr.GetDouble( aTagName, "TargetAngleTrackThreshold", 0.0 ) ) );
 	fLostTargetFlightTime      = static_cast< float >( buteMgr.GetDouble( aTagName, "LostTargetFlightTime", 0.0 ) );
 	bReturnToOwner             = buteMgr.GetBool( aTagName, "ReturnToOwner", true );
+	fMultiplayerLeashLength    = static_cast< float >( buteMgr.GetDouble( aTagName, "MultiplayerLeashLength", 0.0 ) );
 	buteMgr.GetString( aTagName, "DestroyedInFlightFXName", "", szDestroyedInFlightFXName, ARRAY_LEN( szDestroyedInFlightFXName ) );
 	buteMgr.GetString( aTagName, "DeadlyBlockedPVFXName", "", szDeadlyBlockedPVFXName, ARRAY_LEN( szDeadlyBlockedPVFXName ) );
 	fMagneticRadius            = static_cast< float >( buteMgr.GetDouble( aTagName, "MagneticRadius", 0.0 ) );

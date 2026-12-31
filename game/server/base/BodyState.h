@@ -237,6 +237,9 @@ class CBodyStateGib : public CBodyState
 	public :
 		DECLARE_AI_FACTORY_CLASS_SPECIFIC(State, CBodyStateGib, kState_BodyGib);
 
+		// Retail 0x100db9d0 and 0x100db9f0: Derez, Team Derez, Disc Arena and Disc Tournament.
+		static bool IsNamedByModel();
+
 		void Init(Body* pBody);
 		void InitLoad(Body* pBody);
 

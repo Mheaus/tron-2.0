@@ -2265,9 +2265,10 @@ void CMoveMgr::OnPhysicsUpdate(uint16 changeFlags, ILTMessage_Read *pMsg)
 	// done automatically on the server-local clients.
 	if (changeFlags & PSTATE_CONTAINERTYPE)
 	{
-		m_nContainers = pMsg->Readuint8();
+		const uint8 nSent = pMsg->Readuint8();
+		m_nContainers = LTMIN((int)nSent, (int)MAX_TRACKED_CONTAINERS);
 	
-		for (DWORD i=0; i < m_nContainers && i < MAX_TRACKED_CONTAINERS; i++)
+		for (DWORD i=0; i < m_nContainers; i++)
 		{
 			m_Containers[i].m_ContainerCode = (ContainerCode)pMsg->Readuint8();
 			m_Containers[i].m_Current = pMsg->ReadLTVector();
@@ -2299,7 +2300,10 @@ void CMoveMgr::OnPhysicsUpdate(uint16 changeFlags, ILTMessage_Read *pMsg)
 		uint8 cSkins = pMsg->Readuint8();
 		for(uint8 iSkin=0; iSkin < cSkins; ++iSkin)
 		{
-			pMsg->ReadString(theStruct.m_SkinNames[iSkin], sizeof(theStruct.m_SkinNames[iSkin]));
+			if (iSkin < MAX_MODEL_TEXTURES)
+				pMsg->ReadString(theStruct.m_SkinNames[iSkin], sizeof(theStruct.m_SkinNames[iSkin]));
+			else
+				pMsg->ReadString(NULL, 0);
 		}
 
 		// Save off if we are using one of the Cate models or not...

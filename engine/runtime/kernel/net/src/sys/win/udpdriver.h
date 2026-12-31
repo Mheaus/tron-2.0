@@ -63,7 +63,7 @@ public:
 	{
         if (m_pName) 
 		{
-            delete m_pName;
+            delete [] m_pName;
         }
     }       
 
@@ -76,7 +76,7 @@ public:
 	{
         if (m_pName) 
 		{
-            delete m_pName;
+            delete [] m_pName;
         }
 
         memcpy((void*)this, &other, sizeof(*this));
@@ -235,6 +235,8 @@ private:
 		k_nUnguaranteedDropDelay = 2, // Don't hang on to unguaranteed data longer than ping * this number
 		k_nDisconnectSleep = 100, // How long to wait after each disconnect message to avoid blocking the outgoing pipe
 		k_nTrickleNAKDelay = 500, // Wait at least this long between NAKs while trickling
+		k_nMaxIncompleteBits = 1024 * 1024 * 8, // Most bits of one packet that arrives in parts
+		k_nMaxIncomingBits = 32 * 1024 * 1024 * 8, // Most bits that wait for the reader
 	};
 
 	// Internal UDP commands
@@ -247,6 +249,7 @@ private:
 
 	EIncomingPacketResult HandleUDP(CPacket_Read &cPacket);
 	void HandleGuaranteed(CPacket_Read &cPacket, bool bOutOfOrder);
+	void AppendIncomplete(const CPacket_Read &cPart);
 	void HandleUnguaranteed(CPacket_Read &cPacket);
 
 	// Is it time for a heartbeat?
@@ -393,6 +396,11 @@ private:
 	// The out of order packet buffer
 	COutOfOrderPacket m_aOutOfOrderPackets[k_nMaxOutOfOrderPackets];
 	uint32 m_nNumOutOfOrderPackets;
+
+	// Bits received since the incoming queue was empty
+	uint32 m_nIncomingBits;
+	// The peer sent more than the limits allow
+	bool m_bFlooded;
 
 	void SaveOutOfOrderPacket(CPacket_Read &cPacket, uint32 nFrameCode);
 
@@ -622,6 +630,9 @@ protected:
 	enum {
 		k_nReconnection_Delay = 10000, // Re-connection lockout delay, in ms
 		k_nMaxUnknownMessages = 256, // Packets without a connection that wait for the next update
+		k_nMinPeerBandwidth = 8000, // A client that asks for less would stop the sending
+		k_nMaxQueries = 1024, // Servers in the answer of a search
+		k_nMaxSessionName = 256, // Letters of a server name, with the end
 		k_nListenThread_Timeout = 30000, // Time-out on the listen thread, in ms
 	};
 	
@@ -688,6 +699,7 @@ private:
 	std::deque<CDisconnectRequest> m_cDisconnectQueue;
 
 	void FlushDisconnectQueue();
+	void QueueDisconnect(CUDPConn *pConn, EDisconnectReason eReason);
 
 	// Connection queue
 	struct CConnectRequest

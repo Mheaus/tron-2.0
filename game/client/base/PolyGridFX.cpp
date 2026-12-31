@@ -227,6 +227,23 @@ LTBOOL CPolyGridFX::CreateObject(ILTClient *pClientDE)
 		}
 	}
 
+	// The engine takes at most 65000 points.
+	if (dwSizeX > 65000 || dwSizeY > 65000 / dwSizeX)
+		return LTFALSE;
+
+	// An impact outside of the grid would write outside of its buffers.
+	for (uint32 nMod = 0; nMod < PG_MAX_MODIFIERS; nMod++)
+	{
+		m_nXMax[nMod] = LTMIN((uint32)m_nXMax[nMod], dwSizeX);
+		m_nYMax[nMod] = LTMIN((uint32)m_nYMax[nMod], dwSizeY);
+		m_nXMin[nMod] = LTMIN(m_nXMin[nMod], m_nXMax[nMod]);
+		m_nYMin[nMod] = LTMIN(m_nYMin[nMod], m_nYMax[nMod]);
+		if (m_nPrevImpactX[nMod] >= dwSizeX || m_nPrevImpactY[nMod] >= dwSizeY)
+			m_nPrevImpactX[nMod] = m_nPrevImpactY[nMod] = 0;
+	}
+	m_nNumStartupFrames = LTMIN((uint32)m_nNumStartupFrames, 1000u);
+	m_fTimeScale = LTCLAMP(m_fTimeScale, 0.0f, 100.0f);
+
 	uint32 nFlags = 0;
 
 	if(m_bFresnel)
@@ -1076,6 +1093,11 @@ void CPolyGridFX::UpdateWaveProp(float fFrameTime)
 	//figure out indices for our buffers
 	uint32 nCurrBufferIndex = m_nCurrWaveBuffer;
 	uint32 nPrevBufferIndex = (m_nCurrWaveBuffer + 1) % 2;
+
+	if(!pPGData || nPGWidth < 2 || nPGHeight < 2)
+		return;
+	// Without a slowest frame rate, one long frame would add impacts without an end.
+	fFrameTime = LTMIN(fFrameTime, 10.0f);
 
 	//check and see if any models are moving through the water
 	CreateModelWaves(knKernalSize, nPrevBufferIndex, fFrameTime);

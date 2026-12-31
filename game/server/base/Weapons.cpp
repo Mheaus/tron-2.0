@@ -432,6 +432,8 @@ LTBOOL CWeapons::AddAmmoBox(LPBASECLASS pObject, HOBJECT hSender, ILTMessage_Rea
     uint8   nAmmoIdsLeft = 0;
 
     uint8   numAmmoIds   = pMsg->Readuint8();
+	if (numAmmoIds > AB_MAX_TYPES)
+		return LTFALSE;
     uint8   nAmmoId[AB_MAX_TYPES];
 	int		nAmmo[AB_MAX_TYPES];
 

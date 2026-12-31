@@ -28,6 +28,21 @@ bool CConsoleVarRampMgr::GetVar(const char *pszVar, float &fValue) const
 	return true;
 }
 
+// The levels change the fog, the glow, the far plane and the view angle. The host of another machine gets no other variable.
+static bool MayServerSet(const char* pszVar)
+{
+	bool bLocal = false;
+	if (g_pLTClient->IsLocalToServer(&bLocal) == LT_OK && bLocal)
+		return true;
+	static const char* const s_aPrefixes[] = { "fog", "skyfog", "farz", "screenglow", "fov" };
+	for (uint32 i = 0; i < ARRAY_LEN(s_aPrefixes); i++)
+	{
+		if (strnicmp(pszVar, s_aPrefixes[i], strlen(s_aPrefixes[i])) == 0 && !strpbrk(pszVar, " ;\"%()"))
+			return true;
+	}
+	return false;
+}
+
 void CConsoleVarRampMgr::SetVar(const char *pszVar, float fValue)
 {
 	char szCmd[128];
@@ -40,6 +55,11 @@ void CConsoleVarRampMgr::HandleMsg(ILTMessage_Read *pMsg)
 	uint8 nType = pMsg->Readuint8();
 	char szVar[64];
 	pMsg->ReadString(szVar, sizeof(szVar));
+	if (!MayServerSet(szVar))
+	{
+		g_pLTClient->CPrint("The server may not change the console variable %s.", szVar);
+		return;
+	}
 
 	Ramp ramp;
 	ramp.sVar = szVar;
@@ -193,7 +213,7 @@ void CConsoleVarRampMgr::Load(ILTMessage_Read *pMsg)
 {
 	m_Ramps.clear();
 	uint32 nRamps = pMsg->Readuint32();
-	for (uint32 i = 0; i < nRamps; ++i)
+	for (uint32 i = 0; i < nRamps && !pMsg->EOM(); ++i)
 	{
 		char szVar[64];
 		pMsg->ReadString(szVar, sizeof(szVar));
@@ -208,6 +228,7 @@ void CConsoleVarRampMgr::Load(ILTMessage_Read *pMsg)
 		ramp.fCenter = pMsg->Readfloat();
 		ramp.fAmplitude = pMsg->Readfloat();
 		ramp.fRevertValue = pMsg->Readfloat();
-		m_Ramps.push_back(ramp);
+		if (MayServerSet(szVar))
+			m_Ramps.push_back(ramp);
 	}
 }

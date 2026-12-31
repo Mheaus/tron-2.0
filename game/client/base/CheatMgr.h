@@ -77,6 +77,8 @@ class CCheatMgr
 		void	GetSkills();
 		void	ToggleEndgameFlag();
 		void	BodyGolfing(LTBOOL bMode);
+		void	BigBlood(LTBOOL bMode);
+		void	GimmePrim( CParsedMsg const &cMsg );
 
 		// Development only cheats...
         void    SetClipMode(LTBOOL bMode);

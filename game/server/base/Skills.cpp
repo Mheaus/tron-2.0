@@ -124,7 +124,7 @@ void CSkills::MultiplayerInit(ILTMessage_Read *pMsg)
 	{
 		m_nLevel[nSkill] = SKL_NOVICE;
 		uint8 nTgtLevel = 1;
-		while (nTgtLevel <= nLevels[nSkill] && m_nAvailPoints >= g_pSkillsButeMgr->GetCostToUpgrade((eSkill)nSkill,(eSkillLevel)nTgtLevel))
+		while (nTgtLevel <= nLevels[nSkill] && nTgtLevel < kNumSkillLevels && m_nAvailPoints >= g_pSkillsButeMgr->GetCostToUpgrade((eSkill)nSkill,(eSkillLevel)nTgtLevel))
 		{
 			m_nAvailPoints -= g_pSkillsButeMgr->GetCostToUpgrade((eSkill)nSkill,(eSkillLevel)nTgtLevel);
 			m_nLevel[nSkill] = (eSkillLevel)nTgtLevel;

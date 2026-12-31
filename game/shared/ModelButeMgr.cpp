@@ -2026,7 +2026,9 @@ ModelId CModelButeMgr::GetCPModel(int num)
 	ASSERT(m_aCPModels);
 	if (!m_aCPModels) return eModelIdInvalid;
 
-	if (num >= m_cCPModels)
+	if (m_cCPModels <= 0) return eModelIdInvalid;
+
+	if (num < 0 || num >= m_cCPModels)
 	{
 		ASSERT("Error in CModelButeMgr::GetCPModel() : Invalid CPModel index");
 		num = 0;
@@ -2047,7 +2049,9 @@ ModelId CModelButeMgr::GetDMModel(int num)
 	ASSERT(m_aDMModels);
 	if (!m_aDMModels) return eModelIdInvalid;
 
-	if (num >= m_cDMModels)
+	if (m_cDMModels <= 0) return eModelIdInvalid;
+
+	if (num < 0 || num >= m_cDMModels)
 	{
 		ASSERT("Error in CModelButeMgr::GetDMModel() : Invalid DMModel index");
 		num = 0;
@@ -2068,7 +2072,9 @@ ModelId CModelButeMgr::GetTeamModel(int num)
 	ASSERT(m_aTeamModels);
 	if (!m_aTeamModels) return eModelIdInvalid;
 
-	if (num >= m_cTeamModels)
+	if (m_cTeamModels <= 0) return eModelIdInvalid;
+
+	if (num < 0 || num >= m_cTeamModels)
 	{
 		ASSERT("Error in CModelButeMgr::GetTeamModel() : Invalid TeamModel index");
 		num = 0;
@@ -2078,7 +2084,7 @@ ModelId CModelButeMgr::GetTeamModel(int num)
 
 int CModelButeMgr::GetTeamDefaultModel(int nTeam)
 {
-	if (nTeam >= 2)
+	if (nTeam < 0 || nTeam >= 2)
 	{
 		ASSERT("Error in CModelButeMgr::GetDefaultTeamDMModel() : Invalid team index");
 		nTeam = 0;

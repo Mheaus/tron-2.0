@@ -149,6 +149,12 @@ LTBOOL CSnowFX::CreateObject( ILTClient* pClientDE )
 
 	m_hObject = LTNULL;
 
+	// A level is not larger than this. The number of airspaces comes from the size.
+	const float kMaxDims = 32768.0f;
+	m_vDims.x = LTCLAMP( m_vDims.x, 0.0f, kMaxDims );
+	m_vDims.y = LTCLAMP( m_vDims.y, 0.0f, kMaxDims );
+	m_vDims.z = LTCLAMP( m_vDims.z, 0.0f, kMaxDims );
+
 	// get the bounds for this snow volume
 	LTVector pos;
 	g_pLTClient->GetObjectPos( m_hServerObject, &pos );

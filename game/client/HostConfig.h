@@ -10,6 +10,7 @@
 #define __HOST_CONFIG_H__
 
 #include "ltbasetypes.h"
+#include "NetDefs.h"
 #include <string>
 #include <vector>
 
@@ -24,6 +25,9 @@ enum HostGameType
 	kHostGameLightCycles = 7,
 	kHostGameTeamDeathmatch = 8,
 };
+
+// The retail cycle order of the bandwidth presets, as values of the port BandwidthSettings.
+extern const uint8 g_kaHostBandwidthPresets[eBandwidth_Custom];
 
 // One retail server configuration. The file keeps the sections that the port does not read.
 class CHostConfig

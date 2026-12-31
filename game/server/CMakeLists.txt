@@ -405,7 +405,8 @@ add_library(${PROJECT_NAME} SHARED
     TestBotThreats.cpp
     RunRecorderServer.cpp
     TestBotSandbox.cpp
-    ServerQueryHost.cpp)
+    ServerQueryHost.cpp
+    ClientMsgGate.cpp)
 
 set_target_properties(${PROJECT_NAME}
     PROPERTIES OUTPUT_NAME Object

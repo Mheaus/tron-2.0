@@ -56,12 +56,6 @@ namespace
 		CMD_HC_BANDWIDTH_CHANGED,
 	};
 
-	// The retail cycle order of the bandwidth presets, as values of the port BandwidthSettings.
-	const uint8 kRetailBandwidthPresets[eBandwidth_Custom] =
-	{
-		eBandwidth_56K, eBandwidth_Cable, eBandwidth_DSL_Low, eBandwidth_DSL_High, eBandwidth_T1, eBandwidth_LAN
-	};
-
 	// Retail width of the value column.
 	const int kValueWidth = 160;
 	const uint32 kMaxPortChars = 5;
@@ -171,7 +165,7 @@ void CScreenHostConnection::SaveTab()
 void CScreenHostConnection::UpdateBandwidthText()
 {
 	CHostConfig& config = GetHostConfig();
-	uint16 nValue = (m_nBandwidth < eBandwidth_Custom) ? g_BandwidthServer[kRetailBandwidthPresets[m_nBandwidth]] : config.m_nBandwidthCustom;
+	uint16 nValue = (m_nBandwidth < eBandwidth_Custom) ? g_BandwidthServer[g_kaHostBandwidthPresets[m_nBandwidth]] : config.m_nBandwidthCustom;
 	char szValue[16];
 	LTSNPrintF(szValue, sizeof(szValue), "%d", nValue);
 	m_pBandwidth->SetString(1, szValue);

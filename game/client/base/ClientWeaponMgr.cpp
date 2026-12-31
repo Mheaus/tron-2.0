@@ -353,7 +353,7 @@ void CClientWeaponMgr::Load( ILTMessage_Read *pMsg )
 
 	int nWeapons = (int)pMsg->Readint32();
 
-	for( int i = 0; i < nWeapons; ++i )
+	for( int i = 0; i < nWeapons && i < m_nMaxWeapons; ++i )
 	{
 		if( LTNULL != m_apClientWeapon[i] )
 		{

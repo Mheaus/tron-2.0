@@ -237,7 +237,7 @@ LTBOOL CParticleSystemFX::Update()
 	int nToAdd = (int) floor(m_cs.fParticlesPerSecond * fTimeDelta);
     nToAdd = LTMIN(nToAdd, (int)(MAX_PARTICLES_PER_SECOND * fTimeDelta));
 
-	nToAdd = GetNumParticles(nToAdd);
+	nToAdd = GetNumParticles(LTMAX(nToAdd, 0));
 
 	m_pClientDE->AddParticles(m_hObject, nToAdd,
 		&m_vMinOffset, &m_vMaxOffset,			// Position offset

@@ -199,20 +199,20 @@ void CScreenLoad::ParseSaveString(char const* pszWorldName, char const* pszTitle
 
 	char* pMissionNum = LTNULL;
 	char* pLevelNum = LTNULL;
+	char szTitle[SLMGR_MAX_INISTR_LEN+1];
 	if (bUserName)
 	{
-		strncpy(pSG->szUserName,pszTitle,128);
+		SAFE_STRCPY(pSG->szUserName,pszTitle);
 	}
 	else
 	{
 		pSG->szUserName[0] = LTNULL;
-		char szTitle[SLMGR_MAX_INISTR_LEN+1];
 		SAFE_STRCPY( szTitle, pszTitle );
 		pMissionNum = strtok(szTitle,",");
 		pLevelNum = strtok(LTNULL,",");
 	}
 
-	strncpy(pSG->szWorldName,pszWorldName,128);
+	SAFE_STRCPY(pSG->szWorldName,pszWorldName);
 
 	if (pMissionNum)
 		mission = atoi(pMissionNum);
@@ -260,7 +260,7 @@ void CScreenLoad::ParseSaveString(char const* pszWorldName, char const* pszTitle
 		}
 		else
 		{
-			strncpy(pSG->szUserName,pszWorldName,128);
+			SAFE_STRCPY(pSG->szUserName,pszWorldName);
 		}
 	}
 

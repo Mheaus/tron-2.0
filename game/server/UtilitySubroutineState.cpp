@@ -8,6 +8,7 @@
 
 #include "StdAfx.h"
 #include "UtilitySubroutineState.h"
+#include "SubroutineButes.h"
 #include "GameButeMgr.h"
 #include "GameServerShell.h"
 #include <set>
@@ -90,6 +91,10 @@ void CUtilitySubroutineState::Read( ILTMessage_Read *pMsg )
 	const bool bActive = pMsg->Readbool();
 	const bool bCorrupt = pMsg->Readbool();
 	const uint8 nVersion = pMsg->Readuint8();
+	if ( !IsSubroutineName( szName ) )
+	{
+		return;
+	}
 
 	for ( std::vector<Entry>::iterator it = m_Active.begin(); it != m_Active.end(); ++it )
 	{

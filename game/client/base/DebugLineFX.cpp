@@ -97,7 +97,7 @@ LTBOOL CDebugLineFX::OnServerMessage(ILTMessage_Read * pMsg)
 	const int num_lines = pMsg->Readuint16();
 
 	// Set the new maximum number of lines
-	m_nMaxLines = pMsg->Readuint32();
+	m_nMaxLines = LTMIN(pMsg->Readuint32(), 65536u);
 
 	// See if the server is telling us to clear our old lines.
 	m_bClearOldLines = (pMsg->Readuint8() != 0);
@@ -129,7 +129,7 @@ LTBOOL CDebugLineFX::OnServerMessage(ILTMessage_Read * pMsg)
 	LTVector maxV(0.0f,0.0f,0.0f);
 	LTVector minV(0.0f,0.0f,0.0f);
 	bool first = true;
-	for(int i = 0; i < num_lines; ++i)
+	for(int i = 0; i < num_lines && !pMsg->EOM(); ++i)
 	{
 		pMsg->ReadType(&new_line);
 

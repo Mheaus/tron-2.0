@@ -2475,7 +2475,7 @@ void CGameClientShell::HandleMsgBPrint (ILTMessage_Read *pMsg)
 {
 	char msg[50];
 	pMsg->ReadString(msg, sizeof(msg));
-	CSPrint(msg);
+	CSPrint("%s", msg);
 }
 
 // ----------------------------------------------------------------------- //
@@ -4099,8 +4099,8 @@ void CGameClientShell::RestoreMusic()
 
 			CMusicState musicState;
 			musicState.nIntensity = pMS->nIntensity;
-			strcpy(musicState.szDirectory, pMusicDirectory);
-			strcpy(musicState.szControlFile, pMusicControlFile);
+			SAFE_STRCPY(musicState.szDirectory, pMusicDirectory);
+			SAFE_STRCPY(musicState.szControlFile, pMusicControlFile);
 
 			m_Music.RestoreMusicState(musicState);
 		}

@@ -75,6 +75,9 @@
 
 #include "lith_random.hpp"
 #include "RunRecorderServer.h"
+#include "ClientMsgGate.h"
+#include "ClientMsgRules.h"
+#include "TronTeamRecord.h"
 
 #define MAX_CLIENT_NAME_LENGTH		100
 #define CLIENT_PING_UPDATE_RATE		3.0f
@@ -632,6 +635,12 @@ void CGameServerShell::OnRemoveClient(HCLIENT hClient)
 //
 // ----------------------------------------------------------------------- //
 
+static void KickFromHandshake(HCLIENT hClient, const char *pszReason)
+{
+	g_pLTServer->CPrint("Handshake: kick client %u: %s", g_pLTServer->GetClientID(hClient), pszReason);
+	g_pLTServer->KickClient(hClient);
+}
+
 LPBASECLASS	CGameServerShell::OnClientEnterWorld(HCLIENT hClient)
 {
     if (!hClient) return LTNULL;
@@ -656,9 +665,13 @@ LPBASECLASS	CGameServerShell::OnClientEnterWorld(HCLIENT hClient)
 		int nNcdSize = sizeof( ncd );
 		if( !g_pLTServer->GetClientData( hClient, ( uint8* )&ncd, nNcdSize ) || nNcdSize != sizeof( NetClientData ))
 		{
+			KickFromHandshake( hClient, "wrong player data" );
 			return NULL;
 		}
 
+		// The client writes these bytes: the ends of the strings can be missing.
+		ncd.m_szName[ARRAY_LEN(ncd.m_szName) - 1] = '\0';
+		ncd.m_szPlayerGuid[ARRAY_LEN(ncd.m_szPlayerGuid) - 1] = '\0';
 		pszClientName = ncd.m_szPlayerGuid;
 
 		ePlayerModelId = (ModelId)ncd.m_ePlayerModelId;
@@ -667,6 +680,7 @@ LPBASECLASS	CGameServerShell::OnClientEnterWorld(HCLIENT hClient)
 		if( ePlayerModelId == eModelIdInvalid || 
 			ePlayerModelId >= g_pModelButeMgr->GetNumModels( ))
 		{
+			KickFromHandshake( hClient, "unknown player model" );
 			return NULL;
 		}
 	}
@@ -985,12 +999,6 @@ inline uint32 MessUp32BitValue(uint32 nValue, uint32 nRot)
 	return ((KEY_MESSER_UPPER << nXORShift) + (KEY_MESSER_UPPER >> (32 - nXORShift))) ^ nValue;
 }
 #endif // SOURCE_RELEASE
-
-static void KickFromHandshake(HCLIENT hClient, const char *pszReason)
-{
-	g_pLTServer->CPrint("Handshake: kick client %u: %s", g_pLTServer->GetClientID(hClient), pszReason);
-	g_pLTServer->KickClient(hClient);
-}
 
 void CGameServerShell::ProcessHandshake(HCLIENT hClient, ILTMessage_Read *pMsg)
 {
@@ -1574,6 +1582,41 @@ void CGameServerShell::HandleClientLoaded( HCLIENT hSender, ILTMessage_Read *pMs
 //
 // ----------------------------------------------------------------------- //
 
+// Words of a player to all, or only to the own team (retail 0x100d5e9e and 0x10133780). The spectators are a team too.
+static void SendPlayerText(CPlayerObj* pPlayer, const char* pszText, uint32 nClientId, bool bToTeam, uint32 nFlags)
+{
+	const uint8 nTeam = bToTeam ? pPlayer->GetTeamID() : INVALID_TEAM;
+
+	CAutoMessage cMsg;
+	cMsg.Writeuint8(MID_PLAYER_MESSAGE);
+	cMsg.WriteString(pszText);
+	cMsg.Writeuint32(nClientId);
+	// The client shows words with a team number in the colour of team words.
+	cMsg.Writeuint8((bToTeam && nTeam == INVALID_TEAM) ? (uint8)TronTeamRecord::kSpectatorTeam : nTeam);
+	CLTMsgRef_Read cRead(cMsg.Read());
+	if (!bToTeam)
+	{
+		g_pLTServer->SendToClient(cRead, LTNULL, nFlags);
+		return;
+	}
+	for (HCLIENT hClient = g_pLTServer->GetNextClient(LTNULL); hClient; hClient = g_pLTServer->GetNextClient(hClient))
+	{
+		CPlayerObj* pOther = (CPlayerObj*)g_pLTServer->GetClientUserData(hClient);
+		if (pOther && pOther->GetTeamID() == nTeam)
+			g_pLTServer->SendToClient(cRead, hClient, nFlags);
+	}
+}
+
+// The text goes to the console and to the other players: no line ends and no control letters.
+static void CleanChatText(char* pszText)
+{
+	for (; *pszText; pszText++)
+	{
+		if ((uint8)*pszText < 32 || *pszText == 127)
+			*pszText = ' ';
+	}
+}
+
 void CGameServerShell::HandlePlayerTaunt (HCLIENT hSender, ILTMessage_Read *pMsg)
 {
     CPlayerObj* pPlayer = GET_PLAYER(hSender);
@@ -1594,6 +1637,7 @@ void CGameServerShell::HandlePlayerTaunt (HCLIENT hSender, ILTMessage_Read *pMsg
 		char szString[256];
 		szString[0] = 0;
 		pMsg->ReadString(szString, sizeof(szString));
+		CleanChatText(szString);
 
 		// So it shows up in GameSrv..
 		if(szString[0] && !(g_pLTServer->GetClientInfoFlags(hSender) & CIF_LOCAL))
@@ -1603,14 +1647,7 @@ void CGameServerShell::HandlePlayerTaunt (HCLIENT hSender, ILTMessage_Read *pMsg
 
 		uint32 clientID = g_pLTServer->GetClientID(hSender);
 
-		// now send the string to all clients
-
-		CAutoMessage cStringMsg;
-		cStringMsg.Writeuint8(MID_PLAYER_MESSAGE);
-		cStringMsg.WriteString(szString);
-		cStringMsg.Writeuint32(clientID);
-		cStringMsg.Writeuint8(pPlayer->GetTeamID());
-		g_pLTServer->SendToClient(cStringMsg.Read(), LTNULL, 0);
+		SendPlayerText(pPlayer, szString, clientID, IsTeamGameType(), 0);
 	}
 } 
 
@@ -1806,12 +1843,10 @@ void CGameServerShell::HandlePlayerMessage (HCLIENT hSender, ILTMessage_Read *pM
 	char szString[256];
 	szString[0] = 0;
 	pMsg->ReadString(szString, sizeof(szString));
+	CleanChatText(szString);
 	bool bTeamMsg = pMsg->Readbool();
 
-	uint8 nTeam = INVALID_TEAM;
 	CPlayerObj* pPlayer = GET_PLAYER(hSender);
-	if (IsTeamGameType() && bTeamMsg && pPlayer)
-		nTeam = pPlayer->GetTeamID();
 
 	// So it shows up in GameSrv..
     if(szString[0] && !(g_pLTServer->GetClientInfoFlags(hSender) & CIF_LOCAL))
@@ -1832,14 +1867,7 @@ void CGameServerShell::HandlePlayerMessage (HCLIENT hSender, ILTMessage_Read *pM
 	}
 	uint32 clientID = g_pLTServer->GetClientID(hSender);
 
-	// now send the string to all clients
-
-	CAutoMessage cMsg;
-	cMsg.Writeuint8(MID_PLAYER_MESSAGE);
-	cMsg.WriteString(szString);
-	cMsg.Writeuint32(clientID);
-	cMsg.Writeuint8(nTeam);
-	g_pLTServer->SendToClient(cMsg.Read(), LTNULL, MESSAGE_GUARANTEED);
+	SendPlayerText(pPlayer, szString, clientID, IsTeamGameType() && bTeamMsg && pPlayer, MESSAGE_GUARANTEED);
 }
 
 // ----------------------------------------------------------------------- //
@@ -1866,6 +1894,7 @@ void CGameServerShell::HandlePlayerGhostMessage (HCLIENT hSender, ILTMessage_Rea
 	char szString[100];
 	szString[0] = 0;
 	pMsg->ReadString(szString, sizeof(szString));
+	CleanChatText(szString);
 
 	// So it shows up in GameSrv..
     if(szString[0] && !(g_pLTServer->GetClientInfoFlags(hSender) & CIF_LOCAL))
@@ -1948,6 +1977,7 @@ void CGameServerShell::HandlePlayerCheat (HCLIENT hSender, ILTMessage_Read *pMsg
 	{
 		switch (nCheatCode)				// why always send the data? it was easier to cut & paste
 		{
+			case CHEAT_EXITLEVEL:		CheatExitLevel	(pPlayer, nData);	break;
 			case CHEAT_NEXTMISSION:		CheatNextMission(pPlayer, nData);	break;
 			case CHEAT_BOOT:			CheatBootPlayer	(pPlayer, nData);	break;
 			default: break;
@@ -1983,6 +2013,7 @@ void CGameServerShell::HandlePlayerCheat (HCLIENT hSender, ILTMessage_Read *pMsg
 		case CHEAT_GIMMEAMMO:		CheatGimmeAmmo	(pPlayer, nData);	break;
 		case CHEAT_SKILLZ:			CheatSkillz		(pPlayer, nData);	break;
 		case CHEAT_BODYGOLFING:		CheatBodyGolfing(pPlayer, nData);	break;
+		case CHEAT_ENERGY:			pPlayer->EnergyCheat();				break;
 		default:					CheatDefault	(pPlayer, nData);	break; // good way to catch bugs, we hate those default cheaters
 	}
 }
@@ -2050,7 +2081,7 @@ void CGameServerShell::HandleConsoleTrigger (HCLIENT hSender, ILTMessage_Read *p
 
 	// Special case if we're supposed to list objects of a certain type...
 
-	if (strnicmp(pCommand, "LIST", 4) == 0)
+	if (pCommand && strnicmp(pCommand, "LIST", 4) == 0)
 	{
 		ConParse parse;
 		parse.Init(pCommand);
@@ -2113,7 +2144,7 @@ void CGameServerShell::HandleConsoleTrigger (HCLIENT hSender, ILTMessage_Read *p
 		}
 	}
 	// Send the message to all appropriate objects...
-	else if (SendTriggerMsgToObjects(pPlayer, hstrObjName, hstrCommand))
+	else if (hstrObjName && hstrCommand && SendTriggerMsgToObjects(pPlayer, hstrObjName, hstrCommand))
 	{
         g_pLTServer->CPrint("Sent '%s' Msg '%s'", pName ? pName : "Invalid Object!", pCommand ? pCommand : "Empty Message!!!");
 	}
@@ -2174,8 +2205,9 @@ void CGameServerShell::HandleDifficulty (HCLIENT hSender, ILTMessage_Read *pMsg)
 	bool bIsHost = g_pLTServer->GetClientInfoFlags(hSender) & CIF_LOCAL;
 	if (!bIsHost) return;
 
-
-	m_eDifficulty = (GameDifficulty)pMsg->Readuint8();
+	const uint8 nDifficulty = pMsg->Readuint8();
+	if (nDifficulty > GD_VERYHARD) return;
+	m_eDifficulty = (GameDifficulty)nDifficulty;
 	g_pLTServer->CPrint("Difficulty:%d",(int)m_eDifficulty);
 }
 
@@ -2194,6 +2226,11 @@ void CGameServerShell::HandleStimulus(HCLIENT hSender, ILTMessage_Read *pMsg)
 	char szStimType[64];
 	pMsg->ReadString(szStimType, 64);
 	EnumAIStimulusType eStimType = CAIStimulusMgr::StimulusFromString(szStimType);
+	if (eStimType == kStim_InvalidType || !g_pCharacterMgr->FindPlayer())
+	{
+		g_pLTServer->CPrint("Stimulus: %s is not known, or there is no player.", szStimType);
+		return;
+	}
 
 	float fMultiplier = (cArgs == 2) ? pMsg->Readfloat() : 1.f;
 
@@ -2266,18 +2303,28 @@ void CGameServerShell::HandleAddGoal(HCLIENT hSender, ILTMessage_Read *pMsg)
 		pMsg->ReadString(szGoalType, 64);
 
 		char szMsg[128];
-		sprintf(szMsg, "AddGoal %s", szGoalType);
+		LTSNPrintF(szMsg, sizeof(szMsg), "AddGoal %s", szGoalType);
 
 		char szNameValuePair[64];
 		uint32 cNameValuePairs = pMsg->Readuint32();
-		for(uint32 iNameValuePair=0; iNameValuePair < cNameValuePairs; ++iNameValuePair)
+		for(uint32 iNameValuePair=0; iNameValuePair < cNameValuePairs && !pMsg->EOM(); ++iNameValuePair)
 		{
 			pMsg->ReadString(szNameValuePair, 64);
-			strcat(szMsg, " ");
-			strcat(szMsg, szNameValuePair);
+			if (strlen(szMsg) + strlen(szNameValuePair) + 2 > sizeof(szMsg))
+			{
+				g_pLTServer->CPrint("AddGoal: the values do not fit, the goal is not added.");
+				return;
+			}
+			LTStrCat(szMsg, " ", sizeof(szMsg));
+			LTStrCat(szMsg, szNameValuePair, sizeof(szMsg));
 		}
 
-		CAI* pAI = (CAI*)g_pLTServer->HandleToObject(hAI);
+		CAI* pAI = dynamic_cast<CAI*>(g_pLTServer->HandleToObject(hAI));
+		if (!pAI)
+		{
+			g_pLTServer->CPrint("%s is not an AI.", szAIName);
+			return;
+		}
 		SendTriggerMsgToObject(pAI, hAI, LTFALSE, szMsg);
 	}
 	else {
@@ -2305,9 +2352,14 @@ void CGameServerShell::HandleRemoveGoal(HCLIENT hSender, ILTMessage_Read *pMsg)
 		pMsg->ReadString(szGoalType, 64);
 
 		char szMsg[128];
-		sprintf(szMsg, "RemoveGoal %s", szGoalType);
+		LTSNPrintF(szMsg, sizeof(szMsg), "RemoveGoal %s", szGoalType);
 
-		CAI* pAI = (CAI*)g_pLTServer->HandleToObject(hAI);
+		CAI* pAI = dynamic_cast<CAI*>(g_pLTServer->HandleToObject(hAI));
+		if (!pAI)
+		{
+			g_pLTServer->CPrint("%s is not an AI.", szAIName);
+			return;
+		}
 		SendTriggerMsgToObject(pAI, hAI, LTFALSE, szMsg);
 	}
 	else {
@@ -2332,7 +2384,7 @@ void CGameServerShell::HandleGadgetTarget( HCLIENT hSender, ILTMessage_Read *pMs
 	if( hTarget )
 	{
 		char szMsg[32] = {0};
-		sprintf( szMsg, "Stopped %f", fTime );
+		LTSNPrintF( szMsg, sizeof( szMsg ), "Stopped %f", ClientMsgRules::LimitTo( fTime, 0.0f, 3600.0f, 0.0f ) );
 
 		GadgetTarget *pGadgetTarget = (GadgetTarget*)g_pLTServer->HandleToObject( hTarget );
 		if( pGadgetTarget )
@@ -2360,7 +2412,7 @@ void CGameServerShell::HandleSearch( HCLIENT hSender, ILTMessage_Read *pMsg )
 	if( hTarget )
 	{
 		char szMsg[32] = {0};
-		sprintf( szMsg, "update %f", fTime );
+		LTSNPrintF( szMsg, sizeof( szMsg ), "update %f", ClientMsgRules::LimitTo( fTime, 0.0f, 3600.0f, 0.0f ) );
 
 		CPlayerObj* pPlayer = GET_PLAYER(hSender);
 
@@ -2453,6 +2505,13 @@ void CGameServerShell::HandleProjectileMessage( HCLIENT hSender, ILTMessage_Read
 	LTRESULT ltResult;
 
 	CPlayerObj* pPlayer = GET_PLAYER( hSender );
+
+	const uint8 nSub = pMsg->Peekuint8();
+	if ( ClientMsgGate::IsRemotePlayer( hSender ) && !ClientMsgRules::IsClientProjectileMessage( nSub ) )
+	{
+		ClientMsgGate::LogRefusal( hSender, "projectile message %u does not come from a client", (uint32)nSub );
+		return;
+	}
 
 	if ( pPlayer )
 	{
@@ -2659,9 +2718,8 @@ void CGameServerShell::CheatRemoveAI (CPlayerObj* pPlayer, uint32 nData)
 
 void CGameServerShell::CheatSnowmobile (CPlayerObj* pPlayer, uint32 nData)
 {
-	if (!g_pLTServer) return; // if this is true you are really screwed
-
-	g_pLTServer->RunGameConString("spawnobject PlayerVehicle (VehicleType Snowmobile)");
+	// The game has no data for this vehicle of an older game. It was invisible, and a player who used it could not move or leave it.
+	g_pLTServer->CPrint("Cheat: the game has no such vehicle.");
 }
 
 // ----------------------------------------------------------------------- //
@@ -4544,6 +4602,9 @@ void CGameServerShell::HandleObjectMessage(HCLIENT hSender, ILTMessage_Read* pMs
 	{
         return;
 	}
+
+	if (!ClientMsgGate::AllowsObjectMessage(hSender, pPlayer, hObj, pMsg->Peekuint32()))
+		return;
 
 	// Call the object's objectmessagefn and forward the message
 	pObj->ObjectMessageFn(pPlayer->m_hObject, CLTMsgRef_Read(pMsg->SubMsg( pMsg->Tell( ))));

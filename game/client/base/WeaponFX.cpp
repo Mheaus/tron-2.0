@@ -937,10 +937,9 @@ void CWeaponFX::CreateWeaponSpecificFX()
 			// Create underwater weapon fx...
 			g_pFXButeMgr->CreateImpactFX(m_pAmmo->pUWImpactFX, cs);
 		}
-		else if ( IMPACT_TYPE_RICOCHET == m_eImpactType )
+		else if ( IMPACT_TYPE_RICOCHET == m_eImpactType && m_pAmmo->pProjectileFX )
 		{
 			// Create a ricochet weapon fx...
-			ASSERT( 0 != m_pAmmo->pProjectileFX );
 			IMPACTFX *pRicochetFX =
 				g_pFXButeMgr->GetImpactFX(
 					m_pAmmo->pProjectileFX->szRicochetFXName

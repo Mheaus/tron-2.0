@@ -45,7 +45,9 @@ LTBOOL CGadgetTargetFX::Init(SFXCREATESTRUCT* psfxCreateStruct)
 LTBOOL CGadgetTargetFX::OnServerMessage(ILTMessage_Read *pMsg)
 {
 	if (!CSpecialFX::OnServerMessage(pMsg)) return LTFALSE;
-	m_eType = (GadgetTargetType)pMsg->Readuint8();
+	const uint8 nType = pMsg->Readuint8();
+	if (!IsValidGadgetTargetType(nType)) return LTFALSE;
+	m_eType = (GadgetTargetType)nType;
 	m_bSwitchWeapons = pMsg->Readbool();
 	m_bPowerOn = pMsg->Readbool();
 	m_nTeamID = pMsg->Readuint8();

@@ -19,10 +19,17 @@
 #include "MsgIDs.h"
 #include "SoundTypes.h"
 #include "ClientResShared.h"
+#include "../RetailStrings.h"
 
 
 CCheatMgr*      g_pCheatMgr     = LTNULL;
 bool             g_bInfiniteAmmo = false;
+
+// The notices of the cheats are in the text library of the game.
+static void ShowNotice(int nTextId)
+{
+	g_pChatMsgs->AddMessage(RetailString(nTextId).c_str(), kMsgCheatConfirm);
+}
 
 void CheatFn(int argc,const char **argv)
 {
@@ -39,37 +46,7 @@ void CheatFn(int argc,const char **argv)
 
 CCheatMgr::CheatInfo CCheatMgr::s_CheatInfo[] = {
 
-#ifdef _FINAL  // Retail cheat names (what the world sees)
-
-    { "FMC",			LTFALSE },	// god				- can't die
-    { "@KJK",			LTFALSE },	// ammo				- full ammo
-    { "@RJK_",			LTFALSE },	// armor			- full armor
-    { "ICNJQT",			LTFALSE },	// health			- full health
-    { "QMKR@^@MPY[",	LTFALSE },	// poltergeist		- AI won't see you (can still hear you)
-    { "QMP",			LTFALSE },	// pos				- give world position
-    { "JFN",			LTFALSE },	// kfa				- god, all weapons
-    { "FSM_",			LTFALSE },	// guns				- all weapons
-    { "UCNP^",			LTFALSE },  // tears			- All weapons, infinite ammo
-    { "SMPAO_O",		LTFALSE },  // rosebud			- Spawn in a snowmobile
-    { "LMC_",			LTFALSE },  // mods				- get all of the mods for currently held weapons
-    { "FCNP",			LTFALSE },  // gear				- All gear
-    { "LO_VJHN",		LTFALSE },  // maphole			- exit the current level
-    { "OCgRHS\\[PUU",	LTFALSE },  // nextmission		- exit the current mission
-    { "CMLR",			LTFALSE },  // boot				- boot a player
-    { "CSVJA",			LTFALSE },	// build			- build info
-    { "RC@P@P\\Y\\_YXHP",	LTFALSE },	// secretsquirrel	- build guid
-	{ "FWJI@A^H",		LTFALSE },	// gimmegun <gun>	- give specific weapon
-	{ "DUHWNUVL",		LTFALSE },	// gimmemod <mod>	- give specific mod
-	{ "FWJI@WHN",		LTFALSE },	// gimmegear <gear> - give specific gear
-	{ "FWJI@KVUV",		LTFALSE },	// gimmeammo <ammo> - give specific ammo
-    { "NBSQ^O",			LTFALSE },  // obtuse			- enables the console in release builds (not supported currently)
-    { "RIVJIf",			LTFALSE },  // skillz			- give skill points
-    { "DNCCLWN",		LTFALSE },  // endgame			- unlock the chapter list as if you had completed the game
-    { "COCBLNHWT",		LTFALSE },  // baddaboom		- bodies fly far with explosion damage
-    { "CSCKKUJNVVP",	LTFALSE },  // budonkadonk		- toggle chase view
-
-#else  // Development cheat names (what we're used to)...
-
+	// The words of the retail program (CSHELL 0x10224368). Every one begins with mp.
     { "LPDKA",				LTFALSE },	// mpgod
     { "LPNIHI",				LTFALSE },	// mpammo
     { "LPNPHI]",			LTFALSE },	// mparmor
@@ -96,10 +73,11 @@ CCheatMgr::CheatInfo CCheatMgr::s_CheatInfo[] = {
     { "LPBLAAJUL",			LTFALSE },  // mpendgame		- unlock the chapter list as if you had completed the game
     { "LPAMA@JLVUR",		LTFALSE },  // mpbaddaboom		- bodies fly far with explosion damage
     { "LPN_^MJU",			LTFALSE },  // mpasscam			- toggle chase view
+    { "LPBfJ^MQ]WUZT_Pe_d`",	LTFALSE },	// mpexorbitantamounts - large marks of a hit (BigBlood)
+    { "LPDUHWNZ[_R",	LTFALSE },	// mpgimmeprim - <primitive> - give the first weapon of a primitive
 
-#endif // _FINAL
-
-// Development only cheats...
+// Words that the finished game refuses...
+    { "LPBL@^@a",	LTFALSE },	// mpenergy - full energy, a part of mpkfa
     { "LP@JT\\",			LTFALSE },	// mpclip			- spectator mode
     { "LPSAIO[W[\\",		LTFALSE },	// mpteleport		- teleport to level start
     { "LPT^J]",				LTFALSE },  // mpwpos			- toggle position weapon adjustment
@@ -154,11 +132,12 @@ LTBOOL CCheatMgr::Check( const CParsedMsg &cMsg )
 	char buf[100];
 
 	// copy their text
-	strncpy(buf, cMsg.GetArg(0).c_str(), sizeof(buf)-1);
+	LTStrCpy(buf, cMsg.GetArg(0).c_str(), sizeof(buf));
 
 	// convert it to cheat compatible text
     unsigned int i;
-    for ( i = 0; i < strlen(cMsg.GetArg(0).c_str()); i++ )
+    const unsigned int nLen = (unsigned int)strlen(buf);
+    for ( i = 0; i < nLen; i++ )
 		buf[i] = ((buf[i] ^ 38) + i) ^ 7;
 
 	// then compare the converted text
@@ -195,6 +174,10 @@ bool CCheatMgr::Process( CheatCode nCheatCode, const CParsedMsg &cMsg )
 		{
 			case CHEAT_CHASETOGGLE:
 				ChaseToggle();
+			break;
+
+			case CHEAT_BIGBLOOD:
+				BigBlood(!s_CheatInfo[nCheatCode].bActive);
 			break;
 
 			case CHEAT_EXITLEVEL:	// exit the current level
@@ -320,15 +303,23 @@ bool CCheatMgr::Process( CheatCode nCheatCode, const CParsedMsg &cMsg )
 			GimmeAmmo( cMsg );
 		break;
 
+		case CHEAT_GIMMEPRIM:
+			GimmePrim( cMsg );
+		break;
+
+		case CHEAT_BIGBLOOD:
+			BigBlood(!s_CheatInfo[nCheatCode].bActive);
+		break;
+
+		case CHEAT_CHASETOGGLE:	   // toggle 3rd person view
+			ChaseToggle();
+		break;
+
 		case CHEAT_ENDGAME:
 			ToggleEndgameFlag();
 		break;
 
 #ifndef _FINAL
-
-		case CHEAT_CHASETOGGLE:	   // toggle 3rd person view
-			ChaseToggle();
-		break;
 
 		case CHEAT_CLIP:		// toggle clipping mode
 			SetClipMode(!s_CheatInfo[nCheatCode].bActive);
@@ -428,11 +419,11 @@ void CCheatMgr::SetGodMode(LTBOOL bMode)
 
 	if (bMode)
 	{
-		g_pChatMsgs->AddMessage("God Mode: ON",kMsgCheatConfirm);
+			ShowNotice(1600);
 	}
 	else
 	{
- 		g_pChatMsgs->AddMessage("God Mode: OFF",kMsgCheatConfirm);
+ 			ShowNotice(1601);
 	}
 }
 
@@ -471,7 +462,7 @@ void CCheatMgr::SetArmor()
 	// Tell the server
     SendCheatMessage(CHEAT_ARMOR, LTTRUE);
 
-	g_pChatMsgs->AddMessage("We got def star, we got def star!",kMsgCheatConfirm);
+	ShowNotice(1603);
 }
 
 // ----------------------------------------------------------------------- //
@@ -489,7 +480,7 @@ void CCheatMgr::SetHealth(LTBOOL bPlaySound)
 	// Tell the server
     SendCheatMessage(CHEAT_HEALTH, LTTRUE);
 
-	g_pChatMsgs->AddMessage("Doctor Dentz!",kMsgCheatConfirm);
+	ShowNotice(1604);
 
 	if (bPlaySound)
 	{
@@ -606,7 +597,7 @@ void CCheatMgr::SetFullWeapons()
 	// Tell the server
     SendCheatMessage(CHEAT_FULL_WEAPONS, LTTRUE);
 
-    g_pChatMsgs->AddMessage("Lots of guns...",kMsgCheatConfirm);
+	ShowNotice(1609);
 }
 
 
@@ -627,7 +618,11 @@ void CCheatMgr::SetKFA()
 	SetHealth(LTFALSE);
 	SetArmor();
 
-    g_pChatMsgs->AddMessage("Knock em out the box Luke...",kMsgCheatConfirm);
+	// Retail 0x100e8ac0: the energy too.
+	SendCheatMessage(CHEAT_ENERGY, LTTRUE);
+	ShowNotice(2560);
+
+	ShowNotice(1611);
 }
 
 // ----------------------------------------------------------------------- //
@@ -773,11 +768,11 @@ void CCheatMgr::SetPos(LTBOOL bMode)
 
 	if (bMode)
 	{
-        g_pChatMsgs->AddMessage("Show position enabled.",kMsgCheatConfirm);
+		ShowNotice(1615);
 	}
 	else
 	{
-        g_pChatMsgs->AddMessage("Show position disabled.",kMsgCheatConfirm);
+		ShowNotice(1616);
 	}
 }
 
@@ -998,11 +993,12 @@ void CCheatMgr::Tears(LTBOOL bMode)
 	if (bMode)
 	{
         g_bInfiniteAmmo = true;
-        g_pChatMsgs->AddMessage("RAWWR!!!",kMsgCheatConfirm);
+		ShowNotice(1633);
 	}
 	else
 	{
         g_bInfiniteAmmo = false;
+		ShowNotice(1634);
 	}
 }
 
@@ -1406,6 +1402,36 @@ void CCheatMgr::ToggleEndgameFlag()
 //	PURPOSE:	Toggle bodygolfing cheat on/off
 //
 // ----------------------------------------------------------------------- //
+
+void CCheatMgr::BigBlood(LTBOOL bMode)
+{
+	s_CheatInfo[CHEAT_BIGBLOOD].bActive = bMode;
+	WriteConsoleInt("BigBlood", bMode ? 1 : 0);
+	ShowNotice(bMode ? 1639 : 1640);
+}
+
+// Retail: the first weapon of this primitive that needs no subroutine.
+void CCheatMgr::GimmePrim(CParsedMsg const &cMsg)
+{
+	if (!g_pWeaponMgr || cMsg.GetArgCount() < 2)
+		return;
+
+	for (int i = 0; i < g_pWeaponMgr->GetNumWeapons(); i++)
+	{
+		const WEAPON* pWeapon = g_pWeaponMgr->GetWeapon(i);
+		if (!pWeapon || !g_pWeaponMgr->IsPlayerWeapon(pWeapon->nId) || !pWeapon->szPrimitiveType || stricmp(pWeapon->szPrimitiveType, cMsg.GetArg(1).c_str()) != 0)
+			continue;
+		if (pWeapon->szSubroutineNeeded && pWeapon->szSubroutineNeeded[0])
+			continue;
+		const char* aArgs[] = { "", pWeapon->szName };
+		GimmeGun(CParsedMsg(2, aArgs));
+		return;
+	}
+
+	char szMessage[256];
+	LTSNPrintF(szMessage, sizeof(szMessage), "Primitive '%s' does not exist!", cMsg.GetArg(1).c_str());
+	g_pChatMsgs->AddMessage(szMessage, kMsgCheatConfirm);
+}
 
 void CCheatMgr::BodyGolfing(LTBOOL bMode)
 {
