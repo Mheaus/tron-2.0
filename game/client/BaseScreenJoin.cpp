@@ -63,6 +63,8 @@ namespace
 
 	std::string s_sJoinAddress;
 	bool s_bJoinPassword = false;
+	// The typed address of the last join, if the join had no password.
+	std::string s_sTypedAddress;
 
 	void EndGameCallBack(LTBOOL bReturn, void *pData)
 	{
@@ -426,8 +428,26 @@ void CBaseScreenJoin::AskPasswordAndJoin(const std::string& sAddress, bool bPass
 	g_pInterfaceMgr->ShowMessageBox(RetailText(kStrPassword).c_str(), &mb);
 }
 
+void CBaseScreenJoin::JoinTypedAddress(const std::string& sAddress)
+{
+	JoinAddress(sAddress);
+	s_sTypedAddress = sAddress;
+}
+
+bool CBaseScreenJoin::AskForRefusedPassword()
+{
+	CBaseScreenJoin* pScreen = GetCurrentJoinScreen();
+	if (!pScreen || s_sTypedAddress.empty())
+		return false;
+	const std::string sAddress = s_sTypedAddress;
+	s_sTypedAddress.clear();
+	pScreen->AskPasswordAndJoin(sAddress, true);
+	return true;
+}
+
 void CBaseScreenJoin::JoinAddress(const std::string& sAddress, const char* pszPassword)
 {
+	s_sTypedAddress.clear();
 	StopServerQuery();
 	g_pLTClient->CPrint("JoinScreen: join %s.", sAddress.c_str());
 	bool bOk = g_pClientMultiplayerMgr->SetupClient(sAddress.c_str(), "", pszPassword);

@@ -61,6 +61,9 @@ bool g_bLAN = false;
 
 #include "../SubroutineMgr.h"
 #include "../RetailStrings.h"
+#ifndef __EMSCRIPTEN__
+#include "../BaseScreenJoin.h"
+#endif
 
 static MovieOrderEnum gMovieOrder[] =
 {
@@ -1246,6 +1249,10 @@ void CInterfaceMgr::UpdateLoadingLevelState()
 		if( m_nLoadFailedMsgId == ( uint32 )-1 )
 			m_nLoadFailedMsgId = IDS_LOADGAMEFAILED;
 
+#ifndef __EMSCRIPTEN__
+		if( m_nLoadFailedMsgId == IDS_NETERR_WRONGPASS && CBaseScreenJoin::AskForRefusedPassword( ))
+			return;
+#endif
         ShowMessageBox( m_nLoadFailedMsgId, &mb );
 	}
 	else if (!m_LoadingScreen.IsActive() && m_LoadingScreen.IsVisible())

@@ -419,7 +419,7 @@ void CScreenJoinServerList::OnEditAddress(const char* sAddress)
 		snprintf(szPort, sizeof(szPort), ":%u", s_nScanPort);
 		sJoin += szPort;
 	}
-	JoinAddress(sJoin);
+	JoinTypedAddress(sJoin);
 }
 
 void CScreenJoinServerList::OnEditPort(const char* sPort)

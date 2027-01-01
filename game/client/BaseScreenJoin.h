@@ -57,6 +57,10 @@ public:
 	// The message box callbacks call these.
 	// Asks for the password if the server has one, then joins.
 	void	AskPasswordAndJoin(const std::string& sAddress, bool bPassword);
+	// An address that the player types does not tell if the server wants a password.
+	void	JoinTypedAddress(const std::string& sAddress);
+	// The server of a typed address refused the join without a password: asks for it. Returns false for any other join.
+	static bool	AskForRefusedPassword();
 	void	JoinAddress(const std::string& sAddress, const char* pszPassword = "");
 
 	// Multiplayer menu: Join Internet game or Join LAN game.
