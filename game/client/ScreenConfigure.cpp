@@ -9,6 +9,7 @@
 // ----------------------------------------------------------------------- //
 
 #include "Stdafx.h"
+#include "TronPlayerMgr.h"
 #include "ScreenConfigure.h"
 #include "ScreenMgr.h"
 #include "ScreenCommands.h"
@@ -104,7 +105,7 @@ void CScreenConfigure::Escape()
 
 	if (m_bControlChanged)
 	{
-        g_pLTClient->WriteConfigFile("autoexec.cfg");
+        g_pTronPlayerMgr->GetConsoleVarRamps().WriteConfigFile();
 	}
 
     m_bControlChanged = LTFALSE;

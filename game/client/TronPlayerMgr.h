@@ -84,6 +84,9 @@ private:
 
 	CConsoleVarRampMgr	m_ConsoleVarRamps;
 	bool				m_bCamFX;
+
+public:
+	CConsoleVarRampMgr&	GetConsoleVarRamps() { return m_ConsoleVarRamps; }
 };
 
 #endif

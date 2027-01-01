@@ -72,6 +72,7 @@ void CTronPlayerMgr::Term()
 {
 	StopEnergyTransfer();
 	StopPatchSound();
+	m_ConsoleVarRamps.GiveBackPlayerValues();
 	g_pTronPlayerMgr = NULL;
 
 	CPlayerMgr::Term();
