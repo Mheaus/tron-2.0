@@ -62,7 +62,8 @@ namespace
 
 	float Now() { return g_pLTServer->GetTime(); }
 
-	float RandomUnit() { return (float)rand() * (1.0f / 32768.0f); }
+	// 0 to less than 1. The largest value of rand() is 32767 on Windows only.
+	float RandomUnit() { return (float)((double)rand() / ((double)RAND_MAX + 1.0)); }
 }
 
 CDiscArenaRules::CDiscArenaRules()
