@@ -176,7 +176,17 @@ class CLightCycleClientMgr
 			HOBJECT				hModel;
 			CLIENTFX_LINK		RiderFX;
 			HLTSOUND			hCruiseSound;
+			// The sparks between the cycle and a near wall: an object without a picture carries the FX.
+			bool				bSparks;
+			LTVector			vSparks;
+			HOBJECT				hSparks;
+			CLIENTFX_LINK		SparksFX;
 		};
+
+		void		UpdateSparks(Cyclist& cyclist);
+		void		StopSparks(Cyclist& cyclist);
+		void		SetLocalSparks();
+		void		HandleWallSparks(ILTMessage_Read* pMsg);
 
 		Cyclist*	FindCyclist(HOBJECT hObj);
 		Cyclist*	FindCyclistById(uint16 nId);
@@ -328,6 +338,7 @@ class CLightCycleClientMgr
 		bool					m_bDebug;
 		bool					m_bCamLog;	// LT_DEBUG_LIGHTCYCLE=cam: one camera line per frame
 		CLightCycleAutopilot	m_Autopilot;
+		LTVector				m_vLocalToWall;	// the direction to the wall of m_nLocalWallGap
 };
 
 #endif // __LIGHT_CYCLE_CLIENT_MGR_H__

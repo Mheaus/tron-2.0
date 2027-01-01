@@ -37,6 +37,8 @@
 #define LCI_REZ_IN					30	// S->C cyclist id: the clients play the IntroFX of the cycle colour on the cycle
 #define LCI_REZ_IN_DONE				31	// C->S cyclist id: the IntroFX of the cycle ended on this client (retail object message 1000, sub id 15)
 #define LCI_RIDER_COLOR				33	// C->S string: the cycle colour of the profile, for a multiplayer race (retail object message 1000, sub id 6)
+#define LCI_WALL_SPARKS				34	// C->S and S->C (cyclist id first): bool on, int8 x, int8 z: the sparks of a cycle near a wall, from the cycle (retail CSHELL 0x10014e60)
+#define LCI_WALL_SPARKS_MAX_GAP		19	// The largest gap with sparks (retail CSHELL 0x1001503a)
 #define LCI_AI_VOLUMES				32	// S->C count, then x0 z0 x1 z1 enabled for each AI volume (test bot only, not in retail)
 
 enum ELightCycleGrab

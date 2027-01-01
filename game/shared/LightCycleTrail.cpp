@@ -303,7 +303,7 @@ bool CLightCycleTrail::SeverAt(const LTVector& vPoint, std::vector<LTVector>& rC
 	return true;
 }
 
-int CLightCycleTrail::SideGap(const LTVector& vFrom, const LTVector& vTo, int nHalfWidth, bool bOwnTrail, int nBest) const
+int CLightCycleTrail::SideGap(const LTVector& vFrom, const LTVector& vTo, int nHalfWidth, bool bOwnTrail, int nBest, LTVector* pToWall) const
 {
 	uint32 nSegments = GetNumSegments();
 	if (bOwnTrail)
@@ -340,6 +340,8 @@ int CLightCycleTrail::SideGap(const LTVector& vFrom, const LTVector& vTo, int nH
 		if (nGap >= nBest) continue;
 		if (nMoveMin >= nSegMax || nMoveMax <= nSegMin) continue;
 		nBest = nGap;
+		const float fSide = nLine > nAt ? 1.0f : -1.0f;
+		if (pToWall) *pToWall = bSegmentAlongZ ? LTVector(fSide, 0.0f, 0.0f) : LTVector(0.0f, 0.0f, fSide);
 	}
 	return nBest;
 }

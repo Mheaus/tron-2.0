@@ -1012,6 +1012,22 @@ void CLightCycleMgr::HandleClientMessage(HCLIENT hSender, ILTMessage_Read* pMsg)
 		}
 		break;
 
+		case LCI_WALL_SPARKS:
+		{
+			const bool bOn = pMsg->Readbool();
+			const int nX = pMsg->Readint8(), nZ = pMsg->Readint8();
+			if (!pCyclist->bSent || abs(nX) > LCI_WALL_SPARKS_MAX_GAP || abs(nZ) > LCI_WALL_SPARKS_MAX_GAP) break;
+			CAutoMessage cMsg;
+			cMsg.Writeuint8(MID_LIGHT_CYCLE_INFO);
+			cMsg.Writeuint8(LCI_WALL_SPARKS);
+			cMsg.Writeuint16(pCyclist->nId);
+			cMsg.Writebool(bOn);
+			cMsg.Writeint8((int8)nX);
+			cMsg.Writeint8((int8)nZ);
+			g_pLTServer->SendToClient(cMsg.Read(), LTNULL, MESSAGE_GUARANTEED);
+		}
+		break;
+
 		case LCI_RACE_REPLY:
 			if (pCyclist->pRider && !bRemote)
 			{

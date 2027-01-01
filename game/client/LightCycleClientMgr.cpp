@@ -291,6 +291,7 @@ void CLightCycleClientMgr::RemoveCyclist(uint16 nId)
 			StopDriveSound(m_Cyclists[i]->hCruiseSound);
 			if (m_Cyclists[i]->bLocal) StopLocalDriveSounds();
 			RemoveRemoteModel(*m_Cyclists[i]);
+			StopSparks(*m_Cyclists[i]);
 			debug_delete(m_Cyclists[i]);
 			m_Cyclists.erase(m_Cyclists.begin() + i);
 			return;
@@ -310,6 +311,7 @@ void CLightCycleClientMgr::ClearCyclists()
 		StopIntroFX(*m_Cyclists[i]);
 		StopDriveSound(m_Cyclists[i]->hCruiseSound);
 		RemoveRemoteModel(*m_Cyclists[i]);
+		StopSparks(*m_Cyclists[i]);
 		debug_delete(m_Cyclists[i]);
 	}
 	StopLocalDriveSounds();
@@ -429,6 +431,7 @@ void CLightCycleClientMgr::OnMessage(ILTMessage_Read* pMsg)
 		case LCI_CYCLE_POWERUP:		HandleCyclePowerup(pMsg);	break;
 		case LCI_SHIELD_OFF:		HandleShieldOff(pMsg);	break;
 		case LCI_REZ_IN:			HandleRezIn(pMsg);	break;
+		case LCI_WALL_SPARKS:		HandleWallSparks(pMsg);	break;
 
 		case LCI_AI_VOLUMES:
 		{
@@ -561,6 +564,9 @@ void CLightCycleClientMgr::HandleAdd(ILTMessage_Read* pMsg)
 		pCyclist->nTrailPiece = 0;
 		pCyclist->hModel = LTNULL;
 		pCyclist->hCruiseSound = LTNULL;
+		pCyclist->bSparks = false;
+		pCyclist->vSparks.Init();
+		pCyclist->hSparks = LTNULL;
 		m_Cyclists.push_back(pCyclist);
 	}
 	RemoveRemoteModel(*pCyclist);
@@ -1111,9 +1117,9 @@ bool CLightCycleClientMgr::OnLocalMove(const LTVector& vFrom, const LTVector& vT
 	for (uint32 i = 0; i < m_Cyclists.size(); i++)
 	{
 		const Cyclist* pOther = m_Cyclists[i];
-		if (!pOther->Trail.IsDerezzing()) nGap = pOther->Trail.SideGap(vFloorFrom, vFloorTo, (int)LIGHTCYCLE_PLAYER_SIZE, pOther->bLocal, nGap);
+		if (!pOther->Trail.IsDerezzing()) nGap = pOther->Trail.SideGap(vFloorFrom, vFloorTo, (int)LIGHTCYCLE_PLAYER_SIZE, pOther->bLocal, nGap, &m_vLocalToWall);
 	}
-	nGap = m_LooseWalls.SideGap(vFloorFrom, vFloorTo, (int)LIGHTCYCLE_PLAYER_SIZE, nGap);
+	nGap = m_LooseWalls.SideGap(vFloorFrom, vFloorTo, (int)LIGHTCYCLE_PLAYER_SIZE, nGap, &m_vLocalToWall);
 	m_nLocalWallGap = (nGap == INT_MAX) ? -1 : nGap;
 
 	LTVector vLooseHit;
@@ -1571,6 +1577,9 @@ void CLightCycleClientMgr::Update()
 
 	for (Cyclist* pCyclist : m_Cyclists)
 		UpdateRemoteModel(*pCyclist);
+	SetLocalSparks();
+	for (Cyclist* pCyclist : m_Cyclists)
+		UpdateSparks(*pCyclist);
 
 	m_LooseWalls.Update(fNow, g_pGameClientShell->GetFrameTime());
 
@@ -2274,6 +2283,73 @@ void CLightCycleClientMgr::HandleCyclePowerup(ILTMessage_Read* pMsg)
 	CLIENTFX_CREATESTRUCT fxInit(szFX, nType == kLCPowerup_Shield ? FXFLAG_LOOP : 0, pCyclist->hObject);
 	g_pClientFXMgr->CreateClientFX(&pCyclist->ActiveFX, fxInit, LTTRUE);
 	if (m_bDebug) g_pLTClient->CPrint("LTCYCLE client: rider %d uses %s, FX %s", (int)nId, g_aszLCPowerupNames[nType], szFX);
+}
+
+void CLightCycleClientMgr::HandleWallSparks(ILTMessage_Read* pMsg)
+{
+	Cyclist* pCyclist = FindCyclistById(pMsg->Readuint16());
+	const bool bOn = pMsg->Readbool();
+	const float fX = (float)pMsg->Readint8(), fZ = (float)pMsg->Readint8();
+	if (!pCyclist || pCyclist->bLocal) return;
+	pCyclist->bSparks = bOn;
+	pCyclist->vSparks.Init(fX, 0.0f, fZ);
+}
+
+// Retail CSHELL 0x10015010: the sparks show while a wall gives speed and its gap is 1 to 19 units.
+void CLightCycleClientMgr::SetLocalSparks()
+{
+	Cyclist* pCyclist = FindCyclist(g_pLTClient->GetClientObject());
+	if (!pCyclist || !pCyclist->bLocal) return;
+	const bool bOn = m_bLocalOn && m_bLocalTrailStarted && !m_bLocalCrashed && !IsLocalHeld() && m_bLocalNearTrail
+		&& m_nLocalWallGap >= 1 && m_nLocalWallGap <= LCI_WALL_SPARKS_MAX_GAP;
+	const LTVector vSparks = bOn ? m_vLocalToWall * (float)(m_nLocalWallGap - 1) : LTVector(0.0f, 0.0f, 0.0f);
+	if (bOn == pCyclist->bSparks && vSparks == pCyclist->vSparks) return;
+	pCyclist->bSparks = bOn;
+	pCyclist->vSparks = vSparks;
+	if (m_bDebug) g_pLTClient->CPrint("LTCYCLE local sparks %s at (%.0f %.0f)", bOn ? "on" : "off", vSparks.x, vSparks.z);
+
+	if (!IsMultiplayerGame()) return;
+	CAutoMessage cMsg;
+	cMsg.Writeuint8(MID_LIGHT_CYCLE_INFO);
+	cMsg.Writeuint8(LCI_WALL_SPARKS);
+	cMsg.Writebool(bOn);
+	cMsg.Writeint8((int8)vSparks.x);
+	cMsg.Writeint8((int8)vSparks.z);
+	g_pLTClient->SendToServer(cMsg.Read(), MESSAGE_GUARANTEED);
+}
+
+void CLightCycleClientMgr::StopSparks(Cyclist& cyclist)
+{
+	if (cyclist.SparksFX.IsValid()) g_pClientFXMgr->ShutdownClientFX(&cyclist.SparksFX);
+	if (cyclist.hSparks) g_pLTClient->RemoveObject(cyclist.hSparks);
+	cyclist.hSparks = LTNULL;
+}
+
+void CLightCycleClientMgr::UpdateSparks(Cyclist& cyclist)
+{
+	HOBJECT hModel = cyclist.bLocal ? m_hLocalModel : cyclist.hModel ? cyclist.hModel : cyclist.hObject;
+	if (!cyclist.bSparks || cyclist.bCrashed || !hModel)
+	{
+		StopSparks(cyclist);
+		return;
+	}
+	LTVector vPos;
+	g_pLTClient->GetObjectPos(hModel, &vPos);
+	vPos += cyclist.vSparks;
+	if (cyclist.hSparks)
+	{
+		g_pLTClient->SetObjectPos(cyclist.hSparks, &vPos);
+		return;
+	}
+	ObjectCreateStruct createStruct;
+	INIT_OBJECTCREATESTRUCT(createStruct);
+	createStruct.m_ObjectType = OT_NORMAL;
+	createStruct.m_Pos = vPos;
+	cyclist.hSparks = g_pLTClient->CreateObject(&createStruct);
+	if (!cyclist.hSparks) return;
+	CLIENTFX_CREATESTRUCT fxInit("LC_sparks", FXFLAG_LOOP, cyclist.hSparks);
+	g_pClientFXMgr->CreateClientFX(&cyclist.SparksFX, fxInit, LTTRUE);
+	if (m_bDebug) g_pLTClient->CPrint("LTCYCLE sparks of cyclist %d: FX %s", (int)cyclist.nId, cyclist.SparksFX.IsValid() ? "plays" : "MISSING");
 }
 
 void CLightCycleClientMgr::HandleShieldOff(ILTMessage_Read* pMsg)
