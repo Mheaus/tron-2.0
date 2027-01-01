@@ -37,6 +37,7 @@ run testRegMgr "$build/OUT/testRegMgr"
 run testDynRes dynres
 run testServerQuery "$build/OUT/testServerQuery"
 run testClientMsgRules "$build/OUT/testClientMsgRules"
+run testLightCycleTrail "$build/OUT/testLightCycleTrail"
 
 if [ "$failed" -gt 0 ]; then
   echo "run-tests: $failed test(s) failed"
