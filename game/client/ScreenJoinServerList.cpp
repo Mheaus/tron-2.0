@@ -290,6 +290,7 @@ void CScreenJoinServerList::FindServers()
 	g_pLTClient->ClearInput();
 	g_pLTClient->CPrint("JoinServerList: %d LAN server(s) on port %u.", (int)s_Servers.size(), s_nScanPort);
 	StartServerScan(s_nScanPort);
+	LockRefresh();
 	OnServersChanged();
 }
 

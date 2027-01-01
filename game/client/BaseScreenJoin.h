@@ -72,6 +72,8 @@ protected:
 	void	UseRetailHelp(uint32 nHelpId);
 	CLTGUIButton*	CreateRefreshButton(uint32 nCommand, uint32 nHelpId, LTIntPt pos);
 	void	UpdateJoinButton();
+	// Each refresh locks the button for some seconds. Then a sound plays, and the button works again.
+	void	LockRefresh();
 
 	// Fills s_Servers with the LAN servers that answer on nPort. Returns false if the query fails.
 	static bool	QueryLANServers(uint16 nPort);
@@ -101,6 +103,8 @@ private:
 	CLTGUIFrame*	m_pTabFrame;
 	CLTGUIFrame*	m_pBodyFrame;
 	CLTGUIButton*	m_pJoin;
+	CLTGUIButton*	m_pRefresh = LTNULL;
+	float			m_fRefreshEnd = -1.0f;
 	std::vector<uint32>	m_RetailHelp;
 };
 
