@@ -76,17 +76,29 @@ void DeathmatchPowerup::ReadProps()
 		m_fRespawnTime = gp.m_Float;
 	if (g_pLTServer->GetPropGeneric("AllowInCustom", &gp) == LT_OK)
 		m_bAllowInCustom = !!gp.m_Bool;
-
-	LTVector vDims(16.0f, 16.0f, 16.0f);
-	if (g_pLTServer->GetPropGeneric("Dims", &gp) == LT_OK)
-		vDims = gp.m_Vec;
-	g_pPhysicsLT->SetObjectDims(m_hObject, &vDims, 0);
 }
 
 void DeathmatchPowerup::InitialUpdate()
 {
 	if (m_nType < 0)
 		g_pLTServer->CPrint("DeathmatchPowerup %s: unknown Type \"%s\". The power-up has no effect on the player.", GetObjectName(m_hObject), m_sType.c_str());
+
+	// Retail 0x10019538 to 0x10019677: one size for all, whatever "Dims" says, and the power-up lies on what is below it.
+	LTVector vDims(54.0f, 16.0f, 54.0f);
+	g_pPhysicsLT->SetObjectDims(m_hObject, &vDims, 0);
+	LTVector vPos;
+	g_pLTServer->GetObjectPos(m_hObject, &vPos);
+	IntersectQuery query;
+	IntersectInfo info;
+	query.m_From = vPos;
+	query.m_To = vPos + LTVector(0.0f, -10000.0f, 0.0f);
+	query.m_Flags = IGNORE_NONSOLID | INTERSECT_OBJECTS | INTERSECT_HPOLY;
+	if (g_pLTServer->IntersectSegment(&query, &info))
+	{
+		vPos.y = info.m_Point.y + vDims.y + 0.1f;
+		g_pLTServer->SetObjectPos(m_hObject, &vPos);
+	}
+
 	SetNextUpdate(UPDATE_NEVER);
 	SetAvailable(true);
 }
