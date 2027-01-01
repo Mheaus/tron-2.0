@@ -2031,7 +2031,10 @@ void CMoveMgr::MoveLocalSolidObject()
 	info.m_dt = g_pGameClientShell->GetFrameTime();
 	pPhysics->UpdateMovement(&info);
 
-	if (info.m_Offset.MagSqr() > 0.01f)
+	// The smallest move is 0.1 units at 60 steps a second and less. With shorter steps the limit is smaller, or a slow
+	// player does not move.
+	const float fMinMove = LTMIN(0.1f, 6.0f * info.m_dt);
+	if (info.m_Offset.MagSqr() > fMinMove * fMinMove)
 	{
 		g_pLTClient->GetObjectPos(m_hObject, &curPos);
 		newPos = curPos + info.m_Offset;
