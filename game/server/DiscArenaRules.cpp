@@ -948,6 +948,11 @@ void CDiscArenaRules::OnPlayerAdded(CPlayerObj* pPlayer)
 	}
 	g_pLTServer->CPrint("DiscArena: %s (client %d) joins as a spectator.", pPlayer->GetNetUniqueName(), (int)nClientId);
 
+	// Retail 0x10068260: no loadout at a spectator point, if the option is off. The engine spawned the player before the rules.
+	CTronPlayerObj* pTronPlayer = dynamic_cast<CTronPlayerObj*>(pPlayer);
+	if (pTronPlayer && !m_Options.bDiscsInSpectator)
+		pTronPlayer->RemoveArenaWeapons();
+
 	HCLIENT hClient = pPlayer->GetClient();
 	SendSettings(hClient);
 	SendTeamTable(hClient);
