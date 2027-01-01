@@ -1401,7 +1401,14 @@ void CDiscArenaRules::UpdateTournament()
 		const bool bEmptyB = nTeamB < 0 || m_aTeams[nTeamB].lstClients.empty();
 		if (bEmptyA && bEmptyB)
 		{
-			g_pLTServer->CPrint("DiscArena: bracket pair %d has no players on either side. Retail drops it; the game can then end only with a map change.", pair.nIndex);
+			g_pLTServer->CPrint("DiscArena: bracket pair %d has no players on either side. Nobody goes to the next round.", pair.nIndex);
+			// Retail drops the pair (0x10048bd1), and the tournament never ends.
+			BracketReport(pair, -1, true);
+			if (m_bBracketFinished)
+			{
+				EndGame();
+				return;
+			}
 			continue;
 		}
 		if (bEmptyA || bEmptyB)
