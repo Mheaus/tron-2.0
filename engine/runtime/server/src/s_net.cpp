@@ -415,6 +415,10 @@ void sm_WriteChangedModelFiles(LTObject *pObj, CPacket_Write &cPacket, ObjectCre
 // ----------------------------------------------------------------------- //
 void WriteAnimInfo(ModelInstance *pInst, CPacket_Write &cPacket)
 {
+	// The tracker has one dirty flag, and the first client that gets the change clears it. With more clients, each one
+	// gets the full state. If not, the others see the old animation.
+	const bool bOnlyDirty = g_CV_ModelOnlyUpdateDirtyTrackers && g_pServerMgr->m_Clients.m_nElements <= 1;
+
 	for (LTAnimTracker *pTracker = pInst->m_AnimTrackers; pTracker; pTracker=pTracker->GetNext())
     {
 		if (!pTracker->IsValid())
@@ -430,7 +434,7 @@ void WriteAnimInfo(ModelInstance *pInst, CPacket_Write &cPacket)
 		// set this true for the first tracker
 		cPacket.Writebool(true);
 
-		if(g_CV_ModelOnlyUpdateDirtyTrackers)
+		if(bOnlyDirty)
 		{
 			//If this is the main tracker, then send the info
 			if(pTracker == pInst->m_AnimTrackers)
