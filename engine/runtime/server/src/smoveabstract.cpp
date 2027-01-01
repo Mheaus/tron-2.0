@@ -2,6 +2,7 @@
 
 #include "smoveabstract.h"
 #include "s_object.h"
+#include "packetdefs.h"
 #include "servermgr.h"
 #include "interlink.h"
 
@@ -110,7 +111,11 @@ void SMoveAbstract::MoveAttachments(MoveState *pState)
 			MoveObject(&moveState, attachPos, dwFlags);
 
             // Update its rotation..
-            pAttachedObj->m_Rotation = pState->m_pObj->m_Rotation * pAttachment->m_Offset.m_Rot;
+            const LTRotation rNewRot = pState->m_pObj->m_Rotation * pAttachment->m_Offset.m_Rot;
+            // The client does not always know the attachment. Without this flag it then keeps the old rotation (m10-01).
+            if ((dwFlags & MO_SETCHANGEFLAG) && pAttachedObj->m_Rotation != rNewRot)
+                SetObjectChangeFlags(pAttachedObj, CF_ROTATION);
+            pAttachedObj->m_Rotation = rNewRot;
         }
 
         pAttachment = pAttachment->m_pNext;
