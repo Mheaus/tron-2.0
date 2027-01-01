@@ -38,13 +38,16 @@ inline void ts_InitFromEnvironment()
 
 // Number of simulation steps for one frame of fRealFrameTime seconds.
 // Each step is at most as long as a step at scale 1 with the same frame
-// rate (or 60 Hz, if the frame is shorter).
+// rate (or 60 Hz, if the frame is shorter), and at most 0.1 s: after a longer frame, a fast lift would move further
+// in one step than its rider is high. The collision refuses that, and the lift stays too low (m05-02).
 inline unsigned ts_GetStepCount(float fRealFrameTime)
 {
     float fScale = ts_GetTimeScale();
-    if (fScale <= 1.0f || fRealFrameTime <= 0.0f)
+    const float fLongestStep = 0.1f;
+    if (fRealFrameTime <= 0.0f || (fScale <= 1.0f && fRealFrameTime <= fLongestStep))
         return 1;
     float fMaxStep = fRealFrameTime > (1.0f / 60.0f) ? fRealFrameTime : (1.0f / 60.0f);
+    if (fMaxStep > fLongestStep) fMaxStep = fLongestStep;
     float fSteps = std::ceil(fRealFrameTime * fScale / fMaxStep - 0.001f);
     return fSteps < 1.0f ? 1 : (unsigned)fSteps;
 }
