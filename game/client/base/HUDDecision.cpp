@@ -228,7 +228,7 @@ void CHUDDecision::Show(ILTMessage_Read *pMsg)
 					m_pText[i]->Show(LTTRUE);
 					m_pText[i]->GetColumn(1)->SetString(szStr);
 					m_Dlg.SetControlOffset(m_pText[i],offset);
-					offset.y += m_pText[i]->GetHeight() + 4;
+					offset.y += m_pText[i]->GetBaseHeight() + 4;
 				}
 			}
 			else if (m_pText[i])

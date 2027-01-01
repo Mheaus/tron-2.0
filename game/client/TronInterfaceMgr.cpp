@@ -13,6 +13,7 @@
 #include "Stdafx.h"
 #include "MsgIDs.h"
 #include "TronInterfaceMgr.h"
+#include "LightCycleClientMgr.h"
 #include "TronPlayerMgr.h"
 #include "ClientWeaponMgr.h"
 #include "TronTargetMgr.h"
@@ -454,6 +455,10 @@ void CTronInterfaceMgr::OnEnterWorld(LTBOOL bRestoringGame)
 {
 	// Call down to the base class first
 	CInterfaceMgr::OnEnterWorld(bRestoringGame);
+
+	// The kind of game can change after the start of the program (retail 0x10153940).
+	if (g_pChatMsgs)
+		g_pChatMsgs->SetMultiLayout(IsMultiplayerGame() || CLightCycleClientMgr::Instance().IsLocalRiding());
 
 	m_HUD.QueueUpdate(kHUDBuildNoteCount);
 

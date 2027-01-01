@@ -365,6 +365,32 @@ void CHUDChatMsgQueue::UpdateLayout()
 void CHUDChatMsgQueue::SetMultiLayout(bool bMulti)
 {
 	LoadLayout(bMulti ? "MultiChatMessageQueue" : "ChatMessageQueue");
+
+	// The two records have different numbers of old lines. Before Init, the list is empty.
+	if (m_HistoryMsgs.empty()) return;
+	MsgCreate fmt = m_MsgFormat;
+	fmt.sString = "";
+	fmt.fDuration = 0.0f;
+	while (m_HistoryMsgs.size() < m_nMaxHistoryMsgs)
+	{
+		CHUDMessage* pMsg = debug_new(CHUDMessage);
+		if (!pMsg->Create(fmt))
+		{
+			debug_delete(pMsg);
+			break;
+		}
+		pMsg->Show(LTFALSE);
+		m_HistoryMsgs.push_back(pMsg);
+	}
+	while (m_HistoryMsgs.size() > m_nMaxHistoryMsgs && m_HistoryMsgs.size() > 1)
+	{
+		CHUDMessage* pMsg = m_HistoryMsgs.back();
+		m_HistoryMsgs.pop_back();
+		pMsg->Destroy();
+		debug_delete(pMsg);
+	}
+	if (m_bShowHistory)
+		SetHistoryOffset(m_nHistoryOffset);
 }
 
 void CHUDChatMsgQueue::LoadLayout(const char* pTag)
@@ -417,7 +443,7 @@ void CHUDChatMsgQueue::LoadLayout(const char* pTag)
 	nB = (uint8)vCol.z;
 	m_nMsgColors[kMsgScmd] = SET_ARGB(0xFF,nR,nG,nB);
 
-	vCol = g_pLayoutMgr->GetVector(pTag,"TeamColor");
+	vCol = g_pLayoutMgr->GetVector(pTag,"TeamChatColor");
 	nR = (uint8)vCol.x;
 	nG = (uint8)vCol.y;
 	nB = (uint8)vCol.z;
