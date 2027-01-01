@@ -102,6 +102,10 @@ void pd_OnObjectMove(CClientShell *pShell, LTObject *pObject, LTVector *pNewPos,
 
 	pData = &pObject->cd;
 
+	// A short step is a real move: with many updates a second, a lift that starts slowly only makes short steps, and it
+	// must carry the player.
+	const bool bRealTeleport = bNew || bTeleport;
+
 	// Teleport the object if the new update is the same as the previous update
 	// and it's not moving
 	if (pNewPos->NearlyEquals(pData->m_LastUpdatePosServer, 0.1f) && (pNewVel->Mag() < 0.01f))
@@ -124,7 +128,7 @@ void pd_OnObjectMove(CClientShell *pShell, LTObject *pObject, LTVector *pNewPos,
 			dl_TieOff(&pData->m_MovingLink);
 
 			// Just move it since we won't be interpolating its position.
-			i_client_shell->OnObjectMove((HOBJECT)pObject, bNew||bTeleport, pNewPos);
+			i_client_shell->OnObjectMove((HOBJECT)pObject, bRealTeleport, pNewPos);
 			g_pClientMgr->MoveObject(pObject, pNewPos, LTTRUE);
 		}
 		else
@@ -154,7 +158,7 @@ void pd_OnObjectMove(CClientShell *pShell, LTObject *pObject, LTVector *pNewPos,
 	else
 	{
 		// Just move the object like normal.
-		i_client_shell->OnObjectMove((HOBJECT)pObject, bNew||bTeleport, pNewPos);
+		i_client_shell->OnObjectMove((HOBJECT)pObject, bRealTeleport, pNewPos);
 		g_pClientMgr->MoveObject(pObject, pNewPos, LTTRUE);
 	}
 }
