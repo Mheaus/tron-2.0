@@ -119,9 +119,15 @@ LTBOOL CTronPlayerMgr::OnCommandOff(int command)
 				return LTTRUE;
 			}
 
-			// A patch downloads while F is held.
-			HOBJECT hPatch = GetTronTargetMgr()->GetDownloadTarget();
-			if (hPatch && hPatch == m_pTargetMgr->GetTargetObject())
+			// A patch downloads while F is held, wherever the player looks (retail CSHELL 0x100ad7d0).
+			// The second way is for a tap of F: the start message can still be on its way.
+			HOBJECT hPatch = m_hFlowingPatch;
+			if (!hPatch)
+			{
+				hPatch = GetTronTargetMgr()->GetDownloadTarget();
+				if (hPatch != m_pTargetMgr->GetTargetObject()) hPatch = LTNULL;
+			}
+			if (hPatch)
 			{
 				CAutoMessage cMsg;
 				cMsg.Writeuint8(MID_OBJECT_MESSAGE);
@@ -306,12 +312,14 @@ void CTronPlayerMgr::HandleMsgStartEnergyTransfer(ILTMessage_Read * pMsg)
 	if (nType == kEnergyTransfer_PatchEnergy || nType == kEnergyTransfer_PatchHealth)
 	{
 		StopPatchSound();
+		m_hFlowingPatch = pMsg->ReadObject();
 		m_hPatchSound = g_pClientSoundMgr->PlaySoundLocal(nType == kEnergyTransfer_PatchHealth ? "get_health" : "get_energy", SOUNDPRIORITY_MISC_MEDIUM, PLAYSOUND_GETHANDLE | PLAYSOUND_LOOP);
 		return;
 	}
 	if (nType == kEnergyTransfer_PatchEnd)
 	{
 		StopPatchSound();
+		m_hFlowingPatch = LTNULL;
 		g_pClientSoundMgr->PlaySoundLocal("get_done", SOUNDPRIORITY_MISC_MEDIUM);
 		return;
 	}

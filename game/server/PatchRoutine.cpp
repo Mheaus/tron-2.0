@@ -468,6 +468,7 @@ void PatchRoutine::SendSound(uint8 nSound)
 	CAutoMessage cMsg;
 	cMsg.Writeuint8(MID_START_ENERGY_TRANSFER);
 	cMsg.Writeuint8(nSound);
+	cMsg.WriteObject(m_hObject);
 	g_pLTServer->SendToClient(cMsg.Read(), pPlayer->GetClient(), MESSAGE_GUARANTEED);
 }
 
