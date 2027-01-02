@@ -33,7 +33,23 @@ class CLightCycleTrail
 
 		// 1 for a full wall, 0 for a wall that is gone.
 		float	GetHeightScale(float fNow) const;
+		// 0 when the derez starts, 1 two seconds later. The wall goes to a dark grey.
+		float	GetFade(float fNow) const;
 		bool	IsGone(float fNow) const { return IsDerezzing() && GetHeightScale(fNow) <= 0.0f; }
+
+		// The form of the wall, as retail CSHELL 0x100144a0: even pieces with a light line of LIGHTCYCLE_LINE_WIDTH units
+		// after each LIGHTCYCLE_LINE_DIST units, and a front piece behind the cycle if bFront is set.
+		enum EPiece { ePieceWall, ePieceLine, ePieceFront };
+		struct Piece
+		{
+			EPiece		eType;
+			LTVector	vFrom, vTo;
+		};
+		void	GetPieces(bool bFront, std::vector<Piece>& rPieces) const;
+
+		// The distance from the tail to the first line. The lines stay at their places when the tail moves.
+		float	GetLineStart() const { return m_fLineStart; }
+		void	SetLineStart(float fDist) { m_fLineStart = fDist; }
 
 		// Tests the move of a cycle from vFrom to vTo against the wall, on the XZ plane.
 		// For the trail of the moving cycle, set bOwnTrail: the test skips the two segments at the head.
@@ -59,6 +75,7 @@ class CLightCycleTrail
 	private :
 
 		void	Trim();
+		void	MoveLines(float fTailMove);
 		uint32	GetNumSegments() const;
 		void	GetSegment(uint32 i, LTVector& vA, LTVector& vB) const;
 
@@ -66,6 +83,8 @@ class CLightCycleTrail
 		LTVector				m_vHead;
 		bool					m_bHasHead;
 		float					m_fMaxLength;
+		float					m_fLineStart;
+		float					m_fDerezCall;
 		float					m_fDerezStart;
 		float					m_fDerezDuration;
 };

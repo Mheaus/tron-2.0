@@ -69,6 +69,8 @@ void CLightCycleTrail::Reset()
 	m_Points.clear();
 	m_vHead.Init();
 	m_bHasHead = false;
+	m_fLineStart = LIGHTCYCLE_LINE_DIST;
+	m_fDerezCall = 0.0f;
 	m_fDerezStart = -1.0f;
 	m_fDerezDuration = 0.0f;
 }
@@ -115,6 +117,7 @@ void CLightCycleTrail::Trim()
 	}
 
 	float fExcess = fLength - m_fMaxLength;
+	if (fExcess > 0.0f) MoveLines(fExcess);
 	while (fExcess > 0.0f && !m_Points.empty())
 	{
 		LTVector vNext = (m_Points.size() > 1) ? m_Points[1] : m_vHead;
@@ -136,6 +139,71 @@ void CLightCycleTrail::Trim()
 	}
 }
 
+void CLightCycleTrail::MoveLines(float fTailMove)
+{
+	m_fLineStart -= fTailMove;
+	if (m_fLineStart >= 0.0f) return;
+	const float fPeriod = LIGHTCYCLE_LINE_DIST + LIGHTCYCLE_LINE_WIDTH;
+	m_fLineStart = fmodf(m_fLineStart, fPeriod) + fPeriod;
+}
+
+void CLightCycleTrail::GetPieces(bool bFront, std::vector<Piece>& rPieces) const
+{
+	rPieces.clear();
+	const uint32 nSegments = GetNumSegments();
+	float fNext = m_fLineStart;
+	for (uint32 i = 0; i < nSegments; i++)
+	{
+		Piece piece;
+		LTVector vA, vB, vFrontEnd;
+		GetSegment(i, vA, vB);
+		LTVector vDir = vB - vA;
+		float fLength = vDir.Mag();
+		if (fLength > 0.0f) vDir /= fLength;
+
+		const bool bLast = bFront && i + 1 == nSegments;
+		if (bLast)
+		{
+			vFrontEnd = vA + vDir * LTMAX(0.0f, fLength - LIGHTCYCLE_FRONT_GAP);
+			fLength = LTMAX(0.0f, fLength - LIGHTCYCLE_FRONT_GAP - LIGHTCYCLE_FRONT_LENGTH);
+			vB = vA + vDir * fLength;
+		}
+
+		// A line that does not fit before a corner moves back to it.
+		float fAt = 0.0f;
+		while (fLength - fAt > fNext && fLength - fAt > LIGHTCYCLE_LINE_WIDTH)
+		{
+			const float fLine = LTMIN(fAt + fNext, fLength - LIGHTCYCLE_LINE_WIDTH);
+			const float fMoved = fAt + fNext - fLine;
+			piece.eType = ePieceWall;
+			piece.vFrom = vA + vDir * fAt;
+			piece.vTo = vA + vDir * fLine;
+			if (fLine > fAt) rPieces.push_back(piece);
+			piece.eType = ePieceLine;
+			piece.vFrom = piece.vTo;
+			piece.vTo = vA + vDir * (fLine + LIGHTCYCLE_LINE_WIDTH);
+			rPieces.push_back(piece);
+			fAt = fLine + LIGHTCYCLE_LINE_WIDTH;
+			fNext = LIGHTCYCLE_LINE_DIST + fMoved;
+		}
+		if (fLength > fAt)
+		{
+			piece.eType = ePieceWall;
+			piece.vFrom = vA + vDir * fAt;
+			piece.vTo = vB;
+			rPieces.push_back(piece);
+			fNext = LTMAX(0.0f, fNext - (fLength - fAt));
+		}
+		if (bLast && vFrontEnd != vB)
+		{
+			piece.eType = ePieceFront;
+			piece.vFrom = vB;
+			piece.vTo = vFrontEnd;
+			rPieces.push_back(piece);
+		}
+	}
+}
+
 uint32 CLightCycleTrail::GetNumSegments() const
 {
 	if (m_Points.empty()) return 0;
@@ -151,6 +219,7 @@ void CLightCycleTrail::GetSegment(uint32 i, LTVector& vA, LTVector& vB) const
 void CLightCycleTrail::StartDerez(float fNow, float fDelay, float fDuration)
 {
 	if (IsDerezzing()) return;
+	m_fDerezCall = fNow;
 	m_fDerezStart = fNow + fDelay;
 	m_fDerezDuration = fDuration;
 }
@@ -160,6 +229,11 @@ float CLightCycleTrail::GetHeightScale(float fNow) const
 	if (!IsDerezzing() || fNow < m_fDerezStart) return 1.0f;
 	if (m_fDerezDuration <= 0.0f) return 0.0f;
 	return LTMAX(0.0f, 1.0f - (fNow - m_fDerezStart) / m_fDerezDuration);
+}
+
+float CLightCycleTrail::GetFade(float fNow) const
+{
+	return IsDerezzing() ? LTCLAMP((fNow - m_fDerezCall) * 0.5f, 0.0f, 1.0f) : 0.0f;
 }
 
 bool CLightCycleTrail::Sweep(const LTVector& vFrom, const LTVector& vTo, bool bOwnTrail, LTVector* pvHit, float* pfLastDist) const
@@ -292,6 +366,15 @@ bool CLightCycleTrail::SeverAt(const LTVector& vPoint, std::vector<LTVector>& rC
 	}
 	float fCutEnd = LTMAX(0.0f, fAt - LIGHTCYCLE_SEVER_GAP);
 	float fKeepStart = LTMIN(fLength, fAt + LIGHTCYCLE_SEVER_GAP);
+
+	float fTailMove = fKeepStart;
+	for (uint32 i = 0; i < nBest; i++)
+	{
+		LTVector vC, vD;
+		GetSegment(i, vC, vD);
+		fTailMove += vC.Dist(vD);
+	}
+	MoveLines(fTailMove);
 
 	rCut.assign(m_Points.begin(), m_Points.begin() + nBest + 1);
 	if (fCutEnd > 0.0f) rCut.push_back(vA + vDir * fCutEnd);

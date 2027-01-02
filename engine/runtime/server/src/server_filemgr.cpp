@@ -8,6 +8,7 @@
 #include "s_client.h"
 #include "dhashtable.h"
 #include "ftserv.h"
+#include "resourcename.h"
 
 
 //allocate our IServerFileMgr instance.
@@ -260,6 +261,7 @@ bool IServerFileMgr::GetAddedUsedFile( const char *pFilename, UsedFile **ppFile 
     if(ppFile)
         *ppFile = NULL;
 
+    pFilename = SkipRootSeparator(pFilename);
     strLen = (uint32)strlen(pFilename);
 
     hElement = hs_FindElement(m_hFileTable, pFilename, strLen+1);
@@ -323,6 +325,7 @@ int IServerFileMgr::AddUsedFile(const char *pFilename, short flags, UsedFile **p
     if(ppFile)
         *ppFile = NULL;
 
+    pFilename = SkipRootSeparator(pFilename);
     strLen = (uint32)strlen(pFilename);
 
     hElement = hs_FindElement(m_hFileTable, pFilename, strLen+1);

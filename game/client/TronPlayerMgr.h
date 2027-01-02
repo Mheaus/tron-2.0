@@ -74,6 +74,7 @@ private:
 	HOBJECT		m_hTransferReplyTo;
 	HLTSOUND	m_hTransferSound;
 	HLTSOUND	m_hPatchSound = LTNULL;
+	LTObjRef	m_hFlowingPatch;
 
 	bool	m_bTransferringEnergy;
 	float	m_fEnergyTransferred;

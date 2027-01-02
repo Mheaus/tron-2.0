@@ -239,7 +239,8 @@ class CLightCycleClientMgr
 
 		void		CreateCanvas();
 		void		Draw(ILTDrawPrim* pDraw);
-		void		DrawTrail(ILTDrawPrim* pDraw, const CLightCycleTrail& trail, uint8 nColorId, float fNow);
+		void		AddTrail(const CLightCycleTrail& trail, uint8 nColorId, bool bFront, float fNow);
+		float		GetWallHeight(uint8 nColorId) const;
 		static void	DrawCanvas(HLOCALOBJ hObj, void* pUser);
 		static void	OnRetryAnswer(LTBOOL bReturn, void* pData);
 		static void	OnEndOfLine(LTBOOL bReturn, void* pData);
@@ -331,10 +332,14 @@ class CLightCycleClientMgr
 		};
 		std::vector<ClientMissile*>	m_Missiles;
 		CLightCycleLooseWalls		m_LooseWalls;
+		// The trails of this picture. The members keep their memory from picture to picture.
+		std::vector<CLightCycleTrail::Piece>	m_TrailPieces;
+		std::vector<LT_POLYGT3>					m_TrailWalls;
+		std::vector<LT_POLYGT3>					m_TrailFronts;
 		uint32						m_nNextPiece;
 		// A new trail of the cyclist: a new piece, and its loose walls have no owner (retail 0x100baef0).
 		void		NewTrailPiece(Cyclist& cyclist);
-		void		SeverOwned(Cyclist& cyclist, const std::vector<LTVector>& cut);
+		void		SeverOwned(Cyclist& cyclist, const std::vector<LTVector>& cut, float fLineStart);
 		bool					m_bDebug;
 		bool					m_bCamLog;	// LT_DEBUG_LIGHTCYCLE=cam: one camera line per frame
 		CLightCycleAutopilot	m_Autopilot;
