@@ -38,6 +38,7 @@ run testDynRes dynres
 run testServerQuery "$build/OUT/testServerQuery"
 run testClientMsgRules "$build/OUT/testClientMsgRules"
 run testLightCycleTrail "$build/OUT/testLightCycleTrail"
+run testResourceName "$build/OUT/testResourceName"
 
 if [ "$failed" -gt 0 ]; then
   echo "run-tests: $failed test(s) failed"

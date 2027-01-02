@@ -6,6 +6,7 @@
 #include "clientmgr.h"
 #include "impl_common.h"
 #include "client_filemgr.h"
+#include "resourcename.h"
 
 
 typedef void* HLTFileTree; //class HLTFileTree;
@@ -110,11 +111,6 @@ define_interface(CClientFileMgr, IClientFileMgr);
 // ------------------------------------------------------------ //
 // Internal helpers.
 // ------------------------------------------------------------ //
-
-static bool IsPlainResourceName(const char *pName)
-{
-	return pName[0] && pName[0] != '/' && pName[0] != '\\' && !strchr(pName, ':') && !strstr(pName, "..");
-}
 
 ClientFileTree* CClientFileMgr::FindInFileTrees(const char *pFilename) {
     LTLink *pCur;
