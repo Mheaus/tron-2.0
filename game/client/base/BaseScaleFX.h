@@ -67,6 +67,7 @@ inline BSCREATESTRUCT::BSCREATESTRUCT()
     bAdditive       = LTFALSE;
     bMultiply       = LTFALSE;
     bRotate         = LTFALSE;
+    bRotateLeft     = LTFALSE;
     bFaceCamera     = LTFALSE;
 	bPausable		= LTFALSE;
 	nRotationAxis	= 0;

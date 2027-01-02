@@ -1229,6 +1229,10 @@ bool WorldModel::CreateServerMark(CLIENTWEAPONFX & theStruct)
 
 			vPos = transform.m_Pos;
 		}
+		else
+		{
+			continue;
+		}
 
         LTFLOAT fDist = VEC_DISTSQR(vPos, theStruct.vPos);
 		if (fDist < REGION_DIAMETER)

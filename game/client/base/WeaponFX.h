@@ -55,6 +55,7 @@ inline WCREATESTRUCT::WCREATESTRUCT()
 	wIgnoreFX		= 0;
     bLocal          = LTFALSE;
 	nShooterId		= -1;
+	eImpactType		= IMPACT_TYPE_IMPACT;
 }
 
 

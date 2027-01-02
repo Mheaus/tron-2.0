@@ -111,6 +111,7 @@ struct DamageStruct : public ILTObjRefReceiver
 		hContainer = other.hContainer;
 		fDamage = other.fDamage;
 		fDuration = other.fDuration;
+		nAmmoId = other.nAmmoId;
 	}
 
 	void Clear()
@@ -121,6 +122,7 @@ struct DamageStruct : public ILTObjRefReceiver
 		eType		= DT_UNSPECIFIED;
         hDamager    = LTNULL;
         hContainer  = LTNULL;
+		nAmmoId		= 0;
 	}
 
     void Save(ILTMessage_Write *pMsg)
