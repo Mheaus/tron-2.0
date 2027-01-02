@@ -26,21 +26,19 @@ The AppImage holds its libraries (built on @APPIMAGE_BASE@). It takes these from
 Make it executable and start it: `chmod +x tron2-@VERSION@-linux-x86_64.AppImage`. At the first start, it asks for
 your Tron 2.0 folder. Without FUSE (some containers), add `--appimage-extract-and-run`.
 
-## Changes since v0.3.2
+## Changes since v0.3.3
 
-- **Security of games with several players:** update before you play with people that you do not know. A player could send the
-  host orders or wrong data that ended the game. The host and the players now check what they get. All players need this release.
-- **Picture:** guards have no holes at the waist and the shoulders. The view stays wide after a visit to the display options.
-  The options for moving lights and the anisotropic filter work.
-- **Fights:** data wraiths fade to a shimmer and can be hit then. Enemies use covers with two sides in both directions. The last
-  boss shoots with the right motion.
-- **Sound:** pick-ups of health and energy, permissions and light cycle powerups; the announcer and the start and end of a match
-  in games with several players. A character that follows you finishes its talks.
-- **Light cycles** speed up with the forward key as in the original.
-- **Subroutines:** a foreign one does not go into memory. A weapon that a level gives brings its subroutine.
-- **Games with several players:** words to the own team stay in the team, and the join screen asks for the password.
-- **Cheats** have the words of the original, with `mp` before them.
-- I/O nodes block the way, and several causes of a crash are gone.
+- **Keys 1 to 6 choose a weapon again.** In v0.3.1 to v0.3.3 they lost this after the first start. This release repairs the
+  settings that it finds.
+- **Lifts, jumps and slow steps** work at very high frame rates. A lift keeps its player after a short stop of the game.
+- **Light cycles:** the wall behind a cycle is solid, with upright light lines and a round front, as in the original. Sparks fly
+  close to a wall. A cycle no longer passes through the newest piece of a wall.
+- **Games with several players:** everyone sees and hears the motions of the others. Races use the speed and the wall length of
+  the host. Tournaments go on without an opponent, and the draw is by chance. The chat has its place. A typed address asks for
+  the password; after five wrong ones, the host makes that address wait for a minute. All players need this release.
+- **Energy and health patches** stop when you release the key. A level that removes a lure lets the player go.
+- Pieces of broken things start at their right places, and some pictures that v0.3.3 refused show again.
+- A level no longer changes your picture settings for good.
 - Saves of older releases load. A save of this release does not load in an older one.
 
 ## What works
