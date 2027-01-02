@@ -74,6 +74,13 @@ static const char* const g_aszLCPowerupNames[kLCPowerup_Count] =
 // The trail points are on the floor under the cycle. The wall goes up from there.
 #define LIGHTCYCLE_WALL_HEIGHT		80.0f
 
+// The look of a trail (retail CSHELL 0x100143c0 and 0x100144a0). The front ends behind the middle of the cycle.
+#define LIGHTCYCLE_WALL_OVER_CYCLE	15.0f
+#define LIGHTCYCLE_LINE_DIST		500.0f
+#define LIGHTCYCLE_LINE_WIDTH		8.0f
+#define LIGHTCYCLE_FRONT_GAP		52.0f
+#define LIGHTCYCLE_FRONT_LENGTH		128.0f
+
 // Two walls on different floors do not touch if their heights differ by more than this.
 #define LIGHTCYCLE_WALL_LEVEL_DIFF	LIGHTCYCLE_WALL_HEIGHT
 

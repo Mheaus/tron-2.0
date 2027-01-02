@@ -1,6 +1,7 @@
 #ifndef __LIGHT_CYCLE_LOOSE_WALLS_H__
 #define __LIGHT_CYCLE_LOOSE_WALLS_H__
 
+#include "LightCycleShared.h"
 #include "LightCycleTrail.h"
 #include <vector>
 
@@ -27,7 +28,8 @@ class CLightCycleLooseWalls
 		void	Clear();
 
 		// The cut part waits TrailDerezDelay, then sinks in TrailDerezTime.
-		void	AddSevered(uint8 nColorId, const std::vector<LTVector>& points, float fNow, int32 nOwnerId = -1, uint32 nPiece = 0);
+		void	AddSevered(uint8 nColorId, const std::vector<LTVector>& points, float fNow, int32 nOwnerId = -1, uint32 nPiece = 0,
+			float fLineStart = LIGHTCYCLE_LINE_DIST);
 
 		// A spike wall grows from vFrom to vTo at TrailSpikeSpeed, stays TrailSpikeDelay, then sinks in TrailDerezTime.
 		void	AddSpike(uint8 nColorId, const LTVector& vFrom, const LTVector& vTo, int32 nOwnerId = -1, uint32 nPiece = 0);

@@ -11,7 +11,8 @@ void CLightCycleLooseWalls::Clear()
 	m_Walls.clear();
 }
 
-void CLightCycleLooseWalls::AddSevered(uint8 nColorId, const std::vector<LTVector>& points, float fNow, int32 nOwnerId, uint32 nPiece)
+void CLightCycleLooseWalls::AddSevered(uint8 nColorId, const std::vector<LTVector>& points, float fNow, int32 nOwnerId, uint32 nPiece,
+	float fLineStart)
 {
 	if (points.size() < 2) return;
 
@@ -22,6 +23,7 @@ void CLightCycleLooseWalls::AddSevered(uint8 nColorId, const std::vector<LTVecto
 	pWall->bGrowing = false;
 	pWall->vGrowTo = points.back();
 	pWall->Trail.Start(points[0]);
+	pWall->Trail.SetLineStart(fLineStart);
 	for (uint32 i = 1; i < points.size(); i++)
 	{
 		pWall->Trail.AddCorner(points[i]);

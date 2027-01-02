@@ -50,7 +50,17 @@ namespace
 		return g_pLTClient->GetTime() + kLocalAddMax;
 	}
 
-	const float kTopEdgeHeight = 4.0f;
+	const char* const kTrailTexture = "props\\skins\\Tail.dtx";
+	const char* const kTrailFrontTexture = "props\\skins\\TailStart.dtx";
+
+	// The places in these textures, retail CSHELL 0x100149f4, 0x10014bb3 and 0x10014daa. The order is that of CLightCycleTrail::EPiece.
+	struct TrailUV { float fFrom, fTo; };
+	const TrailUV kTrailUV[] = { { 0.1f, 0.3f }, { 0.671875f, 0.953125f }, { 0.99609375f, 0.0078125f } };
+	const float kTrailTop = 0.00390625f;
+	const float kTrailBottom = 0.99609375f;
+	const int kTrailGoneColor = 48;
+	// An object without a size of its own has 1 unit.
+	const float kCycleMinHalfHeight = 8.0f;
 
 	// Retail names (Game.rez): the FX of a missile in flight, its impact FX and the sound of the shot.
 	const char* const kMissileFX = "WORLDS_LCPowerup_Missile_Active";
@@ -129,15 +139,19 @@ namespace
 		return hObj != (HOBJECT)pUserData;
 	}
 
-	void SetVert(LT_VERTG& v, const LTVector& vPos, uint8 r, uint8 g, uint8 b, uint8 a)
+	void SetVert(LT_VERTGT& vert, const LTVector& vPos, float u, float v, const LT_VERTRGBA& rgba)
 	{
-		v.x = vPos.x;
-		v.y = vPos.y;
-		v.z = vPos.z;
-		v.rgba.r = r;
-		v.rgba.g = g;
-		v.rgba.b = b;
-		v.rgba.a = a;
+		vert.x = vPos.x;
+		vert.y = vPos.y;
+		vert.z = vPos.z;
+		vert.u = u;
+		vert.v = v;
+		vert.rgba = rgba;
+	}
+
+	uint8 FadeColor(uint8 nColor, float fFade)
+	{
+		return (uint8)(nColor + (int)((kTrailGoneColor - (int)nColor) * fFade));
 	}
 }
 
@@ -1146,9 +1160,10 @@ bool CLightCycleClientMgr::OnLocalMove(const LTVector& vFrom, const LTVector& vT
 		// Break the trail now: the next move must not hit it before the sever message of the server comes.
 		Cyclist* pHit = nHitRider >= 0 ? FindCyclistById((uint16)nHitRider) : NULL;
 		std::vector<LTVector> cut;
+		const float fLineStart = pHit ? pHit->Trail.GetLineStart() : 0.0f;
 		if (pHit && pHit->Trail.SeverAt(vHit, cut))
 		{
-			SeverOwned(*pHit, cut);
+			SeverOwned(*pHit, cut, fLineStart);
 			LocalSever sever = { pHit->nId, vHit };
 			m_LocalSevers.push_back(sever);
 		}
@@ -1991,6 +2006,7 @@ void CLightCycleClientMgr::CreateCanvas()
 		g_pLTClient->CPrint("LightCycleClientMgr: cannot create the trail canvas. The trails are not drawn.");
 		return;
 	}
+	g_pCommonLT->SetObjectFlags(m_hCanvas, OFT_Client, CF_SOLIDCANVAS, CF_SOLIDCANVAS);
 	g_pLTClient->SetCanvasFn(m_hCanvas, DrawCanvas, this);
 	g_pLTClient->SetCanvasRadius(m_hCanvas, 1000000.0f);
 }
@@ -2005,58 +2021,88 @@ void CLightCycleClientMgr::Draw(ILTDrawPrim* pDraw)
 	HLOCALOBJ hCamera = g_pPlayerMgr->GetCamera();
 	if (!pDraw || !hCamera) return;
 
-	pDraw->SetCamera(hCamera);
-	pDraw->SetTransformType(DRAWPRIM_TRANSFORM_WORLD);
-	pDraw->SetTexture(LTNULL);
-	pDraw->SetColorOp(DRAWPRIM_NOCOLOROP);
-	pDraw->SetAlphaBlendMode(DRAWPRIM_BLEND_MOD_SRCALPHA);
-	pDraw->SetZBufferMode(DRAWPRIM_ZRO);
-	pDraw->SetAlphaTestMode(DRAWPRIM_NOALPHATEST);
-	pDraw->SetCullMode(DRAWPRIM_CULL_NONE);
-	pDraw->SetFogEnable(false);
-
 	float fNow = g_pLTClient->GetTime();
+	m_TrailWalls.clear();
+	m_TrailFronts.clear();
 	for (uint32 c = 0; c < m_Cyclists.size(); c++)
 	{
-		DrawTrail(pDraw, m_Cyclists[c]->Trail, m_Cyclists[c]->nColorId, fNow);
+		AddTrail(m_Cyclists[c]->Trail, m_Cyclists[c]->nColorId, true, fNow);
 	}
 	for (uint32 w = 0; w < m_LooseWalls.GetNumWalls(); w++)
 	{
-		DrawTrail(pDraw, m_LooseWalls.GetWall(w).Trail, m_LooseWalls.GetWall(w).nColorId, fNow);
+		AddTrail(m_LooseWalls.GetWall(w).Trail, m_LooseWalls.GetWall(w).nColorId, false, fNow);
 	}
+	if (m_TrailWalls.empty() && m_TrailFronts.empty()) return;
+
+	// The draw states of retail CSHELL 0x10012ce0.
+	pDraw->SetCamera(hCamera);
+	pDraw->SetFogEnable(GetConsoleInt("FogEnable", 1) != 0);
+	pDraw->SetTransformType(DRAWPRIM_TRANSFORM_WORLD);
+	pDraw->SetZBufferMode(DRAWPRIM_ZRW);
+	pDraw->SetCullMode(DRAWPRIM_CULL_NONE);
+	pDraw->SetColorOp(DRAWPRIM_MODULATE);
+	pDraw->SetAlphaTestMode(DRAWPRIM_NOALPHATEST);
+	pDraw->SetAlphaBlendMode(DRAWPRIM_NOBLEND);
+	if (!m_TrailWalls.empty())
+	{
+		pDraw->SetTexture(g_pInterfaceResMgr->GetTexture(kTrailTexture));
+		pDraw->DrawPrim(&m_TrailWalls[0], (uint32)m_TrailWalls.size());
+	}
+	if (!m_TrailFronts.empty())
+	{
+		pDraw->SetAlphaTestMode(DRAWPRIM_ALPHATEST_GREATER);
+		pDraw->SetAlphaBlendMode(DRAWPRIM_BLEND_MOD_SRCALPHA);
+		pDraw->SetTexture(g_pInterfaceResMgr->GetTexture(kTrailFrontTexture));
+		pDraw->DrawPrim(&m_TrailFronts[0], (uint32)m_TrailFronts.size());
+	}
+	pDraw->SetAlphaTestMode(DRAWPRIM_NOALPHATEST);
+	pDraw->SetAlphaBlendMode(DRAWPRIM_NOBLEND);
+	pDraw->SetTexture(LTNULL);
+	pDraw->SetFogEnable(false);
 }
 
-void CLightCycleClientMgr::DrawTrail(ILTDrawPrim* pDraw, const CLightCycleTrail& trail, uint8 nColorId, float fNow)
+// Two times the half height of the cycle, and a piece over it.
+float CLightCycleClientMgr::GetWallHeight(uint8 nColorId) const
+{
+	for (uint32 c = 0; c < m_Cyclists.size(); c++)
+	{
+		LTVector vDims;
+		if (m_Cyclists[c]->nColorId != nColorId || !m_Cyclists[c]->hObject) continue;
+		if (g_pLTClient->Physics()->GetObjectDims(m_Cyclists[c]->hObject, &vDims) != LT_OK || vDims.y < kCycleMinHalfHeight) continue;
+		return vDims.y * 2.0f + GetConsoleFloat("LightCycleWallOffset", LIGHTCYCLE_WALL_OVER_CYCLE);
+	}
+	return LIGHTCYCLE_WALL_HEIGHT;
+}
+
+void CLightCycleClientMgr::AddTrail(const CLightCycleTrail& trail, uint8 nColorId, bool bFront, float fNow)
 {
 	if (trail.IsEmpty() || trail.IsGone(fNow)) return;
 
 	const LIGHTCYCLE_COLOR* pColor = CLightCycleButeMgr::Instance()->GetColor(nColorId);
-	uint8 r = pColor ? pColor->nRed : 255, g = pColor ? pColor->nGreen : 255, b = pColor ? pColor->nBlue : 255;
-	float fHeight = LIGHTCYCLE_WALL_HEIGHT * trail.GetHeightScale(fNow);
-	LTVector vUp(0.0f, fHeight, 0.0f);
-	LTVector vEdge(0.0f, LTMIN(kTopEdgeHeight, fHeight), 0.0f);
+	const float fFade = trail.GetFade(fNow);
+	LT_VERTRGBA rgba;
+	rgba.r = FadeColor(pColor ? pColor->nRed : 255, fFade);
+	rgba.g = FadeColor(pColor ? pColor->nGreen : 255, fFade);
+	rgba.b = FadeColor(pColor ? pColor->nBlue : 255, fFade);
+	rgba.a = 255;
 
-	uint32 nPoints = trail.GetNumPoints();
-	for (uint32 i = 0; i < nPoints; i++)
+	const LTVector vUp(0.0f, GetWallHeight(nColorId) * trail.GetHeightScale(fNow), 0.0f);
+	trail.GetPieces(bFront, m_TrailPieces);
+	for (uint32 i = 0; i < m_TrailPieces.size(); i++)
 	{
-		const LTVector& vA = trail.GetPoint(i);
-		const LTVector& vB = (i + 1 < nPoints) ? trail.GetPoint(i + 1) : trail.GetHead();
-		if (i + 1 >= nPoints && !trail.HasHead()) break;
-
-		LT_POLYG4 wall;
-		SetVert(wall.verts[0], vA, r, g, b, 200);
-		SetVert(wall.verts[1], vB, r, g, b, 200);
-		SetVert(wall.verts[2], vB + vUp, r, g, b, 110);
-		SetVert(wall.verts[3], vA + vUp, r, g, b, 110);
-		pDraw->DrawPrim(&wall, 1);
-
-		LT_POLYG4 edge;
-		uint8 er = (uint8)LTMIN(255, r + 100), eg = (uint8)LTMIN(255, g + 100), eb = (uint8)LTMIN(255, b + 100);
-		SetVert(edge.verts[0], vA + vUp - vEdge, er, eg, eb, 255);
-		SetVert(edge.verts[1], vB + vUp - vEdge, er, eg, eb, 255);
-		SetVert(edge.verts[2], vB + vUp, er, eg, eb, 255);
-		SetVert(edge.verts[3], vA + vUp, er, eg, eb, 255);
-		pDraw->DrawPrim(&edge, 1);
+		const CLightCycleTrail::Piece& piece = m_TrailPieces[i];
+		const TrailUV& uv = kTrailUV[piece.eType];
+		// One list of triangles for all trails: the renderer makes a draw call for each quad.
+		LT_POLYGT3 first, second;
+		SetVert(first.verts[0], piece.vFrom + vUp, uv.fFrom, kTrailTop, rgba);
+		SetVert(first.verts[1], piece.vTo + vUp, uv.fTo, kTrailTop, rgba);
+		SetVert(first.verts[2], piece.vTo, uv.fTo, kTrailBottom, rgba);
+		second.verts[0] = first.verts[0];
+		second.verts[1] = first.verts[2];
+		SetVert(second.verts[2], piece.vFrom, uv.fFrom, kTrailBottom, rgba);
+		std::vector<LT_POLYGT3>& list = piece.eType == CLightCycleTrail::ePieceFront ? m_TrailFronts : m_TrailWalls;
+		list.push_back(first);
+		list.push_back(second);
 	}
 }
 
@@ -2367,9 +2413,9 @@ void CLightCycleClientMgr::NewTrailPiece(Cyclist& cyclist)
 	m_LooseWalls.Disown((int32)cyclist.nId);
 }
 
-void CLightCycleClientMgr::SeverOwned(Cyclist& cyclist, const std::vector<LTVector>& cut)
+void CLightCycleClientMgr::SeverOwned(Cyclist& cyclist, const std::vector<LTVector>& cut, float fLineStart)
 {
-	m_LooseWalls.AddSevered(cyclist.nColorId, cut, g_pLTClient->GetTime(), (int32)cyclist.nId, cyclist.nTrailPiece);
+	m_LooseWalls.AddSevered(cyclist.nColorId, cut, g_pLTClient->GetTime(), (int32)cyclist.nId, cyclist.nTrailPiece, fLineStart);
 	cyclist.nTrailPiece = m_nNextPiece++;
 }
 
@@ -2389,7 +2435,8 @@ void CLightCycleClientMgr::HandleSever(ILTMessage_Read* pMsg)
 	if (!pCyclist) return;
 
 	std::vector<LTVector> cut;
-	if (pCyclist->Trail.SeverAt(vPoint, cut)) SeverOwned(*pCyclist, cut);
+	const float fLineStart = pCyclist->Trail.GetLineStart();
+	if (pCyclist->Trail.SeverAt(vPoint, cut)) SeverOwned(*pCyclist, cut, fLineStart);
 }
 
 void CLightCycleClientMgr::UpdateMissiles(float fFrameTime)
