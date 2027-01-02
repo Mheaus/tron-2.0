@@ -64,6 +64,7 @@ inline DEBRISCREATESTRUCT::DEBRISCREATESTRUCT()
 	fMinLifeTime		= 0.0f;
 	fMaxLifeTime		= 0.0f;
 	fFadeTime			= 0.0f;
+	bDirOffsetOnly		= LTFALSE;
 	nNumDebris			= 0;
     bRotate             = LTFALSE;
 	bBounce				= LTTRUE;
