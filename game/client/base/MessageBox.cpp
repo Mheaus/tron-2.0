@@ -50,6 +50,7 @@ CMessageBox::CMessageBox()
 {
     m_pCallback = LTNULL;
     m_bVisible  = LTFALSE;
+	m_bEditing = LTFALSE;
     m_bGameWasPaused = LTFALSE;
 
 	m_pText = LTNULL;
@@ -303,6 +304,7 @@ void CMessageBox::Show(const char *pString, MBCreate* pCreate, uint8 nFontSize, 
 
 	m_Dlg.Show(LTTRUE);
     m_bVisible = LTTRUE;
+	m_bEditing = LTFALSE;
 
     // Set the cursor to the appropriate state
 	g_pInterfaceMgr->UpdateCursorState();
@@ -347,7 +349,10 @@ LTBOOL CMessageBox::HandleChar(unsigned char c)
 {
 	if (!m_bVisible) return LTFALSE;
 	if (m_eType == LTMB_EDIT)
+	{
+		m_bEditing = LTTRUE;
 		return m_pEdit->HandleChar(c);
+	}
 
 	return LTFALSE;
 }
@@ -358,8 +363,9 @@ LTBOOL CMessageBox::HandleKeyDown(int key, int rep)
 	if (m_eType == LTMB_EDIT)
 	{
 		//special handling for right and left arrows so that they may cycle through controls
-		// when the edit box is not selected
-		if (m_Dlg.GetSelectedControl() != m_pEdit)
+		// when the edit box is not selected. The field takes text without a selection too: after an edit the arrows
+		// belong to its caret.
+		if (m_Dlg.GetSelectedControl() != m_pEdit && !m_bEditing)
 		{
 			if (key == SDLK_LEFT)
 				return m_Dlg.OnUp();
@@ -368,7 +374,12 @@ LTBOOL CMessageBox::HandleKeyDown(int key, int rep)
 		}
 
 		if (m_pEdit->HandleKeyDown(key,rep))
+		{
+			m_bEditing = LTTRUE;
 			return LTTRUE;
+		}
+		if (key == SDLK_UP || key == SDLK_DOWN)
+			m_bEditing = LTFALSE;
 	}
 
     LTBOOL handled = LTFALSE;
@@ -458,7 +469,11 @@ LTBOOL CMessageBox::OnMouseMove(int x, int y)
 {
 	if (m_bVisible)
 	{
-		return m_Dlg.OnMouseMove(x,y);
+		const uint16 nOldSelection = m_Dlg.GetSelectedIndex();
+		const LTBOOL bHandled = m_Dlg.OnMouseMove(x,y);
+		if (m_Dlg.GetSelectedIndex() != nOldSelection)
+			m_bEditing = LTFALSE;
+		return bHandled;
 	}
     return LTFALSE;
 }

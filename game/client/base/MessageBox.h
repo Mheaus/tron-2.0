@@ -91,6 +91,7 @@ private:
 	eMBType				m_eType;
 
     LTBOOL              m_bVisible;
+    LTBOOL              m_bEditing;
 
     LTBOOL              m_bGameWasPaused;
 	MBCallBackFn		m_pCallback;
