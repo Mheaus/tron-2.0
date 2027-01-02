@@ -61,6 +61,9 @@ bool g_bLAN = false;
 
 #include "../SubroutineMgr.h"
 #include "../RetailStrings.h"
+#ifndef __EMSCRIPTEN__
+#include "../BaseScreenJoin.h"
+#endif
 
 static MovieOrderEnum gMovieOrder[] =
 {
@@ -1107,8 +1110,9 @@ void CInterfaceMgr::UpdateExitingLevelState()
 		// Retail CSHELL has no CScreenEndDMMission (the port has no SCREEN_ID_END_DM_MISSION screen either):
 		// a Derez round end and a light cycle map change go to the preload screen, as a level exit.
 		const GameType eType = g_pGameClientShell->GetGameType();
-		const bool bDerez = eType == eGameTypeDeathmatch || eType == eGameTypeTeamDeathmatch || eType == eGameTypeMultiplayerLightcycles;
-		if (bDerez)
+		// The two arena types do the same (0x100c836e).
+		if (eType == eGameTypeDeathmatch || eType == eGameTypeTeamDeathmatch || eType == eGameTypeMultiplayerLightcycles
+			|| eType == eGameTypeDiscArena || eType == eGameTypeDiscTournament)
 			bShowEndMissionScreen = false;
 		if (bShowEndMissionScreen)
 		{
@@ -1245,6 +1249,10 @@ void CInterfaceMgr::UpdateLoadingLevelState()
 		if( m_nLoadFailedMsgId == ( uint32 )-1 )
 			m_nLoadFailedMsgId = IDS_LOADGAMEFAILED;
 
+#ifndef __EMSCRIPTEN__
+		if( m_nLoadFailedMsgId == IDS_NETERR_WRONGPASS && CBaseScreenJoin::AskForRefusedPassword( ))
+			return;
+#endif
         ShowMessageBox( m_nLoadFailedMsgId, &mb );
 	}
 	else if (!m_LoadingScreen.IsActive() && m_LoadingScreen.IsVisible())

@@ -1,6 +1,7 @@
 // Tests the rules for the messages of a remote player (game/shared/ClientMsgRules.h).
 
 #include "ClientMsgRules.h"
+#include "PasswordTries.h"
 
 #include <cstdio>
 #include <cstring>
@@ -20,8 +21,36 @@ static void Check(bool bOk, const char* szWhat)
 	}
 }
 
+// Five wrong passwords from one address, then it waits for a minute. Other addresses do not wait.
+static void TestPasswordTries()
+{
+	CPasswordTries tries;
+	for (int i = 0; i < CPasswordTries::kMaxWrong; i++)
+	{
+		Check(!tries.IsBlocked(1, 10.0 + i), "an address waits too early");
+		tries.OnWrong(1, 10.0 + i);
+	}
+	Check(tries.IsBlocked(1, 15.0), "an address with five wrong passwords does not wait");
+	Check(!tries.IsBlocked(2, 15.0), "another address waits");
+	Check(tries.IsBlocked(1, 73.9), "the wait is too short");
+	Check(!tries.IsBlocked(1, 74.1), "the wait does not end");
+
+	tries.OnWrong(3, 100.0);
+	tries.OnWrong(3, 100.0);
+	tries.OnRight(3);
+	for (int i = 0; i < CPasswordTries::kMaxWrong - 1; i++)
+		tries.OnWrong(3, 101.0);
+	Check(!tries.IsBlocked(3, 101.0), "the right password does not clear the count");
+
+	for (uint32_t i = 0; i < 10000; i++)
+		tries.OnWrong(1000 + i, 200.0);
+	Check(!tries.IsBlocked(1000, 200.0), "one wrong password makes an address wait");
+}
+
 int main()
 {
+	TestPasswordTries();
+
 	const float fNaN = std::numeric_limits<float>::quiet_NaN();
 	const float fInf = std::numeric_limits<float>::infinity();
 

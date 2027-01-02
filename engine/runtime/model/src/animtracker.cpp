@@ -24,6 +24,7 @@ void trk_Init(LTAnimTracker *pTracker, Model *pModel, uint32 iAnim)
 	pTracker->m_TimeRef.m_Cur.Clear();
 	pTracker->m_TimeRef.m_Percent = 0.0f;
 	pTracker->m_RateModifier = 1.0f ;
+	pTracker->m_fRemainderMS = 0.0f;
 	pTracker->m_hHintNode = INVALID_MODEL_NODE;
 	pTracker->m_hLastHintAnim = INVALID_MODEL_ANIM;
 	pTracker->m_dwLastHintTime = 0;
@@ -55,7 +56,11 @@ void trk_Update(LTAnimTracker *pTracker, uint32 msDelta)
 {
 	if(pTracker->m_Flags & AT_PLAYING)
 	{
-        trk_ScanToKeyFrame(pTracker, (uint32)(msDelta * pTracker->m_RateModifier), 1);
+		// Keep the rest: with short frames and a rate below 1, each frame is shorter than a millisecond.
+		const float fDelta = msDelta * pTracker->m_RateModifier + pTracker->m_fRemainderMS;
+		const uint32 nDelta = (fDelta > 0.0f) ? (uint32)fDelta : 0;
+		pTracker->m_fRemainderMS = (fDelta > 0.0f) ? fDelta - (float)nDelta : 0.0f;
+		trk_ScanToKeyFrame(pTracker, nDelta, 1);
 	}
 }
 

@@ -290,6 +290,7 @@ void CScreenJoinServerList::FindServers()
 	g_pLTClient->ClearInput();
 	g_pLTClient->CPrint("JoinServerList: %d LAN server(s) on port %u.", (int)s_Servers.size(), s_nScanPort);
 	StartServerScan(s_nScanPort);
+	LockRefresh();
 	OnServersChanged();
 }
 
@@ -418,7 +419,7 @@ void CScreenJoinServerList::OnEditAddress(const char* sAddress)
 		snprintf(szPort, sizeof(szPort), ":%u", s_nScanPort);
 		sJoin += szPort;
 	}
-	JoinAddress(sJoin);
+	JoinTypedAddress(sJoin);
 }
 
 void CScreenJoinServerList::OnEditPort(const char* sPort)
@@ -429,8 +430,12 @@ void CScreenJoinServerList::OnEditPort(const char* sPort)
 		g_pLTClient->CPrint("JoinServerList: port %s is not valid. The port stays %u.", sPort ? sPort : "", s_nScanPort);
 		return;
 	}
+	const bool bNew = (uint16)nPort != s_nScanPort;
 	s_nScanPort = (uint16)nPort;
 	m_pPort->SetString(1, sPort);
+	// Retail 0x1006a40e to 0x1006a432: a new port starts a search at once, also while the button waits.
+	if (bNew && !s_bInternet)
+		FindServers();
 }
 
 uint32 CScreenJoinServerList::OnCommand(uint32 dwCommand, uintptr_t dwParam1, uint32 dwParam2)

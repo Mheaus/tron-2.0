@@ -195,6 +195,11 @@ if not interpolating.
 Factor with which to change the animation rate, default = 1.0.
 */
     float m_RateModifier ;                                        
+
+/*!
+The part of a millisecond that the last update did not use.
+*/
+    float m_fRemainderMS;
     AnimTimeRef m_TimeRef;
 
 

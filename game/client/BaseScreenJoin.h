@@ -57,6 +57,10 @@ public:
 	// The message box callbacks call these.
 	// Asks for the password if the server has one, then joins.
 	void	AskPasswordAndJoin(const std::string& sAddress, bool bPassword);
+	// An address that the player types does not tell if the server wants a password.
+	void	JoinTypedAddress(const std::string& sAddress);
+	// The server of a typed address refused the join without a password: asks for it. Returns false for any other join.
+	static bool	AskForRefusedPassword();
 	void	JoinAddress(const std::string& sAddress, const char* pszPassword = "");
 
 	// Multiplayer menu: Join Internet game or Join LAN game.
@@ -72,6 +76,8 @@ protected:
 	void	UseRetailHelp(uint32 nHelpId);
 	CLTGUIButton*	CreateRefreshButton(uint32 nCommand, uint32 nHelpId, LTIntPt pos);
 	void	UpdateJoinButton();
+	// Each refresh locks the button for some seconds. Then a sound plays, and the button works again.
+	void	LockRefresh();
 
 	// Fills s_Servers with the LAN servers that answer on nPort. Returns false if the query fails.
 	static bool	QueryLANServers(uint16 nPort);
@@ -101,6 +107,8 @@ private:
 	CLTGUIFrame*	m_pTabFrame;
 	CLTGUIFrame*	m_pBodyFrame;
 	CLTGUIButton*	m_pJoin;
+	CLTGUIButton*	m_pRefresh = LTNULL;
+	float			m_fRefreshEnd = -1.0f;
 	std::vector<uint32>	m_RetailHelp;
 };
 

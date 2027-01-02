@@ -78,6 +78,8 @@
 #include "ClientMsgGate.h"
 #include "ClientMsgRules.h"
 #include "TronTeamRecord.h"
+#include "PasswordTries.h"
+#include <chrono>
 
 #define MAX_CLIENT_NAME_LENGTH		100
 #define CLIENT_PING_UPDATE_RATE		3.0f
@@ -635,6 +637,22 @@ void CGameServerShell::OnRemoveClient(HCLIENT hClient)
 //
 // ----------------------------------------------------------------------- //
 
+// The wrong passwords of each address, for the whole life of the host.
+static CPasswordTries s_PasswordTries;
+
+static uint32 GetAddressNumber(HCLIENT hClient)
+{
+	uint8 aAddr[4] = { 0, 0, 0, 0 };
+	uint16 nPort = 0;
+	g_pLTServer->GetClientAddr(hClient, aAddr, &nPort);
+	return ((uint32)aAddr[0] << 24) | ((uint32)aAddr[1] << 16) | ((uint32)aAddr[2] << 8) | (uint32)aAddr[3];
+}
+
+static double GetSteadySeconds()
+{
+	return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
 static void KickFromHandshake(HCLIENT hClient, const char *pszReason)
 {
 	g_pLTServer->CPrint("Handshake: kick client %u: %s", g_pLTServer->GetClientID(hClient), pszReason);
@@ -1165,7 +1183,20 @@ void CGameServerShell::ProcessHandshake(HCLIENT hClient, ILTMessage_Read *pMsg)
 			uint32 nHashedPassword = pMsg->Readuint32();
 			uint32 nServerHashedPassword = str_Hash(m_ServerGameOptions.m_sPassword.c_str( ));
 			// Validate
-			if (!bIsHost && m_ServerGameOptions.m_bUsePassword && nHashedPassword != nServerHashedPassword)
+			const bool bAsksPassword = !bIsHost && m_ServerGameOptions.m_bUsePassword;
+			const uint32 nAddress = GetAddressNumber(hClient);
+			const bool bBlocked = bAsksPassword && s_PasswordTries.IsBlocked(nAddress, GetSteadySeconds());
+			if (bBlocked)
+				g_pLTServer->CPrint("Handshake: client %u waits, too many wrong passwords from its address.", g_pLTServer->GetClientID(hClient));
+			else if (bAsksPassword && nHashedPassword != nServerHashedPassword)
+			{
+				// A typed address joins without a password first: that is no guess.
+				if (nHashedPassword != str_Hash(""))
+					s_PasswordTries.OnWrong(nAddress, GetSteadySeconds());
+			}
+			else if (bAsksPassword)
+				s_PasswordTries.OnRight(nAddress);
+			if (bBlocked || (bAsksPassword && nHashedPassword != nServerHashedPassword))
 			{
 				// They don't know the password
 				// Tell the client...

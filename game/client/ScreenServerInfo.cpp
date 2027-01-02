@@ -314,7 +314,10 @@ uint32 CScreenServerInfo::OnCommand(uint32 dwCommand, uintptr_t dwParam1, uint32
 		const JoinServer* pServer = GetSelectedServer();
 		// Retail CSHELL 0x10080dca asks this server only.
 		if (pServer)
+		{
 			StartServerQuery(*pServer);
+			LockRefresh();
+		}
 		ShowServer();
 		return 1;
 	}

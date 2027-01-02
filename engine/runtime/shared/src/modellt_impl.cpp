@@ -430,7 +430,7 @@ LTRESULT ILTModel::UpdateMainTracker(HOBJECT pObj, float fUpdateDelta)
 	//if the model isn't currently paused, dispatch to the update
 	if(!pObj->IsPaused())
 	{
-		uint32 nElapsedTime = (uint32)(fUpdateDelta * 1000.0f);
+		uint32 nElapsedTime = (uint32)(fUpdateDelta * 1000.0f + 0.5f);
 
 		if(pInst->GetCSType() == ClientType )
 			pInst->ClientUpdate(nElapsedTime);

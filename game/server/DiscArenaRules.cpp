@@ -62,7 +62,8 @@ namespace
 
 	float Now() { return g_pLTServer->GetTime(); }
 
-	float RandomUnit() { return (float)rand() * (1.0f / 32768.0f); }
+	// 0 to less than 1. The largest value of rand() is 32767 on Windows only.
+	float RandomUnit() { return (float)((double)rand() / ((double)RAND_MAX + 1.0)); }
 }
 
 CDiscArenaRules::CDiscArenaRules()
@@ -947,6 +948,11 @@ void CDiscArenaRules::OnPlayerAdded(CPlayerObj* pPlayer)
 	}
 	g_pLTServer->CPrint("DiscArena: %s (client %d) joins as a spectator.", pPlayer->GetNetUniqueName(), (int)nClientId);
 
+	// Retail 0x10068260: no loadout at a spectator point, if the option is off. The engine spawned the player before the rules.
+	CTronPlayerObj* pTronPlayer = dynamic_cast<CTronPlayerObj*>(pPlayer);
+	if (pTronPlayer && !m_Options.bDiscsInSpectator)
+		pTronPlayer->RemoveArenaWeapons();
+
 	HCLIENT hClient = pPlayer->GetClient();
 	SendSettings(hClient);
 	SendTeamTable(hClient);
@@ -1400,7 +1406,14 @@ void CDiscArenaRules::UpdateTournament()
 		const bool bEmptyB = nTeamB < 0 || m_aTeams[nTeamB].lstClients.empty();
 		if (bEmptyA && bEmptyB)
 		{
-			g_pLTServer->CPrint("DiscArena: bracket pair %d has no players on either side. Retail drops it; the game can then end only with a map change.", pair.nIndex);
+			g_pLTServer->CPrint("DiscArena: bracket pair %d has no players on either side. Nobody goes to the next round.", pair.nIndex);
+			// Retail drops the pair (0x10048bd1), and the tournament never ends.
+			BracketReport(pair, -1, true);
+			if (m_bBracketFinished)
+			{
+				EndGame();
+				return;
+			}
 			continue;
 		}
 		if (bEmptyA || bEmptyB)

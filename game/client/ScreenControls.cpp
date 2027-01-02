@@ -9,6 +9,7 @@
 // ----------------------------------------------------------------------- //
 
 #include "Stdafx.h"
+#include "TronPlayerMgr.h"
 #include "ScreenControls.h"
 #include "ScreenMgr.h"
 #include "ScreenCommands.h"
@@ -209,7 +210,7 @@ void CScreenControls::OnFocus(LTBOOL bFocus)
 
 		// Just to be safe save the config incase anything changed...
 
-        g_pLTClient->WriteConfigFile("autoexec.cfg");
+        g_pTronPlayerMgr->GetConsoleVarRamps().WriteConfigFile();
 	}
 	CBaseScreen::OnFocus(bFocus);
 }

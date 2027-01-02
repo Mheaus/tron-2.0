@@ -9,6 +9,7 @@
 #include "StdAfx.h"
 #include "LightCycleMPRules.h"
 #include "LightCycleMPShared.h"
+#include "LightCycleShared.h"
 #include "LightCycleButeMgr.h"
 #include "LightCycleMgr.h"
 #include "TronPlayerObj.h"
@@ -224,6 +225,7 @@ void CLightCycleMPRules::OnPlayerAdded(CPlayerObj* pPlayer)
 	if (!pPlayer || !pPlayer->GetClient()) return;
 	uint32 nClientId = GetClientIdOf(pPlayer);
 	GetClient(nClientId);
+	SendGameSettings(pPlayer->GetClient());
 	SendTeams(pPlayer->GetClient());
 	AddToGame(pPlayer);
 	UpdateScores(pPlayer);
@@ -1019,6 +1021,20 @@ void CLightCycleMPRules::SendRecord(uint32 nClientId, HCLIENT hClient) const
 	}
 	CAutoMessage cMsg;
 	record.WriteUpdate(cMsg);
+	g_pLTServer->SendToClient(cMsg.Read(), hClient, MESSAGE_GUARANTEED);
+}
+
+// Retail 0x100573c3 and 0x100573d3: a client that comes in gets the speed and the trail length. It moves its own cycle.
+void CLightCycleMPRules::SendGameSettings(HCLIENT hClient) const
+{
+	const CLightCycleButeMgr* pButes = CLightCycleButeMgr::Instance();
+	CAutoMessage cMsg;
+	cMsg.Writeuint8(MID_LIGHT_CYCLE_INFO);
+	cMsg.Writeuint8(LCI_GAME_SETTINGS);
+	cMsg.Writefloat(pButes->GetSpeedScalar());
+	cMsg.Writefloat(pButes->GetMaxTrailLength(NULL));
+	cMsg.Writeuint8(0);
+	cMsg.Writeuint8(0);
 	g_pLTServer->SendToClient(cMsg.Read(), hClient, MESSAGE_GUARANTEED);
 }
 

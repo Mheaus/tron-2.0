@@ -143,6 +143,7 @@ class CLightCycleMPRules
 		float		GetElapsedGameTime() const;
 		float		GetNow() const;
 
+		void		SendGameSettings(HCLIENT hClient) const;
 		void		SendState(HCLIENT hClient) const;
 		void		SendRaceResult() const;
 		void		SendGameResult() const;

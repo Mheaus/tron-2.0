@@ -12,6 +12,7 @@
 #include "ConsoleVarRampMgr.h"
 #include "MsgIDs.h"
 #include "GameClientShell.h"
+#include "VersionMgr.h"
 #include <math.h>
 
 namespace
@@ -43,8 +44,28 @@ static bool MayServerSet(const char* pszVar)
 	return false;
 }
 
+static void RunVarCommand(const char* pszVar, const char* pszValue)
+{
+	char szCmd[256];
+	LTSNPrintF(szCmd, sizeof(szCmd), "%s \"%s\"", pszVar, pszValue);
+	g_pLTClient->RunConsoleString(szCmd);
+}
+
 void CConsoleVarRampMgr::SetVar(const char *pszVar, float fValue)
 {
+	std::vector<Changed>::iterator it = m_Changed.begin();
+	while (it != m_Changed.end() && stricmp(it->sVar.c_str(), pszVar) != 0)
+		++it;
+	if (it == m_Changed.end())
+	{
+		HCONSOLEVAR hVar = g_pLTClient->GetConsoleVar(pszVar);
+		const char* pszValue = hVar ? g_pLTClient->GetVarValueString(hVar) : LTNULL;
+		if (pszValue)
+			it = m_Changed.insert(m_Changed.end(), { pszVar, pszValue, fValue });
+	}
+	if (it != m_Changed.end())
+		it->fLevelValue = fValue;
+
 	char szCmd[128];
 	LTSNPrintF(szCmd, sizeof(szCmd), "%s %4.2f", pszVar, fValue);
 	g_pLTClient->RunConsoleString(szCmd);
@@ -183,6 +204,24 @@ void CConsoleVarRampMgr::Update()
 	}
 }
 
+void CConsoleVarRampMgr::WriteConfigFile()
+{
+	for (size_t i = 0; i < m_Changed.size(); i++)
+		RunVarCommand(m_Changed[i].sVar.c_str(), m_Changed[i].sPlayerValue.c_str());
+	g_pLTClient->WriteConfigFile("autoexec.cfg");
+	const std::vector<Changed> lstChanged = m_Changed;
+	for (size_t i = 0; i < lstChanged.size(); i++)
+		SetVar(lstChanged[i].sVar.c_str(), lstChanged[i].fLevelValue);
+}
+
+void CConsoleVarRampMgr::GiveBackPlayerValues()
+{
+	m_Ramps.clear();
+	for (size_t i = 0; i < m_Changed.size(); i++)
+		RunVarCommand(m_Changed[i].sVar.c_str(), m_Changed[i].sPlayerValue.c_str());
+	m_Changed.clear();
+}
+
 void CConsoleVarRampMgr::Save(ILTMessage_Write *pMsg, SaveDataState eSaveDataState)
 {
 	// As retail, only a saved game keeps the ramps. A level change drops them.
@@ -190,6 +229,7 @@ void CConsoleVarRampMgr::Save(ILTMessage_Write *pMsg, SaveDataState eSaveDataSta
 		eSaveDataState == eSaveDataAutoSave);
 	if (!bKeep)
 	{
+		pMsg->Writeuint32(0);
 		pMsg->Writeuint32(0);
 		return;
 	}
@@ -206,6 +246,13 @@ void CConsoleVarRampMgr::Save(ILTMessage_Write *pMsg, SaveDataState eSaveDataSta
 		pMsg->Writefloat(it->fCenter);
 		pMsg->Writefloat(it->fAmplitude);
 		pMsg->Writefloat(it->fRevertValue);
+	}
+
+	pMsg->Writeuint32((uint32)m_Changed.size());
+	for (size_t i = 0; i < m_Changed.size(); i++)
+	{
+		pMsg->WriteString(m_Changed[i].sVar.c_str());
+		pMsg->Writefloat(m_Changed[i].fLevelValue);
 	}
 }
 
@@ -230,5 +277,17 @@ void CConsoleVarRampMgr::Load(ILTMessage_Read *pMsg)
 		ramp.fRevertValue = pMsg->Readfloat();
 		if (MayServerSet(szVar))
 			m_Ramps.push_back(ramp);
+	}
+
+	if (g_pVersionMgr->GetCurrentSaveVersion() < CVersionMgr::kSaveVersion__TronLevelConsoleVars)
+		return;
+	const uint32 nChanged = pMsg->Readuint32();
+	for (uint32 i = 0; i < nChanged && !pMsg->EOM(); ++i)
+	{
+		char szVar[64];
+		pMsg->ReadString(szVar, sizeof(szVar));
+		const float fValue = pMsg->Readfloat();
+		if (MayServerSet(szVar) && g_pLTClient->GetConsoleVar(szVar))
+			SetVar(szVar, fValue);
 	}
 }

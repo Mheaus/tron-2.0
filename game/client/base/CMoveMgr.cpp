@@ -145,6 +145,7 @@ CMoveMgr::CMoveMgr()
 	m_DamageTimer.Stop();
 	
 	m_bJumped	= LTFALSE;
+	m_fJumpTime	= -1.0f;
     m_bRunLock	= LTFALSE;
 
 	m_bGravityOverride = false;
@@ -751,6 +752,16 @@ void CMoveMgr::UpdateOnLadder(CContainerInfo *pInfo)
 }
 
 
+// The start of a jump. At up to 250 steps a second it is one step, which has the acceleration of the ground and leaves
+// the ground.
+static const float kTakeOffTime = 0.004f;
+
+bool CMoveMgr::IsTakeOff(float fLength) const
+{
+	const float fSinceJump = g_pLTClient->GetTime() - m_fJumpTime;
+	return m_bJumped && m_fJumpTime >= 0.0f && fSinceJump >= 0.0f && fSinceJump < fLength;
+}
+
 // ----------------------------------------------------------------------- //
 //
 //	ROUTINE:	CMoveMgr::UpdateOnGround
@@ -766,6 +777,10 @@ void CMoveMgr::UpdateOnGround()
 	CollisionInfo Info;
 	g_pPhysicsLT->GetStandingOn(m_hObject, &Info);
 
+	// With shorter steps, the player still touches the ground after the first steps of a jump, up to some units above it.
+	// That is no landing: it ends the jump, or gives the speed of the ground again.
+	if (g_pGameClientShell->GetFrameTime() < kTakeOffTime && IsTakeOff(3.0f * kTakeOffTime))
+		Info.m_hObject = LTNULL;
 
     LTVector vPos;
 	g_pLTClient->GetObjectPos(m_hObject, &vPos);
@@ -1399,7 +1414,7 @@ void CMoveMgr::UpdateNormalMotion()
 
 	// If we're in the air during a normal jump, adjust how much we can move...
 
-	if (m_bJumped && !bFreeMovement)
+	if (m_bJumped && !bFreeMovement && !IsTakeOff(kTakeOffTime))
 	{
 		fMoveAccel *= g_vtInAirAccelMultiplier.GetFloat();
 	}
@@ -1488,6 +1503,7 @@ void CMoveMgr::UpdateNormalMotion()
 			vel.y = fJumpVel;
 
             m_bJumped            = LTTRUE;
+            m_fJumpTime          = g_pLTClient->GetTime();
             m_bSwimmingOnSurface = LTFALSE;
             g_bJumpRequested     = LTFALSE;
 		}
@@ -2031,7 +2047,10 @@ void CMoveMgr::MoveLocalSolidObject()
 	info.m_dt = g_pGameClientShell->GetFrameTime();
 	pPhysics->UpdateMovement(&info);
 
-	if (info.m_Offset.MagSqr() > 0.01f)
+	// The smallest move is 0.1 units. With more than 250 steps a second it is that of the same speed at 250, or a slow
+	// player does not move.
+	const float fMinMove = LTMIN(0.1f, 25.0f * info.m_dt);
+	if (info.m_Offset.MagSqr() > fMinMove * fMinMove)
 	{
 		g_pLTClient->GetObjectPos(m_hObject, &curPos);
 		newPos = curPos + info.m_Offset;

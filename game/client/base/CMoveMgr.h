@@ -286,6 +286,9 @@ class CMoveMgr
 	
 	LTVector		m_vCrouchDims;
 	LTVector		m_vStandDims;
+
+	bool			IsTakeOff(float fLength) const;
+	float			m_fJumpTime;	// the time of the last jump, or -1
 };
 
 

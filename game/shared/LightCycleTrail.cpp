@@ -36,6 +36,12 @@ namespace
 		return true;
 	}
 
+	// The points of a line can lie a little beside it, on two sides of a whole number. So the longer side gives the direction.
+	bool IsAlongZ(const LTVector& vA, const LTVector& vB)
+	{
+		return fabsf(vB.x - vA.x) <= fabsf(vB.z - vA.z);
+	}
+
 	float DistanceXZ(const LTVector& v, const LTVector& a, const LTVector& b)
 	{
 		float abx = b.x - a.x, abz = b.z - a.z;
@@ -195,6 +201,7 @@ bool CLightCycleTrail::SweepWide(const LTVector& vFrom, const LTVector& vTo, int
 	const int fx = (int)vFrom.x, fz = (int)vFrom.z, tx = (int)vTo.x, tz = (int)vTo.z;
 	const int nMoveMinX = LTMIN(fx, tx), nMoveMaxX = LTMAX(fx, tx);
 	const int nMoveMinZ = LTMIN(fz, tz), nMoveMaxZ = LTMAX(fz, tz);
+	const bool bMoveAlongZ = IsAlongZ(vFrom, vTo);
 
 	bool bHit = false;
 	float fBest = 0.0f;
@@ -209,33 +216,33 @@ bool CLightCycleTrail::SweepWide(const LTVector& vFrom, const LTVector& vTo, int
 		const int nSegMinZ = LTMIN(az, bz), nSegMaxZ = LTMAX(az, bz);
 		LTVector vHit(vTo.x, vTo.y, vTo.z);
 
-		if (ax == bx)
+		if (IsAlongZ(vA, vB))
 		{
-			if (fx == tx)
+			if (bMoveAlongZ)
 			{
-				if (tx - w > ax || tx + w < ax) continue;
+				if (tx - w > nSegMaxX || tx + w < nSegMinX) continue;
 				if (nMoveMinZ > nSegMaxZ || nMoveMaxZ < nSegMinZ) continue;
 				vHit.z = (float)((tz > fz) ? LTMAX(fz, nSegMinZ) : LTMIN(fz, nSegMaxZ));
 			}
 			else
 			{
 				if (tz - w > nSegMaxZ || tz + w < nSegMinZ) continue;
-				if (nMoveMinX > ax || nMoveMaxX < ax) continue;
+				if (nMoveMinX > nSegMaxX || nMoveMaxX < nSegMinX) continue;
 				vHit.x = (float)ax;
 			}
 		}
 		else
 		{
-			if (fz == tz)
+			if (!bMoveAlongZ)
 			{
-				if (tz - w > az || tz + w < az) continue;
+				if (tz - w > nSegMaxZ || tz + w < nSegMinZ) continue;
 				if (nMoveMinX > nSegMaxX || nMoveMaxX < nSegMinX) continue;
 				vHit.x = (float)((tx > fx) ? LTMAX(fx, nSegMinX) : LTMIN(fx, nSegMaxX));
 			}
 			else
 			{
 				if (tx - w > nSegMaxX || tx + w < nSegMinX) continue;
-				if (nMoveMinZ > az || nMoveMaxZ < az) continue;
+				if (nMoveMinZ > nSegMaxZ || nMoveMaxZ < nSegMinZ) continue;
 				vHit.z = (float)az;
 			}
 		}
@@ -296,7 +303,7 @@ bool CLightCycleTrail::SeverAt(const LTVector& vPoint, std::vector<LTVector>& rC
 	return true;
 }
 
-int CLightCycleTrail::SideGap(const LTVector& vFrom, const LTVector& vTo, int nHalfWidth, bool bOwnTrail, int nBest) const
+int CLightCycleTrail::SideGap(const LTVector& vFrom, const LTVector& vTo, int nHalfWidth, bool bOwnTrail, int nBest, LTVector* pToWall) const
 {
 	uint32 nSegments = GetNumSegments();
 	if (bOwnTrail)
@@ -306,6 +313,7 @@ int CLightCycleTrail::SideGap(const LTVector& vFrom, const LTVector& vTo, int nH
 
 	const int w = nHalfWidth;
 	const int fx = (int)vFrom.x, fz = (int)vFrom.z, tx = (int)vTo.x, tz = (int)vTo.z;
+	const bool bMoveAlongZ = IsAlongZ(vFrom, vTo);
 	for (uint32 i = 0; i < nSegments; i++)
 	{
 		LTVector vA, vB;
@@ -313,24 +321,27 @@ int CLightCycleTrail::SideGap(const LTVector& vFrom, const LTVector& vTo, int nH
 		if (fabsf(vA.y - vFrom.y) > LIGHTCYCLE_WALL_LEVEL_DIFF) continue;
 
 		const int ax = (int)vA.x, az = (int)vA.z, bx = (int)vB.x, bz = (int)vB.z;
+		const bool bSegmentAlongZ = IsAlongZ(vA, vB);
+		if (bSegmentAlongZ != bMoveAlongZ) continue;
 		int nLine, nAt, nMoveMin, nMoveMax, nSegMin, nSegMax;
-		if (ax == bx && fx == tx)
+		if (bSegmentAlongZ)
 		{
 			nLine = ax; nAt = tx;
 			nMoveMin = LTMIN(fz, tz); nMoveMax = LTMAX(fz, tz); nSegMin = LTMIN(az, bz); nSegMax = LTMAX(az, bz);
 		}
-		else if (az == bz && fz == tz)
+		else
 		{
 			nLine = az; nAt = tz;
 			nMoveMin = LTMIN(fx, tx); nMoveMax = LTMAX(fx, tx); nSegMin = LTMIN(ax, bx); nSegMax = LTMAX(ax, bx);
 		}
-		else continue;
 
 		if (nAt - w <= nLine && nAt + w >= nLine) continue;
 		const int nGap = LTMIN(abs(nAt - w - nLine), abs(nAt + w - nLine));
 		if (nGap >= nBest) continue;
 		if (nMoveMin >= nSegMax || nMoveMax <= nSegMin) continue;
 		nBest = nGap;
+		const float fSide = nLine > nAt ? 1.0f : -1.0f;
+		if (pToWall) *pToWall = bSegmentAlongZ ? LTVector(fSide, 0.0f, 0.0f) : LTVector(0.0f, 0.0f, fSide);
 	}
 	return nBest;
 }

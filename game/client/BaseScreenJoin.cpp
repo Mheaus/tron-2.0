@@ -8,6 +8,7 @@
 
 #include "Stdafx.h"
 #include "BaseScreenJoin.h"
+#include "ClientSoundMgr.h"
 #include "LanServerQuery.h"
 #include "RetailStrings.h"
 #include "ScreenMgr.h"
@@ -62,6 +63,8 @@ namespace
 
 	std::string s_sJoinAddress;
 	bool s_bJoinPassword = false;
+	// The typed address of the last join, if the join had no password.
+	std::string s_sTypedAddress;
 
 	void EndGameCallBack(LTBOOL bReturn, void *pData)
 	{
@@ -155,7 +158,16 @@ CLTGUIButton* CBaseScreenJoin::CreateRefreshButton(uint32 nCommand, uint32 nHelp
 	pButton->SetBasePos(pos);
 	pButton->SetCommandHandler(this);
 	AddControl(pButton);
+	m_pRefresh = pButton;
 	return pButton;
+}
+
+// Retail 0x100697ee and 0x10082a5e (list and server page): 8 s.
+void CBaseScreenJoin::LockRefresh()
+{
+	m_fRefreshEnd = g_pLTClient->GetTime() + 8.0f;
+	if (m_pRefresh)
+		m_pRefresh->Enable(LTFALSE);
 }
 
 LTBOOL CBaseScreenJoin::Build()
@@ -363,6 +375,14 @@ LTBOOL CBaseScreenJoin::Render(HSURFACE hDestSurf)
 {
 	if (UpdateServerQuery())
 		OnServersChanged();
+	// Retail 0x10069205 to 0x10069273 and 0x10080b53 to 0x10080bab.
+	if (m_fRefreshEnd >= 0.0f && g_pLTClient->GetTime() >= m_fRefreshEnd)
+	{
+		m_fRefreshEnd = -1.0f;
+		g_pClientSoundMgr->PlayInterfaceSound("interface\\snd\\newping.wav");
+		if (m_pRefresh)
+			m_pRefresh->Enable(LTTRUE);
+	}
 	return CBaseScreen::Render(hDestSurf);
 }
 
@@ -408,8 +428,26 @@ void CBaseScreenJoin::AskPasswordAndJoin(const std::string& sAddress, bool bPass
 	g_pInterfaceMgr->ShowMessageBox(RetailText(kStrPassword).c_str(), &mb);
 }
 
+void CBaseScreenJoin::JoinTypedAddress(const std::string& sAddress)
+{
+	JoinAddress(sAddress);
+	s_sTypedAddress = sAddress;
+}
+
+bool CBaseScreenJoin::AskForRefusedPassword()
+{
+	CBaseScreenJoin* pScreen = GetCurrentJoinScreen();
+	if (!pScreen || s_sTypedAddress.empty())
+		return false;
+	const std::string sAddress = s_sTypedAddress;
+	s_sTypedAddress.clear();
+	pScreen->AskPasswordAndJoin(sAddress, true);
+	return true;
+}
+
 void CBaseScreenJoin::JoinAddress(const std::string& sAddress, const char* pszPassword)
 {
+	s_sTypedAddress.clear();
 	StopServerQuery();
 	g_pLTClient->CPrint("JoinScreen: join %s.", sAddress.c_str());
 	bool bOk = g_pClientMultiplayerMgr->SetupClient(sAddress.c_str(), "", pszPassword);
