@@ -614,6 +614,44 @@ DeviceBinding* input_sdl2_GetDeviceBindings ( uint32 nDevice )
 	return pBindingsHead;
 }
 
+static std::string GetSavedTrigger(const ISBinding *pBinding)
+{
+	if (!strcmp(pBinding->m_deviceName, "##keyboard"))
+		return "##" + std::to_string(SDLScanCodeToKeyNum(pBinding->m_pKey->key));
+	if (!strcmp(pBinding->m_pAction->m_Name, "Axis1")) return "##x-axis";
+	if (!strcmp(pBinding->m_pAction->m_Name, "Axis2")) return "##y-axis";
+	switch (pBinding->m_pKey->key)
+	{
+		case SPECIAL_MOUSECLICK_LEFT:	return "##3";
+		case SPECIAL_MOUSECLICK_RIGHT:	return "##4";
+		case SPECIAL_MOUSEWHEEL_DOWN:
+		case SPECIAL_MOUSEWHEEL_UP:		return "##z-axis";
+		default:						return "";
+	}
+}
+
+// "rangebind" clears the trigger first. So all actions of a trigger must be in one line, as retail writes them.
+static void SaveDeviceBindings(FILE *fp, const char *pDeviceName)
+{
+	std::vector<std::pair<std::string, std::string>> lines;
+	for (const ISBinding *pBinding : g_sdl2_bindings)
+	{
+		if (strcmp(pBinding->m_deviceName, pDeviceName))
+			continue;
+		const std::string sTrigger = GetSavedTrigger(pBinding);
+		if (sTrigger.empty())
+			continue;
+		auto line = std::find_if(lines.begin(), lines.end(), [&](const auto &l) { return l.first == sTrigger; });
+		if (line == lines.end())
+			line = lines.insert(lines.end(), { sTrigger, "" });
+		char szAction[256];
+		snprintf(szAction, sizeof(szAction), " %f %f \"%s\"", pBinding->m_ranges[0], pBinding->m_ranges[1], pBinding->m_pAction->m_Name);
+		line->second += szAction;
+	}
+	for (const auto &line : lines)
+		fprintf(fp, "rangebind \"%s\" \"%s\"%s\n", pDeviceName, line.first.c_str(), line.second.c_str());
+}
+
 void input_sdl2_SaveBindings(FILE *fp)
 {
 	for( auto &pCur : g_sdl2_actions)
@@ -621,53 +659,10 @@ void input_sdl2_SaveBindings(FILE *fp)
 
 	fprintf(fp, "\nenabledevice \"##keyboard\"\n");
 
-	for (auto &cur_bind: g_sdl2_bindings)
-	{
-		if(!strcmp(cur_bind->m_deviceName, "##keyboard"))
-		{
-			auto dik = SDLScanCodeToKeyNum(cur_bind->m_pKey->key);
-			fprintf(fp, "rangebind \"##keyboard\" \"##%d\" %f %f \"%s\"\n",
-				dik,
-				cur_bind->m_ranges[0], cur_bind->m_ranges[1],
-				cur_bind->m_pAction->m_Name
-			);
-		}
-	}
+	SaveDeviceBindings(fp, "##keyboard");
 
 	fprintf(fp, "\nenabledevice \"##mouse\"\n");
-	for(auto &cur_bind: g_sdl2_bindings)
-	{
-		const char *axis = nullptr;
-		if(strcmp(cur_bind->m_deviceName, "##mouse")) // if not mouse binding, continue
-			continue;
-
-		if (!strcmp(cur_bind->m_pAction->m_Name, "Axis1"))
-		{
-			axis = "x-axis";
-		}
-		else if (!strcmp(cur_bind->m_pAction->m_Name, "Axis2"))
-		{
-			axis = "y-axis";
-		} else {
-			switch (cur_bind->m_pKey->key) {
-			case SPECIAL_MOUSECLICK_LEFT:
-				axis = "3";
-				break;
-			case SPECIAL_MOUSECLICK_RIGHT:
-				axis = "4";
-				break;
-			case SPECIAL_MOUSEWHEEL_DOWN:
-			case SPECIAL_MOUSEWHEEL_UP:
-				axis = "z-axis";
-				break;
-			}
-		}
-		if (!axis)
-			continue;
-
-		fprintf(fp, "rangebind \"##mouse\" \"##%s\" %f %f \"%s\"\n",
-			axis, cur_bind->m_ranges[0], cur_bind->m_ranges[1], cur_bind->m_pAction->m_Name);
-	}
+	SaveDeviceBindings(fp, "##mouse");
 
 	for(int i = 0; i < NUM_KEYS; i++)
 	{

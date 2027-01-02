@@ -935,10 +935,31 @@ char const* CUserProfile::GetDeviceName( uint32 nDeviceIndex )
 //functions to read settings from the profile and write them to the console
 //**************************************************************************
 
+// Retail binds NextWeapon_N and Choose_N to the same key. v0.3.1 to v0.3.3 lost NextWeapon_N when they read a file that
+// has one line for each action. The key screen does not show these actions, so the player cannot bind them again.
+static void RestoreWeaponKeys()
+{
+	DeviceBinding* pBindings = g_pLTClient->GetDeviceBindings(DEVICETYPE_KEYBOARD);
+	for (DeviceBinding* pBinding = pBindings; pBinding; pBinding = pBinding->pNext)
+	{
+		for (GameAction* pAction = pBinding->pActionHead; pAction; pAction = pAction->pNext)
+		{
+			const int nClass = pAction->nActionCode - COMMAND_ID_CHOOSE_1 + 1;
+			if (nClass < 1 || nClass > 6)
+				continue;
+			char szAction[32];
+			LTSNPrintF(szAction, sizeof(szAction), "NextWeapon_%d", nClass);
+			g_pLTClient->AddBinding(strDeviceName[0], pBinding->strRealName, szAction, 0.0f, 0.0f);
+		}
+	}
+	g_pLTClient->FreeDeviceBindings(pBindings);
+}
+
 	//take bindings from profile and apply them to the game
 void CUserProfile::ApplyBindings()
 {
 	g_pProfileMgr->ClearBindings();
+	RestoreWeaponKeys();
 
 	for (int d = 0; d < 3; d++)
 	{
