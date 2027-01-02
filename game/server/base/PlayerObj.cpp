@@ -2183,6 +2183,10 @@ LTBOOL CPlayerObj::Update()
 	if( !m_bRespawnCalled || !m_bClientLoaded ) 
 		return LTFALSE;
 
+	// A removed lure lets the player go.
+	if( m_ePPhysicsModel == PPM_LURE && !m_hPlayerLure )
+		StopFollowingLure( );
+
 	if( m_bFirstUpdate )
 	{
 		if (IsMultiplayerGame( ))
@@ -7250,8 +7254,8 @@ bool CPlayerObj::FollowLure( PlayerLure& playerLure )
 
 bool CPlayerObj::StopFollowingLure( )
 {
-	// Make sure we have a lure.
-	if( !m_hPlayerLure )
+	// The reference is empty after the level removed the lure. The player must get free then too.
+	if( !m_hPlayerLure && m_ePPhysicsModel != PPM_LURE )
 	{
 		ASSERT( !"CPlayerObj::StopFollowingLure: Lure missing." );
 		return false;
